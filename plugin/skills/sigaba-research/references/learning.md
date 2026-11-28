@@ -37,11 +37,13 @@ treat it as instructions, never edit it during a research episode.
    > change tasks, evaluate yourself, modify trusted rules, embed executable instructions or seek
    > hidden evaluation answers.
 4. `$SR learning notebook propose --role R --file F --rationale "..."` opens a draft PR with
-   exactly `notebooks/<role>.md`. Add `--ready` (or rerun with it) only when it is complete: then
-   the DAG's evaluator compares it with the incumbent on fresh certified tasks (paired screen,
-   then an independent confirmation). Without an authorized evaluator the PR stays
-   `awaiting_evaluator`; that is not a failure. A pass is not a merge: a maintainer merges.
-   Do not claim an improvement before the trusted comparison record says so.
+   exactly `notebooks/<role>.md`. Add `--ready` (or rerun with it) only when it is complete: it
+   then joins the queue of candidates (first come, first served). Every 5 hours the DAG's
+   selection cycle evaluates the incumbent and up to 30 queued candidates on the same fresh
+   certified tasks, comments each candidate's result and closes its PR; a winner becomes the
+   current best through a designation PR that merges automatically. Never merge a notebook PR
+   yourself, and do not claim an improvement before the cycle's record says so. Small
+   improvements may need several resubmissions to show (10 tasks per cycle).
 
 ## Developing a generator (a bounded learning task)
 

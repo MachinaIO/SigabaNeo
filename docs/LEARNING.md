@@ -17,8 +17,9 @@ the remaining deployment steps. Where they differ from the proposal, this docume
 | L1 CI lives in the DAG | The DAG repository verifies generators and notebooks in its own CI. Its logic is in `ci/learning/` there, not in the core. A pull request that changes `ci/`, `.github/`, `meta/` or `env/` fails both required checks, so only an administrator's bypass can merge it. |
 | L2 Lean stays in the core | The trusted vocabulary (`SigabaNeo.Trusted.Benchmark`) and the commands (`SigabaNeo.Trusted.GeneratorCheck`) are core code. The DAG's CI runs them in the environment image, as it runs `dag_verify`. |
 | L3 Authorization unchanged | `meta/trusted.json` keeps mode `collaborators`. Nothing grants access. Learning pull requests are never merged automatically: a maintainer merges them. |
-| L4 Notebooks on `main` | The active notebook of a role is `notebooks/<role>.md` on the DAG's `main`. It changes only through an evaluated, merged notebook pull request; the activation record (compare-and-swap) is written after the merge. |
-| L5 No paid inference by default | `meta/learning.json` has `evaluator.enabled = false`. Notebook comparisons stay `awaiting_evaluator` until a maintainer configures an authorized provider in the protected `learning-evaluator` Environment. |
+| L4 Current best on `main` | The active notebook of a role is `notebooks/<role>.md` on the DAG's `main`, named by the pointer `active/<role>.json` (with the current curriculum). Only the selection cycle changes them, through a designation pull request of the gate's App that merges automatically; the activation record (compare-and-swap) is written after the merge. |
+| L5 Fixed LLM cost | Notebook pull requests are candidates only: nothing paid runs for them. Every 5 hours a selection cycle evaluates the incumbent and up to 30 queued candidates (first come, first served) on the same 10 fresh tasks: about 310 model calls per cycle, whatever the number of candidates. With `evaluator.enabled = false` (the default) nothing paid runs. |
+| L6 Automatic merges (deviation) | A passing cycle result leads to an automatic merge of the designation pull request, and a certified generator pull request of a writer is merged automatically. The specification (3.2, 8.6) said a statistical verdict is not permission to merge; the maintainers decided otherwise. |
 
 Unchanged: the trusted check `#sigaba_neo_check`, the DAG gate's semantics for `dag/` nodes,
 semantic IDs, statuses, goal approval and the research protocol ([RESEARCH_PROTOCOL.md](RESEARCH_PROTOCOL.md)).
@@ -121,7 +122,8 @@ The records format is `ci/learning/RECORDS.md` in the DAG repository. The pull r
 | --- | --- | --- |
 | math | only `dag/` | `gate` (unchanged); `learning` passes |
 | generator | one new immutable `generators/<role>/<family>/<id>/v<NNNN>/` with `manifest.json`, `Generate.lean`, `Certificate.lean` | `learning`: route, sandboxed build, `#sigaba_generator_check` with `L` from the manifest and `k`, `h` from the family's policy entry, then kernel-linked smoke samples; `gate` defers |
-| notebook | exactly one of `notebooks/design.md`, `notebooks/cryptanalysis.md` | `learning`: paired screen (20 pairs), then an independent confirmation (100 pairs) against the active notebook. The test is the `cp-union-v1` lower bound: improvement if `LB > 0`; compression if the note is strictly shorter and `LB ≥ -0.05`. Without an evaluator: `awaiting_evaluator` |
+| notebook | exactly one of `notebooks/design.md`, `notebooks/cryptanalysis.md` | `learning`: precheck only; the pull request is a candidate (`learning:queued`, the check fails so it is never merged by hand). The next selection cycle evaluates it against the incumbent on the cycle's 10 shared tasks (paired, `cp-union-v1` lower bound at alpha / number of candidates); the cycle comments the result and closes it |
+| designation | `active/<role>.json` and, when a candidate won, `notebooks/<role>.md` | opened only by the gate's App after a cycle; `learning-decide` passes it only if its content equals what the trusted cycle records name; it merges automatically |
 | other or mixed | anything else | rejected by both checks (administrator bypass only) |
 
 The route runs before anything is executed, and the author's admission comes first, as in the
