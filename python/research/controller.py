@@ -1380,7 +1380,8 @@ class Controller:
         nb = NB.pin(self.base, t["descriptor"]["domain"],
                     self.task_dir(t["task_id"]) / f"episode-{eid}-notebook.md")
         self.st.event(now, "notebook", t["task_id"], eid,
-                      {k: nb[k] for k in ("role", "sha256", "bytes", "tokens_proxy", "reason")})
+                      {**{k: nb[k] for k in ("role", "sha256", "bytes", "tokens_proxy",
+                                             "reason")}, "cycle": nb.get("cycle")})
         prompt = worker_prompt(self, self.st.task(t["task_id"]), eid, b, notebook=nb)
         p = self.task_dir(t["task_id"]) / f"episode-{eid}.md"
         p.write_text(prompt)

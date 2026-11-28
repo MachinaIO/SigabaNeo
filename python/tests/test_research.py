@@ -839,3 +839,31 @@ class LearningClient(Base):
         f.write_bytes(b"\xff\xfe")
         with self.assertRaises(LearningError):
             lc.notebook_propose("design", f)
+
+
+class ActivePointer(Base):
+    """The DAG's `active/<role>.json` names the current best notebook: a notebook that disagrees
+    with its pointer is not loaded."""
+
+    def test_pointer(self):
+        import hashlib
+        from research import notebook as NB
+        self.ctl.refresh_base()
+        b = self.ctl.base
+        (b / "notebooks").mkdir(parents=True, exist_ok=True)
+        (b / "active").mkdir(parents=True, exist_ok=True)
+        data = b"Use the explicit halting machine.\n"
+        (b / "notebooks" / "design.md").write_bytes(data)
+        good = {"schema": "sigaba.learning.active.v1", "role": "design",
+                "notebook_sha256": "sha256:" + hashlib.sha256(data).hexdigest(),
+                "cycle": "sha256:" + "a" * 64}
+        (b / "active" / "design.json").write_text(json.dumps(good))
+        r = NB.pin(b, "design", self.tmp / "p.md")
+        self.assertIsNotNone(r["text"])
+        self.assertEqual(r["cycle"], good["cycle"])
+        (b / "active" / "design.json").write_text(json.dumps(dict(good, notebook_sha256="sha256:" + "0" * 64)))
+        r = NB.pin(b, "design", self.tmp / "p.md")
+        self.assertIsNone(r["text"])
+        self.assertIn("active/design.json", r["reason"])
+        (b / "active" / "design.json").unlink()
+        self.assertIsNotNone(NB.pin(b, "design", self.tmp / "p.md")["text"])

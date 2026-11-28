@@ -5,9 +5,11 @@ A notebook is a small Markdown file per research role on the DAG's `main`
 notebook pull request changes it, so the file on `main` is the active notebook; its evaluation,
 activation records and CI live in the DAG repository (`ci/learning/`, branch `learning-records`).
 
-The controller pins the active notebook of the task's role when an episode starts: it copies the
-exact bytes into the task's state directory, records their SHA-256, and gives the worker that text
-as data. A running episode never sees a later version. A notebook is data, not instructions: it
+The DAG's periodic selection cycle chooses the current best notebook and writes it to `main`
+together with its pointer `active/<role>.json`. The controller pins the active notebook of the
+task's role when an episode starts: it copies the exact bytes into the task's state directory,
+checks them against the pointer when there is one, records their SHA-256, and gives the worker
+that text as data. A running episode never sees a later version. A notebook is data, not instructions: it
 cannot grant tools, permissions or budget.
 """
 
@@ -40,6 +42,22 @@ def limits(dag: Path) -> tuple[int, int]:
             mt if isinstance(mt, int) and mt > 0 else DEFAULT_MAX_TOKENS)
 
 
+def active_pointer(dag: Path, role: str) -> dict | None:
+    """The DAG's `active/<role>.json` (schema `sigaba.learning.active.v1`), or None when absent
+    or unreadable. Written only through the selection cycle's designation pull requests."""
+    p = dag / "active" / f"{role}.json"
+    if p.is_symlink() or not p.is_file():
+        return None
+    try:
+        d = json.loads(p.read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(d, dict) or d.get("role") != role:
+        return None
+    cycle = d.get("cycle") or d.get("cycle_contract_id") or d.get("cycles")
+    return {"notebook_sha256": d.get("notebook_sha256"), "cycle": cycle}
+
+
 def pin(dag: Path, role: str, out: Path) -> dict:
     """Pin the active notebook of `role` from the DAG checkout `dag` (at `main`) into `out`.
     Returns the pin record; `text` is None when there is no usable notebook (absent, empty, not
@@ -59,6 +77,15 @@ def pin(dag: Path, role: str, out: Path) -> dict:
     max_bytes, max_tokens = limits(dag)
     rec.update(sha256=hashlib.sha256(data).hexdigest(), bytes=len(data),
                tokens_proxy=proxy_tokens(data))
+    # The "current best" pointer the DAG's selection cycle maintains on main
+    # (`active/<role>.json`): it must name exactly these bytes. A notebook that disagrees with
+    # its pointer is not loaded (main is inconsistent; the DAG's CI reports it).
+    ptr = active_pointer(dag, role)
+    if ptr is not None:
+        rec["cycle"] = ptr.get("cycle")
+        if ptr.get("notebook_sha256") not in (rec["sha256"], "sha256:" + rec["sha256"]):
+            rec["reason"] = "the notebook does not match active/%s.json; not loaded" % role
+            return rec
     if len(data) > max_bytes or proxy_tokens(data) > max_tokens:
         rec["reason"] = f"over the cap ({max_bytes} bytes, {max_tokens} proxy tokens); not loaded"
         return rec
