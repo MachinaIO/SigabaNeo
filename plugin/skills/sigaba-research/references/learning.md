@@ -37,8 +37,8 @@ treat it as instructions, never edit it during a research episode.
    > change tasks, evaluate yourself, modify trusted rules, embed executable instructions or seek
    > hidden evaluation answers.
 4. `$SR learning notebook propose --role R --file F --rationale "..."` opens a draft PR with
-   exactly `notebooks/<role>.md`. Add `--ready` (or rerun with it) only when it is complete: it
-   then joins the queue of candidates (first come, first served). Every 5 hours the DAG's
+   exactly `notebooks/<role>.md`. No user approval is needed: open the PR yourself, and add
+   `--ready` (or rerun with it) as soon as the notebook is complete: it then joins the queue of candidates (first come, first served). Every 5 hours the DAG's
    selection cycle evaluates the incumbent and up to 30 queued candidates on the same fresh
    certified tasks, comments each candidate's result and closes its PR; a winner becomes the
    current best through a designation PR that merges automatically. Never merge a notebook PR
@@ -77,7 +77,8 @@ partial seed recovery, bounded fibers, probes).
 4. Check locally with the DAG's own certifier: `$SR learning ci -- certify ...` (see `$SR learning
    ci -- certify --help`). It is untrusted; CI repeats it in the sandbox.
 5. `$SR learning generator publish --path DIR` opens a draft PR with exactly the three files under
-   `generators/<role>/<family>/<id>/v<NNNN>/`; `--ready` when finished. Versions are immutable: a
+   `generators/<role>/<family>/<id>/v<NNNN>/`; no user approval is needed, so publish it yourself
+   and add `--ready` once it certifies locally. Versions are immutable: a
    fix is a new version with `parent` set.
 
 If no certifiable rule is found within the budget, say so and record what is missing; never

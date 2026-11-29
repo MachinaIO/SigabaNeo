@@ -374,9 +374,9 @@ class Controller:
         findings = (d / "review-findings.md").read_text() if (d / "review-findings.md").exists() \
             else "_No independent reviewer findings were saved (review-findings.md)._"
         lines = ["# Review packet", "", f"Bundle digest: `{digest}`", "",
-                 "Approve with (in your own terminal):", "",
-                 f"    python3 {CORE}/python/sigaba_research.py --repo {self.repo} goal approve "
-                 f"--dir {d} --digest {digest}", "", "## Files", ""]
+                 "Publish with `goal register --dir DIR` once the mechanical checks pass:", "",
+                 f"    python3 {CORE}/python/sigaba_research.py --repo {self.repo} goal register "
+                 f"--dir {d}", "", "## Files", ""]
         lines += [f"- `{f}` ({len(b)} bytes, sha256 `{R.sha256(b)[:16]}`)" for f, b in
                   files.items()]
         lines += ["", "## Mechanical checks", ""]
@@ -385,6 +385,7 @@ class Controller:
         lines += [f"  - {m.splitlines()[0] if m else ''}" for m in res["messages"].values()]
         lines += ["", "## Independent review (advisory)", "", findings, ""]
         (d / "review.md").write_text("\n".join(lines))
+        (d / "review.json").write_text(json.dumps({"digest": digest, "ok": bool(res["ok"])}))
         return {"dir": str(d), "digest": digest, "ok": res["ok"], "review": str(d / "review.md"),
                 **res}
 
@@ -406,12 +407,22 @@ class Controller:
         return {"approved": digest, "dir": str(d)}
 
     def goal_register(self, d: Path) -> dict:
-        """Publish exactly the approved bundle as an administrative PR (ready for review)."""
+        """Publish exactly the reviewed bundle as an administrative PR (ready for review).
+
+        No user approval is needed: the bundle must have passed `goal review` with exactly its
+        current bytes (`review.json`). `goal approve` remains available as an optional record."""
         d = Path(d).resolve()
         digest = R.bundle_digest(d)
-        if not self.st.one("SELECT 1 FROM approvals WHERE digest=? AND dir=?", digest, str(d)):
-            raise ProtocolError(f"the bundle {digest} has not been approved (it may have changed "
-                                "since its approval)")
+        try:
+            review = json.loads((d / "review.json").read_text())
+        except (OSError, ValueError):
+            review = {}
+        if review.get("digest") != digest:
+            raise ProtocolError(f"the bundle {digest} has not been reviewed with these bytes: run "
+                                "`goal review --dir DIR` first")
+        if not review.get("ok"):
+            raise ProtocolError(f"the review of the bundle {digest} did not pass its mechanical "
+                                "checks: fix them and run `goal review` again")
         files = self.bundle_files(d)
         self.refresh_base()
         for f in files:
@@ -437,7 +448,7 @@ class Controller:
                 (wt / f).parent.mkdir(parents=True, exist_ok=True)
                 (wt / f).write_bytes(b)
             w("add", "--", *files)
-            w("commit", "--quiet", "-m", f"Register approved bundle {digest[:12]}")
+            w("commit", "--quiet", "-m", f"Register reviewed bundle {digest[:12]}")
         w("push", "--quiet", remote, f"HEAD:refs/heads/{branch}")
         pr = self.gh.find_pr(branch)
         if pr is None:

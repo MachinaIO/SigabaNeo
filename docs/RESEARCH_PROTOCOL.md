@@ -22,7 +22,8 @@ The words MUST, MUST NOT, SHOULD and MAY are used as in v1.2.
 | D8 Checkpoints | Every checkpoint is a new PR comment, and the PR's first comment (the status comment) is edited to show only the latest state, briefly. |
 | D9 Index | The DAG's `index.json` / `INDEX.md` gain a `goals` section. Draft PR state is read by the local CLI, not published by CI. |
 | D10 Fewer skills | The Design AI and Cryptanalysis AI skills became the references `design.md` and `cryptanalysis.md` of `sigaba-research`; three skills remain: `sigaba-research`, `sigaba-dag`, `sigaba-problem-author`. |
-| D11 No write authorization step | The controller's one-time `authorize` step was removed: public writes are governed by the user's GitHub login, GitHub's permissions and the agent runtime's own permission prompts. The goal approval at a terminal (`goal approve`) stays. |
+| D11 No write authorization step | The controller's one-time `authorize` step was removed: public writes are governed by the user's GitHub login, GitHub's permissions and the agent runtime's own permission prompts. |
+| D15 No user approval for problems, notebooks and generators | Problems (goals with their definitions), notebooks and generators are published by pull request without a separate user approval: `goal register` needs a passing `goal review` of the same bytes; notebooks and generators go through `learning notebook propose` / `learning generator publish`. The DAG gate, the learning CI and the maintainers' review of the PR are the checks before a merge. `goal approve` remains an optional record. |
 | D12 Reuse existing goals | `goals list` also shows goals pending in open PRs; `goal prepare` returns an existing goal instead of a duplicate and refuses a goal naming the same nodes unless it is a new version (`parent`) or confirmed distinct. |
 | D13 Research only through tasks | Every piece of research is a task dispatched by `run next` and published through its own task PR; no ad-hoc workers or hand-made research PRs (the manual DAG loop is for administrative PRs). `task create` and `work propose` refuse a goal that is neither on `main` nor in an open PR. |
 | D14 Workers write only their worktree | Workers never touch Git, GitHub or the controller's state: they check with `worker-verify` and report in `<worktree>/.sigaba/progress.json` and `result.json`; the orchestrator's controller takes these in, verifies and publishes. |
@@ -122,7 +123,7 @@ predates goals is registered by its maintainers as goal notes, so that `goals li
 goal returns that goal and writes nothing; a contract that names any node another goal names is
 refused unless its `parent` is that goal or `--distinct REASON` records that the user confirmed a
 different goal. `goal register` refuses a goal note that is on `main` or in an open pull request.
-The user approves the contract (section 4, step 5), and `goal register` publishes it in an
+Once its review passes (section 4, step 5), `goal register` publishes the contract in an
 administrative PR (no task ID), together with the definitions it needs when they are new.
 
 ### 3.3 Classical versus post-quantum
@@ -136,7 +137,7 @@ theorem against quantum adversaries reports the missing model as a blocker.
    apart a new primitive, a new instance and a change of meaning.
 2. Draft in an authoring workspace: `goal prepare --file CONTRACT [--dir DIR]` creates the bundle
    (default `~/.sigaba/authoring/<uuid>/`) with `dag/` laid out as in the DAG and the goal note in
-   it. Unapproved material stays there.
+   it. Unreviewed material stays there.
 3. Write the Lean definitions per [`sigaba-problem-author`](../.claude/skills/sigaba-problem-author/SKILL.md);
    build them; prove the sanity lemmas (one implementation that satisfies the propositions, such
    as an expensive baseline, and one that must not, such as a constant output) where meaningful.
@@ -144,17 +145,18 @@ theorem against quantum adversaries reports the missing model as a blocker.
    intent, the Lean files and the sources, and looks for mismatches, quantifier errors, vacuity,
    degenerate parameters, wrong cost accounting and classical/PQ overclaims. Its findings are
    advisory. `goal review --dir DIR` runs the mechanical checks (schema, local `dag_verify`, the
-   digest) and writes `review.md`, the packet for the user.
-5. **Approval.** The controller computes the bundle digest (`sha256` over the sorted
-   `(path, sha256(content))` of every file under `DIR/dag`). The user approves with
-   `goal approve --dir DIR --digest HEX`, which **requires an interactive terminal** (the user runs
-   it, for instance with `!` in Claude Code); an agent's shell has no terminal and cannot approve.
-   Any change of a file changes the digest and voids the approval.
-6. `goal register --dir DIR` publishes exactly the approved bytes in one administrative PR (ready
-   for review). Research may start immediately on the published PR (section 7.4).
+   digest) and writes `review.md` (the packet) and `review.json` (the digest and whether the
+   checks passed).
+5. **No approval step.** The controller computes the bundle digest (`sha256` over the sorted
+   `(path, sha256(content))` of every file under `DIR/dag`). `goal register --dir DIR` publishes
+   exactly the reviewed bytes in one administrative PR (ready for review), and refuses a bundle
+   whose last `goal review` did not pass or saw different bytes. The DAG gate and the maintainers'
+   review of the PR remain the checks before anything is merged. `goal approve --dir DIR --digest
+   HEX` (interactive terminal only) is kept as an optional record.
+6. Research may start immediately on the published PR (section 7.4).
 
 New assumptions (Design AI) follow `sigaba-research`'s `references/design.md`: a definition node tagged `assumption` and its
-note; a premise on it needs a new goal over an extended registry, approved as above.
+note; a premise on it needs a new goal over an extended registry, reviewed and registered as above.
 
 ## 5. Tasks and PRs
 
@@ -411,8 +413,8 @@ on verification failure.
 | `goals list` / `goals show FP` | goals on `main` and pending goals / one goal with targets' statuses and tasks |
 | `goal prepare --file CONTRACT [--dir DIR] [--distinct REASON]` | authoring bundle with the goal note; returns an existing goal, refuses overlaps |
 | `goal review --dir DIR` | mechanical checks and the review packet |
-| `goal approve --dir DIR --digest HEX` | records approval (terminal only) |
-| `goal register --dir DIR` | publishes the approved bundle as an administrative PR |
+| `goal approve --dir DIR --digest HEX` | optional: records an approval (terminal only) |
+| `goal register --dir DIR` | publishes the reviewed bundle as an administrative PR (needs a passing `goal review` of the same bytes) |
 | `task create --file DESCRIPTOR` | worktree, branch, draft PR, status comment |
 | `task list` / `task show ID` | local and remote state |
 | `task verify ID [--with-deps]` | `dag_verify.py` on the task's added files |
@@ -462,7 +464,7 @@ terminal; the gate and `check` stay the only verification; no new trusted code.
 ## 14. Tests
 
 `python/tests/test_research.py` covers, with a fake GitHub and git runner and a fake clock: goal
-fingerprints and the precheck of goal notes; approval digests and the terminal rule; task creation,
+fingerprints and the precheck of goal notes; review digests and the register rule; task creation,
 idempotent recovery, one PR per task; checkpoints every period, marker idempotence, the status
 comment holding only the latest state, heartbeats without new progress, the outbox; publication of
 exactly the proposed and verified bytes; round-robin order, persistence across restarts, derived

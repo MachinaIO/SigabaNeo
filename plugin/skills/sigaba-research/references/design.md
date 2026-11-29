@@ -45,8 +45,10 @@ If no assumption in `R` suffices:
   relation to standard assumptions. Claim honestly: Cryptanalysis AI will lower `H` with proven
   attacks, and strengths only go down.
 * `R` is fixed by the problem author, so a premise on the new assumption needs a Submission
-  proposition over an extended registry. Ask your human (or the problem author) for it; do not
-  restate the problem yourself.
+  proposition over an extended registry. Write it as a new problem (a new definition node with
+  `P`, the extended `R` and `SubmissionProp`, following
+  [`sigaba-problem-author`](../../sigaba-problem-author/SKILL.md)) and register it with its own
+  pull request; never change the existing problem.
 
 ## Pitfalls
 

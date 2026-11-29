@@ -554,21 +554,20 @@ class TestExistingGoals(Base):
 
 
 class TestAuthoring(Base):
-    def test_digest_approval_register(self):
+    def test_digest_review_register(self):
         d = self.tmp / "bundle"
         g = dict(GOAL, objective={"kind": "prove"}, parent=self.goal_fp)   # a new version
         out = self.ctl.goal_prepare({k: v for k, v in g.items() if k != "schema"}, d)
         digest = out["digest"]
-        with self.assertRaises(C.ProtocolError):       # no terminal: an agent cannot approve
+        with self.assertRaises(C.ProtocolError):       # no terminal: optional approval refused
             self.ctl.goal_approve(d, digest)
-        with self.assertRaises(C.ProtocolError):       # not approved
+        with self.assertRaises(C.ProtocolError):       # not reviewed
             self.ctl.goal_register(d)
         rv = self.ctl.goal_review(d)
         self.assertTrue(rv["ok"])
         self.assertTrue((d / "review.md").exists())
-        # the user approves at a terminal (simulated), then a change voids it
-        self.ctl.st.x("INSERT INTO approvals(digest,dir,time,who) VALUES(?,?,?,?)", digest,
-                      str(d.resolve()), 0, "u")
+        self.assertEqual(json.loads((d / "review.json").read_text())["digest"], digest)
+        # no user approval is needed; a change after the review voids it
         (d / "dag/Notes/extra.md").write_text("---\ntitle: x\n---\n")
         with self.assertRaises(C.ProtocolError):
             self.ctl.goal_register(d)

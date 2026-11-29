@@ -70,8 +70,8 @@ one of them. Then, in this order:
    plans, and read the notes its definitions are discussed in (the research so far). If several
    fit, ask which.
 2. **The objective or policy of an existing goal changes** → a new goal with `parent` set to the
-   old one's fingerprint: a goal contract naming the same nodes, `goal prepare`, the user's
-   approval at a terminal, `goal register` (the bundle holds only the goal note).
+   old one's fingerprint: a goal contract naming the same nodes, `goal prepare`, `goal review`,
+   `goal register` (the bundle holds only the goal note; no separate user approval).
 3. **Only if no goal fits**: search the DAG for the primitive itself (definitions tagged
    `primitive`, the notes about them). If it is defined, register a goal note that names it
    (as in 2, without `parent`) and do not define it again; otherwise follow
