@@ -112,6 +112,16 @@ Two families built from DAG results (Boneh–Shoup, ported to `SigabaNeoStd/Foun
   (`PolyUHF.epsUHF_spec`, Boneh–Shoup Lemma 7.2), which solves every task. Different tasks differ
   in their key or message spaces: the probe that computes `H_poly` only on the inputs of one task
   gives non-`K'`-bit digests on another (`polyUHF_sameProblem`).
+`Families/DLogZpAttack.lean` holds the first family built from a book assumption, a training family
+(not a bootstrap fixture), awaiting its policy entry:
+
+- `dlogZpAttackFamily`: break discrete logarithms (Boneh–Shoup Attack Game 10.4, the DAG's
+  `Foundations.DLog.dl`) in the order-`q` subgroup `⟨g⟩ ⊆ Z_p^*` of the task `(p, q, g)`, with
+  `cost ≤ 2^c × gain`, where `c` is the explicit cost in bits of the full-table attack (a
+  `Prog.lookupP` table of `(enc g^β, enc β)`), and the task claims the overclaimed strength
+  `c + 1`. Different orders `q` are different problems (`DLogZp.q_eq_of_sameProblem`, by a probe).
+  The groups, encodings and Pratt certificates are curated from the DAG into
+  `SigabaNeoStd/Foundations/DLog/Group.lean`.
 
 Metadata earns no entropy (L10): `DesignAdapter.sameDesign_of_params_eq`,
 `AttackAdapter.sameAttack_of_problem_eq` and their `not_certified_of_params_const` /
