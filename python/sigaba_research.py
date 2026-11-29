@@ -49,6 +49,10 @@ def parser() -> argparse.ArgumentParser:
 
     sub.add_parser("doctor")
     sub.add_parser("sync")
+    x = sub.add_parser("gc", help="free storage: settled tasks' build outputs and database rows")
+    x.add_argument("--dry-run", action="store_true")
+    x.add_argument("--retention-days", type=float, default=1.0,
+                   help="keep settled tasks' database rows this long (build outputs go at once)")
 
     g = sub.add_parser("goals").add_subparsers(dest="sub", required=True)
     g.add_parser("list")
@@ -197,6 +201,8 @@ def dispatch(ctl: C.Controller, a) -> object:
         return ctl.doctor()
     if cmd == "sync":
         return ctl.sync()
+    if cmd == "gc":
+        return ctl.gc(dry_run=a.dry_run, retention_days=a.retention_days)
     if cmd == "goals":
         if sub == "list":
             return ctl.goals_overview()
