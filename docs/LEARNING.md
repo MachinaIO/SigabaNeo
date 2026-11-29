@@ -225,18 +225,18 @@ Where each test lives. `core:` means this repository's `python/tests/`; `dag:` m
 | L14 | dag: `test_certify.test_sample_failure_never_replaced`, `test_evaluate.test_generation_error_no_replacement`, `test_stats` (sampling) |
 | L15 | dag: `test_records_cli` (`sources`) |
 | L16 | core: `test_research.Notebooks`; dag: `test_route` (caps, UTF-8) |
-| L17 | dag: `test_evaluate.test_full_pass_family_disjoint` (same task per pair, separate sessions) |
+| L17 | dag: `test_evaluate.test_full_pass_family_disjoint`, `test_cycle` (the same frozen tasks and solver assignment for the incumbent and every candidate) |
 | L18 | core: `test_benchmark.Solutions` (generator import forbidden); dag: solver source scan before build |
-| L19 | manual: Docker sandbox run (section 7): uid 1000 cannot change build outputs or plant files; no network, no secrets |
+| L19 | manual: Docker sandbox run (section 7); dag: `test_leanworker` (the worker gets no token, Lean's user cannot write `/io`); on GitHub: the hosted Lean worker runs with no network and no secret |
 | L20 | dag: `test_evaluate.test_budget_and_self_report` |
-| L21 | dag: `test_evaluate.test_awaiting_evaluator`, `test_infra_retries_bounded`, `test_providers` |
+| L21 | dag: `test_evaluate.test_awaiting_evaluator`, `test_infra_retries_bounded`, `test_providers`, `test_solvers` (auth and rate-limit failures are provider errors, never unsolved); on GitHub: the Claude token's 401 recorded as infra, no fallback |
 | L22 | dag: `test_evaluate.test_calibrate`, curriculum tests in `test_stats` |
-| L23 | dag: `test_stats` (mixture weights by family, not by versions) |
+| L23 | dag: `test_stats` (mixture weights by family, not by versions), `test_cycle` (fixed budget whatever the number of candidates; first come, first served; cap 30) |
 | L24 | dag: `test_stats` (paired statistics on fixtures: n = 0, ties, all failures) |
 | L25 | dag: `test_evaluate.test_screen_not_promising_stops`, `test_idempotent_rerun` |
 | L26 | dag: `test_evaluate.test_provisional`, `test_full_pass_family_disjoint` |
 | L27 | dag: `test_evaluate.test_fabricated_comparison_rejected` |
-| L28 | dag: `test_evaluate.test_compare_and_swap`, `test_head_and_epoch_staleness` |
+| L28 | dag: `test_evaluate.test_compare_and_swap`, `test_head_and_epoch_staleness`, `test_cycle` (designation PRs only from the gate's App with the exact recorded bytes; stale incumbent refused) |
 | L29 | dag: `test_evaluate.test_rollback_and_replay`, `test_no_evidence_no_activation`, `test_bootstrap` |
 | L30 | dag: `test_report` (eight charts per role, units, uncertainty, no model calls) |
 | L31 | dag: `test_report.test_anchor_series_never_spliced`, `test_pareto_only_comparable_points` |
@@ -286,3 +286,31 @@ called.
 
 Not run: the workflows on GitHub, since they run from the base branch after the DAG PR is merged;
 the published environment image, since it needs a core release; and a paid model.
+
+## 8. On GitHub (2026-11-28/29)
+
+The deployed path (SigabaPark `learning` workflow, GitHub-hosted runner, environment image
+v0.4.0, subscription credentials of dedicated accounts):
+
+1. **Generators.** #198 and #199 were certified in the sandbox, merged through the merge queue,
+   recorded on `learning-records` and shown in the report.
+2. **Selection cycles.** The Lean worker ran in the environment image (sampling with kernel
+   link, solution checks). Codex answered with its ChatGPT-plan login, every answer was checked
+   by `#sigaba_task_check`, and the records were published. With the empty notebooks, a
+   calibration-only cycle gave 0 of 10 per role (invalid proofs).
+3. **Promotion, design.** The bootstrap candidate #287 was queued (`learning-decide` fails on
+   notebook PRs by design). In the next cycle it scored 10 of 10 against 0 of 10 on the same
+   tasks (lower bound 0.383 at alpha / 1): `pass_performance`. Then:
+   - the gate's App opened designation PR #289 (`notebooks/design.md`, `active/design.json`);
+   - #289 passed `decide` and `learning-decide` and merged through the merge queue;
+   - post-merge recorded activation 1 (empty notebook to `sha256:7865ed5b…`, improvement,
+     provisional), and main's notebook matches its pointer.
+4. **No promotion, cryptanalysis.** The bootstrap candidate #295 scored 6 of 10 against 0 of 10
+   (lower bound −0.046): `inconclusive`. It was closed with its result, and no designation was
+   made. This is the cost of 10 tasks per candidate.
+
+Open:
+- The company Claude account's `claude setup-token` token is rejected with
+  `401 OAuth access token is invalid`, in CI and locally, so the profiles use `codex` alone
+  (policy 0004) until that is resolved.
+- The bootstrap notebooks only exercise the pipeline.
