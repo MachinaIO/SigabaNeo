@@ -95,7 +95,7 @@ labelled. They are not research benchmarks.
 Both are solved by the explicit halting machine `Fixture.haltMachine` (cost 30), and their
 diversity is proved with probe machines.
 
-The first family built from DAG results (Boneh–Shoup, ported to `SigabaNeoStd/Foundations/`):
+Two families built from DAG results (Boneh–Shoup, ported to `SigabaNeoStd/Foundations/`):
 
 - `PerfectCipher.perfectCipherFamily` (`Families/PerfectCipherDesign.lean`): a task is a message
   length `L ≥ 1` (descriptor `1^L`); build a Shannon cipher (correct and perfectly secure,
@@ -105,6 +105,13 @@ The first family built from DAG results (Boneh–Shoup, ported to `SigabaNeoStd/
   not new mathematics. Different lengths are different problems: a probe machine that XORs on
   `L`-bit inputs only is a Shannon cipher at `L` and decrypts to the empty word at every other
   length (`perfectCipher_sameProblem`).
+- `PolyUHF.polyUHFFamily` (`Families/PolyUHFDesign.lean`): a task is `(K, ℓ)` with `K` one of
+  eight Mersenne exponents (`5 … 89`) and `1 ≤ ℓ`, `ℓ + 1 < 2^K`; build an `ε`-UHF
+  (`Foundations.EpsUHF`) with uniform `K`-bit keys, messages of at most `ℓ` blocks of `K − 1`
+  bits, `K`-bit digests and `ε = (ℓ + 1)/2^K`, within the cost of the library's `H_poly`
+  (`PolyUHF.epsUHF_spec`, Boneh–Shoup Lemma 7.2), which solves every task. Different tasks differ
+  in their key or message spaces: the probe that computes `H_poly` only on the inputs of one task
+  gives non-`K'`-bit digests on another (`polyUHF_sameProblem`).
 
 Metadata earns no entropy (L10): `DesignAdapter.sameDesign_of_params_eq`,
 `AttackAdapter.sameAttack_of_problem_eq` and their `not_certified_of_params_const` /
