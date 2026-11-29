@@ -24,6 +24,8 @@ import SigabaNeoStd.Benchmarks.Entropy
 import SigabaNeoStd.Benchmarks.Families.Common
 import SigabaNeoStd.Benchmarks.Families.AvoidWordDesign
 import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack
+import SigabaNeoStd.Benchmarks.Families.DLogZpAttack
+import SigabaNeoStd.Foundations.DLog.Group
 import SigabaNeoStd.Machines.Prog.Columns
 import SigabaNeoStd.Machines.Prog.Prims
 import SigabaNeoStd.Machines.Prog.Basic
