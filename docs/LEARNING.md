@@ -95,6 +95,17 @@ labelled. They are not research benchmarks.
 Both are solved by the explicit halting machine `Fixture.haltMachine` (cost 30), and their
 diversity is proved with probe machines.
 
+The first family built from DAG results (Boneh–Shoup, ported to `SigabaNeoStd/Foundations/`):
+
+- `PerfectCipher.perfectCipherFamily` (`Families/PerfectCipherDesign.lean`): a task is a message
+  length `L ≥ 1` (descriptor `1^L`); build a Shannon cipher (correct and perfectly secure,
+  `Foundations.ShannonCipher`) for `L`-bit messages and uniform `L`-bit keys, with no premises,
+  within the cost of the one-time pad `OTP.N 0 L`. Every task is solved by the ported one-time pad
+  (`OTP.shannonCipher_spec`), so the family measures finding and applying a library construction,
+  not new mathematics. Different lengths are different problems: a probe machine that XORs on
+  `L`-bit inputs only is a Shannon cipher at `L` and decrypts to the empty word at every other
+  length (`perfectCipher_sameProblem`).
+
 Metadata earns no entropy (L10): `DesignAdapter.sameDesign_of_params_eq`,
 `AttackAdapter.sameAttack_of_problem_eq` and their `not_certified_of_params_const` /
 `not_certified_of_problem_const` refuse a generator whose seeds only change caps, bounds, names or

@@ -24,6 +24,11 @@ import SigabaNeoStd.Benchmarks.Entropy
 import SigabaNeoStd.Benchmarks.Families.Common
 import SigabaNeoStd.Benchmarks.Families.AvoidWordDesign
 import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack
+import SigabaNeoStd.Benchmarks.Families.PerfectCipherDesign
+import SigabaNeoStd.Foundations.Game
+import SigabaNeoStd.Foundations.Cipher
+import SigabaNeoStd.Foundations.OTP
+import SigabaNeoStd.Machines.Prog.FramedKit
 import SigabaNeoStd.Machines.Prog.Columns
 import SigabaNeoStd.Machines.Prog.Prims
 import SigabaNeoStd.Machines.Prog.Basic
