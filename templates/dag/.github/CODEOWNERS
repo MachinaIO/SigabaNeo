@@ -9,4 +9,6 @@
 /SKILL.md        @{{OWNER}}
 /tools/         @{{OWNER}}
 /.claude/       @{{OWNER}}
+/.codex/        @{{OWNER}}
+/.githooks/     @{{OWNER}}
 /TEMPLATE.md    @{{OWNER}}

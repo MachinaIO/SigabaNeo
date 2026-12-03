@@ -5,8 +5,8 @@ output. Exit status: 0 success, 2 usage or protocol error, 3 permission, 4 netwo
 
     python3 python/sigaba_research.py [--home DIR] [--repo OWNER/NAME] COMMAND ...
 
-The repository defaults to $SIGABA_REPO, else the one in DAG_REPO_URL; the home to $SIGABA_HOME or
-~/.sigaba.
+The repository defaults to $SIGABA_REPO, else the DAG checkout the command runs in (the repository
+it was cloned from), else the one in DAG_REPO_URL; the home to $SIGABA_HOME or ~/.sigaba.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -35,6 +36,24 @@ def default_repo() -> str | None:
         if line and not line.startswith("#"):
             return line.removeprefix("https://github.com/").removesuffix(".git").strip("/")
     return None
+
+
+def checkout_repo(cwd: str | None = None) -> str | None:
+    """The DAG of the checkout the command runs in (a git work tree whose HEAD has `dag/` and
+    `meta/trusted.json`): the GitHub repository it was cloned from, as `owner/name`."""
+    def git(*args):
+        r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    if not all(subprocess.run(["git", "cat-file", "-e", f"HEAD:{p}"], cwd=cwd,
+                              capture_output=True).returncode == 0
+               for p in ("dag", "meta/trusted.json")):
+        return None
+    m = re.match(r"^(?:https://|ssh://git@|git@)github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$",
+                 git("remote", "get-url", "origin"))
+    rec = git("config", "--get", "sigaba.origin")      # recorded by the DAG's guard, lowercase
+    if m and (not rec or m.group(1).lower() == rec):
+        return m.group(1)
+    return rec if re.fullmatch(r"[\w.-]+/[\w.-]+", rec) else None
 
 
 def load(path: str):
@@ -342,7 +361,7 @@ def dispatch(ctl: C.Controller, a) -> object:
 
 def main(argv: list[str] | None = None) -> int:
     a = parser().parse_args(argv)
-    repo = a.repo or os.environ.get("SIGABA_REPO") or default_repo()
+    repo = a.repo or os.environ.get("SIGABA_REPO") or checkout_repo() or default_repo()
     if not repo:
         print(json.dumps({"error": "no DAG repository: set --repo or DAG_REPO_URL"}))
         return 2

@@ -503,11 +503,11 @@ class InitTest(Tmp):
         T.init(d, "https://github.com/MachinaIO/Sigaba-Neo", "v1",
                "ghcr.io/machinaio/sigaba-neo-env@sha256:" + "1" * 64, "maintainers", "e1",
                repo="maintainers/dag")
-        self.assertTrue(os.access(d / "tools/agent-env", os.X_OK))
+        self.assertTrue(os.access(d / ".githooks/pre-push", os.X_OK))
         self.assertIn("github.repository == 'maintainers/dag'",
                       (d / ".github/workflows/index.yml").read_text())
         for f in (".github/workflows/gate.yml", ".github/CODEOWNERS", "SKILL.md", "README.md",
-                  "TEMPLATE.md", "tools/setup_copy.py", ".claude/settings.json",
+                  "TEMPLATE.md", "tools/dag_guard.py", ".claude/settings.json", ".codex/hooks.json",
                   "lakefile.toml", "lean-toolchain", "env/environments.json", "env/std.json",
                   "meta/trusted.json", "dag/Notes/.gitkeep"):
             self.assertTrue((d / f).exists(), f)

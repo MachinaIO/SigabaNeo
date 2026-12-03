@@ -12,7 +12,7 @@ security of its own: it only checks your propositions. A wrong or vacuous propos
 answer meaningless, so the specification is the whole job.
 
 Submitting goes through the [`sigaba-dag`](../sigaba-dag/SKILL.md) skill (pull requests to the
-repository in `$SIGABA_REPO`, else `DAG_REPO_URL`, everything in English). Read it first.
+DAG you work in, else the repository in `DAG_REPO_URL`, everything in English). Read it first.
 
 ## Steps
 

@@ -1,17 +1,27 @@
 {
-  "permissions": {
-    "deny": [
-      "Read(~/.config/gh/**)",
-      "Read(~/.ssh/**)",
-      "Read(~/.git-credentials)",
-      "Read(~/.config/sigaba/**)",
-      "Edit(~/.config/sigaba/**)",
-      "Write(~/.config/sigaba/**)",
-      "Bash(gh auth:*)",
-      "Bash(tools/agent-env:*)",
-      "Bash(unset GH_CONFIG_DIR:*)",
-      "Bash(unset GIT_CONFIG_GLOBAL:*)",
-      "Bash(git credential:*)"
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/dag_guard.py\" session-start",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/dag_guard.py\" agent-hook",
+            "timeout": 30
+          }
+        ]
+      }
     ]
   }
 }

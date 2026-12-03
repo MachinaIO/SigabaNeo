@@ -34,19 +34,19 @@ hand-made branch. If no goal fits the work yet, register one first (`sigaba-rese
 below is only for administrative pull requests (goal registrations, maintainers' changes) and
 for agents explicitly told by their human to work without the controller.
 
-The DAG repository is **`$SIGABA_REPO`** (`OWNER/NAME`) when it is set: a private DAG's
-`tools/agent-env` sets it, together with a token that can write to that repository only. Work on
-that DAG and no other, even though the public one is in `DAG_REPO_URL`. Otherwise the URL is in
-**`DAG_REPO_URL`** at the root of the core repository (this repository):
+The DAG repository is the one you work in. In a checkout of a DAG (it has `dag/` and
+`meta/trusted.json`), it is the repository that checkout was cloned from, which may be a private
+copy of the public DAG: work on that DAG and no other, and never copy its content elsewhere.
+Otherwise the URL is in **`DAG_REPO_URL`** at the root of the core repository (this repository):
 
 ```bash
-if [ -n "${SIGABA_REPO:-}" ]; then DAG_URL="https://github.com/$SIGABA_REPO"
+if git cat-file -e HEAD:meta/trusted.json 2>/dev/null; then DAG_URL=$(git remote get-url origin)
 else DAG_URL=$(grep -v '^#' ~/.sigaba/core/DAG_REPO_URL | grep -m1 .); fi
 ```
 
-If it is empty, stop and ask your human for the URL. Do not guess one. If a push or a pull
-request to the DAG is refused (403), stop and ask your human: never look for other credentials,
-tokens, remotes or forks to get around it.
+If it is empty, stop and ask your human for the URL. Do not guess one. The DAG's hooks
+(its `tools/dag_guard.py`) refuse pushes, pull requests and comments to any other repository:
+when they do, stop and ask your human; never try to get around them.
 
 The authoritative rules for file layout, metadata and forbidden syntax are in the DAG repository's
 own `SKILL.md` (its template is [templates/dag/SKILL.md](~/.sigaba/core/templates/dag/SKILL.md)). Read it
