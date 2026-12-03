@@ -58,11 +58,24 @@ jobs:
           mkdir -p records
           python3 core/python/dag_tools.py index --dag dag --records records --core core --out site
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        if: github.repository == '{{REPO}}' || vars.SIGABA_PUBLISH_PAGES == 'true'
         with:
           path: site
+      # A private copy keeps its index private: a workflow artifact, readable by those who can
+      # read the repository (download: gh run download -n index -D site).
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.repository != '{{REPO}}' && vars.SIGABA_PUBLISH_PAGES != 'true'
+        with:
+          name: index
+          path: site
+          retention-days: 30
 
+  # GitHub Pages sites are public even for private repositories (except private Pages on
+  # Enterprise Cloud), so copies made from the template publish only when the variable
+  # SIGABA_PUBLISH_PAGES is 'true' (TEMPLATE.md).
   deploy:
     needs: build
+    if: github.repository == '{{REPO}}' || vars.SIGABA_PUBLISH_PAGES == 'true'
     runs-on: ubuntu-latest
     permissions:
       pages: write

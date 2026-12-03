@@ -7,3 +7,6 @@
 /lean-toolchain  @{{OWNER}}
 /README.md       @{{OWNER}}
 /SKILL.md        @{{OWNER}}
+/tools/         @{{OWNER}}
+/.claude/       @{{OWNER}}
+/TEMPLATE.md    @{{OWNER}}

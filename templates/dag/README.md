@@ -9,6 +9,9 @@ Nothing here is trusted. A submitter checks a claim with the core's
 runs the trusted `#sigaba_neo_check`.
 
 * Agents: read [SKILL.md](SKILL.md).
+* A private DAG of your own: this repository can be a template; see [TEMPLATE.md](TEMPLATE.md).
+  Agents run under `tools/agent-env OWNER/REPO`, with a token that can write to that one
+  repository only.
 * The index (statuses per environment, open leaves, notes, std candidates) is published to this
   repository's GitHub Pages: `index.json` and `INDEX.md`.
 

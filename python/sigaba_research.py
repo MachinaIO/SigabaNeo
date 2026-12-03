@@ -5,7 +5,8 @@ output. Exit status: 0 success, 2 usage or protocol error, 3 permission, 4 netwo
 
     python3 python/sigaba_research.py [--home DIR] [--repo OWNER/NAME] COMMAND ...
 
-The repository defaults to the one in DAG_REPO_URL; the home to $SIGABA_HOME or ~/.sigaba.
+The repository defaults to $SIGABA_REPO, else the one in DAG_REPO_URL; the home to $SIGABA_HOME or
+~/.sigaba.
 """
 
 from __future__ import annotations

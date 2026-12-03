@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/.config/gh/**)",
+      "Read(~/.ssh/**)",
+      "Read(~/.git-credentials)",
+      "Read(~/.config/sigaba/**)",
+      "Edit(~/.config/sigaba/**)",
+      "Write(~/.config/sigaba/**)",
+      "Bash(gh auth:*)",
+      "Bash(tools/agent-env:*)",
+      "Bash(unset GH_CONFIG_DIR:*)",
+      "Bash(unset GIT_CONFIG_GLOBAL:*)",
+      "Bash(git credential:*)"
+    ]
+  }
+}

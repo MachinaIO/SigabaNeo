@@ -19,6 +19,9 @@ permissions: {}
 
 jobs:
   sync:
+    # Scheduled runs: only in the upstream repository, or where the variable SIGABA_SCHEDULES is
+    # 'true' (copies made from the template start with them off; see TEMPLATE.md).
+    if: github.event_name != 'schedule' || (github.repository == '{{REPO}}' || vars.SIGABA_SCHEDULES == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: gate

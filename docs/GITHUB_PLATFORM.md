@@ -496,11 +496,16 @@ kernel replay of the solution. No self-hosted runners are used.
 
    ```bash
    python3 python/dag_tools.py init ../dag --core-url https://github.com/<org>/Sigaba-Neo \
-     --core-rev <tag> --image ghcr.io/<org>/sigaba-neo-env@sha256:<digest> --owner <maintainers>
+     --core-rev <tag> --image ghcr.io/<org>/sigaba-neo-env@sha256:<digest> --owner <maintainers> \
+     --repo <org>/<dag>
    ```
 
    This writes the layout, the default environment, the std release, `meta/`, the workflows,
-   CODEOWNERS, `README.md` and `SKILL.md`. To migrate the retired server's data, run
+   CODEOWNERS, `README.md`, `SKILL.md`, and what lets others make private copies of it as a
+   GitHub template (`TEMPLATE.md`, `tools/agent-env`, `tools/setup_copy.py`). The scheduled
+   workflows and GitHub Pages run only in `--repo` (or where the repository variables
+   `SIGABA_SCHEDULES` / `SIGABA_PUBLISH_PAGES` are `true`): Pages sites are public even for
+   private repositories, so a private copy keeps its index as a workflow artifact. To migrate the retired server's data, run
    `python3 python/dag_tools.py import-server <server-data> --out ../dag`.
 3. Apply the GitHub settings of section 10.
 4. For a new environment, add an entry to `env/environments.json` and its std release
