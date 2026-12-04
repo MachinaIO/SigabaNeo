@@ -208,6 +208,8 @@ def segments(text: str) -> list[str]:
             cur.append(c); q = None if c == '"' else q; i += 1; continue
         if c in "'\"":
             q = c; cur.append(c); i += 1; continue
+        if text.startswith((">&", "&>"), i):          # redirections, not background jobs
+            cur.append(text[i:i + 2]); i += 2; continue
         if text.startswith(("&&", "||"), i):
             flush(); i += 2; continue
         if c in ";|&\n()`":
@@ -228,7 +230,15 @@ def words(segment: str) -> list[str]:
         w = segment.split()
     while w and (w[0] in PREFIXES or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", w[0])):
         w = w[1:]
-    return w
+    out, skip = [], False
+    for x in w:                       # drop redirections (`2>&1`, `> file`, `2>/dev/null`)
+        if skip:
+            skip = False
+        elif re.fullmatch(r"\d*(>>?|<|&>)", x):
+            skip = True
+        elif not re.match(r"^\d*(>>?|<|&>)", x):
+            out.append(x)
+    return out
 
 
 def git_target(w: list[str], cwd: str) -> tuple[bool, str | None, str]:
@@ -399,7 +409,7 @@ def check_command(command: str, cwd: str, origin: str, depth: int = 0) -> str | 
             if msg := check_command(" ".join(w[1:]), cwd, origin, depth + 1):
                 return msg
             continue
-        if any(CONFIG_PATH.search(x) for x in w):
+        if any(CONFIG_PATH.search(x) for x in raw):
             return bypass("touching .git/config or .git/hooks")
         if base == "git":
             # Settings come from `git -c KEY=VALUE` and `git config ...` (not from, say, a commit

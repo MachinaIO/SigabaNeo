@@ -134,6 +134,9 @@ class GuardTest(unittest.TestCase):
             'git commit -m "a\n(git config sigaba.allow x/y; git push other main)"': 0,
             'echo "$(git push other main)"': 2,
             "echo '$(git push other main)'": 0,
+            "git push -q origin HEAD:refs/heads/b 2>&1 | tail -1": 0,
+            "git push other main > /dev/null 2>&1": 2,
+            "git push origin HEAD:refs/heads/b &> log.txt": 0,
         }
         for cmd, code in cases.items():
             with self.subTest(cmd=cmd):
