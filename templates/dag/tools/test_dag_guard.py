@@ -129,6 +129,11 @@ class GuardTest(unittest.TestCase):
             # Text that mentions these things is data: notes, commit messages.
             "cat > dag/Notes/a.md <<'EOF'\nnever git push --no-verify, never hooksPath\nEOF": 0,
             "git commit -m 'explain why git push --no-verify is refused'": 0,
+            "git commit -m 'set git config sigaba.allow or core.hooksPath'": 0,
+            "git --git-dir=.git config sigaba.allow x/y": 2,
+            'git commit -m "a\n(git config sigaba.allow x/y; git push other main)"': 0,
+            'echo "$(git push other main)"': 2,
+            "echo '$(git push other main)'": 0,
         }
         for cmd, code in cases.items():
             with self.subTest(cmd=cmd):
@@ -148,6 +153,15 @@ class GuardTest(unittest.TestCase):
             "tool_name": "Write", "cwd": str(self.dag),
             "tool_input": {"file_path": "dag/Notes/a.md", "content": "git push other"}}))
         self.assertEqual(r.returncode, 0)
+
+    def test_user_exception(self):
+        self.assertEqual(self.bash("gh pr create -R MachinaIO/SigabaNeo --title t"), 2)
+        self.assertEqual(self.bash("git config --add sigaba.allow MachinaIO/SigabaNeo"), 2)
+        self.git("config", "--add", "sigaba.allow", "MachinaIO/SigabaNeo")     # the user
+        self.git("config", "--add", "sigaba.allow", str(self.other))
+        self.assertEqual(self.bash("gh pr create -R MachinaIO/SigabaNeo --title t"), 0)
+        self.assertEqual(self.bash("gh pr create -R MachinaIO/SigabaPark --title t"), 2)
+        self.assertEqual(self.git("push", "-q", "other", "main").returncode, 0)
 
     def test_codex_command_list(self):
         r = self.guard("agent-hook", input=json.dumps({

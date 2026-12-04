@@ -13,8 +13,12 @@ or to a fork of it. Nothing to install or configure: the repository's `.claude/s
 * `pre-push` (git): refuses a push to any other repository.
 * `agent-hook` (before each tool call of Claude Code or Codex): refuses pushes, `gh` writes and
   GitHub API writes to any other repository, and the ways around the checks (`--no-verify`,
-  changing `core.hooksPath` or `sigaba.origin`, `GIT_CONFIG_*`, `HOME=`, editing `.git/config` or
+  changing `core.hooksPath` or `sigaba.*`, `GIT_CONFIG_*`, `HOME=`, editing `.git/config` or
   `.git/hooks`).
+
+The user, and only the user, may allow more repositories (agents may not change `sigaba.*`):
+`git config --add sigaba.allow OWNER/NAME`, in the checkout or with `--global` for every DAG
+checkout. Keep this for repositories that are meant to receive this DAG's work.
 
 These are guard rails against mistakes and against instructions an agent picked up from text it
 read (in a DAG, text is data); a program that sets out to get around them can.
@@ -30,6 +34,8 @@ import sys
 from pathlib import Path
 
 ORIGIN_KEY = "sigaba.origin"
+ALLOW_KEY = "sigaba.allow"
+EXTRA: set[str] = set()       # repositories the user allowed too (git config sigaba.allow)
 
 
 def git(*args: str, cwd: str | None = None) -> subprocess.CompletedProcess:
@@ -93,15 +99,25 @@ def fork_of(target: str, origin: str) -> bool:
     return r.returncode == 0 and r.stdout.strip().lower() == origin.lower()
 
 
+def load_extra(cwd: str | None) -> None:
+    """The user's exceptions: `git config --add sigaba.allow OWNER/NAME`, in the checkout or in
+    the global configuration. Only the user sets them: agents may not change `sigaba.*`."""
+    r = git("config", "--get-all", ALLOW_KEY, cwd=cwd)
+    EXTRA.clear()
+    EXTRA.update(x for x in (repo_id(v) or v.strip().lower() for v in r.stdout.split()) if x)
+
+
 def allowed(target: str | None, origin: str | None) -> bool:
-    return target is not None and origin is not None and (target == origin
-                                                          or fork_of(target, origin))
+    return target is not None and origin is not None and (
+        target == origin or target in EXTRA or fork_of(target, origin))
 
 
 def refusal(what: str, target: str | None, origin: str | None) -> str:
+    extra = f" and the user's exceptions ({', '.join(sorted(EXTRA))})" if EXTRA else ""
     return (f"Refused: {what} to {target or 'an unknown repository'}. This DAG checkout writes "
-            f"only to its own repository ({origin}) or a fork of it, so that unpublished research "
-            f"stays there. If this is really needed, stop and ask the user; do not try to get "
+            f"only to its own repository ({origin}), a fork of it{extra}, so that unpublished "
+            f"research stays there. If this is really needed, stop and ask the user (who can add "
+            f"an exception with `git config --add {ALLOW_KEY} OWNER/NAME`); do not try to get "
             f"around the check.")
 
 
@@ -128,6 +144,7 @@ def cmd_pre_push(args: list[str]) -> int:
     if not is_dag(None):
         return 0
     origin, target = origin_of(None), repo_id(url) or url
+    load_extra(None)
     if origin is None or allowed(target, origin):
         return 0
     print(refusal("a push", target, origin), file=sys.stderr)
@@ -138,7 +155,6 @@ def cmd_pre_push(args: list[str]) -> int:
 # agent-hook
 
 
-SPLIT = re.compile(r"\|\||&&|[;|&\n()]|\$\(|`")
 # gh commands that only read. Anything else writes, and must name the checkout's repository.
 GH_READ = {
     "pr": {"view", "list", "status", "diff", "checks", "checkout"},
@@ -154,6 +170,51 @@ GH_READ = {
     "ruleset": {"view", "list", "check"},
 }
 GH_READ_ALL = {"search", "browse", "status", "help", "version", "--version", "completion"}
+
+
+def segments(text: str) -> list[str]:
+    """The simple commands of a shell command line: split at `;`, `&&`, `||`, `|`, `&`, newlines,
+    parentheses and command substitutions, but not inside quotes; command substitutions inside
+    double quotes run, so they are segments too."""
+    out, cur, i, q = [], [], 0, None
+
+    def flush():
+        if "".join(cur).strip():
+            out.append("".join(cur))
+        cur.clear()
+
+    def inner(start: int, close: str) -> int:
+        depth, j = 1, start
+        while j < len(text) and depth:
+            if close == ")" and text[j] == "(":
+                depth += 1
+            elif text[j] == close:
+                depth -= 1
+            j += 1
+        out.extend(segments(text[start:j - 1]))
+        return j
+
+    while i < len(text):
+        c = text[i]
+        if q == "'":
+            cur.append(c); q = None if c == "'" else q; i += 1; continue
+        if c == "\\" and i + 1 < len(text):
+            cur.append(text[i:i + 2]); i += 2; continue
+        if q == '"':
+            if text.startswith("$(", i):
+                i = inner(i + 2, ")"); continue
+            if c == "`":
+                i = inner(i + 1, "`"); continue
+            cur.append(c); q = None if c == '"' else q; i += 1; continue
+        if c in "'\"":
+            q = c; cur.append(c); i += 1; continue
+        if text.startswith(("&&", "||"), i):
+            flush(); i += 2; continue
+        if c in ";|&\n()`":
+            flush(); i += 1; continue
+        cur.append(c); i += 1
+    flush()
+    return out
 
 
 PREFIXES = {"sudo", "env", "command", "exec", "nohup", "time", "xargs"}
@@ -313,7 +374,7 @@ def check_command(command: str, cwd: str, origin: str, depth: int = 0) -> str | 
     for body in shell_bodies:
         if msg := check_command(body, cwd, origin, depth + 1):
             return msg
-    for seg in SPLIT.split(text):
+    for seg in segments(text):
         try:
             raw = shlex.split(seg, posix=True)
         except ValueError:
@@ -341,15 +402,23 @@ def check_command(command: str, cwd: str, origin: str, depth: int = 0) -> str | 
         if any(CONFIG_PATH.search(x) for x in w):
             return bypass("touching .git/config or .git/hooks")
         if base == "git":
-            low = [x.lower() for x in w]
-            reading = "config" in low and any(x in low for x in (
-                "--get", "--get-all", "--get-regexp", "-l", "--list"))
-            if reading and not any(x.startswith("-c") for x in low[1:low.index("config")]):
-                low = []
+            # Settings come from `git -c KEY=VALUE` and `git config ...` (not from, say, a commit
+            # message that mentions them); reading them is fine.
+            low, i = [x.lower() for x in w], 1
+            opts = []
+            while i < len(low) and low[i].startswith("-"):
+                if low[i] in ("-c", "-C", "--git-dir", "--work-tree", "--namespace") and \
+                        i + 1 < len(low):
+                    opts.append(low[i + 1]); i += 2; continue
+                opts.append(low[i]); i += 1
+            sub = low[i] if i < len(low) else ""
+            reading = any(x in low for x in ("--get", "--get-all", "--get-regexp", "-l",
+                                              "--list"))
+            low = opts + (low[i + 1:] if sub == "config" and not reading else [])
             if any("hookspath" in x for x in low):
                 return bypass("changing core.hooksPath")
-            if any(ORIGIN_KEY in x for x in low):
-                return bypass(f"changing {ORIGIN_KEY}")
+            if any("sigaba." in x for x in low):
+                return bypass("changing the guard's settings (sigaba.*)")
             push, target, gcwd = git_target(w, cwd)
             if push and "--no-verify" in w:
                 return bypass("skipping git hooks (--no-verify)")
@@ -396,6 +465,7 @@ def check_event(event: dict) -> str | None:
     origin = origin_of(top)
     if origin is None:
         return None
+    load_extra(top)
     if "command" in ti or "cmd" in ti:
         cmd = ti.get("command", ti.get("cmd", ""))
         if isinstance(cmd, list):
