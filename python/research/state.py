@@ -47,6 +47,9 @@ class State:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(tasks)")}
+        if "settled" not in cols:         # migration: when gc first saw the task merged or closed
+            self.db.execute("ALTER TABLE tasks ADD COLUMN settled REAL")
 
     def x(self, sql: str, *args):
         return self.db.execute(sql, args)

@@ -579,6 +579,49 @@ class TestAuthoring(Base):
         self.assertEqual(again["pr"], r["pr"])
 
 
+class TestGC(Base):
+    def test_gc_settled_and_live(self):
+        done = self.ctl.task_create(self.desc())["task_id"]
+        live = self.ctl.task_create(self.desc())["task_id"]
+        keep = self.ctl.task_create(self.desc())["task_id"]
+        wt = Path(self.ctl.st.task(done)["worktree"])
+        (wt / ".lake" / "build").mkdir(parents=True)
+        (wt / ".lake" / "build" / "x.olean").write_bytes(b"0" * 1000)
+        (wt / "dag" / "keep.txt").parent.mkdir(parents=True, exist_ok=True)
+        (wt / "dag" / "keep.txt").write_text("source")
+        stage = self.ctl.task_dir(done) / "stage" / "aaaa" / "out" / "ws" / ".lake"
+        stage.mkdir(parents=True)
+        (stage / "y.olean").write_bytes(b"0" * 500)
+        self.ctl.st.x("INSERT INTO progress(task_id,time,record) VALUES(?,?,?)", done, 0, "{}")
+        self.ctl.st.x("INSERT INTO events(time,kind,task_id) VALUES(?,?,?)", 0, "k", done)
+        for tid in (done, keep):
+            self.ctl.st.update_task(tid, state="merged")
+        self.ctl.st.x("INSERT INTO outbox(key,task_id,kind,payload,done) VALUES(?,?,?,?,0)",
+                      "k1", keep, "comment", "{}")
+        for name in ("old", "new"):
+            d = self.ctl.task_dir(live) / "stage" / name
+            d.mkdir(parents=True)
+            (d / "f").write_bytes(b"1")
+        os.utime(self.ctl.task_dir(live) / "stage" / "old", (1, 1))
+        dry = self.ctl.gc(dry_run=True, retention_days=0)
+        self.assertEqual(dry["tasks_removed"], [done])
+        self.assertTrue((wt / ".lake").exists())
+        first = self.ctl.gc()                      # build outputs go at once, rows are retained
+        self.assertEqual(first["tasks_removed"], [])
+        self.assertGreaterEqual(first["bytes_freed"], 1500)
+        self.assertFalse((wt / ".lake").exists())
+        self.assertIsNotNone(self.ctl.st.task(done))
+        out = self.ctl.gc(retention_days=0)
+        self.assertEqual(out["tasks_removed"], [done])
+        self.assertTrue((wt / "dag" / "keep.txt").exists())          # sources stay
+        self.assertIsNone(self.ctl.st.task(done))
+        self.assertIsNone(self.ctl.st.one("SELECT 1 FROM progress WHERE task_id=?", done))
+        self.assertIsNone(self.ctl.st.one("SELECT 1 FROM events WHERE task_id=?", done))
+        self.assertIsNotNone(self.ctl.st.task(keep))                 # pending outbox: kept
+        self.assertFalse((self.ctl.task_dir(live) / "stage" / "old").exists())
+        self.assertTrue((self.ctl.task_dir(live) / "stage" / "new").exists())
+
+
 class TestMisc(Base):
     def test_hooks_install_and_bind(self):
         t = self.ctl.task_create(self.desc())

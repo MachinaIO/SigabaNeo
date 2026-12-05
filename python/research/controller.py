@@ -1153,8 +1153,92 @@ class Controller:
         for g in self.goals():
             if g["fingerprint"] and self.active_run():
                 derived += self.work_derive(g["fingerprint"])["enqueued"]
+        cleaned = self.gc()
         return {"tasks": len(tasks), "plans": len(plans), "candidates": len(cands),
-                "graph_problems": graph["problems"], "problems": problems, "derived": derived}
+                "graph_problems": graph["problems"], "problems": problems, "derived": derived,
+                "gc": {"tasks_removed": len(cleaned["tasks_removed"]),
+                       "bytes_freed": cleaned["bytes_freed"],
+                       "stages_pruned": cleaned["stages_pruned"]}}
+
+    # -- storage cleanup ---------------------------------------------------------------------------
+    SETTLED_STATES = ("merged", "closed")
+    TASK_TABLES = ("progress", "artifacts", "verifications", "episodes", "queue", "events",
+                   "outbox")
+
+    def _rm_tree(self, p: Path) -> int:
+        """Remove a directory inside the controller's home; return the bytes freed."""
+        p = Path(p)
+        if not p.exists() or p.is_symlink():
+            return 0
+        p = p.resolve()
+        if p == self.home or self.home not in p.parents:
+            raise ProtocolError(f"refusing to remove {p}: outside {self.home}")
+        size = sum(f.stat().st_size for f in p.rglob("*") if f.is_file() and not f.is_symlink())
+        shutil.rmtree(p, ignore_errors=True)
+        return size
+
+    def _build_dirs(self, root: Path) -> list[Path]:
+        """The Lake build outputs under `root` (`.lake` directories), not following links."""
+        root = Path(root)
+        if not root.is_dir():
+            return []
+        return [d for d in root.rglob(".lake") if d.is_dir() and not d.is_symlink()]
+
+    def gc(self, dry_run: bool = False, retention_days: float = 1.0) -> dict:
+        """Free storage. For every task whose pull request is merged or closed (and that has no
+        pending outbox item and no running episode): remove at once the Lean build outputs of its
+        worktree (`.lake`) and its controller directory (staged verifications); once it has been
+        settled for `retention_days`, also delete its rows from the state database. For live
+        tasks, keep only the latest staged verification. Then compact the database. `dry_run`
+        reports without changing anything."""
+        out = {"tasks_removed": [], "bytes_freed": 0, "stages_pruned": 0, "dry_run": dry_run}
+        now = self.clock()
+
+        def drop(p: Path) -> None:
+            if dry_run:
+                if p.exists() and not p.is_symlink():
+                    out["bytes_freed"] += sum(f.stat().st_size for f in p.rglob("*")
+                                              if f.is_file() and not f.is_symlink())
+            else:
+                out["bytes_freed"] += self._rm_tree(p)
+
+        for t in self.st.all("SELECT * FROM tasks"):
+            tid = t["task_id"]
+            if t["state"] in self.SETTLED_STATES:
+                if self.st.one("SELECT 1 FROM outbox WHERE task_id=? AND done=0", tid) or \
+                        self.st.one("SELECT 1 FROM episodes WHERE task_id=? AND ended IS NULL",
+                                    tid):
+                    continue
+                wt = t.get("worktree")
+                if wt and Path(wt).exists() and self.home in Path(wt).resolve().parents:
+                    for d in self._build_dirs(Path(wt)):
+                        drop(d)
+                tdir = self.home / "state" / "tasks" / tid
+                if tdir.exists():
+                    drop(tdir)
+                settled = t.get("settled")
+                if settled is None:
+                    if not dry_run:
+                        self.st.update_task(tid, settled=now)
+                    settled = now
+                if now - settled < retention_days * 86400:
+                    continue
+                if not dry_run:
+                    for table in self.TASK_TABLES:
+                        self.st.x(f"DELETE FROM {table} WHERE task_id=?", tid)
+                    self.st.x("DELETE FROM tasks WHERE task_id=?", tid)
+                out["tasks_removed"].append(tid)
+            else:
+                stages = self.home / "state" / "tasks" / tid / "stage"
+                if stages.is_dir():
+                    olds = sorted((d for d in stages.iterdir() if d.is_dir()),
+                                  key=lambda d: d.stat().st_mtime)[:-1]
+                    for d in olds:
+                        drop(d)
+                        out["stages_pruned"] += 1
+        if not dry_run and out["tasks_removed"]:
+            self.st.x("VACUUM")
+        return out
 
     # -- queues ----------------------------------------------------------------------------------
     def enqueue(self, proposal: dict, key: str | None = None, task_id: str | None = None) -> bool:

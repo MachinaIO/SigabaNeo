@@ -409,7 +409,8 @@ on verification failure.
 | Command | Does |
 | --- | --- |
 | `doctor` | checks git, gh auth, repository permission and fork, the core build, providers |
-| `sync` | fetches `main` and `records`, reads PRs, descriptors, plans, checkpoints |
+| `sync` | fetches `main` and `records`, reads PRs, descriptors, plans, checkpoints; then runs `gc` |
+| `gc [--dry-run] [--retention-days D]` | frees storage: removes at once the Lean build outputs (`.lake`) of the worktrees and the staged verifications of tasks whose PR is merged or closed, keeps only the latest staged verification of live tasks, and after `D` days (default 1) deletes settled tasks' rows from the state database (then `VACUUM`); tasks with a pending outbox item or a running episode are skipped |
 | `goals list` / `goals show FP` | goals on `main` and pending goals / one goal with targets' statuses and tasks |
 | `goal prepare --file CONTRACT [--dir DIR] [--distinct REASON]` | authoring bundle with the goal note; returns an existing goal, refuses overlaps |
 | `goal review --dir DIR` | mechanical checks and the review packet |
