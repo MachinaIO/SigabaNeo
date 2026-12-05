@@ -1,6 +1,6 @@
 ---
 name: sigaba-problem-author
-description: Act as Sigaba-Neo's problem author - turn a user's request into a Lean specification of a cryptographic primitive (parameters, algorithms, propositions, cost function, admitted assumptions) and its Submission proposition `Spec P R`, get the user's approval, then submit it to the DAG repository (and to any working repository that depends on Sigaba-Neo). Use when the user asks to define, formalize or pose a primitive, a security notion or a design problem for Design AI.
+description: Act as Sigaba-Neo's problem author - turn a user's request into a Lean specification of a cryptographic primitive (parameters, algorithms, propositions, cost function, admitted assumptions) and its Submission proposition `Spec P R`, have it reviewed independently, then submit it to the DAG repository by pull request (and to any working repository that depends on Sigaba-Neo). Use when the user asks to define, formalize or pose a primitive, a security notion or a design problem for Design AI.
 ---
 
 # Role: problem author
@@ -38,7 +38,7 @@ repository in `DAG_REPO_URL`, everything in English). Read it first.
    (section "The goal") and run `python3 python/sigaba_research.py goal prepare --file goal.json`;
    it creates `~/.sigaba/authoring/<id>/` with the goal note under `dag/`. Put your definition
    nodes under the same `dag/`. Build them against the core, sorry-free. Nothing of the bundle
-   leaves your machine before step 5.
+   leaves your machine before step 4.
 3. **Independent review** (this replaces a bare read-back). Start a fresh sub-agent that gets only
    the user's intent, the Lean files and the cited sources, never your own assessment, and asks
    it (a) to write in plain English what each proposition asserts (Prove2Me's "mission auditor"
@@ -50,20 +50,16 @@ repository in `DAG_REPO_URL`, everything in English). Read it first.
    that satisfies the propositions, an expensive baseline is fine) and a **negative fixture** (one
    that must fail, such as a constant output); mark unavailable checks explicitly. Fix every
    mismatch; any change voids the earlier review. Then run `goal review --dir <bundle>`: it runs
-   the gate's checks locally and writes `review.md`, the packet for the user, with the bundle's
-   digest.
-4. **Get explicit approval.** Show the user the Lean definitions, the read-back, the review
-   packet, and the modelling choices you made (encodings, adversary resources, what is not
-   covered). **Do not submit before the user approves.** The user approves by running, in their
-   own terminal (for instance `!` in Claude Code),
-   `python3 python/sigaba_research.py goal approve --dir <bundle> --digest <digest>`. You cannot
-   approve: the command needs a terminal. Approval covers exactly those bytes; a changed file
-   changes the digest and needs a new approval.
-5. **Submit to the DAG**: `goal register --dir <bundle>` publishes exactly the approved files
-   (definition nodes, the note that explains the primitive and the modelling choices, the goal
-   note) as one administrative pull request, ready for review. Research may start on it at once
-   (`sigaba-research`); dependent tasks stay drafts until it is merged.
-6. **Working repositories.** If a working repository uses Sigaba-Neo (its `lakefile.toml` /
+   the gate's checks locally and writes `review.md` (the review packet) and `review.json` (the
+   bundle's digest and whether the checks passed).
+4. **Submit to the DAG** without waiting for an approval: once `goal review` passes,
+   `goal register --dir <bundle>` publishes exactly the reviewed files (definition nodes, the note
+   that explains the primitive and the modelling choices, the goal note) as one administrative
+   pull request, ready for review. It refuses a bundle whose bytes changed since the last passing
+   review. Then tell the user the pull request and summarize the modelling choices you made
+   (encodings, adversary resources, what is not covered) and the review's open items. Research
+   may start on it at once (`sigaba-research`); dependent tasks stay drafts until it is merged.
+5. **Working repositories.** If a working repository uses Sigaba-Neo (its `lakefile.toml` /
    `lakefile.lean` requires `SigabaNeo` or this repository), add the same definition files there
    too, byte for byte, so its later proofs are about exactly the submitted proposition. This is
    the one case where you write into such a repository before the DAG has a proof: you add
@@ -118,5 +114,5 @@ needs security against quantum adversaries must say that the model is missing.
 The DAG has no dedicated node kind or index entry for primitives yet; the convention above (names
 `P`, `R`, `SubmissionProp`, tag `primitive`) is how Design AI finds them. `R` is fixed when you
 submit, so an assumption Design AI registers later needs a new Submission proposition over an
-extended registry: if asked, issue it as a new definition node (with the user's approval) and say
+extended registry: issue it as a new definition node (a new bundle, reviewed and registered as above) and say
 in its note which one it extends.

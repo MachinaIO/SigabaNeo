@@ -22,7 +22,7 @@ the remaining deployment steps. Where they differ from the proposal, this docume
 | L6 Automatic merges (deviation) | A passing cycle result leads to an automatic merge of the designation pull request, and a certified generator pull request of a writer is merged automatically. The specification (3.2, 8.6) said a statistical verdict is not permission to merge; the maintainers decided otherwise. |
 
 Unchanged: the trusted check `#sigaba_neo_check`, the DAG gate's semantics for `dag/` nodes,
-semantic IDs, statuses, goal approval and the research protocol ([RESEARCH_PROTOCOL.md](RESEARCH_PROTOCOL.md)).
+semantic IDs, statuses, goal registration and the research protocol ([RESEARCH_PROTOCOL.md](RESEARCH_PROTOCOL.md)).
 A benchmark result never changes a registered assumption's strength. The adversary model is
 classical.
 

@@ -16,7 +16,7 @@ requests are not checked, so open one early and push to it while you work.
 
 Research is organized in **goals** and **tasks** ([docs/RESEARCH_PROTOCOL.md](../../../docs/RESEARCH_PROTOCOL.md)):
 
-* a **goal** is a user-approved objective, stored on `main` as a note
+* a **goal** is a reviewed objective (registered by pull request, no separate user approval), stored on `main` as a note
   `dag/Notes/goal-<fingerprint>.md` that names the Lean statements and definitions it is about
   (it never restates them);
 * a **task** is one bounded work package towards a goal, with exactly **one pull request**: a
