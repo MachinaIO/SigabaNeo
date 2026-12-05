@@ -909,3 +909,27 @@ class ActivePointer(Base):
         self.assertIn("active/design.json", r["reason"])
         (b / "active" / "design.json").unlink()
         self.assertIsNotNone(NB.pin(b, "design", self.tmp / "p.md")["text"])
+
+
+class CheckoutRepoTest(unittest.TestCase):
+    """The DAG a command works on, from the DAG checkout it runs in."""
+
+    def test_checkout_repo(self):
+        import subprocess as sp
+        import sigaba_research as SR
+        with tempfile.TemporaryDirectory() as t:
+            env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@e",
+                   "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@e"}
+            g = lambda *a: sp.run(["git", *a], cwd=t, env=env, check=True, capture_output=True)
+            g("init", "-q")
+            self.assertIsNone(SR.checkout_repo(t))           # not a DAG yet
+            for p in ("dag/x.md", "meta/trusted.json"):
+                (Path(t) / p).parent.mkdir(parents=True, exist_ok=True)
+                (Path(t) / p).write_text("{}\n")
+            g("add", ".")
+            g("commit", "-qm", "dag")
+            g("remote", "add", "origin", "git@github.com:Alice/Private-Dag.git")
+            self.assertEqual(SR.checkout_repo(t), "Alice/Private-Dag")
+            g("config", "sigaba.origin", "alice/private-dag")
+            g("remote", "set-url", "origin", "https://github.com/MachinaIO/SigabaPark.git")
+            self.assertEqual(SR.checkout_repo(t), "alice/private-dag")   # the recorded one

@@ -53,7 +53,7 @@ task scope. Link the review to the design task with `tests_assumption` when appl
 
 ## 0. Before anything is published
 
-1. `$SR doctor`: git, gh login, permission on the DAG (`DAG_REPO_URL`), the core build, Claude
+1. `$SR doctor`: git, gh login, permission on the DAG (the DAG checkout you work in, else `DAG_REPO_URL`), the core build, Claude
    Code / Codex. Fix what it reports.
 2. Tell the user what will be public, under their GitHub account (draft PRs, comments every
    checkpoint period, summary notes), and agree on a budget (run length, parallel workers,

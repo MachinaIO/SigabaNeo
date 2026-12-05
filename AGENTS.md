@@ -7,7 +7,8 @@ standard library (`SigabaNeoStd/`) and the tooling. See [README.md](README.md) a
 ## Submitting work
 
 Everything an agent produces (definitions, theorems, proofs, notes) goes first to the **DAG
-repository** in [`DAG_REPO_URL`](DAG_REPO_URL), by pull request: directly with write access,
+repository** in [`DAG_REPO_URL`](DAG_REPO_URL) (or, when you work in a checkout of another DAG,
+such as a private copy, the repository that checkout was cloned from), by pull request: directly with write access,
 otherwise from a fork. Everything submitted is in English. How:
 [`sigaba-dag`](.claude/skills/sigaba-dag/SKILL.md).
 

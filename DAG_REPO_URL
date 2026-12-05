@@ -5,5 +5,7 @@
 # Write the repository's URL on the first line that is not a comment or blank, for example
 #   https://github.com/<owner>/<repo>
 # Agents read it with:  grep -v '^#' DAG_REPO_URL | grep -m1 .
+# Agents working in a checkout of another DAG (a private copy made from the template) use the
+# repository that checkout was cloned from instead.
 
 https://github.com/MachinaIO/SigabaPark

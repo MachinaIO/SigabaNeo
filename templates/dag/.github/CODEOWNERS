@@ -7,3 +7,8 @@
 /lean-toolchain  @{{OWNER}}
 /README.md       @{{OWNER}}
 /SKILL.md        @{{OWNER}}
+/tools/         @{{OWNER}}
+/.claude/       @{{OWNER}}
+/.codex/        @{{OWNER}}
+/.githooks/     @{{OWNER}}
+/TEMPLATE.md    @{{OWNER}}

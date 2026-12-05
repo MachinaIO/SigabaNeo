@@ -124,6 +124,11 @@ class Controller:
             excl.parent.mkdir(parents=True, exist_ok=True)
             with excl.open("a") as f:
                 f.write("/.claude/\n/.codex/\n/.lake/\n")
+        if (self.clone / ".git").exists():
+            # The DAG's guard (its tools/dag_guard.py): pushes from the clone and its worktrees
+            # go only to this repository or a fork of it.
+            g("config", "sigaba.origin", self.repo.lower())
+            g("config", "core.hooksPath", ".githooks")
         excl = self.clone / ".git" / "info" / "exclude"
         if excl.exists() and f"/{INBOX}/" not in excl.read_text():
             with excl.open("a") as f:

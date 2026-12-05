@@ -676,8 +676,13 @@ def render(text: str, values: dict) -> str:
 
 
 def init(d: Path, core_url: str, core_rev: str, image: str, owner: str, env_id: str,
-         core_path: Path | None = None, core: Path = D.CORE) -> None:
-    """A new DAG repository at `d`."""
+         core_path: Path | None = None, core: Path = D.CORE, repo: str = "") -> None:
+    """A new DAG repository at `d`, to be pushed to the GitHub repository `repo` (`owner/name`).
+    Its scheduled workflows and its GitHub Pages run there only (or where the repository
+    variables `SIGABA_SCHEDULES` / `SIGABA_PUBLISH_PAGES` are 'true'), so that private copies
+    made from it as a GitHub template stay private and cheap (TEMPLATE.md)."""
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
+        raise SystemExit(f"--repo must be OWNER/NAME, not {repo!r}")
     if (d / "dag").exists():
         raise SystemExit(f"{d} already has a DAG")
     # Lake writes names that are not identifiers in guillemets (`«cslib-frontier»`).
@@ -687,14 +692,15 @@ def init(d: Path, core_url: str, core_rev: str, image: str, owner: str, env_id: 
     if missing := [n for n in ("mathlib", "cslib-frontier") if not pins.get(n)]:
         raise SystemExit(f"the core's lake-manifest.json does not pin {', '.join(missing)}")
     toolchain = (core / "lean-toolchain").read_text().strip()
-    repo = re.sub(r"^https://github\.com/|\.git$", "", core_url)
-    values = {"CORE_URL": core_url, "CORE_REPO": repo, "CORE_REV": core_rev, "OWNER": owner,
-              "IMAGE": image, "ENV_ID": env_id}
+    core_repo = re.sub(r"^https://github\.com/|\.git$", "", core_url)
+    values = {"CORE_URL": core_url, "CORE_REPO": core_repo, "CORE_REV": core_rev,
+              "OWNER": owner, "IMAGE": image, "ENV_ID": env_id, "REPO": repo}
     for src in sorted(TEMPLATES.rglob("*")):
         if src.is_file():
             dst = d / src.relative_to(TEMPLATES)
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_text(render(src.read_text(), values))
+            dst.chmod(src.stat().st_mode & 0o777)
     require = (f'path = {json.dumps(str(core_path))}' if core_path else
                f'git = {json.dumps(core_url)}\nrev = {json.dumps(core_rev)}')
     (d / "lakefile.toml").write_text(
@@ -967,6 +973,8 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("--core-rev", required=True)
     n.add_argument("--image", required=True, help="the environment image, pinned by digest")
     n.add_argument("--owner", required=True, help="the maintainers' GitHub login or team")
+    n.add_argument("--repo", required=True,
+                   help="the GitHub repository it will be pushed to, OWNER/NAME")
     n.add_argument("--env-id", default="env-1")
     n.add_argument("--core-path", type=Path, help="require the core by path (local testing)")
     m = sub.add_parser("import-server")
@@ -1039,7 +1047,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{len(data['releases'][a.tag])} std modules in release {a.tag}")
     elif a.action == "init":
         init(a.dir, a.core_url, a.core_rev, a.image, a.owner, a.env_id,
-             a.core_path.resolve() if a.core_path else None)
+             a.core_path.resolve() if a.core_path else None, repo=a.repo)
         print(f"{a.dir}: a new DAG repository (apply the GitHub settings of the core's "
               "docs/GITHUB_PLATFORM.md, section 10)")
     elif a.action == "import-server":

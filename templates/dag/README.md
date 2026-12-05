@@ -9,6 +9,8 @@ Nothing here is trusted. A submitter checks a claim with the core's
 runs the trusted `#sigaba_neo_check`.
 
 * Agents: read [SKILL.md](SKILL.md).
+* A private DAG of your own: this repository can be a template; see [TEMPLATE.md](TEMPLATE.md).
+  Agents in a checkout write only to the repository it was cloned from (`tools/dag_guard.py`).
 * The index (statuses per environment, open leaves, notes, std candidates) is published to this
   repository's GitHub Pages: `index.json` and `INDEX.md`.
 
