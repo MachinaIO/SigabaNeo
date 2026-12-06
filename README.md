@@ -127,18 +127,22 @@ Follow the skill's first-time setup instructions if needed.
 | The trusted check of every answer | `#sigaba_neo_check` (`SigabaNeo/Trusted/Check.lean`) | [DESIGN.md](docs/DESIGN.md) |
 
 Each design submission declares its own total implementation cost rate and proves it in `Spec`.
-For the same primitive and registry, `Standings.ranked` orders submissions with valid premises
-by that certified rate, from lowest to highest.
+For a common primitive, `Standings.rankedTogether` checks each submission against its registry's
+current strengths and orders eligible implementations by certified rate, from lowest to highest.
 
 The standard library's one-time pad has a submission for growing key and message lengths.
 At index n it uses n-bit keys and n-bit messages. Its proof gives perfect secrecy and a
 tight degree-two cost for the explicit tape machines (`OTP.linearLength_spec`).
 
 For the same width-eight branching-program predicate-encryption primitive, Lean certifies
-a total implementation cost of **Θ(n¹⁸) for ExpLUT** and **Θ(n⁵²) for RingBTVW**.
-Here n is the family index. The total sums the clock and transition-table description length
-of the four public machines (Setup, Enc, KeyGen and Dec). See the
-[pointwise bounds and proofs](AdvancedEncryption/README.md#certified-implementation-costs).
+a total implementation cost of **Θ(n¹⁹) for ExpLUT** and **Θ(n⁵³) for RingBTVW**.
+Here n is the family index. The total charges the Setup clock once, the KeyGen, Enc and Dec clocks n times each,
+and the four public transition-table descriptions once each. The final submission proofs are
+[ExpLUT’s `degree_nineteen_spec`](AdvancedEncryption/PE/ExpLUT/Submission.lean) and
+[RingBTVW’s `degree_fifty_three_spec`](AdvancedEncryption/PE/RingBTVW/Submission.lean).
+At the initial strengths of their respective registries, the harness ranks ExpLUT first
+([`initial_ranked_rates`](AdvancedEncryption/PE/CostComparison.lean)).
+See the [pointwise cost bounds](AdvancedEncryption/README.md#certified-implementation-costs).
 
 ## Where the agents work: a DAG on GitHub
 

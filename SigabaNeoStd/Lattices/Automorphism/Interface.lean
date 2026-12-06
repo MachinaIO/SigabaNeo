@@ -5,7 +5,7 @@ import Mathlib.Algebra.Ring.Parity
 /-!
 # Rings with automorphisms for lookup tables over exponents
 
-The interface of ePrint 2026/2539 §3.2/§4.3 used by the scheme of `AdvancedEncryption/PE/Impl/ExpLUT`,
+The interface of ePrint 2026/2539 §3.2/§4.3 used by the scheme of `AdvancedEncryption/PE/ExpLUT`,
 over an abstract commutative ring, so that the algebra of the scheme does not depend on the concrete
 ring `Negacyclic (ZMod q) n`, which instantiates it (`SigabaNeoStd.Lattices.Automorphism`).
 

@@ -173,9 +173,12 @@ def familyParams (n : ℕ) : Params where
   runs := 1
   keyRuns := 1
 
+/-- The submitted workload runs Setup once and KeyGen, Enc and Dec each `n` times. -/
+def linearUseParams (n : ℕ) : Params := { familyParams n with runs := n, keyRuns := n }
+
 /-- Predicate encryption for branching programs on a 128-bit attribute with 14-bit states, for
 the symbol width `w` chosen by the submission. -/
-def primitive (w : Width) : Primitive := AdvancedEncryption.PE (univ w) familyParams Growth.linearExponent
+def primitive (w : Width) : Primitive := AdvancedEncryption.PE (univ w) linearUseParams Growth.linearExponent
 
 @[simp] theorem familyParams_at_128 : familyParams 128 = params := rfl
 
@@ -200,7 +203,7 @@ theorem spec_of_pointwise {w : Width} {R : Registry} (u : Submission (primitive 
       ∀ n, Expressive (univ w) (familyParams n) (u.impl n))
     (hs : (∀ d ∈ u.deps .attributeHiding, d.Holds) →
       ∀ᶠ n in Filter.atTop, AttributeHiding (univ w) (familyParams n) (u.impl n))
-    (hcost : CostRate.Matches (fun n => cost (familyParams n) (u.impl n)) u.N) :
+    (hcost : CostRate.Matches (fun n => cost (linearUseParams n) (u.impl n)) u.N) :
     Spec (primitive w) R u := by
   refine ⟨?_, hcost⟩
   intro i deps
@@ -208,7 +211,7 @@ theorem spec_of_pointwise {w : Width} {R : Registry} (u : Submission (primitive 
   | correctness => exact hc deps
   | expressiveness => exact he deps
   | attributeHiding =>
-    exact familyHiding_of_concrete (univ w) familyParams u.impl
+    exact familyHiding_of_concrete (univ w) linearUseParams u.impl
       (Filter.Eventually.of_forall (fun _ => le_rfl)) (hs deps)
 
 /-! ### Checks of the definition -/

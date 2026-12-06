@@ -37,10 +37,15 @@ structure CheckedSubmission (P : Primitive) (R : Registry) where
   submission : Submission P R
   spec : Spec P R submission
 
+/-- Select submissions whose premises the registry's current strengths cover. -/
+def eligibleSubmissions {P : Primitive} {R : Registry} [Fintype P.PropIndex]
+    (H : R.Strength) (entries : List (CheckedSubmission P R)) : List (CheckedSubmission P R) :=
+  entries.filter (fun e => decide (e.submission.Valid H))
+
 /-- Recompute eligibility from the current schedule before ranking by certified tight cost. -/
 def rankSubmissions {P : Primitive} {R : Registry} [Fintype P.PropIndex]
     (H : R.Strength) (entries : List (CheckedSubmission P R)) : List (CheckedSubmission P R) :=
-  (entries.filter (fun e => decide (e.submission.Valid H))).mergeSort
+  (eligibleSubmissions H entries).mergeSort
     (fun x y => decide (x.submission.N ≤ y.submission.N))
 
 /-- A proven `Spec` of a submission valid at the current strengths `H` gives each proposition from

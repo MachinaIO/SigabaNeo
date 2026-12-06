@@ -1,6 +1,6 @@
 # Predicate encryption for branching programs: executable plan
 
-> **Status: complete.** `PE/Impl/RingBTVW/Submission.lean` proves `spec_submission` and
+> **Status: complete.** `PE/RingBTVW/Submission.lean` proves `spec_submission` and
 > `valid_submission` for `BranchingProgram.primitive` with no hypotheses (axioms `propext`,
 > `Classical.choice`, `Quot.sound`): attribute hiding from decision Ring-LWE at 965 bits
 > (`attributeHiding_conf_rlwe`, `keyRConfA`; certified strength 2650 at `N = 2^36`,
@@ -275,14 +275,14 @@ theorem nb_fhatSLP_depth {A : Type*} (hk : q < 2 ^ k) (p : SLP A) (w : Wire A) (
     nb WN E (fhatSLP (N := N) hk p w).1 ((fhatSLP (N := N) hk p w).2 b) ≤
       gswFactor WN N k ^ SLP.depth p w * E
 
--- PE/Impl/RingBTVW/Fresh/NoiseClosed.lean
+-- PE/RingBTVW/Fresh/NoiseClosed.lean
 theorem noiseBound_le_depth (Bχ K : ℕ) (f : SLP Attr × Wire Attr) :
     noiseBound (N := N) hk Bχ K f ≤
       Bχ + |Col k| * N * Bχ * K +
         |Col k| * N * ((|Fin 1 × Col k × Fin k × Fin N| * (|Col k| * N) + 1) *
           (gswFactor (|Col k| * N) N k ^ SLP.depth f.1 f.2 * Bχ)) * K
 
--- PE/Impl/RingBTVW/Params/SimTrapNorm.lean: `simTrapBound N k D` with `D` a depth
+-- PE/RingBTVW/Params/SimTrapNorm.lean: `simTrapBound N k D` with `D` a depth
 theorem cnorm_simTrap_le … : … ≤ simTrapBound N k (SLP.depth f.1 f.2)
 ```
 
@@ -506,7 +506,7 @@ attribute by `ufChunk 5 10`. The literal `10` becomes `nA` in the programs, the 
 ## 7. Layout and rules
 
 **Overwrite in place.** One implementation in the tree. Deleted at the switch: `PE/DateWindow.lean`,
-`PE/Impl/Gates/{DateWindow, ProgWindow, WindowBound, WindowTest, AuthGen, AuthProg}.lean`,
+`PE/Utils/Gates/{DateWindow, ProgWindow, WindowBound, WindowTest, AuthGen, AuthProg}.lean`,
 `Prog/{Auth, AuthL, KeyFront, WfPred}.lean`, and whatever of `Prog/{WfB, WfIns, FhatGen}.lean`,
 `Lib/Machines/Prog/GateGen.lean`, `Lib/Lattices/ProgAlgo/FhatGen*.lean` is no longer imported.
 Existing names are kept where the role is kept (`confP`, `Sdw`, `predC`, `wfB2`, `implC`,
@@ -540,7 +540,7 @@ Existing names are kept where the role is kept (`confP`, `Sdw`, `predC`, `wfB2`,
 5. Builds: a worktree with `.lake/packages` symlinked to a shared copy takes ≈ 2.4 GB built; one
    with its own packages ≈ 16 GB. With 28 GB free every worktree symlinks packages, and finished
    worktrees are removed. A cold build of `AdvancedEncryption` is ≈ 1 h: build your own modules
-   (`lake build PE.Impl.…`); the lead runs full builds at merges.
+   (`lake build PE.…`); the lead runs full builds at merges.
 
 ## 8. Milestones
 
@@ -570,9 +570,9 @@ are those of §7. Sizes are rough.
   the switch of the math layer from date windows to branching programs.
 * **Owns.** New: `PE/BranchingProgram.lean`,
   `SigabaNeoStd/Lattices/Homomorphic/{RegProg, MuxTree}.lean`,
-  `PE/Impl/Gates/{BPCircuit, BPWord}.lean`. Existing: `PE/Impl/RingBTVW/{ImplBase, Impl,
+  `PE/Utils/Gates/{BPCircuit, BPWord}.lean`. Existing: `PE/RingBTVW/{ImplBase, Impl,
   ImplCorrect, Codec, GameChain, SimKeyGame, SimGame, SimGame3, SimGame5}.lean`,
-  `PE/Impl/RingBTVW/Algo/*`, `PE/Impl/Gates/*` (the window files until they are deleted),
+  `PE/RingBTVW/Algo/*`, `PE/Utils/Gates/*` (the window files until they are deleted),
   `PE/DateWindow.lean` until it is deleted, `AdvancedEncryption.lean`, the READMEs.
 * **Does.**
   1. Day 1: §1 as written; `RegProg.lean` (`Src`, `Instr`, `RP`, `run`, `toSLP`,
@@ -597,8 +597,8 @@ are those of §7. Sizes are rough.
 
 * **Goal.** §3 and the configuration at the numbers of §4.
 * **Owns.** `SigabaNeoStd/Lattices/Homomorphic/{GSWNoise, Depth}.lean`,
-  `PE/Impl/RingBTVW/{Noise, NoiseClosed}.lean`, `PE/Impl/RingBTVW/{Noise, ConcreteNoise, Concrete,
-  ParamSupport}.lean`, `PE/Impl/RingBTVW/Params/{SimTrapNorm, Sizes, Conf, Stat, Advantage}.lean`.
+  `PE/RingBTVW/{Noise, NoiseClosed}.lean`, `PE/RingBTVW/{Noise, ConcreteNoise, Concrete,
+  ParamSupport}.lean`, `PE/RingBTVW/Params/{SimTrapNorm, Sizes, Conf, Stat, Advantage}.lean`.
 * **Does.**
   1. M1: the three statements of §3.2 by the proof of §3.2 (additive; the tree stays green).
   2. Stage I: `noise_ok`, `gswPow_le`, `simTrapBound_le`, `goodTrap_*`, `abortP`, `correct_conf`
@@ -617,8 +617,8 @@ are those of §7. Sizes are rough.
 ### WS3 — Ring-LWE strength
 
 * **Goal.** `2650 ≤ RingLWE.H` for the two instances at `N = 2^36`, `q = 2^(2^27)`.
-* **Owns.** `SigabaNeoStd/Lattices/Estimator/**`, `PE/Impl/RingBTVW/Params/Strength.lean`,
-  `PE/Impl/RingBTVW/Params/Strength/*`.
+* **Owns.** `SigabaNeoStd/Lattices/Estimator/**`, `PE/RingBTVW/Params/Strength.lean`,
+  `PE/RingBTVW/Params/Strength/*`.
 * **Does.** First, as an experiment in new files: `cbdCheck (2^36) (2^27) M 2650` on a few
   ranges of β around `β* ≈ 9312` and at both ends, for `M3 = 2^36 · (2^28 + 2)` and
   `M5 = 2^36 · (2^65 + 2^29 + 5)`; report the margin. Then `Check.lean`, the 16 scan files,
@@ -657,7 +657,7 @@ are those of §7. Sizes are rough.
   KeyTightPre, KeyTightTry, KeyTightWin, KeyTryReal, KeyTryRealLaw, Post, PostCost, PostSize, BfX,
   BfXCost, BlockCost, SizeCost, CfX, Decode, DecodeCost, DecodeLaw, DecodeWord, DecFin,
   DecGenCost, DecGenP, DecP, DecCostConf, DecTightCf, DecTightConf, DecTightFin, DecTightGen,
-  DecTightLib, DecTightPost, DecTightPre, DescConf}.lean`, `PE/Impl/RingBTVW/ImplP.lean`.
+  DecTightLib, DecTightPost, DecTightPre, DescConf}.lean`, `PE/RingBTVW/ImplP.lean`.
 * **Does.** Stage I: `BfSpec`, `CfSpec`, `WfSpec` on `ValidC` and `blockWord`; the front end
   behind an interface `FrontSpec` (a program with law "`[]` if too long, `[false]` if not
   `ValidC`, `true :: blockWord W C` otherwise" and its time, tape and size bounds), instantiated
@@ -700,7 +700,7 @@ are those of §7. Sizes are rough.
 ### WS7 — Compiler and authorization programs
 
 * **Goal.** §5.2: the two programs with laws and bounds.
-* **Owns.** New `PE/Impl/RingBTVW/Prog/{BpComp, BpCompLaw, BpCompCost, AuthBP}.lean` (and
+* **Owns.** New `PE/RingBTVW/Prog/{BpComp, BpCompLaw, BpCompCost, AuthBP}.lean` (and
   `SigabaNeoStd/Machines/Prog/` helpers it adds, in new files).
 * **Does.** `bpCompC` as in §5.2 with `law_bpCompC : exec … = rpW 512 (bpRP (tablesOf C))` for
   `C.length = bpLen`, well-formedness, coin-freeness, and `costC` bounds for a predicate word of
@@ -715,8 +715,8 @@ are those of §7. Sizes are rough.
 
 * **Goal.** The reductions' components for `nA` bits and programs, and attribute hiding at
   `confA` from Ring-LWE.
-* **Owns.** `PE/Impl/RingBTVW/{Reduction*, AH*, Registry, Security, Hybrid*, SimKeys, IdealBridge,
-  RealBridge, IdealViews, FinalView}.lean`, `PE/Impl/Game/*`, `Prog/{Setup3, Setup5, SetupI,
+* **Owns.** `PE/RingBTVW/{Reduction*, AH*, Registry, Security, Hybrid*, SimKeys, IdealBridge,
+  RealBridge, IdealViews, FinalView}.lean`, `PE/Utils/Game/*`, `Prog/{Setup3, Setup5, SetupI,
   SetupL, SetupLaws, Pub3, Pub5, Chal3, Chal5, ChalI, ChalITime, Sd3, RowSimP, KeyTrySim,
   KeyTrySimLaw, Comps, CompCost}.lean`; `Prog/{Auth, AuthL}.lean` until they are deleted.
 * **Does.** Stage I: `10 → nA` in the components and their closed forms; `Game/HandlersDate`
@@ -734,12 +734,12 @@ are those of §7. Sizes are rough.
 
 ### Lead
 
-Owns the files no workstream lists (the generic scheme: `PE.lean`, `PE/Impl/Bridge.lean`,
-`PE/Impl/RingBTVW/{Scheme, Laws, Security, Simulation}.lean`, `PE/Impl/RingBTVW/{Scheme,
+Owns the files no workstream lists (the generic scheme: `PE.lean`, `PE/Utils/Bridge.lean`,
+`PE/RingBTVW/{Scheme, Laws, Security, Simulation}.lean`, `PE/RingBTVW/{Scheme,
 Correctness, KeyGen, KeyBoxes, Flooding, Trapdoor, SetupLaw, BitLaws, Encodings}.lean`); no change
 is expected there. Reviews the day-1 interfaces; merges Stage I branches after a full build; makes the switch
 commit; merges Stage II in the order WS2 → WS1 → WS4 → WS6, WS7 → WS5 → WS8; owns
-`PE/Impl/RingBTVW/Submission.lean` (`implC`, `cost_arith` with the new exponents, `cost_implC`,
+`PE/RingBTVW/Submission.lean` (`implC`, `cost_arith` with the new exponents, `cost_implC`,
 `spec_submission`, `valid_submission` for `BranchingProgram.primitive`).
 
 ### Dependencies

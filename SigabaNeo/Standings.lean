@@ -27,6 +27,15 @@ def recordAttack [DecidableEq R.Name] [∀ n, DecidableEq (R.Shape n)] (s : Stan
 def ranked [Fintype P.PropIndex] (s : Standings P R) : List (CheckedSubmission P R) :=
   rankSubmissions s.strength s.entries
 
+/-- Compare submissions for one primitive across registry standings. Each entry retains its
+registry and proof. Equal certified rates preserve board order, then submission order. -/
+def rankedTogether [Fintype P.PropIndex] (boards : List ((R : Registry) × Standings P R)) :
+    List ((R : Registry) × CheckedSubmission P R) :=
+  let eligible := boards.flatMap fun ⟨R, board⟩ =>
+    (eligibleSubmissions board.strength board.entries).map fun e =>
+      (⟨R, e⟩ : (R : Registry) × CheckedSubmission P R)
+  eligible.mergeSort (fun x y => decide (x.2.submission.N ≤ y.2.submission.N))
+
 theorem strength_recordAttack [DecidableEq R.Name] [∀ n, DecidableEq (R.Shape n)]
     (s : Standings P R) (n : R.Name) (θ : R.Shape n) (t : Growth)
     (proof : Broken (R.problem n θ) t) :

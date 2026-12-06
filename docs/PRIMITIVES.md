@@ -77,7 +77,10 @@ assumptions its premises name (`R.Holds H n` quantifies over the registered shap
 For a fixed primitive and registry, submit a `CheckedSubmission` containing `u` and its
 `Spec P R u` proof to `Standings.submit`. The submitter chooses the honest cost rate
 `u.N`. `Standings.ranked` filters by current premise validity and sorts eligible entries
-by increasing certified rate. Equal rates tie.
+by increasing certified rate. To compare different registries for the same primitive, pass
+`[⟨R₁, board₁⟩, ⟨R₂, board₂⟩, …]` to `Standings.rankedTogether`. It checks eligibility
+inside each board, then sorts the combined entries by certified rate. Each result retains
+its registry and proof. Equal rates tie.
 
 ## Attackers with oracles
 
