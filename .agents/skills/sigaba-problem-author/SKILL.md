@@ -70,7 +70,7 @@ DAG you work in, else the repository in `DAG_REPO_URL`, everything in English). 
 One definition node `dag/Definitions/Def_<Prim>.lean` (more if it is large), declaring in a
 namespace of your choice `<Ns>`:
 
-* `<Ns>.P : SigabaNeo.Primitive`: the public family encoding `encodeParams`, the required `target : Growth`, `Alg` with each
+* `<Ns>.P : SigabaNeo.Primitive`: the public family encoding `encodeParams`, `Alg` with each
   `sig` (name, inputs, outputs, `randomized`), `PropIndex`, `prop`, `cost`.
 * `<Ns>.R : SigabaNeo.Registry`: the assumptions Design AI may rely on, usually
   `Registry.of` over registered `Assumption`s (for example `SigabaNeo.Lattices.LWE.decision` from
@@ -86,7 +86,7 @@ Rules of thumb:
   (messages, attributes); leave keys and ciphertexts to the implementation.
 * Adversaries in games are `Machine ops` with oracle channels, run with `Machine.runWith`; their
   resources are bounded by `Machine.cost`, the same measure as attacks on assumptions.
-* State security at the primitive’s fixed target. `Spec` conditions each proposition on its
+* Fix any required target inside the corresponding security proposition. `Spec` conditions each proposition on its
   premises. `Submission.Valid` compares each required growth with the current registry after
   substituting the submission’s size schedule.
 * Guard against vacuity: a proposition that holds for every implementation (or for none) is a bug.

@@ -37,14 +37,6 @@ classical.
   `F.Solvable (gen d r)` and `2^h * Nat.card {s // F.SameProblem (gen d r) (gen d s)} ≤ 2^k`.
 - `Target F bits`: the solver's statement for a sampled descriptor, `F.Solvable x` when
   `F.decode bits = some x`, and `False` otherwise.
-- Design: `DesignAdapter` fixes a common comparison carrier (`Alg`, `sig`, `Params`, `prop`,
-  `cost`, registry, pinned strengths, cap). It defines:
-  - `AcceptDesign A x u := Spec (A.primitive x) A.registry u ∧ u.Valid A.strength ∧ u.N ≤ A.cap x`;
-  - `SolvableDesign := ∃ u, AcceptDesign …`;
-  - `SemanticAccept A x I := ∀ i, A.prop i (A.target x) (A.params x) I`;
-  - `SameDesign x y := ∀ I, SemanticAccept x I ↔ SemanticAccept y I`, which compares accepted
-    implementations rather than truth values. Since every generated task is solvable, comparing
-    truth values would identify them all.
 - Cryptanalysis: `AttackAdapter` defines:
   - `AcceptAttack A x := Broken (A.problem x) (A.bound x)`;
   - `SolvableAttack`, which also requires `bound x < k` when the task claims to refute
@@ -84,34 +76,14 @@ of techniques. It also holds the proof routes:
 - `not_certified_const`: a constant generator is not certified for `h > 0`;
 - `sameAttack_of_swap`: swapping real and ideal preserves every gain.
 
-`Families/` holds maintainer-reviewed adapters. There are two bootstrap fixture families, honestly
-labelled. They are not research benchmarks.
+Designs are submitted directly to the primitive with a proof of `Spec P R u`.
+The submitter supplies the tight cost rate; the local standings compare eligible
+implementations of the same primitive by that rate.
 
-- `avoidDesignFamily`: implement an algorithm whose output is never the word `w`, within cost cap
-  64.
-- `avoidAttackFamily`: output anything but `w`, with cost at most `2^5 ×` gain, where the task
-  claims 6 bits.
+`Families/AvoidWordAttack.lean` provides the bootstrap attack fixture. For a nonempty
+word the halting machine (cost 30) has gain one. This meets the degree-one bound and
+refutes the degree-two claim for that constant problem family.
 
-Both are solved by the explicit halting machine `Fixture.haltMachine` (cost 30), and their
-diversity is proved with probe machines.
-
-Two families built from DAG results (Boneh–Shoup, ported to `SigabaNeoStd/Foundations/`):
-
-- `PerfectCipher.perfectCipherFamily` (`Families/PerfectCipherDesign.lean`): a task is a message
-  length `L ≥ 1` (descriptor `1^L`); build a Shannon cipher (correct and perfectly secure,
-  `Foundations.ShannonCipher`) for `L`-bit messages and uniform `L`-bit keys, with no premises,
-  under a degree-one cap for the constant family at this descriptor. Every task is solved by the ported one-time pad
-  (`OTP.shannonCipher_spec`), so the family measures finding and applying a library construction,
-  not new mathematics. Different lengths are different problems: a probe machine that XORs on
-  `L`-bit inputs only is a Shannon cipher at `L` and decrypts to the empty word at every other
-  length (`perfectCipher_sameProblem`).
-- `PolyUHF.polyUHFFamily` (`Families/PolyUHFDesign.lean`): a task is `(K, ℓ)` with `K` one of
-  eight Mersenne exponents (`5 … 89`) and `1 ≤ ℓ`, `ℓ + 1 < 2^K`; build an `ε`-UHF
-  (`Foundations.EpsUHF`) with uniform `K`-bit keys, messages of at most `ℓ` blocks of `K − 1`
-  bits, `K`-bit digests and `ε = (ℓ + 1)/2^K`, under a degree-one cap met by the library's `H_poly`
-  (`PolyUHF.epsUHF_spec`, Boneh–Shoup Lemma 7.2), which solves every task. Different tasks differ
-  in their key or message spaces: the probe that computes `H_poly` only on the inputs of one task
-  gives non-`K'`-bit digests on another (`polyUHF_sameProblem`).
 `Families/DLogZpAttack.lean` holds the first family built from a book assumption, a training family
 (not a bootstrap fixture), awaiting its policy entry:
 
@@ -121,16 +93,10 @@ Two families built from DAG results (Boneh–Shoup, ported to `SigabaNeoStd/Foun
   The groups, encodings and Pratt certificates are curated from the DAG into
   `SigabaNeoStd/Foundations/DLog/Group.lean`.
 
-Metadata earns no entropy (L10): `DesignAdapter.sameDesign_of_params_eq`,
-`AttackAdapter.sameAttack_of_problem_eq` and their `not_certified_of_params_const` /
-`not_certified_of_problem_const` refuse a generator whose seeds only change caps, bounds, names or
-other fields the propositions do not read.
-
-`tests/generators/` and `python/tests/test_benchmark.py` hold valid fixtures for each role (one of
-them multi-level) and negative fixtures. `Generators/Negatives.lean` proves, with the standard
-axioms only, what the acceptance predicates refuse: `Spec` without the cap, a wrong
-implementation and an inflated premise (L06); a zero-gain and a too-expensive machine, and an
-unsolvable `c = k` task whose target is false (L07); cap-only and bound-only generators (L10). The negative fixtures cover:
+Generators earn no diversity from changing just the attack bound. The relation
+`SameAttack` compares gains at every size. The generator and solver tests cover
+single-level and multi-level generators, partial seed recovery, zero gain,
+excessive cost and non-strict refutation targets. Negative fixtures include:
 
 - a constant generator;
 - a wrong `h`, `L` or family;
@@ -147,7 +113,7 @@ The records format is `ci/learning/RECORDS.md` in the DAG repository. The pull r
 | Type | Content | Check |
 | --- | --- | --- |
 | math | only `dag/` | `gate` (unchanged); `learning` passes |
-| generator | one new immutable `generators/<role>/<family>/<id>/v<NNNN>/` with `manifest.json`, `Generate.lean`, `Certificate.lean` | `learning`: route, sandboxed build, `#sigaba_generator_check` with `L` from the manifest and `k`, `h` from the family's policy entry, then kernel-linked smoke samples; `gate` defers |
+| generator | one new immutable `generators/cryptanalysis/<family>/<id>/v<NNNN>/` with `manifest.json`, `Generate.lean`, `Certificate.lean` | `learning`: route, sandboxed build, `#sigaba_generator_check` with `L` from the manifest and `k`, `h` from the family's policy entry, then kernel-linked smoke samples; `gate` defers |
 | notebook | exactly one of `notebooks/design.md`, `notebooks/cryptanalysis.md` | `learning`: precheck only; the pull request is a candidate (`learning:queued`, the check fails so it is never merged by hand). The next selection cycle evaluates it against the incumbent on the cycle's 10 shared tasks (paired, `cp-union-v1` lower bound at alpha / number of candidates); the cycle comments the result and closes it |
 | designation | `active/<role>.json` and, when a candidate won, `notebooks/<role>.md` | opened only by the gate's App after a cycle; `learning-decide` passes it only if its content equals what the trusted cycle records name; it merges automatically |
 | other or mixed | anything else | rejected by both checks (administrator bypass only) |
@@ -217,7 +183,7 @@ Calibration and anchor assessments are manual `workflow_dispatch` runs.
 
 - The bootstrap families are tiny and solved by one trivial machine. They exercise the pipeline;
   they measure nothing about research ability. Real families need maintainer review for vacuity
-  and meaning, and the DAG has few complete Design or attack results to build generators from
+  and meaning, and the DAG has few complete attack results to build generators from
   yet.
 - Certified entropy is a lower bound relative to the approved equivalence and uniform seeds. It
   says nothing about the number of distinct techniques, and per-family bounds are never summed.
@@ -240,11 +206,10 @@ Where each test lives. `core:` means this repository's `python/tests/`; `dag:` m
 | L03 | dag: `test_route` (mixed PRs; `ci/`, `.github/`, `meta/`, `env/` rejected) |
 | L04 | dag: `test_route` (drafts skipped), `test_evaluate.test_head_and_epoch_staleness` |
 | L05 | core: `test_benchmark.Certificates.test_valid`, `Solutions.test_good`; e2e |
-| L06 | core: `test_benchmark.NegativeFacts` (`Generators/Negatives.lean`) |
 | L07 | core: `test_benchmark.NegativeFacts`; synthetic results never touch `meta/assumptions.json` (no code path writes it) |
 | L08 | core: `test_benchmark.Certificates` (`sorry`, extra axiom); dag: `test_route` (forbidden words, imports) |
 | L09 | core: `test_benchmark.Certificates` (sampled-only, missing level, own family); dag: `test_route` (h from policy only) |
-| L10 | core: `test_benchmark.NegativeFacts` (cap-only, bound-only), `sameAttack_of_swap` |
+| L10 | core: `test_benchmark.NegativeFacts` (bound-only), `sameAttack_of_swap` |
 | L11 | core: `test_benchmark.Certificates` (constant at h = 8, prefix bound at h = 4 vs 8); dag: policy rejects `entropy_bits = 0` |
 | L12 | core: `test_benchmark.Certificates.test_levels`; dag: `test_report` (diversity never summed) |
 | L13 | core: `test_benchmark.Sampling`, `Linking`; dag: `test_certify` (determinism, link required) |
@@ -270,7 +235,9 @@ Where each test lives. `core:` means this repository's `python/tests/`; `dag:` m
 | L33 | dag: `test_evaluate.test_idempotent_rerun`, `test_records_cli` (publish dedupes) |
 | L34 | core: no axiom added, existing definitions unchanged; the certificates are reproducible with `#sigaba_generator_check` by anyone |
 
-## 7. End-to-end runs (2026-11-28)
+## 7. Historical end-to-end runs (2026-11-28)
+
+The following records describe the earlier DAG deployment. Current core generator fixtures are listed in section 1.3.
 
 These were recorded on a maintainer's machine. They use this branch's core and the DAG's
 `ci/learning` at its PR branch, the core's pinned toolchain, and real Lean throughout. No model was

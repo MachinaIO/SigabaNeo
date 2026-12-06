@@ -18,10 +18,13 @@ structure Primitive where
   Alg          : Type
   sig          : Alg → AlgSig
   PropIndex    : Type
-  target       : Growth
-  prop         : PropIndex → Growth → (ℕ → Impl sig) → Prop
+  prop         : PropIndex → (ℕ → Impl sig) → Prop
   cost         : ℕ → Impl sig → ℕ
 ```
+
+A security proposition fixes any required strength when the primitive is defined. For example,
+predicate encryption takes a target for attribute hiding. Its correctness and expressiveness
+propositions depend only on the public parameter schedule and implementation.
 
 The types of the variables are not fixed: every variable is a bit string. A primitive fixes an
 encoding only for the variables its propositions read (for PE: attributes, predicates, messages),
@@ -50,7 +53,7 @@ structure Submission (P : Primitive) (R : Registry) where
   N    : CostRate
 
 def Spec (P : Primitive) (R : Registry) (u : Submission P R) : Prop :=
-  (∀ i, (∀ d ∈ u.deps i, d.Holds) → P.prop i P.target u.impl) ∧
+  (∀ i, (∀ d ∈ u.deps i, d.Holds) → P.prop i u.impl) ∧
   CostRate.Matches (fun n => P.cost n (u.impl n)) u.N
 
 def Submission.Valid (u : Submission P R) (H : R.Strength) : Prop :=
@@ -70,6 +73,11 @@ The two conditions of validity in Section 3.3 are separate:
 
 `Spec.prop_of_valid`: with both, each proposition follows from the claims, at `H`, of the
 assumptions its premises name (`R.Holds H n` quantifies over the registered shapes).
+
+For a fixed primitive and registry, submit a `CheckedSubmission` containing `u` and its
+`Spec P R u` proof to `Standings.submit`. The submitter chooses the honest cost rate
+`u.N`. `Standings.ranked` filters by current premise validity and sorts eligible entries
+by increasing certified rate. Equal rates tie.
 
 ## Attackers with oracles
 

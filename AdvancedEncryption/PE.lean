@@ -373,11 +373,10 @@ def PE (U : PE.Universe) (p : ℕ → PE.Params) (target : Growth) : Primitive w
   Alg := PE.Alg
   sig := PE.sig
   PropIndex := PE.PropIndex
-  target := target
   prop
-    | .correctness, _, I => ∀ n, PE.Correct U (p n) (I n)
-    | .attributeHiding, t, I => PE.FamilyAttributeHiding U p t I
-    | .expressiveness, _, I => ∀ n, PE.Expressive U (p n) (I n)
+    | .correctness, I => ∀ n, PE.Correct U (p n) (I n)
+    | .attributeHiding, I => PE.FamilyAttributeHiding U p target I
+    | .expressiveness, I => ∀ n, PE.Expressive U (p n) (I n)
   cost n impl := PE.cost (p n) impl
 
 end AdvancedEncryption

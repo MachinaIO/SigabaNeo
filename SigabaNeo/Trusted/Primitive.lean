@@ -1,5 +1,4 @@
 import SigabaNeo.Trusted.Machine
-import SigabaNeo.Trusted.Growth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 
 /-!
@@ -96,9 +95,8 @@ structure Primitive where
   Alg : Type
   sig : Alg → AlgSig
   PropIndex : Type
-  target : Growth
-  /-- Security propositions receive the fixed target. -/
-  prop : PropIndex → Growth → (ℕ → Impl sig) → Prop
+  /-- Each obligation fixes its own parameters, including any security target. -/
+  prop : PropIndex → (ℕ → Impl sig) → Prop
   cost : ℕ → Impl sig → ℕ
 
 end SigabaNeo

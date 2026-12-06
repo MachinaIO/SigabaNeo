@@ -7,4 +7,5 @@
 set -u
 cd "$(dirname "$0")/.."
 lake build >/dev/null || { echo "core build failed"; exit 2; }
+lake env lean tests/Standings.lean || exit 2
 python3 -m unittest discover -s python/tests -v

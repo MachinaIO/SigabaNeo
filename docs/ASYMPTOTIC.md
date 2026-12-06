@@ -136,10 +136,10 @@ many sizes (say, even `n`) still lowers `H θ`, which is then conservative at th
 
 ## Primitives, submissions and `Spec`
 
-**Primitive.** Algorithms with their signatures, propositions about implementation families, a cost
-function per `λ`, and the **target strength** `target : Growth` that its security propositions
-require. The target fixes what `λ` means (for example `(1, 1, 0)`: `λ` bits). Costs of different
-submissions are comparable because they meet the same target.
+**Primitive.** A primitive specifies algorithm signatures, propositions about implementation families,
+and a cost function at each `λ`. Each computational security proposition fixes its required
+strength, for example `(1, 1, 0)` for `λ` bits. Submissions to the same primitive are compared
+under the same propositions.
 
 **Premises.** A submission chooses the size of each assumption as a function of `λ`:
 
@@ -174,7 +174,7 @@ and a claimed cost `N : CostRate`.
 
 ```lean
 def Spec (P : Primitive) (R : Registry) (u : Submission P R) : Prop :=
-  (∀ i, (∀ d ∈ u.deps i, d.Holds) → P.prop i P.target u.impl) ∧
+  (∀ i, (∀ d ∈ u.deps i, d.Holds) → P.prop i u.impl) ∧
   CostRate.Matches (fun λ => P.cost λ (u.impl λ)) u.N
 ```
 

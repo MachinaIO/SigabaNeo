@@ -1,5 +1,5 @@
 import SigabaNeoStd.Benchmarks.Entropy
-import SigabaNeoStd.Benchmarks.Families.AvoidWordDesign
+import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack
 
 /-!
 # Negative fixture: a constant generator
@@ -14,15 +14,15 @@ open SigabaNeo.Benchmark SigabaNeo.Benchmark.Fixture
 
 def generate (_ : Fin 1) (_ : Seed 8) : Word := ⟨[true], by decide⟩
 
-theorem certified0 : Certified avoidDesignFamily 1 8 0 generate := by
-  refine ⟨by norm_num, by norm_num, fun _ _ => avoidDesign_solvable (by simp [generate]),
+theorem certified0 : Certified avoidAttackFamily 1 8 0 generate := by
+  refine ⟨by norm_num, by norm_num, fun _ _ => avoidAttack_solvable (by simp [generate]),
     fun d r => ?_⟩
   have := Nat.card_le_card_of_injective _ (Subtype.val_injective (p := fun s : Seed 8 =>
-    avoidDesignFamily.SameProblem (generate d r) (generate d s)))
+    avoidAttackFamily.SameProblem (generate d r) (generate d s)))
   rw [Nat.card_eq_fintype_card (α := Seed 8), card_seed] at this
   simpa using this
 
-theorem not_certified : ¬ Certified avoidDesignFamily 1 8 8 generate :=
+theorem not_certified : ¬ Certified avoidAttackFamily 1 8 8 generate :=
   not_certified_const (by norm_num) (by norm_num) _
 
 end Generators.Constant

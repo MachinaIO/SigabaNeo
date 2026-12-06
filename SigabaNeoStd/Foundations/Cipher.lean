@@ -159,8 +159,7 @@ def ShannonCipher (p : ℕ → Cipher.Params) : Primitive where
   Alg := Cipher.Alg
   sig := Cipher.sig
   PropIndex := Fin 2
-  target := Growth.linearExponent
-  prop i _ impl := ∀ n, if i = 0 then Cipher.Correct (p n) (impl n) else Cipher.PerfectlySecure (p n) (impl n)
+  prop i impl := ∀ n, if i = 0 then Cipher.Correct (p n) (impl n) else Cipher.PerfectlySecure (p n) (impl n)
   cost _ impl := Cipher.cost impl
 
 /-- A semantically secure cipher at the parameters `p`: correctness (`0`) and semantic security
@@ -170,9 +169,8 @@ def Cipher (p : ℕ → Cipher.Params) : Primitive where
   Alg := Cipher.Alg
   sig := Cipher.sig
   PropIndex := Fin 2
-  target := Growth.linearExponent
-  prop i t impl := if i = 0 then ∀ n, Cipher.Correct (p n) (impl n)
-    else Cipher.SemanticallySecure p impl t
+  prop i impl := if i = 0 then ∀ n, Cipher.Correct (p n) (impl n)
+    else Cipher.SemanticallySecure p impl Growth.linearExponent
   cost _ impl := Cipher.cost impl
 
 

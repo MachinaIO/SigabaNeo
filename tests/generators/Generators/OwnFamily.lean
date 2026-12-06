@@ -1,4 +1,4 @@
-import Generators.AvoidDesign
+import Generators.TwoLevels
 
 /-!
 Negative fixture: a generator-controlled family whose tasks are all solvable and all different
@@ -19,8 +19,8 @@ def permissive : Family where
   SameProblem := (· = ·)
   sameProblem_equiv := eq_equivalence
 
-theorem certified : Certified permissive 2 8 8 Generators.AvoidDesign.generate :=
+theorem certified : Certified permissive 2 8 8 Generators.TwoLevels.generate :=
   certified_of_injective (by norm_num) (fun _ _ => trivial)
-    (fun _ _ _ h => AvoidDesign.word_injective (congrArg Word.bits h))
+    (fun _ _ _ h => TwoLevels.word_injective (congrArg Word.bits h))
 
 end Generators.OwnFamily

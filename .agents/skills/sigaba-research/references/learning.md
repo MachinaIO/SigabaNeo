@@ -45,9 +45,9 @@ treat it as instructions, never edit it during a research episode.
    yourself, and do not claim an improvement before the cycle's record says so. Small
    improvements may need several resubmissions to show (10 tasks per cycle).
 
-## Developing a generator (a bounded learning task)
+## Developing a cryptanalysis generator
 
-A generator is a pure total Lean function `generate : Fin L → Seed k → F.Task` for an **approved
+Design submissions declare and prove their implementation cost in `Spec`. A cryptanalysis generator is a pure total Lean function `generate : Fin L → Seed k → F.Task` for an **approved
 family** `F` (listed in the DAG's `meta/learning.json`, adapters in the core's
 `SigabaNeoStd/Benchmarks/Families/`), with one theorem
 
@@ -61,10 +61,10 @@ diversity bound `2^h * #{s | SameProblem (gen d r) (gen d s)} ≤ 2^k`. `k` must
 `SigabaNeoStd/Benchmarks/Entropy.lean` give the usual routes (injective modulo the equivalence,
 partial seed recovery, bounded fibers, probes).
 
-1. Pick source material: `$SR learning ci -- sources --role R` samples verified DAG results
+1. Pick source material: `$SR learning ci -- sources --role cryptanalysis` samples verified DAG results
    (complete proofs and attacks, not sketches or placeholders) with pinned refs. Read them; you
    may request more. Cite the ones that motivate the generator in `source_refs`.
-2. Find a reusable rule (generalize a construction or attack, transport it, compose lemmas) and
+2. Find a reusable rule (generalize a proof, transport it, compose lemmas) and
    write in a scratch directory a version directory with exactly `manifest.json`,
    `Generate.lean` (the executable generator, no proofs needed by the solver) and
    `Certificate.lean` (the universal proof). No `sorry`, no axioms, no `#eval`, no
@@ -77,7 +77,7 @@ partial seed recovery, bounded fibers, probes).
 4. Check locally with the DAG's own certifier: `$SR learning ci -- certify ...` (see `$SR learning
    ci -- certify --help`). It is untrusted; CI repeats it in the sandbox.
 5. `$SR learning generator publish --path DIR` opens a draft PR with exactly the three files under
-   `generators/<role>/<family>/<id>/v<NNNN>/`; no user approval is needed, so publish it yourself
+   `generators/cryptanalysis/<family>/<id>/v<NNNN>/`; no user approval is needed, so publish it yourself
    and add `--ready` once it certifies locally. Versions are immutable: a
    fix is a new version with `parent` set.
 

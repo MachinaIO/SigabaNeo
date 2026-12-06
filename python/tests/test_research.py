@@ -868,6 +868,16 @@ class LearningClient(Base):
         with self.assertRaises(LearningError):
             lc.generator_publish(self.gen_dir(2, extra="README.md"))
 
+    def test_design_generator_rejected(self):
+        from research.learning import LearningError, generator_files
+        directory = self.gen_dir()
+        manifest = directory / "manifest.json"
+        data = json.loads(manifest.read_text())
+        data["role"] = "design"
+        manifest.write_text(json.dumps(data))
+        with self.assertRaisesRegex(LearningError, "generator role must be cryptanalysis"):
+            generator_files(directory)
+
     def test_notebook_propose(self):
         from research.learning import Learning, LearningError
         lc = Learning(self.ctl)

@@ -76,24 +76,6 @@ theorem exists_const_machine (w : List Bool) :
     (encIn := Function.Embedding.refl _) (encOut := Function.Embedding.refl _)
     ⟨w, by simp⟩
 
-/-- No tuple of one variable is encoded by the empty word. -/
-theorem decodeTuple_one_nil : decodeTuple 1 [] = [[]] := by
-  have hn : ¬ ∃ xs : List (List Bool), xs.length = 1 ∧ encodeTuple xs = [] := by
-    rintro ⟨xs, hl, he⟩
-    match xs, hl with
-    | [x], _ =>
-      have := congrArg List.length he
-      simp [encodeTuple, MultiTapeTM.length_frame] at this
-  simp only [decodeTuple, hn, dite_false]
-  rfl
-
-/-- The output law of a one-output algorithm whose machine has the point output law `pure w`. -/
-theorem Impl.run_of_pure {Alg : Type} {sig : Alg → AlgSig} (I : Impl sig) (a : Alg)
-    (hout : (sig a).outputs.length = 1) (pw : List Bool) (xs : List (List Bool)) (w : List Bool)
-    (hw : (I.machine a).run (encodeTuple (pw :: xs)) = PMF.pure w) :
-    I.run a pw xs = PMF.pure (decodeTuple 1 w) := by
-  rw [Impl.run, hw, PMF.pure_map, hout]
-
 /-- The solver's target is the solvability of the decoded task. -/
 theorem target_iff {F : Family} {bits : List Bool} {x : F.Task} (h : F.decode bits = some x) :
     Target F bits ↔ F.Solvable x := by

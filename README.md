@@ -126,6 +126,10 @@ Follow the skill's first-time setup instructions if needed.
 | Attack cost: the attacker's clock plus its description length | `Machine` (`SigabaNeo/Trusted/Machine.lean`) | [ASSUMPTIONS.md](docs/ASSUMPTIONS.md) |
 | The trusted check of every answer | `#sigaba_neo_check` (`SigabaNeo/Trusted/Check.lean`) | [DESIGN.md](docs/DESIGN.md) |
 
+Each design submission declares its own total implementation cost rate and proves it in `Spec`.
+For the same primitive and registry, `Standings.ranked` orders submissions with valid premises
+by that certified rate, from lowest to highest.
+
 The standard library's one-time pad has a submission for growing key and message lengths.
 At index n it uses n-bit keys and n-bit messages. Its proof gives perfect secrecy and a
 tight degree-two cost for the explicit tape machines (`OTP.linearLength_spec`).
@@ -178,7 +182,7 @@ built from trusted sources, including the standard library's proof helpers.
 
 The project is in **Phase 1**: algorithms, adversaries and reductions are multi-tape Turing machines
 (cslib-frontier), and cost includes the clock and transition-table length. Implementations of a primitive are
-ranked by their certified asymptotic cost at its fixed security target.
+ranked by their certified asymptotic cost under the same security requirements.
 
 | | |
 | --- | --- |
@@ -231,7 +235,7 @@ mechanical steps (worktrees, pull requests, verified commits, checkpoint comment
 minutes, scheduling, budgets). See [docs/RESEARCH_PROTOCOL.md](docs/RESEARCH_PROTOCOL.md).
 
 **Learning.** The research agents themselves improve through shared role notebooks
-(`notebooks/<role>.md` on the DAG, pinned into every episode), evaluated on fresh tasks drawn from
+(`notebooks/<role>.md` on the DAG, pinned into every episode). Cryptanalysis benchmarks draw fresh tasks from
 proof-carrying generators: Lean functions with a universal certificate of solvability and
 semantic diversity (`SigabaNeo.Trusted.Benchmark`, checked by `SigabaNeo.Trusted.GeneratorCheck`).
 The DAG repository's own CI certifies generators and evaluates notebooks. See

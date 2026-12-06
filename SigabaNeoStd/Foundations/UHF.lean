@@ -326,8 +326,7 @@ def EpsUHF (p : ℕ → UHF.BoundParams) : Primitive where
   Alg := UHF.Alg
   sig := UHF.sig
   PropIndex := Fin 2
-  target := Growth.linearExponent
-  prop i _ impl := ∀ n, if i = 0 then
+  prop i impl := ∀ n, if i = 0 then
       UHF.DigestWellFormed (impl n) (UHF.boundParamsWord (p n)) (p n).keyLen (p n).digestLen (p n).msgLens
     else UHF.EpsUHF (p n) (impl n)
   cost _ impl := UHF.cost impl
@@ -339,9 +338,8 @@ def UHF (p : ℕ → UHF.Params) : Primitive where
   Alg := UHF.Alg
   sig := UHF.sig
   PropIndex := Fin 2
-  target := Growth.linearExponent
-  prop i t impl := if i = 0 then ∀ n, UHF.DigestWellFormed (impl n) (UHF.paramsWord (p n)) (p n).keyLen (p n).digestLen (p n).msgLens
-    else UHF.ComputationalUHF p impl t
+  prop i impl := if i = 0 then ∀ n, UHF.DigestWellFormed (impl n) (UHF.paramsWord (p n)) (p n).keyLen (p n).digestLen (p n).msgLens
+    else UHF.ComputationalUHF p impl Growth.linearExponent
   cost _ impl := UHF.cost impl
 
 /-- A multi-query UHF (Definition 7.3) at the parameters `p`: digests in `{0,1}^t` (`0`) and
@@ -351,9 +349,8 @@ def MultiQueryUHF (p : ℕ → UHF.Params) : Primitive where
   Alg := UHF.Alg
   sig := UHF.sig
   PropIndex := Fin 2
-  target := Growth.linearExponent
-  prop i t impl := if i = 0 then ∀ n, UHF.DigestWellFormed (impl n) (UHF.paramsWord (p n)) (p n).keyLen (p n).digestLen (p n).msgLens
-    else UHF.MultiQuery p impl t
+  prop i impl := if i = 0 then ∀ n, UHF.DigestWellFormed (impl n) (UHF.paramsWord (p n)) (p n).keyLen (p n).digestLen (p n).msgLens
+    else UHF.MultiQuery p impl Growth.linearExponent
   cost _ impl := UHF.cost impl
 
 /-- An `ε`-bounded difference unpredictable function (Definition 7.5) over `Z_N` at the
@@ -363,8 +360,7 @@ def EpsDUF (p : ℕ → UHF.DUFParams) : Primitive where
   Alg := UHF.Alg
   sig := UHF.sig
   PropIndex := Fin 2
-  target := Growth.linearExponent
-  prop i _ impl := ∀ n, if i = 0 then UHF.DigestCanonical (p n) (impl n) else UHF.EpsDUF (p n) (impl n)
+  prop i impl := ∀ n, if i = 0 then UHF.DigestCanonical (p n) (impl n) else UHF.EpsDUF (p n) (impl n)
   cost _ impl := UHF.cost impl
 
 /-- An `ε`-bounded pairwise unpredictable function (Definition 7.7) at the parameters `p`: digests
@@ -374,8 +370,7 @@ def EpsPUF (p : ℕ → UHF.BoundParams) : Primitive where
   Alg := UHF.Alg
   sig := UHF.sig
   PropIndex := Fin 2
-  target := Growth.linearExponent
-  prop i _ impl := ∀ n, if i = 0 then
+  prop i impl := ∀ n, if i = 0 then
       UHF.DigestWellFormed (impl n) (UHF.boundParamsWord (p n)) (p n).keyLen (p n).digestLen (p n).msgLens
     else UHF.EpsPUF (p n) (impl n)
   cost _ impl := UHF.cost impl

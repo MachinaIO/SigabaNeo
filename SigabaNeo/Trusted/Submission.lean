@@ -19,7 +19,7 @@ variable {P : Primitive} {R : Registry}
 /-- The final statement: each proposition holds when its premises do, and the charged implementation
 cost has the declared growth on all sufficiently large indices. -/
 def Spec (P : Primitive) (R : Registry) (u : Submission P R) : Prop :=
-  (∀ i, (∀ d ∈ u.deps i, d.Holds) → P.prop i P.target u.impl) ∧
+  (∀ i, (∀ d ∈ u.deps i, d.Holds) → P.prop i u.impl) ∧
     CostRate.Matches (fun n => P.cost n (u.impl n)) u.N
 
 /-- Every premise asks for at most the current strength of its assumption. -/
@@ -47,7 +47,7 @@ def rankSubmissions {P : Primitive} {R : Registry} [Fintype P.PropIndex]
 the claims, at `H`, of the assumptions its premises name. -/
 theorem Spec.prop_of_valid {u : Submission P R} {H : R.Strength} (h : Spec P R u)
     (hv : u.Valid H) (i : P.PropIndex) (ha : ∀ d ∈ u.deps i, R.Holds H d.n) :
-    P.prop i P.target u.impl :=
+    P.prop i u.impl :=
   h.1 i fun d hd => Premise.hardAt (hv i d hd) (ha d hd)
 
 end SigabaNeo
