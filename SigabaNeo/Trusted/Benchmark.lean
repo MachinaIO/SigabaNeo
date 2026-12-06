@@ -27,11 +27,9 @@ Two kinds of reviewed adapters give families:
   cost cap. It is solved by a submission with `Spec`, valid premises and claimed cost at most the
   cap (`AcceptDesign`). Two tasks are the same problem when the same implementations satisfy all
   their propositions (`SameDesign`).
-* `AttackAdapter`: a task is a `Problem` with a bound `c` (and, possibly, the strength `k > c` it
-  claims to refute). It is solved by an explicit machine with a positive gain and
-  `cost ≤ 2^c · gain` (`AcceptAttack`, which is `Assumption.Attack` on an assumption's problem,
-  `exists_acceptAttack_iff`). Two tasks are the same problem when every machine has the same gain
-  on both (`SameAttack`).
+* `AttackAdapter`: each descriptor selects a problem family, a growth bound and an optional
+  stronger claim to refute. A solution proves `Broken` at the prescribed bound. Two tasks are
+  equivalent when every machine has equal gain at every size.
 -/
 
 namespace SigabaNeo.Benchmark
@@ -92,13 +90,14 @@ structure DesignAdapter where
   /-- The parameter set. -/
   Params : Type
   /-- The parameters of a task. -/
-  params : Task → Params
+  params : Task → ℕ → Params
   /-- The encoding of the parameters given to every algorithm. -/
   encodeParams : Params → List Bool
   /-- The propositions. -/
   PropIndex : Type
   /-- Their content. -/
-  prop : PropIndex → Params → Impl sig → Prop
+  target : Task → Growth
+  prop : PropIndex → Growth → (ℕ → Params) → (ℕ → Impl sig) → Prop
   /-- The cost function. -/
   cost : Params → Impl sig → ℕ
   /-- The admitted assumptions. -/
@@ -106,7 +105,7 @@ structure DesignAdapter where
   /-- Their pinned strengths. -/
   strength : registry.Strength
   /-- The cost cap of each task. -/
-  cap : Task → ℕ
+  cap : Task → CostRate
 
 namespace DesignAdapter
 
@@ -114,14 +113,13 @@ variable (A : DesignAdapter)
 
 /-- The primitive of a task. -/
 def primitive (x : A.Task) : Primitive where
-  Params := A.Params
-  params := A.params x
-  encodeParams := A.encodeParams
+  encodeParams n := A.encodeParams (A.params x n)
   Alg := A.Alg
   sig := A.sig
   PropIndex := A.PropIndex
-  prop := A.prop
-  cost := A.cost
+  target := A.target x
+  prop i t := A.prop i t (A.params x)
+  cost n := A.cost (A.params x n)
 
 /-- A submission solves a task: `Spec`, valid premises at the pinned strengths, and claimed cost
 at most the cap. -/
@@ -133,7 +131,7 @@ def SolvableDesign (x : A.Task) : Prop := ∃ u, A.AcceptDesign x u
 
 /-- An implementation satisfies every proposition of the task (the semantic content, without
 premises, cost or cap). -/
-def SemanticAccept (x : A.Task) (I : Impl A.sig) : Prop := ∀ i, A.prop i (A.params x) I
+def SemanticAccept (x : A.Task) (I : ℕ → Impl A.sig) : Prop := ∀ i, A.prop i (A.target x) (A.params x) I
 
 /-- Two design tasks are the same problem when the same implementations satisfy them. -/
 def SameDesign (x y : A.Task) : Prop := ∀ I, A.SemanticAccept x I ↔ A.SemanticAccept y I
@@ -169,32 +167,29 @@ structure AttackAdapter where
   /-- Decoding inverts encoding. -/
   decode_encode : ∀ x, decode (encode x) = some x
   /-- The problem given to the attacker. -/
-  problem : Task → Problem
-  /-- The bound `c`: an attack has `cost ≤ 2^c · gain`. -/
-  bound : Task → ℕ
+  problem : Task → ℕ → Problem
+  /-- Upper growth bound on cost per unit gain at infinitely many sizes. -/
+  bound : Task → Growth
   /-- The strength `k` the task claims to refute, if any. -/
-  refutes : Task → Option ℕ
+  refutes : Task → Option Growth
 
 namespace AttackAdapter
 
 variable (A : AttackAdapter)
 
-/-- A machine solves a task: positive gain and `cost ≤ 2^c · gain`. -/
-def AcceptAttack (x : A.Task) (M : Machine) : Prop :=
-  0 < (A.problem x).gain M ∧ (M.cost : ℝ) ≤ 2 ^ A.bound x * (A.problem x).gain M
+/-- A solution proves the asymptotic upper bound with positive gain. -/
+def AcceptAttack (x : A.Task) : Prop := Broken (A.problem x) (A.bound x)
 
-/-- A task is solvable: its refutation claim, if any, is strict (`c < k`), and some machine
-solves it. -/
 def SolvableAttack (x : A.Task) : Prop :=
-  (∀ k, A.refutes x = some k → A.bound x < k) ∧ ∃ M, A.AcceptAttack x M
+  (∀ k, A.refutes x = some k → A.bound x < k) ∧ A.AcceptAttack x
 
-/-- Two attack tasks are the same problem when every machine has the same gain on both. -/
-def SameAttack (x y : A.Task) : Prop := ∀ M, (A.problem x).gain M = (A.problem y).gain M
+def SameAttack (x y : A.Task) : Prop :=
+  ∀ n M, (A.problem x n).gain M = (A.problem y n).gain M
 
 theorem sameAttack_equiv : Equivalence A.SameAttack where
-  refl _ _ := rfl
-  symm h M := (h M).symm
-  trans h h' M := (h M).trans (h' M)
+  refl _ _ _ := rfl
+  symm h n M := (h n M).symm
+  trans h h' n M := (h n M).trans (h' n M)
 
 /-- The family of the attack tasks. -/
 def family : Family where
@@ -208,17 +203,12 @@ def family : Family where
 
 variable {A}
 
-/-- On an assumption's problem, solving the task is exactly `Assumption.Attack` at the bound. -/
-theorem exists_acceptAttack_iff {x : A.Task} {a : Assumption} {p : a.Params}
-    (h : A.problem x = a.problem p) : (∃ M, A.AcceptAttack x M) ↔ a.Attack p (A.bound x) := by
-  unfold AcceptAttack Assumption.Attack
-  rw [h]
-
-/-- A solved task that claims to refute `HardAt k` refutes it. -/
-theorem SolvableAttack.not_hardAt {x : A.Task} {a : Assumption} {p : a.Params} {k : ℕ}
-    (h : A.problem x = a.problem p) (hs : A.SolvableAttack x) (hk : A.refutes x = some k) :
-    ¬ a.HardAt p k :=
-  ((exists_acceptAttack_iff h).mp hs.2).not_hardAt (hs.1 k hk)
+theorem SolvableAttack.not_hardAt {x : A.Task} {a : Assumption} {θ : a.Shape} {k : Growth}
+    (h : A.problem x = a.problem θ) (hs : A.SolvableAttack x) (hk : A.refutes x = some k) :
+    ¬ a.HardAt θ k := by
+  have hb : Broken (A.problem x) (A.bound x) := hs.2
+  rw [h] at hb
+  exact hb.not_hard (hs.1 k hk)
 
 end AttackAdapter
 

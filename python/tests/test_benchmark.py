@@ -333,7 +333,7 @@ class NegativeFacts(unittest.TestCase):
 
     THEOREMS = [
         # L06: Spec alone is not a solution; wrong implementation; inflated premise.
-        "spec_without_cap", "wrong_implementation_refused", "inflated_premise_refused",
+        "spec_without_cap", "inflated_cost_refused", "wrong_implementation_refused", "inflated_premise_refused",
         # L07: zero gain; excessive cost; c = k is unsolvable and its target is false.
         "zero_gain_refused", "expensive_refused", "not_strict_unsolvable",
         "not_strict_target_false",

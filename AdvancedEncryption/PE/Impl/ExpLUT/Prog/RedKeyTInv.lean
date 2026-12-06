@@ -201,6 +201,7 @@ theorem bounds_rkInvPT (ℓ : Fin 247 → ℕ) (hℓ : ℓ ≤ gF (2 ^ 101) pred
       XProg.timeBoundT rkInvPT ℓ ≤ 2 ^ 437 := by
   have hk := accept_counts_Dc.2
   unfold rkInvPT rkInvP
+  rw [show concreteReductionConfig.D = Dc from rfl]
   obtain ⟨hl, ht⟩ := inv_gen (pubP Dc) (codecSize (keyEnc Dc)) _ hk len_pubP_Dc time_pubP_Dc_T ℓ hℓ
   refine ⟨hl.trans fun t => ?_, ht.trans (by norm_num)⟩
   simp only [io2]; split_ifs <;> omega

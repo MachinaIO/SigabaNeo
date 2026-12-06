@@ -50,7 +50,7 @@ theorem autGT_leY (n k : ℕ) (hn : n ≤ 2 ^ 66) (hk : k ≤ 2 ^ 25) :
   unfold autGT autQT autBT mvT appendAllowance operationBound
   calc _ ≤ (32 * 2 ^ 66 + 32 * 2 ^ 25 + 10) * (2 * 2 ^ 121 + 5) + (2 ^ 66 * (2 * 2 ^ 121 +
         ((2 * 2 ^ 121 + 5) + (2 * 2 ^ 121 + 3) * (20 + 10 * (2 ^ 24 * 2 ^ 16)) +
-          1000 * (2 ^ 121 + 1) * (2 ^ 24 + 1) ^ 2 * (2 ^ 16 + 1) ^ 2 * (2 ^ 25 + 1) +
+          1000 * (2 ^ 121 + 1) * ((2 ^ 24 + 1) ^ 2 * (2 ^ 16 + 1) ^ 2 + (2 ^ 24 + 1) * (2 ^ 16 + 1) * 2 ^ 25) +
           (4 * 2 ^ 121 + 6) * (2 * 2 ^ 121 + 5)) + 4) + 2) := by gcongr
     _ ≤ 2 ^ 312 := by norm_num
 
@@ -546,10 +546,10 @@ theorem rktAssembleCY (b : Fin 64 → ℕ) (h : RingInputs My Dc.N Dc.K (layout 
 theorem decQT_varY (N K Q : ℕ) (hN : N ≤ 2 ^ 24) (hK : K ≤ 2 ^ 16) (hQ : Q ≤ 2 ^ 66) :
     decQT My N K N Q ≤ 2 ^ 338 := by
   calc _ ≤ decQT My (2 ^ 24) (2 ^ 16) (2 ^ 24) (2 ^ 66) := by
-        unfold decQT decQBT RedKeyT.decT operationBound
+        unfold decQT decQBT RedKeyT.decT decodeBodyTime operationBound
         gcongr
     _ ≤ 2 ^ 338 := by
-        unfold decQT decQBT RedKeyT.decT decodeBodyTime moveAllowance appendAllowance operationBound
+        unfold decQT decQBT RedKeyT.decT decodeBodyTime appendAllowance operationBound
         norm_num
 
 theorem candT_varY (N K tw Q : ℕ) (htw : tw ≤ 32 * 2 ^ 120 + 1)

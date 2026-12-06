@@ -17,27 +17,35 @@ theorem layout_op_update (M N K : ℕ) (b : Fin 64 → ℕ)
         Function.update_of_ne he]
   · exact operationBound_mono le_rfl le_rfl le_rfl (h.top _)
 
-def decodeBodyTime (M : ℕ) := (2 * M + 5) + moveAllowance M + 2 * appendAllowance M
+/-- A coefficient consumes and appends at most K bits in each register operation. -/
+def decodeBodyTime (M K : ℕ) :=
+  (2 * M + 5) + (2 * M + 3) * (20 + 10 * K) + 2 * ((4 * K + 6) * (2 * M + 5))
 
 /-- The copied chunk has its actual bound before appending, regardless of the old Dx cap. -/
 theorem compile_decBody (M N K : ℕ) (b : Fin 64 → ℕ)
     (h : RingInputs M N K (layout M N K b))
     (hx : b rTBk ≤ b rDx) (hk : b rTBk + b rTKmB ≤ K) (hs : b rDw + K ≤ M) :
     Cert (MVM.compile decBody) (layout M N K b)
-      (layout M N K (Function.update b rDw (b rDw + K))) (decodeBodyTime M) := by
+      (layout M N K (Function.update b rDw (b rDw + K))) (decodeBodyTime M K) := by
   let c := Function.update b rDx (b rTBk)
   let d := Function.update c rDw (b rDw + b rTBk)
   have hi : RingInputs M N K (layout M N K c) :=
     h.update_layout rDx _ (by simpa using h.top (tR rTBk))
   have hd : RingInputs M N K (layout M N K d) := hi.update_layout rDw _ (by omega)
   have p0 := layout_copy_update M N K b h.top rDx rTBk
-  have p1 := layout_move M N K c hi rDx rCoin rTBk (by decide)
-  have p2 := layout_append_uniform M N K c hi.top rDw rDx (by change b rDw + b rTBk ≤ M; omega)
-  have p3 := layout_append_uniform M N K d hd.top rDw rTKmB (by change b rDw + b rTBk + b rTKmB ≤ M; omega)
+  have p1 := compile_mv_scratch rDx rCoin rTBk (by decide) (layout M N K c) M hi.top
+  have p2 := layout_append M N K c hi.top rDw rDx (by change b rDw + b rTBk ≤ M; omega)
+  have p3 := layout_append M N K d hd.top rDw rTKmB (by change b rDw + b rTBk + b rTKmB ≤ M; omega)
+  have hk1 : c rTBk ≤ K := by change b rTBk ≤ K; omega
+  have hk2 : c rDx ≤ K := by change b rTBk ≤ K; omega
+  have hk3 : d rTKmB ≤ K := by change b rTKmB ≤ K; omega
+  have p1' := p1.mono le_rfl le_rfl (show _ ≤ (2*M+3)*(20+10*K) by rw [layout_register]; gcongr)
+  have p2' := p2.mono le_rfl le_rfl (show _ ≤ (4*K+6)*(2*M+5) by gcongr)
+  have p3' := p3.mono le_rfl le_rfl (show _ ≤ (4*K+6)*(2*M+5) by gcongr)
   have he : Function.update c rDw (c rDw + c rDx) = d := by simp [c, d]
-  rw [he] at p2
+  rw [he] at p2'
   rw [decBody]
-  apply (p0.seq (p1.seq (p2.seq p3))).mono le_rfl _ (by unfold decodeBodyTime; omega)
+  apply (p0.seq (p1'.seq (p2'.seq p3'))).mono le_rfl _ (by unfold decodeBodyTime; omega)
   apply layout_mono
   intro r
   by_cases hw : r = rDw
@@ -56,11 +64,11 @@ theorem compile_decLoop (M N K R : ℕ) (b : Fin 64 → ℕ)
     Cert (MVM.compile (.rep AdvancedEncryption.ExpLUT.Prog.rDn decBody))
       (layout M N K (Function.update b rDw 0))
       (layout M N K (Function.update b rDw (R * K)))
-      (R * (2 * M + decodeBodyTime M + 4) + 2) := by
+      (R * (2 * M + decodeBodyTime M K + 4) + 2) := by
   let γ := fun j ↦ layout M N K (Function.update b rDw (j * K))
   have hi (j : ℕ) (hj : j ≤ R) : RingInputs M N K (γ j) :=
     h.update_layout rDw _ ((Nat.mul_le_mul_right K hj).trans hs)
-  apply rep_family AdvancedEncryption.ExpLUT.Prog.rDn decBody γ R (decodeBodyTime M) _
+  apply rep_family AdvancedEncryption.ExpLUT.Prog.rDn decBody γ R (decodeBodyTime M K) _
     (by simp [γ]) (by simpa using hn)
   · intro j hj
     have hjk : (j + 1) * K ≤ M := (Nat.mul_le_mul_right K (by omega : j + 1 ≤ R)).trans hs
@@ -86,7 +94,7 @@ def decodeResult (M N K R : ℕ) (b : Fin 64 → ℕ) : Fin 64 → ℕ :=
   Function.update (Function.update (decodeBase M b) rDw (R * K)) rDo (N * K)
 
 def decodeTime (M N K R : ℕ) :=
-  2 * (2 * M + 5) + R * (2 * M + decodeBodyTime M + 4) + 2 + operationBound M N K M
+  2 * (2 * M + 5) + R * (2 * M + decodeBodyTime M K + 4) + 2 + operationBound M N K M
 
 theorem decodeBase_inputs (M N K : ℕ) (b : Fin 64 → ℕ)
     (h : RingInputs M N K (layout M N K b)) :
@@ -144,7 +152,7 @@ theorem decodeTime_concrete : decodeTime (2 ^ 120) (2 ^ 24) (2 ^ 16) (2 ^ 24) �
   unfold decodeTime
   calc
     _ ≤ 2 * (2 * 2 ^ 120 + 5) + 2 ^ 24 *
-        (2 * 2 ^ 120 + decodeBodyTime (2 ^ 120) + 4) + 2 + 2 ^ 340 := by gcongr
+        (2 * 2 ^ 120 + decodeBodyTime (2 ^ 120) (2 ^ 16) + 4) + 2 + 2 ^ 340 := by gcongr
     _ ≤ 2 ^ 342 := by norm_num [decodeBodyTime, moveAllowance, appendAllowance]
 
 theorem compile_decC_concrete (b : Fin 64 → ℕ)

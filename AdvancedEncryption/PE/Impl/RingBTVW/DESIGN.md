@@ -1,10 +1,23 @@
 # Ring BTVW17 §4.2 with dual use and an efficient reduction
 
-The scheme in `PE/Impl/RingBTVW` encrypts the attribute with fresh Ring-LWE samples (as mxx's
-PE). Its security proof reduces the game laws exactly to Ring-LWE, but the reduction samples keys
-from their ideal law with no trapdoor, so it is not efficient. This directory rebuilds the scheme
-with the paper's dual-use ciphertexts, so that keys are simulated with the gadget trapdoor `W_f`
-(BTVW17 `KeyGen*`), and every statistical step is the leftover hash lemma for binary inputs.
+This implementation uses the paper's dual-use attribute ciphertexts. The reduction simulates keys
+with the gadget trapdoor `W_f` (BTVW17 `KeyGen*`).
+
+## Asymptotic submission
+
+At security index `n`, let `s` be the smallest power of two at least `max 1 ⌈n/128⌉`.
+The ring degree is `2^36 · s^4`, the modulus has binary logarithm `2^27 · s^2`, and the uniform
+matrix has `2^65 · s^6` columns. The branching-program universe has 128-bit attributes.
+`FamilyCorrect.lean` proves correctness and expressiveness at every index.
+`Params/FamilyStat.lean` and `FamilyHybrid.lean` bound the statistical losses along this family.
+
+`Params/FamilyRegistry.lean` specifies the two decision Ring-LWE shapes for hybrids 3 and 5
+and assigns each the conditional hardness rate `(8, 1, 0)` in the index `n`.
+`FamilyReductions.lean` relates both games to attribute hiding, and `FamilyStageCost.lean`
+proves polynomial cost for the three compiled reductions, including their key-query handlers.
+The public game has target rate `(1, 1, 0)` for cost per squared advantage.
+`Submission.lean` records the two premises for that claim. Correctness and expressiveness have
+empty premise lists.
 
 ## Scheme (over `R_q = ℤ_q[X]/(X^N + 1)`, `q = 2^K`, binary gadget)
 

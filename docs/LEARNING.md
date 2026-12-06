@@ -41,17 +41,17 @@ classical.
   `cost`, registry, pinned strengths, cap). It defines:
   - `AcceptDesign A x u := Spec (A.primitive x) A.registry u ∧ u.Valid A.strength ∧ u.N ≤ A.cap x`;
   - `SolvableDesign := ∃ u, AcceptDesign …`;
-  - `SemanticAccept A x I := ∀ i, A.prop i (A.params x) I`;
+  - `SemanticAccept A x I := ∀ i, A.prop i (A.target x) (A.params x) I`;
   - `SameDesign x y := ∀ I, SemanticAccept x I ↔ SemanticAccept y I`, which compares accepted
     implementations rather than truth values. Since every generated task is solvable, comparing
     truth values would identify them all.
 - Cryptanalysis: `AttackAdapter` defines:
-  - `AcceptAttack A x M := 0 < gain ∧ cost ≤ 2^(bound x) · gain`;
+  - `AcceptAttack A x := Broken (A.problem x) (A.bound x)`;
   - `SolvableAttack`, which also requires `bound x < k` when the task claims to refute
     `HardAt k`;
-  - `SameAttack x y := ∀ M, gain_x M = gain_y M`.
+  - `SameAttack x y := ∀ n M, (A.problem x n).gain M = (A.problem y n).gain M`.
 
-  `AttackAdapter.exists_acceptAttack_iff` is exactly `Assumption.Attack`, and
+  For a registered problem family, `AcceptAttack` states exactly `Assumption.Attack`, and
   `SolvableAttack.not_hardAt` refutes the claimed strength.
 
 ### 1.2 `SigabaNeo.Trusted.GeneratorCheck` (trusted commands)
@@ -100,7 +100,7 @@ Two families built from DAG results (Boneh–Shoup, ported to `SigabaNeoStd/Foun
 - `PerfectCipher.perfectCipherFamily` (`Families/PerfectCipherDesign.lean`): a task is a message
   length `L ≥ 1` (descriptor `1^L`); build a Shannon cipher (correct and perfectly secure,
   `Foundations.ShannonCipher`) for `L`-bit messages and uniform `L`-bit keys, with no premises,
-  within the cost of the one-time pad `OTP.N 0 L`. Every task is solved by the ported one-time pad
+  under a degree-one cap for the constant family at this descriptor. Every task is solved by the ported one-time pad
   (`OTP.shannonCipher_spec`), so the family measures finding and applying a library construction,
   not new mathematics. Different lengths are different problems: a probe machine that XORs on
   `L`-bit inputs only is a Shannon cipher at `L` and decrypts to the empty word at every other
@@ -108,7 +108,7 @@ Two families built from DAG results (Boneh–Shoup, ported to `SigabaNeoStd/Foun
 - `PolyUHF.polyUHFFamily` (`Families/PolyUHFDesign.lean`): a task is `(K, ℓ)` with `K` one of
   eight Mersenne exponents (`5 … 89`) and `1 ≤ ℓ`, `ℓ + 1 < 2^K`; build an `ε`-UHF
   (`Foundations.EpsUHF`) with uniform `K`-bit keys, messages of at most `ℓ` blocks of `K − 1`
-  bits, `K`-bit digests and `ε = (ℓ + 1)/2^K`, within the cost of the library's `H_poly`
+  bits, `K`-bit digests and `ε = (ℓ + 1)/2^K`, under a degree-one cap met by the library's `H_poly`
   (`PolyUHF.epsUHF_spec`, Boneh–Shoup Lemma 7.2), which solves every task. Different tasks differ
   in their key or message spaces: the probe that computes `H_poly` only on the inputs of one task
   gives non-`K'`-bit digests on another (`polyUHF_sameProblem`).
@@ -117,9 +117,7 @@ Two families built from DAG results (Boneh–Shoup, ported to `SigabaNeoStd/Foun
 
 - `dlogZpAttackFamily`: break discrete logarithms (Boneh–Shoup Attack Game 10.4, the DAG's
   `Foundations.DLog.dl`) in the order-`q` subgroup `⟨g⟩ ⊆ Z_p^*` of the task `(p, q, g)`, with
-  `cost ≤ 2^c × gain`, where `c` is the explicit cost in bits of the full-table attack (a
-  `Prog.lookupP` table of `(enc g^β, enc β)`), and the task claims the overclaimed strength
-  `c + 1`. Different orders `q` are different problems (`DLogZp.q_eq_of_sameProblem`, by a probe).
+  a degree-one cost/gain bound on the constant family. The training target refutes degree two. Different orders `q` are different problems (`DLogZp.q_eq_of_sameProblem`, by a probe).
   The groups, encodings and Pratt certificates are curated from the DAG into
   `SigabaNeoStd/Foundations/DLog/Group.lean`.
 

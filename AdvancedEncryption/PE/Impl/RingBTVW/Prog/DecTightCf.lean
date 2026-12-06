@@ -24,10 +24,10 @@ variable {N K k : ℕ} {hk : 2 ^ K < 2 ^ k} {c : Conf N K k}
 def cfOut (F0 F2 : ℕ) : Fin 256 → ℕ := fun t => if t.val = 0 then F0 else if t.val = 2 then F2 else 0
 
 /-- **The glue**: clearing, the bit, then the three phases. -/
-theorem ph_cfX' {wfB : XProg 256} {a LF Mβ a' Tp Tw Tq F0 F2 : ℕ}
+theorem ph_cfX' {wfB : XProg 256} {mid : Fin 256 → ℕ} {a LF Mβ a' Tp Tw Tq F0 F2 : ℕ}
     (hpre : Ph (preC hk c) (io2 (R := 254) (a + 1) LF 0) Tp (io2 (R := 254) a' LF 0))
-    (hw : Ph wfB (io2 (R := 254) a' LF 0) Tw WB2.wOutS)
-    (hpost : Ph (postC hk c) WB2.wOutS Tq (cfOut F0 F2))
+    (hw : Ph wfB (io2 (R := 254) a' LF 0) Tw mid)
+    (hpost : Ph (postC hk c) mid Tq (cfOut F0 F2))
     {β : Fin 256 → ℕ} (h0 : β 0 ≤ a) (h1 : β 1 ≤ LF) (hβ : ∀ i, β i ≤ Mβ) :
     Ph (cfX hk c wfB) β (256 * (2 * (Mβ + 1) + 3) + (2 * (Mβ + 1) + 3) +
       (mvBitT a LF + (Tp + (Tw + Tq)))) (cfOut F0 F2) :=
@@ -71,25 +71,40 @@ theorem ph_preC' (a LF X Y T : ℕ)
   rw [embedF_eLo_nat] at h
   exact h
 
-theorem wOut_eLo (j : Fin 65) :
-    WB2.wOutS (eLo 65 eLo65 j) ≤ pcU 0 WB2.Lbn WB2.wOut2S j := by
-  fin_cases j <;> simp [WB2.wOutS, pcU, eLo]
+theorem cfOut_eLo (D G : ℕ) (j : Fin 65) :
+    cfOut D G (eLo 65 eLo65 j) ≤ pcU 0 D G j := by
+  fin_cases j <;> simp [cfOut, pcU, eLo]
 
-theorem cfOut_of (F0 F2 : ℕ) :
-    embedF (eLo 65 eLo65) WB2.wOutS (pcF F0 F2) ≤ cfOut F0 F2 := fun t => by
-  rcases embedF_cases (eLo 65 eLo65) WB2.wOutS (pcF F0 F2) t with ⟨hn, h⟩ | ⟨j, hj, h⟩ <;> rw [h]
+theorem cfOut_of (D G F0 F2 : ℕ) :
+    embedF (eLo 65 eLo65) (cfOut D G) (pcF F0 F2) ≤ cfOut F0 F2 := fun t => by
+  rcases embedF_cases (eLo 65 eLo65) (cfOut D G) (pcF F0 F2) t with ⟨hn, h⟩ | ⟨j, hj, h⟩ <;> rw [h]
   · have h0 : t.val ≠ 0 := fun e => by
       have : eLo 65 eLo65 0 = t := Fin.ext (by rw [eLo_val]; simp [e])
       rw [← this, partialInv_self] at hn; exact Option.some_ne_none _ hn
     have h2 : t.val ≠ 2 := fun e => by
       have : eLo 65 eLo65 1 = t := Fin.ext (by rw [eLo_val]; simp [e])
       rw [← this, partialInv_self] at hn; exact Option.some_ne_none _ hn
-    simp [WB2.wOutS, cfOut, h0, h2, Fin.ext_iff]
+    simp [cfOut, h0, h2, Fin.ext_iff]
   · subst hj
     clear h; fin_cases j <;> simp [pcF, cfOut, eLo]
 
 
 /-- **The read-back, per tape**, from the per-tape output of the `W_f` block. -/
+theorem ph_postC_bounds (D G T : ℕ)
+    (hTD : T ≤ D) (hWD : G ≤ D)
+    (hW : G ≤ lenZ c + (1 * (2 * k) * N) * K) (hRZ : RingBTVW.rowL N K k ≤ lenZ c)
+    (t1 : K ≤ T) (t2 : N ≤ T) (t3 : N * K ≤ T) (t4 : k ≤ T) (t5 : 2 * k * (N * K) ≤ T)
+    (t6 : 1 * (2 * k) * N ≤ T) (t7 : lenZ c ≤ T) (t8 : nJ (N := N) hk ≤ T)
+    (t9 : k * (N * K) ≤ T) :
+    Ph (postC hk c) (cfOut D G)
+      (postCT' (lenPK hk c) (lenKA hk c) (N * K) (offWk hk c)
+        (nJ (N := N) hk * (lenZ c + RingBTVW.rowL N K k)) (lenZ c) N K k (lenZ c)
+        (RingBTVW.rowL N K k) (nJ (N := N) hk) D T)
+      (cfOut (lenPK hk c + lenKA hk c + nJ (N := N) hk * RingBTVW.rowL N K k + N * K)
+        ((1 * (2 * k) * N) * K)) :=
+  (ph_frame (eLo 65 eLo65) ((ph_postCoreC' _ _ _ _ _ _ N K k _ _ _ D T G hTD hWD hW hRZ
+    t1 t2 t3 t4 t5 t6 t7 t8 t9).mono (cfOut_eLo D G) le_rfl le_rfl)).mono le_rfl le_rfl (cfOut_of D G _ _)
+
 theorem ph_postC' (T : ℕ)
     (hTD : T ≤ WB2.Lbn) (hWD : WB2.wOut2S ≤ WB2.Lbn)
     (hW : WB2.wOut2S ≤ lenZ c + (1 * (2 * k) * N) * K) (hRZ : RingBTVW.rowL N K k ≤ lenZ c)
@@ -101,8 +116,18 @@ theorem ph_postC' (T : ℕ)
         (nJ (N := N) hk * (lenZ c + RingBTVW.rowL N K k)) (lenZ c) N K k (lenZ c)
         (RingBTVW.rowL N K k) (nJ (N := N) hk) WB2.Lbn T)
       (cfOut (lenPK hk c + lenKA hk c + nJ (N := N) hk * RingBTVW.rowL N K k + N * K)
-        ((1 * (2 * k) * N) * K)) :=
-  (ph_frame (eLo 65 eLo65) ((ph_postCoreC' _ _ _ _ _ _ N K k _ _ _ WB2.Lbn T WB2.wOut2S hTD hWD hW hRZ
-    t1 t2 t3 t4 t5 t6 t7 t8 t9).mono wOut_eLo le_rfl le_rfl)).mono le_rfl le_rfl (cfOut_of _ _)
+        ((1 * (2 * k) * N) * K)) := by
+  have he : WB2.wOutS = cfOut WB2.Lbn WB2.wOut2S := by
+    funext j
+    change (if j = 0 then _ else if j = 2 then _ else 0) = _
+    by_cases h0 : j = 0
+    · subst j; rfl
+    by_cases h2 : j = 2
+    · subst j; rfl
+    have v0 : j.val ≠ 0 := fun e => h0 (Fin.ext e)
+    have v2 : j.val ≠ 2 := fun e => h2 (Fin.ext e)
+    simp only [cfOut, if_neg h0, if_neg h2, if_neg v0, if_neg v2]
+  rw [he]
+  exact ph_postC_bounds WB2.Lbn WB2.wOut2S T hTD hWD hW hRZ t1 t2 t3 t4 t5 t6 t7 t8 t9
 
 end AdvancedEncryption.RingBTVW.Prog

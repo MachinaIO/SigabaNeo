@@ -91,16 +91,15 @@ Definitions and facts shared by claims and solutions (`SigabaNeo.Lattices`):
   `Gaussian/*`: their sums, smoothing, tails and point masses.
 * `Encoding`: matrices over `Z_q` as numbers and bit strings.
 * `Gadget`: the gadget matrix and binary decomposition.
-* `LWE`, `RingLWE`, `ModuleLWE`: the assumptions, concrete (`SigabaNeo.Trusted.Assumption`:
-  parameters, problem, security function) and asymptotic (cslib-frontier).
-* `CircularRingLWE`: circular Ring-LWE with automorphism keys (Assumption 1 of ePrint 2026/2539),
-  concrete, with Ring-LWE's security function; at `J = []` it is decision Ring-LWE.
+* `LWE`, `RingLWE`, `ModuleLWE`: registered decision and search families with a strength
+  per shape, together with the distribution-level formulations in cslib-frontier.
+* `CircularRingLWE`: circular Ring-LWE with automorphism keys. With no hints the underlying
+  family coincides with decision Ring-LWE.
 * `CircularRingLWEInst`: its laws as laws on ring-level pairs (`circRing`, `realLaw_eq_circRing`,
   `idealLaw_eq_uniform`); independent products split along sums, units and products.
 * Lattice reduction, the attack proofs and the open research on them are not in the standard
   library. They are kept in the DAG (`DAG_REPO_URL`), tagged `lattice-attack`.
-* `Estimator/`: the lattice estimator's attack cost models; `estimatorBits` is the `H` of the
-  concrete assumptions (`docs/LWE_ESTIMATOR.md`). `Estimator/Bound/Cbd`, `Estimator/Bound/CbdQ`:
+* `Estimator/`: the lattice estimator's finite-parameter cost models (`docs/LWE_ESTIMATOR.md`). `Estimator/Bound/Cbd`, `Estimator/Bound/CbdQ`:
   certified lower bounds at `CBD(16)` laws (`q = 2^e`, one sample count; any `q ≥ 2^1024` given
   `log₂ q`, a range of sample counts).
 * `Hardness`: an earlier conservative bound, kept as a cross-check (`docs/LWE_HARDNESS.md`).

@@ -15,15 +15,13 @@ premises (the registry is empty) and claimed cost at most the cap.
 * **Parameters.** `params x = OTP.params 0 L`: `λ = 0` (a Shannon cipher has no security
   parameter; `λ` is only part of the parameter word `(1^λ, 1^ℓ, msgLens)` given to the algorithms),
   keys of `ℓ = L` bits, message lengths `{L}`.
-* **Cap.** `OTP.N 0 L`, the exact cost of the one-time pad of `SigabaNeo.Foundations.OTP`
-  (two runs of its machine at the clock `1956 n² + 710 n + 80` with `n = 16 L + 13`, plus twice
-  its description length `80117100`).
+* **Cap.** Constant in the family index. Each descriptor fixes its parameters and machine.
 * **Descriptor.** The task with length `L` is the word `1^L` (unary).
 
 What is proved here:
 
 * `perfectCipher_solvable`: every task is solved by the one-time pad (`OTP.shannonCipher_spec`;
-  Boneh–Shoup, Theorem 2.2), at the claimed cost `OTP.N 0 L`, exactly the cap.
+  Boneh–Shoup, Theorem 2.2), with certified constant cost in the family index.
 * `perfectCipher_sameProblem`: two tasks are the same problem only if they have the same message
   length. The probe for `L` is a machine (`probeImpl L`, from `Machine.exists_finiteAlg_det'`) that
   XORs on `L`-bit inputs with the parameter word of `L`, and answers the empty word on every other
@@ -66,8 +64,8 @@ end Task
 /-- The parameters of a task: the one-time pad's parameters at `λ = 0` and length `L`. -/
 def params (x : Task) : Cipher.Params := OTP.params 0 x.msgLen
 
-/-- The cost cap of a task: the cost of the one-time pad, `OTP.N 0 L`. -/
-def cap (x : Task) : ℕ := OTP.N 0 x.msgLen
+/-- Each fixed-length task admits a constant-cost family. -/
+def cap (_ : Task) : CostRate := ⊥
 
 /-- The (empty) strengths of the empty registry. -/
 def emptyStrength : emptyRegistry.Strength := fun n => n.elim
@@ -81,10 +79,14 @@ def perfectCipher : DesignAdapter where
   Alg := Cipher.Alg
   sig := Cipher.sig
   Params := Cipher.Params
-  params := params
+  params x _ := params x
   encodeParams := Cipher.paramsWord
   PropIndex := Fin 2
-  prop (i : Fin 2) p impl := if i = 0 then Cipher.Correct p impl else Cipher.PerfectlySecure p impl
+  target _ := Growth.linearExponent
+  prop (i : Fin 2) _ ps is := ∀ n,
+    let p := ps n
+    let impl := is n
+    if i = 0 then Cipher.Correct p impl else Cipher.PerfectlySecure p impl
   cost _ impl := Cipher.cost impl
   registry := emptyRegistry
   strength := emptyStrength
@@ -95,14 +97,14 @@ def perfectCipherFamily : Family := perfectCipher.family
 
 /-- The primitive of a task is `ShannonCipher` at its parameters. -/
 theorem primitive_eq (x : Task) :
-    perfectCipher.primitive x = ShannonCipher (OTP.params 0 x.msgLen) := rfl
+    perfectCipher.primitive x = ShannonCipher (fun _ => OTP.params 0 x.msgLen) := rfl
 
 /-! ### Solvability -/
 
-/-- **Every task is solved by the one-time pad**, at the claimed cost `OTP.N 0 L` (the cap). -/
+/-- **Every task is solved by the one-time pad**, at the constant cap. -/
 theorem perfectCipher_solvable (x : Task) : perfectCipherFamily.Solvable x :=
   ⟨OTP.shannonSubmission _ 0 x.msgLen, OTP.shannonCipher_spec _ 0 x.msgLen,
-    fun _ d hd => by simp [OTP.shannonSubmission] at hd, le_rfl⟩
+    fun _ d hd => by simp [OTP.shannonSubmission] at hd, bot_le⟩
 
 /-! ### The probe -/
 
@@ -162,10 +164,10 @@ theorem probeImpl_out (L : ℕ) (a : Cipher.Alg) (k w : List Bool) (hk : k.lengt
   out1_of_run ((exists_probeMachine L).choose_spec.2.1 (⟨k, hk⟩, ⟨w, hw⟩))
 
 /-- The probe is a Shannon cipher at `L`. -/
-theorem probeImpl_accept (x : Task) : perfectCipher.SemanticAccept x (probeImpl x.msgLen) := by
+theorem probeImpl_accept (x : Task) : perfectCipher.SemanticAccept x (fun _ => probeImpl x.msgLen) := by
   have h := OTP.correct_perfectlySecure_of_xor 0 x.msgLen (probeImpl x.msgLen)
     (fun k m hk hm => probeImpl_out _ _ k m hk hm) (fun k c hk hc => probeImpl_out _ _ k c hk hc)
-  intro (i : Fin 2)
+  intro (i : Fin 2) n
   show (if i = 0 then _ else _)
   split_ifs
   · exact h.1
@@ -197,9 +199,9 @@ by the first and rejected by every other. -/
 theorem perfectCipher_sameProblem {x y : Task} (h : perfectCipherFamily.SameProblem x y) :
     x = y := by
   by_contra hne
-  have hy : perfectCipher.SemanticAccept y (probeImpl x.msgLen) :=
-    (h (probeImpl x.msgLen)).mp (probeImpl_accept x)
-  have hc := hy (0 : Fin 2)
+  have hy : perfectCipher.SemanticAccept y (fun _ => probeImpl x.msgLen) :=
+    (h (fun _ => probeImpl x.msgLen)).mp (probeImpl_accept x)
+  have hc := hy (0 : Fin 2) 0
   exact probeImpl_not_correct y.pos (fun e => hne (Task.ext' e)) hc
 
 end SigabaNeo.Benchmark.PerfectCipher

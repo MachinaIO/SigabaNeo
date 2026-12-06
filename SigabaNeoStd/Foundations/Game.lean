@@ -8,11 +8,8 @@ The primitives formalized after Boneh–Shoup, *A Graduate Course in Applied Cry
 (version 0.6, January 2023), share this vocabulary. It makes their attack games concrete in the
 way of the Sigaba Neo concept:
 
-* "the advantage of every efficient adversary is negligible" becomes "every explicit adversary
-  `A` has `cost A / advantage² ≥ 2^λ`" for distinguishing games (`IndistBits`), and
-  "`cost A / Pr[A wins] ≥ 2^λ`" for games the adversary wins by finding something (`WinBits`).
-  These are the gains of `SigabaNeo.Problem` (Micciancio–Walter), so a primitive's security and
-  a hardness assumption's strength are measured alike.
+* `HardGame` compares the machine's cost with the target growth times its gain.
+  Distinguishing uses squared advantage and search uses success probability.
 * Adversaries are explicit machines `Machine ops` with one query channel per oracle of the attack
   game; the challenger is the stateful oracle handler, run with `Machine.runWith`. The adversary's
   output word `[true]` is the book's output `1`.
@@ -60,15 +57,6 @@ noncomputable def prob {α : Type} (μ : PMF α) (E : α → Prop) : ℝ :=
 result is the adversary's output with the final state of the challenger. -/
 noncomputable def outputsOne {σ : Type} (r : PMF (List Bool × σ)) : ℝ :=
   prob r fun x => x.1 = [true]
-
-/-- `λ` bits of indistinguishability against an adversary of cost `c`, whose probabilities of
-outputting `1` in the two experiments are `p₀` and `p₁`: `2^λ · (p₀ − p₁)² ≤ c`. -/
-def IndistBits (secBits c : ℕ) (p₀ p₁ : ℝ) : Prop :=
-  (2 : ℝ) ^ secBits * (p₀ - p₁) ^ 2 ≤ c
-
-/-- `λ` bits against an adversary of cost `c` that wins with probability `p`: `2^λ · p ≤ c`. -/
-def WinBits (secBits c : ℕ) (p : ℝ) : Prop :=
-  (2 : ℝ) ^ secBits * p ≤ c
 
 /-- The first output variable of a run of algorithm `a`. -/
 noncomputable def out1 {Alg : Type} {sig : Alg → AlgSig} (impl : Impl sig) (a : Alg)

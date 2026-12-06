@@ -1,7 +1,7 @@
 # Domain: design (Design AI)
 
 You answer a problem author's primitive with a **submission** `u : Submission P R` (an
-implementation, the premises of each proposition, a cost bound `N`) and a proof of the Submission
+implementation, the premises of each proposition, a tight cost `N`) and a proof of the Submission
 proposition `SubmissionProp u`, i.e. `Spec P R u` ([docs/PRIMITIVES.md](../../../../docs/PRIMITIVES.md)).
 Everything goes to the DAG through the [`sigaba-dag`](../../sigaba-dag/SKILL.md) skill; in a
 research run you are a worker ([worker.md](worker.md)) and the controller does the Git and GitHub
@@ -14,15 +14,15 @@ steps.
    current strengths of the assumptions in `R`.
 2. **Design** the construction on paper first: algorithms, internal parameters, the security
    reduction to the assumptions in `R`, and a cost estimate. Record the plan as a note.
-3. **Implement** each algorithm as a `Machine` (`SigabaNeo/Trusted/Machine.lean`). Use the standard
+3. **Implement** a family of ordinary machines for each algorithm (`SigabaNeo/Trusted/Machine.lean`). Use the standard
    library rather than raw transition tables: tape programs compiled with `Prog.toMachine`
    (`run_toMachine`, `cost_toMachine`), composition and inlining in `SigabaNeoStd/Machines`.
    Deterministic algorithms need `Machine.Deterministic`.
-4. **Choose premises and `N`.** Each premise `(n, p₀, k)` names an assumption in `R`. Keep `k` at
-   or below its current strength `H n p₀`, or the submission is not `Valid`. Prove `k ≤ H n p₀`
-   (by evaluation, or at large parameters from certified bounds such as
-   `Estimator.estimatorBits_ge_of`). Make `N` as tight as you can prove: submissions are compared by
-   it.
+4. **Choose premises and the tight cost.** A premise names an assumption, its shape, a size
+   schedule and the growth required at the primitive’s security index. Prove `Submission.Valid`
+   using `Growth.covers` at the current registry strengths. Prove `CostRate.Matches` for the charged implementation cost and the declared
+   `N : CostRate`. A growing rate requires upper and lower bounds. A constant rate requires
+   eventual positivity and a fixed upper bound.
 5. **State and decompose.** A definition node `Def_<Ns>_Impl_<id>.lean` declares `u`; a theorem
    node states `<Ns>.SubmissionProp <u>` (`:= by sorry`). Prove it with sketches: one theorem node
    per lemma (each proposition, the cost bound, each reduction step), so others can work on the

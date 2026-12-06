@@ -1,4 +1,5 @@
 import PE
+import SigabaNeo.Trusted.Submission
 
 /-!
 # Predicate encryption for branching programs on a 128-bit attribute
@@ -29,7 +30,8 @@ exactly the attributes `x` with `F(x) = 0`.
 
 **Message.** One bit, encoded as itself.
 
-**Parameters.** `λ = 128`, `κ = 128`, and the cost of one run of each algorithm.
+**Parameters.** At family index `n`, the security target has one bit per index, the correctness
+failure bound is `2^{-n}`, and cost counts one run of each encryption algorithm.
 -/
 
 namespace AdvancedEncryption.PE.BranchingProgram
@@ -164,9 +166,50 @@ def params : Params where
   runs := 1
   keyRuns := 1
 
+/-- One invocation of each algorithm, with security and correctness indexed by the family size. -/
+def familyParams (n : ℕ) : Params where
+  secBits := n
+  corrBits := n
+  runs := 1
+  keyRuns := 1
+
 /-- Predicate encryption for branching programs on a 128-bit attribute with 14-bit states, for
 the symbol width `w` chosen by the submission. -/
-def primitive (w : Width) : Primitive := AdvancedEncryption.PE (univ w) params
+def primitive (w : Width) : Primitive := AdvancedEncryption.PE (univ w) familyParams Growth.linearExponent
+
+@[simp] theorem familyParams_at_128 : familyParams 128 = params := rfl
+
+/-- With one invocation per algorithm, their four certified costs account for the whole scheme. -/
+theorem costLe_of_algorithms {I : ℕ → Impl sig} {t : Growth}
+    (hs : CostLe (fun n => ((I n).machine .setup).cost) t)
+    (hk : CostLe (fun n => ((I n).machine .keyGen).cost) t)
+    (he : CostLe (fun n => ((I n).machine .enc).cost) t)
+    (hd : CostLe (fun n => ((I n).machine .dec).cost) t) :
+    CostLe (fun n => cost (familyParams n) (I n)) t := by
+  have hall := ((hs.add hk).add he).add hd
+  convert hall using 2
+  dsimp [cost, familyParams, Machine.cost]
+  omega
+
+/-- Assemble a family submission from the numerical security reductions, the algorithm
+laws at every size, and the cost of the machines built for those sizes. -/
+theorem spec_of_pointwise {w : Width} {R : Registry} (u : Submission (primitive w) R)
+    (hc : (∀ d ∈ u.deps .correctness, d.Holds) →
+      ∀ n, Correct (univ w) (familyParams n) (u.impl n))
+    (he : (∀ d ∈ u.deps .expressiveness, d.Holds) →
+      ∀ n, Expressive (univ w) (familyParams n) (u.impl n))
+    (hs : (∀ d ∈ u.deps .attributeHiding, d.Holds) →
+      ∀ᶠ n in Filter.atTop, AttributeHiding (univ w) (familyParams n) (u.impl n))
+    (hcost : CostRate.Matches (fun n => cost (familyParams n) (u.impl n)) u.N) :
+    Spec (primitive w) R u := by
+  refine ⟨?_, hcost⟩
+  intro i deps
+  cases i with
+  | correctness => exact hc deps
+  | expressiveness => exact he deps
+  | attributeHiding =>
+    exact familyHiding_of_concrete (univ w) familyParams u.impl
+      (Filter.Eventually.of_forall (fun _ => le_rfl)) (hs deps)
 
 /-! ### Checks of the definition -/
 

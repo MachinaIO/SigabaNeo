@@ -4,9 +4,11 @@ namespace AdvancedEncryption.ExpLUT.Prog.KeyTime
 open SigabaNeo SigabaNeo.Tape SigabaNeo.Tape.MVM
 open SigabaNeo.Tape.Sym Prog.SpecT Prog.MersenneT
 
-/-- Includes both loads, the operation, canonicalization, and output cleanup. -/
+/-- Includes both loads, the operation, canonicalization, and output cleanup.
+Multiplication contributes the quadratic dimension term. In the counted instructions
+the terms linear in the counter contain at most one factor each of N and K. -/
 def operationBound (M N K count : ℕ) : ℕ :=
-  1000 * (M + 1) * (N + 1) ^ 2 * (K + 1) ^ 2 * (count + 1)
+  1000 * (M + 1) * ((N + 1)^2 * (K + 1)^2 + (N + 1) * (K + 1) * count)
 
 theorem binaryTime_le (M N K : ℕ) (o : Op) :
     binaryTime M N K o ≤ operationBound M N K 0 := by

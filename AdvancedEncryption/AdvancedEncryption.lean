@@ -56,6 +56,8 @@ import PE.Impl.RingBTVW.ReductionSteps
 import PE.Impl.RingBTVW.AHComps
 import PE.Impl.RingBTVW.AHConcrete
 import PE.Impl.RingBTVW.Submission
+import PE.Impl.RingBTVW.FamilyRegisterFlow
+import PE.Impl.RingBTVW.FamilyTemplateDegree
 import PE.Impl.RingBTVW.GameChain
 import PE.Impl.RingBTVW.Params.SimTrapNorm
 import PE.Impl.RingBTVW.Params.Sizes
@@ -252,3 +254,4 @@ import PE.Impl.RingBTVW.Prog.TightChain
 import PE.Impl.RingBTVW.Prog.TightConf
 import PE.Impl.RingBTVW.Prog.AuthBPX
 import PE.Impl.ExpLUT
+import PE.Impl.CostComparison

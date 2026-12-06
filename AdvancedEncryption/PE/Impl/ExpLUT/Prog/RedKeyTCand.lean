@@ -65,7 +65,7 @@ theorem rktCoinTime (n : ℕ) (hn : n ≤ 2 ^ 106) :
 /-! ### The decoder (tight final subtraction) -/
 
 def decT (M N K R : ℕ) : ℕ :=
-  2 * (2 * M + 5) + R * (2 * M + decodeBodyTime M + 4) + 2 + operationBound M N K (N * K)
+  2 * (2 * M + 5) + R * (2 * M + decodeBodyTime M K + 4) + 2 + operationBound M N K (N * K)
 
 theorem rktDecC (M N K R : ℕ) (b : Fin 64 → ℕ)
     (h : RingInputs M N K (layout M N K b))

@@ -1,35 +1,5 @@
 import SigabaNeo.Trusted.Machine
-
-/-!
-# Hardness assumptions with a security function
-
-The form of assumptions of the Sigaba Neo concept (Section 3.3), described in
-`docs/ASSUMPTIONS.md`:
-
-* Attackers are explicit machines without oracles (`Machine`, `SigabaNeo.Trusted.Machine`). An
-  attacker's cost is `Machine.cost`: steps plus the description length of its transition table.
-* `Problem`: what the attacker is given. A decision problem is a pair of laws on encoded
-  instances; the attacker outputs `[true]` to say "real". A search problem is a law on pairs of an
-  encoded instance and its set of encoded solutions.
-* `Problem.HardAt P k`: every attacker has `cost / gain ≥ 2^k`, where the gain is the success
-  probability for a search problem and the squared advantage for a decision problem
-  (Micciancio–Walter). It is monotone in `k` (`Problem.HardAt.mono`) and holds at `k = 0`
-  (`Problem.hardAt_zero`).
-* `Assumption`: a parameter type, the problem at each parameter, and the security function `H`
-  (the bits the assumption claims). `Assumption.Holds a` is the claim `∀ p, HardAt a p (H p)`.
-  A premise `(a, p₀, k)` with `k ≤ H p₀` follows from it (`Assumption.Holds.hardAt`).
-* `Assumption.Attack a p c`: an explicit attacker with `cost ≤ 2^c · gain` and a positive gain.
-  It refutes `HardAt a p k` for every `k > c` (`Assumption.Attack.not_hardAt`), which is what
-  justifies lowering `H p` to `c`.
-* `Registry`: the assumptions the harness admits, by name: the parameter set and the problem of
-  each, which never change. Their current strengths are kept apart (`Registry.Strength`), because
-  the harness lowers them when attacks are proven. `Registry.of` registers `Assumption`s, with
-  their `H` as the initial strengths (`Registry.initial`). `Registry.Holds R H n`: assumption `n`
-  has the strength `H n p` at every `p`; lowering `H` keeps it (`Registry.Holds.mono`).
-* `Premise R`: a triple `(n, p₀, k)`, "the registered assumption `n` has `k` bits at `p₀`", as a
-  submission lists them. `Premise.Valid H`: `k ≤ H n p₀` for the harness's current strengths `H`,
-  the numerical check; with `R.Holds H n` it gives `HardAt` (`Premise.hardAt`).
--/
+import SigabaNeo.Trusted.Growth
 
 namespace SigabaNeo
 
@@ -66,136 +36,165 @@ theorem gain_le_one (P : Problem) (A : Machine) : P.gain A ≤ 1 := by
     nlinarith
   | search instances => exact A.solveProb_le_one instances
 
-/-- `k` bits of strength: every attacker has `cost / gain ≥ 2^k`. -/
-def HardAt (P : Problem) (k : ℕ) : Prop :=
-  ∀ A : Machine, (2 : ℝ) ^ k * P.gain A ≤ A.cost
-
-/-- Fewer bits follow from more. -/
-theorem HardAt.mono {P : Problem} {k k' : ℕ} (h : P.HardAt k) (hk : k' ≤ k) : P.HardAt k' :=
-  fun A => (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) hk)
-    (P.gain_nonneg A)).trans (h A)
-
-/-- Zero bits are always there: gains are at most `1` and costs at least `1`. -/
-theorem hardAt_zero (P : Problem) : P.HardAt 0 := fun A => by
-  simp only [pow_zero, one_mul]
-  exact (P.gain_le_one A).trans (by exact_mod_cast A.one_le_cost)
-
 end Problem
 
-/-- A hardness assumption: parameters, the problem at each parameter, and the security function
-`H`, the number of bits claimed at each parameter. -/
-structure Assumption where
-  /-- The parameter set. -/
-  Params : Type
-  /-- The problem given to the attacker at each parameter. -/
-  problem : Params → Problem
-  /-- The security function: bits claimed at each parameter. -/
-  H : Params → ℕ
+open Filter Topology
 
-namespace Assumption
+/-- Eventually every non-uniform machine pays the stated cost per unit gain. -/
+def HardGame {ops : ℕ} (gain : ℕ → Machine ops → ℝ) (t : Growth) : Prop :=
+  ∀ ε : ℝ, 0 < ε → ∀ᶠ n in atTop, ∀ A : Machine ops,
+    t.bound (-ε) n * gain n A ≤ A.cost
 
-/-- `HardAt a p k`: at parameters `p`, every attacker has `cost / gain ≥ 2^k`. -/
-def HardAt (a : Assumption) (p : a.Params) (k : ℕ) : Prop := (a.problem p).HardAt k
+def Hard (P : ℕ → Problem) := HardGame (fun n => (P n).gain)
 
-/-- The claim of the assumption: `H p` bits at every parameter `p`. -/
-def Holds (a : Assumption) : Prop := ∀ p, a.HardAt p (a.H p)
+/-- Strictly weaker targets have an eventual lower bound with no coefficient slack.
+This gives finite-size reductions a common threshold for all adversaries. -/
+theorem HardGame.eventually_bound_of_lt {ops : ℕ} {gain : ℕ → Machine ops → ℝ}
+    {t u : Growth} (h : HardGame gain u) (hlt : t < u) (hg : ∀ n A, 0 ≤ gain n A) :
+    ∀ᶠ n in atTop, ∀ A, t.bound 0 n * gain n A ≤ A.cost := by
+  obtain ⟨δ, η, hδ, hη, _, hs⟩ := Growth.separates hlt zero_lt_one
+  filter_upwards [hs, h η hη, t.scale_pos] with n hs hu hp
+  intro A
+  apply le_trans _ (hu A)
+  apply mul_le_mul_of_nonneg_right _ (hg n A)
+  apply le_trans _ hs.le
+  apply Real.rpow_le_rpow_of_exponent_le (by norm_num)
+  exact mul_le_mul_of_nonneg_right (by linarith : (t.c : ℝ) + 0 ≤ t.c + δ) hp.le
 
-/-- A premise `(a, p, k)` with `k ≤ H p` follows from the assumption. -/
-theorem Holds.hardAt {a : Assumption} (h : a.Holds) {p : a.Params} {k : ℕ} (hk : k ≤ a.H p) :
-    a.HardAt p k :=
-  Problem.HardAt.mono (h p) hk
+/-- A witness meets the slackened bound on an unbounded set of indices. -/
+def AttackWitness (P : ℕ → Problem) (t : Growth) (ε : ℝ) (A : ℕ → Machine) : Prop :=
+  ∃ᶠ n in atTop, 0 < (P n).gain (A n) ∧
+    ((A n).cost : ℝ) ≤ t.bound ε n * (P n).gain (A n)
 
-/-- An explicit attack at `p` with `cost / gain ≤ 2^c`. -/
-def Attack (a : Assumption) (p : a.Params) (c : ℕ) : Prop :=
-  ∃ A : Machine, 0 < (a.problem p).gain A ∧ (A.cost : ℝ) ≤ 2 ^ c * (a.problem p).gain A
+def Broken (P : ℕ → Problem) (t : Growth) : Prop :=
+  ∀ ε : ℝ, 0 < ε → ∃ A, AttackWitness P t ε A
 
-/-- An attack with `cost / gain ≤ 2^c` refutes every strength above `c`. -/
-theorem Attack.not_hardAt {a : Assumption} {p : a.Params} {c k : ℕ} (h : a.Attack p c)
-    (hk : c < k) : ¬ a.HardAt p k := by
+theorem Broken.not_hard {P : ℕ → Problem} {t u : Growth} (h : Broken P t) (hlt : t < u) :
+    ¬ Hard P u := by
   intro hh
-  obtain ⟨A, hpos, hA⟩ := h
-  have h1 := hh A
-  have h2 : (2 : ℝ) ^ k * (a.problem p).gain A ≤ 2 ^ c * (a.problem p).gain A := h1.trans hA
-  have h3 : (2 : ℝ) ^ k ≤ 2 ^ c := le_of_mul_le_mul_right h2 hpos
-  have h4 : (2 : ℝ) ^ c < 2 ^ k := pow_lt_pow_right₀ (by norm_num) hk
-  linarith
+  obtain ⟨δ, η, hδ, hη, -, sep⟩ := Growth.separates hlt zero_lt_one
+  obtain ⟨A, hA⟩ := h δ hδ
+  obtain ⟨n, ⟨hp, hc⟩, hs, hl⟩ := (hA.and_eventually (sep.and (hh η hη))).exists
+  exact (mul_lt_mul_of_pos_right hs hp).not_ge ((hl (A n)).trans hc)
 
-/-- An attack bounds the strength that can hold: `HardAt a p k` and an attack at `c` give
-`k ≤ c`. -/
-theorem Attack.le {a : Assumption} {p : a.Params} {c k : ℕ} (h : a.Attack p c)
-    (hh : a.HardAt p k) : k ≤ c := by
-  by_contra hk
-  exact h.not_hardAt (Nat.lt_of_not_le hk) hh
+theorem Hard.mono {P : ℕ → Problem} {t u : Growth} (h : Hard P u) (hle : t ≤ u) :
+    Hard P t := by
+  rcases hle.lt_or_eq with hlt | rfl
+  · intro ε hε
+    obtain ⟨δ, η, hδ, hη, -, sep⟩ := Growth.separates hlt hε
+    filter_upwards [sep, h η hη, t.scale_pos] with n hn hh hp
+    intro A
+    apply le_trans _ (hh A)
+    apply mul_le_mul_of_nonneg_right _ ((P n).gain_nonneg A)
+    apply le_trans _ hn.le
+    exact Real.rpow_le_rpow_of_exponent_le (by norm_num)
+      (mul_le_mul_of_nonneg_right (by linarith : (t.c : ℝ) + -ε ≤ t.c + δ) hp.le)
+  · exact h
 
-end Assumption
+theorem Hard.subst {P : ℕ → Problem} {t : Growth} (h : Hard P t) (s : Subst)
+    (r : ℚ) (hr : 0 < r) (hc : (r : ℝ) ≤ t.substCoeff s) :
+    Hard (fun n => P (s.eval n)) (t.subst s r hr hc) := by
+  intro ε hε
+  let f := (s.α : ℝ) ^ (t.d : ℝ) * (s.k : ℝ) ^ (t.e : ℝ)
+  have ha : 0 < (s.α : ℝ) := by exact_mod_cast s.α_pos
+  have hk : 0 < (s.k : ℝ) := by exact_mod_cast s.k_pos
+  have hf : 0 < f := mul_pos (Real.rpow_pos_of_pos ha _) (Real.rpow_pos_of_pos hk _)
+  let η := ε / (2 * f)
+  have hη : 0 < η := div_pos hε (by positivity)
+  have hcf : (r : ℝ) ≤ t.c * f := by simpa [Growth.substCoeff, f, mul_assoc] using hc
+  have hηf : η * f = ε / 2 := by dsimp [η]; field_simp
+  have hlt : (r : ℝ) - ε < ((t.c : ℝ) - η) * f := by nlinarith
+  have hlim := (s.scale_ratio t r hr hc).const_mul ((t.c : ℝ) - η)
+  filter_upwards [hlim.eventually_const_lt hlt, (t.subst s r hr hc).scale_pos,
+    s.eval_top.eventually (h η hη)] with n hratio hp hh
+  intro A
+  apply le_trans _ (hh A)
+  apply mul_le_mul_of_nonneg_right _ ((P (s.eval n)).gain_nonneg A)
+  apply Real.rpow_le_rpow_of_exponent_le (by norm_num)
+  change ((r : ℝ) + -ε) * _ ≤ ((t.c : ℝ) + -η) * _
+  rw [← sub_eq_add_neg, ← sub_eq_add_neg]
+  change _ < ((t.c : ℝ) - η) * (_ / _) at hratio
+  rw [← mul_div_assoc, lt_div_iff₀ hp] at hratio
+  exact hratio.le
 
-/-! ### The registry of assumptions and premises -/
+structure Assumption where
+  Shape : Type
+  problem : Shape → ℕ → Problem
+  H : Shape → Growth
 
-/-- The assumptions the harness admits, by name: the parameter set and the problem given to the
-attacker of each. These never change; the strengths are kept apart (`Registry.Strength`). -/
+def Assumption.HardAt (a : Assumption) (θ : a.Shape) := Hard (a.problem θ)
+def Assumption.Holds (a : Assumption) : Prop := ∀ θ, a.HardAt θ (a.H θ)
+def Assumption.Attack (a : Assumption) (θ : a.Shape) := Broken (a.problem θ)
+
+theorem Assumption.Attack.not_hardAt {a : Assumption} {θ : a.Shape} {t u : Growth}
+    (h : a.Attack θ t) (hu : t < u) : ¬ a.HardAt θ u := Broken.not_hard h hu
+
 structure Registry where
-  /-- The names of the registered assumptions. -/
   Name : Type
-  /-- The parameter set of each assumption. -/
-  Params : Name → Type
-  /-- The problem given to the attacker at each parameter. -/
-  problem : (n : Name) → Params n → Problem
+  Shape : Name → Type
+  problem : (n : Name) → Shape n → ℕ → Problem
 
 namespace Registry
 
-/-- `HardAt n p k`: at parameters `p`, every attacker on assumption `n` has `cost / gain ≥ 2^k`. -/
-def HardAt (R : Registry) (n : R.Name) (p : R.Params n) (k : ℕ) : Prop := (R.problem n p).HardAt k
+def Strength (R : Registry) := (n : R.Name) → R.Shape n → Growth
 
-/-- The strengths the harness currently assigns: bits claimed for each assumption at each
-parameter. The harness only lowers them, by proven attacks (`Assumption.Attack`). -/
-def Strength (R : Registry) : Type := (n : R.Name) → R.Params n → ℕ
+def Holds (R : Registry) (H : R.Strength) (n : R.Name) : Prop :=
+  ∀ θ, Hard (R.problem n θ) (H n θ)
 
-/-- Assumption `n` has the strength `H n p` at every parameter `p`. -/
-def Holds (R : Registry) (H : R.Strength) (n : R.Name) : Prop := ∀ p, R.HardAt n p (H n p)
-
-/-- Lowering a strength keeps every true claim. -/
 theorem Holds.mono {R : Registry} {H H' : R.Strength} {n : R.Name} (h : R.Holds H n)
-    (hle : ∀ p, H' n p ≤ H n p) : R.Holds H' n :=
-  fun p => Problem.HardAt.mono (h p) (hle p)
+    (hle : ∀ θ, H' n θ ≤ H n θ) : R.Holds H' n := fun θ => (h θ).mono (hle θ)
 
-/-- The registry of the assumptions `as`. -/
 def of {Name : Type} (as : Name → Assumption) : Registry where
   Name := Name
-  Params n := (as n).Params
+  Shape n := (as n).Shape
   problem n := (as n).problem
 
-/-- The initial strengths of registered assumptions: their own security functions. -/
 def initial {Name : Type} (as : Name → Assumption) : (of as).Strength := fun n => (as n).H
 
-/-- A registered assumption whose claim holds holds at its initial strength. -/
 theorem holds_initial {Name : Type} {as : Name → Assumption} {n : Name} (h : (as n).Holds) :
-    (of as).Holds (initial as) n :=
-  h
+    (of as).Holds (initial as) n := h
+
+/-- A revised schedule changes exactly the challenged entry. -/
+def lower (R : Registry) [DecidableEq R.Name] [∀ n, DecidableEq (R.Shape n)]
+    (H : R.Strength) (n : R.Name) (θ : R.Shape n) (t : Growth)
+    (_ : Broken (R.problem n θ) t) (_ : t < H n θ) : R.Strength :=
+  Function.update H n (Function.update (H n) θ t)
+
+theorem lower_le {R : Registry} [DecidableEq R.Name] [∀ n, DecidableEq (R.Shape n)]
+    (H : R.Strength) (n : R.Name) (θ : R.Shape n) (t : Growth)
+    (hb : Broken (R.problem n θ) t) (hlt : t < H n θ) (i : R.Name) (j : R.Shape i) :
+    R.lower H n θ t hb hlt i j ≤ H i j := by
+  by_cases hi : i = n
+  · subst i
+    by_cases hj : j = θ
+    · subst j; simpa [lower, Function.update] using hlt.le
+    · simp [lower, Function.update, hj]
+  · simp [lower, Function.update, hi]
 
 end Registry
 
-/-- A premise: the registered assumption `n` has `k` bits of strength at its parameters `p`. -/
 structure Premise (R : Registry) where
-  /-- The name of the assumption. -/
   n : R.Name
-  /-- Its parameters. -/
-  p : R.Params n
-  /-- The bits of strength needed. -/
-  k : ℕ
+  θ : R.Shape n
+  σ : Subst
+  T : Growth
 
 namespace Premise
 
-variable {R : Registry}
+def Holds {R : Registry} (d : Premise R) : Prop :=
+  Hard (fun i => R.problem d.n d.θ (d.σ.eval i)) d.T
 
-/-- The premise as a proposition: `HardAt n p k`. -/
-def Holds (d : Premise R) : Prop := R.HardAt d.n d.p d.k
+/-- Validity accepts any certified lower rounding strong enough for the requested target. -/
+def Valid {R : Registry} (H : R.Strength) (d : Premise R) : Prop :=
+  (H d.n d.θ).covers d.σ d.T
 
-/-- The premise asks for at most the current strength of its assumption: `k ≤ H n p`. -/
-def Valid (H : R.Strength) (d : Premise R) : Prop := d.k ≤ H d.n d.p
+instance {R : Registry} (H : R.Strength) (d : Premise R) : Decidable (d.Valid H) :=
+  inferInstanceAs (Decidable ((H d.n d.θ).covers d.σ d.T))
 
-/-- A valid premise follows from its assumption at the current strengths. -/
-theorem hardAt {H : R.Strength} {d : Premise R} (hv : d.Valid H) (h : R.Holds H d.n) : d.Holds :=
-  Problem.HardAt.mono (h d.p) hv
+theorem hardAt {R : Registry} {H : R.Strength} {d : Premise R}
+    (hv : d.Valid H) (h : R.Holds H d.n) : d.Holds := by
+  obtain ⟨r, hr, hc, hle⟩ := (Growth.covers_iff ..).mp hv
+  exact ((h d.θ).subst d.σ r hr hc).mono hle
 
 end Premise
 

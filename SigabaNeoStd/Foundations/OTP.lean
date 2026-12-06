@@ -241,17 +241,17 @@ def N (secBits L : ℕ) : ℕ := 2 * (clock (inLen secBits L) + descLenOTP)
 
 /-- The one-time pad as a Shannon cipher: no premises, cost at most `N λ L`. -/
 noncomputable def shannonSubmission (R : Registry) (secBits L : ℕ) :
-    Submission (ShannonCipher (params secBits L)) R where
-  impl := impl secBits L
+    Submission (ShannonCipher (fun _ => params secBits L)) R where
+  impl _ := impl secBits L
   deps _ := []
-  N := N secBits L
+  N := ⊥
 
 /-- The one-time pad as a semantically secure cipher: no premises, cost at most `N λ L`. -/
 noncomputable def cipherSubmission (R : Registry) (secBits L : ℕ) :
-    Submission (Cipher (params secBits L)) R where
-  impl := impl secBits L
+    Submission (Cipher (fun _ => params secBits L)) R where
+  impl _ := impl secBits L
   deps _ := []
-  N := N secBits L
+  N := ⊥
 
 /-! ### The algorithm laws -/
 
@@ -362,34 +362,82 @@ theorem correct_perfectlySecure_of_xor (secBits L : ℕ) (I : Impl Cipher.sig)
 /-- **The one-time pad is a Shannon cipher** (Boneh–Shoup, Theorem 2.2): correct, perfectly
 secure, at cost at most `N λ L`, with no premises, for every registry. -/
 theorem shannonCipher_spec (R : Registry) (secBits L : ℕ) :
-    Spec (ShannonCipher (params secBits L)) R (shannonSubmission R secBits L) := by
+    Spec (ShannonCipher (fun _ => params secBits L)) R (shannonSubmission R secBits L) := by
   have h := correct_perfectlySecure_of_xor secBits L (impl secBits L)
     (fun k m hk hm => enc_eq secBits L k m hk.le hm.le)
     (fun k c hk hc => dec_eq secBits L k c hk.le hc.le)
   refine ⟨fun (i : Fin 2) _ => ?_, ?_⟩
-  · show (if i = 0 then Cipher.Correct (params secBits L) (impl secBits L)
+  · intro n
+    show (if i = 0 then Cipher.Correct (params secBits L) (impl secBits L)
       else Cipher.PerfectlySecure (params secBits L) (impl secBits L))
     split_ifs
     · exact h.1
     · exact h.2
-  · show Cipher.cost (impl secBits L) ≤ N secBits L
+  · change CostRate.Matches (fun _ => Cipher.cost (impl secBits L)) ⊥
+    apply CostRate.constant
     rw [cost_impl]
+    simp only [N, clock]
+    omega
 
 /-- **The one-time pad is semantically secure** at every `λ` (Example 2.9: its advantage is
 `0`), at cost at most `N λ L`, with no premises, for every registry. -/
 theorem cipher_spec (R : Registry) (secBits L : ℕ) :
-    Spec (Cipher (params secBits L)) R (cipherSubmission R secBits L) := by
+    Spec (Cipher (fun _ => params secBits L)) R (cipherSubmission R secBits L) := by
   have h := correct_perfectlySecure_of_xor secBits L (impl secBits L)
     (fun k m hk hm => enc_eq secBits L k m hk.le hm.le)
     (fun k c hk hc => dec_eq secBits L k c hk.le hc.le)
   refine ⟨fun (i : Fin 2) _ => ?_, ?_⟩
-  · show (if i = 0 then Cipher.Correct (params secBits L) (impl secBits L)
-      else Cipher.SemanticallySecure (params secBits L) (impl secBits L))
+  · change (if i = 0 then _ else _)
     split_ifs
-    · exact h.1
-    · exact Cipher.semanticallySecure_of_perfectlySecure _ _ h.2
-  · show Cipher.cost (impl secBits L) ≤ N secBits L
+    · exact fun _ => h.1
+    · exact Cipher.semanticallySecure_of_perfectlySecure _ _ (fun _ => h.2) _
+  · change CostRate.Matches (fun _ => Cipher.cost (impl secBits L)) ⊥
+    apply CostRate.constant
     rw [cost_impl]
+    simp only [N, clock]
+    omega
+
+/-- A growing family with an n-bit key and message at index n. -/
+noncomputable def linearLengthSubmission (R : Registry) :
+    Submission (Cipher (fun n => params n n)) R where
+  impl n := impl n n
+  deps _ := []
+  N := Growth.polynomial 2 (by decide)
+
+theorem linearLength_spec (R : Registry) :
+    Spec (Cipher (fun n => params n n)) R (linearLengthSubmission R) := by
+  have h (n : ℕ) := correct_perfectlySecure_of_xor n n (impl n n)
+    (fun k m hk hm => enc_eq n n k m hk.le hm.le)
+    (fun k c hk hc => dec_eq n n k c hk.le hc.le)
+  constructor
+  · intro (i : Fin 2) _
+    change (if i = 0 then _ else _)
+    split_ifs
+    · exact fun n => (h n).1
+    · exact Cipher.semanticallySecure_of_perfectlySecure _ _ (fun n => (h n).2) _
+  · change TightCost (fun n => Cipher.cost (impl n n)) (.polynomial 2 (by decide))
+    apply TightCost.of_polynomial (a := 2) (by decide) (C := 1)
+    swap
+    · apply Filter.Eventually.of_forall
+      intro n
+      rw [cost_impl]
+      norm_num only [Rat.cast_ofNat, Real.rpow_two, one_mul]
+      exact_mod_cast (show n ^ 2 ≤ N n n by
+        have h : n ≤ inLen n n := by unfold inLen; omega
+        have hs := Nat.pow_le_pow_left h 2
+        unfold N clock
+        omega)
+    apply CostLe.of_polynomial 2 (by decide) (2 * (1956 * 33^2 + 710 * 33 + 80 + descLenOTP))
+    filter_upwards [Filter.eventually_ge_atTop (1 : ℕ)] with n hn
+    rw [cost_impl]
+    norm_num only [Rat.cast_ofNat, Real.rpow_two]
+    exact_mod_cast (show N n n ≤ 2 * (1956 * 33^2 + 710 * 33 + 80 + descLenOTP) * n^2 by
+      have hi : inLen n n ≤ 33 * n := by unfold inLen; omega
+      have hsq := Nat.pow_le_pow_left hi 2
+      have hn2 : n ≤ n^2 := by nlinarith
+      have hc : descLenOTP ≤ descLenOTP * n^2 := Nat.le_mul_of_pos_right _ (by positivity)
+      unfold N clock
+      nlinarith)
 
 end OTP
 

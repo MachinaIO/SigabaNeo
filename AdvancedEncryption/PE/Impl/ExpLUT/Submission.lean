@@ -1,82 +1,89 @@
-import PE.Impl.ExpLUT.Prog.RedKeyC3M
-import PE.Impl.ExpLUT.Prog.RedKeyCW
-import PE.Impl.ExpLUT.Prog.RedKeyCWPk
-import PE.Impl.ExpLUT.Prog.KeyTightFront
-import PE.Impl.ExpLUT.Prog.KeyTightSize
-/-!
-# The submission for predicate encryption from lookup tables over exponents (ePrint 2026/2539 §5)
+import PE.Impl.ExpLUT.Asymptotic.Submission
+import PE.Impl.ExpLUT.Asymptotic.SetupLower
+import PE.Impl.ExpLUT.Asymptotic.KeyGatherPublic
 
-`submission`: the ExpLUT implementation (`Setup` `setupMP (binSampler Dc)`, `Enc`
-`TapeEnc.encMachineP` (the encryption program packed onto `118` tapes), `KeyGen` `keyMachine`,
-`Dec` `TapeDec.decMachineP` (packed onto `50` tapes), `Eval` `evalMachineX`) at the concrete
-dimensions `Dc`, with attribute hiding resting on **decision circular Ring-LWE with automorphism
-keys** at `1155` bits (`circParamsD Dc`), correctness and expressiveness on nothing, claimed cost
-`2^386` (`NcostFinal`).
-
-* **`spec_submission`**: the final statement `Spec`;
-* **`valid_submission`**: the premise is valid at the initial strengths of the registry;
-* `machine_bounds`: the clock and description length of each machine.
--/
-
+/-! # ExpLUT predicate encryption for the width-eight branching-program family -/
 namespace AdvancedEncryption.ExpLUT.Sub
+open SigabaNeo AdvancedEncryption.PE AdvancedEncryption.PE.BranchingProgram
 
-open SigabaNeo AdvancedEncryption.PE AdvancedEncryption.ExpLUT AdvancedEncryption.ExpLUT.Prog
+noncomputable def submission (t : Growth) : Submission (primitive w8) Asymptotic.registry :=
+  Asymptotic.submission t
 
-/-- **The per-algorithm bounds** of the submission's machines (clock, description length). -/
-theorem machine_bounds :
-    (setupMP (binSampler Dc)).time ≤ 2 ^ 241 ∧ (setupMP (binSampler Dc)).descLen ≤ 2 ^ 233 ∧
-    TapeEnc.encMachineP.time ≤ 2 ^ 253 ∧ TapeEnc.encMachineP.descLen ≤ 2 ^ 325 ∧
-    KeyCore.keyMachine.time ≤ 2 ^ 385 ∧ KeyCore.keyMachine.descLen ≤ 2 ^ 295 ∧
-    TapeDec.decMachineP.time ≤ 2 ^ 356 ∧ TapeDec.decMachineP.descLen ≤ 2 ^ 137 := by
-  have hmb : Dc.mb = 3 * 2 ^ 40 + 408 := by
-    show Params.mbar = _
-    rw [Params.mbar_def, Params.Kc_def]; norm_num [Params.en]
-  have hK : Dc.K = 2 ^ 16 := by show Params.Kc = _; rw [Params.Kc_def]
-  exact ⟨time_setupMP_conf_tight Dc rfl hK rfl hmb, descLen_setupMP_conf_tight Dc rfl hK rfl hmb,
-    TapeEnc.time_encMachineP, TapeEnc.descLen_encMachineP,
-    KeyCore.time_keyMachine_tight, KeyCore.descLen_keyMachine_tight,
-    TapeDec.time_decMachineP, TapeDec.descLen_decMachineP⟩
+theorem valid_submission (t : Growth) :
+    (submission t).Valid (Registry.initial fun (_ : Unit) => Asymptotic.assumption) :=
+  Asymptotic.valid t
 
-/-- The claimed cost. -/
-def NcostFinal : ℕ := 2 ^ 386
+theorem spec_iff_tight_cost (t : Growth) :
+    Spec (primitive w8) Asymptotic.registry (submission t) ↔
+      TightCost (fun n => cost (familyParams n) (Asymptotic.implementation n)) t :=
+  Asymptotic.spec_iff_tight_cost t
 
-set_option exponentiation.threshold 2000 in
-theorem cost_num : 2 ^ 241 + 1 * 2 ^ 385 + 1 * (2 ^ 253 + 2 ^ 356) +
-    (2 ^ 233 + 2 ^ 295 + 2 ^ 325 + 2 ^ 137) ≤ NcostFinal := by
-  unfold NcostFinal; norm_num
+/-- The public Setup includes the clock, header translation and transition table. -/
+theorem tight_public_setup : TightCost (fun n => ((Asymptotic.implementation n).machine .setup).cost)
+    (.polynomial 17 (by decide)) := by
+  apply TightCost.of_polynomial _ (Asymptotic.public_setup_degree.costLe (by decide)) 1
+  exact Filter.Eventually.of_forall fun n => by
+    rw [one_mul]
+    convert (show (n : ℝ)^17 ≤ (((Asymptotic.implementation n).machine .setup).cost : ℝ) by
+      exact_mod_cast (Nat.pow_le_pow_left (Nat.le_succ n) 17).trans (Asymptotic.public_setup_lower n)) using 1
+    norm_num
 
-/-- Changing the claimed cost keeps the propositions of a submission. -/
-theorem spec_submissionOf_N {decM : Machine} {hdet : decM.Deterministic} {N N' : ℕ}
-    (h : Spec (BranchingProgram.primitive BranchingProgram.w8) registry (submissionOf decM hdet N))
-    (hc : PE.cost BranchingProgram.params (implE decM hdet) ≤ N') :
-    Spec (BranchingProgram.primitive BranchingProgram.w8) registry (submissionOf decM hdet N') :=
-  ⟨h.1, hc⟩
+open Asymptotic AdvancedEncryption.ExpLUT.Prog AdvancedEncryption.ExpLUT.Prog.KeyCore SigabaNeo.Tape in
+/-- The correction scans are charged to KeyGen and hence to the public implementation. -/
+theorem key_correction_lower (n : ℕ) :
+    (n+1)^18 ≤ ((Asymptotic.implementation n).machine .keyGen).time := by
+  have internal : (n+1)^18 ≤ ((internalImpl n).machine .keyGen).time := by
+      let D := dims n
+      let s := keyInputBound D predLen
+      change _ ≤ XProg.totalTimeB (keyGuardP D (boxBits n) (acceptRadius n) s) 0 0 s
+      exact (key_guard_correction_lower n _ _ _ _).trans
+        ((Nat.le_add_left ..).trans (Nat.le_add_right ..))
+  have publicClock : ((Asymptotic.internalImpl n).machine .keyGen).time ≤
+      ((Asymptotic.implementation n).machine .keyGen).time := by
+    change _ ≤ (Machine.andThenLin _ _).time
+    rw [Machine.time_andThenLin]; omega
+  exact internal.trans publicClock
 
-/-- **The cost of the implementation** is at most `2^386`. -/
-theorem cost_implX_final : PE.cost BranchingProgram.params implX ≤ NcostFinal := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := machine_bounds
-  have hs : (implX.machine .setup).time ≤ 2 ^ 241 := by rw [implE_setup]; exact h1
-  have hsd : (implX.machine .setup).descLen ≤ 2 ^ 233 := by rw [implE_setup]; exact h2
-  have he : (implX.machine .enc).time ≤ 2 ^ 253 := by rw [implE_enc]; exact h3
-  have hed : (implX.machine .enc).descLen ≤ 2 ^ 325 := by rw [implE_enc]; exact h4
-  have hk : (implX.machine .keyGen).time ≤ 2 ^ 385 := by rw [implE_key]; exact h5
-  have hkd : (implX.machine .keyGen).descLen ≤ 2 ^ 295 := by rw [implE_key]; exact h6
-  have hd : (implX.machine .dec).time ≤ 2 ^ 356 := by rw [implE_dec]; exact h7
-  have hdd : (implX.machine .dec).descLen ≤ 2 ^ 137 := by rw [implE_dec]; exact h8
-  exact (cost_le_parts hs hk he hd hsd hkd hed hdd).trans cost_num
+theorem charged_key_correction_lower (n : ℕ) :
+    (n+1)^18 ≤ cost (familyParams n) (Asymptotic.implementation n) :=
+  (key_correction_lower n).trans (by simp only [PE.cost, familyParams,Nat.one_mul]; omega)
 
-/-- **The submission.** -/
-noncomputable def submission :
-    Submission (BranchingProgram.primitive BranchingProgram.w8) registry :=
-  submissionOf TapeDec.decMachineP decMachine_det NcostFinal
+/-- Every certified total covers the degree-seventeen Setup. -/
+theorem setup_rate_le {t : Growth} (spec : Spec (primitive w8) Asymptotic.registry (submission t)) :
+    Growth.polynomial 17 (by decide) ≤ t := by
+  apply tight_public_setup.le_of_upper
+  intro ε hε
+  filter_upwards [((spec_iff_tight_cost t).mp spec).upper ε hε] with n hn
+  apply le_trans _ hn
+  exact_mod_cast (show ((Asymptotic.implementation n).machine .setup).cost ≤
+    cost (familyParams n) (Asymptotic.implementation n) from by
+    simp only [PE.cost, familyParams,Nat.one_mul,Machine.cost]; omega)
 
-/-- **The final statement of the submission.** -/
-theorem spec_submission :
-    Spec (BranchingProgram.primitive BranchingProgram.w8) registry submission :=
-  spec_submissionOf_N (RedKeyC.c3_spec_closed RedKeyC.cw_pkOf RedKeyC.cw_m4) cost_implX_final
+/-- Uniform two-sided bounds on the sum itself, before passing to the growth order. -/
+theorem total_cost_bounds : ∃ C : ℕ, ∀ n,
+    (n+1)^18 ≤ cost (familyParams n) (Asymptotic.implementation n) ∧
+    cost (familyParams n) (Asymptotic.implementation n) ≤ C*(n+1)^18 := by
+  obtain ⟨C,hC⟩ := Asymptotic.cost_degree
+  exact ⟨C,fun n => ⟨charged_key_correction_lower n,hC n⟩⟩
 
-/-- **The submission is valid** at the initial strengths of the registry. -/
-theorem valid_submission : submission.Valid (Registry.initial assumptions) :=
-  valid_submissionOf TapeDec.decMachineP decMachine_det NcostFinal
+/-- Both sides of the degree-18 claim charge all four public machines. -/
+theorem tight_public_cost :
+    TightCost (fun n => cost (familyParams n) (Asymptotic.implementation n))
+      (.polynomial 18 (by decide)) := by
+  apply TightCost.of_polynomial _ (Asymptotic.cost_degree.costLe (by decide)) 1
+  apply Filter.Eventually.of_forall
+  intro n
+  have lower := (Nat.pow_le_pow_left (Nat.le_succ n) 18).trans (charged_key_correction_lower n)
+  convert (show (n : ℝ)^18 ≤ (cost (familyParams n) (Asymptotic.implementation n) : ℝ) by
+    exact_mod_cast lower) using 1 <;> norm_num
+
+/-- The public cost has a unique rate among submissions for this implementation. -/
+theorem certified_degree {t : Growth} (spec : Spec (primitive w8) Asymptotic.registry (submission t)) :
+    t = Growth.polynomial 18 (by decide) :=
+  ((spec_iff_tight_cost t).mp spec).unique tight_public_cost
+
+theorem degree_eighteen_spec :
+    Spec (primitive w8) Asymptotic.registry (submission (.polynomial 18 (by decide))) :=
+  (spec_iff_tight_cost _).mpr tight_public_cost
 
 end AdvancedEncryption.ExpLUT.Sub

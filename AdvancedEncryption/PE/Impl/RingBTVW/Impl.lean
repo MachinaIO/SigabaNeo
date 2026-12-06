@@ -205,19 +205,20 @@ theorem impl_enc (mpk : PK hk c) (x : PUniv.Attr) (b : Bool) :
 /-- **Correctness from the scheme**: the implementation is correct if the scheme decrypts
 correctly with probability at least `1 − 2^{-κ}` for every program word (of at most `c.L` bits)
 whose program outputs `0` on `x`. -/
-theorem correct_of_scheme (hL : bpLen ≤ c.L)
+theorem correct_of_scheme_at (bits : ℕ) (hL : bpLen ≤ c.L)
     (hscheme : ∀ (x : PUniv.Attr) (C : List Bool), ValidC C → C.length ≤ c.L →
       output (tablesOf C) x = false → ∀ b : Bool,
-        1 - ((2 : ℝ) ^ params.corrBits)⁻¹ ≤
+        1 - ((2 : ℝ) ^ bits)⁻¹ ≤
           (((setupM hk c).bind fun v => (keyM hk c v.2 C).bind fun sk =>
             (encM hk c v.1 x b).map fun ct => decM hk c sk C ct) [b]).toReal) :
-    Correct PUniv params (impl hk c ms) := by
+    ∀ x C, Authorized (U := PUniv) params (impl hk c ms) C x → ∀ b,
+      1 - ((2 : ℝ)^bits)⁻¹ ≤ (decryptLaw PUniv params (impl hk c ms) x C b (PUniv.encMsg b)).toReal := by
   have hauth : ∀ C (x : PUniv.Attr), Authorized (U := PUniv) params (impl hk c ms) C x →
       C.length ≤ c.L ∧ ValidC C ∧ output (tablesOf C) x = false := by
     intro C x h
     obtain ⟨h1, h2⟩ := (bp_authorized_iff (impl hk c ms) rfl C x).mp h
     exact ⟨h1 ▸ hL, h1, h2⟩
-  refine correct_of_laws (U := PUniv) params (impl hk c ms) (pkEnc hk c).enc (mskEnc hk c).enc
+  refine correct_of_laws_at (U := PUniv) params (impl hk c ms) bits (pkEnc hk c).enc (mskEnc hk c).enc
     (skEnc hk c).enc (ctEnc hk c).enc (setupM hk c) (keyM hk c) (encM hk c) (decM hk c) ?_ ?_ ?_ ?_ ?_
   · unfold PE.setup
     rw [run_of_machine (impl hk c ms) .setup (paramsWord PUniv params) [] (setupM hk c)
@@ -248,6 +249,15 @@ theorem correct_of_scheme (hL : bpLen ≤ c.L)
   · intro x C hC b
     obtain ⟨h1, h2, h3⟩ := hauth C x hC
     exact hscheme x C h2 h1 h3 b
+
+theorem correct_of_scheme (hL : bpLen ≤ c.L)
+    (hscheme : ∀ (x : PUniv.Attr) (C : List Bool), ValidC C → C.length ≤ c.L →
+      output (tablesOf C) x = false → ∀ b : Bool,
+        1 - ((2 : ℝ) ^ params.corrBits)⁻¹ ≤
+          (((setupM hk c).bind fun v => (keyM hk c v.2 C).bind fun sk =>
+            (encM hk c v.1 x b).map fun ct => decM hk c sk C ct) [b]).toReal) :
+    Correct PUniv params (impl hk c ms) :=
+  correct_of_scheme_at hk c params.corrBits hL hscheme
 
 /-- **Expressiveness.** -/
 theorem expressive : Expressive PUniv params (impl hk c ms) :=

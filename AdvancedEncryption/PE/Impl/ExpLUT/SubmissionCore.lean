@@ -19,9 +19,7 @@ clock `≤ 2^508`, description `≤ 2^620`), `EncConf.encMachine` (`EncSpec`, cl
 description `≤ 2^744`) and
 `evalMachineX`, with a deterministic `Dec` machine `decM`.
 
-* `registry`: decision circular Ring-LWE (`CircularRingLWE.decision`);
-* `prem`: the premise of attribute hiding, `1155` bits at `circParamsD Dc`;
-* **`spec_of_parts`**: `Spec` for the submission with any claimed cost `N` bounding `PE.cost`,
+* **`spec_of_parts`** proves the finite certificate with any upper bound `N` on `PE.cost`,
   from `DecSpec Dc predLen decM` and reduction components `RawComps` whose constant satisfies
   `64 · 2^256 · const ≤ 2^1155`;
 * `cost_implE_le`: the cost from the clocks and description lengths of `Dec`.
@@ -32,31 +30,8 @@ namespace AdvancedEncryption.ExpLUT.Sub
 open SigabaNeo SigabaNeo.Lattices AdvancedEncryption.PE AdvancedEncryption.PE.BranchingProgram
 open AdvancedEncryption.ExpLUT AdvancedEncryption.ExpLUT.Prog AdvancedEncryption.ExpLUT.Params
 
-/-! ### The registry -/
-
-/-- The names of the registered assumptions. -/
-inductive AName where
-  | circularRingLWE
-
-/-- The registered assumptions: decision circular Ring-LWE with automorphism keys. -/
-noncomputable def assumptions : AName → Assumption
-  | .circularRingLWE => CircularRingLWE.decision
-
-/-- The registry. -/
-noncomputable abbrev registry : Registry := Registry.of assumptions
-
-/-- The strength asked of circular Ring-LWE. -/
+/-- Required bit bound for the original single-size numerical reduction. -/
 abbrev kbE : ℕ := 1155
-
-/-- The premise of attribute hiding: circular Ring-LWE at the concrete parameters. -/
-noncomputable def prem : Premise registry :=
-  ⟨AName.circularRingLWE, (circParamsD Dc : CircularRingLWE.decision.Params), kbE⟩
-
-/-- The premises of each proposition. -/
-noncomputable def deps : PropIndex → List (Premise registry)
-  | .correctness => []
-  | .attributeHiding => [prem]
-  | .expressiveness => []
 
 /-! ### The implementation -/
 
@@ -120,7 +95,7 @@ theorem expressive_implE : Expressive (univ w8) params (implE decM hdet) :=
 theorem attributeHiding_implE (rc : RawComps Dc kbDc predLen (implE decM hdet) χfl)
     (hC : 64 * ((2 : ℝ) ^ 128) ^ 2 * ((rc.toRedComps nDc encLen_le_nDc).const : ℝ) ≤
       (2 : ℝ) ^ 1155)
-    (hard : CircularRingLWE.decision.HardAt (circParamsD Dc) kbE) :
+    (hard : PE.PointwiseHard (circularProblem (circParamsD Dc)) kbE) :
     AttributeHiding (univ w8) params (implE decM hdet) := by
   have hI := implSpec_implE decM hdet
   have hpos : (0 : ℝ) < (rc.toRedComps nDc encLen_le_nDc).const := by
@@ -156,63 +131,22 @@ theorem cost_implE_le {T S : ℕ} (hT : decM.time ≤ T) (hS : decM.descLen ≤ 
 
 end
 
-/-! ### The submission -/
+/-- The numerical certificate at the original 128-bit public parameters. -/
+def ConcreteResult (decM : Machine) (hdet : decM.Deterministic) (N : ℕ) : Prop :=
+  (Correct (univ w8) params (implE decM hdet) ∧
+    (PE.PointwiseHard (circularProblem (circParamsD Dc)) kbE →
+      AttributeHiding (univ w8) params (implE decM hdet)) ∧
+    Expressive (univ w8) params (implE decM hdet)) ∧
+  PE.cost params (implE decM hdet) ≤ N
 
-/-- **The submission** with the `Dec` machine `decM` and the claimed cost `N`. -/
-noncomputable def submissionOf (decM : Machine) (hdet : decM.Deterministic) (N : ℕ) :
-    Submission (BranchingProgram.primitive BranchingProgram.w8) registry where
-  impl := implE decM hdet
-  deps := deps
-  N := N
-
-/-- `Spec` from its parts, for any submission. -/
-theorem spec_of {u : Submission (BranchingProgram.primitive BranchingProgram.w8) registry}
-    (hc : Correct (univ w8) params u.impl)
-    (ha : (∀ d ∈ u.deps .attributeHiding, d.Holds) → AttributeHiding (univ w8) params u.impl)
-    (he : Expressive (univ w8) params u.impl)
-    (hcost : PE.cost params u.impl ≤ u.N) :
-    Spec (BranchingProgram.primitive BranchingProgram.w8) registry u := by
-  refine ⟨fun i hi => ?_, hcost⟩
-  cases i with
-  | correctness => exact hc
-  | attributeHiding => exact ha hi
-  | expressiveness => exact he
-
-theorem submissionOf_impl (decM : Machine) (hdet : decM.Deterministic) (N : ℕ) :
-    (submissionOf decM hdet N).impl = implE decM hdet := rfl
-
-theorem submissionOf_deps (decM : Machine) (hdet : decM.Deterministic) (N : ℕ) :
-    (submissionOf decM hdet N).deps .attributeHiding = [prem] := rfl
-
-/-- **The final statement from the parts**: the `Dec` specification, the reduction's components
-with their constant, and a claimed cost bounding `PE.cost`. -/
 theorem spec_of_parts (decM : Machine) (hdet : decM.Deterministic) (N : ℕ)
     (hD : DecSpec Dc predLen decM)
     (rc : RawComps Dc kbDc predLen (implE decM hdet) χfl)
     (hC : 64 * ((2 : ℝ) ^ 128) ^ 2 * ((rc.toRedComps nDc encLen_le_nDc).const : ℝ) ≤
       (2 : ℝ) ^ 1155)
     (hN : PE.cost params (implE decM hdet) ≤ N) :
-    Spec (BranchingProgram.primitive BranchingProgram.w8) registry (submissionOf decM hdet N) := by
-  refine spec_of ?_ ?_ ?_ ?_
-  · rw [submissionOf_impl]; exact correct_implE decM hdet hD
-  · intro h
-    rw [submissionOf_deps] at h
-    rw [submissionOf_impl]
-    exact attributeHiding_implE decM hdet rc hC (h prem (List.mem_singleton_self _))
-  · rw [submissionOf_impl]; exact expressive_implE decM hdet
-  · rw [submissionOf_impl]; exact hN
-
-/-- The premise is valid at the initial strengths: `1155 ≤ H (circParamsD Dc)`. -/
-theorem valid_submissionOf (decM : Machine) (hdet : decM.Deterministic) (N : ℕ) :
-    (submissionOf decM hdet N).Valid (Registry.initial assumptions) := by
-  intro i d hd
-  cases i with
-  | correctness => exact absurd hd List.not_mem_nil
-  | expressiveness => exact absurd hd List.not_mem_nil
-  | attributeHiding =>
-    have hd' : d = prem := List.mem_singleton.mp hd
-    subst hd'
-    show kbE ≤ CircularRingLWE.decision.H (circParamsD Dc)
-    exact strength_Dc
+    ConcreteResult decM hdet N := by
+  exact ⟨⟨correct_implE decM hdet hD, attributeHiding_implE decM hdet rc hC,
+    expressive_implE decM hdet⟩, hN⟩
 
 end AdvancedEncryption.ExpLUT.Sub

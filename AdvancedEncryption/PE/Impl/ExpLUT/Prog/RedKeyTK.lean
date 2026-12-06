@@ -1,4 +1,4 @@
-import PE.Impl.ExpLUT.Prog.RedKeyTIn
+import PE.Impl.ExpLUT.Prog.KeyTimeBH
 import PE.Impl.ExpLUT.Prog.RedKeyMTail
 /-!
 # Module 9: tight per-instruction certificates (the back end at a `2^150` tape cap)
@@ -112,8 +112,8 @@ def sdT (M N K R : ℕ) : ℕ := 6 * (2 * M + 5) + 2 * ipT M N K R + operationBo
 
 /-- Both signed dot products and the final subtraction (tight). The accumulator is reset to the
 zero word first, so only `rZ = N K` is needed of it. -/
-theorem rktSignedDotC (M N K R : ℕ) (b : Fin 64 → ℕ) (h : RingInputs M N K (layout M N K b))
-    (hc : QueueArithmeticCaps N K b) (hz0 : b rZ = N * K)
+theorem rktSignedDotC_le (M N K R : ℕ) (b : Fin 64 → ℕ) (h : RingInputs M N K (layout M N K b))
+    (hc : QueueArithmeticCaps N K b) (hz0 : b rZ ≤ N * K)
     (hr : b rQc ≤ R) (hs : N * K ≤ b 13)
     (ha : b 10 ≤ b rQa) (hb : b 11 ≤ b rQb) (hn : b 12 ≤ b rQc) :
     Cert (MVM.compile signedDotC) (layout M N K b)
@@ -126,21 +126,33 @@ theorem rktSignedDotC (M N K R : ℕ) (b : Fin 64 → ℕ) (h : RingInputs M N K
     ⟨by rw [k _ (by decide)]; exact hc.x, by rw [k _ (by decide)]; exact hc.y, k1.ge,
       by rw [k _ (by decide), k _ (by decide)]; exact hc.zeroX,
       by rw [k _ (by decide), k _ (by decide)]; exact hc.zeroY⟩
-  have p0 := layout_copy_update M N K b h.top rIa rZ
-  rw [hz0] at p0
-  have pi := rktIpC M N K R b1 h1 hc1 (by rw [k _ (by decide)]; exact hz0.le)
+  have p0 := (layout_copy_update M N K b h.top rIa rZ).mono le_rfl
+    (layout_mono M N K (show Function.update b rIa (b rZ) ≤ b1 by
+      intro j
+      by_cases he : j = rIa
+      · subst j; simpa [b1] using hz0
+      · simp [b1, Function.update_of_ne he])) le_rfl
+  have pi := rktIpC M N K R b1 h1 hc1 (by rw [k _ (by decide)]; exact hz0)
     (by rw [k _ (by decide)]; exact hr)
   have p2 := layout_copy M N K b1 h1.top 13 rIa (by rw [k1, k _ (by decide)]; exact hs)
   have p3 := layout_copy M N K b1 h1.top rQa 10 (by rw [k _ (by decide), k _ (by decide)]; exact ha)
   have p4 := layout_copy M N K b1 h1.top rQb 11 (by rw [k _ (by decide), k _ (by decide)]; exact hb)
   have p5 := layout_copy M N K b1 h1.top rQc 12 (by rw [k _ (by decide), k _ (by decide)]; exact hn)
-  have p6 := layout_copy M N K b1 h1.top rIa rZ (by rw [k1, k _ (by decide)]; exact hz0.le)
+  have p6 := layout_copy M N K b1 h1.top rIa rZ (by rw [k1, k _ (by decide)]; exact hz0)
   have p8 := rktOpU M N K (N * K) b1 h1 .sub rIa 13 rIa k1.le
   have e8 : Function.update b1 rIa (N * K) = b1 := by simp [b1]
   rw [e8] at p8
   rw [signedDotC]
   exact (p0.seq (pi.seq (p2.seq (p3.seq (p4.seq (p5.seq (p6.seq (pi.seq p8)))))))).mono
     le_rfl le_rfl (by unfold sdT; omega)
+
+theorem rktSignedDotC (M N K R : ℕ) (b : Fin 64 → ℕ) (h : RingInputs M N K (layout M N K b))
+    (hc : QueueArithmeticCaps N K b) (hz0 : b rZ = N * K)
+    (hr : b rQc ≤ R) (hs : N * K ≤ b 13)
+    (ha : b 10 ≤ b rQa) (hb : b 11 ≤ b rQb) (hn : b 12 ≤ b rQc) :
+    Cert (MVM.compile signedDotC) (layout M N K b)
+      (layout M N K (Function.update b rIa (N * K))) (sdT M N K R) :=
+  rktSignedDotC_le M N K R b h hc hz0.le hr hs ha hb hn
 
 /-! ### Queue automorphisms -/
 

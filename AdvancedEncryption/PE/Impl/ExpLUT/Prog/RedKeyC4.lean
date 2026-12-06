@@ -70,7 +70,7 @@ theorem c4_er2 : AC.Er c4AcP (.seq (natC seMb rBit1 Dc.mb) sePostC) :=
   .s (.nat _ _ _ _ c4_mb.le) (.c _)
 
 theorem c4_er3 : AC.Er c4AcX (setXC Dc) := by
-  have h3 : 2 ^ Dc.b * Dc.mb ≤ 2 ^ 22 * (3 * 2 ^ 40 + 408) := by rw [hb_Dc, c4_mb]
+  have h3 : 2 ^ Dc.b * Dc.mb ≤ 2 ^ 22 * (3 * 2 ^ 40 + 408) := by rw [show Dc.b = 22 from rfl, c4_mb]
   unfold setXC readFieldC c4AcX
   exact .s (.c _) (.s (.c _) (.s (.c _) (.s (.c _) (.s (.c _) (.s (.c _) (.s (.s (.c _)
     (.s (.nat _ _ _ _ c4_nBH.1) (.s (.c _) (.s (.nat _ _ _ _ c4_nBH.2) (.c _)))))

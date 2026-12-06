@@ -1,4 +1,5 @@
 import PE.Impl.ExpLUT.Prog.RedKeyTK
+import PE.Impl.ExpLUT.Prog.RedKeyTIn
 /-!
 # Module 9: the acceptance test at a large tape cap (tight)
 

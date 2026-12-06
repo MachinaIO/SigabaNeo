@@ -57,14 +57,14 @@ noncomputable def Bundle.const {Inst Sec : Type} {nI : ℕ} {ienc : FixedEnc Ins
 variable [NeZero c.d]
 
 /-- **Attribute hiding from the component programs of the three reductions.** -/
-theorem attributeHiding_of_comps
+theorem attributeHiding_of_comps {bits : ℕ}
     (hdec : ∀ u, gadgetMap (S := Sdw (N := N) hk) (c.dec u) = u) (hcov : RealCovered hk c)
     (hL : bpLen ≤ c.L) (hscov : SimCovered hk c)
     {ε : ℝ≥0∞}
     (hflood : ∀ rest ∈ (lawRestC hk c).support, ∀ w : JC (Sdw (N := N) hk) → (Fin c.d → Bool),
       CloseTo ((lawEc hk c).map fun e j => e j + rest.2.1 * wMat w j) (lawEc hk c) ε)
     (hS : statTerm c hk ε ≠ ⊤)
-    (hstat : 4 * (2 : ℝ) ^ params.secBits * (statTerm c hk ε).toReal ^ 2 ≤ 1)
+    (hstat : 4 * (2 : ℝ) ^ bits * (statTerm c hk ε).toReal ^ 2 ≤ 1)
     (err : SecretDist) (hχ : χR c = polyOf (N := N) (ModuleLWE.coeffLaw (2 ^ K) err))
     (B3 : Bundle hk c (inst3Enc (N := N) (K := K) (k := k)) (setup3 hk c) (view3 hk c) (sd3 hk c))
     (B5 : Bundle hk c (inst5Enc (N := N) (K := K) (k := k) c.d) (setup5 hk c) (view5 hk c)
@@ -73,12 +73,12 @@ theorem attributeHiding_of_comps
     (kb : ℕ) (C : ℝ) (hC : 0 < C)
     (hC3 : (B3.const (dec3M N K k) : ℝ) ≤ C) (hC5 : (B5.const (dec5M N K k c.d) : ℝ) ≤ C)
     (hCI : (BI.const (dec3M N K k) : ℝ) ≤ C)
-    (hk64 : 64 * ((2 : ℝ) ^ params.secBits) ^ 2 * C ≤ (2 : ℝ) ^ kb)
-    (hard3 : (Problem.decision (ModuleLWE.realLaw (params3 N (2 ^ K) k err).toModule)
-      (ModuleLWE.idealLaw (params3 N (2 ^ K) k err).toModule)).HardAt kb)
-    (hard5 : (Problem.decision (ModuleLWE.realLaw (params5 N (2 ^ K) k (Fin c.d) err).toModule)
-      (ModuleLWE.idealLaw (params5 N (2 ^ K) k (Fin c.d) err).toModule)).HardAt kb) :
-    AttributeHiding PUniv params (impl hk c ms) :=
+    (hk64 : 64 * ((2 : ℝ) ^ bits) ^ 2 * C ≤ (2 : ℝ) ^ kb)
+    (hard3 : PE.PointwiseHard (Problem.decision (ModuleLWE.realLaw (params3 N (2 ^ K) k err).toModule)
+      (ModuleLWE.idealLaw (params3 N (2 ^ K) k err).toModule)) kb)
+    (hard5 : PE.PointwiseHard (Problem.decision (ModuleLWE.realLaw (params5 N (2 ^ K) k (Fin c.d) err).toModule)
+      (ModuleLWE.idealLaw (params5 N (2 ^ K) k (Fin c.d) err).toModule)) kb) :
+    HidingAt bits (impl hk c ms) :=
   attributeHiding_of_reductions hdec hcov hflood hS hstat _ _ _ _ _ _ kb C hC hk64 hard3 hard5 hard3
     fun A D _ =>
       ⟨reduces3_of_comps B3.cs B3.cb B3.L B3.hpubL B3.hkeyL B3.hchalL B3.hinv B3.hIW err hχ hdec
@@ -91,14 +91,14 @@ theorem attributeHiding_of_comps
 /-- **Attribute hiding from the component programs and the registry's decision Ring-LWE** at
 the parameters of hybrids 3 and 5 (`params3`, `params5`) with `kb` bits: the premises
 `(RingLWE.decision, params3 …, kb)` and `(RingLWE.decision, params5 …, kb)`. -/
-theorem attributeHiding_of_comps_rlwe
+theorem attributeHiding_of_comps_rlwe {bits : ℕ}
     (hdec : ∀ u, gadgetMap (S := Sdw (N := N) hk) (c.dec u) = u) (hcov : RealCovered hk c)
     (hL : bpLen ≤ c.L) (hscov : SimCovered hk c)
     {ε : ℝ≥0∞}
     (hflood : ∀ rest ∈ (lawRestC hk c).support, ∀ w : JC (Sdw (N := N) hk) → (Fin c.d → Bool),
       CloseTo ((lawEc hk c).map fun e j => e j + rest.2.1 * wMat w j) (lawEc hk c) ε)
     (hS : statTerm c hk ε ≠ ⊤)
-    (hstat : 4 * (2 : ℝ) ^ params.secBits * (statTerm c hk ε).toReal ^ 2 ≤ 1)
+    (hstat : 4 * (2 : ℝ) ^ bits * (statTerm c hk ε).toReal ^ 2 ≤ 1)
     (err : SecretDist) (hχ : χR c = polyOf (N := N) (ModuleLWE.coeffLaw (2 ^ K) err))
     (B3 : Bundle hk c (inst3Enc (N := N) (K := K) (k := k)) (setup3 hk c) (view3 hk c) (sd3 hk c))
     (B5 : Bundle hk c (inst5Enc (N := N) (K := K) (k := k) c.d) (setup5 hk c) (view5 hk c)
@@ -107,10 +107,10 @@ theorem attributeHiding_of_comps_rlwe
     (kb : ℕ) (C : ℝ) (hC : 0 < C)
     (hC3 : (B3.const (dec3M N K k) : ℝ) ≤ C) (hC5 : (B5.const (dec5M N K k c.d) : ℝ) ≤ C)
     (hCI : (BI.const (dec3M N K k) : ℝ) ≤ C)
-    (hk64 : 64 * ((2 : ℝ) ^ params.secBits) ^ 2 * C ≤ (2 : ℝ) ^ kb)
-    (hard3 : RingLWE.decision.HardAt (params3 N (2 ^ K) k err) kb)
-    (hard5 : RingLWE.decision.HardAt (params5 N (2 ^ K) k (Fin c.d) err) kb) :
-    AttributeHiding PUniv params (impl hk c ms) :=
+    (hk64 : 64 * ((2 : ℝ) ^ bits) ^ 2 * C ≤ (2 : ℝ) ^ kb)
+    (hard3 : PE.PointwiseHard (decisionProblem (params3 N (2 ^ K) k err)) kb)
+    (hard5 : PE.PointwiseHard (decisionProblem (params5 N (2 ^ K) k (Fin c.d) err)) kb) :
+    HidingAt bits (impl hk c ms) :=
   attributeHiding_of_comps hdec hcov hL hscov hflood hS hstat err hχ B3 B5 BI kb C hC hC3 hC5 hCI
     hk64 hard3 hard5
 

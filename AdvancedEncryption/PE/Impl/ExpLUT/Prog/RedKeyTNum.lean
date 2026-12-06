@@ -20,10 +20,10 @@ open AdvancedEncryption.ExpLUT.Prog.KeyTime
 theorem decQT_var (N K Q : ℕ) (hN : N ≤ 2 ^ 24) (hK : K ≤ 2 ^ 16) (hQ : Q ≤ 2 ^ 66) :
     decQT Mx N K N Q ≤ 2 ^ 396 := by
   calc _ ≤ decQT Mx (2 ^ 24) (2 ^ 16) (2 ^ 24) (2 ^ 66) := by
-        unfold decQT decQBT decT operationBound
+        unfold decQT decQBT decT decodeBodyTime operationBound
         gcongr
     _ ≤ 2 ^ 396 := by
-        unfold decQT decQBT decT decodeBodyTime moveAllowance appendAllowance operationBound
+        unfold decQT decQBT decT decodeBodyTime appendAllowance operationBound
         norm_num
 
 theorem candT_var (N K tw Q : ℕ) (htw : tw ≤ 32 * 2 ^ 120 + 1)

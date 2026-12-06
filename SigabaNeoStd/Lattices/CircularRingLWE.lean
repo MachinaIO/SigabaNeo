@@ -27,16 +27,9 @@ encrypted under `s̄` itself, hence "circular".
 * `CircularRingLWE.realLaw`: `s̄ ← secretLaw`, uniform `A`, errors `← errorLaw` (independent
   coefficients from the base laws), the pair `(A, A s̄ + e − keyShift s̄)`; `idealLaw`: uniform
   pairs.
-* `CircularRingLWE.decision`, with the security function **`H p = RingLWE.H p.base`**: the
-  circular assumption claims the strength of the underlying Ring-LWE problem (the cost model of
-  the lattice estimator does not distinguish the key components; this is the standard
-  assumption of FHE schemes publishing rotation keys).
-* `decision_problem_nil`: at `J = []` the problem *is* decision Ring-LWE's (`RingLWE.decision`)
-  at `base`, with the same security function (`decision_H`).
-
-`HardAt CircularRingLWE.decision p k` says that every attacker (an explicit multi-tape Turing
-machine) has `(steps + description length) / advantage² ≥ 2^k` at `p`. There is no asymptotic
-form: the assumption is used only at concrete parameters.
+* `CircularRingLWE.decision` registers the real and ideal distributions along a parameter
+  schedule at the claimed growth of each shape. With no hints, the entire problem family
+  coincides with decision Ring-LWE (`decision_problem_nil`, `hardAt_nil_iff`).
 -/
 
 namespace SigabaNeo.Lattices
@@ -92,12 +85,12 @@ noncomputable def idealLaw (p : Params) : PMF (List Bool) :=
 /-- **The security function**: decision Ring-LWE's at the underlying parameters. -/
 def H (p : Params) : ℕ := RingLWE.H p.base
 
-/-- **Decision circular Ring-LWE with automorphism keys** (Assumption 1 of ePrint 2026/2539),
-with `RingLWE.H p.base` bits. -/
-noncomputable def decision : Assumption where
-  Params := Params
-  problem p := .decision (realLaw p) (idealLaw p)
-  H := H
+/-- Register a family of decision problems with the strength schedule chosen by the registry. -/
+noncomputable def decision {Shape : Type} (params : Shape → ℕ → Params)
+    (strength : Shape → Growth) : Assumption where
+  Shape := Shape
+  problem θ n := .decision (realLaw (params θ n)) (idealLaw (params θ n))
+  H := strength
 
 /-! ### No automorphism keys: decision Ring-LWE -/
 
@@ -116,20 +109,22 @@ theorem realLaw_nil (b : RingLWE.Params) (τ : ℕ) :
   simp only [keyShift_nil, sub_zero]
   rfl
 
-/-- **At `J = []` the problem is decision Ring-LWE's** at the underlying parameters. -/
-theorem decision_problem_nil (b : RingLWE.Params) (τ : ℕ) :
-    decision.problem ⟨b, [], τ⟩ = RingLWE.decision.problem b := by
-  show Problem.decision (realLaw ⟨b, [], τ⟩) (idealLaw ⟨b, [], τ⟩) =
-    Problem.decision (ModuleLWE.realLaw b.toModule) (ModuleLWE.idealLaw b.toModule)
-  rw [realLaw_nil]; rfl
+/-- Removing all key hints recovers the entire family of Ring-LWE games. -/
+theorem decision_problem_nil {S : Type} (b : S → ℕ → RingLWE.Params)
+    (τ : S → ℕ → ℕ) (strength : S → Growth) (θ : S) :
+    (decision (fun i n => ⟨b i n, [], τ i n⟩) strength).problem θ =
+      (RingLWE.decision b strength).problem θ := by
+  funext n
+  change Problem.decision (realLaw _) (idealLaw _) = _
+  rw [realLaw_nil]
+  rfl
 
-/-- The security function is decision Ring-LWE's at the underlying parameters, for every `J`. -/
-theorem decision_H (p : Params) : decision.H p = RingLWE.decision.H p.base := rfl
-
-/-- At `J = []`, a strength of decision Ring-LWE is one of circular Ring-LWE, and conversely. -/
-theorem hardAt_nil_iff (b : RingLWE.Params) (τ k : ℕ) :
-    decision.HardAt ⟨b, [], τ⟩ k ↔ RingLWE.decision.HardAt b k := by
-  unfold Assumption.HardAt; rw [decision_problem_nil]
+theorem hardAt_nil_iff {S : Type} (b : S → ℕ → RingLWE.Params)
+    (τ : S → ℕ → ℕ) (strength : S → Growth) (θ : S) (t : Growth) :
+    (decision (fun i n => ⟨b i n, [], τ i n⟩) strength).HardAt θ t ↔
+      (RingLWE.decision b strength).HardAt θ t := by
+  unfold Assumption.HardAt
+  rw [decision_problem_nil]
 
 end CircularRingLWE
 

@@ -1,4 +1,4 @@
-import PE.Impl.RingBTVW.AHComps
+import PE.Impl.RingBTVW.HybridBounds
 import PE.Impl.RingBTVW.ReductionCompsBound
 import PE.Impl.RingBTVW.Prog.SetupLA
 import PE.Impl.RingBTVW.Prog.CompCost
@@ -59,55 +59,6 @@ instance : NeZero confP.d := dp_ne
 
 /-! ### Statistical terms -/
 
-section Stat
-
-variable {N K k : ℕ} {hk : 2 ^ K < 2 ^ k} {c : Conf N K k}
-
-/-- **The statistical part from exponents**: attributes at most `2^a`, every term at most
-`2^{-(a + s + 3)}`; then `statTerm ≤ 2^{-s}`. -/
-theorem statTerm_le_gen {ε : ℝ≥0∞} (a s : ℕ)
-    (hA : (Fintype.card PUniv.Attr : ℝ≥0∞) ≤ 2 ^ a)
-    (h1 : delta1 (Sdw (N := N) hk) (Fin c.d) ≤ ((2 : ℝ≥0∞) ^ (a + (s + 3)))⁻¹)
-    (h6 : delta6 (Sdw (N := N) hk) (Fin c.d) ≤ ((2 : ℝ≥0∞) ^ (a + (s + 3)))⁻¹)
-    (hε : ε ≤ ((2 : ℝ≥0∞) ^ (a + (s + 3)))⁻¹) :
-    statTerm c hk ε ≤ ((2 : ℝ≥0∞) ^ s)⁻¹ := by
-  set x : ℝ≥0∞ := ((2 : ℝ≥0∞) ^ (s + 3))⁻¹
-  have m : ∀ {δ : ℝ≥0∞}, δ ≤ ((2 : ℝ≥0∞) ^ (a + (s + 3)))⁻¹ →
-      (Fintype.card PUniv.Attr : ℝ≥0∞) * δ ≤ x := fun h =>
-    card_mul_le (a := a) (t := s + 3) hA le_rfl h
-  unfold statTerm
-  calc _ ≤ x + x + x + x + x := by
-        gcongr
-        exacts [m h1, m hε, m h6, m h1, m h1]
-    _ = 5 * x := by ring
-    _ ≤ 2 ^ 3 * x := by gcongr; norm_num
-    _ = ((2 : ℝ≥0∞) ^ s)⁻¹ := by
-        show (2 : ℝ≥0∞) ^ 3 * ((2 : ℝ≥0∞) ^ (s + 3))⁻¹ = _
-        rw [Nat.add_comm s 3]; exact two_pow_mul_inv 3 s
-
-/-- **The statistical condition of the hybrid argument from an exponent**: `statTerm ≤ 2^{-s}`
-and `λ + 2 ≤ 2 s` give `4 · 2^λ · statTerm² ≤ 1`. -/
-theorem stat_of_le {ε : ℝ≥0∞} (s : ℕ) (h : statTerm c hk ε ≤ ((2 : ℝ≥0∞) ^ s)⁻¹)
-    (hs : params.secBits + 2 ≤ 2 * s) :
-    4 * (2 : ℝ) ^ params.secBits * (statTerm c hk ε).toReal ^ 2 ≤ 1 := by
-  have h' := ENNReal.toReal_mono (ENNReal.inv_ne_top.mpr (pow_ne_zero _ two_ne_zero)) h
-  rw [ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat] at h'
-  have h0 := ENNReal.toReal_nonneg (a := statTerm c hk ε)
-  generalize (statTerm c hk ε).toReal = r at *
-  have hr : r ^ 2 ≤ (((2 : ℝ) ^ s)⁻¹) ^ 2 := pow_le_pow_left₀ h0 h' 2
-  generalize params.secBits = l at *
-  calc 4 * (2 : ℝ) ^ l * r ^ 2 ≤ 2 ^ 2 * 2 ^ l * (((2 : ℝ) ^ s)⁻¹) ^ 2 := by
-        gcongr; norm_num
-    _ = 2 ^ (l + 2) / 2 ^ (2 * s) := by rw [← pow_add, inv_pow, ← pow_mul]; ring_nf
-    _ ≤ 1 := by
-        rw [div_le_one (by positivity)]
-        exact pow_le_pow_right₀ (by norm_num) hs
-
-theorem statTerm_ne_top_of_le {ε : ℝ≥0∞} {s : ℕ} (h : statTerm c hk ε ≤ ((2 : ℝ≥0∞) ^ s)⁻¹) :
-    statTerm c hk ε ≠ ⊤ :=
-  ne_top_of_le_ne_top (ENNReal.inv_ne_top.mpr (pow_ne_zero _ two_ne_zero)) h
-
-end Stat
 
 /-- **The statistical part at `confP`**: `2^128` attributes, `δ₁, δ₆ ≤ 2^{-370}`, flooding
 `ε = 2^{-499}`: `statTerm ≤ 2^{-239}`. -/
@@ -208,19 +159,6 @@ section Step
 variable {Inst Sec : Type} [Nonempty Inst] {nI nσ : ℕ} (ienc : FixedEnc Inst nI)
   (senc : FixedEnc Sec nσ) (setupI : PUniv.Attr → PMF Sec)
   (viewI : Inst → Sec → PK hkp confP × CT hkp confP) (sdI : Inst → Sec → SimData hkp confP)
-
-/-- The instance words of a step: `true` and the encoding of an instance. -/
-def IWof (w : List Bool) : Prop := ∃ i, w = true :: ienc.enc i
-
-/-- The instance of an instance word. -/
-noncomputable def instOf : List Bool → Inst := Function.invFun fun i => true :: ienc.enc i
-
-theorem instOf_cons (i : Inst) : instOf ienc (true :: ienc.enc i) = i :=
-  Function.leftInverse_invFun (fun a b h => ienc.inj (List.cons_injective h)) i
-
-/-- The setup of the packed challenger (unused by the oracle, which draws from `setupPack`). -/
-noncomputable def stOf : PUniv.Attr → PMF (Inst × Sec) :=
-  setupPack (instOf ienc) (fun _ => setupI) []
 
 /-- **The components of a step other than the key component at `confP`**, with their laws and
 their costs (`R = 254`). -/
@@ -552,8 +490,8 @@ constant is at most `Cst` and `64 · (2^128)² · Cst ≤ 2^965`. -/
 theorem attributeHiding_conf {Ts Ls Tk Lk Sk : ℕ} (hkey : KeyRCost Ts Ls Tk Lk Sk)
     (hTs : 520 ≤ Ts) (hLs : 259 ≤ Ls) (hTk : Tk ≤ 650) (hLk : Lk ≤ 270)
     (hSk : Sk ≤ 2 ^ 198 + 2 ^ 196) (kb : ℕ) (hkb : 965 ≤ kb)
-    (hard3 : RingLWE.decision.HardAt (params3 Np (2 ^ Kp) kp (.cbd 16)) kb)
-    (hard5 : RingLWE.decision.HardAt (params5 Np (2 ^ Kp) kp (Fin confP.d) (.cbd 16)) kb) :
+    (hard3 : PE.PointwiseHard (decisionProblem (params3 Np (2 ^ Kp) kp (.cbd 16))) kb)
+    (hard5 : PE.PointwiseHard (decisionProblem (params5 Np (2 ^ Kp) kp (Fin confP.d) (.cbd 16))) kb) :
     AttributeHiding PUniv params (impl hkp confP ms) := by
   have hC : ∀ {Inst Sec : Type} [Nonempty Inst] {nI nσ : ℕ} {ienc : FixedEnc Inst nI}
       {senc : FixedEnc Sec nσ} {setupI : PUniv.Attr → PMF Sec}
@@ -591,16 +529,6 @@ theorem registry_covers_kb :
   · rw [params3_conf]; exact Strength.ringLWE_H_registry3
   · rw [params5_conf]; exact Strength.ringLWE_H_registry5
 
-/-- **Attribute hiding of the concrete scheme from the registry's decision Ring-LWE**: the
-assumption `RingLWE.decision.Holds` gives `HardAt` at `965 ≤ 1158 ≤ RingLWE.H` bits. -/
-theorem attributeHiding_conf_registry (hR : RingLWE.decision.Holds) {Ts Ls Tk Lk Sk : ℕ}
-    (hkey : KeyRCost Ts Ls Tk Lk Sk) (hTs : 520 ≤ Ts) (hLs : 259 ≤ Ls) (hTk : Tk ≤ 650)
-    (hLk : Lk ≤ 270) (hSk : Sk ≤ 2 ^ 198 + 2 ^ 196) :
-    AttributeHiding PUniv params (impl hkp confP ms) :=
-  attributeHiding_conf hkey hTs hLs hTk hLk hSk 965 le_rfl
-    (hR.hardAt (p := params3 Np (2 ^ Kp) kp (.cbd 16)) registry_covers_kb.1)
-    (hR.hardAt (p := params5 Np (2 ^ Kp) kp (Fin confP.d) (.cbd 16)) registry_covers_kb.2)
-
 /-- **The cost of the reductions' key component at `confA`** as used here (`KeyRCost` with the
 SimData bounds `2^520` steps and `2^259` bits, at most `2^650` steps, `2^270` bits per tape and
 `2^198 + 2^196` states). -/
@@ -610,8 +538,8 @@ def KeyRConfA : Prop :=
 /-- **Attribute hiding of the concrete scheme from `kb ≥ 965` bits of decision Ring-LWE** at the
 parameters of hybrids 3 and 5, given the cost of the reductions' key component (`KeyRConfA`). -/
 theorem attributeHiding_conf_rlwe (hkey : KeyRConfA) (kb : ℕ) (hkb : 965 ≤ kb)
-    (hard3 : RingLWE.decision.HardAt (params3 Np (2 ^ Kp) kp (.cbd 16)) kb)
-    (hard5 : RingLWE.decision.HardAt (params5 Np (2 ^ Kp) kp (Fin confP.d) (.cbd 16)) kb) :
+    (hard3 : PE.PointwiseHard (decisionProblem (params3 Np (2 ^ Kp) kp (.cbd 16))) kb)
+    (hard5 : PE.PointwiseHard (decisionProblem (params5 Np (2 ^ Kp) kp (Fin confP.d) (.cbd 16))) kb) :
     AttributeHiding PUniv params (impl hkp confP ms) := by
   obtain ⟨Tk, Lk, Sk, h, hTk, hLk, hSk⟩ := hkey
   exact attributeHiding_conf h le_rfl le_rfl hTk hLk hSk kb hkb hard3 hard5

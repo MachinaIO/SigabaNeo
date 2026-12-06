@@ -157,58 +157,58 @@ theorem card_attr : Fintype.card Attr = 2 ^ 128 := by
 
 /-- `Eval` on `(pw, C, x)`: authorized iff `C` has `bpLen` bits, `x` has 128 bits, and the
 program of `C` outputs `0` on the attribute of `x`. -/
-def bpEvalFun (xs : List (List Bool)) : List (List Bool) :=
-  [[decide (xs = [paramsWord bpUniverse params, xs.getD 1 [], xs.getD 2 []]) &&
+def bpEvalFunAt (p : Params) (xs : List (List Bool)) : List (List Bool) :=
+  [[decide (xs = [paramsWord bpUniverse p, xs.getD 1 [], xs.getD 2 []]) &&
     decide ((xs.getD 1 []).length = bpLen) && decide ((xs.getD 2 []).length = 128) &&
     !output (tablesOf (xs.getD 1 [])) (attrOf (xs.getD 2 []))]]
 
-theorem bpEvalFun_almostConst : ∃ b, {xs | bpEvalFun xs ≠ b}.Finite := by
+theorem bpEvalFunAt_almostConst (p : Params) : ∃ b, {xs | bpEvalFunAt p xs ≠ b}.Finite := by
   refine ⟨[[false]], Set.Finite.subset
     (((List.finite_length_le Bool bpLen).prod (List.finite_length_le Bool 128)).image
-      fun p => [paramsWord bpUniverse params, p.1, p.2]) fun xs hxs => ?_⟩
-  by_cases h : xs = [paramsWord bpUniverse params, xs.getD 1 [], xs.getD 2 []] ∧
+      fun pair => [paramsWord bpUniverse p, pair.1, pair.2]) fun xs hxs => ?_⟩
+  by_cases h : xs = [paramsWord bpUniverse p, xs.getD 1 [], xs.getD 2 []] ∧
       (xs.getD 1 []).length = bpLen ∧ (xs.getD 2 []).length = 128
   · exact ⟨(xs.getD 1 [], xs.getD 2 []), ⟨h.2.1.le, h.2.2.le⟩, h.1.symm⟩
   · exfalso; apply hxs
-    have hf : (decide (xs = [paramsWord bpUniverse params, xs.getD 1 [], xs.getD 2 []]) &&
+    have hf : (decide (xs = [paramsWord bpUniverse p, xs.getD 1 [], xs.getD 2 []]) &&
         decide ((xs.getD 1 []).length = bpLen) && decide ((xs.getD 2 []).length = 128)) = false := by
       rw [← Bool.decide_and, ← Bool.decide_and]
       exact decide_eq_false (fun h' => h ⟨h'.1.1, h'.1.2, h'.2⟩)
-    unfold bpEvalFun
+    unfold bpEvalFunAt
     rw [hf, Bool.false_and]
 
 /-- **The machine of `Eval`** for branching programs. -/
-noncomputable def bpEvalMachine : Machine :=
+noncomputable def bpEvalMachineAt (p : Params) : Machine :=
   Classical.choose (Machine.exists_of_almostConst (encIn := encTuple) (encOut := encTuple)
-    bpEvalFun_almostConst)
+    (bpEvalFunAt_almostConst p))
 
-theorem bpEvalMachine_deterministic : bpEvalMachine.Deterministic :=
+theorem bpEvalMachineAt_deterministic (p : Params) : (bpEvalMachineAt p).Deterministic :=
   (Classical.choose_spec (Machine.exists_of_almostConst (encIn := encTuple) (encOut := encTuple)
-    bpEvalFun_almostConst)).1
+    (bpEvalFunAt_almostConst p))).1
 
-theorem bpEvalMachine_run (xs : List (List Bool)) :
-    bpEvalMachine.run (encodeTuple xs) = PMF.pure (encodeTuple (bpEvalFun xs)) :=
+theorem bpEvalMachineAt_run (p : Params) (xs : List (List Bool)) :
+    (bpEvalMachineAt p).run (encodeTuple xs) = PMF.pure (encodeTuple (bpEvalFunAt p xs)) :=
   (Classical.choose_spec (Machine.exists_of_almostConst (encIn := encTuple) (encOut := encTuple)
-    bpEvalFun_almostConst)).2 xs
+    (bpEvalFunAt_almostConst p))).2 xs
 
 /-- **Authorization**: `C` is authorized for `x` iff it is a predicate word and its program
 outputs `0` on `x`. -/
-theorem bp_authorized_iff (impl : Impl sig) (h : impl.machine .eval = bpEvalMachine)
-    (C : List Bool) (x : Attr) : Authorized (U := bpUniverse) params impl C x ↔
+theorem bp_authorized_iff_at (p : Params) (impl : Impl sig) (h : impl.machine .eval = bpEvalMachineAt p)
+    (C : List Bool) (x : Attr) : Authorized (U := bpUniverse) p impl C x ↔
       C.length = bpLen ∧ output (tablesOf C) x = false := by
-  have he : eval (U := bpUniverse) params impl C x =
-      PMF.pure ((bpEvalFun [paramsWord bpUniverse params, C, encAttr x]).getD 0 []) := by
+  have he : eval (U := bpUniverse) p impl C x =
+      PMF.pure ((bpEvalFunAt p [paramsWord bpUniverse p, C, encAttr x]).getD 0 []) := by
     unfold eval Impl.run
-    rw [h, bpEvalMachine_run, PMF.pure_map, PMF.pure_map]
+    rw [h, bpEvalMachineAt_run p, PMF.pure_map, PMF.pure_map]
     have : (sig Alg.eval).outputs.length =
-        (bpEvalFun [paramsWord bpUniverse params, C, encAttr x]).length := rfl
+        (bpEvalFunAt p [paramsWord bpUniverse p, C, encAttr x]).length := rfl
     rw [this]
     exact congrArg (fun l => PMF.pure (List.getD l 0 []))
-      (decodeTuple_encodeTuple (bpEvalFun [paramsWord bpUniverse params, C, encAttr x]))
+      (decodeTuple_encodeTuple (bpEvalFunAt p [paramsWord bpUniverse p, C, encAttr x]))
   unfold Authorized
   rw [he, PMF.pure_apply]
   have hx : (encAttr x).length = 128 := length_encAttr x
-  simp only [bpEvalFun, List.getD_cons_zero, List.getD_cons_succ, hx, attrOf_encAttr,
+  simp only [bpEvalFunAt, List.getD_cons_zero, List.getD_cons_succ, hx, attrOf_encAttr,
     decide_true, Bool.and_true, Bool.true_and]
   by_cases hC : C.length = bpLen
   · by_cases ho : output (tablesOf C) x = false
@@ -217,12 +217,26 @@ theorem bp_authorized_iff (impl : Impl sig) (h : impl.machine .eval = bpEvalMach
   · simp [hC]
 
 /-- **Expressiveness**: the word of `F` is authorized exactly where `F` outputs `0`. -/
-theorem expressive_bp (impl : Impl sig) (h : impl.machine .eval = bpEvalMachine) :
-    Expressive bpUniverse params impl := by
+theorem expressive_bp_at (p : Params) (impl : Impl sig) (h : impl.machine .eval = bpEvalMachineAt p) :
+    Expressive bpUniverse p impl := by
   intro (F : BP)
   refine ⟨bpWord F, fun (x : Attr) => ?_⟩
-  rw [bp_authorized_iff impl h, tablesOf_bpWord]
+  rw [bp_authorized_iff_at p impl h, tablesOf_bpWord]
   exact ⟨fun h => h.2, fun h' => ⟨length_bpWord F, h'⟩⟩
+
+/-- The evaluator used by the 128-bit configuration. -/
+noncomputable abbrev bpEvalMachine := bpEvalMachineAt params
+
+theorem bpEvalMachine_deterministic : bpEvalMachine.Deterministic :=
+  bpEvalMachineAt_deterministic params
+
+theorem bp_authorized_iff (impl : Impl sig) (h : impl.machine .eval = bpEvalMachine)
+    (C : List Bool) (x : Attr) : Authorized (U := bpUniverse) params impl C x ↔
+      C.length = bpLen ∧ output (tablesOf C) x = false :=
+  bp_authorized_iff_at params impl h C x
+
+theorem expressive_bp (impl : Impl sig) (h : impl.machine .eval = bpEvalMachine) :
+    Expressive bpUniverse params impl := expressive_bp_at params impl h
 
 /-- The circuit of the program of a word computes its output. -/
 theorem evalBool_bpPred_tablesOf (C : List Bool) (x : Attr) :

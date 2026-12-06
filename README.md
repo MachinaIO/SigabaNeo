@@ -111,8 +111,8 @@ Follow the skill's first-time setup instructions if needed.
 **Outputs.** All of them are Lean theorems:
 
 - an implementation of each algorithm, with proofs that every proposition holds; for each
-  proposition, which assumptions it relies on, at which parameters, and at how many bits;
-- an upper bound `N` on the implementation's cost;
+  proposition, which assumptions it relies on, at which family shape and size schedule, and at which asymptotic strength;
+- a tight growth rate `N` for the charged implementation cost, including Θ(1) for a bounded positive family;
 - the current strength of each assumption, with the proven attacks behind it.
 
 ## The formalization in this repository
@@ -120,15 +120,21 @@ Follow the skill's first-time setup instructions if needed.
 | Concept | Lean | Docs |
 | --- | --- | --- |
 | Primitive: parameter set, algorithms (multi-tape Turing machines with clocks, fair coins), propositions, cost function | `Primitive`, `AlgSig`, `Impl` (`SigabaNeo/Trusted/Primitive.lean`) | [PRIMITIVES.md](docs/PRIMITIVES.md) |
-| Submission (`impl`, per-proposition premises `deps`, cost bound `N`) and its single final statement `Spec` | `Submission`, `Spec`, `Submission.Valid` (`SigabaNeo/Trusted/Submission.lean`) | [PRIMITIVES.md](docs/PRIMITIVES.md) |
+| Submission (`impl`, per-proposition premises `deps`, tight cost `N`) and its single final statement `Spec` | `Submission`, `Spec`, `Submission.Valid` (`SigabaNeo/Trusted/Submission.lean`) | [PRIMITIVES.md](docs/PRIMITIVES.md) |
 | Assumptions: parameter set, problem, security function `H`; the registry and current strengths; premises | `Assumption`, `HardAt`, `Registry`, `Registry.Strength`, `Premise` (`SigabaNeo/Trusted/Assumption.lean`) | [ASSUMPTIONS.md](docs/ASSUMPTIONS.md) |
-| Attacks: an explicit machine with `cost ≤ 2^c · gain` refutes every claim above `c` (the update rule) | `Assumption.Attack`, `Attack.not_hardAt` | [ASSUMPTIONS.md](docs/ASSUMPTIONS.md) |
+| Attacks: a proven family meeting a growth bound infinitely often refutes every strictly higher growth claim (the update rule) | `Assumption.Attack`, `Attack.not_hardAt` | [ASSUMPTIONS.md](docs/ASSUMPTIONS.md) |
 | Attack cost: the attacker's clock plus its description length | `Machine` (`SigabaNeo/Trusted/Machine.lean`) | [ASSUMPTIONS.md](docs/ASSUMPTIONS.md) |
 | The trusted check of every answer | `#sigaba_neo_check` (`SigabaNeo/Trusted/Check.lean`) | [DESIGN.md](docs/DESIGN.md) |
 
-An example is the problem author's predicate encryption for branching programs, in
-[AdvancedEncryption/](AdvancedEncryption/README.md). Its submission `PE.Impl.DualUse` proves `Spec`
-from decision Ring-LWE alone, at 965 bits, with cost `N = 2^818`.
+The standard library's one-time pad has a submission for growing key and message lengths.
+At index n it uses n-bit keys and n-bit messages. Its proof gives perfect secrecy and a
+tight degree-two cost for the explicit tape machines (`OTP.linearLength_spec`).
+
+For the same width-eight branching-program predicate-encryption primitive, Lean certifies
+a total implementation cost of **Θ(n¹⁸) for ExpLUT** and **Θ(n⁵²) for RingBTVW**.
+Here n is the family index. The total sums the clock and transition-table description length
+of the four public machines (Setup, Enc, KeyGen and Dec). See the
+[pointwise bounds and proofs](AdvancedEncryption/README.md#certified-implementation-costs).
 
 ## Where the agents work: a DAG on GitHub
 
@@ -171,14 +177,13 @@ built from trusted sources, including the standard library's proof helpers.
 ## Status
 
 The project is in **Phase 1**: algorithms, adversaries and reductions are multi-tape Turing machines
-(cslib-frontier), and cost and attack cost are counted in their steps. Bits in this model are
-comparable between submissions, but not directly with bit security in the RAM model of the
-literature.
+(cslib-frontier), and cost includes the clock and transition-table length. Implementations of a primitive are
+ranked by their certified asymptotic cost at its fixed security target.
 
 | | |
 | --- | --- |
-| **Implemented** | primitives, submissions and `Spec`; assumptions, the registry, premises and `Submission.Valid`; attacks and the update rule as theorems; the trusted check; the DAG repository with its gate, records and index; the standard library (lattices and LWE, the lattice estimator and attacks, machines and programs) |
-| **Planned** | the harness updating strengths itself from proven attacks; warnings about assumptions with pending, unproven attacks; **Phase 2** (CPU/GPU binaries proven equivalent to the Turing machines); conditional attacks from explicit heuristic conjectures, with a criterion for adopting them (an open problem) |
+| **Implemented** | primitives, submissions and `Spec`; assumptions, the registry, premises and `Submission.Valid`; proof-checked strength revisions and local rankings (`Standings`); the trusted check; the DAG repository with its gate, records and index; the standard library (lattices and LWE, the lattice estimator and attacks, machines and programs) |
+| **Planned** | automated ingestion of certified revisions from the hosted DAG; **Phase 2** (CPU/GPU binaries proven equivalent to the Turing machines) |
 
 ## Use
 
@@ -252,6 +257,7 @@ and add std releases ([docs/GITHUB_PLATFORM.md](docs/GITHUB_PLATFORM.md), sectio
 | [Concept](https://hackmd.io/@MachinaIO/HJVC8FqRze) | the concept of Sigaba Neo |
 | `docs/DESIGN.md` | claims, the trusted check and the parties |
 | `docs/ASSUMPTIONS.md`, `docs/PRIMITIVES.md` | the forms of assumptions and of primitives (`SigabaNeo/Trusted/`) |
+| `docs/ASYMPTOTIC.md` | asymptotic costs, strengths, substitutions and oracle models |
 | `AdvancedEncryption/` | a Lake project defining primitives in that form: predicate encryption |
 | `docs/PROVE2ME.md` | how Prove2Me's crypto statements model efficiency (survey); the environment question |
 | `docs/GITHUB_PLATFORM.md` | the DAG repository: layout, semantic IDs, std, environments, the gate and its threat model |

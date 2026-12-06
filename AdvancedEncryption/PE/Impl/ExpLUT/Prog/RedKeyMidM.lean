@@ -37,6 +37,9 @@ set_option linter.unusedSimpArgs false
 
 namespace AdvancedEncryption.ExpLUT.Prog.RedKeyMid
 
+variable [cfg : ReductionConfig]
+
+
 open SigabaNeo SigabaNeo.Encode SigabaNeo.Lattices SigabaNeo.Tape Cslib
 open AdvancedEncryption.PE AdvancedEncryption.PE.BranchingProgram
 open AdvancedEncryption.ExpLUT.Prog.RedKeyM
@@ -105,20 +108,20 @@ theorem update_mS_hi (a : Store 105) (g : Store 247) (t : Fin 247) (ht : 105 ≤
 def tRg (r : Fin 64) : Fin 247 := rkE (MVM.tR r)
 
 theorem enc_update (w : MVM.St) (r : Fin 64) (v : List Bool) :
-    Function.update (MVM.enc Dc.N Dc.K w) (MVM.tR r) v = MVM.enc Dc.N Dc.K (Function.update w r v) :=
+    Function.update (MVM.enc cfg.D.N cfg.D.K w) (MVM.tR r) v = MVM.enc cfg.D.N cfg.D.K (Function.update w r v) :=
   MVM.update_tR r v
 
 /-- Load the storage tape `t` into the register `r`. -/
 theorem run_ld (w : MVM.St) (g : Store 247) (r : Fin 64) (t : Fin 247) (ht : 105 ≤ t.val) :
-    (Prog.cp (tRg r) t).run (mS (MVM.enc Dc.N Dc.K w) g) =
-      mS (MVM.enc Dc.N Dc.K (Function.update w r (g t))) g := by
+    (Prog.cp (tRg r) t).run (mS (MVM.enc cfg.D.N cfg.D.K w) g) =
+      mS (MVM.enc cfg.D.N cfg.D.K (Function.update w r (g t))) g := by
   rw [Prog.run_copy, mS_hi _ _ _ ht, tRg, update_mS_lo, enc_update]
 
 /-- Stash the register `r` on the storage tape `t`. -/
 theorem run_st (w : MVM.St) (g : Store 247) (r : Fin 64) (t : Fin 247) (ht : 105 ≤ t.val) :
-    (Prog.cp t (tRg r)).run (mS (MVM.enc Dc.N Dc.K w) g) =
-      mS (MVM.enc Dc.N Dc.K w) (Function.update g t (w r)) := by
-  have e : MVM.enc Dc.N Dc.K w (MVM.tR r) = w r := MVM.encX_tR r
+    (Prog.cp t (tRg r)).run (mS (MVM.enc cfg.D.N cfg.D.K w) g) =
+      mS (MVM.enc cfg.D.N cfg.D.K w) (Function.update g t (w r)) := by
+  have e : MVM.enc cfg.D.N cfg.D.K w (MVM.tR r) = w r := MVM.encX_tR r
   rw [Prog.run_copy, tRg, mS_rkE, e, update_mS_hi _ _ _ ht]
 
 /-- Clear the storage tape `t`. -/
@@ -128,12 +131,12 @@ theorem run_clrS (a : Store 105) (g : Store 247) (t : Fin 247) (ht : 105 ≤ t.v
 
 /-- Put a bit in front of the register `r`. -/
 theorem run_consR (w : MVM.St) (g : Store 247) (r : Fin 64) (b : Bool) :
-    (Prog.prim (.cons (tRg r) b)).run (mS (MVM.enc Dc.N Dc.K w) g) =
-      mS (MVM.enc Dc.N Dc.K (Function.update w r (b :: w r))) g := by
-  have e : MVM.enc Dc.N Dc.K w (MVM.tR r) = w r := MVM.encX_tR r
+    (Prog.prim (.cons (tRg r) b)).run (mS (MVM.enc cfg.D.N cfg.D.K w) g) =
+      mS (MVM.enc cfg.D.N cfg.D.K (Function.update w r (b :: w r))) g := by
+  have e : MVM.enc cfg.D.N cfg.D.K w (MVM.tR r) = w r := MVM.encX_tR r
   rw [Prog.run_prim]
-  show Function.update (mS (MVM.enc Dc.N Dc.K w) g) (tRg r)
-    (b :: mS (MVM.enc Dc.N Dc.K w) g (tRg r)) = _
+  show Function.update (mS (MVM.enc cfg.D.N cfg.D.K w) g) (tRg r)
+    (b :: mS (MVM.enc cfg.D.N cfg.D.K w) g (tRg r)) = _
   rw [tRg, mS_rkE, e, update_mS_lo, enc_update]
 
 /-! ### The phases -/
@@ -142,7 +145,7 @@ def tAF : Fin 247 := 242
 
 /-- A fresh MVM state on the tapes `0 … 104`. -/
 noncomputable def midEnter : XProg 247 :=
-  .frame rkE (.prog (MVM.IO.pre Dc.N Dc.K (fun _ => 0)))
+  .frame rkE (.prog (MVM.IO.pre cfg.D.N cfg.D.K (fun _ => 0)))
 
 /-- The input of M2. -/
 def midLdM2 : Tape.Prog 247 :=
@@ -169,37 +172,37 @@ noncomputable def onM (c : MVM.Code) : XProg 247 := .frame rkE (MVM.compile c)
 /-- **The middle phases** of the key component, for a packet code `pk` (phase M3). -/
 noncomputable def mid (pk : MVM.Code) : XProg 247 :=
   .seq m1P <| .seq midEnter <| .seq (.prog midLdM2) <| .seq (onM m2C) <| .seq (.prog midStA) <|
-  .seq midEnter <| .seq (.prog midLdPk) <| .seq (onM pk) <| .seq (onM (simKeyC Dc)) <|
-  .seq (.prog midLd14) <| .seq (onM (setXC Dc)) <| .seq (onM simXC) <| .prog midFin
+  .seq midEnter <| .seq (.prog midLdPk) <| .seq (onM pk) <| .seq (onM (simKeyC cfg.D)) <|
+  .seq (.prog midLd14) <| .seq (onM (setXC cfg.D)) <| .seq (onM simXC) <| .prog midFin
 
 theorem wf_midEnter : midEnter.WF := ⟨trivial, trivial, MVM.IO.wf_setList _ _⟩
 
 theorem wf_mid {pk : MVM.Code} (hpk : pk.WFc) : (mid pk).WF :=
   ⟨wf_m1P, wf_midEnter, ⟨trivial, trivial, trivial⟩, MVM.wf_compile _ wf_m2C, trivial,
     wf_midEnter, ⟨trivial, trivial, trivial, trivial⟩, MVM.wf_compile _ hpk,
-    MVM.wf_compile _ (wf_simKeyC Dc), trivial, MVM.wf_compile _ (wf_setXC Dc),
+    MVM.wf_compile _ (wf_simKeyC cfg.D), trivial, MVM.wf_compile _ (wf_setXC cfg.D),
     MVM.wf_compile _ wf_simXC, ⟨trivial, trivial, trivial, trivial, trivial, trivial, trivial⟩⟩
 
 /-! ### Laws of the phases -/
 
 theorem law_onM (c : MVM.Code) (w : MVM.St) (g : Store 247) :
-    (onM c).law (mS (MVM.enc Dc.N Dc.K w) g) =
-      PMF.pure (mS (MVM.enc Dc.N Dc.K (MVM.exec Dc.N Dc.K c w)) g) := by
-  rw [onM, law_frame_mS, MVM.law_compile Dc.N_pos Dc.K_pos, PMF.pure_map]
+    (onM c).law (mS (MVM.enc cfg.D.N cfg.D.K w) g) =
+      PMF.pure (mS (MVM.enc cfg.D.N cfg.D.K (MVM.exec cfg.D.N cfg.D.K c w)) g) := by
+  rw [onM, law_frame_mS, MVM.law_compile cfg.D.N_pos cfg.D.K_pos, PMF.pure_map]
 
 theorem init_blank : MVM.IO.init [] [] (fun _ => 0) = wB := by
   funext r; simp [MVM.IO.init, wB]
 
 theorem law_midEnter (a : Store 105) (g : Store 247) (h0 : a 0 = []) (h1 : a 1 = []) :
-    midEnter.law (mS a g) = PMF.pure (mS (MVM.enc Dc.N Dc.K wB) g) := by
+    midEnter.law (mS a g) = PMF.pure (mS (MVM.enc cfg.D.N cfg.D.K wB) g) := by
   rw [midEnter, law_frame_mS, XProg.law_prog,
     Prog.law_eq_run_of_coinFree _ (MVM.IO.coinFree_pre _ _ _), KeyCore.run_pre_any, h0, h1,
     init_blank, PMF.pure_map]
 
-theorem enc_blank0 (w : MVM.St) : MVM.enc Dc.N Dc.K w 0 = [] := rfl
-theorem enc_blank1 (w : MVM.St) : MVM.enc Dc.N Dc.K w 1 = [] := rfl
+theorem enc_blank0 (w : MVM.St) : MVM.enc cfg.D.N cfg.D.K w 0 = [] := rfl
+theorem enc_blank1 (w : MVM.St) : MVM.enc cfg.D.N cfg.D.K w 1 = [] := rfl
 
-theorem m1Store_lo (σ : RawSec Dc) (C : List Bool) (t : Fin 247) (h : t.val < 105) :
+theorem m1Store_lo (σ : RawSec cfg.D) (C : List Bool) (t : Fin 247) (h : t.val < 105) :
     m1Store σ C t = [] := by
   have n1 : t ≠ tCt := fun e => by rw [e] at h; exact absurd h (by decide)
   have n2 : t ≠ tMpk := fun e => by rw [e] at h; exact absurd h (by decide)
@@ -208,7 +211,7 @@ theorem m1Store_lo (σ : RawSec Dc) (C : List Bool) (t : Fin 247) (h : t.val < 1
   rw [m1Store, put3, Function.update_of_ne n1, Function.update_of_ne n4, Function.update_of_ne n3,
     Function.update_of_ne n2]
 
-theorem m1Store_eq (σ : RawSec Dc) (C : List Bool) :
+theorem m1Store_eq (σ : RawSec cfg.D) (C : List Bool) :
     m1Store σ C = mS (fun _ => []) (m1Store σ C) := by
   funext t
   by_cases hlo : t.val < 105
@@ -221,15 +224,15 @@ theorem m1Store_eq (σ : RawSec Dc) (C : List Bool) :
 /-- **The middle phases are a valid `mid`.** -/
 theorem rkMidOk_mid {pk : MVM.Code} (hpk : PkOk pk) : RkMidOk (mid pk) := by
   intro σ C hC
-  set A := MVM.encL Dc.N Dc.K
-    (MVM.matL (keyPK (helperMap Dc) (redView Dc (rawF Dc σ)).1 (bpOf (progOf C))))
+  set A := MVM.encL cfg.D.N cfg.D.K
+    (MVM.matL (keyPK (helperMap cfg.D) (redView cfg.D (rawF cfg.D σ)).1 (bpOf (progOf C))))
   refine ⟨wFin pk σ C A, ?_, ready_of_pk hpk σ C hC⟩
   have g1M : m1Store σ C tMpk = mpkW σ := by
     rw [m1Store, Function.update_of_ne (by decide), put3, Function.update_of_ne (by decide),
       Function.update_of_ne (by decide), Function.update_self]
   have g1C : m1Store σ C tC = C := by
     rw [m1Store, Function.update_of_ne (by decide), put3, Function.update_self]
-  have g1S : m1Store σ C tSig = (rawEnc Dc).enc σ := by
+  have g1S : m1Store σ C tSig = (rawEnc cfg.D).enc σ := by
     rw [m1Store, Function.update_of_ne (by decide), put3, Function.update_of_ne (by decide),
       Function.update_self]
   have g1T : m1Store σ C tCt = ctW σ := by rw [m1Store, Function.update_self]
@@ -238,8 +241,8 @@ theorem rkMidOk_mid {pk : MVM.Code} (hpk : PkOk pk) : RkMidOk (mid pk) := by
     law_midEnter _ _ rfl rfl, PMF.pure_bind]
   -- M2
   rw [XProg.law_seq, XProg.law_prog, Prog.law_eq_run_of_coinFree _ (by rfl)]
-  have hM2 : midLdM2.run (mS (MVM.enc Dc.N Dc.K wB) (m1Store σ C)) =
-      mS (MVM.enc Dc.N Dc.K (m2Init σ C)) (m1Store σ C) := by
+  have hM2 : midLdM2.run (mS (MVM.enc cfg.D.N cfg.D.K wB) (m1Store σ C)) =
+      mS (MVM.enc cfg.D.N cfg.D.K (m2Init σ C)) (m1Store σ C) := by
     simp only [midLdM2, Prog.run_seq]
     rw [run_ld _ _ _ _ (by decide), run_ld _ _ _ _ (by decide), run_consR, g1M, g1C]
     congr 3
@@ -252,9 +255,9 @@ theorem rkMidOk_mid {pk : MVM.Code} (hpk : PkOk pk) : RkMidOk (mid pk) := by
     Prog.law_eq_run_of_coinFree _ (by rfl)]
   have g2M : g2 tMpk = mpkW σ := by rw [hg2, Function.update_of_ne (by decide)]; exact g1M
   have g2C : g2 tC = C := by rw [hg2, Function.update_of_ne (by decide)]; exact g1C
-  have g2S : g2 tSig = (rawEnc Dc).enc σ := by rw [hg2, Function.update_of_ne (by decide)]; exact g1S
+  have g2S : g2 tSig = (rawEnc cfg.D).enc σ := by rw [hg2, Function.update_of_ne (by decide)]; exact g1S
   have g2T : g2 tCt = ctW σ := by rw [hg2, Function.update_of_ne (by decide)]; exact g1T
-  have hPk : midLdPk.run (mS (MVM.enc Dc.N Dc.K wB) g2) = mS (MVM.enc Dc.N Dc.K (pkInit σ C)) g2 := by
+  have hPk : midLdPk.run (mS (MVM.enc cfg.D.N cfg.D.K wB) g2) = mS (MVM.enc cfg.D.N cfg.D.K (pkInit σ C)) g2 := by
     simp only [midLdPk, Prog.run_seq]
     rw [run_ld _ _ _ _ (by decide), run_ld _ _ _ _ (by decide), run_ld _ _ _ _ (by decide),
       run_ld _ _ _ _ (by decide), g2M, g2C, g2S, g2T]

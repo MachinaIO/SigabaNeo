@@ -180,8 +180,10 @@ theorem size_inv_gen (Pp : XProg 247) (n : ℕ) (hn : n < 2 ^ 107) (hP : Pp.size
   linarith
 
 theorem size_rkInvPT : rkInvPT.size ≤ 2 ^ 31 := by
+  have hk := accept_counts_Dc.2.trans_lt (show 2 ^ 106 < 2 ^ 107 by decide)
   unfold rkInvPT rkInvP
-  exact size_inv_gen _ _ (lt_of_le_of_lt accept_counts_Dc.2 (by norm_num)) size_pubP_Dc_T
+  rw [show concreteReductionConfig.D = Dc from rfl]
+  exact size_inv_gen (RedPubP.pubP Dc) (codecSize (keyEnc Dc)) hk size_pubP_Dc_T
 
 set_option maxRecDepth 100000 in
 theorem size_rkLeChkT : Prog.size rkLeChkT ≤ 2 ^ 40 := by

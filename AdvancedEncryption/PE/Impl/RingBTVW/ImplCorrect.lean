@@ -47,7 +47,7 @@ theorem PMF.bind_apply_ge {α β : Type} (μ : PMF α) (F : α → PMF β) (a : 
         · simp [(PMF.apply_eq_zero_iff _ _).mpr hv]
 
 /-- **The scheme's bound** from the conditions on the parameters. -/
-theorem scheme_bound (hd : 0 < c.d)
+theorem scheme_bound {κ : ℕ} (hd : 0 < c.d)
     (hdec : ∀ u, gadgetMap (S := Sdw (N := N) hk) (c.dec u) = u)
     (Bχ Kb : ℕ) (Inner : Finset (KeyShort (Fin c.d) (TrapCol k) (Rg N K))) (hIn : Inner ⊆ c.Big)
     (hcov : ∀ v ∈ (setupM hk c).support, ∀ C : List Bool, ValidC C →
@@ -57,7 +57,7 @@ theorem scheme_bound (hd : 0 < c.d)
       ∀ p ∈ Inner, ∀ u, p - realTrap (S := Sdw (N := N) hk) (trapMat v.2.2.1 v.2.2.2)
         (keyMatrix v.1 (predC C)) (c.dec u) ∈ c.Small)
     (habort : ((c.Big.card - Inner.card : ℕ) : ℝ≥0∞) / c.Big.card ≤
-      ((2 : ℝ≥0∞) ^ params.corrBits)⁻¹)
+      ((2 : ℝ≥0∞) ^ κ)⁻¹)
     (hSmall : ∀ v ∈ c.Small, (∀ i, cnorm (v.1 i) ≤ Kb) ∧ ∀ i, cnorm (v.2 i) ≤ Kb)
     (hdecK : ∀ u i, cnorm (c.dec u i) ≤ Kb)
     (hr : ∀ r ∈ (coinsM hk c).support, cnorm r.e' ≤ Bχ ∧ rnorm r.e₀ ≤ Bχ ∧ rnorm r.e₁ ≤ Bχ ∧
@@ -66,10 +66,10 @@ theorem scheme_bound (hd : 0 < c.d)
       (predC C) + 2 < 2 ^ K)
     (x : PUniv.Attr) (C : List Bool) (hC : ValidC C) (hev : output (tablesOf C) x = false)
     (b : Bool) :
-    1 - ((2 : ℝ) ^ params.corrBits)⁻¹ ≤
+    1 - ((2 : ℝ) ^ κ)⁻¹ ≤
       (((setupM hk c).bind fun v => (keyM hk c v.2 C).bind fun sk =>
         (encM hk c v.1 x b).map fun ct => decM hk c sk C ct) [b]).toReal := by
-  set ε : ℝ≥0∞ := ((2 : ℝ≥0∞) ^ params.corrBits)⁻¹
+  set ε : ℝ≥0∞ := ((2 : ℝ≥0∞) ^ κ)⁻¹
   have hfx := (evalBool_predC x C).trans hev
   have key : 1 - ε ≤ ((setupM hk c).bind fun v => (keyM hk c v.2 C).bind fun sk =>
       (encM hk c v.1 x b).map fun ct => decM hk c sk C ct) [b] := by

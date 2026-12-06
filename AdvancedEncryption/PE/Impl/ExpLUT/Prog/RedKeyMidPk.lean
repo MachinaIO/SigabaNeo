@@ -23,6 +23,9 @@ set_option linter.unusedSimpArgs false
 
 namespace AdvancedEncryption.ExpLUT.Prog.RedKeyMid
 
+variable [cfg : ReductionConfig]
+
+
 open SigabaNeo SigabaNeo.Encode SigabaNeo.Lattices SigabaNeo.Tape SigabaNeo.Tape.MVM Cslib
 open SigabaNeo.Lattices.Algo SigabaNeo.Lattices.Algo.NegaG
 open AdvancedEncryption.PE AdvancedEncryption.PE.BranchingProgram
@@ -237,32 +240,32 @@ def pktKeepR (r : Fin 64) : Bool := seConstR r || r == rCs || r == seLoopC
 of all slabs into `rAinS` and never writes a register of `pktKeepR`. -/
 def PktOk (pkt : Code) : Prop :=
   (∀ r : Fin 64, pktKeepR r = true → pkt.writes r = false) ∧
-  ∀ (σ : RawSec Dc) (C : List Bool), ValidC C → ∀ w : St,
-    w 0 = (rawEnc Dc).enc σ → w 1 = ctW σ → w 2 = mpkW σ → w 4 = C →
-    exec Dc.N Dc.K pkt w rAinS = encL Dc.N Dc.K ((seRestL Dc).flatMap
-      (sePkOf Dc (redView Dc (rawF Dc σ)).1 C (redView Dc (rawF Dc σ)).2 (rawF Dc σ).1
-        (ExpLUT.progOf (rawF Dc σ).2.2.1)))
+  ∀ (σ : RawSec cfg.D) (C : List Bool), ValidC C → ∀ w : St,
+    w 0 = (rawEnc cfg.D).enc σ → w 1 = ctW σ → w 2 = mpkW σ → w 4 = C →
+    exec cfg.D.N cfg.D.K pkt w rAinS = encL cfg.D.N cfg.D.K ((seRestL cfg.D).flatMap
+      (sePkOf cfg.D (redView cfg.D (rawF cfg.D σ)).1 C (redView cfg.D (rawF cfg.D σ)).2 (rawF cfg.D σ).1
+        (ExpLUT.progOf (rawF cfg.D σ).2.2.1)))
 
 /-- **The packet code of phase M3.** -/
-noncomputable def pkOf (pkt : Code) : Code := .seq (pkConstC Dc) (.seq (pkCfC Dc) pkt)
+noncomputable def pkOf (pkt : Code) : Code := .seq (pkConstC cfg.D) (.seq (pkCfC cfg.D) pkt)
 
-theorem wf_pkOf {pkt : Code} (h : pkt.WFc) : (pkOf pkt).WFc := ⟨wf_pkConstC Dc, wf_pkCfC Dc, h⟩
+theorem wf_pkOf {pkt : Code} (h : pkt.WFc) : (pkOf pkt).WFc := ⟨wf_pkConstC cfg.D, wf_pkCfC cfg.D, h⟩
 
 /-- **`PktOk pkt → PkOk (pkOf pkt)`.** -/
 theorem pkOk_pkOf {pkt : Code} (hpkt : PktOk pkt) : PkOk (pkOf pkt) := by
   intro σ C hC
   set w0 := pkInit σ C
-  set w1 := exec Dc.N Dc.K (pkConstC Dc) w0
+  set w1 := exec cfg.D.N cfg.D.K (pkConstC cfg.D) w0
   have k1 : ∀ r : Fin 64, r.val < 5 → w1 r = w0 r := fun r hr =>
-    exec_writes _ _ _ (pkConstC_keeps Dc r hr)
-  have hst := seConst_pkConstC Dc w0
-  obtain ⟨hCf, hL, h4, hk⟩ := exec_pkCfC Dc w1 C
-    ((k1 rCs (by decide)).trans (by simp [w0, pkInit])) (pkConstC_rB1 Dc w0)
-  set w2 := exec Dc.N Dc.K (pkCfC Dc) w1
+    exec_writes _ _ _ (pkConstC_keeps cfg.D r hr)
+  have hst := seConst_pkConstC cfg.D w0
+  obtain ⟨hCf, hL, h4, hk⟩ := exec_pkCfC cfg.D w1 C
+    ((k1 rCs (by decide)).trans (by simp [w0, pkInit])) (pkConstC_rB1 cfg.D w0)
+  set w2 := exec cfg.D.N cfg.D.K (pkCfC cfg.D) w1
   have k2 : ∀ r : Fin 64, seConstR r = true → w2 r = w1 r := by
     intro r hr
     apply hk <;> intro h <;> subst h <;> simp [seConstR] at hr
-  have k3 : ∀ r : Fin 64, pktKeepR r = true → exec Dc.N Dc.K pkt w2 r = w2 r :=
+  have k3 : ∀ r : Fin 64, pktKeepR r = true → exec cfg.D.N cfg.D.K pkt w2 r = w2 r :=
     fun r hr => exec_writes _ _ _ (hpkt.1 r hr)
   have hS := hpkt.2 σ C hC w2
     ((hk 0 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans
@@ -272,11 +275,11 @@ theorem pkOk_pkOf {pkt : Code} (hpkt : PktOk pkt) : PkOk (pkOf pkt) := by
     ((hk 2 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans
       ((k1 2 (by decide)).trans (by simp [w0, pkInit])))
     h4
-  refine ⟨cfOf Dc C, ?_⟩
-  have e : exec Dc.N Dc.K (pkOf pkt) (pkInit σ C) = exec Dc.N Dc.K pkt w2 := by
+  refine ⟨cfOf cfg.D C, ?_⟩
+  have e : exec cfg.D.N cfg.D.K (pkOf pkt) (pkInit σ C) = exec cfg.D.N cfg.D.K pkt w2 := by
     simp only [pkOf, exec_seq]; rfl
   rw [e]
-  refine ⟨?_, hS, ?_, cfOf_blocks Dc C hC, cfOf_tail Dc C hC, ?_, hC⟩
+  refine ⟨?_, hS, ?_, cfOf_blocks cfg.D C hC, cfOf_tail cfg.D C hC, ?_, hC⟩
   · refine hst.of_frame fun r hr => ?_
     rw [k3 r (by simp [pktKeepR, hr]), k2 r hr]
   · rw [k3 rCs (by decide), hCf]

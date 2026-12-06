@@ -6,12 +6,12 @@ import SigabaNeoStd.Lattices.ModuleLWE
 Ring-LWE over `R_q = Z_q[X]/(X^N + 1)` with `m` samples: Module-LWE of rank `1`. The real sample
 is `(a_i, a_i·s + e_i)_{i<m}` for uniform `a_i ∈ R_q`.
 
-## Concrete assumptions (`SigabaNeo.Trusted.Assumption`)
+## Registered problem families
 
-* `RingLWE.Params`: `N` (a power of two, or the claim is `0`), `m`, `q`, the error law and the
-  secret law.
-* `RingLWE.decision`, `RingLWE.search`: the Module-LWE assumptions at rank `1`
-  (`RingLWE.Params.toModule`), with the same security function `RingLWE.H`.
+`RingLWE.decision` and `RingLWE.search` take a shape-indexed parameter schedule and
+a claimed growth in the intrinsic size index. Each index selects a concrete instance
+distribution. The numerical estimator for one parameter set is available independently
+in the standard library.
 
 ## Asymptotic form (cslib-frontier)
 
@@ -46,17 +46,19 @@ def Params.toModule (p : Params) : ModuleLWE.Params :=
 /-- The security function: Module-LWE's at rank `1`. -/
 def H (p : Params) : ℕ := ModuleLWE.H p.toModule
 
-/-- **Decision Ring-LWE**, with `H p` bits. -/
-noncomputable def decision : Assumption where
-  Params := Params
-  problem p := ModuleLWE.decision.problem p.toModule
-  H := H
+/-- Register a family of decision problems with the strength schedule chosen by the registry. -/
+noncomputable def decision {Shape : Type} (params : Shape → ℕ → Params)
+    (strength : Shape → Growth) : Assumption where
+  Shape := Shape
+  problem θ n := .decision (ModuleLWE.realLaw (params θ n).toModule) (ModuleLWE.idealLaw (params θ n).toModule)
+  H := strength
 
-/-- **Search Ring-LWE**, with `H p` bits. -/
-noncomputable def search : Assumption where
-  Params := Params
-  problem p := ModuleLWE.search.problem p.toModule
-  H := H
+/-- Register search problems for the same parameterization. -/
+noncomputable def search {Shape : Type} (params : Shape → ℕ → Params)
+    (strength : Shape → Growth) : Assumption where
+  Shape := Shape
+  problem θ n := .search (ModuleLWE.searchLaw (params θ n).toModule)
+  H := strength
 
 /-- Decision Ring-LWE for a secret law and an error law. -/
 def Decision (m n q : ℕ → ℕ) [∀ κ, NeZero (q κ)]

@@ -105,21 +105,27 @@ machine, whose description length has a cross term `states(D) · 3^tapes(A)`). -
 def Reduces (r u : ℝ) (real ideal : PMF (List Bool)) (C : ℝ) (a : ℕ) : Prop :=
   ∃ R : Machine, R.acceptProb real = r ∧ R.acceptProb ideal = u ∧ (R.cost : ℝ) ≤ C * (a : ℝ) ^ 2
 
+/-- A numerical security budget for the experiment using the internal machine header. -/
+def HidingAt (bits : ℕ) (implementation : Impl PE.sig) : Prop :=
+  ∃ sim : Machine, ∀ A : Machine 3, Admissible PUniv params implementation sim A → ∀ D : Machine,
+    (2 : ℝ)^bits * (Problem.decision ((PE.real PUniv params implementation A).map view)
+      ((PE.ideal PUniv params implementation sim A).map view)).gain D ≤ ((A.cost + D.cost : ℕ) : ℝ)
+
 /-- **Attribute hiding from three reductions.** If each Ring-LWE step has a reduction of cost at
 most `C · (cost A + cost D)²` and the three decision problems have `k` bits with
 `2^k ≥ 64 · 2^(2λ) · C`, and the statistical terms are below `2^{-λ/2}/2`, the implementation has
 weak attribute hiding with `λ = params.secBits` bits. -/
-theorem attributeHiding_of_reductions
+theorem attributeHiding_of_reductions {bits : ℕ}
     (hdec : ∀ u, gadgetMap (S := Sdw (N := N) hk) (c.dec u) = u) (hcov : RealCovered hk c)
     {ε : ℝ≥0∞}
     (hflood : ∀ rest ∈ (lawRestC hk c).support, ∀ w : JC (Sdw (N := N) hk) → (Fin c.d → Bool),
       CloseTo ((lawEc hk c).map fun e j => e j + rest.2.1 * wMat w j) (lawEc hk c) ε)
     (hS : statTerm c hk ε ≠ ⊤)
-    (hstat : 4 * (2 : ℝ) ^ params.secBits * (statTerm c hk ε).toReal ^ 2 ≤ 1)
+    (hstat : 4 * (2 : ℝ) ^ bits * (statTerm c hk ε).toReal ^ 2 ≤ 1)
     (w3r w3u w5r w5u wIr wIu : PMF (List Bool)) (kb : ℕ) (C : ℝ) (hC : 0 < C)
-    (hk64 : 64 * ((2 : ℝ) ^ params.secBits) ^ 2 * C ≤ (2 : ℝ) ^ kb)
-    (hard3 : (Problem.decision w3r w3u).HardAt kb) (hard5 : (Problem.decision w5r w5u).HardAt kb)
-    (hardI : (Problem.decision wIr wIu).HardAt kb)
+    (hk64 : 64 * ((2 : ℝ) ^ bits) ^ 2 * C ≤ (2 : ℝ) ^ kb)
+    (hard3 : (PE.PointwiseHard (Problem.decision w3r w3u) kb)) (hard5 : (PE.PointwiseHard (Problem.decision w5r w5u) kb))
+    (hardI : (PE.PointwiseHard (Problem.decision wIr wIu) kb))
     (hred : ∀ (A : Machine 3) (D : Machine),
       Admissible PUniv params (impl hk c ms) (simMachine hk c) A →
         Reduces (accOn A D (inst3Real (k := k) (χR c)) (F3 hk c)) (accOn A D inst3Unif (F3 hk c))
@@ -128,7 +134,7 @@ theorem attributeHiding_of_reductions
             w5r w5u C (A.cost + D.cost) ∧
           Reduces (accOn A D (inst3Real (k := k) (χR c)) (FI hk c)) (accOn A D inst3Unif (FI hk c))
             wIr wIu C (A.cost + D.cost)) :
-    AttributeHiding PUniv params (impl hk c ms) := by
+    HidingAt bits (impl hk c ms) := by
   refine ⟨simMachine hk c, fun A hadm D => ?_⟩
   obtain ⟨⟨R3, r3, u3, c3⟩, ⟨R5, r5, u5, c5⟩, ⟨RI, rI, uI, cI⟩⟩ := hred A D hadm
   have hadv := advantage_le_acc hdec hcov A D hadm hflood hS
@@ -138,7 +144,7 @@ theorem attributeHiding_of_reductions
   have hgain : (Problem.decision ((PE.real PUniv params (impl hk c ms) A).map view)
       ((PE.ideal PUniv params (impl hk c ms) (simMachine hk c) A).map view)).gain D = g ^ 2 := rfl
   rw [hgain]
-  have hd : ∀ (R : Machine) (real ideal : PMF (List Bool)), (Problem.decision real ideal).HardAt kb →
+  have hd : ∀ (R : Machine) (real ideal : PMF (List Bool)), (PE.PointwiseHard (Problem.decision real ideal) kb) →
       (R.cost : ℝ) ≤ C * ((A.cost + D.cost : ℕ) : ℝ) ^ 2 →
       (2 : ℝ) ^ kb * (R.acceptProb real - R.acceptProb ideal) ^ 2 ≤ C * ((A.cost + D.cost : ℕ) : ℝ) ^ 2 :=
     fun R real ideal h hc => (h R).trans hc
@@ -152,7 +158,7 @@ theorem attributeHiding_of_reductions
     have h4 := Machine.acceptProb_le_one D
       ((PE.ideal PUniv params (impl hk c ms) (simMachine hk c) A).map view)
     nlinarith
-  have := quad_loss ((2 : ℝ) ^ params.secBits) ((2 : ℝ) ^ kb) C ((A.cost + D.cost : ℕ) : ℝ)
+  have := quad_loss ((2 : ℝ) ^ bits) ((2 : ℝ) ^ kb) C ((A.cost + D.cost : ℕ) : ℝ)
     (statTerm c hk ε).toReal _ _ _ g (by positivity) hk64 hC ha hstat ENNReal.toReal_nonneg
     (hd R3 w3r w3u hard3 c3) (hd R5 w5r w5u hard5 c5) (hd RI wIr wIu hardI cI)
     (by linarith [hadv]) hg1

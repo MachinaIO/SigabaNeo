@@ -1,4 +1,4 @@
-import PE.Impl.ExpLUT.Prog.RedKeyTCand
+import PE.Impl.ExpLUT.Prog.RedKeyTK
 /-!
 # Module 9: the clock of `mvSubC` (`18 := p − X u`, tight)
 

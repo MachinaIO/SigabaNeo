@@ -10,7 +10,7 @@ P's flooding law `χfl` is the library's `floodRing (2^24) q (2^eFl)` (`χfl_eq`
   `εflDc = floodCount · N (m̄ · 16) / 2^eFl`;
 * `εflDc_le`: `εflDc ≤ 2^{−249}` (`floodCount ≤ lhlCols`, P's `flood_budget`), hence
   `εflDc ≤ 2^{−148}` (`εflDc_le_148`);
-* `attributeHiding_Dc'`, `attributeHiding_Dc_registry'`: package G's results without the flooding
+* `attributeHiding_Dc'`, `attributeHiding_Dc_at_1155'`: package G's results without the flooding
   hypothesis.
 -/
 
@@ -93,19 +93,19 @@ theorem hflood_Dc :
 theorem attributeHiding_Dc' {impl : Impl sig} {kb : KeyBoxes Dc} {L : ℕ}
     (hI : ImplSpec Dc kb L impl χc χc χfl) (hkb : KbCover kb coverBound) (kb' : ℕ) (C : ℝ)
     (hC : 0 < C) (hkb' : 64 * ((2 : ℝ) ^ 128) ^ 2 * C ≤ (2 : ℝ) ^ kb')
-    (hard : CircularRingLWE.decision.HardAt (circParamsD Dc) kb')
+    (hard : PE.PointwiseHard (circularProblem (circParamsD Dc)) kb')
     (hred : ∀ (A : Machine 3) (Dm : Machine), Admissible (univ w8) params impl (simMachine Dc) A →
       RedMachine Dc kb L (circParamsD Dc) impl χc χc χfl C A Dm) :
     AttributeHiding (univ w8) params impl :=
   attributeHiding_Dc hI hkb hflood_Dc εflDc_le_148 kb' C hC hkb' hard hred
 
 /-- **Attribute hiding from the registered assumption**, without the flooding hypothesis. -/
-theorem attributeHiding_Dc_registry' (hR : CircularRingLWE.decision.Holds) {impl : Impl sig}
+theorem attributeHiding_Dc_at_1155' (hR : PE.PointwiseHard (circularProblem (circParamsD Dc)) 1155) {impl : Impl sig}
     {kb : KeyBoxes Dc} {L : ℕ} (hI : ImplSpec Dc kb L impl χc χc χfl) (hkb : KbCover kb coverBound)
     (C : ℝ) (hC : 0 < C) (hkb' : 64 * ((2 : ℝ) ^ 128) ^ 2 * C ≤ (2 : ℝ) ^ 1155)
     (hred : ∀ (A : Machine 3) (Dm : Machine), Admissible (univ w8) params impl (simMachine Dc) A →
       RedMachine Dc kb L (circParamsD Dc) impl χc χc χfl C A Dm) :
     AttributeHiding (univ w8) params impl :=
-  attributeHiding_Dc_registry hR hI hkb hflood_Dc εflDc_le_148 C hC hkb' hred
+  attributeHiding_Dc_at_1155 hR hI hkb hflood_Dc εflDc_le_148 C hC hkb' hred
 
 end AdvancedEncryption.ExpLUT.Prog

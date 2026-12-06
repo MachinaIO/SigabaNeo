@@ -43,8 +43,7 @@ theorem spec_of_comps (hT : TapeDec.decMachineP.time ≤ 2 ^ 356)
     (hTc : compTimeP rc.cb ≤ 2 ^ 500)
     (hSsig : rc.cb.Ssig ≤ 2 ^ 125) (hLp : rc.cb.Lp ≤ 2 ^ 125) (hLk : rc.cb.Lk ≤ 2 ^ 125)
     (hLa : rc.cb.La ≤ 2 ^ 125) (hLc : rc.cb.Lc ≤ 2 ^ 125) :
-    Spec (BranchingProgram.primitive BranchingProgram.w8) registry
-      (submissionOf TapeDec.decMachineP decMachine_det Ncost) :=
+    ConcreteResult TapeDec.decMachineP decMachine_det Ncost :=
   spec_of_parts TapeDec.decMachineP decMachine_det Ncost TapeDec.decSpec_decMachineP rc
     (hC_of_bounds rc (const_le_Dc rc hR hSz hTc hSsig hLp hLk hLa hLc)) (cost_implX_le hT)
 
@@ -58,8 +57,7 @@ theorem spec_of_rawComps (rc : RawComps Dc kbDc predLen implX χfl) (hR : rc.R �
     (hTc : compTimeP rc.cb ≤ 2 ^ 500)
     (hSsig : rc.cb.Ssig ≤ 2 ^ 125) (hLp : rc.cb.Lp ≤ 2 ^ 125) (hLk : rc.cb.Lk ≤ 2 ^ 125)
     (hLa : rc.cb.La ≤ 2 ^ 125) (hLc : rc.cb.Lc ≤ 2 ^ 125) :
-    Spec (BranchingProgram.primitive BranchingProgram.w8) registry
-      (submissionOf TapeDec.decMachineP decMachine_det Ncost) :=
+    ConcreteResult TapeDec.decMachineP decMachine_det Ncost :=
   spec_of_comps TapeDec.time_decMachineP rc hR hSz hTc hSsig hLp hLk hLa hLc
 
 end AdvancedEncryption.ExpLUT.Sub

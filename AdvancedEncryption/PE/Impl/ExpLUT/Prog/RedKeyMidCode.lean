@@ -29,19 +29,20 @@ set_option linter.unusedSimpArgs false
 
 namespace AdvancedEncryption.ExpLUT.Prog.RedKeyMid
 
+variable [cfg : ReductionConfig]
+
+
 open SigabaNeo SigabaNeo.Encode SigabaNeo.Lattices SigabaNeo.Tape SigabaNeo.Tape.MVM Cslib
 open SigabaNeo.Lattices.Algo (encRM)
 open AdvancedEncryption.PE AdvancedEncryption.PE.BranchingProgram
 
-/-! ### Facts at `Dc` -/
+/-! ### Facts at `cfg.D` -/
 
-theorem hb_Dc : Dc.b = 22 := rfl
+theorem hb_Dc : cfg.D.b = 22 := cfg.address
 
-theorem hn_Dc : 2 ^ Dc.b ≤ Dc.q :=
-  calc 2 ^ Dc.b ≤ 2 ^ Params.Bk := Nat.pow_le_pow_right (by decide) (by rw [hb_Dc, Params.Bk_def]; omega)
-    _ ≤ Dc.q := hBk_Dc
+theorem hn_Dc : 2 ^ cfg.D.b ≤ cfg.D.q := cfg.address_mod
 
-theorem hbK_Dc : Dc.b < Dc.K := by rw [RedPubP.pDc_K, hb_Dc]; norm_num
+theorem hbK_Dc : cfg.D.b < cfg.D.K := cfg.address_bits
 
 /-! ### The blank register file -/
 
@@ -51,10 +52,10 @@ def wB : St := fun _ => []
 /-! ### M2: `A_F` by F3's preparation, from an msk with the zero trapdoor -/
 
 /-- The msk with the public key of `σ` and the zero trapdoor. -/
-noncomputable def mskZ (σ : RawSec Dc) : MSKt Dc := ⟨(redView Dc (rawF Dc σ)).1, 0⟩
+noncomputable def mskZ (σ : RawSec cfg.D) : MSKt cfg.D := ⟨(redView cfg.D (rawF cfg.D σ)).1, 0⟩
 
 /-- The length of the trapdoor's word. -/
-noncomputable def nT : ℕ := codecSize (matE Dc (Wb Dc) (Fin Dc.K))
+noncomputable def nT : ℕ := codecSize (matE cfg.D (Wb cfg.D) (Fin cfg.D.K))
 
 theorem matE_enc_zero_gen (D : Dims) : (matE D (Wb D) (Fin D.K)).enc 0 =
     List.replicate (codecSize (matE D (Wb D) (Fin D.K))) false := by
@@ -67,57 +68,57 @@ theorem matE_enc_zero_gen (D : Dims) : (matE D (Wb D) (Fin D.K)).enc 0 =
   simp only [Pi.zero_apply, encRM_zero, List.mem_replicate] at hb
   exact hb.2
 
-theorem matE_enc_zero : (matE Dc (Wb Dc) (Fin Dc.K)).enc 0 = List.replicate nT false :=
-  matE_enc_zero_gen Dc
+theorem matE_enc_zero : (matE cfg.D (Wb cfg.D) (Fin cfg.D.K)).enc 0 = List.replicate nT false :=
+  matE_enc_zero_gen cfg.D
 
 /-- **M2**: the msk word into `0`, then `keyPrepareC`. -/
 noncomputable def m2C : Code :=
-  .seq (natC 6 rB1 nT) (.seq (.cp 0 2) (.seq (.app 0 6) (keyPrepareC Dc)))
+  .seq (natC 6 rB1 nT) (.seq (.cp 0 2) (.seq (.app 0 6) (keyPrepareC cfg.D)))
 
-theorem wf_m2C : m2C.WFc := ⟨natC_wfc _ _ _, trivial, trivial, wf_keyPrepareC Dc⟩
+theorem wf_m2C : m2C.WFc := ⟨natC_wfc _ _ _, trivial, trivial, wf_keyPrepareC cfg.D⟩
 
 /-- The input of M2. -/
-noncomputable def m2Init (σ : RawSec Dc) (C : List Bool) : St :=
+noncomputable def m2Init (σ : RawSec cfg.D) (C : List Bool) : St :=
   Function.update (Function.update (Function.update wB 2 (mpkW σ)) rCs C) rB1 [false]
 
 /-- **M2**: `14` = the public-key word, `8` = `matL A_F`. -/
-theorem exec_m2C (σ : RawSec Dc) (C : List Bool) :
-    exec Dc.N Dc.K m2C (m2Init σ C) 14 = mpkW σ ∧
-    exec Dc.N Dc.K m2C (m2Init σ C) 8 = encL Dc.N Dc.K
-      (matL (keyPK (helperMap Dc) (redView Dc (rawF Dc σ)).1 (bpOf (progOf C)))) := by
+theorem exec_m2C (σ : RawSec cfg.D) (C : List Bool) :
+    exec cfg.D.N cfg.D.K m2C (m2Init σ C) 14 = mpkW σ ∧
+    exec cfg.D.N cfg.D.K m2C (m2Init σ C) 8 = encL cfg.D.N cfg.D.K
+      (matL (keyPK (helperMap cfg.D) (redView cfg.D (rawF cfg.D σ)).1 (bpOf (progOf C)))) := by
   have hb : m2Init σ C rB1 = [false] := by simp [m2Init]
-  have h1 : exec Dc.N Dc.K (natC 6 rB1 nT) (m2Init σ C) =
+  have h1 : exec cfg.D.N cfg.D.K (natC 6 rB1 nT) (m2Init σ C) =
       Function.update (m2Init σ C) 6 (List.replicate nT false) :=
     exec_natC 6 rB1 (by decide) nT _ hb
   rw [m2C, exec_seq, exec_seq, exec_seq, h1]
-  have h0 : exec Dc.N Dc.K (.app 0 6) (exec Dc.N Dc.K (.cp 0 2)
-      (Function.update (m2Init σ C) 6 (List.replicate nT false))) 0 = (mskEnc Dc).enc (mskZ σ) := by
+  have h0 : exec cfg.D.N cfg.D.K (.app 0 6) (exec cfg.D.N cfg.D.K (.cp 0 2)
+      (Function.update (m2Init σ C) 6 (List.replicate nT false))) 0 = (mskEnc cfg.D).enc (mskZ σ) := by
     rw [mskEnc_append]
     simp only [exec_app, exec_cp, Function.update_apply]
     simp only [mskZ]
     simp [m2Init, mpkW]
     exact matE_enc_zero.symm
-  have hC : exec Dc.N Dc.K (.app 0 6) (exec Dc.N Dc.K (.cp 0 2)
+  have hC : exec cfg.D.N cfg.D.K (.app 0 6) (exec cfg.D.N cfg.D.K (.cp 0 2)
       (Function.update (m2Init σ C) 6 (List.replicate nT false))) rCs = C := by
     simp only [exec_app, exec_cp, Function.update_apply]
     simp [m2Init]
-  obtain ⟨h14, h8, -⟩ := exec_keyPrepareC Dc hb_Dc hn_Dc (mskZ σ) C _ h0 hC
+  obtain ⟨h14, h8, -⟩ := exec_keyPrepareC cfg.D hb_Dc hn_Dc (mskZ σ) C _ h0 hC
   exact ⟨h14, h8⟩
 
 /-! ### M3: the contract of the packet code -/
 
 /-- The input of M3: `0` = the raw secret's word, `1` = `ctW`, `2` = `mpkW`, `rCs` = `C`. -/
-noncomputable def pkInit (σ : RawSec Dc) (C : List Bool) : St :=
-  Function.update (Function.update (Function.update (Function.update wB 0 ((rawEnc Dc).enc σ))
+noncomputable def pkInit (σ : RawSec cfg.D) (C : List Bool) : St :=
+  Function.update (Function.update (Function.update (Function.update wB 0 ((rawEnc cfg.D).enc σ))
     1 (ctW σ)) 2 (mpkW σ)) rCs C
 
 /-- **The contract of the packet code** (phase M3): from `pkInit σ C`, it establishes the input
 contract `SimKeyIn` of `simKeyC` for `mpk`, `ct` of `redView (rawF σ)`, `x = attrN`, the
 programming `progOf zr`. -/
 def PkOk (pk : Code) : Prop :=
-  ∀ (σ : RawSec Dc) (C : List Bool), ValidC C →
-    ∃ Cf, SimKeyIn Dc (redView Dc (rawF Dc σ)).1 C (redView Dc (rawF Dc σ)).2 (rawF Dc σ).1
-      (ExpLUT.progOf (rawF Dc σ).2.2.1) Cf (exec Dc.N Dc.K pk (pkInit σ C))
+  ∀ (σ : RawSec cfg.D) (C : List Bool), ValidC C →
+    ∃ Cf, SimKeyIn cfg.D (redView cfg.D (rawF cfg.D σ)).1 C (redView cfg.D (rawF cfg.D σ)).2 (rawF cfg.D σ).1
+      (ExpLUT.progOf (rawF cfg.D σ).2.2.1) Cf (exec cfg.D.N cfg.D.K pk (pkInit σ C))
 
 /-! ### M4: module 5's inputs -/
 
@@ -229,7 +230,7 @@ theorem setXOk_setXC (D : Dims) (mpk : MPKt D) (w : St) (hM : w 14 = (mpkEnc D).
 
 /-- `simKeyC` keeps the constants `setXC` reads. -/
 theorem simKeyC_keeps : ∀ r : Fin 64, (r = rTW ∨ r = rTb ∨ r = rOne ∨ r = rKc ∨ 57 ≤ r.val) →
-    (simKeyC Dc).writes r = false := by
+    (simKeyC cfg.D).writes r = false := by
   have h1 : ∀ r : Fin 64, (r = rTW ∨ r = rTb ∨ r = rOne ∨ r = rKc ∨ 57 ≤ r.val) →
       seLoopKC.writes r = false ∧ sePostC.writes r = false := by
     unfold seLoopKC sePostC seSlabC seLoadC seEvalC2 sePopsC sePopC seSplitC seRtC seNBC transC
@@ -240,28 +241,28 @@ theorem simKeyC_keeps : ∀ r : Fin 64, (r = rTW ∨ r = rTb ∨ r = rOne ∨ r 
   simp [simKeyC, Code.writes, (h1 r hr).1, sePostMC_writes _ r h13, (h1 r hr).2]
 
 /-- The state after M3 and `simKeyC`. -/
-noncomputable def w4Of (pk : Code) (σ : RawSec Dc) (C : List Bool) : St :=
-  exec Dc.N Dc.K (simKeyC Dc) (exec Dc.N Dc.K pk (pkInit σ C))
+noncomputable def w4Of (pk : Code) (σ : RawSec cfg.D) (C : List Bool) : St :=
+  exec cfg.D.N cfg.D.K (simKeyC cfg.D) (exec cfg.D.N cfg.D.K pk (pkInit σ C))
 
 /-- The state after `14 := mpkW`, `setXC`, `simXC`. -/
-noncomputable def w6Of (pk : Code) (σ : RawSec Dc) (C : List Bool) : St :=
-  exec Dc.N Dc.K simXC (exec Dc.N Dc.K (setXC Dc) (Function.update (w4Of pk σ C) 14 (mpkW σ)))
+noncomputable def w6Of (pk : Code) (σ : RawSec cfg.D) (C : List Bool) : St :=
+  exec cfg.D.N cfg.D.K simXC (exec cfg.D.N cfg.D.K (setXC cfg.D) (Function.update (w4Of pk σ C) 14 (mpkW σ)))
 
 /-- **The final register file**: `w6Of` with `8 := A`, `14 := mpkW`. -/
-noncomputable def wFin (pk : Code) (σ : RawSec Dc) (C A : List Bool) : St :=
+noncomputable def wFin (pk : Code) (σ : RawSec cfg.D) (C A : List Bool) : St :=
   Function.update (Function.update (w6Of pk σ C) 8 A) 14 (mpkW σ)
 
 /-- **The middle phases end ready for the back end** (register level). -/
-theorem ready_of_pk {pk : Code} (hpk : PkOk pk) (σ : RawSec Dc) (C : List Bool) (hC : ValidC C) :
-    RkMidReady (redView Dc (rawF Dc σ)).1 (bpOf (progOf C))
-      (simKey (helperMap Dc) (redView Dc (rawF Dc σ)).1 (bpOf (progOf C)) (redView Dc (rawF Dc σ)).2
-        (rawF Dc σ).1 (ExpLUT.progOf (rawF Dc σ).2.2.1))
-      (wFin pk σ C (encL Dc.N Dc.K
-        (matL (keyPK (helperMap Dc) (redView Dc (rawF Dc σ)).1 (bpOf (progOf C)))))) := by
+theorem ready_of_pk {pk : Code} (hpk : PkOk pk) (σ : RawSec cfg.D) (C : List Bool) (hC : ValidC C) :
+    RkMidReady (redView cfg.D (rawF cfg.D σ)).1 (bpOf (progOf C))
+      (simKey (helperMap cfg.D) (redView cfg.D (rawF cfg.D σ)).1 (bpOf (progOf C)) (redView cfg.D (rawF cfg.D σ)).2
+        (rawF cfg.D σ).1 (ExpLUT.progOf (rawF cfg.D σ).2.2.1))
+      (wFin pk σ C (encL cfg.D.N cfg.D.K
+        (matL (keyPK (helperMap cfg.D) (redView cfg.D (rawF cfg.D σ)).1 (bpOf (progOf C)))))) := by
   obtain ⟨Cf, hin⟩ := hpk σ C hC
-  set mpk := (redView Dc (rawF Dc σ)).1
-  set w3 := exec Dc.N Dc.K pk (pkInit σ C)
-  have hR := exec_simKeyC Dc hb_Dc hbK_Dc mpk C _ _ _ Cf w3 hin
+  set mpk := (redView cfg.D (rawF cfg.D σ)).1
+  set w3 := exec cfg.D.N cfg.D.K pk (pkInit σ C)
+  have hR := exec_simKeyC cfg.D hb_Dc hbK_Dc mpk C _ _ _ Cf w3 hin
   have keep : ∀ r : Fin 64, (r = rTW ∨ r = rTb ∨ r = rOne ∨ r = rKc ∨ 57 ≤ r.val) →
       Function.update (w4Of pk σ C) 14 (mpkW σ) r = w3 r := by
     intro r hr
@@ -269,12 +270,12 @@ theorem ready_of_pk {pk : Code} (hpk : PkOk pk) (σ : RawSec Dc) (C : List Bool)
       rcases hr with rfl | rfl | rfl | rfl | h <;> first | decide | (intro e; subst e; simp at h)
     rw [Function.update_of_ne h14, w4Of]
     exact exec_writes _ _ _ (simKeyC_keeps r hr)
-  have hX := setXOk_setXC Dc mpk (Function.update (w4Of pk σ C) 14 (mpkW σ)) (by simp [mpkW, mpk])
+  have hX := setXOk_setXC cfg.D mpk (Function.update (w4Of pk σ C) 14 (mpkW σ)) (by simp [mpkW, mpk])
     ((keep rTW (by decide)).trans hin.cst.tw) ((keep rTb (by decide)).trans hin.cst.tb)
     ((keep rOne (by decide)).trans hin.cst.one)
     (by rw [keep rKc (by decide)]; exact hin.cst.kc)
     (hin.cst.tm.of_writes fun q hq => keep q (Or.inr (Or.inr (Or.inr (Or.inr hq)))))
-  have hS := exec_simXC Dc mpk (keyPK (helperMap Dc) mpk (bpOf (progOf C))) _ _ hX.xin
+  have hS := exec_simXC cfg.D mpk (keyPK (helperMap cfg.D) mpk (bpOf (progOf C))) _ _ hX.xin
     (by rw [hX.rh, Function.update_of_ne (by decide)]; exact hR) hX.ts hX.one
   refine ⟨?_, ?_, ?_⟩
   · simp [wFin, mpkW, mpk]

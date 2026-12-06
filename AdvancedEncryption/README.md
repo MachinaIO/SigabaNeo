@@ -7,14 +7,63 @@ apart from the definitions to review.
 
 | Module | Primitive |
 | --- | --- |
-| `PE` (`PE.lean`) | predicate encryption, weakly attribute-hiding (ePrint 2017/795, Section 3.2), concrete: correctness `≥ 1 − 2^{-κ}`, attribute hiding `cost / advantage² ≥ 2^λ`; predicates are the implementation's (any representation, meaning given by its `Eval`), and must express the universe's required predicates; cost: steps of one `Setup`, `q_k` `KeyGen`, `q` `Enc` and `Dec`, plus each machine's description length |
-| `PE.BranchingProgram` (`PE/BranchingProgram.lean`) | predicate encryption for arbitrary branching programs: a 128-bit attribute read as `128 / s` symbols of `s` bits (the width `w` chosen by the submission), programs over 2^14 states (step `i` reads symbol `i`, `z₀ = 0`), authorized iff the last output bit is `0`; one-bit messages; `λ = κ = 128`, one run of each algorithm. The algorithms' inputs stay generic: an implementation proves that its predicates express every branching program |
+| `PE` (`PE.lean`) | predicate encryption, weakly attribute-hiding (ePrint 2017/795, Section 3.2), parameterized by a family and a target growth rate. Correctness at index n is `≥ 1 − 2^{-κ(n)}`. Attribute hiding bounds cost per squared advantage for every positive slack and all sufficiently large indices; predicates are the implementation's (any representation, meaning given by its `Eval`), and must express the universe's required predicates; cost: steps of one `Setup`, `q_k` `KeyGen`, `q` `Enc` and `Dec`, plus each machine's description length |
+| `PE.BranchingProgram` (`PE/BranchingProgram.lean`) | predicate encryption for arbitrary branching programs: a 128-bit attribute read as `128 / s` symbols of `s` bits (the width `w` chosen by the submission), programs over 2^14 states (step `i` reads symbol `i`, `z₀ = 0`), authorized iff the last output bit is `0`; one-bit messages. At family index n both the security and correctness parameters are n, with one run of each algorithm. The algorithms' inputs stay generic: an implementation proves that its predicates express every branching program |
 
 | Implementation | Contents |
 | --- | --- |
-| `PE.Impl.RingBTVW` (`PE/Impl/RingBTVW/`) | the ring variant of the BTVW17 §4.2 scheme (Ring-GSW and BGG+ under one secret, over `ℤ_q[X]/(X^N + 1)`, with fresh Ring-LWE samples for the attribute ciphertexts as in mxx's PE): algorithms, the laws of their coins, correctness (`scheme_correct`; `decrypt_correct_of_bounds`: correct when `4 · noiseBound + 2 < q`, the noise bounded by the errors and the key; `decryption_error_le`: with bounded errors and Gaussian keys, a decryption error has probability at most `3 · 2^{−m}`), and an exact reduction of attribute hiding to Ring-LWE (`attributeHiding`: the advantage is the sum of the Ring-LWE advantages of two distinguishers; they answer key queries from the ideal key law, without a trapdoor, so they are not yet efficient and do not yet give computational security). The key sampler `gaussKeySampler` draws keys from the discrete Gaussian on their coset. Predicates are wires of straight-line programs; `f̂` is a polynomial-size Boolean program compiled gate by gate (Lib `fhatSLP`). Not yet: its efficient trapdoor realization, and Turing machines for `Setup`, `Enc`, `KeyGen`, `Dec` |
-| `PE.Impl.RingBTVW` (`PE/Impl/RingBTVW/`, design in `DESIGN.md`, branching-program plan and status in `BP_PLAN.md`) | the ring BTVW17 §4.2 scheme with the paper's dual-use attribute ciphertexts `Ψᵢ = [B₀; c₀] Rᵢ + xᵢ G` and an efficient security reduction: correctness over `R_q` (`decrypt_correct_of_bounds`), keys by box rejection whose law does not depend on the trapdoor (`keyLaw_real_eq_sim`), and attribute hiding (`attributeHiding`) by the leftover hash lemma (hybrids 1, 6), noise flooding (hybrid 4) and two Ring-LWE reductions (hybrids 3, 5, the main one in normal form). Final result (`Submission.lean`): `spec_submission : Spec BranchingProgram.primitive registry submission` and `valid_submission`, from decision Ring-LWE alone at 965 bits (ring degree 2^34, `log₂ q = 2^26`, certified 1158), with cost `N = 2^677` (clocks Setup 2^371, KeyGen 2^629, Enc 2^452, Dec 2^629; description lengths 2^300, 2^615, 2^300, 2^676) |
+| `PE.Impl.RingBTVW` | Ring-BTVW branching-program predicate encryption with dual-use attribute ciphertexts and box-rejection keys. The growing family has all-index correctness, expressivity and attribute hiding conditional on the registered lattice premises. `Sub.valid_submission` checks the initial premise strengths. |
+| `PE.Impl.ExpLUT` | Branching-program PE with an expanded lookup table. The modulus bit width grows linearly and the ring degree quadratically with the security index. The family has proofs of correctness, expressivity and attribute hiding under the registered circular Ring-LWE premise. `Sub.valid_submission` checks that the initial strength covers the premise. |
 | `PE.Impl.Gates` (`PE/Impl/Gates/`) | predicates as NAND straight-line programs; for branching programs on 14-bit states and 8-bit symbols (`BP14`, the problem's `univ w8`) the mux-tree register program `bpRP` (`BPCircuit`: value `evalBool_bpPred`, depth ≤ 478, `633·2^21 − 266` instructions, < 222 slots, all proved without enumeration) and the program word (`BPWord`: `bpLen = 211·2^22`, `tablesOf`, `expressive_bp`) |
+
+Both submissions use the width-eight primitive with target `Growth.linearExponent`.
+Their registered premises have growth `(7, 1, 0)` for ExpLUT and `(8, 1, 0)` at each
+of the two RingBTVW hybrid sample counts. These are hardness assumptions.
+
+## Certified implementation costs
+
+Let T(n) be the sum of `Machine.cost` over Setup, Enc, KeyGen and Dec at family index n.
+Lean proves the following inequalities for every n, with a fixed constant C for each implementation.
+
+| Implementation | Pointwise bounds | Tight total | Lean proof |
+| --- | --- | --- | --- |
+| ExpLUT | (n + 1)¹⁸ ≤ T(n) ≤ C(n + 1)¹⁸ | Θ(n¹⁸) | [`Sub.total_cost_bounds` and `Sub.degree_eighteen_spec`](PE/Impl/ExpLUT/Submission.lean) |
+| RingBTVW | n⁵² ≤ T(n) ≤ C(n + 1)⁵² | Θ(n⁵²) | [`Sub.total_cost_bounds` and `Sub.degree_fifty_two_spec`](PE/Impl/RingBTVW/Submission.lean) |
+
+The ExpLUT KeyGen length guard has
+tight degree 14 and the RingBTVW KeyGen length guard has tight degree 32. Each guard gives
+a lower bound for the full public implementation. RingBTVW's public Setup, including
+the parameter header and the canonical transition table, costs Θ(n³²):
+`Family.public_setup_lower` and `Family.public_setup_degree` give both bounds up to constants.
+RingBTVW's public encryption costs Θ(n³⁸). The upper bound tracks the length of each tape.
+The lower bound counts the nested loops on the initialized tapes of the same machine
+(`Family.Encryption.tight_public_enc`). Key generation builds a unary template of length at least
+2n²². Its last doubling contributes at least n⁴⁴ to the public charge
+(`Family.honest_literal_lower`). The register evaluator writes a bundle of at least n²² cells.
+The final key sum scans it inside nested loops, charging at least n⁵² steps to each
+of KeyGen and Dec (`Family.Register.stream_sum_lower`). For the matching upper bound,
+`Family.Register.stream_charge` tracks the lengths of individual registers through
+both evaluation stages on the actual input tapes. The four public machines together cost
+Θ(n⁵²). `Sub.total_cost_bounds` proves the pointwise inequalities for every family index,
+and `Sub.degree_fifty_two_spec` certifies the corresponding submission.
+
+ExpLUT's public Setup costs Θ((n + 1)¹⁷).
+Its matrix multiplication scans the sampled trapdoor tape through nested loops whose
+counters are initialized by the actual family dimensions (`Asymptotic.public_setup_lower`).
+The encryption clock is O((n + 1)¹⁸) after charging the loader and all four phases on their
+initialized tape bounds (`Asymptotic.EncDegree.loaded_clock`, `Asymptotic.public_encryption_degree`).
+ExpLUT's public key generation, encryption and decryption have upper degrees 18, 18 and 17,
+respectively. The indexed trapdoor reads during KeyGen give the matching lower bound.
+The sum of all four charges is Θ((n + 1)¹⁸). `Sub.total_cost_bounds` gives the two inequalities
+for every index and `Sub.degree_eighteen_spec` certifies this rate for the public submission.
+At every size the public total is within a fixed factor of KeyGen alone (`PE.expLUT_key_comparison`).
+Together with the RingBTVW lower bound, these estimates
+prove that every fixed multiple of the ExpLUT charge is eventually smaller than the
+RingBTVW charge at the same primitive parameters (`PE.eventually_expLUT_lt_ringBTVW`).
+
+For each implementation,
+`Sub.spec_iff_tight_cost` characterizes certification at a proposed growth rate in terms of
+matching bounds on its charged cost. The rankings require this additional proof.
 
 The project requires the core at `..` and shares its packages (`packagesDir = "../.lake/packages"`),
 so build the core first:

@@ -1,4 +1,4 @@
-import PE.Impl.ExpLUT.Prog.RedKeyTNeg
+import PE.Impl.ExpLUT.Prog.RedKeyMFront
 /-!
 # Module 9: the key component with its scratch tapes cleared (`rkKeyPT`)
 
@@ -60,14 +60,16 @@ theorem wf_rkLeChkT : rkLeChkT.WF := ⟨wf_rkLeChk, trivial, trivial⟩
 
 theorem wf_rkEqChkT : rkEqChkT.WF := ⟨wf_rkEqChk, trivial, trivial⟩
 
+variable [cfg : ReductionConfig]
+
 /-- **Invalid predicate word**, the counter tape `2` cleared at the end. -/
 noncomputable def rkInvPT : XProg 247 := .seq rkInvP (.prog (clr 2))
 
 theorem wf_rkInvPT : rkInvPT.WF := ⟨wf_rkInvP, trivial⟩
 
-theorem law_rkInvPT (σ : RawSec Dc) (C x : List Bool) :
-    rkInvPT.law (Function.update (io2 (R := 245) ((rawEnc Dc).enc σ) C []) 2 x) =
-      PMF.pure (io2 (R := 245) ((skEnc Dc).enc ((redView Dc (rawF Dc σ)).1, 0)) [] []) := by
+theorem law_rkInvPT (σ : RawSec cfg.D) (C x : List Bool) :
+    rkInvPT.law (Function.update (io2 (R := 245) ((rawEnc cfg.D).enc σ) C []) 2 x) =
+      PMF.pure (io2 (R := 245) ((skEnc cfg.D).enc ((redView cfg.D (rawF cfg.D σ)).1, 0)) [] []) := by
   rw [rkInvPT, XProg.law_seq, law_rkInvP, PMF.pure_bind, lawP _ (CoinFree.prim' _), run_clear]
   congr 1
   funext t
@@ -84,9 +86,9 @@ noncomputable def rkKeyOfT (vP : XProg 247) : XProg 247 :=
 theorem wf_rkKeyOfT {vP : XProg 247} (hv : vP.WF) : (rkKeyOfT vP).WF :=
   ⟨wf_rkLeChkT, ⟨⟨trivial, wf_rkEqChkT⟩, ⟨trivial, hv⟩, wf_rkInvPT⟩, ⟨trivial, trivial, trivial⟩⟩
 
-theorem law_rkKeyOfT {vP : XProg 247} (hv : RkValidOk vP) (σ : RawSec Dc) (C : List Bool) :
-    (rkKeyOfT vP).law (io2 (R := 245) ((rawEnc Dc).enc σ) C []) =
-      (KGsim Dc kbDc predLen (rawF Dc σ) C).map fun sk => io2 (R := 245) sk [] [] := by
+theorem law_rkKeyOfT {vP : XProg 247} (hv : RkValidOk vP) (σ : RawSec cfg.D) (C : List Bool) :
+    (rkKeyOfT vP).law (io2 (R := 245) ((rawEnc cfg.D).enc σ) C []) =
+      (KGsim cfg.D cfg.box predLen (rawF cfg.D σ) C).map fun sk => io2 (R := 245) sk [] [] := by
   rw [rkKeyOfT, XProg.law_seq, lawP _ coinFree_rkLeChkT, run_rkLeChkT, PMF.pure_bind,
     law_ifBit247]
   simp only [Function.update_self, List.head?_cons, Option.some.injEq, decide_eq_true_eq]
@@ -112,9 +114,9 @@ theorem wf_rkKeyPT {mid : XProg 247} (hm : mid.WF) : (rkKeyPT mid).WF :=
   wf_rkKeyOfT (wf_rkValidP hm)
 
 /-- **`law_key`** of the fixed component, from the contract of the middle phases. -/
-theorem law_rkKeyPT {mid : XProg 247} (hm : RkMidOk mid) (σ : RawSec Dc) (C : List Bool) :
-    (rkKeyPT mid).law (io2 (R := 245) ((rawEnc Dc).enc σ) C []) =
-      (KGsim Dc kbDc predLen (rawF Dc σ) C).map fun sk => io2 (R := 245) sk [] [] :=
+theorem law_rkKeyPT {mid : XProg 247} (hm : RkMidOk mid) (σ : RawSec cfg.D) (C : List Bool) :
+    (rkKeyPT mid).law (io2 (R := 245) ((rawEnc cfg.D).enc σ) C []) =
+      (KGsim cfg.D cfg.box predLen (rawF cfg.D σ) C).map fun sk => io2 (R := 245) sk [] [] :=
   law_rkKeyOfT (rkValidOk_of_mid hm) σ C
 
 end AdvancedEncryption.ExpLUT.Prog.RedKeyT

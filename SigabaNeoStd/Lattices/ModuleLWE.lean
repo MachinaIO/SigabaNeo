@@ -11,22 +11,12 @@ Module-LWE over `R_q = Z_q[X]/(X^N + 1)` with an `m × rank` module matrix. The 
 `(A, A·s + e)` for a uniform `A`, a secret `s` and an error `e`; the random sample is a uniform
 pair. Pairs are encoded with cslib-frontier's `ModuleLWE.encodeSample`.
 
-## Concrete assumptions (`SigabaNeo.Trusted.Assumption`)
+## Registered problem families
 
-* `ModuleLWE.Params`: the ring degree `N`, the rank, the number of samples `m`, the modulus `q`,
-  and the laws of the error's and the secret's coefficients (`SecretDist`: uniform, `D_{Z,s}` with
-  `ρ_s(x) = exp(-π x²/s²)`, uniform on `{-B, …, B}`, or centered binomial), reduced mod `q`. The
-  parameters are fixed, so an attacker may depend on them.
-* `ModuleLWE.decision`: distinguish the real pair from a uniform pair.
-* `ModuleLWE.search`: find the secret from the real pair.
-* Both claim `ModuleLWE.H p` bits: `Estimator.estimatorBits` of the LWE view (dimension `N·rank`,
-  `N·m` samples), the floor of the cheapest attack of the lattice estimator in its default cost
-  model (`SigabaNeoStd.Lattices.Estimator`, `docs/LWE_HARDNESS.md`). `ModuleLWE.H_le` and
-  `ModuleLWE.H_tight` state that no modelled attack costs less than `2^{H p}` and that one costs
-  less than `2^{H p + 1}`. `N` must be a power of two (otherwise the claim is `0`).
-
-`HardAt ModuleLWE.decision p k` says that every attacker (an explicit multi-tape Turing machine)
-has `(steps + description length) / advantage² ≥ 2^k` at `p`.
+`ModuleLWE.decision` and `ModuleLWE.search` take a shape-indexed parameter schedule and
+a claimed growth in the intrinsic size index. Each index selects a concrete instance
+distribution. The numerical estimator for one parameter set is available independently
+in the standard library.
 
 ## Asymptotic form (cslib-frontier)
 
@@ -133,7 +123,7 @@ non-trivial modulus and non-degenerate laws. -/
 def Params.inDomain (p : Params) : Bool :=
   Hardness.isPow2 p.N && 1 ≤ p.rank && 1 ≤ p.m && 2 ≤ p.q && p.error.valid && p.secret.valid
 
-/-- **The security function**: the estimator's bits on the LWE view, on the domain. -/
+/-- The finite estimator output for a single parameter set. -/
 def H (p : Params) : ℕ := if p.inDomain then Estimator.estimatorBits (toEstimator p) else 0
 
 /-- No attack of the estimator, as formalized, costs less than `2^{H p}`. -/
@@ -151,17 +141,19 @@ theorem H_tight (p : Params) (hp : p.inDomain) (h : (Estimator.minCost Estimator
   simp only [H, hp, if_true]
   exact Estimator.estimatorBits_tight h
 
-/-- **Decision Module-LWE**: distinguish real pairs from uniform pairs, with `H p` bits. -/
-noncomputable def decision : Assumption where
-  Params := Params
-  problem p := .decision (realLaw p) (idealLaw p)
-  H := H
+/-- Register a family of decision problems with the strength schedule chosen by the registry. -/
+noncomputable def decision {Shape : Type} (params : Shape → ℕ → Params)
+    (strength : Shape → Growth) : Assumption where
+  Shape := Shape
+  problem θ n := .decision (realLaw (params θ n)) (idealLaw (params θ n))
+  H := strength
 
-/-- **Search Module-LWE**: find the secret of a real pair, with `H p` bits. -/
-noncomputable def search : Assumption where
-  Params := Params
-  problem p := .search (searchLaw p)
-  H := H
+/-- Register search problems for the same parameterization. -/
+noncomputable def search {Shape : Type} (params : Shape → ℕ → Params)
+    (strength : Shape → Growth) : Assumption where
+  Shape := Shape
+  problem θ n := .search (searchLaw (params θ n))
+  H := strength
 
 /-! ### Asymptotic form -/
 

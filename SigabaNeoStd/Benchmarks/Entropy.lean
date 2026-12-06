@@ -233,10 +233,10 @@ theorem gain_decision_swap (real ideal : PMF (List Bool)) (M : Machine) :
 
 /-- Attack tasks whose problems are a decision problem and its swap are the same problem. -/
 theorem AttackAdapter.sameAttack_of_swap {A : AttackAdapter} {x y : A.Task}
-    {real ideal : PMF (List Bool)} (hx : A.problem x = .decision real ideal)
-    (hy : A.problem y = .decision ideal real) : A.SameAttack x y := fun M => by
+    {real ideal : ℕ → PMF (List Bool)} (hx : ∀ n, A.problem x n = .decision (real n) (ideal n))
+    (hy : ∀ n, A.problem y n = .decision (ideal n) (real n)) : A.SameAttack x y := fun n M => by
   rw [hx, hy]
-  exact gain_decision_swap real ideal M
+  exact gain_decision_swap (real n) (ideal n) M
 
 /-! ### What earns no entropy (L10)
 
@@ -246,17 +246,18 @@ and attack tasks with the same problem are the same problem whatever their bound
 strengths. A generator that only varies such fields is not certified for any `h > 0`. -/
 
 theorem DesignAdapter.sameDesign_of_params_eq (A : DesignAdapter) {x y : A.Task}
-    (h : A.params x = A.params y) : A.SameDesign x y := fun I => by
+    (h : A.params x = A.params y) (ht : A.target x = A.target y) : A.SameDesign x y := fun I => by
   unfold DesignAdapter.SemanticAccept
-  rw [h]
+  rw [h, ht]
 
 theorem AttackAdapter.sameAttack_of_problem_eq (A : AttackAdapter) {x y : A.Task}
-    (h : A.problem x = A.problem y) : A.SameAttack x y := fun M => by rw [h]
+    (h : A.problem x = A.problem y) : A.SameAttack x y := fun n M => by rw [h]
 
 theorem DesignAdapter.not_certified_of_params_const (A : DesignAdapter) {L k h : ℕ}
     {gen : Fin L → Seed k → A.Task} (hh : 0 < h) (d : Fin L)
-    (hc : ∀ r s, A.params (gen d r) = A.params (gen d s)) : ¬ Certified A.family L k h gen :=
-  not_certified_of_sameProblem hh d fun r s => A.sameDesign_of_params_eq (hc r s)
+    (hc : ∀ r s, A.params (gen d r) = A.params (gen d s)) (ht : ∀ r s, A.target (gen d r) = A.target (gen d s)) :
+    ¬ Certified A.family L k h gen :=
+  not_certified_of_sameProblem hh d fun r s => A.sameDesign_of_params_eq (hc r s) (ht r s)
 
 theorem AttackAdapter.not_certified_of_problem_const (A : AttackAdapter) {L k h : ℕ}
     {gen : Fin L → Seed k → A.Task} (hh : 0 < h) (d : Fin L)

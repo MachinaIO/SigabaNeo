@@ -1,3 +1,4 @@
+import PE.Impl.ExpLUT.Prog.ReductionConfig
 import PE.Impl.ExpLUT.Prog.RedKeyMTail
 import PE.Impl.ExpLUT.Prog.RedPubPDc
 import SigabaNeoStd.Machines.Prog.LenEq
@@ -23,6 +24,9 @@ set_option linter.unusedSectionVars false
 set_option linter.unusedSimpArgs false
 
 namespace AdvancedEncryption.ExpLUT.Prog.RedKeyM
+
+variable [cfg : ReductionConfig]
+
 
 open SigabaNeo SigabaNeo.Encode SigabaNeo.Lattices SigabaNeo.Tape SigabaNeo.Tape.Prog
   SigabaNeo.Tape.XProg Cslib Cslib.Probability
@@ -154,24 +158,24 @@ def rkLongP : SigabaNeo.Tape.Prog 247 := clr 0 ⨾ clr 1 ⨾ clr 2
 
 /-- **Invalid predicate word**: `skEnc (mpk, 0)` — `pubP`, then `0^{|keyEnc|}` appended. -/
 noncomputable def rkInvP : XProg 247 :=
-  .seq (.prog (clr 1 ⨾ clr 2)) <| .seq (RedPubP.pubP Dc) <|
-  .seq (natP 1 2 (codecSize (keyEnc Dc))) (.prog (appT 0 1 2 3 ⨾ clr 1))
+  .seq (.prog (clr 1 ⨾ clr 2)) <| .seq (RedPubP.pubP cfg.D) <|
+  .seq (natP 1 2 (codecSize (keyEnc cfg.D))) (.prog (appT 0 1 2 3 ⨾ clr 1))
 
 theorem wf_rkInvP : rkInvP.WF :=
-  ⟨⟨trivial, trivial⟩, RedPubP.wf_pubP_Dc, wf_natP (by decide) _, wf_appT (by decide) (by decide),
+  ⟨⟨trivial, trivial⟩, RedPubP.wf_pubP, wf_natP (by decide) _, wf_appT (by decide) (by decide),
     trivial⟩
 
-theorem law_rkInvP (σ : RawSec Dc) (C x : List Bool) :
-    rkInvP.law (Function.update (io2 (R := 245) ((rawEnc Dc).enc σ) C []) 2 x) =
-      PMF.pure (io2 (R := 245) ((skEnc Dc).enc ((redView Dc (rawF Dc σ)).1, 0)) [] []) := by
+theorem law_rkInvP (σ : RawSec cfg.D) (C x : List Bool) :
+    rkInvP.law (Function.update (io2 (R := 245) ((rawEnc cfg.D).enc σ) C []) 2 x) =
+      PMF.pure (io2 (R := 245) ((skEnc cfg.D).enc ((redView cfg.D (rawF cfg.D σ)).1, 0)) [] []) := by
   rw [rkInvP, XProg.law_seq, lawP _ ((CoinFree.prim' _).seq' (CoinFree.prim' _)), run_seq,
-    run_clear, run_clear, io2_upd2_clr12, PMF.pure_bind, XProg.law_seq, RedPubP.law_pubP_Dc,
+    run_clear, run_clear, io2_upd2_clr12, PMF.pure_bind, XProg.law_seq, RedPubP.law_pubP cfg.degree cfg.spacious (by rw [cfg.address]; decide),
     PMF.pure_bind, XProg.law_seq, law_natP (by decide) _ _ (by simp [io2]), PMF.pure_bind,
     lawP _ ((coinFree_appT _ _ _ _).seq' (CoinFree.prim' _)), run_seq,
     run_appT (by decide) (by decide) (by decide), run_clear]
   congr 1
-  have hk : (skEnc Dc).enc ((redView Dc (rawF Dc σ)).1, 0) =
-      (mpkEnc Dc).enc (redView Dc (rawF Dc σ)).1 ++ (keyEnc Dc).enc 0 := rfl
+  have hk : (skEnc cfg.D).enc ((redView cfg.D (rawF cfg.D σ)).1, 0) =
+      (mpkEnc cfg.D).enc (redView cfg.D (rawF cfg.D σ)).1 ++ (keyEnc cfg.D).enc 0 := rfl
   rw [hk, keyEnc_zero]
   funext t
   by_cases h1 : t = 1
@@ -189,12 +193,12 @@ theorem law_rkInvP (σ : RawSec Dc) (C x : List Bool) :
 
 /-- **The contract of the valid branch.** -/
 def RkValidOk (vP : XProg 247) : Prop :=
-  ∀ (σ : RawSec Dc) (C : List Bool), ValidC C →
-    vP.law (io2 (R := 245) ((rawEnc Dc).enc σ) C []) =
-      (redKeyLaw (S := setting Dc) kbDc.Big kbDc.Small kbDc.hBig gadDec (helperMap Dc) wSt
-        (rawF Dc σ).2.1 (rawF Dc σ).1 (rawF Dc σ).2.2.1 (rawF Dc σ).2.2.2.1 (rawF Dc σ).2.2.2.2
+  ∀ (σ : RawSec cfg.D) (C : List Bool), ValidC C →
+    vP.law (io2 (R := 245) ((rawEnc cfg.D).enc σ) C []) =
+      (redKeyLaw (S := setting cfg.D) cfg.box.Big cfg.box.Small cfg.box.hBig gadDec (helperMap cfg.D) wSt
+        (rawF cfg.D σ).2.1 (rawF cfg.D σ).1 (rawF cfg.D σ).2.2.1 (rawF cfg.D σ).2.2.2.1 (rawF cfg.D σ).2.2.2.2
         (bpOf (progOf C))).map
-        fun o => io2 (R := 245) ((skEnc Dc).enc ((redView Dc (rawF Dc σ)).1, keyOfOutput o)) [] []
+        fun o => io2 (R := 245) ((skEnc cfg.D).enc ((redView cfg.D (rawF cfg.D σ)).1, keyOfOutput o)) [] []
 
 /-- **The key component from its valid branch.** -/
 noncomputable def rkKeyOf (vP : XProg 247) : XProg 247 :=
@@ -206,9 +210,9 @@ theorem wf_rkKeyOf {vP : XProg 247} (hv : vP.WF) : (rkKeyOf vP).WF :=
   ⟨wf_rkLeChk, ⟨⟨trivial, wf_rkEqChk⟩, ⟨trivial, hv⟩, wf_rkInvP⟩, ⟨trivial, trivial, trivial⟩⟩
 
 /-- **The law of the key component**, from the contract of its valid branch. -/
-theorem law_rkKeyOf {vP : XProg 247} (hv : RkValidOk vP) (σ : RawSec Dc) (C : List Bool) :
-    (rkKeyOf vP).law (io2 (R := 245) ((rawEnc Dc).enc σ) C []) =
-      (KGsim Dc kbDc predLen (rawF Dc σ) C).map fun sk => io2 (R := 245) sk [] [] := by
+theorem law_rkKeyOf {vP : XProg 247} (hv : RkValidOk vP) (σ : RawSec cfg.D) (C : List Bool) :
+    (rkKeyOf vP).law (io2 (R := 245) ((rawEnc cfg.D).enc σ) C []) =
+      (KGsim cfg.D cfg.box predLen (rawF cfg.D σ) C).map fun sk => io2 (R := 245) sk [] [] := by
   rw [rkKeyOf, XProg.law_seq, lawP _ coinFree_rkLeChk, run_rkLeChk, PMF.pure_bind, law_ifBit247]
   simp only [Function.update_self, List.head?_cons, Option.some.injEq, decide_eq_true_eq]
   unfold KGsim
@@ -265,24 +269,24 @@ theorem rk_map3 {α β γ δ : Type} (p : PMF α) (f : α → β) (g : β → γ
 /-- **The contract of the middle phases**: from the input, the MVM state `enc w` on tapes
 `0 … 104` (the others blank) with the public key, `A_F` and the rows of `X` in place. -/
 def RkMidOk (mid : XProg 247) : Prop :=
-  ∀ (σ : RawSec Dc) (C : List Bool), ValidC C → ∃ w : MVM.St,
-    mid.law (io2 (R := 245) ((rawEnc Dc).enc σ) C []) = PMF.pure (rkLift (MVM.enc Dc.N Dc.K w)) ∧
-    RkMidReady (redView Dc (rawF Dc σ)).1 (bpOf (progOf C))
-      (simKey (helperMap Dc) (redView Dc (rawF Dc σ)).1 (bpOf (progOf C)) (redView Dc (rawF Dc σ)).2
-        (rawF Dc σ).1 (ExpLUT.progOf (rawF Dc σ).2.2.1)) w
+  ∀ (σ : RawSec cfg.D) (C : List Bool), ValidC C → ∃ w : MVM.St,
+    mid.law (io2 (R := 245) ((rawEnc cfg.D).enc σ) C []) = PMF.pure (rkLift (MVM.enc cfg.D.N cfg.D.K w)) ∧
+    RkMidReady (redView cfg.D (rawF cfg.D σ)).1 (bpOf (progOf C))
+      (simKey (helperMap cfg.D) (redView cfg.D (rawF cfg.D σ)).1 (bpOf (progOf C)) (redView cfg.D (rawF cfg.D σ)).2
+        (rawF cfg.D σ).1 (ExpLUT.progOf (rawF cfg.D σ).2.2.1)) w
 
 /-- **The valid branch**: the middle phases, then the back end on tapes `0 … 104`. -/
 noncomputable def rkValidP (mid : XProg 247) : XProg 247 :=
-  .seq mid (.frame rkE (rkTailP Dc Bk rSmall))
+  .seq mid (.frame rkE (rkTailP cfg.D cfg.bits cfg.radius))
 
 theorem wf_rkValidP {mid : XProg 247} (hm : mid.WF) : (rkValidP mid).WF :=
-  ⟨hm, wf_rkTailP_Dc⟩
+  ⟨hm, wf_rkTailP cfg.D cfg.D.hK cfg.bits cfg.radius⟩
 
 theorem rkValidOk_of_mid {mid : XProg 247} (hm : RkMidOk mid) : RkValidOk (rkValidP mid) := by
   intro σ C hC
   obtain ⟨w, hlaw, hw⟩ := hm σ C hC
   rw [rkValidP, XProg.law_seq, hlaw, PMF.pure_bind, XProg.law_frame, rkLift_rkE,
-    law_rkTailP_Dc _ _ _ w hw]
+    cfg.tail_law _ _ _ w hw]
   exact rk_map3 _ _ _ _ _ fun o => embedF_rkLift_inputStore _ _
 
 /-! ### The key component -/
@@ -294,9 +298,9 @@ theorem wf_rkKeyP {mid : XProg 247} (hm : mid.WF) : (rkKeyP mid).WF :=
   wf_rkKeyOf (wf_rkValidP hm)
 
 /-- **`law_key` of the reduction's key component**, from the contract of the middle phases. -/
-theorem law_rkKeyP {mid : XProg 247} (hm : RkMidOk mid) (σ : RawSec Dc) (C : List Bool) :
-    (rkKeyP mid).law (io2 (R := 245) ((rawEnc Dc).enc σ) C []) =
-      (KGsim Dc kbDc predLen (rawF Dc σ) C).map fun sk => io2 (R := 245) sk [] [] :=
+theorem law_rkKeyP {mid : XProg 247} (hm : RkMidOk mid) (σ : RawSec cfg.D) (C : List Bool) :
+    (rkKeyP mid).law (io2 (R := 245) ((rawEnc cfg.D).enc σ) C []) =
+      (KGsim cfg.D cfg.box predLen (rawF cfg.D σ) C).map fun sk => io2 (R := 245) sk [] [] :=
   law_rkKeyOf (rkValidOk_of_mid hm) σ C
 
 end AdvancedEncryption.ExpLUT.Prog.RedKeyM

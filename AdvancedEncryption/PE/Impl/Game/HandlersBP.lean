@@ -33,6 +33,13 @@ theorem nA_bpCodes {Sig : Type} {nS : ℕ} (sig : Encode.FixedEnc Sig nS) : (bpC
 theorem nM_bpCodes {Sig : Type} {nS : ℕ} (sig : Encode.FixedEnc Sig nS) : (bpCodes sig).nM = 1 :=
   rfl
 
+/-- Length of the framed public parameter word along the branching-program family. -/
+theorem length_familyParamsWord_bp (n : ℕ) :
+    (paramsWord bpUniverse (familyParams n)).length = 4 * n + 3 := by
+  rw [paramsWord, encodeTuple, Turing.MultiTapeTM.length_encList]
+  simp [familyParams, bpUniverse, Turing.MultiTapeTM.encBits]
+  omega
+
 /-- The parameter word of `bpUniverse`: `515` bits (as for `PUniv`). -/
 theorem length_paramsWord_bp :
     (paramsWord bpUniverse AdvancedEncryption.PE.BranchingProgram.params).length = 515 := by

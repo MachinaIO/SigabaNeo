@@ -78,7 +78,7 @@ open AdvancedEncryption.ExpLUT.Params in
 /-- **Attribute hiding at the concrete parameters from raw components**: given the five component
 programs of the reduction (on the raw secret, with the decoder `decR Dc nDc`) whose constant
 satisfies `64 · 2^256 · const ≤ 2^1155`. -/
-theorem attributeHiding_Dc_raw (hR : CircularRingLWE.decision.Holds) {impl : Impl sig}
+theorem attributeHiding_Dc_raw (hR : PE.PointwiseHard (circularProblem (circParamsD Dc)) 1155) {impl : Impl sig}
     {kb : KeyBoxes Dc} {L : ℕ} (hI : ImplSpec Dc kb L impl χc χc χfl) (hkb : KbCover kb coverBound)
     (hL : predLen ≤ L) (rc : RawComps Dc kb L impl χfl)
     (hC : 64 * ((2 : ℝ) ^ 128) ^ 2 * ((rc.toRedComps nDc encLen_le_nDc).const : ℝ) ≤ (2 : ℝ) ^ 1155) :

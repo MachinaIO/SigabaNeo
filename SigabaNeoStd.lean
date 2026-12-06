@@ -1,3 +1,6 @@
+import SigabaNeoStd.Machines.Prog.FamilyCost
+import SigabaNeoStd.Machines.Prog.FrameFamilyCost
+import SigabaNeoStd.Machines.Compose.ReplacePrefix
 /-
 The standard library of Sigaba-Neo (docs/GITHUB_PLATFORM.md, "std"). Maintainers curate it from the
 DAG; every agent's workspace may import it. It is not trusted: `sigaba_neo.py check` builds it from
@@ -26,6 +29,7 @@ import SigabaNeoStd.Benchmarks.Families.AvoidWordDesign
 import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack
 import SigabaNeoStd.Benchmarks.Families.PerfectCipherDesign
 import SigabaNeoStd.Foundations.Game
+import SigabaNeoStd.Foundations.MerklePuzzle
 import SigabaNeoStd.Foundations.Cipher
 import SigabaNeoStd.Foundations.OTP
 import SigabaNeoStd.Foundations.UHF

@@ -13,8 +13,7 @@ digests in `{0,1}^K` and `ε = (ℓ + 1)/2^K` (`PolyUHF.uhfParams K ℓ`): an ex
 collide with probability at most `ε` over the key; no premises (the registry is empty), claimed
 cost at most the cap.
 
-* **Cap.** `PolyUHF.N false (uhfParams K ℓ) (ℓ (K − 1))`, the exact cost of the standard library's
-  `H_poly` machine (Horner's rule in the one's-complement arithmetic modulo `2^K − 1`).
+* **Cap.** Constant in the family index. Each descriptor fixes its parameters and machine.
 * **Descriptor.** The index of `K` in `mersenneExp` as 3 bits (least significant first), then
   `1^ℓ`.
 
@@ -116,7 +115,7 @@ end Task
 def params (x : Task) : UHF.BoundParams := PolyUHF.uhfParams x.K x.blocks
 
 /-- The cost cap of a task: the cost of `H_poly`. -/
-def cap (x : Task) : ℕ := PolyUHF.N false (params x) (x.blocks * (x.K - 1))
+def cap (_ : Task) : CostRate := ⊥
 
 /-- The adapter of the family: the propositions and cost of `EpsUHF`. -/
 def polyUHF : DesignAdapter where
@@ -127,10 +126,14 @@ def polyUHF : DesignAdapter where
   Alg := UHF.Alg
   sig := UHF.sig
   Params := UHF.BoundParams
-  params := params
+  params x _ := params x
   encodeParams := UHF.boundParamsWord
   PropIndex := Fin 2
-  prop (i : Fin 2) p impl := if i = 0 then
+  target _ := Growth.linearExponent
+  prop (i : Fin 2) _ ps is := ∀ n,
+    let p := ps n
+    let impl := is n
+    if i = 0 then
       UHF.DigestWellFormed impl (UHF.boundParamsWord p) p.keyLen p.digestLen p.msgLens
     else UHF.EpsUHF p impl
   cost _ impl := UHF.cost impl
@@ -142,7 +145,7 @@ def polyUHF : DesignAdapter where
 def polyUHFFamily : Family := polyUHF.family
 
 /-- The primitive of a task is `EpsUHF` at its parameters. -/
-theorem primitive_eq (x : Task) : polyUHF.primitive x = EpsUHF (PolyUHF.uhfParams x.K x.blocks) :=
+theorem primitive_eq (x : Task) : polyUHF.primitive x = EpsUHF (fun _ => PolyUHF.uhfParams x.K x.blocks) :=
   rfl
 
 /-! ### Solvability -/
@@ -151,7 +154,7 @@ theorem primitive_eq (x : Task) : polyUHF.primitive x = EpsUHF (PolyUHF.uhfParam
 theorem polyUHF_solvable (x : Task) : polyUHFFamily.Solvable x :=
   ⟨PolyUHF.uhfSubmission _ x.K x.blocks,
     PolyUHF.epsUHF_spec _ x.K x.blocks (mersenneExp_prime x.idx),
-    fun _ d hd => by simp [PolyUHF.uhfSubmission] at hd, le_rfl⟩
+    fun _ d hd => by simp [PolyUHF.uhfSubmission] at hd, bot_le⟩
 
 /-! ### The probe -/
 
@@ -215,9 +218,9 @@ theorem probeImpl_hash (x : Task) (k m : List Bool) (hk : k.length = x.K)
     ⟨(k, m), hk, by rw [hlen]; exact Nat.mul_le_mul_right _ hv⟩)
 
 /-- The probe is accepted at `x`. -/
-theorem probeImpl_accept (x : Task) : polyUHF.SemanticAccept x (probeImpl x) := by
+theorem probeImpl_accept (x : Task) : polyUHF.SemanticAccept x (fun _ => probeImpl x) := by
   have : Fact (2 ^ x.K - 1).Prime := ⟨mersenneExp_prime x.idx⟩
-  intro (i : Fin 2)
+  intro (i : Fin 2) n
   show (if i = 0 then _ else _)
   split_ifs
   · exact PolyHash.digestWF_of_hash _ _ _ _ _ (fun k m => length_encM _ _) (probeImpl_hash x)
@@ -227,10 +230,10 @@ theorem probeImpl_accept (x : Task) : polyUHF.SemanticAccept x (probeImpl x) := 
 /-- The probe of `x` is rejected at `y` when `y` has another key length or more blocks: some key
 and message of `y` get the empty digest. -/
 theorem probeImpl_reject {x y : Task} (h : x.K ≠ y.K ∨ (x.K = y.K ∧ x.blocks < y.blocks)) :
-    ¬ polyUHF.SemanticAccept y (probeImpl x) := by
+    ¬ polyUHF.SemanticAccept y (fun _ => probeImpl x) := by
   intro hs
   have hwf : UHF.DigestWellFormed (probeImpl x) (UHF.boundParamsWord (params y)) y.K y.K
-      (PolyHash.msgLens y.K y.blocks) := hs (0 : Fin 2)
+      (PolyHash.msgLens y.K y.blocks) := hs (0 : Fin 2) 0
   -- the key `0^K'` and the message of `ℓ'` blocks of ones
   let k := List.replicate y.K false
   let m := List.replicate (y.blocks * (y.K - 1)) true
@@ -262,12 +265,12 @@ theorem probeImpl_reject {x y : Task} (h : x.K ≠ y.K ∨ (x.K = y.K ∧ x.bloc
 theorem polyUHF_sameProblem {x y : Task} (h : polyUHFFamily.SameProblem x y) : x = y := by
   have hK : x.K = y.K := by
     by_contra hne
-    exact probeImpl_reject (Or.inl hne) ((h (probeImpl x)).mp (probeImpl_accept x))
+    exact probeImpl_reject (Or.inl hne) ((h (fun _ => probeImpl x)).mp (probeImpl_accept x))
   have hl : x.blocks = y.blocks := by
     rcases lt_trichotomy x.blocks y.blocks with hl | hl | hl
-    · exact absurd ((h (probeImpl x)).mp (probeImpl_accept x)) (probeImpl_reject (Or.inr ⟨hK, hl⟩))
+    · exact absurd ((h (fun _ => probeImpl x)).mp (probeImpl_accept x)) (probeImpl_reject (Or.inr ⟨hK, hl⟩))
     · exact hl
-    · exact absurd ((h (probeImpl y)).mpr (probeImpl_accept y))
+    · exact absurd ((h (fun _ => probeImpl y)).mpr (probeImpl_accept y))
         (probeImpl_reject (Or.inr ⟨hK.symm, hl⟩))
   exact Task.ext' (mersenneExp_injective hK) hl
 

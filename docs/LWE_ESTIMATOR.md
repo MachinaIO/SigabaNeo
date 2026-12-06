@@ -1,7 +1,7 @@
-# The security function of LWE: the lattice estimator, formalized
+# Pointwise LWE cost estimates
 
-`ModuleLWE.H`, `RingLWE.H` and `LWE.H` ([ASSUMPTIONS.md](ASSUMPTIONS.md)) are the number of bits
-the lattice assumptions claim. `H p` is the integer floor of the cheapest attack of the
+`ModuleLWE.H`, `RingLWE.H` and `LWE.H` ([ASSUMPTIONS.md](ASSUMPTIONS.md)) report numerical estimates for a single instance. A lattice assumption registers a separate
+asymptotic strength for each shape of parameter families. `H p` is the integer floor of the cheapest attack of the
 [lattice estimator](https://github.com/malb/lattice-estimator) on the LWE view of `p`. The attacks
 are formalized as computable Lean functions in `SigabaNeoStd/Lattices/Estimator/`, at revision
 `53da598` with its default models: the `RC.MATZOV` reduction cost, the GSA shape model, and
@@ -14,7 +14,7 @@ classical attackers.
 | `Estimator.floorBits_le`, `ModuleLWE.H_le` | for every formalized attack `a`, `H p ≤ ⌊log₂ cost_a(p)⌋`: no modelled attack refutes `H` |
 | `Estimator.floorBits_tight`, `ModuleLWE.H_tight` | on the domain, when some attack is finite, one attack has `log₂ cost_a(p) < H p + 1`: any larger claim is refuted by a modelled attack |
 
-Both hold for all parameters. They are statements about the cost models: `cost_a` is the
+The first bound holds for every applicable attack; the tightness theorem requires its stated domain and finiteness hypotheses. They are statements about the cost models: `cost_a` is the
 estimator's formula for the number of operations of attack `a`, evaluated in fixed point.
 
 ## What is not proved, and cannot be
@@ -36,9 +36,8 @@ which are false as stated or open:
 | Babai and MITM success probabilities [Wun19, SC19] | primal hybrid | heuristic models of the projected error |
 | Coded-BKW noise model [GJS15] | BKW | heuristic |
 
-These cannot be proved here. The last column records the evidence for each. The scope of `H` is
-therefore: the cheapest attack known to the estimator, in the estimator's model. Proven attacks
-(`Assumption.Attack`) lower `H` further through the harness.
+These hypotheses delimit the interpretation of each pointwise estimate. Only a proof of
+`Assumption.Attack θ T` can lower the registered growth for shape `θ` to `T`.
 
 ## Configuration: the scan range and the all-infinite case
 

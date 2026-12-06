@@ -9,7 +9,7 @@ once. It exercises the design side of the certified-generator gate.
 A task is a word `w` (`Fixture.Word`). The primitive has one deterministic algorithm `Out` with no
 input variables and one output variable; it receives `w` as its parameters. Its one proposition:
 the algorithm never outputs `w` (the probability of the output tuple `[w]` is `0`). The cost is
-the cost of the machine (steps plus description); the cap is `avoidDesignCap = 64`. The registry is
+the cost of the machine (steps plus description); the cap is the degree-one growth bound. The registry is
 empty: no premises.
 
 * `avoidDesign_solvable`: a task with a nonempty word is solved by `haltMachine` (output: the
@@ -34,7 +34,7 @@ def emptyRegistry : Registry := Registry.of (Empty.elim : Empty → Assumption)
 def emptyStrength : emptyRegistry.Strength := fun n => n.elim
 
 /-- The cost cap of every task. -/
-def avoidDesignCap : ℕ := 64
+def avoidDesignCap := Growth.polynomial 1 (by decide)
 
 /-- The adapter of the family. -/
 def avoidDesign : DesignAdapter where
@@ -45,10 +45,11 @@ def avoidDesign : DesignAdapter where
   Alg := Unit
   sig := avoidSig
   Params := List Bool
-  params x := x.bits
+  params x _ := x.bits
   encodeParams := id
   PropIndex := Unit
-  prop := avoidProp
+  target _ := Growth.linearExponent
+  prop i _ p I := ∀ n, avoidProp i (p n) (I n)
   cost _ I := (I.machine ()).cost
   registry := emptyRegistry
   strength := emptyStrength
@@ -64,17 +65,16 @@ noncomputable def haltImpl : Impl avoidSig :=
 theorem haltImpl_run (pw : List Bool) : haltImpl.run () pw [] = PMF.pure [[]] := by
   rw [Impl.run_of_pure haltImpl () rfl pw [] [] (haltMachine_run _), decodeTuple_one_nil]
 
-/-- Every task with a nonempty word is solved by `haltMachine`, at the claimed cost `30`. -/
+/-- Every task with a nonempty word is solved by `haltMachine`, by the constant family of cost `30`. -/
 theorem avoidDesign_solvable {x : Word} (hx : x.bits ≠ []) : avoidDesignFamily.Solvable x := by
-  refine ⟨⟨haltImpl, fun _ => [], 30⟩, ⟨fun i _ => ?_, ?_⟩, fun _ d hd => by simp at hd, ?_⟩
-  · show haltImpl.run () x.bits [] [x.bits] = 0
+  refine ⟨⟨fun _ => haltImpl, fun _ => [], ⊥⟩, ⟨fun i _ => ?_, ?_⟩, fun _ d hd => by simp at hd, ?_⟩
+  · intro n
+    show haltImpl.run () x.bits [] [x.bits] = 0
     rw [haltImpl_run, PMF.pure_apply_of_ne]
     intro h
     exact hx (List.cons.inj h).1
-  · show haltMachine.cost ≤ 30
-    rw [haltMachine_cost]
-  · show 30 ≤ 64
-    norm_num
+  · exact CostRate.constant haltMachine.cost haltMachine.one_le_cost
+  · exact bot_le
 
 /-- Two tasks are the same problem only if their words are equal. -/
 theorem avoidDesign_sameProblem {x y : Word} (h : avoidDesignFamily.SameProblem x y) : x = y := by
@@ -83,16 +83,16 @@ theorem avoidDesign_sameProblem {x y : Word} (h : avoidDesignFamily.SameProblem 
   have hrun (pw : List Bool) : I.run () pw [] = PMF.pure [x.bits] := by
     rw [Impl.run_of_pure I () rfl pw [] _ (hM _)]
     exact congrArg PMF.pure (decodeTuple_encodeTuple [x.bits])
-  have hx : ¬ avoidDesign.SemanticAccept x I := fun hs => by
-    have := hs ()
+  have hx : ¬ avoidDesign.SemanticAccept x (fun _ => I) := fun hs => by
+    have := hs () 0
     change I.run () x.bits [] [x.bits] = 0 at this
     rw [hrun, PMF.pure_apply_self] at this
     exact one_ne_zero this
-  have hy : ¬ avoidDesign.SemanticAccept y I := fun hs => hx ((h I).mpr hs)
+  have hy : ¬ avoidDesign.SemanticAccept y (fun _ => I) := fun hs => hx ((h (fun _ => I)).mpr hs)
   apply Word.ext'
   by_contra hne
   apply hy
-  intro i
+  intro i n
   change I.run () y.bits [] [y.bits] = 0
   rw [hrun, PMF.pure_apply_of_ne]
   intro he

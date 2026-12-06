@@ -22,8 +22,7 @@ noncomputable abbrev midK : XProg 247 := RedKeyMid.mid (RedKeyMid.pkOf RedKeyPkt
 theorem spec_of_costs (a : Fin 105 → ℕ) (hb : RedKeyT.RkMidBound midK a) (Lt Tt : ℕ)
     (ht : RedKeyT.RkTailCert a Lt Tt) (hLt : Lt ≤ 2 ^ 125) (hTt : Tt ≤ 2 ^ 449)
     (hsm : midK.size ≤ 2 ^ 190) (hst : (rkTailP Dc Bk rSmall).size ≤ 2 ^ 195) :
-    Spec (BranchingProgram.primitive BranchingProgram.w8) registry
-      (submissionOf TapeDec.decMachineP decMachine_det Ncost) :=
+    ConcreteResult TapeDec.decMachineP decMachine_det Ncost :=
   spec_of_keyComp (RedKeyT.keyCompOfT midK (RedKeyMid.wf_mid RedKeyPkt.wf_pkOf_pkt) RedKeyPkt.rkMidOk_pkt a hb Lt Tt
     ht hLt hTt hsm hst)
 

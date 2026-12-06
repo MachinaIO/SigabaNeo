@@ -281,22 +281,28 @@ def RedMachine (p : CircularRingLWE.Params) (impl : Impl sig) (χs χ χfl : PMF
 
 variable {D kb L}
 
+/-- The concrete decision experiment used by the reduction. -/
+noncomputable def circularProblem (p : CircularRingLWE.Params) : Problem :=
+  .decision (CircularRingLWE.realLaw p) (CircularRingLWE.idealLaw p)
+
 /-- **Attribute hiding of the implementation from circular Ring-LWE**, given the reduction machines.
 -/
-theorem attributeHiding_of_reduction [Nonempty (Wb D)] {impl : Impl sig} {χs χ χfl : PMF (Rg D)}
+theorem hiding_bound_of_reduction (bits : ℕ) [Nonempty (Wb D)] {impl : Impl sig} {χs χ χfl : PMF (Rg D)}
     (hI : ImplSpec D kb L impl χs χ χfl) (hcovR : RealCovW D kb) (hcovS : SimCovW D kb)
     (hb : 22 ≤ D.b) {Sim : Machine} (hSim : SimSpec D Sim) {εfl : ℝ≥0∞}
     (hflood : ∀ eb ∈ (iidLaw χ (BCol (Wb D) (setting D).τ)).support,
       ∀ zr : PrI (setting D) Pos → Wb D → Bool,
         CloseTo ((floodLaw (setting D) Pos χfl).map (· + floodShift eb zr))
           (floodLaw (setting D) Pos χfl) εfl)
-    (hS : statW D εfl ≠ ⊤) (hstat : 4 * (2 : ℝ) ^ 128 * (statW D εfl).toReal ^ 2 ≤ 1)
+    (hS : statW D εfl ≠ ⊤) (hstat : 4 * (2 : ℝ) ^ bits * (statW D εfl).toReal ^ 2 ≤ 1)
     (p : CircularRingLWE.Params) (kb' : ℕ) (C : ℝ) (hC : 0 < C)
-    (hkb : 64 * ((2 : ℝ) ^ 128) ^ 2 * C ≤ (2 : ℝ) ^ kb')
-    (hard : CircularRingLWE.decision.HardAt p kb')
+    (hkb : 64 * ((2 : ℝ) ^ bits) ^ 2 * C ≤ (2 : ℝ) ^ kb')
+    (hard : PE.PointwiseHard (circularProblem p) kb')
     (hred : ∀ (A : Machine 3) (Dm : Machine), Admissible (univ w8) params impl Sim A →
       RedMachine D kb L p impl χs χ χfl C A Dm) :
-    AttributeHiding (univ w8) params impl := by
+    ∃ S : Machine, ∀ A : Machine 3, Admissible (univ w8) params impl S A → ∀ Dm : Machine,
+      (2 : ℝ)^bits * (Problem.decision ((PE.real (univ w8) params impl A).map view)
+        ((PE.ideal (univ w8) params impl S A).map view)).gain Dm ≤ ((A.cost + Dm.cost : ℕ) : ℝ) := by
   refine ⟨Sim, fun A hadm Dm => ?_⟩
   obtain ⟨R, hr, hu, hcost⟩ := hred A Dm hadm
   have hadv := advantage_le hI hcovR hcovS hb hSim hflood hS A Dm hadm
@@ -319,10 +325,27 @@ theorem attributeHiding_of_reduction [Nonempty (Wb D)] {impl : Impl sig} {χs χ
     (hard R).trans hcost
   have h0 : (2 : ℝ) ^ kb' * (0 : ℝ) ^ 2 ≤ C * ((A.cost + Dm.cost : ℕ) : ℝ) ^ 2 := by
     rw [sq, mul_zero, mul_zero]; positivity
-  have := quad_loss ((2 : ℝ) ^ 128) ((2 : ℝ) ^ kb') C ((A.cost + Dm.cost : ℕ) : ℝ)
+  have := quad_loss ((2 : ℝ) ^ bits) ((2 : ℝ) ^ kb') C ((A.cost + Dm.cost : ℕ) : ℝ)
     (statW D εfl).toReal _ 0 0 g (by positivity) hkb hC ha hstat ENNReal.toReal_nonneg
     hR h0 h0 (by simp only [abs_zero, add_zero]; exact hadv) hg1
-  show (2 : ℝ) ^ params.secBits * g ^ 2 ≤ _
+  show (2 : ℝ) ^ bits * g ^ 2 ≤ _
   exact_mod_cast this
+
+/-- The numerical certificate at the fixed internal security target. -/
+theorem attributeHiding_of_reduction [Nonempty (Wb D)] {impl : Impl sig} {χs χ χfl : PMF (Rg D)}
+    (hI : ImplSpec D kb L impl χs χ χfl) (hcovR : RealCovW D kb) (hcovS : SimCovW D kb)
+    (hb : 22 ≤ D.b) {Sim : Machine} (hSim : SimSpec D Sim) {εfl : ℝ≥0∞}
+    (hflood : ∀ eb ∈ (iidLaw χ (BCol (Wb D) (setting D).τ)).support,
+      ∀ zr : PrI (setting D) Pos → Wb D → Bool,
+        CloseTo ((floodLaw (setting D) Pos χfl).map (· + floodShift eb zr))
+          (floodLaw (setting D) Pos χfl) εfl)
+    (hS : statW D εfl ≠ ⊤) (hstat : 4 * (2 : ℝ) ^ 128 * (statW D εfl).toReal ^ 2 ≤ 1)
+    (p : CircularRingLWE.Params) (kb' : ℕ) (C : ℝ) (hC : 0 < C)
+    (hkb : 64 * ((2 : ℝ) ^ 128) ^ 2 * C ≤ (2 : ℝ) ^ kb')
+    (hard : PE.PointwiseHard (circularProblem p) kb')
+    (hred : ∀ (A : Machine 3) (Dm : Machine), Admissible (univ w8) params impl Sim A →
+      RedMachine D kb L p impl χs χ χfl C A Dm) :
+    AttributeHiding (univ w8) params impl :=
+  hiding_bound_of_reduction 128 hI hcovR hcovS hb hSim hflood hS hstat p kb' C hC hkb hard hred
 
 end AdvancedEncryption.ExpLUT.Prog

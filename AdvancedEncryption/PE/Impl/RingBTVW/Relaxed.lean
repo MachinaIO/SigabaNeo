@@ -19,9 +19,11 @@ namespace AdvancedEncryption.RingBTVW.Relaxed
 
 open SigabaNeo Cslib AdvancedEncryption.PE AdvancedEncryption.PE.BranchingProgram
 
+variable {p : Params}
+
 /-- Correctness for `univ w8` is correctness for `bpUniverse`. -/
 theorem correct_iff (impl : Impl sig) :
-    Correct (univ w8) params impl ↔ Correct bpUniverse params impl := Iff.rfl
+    Correct (univ w8) p impl ↔ Correct bpUniverse p impl := Iff.rfl
 
 /-- A state of the experiment for `univ w8` as one for `bpUniverse` (the same fields). -/
 def gsMap (s : GameState (univ w8)) : GameState bpUniverse :=
@@ -30,8 +32,8 @@ def gsMap (s : GameState (univ w8)) : GameState bpUniverse :=
 theorem oracle_gsMap (impl : Impl sig)
     (ch : List Bool → (univ w8).Attr → (univ w8).Msg → PMF (List Bool))
     (q : Fin 3 × List Bool) (s : GameState (univ w8)) :
-    (oracle params impl ch q s).map (fun r => (r.1, gsMap r.2)) =
-      oracle (U := bpUniverse) params impl ch q (gsMap s) := by
+    (oracle p impl ch q s).map (fun r => (r.1, gsMap r.2)) =
+      oracle (U := bpUniverse) p impl ch q (gsMap s) := by
   rcases s with ⟨attr, mpk, msk, msg, bad⟩
   by_cases hq : q.1 = selectOp
   · rcases attr with _ | x
@@ -52,29 +54,29 @@ theorem oracle_gsMap (impl : Impl sig)
 
 theorem game_gsMap (impl : Impl sig)
     (ch : List Bool → (univ w8).Attr → (univ w8).Msg → PMF (List Bool)) (A : Machine 3) :
-    (game params impl ch A).map (fun r => (r.1, gsMap r.2)) =
-      game (U := bpUniverse) params impl ch A := by
+    (game p impl ch A).map (fun r => (r.1, gsMap r.2)) =
+      game (U := bpUniverse) p impl ch A := by
   unfold game Machine.runWith
-  exact ProbOracleComp.runWith_map_state _ _ gsMap (oracle_gsMap impl ch) _ {}
+  exact ProbOracleComp.runWith_map_state _ _ gsMap (oracle_gsMap (p := p) impl ch) _ {}
 
 theorem real_gsMap (impl : Impl sig) (A : Machine 3) :
-    (real (univ w8) params impl A).map (fun r => (r.1, gsMap r.2)) =
-      real bpUniverse params impl A := game_gsMap impl _ A
+    (real (univ w8) p impl A).map (fun r => (r.1, gsMap r.2)) =
+      real bpUniverse p impl A  := game_gsMap (p := p) impl _ A
 
 theorem ideal_gsMap (impl : Impl sig) (Sim : Machine) (A : Machine 3) :
-    (ideal (univ w8) params impl Sim A).map (fun r => (r.1, gsMap r.2)) =
-      ideal bpUniverse params impl Sim A := game_gsMap impl _ A
+    (ideal (univ w8) p impl Sim A).map (fun r => (r.1, gsMap r.2)) =
+      ideal bpUniverse p impl Sim A  := game_gsMap (p := p) impl _ A
 
 theorem view_real (impl : Impl sig) (A : Machine 3) :
-    (real (univ w8) params impl A).map view = (real bpUniverse params impl A).map view := by
+    (real (univ w8) p impl A).map view = (real bpUniverse p impl A).map view := by
   rw [← real_gsMap, PMF.map_comp]; rfl
 
 theorem view_ideal (impl : Impl sig) (Sim : Machine) (A : Machine 3) :
-    (ideal (univ w8) params impl Sim A).map view = (ideal bpUniverse params impl Sim A).map view := by
+    (ideal (univ w8) p impl Sim A).map view = (ideal bpUniverse p impl Sim A).map view := by
   rw [← ideal_gsMap, PMF.map_comp]; rfl
 
 theorem admissible_iff (impl : Impl sig) (Sim : Machine) (A : Machine 3) :
-    Admissible (univ w8) params impl Sim A ↔ Admissible bpUniverse params impl Sim A := by
+    Admissible (univ w8) p impl Sim A ↔ Admissible bpUniverse p impl Sim A := by
   unfold Admissible
   rw [← real_gsMap, ← ideal_gsMap]
   simp only [PMF.support_map, Set.mem_image, forall_exists_index, and_imp,
@@ -83,7 +85,7 @@ theorem admissible_iff (impl : Impl sig) (Sim : Machine) (A : Machine 3) :
 
 /-- Attribute hiding for `univ w8` is attribute hiding for `bpUniverse`. -/
 theorem attributeHiding_iff (impl : Impl sig) :
-    AttributeHiding (univ w8) params impl ↔ AttributeHiding bpUniverse params impl := by
+    AttributeHiding (univ w8) p impl ↔ AttributeHiding bpUniverse p impl  := by
   unfold AttributeHiding
   simp only [admissible_iff, view_real, view_ideal]
 
@@ -95,13 +97,13 @@ def ofProgram (F : Program w8) : BP where
 theorem output_ofProgram (F : Program w8) (x : Attr) : output (ofProgram F) x = F.output x := rfl
 
 /-- Expressiveness for `bpUniverse` gives expressiveness for `univ w8`. -/
-theorem expressive_of {impl : Impl sig} (h : Expressive bpUniverse params impl) :
-    Expressive (univ w8) params impl := by
+theorem expressive_of {impl : Impl sig} (h : Expressive bpUniverse p impl) :
+    Expressive (univ w8) p impl := by
   intro (F : Program w8)
   obtain ⟨C, hC⟩ := h (ofProgram F)
   refine ⟨C, fun x => ?_⟩
   have := hC x
-  show Authorized params impl C x ↔ F.output x = false
+  show Authorized p impl C x ↔ F.output x = false
   rw [← output_ofProgram F x]
   exact this
 

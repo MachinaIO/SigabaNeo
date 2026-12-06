@@ -7,8 +7,8 @@ import SigabaNeo.Trusted.Primitive
 Predicate encryption as a Sigaba Neo primitive (`SigabaNeo.Trusted.Primitive`), independent of any
 implementation. It follows Section 3.2 of Brakerski–Tsabary–Vaikuntanathan–Wee, *Private
 Constrained PRFs (and more) from LWE* (ePrint 2017/795), made concrete in the way of the Sigaba
-Neo concept: "`1 − negl(λ)`" becomes `1 − 2^{-κ}` and "every PPT adversary has negligible
-advantage" becomes "every explicit adversary has `cost / advantage² ≥ 2^λ`".
+Neo model. Correctness uses the pointwise failure bound `2^{-κ}`; attribute hiding gives
+a lower growth bound on cost per squared distinguishing advantage across the parameter family.
 
 **Universes.** A `Universe` is the paper's attribute universe `X` and message space `M`, with the
 encodings of their elements as bit strings, the predicates the scheme must support (`Req`, each a
@@ -44,8 +44,8 @@ implementation's own. `Dec` outputs `⊥` by outputting a word that encodes no m
 
 1. `Correct`: for every `x`, every `C` authorized for `x` and every `μ`,
    `Pr[Dec(sk_C, C, Enc(mpk, x, μ)) = μ] ≥ 1 − 2^{-κ}` over the coins of `Setup`, `KeyGen`, `Enc`.
-2. `AttributeHiding` (Definition 3.3, weak attribute hiding): there is a simulator `Sim` (an
-   explicit machine) such that for every admissible adversary `Adv` and every distinguisher `D`,
+2. `FamilyAttributeHiding` (Definition 3.3) uses a simulator family and the fixed growth
+   target. Its pointwise sufficient condition `AttributeHiding` has an explicit simulator such that for every admissible adversary `Adv` and every distinguisher `D`,
    `(cost Adv + cost D) / advantage² ≥ 2^λ`, where the advantage is that of `D` between the
    outputs `(x, μ, α)` of `exp^real` and `exp^ideal`.
 3. `Expressive`: every required predicate `r` is some `C`: `C` is authorized for exactly the `x`
@@ -299,20 +299,85 @@ def cost (p : Params) (impl : Impl sig) : ℕ :=
     ((impl.machine .setup).descLen + (impl.machine .keyGen).descLen +
       (impl.machine .enc).descLen + (impl.machine .dec).descLen)
 
+/-- Finite inequality used inside the reductions at a single index. -/
+def PointwiseHard (P : Problem) (bits : ℕ) : Prop :=
+  ∀ A : Machine, (2 : ℝ)^bits * P.gain A ≤ A.cost
+
+theorem PointwiseHard.mono {P : Problem} {b k : ℕ} (h : PointwiseHard P k) (hle : b ≤ k) :
+    PointwiseHard P b := fun A => (mul_le_mul_of_nonneg_right
+      (pow_le_pow_right₀ (by norm_num : (1:ℝ) ≤ 2) hle) (P.gain_nonneg A)).trans (h A)
+
+/-- An asymptotic premise gives an exact finite reduction budget eventually.
+The coefficient of the requested linear bit budget must leave room in the premise. -/
+theorem eventually_pointwiseHard {P : ℕ → Problem} {u : Growth} (h : Hard P u)
+    (b : ℕ) (hb : 0 < b)
+    (hs : (⟨b, 1, 0, by exact_mod_cast hb, Or.inl (by decide)⟩ : Growth) < u) :
+    ∀ᶠ n in Filter.atTop, PointwiseHard (P n) (b*n) := by
+  have hh := HardGame.eventually_bound_of_lt h hs (fun n A => (P n).gain_nonneg A)
+  filter_upwards [hh] with n hn
+  intro A
+  simpa only [Growth.bound, Growth.scale, Rat.cast_natCast, Rat.cast_one, Rat.cast_zero,
+    Real.rpow_one, Real.rpow_zero, mul_one, add_zero, ← Nat.cast_mul, Real.rpow_natCast] using hn A
+
+/-- The numerical budget in a quadratic reduction with subexponential overhead:
+four bits of assumption strength per index cover the squared target and the factor 64. -/
+theorem eventually_quad_budget {C : ℕ → ℕ} {t : Growth} (h : CostLe C t)
+    (hlt : t < Growth.linearExponent) :
+    ∀ᶠ n : ℕ in Filter.atTop, 64 * ((2 : ℝ)^n)^2 * C n ≤ 2^(4*n) := by
+  filter_upwards [h.eventually_bound_of_lt hlt, Filter.eventually_ge_atTop 6] with n hc hn
+  have hc' : (C n : ℝ) ≤ 2^n := by simpa [Growth.linearExponent, Growth.bound, Growth.scale] using hc
+  have h64 : (64 : ℝ) ≤ 2^n :=
+    (by norm_num : (64:ℝ) ≤ 2^6).trans (pow_le_pow_right₀ (by norm_num) hn)
+  calc
+    64 * ((2 : ℝ)^n)^2 * C n ≤ 2^n * ((2:ℝ)^n)^2 * 2^n := by gcongr
+    _ = 2^(4*n) := by rw [Nat.mul_comm 4, pow_mul]; ring
+
+/-- Weak attribute hiding along the public parameter schedule. The simulator family is
+chosen before the slack and the admissible adversaries. -/
+def FamilyAttributeHiding (p : ℕ → Params) (target : Growth) (I : ℕ → Impl sig) : Prop :=
+  ∃ sim : ℕ → Machine, ∀ ε : ℝ, 0 < ε → ∀ᶠ n in Filter.atTop,
+    ∀ A : Machine 3, Admissible U (p n) (I n) (sim n) A → ∀ D : Machine,
+      target.bound (-ε) n *
+        (Problem.decision ((real U (p n) (I n) A).map view)
+          ((ideal U (p n) (I n) (sim n) A).map view)).gain D ≤ (A.cost + D.cost : ℕ)
+
+/-- A pointwise proof at every sufficiently large index supplies the family claim when
+the concrete bit target at that index is at least the index itself. -/
+theorem familyHiding_of_concrete (p : ℕ → Params) (I : ℕ → Impl sig)
+    (hbits : ∀ᶠ n in Filter.atTop, n ≤ (p n).secBits)
+    (h : ∀ᶠ n in Filter.atTop, AttributeHiding U (p n) (I n)) :
+    FamilyAttributeHiding U p Growth.linearExponent I := by
+  classical
+  let sim (n : ℕ) : Machine :=
+    if h : AttributeHiding U (p n) (I n) then h.choose else (I n).machine .setup
+  refine ⟨sim, ?_⟩
+  intro ε hε
+  filter_upwards [hbits, h] with n hbits hn
+  intro A ha D
+  have hs : sim n = hn.choose := dite_eq_left hn
+  rw [hs] at ha ⊢
+  apply le_trans _ (hn.choose_spec A ha D)
+  apply mul_le_mul_of_nonneg_right _ (Problem.gain_nonneg _ _)
+  simp only [Growth.bound, Growth.linearExponent, Growth.scale, Rat.cast_one, Rat.cast_zero,
+    Real.rpow_one, Real.rpow_zero, mul_one]
+  rw [← Real.rpow_natCast]
+  apply Real.rpow_le_rpow_of_exponent_le (by norm_num)
+  have hn' : (n : ℝ) ≤ (p n).secBits := by exact_mod_cast hbits
+  nlinarith [mul_nonneg hε.le (Nat.cast_nonneg (α := ℝ) n)]
+
 end PE
 
-/-- Predicate encryption for the universe `U` at the parameters `p`. -/
-def PE (U : PE.Universe) (p : PE.Params) : Primitive where
-  Params := PE.Params
-  params := p
-  encodeParams := PE.paramsWord U
+/-- Predicate encryption at a fixed target along a public parameter schedule. -/
+def PE (U : PE.Universe) (p : ℕ → PE.Params) (target : Growth) : Primitive where
+  encodeParams n := PE.paramsWord U (p n)
   Alg := PE.Alg
   sig := PE.sig
   PropIndex := PE.PropIndex
+  target := target
   prop
-    | .correctness, p, impl => PE.Correct U p impl
-    | .attributeHiding, p, impl => PE.AttributeHiding U p impl
-    | .expressiveness, p, impl => PE.Expressive U p impl
-  cost p impl := PE.cost p impl
+    | .correctness, _, I => ∀ n, PE.Correct U (p n) (I n)
+    | .attributeHiding, t, I => PE.FamilyAttributeHiding U p t I
+    | .expressiveness, _, I => ∀ n, PE.Expressive U (p n) (I n)
+  cost n impl := PE.cost (p n) impl
 
 end AdvancedEncryption

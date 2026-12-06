@@ -196,6 +196,10 @@ theorem inst3Unif_eq :
     Cslib.Probability.PMF.uniformOfFintype_map_equiv]
   rfl
 
+/-- The encoded decision experiment at a single point of a Ring-LWE family. -/
+noncomputable def decisionProblem (p : RingLWE.Params) : SigabaNeo.Problem :=
+  .decision (ModuleLWE.realLaw p.toModule) (ModuleLWE.idealLaw p.toModule)
+
 section Registry
 
 variable {S : Setting (Negacyclic (ZMod q) N) k} [Fintype S.Attr] [DecidableEq S.Attr]

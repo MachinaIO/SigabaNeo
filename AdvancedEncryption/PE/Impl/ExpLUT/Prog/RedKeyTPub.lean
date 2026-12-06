@@ -1,4 +1,5 @@
 import PE.Impl.ExpLUT.Prog.RedKeyTMv
+import PE.Impl.ExpLUT.Prog.RedKeyTCand
 /-!
 # Module 9: the public rows of `keyDigitsC` at the tape cap `2^150` (tight)
 
@@ -77,7 +78,8 @@ theorem autGT_le (n k : ℕ) (hn : n ≤ 2 ^ 66) (hk : k ≤ 2 ^ 25) :
   unfold autGT autQT autBT mvT appendAllowance operationBound
   calc _ ≤ (32 * 2 ^ 66 + 32 * 2 ^ 25 + 10) * (2 * 2 ^ 150 + 5) + (2 ^ 66 * (2 * 2 ^ 150 +
         ((2 * 2 ^ 150 + 5) + (2 * 2 ^ 150 + 3) * (20 + 10 * (2 ^ 24 * 2 ^ 16)) +
-          1000 * (2 ^ 150 + 1) * (2 ^ 24 + 1) ^ 2 * (2 ^ 16 + 1) ^ 2 * (2 ^ 25 + 1) +
+          1000 * (2 ^ 150 + 1) * ((2 ^ 24 + 1) ^ 2 * (2 ^ 16 + 1) ^ 2 +
+            (2 ^ 24 + 1) * (2 ^ 16 + 1) * 2 ^ 25) +
           (4 * 2 ^ 150 + 6) * (2 * 2 ^ 150 + 5)) + 4) + 2) := by gcongr
     _ ≤ 2 ^ 371 := by norm_num
 

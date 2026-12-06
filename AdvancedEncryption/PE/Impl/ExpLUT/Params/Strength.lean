@@ -115,16 +115,4 @@ theorem circularRingLWE_H_N23 {m : ℕ} (hm1 : 1 ≤ m) (hm : m ≤ 2 ^ 50) (J :
     495 ≤ CircularRingLWE.H (circParams (2 ^ 23) (2 ^ 16) m (by norm_num) J τ) :=
   ringLWE_H_N23 hm1 hm
 
-/-- The same as the registered assumption's security function, at `N = 2^24`. -/
-theorem circularRingLWE_decision_H_N24 {m : ℕ} (hm1 : 1 ≤ m) (hm : m ≤ 2 ^ 50) (J : List ℕ)
-    (τ : ℕ) :
-    1155 ≤ CircularRingLWE.decision.H (circParams (2 ^ 24) (2 ^ 16) m (by norm_num) J τ) :=
-  circularRingLWE_H_N24 hm1 hm J τ
-
-/-- The same as the registered assumption's security function, at `N = 2^23`. -/
-theorem circularRingLWE_decision_H_N23 {m : ℕ} (hm1 : 1 ≤ m) (hm : m ≤ 2 ^ 50) (J : List ℕ)
-    (τ : ℕ) :
-    495 ≤ CircularRingLWE.decision.H (circParams (2 ^ 23) (2 ^ 16) m (by norm_num) J τ) :=
-  circularRingLWE_H_N23 hm1 hm J τ
-
 end AdvancedEncryption.ExpLUT.Params

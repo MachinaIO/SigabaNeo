@@ -163,7 +163,7 @@ open AdvancedEncryption.ExpLUT.Params in
 /-- **Attribute hiding at the concrete parameters from the registered circular Ring-LWE
 assumption, given the reduction's components**: no `RedMachine` hypothesis is left; the
 components' constant must satisfy `64 · 2^256 · const ≤ 2^1155` (`log₂ const ≤ 893`). -/
-theorem attributeHiding_Dc_comps (hR : CircularRingLWE.decision.Holds) {impl : Impl sig}
+theorem attributeHiding_Dc_comps (hR : PE.PointwiseHard (circularProblem (circParamsD Dc)) 1155) {impl : Impl sig}
     {kb : KeyBoxes Dc} {L : ℕ} (hI : ImplSpec Dc kb L impl χc χc χfl) (hkb : KbCover kb coverBound)
     (hL : predLen ≤ L) (rc : RedComps Dc kb L impl χfl)
     (hC : 64 * ((2 : ℝ) ^ 128) ^ 2 * (rc.const : ℝ) ≤ (2 : ℝ) ^ 1155) :
@@ -171,7 +171,7 @@ theorem attributeHiding_Dc_comps (hR : CircularRingLWE.decision.Holds) {impl : I
   have hpos : (0 : ℝ) < rc.const := by
     have : 0 < rc.const := by unfold RedComps.const chainConst; omega
     exact_mod_cast this
-  exact attributeHiding_Dc_registry' hR hI hkb rc.const hpos hC fun A Dm _ =>
+  exact attributeHiding_Dc_at_1155' hR hI hkb rc.const hpos hC fun A Dm _ =>
     redMachine_of_comps rc hI.eval hL le_rfl A Dm
 
 end AdvancedEncryption.ExpLUT.Prog
