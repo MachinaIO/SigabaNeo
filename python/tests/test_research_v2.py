@@ -635,8 +635,24 @@ class ResearchV2Test(unittest.TestCase):
             "  impl := { machine := (fun a => nomatch a), deterministic := (fun a _ => nomatch a) }\n"
             "  deps := fun _ => [⟨(), (), 32⟩]\n"
             "  N := 1\n"
+            "def paramAlias : Unit := ()\n"
             "def subClaim : Prop := Spec demoP demoR demoU ∧ demoU.Valid (Registry.initial (fun _ : Unit => demoA))\n"
-            "def atkClaim : Prop := demoA.Attack () 16\n"
+            "def atkClaim : Prop := demoA.Attack paramAlias 16\n"
+            "def atkLet : Prop := let a := demoA; a.Attack () 16\n"
+            "def demoP257 : Primitive :=\n"
+            "  { Params := Unit\n"
+            "    params := ()\n"
+            "    encodeParams := fun _ => []\n"
+            "    Alg := PEmpty\n"
+            "    sig := fun a => nomatch a\n"
+            "    PropIndex := Fin 257\n"
+            "    prop := fun _ _ _ => True\n"
+            "    cost := fun _ _ => 1 }\n"
+            "def demoU257 : Submission demoP257 demoR where\n"
+            "  impl := { machine := (fun a => nomatch a), deterministic := (fun a _ => nomatch a) }\n"
+            "  deps := fun _ => []\n"
+            "  N := 2 ^ 677\n"
+            "def subClaim257 : Prop := Spec demoP257 demoR demoU257 ∧ demoU257.Valid (Registry.initial (fun _ : Unit => demoA))\n"
             "end DemoR35\n"
         )
         (new / "dag" / "Definitions" / "Def_DemoR35.json").write_text(json.dumps({"name": "DemoR35", "title": "DemoR35"}))
@@ -647,8 +663,14 @@ class ResearchV2Test(unittest.TestCase):
         claims = {c["prop"]: c for c in it.get("claims", [])}
         sub_c = claims["DemoR35.subClaim"]
         atk_c = claims["DemoR35.atkClaim"]
+        atk_let = claims["DemoR35.atkLet"]
+        self.assertIn("DemoR35.subClaim257", claims, it)
+        sub_257 = claims["DemoR35.subClaim257"]
         self.assertEqual(sub_c["premises"][0]["assumption_id"], atk_c["assumption_id"])
         self.assertEqual(sub_c["premises"][0]["p_id"], atk_c["p_id"])
+        self.assertEqual(atk_let["assumption_id"], atk_c["assumption_id"])
+        self.assertEqual(atk_let["p_id"], atk_c["p_id"])
+        self.assertEqual(sub_257["N"], str(2 ** 677))
 
 
 if __name__ == "__main__":

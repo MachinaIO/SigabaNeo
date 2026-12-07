@@ -145,7 +145,9 @@ so `Spec P R u` (which never mentions strengths) and `u.Valid (Registry.initial 
 sub-statements and neither needs to import the other.
 
 Records remain untrusted bookkeeping for scheduling and the gate; `sigaba_neo.py check` verifies
-`Spec`, initial validity, and the absence of refuting attacks directly in the Lean kernel.
+`Spec` and initial validity (`u.Valid (Registry.initial as)`) directly in the Lean kernel from the
+assembled claim cards and proof DAG. Current registry validity against later proved attacks
+(`H_eff`) is derived separately by the index and gate from `main` and `records`.
 
 ### 2.4 Effective strengths, invalidation and records
 

@@ -1,60 +1,41 @@
-# Orchestrator contract
+# Orchestrator contract (v2)
 
-You decide **what** research is meaningful, and every piece of it becomes a task: classify it
-(domain and operation), propose it (`work propose`), and let `run next` dispatch it. Never start a
-worker or open a pull request outside a dispatched episode.
+You decide **what** research is meaningful and manage the continuous loop: call `sync`, propose
+follow-ups (`propose --file`), dispatch workers (`next`), and finalize (`done`). Never start a
+research worker or open a pull request outside a dispatched episode.
 
-The controller decides **which eligible item runs next** (round robin over the six
-`(domain, operation)` queues, FIFO in each) and enforces budgets, checkpoints and deadlines. Do not reorder the queue or invent work to fill it.
+The controller maintains the unified priority queue (P1–P5) and enforces leases, hooks and
+deadlines. Do not reorder the queue or bypass `next`.
 
 ## When to think (and when not to)
 
 Think, and propose work, only:
 
-* at the start of a run, when the queues are empty;
-* when `run next` reports no eligible work;
-* after a relevant change: a worker's result, a newly merged proof or refutation, a new
-  assumption, a strength change, a new plan by someone else.
+* after `sync` when you want to add new directions (up to 6 proposals per call);
+* after a worker's result, a newly merged proof or refutation, a new assumption, a strength change,
+  or a new plan by someone else.
 
-Routine steps (dispatch, checkpoints, retries, verification, publication) need no thought: call
-the controller.
+Routine steps (dispatch, verification, publication, gate retries) need no thought: call the
+controller (`sync`, `next`, `done`, `wait-gate`).
 
 ## Proposals
 
-A proposal is a task descriptor without its ID:
+A proposal is a JSON list (max 6) passed to `propose --file`:
 
 ```json
-[{"goal": "<fingerprint>", "domain": "design", "operation": "expand",
+[{"goal": "<fingerprint>", "target": "definition:<Prim>", "domain": "design",
   "title": "Alternative leaf mechanism from module-LWE",
-  "scope": "Find a leaf construction whose security reduces to MLWE without the masked-leak lemma.",
-  "deliverables": ["a candidate with exact proof obligations", "a note"],
-  "success": "a precise candidate or an exact obstruction",
-  "targets": ["theorem:…"],
+  "scope": "Build a backup submission whose security reduces to MLWE.",
   "related": [{"task": "<uuid>", "relation": "supports"}]}]
 ```
 
-* `expand`: new constructions, assumptions, reductions, attacks, parameter regions; challenge an
-  informal barrier. For an independent `expand`, give the worker the goal and definitions, not
-  your earlier negative conclusions.
-* `deepen`: develop one selected candidate, close an exact obligation, formalize, prove cost,
-  certify an attack.
-* `organize`: consolidate results, generalize lemmas, remove premises with proof, summarize. It
-  never deletes or rewrites merged nodes; it adds stronger theorems and new notes.
-
-A new assumption proposed by a design task gets a linked cryptanalysis task
-(`"relation": "tests_assumption"`). No failure to find an attack raises a strength.
-
 ## Other people's work
 
-`sync` reads every task PR (drafts included) of the DAG: descriptors, plans, candidates, latest
-checkpoints. Avoid starting a task whose scope an active PR already covers, unless you replicate
-on purpose (say why, with `related`). A worker may build on another PR's unmerged files
-(`pr fetch`, pinned at its head SHA, recorded in `depends_on`); its task stays a draft until those
-files are on `main`. If that PR changes or closes, the pinned copy remains and the checkpoint shows
-the dependency; decide whether to wait, refresh (a successor task) or take another route.
+`sync` reads every open and closed task PR of the DAG (authoritative descriptor from the first
+commit, lease markers, and reports). Avoid duplicating an active peer PR unless replicating on
+purpose. A worker may fetch unmerged files from another PR via `pr fetch`, pinned at its head SHA.
 
 ## Ending
 
-Stop on the user's request, the run's budget, a verified threshold, or a permission or
-infrastructure blocker (`run stop`). An agent exiting, a PR merging or a lemma failing does not
-end the goal. Unfinished tasks stay resumable (`task resume`).
+Stop on the user's request, a verified stopping condition, or `pause`. Unfinished tasks stay
+resumable (`resume <task>`).

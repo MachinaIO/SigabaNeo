@@ -153,11 +153,15 @@ class State:
 class _Tx:
     def __init__(self, db):
         self.db = db
+        self._nested = False
 
     def __enter__(self):
-        self.db.execute("BEGIN IMMEDIATE")
+        self._nested = self.db.in_transaction
+        if not self._nested:
+            self.db.execute("BEGIN IMMEDIATE")
         return self
 
     def __exit__(self, et, ev, tb):
-        self.db.execute("ROLLBACK" if et else "COMMIT")
+        if not self._nested:
+            self.db.execute("ROLLBACK" if et else "COMMIT")
         return False

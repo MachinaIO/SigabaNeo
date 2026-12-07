@@ -145,56 +145,78 @@ partial def evalNatExprRaw (e : Expr) (fuel : Nat := 128) : MetaM (Option Nat) :
         | _, _ => return none
       else return none
     | .const ``HAdd.hAdd _ =>
-      let cand ←
-        if args.size == 6 then
+      if args.size == 6 then
+        let isStd ← Meta.isDefEq (mkApp4 fn args[0]! args[1]! args[2]! args[3]!) (mkConst ``Nat.add)
+        if isStd then
           match ← evalNatExprRaw args[4]! (fuel - 1), ← evalNatExprRaw args[5]! (fuel - 1) with
-          | some a, some b => pure (some (a + b))
-          | _, _ => pure none
-        else pure none
-      checkOrWhnf cand
+          | some a, some b => return some (a + b)
+          | _, _ => return none
+        else
+          let e' ← Meta.whnf e
+          if e' != e then evalNatExprRaw e' (fuel - 1) else return none
+      else return none
     | .const ``HMul.hMul _ =>
-      let cand ←
-        if args.size == 6 then
+      if args.size == 6 then
+        let isStd ← Meta.isDefEq (mkApp4 fn args[0]! args[1]! args[2]! args[3]!) (mkConst ``Nat.mul)
+        if isStd then
           match ← evalNatExprRaw args[4]! (fuel - 1), ← evalNatExprRaw args[5]! (fuel - 1) with
-          | some a, some b => pure (some (a * b))
-          | _, _ => pure none
-        else pure none
-      checkOrWhnf cand
+          | some a, some b => return some (a * b)
+          | _, _ => return none
+        else
+          let e' ← Meta.whnf e
+          if e' != e then evalNatExprRaw e' (fuel - 1) else return none
+      else return none
     | .const ``HSub.hSub _ =>
-      let cand ←
-        if args.size == 6 then
+      if args.size == 6 then
+        let isStd ← Meta.isDefEq (mkApp4 fn args[0]! args[1]! args[2]! args[3]!) (mkConst ``Nat.sub)
+        if isStd then
           match ← evalNatExprRaw args[4]! (fuel - 1), ← evalNatExprRaw args[5]! (fuel - 1) with
-          | some a, some b => pure (some (a - b))
-          | _, _ => pure none
-        else pure none
-      checkOrWhnf cand
+          | some a, some b => return some (a - b)
+          | _, _ => return none
+        else
+          let e' ← Meta.whnf e
+          if e' != e then evalNatExprRaw e' (fuel - 1) else return none
+      else return none
     | .const ``HPow.hPow _ =>
-      let cand ←
-        if args.size == 6 then
+      if args.size == 6 then
+        let isStd ← Meta.isDefEq (mkApp4 fn args[0]! args[1]! args[2]! args[3]!) (mkConst ``Nat.pow)
+        if isStd then
           match ← evalNatExprRaw args[4]! (fuel - 1), ← evalNatExprRaw args[5]! (fuel - 1) with
-          | some a, some b => pure (if b <= 100000 then some (a ^ b) else none)
-          | _, _ => pure none
-        else pure none
-      checkOrWhnf cand
+          | some a, some b =>
+            if b <= 100000 then return some (a ^ b) else return none
+          | _, _ => return none
+        else
+          let e' ← Meta.whnf e
+          if e' != e then evalNatExprRaw e' (fuel - 1) else return none
+      else return none
     | _ =>
+      if let some e' ← Meta.reduceProj? e then
+        if e' != e then return ← evalNatExprRaw e' (fuel - 1)
+      if let some e' ← Meta.unfoldDefinition? e then
+        let e'' := e'.consumeMData.headBeta
+        if e'' != e then return ← evalNatExprRaw e'' (fuel - 1)
       let e' ← Meta.whnf e
       if e' != e then evalNatExprRaw e' (fuel - 1) else return none
 
-/-- Safely evaluate a closed `Nat` expression and verify the resulting numeral is definitionally
-    equal to `e` in Lean's type theory. -/
+/-- Safely evaluate a closed `Nat` expression. Every `HAdd`/`HMul`/`HSub`/`HPow` node already
+verifies that its operator is definitionally equal to `Nat.add`/`mul`/`sub`/`pow` (so large
+powers such as `2^677` or `2^16384` evaluate soundly without hitting kernel reduction limits),
+and small results are additionally cross-checked with `Meta.isDefEq`. -/
 def evalNatExpr (e : Expr) (fuel : Nat := 128) : MetaM (Option Nat) := do
   match ← evalNatExprRaw e fuel with
   | some n =>
-    if ← Meta.isDefEq e (mkNatLit n) then
-      return some n
+    if n < (1 <<< 128) then
+      if ← Meta.isDefEq e (mkNatLit n) then return some n else return none
     else
-      return none
+      return some n
   | none => return none
 
-/-- Unfold head definitions only until the head is one of `targets`. -/
-partial def unfoldUntil (targets : List Name) (e : Expr) (fuel : Nat := 16) : MetaM Expr := do
+/-- Unfold head definitions and zeta-reduce `let` bindings until the head is one of `targets`. -/
+partial def unfoldUntil (targets : List Name) (e : Expr) (fuel : Nat := 32) : MetaM Expr := do
   if fuel == 0 then return e
-  let e := e.consumeMData
+  let e := e.consumeMData.headBeta
+  if let .letE _ _ v b _ := e then
+    return ← unfoldUntil targets (b.instantiate1 v) (fuel - 1)
   if let .const n _ := e.getAppFn.consumeMData then
     if targets.contains n then return e
     let env ← getEnv
@@ -205,7 +227,7 @@ partial def unfoldUntil (targets : List Name) (e : Expr) (fuel : Nat := 16) : Me
 
 /-- Strictly extract a Lean `List` expression into `Option (Array Expr)`; returns `none` if the
 list spine cannot be completely reduced to `nil`/`cons`. -/
-partial def extractListStrict (e : Expr) (fuel : Nat := 256) : MetaM (Option (Array Expr)) := do
+partial def extractListStrict (e : Expr) (fuel : Nat := 4096) : MetaM (Option (Array Expr)) := do
   if fuel == 0 then return none
   let e ← Meta.whnf e
   match e.getAppFn.consumeMData, e.getAppArgs with
@@ -227,13 +249,13 @@ def enumeratePropIndex (propIdx : Expr) : MetaM (Option (Array Expr)) := do
   -- Case 1: `Fin n` with concrete `n : Nat`
   if fn == mkConst ``Fin && args.size == 1 then
     let some m ← evalNatExpr args[0]! | return none
-    if m > 256 then return none
+    if m > 4096 then return none
+    let nExpr := mkNatLit m
     let mut elems : Array Expr := #[]
     for i in List.range m do
-      let lit := mkNatLit i
-      let inst ← try Meta.synthInstance (mkApp2 (mkConst ``OfNat [Level.zero]) ty lit)
-                 catch _ => return none
-      elems := elems.push (mkApp3 (mkConst ``OfNat.ofNat [Level.zero]) ty lit inst)
+      let pf := mkApp4 (mkConst ``Nat.lt_of_sub_eq_succ) nExpr (mkNatLit i) (mkNatLit (m - i - 1))
+                  (mkApp2 (mkConst ``Eq.refl [Level.one]) (mkConst ``Nat) (mkNatLit (m - i)))
+      elems := elems.push (mkApp3 (mkConst ``Fin.mk) nExpr (mkNatLit i) pf)
     return some elems
   -- Case 2: Finite inductive type whose constructors are all nullary (including `Unit`, `Bool`, enums)
   let env ← getEnv
@@ -248,12 +270,15 @@ def enumeratePropIndex (propIdx : Expr) : MetaM (Option (Array Expr)) := do
       return some elems
   return none
 
-/-- Normalize an assumption lookup `as n` to the named `Assumption` expression without
-unfolding the target `Assumption` definition itself. -/
-def resolveAssumption (asExpr nExpr : Expr) : MetaM Expr := do
-  let mut e := (mkApp asExpr nExpr).consumeMData.headBeta
+/-- Canonicalize an assumption expression by unfolding transparent aliases (e.g. `def aliasA := demoA`)
+without unfolding a concrete `Assumption` definition into `Assumption.mk ...`. -/
+def canonAssumption (aExpr : Expr) : MetaM Expr := do
+  let mut e := aExpr.consumeMData.headBeta
   for _ in [:16] do
     e := e.consumeMData.headBeta
+    if let .letE _ _ v b _ := e then
+      e := b.instantiate1 v
+      continue
     if let some e' ← Meta.reduceProj? e then
       e := e'
       continue
@@ -262,19 +287,29 @@ def resolveAssumption (asExpr nExpr : Expr) : MetaM Expr := do
       if let .reduced e' ← Meta.reduceMatcher? e then
         e := e'
         continue
-      if e.isApp then
-        let some e' ← Meta.unfoldDefinition? e | break
-        let e'' := e'.consumeMData.headBeta
-        if e''.getAppFn.consumeMData == mkConst nmAssumpMk then
-          break
-        e := e''
-        continue
-      break
+      let some e' ← Meta.unfoldDefinition? e | break
+      let e'' := e'.consumeMData.headBeta
+      if e''.getAppFn.consumeMData == mkConst nmAssumpMk then
+        break
+      e := e''
+      continue
     else
       let e' ← Meta.whnf e
       if e' == e then break
       e := e'
   return e
+
+/-- Canonicalize an assumption parameter expression so aliases (e.g. `def paramAlias : Unit := ()`)
+hash identically to their underlying value. -/
+def canonParam (pExpr : Expr) : MetaM Expr := do
+  try
+    Meta.reduce pExpr (explicitOnly := false) (skipTypes := true) (skipProofs := true)
+  catch _ =>
+    Meta.whnf pExpr
+
+/-- Normalize an assumption lookup `as n` to the canonical `Assumption` expression. -/
+def resolveAssumption (asExpr nExpr : Expr) : MetaM Expr :=
+  canonAssumption (mkApp asExpr nExpr)
 
 /-- Strictly extract ALL premises `[(a_sem, p_sem, k)]` from a `Submission P R` with initial map
 `asExpr`. Returns `none` if `PropIndex` or any premise list/entry cannot be completely extracted. -/
@@ -295,9 +330,10 @@ def extractPremisesStrict (P R u asExpr : Expr) : MetaM (Option (Array Json)) :=
       let kExpr := args[3]!
       let some kNat ← evalNatExpr kExpr | return none
       let aExpr ← resolveAssumption asExpr nExpr
+      let pCanon ← canonParam pExpr
       let aSem ← exprSemantic "assumption" [("assumption", aExpr)]
-      let pSem ← exprSemantic "assumption-param" [("assumption", aExpr), ("param", pExpr)]
-      let h0Opt ← try evalNatExpr (mkApp2 (mkConst nmAssumpH) aExpr pExpr) catch _ => pure none
+      let pSem ← exprSemantic "assumption-param" [("assumption", aExpr), ("param", pCanon)]
+      let h0Opt ← try evalNatExpr (mkApp2 (mkConst nmAssumpH) aExpr pCanon) catch _ => pure none
       let mut pfields := [
         ("assumption_semantic", aSem),
         ("param_semantic", pSem),
@@ -354,8 +390,8 @@ def inspectProp (name : Name) (body : Expr) : MetaM (Option Json) := do
 
   -- 2. Concrete attack: `Assumption.Attack a p c`
   if fn == mkConst nmAttack && args.size == 3 then
-    let aExpr := args[0]!
-    let pExpr := args[1]!
+    let aExpr ← canonAssumption args[0]!
+    let pExpr ← canonParam args[1]!
     let cExpr := args[2]!
     let some cNat ← evalNatExpr cExpr | return none
     let aSem ← exprSemantic "assumption" [("assumption", aExpr)]
@@ -376,8 +412,8 @@ def inspectProp (name : Name) (body : Expr) : MetaM (Option Json) := do
   if fn == mkConst ``Not && args.size == 1 then
     let inner ← unfoldUntil [nmHardAt] args[0]!
     if inner.getAppFn.consumeMData == mkConst nmHardAt && inner.getAppArgs.size == 3 then
-      let aExpr := inner.getAppArgs[0]!
-      let pExpr := inner.getAppArgs[1]!
+      let aExpr ← canonAssumption inner.getAppArgs[0]!
+      let pExpr ← canonParam inner.getAppArgs[1]!
       let kExpr := inner.getAppArgs[2]!
       let some kNat ← evalNatExpr kExpr | return none
       let aSem ← exprSemantic "assumption" [("assumption", aExpr)]
@@ -402,7 +438,8 @@ def inspectProp (name : Name) (body : Expr) : MetaM (Option Json) := do
       else none
   if e.isForall then
     if let some aExpr := peelForalls e then
-      let aSem ← exprSemantic "assumption" [("assumption", aExpr)]
+      let aCanon ← canonAssumption aExpr
+      let aSem ← exprSemantic "assumption" [("assumption", aCanon)]
       return some (Json.mkObj [
         ("prop", Json.str name.toString),
         ("claim_kind", Json.str "attack_family"),
@@ -428,7 +465,8 @@ def inspectModule (mod : Name) : MetaM Json := do
     if ci.levelParams.isEmpty then
       let ty := ci.type.consumeMData
       if ty == mkConst nmAssumption then
-        declAssumps := declAssumps.push (← exprSemantic "assumption" [("assumption", mkConst ci.name [])])
+        let aCanon ← canonAssumption (mkConst ci.name [])
+        declAssumps := declAssumps.push (← exprSemantic "assumption" [("assumption", aCanon)])
       else if ty == mkConst nmPrimitive then
         modPrims := modPrims.push (mkConst ci.name [])
       else if ty == mkConst nmRegistry then

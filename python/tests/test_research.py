@@ -812,6 +812,10 @@ class ResearchV2CITest(unittest.TestCase):
             work_dir.mkdir(parents=True, exist_ok=True)
             (work_dir / "lakefile.toml").write_text("name = 'ws'\n")
             return {"ok": True, "env": "env-1", "items": []}
+        _push_records(self.bare, self.tmp, [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": ["9" * 64]},
+        ], "r4-rev")
         ctl_rev = self._ctl("rev", verifier=spy_ver)
         ctl_rev.sync()
         parent_fp = ctl_rev._main_goals()[0]["fingerprint"]
@@ -904,10 +908,10 @@ class ResearchV2CITest(unittest.TestCase):
             "session_id": "other_sess", "tool_name": "SendMessage",
             "tool_input": {"to": "other_worker", "message": "hi"},
         }), {})
-        # Research session sending a follow-up IS still denied!
+        # Research session sending a follow-up to its bound worker IS still denied!
         self.assertEqual(H.handle_event(ctl_wv, "PreToolUse", {
             "session_id": "research_sess", "tool_name": "SendMessage",
-            "tool_input": {"to": "other_worker", "message": "hi"},
+            "tool_input": {"to": "rw_1", "message": "hi"},
         })["hookSpecificOutput"]["permissionDecision"], "deny")
 
         # 6. Bounded goal achieving its threshold cancels remaining obsolete planned tasks.
@@ -975,9 +979,9 @@ class ResearchV2CITest(unittest.TestCase):
             node_uses={cl.name("prove"): ["S.H"], "S.H": []},
         )
         files = dl.layout(refute=False)
-        root_sol = files[f"Solutions/Sol_{D.slug(cl.name('prove'))}.lean"]
+        root_sol = files[f"Solutions/Sol_{SN._asm_id(cl.name('prove'))}.lean"]
         self.assertIn("import Solutions.Sol_S_H", root_sol)
-        self.assertIn("Solutions.Sol_S_H.assembled", root_sol)
+        self.assertIn(f"Solutions.Sol_{SN._asm_id('S.H')}.assembled", root_sol)
         self.assertIn(".assembled", files["Claim.lean"])
 
         # 8. Formalpedia binder conversion produces a valid closed Prop definition (`∀ (n : Nat), ...`).
@@ -1025,8 +1029,9 @@ class ResearchV2CITest(unittest.TestCase):
             node_uses={cl.name("prove"): []},
         )
         files = dl.layout(refute=False)
-        root_sol = files[f"Solutions/Sol_{D.slug(cl.name('prove'))}.lean"]
-        self.assertIn(f"theorem Solutions.Sol_{D.slug(cl.name('prove'))}.assembled : {cl.name('prove')} :=", root_sol)
+        aid5 = SN._asm_id(cl.name("prove"))
+        root_sol = files[f"Solutions/Sol_{aid5}.lean"]
+        self.assertIn(f"theorem Solutions.Sol_{aid5}.assembled : {cl.name('prove')} :=", root_sol)
 
         # 2. Passing gate comment while stale `rejected` label is still present is NOT a rejection!
         ctl_ok = self._ctl("pass_lbl")
@@ -1156,8 +1161,9 @@ class ResearchV2CITest(unittest.TestCase):
             root_disproof=True,
         )
         files = dl.layout(refute=True, disproof_of_negation=False)
-        root_sol = files[f"Solutions/Sol_{D.slug(cl.name('prove'))}.lean"]
-        self.assertIn(f"theorem Solutions.Sol_{D.slug(cl.name('prove'))}.assembled : ¬ {cl.name('prove')} :=", root_sol)
+        aid6 = SN._asm_id(cl.name("prove"))
+        root_sol = files[f"Solutions/Sol_{aid6}.lean"]
+        self.assertIn(f"theorem Solutions.Sol_{aid6}.assembled : ¬ {cl.name('prove')} :=", root_sol)
 
         # 3. Ordinary PR reply posted AFTER a gate failure comment does NOT suppress retry!
         ctl_r = self._ctl("reply_gate")
@@ -3166,8 +3172,9 @@ class ResearchV2CITest(unittest.TestCase):
         dl = SN.Download(None, cl, [(row_c, "theorem solution : Example.H → Example.C := fun h => ⟨h, h⟩\n")],
                          {}, leaves={card_h: row_h}, node_uses={cl.name("prove"): [card_h]})
         files = dl.layout(refute=False)
-        thm_h = files[f"Theorems/Thm_{D.slug(card_h)}.lean"]
-        self.assertIn(f"axiom {card_h}_leaf : Example.H", thm_h)
+        aid_h = SN._asm_id(card_h)
+        thm_h = files[f"Theorems/Thm_{aid_h}.lean"]
+        self.assertIn(f"axiom _leaf_{aid_h} : Example.H", thm_h)
 
         # 2. R3 does NOT let a disproof of H satisfy a positive sketch `H -> X`!
         dag = D.Dag(self.seed)
@@ -4786,6 +4793,100 @@ class ResearchV2CITest(unittest.TestCase):
         sample_goal["definitions"] = ["definition:Prim"]
         self.assertEqual(R.validate("goal", sample_goal), [])
         self.assertEqual(C.skills_diff(), [])
+
+    def test_r36_regressions_exhaustive_sweep(self):
+        """Regression tests for Round 36 findings (Python/DAG/Gate/Migration/Client/Controller/Hooks)."""
+        import dag as D
+        import dag_tools as DT
+        import sigaba_neo as SN
+
+        # #4. 350-deep proof chain does NOT raise RecursionError in `D.status`!
+        deep_dag = self.tmp / "r36-deep"
+        (deep_dag / "dag" / "Definitions").mkdir(parents=True)
+        (deep_dag / "dag" / "Definitions" / "Def_Deep.lean").write_text("def P000 : Prop := True\n")
+        (deep_dag / "dag" / "Definitions" / "Def_Deep.json").write_text(json.dumps({"name": "Deep", "title": "Deep"}))
+        deep_props = {f"P{i:03d}": f"id-{i}" for i in range(350)}
+        deep_recs = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Deep.lean", "status": "OK",
+             "id": "deep-id", "props": deep_props, "time": "2026-01-01T00:00:00Z"},
+        ]
+        for i in range(350):
+            sp = f"dag/Solutions/P{i:03d}/Sub_1.lean"
+            fp = deep_dag / sp
+            fp.parent.mkdir(parents=True, exist_ok=True)
+            fp.write_text("theorem solution : True := trivial\n")
+            deep_recs.append({
+                "kind": "solution", "path": sp, "status": "ACCEPTED" if i == 349 else "SKETCH_ACCEPTED",
+                "prop": f"P{i:03d}", "proof_type": "prove",
+                "uses": [] if i == 349 else [f"P{i + 1:03d}"], "std": {},
+                "time": "2026-01-02T00:00:00Z",
+            })
+        st_deep = D.status(D.Dag(deep_dag), {"env-1": deep_recs}, {"id": "env-1", "std": None})
+        self.assertEqual(st_deep.props["P000"]["status"], "Proved")
+
+        # #6 & #14. Multiline `imports_of` and `extract_prop_decls` (`public def`, multiline body)!
+        self.assertEqual(D.imports_of("import\n  SigabaNeoStd.Benchmarks.Entropy\n"), ["SigabaNeoStd.Benchmarks.Entropy"])
+        decls14 = D.extract_prop_decls("public def H1 : Prop :=\n  True\ndef\n  H2 : Prop := True\n")
+        self.assertIn("True", decls14["H1"])
+        self.assertIn("H2", decls14)
+
+        # #11 & #35. `_theorem_to_v2_prop` handles `theorem X: True := by sorry` and `_solution_to_v2` skips strings!
+        self.assertEqual(DT._theorem_to_v2_prop("theorem X: True := by sorry"), "def X : Prop := True")
+        sol35 = DT._solution_to_v2('theorem solution : X := by have _ := H; show "H".length = 1; rfl', "H → X", ["H"])
+        self.assertIn('show "H".length = 1', sol35)
+        self.assertIn("have _ := _h0", sol35)
+
+        # #13. `_solution_uses` handles `(H → X)`, `H → (K → X)`, and inline comments!
+        self.assertEqual(SN._solution_uses("theorem solution : (H → X) := id", {"H", "X"}), ["H"])
+        self.assertEqual(SN._solution_uses("theorem solution : H → (K → X) := fun _ _ => trivial", {"H", "K", "X"}), ["H", "K"])
+        self.assertEqual(SN._solution_uses("theorem solution : H /- doc -/ → X := id", {"H", "X"}), ["H"])
+
+        # #20. `parse_transcript_usage` tolerates string `"message"`!
+        tf = self.tmp / "r36-transcript.jsonl"
+        tf.write_text('{"type":"system","message":"session started"}\n')
+        self.assertIsNotNone(C.parse_transcript_usage(tf))
+
+        # #18, #19, #32. Hooks: unrelated SubagentStart does not steal binding; SendMessage to unbound
+        # agent allowed; editor write to hook config denied during active session!
+        gh_h = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl_h = self._ctl("r36-hooks", gh=gh_h)
+        ctl_h.sync()
+        dh = ctl_h.next(minutes=30, provider="claude")
+        H.handle_event(ctl_h, "PreToolUse", {
+            "session_id": "sess-36", "tool_name": "Agent",
+            "tool_input": {"subagent_type": "sigaba-worker", "description": dh["dispatch"], "prompt": "go"},
+        })
+        H.handle_event(ctl_h, "SubagentStart", {
+            "session_id": "sess-36", "agent_id": "ordinary-1", "agent_type": "Explore",
+        })
+        self.assertIsNone(ctl_h.st.dispatch_by_worker("ordinary-1"))
+        H.handle_event(ctl_h, "SubagentStart", {
+            "session_id": "sess-36", "agent_id": "worker-1", "agent_type": "sigaba-worker",
+        })
+        self.assertIsNotNone(ctl_h.st.dispatch_by_worker("worker-1"))
+        # Ordinary SendMessage to unbound agent allowed; to bound worker denied!
+        r_ok = H.handle_event(ctl_h, "PreToolUse", {
+            "session_id": "sess-36", "tool_name": "SendMessage", "tool_input": {"to": "ordinary-1", "message": "hi"},
+        })
+        self.assertEqual(r_ok, {})
+        r_no = H.handle_event(ctl_h, "PreToolUse", {
+            "session_id": "sess-36", "tool_name": "SendMessage", "tool_input": {"to": "worker-1", "message": "hi"},
+        })
+        self.assertEqual(r_no["hookSpecificOutput"]["permissionDecision"], "deny")
+        # Editor write to ctl.home denied!
+        r_ed = H.handle_event(ctl_h, "PreToolUse", {
+            "session_id": "sess-36", "tool_name": "Edit",
+            "tool_input": {"file_path": str(ctl_h.home / "state.sqlite")},
+        })
+        self.assertEqual(r_ed["hookSpecificOutput"]["permissionDecision"], "deny")
+
+        # #38. `propose` rejects arbitrary `target_params` not in Cone(G)!
+        gfp = ctl_h._main_goals()[0]["fingerprint"]
+        with self.assertRaises(C.ProtocolError):
+            ctl_h.propose([{
+                "goal": gfp, "target": "definition:ToyA", "target_params": "a" * 64,
+                "domain": "cryptanalysis", "title": "Bogus param", "scope": "Attack unknown point",
+            }])
 
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])

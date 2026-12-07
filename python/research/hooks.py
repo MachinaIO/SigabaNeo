@@ -235,6 +235,9 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
     if event == "SubagentStart":
         if not worker_id:
             return {}
+        agent_type = str(payload.get("agent_type") or payload.get("subagent_type") or "").strip()
+        if agent_type and agent_type != "sigaba-worker":
+            return {}
         d = _claim_spawning(ctl, provider, session_id, str(worker_id))
         if d is None:
             return {}
@@ -257,14 +260,24 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
         tp = payload.get("agent_transcript_path") or payload.get("transcript_path")
         t = ctl.st.task(d["task_id"])
         # A late stop from a superseded dispatch must NEVER touch a replacement dispatch;
-        # an explicit stop followed by a grace-period report on the same dispatch IS ingested.
+        # an explicit stop or invalidation expiration followed by a grace-period report on the
+        # same dispatch IS ingested (keeping cancelled tasks cancelled).
         has_newer = bool(ctl.st.all(
             "SELECT dispatch_id FROM dispatches WHERE task_id=? AND dispatch_id!=? AND created>=?",
             d["task_id"], d["dispatch_id"], d["created"],
         ))
-        if t and t["state"] == "running" and not has_newer:
+        has_grace_report = bool(
+            t and t["state"] == "cancelled" and d["state"] == "expired"
+            and t.get("worktree") and (Path(t["worktree"]) / P.INBOX / "report.json").exists()
+        )
+        if t and not has_newer and (t["state"] == "running" or has_grace_report):
             target_ctl = ctl.for_repo(t["repo"]) if t["repo"] != ctl.repo else ctl
-            target_ctl.done(d["task_id"], transcript_path=Path(tp) if tp else None, dispatch_id=d["dispatch_id"])
+            target_ctl.done(
+                d["task_id"],
+                transcript_path=Path(tp) if tp else None,
+                dispatch_id=d["dispatch_id"],
+                preserve_cancelled=has_grace_report,
+            )
         else:
             ctl.st.update_dispatch(d["dispatch_id"], state="done", ended=ctl.clock())
         return {}
@@ -275,10 +288,16 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
     tool = _tool_name(payload)
     args = _tool_input(payload)
 
-    # Antigravity H3 lazy bind: first tool call from a new subagent conversationId claims its dispatch.
+    # Antigravity H3 lazy bind: first tool call from a new subagent conversationId claims its dispatch,
+    # unless the payload identifies a non-worker agent role/type.
     if provider == "antigravity" and worker_id:
         if ctl.st.dispatch_by_worker(str(worker_id)) is None:
-            _claim_spawning(ctl, provider, session_id, str(worker_id))
+            ag_type = str(payload.get("agent_type") or payload.get("TypeName") or "").strip()
+            ag_role = str(payload.get("role") or payload.get("Role") or "").strip()
+            if (not ag_type or ag_type in ("self", "sigaba-worker")) and (
+                not ag_role or ag_role == "sigaba-worker" or re.fullmatch(r"d_[0-9a-f]{16}", ag_role)
+            ):
+                _claim_spawning(ctl, provider, session_id, str(worker_id))
 
     # H4: Bound worker scope, deadline, grace, expiration, and post-report cutoff.
     if worker_id:
@@ -370,8 +389,18 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
         target_id = str(args.get("to") or args.get("target") or args.get("Recipient") or "")
         if target_id and ctl.st.dispatch_by_worker(target_id) is not None:
             return _deny(provider, "H5: follow-up messages to research workers are not allowed")
-        if session_live:
+        if not target_id and session_live:
             return _deny(provider, "H5: follow-up messages to research workers are not allowed")
+    if tool in WRITE_TOOLS and session_live:
+        protected = [
+            ctl.home.resolve(),
+            (Path.home() / ".claude" / "settings.json").resolve(),
+            (Path.home() / ".codex" / "hooks.json").resolve(),
+            (Path.home() / ".gemini" / "settings.json").resolve(),
+        ]
+        paths = _extract_write_paths(tool, args, Path.cwd())
+        if any(_path_within(p, protected) for p in paths):
+            return _deny(provider, "H5: orchestrator may not edit hook configuration or local controller state")
     if tool in SHELL_TOOLS and session_live:
         cmd = str(args.get("command") or args.get("CommandLine") or args.get("cmd") or "")
         if ORCH_FORBIDDEN_CMD.search(cmd):

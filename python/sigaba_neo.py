@@ -353,8 +353,9 @@ def write_claim(src: DagSource, claim: Claim) -> list[str]:
 
 def submit(src: DagSource, claim: Claim, pr: bool = False) -> dict:
     """Fix the hypotheses (`resolve`), and write the definitions and the two cards into the DAG
-    checkout; what is there already with the same text is skipped. With `pr`, commit them on a new
-    branch, push it to `origin` and open a pull request."""
+    checkout; what is there already with the same text is skipped. With `pr` (maintainers only
+    under R1; ordinary contributors submit claim files inside a `research/<uuid>` task PR), commit
+    them on a new branch, push it to `origin` and open a pull request."""
     written: list[str] = []
     if claim.hypotheses or claim.select:
         claim = resolve(src, claim, written)
@@ -376,63 +377,74 @@ def submit(src: DagSource, claim: Claim, pr: bool = False) -> dict:
 # -- check --------------------------------------------------------------------------------------
 
 
+def _strip_outer_parens(s: str) -> str:
+    s = s.strip()
+    while s.startswith("(") and s.endswith(")"):
+        d, matched = 0, True
+        for idx, ch in enumerate(s):
+            if ch == "(":
+                d += 1
+            elif ch == ")":
+                d -= 1
+                if d == 0 and idx < len(s) - 1:
+                    matched = False
+                    break
+        if not matched or d != 0:
+            break
+        s = s[1:-1].strip()
+    return s
+
+
 def _solution_uses(content: str, known_props: set[str]) -> list[str]:
     """Parse v2 sketch hypotheses `H₁ → … → Hₙ → X` from `theorem solution : ... :=` when records
-    are unavailable."""
+    are unavailable, handling comments, parenthesized arrows `(H → X)` / `H → (K → X)`, and
+    parenthesized or named binders `(H)` / `(_h : H)`."""
     m = re.search(r"(?m)^\s*theorem\s+solution\s*:(.*?):=", content, flags=re.S)
     if not m:
         return []
-    ty = m.group(1)
+    rest = _strip_outer_parens(D.strip_comments(m.group(1)))
     parts: list[str] = []
-    cur: list[str] = []
-    depth, i, n = 0, 0, len(ty)
-    while i < n:
-        ch = ty[i]
-        if ch in "([{":
-            depth += 1
-            cur.append(ch)
-            i += 1
-        elif ch in ")]}":
-            depth = max(0, depth - 1)
-            cur.append(ch)
-            i += 1
-        elif depth == 0 and ch == "→":
-            parts.append("".join(cur).strip())
-            cur = []
-            i += 1
-        elif depth == 0 and ty[i:i + 2] == "->":
-            parts.append("".join(cur).strip())
-            cur = []
-            i += 2
-        else:
-            cur.append(ch)
-            i += 1
-    parts.append("".join(cur).strip())
+    while True:
+        rest = _strip_outer_parens(rest)
+        depth, i, n = 0, 0, len(rest)
+        split_at: tuple[int, int] | None = None
+        while i < n:
+            ch = rest[i]
+            if ch in "([{":
+                depth += 1
+                i += 1
+            elif ch in ")]}":
+                depth = max(0, depth - 1)
+                i += 1
+            elif depth == 0 and ch == "→":
+                split_at = (i, 1)
+                break
+            elif depth == 0 and rest[i:i + 2] == "->":
+                split_at = (i, 2)
+                break
+            else:
+                i += 1
+        if split_at is None:
+            parts.append(rest.strip())
+            break
+        pos, step = split_at
+        parts.append(rest[:pos].strip())
+        rest = rest[pos + step:].strip()
 
     def _unwrap_hyp(s: str) -> str:
-        s = s.strip()
-        while s.startswith("(") and s.endswith(")"):
-            d = 0
-            matched = True
-            for idx, ch in enumerate(s):
-                if ch == "(":
-                    d += 1
-                elif ch == ")":
-                    d -= 1
-                    if d == 0 and idx < len(s) - 1:
-                        matched = False
-                        break
-            if not matched or d != 0:
-                break
-            inner = s[1:-1].strip()
-            if ":" in inner and not inner.startswith(":"):
-                lhs, rhs = inner.split(":", 1)
-                if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_']*", lhs.strip()):
-                    inner = rhs.strip()
-            s = inner
+        s = _strip_outer_parens(s)
+        if ":" in s and not s.startswith(":"):
+            lhs, rhs = s.split(":", 1)
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_']*", lhs.strip()):
+                s = _strip_outer_parens(rhs)
         return s
 
     return [u for p in parts[:-1] if (u := _unwrap_hyp(p)) in known_props]
+
+
+def _asm_id(prop_name: str) -> str:
+    """Collision-free Lean identifier suffix for private assembly modules (distinguishes `A.B` from `A_B`)."""
+    return f"{slug(prop_name)}_{hashlib.sha256(prop_name.encode('utf-8')).hexdigest()[:8]}"
 
 
 @dataclass
@@ -448,6 +460,7 @@ class Download:
     visiting: set[str] = field(default_factory=set)
     node_uses: dict[str, list[str]] = field(default_factory=dict)
     root_disproof: bool = False
+    chosen_subs: dict[str, str] = field(default_factory=dict)
 
     @property
     def allowed(self) -> set[str]:
@@ -462,7 +475,8 @@ class Download:
                     self.files[f"Definitions/{m[12:]}.lean"] = d["definition"]
                     self.definitions(d["definition"])
 
-    def proof(self, row: dict, disproof: bool = False) -> bool:
+    def proof(self, row: dict, disproof: bool = False,
+              skip: set[tuple[str, str]] | None = None) -> bool:
         """Find a solution (or sketch) of `row` whose imported theorems are, recursively, proved
         this way or hypotheses of the claim (leaves). The graph is shared, so reductions recorded
         by different agents compose; a cycle is no proof."""
@@ -473,7 +487,10 @@ class Download:
             return True
         self.visiting.add(name)
         try:
-            for sub in self.src.accepted(row, "disprove" if disproof else "prove"):
+            for idx, sub in enumerate(self.src.accepted(row, "disprove" if disproof else "prove")):
+                sub_key = str(sub.get("path") or sub.get("id") or idx)
+                if skip and (name, sub_key) in skip:
+                    continue
                 content = sub["content"]
                 if disproof:
                     kids = []
@@ -492,25 +509,28 @@ class Download:
                         kid_names = [k["theorem_name"] for k in kids if k is not None]
                 if not all(kids):
                     continue
-                saved = (list(self.nodes), dict(self.files), dict(self.leaves), dict(self.node_uses), self.root_disproof)
+                saved = (list(self.nodes), dict(self.files), dict(self.leaves),
+                         dict(self.node_uses), self.root_disproof, dict(self.chosen_subs))
                 if not self.nodes:
                     self.root_disproof = disproof
                 self.nodes.append((row, content))
                 self.node_uses[name] = kid_names
+                self.chosen_subs[name] = sub_key
                 self.definitions(content)
-                if all(self.kid(k) for k in kids):
+                if all(self.kid(k, skip=skip) for k in kids):
                     return True
-                self.nodes, self.files, self.leaves, self.node_uses, self.root_disproof = saved
+                (self.nodes, self.files, self.leaves, self.node_uses,
+                 self.root_disproof, self.chosen_subs) = saved
             return False
         finally:
             self.visiting.discard(name)
 
-    def kid(self, k: dict) -> bool:
+    def kid(self, k: dict, skip: set[tuple[str, str]] | None = None) -> bool:
         """An imported theorem: proved (recursively), or else a hypothesis of the claim."""
         self.definitions(k["preamble"] or "")
         if k["theorem_name"] in self.leaves:
             return True
-        if (k["theorem_name"] not in self.allowed or k["status"] == "Proved") and self.proof(k):
+        if (k["theorem_name"] not in self.allowed or k["status"] == "Proved") and self.proof(k, skip=skip):
             return True
         if k["theorem_name"] in self.allowed:
             self.leaves[k["theorem_name"]] = k
@@ -536,8 +556,9 @@ class Download:
                 _, _, rhs = row["formal_statement"].partition(":=")
                 leaf_ty = card_to_hyp.get(name) or rhs.strip() or name
                 extra_leaf_imps = "".join(f"import {m}\n" for m in mods if m != def_mod)
-                files[f"Theorems/Thm_{slug(name)}.lean"] = (
-                    f"import {def_mod}\n{extra_leaf_imps}\naxiom {name}_leaf : {leaf_ty}\n"
+                aid = _asm_id(name)
+                files[f"Theorems/Thm_{aid}.lean"] = (
+                    f"import {def_mod}\n{extra_leaf_imps}\naxiom _leaf_{aid} : {leaf_ty}\n"
                 )
             else:
                 stmt = re.sub(r":=\s*by\s+sorry\s*$", "", row["formal_statement"].rstrip())
@@ -545,7 +566,8 @@ class Download:
                     rest + "\n\n" + re.sub(r"^\s*theorem\b", "axiom", stmt) + "\n"
         for i, (row, content) in enumerate(self.nodes):
             tname = row["theorem_name"]
-            ns = f"Solutions.Sol_{slug(tname)}"
+            aid = _asm_id(tname) if v2_mode else slug(tname)
+            ns = f"Solutions.Sol_{aid}"
             mods, rest = split_header(content)
             extra_imps: list[str] = []
             assembled_tail = ""
@@ -553,11 +575,12 @@ class Download:
                 kid_names = self.node_uses.get(tname, [])
                 args: list[str] = []
                 for kn in kid_names:
+                    kaid = _asm_id(kn)
                     if kn in self.leaves:
-                        imp = f"Theorems.Thm_{slug(kn)}"
-                        args.append(f"{kn}_leaf")
+                        imp = f"Theorems.Thm_{kaid}"
+                        args.append(f"_leaf_{kaid}")
                     else:
-                        imp = f"Solutions.Sol_{slug(kn)}"
+                        imp = f"Solutions.Sol_{kaid}"
                         args.append(f"{imp}.assembled")
                     if imp not in mods and imp not in extra_imps:
                         extra_imps.append(imp)
@@ -865,16 +888,24 @@ def check(src: DagSource, claim: Claim, workdir: Path, sandbox: bool = True) -> 
         if row is not None:
             order = [True, False] if row["status"] == "Disproved" else [False, True]
             for disproof in order:
-                dl = Download(src, claim, [], {})
-                if not dl.proof(row, disproof=disproof):
-                    continue
-                # A disproof of a card proves the negation of its statement.
-                refute = (pol == "refute") != disproof
-                r = verify(workdir, claim,
-                           dl.layout(refute, disproof and pol == "refute"), sandbox=sandbox)
-                card.update(verified=r["verdict"] == "verified", outcome=r.get("outcome"),
-                            report=r["report"], nodes=[n[0]["theorem_name"] for n in dl.nodes],
-                            hypotheses=sorted(dl.leaves))
+                failed_subs: set[tuple[str, str]] = set()
+                for _attempt in range(16):
+                    dl = Download(src, claim, [], {})
+                    if not dl.proof(row, disproof=disproof, skip=failed_subs):
+                        break
+                    # A disproof of a card proves the negation of its statement.
+                    refute = (pol == "refute") != disproof
+                    r = verify(workdir, claim,
+                               dl.layout(refute, disproof and pol == "refute"), sandbox=sandbox)
+                    card.update(verified=r["verdict"] == "verified", outcome=r.get("outcome"),
+                                report=r["report"], nodes=[n[0]["theorem_name"] for n in dl.nodes],
+                                hypotheses=sorted(dl.leaves))
+                    if card["verified"]:
+                        break
+                    root_key = dl.chosen_subs.get(row["theorem_name"])
+                    if root_key is None:
+                        break
+                    failed_subs.add((row["theorem_name"], root_key))
                 if card["verified"]:
                     break
             else:

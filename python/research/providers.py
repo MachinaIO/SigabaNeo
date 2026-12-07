@@ -134,6 +134,15 @@ def task_block(ctl, t: dict, dispatch_id: str, deadline_iso: str, prior_attempts
     reason = (t.get("reason") or "").strip()
     if reason:
         lines += ["", "## Gate / retry feedback (must address)", "", reason[:2000]]
+    try:
+        from research import notebook as NB
+        if NB.active_pointer(ctl.base, d["domain"]) is not None:
+            nb_rec = NB.pin(ctl.base, d["domain"], Path(wt) / INBOX / "notebook.md")
+            nb_lines = NB.prompt_section(nb_rec)
+            if nb_lines:
+                lines += ["", *nb_lines]
+    except Exception:
+        pass
     if prior_attempts:
         lines += ["", "## Prior attempts at the current record (avoid repeating dead ends)", ""]
         for pa in prior_attempts[-5:]:

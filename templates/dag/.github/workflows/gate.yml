@@ -133,15 +133,25 @@ jobs:
         id: prmeta
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ steps.who.outputs.pr }}
+          EVENT: ${{ github.event_name }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: |
           mkdir -p fetched
-          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > fetched/pr.json
-          branch=$(jq -r '.head.ref' fetched/pr.json)
-          draft=$(jq -r '.draft' fetched/pr.json)
-          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=1" --jq '.[0].commit.message // ""' > fetched/first_commit.txt
-          echo "branch=$branch" >> "$GITHUB_OUTPUT"
-          echo "draft=$draft" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = "merge_group" ]; then
+            # A merge_group batch may combine multiple PRs whose per-PR R1–R4 checks already passed
+            # on pull_request_target; verify all combined Lean files without pinning one PR's task.
+            : > fetched/first_commit.txt
+            echo "branch=" >> "$GITHUB_OUTPUT"
+            echo "draft=false" >> "$GITHUB_OUTPUT"
+          else
+            # Pin first commit message and branch/draft strictly to the event's immutable BASE..HEAD.
+            gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" --jq '.commits[0].commit.message // ""' > fetched/first_commit.txt
+            echo "branch=$PR_BRANCH" >> "$GITHUB_OUTPUT"
+            echo "draft=$PR_DRAFT" >> "$GITHUB_OUTPUT"
+          fi
       - name: Check out the records (for R2/R5 prop refs)
         id: records_checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -160,11 +170,11 @@ jobs:
           RECORDS_OK: ${{ steps.records_checkout.outcome }}
         run: |
           extra=""
-          [ "$IS_DRAFT" = "true" ] && extra="--draft"
+          [ -n "$BRANCH" ] && extra="$extra --branch $BRANCH --first-commit-msg-file fetched/first_commit.txt"
+          [ "$IS_DRAFT" = "true" ] && extra="$extra --draft"
           [ "$RECORDS_OK" = "success" ] && [ -d records ] && extra="$extra --records records"
           python3 core/python/dag_tools.py precheck --dag base --fetched fetched --author "$AUTHOR" \
-            --permission "$PERMISSION" --branch "$BRANCH" --first-commit-msg-file fetched/first_commit.txt \
-            $extra --out fetched/precheck.json
+            --permission "$PERMISSION" $extra --out fetched/precheck.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

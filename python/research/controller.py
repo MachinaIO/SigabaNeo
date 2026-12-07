@@ -217,14 +217,15 @@ def parse_transcript_usage(path: Path | None) -> dict | None:
                             codex_delta_cached += t_cached
                             codex_delta_out += int(last.get("output_tokens") or 0)
                 continue
-            # Handle Claude Code / Antigravity usage shapes.
-            u = obj.get("usage") or (obj.get("message") or {}).get("usage")
+            # Handle Claude Code / Antigravity usage shapes (tolerate non-dict `message` / `usage`).
+            msg_val = obj.get("message")
+            u = obj.get("usage") or (msg_val.get("usage") if isinstance(msg_val, dict) else None)
             if isinstance(u, dict):
                 inp += int(u.get("input_tokens") or u.get("prompt_tokens") or 0)
                 out += int(u.get("output_tokens") or u.get("completion_tokens") or 0)
                 cache_read += int(u.get("cache_read_input_tokens") or u.get("cached_tokens") or 0)
                 cache_create += int(u.get("cache_creation_input_tokens") or 0)
-    except OSError:
+    except (OSError, ValueError, TypeError):
         return None
     if codex_total is not None:
         t_in = int(codex_total.get("input_tokens") or 0)
@@ -389,8 +390,26 @@ class Controller:
         except RemoteError as e:
             checks["github_error"] = str(e)
         checks["core_built"] = (CORE / ".lake" / "build" / "lib" / "lean" / "SigabaNeo" / "Platform.olean").exists()
+        home_dir = Path.home()
+        hook_cfgs = [
+            home_dir / ".claude" / "settings.json",
+            home_dir / ".codex" / "hooks.json",
+            home_dir / ".gemini" / "settings.json",
+        ]
+        hooks_ok = False
+        for cfg in hook_cfgs:
+            try:
+                if cfg.is_file() and "sigaba_research.py" in cfg.read_text(encoding="utf-8", errors="ignore"):
+                    hooks_ok = True
+                    break
+            except OSError:
+                pass
+        checks["hooks_installed"] = hooks_ok
         checks["paused"] = bool(self.st.get("paused", False))
-        checks["ok"] = bool(checks["git"] and checks["gh"] and "github_error" not in checks)
+        checks["ok"] = bool(
+            checks["git"] and checks["gh"] and "github_error" not in checks
+            and checks["core_built"] and checks["hooks_installed"]
+        )
         return checks
 
     # -- goals -----------------------------------------------------------------------------------
@@ -561,6 +580,14 @@ class Controller:
                 shutil.copyfile(bundle_dir / f, dst)
             ver = self.verifier(self.base, new_dir, self.records if self.records.is_dir() else None, work_dir)
             ver_ok = bool(ver.get("ok"))
+            if ver_ok and pre.get("goals"):
+                dag_base = D.Dag(self.base)
+                env_obj = dag_base.environment() or {"id": "local", "std": None}
+                recs_obj = D.read_records(self.records if self.records.is_dir() else None)
+                g_probs = T.gate_goal_problems(dag_base, recs_obj, env_obj, pre["goals"], ver)
+                if g_probs:
+                    ver_ok = False
+                    pre = dict(pre, problems=list(pre["problems"]) + g_probs)
         ok = bool(pre["ok"] and ver_ok)
         info = {
             "ok": ok,
@@ -938,24 +965,47 @@ class Controller:
         committed/published; otherwise close its draft PR and issue a new task ID."""
         want_bound = str(target_bound) if target_bound is not None else None
         related = list(related or [])[:50]
-        existing = self.st.all(
-            "SELECT task_id, priority, state, pr, worktree, branch, target_bound FROM tasks "
-            "WHERE repo=? AND goal=? AND target=? AND "
-            "COALESCE(target_params,'')=? AND state IN ('planned','running')",
-            self.repo, goal_fp, target, target_params or "")
-        if existing:
-            if any(
-                r["state"] == "running"
-                or int(r["priority"]) < priority
-                or (int(r["priority"]) == priority and r.get("target_bound") == want_bound)
-                for r in existing
-            ):
-                return None
-            up = existing[0]
-            wt_exists = bool(up.get("worktree")) or self.path("worktrees", self.key, up["task_id"]).exists()
-            if up["pr"] is None and not wt_exists:
-                # Never committed or published yet -> safe to upgrade in place.
-                tid = up["task_id"]
+        # Atomically check for existing task and insert/upgrade when no remote PR close is needed.
+        with self.st.transaction():
+            existing = self.st.all(
+                "SELECT task_id, priority, state, pr, worktree, branch, target_bound FROM tasks "
+                "WHERE repo=? AND goal=? AND target=? AND "
+                "COALESCE(target_params,'')=? AND state IN ('planned','running')",
+                self.repo, goal_fp, target, target_params or "")
+            if existing:
+                if any(
+                    r["state"] == "running"
+                    or int(r["priority"]) < priority
+                    or (int(r["priority"]) == priority and r.get("target_bound") == want_bound)
+                    for r in existing
+                ):
+                    return None
+                up = existing[0]
+                wt_exists = bool(up.get("worktree")) or self.path("worktrees", self.key, up["task_id"]).exists()
+                if up["pr"] is None and not wt_exists:
+                    tid = up["task_id"]
+                    desc = {
+                        "schema": "sigaba.task.v2",
+                        "task_id": tid,
+                        "goal": goal_fp,
+                        "target": target,
+                        "target_params": target_params,
+                        "target_bound": target_bound,
+                        "domain": domain,
+                        "title": title[:200],
+                        "scope": scope[:4000],
+                        "related": related or [],
+                    }
+                    self.st.update_task(
+                        tid, domain=domain, priority=priority,
+                        target_bound=str(target_bound) if target_bound is not None else None,
+                        descriptor=json.dumps(desc), updated=self.clock(),
+                    )
+                    return desc
+                need_close = up
+            else:
+                need_close = None
+                tid = R.new_uuid()
                 desc = {
                     "schema": "sigaba.task.v2",
                     "task_id": tid,
@@ -968,50 +1018,53 @@ class Controller:
                     "scope": scope[:4000],
                     "related": related or [],
                 }
-                self.st.update_task(
-                    tid, domain=domain, priority=priority,
-                    target_bound=str(target_bound) if target_bound is not None else None,
-                    descriptor=json.dumps(desc), updated=self.clock(),
-                )
+                now = self.clock()
+                self.st.x(
+                    "INSERT INTO tasks(task_id,repo,goal,domain,priority,target,target_params,target_bound,"
+                    "descriptor,branch,state,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    tid, self.repo, goal_fp, domain, priority, target, target_params,
+                    str(target_bound) if target_bound is not None else None,
+                    json.dumps(desc), f"research/{tid}", "planned", now, now)
                 return desc
-            # Already committed or published -> recover any existing draft PR by branch if `pr`
-            # was lost, and require successful remote close BEFORE cancelling the old P4 task.
-            pr_num = up["pr"]
-            if pr_num is None and up.get("branch"):
-                existing_pr = self.gh.find_pr(up["branch"])
-                if existing_pr and existing_pr.get("state") == "OPEN":
-                    pr_num = existing_pr["number"]
-            if pr_num is not None:
-                pr_obj = self.gh.view_pr(pr_num)
-                if pr_obj.get("state") == "OPEN" and pr_obj.get("isDraft"):
-                    self.gh.close(pr_num, f"Superseded by higher-priority P{priority} task.")
+        # Already committed or published -> close draft PR outside DB lock, then cancel & insert atomically.
+        up = need_close
+        pr_num = up["pr"]
+        if pr_num is None and up.get("branch"):
+            existing_pr = self.gh.find_pr(up["branch"])
+            if existing_pr and existing_pr.get("state") == "OPEN":
+                pr_num = existing_pr["number"]
+        if pr_num is not None:
+            pr_obj = self.gh.view_pr(pr_num)
+            if pr_obj.get("state") == "OPEN" and pr_obj.get("isDraft"):
+                self.gh.close(pr_num, f"Superseded by higher-priority P{priority} task.")
+        with self.st.transaction():
             self.st.update_task(up["task_id"], state="cancelled",
                                 reason=f"superseded by higher-priority P{priority} task",
                                 updated=self.clock(), settled=self.clock())
             related = list(related or [])[:49] + [
                 {"task": up["task_id"], "relation": "successor_of", "reason": f"upgraded to P{priority}"}
             ]
-        tid = R.new_uuid()
-        desc = {
-            "schema": "sigaba.task.v2",
-            "task_id": tid,
-            "goal": goal_fp,
-            "target": target,
-            "target_params": target_params,
-            "target_bound": target_bound,
-            "domain": domain,
-            "title": title[:200],
-            "scope": scope[:4000],
-            "related": related or [],
-        }
-        now = self.clock()
-        self.st.x(
-            "INSERT INTO tasks(task_id,repo,goal,domain,priority,target,target_params,target_bound,"
-            "descriptor,branch,state,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            tid, self.repo, goal_fp, domain, priority, target, target_params,
-            str(target_bound) if target_bound is not None else None,
-            json.dumps(desc), f"research/{tid}", "planned", now, now)
-        return desc
+            tid = R.new_uuid()
+            desc = {
+                "schema": "sigaba.task.v2",
+                "task_id": tid,
+                "goal": goal_fp,
+                "target": target,
+                "target_params": target_params,
+                "target_bound": target_bound,
+                "domain": domain,
+                "title": title[:200],
+                "scope": scope[:4000],
+                "related": related or [],
+            }
+            now = self.clock()
+            self.st.x(
+                "INSERT INTO tasks(task_id,repo,goal,domain,priority,target,target_params,target_bound,"
+                "descriptor,branch,state,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                tid, self.repo, goal_fp, domain, priority, target, target_params,
+                str(target_bound) if target_bound is not None else None,
+                json.dumps(desc), f"research/{tid}", "planned", now, now)
+            return desc
 
     def _cancel_planned_priority(self, goal_fp: str, target: str, priority: int, reason: str,
                                  now: float, pr_by_num: dict[int, dict],
@@ -1051,7 +1104,7 @@ class Controller:
         self.update_records()
         dag, env, st, h_eff = self._env_and_status()
         open_raw = self.gh.list_prs(state="open", limit=None)
-        closed_raw = self.gh.list_prs(state="closed", limit=1000)
+        closed_raw = self.gh.list_prs(state="closed", limit=None)
         all_prs = list({p["number"]: p for p in (*closed_raw, *open_raw)}.values())
         pr_by_num = {p["number"]: p for p in all_prs}
         open_task_prs, closed_task_prs = self._parse_task_prs(all_prs, now)
@@ -1149,6 +1202,10 @@ class Controller:
                         for e in (r.get("report") or {}).get("established") or []:
                             if isinstance(e, str) and e.startswith("prop:"):
                                 backup_props.add(e.removeprefix("prop:"))
+                            elif isinstance(e, dict):
+                                for ref in (e.get("refs") or []):
+                                    if isinstance(ref, str) and ref.startswith("prop:"):
+                                        backup_props.add(ref.removeprefix("prop:"))
             cone = D.goal_cone(dag, st, goal_obj, h_eff, backup_props=backup_props)
             invalidated_set = set(cone["invalidated_roots"])
             dominated_set = set(cone["dominated_roots"])
@@ -1679,6 +1736,24 @@ class Controller:
                                 raise ProtocolError(
                                     f"concrete attack `{target}` has c={cl['c']} >= H_eff={bound_bits}"
                                 )
+                # Validate `target_params` against active premises or known assumption parameter points in Cone(G).
+                tp_val = p.get("target_params")
+                if tp_val:
+                    allowed_params: set[str] = {
+                        str(prem["p_id"]) for prem in cone.get("active_premises") or []
+                        if prem.get("p_id")
+                    }
+                    goal_aids = set(cone.get("assumption_ids") or ())
+                    if target.startswith("definition:"):
+                        t_path = f"dag/Definitions/Def_{target.removeprefix('definition:')}.lean"
+                        goal_aids |= set(st.declared_assumptions.get(t_path) or ())
+                    for cl in st.claims:
+                        if cl.get("p_id") and (not goal_aids or cl.get("assumption_id") in goal_aids):
+                            allowed_params.add(str(cl["p_id"]))
+                    if str(tp_val) not in allowed_params:
+                        raise ProtocolError(
+                            f"target_params `{tp_val}` is not an active premise or known parameter point in Cone(G)"
+                        )
                 # Reject duplicate planned/running task on the same target (including within this batch).
                 tkey = (gfp, target, p.get("target_params") or "")
                 dup = self.st.all(
@@ -1810,6 +1885,16 @@ class Controller:
                                            body, draft=True)
                     pr_num, pr_url = pr["number"], pr["url"]
             else:
+                # Verify existing PR is still OPEN before resuming (Protocol §4.2).
+                pr_obj = self.gh.view_pr(pr_num)
+                if pr_obj.get("state") != "OPEN":
+                    new_st = "merged" if pr_obj.get("state") == "MERGED" else "closed"
+                    with self.st.transaction():
+                        self.st.x("DELETE FROM dispatches WHERE dispatch_id=?", dispatch_id)
+                        self.st.update_task(tid, state=new_st, updated=now, settled=now)
+                    raise ProtocolError(
+                        f"task `{tid}` PR #{pr_num} is already {pr_obj.get('state')}; run `sync` and dispatch a new task"
+                    )
                 # Refresh lease marker on resume.
                 self.gh.comment(pr_num, f"{R.lease_marker(lease_iso)}\nResumed dispatch (deadline {deadline_iso}).")
 
@@ -1823,6 +1908,8 @@ class Controller:
                 self, self.st.task(tid), dispatch_id, deadline_iso, ginfo or {}, gsnap, prior
             )
             pfile.write_text(prompt_text)
+        except ProtocolError:
+            raise
         except Exception:
             with self.st.transaction():
                 self.st.x("DELETE FROM dispatches WHERE dispatch_id=?", dispatch_id)
@@ -1918,18 +2005,50 @@ class Controller:
 
     # -- done (ingest worker report, verify, push, comment, summary note, ready) -----------------
     def done(self, task_id: str, transcript_path: Path | None = None,
-             dispatch_id: str | None = None, keep_expired_binding: bool = False) -> dict:
-        t = self.st.task(task_id)
-        if t is None:
-            raise ProtocolError(f"unknown task `{task_id}`")
-        if t["repo"] != self.repo:
-            raise ProtocolError(f"task `{t['task_id']}` belongs to repo `{t['repo']}`, not `{self.repo}`")
-        if t["state"] != "running":
-            raise ProtocolError(f"task `{t['task_id']}` is in state `{t['state']}`, not `running`")
-        tid = t["task_id"]
+             dispatch_id: str | None = None, keep_expired_binding: bool = False,
+             preserve_cancelled: bool = False) -> dict:
+        now = self.clock()
+        claimed_dispatch_ids: list[str] = []
+        prior_dispatch_states: dict[str, str] = {}
+        with self.st.transaction():
+            t = self.st.task(task_id)
+            if t is None:
+                raise ProtocolError(f"unknown task `{task_id}`")
+            if t["repo"] != self.repo:
+                raise ProtocolError(f"task `{t['task_id']}` belongs to repo `{t['repo']}`, not `{self.repo}`")
+            if t["state"] != "running" and not (preserve_cancelled and t["state"] == "cancelled"):
+                raise ProtocolError(f"task `{t['task_id']}` is in state `{t['state']}`, not `running`")
+            tid = t["task_id"]
+            if dispatch_id:
+                d_one = self.st.dispatch(dispatch_id)
+                active_ds = [d_one] if d_one else []
+            else:
+                active_ds = self.st.dispatches(
+                    "task_id=? AND state IN ('pending','spawning','running','reported','finalizing')", tid
+                )
+            if any(d.get("state") == "finalizing" for d in active_ds):
+                raise ProtocolError(f"task `{tid}` is already being finalized by another process")
+            for d in active_ds:
+                prior_dispatch_states[d["dispatch_id"]] = d["state"]
+                self.st.update_dispatch(d["dispatch_id"], state="finalizing")
+                claimed_dispatch_ids.append(d["dispatch_id"])
         desc = t["descriptor"]
         wt = Path(t["worktree"])
-        now = self.clock()
+        try:
+            return self._done_body(
+                t, tid, desc, wt, now, active_ds, transcript_path, dispatch_id,
+                keep_expired_binding, preserve_cancelled,
+            )
+        except Exception:
+            if claimed_dispatch_ids:
+                with self.st.transaction():
+                    for did_c in claimed_dispatch_ids:
+                        self.st.update_dispatch(did_c, state=prior_dispatch_states.get(did_c, "running"))
+            raise
+
+    def _done_body(self, t: dict, tid: str, desc: dict, wt: Path, now: float, active_ds: list[dict],
+                   transcript_path: Path | None, dispatch_id: str | None,
+                   keep_expired_binding: bool, preserve_cancelled: bool) -> dict:
 
         # 1. Read and validate report.json (invalid/missing -> unresolved).
         rp = wt / INBOX / "report.json"
@@ -2087,11 +2206,6 @@ class Controller:
             remote, _ = self.ensure_push_remote()
             gw("push", remote, t["branch"])
 
-        if dispatch_id:
-            d_one = self.st.dispatch(dispatch_id)
-            active_ds = [d_one] if d_one else []
-        else:
-            active_ds = self.st.dispatches("task_id=? AND state IN ('pending','spawning','running','reported')", tid)
         tag = dispatch_id or (active_ds[-1]["dispatch_id"] if active_ds else f"done-{int(now)}")
 
         # 3. Post one PR comment with the `sigaba-report-v1` block (idempotent across retries).
@@ -2107,7 +2221,8 @@ class Controller:
         # Keep `report.json` in place until all GitHub publication calls succeed so retries resume cleanly.
         outcome = report["outcome"]
         summary_path: str | None = None
-        if outcome == "done":
+        goal_on_main = self.goal(desc["goal"]) is not None if (self.base / ".git").exists() else True
+        if outcome == "done" and not preserve_cancelled:
             slug = R.slugify(desc["title"])
             summary_path = f"dag/Notes/task-{tid[:8]}-{slug}.md"
             summary_block = {
@@ -2117,7 +2232,14 @@ class Controller:
                 "outcome": "done",
                 "pr": t["pr"],
             }
-            refs = sorted({f"note:goal-{desc['goal']}"} | {desc["target"]})
+            ref_set = {f"note:goal-{desc['goal']}", desc["target"]}
+            if re.search(r"\bbackup\b", f"{desc.get('title', '')} {desc.get('scope', '')}", flags=re.I):
+                for e in report.get("established") or []:
+                    if isinstance(e, dict):
+                        for rref in (e.get("refs") or []):
+                            if isinstance(rref, str) and rref.startswith("prop:"):
+                                ref_set.add(rref)
+            refs = sorted(ref_set)
             note_text = "\n".join([
                 "---",
                 f"title: {R.goal_title_line(desc['title'])}",
@@ -2134,14 +2256,20 @@ class Controller:
                                   f"Summary note for task {tid[:8]}")
             remote, _ = self.ensure_push_remote()
             gw("push", remote, t["branch"])
-            if t["pr"] and self.gh.view_pr(t["pr"]).get("isDraft"):
+            if goal_on_main and t["pr"] and self.gh.view_pr(t["pr"]).get("isDraft"):
                 self.gh.ready(t["pr"])
 
         # Commit local task state, follow-up assumption tasks, and dispatch completion atomically.
         usage = parse_transcript_usage(transcript_path)
         with self.st.transaction():
-            if outcome == "done":
-                self.st.update_task(tid, state="ready", outcome="done", updated=now)
+            if preserve_cancelled:
+                pass
+            elif outcome == "done":
+                if goal_on_main:
+                    self.st.update_task(tid, state="ready", outcome="done", updated=now)
+                else:
+                    self.st.update_task(tid, state="planned", outcome="done",
+                                        reason="waiting for pending goal registration PR to merge", updated=now)
             elif outcome == "blocked":
                 reason = "; ".join(report.get("blockers") or []) or report["summary"][:200]
                 self.st.update_task(tid, state="blocked", outcome="blocked", reason=reason, updated=now)

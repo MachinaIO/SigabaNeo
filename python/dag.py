@@ -62,15 +62,8 @@ def slug(name: str) -> str:
 
 
 def imports_of(text: str) -> list[str]:
-    """Every imported module of a Lean file (comments, as in `import M -- why`, are not)."""
-    out = []
-    for line in strip_comments(text).splitlines():
-        words = line.split()
-        while words and words[0] in ("public", "meta", "private"):
-            words = words[1:]
-        if words and words[0] == "import":
-            out += [w for w in words[1:] if w != "all"]
-    return out
+    """Every imported module of a Lean file (handling multiline `import\\n  Mod` and ignoring comments)."""
+    return split_header(text)[0]
 
 
 def _header_tokens(text: str):
@@ -457,9 +450,10 @@ def extract_prop_decls(text: str) -> dict[str, str]:
     ns_re = re.compile(r"^\s*namespace\s+([A-Za-z_][\w.']*)\s*$")
     sec_re = re.compile(r"^\s*section(?:\s+([A-Za-z_][\w.']*))?\s*$")
     end_re = re.compile(r"^\s*end(?:\s+([A-Za-z_][\w.']*))?\s*$")
-    attr_mod = r"(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable)\s+)*"
+    attr_mod = r"(?:@\[[^\]]*\]\s*)*(?:(?:public|private|protected|noncomputable)\s+)*"
     def_prop_re = re.compile(rf"^\s*{attr_mod}def\s+([A-Za-z_][\w.']*)\s*:\s*Prop(?:\s*:=(.*)|\s*$)")
     def_head_re = re.compile(rf"^\s*{attr_mod}def\s+([A-Za-z_][\w.']*)\s*$")
+    def_bare_re = re.compile(rf"^\s*{attr_mod}def\s*$")
     scopes: list[tuple[str, list[str]]] = []
     lines = cleaned.splitlines()
     for idx, line in enumerate(lines):
@@ -487,24 +481,56 @@ def extract_prop_decls(text: str) -> dict[str, str]:
         else:
             raw = None
             stmt_line = line.strip()
+            need_rhs = False
+            rhs_start = idx + 1
             if m := def_prop_re.match(line):
                 raw = m.group(1)
-                if m.group(2) is None:
-                    for nxt in lines[idx + 1:]:
-                        s = nxt.strip()
-                        if not s:
-                            continue
-                        stmt_line = f"{stmt_line} {s}"
-                        break
+                if m.group(2) is None or not m.group(2).strip():
+                    need_rhs = True
             elif hm := def_head_re.match(line):
-                for nxt in lines[idx + 1:]:
+                for j in range(idx + 1, len(lines)):
+                    s = lines[j].strip()
+                    if not s:
+                        continue
+                    if pm := re.match(r"^:\s*Prop(?:\s*:=(.*)|\s*$)", s):
+                        raw = hm.group(1)
+                        stmt_line = f"{stmt_line} {s}"
+                        if pm.group(1) is None or not pm.group(1).strip():
+                            need_rhs = True
+                            rhs_start = j + 1
+                    break
+            elif def_bare_re.match(line):
+                for j in range(idx + 1, len(lines)):
+                    s = lines[j].strip()
+                    if not s:
+                        continue
+                    if nm := re.match(r"^([A-Za-z_][\w.']*)\s*:\s*Prop(?:\s*:=(.*)|\s*$)", s):
+                        raw = nm.group(1)
+                        stmt_line = f"{stmt_line} {s}"
+                        if nm.group(2) is None or not nm.group(2).strip():
+                            need_rhs = True
+                            rhs_start = j + 1
+                    elif nm := re.match(r"^([A-Za-z_][\w.']*)\s*$", s):
+                        for k in range(j + 1, len(lines)):
+                            s2 = lines[k].strip()
+                            if not s2:
+                                continue
+                            if pm := re.match(r"^:\s*Prop(?:\s*:=(.*)|\s*$)", s2):
+                                raw = nm.group(1)
+                                stmt_line = f"{stmt_line} {s} {s2}"
+                                if pm.group(1) is None or not pm.group(1).strip():
+                                    need_rhs = True
+                                    rhs_start = k + 1
+                            break
+                    break
+            if raw is not None and need_rhs:
+                for nxt in lines[rhs_start:]:
                     s = nxt.strip()
                     if not s:
                         continue
-                    if re.match(r"^:\s*Prop(?:\s*:=|\s|$)", s):
-                        raw = hm.group(1)
-                        stmt_line = f"{stmt_line} {s}"
-                    break
+                    stmt_line = f"{stmt_line} {s}"
+                    if ":=" in stmt_line and stmt_line.split(":=", 1)[1].strip():
+                        break
             if raw is not None:
                 ns_parts = [p for k_s, ps in scopes if k_s == "namespace" for p in ps]
                 if raw.startswith("_root_."):
@@ -562,7 +588,11 @@ class Dag:
 
     def solutions(self, prop_name: str) -> list[Node]:
         d = slug(prop_name)
-        return [n for n in self.by_kind("solution") if n.path.startswith(f"dag/Solutions/{d}/")]
+        return [
+            n for n in self.by_kind("solution")
+            if n.path.startswith(f"dag/Solutions/{d}/")
+            and (not n.meta.get("prop") or n.meta.get("prop") == prop_name)
+        ]
 
     def resolve_ref(self, ref: str, known_props: set[str] | None = None) -> Node | str | None:
         """A note's reference (`prop:<LeanName>`, `definition:<name>`, `solution:<slug>/Sub_<id>`,
@@ -731,30 +761,15 @@ def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
     drifted = {n for n in all_props if n in ambiguous or
                (n in env_props and n in first_ids and env_props[n][1] != first_ids[n])}
     checked = {n for n in all_props if n in env_props and n not in drifted}
-    memo: dict[str, str] = {}
-
-    def proved(name: str, visiting: frozenset) -> bool:
-        if name in memo:
-            return memo[name] == "Proved"
-        if name in visiting or name not in checked:
-            return False
-        ok = any(r.get("proof_type", "prove") == "prove" and
-                 all(proved(u, visiting | {name}) for u in r.get("uses", []))
-                 for r in by_prop.get(name, []))
-        if not visiting:
-            memo[name] = "Proved" if ok else memo.get(name, "Open")
-        return ok
-
+    # Iterative bottom-up fixed-point over checked propositions (avoids RecursionError on deep
+    # proof chains AND avoids circular sketch alternatives backdating the first grounded proof).
     out: dict[str, dict] = {}
-    # Earliest finite completion time over fully grounded proof chains (fixed-point avoids
-    # circular sketch alternatives backdating the first grounded proof).
     grounded: dict[str, str | None] = {}
     changed = True
+    sorted_checked = sorted(checked)
     while changed:
         changed = False
-        for name in sorted(all_props):
-            if not proved(name, frozenset()):
-                continue
+        for name in sorted_checked:
             for r in by_prop.get(name, []):
                 if r.get("proof_type", "prove") != "prove":
                     continue
@@ -780,7 +795,7 @@ def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
             st = "Unchecked"
         elif any(r.get("proof_type") == "disprove" for r in rs):
             st = "Disproved"
-        elif proved(name, frozenset()):
+        elif name in grounded:
             st = "Proved"
         path, pid = env_props.get(name, ("", None))
         out[name] = {"status": st, "path": path,
@@ -894,12 +909,19 @@ def open_leaves(st: EnvStatus, roots: str | list[str]) -> list[str]:
 
 
 def reachable_props(st: EnvStatus, roots: list[str], extra_solutions: list[dict] | None = None) -> set[str]:
-    """All propositions reachable from `roots` via solution `uses` edges."""
+    """All propositions reachable from `roots` via solution `uses` edges of open (unsettled) nodes,
+    consistent with `open_leaves`."""
     by_prop: dict[str, list[dict]] = {}
-    for r in list(st.solutions.values()) + list(extra_solutions or []):
+    extra_targets: set[str] = set()
+    for r in st.solutions.values():
         target = r.get("prop") or r.get("theorem")
         if target:
             by_prop.setdefault(target, []).append(r)
+    for r in (extra_solutions or []):
+        target = r.get("prop") or r.get("theorem")
+        if target:
+            by_prop.setdefault(target, []).append(r)
+            extra_targets.add(target)
     seen: set[str] = set()
     todo = list(roots)
     while todo:
@@ -907,6 +929,9 @@ def reachable_props(st: EnvStatus, roots: list[str], extra_solutions: list[dict]
         if t in seen:
             continue
         seen.add(t)
+        info = st.props.get(t)
+        if info is not None and info["status"] in ("Proved", "Disproved") and t not in extra_targets:
+            continue
         for r in by_prop.get(t, []):
             todo.extend(r.get("uses", []))
     return seen
@@ -1089,7 +1114,7 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
             for imp in node.imports:
                 if imp.startswith("Definitions.Def_"):
                     dn = dag.definition(imp.removeprefix("Definitions.Def_"))
-                    if dn and "assumption" in (dn.meta.get("tags") or []):
+                    if dn and ("assumption" in (dn.meta.get("tags") or []) or dn.path in st.declared_assumptions):
                         assumptions.add(f"definition:{dn.name}")
     active_aids = {prem.get("assumption_id") for prem in active_premises if prem.get("assumption_id")}
     if active_aids:

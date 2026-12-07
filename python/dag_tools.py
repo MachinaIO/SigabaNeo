@@ -349,11 +349,14 @@ def precheck(base: D.Dag, rows: list[dict], content: Path, author: str,
     if descriptor is not None and pr_ready:
         id8 = descriptor["task_id"][:8]
         matching = [(sn, sb) for sn, sb in summary_notes
-                    if sn.startswith(f"task-{id8}-") and sb.get("task_id") == descriptor["task_id"]]
-        if len(matching) != 1:
+                    if sn.startswith(f"task-{id8}-")
+                    and sb.get("task_id") == descriptor["task_id"]
+                    and sb.get("goal") == descriptor["goal"]]
+        if len(summary_notes) != 1 or len(matching) != 1:
             problems.append(f"R4: ready task PR must add exactly one summary note "
                             f"`dag/Notes/task-{id8}-<slug>.md` naming task {descriptor['task_id']} "
-                            f"(found {len(matching)})")
+                            f"and goal {descriptor['goal'][:12]} "
+                            f"(found {len(summary_notes)} summary note(s), {len(matching)} matching)")
     automerge = writer or author in trusted.get("automerge", [])
     return {"ok": not problems, "accepted": True, "automerge": automerge,
             "problems": problems, "added": sorted(added), "revision": revision,
@@ -391,7 +394,9 @@ def gate_goal_problems(base: D.Dag | None, records: dict[str, list[dict]] | None
     verified_assump_paths: set[str] = set()
     if base is not None and records is not None:
         st = D.status(base, records, env)
-        verified_props.update(st.props.keys())
+        verified_props.update(
+            p for p, info in st.props.items() if info.get("status") not in ("Unchecked", "Drifted")
+        )
         verified_prim_paths.update(p for p, ids in st.declared_primitives.items() if ids)
         verified_assump_paths.update(p for p, ids in st.declared_assumptions.items() if ids)
     for it in result.get("items", []):
@@ -449,11 +454,26 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
     backup_props = D.scope_backup_props(base, gfp, [descriptor])
     cone = D.goal_cone(base, st, goal, h_eff, backup_props=backup_props)
 
-    # R2: target must be in Cone(G) on main.
+    # R2: target must be in Cone(G) on main (and if target_params is set, it must be an active premise
+    # or known parameter point in Cone(G)).
     target = descriptor["target"]
     valid_targets = set(cone["anchors"]) | {f"prop:{p}" for p in cone["props"]} | set(cone["assumptions"])
     if target not in valid_targets:
         probs.append(f"R2: target `{target}` is not in Cone(G) on main")
+    tp_val = descriptor.get("target_params")
+    if tp_val:
+        allowed_params: set[str] = {
+            str(prem["p_id"]) for prem in cone.get("active_premises") or [] if prem.get("p_id")
+        }
+        g_aids = set(cone.get("assumption_ids") or ())
+        if target.startswith("definition:"):
+            t_path = f"dag/Definitions/Def_{target.removeprefix('definition:')}.lean"
+            g_aids |= set(st.declared_assumptions.get(t_path) or ())
+        for cl in st.claims:
+            if cl.get("p_id") and (not g_aids or cl.get("assumption_id") in g_aids):
+                allowed_params.add(str(cl["p_id"]))
+        if str(tp_val) not in allowed_params:
+            probs.append(f"R2: target_params `{tp_val}` is not an active premise or known parameter point in Cone(G)")
 
     # Collect new claims, props, references, and solutions from `result`.
     new_props: set[str] = set()
@@ -537,15 +557,19 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
             pr_solutions.append(it)
 
     # Fixed-point positive-proof closure over base `Proved` props + counting base sketches +
-    # positive PR solutions, keeping direct refutations (`proof_type == "disprove"`) separate so
-    # a disproof of `H` never satisfies a positive hypothesis `H -> X`.
+    # positive PR solutions, keeping direct refutations (`proof_type == "disprove"`) separate and
+    # excluding `Drifted` / `Unchecked` base propositions so a drifted proof never grounds an orphan.
     all_solutions = list(st.solutions.values()) + pr_solutions
+    blocked_base = {
+        p for p, info in st.props.items() if info.get("status") in ("Drifted", "Unchecked")
+    }
     proved_positive: set[str] = {
         p for p, info in st.props.items() if info.get("status") == "Proved"
     }
-    for it in all_solutions:
-        if it.get("status") == "ACCEPTED" and it.get("proof_type") != "disprove" and it.get("prop"):
-            proved_positive.add(it["prop"])
+    for it in pr_solutions:
+        p = it.get("prop")
+        if p and p not in blocked_base and it.get("status") == "ACCEPTED" and it.get("proof_type") != "disprove":
+            proved_positive.add(p)
     changed = True
     while changed:
         changed = False
@@ -553,7 +577,7 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
             if it.get("proof_type") == "disprove":
                 continue
             p = it.get("prop")
-            if not p or p in proved_positive:
+            if not p or p in proved_positive or p in blocked_base:
                 continue
             uses = it.get("uses") or []
             if all(u in proved_positive for u in uses):
@@ -563,10 +587,11 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
         p for p, info in st.props.items() if info.get("status") == "Disproved"
     }
     for it in all_solutions:
-        if it.get("proof_type") == "disprove" and it.get("prop"):
+        p = it.get("prop")
+        if p and p not in blocked_base and it.get("proof_type") == "disprove":
             uses = it.get("uses") or []
             if it.get("status") == "ACCEPTED" or all(u in proved_positive for u in uses):
-                directly_refuted.add(it["prop"])
+                directly_refuted.add(p)
 
     # R3: every added closed `Prop` must be in Cone(G) after merge, or proved/refuted in PR
     # (including grounded positive proof chains), or referenced as helper vocabulary.
@@ -676,7 +701,9 @@ def decide(pre: dict, result: dict | None, author: str, event: str, env: str | N
         vprops: set[str] = set()
         if base is not None and records is not None:
             st_refs = D.status(base, records, env_obj)
-            vprops.update(st_refs.props.keys())
+            vprops.update(
+                p for p, info in st_refs.props.items() if info.get("status") not in ("Unchecked", "Drifted")
+            )
         for it in result.get("items", []):
             if it.get("kind") == "definition" and it.get("status") == "OK":
                 vprops.update((it.get("props") or {}).keys())
@@ -733,6 +760,20 @@ def decide(pre: dict, result: dict | None, author: str, event: str, env: str | N
                 msg = it["message"][:3000].replace("```", "'''")
                 prio.append(f"\n<details><summary><code>{it['path']}</code></summary>\n\n```\n{msg}\n"
                             "```\n</details>")
+        if len(r_probs_block) > 20000:
+            kept_r: list[str] = ["\n### Research gate checks failed\n"]
+            used_len = len(kept_r[0])
+            omitted = 0
+            for p in r_probs:
+                line = f"- {p}"
+                if used_len + len(line) + 1 > 19800:
+                    omitted += 1
+                    continue
+                kept_r.append(line)
+                used_len += len(line) + 1
+            if omitted:
+                kept_r.append(f"- ... ({omitted} more research gate failures omitted)")
+            r_probs_block = "\n".join(kept_r)
         tail = "\n\n...(truncated)\n" + r_probs_block + "\n" + verdict_line
         head_budget = max(0, 60000 - len(tail))
         comment = "\n".join(prio)[:head_budget] + tail
@@ -1056,7 +1097,7 @@ def write_node(out: Path, path: str, text: str, meta: dict | None) -> None:
 def _theorem_to_v2_prop(stmt: str) -> str:
     """Convert a legacy `theorem Name (binders) : P := by sorry` into a v2 closed `Prop`
     definition `def Name : Prop := ∀ (binders), P`."""
-    m_stmt = re.match(r"^\s*(?:theorem|lemma)\s+(\S+)(.*?)\s*:=\s*by\s+sorry\s*$", stmt, flags=re.S)
+    m_stmt = re.match(r"^\s*(?:theorem|lemma)\s+([A-Za-z_][A-Za-z0-9_.']*)(.*?)\s*:=\s*by\s+sorry\s*$", stmt, flags=re.S)
     if not m_stmt:
         return stmt
     tname, rest = m_stmt.group(1), m_stmt.group(2)
@@ -1074,6 +1115,14 @@ def _theorem_to_v2_prop(stmt: str) -> str:
     b = rest[:colon].strip()
     rhs = f"∀ {b}, {rest[colon + 1:].strip()}" if b else rest[colon + 1:].strip()
     return f"def {tname} : Prop := {rhs}"
+
+
+def _sub_outside_strings(pattern: str, repl: str, text: str) -> str:
+    """Apply `re.sub(pattern, repl, ...)` only outside Lean double-quoted string literals."""
+    parts = re.split(r'("(?:\\.|[^"\\])*")', text)
+    for i in range(0, len(parts), 2):
+        parts[i] = re.sub(pattern, repl, parts[i])
+    return "".join(parts)
 
 
 def _solution_to_v2(sol_body: str, sol_ty: str, hyp_props: list[str] | None = None) -> str:
@@ -1107,11 +1156,11 @@ def _solution_to_v2(sol_body: str, sol_ty: str, hyp_props: list[str] | None = No
     for idx, hp in enumerate(hyp_props or []):
         hvar = f"_h{idx}"
         hyp_binders.append(f"({hvar} : {hp})")
-        rhs = re.sub(rf"(?<![A-Za-z0-9_.']){re.escape(hp)}(?![A-Za-z0-9_'])", hvar, rhs)
+        rhs = _sub_outside_strings(rf"(?<![A-Za-z0-9_.']){re.escape(hp)}(?![A-Za-z0-9_'])", hvar, rhs)
         if "." in hp:
             ns_part, short_part = hp.rsplit(".", 1)
             if re.search(rf"(?m)^\s*(?:open|namespace)\s+[^\n]*\b{re.escape(ns_part)}\b", sol_body):
-                rhs = re.sub(rf"(?<![A-Za-z0-9_.']){re.escape(short_part)}(?![A-Za-z0-9_'])", hvar, rhs)
+                rhs = _sub_outside_strings(rf"(?<![A-Za-z0-9_.']){re.escape(short_part)}(?![A-Za-z0-9_'])", hvar, rhs)
     all_binders = " ".join(b for b in (*hyp_binders, binders) if b)
     head = f"theorem solution : {sol_ty} := fun {all_binders} =>" if all_binders else f"theorem solution : {sol_ty} :="
     return sol_body[:m.start()] + head + rhs
@@ -1186,7 +1235,7 @@ def import_server(data_dir: Path, out: Path) -> dict:
         hyp_props: list[str] = []
         if pt == "disprove":
             sol_ty = f"¬ {t['name']}"
-        elif s["status"] == "SKETCH_ACCEPTED":
+        else:
             rec_uses = None
             if "uses" in s.keys() and s["uses"]:
                 try:
@@ -1212,8 +1261,6 @@ def import_server(data_dir: Path, out: Path) -> dict:
                     if used and hp not in hyp_props:
                         hyp_props.append(hp)
             sol_ty = " → ".join([*hyp_props, t["name"]]) if hyp_props else t["name"]
-        else:
-            sol_ty = t["name"]
         meta = {"prop": t["name"], "proof_type": pt}
         if s["explanation"]:
             meta["explanation"] = s["explanation"]
@@ -1451,7 +1498,7 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
         hyp_props: list[str] = []
         if pt == "disprove":
             sol_ty = f"¬ {item.name}"
-        elif item.header.get("status") == "SKETCH_ACCEPTED":
+        else:
             rec_uses = item.header.get("uses")
             parsed_uses: list[str] = []
             if isinstance(rec_uses, list):
@@ -1483,8 +1530,6 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
                     if used and hp not in hyp_props:
                         hyp_props.append(hp)
             sol_ty = " → ".join([*hyp_props, item.name]) if hyp_props else item.name
-        else:
-            sol_ty = item.name
         sol_body = _rewrite_fp_imports(item.body)
         if target_mod not in D.split_header(sol_body)[0]:
             sol_body = f"import {target_mod}\n{sol_body}"
