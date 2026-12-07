@@ -1804,6 +1804,128 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertIsNotNone(ctl_c.st.dispatch(dc1["dispatch"]))
         self.assertIsNotNone(ctl_c.st.dispatch(dc2["dispatch"]))
 
+    def test_r13_regressions_repo_scoped_recovery_atomic_next_propose_r2_and_superseded_p3(self):
+        """Regression tests for Round 13 findings."""
+        # 1. Shared home across Repo A and Repo B: Repo B syncing MUST NOT publish Repo A's report!
+        shared_home = self.tmp / "shared_home"
+        gh_a = FakeGitHub("org/dag-a", login="alice", push=True)
+        gh_b = FakeGitHub("org/dag-b", login="alice", push=True)
+        ctl_a = C.Controller(home=shared_home, repo="org/dag-a", gh=gh_a, clock=lambda: self.now,
+                             verifier=lambda b, n, r, o: {"ok": True, "env": "env-1", "items": []},
+                             remote_url=lambda repo: str(self.bare))
+        ctl_b = C.Controller(home=shared_home, repo="org/dag-b", gh=gh_b, clock=lambda: self.now,
+                             verifier=lambda b, n, r, o: {"ok": True, "env": "env-1", "items": []},
+                             remote_url=lambda repo: str(self.bare))
+        ctl_a.sync()
+        ctl_b.sync()
+        da = ctl_a.next(minutes=1, provider="claude")
+        db = ctl_b.next(minutes=30, provider="claude")
+        H.handle_event(ctl_a, "PreToolUse", {
+            "session_id": "sa", "tool_name": "Agent",
+            "tool_input": {"subagent_type": "sigaba-worker", "description": da["dispatch"], "prompt": "go"},
+        })
+        H.handle_event(ctl_a, "SubagentStart", {"session_id": "sa", "agent_id": "wa_1"})
+        wt_a = Path(ctl_a.st.task(da["task"])["worktree"])
+        (wt_a / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Repo A report.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": [], "falsification": "not_applicable",
+        }))
+        self.now += 10 * 60  # past Repo A's 1m + 5m grace, still inside Repo B's 30m!
+        ctl_b.sync()
+        # Repo B's PR #1 MUST have zero comments from Repo A, and Repo A's task stays untouched!
+        self.assertEqual(gh_b.comments(db["pr"]), [])
+        self.assertEqual(ctl_a.st.task(da["task"])["state"], "running")
+
+        # 2. Re-entrant / concurrent `next()` with max_parallel=1 issues only ONE live dispatch!
+        ctl_par = self._ctl("par_next", gh=FakeGitHub("org/dag", login="alice", push=True))
+        ctl_par.st.put("max_parallel", 1)
+        ctl_par.sync()
+        d_first = ctl_par.next(minutes=30, provider="claude")
+        t_par = d_first["task"]
+        wt_p = Path(ctl_par.st.task(t_par)["worktree"])
+        (wt_p / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "unresolved", "summary": "Retry.", "established": [], "attempted": ["a"],
+            "blockers": ["b"], "follow_ups": [], "files": [], "falsification": "skipped",
+        }))
+        ctl_par.done(t_par)
+        ctl_par.st.x("DELETE FROM tasks WHERE task_id != ?", t_par)
+        # During the resumed `next()`'s GitHub comment call, invoke a second concurrent `next()`!
+        second_res: dict = {}
+        orig_comment = ctl_par.gh.comment
+        def reentrant_comment(num, body, user=None):
+            if not second_res:
+                second_res.update(ctl_par.next(minutes=30, provider="claude"))
+            return orig_comment(num, body, user=user)
+        ctl_par.gh.comment = reentrant_comment
+        d_resumed = ctl_par.next(minutes=30, provider="claude")
+        self.assertEqual(d_resumed["status"], "dispatched")
+        self.assertEqual(second_res.get("status"), "at_capacity")
+
+        # 3. propose() rejects a backup leaf whose own scope omits the backup root (matching R2),
+        # and accepts it when self-contained; 4. Superseded P3 leaf closes OPEN draft PR & cancels!
+        (self.seed / "dag" / "Definitions" / "Def_SubSup.lean").write_text(
+            "import Definitions.Def_Prim\ndef SubSup.claim : Prop := True\ndef SubSup.leaf : Prop := True\n"
+            "def SubSup.bak : Prop := True\ndef SubSup.bakLeaf : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_SubSup.json").write_text(json.dumps({"name": "SubSup", "title": "SubSup"}))
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "add SubSup")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        prim_id, aid_b, p_id = "9" * 64, "b" * 64, "c" * 64
+        recs_s1 = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id],
+             "props": {"Prim.best": "4" * 64},
+             "claims": [{"prop": "Prim.best", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "100", "premises": [{"assumption_id": aid_b, "p_id": p_id, "k": "80", "H0": "128"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/Prim_best/Sub_1.lean", "name": "Prim.best",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Prim.best", "proof_type": "prove", "uses": []},
+            {"kind": "definition", "path": "dag/Definitions/Def_SubSup.lean", "name": "SubSup",
+             "env": "env-1", "status": "OK", "id": "2" * 64,
+             "props": {"SubSup.claim": "3" * 64, "SubSup.leaf": "5" * 64,
+                       "SubSup.bak": "6" * 64, "SubSup.bakLeaf": "7" * 64},
+             "claims": [
+                 {"prop": "SubSup.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                  "N": "50", "premises": []},
+                 {"prop": "SubSup.bak", "claim_kind": "submission", "primitive_id": prim_id,
+                  "N": "500", "premises": []},
+             ]},
+            {"kind": "solution", "path": "dag/Solutions/SubSup_claim/Sub_1.lean", "name": "SubSup.claim",
+             "env": "env-1", "status": "SKETCH_ACCEPTED", "prop": "SubSup.claim", "proof_type": "prove",
+             "uses": ["SubSup.leaf"]},
+            {"kind": "solution", "path": "dag/Solutions/SubSup_bak/Sub_1.lean", "name": "SubSup.bak",
+             "env": "env-1", "status": "SKETCH_ACCEPTED", "prop": "SubSup.bak", "proof_type": "prove",
+             "uses": ["SubSup.bakLeaf"]},
+        ]
+        _push_records(self.bare, self.tmp, recs_s1, "r13a")
+        gh_s = FakeGitHub("org/dag", login="alice", push=True)
+        ctl_s = self._ctl("sup", gh=gh_s)
+        ctl_s.sync()
+        gfp = ctl_s._main_goals()[0]["fingerprint"]
+        # First propose backup root, then proposing bakLeaf WITHOUT mentioning backup root MUST fail!
+        ctl_s.propose([{
+            "goal": gfp, "target": "prop:SubSup.bak", "domain": "design",
+            "title": "Backup root", "scope": "Prove backup route",
+        }])
+        with self.assertRaises(C.ProtocolError):
+            ctl_s.propose([{
+                "goal": gfp, "target": "prop:SubSup.bakLeaf", "domain": "design",
+                "title": "Unmarked leaf", "scope": "Close leaf",
+            }])
+        # Dispatch P3 leaf SubSup.leaf (opens draft PR), then mark SubSup.leaf Proved on records!
+        ctl_s.st.x("DELETE FROM tasks WHERE target != 'prop:SubSup.leaf'")
+        d_leaf = ctl_s.next(minutes=30, provider="claude")
+        leaf_tid, leaf_pr = d_leaf["task"], d_leaf["pr"]
+        recs_s2 = recs_s1 + [
+            {"kind": "solution", "path": "dag/Solutions/SubSup_leaf/Sub_1.lean", "name": "SubSup.leaf",
+             "env": "env-1", "status": "ACCEPTED", "prop": "SubSup.leaf", "proof_type": "prove", "uses": []},
+        ]
+        _push_records(self.bare, self.tmp, recs_s2, "r13b")
+        s_sup = ctl_s.sync()
+        self.assertIn(leaf_tid, s_sup["cancelled"])
+        self.assertEqual(ctl_s.st.task(leaf_tid)["state"], "cancelled")
+        self.assertEqual(gh_s.view_pr(leaf_pr)["state"], "CLOSED")
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 

@@ -599,9 +599,11 @@ class Controller:
         - Bound dispatches without a report transition to `expired` (preserving H4 hook denial
           until `SubagentStop`/`Stop`) while freeing `max_parallel` capacity and returning the
           stranded `running` task to `planned`."""
-        abandoned = self.st.dispatches(
-            "state IN ('pending','spawning','running','reported','expired') AND grace_until < ?",
-            now,
+        abandoned = self.st.all(
+            "SELECT d.* FROM dispatches d JOIN tasks t ON d.task_id=t.task_id "
+            "WHERE t.repo=? AND d.state IN ('pending','spawning','running','reported','expired') "
+            "AND d.grace_until < ? ORDER BY d.created ASC",
+            self.repo, now,
         )
         reconciled: list[str] = []
         touched_tasks: set[str] = set()
@@ -790,6 +792,28 @@ class Controller:
             invalidated_set = set(cone["invalidated_roots"])
             dominated_set = set(cone["dominated_roots"])
             active_props = set(cone["props"])
+
+            # Superseded P3 leaf cascade: if a prop target is already Proved/Disproved on `main`,
+            # cancel local planned/running tasks, expire dispatches, and close OPEN draft PRs.
+            for t in self.st.tasks("repo=? AND goal=? AND state IN ('planned','running')", self.repo, fp):
+                tgt = t["target"]
+                if not tgt.startswith("prop:"):
+                    continue
+                pname = tgt.removeprefix("prop:")
+                pstatus = st.props.get(pname, {}).get("status")
+                if pstatus in ("Proved", "Disproved"):
+                    for d in self.st.dispatches("task_id=? AND state IN ('pending','spawning','running')",
+                                                t["task_id"]):
+                        self.st.update_dispatch(d["dispatch_id"], state="expired",
+                                                deadline=now, grace_until=now + DEFAULT_GRACE_SECONDS)
+                        expired_dispatches.append(d["dispatch_id"])
+                    if t["pr"] and t["pr"] in pr_by_num:
+                        pr_obj = pr_by_num[t["pr"]]
+                        if pr_obj.get("state") == "OPEN" and pr_obj.get("isDraft"):
+                            self.gh.close(t["pr"], f"Superseded: `{tgt}` is now {pstatus} on `main`.")
+                    self.st.update_task(t["task_id"], state="cancelled",
+                                        reason=f"superseded: {tgt} already {pstatus}", updated=now)
+                    cancelled.append(t["task_id"])
 
             # Invalidation & dominated cascade: cancel obsolete local planned tasks & expire running dispatches.
             if invalidated_set or dominated_set:
@@ -1096,8 +1120,8 @@ class Controller:
             if domain not in ("design", "cryptanalysis"):
                 raise ProtocolError(f"invalid domain `{domain}`")
             if ginfo is not None:
-                descs = [p] + [lt["descriptor"] for lt in self.st.tasks("repo=? AND goal=?", self.repo, gfp)]
-                backup_props = D.scope_backup_props(dag, gfp, descs)
+                # Use only `[p]` (same input as gate R2) so proposals accepted here are self-contained for R2.
+                backup_props = D.scope_backup_props(dag, gfp, [p])
                 cone = D.goal_cone(dag, st, goal_obj, h_eff, backup_props=backup_props)
                 valid_targets = set(cone["anchors"]) | {f"prop:{x}" for x in cone["props"]} | set(cone["assumptions"])
                 if target not in valid_targets:
@@ -1150,87 +1174,98 @@ class Controller:
     def next(self, minutes: int = DEFAULT_DISPATCH_MINUTES, provider: str = "claude") -> dict:
         if self.st.get("paused", False):
             raise ProtocolError("dispatches are paused (`sigaba pause --off` to resume)")
-        self._reconcile_abandoned_dispatches(self.clock())
-        running = self.st.dispatches("state IN ('pending','spawning','running')")
-        max_p = self.max_parallel()
-        if len(running) >= max_p:
-            return {"status": "at_capacity", "running": len(running), "max_parallel": max_p}
-        planned = self.st.tasks("repo=? AND state='planned'", self.repo)
-        if not planned:
-            return {"status": "empty", "running": len(running)}
-
-        # Domain fairness: when both design and cryptanalysis have planned tasks, reserve at least
-        # 1 slot for each domain (max_parallel >= 2), or alternate when max_parallel == 1.
-        planned_domains = {t["domain"] for t in planned}
-        chosen = planned[0]
-        if len(planned_domains) == 2:
-            if max_p == 1:
-                last_dom = self.st.get("last_domain")
-                prefer = "cryptanalysis" if last_dom == "design" else "design"
-                chosen = next((t for t in planned if t["domain"] == prefer), planned[0])
-            else:
-                running_tids = [d["task_id"] for d in running]
-                running_doms = {self.st.task(tid)["domain"] for tid in running_tids if self.st.task(tid)}
-                slots_left = max_p - len(running)
-                if slots_left == 1 and len(running_doms) == 1:
-                    missing = ({"design", "cryptanalysis"} - running_doms).pop()
-                    chosen = next((t for t in planned if t["domain"] == missing), planned[0])
-
-        tid = chosen["task_id"]
-        desc = chosen["descriptor"]
         now = self.clock()
+        self._reconcile_abandoned_dispatches(now)
         deadline = now + minutes * 60
         grace_until = deadline + DEFAULT_GRACE_SECONDS
         deadline_iso = now_iso(deadline)
         lease_iso = now_iso(grace_until)
 
-        wt, branch = self.ensure_worktree(tid, desc)
-        # Clear any leftover report.json from a prior dispatch so hooks don't immediately block.
-        old_rp = wt / INBOX / "report.json"
-        if old_rp.exists():
-            arch = wt / INBOX / "reports"
-            arch.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(old_rp), str(arch / f"stale-{int(now)}.json"))
-        pr_num, pr_url = chosen["pr"], chosen["pr_url"]
-        if pr_num is None:
-            remote, prefix = self.ensure_push_remote()
-            Git(wt)("push", "-u", remote, branch)
-            body = (
-                f"{R.task_marker(tid)}\n"
-                f"{R.lease_marker(lease_iso)}\n\n"
-                f"Research task `{tid}` (`{desc['domain']}` on `{desc['target']}`).\n\n"
-                f"{R.render_block('task', desc)}\n"
-            )
-            pr = self.gh.create_pr(f"{prefix}{branch}", f"[{desc['domain']}] {desc['title']}",
-                                   body, draft=True)
-            pr_num, pr_url = pr["number"], pr["url"]
-        else:
-            # Refresh lease marker on resume.
-            self.gh.comment(pr_num, f"{R.lease_marker(lease_iso)}\nResumed dispatch (deadline {deadline_iso}).")
-
-        # Generate a collision-free dispatch ID (64-bit hex, verified unused) and commit task +
-        # dispatch state atomically so two running tasks can never collide on one dispatch.
-        while True:
-            dispatch_id = f"d_{R.new_uuid().replace('-', '')[:16]}"
-            if self.st.dispatch(dispatch_id) is None:
-                break
-        ginfo = self.goal(desc["goal"]) if (self.base / ".git").exists() else None
-        snaps = self.st.get("goal_snapshots", {})
-        gsnap = snaps.get(desc["goal"], {"goal": desc["goal"], "cone": {}, "h_eff": {}})
-        attempts_map = self.st.get("shared_attempts", {})
-        prior = attempts_map.get(f"{desc['goal']}|{desc['target']}|{desc.get('target_params') or ''}", [])
+        # Atomically check `max_parallel`, claim one `planned` task, and reserve a collision-free
+        # 64-bit dispatch ID BEFORE doing Git/GitHub I/O so concurrent `next()` calls serialize.
         with self.st.transaction():
-            self.st.update_task(tid, state="running", worktree=str(wt), pr=pr_num, pr_url=pr_url, updated=now)
+            running = self.st.dispatches("state IN ('pending','spawning','running')")
+            max_p = self.max_parallel()
+            if len(running) >= max_p:
+                return {"status": "at_capacity", "running": len(running), "max_parallel": max_p}
+            planned = self.st.tasks("repo=? AND state='planned'", self.repo)
+            if not planned:
+                return {"status": "empty", "running": len(running)}
+
+            planned_domains = {t["domain"] for t in planned}
+            chosen = planned[0]
+            if len(planned_domains) == 2:
+                if max_p == 1:
+                    last_dom = self.st.get("last_domain")
+                    prefer = "cryptanalysis" if last_dom == "design" else "design"
+                    chosen = next((t for t in planned if t["domain"] == prefer), planned[0])
+                else:
+                    running_tids = [d["task_id"] for d in running]
+                    running_doms = {self.st.task(rt)["domain"] for rt in running_tids if self.st.task(rt)}
+                    slots_left = max_p - len(running)
+                    if slots_left == 1 and len(running_doms) == 1:
+                        missing = ({"design", "cryptanalysis"} - running_doms).pop()
+                        chosen = next((t for t in planned if t["domain"] == missing), planned[0])
+
+            tid = chosen["task_id"]
+            desc = chosen["descriptor"]
+            while True:
+                dispatch_id = f"d_{R.new_uuid().replace('-', '')[:16]}"
+                if self.st.dispatch(dispatch_id) is None:
+                    break
             pfile = self.prompt_path(dispatch_id)
-            prompt_text = P.canonical_prompt(
-                self, self.st.task(tid), dispatch_id, deadline_iso, ginfo or {}, gsnap, prior
+            cur = self.st.x(
+                "UPDATE tasks SET state='running', updated=? WHERE task_id=? AND state='planned'",
+                now, tid,
             )
-            pfile.write_text(prompt_text)
+            if cur.rowcount != 1:
+                return {"status": "empty", "running": len(running)}
             self.st.x(
                 "INSERT INTO dispatches(dispatch_id,task_id,provider,state,created,deadline,grace_until,prompt_file) "
                 "VALUES(?,?,?,?,?,?,?,?)",
                 dispatch_id, tid, provider, "pending", now, deadline, grace_until, str(pfile))
             self.st.put("last_domain", chosen["domain"])
+
+        try:
+            wt, branch = self.ensure_worktree(tid, desc)
+            # Clear any leftover report.json from a prior dispatch so hooks don't immediately block.
+            old_rp = wt / INBOX / "report.json"
+            if old_rp.exists():
+                arch = wt / INBOX / "reports"
+                arch.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(old_rp), str(arch / f"stale-{int(now)}.json"))
+            pr_num, pr_url = chosen["pr"], chosen["pr_url"]
+            if pr_num is None:
+                remote, prefix = self.ensure_push_remote()
+                Git(wt)("push", "-u", remote, branch)
+                body = (
+                    f"{R.task_marker(tid)}\n"
+                    f"{R.lease_marker(lease_iso)}\n\n"
+                    f"Research task `{tid}` (`{desc['domain']}` on `{desc['target']}`).\n\n"
+                    f"{R.render_block('task', desc)}\n"
+                )
+                pr = self.gh.create_pr(f"{prefix}{branch}", f"[{desc['domain']}] {desc['title']}",
+                                       body, draft=True)
+                pr_num, pr_url = pr["number"], pr["url"]
+            else:
+                # Refresh lease marker on resume.
+                self.gh.comment(pr_num, f"{R.lease_marker(lease_iso)}\nResumed dispatch (deadline {deadline_iso}).")
+
+            self.st.update_task(tid, worktree=str(wt), pr=pr_num, pr_url=pr_url, updated=now)
+            ginfo = self.goal(desc["goal"]) if (self.base / ".git").exists() else None
+            snaps = self.st.get("goal_snapshots", {})
+            gsnap = snaps.get(desc["goal"], {"goal": desc["goal"], "cone": {}, "h_eff": {}})
+            attempts_map = self.st.get("shared_attempts", {})
+            prior = attempts_map.get(f"{desc['goal']}|{desc['target']}|{desc.get('target_params') or ''}", [])
+            prompt_text = P.canonical_prompt(
+                self, self.st.task(tid), dispatch_id, deadline_iso, ginfo or {}, gsnap, prior
+            )
+            pfile.write_text(prompt_text)
+        except Exception:
+            with self.st.transaction():
+                self.st.x("DELETE FROM dispatches WHERE dispatch_id=?", dispatch_id)
+                self.st.update_task(tid, state="planned", updated=self.clock())
+            raise
         return {
             "status": "dispatched",
             "dispatch": dispatch_id,
