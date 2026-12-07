@@ -3876,6 +3876,170 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertEqual(st_d.props["Drift28.r"]["status"], "Drifted")
         self.assertEqual(D.open_leaves(st_d, ["Drift28.r"]), [])
 
+    def test_r29_regressions_all_twelve_findings(self):
+        """Regression tests for all 12 Round 29 findings."""
+        import sqlite3
+        # 1. `pr_fetch` retries/rejects when PR head moves between `view_pr` and `pr_files`!
+        gh1 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl = self._ctl("r29-1", gh=gh1)
+        ctl.sync()
+        d1 = ctl.next(minutes=30, provider="claude")
+        tid = d1["task"]
+        gh1.prs[77] = {
+            "number": 77, "url": "https://github.com/org/dag/pull/77", "state": "OPEN",
+            "isDraft": True, "headRefName": "dep77", "headRefOid": "1" * 40,
+            "author": {"login": "bob"}, "title": "dep", "body": "", "mergedAt": None, "labels": [],
+        }
+        gh1.files[77] = [{"filename": "dag/Notes/rev2.md", "sha": "s2"}]
+        gh1.blobs["s2"] = b"---\ntitle: Rev2\n---\n2\n"
+        orig_pr_files = gh1.pr_files
+        moved = [False]
+        def moving_pr_files(n):
+            if n == 77 and not moved[0]:
+                moved[0] = True
+                gh1.prs[77]["headRefOid"] = "2" * 40
+            return orig_pr_files(n)
+        gh1.pr_files = moving_pr_files
+        fetched = ctl.pr_fetch(tid, 77)
+        self.assertEqual(fetched["head"], "2" * 40)
+        self.assertIn("2" * 12, fetched["dir"])
+
+        # 2, 3, 4. Pending goal without front matter skipped cleanly; pending statement goal with
+        # nonexistent root rejected; concrete attack with `c == H_eff` rejected by `propose`!
+        gh1.prs[80] = {
+            "number": 80, "url": "https://github.com/org/dag/pull/80", "state": "OPEN",
+            "isDraft": True, "headRefName": "draft-bad-goal", "headRefOid": "3" * 40,
+            "author": {"login": "alice"}, "title": "bad", "body": "", "mergedAt": None, "labels": [],
+        }
+        gh1.files[80] = [{"filename": "dag/Notes/goal-" + "0" * 64 + ".md", "sha": "badg"}]
+        gh1.blobs["badg"] = b"# Heading without front matter\n"
+        self.assertIsInstance(ctl.goals_list(), dict)  # must not raise ValueError
+
+        g_miss = {
+            "schema": "sigaba.goal.v2", "kind": "statement", "title": "Missing root",
+            "roots": ["prop:Missing29.R"], "definitions": [],
+            "objective": {"kind": "prove", "threshold": None},
+            "policy": {"forbidden_routes": [], "intent": ""}, "parent": None,
+        }
+        mgp, mgt = R.goal_note(g_miss)
+        mg_fp = R.goal_fingerprint(g_miss)
+        gh1.prs[81] = {
+            "number": 81, "url": "https://github.com/org/dag/pull/81", "state": "OPEN",
+            "isDraft": False, "headRefName": "miss-goal", "headRefOid": "4" * 40,
+            "author": {"login": "alice"}, "title": "miss", "body": "", "mergedAt": None, "labels": [],
+        }
+        gh1.files[81] = [{"filename": mgp, "sha": "mgsha"}]
+        gh1.blobs["mgsha"] = mgt.encode("utf-8")
+        with self.assertRaises(C.ProtocolError):
+            ctl.propose([{"goal": mg_fp, "target": "prop:Missing29.R", "domain": "design",
+                          "title": "t", "scope": "s"}])
+
+        # Concrete attack with c == H_eff == 64 rejected by `propose`!
+        a_id, p_id = "a" * 64, "b" * 64
+        (self.seed / "dag" / "Definitions" / "Def_EqAtk29.lean").write_text("def EqAtk29.a : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_EqAtk29.json").write_text(json.dumps({"name": "EqAtk29", "title": "E"}))
+        g_eq = {
+            "schema": "sigaba.goal.v2", "kind": "statement", "title": "Eq atk",
+            "roots": ["prop:EqAtk29.a"], "definitions": [],
+            "objective": {"kind": "prove", "threshold": None},
+            "policy": {"forbidden_routes": [], "intent": ""}, "parent": None,
+        }
+        egp, egt = R.goal_note(g_eq)
+        (self.seed / egp).write_text(egt)
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "eqatk29")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        _push_records(self.bare, self.tmp, [
+            {"kind": "definition", "path": "dag/Definitions/Def_EqAtk29.lean", "name": "EqAtk29",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "props": {"EqAtk29.a": "1" * 64},
+             "claims": [{"prop": "EqAtk29.a", "claim_kind": "attack",
+                         "assumption_id": a_id, "p_id": p_id, "c": "64", "H0": "64"}]},
+        ])
+        ctl.sync()
+        with self.assertRaises(C.ProtocolError):
+            ctl.propose([{"goal": R.goal_fingerprint(g_eq), "target": "prop:EqAtk29.a",
+                          "domain": "cryptanalysis", "title": "t", "scope": "s"}])
+
+        # 5. Binary/non-UTF-8 `report.json` does NOT crash `done()` or strand the running task!
+        wt = Path(ctl.st.task(tid)["worktree"])
+        (wt / ".sigaba" / "report.json").write_bytes(b"\xff")
+        r_bin = ctl.done(tid)
+        self.assertEqual(r_bin["outcome"], "unresolved")
+        self.assertEqual(ctl.st.task(tid)["state"], "planned")
+
+        # 6. Oversized report exceeding MAX_BLOCK fails `R.validate("report", ...)`!
+        big_rep = {
+            "outcome": "done", "summary": "x" * 20000, "established": [],
+            "attempted": ["y" * 1000 for _ in range(50)], "blockers": [],
+            "follow_ups": [], "files": [], "falsification": "not_applicable",
+        }
+        self.assertTrue(R.validate("report", big_rep))
+
+        # 7. Cross-repo `resume` and `pr_fetch` are rejected!
+        ctl_other = C.Controller(
+            home=ctl.home, repo="org/other", gh=FakeGitHub("org/other", login="alice", push=True),
+            clock=lambda: self.now, remote_url=lambda r: str(self.bare),
+        )
+        with self.assertRaises(C.ProtocolError):
+            ctl_other.resume(tid)
+        with self.assertRaises(C.ProtocolError):
+            ctl_other.pr_fetch(tid, 77)
+
+        # 8. Cancelled tasks record `settled` and are pruned by `gc()` past retention!
+        ctl.st.update_task(tid, state="planned")
+        ctl._cancel_planned_priority(ctl._main_goals()[0]["fingerprint"], ctl.st.task(tid)["target"],
+                                     ctl.st.task(tid)["priority"], "test cancel", self.now, {})
+        self.assertIsNotNone(ctl.st.task(tid)["settled"])
+        self.now += 30 * 86400
+        gc29 = ctl.gc(retention_days=1)
+        self.assertIn(tid, gc29["pruned_tasks"])
+
+        # 9. Closing a running task's PR externally settles its active dispatch so capacity is freed!
+        gh9 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl9 = self._ctl("r29-cap", gh=gh9)
+        ctl9.st.put("max_parallel", 1)
+        ctl9.sync()
+        d9 = ctl9.next(minutes=30, provider="claude")
+        t9 = d9["task"]
+        gh9.prs[ctl9.st.task(t9)["pr"]]["state"] = "CLOSED"
+        ctl9.sync()
+        self.assertEqual(ctl9.st.task(t9)["state"], "closed")
+        self.assertEqual(ctl9.st.dispatch(d9["dispatch"])["state"], "done")
+        # Next dispatch must NOT be blocked by `at_capacity`!
+        self.assertNotEqual(ctl9.next(minutes=30, provider="claude").get("status"), "at_capacity")
+
+        # 10. Formalpedia solution binder rewriting converts `(n : Nat)` into `fun (n : Nat) =>`!
+        rewritten = DT._solution_to_v2("theorem solution (n : Nat) : n = n := rfl\n", "Demo.eq")
+        self.assertIn("theorem solution : Demo.eq := fun (n : Nat) => rfl", rewritten)
+
+        # 11. `import_server` emits v2 `dag/Definitions/Def_*.lean` and `prop`-keyed solution metadata!
+        srv_dir = self.tmp / "r29-srv"
+        srv_dir.mkdir()
+        conn = sqlite3.connect(str(srv_dir / "platform.sqlite"))
+        conn.executescript("""
+            CREATE TABLE definitions (id TEXT, name TEXT, title TEXT, nl TEXT, source TEXT, tags TEXT, code TEXT, deprecated_at TEXT);
+            CREATE TABLE theorems (id TEXT, name TEXT, slug TEXT, title TEXT, nl TEXT, source TEXT, tags TEXT, preamble TEXT, statement TEXT, deprecated_at TEXT);
+            CREATE TABLE submissions (id TEXT, theorem_id TEXT, status TEXT, proof_type TEXT, explanation TEXT, content TEXT, created_at TEXT, deprecated_at TEXT);
+            INSERT INTO theorems VALUES ('t1','Trivial','Trivial','Trivial','t','','[]','','theorem Trivial : True := by sorry',NULL);
+            INSERT INTO submissions VALUES ('11111111-1111-1111-1111-111111111111','t1','ACCEPTED','prove','','theorem solution : True := trivial','2026-01-01',NULL);
+        """)
+        conn.commit()
+        conn.close()
+        imp_out = self.tmp / "r29-imp"
+        DT.import_server(srv_dir, imp_out)
+        self.assertTrue((imp_out / "dag" / "Definitions" / "Def_Trivial.lean").is_file())
+        self.assertFalse((imp_out / "dag" / "Theorems").exists())
+        sol_meta = json.loads((imp_out / "dag" / "Solutions" / "Trivial" / "Sub_1111111111111111.json").read_text())
+        self.assertEqual(sol_meta["prop"], "Trivial")
+        self.assertNotIn("theorem", sol_meta)
+
+        # 12. Shipped DAG template docs (`SKILL.md` and `README.md`) teach v2, not v1 `dag/Theorems/`!
+        tpl_skill = (REPO / "templates" / "dag" / "SKILL.md").read_text()
+        tpl_readme = (REPO / "templates" / "dag" / "README.md").read_text()
+        self.assertNotIn("dag/Theorems/Thm_", tpl_skill)
+        self.assertNotIn("dag/Theorems/Thm_", tpl_readme)
+        self.assertIn("sigaba-goal-v2", tpl_skill)
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 

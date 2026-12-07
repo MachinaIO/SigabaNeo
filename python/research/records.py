@@ -216,6 +216,11 @@ def validate(kind: str, obj) -> list[str]:
         for i, item in enumerate(obj["related"]):
             if isinstance(item, dict) and not item.get("task") and not item.get("prop"):
                 errs.append(f"{block_tag(kind)}.related[{i}]: must specify `task` or `prop`")
+    if kind == "report" and isinstance(obj, dict) and not errs:
+        max_pub = MAX_BLOCK - 2048
+        raw_len = len(render_block("report", obj).encode("utf-8"))
+        if raw_len > max_pub:
+            errs.append(f"{block_tag(kind)}: rendered report block is {raw_len} bytes (max {max_pub})")
     return errs
 
 

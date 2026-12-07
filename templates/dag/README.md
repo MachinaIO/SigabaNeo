@@ -18,12 +18,11 @@ runs the trusted `#sigaba_neo_check`.
 
 | Path | Contents | Who writes |
 | --- | --- | --- |
-| `dag/Definitions/Def_<name>.lean` + `.json` | definitions | pull requests (added only) |
-| `dag/Theorems/Thm_<slug>.lean` + `.json` | statements, ending in `:= by sorry` | pull requests |
-| `dag/Solutions/<slug>/Sub_<id>.lean` + `.json` | proofs (`theorem solution`) and sketches | pull requests |
+| `dag/Definitions/Def_<name>.lean` + `.json` | definitions and closed `Prop` statements (sorry-free) | pull requests (added only) |
+| `dag/Solutions/<slug>/Sub_<id>.lean` + `.json` | proofs (`theorem solution`), sketches and disproofs (`prop`) | pull requests |
 | `dag/Notes/<slug>.md` | notes, with front matter (`title`, `refs`, `supersedes`, `tags`) | pull requests |
 | `env/environments.json`, `env/std.json` | base environments, std releases | maintainers |
-| `meta/trusted.json` | who may submit, who is merged automatically | maintainers |
+| `meta/trusted.json` | who may submit, automerge, and open administrative PRs (`maintainers`) | maintainers |
 | `meta/assumptions.json`, `meta/promotions.json` | claim metadata, nodes promoted to std | maintainers |
 | branch `records` | verification records, `<env>.jsonl` | CI |
 

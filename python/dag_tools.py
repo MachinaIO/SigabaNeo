@@ -1024,9 +1024,63 @@ def write_node(out: Path, path: str, text: str, meta: dict | None) -> None:
         p.with_suffix(".json").write_text(json.dumps(meta, indent=1, ensure_ascii=False) + "\n")
 
 
+def _theorem_to_v2_prop(stmt: str) -> str:
+    """Convert a legacy `theorem Name (binders) : P := by sorry` into a v2 closed `Prop`
+    definition `def Name : Prop := ∀ (binders), P`."""
+    m_stmt = re.match(r"^\s*(?:theorem|lemma)\s+(\S+)(.*?)\s*:=\s*by\s+sorry\s*$", stmt, flags=re.S)
+    if not m_stmt:
+        return stmt
+    tname, rest = m_stmt.group(1), m_stmt.group(2)
+    depth, colon = 0, -1
+    for idx, ch in enumerate(rest):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+        elif ch == ":" and depth == 0:
+            colon = idx
+            break
+    if colon < 0:
+        return stmt
+    b = rest[:colon].strip()
+    rhs = f"∀ {b}, {rest[colon + 1:].strip()}" if b else rest[colon + 1:].strip()
+    return f"def {tname} : Prop := {rhs}"
+
+
+def _solution_to_v2(sol_body: str, sol_ty: str) -> str:
+    """Rewrite a legacy `theorem solution (binders) : T := rhs` to `theorem solution : <sol_ty> := ...`,
+    turning explicit binders into `fun <binders> =>` introductions."""
+    m = re.search(r"(?m)^(\s*theorem\s+solution\b)", sol_body)
+    if not m:
+        return sol_body
+    pos = m.end()
+    depth, colon, assign = 0, -1, -1
+    n = len(sol_body)
+    i = pos
+    while i < n:
+        ch = sol_body[i]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            if colon < 0 and ch == ":" and not sol_body.startswith(":=", i):
+                colon = i
+            elif colon >= 0 and sol_body.startswith(":=", i):
+                assign = i
+                break
+        i += 1
+    if colon < 0 or assign < 0:
+        return sol_body
+    binders = sol_body[pos:colon].strip()
+    head = f"theorem solution : {sol_ty} := fun {binders} =>" if binders else f"theorem solution : {sol_ty} :="
+    return sol_body[:m.start()] + head + sol_body[assign + 2:]
+
+
 def import_server(data_dir: Path, out: Path) -> dict:
-    """The definitions, theorems and accepted solutions of the retired server's database, written
-    as DAG files (and the operator's claim metadata as `meta/assumptions.json`)."""
+    """The definitions, theorems (converted to v2 closed `Prop` definitions) and accepted solutions
+    of the retired server's database, written as v2 DAG files (and claim metadata as
+    `meta/assumptions.json`)."""
     db = sqlite3.connect(data_dir / "platform.sqlite")
     db.row_factory = sqlite3.Row
     counts = {"definition": 0, "theorem": 0, "solution": 0}
@@ -1043,16 +1097,19 @@ def import_server(data_dir: Path, out: Path) -> dict:
     thms = {}
     for t in db.execute("SELECT * FROM theorems WHERE deprecated_at IS NULL"):
         thms[t["id"]] = t
-        meta = {"name": t["name"], "title": t["title"] or t["name"]}
+        def_name = t["slug"]
+        meta = {"name": def_name, "title": t["title"] or t["name"]}
         if t["nl"]:
-            meta["statement"] = t["nl"]
+            meta["description"] = t["nl"]
         if t["source"]:
             meta["source"] = t["source"]
         tags = [x for x in json.loads(t["tags"] or "[]") if re.fullmatch(r"[a-z0-9][a-z0-9-]*", x)]
         if tags:
             meta["tags"] = tags
-        text = (t["preamble"] or "").rstrip() + "\n\n" + t["statement"].strip() + "\n"
-        write_node(out, f"dag/Theorems/Thm_{t['slug']}.lean", text, meta)
+        pre = re.sub(r"\bimport\s+Theorems\.Thm_", "import Definitions.Def_", (t["preamble"] or "").rstrip())
+        prop_stmt = _theorem_to_v2_prop(t["statement"].strip())
+        text = (pre + "\n\n" if pre else "") + prop_stmt + "\n"
+        write_node(out, f"dag/Definitions/Def_{def_name}.lean", text, meta)
         counts["theorem"] += 1
     for s in db.execute("SELECT * FROM submissions WHERE status IN ('ACCEPTED','SKETCH_ACCEPTED') "
                         "AND deprecated_at IS NULL ORDER BY created_at"):
@@ -1060,10 +1117,17 @@ def import_server(data_dir: Path, out: Path) -> dict:
         if t is None:
             continue
         sid = s["id"].replace("-", "")[:16]
-        meta = {"theorem": t["name"], "proof_type": s["proof_type"]}
+        pt = s["proof_type"] or "prove"
+        sol_ty = f"¬ {t['name']}" if pt == "disprove" else t["name"]
+        meta = {"prop": t["name"], "proof_type": pt}
         if s["explanation"]:
             meta["explanation"] = s["explanation"]
-        write_node(out, f"dag/Solutions/{t['slug']}/Sub_{sid}.lean", s["content"], meta)
+        imp_line = f"import Definitions.Def_{t['slug']}"
+        sol_body = re.sub(r"\bimport\s+Theorems\.Thm_", "import Definitions.Def_", s["content"])
+        if imp_line not in sol_body:
+            sol_body = f"{imp_line}\n{sol_body}"
+        sol_body = _solution_to_v2(sol_body, sol_ty)
+        write_node(out, f"dag/Solutions/{t['slug']}/Sub_{sid}.lean", sol_body, meta)
         counts["solution"] += 1
     claims = {}
     try:
@@ -1164,31 +1228,7 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
             if split is None or not re.fullmatch(D.DEF_NAME, def_name) or dag.definition(def_name):
                 counts["skipped"] += 1
                 return False
-            # Convert legacy `theorem Name (binders) : P := by sorry` into a closed `Prop` definition
-            # by finding the first top-level `:` outside `(...)`/`{...}`/`[...]`.
-            m_stmt = re.match(
-                r"^\s*(?:theorem|lemma)\s+(\S+)(.*?)\s*:=\s*by\s+sorry\s*$",
-                split[1], flags=re.S,
-            )
-            if m_stmt:
-                tname, rest = m_stmt.group(1), m_stmt.group(2)
-                depth, colon = 0, -1
-                for idx, ch in enumerate(rest):
-                    if ch in "([{":
-                        depth += 1
-                    elif ch in ")]}":
-                        depth = max(0, depth - 1)
-                    elif ch == ":" and depth == 0:
-                        colon = idx
-                        break
-                if colon >= 0:
-                    b = rest[:colon].strip()
-                    rhs = f"∀ {b}, {rest[colon + 1:].strip()}" if b else rest[colon + 1:].strip()
-                    stmt_body = f"def {tname} : Prop := {rhs}"
-                else:
-                    stmt_body = split[1]
-            else:
-                stmt_body = split[1]
+            stmt_body = _theorem_to_v2_prop(split[1])
             meta = {"name": def_name, "title": (item.header.get("title") or item.name)[:200],
                     "source": src(path)}
             write_node(out, f"dag/Definitions/Def_{def_name}.lean",
@@ -1222,8 +1262,7 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
         pt = item.header.get("proof_type", "prove")
         sol_ty = f"¬ {item.name}" if pt == "disprove" else item.name
         sol_body = item.body if imp_line in item.body else f"{imp_line}\n{item.body}"
-        sol_body = re.sub(r"(?m)^theorem\s+solution\s*:.*?:=",
-                          f"theorem solution : {sol_ty} :=", sol_body, count=1, flags=re.S)
+        sol_body = _solution_to_v2(sol_body, sol_ty)
         write_node(out, f"dag/Solutions/{s}/Sub_{sid}.lean", sol_body,
                    {"prop": item.name, "proof_type": pt,
                     "source": src(path)})

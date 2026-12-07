@@ -360,9 +360,10 @@ class Controller:
                 elif fn.startswith("dag/Notes/goal-") and fn.endswith(".md"):
                     try:
                         text = self.gh.blob(f["sha"]).decode("utf-8")
-                    except Exception:
+                        _, body = D.front_matter(text)
+                    except (UnicodeDecodeError, ValueError, Exception):
                         continue
-                    goal = R.one_block(D.front_matter(text)[1], "goal")
+                    goal = R.one_block(body, "goal")
                     if goal:
                         goal_entries.append({"fingerprint": R.goal_fingerprint(goal), "pr": pr["number"],
                                              "url": pr["url"], "goal": goal})
@@ -733,7 +734,7 @@ class Controller:
         out = []
         for r in rows:
             self.st.update_task(r["task_id"], state="cancelled",
-                                reason="stalled (12h without improvement)", updated=now)
+                                reason="stalled (12h without improvement)", updated=now, settled=now)
             out.append(r["task_id"])
         return out
 
@@ -810,7 +811,7 @@ class Controller:
                     self.gh.close(pr_num, f"Superseded by higher-priority P{priority} task.")
             self.st.update_task(up["task_id"], state="cancelled",
                                 reason=f"superseded by higher-priority P{priority} task",
-                                updated=self.clock())
+                                updated=self.clock(), settled=self.clock())
             related = list(related or [])[:49] + [
                 {"task": up["task_id"], "relation": "successor_of", "reason": f"upgraded to P{priority}"}
             ]
@@ -863,7 +864,7 @@ class Controller:
                 pr_obj = pr_by_num.get(pr_num) or self.gh.view_pr(pr_num)
                 if pr_obj.get("state") == "OPEN" and pr_obj.get("isDraft"):
                     self.gh.close(pr_num, f"Superseded: {reason}.")
-            self.st.update_task(t["task_id"], state="cancelled", reason=reason, updated=now)
+            self.st.update_task(t["task_id"], state="cancelled", reason=reason, updated=now, settled=now)
             out.append(t["task_id"])
         return out
 
@@ -903,11 +904,14 @@ class Controller:
                     p = self.gh.view_pr(t["pr"])
                 except (RemoteError, KeyError):
                     continue
-            if p["state"] == "MERGED":
-                self.st.update_task(t["task_id"], state="merged", updated=now, settled=now)
-                settled_count += 1
-            elif p["state"] == "CLOSED":
-                self.st.update_task(t["task_id"], state="closed", updated=now, settled=now)
+            if p["state"] in ("MERGED", "CLOSED"):
+                new_st = "merged" if p["state"] == "MERGED" else "closed"
+                self.st.update_task(t["task_id"], state=new_st, updated=now, settled=now)
+                for d in self.st.dispatches(
+                    "task_id=? AND state IN ('pending','spawning','running','reported','expired')",
+                    t["task_id"],
+                ):
+                    self.st.update_dispatch(d["dispatch_id"], state="done", ended=now)
                 settled_count += 1
             elif p["state"] == "OPEN" and t["state"] == "ready" and not p.get("isDraft"):
                 gate_reason = self._fresh_gate_rejection(t["pr"], p)
@@ -992,7 +996,7 @@ class Controller:
                         if pr_obj.get("state") == "OPEN" and pr_obj.get("isDraft"):
                             self.gh.close(pr_num, f"Superseded: `{tgt}` is now {pstatus} on `main`.")
                     self.st.update_task(t["task_id"], state="cancelled",
-                                        reason=f"superseded: {tgt} already {pstatus}", updated=now)
+                                        reason=f"superseded: {tgt} already {pstatus}", updated=now, settled=now)
                     cancelled.append(t["task_id"])
 
             # Invalidation & dominated cascade: cancel obsolete local planned tasks & expire running dispatches.
@@ -1003,7 +1007,7 @@ class Controller:
                     if tgt.startswith("prop:") and tgt.removeprefix("prop:") in inv_props:
                         if t["state"] == "planned":
                             self.st.update_task(t["task_id"], state="cancelled",
-                                                reason="invalidated or dominated", updated=now)
+                                                reason="invalidated or dominated", updated=now, settled=now)
                             cancelled.append(t["task_id"])
                         elif t["state"] == "running":
                             for d in self.st.dispatches("task_id=? AND state IN ('pending','spawning','running')",
@@ -1012,7 +1016,7 @@ class Controller:
                                                         deadline=now, grace_until=now + DEFAULT_GRACE_SECONDS)
                                 expired_dispatches.append(d["dispatch_id"])
                             self.st.update_task(t["task_id"], state="cancelled",
-                                                reason="invalidated in flight", updated=now)
+                                                reason="invalidated in flight", updated=now, settled=now)
                             cancelled.append(t["task_id"])
 
             # Save goal snapshot for prefix-cached worker prompts (including ready-PR pending results).
@@ -1065,7 +1069,7 @@ class Controller:
             if goal_achieved:
                 for t in self.st.tasks("repo=? AND goal=? AND state='planned'", self.repo, fp):
                     self.st.update_task(t["task_id"], state="cancelled",
-                                        reason="goal stopping condition reached", updated=now)
+                                        reason="goal stopping condition reached", updated=now, settled=now)
                     cancelled.append(t["task_id"])
                 continue
 
@@ -1075,7 +1079,7 @@ class Controller:
                 claim = claimed_targets.get((fp, t["target"], t.get("target_params")))
                 if claim and claim["task_id"] != t["task_id"]:
                     self.st.update_task(t["task_id"], state="cancelled",
-                                        reason=f"claimed by active peer PR #{claim['pr']}", updated=now)
+                                        reason=f"claimed by active peer PR #{claim['pr']}", updated=now, settled=now)
                     cancelled.append(t["task_id"])
 
             # Resolve order-independent anchor for primitive / assumption goals from declaration metadata.
@@ -1358,7 +1362,8 @@ class Controller:
                             if pr_obj.get("state") == "OPEN" and pr_obj.get("isDraft"):
                                 self.gh.close(pr_num, "Superseded: premise is no longer active in Cone(G).")
                         self.st.update_task(t["task_id"], state="cancelled",
-                                            reason="obsolete premise: no longer active in Cone(G)", updated=now)
+                                            reason="obsolete premise: no longer active in Cone(G)",
+                                            updated=now, settled=now)
                         cancelled.append(t["task_id"])
                 if not p4_targets and not live_p4_params:
                     for adef in cone["assumptions"]:
@@ -1467,10 +1472,28 @@ class Controller:
                 backup_props = D.scope_backup_props(dag, gfp, [p])
                 cone = D.goal_cone(dag, st, goal_obj, h_eff, backup_props=backup_props)
                 valid_targets = set(cone["anchors"]) | {f"prop:{x}" for x in cone["props"]} | set(cone["assumptions"])
+                pending_added = set(pinfo.get("added_targets") or ()) if pinfo is not None else set()
                 if pinfo is not None:
-                    valid_targets |= set(pinfo.get("added_targets") or ())
+                    valid_targets |= pending_added
                 if target not in valid_targets:
                     raise ProtocolError(f"target `{target}` is not in Cone(G)")
+                # Verify `prop:` target actually exists on main or in the pending goal PR.
+                if target.startswith("prop:"):
+                    pname = target.removeprefix("prop:")
+                    if pname not in st.props and target not in pending_added:
+                        raise ProtocolError(f"target `{target}` does not exist on main or in pending goal PR")
+                    # Reject concrete attack targets whose cost fails strict improvement (`c >= H_eff` / `H0`).
+                    for cl in st.claims:
+                        if cl.get("claim_kind") == "attack" and cl.get("prop") == pname:
+                            eff = h_eff.get((cl.get("assumption_id"), cl.get("p_id")))
+                            bound_bits = eff["bits"] if eff is not None else None
+                            if cl.get("H0") is not None:
+                                h0_b = int(cl["H0"])
+                                bound_bits = h0_b if bound_bits is None else min(bound_bits, h0_b)
+                            if bound_bits is not None and cl.get("c") is not None and int(cl["c"]) >= bound_bits:
+                                raise ProtocolError(
+                                    f"concrete attack `{target}` has c={cl['c']} >= H_eff={bound_bits}"
+                                )
                 # Reject duplicate planned/running task on the same target (including within this batch).
                 tkey = (gfp, target, p.get("target_params") or "")
                 dup = self.st.all(
@@ -1701,9 +1724,9 @@ class Controller:
         rp = wt / INBOX / "report.json"
         if rp.exists():
             try:
-                rep = json.loads(rp.read_text())
+                rep = json.loads(rp.read_text(encoding="utf-8"))
                 report_probs = R.validate("report", rep)
-            except (OSError, json.JSONDecodeError) as e:
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
                 report_probs = [f"invalid JSON: {e}"]
         return {"ok": bool(ver.get("ok")) and not pre_probs and not report_probs, "verify": ver,
                 "precheck_problems": pre_probs, "report_problems": report_probs}
@@ -1731,9 +1754,9 @@ class Controller:
             report_errors = ["report.json is missing"]
         else:
             try:
-                report = json.loads(rp.read_text())
+                report = json.loads(rp.read_text(encoding="utf-8"))
                 report_errors = R.validate("report", report)
-            except (OSError, json.JSONDecodeError) as e:
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
                 report_errors = [f"report.json invalid: {e}"]
         if report_errors or report is None:
             report = {
@@ -1997,7 +2020,7 @@ class Controller:
     # -- resume, pause, stop, wait-gate, status, pr fetch, gc -----------------------------------
     def resume(self, task_id: str) -> dict:
         t = self.st.task(task_id)
-        if t is None:
+        if t is None or t["repo"] != self.repo:
             raise ProtocolError(f"unknown task `{task_id}`")
         if t["state"] not in ("blocked", "unresolved", "planned"):
             raise ProtocolError(f"cannot resume task in state `{t['state']}`")
@@ -2014,7 +2037,7 @@ class Controller:
         args: tuple = ()
         if task_id:
             t = self.st.task(task_id)
-            if t is None:
+            if t is None or t["repo"] != self.repo:
                 raise ProtocolError(f"unknown task `{task_id}`")
             where += " AND task_id=?"
             args = (t["task_id"],)
@@ -2094,24 +2117,39 @@ class Controller:
 
     def pr_fetch(self, task_id: str, pr_number: int) -> dict:
         t = self.st.task(task_id)
-        if t is None or not t.get("worktree"):
+        if t is None or t["repo"] != self.repo or not t.get("worktree"):
             raise ProtocolError(f"unknown task or missing worktree: `{task_id}`")
-        pr = self.gh.view_pr(pr_number)
-        head_oid = pr.get("headRefOid")
-        rev_tag = head_oid[:12] if isinstance(head_oid, str) and head_oid else "head"
-        dest = Path(t["worktree"]) / INBOX / "deps" / f"pr-{pr_number}-{rev_tag}"
-        shutil.rmtree(dest, ignore_errors=True)
-        dest.mkdir(parents=True, exist_ok=True)
-        fetched = []
-        for f in self.gh.pr_files(pr_number):
-            fn = f.get("filename", "")
-            if not D.classify(fn):
-                continue
-            p = dest / fn
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(self.gh.blob(f["sha"]))
-            fetched.append(fn)
-        return {"pr": pr_number, "head": head_oid, "dir": str(dest), "files": fetched}
+        deps_root = Path(t["worktree"]) / INBOX / "deps"
+        deps_root.mkdir(parents=True, exist_ok=True)
+        for attempt in range(2):
+            pr = self.gh.view_pr(pr_number)
+            head_oid = pr.get("headRefOid")
+            rev_tag = head_oid[:12] if isinstance(head_oid, str) and head_oid else "head"
+            dest = deps_root / f"pr-{pr_number}-{rev_tag}"
+            tmp_dest = deps_root / f".tmp-pr-{pr_number}-{R.new_uuid()[:8]}"
+            tmp_dest.mkdir(parents=True, exist_ok=True)
+            try:
+                fetched = []
+                for f in self.gh.pr_files(pr_number):
+                    fn = f.get("filename", "")
+                    if not D.classify(fn):
+                        continue
+                    p = tmp_dest / fn
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    p.write_bytes(self.gh.blob(f["sha"]))
+                    fetched.append(fn)
+                if self.gh.view_pr(pr_number).get("headRefOid") != head_oid:
+                    shutil.rmtree(tmp_dest, ignore_errors=True)
+                    if attempt == 0:
+                        continue
+                    raise RemoteError(f"PR #{pr_number} head moved during fetch")
+                shutil.rmtree(dest, ignore_errors=True)
+                tmp_dest.rename(dest)
+                return {"pr": pr_number, "head": head_oid, "dir": str(dest), "files": fetched}
+            except Exception:
+                shutil.rmtree(tmp_dest, ignore_errors=True)
+                raise
+        raise RemoteError(f"PR #{pr_number} head moved during fetch")
 
     def gc(self, dry_run: bool = False, retention_days: float = 1.0) -> dict:
         now = self.clock()
@@ -2129,7 +2167,8 @@ class Controller:
                         if not dry_run:
                             shutil.rmtree(stage, ignore_errors=True)
                         cleaned_stages.append(str(stage))
-            if t.get("settled") and float(t["settled"]) < cutoff:
+            settled_ts = t.get("settled") if t.get("settled") is not None else t.get("updated")
+            if settled_ts is not None and float(settled_ts) < cutoff:
                 if not dry_run:
                     self.st.x("DELETE FROM dispatches WHERE task_id=?", t["task_id"])
                     self.st.x("DELETE FROM tasks WHERE task_id=?", t["task_id"])
