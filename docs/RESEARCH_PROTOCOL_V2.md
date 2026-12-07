@@ -1,8 +1,8 @@
-# The research protocol, v2 (draft)
+# The research protocol, v2
 
-**Status:** draft for review. Nothing here is implemented yet; [RESEARCH_PROTOCOL.md](RESEARCH_PROTOCOL.md)
-(v1.3) describes the code as it is. Once v2 is agreed, it replaces v1.3 and the parts of
-[GITHUB_PLATFORM.md](GITHUB_PLATFORM.md) that describe theorem nodes. There is no backward
+**Status:** implemented in this repository (`SigabaNeo/Platform*`, `python/dag.py`,
+`python/dag_verify.py`, `python/dag_tools.py`, `python/research/`, `python/sigaba_research.py`,
+`schemas/`, `.claude/agents/sigaba-worker.md`, `.claude/skills/`). There is no backward
 compatibility: the existing DAG is migrated once (section 11).
 
 The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.

@@ -188,15 +188,14 @@ WRITERS = ("admin", "maintain", "write")
 
 
 def precheck(base: D.Dag, rows: list[dict], content: Path, author: str,
-             revision: str | None = None, permission: str | None = None) -> dict:
-    """Everything that can be decided without Lean: the author, the paths (only additions under
-    `dag/`), sizes, metadata, notes and imports. `permission` is the author's permission on the
-    repository as GitHub reports it (`admin`, `write`, `read`, `none`), which the `collaborators`
-    mode needs."""
+             revision: str | None = None, permission: str | None = None,
+             branch: str | None = None, first_commit_msg: str | None = None,
+             pr_ready: bool = True, records_dir: Path | None = None) -> dict:
+    """Everything that can be decided without Lean: the author, R1 (task vs administrative PR),
+    paths (only additions under `dag/`), sizes, metadata, notes, R4/R5, and imports."""
     trusted = base.trusted()
     problems: list[str] = []
     mode = trusted.get("mode")
-    # `collaborators`: whoever has write access to the repository, and those listed.
     writer = mode == "collaborators" and permission in WRITERS
     accepted = mode == "open" or writer or author in trusted.get("accept", [])
     if not accepted:
@@ -210,6 +209,30 @@ def precheck(base: D.Dag, rows: list[dict], content: Path, author: str,
         problems.append("the pull request changes nothing")
     if len(rows) > D.LIMITS["files"]:
         problems.append(f"more than {D.LIMITS['files']} files")
+
+    # R1: when branch metadata is supplied (CI), a PR adding under dag/ must be either a task PR
+    # (branch `research/<uuid>` + valid `sigaba-task-v2` descriptor in its first commit) or an
+    # administrative PR by a maintainer in meta/trusted.json.
+    descriptor: dict | None = None
+    if branch is not None:
+        bm = RR.TASK_BRANCH.fullmatch(branch)
+        if bm:
+            tid = bm.group(1)
+            desc = RR.one_block(first_commit_msg or "", "task")
+            if desc is None:
+                problems.append("R1: task branch `research/<uuid>` must carry a valid "
+                                "`sigaba-task-v2` block in its first commit message")
+            elif desc["task_id"] != tid:
+                problems.append(f"R1: descriptor task_id {desc['task_id']} does not match branch "
+                                f"research/{tid}")
+            else:
+                descriptor = desc
+        else:
+            maintainers = set(trusted.get("maintainers") or trusted.get("automerge") or [])
+            if author not in maintainers and permission != "admin":
+                problems.append(f"R1: non-task PRs adding under `dag/` require a maintainer "
+                                f"in meta/trusted.json (branch `{branch}`)")
+
     total = 0
     added: dict[str, str] = {}
     for r in rows:
@@ -224,8 +247,7 @@ def precheck(base: D.Dag, rows: list[dict], content: Path, author: str,
             continue
         if D.classify(f) is None:
             problems.append(f"{f}: not a path of the DAG's layout (dag/Definitions/Def_<name>, "
-                            "dag/Theorems/Thm_<slug>, dag/Solutions/<slug>/Sub_<id>, "
-                            "dag/Notes/<slug>.md)")
+                            "dag/Solutions/<slug>/Sub_<id>, dag/Notes/<slug>.md)")
             continue
         size = r.get("size", 0)
         total += size
@@ -243,7 +265,6 @@ def precheck(base: D.Dag, rows: list[dict], content: Path, author: str,
     if total > D.LIMITS["total_bytes"]:
         problems.append(f"more than {D.LIMITS['total_bytes']} bytes in all")
 
-    new_theorems = {}
     for f, text in added.items():
         kind, m = D.classify(f)
         if kind == "note" or f.endswith(".json"):
@@ -257,80 +278,152 @@ def precheck(base: D.Dag, rows: list[dict], content: Path, author: str,
                 problems.append(f"{js}: not JSON: {e}")
                 continue
         problems += [f"{f}: {p}" for p in D.node_meta_problems(kind, f, meta, m)]
-        if kind == "theorem" and meta:
-            new_theorems[m.group(1)] = meta.get("name")
         disproof = kind == "solution" and (meta or {}).get("proof_type") == "disprove"
         for i in D.imports_of(text):
             if p := D.import_problem(i, disproof):
                 problems.append(f"{f}: {p}")
-            elif i.startswith(("Definitions.", "Theorems.")):
+            elif i.startswith("Definitions."):
                 if D.path_of(i) not in added and not (base.root / D.path_of(i)).exists():
                     problems.append(f"{f}: import {i}: no such node")
-        if kind == "theorem" and not D.ends_in_sorry(text):
-            problems.append(f"{f}: the formal statement must end with `:= by sorry`")
     for f in added:
         if f.endswith(".json") and f.removesuffix(".json") + ".lean" not in added:
             problems.append(f"{f}: a metadata file without its .lean file")
-    for f in added:
-        kind, m = D.classify(f)
-        if kind == "solution" and f.endswith(".lean"):
-            s = m.group(1)
-            if s not in new_theorems and not (base.root / f"dag/Theorems/Thm_{s}.lean").exists():
-                problems.append(f"{f}: no theorem with the slug {s}")
-    # Notes: front matter, references to nodes that exist (here or in this pull request).
-    in_pr = {}
-    for f, text in added.items():
-        if f.endswith(".md") or f.endswith(".json"):
-            continue
-        kind, m = D.classify(f)
-        js = added.get(f.removesuffix(".lean") + ".json")
-        try:
-            meta = json.loads(js) if js else {}
-        except json.JSONDecodeError:
-            meta = {}
-        in_pr[f] = (kind, meta)
+
+    # Notes: front matter, references, R4 (summary note on ready task PR), R5 (goals).
+    known_props: set[str] | None = None
+    if records_dir is not None:
+        env = base.environment() or {"id": "local", "std": None}
+        known_props = set(D.status(base, D.read_records(records_dir), env).props)
+    summary_notes: list[tuple[str, dict]] = []
     for f, text in added.items():
         if not f.endswith(".md"):
             continue
         try:
-            meta, _ = D.front_matter(text)
+            meta, body = D.front_matter(text)
         except ValueError as e:
             problems.append(f"{f}: {e}")
             continue
         problems += [f"{f}: {p}" for p in D.validate(meta, D.schema("note"), "front matter")]
         for ref in meta.get("refs", []) if isinstance(meta.get("refs"), list) else []:
-            if not ref_exists(base, ref, added, in_pr):
+            if not ref_exists(base, ref, added, known_props):
                 problems.append(f"{f}: refs: {ref} does not exist")
         sup = meta.get("supersedes")
-        if isinstance(sup, str) and not ref_exists(base, f"note:{sup}", added, in_pr):
+        if isinstance(sup, str) and not ref_exists(base, f"note:{sup}", added, known_props):
             problems.append(f"{f}: supersedes: no note {sup}")
-        # Research protocol records (docs/RESEARCH_PROTOCOL.md): untrusted bookkeeping, checked
-        # so that the index can rely on their shape.
         tags = meta.get("tags", []) if isinstance(meta.get("tags"), list) else []
+        slug_name = D.classify(f)[1].group(1)
         if "research-goal" in tags:
             problems += [f"{f}: {p}" for p in RR.goal_note_problems(f, text)]
-        elif RR.GOAL_NOTE.fullmatch(D.classify(f)[1].group(1)):
+        elif RR.GOAL_NOTE.fullmatch(slug_name):
             problems.append(f"{f}: a note named goal-<fingerprint> must be tagged research-goal")
         if "research-summary" in tags:
-            problems += [f"{f}: {p}" for p in RR.summary_note_problems(text)]
+            sprobs = RR.summary_note_problems(text)
+            problems += [f"{f}: {p}" for p in sprobs]
+            if not sprobs:
+                sb = RR.one_block(body, "summary")
+                if sb:
+                    summary_notes.append((slug_name, sb))
+    if descriptor is not None and pr_ready:
+        id8 = descriptor["task_id"][:8]
+        matching = [(sn, sb) for sn, sb in summary_notes
+                    if sn.startswith(f"task-{id8}-") and sb.get("task_id") == descriptor["task_id"]]
+        if len(matching) != 1:
+            problems.append(f"R4: ready task PR must add exactly one summary note "
+                            f"`dag/Notes/task-{id8}-<slug>.md` naming task {descriptor['task_id']} "
+                            f"(found {len(matching)})")
     automerge = writer or author in trusted.get("automerge", [])
     return {"ok": not problems, "accepted": True, "automerge": automerge,
-            "problems": problems, "added": sorted(added), "revision": revision}
+            "problems": problems, "added": sorted(added), "revision": revision,
+            "descriptor": descriptor}
 
 
-def ref_exists(base: D.Dag, ref: str, added: dict, in_pr: dict) -> bool:
-    if base.resolve_ref(ref) is not None:
+def ref_exists(base: D.Dag, ref: str, added: dict, known_props: set[str] | None = None) -> bool:
+    if base.resolve_ref(ref, known_props) is not None:
         return True
     m = D.REF.fullmatch(ref)
     if not m:
         return False
     if m.group(1) == "definition":
         return f"dag/Definitions/Def_{m.group(2)}.lean" in added
-    if m.group(1) == "theorem":
-        return f"dag/Theorems/Thm_{D.slug(m.group(2))}.lean" in added
+    if m.group(1) == "prop":
+        leaf = m.group(2).rsplit(".", 1)[-1]
+        for f, text in added.items():
+            if f.startswith("dag/Definitions/Def_") and f.endswith(".lean"):
+                if re.search(rf"\bdef\s+(?:[A-Za-z0-9_'.]*\.)?{re.escape(leaf)}\b", text):
+                    return True
+        return False
     if m.group(3):
         return f"dag/Solutions/{m.group(3)}/Sub_{m.group(4)}.lean" in added
     return f"dag/Notes/{m.group(5)}.md" in added
+
+
+def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dict,
+                           descriptor: dict, result: dict) -> list[str]:
+    """Enforce v2 gate rules R2 (target, H_eff validity, attack bound) and R3 (no orphan open
+    closed `Prop` definitions) for a task PR."""
+    probs: list[str] = []
+    gfp = descriptor["goal"]
+    goal_node = next((n for n in base.by_kind("note") if n.name == f"goal-{gfp}"), None)
+    if goal_node is None:
+        return [f"R2: goal `goal-{gfp}` is not on main"]
+    goal = RR.one_block(D.front_matter(goal_node.text)[1], "goal")
+    if goal is None:
+        return [f"R2: goal `goal-{gfp}` has no valid `sigaba-goal-v2` block"]
+    st = D.status(base, records, env)
+    h_eff = D.effective_strengths(st)
+    cone = D.goal_cone(base, st, goal, h_eff)
+
+    # R2: target must be in Cone(G) on main.
+    target = descriptor["target"]
+    valid_targets = set(cone["anchors"]) | {f"prop:{p}" for p in cone["props"]} | set(cone["assumptions"])
+    if target not in valid_targets:
+        probs.append(f"R2: target `{target}` is not in Cone(G) on main")
+
+    # Collect new claims, props, references, and solutions from `result`.
+    new_props: set[str] = set()
+    refd_in_pr: set[str] = set()
+    new_roots: set[str] = set()
+    pr_solutions: list[dict] = []
+    proved_in_pr: set[str] = set()
+    for it in result.get("items", []):
+        if it["kind"] == "definition" and it["status"] == "OK":
+            new_props.update((it.get("props") or {}).keys())
+            refd_in_pr.update(it.get("referenced_in_module") or [])
+            for c in it.get("claims") or []:
+                ck = c.get("claim_kind")
+                if ck == "submission":
+                    # R2: every premise of a new submission must be valid at current H_eff.
+                    for prem in c.get("premises") or []:
+                        eff = h_eff.get((prem.get("assumption_id"), prem.get("p_id")))
+                        if eff is not None and prem.get("k") is not None and int(prem["k"]) > eff["bits"]:
+                            probs.append(f"R2: submission `{c['prop']}` relies on premise requiring "
+                                         f"{prem['k']} bits, exceeding current H_eff={eff['bits']} "
+                                         f"(broken by {', '.join(eff['by'])})")
+                    new_roots.add(c["prop"])
+                elif ck == "attack":
+                    eff = h_eff.get((c.get("assumption_id"), c.get("p_id")))
+                    if eff is not None and c.get("c") is not None and int(c["c"]) >= eff["bits"]:
+                        probs.append(f"R2: attack `{c['prop']}` has c={c['c']} which is not "
+                                     f"strictly below current H_eff={eff['bits']}")
+                    new_roots.add(c["prop"])
+                elif ck in ("attack_family", "refute_premise"):
+                    new_roots.add(c["prop"])
+        elif it["kind"] == "solution" and it["status"] in PASSING:
+            pr_solutions.append(it)
+            if it["status"] == "ACCEPTED":
+                proved_in_pr.add(it["prop"])
+
+    # R3: every added closed `Prop` must be in Cone(G) after merge, or proved/refuted in PR, or
+    # referenced as helper vocabulary in the same PR.
+    roots_after = list(set(cone["active_roots"]) | new_roots)
+    if target.startswith("prop:"):
+        roots_after.append(target.removeprefix("prop:"))
+    reachable_after = D.reachable_props(st, roots_after, extra_solutions=pr_solutions)
+    for p in sorted(new_props):
+        if p not in reachable_after and p not in proved_in_pr and p not in refd_in_pr:
+            probs.append(f"R3: orphan open proposition `{p}` is not reachable from Cone(G), "
+                         "not proved/refuted in this PR, and not referenced by another declaration")
+    return probs
 
 
 # -- results and decisions -----------------------------------------------------------------------
@@ -387,10 +480,9 @@ def result_problems(pre: dict, result: dict, env: str | None, revision: str | No
 
 
 def decide(pre: dict, result: dict | None, author: str, event: str, env: str | None = None,
-           revision: str | None = None, exit_code: int | None = 0) -> dict:
-    """The gate's verdict: the check's conclusion, a comment, labels, and whether to merge. The
-    conclusion comes from the items' statuses, once the result is shown to be about this pull
-    request (`result_problems`)."""
+           revision: str | None = None, exit_code: int | None = 0,
+           base: D.Dag | None = None, records: dict[str, list[dict]] | None = None) -> dict:
+    """The gate's verdict: the check's conclusion, a comment, labels, and whether to merge."""
     lines = []
     if not pre.get("accepted"):
         return {"conclusion": "failure", "automerge": False, "labels": ["not-accepted"],
@@ -408,6 +500,10 @@ def decide(pre: dict, result: dict | None, author: str, event: str, env: str | N
         return {"conclusion": "failure", "automerge": False, "labels": [],
                 "comment": "### The verifier's result is not usable\n\n" +
                            "\n".join(f"- {p}" for p in bad)}
+    r_probs: list[str] = []
+    if pre.get("descriptor") and base is not None:
+        env_obj = base.environment(env or result.get("env")) or {"id": env or result.get("env") or "local", "std": None}
+        r_probs = gate_research_problems(base, records or {}, env_obj, pre["descriptor"], result)
     lines.append(f"### Verification in `{result['env']}`" +
                  (f" (std `{result['std']}`)" if result.get("std") else "") + "\n")
     lines.append("| Status | Node | |\n| --- | --- | --- |")
@@ -422,7 +518,10 @@ def decide(pre: dict, result: dict | None, author: str, event: str, env: str | N
             msg = it["message"][:3000].replace("```", "'''")
             lines.append(f"\n<details><summary><code>{it['path']}</code></summary>\n\n```\n{msg}\n"
                          "```\n</details>")
-    ok = all(it["status"] in PASSING for it in result["items"])
+    if r_probs:
+        lines.append("\n### Research gate checks failed\n")
+        lines += [f"- {p}" for p in r_probs]
+    ok = all(it["status"] in PASSING for it in result["items"]) and not r_probs
     automerge = ok and pre.get("automerge", False)
     if ok and not automerge:
         lines.append(f"\nPassed. @{author} is not on the automerge list, so a maintainer merges it.")
@@ -460,7 +559,8 @@ def append_records(result: dict, records: Path, meta: dict, env: str) -> list[di
             continue
         rec = {"kind": it["kind"], "path": it["path"], "name": it.get("name", ""),
                "env": result["env"], "status": it["status"]}
-        for k in ("id", "hash", "theorem", "proof_type", "uses", "std"):
+        for k in ("id", "props", "referenced_in_module", "claims",
+                  "hash", "prop", "proof_type", "uses", "std"):
             if k in it:
                 rec[k] = it[k]
         rec.update({k: v for k, v in meta.items() if v is not None})
@@ -503,7 +603,7 @@ def index(dag: D.Dag, records: dict, core: Path | None = None) -> dict:
         else:
             e.update(title=n.meta.get("title"), tags=n.meta.get("tags", []),
                      in_degree=deg.get(n.module, 0))
-            ref = {"definition": f"definition:{n.name}", "theorem": f"theorem:{n.name}"}.get(n.kind)
+            ref = f"definition:{n.name}" if n.kind == "definition" else None
             if ref in promoted:
                 e["promoted_to"] = promoted[ref]
         nodes.append(e)
@@ -512,28 +612,34 @@ def index(dag: D.Dag, records: dict, core: Path | None = None) -> dict:
         if n["kind"] == "note" and n["name"] in superseded:
             n["superseded_by"] = superseded[n["name"]]
     envs = {}
+    env_statuses: dict[str, tuple[D.EnvStatus, dict]] = {}
     for env in dag.environments():
         if env.get("state") == "frozen":
             continue
         st = D.status(dag, records, env)
+        h_eff = D.effective_strengths(st)
+        subs = D.submission_states(st, h_eff)
+        env_statuses[env["id"]] = (st, h_eff)
         claims = {}
         meta = dag.read_json("meta/assumptions.json", {"claims": {}})["claims"]
-        for name, t in st.theorems.items():
+        for name, t in st.props.items():
             if CLAIM.fullmatch(name):
                 claims[name] = {"status": t["status"], **meta.get(name, {}),
                                 "sketches": sum(1 for r in st.solutions.values()
-                                                if r["theorem"] == name and
+                                                if r.get("prop") == name and
                                                 r["status"] == "SKETCH_ACCEPTED")}
         envs[env["id"]] = {
             "state": env.get("state"), "std": env.get("std"),
-            "counts": {s: sum(1 for t in st.theorems.values() if t["status"] == s)
+            "counts": {s: sum(1 for t in st.props.values() if t["status"] == s)
                        for s in ("Proved", "Disproved", "Open", "Drifted", "Unchecked")},
-            "theorems": {n: {**t, "open_leaves": D.open_leaves(st, n)
-                             if t["status"] == "Open" and t["solutions"] else []}
-                         for n, t in st.theorems.items()},
+            "props": {n: {**t, "open_leaves": D.open_leaves(st, n)
+                          if t["status"] == "Open" and t["solutions"] else []}
+                      for n, t in st.props.items()},
+            "effective_strengths": {f"{a}:{p}": v for (a, p), v in sorted(h_eff.items())},
+            "submissions": subs,
             "claims": claims, "needs_port": st.needs_port, "stale": st.stale}
-    goals = research_goals(dag, nodes, envs)
-    candidates = sorted((n for n in nodes if n["kind"] in ("definition", "theorem") and
+    goals = research_goals(dag, nodes, env_statuses)
+    candidates = sorted((n for n in nodes if n["kind"] == "definition" and
                          "promoted_to" not in n and n.get("in_degree", 0) > 0),
                         key=lambda n: (-n["in_degree"], n["name"]))[:50]
     out = {"generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -546,30 +652,32 @@ def index(dag: D.Dag, records: dict, core: Path | None = None) -> dict:
     return out
 
 
-def research_goals(dag: D.Dag, nodes: list[dict], envs: dict) -> list[dict]:
-    """The research goals (notes tagged `research-goal` with a valid contract), the statuses of
-    their targets per environment, and the summary notes that refer to them."""
+def research_goals(dag: D.Dag, nodes: list[dict], env_statuses: dict) -> list[dict]:
+    """The research goals (notes tagged `research-goal` with a valid `sigaba-goal-v2` contract),
+    their cones, best valid costs, invalidated roots, and open leaves per environment."""
     out = []
     for n in dag.by_kind("note"):
         if "research-goal" not in n.meta.get("tags", []) or RR.goal_note_problems(n.path, n.text):
             continue
         goal = RR.one_block(D.front_matter(n.text)[1], "goal")
         fp = RR.goal_fingerprint(goal)
-        targets = {}
-        for ref in goal["targets"]:
-            if ref.startswith("theorem:"):
-                name = ref.removeprefix("theorem:")
-                targets[ref] = {eid: {"status": e["theorems"].get(name, {}).get("status"),
-                                      "open_leaves": e["theorems"].get(name, {})
-                                      .get("open_leaves", [])}
-                                for eid, e in envs.items()}
+        per_env = {}
+        for eid, (st, h_eff) in env_statuses.items():
+            cone = D.goal_cone(dag, st, goal, h_eff)
+            per_env[eid] = {
+                "best_cost": cone["best_cost"],
+                "active_roots": cone["active_roots"],
+                "invalidated_roots": cone["invalidated_roots"],
+                "leaves": cone["leaves"],
+            }
         summaries = [m["name"] for m in nodes if m["kind"] == "note" and
                      f"note:{n.name}" in m.get("refs", []) and
                      "research-summary" in m.get("tags", [])]
         out.append({"fingerprint": fp, "note": n.name, "title": goal["title"], "kind": goal["kind"],
                     "objective": goal["objective"], "policy": goal.get("policy", {}),
                     "parent": goal.get("parent"), "definitions": goal["definitions"],
-                    "targets": targets, "summaries": sorted(summaries)})
+                    "roots": goal.get("roots", []), "environments": per_env,
+                    "summaries": sorted(summaries)})
     return sorted(out, key=lambda g: g["note"])
 
 
@@ -599,8 +707,8 @@ def index_markdown(ix: dict) -> str:
                 lines.append(f"| `{n}` | {cl['status']} | {', '.join(cl.get('tags', []))} | "
                              f"{cl['sketches']} |")
             lines.append("")
-        lines.append("### Theorems\n\n| Theorem | Status | Open leaves |\n|---|---|---|")
-        for n, t in sorted(e["theorems"].items()):
+        lines.append("### Propositions\n\n| Proposition | Status | Open leaves |\n|---|---|---|")
+        for n, t in sorted(e["props"].items()):
             lines.append(f"| `{n}` | {t['status']} | {', '.join(f'`{x}`' for x in t['open_leaves'])} |")
         if e["needs_port"]:
             lines.append("\n### Needs port\n")
@@ -612,11 +720,11 @@ def index_markdown(ix: dict) -> str:
             lines.append(f"### {g['title']}\n\n`{g['note']}` ({g['kind']}, objective "
                          f"`{g['objective']['kind']}`). Policy (not Lean-verified): "
                          f"{', '.join(g['policy'].get('forbidden_routes', [])) or 'none'}.\n")
-            for ref, per_env in g["targets"].items():
-                for eid, t in per_env.items():
-                    leaves = ", ".join(f"`{x}`" for x in t["open_leaves"])
-                    lines.append(f"- `{ref}` in `{eid}`: {t['status']}"
-                                 + (f"; open leaves {leaves}" if leaves else ""))
+            for eid, ge in g.get("environments", {}).items():
+                leaves = ", ".join(f"`{x}`" for x in ge["leaves"])
+                cost = f"best cost `{ge['best_cost']}`" if ge["best_cost"] is not None else "no valid proved submission"
+                inv = f"; invalidated {len(ge['invalidated_roots'])}" if ge["invalidated_roots"] else ""
+                lines.append(f"- in `{eid}`: {cost}{inv}" + (f"; open leaves {leaves}" if leaves else ""))
             if g["summaries"]:
                 lines.append("- task summaries: " + ", ".join(f"`{x}`" for x in g["summaries"]))
             lines.append("")
@@ -647,11 +755,9 @@ def reverify_plan(dag: D.Dag, records: dict, env_id: str) -> list[str]:
     for r in recs:
         tried[r["path"]] = max(tried.get(r["path"], ""), r.get("time") or "")
     deg = D.in_degrees(dag)
-    nodes = [n for n in dag.nodes() if n.kind in ("definition", "theorem") and n.path not in have]
+    nodes = [n for n in dag.nodes() if n.kind == "definition" and n.path not in have]
     sols = [n for n in dag.by_kind("solution") if n.path not in st.solutions]
-    thm_deg = lambda n: -deg.get(f"Theorems.Thm_{n.path.split('/')[2]}", 0)  # noqa: E731
-    todo = [n.path for n in nodes] + \
-        [n.path for n in sorted(sols, key=lambda n: (thm_deg(n), n.path))]
+    todo = [n.path for n in nodes] + [n.path for n in sorted(sols, key=lambda n: n.path)]
     fresh = [p for p in todo if p not in tried]
     retries = sorted((p for p in todo if p in tried), key=lambda p: (tried[p], todo.index(p)))
     return fresh + retries
@@ -929,12 +1035,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--author", required=True)
     p.add_argument("--permission", help="the author's permission on the repository (GitHub's "
                    "`admin`, `write`, `read` or `none`), for the `collaborators` mode")
+    p.add_argument("--branch", help="PR head branch name (for R1 task vs admin check)")
+    p.add_argument("--first-commit-msg", help="first commit message of the PR (for R1 descriptor)")
+    p.add_argument("--draft", action="store_true", help="the PR is a draft (skips R4 summary check)")
+    p.add_argument("--records", type=Path, help="checkout of the records branch")
     p.add_argument("--out", type=Path, required=True)
     c = sub.add_parser("check-result")
     c.add_argument("result", type=Path)
     d = sub.add_parser("decide")
     d.add_argument("--precheck", type=Path, required=True)
     d.add_argument("--result", type=Path)
+    d.add_argument("--dag", type=Path, help="checkout of the DAG's main (for R2/R3 checks)")
+    d.add_argument("--records", type=Path, help="checkout of the records branch (for R2/R3 checks)")
     d.add_argument("--author", required=True)
     d.add_argument("--event", default="pull_request_target")
     d.add_argument("--env", help="the environment the gate verified in")
@@ -997,7 +1109,9 @@ def main(argv: list[str] | None = None) -> int:
     elif a.action == "precheck":
         fetched = json.loads((a.fetched / "files.json").read_text())
         out = precheck(D.Dag(a.dag), fetched["files"], a.fetched / "files", a.author,
-                       fetched.get("revision"), a.permission)
+                       fetched.get("revision"), a.permission, branch=a.branch,
+                       first_commit_msg=a.first_commit_msg, pr_ready=not a.draft,
+                       records_dir=a.records)
         a.out.write_text(json.dumps(out, indent=1) + "\n")
         for line in out["problems"]:
             print(line)
@@ -1017,8 +1131,10 @@ def main(argv: list[str] | None = None) -> int:
                 code = int(a.exit_code.read_text().strip())
             except (OSError, ValueError):
                 code = None
+        base_dag = D.Dag(a.dag) if a.dag else None
+        recs = D.read_records(a.records) if a.records else None
         out = decide(pre, res, a.author, a.event, a.env or None, a.revision or None,
-                     code if a.exit_code is not None else 0)
+                     code if a.exit_code is not None else 0, base=base_dag, records=recs)
         a.out.write_text(json.dumps(out, indent=1) + "\n")
         print(out["comment"])
         return 0 if out["conclusion"] == "success" else 1

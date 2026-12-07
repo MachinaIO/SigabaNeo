@@ -178,25 +178,46 @@ partial def closure (roots : NameSet) : MetaM (Std.HashMap String (String × Arr
     todo := consts.toList ++ todo
   return out
 
-/-- The semantic data of a theorem (its type, without its name) or of a definition file (the
-definitions it declares, by name). -/
+/-- The semantic data of a closed `Prop` definition (its body, without its name), a legacy theorem
+(its type), or of a definition file (the definitions it declares, by name, plus the body root of
+each closed `Prop` definition it declares). -/
 def nodeData (kind : String) (decls : List Name) : MetaM Json := do
   let env ← getEnv
   let (rootForm, rootConsts) ← match kind with
+    | "prop" =>
+      let some (.defnInfo v) := env.find? decls.head!
+        | throwError "unknown prop definition {decls.head!}"
+      serAll v.levelParams s!"prop-node {v.levelParams.length}" [("proposition", v.value)]
     | "theorem" =>
       let some ci := env.find? decls.head! | throwError "unknown theorem {decls.head!}"
       serAll ci.levelParams s!"theorem-node {ci.levelParams.length}" [("statement", ci.type)]
     | _ =>
       pure ("definition-node\n" ++ "\n".intercalate (decls.map (s!"decl {·}")),
         decls.foldl (·.insert ·) {})
-  let units ← closure rootConsts
+  let mut allConsts := rootConsts
+  let mut propRoots : List (String × Json) := []
+  if kind == "definition" then
+    for d in decls do
+      if let some (.defnInfo v) := env.find? d then
+        if v.levelParams.isEmpty && v.type == .sort .zero &&
+           (← getReducibilityStatus d) != .irreducible then
+          let (pForm, pConsts) ← serAll [] "prop-node 0" [("proposition", v.value)]
+          allConsts := pConsts.foldl (·.insert ·) allConsts
+          let pRefs := pConsts.toList.filter (· != proofMark) |>.map (unitOf env) |>.eraseDups
+            |>.toArray.qsort (· < ·)
+          propRoots := propRoots ++ [(d.toString, Json.mkObj [
+            ("form", Json.str pForm), ("refs", Json.arr (pRefs.map Json.str))])]
+  let units ← closure allConsts
   let rootRefs := rootConsts.toList.filter (· != proofMark) |>.map (unitOf env) |>.eraseDups
     |>.toArray.qsort (· < ·)
   let unitJson := units.toList.map fun (k, (f, r)) =>
     (k, Json.mkObj [("form", Json.str f), ("refs", Json.arr (r.map Json.str))])
-  return Json.mkObj [
+  let baseFields := [
     ("kind", Json.str kind),
     ("root", Json.mkObj [("form", Json.str rootForm), ("refs", Json.arr (rootRefs.map Json.str))]),
     ("units", Json.mkObj unitJson)]
+  let fields := if kind == "definition" then baseFields ++ [("props", Json.mkObj propRoots)]
+    else baseFields
+  return Json.mkObj fields
 
 end SigabaNeo.Platform.Semantic

@@ -1,11 +1,11 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "title": "A research goal (fenced `sigaba-goal-v1` block of dag/Notes/goal-<fingerprint>.md)",
+ "title": "A research goal (fenced `sigaba-goal-v2` block of dag/Notes/goal-<fingerprint>.md)",
  "type": "object",
  "required": [
   "schema",
   "kind",
-  "targets",
+  "roots",
   "definitions",
   "objective",
   "policy",
@@ -15,23 +15,22 @@
  "properties": {
   "schema": {
    "enum": [
-    "sigaba.goal.v1"
+    "sigaba.goal.v2"
    ]
   },
   "kind": {
    "enum": [
     "primitive",
     "assumption",
-    "claim",
-    "theme"
+    "statement"
    ]
   },
-  "targets": {
+  "roots": {
    "type": "array",
    "items": {
     "type": "string",
     "maxLength": 300,
-    "pattern": "(theorem|definition):[A-Za-z_][A-Za-z0-9_'.]*"
+    "pattern": "prop:[A-Za-z_][A-Za-z0-9_'.]*"
    },
    "maxItems": 50
   },
@@ -40,9 +39,16 @@
    "items": {
     "type": "string",
     "maxLength": 300,
-    "pattern": "(theorem|definition):[A-Za-z_][A-Za-z0-9_'.]*"
+    "pattern": "definition:[A-Za-z_][A-Za-z0-9_]*"
    },
    "maxItems": 50
+  },
+  "params": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "maxLength": 300
   },
   "objective": {
    "type": "object",
@@ -57,15 +63,15 @@
       "lower_strength",
       "prove",
       "refute",
-      "decide",
-      "explore"
+      "decide"
      ]
     },
     "threshold": {
      "type": [
       "integer",
       "null"
-     ]
+     ],
+     "minimum": 0
     }
    }
   },
@@ -97,10 +103,6 @@
   "title": {
    "type": "string",
    "maxLength": 200
-  },
-  "approved_by": {
-   "type": "string",
-   "maxLength": 100
   }
  }
 }

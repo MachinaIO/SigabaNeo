@@ -50,7 +50,7 @@ from pathlib import Path
 
 import dag as D
 
-LIBS = ("Definitions", "Theorems", "Solutions")
+LIBS = ("Definitions", "Solutions")
 
 
 def errors(log: str, n: int = 40) -> str:
@@ -90,10 +90,10 @@ class Workspace:
             os.chmod(d / ".lake" / "out", 0o1777)
 
     def outputs(self) -> dict[str, str]:
-        """The hashes of the built modules of definitions and theorems."""
+        """The hashes of the built modules of definitions."""
         out = {}
         base = self.dir / ".lake" / "build"
-        for sub in ("lib/lean/Definitions", "lib/lean/Theorems", "ir/Definitions", "ir/Theorems"):
+        for sub in ("lib/lean/Definitions", "ir/Definitions"):
             if (base / sub).is_dir():
                 for p in (base / sub).rglob("*"):
                     if p.is_file():
@@ -166,9 +166,9 @@ def lean_str(s: str) -> str:
 
 
 def topo(items: list[dict]) -> list[dict]:
-    """Added items in dependency order: definitions, theorems, solutions; within a kind, each
+    """Added items in dependency order: definitions, solutions, notes; within a kind, each
     after the added modules it imports."""
-    rank = {"definition": 0, "theorem": 1, "solution": 2, "note": 3}
+    rank = {"definition": 0, "solution": 1, "note": 2}
     by_mod = {D.module_of(i["path"]): i for i in items if i["path"].endswith(".lean")}
     out, seen = [], set()
 
@@ -186,6 +186,33 @@ def topo(items: list[dict]) -> list[dict]:
     return out
 
 
+def _hash_claims(raw_claims: list[dict]) -> list[dict]:
+    """Convert `#sigaba_neo_platform_inspect`'s semantic blobs into compact 64-hex IDs."""
+    out = []
+    for c in raw_claims:
+        item: dict = {"prop": c["prop"], "claim_kind": c["claim_kind"]}
+        if c.get("primitive_semantic"):
+            item["primitive_id"] = D.semantic_id(c["primitive_semantic"])
+        if c.get("assumption_semantic"):
+            item["assumption_id"] = D.semantic_id(c["assumption_semantic"])
+        if c.get("param_semantic"):
+            item["p_id"] = D.semantic_id(c["param_semantic"])
+        for k in ("submission", "N", "c", "k"):
+            if c.get(k) is not None:
+                item[k] = c[k]
+        if "premises" in c:
+            prems = []
+            for p in c["premises"] or []:
+                prems.append({
+                    "assumption_id": D.semantic_id(p["assumption_semantic"]),
+                    "p_id": D.semantic_id(p["param_semantic"]),
+                    "k": p.get("k"),
+                })
+            item["premises"] = prems
+        out.append(item)
+    return out
+
+
 def verify(base: Path, new: Path | None, env_id: str | None, records_dir: Path | None, work: Path,
            core: Path = D.CORE, timeout: float = 1800, reverify: list[str] | None = None,
            revision: str | None = None) -> dict:
@@ -195,12 +222,15 @@ def verify(base: Path, new: Path | None, env_id: str | None, records_dir: Path |
     env = dag.environment(env_id) or {"id": env_id or "local", "std": None}
     records = D.read_records(records_dir)
     known_ids: dict[str, str] = {}
+    known_prop_ids: dict[str, str] = {}
     recorded: set[str] = set()
     for r in records.get(env["id"], []):
         if D.id_record(r):
             known_ids.setdefault(r["id"], r["path"])
+            for pname, pid in (r.get("props") or {}).items():
+                known_prop_ids.setdefault(pid, f"{r['path']}::{pname}")
             recorded.add(r["path"])
-    proved = {n for n, t in D.status(dag, records, env).theorems.items() if t["status"] == "Proved"}
+    proved = {n for n, t in D.status(dag, records, env).props.items() if t["status"] == "Proved"}
     manifest = D.std_manifest(core)
 
     ws = Workspace(work, core, timeout)
@@ -210,16 +240,9 @@ def verify(base: Path, new: Path | None, env_id: str | None, records_dir: Path |
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(p, dst)
 
-    # Duplicates are decided against the whole base: its definitions and theorems that the records
-    # do not cover yet (records are published after a merge, and may lag) are checked too, as
-    # *shadow* items. They go through the very checks a checked node goes through, in one
-    # dependency order with the checked nodes, sharing which modules failed; their statuses are
-    # not reported. A shadow that passes is a candidate owner of its ID; one that fails is none;
-    # one whose check does not finish (ERROR) leaves duplicates undecidable.
     shadows = []
     for n in dag.nodes():
-        if n.kind not in ("definition", "theorem") or n.path in recorded or \
-                n.path in (reverify or []):
+        if n.kind != "definition" or n.path in recorded or n.path in (reverify or []):
             continue
         shadows.append({"path": n.path, "kind": n.kind, "text": n.text, "meta": n.meta or None,
                         "match": D.classify(n.path)[1], "imports": n.imports, "shadow": True})
@@ -265,13 +288,16 @@ def verify(base: Path, new: Path | None, env_id: str | None, records_dir: Path |
     added_ids: dict[str, str] = {}
     failed_modules: set[str] = set()
     base_errors: list[str] = []
-    scanned_ids: dict[str, list[str]] = {}   # shadows' IDs: computed, not established by a record
+    scanned_ids: dict[str, list[str]] = {}
+    scanned_prop_ids: dict[str, list[str]] = {}
     for it in topo(items + shadows):
         if it.get("shadow"):
             r = check_item(it, ws, dag, base, proved, known_ids, {}, failed_modules, manifest,
                            core)
             if r["status"] == "OK" and r.get("id"):
                 scanned_ids.setdefault(r["id"], []).append(it["path"])
+                for pname, pid in (r.get("props") or {}).items():
+                    scanned_prop_ids.setdefault(pid, []).append(f"{it['path']}::{pname}")
                 continue
             failed_modules.add(D.module_of(it["path"]))
             if r["status"] == "ERROR":
@@ -288,18 +314,21 @@ def verify(base: Path, new: Path | None, env_id: str | None, records_dir: Path |
                        "modules: " + ", ".join(changed[:10]))
         if res["status"] not in ("OK", "ACCEPTED", "SKETCH_ACCEPTED") and it["kind"] != "note":
             failed_modules.add(D.module_of(it["path"]))
+        if res["kind"] == "solution" and res["status"] == "ACCEPTED" and res.get("proof_type") == "prove":
+            proved.add(res["prop"])
         results.append(res)
-    if reverify is not None:             # checked nodes are the base's too: an undecided one
-        for r in results:                  # leaves ownership undecided, as a shadow would
-            if r["kind"] in ("definition", "theorem") and r["status"] == "ERROR":
+    if reverify is not None:
+        for r in results:
+            if r["kind"] == "definition" and r["status"] == "ERROR":
                 base_errors.append(f"{r['path']}: its check did not finish: "
                                    f"{r.get('message', '')[:500]}")
-    if base_errors:                      # ownership is undecidable for the checked IDs
+    if base_errors:
         for r in results:
-            if r["kind"] in ("definition", "theorem") and r["status"] == "OK":
+            if r["kind"] == "definition" and r["status"] == "OK":
                 r.update(status="ERROR", message="whether it duplicates a node of the base cannot "
                          "be decided:\n" + "\n".join(base_errors[:20]))
-    assign_owners(results, known_ids, scanned_ids, reverify is not None)
+    assign_owners(results, known_ids, scanned_ids, known_prop_ids, scanned_prop_ids,
+                  reverify is not None)
     ok = all(r["status"] in ("OK", "ACCEPTED", "SKETCH_ACCEPTED") for r in results)
     out = {"ok": ok and bool(results), "env": env["id"], "fingerprint": D.text_fingerprint(core),
            "std": env.get("std"), "items": results}
@@ -309,19 +338,20 @@ def verify(base: Path, new: Path | None, env_id: str | None, records_dir: Path |
 
 
 def assign_owners(results: list[dict], known: dict[str, str], scanned: dict[str, list[str]],
+                  known_props: dict[str, str], scanned_props: dict[str, list[str]],
                   reverify: bool) -> None:
-    """Decide which node owns each semantic ID; the others with it become DUPLICATE. The owner is
-    the node whose record established the ID here; else, checking a pull request, a node of the
-    base (the first by path); else the first by path among all the nodes that have it (the base's
-    and the checked ones when re-verifying, the checked ones otherwise). It depends on neither the
-    order the nodes were built in nor how they are split into batches."""
+    """Decide which node owns each definition semantic ID and each closed `Prop` body semantic ID;
+    duplicates become DUPLICATE."""
     checked: dict[str, list[str]] = {}
+    checked_props: dict[str, list[str]] = {}
     for r in results:
-        if r["kind"] in ("definition", "theorem") and r["status"] == "OK" and r.get("id"):
+        if r["kind"] == "definition" and r["status"] == "OK" and r.get("id"):
             checked.setdefault(r["id"], []).append(r["path"])
+            for pname, pid in (r.get("props") or {}).items():
+                checked_props.setdefault(pid, []).append(f"{r['path']}::{pname}")
     for r in results:
         sid = r.get("id")
-        if r["kind"] not in ("definition", "theorem") or r["status"] != "OK" or not sid:
+        if r["kind"] != "definition" or r["status"] != "OK" or not sid:
             continue
         owner = known.get(sid)
         if owner is None:
@@ -331,6 +361,19 @@ def assign_owners(results: list[dict], known: dict[str, str], scanned: dict[str,
         if owner != r["path"]:
             r.update(status="DUPLICATE", message="a node with the same meaning exists",
                      duplicate_of=owner)
+            continue
+        for pname, pid in sorted((r.get("props") or {}).items()):
+            me = f"{r['path']}::{pname}"
+            powner = known_props.get(pid)
+            if powner is None:
+                pbase = scanned_props.get(pid, [])
+                ppool = pbase + checked_props[pid] if reverify or not pbase else pbase
+                powner = min(ppool)
+            if powner != me:
+                r.update(status="DUPLICATE",
+                         message=f"proposition `{pname}` has the same meaning as `{powner}`",
+                         duplicate_of=powner)
+                break
 
 
 def check_item(it: dict, ws: Workspace, dag: D.Dag, base: Path, proved: set[str],
@@ -356,7 +399,7 @@ def check_item(it: dict, ws: Workspace, dag: D.Dag, base: Path, proved: set[str]
     probs = D.node_meta_problems(kind, path, meta, m)
     if probs:
         return done("FAILED", "\n".join(probs))
-    name = meta["name"] if kind in ("definition", "theorem") else meta["theorem"]
+    name = meta["name"] if kind == "definition" else meta["prop"]
     res["name"] = name
     module = D.module_of(path)
     disproof = kind == "solution" and meta["proof_type"] == "disprove"
@@ -366,33 +409,18 @@ def check_item(it: dict, ws: Workspace, dag: D.Dag, base: Path, proved: set[str]
     for i in it["imports"]:
         if p := D.import_problem(i, disproof):
             probs.append(p)
-        elif i.startswith(("Definitions.", "Theorems.")) and not (ws.dir / D.path_of(i)).exists():
+        elif i.startswith("Definitions.") and not (ws.dir / D.path_of(i)).exists():
             probs.append(f"import {i}: no such node")
         elif i in failed:
             probs.append(f"import {i}: that node fails its checks here")
-        elif kind == "definition" and i.startswith("Theorems."):
-            probs.append(f"import {i}: a definition may not import theorems")
-    if kind == "solution":
-        own = f"Theorems.Thm_{m.group(1)}"
-        if not (ws.dir / D.path_of(own)).exists():
-            probs.append(f"no theorem with the slug {m.group(1)}")
-        if own in it["imports"] and disproof:
-            probs.append("a disproof may not import its own target")
     if probs:
         return done("FAILED", "\n".join(probs))
-    if kind == "theorem" and not D.ends_in_sorry(it["text"]):
-        return done("FAILED", "the formal statement must end with `:= by sorry`")
 
-    # The imports (and a solution's theorem) are built first, on their own: the node's build must
-    # not change their outputs, which the checks below read. Then the syntactic filter (files are
-    # parsed with their imports' syntax).
-    deps = [i for i in it["imports"] if i.startswith(("Definitions.", "Theorems."))]
-    if kind == "solution":
-        deps.append(f"Theorems.Thm_{m.group(1)}")
+    deps = [i for i in it["imports"] if i.startswith("Definitions.")]
     if deps:
         b = ws.build(deps)
         if b.returncode != 0:
-            return done("CE" if b.returncode == 1 else "ERROR",   # a timeout or crash: undecided
+            return done("CE" if b.returncode == 1 else "ERROR",
                         "an imported node does not build:\n" + errors(b.stdout + b.stderr))
     snapshot = ws.outputs()
 
@@ -403,53 +431,58 @@ def check_item(it: dict, ws: Workspace, dag: D.Dag, base: Path, proved: set[str]
             "FAILED", "building it changed the build outputs of other modules: " +
             ", ".join(changed[:10]))
     lint = ws.lint(path, it["imports"])
-    if lint.get("status") == "ERROR":     # the filter did not finish: undecided, not rejected
+    if lint.get("status") == "ERROR":
         return done("ERROR", lint.get("message", "the filter did not run"))
     if lint["problems"]:
         return done("LINT", "\n".join(lint["problems"]))
 
     b = ws.build([module])
     if b.returncode != 0:
-        return done("CE" if b.returncode == 1 else "ERROR",       # a timeout or crash: undecided
+        return done("CE" if b.returncode == 1 else "ERROR",
                     "compile error:\n" + errors(b.stdout + b.stderr))
     if bad := unchanged():
         return bad
 
-    if kind in ("definition", "theorem"):
-        r = ws.platform(f'#sigaba_neo_platform_module {lean_str(module)} "{kind}" '
-                        f'{lean_str(name if kind == "theorem" else "_")}')
+    if kind == "definition":
+        r = ws.platform(f'#sigaba_neo_platform_module {lean_str(module)} "definition" "_"')
         if r["status"] != "OK":
-            return done(r["status"] if r["status"] != "OK" else "FAILED", r.get("message", ""))
-        s = ws.platform(f'#sigaba_neo_platform_semantic {lean_str(module)} "{kind}" '
-                        f'{lean_str(name if kind == "theorem" else "_")}')
-        if s.get("status") != "OK":      # undecided when the command itself did not finish
+            return done(r["status"], r.get("message", ""))
+        s = ws.platform(f'#sigaba_neo_platform_semantic {lean_str(module)} "definition" "_"')
+        if s.get("status") != "OK":
             return done("ERROR" if s.get("status") == "ERROR" else "FAILED",
                         s.get("message", "no semantic ID"))
-        sid = D.semantic_id(s)
-        res["id"] = sid
+        res["id"] = D.semantic_id(s)
+        prop_ids = D.prop_semantic_ids(s)
+        if prop_ids:
+            res["props"] = prop_ids
+        insp = ws.platform(f'#sigaba_neo_platform_inspect {lean_str(module)}')
+        if insp.get("status") != "OK":
+            return done("ERROR" if insp.get("status") == "ERROR" else "FAILED",
+                        insp.get("message", "inspect failed"))
+        if insp.get("referenced_in_module"):
+            res["referenced_in_module"] = insp["referenced_in_module"]
+        if insp.get("claims"):
+            res["claims"] = _hash_claims(insp["claims"])
         if bad := unchanged():
             return bad
-        # Who owns the ID is decided once every item has its ID (`assign_owners`).
         return done("OK")
 
     # A solution.
     h = D.solution_hash(it["text"])
-    res.update(hash=h, theorem=name, proof_type=meta["proof_type"])
-    thm = dag.theorem_by_slug(m.group(1))
-    for other in (dag.solutions(thm) if thm else []):
+    res.update(hash=h, prop=name, proof_type=meta["proof_type"])
+    for other in dag.solutions(name):
         if other.path != path and D.solution_hash(other.text) == h:
-            return done("DUPLICATE", "the theorem has a solution with the same text",
+            return done("DUPLICATE", "the proposition has a solution with the same text",
                         duplicate_of=other.path)
-    same = f"solution:{m.group(1)}:{h}"           # an earlier solution of this pull request
+    same = f"solution:{m.group(1)}:{h}"
     if added_ids.get(same, path) != path:
-        return done("DUPLICATE", "the theorem has a solution with the same text",
+        return done("DUPLICATE", "the proposition has a solution with the same text",
                     duplicate_of=added_ids[same])
     r = ws.platform(f'#sigaba_neo_platform_submission {lean_str(name)} "{meta["proof_type"]}" '
                     f'{lean_str(module)}')
     if r["status"] != "OK":
         return done(r["status"], r.get("message", ""))
     uses = r.get("uses", [])
-    # The std modules it imports, through the DAG modules it imports.
     seen, todo, mods = set(), list(it["imports"]), []
     while todo:
         i = todo.pop()
@@ -457,7 +490,7 @@ def check_item(it: dict, ws: Workspace, dag: D.Dag, base: Path, proved: set[str]
             continue
         seen.add(i)
         mods.append(i)
-        if i.startswith(("Definitions.", "Theorems.")) and (ws.dir / D.path_of(i)).exists():
+        if i.startswith("Definitions.") and (ws.dir / D.path_of(i)).exists():
             todo += D.imports_of((ws.dir / D.path_of(i)).read_text())
     std = {s: manifest[s] for s in D.std_closure(mods, core) if s in manifest}
     if bad := unchanged():

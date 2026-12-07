@@ -8,7 +8,6 @@ A DAG checkout has this layout:
     meta/trusted.json       submission mode and lists     meta/assumptions.json   claim metadata
     meta/promotions.json    DAG node -> std declaration
     dag/Definitions/Def_<name>.lean (+ .json)
-    dag/Theorems/Thm_<slug>.lean    (+ .json)
     dag/Solutions/<slug>/Sub_<id>.lean (+ .json)
     dag/Notes/<slug>.md
 
@@ -36,7 +35,6 @@ ENV_ID = r"[a-z0-9][a-z0-9.-]{0,63}"
 
 PATHS = {
     "definition": re.compile(rf"dag/Definitions/Def_({DEF_NAME})\.(lean|json)"),
-    "theorem": re.compile(rf"dag/Theorems/Thm_({SLUG})\.(lean|json)"),
     "solution": re.compile(rf"dag/Solutions/({SLUG})/Sub_({SUB_ID})\.(lean|json)"),
     "note": re.compile(rf"dag/Notes/({NOTE_SLUG})\.md"),
 }
@@ -46,8 +44,8 @@ PATHS = {
 # `Lake`.
 IMPORT_ROOTS = {"Init", "Std", "Lean", "Mathlib", "Batteries", "Aesop", "Qq", "Plausible",
                 "ProofWidgets", "ImportGraph", "LeanSearchClient", "Cslib", "CslibFrontier", STD,
-                "Definitions", "Theorems"}
-IMPORT_CORE = ("SigabaNeo.Trusted", "SigabaNeo.Assemble")
+                "Definitions"}
+IMPORT_CORE = ("SigabaNeo.Trusted",)
 
 ACCEPTED = ("ACCEPTED", "SKETCH_ACCEPTED")
 STATUSES = ("OK", "ACCEPTED", "SKETCH_ACCEPTED", "CE", "WA", "SORRY", "FAILED", "DUPLICATE",
@@ -134,11 +132,6 @@ def import_problem(module: str, disproof: bool = False) -> str | None:
                f"{', '.join(IMPORT_CORE)})"
     if root == "Definitions" and not re.fullmatch(rf"Definitions\.Def_{DEF_NAME}", module):
         return f"import {module}: definitions are `Definitions.Def_<name>`"
-    if root == "Theorems":
-        if not re.fullmatch(rf"Theorems\.Thm_{SLUG}", module):
-            return f"import {module}: theorems are `Theorems.Thm_<slug>`"
-        if disproof:
-            return f"import {module}: a disproof may not import theorems"
     return None
 
 
@@ -252,6 +245,39 @@ def semantic_id(data: dict) -> str:
                *[f"{r} {unit(r)}" for r in root["refs"]])
 
 
+def prop_semantic_ids(data: dict) -> dict[str, str]:
+    """Body semantic IDs for every closed `Prop` constant declared by a definition module, computed
+    against the same `units` closure returned by `#sigaba_neo_platform_semantic`."""
+    props = data.get("props") or {}
+    if not props:
+        return {}
+    units: dict = data["units"]
+    memo: dict[str, str] = {}
+
+    def unit(key: str) -> str:
+        stack, active = [(key, False)], set()
+        while stack:
+            k, children_done = stack.pop()
+            if k in memo:
+                continue
+            u = units[k]
+            if children_done:
+                active.discard(k)
+                memo[k] = sha("unit", k, u["form"], *[f"{r} {memo[r]}" for r in u["refs"]])
+                continue
+            if k in active:
+                raise ValueError(f"the units form a cycle through {k}")
+            active.add(k)
+            stack.append((k, True))
+            stack.extend((r, False) for r in u["refs"] if r not in memo)
+        return memo[key]
+
+    return {
+        name: sha("sigaba-neo prop node v1", root["form"], *[f"{r} {unit(r)}" for r in root["refs"]])
+        for name, root in sorted(props.items())
+    }
+
+
 def text_fingerprint(core: Path = CORE) -> str:
     """The base environment's fingerprint as the core sees it: toolchain, package pins, and the
     core's own trusted and platform sources (not std, which `std_manifest` covers)."""
@@ -306,7 +332,7 @@ def std_closure(modules: list[str], core: Path = CORE) -> list[str]:
 
 # -- notes ---------------------------------------------------------------------------------------
 
-REF = re.compile(rf"(theorem|definition):({THM_NAME})|solution:({SLUG})/Sub_({SUB_ID})|"
+REF = re.compile(rf"(prop|definition):({THM_NAME})|solution:({SLUG})/Sub_({SUB_ID})|"
                  rf"note:({NOTE_SLUG})")
 
 
@@ -396,11 +422,8 @@ def node_meta_problems(kind: str, path: str, meta: dict | None, m) -> list[str]:
         return probs
     if kind == "definition" and meta["name"] != m.group(1):
         return [f"metadata: `name` is {meta['name']}, but the file is Def_{m.group(1)}"]
-    if kind == "theorem" and slug(meta["name"]) != m.group(1):
-        return [f"metadata: `name` {meta['name']} has the slug {slug(meta['name'])}, but the file "
-                f"is Thm_{m.group(1)}"]
-    if kind == "solution" and slug(meta["theorem"]) != m.group(1):
-        return [f"metadata: `theorem` {meta['theorem']} has the slug {slug(meta['theorem'])}, "
+    if kind == "solution" and slug(meta["prop"]) != m.group(1):
+        return [f"metadata: `prop` {meta['prop']} has the slug {slug(meta['prop'])}, "
                 f"but the directory is {m.group(1)}"]
     return []
 
@@ -458,8 +481,7 @@ class Dag:
                 else:
                     js = p.with_suffix(".json")
                     meta = json.loads(js.read_text()) if js.exists() else {}
-                    name = m.group(1) if kind == "definition" else meta.get(
-                        "name" if kind == "theorem" else "theorem", m.group(1))
+                    name = m.group(1) if kind == "definition" else meta.get("prop", m.group(1))
                 self._nodes.append(Node(kind, rel, name, text, meta))
         return self._nodes
 
@@ -469,28 +491,28 @@ class Dag:
     def definition(self, name: str) -> Node | None:
         return next((n for n in self.by_kind("definition") if n.name == name), None)
 
-    def theorem(self, name: str) -> Node | None:
-        return next((n for n in self.by_kind("theorem") if n.name == name), None)
-
-    def theorem_by_slug(self, s: str) -> Node | None:
-        return next((n for n in self.by_kind("theorem")
-                     if n.path == f"dag/Theorems/Thm_{s}.lean"), None)
-
-    def solutions(self, theorem: Node) -> list[Node]:
-        d = theorem.path.removeprefix("dag/Theorems/Thm_").removesuffix(".lean")
+    def solutions(self, prop_name: str) -> list[Node]:
+        d = slug(prop_name)
         return [n for n in self.by_kind("solution") if n.path.startswith(f"dag/Solutions/{d}/")]
 
-    def theorem_of(self, solution: Node) -> Node | None:
-        return self.theorem_by_slug(solution.path.split("/")[2])
-
-    def resolve_ref(self, ref: str) -> Node | None:
-        """A note's reference (`theorem:<name>`, `definition:<name>`, `solution:<slug>/Sub_<id>`,
+    def resolve_ref(self, ref: str, known_props: set[str] | None = None) -> Node | str | None:
+        """A note's reference (`prop:<LeanName>`, `definition:<name>`, `solution:<slug>/Sub_<id>`,
         `note:<slug>`)."""
         m = REF.fullmatch(ref)
         if not m:
             return None
-        if m.group(1) == "theorem":
-            return self.theorem(m.group(2))
+        if m.group(1) == "prop":
+            pname = m.group(2)
+            if known_props is not None:
+                return pname if pname in known_props else None
+            # Without records, check if any definition file declares the leaf name or a solution exists.
+            leaf = pname.rsplit(".", 1)[-1]
+            if self.solutions(pname):
+                return pname
+            for n in self.by_kind("definition"):
+                if re.search(rf"\bdef\s+(?:[A-Za-z0-9_'.]*\.)?{re.escape(leaf)}\b", n.text):
+                    return n
+            return None
         if m.group(1) == "definition":
             return self.definition(m.group(2))
         if m.group(3):
@@ -529,9 +551,9 @@ def read_records(d: Path | None) -> dict[str, list[dict]]:
     return out
 
 
-def id_record(r: dict, kind: tuple[str, ...] = ("definition", "theorem")) -> bool:
-    """A record that establishes a node's semantic ID: a definition or theorem that passed (`OK`).
-    A failed attempt (a `DUPLICATE`, say) may carry an ID, but establishes nothing."""
+def id_record(r: dict, kind: tuple[str, ...] = ("definition",)) -> bool:
+    """A record that establishes a definition node's semantic ID (and its closed `Prop` IDs):
+    a definition that passed (`OK`)."""
     return r.get("kind") in kind and bool(r.get("id")) and r.get("status") == "OK"
 
 
@@ -552,45 +574,53 @@ def compatible(stds: list[dict[str, str]]) -> dict[str, tuple[str, str]]:
 class EnvStatus:
     """The derived state of the DAG in one environment, under its std release."""
     env: str
-    theorems: dict[str, dict]            # theorem name -> {status, solutions, id, drifted}
+    props: dict[str, dict]               # prop name -> {status, path, solutions, id, drifted}
     solutions: dict[str, dict]           # solution path -> its valid record
     stale: list[str]                     # solutions verified only under other std hashes
     needs_port: list[str]                # solutions verified in other environments only
+    claims: list[dict] = field(default_factory=list)   # structured claims from OK definition records
 
 
 def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
     """Statuses in `env`: a solution counts if it has an accepted record there whose std modules
-    have the hashes of the environment's std release; a theorem is `Proved` when one of its counting
-    proofs uses only `Proved` theorems (a cycle proves nothing), `Disproved` when a disproof counts,
-    and `Open` otherwise. A theorem whose semantic ID there differs from the ID recorded when it was
-    introduced is `Drifted`, and one with no `OK` record of its ID there is `Unchecked`: no
-    solution counts for either, nor for the theorems that use them."""
+    have the hashes of the environment's std release; a closed `Prop` definition is `Proved` when
+    one of its counting proofs uses only `Proved` propositions (a cycle proves nothing), `Disproved`
+    when a disproof counts, and `Open` otherwise. A proposition whose body semantic ID there differs
+    from the ID recorded when it was introduced is `Drifted`, and one with no `OK` record is
+    `Unchecked`."""
     eid = env["id"]
     release = dag.std_release(env.get("std"))
     recs = records.get(eid, [])
-    # A theorem's own ID is the one recorded when it was introduced: the earliest record that is
-    # not a re-verification (the order of environments' files plays no part).
-    # If the earliest such records disagree (the same time, other IDs), the baseline is ambiguous
-    # and the theorem counts as drifted everywhere.
     first: dict[str, tuple[tuple, set]] = {}
     for rs in records.values():
         for r in rs:
-            if id_record(r, ("theorem",)):
+            if id_record(r, ("definition",)):
                 key = (r.get("author") == "reverify", r.get("time") or "~")
-                if r["name"] not in first or key < first[r["name"]][0]:
-                    first[r["name"]] = (key, {r["id"]})
-                elif key == first[r["name"]][0]:
-                    first[r["name"]][1].add(r["id"])
+                for pname, pid in (r.get("props") or {}).items():
+                    if pname not in first or key < first[pname][0]:
+                        first[pname] = (key, {pid})
+                    elif key == first[pname][0]:
+                        first[pname][1].add(pid)
     ambiguous = {n for n, (_, ids) in first.items() if len(ids) > 1}
     first_ids = {n: next(iter(ids)) for n, (_, ids) in first.items() if len(ids) == 1}
-    env_ids = {r["name"]: r["id"] for r in recs if id_record(r, ("theorem",))}
+    env_props: dict[str, tuple[str, str]] = {}   # prop_name -> (path, id)
+    claims: list[dict] = []
+    seen_claims: set[tuple] = set()
+    existing_defs = {n.path for n in dag.by_kind("definition")}
+    for r in recs:
+        if id_record(r, ("definition",)) and r["path"] in existing_defs:
+            for pname, pid in (r.get("props") or {}).items():
+                env_props[pname] = (r["path"], pid)
+            for c in r.get("claims") or []:
+                ck = (c.get("prop"), c.get("claim_kind"), r["path"])
+                if ck not in seen_claims:
+                    seen_claims.add(ck)
+                    claims.append(dict(c, path=r["path"]))
     valid: dict[str, dict] = {}
     stale: list[str] = []
     for r in recs:
         if r.get("kind") != "solution" or r.get("status") not in ACCEPTED:
             continue
-        # Every std module it used must have the same hash in the environment's release; with no
-        # release (or none listed), a proof that used std does not count.
         mismatch = [m for m, h in (r.get("std") or {}).items() if release.get(m) != h]
         if mismatch:
             stale.append(r["path"])
@@ -601,15 +631,15 @@ def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
               if r.get("kind") == "solution" and r.get("status") in ACCEPTED}
     needs_port = sorted(p for p in others - set(valid) - set(stale)
                         if (dag.root / p).exists())
-    thms = {t.name: t for t in dag.by_kind("theorem")}
-    by_theorem: dict[str, list[dict]] = {}
+    by_prop: dict[str, list[dict]] = {}
     for p, r in valid.items():
-        by_theorem.setdefault(r["theorem"], []).append(r)
-    drifted = {n for n in thms if n in ambiguous or
-               (n in env_ids and n in first_ids and env_ids[n] != first_ids[n])}
-    # A theorem's proofs count only once its statement is established here: an `OK` record of
-    # its semantic ID in this environment, which is its baseline (not drifted).
-    checked = {n for n in thms if n in env_ids and n not in drifted}
+        target = r.get("prop") or r.get("theorem")
+        if target:
+            by_prop.setdefault(target, []).append(r)
+    all_props = set(env_props) | set(by_prop)
+    drifted = {n for n in all_props if n in ambiguous or
+               (n in env_props and n in first_ids and env_props[n][1] != first_ids[n])}
+    checked = {n for n in all_props if n in env_props and n not in drifted}
     memo: dict[str, str] = {}
 
     def proved(name: str, visiting: frozenset) -> bool:
@@ -619,14 +649,14 @@ def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
             return False
         ok = any(r.get("proof_type", "prove") == "prove" and
                  all(proved(u, visiting | {name}) for u in r.get("uses", []))
-                 for r in by_theorem.get(name, []))
+                 for r in by_prop.get(name, []))
         if not visiting:
             memo[name] = "Proved" if ok else memo.get(name, "Open")
         return ok
 
     out: dict[str, dict] = {}
-    for name in sorted(thms):
-        rs = by_theorem.get(name, [])
+    for name in sorted(all_props):
+        rs = by_prop.get(name, [])
         st = "Open"
         if name in drifted:
             st = "Drifted"
@@ -636,27 +666,104 @@ def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
             st = "Disproved"
         elif proved(name, frozenset()):
             st = "Proved"
-        out[name] = {"status": st, "path": thms[name].path,
+        path, pid = env_props.get(name, ("", None))
+        out[name] = {"status": st, "path": path,
                      "solutions": sorted(r["path"] for r in rs),
-                     "id": env_ids.get(name), "drifted": name in drifted}
-    return EnvStatus(eid, out, valid, stale, needs_port)
+                     "id": pid, "drifted": name in drifted}
+    return EnvStatus(eid, out, valid, stale, needs_port, claims)
 
 
-def open_leaves(st: EnvStatus, name: str) -> list[str]:
-    """The `Open` theorems below `name`: through its sketches, those with no counting proof."""
-    seen, leaves, todo = set(), [], [name]
-    by_theorem: dict[str, list[dict]] = {}
+def effective_strengths(st: EnvStatus) -> dict[tuple[str, str], dict]:
+    """Derive `H_eff(assumption_id, p_id)` from all `Proved` `attack` and `refute_premise` claims.
+    Returns `(a_id, p_id) -> {"bits": int, "by": [prop_name, ...]}`."""
+    bounds: dict[tuple[str, str], dict] = {}
+    for c in st.claims:
+        p = c.get("prop")
+        if not p or st.props.get(p, {}).get("status") != "Proved":
+            continue
+        ck = c.get("claim_kind")
+        a_id, p_id = c.get("assumption_id"), c.get("p_id")
+        if not a_id or not p_id:
+            continue
+        bits: int | None = None
+        if ck == "attack" and c.get("c") is not None:
+            bits = int(c["c"])
+        elif ck == "refute_premise" and c.get("k") is not None:
+            bits = max(0, int(c["k"]) - 1)
+        if bits is None:
+            continue
+        key = (a_id, p_id)
+        cur = bounds.get(key)
+        if cur is None or bits < cur["bits"]:
+            bounds[key] = {"bits": bits, "by": [p]}
+        elif bits == cur["bits"] and p not in cur["by"]:
+            cur["by"].append(p)
+    return bounds
+
+
+def submission_states(st: EnvStatus, h_eff: dict[tuple[str, str], dict]) -> list[dict]:
+    """Evaluate every `submission` claim against current `H_eff`."""
+    out = []
+    for c in st.claims:
+        if c.get("claim_kind") != "submission":
+            continue
+        p = c["prop"]
+        p_st = st.props.get(p, {}).get("status", "Open")
+        broken_by: list[str] = []
+        for prem in c.get("premises") or []:
+            a_id, p_id, k = prem.get("assumption_id"), prem.get("p_id"), prem.get("k")
+            if a_id and p_id and k is not None:
+                eff = h_eff.get((a_id, p_id))
+                if eff is not None and int(k) > eff["bits"]:
+                    broken_by.extend(eff["by"])
+        n_val = int(c["N"]) if c.get("N") is not None else None
+        out.append({
+            "prop": p,
+            "path": c.get("path", ""),
+            "primitive_id": c.get("primitive_id"),
+            "submission": c.get("submission"),
+            "N": n_val,
+            "premises": c.get("premises") or [],
+            "status": p_st,
+            "valid_now": not broken_by,
+            "invalidated_by": sorted(set(broken_by)),
+        })
+    return out
+
+
+def best_valid_cost(subs: list[dict], primitive_id: str | None = None) -> tuple[int | None, dict | None]:
+    """`N*(G)`: minimum `N` among `Proved` and currently valid submissions (matching `primitive_id`
+    when given), or `(None, None)`."""
+    best_n: int | None = None
+    best_s: dict | None = None
+    for s in subs:
+        if primitive_id is not None and s.get("primitive_id") != primitive_id:
+            continue
+        if s["status"] == "Proved" and s["valid_now"] and s["N"] is not None:
+            if best_n is None or s["N"] < best_n:
+                best_n, best_s = s["N"], s
+    return best_n, best_s
+
+
+def open_leaves(st: EnvStatus, roots: str | list[str]) -> list[str]:
+    """The `Open` propositions reachable from `roots` through counting solutions' `uses` that have
+    no counting solution of their own."""
+    root_list = [roots] if isinstance(roots, str) else list(roots)
+    seen, leaves, todo = set(), [], list(root_list)
+    by_prop: dict[str, list[dict]] = {}
     for r in st.solutions.values():
-        by_theorem.setdefault(r["theorem"], []).append(r)
+        target = r.get("prop") or r.get("theorem")
+        if target:
+            by_prop.setdefault(target, []).append(r)
     while todo:
         t = todo.pop()
         if t in seen:
             continue
         seen.add(t)
-        info = st.theorems.get(t)
+        info = st.props.get(t)
         if info is None or info["status"] in ("Proved", "Disproved"):
             continue
-        rs = by_theorem.get(t, [])
+        rs = by_prop.get(t, [])
         if not rs:
             leaves.append(t)
         for r in rs:
@@ -664,11 +771,121 @@ def open_leaves(st: EnvStatus, name: str) -> list[str]:
     return sorted(leaves)
 
 
+def reachable_props(st: EnvStatus, roots: list[str], extra_solutions: list[dict] | None = None) -> set[str]:
+    """All propositions reachable from `roots` via solution `uses` edges."""
+    by_prop: dict[str, list[dict]] = {}
+    for r in list(st.solutions.values()) + list(extra_solutions or []):
+        target = r.get("prop") or r.get("theorem")
+        if target:
+            by_prop.setdefault(target, []).append(r)
+    seen: set[str] = set()
+    todo = list(roots)
+    while todo:
+        t = todo.pop()
+        if t in seen:
+            continue
+        seen.add(t)
+        for r in by_prop.get(t, []):
+            todo.extend(r.get("uses", []))
+    return seen
+
+
+def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], dict] | None = None) -> dict:
+    """Compute `Cone(G)` and active research state for a v2 goal (`primitive`, `assumption`, or
+    `statement`)."""
+    h_eff = h_eff if h_eff is not None else effective_strengths(st)
+    subs = submission_states(st, h_eff)
+    kind = goal.get("kind", "statement")
+    seed_roots = [r.removeprefix("prop:") for r in goal.get("roots", []) if r.startswith("prop:")]
+    defs = list(goal.get("definitions", []))
+    active_roots: list[str] = list(seed_roots)
+    invalidated_roots: list[str] = []
+    dominated_roots: list[str] = []
+    active_premises: list[dict] = []
+    best_n: int | None = None
+    best_sub: dict | None = None
+
+    if kind == "primitive":
+        # Match submissions whose definition file imports or belongs to the goal's primitive defs,
+        # or all submissions sharing the primitive_id of any seed root.
+        prim_defs = {d.removeprefix("definition:") for d in defs if d.startswith("definition:")}
+        prim_ids = {s["primitive_id"] for s in subs if s["prop"] in seed_roots and s.get("primitive_id")}
+        matched = []
+        for s in subs:
+            node = next((n for n in dag.by_kind("definition") if n.path == s["path"]), None)
+            imp_defs = {i.removeprefix("Definitions.Def_") for i in (node.imports if node else [])
+                        if i.startswith("Definitions.Def_")}
+            if (prim_ids and s.get("primitive_id") in prim_ids) or \
+               (node and node.name in prim_defs) or (imp_defs & prim_defs):
+                matched.append(s)
+        best_n, best_sub = best_valid_cost(matched)
+        for s in matched:
+            if not s["valid_now"]:
+                invalidated_roots.append(s["prop"])
+                continue
+            if s["status"] == "Open" and best_n is not None and s["N"] is not None and s["N"] >= best_n:
+                dominated_roots.append(s["prop"])
+                continue
+            if s["prop"] not in active_roots:
+                active_roots.append(s["prop"])
+            for prem in s["premises"]:
+                active_premises.append(dict(prem, submission=s["prop"]))
+    elif kind == "assumption":
+        a_defs = {d.removeprefix("definition:") for d in defs if d.startswith("definition:")}
+        for c in st.claims:
+            if c.get("claim_kind") not in ("attack", "attack_family", "refute_premise"):
+                continue
+            node = next((n for n in dag.by_kind("definition") if n.path == c.get("path")), None)
+            imp_defs = {i.removeprefix("Definitions.Def_") for i in (node.imports if node else [])
+                        if i.startswith("Definitions.Def_")}
+            if not ((node and node.name in a_defs) or (imp_defs & a_defs)):
+                continue
+            p = c["prop"]
+            if c["claim_kind"] == "attack" and c.get("c") is not None:
+                eff = h_eff.get((c.get("assumption_id"), c.get("p_id")))
+                if st.props.get(p, {}).get("status") == "Open" and eff is not None and int(c["c"]) >= eff["bits"]:
+                    dominated_roots.append(p)
+                    continue
+            if p not in active_roots:
+                active_roots.append(p)
+
+    cone_props = reachable_props(st, active_roots)
+    leaves = open_leaves(st, active_roots)
+    # Assumption definitions imported by nodes in the cone.
+    assumptions: set[str] = set()
+    for n in dag.by_kind("definition"):
+        if "assumption" in (n.meta.get("tags") or []):
+            if f"definition:{n.name}" in defs:
+                assumptions.add(f"definition:{n.name}")
+    for p in cone_props:
+        path = st.props.get(p, {}).get("path")
+        node = next((n for n in dag.by_kind("definition") if n.path == path), None)
+        if node:
+            for imp in node.imports:
+                if imp.startswith("Definitions.Def_"):
+                    dn = dag.definition(imp.removeprefix("Definitions.Def_"))
+                    if dn and "assumption" in (dn.meta.get("tags") or []):
+                        assumptions.add(f"definition:{dn.name}")
+    return {
+        "kind": kind,
+        "anchors": defs if kind in ("primitive", "assumption") else [],
+        "active_roots": sorted(set(active_roots)),
+        "invalidated_roots": sorted(set(invalidated_roots)),
+        "dominated_roots": sorted(set(dominated_roots)),
+        "props": sorted(cone_props),
+        "leaves": leaves,
+        "assumptions": sorted(assumptions),
+        "active_premises": active_premises,
+        "best_cost": best_n,
+        "best_submission": best_sub,
+    }
+
+
 def in_degrees(dag: Dag) -> dict[str, int]:
-    """How many solutions, theorems and definitions import each theorem or definition module."""
+    """How many solutions and definitions import each definition module."""
     deg: dict[str, int] = {}
     for n in dag.nodes():
         for m in set(n.imports):
-            if m.startswith(("Theorems.", "Definitions.")):
+            if m.startswith("Definitions."):
                 deg[m] = deg.get(m, 0) + 1
     return deg

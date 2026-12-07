@@ -17,12 +17,14 @@ checks every proof itself with the trusted `#sigaba_neo_check`.
 import SigabaNeo.Trusted.Check
 import SigabaNeo.Platform.Lint
 import SigabaNeo.Platform.SemanticId
+import SigabaNeo.Platform.Inspect
 
 open Lean Elab Command
 
 namespace SigabaNeo.Platform
 
 open SigabaNeo.Check (moduleOf? runCore standardAxioms)
+open SigabaNeo.Platform.Inspect (isClosedPropDef inspectModule)
 
 def slug (n : Name) : String := (n.toString (escape := false)).replace "." "_"
 
@@ -131,28 +133,68 @@ def replay (env : Environment) (sol : Name) : IO Unit := do
   for ci in constantsOf env sol do new := new.insert ci.name ci
   discard <| base.toKernelEnv.replay new
 
-def submissionCheck (thm : Name) (negate : Bool) (sol : Name) : IO Json := do
-  let thmMod := thmModuleOf thm
-  let env ← try importModules #[{ module := thmMod }, { module := sol }] {} catch e =>
+/-- Peel a v2 solution type `H₁ → … → Hₙ → X` into `(hypotheses, target)` where each `Hᵢ` and `X`
+is a closed `Prop` definition declared in `Definitions.*`, `Hᵢ ≠ X`, and the `Hᵢ` are pairwise
+distinct. -/
+def peelSolutionType (target : Name) (ty : Expr) :
+    CoreM (Except String (Array Name)) := do
+  let mut cur := ty.consumeMData
+  let mut uses : Array Name := #[]
+  let mut seen : NameSet := {}
+  while true do
+    match cur with
+    | .forallE _ dom body _ =>
+      if body.hasLooseBVars then
+        return .error "a solution's hypotheses must be non-dependent propositions `H₁ → … → Hₙ → X`"
+      match dom.consumeMData with
+      | .const h [] =>
+        unless ← isClosedPropDef h do
+          return .error s!"hypothesis `{h}` is not a closed `Prop` definition in `Definitions.*`"
+        if h == target then
+          return .error s!"the solution uses its own target `{target}` as a hypothesis"
+        if seen.contains h then
+          return .error s!"duplicate hypothesis `{h}` in solution type"
+        seen := seen.insert h
+        uses := uses.push h
+        cur := body.consumeMData
+      | _ =>
+        return .error "each hypothesis of a solution must be the name of a closed `Prop` definition"
+    | .const t [] =>
+      if t == target then
+        return .ok uses
+      else
+        return .error s!"the conclusion of `solution` is `{t}`, expected `{target}`"
+    | _ =>
+      return .error s!"the type of `solution` must be `{target}` or `H₁ → … → Hₙ → {target}`"
+  return .error "unreachable"
+
+def submissionCheck (target : Name) (negate : Bool) (sol : Name) : IO Json := do
+  let env ← try importModules #[{ module := sol }] {} catch e =>
     return result "CE" s!"cannot load the submission: {e}"
-  let some tci := env.find? thm | return result "ERROR" s!"{thmMod} does not declare {thm}"
+  unless ← runCore env (isClosedPropDef target) do
+    return result "FAILED" s!"`{target}` is not a closed `Prop` definition in `Definitions.*`"
   let some (.thmInfo v) := env.find? `solution
     | return result "WA" "the submission does not declare `theorem solution`"
   unless moduleOf? env `solution == some sol do
     return result "WA" "`solution` is not declared by the submission"
-  let want := if negate then mkApp (mkConst ``Not) tci.type else tci.type
-  unless v.levelParams == tci.levelParams && v.type == want do
-    return result "WA" s!"the type of `solution` is not {if negate then "the negation of " else ""}\
-      the formal statement of {thm}"
+  unless v.levelParams.isEmpty do
+    return result "WA" "`solution` must not have universe parameters"
+  let uses ←
+    if negate then
+      let want := mkApp (mkConst ``Not) (mkConst target [])
+      unless v.type.consumeMData == want do
+        return result "WA" s!"the type of `solution` must be `¬ {target}`"
+      pure #[]
+    else
+      match ← runCore env (peelSolutionType target v.type) with
+      | .ok us => pure us
+      | .error msg => return result "WA" msg
   let bad := forbidden env sol
   unless bad.isEmpty do return result "FAILED" ("\n".intercalate bad.toList)
-  let (axs, uses) := proofDeps env `solution
+  let axs ← runCore env (collectAxioms `solution)
   if axs.contains ``sorryAx then return result "SORRY" "the proof uses `sorry`"
   let odd := axs.filter (!standardAxioms.contains ·)
   unless odd.isEmpty do return result "FAILED" s!"the proof depends on the axioms {odd.toList}"
-  if uses.contains thm then return result "FAILED" "the proof imports its own target"
-  if negate && !uses.isEmpty then
-    return result "FAILED" "a disproof may not import platform theorems"
   try replay env sol catch e => return result "FAILED" s!"kernel replay failed: {e}"
   return result "OK" "" [("uses", Json.arr (uses.map (Json.str ·.toString)))]
 
@@ -164,6 +206,7 @@ syntax (name := platformModule) "#sigaba_neo_platform_module " str str str str :
 syntax (name := platformSubmission) "#sigaba_neo_platform_submission " str str str str : command
 syntax (name := platformLint) "#sigaba_neo_platform_lint " str str* : command
 syntax (name := platformSemantic) "#sigaba_neo_platform_semantic " str str str str : command
+syntax (name := platformInspect) "#sigaba_neo_platform_inspect " str str : command
 
 elab_rules : command
   | `(#sigaba_neo_platform_module $m:str $k:str $t:str $o:str) => do
@@ -173,18 +216,26 @@ elab_rules : command
     write o.getString (← liftCoreM (liftM (submissionCheck t.getString.toName
       (k.getString == "disprove") s.getString.toName : IO Json)))
 
-/-- The semantic data of the theorem `thm` (kind `theorem`) or of the definitions module `mod`
-declares (kind `definition`). -/
+/-- The semantic data of a closed `Prop` definition (`prop`), a legacy theorem (`theorem`), or of
+the definitions module `mod` declares (`definition`). -/
 def semantic (mod : Name) (kind : String) (thm : Name) : IO Json := do
   let env ← try importModules #[{ module := mod }] {} catch e =>
     return result "FAILED" s!"cannot load {mod}: {e}"
-  let decls := if kind == "theorem" then [thm] else
+  let decls := if kind == "theorem" || kind == "prop" then [thm] else
     ((constantsOf env mod).filter (!·.name.isInternal)).map (·.name) |>.toList
       |>.mergeSort (·.toString < ·.toString)
   try
     let j ← runCore env (Meta.MetaM.run' (Semantic.nodeData kind decls))
     return j.setObjVal! "status" (Json.str "OK")
   catch e => return result "FAILED" s!"semantic ID: {e}"
+
+/-- Structured claim inspection of a `Definitions.*` module. -/
+def inspect (mod : Name) : IO Json := do
+  let env ← try importModules #[{ module := mod }] {} catch e =>
+    return result "FAILED" s!"cannot load {mod}: {e}"
+  try
+    runCore env (Meta.MetaM.run' (inspectModule mod))
+  catch e => return result "FAILED" s!"inspect: {e}"
 
 elab_rules : command
   | `(#sigaba_neo_platform_lint $o:str $fs:str*) => do
@@ -198,5 +249,7 @@ elab_rules : command
   | `(#sigaba_neo_platform_semantic $m:str $k:str $t:str $o:str) => do
     write o.getString (← liftCoreM (liftM (semantic m.getString.toName k.getString
       t.getString.toName : IO Json)))
+  | `(#sigaba_neo_platform_inspect $m:str $o:str) => do
+    write o.getString (← liftCoreM (liftM (inspect m.getString.toName : IO Json)))
 
 end SigabaNeo.Platform
