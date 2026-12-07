@@ -779,6 +779,9 @@ class Controller:
                         retries = int(t.get("gate_retries") or 0) + 1
                         if retries <= MAX_GATE_RETRIES:
                             self.gh.to_draft(t["pr"])
+                            for op in open_task_prs:
+                                if op["pr"] == t["pr"]:
+                                    op["is_draft"] = True
                             self.st.update_task(t["task_id"], state="planned", gate_retries=retries,
                                                 reason=f"gate retry {retries}/{MAX_GATE_RETRIES}: {gate_reason}",
                                                 updated=now)
@@ -1352,14 +1355,23 @@ class Controller:
         shutil.rmtree(out_dir, ignore_errors=True)
         out_dir.mkdir(parents=True, exist_ok=True)
         new_dir = out_dir / "new"
+        staged: list[str] = []
         for rel in changed:
             if (wt / rel).is_file():
                 dst = new_dir / rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(wt / rel, dst)
+                staged.append(rel)
         ver = {"ok": True, "items": []}
-        if changed:
-            ver = self.verifier(self.base, new_dir, self.records if self.records.is_dir() else None, out_dir)
+        pre_probs: list[str] = []
+        if staged:
+            rows = [{"filename": rel, "status": "added", "type": "blob", "mode": "100644",
+                     "size": (new_dir / rel).stat().st_size} for rel in staged]
+            pre = T.precheck(D.Dag(self.base), rows, new_dir, self.gh.login(),
+                             permission="admin",
+                             records_dir=self.records if self.records.is_dir() else None)
+            pre_probs = list(pre.get("problems") or [])
+            ver = self.verifier(self.base, new_dir, self.records if self.records.is_dir() else None, out_dir / "work")
         # Validate report.json if present.
         report_probs: list[str] = []
         rp = wt / INBOX / "report.json"
@@ -1369,8 +1381,8 @@ class Controller:
                 report_probs = R.validate("report", rep)
             except (OSError, json.JSONDecodeError) as e:
                 report_probs = [f"invalid JSON: {e}"]
-        return {"ok": bool(ver.get("ok")) and not report_probs, "verify": ver,
-                "report_problems": report_probs}
+        return {"ok": bool(ver.get("ok")) and not pre_probs and not report_probs, "verify": ver,
+                "precheck_problems": pre_probs, "report_problems": report_probs}
 
     # -- done (ingest worker report, verify, push, comment, summary note, ready) -----------------
     def done(self, task_id: str, transcript_path: Path | None = None,

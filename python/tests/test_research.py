@@ -2322,6 +2322,39 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertIn("Pending ready PRs", gblk)
         self.assertIn("Proved 64-bit attack.", gblk)
 
+    def test_r18_regressions_worker_verify_precheck_redrafted_pending_and_plugin_pin(self):
+        """Regression tests for Round 18 findings."""
+        # 1. worker_verify runs precheck and rejects a note with a missing `refs:` target!
+        ctl = self._ctl("wv_pre")
+        ctl.sync()
+        d1 = ctl.next(minutes=30, provider="claude")
+        tid, pr_num = d1["task"], d1["pr"]
+        wt = Path(ctl.st.task(tid)["worktree"])
+        bad_note = wt / "dag" / "Notes" / "bad-ref.md"
+        bad_note.write_text("---\ntitle: Bad ref\nrefs: [definition:DoesNotExist]\n---\nBody.\n")
+        wv = ctl.worker_verify(wt)
+        self.assertFalse(wv["ok"])
+        self.assertTrue(any("DoesNotExist" in p for p in wv["precheck_problems"]), wv)
+        bad_note.unlink()
+
+        # 2. Gate-rejected PR converted to draft by sync() is NOT advertised in `pending_ready_prs`!
+        (wt / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Done.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": [], "falsification": "not_applicable",
+        }))
+        ctl.done(tid)
+        self.gh.prs[pr_num]["labels"] = [{"name": "rejected"}]
+        self.gh.comment(pr_num, "### Precheck failed\n\n<!-- sigaba-gate-verdict failure -->",
+                        user="github-actions[bot]")
+        s = ctl.sync()
+        self.assertIn(tid, s["requeued_gate"])
+        gfp = ctl._main_goals()[0]["fingerprint"]
+        self.assertEqual(ctl.status()["goals"][gfp]["pending_ready_prs"], [])
+
+        # 3. plugin/core.json does not pin legacy v0.4.0.
+        pin = json.loads((REPO / "plugin" / "core.json").read_text())
+        self.assertNotEqual(pin["rev"], "v0.4.0")
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 
