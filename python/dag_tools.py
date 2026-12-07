@@ -701,6 +701,20 @@ def decide(pre: dict, result: dict | None, author: str, event: str, env: str | N
             r_probs = ["R2/R3: `--dag` base checkout and `--records` are required to decide a task PR"]
         else:
             r_probs = gate_research_problems(base, records, env_obj, pre["descriptor"], result)
+    elif base is not None and records is not None:
+        # Even without a task descriptor, never accept a submission whose premise violates current H_eff.
+        st_sub = D.status(base, records, env_obj)
+        h_eff_sub = D.effective_strengths(st_sub)
+        for it in result.get("items", []):
+            if it.get("kind") == "definition" and it.get("status") == "OK":
+                for c in it.get("claims") or []:
+                    if c.get("claim_kind") == "submission":
+                        for prem in c.get("premises") or []:
+                            eff = h_eff_sub.get((prem.get("assumption_id"), prem.get("p_id")))
+                            if eff is not None and prem.get("k") is not None and int(prem["k"]) > eff["bits"]:
+                                r_probs.append(
+                                    f"R2: submission `{c['prop']}` premise requires k={prem['k']} > H_eff={eff['bits']}"
+                                )
     if pre.get("goals"):
         r_probs = r_probs + gate_goal_problems(base, records, env_obj, pre["goals"], result)
     if pre.get("note_prop_refs"):

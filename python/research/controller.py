@@ -997,6 +997,8 @@ class Controller:
                         descriptor=json.dumps(desc), updated=self.clock(),
                     )
                     return desc
+                # Reserve `up` as `upgrading` under lock so `next()` cannot dispatch it while we close its PR.
+                self.st.update_task(up["task_id"], state="upgrading", updated=self.clock())
                 need_close = up
             else:
                 need_close = None
@@ -1023,15 +1025,20 @@ class Controller:
                 return desc
         # Already committed or published -> close draft PR outside DB lock, then cancel & insert atomically.
         up = need_close
-        pr_num = up["pr"]
-        if pr_num is None and up.get("branch"):
-            existing_pr = self.gh.find_pr(up["branch"])
-            if existing_pr and existing_pr.get("state") == "OPEN":
-                pr_num = existing_pr["number"]
-        if pr_num is not None:
-            pr_obj = self.gh.view_pr(pr_num)
-            if pr_obj.get("state") == "OPEN" and pr_obj.get("isDraft"):
-                self.gh.close(pr_num, f"Superseded by higher-priority P{priority} task.")
+        try:
+            pr_num = up["pr"]
+            if pr_num is None and up.get("branch"):
+                existing_pr = self.gh.find_pr(up["branch"])
+                if existing_pr and existing_pr.get("state") == "OPEN":
+                    pr_num = existing_pr["number"]
+            if pr_num is not None:
+                pr_obj = self.gh.view_pr(pr_num)
+                if pr_obj.get("state") == "OPEN" and pr_obj.get("isDraft"):
+                    self.gh.close(pr_num, f"Superseded by higher-priority P{priority} task.")
+        except Exception:
+            with self.st.transaction():
+                self.st.update_task(up["task_id"], state="planned", updated=self.clock())
+            raise
         with self.st.transaction():
             # Recheck under lock in case another controller already replaced/inserted this target.
             recheck = self.st.all(
@@ -1146,6 +1153,10 @@ class Controller:
                             p_wg = None
                     if p_wg and p_wg.get("state") == "OPEN" and p_wg.get("isDraft"):
                         self.gh.ready(t["pr"])
+                    for op in open_task_prs:
+                        if op["pr"] == t["pr"]:
+                            op["is_draft"] = False
+                            op["stale"] = False
                 self.st.update_task(t["task_id"], state="ready", reason=None, updated=now)
                 t["state"] = "ready"
             if not t["pr"]:
@@ -2059,7 +2070,8 @@ class Controller:
                 raise ProtocolError(f"task `{tid}` is already being finalized by another process")
             for d in active_ds:
                 prior_dispatch_states[d["dispatch_id"]] = d["state"]
-                self.st.update_dispatch(d["dispatch_id"], state="finalizing")
+                fin_lease = max(float(d.get("grace_until") or 0), now + 600)
+                self.st.update_dispatch(d["dispatch_id"], state="finalizing", grace_until=fin_lease)
                 claimed_dispatch_ids.append(d["dispatch_id"])
         desc = t["descriptor"]
         wt = Path(t["worktree"])

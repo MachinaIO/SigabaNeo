@@ -4952,6 +4952,102 @@ class ResearchV2CITest(unittest.TestCase):
         # P2 #12: `hook_config_paths` includes Antigravity `~/.gemini/config/hooks.json`!
         self.assertTrue(any(str(p).endswith(".gemini/config/hooks.json") for p in H.hook_config_paths()))
 
+    def test_r38_regressions(self):
+        """Regression tests for all 4 Round 38 findings."""
+        import dag as D
+        import dag_tools as DT
+
+        # 1. `decide()` rejects invalidated submission even without a task descriptor, and `gate.yml`
+        # retains PR branch/first commit on `merge_group`!
+        gate_yml = (REPO / "templates/dag/.github/workflows/gate.yml").read_text()
+        self.assertNotIn("pr_count", gate_yml)
+        self.assertIn("per_page=1&page=1", gate_yml)
+        a_id, p_id = "a" * 64, "b" * 64
+        (self.seed / "dag" / "Solutions" / "ToyA_atk80").mkdir(parents=True, exist_ok=True)
+        (self.seed / "dag" / "Solutions" / "ToyA_atk80" / "Sub_1.lean").write_text("theorem solution : True := trivial\n")
+        recs = {"env-1": [
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "declared_assumptions": [a_id],
+             "props": {"ToyA.atk80": "2" * 64},
+             "claims": [{"prop": "ToyA.atk80", "claim_kind": "attack",
+                         "assumption_id": a_id, "p_id": p_id, "c": "80", "H0": "100"}]},
+            {"kind": "solution", "path": "dag/Solutions/ToyA_atk80/Sub_1.lean", "name": "ToyA.atk80",
+             "env": "env-1", "status": "ACCEPTED", "prop": "ToyA.atk80", "proof_type": "prove", "uses": []},
+        ]}
+        dec = DT.decide(
+            {"ok": True, "accepted": True, "automerge": True, "problems": [],
+             "added": ["dag/Definitions/Def_Sub90.lean"]},
+            {"ok": True, "env": "env-1", "revision": "e" * 40, "items": [
+                {"kind": "definition", "path": "dag/Definitions/Def_Sub90.lean", "status": "OK",
+                 "props": {"Sub90.claim": "3" * 64},
+                 "claims": [{"prop": "Sub90.claim", "claim_kind": "submission", "primitive_id": "9" * 64,
+                             "N": "10", "premises": [{"assumption_id": a_id, "p_id": p_id, "k": "90"}]}]},
+            ]},
+            "alice", "merge_group", "env-1", "e" * 40, 0, base=D.Dag(self.seed), records=recs,
+        )
+        self.assertEqual(dec["conclusion"], "failure")
+        self.assertIn("H_eff=80", dec["comment"])
+
+        # 3. Concurrent recovery past `grace_until` extends finalizing lease so second `done()` is rejected!
+        gh3 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl3 = self._ctl("r38-3", gh=gh3)
+        ctl3.sync()
+        d3 = ctl3.next(minutes=1, provider="claude")
+        t3 = d3["task"]
+        wt3 = Path(ctl3.st.task(t3)["worktree"])
+        (wt3 / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "unresolved", "summary": "Late.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": [], "falsification": "skipped",
+        }))
+        self.now += 400  # past grace_until
+        orig_comments = gh3.comments
+        second_err = []
+
+        def interleaved_comments(num):
+            res = orig_comments(num)
+            if not second_err:
+                try:
+                    ctl3.done(t3, dispatch_id=d3["dispatch"])
+                    second_err.append("UNEXPECTED_OK")
+                except C.ProtocolError as e:
+                    second_err.append(str(e))
+            return res
+
+        gh3.comments = interleaved_comments
+        ctl3.done(t3, dispatch_id=d3["dispatch"])
+        self.assertEqual(len(second_err), 1)
+        self.assertIn("already being finalized", second_err[0])
+
+        # 4. Promoting `waiting_goal` P3 task to `ready` updates `open_task_prs` so no duplicate P3 is enqueued!
+        gh4 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        (self.seed / "dag" / "Definitions" / "Def_Leaf38.lean").write_text("def Leaf38.p : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_Leaf38.json").write_text(json.dumps({"name": "Leaf38", "title": "Leaf38"}))
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "add Leaf38")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        _push_records(self.bare, self.tmp, [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": ["9" * 64]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Leaf38.lean", "name": "Leaf38",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "props": {"Leaf38.p": "2" * 64},
+             "claims": [{"prop": "Leaf38.p", "claim_kind": "submission", "primitive_id": "9" * 64,
+                         "N": "10", "premises": []}]},
+        ], "r38-4")
+        ctl4 = self._ctl("r38-4", gh=gh4)
+        ctl4.sync()
+        d4 = ctl4.next(minutes=1, provider="claude")
+        t4 = d4["task"]
+        self.assertEqual(ctl4.st.task(t4)["target"], "prop:Leaf38.p")
+        ctl4.st.update_task(t4, state="waiting_goal", outcome="done")
+        self.now += 5000  # draft lease is stale before promotion
+        ctl4.sync()
+        self.assertEqual(ctl4.st.task(t4)["state"], "ready")
+        planned_same = [
+            t for t in ctl4.st.tasks("state='planned'")
+            if t["target"] == "prop:Leaf38.p" and t["goal"] == ctl4.st.task(t4)["goal"]
+        ]
+        self.assertEqual(planned_same, [])
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 

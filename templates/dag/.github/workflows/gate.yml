@@ -142,19 +142,11 @@ jobs:
         run: |
           mkdir -p fetched
           if [ "$EVENT" = "merge_group" ]; then
-            # Re-evaluate R2/R3 against the queue base and current records for single-PR merge groups;
-            # count merge parents in BASE..HEAD to detect multi-PR batches.
+            # Always retain PR branch and first commit so R2/R3 are re-evaluated against the queue base and current records.
             pr_branch=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.ref')
-            pr_count=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$HEAD_SHA?per_page=100" --jq '[.commits[] | select((.parents | length) > 1)] | length')
-            if [ "${pr_count:-0}" -le 1 ]; then
-              gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=1&page=1" --jq '.[0].commit.message // ""' > fetched/first_commit.txt
-              echo "branch=$pr_branch" >> "$GITHUB_OUTPUT"
-              echo "draft=false" >> "$GITHUB_OUTPUT"
-            else
-              : > fetched/first_commit.txt
-              echo "branch=" >> "$GITHUB_OUTPUT"
-              echo "draft=false" >> "$GITHUB_OUTPUT"
-            fi
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=1&page=1" --jq '.[0].commit.message // ""' > fetched/first_commit.txt
+            echo "branch=$pr_branch" >> "$GITHUB_OUTPUT"
+            echo "draft=false" >> "$GITHUB_OUTPUT"
           else
             # Pin first commit message and branch/draft strictly to the event's immutable BASE..HEAD.
             gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$HEAD_SHA?per_page=1&page=1" --jq '.commits[0].commit.message // ""' > fetched/first_commit.txt
