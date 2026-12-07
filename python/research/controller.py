@@ -570,13 +570,14 @@ class Controller:
             cb = (c.get("body") or "").strip()
             if not cb or "<!-- sigaba-lease " in cb:
                 continue
+            if "<!-- sigaba-gate-verdict success -->" in cb:
+                return None
             if head_oid:
                 shas = re.findall(r"\b[0-9a-f]{40}\b", cb)
                 if shas and head_oid not in shas:
-                    return None
-            if not self._is_gate_rejection_comment(cb):
-                return None
-            return cb.splitlines()[0][:200]
+                    continue
+            if self._is_gate_rejection_comment(cb):
+                return cb.splitlines()[0][:200]
         return None
 
     def _cancel_stalled_auto(self, goal_fp: str, target: str, target_params: str | None, now: float) -> list[str]:
@@ -597,13 +598,37 @@ class Controller:
                       scope: str, target_params: str | None = None,
                       target_bound: int | str | None = None,
                       related: list[dict] | None = None) -> dict | None:
-        """Create a planned task unless an identical planned/running task already exists."""
+        """Create a planned task unless an equal-or-higher-priority planned/running task already
+        exists for `(goal, target, target_params)`. If only a lower-priority `planned` task exists
+        (e.g. P4 when a newly proved family triggers P2), upgrade it in place."""
         existing = self.st.all(
-            "SELECT task_id FROM tasks WHERE repo=? AND goal=? AND target=? AND "
+            "SELECT task_id, priority, state FROM tasks WHERE repo=? AND goal=? AND target=? AND "
             "COALESCE(target_params,'')=? AND state IN ('planned','running')",
             self.repo, goal_fp, target, target_params or "")
         if existing:
-            return None
+            if any(r["state"] == "running" or int(r["priority"]) <= priority for r in existing):
+                return None
+            # Upgrade the lower-priority planned task in place (e.g. P4 -> P2).
+            up = existing[0]
+            tid = up["task_id"]
+            desc = {
+                "schema": "sigaba.task.v2",
+                "task_id": tid,
+                "goal": goal_fp,
+                "target": target,
+                "target_params": target_params,
+                "target_bound": target_bound,
+                "domain": domain,
+                "title": title[:200],
+                "scope": scope[:4000],
+                "related": related or [],
+            }
+            self.st.update_task(
+                tid, domain=domain, priority=priority,
+                target_bound=str(target_bound) if target_bound is not None else None,
+                descriptor=json.dumps(desc), updated=self.clock(),
+            )
+            return desc
         tid = R.new_uuid()
         desc = {
             "schema": "sigaba.task.v2",

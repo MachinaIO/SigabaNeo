@@ -164,7 +164,7 @@ class DagSource:
         out: dict[str, tuple[D.Node, str]] = {}
         ns_re = re.compile(r"^\s*namespace\s+([A-Za-z_][\w.']*)\s*$")
         end_re = re.compile(r"^\s*end(?:\s+([A-Za-z_][\w.']*))?\s*$")
-        def_re = re.compile(r"^\s*def\s+(\S+)\s*:\s*Prop\s*:=\s*(.+)$")
+        def_re = re.compile(r"^\s*(?:(?:private|protected|noncomputable)\s+)*def\s+(\S+)\s*:\s*Prop\s*:=(.*)$")
         for n in self.dag.by_kind("definition"):
             ns_stack: list[str] = []
             for line in n.text.splitlines():
@@ -438,6 +438,7 @@ class Download:
     leaves: dict[str, dict] = field(default_factory=dict)
     visiting: set[str] = field(default_factory=set)
     node_uses: dict[str, list[str]] = field(default_factory=dict)
+    root_disproof: bool = False
 
     @property
     def allowed(self) -> set[str]:
@@ -482,13 +483,15 @@ class Download:
                         kid_names = [k["theorem_name"] for k in kids if k is not None]
                 if not all(kids):
                     continue
-                saved = (list(self.nodes), dict(self.files), dict(self.leaves), dict(self.node_uses))
+                saved = (list(self.nodes), dict(self.files), dict(self.leaves), dict(self.node_uses), self.root_disproof)
+                if not self.nodes:
+                    self.root_disproof = disproof
                 self.nodes.append((row, content))
                 self.node_uses[name] = kid_names
                 self.definitions(content)
                 if all(self.kid(k) for k in kids):
                     return True
-                self.nodes, self.files, self.leaves, self.node_uses = saved
+                self.nodes, self.files, self.leaves, self.node_uses, self.root_disproof = saved
             return False
         finally:
             self.visiting.discard(name)
@@ -546,7 +549,7 @@ class Download:
                     if imp not in mods and imp not in extra_imps:
                         extra_imps.append(imp)
                 app = " ".join([f"{ns}.solution", *args])
-                target_ty = f"¬ {tname}" if (i == 0 and disproof_of_negation) else tname
+                target_ty = f"¬ {tname}" if (i == 0 and (self.root_disproof or disproof_of_negation)) else tname
                 assembled_tail = f"\ntheorem {ns}.assembled : {target_ty} := {app}\n"
             files[ns.replace(".", "/") + ".lean"] = (
                 "".join(f"import {m}\n" for m in [*mods, *extra_imps])

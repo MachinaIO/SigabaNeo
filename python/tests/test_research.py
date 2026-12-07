@@ -1096,6 +1096,102 @@ class ResearchV2CITest(unittest.TestCase):
         ctl_b.sync()
         self.assertEqual([t for t in ctl_b.st.tasks("state='planned'") if t["goal"] == afp], [])
 
+    def test_r6_regressions_disproof_polarity_multiline_prop_p4_upgrade_and_reply_after_gate(self):
+        """Regression tests for Round 6 findings."""
+        import sigaba_neo as SN
+
+        # 1. Multiline Prop definition (`def ... : Prop :=\n ...`) is found by DagSource._prop_nodes.
+        (self.seed / "dag" / "Definitions" / "Def_MultiLine.lean").write_text(
+            "namespace TestCase.Echo\n\ndef target : Prop :=\n  True\n\nend TestCase.Echo\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_MultiLine.json").write_text(
+            json.dumps({"name": "MultiLine", "title": "MultiLine"})
+        )
+        src = SN.DagSource(self.seed)
+        self.assertIsNotNone(src.theorem("TestCase.Echo.target"))
+
+        # 2. Disproof of the `prove` card emits `¬ <prove_card>` on `assembled`.
+        cdir = self.tmp / "c6"
+        (cdir / "Definitions").mkdir(parents=True)
+        (cdir / "Definitions" / "Def_S6.lean").write_text("def S6.X : Prop := False\n")
+        (cdir / "claim.json").write_text(json.dumps({"target": "S6.X", "hypotheses": []}))
+        cl = SN.Claim.load(cdir)
+        dl = SN.Download(
+            None, cl,
+            [({"theorem_name": cl.name("prove"), "formal_statement": f"def {cl.name('prove')} : Prop := S6.X", "preamble": ""},
+              f"theorem solution : ¬ {cl.name('prove')} := id\n")],
+            {},
+            node_uses={cl.name("prove"): []},
+            root_disproof=True,
+        )
+        files = dl.layout(refute=True, disproof_of_negation=False)
+        root_sol = files[f"Solutions/Sol_{D.slug(cl.name('prove'))}.lean"]
+        self.assertIn(f"theorem Solutions.Sol_{D.slug(cl.name('prove'))}.assembled : ¬ {cl.name('prove')} :=", root_sol)
+
+        # 3. Ordinary PR reply posted AFTER a gate failure comment does NOT suppress retry!
+        ctl_r = self._ctl("reply_gate")
+        ctl_r.sync()
+        dr = ctl_r.next(minutes=30, provider="claude")
+        tr = dr["task"]
+        wt_r = Path(ctl_r.st.task(tr)["worktree"])
+        pr_r = ctl_r.st.task(tr)["pr"]
+        (wt_r / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Done.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": [], "falsification": "not_applicable",
+        }))
+        ctl_r.done(tr)
+        self.gh.prs[pr_r]["labels"] = [{"name": "rejected"}]
+        self.gh.comment(pr_r, "### Research gate checks failed\n- R2: bad\n\n<!-- sigaba-gate-verdict failure -->")
+        self.gh.comment(pr_r, "Human reply: looking into this!")
+        self.assertEqual(ctl_r.wait_gate(timeout_minutes=1, poll_seconds=1), {"status": "rejected", "pr": pr_r})
+        sr = ctl_r.sync()
+        self.assertIn(tr, sr["requeued_gate"])
+        self.assertEqual(ctl_r.st.task(tr)["state"], "planned")
+
+        # 4. Preplanned P4 is upgraded to P2 when a new attack_family is proved on the next sync!
+        (self.seed / "dag" / "Definitions" / "Def_SubU.lean").write_text(
+            "import Definitions.Def_Prim\nimport Definitions.Def_ToyA\ndef SubU.claim : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_SubU.json").write_text(json.dumps({"name": "SubU", "title": "SubU"}))
+        (self.seed / "dag" / "Definitions" / "Def_FamU.lean").write_text("def FamU.f : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_FamU.json").write_text(json.dumps({"name": "FamU", "title": "FamU"}))
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "add SubU and FamU")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        prim_id, a_id, p_id = "9" * 64, "a" * 64, "b" * 64
+        recs_u1 = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "declared_assumptions": [a_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_SubU.lean", "name": "SubU",
+             "env": "env-1", "status": "OK", "id": "2" * 64, "props": {"SubU.claim": "3" * 64},
+             "claims": [{"prop": "SubU.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "500", "premises": [{"assumption_id": a_id, "p_id": p_id, "k": "90", "H0": "128"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/SubU_claim/Sub_1.lean", "name": "SubU.claim",
+             "env": "env-1", "status": "ACCEPTED", "prop": "SubU.claim", "proof_type": "prove", "uses": []},
+        ]
+        _push_records(self.bare, self.tmp, recs_u1, "u1")
+        ctl_u = self._ctl("upg")
+        ctl_u.sync()
+        p4_before = [t for t in ctl_u.st.tasks("state='planned'") if t["target"] == "definition:ToyA" and t["target_params"] == p_id]
+        self.assertEqual(len(p4_before), 1)
+        self.assertEqual(p4_before[0]["priority"], 4)
+        # Now FamU is proved on records -> next sync must upgrade that planned P4 task to P2!
+        recs_u2 = recs_u1 + [
+            {"kind": "definition", "path": "dag/Definitions/Def_FamU.lean", "name": "FamU",
+             "env": "env-1", "status": "OK", "id": "4" * 64, "props": {"FamU.f": "5" * 64},
+             "claims": [{"prop": "FamU.f", "claim_kind": "attack_family", "assumption_id": a_id}]},
+            {"kind": "solution", "path": "dag/Solutions/FamU_f/Sub_1.lean", "name": "FamU.f",
+             "env": "env-1", "status": "ACCEPTED", "prop": "FamU.f", "proof_type": "prove",
+             "uses": [], "time": "2026-12-06T00:00:00Z"},
+        ]
+        _push_records(self.bare, self.tmp, recs_u2, "u2")
+        ctl_u.sync()
+        p2_after = [t for t in ctl_u.st.tasks("state='planned'") if t["target"] == "definition:ToyA" and t["target_params"] == p_id]
+        self.assertEqual(len(p2_after), 1)
+        self.assertEqual(p2_after[0]["priority"], 2)
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 
