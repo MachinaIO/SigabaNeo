@@ -725,7 +725,7 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertEqual(ctl_g.st.task(tg_id)["state"], "ready")
         # Simulate gate failure: label `rejected` + gate comment.
         self.gh.prs[pr_g]["labels"] = [{"name": "rejected"}]
-        self.gh.comment(pr_g, "R2: submission failed check")
+        self.gh.comment(pr_g, "R2: submission failed check\n\n<!-- sigaba-gate-verdict failure -->")
         self.assertEqual(ctl_g.wait_gate(timeout_minutes=1, poll_seconds=1), {"status": "rejected", "pr": pr_g})
         sg = ctl_g.sync()
         self.assertIn(tg_id, sg["requeued_gate"])
@@ -831,7 +831,7 @@ class ResearchV2CITest(unittest.TestCase):
         ctl_g.done(tg_id)
         # First gate failure: label `rejected` + gate comment after report 1.
         self.gh.prs[pr_g]["labels"] = [{"name": "rejected"}]
-        self.gh.comment(pr_g, "R2: failed on v1")
+        self.gh.comment(pr_g, "R2: failed on v1\n\n<!-- sigaba-gate-verdict failure -->")
         ctl_g.sync()
         self.assertEqual(ctl_g.st.task(tg_id)["state"], "planned")
         self.assertEqual(ctl_g.st.task(tg_id)["gate_retries"], 1)
@@ -1377,7 +1377,9 @@ class ResearchV2CITest(unittest.TestCase):
         (self.seed / "dag" / "Definitions" / "Def_BackupSub.lean").write_text(
             "import Definitions.Def_Prim\nimport Definitions.Def_ToyB2\ndef BackupSub.claim : Prop := True\n"
         )
-        (self.seed / "dag" / "Definitions" / "Def_BackupSub.json").write_text(json.dumps({"name": "BackupSub", "title": "Backup"}))
+        (self.seed / "dag" / "Definitions" / "Def_BackupSub.json").write_text(
+            json.dumps({"name": "BackupSub", "title": "Backup", "tags": ["backup"]})
+        )
         unres_goal = {
             "schema": "sigaba.goal.v2", "kind": "assumption", "title": "Attack unresolved NewA",
             "roots": [], "definitions": ["definition:NewA"],
@@ -1443,6 +1445,117 @@ class ResearchV2CITest(unittest.TestCase):
         }])
         timers = ctl_r8.st.get("stall_timers", {})
         self.assertEqual(timers[timer_key]["since"], self.now)
+
+    def test_r9_regressions_bound_grace_recovery_auth_verdict_explicit_backup_and_codex_role(self):
+        """Regression tests for Round 9 findings."""
+        # 1. install_hooks installs sigaba-worker.toml into CODEX_HOME/agents/!
+        fake_codex = self.tmp / "codex_role_home"
+        fake_codex.mkdir()
+        old_ch = os.environ.get("CODEX_HOME")
+        os.environ["CODEX_HOME"] = str(fake_codex)
+        try:
+            ctl_cr = self._ctl("cr")
+            H.install_hooks(ctl_cr, provider="codex")
+            self.assertTrue((fake_codex / "agents" / "sigaba-worker.toml").is_file())
+        finally:
+            if old_ch is None:
+                os.environ.pop("CODEX_HOME", None)
+            else:
+                os.environ["CODEX_HOME"] = old_ch
+
+        # 2. Bound worker past grace WITHOUT report stays bound as `expired` (hooks still deny!)
+        # while freeing max_parallel capacity; WITH report.json, sync() recovers & publishes it!
+        ctl_b = self._ctl("bound_grace")
+        ctl_b.st.put("max_parallel", 1)
+        ctl_b.sync()
+        db1 = ctl_b.next(minutes=1, provider="claude")
+        H.handle_event(ctl_b, "PreToolUse", {
+            "session_id": "s_bg", "tool_name": "Agent",
+            "tool_input": {"subagent_type": "sigaba-worker", "description": db1["dispatch"], "prompt": "go"},
+        })
+        H.handle_event(ctl_b, "SubagentStart", {"session_id": "s_bg", "agent_id": "w_bg1"})
+        self.now += 3600  # past grace
+        ctl_b.sync()
+        # Dispatch is `expired` (NOT `done`), so hooks STILL deny w_bg1!
+        self.assertEqual(ctl_b.st.dispatch(db1["dispatch"])["state"], "expired")
+        wt_b1 = Path(ctl_b.st.task(db1["task"])["worktree"])
+        self.assertEqual(H.handle_event(ctl_b, "PreToolUse", {
+            "session_id": "s_bg", "agent_id": "w_bg1", "tool_name": "Write",
+            "tool_input": {"file_path": str(wt_b1 / "dag" / "Notes" / "late.md")},
+        })["hookSpecificOutput"]["permissionDecision"], "deny")
+        # Meanwhile capacity WAS freed, so next() dispatches!
+        db2 = ctl_b.next(minutes=1, provider="claude")
+        self.assertEqual(db2["status"], "dispatched")
+        H.handle_event(ctl_b, "PreToolUse", {
+            "session_id": "s_bg2", "tool_name": "Agent",
+            "tool_input": {"subagent_type": "sigaba-worker", "description": db2["dispatch"], "prompt": "go"},
+        })
+        H.handle_event(ctl_b, "SubagentStart", {"session_id": "s_bg2", "agent_id": "w_bg2"})
+        wt_b2 = Path(ctl_b.st.task(db2["task"])["worktree"])
+        (wt_b2 / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Recovered report.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": [], "falsification": "not_applicable",
+        }))
+        self.now += 3600
+        ctl_b.sync()
+        # Written report was recovered & published (task is `ready`, NOT discarded to `planned`)!
+        self.assertEqual(ctl_b.st.task(db2["task"])["state"], "ready")
+
+        # 3. Ordinary reviewer comment quoting `### Precheck failed` or verdict for an old SHA
+        # must NOT trigger gate retry!
+        ctl_a = self._ctl("auth_v")
+        ctl_a.sync()
+        da = ctl_a.next(minutes=30, provider="claude")
+        ta = da["task"]
+        wt_a = Path(ctl_a.st.task(ta)["worktree"])
+        pr_a = ctl_a.st.task(ta)["pr"]
+        (wt_a / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Ready.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": [], "falsification": "not_applicable",
+        }))
+        ctl_a.done(ta)
+        self.gh.prs[pr_a]["headRefOid"] = "b" * 40
+        # Human comment quoting gate text (no verdict marker, not gate bot) -> ignored!
+        self.gh.comment(pr_a, "### Precheck failed\nR2: quoting an old error")
+        # Verdict marker for an OLD commit SHA `a*40` != `b*40` -> ignored!
+        self.gh.comment(pr_a, f"### Precheck failed\n\n<!-- sigaba-gate-verdict failure {'a' * 40} -->")
+        ctl_a.sync()
+        self.assertEqual(ctl_a.st.task(ta)["state"], "ready")
+
+        # 4. Unmarked open submission with N >= best_n is dominated even with different assumptions!
+        (self.seed / "dag" / "Definitions" / "Def_Unmarked.lean").write_text(
+            "import Definitions.Def_Prim\ndef Unmarked.claim : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_Unmarked.json").write_text(
+            json.dumps({"name": "Unmarked", "title": "Unmarked"})
+        )
+        dag_u = D.Dag(self.seed)
+        prim_id, aid_b, p_id = "9" * 64, "b" * 64, "c" * 64
+        recs_u = {"env-1": [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "declared_assumptions": [aid_b]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Unmarked.lean", "name": "Unmarked",
+             "env": "env-1", "status": "OK", "id": "2" * 64, "props": {"Unmarked.claim": "3" * 64},
+             "claims": [{"prop": "Unmarked.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "500", "premises": []}]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "props": {"Prim.best": "4" * 64},
+             "claims": [{"prop": "Prim.best", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "100", "premises": [{"assumption_id": aid_b, "p_id": p_id, "k": "80", "H0": "128"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/Prim_best/Sub_1.lean", "name": "Prim.best",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Prim.best", "proof_type": "prove", "uses": []},
+        ]}
+        st_u = D.status(dag_u, recs_u, {"id": "env-1", "std": None})
+        cone_u = D.goal_cone(dag_u, st_u, {
+            "schema": "sigaba.goal.v2", "kind": "primitive", "title": "P",
+            "roots": [], "definitions": ["definition:Prim"],
+            "objective": {"kind": "minimize_cost", "threshold": None},
+            "policy": {"forbidden_routes": [], "intent": "t"}, "parent": None,
+        })
+        self.assertIn("Unmarked.claim", cone_u["dominated_roots"])
+        self.assertNotIn("Unmarked.claim", cone_u["active_roots"])
 
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])

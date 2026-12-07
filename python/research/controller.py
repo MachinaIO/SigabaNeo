@@ -550,10 +550,13 @@ class Controller:
             body,
         ))
 
+    GATE_BOT_LOGINS = {"github-actions[bot]", "sigaba-gate[bot]"}
+    VERDICT_RE = re.compile(r"<!--\s*sigaba-gate-verdict\s+(success|failure)(?:\s+([0-9a-f]{40}))?\s*-->")
+
     def _fresh_gate_rejection(self, pr_num: int, pr: dict) -> str | None:
-        """Return the gate rejection reason ONLY if `pr` has a fresh rejection for its current
-        ready submission (including unlabelled infrastructure failures, while ignoring stale
-        `rejected` labels, passing gate comments, and ordinary reviewer prose)."""
+        """Return the gate rejection reason ONLY if `pr` has a fresh, authenticated gate verdict
+        for its current head revision (ignoring stale verdicts, passing verdicts, and ordinary
+        reviewer comments)."""
         if pr.get("state") != "OPEN" or pr.get("isDraft"):
             return None
         labels = _pr_label_names(pr)
@@ -569,40 +572,64 @@ class Controller:
             cb = (c.get("body") or "").strip()
             if not cb or "<!-- sigaba-lease " in cb:
                 continue
-            if "<!-- sigaba-gate-verdict success -->" in cb:
-                return None
-            if head_oid:
-                shas = re.findall(r"\b[0-9a-f]{40}\b", cb)
-                if shas and head_oid not in shas:
+            author = (c.get("user") or {}).get("login") or ""
+            m = self.VERDICT_RE.search(cb)
+            if m:
+                verdict, rev_sha = m.group(1), m.group(2)
+                if head_oid and rev_sha and rev_sha != head_oid:
                     continue
-            if self._is_gate_rejection_comment(cb):
+                if verdict == "success":
+                    return None
                 return cb.splitlines()[0][:200]
+            if author in self.GATE_BOT_LOGINS:
+                if head_oid:
+                    shas = re.findall(r"\b[0-9a-f]{40}\b", cb)
+                    if shas and head_oid not in shas:
+                        continue
+                if self._is_gate_rejection_comment(cb):
+                    return cb.splitlines()[0][:200]
         return None
 
     def _reconcile_abandoned_dispatches(self, now: float) -> list[str]:
-        """Close dispatches past their grace window and return abandoned `running` tasks to
-        `planned` so they do not consume `max_parallel` capacity indefinitely."""
+        """Reconcile dispatches past their grace window:
+        - Unbound (`pending`/`spawning`) dispatches are marked `done`.
+        - Bound (`running`/`reported`) dispatches whose worktree already has `report.json` are
+          recovered and published via `done()` before releasing the task.
+        - Bound dispatches without a report transition to `expired` (preserving hook enforcement
+          until `SubagentStop`/`Stop`) while freeing `max_parallel` capacity and returning the
+          task to `planned`."""
         abandoned = self.st.dispatches(
-            "state IN ('pending','spawning','running','reported','expired') AND grace_until < ?",
+            "state IN ('pending','spawning','running','reported') AND grace_until < ?",
             now,
         )
-        closed: list[str] = []
+        reconciled: list[str] = []
         touched_tasks: set[str] = set()
         for d in abandoned:
-            self.st.update_dispatch(d["dispatch_id"], state="done", ended=now)
-            closed.append(d["dispatch_id"])
-            touched_tasks.add(d["task_id"])
+            tid = d["task_id"]
+            if d.get("worker_id"):
+                t = self.st.task(tid)
+                wt = Path(t["worktree"]) if t and t.get("worktree") else None
+                if t and t["state"] == "running" and wt and (wt / INBOX / "report.json").exists():
+                    self.done(tid)
+                    reconciled.append(d["dispatch_id"])
+                    continue
+                # Keep binding active as `expired` so H4 denies any late tool calls until stop!
+                self.st.update_dispatch(d["dispatch_id"], state="expired")
+            else:
+                self.st.update_dispatch(d["dispatch_id"], state="done", ended=now)
+            reconciled.append(d["dispatch_id"])
+            touched_tasks.add(tid)
         for tid in touched_tasks:
             t = self.st.task(tid)
             if t and t["state"] == "running":
-                still_live = self.st.dispatches(
-                    "task_id=? AND state IN ('pending','spawning','running','reported','expired')",
+                still_active = self.st.dispatches(
+                    "task_id=? AND state IN ('pending','spawning','running')",
                     tid,
                 )
-                if not still_live:
+                if not still_active:
                     self.st.update_task(tid, state="planned",
                                         reason="dispatch abandoned past grace window", updated=now)
-        return closed
+        return reconciled
 
     def _cancel_stalled_auto(self, goal_fp: str, target: str, target_params: str | None, now: float) -> list[str]:
         """Cancel existing auto-generated `planned` retries for a stalled target while leaving

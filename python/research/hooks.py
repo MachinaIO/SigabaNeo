@@ -341,6 +341,11 @@ def install_hooks(ctl, provider: str | None = None) -> dict:
             lst.append(entry)
             hooks[ev] = lst
         cfg_path.write_text(json.dumps(cfg, indent=2) + "\n")
+        role_src = P.CORE / ".codex" / "agents" / "sigaba-worker.toml"
+        if role_src.is_file():
+            role_dst = codex_dir / "agents" / "sigaba-worker.toml"
+            role_dst.parent.mkdir(parents=True, exist_ok=True)
+            role_dst.write_text(role_src.read_text())
         installed["codex"] = str(cfg_path)
         notes.append("Codex requires one-time approval via `/hooks` per CODEX_HOME.")
 

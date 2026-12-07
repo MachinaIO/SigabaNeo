@@ -858,6 +858,7 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
     prim_ids: set[str] = set()
     assump_ids: set[str] = set()
     sub_by_prop = {s["prop"]: s for s in subs}
+    def_by_path = {n.path: n for n in dag.by_kind("definition")}
 
     if kind == "primitive":
         # Resolve canonical anchored primitive_id(s) from the goal's primitive definition records
@@ -879,7 +880,10 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
                 continue
             s_assumps = {prem.get("assumption_id") for prem in s.get("premises", [])
                          if prem.get("assumption_id")}
-            is_backup = bool(best_sub and s_assumps != best_assumps)
+            s_node = def_by_path.get(s.get("path", ""))
+            s_tags = set((s_node.meta.get("tags") or []) if s_node else [])
+            marked_backup = ("backup" in s_tags) or (s["prop"] in seed_roots)
+            is_backup = bool(best_sub and s_assumps != best_assumps and marked_backup)
             if (s["status"] == "Open" and best_n is not None and s["N"] is not None
                     and s["N"] >= best_n and not is_backup):
                 dominated_roots.append(s["prop"])

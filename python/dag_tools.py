@@ -513,24 +513,27 @@ def decide(pre: dict, result: dict | None, author: str, event: str, env: str | N
            base: D.Dag | None = None, records: dict[str, list[dict]] | None = None) -> dict:
     """The gate's verdict: the check's conclusion, a comment, labels, and whether to merge."""
     lines = []
+    rev_tok = f" {revision}" if revision else ""
     if not pre.get("accepted"):
         return {"conclusion": "failure", "automerge": False, "labels": ["not-accepted"],
                 "comment": "### Not accepted\n\n" + "\n".join(f"- {p}" for p in pre["problems"]) +
-                           "\n\n<!-- sigaba-gate-verdict failure -->"}
+                           f"\n\n<!-- sigaba-gate-verdict failure{rev_tok} -->"}
     if not pre.get("ok"):
         lines.append("### Precheck failed\n")
         lines += [f"- {p}" for p in pre["problems"][:100]]
-        lines.append("\n<!-- sigaba-gate-verdict failure -->")
+        lines.append(f"\n<!-- sigaba-gate-verdict failure{rev_tok} -->")
         return {"conclusion": "failure", "automerge": False,
                 "labels": ["rejected"], "comment": "\n".join(lines)}
     if result is None:
         return {"conclusion": "failure", "automerge": False, "labels": [],
-                "comment": "### The verifier produced no result\n\nSee the workflow's log.\n\n<!-- sigaba-gate-verdict failure -->"}
+                "comment": "### The verifier produced no result\n\nSee the workflow's log."
+                           f"\n\n<!-- sigaba-gate-verdict failure{rev_tok} -->"}
     bad = result_problems(pre, result, env, revision, exit_code)
     if bad:
         return {"conclusion": "failure", "automerge": False, "labels": [],
                 "comment": "### The verifier's result is not usable\n\n" +
-                           "\n".join(f"- {p}" for p in bad) + "\n\n<!-- sigaba-gate-verdict failure -->"}
+                           "\n".join(f"- {p}" for p in bad) +
+                           f"\n\n<!-- sigaba-gate-verdict failure{rev_tok} -->"}
     r_probs: list[str] = []
     if pre.get("descriptor"):
         if base is None or records is None:
@@ -560,7 +563,7 @@ def decide(pre: dict, result: dict | None, author: str, event: str, env: str | N
     if ok and not automerge:
         lines.append(f"\nPassed. @{author} is not on the automerge list, so a maintainer merges it.")
     verdict = "success" if ok else "failure"
-    lines.append(f"\n<!-- sigaba-gate-verdict {verdict} -->")
+    lines.append(f"\n<!-- sigaba-gate-verdict {verdict}{rev_tok} -->")
     return {"conclusion": verdict, "automerge": automerge,
             "labels": [] if ok and automerge else ["needs-maintainer"] if ok else ["rejected"],
             "comment": "\n".join(lines)}
