@@ -1350,28 +1350,51 @@ class Controller:
         if not (wt / "dag").is_dir():
             raise ProtocolError(f"no dag/ directory in {wt}")
         gw = Git(wt)
-        changed = [l[3:].strip() for l in gw("status", "--porcelain", "-uall", "dag/").splitlines() if l.strip()]
+        base_ref = "origin/main" if gw("rev-parse", "--verify", "origin/main", check=False) else "HEAD"
+        status_map = {"A": "added", "M": "modified", "D": "removed"}
+        file_status: dict[str, str] = {}
+        for line in gw("diff", "--name-status", base_ref, "--", "dag/").splitlines():
+            if not line.strip():
+                continue
+            parts = line.split("\t")
+            code = parts[0][:1]
+            rel = parts[-1].strip()
+            file_status[rel] = status_map.get(code, "modified")
+        for line in gw("ls-files", "--others", "--exclude-standard", "dag/").splitlines():
+            rel = line.strip()
+            if rel:
+                file_status[rel] = "added"
         out_dir = wt / INBOX / "verify"
         shutil.rmtree(out_dir, ignore_errors=True)
         out_dir.mkdir(parents=True, exist_ok=True)
         new_dir = out_dir / "new"
         staged: list[str] = []
-        for rel in changed:
-            if (wt / rel).is_file():
+        for rel, st_str in sorted(file_status.items()):
+            if st_str != "removed" and (wt / rel).is_file():
                 dst = new_dir / rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(wt / rel, dst)
                 staged.append(rel)
+                if rel.endswith(".lean"):
+                    js = rel.removesuffix(".lean") + ".json"
+                    if (wt / js).is_file() and not (new_dir / js).exists():
+                        (new_dir / js).parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(wt / js, new_dir / js)
+                        file_status.setdefault(js, "added")
         ver = {"ok": True, "items": []}
         pre_probs: list[str] = []
-        if staged:
-            rows = [{"filename": rel, "status": "added", "type": "blob", "mode": "100644",
-                     "size": (new_dir / rel).stat().st_size} for rel in staged]
+        if file_status:
+            rows = [
+                {"filename": rel, "status": st_str, "type": "blob", "mode": "100644",
+                 "size": (new_dir / rel).stat().st_size if (new_dir / rel).is_file() else 0}
+                for rel, st_str in sorted(file_status.items())
+            ]
             pre = T.precheck(D.Dag(self.base), rows, new_dir, self.gh.login(),
                              permission="admin",
                              records_dir=self.records if self.records.is_dir() else None)
             pre_probs = list(pre.get("problems") or [])
-            ver = self.verifier(self.base, new_dir, self.records if self.records.is_dir() else None, out_dir / "work")
+            if staged:
+                ver = self.verifier(self.base, new_dir, self.records if self.records.is_dir() else None, out_dir / "work")
         # Validate report.json if present.
         report_probs: list[str] = []
         rp = wt / INBOX / "report.json"
@@ -1423,13 +1446,15 @@ class Controller:
                 "falsification": "skipped",
             }
 
-        # 2. Verify exact snapshot bytes against current main; commit ONLY those verified bytes
-        # via a clean temporary Git index (never pre-staged or mutated worktree files).
+        # 2. Refresh `main` and `records` snapshots, verify exact snapshot bytes against current
+        # main, and commit ONLY those verified bytes via a clean temporary Git index.
         listed = [f for f in report.get("files", []) if (wt / f).is_file()]
         passing_files: list[str] = []
         new_assumptions: list[str] = []
         verified_bytes: dict[str, bytes] = {}
         if listed:
+            self.update_base(fetch=True)
+            self.update_records()
             out_dir = wt / INBOX / "done-verify"
             shutil.rmtree(out_dir, ignore_errors=True)
             new_dir = out_dir / "new"

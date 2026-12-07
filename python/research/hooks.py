@@ -31,11 +31,10 @@ WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "write_file", "edit_file", "apply_p
 SHELL_TOOLS = {"Bash", "run_command", "shell", "exec_command"}
 
 WORKER_FORBIDDEN_CMD = re.compile(
-    r"\b(git\s+(commit|push|checkout|reset|rebase|merge|branch|tag)|"
-    r"gh\s+|"
-    r"sigaba\s+(?!worker-verify\b)|"
-    r"sigaba_research\.py\s+(?!.*worker-verify\b))"
+    r"\b(git\s+(commit|push|checkout|reset|rebase|merge|branch|tag)|gh\s+)"
 )
+SIGABA_CMD_RE = re.compile(r"(?:^|[;&|(\s])(?:\S*/)?(?:sigaba|sigaba_research\.py)(?=\s|$)")
+SIGABA_MUTATING_SUBCMD = re.compile(r"\b(sync|next|done|propose|stop|pause|goal|hooks|gc|pr-fetch)\b")
 ORCH_FORBIDDEN_CMD = re.compile(
     r"(git\s+push\b.*research/|"
     r"gh\s+pr\s+(create|ready|merge|edit)\b|"
@@ -254,7 +253,10 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
                     return _deny(provider, f"worker may only write inside {wt} or {scratch}")
             if tool in SHELL_TOOLS:
                 cmd = str(args.get("command") or args.get("CommandLine") or args.get("cmd") or "")
-                if WORKER_FORBIDDEN_CMD.search(cmd) or ".sigaba/state" in cmd:
+                bad_sigaba = bool(SIGABA_CMD_RE.search(cmd)) and (
+                    not re.search(r"\bworker-verify\b", cmd) or bool(SIGABA_MUTATING_SUBCMD.search(cmd))
+                )
+                if WORKER_FORBIDDEN_CMD.search(cmd) or bad_sigaba or ".sigaba/state" in cmd:
                     return _deny(provider, "worker may not run git writes, gh, or controller commands other than worker-verify")
                 cwd_arg = args.get("cwd") or args.get("workdir")
                 if cwd_arg and not _path_within(_resolve_path(str(cwd_arg), wt), [wt, scratch]):

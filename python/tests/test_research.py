@@ -2355,6 +2355,78 @@ class ResearchV2CITest(unittest.TestCase):
         pin = json.loads((REPO / "plugin" / "core.json").read_text())
         self.assertNotEqual(pin["rev"], "v0.4.0")
 
+    def test_r19_regressions_worker_verify_hook_cmd_retry_delete_and_done_refresh(self):
+        """Regression tests for Round 19 findings."""
+        from research import providers as P
+
+        # 1. Default `providers.cli(ctl) + " worker-verify ..."` with `.sigaba` in `--home` is
+        # ALLOWED by H4 hook, while `sigaba sync` / `sigaba done` are still DENIED!
+        ctl = self._ctl("r19")
+        ctl.sync()
+        d1 = ctl.next(minutes=30, provider="claude")
+        tid = d1["task"]
+        wt = Path(ctl.st.task(tid)["worktree"])
+        H.handle_event(ctl, "PreToolUse", {
+            "session_id": "s19", "tool_name": "Agent",
+            "tool_input": {"subagent_type": "sigaba-worker", "description": d1["dispatch"], "prompt": "go"},
+        })
+        H.handle_event(ctl, "SubagentStart", {"session_id": "s19", "agent_id": "w19"})
+        wv_cmd = f"{P.cli(ctl)} worker-verify --dir {wt}"
+        # Also test with literal `~/.sigaba` in `--home` path!
+        wv_cmd_dot = f"python3 sigaba_research.py --home /tmp/u/.sigaba --repo org/dag worker-verify --dir {wt}"
+        self.assertEqual(H.handle_event(ctl, "PreToolUse", {
+            "session_id": "s19", "agent_id": "w19", "tool_name": "Bash",
+            "tool_input": {"command": wv_cmd},
+        }), {})
+        self.assertEqual(H.handle_event(ctl, "PreToolUse", {
+            "session_id": "s19", "agent_id": "w19", "tool_name": "Bash",
+            "tool_input": {"command": wv_cmd_dot},
+        }), {})
+        self.assertEqual(H.handle_event(ctl, "PreToolUse", {
+            "session_id": "s19", "agent_id": "w19", "tool_name": "Bash",
+            "tool_input": {"command": "sigaba sync"},
+        })["hookSpecificOutput"]["permissionDecision"], "deny")
+
+        # 2. worker_verify rejects tracked deletion of a `main` file AND includes committed paired
+        # `.json` on retry edit!
+        (wt / "dag" / "Definitions" / "Def_Prim.lean").unlink()
+        wv_del = ctl.worker_verify(wt)
+        self.assertFalse(wv_del["ok"])
+        self.assertTrue(wv_del["precheck_problems"], wv_del)
+        _git(wt, "checkout", "--", "dag/Definitions/Def_Prim.lean")
+
+        # Commit a new definition pair on branch, then edit only `.lean` -> worker_verify still passes!
+        (wt / "dag" / "Definitions" / "Def_RetryDef.lean").write_text("def RetryDef.x : Nat := 1\n")
+        (wt / "dag" / "Definitions" / "Def_RetryDef.json").write_text(json.dumps({"name": "RetryDef", "title": "R"}))
+        _git(wt, "add", "dag/Definitions/Def_RetryDef.lean", "dag/Definitions/Def_RetryDef.json")
+        _git(wt, "commit", "-m", "retry 1")
+        (wt / "dag" / "Definitions" / "Def_RetryDef.lean").write_text("def RetryDef.x : Nat := 2\n")
+        wv_retry = ctl.worker_verify(wt)
+        self.assertTrue(wv_retry["ok"], wv_retry)
+
+        # 3. `done()` refreshes `self.base` from remote `main` before verifying!
+        seen_base_heads: list[str] = []
+        def spy_done_ver(base, new_dir, recs, out_dir):
+            seen_base_heads.append(_git(base, "rev-parse", "HEAD").strip())
+            return {"ok": True, "env": "env-1", "items": [
+                {"path": "dag/Notes/n19.md", "kind": "note", "status": "OK"}
+            ]}
+        ctl.verifier = spy_done_ver
+        # Advance remote `main` AFTER dispatch!
+        (self.seed / "dag" / "Notes" / "upstream-advance.md").write_text("---\ntitle: Upstream\n---\nHi.\n")
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "advance main")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        new_main_sha = _git(self.seed, "rev-parse", "HEAD").strip()
+
+        (wt / "dag" / "Notes" / "n19.md").write_text("---\ntitle: N19\n---\nOk.\n")
+        (wt / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Done.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": ["dag/Notes/n19.md"], "falsification": "not_applicable",
+        }))
+        ctl.done(tid)
+        self.assertEqual(seen_base_heads, [new_main_sha])
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 
