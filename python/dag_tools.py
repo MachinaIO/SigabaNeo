@@ -293,10 +293,13 @@ def precheck(base: D.Dag, rows: list[dict], content: Path, author: str,
     known_props: set[str] | None = None
     base_status: D.EnvStatus | None = None
     if records_dir is not None:
+        recs_map = D.read_records(records_dir)
         env = base.environment() or {"id": "local", "std": None}
-        base_status = D.status(base, D.read_records(records_dir), env)
-        known_props = set(base_status.props)
+        if any(recs_map.values()):
+            base_status = D.status(base, recs_map, env)
+            known_props = set(base_status.props)
     summary_notes: list[tuple[str, dict]] = []
+    added_goals: list[dict] = []
     for f, text in added.items():
         if not f.endswith(".md"):
             continue
@@ -319,12 +322,15 @@ def precheck(base: D.Dag, rows: list[dict], content: Path, author: str,
             problems += [f"{f}: {p}" for p in gprobs]
             if not gprobs:
                 gb = RR.one_block(body, "goal")
-                if gb and gb.get("kind") in ("primitive", "assumption"):
-                    if not D.resolve_goal_anchors(base, gb, st=base_status, added=added):
-                        problems.append(
-                            f"{f}: R5: `{gb['kind']}` goal must name at least one `{gb['kind']}` "
-                            f"definition in `definitions` (tagged `{gb['kind']}` or declaring a `{gb['kind']}`)"
-                        )
+                if gb:
+                    added_goals.append({"path": f, "goal": gb})
+                    if gb.get("kind") in ("primitive", "assumption"):
+                        if not D.resolve_goal_anchors(base, gb, st=base_status, added=added,
+                                                      require_verified_base=base_status is not None):
+                            problems.append(
+                                f"{f}: R5: `{gb['kind']}` goal must name at least one `{gb['kind']}` "
+                                f"definition in `definitions` (verified declaration in records or new definition in this PR)"
+                            )
         elif RR.GOAL_NOTE.fullmatch(slug_name):
             problems.append(f"{f}: a note named goal-<fingerprint> must be tagged research-goal")
         if "research-summary" in tags:
@@ -345,7 +351,7 @@ def precheck(base: D.Dag, rows: list[dict], content: Path, author: str,
     automerge = writer or author in trusted.get("automerge", [])
     return {"ok": not problems, "accepted": True, "automerge": automerge,
             "problems": problems, "added": sorted(added), "revision": revision,
-            "descriptor": descriptor}
+            "descriptor": descriptor, "goals": added_goals}
 
 
 def ref_exists(base: D.Dag, ref: str, added: dict, known_props: set[str] | None = None) -> bool:
@@ -357,15 +363,118 @@ def ref_exists(base: D.Dag, ref: str, added: dict, known_props: set[str] | None 
     if m.group(1) == "definition":
         return f"dag/Definitions/Def_{m.group(2)}.lean" in added
     if m.group(1) == "prop":
-        leaf = m.group(2).rsplit(".", 1)[-1]
+        want = m.group(2)
+        ns_re = re.compile(r"^\s*namespace\s+([A-Za-z_][\w.']*)\s*$")
+        sec_re = re.compile(r"^\s*section(?:\s+([A-Za-z_][\w.']*))?\s*$")
+        end_re = re.compile(r"^\s*end(?:\s+([A-Za-z_][\w.']*))?\s*$")
+        def_prop_re = re.compile(
+            r"^\s*(?:(?:private|protected|noncomputable)\s+)*def\s+([A-Za-z_][\w.']*)\s*:\s*Prop(?:\s*:=|\s*(?:--.*)?$)"
+        )
+        def_head_re = re.compile(
+            r"^\s*(?:(?:private|protected|noncomputable)\s+)*def\s+([A-Za-z_][\w.']*)\s*(?:--.*)?$"
+        )
         for f, text in added.items():
-            if f.startswith("dag/Definitions/Def_") and f.endswith(".lean"):
-                if re.search(rf"\bdef\s+(?:[A-Za-z0-9_'.]*\.)?{re.escape(leaf)}\b", text):
-                    return True
+            if not (f.startswith("dag/Definitions/Def_") and f.endswith(".lean")):
+                continue
+            scopes: list[tuple[str, list[str]]] = []
+            lines = text.splitlines()
+            for idx, line in enumerate(lines):
+                if nm := ns_re.match(line):
+                    scopes.append(("namespace", nm.group(1).split(".")))
+                elif sm := sec_re.match(line):
+                    scopes.append(("section", sm.group(1).split(".") if sm.group(1) else []))
+                elif em := end_re.match(line):
+                    if em.group(1):
+                        parts = em.group(1).split(".")
+                        while parts and scopes:
+                            kind_s, cur = scopes[-1]
+                            if not cur:
+                                break
+                            if len(cur) <= len(parts) and parts[-len(cur):] == cur:
+                                del parts[-len(cur):]
+                                scopes.pop()
+                            elif kind_s == "namespace" and len(cur) > len(parts) and cur[-len(parts):] == parts:
+                                scopes[-1] = ("namespace", cur[:-len(parts)])
+                                parts = []
+                            else:
+                                break
+                    elif scopes:
+                        scopes.pop()
+                else:
+                    raw = None
+                    if dm := def_prop_re.match(line):
+                        raw = dm.group(1)
+                    elif hm := def_head_re.match(line):
+                        for nxt in lines[idx + 1:]:
+                            s = nxt.strip()
+                            if not s or s.startswith("--"):
+                                continue
+                            if re.match(r"^:\s*Prop(?:\s*:=|\s|$)", s):
+                                raw = hm.group(1)
+                            break
+                    if raw is not None:
+                        ns_parts = [p for k_s, ps in scopes if k_s == "namespace" for p in ps]
+                        full = raw.removeprefix("_root_.") if raw.startswith("_root_.") else (
+                            ".".join(ns_parts) + "." + raw if ns_parts else raw
+                        )
+                        if full == want:
+                            return True
         return False
     if m.group(3):
         return f"dag/Solutions/{m.group(3)}/Sub_{m.group(4)}.lean" in added
     return f"dag/Notes/{m.group(5)}.md" in added
+
+
+def gate_goal_problems(base: D.Dag | None, records: dict[str, list[dict]] | None, env: dict,
+                       goals: list[dict], result: dict) -> list[str]:
+    """Enforce verified R5 checks during `decide`: every `prop:` root must be a verified closed
+    `Prop` declaration, and every `primitive`/`assumption` goal must name at least one definition
+    with verified `declared_primitives`/`declared_assumptions` metadata in base records or this PR."""
+    probs: list[str] = []
+    verified_props: set[str] = set()
+    verified_prim_paths: set[str] = set()
+    verified_assump_paths: set[str] = set()
+    if base is not None and records is not None:
+        st = D.status(base, records, env)
+        verified_props.update(st.props.keys())
+        verified_prim_paths.update(p for p, ids in st.declared_primitives.items() if ids)
+        verified_assump_paths.update(p for p, ids in st.declared_assumptions.items() if ids)
+    for it in result.get("items", []):
+        if it.get("kind") == "definition" and it.get("status") == "OK":
+            verified_props.update((it.get("props") or {}).keys())
+            if it.get("declared_primitives"):
+                verified_prim_paths.add(it["path"])
+            if it.get("declared_assumptions"):
+                verified_assump_paths.add(it["path"])
+    for entry in goals:
+        gpath = entry.get("path", "<goal>")
+        gb = entry.get("goal") or {}
+        for r in gb.get("roots") or []:
+            if isinstance(r, str) and r.startswith("prop:"):
+                pname = r.removeprefix("prop:")
+                if pname not in verified_props:
+                    probs.append(
+                        f"R5: {gpath}: root `{r}` is not a verified closed `Prop` declaration "
+                        f"in base records or this PR"
+                    )
+        kind = gb.get("kind")
+        if kind == "primitive":
+            dpaths = {f"dag/Definitions/Def_{d.removeprefix('definition:')}.lean"
+                      for d in (gb.get("definitions") or []) if isinstance(d, str) and d.startswith("definition:")}
+            if not (dpaths & verified_prim_paths):
+                probs.append(
+                    f"R5: {gpath}: `primitive` goal has no definition declaring a verified "
+                    f"`Primitive` in base records or this PR"
+                )
+        elif kind == "assumption":
+            dpaths = {f"dag/Definitions/Def_{d.removeprefix('definition:')}.lean"
+                      for d in (gb.get("definitions") or []) if isinstance(d, str) and d.startswith("definition:")}
+            if not (dpaths & verified_assump_paths):
+                probs.append(
+                    f"R5: {gpath}: `assumption` goal has no definition declaring a verified "
+                    f"`Assumption` in base records or this PR"
+                )
+    return probs
 
 
 def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dict,
@@ -547,12 +656,17 @@ def decide(pre: dict, result: dict | None, author: str, event: str, env: str | N
                            "\n".join(f"- {p}" for p in bad) +
                            f"\n\n<!-- sigaba-gate-verdict failure{rev_tok} -->"}
     r_probs: list[str] = []
+    env_obj = (
+        base.environment(env or result.get("env"))
+        if base is not None else None
+    ) or {"id": env or result.get("env") or "local", "std": None}
     if pre.get("descriptor"):
         if base is None or records is None:
             r_probs = ["R2/R3: `--dag` base checkout and `--records` are required to decide a task PR"]
         else:
-            env_obj = base.environment(env or result.get("env")) or {"id": env or result.get("env") or "local", "std": None}
             r_probs = gate_research_problems(base, records, env_obj, pre["descriptor"], result)
+    if pre.get("goals"):
+        r_probs = r_probs + gate_goal_problems(base, records, env_obj, pre["goals"], result)
     lines.append(f"### Verification in `{result['env']}`" +
                  (f" (std `{result['std']}`)" if result.get("std") else "") + "\n")
     lines.append("| Status | Node | |\n| --- | --- | --- |")

@@ -32,6 +32,28 @@ STALL_SECONDS = 12 * 3600
 MAX_GATE_RETRIES = 3
 
 
+def _safe_worktree_dag_file(wt: Path, rel: str) -> Path | None:
+    """Validate that `rel` is a canonical relative DAG node path with no `..`, no symlinks along
+    the path inside `wt`, and resolves strictly within `wt`."""
+    if not isinstance(rel, str) or not rel:
+        return None
+    p = Path(rel)
+    if p.is_absolute() or ".." in p.parts or p.as_posix() != rel or D.classify(rel) is None:
+        return None
+    wt_res = wt.resolve()
+    cur = wt_res
+    for part in p.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return None
+    try:
+        res = cur.resolve()
+        res.relative_to(wt_res)
+    except ValueError:
+        return None
+    return res
+
+
 def _pr_label_names(pr: dict) -> set[str]:
     return {l["name"] if isinstance(l, dict) else str(l) for l in (pr.get("labels") or [])}
 DEFAULT_DISPATCH_MINUTES = 30
@@ -761,14 +783,23 @@ class Controller:
         return desc
 
     def _cancel_planned_priority(self, goal_fp: str, target: str, priority: int, reason: str,
-                                 now: float, pr_by_num: dict[int, dict]) -> list[str]:
+                                 now: float, pr_by_num: dict[int, dict],
+                                 target_params: str | None = None,
+                                 match_params: bool = False) -> list[str]:
         """Cancel obsolete local `planned` tasks of a given priority for `(goal_fp, target)`,
         closing any OPEN draft PR first."""
         out: list[str] = []
-        for t in self.st.tasks(
-            "repo=? AND goal=? AND target=? AND priority=? AND state='planned'",
-            self.repo, goal_fp, target, priority,
-        ):
+        if match_params:
+            rows = self.st.tasks(
+                "repo=? AND goal=? AND target=? AND COALESCE(target_params,'')=? AND priority=? AND state='planned'",
+                self.repo, goal_fp, target, target_params or "", priority,
+            )
+        else:
+            rows = self.st.tasks(
+                "repo=? AND goal=? AND target=? AND priority=? AND state='planned'",
+                self.repo, goal_fp, target, priority,
+            )
+        for t in rows:
             pr_num = t["pr"]
             if pr_num is None and t.get("branch"):
                 existing_pr = self.gh.find_pr(t["branch"])
@@ -997,7 +1028,23 @@ class Controller:
                 if cone["best_cost"] is None and not has_active_open:
                     rec_key = f"{fp}:{anchor}:p1"
                     rec_val = f"inf:{','.join(cone['invalidated_roots'])}"
-                    p1_since = attempt_earliest.get((fp, anchor, None))
+                    if cone["invalidated_roots"]:
+                        # Base the redesign stall timer on the breaking attack event (§4.3),
+                        # never an older pre-invalidation initial-construction report.
+                        inv_set = set(cone["invalidated_roots"])
+                        break_times: list[float] = []
+                        for s in D.submission_states(st, h_eff):
+                            if s["prop"] not in inv_set:
+                                continue
+                            for prem in s.get("premises") or []:
+                                eff = h_eff.get((prem.get("assumption_id"), prem.get("p_id")))
+                                if eff:
+                                    for bp in eff.get("by") or []:
+                                        if (bt := parse_iso(st.proved_times.get(bp))) is not None:
+                                            break_times.append(bt)
+                        p1_since = max(break_times) if break_times else None
+                    else:
+                        p1_since = attempt_earliest.get((fp, anchor, None))
                     if not self._update_stall_timer(timers, rec_key, rec_val, now, shared_since=p1_since):
                         rel = []
                         if cone["invalidated_roots"]:
@@ -1103,6 +1150,22 @@ class Controller:
                     created.append(d)
 
             # P4: Attack active premises & minimize attack cost (< H_eff).
+            def _has_improving_open_attack(a_ids_chk: set[str], p_chk: str | None, bound_bits: int | None) -> bool:
+                for c in st.claims:
+                    p = c.get("prop")
+                    if p not in cone["active_roots"] or st.props.get(p, {}).get("status") != "Open":
+                        continue
+                    if c.get("assumption_id") not in a_ids_chk:
+                        continue
+                    ck = c.get("claim_kind")
+                    if ck == "attack":
+                        if p_chk is None or c.get("p_id") == p_chk:
+                            if bound_bits is None or (c.get("c") is not None and int(c["c"]) < bound_bits):
+                                return True
+                    elif ck in ("attack_family", "refute_premise"):
+                        return True
+                return False
+
             p4_targets: list[tuple[str, str | None, int | None, str, str, float | None]] = []
             if kind == "assumption":
                 p_param = goal_obj.get("params")
@@ -1119,26 +1182,40 @@ class Controller:
                                 by_props = list(v["by"])
                 shared_ts = max((t for p in by_props if (t := parse_iso(st.proved_times.get(p))) is not None), default=None)
                 if eff_bits is None or (eff_bits > (thresh or 0)):
-                    p4_targets.append((
-                        anchor, p_param, eff_bits,
-                        f"Find an explicit Attack on {anchor} with c < {eff_bits if eff_bits is not None else 'H₀'}.",
-                        f"{fp}:{anchor}:{p_param or ''}:p4", shared_ts,
-                    ))
+                    if a_ids and _has_improving_open_attack(a_ids, p_param, eff_bits):
+                        cancelled.extend(self._cancel_planned_priority(
+                            fp, anchor, 4, "active open attack already aims below H_eff",
+                            now, pr_by_num, target_params=p_param, match_params=True,
+                        ))
+                    else:
+                        p4_targets.append((
+                            anchor, p_param, eff_bits,
+                            f"Find an explicit Attack on {anchor} with c < {eff_bits if eff_bits is not None else 'H₀'}.",
+                            f"{fp}:{anchor}:{p_param or ''}:p4", shared_ts,
+                        ))
             elif kind == "primitive":
                 # Key P4 on exact active premises `(a_id, p_id)` when available so any drop in
                 # `H_eff(a_id, p_id)` resets its 12-hour stall timer.
                 seen_prem: set[tuple[str, str]] = set()
+                live_p4_params: set[tuple[str, str]] = set()
                 for prem in cone["active_premises"]:
                     a_id, p_id = prem.get("assumption_id"), prem.get("p_id")
                     if not a_id or not p_id or (a_id, p_id) in seen_prem:
                         continue
                     seen_prem.add((a_id, p_id))
+                    adef = aid_to_def.get(a_id)
+                    if not adef:
+                        continue
+                    live_p4_params.add((adef, p_id))
                     eff = h_eff.get((a_id, p_id))
                     abits = eff["bits"] if eff is not None else None
                     by_props = eff["by"] if eff is not None else []
                     shared_ts = max((t for p in by_props if (t := parse_iso(st.proved_times.get(p))) is not None), default=None)
-                    adef = aid_to_def.get(a_id)
-                    if not adef:
+                    if _has_improving_open_attack({a_id}, p_id, abits):
+                        cancelled.extend(self._cancel_planned_priority(
+                            fp, adef, 4, "active open attack already aims below H_eff",
+                            now, pr_by_num, target_params=p_id, match_params=True,
+                        ))
                         continue
                     p4_targets.append((
                         adef, p_id, abits,
@@ -1146,7 +1223,32 @@ class Controller:
                         f"(current H_eff={abits if abits is not None else 'H₀'}).",
                         f"{fp}:{a_id}:{p_id}:p4", shared_ts,
                     ))
-                if not p4_targets:
+                # Cancel/expire obsolete parameter-specific P4 tasks whose premise is no longer
+                # active in Cone(G) (preserving premises still shared by any live submission).
+                for t in self.st.tasks(
+                    "repo=? AND goal=? AND priority=4 AND target_params IS NOT NULL AND state IN ('planned','running')",
+                    self.repo, fp,
+                ):
+                    if (t["target"], t["target_params"]) not in live_p4_params:
+                        if t["state"] == "running":
+                            for d in self.st.dispatches("task_id=? AND state IN ('pending','spawning','running')",
+                                                        t["task_id"]):
+                                self.st.update_dispatch(d["dispatch_id"], state="expired",
+                                                        deadline=now, grace_until=now + DEFAULT_GRACE_SECONDS)
+                                expired_dispatches.append(d["dispatch_id"])
+                        pr_num = t["pr"]
+                        if pr_num is None and t.get("branch"):
+                            existing_pr = self.gh.find_pr(t["branch"])
+                            if existing_pr and existing_pr.get("state") == "OPEN" and existing_pr.get("isDraft"):
+                                pr_num = existing_pr["number"]
+                        if pr_num is not None:
+                            pr_obj = pr_by_num.get(pr_num) or self.gh.view_pr(pr_num)
+                            if pr_obj.get("state") == "OPEN" and pr_obj.get("isDraft"):
+                                self.gh.close(pr_num, "Superseded: premise is no longer active in Cone(G).")
+                        self.st.update_task(t["task_id"], state="cancelled",
+                                            reason="obsolete premise: no longer active in Cone(G)", updated=now)
+                        cancelled.append(t["task_id"])
+                if not p4_targets and not live_p4_params:
                     for adef in cone["assumptions"]:
                         p4_targets.append((
                             adef, None, None,
@@ -1511,55 +1613,83 @@ class Controller:
                 "falsification": "skipped",
             }
 
-        # 2. Refresh `main` and `records` snapshots, verify cumulative branch additions against
-        # current `main`, and commit ONLY the newly reported passing bytes via a clean Git index.
+        # 2. Validate reported file paths (containment, no symlinks, existence), refresh `main`
+        # and `records` snapshots, verify cumulative branch additions against current `main`, and
+        # commit ONLY the newly reported passing bytes via a clean Git index.
         gw = Git(wt)
-        listed = [f for f in report.get("files", []) if (wt / f).is_file()]
+        listed: list[str] = []
+        missing_or_invalid: list[str] = []
+        for f in report.get("files", []):
+            src = _safe_worktree_dag_file(wt, f)
+            if src is None:
+                missing_or_invalid.append(f"invalid or unsafe reported path: {f}")
+                continue
+            if not src.is_file():
+                missing_or_invalid.append(f"missing reported file: {f}")
+                continue
+            if f.endswith(".lean"):
+                js = f.removesuffix(".lean") + ".json"
+                if (wt / js).exists() or (wt / js).is_symlink():
+                    if _safe_worktree_dag_file(wt, js) is None:
+                        missing_or_invalid.append(f"invalid or unsafe paired metadata path: {js}")
+                        continue
+            listed.append(f)
         listed_set = set(listed)
         for f in listed:
             if f.endswith(".lean"):
                 js = f.removesuffix(".lean") + ".json"
-                if (wt / js).is_file():
+                js_safe = _safe_worktree_dag_file(wt, js)
+                if js_safe is not None and js_safe.is_file():
                     listed_set.add(js)
+        prior_branch_files: list[str] = []
+        if gw("rev-parse", "--verify", "origin/main", check=False):
+            mb = gw("merge-base", "origin/main", "HEAD", check=False).strip()
+            if mb:
+                prior_branch_files = [
+                    rel.strip() for rel in gw(
+                        "diff", "--no-renames", "--name-only", "--diff-filter=AM",
+                        mb, "HEAD", "--", "dag/",
+                    ).splitlines() if rel.strip()
+                ]
         passing_files: list[str] = []
         new_assumptions: list[str] = []
         verified_bytes: dict[str, bytes] = {}
         failed_items: list[dict] = []
-        verify_failed = False
-        if listed:
+        verify_failed = bool(missing_or_invalid)
+        if listed or prior_branch_files:
             self.update_base(fetch=True)
             self.update_records()
             out_dir = wt / INBOX / "done-verify"
             shutil.rmtree(out_dir, ignore_errors=True)
             new_dir = out_dir / "new"
             # Stage previously committed branch additions from HEAD so resumed dispatches that
-            # import earlier commits on this PR verify cleanly against `main`.
-            if gw("rev-parse", "--verify", "origin/main", check=False):
-                mb = gw("merge-base", "origin/main", "HEAD", check=False).strip()
-                if mb:
-                    for rel in gw("diff", "--no-renames", "--name-only", "--diff-filter=AM",
-                                  mb, "HEAD", "--", "dag/").splitlines():
-                        rel = rel.strip()
-                        if not rel or rel in listed_set:
-                            continue
-                        raw = subprocess.run(
-                            ["git", "-C", str(wt), "show", f"HEAD:{rel}"],
-                            capture_output=True,
-                        )
-                        if raw.returncode == 0:
-                            dst = new_dir / rel
-                            dst.parent.mkdir(parents=True, exist_ok=True)
-                            dst.write_bytes(raw.stdout)
+            # import earlier commits on this PR (or finish with `files: []`) verify cleanly
+            # against refreshed `main`.
+            for rel in prior_branch_files:
+                if rel in listed_set:
+                    continue
+                raw = subprocess.run(
+                    ["git", "-C", str(wt), "show", f"HEAD:{rel}"],
+                    capture_output=True,
+                )
+                if raw.returncode == 0:
+                    dst = new_dir / rel
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    dst.write_bytes(raw.stdout)
             for f in listed:
+                src = _safe_worktree_dag_file(wt, f)
+                assert src is not None
                 dst = new_dir / f
                 dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(wt / f, dst)
+                shutil.copyfile(src, dst)
                 js = f.removesuffix(".lean") + ".json"
-                if f.endswith(".lean") and (wt / js).is_file():
-                    shutil.copyfile(wt / js, new_dir / js)
+                if f.endswith(".lean"):
+                    js_src = _safe_worktree_dag_file(wt, js)
+                    if js_src is not None and js_src.is_file():
+                        shutil.copyfile(js_src, new_dir / js)
             ver = self.verifier(self.base, new_dir, self.records if self.records.is_dir() else None, out_dir)
             failed_items = [it for it in ver.get("items", []) if it.get("status") not in PASS]
-            verify_failed = (not ver.get("ok", True)) or bool(failed_items)
+            verify_failed = verify_failed or (not ver.get("ok", True)) or bool(failed_items)
             for it in ver.get("items", []):
                 if it["status"] in PASS and it["path"] in listed_set:
                     p = it["path"]
@@ -1575,13 +1705,15 @@ class Controller:
                                 new_assumptions.append(f"definition:{meta['name']}")
                         except Exception:
                             pass
-            if verify_failed and report.get("outcome") == "done":
-                errs = [f"verification failed: {it.get('path')} ({it.get('status')})" for it in failed_items]
-                if not errs:
-                    errs = ["verification failed"]
-                report = dict(report)
-                report["outcome"] = "unresolved"
-                report["blockers"] = list(report.get("blockers") or []) + errs
+        if verify_failed and report.get("outcome") == "done":
+            errs = list(missing_or_invalid) + [
+                f"verification failed: {it.get('path')} ({it.get('status')})" for it in failed_items
+            ]
+            if not errs:
+                errs = ["verification failed"]
+            report = dict(report)
+            report["outcome"] = "unresolved"
+            report["blockers"] = list(report.get("blockers") or []) + errs
         if verified_bytes:
             self._commit_snapshot(gw, wt, verified_bytes, f"Verified files for task {tid[:8]}")
             remote, _ = self.ensure_push_remote()
@@ -1737,7 +1869,20 @@ class Controller:
 
     def wait_gate(self, timeout_minutes: int = 15, poll_seconds: int = 15) -> dict:
         deadline = self.clock() + timeout_minutes * 60
-        ready_prs = [t["pr"] for t in self.st.tasks("repo=? AND state='ready'", self.repo) if t["pr"]]
+        ready_set: set[int] = {
+            int(t["pr"]) for t in self.st.tasks("repo=? AND state='ready'", self.repo) if t["pr"]
+        }
+        snaps = self.st.get(self._meta_key("goal_snapshots"), {})
+        for s in snaps.values():
+            for pr_info in s.get("pending_ready_prs") or []:
+                if pr_info.get("pr"):
+                    ready_set.add(int(pr_info["pr"]))
+        if not ready_set:
+            open_prs, _ = self._parse_task_prs(self.gh.list_prs(state="open"), self.clock())
+            for op in open_prs:
+                if not op["is_draft"]:
+                    ready_set.add(int(op["pr"]))
+        ready_prs = sorted(ready_set)
         if not ready_prs:
             return {"status": "no_ready_prs"}
         while self.clock() < deadline:

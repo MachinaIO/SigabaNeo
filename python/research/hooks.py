@@ -370,7 +370,11 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
 
 def install_hooks(ctl, provider: str | None = None) -> dict:
     """Install user-level hooks for detected (or requested) providers."""
-    cmd_base = f"{sys.executable} {P.CORE / 'python' / 'sigaba_research.py'} --home {ctl.home} --repo {ctl.repo} hook"
+    cmd_base = (
+        f"{shlex.quote(sys.executable)} "
+        f"{shlex.quote(str(P.CORE / 'python' / 'sigaba_research.py'))} "
+        f"--home {shlex.quote(str(ctl.home))} --repo {shlex.quote(str(ctl.repo))} hook"
+    )
     installed: dict[str, str] = {}
     notes: list[str] = []
     targets = [provider] if provider else list(P.PROVIDERS)

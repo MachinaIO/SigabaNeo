@@ -871,20 +871,26 @@ def scope_backup_props(dag: Dag, goal_fp: str, descriptors: list[dict] | None = 
 
 
 def resolve_goal_anchors(dag: Dag, goal: dict, st: EnvStatus | None = None,
-                         added: dict[str, str] | None = None) -> list[str]:
+                         added: dict[str, str] | None = None,
+                         require_verified_base: bool = False) -> list[str]:
     """Resolve canonical anchor definition refs (`definition:<Name>`) for a `primitive` or
-    `assumption` goal from declaration metadata (tags and verified records), independent of
-    list order in `goal["definitions"]`."""
+    `assumption` goal from declaration metadata (verified records and tags), independent of
+    list order in `goal["definitions"]`. When `st` has verified records, verified declarations
+    take precedence; with `require_verified_base=True`, definitions already on `dag` must have
+    verified declaration metadata in `st` (tags alone are accepted only for new definitions in
+    `added`, which `decide()` then verifies against Lean output)."""
     kind = goal.get("kind")
     if kind not in ("primitive", "assumption"):
         return []
-    anchors: list[str] = []
+    verified: list[str] = []
+    tagged: list[str] = []
     for dref in sorted(set(goal.get("definitions") or [])):
         if not dref.startswith("definition:"):
             continue
         name = dref.removeprefix("definition:")
         dpath = f"dag/Definitions/Def_{name}.lean"
         jpath = f"dag/Definitions/Def_{name}.json"
+        is_added = bool(added and dpath in added)
         tags: list[str] = []
         if added and jpath in added:
             try:
@@ -899,9 +905,11 @@ def resolve_goal_anchors(dag: Dag, goal: dict, st: EnvStatus | None = None,
                 declared = bool(st.declared_primitives.get(dpath))
             else:
                 declared = bool(st.declared_assumptions.get(dpath))
-        if kind in tags or declared:
-            anchors.append(dref)
-    return anchors
+        if declared:
+            verified.append(dref)
+        elif kind in tags and (is_added or not require_verified_base or st is None):
+            tagged.append(dref)
+    return verified if verified else tagged
 
 
 def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], dict] | None = None,

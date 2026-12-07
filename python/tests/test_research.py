@@ -2654,6 +2654,282 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertEqual(ctl_c.st.task(tc)["state"], "planned")
         self.assertTrue(gh_cum.view_pr(ctl_c.st.task(tc)["pr"])["isDraft"])
 
+    def test_r22_regressions_all_ten_findings(self):
+        """Regression tests for all 10 Round 22 findings."""
+        import shlex
+        import sigaba_neo as SN
+
+        dag = D.Dag(self.seed)
+        recs_dir = self.tmp / "r22-recs"
+        recs_dir.mkdir()
+        (recs_dir / "env-1.jsonl").write_text("\n".join(json.dumps(r) for r in [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": []},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "5" * 64, "declared_assumptions": ["a" * 64]},
+        ]) + "\n")
+
+        # 1. R5 rejects nonexistent statement root (`prop:GroupB.value` when only `def GroupA.value : Nat := 7` exists)
+        # in BOTH precheck and decide!
+        g_stmt = {
+            "schema": "sigaba.goal.v2", "kind": "statement", "title": "Bad root",
+            "roots": ["prop:GroupB.value"], "definitions": [],
+            "objective": {"kind": "prove_all", "threshold": None},
+            "policy": {"forbidden_routes": [], "intent": ""}, "parent": None,
+        }
+        gpath, gtext = R.goal_note(g_stmt)
+        d1_dir = self.tmp / "r22-stmt"
+        (d1_dir / gpath).parent.mkdir(parents=True, exist_ok=True)
+        (d1_dir / gpath).write_text(gtext)
+        (d1_dir / "dag" / "Definitions").mkdir(parents=True, exist_ok=True)
+        (d1_dir / "dag" / "Definitions" / "Def_GroupA.lean").write_text("def GroupA.value : Nat := 7\n")
+        (d1_dir / "dag" / "Definitions" / "Def_GroupA.json").write_text(json.dumps({"name": "GroupA", "title": "GA"}))
+        pre1 = DT.precheck(dag, [
+            {"filename": gpath, "status": "added", "type": "blob", "mode": "100644", "size": len(gtext.encode())},
+            {"filename": "dag/Definitions/Def_GroupA.lean", "status": "added", "type": "blob", "mode": "100644", "size": 30},
+            {"filename": "dag/Definitions/Def_GroupA.json", "status": "added", "type": "blob", "mode": "100644", "size": 30},
+        ], d1_dir, "alice", permission="admin", records_dir=recs_dir)
+        self.assertFalse(pre1["ok"])
+        # Even if precheck were bypassed, decide() rejects unverified root via gate_goal_problems!
+        dec1 = DT.decide(
+            {"ok": True, "accepted": True, "automerge": True, "problems": [],
+             "added": [gpath, "dag/Definitions/Def_GroupA.lean", "dag/Definitions/Def_GroupA.json"],
+             "revision": "1" * 40, "descriptor": None, "goals": [{"path": gpath, "goal": g_stmt}]},
+            {"ok": True, "env": "env-1", "revision": "1" * 40, "items": [
+                {"path": gpath, "kind": "note", "status": "OK"},
+                {"path": "dag/Definitions/Def_GroupA.lean", "kind": "definition", "status": "OK", "props": {}},
+            ]},
+            "alice", "pull_request_target", env="env-1", revision="1" * 40,
+            base=dag, records=D.read_records(recs_dir),
+        )
+        self.assertEqual(dec1["conclusion"], "failure")
+        self.assertIn("R5:", dec1["comment"])
+
+        # 2. R5 rejects a tag-only `Def_Prim.lean` with empty `declared_primitives` in records & decide!
+        g_prim = {
+            "schema": "sigaba.goal.v2", "kind": "primitive", "title": "Tag only prim",
+            "roots": [], "definitions": ["definition:Prim"],
+            "objective": {"kind": "minimize_cost", "threshold": 100},
+            "policy": {"forbidden_routes": [], "intent": ""}, "parent": None,
+        }
+        gp2, gt2 = R.goal_note(g_prim)
+        d2_dir = self.tmp / "r22-prim"
+        (d2_dir / gp2).parent.mkdir(parents=True, exist_ok=True)
+        (d2_dir / gp2).write_text(gt2)
+        pre2 = DT.precheck(dag, [
+            {"filename": gp2, "status": "added", "type": "blob", "mode": "100644", "size": len(gt2.encode())},
+        ], d2_dir, "alice", permission="admin", records_dir=recs_dir)
+        self.assertFalse(pre2["ok"])
+        dec2 = DT.decide(
+            {"ok": True, "accepted": True, "automerge": True, "problems": [],
+             "added": [gp2], "revision": "2" * 40, "descriptor": None,
+             "goals": [{"path": gp2, "goal": g_prim}]},
+            {"ok": True, "env": "env-1", "revision": "2" * 40, "items": [
+                {"path": gp2, "kind": "note", "status": "OK"},
+            ]},
+            "alice", "pull_request_target", env="env-1", revision="2" * 40,
+            base=dag, records=D.read_records(recs_dir),
+        )
+        self.assertEqual(dec2["conclusion"], "failure")
+        self.assertIn("R5:", dec2["comment"])
+
+        # 3 & 9. Missing reported file AND unsafe/symlink report paths fail verification in `done()`;
+        # resumed branch with `files: []` still verifies prior branch additions against refreshed `main`!
+        ver_calls: list[set[str]] = []
+        def spy_r22_ver(base, new_dir, recs, out_dir):
+            present = {p.relative_to(new_dir).as_posix() for p in new_dir.rglob("*") if p.is_file()}
+            ver_calls.append(present)
+            return {"ok": True, "env": "env-1", "items": [
+                {"path": p, "kind": "definition", "status": "OK"} for p in sorted(present) if p.endswith(".lean")
+            ]}
+        gh_r22 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl = self._ctl("r22-done", gh=gh_r22, verifier=spy_r22_ver)
+        ctl.sync()
+        dd = ctl.next(minutes=30, provider="claude")
+        tid = dd["task"]
+        wt = Path(ctl.st.task(tid)["worktree"])
+        # Missing file -> downgraded to unresolved, PR remains draft!
+        (wt / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Missing.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": ["dag/Definitions/Def_Missing.lean"],
+            "falsification": "not_applicable",
+        }))
+        r_miss = ctl.done(tid)
+        self.assertTrue(r_miss["verification_failed"])
+        self.assertEqual(r_miss["outcome"], "unresolved")
+        self.assertTrue(gh_r22.view_pr(ctl.st.task(tid)["pr"])["isDraft"])
+
+        # Traversal & symlink paths -> rejected before staging!
+        outside = self.tmp / "secret.lean"
+        outside.write_text("secret\n")
+        (wt / "dag" / "Definitions" / "Def_Link.lean").symlink_to(outside)
+        ctl.next(minutes=30, provider="claude")
+        (wt / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Bad paths.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [],
+            "files": ["/etc/passwd", "dag/Definitions/../../secret.lean", "dag/Definitions/Def_Link.lean"],
+            "falsification": "not_applicable",
+        }))
+        r_unsafe = ctl.done(tid)
+        self.assertTrue(r_unsafe["verification_failed"])
+        self.assertEqual(r_unsafe["outcome"], "unresolved")
+        (wt / "dag" / "Definitions" / "Def_Link.lean").unlink()
+
+        # Resumed branch with prior committed addition and final `files: []` STILL runs verifier!
+        ctl.next(minutes=30, provider="claude")
+        (wt / "dag" / "Definitions" / "Def_Prior22.lean").write_text("def Prior22.x : Nat := 1\n")
+        (wt / "dag" / "Definitions" / "Def_Prior22.json").write_text(json.dumps({"name": "Prior22", "title": "P"}))
+        (wt / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "unresolved", "summary": "Step 1.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": ["dag/Definitions/Def_Prior22.lean"],
+            "falsification": "not_applicable",
+        }))
+        ctl.done(tid)
+        ver_calls.clear()
+        ctl.next(minutes=30, provider="claude")
+        (wt / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Step 2.", "established": [], "attempted": ["b"],
+            "blockers": [], "follow_ups": [], "files": [], "falsification": "not_applicable",
+        }))
+        r_empty = ctl.done(tid)
+        self.assertEqual(r_empty["outcome"], "done")
+        self.assertEqual(len(ver_calls), 1)
+        self.assertIn("dag/Definitions/Def_Prior22.lean", ver_calls[0])
+
+        # 7. Peer machine B's `wait_gate` sees ready PR from machine A!
+        ctl_peer = self._ctl("r22-peer", gh=gh_r22)
+        ctl_peer.sync()
+        pr_num = ctl.st.task(tid)["pr"]
+        gh_r22.prs[pr_num]["state"] = "MERGED"
+        wg = ctl_peer.wait_gate(timeout_minutes=1, poll_seconds=1)
+        self.assertEqual(wg["status"], "merged")
+        self.assertEqual(wg["pr"], pr_num)
+
+        # 4 & 5. Fresh invalidation resets P1 redesign timer (despite 13h-old initial P1 report)
+        # AND cancels obsolete parameter-specific P4 tasks!
+        gh_inv = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl_inv = self._ctl("r22-inv", gh=gh_inv)
+        ctl_inv.sync()
+        dp1 = ctl_inv.next(minutes=30, provider="claude")
+        wtp1 = Path(ctl_inv.st.task(dp1["task"])["worktree"])
+        (wtp1 / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "unresolved", "summary": "Early P1.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": [], "falsification": "not_applicable",
+        }))
+        ctl_inv.done(dp1["task"])
+        self.now += 13 * 3600
+        # First submission proved -> P4 queued on `(ToyA, p_id)`.
+        a_id, p_id = "a" * 64, "b" * 64
+        (self.seed / "dag" / "Definitions" / "Def_Sub22.lean").write_text("def Sub22.claim : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_Sub22.json").write_text(json.dumps({"name": "Sub22", "title": "S22"}))
+        (self.seed / "dag" / "Solutions" / "Sub22_claim").mkdir(parents=True, exist_ok=True)
+        (self.seed / "dag" / "Solutions" / "Sub22_claim" / "Sub_1.lean").write_text("theorem solution : Sub22.claim := trivial\n")
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "Sub22")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        recs_sub = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": ["9" * 64]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "5" * 64, "declared_assumptions": [a_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Sub22.lean", "name": "Sub22",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "props": {"Sub22.claim": "2" * 64},
+             "claims": [{"prop": "Sub22.claim", "claim_kind": "submission", "primitive_id": "9" * 64,
+                         "N": "1000", "premises": [{"assumption_id": a_id, "p_id": p_id, "k": "128"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/Sub22_claim/Sub_1.lean", "name": "Sub22.claim",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Sub22.claim", "proof_type": "prove", "uses": [],
+             "time": C.now_iso(self.now)},
+        ]
+        _push_records(self.bare, self.tmp, recs_sub)
+        ctl_inv.sync()
+        p4_param = [t for t in ctl_inv.st.tasks("state='planned'") if t["priority"] == 4 and t["target_params"] == p_id]
+        self.assertEqual(len(p4_param), 1)
+
+        # Breaking attack invalidates Sub22 -> P1 redesign MUST NOT stall, and obsolete param P4 MUST be cancelled!
+        (self.seed / "dag" / "Definitions" / "Def_Atk22.lean").write_text("def Atk22.c96 : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_Atk22.json").write_text(json.dumps({"name": "Atk22", "title": "A22"}))
+        (self.seed / "dag" / "Solutions" / "Atk22_c96").mkdir(parents=True, exist_ok=True)
+        (self.seed / "dag" / "Solutions" / "Atk22_c96" / "Sub_1.lean").write_text("theorem solution : Atk22.c96 := trivial\n")
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "Atk22")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        recs_sub.extend([
+            {"kind": "definition", "path": "dag/Definitions/Def_Atk22.lean", "name": "Atk22",
+             "env": "env-1", "status": "OK", "id": "3" * 64, "props": {"Atk22.c96": "4" * 64},
+             "claims": [{"prop": "Atk22.c96", "claim_kind": "attack",
+                         "assumption_id": a_id, "p_id": p_id, "c": "96"}]},
+            {"kind": "solution", "path": "dag/Solutions/Atk22_c96/Sub_1.lean", "name": "Atk22.c96",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Atk22.c96", "proof_type": "prove", "uses": [],
+             "time": C.now_iso(self.now)},
+        ])
+        _push_records(self.bare, self.tmp, recs_sub)
+        s_inv = ctl_inv.sync()
+        self.assertFalse(any(":p1" in s for s in s_inv["stalled"]), s_inv)
+        p1_redesign = [t for t in ctl_inv.st.tasks("state='planned'") if t["priority"] == 1]
+        self.assertEqual(len(p1_redesign), 1)
+        self.assertEqual(ctl_inv.st.task(p4_param[0]["task_id"])["state"], "cancelled")
+
+        # 6. Active improving open attack suppresses P4 on an assumption goal!
+        g_assump = {
+            "schema": "sigaba.goal.v2", "kind": "assumption", "title": "Attack ToyA",
+            "roots": [], "definitions": ["definition:ToyA"], "params": p_id,
+            "objective": {"kind": "lower_strength", "threshold": 64},
+            "policy": {"forbidden_routes": [], "intent": ""}, "parent": None,
+        }
+        agp, agt = R.goal_note(g_assump)
+        (self.seed / agp).write_text(agt)
+        (self.seed / "dag" / "Definitions" / "Def_OpenAtk80.lean").write_text("def OpenAtk80.c80 : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_OpenAtk80.json").write_text(json.dumps({"name": "OpenAtk80", "title": "O80"}))
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "open attack 80")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        recs_sub.append({
+            "kind": "definition", "path": "dag/Definitions/Def_OpenAtk80.lean", "name": "OpenAtk80",
+            "env": "env-1", "status": "OK", "id": "6" * 64, "props": {"OpenAtk80.c80": "7" * 64},
+            "claims": [{"prop": "OpenAtk80.c80", "claim_kind": "attack",
+                        "assumption_id": a_id, "p_id": p_id, "c": "80"}],
+        })
+        _push_records(self.bare, self.tmp, recs_sub)
+        ctl_inv.sync()
+        afp = R.goal_fingerprint(g_assump)
+        self.assertEqual(
+            [t for t in ctl_inv.st.tasks("goal=? AND priority=4 AND state='planned'", afp)], []
+        )
+        self.assertEqual(
+            len([t for t in ctl_inv.st.tasks("goal=? AND priority=3 AND state='planned'", afp)]), 1
+        )
+
+        # 8. Installed hooks properly quote paths with spaces!
+        sp_home = self.tmp / "sigaba home"
+        ctl_sp = C.Controller(home=sp_home / ".sigaba", repo="org/dag", gh=gh_r22,
+                              clock=lambda: self.now, remote_url=lambda r: str(self.bare))
+        fake_u = self.tmp / "u-space"
+        (fake_u / ".claude").mkdir(parents=True)
+        old_h = os.environ.get("HOME")
+        try:
+            os.environ["HOME"] = str(fake_u)
+            H.install_hooks(ctl_sp, "claude")
+        finally:
+            if old_h is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = old_h
+        cfg = json.loads((fake_u / ".claude" / "settings.json").read_text())
+        hook_cmd = cfg["hooks"]["PreToolUse"][-1]["hooks"][0]["command"]
+        toks = shlex.split(hook_cmd)
+        self.assertIn(str(sp_home / ".sigaba"), toks)
+
+        # 10. Multiline `def GroupA.value : Prop\n  := True` is found by `DagSource.theorem`!
+        (self.seed / "dag" / "Definitions" / "Def_MultiProp.lean").write_text(
+            "def MultiProp.val1 : Prop\n  := True\n\ndef MultiProp.val2\n  : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_MultiProp.json").write_text(
+            json.dumps({"name": "MultiProp", "title": "MP"})
+        )
+        src = SN.DagSource(self.seed)
+        self.assertIsNotNone(src.theorem("MultiProp.val1"))
+        self.assertIsNotNone(src.theorem("MultiProp.val2"))
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 

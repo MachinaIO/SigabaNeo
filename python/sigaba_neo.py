@@ -165,10 +165,16 @@ class DagSource:
         ns_re = re.compile(r"^\s*namespace\s+([A-Za-z_][\w.']*)\s*$")
         sec_re = re.compile(r"^\s*section(?:\s+([A-Za-z_][\w.']*))?\s*$")
         end_re = re.compile(r"^\s*end(?:\s+([A-Za-z_][\w.']*))?\s*$")
-        def_re = re.compile(r"^\s*(?:(?:private|protected|noncomputable)\s+)*def\s+(\S+)\s*:\s*Prop\s*:=(.*)$")
+        def_re = re.compile(
+            r"^\s*(?:(?:private|protected|noncomputable)\s+)*def\s+([A-Za-z_][\w.']*)\s*:\s*Prop(?:\s*:=(.*)|\s*(?:--.*)?$)"
+        )
+        def_head_re = re.compile(
+            r"^\s*(?:(?:private|protected|noncomputable)\s+)*def\s+([A-Za-z_][\w.']*)\s*(?:--.*)?$"
+        )
         for n in self.dag.by_kind("definition"):
             scopes: list[tuple[str, list[str]]] = []
-            for line in n.text.splitlines():
+            lines = n.text.splitlines()
+            for idx, line in enumerate(lines):
                 if m := ns_re.match(line):
                     scopes.append(("namespace", m.group(1).split(".")))
                 elif m := sec_re.match(line):
@@ -190,16 +196,36 @@ class DagSource:
                                 break
                     elif scopes:
                         scopes.pop()
-                elif m := def_re.match(line):
-                    raw = m.group(1)
-                    ns_parts = [p for kind, ps in scopes if kind == "namespace" for p in ps]
-                    if raw.startswith("_root_."):
-                        full = raw.removeprefix("_root_.")
-                    elif ns_parts:
-                        full = ".".join(ns_parts) + "." + raw
-                    else:
-                        full = raw
-                    out[full] = (n, line.strip())
+                else:
+                    raw = None
+                    stmt_line = line.strip()
+                    if m := def_re.match(line):
+                        raw = m.group(1)
+                        if m.group(2) is None:
+                            for nxt in lines[idx + 1:]:
+                                s = nxt.strip()
+                                if not s or s.startswith("--"):
+                                    continue
+                                stmt_line = f"{stmt_line} {s}"
+                                break
+                    elif hm := def_head_re.match(line):
+                        for nxt in lines[idx + 1:]:
+                            s = nxt.strip()
+                            if not s or s.startswith("--"):
+                                continue
+                            if re.match(r"^:\s*Prop(?:\s*:=|\s|$)", s):
+                                raw = hm.group(1)
+                                stmt_line = f"{stmt_line} {s}"
+                            break
+                    if raw is not None:
+                        ns_parts = [p for kind, ps in scopes if kind == "namespace" for p in ps]
+                        if raw.startswith("_root_."):
+                            full = raw.removeprefix("_root_.")
+                        elif ns_parts:
+                            full = ".".join(ns_parts) + "." + raw
+                        else:
+                            full = raw
+                        out[full] = (n, stmt_line)
         return out
 
     def row(self, node: D.Node, prop_name: str | None = None, stmt: str | None = None) -> dict:
