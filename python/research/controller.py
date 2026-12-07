@@ -911,7 +911,13 @@ class Controller:
                     "task_id=? AND state IN ('pending','spawning','running','reported','expired')",
                     t["task_id"],
                 ):
-                    self.st.update_dispatch(d["dispatch_id"], state="done", ended=now)
+                    if d.get("worker_id"):
+                        # Keep expired binding until Stop so H4 continues to deny tool calls,
+                        # while setting grace_until=now frees capacity immediately.
+                        self.st.update_dispatch(d["dispatch_id"], state="expired",
+                                                deadline=now, grace_until=now)
+                    else:
+                        self.st.update_dispatch(d["dispatch_id"], state="done", ended=now)
                 settled_count += 1
             elif p["state"] == "OPEN" and t["state"] == "ready" and not p.get("isDraft"):
                 gate_reason = self._fresh_gate_rejection(t["pr"], p)
@@ -1468,13 +1474,16 @@ class Controller:
                 domain = p.get("domain")
                 if domain not in ("design", "cryptanalysis"):
                     raise ProtocolError(f"invalid domain `{domain}`")
-                # Validate target against Cone(G) (for pending goals, also allow targets introduced in that PR).
+                # Validate target against Cone(G) (for pending goals, allow anchored definitions
+                # newly introduced in that PR, but never arbitrary unrelated declarations).
                 backup_props = D.scope_backup_props(dag, gfp, [p])
                 cone = D.goal_cone(dag, st, goal_obj, h_eff, backup_props=backup_props)
                 valid_targets = set(cone["anchors"]) | {f"prop:{x}" for x in cone["props"]} | set(cone["assumptions"])
                 pending_added = set(pinfo.get("added_targets") or ()) if pinfo is not None else set()
-                if pinfo is not None:
-                    valid_targets |= pending_added
+                if pinfo is not None and goal_obj.get("kind") in ("primitive", "assumption"):
+                    for dref in goal_obj.get("definitions") or []:
+                        if dref in pending_added:
+                            valid_targets.add(dref)
                 if target not in valid_targets:
                     raise ProtocolError(f"target `{target}` is not in Cone(G)")
                 # Verify `prop:` target actually exists on main or in the pending goal PR.
@@ -1893,7 +1902,19 @@ class Controller:
                 errs = ["verification failed"]
             report = dict(report)
             report["outcome"] = "unresolved"
-            report["blockers"] = list(report.get("blockers") or []) + errs
+            combined_blockers = [str(b)[:500] for b in (list(report.get("blockers") or []) + errs)]
+            report["blockers"] = combined_blockers[:50]
+            if R.validate("report", report):
+                report = {
+                    "outcome": "unresolved",
+                    "summary": str(report.get("summary") or "Verification failed")[:2000],
+                    "established": list(report.get("established") or [])[:50],
+                    "attempted": [str(a)[:200] for a in list(report.get("attempted") or [])[:20]],
+                    "blockers": [str(b)[:200] for b in combined_blockers[:20]],
+                    "follow_ups": [],
+                    "files": [],
+                    "falsification": report.get("falsification", "skipped"),
+                }
         if verified_bytes:
             self._commit_snapshot(gw, wt, verified_bytes, f"Verified files for task {tid[:8]}")
             remote, _ = self.ensure_push_remote()
@@ -2124,8 +2145,12 @@ class Controller:
         for attempt in range(2):
             pr = self.gh.view_pr(pr_number)
             head_oid = pr.get("headRefOid")
-            rev_tag = head_oid[:12] if isinstance(head_oid, str) and head_oid else "head"
+            is_pinned = isinstance(head_oid, str) and len(head_oid) >= 12
+            rev_tag = head_oid[:12] if is_pinned else "head"
             dest = deps_root / f"pr-{pr_number}-{rev_tag}"
+            if is_pinned and dest.is_dir():
+                existing = sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file())
+                return {"pr": pr_number, "head": head_oid, "dir": str(dest), "files": existing}
             tmp_dest = deps_root / f".tmp-pr-{pr_number}-{R.new_uuid()[:8]}"
             tmp_dest.mkdir(parents=True, exist_ok=True)
             try:
@@ -2143,8 +2168,12 @@ class Controller:
                     if attempt == 0:
                         continue
                     raise RemoteError(f"PR #{pr_number} head moved during fetch")
-                shutil.rmtree(dest, ignore_errors=True)
-                tmp_dest.rename(dest)
+                try:
+                    tmp_dest.rename(dest)
+                except OSError:
+                    shutil.rmtree(tmp_dest, ignore_errors=True)
+                    if not dest.is_dir():
+                        raise
                 return {"pr": pr_number, "head": head_oid, "dir": str(dest), "files": fetched}
             except Exception:
                 shutil.rmtree(tmp_dest, ignore_errors=True)

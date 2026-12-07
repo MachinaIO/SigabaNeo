@@ -1047,9 +1047,9 @@ def _theorem_to_v2_prop(stmt: str) -> str:
     return f"def {tname} : Prop := {rhs}"
 
 
-def _solution_to_v2(sol_body: str, sol_ty: str) -> str:
+def _solution_to_v2(sol_body: str, sol_ty: str, hyp_props: list[str] | None = None) -> str:
     """Rewrite a legacy `theorem solution (binders) : T := rhs` to `theorem solution : <sol_ty> := ...`,
-    turning explicit binders into `fun <binders> =>` introductions."""
+    turning explicit binders and sketch hypothesis references into `fun ... =>` introductions."""
     m = re.search(r"(?m)^(\s*theorem\s+solution\b)", sol_body)
     if not m:
         return sol_body
@@ -1073,8 +1073,15 @@ def _solution_to_v2(sol_body: str, sol_ty: str) -> str:
     if colon < 0 or assign < 0:
         return sol_body
     binders = sol_body[pos:colon].strip()
-    head = f"theorem solution : {sol_ty} := fun {binders} =>" if binders else f"theorem solution : {sol_ty} :="
-    return sol_body[:m.start()] + head + sol_body[assign + 2:]
+    rhs = sol_body[assign + 2:]
+    hyp_binders: list[str] = []
+    for idx, hp in enumerate(hyp_props or []):
+        hvar = f"_h{idx}"
+        hyp_binders.append(f"({hvar} : {hp})")
+        rhs = re.sub(rf"(?<![A-Za-z0-9_.']){re.escape(hp)}(?![A-Za-z0-9_.'])", hvar, rhs)
+    all_binders = " ".join(b for b in (*hyp_binders, binders) if b)
+    head = f"theorem solution : {sol_ty} := fun {all_binders} =>" if all_binders else f"theorem solution : {sol_ty} :="
+    return sol_body[:m.start()] + head + rhs
 
 
 def import_server(data_dir: Path, out: Path) -> dict:
@@ -1084,6 +1091,7 @@ def import_server(data_dir: Path, out: Path) -> dict:
     db = sqlite3.connect(data_dir / "platform.sqlite")
     db.row_factory = sqlite3.Row
     counts = {"definition": 0, "theorem": 0, "solution": 0}
+    written_defs: set[str] = set()
     for d in db.execute("SELECT * FROM definitions WHERE deprecated_at IS NULL"):
         meta = {"name": d["name"], "title": d["title"] or d["name"]}
         if d["nl"]:
@@ -1093,11 +1101,35 @@ def import_server(data_dir: Path, out: Path) -> dict:
         if json.loads(d["tags"] or "[]"):
             meta["tags"] = [t for t in json.loads(d["tags"]) if re.fullmatch(r"[a-z0-9][a-z0-9-]*", t)]
         write_node(out, f"dag/Definitions/Def_{d['name']}.lean", d["code"], meta)
+        written_defs.add(d["name"])
         counts["definition"] += 1
+    thm_rows = list(db.execute("SELECT * FROM theorems WHERE deprecated_at IS NULL"))
     thms = {}
-    for t in db.execute("SELECT * FROM theorems WHERE deprecated_at IS NULL"):
+    slug_to_def: dict[str, str] = {}
+    slug_to_prop: dict[str, str] = {}
+    for t in thm_rows:
         thms[t["id"]] = t
         def_name = t["slug"]
+        if def_name in written_defs:
+            cand = f"Prop_{t['slug']}"
+            k = 2
+            while cand in written_defs:
+                cand = f"Prop_{t['slug']}_{k}"
+                k += 1
+            def_name = cand
+        written_defs.add(def_name)
+        slug_to_def[t["slug"]] = def_name
+        slug_to_prop[t["slug"]] = t["name"]
+
+    def _rewrite_thm_imports(text: str) -> str:
+        return re.sub(
+            r"\bimport\s+Theorems\.Thm_([A-Za-z0-9_]+)\b",
+            lambda mm: f"import Definitions.Def_{slug_to_def.get(mm.group(1), mm.group(1))}",
+            text,
+        )
+
+    for t in thm_rows:
+        def_name = slug_to_def[t["slug"]]
         meta = {"name": def_name, "title": t["title"] or t["name"]}
         if t["nl"]:
             meta["description"] = t["nl"]
@@ -1106,7 +1138,7 @@ def import_server(data_dir: Path, out: Path) -> dict:
         tags = [x for x in json.loads(t["tags"] or "[]") if re.fullmatch(r"[a-z0-9][a-z0-9-]*", x)]
         if tags:
             meta["tags"] = tags
-        pre = re.sub(r"\bimport\s+Theorems\.Thm_", "import Definitions.Def_", (t["preamble"] or "").rstrip())
+        pre = _rewrite_thm_imports((t["preamble"] or "").rstrip())
         prop_stmt = _theorem_to_v2_prop(t["statement"].strip())
         text = (pre + "\n\n" if pre else "") + prop_stmt + "\n"
         write_node(out, f"dag/Definitions/Def_{def_name}.lean", text, meta)
@@ -1118,15 +1150,28 @@ def import_server(data_dir: Path, out: Path) -> dict:
             continue
         sid = s["id"].replace("-", "")[:16]
         pt = s["proof_type"] or "prove"
-        sol_ty = f"¬ {t['name']}" if pt == "disprove" else t["name"]
+        dep_slugs = [
+            mm.group(1) for mm in re.finditer(r"\bimport\s+Theorems\.Thm_([A-Za-z0-9_]+)\b", s["content"])
+            if mm.group(1) != t["slug"] and mm.group(1) in slug_to_prop
+        ]
+        dep_props = list(dict.fromkeys(slug_to_prop[ds] for ds in dep_slugs))
+        if pt == "disprove":
+            sol_ty = f"¬ {t['name']}"
+            hyp_props = []
+        elif dep_props:
+            sol_ty = " → ".join([*dep_props, t["name"]])
+            hyp_props = dep_props
+        else:
+            sol_ty = t["name"]
+            hyp_props = []
         meta = {"prop": t["name"], "proof_type": pt}
         if s["explanation"]:
             meta["explanation"] = s["explanation"]
-        imp_line = f"import Definitions.Def_{t['slug']}"
-        sol_body = re.sub(r"\bimport\s+Theorems\.Thm_", "import Definitions.Def_", s["content"])
+        imp_line = f"import Definitions.Def_{slug_to_def[t['slug']]}"
+        sol_body = _rewrite_thm_imports(s["content"])
         if imp_line not in sol_body:
             sol_body = f"{imp_line}\n{sol_body}"
-        sol_body = _solution_to_v2(sol_body, sol_ty)
+        sol_body = _solution_to_v2(sol_body, sol_ty, hyp_props=hyp_props)
         write_node(out, f"dag/Solutions/{t['slug']}/Sub_{sid}.lean", sol_body, meta)
         counts["solution"] += 1
     claims = {}
@@ -1229,10 +1274,11 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
                 counts["skipped"] += 1
                 return False
             stmt_body = _theorem_to_v2_prop(split[1])
+            pre_v2 = re.sub(r"\bimport\s+Theorems\.Thm_", "import Definitions.Def_", split[0].rstrip())
             meta = {"name": def_name, "title": (item.header.get("title") or item.name)[:200],
                     "source": src(path)}
             write_node(out, f"dag/Definitions/Def_{def_name}.lean",
-                       split[0].rstrip() + "\n\n" + stmt_body.rstrip() + "\n", meta)
+                       (pre_v2 + "\n\n" if pre_v2 else "") + stmt_body.rstrip() + "\n", meta)
         written.add(path)
         counts[item.kind] += 1
         budget[0] -= 1
@@ -1261,7 +1307,9 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
         imp_line = f"import Definitions.Def_{s}"
         pt = item.header.get("proof_type", "prove")
         sol_ty = f"¬ {item.name}" if pt == "disprove" else item.name
-        sol_body = item.body if imp_line in item.body else f"{imp_line}\n{item.body}"
+        sol_body = re.sub(r"\bimport\s+Theorems\.Thm_", "import Definitions.Def_", item.body)
+        if imp_line not in sol_body:
+            sol_body = f"{imp_line}\n{sol_body}"
         sol_body = _solution_to_v2(sol_body, sol_ty)
         write_node(out, f"dag/Solutions/{s}/Sub_{sid}.lean", sol_body,
                    {"prop": item.name, "proof_type": pt,

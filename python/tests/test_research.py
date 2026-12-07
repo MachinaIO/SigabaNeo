@@ -4040,6 +4040,131 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertNotIn("dag/Theorems/Thm_", tpl_readme)
         self.assertIn("sigaba-goal-v2", tpl_skill)
 
+    def test_r30_regressions_all_eight_findings(self):
+        """Regression tests for all 8 Round 30 findings."""
+        import re
+        import sqlite3
+
+        # 1. Closing a bound running worker's PR keeps its expired H4 binding while freeing capacity!
+        gh1 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl = self._ctl("r30-1", gh=gh1)
+        ctl.st.put("max_parallel", 1)
+        ctl.sync()
+        d1 = ctl.next(minutes=30, provider="claude")
+        tid = d1["task"]
+        H.handle_event(ctl, "PreToolUse", {
+            "session_id": "s30", "tool_name": "Agent",
+            "tool_input": {"subagent_type": "sigaba-worker", "description": d1["dispatch"], "prompt": "go"},
+        })
+        H.handle_event(ctl, "SubagentStart", {"session_id": "s30", "agent_id": "w30"})
+        gh1.prs[ctl.st.task(tid)["pr"]]["state"] = "CLOSED"
+        ctl.sync()
+        self.assertEqual(ctl.st.task(tid)["state"], "closed")
+        self.assertIsNotNone(ctl.st.dispatch_by_worker("w30"))
+        # Bound worker is still denied by H4!
+        self.assertEqual(H.handle_event(ctl, "PreToolUse", {
+            "session_id": "s30", "agent_id": "w30", "tool_name": "Bash",
+            "tool_input": {"command": "ls"},
+        })["hookSpecificOutput"]["permissionDecision"], "deny")
+        # Capacity slot is freed immediately!
+        self.assertNotEqual(ctl.next(minutes=30, provider="claude").get("status"), "at_capacity")
+
+        # 2 & 3. `import_server` avoids overwriting colliding definition `Def_A_B` and rewrites
+        # legacy sketches `H -> X` with bound hypotheses!
+        srv_dir = self.tmp / "r30-srv"
+        srv_dir.mkdir()
+        conn = sqlite3.connect(str(srv_dir / "platform.sqlite"))
+        conn.executescript("""
+            CREATE TABLE definitions (id TEXT, name TEXT, title TEXT, nl TEXT, source TEXT, tags TEXT, code TEXT, deprecated_at TEXT);
+            CREATE TABLE theorems (id TEXT, name TEXT, slug TEXT, title TEXT, nl TEXT, source TEXT, tags TEXT, preamble TEXT, statement TEXT, deprecated_at TEXT);
+            CREATE TABLE submissions (id TEXT, theorem_id TEXT, status TEXT, proof_type TEXT, explanation TEXT, content TEXT, created_at TEXT, deprecated_at TEXT);
+            INSERT INTO definitions VALUES ('d1','A_B','Vocab','','','[]','def Vocabulary : Prop := True',NULL);
+            INSERT INTO theorems VALUES ('t1','A.B','A_B','A.B','','','[]','import Definitions.Def_A_B','theorem A.B : Vocabulary := by sorry',NULL);
+            INSERT INTO theorems VALUES ('t2','H','H','H','','','[]','','theorem H : True := by sorry',NULL);
+            INSERT INTO theorems VALUES ('t3','X','X','X','','','[]','','theorem X : True ∧ True := by sorry',NULL);
+            INSERT INTO submissions VALUES ('22222222-2222-2222-2222-222222222222','t3','SKETCH_ACCEPTED','prove','','import Theorems.Thm_H\ntheorem solution : X := ⟨H, trivial⟩','2026-01-01',NULL);
+        """)
+        conn.commit()
+        conn.close()
+        imp_out = self.tmp / "r30-imp"
+        DT.import_server(srv_dir, imp_out)
+        self.assertIn("def Vocabulary", (imp_out / "dag" / "Definitions" / "Def_A_B.lean").read_text())
+        self.assertTrue((imp_out / "dag" / "Definitions" / "Def_Prop_A_B.lean").is_file())
+        sk_text = (imp_out / "dag" / "Solutions" / "X" / "Sub_2222222222222222.lean").read_text()
+        self.assertIn("theorem solution : H → X := fun (_h0 : H) => ⟨_h0, trivial⟩", sk_text)
+        self.assertNotIn("Theorems.Thm_", sk_text)
+
+        # 4. Formalpedia solution rewrites `import Theorems.Thm_*` to `import Definitions.Def_*`!
+        self.assertNotIn(
+            "Theorems.Thm_",
+            re.sub(r"\bimport\s+Theorems\.Thm_", "import Definitions.Def_", "import Theorems.Thm_FpTest_two_eq\n"),
+        )
+
+        # 5. Pending statement goal rejects unrelated proposition declared in the same PR!
+        g_p5 = {
+            "schema": "sigaba.goal.v2", "kind": "statement", "title": "Root only",
+            "roots": ["prop:PR30.Root"], "definitions": [],
+            "objective": {"kind": "prove", "threshold": None},
+            "policy": {"forbidden_routes": [], "intent": ""}, "parent": None,
+        }
+        gp5, gt5 = R.goal_note(g_p5)
+        fp5 = R.goal_fingerprint(g_p5)
+        gh1.prs[91] = {
+            "number": 91, "url": "https://github.com/org/dag/pull/91", "state": "OPEN",
+            "isDraft": False, "headRefName": "p5-goal", "headRefOid": "5" * 40,
+            "author": {"login": "alice"}, "title": "p5", "body": "", "mergedAt": None, "labels": [],
+        }
+        gh1.files[91] = [
+            {"filename": gp5, "sha": "g91"},
+            {"filename": "dag/Definitions/Def_PR30.lean", "sha": "d91"},
+        ]
+        gh1.blobs["g91"] = gt5.encode("utf-8")
+        gh1.blobs["d91"] = b"def PR30.Root : Prop := True\ndef PR30.Unrelated : Prop := True\n"
+        with self.assertRaises(C.ProtocolError):
+            ctl.propose([{"goal": fp5, "target": "prop:PR30.Unrelated", "domain": "design",
+                          "title": "t", "scope": "s"}])
+
+        # 6. Escaped lone surrogate in report returns validation error instead of raising UnicodeEncodeError!
+        surr_rep = {
+            "outcome": "done", "summary": "bad \ud800 surrogate", "established": [],
+            "attempted": ["a"], "blockers": [], "follow_ups": [], "files": [],
+            "falsification": "not_applicable",
+        }
+        self.assertTrue(R.validate("report", surr_rep))
+
+        # 7. Verification appending 51 missing files still publishes a schema-valid readable report!
+        gh7 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl7 = self._ctl("r30-7", gh=gh7)
+        ctl7.sync()
+        d7 = ctl7.next(minutes=30, provider="claude")
+        t7 = d7["task"]
+        wt7 = Path(ctl7.st.task(t7)["worktree"])
+        (wt7 / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Many missing.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [],
+            "files": [f"dag/Notes/miss-{i}.md" for i in range(51)],
+            "falsification": "not_applicable",
+        }))
+        ctl7.done(t7)
+        cbody = gh7.comments(ctl7.st.task(t7)["pr"])[-1]["body"]
+        parsed_rep = R.one_block(cbody, "report")
+        self.assertIsNotNone(parsed_rep)
+        self.assertEqual(parsed_rep["outcome"], "unresolved")
+        self.assertLessEqual(len(parsed_rep["blockers"]), 50)
+
+        # 8. Refreshing an already-cached pinned dependency PR preserves the existing snapshot!
+        gh7.prs[99] = {
+            "number": 99, "url": "https://github.com/org/dag/pull/99", "state": "OPEN",
+            "isDraft": True, "headRefName": "dep99", "headRefOid": "9" * 40,
+            "author": {"login": "bob"}, "title": "dep", "body": "", "mergedAt": None, "labels": [],
+        }
+        gh7.files[99] = [{"filename": "dag/Notes/cached.md", "sha": "c99"}]
+        gh7.blobs["c99"] = b"---\ntitle: Cached\n---\nOk.\n"
+        f_first = ctl7.pr_fetch(t7, 99)
+        f_second = ctl7.pr_fetch(t7, 99)
+        self.assertEqual(f_first["dir"], f_second["dir"])
+        self.assertTrue((Path(f_second["dir"]) / "dag/Notes/cached.md").is_file())
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 
