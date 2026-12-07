@@ -704,10 +704,13 @@ def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
                         h0_v = int(prem["H0"])
                         if key_ap not in init_h0 or h0_v < init_h0[key_ap]:
                             init_h0[key_ap] = h0_v
+    existing_sols = {n.path for n in dag.by_kind("solution")}
     valid: dict[str, dict] = {}
     stale: list[str] = []
     for r in recs:
         if r.get("kind") != "solution" or r.get("status") not in ACCEPTED:
+            continue
+        if r["path"] not in existing_sols:
             continue
         mismatch = [m for m, h in (r.get("std") or {}).items() if release.get(m) != h]
         if mismatch:

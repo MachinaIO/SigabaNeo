@@ -96,6 +96,23 @@ def _push_records(bare: Path, tmp: Path, recs: list[dict]) -> None:
     _git(d, "add", "env-1.jsonl")
     _git(d, "commit", "-m", "update records")
     _git(d, "push", "origin", "records")
+    sol_paths = [r["path"] for r in recs if r.get("kind") == "solution" and r.get("path")]
+    if sol_paths:
+        dm = tmp / f"main-sols-{len(recs)}-{abs(hash(str(recs))) % 10000}"
+        _git(tmp, "clone", "-b", "main", str(bare), str(dm))
+        _git(dm, "config", "user.email", "test@example.com")
+        _git(dm, "config", "user.name", "Test")
+        added = False
+        for sp in sol_paths:
+            fp = dm / sp
+            if not fp.exists():
+                fp.parent.mkdir(parents=True, exist_ok=True)
+                fp.write_text("theorem solution : True := trivial\n")
+                added = True
+        if added:
+            _git(dm, "add", ".")
+            _git(dm, "commit", "-m", "add solution files for records")
+            _git(dm, "push", "origin", "main")
 
 
 class ResearchV2Test(unittest.TestCase):
@@ -164,6 +181,9 @@ class ResearchV2Test(unittest.TestCase):
         self.assertTrue(pre_ok["ok"], pre_ok["problems"])
 
         # R2 + R3: records have an active proven attack at H_eff = 96.
+        (self.seed / "dag" / "Solutions" / "ToyA_atk96").mkdir(parents=True, exist_ok=True)
+        (self.seed / "dag" / "Solutions" / "ToyA_atk96" / "Sub_1.lean").write_text("theorem solution : True := trivial\n")
+        dag = D.Dag(self.seed)
         a_id, p_id = "a" * 64, "b" * 64
         recs = {"env-1": [
             {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",

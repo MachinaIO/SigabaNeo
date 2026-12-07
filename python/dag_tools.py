@@ -1078,11 +1078,11 @@ def _solution_to_v2(sol_body: str, sol_ty: str, hyp_props: list[str] | None = No
     for idx, hp in enumerate(hyp_props or []):
         hvar = f"_h{idx}"
         hyp_binders.append(f"({hvar} : {hp})")
-        rhs = re.sub(rf"(?<![A-Za-z0-9_.']){re.escape(hp)}(?![A-Za-z0-9_.'])", hvar, rhs)
+        rhs = re.sub(rf"(?<![A-Za-z0-9_.']){re.escape(hp)}(?![A-Za-z0-9_'])", hvar, rhs)
         if "." in hp:
             ns_part, short_part = hp.rsplit(".", 1)
             if re.search(rf"(?m)^\s*(?:open|namespace)\s+[^\n]*\b{re.escape(ns_part)}\b", sol_body):
-                rhs = re.sub(rf"(?<![A-Za-z0-9_.']){re.escape(short_part)}(?![A-Za-z0-9_.'])", hvar, rhs)
+                rhs = re.sub(rf"(?<![A-Za-z0-9_.']){re.escape(short_part)}(?![A-Za-z0-9_'])", hvar, rhs)
     all_binders = " ".join(b for b in (*hyp_binders, binders) if b)
     head = f"theorem solution : {sol_ty} := fun {all_binders} =>" if all_binders else f"theorem solution : {sol_ty} :="
     return sol_body[:m.start()] + head + rhs
@@ -1174,7 +1174,7 @@ def import_server(data_dir: Path, out: Path) -> dict:
                 ]
                 hyp_props = list(dict.fromkeys(
                     slug_to_prop[ds] for ds in dep_slugs
-                    if re.search(rf"(?<![A-Za-z0-9_.']){re.escape(slug_to_prop[ds])}(?![A-Za-z0-9_.'])", proof_rhs)
+                    if re.search(rf"(?<![A-Za-z0-9_.']){re.escape(slug_to_prop[ds])}(?![A-Za-z0-9_'])", proof_rhs)
                 ))
             sol_ty = " → ".join([*hyp_props, t["name"]]) if hyp_props else t["name"]
         else:
@@ -1348,23 +1348,38 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
         if "/Solutions/" in path or (pattern and not pattern.search(path)):
             continue
         add(path, budget)
-    synced = existing_thm_slugs | {
+    newly_written_thm_slugs = {
         D.slug(formalpedia.parse(p, mirror.read(files[p])).name)
         for p in written if "/Theorems/" in p
     }
+    synced = existing_thm_slugs | newly_written_thm_slugs
+    if pattern:
+        matched_existing_thm_slugs = {
+            re.sub(r"^Thm_|\.lean$", "", p.rsplit("/", 1)[1])
+            for p in files
+            if "/Theorems/" in p and pattern.search(p)
+        } & existing_thm_slugs
+        selected_thm_slugs = newly_written_thm_slugs | matched_existing_thm_slugs
+    else:
+        selected_thm_slugs = synced
     for path in sorted(files):
         if "/Solutions/" not in path:
             continue
-        if src(path) in have_sources or f"formalpedia:{env}:{path}" in have_source_paths:
+        if src(path) in have_sources:
             continue
         stem = path.rsplit("/", 1)[1][len("Sol_"):-len(".lean")]
         s = stem if stem in synced else re.sub(r"_\d+$", "", stem)
         if s not in synced:
             continue
+        if pattern and s not in selected_thm_slugs and not pattern.search(path):
+            continue
+        sid = files[path][:16]
+        sol_rel = f"dag/Solutions/{s}/Sub_{sid}.lean"
+        if (dag.root / sol_rel).exists() or (out / sol_rel).exists():
+            continue
         item = formalpedia.parse(path, mirror.read(files[path]))
         if item.header.get("status") not in ("ACCEPTED", "SKETCH_ACCEPTED"):
             continue
-        sid = files[path][:16]
         def_mod = thm_slug_to_def.get(s, s)
         imp_line = f"import Definitions.Def_{def_mod}"
         pt = item.header.get("proof_type", "prove")
@@ -1395,11 +1410,11 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
                 ]
                 for ds in dep_slugs:
                     hp = thm_slug_to_prop[ds]
-                    used = bool(re.search(rf"(?<![A-Za-z0-9_.']){re.escape(hp)}(?![A-Za-z0-9_.'])", proof_rhs))
+                    used = bool(re.search(rf"(?<![A-Za-z0-9_.']){re.escape(hp)}(?![A-Za-z0-9_'])", proof_rhs))
                     if not used and "." in hp:
                         ns_part, short_part = hp.rsplit(".", 1)
                         if re.search(rf"(?m)^\s*(?:open|namespace)\s+[^\n]*\b{re.escape(ns_part)}\b", item.body):
-                            used = bool(re.search(rf"(?<![A-Za-z0-9_.']){re.escape(short_part)}(?![A-Za-z0-9_.'])", proof_rhs))
+                            used = bool(re.search(rf"(?<![A-Za-z0-9_.']){re.escape(short_part)}(?![A-Za-z0-9_'])", proof_rhs))
                     if used and hp not in hyp_props:
                         hyp_props.append(hp)
             sol_ty = " → ".join([*hyp_props, item.name]) if hyp_props else item.name

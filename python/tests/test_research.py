@@ -96,6 +96,24 @@ def _push_records(bare: Path, tmp: Path, recs: list[dict], tag: str = "") -> Non
     _git(d, "add", "env-1.jsonl")
     _git(d, "commit", "-m", "update records")
     _git(d, "push", "origin", "records")
+    # In a real DAG, accepted solution records correspond to solution files merged on `main`.
+    sol_paths = [r["path"] for r in recs if r.get("kind") == "solution" and r.get("path")]
+    if sol_paths:
+        dm = tmp / f"main-sols-{len(recs)}-{tag}-{abs(hash(str(recs))) % 10000}"
+        _git(tmp, "clone", "-b", "main", str(bare), str(dm))
+        _git(dm, "config", "user.email", "test@example.com")
+        _git(dm, "config", "user.name", "Test")
+        added = False
+        for sp in sol_paths:
+            fp = dm / sp
+            if not fp.exists():
+                fp.parent.mkdir(parents=True, exist_ok=True)
+                fp.write_text("theorem solution : True := trivial\n")
+                added = True
+        if added:
+            _git(dm, "add", ".")
+            _git(dm, "commit", "-m", "add solution files for records")
+            _git(dm, "push", "origin", "main")
 
 
 class ResearchV2CITest(unittest.TestCase):
@@ -221,6 +239,9 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertTrue(any("H_eff=128" in p for p in probs_h0), probs_h0)
 
         # Now add a proven attack lowering H_eff to 96; check broken submission, weak attack, and valid backup.
+        (self.seed / "dag" / "Solutions" / "ToyA_atk96").mkdir(parents=True, exist_ok=True)
+        (self.seed / "dag" / "Solutions" / "ToyA_atk96" / "Sub_1.lean").write_text("theorem solution : True := trivial\n")
+        dag = D.Dag(self.seed)
         recs["env-1"] += [
             {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
              "env": "env-1", "status": "OK", "id": "1" * 64,
@@ -654,6 +675,8 @@ class ResearchV2CITest(unittest.TestCase):
             {"kind": "solution", "path": "dag/Solutions/ToyA_atk64/Sub_1.lean", "name": "ToyA.atk64",
              "env": "env-1", "status": "ACCEPTED", "prop": "ToyA.atk64", "proof_type": "prove", "uses": []},
         ]}
+        (dag_seed.root / "dag" / "Solutions" / "ToyA_atk64").mkdir(parents=True, exist_ok=True)
+        (dag_seed.root / "dag" / "Solutions" / "ToyA_atk64" / "Sub_1.lean").write_text("theorem solution : True := trivial\n")
         st_seed = D.status(dag_seed, recs_seed, env)
         cone_seed = D.goal_cone(dag_seed, st_seed, seeded_goal)
         self.assertIn("SubSeed.claim", cone_seed["invalidated_roots"])
@@ -749,7 +772,11 @@ class ResearchV2CITest(unittest.TestCase):
              "env": "env-1", "status": "ACCEPTED", "prop": "Cyc.A", "proof_type": "prove",
              "uses": [], "time": "2026-12-04T00:00:00Z"},
         ]}
-        st_cyc = D.status(dag_seed, recs_cyc, env)
+        for sp in ("dag/Solutions/Cyc_A/Sub_1.lean", "dag/Solutions/Cyc_B/Sub_1.lean", "dag/Solutions/Cyc_A/Sub_2.lean"):
+            fp = dag_seed.root / sp
+            fp.parent.mkdir(parents=True, exist_ok=True)
+            fp.write_text("theorem solution : True := trivial\n")
+        st_cyc = D.status(D.Dag(dag_seed.root), recs_cyc, env)
         self.assertEqual(st_cyc.proved_times["Cyc.A"], "2026-12-04T00:00:00Z")
         self.assertEqual(st_cyc.proved_times["Cyc.B"], "2026-12-04T00:00:00Z")
 
@@ -1552,6 +1579,8 @@ class ResearchV2CITest(unittest.TestCase):
             {"kind": "solution", "path": "dag/Solutions/Prim_best/Sub_1.lean", "name": "Prim.best",
              "env": "env-1", "status": "ACCEPTED", "prop": "Prim.best", "proof_type": "prove", "uses": []},
         ]}
+        (self.seed / "dag" / "Solutions" / "Prim_best").mkdir(parents=True, exist_ok=True)
+        (self.seed / "dag" / "Solutions" / "Prim_best" / "Sub_1.lean").write_text("theorem solution : True := trivial\n")
         st_u = D.status(dag_u, recs_u, {"id": "env-1", "std": None})
         cone_u = D.goal_cone(dag_u, st_u, {
             "schema": "sigaba.goal.v2", "kind": "primitive", "title": "P",
@@ -1783,7 +1812,7 @@ class ResearchV2CITest(unittest.TestCase):
         p3_leaf = [t for t in ctl_b3.st.tasks("state='planned'") if t["target"] == "prop:ScopeBak3.leaf"]
         self.assertEqual(len(p3_leaf), 1, p3_leaf)
         probs_p3 = DT.gate_research_problems(
-            D.Dag(self.seed), {"env-1": recs_b3}, {"id": "env-1", "std": None},
+            D.Dag(ctl_b3.base), {"env-1": recs_b3}, {"id": "env-1", "std": None},
             p3_leaf[0]["descriptor"], {"items": []},
         )
         self.assertEqual(probs_p3, [])
@@ -4373,6 +4402,146 @@ class ResearchV2CITest(unittest.TestCase):
             "tool_input": {"subagent_type": "sigaba-worker", "description": d6["dispatch"], "prompt": "go"},
         })
         self.assertEqual(res_h1["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_r33_regressions_all_seven_findings(self):
+        """Regression tests for all 7 Round 33 findings."""
+        import dag as D
+        import dag_tools as DT
+        import formalpedia as FP
+
+        # 1. `_parse_task_prs` reads authoritative first commit even if PR body task block is removed!
+        gh1 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl1 = self._ctl("r33-1", gh=gh1)
+        ctl1.sync()
+        d1 = ctl1.next(minutes=30, provider="claude")
+        t1 = d1["task"]
+        pr_num1 = ctl1.st.task(t1)["pr"]
+        # Wipe the task block from the mutable PR body, leaving only the lease marker.
+        gh1.prs[pr_num1]["body"] = f"{R.lease_marker(C.now_iso(self.now + 1800))}\nEdited body."
+        open_prs, _ = ctl1._parse_task_prs(gh1.list_prs(state="open", limit=None), self.now)
+        self.assertEqual(len(open_prs), 1)
+        self.assertEqual(open_prs[0]["task_id"], t1)
+
+        # 2. Done report with structured `established`, `follow_ups`, 50 blockers + 1 missing file
+        # retains `established`, `follow_ups`, AND the missing-file diagnostic!
+        wt1 = Path(ctl1.st.task(t1)["worktree"])
+        (wt1 / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Evidence preserved.",
+            "established": [{"claim": "Lemma holds", "evidence": "informal", "refs": ["dag/Definitions/Def_P.lean"]}],
+            "attempted": ["direct proof"],
+            "blockers": [f"b{i}" for i in range(50)],
+            "follow_ups": [{"target": "prop:Demo.Leaf", "domain": "design", "title": "Next", "scope": "Prove leaf"}],
+            "files": ["dag/Notes/missing33.md"],
+            "falsification": "attempted",
+        }))
+        ctl1.done(t1)
+        rep2 = R.one_block(gh1.comments(pr_num1)[-1]["body"], "report")
+        self.assertIsNotNone(rep2)
+        self.assertEqual(len(rep2["established"]), 1)
+        self.assertEqual(rep2["established"][0]["claim"], "Lemma holds")
+        self.assertEqual(len(rep2["follow_ups"]), 1)
+        self.assertEqual(rep2["follow_ups"][0]["title"], "Next")
+        self.assertTrue(any("missing33.md" in b for b in rep2["blockers"]))
+
+        # 3. Gate retry preserves actionable diagnostic in task reason AND worker prompt!
+        ctl1.next(minutes=30, provider="claude")
+        (wt1 / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Ready.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": [], "falsification": "not_applicable",
+        }))
+        ctl1.done(t1)
+        gh1.prs[pr_num1]["headRefOid"] = "a" * 40
+        gh1.comment(
+            pr_num1,
+            f"<!-- sigaba-gate-verdict failure {'a' * 40} -->\n"
+            "### Verification in env-1\n\n"
+            "- R3: orphan open proposition Leaf\n",
+            user="github-actions[bot]",
+        )
+        ctl1.sync()
+        t_after_gate = ctl1.st.task(t1)
+        self.assertIn("R3: orphan open proposition Leaf", t_after_gate["reason"] or "")
+        d3 = ctl1.next(minutes=30, provider="claude")
+        prompt3 = ctl1.prompt_path(d3["dispatch"]).read_text()
+        self.assertIn("R3: orphan open proposition Leaf", prompt3)
+
+        # 4, 5, 6. Formalpedia projection `H.1` -> `_h0.1`, incremental revised proof at same path,
+        # and `--match NoSuchTarget` does not emit unrelated solutions!
+        fp_src = self.tmp / "r33-fp-src"
+        fp_src.mkdir()
+        _git(fp_src, "init", "-b", "main")
+        _git(fp_src, "config", "user.email", "t@e")
+        _git(fp_src, "config", "user.name", "t")
+        (fp_src / "envs" / "e" / "Theorems").mkdir(parents=True)
+        (fp_src / "envs" / "e" / "Solutions").mkdir(parents=True)
+        (fp_src / "envs" / "e" / "Theorems" / "Thm_Ns_H.lean").write_text(
+            "-- Prove2me | Theorems.Thm_Ns_H\n-- name    : Ns.H\n-- status  : Open\n-- title:\n--   NsH\n\n"
+            "theorem Ns.H : True ∧ True := by sorry\n"
+        )
+        (fp_src / "envs" / "e" / "Theorems" / "Thm_ProjT.lean").write_text(
+            "-- Prove2me | Theorems.Thm_ProjT\n-- name    : ProjT\n-- status  : Open\n-- title:\n--   ProjT\n\n"
+            "theorem ProjT : True := by sorry\n"
+        )
+        (fp_src / "envs" / "e" / "Solutions" / "Sol_ProjT.lean").write_text(
+            '-- Prove2me | solution 1 for ProjT\n-- status  : SKETCH_ACCEPTED   (prove)\n-- uses    : ["Ns.H"]\n\n'
+            "import Theorems.Thm_Ns_H\nopen Ns\ntheorem solution : ProjT := H.1\n"
+        )
+        (fp_src / "envs" / "e" / "Solutions" / "Sol_Ns_H.lean").write_text(
+            "-- Prove2me | solution 1 for Ns.H\n-- status  : ACCEPTED   (prove)\n\n"
+            "theorem solution : Ns.H := ⟨trivial, trivial⟩\n"
+        )
+        _git(fp_src, "add", ".")
+        _git(fp_src, "commit", "-m", "v1")
+
+        fp_dag = self.tmp / "r33-fp-dag"
+        shutil.copytree(self.seed, fp_dag)
+        mirror = self.tmp / "r33-fp-mirror"
+        c1 = DT.formalpedia_items(D.Dag(fp_dag), fp_dag, mirror, "e", None, None, url=str(fp_src))
+        self.assertEqual(c1["solution"], 2)
+        sol_proj = next((fp_dag / "dag" / "Solutions" / "ProjT").glob("Sub_*.lean")).read_text()
+        self.assertIn("fun (_h0 : Ns.H) => _h0.1", sol_proj)
+
+        # Revise Sol_Ns_H.lean at the exact same path and add Sol_Ns_H_2.lean.
+        (fp_src / "envs" / "e" / "Solutions" / "Sol_Ns_H.lean").write_text(
+            "-- Prove2me | solution 1 for Ns.H\n-- status  : ACCEPTED   (prove)\n\n"
+            "theorem solution : Ns.H := by exact ⟨trivial, trivial⟩\n"
+        )
+        (fp_src / "envs" / "e" / "Solutions" / "Sol_Ns_H_2.lean").write_text(
+            "-- Prove2me | solution 2 for Ns.H\n-- status  : ACCEPTED   (prove)\n\n"
+            "theorem solution : Ns.H := And.intro trivial trivial\n"
+        )
+        _git(fp_src, "add", ".")
+        _git(fp_src, "commit", "-m", "v2")
+
+        # Finding 6: `--match NoSuchTarget` must emit 0 solutions!
+        c_nomatch = DT.formalpedia_items(D.Dag(fp_dag), fp_dag, mirror, "e", "NoSuchTarget", None, url=str(fp_src))
+        self.assertEqual(c_nomatch["solution"], 0)
+
+        # Finding 5: unfiltered incremental import picks up the revised proof (and new _2) without re-emitting unchanged ones!
+        c2 = DT.formalpedia_items(D.Dag(fp_dag), fp_dag, mirror, "e", None, None, url=str(fp_src))
+        self.assertEqual(c2["solution"], 2)
+        # Re-running again with no further changes emits 0 solutions!
+        c3 = DT.formalpedia_items(D.Dag(fp_dag), fp_dag, mirror, "e", None, None, url=str(fp_src))
+        self.assertEqual(c3["solution"], 0)
+
+        # 7. `D.status` ignores solution records whose file is absent from the pinned DAG snapshot!
+        pin_dag = self.tmp / "r33-pin-dag"
+        (pin_dag / "dag" / "Definitions").mkdir(parents=True)
+        (pin_dag / "dag" / "Definitions" / "Def_Atk33.lean").write_text("def Atk33 : Prop := True\n")
+        (pin_dag / "dag" / "Definitions" / "Def_Atk33.json").write_text(json.dumps({"name": "Atk33", "title": "Atk33"}))
+        recs_pin = {"env-1": [
+            {"kind": "definition", "path": "dag/Definitions/Def_Atk33.lean", "status": "OK",
+             "id": "def-atk33", "props": {"Atk33": "id-atk33"},
+             "claims": [{"prop": "Atk33", "claim_kind": "attack", "assumption_id": "A33",
+                         "p_id": "P33", "c": 12, "H0": 80}],
+             "time": "2026-01-01T00:00:00Z"},
+            {"kind": "solution", "path": "dag/Solutions/Atk33/Sub_future.lean", "status": "ACCEPTED",
+             "prop": "Atk33", "proof_type": "prove", "uses": [], "std": {},
+             "time": "2026-01-02T00:00:00Z"},
+        ]}
+        st_pin = D.status(D.Dag(pin_dag), recs_pin, {"id": "env-1", "std": None})
+        self.assertEqual(st_pin.props["Atk33"]["status"], "Open")
+        self.assertEqual(D.effective_strengths(st_pin)[("A33", "P33")]["bits"], 80)
 
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])

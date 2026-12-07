@@ -38,6 +38,44 @@ def _clean_utf8(s: object) -> str:
     return str(s).encode("utf-8", errors="replace").decode("utf-8")
 
 
+_EVIDENCE_KINDS = ("verified", "sketch", "informal", "heuristic", "literature")
+_FOLLOWUP_DOMAINS = ("design", "cryptanalysis")
+
+
+def _clean_established(items, max_items: int = 50, claim_len: int = 1000) -> list[dict]:
+    out: list[dict] = []
+    for x in (items or []):
+        if not isinstance(x, dict):
+            continue
+        ev = x.get("evidence")
+        if ev not in _EVIDENCE_KINDS or x.get("claim") is None:
+            continue
+        refs = [_clean_utf8(r)[:300] for r in (x.get("refs") or []) if isinstance(r, str)][:20]
+        out.append({"claim": _clean_utf8(x["claim"])[:claim_len], "evidence": ev, "refs": refs})
+        if len(out) >= max_items:
+            break
+    return out
+
+
+def _clean_follow_ups(items, max_items: int = 20, scope_len: int = 2000) -> list[dict]:
+    out: list[dict] = []
+    for x in (items or []):
+        if not isinstance(x, dict):
+            continue
+        dom = x.get("domain")
+        if dom not in _FOLLOWUP_DOMAINS or not x.get("target") or not x.get("title"):
+            continue
+        out.append({
+            "target": _clean_utf8(x["target"])[:300],
+            "domain": dom,
+            "title": _clean_utf8(x["title"])[:200],
+            "scope": _clean_utf8(x.get("scope") or "")[:scope_len],
+        })
+        if len(out) >= max_items:
+            break
+    return out
+
+
 def _sanitize_report(report: dict) -> dict:
     """Guarantee a report dict passes `R.validate('report', ...)` (including valid UTF-8 and
     the `MAX_BLOCK` publishable size cap) before posting it to GitHub."""
@@ -47,22 +85,30 @@ def _sanitize_report(report: dict) -> dict:
     fals = report.get("falsification") if report.get("falsification") in (
         "attempted", "not_applicable", "skipped"
     ) else "skipped"
-    raw_blockers = [_clean_utf8(b)[:300] for b in (report.get("blockers") or []) if b is not None]
-    cand = {
-        "outcome": outcome,
-        "summary": _clean_utf8(report.get("summary") or "Worker finished without a valid report.")[:2000],
-        "established": [_clean_utf8(x)[:200] for x in (report.get("established") or []) if isinstance(x, str)][:20],
-        "attempted": [_clean_utf8(x)[:200] for x in (report.get("attempted") or []) if isinstance(x, str)][:20],
-        "blockers": raw_blockers[:50],
-        "follow_ups": [],
-        "files": [_clean_utf8(x)[:300] for x in (report.get("files") or []) if isinstance(x, str)][:20],
-        "falsification": fals,
-    }
-    if not R.validate("report", cand):
-        return cand
+    raw_blockers = [_clean_utf8(b)[:1000] for b in (report.get("blockers") or []) if b is not None]
+    raw_attempted = [_clean_utf8(x)[:1000] for x in (report.get("attempted") or []) if isinstance(x, str)]
+    raw_files = [_clean_utf8(x)[:300] for x in (report.get("files") or []) if isinstance(x, str)]
+    summary_full = _clean_utf8(report.get("summary") or "Worker finished without a valid report.")
+    for (s_lim, est_n, est_len, att_n, att_len, blk_n, blk_len, fu_n, fu_len, f_n) in (
+        (20000, 50, 1000, 50, 1000, 50, 1000, 20, 2000, 200),
+        (4000, 20, 300, 20, 200, 50, 300, 10, 500, 50),
+        (1000, 10, 200, 10, 150, 20, 200, 5, 250, 20),
+    ):
+        cand = {
+            "outcome": outcome,
+            "summary": summary_full[:s_lim],
+            "established": _clean_established(report.get("established"), est_n, est_len),
+            "attempted": [x[:att_len] for x in raw_attempted[:att_n]],
+            "blockers": [b[:blk_len] for b in raw_blockers[:blk_n]],
+            "follow_ups": _clean_follow_ups(report.get("follow_ups"), fu_n, fu_len),
+            "files": raw_files[:f_n],
+            "falsification": fals,
+        }
+        if not R.validate("report", cand):
+            return cand
     return {
         "outcome": outcome,
-        "summary": _clean_utf8(report.get("summary") or "Worker finished without a valid report.")[:500],
+        "summary": summary_full[:500],
         "established": [],
         "attempted": [],
         "blockers": [b[:200] for b in raw_blockers[:10]],
@@ -564,6 +610,45 @@ class Controller:
         return {"pr": pr["number"], "url": pr["url"], "digest": rev["digest"]}
 
     # -- sync (continuous loop + invalidation + multi-machine coordination) ----------------------
+    def _pr_task_descriptor(self, pr: dict, branch_tid: str) -> dict | None:
+        """Read the authoritative task descriptor from the PR's first commit (Protocol §4.1),
+        falling back to local git refs when `gh.pr_commits` is empty/unavailable, and to the
+        PR body only when no commit history exists. Cross-check `task_id` against the branch."""
+        desc = None
+        has_commits = False
+        if hasattr(self.gh, "pr_commits"):
+            try:
+                commits = self.gh.pr_commits(pr["number"])
+            except RemoteError:
+                commits = []
+            if commits:
+                has_commits = True
+                c0 = commits[0]
+                msg = (c0.get("commit") or {}).get("message") if isinstance(c0.get("commit"), dict) else None
+                if msg is None:
+                    msg = c0.get("message") or ""
+                desc = R.one_block(msg, "task")
+        if not has_commits and (self.base / ".git").exists():
+            branch = pr.get("headRefName") or ""
+            g = Git(self.base)
+            base_ref = "origin/main" if g("rev-parse", "--verify", "origin/main", check=False).strip() else "HEAD"
+            for ref in (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}", pr.get("headRefOid") or ""):
+                if not ref:
+                    continue
+                if not g("rev-parse", "--verify", ref, check=False).strip():
+                    continue
+                revs = g("rev-list", "--reverse", f"{base_ref}..{ref}", check=False).splitlines()
+                if revs:
+                    has_commits = True
+                    msg = g("log", "-1", "--format=%B", revs[0], check=False)
+                    desc = R.one_block(msg, "task")
+                    break
+        if not has_commits:
+            desc = R.one_block(pr.get("body") or "", "task")
+        if not desc or desc.get("task_id") != branch_tid:
+            return None
+        return desc
+
     def _parse_task_prs(self, all_prs: list[dict], now: float) -> tuple[list[dict], list[dict]]:
         """Parse open and closed task PRs from GitHub (across all machines): descriptor, lease, reports."""
         open_out: list[dict] = []
@@ -572,7 +657,7 @@ class Controller:
             bm = R.TASK_BRANCH.fullmatch(pr.get("headRefName") or "")
             if not bm:
                 continue
-            desc = R.one_block(pr.get("body") or "", "task")
+            desc = self._pr_task_descriptor(pr, bm.group(1))
             if not desc:
                 continue
             is_open = pr.get("state") == "OPEN"
@@ -673,6 +758,13 @@ class Controller:
     VERDICT_RE = re.compile(r"<!--\s*sigaba-gate-verdict\s+(success|failure)(?:\s+([0-9a-f]{40}))?\s*-->")
     REPORT_AT_RE = re.compile(r"<!--\s*sigaba-report-at\s+(\S+)\s*-->")
 
+    @staticmethod
+    def _gate_rejection_excerpt(body: str, limit: int = 1500) -> str:
+        cleaned = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+        lines = [ln.rstrip() for ln in cleaned.splitlines() if ln.strip()]
+        text = "\n".join(lines).strip()
+        return text[:limit] if text else body.splitlines()[0][:limit]
+
     def _fresh_gate_rejection(self, pr_num: int, pr: dict) -> str | None:
         """Return the gate rejection reason ONLY if `pr` has a fresh, bot-authenticated gate
         verdict for its current head revision."""
@@ -701,13 +793,13 @@ class Controller:
                     continue
                 if verdict == "success":
                     return None
-                return cb.splitlines()[0][:200]
+                return self._gate_rejection_excerpt(cb)
             if head_oid:
                 shas = re.findall(r"\b[0-9a-f]{40}\b", cb)
                 if head_oid not in shas:
                     continue
             if self._is_gate_rejection_comment(cb):
-                return cb.splitlines()[0][:200]
+                return self._gate_rejection_excerpt(cb)
         return None
 
     def _reconcile_abandoned_dispatches(self, now: float) -> list[str]:
@@ -1940,8 +2032,9 @@ class Controller:
                 errs = ["verification failed"]
             report = dict(report)
             report["outcome"] = "unresolved"
-            # Prepend verification diagnostics so they are preserved even when worker blockers hit 50.
-            report["blockers"] = errs + list(report.get("blockers") or [])
+            # Prepend verification diagnostics and cap at 50 so valid report fields stay intact.
+            report["blockers"] = ([_clean_utf8(e)[:1000] for e in errs]
+                                  + list(report.get("blockers") or []))[:50]
         report = _sanitize_report(report)
         if verified_bytes:
             self._commit_snapshot(gw, wt, verified_bytes, f"Verified files for task {tid[:8]}")

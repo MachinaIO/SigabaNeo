@@ -143,6 +143,10 @@ class GitHub:
         return self.api(f"repos/{self.repo}/pulls/{number}/files?per_page=100",
                         paginate=True) or []
 
+    def pr_commits(self, number: int) -> list[dict]:
+        return self.api(f"repos/{self.repo}/pulls/{number}/commits?per_page=100",
+                        paginate=True) or []
+
     def blob(self, sha: str) -> bytes:
         import base64
         d = self.api(f"repos/{self.repo}/git/blobs/{sha}")
@@ -158,6 +162,7 @@ class FakeGitHub:
         self._clock = clock
         self.prs: dict[int, dict] = {}
         self._comments: dict[int, list[dict]] = {}
+        self.commits: dict[int, list[dict]] = {}
         self.files: dict[int, list[dict]] = {}
         self.blobs: dict[str, bytes] = {}
         self.next_id = 1000
@@ -242,6 +247,9 @@ class FakeGitHub:
 
     def pr_files(self, number):
         return list(self.files.get(number, []))
+
+    def pr_commits(self, number):
+        return [dict(c) for c in self.commits.get(number, [])]
 
     def blob(self, sha):
         return self.blobs[sha]
