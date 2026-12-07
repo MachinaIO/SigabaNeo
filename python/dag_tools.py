@@ -1150,20 +1150,31 @@ def import_server(data_dir: Path, out: Path) -> dict:
             continue
         sid = s["id"].replace("-", "")[:16]
         pt = s["proof_type"] or "prove"
-        dep_slugs = [
-            mm.group(1) for mm in re.finditer(r"\bimport\s+Theorems\.Thm_([A-Za-z0-9_]+)\b", s["content"])
-            if mm.group(1) != t["slug"] and mm.group(1) in slug_to_prop
-        ]
-        dep_props = list(dict.fromkeys(slug_to_prop[ds] for ds in dep_slugs))
+        hyp_props: list[str] = []
         if pt == "disprove":
             sol_ty = f"¬ {t['name']}"
-            hyp_props = []
-        elif dep_props:
-            sol_ty = " → ".join([*dep_props, t["name"]])
-            hyp_props = dep_props
+        elif s["status"] == "SKETCH_ACCEPTED":
+            rec_uses = None
+            if "uses" in s.keys() and s["uses"]:
+                try:
+                    rec_uses = json.loads(s["uses"]) if isinstance(s["uses"], str) else list(s["uses"])
+                except Exception:
+                    rec_uses = None
+            if rec_uses:
+                hyp_props = list(dict.fromkeys(str(u) for u in rec_uses))
+            else:
+                _, _, proof_rhs = s["content"].partition(":=")
+                dep_slugs = [
+                    mm.group(1) for mm in re.finditer(r"\bimport\s+Theorems\.Thm_([A-Za-z0-9_]+)\b", s["content"])
+                    if mm.group(1) != t["slug"] and mm.group(1) in slug_to_prop
+                ]
+                hyp_props = list(dict.fromkeys(
+                    slug_to_prop[ds] for ds in dep_slugs
+                    if re.search(rf"(?<![A-Za-z0-9_.']){re.escape(slug_to_prop[ds])}(?![A-Za-z0-9_.'])", proof_rhs)
+                ))
+            sol_ty = " → ".join([*hyp_props, t["name"]]) if hyp_props else t["name"]
         else:
             sol_ty = t["name"]
-            hyp_props = []
         meta = {"prop": t["name"], "proof_type": pt}
         if s["explanation"]:
             meta["explanation"] = s["explanation"]
@@ -1245,6 +1256,17 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
             return None
         return f"envs/{env}/{top}/{rest}.lean"
 
+    written_defs: set[str] = {n.name for n in dag.by_kind("definition")}
+    thm_slug_to_def: dict[str, str] = {}
+    thm_slug_to_prop: dict[str, str] = {}
+
+    def _rewrite_fp_imports(text: str) -> str:
+        return re.sub(
+            r"\bimport\s+Theorems\.Thm_([A-Za-z0-9_]+)\b",
+            lambda mm: f"import Definitions.Def_{thm_slug_to_def.get(mm.group(1), mm.group(1))}",
+            text,
+        )
+
     def add(path: str, budget: list[int]) -> bool:
         if path in written:
             return True
@@ -1259,22 +1281,35 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
                     counts["skipped"] += 1
                     return False
         if item.kind == "definition":
-            if not re.fullmatch(D.DEF_NAME, item.name) or dag.definition(item.name):
+            if not re.fullmatch(D.DEF_NAME, item.name) or item.name in written_defs:
                 counts["skipped"] += 1
                 return False
             write_node(out, f"dag/Definitions/Def_{item.name}.lean", item.body,
                        {"name": item.name, "title": (item.header.get("title") or item.name)[:200],
                         "source": src(path)})
+            written_defs.add(item.name)
         else:
             split = item.split_statement()
             if split is not None:
                 split = flatten_namespace(*split, item.name)
-            def_name = D.slug(item.name)
-            if split is None or not re.fullmatch(D.DEF_NAME, def_name) or dag.definition(def_name):
+            orig_slug = D.slug(item.name)
+            def_name = orig_slug
+            if split is None or not re.fullmatch(D.DEF_NAME, orig_slug):
                 counts["skipped"] += 1
                 return False
+            # Avoid colliding with an existing or batch definition module of the same name.
+            if def_name in written_defs or f"envs/{env}/Definitions/Def_{def_name}.lean" in files:
+                cand = f"Prop_{orig_slug}"
+                k = 2
+                while cand in written_defs or f"envs/{env}/Definitions/Def_{cand}.lean" in files:
+                    cand = f"Prop_{orig_slug}_{k}"
+                    k += 1
+                def_name = cand
+            written_defs.add(def_name)
+            thm_slug_to_def[orig_slug] = def_name
+            thm_slug_to_prop[orig_slug] = item.name
             stmt_body = _theorem_to_v2_prop(split[1])
-            pre_v2 = re.sub(r"\bimport\s+Theorems\.Thm_", "import Definitions.Def_", split[0].rstrip())
+            pre_v2 = _rewrite_fp_imports(split[0].rstrip())
             meta = {"name": def_name, "title": (item.header.get("title") or item.name)[:200],
                     "source": src(path)}
             write_node(out, f"dag/Definitions/Def_{def_name}.lean",
@@ -1304,13 +1339,33 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
         if item.header.get("status") not in ("ACCEPTED", "SKETCH_ACCEPTED"):
             continue
         sid = files[path][:16]
-        imp_line = f"import Definitions.Def_{s}"
+        def_mod = thm_slug_to_def.get(s, s)
+        imp_line = f"import Definitions.Def_{def_mod}"
         pt = item.header.get("proof_type", "prove")
-        sol_ty = f"¬ {item.name}" if pt == "disprove" else item.name
-        sol_body = re.sub(r"\bimport\s+Theorems\.Thm_", "import Definitions.Def_", item.body)
+        hyp_props: list[str] = []
+        if pt == "disprove":
+            sol_ty = f"¬ {item.name}"
+        elif item.header.get("status") == "SKETCH_ACCEPTED":
+            rec_uses = item.header.get("uses")
+            if isinstance(rec_uses, list) and rec_uses:
+                hyp_props = list(dict.fromkeys(str(u) for u in rec_uses))
+            else:
+                _, _, proof_rhs = item.body.partition(":=")
+                dep_slugs = [
+                    mm.group(1) for mm in re.finditer(r"\bimport\s+Theorems\.Thm_([A-Za-z0-9_]+)\b", item.body)
+                    if mm.group(1) != s and mm.group(1) in thm_slug_to_prop
+                ]
+                hyp_props = list(dict.fromkeys(
+                    thm_slug_to_prop[ds] for ds in dep_slugs
+                    if re.search(rf"(?<![A-Za-z0-9_.']){re.escape(thm_slug_to_prop[ds])}(?![A-Za-z0-9_.'])", proof_rhs)
+                ))
+            sol_ty = " → ".join([*hyp_props, item.name]) if hyp_props else item.name
+        else:
+            sol_ty = item.name
+        sol_body = _rewrite_fp_imports(item.body)
         if imp_line not in sol_body:
             sol_body = f"{imp_line}\n{sol_body}"
-        sol_body = _solution_to_v2(sol_body, sol_ty)
+        sol_body = _solution_to_v2(sol_body, sol_ty, hyp_props=hyp_props)
         write_node(out, f"dag/Solutions/{s}/Sub_{sid}.lean", sol_body,
                    {"prop": item.name, "proof_type": pt,
                     "source": src(path)})

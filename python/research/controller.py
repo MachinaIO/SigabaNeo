@@ -34,6 +34,40 @@ STALL_SECONDS = 12 * 3600
 MAX_GATE_RETRIES = 3
 
 
+def _sanitize_report(report: dict) -> dict:
+    """Guarantee a report dict passes `R.validate('report', ...)` (including the `MAX_BLOCK`
+    publishable size cap) before posting it to GitHub."""
+    if not R.validate("report", report):
+        return report
+    outcome = report.get("outcome") if report.get("outcome") in R.OUTCOMES else "unresolved"
+    fals = report.get("falsification") if report.get("falsification") in (
+        "checked_clean", "counterexample_found", "not_applicable", "skipped"
+    ) else "skipped"
+    raw_blockers = [str(b)[:300] for b in (report.get("blockers") or []) if b is not None]
+    cand = {
+        "outcome": outcome,
+        "summary": str(report.get("summary") or "Worker finished without a valid report.")[:2000],
+        "established": [str(x)[:200] for x in (report.get("established") or []) if isinstance(x, str)][:20],
+        "attempted": [str(x)[:200] for x in (report.get("attempted") or []) if isinstance(x, str)][:20],
+        "blockers": raw_blockers[:50],
+        "follow_ups": [],
+        "files": [str(x)[:300] for x in (report.get("files") or []) if isinstance(x, str)][:20],
+        "falsification": fals,
+    }
+    if not R.validate("report", cand):
+        return cand
+    return {
+        "outcome": outcome,
+        "summary": str(report.get("summary") or "Worker finished without a valid report.")[:500],
+        "established": [],
+        "attempted": [],
+        "blockers": [b[:200] for b in raw_blockers[:10]],
+        "follow_ups": [],
+        "files": [],
+        "falsification": fals,
+    }
+
+
 def _safe_worktree_dag_file(wt: Path, rel: str) -> Path | None:
     """Validate that `rel` is a canonical relative DAG node path with no `..`, no symlinks along
     the path inside `wt`, and resolves strictly within `wt`."""
@@ -1768,16 +1802,16 @@ class Controller:
             except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
                 report_errors = [f"report.json invalid: {e}"]
         if report_errors or report is None:
-            report = {
+            report = _sanitize_report({
                 "outcome": "unresolved",
-                "summary": "Worker ended without a valid report: " + "; ".join(report_errors),
+                "summary": "Worker ended without a valid report: " + "; ".join(report_errors[:10]),
                 "established": [],
                 "attempted": [],
                 "blockers": report_errors,
                 "follow_ups": [],
                 "files": [],
                 "falsification": "skipped",
-            }
+            })
 
         # 2. Validate reported file paths (containment, no symlinks, existence), refresh `main`
         # and `records` snapshots, verify cumulative branch additions against current `main`, and
@@ -1902,19 +1936,8 @@ class Controller:
                 errs = ["verification failed"]
             report = dict(report)
             report["outcome"] = "unresolved"
-            combined_blockers = [str(b)[:500] for b in (list(report.get("blockers") or []) + errs)]
-            report["blockers"] = combined_blockers[:50]
-            if R.validate("report", report):
-                report = {
-                    "outcome": "unresolved",
-                    "summary": str(report.get("summary") or "Verification failed")[:2000],
-                    "established": list(report.get("established") or [])[:50],
-                    "attempted": [str(a)[:200] for a in list(report.get("attempted") or [])[:20]],
-                    "blockers": [str(b)[:200] for b in combined_blockers[:20]],
-                    "follow_ups": [],
-                    "files": [],
-                    "falsification": report.get("falsification", "skipped"),
-                }
+            report["blockers"] = list(report.get("blockers") or []) + errs
+        report = _sanitize_report(report)
         if verified_bytes:
             self._commit_snapshot(gw, wt, verified_bytes, f"Verified files for task {tid[:8]}")
             remote, _ = self.ensure_push_remote()
@@ -2198,6 +2221,12 @@ class Controller:
                         cleaned_stages.append(str(stage))
             settled_ts = t.get("settled") if t.get("settled") is not None else t.get("updated")
             if settled_ts is not None and float(settled_ts) < cutoff:
+                # Preserve tasks that still have an active/expired bound worker dispatch until Stop.
+                bound_alive = self.st.dispatches(
+                    "task_id=? AND state != 'done' AND worker_id IS NOT NULL", t["task_id"]
+                )
+                if bound_alive:
+                    continue
                 if not dry_run:
                     self.st.x("DELETE FROM dispatches WHERE task_id=?", t["task_id"])
                     self.st.x("DELETE FROM tasks WHERE task_id=?", t["task_id"])

@@ -4165,6 +4165,111 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertEqual(f_first["dir"], f_second["dir"])
         self.assertTrue((Path(f_second["dir"]) / "dag/Notes/cached.md").is_file())
 
+    def test_r31_regressions_all_five_findings(self):
+        """Regression tests for all 5 Round 31 findings."""
+        import sqlite3
+
+        # 1. `gc()` preserves bound expired worker dispatches until `Stop`!
+        gh1 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl = self._ctl("r31-gc", gh=gh1)
+        ctl.sync()
+        d1 = ctl.next(minutes=30, provider="claude")
+        tid = d1["task"]
+        H.handle_event(ctl, "PreToolUse", {
+            "session_id": "s31", "tool_name": "Agent",
+            "tool_input": {"subagent_type": "sigaba-worker", "description": d1["dispatch"], "prompt": "go"},
+        })
+        H.handle_event(ctl, "SubagentStart", {"session_id": "s31", "agent_id": "w31"})
+        gh1.prs[ctl.st.task(tid)["pr"]]["state"] = "CLOSED"
+        ctl.sync()
+        self.assertEqual(ctl.st.dispatch_by_worker("w31")["state"], "expired")
+        self.now += 86401
+        gc_res = ctl.gc(retention_days=1)
+        self.assertNotIn(tid, gc_res["pruned_tasks"])
+        self.assertIsNotNone(ctl.st.dispatch_by_worker("w31"))
+
+        # 2. Both 55-error invalid reports AND near-64KB reports with 48 established claims + 20
+        # missing files produce schema-valid, readable `sigaba-report-v1` comments!
+        gh2 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl2 = self._ctl("r31-rep", gh=gh2)
+        ctl2.sync()
+        d2 = ctl2.next(minutes=30, provider="claude")
+        t2 = d2["task"]
+        wt2 = Path(ctl2.st.task(t2)["worktree"])
+        (wt2 / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Bad files.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": [None] * 55, "falsification": "not_applicable",
+        }))
+        ctl2.done(t2)
+        c1 = gh2.comments(ctl2.st.task(t2)["pr"])[-1]["body"]
+        self.assertIsNotNone(R.one_block(c1, "report"))
+
+        ctl2.next(minutes=30, provider="claude")
+        (wt2 / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "S" * 1000,
+            "established": ["E" * 1200 for _ in range(48)],
+            "attempted": ["a"], "blockers": [], "follow_ups": [],
+            "files": [f"dag/Notes/miss-{i}.md" for i in range(20)],
+            "falsification": "not_applicable",
+        }))
+        ctl2.done(t2)
+        c2 = gh2.comments(ctl2.st.task(t2)["pr"])[-1]["body"]
+        self.assertIsNotNone(R.one_block(c2, "report"))
+
+        # 3 & 4. `import_formalpedia` handles slug collision (`Def_A_B` vs `Thm_A_B` -> `Def_Prop_A_B`)
+        # AND converts `SKETCH_ACCEPTED` sketches to `H -> X` with bound hypotheses!
+        fp_repo = self.tmp / "r31-fp-src"
+        fp_repo.mkdir()
+        _git(fp_repo, "init")
+        _git(fp_repo, "config", "user.email", "t@e.com")
+        _git(fp_repo, "config", "user.name", "T")
+        for sub in ("Definitions", "Theorems", "Solutions"):
+            (fp_repo / "envs" / "e1" / sub).mkdir(parents=True, exist_ok=True)
+        (fp_repo / "envs" / "e1" / "Definitions" / "Def_A_B.lean").write_text(
+            "-- Prove2me | Definitions.Def_A_B\n-- name    : A_B\n-- status  : Definition\n-- title:\n--   Vocab\n\ndef Vocabulary : Prop := True\n"
+        )
+        (fp_repo / "envs" / "e1" / "Theorems" / "Thm_A_B.lean").write_text(
+            "-- Prove2me | Theorems.Thm_A_B\n-- name    : A.B\n-- status  : Open\n-- title:\n--   AB\n\nimport Definitions.Def_A_B\n\ntheorem A.B : Vocabulary := by sorry\n"
+        )
+        (fp_repo / "envs" / "e1" / "Theorems" / "Thm_H.lean").write_text(
+            "-- Prove2me | Theorems.Thm_H\n-- name    : H\n-- status  : Open\n-- title:\n--   H\n\ntheorem H : True := by sorry\n"
+        )
+        (fp_repo / "envs" / "e1" / "Theorems" / "Thm_X.lean").write_text(
+            "-- Prove2me | Theorems.Thm_X\n-- name    : X\n-- status  : Open\n-- title:\n--   X\n\ntheorem X : True ∧ True := by sorry\n"
+        )
+        (fp_repo / "envs" / "e1" / "Solutions" / "Sol_X.lean").write_text(
+            "-- Prove2me | solution 1 for X\n-- status  : SKETCH_ACCEPTED   (prove)\n\nimport Theorems.Thm_H\ntheorem solution : X := ⟨H, trivial⟩\n"
+        )
+        _git(fp_repo, "add", ".")
+        _git(fp_repo, "commit", "-m", "fp")
+        fp_out = self.tmp / "r31-fp-out"
+        DT.formalpedia_items(D.Dag(self.seed), fp_out, self.tmp / "r31-fp-mirror", "e1", None, None, url=str(fp_repo))
+        self.assertIn("def Vocabulary", (fp_out / "dag" / "Definitions" / "Def_A_B.lean").read_text())
+        self.assertTrue((fp_out / "dag" / "Definitions" / "Def_Prop_A_B.lean").is_file())
+        sol_x = next((fp_out / "dag" / "Solutions" / "X").glob("Sub_*.lean")).read_text()
+        self.assertIn("theorem solution : H → X := fun (_h0 : H) => ⟨_h0, trivial⟩", sol_x)
+
+        # 5. `import_server` keeps `ACCEPTED` complete proofs closed (no false `H -> X` dependency
+        # from unused `import Theorems.Thm_H`)!
+        srv_dir = self.tmp / "r31-srv"
+        srv_dir.mkdir()
+        conn = sqlite3.connect(str(srv_dir / "platform.sqlite"))
+        conn.executescript("""
+            CREATE TABLE definitions (id TEXT, name TEXT, title TEXT, nl TEXT, source TEXT, tags TEXT, code TEXT, deprecated_at TEXT);
+            CREATE TABLE theorems (id TEXT, name TEXT, slug TEXT, title TEXT, nl TEXT, source TEXT, tags TEXT, preamble TEXT, statement TEXT, deprecated_at TEXT);
+            CREATE TABLE submissions (id TEXT, theorem_id TEXT, status TEXT, proof_type TEXT, explanation TEXT, content TEXT, created_at TEXT, deprecated_at TEXT);
+            INSERT INTO theorems VALUES ('t1','H','H','H','','','[]','','theorem H : False := by sorry',NULL);
+            INSERT INTO theorems VALUES ('t2','X','X','X','','','[]','','theorem X : True := by sorry',NULL);
+            INSERT INTO submissions VALUES ('33333333-3333-3333-3333-333333333333','t2','ACCEPTED','prove','','import Theorems.Thm_H\ntheorem solution : X := True.intro','2026-01-01',NULL);
+        """)
+        conn.commit()
+        conn.close()
+        srv_out = self.tmp / "r31-srv-out"
+        DT.import_server(srv_dir, srv_out)
+        sol_comp = (srv_out / "dag" / "Solutions" / "X" / "Sub_3333333333333333.lean").read_text()
+        self.assertIn("theorem solution : X := True.intro", sol_comp)
+        self.assertNotIn("H → X", sol_comp)
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 
