@@ -557,7 +557,9 @@ def decide(pre: dict, result: dict | None, author: str, event: str, env: str | N
     automerge = ok and pre.get("automerge", False)
     if ok and not automerge:
         lines.append(f"\nPassed. @{author} is not on the automerge list, so a maintainer merges it.")
-    return {"conclusion": "success" if ok else "failure", "automerge": automerge,
+    verdict = "success" if ok else "failure"
+    lines.append(f"\n<!-- sigaba-gate-verdict {verdict} -->")
+    return {"conclusion": verdict, "automerge": automerge,
             "labels": [] if ok and automerge else ["needs-maintainer"] if ok else ["rejected"],
             "comment": "\n".join(lines)}
 

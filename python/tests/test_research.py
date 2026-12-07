@@ -968,6 +968,134 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertIn("def B.id : Prop := ∀ (n : Nat), n = n", fp_text)
         self.assertNotIn("sorry", fp_text)
 
+    def test_r5_regressions_client_type_ns_passing_comment_assump_stop_new_fam_peer_cancel(self):
+        """Regression tests for Round 5 findings."""
+        import sigaba_neo as SN
+
+        # 1. sigaba_neo: namespace-qualified Prop discovery + explicit `: <type>` on `assembled`.
+        (self.seed / "dag" / "Definitions" / "Def_NsProp.lean").write_text(
+            "namespace Foo.Bar\ndef baz : Prop := True\nend Foo.Bar\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_NsProp.json").write_text(
+            json.dumps({"name": "NsProp", "title": "NsProp"})
+        )
+        src = SN.DagSource(self.seed)
+        self.assertIsNotNone(src.theorem("Foo.Bar.baz"))
+        cdir = self.tmp / "c5"
+        (cdir / "Definitions").mkdir(parents=True)
+        (cdir / "Definitions" / "Def_S5.lean").write_text("def S5.X : Prop := True\n")
+        (cdir / "claim.json").write_text(json.dumps({"target": "S5.X", "hypotheses": []}))
+        cl = SN.Claim.load(cdir)
+        dl = SN.Download(
+            None, cl,
+            [({"theorem_name": cl.name("prove"), "formal_statement": f"def {cl.name('prove')} : Prop := S5.X", "preamble": ""},
+              f"theorem solution : {cl.name('prove')} := trivial\n")],
+            {},
+            node_uses={cl.name("prove"): []},
+        )
+        files = dl.layout(refute=False)
+        root_sol = files[f"Solutions/Sol_{D.slug(cl.name('prove'))}.lean"]
+        self.assertIn(f"theorem Solutions.Sol_{D.slug(cl.name('prove'))}.assembled : {cl.name('prove')} :=", root_sol)
+
+        # 2. Passing gate comment while stale `rejected` label is still present is NOT a rejection!
+        ctl_ok = self._ctl("pass_lbl")
+        ctl_ok.sync()
+        d_ok = ctl_ok.next(minutes=30, provider="claude")
+        t_ok = d_ok["task"]
+        wt_ok = Path(ctl_ok.st.task(t_ok)["worktree"])
+        pr_ok = ctl_ok.st.task(t_ok)["pr"]
+        (wt_ok / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Fixed.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": [], "falsification": "not_applicable",
+        }))
+        ctl_ok.done(t_ok)
+        self.gh.prs[pr_ok]["labels"] = [{"name": "rejected"}]
+        self.gh.comment(pr_ok, "### Verification in `env-1`\n\n| `OK` | `dag/Notes/a.md` | |\n\n<!-- sigaba-gate-verdict success -->")
+        ctl_ok.sync()
+        self.assertEqual(ctl_ok.st.task(t_ok)["state"], "ready")
+        self.assertFalse(self.gh.view_pr(pr_ok)["isDraft"])
+
+        # 3. Assumption goal achieving threshold cancels queued planned tasks.
+        agoal = {
+            "schema": "sigaba.goal.v2", "kind": "assumption", "title": "Break ToyA <= 80",
+            "roots": [], "definitions": ["definition:ToyA"],
+            "objective": {"kind": "minimize_attack", "threshold": 80},
+            "policy": {"forbidden_routes": [], "intent": "break"}, "parent": None,
+        }
+        agp, agt = R.goal_note(agoal)
+        afp = R.goal_fingerprint(agoal)
+        (self.seed / agp).write_text(agt)
+        (self.seed / "dag" / "Definitions" / "Def_SubP2.lean").write_text(
+            "import Definitions.Def_Prim\nimport Definitions.Def_ToyA\ndef SubP2.claim : Prop := True\n"
+            "def SubP2.leaf : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_SubP2.json").write_text(json.dumps({"name": "SubP2", "title": "SubP2"}))
+        (self.seed / "dag" / "Definitions" / "Def_FamNew.lean").write_text("def FamNew.f : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_FamNew.json").write_text(json.dumps({"name": "FamNew", "title": "FamNew"}))
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "add assumption goal, SubP2, FamNew")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        prim_id, a_id, p_id = "9" * 64, "a" * 64, "b" * 64
+
+        ctl_a = self._ctl("ma", gh=self.gh)
+        ctl_b = self._ctl("mb", gh=self.gh)
+        recs_init = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "declared_assumptions": [a_id],
+             "props": {"ToyA.atk100": "5" * 64},
+             "claims": [{"prop": "ToyA.atk100", "claim_kind": "attack",
+                         "assumption_id": a_id, "p_id": p_id, "c": "100", "H0": "128"}]},
+            {"kind": "solution", "path": "dag/Solutions/ToyA_atk100/Sub_1.lean", "name": "ToyA.atk100",
+             "env": "env-1", "status": "ACCEPTED", "prop": "ToyA.atk100", "proof_type": "prove",
+             "uses": [], "time": "2026-12-01T00:00:00Z"},
+            {"kind": "definition", "path": "dag/Definitions/Def_SubP2.lean", "name": "SubP2",
+             "env": "env-1", "status": "OK", "id": "2" * 64,
+             "props": {"SubP2.claim": "3" * 64, "SubP2.leaf": "4" * 64},
+             "claims": [{"prop": "SubP2.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "500", "premises": [{"assumption_id": a_id, "p_id": p_id, "k": "90", "H0": "128"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/SubP2_claim/Sub_1.lean", "name": "SubP2.claim",
+             "env": "env-1", "status": "SKETCH_ACCEPTED", "prop": "SubP2.claim", "proof_type": "prove",
+             "uses": ["SubP2.leaf"]},
+            # Newer attack_family proved AFTER ToyA.atk100 -> must STILL be queued as P2!
+            {"kind": "definition", "path": "dag/Definitions/Def_FamNew.lean", "name": "FamNew",
+             "env": "env-1", "status": "OK", "id": "6" * 64, "props": {"FamNew.f": "7" * 64},
+             "claims": [{"prop": "FamNew.f", "claim_kind": "attack_family", "assumption_id": a_id}]},
+            {"kind": "solution", "path": "dag/Solutions/FamNew_f/Sub_1.lean", "name": "FamNew.f",
+             "env": "env-1", "status": "ACCEPTED", "prop": "FamNew.f", "proof_type": "prove",
+             "uses": [], "time": "2026-12-05T00:00:00Z"},
+        ]
+        _push_records(self.bare, self.tmp, recs_init, "r5a")
+        # Both machines sync BEFORE either dispatches -> both plan prop:SubP2.leaf and P2 FamNew!
+        ctl_a.sync()
+        ctl_b.sync()
+        self.assertTrue(any(t["priority"] == 2 and t["target"] == "definition:ToyA"
+                            for t in ctl_a.st.tasks("state='planned'")))
+        self.assertTrue(any(t["target"] == "prop:SubP2.leaf" for t in ctl_b.st.tasks("state='planned'")))
+        # Machine A dispatches P2 (priority 2) and P3 (prop:SubP2.leaf); Machine B syncs -> B's
+        # preplanned P2 and P3 tasks must be cancelled!
+        ctl_a.st.put("max_parallel", 3)
+        ctl_a.next(minutes=30, provider="claude")
+        ctl_a.next(minutes=30, provider="claude")
+        ctl_b.sync()
+        self.assertEqual([t for t in ctl_b.st.tasks("state='planned'") if t["target"] == "prop:SubP2.leaf"], [])
+
+        # Now an attack at c=64 <= threshold=80 is proved -> assumption goal stops & cancels planned tasks!
+        recs_done = recs_init + [
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "declared_assumptions": [a_id],
+             "props": {"ToyA.atk64": "8" * 64},
+             "claims": [{"prop": "ToyA.atk64", "claim_kind": "attack",
+                         "assumption_id": a_id, "p_id": p_id, "c": "64", "H0": "128"}]},
+            {"kind": "solution", "path": "dag/Solutions/ToyA_atk64/Sub_1.lean", "name": "ToyA.atk64",
+             "env": "env-1", "status": "ACCEPTED", "prop": "ToyA.atk64", "proof_type": "prove",
+             "uses": [], "time": "2026-12-06T00:00:00Z"},
+        ]
+        _push_records(self.bare, self.tmp, recs_done, "r5b")
+        ctl_b.sync()
+        self.assertEqual([t for t in ctl_b.st.tasks("state='planned'") if t["goal"] == afp], [])
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 

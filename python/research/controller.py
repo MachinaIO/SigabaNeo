@@ -537,9 +537,22 @@ class Controller:
             cur["since"] = shared_since
         return (now - float(cur["since"])) >= STALL_SECONDS
 
+    @staticmethod
+    def _is_gate_rejection_comment(body: str) -> bool:
+        if "<!-- sigaba-gate-verdict success -->" in body:
+            return False
+        if "<!-- sigaba-gate-verdict failure -->" in body:
+            return True
+        return bool(re.search(
+            r"(###\s*(?:Precheck failed|Research gate checks failed|Not accepted)|"
+            r"\|\s*`(?:CE|WA|SORRY|FAILED|LINT|DUPLICATE|ERROR)`\s*\||"
+            r"\bR[1-4]:|\brejected\b|\bfailed\b)",
+            body, flags=re.I,
+        ))
+
     def _fresh_gate_rejection(self, pr_num: int, pr: dict) -> str | None:
         """Return the gate rejection reason ONLY if `pr` has a fresh rejection for its current
-        ready submission (ignoring stale `rejected` labels left over from a prior draft retry)."""
+        ready submission (ignoring stale `rejected` labels and passing gate comments)."""
         if pr.get("state") != "OPEN" or pr.get("isDraft"):
             return None
         labels = _pr_label_names(pr)
@@ -561,6 +574,8 @@ class Controller:
                 shas = re.findall(r"\b[0-9a-f]{40}\b", cb)
                 if shas and head_oid not in shas:
                     return None
+            if not self._is_gate_rejection_comment(cb):
+                return None
             return cb.splitlines()[0][:200]
         return None
 
@@ -716,8 +731,19 @@ class Controller:
             # Check goal threshold stopping condition (and cancel obsolete queued tasks if achieved).
             thresh = goal_obj["objective"].get("threshold")
             kind = goal_obj["kind"]
+            assump_achieved = False
+            if kind == "assumption" and thresh is not None:
+                p_param = goal_obj.get("params")
+                a_ids = set(cone.get("assumption_ids") or [])
+                min_eff = min(
+                    (v["bits"] for (a_id, p_id), v in h_eff.items()
+                     if (not a_ids or a_id in a_ids) and (p_param is None or p_id == p_param)),
+                    default=None,
+                )
+                assump_achieved = min_eff is not None and min_eff <= thresh
             goal_achieved = (
                 (kind == "primitive" and thresh is not None and cone["best_cost"] is not None and cone["best_cost"] <= thresh)
+                or assump_achieved
                 or (kind == "statement" and bool(goal_obj.get("roots")) and all(
                     st.props.get(r.removeprefix("prop:"), {}).get("status") in ("Proved", "Disproved")
                     for r in goal_obj.get("roots", [])))
@@ -728,6 +754,14 @@ class Controller:
                                         reason="goal stopping condition reached", updated=now)
                     cancelled.append(t["task_id"])
                 continue
+
+            # Cancel local preplanned P2/P3 tasks whose target is now claimed by an active peer PR.
+            for t in self.st.tasks("repo=? AND goal=? AND state='planned' AND priority IN (2,3)", self.repo, fp):
+                claim = claimed_targets.get((fp, t["target"]))
+                if claim and claim["task_id"] != t["task_id"]:
+                    self.st.update_task(t["task_id"], state="cancelled",
+                                        reason=f"claimed by active peer PR #{claim['pr']}", updated=now)
+                    cancelled.append(t["task_id"])
 
             # P1: Redesign / initial construction for primitive goals when N*(G) is ∞ and no active open root.
             if kind == "primitive":
@@ -765,19 +799,30 @@ class Controller:
             proved_families = [c for c in st.claims if c.get("claim_kind") == "attack_family"
                                and st.props.get(c["prop"], {}).get("status") == "Proved"]
             for fam in proved_families:
+                fam_ts = st.proved_times.get(fam["prop"])
                 for prem in cone["active_premises"]:
                     if prem.get("assumption_id") != fam.get("assumption_id"):
                         continue
+                    a_id = prem.get("assumption_id")
                     p_id = prem.get("p_id")
-                    adef = aid_to_def.get(prem.get("assumption_id"))
+                    adef = aid_to_def.get(a_id)
                     if not adef:
                         continue
-                    # Check if a concrete attack already exists at (a_id, p_id).
-                    already = any(c.get("claim_kind") == "attack" and c.get("p_id") == p_id
-                                  and st.props.get(c["prop"], {}).get("status") == "Proved"
-                                  for c in st.claims)
-                    if already:
-                        continue
+                    # Skip only if a concrete attack on `(a_id, p_id)` was already proved at or
+                    # after this attack family was proved (a newly proved family is still queued!).
+                    proved_atks = [
+                        c for c in st.claims
+                        if c.get("claim_kind") == "attack"
+                        and c.get("assumption_id") == a_id
+                        and c.get("p_id") == p_id
+                        and st.props.get(c["prop"], {}).get("status") == "Proved"
+                    ]
+                    if proved_atks:
+                        if fam_ts is None:
+                            continue
+                        atk_times = [st.proved_times.get(c["prop"]) for c in proved_atks if st.proved_times.get(c["prop"])]
+                        if atk_times and max(atk_times) >= fam_ts:
+                            continue
                     tgt = adef
                     if (fp, tgt) in claimed_targets:
                         continue

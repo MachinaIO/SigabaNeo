@@ -159,12 +159,33 @@ class DagSource:
         self.env = env
 
     def _prop_nodes(self) -> dict[str, tuple[D.Node, str]]:
-        """Map declared `def <Name> : Prop := ...` propositions to `(def_node, line)`."""
+        """Map declared `def <Name> : Prop := ...` propositions (including namespace-qualified
+        ones) to `(def_node, line)`."""
         out: dict[str, tuple[D.Node, str]] = {}
-        rx = re.compile(r"^\s*def\s+(\S+)\s*:\s*Prop\s*:=\s*(.+)$", re.M)
+        ns_re = re.compile(r"^\s*namespace\s+([A-Za-z_][\w.']*)\s*$")
+        end_re = re.compile(r"^\s*end(?:\s+([A-Za-z_][\w.']*))?\s*$")
+        def_re = re.compile(r"^\s*def\s+(\S+)\s*:\s*Prop\s*:=\s*(.+)$")
         for n in self.dag.by_kind("definition"):
-            for m in rx.finditer(n.text):
-                out[m.group(1)] = (n, m.group(0).strip())
+            ns_stack: list[str] = []
+            for line in n.text.splitlines():
+                if m := ns_re.match(line):
+                    ns_stack.extend(m.group(1).split("."))
+                elif m := end_re.match(line):
+                    if m.group(1):
+                        parts = m.group(1).split(".")
+                        if len(ns_stack) >= len(parts) and ns_stack[-len(parts):] == parts:
+                            del ns_stack[-len(parts):]
+                    elif ns_stack:
+                        ns_stack.pop()
+                elif m := def_re.match(line):
+                    raw = m.group(1)
+                    if raw.startswith("_root_."):
+                        full = raw.removeprefix("_root_.")
+                    elif ns_stack:
+                        full = ".".join(ns_stack) + "." + raw
+                    else:
+                        full = raw
+                    out[full] = (n, line.strip())
         return out
 
     def row(self, node: D.Node, prop_name: str | None = None, stmt: str | None = None) -> dict:
@@ -525,7 +546,8 @@ class Download:
                     if imp not in mods and imp not in extra_imps:
                         extra_imps.append(imp)
                 app = " ".join([f"{ns}.solution", *args])
-                assembled_tail = f"\ntheorem {ns}.assembled := {app}\n"
+                target_ty = f"¬ {tname}" if (i == 0 and disproof_of_negation) else tname
+                assembled_tail = f"\ntheorem {ns}.assembled : {target_ty} := {app}\n"
             files[ns.replace(".", "/") + ".lean"] = (
                 "".join(f"import {m}\n" for m in [*mods, *extra_imps])
                 + f"namespace {ns}\n{rest}\nend {ns}\n" + assembled_tail
