@@ -423,7 +423,7 @@ class ResearchV2CITest(unittest.TestCase):
         p5 = [t for t in ctl.st.tasks("state='planned'") if t["priority"] == 5]
         self.assertEqual(len(p5), 1, p5)
         # 3. Shared attempts must include BOTH the closed PR report AND the merged summary note!
-        attempts = ctl.st.get("shared_attempts", {}).get(f"{gfp}|definition:Prim|", [])
+        attempts = ctl.st.get(ctl._meta_key("shared_attempts"), {}).get(f"{gfp}|definition:Prim|", [])
         summaries = [a["summary"] for a in attempts]
         self.assertIn("Closed dead end.", summaries)
         self.assertIn("Tried route X and finished.", summaries)
@@ -1433,7 +1433,7 @@ class ResearchV2CITest(unittest.TestCase):
             "objective": {"kind": "minimize_cost", "threshold": None},
             "policy": {"forbidden_routes": [], "intent": "test"}, "parent": None,
         })
-        snap = ctl_r8.st.get("goal_snapshots", {})[prim_gfp]
+        snap = ctl_r8.st.get(ctl_r8._meta_key("goal_snapshots"), {})[prim_gfp]
         self.assertIn("BackupSub.claim", snap["cone"]["active_roots"])
         self.assertNotIn("BackupSub.claim", snap["cone"]["dominated_roots"])
 
@@ -1446,7 +1446,7 @@ class ResearchV2CITest(unittest.TestCase):
             "goal": prim_gfp, "target": "definition:ToyB2", "target_params": p_id,
             "domain": "cryptanalysis", "title": "Retry ToyB2", "scope": "Try new angle",
         }])
-        timers = ctl_r8.st.get("stall_timers", {})
+        timers = ctl_r8.st.get(ctl_r8._meta_key("stall_timers"), {})
         self.assertEqual(timers[timer_key]["since"], self.now)
 
     def test_r9_regressions_bound_grace_recovery_auth_verdict_explicit_backup_and_codex_role(self):
@@ -2042,6 +2042,101 @@ class ResearchV2CITest(unittest.TestCase):
         p2_new = [t for t in ctl_14.st.tasks("state='planned'") if t["priority"] == 2 and t["target"] == "definition:ToyA"]
         self.assertEqual(len(p2_new), 1)
         self.assertNotEqual(p2_new[0]["task_id"], p4_tid)
+
+    def test_r15_regressions_close_superseded_p4_pr_committed_worktree_upgrade_and_repo_caches(self):
+        """Regression tests for Round 15 findings."""
+        # 1. Upgrading a published P4 to P2 closes the old P4 draft PR so the next sync does NOT
+        # cancel the new P2 successor as a peer claim!
+        # 2. Failed PR creation that already created a worktree/first-commit still issues a NEW
+        # task ID on P4->P2 upgrade (preserving immutable first-commit descriptor)!
+        (self.seed / "dag" / "Definitions" / "Def_Sub15.lean").write_text(
+            "import Definitions.Def_Prim\nimport Definitions.Def_ToyA\ndef Sub15.claim : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_Sub15.json").write_text(json.dumps({"name": "Sub15", "title": "Sub15"}))
+        (self.seed / "dag" / "Definitions" / "Def_Fam15.lean").write_text("def Fam15.f : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_Fam15.json").write_text(json.dumps({"name": "Fam15", "title": "Fam15"}))
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "add Sub15 and Fam15")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        prim_id, a_id, p_id = "9" * 64, "a" * 64, "b" * 64
+        recs_15a = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "declared_assumptions": [a_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Sub15.lean", "name": "Sub15",
+             "env": "env-1", "status": "OK", "id": "2" * 64, "props": {"Sub15.claim": "3" * 64},
+             "claims": [{"prop": "Sub15.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "500", "premises": [{"assumption_id": a_id, "p_id": p_id, "k": "90", "H0": "128"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/Sub15_claim/Sub_1.lean", "name": "Sub15.claim",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Sub15.claim", "proof_type": "prove", "uses": []},
+        ]
+        _push_records(self.bare, self.tmp, recs_15a, "r15a")
+        gh_15 = FakeGitHub("org/dag", login="alice", push=True)
+        ctl_15 = self._ctl("r15", gh=gh_15)
+        ctl_15.sync()
+        ctl_15.st.x("DELETE FROM tasks WHERE target != 'definition:ToyA'")
+        d_p4 = ctl_15.next(minutes=30, provider="claude")
+        p4_tid, p4_pr = d_p4["task"], d_p4["pr"]
+        wt_p4 = Path(ctl_15.st.task(p4_tid)["worktree"])
+        (wt_p4 / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "unresolved", "summary": "Unresolved.", "established": [], "attempted": ["a"],
+            "blockers": ["x"], "follow_ups": [], "files": [], "falsification": "skipped",
+        }))
+        ctl_15.done(p4_tid)
+        # Also test a second controller whose PR creation failed AFTER worktree creation!
+        gh_fail = FakeGitHub("org/dag", login="alice", push=True)
+        gh_fail.fail = 1
+        ctl_f = self._ctl("r15f", gh=gh_fail)
+        ctl_f.sync()
+        ctl_f.st.x("DELETE FROM tasks WHERE target != 'definition:ToyA'")
+        p4_fail_tid = ctl_f.st.tasks("state='planned'")[0]["task_id"]
+        with self.assertRaises(C.RemoteError):
+            ctl_f.next(minutes=30, provider="claude")
+        self.assertTrue(ctl_f.path("worktrees", ctl_f.key, p4_fail_tid).exists())
+
+        # Now Fam15 is proved -> upgrade triggers on both controllers!
+        recs_15b = recs_15a + [
+            {"kind": "definition", "path": "dag/Definitions/Def_Fam15.lean", "name": "Fam15",
+             "env": "env-1", "status": "OK", "id": "5" * 64, "props": {"Fam15.f": "6" * 64},
+             "claims": [{"prop": "Fam15.f", "claim_kind": "attack_family", "assumption_id": a_id}]},
+            {"kind": "solution", "path": "dag/Solutions/Fam15_f/Sub_1.lean", "name": "Fam15.f",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Fam15.f", "proof_type": "prove",
+             "uses": [], "time": "2026-12-07T00:00:00Z"},
+        ]
+        _push_records(self.bare, self.tmp, recs_15b, "r15b")
+        ctl_15.sync()
+        # Old P4 draft PR MUST be CLOSED, and a SECOND sync MUST keep the new P2 task planned!
+        self.assertEqual(gh_15.view_pr(p4_pr)["state"], "CLOSED")
+        ctl_15.sync()
+        p2_live = [t for t in ctl_15.st.tasks("state='planned'") if t["priority"] == 2 and t["target"] == "definition:ToyA"]
+        self.assertEqual(len(p2_live), 1)
+        # On ctl_f (worktree already committed, pr=None), upgrade MUST issue a NEW task ID!
+        ctl_f.sync()
+        p2_f = [t for t in ctl_f.st.tasks("state='planned'") if t["priority"] == 2 and t["target"] == "definition:ToyA"]
+        self.assertEqual(len(p2_f), 1)
+        self.assertNotEqual(p2_f[0]["task_id"], p4_fail_tid)
+
+        # 3. Shared home caches (`goal_snapshots`, `shared_attempts`) are namespaced by repo!
+        shared_h = self.tmp / "shared_r15"
+        gh_ra = FakeGitHub("org/dag-a", login="alice", push=True)
+        gh_rb = FakeGitHub("org/dag-b", login="alice", push=True)
+        ra = C.Controller(home=shared_h, repo="org/dag-a", gh=gh_ra, clock=lambda: self.now,
+                          verifier=lambda b, n, r, o: {"ok": True, "env": "env-1", "items": []},
+                          remote_url=lambda repo: str(self.bare))
+        rb = C.Controller(home=shared_h, repo="org/dag-b", gh=gh_rb, clock=lambda: self.now,
+                          verifier=lambda b, n, r, o: {"ok": True, "env": "env-1", "items": []},
+                          remote_url=lambda repo: str(self.bare))
+        ra.sync()
+        rb.sync()
+        # Create an open peer PR ONLY on Repo B; sync Repo B -> must NOT leak into Repo A's snapshot!
+        rb.next(minutes=30, provider="claude")
+        rb.sync()
+        gfp = ra._main_goals()[0]["fingerprint"]
+        snap_a = ra.st.get(ra._meta_key("goal_snapshots"), {})[gfp]
+        snap_b = rb.st.get(rb._meta_key("goal_snapshots"), {})[gfp]
+        self.assertEqual(snap_a["peer_open_scopes"], [])
+        self.assertEqual(len(snap_b["peer_open_scopes"]), 1)
 
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])

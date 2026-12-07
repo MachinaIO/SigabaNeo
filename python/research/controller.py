@@ -656,23 +656,29 @@ class Controller:
             out.append(r["task_id"])
         return out
 
+    def _meta_key(self, name: str) -> str:
+        """Namespace per-repository controller caches in the shared SQLite `meta` table."""
+        return f"{name}:{self.repo}"
+
     def _enqueue_auto(self, goal_fp: str, priority: int, domain: str, target: str, title: str,
                       scope: str, target_params: str | None = None,
                       target_bound: int | str | None = None,
                       related: list[dict] | None = None) -> dict | None:
         """Create a planned task unless an equal-or-higher-priority planned/running task already
         exists for `(goal, target, target_params)`. If only a lower-priority `planned` task exists
-        (e.g. P4 when a newly proved family triggers P2), upgrade it in place."""
+        (e.g. P4 when a newly proved family triggers P2), upgrade it in place only if it has never
+        been committed/published; otherwise close its draft PR and issue a new task ID."""
         existing = self.st.all(
-            "SELECT task_id, priority, state, pr FROM tasks WHERE repo=? AND goal=? AND target=? AND "
+            "SELECT task_id, priority, state, pr, worktree FROM tasks WHERE repo=? AND goal=? AND target=? AND "
             "COALESCE(target_params,'')=? AND state IN ('planned','running')",
             self.repo, goal_fp, target, target_params or "")
         if existing:
             if any(r["state"] == "running" or int(r["priority"]) <= priority for r in existing):
                 return None
             up = existing[0]
-            if up["pr"] is None:
-                # Never published on GitHub yet -> safe to upgrade in place.
+            wt_exists = bool(up.get("worktree")) or self.path("worktrees", self.key, up["task_id"]).exists()
+            if up["pr"] is None and not wt_exists:
+                # Never committed or published yet -> safe to upgrade in place.
                 tid = up["task_id"]
                 desc = {
                     "schema": "sigaba.task.v2",
@@ -692,8 +698,15 @@ class Controller:
                     descriptor=json.dumps(desc), updated=self.clock(),
                 )
                 return desc
-            # Already has an immutable PR descriptor on GitHub -> cancel old task and issue a new
-            # task ID for the upgraded priority.
+            # Already committed or published -> close any OPEN draft PR so the next sync won't
+            # treat it as an active peer claim, cancel the old task, and issue a new task ID.
+            if up["pr"] is not None:
+                try:
+                    pr_obj = self.gh.view_pr(up["pr"])
+                    if pr_obj.get("state") == "OPEN" and pr_obj.get("isDraft"):
+                        self.gh.close(up["pr"], f"Superseded by higher-priority P{priority} task.")
+                except Exception:
+                    pass
             self.st.update_task(up["task_id"], state="cancelled",
                                 reason=f"superseded by higher-priority P{priority} task",
                                 updated=self.clock())
@@ -732,7 +745,7 @@ class Controller:
         pr_by_num = {p["number"]: p for p in all_prs}
         open_task_prs, closed_task_prs = self._parse_task_prs(all_prs, now)
         shared_attempts = self._collect_shared_attempts(open_task_prs, closed_task_prs, dag)
-        timers = self.st.get("stall_timers", {})
+        timers = self.st.get(self._meta_key("stall_timers"), {})
 
         # 1. Reconcile local tasks with merged/closed/gate-rejected PRs on GitHub.
         settled_count = 0
@@ -1089,9 +1102,10 @@ class Controller:
                         stalled_targets.append(rec_key)
                         cancelled.extend(self._cancel_stalled_auto(fp, anchor, None, now))
 
-        self.st.put("stall_timers", timers)
-        self.st.put("goal_snapshots", goal_snapshots)
-        self.st.put("shared_attempts", {f"{k[0]}|{k[1]}|{k[2] or ''}": v for k, v in shared_attempts.items()})
+        self.st.put(self._meta_key("stall_timers"), timers)
+        self.st.put(self._meta_key("goal_snapshots"), goal_snapshots)
+        self.st.put(self._meta_key("shared_attempts"),
+                    {f"{k[0]}|{k[1]}|{k[2] or ''}": v for k, v in shared_attempts.items()})
         return {
             "env": env["id"],
             "goals": len(goals),
@@ -1116,7 +1130,7 @@ class Controller:
             self.update_records()
         dag, _, st, h_eff = self._env_and_status()
         pending_fps = {g["fingerprint"]: g["goal"] for g in self._pending_goals()}
-        timers = self.st.get("stall_timers", {})
+        timers = self.st.get(self._meta_key("stall_timers"), {})
         now = self.clock()
         accepted: list[dict] = []
         for p in proposals:
@@ -1179,7 +1193,7 @@ class Controller:
                 if any(k.startswith(pref) for pref in reset_prefixes):
                     timers[k]["since"] = now
             accepted.append(desc)
-        self.st.put("stall_timers", timers)
+        self.st.put(self._meta_key("stall_timers"), timers)
         return {"proposed": [d["task_id"] for d in accepted], "tasks": accepted}
 
     # -- next (dispatch with domain fairness + prefix-cached prompt) -----------------------------
@@ -1272,9 +1286,9 @@ class Controller:
 
             self.st.update_task(tid, worktree=str(wt), pr=pr_num, pr_url=pr_url, updated=now)
             ginfo = self.goal(desc["goal"]) if (self.base / ".git").exists() else None
-            snaps = self.st.get("goal_snapshots", {})
+            snaps = self.st.get(self._meta_key("goal_snapshots"), {})
             gsnap = snaps.get(desc["goal"], {"goal": desc["goal"], "cone": {}, "h_eff": {}})
-            attempts_map = self.st.get("shared_attempts", {})
+            attempts_map = self.st.get(self._meta_key("shared_attempts"), {})
             prior = attempts_map.get(f"{desc['goal']}|{desc['target']}|{desc.get('target_params') or ''}", [])
             prompt_text = P.canonical_prompt(
                 self, self.st.task(tid), dispatch_id, deadline_iso, ginfo or {}, gsnap, prior
@@ -1567,8 +1581,8 @@ class Controller:
         planned = self.st.tasks("repo=? AND state='planned'", self.repo)
         blocked = self.st.tasks("repo=? AND state='blocked'", self.repo)
         ready = self.st.tasks("repo=? AND state='ready'", self.repo)
-        snaps = self.st.get("goal_snapshots", {})
-        timers = self.st.get("stall_timers", {})
+        snaps = self.st.get(self._meta_key("goal_snapshots"), {})
+        timers = self.st.get(self._meta_key("stall_timers"), {})
         now = self.clock()
         stalled = [k for k, v in timers.items() if (now - float(v["since"])) >= STALL_SECONDS]
         # Aggregate usage across completed dispatches.
