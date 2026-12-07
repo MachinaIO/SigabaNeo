@@ -277,7 +277,15 @@ def verify(base: Path, new: Path | None, env_id: str | None, records_dir: Path |
             items.append({"path": f, "kind": kind, "name": m.group(1), "text": text})
             continue
         js = src / (f.removesuffix(".lean") + ".json")
-        meta = json.loads(js.read_text()) if js.exists() else None
+        if js.exists():
+            try:
+                meta = json.loads(js.read_text())
+            except (json.JSONDecodeError, OSError) as e:
+                results.append({"path": f, "kind": kind, "status": "ERROR",
+                                "message": f"malformed metadata JSON ({js.name}): {e}"})
+                continue
+        else:
+            meta = None
         if reverify is None and (base / f).exists():
             results.append({"path": f, "kind": kind, "status": "ERROR",
                             "message": "the node already exists; nodes are never changed"})

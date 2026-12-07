@@ -184,10 +184,12 @@ class ResearchV2CITest(unittest.TestCase):
         probs_unres = DT.gate_research_problems(dag, {"env-1": []}, env, desc, res_unres)
         self.assertTrue(any("no resolved canonical primitive_id" in p for p in probs_unres), probs_unres)
 
-        # Canonical primitive_id anchored on Def_Prim.lean.
+        # Canonical primitive_id anchored on Def_Prim.lean and assumption_id on Def_ToyA.lean.
         recs = {"env-1": [
             {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
              "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "5" * 64, "declared_assumptions": [a_id]},
         ]}
         # Attack without any known H0 or H_eff bound is rejected by R2!
         res_no_bound = {"items": [
@@ -2929,6 +2931,184 @@ class ResearchV2CITest(unittest.TestCase):
         src = SN.DagSource(self.seed)
         self.assertIsNotNone(src.theorem("MultiProp.val1"))
         self.assertIsNotNone(src.theorem("MultiProp.val2"))
+
+    def test_r23_regressions_all_findings(self):
+        """Regression tests for Round 23 findings (1–7 & 9; #8 verified in Lean, #10 in test_client)."""
+        import sigaba_neo as SN
+
+        # 1. Finite-fallback invalidation (best_cost 10 -> 20 after 13h) resets P5 timer!
+        gh1 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl = self._ctl("r23-p5", gh=gh1)
+        a_id, p_id, q_id = "a" * 64, "b" * 64, "c" * 64
+        for name in ("Sub10", "Sub20", "Atk96"):
+            (self.seed / "dag" / "Definitions" / f"Def_{name}.lean").write_text(f"def {name}.claim : Prop := True\n")
+            (self.seed / "dag" / "Definitions" / f"Def_{name}.json").write_text(json.dumps({"name": name, "title": name}))
+            (self.seed / "dag" / "Solutions" / f"{name}_claim").mkdir(parents=True, exist_ok=True)
+            (self.seed / "dag" / "Solutions" / f"{name}_claim" / "Sub_1.lean").write_text(
+                f"theorem solution : {name}.claim := trivial\n"
+            )
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "r23 subs")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        t0_iso = C.now_iso(self.now)
+        recs = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": ["9" * 64]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "5" * 64, "declared_assumptions": [a_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Sub10.lean", "name": "Sub10",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "props": {"Sub10.claim": "1" * 64},
+             "claims": [{"prop": "Sub10.claim", "claim_kind": "submission", "primitive_id": "9" * 64,
+                         "N": "10", "premises": [{"assumption_id": a_id, "p_id": p_id, "k": "100"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/Sub10_claim/Sub_1.lean", "name": "Sub10.claim",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Sub10.claim", "proof_type": "prove", "uses": [],
+             "time": t0_iso},
+            {"kind": "definition", "path": "dag/Definitions/Def_Sub20.lean", "name": "Sub20",
+             "env": "env-1", "status": "OK", "id": "2" * 64, "props": {"Sub20.claim": "2" * 64},
+             "claims": [{"prop": "Sub20.claim", "claim_kind": "submission", "primitive_id": "9" * 64,
+                         "N": "20", "premises": [{"assumption_id": a_id, "p_id": q_id, "k": "64"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/Sub20_claim/Sub_1.lean", "name": "Sub20.claim",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Sub20.claim", "proof_type": "prove", "uses": [],
+             "time": t0_iso},
+        ]
+        _push_records(self.bare, self.tmp, recs)
+        ctl.sync()
+        self.now += 13 * 3600
+        recs.extend([
+            {"kind": "definition", "path": "dag/Definitions/Def_Atk96.lean", "name": "Atk96",
+             "env": "env-1", "status": "OK", "id": "3" * 64, "props": {"Atk96.claim": "3" * 64},
+             "claims": [{"prop": "Atk96.claim", "claim_kind": "attack",
+                         "assumption_id": a_id, "p_id": p_id, "c": "96"}]},
+            {"kind": "solution", "path": "dag/Solutions/Atk96_claim/Sub_1.lean", "name": "Atk96.claim",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Atk96.claim", "proof_type": "prove", "uses": [],
+             "time": C.now_iso(self.now)},
+        ])
+        _push_records(self.bare, self.tmp, recs)
+        s_fb = ctl.sync()
+        self.assertFalse(any(":p5" in s for s in s_fb["stalled"]), s_fb)
+        p5s = [t for t in ctl.st.tasks("state='planned'") if t["priority"] == 5]
+        self.assertEqual(len(p5s), 1)
+        self.assertEqual(p5s[0]["target_bound"], "20")
+
+        # 2. Open `refute_premise` at `q != p` (or open `attack_family`) does NOT suppress P4 for `p`!
+        g_ap = {
+            "schema": "sigaba.goal.v2", "kind": "assumption", "title": "Attack ToyA at p",
+            "roots": [], "definitions": ["definition:ToyA"], "params": p_id,
+            "objective": {"kind": "lower_strength", "threshold": 0},
+            "policy": {"forbidden_routes": [], "intent": ""}, "parent": None,
+        }
+        ap_path, ap_text = R.goal_note(g_ap)
+        (self.seed / ap_path).write_text(ap_text)
+        (self.seed / "dag" / "Definitions" / "Def_RefQ.lean").write_text("def RefQ.claim : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_RefQ.json").write_text(json.dumps({"name": "RefQ", "title": "RQ"}))
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "assump goal and RefQ")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        recs.append({
+            "kind": "definition", "path": "dag/Definitions/Def_RefQ.lean", "name": "RefQ",
+            "env": "env-1", "status": "OK", "id": "4" * 64, "props": {"RefQ.claim": "4" * 64},
+            "claims": [{"prop": "RefQ.claim", "claim_kind": "refute_premise",
+                        "assumption_id": a_id, "p_id": q_id, "k": "200"}],
+        })
+        _push_records(self.bare, self.tmp, recs)
+        ctl.sync()
+        ap_fp = R.goal_fingerprint(g_ap)
+        p4_ap = [t for t in ctl.st.tasks("goal=? AND priority=4 AND state='planned'", ap_fp)]
+        self.assertEqual(len(p4_ap), 1)
+
+        # 3 & 4. `done()` runs precheck (rejecting note with missing ref) AND catches VerificationError
+        # cleanly without stranding the task in `running`!
+        gh_d = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl_d = self._ctl("r23-done", gh=gh_d, verifier=lambda b, n, r, o: {
+            "ok": True, "env": "env-1", "items": [{"path": "dag/Notes/badref.md", "kind": "note", "status": "OK"}]
+        })
+        ctl_d.sync()
+        dd = ctl_d.next(minutes=30, provider="claude")
+        tid = dd["task"]
+        wt = Path(ctl_d.st.task(tid)["worktree"])
+        (wt / "dag" / "Notes" / "badref.md").write_text("---\ntitle: Bad\nrefs: [prop:Missing.X]\n---\nHi.\n")
+        (wt / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Note.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": ["dag/Notes/badref.md"],
+            "falsification": "not_applicable",
+        }))
+        r_pre = ctl_d.done(tid)
+        self.assertTrue(r_pre["verification_failed"])
+        self.assertEqual(r_pre["outcome"], "unresolved")
+        self.assertEqual(r_pre["passing_files"], [])
+        self.assertTrue(gh_d.view_pr(ctl_d.st.task(tid)["pr"])["isDraft"])
+
+        # VerificationError in verifier -> caught cleanly, task returns to `planned`!
+        def boom_ver(b, n, r, o):
+            raise C.VerificationError("truncated json crash")
+        ctl_d.verifier = boom_ver
+        ctl_d.next(minutes=30, provider="claude")
+        (wt / "dag" / "Notes" / "ok23.md").write_text("---\ntitle: Ok23\n---\nHi.\n")
+        (wt / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Ok.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": ["dag/Notes/ok23.md"],
+            "falsification": "not_applicable",
+        }))
+        r_boom = ctl_d.done(tid)
+        self.assertTrue(r_boom["verification_failed"])
+        self.assertEqual(ctl_d.st.task(tid)["state"], "planned")
+
+        # 5 & 9. R3 rejects unrelated open `attack_family` on primitive goal AND accepts grounded
+        # proof chain regardless of lexical file order!
+        dag = D.Dag(self.seed)
+        prim_fp = ctl._main_goals()[0]["fingerprint"]
+        desc_p = {"schema": "sigaba.task.v2", "task_id": R.new_uuid(), "goal": prim_fp,
+                  "target": "definition:Prim", "domain": "design", "title": "t", "scope": "s", "related": []}
+        env_obj = {"id": "env-1", "std": None}
+        recs_map = {"env-1": recs}
+        probs_unrel = DT.gate_research_problems(dag, recs_map, env_obj, desc_p, {
+            "ok": True, "env": "env-1", "items": [{
+                "path": "dag/Definitions/Def_UnrelFam.lean", "kind": "definition", "status": "OK",
+                "props": {"UnrelFam.p": "8" * 64}, "referenced_in_module": [],
+                "claims": [{"prop": "UnrelFam.p", "claim_kind": "attack_family", "assumption_id": "f" * 64}],
+            }],
+        })
+        self.assertTrue(any("unrelated" in p or "R3" in p for p in probs_unrel), probs_unrel)
+
+        probs_chain = DT.gate_research_problems(dag, recs_map, env_obj, desc_p, {
+            "ok": True, "env": "env-1", "items": [
+                {"path": "dag/Definitions/Def_Chain.lean", "kind": "definition", "status": "OK",
+                 "props": {"Chain.A": "7" * 64, "Chain.Z": "8" * 64}, "referenced_in_module": []},
+                {"path": "dag/Solutions/Chain_A/Sub_1.lean", "kind": "solution", "status": "SKETCH_ACCEPTED",
+                 "prop": "Chain.A", "proof_type": "prove", "uses": ["Chain.Z"]},
+                {"path": "dag/Solutions/Chain_Z/Sub_1.lean", "kind": "solution", "status": "ACCEPTED",
+                 "prop": "Chain.Z", "proof_type": "prove", "uses": []},
+            ],
+        })
+        self.assertEqual(probs_chain, [])
+
+        # 6. Inline `@[simp]` attribute + trailing comment on `namespace` parsed cleanly; non-Prop
+        # `def NS.cost : Nat := 4` is NOT matched as `prop:Other.cost`!
+        lean_src = "namespace NS -- trailing comment\n@[simp] def Point : Prop := 2 = 2\ndef cost : Nat := 4\nend NS\n"
+        self.assertIn("NS.Point", D.extract_prop_decls(lean_src))
+        self.assertNotIn("NS.cost", D.extract_prop_decls(lean_src))
+        self.assertTrue(DT.ref_exists(dag, "prop:NS.Point", {"dag/Definitions/Def_NS.lean": lean_src}))
+        self.assertFalse(DT.ref_exists(dag, "prop:Other.cost", {"dag/Definitions/Def_NS.lean": lean_src}))
+        (self.seed / "dag" / "Definitions" / "Def_NS.lean").write_text(lean_src)
+        (self.seed / "dag" / "Definitions" / "Def_NS.json").write_text(json.dumps({"name": "NS", "title": "NS"}))
+        self.assertIsNotNone(SN.DagSource(self.seed).theorem("NS.Point"))
+        self.assertIsNone(D.Dag(self.seed).resolve_ref("prop:Other.cost"))
+
+        # 7. Codex `token_count` transcript usage parsing (total_token_usage without double-counting cache)!
+        tr = self.tmp / "codex-transcript.jsonl"
+        tr.write_text("\n".join([
+            json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": {
+                "total_token_usage": {"input_tokens": 1000, "cached_input_tokens": 800, "output_tokens": 50}
+            }}}),
+            json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": {
+                "total_token_usage": {"input_tokens": 2741845, "cached_input_tokens": 2596608, "output_tokens": 7137}
+            }}}),
+        ]) + "\n")
+        u = C.parse_transcript_usage(tr)
+        self.assertEqual(u["cache_read_tokens"], 2596608)
+        self.assertEqual(u["input_tokens"], 2741845 - 2596608)
+        self.assertEqual(u["output_tokens"], 7137)
+        self.assertAlmostEqual(u["cache_hit_rate"], round(2596608 / 2741845, 4))
 
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])

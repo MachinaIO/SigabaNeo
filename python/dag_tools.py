@@ -300,6 +300,7 @@ def precheck(base: D.Dag, rows: list[dict], content: Path, author: str,
             known_props = set(base_status.props)
     summary_notes: list[tuple[str, dict]] = []
     added_goals: list[dict] = []
+    note_prop_refs: list[dict] = []
     for f, text in added.items():
         if not f.endswith(".md"):
             continue
@@ -312,6 +313,8 @@ def precheck(base: D.Dag, rows: list[dict], content: Path, author: str,
         for ref in meta.get("refs", []) if isinstance(meta.get("refs"), list) else []:
             if not ref_exists(base, ref, added, known_props):
                 problems.append(f"{f}: refs: {ref} does not exist")
+            elif isinstance(ref, str) and ref.startswith("prop:"):
+                note_prop_refs.append({"path": f, "ref": ref})
         sup = meta.get("supersedes")
         if isinstance(sup, str) and not ref_exists(base, f"note:{sup}", added, known_props):
             problems.append(f"{f}: supersedes: no note {sup}")
@@ -351,7 +354,7 @@ def precheck(base: D.Dag, rows: list[dict], content: Path, author: str,
     automerge = writer or author in trusted.get("automerge", [])
     return {"ok": not problems, "accepted": True, "automerge": automerge,
             "problems": problems, "added": sorted(added), "revision": revision,
-            "descriptor": descriptor, "goals": added_goals}
+            "descriptor": descriptor, "goals": added_goals, "note_prop_refs": note_prop_refs}
 
 
 def ref_exists(base: D.Dag, ref: str, added: dict, known_props: set[str] | None = None) -> bool:
@@ -364,61 +367,10 @@ def ref_exists(base: D.Dag, ref: str, added: dict, known_props: set[str] | None 
         return f"dag/Definitions/Def_{m.group(2)}.lean" in added
     if m.group(1) == "prop":
         want = m.group(2)
-        ns_re = re.compile(r"^\s*namespace\s+([A-Za-z_][\w.']*)\s*$")
-        sec_re = re.compile(r"^\s*section(?:\s+([A-Za-z_][\w.']*))?\s*$")
-        end_re = re.compile(r"^\s*end(?:\s+([A-Za-z_][\w.']*))?\s*$")
-        def_prop_re = re.compile(
-            r"^\s*(?:(?:private|protected|noncomputable)\s+)*def\s+([A-Za-z_][\w.']*)\s*:\s*Prop(?:\s*:=|\s*(?:--.*)?$)"
-        )
-        def_head_re = re.compile(
-            r"^\s*(?:(?:private|protected|noncomputable)\s+)*def\s+([A-Za-z_][\w.']*)\s*(?:--.*)?$"
-        )
         for f, text in added.items():
-            if not (f.startswith("dag/Definitions/Def_") and f.endswith(".lean")):
-                continue
-            scopes: list[tuple[str, list[str]]] = []
-            lines = text.splitlines()
-            for idx, line in enumerate(lines):
-                if nm := ns_re.match(line):
-                    scopes.append(("namespace", nm.group(1).split(".")))
-                elif sm := sec_re.match(line):
-                    scopes.append(("section", sm.group(1).split(".") if sm.group(1) else []))
-                elif em := end_re.match(line):
-                    if em.group(1):
-                        parts = em.group(1).split(".")
-                        while parts and scopes:
-                            kind_s, cur = scopes[-1]
-                            if not cur:
-                                break
-                            if len(cur) <= len(parts) and parts[-len(cur):] == cur:
-                                del parts[-len(cur):]
-                                scopes.pop()
-                            elif kind_s == "namespace" and len(cur) > len(parts) and cur[-len(parts):] == parts:
-                                scopes[-1] = ("namespace", cur[:-len(parts)])
-                                parts = []
-                            else:
-                                break
-                    elif scopes:
-                        scopes.pop()
-                else:
-                    raw = None
-                    if dm := def_prop_re.match(line):
-                        raw = dm.group(1)
-                    elif hm := def_head_re.match(line):
-                        for nxt in lines[idx + 1:]:
-                            s = nxt.strip()
-                            if not s or s.startswith("--"):
-                                continue
-                            if re.match(r"^:\s*Prop(?:\s*:=|\s|$)", s):
-                                raw = hm.group(1)
-                            break
-                    if raw is not None:
-                        ns_parts = [p for k_s, ps in scopes if k_s == "namespace" for p in ps]
-                        full = raw.removeprefix("_root_.") if raw.startswith("_root_.") else (
-                            ".".join(ns_parts) + "." + raw if ns_parts else raw
-                        )
-                        if full == want:
-                            return True
+            if f.startswith("dag/Definitions/Def_") and f.endswith(".lean"):
+                if want in D.extract_prop_decls(text):
+                    return True
         return False
     if m.group(3):
         return f"dag/Solutions/{m.group(3)}/Sub_{m.group(4)}.lean" in added
@@ -505,7 +457,18 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
     refd_in_pr: set[str] = set()
     new_roots: set[str] = set()
     pr_solutions: list[dict] = []
-    proved_in_pr: set[str] = set()
+    # Allowed assumption IDs for attack/attack_family/refute_premise roots in this goal's cone.
+    goal_assump_ids: set[str] = set(cone.get("assumption_ids") or [])
+    for prem in cone.get("active_premises") or []:
+        if prem.get("assumption_id"):
+            goal_assump_ids.add(prem["assumption_id"])
+    for adef in cone.get("assumptions") or []:
+        if isinstance(adef, str) and adef.startswith("definition:"):
+            dpath = f"dag/Definitions/Def_{adef.removeprefix('definition:')}.lean"
+            goal_assump_ids.update(st.declared_assumptions.get(dpath, []))
+    for it in result.get("items", []):
+        if it["kind"] == "definition" and it["status"] == "OK":
+            goal_assump_ids.update(it.get("declared_assumptions") or [])
     for it in result.get("items", []):
         if it["kind"] == "definition" and it["status"] == "OK":
             new_props.update((it.get("props") or {}).keys())
@@ -536,8 +499,10 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
                 elif ck == "attack":
                     if goal["kind"] == "assumption" and not cone.get("assumption_ids"):
                         probs.append(f"R2: assumption goal `{gfp[:12]}` has no resolved canonical assumption_id in records")
-                    elif goal["kind"] == "assumption" and c.get("assumption_id") not in cone["assumption_ids"]:
-                        probs.append(f"R2: attack `{c['prop']}` targets unrelated assumption")
+                    elif goal["kind"] in ("assumption", "primitive") and c.get("assumption_id") not in goal_assump_ids:
+                        probs.append(f"R2: attack `{c['prop']}` targets assumption unrelated to goal")
+                    elif goal["kind"] == "statement":
+                        pass
                     else:
                         eff = h_eff.get((c.get("assumption_id"), c.get("p_id")))
                         bound_bits = eff["bits"] if eff is not None else None
@@ -554,23 +519,43 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
                 elif ck in ("attack_family", "refute_premise"):
                     if goal["kind"] == "assumption" and not cone.get("assumption_ids"):
                         probs.append(f"R2: assumption goal `{gfp[:12]}` has no resolved canonical assumption_id in records")
-                    elif goal["kind"] == "assumption" and c.get("assumption_id") not in cone["assumption_ids"]:
-                        probs.append(f"R2: `{c['prop']}` targets unrelated assumption")
+                    elif goal["kind"] in ("assumption", "primitive") and c.get("assumption_id") not in goal_assump_ids:
+                        probs.append(f"R2: `{c['prop']}` targets assumption unrelated to goal")
+                    elif goal["kind"] == "statement":
+                        pass
                     else:
                         new_roots.add(c["prop"])
         elif it["kind"] == "solution" and it["status"] in PASSING:
             pr_solutions.append(it)
-            if it["status"] == "ACCEPTED":
-                proved_in_pr.add(it["prop"])
 
-    # R3: every added closed `Prop` must be in Cone(G) after merge, or proved/refuted in PR, or
-    # referenced as helper vocabulary in the same PR.
+    # Fixed-point grounded closure over base proved props + all passing solutions in this PR,
+    # independent of lexical file verification order.
+    grounded: set[str] = {
+        p for p, info in st.props.items() if info.get("status") in ("Proved", "Disproved")
+    }
+    for it in pr_solutions:
+        if it["status"] == "ACCEPTED" and it.get("prop"):
+            grounded.add(it["prop"])
+    changed = True
+    while changed:
+        changed = False
+        for it in pr_solutions:
+            p = it.get("prop")
+            if not p or p in grounded:
+                continue
+            uses = it.get("uses") or []
+            if all(u in grounded for u in uses):
+                grounded.add(p)
+                changed = True
+
+    # R3: every added closed `Prop` must be in Cone(G) after merge, or proved/refuted in PR
+    # (including grounded proof chains in the same PR), or referenced as helper vocabulary.
     roots_after = list(set(cone["active_roots"]) | new_roots)
     if target.startswith("prop:"):
         roots_after.append(target.removeprefix("prop:"))
     reachable_after = D.reachable_props(st, roots_after, extra_solutions=pr_solutions)
     for p in sorted(new_props):
-        if p not in reachable_after and p not in proved_in_pr and p not in refd_in_pr:
+        if p not in reachable_after and p not in grounded and p not in refd_in_pr:
             probs.append(f"R3: orphan open proposition `{p}` is not reachable from Cone(G), "
                          "not proved/refuted in this PR, and not referenced by another declaration")
     return probs
@@ -667,6 +652,16 @@ def decide(pre: dict, result: dict | None, author: str, event: str, env: str | N
             r_probs = gate_research_problems(base, records, env_obj, pre["descriptor"], result)
     if pre.get("goals"):
         r_probs = r_probs + gate_goal_problems(base, records, env_obj, pre["goals"], result)
+    if pre.get("note_prop_refs") and base is not None and records is not None:
+        st_refs = D.status(base, records, env_obj)
+        vprops = set(st_refs.props.keys())
+        for it in result.get("items", []):
+            if it.get("kind") == "definition" and it.get("status") == "OK":
+                vprops.update((it.get("props") or {}).keys())
+        for entry in pre["note_prop_refs"]:
+            pname = str(entry.get("ref", "")).removeprefix("prop:")
+            if pname and pname not in vprops:
+                r_probs.append(f"{entry.get('path', '<note>')}: refs: prop:{pname} is not a verified closed Prop")
     lines.append(f"### Verification in `{result['env']}`" +
                  (f" (std `{result['std']}`)" if result.get("std") else "") + "\n")
     lines.append("| Status | Node | |\n| --- | --- | --- |")

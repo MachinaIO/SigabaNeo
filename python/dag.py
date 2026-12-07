@@ -448,6 +448,75 @@ class Node:
         return imports_of(self.text) if self.path.endswith(".lean") else []
 
 
+def extract_prop_decls(text: str) -> dict[str, str]:
+    """Extract fully-qualified closed `def <Name> : Prop` declarations from Lean source text,
+    ignoring comments, handling inline `@[...]` attributes, multiline headers, and tracking
+    `namespace`/`section`/`end` scopes."""
+    cleaned = strip_comments(text)
+    out: dict[str, str] = {}
+    ns_re = re.compile(r"^\s*namespace\s+([A-Za-z_][\w.']*)\s*$")
+    sec_re = re.compile(r"^\s*section(?:\s+([A-Za-z_][\w.']*))?\s*$")
+    end_re = re.compile(r"^\s*end(?:\s+([A-Za-z_][\w.']*))?\s*$")
+    attr_mod = r"(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable)\s+)*"
+    def_prop_re = re.compile(rf"^\s*{attr_mod}def\s+([A-Za-z_][\w.']*)\s*:\s*Prop(?:\s*:=(.*)|\s*$)")
+    def_head_re = re.compile(rf"^\s*{attr_mod}def\s+([A-Za-z_][\w.']*)\s*$")
+    scopes: list[tuple[str, list[str]]] = []
+    lines = cleaned.splitlines()
+    for idx, line in enumerate(lines):
+        if m := ns_re.match(line):
+            scopes.append(("namespace", m.group(1).split(".")))
+        elif m := sec_re.match(line):
+            scopes.append(("section", m.group(1).split(".") if m.group(1) else []))
+        elif m := end_re.match(line):
+            if m.group(1):
+                parts = m.group(1).split(".")
+                while parts and scopes:
+                    kind_s, cur = scopes[-1]
+                    if not cur:
+                        break
+                    if len(cur) <= len(parts) and parts[-len(cur):] == cur:
+                        del parts[-len(cur):]
+                        scopes.pop()
+                    elif kind_s == "namespace" and len(cur) > len(parts) and cur[-len(parts):] == parts:
+                        scopes[-1] = ("namespace", cur[:-len(parts)])
+                        parts = []
+                    else:
+                        break
+            elif scopes:
+                scopes.pop()
+        else:
+            raw = None
+            stmt_line = line.strip()
+            if m := def_prop_re.match(line):
+                raw = m.group(1)
+                if m.group(2) is None:
+                    for nxt in lines[idx + 1:]:
+                        s = nxt.strip()
+                        if not s:
+                            continue
+                        stmt_line = f"{stmt_line} {s}"
+                        break
+            elif hm := def_head_re.match(line):
+                for nxt in lines[idx + 1:]:
+                    s = nxt.strip()
+                    if not s:
+                        continue
+                    if re.match(r"^:\s*Prop(?:\s*:=|\s|$)", s):
+                        raw = hm.group(1)
+                        stmt_line = f"{stmt_line} {s}"
+                    break
+            if raw is not None:
+                ns_parts = [p for k_s, ps in scopes if k_s == "namespace" for p in ps]
+                if raw.startswith("_root_."):
+                    full = raw.removeprefix("_root_.")
+                elif ns_parts:
+                    full = ".".join(ns_parts) + "." + raw
+                else:
+                    full = raw
+                out[full] = stmt_line
+    return out
+
+
 class Dag:
     """A DAG checkout (or any directory with its layout)."""
 
@@ -505,12 +574,11 @@ class Dag:
             pname = m.group(2)
             if known_props is not None:
                 return pname if pname in known_props else None
-            # Without records, check if any definition file declares the leaf name or a solution exists.
-            leaf = pname.rsplit(".", 1)[-1]
+            # Without records, check if any definition file declares this closed Prop or a solution exists.
             if self.solutions(pname):
                 return pname
             for n in self.by_kind("definition"):
-                if re.search(rf"\bdef\s+(?:[A-Za-z0-9_'.]*\.)?{re.escape(leaf)}\b", n.text):
+                if pname in extract_prop_decls(n.text):
                     return n
             return None
         if m.group(1) == "definition":

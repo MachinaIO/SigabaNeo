@@ -104,6 +104,8 @@ def parse_transcript_usage(path: Path | None) -> dict | None:
     if path is None or not path.is_file():
         return None
     inp = out = cache_read = cache_create = 0
+    codex_total: dict | None = None
+    codex_delta_in = codex_delta_cached = codex_delta_out = 0
     try:
         for line in path.read_text(errors="replace").splitlines():
             if not line.strip():
@@ -112,7 +114,24 @@ def parse_transcript_usage(path: Path | None) -> dict | None:
                 obj = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            # Handle Claude Code / Codex / Antigravity usage shapes.
+            # Handle Codex `token_count` events (`payload.info.total_token_usage` / `last_token_usage`).
+            payload = obj.get("payload")
+            if isinstance(payload, dict) and payload.get("type") == "token_count":
+                info = payload.get("info")
+                if isinstance(info, dict):
+                    tot = info.get("total_token_usage")
+                    if isinstance(tot, dict):
+                        codex_total = tot
+                    else:
+                        last = info.get("last_token_usage")
+                        if isinstance(last, dict):
+                            t_in = int(last.get("input_tokens") or 0)
+                            t_cached = int(last.get("cached_input_tokens") or 0)
+                            codex_delta_in += max(0, t_in - t_cached)
+                            codex_delta_cached += t_cached
+                            codex_delta_out += int(last.get("output_tokens") or 0)
+                continue
+            # Handle Claude Code / Antigravity usage shapes.
             u = obj.get("usage") or (obj.get("message") or {}).get("usage")
             if isinstance(u, dict):
                 inp += int(u.get("input_tokens") or u.get("prompt_tokens") or 0)
@@ -121,6 +140,16 @@ def parse_transcript_usage(path: Path | None) -> dict | None:
                 cache_create += int(u.get("cache_creation_input_tokens") or 0)
     except OSError:
         return None
+    if codex_total is not None:
+        t_in = int(codex_total.get("input_tokens") or 0)
+        t_cached = int(codex_total.get("cached_input_tokens") or 0)
+        inp += max(0, t_in - t_cached)
+        cache_read += t_cached
+        out += int(codex_total.get("output_tokens") or 0)
+    else:
+        inp += codex_delta_in
+        cache_read += codex_delta_cached
+        out += codex_delta_out
     total_in = inp + cache_read + cache_create
     hit_rate = round(cache_read / total_in, 4) if total_in > 0 else 0.0
     return {
@@ -1022,29 +1051,30 @@ class Controller:
                 sorted(goal_obj["definitions"])[0] if goal_obj.get("definitions") else ""
             )
 
+            # Compute latest breaking-attack timestamp for any invalidated submissions in this goal
+            # so both P1 and P5 redesign timers reset on invalidation (§4.3).
+            inv_ts: float | None = None
+            if cone["invalidated_roots"]:
+                inv_set = set(cone["invalidated_roots"])
+                break_times: list[float] = []
+                for s in D.submission_states(st, h_eff):
+                    if s["prop"] not in inv_set:
+                        continue
+                    for prem in s.get("premises") or []:
+                        eff = h_eff.get((prem.get("assumption_id"), prem.get("p_id")))
+                        if eff:
+                            for bp in eff.get("by") or []:
+                                if (bt := parse_iso(st.proved_times.get(bp))) is not None:
+                                    break_times.append(bt)
+                inv_ts = max(break_times) if break_times else None
+
             # P1: Redesign / initial construction for primitive goals when N*(G) is ∞ and no active open root.
             if kind == "primitive":
                 has_active_open = any(st.props.get(r, {}).get("status") == "Open" for r in cone["active_roots"])
                 if cone["best_cost"] is None and not has_active_open:
                     rec_key = f"{fp}:{anchor}:p1"
                     rec_val = f"inf:{','.join(cone['invalidated_roots'])}"
-                    if cone["invalidated_roots"]:
-                        # Base the redesign stall timer on the breaking attack event (§4.3),
-                        # never an older pre-invalidation initial-construction report.
-                        inv_set = set(cone["invalidated_roots"])
-                        break_times: list[float] = []
-                        for s in D.submission_states(st, h_eff):
-                            if s["prop"] not in inv_set:
-                                continue
-                            for prem in s.get("premises") or []:
-                                eff = h_eff.get((prem.get("assumption_id"), prem.get("p_id")))
-                                if eff:
-                                    for bp in eff.get("by") or []:
-                                        if (bt := parse_iso(st.proved_times.get(bp))) is not None:
-                                            break_times.append(bt)
-                        p1_since = max(break_times) if break_times else None
-                    else:
-                        p1_since = attempt_earliest.get((fp, anchor, None))
+                    p1_since = inv_ts if cone["invalidated_roots"] else attempt_earliest.get((fp, anchor, None))
                     if not self._update_stall_timer(timers, rec_key, rec_val, now, shared_since=p1_since):
                         rel = []
                         if cone["invalidated_roots"]:
@@ -1162,8 +1192,10 @@ class Controller:
                         if p_chk is None or c.get("p_id") == p_chk:
                             if bound_bits is None or (c.get("c") is not None and int(c["c"]) < bound_bits):
                                 return True
-                    elif ck in ("attack_family", "refute_premise"):
-                        return True
+                    elif ck == "refute_premise":
+                        if p_chk is None or c.get("p_id") == p_chk:
+                            if bound_bits is None or (c.get("k") is not None and int(c["k"]) <= bound_bits):
+                                return True
                 return False
 
             p4_targets: list[tuple[str, str | None, int | None, str, str, float | None]] = []
@@ -1273,16 +1305,21 @@ class Controller:
             if kind == "primitive" and cone["best_cost"] is not None:
                 best_n = cone["best_cost"]
                 best_p = (cone.get("best_submission") or {}).get("prop")
-                shared_ts = parse_iso(st.proved_times.get(best_p)) if best_p else None
-                if shared_ts is None:
-                    shared_ts = attempt_earliest.get((fp, anchor, None))
+                best_ts = parse_iso(st.proved_times.get(best_p)) if best_p else None
+                if cone["invalidated_roots"]:
+                    if inv_ts is not None:
+                        shared_ts = max(t for t in (best_ts, inv_ts) if t is not None)
+                    else:
+                        shared_ts = None
+                else:
+                    shared_ts = best_ts if best_ts is not None else attempt_earliest.get((fp, anchor, None))
                 has_cheaper_open = any(
                     s["status"] == "Open" and s["valid_now"] and s["N"] is not None and s["N"] < best_n
                     for s in D.submission_states(st, h_eff) if s["prop"] in cone["active_roots"]
                 )
                 if not has_cheaper_open:
                     rec_key = f"{fp}:{anchor}:p5"
-                    rec_val = str(best_n)
+                    rec_val = f"{best_n}:{','.join(cone['invalidated_roots'])}"
                     if not self._update_stall_timer(timers, rec_key, rec_val, now, shared_since=shared_ts):
                         if d := self._enqueue_auto(
                             fp, 5, "design", anchor,
@@ -1687,15 +1724,38 @@ class Controller:
                     js_src = _safe_worktree_dag_file(wt, js)
                     if js_src is not None and js_src.is_file():
                         shutil.copyfile(js_src, new_dir / js)
-            ver = self.verifier(self.base, new_dir, self.records if self.records.is_dir() else None, out_dir)
+            pre_rows = [
+                {"filename": p.relative_to(new_dir).as_posix(), "status": "added",
+                 "type": "blob", "mode": "100644", "size": p.stat().st_size}
+                for p in sorted(new_dir.rglob("*")) if p.is_file()
+            ]
+            pre_probs: list[str] = []
+            if pre_rows:
+                pre = T.precheck(
+                    D.Dag(self.base), pre_rows, new_dir, self.gh.login(),
+                    permission="admin",
+                    records_dir=self.records if self.records.is_dir() else None,
+                )
+                pre_probs = list(pre.get("problems") or [])
+                if pre_probs:
+                    verify_failed = True
+                    missing_or_invalid.extend(f"precheck: {p}" for p in pre_probs)
+            try:
+                ver = self.verifier(self.base, new_dir, self.records if self.records.is_dir() else None, out_dir)
+            except VerificationError as e:
+                ver = {"ok": False, "items": []}
+                verify_failed = True
+                missing_or_invalid.append(f"verifier error: {e}")
             failed_items = [it for it in ver.get("items", []) if it.get("status") not in PASS]
             verify_failed = verify_failed or (not ver.get("ok", True)) or bool(failed_items)
+            pre_bad_paths = {p.split(":", 1)[0].strip() for p in pre_probs if ":" in p}
             for it in ver.get("items", []):
-                if it["status"] in PASS and it["path"] in listed_set:
-                    p = it["path"]
+                p = it["path"]
+                js = p.removesuffix(".lean") + ".json"
+                if (it["status"] in PASS and p in listed_set
+                        and p not in pre_bad_paths and js not in pre_bad_paths):
                     passing_files.append(p)
                     verified_bytes[p] = (new_dir / p).read_bytes()
-                    js = p.removesuffix(".lean") + ".json"
                     if p.endswith(".lean") and (new_dir / js).is_file():
                         passing_files.append(js)
                         verified_bytes[js] = (new_dir / js).read_bytes()

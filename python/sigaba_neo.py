@@ -159,73 +159,18 @@ class DagSource:
         self.env = env
 
     def _prop_nodes(self) -> dict[str, tuple[D.Node, str]]:
-        """Map declared `def <Name> : Prop := ...` propositions (tracking Lean `namespace` and
-        `section` scopes accurately) to `(def_node, line)`."""
+        """Map declared closed `Prop` propositions (from source declarations and verified records)
+        to `(def_node, stmt_line)`."""
         out: dict[str, tuple[D.Node, str]] = {}
-        ns_re = re.compile(r"^\s*namespace\s+([A-Za-z_][\w.']*)\s*$")
-        sec_re = re.compile(r"^\s*section(?:\s+([A-Za-z_][\w.']*))?\s*$")
-        end_re = re.compile(r"^\s*end(?:\s+([A-Za-z_][\w.']*))?\s*$")
-        def_re = re.compile(
-            r"^\s*(?:(?:private|protected|noncomputable)\s+)*def\s+([A-Za-z_][\w.']*)\s*:\s*Prop(?:\s*:=(.*)|\s*(?:--.*)?$)"
-        )
-        def_head_re = re.compile(
-            r"^\s*(?:(?:private|protected|noncomputable)\s+)*def\s+([A-Za-z_][\w.']*)\s*(?:--.*)?$"
-        )
+        def_by_path: dict[str, D.Node] = {}
         for n in self.dag.by_kind("definition"):
-            scopes: list[tuple[str, list[str]]] = []
-            lines = n.text.splitlines()
-            for idx, line in enumerate(lines):
-                if m := ns_re.match(line):
-                    scopes.append(("namespace", m.group(1).split(".")))
-                elif m := sec_re.match(line):
-                    scopes.append(("section", m.group(1).split(".") if m.group(1) else []))
-                elif m := end_re.match(line):
-                    if m.group(1):
-                        parts = m.group(1).split(".")
-                        while parts and scopes:
-                            kind, cur = scopes[-1]
-                            if not cur:
-                                break
-                            if len(cur) <= len(parts) and parts[-len(cur):] == cur:
-                                del parts[-len(cur):]
-                                scopes.pop()
-                            elif kind == "namespace" and len(cur) > len(parts) and cur[-len(parts):] == parts:
-                                scopes[-1] = ("namespace", cur[:-len(parts)])
-                                parts = []
-                            else:
-                                break
-                    elif scopes:
-                        scopes.pop()
-                else:
-                    raw = None
-                    stmt_line = line.strip()
-                    if m := def_re.match(line):
-                        raw = m.group(1)
-                        if m.group(2) is None:
-                            for nxt in lines[idx + 1:]:
-                                s = nxt.strip()
-                                if not s or s.startswith("--"):
-                                    continue
-                                stmt_line = f"{stmt_line} {s}"
-                                break
-                    elif hm := def_head_re.match(line):
-                        for nxt in lines[idx + 1:]:
-                            s = nxt.strip()
-                            if not s or s.startswith("--"):
-                                continue
-                            if re.match(r"^:\s*Prop(?:\s*:=|\s|$)", s):
-                                raw = hm.group(1)
-                                stmt_line = f"{stmt_line} {s}"
-                            break
-                    if raw is not None:
-                        ns_parts = [p for kind, ps in scopes if kind == "namespace" for p in ps]
-                        if raw.startswith("_root_."):
-                            full = raw.removeprefix("_root_.")
-                        elif ns_parts:
-                            full = ".".join(ns_parts) + "." + raw
-                        else:
-                            full = raw
-                        out[full] = (n, stmt_line)
+            def_by_path[n.path] = n
+            for full, stmt_line in D.extract_prop_decls(n.text).items():
+                out[full] = (n, stmt_line)
+        if self.status is not None:
+            for pname, info in self.status.props.items():
+                if pname not in out and (dn := def_by_path.get(info.get("path", ""))) is not None:
+                    out[pname] = (dn, f"def {pname} : Prop")
         return out
 
     def row(self, node: D.Node, prop_name: str | None = None, stmt: str | None = None) -> dict:

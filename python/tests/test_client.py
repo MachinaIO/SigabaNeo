@@ -41,6 +41,7 @@ import CslibFrontier.Tactic.PPT
 {OPENS}
 
 theorem solution : TestCase.EchoP2M.echo_ppt := by
+  unfold TestCase.EchoP2M.echo_ppt
   ppt [TestCase.EchoP2M.echo]
 """
 
@@ -73,14 +74,21 @@ theorem solution : TestCase.EchoP2M.echo_ppt → {claim.name('refute')} := by
   exact not_negligible_const one_ne_zero hneg
 """
 
-AXIOM_SOLUTION = """import Definitions.Def_Echo
+def _axiom_solution(claim: Claim) -> str:
+    d = claim.digest[:16]
+    return f"""import Definitions.Def_Echo
+import Definitions.Def_Claim_{d}
 
-axiom cheat : ¬ TestCase.Echo.target
+axiom cheat : {claim.name('refute')}
 
-theorem solution : ¬ TestCase.Echo.target := cheat
+theorem solution : {claim.name('refute')} := cheat
 """
 
-WRONG_SOLUTION = """import Definitions.Def_Echo
+
+def _wrong_solution(claim: Claim) -> str:
+    d = claim.digest[:16]
+    return f"""import Definitions.Def_Echo
+import Definitions.Def_Claim_{d}
 
 theorem solution : True := trivial
 """
@@ -187,8 +195,8 @@ class DagTest(unittest.TestCase):
         """The DAG's files are not trusted: an axiom, and a solution of another type."""
         root, _ = self.dag("axiom")
         claim = state["claim"]
-        solution(root, claim.name("prove"), "wrong", WRONG_SOLUTION)
-        solution(root, claim.name("refute"), "axiom", AXIOM_SOLUTION)
+        solution(root, claim.name("prove"), "wrong", _wrong_solution(claim))
+        solution(root, claim.name("refute"), "axiom", _axiom_solution(claim))
         r = self.run_check("axiom", root)
         self.assertEqual(r["outcome"], "open", json.dumps(r, indent=1))
         prove = next(c for c in r["cards"] if c["polarity"] == "prove")

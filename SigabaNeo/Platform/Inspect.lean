@@ -87,17 +87,25 @@ def exprSemantic (header : String) (es : List (String × Expr)) : MetaM Json := 
     ("root", Json.mkObj [("form", Json.str rootForm), ("refs", Json.arr (rootRefs.map Json.str))]),
     ("units", Json.mkObj unitJson)]
 
-/-- Safely evaluate a closed `Nat` expression. -/
-partial def evalNatExpr (e : Expr) (fuel : Nat := 128) : MetaM (Option Nat) := do
+/-- Internal heuristic evaluator for closed `Nat` expressions; overloaded operators (`OfNat`,
+    `HAdd`, `HMul`, `HSub`, `HPow`) verify their candidate numeral against `e` by definitional
+    equality and fall back to `whnf` reduction if a custom instance disagrees. -/
+partial def evalNatExprRaw (e : Expr) (fuel : Nat := 128) : MetaM (Option Nat) := do
   if fuel == 0 then return none
   let e := e.consumeMData
+  let checkOrWhnf (cand : Option Nat) : MetaM (Option Nat) := do
+    if let some n := cand then
+      if ← Meta.isDefEq e (mkNatLit n) then
+        return some n
+    let e' ← Meta.whnf e
+    if e' != e then evalNatExprRaw e' (fuel - 1) else return none
   match e with
   | .lit (.natVal n) => return some n
   | .const ``Nat.zero _ => return some 0
   | .const n _ =>
     let env ← getEnv
     match env.find? n with
-    | some (.defnInfo v) => evalNatExpr v.value (fuel - 1)
+    | some (.defnInfo v) => evalNatExprRaw v.value (fuel - 1)
     | _ => return none
   | _ =>
     let fn := e.getAppFn.consumeMData
@@ -105,63 +113,82 @@ partial def evalNatExpr (e : Expr) (fuel : Nat := 128) : MetaM (Option Nat) := d
     match fn with
     | .const ``Nat.succ _ =>
       if h : args.size = 1 then
-        return (← evalNatExpr args[0] (fuel - 1)).map (· + 1)
+        return (← evalNatExprRaw args[0] (fuel - 1)).map (· + 1)
       else return none
     | .const ``OfNat.ofNat _ =>
-      if args.size >= 2 then evalNatExpr args[1]! (fuel - 1) else return none
+      let cand ← if args.size >= 2 then evalNatExprRaw args[1]! (fuel - 1) else pure none
+      checkOrWhnf cand
     | .const ``Nat.add _ =>
       if args.size == 2 then
-        match ← evalNatExpr args[0]! (fuel - 1), ← evalNatExpr args[1]! (fuel - 1) with
+        match ← evalNatExprRaw args[0]! (fuel - 1), ← evalNatExprRaw args[1]! (fuel - 1) with
         | some a, some b => return some (a + b)
         | _, _ => return none
       else return none
     | .const ``Nat.mul _ =>
       if args.size == 2 then
-        match ← evalNatExpr args[0]! (fuel - 1), ← evalNatExpr args[1]! (fuel - 1) with
+        match ← evalNatExprRaw args[0]! (fuel - 1), ← evalNatExprRaw args[1]! (fuel - 1) with
         | some a, some b => return some (a * b)
         | _, _ => return none
       else return none
     | .const ``Nat.sub _ =>
       if args.size == 2 then
-        match ← evalNatExpr args[0]! (fuel - 1), ← evalNatExpr args[1]! (fuel - 1) with
+        match ← evalNatExprRaw args[0]! (fuel - 1), ← evalNatExprRaw args[1]! (fuel - 1) with
         | some a, some b => return some (a - b)
         | _, _ => return none
       else return none
     | .const ``Nat.pow _ =>
       if args.size == 2 then
-        match ← evalNatExpr args[0]! (fuel - 1), ← evalNatExpr args[1]! (fuel - 1) with
+        match ← evalNatExprRaw args[0]! (fuel - 1), ← evalNatExprRaw args[1]! (fuel - 1) with
         | some a, some b =>
           if b <= 100000 then return some (a ^ b) else return none
         | _, _ => return none
       else return none
     | .const ``HAdd.hAdd _ =>
-      if args.size == 6 then
-        match ← evalNatExpr args[4]! (fuel - 1), ← evalNatExpr args[5]! (fuel - 1) with
-        | some a, some b => return some (a + b)
-        | _, _ => return none
-      else return none
+      let cand ←
+        if args.size == 6 then
+          match ← evalNatExprRaw args[4]! (fuel - 1), ← evalNatExprRaw args[5]! (fuel - 1) with
+          | some a, some b => pure (some (a + b))
+          | _, _ => pure none
+        else pure none
+      checkOrWhnf cand
     | .const ``HMul.hMul _ =>
-      if args.size == 6 then
-        match ← evalNatExpr args[4]! (fuel - 1), ← evalNatExpr args[5]! (fuel - 1) with
-        | some a, some b => return some (a * b)
-        | _, _ => return none
-      else return none
+      let cand ←
+        if args.size == 6 then
+          match ← evalNatExprRaw args[4]! (fuel - 1), ← evalNatExprRaw args[5]! (fuel - 1) with
+          | some a, some b => pure (some (a * b))
+          | _, _ => pure none
+        else pure none
+      checkOrWhnf cand
     | .const ``HSub.hSub _ =>
-      if args.size == 6 then
-        match ← evalNatExpr args[4]! (fuel - 1), ← evalNatExpr args[5]! (fuel - 1) with
-        | some a, some b => return some (a - b)
-        | _, _ => return none
-      else return none
+      let cand ←
+        if args.size == 6 then
+          match ← evalNatExprRaw args[4]! (fuel - 1), ← evalNatExprRaw args[5]! (fuel - 1) with
+          | some a, some b => pure (some (a - b))
+          | _, _ => pure none
+        else pure none
+      checkOrWhnf cand
     | .const ``HPow.hPow _ =>
-      if args.size == 6 then
-        match ← evalNatExpr args[4]! (fuel - 1), ← evalNatExpr args[5]! (fuel - 1) with
-        | some a, some b =>
-          if b <= 100000 then return some (a ^ b) else return none
-        | _, _ => return none
-      else return none
+      let cand ←
+        if args.size == 6 then
+          match ← evalNatExprRaw args[4]! (fuel - 1), ← evalNatExprRaw args[5]! (fuel - 1) with
+          | some a, some b => pure (if b <= 100000 then some (a ^ b) else none)
+          | _, _ => pure none
+        else pure none
+      checkOrWhnf cand
     | _ =>
       let e' ← Meta.whnf e
-      if e' != e then evalNatExpr e' (fuel - 1) else return none
+      if e' != e then evalNatExprRaw e' (fuel - 1) else return none
+
+/-- Safely evaluate a closed `Nat` expression and verify the resulting numeral is definitionally
+    equal to `e` in Lean's type theory. -/
+def evalNatExpr (e : Expr) (fuel : Nat := 128) : MetaM (Option Nat) := do
+  match ← evalNatExprRaw e fuel with
+  | some n =>
+    if ← Meta.isDefEq e (mkNatLit n) then
+      return some n
+    else
+      return none
+  | none => return none
 
 /-- Unfold head definitions only until the head is one of `targets`. -/
 partial def unfoldUntil (targets : List Name) (e : Expr) (fuel : Nat := 16) : MetaM Expr := do
