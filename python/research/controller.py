@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import time
 from dataclasses import dataclass, field
@@ -475,7 +476,11 @@ class Controller:
                             lease_times.append(t)
                 rb = R.one_block(cbody, "report")
                 if rb:
-                    reports.append({"report": rb, "created_at": c.get("created_at")})
+                    m_at = self.REPORT_AT_RE.search(cbody)
+                    rep_ts = parse_iso(m_at.group(1)) if m_at else None
+                    if rep_ts is None:
+                        rep_ts = parse_iso(c.get("created_at") or c.get("createdAt"))
+                    reports.append({"report": rb, "created_at": c.get("created_at"), "ts": rep_ts})
             active_until = max(lease_times) if lease_times else None
             stale = bool(is_open and pr.get("isDraft") and active_until is not None and now >= active_until)
             rec = {
@@ -552,6 +557,7 @@ class Controller:
 
     GATE_BOT_LOGINS = {"github-actions[bot]", "sigaba-gate[bot]"}
     VERDICT_RE = re.compile(r"<!--\s*sigaba-gate-verdict\s+(success|failure)(?:\s+([0-9a-f]{40}))?\s*-->")
+    REPORT_AT_RE = re.compile(r"<!--\s*sigaba-report-at\s+(\S+)\s*-->")
 
     def _fresh_gate_rejection(self, pr_num: int, pr: dict) -> str | None:
         """Return the gate rejection reason ONLY if `pr` has a fresh, bot-authenticated gate
@@ -674,15 +680,23 @@ class Controller:
                       target_bound: int | str | None = None,
                       related: list[dict] | None = None) -> dict | None:
         """Create a planned task unless an equal-or-higher-priority planned/running task already
-        exists for `(goal, target, target_params)`. If only a lower-priority `planned` task exists
-        (e.g. P4 when a newly proved family triggers P2), upgrade it in place only if it has never
-        been committed/published; otherwise close its draft PR and issue a new task ID."""
+        exists for `(goal, target, target_params)` with a matching bound. If only a lower-priority
+        `planned` task exists (e.g. P4 when a newly proved family triggers P2) or a same-priority
+        `planned` task has a stale `target_bound`, upgrade/reconcile it in place if never
+        committed/published; otherwise close its draft PR and issue a new task ID."""
+        want_bound = str(target_bound) if target_bound is not None else None
         existing = self.st.all(
-            "SELECT task_id, priority, state, pr, worktree, branch FROM tasks WHERE repo=? AND goal=? AND target=? AND "
+            "SELECT task_id, priority, state, pr, worktree, branch, target_bound FROM tasks "
+            "WHERE repo=? AND goal=? AND target=? AND "
             "COALESCE(target_params,'')=? AND state IN ('planned','running')",
             self.repo, goal_fp, target, target_params or "")
         if existing:
-            if any(r["state"] == "running" or int(r["priority"]) <= priority for r in existing):
+            if any(
+                r["state"] == "running"
+                or int(r["priority"]) < priority
+                or (int(r["priority"]) == priority and r.get("target_bound") == want_bound)
+                for r in existing
+            ):
                 return None
             up = existing[0]
             wt_exists = bool(up.get("worktree")) or self.path("worktrees", self.key, up["task_id"]).exists()
@@ -746,6 +760,28 @@ class Controller:
             json.dumps(desc), f"research/{tid}", "planned", now, now)
         return desc
 
+    def _cancel_planned_priority(self, goal_fp: str, target: str, priority: int, reason: str,
+                                 now: float, pr_by_num: dict[int, dict]) -> list[str]:
+        """Cancel obsolete local `planned` tasks of a given priority for `(goal_fp, target)`,
+        closing any OPEN draft PR first."""
+        out: list[str] = []
+        for t in self.st.tasks(
+            "repo=? AND goal=? AND target=? AND priority=? AND state='planned'",
+            self.repo, goal_fp, target, priority,
+        ):
+            pr_num = t["pr"]
+            if pr_num is None and t.get("branch"):
+                existing_pr = self.gh.find_pr(t["branch"])
+                if existing_pr and existing_pr.get("state") == "OPEN" and existing_pr.get("isDraft"):
+                    pr_num = existing_pr["number"]
+            if pr_num is not None:
+                pr_obj = pr_by_num.get(pr_num) or self.gh.view_pr(pr_num)
+                if pr_obj.get("state") == "OPEN" and pr_obj.get("isDraft"):
+                    self.gh.close(pr_num, f"Superseded: {reason}.")
+            self.st.update_task(t["task_id"], state="cancelled", reason=reason, updated=now)
+            out.append(t["task_id"])
+        return out
+
     def sync(self) -> dict:
         now = self.clock()
         self._reconcile_abandoned_dispatches(now)
@@ -756,6 +792,16 @@ class Controller:
         pr_by_num = {p["number"]: p for p in all_prs}
         open_task_prs, closed_task_prs = self._parse_task_prs(all_prs, now)
         shared_attempts = self._collect_shared_attempts(open_task_prs, closed_task_prs, dag)
+        attempt_earliest: dict[tuple[str, str, str | None], float] = {}
+        for op in (*open_task_prs, *closed_task_prs):
+            od = op["descriptor"]
+            tk = (od["goal"], od["target"], od.get("target_params"))
+            for r in op.get("reports", []):
+                rts = r.get("ts")
+                if rts is not None and rts <= now:
+                    prev = attempt_earliest.get(tk)
+                    if prev is None or rts < prev:
+                        attempt_earliest[tk] = rts
         timers = self.st.get(self._meta_key("stall_timers"), {})
 
         # 1. Reconcile local tasks with merged/closed/gate-rejected PRs on GitHub.
@@ -939,14 +985,20 @@ class Controller:
                                         reason=f"claimed by active peer PR #{claim['pr']}", updated=now)
                     cancelled.append(t["task_id"])
 
+            # Resolve order-independent anchor for primitive / assumption goals from declaration metadata.
+            goal_anchors = D.resolve_goal_anchors(dag, goal_obj, st=st)
+            anchor = goal_anchors[0] if goal_anchors else (
+                sorted(goal_obj["definitions"])[0] if goal_obj.get("definitions") else ""
+            )
+
             # P1: Redesign / initial construction for primitive goals when N*(G) is ∞ and no active open root.
             if kind == "primitive":
-                anchor = goal_obj["definitions"][0]
                 has_active_open = any(st.props.get(r, {}).get("status") == "Open" for r in cone["active_roots"])
                 if cone["best_cost"] is None and not has_active_open:
                     rec_key = f"{fp}:{anchor}:p1"
                     rec_val = f"inf:{','.join(cone['invalidated_roots'])}"
-                    if not self._update_stall_timer(timers, rec_key, rec_val, now):
+                    p1_since = attempt_earliest.get((fp, anchor, None))
+                    if not self._update_stall_timer(timers, rec_key, rec_val, now, shared_since=p1_since):
                         rel = []
                         if cone["invalidated_roots"]:
                             scope = (f"Previous submission(s) {', '.join(cone['invalidated_roots'])} "
@@ -962,6 +1014,10 @@ class Controller:
                     else:
                         stalled_targets.append(rec_key)
                         cancelled.extend(self._cancel_stalled_auto(fp, anchor, None, now))
+                else:
+                    cancelled.extend(self._cancel_planned_priority(
+                        fp, anchor, 1, "P1 trigger no longer active", now, pr_by_num,
+                    ))
 
             # Map each canonical `assumption_id` to its exact declaring `definition:<Name>`.
             def_by_path = {n.path: n.name for n in dag.by_kind("definition")}
@@ -1049,7 +1105,6 @@ class Controller:
             # P4: Attack active premises & minimize attack cost (< H_eff).
             p4_targets: list[tuple[str, str | None, int | None, str, str, float | None]] = []
             if kind == "assumption":
-                anchor = goal_obj["definitions"][0]
                 p_param = goal_obj.get("params")
                 a_ids = set(cone.get("assumption_ids") or [])
                 eff_bits = None
@@ -1100,7 +1155,8 @@ class Controller:
                         ))
             for atgt, aparams, abits, ascope, rec_key, shared_ts in p4_targets:
                 rec_val = str(abits)
-                if not self._update_stall_timer(timers, rec_key, rec_val, now, shared_since=shared_ts):
+                eff_since = shared_ts if shared_ts is not None else attempt_earliest.get((fp, atgt, aparams))
+                if not self._update_stall_timer(timers, rec_key, rec_val, now, shared_since=eff_since):
                     if d := self._enqueue_auto(
                         fp, 4, "cryptanalysis", atgt,
                         f"Lower attack cost on {atgt}", ascope,
@@ -1113,10 +1169,11 @@ class Controller:
 
             # P5: Minimize design cost (< N*(G)) for primitive goals.
             if kind == "primitive" and cone["best_cost"] is not None:
-                anchor = goal_obj["definitions"][0]
                 best_n = cone["best_cost"]
                 best_p = (cone.get("best_submission") or {}).get("prop")
                 shared_ts = parse_iso(st.proved_times.get(best_p)) if best_p else None
+                if shared_ts is None:
+                    shared_ts = attempt_earliest.get((fp, anchor, None))
                 has_cheaper_open = any(
                     s["status"] == "Open" and s["valid_now"] and s["N"] is not None and s["N"] < best_n
                     for s in D.submission_states(st, h_eff) if s["prop"] in cone["active_roots"]
@@ -1136,6 +1193,10 @@ class Controller:
                     else:
                         stalled_targets.append(rec_key)
                         cancelled.extend(self._cancel_stalled_auto(fp, anchor, None, now))
+                else:
+                    cancelled.extend(self._cancel_planned_priority(
+                        fp, anchor, 5, "cheaper open submission already active", now, pr_by_num,
+                    ))
 
         self.st.put(self._meta_key("stall_timers"), timers)
         self.st.put(self._meta_key("goal_snapshots"), goal_snapshots)
@@ -1450,18 +1511,45 @@ class Controller:
                 "falsification": "skipped",
             }
 
-        # 2. Refresh `main` and `records` snapshots, verify exact snapshot bytes against current
-        # main, and commit ONLY those verified bytes via a clean temporary Git index.
+        # 2. Refresh `main` and `records` snapshots, verify cumulative branch additions against
+        # current `main`, and commit ONLY the newly reported passing bytes via a clean Git index.
+        gw = Git(wt)
         listed = [f for f in report.get("files", []) if (wt / f).is_file()]
+        listed_set = set(listed)
+        for f in listed:
+            if f.endswith(".lean"):
+                js = f.removesuffix(".lean") + ".json"
+                if (wt / js).is_file():
+                    listed_set.add(js)
         passing_files: list[str] = []
         new_assumptions: list[str] = []
         verified_bytes: dict[str, bytes] = {}
+        failed_items: list[dict] = []
+        verify_failed = False
         if listed:
             self.update_base(fetch=True)
             self.update_records()
             out_dir = wt / INBOX / "done-verify"
             shutil.rmtree(out_dir, ignore_errors=True)
             new_dir = out_dir / "new"
+            # Stage previously committed branch additions from HEAD so resumed dispatches that
+            # import earlier commits on this PR verify cleanly against `main`.
+            if gw("rev-parse", "--verify", "origin/main", check=False):
+                mb = gw("merge-base", "origin/main", "HEAD", check=False).strip()
+                if mb:
+                    for rel in gw("diff", "--no-renames", "--name-only", "--diff-filter=AM",
+                                  mb, "HEAD", "--", "dag/").splitlines():
+                        rel = rel.strip()
+                        if not rel or rel in listed_set:
+                            continue
+                        raw = subprocess.run(
+                            ["git", "-C", str(wt), "show", f"HEAD:{rel}"],
+                            capture_output=True,
+                        )
+                        if raw.returncode == 0:
+                            dst = new_dir / rel
+                            dst.parent.mkdir(parents=True, exist_ok=True)
+                            dst.write_bytes(raw.stdout)
             for f in listed:
                 dst = new_dir / f
                 dst.parent.mkdir(parents=True, exist_ok=True)
@@ -1470,8 +1558,10 @@ class Controller:
                 if f.endswith(".lean") and (wt / js).is_file():
                     shutil.copyfile(wt / js, new_dir / js)
             ver = self.verifier(self.base, new_dir, self.records if self.records.is_dir() else None, out_dir)
+            failed_items = [it for it in ver.get("items", []) if it.get("status") not in PASS]
+            verify_failed = (not ver.get("ok", True)) or bool(failed_items)
             for it in ver.get("items", []):
-                if it["status"] in PASS:
+                if it["status"] in PASS and it["path"] in listed_set:
                     p = it["path"]
                     passing_files.append(p)
                     verified_bytes[p] = (new_dir / p).read_bytes()
@@ -1485,7 +1575,13 @@ class Controller:
                                 new_assumptions.append(f"definition:{meta['name']}")
                         except Exception:
                             pass
-        gw = Git(wt)
+            if verify_failed and report.get("outcome") == "done":
+                errs = [f"verification failed: {it.get('path')} ({it.get('status')})" for it in failed_items]
+                if not errs:
+                    errs = ["verification failed"]
+                report = dict(report)
+                report["outcome"] = "unresolved"
+                report["blockers"] = list(report.get("blockers") or []) + errs
         if verified_bytes:
             self._commit_snapshot(gw, wt, verified_bytes, f"Verified files for task {tid[:8]}")
             remote, _ = self.ensure_push_remote()
@@ -1504,7 +1600,8 @@ class Controller:
             existing_comments = self.gh.comments(t["pr"])
             if not any(marker in (c.get("body") or "") for c in existing_comments):
                 self.gh.comment(t["pr"], f"### Worker report (`{report['outcome']}`)\n\n"
-                                         f"{R.render_block('report', report)}\n\n{marker}\n")
+                                         f"{R.render_block('report', report)}\n\n"
+                                         f"{marker}\n<!-- sigaba-report-at {now_iso(now)} -->\n")
 
         # 4. Handle outcome: done -> summary note + ready; unresolved -> planned; blocked -> blocked.
         # Keep `report.json` in place until all GitHub publication calls succeed so retries resume cleanly.
@@ -1573,6 +1670,8 @@ class Controller:
             "task": tid,
             "outcome": outcome,
             "passing_files": sorted(set(passing_files)),
+            "verification_failed": verify_failed,
+            "failed_items": failed_items,
             "summary_note": summary_path,
             "report_errors": report_errors,
             "usage": usage,

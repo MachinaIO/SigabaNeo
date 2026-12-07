@@ -870,6 +870,40 @@ def scope_backup_props(dag: Dag, goal_fp: str, descriptors: list[dict] | None = 
     return out
 
 
+def resolve_goal_anchors(dag: Dag, goal: dict, st: EnvStatus | None = None,
+                         added: dict[str, str] | None = None) -> list[str]:
+    """Resolve canonical anchor definition refs (`definition:<Name>`) for a `primitive` or
+    `assumption` goal from declaration metadata (tags and verified records), independent of
+    list order in `goal["definitions"]`."""
+    kind = goal.get("kind")
+    if kind not in ("primitive", "assumption"):
+        return []
+    anchors: list[str] = []
+    for dref in sorted(set(goal.get("definitions") or [])):
+        if not dref.startswith("definition:"):
+            continue
+        name = dref.removeprefix("definition:")
+        dpath = f"dag/Definitions/Def_{name}.lean"
+        jpath = f"dag/Definitions/Def_{name}.json"
+        tags: list[str] = []
+        if added and jpath in added:
+            try:
+                tags = json.loads(added[jpath]).get("tags") or []
+            except Exception:
+                tags = []
+        elif (node := dag.definition(name)) is not None:
+            tags = node.meta.get("tags") or []
+        declared = False
+        if st is not None:
+            if kind == "primitive":
+                declared = bool(st.declared_primitives.get(dpath))
+            else:
+                declared = bool(st.declared_assumptions.get(dpath))
+        if kind in tags or declared:
+            anchors.append(dref)
+    return anchors
+
+
 def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], dict] | None = None,
               backup_props: set[str] | None = None) -> dict:
     """Compute `Cone(G)` and active research state for a v2 goal (`primitive`, `assumption`, or
@@ -981,7 +1015,7 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
                     assumptions.add(f"definition:{dn.name}")
     return {
         "kind": kind,
-        "anchors": defs if kind in ("primitive", "assumption") else [],
+        "anchors": resolve_goal_anchors(dag, goal, st=st) if kind in ("primitive", "assumption") else [],
         "primitive_ids": sorted(prim_ids),
         "assumption_ids": sorted(assump_ids),
         "active_roots": sorted(set(active_roots)),

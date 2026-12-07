@@ -291,9 +291,11 @@ def precheck(base: D.Dag, rows: list[dict], content: Path, author: str,
 
     # Notes: front matter, references, R4 (summary note on ready task PR), R5 (goals).
     known_props: set[str] | None = None
+    base_status: D.EnvStatus | None = None
     if records_dir is not None:
         env = base.environment() or {"id": "local", "std": None}
-        known_props = set(D.status(base, D.read_records(records_dir), env).props)
+        base_status = D.status(base, D.read_records(records_dir), env)
+        known_props = set(base_status.props)
     summary_notes: list[tuple[str, dict]] = []
     for f, text in added.items():
         if not f.endswith(".md"):
@@ -313,7 +315,16 @@ def precheck(base: D.Dag, rows: list[dict], content: Path, author: str,
         tags = meta.get("tags", []) if isinstance(meta.get("tags"), list) else []
         slug_name = D.classify(f)[1].group(1)
         if "research-goal" in tags:
-            problems += [f"{f}: {p}" for p in RR.goal_note_problems(f, text)]
+            gprobs = RR.goal_note_problems(f, text)
+            problems += [f"{f}: {p}" for p in gprobs]
+            if not gprobs:
+                gb = RR.one_block(body, "goal")
+                if gb and gb.get("kind") in ("primitive", "assumption"):
+                    if not D.resolve_goal_anchors(base, gb, st=base_status, added=added):
+                        problems.append(
+                            f"{f}: R5: `{gb['kind']}` goal must name at least one `{gb['kind']}` "
+                            f"definition in `definitions` (tagged `{gb['kind']}` or declaring a `{gb['kind']}`)"
+                        )
         elif RR.GOAL_NOTE.fullmatch(slug_name):
             problems.append(f"{f}: a note named goal-<fingerprint> must be tagged research-goal")
         if "research-summary" in tags:

@@ -36,6 +36,7 @@ WORKER_FORBIDDEN_CMD = re.compile(
 )
 SIGABA_CMD_RE = re.compile(r"(?:^|[;&|(\s])(?:\S*/)?(?:sigaba|sigaba_research\.py)(?=\s|$)")
 _CMD_RUNNERS = {"env", "exec", "command", "nice", "nohup", "time", "timeout"}
+_SHELL_BINS = {"sh", "bash", "zsh", "dash", "ksh", "fish"}
 ORCH_FORBIDDEN_CMD = re.compile(
     r"(git\s+push\b.*research/|"
     r"gh\s+pr\s+(create|ready|merge|edit)\b|"
@@ -61,11 +62,17 @@ def _has_forbidden_sigaba_cmd(cmd: str) -> bool:
             toks = seg.split()
         if not toks:
             continue
-        for tok in toks:
-            if (" " in tok or "\t" in tok or "\n" in tok) and SIGABA_CMD_RE.search(tok):
-                if _has_forbidden_sigaba_cmd(tok):
-                    return True
         head = os.path.basename(toks[0])
+        if head in _SHELL_BINS or head in _CMD_RUNNERS:
+            in_shell = head in _SHELL_BINS
+            for k, tok in enumerate(toks):
+                if not in_shell and os.path.basename(tok) in _SHELL_BINS:
+                    in_shell = True
+                    continue
+                if in_shell and tok.startswith("-") and "c" in tok[1:] and k + 1 < len(toks):
+                    if _has_forbidden_sigaba_cmd(toks[k + 1]):
+                        return True
+                    break
         can_invoke = (
             head in ("sigaba", "sigaba_research.py")
             or head.startswith("python")
@@ -379,6 +386,11 @@ def install_hooks(ctl, provider: str | None = None) -> dict:
             lst.append(entry)
             hooks[ev] = lst
         cfg_path.write_text(json.dumps(cfg, indent=2) + "\n")
+        role_src = P.CORE / ".claude" / "agents" / "sigaba-worker.md"
+        if role_src.is_file():
+            role_dst = home / ".claude" / "agents" / "sigaba-worker.md"
+            role_dst.parent.mkdir(parents=True, exist_ok=True)
+            role_dst.write_text(role_src.read_text())
         installed["claude"] = str(cfg_path)
 
     codex_dir = Path(os.environ["CODEX_HOME"]).expanduser() if os.environ.get("CODEX_HOME") else (home / ".codex")

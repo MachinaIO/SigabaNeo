@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -133,8 +134,9 @@ class FakeGitHub:
     """GitHub in memory, for the tests: pull requests, comments, files and blobs. `fail` makes the
     next N write calls raise a network error."""
 
-    def __init__(self, repo: str, login: str = "alice", push: bool = True):
+    def __init__(self, repo: str, login: str = "alice", push: bool = True, clock=None):
         self.repo, self._login, self.push = repo, login, push
+        self._clock = clock
         self.prs: dict[int, dict] = {}
         self._comments: dict[int, list[dict]] = {}
         self.files: dict[int, list[dict]] = {}
@@ -201,8 +203,12 @@ class FakeGitHub:
     def comment(self, number, body, user: str | None = None):
         self._write("comment")
         self.next_id += 1
+        if self._clock is not None:
+            ts = datetime.fromtimestamp(float(self._clock()), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        else:
+            ts = "2026-01-01T00:00:00Z"
         c = {"id": self.next_id, "body": body, "user": {"login": user or self._login},
-             "created_at": "2026-01-01T00:00:00Z"}
+             "created_at": ts}
         self._comments.setdefault(number, []).append(c)
         return dict(c)
 

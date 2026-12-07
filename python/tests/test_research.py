@@ -2479,6 +2479,181 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertEqual(gate_yml.count("RECORDS_OK: ${{ steps.records_checkout.outcome }}"), 2)
         self.assertNotIn("\n          [ -d records ] &&", gate_yml)
 
+    def test_r21_regressions_all_six_findings(self):
+        """Regression tests for all 6 Round 21 findings."""
+        # 1. Queued P1 is cancelled when first proved submission arrives, allowing P5 creation
+        # (and updated P5 bound reconciles without stale deduplication).
+        ctl = self._ctl("r21a")
+        ctl.sync()
+        p1s = [t for t in ctl.st.tasks("state='planned'") if t["priority"] == 1]
+        self.assertEqual(len(p1s), 1)
+        a_id, p_id = "a" * 64, "b" * 64
+        (self.seed / "dag" / "Definitions" / "Def_Sub1.lean").write_text("def Sub1.claim : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_Sub1.json").write_text(json.dumps({"name": "Sub1", "title": "Sub1"}))
+        (self.seed / "dag" / "Solutions" / "Sub1_claim").mkdir(parents=True, exist_ok=True)
+        (self.seed / "dag" / "Solutions" / "Sub1_claim" / "Sub_1.lean").write_text("theorem solution : Sub1.claim := trivial\n")
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "add Sub1")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        recs = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": ["9" * 64]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "5" * 64, "declared_assumptions": [a_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Sub1.lean", "name": "Sub1",
+             "env": "env-1", "status": "OK", "id": "1" * 64,
+             "props": {"Sub1.claim": "2" * 64},
+             "claims": [{"prop": "Sub1.claim", "claim_kind": "submission", "primitive_id": "9" * 64,
+                         "N": "1000", "premises": [{"assumption_id": a_id, "p_id": p_id, "k": "128"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/Sub1_claim/Sub_1.lean", "name": "Sub1.claim",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Sub1.claim", "proof_type": "prove", "uses": []},
+        ]
+        _push_records(self.bare, self.tmp, recs)
+        ctl.sync()
+        self.assertEqual([t for t in ctl.st.tasks("state='planned'") if t["priority"] == 1], [])
+        p5s = [t for t in ctl.st.tasks("state='planned'") if t["priority"] == 5]
+        self.assertEqual(len(p5s), 1)
+        self.assertEqual(p5s[0]["target_bound"], "1000")
+
+        # 2. Claude hook install also installs `agents/sigaba-worker.md` AND plugin ships it.
+        fake_home = self.tmp / "claude-home"
+        (fake_home / ".claude").mkdir(parents=True)
+        old_home = os.environ.get("HOME")
+        try:
+            os.environ["HOME"] = str(fake_home)
+            H.install_hooks(ctl, "claude")
+        finally:
+            if old_home is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = old_home
+        self.assertTrue((fake_home / ".claude" / "agents" / "sigaba-worker.md").is_file())
+        self.assertTrue((REPO / "plugin" / "agents" / "sigaba-worker.md").is_file())
+
+        # 3. Goal anchors are order-independent and R5 rejects goals naming no matching kind.
+        dag = D.Dag(self.seed)
+        g_rev = {
+            "schema": "sigaba.goal.v2", "kind": "primitive", "title": "Reversed",
+            "roots": [], "definitions": ["definition:ToyA", "definition:Prim"],
+            "objective": {"kind": "minimize_cost", "threshold": 100},
+            "policy": {"forbidden_routes": [], "intent": ""}, "parent": None,
+        }
+        self.assertEqual(D.resolve_goal_anchors(dag, g_rev), ["definition:Prim"])
+        g_bad = {
+            "schema": "sigaba.goal.v2", "kind": "primitive", "title": "No prim",
+            "roots": [], "definitions": ["definition:ToyA"],
+            "objective": {"kind": "minimize_cost", "threshold": 100},
+            "policy": {"forbidden_routes": [], "intent": ""}, "parent": None,
+        }
+        gpath, gtext = R.goal_note(g_bad)
+        bad_dir = self.tmp / "r21-bad-goal"
+        (bad_dir / gpath).parent.mkdir(parents=True, exist_ok=True)
+        (bad_dir / gpath).write_text(gtext)
+        pre = DT.precheck(dag, [{"filename": gpath, "status": "added", "type": "blob", "mode": "100644",
+                                 "size": len(gtext.encode())}], bad_dir, "alice", permission="admin")
+        self.assertFalse(pre["ok"])
+        self.assertTrue(any("R5" in p for p in pre["problems"]), pre["problems"])
+
+        # 4. Fresh machine B sharing remote & PR reports honors stalled P4 from machine A.
+        gh_stall = FakeGitHub("org/dag", login="alice", push=True)
+        ctl_a = self._ctl("r21-stall-a", gh=gh_stall)
+        _push_records(self.bare, self.tmp, [])
+        ctl_a.sync()
+        p4_a = [t for t in ctl_a.st.tasks("state='planned'") if t["priority"] == 4][0]
+        # Dispatch and publish unresolved P4 report from A.
+        ctl_a.st.x("UPDATE tasks SET priority=1 WHERE task_id=?", p4_a["task_id"])
+        ctl_a.st.x("DELETE FROM tasks WHERE task_id != ?", p4_a["task_id"])
+        d_p4 = ctl_a.next(minutes=30, provider="claude")
+        wt_p4 = Path(ctl_a.st.task(d_p4["task"])["worktree"])
+        (wt_p4 / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "unresolved", "summary": "Tried attacking ToyA.", "established": [],
+            "attempted": ["attack"], "blockers": ["hard"], "follow_ups": [], "files": [],
+            "falsification": "not_applicable",
+        }))
+        ctl_a.done(d_p4["task"])
+        self.now += 13 * 3600
+        sa = ctl_a.sync()
+        self.assertTrue(any(":p4" in s for s in sa["stalled"]), sa)
+        ctl_b = self._ctl("r21-stall-b", gh=gh_stall)
+        sb = ctl_b.sync()
+        self.assertTrue(any(":p4" in s for s in sb["stalled"]), sb)
+        self.assertEqual([t for t in ctl_b.st.tasks("state='planned'") if t["priority"] == 4], [])
+
+        # 5. H4 hook allows quoted `--home '/tmp/sigaba home'` with spaces while still blocking
+        # `bash -c "sigaba sync"`.
+        self.assertFalse(H._has_forbidden_sigaba_cmd("sigaba --home '/tmp/sigaba home' worker-verify --dir /tmp/wt"))
+        self.assertTrue(H._has_forbidden_sigaba_cmd('bash -c "sigaba sync"'))
+        self.assertFalse(H._has_forbidden_sigaba_cmd('bash -c "sigaba --home \'/tmp/sigaba home\' worker-verify --dir /tmp/wt"'))
+
+        # 6. Resumed `done()` verifies cumulative branch additions against `main`, commits only
+        # newly reported passing bytes, and downgrades `done` to `unresolved` on verification failure.
+        seen_new_files: list[set[str]] = []
+        fail_next = [False]
+        def spy_cum_ver(base, new_dir, recs, out_dir):
+            present = {p.relative_to(new_dir).as_posix() for p in new_dir.rglob("*") if p.is_file()}
+            seen_new_files.append(present)
+            if fail_next[0]:
+                return {"ok": False, "env": "env-1", "items": [
+                    {"path": "dag/Definitions/Def_Bad.lean", "kind": "definition", "status": "FAILED"}
+                ]}
+            items = []
+            for p in sorted(present):
+                if p.endswith(".lean"):
+                    items.append({"path": p, "kind": "definition", "status": "OK"})
+            return {"ok": True, "env": "env-1", "items": items}
+
+        gh_cum = FakeGitHub("org/dag", login="alice", push=True)
+        ctl_c = self._ctl("r21-cum", gh=gh_cum, verifier=spy_cum_ver)
+        ctl_c.sync()
+        dc1 = ctl_c.next(minutes=30, provider="claude")
+        tc = dc1["task"]
+        wtc = Path(ctl_c.st.task(tc)["worktree"])
+        (wtc / "dag" / "Definitions" / "Def_Prep.lean").write_text("def Prep.x : Nat := 1\n")
+        (wtc / "dag" / "Definitions" / "Def_Prep.json").write_text(json.dumps({"name": "Prep", "title": "Prep"}))
+        (wtc / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "unresolved", "summary": "Prep.", "established": [], "attempted": ["p"],
+            "blockers": [], "follow_ups": [], "files": ["dag/Definitions/Def_Prep.lean"],
+            "falsification": "not_applicable",
+        }))
+        res1 = ctl_c.done(tc)
+        self.assertEqual(res1["outcome"], "unresolved")
+        self.assertIn("dag/Definitions/Def_Prep.lean", res1["passing_files"])
+
+        # Dispatch 2: list only Def_Finish.lean importing Def_Prep -> verifier MUST see Def_Prep too!
+        dc2 = ctl_c.next(minutes=30, provider="claude")
+        self.assertEqual(dc2["task"], tc)
+        (wtc / "dag" / "Definitions" / "Def_Finish.lean").write_text("import Definitions.Def_Prep\ndef Finish.y : Nat := Prep.x\n")
+        (wtc / "dag" / "Definitions" / "Def_Finish.json").write_text(json.dumps({"name": "Finish", "title": "Finish"}))
+        (wtc / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Finish.", "established": [], "attempted": ["f"],
+            "blockers": [], "follow_ups": [], "files": ["dag/Definitions/Def_Finish.lean"],
+            "falsification": "not_applicable",
+        }))
+        res2 = ctl_c.done(tc)
+        self.assertIn("dag/Definitions/Def_Prep.lean", seen_new_files[-1])
+        self.assertIn("dag/Definitions/Def_Finish.lean", seen_new_files[-1])
+        self.assertEqual(res2["outcome"], "done")
+        self.assertEqual(res2["passing_files"], ["dag/Definitions/Def_Finish.json", "dag/Definitions/Def_Finish.lean"])
+        self.assertFalse(gh_cum.view_pr(ctl_c.st.task(tc)["pr"])["isDraft"])
+
+        # Verification failure on `done` downgrades to `unresolved` and keeps PR draft!
+        ctl_c.st.update_task(tc, state="planned")
+        gh_cum.to_draft(ctl_c.st.task(tc)["pr"])
+        dc3 = ctl_c.next(minutes=30, provider="claude")
+        fail_next[0] = True
+        (wtc / "dag" / "Definitions" / "Def_Bad.lean").write_text("bad\n")
+        (wtc / "dag" / "Definitions" / "Def_Bad.json").write_text(json.dumps({"name": "Bad", "title": "Bad"}))
+        (wtc / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Claimed done.", "established": [], "attempted": ["b"],
+            "blockers": [], "follow_ups": [], "files": ["dag/Definitions/Def_Bad.lean"],
+            "falsification": "not_applicable",
+        }))
+        res3 = ctl_c.done(tc)
+        self.assertTrue(res3["verification_failed"])
+        self.assertEqual(res3["outcome"], "unresolved")
+        self.assertEqual(ctl_c.st.task(tc)["state"], "planned")
+        self.assertTrue(gh_cum.view_pr(ctl_c.st.task(tc)["pr"])["isDraft"])
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 

@@ -246,8 +246,7 @@ class ResearchV2Test(unittest.TestCase):
              "env": "env-1", "status": "ACCEPTED", "prop": "Sub1.claim", "proof_type": "prove", "uses": []},
         ]
         _push_records(self.bare, self.tmp, recs)
-        # Clear P1 planned task to test P5 creation.
-        ctl.st.x("DELETE FROM tasks")
+        # Reconciles stale planned P1 automatically and creates P5 with target_bound=1000.
         ctl.sync()
         p5 = [t for t in ctl.st.tasks("state='planned'") if t["priority"] == 5]
         self.assertEqual(len(p5), 1)
