@@ -1001,16 +1001,21 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
     def_by_path = {n.path: n for n in dag.by_kind("definition")}
 
     if kind == "primitive":
-        # Resolve canonical anchored primitive_id(s) from the goal's primitive definition records
-        # (and any seed submission roots).
+        # Resolve canonical anchored primitive_id(s) from the goal's primitive definition records;
+        # only fall back to seed submission roots if no definition in `defs` declares a primitive.
         for dref in defs:
             if dref.startswith("definition:"):
                 dpath = f"dag/Definitions/Def_{dref.removeprefix('definition:')}.lean"
                 prim_ids.update(st.declared_primitives.get(dpath, []))
-        for s in subs:
-            if s["prop"] in seed_roots and s.get("primitive_id"):
-                prim_ids.add(s["primitive_id"])
-        matched = [s for s in subs if (prim_ids and s.get("primitive_id") in prim_ids) or s["prop"] in seed_roots]
+        if not prim_ids:
+            for s in subs:
+                if s["prop"] in seed_roots and s.get("primitive_id"):
+                    prim_ids.add(s["primitive_id"])
+        matched = [
+            s for s in subs
+            if (prim_ids and s.get("primitive_id") in prim_ids)
+            or (not prim_ids and s["prop"] in seed_roots)
+        ]
         best_n, best_sub = best_valid_cost(matched)
         best_assumps = {prem.get("assumption_id") for prem in (best_sub or {}).get("premises", [])
                         if prem.get("assumption_id")}

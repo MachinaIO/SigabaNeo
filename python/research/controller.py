@@ -5,12 +5,14 @@ GitHub as the single source of truth. Never spawns a model process."""
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -269,8 +271,14 @@ class Controller:
     def ensure_worktree(self, task_id: str, descriptor: dict) -> tuple[Path, str]:
         branch = f"research/{task_id}"
         wt = self.path("worktrees", self.key, task_id)
-        g = self.ensure_clone(fetch=not wt.exists())
-        if not wt.exists():
+        is_new = not wt.exists()
+        g = self.ensure_clone(fetch=is_new)
+        if is_new:
+            self.update_base(fetch=False)
+            try:
+                self.update_records()
+            except RemoteError:
+                pass
             wt.parent.mkdir(parents=True, exist_ok=True)
             if g("rev-parse", "--verify", f"refs/heads/{branch}", check=False).strip():
                 g("worktree", "add", str(wt), branch)
@@ -788,7 +796,7 @@ class Controller:
             self.st.update_task(up["task_id"], state="cancelled",
                                 reason=f"superseded by higher-priority P{priority} task",
                                 updated=self.clock())
-            related = list(related or []) + [
+            related = list(related or [])[:49] + [
                 {"task": up["task_id"], "relation": "successor_of", "reason": f"upgraded to P{priority}"}
             ]
         tid = R.new_uuid()
@@ -850,8 +858,8 @@ class Controller:
         self.update_base(fetch=True)
         self.update_records()
         dag, env, st, h_eff = self._env_and_status()
-        open_raw = self.gh.list_prs(state="open")
-        closed_raw = self.gh.list_prs(state="closed")
+        open_raw = self.gh.list_prs(state="open", limit=None)
+        closed_raw = self.gh.list_prs(state="closed", limit=1000)
         all_prs = list({p["number"]: p for p in (*closed_raw, *open_raw)}.values())
         pr_by_num = {p["number"]: p for p in all_prs}
         open_task_prs, closed_task_prs = self._parse_task_prs(all_prs, now)
@@ -1168,7 +1176,10 @@ class Controller:
                         c_info = st.props.get(c["prop"], {})
                         for spath in c_info.get("solutions") or []:
                             sol = st.solutions.get(spath)
-                            if sol and fam_prop in (sol.get("uses") or []):
+                            uses = (sol.get("uses") or []) if sol else []
+                            if (sol and sol.get("proof_type") != "disprove"
+                                    and fam_prop in uses
+                                    and all(st.props.get(u, {}).get("status") == "Proved" for u in uses)):
                                 fam_checked = True
                                 break
                         if fam_checked:
@@ -1636,17 +1647,28 @@ class Controller:
         ver = {"ok": True, "items": []}
         pre_probs: list[str] = []
         if file_status:
+            verify_base = self.base
+            base_sha = gw("rev-parse", base_ref, check=False).strip()
+            cur_base_sha = Git(self.base)("rev-parse", "HEAD", check=False).strip() if self.base.is_dir() else ""
+            if base_sha and base_sha != cur_base_sha:
+                arch = subprocess.run(["git", "-C", str(wt), "archive", base_sha], capture_output=True)
+                if arch.returncode == 0:
+                    snap_base = out_dir / "base"
+                    snap_base.mkdir(parents=True, exist_ok=True)
+                    with tarfile.open(fileobj=io.BytesIO(arch.stdout), mode="r:") as tf:
+                        tf.extractall(snap_base)
+                    verify_base = snap_base
             rows = [
                 {"filename": rel, "status": st_str, "type": "blob", "mode": "100644",
                  "size": (new_dir / rel).stat().st_size if (new_dir / rel).is_file() else 0}
                 for rel, st_str in sorted(file_status.items())
             ]
-            pre = T.precheck(D.Dag(self.base), rows, new_dir, self.gh.login(),
+            pre = T.precheck(D.Dag(verify_base), rows, new_dir, self.gh.login(),
                              permission="admin",
                              records_dir=self.records if self.records.is_dir() else None)
             pre_probs = list(pre.get("problems") or [])
             if staged:
-                ver = self.verifier(self.base, new_dir, self.records if self.records.is_dir() else None, out_dir / "work")
+                ver = self.verifier(verify_base, new_dir, self.records if self.records.is_dir() else None, out_dir / "work")
         # Validate report.json if present.
         report_probs: list[str] = []
         rp = wt / INBOX / "report.json"
@@ -1986,7 +2008,7 @@ class Controller:
                 if pr_info.get("pr"):
                     ready_set.add(int(pr_info["pr"]))
         if not ready_set:
-            open_prs, _ = self._parse_task_prs(self.gh.list_prs(state="open"), self.clock())
+            open_prs, _ = self._parse_task_prs(self.gh.list_prs(state="open", limit=None), self.clock())
             for op in open_prs:
                 if not op["is_draft"]:
                     ready_set.add(int(op["pr"]))

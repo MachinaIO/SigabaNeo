@@ -3587,6 +3587,174 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertEqual(_git(wtn, "rev-parse", "HEAD^").strip(), latest_sha)
         self.assertTrue((wtn / "dag" / "Notes" / "after-sync-r26.md").is_file())
 
+    def test_r27_regressions_all_five_findings(self):
+        """Regression tests for all 5 Round 27 findings."""
+        # 1. Seed submission for primitive B does NOT pollute primitive A's anchor set or best_cost!
+        (self.seed / "dag" / "Definitions" / "Def_OtherB.lean").write_text("def OtherB.u : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_OtherB.json").write_text(json.dumps({"name": "OtherB", "title": "OB"}))
+        (self.seed / "dag" / "Solutions" / "OtherB_u").mkdir(parents=True, exist_ok=True)
+        (self.seed / "dag" / "Solutions" / "OtherB_u" / "Sub_1.lean").write_text("theorem solution : OtherB.u := trivial\n")
+        g_seed_b = {
+            "schema": "sigaba.goal.v2", "kind": "primitive", "title": "Prim A with foreign seed B",
+            "roots": ["prop:OtherB.u"], "definitions": ["definition:Prim"],
+            "objective": {"kind": "minimize_cost", "threshold": 5},
+            "policy": {"forbidden_routes": [], "intent": ""}, "parent": None,
+        }
+        gp_sb, gt_sb = R.goal_note(g_seed_b)
+        (self.seed / gp_sb).write_text(gt_sb)
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "r27 foreign seed")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        dag = D.Dag(self.seed)
+        prim_a, prim_b = "9" * 64, "8" * 64
+        recs_ab = {"env-1": [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_a]},
+            {"kind": "definition", "path": "dag/Definitions/Def_OtherB.lean", "name": "OtherB",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "props": {"OtherB.u": "1" * 64},
+             "claims": [{"prop": "OtherB.u", "claim_kind": "submission", "primitive_id": prim_b,
+                         "N": "1", "premises": []}]},
+            {"kind": "solution", "path": "dag/Solutions/OtherB_u/Sub_1.lean", "name": "OtherB.u",
+             "env": "env-1", "status": "ACCEPTED", "prop": "OtherB.u", "proof_type": "prove", "uses": []},
+        ]}
+        st_ab = D.status(dag, recs_ab, {"id": "env-1", "std": None})
+        cone_ab = D.goal_cone(dag, st_ab, g_seed_b)
+        self.assertEqual(cone_ab["primitive_ids"], [prim_a])
+        self.assertIsNone(cone_ab["best_cost"])
+        desc_ab = {"schema": "sigaba.task.v2", "task_id": R.new_uuid(),
+                   "goal": R.goal_fingerprint(g_seed_b), "target": "definition:Prim",
+                   "domain": "design", "title": "t", "scope": "s", "related": []}
+        probs_b = DT.gate_research_problems(dag, recs_ab, {"id": "env-1", "std": None}, desc_ab, {
+            "ok": True, "env": "env-1", "items": [{
+                "path": "dag/Definitions/Def_NewB.lean", "kind": "definition", "status": "OK",
+                "props": {"NewB.u": "2" * 64}, "referenced_in_module": [],
+                "claims": [{"prop": "NewB.u", "claim_kind": "submission", "primitive_id": prim_b,
+                            "N": "1", "premises": []}],
+            }],
+        })
+        self.assertTrue(any("does not match goal's anchored primitive" in p for p in probs_b), probs_b)
+
+        # 2. `worker_verify` verifies against the worktree's base commit (sees `Def_Fresh` pushed
+        # after `sync()` before `next()`!)
+        gh2 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl2 = self._ctl("r27-wv", gh=gh2)
+        ctl2.sync()
+        (self.seed / "dag" / "Definitions" / "Def_Fresh27.lean").write_text("def Fresh27.x : Nat := 1\n")
+        (self.seed / "dag" / "Definitions" / "Def_Fresh27.json").write_text(json.dumps({"name": "Fresh27", "title": "F27"}))
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "fresh27")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        d2 = ctl2.next(minutes=30, provider="claude")
+        wt2 = Path(ctl2.st.task(d2["task"])["worktree"])
+        (wt2 / "dag" / "Definitions" / "Def_UsesFresh27.lean").write_text(
+            "import Definitions.Def_Fresh27\ndef UsesFresh27.y : Nat := Fresh27.x\n"
+        )
+        (wt2 / "dag" / "Definitions" / "Def_UsesFresh27.json").write_text(json.dumps({"name": "UsesFresh27", "title": "UF27"}))
+        wv2 = ctl2.worker_verify(wt2)
+        self.assertTrue(wv2["ok"], wv2)
+
+        # 3. Ungrounded sketch `Fam27.f -> Missing27.h -> Indep27.a` does NOT suppress P2!
+        gh3 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl3 = self._ctl("r27-p2", gh=gh3)
+        a_id, q_id = "a" * 64, "c" * 64
+        for nm, body in (
+            ("Fam27", "def Fam27.f : Prop := True\n"),
+            ("Missing27", "def Missing27.h : Prop := True\n"),
+            ("Indep27", "def Indep27.a : Prop := True\n"),
+            ("Sub27", "def Sub27.c : Prop := True\n"),
+        ):
+            (self.seed / "dag" / "Definitions" / f"Def_{nm}.lean").write_text(body)
+            (self.seed / "dag" / "Definitions" / f"Def_{nm}.json").write_text(json.dumps({"name": nm, "title": nm}))
+        for slug_s, prop_s in (("Fam27_f", "Fam27.f"), ("Indep27_a", "Indep27.a"), ("Sub27_c", "Sub27.c")):
+            (self.seed / "dag" / "Solutions" / slug_s).mkdir(parents=True, exist_ok=True)
+            (self.seed / "dag" / "Solutions" / slug_s / "Sub_1.lean").write_text(f"theorem solution : {prop_s} := trivial\n")
+        (self.seed / "dag" / "Solutions" / "Indep27_a" / "Sub_2.lean").write_text(
+            "theorem solution : Fam27.f → Missing27.h → Indep27.a := fun _ _ => trivial\n"
+        )
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "r27 sketch")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        recs3 = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_a]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "5" * 64, "declared_assumptions": [a_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Sub27.lean", "name": "Sub27",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "props": {"Sub27.c": "1" * 64},
+             "claims": [{"prop": "Sub27.c", "claim_kind": "submission", "primitive_id": prim_a,
+                         "N": "20", "premises": [{"assumption_id": a_id, "p_id": q_id, "k": "64"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/Sub27_c/Sub_1.lean", "name": "Sub27.c",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Sub27.c", "proof_type": "prove", "uses": []},
+            {"kind": "definition", "path": "dag/Definitions/Def_Fam27.lean", "name": "Fam27",
+             "env": "env-1", "status": "OK", "id": "2" * 64, "props": {"Fam27.f": "2" * 64},
+             "claims": [{"prop": "Fam27.f", "claim_kind": "attack_family", "assumption_id": a_id}]},
+            {"kind": "solution", "path": "dag/Solutions/Fam27_f/Sub_1.lean", "name": "Fam27.f",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Fam27.f", "proof_type": "prove", "uses": []},
+            {"kind": "definition", "path": "dag/Definitions/Def_Missing27.lean", "name": "Missing27",
+             "env": "env-1", "status": "OK", "id": "6" * 64, "props": {"Missing27.h": "6" * 64}},
+            {"kind": "definition", "path": "dag/Definitions/Def_Indep27.lean", "name": "Indep27",
+             "env": "env-1", "status": "OK", "id": "3" * 64, "props": {"Indep27.a": "3" * 64},
+             "claims": [{"prop": "Indep27.a", "claim_kind": "attack",
+                         "assumption_id": a_id, "p_id": q_id, "c": "100"}]},
+            {"kind": "solution", "path": "dag/Solutions/Indep27_a/Sub_1.lean", "name": "Indep27.a",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Indep27.a", "proof_type": "prove", "uses": []},
+            {"kind": "solution", "path": "dag/Solutions/Indep27_a/Sub_2.lean", "name": "Indep27.a",
+             "env": "env-1", "status": "SKETCH_ACCEPTED", "prop": "Indep27.a", "proof_type": "prove",
+             "uses": ["Fam27.f", "Missing27.h"]},
+        ]
+        _push_records(self.bare, self.tmp, recs3)
+        ctl3.sync()
+        prim_fp = next(g["fingerprint"] for g in ctl3._main_goals() if not g["goal"].get("roots"))
+        p2s = [t for t in ctl3.st.tasks("goal=? AND state='planned'", prim_fp) if t["priority"] == 2 and t["target_params"] == q_id]
+        self.assertEqual(len(p2s), 1)
+
+        # 4. Upgrading a published P5 with 50 relations to P1 reserves a slot for `successor_of` (total <= 50)!
+        p5_old = [t for t in ctl3.st.tasks("goal=? AND state='planned'", prim_fp) if t["priority"] == 5][0]
+        pr_old = gh3.create_pr(p5_old["branch"], "old P5", R.render_block("task", p5_old["descriptor"]), draft=True)
+        ctl3.st.update_task(p5_old["task_id"], pr=pr_old["number"], pr_url=pr_old["url"])
+        rel50 = [{"prop": f"prop:S{i}.c", "relation": "redesigns_after"} for i in range(50)]
+        d_up = ctl3._enqueue_auto(prim_fp, 1, "design", "definition:Prim", "Redesign", "Scope", related=rel50)
+        self.assertIsNotNone(d_up)
+        self.assertEqual(len(d_up["related"]), 50)
+        self.assertEqual(d_up["related"][-1]["relation"], "successor_of")
+        self.assertEqual(R.validate("task", d_up), [])
+
+        # 5. >1000 OPEN filler PRs do NOT hide an open task PR beyond index 1000!
+        gh_open = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        for i in range(1, 1005):
+            gh_open.prs[i] = {
+                "number": i, "url": f"https://github.com/org/dag/pull/{i}",
+                "state": "OPEN", "isDraft": False, "headRefName": f"open-filler-{i}",
+                "headRefOid": None, "author": {"login": "alice"}, "title": "f",
+                "body": "", "mergedAt": None, "labels": [],
+            }
+        (self.seed / "dag" / "Definitions" / "Def_Open27.lean").write_text("def Open27.c : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_Open27.json").write_text(json.dumps({"name": "Open27", "title": "O27"}))
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "open27")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        recs_o = list(recs3) + [
+            {"kind": "definition", "path": "dag/Definitions/Def_Open27.lean", "name": "Open27",
+             "env": "env-1", "status": "OK", "id": "8" * 64, "props": {"Open27.c": "8" * 64},
+             "claims": [{"prop": "Open27.c", "claim_kind": "submission", "primitive_id": prim_a,
+                         "N": "10", "premises": []}]},
+        ]
+        _push_records(self.bare, self.tmp, recs_o)
+        peer_tid = R.new_uuid()
+        peer_desc = {"schema": "sigaba.task.v2", "task_id": peer_tid, "goal": prim_fp,
+                     "target": "prop:Open27.c", "domain": "design", "title": "Peer", "scope": "s", "related": []}
+        gh_open.prs[1005] = {
+            "number": 1005, "url": "https://github.com/org/dag/pull/1005",
+            "state": "OPEN", "isDraft": False, "headRefName": f"research/{peer_tid}",
+            "headRefOid": None, "author": {"login": "bob"}, "title": "Peer",
+            "body": R.render_block("task", peer_desc), "mergedAt": None, "labels": [],
+        }
+        ctl_o = self._ctl("r27-open", gh=gh_open)
+        ctl_o.sync()
+        self.assertEqual(
+            [t for t in ctl_o.st.tasks("goal=? AND state='planned'", prim_fp) if t["target"] == "prop:Open27.c"], []
+        )
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 

@@ -79,7 +79,26 @@ class GitHub:
     # -- pull requests ---------------------------------------------------------------------------
     PR_FIELDS = "number,url,state,isDraft,headRefName,headRefOid,author,title,body,mergedAt,labels"
 
-    def list_prs(self, state: str = "all", limit: int = 1000) -> list[dict]:
+    def list_prs(self, state: str = "all", limit: int | None = 1000) -> list[dict]:
+        if limit is None:
+            raw = self.api(f"repos/{self.repo}/pulls?state={state}&per_page=100", paginate=True) or []
+            out = []
+            for p in raw:
+                st_str = "MERGED" if p.get("merged_at") else str(p.get("state") or "open").upper()
+                out.append({
+                    "number": p["number"],
+                    "url": p.get("html_url") or "",
+                    "state": st_str,
+                    "isDraft": bool(p.get("draft")),
+                    "headRefName": (p.get("head") or {}).get("ref") or "",
+                    "headRefOid": (p.get("head") or {}).get("sha"),
+                    "author": {"login": (p.get("user") or {}).get("login")},
+                    "title": p.get("title") or "",
+                    "body": p.get("body") or "",
+                    "mergedAt": p.get("merged_at"),
+                    "labels": p.get("labels") or [],
+                })
+            return out
         return json.loads(self.gh("pr", "list", "-R", self.repo, "--state", state, "--limit",
                                   str(limit), "--json", self.PR_FIELDS))
 
@@ -160,13 +179,13 @@ class FakeGitHub:
     def ensure_fork(self):
         return f"{self._login}/{self.repo.split('/')[1]}"
 
-    def list_prs(self, state="all", limit=1000):
+    def list_prs(self, state="all", limit: int | None = 1000):
         prs = list(self.prs.values())
         if state == "open":
             prs = [p for p in prs if p.get("state") == "OPEN"]
         elif state == "closed":
             prs = [p for p in prs if p.get("state") != "OPEN"]
-        return [dict(p) for p in prs[:limit]]
+        return [dict(p) for p in (prs if limit is None else prs[:limit])]
 
     def find_pr(self, branch):
         return next((dict(p) for p in self.prs.values() if p["headRefName"] == branch), None)
