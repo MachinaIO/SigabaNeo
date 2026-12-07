@@ -370,6 +370,41 @@ def submit(src: DagSource, claim: Claim, pr: bool = False) -> dict:
 # -- check --------------------------------------------------------------------------------------
 
 
+def _solution_uses(content: str, known_props: set[str]) -> list[str]:
+    """Parse v2 sketch hypotheses `H₁ → … → Hₙ → X` from `theorem solution : ... :=` when records
+    are unavailable."""
+    m = re.search(r"(?m)^\s*theorem\s+solution\s*:(.*?):=", content, flags=re.S)
+    if not m:
+        return []
+    ty = m.group(1)
+    parts: list[str] = []
+    cur: list[str] = []
+    depth, i, n = 0, 0, len(ty)
+    while i < n:
+        ch = ty[i]
+        if ch in "([{":
+            depth += 1
+            cur.append(ch)
+            i += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+            cur.append(ch)
+            i += 1
+        elif depth == 0 and ch == "→":
+            parts.append("".join(cur).strip())
+            cur = []
+            i += 1
+        elif depth == 0 and ty[i:i + 2] == "->":
+            parts.append("".join(cur).strip())
+            cur = []
+            i += 2
+        else:
+            cur.append(ch)
+            i += 1
+    parts.append("".join(cur).strip())
+    return [p for p in parts[:-1] if p in known_props]
+
+
 @dataclass
 class Download:
     """A proof as the DAG holds it: (theorem row, solution) nodes, root first; the leaves, cards
@@ -381,6 +416,7 @@ class Download:
     files: dict[str, str]
     leaves: dict[str, dict] = field(default_factory=dict)
     visiting: set[str] = field(default_factory=set)
+    node_uses: dict[str, list[str]] = field(default_factory=dict)
 
     @property
     def allowed(self) -> set[str]:
@@ -410,19 +446,28 @@ class Download:
                 content = sub["content"]
                 if disproof:
                     kids = []
+                    kid_names: list[str] = []
                 elif sub.get("uses"):
-                    kids = [self.src.theorem(u) for u in sub["uses"]]
+                    kid_names = list(sub["uses"])
+                    kids = [self.src.theorem(u) for u in kid_names]
                 else:
-                    kids = [self.src.theorem_by_slug(m[13:])
-                            for m in imports_of(content) if m.startswith("Theorems.Thm_")]
+                    parsed_uses = _solution_uses(content, set(self.src._prop_nodes()))
+                    if parsed_uses:
+                        kid_names = parsed_uses
+                        kids = [self.src.theorem(u) for u in kid_names]
+                    else:
+                        kids = [self.src.theorem_by_slug(m[13:])
+                                for m in imports_of(content) if m.startswith("Theorems.Thm_")]
+                        kid_names = [k["theorem_name"] for k in kids if k is not None]
                 if not all(kids):
                     continue
-                saved = (list(self.nodes), dict(self.files), dict(self.leaves))
+                saved = (list(self.nodes), dict(self.files), dict(self.leaves), dict(self.node_uses))
                 self.nodes.append((row, content))
+                self.node_uses[name] = kid_names
                 self.definitions(content)
                 if all(self.kid(k) for k in kids):
                     return True
-                self.nodes, self.files, self.leaves = saved
+                self.nodes, self.files, self.leaves, self.node_uses = saved
             return False
         finally:
             self.visiting.discard(name)
@@ -447,25 +492,53 @@ class Download:
         layout only fails to build or to check."""
         files = dict(self.files)
         files.update({f"Definitions/Def_{n}.lean": t for n, t in self.claim.definitions.items()})
+        v2_mode = any((row.get("formal_statement") or "").lstrip().startswith("def ")
+                      or self.node_uses.get(row["theorem_name"])
+                      for row, _ in self.nodes)
+        for name, row in self.leaves.items():
+            mods, rest = split_header(row["preamble"] or "")
+            if (row.get("formal_statement") or "").lstrip().startswith("def "):
+                def_mod = D.module_of(row["path"])
+                files[f"Theorems/Thm_{slug(name)}.lean"] = (
+                    f"import {def_mod}\n\naxiom {name}_leaf : {name}\n"
+                )
+            else:
+                stmt = re.sub(r":=\s*by\s+sorry\s*$", "", row["formal_statement"].rstrip())
+                files[f"Theorems/Thm_{slug(name)}.lean"] = "".join(f"import {m}\n" for m in mods) + \
+                    rest + "\n\n" + re.sub(r"^\s*theorem\b", "axiom", stmt) + "\n"
         for i, (row, content) in enumerate(self.nodes):
-            ns = f"Solutions.Sol_{slug(row['theorem_name'])}"
+            tname = row["theorem_name"]
+            ns = f"Solutions.Sol_{slug(tname)}"
             mods, rest = split_header(content)
+            extra_imps: list[str] = []
+            assembled_tail = ""
+            if v2_mode:
+                kid_names = self.node_uses.get(tname, [])
+                args: list[str] = []
+                for kn in kid_names:
+                    if kn in self.leaves:
+                        imp = f"Theorems.Thm_{slug(kn)}"
+                        args.append(f"{kn}_leaf")
+                    else:
+                        imp = f"Solutions.Sol_{slug(kn)}"
+                        args.append(f"{imp}.assembled")
+                    if imp not in mods and imp not in extra_imps:
+                        extra_imps.append(imp)
+                app = " ".join([f"{ns}.solution", *args])
+                assembled_tail = f"\ntheorem {ns}.assembled := {app}\n"
             files[ns.replace(".", "/") + ".lean"] = (
-                "".join(f"import {m}\n" for m in mods) + f"namespace {ns}\n{rest}\nend {ns}\n")
-            if i > 0:
+                "".join(f"import {m}\n" for m in [*mods, *extra_imps])
+                + f"namespace {ns}\n{rest}\nend {ns}\n" + assembled_tail
+            )
+            if i > 0 and not v2_mode:
                 mods, rest = split_header(row["preamble"] or "")
                 stmt = re.sub(r":=\s*by\s+sorry\s*$", f":= p2m_apply% {ns}.solution",
                               row["formal_statement"].rstrip())
-                files[f"Theorems/Thm_{slug(row['theorem_name'])}.lean"] = "".join(
+                files[f"Theorems/Thm_{slug(tname)}.lean"] = "".join(
                     f"import {m}\n" for m in [*mods, ns, "SigabaNeo.Assemble"]) + rest + "\n\n" + stmt + "\n"
-        for name, row in self.leaves.items():
-            mods, rest = split_header(row["preamble"] or "")
-            stmt = re.sub(r":=\s*by\s+sorry\s*$", "", row["formal_statement"].rstrip())
-            files[f"Theorems/Thm_{slug(name)}.lean"] = "".join(f"import {m}\n" for m in mods) + \
-                rest + "\n\n" + re.sub(r"^\s*theorem\b", "axiom", stmt) + "\n"
         root = f"Solutions.Sol_{slug(self.nodes[0][0]['theorem_name'])}"
-        value = f"Classical.byContradiction {root}.solution" if disproof_of_negation \
-            else f"{root}.solution"
+        term = f"{root}.assembled" if v2_mode else f"{root}.solution"
+        value = f"Classical.byContradiction {term}" if disproof_of_negation else term
         files["Claim.lean"] = (f"import {root}\n\n"
                                f"{self.claim.statement('Claim.proof', refute)} := {value}\n")
         return files

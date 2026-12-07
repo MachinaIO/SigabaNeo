@@ -35,10 +35,13 @@ MIGRATIONS = {
     "tasks": [
         ("domain", "TEXT"),
         ("priority", "INTEGER DEFAULT 3"),
+        ("target", "TEXT"),
         ("target_params", "TEXT"),
         ("target_bound", "TEXT"),
         ("outcome", "TEXT"),
         ("gate_retries", "INTEGER DEFAULT 0"),
+        ("updated", "REAL"),
+        ("settled", "REAL"),
     ],
     "dispatches": [
         ("session_id", "TEXT"),
@@ -61,12 +64,17 @@ class State:
         self._migrate()
 
     def _migrate(self) -> None:
-        """Add any v2 columns missing from an existing v1 SQLite database."""
+        """Add any v2 columns missing from an existing v1 SQLite database and retire legacy v1
+        tasks that have no v2 target."""
         for table, cols in MIGRATIONS.items():
             existing = {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})").fetchall()}
             for col, typ in cols:
                 if col not in existing:
                     self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+        self.db.execute(
+            "UPDATE tasks SET state='cancelled', reason=COALESCE(reason, 'retired on v1->v2 migration') "
+            "WHERE target IS NULL AND state IN ('planned','running','ready')"
+        )
 
     def x(self, sql: str, *args):
         return self.db.execute(sql, args)

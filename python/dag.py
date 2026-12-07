@@ -913,21 +913,28 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
 
     cone_props = reachable_props(st, active_roots)
     leaves = open_leaves(st, active_roots)
-    # Assumption definitions imported by nodes in the cone.
+    # Assumption definitions imported by nodes in the cone or declaring active premises.
     assumptions: set[str] = set()
-    for n in dag.by_kind("definition"):
+    def_by_path = {n.path: n for n in dag.by_kind("definition")}
+    for n in def_by_path.values():
         if "assumption" in (n.meta.get("tags") or []):
             if f"definition:{n.name}" in defs:
                 assumptions.add(f"definition:{n.name}")
     for p in cone_props:
         path = st.props.get(p, {}).get("path")
-        node = next((n for n in dag.by_kind("definition") if n.path == path), None)
+        node = def_by_path.get(path) if path else None
         if node:
             for imp in node.imports:
                 if imp.startswith("Definitions.Def_"):
                     dn = dag.definition(imp.removeprefix("Definitions.Def_"))
                     if dn and "assumption" in (dn.meta.get("tags") or []):
                         assumptions.add(f"definition:{dn.name}")
+    active_aids = {prem.get("assumption_id") for prem in active_premises if prem.get("assumption_id")}
+    if active_aids:
+        for dpath, aids in st.declared_assumptions.items():
+            if active_aids.intersection(aids):
+                if (dn := def_by_path.get(dpath)):
+                    assumptions.add(f"definition:{dn.name}")
     return {
         "kind": kind,
         "anchors": defs if kind in ("primitive", "assumption") else [],

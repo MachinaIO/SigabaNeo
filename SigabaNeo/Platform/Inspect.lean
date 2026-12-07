@@ -407,7 +407,7 @@ def inspectModule (mod : Name) : MetaM Json := do
   for ci in modConsts do
     if ci.name.isInternal then continue
     for u in ci.getUsedConstantsAsSet.toList do
-      if u != ci.name && propSet.contains u then
+      if u != ci.name && (propSet.contains u || (← isClosedPropDef u)) then
         refd := refd.insert u
   let mut claims : Array Json := #[]
   for p in props do

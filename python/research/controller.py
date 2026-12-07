@@ -393,7 +393,13 @@ class Controller:
         if pre["ok"]:
             out = bundle_dir / ".verify"
             shutil.rmtree(out, ignore_errors=True)
-            ver = self.verifier(self.base, bundle_dir, self.records if self.records.is_dir() else None, out)
+            new_dir = out / "new"
+            work_dir = out / "work"
+            for f in files:
+                dst = new_dir / f
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(bundle_dir / f, dst)
+            ver = self.verifier(self.base, new_dir, self.records if self.records.is_dir() else None, work_dir)
             ver_ok = bool(ver.get("ok"))
         ok = bool(pre["ok"] and ver_ok)
         info = {
@@ -531,6 +537,33 @@ class Controller:
             cur["since"] = shared_since
         return (now - float(cur["since"])) >= STALL_SECONDS
 
+    def _fresh_gate_rejection(self, pr_num: int, pr: dict) -> str | None:
+        """Return the gate rejection reason ONLY if `pr` has a fresh rejection for its current
+        ready submission (ignoring stale `rejected` labels left over from a prior draft retry)."""
+        if pr.get("state") != "OPEN" or pr.get("isDraft"):
+            return None
+        labels = _pr_label_names(pr)
+        if "not-accepted" in labels:
+            return "gate: author not-accepted"
+        if "rejected" not in labels:
+            return None
+        comments = self.gh.comments(pr_num)
+        last_rep = -1
+        for i, c in enumerate(comments):
+            if "<!-- sigaba-report " in (c.get("body") or ""):
+                last_rep = i
+        head_oid = pr.get("headRefOid")
+        for c in reversed(comments[last_rep + 1:]):
+            cb = (c.get("body") or "").strip()
+            if not cb or "<!-- sigaba-lease " in cb:
+                continue
+            if head_oid:
+                shas = re.findall(r"\b[0-9a-f]{40}\b", cb)
+                if shas and head_oid not in shas:
+                    return None
+            return cb.splitlines()[0][:200]
+        return None
+
     def _cancel_stalled_auto(self, goal_fp: str, target: str, target_params: str | None, now: float) -> list[str]:
         """Cancel existing auto-generated `planned` retries for a stalled target while leaving
         explicitly proposed (`priority=3`) tasks available."""
@@ -602,18 +635,11 @@ class Controller:
                     self.st.update_task(t["task_id"], state="closed", updated=now, settled=now)
                     settled_count += 1
                 elif p["state"] == "OPEN" and t["state"] == "ready" and not p.get("isDraft"):
-                    labels = _pr_label_names(p)
-                    if "not-accepted" in labels:
+                    gate_reason = self._fresh_gate_rejection(t["pr"], p)
+                    if gate_reason == "gate: author not-accepted":
                         self.st.update_task(t["task_id"], state="blocked",
-                                            reason="gate: author not-accepted", updated=now)
-                    elif "rejected" in labels:
-                        comments = self.gh.comments(t["pr"])
-                        gate_reason = "gate rejected"
-                        for c in reversed(comments):
-                            cb = (c.get("body") or "").strip()
-                            if cb and "<!-- sigaba-report " not in cb and "<!-- sigaba-lease " not in cb:
-                                gate_reason = cb.splitlines()[0][:200]
-                                break
+                                            reason=gate_reason, updated=now)
+                    elif gate_reason is not None:
                         retries = int(t.get("gate_retries") or 0) + 1
                         if retries <= MAX_GATE_RETRIES:
                             self.gh.to_draft(t["pr"])
@@ -687,13 +713,20 @@ class Controller:
                 "synced_at": now,
             }
 
-            # Check goal threshold stopping condition.
+            # Check goal threshold stopping condition (and cancel obsolete queued tasks if achieved).
             thresh = goal_obj["objective"].get("threshold")
             kind = goal_obj["kind"]
-            if kind == "primitive" and thresh is not None and cone["best_cost"] is not None and cone["best_cost"] <= thresh:
-                continue
-            if kind == "statement" and all(st.props.get(r.removeprefix("prop:"), {}).get("status") in ("Proved", "Disproved")
-                                           for r in goal_obj.get("roots", [])):
+            goal_achieved = (
+                (kind == "primitive" and thresh is not None and cone["best_cost"] is not None and cone["best_cost"] <= thresh)
+                or (kind == "statement" and bool(goal_obj.get("roots")) and all(
+                    st.props.get(r.removeprefix("prop:"), {}).get("status") in ("Proved", "Disproved")
+                    for r in goal_obj.get("roots", [])))
+            )
+            if goal_achieved:
+                for t in self.st.tasks("repo=? AND goal=? AND state='planned'", self.repo, fp):
+                    self.st.update_task(t["task_id"], state="cancelled",
+                                        reason="goal stopping condition reached", updated=now)
+                    cancelled.append(t["task_id"])
                 continue
 
             # P1: Redesign / initial construction for primitive goals when N*(G) is ∞ and no active open root.
@@ -1043,7 +1076,7 @@ class Controller:
         if not (wt / "dag").is_dir():
             raise ProtocolError(f"no dag/ directory in {wt}")
         gw = Git(wt)
-        changed = [l[3:].strip() for l in gw("status", "--porcelain", "dag/").splitlines() if l.strip()]
+        changed = [l[3:].strip() for l in gw("status", "--porcelain", "-uall", "dag/").splitlines() if l.strip()]
         out_dir = wt / INBOX / "verify"
         shutil.rmtree(out_dir, ignore_errors=True)
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -1291,10 +1324,8 @@ class Controller:
                 p = self.gh.view_pr(pr_num)
                 if p["state"] in ("MERGED", "CLOSED"):
                     return {"status": p["state"].lower(), "pr": pr_num}
-                if not p.get("isDraft"):
-                    labels = _pr_label_names(p)
-                    if "rejected" in labels or "not-accepted" in labels:
-                        return {"status": "rejected", "pr": pr_num}
+                if self._fresh_gate_rejection(pr_num, p) is not None:
+                    return {"status": "rejected", "pr": pr_num}
             time.sleep(min(poll_seconds, max(1, int(deadline - self.clock()))))
         return {"status": "timeout", "waiting_prs": ready_prs}
 

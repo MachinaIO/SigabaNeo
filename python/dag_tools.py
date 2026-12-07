@@ -1013,9 +1013,31 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
             if split is None or not re.fullmatch(D.DEF_NAME, def_name) or dag.definition(def_name):
                 counts["skipped"] += 1
                 return False
-            # Convert legacy `theorem Name : P := by sorry` into a closed `Prop` definition.
-            stmt_body = re.sub(r"^\s*(?:theorem|lemma)\s+(\S+)\s*:\s*(.*?)\s*:=\s*by\s+sorry\s*$",
-                               r"def \1 : Prop := \2", split[1], flags=re.S)
+            # Convert legacy `theorem Name (binders) : P := by sorry` into a closed `Prop` definition
+            # by finding the first top-level `:` outside `(...)`/`{...}`/`[...]`.
+            m_stmt = re.match(
+                r"^\s*(?:theorem|lemma)\s+(\S+)(.*?)\s*:=\s*by\s+sorry\s*$",
+                split[1], flags=re.S,
+            )
+            if m_stmt:
+                tname, rest = m_stmt.group(1), m_stmt.group(2)
+                depth, colon = 0, -1
+                for idx, ch in enumerate(rest):
+                    if ch in "([{":
+                        depth += 1
+                    elif ch in ")]}":
+                        depth = max(0, depth - 1)
+                    elif ch == ":" and depth == 0:
+                        colon = idx
+                        break
+                if colon >= 0:
+                    b = rest[:colon].strip()
+                    rhs = f"∀ {b}, {rest[colon + 1:].strip()}" if b else rest[colon + 1:].strip()
+                    stmt_body = f"def {tname} : Prop := {rhs}"
+                else:
+                    stmt_body = split[1]
+            else:
+                stmt_body = split[1]
             meta = {"name": def_name, "title": (item.header.get("title") or item.name)[:200],
                     "source": src(path)}
             write_node(out, f"dag/Definitions/Def_{def_name}.lean",

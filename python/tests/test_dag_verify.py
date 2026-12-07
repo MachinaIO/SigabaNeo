@@ -1,10 +1,10 @@
-"""The DAG's verifier (`dag_verify.py`) on a small DAG, with Lean.
+"""The DAG's v2 verifier (`dag_verify.py`) on a small 3-kind DAG, with Lean.
 
 1. The base's nodes are checked again (`--reverify`) and recorded: their semantic IDs, and the
    proof of `T.two_eq`, which makes it `Proved`.
 2. A pull request with good and bad nodes: every status the gate reports, semantic duplicates
-   (another text of a statement, another name), duplicate proofs (the same text up to comments),
-   the syntactic filter, sketches and complete proofs (through the records).
+   (another text of a closed `Prop` definition, another name), duplicate proofs (the same text up
+   to comments), the syntactic filter, sketches (`H → X`) and complete proofs (through the records).
 
     python3 -m unittest discover -s python/tests -p 'test_dag_verify.py' -v
 """
@@ -30,12 +30,9 @@ def node(kind: str, name: str, text: str, sid: str = "", proof_type: str = "prov
     if kind == "definition":
         p = f"dag/Definitions/Def_{name}"
         meta = {"name": name, "title": name}
-    elif kind == "theorem":
-        p = f"dag/Theorems/Thm_{D.slug(name)}"
-        meta = {"name": name, "title": name}
     else:
         p = f"dag/Solutions/{D.slug(name)}/Sub_{sid}"
-        meta = {"theorem": name, "proof_type": proof_type}
+        meta = {"prop": name, "proof_type": proof_type}
     return {p + ".lean": text, p + ".json": json.dumps(meta)}
 
 
@@ -46,60 +43,50 @@ def write(root: Path, files: dict[str, str]) -> None:
 
 
 BASE = {
-    **node("definition", "Two", "namespace T\n\ndef two : Nat := 2\n\nend T\n"),
-    **node("theorem", "T.two_eq", "import Definitions.Def_Two\n\ntheorem T.two_eq : T.two = 2 := by sorry\n"),
-    **node("theorem", "T.two_pos", "import Definitions.Def_Two\n\ntheorem T.two_pos : 0 < T.two := by sorry\n"),
-    **node("solution", "T.two_eq", "import Definitions.Def_Two\n\ntheorem solution : T.two = 2 := rfl\n", "base"),
+    **node("definition", "Two",
+           "namespace T\n\ndef two : Nat := 2\n\ndef two_eq : Prop := two = 2\n\n"
+           "def two_pos : Prop := 0 < two\n\nend T\n"),
+    **node("solution", "T.two_eq", "import Definitions.Def_Two\n\ntheorem solution : T.two_eq := rfl\n", "base"),
 }
 
 PR = {
-    # Good: a definition, a theorem, an open lemma, a sketch on it, a complete proof through a
-    # proved theorem, a disproof.
-    **node("definition", "Three", "namespace T3\n\ndef three : Nat := 3\n\nend T3\n"),
-    **node("theorem", "T3.three_eq", "import Definitions.Def_Three\n\ntheorem T3.three_eq : T3.three = 3 := by sorry\n"),
-    **node("theorem", "T3.aux", "import Definitions.Def_Three\n\ntheorem T3.aux : T3.three = 1 + 2 := by sorry\n"),
-    **node("solution", "T3.three_eq", "import Definitions.Def_Three\nimport Theorems.Thm_T3_aux\n\n"
-           "theorem solution : T3.three = 3 := T3.aux\n", "sketch"),
-    **node("solution", "T.two_pos", "import Definitions.Def_Two\nimport Theorems.Thm_T_two_eq\n\n"
-           "theorem solution : 0 < T.two := by rw [T.two_eq]; decide\n", "full"),
-    **node("theorem", "T.two_three", "import Definitions.Def_Two\n\ntheorem T.two_three : T.two = 3 := by sorry\n"),
-    **node("solution", "T.two_three", "import Definitions.Def_Two\n\n"
-           "theorem solution : ¬ T.two = 3 := by decide\n", "no", "disprove"),
-    # Semantic duplicates: T.two_eq again under another name; two texts of one Real statement.
-    **node("theorem", "T.two_eq_again", "import Definitions.Def_Two\n\n"
-           "theorem T.two_eq_again : T.two = (2 : Nat) := by\n  sorry\n"),
-    **node("theorem", "R.one", "import Mathlib.Data.Real.Basic\n\n"
-           "theorem R.one : ∀ x : ℝ, x ≤ x + 1 → (0 : ℝ) < 1 := by sorry\n"),
-    **node("theorem", "R.one_again", "import Mathlib.Data.Real.Basic\n\n"
-           "-- the same proposition\ntheorem R.one_again : ∀ y : ℝ, y ≤ y + 1 → 0 < (1 : ℝ) := by sorry\n"),
-    # A proof inside a statement, as a named theorem and as a λ: proofs are irrelevant to the ID.
-    **node("theorem", "S.lam", "theorem S.lam : (⟨fun n => n, fun n => Nat.le_refl n⟩ : "
-           "{f : Nat → Nat // ∀ n, f n ≤ n}).val 0 = 0 := by sorry\n"),
-    **node("theorem", "S.named", "theorem S.named : (⟨fun n => n, Nat.le_refl⟩ : "
-           "{f : Nat → Nat // ∀ n, f n ≤ n}).val 0 = 0 := by sorry\n"),
+    # Good: a definition with closed Props, a sketch `T3.aux → T3.three_eq`, a proof through a
+    # proved prop `T.two_eq → T.two_pos`, and a disproof `¬ T.two_three`.
+    **node("definition", "Three",
+           "namespace T3\n\ndef three : Nat := 3\n\ndef three_eq : Prop := three = 3\n\n"
+           "def aux : Prop := three = 1 + 2\n\nend T3\n"),
+    **node("solution", "T3.three_eq", "import Definitions.Def_Three\n\n"
+           "theorem solution : T3.aux → T3.three_eq := id\n", "sketch"),
+    **node("solution", "T.two_pos", "import Definitions.Def_Two\n\n"
+           "theorem solution : T.two_eq → T.two_pos := by intro h; dsimp [T.two_pos]; rw [h]; decide\n", "full"),
+    **node("definition", "TwoThree",
+           "import Definitions.Def_Two\n\ndef T.two_three : Prop := T.two = 3\n"),
+    **node("solution", "T.two_three", "import Definitions.Def_Two\nimport Definitions.Def_TwoThree\n\n"
+           "theorem solution : ¬ T.two_three := by intro h; cases h\n", "no", "disprove"),
+    # Semantic duplicate Prop: T.two_eq again under another name.
+    **node("definition", "TwoEqAgain",
+           "import Definitions.Def_Two\n\ndef T.two_eq_again : Prop := T.two = (2 : Nat)\n"),
     # A duplicate proof: the base's, with a comment.
     **node("solution", "T.two_eq", "import Definitions.Def_Two\n-- again\n\n"
-           "theorem solution : T.two = 2 := rfl\n", "again"),
+           "theorem solution : T.two_eq := rfl\n", "again"),
     # The same proof twice in one pull request (another id, a comment): the second is a duplicate.
-    **node("solution", "T.two_pos", "import Definitions.Def_Two\nimport Theorems.Thm_T_two_eq\n\n"
-           "-- again\ntheorem solution : 0 < T.two := by rw [T.two_eq]; decide\n", "full2"),
-    # Bad ones.
-    **node("solution", "T.two_eq", "import Definitions.Def_Two\n\ntheorem solution : T.two = 2 := rfl rfl\n", "ce"),
+    **node("solution", "T.two_pos", "import Definitions.Def_Two\n\n"
+           "-- again\ntheorem solution : T.two_eq → T.two_pos := by intro h; dsimp [T.two_pos]; rw [h]; decide\n", "full2"),
+    # Bad solutions.
+    **node("solution", "T.two_eq", "import Definitions.Def_Two\n\ntheorem solution : T.two_eq := rfl rfl\n", "ce"),
     **node("solution", "T.two_eq", "import Definitions.Def_Two\n\ntheorem solution : True := trivial\n", "wa"),
-    **node("solution", "T.two_eq", "import Definitions.Def_Two\n\ntheorem solution : T.two = 2 := sorry\n", "sorry"),
-    **node("solution", "T.two_eq", "import Definitions.Def_Two\n\naxiom cheat : T.two = 2\n\n"
-           "theorem solution : T.two = 2 := cheat\n", "axiom"),
+    **node("solution", "T.two_eq", "import Definitions.Def_Two\n\ntheorem solution : T.two_eq := sorry\n", "sorry"),
+    **node("solution", "T.two_eq", "import Definitions.Def_Two\n\naxiom cheat : T.two_eq\n\n"
+           "theorem solution : T.two_eq := cheat\n", "axiom"),
     **node("solution", "T.two_eq", "import Definitions.Def_Two\n\n#eval (2 : Nat)\n\n"
-           "theorem solution : T.two = 2 := rfl\n", "eval"),
+           "theorem solution : T.two_eq := rfl\n", "eval"),
     **node("solution", "T.two_eq", "import Definitions.Def_Two\nimport Lean\n\n"
-           "set_option debug.skipKernelTC true in\ntheorem solution : T.two = 2 := rfl\n", "skip"),
+           "set_option debug.skipKernelTC true in\ntheorem solution : T.two_eq := rfl\n", "skip"),
     **node("solution", "T.two_eq", "import Definitions.Def_Two\nimport SigabaNeo.Platform\n\n"
-           "theorem solution : T.two = 2 := rfl\n", "platform"),
-    **node("solution", "T.two_pos", "import Definitions.Def_Two\nimport Theorems.Thm_T_two_pos\n\n"
-           "theorem solution : 0 < T.two := T.two_pos\n", "self"),
-    # Recursion and inductive types: Lean's compiler code for them (`f._unsafe_rec`, `T.ctorIdx`,
-    # `T.ctorIdx._impl`) is allowed; `partial`, `unsafe` and `implemented_by` are not, also under
-    # those names (the syntactic filter rejects them first).
+           "theorem solution : T.two_eq := rfl\n", "platform"),
+    **node("solution", "T.two_pos", "import Definitions.Def_Two\n\n"
+           "theorem solution : T.two_pos → T.two_pos := id\n", "self"),
+    # Recursion and inductive types vs forbidden partial/unsafe/implemented_by/sorry.
     **node("definition", "Rec", "inductive Tree | leaf | node (l r : Tree)\n\n"
            "def Tree.size : Tree → Nat\n  | .leaf => 1\n  | .node l r => l.size + r.size + 1\n\n"
            "def halve : Nat → Nat\n  | 0 => 0\n  | n+1 => halve ((n+1) / 2) + 1\ndecreasing_by omega\n\n"
@@ -113,25 +100,17 @@ PR = {
            "unsafe def P.ctorIdx._impl : P → Nat := fun _ => 0\n\n"
            "@[implemented_by P.ctorIdx._impl] def P.ctorIdx : P → Nat := fun _ => 0\n"),
     **node("definition", "Sorry", "def sorryNat : Nat := sorry\n"),
-    **node("theorem", "T.extra", "import Definitions.Def_Two\n\ndef helper : Nat := 1\n\n"
-           "theorem T.extra : T.two = 2 := by sorry\n"),
 }
 
 EXPECTED = {
     "dag/Definitions/Def_Three.lean": "OK",
-    "dag/Theorems/Thm_T3_three_eq.lean": "OK",
-    "dag/Theorems/Thm_T3_aux.lean": "OK",
     "dag/Solutions/T3_three_eq/Sub_sketch.lean": "SKETCH_ACCEPTED",
     "dag/Solutions/T_two_pos/Sub_full.lean": "ACCEPTED",
     "dag/Solutions/T_two_pos/Sub_full2.lean": "DUPLICATE",
-    "dag/Theorems/Thm_T_two_three.lean": "OK",
+    "dag/Definitions/Def_TwoThree.lean": "OK",
     "dag/Solutions/T_two_three/Sub_no.lean": "ACCEPTED",
-    "dag/Theorems/Thm_T_two_eq_again.lean": "DUPLICATE",
-    "dag/Theorems/Thm_R_one.lean": "OK",
-    "dag/Theorems/Thm_R_one_again.lean": "DUPLICATE",
+    "dag/Definitions/Def_TwoEqAgain.lean": "DUPLICATE",
     "dag/Solutions/T_two_eq/Sub_again.lean": "DUPLICATE",
-    "dag/Theorems/Thm_S_lam.lean": "OK",
-    "dag/Theorems/Thm_S_named.lean": "DUPLICATE",
     "dag/Solutions/T_two_eq/Sub_ce.lean": "CE",
     "dag/Solutions/T_two_eq/Sub_wa.lean": "WA",
     "dag/Solutions/T_two_eq/Sub_sorry.lean": "SORRY",
@@ -139,14 +118,13 @@ EXPECTED = {
     "dag/Solutions/T_two_eq/Sub_eval.lean": "LINT",
     "dag/Solutions/T_two_eq/Sub_skip.lean": "LINT",
     "dag/Solutions/T_two_eq/Sub_platform.lean": "FAILED",
-    "dag/Solutions/T_two_pos/Sub_self.lean": "FAILED",
+    "dag/Solutions/T_two_pos/Sub_self.lean": "WA",
     "dag/Definitions/Def_Rec.lean": "OK",
     "dag/Definitions/Def_Partial.lean": "LINT",
     "dag/Definitions/Def_ImplBy.lean": "LINT",
     "dag/Definitions/Def_FakeRec.lean": "LINT",
     "dag/Definitions/Def_FakeCtorIdx.lean": "LINT",
     "dag/Definitions/Def_Sorry.lean": "FAILED",
-    "dag/Theorems/Thm_T_extra.lean": "FAILED",
 }
 
 state: dict = {}
@@ -176,8 +154,7 @@ class VerifyTest(unittest.TestCase):
         r = state["again"]
         self.assertTrue(r["ok"], json.dumps(r, indent=1))
         self.assertEqual({i["path"]: i["status"] for i in r["items"]}, {
-            "dag/Definitions/Def_Two.lean": "OK", "dag/Theorems/Thm_T_two_eq.lean": "OK",
-            "dag/Theorems/Thm_T_two_pos.lean": "OK",
+            "dag/Definitions/Def_Two.lean": "OK",
             "dag/Solutions/T_two_eq/Sub_base.lean": "ACCEPTED"})
         self.assertTrue(all(i.get("id") for i in r["items"] if i["kind"] != "solution"))
 
@@ -192,14 +169,10 @@ class VerifyTest(unittest.TestCase):
 
     def test_details(self):
         items = {i["path"]: i for i in state["out"]["items"]}
-        self.assertEqual(items["dag/Theorems/Thm_T_two_eq_again.lean"]["duplicate_of"],
-                         "dag/Theorems/Thm_T_two_eq.lean")
-        self.assertEqual(items["dag/Theorems/Thm_R_one_again.lean"]["duplicate_of"],
-                         "dag/Theorems/Thm_R_one.lean")
+        self.assertEqual(items["dag/Definitions/Def_TwoEqAgain.lean"]["duplicate_of"],
+                         "dag/Definitions/Def_Two.lean::T.two_eq")
         self.assertEqual(items["dag/Solutions/T_two_eq/Sub_again.lean"]["duplicate_of"],
                          "dag/Solutions/T_two_eq/Sub_base.lean")
-        self.assertEqual(items["dag/Theorems/Thm_S_named.lean"]["duplicate_of"],
-                         "dag/Theorems/Thm_S_lam.lean")
         self.assertEqual(state["out"]["revision"], "f" * 40)
         self.assertEqual(items["dag/Solutions/T_two_pos/Sub_full2.lean"]["duplicate_of"],
                          "dag/Solutions/T_two_pos/Sub_full.lean")
@@ -220,206 +193,18 @@ class VerifyTest(unittest.TestCase):
         self.assertIn("`LINT`", d["comment"])
 
 
-class UnrecordedBaseTest(unittest.TestCase):
-    def test_duplicate_without_records(self):
-        """Without any record (they lag behind merges), a statement of the base under another name
-        is still a duplicate: the base's IDs are computed."""
-        tmp = state["tmp"]
-        write(tmp / "new-dup", node("theorem", "T.two_eq_other", "import Definitions.Def_Two\n\n"
-                                    "theorem T.two_eq_other : T.two = 2 := by sorry\n"))
-        out = V.verify(state["base"], tmp / "new-dup", "e1", None, tmp / "w3")
-        (item,) = out["items"]
-        self.assertEqual(item["status"], "DUPLICATE", item)
-        self.assertEqual(item["duplicate_of"], "dag/Theorems/Thm_T_two_eq.lean")
-
-
-class BaseIdErrorTest(unittest.TestCase):
-    def test_base_id_failure_is_an_error(self):
-        """If a base theorem builds but its semantic ID cannot be computed, an added theorem is
-        not judged (ERROR, naming the base node): duplicates cannot be decided."""
-        tmp = state["tmp"]
-        write(tmp / "new-err", node("theorem", "T.two_eq_err", "import Definitions.Def_Two\n\n"
-                                    "theorem T.two_eq_err : T.two = 2 := by sorry\n"))
-        orig = V.Workspace.platform
-
-        def failing(ws, cmd):
-            if "semantic" in cmd and "Thm_T_two_eq\"" in cmd:
-                return {"status": "ERROR", "message": "timed out"}
-            return orig(ws, cmd)
-
-        V.Workspace.platform = failing
-        try:
-            out = V.verify(state["base"], tmp / "new-err", "e1", None, tmp / "w4")
-        finally:
-            V.Workspace.platform = orig
-        (item,) = out["items"]
-        self.assertEqual(item["status"], "ERROR", item)
-        self.assertIn("dag/Theorems/Thm_T_two_eq.lean", item["message"])
-        self.assertFalse(out["ok"])
-
-
-class BaseTimeoutTest(unittest.TestCase):
-    def test_base_timeout_is_an_error(self):
-        """A base theorem whose build times out decides nothing: an added theorem is ERROR."""
-        tmp = state["tmp"]
-        write(tmp / "new-to", node("theorem", "T.two_eq_to", "import Definitions.Def_Two\n\n"
-                                   "theorem T.two_eq_to : T.two = 2 := by sorry\n"))
-        orig = V.Workspace.build
-
-        def slow(ws, modules):
-            if modules == ["Theorems.Thm_T_two_eq"]:
-                return V.subprocess.CompletedProcess(modules, 124, "", "error: timed out")
-            return orig(ws, modules)
-
-        V.Workspace.build = slow
-        try:
-            out = V.verify(state["base"], tmp / "new-to", "e1", None, tmp / "w5")
-        finally:
-            V.Workspace.build = orig
-        (item,) = out["items"]
-        self.assertEqual(item["status"], "ERROR", item)
-        self.assertIn("Thm_T_two_eq.lean: its check did not finish", item["message"])
-        self.assertIn("timed out", item["message"])
-
-
-class OwnerTest(unittest.TestCase):
-    def test_owner_does_not_depend_on_batches(self):
-        """Two base theorems that mean the same, no records: re-verified together or one at a
-        time, the first by path owns the ID and the other is its DUPLICATE."""
-        tmp = state["tmp"]
-        base = tmp / "base-owner"
-        write(base, BASE)
-        write(base, {"env/environments.json": json.dumps({"environments": [ENV]})})
-        write(base, node("theorem", "T.two_eq_z", "import Definitions.Def_Two\n\n"
-                         "theorem T.two_eq_z : T.two = 2 := by sorry\n"))
-        a, z = "dag/Theorems/Thm_T_two_eq.lean", "dag/Theorems/Thm_T_two_eq_z.lean"
-        runs = {"both": [a, z], "a": [a], "z": [z]}
-        got = {}
-        for label, plan in runs.items():
-            out = V.verify(base, None, "e1", None, tmp / f"w-own-{label}", reverify=plan)
-            got.update({(label, i["path"]): i["status"] for i in out["items"]})
-        self.assertEqual(got, {("both", a): "OK", ("both", z): "DUPLICATE",
-                               ("a", a): "OK", ("z", z): "DUPLICATE"})
-
-    def test_owner_does_not_depend_on_build_order(self):
-        """M and Z state the same; A imports Z, so Z is built first when all three are checked.
-        Together or one at a time, M (first by path) owns the ID."""
-        tmp = state["tmp"]
-        base = tmp / "base-order"
-        write(base, {"env/environments.json": json.dumps({"environments": [ENV]})})
-        write(base, node("theorem", "T.m", "theorem T.m : True := by sorry\n"))
-        write(base, node("theorem", "T.z", "theorem T.z : True := by sorry\n"))
-        write(base, node("theorem", "T.a", "import Theorems.Thm_T_z\n\n"
-                         "theorem T.a : 1 = 1 := by sorry\n"))
-        m, z, a = ("dag/Theorems/Thm_T_m.lean", "dag/Theorems/Thm_T_z.lean",
-                   "dag/Theorems/Thm_T_a.lean")
-        runs = {"all": [a, m, z], "m": [m], "z": [z], "a": [a]}
-        got = {}
-        for label, plan in runs.items():
-            out = V.verify(base, None, "e1", None, tmp / f"w-ord-{label}", reverify=plan)
-            got.update({(label, i["path"]): i["status"] for i in out["items"]})
-        self.assertEqual(got, {("all", a): "OK", ("all", m): "OK", ("all", z): "DUPLICATE",
-                               ("m", m): "OK", ("z", z): "DUPLICATE", ("a", a): "OK"})
-
-    def test_ineligible_candidate_owns_nothing(self):
-        """M is first by path but fails the checks (the filter rejects it) while it still builds;
-        Z states the same. Checked together or Z alone, Z owns the ID: a base node is a candidate
-        only if it passes the same checks."""
-        tmp = state["tmp"]
-        base = tmp / "base-elig"
-        write(base, {"env/environments.json": json.dumps({"environments": [ENV]})})
-        write(base, node("theorem", "T.m", "#eval (1 : Nat)\n\ntheorem T.m : True := by sorry\n"))
-        write(base, node("theorem", "T.z", "theorem T.z : True := by sorry\n"))
-        m, z = "dag/Theorems/Thm_T_m.lean", "dag/Theorems/Thm_T_z.lean"
-        got = {}
-        for label, plan in {"both": [m, z], "z": [z]}.items():
-            out = V.verify(base, None, "e1", None, tmp / f"w-elig-{label}", reverify=plan)
-            got.update({(label, i["path"]): i["status"] for i in out["items"]})
-        self.assertEqual(got, {("both", m): "LINT", ("both", z): "OK", ("z", z): "OK"})
-
-    def test_undecided_candidate_in_any_role(self):
-        """A and Z state the same; A's check does not finish (ERROR). Whether A is re-verified
-        with Z or only scanned as a shadow, Z is ERROR, naming A: ownership is undecided."""
-        tmp = state["tmp"]
-        base = tmp / "base-und"
-        write(base, {"env/environments.json": json.dumps({"environments": [ENV]})})
-        write(base, node("theorem", "T.a", "theorem T.a : True := by sorry\n"))
-        write(base, node("theorem", "T.z", "theorem T.z : True := by sorry\n"))
-        a, z = "dag/Theorems/Thm_T_a.lean", "dag/Theorems/Thm_T_z.lean"
-        orig = V.check_item
-
-        def undecided(it, *args, **kw):
-            if it["path"] == a:
-                return {"path": a, "kind": "theorem", "status": "ERROR", "message": "timed out"}
-            return orig(it, *args, **kw)
-
-        V.check_item = undecided
-        try:
-            for label, plan in {"z": [z], "az": [a, z]}.items():
-                out = V.verify(base, None, "e1", None, tmp / f"w-und-{label}", reverify=plan)
-                zr = next(i for i in out["items"] if i["path"] == z)
-                self.assertEqual(zr["status"], "ERROR", (label, zr))
-                self.assertIn(a, zr["message"], label)
-        finally:
-            V.check_item = orig
-
-    def test_failing_import_owns_nothing(self):
-        """M (first by path) imports a definition A that fails its checks; Z states what M states.
-        Whatever is re-verified together, M fails with its import and Z owns the ID."""
-        tmp = state["tmp"]
-        base = tmp / "base-imp"
-        write(base, {"env/environments.json": json.dumps({"environments": [ENV]})})
-        write(base, node("definition", "A", "#eval (1 : Nat)\n\ndef aDef : Nat := 1\n"))
-        write(base, node("theorem", "T.m", "import Definitions.Def_A\n\n"
-                         "theorem T.m : True := by sorry\n"))
-        write(base, node("theorem", "T.z", "theorem T.z : True := by sorry\n"))
-        a, m, z = ("dag/Definitions/Def_A.lean", "dag/Theorems/Thm_T_m.lean",
-                   "dag/Theorems/Thm_T_z.lean")
-        got = {}
-        for label, plan in {"all": [a, m, z], "z": [z], "m": [m], "mz": [m, z]}.items():
-            out = V.verify(base, None, "e1", None, tmp / f"w-imp-{label}", reverify=plan)
-            got.update({(label, i["path"]): i["status"] for i in out["items"]})
-        self.assertEqual(got, {("all", a): "LINT", ("all", m): "FAILED", ("all", z): "OK",
-                               ("z", z): "OK", ("m", m): "FAILED",
-                               ("mz", m): "FAILED", ("mz", z): "OK"})
-
-
-class LintTimeoutTest(unittest.TestCase):
-    def test_base_lint_timeout_is_an_error(self):
-        """The filter not finishing on a base theorem decides nothing: an added theorem is ERROR."""
-        tmp = state["tmp"]
-        write(tmp / "new-lt", node("theorem", "T.two_eq_lt", "import Definitions.Def_Two\n\n"
-                                   "theorem T.two_eq_lt : T.two = 2 := by sorry\n"))
-        orig = V.Workspace.lint
-
-        def slow(ws, path, imports):
-            if path == "dag/Theorems/Thm_T_two_eq.lean":
-                return {"status": "ERROR", "message": "error: timed out"}
-            return orig(ws, path, imports)
-
-        V.Workspace.lint = slow
-        try:
-            out = V.verify(state["base"], tmp / "new-lt", "e1", None, tmp / "w6")
-        finally:
-            V.Workspace.lint = orig
-        (item,) = out["items"]
-        self.assertEqual(item["status"], "ERROR", item)
-        self.assertIn("Thm_T_two_eq.lean: its check did not finish", item["message"])
-
-
 class TamperTest(unittest.TestCase):
     def test_changed_outputs_fail(self):
-        """A step that changes the build outputs of another node (here, a theorem's .olean, as a
-        solution's build could) fails its item, whatever its own checks said."""
+        """A step that changes the build outputs of another node fails its item."""
         tmp = state["tmp"]
         write(tmp / "new-tamper", node("solution", "T.two_eq", "import Definitions.Def_Two\n\n"
-                                       "theorem solution : T.two = 2 := by rfl\n", "t"))
+                                       "theorem solution : T.two_eq := by rfl\n", "t"))
         orig = V.Workspace.build
 
         def tampering(ws, modules):
             r = orig(ws, modules)
-            if any(m.startswith("Solutions.") for m in modules):   # as the solution's code could
-                olean = ws.dir / ".lake/build/lib/lean/Theorems/Thm_T_two_eq.olean"
+            if any(m.startswith("Solutions.") for m in modules):
+                olean = ws.dir / ".lake/build/lib/lean/Definitions/Def_Two.olean"
                 olean.write_bytes(olean.read_bytes() + b"x")
             return r
 

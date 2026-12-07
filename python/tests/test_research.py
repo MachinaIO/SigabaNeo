@@ -767,6 +767,207 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertNotIn("sorry", text)
         self.assertIn(": Prop :=", text)
 
+    def test_r4_regressions_review_v1db_stale_label_untracked_binders_session_stop_cone_sketch(self):
+        """Regression tests for Round 4 findings."""
+        import sqlite3
+        import sigaba_neo as SN
+        from research.state import State
+
+        # 1. goal_review stages candidate files in a separate input dir from verifier work dir.
+        seen_dirs: dict[str, Path] = {}
+        def spy_ver(base, new_dir, recs, work_dir):
+            seen_dirs["new"] = new_dir
+            seen_dirs["work"] = work_dir
+            # Simulate real verifier writing lakefile.toml inside work_dir.
+            work_dir.mkdir(parents=True, exist_ok=True)
+            (work_dir / "lakefile.toml").write_text("name = 'ws'\n")
+            return {"ok": True, "env": "env-1", "items": []}
+        ctl_rev = self._ctl("rev", verifier=spy_ver)
+        ctl_rev.sync()
+        parent_fp = ctl_rev._main_goals()[0]["fingerprint"]
+        prep = ctl_rev.goal_prepare({
+            "schema": "sigaba.goal.v2", "kind": "primitive", "title": "Child",
+            "roots": [], "definitions": ["definition:Prim", "definition:ToyA"],
+            "objective": {"kind": "minimize_cost", "threshold": 50},
+            "policy": {"forbidden_routes": [], "intent": "child"}, "parent": parent_fp,
+        })
+        rev = ctl_rev.goal_review(Path(prep["dir"]))
+        self.assertTrue(rev["ok"], rev)
+        self.assertNotEqual(seen_dirs["new"], seen_dirs["work"])
+        self.assertNotIn(seen_dirs["new"], seen_dirs["work"].parents)
+        self.assertFalse((seen_dirs["new"] / "lakefile.toml").exists())
+
+        # 2. Exact v1 State schema from main migrates cleanly and retires legacy v1 tasks.
+        v1_db = self.tmp / "v1_main.db"
+        conn = sqlite3.connect(str(v1_db))
+        conn.executescript("""
+            CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+            CREATE TABLE tasks (
+              task_id TEXT PRIMARY KEY, repo TEXT, goal TEXT, domain TEXT, operation TEXT,
+              descriptor TEXT, branch TEXT, worktree TEXT, push_remote TEXT, pr INTEGER, pr_url TEXT,
+              state TEXT, reason TEXT, outcome TEXT, created REAL, seq INTEGER DEFAULT 0,
+              last_checkpoint REAL, status_comment INTEGER, last_activity REAL, checkpoint_due INTEGER DEFAULT 0);
+            INSERT INTO tasks(task_id,repo,goal,domain,descriptor,state,created)
+              VALUES('legacy-1','org/dag','g1','design','{}','planned',1.0);
+        """)
+        conn.close()
+        st_m = State(v1_db)
+        self.assertEqual(st_m.task("legacy-1")["state"], "cancelled")
+        # Can insert and schedule v2 tasks using target & updated columns.
+        st_m.x("INSERT INTO tasks(task_id,repo,goal,domain,priority,target,descriptor,state,created,updated) "
+               "VALUES('v2-1','org/dag','g1','design',1,'definition:Prim','{}','planned',2.0,2.0)")
+        self.assertEqual(len(st_m.tasks("state='planned'")), 1)
+
+        # 3. Stale `rejected` label after repair must NOT redraft or burn retry budget.
+        ctl_g = self._ctl("stale_lbl")
+        ctl_g.sync()
+        dg1 = ctl_g.next(minutes=30, provider="claude")
+        tg_id = dg1["task"]
+        wt_g = Path(ctl_g.st.task(tg_id)["worktree"])
+        pr_g = ctl_g.st.task(tg_id)["pr"]
+        done_rep = {"outcome": "done", "summary": "v1", "established": [], "attempted": ["a"],
+                    "blockers": [], "follow_ups": [], "files": [], "falsification": "not_applicable"}
+        (wt_g / ".sigaba" / "report.json").write_text(json.dumps(done_rep))
+        ctl_g.done(tg_id)
+        # First gate failure: label `rejected` + gate comment after report 1.
+        self.gh.prs[pr_g]["labels"] = [{"name": "rejected"}]
+        self.gh.comment(pr_g, "R2: failed on v1")
+        ctl_g.sync()
+        self.assertEqual(ctl_g.st.task(tg_id)["state"], "planned")
+        self.assertEqual(ctl_g.st.task(tg_id)["gate_retries"], 1)
+        # Repair retry: new dispatch, new report, PR marked ready; stale `rejected` label still present!
+        dg2 = ctl_g.next(minutes=30, provider="claude")
+        self.assertEqual(dg2["task"], tg_id)
+        (wt_g / ".sigaba" / "report.json").write_text(json.dumps({**done_rep, "summary": "v2 fixed"}))
+        ctl_g.done(tg_id)
+        self.assertEqual(ctl_g.st.task(tg_id)["state"], "ready")
+        # Sync BEFORE new gate verdict arrives -> must stay `ready`, NOT redraft or increment retries!
+        ctl_g.sync()
+        self.assertEqual(ctl_g.st.task(tg_id)["state"], "ready")
+        self.assertEqual(ctl_g.st.task(tg_id)["gate_retries"], 1)
+        self.assertFalse(self.gh.view_pr(pr_g)["isDraft"])
+
+        # 4. worker_verify enumerates files inside newly created untracked solution directories.
+        seen_wv: list[str] = []
+        def spy_wv(base, new_dir, recs, work_dir):
+            seen_wv[:] = sorted(str(p.relative_to(new_dir)) for p in new_dir.rglob("*") if p.is_file())
+            return {"ok": True, "env": "env-1", "items": []}
+        ctl_wv = self._ctl("wv", verifier=spy_wv)
+        ctl_wv.sync()
+        dw = ctl_wv.next(minutes=30, provider="claude")
+        wt_w = Path(ctl_wv.st.task(dw["task"])["worktree"])
+        sol_p = wt_w / "dag" / "Solutions" / "NewP" / "Sub_1.lean"
+        sol_p.parent.mkdir(parents=True, exist_ok=True)
+        sol_p.write_text("theorem solution : True := trivial\n")
+        ctl_wv.worker_verify(wt_w)
+        self.assertIn("dag/Solutions/NewP/Sub_1.lean", seen_wv)
+
+        # 5. Hooks in an unrelated session must NOT be blocked when another session has a live worker.
+        H.handle_event(ctl_wv, "PreToolUse", {
+            "session_id": "research_sess", "tool_name": "Agent",
+            "tool_input": {"subagent_type": "sigaba-worker", "description": dw["dispatch"], "prompt": "go"},
+        })
+        H.handle_event(ctl_wv, "SubagentStart", {"session_id": "research_sess", "agent_id": "rw_1"})
+        # Unrelated session `other_sess` sending a message to its own worker is ALLOWED!
+        self.assertEqual(H.handle_event(ctl_wv, "PreToolUse", {
+            "session_id": "other_sess", "tool_name": "SendMessage",
+            "tool_input": {"to": "other_worker", "message": "hi"},
+        }), {})
+        # Research session sending a follow-up IS still denied!
+        self.assertEqual(H.handle_event(ctl_wv, "PreToolUse", {
+            "session_id": "research_sess", "tool_name": "SendMessage",
+            "tool_input": {"to": "other_worker", "message": "hi"},
+        })["hookSpecificOutput"]["permissionDecision"], "deny")
+
+        # 6. Bounded goal achieving its threshold cancels remaining obsolete planned tasks.
+        bounded_goal = {
+            "schema": "sigaba.goal.v2", "kind": "primitive", "title": "Bounded Prim",
+            "roots": [], "definitions": ["definition:Prim", "definition:ToyA"],
+            "objective": {"kind": "minimize_cost", "threshold": 100},
+            "policy": {"forbidden_routes": [], "intent": "bounded"}, "parent": None,
+        }
+        gpath, gtext = R.goal_note(bounded_goal)
+        bfp = R.goal_fingerprint(bounded_goal)
+        (self.seed / gpath).write_text(gtext)
+        (self.seed / "dag" / "Definitions" / "Def_Reg.lean").write_text("import Definitions.Def_ToyA\ndef Reg.r : Nat := 1\n")
+        (self.seed / "dag" / "Definitions" / "Def_Reg.json").write_text(json.dumps({"name": "Reg", "title": "Reg"}))
+        (self.seed / "dag" / "Definitions" / "Def_SubT.lean").write_text(
+            "import Definitions.Def_Prim\nimport Definitions.Def_Reg\ndef SubT.claim : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_SubT.json").write_text(json.dumps({"name": "SubT", "title": "SubT"}))
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "add bounded goal and transitive assumption")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        prim_id, a_id, p_id = "9" * 64, "a" * 64, "b" * 64
+        # First sync queues a planned task for the bounded goal.
+        ctl_b = self._ctl("bounded")
+        ctl_b.sync()
+        self.assertTrue(any(t["goal"] == bfp and t["state"] == "planned" for t in ctl_b.st.tasks()))
+        # Now a valid submission with N=80 <= threshold=100 is proved (using ToyA transitively via Reg)!
+        recs_b = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "declared_assumptions": [a_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_SubT.lean", "name": "SubT",
+             "env": "env-1", "status": "OK", "id": "2" * 64, "props": {"SubT.claim": "3" * 64},
+             "claims": [{"prop": "SubT.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "80", "premises": [{"assumption_id": a_id, "p_id": p_id, "k": "128", "H0": "128"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/SubT_claim/Sub_1.lean", "name": "SubT.claim",
+             "env": "env-1", "status": "ACCEPTED", "prop": "SubT.claim", "proof_type": "prove", "uses": []},
+        ]
+        _push_records(self.bare, self.tmp, recs_b, "bounded")
+        ctl_b.sync()
+        # Planned tasks for the achieved bounded goal must now be cancelled!
+        self.assertEqual([t for t in ctl_b.st.tasks("state='planned'") if t["goal"] == bfp], [])
+        # Transitive assumption ToyA (not directly imported by Def_SubT) IS in goal_cone["assumptions"]!
+        dag_b = D.Dag(self.seed)
+        st_b = D.status(dag_b, {"env-1": recs_b}, {"id": "env-1", "std": None})
+        cone_b = D.goal_cone(dag_b, st_b, {**bounded_goal, "definitions": ["definition:Prim"]})
+        self.assertIn("definition:ToyA", cone_b["assumptions"])
+
+        # 7. sigaba_neo.Download.layout assembles v2 sketch H -> X by applying child proof!
+        cdir = self.tmp / "sk_claim"
+        (cdir / "Definitions").mkdir(parents=True)
+        (cdir / "Definitions" / "Def_S.lean").write_text("def S.X : Prop := True\n")
+        (cdir / "claim.json").write_text(json.dumps({"target": "S.X", "hypotheses": []}))
+        cl = SN.Claim.load(cdir)
+        dl = SN.Download(
+            None, cl,
+            [
+                ({"theorem_name": cl.name("prove"), "formal_statement": f"def {cl.name('prove')} : Prop := S.X", "preamble": ""},
+                 f"theorem solution : S.H → {cl.name('prove')} := fun _ => trivial\n"),
+                ({"theorem_name": "S.H", "formal_statement": "def S.H : Prop := True", "preamble": ""},
+                 "theorem solution : S.H := trivial\n"),
+            ],
+            {},
+            node_uses={cl.name("prove"): ["S.H"], "S.H": []},
+        )
+        files = dl.layout(refute=False)
+        root_sol = files[f"Solutions/Sol_{D.slug(cl.name('prove'))}.lean"]
+        self.assertIn("import Solutions.Sol_S_H", root_sol)
+        self.assertIn("Solutions.Sol_S_H.assembled", root_sol)
+        self.assertIn(".assembled", files["Claim.lean"])
+
+        # 8. Formalpedia binder conversion produces a valid closed Prop definition (`∀ (n : Nat), ...`).
+        fp_repo = self.tmp / "fp_binders"
+        fp_repo.mkdir()
+        _git(fp_repo, "init", "-q")
+        (fp_repo / "MANIFEST.json").write_text(json.dumps({"environments": [{"dir": "e", "is_default": True}]}))
+        (fp_repo / "envs" / "e" / "Theorems").mkdir(parents=True)
+        (fp_repo / "envs" / "e" / "Theorems" / "Thm_B_id.lean").write_text(
+            "-- Prove2me | Theorems.Thm_B_id\n-- name : B.id\n-- status : Open\n-- title:\n--   id\n\n"
+            "theorem B.id (n : Nat) : n = n := by sorry\n"
+        )
+        _git(fp_repo, "add", "-A")
+        _git(fp_repo, "commit", "-qm", "fp")
+        fp_base, fp_out = self.tmp / "fp_base", self.tmp / "fp_out"
+        fp_base.mkdir()
+        DT.formalpedia_items(D.Dag(fp_base), fp_out, self.tmp / "fp_mirror", None, None, None, url=fp_repo.as_uri())
+        fp_text = (fp_out / "dag" / "Definitions" / "Def_B_id.lean").read_text()
+        self.assertIn("def B.id : Prop := ∀ (n : Nat), n = n", fp_text)
+        self.assertNotIn("sorry", fp_text)
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 

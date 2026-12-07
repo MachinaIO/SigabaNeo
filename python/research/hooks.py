@@ -289,13 +289,20 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
         return _allow(provider)
 
     # H5: Orchestrator follow-ups to bound workers & direct Git/gh/state mutations.
+    # Scoped strictly to sessions that have active research dispatches (never interfere with
+    # unrelated sessions that have not run `sigaba next` / spawned a research worker).
+    session_live = [
+        d for d in live
+        if d.get("provider") == provider and d.get("session_id") == session_id
+        and d["state"] in ("spawning", "running", "reported", "expired")
+    ]
     if tool in FOLLOWUP_TOOLS:
         target_id = str(args.get("to") or args.get("target") or args.get("Recipient") or "")
         if target_id and ctl.st.dispatch_by_worker(target_id) is not None:
             return _deny(provider, "H5: follow-up messages to research workers are not allowed")
-        if any(d["state"] in ("spawning", "running", "expired") for d in live):
+        if session_live:
             return _deny(provider, "H5: follow-up messages to research workers are not allowed")
-    if tool in SHELL_TOOLS:
+    if tool in SHELL_TOOLS and session_live:
         cmd = str(args.get("command") or args.get("CommandLine") or args.get("cmd") or "")
         if ORCH_FORBIDDEN_CMD.search(cmd):
             return _deny(provider, "H5: publish research via `sigaba` commands, not direct git push/gh pr/state edits")
