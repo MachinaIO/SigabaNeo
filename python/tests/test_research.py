@@ -4270,6 +4270,110 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertIn("theorem solution : X := True.intro", sol_comp)
         self.assertNotIn("H → X", sol_comp)
 
+    def test_r32_regressions_all_six_findings(self):
+        """Regression tests for all 6 Round 32 findings."""
+        # 1, 2, 3. Incremental Formalpedia import preserves `Def_Prop_A` mapping, does not duplicate
+        # on upstream `Open` -> `Proved` status update, and parses string `uses` + `open Ns` short names!
+        fp_src = self.tmp / "r32-fp-src"
+        fp_src.mkdir()
+        _git(fp_src, "init")
+        _git(fp_src, "config", "user.email", "t@e.com")
+        _git(fp_src, "config", "user.name", "T")
+        for sub in ("Definitions", "Theorems", "Solutions"):
+            (fp_src / "envs" / "e1" / sub).mkdir(parents=True, exist_ok=True)
+        (fp_src / "envs" / "e1" / "Definitions" / "Def_A.lean").write_text(
+            "-- Prove2me | Definitions.Def_A\n-- name    : A\n-- status  : Definition\n-- title:\n--   A\n\ndef VocabA : Prop := True\n"
+        )
+        (fp_src / "envs" / "e1" / "Theorems" / "Thm_A.lean").write_text(
+            "-- Prove2me | Theorems.Thm_A\n-- name    : A\n-- status  : Open\n-- title:\n--   A\n\nimport Definitions.Def_A\n\ntheorem A : VocabA := by sorry\n"
+        )
+        (fp_src / "envs" / "e1" / "Theorems" / "Thm_Ns_H.lean").write_text(
+            "-- Prove2me | Theorems.Thm_Ns_H\n-- name    : Ns.H\n-- status  : Open\n-- title:\n--   NsH\n\ntheorem Ns.H : True := by sorry\n"
+        )
+        _git(fp_src, "add", ".")
+        _git(fp_src, "commit", "-m", "snap1")
+        dag_dir = self.tmp / "r32-dag"
+        shutil.copytree(self.seed, dag_dir)
+        mirror = self.tmp / "r32-mirror"
+        DT.formalpedia_items(D.Dag(dag_dir), dag_dir, mirror, "e1", None, None, url=str(fp_src))
+        self.assertTrue((dag_dir / "dag" / "Definitions" / "Def_Prop_A.lean").is_file())
+
+        # Second incremental snapshot: A's status changes Open -> Proved, plus sketch B using A,
+        # plus sketch X using `uses: ["Ns.H"]` with `open Ns` and short name `H`!
+        (fp_src / "envs" / "e1" / "Theorems" / "Thm_A.lean").write_text(
+            "-- Prove2me | Theorems.Thm_A\n-- name    : A\n-- status  : Proved\n-- title:\n--   A\n\nimport Definitions.Def_A\n\ntheorem A : VocabA := by sorry\n"
+        )
+        (fp_src / "envs" / "e1" / "Solutions" / "Sol_A.lean").write_text(
+            "-- Prove2me | solution 1 for A\n-- status  : ACCEPTED   (prove)\n\ntheorem solution : A := trivial\n"
+        )
+        (fp_src / "envs" / "e1" / "Theorems" / "Thm_B.lean").write_text(
+            "-- Prove2me | Theorems.Thm_B\n-- name    : B\n-- status  : Open\n-- title:\n--   B\n\nimport Theorems.Thm_A\n\ntheorem B : True := by sorry\n"
+        )
+        (fp_src / "envs" / "e1" / "Solutions" / "Sol_B.lean").write_text(
+            "-- Prove2me | solution 1 for B\n-- status  : SKETCH_ACCEPTED   (prove)\n\nimport Theorems.Thm_A\ntheorem solution : B := by have _ := A; exact trivial\n"
+        )
+        (fp_src / "envs" / "e1" / "Theorems" / "Thm_X32.lean").write_text(
+            "-- Prove2me | Theorems.Thm_X32\n-- name    : X32\n-- status  : Open\n-- title:\n--   X32\n\ntheorem X32 : True ∧ True := by sorry\n"
+        )
+        (fp_src / "envs" / "e1" / "Solutions" / "Sol_X32.lean").write_text(
+            '-- Prove2me | solution 1 for X32\n-- status  : SKETCH_ACCEPTED   (prove)\n-- uses    : ["Ns.H"]\n\nimport Theorems.Thm_Ns_H\nopen Ns\ntheorem solution : X32 := ⟨H, H⟩\n'
+        )
+        _git(fp_src, "add", ".")
+        _git(fp_src, "commit", "-m", "snap2")
+        out2 = self.tmp / "r32-out2"
+        DT.formalpedia_items(D.Dag(dag_dir), out2, mirror, "e1", None, None, url=str(fp_src))
+        # No duplicate Def_Prop_A_2 emitted for A's status update!
+        self.assertFalse((out2 / "dag" / "Definitions" / "Def_Prop_A.lean").exists())
+        self.assertFalse((out2 / "dag" / "Definitions" / "Def_Prop_A_2.lean").exists())
+        # Solution for A imported cleanly!
+        self.assertTrue(list((out2 / "dag" / "Solutions" / "A").glob("Sub_*.lean")))
+        # Sketch for B imports Def_Prop_A and has `A → B`!
+        sol_b = next((out2 / "dag" / "Solutions" / "B").glob("Sub_*.lean")).read_text()
+        self.assertIn("import Definitions.Def_Prop_A", sol_b)
+        self.assertIn("theorem solution : A → B :=", sol_b)
+        # Sketch for X32 uses `uses: ["Ns.H"]` and substitutes short name `H` under `open Ns`!
+        sol_x32 = next((out2 / "dag" / "Solutions" / "X32").glob("Sub_*.lean")).read_text()
+        self.assertIn("theorem solution : Ns.H → X32 := fun (_h0 : Ns.H) => ⟨_h0, _h0⟩", sol_x32)
+
+        # 4 & 5. Surrogate in unknown report key is sanitized to valid UTF-8, AND 50 worker blockers
+        # + 1 missing file preserves the missing-file diagnostic AND `falsification: "attempted"`!
+        gh4 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl4 = self._ctl("r32-rep", gh=gh4)
+        ctl4.sync()
+        d4 = ctl4.next(minutes=30, provider="claude")
+        t4 = d4["task"]
+        wt4 = Path(ctl4.st.task(t4)["worktree"])
+        (wt4 / ".sigaba" / "report.json").write_text(
+            '{"outcome":"done","summary":"ok","established":[],"attempted":["a"],"blockers":[],'
+            '"follow_ups":[],"files":[],"falsification":"attempted","bad\\ud800key":1}'
+        )
+        ctl4.done(t4)
+        c_surr = gh4.comments(ctl4.st.task(t4)["pr"])[-1]["body"]
+        c_surr.encode("utf-8")  # must not raise UnicodeEncodeError
+        self.assertIsNotNone(R.one_block(c_surr, "report"))
+
+        ctl4.next(minutes=30, provider="claude")
+        (wt4 / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Done.", "established": [], "attempted": ["a"],
+            "blockers": [f"b{i}" for i in range(50)], "follow_ups": [],
+            "files": ["dag/Notes/missing32.md"], "falsification": "attempted",
+        }))
+        ctl4.done(t4)
+        c_50 = gh4.comments(ctl4.st.task(t4)["pr"])[-1]["body"]
+        rep_50 = R.one_block(c_50, "report")
+        self.assertIsNotNone(rep_50)
+        self.assertEqual(rep_50["falsification"], "attempted")
+        self.assertTrue(any("missing32.md" in b for b in rep_50["blockers"]), rep_50["blockers"])
+
+        # 6. H1 denies reserving a pending dispatch after its deadline/grace window has passed!
+        d6 = ctl4.next(minutes=1, provider="claude")
+        self.now += 361
+        res_h1 = H.handle_event(ctl4, "PreToolUse", {
+            "session_id": "s32", "tool_name": "Agent",
+            "tool_input": {"subagent_type": "sigaba-worker", "description": d6["dispatch"], "prompt": "go"},
+        })
+        self.assertEqual(res_h1["hookSpecificOutput"]["permissionDecision"], "deny")
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 

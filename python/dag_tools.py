@@ -1079,6 +1079,10 @@ def _solution_to_v2(sol_body: str, sol_ty: str, hyp_props: list[str] | None = No
         hvar = f"_h{idx}"
         hyp_binders.append(f"({hvar} : {hp})")
         rhs = re.sub(rf"(?<![A-Za-z0-9_.']){re.escape(hp)}(?![A-Za-z0-9_.'])", hvar, rhs)
+        if "." in hp:
+            ns_part, short_part = hp.rsplit(".", 1)
+            if re.search(rf"(?m)^\s*(?:open|namespace)\s+[^\n]*\b{re.escape(ns_part)}\b", sol_body):
+                rhs = re.sub(rf"(?<![A-Za-z0-9_.']){re.escape(short_part)}(?![A-Za-z0-9_.'])", hvar, rhs)
     all_binders = " ".join(b for b in (*hyp_binders, binders) if b)
     head = f"theorem solution : {sol_ty} := fun {all_binders} =>" if all_binders else f"theorem solution : {sol_ty} :="
     return sol_body[:m.start()] + head + rhs
@@ -1257,8 +1261,23 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
         return f"envs/{env}/{top}/{rest}.lean"
 
     written_defs: set[str] = {n.name for n in dag.by_kind("definition")}
+    have_source_paths: set[str] = {
+        s.rsplit("@", 1)[0] for s in have_sources if isinstance(s, str) and "@" in s
+    }
     thm_slug_to_def: dict[str, str] = {}
     thm_slug_to_prop: dict[str, str] = {}
+    existing_thm_slugs: set[str] = set()
+    for n in dag.by_kind("definition"):
+        for pname in D.extract_prop_decls(n.text):
+            pslug = D.slug(pname)
+            thm_slug_to_def.setdefault(pslug, n.name)
+            thm_slug_to_prop.setdefault(pslug, pname)
+        nsrc = n.meta.get("source")
+        if isinstance(nsrc, str):
+            m_src = re.search(r"/Theorems/Thm_([A-Za-z0-9_]+)\.lean(?:@|$)", nsrc)
+            if m_src:
+                thm_slug_to_def[m_src.group(1)] = n.name
+                existing_thm_slugs.add(m_src.group(1))
 
     def _rewrite_fp_imports(text: str) -> str:
         return re.sub(
@@ -1270,7 +1289,7 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
     def add(path: str, budget: list[int]) -> bool:
         if path in written:
             return True
-        if path not in files or src(path) in have_sources:
+        if path not in files or src(path) in have_sources or f"formalpedia:{env}:{path}" in have_source_paths:
             return True
         item = formalpedia.parse(path, mirror.read(files[path]))
         for m in item.imports:
@@ -1293,6 +1312,9 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
             if split is not None:
                 split = flatten_namespace(*split, item.name)
             orig_slug = D.slug(item.name)
+            if orig_slug in existing_thm_slugs:
+                thm_slug_to_prop.setdefault(orig_slug, item.name)
+                return True
             def_name = orig_slug
             if split is None or not re.fullmatch(D.DEF_NAME, orig_slug):
                 counts["skipped"] += 1
@@ -1326,10 +1348,14 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
         if "/Solutions/" in path or (pattern and not pattern.search(path)):
             continue
         add(path, budget)
-    synced = {D.slug(formalpedia.parse(p, mirror.read(files[p])).name)
-              for p in written if "/Theorems/" in p}
+    synced = existing_thm_slugs | {
+        D.slug(formalpedia.parse(p, mirror.read(files[p])).name)
+        for p in written if "/Theorems/" in p
+    }
     for path in sorted(files):
         if "/Solutions/" not in path:
+            continue
+        if src(path) in have_sources or f"formalpedia:{env}:{path}" in have_source_paths:
             continue
         stem = path.rsplit("/", 1)[1][len("Sol_"):-len(".lean")]
         s = stem if stem in synced else re.sub(r"_\d+$", "", stem)
@@ -1347,18 +1373,35 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
             sol_ty = f"¬ {item.name}"
         elif item.header.get("status") == "SKETCH_ACCEPTED":
             rec_uses = item.header.get("uses")
-            if isinstance(rec_uses, list) and rec_uses:
-                hyp_props = list(dict.fromkeys(str(u) for u in rec_uses))
+            parsed_uses: list[str] = []
+            if isinstance(rec_uses, list):
+                parsed_uses = [str(u).strip() for u in rec_uses if str(u).strip()]
+            elif isinstance(rec_uses, str) and rec_uses.strip():
+                raw_u = rec_uses.strip()
+                if raw_u.startswith("["):
+                    try:
+                        parsed_uses = [str(u).strip() for u in json.loads(raw_u) if str(u).strip()]
+                    except json.JSONDecodeError:
+                        parsed_uses = []
+                if not parsed_uses:
+                    parsed_uses = [u.strip(" \"'[]") for u in re.split(r"[,\s]+", raw_u) if u.strip(" \"'[]")]
+            if parsed_uses:
+                hyp_props = list(dict.fromkeys(parsed_uses))
             else:
                 _, _, proof_rhs = item.body.partition(":=")
                 dep_slugs = [
                     mm.group(1) for mm in re.finditer(r"\bimport\s+Theorems\.Thm_([A-Za-z0-9_]+)\b", item.body)
                     if mm.group(1) != s and mm.group(1) in thm_slug_to_prop
                 ]
-                hyp_props = list(dict.fromkeys(
-                    thm_slug_to_prop[ds] for ds in dep_slugs
-                    if re.search(rf"(?<![A-Za-z0-9_.']){re.escape(thm_slug_to_prop[ds])}(?![A-Za-z0-9_.'])", proof_rhs)
-                ))
+                for ds in dep_slugs:
+                    hp = thm_slug_to_prop[ds]
+                    used = bool(re.search(rf"(?<![A-Za-z0-9_.']){re.escape(hp)}(?![A-Za-z0-9_.'])", proof_rhs))
+                    if not used and "." in hp:
+                        ns_part, short_part = hp.rsplit(".", 1)
+                        if re.search(rf"(?m)^\s*(?:open|namespace)\s+[^\n]*\b{re.escape(ns_part)}\b", item.body):
+                            used = bool(re.search(rf"(?<![A-Za-z0-9_.']){re.escape(short_part)}(?![A-Za-z0-9_.'])", proof_rhs))
+                    if used and hp not in hyp_props:
+                        hyp_props.append(hp)
             sol_ty = " → ".join([*hyp_props, item.name]) if hyp_props else item.name
         else:
             sol_ty = item.name

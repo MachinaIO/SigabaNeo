@@ -34,31 +34,35 @@ STALL_SECONDS = 12 * 3600
 MAX_GATE_RETRIES = 3
 
 
+def _clean_utf8(s: object) -> str:
+    return str(s).encode("utf-8", errors="replace").decode("utf-8")
+
+
 def _sanitize_report(report: dict) -> dict:
-    """Guarantee a report dict passes `R.validate('report', ...)` (including the `MAX_BLOCK`
-    publishable size cap) before posting it to GitHub."""
+    """Guarantee a report dict passes `R.validate('report', ...)` (including valid UTF-8 and
+    the `MAX_BLOCK` publishable size cap) before posting it to GitHub."""
     if not R.validate("report", report):
         return report
     outcome = report.get("outcome") if report.get("outcome") in R.OUTCOMES else "unresolved"
     fals = report.get("falsification") if report.get("falsification") in (
-        "checked_clean", "counterexample_found", "not_applicable", "skipped"
+        "attempted", "not_applicable", "skipped"
     ) else "skipped"
-    raw_blockers = [str(b)[:300] for b in (report.get("blockers") or []) if b is not None]
+    raw_blockers = [_clean_utf8(b)[:300] for b in (report.get("blockers") or []) if b is not None]
     cand = {
         "outcome": outcome,
-        "summary": str(report.get("summary") or "Worker finished without a valid report.")[:2000],
-        "established": [str(x)[:200] for x in (report.get("established") or []) if isinstance(x, str)][:20],
-        "attempted": [str(x)[:200] for x in (report.get("attempted") or []) if isinstance(x, str)][:20],
+        "summary": _clean_utf8(report.get("summary") or "Worker finished without a valid report.")[:2000],
+        "established": [_clean_utf8(x)[:200] for x in (report.get("established") or []) if isinstance(x, str)][:20],
+        "attempted": [_clean_utf8(x)[:200] for x in (report.get("attempted") or []) if isinstance(x, str)][:20],
         "blockers": raw_blockers[:50],
         "follow_ups": [],
-        "files": [str(x)[:300] for x in (report.get("files") or []) if isinstance(x, str)][:20],
+        "files": [_clean_utf8(x)[:300] for x in (report.get("files") or []) if isinstance(x, str)][:20],
         "falsification": fals,
     }
     if not R.validate("report", cand):
         return cand
     return {
         "outcome": outcome,
-        "summary": str(report.get("summary") or "Worker finished without a valid report.")[:500],
+        "summary": _clean_utf8(report.get("summary") or "Worker finished without a valid report.")[:500],
         "established": [],
         "attempted": [],
         "blockers": [b[:200] for b in raw_blockers[:10]],
@@ -1936,7 +1940,8 @@ class Controller:
                 errs = ["verification failed"]
             report = dict(report)
             report["outcome"] = "unresolved"
-            report["blockers"] = list(report.get("blockers") or []) + errs
+            # Prepend verification diagnostics so they are preserved even when worker blockers hit 50.
+            report["blockers"] = errs + list(report.get("blockers") or [])
         report = _sanitize_report(report)
         if verified_bytes:
             self._commit_snapshot(gw, wt, verified_bytes, f"Verified files for task {tid[:8]}")

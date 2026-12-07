@@ -178,10 +178,11 @@ def _reserve_spawn(ctl, did: str, provider: str, session_id: str) -> tuple[dict 
         )
         if existing is not None:
             return None, "another worker spawn is already pending in this session"
+        now = ctl.clock()
         cur = ctl.st.x(
             "UPDATE dispatches SET state='spawning', provider=?, session_id=? "
-            "WHERE dispatch_id=? AND state='pending'",
-            provider, session_id, did,
+            "WHERE dispatch_id=? AND state='pending' AND deadline > ?",
+            provider, session_id, did, now,
         )
         if cur.rowcount != 1:
             return None, f"H1: `{did}` is not a live unused dispatch ID from `sigaba next`"
