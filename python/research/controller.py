@@ -840,10 +840,15 @@ class Controller:
                         self.st.update_dispatch(d["dispatch_id"], state="expired",
                                                 deadline=now, grace_until=now + DEFAULT_GRACE_SECONDS)
                         expired_dispatches.append(d["dispatch_id"])
-                    if t["pr"] and t["pr"] in pr_by_num:
-                        pr_obj = pr_by_num[t["pr"]]
+                    pr_num = t["pr"]
+                    if pr_num is None and t.get("branch"):
+                        existing_pr = self.gh.find_pr(t["branch"])
+                        if existing_pr and existing_pr.get("state") == "OPEN" and existing_pr.get("isDraft"):
+                            pr_num = existing_pr["number"]
+                    if pr_num is not None:
+                        pr_obj = pr_by_num.get(pr_num) or self.gh.view_pr(pr_num)
                         if pr_obj.get("state") == "OPEN" and pr_obj.get("isDraft"):
-                            self.gh.close(t["pr"], f"Superseded: `{tgt}` is now {pstatus} on `main`.")
+                            self.gh.close(pr_num, f"Superseded: `{tgt}` is now {pstatus} on `main`.")
                     self.st.update_task(t["task_id"], state="cancelled",
                                         reason=f"superseded: {tgt} already {pstatus}", updated=now)
                     cancelled.append(t["task_id"])
@@ -868,17 +873,28 @@ class Controller:
                                                 reason="invalidated in flight", updated=now)
                             cancelled.append(t["task_id"])
 
-            # Save goal snapshot for prefix-cached worker prompts.
+            # Save goal snapshot for prefix-cached worker prompts (including ready-PR pending results).
             peer_scopes = [
                 {"pr": op["pr"], "domain": op["descriptor"]["domain"],
                  "target": op["descriptor"]["target"], "scope": op["descriptor"]["scope"]}
                 for op in open_task_prs if op["descriptor"]["goal"] == fp and not op["stale"]
+            ]
+            pending_ready = [
+                {
+                    "pr": op["pr"], "url": op["url"], "domain": op["descriptor"]["domain"],
+                    "target": op["descriptor"]["target"], "target_params": op["descriptor"].get("target_params"),
+                    "title": op["descriptor"].get("title", ""),
+                    "summary": (op["reports"][-1]["report"].get("summary", "") if op.get("reports") else ""),
+                }
+                for op in open_task_prs
+                if op["descriptor"]["goal"] == fp and not op["is_draft"]
             ]
             goal_snapshots[fp] = {
                 "goal": fp,
                 "cone": cone,
                 "h_eff": {f"{a}:{p}": v for (a, p), v in sorted(h_eff.items())},
                 "peer_open_scopes": peer_scopes,
+                "pending_ready_prs": pending_ready,
                 "synced_at": now,
             }
 
@@ -986,12 +1002,17 @@ class Controller:
                         local_t = self.st.task(claim["task_id"])
                         if not (local_t and local_t["state"] == "planned" and int(local_t["priority"]) > 2):
                             continue
+                    related_p2 = []
+                    if (fp, tgt, p_id) in stale_prs_by_target:
+                        related_p2.append({"task": stale_prs_by_target[(fp, tgt, p_id)]["task_id"],
+                                           "relation": "successor_of", "reason": "stale draft lease expired"})
                     if d := self._enqueue_auto(
                         fp, 2, "cryptanalysis", tgt,
                         f"Instantiate {fam['prop']} at active premise",
                         f"Instantiate proved attack family `{fam['prop']}` at parameter `{p_id}` "
                         f"on `{adef}` used by `{prem['submission']}` (needs {prem.get('k')} bits) to prove a concrete Attack.",
                         target_params=p_id,
+                        related=related_p2,
                     ):
                         created.append(d)
 
@@ -1617,7 +1638,8 @@ class Controller:
             "stalled_targets": stalled,
             "goals": {fp: {"best_cost": s["cone"].get("best_cost"),
                            "leaves": len(s["cone"].get("leaves", [])),
-                           "invalidated": len(s["cone"].get("invalidated_roots", []))}
+                           "invalidated": len(s["cone"].get("invalidated_roots", [])),
+                           "pending_ready_prs": s.get("pending_ready_prs", [])}
                       for fp, s in snaps.items()},
             "usage": {
                 "dispatches": len(done_ds),

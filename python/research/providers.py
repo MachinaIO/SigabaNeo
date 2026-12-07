@@ -90,6 +90,12 @@ def goal_block(goal_info: dict, snapshot: dict) -> str:
     if cone.get("leaves"):
         lines += ["", "### Open leaves", ""]
         lines += [f"- `prop:{l}`" for l in cone["leaves"][:30]]
+    pending_ready = snapshot.get("pending_ready_prs") or []
+    if pending_ready:
+        lines += ["", "### Pending ready PRs (awaiting merge)", ""]
+        for pr in pending_ready[:10]:
+            summ = f" — {pr['summary'][:160]}" if pr.get("summary") else ""
+            lines.append(f"- PR #{pr['pr']} ({pr['domain']} on `{pr['target']}`): {pr.get('title', '')}{summ}")
     peer_scopes = snapshot.get("peer_open_scopes") or []
     if peer_scopes:
         lines += ["", "### Active work on other PRs (pick a distinct approach)", ""]

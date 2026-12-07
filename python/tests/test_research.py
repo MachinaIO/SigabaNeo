@@ -2238,6 +2238,90 @@ class ResearchV2CITest(unittest.TestCase):
         p2_live = [t for t in ctl_16.st.tasks("state='planned'") if t["priority"] == 2 and t["target"] == "definition:ToyA"]
         self.assertEqual(len(p2_live), 1)
 
+    def test_r17_regressions_p3_branch_close_p2_stale_successor_and_pending_ready_prs(self):
+        """Regression tests for Round 17 findings."""
+        from research import providers as P
+
+        (self.seed / "dag" / "Definitions" / "Def_Sub17.lean").write_text(
+            "import Definitions.Def_Prim\nimport Definitions.Def_ToyA\n"
+            "def Sub17.claim : Prop := True\ndef Sub17.leaf : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_Sub17.json").write_text(json.dumps({"name": "Sub17", "title": "Sub17"}))
+        (self.seed / "dag" / "Definitions" / "Def_Fam17.lean").write_text("def Fam17.f : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_Fam17.json").write_text(json.dumps({"name": "Fam17", "title": "Fam17"}))
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "add Sub17 and Fam17")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        prim_id, a_id, p_id = "9" * 64, "a" * 64, "b" * 64
+        recs_17a = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "declared_assumptions": [a_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Sub17.lean", "name": "Sub17",
+             "env": "env-1", "status": "OK", "id": "2" * 64,
+             "props": {"Sub17.claim": "3" * 64, "Sub17.leaf": "4" * 64},
+             "claims": [{"prop": "Sub17.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "500", "premises": [{"assumption_id": a_id, "p_id": p_id, "k": "90", "H0": "128"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/Sub17_claim/Sub_1.lean", "name": "Sub17.claim",
+             "env": "env-1", "status": "SKETCH_ACCEPTED", "prop": "Sub17.claim", "proof_type": "prove",
+             "uses": ["Sub17.leaf"]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Fam17.lean", "name": "Fam17",
+             "env": "env-1", "status": "OK", "id": "5" * 64, "props": {"Fam17.f": "6" * 64},
+             "claims": [{"prop": "Fam17.f", "claim_kind": "attack_family", "assumption_id": a_id}]},
+            {"kind": "solution", "path": "dag/Solutions/Fam17_f/Sub_1.lean", "name": "Fam17.f",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Fam17.f", "proof_type": "prove",
+             "uses": [], "time": "2026-12-07T00:00:00Z"},
+        ]
+        _push_records(self.bare, self.tmp, recs_17a, "r17a")
+        gh17 = FakeGitHub("org/dag", login="alice", push=True)
+        ctl_a = self._ctl("r17a", gh=gh17)
+        ctl_b = self._ctl("r17b", gh=gh17)
+        ctl_a.st.put("max_parallel", 3)
+        ctl_a.sync()
+        # 1. Machine A dispatches P2 (definition:ToyA, p_id) and P3 (prop:Sub17.leaf).
+        d1 = ctl_a.next(minutes=1, provider="claude")
+        d2 = ctl_a.next(minutes=1, provider="claude")
+        p2_tid = next(x["task"] for x in (d1, d2) if ctl_a.st.task(x["task"])["priority"] == 2)
+        p3_tid = next(x["task"] for x in (d1, d2) if ctl_a.st.task(x["task"])["target"] == "prop:Sub17.leaf")
+        p3_pr = ctl_a.st.task(p3_tid)["pr"]
+        # Simulate lost `pr` column on P3 while its draft PR exists on GitHub!
+        ctl_a.st.update_task(p3_tid, pr=None)
+
+        # Advance past lease -> P2 draft is stale -> Machine B takes over P2 with `successor_of`!
+        self.now += 10 * 60
+        ctl_b.sync()
+        b_p2 = [t for t in ctl_b.st.tasks("state='planned'") if t["priority"] == 2 and t["target"] == "definition:ToyA"]
+        self.assertEqual(len(b_p2), 1)
+        self.assertEqual(b_p2[0]["descriptor"]["related"][0]["relation"], "successor_of")
+        self.assertEqual(b_p2[0]["descriptor"]["related"][0]["task"], p2_tid)
+
+        # Mark Machine B's P2 ready -> exposed in `status()` and worker `goal_block()`!
+        db2 = ctl_b.next(minutes=30, provider="claude")
+        wt_b2 = Path(ctl_b.st.task(db2["task"])["worktree"])
+        (wt_b2 / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Proved 64-bit attack.", "established": [],
+            "attempted": ["a"], "blockers": [], "follow_ups": [], "files": [], "falsification": "not_applicable",
+        }))
+        ctl_b.done(db2["task"])
+        # Now Sub17.leaf becomes Proved on records -> Machine A recovers & closes p3_pr by branch!
+        recs_17b = recs_17a + [
+            {"kind": "solution", "path": "dag/Solutions/Sub17_leaf/Sub_1.lean", "name": "Sub17.leaf",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Sub17.leaf", "proof_type": "prove", "uses": []},
+        ]
+        _push_records(self.bare, self.tmp, recs_17b, "r17b")
+        ctl_a.sync()
+        self.assertEqual(gh17.view_pr(p3_pr)["state"], "CLOSED")
+        # Pending ready PR from Machine B appears in `ctl_a.status()` and `P.goal_block()`!
+        gfp = ctl_a._main_goals()[0]["fingerprint"]
+        st_a = ctl_a.status()
+        pending = st_a["goals"][gfp]["pending_ready_prs"]
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(pending[0]["pr"], db2["pr"])
+        gblk = P.goal_block(ctl_a.goal(gfp), ctl_a.st.get(ctl_a._meta_key("goal_snapshots"))[gfp])
+        self.assertIn("Pending ready PRs", gblk)
+        self.assertIn("Proved 64-bit attack.", gblk)
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 
