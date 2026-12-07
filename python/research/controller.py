@@ -552,14 +552,13 @@ class Controller:
 
     def _fresh_gate_rejection(self, pr_num: int, pr: dict) -> str | None:
         """Return the gate rejection reason ONLY if `pr` has a fresh rejection for its current
-        ready submission (ignoring stale `rejected` labels and passing gate comments)."""
+        ready submission (including unlabelled infrastructure failures, while ignoring stale
+        `rejected` labels, passing gate comments, and ordinary reviewer prose)."""
         if pr.get("state") != "OPEN" or pr.get("isDraft"):
             return None
         labels = _pr_label_names(pr)
         if "not-accepted" in labels:
             return "gate: author not-accepted"
-        if "rejected" not in labels:
-            return None
         comments = self.gh.comments(pr_num)
         last_rep = -1
         for i, c in enumerate(comments):
@@ -579,6 +578,31 @@ class Controller:
             if self._is_gate_rejection_comment(cb):
                 return cb.splitlines()[0][:200]
         return None
+
+    def _reconcile_abandoned_dispatches(self, now: float) -> list[str]:
+        """Close dispatches past their grace window and return abandoned `running` tasks to
+        `planned` so they do not consume `max_parallel` capacity indefinitely."""
+        abandoned = self.st.dispatches(
+            "state IN ('pending','spawning','running','reported','expired') AND grace_until < ?",
+            now,
+        )
+        closed: list[str] = []
+        touched_tasks: set[str] = set()
+        for d in abandoned:
+            self.st.update_dispatch(d["dispatch_id"], state="done", ended=now)
+            closed.append(d["dispatch_id"])
+            touched_tasks.add(d["task_id"])
+        for tid in touched_tasks:
+            t = self.st.task(tid)
+            if t and t["state"] == "running":
+                still_live = self.st.dispatches(
+                    "task_id=? AND state IN ('pending','spawning','running','reported','expired')",
+                    tid,
+                )
+                if not still_live:
+                    self.st.update_task(tid, state="planned",
+                                        reason="dispatch abandoned past grace window", updated=now)
+        return closed
 
     def _cancel_stalled_auto(self, goal_fp: str, target: str, target_params: str | None, now: float) -> list[str]:
         """Cancel existing auto-generated `planned` retries for a stalled target while leaving
@@ -653,6 +677,7 @@ class Controller:
 
     def sync(self) -> dict:
         now = self.clock()
+        self._reconcile_abandoned_dispatches(now)
         self.update_base(fetch=True)
         self.update_records()
         dag, env, st, h_eff = self._env_and_status()
@@ -761,12 +786,13 @@ class Controller:
                 eff_thresh = thresh if thresh is not None else 0
                 p_param = goal_obj.get("params")
                 a_ids = set(cone.get("assumption_ids") or [])
-                min_eff = min(
-                    (v["bits"] for (a_id, p_id), v in h_eff.items()
-                     if (not a_ids or a_id in a_ids) and (p_param is None or p_id == p_param)),
-                    default=None,
-                )
-                assump_achieved = min_eff is not None and min_eff <= eff_thresh
+                if a_ids:
+                    min_eff = min(
+                        (v["bits"] for (a_id, p_id), v in h_eff.items()
+                         if a_id in a_ids and (p_param is None or p_id == p_param)),
+                        default=None,
+                    )
+                    assump_achieved = min_eff is not None and min_eff <= eff_thresh
             goal_achieved = (
                 (kind == "primitive" and thresh is not None and cone["best_cost"] is not None and cone["best_cost"] <= thresh)
                 or assump_achieved
@@ -887,13 +913,14 @@ class Controller:
                 a_ids = set(cone.get("assumption_ids") or [])
                 eff_bits = None
                 by_props: list[str] = []
-                for (a_id, p_id), v in h_eff.items():
-                    if a_ids and a_id not in a_ids:
-                        continue
-                    if p_param is None or p_id == p_param:
-                        if eff_bits is None or v["bits"] < eff_bits:
-                            eff_bits = v["bits"]
-                            by_props = list(v["by"])
+                if a_ids:
+                    for (a_id, p_id), v in h_eff.items():
+                        if a_id not in a_ids:
+                            continue
+                        if p_param is None or p_id == p_param:
+                            if eff_bits is None or v["bits"] < eff_bits:
+                                eff_bits = v["bits"]
+                                by_props = list(v["by"])
                 shared_ts = max((t for p in by_props if (t := parse_iso(st.proved_times.get(p))) is not None), default=None)
                 if eff_bits is None or (eff_bits > (thresh or 0)):
                     p4_targets.append((
@@ -1045,9 +1072,16 @@ class Controller:
                 desc.get("target_params"),
                 str(desc["target_bound"]) if desc.get("target_bound") is not None else None,
                 json.dumps(desc), f"research/{tid}", "planned", now, now)
-            # Explicit orchestrator proposal resets any 12-hour stall timer on that target.
+            # Explicit orchestrator proposal resets any 12-hour stall timer on that target
+            # (including primitive P4 timers keyed by canonical assumption_id).
+            tp_val = desc.get("target_params")
+            reset_prefixes = [f"{gfp}:{target}:"]
+            if target.startswith("definition:"):
+                dpath = f"dag/Definitions/Def_{target.removeprefix('definition:')}.lean"
+                for aid in st.declared_assumptions.get(dpath, []):
+                    reset_prefixes.append(f"{gfp}:{aid}:{tp_val}:" if tp_val else f"{gfp}:{aid}:")
             for k in list(timers):
-                if k.startswith(f"{gfp}:{target}:"):
+                if any(k.startswith(pref) for pref in reset_prefixes):
                     timers[k]["since"] = now
             accepted.append(desc)
         self.st.put("stall_timers", timers)
@@ -1057,6 +1091,7 @@ class Controller:
     def next(self, minutes: int = DEFAULT_DISPATCH_MINUTES, provider: str = "claude") -> dict:
         if self.st.get("paused", False):
             raise ProtocolError("dispatches are paused (`sigaba pause --off` to resume)")
+        self._reconcile_abandoned_dispatches(self.clock())
         running = self.st.dispatches("state IN ('pending','spawning','running')")
         max_p = self.max_parallel()
         if len(running) >= max_p:

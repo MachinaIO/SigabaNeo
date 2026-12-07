@@ -9,6 +9,7 @@ crashed hook as allow)."""
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -329,8 +330,9 @@ def install_hooks(ctl, provider: str | None = None) -> dict:
         cfg_path.write_text(json.dumps(cfg, indent=2) + "\n")
         installed["claude"] = str(cfg_path)
 
-    if "codex" in targets and (home / ".codex").exists():
-        cfg_path = home / ".codex" / "hooks.json"
+    codex_dir = Path(os.environ["CODEX_HOME"]).expanduser() if os.environ.get("CODEX_HOME") else (home / ".codex")
+    if "codex" in targets and codex_dir.exists():
+        cfg_path = codex_dir / "hooks.json"
         cfg = json.loads(cfg_path.read_text()) if cfg_path.exists() else {}
         hooks = cfg.setdefault("hooks", {})
         for ev in ("PreToolUse", "SubagentStart", "SubagentStop"):

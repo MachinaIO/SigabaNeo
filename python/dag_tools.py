@@ -515,20 +515,22 @@ def decide(pre: dict, result: dict | None, author: str, event: str, env: str | N
     lines = []
     if not pre.get("accepted"):
         return {"conclusion": "failure", "automerge": False, "labels": ["not-accepted"],
-                "comment": "### Not accepted\n\n" + "\n".join(f"- {p}" for p in pre["problems"])}
+                "comment": "### Not accepted\n\n" + "\n".join(f"- {p}" for p in pre["problems"]) +
+                           "\n\n<!-- sigaba-gate-verdict failure -->"}
     if not pre.get("ok"):
         lines.append("### Precheck failed\n")
         lines += [f"- {p}" for p in pre["problems"][:100]]
+        lines.append("\n<!-- sigaba-gate-verdict failure -->")
         return {"conclusion": "failure", "automerge": False,
                 "labels": ["rejected"], "comment": "\n".join(lines)}
     if result is None:
         return {"conclusion": "failure", "automerge": False, "labels": [],
-                "comment": "### The verifier produced no result\n\nSee the workflow's log."}
+                "comment": "### The verifier produced no result\n\nSee the workflow's log.\n\n<!-- sigaba-gate-verdict failure -->"}
     bad = result_problems(pre, result, env, revision, exit_code)
     if bad:
         return {"conclusion": "failure", "automerge": False, "labels": [],
                 "comment": "### The verifier's result is not usable\n\n" +
-                           "\n".join(f"- {p}" for p in bad)}
+                           "\n".join(f"- {p}" for p in bad) + "\n\n<!-- sigaba-gate-verdict failure -->"}
     r_probs: list[str] = []
     if pre.get("descriptor"):
         if base is None or records is None:

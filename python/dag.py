@@ -871,11 +871,17 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
                 prim_ids.add(s["primitive_id"])
         matched = [s for s in subs if (prim_ids and s.get("primitive_id") in prim_ids) or s["prop"] in seed_roots]
         best_n, best_sub = best_valid_cost(matched)
+        best_assumps = {prem.get("assumption_id") for prem in (best_sub or {}).get("premises", [])
+                        if prem.get("assumption_id")}
         for s in matched:
             if not s["valid_now"]:
                 invalidated_roots.append(s["prop"])
                 continue
-            if s["status"] == "Open" and best_n is not None and s["N"] is not None and s["N"] >= best_n:
+            s_assumps = {prem.get("assumption_id") for prem in s.get("premises", [])
+                         if prem.get("assumption_id")}
+            is_backup = bool(best_sub and s_assumps != best_assumps)
+            if (s["status"] == "Open" and best_n is not None and s["N"] is not None
+                    and s["N"] >= best_n and not is_backup):
                 dominated_roots.append(s["prop"])
                 continue
             if s["prop"] not in active_roots:

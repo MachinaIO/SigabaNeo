@@ -176,14 +176,18 @@ class DagSource:
                 elif m := end_re.match(line):
                     if m.group(1):
                         parts = m.group(1).split(".")
-                        if scopes and scopes[-1][1] == parts:
-                            scopes.pop()
-                        elif scopes and scopes[-1][0] == "namespace" and len(scopes[-1][1]) >= len(parts) and scopes[-1][1][-len(parts):] == parts:
-                            rem = scopes[-1][1][:-len(parts)]
-                            if rem:
-                                scopes[-1] = ("namespace", rem)
-                            else:
+                        while parts and scopes:
+                            kind, cur = scopes[-1]
+                            if not cur:
+                                break
+                            if len(cur) <= len(parts) and parts[-len(cur):] == cur:
+                                del parts[-len(cur):]
                                 scopes.pop()
+                            elif kind == "namespace" and len(cur) > len(parts) and cur[-len(parts):] == parts:
+                                scopes[-1] = ("namespace", cur[:-len(parts)])
+                                parts = []
+                            else:
+                                break
                     elif scopes:
                         scopes.pop()
                 elif m := def_re.match(line):

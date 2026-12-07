@@ -1295,6 +1295,155 @@ class ResearchV2CITest(unittest.TestCase):
         ctl_b.sync()
         self.assertEqual([t for t in ctl_b.st.tasks("state='planned'") if t["goal"] == ufp], [])
 
+    def test_r8_regressions_unresolved_assump_codex_home_abandoned_unlabelled_gate_timer_backup_end(self):
+        """Regression tests for Round 8 findings."""
+        import sigaba_neo as SN
+
+        # 1. Separate `namespace A` + `namespace B` closed together by `end A.B` -> top-level `Q`!
+        (self.seed / "dag" / "Definitions" / "Def_EndAB.lean").write_text(
+            "namespace A\nnamespace B\ndef P : Prop := True\nend A.B\ndef Q : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_EndAB.json").write_text(
+            json.dumps({"name": "EndAB", "title": "EndAB"})
+        )
+        src = SN.DagSource(self.seed)
+        self.assertIsNotNone(src.theorem("A.B.P"))
+        self.assertIsNotNone(src.theorem("Q"))
+        self.assertIsNone(src.theorem("A.B.Q"))
+
+        # 2. install_hooks respects CODEX_HOME over ~/.codex.
+        fake_codex = self.tmp / "custom_codex_home"
+        fake_codex.mkdir()
+        old_ch = os.environ.get("CODEX_HOME")
+        os.environ["CODEX_HOME"] = str(fake_codex)
+        try:
+            ctl_h = self._ctl("ch")
+            res_h = H.install_hooks(ctl_h, provider="codex")
+            self.assertEqual(res_h["installed"].get("codex"), str(fake_codex / "hooks.json"))
+            self.assertTrue((fake_codex / "hooks.json").exists())
+        finally:
+            if old_ch is None:
+                os.environ.pop("CODEX_HOME", None)
+            else:
+                os.environ["CODEX_HOME"] = old_ch
+
+        # 3. Abandoned pending dispatch past grace window frees max_parallel=1 capacity!
+        ctl_ab = self._ctl("aband")
+        ctl_ab.st.put("max_parallel", 1)
+        ctl_ab.sync()
+        d_ab = ctl_ab.next(minutes=1, provider="claude")
+        self.assertEqual(d_ab["status"], "dispatched")
+        self.assertEqual(ctl_ab.next(minutes=1, provider="claude")["status"], "at_capacity")
+        self.now += 3600  # well past 1m + 5m grace
+        ctl_ab.sync()
+        d_ab2 = ctl_ab.next(minutes=1, provider="claude")
+        self.assertEqual(d_ab2["status"], "dispatched")
+
+        # 4. Unlabelled gate infrastructure failure (empty labels) wakes wait_gate() and requeues!
+        ctl_inf = self._ctl("infra")
+        ctl_inf.sync()
+        di = ctl_inf.next(minutes=30, provider="claude")
+        ti = di["task"]
+        wt_i = Path(ctl_inf.st.task(ti)["worktree"])
+        pr_i = ctl_inf.st.task(ti)["pr"]
+        (wt_i / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Done.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": [], "falsification": "not_applicable",
+        }))
+        ctl_inf.done(ti)
+        dec_no_res = DT.decide({"ok": True, "accepted": True, "automerge": True, "problems": [], "added": []},
+                               None, "alice", "pull_request_target")
+        self.assertEqual(dec_no_res["labels"], [])
+        self.gh.comment(pr_i, dec_no_res["comment"])
+        self.assertEqual(ctl_inf.wait_gate(timeout_minutes=1, poll_seconds=1), {"status": "rejected", "pr": pr_i})
+        si = ctl_inf.sync()
+        self.assertIn(ti, si["requeued_gate"])
+
+        # 5. Unresolved assumption anchor is NOT wildcard-matched by an unrelated zero-cost attack!
+        # 6. Backup open submission using a different assumption is NOT dominated!
+        # 7. Explicit propose() resets primitive P4 stall timer keyed by assumption_id!
+        (self.seed / "dag" / "Definitions" / "Def_NewA.lean").write_text("def NewA.a : Nat := 1\n")
+        (self.seed / "dag" / "Definitions" / "Def_NewA.json").write_text(
+            json.dumps({"name": "NewA", "title": "Unresolved assumption", "tags": ["assumption"]})
+        )
+        (self.seed / "dag" / "Definitions" / "Def_ToyB2.lean").write_text("def ToyB2.b : Nat := 2\n")
+        (self.seed / "dag" / "Definitions" / "Def_ToyB2.json").write_text(
+            json.dumps({"name": "ToyB2", "title": "Backup assumption", "tags": ["assumption"]})
+        )
+        (self.seed / "dag" / "Definitions" / "Def_BestSub.lean").write_text(
+            "import Definitions.Def_Prim\nimport Definitions.Def_ToyA\ndef BestSub.claim : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_BestSub.json").write_text(json.dumps({"name": "BestSub", "title": "Best"}))
+        (self.seed / "dag" / "Definitions" / "Def_BackupSub.lean").write_text(
+            "import Definitions.Def_Prim\nimport Definitions.Def_ToyB2\ndef BackupSub.claim : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_BackupSub.json").write_text(json.dumps({"name": "BackupSub", "title": "Backup"}))
+        unres_goal = {
+            "schema": "sigaba.goal.v2", "kind": "assumption", "title": "Attack unresolved NewA",
+            "roots": [], "definitions": ["definition:NewA"],
+            "objective": {"kind": "lower_strength", "threshold": None},
+            "policy": {"forbidden_routes": [], "intent": "test"}, "parent": None,
+        }
+        ngp, ngt = R.goal_note(unres_goal)
+        nfp = R.goal_fingerprint(unres_goal)
+        (self.seed / ngp).write_text(ngt)
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "add NewA, ToyB2, BestSub, BackupSub")
+        _git(self.seed, "push", "origin", "HEAD:main")
+
+        prim_id, aid_a, aid_b, p_id = "9" * 64, "a" * 64, "b" * 64, "c" * 64
+        recs_r8 = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "declared_assumptions": [aid_a],
+             "props": {"ToyA.atk0": "7" * 64},
+             "claims": [{"prop": "ToyA.atk0", "claim_kind": "attack",
+                         "assumption_id": aid_a, "p_id": p_id, "c": "0", "H0": "128"}]},
+            {"kind": "solution", "path": "dag/Solutions/ToyA_atk0/Sub_1.lean", "name": "ToyA.atk0",
+             "env": "env-1", "status": "ACCEPTED", "prop": "ToyA.atk0", "proof_type": "prove", "uses": []},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyB2.lean", "name": "ToyB2",
+             "env": "env-1", "status": "OK", "id": "2" * 64, "declared_assumptions": [aid_b]},
+            {"kind": "definition", "path": "dag/Definitions/Def_BestSub.lean", "name": "BestSub",
+             "env": "env-1", "status": "OK", "id": "3" * 64, "props": {"BestSub.claim": "4" * 64},
+             "claims": [{"prop": "BestSub.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "100", "premises": [{"assumption_id": aid_b, "p_id": p_id, "k": "80", "H0": "128"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/BestSub_claim/Sub_1.lean", "name": "BestSub.claim",
+             "env": "env-1", "status": "ACCEPTED", "prop": "BestSub.claim", "proof_type": "prove", "uses": []},
+            # Backup open submission uses different assumptions (empty vs aid_b) with N=500 >= 100!
+            {"kind": "definition", "path": "dag/Definitions/Def_BackupSub.lean", "name": "BackupSub",
+             "env": "env-1", "status": "OK", "id": "5" * 64, "props": {"BackupSub.claim": "6" * 64},
+             "claims": [{"prop": "BackupSub.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "500", "premises": []}]},
+        ]
+        _push_records(self.bare, self.tmp, recs_r8, "r8")
+        ctl_r8 = self._ctl("r8")
+        ctl_r8.sync()
+        # Unresolved NewA goal must STILL have a planned P4 task (NOT cancelled by ToyA.atk0)!
+        self.assertTrue(any(t["goal"] == nfp and t["state"] == "planned" for t in ctl_r8.st.tasks()))
+        # BackupSub.claim must be in active_roots and NOT in dominated_roots!
+        prim_gfp = R.goal_fingerprint({
+            "schema": "sigaba.goal.v2", "kind": "primitive", "title": "Minimize cost of Prim",
+            "roots": [], "definitions": ["definition:Prim", "definition:ToyA"],
+            "objective": {"kind": "minimize_cost", "threshold": None},
+            "policy": {"forbidden_routes": [], "intent": "test"}, "parent": None,
+        })
+        snap = ctl_r8.st.get("goal_snapshots", {})[prim_gfp]
+        self.assertIn("BackupSub.claim", snap["cone"]["active_roots"])
+        self.assertNotIn("BackupSub.claim", snap["cone"]["dominated_roots"])
+
+        # Advance 13h so primitive P4 timer on (aid_b, p_id) stalls, then propose() resets it!
+        self.now += 13 * 3600
+        s_st = ctl_r8.sync()
+        timer_key = f"{prim_gfp}:{aid_b}:{p_id}:p4"
+        self.assertIn(timer_key, s_st["stalled"])
+        ctl_r8.propose([{
+            "goal": prim_gfp, "target": "definition:ToyB2", "target_params": p_id,
+            "domain": "cryptanalysis", "title": "Retry ToyB2", "scope": "Try new angle",
+        }])
+        timers = ctl_r8.st.get("stall_timers", {})
+        self.assertEqual(timers[timer_key]["since"], self.now)
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 
