@@ -203,10 +203,12 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
             return {}
         tp = payload.get("agent_transcript_path") or payload.get("transcript_path")
         t = ctl.st.task(d["task_id"])
-        if t and t["state"] == "running":
-            ctl.done(d["task_id"], transcript_path=Path(tp) if tp else None)
+        # A late stop from an already-expired dispatch must NEVER touch a replacement dispatch!
+        if d["state"] == "expired":
+            ctl.st.update_dispatch(d["dispatch_id"], state="done", ended=ctl.clock())
+        elif t and t["state"] == "running":
+            ctl.done(d["task_id"], transcript_path=Path(tp) if tp else None, dispatch_id=d["dispatch_id"])
         else:
-            # Already cancelled/expired in flight: close dispatch cleanly.
             ctl.st.update_dispatch(d["dispatch_id"], state="done", ended=ctl.clock())
         return {}
 

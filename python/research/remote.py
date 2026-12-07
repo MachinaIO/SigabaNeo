@@ -198,10 +198,10 @@ class FakeGitHub:
     def comments(self, number):
         return [dict(c) for c in self._comments.get(number, [])]
 
-    def comment(self, number, body):
+    def comment(self, number, body, user: str | None = None):
         self._write("comment")
         self.next_id += 1
-        c = {"id": self.next_id, "body": body, "user": {"login": self._login},
+        c = {"id": self.next_id, "body": body, "user": {"login": user or self._login},
              "created_at": "2026-01-01T00:00:00Z"}
         self._comments.setdefault(number, []).append(c)
         return dict(c)

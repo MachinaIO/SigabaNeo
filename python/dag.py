@@ -841,7 +841,8 @@ def reachable_props(st: EnvStatus, roots: list[str], extra_solutions: list[dict]
     return seen
 
 
-def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], dict] | None = None) -> dict:
+def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], dict] | None = None,
+              backup_props: set[str] | None = None) -> dict:
     """Compute `Cone(G)` and active research state for a v2 goal (`primitive`, `assumption`, or
     `statement`)."""
     h_eff = h_eff if h_eff is not None else effective_strengths(st)
@@ -882,7 +883,11 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
                          if prem.get("assumption_id")}
             s_node = def_by_path.get(s.get("path", ""))
             s_tags = set((s_node.meta.get("tags") or []) if s_node else [])
-            marked_backup = ("backup" in s_tags) or (s["prop"] in seed_roots)
+            marked_backup = (
+                ("backup" in s_tags)
+                or (s["prop"] in seed_roots)
+                or (s["prop"] in (backup_props or ()))
+            )
             is_backup = bool(best_sub and s_assumps != best_assumps and marked_backup)
             if (s["status"] == "Open" and best_n is not None and s["N"] is not None
                     and s["N"] >= best_n and not is_backup):

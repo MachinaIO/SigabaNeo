@@ -554,9 +554,8 @@ class Controller:
     VERDICT_RE = re.compile(r"<!--\s*sigaba-gate-verdict\s+(success|failure)(?:\s+([0-9a-f]{40}))?\s*-->")
 
     def _fresh_gate_rejection(self, pr_num: int, pr: dict) -> str | None:
-        """Return the gate rejection reason ONLY if `pr` has a fresh, authenticated gate verdict
-        for its current head revision (ignoring stale verdicts, passing verdicts, and ordinary
-        reviewer comments)."""
+        """Return the gate rejection reason ONLY if `pr` has a fresh, bot-authenticated gate
+        verdict for its current head revision."""
         if pr.get("state") != "OPEN" or pr.get("isDraft"):
             return None
         labels = _pr_label_names(pr)
@@ -573,28 +572,30 @@ class Controller:
             if not cb or "<!-- sigaba-lease " in cb:
                 continue
             author = (c.get("user") or {}).get("login") or ""
+            if author not in self.GATE_BOT_LOGINS:
+                continue
             m = self.VERDICT_RE.search(cb)
             if m:
                 verdict, rev_sha = m.group(1), m.group(2)
-                if head_oid and rev_sha and rev_sha != head_oid:
+                if head_oid and rev_sha != head_oid:
                     continue
                 if verdict == "success":
                     return None
                 return cb.splitlines()[0][:200]
-            if author in self.GATE_BOT_LOGINS:
-                if head_oid:
-                    shas = re.findall(r"\b[0-9a-f]{40}\b", cb)
-                    if shas and head_oid not in shas:
-                        continue
-                if self._is_gate_rejection_comment(cb):
-                    return cb.splitlines()[0][:200]
+            if head_oid:
+                shas = re.findall(r"\b[0-9a-f]{40}\b", cb)
+                if head_oid not in shas:
+                    continue
+            if self._is_gate_rejection_comment(cb):
+                return cb.splitlines()[0][:200]
         return None
 
     def _reconcile_abandoned_dispatches(self, now: float) -> list[str]:
         """Reconcile dispatches past their grace window:
         - Unbound (`pending`/`spawning`) dispatches are marked `done`.
         - Bound (`running`/`reported`) dispatches whose worktree already has `report.json` are
-          recovered and published via `done()` before releasing the task.
+          recovered and published via `done(keep_expired_binding=True)` so their binding stays
+          enforced as `expired` until `SubagentStop`/`Stop`.
         - Bound dispatches without a report transition to `expired` (preserving hook enforcement
           until `SubagentStop`/`Stop`) while freeing `max_parallel` capacity and returning the
           task to `planned`."""
@@ -610,7 +611,7 @@ class Controller:
                 t = self.st.task(tid)
                 wt = Path(t["worktree"]) if t and t.get("worktree") else None
                 if t and t["state"] == "running" and wt and (wt / INBOX / "report.json").exists():
-                    self.done(tid)
+                    self.done(tid, dispatch_id=d["dispatch_id"], keep_expired_binding=True)
                     reconciled.append(d["dispatch_id"])
                     continue
                 # Keep binding active as `expired` so H4 denies any late tool calls until stop!
@@ -766,7 +767,25 @@ class Controller:
         for g in goals:
             fp = g["fingerprint"]
             goal_obj = g["goal"]
-            cone = D.goal_cone(dag, st, goal_obj, h_eff)
+            backup_props: set[str] = set()
+            for op in (*open_task_prs, *closed_task_prs):
+                od = op["descriptor"]
+                if od.get("goal") != fp:
+                    continue
+                txt = f"{od.get('title', '')} {od.get('scope', '')}"
+                if re.search(r"\bbackup\b", txt, flags=re.I):
+                    if od.get("target", "").startswith("prop:"):
+                        backup_props.add(od["target"].removeprefix("prop:"))
+                    for r in op.get("reports", []):
+                        for e in (r.get("report") or {}).get("established") or []:
+                            if isinstance(e, str) and e.startswith("prop:"):
+                                backup_props.add(e.removeprefix("prop:"))
+            for lt in self.st.tasks("repo=? AND goal=?", self.repo, fp):
+                ld = lt["descriptor"]
+                txt = f"{ld.get('title', '')} {ld.get('scope', '')}"
+                if re.search(r"\bbackup\b", txt, flags=re.I) and lt["target"].startswith("prop:"):
+                    backup_props.add(lt["target"].removeprefix("prop:"))
+            cone = D.goal_cone(dag, st, goal_obj, h_eff, backup_props=backup_props)
             invalidated_set = set(cone["invalidated_roots"])
             dominated_set = set(cone["dominated_roots"])
             active_props = set(cone["props"])
@@ -1236,7 +1255,8 @@ class Controller:
                 "report_problems": report_probs}
 
     # -- done (ingest worker report, verify, push, comment, summary note, ready) -----------------
-    def done(self, task_id: str, transcript_path: Path | None = None) -> dict:
+    def done(self, task_id: str, transcript_path: Path | None = None,
+             dispatch_id: str | None = None, keep_expired_binding: bool = False) -> dict:
         t = self.st.task(task_id)
         if t is None:
             raise ProtocolError(f"unknown task `{task_id}`")
@@ -1310,8 +1330,12 @@ class Controller:
             remote, _ = self.ensure_push_remote()
             gw("push", remote, t["branch"])
 
-        active_ds = self.st.dispatches("task_id=? AND state IN ('pending','spawning','running','reported','expired')", tid)
-        tag = active_ds[-1]["dispatch_id"] if active_ds else f"done-{int(now)}"
+        if dispatch_id:
+            d_one = self.st.dispatch(dispatch_id)
+            active_ds = [d_one] if d_one else []
+        else:
+            active_ds = self.st.dispatches("task_id=? AND state IN ('pending','spawning','running','reported')", tid)
+        tag = dispatch_id or (active_ds[-1]["dispatch_id"] if active_ds else f"done-{int(now)}")
 
         # 3. Post one PR comment with the `sigaba-report-v1` block (idempotent across retries).
         if t["pr"]:
@@ -1373,7 +1397,10 @@ class Controller:
                     related=[{"task": tid, "relation": "tests_assumption"}],
                 )
             for d in active_ds:
-                self.st.update_dispatch(d["dispatch_id"], state="done", ended=now, usage=usage)
+                if keep_expired_binding and d.get("worker_id"):
+                    self.st.update_dispatch(d["dispatch_id"], state="expired", usage=usage)
+                else:
+                    self.st.update_dispatch(d["dispatch_id"], state="done", ended=now, usage=usage)
 
         # Archive & clear report.json only after publication and DB updates succeed.
         if rp.exists():
