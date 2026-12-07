@@ -2985,10 +2985,11 @@ class ResearchV2CITest(unittest.TestCase):
         ])
         _push_records(self.bare, self.tmp, recs)
         s_fb = ctl.sync()
-        self.assertFalse(any(":p5" in s for s in s_fb["stalled"]), s_fb)
-        p5s = [t for t in ctl.st.tasks("state='planned'") if t["priority"] == 5]
-        self.assertEqual(len(p5s), 1)
-        self.assertEqual(p5s[0]["target_bound"], "20")
+        self.assertFalse(any(":p1" in s or ":p5" in s for s in s_fb["stalled"]), s_fb)
+        p1s = [t for t in ctl.st.tasks("state='planned'") if t["priority"] == 1]
+        self.assertEqual(len(p1s), 1)
+        self.assertEqual(p1s[0]["target_bound"], "20")
+        self.assertTrue(any(r.get("relation") == "redesigns_after" for r in p1s[0]["descriptor"]["related"]))
 
         # 2. Open `refute_premise` at `q != p` (or open `attack_family`) does NOT suppress P4 for `p`!
         g_ap = {
@@ -3109,6 +3110,158 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertEqual(u["input_tokens"], 2741845 - 2596608)
         self.assertEqual(u["output_tokens"], 7137)
         self.assertAlmostEqual(u["cache_hit_rate"], round(2596608 / 2741845, 4))
+
+    def test_r24_regressions_all_eight_findings(self):
+        """Regression tests for all 8 Round 24 findings."""
+        import sigaba_neo as SN
+
+        # 1. Hypothesis leaf axiom uses underlying hypothesis type (from claim.cards / RHS), not card name!
+        claim_dir = self.tmp / "r24-claim"
+        (claim_dir / "Definitions").mkdir(parents=True)
+        (claim_dir / "Definitions" / "Def_Example.lean").write_text(
+            "def Example.H : Prop := True\ndef Example.C : Prop := True ∧ True\n"
+        )
+        card_h = "SigabaNeo.Claim_c6c73e806f27413a.prove"
+        (claim_dir / "claim.json").write_text(json.dumps({
+            "target": "Example.C", "hypotheses": ["Example.H"],
+            "cards": {"Example.H": card_h},
+        }))
+        cl = SN.Claim.load(claim_dir)
+        row_c = {"theorem_name": cl.name("prove"), "preamble": "", "formal_statement": f"def {cl.name('prove')} : Prop := Example.C",
+                 "path": f"dag/Definitions/Def_Claim_{cl.digest[:16]}.lean"}
+        row_h = {"theorem_name": card_h, "preamble": "import Definitions.Def_Example\n",
+                 "formal_statement": f"def {card_h} : Prop := Example.H",
+                 "path": "dag/Definitions/Def_Claim_c6c73e806f27413a.lean"}
+        dl = SN.Download(None, cl, [(row_c, "theorem solution : Example.H → Example.C := fun h => ⟨h, h⟩\n")],
+                         {}, leaves={card_h: row_h}, node_uses={cl.name("prove"): [card_h]})
+        files = dl.layout(refute=False)
+        thm_h = files[f"Theorems/Thm_{D.slug(card_h)}.lean"]
+        self.assertIn(f"axiom {card_h}_leaf : Example.H", thm_h)
+
+        # 2. R3 does NOT let a disproof of H satisfy a positive sketch `H -> X`!
+        dag = D.Dag(self.seed)
+        ctl_fp = self._ctl("r24-fp")
+        ctl_fp.sync()
+        prim_fp = ctl_fp._main_goals()[0]["fingerprint"]
+        desc_p = {"schema": "sigaba.task.v2", "task_id": R.new_uuid(), "goal": prim_fp,
+                  "target": "definition:Prim", "domain": "design", "title": "t", "scope": "s", "related": []}
+        env_obj = {"id": "env-1", "std": None}
+        probs_disp = DT.gate_research_problems(dag, {"env-1": []}, env_obj, desc_p, {
+            "ok": True, "env": "env-1", "items": [
+                {"path": "dag/Definitions/Def_HX.lean", "kind": "definition", "status": "OK",
+                 "props": {"HX.H": "1" * 64, "HX.X": "2" * 64}, "referenced_in_module": []},
+                {"path": "dag/Solutions/HX_H/Sub_1.lean", "kind": "solution", "status": "ACCEPTED",
+                 "prop": "HX.H", "proof_type": "disprove", "uses": []},
+                {"path": "dag/Solutions/HX_X/Sub_1.lean", "kind": "solution", "status": "SKETCH_ACCEPTED",
+                 "prop": "HX.X", "proof_type": "prove", "uses": ["HX.H"]},
+            ],
+        })
+        self.assertTrue(any("HX.X" in p for p in probs_disp), probs_disp)
+        self.assertFalse(any("HX.H" in p for p in probs_disp), probs_disp)
+
+        # 3. R2 enforces strict attack cost check (`c < H0`) even on `statement` goals!
+        (self.seed / "dag" / "Definitions" / "Def_StmtRoot.lean").write_text("def StmtRoot.R : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_StmtRoot.json").write_text(json.dumps({"name": "StmtRoot", "title": "SR"}))
+        g_stmt = {
+            "schema": "sigaba.goal.v2", "kind": "statement", "title": "Prove R",
+            "roots": ["prop:StmtRoot.R"], "definitions": [],
+            "objective": {"kind": "prove", "threshold": None},
+            "policy": {"forbidden_routes": [], "intent": ""}, "parent": None,
+        }
+        sp, stxt = R.goal_note(g_stmt)
+        (self.seed / sp).write_text(stxt)
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "stmt root")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        dag2 = D.Dag(self.seed)
+        sfp = R.goal_fingerprint(g_stmt)
+        desc_s = {"schema": "sigaba.task.v2", "task_id": R.new_uuid(), "goal": sfp,
+                  "target": "prop:StmtRoot.R", "domain": "design", "title": "t", "scope": "s", "related": []}
+        recs_s = {"env-1": [
+            {"kind": "definition", "path": "dag/Definitions/Def_StmtRoot.lean", "name": "StmtRoot",
+             "env": "env-1", "status": "OK", "id": "9" * 64, "props": {"StmtRoot.R": "9" * 64}},
+        ]}
+        probs_stmt_atk = DT.gate_research_problems(dag2, recs_s, env_obj, desc_s, {
+            "ok": True, "env": "env-1", "items": [
+                {"path": "dag/Definitions/Def_AtkS.lean", "kind": "definition", "status": "OK",
+                 "props": {"AtkS.a": "8" * 64}, "referenced_in_module": [],
+                 "claims": [{"prop": "AtkS.a", "claim_kind": "attack",
+                             "assumption_id": "a" * 64, "p_id": "b" * 64, "c": "100", "H0": "100"}]},
+                {"path": "dag/Solutions/StmtRoot_R/Sub_1.lean", "kind": "solution", "status": "SKETCH_ACCEPTED",
+                 "prop": "StmtRoot.R", "proof_type": "prove", "uses": ["AtkS.a"]},
+            ],
+        })
+        self.assertTrue(any("not strictly below" in p for p in probs_stmt_atk), probs_stmt_atk)
+
+        # 4. Invalid solution metadata `[1]` does NOT crash `precheck` or strand `done()`!
+        bad_meta_dir = self.tmp / "r24-badmeta"
+        (bad_meta_dir / "dag" / "Solutions" / "StmtRoot_R").mkdir(parents=True)
+        (bad_meta_dir / "dag" / "Solutions" / "StmtRoot_R" / "Sub_1.lean").write_text("theorem solution : True := trivial\n")
+        (bad_meta_dir / "dag" / "Solutions" / "StmtRoot_R" / "Sub_1.json").write_text("[1]\n")
+        pre_bm = DT.precheck(dag2, [
+            {"filename": "dag/Solutions/StmtRoot_R/Sub_1.lean", "status": "added", "type": "blob", "mode": "100644", "size": 35},
+            {"filename": "dag/Solutions/StmtRoot_R/Sub_1.json", "status": "added", "type": "blob", "mode": "100644", "size": 4},
+        ], bad_meta_dir, "alice", permission="admin")
+        self.assertFalse(pre_bm["ok"])
+
+        # 5. Primitive goal suppresses duplicate P4 when an open attack already aims below H0/H_eff!
+        gh5 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl5 = self._ctl("r24-p4", gh=gh5)
+        a_id, p_id = "a" * 64, "b" * 64
+        for name in ("SubP4", "OpenAtk90"):
+            (self.seed / "dag" / "Definitions" / f"Def_{name}.lean").write_text(f"def {name}.claim : Prop := True\n")
+            (self.seed / "dag" / "Definitions" / f"Def_{name}.json").write_text(json.dumps({"name": name, "title": name}))
+        (self.seed / "dag" / "Solutions" / "SubP4_claim").mkdir(parents=True, exist_ok=True)
+        (self.seed / "dag" / "Solutions" / "SubP4_claim" / "Sub_1.lean").write_text("theorem solution : SubP4.claim := trivial\n")
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "r24 p4 open atk")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        _push_records(self.bare, self.tmp, [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": ["9" * 64]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "5" * 64, "declared_assumptions": [a_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_SubP4.lean", "name": "SubP4",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "props": {"SubP4.claim": "1" * 64},
+             "claims": [{"prop": "SubP4.claim", "claim_kind": "submission", "primitive_id": "9" * 64,
+                         "N": "100", "premises": [{"assumption_id": a_id, "p_id": p_id, "k": "100", "H0": "128"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/SubP4_claim/Sub_1.lean", "name": "SubP4.claim",
+             "env": "env-1", "status": "ACCEPTED", "prop": "SubP4.claim", "proof_type": "prove", "uses": []},
+            {"kind": "definition", "path": "dag/Definitions/Def_OpenAtk90.lean", "name": "OpenAtk90",
+             "env": "env-1", "status": "OK", "id": "2" * 64, "props": {"OpenAtk90.claim": "2" * 64},
+             "claims": [{"prop": "OpenAtk90.claim", "claim_kind": "attack",
+                         "assumption_id": a_id, "p_id": p_id, "c": "90", "H0": "128"}]},
+        ])
+        ctl5.sync()
+        self.assertEqual(
+            [t for t in ctl5.st.tasks("goal=? AND priority=4 AND state='planned'", prim_fp)], []
+        )
+
+        # 6. R1 rejects non-maintainer `bob` even with `permission="admin"`!
+        note_dir = self.tmp / "r24-r1"
+        (note_dir / "dag" / "Notes").mkdir(parents=True)
+        (note_dir / "dag" / "Notes" / "m.md").write_text("---\ntitle: M\n---\nHi.\n")
+        pre_r1 = DT.precheck(dag2, [
+            {"filename": "dag/Notes/m.md", "status": "added", "type": "blob", "mode": "100644", "size": 22},
+        ], note_dir, "bob", permission="admin", branch="manual-branch")
+        self.assertFalse(pre_r1["ok"])
+        self.assertTrue(any("R1:" in p for p in pre_r1["problems"]), pre_r1["problems"])
+
+        # 7. `decide()` verifies note `prop:` refs against PR verifier output even when `records is None`!
+        dec_norec = DT.decide(
+            {"ok": True, "accepted": True, "automerge": True, "problems": [],
+             "added": ["dag/Definitions/Def_Foo.lean", "dag/Notes/n.md"],
+             "revision": "1" * 40, "descriptor": None, "goals": [],
+             "note_prop_refs": [{"path": "dag/Notes/n.md", "ref": "prop:Foo"}]},
+            {"ok": True, "env": "env-1", "revision": "1" * 40, "items": [
+                {"path": "dag/Definitions/Def_Foo.lean", "kind": "definition", "status": "OK", "props": {}},
+                {"path": "dag/Notes/n.md", "kind": "note", "status": "OK"},
+            ]},
+            "alice", "pull_request_target", env="env-1", revision="1" * 40,
+            base=dag2, records=None,
+        )
+        self.assertEqual(dec_norec["conclusion"], "failure")
+        self.assertIn("prop:Foo is not a verified closed Prop", dec_norec["comment"])
 
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])

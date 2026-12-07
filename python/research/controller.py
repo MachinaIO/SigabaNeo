@@ -1068,25 +1068,51 @@ class Controller:
                                     break_times.append(bt)
                 inv_ts = max(break_times) if break_times else None
 
-            # P1: Redesign / initial construction for primitive goals when N*(G) is ∞ and no active open root.
+            # P1: Redesign / initial construction for primitive goals when N*(G) is ∞ (and no active
+            # open root) OR when an invalidated proved submission caused N*(G) to increase (§4.3).
             if kind == "primitive":
+                subs_now = D.submission_states(st, h_eff)
                 has_active_open = any(st.props.get(r, {}).get("status") == "Open" for r in cone["active_roots"])
-                if cone["best_cost"] is None and not has_active_open:
+                inv_cheaper = sorted(
+                    s["prop"] for s in subs_now
+                    if s["prop"] in cone["invalidated_roots"] and s["status"] == "Proved"
+                    and (cone["best_cost"] is None or (s["N"] is not None and s["N"] < cone["best_cost"]))
+                )
+                has_cheaper_open_p1 = (
+                    cone["best_cost"] is not None and any(
+                        s["status"] == "Open" and s["valid_now"] and s["N"] is not None and s["N"] < cone["best_cost"]
+                        for s in subs_now if s["prop"] in cone["active_roots"]
+                    )
+                )
+                need_p1 = (cone["best_cost"] is None and not has_active_open) or (
+                    bool(inv_cheaper) and not has_cheaper_open_p1
+                )
+                if need_p1:
                     rec_key = f"{fp}:{anchor}:p1"
-                    rec_val = f"inf:{','.join(cone['invalidated_roots'])}"
+                    rec_val = f"{cone['best_cost'] if cone['best_cost'] is not None else 'inf'}:{','.join(cone['invalidated_roots'])}"
                     p1_since = inv_ts if cone["invalidated_roots"] else attempt_earliest.get((fp, anchor, None))
                     if not self._update_stall_timer(timers, rec_key, rec_val, now, shared_since=p1_since):
-                        rel = []
+                        rel = [
+                            {"prop": f"prop:{p}", "relation": "redesigns_after"}
+                            for p in (inv_cheaper or cone["invalidated_roots"])
+                        ]
                         if cone["invalidated_roots"]:
+                            bound_note = (
+                                f" with certified cost N < {cone['best_cost']}"
+                                if cone["best_cost"] is not None else ""
+                            )
                             scope = (f"Previous submission(s) {', '.join(cone['invalidated_roots'])} "
                                      "were invalidated by proven attacks. Construct a new valid "
-                                     "Submission P R under current H_eff (re-parameterize, switch "
-                                     "assumption in R, or propose a child goal with extended R').")
+                                     f"Submission P R under current H_eff{bound_note} (re-parameterize, "
+                                     "switch assumption in R, or propose a child goal with extended R').")
                             title = f"Redesign valid submission for {anchor}"
                         else:
                             scope = f"Construct an initial valid Submission P R for {anchor} under current H_eff."
                             title = f"Construct initial submission for {anchor}"
-                        if d := self._enqueue_auto(fp, 1, "design", anchor, title, scope, related=rel):
+                        if d := self._enqueue_auto(
+                            fp, 1, "design", anchor, title, scope,
+                            target_bound=cone["best_cost"], related=rel,
+                        ):
                             created.append(d)
                     else:
                         stalled_targets.append(rec_key)
@@ -1183,18 +1209,23 @@ class Controller:
             def _has_improving_open_attack(a_ids_chk: set[str], p_chk: str | None, bound_bits: int | None) -> bool:
                 for c in st.claims:
                     p = c.get("prop")
-                    if p not in cone["active_roots"] or st.props.get(p, {}).get("status") != "Open":
+                    if st.props.get(p, {}).get("status") != "Open":
+                        continue
+                    if kind == "assumption" and p not in cone["active_roots"]:
                         continue
                     if c.get("assumption_id") not in a_ids_chk:
                         continue
+                    eff_bound = bound_bits
+                    if eff_bound is None and c.get("H0") is not None:
+                        eff_bound = int(c["H0"])
                     ck = c.get("claim_kind")
                     if ck == "attack":
                         if p_chk is None or c.get("p_id") == p_chk:
-                            if bound_bits is None or (c.get("c") is not None and int(c["c"]) < bound_bits):
+                            if eff_bound is None or (c.get("c") is not None and int(c["c"]) < eff_bound):
                                 return True
                     elif ck == "refute_premise":
                         if p_chk is None or c.get("p_id") == p_chk:
-                            if bound_bits is None or (c.get("k") is not None and int(c["k"]) <= bound_bits):
+                            if eff_bound is None or (c.get("k") is not None and int(c["k"]) <= eff_bound):
                                 return True
                 return False
 

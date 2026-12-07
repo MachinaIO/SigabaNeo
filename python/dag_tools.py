@@ -228,8 +228,8 @@ def precheck(base: D.Dag, rows: list[dict], content: Path, author: str,
             else:
                 descriptor = desc
         else:
-            maintainers = set(trusted.get("maintainers") or trusted.get("automerge") or [])
-            if author not in maintainers and permission != "admin":
+            maintainers = set(trusted.get("maintainers") or [])
+            if author not in maintainers:
                 problems.append(f"R1: non-task PRs adding under `dag/` require a maintainer "
                                 f"in meta/trusted.json (branch `{branch}`)")
 
@@ -277,7 +277,10 @@ def precheck(base: D.Dag, rows: list[dict], content: Path, author: str,
             except json.JSONDecodeError as e:
                 problems.append(f"{js}: not JSON: {e}")
                 continue
-        problems += [f"{f}: {p}" for p in D.node_meta_problems(kind, f, meta, m)]
+        mprobs = D.node_meta_problems(kind, f, meta, m)
+        problems += [f"{f}: {p}" for p in mprobs]
+        if mprobs or (meta is not None and not isinstance(meta, dict)):
+            continue
         disproof = kind == "solution" and (meta or {}).get("proof_type") == "disprove"
         for i in D.imports_of(text):
             if p := D.import_problem(i, disproof):
@@ -501,8 +504,6 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
                         probs.append(f"R2: assumption goal `{gfp[:12]}` has no resolved canonical assumption_id in records")
                     elif goal["kind"] in ("assumption", "primitive") and c.get("assumption_id") not in goal_assump_ids:
                         probs.append(f"R2: attack `{c['prop']}` targets assumption unrelated to goal")
-                    elif goal["kind"] == "statement":
-                        pass
                     else:
                         eff = h_eff.get((c.get("assumption_id"), c.get("p_id")))
                         bound_bits = eff["bits"] if eff is not None else None
@@ -514,7 +515,7 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
                         elif c.get("c") is not None and int(c["c"]) >= bound_bits:
                             probs.append(f"R2: attack `{c['prop']}` has c={c['c']} which is not "
                                          f"strictly below current H_eff={bound_bits}")
-                        else:
+                        elif goal["kind"] != "statement":
                             new_roots.add(c["prop"])
                 elif ck in ("attack_family", "refute_premise"):
                     if goal["kind"] == "assumption" and not cone.get("assumption_ids"):
@@ -528,34 +529,45 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
         elif it["kind"] == "solution" and it["status"] in PASSING:
             pr_solutions.append(it)
 
-    # Fixed-point grounded closure over base proved props + all passing solutions in this PR,
-    # independent of lexical file verification order.
-    grounded: set[str] = {
-        p for p, info in st.props.items() if info.get("status") in ("Proved", "Disproved")
+    # Fixed-point positive-proof closure over base `Proved` props + positive PR solutions,
+    # keeping direct refutations (`proof_type == "disprove"`) separate so a disproof of `H`
+    # never satisfies a positive hypothesis `H -> X`.
+    proved_positive: set[str] = {
+        p for p, info in st.props.items() if info.get("status") == "Proved"
     }
     for it in pr_solutions:
-        if it["status"] == "ACCEPTED" and it.get("prop"):
-            grounded.add(it["prop"])
+        if it["status"] == "ACCEPTED" and it.get("proof_type") != "disprove" and it.get("prop"):
+            proved_positive.add(it["prop"])
     changed = True
     while changed:
         changed = False
         for it in pr_solutions:
+            if it.get("proof_type") == "disprove":
+                continue
             p = it.get("prop")
-            if not p or p in grounded:
+            if not p or p in proved_positive:
                 continue
             uses = it.get("uses") or []
-            if all(u in grounded for u in uses):
-                grounded.add(p)
+            if all(u in proved_positive for u in uses):
+                proved_positive.add(p)
                 changed = True
+    directly_refuted: set[str] = {
+        p for p, info in st.props.items() if info.get("status") == "Disproved"
+    }
+    for it in pr_solutions:
+        if it.get("proof_type") == "disprove" and it.get("prop"):
+            uses = it.get("uses") or []
+            if it["status"] == "ACCEPTED" or all(u in proved_positive for u in uses):
+                directly_refuted.add(it["prop"])
 
     # R3: every added closed `Prop` must be in Cone(G) after merge, or proved/refuted in PR
-    # (including grounded proof chains in the same PR), or referenced as helper vocabulary.
+    # (including grounded positive proof chains), or referenced as helper vocabulary.
     roots_after = list(set(cone["active_roots"]) | new_roots)
     if target.startswith("prop:"):
         roots_after.append(target.removeprefix("prop:"))
     reachable_after = D.reachable_props(st, roots_after, extra_solutions=pr_solutions)
     for p in sorted(new_props):
-        if p not in reachable_after and p not in grounded and p not in refd_in_pr:
+        if p not in reachable_after and p not in proved_positive and p not in directly_refuted and p not in refd_in_pr:
             probs.append(f"R3: orphan open proposition `{p}` is not reachable from Cone(G), "
                          "not proved/refuted in this PR, and not referenced by another declaration")
     return probs
@@ -652,9 +664,11 @@ def decide(pre: dict, result: dict | None, author: str, event: str, env: str | N
             r_probs = gate_research_problems(base, records, env_obj, pre["descriptor"], result)
     if pre.get("goals"):
         r_probs = r_probs + gate_goal_problems(base, records, env_obj, pre["goals"], result)
-    if pre.get("note_prop_refs") and base is not None and records is not None:
-        st_refs = D.status(base, records, env_obj)
-        vprops = set(st_refs.props.keys())
+    if pre.get("note_prop_refs"):
+        vprops: set[str] = set()
+        if base is not None and records is not None:
+            st_refs = D.status(base, records, env_obj)
+            vprops.update(st_refs.props.keys())
         for it in result.get("items", []):
             if it.get("kind") == "definition" and it.get("status") == "OK":
                 vprops.update((it.get("props") or {}).keys())

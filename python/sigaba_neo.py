@@ -504,12 +504,16 @@ class Download:
         v2_mode = any((row.get("formal_statement") or "").lstrip().startswith("def ")
                       or self.node_uses.get(row["theorem_name"])
                       for row, _ in self.nodes)
+        card_to_hyp = {v: k for k, v in self.claim.cards.items()}
         for name, row in self.leaves.items():
             mods, rest = split_header(row["preamble"] or "")
             if (row.get("formal_statement") or "").lstrip().startswith("def "):
                 def_mod = D.module_of(row["path"])
+                _, _, rhs = row["formal_statement"].partition(":=")
+                leaf_ty = card_to_hyp.get(name) or rhs.strip() or name
+                extra_leaf_imps = "".join(f"import {m}\n" for m in mods if m != def_mod)
                 files[f"Theorems/Thm_{slug(name)}.lean"] = (
-                    f"import {def_mod}\n\naxiom {name}_leaf : {name}\n"
+                    f"import {def_mod}\n{extra_leaf_imps}\naxiom {name}_leaf : {leaf_ty}\n"
                 )
             else:
                 stmt = re.sub(r":=\s*by\s+sorry\s*$", "", row["formal_statement"].rstrip())
