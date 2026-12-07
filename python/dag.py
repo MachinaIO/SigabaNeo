@@ -1015,7 +1015,7 @@ def resolve_goal_anchors(dag: Dag, goal: dict, st: EnvStatus | None = None,
 
 def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], dict] | None = None,
               backup_props: set[str] | None = None) -> dict:
-    """Compute `Cone(G)` and active research state for a v2 goal (`primitive`, `assumption`, or
+    """Compute `Cone(G)` and active research state for a goal (`primitive`, `assumption`, or
     `statement`)."""
     h_eff = h_eff if h_eff is not None else effective_strengths(st)
     subs = submission_states(st, h_eff)

@@ -1,4 +1,4 @@
-"""The research controller v2 (docs/RESEARCH_PROTOCOL_V2.md): deterministic local state, worktrees,
+"""The research controller (docs/RESEARCH_PROTOCOL.md): deterministic local state, worktrees,
 Git/GitHub publishing, verification, continuous loop task generation (P1–P5), attack-driven
 invalidation and redesign, 12-hour no-improvement auto-stop, and multi-machine coordination via
 GitHub as the single source of truth. Never spawns a model process."""

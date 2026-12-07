@@ -1,4 +1,4 @@
-"""v2 interactive worker dispatch helpers (docs/RESEARCH_PROTOCOL_V2.md, sections 5.1 & 8.2):
+"""Interactive worker dispatch helpers (docs/RESEARCH_PROTOCOL.md, sections 5.1 & 8.2):
 builds the prefix-cached canonical prompt (goal block first, task block last) and the provider's
 native subagent spawn descriptor (Claude Code, Codex, Antigravity). The controller never spawns a
 model process."""

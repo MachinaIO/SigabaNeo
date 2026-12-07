@@ -1,4 +1,4 @@
-# Orchestrator contract (v2)
+# Orchestrator contract
 
 You decide **what** research is meaningful and manage the continuous loop: call `sync`, propose
 follow-ups (`propose --file`), dispatch workers (`next`), and finalize (`done`). Never start a

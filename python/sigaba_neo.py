@@ -396,7 +396,7 @@ def _strip_outer_parens(s: str) -> str:
 
 
 def _solution_uses(content: str, known_props: set[str]) -> list[str]:
-    """Parse v2 sketch hypotheses `H₁ → … → Hₙ → X` from `theorem solution : ... :=` when records
+    """Parse sketch hypotheses `H₁ → … → Hₙ → X` from `theorem solution : ... :=` when records
     are unavailable, handling comments (including `:=` inside comments), parenthesized arrows
     `(H → X)` / `H → (K → X)`, and parenthesized or named binders `(H)` / `(_h : H)`."""
     cleaned = D.strip_comments(content)

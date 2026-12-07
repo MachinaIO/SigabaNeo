@@ -1,4 +1,4 @@
-# Worker contract (v2)
+# Worker contract
 
 You run **one bounded dispatch** of **one task**. The controller hook injected your goal state
 (`N*(G)`, current `H_eff`, invalidated submissions, active roots/leaves), immutable task descriptor,
@@ -7,7 +7,7 @@ worktree path, scratch directory, report path and deadline.
 **You never touch Git, GitHub or controller state.** No `git commit`, `git push`, `gh`, or
 controller commands other than `worker-verify`. Hooks enforce your worktree scope and deadline.
 
-## DAG rules (v2)
+## DAG rules
 
 * **Three node kinds, zero `sorry`**:
   * `dag/Definitions/Def_<name>.lean` (+ `.json`): all Lean definitions, including closed `Prop`

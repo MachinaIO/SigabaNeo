@@ -23,7 +23,7 @@ steps.
    (by evaluation, or at large parameters from certified bounds such as
    `Estimator.estimatorBits_ge_of`). Make `N` as tight as you can prove: submissions are compared by
    it.
-5. **State and decompose (v2: closed `Prop` definitions, no `sorry`).** A definition node
+5. **State and decompose (closed `Prop` definitions, no `sorry`).** A definition node
    `dag/Definitions/Def_<Ns>_Impl_<id>.lean` declares `u` and states the closed `Prop` definition
    `def <Ns>_Impl_<id>.claim : Prop := SigabaNeo.Spec <Ns>.P <Ns>.R u ∧ u.Valid (SigabaNeo.Registry.initial <Ns>.as)`
    (or `<Ns>.SubmissionProp u` when `<Ns>.SubmissionProp` is already defined as that conjunction —

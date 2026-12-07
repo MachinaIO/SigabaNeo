@@ -139,7 +139,7 @@ class DagTest(unittest.TestCase):
         self.assertEqual(card["preamble"].strip(), "import Definitions.Def_Echo")
 
     def test_reduction_proof(self):
-        """The refute card is proved by a v2 sketch `H → X` whose child lemma `H` is proved."""
+        """The refute card is proved by a sketch `H → X` whose child lemma `H` is proved."""
         root, _ = self.dag("reduction")
         claim = state["claim"]
         write(root, "dag/Definitions/Def_EchoP2M.lean", DEF_ECHO, {"name": "EchoP2M", "title": "e"})

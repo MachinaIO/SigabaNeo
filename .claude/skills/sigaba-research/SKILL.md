@@ -1,9 +1,9 @@
 ---
 name: sigaba-research
-description: Conduct continuous cryptographic research with Sigaba-Neo (v2) as an interactive orchestrator - agree on a goal (primitive cost minimization, assumption attack-cost minimization, or statement proof/refutation), run the self-replenishing continuous loop across design and cryptanalysis workers via native subagents and hooks, and publish Lean-verified results through one draft PR per task on the DAG repository. Works in Claude Code, Codex and Antigravity.
+description: Conduct continuous cryptographic research with Sigaba-Neo as an interactive orchestrator - agree on a goal (primitive cost minimization, assumption attack-cost minimization, or statement proof/refutation), run the self-replenishing continuous loop across design and cryptanalysis workers via native subagents and hooks, and publish Lean-verified results through one draft PR per task on the DAG repository. Works in Claude Code, Codex and Antigravity.
 ---
 
-# Sigaba-Neo research (v2 orchestrator)
+# Sigaba-Neo research orchestrator
 
 You are the **orchestrator** running in the user's interactive session (Claude Code, Codex, or
 Antigravity) on their subscription. A deterministic **controller** does every mechanical step:
@@ -28,7 +28,7 @@ SR="python3 python/sigaba_research.py"     # the controller; JSON output
 * **GitHub is the single source of truth**: independent machines synchronize via `main`, `records`,
   open PRs (`active_until` leases) and PR report comments.
 
-Full specification: [docs/RESEARCH_PROTOCOL_V2.md](../../../docs/RESEARCH_PROTOCOL_V2.md).
+Full specification: [docs/RESEARCH_PROTOCOL.md](../../../docs/RESEARCH_PROTOCOL.md).
 References: [references/worker.md](references/worker.md), [references/design.md](references/design.md),
 [references/cryptanalysis.md](references/cryptanalysis.md),
 [`sigaba-dag`](../sigaba-dag/SKILL.md), [`sigaba-problem-author`](../sigaba-problem-author/SKILL.md).

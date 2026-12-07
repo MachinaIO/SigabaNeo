@@ -1,4 +1,4 @@
-"""The research controller's v2 local state (docs/RESEARCH_PROTOCOL_V2.md): one SQLite database
+"""The research controller's local state (docs/RESEARCH_PROTOCOL.md): one SQLite database
 under `SIGABA_HOME/state/`. Durable research state lives on GitHub (`main`, `records`, PRs and
 comments); this database tracks local planned tasks, worktrees, single-use dispatches, hook
 bindings, verifications and usage metrics."""

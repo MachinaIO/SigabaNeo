@@ -1,4 +1,4 @@
-"""The research protocol v2 records (docs/RESEARCH_PROTOCOL_V2.md): canonical JSON, goal
+"""The research protocol records (docs/RESEARCH_PROTOCOL.md): canonical JSON, goal
 fingerprints, fenced blocks (`sigaba-goal-v2`, `sigaba-task-v2`, `sigaba-report-v1`,
 `sigaba-summary-v2`), lease markers, validation, digests. Standard library only: `dag_tools.py`
 uses it too."""

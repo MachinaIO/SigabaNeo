@@ -1,4 +1,4 @@
-"""v2 provider hooks (docs/RESEARCH_PROTOCOL_V2.md, section 8): enforces H1 (spawn), H2 (prompt
+"""Provider hooks (docs/RESEARCH_PROTOCOL.md, section 8): enforces H1 (spawn), H2 (prompt
 injection), H3 (atomic session/provider worker binding), H4 (worker scope, apply_patch multi-path
 confinement, shell write confinement & deadline/grace), H5 (orchestrator follow-ups & Git/gh
 guards), and H6 (auto-`done` on worker stop) for Claude Code, Codex, and Antigravity.

@@ -1,6 +1,6 @@
-# Protocol records (v2 summary)
+# Protocol records (summary)
 
-The authoritative text is `docs/RESEARCH_PROTOCOL_V2.md` in the core; the schemas are
+The authoritative text is `docs/RESEARCH_PROTOCOL.md` in the core; the schemas are
 `schemas/research-*.schema.json`. The controller validates everything; this page lists the fields
 you supply.
 

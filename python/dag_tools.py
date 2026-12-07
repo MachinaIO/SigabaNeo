@@ -439,7 +439,7 @@ def gate_goal_problems(base: D.Dag | None, records: dict[str, list[dict]] | None
 
 def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dict,
                            descriptor: dict, result: dict) -> list[str]:
-    """Enforce v2 gate rules R2 (target, H_eff validity, attack bound) and R3 (no orphan open
+    """Enforce gate rules R2 (target, H_eff validity, attack bound) and R3 (no orphan open
     closed `Prop` definitions) for a task PR."""
     probs: list[str] = []
     gfp = descriptor["goal"]
@@ -1115,7 +1115,7 @@ def write_node(out: Path, path: str, text: str, meta: dict | None) -> None:
 
 
 def _theorem_to_v2_prop(stmt: str) -> str:
-    """Convert a legacy `theorem Name (binders) : P := by sorry` into a v2 closed `Prop`
+    """Convert an external `theorem Name (binders) : P := by sorry` into a closed `Prop`
     definition `def Name : Prop := ∀ (binders), P`."""
     m_stmt = re.match(r"^\s*(?:theorem|lemma)\s+([A-Za-z_][A-Za-z0-9_.']*)(.*?)\s*:=\s*by\s+sorry\s*$", stmt, flags=re.S)
     if not m_stmt:
@@ -1187,8 +1187,8 @@ def _solution_to_v2(sol_body: str, sol_ty: str, hyp_props: list[str] | None = No
 
 
 def import_server(data_dir: Path, out: Path) -> dict:
-    """The definitions, theorems (converted to v2 closed `Prop` definitions) and accepted solutions
-    of the retired server's database, written as v2 DAG files (and claim metadata as
+    """The definitions, theorems (converted to closed `Prop` definitions) and accepted solutions
+    of the retired server's database, written as DAG files (and claim metadata as
     `meta/assumptions.json`)."""
     db = sqlite3.connect(data_dir / "platform.sqlite")
     db.row_factory = sqlite3.Row

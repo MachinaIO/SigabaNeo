@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The research controller v2 CLI (docs/RESEARCH_PROTOCOL_V2.md, section 9). JSON on standard
+"""The research controller CLI (docs/RESEARCH_PROTOCOL.md, section 9). JSON on standard
 output. Exit status: 0 success, 2 usage or protocol error, 3 permission, 4 network or provider,
 5 verification failure.
 
