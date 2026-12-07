@@ -98,6 +98,22 @@
        "type": "object"
       }
      },
+     "declared_primitives": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+       "type": "string",
+       "pattern": "[0-9a-f]{64}"
+      }
+     },
+     "declared_assumptions": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+       "type": "string",
+       "pattern": "[0-9a-f]{64}"
+      }
+     },
      "hash": {
       "type": "string",
       "pattern": "[0-9a-f]{64}"

@@ -578,16 +578,18 @@ class EnvStatus:
     solutions: dict[str, dict]           # solution path -> its valid record
     stale: list[str]                     # solutions verified only under other std hashes
     needs_port: list[str]                # solutions verified in other environments only
-    claims: list[dict] = field(default_factory=list)   # structured claims from OK definition records
+    claims: list[dict] = field(default_factory=list)
+    declared_primitives: dict[str, list[str]] = field(default_factory=dict)   # def path -> [prim_id]
+    declared_assumptions: dict[str, list[str]] = field(default_factory=dict)  # def path -> [a_id]
+    initial_strengths: dict[tuple[str, str], int] = field(default_factory=dict)  # (a_id, p_id) -> H0
+    proved_times: dict[str, str] = field(default_factory=dict)                # prop -> ISO timestamp
 
 
 def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
     """Statuses in `env`: a solution counts if it has an accepted record there whose std modules
     have the hashes of the environment's std release; a closed `Prop` definition is `Proved` when
     one of its counting proofs uses only `Proved` propositions (a cycle proves nothing), `Disproved`
-    when a disproof counts, and `Open` otherwise. A proposition whose body semantic ID there differs
-    from the ID recorded when it was introduced is `Drifted`, and one with no `OK` record is
-    `Unchecked`."""
+    when a disproof counts, and `Open` otherwise."""
     eid = env["id"]
     release = dag.std_release(env.get("std"))
     recs = records.get(eid, [])
@@ -603,19 +605,31 @@ def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
                         first[pname][1].add(pid)
     ambiguous = {n for n, (_, ids) in first.items() if len(ids) > 1}
     first_ids = {n: next(iter(ids)) for n, (_, ids) in first.items() if len(ids) == 1}
-    env_props: dict[str, tuple[str, str]] = {}   # prop_name -> (path, id)
+    env_props: dict[str, tuple[str, str]] = {}
     claims: list[dict] = []
     seen_claims: set[tuple] = set()
+    decl_prims: dict[str, list[str]] = {}
+    decl_assumps: dict[str, list[str]] = {}
+    init_h0: dict[tuple[str, str], int] = {}
     existing_defs = {n.path for n in dag.by_kind("definition")}
     for r in recs:
         if id_record(r, ("definition",)) and r["path"] in existing_defs:
             for pname, pid in (r.get("props") or {}).items():
                 env_props[pname] = (r["path"], pid)
+            if r.get("declared_primitives"):
+                decl_prims[r["path"]] = list(r["declared_primitives"])
+            if r.get("declared_assumptions"):
+                decl_assumps[r["path"]] = list(r["declared_assumptions"])
             for c in r.get("claims") or []:
                 ck = (c.get("prop"), c.get("claim_kind"), r["path"])
                 if ck not in seen_claims:
                     seen_claims.add(ck)
                     claims.append(dict(c, path=r["path"]))
+                if c.get("H0") is not None and c.get("assumption_id") and c.get("p_id"):
+                    key_ap = (c["assumption_id"], c["p_id"])
+                    h0_v = int(c["H0"])
+                    if key_ap not in init_h0 or h0_v < init_h0[key_ap]:
+                        init_h0[key_ap] = h0_v
     valid: dict[str, dict] = {}
     stale: list[str] = []
     for r in recs:
@@ -655,6 +669,7 @@ def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
         return ok
 
     out: dict[str, dict] = {}
+    proved_times: dict[str, str] = {}
     for name in sorted(all_props):
         rs = by_prop.get(name, [])
         st = "Open"
@@ -666,17 +681,23 @@ def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
             st = "Disproved"
         elif proved(name, frozenset()):
             st = "Proved"
+            ts = [r.get("time") for r in rs if r.get("time")]
+            if ts:
+                proved_times[name] = min(ts)
         path, pid = env_props.get(name, ("", None))
         out[name] = {"status": st, "path": path,
                      "solutions": sorted(r["path"] for r in rs),
                      "id": pid, "drifted": name in drifted}
-    return EnvStatus(eid, out, valid, stale, needs_port, claims)
+    return EnvStatus(eid, out, valid, stale, needs_port, claims,
+                     decl_prims, decl_assumps, init_h0, proved_times)
 
 
 def effective_strengths(st: EnvStatus) -> dict[tuple[str, str], dict]:
-    """Derive `H_eff(assumption_id, p_id)` from all `Proved` `attack` and `refute_premise` claims.
-    Returns `(a_id, p_id) -> {"bits": int, "by": [prop_name, ...]}`."""
+    """Derive `H_eff(assumption_id, p_id)` from initial strengths `H₀` (where known) and all
+    `Proved` `attack` and `refute_premise` claims. Returns `(a_id, p_id) -> {"bits": int, "by": [prop, ...]}`."""
     bounds: dict[tuple[str, str], dict] = {}
+    for key, h0 in st.initial_strengths.items():
+        bounds[key] = {"bits": h0, "by": ["initial"]}
     for c in st.claims:
         p = c.get("prop")
         if not p or st.props.get(p, {}).get("status") != "Proved":
@@ -697,7 +718,10 @@ def effective_strengths(st: EnvStatus) -> dict[tuple[str, str], dict]:
         if cur is None or bits < cur["bits"]:
             bounds[key] = {"bits": bits, "by": [p]}
         elif bits == cur["bits"] and p not in cur["by"]:
-            cur["by"].append(p)
+            if cur["by"] == ["initial"]:
+                cur["by"] = [p]
+            else:
+                cur["by"].append(p)
     return bounds
 
 
@@ -804,20 +828,31 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
     active_premises: list[dict] = []
     best_n: int | None = None
     best_sub: dict | None = None
+    prim_ids: set[str] = set()
+    assump_ids: set[str] = set()
 
     if kind == "primitive":
-        # Match submissions whose definition file imports or belongs to the goal's primitive defs,
-        # or all submissions sharing the primitive_id of any seed root.
-        prim_defs = {d.removeprefix("definition:") for d in defs if d.startswith("definition:")}
-        prim_ids = {s["primitive_id"] for s in subs if s["prop"] in seed_roots and s.get("primitive_id")}
-        matched = []
+        # Resolve canonical anchored primitive_id(s) from the goal's primitive definition records
+        # (and any seed submission roots).
+        for dref in defs:
+            if dref.startswith("definition:"):
+                dpath = f"dag/Definitions/Def_{dref.removeprefix('definition:')}.lean"
+                prim_ids.update(st.declared_primitives.get(dpath, []))
         for s in subs:
-            node = next((n for n in dag.by_kind("definition") if n.path == s["path"]), None)
-            imp_defs = {i.removeprefix("Definitions.Def_") for i in (node.imports if node else [])
-                        if i.startswith("Definitions.Def_")}
-            if (prim_ids and s.get("primitive_id") in prim_ids) or \
-               (node and node.name in prim_defs) or (imp_defs & prim_defs):
-                matched.append(s)
+            if s["prop"] in seed_roots and s.get("primitive_id"):
+                prim_ids.add(s["primitive_id"])
+        if prim_ids:
+            matched = [s for s in subs if s.get("primitive_id") in prim_ids]
+        else:
+            # Fallback only when anchor definition has no declared_primitives record yet.
+            prim_defs = {d.removeprefix("definition:") for d in defs if d.startswith("definition:")}
+            matched = []
+            for s in subs:
+                node = next((n for n in dag.by_kind("definition") if n.path == s["path"]), None)
+                imp_defs = {i.removeprefix("Definitions.Def_") for i in (node.imports if node else [])
+                            if i.startswith("Definitions.Def_")}
+                if (node and node.name in prim_defs) or (imp_defs & prim_defs):
+                    matched.append(s)
         best_n, best_sub = best_valid_cost(matched)
         for s in matched:
             if not s["valid_now"]:
@@ -831,15 +866,23 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
             for prem in s["premises"]:
                 active_premises.append(dict(prem, submission=s["prop"]))
     elif kind == "assumption":
-        a_defs = {d.removeprefix("definition:") for d in defs if d.startswith("definition:")}
+        for dref in defs:
+            if dref.startswith("definition:"):
+                dpath = f"dag/Definitions/Def_{dref.removeprefix('definition:')}.lean"
+                assump_ids.update(st.declared_assumptions.get(dpath, []))
         for c in st.claims:
             if c.get("claim_kind") not in ("attack", "attack_family", "refute_premise"):
                 continue
-            node = next((n for n in dag.by_kind("definition") if n.path == c.get("path")), None)
-            imp_defs = {i.removeprefix("Definitions.Def_") for i in (node.imports if node else [])
-                        if i.startswith("Definitions.Def_")}
-            if not ((node and node.name in a_defs) or (imp_defs & a_defs)):
-                continue
+            if assump_ids:
+                if c.get("assumption_id") not in assump_ids:
+                    continue
+            else:
+                a_defs = {d.removeprefix("definition:") for d in defs if d.startswith("definition:")}
+                node = next((n for n in dag.by_kind("definition") if n.path == c.get("path")), None)
+                imp_defs = {i.removeprefix("Definitions.Def_") for i in (node.imports if node else [])
+                            if i.startswith("Definitions.Def_")}
+                if not ((node and node.name in a_defs) or (imp_defs & a_defs)):
+                    continue
             p = c["prop"]
             if c["claim_kind"] == "attack" and c.get("c") is not None:
                 eff = h_eff.get((c.get("assumption_id"), c.get("p_id")))
@@ -869,6 +912,8 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
     return {
         "kind": kind,
         "anchors": defs if kind in ("primitive", "assumption") else [],
+        "primitive_ids": sorted(prim_ids),
+        "assumption_ids": sorted(assump_ids),
         "active_roots": sorted(set(active_roots)),
         "invalidated_roots": sorted(set(invalidated_roots)),
         "dominated_roots": sorted(set(dominated_roots)),

@@ -1,5 +1,6 @@
 """v2 provider hooks (docs/RESEARCH_PROTOCOL_V2.md, section 8): enforces H1 (spawn), H2 (prompt
-injection), H3 (worker binding), H4 (worker scope & deadline), H5 (orchestrator follow-ups & Git/gh
+injection), H3 (atomic session/provider worker binding), H4 (worker scope, apply_patch multi-path
+confinement, shell write confinement & deadline/grace), H5 (orchestrator follow-ups & Git/gh
 guards), and H6 (auto-`done` on worker stop) for Claude Code, Codex, and Antigravity.
 
 Always exits 0 and fails closed with an explicit deny on internal errors (Antigravity treats a
@@ -39,6 +40,12 @@ ORCH_FORBIDDEN_CMD = re.compile(
     r"gh\s+pr\s+(create|ready|merge|edit)\b|"
     r"\.sigaba/state\b)"
 )
+PATCH_PATH_RE = re.compile(
+    r"^(?:\*\*\*\s+(?:Update|Add|Delete)\s+File:\s+|\*\*\*\s+Move\s+to:\s+|\+\+\+\s+(?:b/)?)(.+)$",
+    re.M,
+)
+SHELL_WRITE_RE = re.compile(r"(?:>>?|\b(?:tee|cp|mv|rm|touch|mkdir|chmod|ln|dd)\b|sed\s+-i)")
+ABS_PATH_RE = re.compile(r"(?:^|[\s'\"=>:])(/(?:[^\s'\"<>|;&)]+))")
 
 
 def _detect_provider(payload: dict) -> str:
@@ -79,12 +86,52 @@ def _tool_input(payload: dict) -> dict:
     return ti if isinstance(ti, dict) else {}
 
 
-def _path_within(path_str: str, allowed_roots: list[Path]) -> bool:
+def _resolve_path(path_str: str, base_dir: Path) -> Path | None:
     try:
-        p = Path(path_str).expanduser().resolve()
+        p = Path(path_str).expanduser()
+        if not p.is_absolute():
+            p = base_dir / p
+        return p.resolve()
     except OSError:
+        return None
+
+
+def _path_within(path: Path | None, allowed_roots: list[Path]) -> bool:
+    if path is None:
         return False
-    return any(p == r or r in p.parents for r in allowed_roots)
+    return any(path == r or r in path.parents for r in allowed_roots)
+
+
+def _extract_write_paths(tool: str, args: dict, base_dir: Path) -> list[Path | None]:
+    if tool == "apply_patch":
+        patch = str(args.get("patch") or args.get("input") or args.get("diff") or "")
+        found = [m.group(1).strip() for m in PATCH_PATH_RE.finditer(patch)]
+        if not found:
+            return [None]
+        return [_resolve_path(f, base_dir) for f in found if f != "/dev/null"]
+    target_path = args.get("file_path") or args.get("Path") or args.get("path") or ""
+    if not target_path:
+        return [None]
+    return [_resolve_path(str(target_path), base_dir)]
+
+
+def _claim_spawning(ctl, provider: str, session_id: str, worker_id: str) -> dict | None:
+    """Atomically bind `worker_id` to the pending `spawning` dispatch for `(provider, session_id)`."""
+    with ctl.st.transaction():
+        row = ctl.st.one(
+            "SELECT * FROM dispatches WHERE state='spawning' AND provider=? AND session_id=? "
+            "ORDER BY created ASC LIMIT 1",
+            provider, session_id,
+        )
+        if row is None:
+            return None
+        cur = ctl.st.x(
+            "UPDATE dispatches SET worker_id=?, state='running' WHERE dispatch_id=? AND state='spawning'",
+            worker_id, row["dispatch_id"],
+        )
+        if cur.rowcount != 1:
+            return None
+        return ctl.st.dispatch(row["dispatch_id"])
 
 
 def handle_event(ctl, event: str, payload: dict) -> dict:
@@ -97,8 +144,8 @@ def handle_event(ctl, event: str, payload: dict) -> dict:
 
 
 def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
-    # Do nothing in sessions that have never run `sigaba next` (no live/pending dispatches).
-    live = ctl.st.dispatches("state IN ('pending','spawning','running','reported')")
+    # Keep hooks active for all non-done dispatches including `expired` until worker stops.
+    live = ctl.st.dispatches("state IN ('pending','spawning','running','reported','expired')")
     if not live:
         return _allow(provider)
 
@@ -110,13 +157,13 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
         if conv and root and conv != root:
             worker_id = conv
 
-    # H3: Bind worker on SubagentStart (Claude Code & Codex).
+    # H3: Atomically bind worker on SubagentStart (Claude Code & Codex) scoped by provider + session.
     if event == "SubagentStart":
-        spawning = ctl.st.dispatches("state='spawning'")
-        if not spawning or not worker_id:
+        if not worker_id:
             return {}
-        d = spawning[0]
-        ctl.st.update_dispatch(d["dispatch_id"], worker_id=str(worker_id), state="running")
+        d = _claim_spawning(ctl, provider, session_id, str(worker_id))
+        if d is None:
+            return {}
         if provider == "codex" and d.get("prompt_file") and Path(d["prompt_file"]).is_file():
             return {
                 "hookSpecificOutput": {
@@ -134,7 +181,12 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
         if d is None:
             return {}
         tp = payload.get("agent_transcript_path") or payload.get("transcript_path")
-        ctl.done(d["task_id"], transcript_path=Path(tp) if tp else None)
+        t = ctl.st.task(d["task_id"])
+        if t and t["state"] == "running":
+            ctl.done(d["task_id"], transcript_path=Path(tp) if tp else None)
+        else:
+            # Already cancelled/expired in flight: close dispatch cleanly.
+            ctl.st.update_dispatch(d["dispatch_id"], state="done", ended=ctl.clock())
         return {}
 
     if event != "PreToolUse":
@@ -143,14 +195,12 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
     tool = _tool_name(payload)
     args = _tool_input(payload)
 
-    # Antigravity H3 lazy bind: first tool call from a new subagent conversationId binds it.
+    # Antigravity H3 lazy bind: first tool call from a new subagent conversationId claims its dispatch.
     if provider == "antigravity" and worker_id:
         if ctl.st.dispatch_by_worker(str(worker_id)) is None:
-            spawning = ctl.st.dispatches("state='spawning'")
-            if spawning:
-                ctl.st.update_dispatch(spawning[0]["dispatch_id"], worker_id=str(worker_id), state="running")
+            _claim_spawning(ctl, provider, session_id, str(worker_id))
 
-    # H4: Bound worker scope, deadline, grace, and post-report cutoff.
+    # H4: Bound worker scope, deadline, grace, expiration, and post-report cutoff.
     if worker_id:
         d = ctl.st.dispatch_by_worker(str(worker_id))
         if d is not None:
@@ -159,25 +209,34 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
             wt = Path(t["worktree"]).resolve()
             scratch = ctl.path("scratch", t["task_id"]).resolve()
             report_path = (wt / P.INBOX / "report.json").resolve()
-            if d["state"] == "expired" or now > float(d["grace_until"]):
-                return _deny(provider, "dispatch expired; stop now")
+            if now > float(d["grace_until"]):
+                return _deny(provider, "dispatch grace window ended; stop now")
             if d["state"] == "reported" or report_path.exists():
                 ctl.st.update_dispatch(d["dispatch_id"], state="reported")
                 return _deny(provider, "report already written; stop now")
-            if now > float(d["deadline"]):
-                # Grace period: allow ONLY writing report.json.
-                target_path = args.get("file_path") or args.get("Path") or args.get("path") or ""
-                if tool in WRITE_TOOLS and target_path and Path(target_path).expanduser().resolve() == report_path:
-                    return _allow(provider)
-                return _deny(provider, f"deadline reached; only writing {report_path} is allowed")
+            # Expired (in-flight invalidation/stop) OR past deadline -> report-only grace window.
+            if d["state"] == "expired" or now > float(d["deadline"]):
+                if tool in WRITE_TOOLS:
+                    paths = _extract_write_paths(tool, args, wt)
+                    if paths and all(p == report_path for p in paths):
+                        return _allow(provider)
+                return _deny(provider, f"deadline/expiration reached; only writing {report_path} is allowed")
             if tool in WRITE_TOOLS:
-                target_path = args.get("file_path") or args.get("Path") or args.get("path") or ""
-                if not target_path or not _path_within(target_path, [wt, scratch]):
+                paths = _extract_write_paths(tool, args, wt)
+                if not paths or not all(_path_within(p, [wt, scratch]) for p in paths):
                     return _deny(provider, f"worker may only write inside {wt} or {scratch}")
             if tool in SHELL_TOOLS:
                 cmd = str(args.get("command") or args.get("CommandLine") or args.get("cmd") or "")
                 if WORKER_FORBIDDEN_CMD.search(cmd) or ".sigaba/state" in cmd:
                     return _deny(provider, "worker may not run git writes, gh, or controller commands other than worker-verify")
+                cwd_arg = args.get("cwd") or args.get("workdir")
+                if cwd_arg and not _path_within(_resolve_path(str(cwd_arg), wt), [wt, scratch]):
+                    return _deny(provider, f"worker shell cwd must be inside {wt} or {scratch}")
+                if SHELL_WRITE_RE.search(cmd):
+                    for m in ABS_PATH_RE.finditer(cmd):
+                        p = _resolve_path(m.group(1), wt)
+                        if p is not None and str(p) != "/dev/null" and not _path_within(p, [wt, scratch]):
+                            return _deny(provider, f"worker shell write outside {wt} or {scratch}: {p}")
             return _allow(provider)
 
     # H1 & H2: Orchestrator subagent spawn validation & canonical prompt injection.
@@ -192,12 +251,12 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
             role = "sigaba-worker"
             did = str(args.get("Role") or "").strip()
         if role == "sigaba-worker":
-            if ctl.st.dispatches("state='spawning' AND session_id=?", session_id):
+            if ctl.st.dispatches("state='spawning' AND provider=? AND session_id=?", provider, session_id):
                 return _deny(provider, "another worker spawn is already pending in this session")
             d = ctl.st.dispatch(did)
             if d is None or d["state"] != "pending":
                 return _deny(provider, f"H1: `{did}` is not a live unused dispatch ID from `sigaba next`")
-            ctl.st.update_dispatch(did, state="spawning", session_id=session_id)
+            ctl.st.update_dispatch(did, state="spawning", provider=provider, session_id=session_id)
             prompt_text = Path(d["prompt_file"]).read_text() if d.get("prompt_file") and Path(d["prompt_file"]).is_file() else ""
             if provider == "claude" and prompt_text:
                 return {
@@ -217,7 +276,7 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
         target_id = str(args.get("to") or args.get("target") or args.get("Recipient") or "")
         if target_id and ctl.st.dispatch_by_worker(target_id) is not None:
             return _deny(provider, "H5: follow-up messages to research workers are not allowed")
-        if any(d["state"] in ("spawning", "running") for d in live):
+        if any(d["state"] in ("spawning", "running", "expired") for d in live):
             return _deny(provider, "H5: follow-up messages to research workers are not allowed")
     if tool in SHELL_TOOLS:
         cmd = str(args.get("command") or args.get("CommandLine") or args.get("cmd") or "")

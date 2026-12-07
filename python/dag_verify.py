@@ -197,7 +197,7 @@ def _hash_claims(raw_claims: list[dict]) -> list[dict]:
             item["assumption_id"] = D.semantic_id(c["assumption_semantic"])
         if c.get("param_semantic"):
             item["p_id"] = D.semantic_id(c["param_semantic"])
-        for k in ("submission", "N", "c", "k"):
+        for k in ("submission", "N", "c", "k", "H0"):
             if c.get(k) is not None:
                 item[k] = c[k]
         if "premises" in c:
@@ -461,6 +461,10 @@ def check_item(it: dict, ws: Workspace, dag: D.Dag, base: Path, proved: set[str]
                         insp.get("message", "inspect failed"))
         if insp.get("referenced_in_module"):
             res["referenced_in_module"] = insp["referenced_in_module"]
+        if insp.get("declared_primitives"):
+            res["declared_primitives"] = sorted({D.semantic_id(x) for x in insp["declared_primitives"]})
+        if insp.get("declared_assumptions"):
+            res["declared_assumptions"] = sorted({D.semantic_id(x) for x in insp["declared_assumptions"]})
         if insp.get("claims"):
             res["claims"] = _hash_claims(insp["claims"])
         if bad := unchanged():

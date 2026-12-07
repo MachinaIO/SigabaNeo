@@ -449,14 +449,19 @@ class Controller:
             desc = R.one_block(pr.get("body") or "", "task")
             if not desc:
                 continue
-            lm = R.LEASE_MARKER.search(pr.get("body") or "")
-            active_until = parse_iso(lm.group(1)) if lm else None
-            stale = bool(pr.get("isDraft") and active_until is not None and now >= active_until)
+            lm = R.LEASE_MARKER.findall(pr.get("body") or "")
+            lease_times = [t for s in lm if (t := parse_iso(s)) is not None]
             reports = []
             for c in self.gh.comments(pr["number"]):
-                rb = R.one_block(c.get("body") or "", "report")
+                cbody = c.get("body") or ""
+                for s in R.LEASE_MARKER.findall(cbody):
+                    if (t := parse_iso(s)) is not None:
+                        lease_times.append(t)
+                rb = R.one_block(cbody, "report")
                 if rb:
                     reports.append({"report": rb, "created_at": c.get("created_at")})
+            active_until = max(lease_times) if lease_times else None
+            stale = bool(pr.get("isDraft") and active_until is not None and now >= active_until)
             out.append({
                 "pr": pr["number"],
                 "url": pr["url"],
@@ -481,13 +486,18 @@ class Controller:
                 by_key.setdefault(k, []).append(r["report"])
         return by_key
 
-    def _update_stall_timer(self, timers: dict, key: str, current_record: str, now: float) -> bool:
+    def _update_stall_timer(self, timers: dict, key: str, current_record: str, now: float,
+                            shared_since: float | None = None) -> bool:
         """Track the 12-hour no-improvement timer per `(goal, target, target_params)`.
-        Returns True if stalled (>= 12h with no improvement)."""
+        Uses `shared_since` (derived from GitHub records/timestamps) when available so all machines
+        agree on when the last improvement occurred. Returns True if stalled (>= 12h)."""
         cur = timers.get(key)
         if cur is None or cur.get("record") != current_record:
-            timers[key] = {"record": current_record, "since": now}
-            return False
+            since = shared_since if shared_since is not None else now
+            timers[key] = {"record": current_record, "since": since}
+            return (now - since) >= STALL_SECONDS
+        if shared_since is not None and shared_since > float(cur["since"]):
+            cur["since"] = shared_since
         return (now - float(cur["since"])) >= STALL_SECONDS
 
     def _enqueue_auto(self, goal_fp: str, priority: int, domain: str, target: str, title: str,
@@ -587,7 +597,7 @@ class Controller:
                             for d in self.st.dispatches("task_id=? AND state IN ('pending','spawning','running')",
                                                         t["task_id"]):
                                 self.st.update_dispatch(d["dispatch_id"], state="expired",
-                                                        deadline=now, ended=now)
+                                                        deadline=now, grace_until=now + DEFAULT_GRACE_SECONDS)
                                 expired_dispatches.append(d["dispatch_id"])
                             self.st.update_task(t["task_id"], state="cancelled",
                                                 reason="invalidated in flight", updated=now)
@@ -683,25 +693,57 @@ class Controller:
                     created.append(d)
 
             # P4: Attack active premises & minimize attack cost (< H_eff).
-            p4_targets: list[tuple[str, str | None, int | None, str]] = []
+            p4_targets: list[tuple[str, str | None, int | None, str, str, float | None]] = []
             if kind == "assumption":
                 anchor = goal_obj["definitions"][0]
                 p_param = goal_obj.get("params")
+                a_ids = set(cone.get("assumption_ids") or [])
                 eff_bits = None
+                by_props: list[str] = []
                 for (a_id, p_id), v in h_eff.items():
+                    if a_ids and a_id not in a_ids:
+                        continue
                     if p_param is None or p_id == p_param:
-                        eff_bits = v["bits"] if eff_bits is None else min(eff_bits, v["bits"])
+                        if eff_bits is None or v["bits"] < eff_bits:
+                            eff_bits = v["bits"]
+                            by_props = list(v["by"])
+                shared_ts = max((t for p in by_props if (t := parse_iso(st.proved_times.get(p))) is not None), default=None)
                 if eff_bits is None or (eff_bits > (thresh or 0)):
-                    p4_targets.append((anchor, p_param, eff_bits,
-                                       f"Find an explicit Attack on {anchor} with c < {eff_bits if eff_bits is not None else 'H₀'}."))
+                    p4_targets.append((
+                        anchor, p_param, eff_bits,
+                        f"Find an explicit Attack on {anchor} with c < {eff_bits if eff_bits is not None else 'H₀'}.",
+                        f"{fp}:{anchor}:{p_param or ''}:p4", shared_ts,
+                    ))
             elif kind == "primitive":
-                for adef in cone["assumptions"]:
-                    p4_targets.append((adef, None, None,
-                                       f"Attack assumption {adef} used in Cone(G) to lower H_eff and test active premises."))
-            for atgt, aparams, abits, ascope in p4_targets:
-                rec_key = f"{fp}:{atgt}:{aparams or ''}:p4"
+                # Key P4 on exact active premises `(a_id, p_id)` when available so any drop in
+                # `H_eff(a_id, p_id)` resets its 12-hour stall timer.
+                seen_prem: set[tuple[str, str]] = set()
+                for prem in cone["active_premises"]:
+                    a_id, p_id = prem.get("assumption_id"), prem.get("p_id")
+                    if not a_id or not p_id or (a_id, p_id) in seen_prem:
+                        continue
+                    seen_prem.add((a_id, p_id))
+                    eff = h_eff.get((a_id, p_id))
+                    abits = eff["bits"] if eff is not None else None
+                    by_props = eff["by"] if eff is not None else []
+                    shared_ts = max((t for p in by_props if (t := parse_iso(st.proved_times.get(p))) is not None), default=None)
+                    adef = cone["assumptions"][0] if cone["assumptions"] else goal_obj["definitions"][0]
+                    p4_targets.append((
+                        adef, p_id, abits,
+                        f"Attack active premise ({a_id[:12]}, {p_id[:12]}) requiring {prem.get('k')} bits "
+                        f"(current H_eff={abits if abits is not None else 'H₀'}).",
+                        f"{fp}:{a_id}:{p_id}:p4", shared_ts,
+                    ))
+                if not p4_targets:
+                    for adef in cone["assumptions"]:
+                        p4_targets.append((
+                            adef, None, None,
+                            f"Attack assumption {adef} used in Cone(G) to lower H_eff and test active premises.",
+                            f"{fp}:{adef}:p4", None,
+                        ))
+            for atgt, aparams, abits, ascope, rec_key, shared_ts in p4_targets:
                 rec_val = str(abits)
-                if not self._update_stall_timer(timers, rec_key, rec_val, now):
+                if not self._update_stall_timer(timers, rec_key, rec_val, now, shared_since=shared_ts):
                     if d := self._enqueue_auto(
                         fp, 4, "cryptanalysis", atgt,
                         f"Lower attack cost on {atgt}", ascope,
@@ -715,6 +757,8 @@ class Controller:
             if kind == "primitive" and cone["best_cost"] is not None:
                 anchor = goal_obj["definitions"][0]
                 best_n = cone["best_cost"]
+                best_p = (cone.get("best_submission") or {}).get("prop")
+                shared_ts = parse_iso(st.proved_times.get(best_p)) if best_p else None
                 has_cheaper_open = any(
                     s["status"] == "Open" and s["valid_now"] and s["N"] is not None and s["N"] < best_n
                     for s in D.submission_states(st, h_eff) if s["prop"] in cone["active_roots"]
@@ -722,7 +766,7 @@ class Controller:
                 if not has_cheaper_open:
                     rec_key = f"{fp}:{anchor}:p5"
                     rec_val = str(best_n)
-                    if not self._update_stall_timer(timers, rec_key, rec_val, now):
+                    if not self._update_stall_timer(timers, rec_key, rec_val, now, shared_since=shared_ts):
                         if d := self._enqueue_auto(
                             fp, 5, "design", anchor,
                             f"Reduce cost below {best_n} for {anchor}",
@@ -855,6 +899,12 @@ class Controller:
         lease_iso = now_iso(grace_until)
 
         wt, branch = self.ensure_worktree(tid, desc)
+        # Clear any leftover report.json from a prior dispatch so hooks don't immediately block.
+        old_rp = wt / INBOX / "report.json"
+        if old_rp.exists():
+            arch = wt / INBOX / "reports"
+            arch.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(old_rp), str(arch / f"stale-{int(now)}.json"))
         pr_num, pr_url = chosen["pr"], chosen["pr_url"]
         if pr_num is None:
             remote, prefix = self.ensure_push_remote()
@@ -967,10 +1017,12 @@ class Controller:
                 "falsification": "skipped",
             }
 
-        # 2. Verify listed files against current main; commit only passing files.
+        # 2. Verify exact snapshot bytes against current main; commit ONLY those verified bytes
+        # via a clean temporary Git index (never pre-staged or mutated worktree files).
         listed = [f for f in report.get("files", []) if (wt / f).is_file()]
         passing_files: list[str] = []
         new_assumptions: list[str] = []
+        verified_bytes: dict[str, bytes] = {}
         if listed:
             out_dir = wt / INBOX / "done-verify"
             shutil.rmtree(out_dir, ignore_errors=True)
@@ -987,22 +1039,30 @@ class Controller:
                 if it["status"] in PASS:
                     p = it["path"]
                     passing_files.append(p)
+                    verified_bytes[p] = (new_dir / p).read_bytes()
                     js = p.removesuffix(".lean") + ".json"
-                    if p.endswith(".lean") and (wt / js).is_file():
+                    if p.endswith(".lean") and (new_dir / js).is_file():
                         passing_files.append(js)
+                        verified_bytes[js] = (new_dir / js).read_bytes()
                         try:
-                            meta = json.loads((wt / js).read_text())
+                            meta = json.loads(verified_bytes[js].decode("utf-8"))
                             if "assumption" in (meta.get("tags") or []):
                                 new_assumptions.append(f"definition:{meta['name']}")
                         except Exception:
                             pass
         gw = Git(wt)
-        if passing_files:
-            gw("add", *sorted(set(passing_files)))
-            if gw("diff", "--cached", "--name-only").strip():
-                gw("commit", "-m", f"Verified files for task {tid[:8]}")
-                remote, _ = self.ensure_push_remote()
-                gw("push", remote, t["branch"])
+        if verified_bytes:
+            self._commit_snapshot(gw, wt, verified_bytes, f"Verified files for task {tid[:8]}")
+            remote, _ = self.ensure_push_remote()
+            gw("push", remote, t["branch"])
+
+        # Archive & clear report.json so any subsequent resume/redispatch starts with a clean inbox.
+        active_ds = self.st.dispatches("task_id=? AND state IN ('pending','spawning','running','reported','expired')", tid)
+        if rp.exists():
+            arch = wt / INBOX / "reports"
+            arch.mkdir(parents=True, exist_ok=True)
+            tag = active_ds[-1]["dispatch_id"] if active_ds else f"done-{int(now)}"
+            shutil.move(str(rp), str(arch / f"{tag}.json"))
 
         # 3. Post one PR comment with the `sigaba-report-v1` block.
         if t["pr"]:
@@ -1035,11 +1095,8 @@ class Controller:
                 R.render_block("summary", summary_block),
                 "",
             ])
-            sp = wt / summary_path
-            sp.parent.mkdir(parents=True, exist_ok=True)
-            sp.write_text(note_text)
-            gw("add", summary_path)
-            gw("commit", "-m", f"Summary note for task {tid[:8]}")
+            self._commit_snapshot(gw, wt, {summary_path: note_text.encode("utf-8")},
+                                  f"Summary note for task {tid[:8]}")
             remote, _ = self.ensure_push_remote()
             gw("push", remote, t["branch"])
             if t["pr"]:
@@ -1062,7 +1119,7 @@ class Controller:
 
         # Close active dispatch and record token usage & cache hits.
         usage = parse_transcript_usage(transcript_path)
-        for d in self.st.dispatches("task_id=? AND state IN ('pending','spawning','running','reported')", tid):
+        for d in active_ds:
             self.st.update_dispatch(d["dispatch_id"], state="done", ended=now, usage=usage)
 
         return {
@@ -1073,6 +1130,34 @@ class Controller:
             "report_errors": report_errors,
             "usage": usage,
         }
+
+    def _commit_snapshot(self, gw: Git, wt: Path, files: dict[str, bytes], message: str) -> None:
+        """Create a commit on `HEAD` containing ONLY `files` (exact verified bytes) on top of
+        `HEAD`, using a clean temporary Git index so pre-staged or mutated worktree files never
+        leak into the commit."""
+        idx = wt / INBOX / f"tmp-index-{R.new_uuid()[:8]}"
+        env = {**os.environ, "GIT_INDEX_FILE": str(idx)}
+        try:
+            gw("read-tree", "HEAD", env=env)
+            for rel, data in sorted(files.items()):
+                oid = run(["git", "-C", str(wt), "hash-object", "-w", "--stdin"],
+                          input=data.decode("utf-8"), env=env).strip()
+                gw("update-index", "--add", "--cacheinfo", f"100644,{oid},{rel}", env=env)
+            tree = gw("write-tree", env=env).strip()
+            head = gw.head()
+            parent_tree = gw("rev-parse", "HEAD^{tree}").strip()
+            if tree == parent_tree:
+                return
+            commit = gw("commit-tree", tree, "-p", head, "-m", message, env=env).strip()
+            gw("update-ref", "HEAD", commit)
+            # Keep worktree files in sync with the committed verified bytes.
+            for rel, data in sorted(files.items()):
+                p = wt / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(data)
+            gw("reset", "--mixed", "HEAD")
+        finally:
+            idx.unlink(missing_ok=True)
 
     # -- resume, pause, stop, wait-gate, status, pr fetch, gc -----------------------------------
     def resume(self, task_id: str) -> dict:
@@ -1100,7 +1185,8 @@ class Controller:
             args = (t["task_id"],)
         ds = self.st.dispatches(where, *args)
         for d in ds:
-            self.st.update_dispatch(d["dispatch_id"], state="expired", deadline=now, ended=now)
+            self.st.update_dispatch(d["dispatch_id"], state="expired", deadline=now,
+                                    grace_until=now + DEFAULT_GRACE_SECONDS)
         return {"expired": [d["dispatch_id"] for d in ds]}
 
     def wait_gate(self, timeout_minutes: int = 15, poll_seconds: int = 15) -> dict:

@@ -101,7 +101,7 @@ class State:
         self.x(f"UPDATE dispatches SET {cols} WHERE dispatch_id=?", *kw.values(), dispatch_id)
 
     def dispatch_by_worker(self, worker_id: str) -> dict | None:
-        d = self.one("SELECT * FROM dispatches WHERE worker_id=? AND state IN ('running','reported') "
+        d = self.one("SELECT * FROM dispatches WHERE worker_id=? AND state IN ('running','reported','expired') "
                      "ORDER BY created DESC LIMIT 1", worker_id)
         if d and d.get("usage"):
             d["usage"] = json.loads(d["usage"])

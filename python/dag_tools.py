@@ -392,22 +392,39 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
             for c in it.get("claims") or []:
                 ck = c.get("claim_kind")
                 if ck == "submission":
-                    # R2: every premise of a new submission must be valid at current H_eff.
-                    for prem in c.get("premises") or []:
-                        eff = h_eff.get((prem.get("assumption_id"), prem.get("p_id")))
-                        if eff is not None and prem.get("k") is not None and int(prem["k"]) > eff["bits"]:
-                            probs.append(f"R2: submission `{c['prop']}` relies on premise requiring "
-                                         f"{prem['k']} bits, exceeding current H_eff={eff['bits']} "
-                                         f"(broken by {', '.join(eff['by'])})")
-                    new_roots.add(c["prop"])
+                    # R2: must match the goal's anchored primitive_id when anchored.
+                    if cone.get("primitive_ids") and c.get("primitive_id") not in cone["primitive_ids"]:
+                        probs.append(f"R2: submission `{c['prop']}` targets primitive_id "
+                                     f"`{c.get('primitive_id')}`, which does not match goal's anchored primitive")
+                    else:
+                        # R2: every premise of a new submission must be valid at current H_eff.
+                        for prem in c.get("premises") or []:
+                            eff = h_eff.get((prem.get("assumption_id"), prem.get("p_id")))
+                            if eff is not None and prem.get("k") is not None and int(prem["k"]) > eff["bits"]:
+                                probs.append(f"R2: submission `{c['prop']}` relies on premise requiring "
+                                             f"{prem['k']} bits, exceeding current H_eff={eff['bits']} "
+                                             f"(broken by {', '.join(eff['by'])})")
+                        new_roots.add(c["prop"])
                 elif ck == "attack":
-                    eff = h_eff.get((c.get("assumption_id"), c.get("p_id")))
-                    if eff is not None and c.get("c") is not None and int(c["c"]) >= eff["bits"]:
-                        probs.append(f"R2: attack `{c['prop']}` has c={c['c']} which is not "
-                                     f"strictly below current H_eff={eff['bits']}")
-                    new_roots.add(c["prop"])
+                    if goal["kind"] == "assumption" and cone.get("assumption_ids") and \
+                       c.get("assumption_id") not in cone["assumption_ids"]:
+                        probs.append(f"R2: attack `{c['prop']}` targets unrelated assumption")
+                    else:
+                        eff = h_eff.get((c.get("assumption_id"), c.get("p_id")))
+                        bound_bits = eff["bits"] if eff is not None else None
+                        if c.get("H0") is not None:
+                            h0_bits = int(c["H0"])
+                            bound_bits = h0_bits if bound_bits is None else min(bound_bits, h0_bits)
+                        if bound_bits is not None and c.get("c") is not None and int(c["c"]) >= bound_bits:
+                            probs.append(f"R2: attack `{c['prop']}` has c={c['c']} which is not "
+                                         f"strictly below current H_eff={bound_bits}")
+                        new_roots.add(c["prop"])
                 elif ck in ("attack_family", "refute_premise"):
-                    new_roots.add(c["prop"])
+                    if goal["kind"] == "assumption" and cone.get("assumption_ids") and \
+                       c.get("assumption_id") not in cone["assumption_ids"]:
+                        probs.append(f"R2: `{c['prop']}` targets unrelated assumption")
+                    else:
+                        new_roots.add(c["prop"])
         elif it["kind"] == "solution" and it["status"] in PASSING:
             pr_solutions.append(it)
             if it["status"] == "ACCEPTED":
@@ -501,9 +518,12 @@ def decide(pre: dict, result: dict | None, author: str, event: str, env: str | N
                 "comment": "### The verifier's result is not usable\n\n" +
                            "\n".join(f"- {p}" for p in bad)}
     r_probs: list[str] = []
-    if pre.get("descriptor") and base is not None:
-        env_obj = base.environment(env or result.get("env")) or {"id": env or result.get("env") or "local", "std": None}
-        r_probs = gate_research_problems(base, records or {}, env_obj, pre["descriptor"], result)
+    if pre.get("descriptor"):
+        if base is None:
+            r_probs = ["R2/R3: `--dag` base checkout is required to decide a task PR"]
+        else:
+            env_obj = base.environment(env or result.get("env")) or {"id": env or result.get("env") or "local", "std": None}
+            r_probs = gate_research_problems(base, records or {}, env_obj, pre["descriptor"], result)
     lines.append(f"### Verification in `{result['env']}`" +
                  (f" (std `{result['std']}`)" if result.get("std") else "") + "\n")
     lines.append("| Status | Node | |\n| --- | --- | --- |")
@@ -559,8 +579,8 @@ def append_records(result: dict, records: Path, meta: dict, env: str) -> list[di
             continue
         rec = {"kind": it["kind"], "path": it["path"], "name": it.get("name", ""),
                "env": result["env"], "status": it["status"]}
-        for k in ("id", "props", "referenced_in_module", "claims",
-                  "hash", "prop", "proof_type", "uses", "std"):
+        for k in ("id", "props", "referenced_in_module", "declared_primitives",
+                  "declared_assumptions", "claims", "hash", "prop", "proof_type", "uses", "std"):
             if k in it:
                 rec[k] = it[k]
         rec.update({k: v for k, v in meta.items() if v is not None})
@@ -802,7 +822,7 @@ def init(d: Path, core_url: str, core_rev: str, image: str, owner: str, env_id: 
     values = {"CORE_URL": core_url, "CORE_REPO": core_repo, "CORE_REV": core_rev,
               "OWNER": owner, "IMAGE": image, "ENV_ID": env_id, "REPO": repo}
     for src in sorted(TEMPLATES.rglob("*")):
-        if src.is_file():
+        if src.is_file() and "__pycache__" not in src.parts and src.suffix != ".pyc":
             dst = d / src.relative_to(TEMPLATES)
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_text(render(src.read_text(), values))
@@ -812,10 +832,10 @@ def init(d: Path, core_url: str, core_rev: str, image: str, owner: str, env_id: 
     (d / "lakefile.toml").write_text(
         'name = "dag"\nsrcDir = "dag"\nleanOptions = { autoImplicit = false }\n\n'
         f'[[require]]\nname = "SigabaNeo"\n{require}\n\n'
-        '[[lean_lib]]\nname = "Definitions"\n\n[[lean_lib]]\nname = "Theorems"\n\n'
+        '[[lean_lib]]\nname = "Definitions"\n\n'
         '[[lean_lib]]\nname = "Solutions"\n')
     (d / "lean-toolchain").write_text(toolchain + "\n")
-    for sub in ("Definitions", "Theorems", "Solutions", "Notes"):
+    for sub in ("Definitions", "Solutions", "Notes"):
         (d / "dag" / sub).mkdir(parents=True, exist_ok=True)
         (d / "dag" / sub / ".gitkeep").write_text("")
     env = {"id": env_id, "lean": toolchain, "mathlib": pins.get("mathlib", ""),
@@ -1037,6 +1057,7 @@ def main(argv: list[str] | None = None) -> int:
                    "`admin`, `write`, `read` or `none`), for the `collaborators` mode")
     p.add_argument("--branch", help="PR head branch name (for R1 task vs admin check)")
     p.add_argument("--first-commit-msg", help="first commit message of the PR (for R1 descriptor)")
+    p.add_argument("--first-commit-msg-file", type=Path, help="file containing first commit message of the PR")
     p.add_argument("--draft", action="store_true", help="the PR is a draft (skips R4 summary check)")
     p.add_argument("--records", type=Path, help="checkout of the records branch")
     p.add_argument("--out", type=Path, required=True)
@@ -1108,9 +1129,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{len(rows)} changed files")
     elif a.action == "precheck":
         fetched = json.loads((a.fetched / "files.json").read_text())
+        first_msg = a.first_commit_msg
+        if first_msg is None and a.first_commit_msg_file and a.first_commit_msg_file.is_file():
+            first_msg = a.first_commit_msg_file.read_text()
         out = precheck(D.Dag(a.dag), fetched["files"], a.fetched / "files", a.author,
                        fetched.get("revision"), a.permission, branch=a.branch,
-                       first_commit_msg=a.first_commit_msg, pr_ready=not a.draft,
+                       first_commit_msg=first_msg, pr_ready=not a.draft,
                        records_dir=a.records)
         a.out.write_text(json.dumps(out, indent=1) + "\n")
         for line in out["problems"]:

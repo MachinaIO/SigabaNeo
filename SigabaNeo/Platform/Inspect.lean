@@ -1,18 +1,18 @@
 /-
 UNTRUSTED. Structured claim inspection for the DAG verifier (`docs/RESEARCH_PROTOCOL_V2.md`, §2.3).
 
-`#sigaba_neo_platform_inspect "Definitions.Def_X" "out.json"` inspects every closed `Prop`
-definition declared in a `Definitions.*` module and extracts structured metadata when its body
-matches one of the trusted forms:
-
-* `submission`: `Spec P R u ∧ u.Valid (Registry.initial as)`
-* `attack`: `Assumption.Attack a p c`
-* `attack_family`: `∀ …, Assumption.Attack a _ _`
-* `refute_premise`: `¬ Assumption.HardAt a p k` (or `¬ Registry.HardAt R n p k` / `¬ Premise.Holds d`)
-
-It also reports every closed `Prop` constant declared in the module and which of them are
-referenced in the body or type of another non-internal constant in the same module (for gate rule
-R3).
+`#sigaba_neo_platform_inspect "Definitions.Def_X" "out.json"` inspects a `Definitions.*` module and
+extracts:
+* `props`: every closed `Prop` definition declared in the module
+* `referenced_in_module`: closed `Prop` definitions referenced by another declaration in the module
+* `declared_primitives`: canonical `(P, R)` semantic blobs for primitives/registries anchored here
+* `declared_assumptions`: canonical `a` semantic blobs for `SigabaNeo.Assumption`s declared here
+* `claims`: structured claim metadata when a closed `Prop` body matches a trusted form:
+  - `submission`: `Spec P R u ∧ u.Valid (Registry.initial as)` with defeq `(P, R, u)`,
+    `R = Registry.of as`, and complete premise extraction (including `Fin n` and enum `PropIndex`)
+  - `attack`: `Assumption.Attack a p c` (plus computable initial strength `H0 = a.H p` when available)
+  - `attack_family`: `∀ …, Assumption.Attack a _ _`
+  - `refute_premise`: `¬ Assumption.HardAt a p k`
 -/
 import Lean
 import SigabaNeo.Trusted.Check
@@ -23,11 +23,12 @@ open Lean Meta
 namespace SigabaNeo.Platform.Inspect
 
 open SigabaNeo.Check (moduleOf?)
-open SigabaNeo.Platform.Semantic (closure serAll unitOf proofMark)
+open SigabaNeo.Platform.Semantic (serAll unitOf proofMark)
 
 private def nmSpec : Name := `SigabaNeo.Spec
 private def nmValid : Name := `SigabaNeo.Submission.Valid
 private def nmInitial : Name := `SigabaNeo.Registry.initial
+private def nmRegOf : Name := `SigabaNeo.Registry.of
 private def nmAttack : Name := `SigabaNeo.Assumption.Attack
 private def nmHardAt : Name := `SigabaNeo.Assumption.HardAt
 private def nmRegHardAt : Name := `SigabaNeo.Registry.HardAt
@@ -36,6 +37,11 @@ private def nmPremMk : Name := `SigabaNeo.Premise.mk
 private def nmPropIndex : Name := `SigabaNeo.Primitive.PropIndex
 private def nmSubDeps : Name := `SigabaNeo.Submission.deps
 private def nmSubN : Name := `SigabaNeo.Submission.N
+private def nmSubmission : Name := `SigabaNeo.Submission
+private def nmPrimitive : Name := `SigabaNeo.Primitive
+private def nmRegistry : Name := `SigabaNeo.Registry
+private def nmAssumption : Name := `SigabaNeo.Assumption
+private def nmAssumpH : Name := `SigabaNeo.Assumption.H
 
 /-- Is `n` a valid closed `Prop` definition declared in a `Definitions.*` module? -/
 def isClosedPropDef (n : Name) : CoreM Bool := do
@@ -50,9 +56,8 @@ def isClosedPropDef (n : Name) : CoreM Bool := do
     else return false
   | _ => return false
 
-/-- Serialize a list of labelled expressions into semantic JSON (`root` + `units`) that
-`python/dag.py:semantic_id` hashes into a 64-hex ID. Only expands constants from `Definitions.*`
-(pinned core/std/Mathlib constants are treated as opaque leaves for speed). -/
+/-- Serialize labelled expressions into semantic JSON (`root` + `units`) that
+`python/dag.py:semantic_id` hashes into a 64-hex ID. Expands `Definitions.*` constants only. -/
 def exprSemantic (header : String) (es : List (String × Expr)) : MetaM Json := do
   let env ← getEnv
   let (rootForm, rootConsts) ← serAll [] header es
@@ -82,8 +87,7 @@ def exprSemantic (header : String) (es : List (String × Expr)) : MetaM Json := 
     ("root", Json.mkObj [("form", Json.str rootForm), ("refs", Json.arr (rootRefs.map Json.str))]),
     ("units", Json.mkObj unitJson)]
 
-/-- Safely evaluate a closed `Nat` expression (handles literals, `OfNat`, `Nat.add/mul/pow/sub`,
-`HAdd/HMul/HPow/HSub`, `Nat.succ`, `Nat.zero`, and unfolding definitions). -/
+/-- Safely evaluate a closed `Nat` expression. -/
 partial def evalNatExpr (e : Expr) (fuel : Nat := 128) : MetaM (Option Nat) := do
   if fuel == 0 then return none
   let e := e.consumeMData
@@ -156,11 +160,10 @@ partial def evalNatExpr (e : Expr) (fuel : Nat := 128) : MetaM (Option Nat) := d
         | _, _ => return none
       else return none
     | _ =>
-      -- Fallback: unfold head projection or definition once via whnf.
       let e' ← Meta.whnf e
       if e' != e then evalNatExpr e' (fuel - 1) else return none
 
-/-- Unfold head definitions only until the head is one of `targets` (or no further head unfolding). -/
+/-- Unfold head definitions only until the head is one of `targets`. -/
 partial def unfoldUntil (targets : List Name) (e : Expr) (fuel : Nat := 16) : MetaM Expr := do
   if fuel == 0 then return e
   let e := e.consumeMData
@@ -172,25 +175,54 @@ partial def unfoldUntil (targets : List Name) (e : Expr) (fuel : Nat := 16) : Me
         return ← unfoldUntil targets e' (fuel - 1)
   return e
 
-/-- Extract a Lean `List` expression into an `Array Expr`. -/
-partial def extractList (e : Expr) (fuel : Nat := 256) : MetaM (Array Expr) := do
-  if fuel == 0 then return #[]
+/-- Strictly extract a Lean `List` expression into `Option (Array Expr)`; returns `none` if the
+list spine cannot be completely reduced to `nil`/`cons`. -/
+partial def extractListStrict (e : Expr) (fuel : Nat := 256) : MetaM (Option (Array Expr)) := do
+  if fuel == 0 then return none
   let e ← Meta.whnf e
   match e.getAppFn.consumeMData, e.getAppArgs with
-  | .const ``List.nil _, _ => return #[]
+  | .const ``List.nil _, _ => return some #[]
   | .const ``List.cons _, args =>
     if args.size >= 3 then
       let hd := args[1]!
-      let tl ← extractList args[2]! (fuel - 1)
-      return #[hd] ++ tl
-    else return #[]
-  | _, _ => return #[]
+      let some tl ← extractListStrict args[2]! (fuel - 1) | return none
+      return some (#[hd] ++ tl)
+    else return none
+  | _, _ => return none
+
+/-- Enumerate every value of `P.PropIndex` (`Fin n`, finite enum inductives with all-nullary ctors,
+`Unit`/`PUnit`/`Bool`). Returns `none` if the index type cannot be completely enumerated. -/
+def enumeratePropIndex (propIdx : Expr) : MetaM (Option (Array Expr)) := do
+  let ty ← Meta.whnf propIdx
+  let fn := ty.getAppFn.consumeMData
+  let args := ty.getAppArgs
+  -- Case 1: `Fin n` with concrete `n : Nat`
+  if fn == mkConst ``Fin && args.size == 1 then
+    let some m ← evalNatExpr args[0]! | return none
+    if m > 256 then return none
+    let mut elems : Array Expr := #[]
+    for i in List.range m do
+      let lit := mkNatLit i
+      let inst ← try Meta.synthInstance (mkApp2 (mkConst ``OfNat [Level.zero]) ty lit)
+                 catch _ => return none
+      elems := elems.push (mkApp3 (mkConst ``OfNat.ofNat [Level.zero]) ty lit inst)
+    return some elems
+  -- Case 2: Finite inductive type whose constructors are all nullary (including `Unit`, `Bool`, enums)
+  let env ← getEnv
+  if let .const indName us := fn then
+    if let some (.inductInfo iv) := env.find? indName then
+      if iv.numIndices != 0 then return none
+      let mut elems : Array Expr := #[]
+      for ctor in iv.ctors do
+        let some (.ctorInfo cv) := env.find? ctor | return none
+        if cv.numFields != 0 then return none
+        elems := elems.push (mkAppN (mkConst ctor us) args)
+      return some elems
+  return none
 
 /-- Normalize an assumption expression `as n` to its canonical assumption term. -/
 def resolveAssumption (asExpr nExpr : Expr) : MetaM Expr := do
   let app := mkApp asExpr nExpr
-  let reduced ← Meta.whnf app
-  -- Keep a named Assumption constant if `whnf` reduced past one; check `unfoldDefinition?` once.
   let env ← getEnv
   if let .const c _ := app.getAppFn.consumeMData then
     if let some (.defnInfo _) := env.find? c then
@@ -198,43 +230,35 @@ def resolveAssumption (asExpr nExpr : Expr) : MetaM Expr := do
         let step' := step.headBeta
         if (step'.getAppFn.consumeMData).isConst then
           return step'
-  return reduced
+  Meta.whnf app
 
-/-- Extract premises `[(a_sem, p_sem, k)]` from a `Submission P R` with initial map `asExpr`. -/
-def extractPremises (P R u asExpr : Expr) : MetaM (Array Json) := do
-  let mut out : Array Json := #[]
-  let env ← getEnv
-  -- Find `P.PropIndex` inductive constructors to enumerate all proposition indices.
-  let propIdx ← Meta.whnf (mkApp (mkConst nmPropIndex) P)
+/-- Strictly extract ALL premises `[(a_sem, p_sem, k)]` from a `Submission P R` with initial map
+`asExpr`. Returns `none` if `PropIndex` or any premise list/entry cannot be completely extracted. -/
+def extractPremisesStrict (P R u asExpr : Expr) : MetaM (Option (Array Json)) := do
+  let propIdx := mkApp (mkConst nmPropIndex) P
+  let some idxTerms ← enumeratePropIndex propIdx | return none
   let depsFn := mkApp3 (mkConst nmSubDeps) P R u
-  let mut idxTerms : Array Expr := #[]
-  if let .const indName _ := propIdx.getAppFn.consumeMData then
-    if let some (.inductInfo iv) := env.find? indName then
-      for ctor in iv.ctors do
-        if let some (.ctorInfo cv) := env.find? ctor then
-          if cv.numFields == 0 then
-            idxTerms := idxTerms.push (mkAppN (mkConst ctor) propIdx.getAppArgs)
+  let mut out : Array Json := #[]
   for idx in idxTerms do
-    let listExpr ← Meta.whnf (mkApp depsFn idx)
-    let items ← extractList listExpr
+    let some items ← extractListStrict (mkApp depsFn idx) | return none
     for item in items do
       let itemW ← Meta.whnf item
-      -- Premise.mk R n p k (args: #[R, n, p, k])
       let args := itemW.getAppArgs
-      if itemW.getAppFn.consumeMData == mkConst nmPremMk && args.size == 4 then
-        let nExpr := args[1]!
-        let pExpr := args[2]!
-        let kExpr := args[3]!
-        let aExpr ← resolveAssumption asExpr nExpr
-        let aSem ← exprSemantic "assumption" [("assumption", aExpr)]
-        let pSem ← exprSemantic "assumption-param" [("assumption", aExpr), ("param", pExpr)]
-        let kVal := (← evalNatExpr kExpr).map (fun n => Json.str (toString n)) |>.getD Json.null
-        out := out.push (Json.mkObj [
-          ("assumption_semantic", aSem),
-          ("param_semantic", pSem),
-          ("k", kVal)
-        ])
-  return out
+      if itemW.getAppFn.consumeMData != mkConst nmPremMk || args.size != 4 then
+        return none
+      let nExpr := args[1]!
+      let pExpr := args[2]!
+      let kExpr := args[3]!
+      let some kNat ← evalNatExpr kExpr | return none
+      let aExpr ← resolveAssumption asExpr nExpr
+      let aSem ← exprSemantic "assumption" [("assumption", aExpr)]
+      let pSem ← exprSemantic "assumption-param" [("assumption", aExpr), ("param", pExpr)]
+      out := out.push (Json.mkObj [
+        ("assumption_semantic", aSem),
+        ("param_semantic", pSem),
+        ("k", Json.str (toString kNat))
+      ])
+  return some out
 
 /-- Inspect a single closed `Prop` definition body for structured claim metadata. -/
 def inspectProp (name : Name) (body : Expr) : MetaM (Option Json) := do
@@ -251,24 +275,32 @@ def inspectProp (name : Name) (body : Expr) : MetaM (Option Json) := do
       let P := lhs.getAppArgs[0]!
       let R := lhs.getAppArgs[1]!
       let u := lhs.getAppArgs[2]!
+      let P' := rhs.getAppArgs[0]!
+      let R' := rhs.getAppArgs[1]!
+      let u' := rhs.getAppArgs[2]!
       let H := rhs.getAppArgs[3]!
+      -- Require definitional equality of (P, R, u) across Spec and Valid.
+      unless (← Meta.isDefEq P P') && (← Meta.isDefEq R R') && (← Meta.isDefEq u u') do
+        return none
+      -- Require `H` to be `Registry.initial as` for this exact registry `R = Registry.of as`.
       let H' ← unfoldUntil [nmInitial] H
-      let asExpr :=
-        if H'.getAppFn.consumeMData == mkConst nmInitial && H'.getAppArgs.size == 2
-        then some H'.getAppArgs[1]!
-        else none
-      let primSem ← exprSemantic "primitive-registry" [("primitive", P), ("registry", R)]
+      unless H'.getAppFn.consumeMData == mkConst nmInitial && H'.getAppArgs.size == 2 do
+        return none
+      let nameTy := H'.getAppArgs[0]!
+      let asExpr := H'.getAppArgs[1]!
+      unless ← Meta.isDefEq R (mkApp2 (mkConst nmRegOf) nameTy asExpr) do
+        return none
+      -- Require complete premise extraction and concrete cost `u.N`.
+      let some premises ← extractPremisesStrict P R u asExpr | return none
       let nExpr := mkApp3 (mkConst nmSubN) P R u
-      let nVal := (← evalNatExpr nExpr).map (fun n => Json.str (toString n)) |>.getD Json.null
-      let premises ← match asExpr with
-        | some asE => extractPremises P R u asE
-        | none => pure #[]
+      let some nNat ← evalNatExpr nExpr | return none
+      let primSem ← exprSemantic "primitive-registry" [("primitive", P), ("registry", R)]
       return some (Json.mkObj [
         ("prop", Json.str name.toString),
         ("claim_kind", Json.str "submission"),
         ("primitive_semantic", primSem),
         ("submission", Json.str (toString u)),
-        ("N", nVal),
+        ("N", Json.str (toString nNat)),
         ("premises", Json.arr premises)
       ])
 
@@ -277,16 +309,20 @@ def inspectProp (name : Name) (body : Expr) : MetaM (Option Json) := do
     let aExpr := args[0]!
     let pExpr := args[1]!
     let cExpr := args[2]!
+    let some cNat ← evalNatExpr cExpr | return none
     let aSem ← exprSemantic "assumption" [("assumption", aExpr)]
     let pSem ← exprSemantic "assumption-param" [("assumption", aExpr), ("param", pExpr)]
-    let cVal := (← evalNatExpr cExpr).map (fun n => Json.str (toString n)) |>.getD Json.null
-    return some (Json.mkObj [
+    let h0Opt ← try evalNatExpr (mkApp2 (mkConst nmAssumpH) aExpr pExpr) catch _ => pure none
+    let mut fields := [
       ("prop", Json.str name.toString),
       ("claim_kind", Json.str "attack"),
       ("assumption_semantic", aSem),
       ("param_semantic", pSem),
-      ("c", cVal)
-    ])
+      ("c", Json.str (toString cNat))
+    ]
+    if let some h0 := h0Opt then
+      fields := fields ++ [("H0", Json.str (toString h0))]
+    return some (Json.mkObj fields)
 
   -- 3. Premise refutation: `¬ Assumption.HardAt a p k`
   if fn == mkConst ``Not && args.size == 1 then
@@ -295,15 +331,15 @@ def inspectProp (name : Name) (body : Expr) : MetaM (Option Json) := do
       let aExpr := inner.getAppArgs[0]!
       let pExpr := inner.getAppArgs[1]!
       let kExpr := inner.getAppArgs[2]!
+      let some kNat ← evalNatExpr kExpr | return none
       let aSem ← exprSemantic "assumption" [("assumption", aExpr)]
       let pSem ← exprSemantic "assumption-param" [("assumption", aExpr), ("param", pExpr)]
-      let kVal := (← evalNatExpr kExpr).map (fun n => Json.str (toString n)) |>.getD Json.null
       return some (Json.mkObj [
         ("prop", Json.str name.toString),
         ("claim_kind", Json.str "refute_premise"),
         ("assumption_semantic", aSem),
         ("param_semantic", pSem),
-        ("k", kVal)
+        ("k", Json.str (toString kNat))
       ])
 
   -- 4. Parametric attack family: `∀ …, Assumption.Attack a _ _`
@@ -333,12 +369,36 @@ def inspectModule (mod : Name) : MetaM Json := do
   let modConsts := env.constants.map₁.toList.toArray.filterMap fun (n, ci) =>
     if moduleOf? env n == some mod then some ci else none
   let mut props : Array Name := #[]
+  let mut declPrims : Array Json := #[]
+  let mut declAssumps : Array Json := #[]
+  let mut modPrims : Array Expr := #[]
+  let mut modRegs : Array Expr := #[]
   for ci in modConsts do
+    if ci.name.isInternal then continue
     if ← isClosedPropDef ci.name then
       props := props.push ci.name
+    if ci.levelParams.isEmpty then
+      let ty := ci.type.consumeMData
+      if ty == mkConst nmAssumption then
+        declAssumps := declAssumps.push (← exprSemantic "assumption" [("assumption", mkConst ci.name [])])
+      else if ty == mkConst nmPrimitive then
+        modPrims := modPrims.push (mkConst ci.name [])
+      else if ty == mkConst nmRegistry then
+        modRegs := modRegs.push (mkConst ci.name [])
+      else if let .forallE _ dom body _ := ty then
+        if body.consumeMData == .sort .zero && !body.hasLooseBVars then
+          let d := dom.consumeMData
+          if d.getAppFn.consumeMData == mkConst nmSubmission && d.getAppArgs.size == 2 then
+            declPrims := declPrims.push (← exprSemantic "primitive-registry"
+              [("primitive", d.getAppArgs[0]!), ("registry", d.getAppArgs[1]!)])
+  -- If a primitive definition declares `(P, R)` directly without a `SubmissionProp` alias, record `(P, R)`.
+  if declPrims.isEmpty then
+    for p in modPrims do
+      for r in modRegs do
+        declPrims := declPrims.push (← exprSemantic "primitive-registry" [("primitive", p), ("registry", r)])
+
   props := props.qsort (·.toString < ·.toString)
   let propSet : NameSet := props.foldl (·.insert ·) {}
-  -- Closed `Prop` constants referenced in the body/type of another non-internal constant in `mod`.
   let mut refd : NameSet := {}
   for ci in modConsts do
     if ci.name.isInternal then continue
@@ -355,6 +415,8 @@ def inspectModule (mod : Name) : MetaM Json := do
     ("module", Json.str mod.toString),
     ("props", Json.arr (props.map (Json.str ·.toString))),
     ("referenced_in_module", Json.arr ((refd.toList.mergeSort (·.toString < ·.toString)).toArray.map (Json.str ·.toString))),
+    ("declared_primitives", Json.arr declPrims),
+    ("declared_assumptions", Json.arr declAssumps),
     ("claims", Json.arr claims)
   ]
 

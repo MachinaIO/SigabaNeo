@@ -129,12 +129,40 @@ jobs:
         run: |
           python3 core/python/dag_tools.py fetch --repo "$GITHUB_REPOSITORY" --base "$BASE_SHA" \
             --head "$HEAD_SHA" --out fetched
+      - name: Fetch PR metadata (branch, draft, first commit message) for R1/R4
+        id: prmeta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.who.outputs.pr }}
+        run: |
+          mkdir -p fetched
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > fetched/pr.json
+          branch=$(jq -r '.head.ref' fetched/pr.json)
+          draft=$(jq -r '.draft' fetched/pr.json)
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=1" --jq '.[0].commit.message // ""' > fetched/first_commit.txt
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          echo "draft=$draft" >> "$GITHUB_OUTPUT"
+      - name: Check out the records (for R2/R5 prop refs)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        continue-on-error: true
+        with:
+          ref: records
+          path: records
+          persist-credentials: false
       - name: Precheck
         id: precheck
         env:
           AUTHOR: ${{ steps.who.outputs.author }}
           PERMISSION: ${{ steps.perm.outputs.permission }}
-        run: python3 core/python/dag_tools.py precheck --dag base --fetched fetched --author "$AUTHOR" --permission "$PERMISSION" --out fetched/precheck.json
+          BRANCH: ${{ steps.prmeta.outputs.branch }}
+          IS_DRAFT: ${{ steps.prmeta.outputs.draft }}
+        run: |
+          extra=""
+          [ "$IS_DRAFT" = "true" ] && extra="--draft"
+          [ -d records ] && extra="$extra --records records"
+          python3 core/python/dag_tools.py precheck --dag base --fetched fetched --author "$AUTHOR" \
+            --permission "$PERMISSION" --branch "$BRANCH" --first-commit-msg-file fetched/first_commit.txt \
+            $extra --out fetched/precheck.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -224,6 +252,19 @@ jobs:
         with:
           name: result
           path: result
+      - name: Check out the base branch (for R2/R3 gate checks)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          path: base
+          persist-credentials: false
+      - name: Check out the records (for R2/R3 gate checks)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        continue-on-error: true
+        with:
+          ref: records
+          path: records
+          persist-credentials: false
       - name: Decide
         id: decision
         env:
@@ -234,8 +275,10 @@ jobs:
         run: |
           mkdir -p fetched result
           [ -f fetched/precheck.json ] || echo '{"ok": false, "accepted": true, "automerge": false, "problems": ["the precheck did not finish"], "added": []}' > fetched/precheck.json
+          rec_arg=""
+          [ -d records ] && rec_arg="--records records"
           python3 core/python/dag_tools.py decide --precheck fetched/precheck.json \
-            --result result/result.json --exit-code result/exit --env "$ENV_ID" \
+            --result result/result.json --dag base $rec_arg --exit-code result/exit --env "$ENV_ID" \
             --revision "$REVISION" --author "$AUTHOR" --event "$EVENT" --out decision.json || true
           python3 - <<'PY'
           import json
