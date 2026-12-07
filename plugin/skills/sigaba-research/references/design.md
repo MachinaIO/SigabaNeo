@@ -25,12 +25,13 @@ steps.
    it.
 5. **State and decompose (v2: closed `Prop` definitions, no `sorry`).** A definition node
    `dag/Definitions/Def_<Ns>_Impl_<id>.lean` declares `u` and states the closed `Prop` definition
-   `def <Ns>_Impl_<id>.claim : Prop := <Ns>.SubmissionProp u` (which packages `Spec P R u` together
-   with `u.Valid` / initial premise validity `k ≤ H_eff` — never `Spec` alone without validity, and
-   never `dag/Theorems/` or `:= by sorry`). Declare helper lemmas as closed `Prop` definitions
-   (`def <Lemma> : Prop := ...`) and prove or decompose them with solution nodes
-   `dag/Solutions/<slug>/Sub_<id>.lean` (`theorem solution : H₁ → ... → Target := ...`), so others
-   can work on the open leaves and partial progress is kept.
+   `def <Ns>_Impl_<id>.claim : Prop := SigabaNeo.Spec <Ns>.P <Ns>.R u ∧ u.Valid (SigabaNeo.Registry.initial <Ns>.as)`
+   (or `<Ns>.SubmissionProp u` when `<Ns>.SubmissionProp` is already defined as that conjunction —
+   never `Spec` alone without `u.Valid (Registry.initial <Ns>.as)`, and never `dag/Theorems/` or
+   `:= by sorry`). Declare helper lemmas as closed `Prop` definitions (`def <Lemma> : Prop := ...`)
+   and prove or decompose them with solution nodes `dag/Solutions/<slug>/Sub_<id>.lean`
+   (`theorem solution : H₁ → ... → Target := ...`), so others can work on the open leaves and
+   partial progress is kept.
 6. **Prove** the lemmas and submit them, smallest reusable pieces first. Generic machine and
    program lemmas belong in a form the maintainers can promote to `SigabaNeoStd/Machines`.
 

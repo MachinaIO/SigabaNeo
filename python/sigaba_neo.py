@@ -408,7 +408,31 @@ def _solution_uses(content: str, known_props: set[str]) -> list[str]:
             cur.append(ch)
             i += 1
     parts.append("".join(cur).strip())
-    return [p for p in parts[:-1] if p in known_props]
+
+    def _unwrap_hyp(s: str) -> str:
+        s = s.strip()
+        while s.startswith("(") and s.endswith(")"):
+            d = 0
+            matched = True
+            for idx, ch in enumerate(s):
+                if ch == "(":
+                    d += 1
+                elif ch == ")":
+                    d -= 1
+                    if d == 0 and idx < len(s) - 1:
+                        matched = False
+                        break
+            if not matched or d != 0:
+                break
+            inner = s[1:-1].strip()
+            if ":" in inner and not inner.startswith(":"):
+                lhs, rhs = inner.split(":", 1)
+                if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_']*", lhs.strip()):
+                    inner = rhs.strip()
+            s = inner
+        return s
+
+    return [u for p in parts[:-1] if (u := _unwrap_hyp(p)) in known_props]
 
 
 @dataclass

@@ -710,12 +710,32 @@ def decide(pre: dict, result: dict | None, author: str, event: str, env: str | N
     r_probs_block = ""
     if r_probs:
         r_probs_block = "\n### Research gate checks failed\n\n" + "\n".join(f"- {p}" for p in r_probs)
-    body_lines = [l for l in lines if l != "\n### Research gate checks failed\n" and not (r_probs and l in [f"- {p}" for p in r_probs])]
     comment = "\n".join(lines) + "\n" + verdict_line
     if len(comment) > 60000:
+        # Prioritize failing nodes and diagnostics so passing rows cannot crowd them out.
+        fail_items = [it for it in result["items"] if it["status"] not in PASSING]
+        pass_count = len(result["items"]) - len(fail_items)
+        prio: list[str] = [
+            f"### Verification in `{result['env']}`" +
+            (f" (std `{result['std']}`)" if result.get("std") else "") + "\n",
+            "| Status | Node | |\n| --- | --- | --- |",
+        ]
+        for it in fail_items:
+            extra = it.get("duplicate_of") or (", ".join(it.get("uses", [])) and
+                                               "uses " + ", ".join(it.get("uses", [])))
+            if it.get("id"):
+                extra = (extra + " " if extra else "") + f"id `{it['id'][:16]}`"
+            prio.append(f"| `{it['status']}` | `{it['path']}` | {extra or ''} |")
+        if pass_count:
+            prio.append(f"| `...` | _({pass_count} passing nodes omitted)_ | |")
+        for it in fail_items:
+            if it.get("message"):
+                msg = it["message"][:3000].replace("```", "'''")
+                prio.append(f"\n<details><summary><code>{it['path']}</code></summary>\n\n```\n{msg}\n"
+                            "```\n</details>")
         tail = "\n\n...(truncated)\n" + r_probs_block + "\n" + verdict_line
         head_budget = max(0, 60000 - len(tail))
-        comment = "\n".join(body_lines)[:head_budget] + tail
+        comment = "\n".join(prio)[:head_budget] + tail
     return {"conclusion": verdict, "automerge": automerge,
             "labels": [] if ok and automerge else ["needs-maintainer"] if ok else ["rejected"],
             "comment": comment}
@@ -1197,10 +1217,10 @@ def import_server(data_dir: Path, out: Path) -> dict:
         meta = {"prop": t["name"], "proof_type": pt}
         if s["explanation"]:
             meta["explanation"] = s["explanation"]
-        imp_line = f"import Definitions.Def_{slug_to_def[t['slug']]}"
+        target_mod = f"Definitions.Def_{slug_to_def[t['slug']]}"
         sol_body = _rewrite_thm_imports(s["content"])
-        if imp_line not in sol_body:
-            sol_body = f"{imp_line}\n{sol_body}"
+        if target_mod not in D.split_header(sol_body)[0]:
+            sol_body = f"import {target_mod}\n{sol_body}"
         sol_body = _solution_to_v2(sol_body, sol_ty, hyp_props=hyp_props)
         write_node(out, f"dag/Solutions/{t['slug']}/Sub_{sid}.lean", sol_body, meta)
         counts["solution"] += 1
@@ -1307,7 +1327,7 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
         if path not in files or src(path) in have_sources or f"formalpedia:{env}:{path}" in have_source_paths:
             return True
         item = formalpedia.parse(path, mirror.read(files[path]))
-        for m in item.imports:
+        for m in D.split_header(item.body)[0]:
             dep = module_path(m)
             target = D.path_of(m) if m.startswith(("Definitions.", "Theorems.")) else None
             if dep and target and not (dag.root / target).exists() and not (out / target).exists():
@@ -1403,7 +1423,7 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
             continue
         # Ensure all imported theorem/definition dependencies of this solution are present.
         deps_ok = True
-        for m in item.imports:
+        for m in D.split_header(item.body)[0]:
             if not m.startswith(("Definitions.", "Theorems.")):
                 continue
             dep = module_path(m)
@@ -1426,7 +1446,7 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
             counts["skipped"] += 1
             continue
         def_mod = thm_slug_to_def.get(s, s)
-        imp_line = f"import Definitions.Def_{def_mod}"
+        target_mod = f"Definitions.Def_{def_mod}"
         pt = item.header.get("proof_type", "prove")
         hyp_props: list[str] = []
         if pt == "disprove":
@@ -1466,8 +1486,8 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
         else:
             sol_ty = item.name
         sol_body = _rewrite_fp_imports(item.body)
-        if imp_line not in sol_body:
-            sol_body = f"{imp_line}\n{sol_body}"
+        if target_mod not in D.split_header(sol_body)[0]:
+            sol_body = f"import {target_mod}\n{sol_body}"
         sol_body = _solution_to_v2(sol_body, sol_ty, hyp_props=hyp_props)
         sh = D.solution_hash(sol_body)
         if sh in existing_sol_hashes.get(s, ()):

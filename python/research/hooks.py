@@ -328,8 +328,18 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
             role = str(args.get("agent_type") or "")
             did = str(args.get("task_name") or "").strip()
         else:
-            role = "sigaba-worker"
             did = str(args.get("Role") or "").strip()
+            has_ag_session = any(
+                d.get("provider") == "antigravity" and d.get("session_id") == session_id
+                for d in live
+            )
+            has_ag_live = any(d.get("provider") == "antigravity" for d in live)
+            is_ag_worker = (
+                str(args.get("TypeName") or "") == "sigaba-worker"
+                or bool(re.fullmatch(r"d_[0-9a-f]{16}", did))
+                or (has_ag_live and has_ag_session)
+            )
+            role = "sigaba-worker" if is_ag_worker else ""
         if role == "sigaba-worker":
             d, err = _reserve_spawn(ctl, did, provider, session_id)
             if err is not None or d is None:

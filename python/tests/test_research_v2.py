@@ -601,6 +601,55 @@ class ResearchV2Test(unittest.TestCase):
         self.assertEqual(set(by_p["dag/Definitions/Def_P.lean"]["props"]), {"P.A", "P.B", "P.C", "P.Bad"})
         self.assertEqual(set(by_p["dag/Definitions/Def_P.lean"]["referenced_in_module"]), {"P.A", "P.B"})
 
+    def test_lean_inspect_inline_registry_attack_id_match(self):
+        """Round 35 #1: `Registry.of (fun _ : Unit => demoA)` premise IDs must match `demoA.Attack` IDs."""
+        import dag_verify as DV
+        base, new, work = self.tmp / "r35_base", self.tmp / "r35_new", self.tmp / "r35_work"
+        for d in ("dag/Definitions", "dag/Solutions", "dag/Notes", "env", "meta"):
+            (base / d).mkdir(parents=True)
+        (base / "env" / "environments.json").write_text(json.dumps({
+            "environments": [{"id": "env-1", "state": "default", "std": None}]
+        }))
+        (base / "meta" / "trusted.json").write_text(json.dumps({"mode": "open", "accept": [], "automerge": []}))
+        (new / "dag" / "Definitions").mkdir(parents=True)
+        (new / "dag" / "Definitions" / "Def_DemoR35.lean").write_text(
+            "import SigabaNeo.Trusted.Primitive\n"
+            "import SigabaNeo.Trusted.Submission\n"
+            "open SigabaNeo\n"
+            "namespace DemoR35\n"
+            "noncomputable def demoA : Assumption :=\n"
+            "  { Params := Unit\n"
+            "    problem := fun _ => Problem.decision (PMF.pure []) (PMF.pure [])\n"
+            "    H := fun _ => 64 }\n"
+            "noncomputable def demoR : Registry := Registry.of (fun _ : Unit => demoA)\n"
+            "def demoP : Primitive :=\n"
+            "  { Params := Unit\n"
+            "    params := ()\n"
+            "    encodeParams := fun _ => []\n"
+            "    Alg := PEmpty\n"
+            "    sig := fun a => nomatch a\n"
+            "    PropIndex := Unit\n"
+            "    prop := fun _ _ _ => True\n"
+            "    cost := fun _ _ => 1 }\n"
+            "def demoU : Submission demoP demoR where\n"
+            "  impl := { machine := (fun a => nomatch a), deterministic := (fun a _ => nomatch a) }\n"
+            "  deps := fun _ => [⟨(), (), 32⟩]\n"
+            "  N := 1\n"
+            "def subClaim : Prop := Spec demoP demoR demoU ∧ demoU.Valid (Registry.initial (fun _ : Unit => demoA))\n"
+            "def atkClaim : Prop := demoA.Attack () 16\n"
+            "end DemoR35\n"
+        )
+        (new / "dag" / "Definitions" / "Def_DemoR35.json").write_text(json.dumps({"name": "DemoR35", "title": "DemoR35"}))
+        res = DV.verify(base, new, "env-1", None, work)
+        self.assertTrue(res["ok"], res)
+        it = res["items"][0]
+        self.assertEqual(it["status"], "OK", it)
+        claims = {c["prop"]: c for c in it.get("claims", [])}
+        sub_c = claims["DemoR35.subClaim"]
+        atk_c = claims["DemoR35.atkClaim"]
+        self.assertEqual(sub_c["premises"][0]["assumption_id"], atk_c["assumption_id"])
+        self.assertEqual(sub_c["premises"][0]["p_id"], atk_c["p_id"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -649,16 +649,22 @@ class Controller:
                     return True
                 return False
 
-            for ref in (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}", head_oid):
-                if _try_ref(ref):
-                    break
-            if not has_commits and (commits_err or head_oid):
-                for fetch_spec in (branch, head_oid):
-                    if not fetch_spec:
-                        continue
-                    g("fetch", "--quiet", "origin", fetch_spec, check=False)
-                    if _try_ref("FETCH_HEAD"):
+            if head_oid:
+                if not _try_ref(head_oid):
+                    for fetch_spec in (head_oid, branch):
+                        if not fetch_spec:
+                            continue
+                        g("fetch", "--quiet", "origin", fetch_spec, check=False)
+                        if g("rev-parse", "--verify", "FETCH_HEAD", check=False).strip() == head_oid:
+                            if _try_ref("FETCH_HEAD"):
+                                break
+            else:
+                for ref in (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}"):
+                    if _try_ref(ref):
                         break
+                if not has_commits and commits_err and branch:
+                    g("fetch", "--quiet", "origin", branch, check=False)
+                    _try_ref("FETCH_HEAD")
         if not has_commits:
             if commits_err:
                 return None

@@ -41,6 +41,7 @@ private def nmSubmission : Name := `SigabaNeo.Submission
 private def nmPrimitive : Name := `SigabaNeo.Primitive
 private def nmRegistry : Name := `SigabaNeo.Registry
 private def nmAssumption : Name := `SigabaNeo.Assumption
+private def nmAssumpMk : Name := `SigabaNeo.Assumption.mk
 private def nmAssumpH : Name := `SigabaNeo.Assumption.H
 
 /-- Is `n` a valid closed `Prop` definition declared in a `Definitions.*` module? -/
@@ -247,17 +248,33 @@ def enumeratePropIndex (propIdx : Expr) : MetaM (Option (Array Expr)) := do
       return some elems
   return none
 
-/-- Normalize an assumption expression `as n` to its canonical assumption term. -/
+/-- Normalize an assumption lookup `as n` to the named `Assumption` expression without
+unfolding the target `Assumption` definition itself. -/
 def resolveAssumption (asExpr nExpr : Expr) : MetaM Expr := do
-  let app := mkApp asExpr nExpr
-  let env ← getEnv
-  if let .const c _ := app.getAppFn.consumeMData then
-    if let some (.defnInfo _) := env.find? c then
-      if let some step ← Meta.unfoldDefinition? app then
-        let step' := step.headBeta
-        if (step'.getAppFn.consumeMData).isConst then
-          return step'
-  Meta.whnf app
+  let mut e := (mkApp asExpr nExpr).consumeMData.headBeta
+  for _ in [:16] do
+    e := e.consumeMData.headBeta
+    if let some e' ← Meta.reduceProj? e then
+      e := e'
+      continue
+    let fn := e.getAppFn.consumeMData
+    if fn.isConst then
+      if let .reduced e' ← Meta.reduceMatcher? e then
+        e := e'
+        continue
+      if e.isApp then
+        let some e' ← Meta.unfoldDefinition? e | break
+        let e'' := e'.consumeMData.headBeta
+        if e''.getAppFn.consumeMData == mkConst nmAssumpMk then
+          break
+        e := e''
+        continue
+      break
+    else
+      let e' ← Meta.whnf e
+      if e' == e then break
+      e := e'
+  return e
 
 /-- Strictly extract ALL premises `[(a_sem, p_sem, k)]` from a `Submission P R` with initial map
 `asExpr`. Returns `none` if `PropIndex` or any premise list/entry cannot be completely extracted. -/

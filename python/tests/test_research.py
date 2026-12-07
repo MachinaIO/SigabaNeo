@@ -4405,6 +4405,7 @@ class ResearchV2CITest(unittest.TestCase):
 
     def test_r33_regressions_all_seven_findings(self):
         """Regression tests for all 7 Round 33 findings."""
+        import re
         import dag as D
         import dag_tools as DT
         import formalpedia as FP
@@ -4546,6 +4547,7 @@ class ResearchV2CITest(unittest.TestCase):
     def test_r34_regressions_all_seven_findings(self):
         """Regression tests for all 7 Round 34 findings."""
         import sqlite3
+        import re
         import dag as D
         import dag_tools as DT
         from research.remote import RemoteError
@@ -4669,6 +4671,120 @@ class ResearchV2CITest(unittest.TestCase):
             txt = (REPO / ".claude" / "skills" / "sigaba-research" / "references" / ref).read_text()
             self.assertNotIn("Thm_", txt)
             self.assertIn("closed `Prop`", txt)
+        self.assertEqual(C.skills_diff(), [])
+
+    def test_r35_regressions_all_remaining_findings(self):
+        """Regression tests for Round 35 findings (2–9; #1 verified in Lean in test_research_v2)."""
+        import re
+        import dag as D
+        import dag_tools as DT
+        import sigaba_neo as SN
+        from research.remote import RemoteError
+
+        # 2. Recordless `_uses_from_source` handles parenthesized `(H)` and `(_h : H)` hypotheses!
+        src_paren = "theorem solution : (P.H) → ((P.K)) → (_h : P.M) → P.T := fun _ _ _ => rfl\n"
+        self.assertEqual(
+            SN._solution_uses(src_paren, {"P.H", "P.K", "P.M", "P.T"}),
+            ["P.H", "P.K", "P.M"],
+        )
+
+        # 3. Peer descriptor fallback prioritizes PR's advertised `headRefOid` over stale local branch!
+        gh3 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl3 = self._ctl("r35-3", gh=gh3)
+        ctl3.sync()
+        d3 = ctl3.next(minutes=30, provider="claude")
+        tid3 = d3["task"]
+        pr3 = ctl3.st.task(tid3)["pr"]
+        wt3 = Path(ctl3.st.task(tid3)["worktree"])
+        # Create an orphan/alternate commit with a different scope and point PR headRefOid to it!
+        alt_desc = dict(ctl3.st.task(tid3)["descriptor"], scope="PINNED HEAD SCOPE")
+        _git(wt3, "checkout", "--detach", "origin/main")
+        _git(wt3, "commit", "--allow-empty", "-m", f"Alt\n\n{R.render_block('task', alt_desc)}\n")
+        pinned_sha = _git(wt3, "rev-parse", "HEAD").strip()
+        gh3.prs[pr3]["headRefOid"] = pinned_sha
+        gh3.pr_commits = lambda _n: (_ for _ in ()).throw(RemoteError("transient"))
+        open3, _ = ctl3._parse_task_prs(gh3.list_prs(state="open", limit=None), self.now)
+        self.assertEqual(len(open3), 1)
+        self.assertEqual(open3[0]["descriptor"]["scope"], "PINNED HEAD SCOPE")
+
+        # 4. Live Claude dispatch does NOT block unrelated Antigravity `invoke_subagent`!
+        ag_res = H.handle_event(ctl3, "PreToolUse", {
+            "rootConversationId": "unrelated-ag-root",
+            "conversationId": "unrelated-ag-root",
+            "tool": "invoke_subagent",
+            "args": {"TypeName": "self", "Role": "summarize", "Prompt": "Summarize."},
+        })
+        self.assertEqual(ag_res.get("decision"), "allow")
+
+        # 5 & 6. Multiline `import\n  Theorems.Thm_H` pulls dependency during `--match`, AND
+        # `import Definitions.Def_XTools` does not suppress `import Definitions.Def_X`!
+        fp_src = self.tmp / "r35-fp-src"
+        fp_src.mkdir()
+        _git(fp_src, "init", "-b", "main")
+        _git(fp_src, "config", "user.email", "t@e")
+        _git(fp_src, "config", "user.name", "t")
+        (fp_src / "envs" / "e" / "Definitions").mkdir(parents=True)
+        (fp_src / "envs" / "e" / "Theorems").mkdir(parents=True)
+        (fp_src / "envs" / "e" / "Solutions").mkdir(parents=True)
+        (fp_src / "envs" / "e" / "Definitions" / "Def_XTools.lean").write_text(
+            "-- Prove2me | Definitions.Def_XTools\n-- name    : XTools\n-- title:\n--   XTools\n\n"
+            "def one : Nat := 1\n"
+        )
+        (fp_src / "envs" / "e" / "Theorems" / "Thm_H35.lean").write_text(
+            "-- Prove2me | Theorems.Thm_H35\n-- name    : H35\n-- status  : Open\n-- title:\n--   H35\n\n"
+            "theorem H35 : True := by sorry\n"
+        )
+        (fp_src / "envs" / "e" / "Theorems" / "Thm_X.lean").write_text(
+            "-- Prove2me | Theorems.Thm_X\n-- name    : X\n-- status  : Open\n-- title:\n--   X\n\n"
+            "import Definitions.Def_XTools\ntheorem X : one = 1 := by sorry\n"
+        )
+        (fp_src / "envs" / "e" / "Solutions" / "Sol_X.lean").write_text(
+            "-- Prove2me | solution 1 for X\n-- status  : SKETCH_ACCEPTED   (prove)\n\n"
+            "import Definitions.Def_XTools\nimport\n  Theorems.Thm_H35\n"
+            "theorem solution : X := by have _ := H35; exact rfl\n"
+        )
+        _git(fp_src, "add", ".")
+        _git(fp_src, "commit", "-m", "v1")
+        fp_dag = self.tmp / "r35-fp-dag"
+        shutil.copytree(self.seed, fp_dag)
+        mirror = self.tmp / "r35-fp-mirror"
+        c35 = DT.formalpedia_items(D.Dag(fp_dag), fp_dag, mirror, "e", "Thm_X", None, url=str(fp_src))
+        self.assertEqual(c35["solution"], 1)
+        self.assertTrue((fp_dag / "dag" / "Definitions" / "Def_H35.lean").is_file())
+        sol_x = next((fp_dag / "dag" / "Solutions" / "X").glob("Sub_*.lean")).read_text()
+        self.assertIn("Definitions.Def_X", D.split_header(sol_x)[0])
+        self.assertIn("Definitions.Def_XTools", D.split_header(sol_x)[0])
+
+        # 7. Large rejection with 310 long OK rows + 1 trailing ERROR preserves failing node & diagnostic!
+        long_ok = [
+            {"path": f"dag/Definitions/Def_{'A' * 160}_{i:03d}.lean", "kind": "definition", "status": "OK"}
+            for i in range(310)
+        ] + [
+            {"path": "dag/Definitions/Def_Z.lean", "kind": "definition", "status": "ERROR",
+             "message": "Failed diagnostic"}
+        ]
+        dec_310 = DT.decide(
+            {"ok": True, "accepted": True, "automerge": True, "problems": [],
+             "added": [it["path"] for it in long_ok]},
+            {"ok": False, "env": "env-1", "revision": "d" * 40, "items": long_ok},
+            "alice", "pull_request_target", "env-1", "d" * 40, 1,
+        )
+        self.assertLessEqual(len(dec_310["comment"]), 60000)
+        self.assertIn("Def_Z.lean", dec_310["comment"])
+        self.assertIn("Failed diagnostic", dec_310["comment"])
+        self.assertIn(f"<!-- sigaba-gate-verdict failure {'d' * 40} -->", dec_310["comment"])
+        self.assertIn("Failed diagnostic", C.Controller._gate_rejection_excerpt(dec_310["comment"]))
+
+        # 8 & 9. `sigaba-problem-author/SKILL.md` defines SubmissionProp with `Valid (Registry.initial ...)`
+        # AND its copyable goal example passes `goal_prepare`!
+        pa_md = (REPO / ".claude" / "skills" / "sigaba-problem-author" / "SKILL.md").read_text()
+        self.assertIn("u.Valid (SigabaNeo.Registry.initial", pa_md)
+        self.assertNotIn('"targets"', pa_md)
+        m_json = re.search(r"```json\s*(\{.*?\})\s*```", pa_md, flags=re.S)
+        self.assertIsNotNone(m_json)
+        sample_goal = json.loads(m_json.group(1))
+        sample_goal["definitions"] = ["definition:Prim"]
+        self.assertEqual(R.validate("goal", sample_goal), [])
         self.assertEqual(C.skills_diff(), [])
 
     def test_skills_synced(self):
