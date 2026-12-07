@@ -159,30 +159,40 @@ class DagSource:
         self.env = env
 
     def _prop_nodes(self) -> dict[str, tuple[D.Node, str]]:
-        """Map declared `def <Name> : Prop := ...` propositions (including namespace-qualified
-        ones) to `(def_node, line)`."""
+        """Map declared `def <Name> : Prop := ...` propositions (tracking Lean `namespace` and
+        `section` scopes accurately) to `(def_node, line)`."""
         out: dict[str, tuple[D.Node, str]] = {}
         ns_re = re.compile(r"^\s*namespace\s+([A-Za-z_][\w.']*)\s*$")
+        sec_re = re.compile(r"^\s*section(?:\s+([A-Za-z_][\w.']*))?\s*$")
         end_re = re.compile(r"^\s*end(?:\s+([A-Za-z_][\w.']*))?\s*$")
         def_re = re.compile(r"^\s*(?:(?:private|protected|noncomputable)\s+)*def\s+(\S+)\s*:\s*Prop\s*:=(.*)$")
         for n in self.dag.by_kind("definition"):
-            ns_stack: list[str] = []
+            scopes: list[tuple[str, list[str]]] = []
             for line in n.text.splitlines():
                 if m := ns_re.match(line):
-                    ns_stack.extend(m.group(1).split("."))
+                    scopes.append(("namespace", m.group(1).split(".")))
+                elif m := sec_re.match(line):
+                    scopes.append(("section", m.group(1).split(".") if m.group(1) else []))
                 elif m := end_re.match(line):
                     if m.group(1):
                         parts = m.group(1).split(".")
-                        if len(ns_stack) >= len(parts) and ns_stack[-len(parts):] == parts:
-                            del ns_stack[-len(parts):]
-                    elif ns_stack:
-                        ns_stack.pop()
+                        if scopes and scopes[-1][1] == parts:
+                            scopes.pop()
+                        elif scopes and scopes[-1][0] == "namespace" and len(scopes[-1][1]) >= len(parts) and scopes[-1][1][-len(parts):] == parts:
+                            rem = scopes[-1][1][:-len(parts)]
+                            if rem:
+                                scopes[-1] = ("namespace", rem)
+                            else:
+                                scopes.pop()
+                    elif scopes:
+                        scopes.pop()
                 elif m := def_re.match(line):
                     raw = m.group(1)
+                    ns_parts = [p for kind, ps in scopes if kind == "namespace" for p in ps]
                     if raw.startswith("_root_."):
                         full = raw.removeprefix("_root_.")
-                    elif ns_stack:
-                        full = ".".join(ns_stack) + "." + raw
+                    elif ns_parts:
+                        full = ".".join(ns_parts) + "." + raw
                     else:
                         full = raw
                     out[full] = (n, line.strip())

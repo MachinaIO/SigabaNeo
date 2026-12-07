@@ -1019,7 +1019,7 @@ class ResearchV2CITest(unittest.TestCase):
         agoal = {
             "schema": "sigaba.goal.v2", "kind": "assumption", "title": "Break ToyA <= 80",
             "roots": [], "definitions": ["definition:ToyA"],
-            "objective": {"kind": "minimize_attack", "threshold": 80},
+            "objective": {"kind": "lower_strength", "threshold": 80},
             "policy": {"forbidden_routes": [], "intent": "break"}, "parent": None,
         }
         agp, agt = R.goal_note(agoal)
@@ -1191,6 +1191,109 @@ class ResearchV2CITest(unittest.TestCase):
         p2_after = [t for t in ctl_u.st.tasks("state='planned'") if t["target"] == "definition:ToyA" and t["target_params"] == p_id]
         self.assertEqual(len(p2_after), 1)
         self.assertEqual(p2_after[0]["priority"], 2)
+
+    def test_r7_regressions_param_lease_zero_assump_prose_comment_and_section_scope(self):
+        """Regression tests for Round 7 findings."""
+        import sigaba_neo as SN
+
+        # 1. Anonymous `section` / `end` inside `namespace A` keeps `A` intact -> `A.Q` found!
+        (self.seed / "dag" / "Definitions" / "Def_SecNs.lean").write_text(
+            "namespace A\nsection\nend\ndef Q : Prop := True\nend A\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_SecNs.json").write_text(
+            json.dumps({"name": "SecNs", "title": "SecNs"})
+        )
+        src = SN.DagSource(self.seed)
+        self.assertIsNotNone(src.theorem("A.Q"))
+        self.assertIsNone(src.theorem("Q"))
+
+        # 2. Ordinary reviewer prose mentioning "failed" while stale `rejected` label remains
+        # must NOT trigger redrafting!
+        ctl_p = self._ctl("prose_lbl")
+        ctl_p.sync()
+        dp = ctl_p.next(minutes=30, provider="claude")
+        tp = dp["task"]
+        wt_p = Path(ctl_p.st.task(tp)["worktree"])
+        pr_p = ctl_p.st.task(tp)["pr"]
+        (wt_p / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Repaired.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": [], "falsification": "not_applicable",
+        }))
+        ctl_p.done(tp)
+        self.gh.prs[pr_p]["labels"] = [{"name": "rejected"}]
+        self.gh.comment(pr_p, "Reviewer note: checking why the previous run failed before we re-run.")
+        ctl_p.sync()
+        self.assertEqual(ctl_p.st.task(tp)["state"], "ready")
+        self.assertFalse(self.gh.view_pr(pr_p)["isDraft"])
+
+        # 3. Parameter-scoped peer leases: Peer A claims p1 -> Peer B keeps p2 planned!
+        # 4. Unbounded assumption goal reaching H_eff == 0 cancels remaining queued P4!
+        unb_goal = {
+            "schema": "sigaba.goal.v2", "kind": "assumption", "title": "Minimize ToyA (unbounded)",
+            "roots": [], "definitions": ["definition:ToyA"],
+            "objective": {"kind": "lower_strength", "threshold": None},
+            "policy": {"forbidden_routes": [], "intent": "unb"}, "parent": None,
+        }
+        ugp, ugt = R.goal_note(unb_goal)
+        ufp = R.goal_fingerprint(unb_goal)
+        (self.seed / ugp).write_text(ugt)
+        (self.seed / "dag" / "Definitions" / "Def_Sub2P.lean").write_text(
+            "import Definitions.Def_Prim\nimport Definitions.Def_ToyA\ndef Sub2P.claim : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_Sub2P.json").write_text(json.dumps({"name": "Sub2P", "title": "Sub2P"}))
+        (self.seed / "dag" / "Definitions" / "Def_Fam2P.lean").write_text("def Fam2P.f : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_Fam2P.json").write_text(json.dumps({"name": "Fam2P", "title": "Fam2P"}))
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "add unbounded assumption goal and 2-param submission")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        prim_id, a_id, p1, p2 = "9" * 64, "a" * 64, "1" * 64, "2" * 64
+        recs_2p = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "3" * 64, "declared_assumptions": [a_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Sub2P.lean", "name": "Sub2P",
+             "env": "env-1", "status": "OK", "id": "4" * 64, "props": {"Sub2P.claim": "5" * 64},
+             "claims": [{"prop": "Sub2P.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "500", "premises": [
+                             {"assumption_id": a_id, "p_id": p1, "k": "90", "H0": "128"},
+                             {"assumption_id": a_id, "p_id": p2, "k": "90", "H0": "128"},
+                         ]}]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Fam2P.lean", "name": "Fam2P",
+             "env": "env-1", "status": "OK", "id": "6" * 64, "props": {"Fam2P.f": "7" * 64},
+             "claims": [{"prop": "Fam2P.f", "claim_kind": "attack_family", "assumption_id": a_id}]},
+            {"kind": "solution", "path": "dag/Solutions/Fam2P_f/Sub_1.lean", "name": "Fam2P.f",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Fam2P.f", "proof_type": "prove",
+             "uses": [], "time": "2026-12-06T00:00:00Z"},
+        ]
+        _push_records(self.bare, self.tmp, recs_2p, "r7a")
+        ctl_a = self._ctl("r7a", gh=self.gh)
+        ctl_b = self._ctl("r7b", gh=self.gh)
+        ctl_a.sync()
+        ctl_b.sync()
+        # Both machines planned P2 for p1 and p2; Machine A dispatches ONLY one of them!
+        da = ctl_a.next(minutes=30, provider="claude")
+        claimed_p = ctl_a.st.task(da["task"])["target_params"]
+        other_p = p2 if claimed_p == p1 else p1
+        ctl_b.sync()
+        b_p2 = [t for t in ctl_b.st.tasks("state='planned'") if t["priority"] == 2 and t["target"] == "definition:ToyA"]
+        self.assertEqual([t["target_params"] for t in b_p2], [other_p])
+
+        # Unbounded assumption goal has a planned P4; now H_eff reaches 0 -> P4 cancelled!
+        self.assertTrue(any(t["goal"] == ufp and t["state"] == "planned" for t in ctl_b.st.tasks()))
+        recs_zero = recs_2p + [
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "3" * 64, "declared_assumptions": [a_id],
+             "props": {"ToyA.atk0": "8" * 64},
+             "claims": [{"prop": "ToyA.atk0", "claim_kind": "attack",
+                         "assumption_id": a_id, "p_id": p1, "c": "0", "H0": "128"}]},
+            {"kind": "solution", "path": "dag/Solutions/ToyA_atk0/Sub_1.lean", "name": "ToyA.atk0",
+             "env": "env-1", "status": "ACCEPTED", "prop": "ToyA.atk0", "proof_type": "prove",
+             "uses": [], "time": "2026-12-07T00:00:00Z"},
+        ]
+        _push_records(self.bare, self.tmp, recs_zero, "r7b")
+        ctl_b.sync()
+        self.assertEqual([t for t in ctl_b.st.tasks("state='planned'") if t["goal"] == ufp], [])
 
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])

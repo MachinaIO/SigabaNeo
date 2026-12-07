@@ -544,10 +544,10 @@ class Controller:
         if "<!-- sigaba-gate-verdict failure -->" in body:
             return True
         return bool(re.search(
-            r"(###\s*(?:Precheck failed|Research gate checks failed|Not accepted)|"
-            r"\|\s*`(?:CE|WA|SORRY|FAILED|LINT|DUPLICATE|ERROR)`\s*\||"
-            r"\bR[1-4]:|\brejected\b|\bfailed\b)",
-            body, flags=re.I,
+            r"(?m)(^###\s*(?:Precheck failed|Research gate checks failed|Not accepted|The verifier)|"
+            r"^\|\s*`(?:CE|WA|SORRY|FAILED|LINT|DUPLICATE|ERROR)`\s*\||"
+            r"^R[1-4]:)",
+            body,
         ))
 
     def _fresh_gate_rejection(self, pr_num: int, pr: dict) -> str | None:
@@ -692,12 +692,12 @@ class Controller:
                                                 reason=f"gate rejected {retries} times: {gate_reason}",
                                                 updated=now)
 
-        # Active claims on GitHub (non-stale open PRs) for P2/P3 deduplication across machines.
-        claimed_targets: dict[tuple[str, str], dict] = {}
-        stale_prs_by_target: dict[tuple[str, str], dict] = {}
+        # Active claims on GitHub (non-stale open PRs) keyed by `(goal, target, target_params)`.
+        claimed_targets: dict[tuple[str, str, str | None], dict] = {}
+        stale_prs_by_target: dict[tuple[str, str, str | None], dict] = {}
         for op in open_task_prs:
             d = op["descriptor"]
-            tk = (d["goal"], d["target"])
+            tk = (d["goal"], d["target"], d.get("target_params"))
             if not op["stale"]:
                 claimed_targets[tk] = op
             else:
@@ -757,7 +757,8 @@ class Controller:
             thresh = goal_obj["objective"].get("threshold")
             kind = goal_obj["kind"]
             assump_achieved = False
-            if kind == "assumption" and thresh is not None:
+            if kind == "assumption":
+                eff_thresh = thresh if thresh is not None else 0
                 p_param = goal_obj.get("params")
                 a_ids = set(cone.get("assumption_ids") or [])
                 min_eff = min(
@@ -765,7 +766,7 @@ class Controller:
                      if (not a_ids or a_id in a_ids) and (p_param is None or p_id == p_param)),
                     default=None,
                 )
-                assump_achieved = min_eff is not None and min_eff <= thresh
+                assump_achieved = min_eff is not None and min_eff <= eff_thresh
             goal_achieved = (
                 (kind == "primitive" and thresh is not None and cone["best_cost"] is not None and cone["best_cost"] <= thresh)
                 or assump_achieved
@@ -780,9 +781,10 @@ class Controller:
                     cancelled.append(t["task_id"])
                 continue
 
-            # Cancel local preplanned P2/P3 tasks whose target is now claimed by an active peer PR.
+            # Cancel local preplanned P2/P3 tasks whose `(goal, target, target_params)` is now
+            # claimed by an active peer PR.
             for t in self.st.tasks("repo=? AND goal=? AND state='planned' AND priority IN (2,3)", self.repo, fp):
-                claim = claimed_targets.get((fp, t["target"]))
+                claim = claimed_targets.get((fp, t["target"], t.get("target_params")))
                 if claim and claim["task_id"] != t["task_id"]:
                     self.st.update_task(t["task_id"], state="cancelled",
                                         reason=f"claimed by active peer PR #{claim['pr']}", updated=now)
@@ -849,7 +851,7 @@ class Controller:
                         if atk_times and max(atk_times) >= fam_ts:
                             continue
                     tgt = adef
-                    if (fp, tgt) in claimed_targets:
+                    if (fp, tgt, p_id) in claimed_targets:
                         continue
                     if d := self._enqueue_auto(
                         fp, 2, "cryptanalysis", tgt,
@@ -863,11 +865,11 @@ class Controller:
             # P3: Close open leaves (deduplicated against non-stale open PRs on GitHub).
             for leaf in cone["leaves"]:
                 tgt = f"prop:{leaf}"
-                if (fp, tgt) in claimed_targets:
+                if (fp, tgt, None) in claimed_targets:
                     continue
                 related = []
-                if (fp, tgt) in stale_prs_by_target:
-                    related.append({"task": stale_prs_by_target[(fp, tgt)]["task_id"],
+                if (fp, tgt, None) in stale_prs_by_target:
+                    related.append({"task": stale_prs_by_target[(fp, tgt, None)]["task_id"],
                                     "relation": "successor_of", "reason": "stale draft lease expired"})
                 dom = "cryptanalysis" if kind == "assumption" else "design"
                 if d := self._enqueue_auto(
