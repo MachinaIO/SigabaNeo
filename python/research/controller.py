@@ -656,6 +656,15 @@ class Controller:
             out.append(r["task_id"])
         return out
 
+    def for_repo(self, repo: str) -> "Controller":
+        """Return a controller bound to `repo` sharing this controller's home/clock/verifier."""
+        if repo == self.repo:
+            return self
+        return Controller(
+            home=self.home, repo=repo,
+            clock=self.clock, verifier=self.verifier, remote_url=self.remote_url,
+        )
+
     def _meta_key(self, name: str) -> str:
         """Namespace per-repository controller caches in the shared SQLite `meta` table."""
         return f"{name}:{self.repo}"
@@ -669,7 +678,7 @@ class Controller:
         (e.g. P4 when a newly proved family triggers P2), upgrade it in place only if it has never
         been committed/published; otherwise close its draft PR and issue a new task ID."""
         existing = self.st.all(
-            "SELECT task_id, priority, state, pr, worktree FROM tasks WHERE repo=? AND goal=? AND target=? AND "
+            "SELECT task_id, priority, state, pr, worktree, branch FROM tasks WHERE repo=? AND goal=? AND target=? AND "
             "COALESCE(target_params,'')=? AND state IN ('planned','running')",
             self.repo, goal_fp, target, target_params or "")
         if existing:
@@ -698,15 +707,17 @@ class Controller:
                     descriptor=json.dumps(desc), updated=self.clock(),
                 )
                 return desc
-            # Already committed or published -> close any OPEN draft PR so the next sync won't
-            # treat it as an active peer claim, cancel the old task, and issue a new task ID.
-            if up["pr"] is not None:
-                try:
-                    pr_obj = self.gh.view_pr(up["pr"])
-                    if pr_obj.get("state") == "OPEN" and pr_obj.get("isDraft"):
-                        self.gh.close(up["pr"], f"Superseded by higher-priority P{priority} task.")
-                except Exception:
-                    pass
+            # Already committed or published -> recover any existing draft PR by branch if `pr`
+            # was lost, and require successful remote close BEFORE cancelling the old P4 task.
+            pr_num = up["pr"]
+            if pr_num is None and up.get("branch"):
+                existing_pr = self.gh.find_pr(up["branch"])
+                if existing_pr and existing_pr.get("state") == "OPEN":
+                    pr_num = existing_pr["number"]
+            if pr_num is not None:
+                pr_obj = self.gh.view_pr(pr_num)
+                if pr_obj.get("state") == "OPEN" and pr_obj.get("isDraft"):
+                    self.gh.close(pr_num, f"Superseded by higher-priority P{priority} task.")
             self.st.update_task(up["task_id"], state="cancelled",
                                 reason=f"superseded by higher-priority P{priority} task",
                                 updated=self.clock())
@@ -1346,6 +1357,8 @@ class Controller:
         t = self.st.task(task_id)
         if t is None:
             raise ProtocolError(f"unknown task `{task_id}`")
+        if t["repo"] != self.repo:
+            raise ProtocolError(f"task `{t['task_id']}` belongs to repo `{t['repo']}`, not `{self.repo}`")
         if t["state"] != "running":
             raise ProtocolError(f"task `{t['task_id']}` is in state `{t['state']}`, not `running`")
         tid = t["task_id"]

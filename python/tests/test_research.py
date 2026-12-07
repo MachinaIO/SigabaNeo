@@ -2138,6 +2138,106 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertEqual(snap_a["peer_open_scopes"], [])
         self.assertEqual(len(snap_b["peer_open_scopes"]), 1)
 
+    def test_r16_regressions_cross_repo_stop_routing_and_upgrade_branch_close_atomicity(self):
+        """Regression tests for Round 16 findings."""
+        # 1. SubagentStop invoked via Repo B's controller for a Repo A worker routes through
+        # `for_repo("org/dag-a")` and NEVER posts Repo A's report to Repo B's PR #1!
+        shared_h = self.tmp / "shared_r16"
+        gh_a = FakeGitHub("org/dag-a", login="alice", push=True)
+        gh_b = FakeGitHub("org/dag-b", login="alice", push=True)
+        ctl_a = C.Controller(home=shared_h, repo="org/dag-a", gh=gh_a, clock=lambda: self.now,
+                             verifier=lambda b, n, r, o: {"ok": True, "env": "env-1", "items": []},
+                             remote_url=lambda repo: str(self.bare))
+        ctl_b = C.Controller(home=shared_h, repo="org/dag-b", gh=gh_b, clock=lambda: self.now,
+                             verifier=lambda b, n, r, o: {"ok": True, "env": "env-1", "items": []},
+                             remote_url=lambda repo: str(self.bare))
+        ctl_b.for_repo = lambda repo: ctl_a if repo == "org/dag-a" else ctl_b
+        ctl_a.sync()
+        ctl_b.sync()
+        da = ctl_a.next(minutes=30, provider="claude")
+        db = ctl_b.next(minutes=30, provider="claude")
+        H.handle_event(ctl_a, "PreToolUse", {
+            "session_id": "sa16", "tool_name": "Agent",
+            "tool_input": {"subagent_type": "sigaba-worker", "description": da["dispatch"], "prompt": "go"},
+        })
+        H.handle_event(ctl_a, "SubagentStart", {"session_id": "sa16", "agent_id": "wa_16"})
+        wt_a = Path(ctl_a.st.task(da["task"])["worktree"])
+        (wt_a / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Repo A only.", "established": [], "attempted": ["a"],
+            "blockers": [], "follow_ups": [], "files": [], "falsification": "not_applicable",
+        }))
+        # Direct `ctl_b.done(da["task"])` MUST refuse cross-repo task!
+        with self.assertRaises(C.ProtocolError):
+            ctl_b.done(da["task"])
+        # SubagentStop invoked on ctl_b routes to ctl_a -> Repo A's PR gets comment, Repo B gets 0!
+        H.handle_event(ctl_b, "SubagentStop", {"session_id": "sa16", "agent_id": "wa_16"})
+        self.assertEqual(len(gh_a.comments(da["pr"])), 1)
+        self.assertEqual(gh_b.comments(db["pr"]), [])
+        self.assertEqual(ctl_a.st.task(da["task"])["state"], "ready")
+
+        # 2. P4->P2 upgrade recovers lost `pr` by branch AND requires successful remote close
+        # before cancelling the old P4 task!
+        (self.seed / "dag" / "Definitions" / "Def_Sub16.lean").write_text(
+            "import Definitions.Def_Prim\nimport Definitions.Def_ToyA\ndef Sub16.claim : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_Sub16.json").write_text(json.dumps({"name": "Sub16", "title": "Sub16"}))
+        (self.seed / "dag" / "Definitions" / "Def_Fam16.lean").write_text("def Fam16.f : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_Fam16.json").write_text(json.dumps({"name": "Fam16", "title": "Fam16"}))
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "add Sub16 and Fam16")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        prim_id, a_id, p_id = "9" * 64, "a" * 64, "b" * 64
+        recs_16a = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "declared_assumptions": [a_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Sub16.lean", "name": "Sub16",
+             "env": "env-1", "status": "OK", "id": "2" * 64, "props": {"Sub16.claim": "3" * 64},
+             "claims": [{"prop": "Sub16.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "500", "premises": [{"assumption_id": a_id, "p_id": p_id, "k": "90", "H0": "128"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/Sub16_claim/Sub_1.lean", "name": "Sub16.claim",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Sub16.claim", "proof_type": "prove", "uses": []},
+        ]
+        _push_records(self.bare, self.tmp, recs_16a, "r16a")
+        gh_16 = FakeGitHub("org/dag", login="alice", push=True)
+        ctl_16 = self._ctl("r16", gh=gh_16)
+        ctl_16.sync()
+        ctl_16.st.x("DELETE FROM tasks WHERE target != 'definition:ToyA'")
+        d_p4 = ctl_16.next(minutes=30, provider="claude")
+        p4_tid, p4_pr = d_p4["task"], d_p4["pr"]
+        wt_16 = Path(ctl_16.st.task(p4_tid)["worktree"])
+        (wt_16 / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "unresolved", "summary": "Unresolved.", "established": [], "attempted": ["a"],
+            "blockers": ["x"], "follow_ups": [], "files": [], "falsification": "skipped",
+        }))
+        ctl_16.done(p4_tid)
+        # Simulate lost `pr` column in DB while PR still exists on GitHub under `research/<tid>`!
+        ctl_16.st.update_task(p4_tid, pr=None)
+
+        recs_16b = recs_16a + [
+            {"kind": "definition", "path": "dag/Definitions/Def_Fam16.lean", "name": "Fam16",
+             "env": "env-1", "status": "OK", "id": "5" * 64, "props": {"Fam16.f": "6" * 64},
+             "claims": [{"prop": "Fam16.f", "claim_kind": "attack_family", "assumption_id": a_id}]},
+            {"kind": "solution", "path": "dag/Solutions/Fam16_f/Sub_1.lean", "name": "Fam16.f",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Fam16.f", "proof_type": "prove",
+             "uses": [], "time": "2026-12-07T00:00:00Z"},
+        ]
+        _push_records(self.bare, self.tmp, recs_16b, "r16b")
+        # Transient close failure -> raises RemoteError and leaves P4 task uncancelled (`planned`)!
+        gh_16.fail = 1
+        with self.assertRaises(C.RemoteError):
+            ctl_16.sync()
+        self.assertEqual(ctl_16.st.task(p4_tid)["state"], "planned")
+        self.assertEqual(gh_16.view_pr(p4_pr)["state"], "OPEN")
+        # Retry sync -> finds PR by branch, closes it, cancels P4, and creates P2 that survives next sync!
+        ctl_16.sync()
+        self.assertEqual(gh_16.view_pr(p4_pr)["state"], "CLOSED")
+        self.assertEqual(ctl_16.st.task(p4_tid)["state"], "cancelled")
+        ctl_16.sync()
+        p2_live = [t for t in ctl_16.st.tasks("state='planned'") if t["priority"] == 2 and t["target"] == "definition:ToyA"]
+        self.assertEqual(len(p2_live), 1)
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 

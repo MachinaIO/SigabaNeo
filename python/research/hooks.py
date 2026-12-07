@@ -210,7 +210,8 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
             d["task_id"], d["dispatch_id"], d["created"],
         ))
         if t and t["state"] == "running" and not has_newer:
-            ctl.done(d["task_id"], transcript_path=Path(tp) if tp else None, dispatch_id=d["dispatch_id"])
+            target_ctl = ctl.for_repo(t["repo"]) if t["repo"] != ctl.repo else ctl
+            target_ctl.done(d["task_id"], transcript_path=Path(tp) if tp else None, dispatch_id=d["dispatch_id"])
         else:
             ctl.st.update_dispatch(d["dispatch_id"], state="done", ended=ctl.clock())
         return {}
