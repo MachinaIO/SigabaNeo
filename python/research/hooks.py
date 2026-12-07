@@ -19,9 +19,10 @@ from . import providers as P
 
 SPAWN_TOOLS = {
     "claude": "Agent",
-    "codex": "collaborationspawn_agent",
+    "codex": "spawn_agent",
     "antigravity": "invoke_subagent",
 }
+SPAWN_TOOL_NAMES = {"Agent", "spawn_agent", "collaborationspawn_agent", "invoke_subagent"}
 FOLLOWUP_TOOLS = {
     "SendMessage",
     "collaborationfollowup_task",
@@ -105,7 +106,8 @@ def _detect_provider(payload: dict) -> str:
     if "conversationId" in payload or "rootConversationId" in payload or payload.get("tool") in ("invoke_subagent", "send_message"):
         return "antigravity"
     tn = payload.get("tool_name") or ""
-    if tn.startswith("collaboration") or "CODEX" in str(payload.get("source", "")):
+    if (tn.startswith("collaboration") or tn in ("spawn_agent", "send_input")
+            or "CODEX" in str(payload.get("source", "")) or os.environ.get("CODEX_THREAD_ID")):
         return "codex"
     return "claude"
 
@@ -209,11 +211,15 @@ def _claim_spawning(ctl, provider: str, session_id: str, worker_id: str) -> dict
 
 
 def handle_event(ctl, event: str, payload: dict) -> dict:
-    """Handle one hook event (`PreToolUse`, `SubagentStart`, `SubagentStop`, `Stop`). Fails closed."""
+    """Handle one hook event (`PreToolUse`, `SubagentStart`, `SubagentStop`, `Stop`). Fails closed
+    on `PreToolUse`, and logs errors to stderr without emitting a `PreToolUse` payload on stop events."""
     provider = _detect_provider(payload)
     try:
         return _handle_inner(ctl, provider, event, payload)
     except Exception as e:
+        if event in ("SubagentStop", "Stop", "SubagentStart"):
+            print(f"sigaba hook error ({event}): {e}", file=sys.stderr)
+            return {}
         return _deny(provider, f"sigaba hook internal error (fail-closed): {e}")
 
 
@@ -339,7 +345,7 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
             return _allow(provider)
 
     # H1 & H2: Orchestrator subagent spawn validation & canonical prompt injection.
-    if tool in SPAWN_TOOLS.values():
+    if tool in SPAWN_TOOL_NAMES:
         if provider == "claude":
             role = str(args.get("subagent_type") or "")
             did = str(args.get("description") or "").strip()
@@ -431,7 +437,7 @@ def install_hooks(ctl, provider: str | None = None) -> dict:
         cfg = json.loads(cfg_path.read_text()) if cfg_path.exists() else {}
         hooks = cfg.setdefault("hooks", {})
         for ev in ("PreToolUse", "SubagentStart", "SubagentStop"):
-            entry = {"matcher": "*", "hooks": [{"type": "command", "command": f"{cmd_base} {ev}"}]}
+            entry = {"matcher": ".*", "hooks": [{"type": "command", "command": f"{cmd_base} {ev}"}]}
             lst = [h for h in hooks.get(ev, []) if "sigaba_research.py" not in json.dumps(h)]
             lst.append(entry)
             hooks[ev] = lst
@@ -449,7 +455,7 @@ def install_hooks(ctl, provider: str | None = None) -> dict:
         cfg = json.loads(cfg_path.read_text()) if cfg_path.exists() else {}
         hooks = cfg.setdefault("hooks", {})
         for ev in ("PreToolUse", "SubagentStart", "SubagentStop"):
-            entry = {"matcher": "*", "hooks": [{"type": "command", "command": f"{cmd_base} {ev}"}]}
+            entry = {"matcher": ".*", "hooks": [{"type": "command", "command": f"{cmd_base} {ev}"}]}
             lst = [h for h in hooks.get(ev, []) if "sigaba_research.py" not in json.dumps(h)]
             lst.append(entry)
             hooks[ev] = lst
@@ -467,7 +473,7 @@ def install_hooks(ctl, provider: str | None = None) -> dict:
         cfg = json.loads(cfg_path.read_text()) if cfg_path.exists() else {}
         hooks = cfg.setdefault("hooks", {})
         for ev in ("PreToolUse", "Stop"):
-            entry = {"matcher": "*", "hooks": [{"type": "command", "command": f"{cmd_base} {ev}"}]}
+            entry = {"matcher": ".*", "hooks": [{"type": "command", "command": f"{cmd_base} {ev}"}]}
             lst = [h for h in hooks.get(ev, []) if "sigaba_research.py" not in json.dumps(h)]
             lst.append(entry)
             hooks[ev] = lst
