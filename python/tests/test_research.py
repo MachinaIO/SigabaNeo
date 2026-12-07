@@ -3755,6 +3755,127 @@ class ResearchV2CITest(unittest.TestCase):
             [t for t in ctl_o.st.tasks("goal=? AND state='planned'", prim_fp) if t["target"] == "prop:Open27.c"], []
         )
 
+    def test_r28_regressions_all_seven_findings(self):
+        """Regression tests for all 7 Round 28 findings."""
+        # 1 & 2. `gc()` preserves unpublished worktree files (cleaning only build/verify stages),
+        # and `pr_fetch()` pins snapshots by PR head SHA so revisions never mix!
+        gh1 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl = self._ctl("r28-gc", gh=gh1)
+        ctl.sync()
+        d1 = ctl.next(minutes=30, provider="claude")
+        tid = d1["task"]
+        wt = Path(ctl.st.task(tid)["worktree"])
+        # Dependency PR fetched at rev1, then updated to rev2 -> separate directories, no mixing!
+        gh1.prs[50] = {
+            "number": 50, "url": "https://github.com/org/dag/pull/50", "state": "OPEN",
+            "isDraft": True, "headRefName": "dep", "headRefOid": "1" * 40,
+            "author": {"login": "bob"}, "title": "dep", "body": "", "mergedAt": None, "labels": [],
+        }
+        gh1.files[50] = [{"filename": "dag/Notes/first.md", "sha": "s1"}]
+        gh1.blobs["s1"] = b"---\ntitle: First\n---\n1\n"
+        f1 = ctl.pr_fetch(tid, 50)
+        self.assertEqual(f1["head"], "1" * 40)
+        self.assertTrue((Path(f1["dir"]) / "dag/Notes/first.md").is_file())
+        gh1.prs[50]["headRefOid"] = "2" * 40
+        gh1.files[50] = [{"filename": "dag/Notes/second.md", "sha": "s2"}]
+        gh1.blobs["s2"] = b"---\ntitle: Second\n---\n2\n"
+        f2 = ctl.pr_fetch(tid, 50)
+        self.assertEqual(f2["head"], "2" * 40)
+        self.assertNotEqual(f1["dir"], f2["dir"])
+        self.assertTrue((Path(f2["dir"]) / "dag/Notes/second.md").is_file())
+        self.assertFalse((Path(f2["dir"]) / "dag/Notes/first.md").exists())
+
+        # GC preserves unpublished local-research-notes.txt while removing `.sigaba/verify`!
+        (wt / "local-research-notes.txt").write_text("keep me\n")
+        (wt / ".sigaba" / "verify").mkdir(parents=True, exist_ok=True)
+        (wt / ".sigaba" / "verify" / "tmp.txt").write_text("ephemeral\n")
+        ctl.st.update_task(tid, state="closed", settled=self.now)
+        gc_res = ctl.gc(retention_days=30)
+        self.assertTrue((wt / "local-research-notes.txt").is_file())
+        self.assertFalse((wt / ".sigaba" / "verify").exists())
+        self.assertEqual(gc_res["pruned_tasks"], [])
+
+        # 3. Local ready task whose merged PR is at position 1001 in closed history is still reconciled!
+        gh3 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        for i in range(1, 1005):
+            gh3.prs[i] = {
+                "number": i, "url": f"https://github.com/org/dag/pull/{i}", "state": "CLOSED",
+                "isDraft": False, "headRefName": f"closed-{i}", "headRefOid": None,
+                "author": {"login": "alice"}, "title": "c", "body": "", "mergedAt": None, "labels": [],
+            }
+        ctl3 = self._ctl("r28-closed", gh=gh3)
+        ctl3.sync()
+        d3 = ctl3.next(minutes=30, provider="claude")
+        tid3 = d3["task"]
+        pr3 = ctl3.st.task(tid3)["pr"]
+        ctl3.st.update_task(tid3, state="ready")
+        gh3.prs[pr3]["state"] = "MERGED"
+        gh3.prs[pr3]["isDraft"] = False
+        s3 = ctl3.sync()
+        self.assertEqual(s3["settled"], 1)
+        self.assertEqual(ctl3.st.task(tid3)["state"], "merged")
+
+        # 4 & 5. `_pending_goals` paginates past 1,000 open fillers, AND `propose` rejects
+        # nonexistent targets on pending goals!
+        gh4 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        for i in range(1, 1005):
+            gh4.prs[i] = {
+                "number": i, "url": f"https://github.com/org/dag/pull/{i}", "state": "OPEN",
+                "isDraft": False, "headRefName": f"open-{i}", "headRefOid": None,
+                "author": {"login": "alice"}, "title": "f", "body": "", "mergedAt": None, "labels": [],
+            }
+        ctl4 = self._ctl("r28-pend", gh=gh4)
+        ctl4.sync()
+        parent_fp = ctl4._main_goals()[0]["fingerprint"]
+        child_g = {
+            "schema": "sigaba.goal.v2", "kind": "primitive", "title": "Pending Child",
+            "roots": [], "definitions": ["definition:Prim"],
+            "objective": {"kind": "minimize_cost", "threshold": 10},
+            "policy": {"forbidden_routes": [], "intent": ""}, "parent": parent_fp,
+        }
+        cgp, cgt = R.goal_note(child_g)
+        cg_fp = R.goal_fingerprint(child_g)
+        gh4.prs[1005] = {
+            "number": 1005, "url": "https://github.com/org/dag/pull/1005", "state": "OPEN",
+            "isDraft": False, "headRefName": "admin-goal", "headRefOid": None,
+            "author": {"login": "alice"}, "title": "goal", "body": "", "mergedAt": None, "labels": [],
+        }
+        gh4.files[1005] = [{"filename": cgp, "sha": "gsha"}]
+        gh4.blobs["gsha"] = cgt.encode("utf-8")
+        pends = ctl4._pending_goals()
+        self.assertTrue(any(g["fingerprint"] == cg_fp for g in pends), pends)
+        with self.assertRaises(C.ProtocolError):
+            ctl4.propose([{
+                "goal": cg_fp, "target": "prop:DoesNotExist", "domain": "design",
+                "title": "Bad", "scope": "Bad",
+            }])
+
+        # 6. Failed proposal batch rolls back atomically (no partial inserts)!
+        ctl4.st.x("DELETE FROM tasks")
+        with self.assertRaises(C.ProtocolError):
+            ctl4.propose([
+                {"goal": parent_fp, "target": "definition:Prim", "domain": "design", "title": "Ok", "scope": "Ok"},
+                {"goal": parent_fp, "target": "definition:ToyA", "domain": "bogus", "title": "Bad", "scope": "Bad"},
+            ])
+        self.assertEqual(ctl4.st.tasks("state='planned'"), [])
+
+        # 7. Drifted propositions are NOT returned by `open_leaves()`!
+        (self.seed / "dag" / "Definitions" / "Def_Drift28.lean").write_text("def Drift28.r : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_Drift28.json").write_text(json.dumps({"name": "Drift28", "title": "D"}))
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "drift28")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        st_d = D.status(D.Dag(self.seed), {"env-1": [
+            {"kind": "definition", "path": "dag/Definitions/Def_Drift28.lean", "name": "Drift28",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "props": {"Drift28.r": "a" * 64},
+             "time": "2026-01-01T00:00:00Z"},
+            {"kind": "definition", "path": "dag/Definitions/Def_Drift28.lean", "name": "Drift28",
+             "env": "env-1", "status": "OK", "id": "2" * 64, "props": {"Drift28.r": "b" * 64},
+             "time": "2026-01-02T00:00:00Z"},
+        ]}, {"id": "env-1", "std": None})
+        self.assertEqual(st_d.props["Drift28.r"]["status"], "Drifted")
+        self.assertEqual(D.open_leaves(st_d, ["Drift28.r"]), [])
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 

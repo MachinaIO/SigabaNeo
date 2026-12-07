@@ -880,7 +880,7 @@ def open_leaves(st: EnvStatus, roots: str | list[str]) -> list[str]:
             continue
         seen.add(t)
         info = st.props.get(t)
-        if info is None or info["status"] in ("Proved", "Disproved"):
+        if info is None or info["status"] != "Open":
             continue
         rs = by_prop.get(t, [])
         if not rs:

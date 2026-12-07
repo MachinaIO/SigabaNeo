@@ -340,20 +340,35 @@ class Controller:
 
     def _pending_goals(self) -> list[dict]:
         out = []
-        for pr in self.gh.list_prs(state="open"):
+        for pr in self.gh.list_prs(state="open", limit=None):
             if R.TASK_BRANCH.fullmatch(pr.get("headRefName") or ""):
                 continue
-            for f in self.gh.pr_files(pr["number"]):
+            pr_files = self.gh.pr_files(pr["number"])
+            added_defs: set[str] = set()
+            added_props: set[str] = set()
+            goal_entries: list[dict] = []
+            for f in pr_files:
                 fn = f.get("filename", "")
-                if fn.startswith("dag/Notes/goal-") and fn.endswith(".md"):
+                if fn.startswith("dag/Definitions/Def_") and fn.endswith(".lean"):
+                    dname = fn.removeprefix("dag/Definitions/Def_").removesuffix(".lean")
+                    added_defs.add(f"definition:{dname}")
+                    try:
+                        dtext = self.gh.blob(f["sha"]).decode("utf-8")
+                        added_props.update(f"prop:{p}" for p in D.extract_prop_decls(dtext))
+                    except Exception:
+                        pass
+                elif fn.startswith("dag/Notes/goal-") and fn.endswith(".md"):
                     try:
                         text = self.gh.blob(f["sha"]).decode("utf-8")
                     except Exception:
                         continue
                     goal = R.one_block(D.front_matter(text)[1], "goal")
                     if goal:
-                        out.append({"fingerprint": R.goal_fingerprint(goal), "pr": pr["number"],
-                                    "url": pr["url"], "goal": goal})
+                        goal_entries.append({"fingerprint": R.goal_fingerprint(goal), "pr": pr["number"],
+                                             "url": pr["url"], "goal": goal})
+            for ge in goal_entries:
+                ge["added_targets"] = added_defs | added_props
+                out.append(ge)
         return out
 
     def goals_list(self) -> dict:
@@ -880,34 +895,40 @@ class Controller:
         settled_count = 0
         requeued_gate: list[str] = []
         for t in self.st.tasks("repo=? AND state IN ('planned','running','ready','blocked')", self.repo):
-            if t["pr"] and t["pr"] in pr_by_num:
-                p = pr_by_num[t["pr"]]
-                if p["state"] == "MERGED":
-                    self.st.update_task(t["task_id"], state="merged", updated=now, settled=now)
-                    settled_count += 1
-                elif p["state"] == "CLOSED":
-                    self.st.update_task(t["task_id"], state="closed", updated=now, settled=now)
-                    settled_count += 1
-                elif p["state"] == "OPEN" and t["state"] == "ready" and not p.get("isDraft"):
-                    gate_reason = self._fresh_gate_rejection(t["pr"], p)
-                    if gate_reason == "gate: author not-accepted":
-                        self.st.update_task(t["task_id"], state="blocked",
-                                            reason=gate_reason, updated=now)
-                    elif gate_reason is not None:
-                        retries = int(t.get("gate_retries") or 0) + 1
-                        if retries <= MAX_GATE_RETRIES:
-                            self.gh.to_draft(t["pr"])
-                            for op in open_task_prs:
-                                if op["pr"] == t["pr"]:
-                                    op["is_draft"] = True
-                            self.st.update_task(t["task_id"], state="planned", gate_retries=retries,
-                                                reason=f"gate retry {retries}/{MAX_GATE_RETRIES}: {gate_reason}",
-                                                updated=now)
-                            requeued_gate.append(t["task_id"])
-                        else:
-                            self.st.update_task(t["task_id"], state="blocked", gate_retries=retries,
-                                                reason=f"gate rejected {retries} times: {gate_reason}",
-                                                updated=now)
+            if not t["pr"]:
+                continue
+            p = pr_by_num.get(t["pr"])
+            if p is None:
+                try:
+                    p = self.gh.view_pr(t["pr"])
+                except (RemoteError, KeyError):
+                    continue
+            if p["state"] == "MERGED":
+                self.st.update_task(t["task_id"], state="merged", updated=now, settled=now)
+                settled_count += 1
+            elif p["state"] == "CLOSED":
+                self.st.update_task(t["task_id"], state="closed", updated=now, settled=now)
+                settled_count += 1
+            elif p["state"] == "OPEN" and t["state"] == "ready" and not p.get("isDraft"):
+                gate_reason = self._fresh_gate_rejection(t["pr"], p)
+                if gate_reason == "gate: author not-accepted":
+                    self.st.update_task(t["task_id"], state="blocked",
+                                        reason=gate_reason, updated=now)
+                elif gate_reason is not None:
+                    retries = int(t.get("gate_retries") or 0) + 1
+                    if retries <= MAX_GATE_RETRIES:
+                        self.gh.to_draft(t["pr"])
+                        for op in open_task_prs:
+                            if op["pr"] == t["pr"]:
+                                op["is_draft"] = True
+                        self.st.update_task(t["task_id"], state="planned", gate_retries=retries,
+                                            reason=f"gate retry {retries}/{MAX_GATE_RETRIES}: {gate_reason}",
+                                            updated=now)
+                        requeued_gate.append(t["task_id"])
+                    else:
+                        self.st.update_task(t["task_id"], state="blocked", gate_retries=retries,
+                                            reason=f"gate rejected {retries} times: {gate_reason}",
+                                            updated=now)
 
         # Active claims on GitHub (non-stale open PRs) keyed by `(goal, target, target_params)`.
         claimed_targets: dict[tuple[str, str, str | None], dict] = {}
@@ -1423,71 +1444,77 @@ class Controller:
             self.update_base()
             self.update_records()
         dag, _, st, h_eff = self._env_and_status()
-        pending_fps = {g["fingerprint"]: g["goal"] for g in self._pending_goals()}
+        pending_by_fp = {g["fingerprint"]: g for g in self._pending_goals()}
         timers = self.st.get(self._meta_key("stall_timers"), {})
         now = self.clock()
         accepted: list[dict] = []
-        for p in proposals:
-            gfp = p.get("goal")
-            if not gfp:
-                raise ProtocolError("proposal missing `goal`")
-            ginfo = self.goal(gfp)
-            goal_obj = ginfo["goal"] if ginfo else pending_fps.get(gfp)
-            if goal_obj is None:
-                raise ProtocolError(f"goal `{gfp}` is neither on main nor in an open PR")
-            target = p.get("target")
-            domain = p.get("domain")
-            if domain not in ("design", "cryptanalysis"):
-                raise ProtocolError(f"invalid domain `{domain}`")
-            if ginfo is not None:
-                # Use only `[p]` (same input as gate R2) so proposals accepted here are self-contained for R2.
+        seen_batch: set[tuple[str, str, str]] = set()
+        with self.st.transaction():
+            for p in proposals:
+                gfp = p.get("goal")
+                if not gfp:
+                    raise ProtocolError("proposal missing `goal`")
+                ginfo = self.goal(gfp)
+                pinfo = None if ginfo else pending_by_fp.get(gfp)
+                goal_obj = ginfo["goal"] if ginfo else (pinfo["goal"] if pinfo else None)
+                if goal_obj is None:
+                    raise ProtocolError(f"goal `{gfp}` is neither on main nor in an open PR")
+                target = p.get("target")
+                domain = p.get("domain")
+                if domain not in ("design", "cryptanalysis"):
+                    raise ProtocolError(f"invalid domain `{domain}`")
+                # Validate target against Cone(G) (for pending goals, also allow targets introduced in that PR).
                 backup_props = D.scope_backup_props(dag, gfp, [p])
                 cone = D.goal_cone(dag, st, goal_obj, h_eff, backup_props=backup_props)
                 valid_targets = set(cone["anchors"]) | {f"prop:{x}" for x in cone["props"]} | set(cone["assumptions"])
+                if pinfo is not None:
+                    valid_targets |= set(pinfo.get("added_targets") or ())
                 if target not in valid_targets:
                     raise ProtocolError(f"target `{target}` is not in Cone(G)")
-            # Reject duplicate planned/running task on the same target.
-            dup = self.st.all(
-                "SELECT task_id FROM tasks WHERE repo=? AND goal=? AND target=? AND "
-                "COALESCE(target_params,'')=? AND state IN ('planned','running')",
-                self.repo, gfp, target, p.get("target_params") or "")
-            if dup:
-                raise ProtocolError(f"a planned or running task already targets `{target}`")
-            tid = R.new_uuid()
-            desc = {
-                "schema": "sigaba.task.v2",
-                "task_id": tid,
-                "goal": gfp,
-                "target": target,
-                "target_params": p.get("target_params"),
-                "target_bound": p.get("target_bound"),
-                "domain": domain,
-                "title": p.get("title", ""),
-                "scope": p.get("scope", ""),
-                "related": p.get("related", []),
-            }
-            if probs := R.validate("task", desc):
-                raise ProtocolError("invalid task proposal: " + "; ".join(probs))
-            self.st.x(
-                "INSERT INTO tasks(task_id,repo,goal,domain,priority,target,target_params,target_bound,"
-                "descriptor,branch,state,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                tid, self.repo, gfp, domain, int(p.get("priority", 3)), target,
-                desc.get("target_params"),
-                str(desc["target_bound"]) if desc.get("target_bound") is not None else None,
-                json.dumps(desc), f"research/{tid}", "planned", now, now)
-            # Explicit orchestrator proposal resets any 12-hour stall timer on that target
-            # (including primitive P4 timers keyed by canonical assumption_id).
-            tp_val = desc.get("target_params")
-            reset_prefixes = [f"{gfp}:{target}:"]
-            if target.startswith("definition:"):
-                dpath = f"dag/Definitions/Def_{target.removeprefix('definition:')}.lean"
-                for aid in st.declared_assumptions.get(dpath, []):
-                    reset_prefixes.append(f"{gfp}:{aid}:{tp_val}:" if tp_val else f"{gfp}:{aid}:")
-            for k in list(timers):
-                if any(k.startswith(pref) for pref in reset_prefixes):
-                    timers[k]["since"] = now
-            accepted.append(desc)
-        self.st.put(self._meta_key("stall_timers"), timers)
+                # Reject duplicate planned/running task on the same target (including within this batch).
+                tkey = (gfp, target, p.get("target_params") or "")
+                dup = self.st.all(
+                    "SELECT task_id FROM tasks WHERE repo=? AND goal=? AND target=? AND "
+                    "COALESCE(target_params,'')=? AND state IN ('planned','running')",
+                    self.repo, gfp, target, p.get("target_params") or "")
+                if dup or tkey in seen_batch:
+                    raise ProtocolError(f"a planned or running task already targets `{target}`")
+                seen_batch.add(tkey)
+                tid = R.new_uuid()
+                desc = {
+                    "schema": "sigaba.task.v2",
+                    "task_id": tid,
+                    "goal": gfp,
+                    "target": target,
+                    "target_params": p.get("target_params"),
+                    "target_bound": p.get("target_bound"),
+                    "domain": domain,
+                    "title": p.get("title", ""),
+                    "scope": p.get("scope", ""),
+                    "related": p.get("related", []),
+                }
+                if probs := R.validate("task", desc):
+                    raise ProtocolError("invalid task proposal: " + "; ".join(probs))
+                self.st.x(
+                    "INSERT INTO tasks(task_id,repo,goal,domain,priority,target,target_params,target_bound,"
+                    "descriptor,branch,state,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    tid, self.repo, gfp, domain, int(p.get("priority", 3)), target,
+                    desc.get("target_params"),
+                    str(desc["target_bound"]) if desc.get("target_bound") is not None else None,
+                    json.dumps(desc), f"research/{tid}", "planned", now, now)
+                # Explicit orchestrator proposal resets any 12-hour stall timer on that target
+                # (including primitive P4 timers keyed by canonical assumption_id).
+                tp_val = desc.get("target_params")
+                reset_prefixes = [f"{gfp}:{target}:"]
+                if target.startswith("definition:"):
+                    dpath = f"dag/Definitions/Def_{target.removeprefix('definition:')}.lean"
+                    for aid in st.declared_assumptions.get(dpath, []):
+                        reset_prefixes.append(f"{gfp}:{aid}:{tp_val}:" if tp_val else f"{gfp}:{aid}:")
+                for k in list(timers):
+                    if any(k.startswith(pref) for pref in reset_prefixes):
+                        timers[k]["since"] = now
+                accepted.append(desc)
+            self.st.put(self._meta_key("stall_timers"), timers)
         return {"proposed": [d["task_id"] for d in accepted], "tasks": accepted}
 
     # -- next (dispatch with domain fairness + prefix-cached prompt) -----------------------------
@@ -2069,7 +2096,11 @@ class Controller:
         t = self.st.task(task_id)
         if t is None or not t.get("worktree"):
             raise ProtocolError(f"unknown task or missing worktree: `{task_id}`")
-        dest = Path(t["worktree"]) / INBOX / "deps" / f"pr-{pr_number}"
+        pr = self.gh.view_pr(pr_number)
+        head_oid = pr.get("headRefOid")
+        rev_tag = head_oid[:12] if isinstance(head_oid, str) and head_oid else "head"
+        dest = Path(t["worktree"]) / INBOX / "deps" / f"pr-{pr_number}-{rev_tag}"
+        shutil.rmtree(dest, ignore_errors=True)
         dest.mkdir(parents=True, exist_ok=True)
         fetched = []
         for f in self.gh.pr_files(pr_number):
@@ -2080,27 +2111,30 @@ class Controller:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(self.gh.blob(f["sha"]))
             fetched.append(fn)
-        return {"pr": pr_number, "dir": str(dest), "files": fetched}
+        return {"pr": pr_number, "head": head_oid, "dir": str(dest), "files": fetched}
 
     def gc(self, dry_run: bool = False, retention_days: float = 1.0) -> dict:
         now = self.clock()
         cutoff = now - retention_days * 86400
         settled = self.st.tasks("repo=? AND state IN ('merged','closed','cancelled')", self.repo)
-        removed_wt: list[str] = []
+        cleaned_stages: list[str] = []
         pruned_rows: list[str] = []
         for t in settled:
             wt = Path(t["worktree"]) if t.get("worktree") else None
             if wt and wt.exists():
-                if not dry_run:
-                    Git(self.clone)("worktree", "remove", "--force", str(wt), check=False)
-                    shutil.rmtree(wt, ignore_errors=True)
-                removed_wt.append(str(wt))
+                # Preserve source worktree & any unpublished local files; remove only ephemeral
+                # build and verification stage directories (§9).
+                for stage in (wt / INBOX / "verify", wt / INBOX / "done-verify", wt / ".lake"):
+                    if stage.exists():
+                        if not dry_run:
+                            shutil.rmtree(stage, ignore_errors=True)
+                        cleaned_stages.append(str(stage))
             if t.get("settled") and float(t["settled"]) < cutoff:
                 if not dry_run:
                     self.st.x("DELETE FROM dispatches WHERE task_id=?", t["task_id"])
                     self.st.x("DELETE FROM tasks WHERE task_id=?", t["task_id"])
                 pruned_rows.append(t["task_id"])
-        return {"dry_run": dry_run, "removed_worktrees": removed_wt, "pruned_tasks": pruned_rows}
+        return {"dry_run": dry_run, "cleaned_stages": cleaned_stages, "pruned_tasks": pruned_rows}
 
 
 PLUGIN_INSTALL = """**Installed as a plugin.** The controller and the Lean core live in `~/.sigaba/`. If
