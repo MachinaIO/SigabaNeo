@@ -664,33 +664,42 @@ class Controller:
         exists for `(goal, target, target_params)`. If only a lower-priority `planned` task exists
         (e.g. P4 when a newly proved family triggers P2), upgrade it in place."""
         existing = self.st.all(
-            "SELECT task_id, priority, state FROM tasks WHERE repo=? AND goal=? AND target=? AND "
+            "SELECT task_id, priority, state, pr FROM tasks WHERE repo=? AND goal=? AND target=? AND "
             "COALESCE(target_params,'')=? AND state IN ('planned','running')",
             self.repo, goal_fp, target, target_params or "")
         if existing:
             if any(r["state"] == "running" or int(r["priority"]) <= priority for r in existing):
                 return None
-            # Upgrade the lower-priority planned task in place (e.g. P4 -> P2).
             up = existing[0]
-            tid = up["task_id"]
-            desc = {
-                "schema": "sigaba.task.v2",
-                "task_id": tid,
-                "goal": goal_fp,
-                "target": target,
-                "target_params": target_params,
-                "target_bound": target_bound,
-                "domain": domain,
-                "title": title[:200],
-                "scope": scope[:4000],
-                "related": related or [],
-            }
-            self.st.update_task(
-                tid, domain=domain, priority=priority,
-                target_bound=str(target_bound) if target_bound is not None else None,
-                descriptor=json.dumps(desc), updated=self.clock(),
-            )
-            return desc
+            if up["pr"] is None:
+                # Never published on GitHub yet -> safe to upgrade in place.
+                tid = up["task_id"]
+                desc = {
+                    "schema": "sigaba.task.v2",
+                    "task_id": tid,
+                    "goal": goal_fp,
+                    "target": target,
+                    "target_params": target_params,
+                    "target_bound": target_bound,
+                    "domain": domain,
+                    "title": title[:200],
+                    "scope": scope[:4000],
+                    "related": related or [],
+                }
+                self.st.update_task(
+                    tid, domain=domain, priority=priority,
+                    target_bound=str(target_bound) if target_bound is not None else None,
+                    descriptor=json.dumps(desc), updated=self.clock(),
+                )
+                return desc
+            # Already has an immutable PR descriptor on GitHub -> cancel old task and issue a new
+            # task ID for the upgraded priority.
+            self.st.update_task(up["task_id"], state="cancelled",
+                                reason=f"superseded by higher-priority P{priority} task",
+                                updated=self.clock())
+            related = list(related or []) + [
+                {"task": up["task_id"], "relation": "successor_of", "reason": f"upgraded to P{priority}"}
+            ]
         tid = R.new_uuid()
         desc = {
             "schema": "sigaba.task.v2",
@@ -794,8 +803,8 @@ class Controller:
             active_props = set(cone["props"])
 
             # Superseded P3 leaf cascade: if a prop target is already Proved/Disproved on `main`,
-            # cancel local planned/running tasks, expire dispatches, and close OPEN draft PRs.
-            for t in self.st.tasks("repo=? AND goal=? AND state IN ('planned','running')", self.repo, fp):
+            # cancel local planned/running/blocked tasks, expire dispatches, and close OPEN draft PRs.
+            for t in self.st.tasks("repo=? AND goal=? AND state IN ('planned','running','blocked')", self.repo, fp):
                 tgt = t["target"]
                 if not tgt.startswith("prop:"):
                     continue
@@ -948,8 +957,11 @@ class Controller:
                         if atk_times and max(atk_times) >= fam_ts:
                             continue
                     tgt = adef
-                    if (fp, tgt, p_id) in claimed_targets:
-                        continue
+                    claim = claimed_targets.get((fp, tgt, p_id))
+                    if claim:
+                        local_t = self.st.task(claim["task_id"])
+                        if not (local_t and local_t["state"] == "planned" and int(local_t["priority"]) > 2):
+                            continue
                     if d := self._enqueue_auto(
                         fp, 2, "cryptanalysis", tgt,
                         f"Instantiate {fam['prop']} at active premise",
@@ -1184,7 +1196,9 @@ class Controller:
         # Atomically check `max_parallel`, claim one `planned` task, and reserve a collision-free
         # 64-bit dispatch ID BEFORE doing Git/GitHub I/O so concurrent `next()` calls serialize.
         with self.st.transaction():
-            running = self.st.dispatches("state IN ('pending','spawning','running')")
+            running = self.st.dispatches(
+                "state IN ('pending','spawning','running') AND grace_until >= ?", now
+            )
             max_p = self.max_parallel()
             if len(running) >= max_p:
                 return {"status": "at_capacity", "running": len(running), "max_parallel": max_p}
@@ -1238,15 +1252,20 @@ class Controller:
             if pr_num is None:
                 remote, prefix = self.ensure_push_remote()
                 Git(wt)("push", "-u", remote, branch)
-                body = (
-                    f"{R.task_marker(tid)}\n"
-                    f"{R.lease_marker(lease_iso)}\n\n"
-                    f"Research task `{tid}` (`{desc['domain']}` on `{desc['target']}`).\n\n"
-                    f"{R.render_block('task', desc)}\n"
-                )
-                pr = self.gh.create_pr(f"{prefix}{branch}", f"[{desc['domain']}] {desc['title']}",
-                                       body, draft=True)
-                pr_num, pr_url = pr["number"], pr["url"]
+                existing_pr = self.gh.find_pr(branch)
+                if existing_pr and existing_pr.get("state") == "OPEN":
+                    pr_num, pr_url = existing_pr["number"], existing_pr["url"]
+                    self.gh.comment(pr_num, f"{R.lease_marker(lease_iso)}\nResumed dispatch (deadline {deadline_iso}).")
+                else:
+                    body = (
+                        f"{R.task_marker(tid)}\n"
+                        f"{R.lease_marker(lease_iso)}\n\n"
+                        f"Research task `{tid}` (`{desc['domain']}` on `{desc['target']}`).\n\n"
+                        f"{R.render_block('task', desc)}\n"
+                    )
+                    pr = self.gh.create_pr(f"{prefix}{branch}", f"[{desc['domain']}] {desc['title']}",
+                                           body, draft=True)
+                    pr_num, pr_url = pr["number"], pr["url"]
             else:
                 # Refresh lease marker on resume.
                 self.gh.comment(pr_num, f"{R.lease_marker(lease_iso)}\nResumed dispatch (deadline {deadline_iso}).")

@@ -1926,6 +1926,123 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertEqual(ctl_s.st.task(leaf_tid)["state"], "cancelled")
         self.assertEqual(gh_s.view_pr(leaf_pr)["state"], "CLOSED")
 
+    def test_r14_regressions_foreign_grace_capacity_pr_recovery_blocked_superseded_and_published_upgrade(self):
+        """Regression tests for Round 14 findings."""
+        # 1. Abandoned foreign-repo dispatch past grace does NOT block Repo B's max_parallel=1!
+        shared_home = self.tmp / "shared_r14"
+        gh_a = FakeGitHub("org/dag-a", login="alice", push=True)
+        gh_b = FakeGitHub("org/dag-b", login="alice", push=True)
+        ctl_a = C.Controller(home=shared_home, repo="org/dag-a", gh=gh_a, clock=lambda: self.now,
+                             verifier=lambda b, n, r, o: {"ok": True, "env": "env-1", "items": []},
+                             remote_url=lambda repo: str(self.bare))
+        ctl_b = C.Controller(home=shared_home, repo="org/dag-b", gh=gh_b, clock=lambda: self.now,
+                             verifier=lambda b, n, r, o: {"ok": True, "env": "env-1", "items": []},
+                             remote_url=lambda repo: str(self.bare))
+        ctl_a.st.put("max_parallel", 1)
+        ctl_a.sync()
+        ctl_b.sync()
+        ctl_a.next(minutes=1, provider="claude")
+        self.now += 10 * 60  # past Repo A's grace window, without Repo A syncing again!
+        db = ctl_b.next(minutes=30, provider="claude")
+        self.assertEqual(db["status"], "dispatched")
+
+        # 2. PR created on GitHub before a transient view/network error is recovered via find_pr!
+        gh_rec = FakeGitHub("org/dag", login="alice", push=True)
+        ctl_rec = self._ctl("pr_rec", gh=gh_rec)
+        ctl_rec.sync()
+        orig_create = gh_rec.create_pr
+        failed_once = {"done": False}
+        def create_then_fail(head, title, body, draft):
+            pr = orig_create(head, title, body, draft)
+            if not failed_once["done"]:
+                failed_once["done"] = True
+                raise C.RemoteError("view_pr failed after create")
+            return pr
+        gh_rec.create_pr = create_then_fail
+        with self.assertRaises(C.RemoteError):
+            ctl_rec.next(minutes=30, provider="claude")
+        self.assertEqual(len(gh_rec.prs), 1)
+        # Retry `next()` must reuse PR #1 (NOT create PR #2)!
+        d_ok = ctl_rec.next(minutes=30, provider="claude")
+        self.assertEqual(d_ok["pr"], 1)
+        self.assertEqual(len(gh_rec.prs), 1)
+
+        # 3. Superseded `blocked` P3 leaf task has its OPEN draft PR closed by sync()!
+        # 4. Published unresolved P4 task upgraded to P2 gets a NEW task ID (immutable PR descriptor)!
+        (self.seed / "dag" / "Definitions" / "Def_Sub14.lean").write_text(
+            "import Definitions.Def_Prim\nimport Definitions.Def_ToyA\n"
+            "def Sub14.claim : Prop := True\ndef Sub14.leaf : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_Sub14.json").write_text(json.dumps({"name": "Sub14", "title": "Sub14"}))
+        (self.seed / "dag" / "Definitions" / "Def_Fam14.lean").write_text("def Fam14.f : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_Fam14.json").write_text(json.dumps({"name": "Fam14", "title": "Fam14"}))
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "add Sub14 and Fam14")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        prim_id, a_id, p_id = "9" * 64, "a" * 64, "b" * 64
+        recs_14a = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "declared_assumptions": [a_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Sub14.lean", "name": "Sub14",
+             "env": "env-1", "status": "OK", "id": "2" * 64,
+             "props": {"Sub14.claim": "3" * 64, "Sub14.leaf": "4" * 64},
+             "claims": [{"prop": "Sub14.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "500", "premises": [{"assumption_id": a_id, "p_id": p_id, "k": "90", "H0": "128"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/Sub14_claim/Sub_1.lean", "name": "Sub14.claim",
+             "env": "env-1", "status": "SKETCH_ACCEPTED", "prop": "Sub14.claim", "proof_type": "prove",
+             "uses": ["Sub14.leaf"]},
+        ]
+        _push_records(self.bare, self.tmp, recs_14a, "r14a")
+        gh_14 = FakeGitHub("org/dag", login="alice", push=True)
+        ctl_14 = self._ctl("r14", gh=gh_14)
+        ctl_14.st.put("max_parallel", 3)
+        ctl_14.sync()
+        # Dispatch both P3 (Sub14.leaf) and P4 (definition:ToyA, p_id).
+        d_l = ctl_14.next(minutes=30, provider="claude")
+        d_p4 = ctl_14.next(minutes=30, provider="claude")
+        leaf_tid = next(x["task"] for x in (d_l, d_p4) if ctl_14.st.task(x["task"])["target"] == "prop:Sub14.leaf")
+        p4_tid = next(x["task"] for x in (d_l, d_p4) if ctl_14.st.task(x["task"])["target"] == "definition:ToyA")
+        leaf_pr = ctl_14.st.task(leaf_tid)["pr"]
+        # Mark leaf task `blocked` and P4 task `unresolved` (returns to `planned` WITH `pr` set!).
+        wt_l = Path(ctl_14.st.task(leaf_tid)["worktree"])
+        (wt_l / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "blocked", "summary": "Blocked.", "established": [], "attempted": ["a"],
+            "blockers": ["stuck"], "follow_ups": [], "files": [], "falsification": "skipped",
+        }))
+        ctl_14.done(leaf_tid)
+        wt_p4 = Path(ctl_14.st.task(p4_tid)["worktree"])
+        (wt_p4 / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "unresolved", "summary": "Unresolved.", "established": [], "attempted": ["a"],
+            "blockers": ["x"], "follow_ups": [], "files": [], "falsification": "skipped",
+        }))
+        ctl_14.done(p4_tid)
+        p4_orig_desc = ctl_14.st.task(p4_tid)["descriptor"]
+
+        # Now Sub14.leaf becomes Proved AND Fam14 is proved!
+        recs_14b = recs_14a + [
+            {"kind": "solution", "path": "dag/Solutions/Sub14_leaf/Sub_1.lean", "name": "Sub14.leaf",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Sub14.leaf", "proof_type": "prove", "uses": []},
+            {"kind": "definition", "path": "dag/Definitions/Def_Fam14.lean", "name": "Fam14",
+             "env": "env-1", "status": "OK", "id": "5" * 64, "props": {"Fam14.f": "6" * 64},
+             "claims": [{"prop": "Fam14.f", "claim_kind": "attack_family", "assumption_id": a_id}]},
+            {"kind": "solution", "path": "dag/Solutions/Fam14_f/Sub_1.lean", "name": "Fam14.f",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Fam14.f", "proof_type": "prove",
+             "uses": [], "time": "2026-12-07T00:00:00Z"},
+        ]
+        _push_records(self.bare, self.tmp, recs_14b, "r14b")
+        ctl_14.sync()
+        # Blocked leaf draft PR is now CLOSED & task cancelled!
+        self.assertEqual(ctl_14.st.task(leaf_tid)["state"], "cancelled")
+        self.assertEqual(gh_14.view_pr(leaf_pr)["state"], "CLOSED")
+        # Old published P4 task is cancelled with its original descriptor UNMODIFIED, and a NEW P2 task exists!
+        self.assertEqual(ctl_14.st.task(p4_tid)["state"], "cancelled")
+        self.assertEqual(ctl_14.st.task(p4_tid)["descriptor"], p4_orig_desc)
+        p2_new = [t for t in ctl_14.st.tasks("state='planned'") if t["priority"] == 2 and t["target"] == "definition:ToyA"]
+        self.assertEqual(len(p2_new), 1)
+        self.assertNotEqual(p2_new[0]["task_id"], p4_tid)
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 
