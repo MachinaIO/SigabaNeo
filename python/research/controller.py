@@ -1350,10 +1350,14 @@ class Controller:
         if not (wt / "dag").is_dir():
             raise ProtocolError(f"no dag/ directory in {wt}")
         gw = Git(wt)
-        base_ref = "origin/main" if gw("rev-parse", "--verify", "origin/main", check=False) else "HEAD"
+        if gw("rev-parse", "--verify", "origin/main", check=False):
+            mb = gw("merge-base", "origin/main", "HEAD", check=False).strip()
+            base_ref = mb or "origin/main"
+        else:
+            base_ref = "HEAD"
         status_map = {"A": "added", "M": "modified", "D": "removed"}
         file_status: dict[str, str] = {}
-        for line in gw("diff", "--name-status", base_ref, "--", "dag/").splitlines():
+        for line in gw("diff", "--no-renames", "--name-status", base_ref, "--", "dag/").splitlines():
             if not line.strip():
                 continue
             parts = line.split("\t")

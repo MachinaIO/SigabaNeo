@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -34,7 +35,7 @@ WORKER_FORBIDDEN_CMD = re.compile(
     r"\b(git\s+(commit|push|checkout|reset|rebase|merge|branch|tag)|gh\s+)"
 )
 SIGABA_CMD_RE = re.compile(r"(?:^|[;&|(\s])(?:\S*/)?(?:sigaba|sigaba_research\.py)(?=\s|$)")
-SIGABA_MUTATING_SUBCMD = re.compile(r"\b(sync|next|done|propose|stop|pause|goal|hooks|gc|pr-fetch)\b")
+_CMD_RUNNERS = {"env", "exec", "command", "nice", "nohup", "time", "timeout"}
 ORCH_FORBIDDEN_CMD = re.compile(
     r"(git\s+push\b.*research/|"
     r"gh\s+pr\s+(create|ready|merge|edit)\b|"
@@ -46,6 +47,51 @@ PATCH_PATH_RE = re.compile(
 )
 SHELL_WRITE_RE = re.compile(r"(?:>>?|\b(?:tee|cp|mv|rm|touch|mkdir|chmod|ln|dd)\b|sed\s+-i)")
 ABS_PATH_RE = re.compile(r"(?:^|[\s'\"=>:])(/(?:[^\s'\"<>|;&)]+))")
+
+
+def _has_forbidden_sigaba_cmd(cmd: str) -> bool:
+    """Return True if cmd invokes sigaba/sigaba_research.py with any subcommand other than worker-verify."""
+    for seg in re.split(r"[;&|\n()`]+", cmd):
+        seg = seg.strip()
+        if not seg:
+            continue
+        try:
+            toks = shlex.split(seg)
+        except ValueError:
+            toks = seg.split()
+        if not toks:
+            continue
+        for tok in toks:
+            if (" " in tok or "\t" in tok or "\n" in tok) and SIGABA_CMD_RE.search(tok):
+                if _has_forbidden_sigaba_cmd(tok):
+                    return True
+        head = os.path.basename(toks[0])
+        can_invoke = (
+            head in ("sigaba", "sigaba_research.py")
+            or head.startswith("python")
+            or head in _CMD_RUNNERS
+            or "=" in toks[0]
+        )
+        if not can_invoke:
+            continue
+        for idx, tok in enumerate(toks):
+            if os.path.basename(tok) in ("sigaba", "sigaba_research.py"):
+                subcmd = None
+                j = idx + 1
+                while j < len(toks):
+                    arg = toks[j]
+                    if arg in ("--home", "--repo"):
+                        j += 2
+                        continue
+                    if arg.startswith("-"):
+                        j += 1
+                        continue
+                    subcmd = arg
+                    break
+                if subcmd != "worker-verify":
+                    return True
+                break
+    return False
 
 
 def _detect_provider(payload: dict) -> str:
@@ -253,10 +299,7 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
                     return _deny(provider, f"worker may only write inside {wt} or {scratch}")
             if tool in SHELL_TOOLS:
                 cmd = str(args.get("command") or args.get("CommandLine") or args.get("cmd") or "")
-                bad_sigaba = bool(SIGABA_CMD_RE.search(cmd)) and (
-                    not re.search(r"\bworker-verify\b", cmd) or bool(SIGABA_MUTATING_SUBCMD.search(cmd))
-                )
-                if WORKER_FORBIDDEN_CMD.search(cmd) or bad_sigaba or ".sigaba/state" in cmd:
+                if WORKER_FORBIDDEN_CMD.search(cmd) or _has_forbidden_sigaba_cmd(cmd) or ".sigaba/state" in cmd:
                     return _deny(provider, "worker may not run git writes, gh, or controller commands other than worker-verify")
                 cwd_arg = args.get("cwd") or args.get("workdir")
                 if cwd_arg and not _path_within(_resolve_path(str(cwd_arg), wt), [wt, scratch]):

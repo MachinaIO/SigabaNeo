@@ -143,6 +143,7 @@ jobs:
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
           echo "draft=$draft" >> "$GITHUB_OUTPUT"
       - name: Check out the records (for R2/R5 prop refs)
+        id: records_checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         continue-on-error: true
         with:
@@ -156,10 +157,11 @@ jobs:
           PERMISSION: ${{ steps.perm.outputs.permission }}
           BRANCH: ${{ steps.prmeta.outputs.branch }}
           IS_DRAFT: ${{ steps.prmeta.outputs.draft }}
+          RECORDS_OK: ${{ steps.records_checkout.outcome }}
         run: |
           extra=""
           [ "$IS_DRAFT" = "true" ] && extra="--draft"
-          [ -d records ] && extra="$extra --records records"
+          [ "$RECORDS_OK" = "success" ] && [ -d records ] && extra="$extra --records records"
           python3 core/python/dag_tools.py precheck --dag base --fetched fetched --author "$AUTHOR" \
             --permission "$PERMISSION" --branch "$BRANCH" --first-commit-msg-file fetched/first_commit.txt \
             $extra --out fetched/precheck.json
@@ -259,6 +261,7 @@ jobs:
           path: base
           persist-credentials: false
       - name: Check out the records (for R2/R3 gate checks; optional on fresh DAG admin bootstrap)
+        id: records_checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         continue-on-error: true
         with:
@@ -272,11 +275,12 @@ jobs:
           EVENT: ${{ github.event_name }}
           ENV_ID: ${{ needs.precheck.outputs.env_id }}
           REVISION: ${{ needs.precheck.outputs.revision }}
+          RECORDS_OK: ${{ steps.records_checkout.outcome }}
         run: |
           mkdir -p fetched result
           [ -f fetched/precheck.json ] || echo '{"ok": false, "accepted": true, "automerge": false, "problems": ["the precheck did not finish"], "added": []}' > fetched/precheck.json
           RECORDS_ARGS=()
-          [ -d records ] && RECORDS_ARGS=(--records records)
+          [ "$RECORDS_OK" = "success" ] && [ -d records ] && RECORDS_ARGS=(--records records)
           python3 core/python/dag_tools.py decide --precheck fetched/precheck.json \
             --result result/result.json --dag base "${RECORDS_ARGS[@]}" --exit-code result/exit --env "$ENV_ID" \
             --revision "$REVISION" --author "$AUTHOR" --event "$EVENT" --out decision.json || true

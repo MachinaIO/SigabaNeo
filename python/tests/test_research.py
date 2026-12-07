@@ -2427,6 +2427,58 @@ class ResearchV2CITest(unittest.TestCase):
         ctl.done(tid)
         self.assertEqual(seen_base_heads, [new_main_sha])
 
+    def test_r20_regressions_merge_base_verify_home_sync_hook_and_gate_records(self):
+        """Regression tests for Round 20 findings."""
+        ctl = self._ctl("r20")
+        ctl.sync()
+        d1 = ctl.next(minutes=30, provider="claude")
+        tid = d1["task"]
+        wt = Path(ctl.st.task(tid)["worktree"])
+
+        # 1. H4 hook allows worker-verify with `home-sync` / `done` / `sigaba` in paths,
+        # while denying actual non-worker-verify controller subcommands (including chained/subshell).
+        H.handle_event(ctl, "PreToolUse", {
+            "session_id": "s20", "tool_name": "Agent",
+            "tool_input": {"subagent_type": "sigaba-worker", "description": d1["dispatch"], "prompt": "go"},
+        })
+        H.handle_event(ctl, "SubagentStart", {"session_id": "s20", "agent_id": "w20"})
+        for ok_cmd in (
+            f"python3 /core/python/sigaba_research.py --home /tmp/home-sync/.sigaba --repo org/dag worker-verify --dir {wt}",
+            f"sigaba --home /tmp/done/sigaba worker-verify --dir {wt}",
+            f"SIGABA_HOME=/tmp/home-sync/.sigaba sigaba worker-verify --dir {wt}",
+        ):
+            self.assertEqual(H.handle_event(ctl, "PreToolUse", {
+                "session_id": "s20", "agent_id": "w20", "tool_name": "Bash",
+                "tool_input": {"command": ok_cmd},
+            }), {}, ok_cmd)
+        for bad_cmd in (
+            "sigaba --home /tmp/home-sync/.sigaba sync",
+            f"sigaba worker-verify --dir {wt} && sigaba sync",
+            f'bash -c "sigaba done {tid}"',
+        ):
+            self.assertEqual(H.handle_event(ctl, "PreToolUse", {
+                "session_id": "s20", "agent_id": "w20", "tool_name": "Bash",
+                "tool_input": {"command": bad_cmd},
+            })["hookSpecificOutput"]["permissionDecision"], "deny", bad_cmd)
+
+        # 2. worker_verify uses merge-base(origin/main, HEAD), so upstream-only additions fetched
+        # into origin/main are NOT falsely reported as deletions.
+        (self.seed / "dag" / "Notes" / "upstream-only-r20.md").write_text("---\ntitle: Up20\n---\nUp.\n")
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "upstream r20")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        _git(wt, "fetch", "origin", "main")
+        (wt / "dag" / "Notes" / "worker-r20.md").write_text("---\ntitle: W20\n---\nOk.\n")
+        wv = ctl.worker_verify(wt)
+        self.assertTrue(wv["ok"], wv)
+        self.assertEqual(wv["precheck_problems"], [], wv)
+
+        # 3. gate.yml passes `--records records` only when `records_checkout` succeeded.
+        gate_yml = (REPO / "templates" / "dag" / ".github" / "workflows" / "gate.yml").read_text()
+        self.assertEqual(gate_yml.count("id: records_checkout"), 2)
+        self.assertEqual(gate_yml.count("RECORDS_OK: ${{ steps.records_checkout.outcome }}"), 2)
+        self.assertNotIn("\n          [ -d records ] &&", gate_yml)
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 
