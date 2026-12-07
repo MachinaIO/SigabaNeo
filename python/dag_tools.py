@@ -529,19 +529,20 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
         elif it["kind"] == "solution" and it["status"] in PASSING:
             pr_solutions.append(it)
 
-    # Fixed-point positive-proof closure over base `Proved` props + positive PR solutions,
-    # keeping direct refutations (`proof_type == "disprove"`) separate so a disproof of `H`
-    # never satisfies a positive hypothesis `H -> X`.
+    # Fixed-point positive-proof closure over base `Proved` props + counting base sketches +
+    # positive PR solutions, keeping direct refutations (`proof_type == "disprove"`) separate so
+    # a disproof of `H` never satisfies a positive hypothesis `H -> X`.
+    all_solutions = list(st.solutions.values()) + pr_solutions
     proved_positive: set[str] = {
         p for p, info in st.props.items() if info.get("status") == "Proved"
     }
-    for it in pr_solutions:
-        if it["status"] == "ACCEPTED" and it.get("proof_type") != "disprove" and it.get("prop"):
+    for it in all_solutions:
+        if it.get("status") == "ACCEPTED" and it.get("proof_type") != "disprove" and it.get("prop"):
             proved_positive.add(it["prop"])
     changed = True
     while changed:
         changed = False
-        for it in pr_solutions:
+        for it in all_solutions:
             if it.get("proof_type") == "disprove":
                 continue
             p = it.get("prop")
@@ -554,10 +555,10 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
     directly_refuted: set[str] = {
         p for p, info in st.props.items() if info.get("status") == "Disproved"
     }
-    for it in pr_solutions:
+    for it in all_solutions:
         if it.get("proof_type") == "disprove" and it.get("prop"):
             uses = it.get("uses") or []
-            if it["status"] == "ACCEPTED" or all(u in proved_positive for u in uses):
+            if it.get("status") == "ACCEPTED" or all(u in proved_positive for u in uses):
                 directly_refuted.add(it["prop"])
 
     # R3: every added closed `Prop` must be in Cone(G) after merge, or proved/refuted in PR
@@ -1002,7 +1003,8 @@ def init(d: Path, core_url: str, core_rev: str, image: str, owner: str, env_id: 
     std_release(d, core_rev, core)
     (d / "meta").mkdir(exist_ok=True)
     (d / "meta" / "trusted.json").write_text(json.dumps(
-        {"mode": "allowlist", "accept": [owner], "automerge": [owner]}, indent=1) + "\n")
+        {"mode": "allowlist", "accept": [owner], "automerge": [owner], "maintainers": [owner]},
+        indent=1) + "\n")
     (d / "meta" / "assumptions.json").write_text('{"claims": {}}\n')
     (d / "meta" / "promotions.json").write_text('{"promotions": []}\n')
 

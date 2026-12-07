@@ -119,8 +119,13 @@ def goal_note_problems(path: str, text: str) -> list[str]:
     if probs:
         return probs
     kind = goal["kind"]
-    if kind == "statement" and not goal.get("roots"):
-        probs.append("a `statement` goal must name at least one root proposition in `roots`")
+    if kind == "statement":
+        if not goal.get("roots"):
+            probs.append("a `statement` goal must name at least one root proposition in `roots`")
+        if goal["objective"]["kind"] not in ("prove", "refute", "decide"):
+            probs.append("a `statement` goal must have `objective.kind` in `prove`, `refute`, or `decide`")
+        if goal["objective"].get("threshold") is not None:
+            probs.append("a `statement` goal must have `objective.threshold = null`")
     if kind == "primitive":
         if not goal.get("definitions"):
             probs.append("a `primitive` goal must name its primitive definition in `definitions`")
@@ -206,7 +211,12 @@ _SCHEMAS: dict[str, dict] = {}
 def validate(kind: str, obj) -> list[str]:
     if kind not in _SCHEMAS:
         _SCHEMAS[kind] = D.schema(f"research-{kind}")
-    return D.validate(obj, _SCHEMAS[kind], block_tag(kind))
+    errs = D.validate(obj, _SCHEMAS[kind], block_tag(kind))
+    if kind == "task" and isinstance(obj, dict) and isinstance(obj.get("related"), list):
+        for i, item in enumerate(obj["related"]):
+            if isinstance(item, dict) and not item.get("task") and not item.get("prop"):
+                errs.append(f"{block_tag(kind)}.related[{i}]: must specify `task` or `prop`")
+    return errs
 
 
 # -- markers -------------------------------------------------------------------------------------

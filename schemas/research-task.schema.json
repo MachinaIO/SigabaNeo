@@ -64,7 +64,6 @@
    "items": {
     "type": "object",
     "required": [
-     "task",
      "relation"
     ],
     "additionalProperties": false,
@@ -72,6 +71,11 @@
      "task": {
       "type": "string",
       "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+     },
+     "prop": {
+      "type": "string",
+      "maxLength": 300,
+      "pattern": "prop:[A-Za-z_][A-Za-z0-9_'.]*"
      },
      "relation": {
       "enum": [

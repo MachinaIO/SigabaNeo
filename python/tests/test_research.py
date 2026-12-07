@@ -2295,8 +2295,10 @@ class ResearchV2CITest(unittest.TestCase):
         ctl_b.sync()
         b_p2 = [t for t in ctl_b.st.tasks("state='planned'") if t["priority"] == 2 and t["target"] == "definition:ToyA"]
         self.assertEqual(len(b_p2), 1)
-        self.assertEqual(b_p2[0]["descriptor"]["related"][0]["relation"], "successor_of")
-        self.assertEqual(b_p2[0]["descriptor"]["related"][0]["task"], p2_tid)
+        self.assertTrue(any(
+            r.get("relation") == "successor_of" and r.get("task") == p2_tid
+            for r in b_p2[0]["descriptor"]["related"]
+        ), b_p2[0]["descriptor"]["related"])
 
         # Mark Machine B's P2 ready -> exposed in `status()` and worker `goal_block()`!
         db2 = ctl_b.next(minutes=30, provider="claude")
@@ -3262,6 +3264,180 @@ class ResearchV2CITest(unittest.TestCase):
         )
         self.assertEqual(dec_norec["conclusion"], "failure")
         self.assertIn("prop:Foo is not a verified closed Prop", dec_norec["comment"])
+
+    def test_r25_regressions_all_seven_findings(self):
+        """Regression tests for all 7 Round 25 findings."""
+        import dag_verify as DV
+
+        # 1 & 2. P1 redesign descriptor (with `prop` + `redesigns_after`) validates against schema
+        # AND round-trips through `one_block` / `precheck`; surviving open submission costing 15
+        # does NOT suppress urgent P1 redesign when best proved cost increases from 10 to 20!
+        gh1 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl = self._ctl("r25-p1", gh=gh1)
+        a_id, p_id, q_id = "a" * 64, "b" * 64, "c" * 64
+        for name in ("Sub10", "Sub15", "Sub20", "Atk96"):
+            (self.seed / "dag" / "Definitions" / f"Def_{name}.lean").write_text(f"def {name}.claim : Prop := True\n")
+            (self.seed / "dag" / "Definitions" / f"Def_{name}.json").write_text(json.dumps({"name": name, "title": name}))
+        for name in ("Sub10", "Sub20", "Atk96"):
+            (self.seed / "dag" / "Solutions" / f"{name}_claim").mkdir(parents=True, exist_ok=True)
+            (self.seed / "dag" / "Solutions" / f"{name}_claim" / "Sub_1.lean").write_text(
+                f"theorem solution : {name}.claim := trivial\n"
+            )
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "r25 subs")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        t0 = C.now_iso(self.now)
+        recs = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": ["9" * 64]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "5" * 64, "declared_assumptions": [a_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Sub10.lean", "name": "Sub10",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "props": {"Sub10.claim": "1" * 64},
+             "claims": [{"prop": "Sub10.claim", "claim_kind": "submission", "primitive_id": "9" * 64,
+                         "N": "10", "premises": [{"assumption_id": a_id, "p_id": p_id, "k": "100"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/Sub10_claim/Sub_1.lean", "name": "Sub10.claim",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Sub10.claim", "proof_type": "prove", "uses": [], "time": t0},
+            {"kind": "definition", "path": "dag/Definitions/Def_Sub15.lean", "name": "Sub15",
+             "env": "env-1", "status": "OK", "id": "6" * 64, "props": {"Sub15.claim": "6" * 64},
+             "claims": [{"prop": "Sub15.claim", "claim_kind": "submission", "primitive_id": "9" * 64,
+                         "N": "15", "premises": [{"assumption_id": a_id, "p_id": q_id, "k": "64"}]}]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Sub20.lean", "name": "Sub20",
+             "env": "env-1", "status": "OK", "id": "2" * 64, "props": {"Sub20.claim": "2" * 64},
+             "claims": [{"prop": "Sub20.claim", "claim_kind": "submission", "primitive_id": "9" * 64,
+                         "N": "20", "premises": [{"assumption_id": a_id, "p_id": q_id, "k": "64"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/Sub20_claim/Sub_1.lean", "name": "Sub20.claim",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Sub20.claim", "proof_type": "prove", "uses": [], "time": t0},
+            {"kind": "definition", "path": "dag/Definitions/Def_Atk96.lean", "name": "Atk96",
+             "env": "env-1", "status": "OK", "id": "3" * 64, "props": {"Atk96.claim": "3" * 64},
+             "claims": [{"prop": "Atk96.claim", "claim_kind": "attack",
+                         "assumption_id": a_id, "p_id": p_id, "c": "96"}]},
+            {"kind": "solution", "path": "dag/Solutions/Atk96_claim/Sub_1.lean", "name": "Atk96.claim",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Atk96.claim", "proof_type": "prove", "uses": [], "time": t0},
+        ]
+        _push_records(self.bare, self.tmp, recs)
+        ctl.sync()
+        p1s = [t for t in ctl.st.tasks("state='planned'") if t["priority"] == 1]
+        self.assertEqual(len(p1s), 1)
+        desc = p1s[0]["descriptor"]
+        self.assertEqual(R.validate("task", desc), [])
+        msg = f"Start task\n\n{R.render_block('task', desc)}\n"
+        self.assertEqual(R.one_block(msg, "task"), desc)
+        # Round-trip descriptor through precheck R1!
+        ndir = self.tmp / "r25-r1-rt"
+        (ndir / "dag" / "Notes").mkdir(parents=True)
+        (ndir / "dag" / "Notes" / "rt.md").write_text("---\ntitle: RT\n---\nOk.\n")
+        pre_rt = DT.precheck(D.Dag(self.seed), [
+            {"filename": "dag/Notes/rt.md", "status": "added", "type": "blob", "mode": "100644", "size": 24},
+        ], ndir, "bob", branch=f"research/{desc['task_id']}", first_commit_msg=msg, pr_ready=False)
+        self.assertTrue(pre_rt["ok"], pre_rt["problems"])
+        self.assertEqual(pre_rt["descriptor"], desc)
+
+        # 3. `trusted.schema.json` allows `maintainers`, and `init()` populates it!
+        trusted_schema = D.schema("trusted")
+        self.assertEqual(D.validate(
+            {"mode": "allowlist", "accept": ["alice"], "automerge": ["alice"], "maintainers": ["alice"]},
+            trusted_schema,
+        ), [])
+        init_dir = self.tmp / "r25-init"
+        DT.init(init_dir, "https://github.com/o/c", "deadbeef", "img@sha256:" + "0" * 64, "alice", "env-1",
+                core=REPO, repo="alice/dag")
+        trusted_init = json.loads((init_dir / "meta" / "trusted.json").read_text())
+        self.assertEqual(trusted_init["maintainers"], ["alice"])
+        self.assertEqual(D.validate(trusted_init, trusted_schema), [])
+
+        # 4. `assign_owners` marks duplicate proposition NAME across two modules as DUPLICATE even
+        # when their body hashes differ!
+        res_dup = [
+            {"kind": "definition", "path": "dag/Definitions/Def_A.lean", "status": "OK",
+             "id": "1" * 64, "props": {"SharedTarget": "a" * 64}},
+            {"kind": "definition", "path": "dag/Definitions/Def_B.lean", "status": "OK",
+             "id": "2" * 64, "props": {"SharedTarget": "b" * 64}},
+        ]
+        DV.assign_owners(res_dup, {}, {}, {}, {}, False, {}, {})
+        self.assertEqual(res_dup[0]["status"], "OK")
+        self.assertEqual(res_dup[1]["status"], "DUPLICATE")
+        self.assertEqual(res_dup[1]["duplicate_of"], "dag/Definitions/Def_A.lean")
+
+        # 5. R3 positive closure includes counting base sketches (`H -> A` on main, PR proves `H`
+        # and sketches `A -> X`)!
+        (self.seed / "dag" / "Definitions" / "Def_BaseHA.lean").write_text(
+            "def BaseHA.H : Prop := True\ndef BaseHA.A : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_BaseHA.json").write_text(json.dumps({"name": "BaseHA", "title": "HA"}))
+        (self.seed / "dag" / "Solutions" / "BaseHA_A").mkdir(parents=True, exist_ok=True)
+        (self.seed / "dag" / "Solutions" / "BaseHA_A" / "Sub_1.lean").write_text("theorem solution : BaseHA.H → BaseHA.A := id\n")
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "base sketch")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        recs_r5 = list(recs) + [
+            {"kind": "definition", "path": "dag/Definitions/Def_BaseHA.lean", "name": "BaseHA",
+             "env": "env-1", "status": "OK", "id": "7" * 64,
+             "props": {"BaseHA.H": "7" * 64, "BaseHA.A": "8" * 64}},
+            {"kind": "solution", "path": "dag/Solutions/BaseHA_A/Sub_1.lean", "name": "BaseHA.A",
+             "env": "env-1", "status": "SKETCH_ACCEPTED", "prop": "BaseHA.A", "proof_type": "prove",
+             "uses": ["BaseHA.H"]},
+        ]
+        prim_fp = ctl._main_goals()[0]["fingerprint"]
+        desc_p = {"schema": "sigaba.task.v2", "task_id": R.new_uuid(), "goal": prim_fp,
+                  "target": "definition:Prim", "domain": "design", "title": "t", "scope": "s", "related": []}
+        probs_r5 = DT.gate_research_problems(D.Dag(self.seed), {"env-1": recs_r5}, {"id": "env-1", "std": None}, desc_p, {
+            "ok": True, "env": "env-1", "items": [
+                {"path": "dag/Definitions/Def_NewX.lean", "kind": "definition", "status": "OK",
+                 "props": {"NewX.X": "e" * 64}, "referenced_in_module": []},
+                {"path": "dag/Solutions/BaseHA_H/Sub_1.lean", "kind": "solution", "status": "ACCEPTED",
+                 "prop": "BaseHA.H", "proof_type": "prove", "uses": []},
+                {"path": "dag/Solutions/NewX_X/Sub_1.lean", "kind": "solution", "status": "SKETCH_ACCEPTED",
+                 "prop": "NewX.X", "proof_type": "prove", "uses": ["BaseHA.A"]},
+            ],
+        })
+        self.assertEqual(probs_r5, [])
+
+        # 6. P2 tracks per-family completion (an independent direct attack on `(a_id, q_id)` does NOT
+        # drop P2 for `Fam25.f`) AND emits `instantiates_attack` relation!
+        for name in ("Fam25", "IndepAtk"):
+            (self.seed / "dag" / "Definitions" / f"Def_{name}.lean").write_text(f"def {name}.f : Prop := True\n")
+            (self.seed / "dag" / "Definitions" / f"Def_{name}.json").write_text(json.dumps({"name": name, "title": name}))
+            (self.seed / "dag" / "Solutions" / f"{name}_f").mkdir(parents=True, exist_ok=True)
+            (self.seed / "dag" / "Solutions" / f"{name}_f" / "Sub_1.lean").write_text(f"theorem solution : {name}.f := trivial\n")
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "fam25 and indep")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        t1 = C.now_iso(self.now + 60)
+        recs_p2 = list(recs) + [
+            {"kind": "definition", "path": "dag/Definitions/Def_Fam25.lean", "name": "Fam25",
+             "env": "env-1", "status": "OK", "id": "a" * 64, "props": {"Fam25.f": "a" * 64},
+             "claims": [{"prop": "Fam25.f", "claim_kind": "attack_family", "assumption_id": a_id}]},
+            {"kind": "solution", "path": "dag/Solutions/Fam25_f/Sub_1.lean", "name": "Fam25.f",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Fam25.f", "proof_type": "prove", "uses": [], "time": t0},
+            {"kind": "definition", "path": "dag/Definitions/Def_IndepAtk.lean", "name": "IndepAtk",
+             "env": "env-1", "status": "OK", "id": "b" * 64, "props": {"IndepAtk.f": "b" * 64},
+             "claims": [{"prop": "IndepAtk.f", "claim_kind": "attack",
+                         "assumption_id": a_id, "p_id": q_id, "c": "100"}]},
+            {"kind": "solution", "path": "dag/Solutions/IndepAtk_f/Sub_1.lean", "name": "IndepAtk.f",
+             "env": "env-1", "status": "ACCEPTED", "prop": "IndepAtk.f", "proof_type": "prove", "uses": [], "time": t1},
+        ]
+        _push_records(self.bare, self.tmp, recs_p2)
+        ctl.sync()
+        p2s = [t for t in ctl.st.tasks("state='planned'") if t["priority"] == 2 and t["target_params"] == q_id]
+        self.assertEqual(len(p2s), 1)
+        p2_desc = p2s[0]["descriptor"]
+        self.assertEqual(R.validate("task", p2_desc), [])
+        self.assertTrue(any(
+            r.get("relation") == "instantiates_attack" and r.get("prop") == "prop:Fam25.f"
+            for r in p2_desc["related"]
+        ), p2_desc["related"])
+
+        # 7. Statement goal rejects non-statement objective (`lower_strength` / non-null threshold)!
+        bad_stmt = {
+            "schema": "sigaba.goal.v2", "kind": "statement", "title": "Bad obj",
+            "roots": ["prop:BaseHA.H"], "definitions": [],
+            "objective": {"kind": "lower_strength", "threshold": 5},
+            "policy": {"forbidden_routes": [], "intent": ""}, "parent": None,
+        }
+        probs_obj = R.goal_note_problems(*R.goal_note(bad_stmt))
+        self.assertTrue(any("objective.kind" in p for p in probs_obj), probs_obj)
+        self.assertTrue(any("threshold" in p for p in probs_obj), probs_obj)
 
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])

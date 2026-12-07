@@ -499,7 +499,9 @@ The gate keeps every v1.3 check for the node kinds of section 2, and adds:
 
 - **R1 Kinds of PR.** A PR that adds files under `dag/` is either a task PR (branch
   `research/<uuid>`, a valid descriptor in its first commit) or an administrative PR (opened by a
-  maintainer listed in `meta/trusted.json`). Anything else fails.
+  maintainer listed in `meta/trusted.json`'s `maintainers` array; `dag_tools.py init` initializes
+  `maintainers` with the repository owner, and existing DAGs populate `maintainers` in
+  `meta/trusted.json` on `main`). Anything else fails.
 - **R2 Target and bounds.** The descriptor's goal is on `main`; its target is in `Cone(G)` on
   `main`. In addition:
   - every new `submission` statement added by the PR MUST be valid at the current `H_eff` on `main`

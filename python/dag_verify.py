@@ -226,12 +226,14 @@ def verify(base: Path, new: Path | None, env_id: str | None, records_dir: Path |
     records = D.read_records(records_dir)
     known_ids: dict[str, str] = {}
     known_prop_ids: dict[str, str] = {}
+    known_prop_names: dict[str, str] = {}
     recorded: set[str] = set()
     for r in records.get(env["id"], []):
         if D.id_record(r):
             known_ids.setdefault(r["id"], r["path"])
             for pname, pid in (r.get("props") or {}).items():
                 known_prop_ids.setdefault(pid, f"{r['path']}::{pname}")
+                known_prop_names.setdefault(pname, r["path"])
             recorded.add(r["path"])
     proved = {n for n, t in D.status(dag, records, env).props.items() if t["status"] == "Proved"}
     manifest = D.std_manifest(core)
@@ -301,6 +303,7 @@ def verify(base: Path, new: Path | None, env_id: str | None, records_dir: Path |
     base_errors: list[str] = []
     scanned_ids: dict[str, list[str]] = {}
     scanned_prop_ids: dict[str, list[str]] = {}
+    scanned_prop_names: dict[str, list[str]] = {}
     for it in topo(items + shadows):
         if it.get("shadow"):
             r = check_item(it, ws, dag, base, proved, known_ids, {}, failed_modules, manifest,
@@ -309,6 +312,7 @@ def verify(base: Path, new: Path | None, env_id: str | None, records_dir: Path |
                 scanned_ids.setdefault(r["id"], []).append(it["path"])
                 for pname, pid in (r.get("props") or {}).items():
                     scanned_prop_ids.setdefault(pid, []).append(f"{it['path']}::{pname}")
+                    scanned_prop_names.setdefault(pname, []).append(it["path"])
                 continue
             failed_modules.add(D.module_of(it["path"]))
             if r["status"] == "ERROR":
@@ -339,7 +343,7 @@ def verify(base: Path, new: Path | None, env_id: str | None, records_dir: Path |
                 r.update(status="ERROR", message="whether it duplicates a node of the base cannot "
                          "be decided:\n" + "\n".join(base_errors[:20]))
     assign_owners(results, known_ids, scanned_ids, known_prop_ids, scanned_prop_ids,
-                  reverify is not None)
+                  reverify is not None, known_prop_names, scanned_prop_names)
     ok = all(r["status"] in ("OK", "ACCEPTED", "SKETCH_ACCEPTED") for r in results)
     out = {"ok": ok and bool(results), "env": env["id"], "fingerprint": D.text_fingerprint(core),
            "std": env.get("std"), "items": results}
@@ -350,16 +354,22 @@ def verify(base: Path, new: Path | None, env_id: str | None, records_dir: Path |
 
 def assign_owners(results: list[dict], known: dict[str, str], scanned: dict[str, list[str]],
                   known_props: dict[str, str], scanned_props: dict[str, list[str]],
-                  reverify: bool) -> None:
-    """Decide which node owns each definition semantic ID and each closed `Prop` body semantic ID;
-    duplicates become DUPLICATE."""
+                  reverify: bool,
+                  known_prop_names: dict[str, str] | None = None,
+                  scanned_prop_names: dict[str, list[str]] | None = None) -> None:
+    """Decide which node owns each definition semantic ID and each closed `Prop` (by both public
+    name and body semantic ID); duplicates become DUPLICATE."""
+    known_prop_names = known_prop_names or {}
+    scanned_prop_names = scanned_prop_names or {}
     checked: dict[str, list[str]] = {}
     checked_props: dict[str, list[str]] = {}
+    checked_prop_names: dict[str, list[str]] = {}
     for r in results:
         if r["kind"] == "definition" and r["status"] == "OK" and r.get("id"):
             checked.setdefault(r["id"], []).append(r["path"])
             for pname, pid in (r.get("props") or {}).items():
                 checked_props.setdefault(pid, []).append(f"{r['path']}::{pname}")
+                checked_prop_names.setdefault(pname, []).append(r["path"])
     for r in results:
         sid = r.get("id")
         if r["kind"] != "definition" or r["status"] != "OK" or not sid:
@@ -374,6 +384,16 @@ def assign_owners(results: list[dict], known: dict[str, str], scanned: dict[str,
                      duplicate_of=owner)
             continue
         for pname, pid in sorted((r.get("props") or {}).items()):
+            nowner = known_prop_names.get(pname)
+            if nowner is None:
+                nbase = scanned_prop_names.get(pname, [])
+                npool = nbase + checked_prop_names[pname] if reverify or not nbase else nbase
+                nowner = min(npool)
+            if nowner != r["path"]:
+                r.update(status="DUPLICATE",
+                         message=f"proposition name `{pname}` is already declared in `{nowner}`",
+                         duplicate_of=nowner)
+                break
             me = f"{r['path']}::{pname}"
             powner = known_props.get(pid)
             if powner is None:

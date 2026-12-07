@@ -537,6 +537,7 @@ class Controller:
             rec = {
                 "pr": pr["number"],
                 "url": pr["url"],
+                "state": pr.get("state"),
                 "task_id": desc["task_id"],
                 "is_draft": bool(pr.get("isDraft")),
                 "active_until": active_until,
@@ -1078,15 +1079,7 @@ class Controller:
                     if s["prop"] in cone["invalidated_roots"] and s["status"] == "Proved"
                     and (cone["best_cost"] is None or (s["N"] is not None and s["N"] < cone["best_cost"]))
                 )
-                has_cheaper_open_p1 = (
-                    cone["best_cost"] is not None and any(
-                        s["status"] == "Open" and s["valid_now"] and s["N"] is not None and s["N"] < cone["best_cost"]
-                        for s in subs_now if s["prop"] in cone["active_roots"]
-                    )
-                )
-                need_p1 = (cone["best_cost"] is None and not has_active_open) or (
-                    bool(inv_cheaper) and not has_cheaper_open_p1
-                )
+                need_p1 = (cone["best_cost"] is None and not has_active_open) or bool(inv_cheaper)
                 if need_p1:
                     rec_key = f"{fp}:{anchor}:p1"
                     rec_val = f"{cone['best_cost'] if cone['best_cost'] is not None else 'inf'}:{','.join(cone['invalidated_roots'])}"
@@ -1133,8 +1126,25 @@ class Controller:
             # P2: Instantiate proved attack_family claims against active premises.
             proved_families = [c for c in st.claims if c.get("claim_kind") == "attack_family"
                                and st.props.get(c["prop"], {}).get("status") == "Proved"]
+            def_node_by_path = {n.path: n for n in dag.by_kind("definition")}
+            merged_p2_done: set[tuple[str, str, str]] = set()
+            for cp in closed_task_prs:
+                if cp.get("state") != "MERGED":
+                    continue
+                cd = cp["descriptor"]
+                if cd.get("goal") != fp or not cd.get("target_params"):
+                    continue
+                for r_item in cd.get("related") or []:
+                    if r_item.get("relation") == "instantiates_attack" and r_item.get("prop"):
+                        merged_p2_done.add((
+                            r_item["prop"].removeprefix("prop:"),
+                            cd["target"],
+                            cd["target_params"],
+                        ))
             for fam in proved_families:
-                fam_ts = st.proved_times.get(fam["prop"])
+                fam_prop = fam["prop"]
+                fam_path = st.props.get(fam_prop, {}).get("path", "")
+                fam_mod = D.module_of(fam_path) if fam_path else ""
                 for prem in cone["active_premises"]:
                     if prem.get("assumption_id") != fam.get("assumption_id"):
                         continue
@@ -1143,35 +1153,45 @@ class Controller:
                     adef = aid_to_def.get(a_id)
                     if not adef:
                         continue
-                    # Skip only if a concrete attack on `(a_id, p_id)` was already proved at or
-                    # after this attack family was proved (a newly proved family is still queued!).
-                    proved_atks = [
-                        c for c in st.claims
-                        if c.get("claim_kind") == "attack"
-                        and c.get("assumption_id") == a_id
-                        and c.get("p_id") == p_id
-                        and st.props.get(c["prop"], {}).get("status") == "Proved"
-                    ]
-                    if proved_atks:
-                        if fam_ts is None:
+                    # Skip only if THIS specific family has already been instantiated at `(a_id, p_id)`
+                    # (either by a proved attack using/importing this family or a merged P2 task for it).
+                    if (fam_prop, adef, p_id) in merged_p2_done:
+                        continue
+                    fam_checked = False
+                    for c in st.claims:
+                        if (c.get("claim_kind") != "attack"
+                                or c.get("assumption_id") != a_id
+                                or c.get("p_id") != p_id
+                                or st.props.get(c["prop"], {}).get("status") != "Proved"):
                             continue
-                        atk_times = [st.proved_times.get(c["prop"]) for c in proved_atks if st.proved_times.get(c["prop"])]
-                        if atk_times and max(atk_times) >= fam_ts:
-                            continue
+                        c_info = st.props.get(c["prop"], {})
+                        c_node = def_node_by_path.get(c_info.get("path", ""))
+                        if fam_mod and c_node and fam_mod in c_node.imports:
+                            fam_checked = True
+                            break
+                        for spath in c_info.get("solutions") or []:
+                            sol = st.solutions.get(spath)
+                            if sol and fam_prop in (sol.get("uses") or []):
+                                fam_checked = True
+                                break
+                        if fam_checked:
+                            break
+                    if fam_checked:
+                        continue
                     tgt = adef
                     claim = claimed_targets.get((fp, tgt, p_id))
                     if claim:
                         local_t = self.st.task(claim["task_id"])
                         if not (local_t and local_t["state"] == "planned" and int(local_t["priority"]) > 2):
                             continue
-                    related_p2 = []
+                    related_p2 = [{"prop": f"prop:{fam_prop}", "relation": "instantiates_attack"}]
                     if (fp, tgt, p_id) in stale_prs_by_target:
                         related_p2.append({"task": stale_prs_by_target[(fp, tgt, p_id)]["task_id"],
                                            "relation": "successor_of", "reason": "stale draft lease expired"})
                     if d := self._enqueue_auto(
                         fp, 2, "cryptanalysis", tgt,
-                        f"Instantiate {fam['prop']} at active premise",
-                        f"Instantiate proved attack family `{fam['prop']}` at parameter `{p_id}` "
+                        f"Instantiate {fam_prop} at active premise",
+                        f"Instantiate proved attack family `{fam_prop}` at parameter `{p_id}` "
                         f"on `{adef}` used by `{prem['submission']}` (needs {prem.get('k')} bits) to prove a concrete Attack.",
                         target_params=p_id,
                         related=related_p2,
