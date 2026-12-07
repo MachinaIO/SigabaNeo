@@ -3439,6 +3439,154 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertTrue(any("objective.kind" in p for p in probs_obj), probs_obj)
         self.assertTrue(any("threshold" in p for p in probs_obj), probs_obj)
 
+    def test_r26_regressions_all_six_findings(self):
+        """Regression tests for all 6 Round 26 findings."""
+        # 1. R3 rejects an open attack_family over a freshly declared unrelated assumption in the PR!
+        dag = D.Dag(self.seed)
+        ctl0 = self._ctl("r26-0")
+        ctl0.sync()
+        prim_fp = ctl0._main_goals()[0]["fingerprint"]
+        desc_p = {"schema": "sigaba.task.v2", "task_id": R.new_uuid(), "goal": prim_fp,
+                  "target": "definition:Prim", "domain": "design", "title": "t", "scope": "s", "related": []}
+        recs_base = {"env-1": [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": ["9" * 64]},
+        ]}
+        probs_uf = DT.gate_research_problems(dag, recs_base, {"id": "env-1", "std": None}, desc_p, {
+            "ok": True, "env": "env-1", "items": [{
+                "path": "dag/Definitions/Def_FreshA.lean", "kind": "definition", "status": "OK",
+                "props": {"FreshA.fam": "e" * 64}, "referenced_in_module": [],
+                "declared_assumptions": ["d" * 64],
+                "claims": [{"prop": "FreshA.fam", "claim_kind": "attack_family", "assumption_id": "d" * 64}],
+            }],
+        })
+        self.assertTrue(any("unrelated" in p or "R3" in p for p in probs_uf), probs_uf)
+
+        # 2 & 3. P2 does NOT confuse a module import with family instantiation, AND invalidation of
+        # its last premise cancels planned P2!
+        gh2 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl = self._ctl("r26-p2", gh=gh2)
+        a_id, q_id = "a" * 64, "c" * 64
+        (self.seed / "dag" / "Definitions" / "Def_Fam26.lean").write_text("def Fam26.f : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_Fam26.json").write_text(json.dumps({"name": "Fam26", "title": "F26"}))
+        (self.seed / "dag" / "Definitions" / "Def_Indep26.lean").write_text(
+            "import Definitions.Def_Fam26\ndef Indep26.a : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_Indep26.json").write_text(json.dumps({"name": "Indep26", "title": "I26"}))
+        (self.seed / "dag" / "Definitions" / "Def_Sub26.lean").write_text("def Sub26.c : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_Sub26.json").write_text(json.dumps({"name": "Sub26", "title": "S26"}))
+        for slug_s, prop_s in (("Fam26_f", "Fam26.f"), ("Indep26_a", "Indep26.a"), ("Sub26_c", "Sub26.c")):
+            (self.seed / "dag" / "Solutions" / slug_s).mkdir(parents=True, exist_ok=True)
+            (self.seed / "dag" / "Solutions" / slug_s / "Sub_1.lean").write_text(f"theorem solution : {prop_s} := trivial\n")
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "r26 p2")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        recs = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": ["9" * 64]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "5" * 64, "declared_assumptions": [a_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Sub26.lean", "name": "Sub26",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "props": {"Sub26.c": "1" * 64},
+             "claims": [{"prop": "Sub26.c", "claim_kind": "submission", "primitive_id": "9" * 64,
+                         "N": "20", "premises": [{"assumption_id": a_id, "p_id": q_id, "k": "64"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/Sub26_c/Sub_1.lean", "name": "Sub26.c",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Sub26.c", "proof_type": "prove", "uses": []},
+            {"kind": "definition", "path": "dag/Definitions/Def_Fam26.lean", "name": "Fam26",
+             "env": "env-1", "status": "OK", "id": "2" * 64, "props": {"Fam26.f": "2" * 64},
+             "claims": [{"prop": "Fam26.f", "claim_kind": "attack_family", "assumption_id": a_id}]},
+            {"kind": "solution", "path": "dag/Solutions/Fam26_f/Sub_1.lean", "name": "Fam26.f",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Fam26.f", "proof_type": "prove", "uses": []},
+            {"kind": "definition", "path": "dag/Definitions/Def_Indep26.lean", "name": "Indep26",
+             "env": "env-1", "status": "OK", "id": "3" * 64, "props": {"Indep26.a": "3" * 64},
+             "claims": [{"prop": "Indep26.a", "claim_kind": "attack",
+                         "assumption_id": a_id, "p_id": q_id, "c": "100"}]},
+            {"kind": "solution", "path": "dag/Solutions/Indep26_a/Sub_1.lean", "name": "Indep26.a",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Indep26.a", "proof_type": "prove", "uses": []},
+        ]
+        _push_records(self.bare, self.tmp, recs)
+        ctl.sync()
+        p2s = [t for t in ctl.st.tasks("state='planned'") if t["priority"] == 2 and t["target_params"] == q_id]
+        self.assertEqual(len(p2s), 1)
+
+        # Invalidate Sub26 with c=32 < 64 -> planned P2 on q_id MUST be cancelled!
+        (self.seed / "dag" / "Definitions" / "Def_Break26.lean").write_text("def Break26.a : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_Break26.json").write_text(json.dumps({"name": "Break26", "title": "B26"}))
+        (self.seed / "dag" / "Solutions" / "Break26_a").mkdir(parents=True, exist_ok=True)
+        (self.seed / "dag" / "Solutions" / "Break26_a" / "Sub_1.lean").write_text("theorem solution : Break26.a := trivial\n")
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "break26")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        recs.extend([
+            {"kind": "definition", "path": "dag/Definitions/Def_Break26.lean", "name": "Break26",
+             "env": "env-1", "status": "OK", "id": "4" * 64, "props": {"Break26.a": "4" * 64},
+             "claims": [{"prop": "Break26.a", "claim_kind": "attack",
+                         "assumption_id": a_id, "p_id": q_id, "c": "32"}]},
+            {"kind": "solution", "path": "dag/Solutions/Break26_a/Sub_1.lean", "name": "Break26.a",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Break26.a", "proof_type": "prove", "uses": []},
+        ])
+        _push_records(self.bare, self.tmp, recs)
+        ctl.sync()
+        self.assertEqual(ctl.st.task(p2s[0]["task_id"])["state"], "cancelled")
+
+        # 4. `_enqueue_auto` caps `related` at 50 items so descriptors always validate!
+        big_rel = [{"prop": f"prop:S{i}.c", "relation": "redesigns_after"} for i in range(55)]
+        d_big = ctl._enqueue_auto(prim_fp, 1, "design", "definition:Prim", "Big", "Scope", related=big_rel)
+        if d_big is not None:
+            self.assertEqual(len(d_big["related"]), 50)
+            self.assertEqual(R.validate("task", d_big), [])
+
+        # 5. >1000 closed PRs do NOT hide an open PR from `sync()`!
+        gh_many = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        for i in range(1, 1005):
+            gh_many.prs[i] = {
+                "number": i, "url": f"https://github.com/org/dag/pull/{i}",
+                "state": "CLOSED", "isDraft": False, "headRefName": f"closed-{i}",
+                "headRefOid": None, "author": {"login": "alice"}, "title": "c",
+                "body": "", "mergedAt": None, "labels": [],
+            }
+        # Open leaf on main + open ready PR #1005 claiming it!
+        (self.seed / "dag" / "Definitions" / "Def_Open26.lean").write_text("def Open26.c : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_Open26.json").write_text(json.dumps({"name": "Open26", "title": "O26"}))
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "open26")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        recs_open = list(recs) + [
+            {"kind": "definition", "path": "dag/Definitions/Def_Open26.lean", "name": "Open26",
+             "env": "env-1", "status": "OK", "id": "8" * 64, "props": {"Open26.c": "8" * 64},
+             "claims": [{"prop": "Open26.c", "claim_kind": "submission", "primitive_id": "9" * 64,
+                         "N": "50", "premises": []}]},
+        ]
+        _push_records(self.bare, self.tmp, recs_open)
+        peer_tid = R.new_uuid()
+        peer_desc = {"schema": "sigaba.task.v2", "task_id": peer_tid, "goal": prim_fp,
+                     "target": "prop:Open26.c", "domain": "design", "title": "Peer", "scope": "s", "related": []}
+        gh_many.prs[1005] = {
+            "number": 1005, "url": "https://github.com/org/dag/pull/1005",
+            "state": "OPEN", "isDraft": False, "headRefName": f"research/{peer_tid}",
+            "headRefOid": None, "author": {"login": "bob"}, "title": "Peer",
+            "body": R.render_block("task", peer_desc), "mergedAt": None, "labels": [],
+        }
+        ctl_many = self._ctl("r26-many", gh=gh_many)
+        ctl_many.sync()
+        self.assertEqual(
+            [t for t in ctl_many.st.tasks("state='planned'") if t["target"] == "prop:Open26.c"], []
+        )
+
+        # 6. `next()` fetches latest `origin/main` before branching a new task worktree!
+        gh_f = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl_f = self._ctl("r26-fresh", gh=gh_f)
+        ctl_f.sync()
+        (self.seed / "dag" / "Notes" / "after-sync-r26.md").write_text("---\ntitle: Fresh26\n---\nFresh.\n")
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "after sync r26")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        latest_sha = _git(self.seed, "rev-parse", "HEAD").strip()
+        dn = ctl_f.next(minutes=30, provider="claude")
+        wtn = Path(ctl_f.st.task(dn["task"])["worktree"])
+        self.assertEqual(_git(wtn, "rev-parse", "HEAD^").strip(), latest_sha)
+        self.assertTrue((wtn / "dag" / "Notes" / "after-sync-r26.md").is_file())
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 

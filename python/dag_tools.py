@@ -469,9 +469,16 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
         if isinstance(adef, str) and adef.startswith("definition:"):
             dpath = f"dag/Definitions/Def_{adef.removeprefix('definition:')}.lean"
             goal_assump_ids.update(st.declared_assumptions.get(dpath, []))
-    for it in result.get("items", []):
-        if it["kind"] == "definition" and it["status"] == "OK":
-            goal_assump_ids.update(it.get("declared_assumptions") or [])
+    # Include assumptions used by valid submissions for this goal's primitive in the same PR
+    # (never arbitrary unrelated assumptions declared in the PR).
+    if goal["kind"] == "primitive" and cone.get("primitive_ids"):
+        for it in result.get("items", []):
+            if it["kind"] == "definition" and it["status"] == "OK":
+                for c in it.get("claims") or []:
+                    if c.get("claim_kind") == "submission" and c.get("primitive_id") in cone["primitive_ids"]:
+                        for prem in c.get("premises") or []:
+                            if prem.get("assumption_id"):
+                                goal_assump_ids.add(prem["assumption_id"])
     for it in result.get("items", []):
         if it["kind"] == "definition" and it["status"] == "OK":
             new_props.update((it.get("props") or {}).keys())

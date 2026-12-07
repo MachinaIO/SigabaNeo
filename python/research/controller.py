@@ -269,7 +269,7 @@ class Controller:
     def ensure_worktree(self, task_id: str, descriptor: dict) -> tuple[Path, str]:
         branch = f"research/{task_id}"
         wt = self.path("worktrees", self.key, task_id)
-        g = self.ensure_clone(fetch=False)
+        g = self.ensure_clone(fetch=not wt.exists())
         if not wt.exists():
             wt.parent.mkdir(parents=True, exist_ok=True)
             if g("rev-parse", "--verify", f"refs/heads/{branch}", check=False).strip():
@@ -737,6 +737,7 @@ class Controller:
         `planned` task has a stale `target_bound`, upgrade/reconcile it in place if never
         committed/published; otherwise close its draft PR and issue a new task ID."""
         want_bound = str(target_bound) if target_bound is not None else None
+        related = list(related or [])[:50]
         existing = self.st.all(
             "SELECT task_id, priority, state, pr, worktree, branch, target_bound FROM tasks "
             "WHERE repo=? AND goal=? AND target=? AND "
@@ -849,7 +850,9 @@ class Controller:
         self.update_base(fetch=True)
         self.update_records()
         dag, env, st, h_eff = self._env_and_status()
-        all_prs = self.gh.list_prs(state="all")
+        open_raw = self.gh.list_prs(state="open")
+        closed_raw = self.gh.list_prs(state="closed")
+        all_prs = list({p["number"]: p for p in (*closed_raw, *open_raw)}.values())
         pr_by_num = {p["number"]: p for p in all_prs}
         open_task_prs, closed_task_prs = self._parse_task_prs(all_prs, now)
         shared_attempts = self._collect_shared_attempts(open_task_prs, closed_task_prs, dag)
@@ -1087,7 +1090,7 @@ class Controller:
                     if not self._update_stall_timer(timers, rec_key, rec_val, now, shared_since=p1_since):
                         rel = [
                             {"prop": f"prop:{p}", "relation": "redesigns_after"}
-                            for p in (inv_cheaper or cone["invalidated_roots"])
+                            for p in (inv_cheaper or cone["invalidated_roots"])[:50]
                         ]
                         if cone["invalidated_roots"]:
                             bound_note = (
@@ -1143,8 +1146,6 @@ class Controller:
                         ))
             for fam in proved_families:
                 fam_prop = fam["prop"]
-                fam_path = st.props.get(fam_prop, {}).get("path", "")
-                fam_mod = D.module_of(fam_path) if fam_path else ""
                 for prem in cone["active_premises"]:
                     if prem.get("assumption_id") != fam.get("assumption_id"):
                         continue
@@ -1154,7 +1155,7 @@ class Controller:
                     if not adef:
                         continue
                     # Skip only if THIS specific family has already been instantiated at `(a_id, p_id)`
-                    # (either by a proved attack using/importing this family or a merged P2 task for it).
+                    # (either by a proved attack whose proof uses this family or a merged P2 task for it).
                     if (fam_prop, adef, p_id) in merged_p2_done:
                         continue
                     fam_checked = False
@@ -1165,10 +1166,6 @@ class Controller:
                                 or st.props.get(c["prop"], {}).get("status") != "Proved"):
                             continue
                         c_info = st.props.get(c["prop"], {})
-                        c_node = def_node_by_path.get(c_info.get("path", ""))
-                        if fam_mod and c_node and fam_mod in c_node.imports:
-                            fam_checked = True
-                            break
                         for spath in c_info.get("solutions") or []:
                             sol = st.solutions.get(spath)
                             if sol and fam_prop in (sol.get("uses") or []):
@@ -1306,10 +1303,10 @@ class Controller:
                         f"(current H_eff={abits if abits is not None else 'H₀'}).",
                         f"{fp}:{a_id}:{p_id}:p4", shared_ts,
                     ))
-                # Cancel/expire obsolete parameter-specific P4 tasks whose premise is no longer
+                # Cancel/expire obsolete parameter-specific P2 and P4 tasks whose premise is no longer
                 # active in Cone(G) (preserving premises still shared by any live submission).
                 for t in self.st.tasks(
-                    "repo=? AND goal=? AND priority=4 AND target_params IS NOT NULL AND state IN ('planned','running')",
+                    "repo=? AND goal=? AND priority IN (2, 4) AND target_params IS NOT NULL AND state IN ('planned','running')",
                     self.repo, fp,
                 ):
                     if (t["target"], t["target_params"]) not in live_p4_params:
