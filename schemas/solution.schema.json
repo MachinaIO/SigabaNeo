@@ -3,12 +3,12 @@
  "title": "A solution node's metadata (dag/Solutions/<slug>/Sub_<id>.json)",
  "type": "object",
  "required": [
-  "theorem",
+  "prop",
   "proof_type"
  ],
  "additionalProperties": false,
  "properties": {
-  "theorem": {
+  "prop": {
    "type": "string",
    "pattern": "[A-Za-z_][A-Za-z0-9_']*(\\.[A-Za-z_][A-Za-z0-9_']*)*"
   },

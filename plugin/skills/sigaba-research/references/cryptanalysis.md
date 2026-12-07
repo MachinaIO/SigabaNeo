@@ -39,10 +39,14 @@ notes, with the hypothesis they need; they show where a proof would pay off.
    Read existing attack notes and closed PRs first.
 2. **Fix the parameters** `p` (a definition node, or the parameters a submission's premise names)
    and the target bits `c` (a numeral below the current `H p`).
-3. **State** the theorem node `theorem <Ns>.attack_<id> : (<assumption>).Attack <p> <c> := by sorry`.
-   For a family of parameters, state `∀ p, <condition> → (<assumption>).Attack p (f p)` instead.
-   Decompose by sketches: the algorithm's correctness/success probability, its step count, the
-   machine compilation, and the final inequality.
+3. **State** the attack as a closed `Prop` definition in `dag/Definitions/Def_<Ns>_Attack_<id>.lean`:
+   `def <Ns>.attack_<id> : Prop := (<assumption>).Attack <p> <c>` (never `dag/Theorems/` and never
+   `:= by sorry`). For a family of parameters, state
+   `def <Ns>.attack_<id> : Prop := ∀ p, <condition> → (<assumption>).Attack p (f p)`.
+   Decompose by helper closed `Prop` definitions and sketch solution nodes
+   `dag/Solutions/<slug>/Sub_<id>.lean` (`theorem solution : H₁ → ... → Target := ...`): the
+   algorithm's correctness/success probability, its step count, the machine compilation, and the
+   final inequality.
 4. **Build the machine**: write the algorithm as a tape program and compile it with
    `Prog.toMachine` (`run_toMachine` gives its output law, `cost_toMachine` its exact cost);
    compose with `SigabaNeoStd/Machines/Compose`. Reuse the algorithmic analyses already in the DAG
@@ -50,13 +54,14 @@ notes, with the hypothesis they need; they show where a proof would pay off.
    assumption's actual instance encoding.
 5. **Submit** the proof with a note: the assumption, `p`, `c`, the current `H p`, the submissions
    whose premises the attack invalidates, and the attack's idea.
-6. Also prove the corresponding refute card when a claim states the assumption
-   (`¬ a.HardAt p k` for `k > c`, from `Attack.not_hardAt`).
+6. Proving an `Attack` claim automatically lowers `H_eff` in the DAG records and invalidates
+   submissions whose premises exceed `c`; you may also prove `¬ a.HardAt p k` (`refute_premise`,
+   from `Attack.not_hardAt`), which lowers `H_eff` to `k - 1`.
 
 ## Pitfalls
 
 * `H` may not evaluate at large parameters; compare `c` with certified bounds on `H p`, and state
   in the note how you compared them.
 * Large concrete constants: prove generic lemmas and instantiate; `native_decide` is forbidden.
-* Lowering the strength is not automatic yet (the harness does not apply attacks itself); say in
-  the PR that maintainers should apply it.
+* Proved `Attack` claims lower `H_eff` automatically once merged into `records`; note in the
+  summary which submissions' premises are invalidated.

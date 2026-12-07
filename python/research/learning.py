@@ -112,13 +112,13 @@ class Learning:
     def _publish(self, files: dict[str, bytes], branch: str, title: str, body: str,
                  ready: bool, adds_only: bool) -> dict:
         ctl = self.ctl
-        ctl.refresh_base()
+        ctl.update_base()
         for f in files:
             exists = (ctl.base / f).exists()
             if adds_only and exists:
                 raise LearningError(f"{f} already exists on main (versions are immutable: add "
                                     "a new version)")
-        remote, prefix = ctl.push_remote()
+        remote, prefix = ctl.ensure_push_remote()
         g = ctl.ensure_clone(fetch=False)
         wt = ctl.path("worktrees", ctl.key, branch.replace("/", "-"))
         if not (wt / ".git").exists():

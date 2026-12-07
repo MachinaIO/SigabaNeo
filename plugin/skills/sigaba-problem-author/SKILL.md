@@ -72,11 +72,13 @@ namespace of your choice `<Ns>`:
 
 * `<Ns>.P : SigabaNeo.Primitive`: `Params`, the concrete `params`, `encodeParams`, `Alg` with each
   `sig` (name, inputs, outputs, `randomized`), `PropIndex`, `prop`, `cost`.
-* `<Ns>.R : SigabaNeo.Registry`: the assumptions Design AI may rely on, usually
-  `Registry.of` over registered `Assumption`s (for example `SigabaNeo.Lattices.LWE.decision` from
+* `<Ns>.as : <Name> → SigabaNeo.Assumption` and `<Ns>.R : SigabaNeo.Registry := SigabaNeo.Registry.of <Ns>.as`:
+  the assumptions Design AI may rely on (for example `SigabaNeo.Lattices.LWE.decision` from
   `SigabaNeoStd.Lattices`). Premises can only name assumptions in `R`.
-* `<Ns>.SubmissionProp : SigabaNeo.Submission <Ns>.P <Ns>.R → Prop := SigabaNeo.Spec <Ns>.P <Ns>.R`,
-  the Submission proposition Design AI proves for its own submission `u`.
+* `<Ns>.SubmissionProp (u : SigabaNeo.Submission <Ns>.P <Ns>.R) : Prop := SigabaNeo.Spec <Ns>.P <Ns>.R u ∧ u.Valid (SigabaNeo.Registry.initial <Ns>.as)`,
+  the Submission proposition Design AI proves for its own submission `u` (combining `Spec` with
+  initial premise validity `Valid (Registry.initial as)` so the verifier registers `u` as a
+  structured submission with cost `u.N`).
 
 Metadata `Def_<Prim>.json` with `"tags": ["primitive"]`.
 
@@ -99,15 +101,16 @@ Rules of thumb:
 The goal contract (`schemas/research-goal.schema.json`) names, never restates, the Lean nodes:
 
 ```json
-{"kind": "primitive", "title": "…",
- "targets": ["theorem:<Ns>.<Impl>.submissionProp"], "definitions": ["definition:<Prim>"],
+{"schema": "sigaba.goal.v2", "kind": "primitive", "title": "…",
+ "roots": [], "definitions": ["definition:<Prim>"],
  "objective": {"kind": "minimize_cost", "threshold": null},
- "policy": {"forbidden_routes": ["iO"], "intent": "post-quantum candidate; classical proofs"}}
+ "policy": {"forbidden_routes": ["iO"], "intent": "post-quantum candidate; classical proofs"},
+ "parent": null}
 ```
 
-`targets` may be empty for a new primitive (Design AI adds the theorem nodes for its submissions);
-`policy` is a research policy, not a Lean-verified property. `Machine` is classical: a goal that
-needs security against quantum adversaries must say that the model is missing.
+`roots` is normally empty for a new primitive (Design AI adds closed `Prop` definitions for its
+submissions); `policy` is a research policy, not a Lean-verified property. `Machine` is classical:
+a goal that needs security against quantum adversaries must say that the model is missing.
 
 ## Known gaps
 

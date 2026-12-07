@@ -1,13 +1,13 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "title": "A research task (fenced `sigaba-task-v1` block of a task PR's body)",
+ "title": "A research task (fenced `sigaba-task-v2` block in the first commit message and PR body)",
  "type": "object",
  "required": [
   "schema",
   "task_id",
   "goal",
+  "target",
   "domain",
-  "operation",
   "title",
   "scope"
  ],
@@ -15,7 +15,7 @@
  "properties": {
   "schema": {
    "enum": [
-    "sigaba.task.v1"
+    "sigaba.task.v2"
    ]
   },
   "task_id": {
@@ -26,17 +26,29 @@
    "type": "string",
    "pattern": "[0-9a-f]{64}"
   },
+  "target": {
+   "type": "string",
+   "maxLength": 300,
+   "pattern": "(prop:[A-Za-z_][A-Za-z0-9_'.]*|definition:[A-Za-z_][A-Za-z0-9_]*)"
+  },
+  "target_params": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "maxLength": 300
+  },
+  "target_bound": {
+   "type": [
+    "integer",
+    "string",
+    "null"
+   ]
+  },
   "domain": {
    "enum": [
     "design",
     "cryptanalysis"
-   ]
-  },
-  "operation": {
-   "enum": [
-    "expand",
-    "deepen",
-    "organize"
    ]
   },
   "title": {
@@ -47,32 +59,11 @@
    "type": "string",
    "maxLength": 4000
   },
-  "deliverables": {
-   "type": "array",
-   "items": {
-    "type": "string",
-    "maxLength": 500
-   },
-   "maxItems": 20
-  },
-  "success": {
-   "type": "string",
-   "maxLength": 1000
-  },
-  "targets": {
-   "type": "array",
-   "items": {
-    "type": "string",
-    "maxLength": 400
-   },
-   "maxItems": 50
-  },
   "related": {
    "type": "array",
    "items": {
     "type": "object",
     "required": [
-     "task",
      "relation"
     ],
     "additionalProperties": false,
@@ -81,48 +72,23 @@
       "type": "string",
       "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
      },
+     "prop": {
+      "type": "string",
+      "maxLength": 300,
+      "pattern": "prop:[A-Za-z_][A-Za-z0-9_'.]*"
+     },
      "relation": {
       "enum": [
        "successor_of",
-       "related",
-       "supports",
        "tests_assumption",
-       "duplicate_of"
+       "redesigns_after",
+       "instantiates_attack",
+       "related"
       ]
      },
      "reason": {
       "type": "string",
       "maxLength": 500
-     }
-    }
-   },
-   "maxItems": 50
-  },
-  "depends_on": {
-   "type": "array",
-   "items": {
-    "type": "object",
-    "required": [
-     "pr",
-     "head"
-    ],
-    "additionalProperties": false,
-    "properties": {
-     "pr": {
-      "type": "integer",
-      "minimum": 1
-     },
-     "head": {
-      "type": "string",
-      "pattern": "[0-9a-f]{40}"
-     },
-     "paths": {
-      "type": "array",
-      "items": {
-       "type": "string",
-       "maxLength": 300
-      },
-      "maxItems": 200
      }
     }
    },

@@ -205,10 +205,12 @@ python3 sigaba_neo.py check CLAIM --dag ../../dag --records ../../dag-records
 `CLAIM` is the claim directory: `claim.json` (the target and the hypotheses) and
 `Definitions/Def_*.lean`. Definitions may import the standard library (`SigabaNeoStd`, for example
 `SigabaNeoStd.Lattices`, [docs/LATTICES.md](docs/LATTICES.md)). To edit the files in an editor, make
-the directory a Lake project first (`python3 sigaba_neo.py dev CLAIM`). `submit` fixes the
-hypotheses in `claim.json` and writes the definitions and the two theorems into the DAG checkout
-(with `--pr`, as a pull request). `check` assembles every proof the DAG holds for them and prints
-the trusted check's report, which states what was established.
+the directory a Lake project first (`python3 sigaba_neo.py dev CLAIM`). `submit` fixes the hypotheses in `claim.json` and writes the definitions and the two closed `Prop`
+cards into the DAG checkout. With `--pr`, maintainers open a `claim-<digest>` PR directly; under
+R1, non-maintainer contributors write the files locally (`submit CLAIM --dag ../../dag`) and submit
+them inside a `research/<task_id>` task PR (or ask a maintainer to open the `claim-<digest>` PR).
+`check` assembles every proof the DAG holds for them and prints the trusted check's report, which
+states what was established in Lean.
 
 **Agents** (Design AI, Cryptanalysis AI) work on the DAG repository (from a branch with write
 access, from a fork otherwise), following its `SKILL.md` ([templates/dag/SKILL.md](templates/dag/SKILL.md)),
