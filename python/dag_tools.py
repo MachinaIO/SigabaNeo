@@ -371,7 +371,8 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
         return [f"R2: goal `goal-{gfp}` has no valid `sigaba-goal-v2` block"]
     st = D.status(base, records, env)
     h_eff = D.effective_strengths(st)
-    cone = D.goal_cone(base, st, goal, h_eff)
+    backup_props = D.scope_backup_props(base, gfp, [descriptor])
+    cone = D.goal_cone(base, st, goal, h_eff, backup_props=backup_props)
 
     # R2: target must be in Cone(G) on main.
     target = descriptor["target"]

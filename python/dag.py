@@ -841,6 +841,32 @@ def reachable_props(st: EnvStatus, roots: list[str], extra_solutions: list[dict]
     return seen
 
 
+def scope_backup_props(dag: Dag, goal_fp: str, descriptors: list[dict] | None = None) -> set[str]:
+    """Collect proposition names designated as explicit backups by task `title`/`scope` or by
+    merged `research-summary` notes for `goal_fp`."""
+    out: set[str] = set()
+    for d in descriptors or ():
+        if d.get("goal") and d.get("goal") != goal_fp:
+            continue
+        txt = f"{d.get('title', '')} {d.get('scope', '')}"
+        if re.search(r"\bbackup\b", txt, flags=re.I):
+            tgt = d.get("target") or ""
+            if tgt.startswith("prop:"):
+                out.add(tgt.removeprefix("prop:"))
+    goal_ref = f"note:goal-{goal_fp}"
+    for n in dag.by_kind("note"):
+        if "research-summary" not in (n.meta.get("tags") or []):
+            continue
+        refs = n.meta.get("refs") or []
+        if goal_ref not in refs:
+            continue
+        if re.search(r"\bbackup\b", f"{n.meta.get('title', '')} {n.text}", flags=re.I):
+            for r in refs:
+                if isinstance(r, str) and r.startswith("prop:"):
+                    out.add(r.removeprefix("prop:"))
+    return out
+
+
 def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], dict] | None = None,
               backup_props: set[str] | None = None) -> dict:
     """Compute `Cone(G)` and active research state for a v2 goal (`primitive`, `assumption`, or

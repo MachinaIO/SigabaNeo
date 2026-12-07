@@ -1656,6 +1656,68 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertIn("ScopeBak.claim", cone_sb["active_roots"])
         self.assertNotIn("ScopeBak.claim", cone_sb["dominated_roots"])
 
+    def test_r11_regressions_explicit_stop_grace_report_and_e2e_scope_backup_propose_gate(self):
+        """Regression tests for Round 11 findings."""
+        # 1. Explicit `ctl.stop()` -> grace-period report.json -> SubagentStop ingests & publishes!
+        ctl = self._ctl("exp_stop")
+        ctl.sync()
+        d1 = ctl.next(minutes=30, provider="claude")
+        tid = d1["task"]
+        H.handle_event(ctl, "PreToolUse", {
+            "session_id": "se", "tool_name": "Agent",
+            "tool_input": {"subagent_type": "sigaba-worker", "description": d1["dispatch"], "prompt": "go"},
+        })
+        H.handle_event(ctl, "SubagentStart", {"session_id": "se", "agent_id": "w_exp"})
+        ctl.stop(tid)
+        self.assertEqual(ctl.st.dispatch(d1["dispatch"])["state"], "expired")
+        wt = Path(ctl.st.task(tid)["worktree"])
+        (wt / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Grace-period completion.", "established": [],
+            "attempted": ["a"], "blockers": [], "follow_ups": [], "files": [], "falsification": "not_applicable",
+        }))
+        H.handle_event(ctl, "SubagentStop", {"session_id": "se", "agent_id": "w_exp"})
+        self.assertEqual(ctl.st.dispatch(d1["dispatch"])["state"], "done")
+        self.assertEqual(ctl.st.task(tid)["state"], "ready")
+        self.assertFalse((wt / ".sigaba" / "report.json").exists())
+
+        # 2. Task-scope backup designation accepted end-to-end by propose() AND gate R2!
+        (self.seed / "dag" / "Definitions" / "Def_ScopeBak2.lean").write_text(
+            "import Definitions.Def_Prim\ndef ScopeBak2.claim : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_ScopeBak2.json").write_text(
+            json.dumps({"name": "ScopeBak2", "title": "ScopeBak2"})
+        )
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "add ScopeBak2")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        prim_id, aid_b, p_id = "9" * 64, "b" * 64, "c" * 64
+        recs_b2 = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id],
+             "props": {"Prim.best": "4" * 64},
+             "claims": [{"prop": "Prim.best", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "100", "premises": [{"assumption_id": aid_b, "p_id": p_id, "k": "80", "H0": "128"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/Prim_best/Sub_1.lean", "name": "Prim.best",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Prim.best", "proof_type": "prove", "uses": []},
+            {"kind": "definition", "path": "dag/Definitions/Def_ScopeBak2.lean", "name": "ScopeBak2",
+             "env": "env-1", "status": "OK", "id": "2" * 64, "props": {"ScopeBak2.claim": "3" * 64},
+             "claims": [{"prop": "ScopeBak2.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "500", "premises": []}]},
+        ]
+        _push_records(self.bare, self.tmp, recs_b2, "r11")
+        ctl2 = self._ctl("bak_e2e")
+        ctl2.sync()
+        gfp = ctl2._main_goals()[0]["fingerprint"]
+        prop_res = ctl2.propose([{
+            "goal": gfp, "target": "prop:ScopeBak2.claim", "domain": "design",
+            "title": "Close backup submission", "scope": "Prove backup route using different assumptions",
+        }])
+        desc = prop_res["tasks"][0]
+        probs = DT.gate_research_problems(
+            D.Dag(self.seed), {"env-1": recs_b2}, {"id": "env-1", "std": None}, desc, {"items": []}
+        )
+        self.assertEqual(probs, [])
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 

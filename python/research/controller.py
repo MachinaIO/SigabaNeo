@@ -767,24 +767,17 @@ class Controller:
         for g in goals:
             fp = g["fingerprint"]
             goal_obj = g["goal"]
-            backup_props: set[str] = set()
+            task_descs = [op["descriptor"] for op in (*open_task_prs, *closed_task_prs)] + [
+                lt["descriptor"] for lt in self.st.tasks("repo=? AND goal=?", self.repo, fp)
+            ]
+            backup_props = D.scope_backup_props(dag, fp, task_descs)
             for op in (*open_task_prs, *closed_task_prs):
                 od = op["descriptor"]
-                if od.get("goal") != fp:
-                    continue
-                txt = f"{od.get('title', '')} {od.get('scope', '')}"
-                if re.search(r"\bbackup\b", txt, flags=re.I):
-                    if od.get("target", "").startswith("prop:"):
-                        backup_props.add(od["target"].removeprefix("prop:"))
+                if od.get("goal") == fp and re.search(r"\bbackup\b", f"{od.get('title', '')} {od.get('scope', '')}", flags=re.I):
                     for r in op.get("reports", []):
                         for e in (r.get("report") or {}).get("established") or []:
                             if isinstance(e, str) and e.startswith("prop:"):
                                 backup_props.add(e.removeprefix("prop:"))
-            for lt in self.st.tasks("repo=? AND goal=?", self.repo, fp):
-                ld = lt["descriptor"]
-                txt = f"{ld.get('title', '')} {ld.get('scope', '')}"
-                if re.search(r"\bbackup\b", txt, flags=re.I) and lt["target"].startswith("prop:"):
-                    backup_props.add(lt["target"].removeprefix("prop:"))
             cone = D.goal_cone(dag, st, goal_obj, h_eff, backup_props=backup_props)
             invalidated_set = set(cone["invalidated_roots"])
             dominated_set = set(cone["dominated_roots"])
@@ -1085,7 +1078,9 @@ class Controller:
             if domain not in ("design", "cryptanalysis"):
                 raise ProtocolError(f"invalid domain `{domain}`")
             if ginfo is not None:
-                cone = D.goal_cone(dag, st, goal_obj, h_eff)
+                descs = [p] + [lt["descriptor"] for lt in self.st.tasks("repo=? AND goal=?", self.repo, gfp)]
+                backup_props = D.scope_backup_props(dag, gfp, descs)
+                cone = D.goal_cone(dag, st, goal_obj, h_eff, backup_props=backup_props)
                 valid_targets = set(cone["anchors"]) | {f"prop:{x}" for x in cone["props"]} | set(cone["assumptions"])
                 if target not in valid_targets:
                     raise ProtocolError(f"target `{target}` is not in Cone(G)")
