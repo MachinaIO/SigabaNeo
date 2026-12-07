@@ -267,7 +267,7 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
             d["task_id"], d["dispatch_id"], d["created"],
         ))
         has_grace_report = bool(
-            t and t["state"] == "cancelled" and d["state"] == "expired"
+            t and t["state"] == "cancelled" and d["state"] in ("expired", "reported")
             and t.get("worktree") and (Path(t["worktree"]) / P.INBOX / "report.json").exists()
         )
         if t and not has_newer and (t["state"] == "running" or has_grace_report):
@@ -392,12 +392,7 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
         if not target_id and session_live:
             return _deny(provider, "H5: follow-up messages to research workers are not allowed")
     if tool in WRITE_TOOLS and session_live:
-        protected = [
-            ctl.home.resolve(),
-            (Path.home() / ".claude" / "settings.json").resolve(),
-            (Path.home() / ".codex" / "hooks.json").resolve(),
-            (Path.home() / ".gemini" / "settings.json").resolve(),
-        ]
+        protected = [ctl.home.resolve(), *[p.resolve() for p in hook_config_paths()]]
         paths = _extract_write_paths(tool, args, Path.cwd())
         if any(_path_within(p, protected) for p in paths):
             return _deny(provider, "H5: orchestrator may not edit hook configuration or local controller state")
@@ -406,6 +401,17 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
         if ORCH_FORBIDDEN_CMD.search(cmd):
             return _deny(provider, "H5: publish research via `sigaba` commands, not direct git push/gh pr/state edits")
     return _allow(provider)
+
+
+def hook_config_paths() -> list[Path]:
+    """Return the provider hook configuration paths using the same resolution as `install_hooks`."""
+    home = Path.home()
+    codex_dir = Path(os.environ["CODEX_HOME"]).expanduser() if os.environ.get("CODEX_HOME") else (home / ".codex")
+    return [
+        home / ".claude" / "settings.json",
+        codex_dir / "hooks.json",
+        home / ".gemini" / "config" / "hooks.json",
+    ]
 
 
 def install_hooks(ctl, provider: str | None = None) -> dict:

@@ -390,14 +390,9 @@ class Controller:
         except RemoteError as e:
             checks["github_error"] = str(e)
         checks["core_built"] = (CORE / ".lake" / "build" / "lib" / "lean" / "SigabaNeo" / "Platform.olean").exists()
-        home_dir = Path.home()
-        hook_cfgs = [
-            home_dir / ".claude" / "settings.json",
-            home_dir / ".codex" / "hooks.json",
-            home_dir / ".gemini" / "settings.json",
-        ]
+        from research import hooks as H
         hooks_ok = False
-        for cfg in hook_cfgs:
+        for cfg in H.hook_config_paths():
             try:
                 if cfg.is_file() and "sigaba_research.py" in cfg.read_text(encoding="utf-8", errors="ignore"):
                     hooks_ok = True
@@ -886,7 +881,7 @@ class Controller:
           stranded `running` task to `planned`."""
         abandoned = self.st.all(
             "SELECT d.* FROM dispatches d JOIN tasks t ON d.task_id=t.task_id "
-            "WHERE t.repo=? AND d.state IN ('pending','spawning','running','reported','expired') "
+            "WHERE t.repo=? AND d.state IN ('pending','spawning','running','reported','expired','finalizing') "
             "AND d.grace_until < ? ORDER BY d.created ASC",
             self.repo, now,
         )
@@ -1038,6 +1033,20 @@ class Controller:
             if pr_obj.get("state") == "OPEN" and pr_obj.get("isDraft"):
                 self.gh.close(pr_num, f"Superseded by higher-priority P{priority} task.")
         with self.st.transaction():
+            # Recheck under lock in case another controller already replaced/inserted this target.
+            recheck = self.st.all(
+                "SELECT task_id, priority, state, target_bound FROM tasks "
+                "WHERE repo=? AND goal=? AND target=? AND "
+                "COALESCE(target_params,'')=? AND state IN ('planned','running') AND task_id!=?",
+                self.repo, goal_fp, target, target_params or "", up["task_id"],
+            )
+            if any(
+                r["state"] == "running"
+                or int(r["priority"]) < priority
+                or (int(r["priority"]) == priority and r.get("target_bound") == want_bound)
+                for r in recheck
+            ):
+                return None
             self.st.update_task(up["task_id"], state="cancelled",
                                 reason=f"superseded by higher-priority P{priority} task",
                                 updated=self.clock(), settled=self.clock())
@@ -1121,10 +1130,24 @@ class Controller:
                         attempt_earliest[tk] = rts
         timers = self.st.get(self._meta_key("stall_timers"), {})
 
-        # 1. Reconcile local tasks with merged/closed/gate-rejected PRs on GitHub.
+        # 1. Reconcile local tasks with merged/closed/gate-rejected PRs on GitHub, and promote
+        # `waiting_goal` completed drafts to `ready` once their goal lands on `main`.
+        main_goal_fps = {g["fingerprint"] for g in self._main_goals()}
         settled_count = 0
         requeued_gate: list[str] = []
-        for t in self.st.tasks("repo=? AND state IN ('planned','running','ready','blocked')", self.repo):
+        for t in self.st.tasks("repo=? AND state IN ('planned','running','ready','blocked','waiting_goal')", self.repo):
+            if t["state"] == "waiting_goal" and t["goal"] in main_goal_fps:
+                if t["pr"]:
+                    p_wg = pr_by_num.get(t["pr"])
+                    if p_wg is None:
+                        try:
+                            p_wg = self.gh.view_pr(t["pr"])
+                        except (RemoteError, KeyError):
+                            p_wg = None
+                    if p_wg and p_wg.get("state") == "OPEN" and p_wg.get("isDraft"):
+                        self.gh.ready(t["pr"])
+                self.st.update_task(t["task_id"], state="ready", reason=None, updated=now)
+                t["state"] = "ready"
             if not t["pr"]:
                 continue
             p = pr_by_num.get(t["pr"])
@@ -1736,20 +1759,26 @@ class Controller:
                                 raise ProtocolError(
                                     f"concrete attack `{target}` has c={cl['c']} >= H_eff={bound_bits}"
                                 )
-                # Validate `target_params` against active premises or known assumption parameter points in Cone(G).
+                # Validate `target_params` against goal params, active premises, or known assumption points.
                 tp_val = p.get("target_params")
                 if tp_val:
                     allowed_params: set[str] = {
                         str(prem["p_id"]) for prem in cone.get("active_premises") or []
                         if prem.get("p_id")
                     }
+                    g_params = goal_obj.get("params")
+                    if isinstance(g_params, str) and g_params:
+                        allowed_params.add(g_params)
+                    elif isinstance(g_params, list):
+                        allowed_params.update(str(x) for x in g_params if x)
                     goal_aids = set(cone.get("assumption_ids") or ())
                     if target.startswith("definition:"):
                         t_path = f"dag/Definitions/Def_{target.removeprefix('definition:')}.lean"
                         goal_aids |= set(st.declared_assumptions.get(t_path) or ())
-                    for cl in st.claims:
-                        if cl.get("p_id") and (not goal_aids or cl.get("assumption_id") in goal_aids):
-                            allowed_params.add(str(cl["p_id"]))
+                    if goal_aids:
+                        for cl in st.claims:
+                            if cl.get("p_id") and cl.get("assumption_id") in goal_aids:
+                                allowed_params.add(str(cl["p_id"]))
                     if str(tp_val) not in allowed_params:
                         raise ProtocolError(
                             f"target_params `{tp_val}` is not an active premise or known parameter point in Cone(G)"
@@ -2026,7 +2055,7 @@ class Controller:
                 active_ds = self.st.dispatches(
                     "task_id=? AND state IN ('pending','spawning','running','reported','finalizing')", tid
                 )
-            if any(d.get("state") == "finalizing" for d in active_ds):
+            if any(d.get("state") == "finalizing" and now <= float(d.get("grace_until") or 0) for d in active_ds):
                 raise ProtocolError(f"task `{tid}` is already being finalized by another process")
             for d in active_ds:
                 prior_dispatch_states[d["dispatch_id"]] = d["state"]
@@ -2268,7 +2297,7 @@ class Controller:
                 if goal_on_main:
                     self.st.update_task(tid, state="ready", outcome="done", updated=now)
                 else:
-                    self.st.update_task(tid, state="planned", outcome="done",
+                    self.st.update_task(tid, state="waiting_goal", outcome="done",
                                         reason="waiting for pending goal registration PR to merge", updated=now)
             elif outcome == "blocked":
                 reason = "; ".join(report.get("blockers") or []) or report["summary"][:200]

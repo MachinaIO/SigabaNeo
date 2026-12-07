@@ -424,6 +424,10 @@ class ResearchV2Test(unittest.TestCase):
         self.assertEqual(st["usage"]["cache_hit_rate"], 0.9)
 
         # Lightweight child goal: adds no new definitions -> needs_independent_review is False!
+        _push_records(self.bare, self.tmp, [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": ["9" * 64]},
+        ])
         parent_fp = ctl._main_goals()[0]["fingerprint"]
         child = {
             "schema": "sigaba.goal.v2", "kind": "primitive", "title": "Child policy variant",

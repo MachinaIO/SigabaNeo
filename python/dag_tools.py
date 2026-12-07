@@ -465,13 +465,19 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
         allowed_params: set[str] = {
             str(prem["p_id"]) for prem in cone.get("active_premises") or [] if prem.get("p_id")
         }
+        g_params = goal.get("params")
+        if isinstance(g_params, str) and g_params:
+            allowed_params.add(g_params)
+        elif isinstance(g_params, list):
+            allowed_params.update(str(x) for x in g_params if x)
         g_aids = set(cone.get("assumption_ids") or ())
         if target.startswith("definition:"):
             t_path = f"dag/Definitions/Def_{target.removeprefix('definition:')}.lean"
             g_aids |= set(st.declared_assumptions.get(t_path) or ())
-        for cl in st.claims:
-            if cl.get("p_id") and (not g_aids or cl.get("assumption_id") in g_aids):
-                allowed_params.add(str(cl["p_id"]))
+        if g_aids:
+            for cl in st.claims:
+                if cl.get("p_id") and cl.get("assumption_id") in g_aids:
+                    allowed_params.add(str(cl["p_id"]))
         if str(tp_val) not in allowed_params:
             probs.append(f"R2: target_params `{tp_val}` is not an active premise or known parameter point in Cone(G)")
 

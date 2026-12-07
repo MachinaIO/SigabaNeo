@@ -4888,6 +4888,70 @@ class ResearchV2CITest(unittest.TestCase):
                 "domain": "cryptanalysis", "title": "Bogus param", "scope": "Attack unknown point",
             }])
 
+    def test_r37_regressions(self):
+        """Regression tests for Round 37 findings."""
+        import dag as D
+        import sigaba_neo as SN
+
+        # P1 #1: `Claim.lean` imports the same `_asm_id` root module that `layout` writes!
+        claim_dir = self.tmp / "r37-claim"
+        (claim_dir / "Definitions").mkdir(parents=True)
+        (claim_dir / "Definitions" / "Def_S37.lean").write_text("def S37.X : Prop := True\n")
+        (claim_dir / "claim.json").write_text(json.dumps({
+            "target": "S37.X", "hypotheses": [], "cards": {}, "resolved": True,
+        }))
+        cl = SN.Claim.load(claim_dir)
+        dl = SN.Download(
+            None, cl,
+            [({"theorem_name": cl.name("prove"), "formal_statement": f"def {cl.name('prove')} : Prop := S37.X", "preamble": ""},
+              f"theorem solution : {cl.name('prove')} := trivial\n")],
+            {}, node_uses={cl.name("prove"): []},
+        )
+        files = dl.layout(refute=False)
+        root_mod = f"Solutions.Sol_{SN._asm_id(cl.name('prove'))}"
+        self.assertIn(root_mod.replace(".", "/") + ".lean", files)
+        self.assertIn(f"import {root_mod}\n", files["Claim.lean"])
+
+        # P1 #3: `2^16384` (4,933 digits) parses cleanly in `submission_states`!
+        huge_n = str(2 ** 16384)
+        self.assertGreater(len(huge_n), 4300)
+        st_huge = D.EnvStatus(
+            "env-1", {"Sub.huge": {"status": "Proved", "path": "dag/Definitions/Def_Sub.lean", "solutions": [], "id": "1", "drifted": False}},
+            {}, [], [],
+            [{"prop": "Sub.huge", "claim_kind": "submission", "primitive_id": "9" * 64, "N": huge_n, "premises": []}],
+            {}, {}, {}, {},
+        )
+        subs = D.submission_states(st_huge, {})
+        self.assertEqual(subs[0]["N"], 2 ** 16384)
+
+        # P2 #5: `H /- := -/ → X` parses `H` cleanly!
+        self.assertEqual(SN._solution_uses("theorem solution : H /- := -/ → X := id", {"H", "X"}), ["H"])
+
+        # P2 #11: cancelled task whose dispatch transitioned to `reported` still ingests grace report!
+        gh11 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl11 = self._ctl("r37-11", gh=gh11)
+        ctl11.sync()
+        d11 = ctl11.next(minutes=30, provider="claude")
+        t11 = d11["task"]
+        wt11 = Path(ctl11.st.task(t11)["worktree"])
+        H.handle_event(ctl11, "PreToolUse", {
+            "session_id": "s37", "tool_name": "Agent",
+            "tool_input": {"subagent_type": "sigaba-worker", "description": d11["dispatch"], "prompt": "go"},
+        })
+        H.handle_event(ctl11, "SubagentStart", {"session_id": "s37", "agent_id": "w37", "agent_type": "sigaba-worker"})
+        ctl11.st.update_task(t11, state="cancelled", reason="invalidated")
+        ctl11.st.update_dispatch(d11["dispatch"], state="reported")
+        (wt11 / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "unresolved", "summary": "Grace report.", "established": [], "attempted": ["a"],
+            "blockers": ["invalidated"], "follow_ups": [], "files": [], "falsification": "skipped",
+        }))
+        H.handle_event(ctl11, "SubagentStop", {"session_id": "s37", "agent_id": "w37"})
+        self.assertEqual(ctl11.st.task(t11)["state"], "cancelled")
+        self.assertTrue(any("Grace report." in (c.get("body") or "") for c in gh11.comments(ctl11.st.task(t11)["pr"])))
+
+        # P2 #12: `hook_config_paths` includes Antigravity `~/.gemini/config/hooks.json`!
+        self.assertTrue(any(str(p).endswith(".gemini/config/hooks.json") for p in H.hook_config_paths()))
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 

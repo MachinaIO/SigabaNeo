@@ -20,8 +20,13 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+
+# Support large exact decimal costs (e.g. 2^16384 = 4,933 digits) beyond Python 3.11's 4,300 default.
+if hasattr(sys, "set_int_max_str_digits"):
+    sys.set_int_max_str_digits(0)
 
 CORE = Path(__file__).resolve().parents[1]
 STD = "SigabaNeoStd"

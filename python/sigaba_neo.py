@@ -397,12 +397,13 @@ def _strip_outer_parens(s: str) -> str:
 
 def _solution_uses(content: str, known_props: set[str]) -> list[str]:
     """Parse v2 sketch hypotheses `H₁ → … → Hₙ → X` from `theorem solution : ... :=` when records
-    are unavailable, handling comments, parenthesized arrows `(H → X)` / `H → (K → X)`, and
-    parenthesized or named binders `(H)` / `(_h : H)`."""
-    m = re.search(r"(?m)^\s*theorem\s+solution\s*:(.*?):=", content, flags=re.S)
+    are unavailable, handling comments (including `:=` inside comments), parenthesized arrows
+    `(H → X)` / `H → (K → X)`, and parenthesized or named binders `(H)` / `(_h : H)`."""
+    cleaned = D.strip_comments(content)
+    m = re.search(r"(?m)^\s*theorem\s+solution\s*:(.*?):=", cleaned, flags=re.S)
     if not m:
         return []
-    rest = _strip_outer_parens(D.strip_comments(m.group(1)))
+    rest = _strip_outer_parens(m.group(1))
     parts: list[str] = []
     while True:
         rest = _strip_outer_parens(rest)
@@ -597,7 +598,8 @@ class Download:
                               row["formal_statement"].rstrip())
                 files[f"Theorems/Thm_{slug(tname)}.lean"] = "".join(
                     f"import {m}\n" for m in [*mods, ns, "SigabaNeo.Assemble"]) + rest + "\n\n" + stmt + "\n"
-        root = f"Solutions.Sol_{slug(self.nodes[0][0]['theorem_name'])}"
+        root_id = _asm_id(self.nodes[0][0]["theorem_name"]) if v2_mode else slug(self.nodes[0][0]["theorem_name"])
+        root = f"Solutions.Sol_{root_id}"
         term = f"{root}.assembled" if v2_mode else f"{root}.solution"
         value = f"Classical.byContradiction {term}" if disproof_of_negation else term
         files["Claim.lean"] = (f"import {root}\n\n"
@@ -888,11 +890,20 @@ def check(src: DagSource, claim: Claim, workdir: Path, sandbox: bool = True) -> 
         if row is not None:
             order = [True, False] if row["status"] == "Disproved" else [False, True]
             for disproof in order:
-                failed_subs: set[tuple[str, str]] = set()
-                for _attempt in range(16):
+                # Enumerate distinct proof-tree combinations (backtracking over root AND child candidates).
+                seen_combos: set[tuple[tuple[str, str], ...]] = set()
+                tried_skips: list[set[tuple[str, str]]] = [set()]
+                attempts = 0
+                while tried_skips and attempts < 128:
+                    skip = tried_skips.pop(0)
                     dl = Download(src, claim, [], {})
-                    if not dl.proof(row, disproof=disproof, skip=failed_subs):
-                        break
+                    if not dl.proof(row, disproof=disproof, skip=skip):
+                        continue
+                    combo = tuple(sorted(dl.chosen_subs.items()))
+                    if combo in seen_combos:
+                        continue
+                    seen_combos.add(combo)
+                    attempts += 1
                     # A disproof of a card proves the negation of its statement.
                     refute = (pol == "refute") != disproof
                     r = verify(workdir, claim,
@@ -902,10 +913,11 @@ def check(src: DagSource, claim: Claim, workdir: Path, sandbox: bool = True) -> 
                                 hypotheses=sorted(dl.leaves))
                     if card["verified"]:
                         break
-                    root_key = dl.chosen_subs.get(row["theorem_name"])
-                    if root_key is None:
-                        break
-                    failed_subs.add((row["theorem_name"], root_key))
+                    # Branch on skipping each chosen node (children and root) to try alternative proofs.
+                    for item in combo:
+                        nxt_skip = set(skip) | {item}
+                        if nxt_skip not in tried_skips:
+                            tried_skips.append(nxt_skip)
                 if card["verified"]:
                     break
             else:
