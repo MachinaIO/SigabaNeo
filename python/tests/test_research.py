@@ -1718,6 +1718,92 @@ class ResearchV2CITest(unittest.TestCase):
         )
         self.assertEqual(probs, [])
 
+    def test_r12_regressions_stop_without_hook_p3_backup_leaf_r2_and_dispatch_id_uniqueness(self):
+        """Regression tests for Round 12 findings."""
+        # 1. Explicit `ctl.stop()` with NO SubagentStop hook: past grace, sync() returns stranded
+        # running task to `planned` while keeping the bound worker `expired`!
+        ctl = self._ctl("stop_nohook")
+        ctl.sync()
+        d1 = ctl.next(minutes=30, provider="claude")
+        tid = d1["task"]
+        H.handle_event(ctl, "PreToolUse", {
+            "session_id": "snh", "tool_name": "Agent",
+            "tool_input": {"subagent_type": "sigaba-worker", "description": d1["dispatch"], "prompt": "go"},
+        })
+        H.handle_event(ctl, "SubagentStart", {"session_id": "snh", "agent_id": "w_nh"})
+        ctl.stop(tid)
+        self.assertEqual(ctl.st.dispatch(d1["dispatch"])["state"], "expired")
+        self.assertEqual(ctl.st.task(tid)["state"], "running")
+        # Advance past grace with NO SubagentStop ever firing!
+        self.now += C.DEFAULT_GRACE_SECONDS + 60
+        ctl.sync()
+        self.assertEqual(ctl.st.task(tid)["state"], "planned")
+        self.assertEqual(ctl.st.dispatch(d1["dispatch"])["state"], "expired")
+
+        # 2. P3 leaf scheduled via a backup marked by ANOTHER task's scope passes R2!
+        (self.seed / "dag" / "Definitions" / "Def_ScopeBak3.lean").write_text(
+            "import Definitions.Def_Prim\ndef ScopeBak3.claim : Prop := True\ndef ScopeBak3.leaf : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_ScopeBak3.json").write_text(
+            json.dumps({"name": "ScopeBak3", "title": "ScopeBak3"})
+        )
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "add ScopeBak3 with leaf")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        prim_id, aid_b, p_id = "9" * 64, "b" * 64, "c" * 64
+        recs_b3 = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id],
+             "props": {"Prim.best": "4" * 64},
+             "claims": [{"prop": "Prim.best", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "100", "premises": [{"assumption_id": aid_b, "p_id": p_id, "k": "80", "H0": "128"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/Prim_best/Sub_1.lean", "name": "Prim.best",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Prim.best", "proof_type": "prove", "uses": []},
+            {"kind": "definition", "path": "dag/Definitions/Def_ScopeBak3.lean", "name": "ScopeBak3",
+             "env": "env-1", "status": "OK", "id": "2" * 64,
+             "props": {"ScopeBak3.claim": "3" * 64, "ScopeBak3.leaf": "5" * 64},
+             "claims": [{"prop": "ScopeBak3.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "500", "premises": []}]},
+            {"kind": "solution", "path": "dag/Solutions/ScopeBak3_claim/Sub_1.lean", "name": "ScopeBak3.claim",
+             "env": "env-1", "status": "SKETCH_ACCEPTED", "prop": "ScopeBak3.claim", "proof_type": "prove",
+             "uses": ["ScopeBak3.leaf"]},
+        ]
+        _push_records(self.bare, self.tmp, recs_b3, "r12")
+        ctl_b3 = self._ctl("bak3")
+        ctl_b3.sync()
+        gfp = ctl_b3._main_goals()[0]["fingerprint"]
+        # Another task marks ScopeBak3.claim as a backup; next sync auto-enqueues P3 for ScopeBak3.leaf!
+        ctl_b3.propose([{
+            "goal": gfp, "target": "prop:ScopeBak3.claim", "domain": "design",
+            "title": "Backup submission", "scope": "Build backup route using different assumptions",
+        }])
+        ctl_b3.sync()
+        p3_leaf = [t for t in ctl_b3.st.tasks("state='planned'") if t["target"] == "prop:ScopeBak3.leaf"]
+        self.assertEqual(len(p3_leaf), 1, p3_leaf)
+        probs_p3 = DT.gate_research_problems(
+            D.Dag(self.seed), {"env-1": recs_b3}, {"id": "env-1", "std": None},
+            p3_leaf[0]["descriptor"], {"items": []},
+        )
+        self.assertEqual(probs_p3, [])
+
+        # 3. 64-bit dispatch IDs avoid collisions even under repeated UUID generation.
+        ctl_c = self._ctl("uniq_did")
+        ctl_c.st.put("max_parallel", 3)
+        ctl_c.sync()
+        orig_uuid = R.new_uuid
+        seq = iter(["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                    "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"])
+        R.new_uuid = lambda: next(seq)
+        try:
+            dc1 = ctl_c.next(minutes=30, provider="claude")
+            dc2 = ctl_c.next(minutes=30, provider="claude")
+        finally:
+            R.new_uuid = orig_uuid
+        self.assertNotEqual(dc1["dispatch"], dc2["dispatch"])
+        self.assertEqual(len(dc1["dispatch"]), 18)  # "d_" + 16 hex chars
+        self.assertIsNotNone(ctl_c.st.dispatch(dc1["dispatch"]))
+        self.assertIsNotNone(ctl_c.st.dispatch(dc2["dispatch"]))
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 

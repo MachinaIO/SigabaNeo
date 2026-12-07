@@ -591,16 +591,16 @@ class Controller:
         return None
 
     def _reconcile_abandoned_dispatches(self, now: float) -> list[str]:
-        """Reconcile dispatches past their grace window:
-        - Unbound (`pending`/`spawning`) dispatches are marked `done`.
-        - Bound (`running`/`reported`) dispatches whose worktree already has `report.json` are
-          recovered and published via `done(keep_expired_binding=True)` so their binding stays
-          enforced as `expired` until `SubagentStop`/`Stop`.
-        - Bound dispatches without a report transition to `expired` (preserving hook enforcement
+        """Reconcile dispatches past their grace window (including `expired` dispatches from
+        explicit `stop()` whose `SubagentStop` hook never arrived):
+        - Unbound (`pending`/`spawning`/unbound `expired`) dispatches are marked `done`.
+        - Bound dispatches whose task is still `running` (with no newer active dispatch) and whose
+          worktree already has `report.json` are recovered via `done(keep_expired_binding=True)`.
+        - Bound dispatches without a report transition to `expired` (preserving H4 hook denial
           until `SubagentStop`/`Stop`) while freeing `max_parallel` capacity and returning the
-          task to `planned`."""
+          stranded `running` task to `planned`."""
         abandoned = self.st.dispatches(
-            "state IN ('pending','spawning','running','reported') AND grace_until < ?",
+            "state IN ('pending','spawning','running','reported','expired') AND grace_until < ?",
             now,
         )
         reconciled: list[str] = []
@@ -610,16 +610,24 @@ class Controller:
             if d.get("worker_id"):
                 t = self.st.task(tid)
                 wt = Path(t["worktree"]) if t and t.get("worktree") else None
-                if t and t["state"] == "running" and wt and (wt / INBOX / "report.json").exists():
+                has_newer = bool(self.st.all(
+                    "SELECT dispatch_id FROM dispatches WHERE task_id=? AND dispatch_id!=? AND created>=?",
+                    tid, d["dispatch_id"], d["created"],
+                ))
+                if t and t["state"] == "running" and not has_newer and wt and (wt / INBOX / "report.json").exists():
                     self.done(tid, dispatch_id=d["dispatch_id"], keep_expired_binding=True)
                     reconciled.append(d["dispatch_id"])
                     continue
                 # Keep binding active as `expired` so H4 denies any late tool calls until stop!
-                self.st.update_dispatch(d["dispatch_id"], state="expired")
+                if d["state"] != "expired":
+                    self.st.update_dispatch(d["dispatch_id"], state="expired")
+                    reconciled.append(d["dispatch_id"])
+                if t and t["state"] == "running" and not has_newer:
+                    touched_tasks.add(tid)
             else:
                 self.st.update_dispatch(d["dispatch_id"], state="done", ended=now)
-            reconciled.append(d["dispatch_id"])
-            touched_tasks.add(tid)
+                reconciled.append(d["dispatch_id"])
+                touched_tasks.add(tid)
         for tid in touched_tasks:
             t = self.st.task(tid)
             if t and t["state"] == "running":
@@ -928,6 +936,10 @@ class Controller:
                         created.append(d)
 
             # P3: Close open leaves (deduplicated against non-stale open PRs on GitHub).
+            backup_root_by_leaf: dict[str, str] = {}
+            for bp in sorted(backup_props):
+                for rp in D.reachable_props(st, [bp]):
+                    backup_root_by_leaf.setdefault(rp, bp)
             for leaf in cone["leaves"]:
                 tgt = f"prop:{leaf}"
                 if (fp, tgt, None) in claimed_targets:
@@ -937,9 +949,15 @@ class Controller:
                     related.append({"task": stale_prs_by_target[(fp, tgt, None)]["task_id"],
                                     "relation": "successor_of", "reason": "stale draft lease expired"})
                 dom = "cryptanalysis" if kind == "assumption" else "design"
+                bak_root = backup_root_by_leaf.get(leaf)
+                scope = (
+                    f"Prove `prop:{leaf}`, reduce it via a sketch, or refute it "
+                    f"(backup leaf for `prop:{bak_root}`)."
+                    if bak_root else f"Prove `prop:{leaf}`, reduce it via a sketch, or refute it."
+                )
                 if d := self._enqueue_auto(
                     fp, 3, dom, tgt, f"Close open leaf {leaf}",
-                    f"Prove `prop:{leaf}`, reduce it via a sketch, or refute it.",
+                    scope,
                     related=related,
                 ):
                     created.append(d)
@@ -1190,24 +1208,29 @@ class Controller:
             # Refresh lease marker on resume.
             self.gh.comment(pr_num, f"{R.lease_marker(lease_iso)}\nResumed dispatch (deadline {deadline_iso}).")
 
-        self.st.update_task(tid, state="running", worktree=str(wt), pr=pr_num, pr_url=pr_url, updated=now)
-        dispatch_id = f"d_{R.new_uuid()[:6]}"
+        # Generate a collision-free dispatch ID (64-bit hex, verified unused) and commit task +
+        # dispatch state atomically so two running tasks can never collide on one dispatch.
+        while True:
+            dispatch_id = f"d_{R.new_uuid().replace('-', '')[:16]}"
+            if self.st.dispatch(dispatch_id) is None:
+                break
         ginfo = self.goal(desc["goal"]) if (self.base / ".git").exists() else None
         snaps = self.st.get("goal_snapshots", {})
         gsnap = snaps.get(desc["goal"], {"goal": desc["goal"], "cone": {}, "h_eff": {}})
         attempts_map = self.st.get("shared_attempts", {})
         prior = attempts_map.get(f"{desc['goal']}|{desc['target']}|{desc.get('target_params') or ''}", [])
-        prompt_text = P.canonical_prompt(
-            self, self.st.task(tid), dispatch_id, deadline_iso, ginfo or {}, gsnap, prior
-        )
-        pfile = self.prompt_path(dispatch_id)
-        pfile.write_text(prompt_text)
-
-        self.st.x(
-            "INSERT INTO dispatches(dispatch_id,task_id,provider,state,created,deadline,grace_until,prompt_file) "
-            "VALUES(?,?,?,?,?,?,?,?)",
-            dispatch_id, tid, provider, "pending", now, deadline, grace_until, str(pfile))
-        self.st.put("last_domain", chosen["domain"])
+        with self.st.transaction():
+            self.st.update_task(tid, state="running", worktree=str(wt), pr=pr_num, pr_url=pr_url, updated=now)
+            pfile = self.prompt_path(dispatch_id)
+            prompt_text = P.canonical_prompt(
+                self, self.st.task(tid), dispatch_id, deadline_iso, ginfo or {}, gsnap, prior
+            )
+            pfile.write_text(prompt_text)
+            self.st.x(
+                "INSERT INTO dispatches(dispatch_id,task_id,provider,state,created,deadline,grace_until,prompt_file) "
+                "VALUES(?,?,?,?,?,?,?,?)",
+                dispatch_id, tid, provider, "pending", now, deadline, grace_until, str(pfile))
+            self.st.put("last_domain", chosen["domain"])
         return {
             "status": "dispatched",
             "dispatch": dispatch_id,

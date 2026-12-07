@@ -845,6 +845,7 @@ def scope_backup_props(dag: Dag, goal_fp: str, descriptors: list[dict] | None = 
     """Collect proposition names designated as explicit backups by task `title`/`scope` or by
     merged `research-summary` notes for `goal_fp`."""
     out: set[str] = set()
+    prop_ref_re = re.compile(r"prop:([A-Za-z_][A-Za-z0-9_'.]*)")
     for d in descriptors or ():
         if d.get("goal") and d.get("goal") != goal_fp:
             continue
@@ -853,6 +854,8 @@ def scope_backup_props(dag: Dag, goal_fp: str, descriptors: list[dict] | None = 
             tgt = d.get("target") or ""
             if tgt.startswith("prop:"):
                 out.add(tgt.removeprefix("prop:"))
+            for m in prop_ref_re.finditer(txt):
+                out.add(m.group(1))
     goal_ref = f"note:goal-{goal_fp}"
     for n in dag.by_kind("note"):
         if "research-summary" not in (n.meta.get("tags") or []):
