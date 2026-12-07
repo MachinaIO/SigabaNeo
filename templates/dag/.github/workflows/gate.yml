@@ -287,7 +287,13 @@ jobs:
           python3 - <<'PY'
           import json
           d = json.load(open("decision.json"))
-          open("comment.md", "w").write(d["comment"][:60000])
+          c = d["comment"]
+          if len(c) > 60000:
+              tail = ""
+              if "<!-- sigaba-gate-verdict " in c:
+                  tail = "\n\n...(truncated)\n\n" + c[c.rfind("<!-- sigaba-gate-verdict "):]
+              c = c[:max(0, 60000 - len(tail))] + tail
+          open("comment.md", "w").write(c)
           # Every line ends in a newline: `read` fails on a last line without one.
           open("labels.txt", "w").write("".join(f"{l}\n" for l in d["labels"]))
           open("flags.txt", "w").write(f"{d['conclusion']} {int(d['automerge'])}\n")

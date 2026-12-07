@@ -4543,6 +4543,134 @@ class ResearchV2CITest(unittest.TestCase):
         self.assertEqual(st_pin.props["Atk33"]["status"], "Open")
         self.assertEqual(D.effective_strengths(st_pin)[("A33", "P33")]["bits"], 80)
 
+    def test_r34_regressions_all_seven_findings(self):
+        """Regression tests for all 7 Round 34 findings."""
+        import sqlite3
+        import dag as D
+        import dag_tools as DT
+        from research.remote import RemoteError
+
+        # 1. Transient `RemoteError` on `pr_commits` fetches authoritative remote branch instead of
+        # falling back to edited PR body!
+        gh1 = FakeGitHub("org/dag", login="alice", push=True, clock=lambda: self.now)
+        ctl_b = self._ctl("r34-b", gh=gh1)
+        ctl_b.sync()
+        ctl_a = self._ctl("r34-a", gh=gh1)
+        ctl_a.sync()
+        d_a = ctl_a.next(minutes=30, provider="claude")
+        tid_a = d_a["task"]
+        pr_a = ctl_a.st.task(tid_a)["pr"]
+        orig_scope = ctl_a.st.task(tid_a)["descriptor"]["scope"]
+        head_sha = _git(Path(ctl_a.st.task(tid_a)["worktree"]), "rev-parse", "HEAD").strip()
+        gh1.prs[pr_a]["headRefOid"] = head_sha
+        edited_desc = dict(ctl_a.st.task(tid_a)["descriptor"], scope="TAMPERED DISPLAY SCOPE")
+        gh1.prs[pr_a]["body"] = f"{R.lease_marker(C.now_iso(self.now + 1800))}\n{R.render_block('task', edited_desc)}\n"
+        gh1.pr_commits = lambda _n: (_ for _ in ()).throw(RemoteError("transient 502"))
+        open_b, _ = ctl_b._parse_task_prs(gh1.list_prs(state="open", limit=None), self.now)
+        self.assertEqual(len(open_b), 1)
+        self.assertEqual(open_b[0]["descriptor"]["scope"], orig_scope)
+
+        # 2. Large gate rejection (>60,000 chars) preserves trailing verdict marker!
+        big_items = [
+            {"path": f"dag/Definitions/Def_E{i}.lean", "kind": "definition", "status": "ERROR",
+             "message": "x" * 3000}
+            for i in range(25)
+        ]
+        dec_big = DT.decide(
+            {"ok": True, "accepted": True, "automerge": True, "problems": [],
+             "added": [it["path"] for it in big_items]},
+            {"ok": False, "env": "env-1", "revision": "b" * 40, "items": big_items},
+            "alice", "pull_request_target", "env-1", "b" * 40, 1,
+        )
+        self.assertLessEqual(len(dec_big["comment"]), 60000)
+        self.assertIn(f"<!-- sigaba-gate-verdict failure {'b' * 40} -->", dec_big["comment"])
+
+        # 3. Rejection with 39 OK rows + 1 ERROR at the end surfaces the error diagnostic in excerpt!
+        many_ok_items = [
+            {"path": f"dag/Definitions/Def_Ok{i:02d}.lean", "kind": "definition", "status": "OK"}
+            for i in range(39)
+        ] + [
+            {"path": "dag/Definitions/Def_Fail.lean", "kind": "definition", "status": "ERROR",
+             "message": "Unknown identifier helper"}
+        ]
+        dec_ok39 = DT.decide(
+            {"ok": True, "accepted": True, "automerge": True, "problems": [],
+             "added": [it["path"] for it in many_ok_items]},
+            {"ok": False, "env": "env-1", "revision": "c" * 40, "items": many_ok_items},
+            "alice", "pull_request_target", "env-1", "c" * 40, 1,
+        )
+        excerpt = C.Controller._gate_rejection_excerpt(dec_ok39["comment"])
+        self.assertIn("Unknown identifier helper", excerpt)
+
+        # 4 & 5. Filtered Formalpedia import pulls solution dependencies, AND provenance-only edit
+        # does not emit a duplicate solution!
+        fp_src = self.tmp / "r34-fp-src"
+        fp_src.mkdir()
+        _git(fp_src, "init", "-b", "main")
+        _git(fp_src, "config", "user.email", "t@e")
+        _git(fp_src, "config", "user.name", "t")
+        (fp_src / "envs" / "e" / "Theorems").mkdir(parents=True)
+        (fp_src / "envs" / "e" / "Solutions").mkdir(parents=True)
+        (fp_src / "envs" / "e" / "Theorems" / "Thm_Helper.lean").write_text(
+            "-- Prove2me | Theorems.Thm_Helper\n-- name    : Helper\n-- status  : Open\n-- title:\n--   Helper\n\n"
+            "theorem Helper : True := by sorry\n"
+        )
+        (fp_src / "envs" / "e" / "Theorems" / "Thm_Target.lean").write_text(
+            "-- Prove2me | Theorems.Thm_Target\n-- name    : Target\n-- status  : Open\n-- title:\n--   Target\n\n"
+            "theorem Target : True := by sorry\n"
+        )
+        (fp_src / "envs" / "e" / "Solutions" / "Sol_Target.lean").write_text(
+            "-- Prove2me | solution 1 for Target\n-- status  : SKETCH_ACCEPTED   (prove)\n-- author  : @someone\n\n"
+            "import Theorems.Thm_Helper\ntheorem solution : Target := Helper\n"
+        )
+        _git(fp_src, "add", ".")
+        _git(fp_src, "commit", "-m", "v1")
+
+        fp_dag = self.tmp / "r34-fp-dag"
+        shutil.copytree(self.seed, fp_dag)
+        mirror = self.tmp / "r34-fp-mirror"
+        c1 = DT.formalpedia_items(D.Dag(fp_dag), fp_dag, mirror, "e", "Thm_Target", None, url=str(fp_src))
+        self.assertEqual(c1["solution"], 1)
+        self.assertTrue((fp_dag / "dag" / "Definitions" / "Def_Helper.lean").is_file())
+        self.assertTrue((fp_dag / "dag" / "Definitions" / "Def_Target.lean").is_file())
+
+        # Provenance-only edit (`@someone` -> `@renamed`) must NOT create a duplicate solution!
+        (fp_src / "envs" / "e" / "Solutions" / "Sol_Target.lean").write_text(
+            "-- Prove2me | solution 1 for Target\n-- status  : SKETCH_ACCEPTED   (prove)\n-- author  : @renamed\n\n"
+            "import Theorems.Thm_Helper\ntheorem solution : Target := Helper\n"
+        )
+        _git(fp_src, "add", ".")
+        _git(fp_src, "commit", "-m", "v2")
+        c2 = DT.formalpedia_items(D.Dag(fp_dag), fp_dag, mirror, "e", None, None, url=str(fp_src))
+        self.assertEqual(c2["solution"], 0)
+        self.assertEqual(len(list((fp_dag / "dag" / "Solutions" / "Target").glob("Sub_*.lean"))), 1)
+
+        # 6. `import_server` resolves opened/namespaced sketch hypothesis `H.1` when `uses` is absent!
+        srv_dir = self.tmp / "r34-srv"
+        srv_dir.mkdir()
+        conn = sqlite3.connect(srv_dir / "platform.sqlite")
+        conn.executescript("""
+            CREATE TABLE definitions (id TEXT, name TEXT, title TEXT, nl TEXT, source TEXT, tags TEXT, content TEXT, deprecated_at TEXT);
+            CREATE TABLE theorems (id TEXT, name TEXT, slug TEXT, title TEXT, nl TEXT, source TEXT, tags TEXT, preamble TEXT, statement TEXT, deprecated_at TEXT);
+            CREATE TABLE submissions (id TEXT, theorem_id TEXT, status TEXT, proof_type TEXT, explanation TEXT, content TEXT, created_at TEXT, deprecated_at TEXT);
+            INSERT INTO theorems VALUES ('t1','Ns.H','Ns_H','Ns.H','','','[]','','theorem Ns.H : True ∧ True := by sorry',NULL);
+            INSERT INTO theorems VALUES ('t2','X34','X34','X34','','','[]','','theorem X34 : True := by sorry',NULL);
+            INSERT INTO submissions VALUES ('33333333-3333-3333-3333-333333333333','t2','SKETCH_ACCEPTED','prove','','import Theorems.Thm_Ns_H\nopen Ns\ntheorem solution : X34 := H.1','2026-01-01',NULL);
+        """)
+        conn.commit()
+        conn.close()
+        srv_out = self.tmp / "r34-srv-out"
+        DT.import_server(srv_dir, srv_out)
+        sol_x34 = (srv_out / "dag" / "Solutions" / "X34" / "Sub_3333333333333333.lean").read_text()
+        self.assertIn("theorem solution : Ns.H → X34 := fun (_h0 : Ns.H) => _h0.1", sol_x34)
+
+        # 7. v2 design.md and cryptanalysis.md do not prescribe `dag/Theorems/` or `:= by sorry` and are synced!
+        for ref in ("design.md", "cryptanalysis.md"):
+            txt = (REPO / ".claude" / "skills" / "sigaba-research" / "references" / ref).read_text()
+            self.assertNotIn("Thm_", txt)
+            self.assertIn("closed `Prop`", txt)
+        self.assertEqual(C.skills_diff(), [])
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 

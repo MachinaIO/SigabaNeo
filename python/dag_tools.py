@@ -706,10 +706,19 @@ def decide(pre: dict, result: dict | None, author: str, event: str, env: str | N
     if ok and not automerge:
         lines.append(f"\nPassed. @{author} is not on the automerge list, so a maintainer merges it.")
     verdict = "success" if ok else "failure"
-    lines.append(f"\n<!-- sigaba-gate-verdict {verdict}{rev_tok} -->")
+    verdict_line = f"\n<!-- sigaba-gate-verdict {verdict}{rev_tok} -->"
+    r_probs_block = ""
+    if r_probs:
+        r_probs_block = "\n### Research gate checks failed\n\n" + "\n".join(f"- {p}" for p in r_probs)
+    body_lines = [l for l in lines if l != "\n### Research gate checks failed\n" and not (r_probs and l in [f"- {p}" for p in r_probs])]
+    comment = "\n".join(lines) + "\n" + verdict_line
+    if len(comment) > 60000:
+        tail = "\n\n...(truncated)\n" + r_probs_block + "\n" + verdict_line
+        head_budget = max(0, 60000 - len(tail))
+        comment = "\n".join(body_lines)[:head_budget] + tail
     return {"conclusion": verdict, "automerge": automerge,
             "labels": [] if ok and automerge else ["needs-maintainer"] if ok else ["rejected"],
-            "comment": "\n".join(lines)}
+            "comment": comment}
 
 
 MANAGED_LABELS = ("not-accepted", "rejected", "needs-maintainer")
@@ -1172,10 +1181,16 @@ def import_server(data_dir: Path, out: Path) -> dict:
                     mm.group(1) for mm in re.finditer(r"\bimport\s+Theorems\.Thm_([A-Za-z0-9_]+)\b", s["content"])
                     if mm.group(1) != t["slug"] and mm.group(1) in slug_to_prop
                 ]
-                hyp_props = list(dict.fromkeys(
-                    slug_to_prop[ds] for ds in dep_slugs
-                    if re.search(rf"(?<![A-Za-z0-9_.']){re.escape(slug_to_prop[ds])}(?![A-Za-z0-9_'])", proof_rhs)
-                ))
+                hyp_props = []
+                for ds in dep_slugs:
+                    hp = slug_to_prop[ds]
+                    used = bool(re.search(rf"(?<![A-Za-z0-9_.']){re.escape(hp)}(?![A-Za-z0-9_'])", proof_rhs))
+                    if not used and "." in hp:
+                        ns_part, short_part = hp.rsplit(".", 1)
+                        if re.search(rf"(?m)^\s*(?:open|namespace)\s+[^\n]*\b{re.escape(ns_part)}\b", s["content"]):
+                            used = bool(re.search(rf"(?<![A-Za-z0-9_.']){re.escape(short_part)}(?![A-Za-z0-9_'])", proof_rhs))
+                    if used and hp not in hyp_props:
+                        hyp_props.append(hp)
             sol_ty = " → ".join([*hyp_props, t["name"]]) if hyp_props else t["name"]
         else:
             sol_ty = t["name"]
@@ -1348,6 +1363,11 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
         if "/Solutions/" in path or (pattern and not pattern.search(path)):
             continue
         add(path, budget)
+    existing_sol_hashes: dict[str, set[str]] = {}
+    for n in dag.by_kind("solution"):
+        parts = n.path.split("/")
+        if len(parts) >= 3:
+            existing_sol_hashes.setdefault(parts[2], set()).add(D.solution_hash(n.text))
     newly_written_thm_slugs = {
         D.slug(formalpedia.parse(p, mirror.read(files[p])).name)
         for p in written if "/Theorems/" in p
@@ -1362,6 +1382,7 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
         selected_thm_slugs = newly_written_thm_slugs | matched_existing_thm_slugs
     else:
         selected_thm_slugs = synced
+    sol_budget = [10 ** 9]
     for path in sorted(files):
         if "/Solutions/" not in path:
             continue
@@ -1379,6 +1400,30 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
             continue
         item = formalpedia.parse(path, mirror.read(files[path]))
         if item.header.get("status") not in ("ACCEPTED", "SKETCH_ACCEPTED"):
+            continue
+        # Ensure all imported theorem/definition dependencies of this solution are present.
+        deps_ok = True
+        for m in item.imports:
+            if not m.startswith(("Definitions.", "Theorems.")):
+                continue
+            dep = module_path(m)
+            if m.startswith("Theorems.Thm_"):
+                dep_slug = m[len("Theorems.Thm_"):]
+                mapped = thm_slug_to_def.get(dep_slug)
+                target = f"dag/Definitions/Def_{mapped}.lean" if mapped else None
+            else:
+                target = D.path_of(m)
+            if target and ((dag.root / target).exists() or (out / target).exists()):
+                continue
+            if dep and dep in files:
+                if not add(dep, sol_budget):
+                    deps_ok = False
+                    break
+            else:
+                deps_ok = False
+                break
+        if not deps_ok:
+            counts["skipped"] += 1
             continue
         def_mod = thm_slug_to_def.get(s, s)
         imp_line = f"import Definitions.Def_{def_mod}"
@@ -1424,7 +1469,11 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
         if imp_line not in sol_body:
             sol_body = f"{imp_line}\n{sol_body}"
         sol_body = _solution_to_v2(sol_body, sol_ty, hyp_props=hyp_props)
-        write_node(out, f"dag/Solutions/{s}/Sub_{sid}.lean", sol_body,
+        sh = D.solution_hash(sol_body)
+        if sh in existing_sol_hashes.get(s, ()):
+            continue
+        existing_sol_hashes.setdefault(s, set()).add(sh)
+        write_node(out, sol_rel, sol_body,
                    {"prop": item.name, "proof_type": pt,
                     "source": src(path)})
         counts["solution"] += 1

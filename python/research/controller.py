@@ -612,15 +612,18 @@ class Controller:
     # -- sync (continuous loop + invalidation + multi-machine coordination) ----------------------
     def _pr_task_descriptor(self, pr: dict, branch_tid: str) -> dict | None:
         """Read the authoritative task descriptor from the PR's first commit (Protocol §4.1),
-        falling back to local git refs when `gh.pr_commits` is empty/unavailable, and to the
-        PR body only when no commit history exists. Cross-check `task_id` against the branch."""
+        falling back to local/fetched git refs when `gh.pr_commits` fails or is empty, and to the
+        PR body only when no commit history exists and no commit lookup error occurred. Cross-check
+        `task_id` against the branch."""
         desc = None
         has_commits = False
+        commits_err = False
         if hasattr(self.gh, "pr_commits"):
             try:
                 commits = self.gh.pr_commits(pr["number"])
             except RemoteError:
                 commits = []
+                commits_err = True
             if commits:
                 has_commits = True
                 c0 = commits[0]
@@ -630,20 +633,35 @@ class Controller:
                 desc = R.one_block(msg, "task")
         if not has_commits and (self.base / ".git").exists():
             branch = pr.get("headRefName") or ""
+            head_oid = pr.get("headRefOid") or ""
             g = Git(self.base)
             base_ref = "origin/main" if g("rev-parse", "--verify", "origin/main", check=False).strip() else "HEAD"
-            for ref in (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}", pr.get("headRefOid") or ""):
-                if not ref:
-                    continue
-                if not g("rev-parse", "--verify", ref, check=False).strip():
-                    continue
+
+            def _try_ref(ref: str) -> bool:
+                nonlocal has_commits, desc
+                if not ref or not g("rev-parse", "--verify", ref, check=False).strip():
+                    return False
                 revs = g("rev-list", "--reverse", f"{base_ref}..{ref}", check=False).splitlines()
                 if revs:
                     has_commits = True
                     msg = g("log", "-1", "--format=%B", revs[0], check=False)
                     desc = R.one_block(msg, "task")
+                    return True
+                return False
+
+            for ref in (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}", head_oid):
+                if _try_ref(ref):
                     break
+            if not has_commits and (commits_err or head_oid):
+                for fetch_spec in (branch, head_oid):
+                    if not fetch_spec:
+                        continue
+                    g("fetch", "--quiet", "origin", fetch_spec, check=False)
+                    if _try_ref("FETCH_HEAD"):
+                        break
         if not has_commits:
+            if commits_err:
+                return None
             desc = R.one_block(pr.get("body") or "", "task")
         if not desc or desc.get("task_id") != branch_tid:
             return None
@@ -761,6 +779,28 @@ class Controller:
     @staticmethod
     def _gate_rejection_excerpt(body: str, limit: int = 1500) -> str:
         cleaned = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+        parts: list[str] = []
+        # 1. Research gate failures (`### Research gate checks failed`).
+        m_rg = re.search(r"(?m)^### Research gate checks failed\b.*", cleaned)
+        if m_rg:
+            rg_sec = cleaned[m_rg.start():].strip()
+            parts.append(rg_sec)
+        # 2. Failing item diagnostic `<details>` blocks.
+        for dm in re.finditer(
+            r"<details>\s*<summary>\s*<code>([^<]+)</code>\s*</summary>\s*```[^\n]*\n(.*?)```\s*</details>",
+            cleaned, flags=re.S,
+        ):
+            parts.append(f"{dm.group(1)}: {dm.group(2).strip()}")
+        # 3. Non-passing status table rows (skip passing OK / ACCEPTED / SKETCH_ACCEPTED rows).
+        bad_rows = [
+            ln.strip() for ln in cleaned.splitlines()
+            if ln.lstrip().startswith("| `")
+            and not re.match(r"^\|\s*`(?:OK|ACCEPTED|SKETCH_ACCEPTED)`\s*\|", ln.lstrip())
+        ]
+        if bad_rows:
+            parts.append("\n".join(bad_rows))
+        if parts:
+            return "\n\n".join(parts).strip()[:limit]
         lines = [ln.rstrip() for ln in cleaned.splitlines() if ln.strip()]
         text = "\n".join(lines).strip()
         return text[:limit] if text else body.splitlines()[0][:limit]
