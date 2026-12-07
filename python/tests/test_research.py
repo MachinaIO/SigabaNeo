@@ -556,6 +556,217 @@ class ResearchV2CITest(unittest.TestCase):
         s2 = ctl.sync()
         self.assertTrue(len(s2["stalled"]) >= 1)
 
+    def test_r3_regressions_h0_bootstrap_v1db_seed_stall_p2_gate_cycle_client(self):
+        """Regression tests for Round 3 findings:
+        1. First-use submission premise H0=64 < k=128 rejected by R2
+        2. Fresh DAG admin PR passes decide() without records while task PR fails
+        3. v1 State DB migrates cleanly on open
+        4. Invalidated seed submission excluded from active_roots/leaves
+        5. Stalled unresolved task is cancelled so next() does not redispatch it
+        6. P2 family instantiation targets in-cone assumption (passes R2)
+        7. Failed gate on ready PR wakes wait_gate() and requeues up to MAX_GATE_RETRIES
+        8. Circular sketch alternatives do not backdate proved_times
+        9. sigaba_neo.write_claim emits v2 closed Prop definition under dag/Definitions/"""
+        import sqlite3
+        import sigaba_neo as SN
+        from research.state import State
+
+        dag = D.Dag(self.seed)
+        gfp = R.goal_fingerprint({
+            "schema": "sigaba.goal.v2", "kind": "primitive", "title": "Minimize cost of Prim",
+            "roots": [], "definitions": ["definition:Prim", "definition:ToyA"],
+            "objective": {"kind": "minimize_cost", "threshold": None},
+            "policy": {"forbidden_routes": [], "intent": "test"}, "parent": None,
+        })
+        env = {"id": "env-1", "std": None}
+        prim_id, a_id, p_id = "9" * 64, "a" * 64, "b" * 64
+        tid = R.new_uuid()
+        desc = {
+            "schema": "sigaba.task.v2", "task_id": tid, "goal": gfp,
+            "target": "definition:Prim", "target_params": None, "target_bound": None,
+            "domain": "design", "title": "Test", "scope": "s", "related": [],
+        }
+
+        # 1. First-use premise H0=64 < k=128 rejected by R2 even with no prior record for (a_id, p_id).
+        recs_base = {"env-1": [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id]},
+        ]}
+        res_first_use = {"items": [
+            {"kind": "definition", "path": "dag/Definitions/Def_BadFirst.lean", "status": "OK",
+             "props": {"BadFirst.claim": "3" * 64},
+             "claims": [{"prop": "BadFirst.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "10", "premises": [{"assumption_id": a_id, "p_id": p_id, "k": "128", "H0": "64"}]}]},
+        ]}
+        probs_fu = DT.gate_research_problems(dag, recs_base, env, desc, res_first_use)
+        self.assertTrue(any("H_eff=64" in p for p in probs_fu), probs_fu)
+
+        # 2. Fresh DAG admin PR succeeds in decide() without records; task PR requires records.
+        pre_admin = {"ok": True, "accepted": True, "automerge": False, "problems": [], "added": ["dag/Notes/n.md"]}
+        res_admin = {"ok": True, "env": "env-1", "revision": "a" * 40,
+                     "items": [{"path": "dag/Notes/n.md", "kind": "note", "status": "OK"}]}
+        dec_admin = DT.decide(pre_admin, res_admin, "alice", "pull_request_target",
+                              "env-1", "a" * 40, 0, base=dag, records=None)
+        self.assertEqual(dec_admin["conclusion"], "success")
+
+        # 3. v1 State DB migration: create v1 schema without priority/domain/etc., reopen with State().
+        v1_db = self.tmp / "v1.db"
+        conn = sqlite3.connect(str(v1_db))
+        conn.executescript("""
+            CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+            CREATE TABLE tasks (task_id TEXT PRIMARY KEY, repo TEXT, goal TEXT, target TEXT,
+              descriptor TEXT, branch TEXT, worktree TEXT, push_remote TEXT, pr INTEGER,
+              pr_url TEXT, state TEXT, reason TEXT, created REAL, updated REAL, settled REAL);
+            CREATE TABLE dispatches (dispatch_id TEXT PRIMARY KEY, task_id TEXT, state TEXT,
+              created REAL, deadline REAL, ended REAL);
+        """)
+        conn.close()
+        st_migrated = State(v1_db)
+        self.assertEqual(st_migrated.tasks(), [])
+        self.assertEqual(st_migrated.dispatches(), [])
+
+        # 4. Invalidated seed submission must NOT appear in active_roots or leaves.
+        (self.seed / "dag" / "Definitions" / "Def_SubSeed.lean").write_text("def SubSeed.claim : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_SubSeed.json").write_text(json.dumps({"name": "SubSeed", "title": "Seed"}))
+        (self.seed / "dag" / "Definitions" / "Def_Cyc.lean").write_text("def Cyc.A : Prop := True\ndef Cyc.B : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_Cyc.json").write_text(json.dumps({"name": "Cyc", "title": "Cyc"}))
+        dag_seed = D.Dag(self.seed)
+        seeded_goal = {
+            "schema": "sigaba.goal.v2", "kind": "primitive", "title": "Seeded",
+            "roots": ["prop:SubSeed.claim"], "definitions": ["definition:Prim", "definition:ToyA"],
+            "objective": {"kind": "minimize_cost", "threshold": None},
+            "policy": {"forbidden_routes": [], "intent": "test"}, "parent": None,
+        }
+        recs_seed = {"env-1": [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_SubSeed.lean", "name": "SubSeed",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "props": {"SubSeed.claim": "2" * 64},
+             "claims": [{"prop": "SubSeed.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "100", "premises": [{"assumption_id": a_id, "p_id": p_id, "k": "128"}]}]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "3" * 64, "declared_assumptions": [a_id],
+             "props": {"ToyA.atk64": "4" * 64},
+             "claims": [{"prop": "ToyA.atk64", "claim_kind": "attack",
+                         "assumption_id": a_id, "p_id": p_id, "c": "64", "H0": "128"}]},
+            {"kind": "solution", "path": "dag/Solutions/ToyA_atk64/Sub_1.lean", "name": "ToyA.atk64",
+             "env": "env-1", "status": "ACCEPTED", "prop": "ToyA.atk64", "proof_type": "prove", "uses": []},
+        ]}
+        st_seed = D.status(dag_seed, recs_seed, env)
+        cone_seed = D.goal_cone(dag_seed, st_seed, seeded_goal)
+        self.assertIn("SubSeed.claim", cone_seed["invalidated_roots"])
+        self.assertNotIn("SubSeed.claim", cone_seed["active_roots"])
+        self.assertNotIn("SubSeed.claim", cone_seed["leaves"])
+
+        # 5. Stalled unresolved task is cancelled by sync() so next() will not redispatch it.
+        ctl = self._ctl("stall")
+        ctl.sync()
+        d1 = ctl.next(minutes=30, provider="claude")
+        tid1 = d1["task"]
+        wt1 = Path(ctl.st.task(tid1)["worktree"])
+        (wt1 / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "unresolved", "summary": "No luck.", "established": [],
+            "attempted": ["a"], "blockers": ["b"], "follow_ups": [], "files": [], "falsification": "skipped",
+        }))
+        ctl.done(tid1)
+        self.assertEqual(ctl.st.task(tid1)["state"], "planned")
+        self.now += 13 * 3600
+        s_st = ctl.sync()
+        self.assertTrue(s_st["stalled"])
+        self.assertEqual(ctl.st.task(tid1)["state"], "cancelled")
+        self.assertEqual(ctl.next()["status"], "empty")
+
+        # 6. P2 family instantiation targets in-cone assumption `definition:ToyA` (passes R2!).
+        (self.seed / "dag" / "Definitions" / "Def_Fam.lean").write_text("def Fam.atk : Prop := True\n")
+        (self.seed / "dag" / "Definitions" / "Def_Fam.json").write_text(json.dumps({"name": "Fam", "title": "Fam"}))
+        (self.seed / "dag" / "Definitions" / "Def_SubF.lean").write_text(
+            "import Definitions.Def_Prim\nimport Definitions.Def_ToyA\ndef SubF.claim : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_SubF.json").write_text(json.dumps({"name": "SubF", "title": "SubF"}))
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "add Fam and SubF")
+        _git(self.seed, "push", "origin", "HEAD:main")
+        recs_p2 = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "declared_assumptions": [a_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_SubF.lean", "name": "SubF",
+             "env": "env-1", "status": "OK", "id": "2" * 64, "props": {"SubF.claim": "3" * 64},
+             "claims": [{"prop": "SubF.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "500", "premises": [{"assumption_id": a_id, "p_id": p_id, "k": "128", "H0": "128"}]}]},
+            {"kind": "definition", "path": "dag/Definitions/Def_Fam.lean", "name": "Fam",
+             "env": "env-1", "status": "OK", "id": "4" * 64, "props": {"Fam.atk": "5" * 64},
+             "claims": [{"prop": "Fam.atk", "claim_kind": "attack_family", "assumption_id": a_id}]},
+            {"kind": "solution", "path": "dag/Solutions/Fam_atk/Sub_1.lean", "name": "Fam.atk",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Fam.atk", "proof_type": "prove", "uses": []},
+        ]
+        _push_records(self.bare, self.tmp, recs_p2, "p2")
+        ctl2 = self._ctl("p2")
+        ctl2.sync()
+        p2_tasks = [t for t in ctl2.st.tasks("state='planned'") if t["priority"] == 2]
+        self.assertEqual(len(p2_tasks), 1, p2_tasks)
+        self.assertEqual(p2_tasks[0]["target"], "definition:ToyA")
+        probs_p2 = DT.gate_research_problems(D.Dag(self.seed), {"env-1": recs_p2}, env, p2_tasks[0]["descriptor"], {"items": []})
+        self.assertEqual(probs_p2, [])
+
+        # 7. Gate failure (`rejected` label) wakes wait_gate() and requeues task back to planned!
+        ctl_g = self._ctl("gatefail")
+        ctl_g.sync()
+        dg = ctl_g.next(minutes=30, provider="claude")
+        tg_id = dg["task"]
+        wt_g = Path(ctl_g.st.task(tg_id)["worktree"])
+        pr_g = ctl_g.st.task(tg_id)["pr"]
+        (wt_g / ".sigaba" / "report.json").write_text(json.dumps({
+            "outcome": "done", "summary": "Ready.", "established": [], "attempted": ["x"],
+            "blockers": [], "follow_ups": [], "files": [], "falsification": "not_applicable",
+        }))
+        ctl_g.done(tg_id)
+        self.assertEqual(ctl_g.st.task(tg_id)["state"], "ready")
+        # Simulate gate failure: label `rejected` + gate comment.
+        self.gh.prs[pr_g]["labels"] = [{"name": "rejected"}]
+        self.gh.comment(pr_g, "R2: submission failed check")
+        self.assertEqual(ctl_g.wait_gate(timeout_minutes=1, poll_seconds=1), {"status": "rejected", "pr": pr_g})
+        sg = ctl_g.sync()
+        self.assertIn(tg_id, sg["requeued_gate"])
+        self.assertEqual(ctl_g.st.task(tg_id)["state"], "planned")
+        self.assertTrue(self.gh.view_pr(pr_g)["isDraft"])
+
+        # 8. Circular sketch alternatives (Dec 1) must NOT backdate first grounded proof (Dec 4)!
+        recs_cyc = {"env-1": [
+            {"kind": "definition", "path": "dag/Definitions/Def_Cyc.lean", "name": "Cyc",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "props": {"Cyc.A": "2" * 64, "Cyc.B": "3" * 64}},
+            {"kind": "solution", "path": "dag/Solutions/Cyc_A/Sub_1.lean", "name": "Cyc.A",
+             "env": "env-1", "status": "SKETCH_ACCEPTED", "prop": "Cyc.A", "proof_type": "prove",
+             "uses": ["Cyc.B"], "time": "2026-12-01T00:00:00Z"},
+            {"kind": "solution", "path": "dag/Solutions/Cyc_B/Sub_1.lean", "name": "Cyc.B",
+             "env": "env-1", "status": "SKETCH_ACCEPTED", "prop": "Cyc.B", "proof_type": "prove",
+             "uses": ["Cyc.A"], "time": "2026-12-01T00:00:00Z"},
+            {"kind": "solution", "path": "dag/Solutions/Cyc_A/Sub_2.lean", "name": "Cyc.A",
+             "env": "env-1", "status": "ACCEPTED", "prop": "Cyc.A", "proof_type": "prove",
+             "uses": [], "time": "2026-12-04T00:00:00Z"},
+        ]}
+        st_cyc = D.status(dag_seed, recs_cyc, env)
+        self.assertEqual(st_cyc.proved_times["Cyc.A"], "2026-12-04T00:00:00Z")
+        self.assertEqual(st_cyc.proved_times["Cyc.B"], "2026-12-04T00:00:00Z")
+
+        # 9. sigaba_neo.write_claim writes v2 closed Prop definition under dag/Definitions/.
+        claim_dir = self.tmp / "claim"
+        (claim_dir / "Definitions").mkdir(parents=True)
+        (claim_dir / "Definitions" / "Def_C.lean").write_text("def C.p : Prop := True\n")
+        (claim_dir / "claim.json").write_text(json.dumps({
+            "target": "C.p", "hypotheses": [],
+        }))
+        claim = SN.Claim.load(claim_dir)
+        src = SN.DagSource(self.seed)
+        written = SN.write_claim(src, claim)
+        self.assertEqual(len(written), 2)
+        card_path = next(p for p in written if "Def_Claim_" in p)
+        self.assertEqual(D.classify(card_path)[0], "definition")
+        text = (self.seed / card_path).read_text()
+        self.assertNotIn("sorry", text)
+        self.assertIn(": Prop :=", text)
+
     def test_skills_synced(self):
         self.assertEqual(C.skills_diff(), [])
 

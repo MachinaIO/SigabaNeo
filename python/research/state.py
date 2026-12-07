@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   task_id TEXT PRIMARY KEY, repo TEXT, goal TEXT, domain TEXT, priority INTEGER DEFAULT 3,
   target TEXT, target_params TEXT, target_bound TEXT, descriptor TEXT,
   branch TEXT, worktree TEXT, push_remote TEXT, pr INTEGER, pr_url TEXT,
-  state TEXT, reason TEXT, outcome TEXT, created REAL, updated REAL, settled REAL);
+  state TEXT, reason TEXT, outcome TEXT, gate_retries INTEGER DEFAULT 0,
+  created REAL, updated REAL, settled REAL);
 CREATE TABLE IF NOT EXISTS dispatches (
   dispatch_id TEXT PRIMARY KEY, task_id TEXT, session_id TEXT, provider TEXT,
   worker_id TEXT, state TEXT, created REAL, deadline REAL, grace_until REAL,
@@ -30,6 +31,25 @@ CREATE TABLE IF NOT EXISTS events (
   task_id TEXT, session TEXT, data TEXT);
 """
 
+MIGRATIONS = {
+    "tasks": [
+        ("domain", "TEXT"),
+        ("priority", "INTEGER DEFAULT 3"),
+        ("target_params", "TEXT"),
+        ("target_bound", "TEXT"),
+        ("outcome", "TEXT"),
+        ("gate_retries", "INTEGER DEFAULT 0"),
+    ],
+    "dispatches": [
+        ("session_id", "TEXT"),
+        ("provider", "TEXT"),
+        ("worker_id", "TEXT"),
+        ("grace_until", "REAL"),
+        ("prompt_file", "TEXT"),
+        ("usage", "TEXT"),
+    ],
+}
+
 
 class State:
     def __init__(self, path: Path):
@@ -38,6 +58,15 @@ class State:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        """Add any v2 columns missing from an existing v1 SQLite database."""
+        for table, cols in MIGRATIONS.items():
+            existing = {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})").fetchall()}
+            for col, typ in cols:
+                if col not in existing:
+                    self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
 
     def x(self, sql: str, *args):
         return self.db.execute(sql, args)

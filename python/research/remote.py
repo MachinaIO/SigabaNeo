@@ -76,7 +76,7 @@ class GitHub:
         return f"{self.login()}/{self.repo.split('/')[1]}"
 
     # -- pull requests ---------------------------------------------------------------------------
-    PR_FIELDS = "number,url,state,isDraft,headRefName,headRefOid,author,title,body,mergedAt"
+    PR_FIELDS = "number,url,state,isDraft,headRefName,headRefOid,author,title,body,mergedAt,labels"
 
     def list_prs(self, state: str = "all", limit: int = 1000) -> list[dict]:
         return json.loads(self.gh("pr", "list", "-R", self.repo, "--state", state, "--limit",
@@ -178,7 +178,7 @@ class FakeGitHub:
         self.prs[n] = {"number": n, "url": f"https://github.com/{self.repo}/pull/{n}",
                        "state": "OPEN", "isDraft": draft, "headRefName": head.split(":")[-1],
                        "headRefOid": None, "author": {"login": self._login}, "title": title,
-                       "body": body, "mergedAt": None}
+                       "body": body, "mergedAt": None, "labels": []}
         self._comments[n] = []
         return dict(self.prs[n])
 

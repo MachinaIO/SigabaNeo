@@ -401,10 +401,16 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
                     else:
                         for prem in c.get("premises") or []:
                             eff = h_eff.get((prem.get("assumption_id"), prem.get("p_id")))
-                            if eff is not None and prem.get("k") is not None and int(prem["k"]) > eff["bits"]:
+                            bound_bits = eff["bits"] if eff is not None else None
+                            if prem.get("H0") is not None:
+                                h0_bits = int(prem["H0"])
+                                bound_bits = h0_bits if bound_bits is None else min(bound_bits, h0_bits)
+                            if bound_bits is not None and prem.get("k") is not None and int(prem["k"]) > bound_bits:
+                                why = (f"broken by {', '.join(eff['by'])}"
+                                       if (eff is not None and bound_bits == eff["bits"] and eff.get("by"))
+                                       else "initial H0")
                                 probs.append(f"R2: submission `{c['prop']}` relies on premise requiring "
-                                             f"{prem['k']} bits, exceeding current H_eff={eff['bits']} "
-                                             f"(broken by {', '.join(eff['by'])})")
+                                             f"{prem['k']} bits, exceeding current H_eff={bound_bits} ({why})")
                         new_roots.add(c["prop"])
                 elif ck == "attack":
                     if goal["kind"] == "assumption" and not cone.get("assumption_ids"):
@@ -1003,15 +1009,17 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
             split = item.split_statement()
             if split is not None:
                 split = flatten_namespace(*split, item.name)
-            if split is None or not re.fullmatch(D.THM_NAME, item.name) or dag.theorem(item.name):
+            def_name = D.slug(item.name)
+            if split is None or not re.fullmatch(D.DEF_NAME, def_name) or dag.definition(def_name):
                 counts["skipped"] += 1
                 return False
-            meta = {"name": item.name, "title": (item.header.get("title") or item.name)[:200],
+            # Convert legacy `theorem Name : P := by sorry` into a closed `Prop` definition.
+            stmt_body = re.sub(r"^\s*(?:theorem|lemma)\s+(\S+)\s*:\s*(.*?)\s*:=\s*by\s+sorry\s*$",
+                               r"def \1 : Prop := \2", split[1], flags=re.S)
+            meta = {"name": def_name, "title": (item.header.get("title") or item.name)[:200],
                     "source": src(path)}
-            if item.header.get("statement"):
-                meta["statement"] = item.header["statement"][:20000]
-            write_node(out, f"dag/Theorems/Thm_{D.slug(item.name)}.lean",
-                       split[0].rstrip() + "\n\n" + split[1], meta)
+            write_node(out, f"dag/Definitions/Def_{def_name}.lean",
+                       split[0].rstrip() + "\n\n" + stmt_body.rstrip() + "\n", meta)
         written.add(path)
         counts[item.kind] += 1
         budget[0] -= 1
@@ -1037,8 +1045,14 @@ def formalpedia_items(dag: D.Dag, out: Path, mirror_dir: Path, env: str | None,
         if item.header.get("status") not in ("ACCEPTED", "SKETCH_ACCEPTED"):
             continue
         sid = files[path][:16]
-        write_node(out, f"dag/Solutions/{s}/Sub_{sid}.lean", item.body,
-                   {"theorem": item.name, "proof_type": item.header.get("proof_type", "prove"),
+        imp_line = f"import Definitions.Def_{s}"
+        pt = item.header.get("proof_type", "prove")
+        sol_ty = f"¬ {item.name}" if pt == "disprove" else item.name
+        sol_body = item.body if imp_line in item.body else f"{imp_line}\n{item.body}"
+        sol_body = re.sub(r"(?m)^theorem\s+solution\s*:.*?:=",
+                          f"theorem solution : {sol_ty} :=", sol_body, count=1, flags=re.S)
+        write_node(out, f"dag/Solutions/{s}/Sub_{sid}.lean", sol_body,
+                   {"prop": item.name, "proof_type": pt,
                     "source": src(path)})
         counts["solution"] += 1
     return {"commit": rev, "env": env, **counts}

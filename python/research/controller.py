@@ -28,6 +28,11 @@ CORE = Path(__file__).resolve().parents[2]
 INBOX = ".sigaba"
 PASS = ("OK", "ACCEPTED", "SKETCH_ACCEPTED")
 STALL_SECONDS = 12 * 3600
+MAX_GATE_RETRIES = 3
+
+
+def _pr_label_names(pr: dict) -> set[str]:
+    return {l["name"] if isinstance(l, dict) else str(l) for l in (pr.get("labels") or [])}
 DEFAULT_DISPATCH_MINUTES = 30
 DEFAULT_GRACE_SECONDS = 300
 DEFAULT_MAX_PARALLEL = 3
@@ -526,6 +531,20 @@ class Controller:
             cur["since"] = shared_since
         return (now - float(cur["since"])) >= STALL_SECONDS
 
+    def _cancel_stalled_auto(self, goal_fp: str, target: str, target_params: str | None, now: float) -> list[str]:
+        """Cancel existing auto-generated `planned` retries for a stalled target while leaving
+        explicitly proposed (`priority=3`) tasks available."""
+        rows = self.st.all(
+            "SELECT task_id FROM tasks WHERE repo=? AND goal=? AND target=? AND "
+            "COALESCE(target_params,'')=? AND state='planned' AND priority IN (1,4,5)",
+            self.repo, goal_fp, target, target_params or "")
+        out = []
+        for r in rows:
+            self.st.update_task(r["task_id"], state="cancelled",
+                                reason="stalled (12h without improvement)", updated=now)
+            out.append(r["task_id"])
+        return out
+
     def _enqueue_auto(self, goal_fp: str, priority: int, domain: str, target: str, title: str,
                       scope: str, target_params: str | None = None,
                       target_bound: int | str | None = None,
@@ -570,8 +589,9 @@ class Controller:
         shared_attempts = self._collect_shared_attempts(open_task_prs, closed_task_prs, dag)
         timers = self.st.get("stall_timers", {})
 
-        # 1. Reconcile local tasks with merged/closed PRs on GitHub.
+        # 1. Reconcile local tasks with merged/closed/gate-rejected PRs on GitHub.
         settled_count = 0
+        requeued_gate: list[str] = []
         for t in self.st.tasks("repo=? AND state IN ('planned','running','ready','blocked')", self.repo):
             if t["pr"] and t["pr"] in pr_by_num:
                 p = pr_by_num[t["pr"]]
@@ -581,6 +601,30 @@ class Controller:
                 elif p["state"] == "CLOSED":
                     self.st.update_task(t["task_id"], state="closed", updated=now, settled=now)
                     settled_count += 1
+                elif p["state"] == "OPEN" and t["state"] == "ready" and not p.get("isDraft"):
+                    labels = _pr_label_names(p)
+                    if "not-accepted" in labels:
+                        self.st.update_task(t["task_id"], state="blocked",
+                                            reason="gate: author not-accepted", updated=now)
+                    elif "rejected" in labels:
+                        comments = self.gh.comments(t["pr"])
+                        gate_reason = "gate rejected"
+                        for c in reversed(comments):
+                            cb = (c.get("body") or "").strip()
+                            if cb and "<!-- sigaba-report " not in cb and "<!-- sigaba-lease " not in cb:
+                                gate_reason = cb.splitlines()[0][:200]
+                                break
+                        retries = int(t.get("gate_retries") or 0) + 1
+                        if retries <= MAX_GATE_RETRIES:
+                            self.gh.to_draft(t["pr"])
+                            self.st.update_task(t["task_id"], state="planned", gate_retries=retries,
+                                                reason=f"gate retry {retries}/{MAX_GATE_RETRIES}: {gate_reason}",
+                                                updated=now)
+                            requeued_gate.append(t["task_id"])
+                        else:
+                            self.st.update_task(t["task_id"], state="blocked", gate_retries=retries,
+                                                reason=f"gate rejected {retries} times: {gate_reason}",
+                                                updated=now)
 
         # Active claims on GitHub (non-stale open PRs) for P2/P3 deduplication across machines.
         claimed_targets: dict[tuple[str, str], dict] = {}
@@ -674,6 +718,15 @@ class Controller:
                             created.append(d)
                     else:
                         stalled_targets.append(rec_key)
+                        cancelled.extend(self._cancel_stalled_auto(fp, anchor, None, now))
+
+            # Map each canonical `assumption_id` to its exact declaring `definition:<Name>`.
+            def_by_path = {n.path: n.name for n in dag.by_kind("definition")}
+            aid_to_def: dict[str, str] = {}
+            for def_path, aids in st.declared_assumptions.items():
+                if (dname := def_by_path.get(def_path)):
+                    for aid in aids:
+                        aid_to_def.setdefault(aid, f"definition:{dname}")
 
             # P2: Instantiate proved attack_family claims against active premises.
             proved_families = [c for c in st.claims if c.get("claim_kind") == "attack_family"
@@ -683,20 +736,23 @@ class Controller:
                     if prem.get("assumption_id") != fam.get("assumption_id"):
                         continue
                     p_id = prem.get("p_id")
+                    adef = aid_to_def.get(prem.get("assumption_id"))
+                    if not adef:
+                        continue
                     # Check if a concrete attack already exists at (a_id, p_id).
                     already = any(c.get("claim_kind") == "attack" and c.get("p_id") == p_id
                                   and st.props.get(c["prop"], {}).get("status") == "Proved"
                                   for c in st.claims)
                     if already:
                         continue
-                    tgt = f"prop:{fam['prop']}"
+                    tgt = adef
                     if (fp, tgt) in claimed_targets:
                         continue
                     if d := self._enqueue_auto(
                         fp, 2, "cryptanalysis", tgt,
                         f"Instantiate {fam['prop']} at active premise",
                         f"Instantiate proved attack family `{fam['prop']}` at parameter `{p_id}` "
-                        f"used by `{prem['submission']}` (needs {prem.get('k')} bits) to prove a concrete Attack.",
+                        f"on `{adef}` used by `{prem['submission']}` (needs {prem.get('k')} bits) to prove a concrete Attack.",
                         target_params=p_id,
                     ):
                         created.append(d)
@@ -741,13 +797,6 @@ class Controller:
                         f"{fp}:{anchor}:{p_param or ''}:p4", shared_ts,
                     ))
             elif kind == "primitive":
-                # Map each canonical `assumption_id` to its exact declaring `definition:<Name>`.
-                def_by_path = {n.path: n.name for n in dag.by_kind("definition")}
-                aid_to_def: dict[str, str] = {}
-                for def_path, aids in st.declared_assumptions.items():
-                    if (dname := def_by_path.get(def_path)):
-                        for aid in aids:
-                            aid_to_def.setdefault(aid, f"definition:{dname}")
                 # Key P4 on exact active premises `(a_id, p_id)` when available so any drop in
                 # `H_eff(a_id, p_id)` resets its 12-hour stall timer.
                 seen_prem: set[tuple[str, str]] = set()
@@ -787,6 +836,7 @@ class Controller:
                         created.append(d)
                 else:
                     stalled_targets.append(rec_key)
+                    cancelled.extend(self._cancel_stalled_auto(fp, atgt, aparams, now))
 
             # P5: Minimize design cost (< N*(G)) for primitive goals.
             if kind == "primitive" and cone["best_cost"] is not None:
@@ -812,6 +862,7 @@ class Controller:
                             created.append(d)
                     else:
                         stalled_targets.append(rec_key)
+                        cancelled.extend(self._cancel_stalled_auto(fp, anchor, None, now))
 
         self.st.put("stall_timers", timers)
         self.st.put("goal_snapshots", goal_snapshots)
@@ -820,6 +871,7 @@ class Controller:
             "env": env["id"],
             "goals": len(goals),
             "settled": settled_count,
+            "requeued_gate": requeued_gate,
             "created": [d["task_id"] for d in created],
             "cancelled": cancelled,
             "expired_dispatches": expired_dispatches,
@@ -1135,26 +1187,26 @@ class Controller:
             gw("push", remote, t["branch"])
             if t["pr"] and self.gh.view_pr(t["pr"]).get("isDraft"):
                 self.gh.ready(t["pr"])
-            self.st.update_task(tid, state="ready", outcome="done", updated=now)
-        elif outcome == "blocked":
-            reason = "; ".join(report.get("blockers") or []) or report["summary"][:200]
-            self.st.update_task(tid, state="blocked", outcome="blocked", reason=reason, updated=now)
-        else:
-            self.st.update_task(tid, state="planned", outcome="unresolved", updated=now)
 
-        # Auto-enqueue cryptanalysis task for any newly introduced assumption definition.
-        for adef in new_assumptions:
-            self._enqueue_auto(
-                desc["goal"], 4, "cryptanalysis", adef,
-                f"Attack new assumption {adef}",
-                f"Analyze and attempt to break newly introduced assumption `{adef}`.",
-                related=[{"task": tid, "relation": "tests_assumption"}],
-            )
-
-        # Close active dispatch and record token usage & cache hits.
+        # Commit local task state, follow-up assumption tasks, and dispatch completion atomically.
         usage = parse_transcript_usage(transcript_path)
-        for d in active_ds:
-            self.st.update_dispatch(d["dispatch_id"], state="done", ended=now, usage=usage)
+        with self.st.transaction():
+            if outcome == "done":
+                self.st.update_task(tid, state="ready", outcome="done", updated=now)
+            elif outcome == "blocked":
+                reason = "; ".join(report.get("blockers") or []) or report["summary"][:200]
+                self.st.update_task(tid, state="blocked", outcome="blocked", reason=reason, updated=now)
+            else:
+                self.st.update_task(tid, state="planned", outcome="unresolved", updated=now)
+            for adef in new_assumptions:
+                self._enqueue_auto(
+                    desc["goal"], 4, "cryptanalysis", adef,
+                    f"Attack new assumption {adef}",
+                    f"Analyze and attempt to break newly introduced assumption `{adef}`.",
+                    related=[{"task": tid, "relation": "tests_assumption"}],
+                )
+            for d in active_ds:
+                self.st.update_dispatch(d["dispatch_id"], state="done", ended=now, usage=usage)
 
         # Archive & clear report.json only after publication and DB updates succeed.
         if rp.exists():
@@ -1239,6 +1291,10 @@ class Controller:
                 p = self.gh.view_pr(pr_num)
                 if p["state"] in ("MERGED", "CLOSED"):
                     return {"status": p["state"].lower(), "pr": pr_num}
+                if not p.get("isDraft"):
+                    labels = _pr_label_names(p)
+                    if "rejected" in labels or "not-accepted" in labels:
+                        return {"status": "rejected", "pr": pr_num}
             time.sleep(min(poll_seconds, max(1, int(deadline - self.clock()))))
         return {"status": "timeout", "waiting_prs": ready_prs}
 

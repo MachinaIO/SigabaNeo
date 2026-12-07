@@ -675,29 +675,30 @@ def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
         return ok
 
     out: dict[str, dict] = {}
-    proved_times: dict[str, str] = {}
-    time_memo: dict[str, str | None] = {}
-
-    def completion_time(name: str, visiting: frozenset) -> str | None:
-        if name in time_memo:
-            return time_memo[name]
-        if name in visiting or not proved(name, frozenset()):
-            return None
-        best: str | None = None
-        for r in by_prop.get(name, []):
-            if r.get("proof_type", "prove") != "prove":
+    # Earliest finite completion time over fully grounded proof chains (fixed-point avoids
+    # circular sketch alternatives backdating the first grounded proof).
+    grounded: dict[str, str | None] = {}
+    changed = True
+    while changed:
+        changed = False
+        for name in sorted(all_props):
+            if not proved(name, frozenset()):
                 continue
-            uses = r.get("uses", [])
-            if not all(proved(u, visiting | {name}) for u in uses):
-                continue
-            dep_times = [completion_time(u, visiting | {name}) for u in uses]
-            cand_parts = [t for t in [r.get("time"), *dep_times] if t]
-            cand = max(cand_parts) if cand_parts else None
-            if cand is not None and (best is None or cand < best):
-                best = cand
-        if not visiting:
-            time_memo[name] = best
-        return best
+            for r in by_prop.get(name, []):
+                if r.get("proof_type", "prove") != "prove":
+                    continue
+                uses = r.get("uses", [])
+                if not all(u in grounded for u in uses):
+                    continue
+                cand_parts = [t for t in [r.get("time"), *(grounded[u] for u in uses)] if t]
+                cand = max(cand_parts) if cand_parts else None
+                if name not in grounded:
+                    grounded[name] = cand
+                    changed = True
+                elif cand is not None and (grounded[name] is None or cand < grounded[name]):
+                    grounded[name] = cand
+                    changed = True
+    proved_times: dict[str, str] = {k: v for k, v in grounded.items() if v is not None}
 
     for name in sorted(all_props):
         rs = by_prop.get(name, [])
@@ -710,9 +711,6 @@ def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
             st = "Disproved"
         elif proved(name, frozenset()):
             st = "Proved"
-            ct = completion_time(name, frozenset())
-            if ct:
-                proved_times[name] = ct
         path, pid = env_props.get(name, ("", None))
         out[name] = {"status": st, "path": path,
                      "solutions": sorted(r["path"] for r in rs),
@@ -851,7 +849,7 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
     kind = goal.get("kind", "statement")
     seed_roots = [r.removeprefix("prop:") for r in goal.get("roots", []) if r.startswith("prop:")]
     defs = list(goal.get("definitions", []))
-    active_roots: list[str] = list(seed_roots)
+    active_roots: list[str] = []
     invalidated_roots: list[str] = []
     dominated_roots: list[str] = []
     active_premises: list[dict] = []
@@ -859,6 +857,7 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
     best_sub: dict | None = None
     prim_ids: set[str] = set()
     assump_ids: set[str] = set()
+    sub_by_prop = {s["prop"]: s for s in subs}
 
     if kind == "primitive":
         # Resolve canonical anchored primitive_id(s) from the goal's primitive definition records
@@ -870,10 +869,7 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
         for s in subs:
             if s["prop"] in seed_roots and s.get("primitive_id"):
                 prim_ids.add(s["primitive_id"])
-        if prim_ids:
-            matched = [s for s in subs if s.get("primitive_id") in prim_ids]
-        else:
-            matched = []
+        matched = [s for s in subs if (prim_ids and s.get("primitive_id") in prim_ids) or s["prop"] in seed_roots]
         best_n, best_sub = best_valid_cost(matched)
         for s in matched:
             if not s["valid_now"]:
@@ -886,17 +882,22 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
                 active_roots.append(s["prop"])
             for prem in s["premises"]:
                 active_premises.append(dict(prem, submission=s["prop"]))
+        for r in seed_roots:
+            if r not in sub_by_prop and r not in active_roots:
+                active_roots.append(r)
     elif kind == "assumption":
         for dref in defs:
             if dref.startswith("definition:"):
                 dpath = f"dag/Definitions/Def_{dref.removeprefix('definition:')}.lean"
                 assump_ids.update(st.declared_assumptions.get(dpath, []))
+        handled: set[str] = set()
         for c in st.claims:
             if c.get("claim_kind") not in ("attack", "attack_family", "refute_premise"):
                 continue
-            if not assump_ids or c.get("assumption_id") not in assump_ids:
-                continue
             p = c["prop"]
+            if not ((assump_ids and c.get("assumption_id") in assump_ids) or p in seed_roots):
+                continue
+            handled.add(p)
             if c["claim_kind"] == "attack" and c.get("c") is not None:
                 eff = h_eff.get((c.get("assumption_id"), c.get("p_id")))
                 if st.props.get(p, {}).get("status") == "Open" and eff is not None and int(c["c"]) >= eff["bits"]:
@@ -904,6 +905,11 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
                     continue
             if p not in active_roots:
                 active_roots.append(p)
+        for r in seed_roots:
+            if r not in handled and r not in active_roots:
+                active_roots.append(r)
+    else:
+        active_roots = list(seed_roots)
 
     cone_props = reachable_props(st, active_roots)
     leaves = open_leaves(st, active_roots)
