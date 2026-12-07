@@ -630,6 +630,12 @@ def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
                     h0_v = int(c["H0"])
                     if key_ap not in init_h0 or h0_v < init_h0[key_ap]:
                         init_h0[key_ap] = h0_v
+                for prem in c.get("premises") or []:
+                    if prem.get("H0") is not None and prem.get("assumption_id") and prem.get("p_id"):
+                        key_ap = (prem["assumption_id"], prem["p_id"])
+                        h0_v = int(prem["H0"])
+                        if key_ap not in init_h0 or h0_v < init_h0[key_ap]:
+                            init_h0[key_ap] = h0_v
     valid: dict[str, dict] = {}
     stale: list[str] = []
     for r in recs:
@@ -670,6 +676,29 @@ def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
 
     out: dict[str, dict] = {}
     proved_times: dict[str, str] = {}
+    time_memo: dict[str, str | None] = {}
+
+    def completion_time(name: str, visiting: frozenset) -> str | None:
+        if name in time_memo:
+            return time_memo[name]
+        if name in visiting or not proved(name, frozenset()):
+            return None
+        best: str | None = None
+        for r in by_prop.get(name, []):
+            if r.get("proof_type", "prove") != "prove":
+                continue
+            uses = r.get("uses", [])
+            if not all(proved(u, visiting | {name}) for u in uses):
+                continue
+            dep_times = [completion_time(u, visiting | {name}) for u in uses]
+            cand_parts = [t for t in [r.get("time"), *dep_times] if t]
+            cand = max(cand_parts) if cand_parts else None
+            if cand is not None and (best is None or cand < best):
+                best = cand
+        if not visiting:
+            time_memo[name] = best
+        return best
+
     for name in sorted(all_props):
         rs = by_prop.get(name, [])
         st = "Open"
@@ -681,9 +710,9 @@ def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
             st = "Disproved"
         elif proved(name, frozenset()):
             st = "Proved"
-            ts = [r.get("time") for r in rs if r.get("time")]
-            if ts:
-                proved_times[name] = min(ts)
+            ct = completion_time(name, frozenset())
+            if ct:
+                proved_times[name] = ct
         path, pid = env_props.get(name, ("", None))
         out[name] = {"status": st, "path": path,
                      "solutions": sorted(r["path"] for r in rs),
@@ -844,15 +873,7 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
         if prim_ids:
             matched = [s for s in subs if s.get("primitive_id") in prim_ids]
         else:
-            # Fallback only when anchor definition has no declared_primitives record yet.
-            prim_defs = {d.removeprefix("definition:") for d in defs if d.startswith("definition:")}
             matched = []
-            for s in subs:
-                node = next((n for n in dag.by_kind("definition") if n.path == s["path"]), None)
-                imp_defs = {i.removeprefix("Definitions.Def_") for i in (node.imports if node else [])
-                            if i.startswith("Definitions.Def_")}
-                if (node and node.name in prim_defs) or (imp_defs & prim_defs):
-                    matched.append(s)
         best_n, best_sub = best_valid_cost(matched)
         for s in matched:
             if not s["valid_now"]:
@@ -873,16 +894,8 @@ def goal_cone(dag: Dag, st: EnvStatus, goal: dict, h_eff: dict[tuple[str, str], 
         for c in st.claims:
             if c.get("claim_kind") not in ("attack", "attack_family", "refute_premise"):
                 continue
-            if assump_ids:
-                if c.get("assumption_id") not in assump_ids:
-                    continue
-            else:
-                a_defs = {d.removeprefix("definition:") for d in defs if d.startswith("definition:")}
-                node = next((n for n in dag.by_kind("definition") if n.path == c.get("path")), None)
-                imp_defs = {i.removeprefix("Definitions.Def_") for i in (node.imports if node else [])
-                            if i.startswith("Definitions.Def_")}
-                if not ((node and node.name in a_defs) or (imp_defs & a_defs)):
-                    continue
+            if not assump_ids or c.get("assumption_id") not in assump_ids:
+                continue
             p = c["prop"]
             if c["claim_kind"] == "attack" and c.get("c") is not None:
                 eff = h_eff.get((c.get("assumption_id"), c.get("p_id")))

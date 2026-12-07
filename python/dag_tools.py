@@ -392,12 +392,13 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
             for c in it.get("claims") or []:
                 ck = c.get("claim_kind")
                 if ck == "submission":
-                    # R2: must match the goal's anchored primitive_id when anchored.
-                    if cone.get("primitive_ids") and c.get("primitive_id") not in cone["primitive_ids"]:
+                    # R2: require resolved canonical primitive anchor and exact match.
+                    if not cone.get("primitive_ids"):
+                        probs.append(f"R2: goal `{gfp[:12]}` has no resolved canonical primitive_id in records")
+                    elif c.get("primitive_id") not in cone["primitive_ids"]:
                         probs.append(f"R2: submission `{c['prop']}` targets primitive_id "
                                      f"`{c.get('primitive_id')}`, which does not match goal's anchored primitive")
                     else:
-                        # R2: every premise of a new submission must be valid at current H_eff.
                         for prem in c.get("premises") or []:
                             eff = h_eff.get((prem.get("assumption_id"), prem.get("p_id")))
                             if eff is not None and prem.get("k") is not None and int(prem["k"]) > eff["bits"]:
@@ -406,8 +407,9 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
                                              f"(broken by {', '.join(eff['by'])})")
                         new_roots.add(c["prop"])
                 elif ck == "attack":
-                    if goal["kind"] == "assumption" and cone.get("assumption_ids") and \
-                       c.get("assumption_id") not in cone["assumption_ids"]:
+                    if goal["kind"] == "assumption" and not cone.get("assumption_ids"):
+                        probs.append(f"R2: assumption goal `{gfp[:12]}` has no resolved canonical assumption_id in records")
+                    elif goal["kind"] == "assumption" and c.get("assumption_id") not in cone["assumption_ids"]:
                         probs.append(f"R2: attack `{c['prop']}` targets unrelated assumption")
                     else:
                         eff = h_eff.get((c.get("assumption_id"), c.get("p_id")))
@@ -415,13 +417,17 @@ def gate_research_problems(base: D.Dag, records: dict[str, list[dict]], env: dic
                         if c.get("H0") is not None:
                             h0_bits = int(c["H0"])
                             bound_bits = h0_bits if bound_bits is None else min(bound_bits, h0_bits)
-                        if bound_bits is not None and c.get("c") is not None and int(c["c"]) >= bound_bits:
+                        if bound_bits is None:
+                            probs.append(f"R2: attack `{c['prop']}` has no known H_eff or computable H0 bound")
+                        elif c.get("c") is not None and int(c["c"]) >= bound_bits:
                             probs.append(f"R2: attack `{c['prop']}` has c={c['c']} which is not "
                                          f"strictly below current H_eff={bound_bits}")
-                        new_roots.add(c["prop"])
+                        else:
+                            new_roots.add(c["prop"])
                 elif ck in ("attack_family", "refute_premise"):
-                    if goal["kind"] == "assumption" and cone.get("assumption_ids") and \
-                       c.get("assumption_id") not in cone["assumption_ids"]:
+                    if goal["kind"] == "assumption" and not cone.get("assumption_ids"):
+                        probs.append(f"R2: assumption goal `{gfp[:12]}` has no resolved canonical assumption_id in records")
+                    elif goal["kind"] == "assumption" and c.get("assumption_id") not in cone["assumption_ids"]:
                         probs.append(f"R2: `{c['prop']}` targets unrelated assumption")
                     else:
                         new_roots.add(c["prop"])
@@ -519,11 +525,11 @@ def decide(pre: dict, result: dict | None, author: str, event: str, env: str | N
                            "\n".join(f"- {p}" for p in bad)}
     r_probs: list[str] = []
     if pre.get("descriptor"):
-        if base is None:
-            r_probs = ["R2/R3: `--dag` base checkout is required to decide a task PR"]
+        if base is None or records is None:
+            r_probs = ["R2/R3: `--dag` base checkout and `--records` are required to decide a task PR"]
         else:
             env_obj = base.environment(env or result.get("env")) or {"id": env or result.get("env") or "local", "std": None}
-            r_probs = gate_research_problems(base, records or {}, env_obj, pre["descriptor"], result)
+            r_probs = gate_research_problems(base, records, env_obj, pre["descriptor"], result)
     lines.append(f"### Verification in `{result['env']}`" +
                  (f" (std `{result['std']}`)" if result.get("std") else "") + "\n")
     lines.append("| Status | Node | |\n| --- | --- | --- |")

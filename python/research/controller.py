@@ -439,30 +439,35 @@ class Controller:
         return {"pr": pr["number"], "url": pr["url"], "digest": rev["digest"]}
 
     # -- sync (continuous loop + invalidation + multi-machine coordination) ----------------------
-    def _parse_open_task_prs(self, now: float) -> list[dict]:
-        """Parse open task PRs from GitHub (across all machines): descriptor, lease, reports."""
-        out = []
-        for pr in self.gh.list_prs(state="open"):
+    def _parse_task_prs(self, all_prs: list[dict], now: float) -> tuple[list[dict], list[dict]]:
+        """Parse open and closed task PRs from GitHub (across all machines): descriptor, lease, reports."""
+        open_out: list[dict] = []
+        closed_out: list[dict] = []
+        for pr in all_prs:
             bm = R.TASK_BRANCH.fullmatch(pr.get("headRefName") or "")
             if not bm:
                 continue
             desc = R.one_block(pr.get("body") or "", "task")
             if not desc:
                 continue
-            lm = R.LEASE_MARKER.findall(pr.get("body") or "")
-            lease_times = [t for s in lm if (t := parse_iso(s)) is not None]
+            is_open = pr.get("state") == "OPEN"
+            lease_times: list[float] = []
+            if is_open:
+                lm = R.LEASE_MARKER.findall(pr.get("body") or "")
+                lease_times = [t for s in lm if (t := parse_iso(s)) is not None]
             reports = []
             for c in self.gh.comments(pr["number"]):
                 cbody = c.get("body") or ""
-                for s in R.LEASE_MARKER.findall(cbody):
-                    if (t := parse_iso(s)) is not None:
-                        lease_times.append(t)
+                if is_open:
+                    for s in R.LEASE_MARKER.findall(cbody):
+                        if (t := parse_iso(s)) is not None:
+                            lease_times.append(t)
                 rb = R.one_block(cbody, "report")
                 if rb:
                     reports.append({"report": rb, "created_at": c.get("created_at")})
             active_until = max(lease_times) if lease_times else None
-            stale = bool(pr.get("isDraft") and active_until is not None and now >= active_until)
-            out.append({
+            stale = bool(is_open and pr.get("isDraft") and active_until is not None and now >= active_until)
+            rec = {
                 "pr": pr["number"],
                 "url": pr["url"],
                 "task_id": desc["task_id"],
@@ -472,18 +477,39 @@ class Controller:
                 "descriptor": desc,
                 "reports": reports,
                 "author": (pr.get("author") or {}).get("login"),
-            })
-        return out
+            }
+            (open_out if is_open else closed_out).append(rec)
+        return open_out, closed_out
 
-    def _collect_shared_attempts(self, open_prs: list[dict]) -> dict[tuple, list[dict]]:
-        """Aggregate `sigaba-report-v1` attempts across open & recent closed task PRs by
-        `(goal, target, target_params)` so all machines share dead-end history."""
+    def _collect_shared_attempts(self, open_prs: list[dict], closed_prs: list[dict],
+                                 dag: D.Dag) -> dict[tuple, list[dict]]:
+        """Aggregate `sigaba-report-v1` attempts across open & closed task PRs and merged
+        `research-summary` notes on `main`, keyed by `(goal, target, target_params)`."""
         by_key: dict[tuple, list[dict]] = {}
-        for p in open_prs:
+        seen_tasks: set[str] = set()
+        for p in (*open_prs, *closed_prs):
             d = p["descriptor"]
             k = (d["goal"], d["target"], d.get("target_params"))
             for r in p["reports"]:
                 by_key.setdefault(k, []).append(r["report"])
+                seen_tasks.add(d["task_id"])
+        for n in dag.by_kind("note"):
+            if "research-summary" not in (n.meta.get("tags") or []):
+                continue
+            body = D.front_matter(n.text)[1]
+            sb = R.one_block(body, "summary")
+            if not sb or sb.get("task_id") in seen_tasks:
+                continue
+            prose = body.split("```", 1)[0].strip()
+            refs = [r for r in (n.meta.get("refs") or []) if not r.startswith("note:goal-")]
+            entry = {
+                "outcome": sb.get("outcome", "done"),
+                "summary": prose,
+                "task_id": sb.get("task_id"),
+                "source": "merged_summary",
+            }
+            for ref in refs:
+                by_key.setdefault((sb["goal"], ref, None), []).append(entry)
         return by_key
 
     def _update_stall_timer(self, timers: dict, key: str, current_record: str, now: float,
@@ -540,8 +566,8 @@ class Controller:
         dag, env, st, h_eff = self._env_and_status()
         all_prs = self.gh.list_prs(state="all")
         pr_by_num = {p["number"]: p for p in all_prs}
-        open_task_prs = self._parse_open_task_prs(now)
-        shared_attempts = self._collect_shared_attempts(open_task_prs)
+        open_task_prs, closed_task_prs = self._parse_task_prs(all_prs, now)
+        shared_attempts = self._collect_shared_attempts(open_task_prs, closed_task_prs, dag)
         timers = self.st.get("stall_timers", {})
 
         # 1. Reconcile local tasks with merged/closed PRs on GitHub.
@@ -715,6 +741,13 @@ class Controller:
                         f"{fp}:{anchor}:{p_param or ''}:p4", shared_ts,
                     ))
             elif kind == "primitive":
+                # Map each canonical `assumption_id` to its exact declaring `definition:<Name>`.
+                def_by_path = {n.path: n.name for n in dag.by_kind("definition")}
+                aid_to_def: dict[str, str] = {}
+                for def_path, aids in st.declared_assumptions.items():
+                    if (dname := def_by_path.get(def_path)):
+                        for aid in aids:
+                            aid_to_def.setdefault(aid, f"definition:{dname}")
                 # Key P4 on exact active premises `(a_id, p_id)` when available so any drop in
                 # `H_eff(a_id, p_id)` resets its 12-hour stall timer.
                 seen_prem: set[tuple[str, str]] = set()
@@ -727,10 +760,12 @@ class Controller:
                     abits = eff["bits"] if eff is not None else None
                     by_props = eff["by"] if eff is not None else []
                     shared_ts = max((t for p in by_props if (t := parse_iso(st.proved_times.get(p))) is not None), default=None)
-                    adef = cone["assumptions"][0] if cone["assumptions"] else goal_obj["definitions"][0]
+                    adef = aid_to_def.get(a_id)
+                    if not adef:
+                        continue
                     p4_targets.append((
                         adef, p_id, abits,
-                        f"Attack active premise ({a_id[:12]}, {p_id[:12]}) requiring {prem.get('k')} bits "
+                        f"Attack active premise {adef} ({a_id[:12]}, {p_id[:12]}) requiring {prem.get('k')} bits "
                         f"(current H_eff={abits if abits is not None else 'H₀'}).",
                         f"{fp}:{a_id}:{p_id}:p4", shared_ts,
                     ))
@@ -1056,20 +1091,19 @@ class Controller:
             remote, _ = self.ensure_push_remote()
             gw("push", remote, t["branch"])
 
-        # Archive & clear report.json so any subsequent resume/redispatch starts with a clean inbox.
         active_ds = self.st.dispatches("task_id=? AND state IN ('pending','spawning','running','reported','expired')", tid)
-        if rp.exists():
-            arch = wt / INBOX / "reports"
-            arch.mkdir(parents=True, exist_ok=True)
-            tag = active_ds[-1]["dispatch_id"] if active_ds else f"done-{int(now)}"
-            shutil.move(str(rp), str(arch / f"{tag}.json"))
+        tag = active_ds[-1]["dispatch_id"] if active_ds else f"done-{int(now)}"
 
-        # 3. Post one PR comment with the `sigaba-report-v1` block.
+        # 3. Post one PR comment with the `sigaba-report-v1` block (idempotent across retries).
         if t["pr"]:
-            self.gh.comment(t["pr"], f"### Worker report (`{report['outcome']}`)\n\n"
-                                     f"{R.render_block('report', report)}\n")
+            marker = f"<!-- sigaba-report {tag} -->"
+            existing_comments = self.gh.comments(t["pr"])
+            if not any(marker in (c.get("body") or "") for c in existing_comments):
+                self.gh.comment(t["pr"], f"### Worker report (`{report['outcome']}`)\n\n"
+                                         f"{R.render_block('report', report)}\n\n{marker}\n")
 
         # 4. Handle outcome: done -> summary note + ready; unresolved -> planned; blocked -> blocked.
+        # Keep `report.json` in place until all GitHub publication calls succeed so retries resume cleanly.
         outcome = report["outcome"]
         summary_path: str | None = None
         if outcome == "done":
@@ -1099,7 +1133,7 @@ class Controller:
                                   f"Summary note for task {tid[:8]}")
             remote, _ = self.ensure_push_remote()
             gw("push", remote, t["branch"])
-            if t["pr"]:
+            if t["pr"] and self.gh.view_pr(t["pr"]).get("isDraft"):
                 self.gh.ready(t["pr"])
             self.st.update_task(tid, state="ready", outcome="done", updated=now)
         elif outcome == "blocked":
@@ -1121,6 +1155,12 @@ class Controller:
         usage = parse_transcript_usage(transcript_path)
         for d in active_ds:
             self.st.update_dispatch(d["dispatch_id"], state="done", ended=now, usage=usage)
+
+        # Archive & clear report.json only after publication and DB updates succeed.
+        if rp.exists():
+            arch = wt / INBOX / "reports"
+            arch.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(rp), str(arch / f"{tag}.json"))
 
         return {
             "task": tid,

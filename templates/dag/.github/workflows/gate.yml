@@ -260,7 +260,6 @@ jobs:
           persist-credentials: false
       - name: Check out the records (for R2/R3 gate checks)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        continue-on-error: true
         with:
           ref: records
           path: records
@@ -275,10 +274,8 @@ jobs:
         run: |
           mkdir -p fetched result
           [ -f fetched/precheck.json ] || echo '{"ok": false, "accepted": true, "automerge": false, "problems": ["the precheck did not finish"], "added": []}' > fetched/precheck.json
-          rec_arg=""
-          [ -d records ] && rec_arg="--records records"
           python3 core/python/dag_tools.py decide --precheck fetched/precheck.json \
-            --result result/result.json --dag base $rec_arg --exit-code result/exit --env "$ENV_ID" \
+            --result result/result.json --dag base --records records --exit-code result/exit --env "$ENV_ID" \
             --revision "$REVISION" --author "$AUTHOR" --event "$EVENT" --out decision.json || true
           python3 - <<'PY'
           import json

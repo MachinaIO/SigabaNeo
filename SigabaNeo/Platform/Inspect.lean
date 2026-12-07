@@ -253,11 +253,15 @@ def extractPremisesStrict (P R u asExpr : Expr) : MetaM (Option (Array Json)) :=
       let aExpr ← resolveAssumption asExpr nExpr
       let aSem ← exprSemantic "assumption" [("assumption", aExpr)]
       let pSem ← exprSemantic "assumption-param" [("assumption", aExpr), ("param", pExpr)]
-      out := out.push (Json.mkObj [
+      let h0Opt ← try evalNatExpr (mkApp2 (mkConst nmAssumpH) aExpr pExpr) catch _ => pure none
+      let mut pfields := [
         ("assumption_semantic", aSem),
         ("param_semantic", pSem),
         ("k", Json.str (toString kNat))
-      ])
+      ]
+      if let some h0 := h0Opt then
+        pfields := pfields ++ [("H0", Json.str (toString h0))]
+      out := out.push (Json.mkObj pfields)
   return some out
 
 /-- Inspect a single closed `Prop` definition body for structured claim metadata. -/

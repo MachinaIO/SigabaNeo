@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -99,12 +100,23 @@ def _push_records(bare: Path, tmp: Path, recs: list[dict]) -> None:
 
 class ResearchV2Test(unittest.TestCase):
     def setUp(self):
+        self._git_env = {k: os.environ.get(k) for k in
+                         ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL")}
+        os.environ["GIT_AUTHOR_NAME"] = "Test"
+        os.environ["GIT_AUTHOR_EMAIL"] = "test@example.com"
+        os.environ["GIT_COMMITTER_NAME"] = "Test"
+        os.environ["GIT_COMMITTER_EMAIL"] = "test@example.com"
         self.tmp = Path(tempfile.mkdtemp(prefix="sigaba-v2-test-"))
         self.bare, self.seed = _make_remote_dag(self.tmp)
         self.now = 1_700_000_000.0
         self.gh = FakeGitHub("org/dag", login="alice", push=True)
 
     def tearDown(self):
+        for k, v in self._git_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _ctl(self, name: str = "a", gh=None) -> C.Controller:
@@ -154,11 +166,13 @@ class ResearchV2Test(unittest.TestCase):
         # R2 + R3: records have an active proven attack at H_eff = 96.
         a_id, p_id = "a" * 64, "b" * 64
         recs = {"env-1": [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": ["9" * 64]},
             {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
-             "env": "env-1", "status": "OK", "id": "1" * 64,
+             "env": "env-1", "status": "OK", "id": "1" * 64, "declared_assumptions": [a_id],
              "props": {"ToyA.atk96": "2" * 64},
              "claims": [{"prop": "ToyA.atk96", "claim_kind": "attack",
-                         "assumption_id": a_id, "p_id": p_id, "c": "96"}]},
+                         "assumption_id": a_id, "p_id": p_id, "c": "96", "H0": "128"}]},
             {"kind": "solution", "path": "dag/Solutions/ToyA_atk96/Sub_1.lean", "name": "ToyA.atk96",
              "env": "env-1", "status": "ACCEPTED", "prop": "ToyA.atk96", "proof_type": "prove", "uses": []},
         ]}
@@ -219,6 +233,10 @@ class ResearchV2Test(unittest.TestCase):
         _git(self.seed, "push", "origin", "HEAD:main")
         a_id, p_id = "a" * 64, "b" * 64
         recs = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": ["9" * 64]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "5" * 64, "declared_assumptions": [a_id]},
             {"kind": "definition", "path": "dag/Definitions/Def_Sub1.lean", "name": "Sub1",
              "env": "env-1", "status": "OK", "id": "1" * 64,
              "props": {"Sub1.claim": "2" * 64},
@@ -272,6 +290,8 @@ class ResearchV2Test(unittest.TestCase):
         _git(self.seed, "commit", "-m", "add Sub2")
         _git(self.seed, "push", "origin", "HEAD:main")
         _push_records(self.bare, self.tmp, [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": ["9" * 64]},
             {"kind": "definition", "path": "dag/Definitions/Def_Sub2.lean", "name": "Sub2",
              "env": "env-1", "status": "OK", "id": "1" * 64,
              "props": {"Sub2.claim": "2" * 64, "Sub2.leaf": "3" * 64},
@@ -468,6 +488,10 @@ class ResearchV2Test(unittest.TestCase):
         _git(self.seed, "push", "origin", "HEAD:main")
         a_id, p_id = "a" * 64, "b" * 64
         recs = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": ["9" * 64]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "6" * 64, "declared_assumptions": [a_id]},
             {"kind": "definition", "path": "dag/Definitions/Def_Sub3.lean", "name": "Sub3",
              "env": "env-1", "status": "OK", "id": "1" * 64,
              "props": {"Sub3.claim": "2" * 64, "Sub3.leaf": "3" * 64},

@@ -115,6 +115,26 @@ def _extract_write_paths(tool: str, args: dict, base_dir: Path) -> list[Path | N
     return [_resolve_path(str(target_path), base_dir)]
 
 
+def _reserve_spawn(ctl, did: str, provider: str, session_id: str) -> tuple[dict | None, str | None]:
+    """Atomically reserve `did` as `spawning` for `(provider, session_id)` if no other spawn is
+    pending in the same session and `did` is still `pending`."""
+    with ctl.st.transaction():
+        existing = ctl.st.one(
+            "SELECT dispatch_id FROM dispatches WHERE state='spawning' AND provider=? AND session_id=? LIMIT 1",
+            provider, session_id,
+        )
+        if existing is not None:
+            return None, "another worker spawn is already pending in this session"
+        cur = ctl.st.x(
+            "UPDATE dispatches SET state='spawning', provider=?, session_id=? "
+            "WHERE dispatch_id=? AND state='pending'",
+            provider, session_id, did,
+        )
+        if cur.rowcount != 1:
+            return None, f"H1: `{did}` is not a live unused dispatch ID from `sigaba next`"
+        return ctl.st.dispatch(did), None
+
+
 def _claim_spawning(ctl, provider: str, session_id: str, worker_id: str) -> dict | None:
     """Atomically bind `worker_id` to the pending `spawning` dispatch for `(provider, session_id)`."""
     with ctl.st.transaction():
@@ -251,12 +271,9 @@ def _handle_inner(ctl, provider: str, event: str, payload: dict) -> dict:
             role = "sigaba-worker"
             did = str(args.get("Role") or "").strip()
         if role == "sigaba-worker":
-            if ctl.st.dispatches("state='spawning' AND provider=? AND session_id=?", provider, session_id):
-                return _deny(provider, "another worker spawn is already pending in this session")
-            d = ctl.st.dispatch(did)
-            if d is None or d["state"] != "pending":
-                return _deny(provider, f"H1: `{did}` is not a live unused dispatch ID from `sigaba next`")
-            ctl.st.update_dispatch(did, state="spawning", provider=provider, session_id=session_id)
+            d, err = _reserve_spawn(ctl, did, provider, session_id)
+            if err is not None or d is None:
+                return _deny(provider, err or f"H1: `{did}` is not a live unused dispatch ID from `sigaba next`")
             prompt_text = Path(d["prompt_file"]).read_text() if d.get("prompt_file") and Path(d["prompt_file"]).is_file() else ""
             if provider == "claude" and prompt_text:
                 return {

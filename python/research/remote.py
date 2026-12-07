@@ -159,7 +159,12 @@ class FakeGitHub:
         return f"{self._login}/{self.repo.split('/')[1]}"
 
     def list_prs(self, state="all", limit=1000):
-        return [dict(p) for p in self.prs.values()]
+        prs = list(self.prs.values())
+        if state == "open":
+            prs = [p for p in prs if p.get("state") == "OPEN"]
+        elif state == "closed":
+            prs = [p for p in prs if p.get("state") != "OPEN"]
+        return [dict(p) for p in prs[:limit]]
 
     def find_pr(self, branch):
         return next((dict(p) for p in self.prs.values() if p["headRefName"] == branch), None)

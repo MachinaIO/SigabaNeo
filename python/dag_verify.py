@@ -203,11 +203,14 @@ def _hash_claims(raw_claims: list[dict]) -> list[dict]:
         if "premises" in c:
             prems = []
             for p in c["premises"] or []:
-                prems.append({
+                pe = {
                     "assumption_id": D.semantic_id(p["assumption_semantic"]),
                     "p_id": D.semantic_id(p["param_semantic"]),
                     "k": p.get("k"),
-                })
+                }
+                if p.get("H0") is not None:
+                    pe["H0"] = p["H0"]
+                prems.append(pe)
             item["premises"] = prems
         out.append(item)
     return out

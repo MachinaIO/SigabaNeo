@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -99,12 +100,23 @@ def _push_records(bare: Path, tmp: Path, recs: list[dict], tag: str = "") -> Non
 
 class ResearchV2CITest(unittest.TestCase):
     def setUp(self):
+        self._git_env = {k: os.environ.get(k) for k in
+                         ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL")}
+        os.environ["GIT_AUTHOR_NAME"] = "Test"
+        os.environ["GIT_AUTHOR_EMAIL"] = "test@example.com"
+        os.environ["GIT_COMMITTER_NAME"] = "Test"
+        os.environ["GIT_COMMITTER_EMAIL"] = "test@example.com"
         self.tmp = Path(tempfile.mkdtemp(prefix="sigaba-v2-ci-"))
         self.bare, self.seed = _make_remote_dag(self.tmp)
         self.now = 1_700_000_000.0
         self.gh = FakeGitHub("org/dag", login="alice", push=True)
 
     def tearDown(self):
+        for k, v in self._git_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _ctl(self, name: str = "a", gh=None, verifier=None) -> C.Controller:
@@ -147,21 +159,45 @@ class ResearchV2CITest(unittest.TestCase):
                              first_commit_msg=f"Init\n\n{R.render_block('task', desc)}")
         self.assertTrue(pre_ok["ok"], pre_ok["problems"])
 
-        # Decide requires `--dag` base when a task descriptor is present.
+        # Decide requires BOTH `--dag` base AND `--records` when a task descriptor is present.
         dec_no_base = DT.decide(pre_ok, {"ok": True, "env": "env-1", "revision": "a" * 40,
                                          "items": [{"path": note_rel, "kind": "note", "status": "OK"}]},
                                 "bob", "pull_request_target", "env-1", "a" * 40, 0, base=None)
         self.assertEqual(dec_no_base["conclusion"], "failure")
         self.assertIn("--dag", dec_no_base["comment"])
+        dec_no_recs = DT.decide(pre_ok, {"ok": True, "env": "env-1", "revision": "a" * 40,
+                                         "items": [{"path": note_rel, "kind": "note", "status": "OK"}]},
+                                "bob", "pull_request_target", "env-1", "a" * 40, 0, base=dag, records=None)
+        self.assertEqual(dec_no_recs["conclusion"], "failure")
+        self.assertIn("--records", dec_no_recs["comment"])
 
-        # Canonical primitive_id anchored on Def_Prim.lean.
+        # Unresolved primitive anchor in records is rejected by R2!
         prim_id, wrong_prim_id = "9" * 64, "8" * 64
         a_id, p_id = "a" * 64, "b" * 64
+        env = {"id": "env-1", "std": None}
+        res_unres = {"items": [
+            {"kind": "definition", "path": "dag/Definitions/Def_SubU.lean", "status": "OK",
+             "props": {"SubU.claim": "3" * 64},
+             "claims": [{"prop": "SubU.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "10", "premises": []}]},
+        ]}
+        probs_unres = DT.gate_research_problems(dag, {"env-1": []}, env, desc, res_unres)
+        self.assertTrue(any("no resolved canonical primitive_id" in p for p in probs_unres), probs_unres)
+
+        # Canonical primitive_id anchored on Def_Prim.lean.
         recs = {"env-1": [
             {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
              "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id]},
         ]}
-        env = {"id": "env-1", "std": None}
+        # Attack without any known H0 or H_eff bound is rejected by R2!
+        res_no_bound = {"items": [
+            {"kind": "definition", "path": "dag/Definitions/Def_AtkNB.lean", "status": "OK",
+             "props": {"AtkNB.a": "4" * 64},
+             "claims": [{"prop": "AtkNB.a", "claim_kind": "attack",
+                         "assumption_id": a_id, "p_id": p_id, "c": "80"}]},
+        ]}
+        probs_nb = DT.gate_research_problems(dag, recs, env, desc, res_no_bound)
+        self.assertTrue(any("has no known H_eff or computable H0 bound" in p for p in probs_nb), probs_nb)
         # Submission for an unrelated primitive_id is rejected by R2!
         res_wrong_prim = {"items": [
             {"kind": "definition", "path": "dag/Definitions/Def_Wrong.lean", "status": "OK",
@@ -257,9 +293,140 @@ class ResearchV2CITest(unittest.TestCase):
         ctl_b = self._ctl("peer", gh=self.gh)
         # Advance past d1's original deadline+grace (35m), but still inside d2's renewed lease (55m).
         self.now += 20 * 60
-        open_prs = ctl_b._parse_open_task_prs(self.now)
+        open_prs, _ = ctl_b._parse_task_prs(self.gh.list_prs(state="all"), self.now)
         self.assertEqual(len(open_prs), 1)
         self.assertFalse(open_prs[0]["stale"])
+
+    def test_done_resumable_after_github_failure(self):
+        """If a GitHub API call fails during `done()`, `report.json` stays intact and retrying
+        `done()` completes publication without duplicating PR comments."""
+        ctl = self._ctl("retry")
+        ctl.sync()
+        d1 = ctl.next(minutes=30, provider="claude")
+        tid = d1["task"]
+        wt = Path(ctl.st.task(tid)["worktree"])
+        pr_num = ctl.st.task(tid)["pr"]
+        rep = {
+            "outcome": "done", "summary": "Completed cleanly.",
+            "established": [], "attempted": ["built"], "blockers": [],
+            "follow_ups": [], "files": [], "falsification": "not_applicable",
+        }
+        (wt / ".sigaba" / "report.json").write_text(json.dumps(rep))
+        # Fail the first GitHub write (PR comment) -> `done()` raises, task stays running, report retained!
+        self.gh.fail = 1
+        with self.assertRaises(C.RemoteError):
+            ctl.done(tid)
+        self.assertEqual(ctl.st.task(tid)["state"], "running")
+        self.assertTrue((wt / ".sigaba" / "report.json").exists())
+
+        # Now let comment succeed, fail `ready()` -> comment posted once, report still retained!
+        self.gh.fail = 0
+        # Intercept `ready` failure by failing the 2nd write (1st=comment, 2nd=ready):
+        orig_ready = self.gh.ready
+        calls = {"ready": 0}
+        def fail_once_ready(num):
+            calls["ready"] += 1
+            if calls["ready"] == 1:
+                raise C.RemoteError("ready: simulated failure")
+            return orig_ready(num)
+        self.gh.ready = fail_once_ready
+        with self.assertRaises(C.RemoteError):
+            ctl.done(tid)
+        self.assertTrue((wt / ".sigaba" / "report.json").exists())
+        self.assertEqual(len(self.gh.comments(pr_num)), 1)
+
+        # Retry succeeds: no duplicate comment, PR marked ready, report archived!
+        ctl.done(tid)
+        self.assertEqual(ctl.st.task(tid)["state"], "ready")
+        self.assertFalse(self.gh.view_pr(pr_num)["isDraft"])
+        self.assertEqual(len(self.gh.comments(pr_num)), 1)
+        self.assertFalse((wt / ".sigaba" / "report.json").exists())
+        self.assertTrue((wt / ".sigaba" / "reports" / f"{d1['dispatch']}.json").exists())
+
+    def test_p4_exact_assumption_proof_chain_time_and_closed_history(self):
+        """P4 maps each premise to its exact declaring assumption; proved_times uses the full proof
+        dependency chain completion time; shared retry history includes closed PRs and merged summaries."""
+        # Add a second assumption Def_ToyB and a submission using ONLY ToyB + a sketched leaf.
+        (self.seed / "dag" / "Definitions" / "Def_ToyB.lean").write_text("def ToyB.B : Nat := 2\n")
+        (self.seed / "dag" / "Definitions" / "Def_ToyB.json").write_text(json.dumps({
+            "name": "ToyB", "title": "Second assumption", "tags": ["assumption"]
+        }))
+        (self.seed / "dag" / "Definitions" / "Def_SubB.lean").write_text(
+            "import Definitions.Def_Prim\nimport Definitions.Def_ToyB\n"
+            "def SubB.claim : Prop := True\ndef SubB.leaf : Prop := True\n"
+        )
+        (self.seed / "dag" / "Definitions" / "Def_SubB.json").write_text(json.dumps({
+            "name": "SubB", "title": "Submission on ToyB"
+        }))
+        gfp = R.goal_fingerprint({
+            "schema": "sigaba.goal.v2", "kind": "primitive", "title": "Minimize cost of Prim",
+            "roots": [], "definitions": ["definition:Prim", "definition:ToyA"],
+            "objective": {"kind": "minimize_cost", "threshold": None},
+            "policy": {"forbidden_routes": [], "intent": "test"}, "parent": None,
+        })
+        # Add a merged research-summary note on main for shared retry history.
+        (self.seed / "dag" / "Notes" / "task-deadbeef-old.md").write_text(
+            f"---\ntitle: Old attempt\ntags: [research-summary]\nrefs: [note:goal-{gfp}, definition:Prim]\n---\n\n"
+            f"Tried route X and finished.\n\n"
+            f"{R.render_block('summary', {'schema': 'sigaba.summary.v2', 'task_id': '00000000-0000-4000-8000-000000000001', 'goal': gfp, 'outcome': 'done', 'pr': 99})}\n"
+        )
+        _git(self.seed, "add", ".")
+        _git(self.seed, "commit", "-m", "add ToyB, SubB, summary note")
+        _git(self.seed, "push", "origin", "HEAD:main")
+
+        prim_id, aid_a, aid_b, p_id = "9" * 64, "a" * 64, "c" * 64, "b" * 64
+        t_sketch = C.now_iso(self.now - 20 * 3600)   # 20h ago (would look stalled on its own)
+        t_leaf = C.now_iso(self.now - 1 * 3600)      # 1h ago (completes the proof chain!)
+        recs = [
+            {"kind": "definition", "path": "dag/Definitions/Def_Prim.lean", "name": "Prim",
+             "env": "env-1", "status": "OK", "id": "0" * 64, "declared_primitives": [prim_id]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyA.lean", "name": "ToyA",
+             "env": "env-1", "status": "OK", "id": "1" * 64, "declared_assumptions": [aid_a]},
+            {"kind": "definition", "path": "dag/Definitions/Def_ToyB.lean", "name": "ToyB",
+             "env": "env-1", "status": "OK", "id": "2" * 64, "declared_assumptions": [aid_b]},
+            {"kind": "definition", "path": "dag/Definitions/Def_SubB.lean", "name": "SubB",
+             "env": "env-1", "status": "OK", "id": "3" * 64,
+             "props": {"SubB.claim": "4" * 64, "SubB.leaf": "5" * 64},
+             "claims": [{"prop": "SubB.claim", "claim_kind": "submission", "primitive_id": prim_id,
+                         "N": "500", "premises": [{"assumption_id": aid_b, "p_id": p_id, "k": "128", "H0": "128"}]}]},
+            {"kind": "solution", "path": "dag/Solutions/SubB_claim/Sub_1.lean", "name": "SubB.claim",
+             "env": "env-1", "status": "SKETCH_ACCEPTED", "prop": "SubB.claim", "proof_type": "prove",
+             "uses": ["SubB.leaf"], "time": t_sketch},
+            {"kind": "solution", "path": "dag/Solutions/SubB_leaf/Sub_1.lean", "name": "SubB.leaf",
+             "env": "env-1", "status": "ACCEPTED", "prop": "SubB.leaf", "proof_type": "prove",
+             "uses": [], "time": t_leaf},
+        ]
+        _push_records(self.bare, self.tmp, recs, "chain")
+
+        # Also create a CLOSED task PR with a report comment.
+        closed_tid = R.new_uuid()
+        closed_desc = {
+            "schema": "sigaba.task.v2", "task_id": closed_tid, "goal": gfp,
+            "target": "definition:Prim", "target_params": None, "target_bound": None,
+            "domain": "design", "title": "Closed attempt", "scope": "test", "related": [],
+        }
+        cpr = self.gh.create_pr(f"research/{closed_tid}", "Closed", R.render_block("task", closed_desc), draft=True)
+        self.gh.comment(cpr["number"], R.render_block("report", {
+            "outcome": "unresolved", "summary": "Closed dead end.", "established": [],
+            "attempted": ["dead-end"], "blockers": ["x"], "follow_ups": [], "files": [], "falsification": "skipped",
+        }))
+        self.gh.prs[cpr["number"]]["state"] = "CLOSED"
+
+        ctl = self._ctl("exact")
+        s = ctl.sync()
+        # 1. P4 must target definition:ToyB (NOT definition:ToyA)!
+        p4 = [t for t in ctl.st.tasks("state='planned'") if t["priority"] == 4]
+        self.assertEqual(len(p4), 1, p4)
+        self.assertEqual(p4[0]["target"], "definition:ToyB")
+        # 2. P5 must NOT be stalled because SubB.claim's proof chain completed 1h ago (t_leaf), not 20h ago!
+        self.assertEqual(s["stalled"], [])
+        p5 = [t for t in ctl.st.tasks("state='planned'") if t["priority"] == 5]
+        self.assertEqual(len(p5), 1, p5)
+        # 3. Shared attempts must include BOTH the closed PR report AND the merged summary note!
+        attempts = ctl.st.get("shared_attempts", {}).get(f"{gfp}|definition:Prim|", [])
+        summaries = [a["summary"] for a in attempts]
+        self.assertIn("Closed dead end.", summaries)
+        self.assertIn("Tried route X and finished.", summaries)
 
     def test_hooks_expired_binding_atomic_sessions_apply_patch_and_shell_confinement(self):
         """Verify expired dispatch retains binding (grace-only report then deny), multi-session
