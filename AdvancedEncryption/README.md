@@ -7,6 +7,10 @@ The security parameter n determines the number of layers and the attribute lengt
 The state count S is fixed at any positive integer. A predicate authorizes an attribute
 exactly when the program outputs false.
 
+At the initial registry strengths, the shared standings rank ExpLUT (degree 27) first and
+RingBTVW (degree 49) second for every fixed positive state count. The theorem
+[`Growing.standings_eq`](PE/Standings.lean) verifies the exact list of checked submissions.
+
 ## Implementations
 
 * **ExpLUT.** For b = ⌈log₂(256S)⌉ and u = (b+16)(n+1), the modulus is the Mersenne number
