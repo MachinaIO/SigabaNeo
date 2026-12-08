@@ -16,8 +16,8 @@ name = "SigabaNeo"
 # The core: the trusted check and definitions (`SigabaNeo.Trusted.*`), and the untrusted helpers of
 # the tooling (`SigabaNeo.Assemble`, `SigabaNeo.Platform`, python/).
 roots = [
-  "SigabaNeo", "SigabaNeo.Assemble", "SigabaNeo.Platform", "SigabaNeo.Trusted.Assumption",
-  "SigabaNeo.Trusted.Primitive", "SigabaNeo.Trusted.Submission", "SigabaNeo.Trusted.Benchmark",
+  "SigabaNeo", "SigabaNeo.Standings", "SigabaNeo.Assemble", "SigabaNeo.Platform", "SigabaNeo.Trusted.Assumption",
+  "SigabaNeo.Trusted.Oracle", "SigabaNeo.Trusted.Primitive", "SigabaNeo.Trusted.Submission", "SigabaNeo.Trusted.Benchmark",
   "SigabaNeo.Trusted.GeneratorCheck"]
 
 # The standard library (docs/GITHUB_PLATFORM.md, "std"): curated by the maintainers from the DAG,

@@ -1,20 +1,6 @@
 import SigabaNeo.Trusted.Assumption
 import SigabaNeo.Trusted.Primitive
-
-/-!
-# Submissions and the final statement
-
-Submissions and their final statement `Spec` of the Sigaba Neo concept (Section 3.2), described in
-`docs/PRIMITIVES.md`.
-
-* `Submission P R`: an implementation of the primitive `P`, the premises of each proposition, which
-  name assumptions of the registry `R` (`Premise R`), and a claimed cost `N`.
-* `Spec P R u`: each proposition holds when every premise `(n, p₀, k)` has `HardAt n p₀ k`, and the
-  cost is at most `N`. It does not mention strengths, so lowering them never changes it.
-* `Submission.Valid u H`: every premise is `Valid` at the harness's current strengths `H`
-  (`k ≤ H n p₀`). The strengths come from the harness, not from the submission. With `Spec` and the
-  claims of the assumptions at `H` it gives every proposition (`Spec.prop_of_valid`).
--/
+import SigabaNeo.Trusted.TightCost
 
 namespace SigabaNeo
 
@@ -22,28 +8,51 @@ namespace SigabaNeo
 claimed cost. -/
 structure Submission (P : Primitive) (R : Registry) where
   /-- A machine for each algorithm. -/
-  impl : Impl P.sig
+  impl : ℕ → Impl P.sig
   /-- The premises of each proposition. -/
   deps : P.PropIndex → List (Premise R)
   /-- The claimed cost. -/
-  N : ℕ
+  N : CostRate
 
 variable {P : Primitive} {R : Registry}
 
-/-- The final statement: each proposition holds when its premises do, and the cost of the
-implementation is at most `N`. -/
+/-- The final statement: each proposition holds when its premises do, and the charged implementation
+cost has the declared growth on all sufficiently large indices. -/
 def Spec (P : Primitive) (R : Registry) (u : Submission P R) : Prop :=
-  (∀ i, (∀ d ∈ u.deps i, d.Holds) → P.prop i P.params u.impl) ∧ P.cost P.params u.impl ≤ u.N
+  (∀ i, (∀ d ∈ u.deps i, d.Holds) → P.prop i u.impl) ∧
+    CostRate.Matches (fun n => P.cost n (u.impl n)) u.N
 
 /-- Every premise asks for at most the current strength of its assumption. -/
 def Submission.Valid (u : Submission P R) (H : R.Strength) : Prop :=
   ∀ i, ∀ d ∈ u.deps i, d.Valid H
 
+/-- The harness checks all premises of a submission over a finite set of obligations. -/
+instance {P : Primitive} {R : Registry} [Fintype P.PropIndex] (u : Submission P R)
+    (H : R.Strength) : Decidable (u.Valid H) := by
+  unfold Submission.Valid
+  infer_instance
+
+/-- A submission together with the proof the gate has accepted. -/
+structure CheckedSubmission (P : Primitive) (R : Registry) where
+  submission : Submission P R
+  spec : Spec P R submission
+
+/-- Select submissions whose premises the registry's current strengths cover. -/
+def eligibleSubmissions {P : Primitive} {R : Registry} [Fintype P.PropIndex]
+    (H : R.Strength) (entries : List (CheckedSubmission P R)) : List (CheckedSubmission P R) :=
+  entries.filter (fun e => decide (e.submission.Valid H))
+
+/-- Recompute eligibility from the current schedule before ranking by certified tight cost. -/
+def rankSubmissions {P : Primitive} {R : Registry} [Fintype P.PropIndex]
+    (H : R.Strength) (entries : List (CheckedSubmission P R)) : List (CheckedSubmission P R) :=
+  (eligibleSubmissions H entries).mergeSort
+    (fun x y => decide (x.submission.N ≤ y.submission.N))
+
 /-- A proven `Spec` of a submission valid at the current strengths `H` gives each proposition from
 the claims, at `H`, of the assumptions its premises name. -/
 theorem Spec.prop_of_valid {u : Submission P R} {H : R.Strength} (h : Spec P R u)
     (hv : u.Valid H) (i : P.PropIndex) (ha : ∀ d ∈ u.deps i, R.Holds H d.n) :
-    P.prop i P.params u.impl :=
+    P.prop i u.impl :=
   h.1 i fun d hd => Premise.hardAt (hv i d hd) (ha d hd)
 
 end SigabaNeo

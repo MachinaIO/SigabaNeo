@@ -1,3 +1,6 @@
+import SigabaNeoStd.Machines.Prog.FamilyCost
+import SigabaNeoStd.Machines.Prog.FrameFamilyCost
+import SigabaNeoStd.Machines.Compose.ReplacePrefix
 /-
 The standard library of Sigaba-Neo (docs/GITHUB_PLATFORM.md, "std"). Maintainers curate it from the
 DAG; every agent's workspace may import it. It is not trusted: `sigaba_neo.py check` builds it from
@@ -22,16 +25,14 @@ import SigabaNeoStd.Encode.Laws
 import SigabaNeoStd.Crypto.QuadLoss
 import SigabaNeoStd.Benchmarks.Entropy
 import SigabaNeoStd.Benchmarks.Families.Common
-import SigabaNeoStd.Benchmarks.Families.AvoidWordDesign
 import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack
-import SigabaNeoStd.Benchmarks.Families.PerfectCipherDesign
 import SigabaNeoStd.Foundations.Game
+import SigabaNeoStd.Foundations.MerklePuzzle
 import SigabaNeoStd.Foundations.Cipher
 import SigabaNeoStd.Foundations.OTP
 import SigabaNeoStd.Foundations.UHF
 import SigabaNeoStd.Foundations.PolyHash
 import SigabaNeoStd.Foundations.PolyUHF
-import SigabaNeoStd.Benchmarks.Families.PolyUHFDesign
 import SigabaNeoStd.Machines.Prog.FramedKit
 import SigabaNeoStd.Benchmarks.Families.DLogZpAttack
 import SigabaNeoStd.Foundations.DLog.Group
@@ -108,6 +109,7 @@ import SigabaNeoStd.Machines.Prog.MacroSize
 import SigabaNeoStd.Machines.Prog.SampleTime
 import SigabaNeoStd.Machines.Prog.CoinFreeX
 import SigabaNeoStd.Machines.Prog.DetX
+import SigabaNeoStd.Machines.Prog.BoundedInput
 import SigabaNeoStd.Machines.Prog.LoadB
 import SigabaNeoStd.Machines.Prog.UBP
 import SigabaNeoStd.Machines.Prog.FrameIO

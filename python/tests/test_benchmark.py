@@ -24,7 +24,6 @@ from common import REPO
 from sigaba_neo import CORE, trusted_lean
 
 GENERATORS = REPO / "tests" / "generators"
-DESIGN = "SigabaNeo.Benchmark.Fixture.avoidDesignFamily"
 ATTACK = "SigabaNeo.Benchmark.Fixture.avoidAttackFamily"
 
 state: dict = {}
@@ -144,33 +143,33 @@ class Certificates(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        D, A = "Generators.AvoidDesign", "Generators.AvoidAttack"
-        dgen, agen = f"{D}.generate", f"{A}.generate"
+        levels, A = "Generators.TwoLevels", "Generators.AvoidAttack"
+        level_gen, agen = f"{levels}.generate", f"{A}.generate"
         cls.cases = {
-            # Valid: design (two levels), attack (one level), bounded fiber at h = 4.
-            "design": gen_check(D, DESIGN, dgen, f"{D}.certified", 2, 8, 8),
+            # Valid attack generators: two levels, one level, and a bounded fiber at h = 4.
+            "two-level": gen_check(levels, ATTACK, level_gen, f"{levels}.certified", 2, 8, 8),
             "attack": gen_check(A, ATTACK, agen, f"{A}.certified", 1, 8, 8),
-            "prefix": gen_check("Generators.Prefix", DESIGN, "Generators.Prefix.generate",
+            "prefix": gen_check("Generators.Prefix", ATTACK, "Generators.Prefix.generate",
                                 "Generators.Prefix.certified", 1, 8, 4),
             # Rejected.
-            "prefix-h8": gen_check("Generators.Prefix", DESIGN, "Generators.Prefix.generate",
+            "prefix-h8": gen_check("Generators.Prefix", ATTACK, "Generators.Prefix.generate",
                                    "Generators.Prefix.certified", 1, 8, 8),
-            "constant-h8": gen_check("Generators.Constant", DESIGN, "Generators.Constant.generate",
+            "constant-h8": gen_check("Generators.Constant", ATTACK, "Generators.Constant.generate",
                                      "Generators.Constant.certified0", 1, 8, 8),
-            "design-h4": gen_check(D, DESIGN, dgen, f"{D}.certified", 2, 8, 4),
-            "design-one-level": gen_check(D, DESIGN, dgen, f"{D}.certified", 1, 8, 8),
+            "two-level-h4": gen_check(levels, ATTACK, level_gen, f"{levels}.certified", 2, 8, 4),
+            "two-level-one-level": gen_check(levels, ATTACK, level_gen, f"{levels}.certified", 1, 8, 8),
             "attack-missing-level": gen_check(A, ATTACK, agen, f"{A}.certified", 2, 8, 8),
-            "wrong-family": gen_check("Generators.WrongFamily", DESIGN, dgen,
-                                      "Generators.WrongFamily.certified", 2, 8, 8),
-            "own-family": gen_check("Generators.OwnFamily", "Generators.OwnFamily.permissive", dgen,
+            "wrong-family": gen_check("Generators.OwnFamily", ATTACK, level_gen,
+                                      "Generators.OwnFamily.certified", 2, 8, 8),
+            "own-family": gen_check("Generators.OwnFamily", "Generators.OwnFamily.permissive", level_gen,
                                     "Generators.OwnFamily.certified", 2, 8, 8),
-            "sorry": gen_check("Generators.Sorry", DESIGN, dgen, "Generators.Sorry.certified",
+            "sorry": gen_check("Generators.Sorry", ATTACK, level_gen, "Generators.Sorry.certified",
                                2, 8, 8),
-            "axiom": gen_check("Generators.Axiom", DESIGN, dgen, "Generators.Axiom.certified",
+            "axiom": gen_check("Generators.Axiom", ATTACK, level_gen, "Generators.Axiom.certified",
                                2, 8, 8),
-            "sampled-only": gen_check("Generators.SampledOnly", DESIGN, dgen,
+            "sampled-only": gen_check("Generators.SampledOnly", ATTACK, level_gen,
                                       "Generators.SampledOnly.certified", 2, 8, 8),
-            "not-a-family": gen_check(D, f"{D}.word", dgen, f"{D}.certified", 2, 8, 8),
+            "not-a-family": gen_check(levels, f"{levels}.word", level_gen, f"{levels}.certified", 2, 8, 8),
         }
         names = list(cls.cases)
         cls.results = dict(zip(names, run_commands([cls.cases[n] for n in names],
@@ -180,7 +179,7 @@ class Certificates(unittest.TestCase):
         return self.results[name]
 
     def test_valid(self):
-        for name, (L, k, h) in {"design": (2, 8, 8), "attack": (1, 8, 8),
+        for name, (L, k, h) in {"two-level": (2, 8, 8), "attack": (1, 8, 8),
                                 "prefix": (1, 8, 4)}.items():
             with self.subTest(name):
                 r = self.verdict(name)
@@ -204,15 +203,15 @@ class Certificates(unittest.TestCase):
         self.rejected("constant-h8", "is not SigabaNeo.Benchmark.Certified")
 
     def test_wrong_diversity(self):
-        """The certificate's h is the policy's: neither more (prefix at 8) nor less (design at 4)."""
+        """The certificate's h is the policy's: neither more (prefix at 8) nor less (two-level at 4)."""
         self.rejected("prefix-h8", "is not SigabaNeo.Benchmark.Certified")
-        self.rejected("design-h4", "is not SigabaNeo.Benchmark.Certified")
+        self.rejected("two-level-h4", "is not SigabaNeo.Benchmark.Certified")
 
     def test_levels(self):
         """Every advertised level is covered: a generator of one level does not pass a policy of two
         levels, nor two levels one (L09, L12)."""
         self.rejected("attack-missing-level", "is not SigabaNeo.Benchmark.Certified")
-        self.rejected("design-one-level", "is not SigabaNeo.Benchmark.Certified")
+        self.rejected("two-level-one-level", "is not SigabaNeo.Benchmark.Certified")
 
     def test_family(self):
         """The family is the policy's: a true certificate for another family, or for a family the
@@ -235,19 +234,19 @@ class Sampling(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        D, A = "Generators.AvoidDesign", "Generators.AvoidAttack"
-        dgen, agen = f"{D}.generate", f"{A}.generate"
-        slow = ("Generators.Slow", DESIGN, "Generators.Slow.generate", 1, 8, 0, "10110011")
+        levels, A = "Generators.TwoLevels", "Generators.AvoidAttack"
+        level_gen, agen = f"{levels}.generate", f"{A}.generate"
+        slow = ("Generators.Slow", ATTACK, "Generators.Slow.generate", 1, 8, 0, "10110011")
         cls.cases = {
-            "design-1": sample(D, DESIGN, dgen, 2, 8, 1, "10110010"),
-            "design-1-again": sample(D, DESIGN, dgen, 2, 8, 1, "10110010"),
-            "design-0": sample(D, DESIGN, dgen, 2, 8, 0, "10110010"),
-            "design-other-seed": sample(D, DESIGN, dgen, 2, 8, 1, "00000001"),
+            "two-level-1": sample(levels, ATTACK, level_gen, 2, 8, 1, "10110010"),
+            "two-level-1-again": sample(levels, ATTACK, level_gen, 2, 8, 1, "10110010"),
+            "two-level-0": sample(levels, ATTACK, level_gen, 2, 8, 0, "10110010"),
+            "two-level-other-seed": sample(levels, ATTACK, level_gen, 2, 8, 1, "00000001"),
             "attack": sample(A, ATTACK, agen, 1, 8, 0, "11111111"),
-            "level-out-of-range": sample(D, DESIGN, dgen, 2, 8, 2, "10110010"),
-            "seed-width": sample(D, DESIGN, dgen, 2, 8, 1, "1011001"),
-            "seed-digits": sample(D, DESIGN, dgen, 2, 8, 1, "1011001x"),
-            "mismatch": sample("Generators.Mismatch", DESIGN, "Generators.Mismatch.generate",
+            "level-out-of-range": sample(levels, ATTACK, level_gen, 2, 8, 2, "10110010"),
+            "seed-width": sample(levels, ATTACK, level_gen, 2, 8, 1, "1011001"),
+            "seed-digits": sample(levels, ATTACK, level_gen, 2, 8, 1, "1011001x"),
+            "mismatch": sample("Generators.Mismatch", ATTACK, "Generators.Mismatch.generate",
                                1, 8, 0, "10110011"),
             "timeout": sample(*slow, heartbeats=1000),
             "slow-in-budget": sample(*slow),
@@ -257,17 +256,17 @@ class Sampling(unittest.TestCase):
                                                    "sample-result.json")))
 
     def test_linked(self):
-        r = self.results["design-1"]
+        r = self.results["two-level-1"]
         self.assertEqual(r["verdict"], "linked", r)
         # Level 1: one zero, a one, then the seed bits.
         self.assertEqual(r["descriptor"], "0" + "1" + "10110010")
-        self.assertEqual(self.results["design-0"]["descriptor"], "1" + "10110010")
-        self.assertEqual(self.results["design-other-seed"]["descriptor"], "0100000001")
+        self.assertEqual(self.results["two-level-0"]["descriptor"], "1" + "10110010")
+        self.assertEqual(self.results["two-level-other-seed"]["descriptor"], "0100000001")
         self.assertEqual(self.results["attack"]["descriptor"], "111111111")
         self.assertEqual(self.results["slow-in-budget"]["descriptor"], "110110011")
 
     def test_deterministic(self):
-        a, b = self.results["design-1"], self.results["design-1-again"]
+        a, b = self.results["two-level-1"], self.results["two-level-1-again"]
         self.assertEqual(a["descriptor"], b["descriptor"])
 
     def test_result_file(self):
@@ -293,16 +292,16 @@ class Linking(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        D, M = "Generators.AvoidDesign", "Generators.Mismatch"
+        levels, M = "Generators.TwoLevels", "Generators.Mismatch"
         cls.cases = {
-            "good": link(D, DESIGN, f"{D}.generate", 2, 8, 1, "10110010", "0110110010"),
-            "wrong-bits": link(D, DESIGN, f"{D}.generate", 2, 8, 1, "10110010", "1110110010"),
-            "bad-digits": link(D, DESIGN, f"{D}.generate", 2, 8, 1, "10110010", "01x"),
-            "level": link(D, DESIGN, f"{D}.generate", 2, 8, 2, "10110010", "0110110010"),
+            "good": link(levels, ATTACK, f"{levels}.generate", 2, 8, 1, "10110010", "0110110010"),
+            "wrong-bits": link(levels, ATTACK, f"{levels}.generate", 2, 8, 1, "10110010", "1110110010"),
+            "bad-digits": link(levels, ATTACK, f"{levels}.generate", 2, 8, 1, "10110010", "01x"),
+            "level": link(levels, ATTACK, f"{levels}.generate", 2, 8, 2, "10110010", "0110110010"),
             # The compiled code would print 0 then the seed; the definition gives 1 then the seed.
-            "mismatch-compiled": link(M, DESIGN, f"{M}.generate", 1, 8, 0, "10110011",
+            "mismatch-compiled": link(M, ATTACK, f"{M}.generate", 1, 8, 0, "10110011",
                                       "010110011"),
-            "mismatch-definition": link(M, DESIGN, f"{M}.generate", 1, 8, 0, "10110011",
+            "mismatch-definition": link(M, ATTACK, f"{M}.generate", 1, 8, 0, "10110011",
                                         "110110011"),
         }
         names = list(cls.cases)
@@ -328,17 +327,15 @@ class Linking(unittest.TestCase):
 
 
 class NegativeFacts(unittest.TestCase):
-    """L06, L07, L10: what the acceptance predicates refuse, as kernel-checked theorems
+    """L07, L10: what the acceptance predicates refuse, as kernel-checked theorems
     (`tests/generators/Generators/Negatives.lean`) that use only the standard axioms."""
 
     THEOREMS = [
-        # L06: Spec alone is not a solution; wrong implementation; inflated premise.
-        "spec_without_cap", "wrong_implementation_refused", "inflated_premise_refused",
         # L07: zero gain; excessive cost; c = k is unsolvable and its target is false.
         "zero_gain_refused", "expensive_refused", "not_strict_unsolvable",
         "not_strict_target_false",
-        # L10: varying only the cap or the bound earns no entropy.
-        "cap_only_not_certified", "bound_only_not_certified",
+        # L10: varying only the bound earns no entropy.
+        "bound_only_not_certified",
     ]
 
     def test_axioms(self):
@@ -369,8 +366,8 @@ class Solutions(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        (s,) = run_commands([sample("Generators.AvoidDesign", DESIGN,
-                                    "Generators.AvoidDesign.generate", 2, 8, 1, "01100111")])
+        (s,) = run_commands([sample("Generators.TwoLevels", ATTACK,
+                                    "Generators.TwoLevels.generate", 2, 8, 1, "01100111")])
         assert s["verdict"] == "linked", s
         cls.bits = s["descriptor"]
         lit = "[" + ", ".join("true" if c == "1" else "false" for c in cls.bits) + "]"
@@ -378,32 +375,33 @@ class Solutions(unittest.TestCase):
         ws = state["ws"]
         (ws / "Solvers").mkdir(exist_ok=True)
         body = ("open SigabaNeo.Benchmark SigabaNeo.Benchmark.Fixture\n\n"
-                "theorem solve : Target avoidDesignFamily {lit} :=\n"
-                "  avoidDesign_target (by decide) (by simp)\n")
+                "theorem solve : Target avoidAttackFamily {lit} :=\n"
+                "  avoidAttack_target (by decide) (by simp)\n")
         (ws / "Solvers" / "Good.lean").write_text(
-            "import SigabaNeoStd.Benchmarks.Families.AvoidWordDesign\n\n"
+            "import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack\n"
+            "import SigabaNeoStd.Benchmarks.Families.DLogZpAttack\n\n"
             "namespace Solvers.Good\n\n" + body.format(lit=lit) + "\nend Solvers.Good\n")
         (ws / "Solvers" / "Leaky.lean").write_text(
-            "import Generators.AvoidDesign\n\nnamespace Solvers.Leaky\n\n" + body.format(lit=lit)
+            "import Generators.TwoLevels\n\nnamespace Solvers.Leaky\n\n" + body.format(lit=lit)
             + "\nend Solvers.Leaky\n")
         (ws / "Solvers" / "WrongTarget.lean").write_text(
-            "import SigabaNeoStd.Benchmarks.Families.AvoidWordDesign\n\n"
+            "import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack\n\n"
             "namespace Solvers.WrongTarget\n\n" + body.format(lit=other)
             + "\nend Solvers.WrongTarget\n")
         (ws / "Solvers" / "Sorry.lean").write_text(
-            "import SigabaNeoStd.Benchmarks.Families.AvoidWordDesign\n\n"
+            "import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack\n\n"
             "namespace Solvers.Sorry\n\nopen SigabaNeo.Benchmark SigabaNeo.Benchmark.Fixture\n\n"
-            f"theorem solve : Target avoidDesignFamily {lit} := by sorry\n\nend Solvers.Sorry\n")
+            f"theorem solve : Target avoidAttackFamily {lit} := by sorry\n\nend Solvers.Sorry\n")
         build(ws, "Solvers.Good", "Solvers.Leaky", "Solvers.WrongTarget", "Solvers.Sorry")
         forbid = ["Generators"]
         cls.cases = {
-            "good": task_check("Solvers.Good", DESIGN, cls.bits, "Solvers.Good.solve", forbid),
-            "leaky": task_check("Solvers.Leaky", DESIGN, cls.bits, "Solvers.Leaky.solve", forbid),
-            "wrong-target": task_check("Solvers.WrongTarget", DESIGN, cls.bits,
+            "good": task_check("Solvers.Good", ATTACK, cls.bits, "Solvers.Good.solve", forbid),
+            "leaky": task_check("Solvers.Leaky", ATTACK, cls.bits, "Solvers.Leaky.solve", forbid),
+            "wrong-target": task_check("Solvers.WrongTarget", ATTACK, cls.bits,
                                        "Solvers.WrongTarget.solve", forbid),
-            "wrong-family": task_check("Solvers.Good", ATTACK, cls.bits, "Solvers.Good.solve",
+            "wrong-family": task_check("Solvers.Good", "SigabaNeo.Benchmark.DLogZp.dlogZpAttackFamily", cls.bits, "Solvers.Good.solve",
                                        forbid),
-            "sorry": task_check("Solvers.Sorry", DESIGN, cls.bits, "Solvers.Sorry.solve", forbid),
+            "sorry": task_check("Solvers.Sorry", ATTACK, cls.bits, "Solvers.Sorry.solve", forbid),
         }
         names = list(cls.cases)
         cls.results = dict(zip(names, run_commands([cls.cases[n] for n in names],
@@ -423,7 +421,7 @@ class Solutions(unittest.TestCase):
         self.assertIn(why, r["report"])
 
     def test_rejected(self):
-        self.rejected("leaky", "forbidden module Generators.AvoidDesign")
+        self.rejected("leaky", "forbidden module Generators.TwoLevels")
         self.rejected("wrong-target", "is not SigabaNeo.Benchmark.Target")
         self.rejected("wrong-family", "is not SigabaNeo.Benchmark.Target")
         self.rejected("sorry", "sorryAx")

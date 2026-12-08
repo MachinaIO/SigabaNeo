@@ -58,8 +58,8 @@ def generator_files(src: Path) -> tuple[str, dict[str, bytes]]:
     except (OSError, ValueError) as e:
         raise LearningError(f"manifest.json: {e}") from e
     role, fam, gid, ver = m.get("role"), m.get("family_id"), m.get("generator_id"), m.get("version")
-    if role not in ROLES:
-        raise LearningError("manifest: role must be design or cryptanalysis")
+    if role != "cryptanalysis":
+        raise LearningError("manifest: generator role must be cryptanalysis")
     if not (isinstance(fam, str) and IDENT.fullmatch(fam) and isinstance(gid, str) and
             IDENT.fullmatch(gid)):
         raise LearningError("manifest: family_id and generator_id must match [a-z0-9][a-z0-9-]*")

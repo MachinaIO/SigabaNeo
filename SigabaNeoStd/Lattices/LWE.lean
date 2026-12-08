@@ -8,11 +8,12 @@ LWE with `m` samples, secret dimension `n` and modulus `q`: Module-LWE at ring d
 (`Z_q[X]/(X + 1) = Z_q`). A pair is `(A, b)` with `A ∈ Z_q^{m×n}` and `b = A·s + e`, each entry a
 degree-`1` polynomial (`Fin 1 → Z_q`), as cslib-frontier stores it.
 
-## Concrete assumptions (`SigabaNeo.Trusted.Assumption`)
+## Registered problem families
 
-* `LWE.Params`: `n`, `m`, `q`, the error law and the secret law.
-* `LWE.decision`, `LWE.search`: the Module-LWE assumptions at ring degree `1`
-  (`LWE.Params.toModule`), with the same security function `LWE.H` (no ring penalty).
+`LWE.decision` and `LWE.search` take a shape-indexed parameter schedule and
+a claimed growth in the intrinsic size index. Each index selects a concrete instance
+distribution. The numerical estimator for one parameter set is available independently
+in the standard library.
 
 ## Asymptotic form (cslib-frontier)
 
@@ -56,17 +57,29 @@ def Params.toModule (p : Params) : ModuleLWE.Params :=
 /-- The security function: Module-LWE's at ring degree `1`. -/
 def H (p : Params) : ℕ := ModuleLWE.H p.toModule
 
-/-- **Decision LWE**, with `H p` bits. -/
-noncomputable def decision : Assumption where
-  Params := Params
-  problem p := ModuleLWE.decision.problem p.toModule
-  H := H
+/-- Register a family of decision problems with the strength schedule chosen by the registry. -/
+noncomputable def decision {Shape : Type} (params : Shape → ℕ → Params)
+    (strength : Shape → Growth) : Assumption where
+  Shape := Shape
+  problem θ n := .decision (ModuleLWE.realLaw (params θ n).toModule) (ModuleLWE.idealLaw (params θ n).toModule)
+  H := strength
 
-/-- **Search LWE**, with `H p` bits. -/
-noncomputable def search : Assumption where
-  Params := Params
-  problem p := ModuleLWE.search.problem p.toModule
-  H := H
+/-- Register search problems for the same parameterization. -/
+noncomputable def search {Shape : Type} (params : Shape → ℕ → Params)
+    (strength : Shape → Growth) : Assumption where
+  Shape := Shape
+  problem θ n := .search (ModuleLWE.searchLaw (params θ n).toModule)
+  H := strength
+
+/-- Polynomial-modulus LWE with dimension n, n samples and centered binomial errors.
+At index zero the modulus is one to keep the game total. -/
+def polynomialModulus (κ n : ℕ) : Params where
+  n := n
+  m := n
+  q := (max 1 n) ^ κ
+  error := .cbd 16
+  secret := .uniform
+  q_pos := pow_pos (by omega) _
 
 /-- An LWE pair `(A, b)`, `A ∈ Z_q^{m×n}`, at ring degree `1`. -/
 abbrev Pair (m n q : ℕ) : Type :=

@@ -6,7 +6,7 @@ import SigabaNeoStd.Benchmarks.Families.Common
 
 A cryptanalysis family on the discrete-log assumption of Boneh–Shoup (Attack Game 10.4,
 Definition 10.6; the DAG's `Foundations.DLog.dl`). A TRAINING family: the groups are toy-sized,
-and a solved task changes no registered strength (for such groups `dl` claims `0` bits anyway).
+and solving a task leaves the registry untouched.
 
 **Task.** Parameters `(p, q, g)` (`DLogZp.Task`), read as the order-`q` subgroup `⟨g⟩ ⊆ Z_p^*`
 (`Task.zp`; certificates are not part of the task: the problem does not read them). The problem is
@@ -14,20 +14,11 @@ exactly the DL search problem `ZpParams.dlProblem` of the DAG's `dl` at those pa
 `α ∈ Z_q`, the instance `bitsLE (⌊log₂ p⌋ + 1) (g^α mod p)`, and the solutions the encodings
 `bitsLE (⌊log₂ q⌋ + 1) β` of every `β ∈ Z_q` with `g^β = g^α`.
 
-**Bound.** `c = ⌊log₂ tableCost⌋ + 1` (`dlogZpBound`), where `tableCost` (`dlogZpTableCost`) is
-the explicit cost, in the machine model of `SigabaNeo.Machine` (steps plus description length), of
-the *full-table attack*: the tape program `Prog.lookupP` (`SigabaNeoStd.Machines.Prog.Lookup`)
-over `4` tapes whose table lists `(enc g^β, enc β)` for every `β ∈ Z_q`, compiled by
-`Prog.toMachine` (`Prog.cost_toMachine`): with `N` primitives
-(`dlogZpTablePrims = q (w + ⌊log₂ q⌋ + 5) + 3` for `w = ⌊log₂ p⌋ + 1`), at most `60 N + 4` states, a
-clock `(2w + 2) + N (2 (w + N) + 5) + 2 (w + N) + 2`, and a table of
-`6 · (60N + 4) · 3^4 · (20 + size (60N + 4))` bits. That attack has gain `1` on every group,
-so every task is solvable; certificates prove it. Other attacks may be cheaper in this cost model
-(guessing a fixed exponent has gain `1/q` and a tiny machine): any machine with
-`cost ≤ 2^c · gain` solves the task.
+**Bound.** Each toy group defines a constant family with a degree-one cost/gain
+bound and a degree-two refutation target. The finite table-size formulas below measure
+the cost at the given group parameters.
 
-**Claim.** Each task claims to refute strength `c + 1` (`refutes`): a deliberately overclaimed
-training strength, strict by construction. It is not the registered strength of `dl`.
+**Claim.** Each task refutes a degree-two training claim about its constant family.
 
 **Same problem.** `SameAttack`: every machine has the same gain. Different group orders give
 different problems (`DLogZp.q_eq_of_sameProblem`, a probe: the machine that always answers
@@ -132,16 +123,16 @@ theorem dlogZpTableCost_lt (x : Task) : dlogZpTableCost x < 2 ^ dlogZpBound x :=
 
 /-! ### The family -/
 
-/-- The adapter: the DL problem of the task's group, the bound `c` of the full-table attack, and
-the overclaimed strength `c + 1`. -/
+/-- The adapter: the DL problem of the task's group, a degree-one upper bound, and a
+degree-two training claim. -/
 noncomputable def dlogZpAttack : AttackAdapter where
   Task := Task
   encode := Task.encode
   decode := Task.decode
   decode_encode := Task.decode_encode
-  problem x := x.zp.dlProblem
-  bound := dlogZpBound
-  refutes x := some (dlogZpBound x + 1)
+  problem x _ := x.zp.dlProblem
+  bound _ := Growth.polynomial 1 (by decide)
+  refutes _ := some (Growth.polynomial 2 (by decide))
 
 /-- The family "discrete logarithms in toy prime-order subgroups of `Z_p^*`" (attack). -/
 noncomputable def dlogZpAttackFamily : Family := dlogZpAttack.family
@@ -255,7 +246,7 @@ theorem not_sameProblem_of_lt {x y : Task} (hy : 1 ≤ y.q) (hlt : y.q < x.q) :
     ¬ dlogZpAttackFamily.SameProblem x y := by
   intro h
   obtain ⟨M, -, hM⟩ := Fixture.exists_const_machine (x.zp.desc.encScalar (x.zp.desc.q - 1))
-  have he : x.zp.dlProblem.gain M = y.zp.dlProblem.gain M := h M
+  have he : x.zp.dlProblem.gain M = y.zp.dlProblem.gain M := h 0 M
   simp only [ZpParams.dlProblem, Problem.gain] at he
   have h1 := probe_pos (G := x.zp.desc) hM
   have h0 := probe_zero (G := x.zp.desc) (H := y.zp.desc) (by simpa [ZpParams.desc, Task.zp])

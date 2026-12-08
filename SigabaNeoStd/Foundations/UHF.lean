@@ -76,7 +76,7 @@ an injective, hence perfect, hash. The instantiation chooses meaningful values.
   `(m₀, m₁)` (UHF; this is (7.1), Exercise 7.3), the triples `(m₀, m₁, δ)` (DUF), and the pairs of a
   first query `m₀` and a function `f` (PUF). The book's "statistical UHF" (`ε` negligible) is not a
   separate primitive: it is `EpsUHF` with a small `ε`.
-* Computational notions use `WinBits`: `2^λ · Pr[A wins] ≤ cost A`.
+* Computational notions use `HardGame` with winning probability as gain.
 * An `ε`-DUF reads digests in `Z_N` through `digest`; `DigestCanonical` makes every digest a
   canonical residue word, so the reduction mod `N` in `digest` is the identity. The XOR-DUF of Remark 7.3 (digests in `{0,1}^n` with XOR) is not formalized.
 * `H` is deterministic, but `out1` gives a law; every evaluation of `H` in a game is a separate run.
@@ -201,8 +201,8 @@ noncomputable def uhfExp (p : Params) (impl : Impl sig) (A : Machine) : PMF Bool
   (uniformWord p.keyLen).bind fun k => (A.run (paramsWord p)).bind (uhfWins p impl k)
 
 /-- Computational UHF with `λ` bits: every adversary has `cost / UHFadv ≥ 2^λ`. -/
-def ComputationalUHF (p : Params) (impl : Impl sig) : Prop :=
-  ∀ A : Machine, WinBits p.secBits A.cost (prob (uhfExp p impl A) fun b => b = true)
+def ComputationalUHF (p : ℕ → Params) (impl : ℕ → Impl sig) (target : Growth) : Prop :=
+  HardGame (fun n (A : Machine) => prob (uhfExp (p n) (impl n) A) (fun b => b = true)) target
 
 /-! ### Multi-query UHF (Attack Game 7.2) -/
 
@@ -230,8 +230,8 @@ noncomputable def muhfExp (p : Params) (impl : Impl sig) (A : Machine) : PMF Boo
 
 /-- Multi-query UHF with `λ` bits (Definition 7.3): every adversary has
 `cost / MUHFadv ≥ 2^λ`. -/
-def MultiQuery (p : Params) (impl : Impl sig) : Prop :=
-  ∀ A : Machine, WinBits p.secBits A.cost (prob (muhfExp p impl A) fun b => b = true)
+def MultiQuery (p : ℕ → Params) (impl : ℕ → Impl sig) (target : Growth) : Prop :=
+  HardGame (fun n (A : Machine) => prob (muhfExp (p n) (impl n) A) (fun b => b = true)) target
 
 /-! ### `ε`-DUF (Definition 7.5) -/
 
@@ -321,72 +321,58 @@ end UHF
 
 /-- An `ε`-bounded universal hash function (Definition 7.2) at the parameters `p`: digests in
 `{0,1}^t` (`0`) and `ε`-universality (`1`). -/
-def EpsUHF (p : UHF.BoundParams) : Primitive where
-  Params := UHF.BoundParams
-  params := p
-  encodeParams := UHF.boundParamsWord
+def EpsUHF (p : ℕ → UHF.BoundParams) : Primitive where
+  encodeParams n := UHF.boundParamsWord (p n)
   Alg := UHF.Alg
   sig := UHF.sig
   PropIndex := Fin 2
-  prop i p impl :=
-    if i = 0 then
-      UHF.DigestWellFormed impl (UHF.boundParamsWord p) p.keyLen p.digestLen p.msgLens
-    else UHF.EpsUHF p impl
+  prop i impl := ∀ n, if i = 0 then
+      UHF.DigestWellFormed (impl n) (UHF.boundParamsWord (p n)) (p n).keyLen (p n).digestLen (p n).msgLens
+    else UHF.EpsUHF (p n) (impl n)
   cost _ impl := UHF.cost impl
 
 /-- A computational UHF (Definition 7.2) at the parameters `p`: digests in `{0,1}^t` (`0`) and
 security (`1`). -/
-def UHF (p : UHF.Params) : Primitive where
-  Params := UHF.Params
-  params := p
-  encodeParams := UHF.paramsWord
+def UHF (p : ℕ → UHF.Params) : Primitive where
+  encodeParams n := UHF.paramsWord (p n)
   Alg := UHF.Alg
   sig := UHF.sig
   PropIndex := Fin 2
-  prop i p impl :=
-    if i = 0 then UHF.DigestWellFormed impl (UHF.paramsWord p) p.keyLen p.digestLen p.msgLens
-    else UHF.ComputationalUHF p impl
+  prop i impl := if i = 0 then ∀ n, UHF.DigestWellFormed (impl n) (UHF.paramsWord (p n)) (p n).keyLen (p n).digestLen (p n).msgLens
+    else UHF.ComputationalUHF p impl Growth.linearExponent
   cost _ impl := UHF.cost impl
 
 /-- A multi-query UHF (Definition 7.3) at the parameters `p`: digests in `{0,1}^t` (`0`) and
 security (`1`). -/
-def MultiQueryUHF (p : UHF.Params) : Primitive where
-  Params := UHF.Params
-  params := p
-  encodeParams := UHF.paramsWord
+def MultiQueryUHF (p : ℕ → UHF.Params) : Primitive where
+  encodeParams n := UHF.paramsWord (p n)
   Alg := UHF.Alg
   sig := UHF.sig
   PropIndex := Fin 2
-  prop i p impl :=
-    if i = 0 then UHF.DigestWellFormed impl (UHF.paramsWord p) p.keyLen p.digestLen p.msgLens
-    else UHF.MultiQuery p impl
+  prop i impl := if i = 0 then ∀ n, UHF.DigestWellFormed (impl n) (UHF.paramsWord (p n)) (p n).keyLen (p n).digestLen (p n).msgLens
+    else UHF.MultiQuery p impl Growth.linearExponent
   cost _ impl := UHF.cost impl
 
 /-- An `ε`-bounded difference unpredictable function (Definition 7.5) over `Z_N` at the
 parameters `p`: canonical digests in `Z_N` (`0`) and `ε`-difference unpredictability (`1`). -/
-def EpsDUF (p : UHF.DUFParams) : Primitive where
-  Params := UHF.DUFParams
-  params := p
-  encodeParams := UHF.dufParamsWord
+def EpsDUF (p : ℕ → UHF.DUFParams) : Primitive where
+  encodeParams n := UHF.dufParamsWord (p n)
   Alg := UHF.Alg
   sig := UHF.sig
   PropIndex := Fin 2
-  prop i p impl := if i = 0 then UHF.DigestCanonical p impl else UHF.EpsDUF p impl
+  prop i impl := ∀ n, if i = 0 then UHF.DigestCanonical (p n) (impl n) else UHF.EpsDUF (p n) (impl n)
   cost _ impl := UHF.cost impl
 
 /-- An `ε`-bounded pairwise unpredictable function (Definition 7.7) at the parameters `p`: digests
 in `{0,1}^t` (`0`) and `ε`-pairwise unpredictability (`1`). -/
-def EpsPUF (p : UHF.BoundParams) : Primitive where
-  Params := UHF.BoundParams
-  params := p
-  encodeParams := UHF.boundParamsWord
+def EpsPUF (p : ℕ → UHF.BoundParams) : Primitive where
+  encodeParams n := UHF.boundParamsWord (p n)
   Alg := UHF.Alg
   sig := UHF.sig
   PropIndex := Fin 2
-  prop i p impl :=
-    if i = 0 then
-      UHF.DigestWellFormed impl (UHF.boundParamsWord p) p.keyLen p.digestLen p.msgLens
-    else UHF.EpsPUF p impl
+  prop i impl := ∀ n, if i = 0 then
+      UHF.DigestWellFormed (impl n) (UHF.boundParamsWord (p n)) (p n).keyLen (p n).digestLen (p n).msgLens
+    else UHF.EpsPUF (p n) (impl n)
   cost _ impl := UHF.cost impl
 
 end SigabaNeo.Foundations

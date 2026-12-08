@@ -8,9 +8,8 @@ once. It exercises the cryptanalysis side of the certified-generator gate. It is
 search problem, not a registered assumption, and changes no strength.
 
 A task is a word `w` (`Fixture.Word`). Its problem is the search problem with the single instance
-`[]` whose solutions are the words other than `w` (`avoidProblem w`). An attack must have
-`cost ≤ 2^5 · gain` (`avoidAttackBound = 5`), and the task claims to refute strength
-`avoidAttackRefutes = 6`, which is strict (`5 < 6`).
+`[]` whose solutions are the words other than `w` (`avoidProblem w`). The constant problem family has a degree-one attack bound and a degree-two
+refutation target. The cost of the halting witness is constant.
 
 * `avoidAttack_gain_halt`: `haltMachine` (cost `30 ≤ 2^5`) has gain `1` on a nonempty word.
 * `avoidAttack_solvable`: every task with a nonempty word is solvable.
@@ -24,10 +23,10 @@ namespace SigabaNeo.Benchmark.Fixture
 noncomputable def avoidProblem (w : List Bool) : Problem := .search (PMF.pure ([], {u | u ≠ w}))
 
 /-- The bound `c` of every task. -/
-def avoidAttackBound : ℕ := 5
+def avoidAttackBound := Growth.polynomial 1 (by decide)
 
 /-- The strength every task claims to refute. -/
-def avoidAttackRefutes : ℕ := 6
+def avoidAttackRefutes := Growth.polynomial 2 (by decide)
 
 /-- The adapter of the family. -/
 noncomputable def avoidAttack : AttackAdapter where
@@ -35,7 +34,7 @@ noncomputable def avoidAttack : AttackAdapter where
   encode := Word.encode
   decode := Word.decode
   decode_encode := Word.decode_encode
-  problem x := avoidProblem x.bits
+  problem x _ := avoidProblem x.bits
   bound _ := avoidAttackBound
   refutes _ := some avoidAttackRefutes
 
@@ -66,21 +65,20 @@ theorem avoidAttack_gain_halt {w : List Bool} (hw : w ≠ []) :
 /-- Every task with a nonempty word is solved by `haltMachine`: gain `1`, cost `30 ≤ 2^5`, and the
 refutation claim is strict. -/
 theorem avoidAttack_solvable {x : Word} (hx : x.bits ≠ []) : avoidAttackFamily.Solvable x := by
-  refine ⟨fun k hk => ?_, haltMachine, ?_, ?_⟩
+  refine ⟨fun k hk => ?_, ?_⟩
   · cases hk
     show avoidAttackBound < avoidAttackRefutes
     decide
-  · show 0 < (avoidProblem x.bits).gain haltMachine
-    rw [avoidAttack_gain_halt hx]
-    exact one_pos
-  · show (haltMachine.cost : ℝ) ≤ 2 ^ avoidAttackBound * (avoidProblem x.bits).gain haltMachine
-    rw [avoidAttack_gain_halt hx, haltMachine_cost, avoidAttackBound]
-    norm_num
+  · intro ε hε
+    refine ⟨fun _ => haltMachine, Filter.Eventually.frequently ?_⟩
+    filter_upwards [(avoidAttackBound.bound_top hε).eventually_ge_atTop haltMachine.cost] with n hn
+    change 0 < (avoidProblem x.bits).gain haltMachine ∧ (haltMachine.cost : ℝ) ≤ avoidAttackBound.bound ε n * (avoidProblem x.bits).gain haltMachine
+    simpa [avoidAttack_gain_halt hx] using hn
 
 /-- Two tasks are the same problem only if their words are equal. -/
 theorem avoidAttack_sameProblem {x y : Word} (h : avoidAttackFamily.SameProblem x y) : x = y := by
   obtain ⟨M, -, hM⟩ := exists_const_machine x.bits
-  have he : (avoidProblem x.bits).gain M = (avoidProblem y.bits).gain M := h M
+  have he : (avoidProblem x.bits).gain M = (avoidProblem y.bits).gain M := h 0 M
   rw [avoidProblem_gain_of_pure (hM []), avoidProblem_gain_of_pure (hM [])] at he
   apply Word.ext'
   by_contra hne

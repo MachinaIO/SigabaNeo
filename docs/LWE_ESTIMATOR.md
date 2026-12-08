@@ -1,7 +1,7 @@
-# The security function of LWE: the lattice estimator, formalized
+# Pointwise LWE cost estimates
 
-`ModuleLWE.H`, `RingLWE.H` and `LWE.H` ([ASSUMPTIONS.md](ASSUMPTIONS.md)) are the number of bits
-the lattice assumptions claim. `H p` is the integer floor of the cheapest attack of the
+`ModuleLWE.H`, `RingLWE.H` and `LWE.H` ([ASSUMPTIONS.md](ASSUMPTIONS.md)) report numerical estimates for a single instance. A lattice assumption registers a separate
+asymptotic strength for each shape of parameter families. `H p` is the integer floor of the cheapest attack of the
 [lattice estimator](https://github.com/malb/lattice-estimator) on the LWE view of `p`. The attacks
 are formalized as computable Lean functions in `SigabaNeoStd/Lattices/Estimator/`, at revision
 `53da598` with its default models: the `RC.MATZOV` reduction cost, the GSA shape model, and
@@ -14,7 +14,7 @@ classical attackers.
 | `Estimator.floorBits_le`, `ModuleLWE.H_le` | for every formalized attack `a`, `H p ≤ ⌊log₂ cost_a(p)⌋`: no modelled attack refutes `H` |
 | `Estimator.floorBits_tight`, `ModuleLWE.H_tight` | on the domain, when some attack is finite, one attack has `log₂ cost_a(p) < H p + 1`: any larger claim is refuted by a modelled attack |
 
-Both hold for all parameters. They are statements about the cost models: `cost_a` is the
+The first bound holds for every applicable attack; the tightness theorem requires its stated domain and finiteness hypotheses. They are statements about the cost models: `cost_a` is the
 estimator's formula for the number of operations of attack `a`, evaluated in fixed point.
 
 ## What is not proved, and cannot be
@@ -36,9 +36,8 @@ which are false as stated or open:
 | Babai and MITM success probabilities [Wun19, SC19] | primal hybrid | heuristic models of the projected error |
 | Coded-BKW noise model [GJS15] | BKW | heuristic |
 
-These cannot be proved here. The last column records the evidence for each. The scope of `H` is
-therefore: the cheapest attack known to the estimator, in the estimator's model. Proven attacks
-(`Assumption.Attack`) lower `H` further through the harness.
+These hypotheses delimit the interpretation of each pointwise estimate. Only a proof of
+`Assumption.Attack θ T` can lower the registered growth for shape `θ` to `T`.
 
 ## Configuration: the scan range and the all-infinite case
 
@@ -76,10 +75,8 @@ lower bounds on each attack from its definition instead (`Bound.lean` lists them
 | `mitm` | evaluated | after `q` is removed (`Guess.mitmCostW`) |
 
 `Estimator.cbd16_estimatorBits_ge` packages them for `CBD(16)` secret and error at `q = 2^e`:
-closed numeric facts plus one check per block size `b < maxBeta + 2`, evaluated by
-`decide +kernel` in chunks (`Params/Strength/Scan*.lean`: 8 files per instance, each a sequence of
-256-block-size theorems so that the kernel's memory stays near 1.5 GB above the imports; 10–60 s
-per file, about 11 minutes of kernel time for both instances; the closed facts take about 1 s).
+closed numeric facts plus one check per block size `b < maxBeta + 2`, which can be evaluated in chunks with
+`decide +kernel`.
 All the bounds are about the attack models, like `H` itself.
 
 **Ring degree `2^34`, `q = 2^(2^25)`, `CBD(16)`** (the instances of the former date-window PE; their
@@ -87,16 +84,6 @@ scan files were removed with it): `2650 ≤ RingLWE.H` at `2^26 + 2` and
 at `2^61 + 2^27 + 5` samples. The mirror gives `usvp` 2691.95, `bdd` 2691.95 (`β ≈ 9400`), `dual`
 2691.96 and the hybrids at small `z` 2691.96, so `H ≈ 2691`; the certified bound loses about 40 bits
 because the Babai-failure argument needs `β` a little below the optimum.
-
-**Ring degree `2^36`, `q = 2^(2^27)`, `CBD(16)`** (the instances at `confA` of
-`AdvancedEncryption/BP_PLAN.md`, `k = 2^27 + 1`, `d = 2^65`;
-`AdvancedEncryption/PE/Impl/RingBTVW/Params/Strength.lean`, `ringLWE_H_registry3`,
-`ringLWE_H_registry5`): `2650 ≤ RingLWE.H` at `2^28 + 2` and at `2^65 + 2^29 + 5` samples, through
-the generic lemmas `registry3_ge`, `registry5_ge` (`Params/Strength/Generic.lean`, in `N`, `e`,
-`k`, `d`, `M`, `kb`). The mirror gives `usvp` 2693.95, `bdd` 2693.95 and `dual` 2693.96 at both
-sample counts, so `H ≈ 2693`. The checks (`cbdCheck`) hold up to `kb = 2656` at both instances and
-first fail at `2657`, at `β = 9312`; the closed facts hold far beyond. The 16 scan files
-(`Params/Strength/ScanA*.lean`, same ranges as at `2^34`) take 12–200 s each (about 20 minutes in sequence), 4.3–5.7 GB peak.
 
 **The mirror at these sizes.** `python/lwemodel` evaluates `usvp` (≈ 1 min, `log₂ q` computed once),
 `bdd` (0.3 s), `dual`, `mitm`, `exhaustive_search` and `bkw` at `N = 2^34`: `profile` skips the

@@ -1,8 +1,8 @@
 # Domain: design (Design AI)
 
 You answer a problem author's primitive with a **submission** `u : Submission P R` (an
-implementation, the premises of each proposition, a cost bound `N`) and a proof of the Submission
-proposition `SubmissionProp u`, i.e. `Spec P R u` ([docs/PRIMITIVES.md](../../../../docs/PRIMITIVES.md)).
+implementation, the premises of each proposition, a tight cost `N`) and a proof of the Submission
+proposition `SubmissionProp u`, combining `Spec P R u` and initial premise validity ([docs/PRIMITIVES.md](../../../../docs/PRIMITIVES.md)).
 Everything goes to the DAG through the [`sigaba-dag`](../../sigaba-dag/SKILL.md) skill; in a
 research run you are a worker ([worker.md](worker.md)) and the controller does the Git and GitHub
 steps.
@@ -14,15 +14,15 @@ steps.
    current strengths of the assumptions in `R`.
 2. **Design** the construction on paper first: algorithms, internal parameters, the security
    reduction to the assumptions in `R`, and a cost estimate. Record the plan as a note.
-3. **Implement** each algorithm as a `Machine` (`SigabaNeo/Trusted/Machine.lean`). Use the standard
+3. **Implement** a family of ordinary machines for each algorithm (`SigabaNeo/Trusted/Machine.lean`). Use the standard
    library rather than raw transition tables: tape programs compiled with `Prog.toMachine`
    (`run_toMachine`, `cost_toMachine`), composition and inlining in `SigabaNeoStd/Machines`.
    Deterministic algorithms need `Machine.Deterministic`.
-4. **Choose premises and `N`.** Each premise `(n, p₀, k)` names an assumption in `R`. Keep `k` at
-   or below its current strength `H n p₀`, or the submission is not `Valid`. Prove `k ≤ H n p₀`
-   (by evaluation, or at large parameters from certified bounds such as
-   `Estimator.estimatorBits_ge_of`). Make `N` as tight as you can prove: submissions are compared by
-   it.
+4. **Choose premises and the tight cost.** A premise names an assumption, its shape, a size
+   schedule and the growth required at the primitive’s security index. Prove `Submission.Valid`
+   using `Growth.covers` at the current registry strengths. Prove `CostRate.Matches` for the charged implementation cost and the declared
+   `N : CostRate`. A growing rate requires upper and lower bounds. A constant rate requires
+   eventual positivity and a fixed upper bound.
 5. **State and decompose (closed `Prop` definitions, no `sorry`).** A definition node
    `dag/Definitions/Def_<Ns>_Impl_<id>.lean` declares `u` and states the closed `Prop` definition
    `def <Ns>_Impl_<id>.claim : Prop := SigabaNeo.Spec <Ns>.P <Ns>.R u ∧ u.Valid (SigabaNeo.Registry.initial <Ns>.as)`
@@ -39,7 +39,7 @@ steps.
 
 If no assumption in `R` suffices:
 
-* Register it as a definition node declaring a `SigabaNeo.Assumption`: `Params`, `problem`
+* Register it as a definition node declaring a `SigabaNeo.Assumption`: `Shape`, `problem`
   (`Problem.decision real ideal` or `Problem.search`, on encoded instances) and the security
   function `H`, with tag `assumption`.
 * Compile the actual definition and check `#check (Namespace.name : SigabaNeo.Assumption)`.
@@ -57,7 +57,7 @@ If no assumption in `R` suffices:
 
 ## Pitfalls
 
-* A false premise makes `Spec` trivially true. Premises are only as good as their `k`; never add
+* A false premise makes `Spec` trivially true. Premises are only as good as their claimed growth; never add
   one that is not needed by the proof.
 * Concrete large constants: tactics on them can blow up the kernel. Prove generic lemmas and
   instantiate them; `native_decide` is forbidden.

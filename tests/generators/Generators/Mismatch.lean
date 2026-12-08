@@ -1,4 +1,4 @@
-import SigabaNeoStd.Benchmarks.Families.AvoidWordDesign
+import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack
 
 /-!
 Negative fixture for the runtime bridge: the compiled code of the generator (`implemented_by`)

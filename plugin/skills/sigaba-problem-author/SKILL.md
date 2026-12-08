@@ -17,7 +17,7 @@ DAG you work in, else the repository in `DAG_REPO_URL`, everything in English). 
 ## Steps
 
 1. **Elicit.** Ask the user what the primitive must do and guarantee: algorithms and their
-   inputs/outputs, which are randomized, the concrete parameters, each correctness and security
+   inputs/outputs, which are randomized, the parameter family and target growth, each correctness and security
    property, the adversary model, and what "cost" should measure. Find the source (paper,
    standard) and formalize it faithfully; do not fill gaps from memory without saying so.
    **Getting the paper.** Fetch the PDF the usual way first (your web-fetch tool, `curl`). If the
@@ -70,7 +70,7 @@ DAG you work in, else the repository in `DAG_REPO_URL`, everything in English). 
 One definition node `dag/Definitions/Def_<Prim>.lean` (more if it is large), declaring in a
 namespace of your choice `<Ns>`:
 
-* `<Ns>.P : SigabaNeo.Primitive`: `Params`, the concrete `params`, `encodeParams`, `Alg` with each
+* `<Ns>.P : SigabaNeo.Primitive`: the public family encoding `encodeParams`, `Alg` with each
   `sig` (name, inputs, outputs, `randomized`), `PropIndex`, `prop`, `cost`.
 * `<Ns>.as : <Name> → SigabaNeo.Assumption` and `<Ns>.R : SigabaNeo.Registry := SigabaNeo.Registry.of <Ns>.as`:
   the assumptions Design AI may rely on (for example `SigabaNeo.Lattices.LWE.decision` from
@@ -88,8 +88,9 @@ Rules of thumb:
   (messages, attributes); leave keys and ciphertexts to the implementation.
 * Adversaries in games are `Machine ops` with oracle channels, run with `Machine.runWith`; their
   resources are bounded by `Machine.cost`, the same measure as attacks on assumptions.
-* Propositions must not mention strengths: `Spec` already conditions each proposition on its
-  premises `HardAt n p k`, and the harness checks `k` against current strengths separately.
+* Fix any required target inside the corresponding security proposition. `Spec` conditions each proposition on its
+  premises. `Submission.Valid` compares each required growth with the current registry after
+  substituting the submission’s size schedule.
 * Guard against vacuity: a proposition that holds for every implementation (or for none) is a bug.
   Prove a sanity lemma or two locally (for example that a trivial implementation fails
   correctness) and mention them in the note.

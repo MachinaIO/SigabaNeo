@@ -129,6 +129,19 @@ class ResearchV2CITest(unittest.TestCase):
         self.now = 1_700_000_000.0
         self.gh = FakeGitHub("org/dag", login="alice", push=True)
 
+    def test_design_generator_rejected(self):
+        from research.learning import LearningError, generator_files
+
+        directory = self.tmp / "generator"
+        directory.mkdir()
+        (directory / "manifest.json").write_text(json.dumps({
+            "schema": "sigaba.generator.v1", "role": "design", "family_id": "avoid-word",
+            "generator_id": "seed-word", "version": 1}))
+        (directory / "Generate.lean").touch()
+        (directory / "Certificate.lean").touch()
+        with self.assertRaisesRegex(LearningError, "generator role must be cryptanalysis"):
+            generator_files(directory)
+
     def tearDown(self):
         for k, v in self._git_env.items():
             if v is None:

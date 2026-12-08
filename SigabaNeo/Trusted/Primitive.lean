@@ -90,21 +90,13 @@ end Impl
 /-- A cryptographic primitive (Section 3.1): a parameter set with its concrete values, a set of
 algorithms, a set of propositions and a cost function. -/
 structure Primitive where
-  /-- The parameter set. -/
-  Params : Type
-  /-- The concrete values of the parameters. -/
-  params : Params
-  /-- The encoding of the parameters, given as input to every algorithm by default. -/
-  encodeParams : Params → List Bool
-  /-- The algorithms. -/
+  /-- The public parameter encoding at each security index. -/
+  encodeParams : ℕ → List Bool
   Alg : Type
-  /-- The signature of each algorithm. -/
   sig : Alg → AlgSig
-  /-- The propositions. -/
   PropIndex : Type
-  /-- The content of each proposition, about an implementation at the given parameters. -/
-  prop : PropIndex → Params → Impl sig → Prop
-  /-- How the cost of an implementation is measured. -/
-  cost : Params → Impl sig → ℕ
+  /-- Each obligation fixes its own parameters, including any security target. -/
+  prop : PropIndex → (ℕ → Impl sig) → Prop
+  cost : ℕ → Impl sig → ℕ
 
 end SigabaNeo

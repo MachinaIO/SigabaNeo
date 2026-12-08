@@ -804,17 +804,17 @@ theorem descLenP_true : descLenP true = 6 * 19848 * 3 ^ 31 * 143 := by
 
 /-- `H_poly` as an `ε`-UHF at `(K, ℓ)`: no premises, cost at most `N false`. -/
 noncomputable def uhfSubmission (R : Registry) (K ℓ : ℕ) :
-    Submission (EpsUHF (uhfParams K ℓ)) R where
-  impl := uhfImpl K ℓ
+    Submission (EpsUHF (fun _ => uhfParams K ℓ)) R where
+  impl _ := uhfImpl K ℓ
   deps _ := []
-  N := N false (uhfParams K ℓ) (ℓ * (K - 1))
+  N := ⊥
 
 /-- `H'_xpoly` as an `ε`-PUF at `(K, ℓ)`: no premises, cost at most `N true`. -/
 noncomputable def pufSubmission (R : Registry) (K ℓ : ℕ) :
-    Submission (EpsPUF (pufParams K ℓ)) R where
-  impl := pufImpl K ℓ
+    Submission (EpsPUF (fun _ => pufParams K ℓ)) R where
+  impl _ := pufImpl K ℓ
   deps _ := []
-  N := N true (pufParams K ℓ) (ℓ * (K - 1))
+  N := ⊥
 
 /-- A Mersenne prime: `2^127 − 1` (Lucas–Lehmer). -/
 theorem prime_mersenne127 : (2 ^ 127 - 1).Prime :=
@@ -849,41 +849,41 @@ theorem eps_lt_one (K ℓ : ℕ) (h : ℓ + 3 < 2 ^ K) :
 /-- **`H_poly` is an `ε`-UHF** (Boneh–Shoup, Lemma 7.2) at `(K, ℓ)` when `2^K − 1` is prime: no
 premises, cost at most `N false`, for every registry. -/
 theorem epsUHF_spec (R : Registry) (K ℓ : ℕ) (hp : (2 ^ K - 1).Prime) :
-    Spec (EpsUHF (uhfParams K ℓ)) R (uhfSubmission R K ℓ) := by
+    Spec (EpsUHF (fun _ => uhfParams K ℓ)) R (uhfSubmission R K ℓ) := by
   have : Fact (2 ^ K - 1).Prime := ⟨hp⟩
   have hK := two_le_of_prime hp
   have hH : ∀ k m, k.length = K → UHF.IsMsg (PolyHash.msgLens K ℓ) m →
       UHF.hash (uhfImpl K ℓ) (UHF.boundParamsWord (uhfParams K ℓ)) k m =
         PMF.pure (PolyHash.hashW K k m) := fun k m hk hm => hash_uhf K ℓ hK k m hk hm
   refine ⟨fun (i : Fin 2) _ => ?_, ?_⟩
-  · show (if i = 0 then UHF.DigestWellFormed (uhfImpl K ℓ)
+  · intro n
+    show (if i = 0 then UHF.DigestWellFormed (uhfImpl K ℓ)
         (UHF.boundParamsWord (uhfParams K ℓ)) (uhfParams K ℓ).keyLen
         (uhfParams K ℓ).digestLen (uhfParams K ℓ).msgLens
       else UHF.EpsUHF (uhfParams K ℓ) (uhfImpl K ℓ))
     split_ifs
     · exact PolyHash.digestWF_of_hash _ _ _ _ _ (fun k m => length_encM _ _) hH
     · exact PolyHash.epsUHF_of_hash hK ℓ (uhfParams K ℓ) rfl rfl rfl (uhfImpl K ℓ) hH
-  · show UHF.cost (uhfImpl K ℓ) ≤ N false (uhfParams K ℓ) (ℓ * (K - 1))
-    rw [uhfImpl, cost_impl]
+  · exact CostRate.constant _ ((uhfImpl K ℓ).machine UHF.Alg.hash).one_le_cost
 
 /-- **`H'_xpoly` is an `ε`-PUF** (Boneh–Shoup, Lemma 7.11) at `(K, ℓ)` when `2^K − 1` is prime:
 no premises, cost at most `N true`, for every registry. -/
 theorem epsPUF_spec (R : Registry) (K ℓ : ℕ) (hp : (2 ^ K - 1).Prime) :
-    Spec (EpsPUF (pufParams K ℓ)) R (pufSubmission R K ℓ) := by
+    Spec (EpsPUF (fun _ => pufParams K ℓ)) R (pufSubmission R K ℓ) := by
   have : Fact (2 ^ K - 1).Prime := ⟨hp⟩
   have hK := two_le_of_prime hp
   have hH : ∀ k m, k.length = 2 * K → UHF.IsMsg (PolyHash.msgLens K ℓ) m →
       UHF.hash (pufImpl K ℓ) (UHF.boundParamsWord (pufParams K ℓ)) k m =
         PMF.pure (PolyHash.pufW K k m) := fun k m hk hm => hash_puf K ℓ hK k m hk hm
   refine ⟨fun (i : Fin 2) _ => ?_, ?_⟩
-  · show (if i = 0 then UHF.DigestWellFormed (pufImpl K ℓ)
+  · intro n
+    show (if i = 0 then UHF.DigestWellFormed (pufImpl K ℓ)
         (UHF.boundParamsWord (pufParams K ℓ)) (pufParams K ℓ).keyLen
         (pufParams K ℓ).digestLen (pufParams K ℓ).msgLens
       else UHF.EpsPUF (pufParams K ℓ) (pufImpl K ℓ))
     split_ifs
     · exact PolyHash.digestWF_of_hash _ _ _ _ _ (fun k m => length_encM _ _) hH
     · exact PolyHash.epsPUF_of_hash hK ℓ (pufParams K ℓ) rfl rfl rfl (pufImpl K ℓ) hH
-  · show UHF.cost (pufImpl K ℓ) ≤ N true (pufParams K ℓ) (ℓ * (K - 1))
-    rw [pufImpl, cost_impl]
+  · exact CostRate.constant _ ((pufImpl K ℓ).machine UHF.Alg.hash).one_le_cost
 
 end SigabaNeo.Foundations.PolyUHF
