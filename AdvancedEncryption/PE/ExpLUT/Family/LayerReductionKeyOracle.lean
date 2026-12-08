@@ -1,0 +1,106 @@
+import PE.ExpLUT.Family.LayerReductionValidKey
+import PE.ExpLUT.Family.LayerTableCheck
+
+namespace AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.KeyOracle
+open SigabaNeo SigabaNeo.Encode SigabaNeo.Tape PE.TapeBanks PE.BranchingProgram AdvancedEncryption.ExpLUT.Prog
+
+private def work : Fin 470 ↪ Fin 472 := ⟨Fin.castAdd 2,Fin.castAdd_injective ..⟩
+abbrev resultPort := work ValidKey.resultPort
+
+private noncomputable def check {S : ℕ} (hS : 0 < S) (t : ℕ) : Tape.Prog 472 :=
+  (Tape.Prog.cp (Fin.natAdd 470 (0 : Fin 2)) (Fin.castAdd 2 (359 : Fin 470))).seq
+    (second 470 ((Tape.Prog.prim (.cons (1 : Fin 2) true)).seq (TableFormat.checkTables hS t)))
+
+noncomputable def program {S : ℕ} (hS : 0 < S) (t : ℕ) : XProg 472 :=
+  .seq (.prog (check hS t)) (.ifBlank (Fin.natAdd 470 (1 : Fin 2)) (.prog (.prim (.clear resultPort)))
+    (.frame work (ValidKey.program (dimensions (address S) (t+1)) S t)))
+
+private theorem check_ok {S : ℕ} (hS : 0 < S) (t : ℕ) : Deterministic (check hS t) :=
+  (Deterministic.prim _).seq (((Deterministic.prim _).seq
+    ⟨(TableFormat.check_properties hS t).1,(TableFormat.check_properties hS t).2.1⟩).right _)
+
+theorem wf {S : ℕ} (hS : 0 < S) (t : ℕ) : (program hS t).WF :=
+  ⟨(check_ok hS t).1,trivial,ValidKey.wf ..⟩
+
+/-- Only the raw sample and the adversary's current query are populated at entry. -/
+abbrev input (raw query : List Bool) : Store 472 :=
+  banks (banks (KeyMaterial.input raw query) (fun _ : Fin 107 => [])) (fun _ : Fin 2 => [])
+
+theorem law (S t : ℕ) (hS : 0 < S) (s : Raw (dimensions (address S) (t+1)) (t+1))
+    (i : CInst (dimensions (address S) (t+1))) (word : List Bool) :
+    let D := dimensions (address S) (t+1)
+    ((program hS t).law (input ((wordEnc D (t+1)).enc s) word)).map (fun out => out resultPort) =
+      (rawSpec S t hS i).key s word := by
+  classical
+  intro D
+  let raw := (wordEnc D (t+1)).enc s
+  let l := banks (KeyMaterial.input raw word) (fun _ : Fin 107 => [])
+  let rs := (TableFormat.checkTables hS t).run (![word,[true]] : Store 2)
+  have start : (check hS t).run (input raw word) = banks l rs := by
+    rw [check,Tape.Prog.run_seq,copy_to_second,second_run,Tape.Prog.run_seq,Tape.Prog.run_prim]
+    change banks l ((TableFormat.checkTables hS t).run _) = banks l rs
+    apply congrArg (fun v => banks l ((TableFormat.checkTables hS t).run v))
+    funext j; fin_cases j <;> rfl
+  have flag : rs 1 = if TableFormat.valid hS t word then [true] else [] :=
+    TableFormat.check_tables_run hS t _
+  rw [program,XProg.law_seq,XProg.law_prog,Tape.Prog.law_eq_run_of_coinFree _ (check_ok hS t).2,start,
+    PMF.pure_bind,XProg.law_ifBlank]
+  have lookup : banks l rs (Fin.natAdd 470 (1 : Fin 2)) = rs 1 := rfl
+  rw [lookup,flag]
+  by_cases ok : TableFormat.valid hS t word = true
+  · obtain ⟨F,hw⟩ := (TableFormat.valid_iff hS t word).mp ok
+    simp only [ok,ite_true,List.cons_ne_nil,ite_false,XProg.law_frame,PMF.map_comp]
+    have proj : (fun j => banks l rs (work j)) = l := by funext; simp [work,banks]
+    rw [proj]
+    have get (st : Store 470) : embedF work (banks l rs) st resultPort = st ValidKey.resultPort :=
+      embedF_apply_self ..
+    simp only [Function.comp_def,get]
+    subst word
+    exact ValidKey.law S t hS F s i
+  · have bad : ¬ ∃ F, predicateWord hS (t+1) F = word := fun h => ok ((TableFormat.valid_iff hS t word).mpr h)
+    simp only [Bool.eq_false_iff.mpr ok,Bool.false_eq_true,ite_false,ite_true,XProg.law_prim,PMF.pure_map,Prim.apply,Function.update_self]
+    change PMF.pure [] = (if h : ∃ F, predicateWord hS (t+1) F = word then _ else PMF.pure [])
+    rw [dite_eq_right bad]
+
+private def receive : Tape.Prog 472 :=
+  (Tape.Prog.cp 359 1).seq (.prim (.clear 1))
+
+private def send : Tape.Prog 472 :=
+  (Tape.Prog.cp 0 resultPort).seq (setTapes (fun _ => []) ((List.finRange 472).filter (· ≠ 0)))
+
+private theorem send_run (s : Store 472) : send.run s = io2 (R := 470) (s resultPort) [] [] := by
+  rw [send,Tape.Prog.run_seq,Tape.Prog.run_copy,setTapes_run]
+  funext j
+  by_cases h : j = 0
+  · subst j; simp [io2]
+  · have hj : j.val ≠ 0 := fun e => h (Fin.ext e)
+    simp [io2,h,hj]
+
+private theorem receive_run (raw word : List Bool) :
+    receive.run (io2 (R := 470) raw word []) = input raw word := by
+  rw [receive,Tape.Prog.run_seq,Tape.Prog.run_copy,Tape.Prog.run_clear]
+  funext j
+  change Function.update (Function.update (io2 (R := 470) raw word []) 359 word) 1 [] j = _
+  fin_cases j <;> rfl
+
+/-- The key component at the adaptive handler interface. All scratch tapes are cleared. -/
+noncomputable def handler {S : ℕ} (hS : 0 < S) (t : ℕ) : XProg 472 :=
+  .seq (.prog receive) (.seq (program hS t) (.prog send))
+
+theorem handler_wf {S : ℕ} (hS : 0 < S) (t : ℕ) : (handler hS t).WF :=
+  ⟨⟨trivial,trivial⟩,wf hS t,trivial,setTapes_wf ..⟩
+
+theorem handler_law (S t : ℕ) (hS : 0 < S) (s : Raw (dimensions (address S) (t+1)) (t+1))
+    (i : CInst (dimensions (address S) (t+1))) (word : List Bool) :
+    let D := dimensions (address S) (t+1)
+    (handler hS t).law (io2 (R := 470) ((wordEnc D (t+1)).enc s) word []) =
+      ((rawSpec S t hS i).key s word).map (fun key => io2 (R := 470) key [] []) := by
+  intro D
+  have det : Deterministic send := (Deterministic.prim _).seq ⟨setTapes_wf ..,setTapes_det ..⟩
+  rw [handler,XProg.law_seq,XProg.law_prog,Tape.Prog.law_eq_run_of_coinFree _ (by rfl),
+    receive_run,PMF.pure_bind,XProg.law_seq,← law S t hS s i word,PMF.map_comp]
+  apply congrArg (PMF.bind _)
+  funext st
+  exact (Tape.Prog.law_eq_run_of_coinFree send det.2 st).trans (congrArg PMF.pure (send_run st))
+
+end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.KeyOracle

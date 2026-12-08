@@ -468,13 +468,17 @@ encoded public key, query and simulated rows. It evaluates the query, draws its 
 fair coins and decodes the candidate. Prefixing its key output with the supplied public
 key gives the exact response distribution, including rejection. The 107-tape program in `ReductionSetup.packetKey_law` computes those rows from
 the slab packets, restores the public key and query, and gives the same exact response law.
-This holds for every positive state count and every positive number of layers. The query-copy
-program supplies the padded lookup tables at the stride consumed by each slab. Constructing
-the remaining packet inputs from the sampled state and certifying the adaptive test’s cost
-are still required for the final ExpLUT submission theorem.
-[Packet-to-response proof](PE/ExpLUT/Family/LayerReductionPacketKey.lean) ·
-[Lookup-table copies](PE/ExpLUT/Family/LayerReductionQueryCopies.lean).
-[Key program and response law](PE/ExpLUT/Family/LayerReductionKeyEval.lean).
+For every positive state count and layer count, the 363-tape preparation reads the
+sampled state and the current query, reconstructs the public key, and writes each
+private and public matrix row in the order the evaluator consumes it. The 470-tape
+program prefixes the public key to the result on a single output tape.
+The 472-tape key handler first checks the transition table and returns the empty
+word for malformed queries. Its output distribution is exactly the key oracle of
+the circular-instance game for every query word. The remaining attribute-hiding
+obligation is the costed instance test for the entire adaptive interaction.
+[Packet preparation](PE/ExpLUT/Family/LayerReductionKeyMaterial.lean) ·
+[Valid-key output](PE/ExpLUT/Family/LayerReductionValidKey.lean) ·
+[Adaptive key handler](PE/ExpLUT/Family/LayerReductionKeyOracle.lean).
 [Hybrid games](PE/ExpLUT/Family/LayerGameBridge.lean) · [Circular instance test](PE/ExpLUT/Family/LayerSecurity.lean).
 
 The project requires the core at `..` and shares its packages (`packagesDir = "../.lake/packages"`),

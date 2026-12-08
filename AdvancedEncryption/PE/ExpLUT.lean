@@ -14,8 +14,7 @@ import PE.ExpLUT.Family.LayerKeyParserCost
 import PE.ExpLUT.Family.LayerArithmeticLower
 import PE.ExpLUT.Family.LayerPredicate
 import PE.ExpLUT.Family.LayerRegistry
-import PE.ExpLUT.Family.LayerReductionPacketKey
-import PE.ExpLUT.Family.LayerReductionQueryCopies
+import PE.ExpLUT.Family.LayerReductionKeyOracle
 import PE.ExpLUT.Family.LayerSecurity
 import PE.ExpLUT.Family.LayerArithmeticCost
 import PE.ExpLUT.Family.LayerRecovery

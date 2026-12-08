@@ -21,7 +21,7 @@ private theorem wipeOutput (raw v : List Bool) :
     · intro _; simp [scratch,banks]
   · intro _; simp [scratch,banks,Fin.addCases_right]
 
-private theorem storeRaw (raw : List Bool) :
+theorem storeRaw (raw : List Bool) :
     Function.update (fun _ : Fin 355 => []) 0 raw = scratch raw [] := by
   funext i
   by_cases eq : i = 0
@@ -34,7 +34,7 @@ private theorem storeRaw (raw : List Bool) :
     · intro _; simp [scratch,banks]
   · intro _; simp [scratch,banks,Fin.addCases_right]
 
-private theorem appendAcross {a b : ℕ} (i : Fin a) (j : Fin b) (l : Store a) (r : Store b) :
+theorem appendAcross {a b : ℕ} (i : Fin a) (j : Fin b) (l : Store a) (r : Store b) :
     (Tape.Prog.appendP (Fin.castAdd b i) (Fin.natAdd a j) (r j).length).run (banks l r) =
       banks (Function.update l i (l i ++ r j)) (Function.update r j []) := by
   have sep (x : Fin a) (y : Fin b) : Fin.castAdd b x ≠ Fin.natAdd a y := by

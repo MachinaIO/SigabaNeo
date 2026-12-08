@@ -174,6 +174,35 @@ private theorem helper_digit (D : Dims) (n : ℕ) (s : Raw D n) (k : Fin D.b) (d
     rw [map_add,map_sub,map_sub]
     abel
 
+/-- Reconstruct one entry of the inverse-helper ciphertext used in every slab packet. -/
+private def helperCode (bottom : Bool) : Code :=
+  .seq (if bottom then .op .sub 0 6 0 else .nop) (.op .aut 4 0 5)
+
+noncomputable def helperEntry (D : Dims) (n : ℕ) (k : Fin D.b) (row : Fin 2) (c : Col D.K) :=
+  let d : Dig D.K := (row,c,⟨0,D.K_pos⟩)
+  combine D (first 247 (Field.append (helperField D n k d).offset (D.N*D.K)))
+    (.prim (.copy 0 0)) (autoRegs D k d 0) (helperCode (decide (row = 1)))
+
+theorem helperEntry_run (D : Dims) (n : ℕ) (s : Raw D n) (k : Fin D.b) (row : Fin 2) (c : Col D.K) :
+    let raw := (wordEnc D n).enc s
+    let P := publicData D n s
+    let h := (redCore s.2.1 s.2.2.1 s.2.2.2.1 s.2.2.2.2.1).2.1
+    (helperEntry D n k row c).run (banks (base raw [] (fun _ => [])) (fun _ => [])) =
+      banks (base raw ((rEnc D).enc (autGC (helperMap D) P.H h k row c)) (fun _ => [])) (fun _ : Fin 105 => []) := by
+  intro raw P h
+  let dgt : Dig D.K := (row,c,⟨0,D.K_pos⟩)
+  let f := helperField D n k dgt
+  let v := if decide (row = 1) then coordV D s.2.1 (.inr (.inr ((k,1),c))) else coordA D s.2.1 (.inr (.inr ((k,1),c)))
+  have read := Field.append_run f s []
+  rw [List.nil_append] at read
+  have left : (first 247 (Field.append f.offset (D.N*D.K))).run (base raw [] (fun _ => [])) =
+      base raw ((rEnc D).enc v) (fun _ => []) := (first_run ..).trans
+        (congrArg (fun u => banks u (fun _ : Fin 247 => [])) read)
+  rw [helperEntry,combine_run _ _ _ [] _ _ _ _ _ _ left (by rw [Tape.Prog.run_copy,Function.update_eq_self])]
+  rw [helper_digit D n s k dgt]
+  fin_cases row <;> simp [helperCode,autoRegs,dgt,σ_kf,rEnc_enc,MVM.exec_seq,MVM.canonW_sub D.K_pos,
+    MVM.canonW_aut D.K_pos D.N_pos (κD_pos D _),v]
+
 noncomputable def autoEntry (D : Dims) (n : ℕ) (k : Fin D.b) (digit : Dig D.K) (row : Fin 2) (c : Col D.K) :=
   combine D (first 247 (Field.append (helperField D n k digit).offset (D.N*D.K)))
     (hashBlock D n row (.inr (.inr (.inr (k,digit,c))))) (autoRegs D k digit ((setting D).G row c))
@@ -236,6 +265,11 @@ theorem combine_cert (D : Dims) (p q : Tape.Prog 250) (w : St) (op : Code)
   exact (Deterministic.right _ (install _)).seq ((Deterministic.left _ a).seq
     ((Deterministic.prim _).seq ((Deterministic.left _ (Deterministic.left _ (Deterministic.prim _))).seq
       ((Deterministic.left _ b).seq ((Deterministic.prim _).seq ((Deterministic.right _ code).seq back))))))
+
+theorem helperEntry_cert (D : Dims) (n : ℕ) (k : Fin D.b) (row : Fin 2) (c : Col D.K) :
+    Deterministic (helperEntry D n k row c) :=
+  combine_cert _ _ _ _ _ (Deterministic.left _ (field_cert ..)) (Deterministic.prim _)
+    (by fin_cases row <;> trivial)
 
 theorem inputEntry_cert (D : Dims) (n w : ℕ) (j : Fin n) (digit : Dig D.K) (row : Fin 2) (c : Col D.K) :
     Deterministic (inputEntry D n w j digit row c) := by

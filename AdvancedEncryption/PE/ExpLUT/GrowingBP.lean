@@ -48,6 +48,10 @@ private theorem state_prefix (x : Growing.Attribute (t+1)) (i : ℕ) (hi : i ≤
     simp only [Nat.mod_eq_of_lt (Fin.isLt _), Nat.mod_eq_of_lt (show i < t+1 by omega)]
     rfl
 
+theorem state_lt (x : Growing.Attribute (t+1)) (i : ℕ) (hi : i ≤ t) :
+    (program hS F).state (fun j => (x j).val) i < S :=
+  (state_prefix hS F x i hi).symm ▸ (runPrefix hS F x i hi).isLt
+
 theorem eval (x : Growing.Attribute (t+1)) :
     (program hS F).eval (fun j => (x j).val) =
       if Growing.output hS (t+1) F x then 1 else 0 := by
