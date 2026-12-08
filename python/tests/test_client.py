@@ -34,18 +34,23 @@ end TestCase.EchoP2M
 """
 
 CHILD_PREAMBLE = f"import Definitions.Def_EchoP2M\n{OPENS}"
-CHILD_STATEMENT = "theorem TestCase.EchoP2M.echo_ppt : IsOraclePPT encBool TestCase.EchoP2M.echo := by sorry"
+CHILD_STATEMENT = "def TestCase.EchoP2M.echo_ppt : Prop := IsOraclePPT encBool TestCase.EchoP2M.echo"
 CHILD_SOLUTION = f"""import Definitions.Def_EchoP2M
+import Definitions.Def_TestCase_EchoP2M_echo_ppt
 import CslibFrontier.Tactic.PPT
 {OPENS}
 
-theorem solution : IsOraclePPT encBool TestCase.EchoP2M.echo := by
+theorem solution : TestCase.EchoP2M.echo_ppt := by
+  unfold TestCase.EchoP2M.echo_ppt
   ppt [TestCase.EchoP2M.echo]
 """
 
-ROOT_SOLUTION = f"""import Definitions.Def_Echo
+def _root_solution(claim: Claim) -> str:
+    d = claim.digest[:16]
+    return f"""import Definitions.Def_Echo
 import Definitions.Def_EchoP2M
-import Theorems.Thm_TestCase_EchoP2M_echo_ppt
+import Definitions.Def_Claim_{d}
+import Definitions.Def_TestCase_EchoP2M_echo_ppt
 import CslibFrontier.Crypto.Negligible.Basic
 
 namespace TestCase.EchoSol
@@ -59,9 +64,9 @@ end TestCase.EchoSol
 
 {OPENS}
 
-theorem solution : ¬ TestCase.Echo.target := by
-  intro h
-  have hneg := h TestCase.EchoP2M.echo TestCase.EchoP2M.echo_ppt
+theorem solution : TestCase.EchoP2M.echo_ppt → {claim.name('refute')} := by
+  intro hppt h
+  have hneg := h TestCase.EchoP2M.echo hppt
   simp only [TestCase.EchoSol.game_echo] at hneg
   have hadv : Game.advantage (PMF.pure false) (PMF.pure true) = 1 := by
     simp [Game.advantage, Game.succProbability, NNReal.nndist_eq]
@@ -69,14 +74,21 @@ theorem solution : ¬ TestCase.Echo.target := by
   exact not_negligible_const one_ne_zero hneg
 """
 
-AXIOM_SOLUTION = """import Definitions.Def_Echo
+def _axiom_solution(claim: Claim) -> str:
+    d = claim.digest[:16]
+    return f"""import Definitions.Def_Echo
+import Definitions.Def_Claim_{d}
 
-axiom cheat : ¬ TestCase.Echo.target
+axiom cheat : {claim.name('refute')}
 
-theorem solution : ¬ TestCase.Echo.target := cheat
+theorem solution : {claim.name('refute')} := cheat
 """
 
-WRONG_SOLUTION = """import Definitions.Def_Echo
+
+def _wrong_solution(claim: Claim) -> str:
+    d = claim.digest[:16]
+    return f"""import Definitions.Def_Echo
+import Definitions.Def_Claim_{d}
 
 theorem solution : True := trivial
 """
@@ -103,7 +115,7 @@ def write(root: Path, rel: str, text: str, meta: dict) -> None:
 
 def solution(root: Path, theorem: str, sid: str, text: str, proof_type: str = "prove") -> None:
     write(root, f"dag/Solutions/{theorem.replace('.', '_')}/Sub_{sid}.lean", text,
-          {"theorem": theorem, "proof_type": proof_type})
+          {"prop": theorem, "proof_type": proof_type})
 
 
 class DagTest(unittest.TestCase):
@@ -113,7 +125,7 @@ class DagTest(unittest.TestCase):
         root.mkdir(parents=True)
         src = DagSource(root)
         out = submit(src, state["claim"])
-        self.assertEqual(len(out["written"]), 3, out)        # the definition and two cards
+        self.assertEqual(len(out["written"]), 2, out)        # the definition and the claim-cards definition
         return root, DagSource(root)
 
     def run_check(self, name: str, root: Path) -> dict:
@@ -123,18 +135,18 @@ class DagTest(unittest.TestCase):
         root, src = self.dag("submit")
         self.assertEqual(submit(src, state["claim"])["written"], [])      # already there
         card = src.theorem(state["claim"].name("refute"))
-        self.assertTrue(card["formal_statement"].endswith(":= by sorry"))
+        self.assertIn(": Prop :=", card["formal_statement"])
         self.assertEqual(card["preamble"].strip(), "import Definitions.Def_Echo")
 
     def test_reduction_proof(self):
-        """The refute card is proved by a sketch whose child lemma is proved."""
+        """The refute card is proved by a sketch `H → X` whose child lemma `H` is proved."""
         root, _ = self.dag("reduction")
         claim = state["claim"]
         write(root, "dag/Definitions/Def_EchoP2M.lean", DEF_ECHO, {"name": "EchoP2M", "title": "e"})
-        write(root, "dag/Theorems/Thm_TestCase_EchoP2M_echo_ppt.lean",
+        write(root, "dag/Definitions/Def_TestCase_EchoP2M_echo_ppt.lean",
               CHILD_PREAMBLE + "\n\n" + CHILD_STATEMENT + "\n",
-              {"name": "TestCase.EchoP2M.echo_ppt", "title": "ppt"})
-        solution(root, claim.name("refute"), "root", ROOT_SOLUTION)
+              {"name": "TestCase_EchoP2M_echo_ppt", "title": "ppt"})
+        solution(root, claim.name("refute"), "root", _root_solution(claim))
         solution(root, "TestCase.EchoP2M.echo_ppt", "ppt", CHILD_SOLUTION)
         r = self.run_check("reduction", root)
         self.assertEqual(r["outcome"], "refuted", json.dumps(r, indent=1))
@@ -153,10 +165,10 @@ class DagTest(unittest.TestCase):
         root, _ = self.dag("cli")
         claim = state["claim"]
         write(root, "dag/Definitions/Def_EchoP2M.lean", DEF_ECHO, {"name": "EchoP2M", "title": "e"})
-        write(root, "dag/Theorems/Thm_TestCase_EchoP2M_echo_ppt.lean",
+        write(root, "dag/Definitions/Def_TestCase_EchoP2M_echo_ppt.lean",
               CHILD_PREAMBLE + "\n\n" + CHILD_STATEMENT + "\n",
-              {"name": "TestCase.EchoP2M.echo_ppt", "title": "ppt"})
-        solution(root, claim.name("refute"), "root", ROOT_SOLUTION)
+              {"name": "TestCase_EchoP2M_echo_ppt", "title": "ppt"})
+        solution(root, claim.name("refute"), "root", _root_solution(claim))
         solution(root, "TestCase.EchoP2M.echo_ppt", "ppt", CHILD_SOLUTION)
         python = Path(__file__).resolve().parents[1]
         r = subprocess.run([sys.executable, "sigaba_neo.py", "check", str(claim.dir), "--dag",
@@ -170,10 +182,10 @@ class DagTest(unittest.TestCase):
         root, _ = self.dag("open-child")
         claim = state["claim"]
         write(root, "dag/Definitions/Def_EchoP2M.lean", DEF_ECHO, {"name": "EchoP2M", "title": "e"})
-        write(root, "dag/Theorems/Thm_TestCase_EchoP2M_echo_ppt.lean",
+        write(root, "dag/Definitions/Def_TestCase_EchoP2M_echo_ppt.lean",
               CHILD_PREAMBLE + "\n\n" + CHILD_STATEMENT + "\n",
-              {"name": "TestCase.EchoP2M.echo_ppt", "title": "ppt"})
-        solution(root, claim.name("refute"), "root", ROOT_SOLUTION)
+              {"name": "TestCase_EchoP2M_echo_ppt", "title": "ppt"})
+        solution(root, claim.name("refute"), "root", _root_solution(claim))
         r = self.run_check("open-child", root)
         self.assertEqual(r["outcome"], "open", json.dumps(r, indent=1))
         refute = next(c for c in r["cards"] if c["polarity"] == "refute")
@@ -183,8 +195,8 @@ class DagTest(unittest.TestCase):
         """The DAG's files are not trusted: an axiom, and a solution of another type."""
         root, _ = self.dag("axiom")
         claim = state["claim"]
-        solution(root, claim.name("prove"), "wrong", WRONG_SOLUTION)
-        solution(root, claim.name("refute"), "axiom", AXIOM_SOLUTION)
+        solution(root, claim.name("prove"), "wrong", _wrong_solution(claim))
+        solution(root, claim.name("refute"), "axiom", _axiom_solution(claim))
         r = self.run_check("axiom", root)
         self.assertEqual(r["outcome"], "open", json.dumps(r, indent=1))
         prove = next(c for c in r["cards"] if c["polarity"] == "prove")

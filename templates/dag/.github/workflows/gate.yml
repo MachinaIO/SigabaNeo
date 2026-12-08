@@ -129,12 +129,53 @@ jobs:
         run: |
           python3 core/python/dag_tools.py fetch --repo "$GITHUB_REPOSITORY" --base "$BASE_SHA" \
             --head "$HEAD_SHA" --out fetched
+      - name: Fetch PR metadata (branch, draft, first commit message) for R1/R4
+        id: prmeta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ steps.who.outputs.pr }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: |
+          mkdir -p fetched
+          if [ "$EVENT" = "merge_group" ]; then
+            # Always retain PR branch and first commit so R2/R3 are re-evaluated against the queue base and current records.
+            pr_branch=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.ref')
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=1&page=1" --jq '.[0].commit.message // ""' > fetched/first_commit.txt
+            echo "branch=$pr_branch" >> "$GITHUB_OUTPUT"
+            echo "draft=false" >> "$GITHUB_OUTPUT"
+          else
+            # Pin first commit message and branch/draft strictly to the event's immutable BASE..HEAD.
+            gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$HEAD_SHA?per_page=1&page=1" --jq '.commits[0].commit.message // ""' > fetched/first_commit.txt
+            echo "branch=$PR_BRANCH" >> "$GITHUB_OUTPUT"
+            echo "draft=$PR_DRAFT" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check out the records (for R2/R5 prop refs)
+        id: records_checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        continue-on-error: true
+        with:
+          ref: records
+          path: records
+          persist-credentials: false
       - name: Precheck
         id: precheck
         env:
           AUTHOR: ${{ steps.who.outputs.author }}
           PERMISSION: ${{ steps.perm.outputs.permission }}
-        run: python3 core/python/dag_tools.py precheck --dag base --fetched fetched --author "$AUTHOR" --permission "$PERMISSION" --out fetched/precheck.json
+          BRANCH: ${{ steps.prmeta.outputs.branch }}
+          IS_DRAFT: ${{ steps.prmeta.outputs.draft }}
+          RECORDS_OK: ${{ steps.records_checkout.outcome }}
+        run: |
+          extra=""
+          [ -n "$BRANCH" ] && extra="$extra --branch $BRANCH --first-commit-msg-file fetched/first_commit.txt"
+          [ "$IS_DRAFT" = "true" ] && extra="$extra --draft"
+          [ "$RECORDS_OK" = "success" ] && [ -d records ] && extra="$extra --records records"
+          python3 core/python/dag_tools.py precheck --dag base --fetched fetched --author "$AUTHOR" \
+            --permission "$PERMISSION" $extra --out fetched/precheck.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -224,6 +265,20 @@ jobs:
         with:
           name: result
           path: result
+      - name: Check out the base branch (for R2/R3 gate checks)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          path: base
+          persist-credentials: false
+      - name: Check out the records (for R2/R3 gate checks; optional on fresh DAG admin bootstrap)
+        id: records_checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        continue-on-error: true
+        with:
+          ref: records
+          path: records
+          persist-credentials: false
       - name: Decide
         id: decision
         env:
@@ -231,16 +286,25 @@ jobs:
           EVENT: ${{ github.event_name }}
           ENV_ID: ${{ needs.precheck.outputs.env_id }}
           REVISION: ${{ needs.precheck.outputs.revision }}
+          RECORDS_OK: ${{ steps.records_checkout.outcome }}
         run: |
           mkdir -p fetched result
           [ -f fetched/precheck.json ] || echo '{"ok": false, "accepted": true, "automerge": false, "problems": ["the precheck did not finish"], "added": []}' > fetched/precheck.json
+          RECORDS_ARGS=()
+          [ "$RECORDS_OK" = "success" ] && [ -d records ] && RECORDS_ARGS=(--records records)
           python3 core/python/dag_tools.py decide --precheck fetched/precheck.json \
-            --result result/result.json --exit-code result/exit --env "$ENV_ID" \
+            --result result/result.json --dag base "${RECORDS_ARGS[@]}" --exit-code result/exit --env "$ENV_ID" \
             --revision "$REVISION" --author "$AUTHOR" --event "$EVENT" --out decision.json || true
           python3 - <<'PY'
           import json
           d = json.load(open("decision.json"))
-          open("comment.md", "w").write(d["comment"][:60000])
+          c = d["comment"]
+          if len(c) > 60000:
+              tail = ""
+              if "<!-- sigaba-gate-verdict " in c:
+                  tail = "\n\n...(truncated)\n\n" + c[c.rfind("<!-- sigaba-gate-verdict "):]
+              c = c[:max(0, 60000 - len(tail))] + tail
+          open("comment.md", "w").write(c)
           # Every line ends in a newline: `read` fails on a last line without one.
           open("labels.txt", "w").write("".join(f"{l}\n" for l in d["labels"]))
           open("flags.txt", "w").write(f"{d['conclusion']} {int(d['automerge'])}\n")

@@ -105,9 +105,8 @@ class Claim:
         return f"SigabaNeo.Claim_{self.digest[:16]}.{polarity}"
 
     def card_statement(self, name: str, refute: bool) -> str:
-        """A card states the target or its negation, without hypotheses. A proof may be a sketch on
-        other cards (a reduction); which unproved cards count is the submitter's choice."""
-        return f"theorem {name} : {'¬ ' if refute else ''}{self.target}"
+        """A card states the target or its negation as a closed `Prop` definition (no `sorry`)."""
+        return f"def {name} : Prop := {'¬ ' if refute else ''}{self.target}"
 
     def statement(self, name: str, refute: bool, negated: bool = False) -> str:
         """`theorem name (h₀ : H₀) … : C`, `C` = `T` or `¬ T`; negated: `¬ (∀ (h₀ : H₀) …, C)`."""
@@ -129,8 +128,10 @@ def normal_prop(p: str) -> str:
 
 
 def card_prop(statement: str) -> str | None:
-    """The proposition of a claim card (`theorem X : H := by sorry`, `H` = `T` or `¬ T`)."""
-    m = re.fullmatch(r"\s*theorem\s+\S+\s*:\s*(¬\s*)?([^\s()¬:]+)\s*:=\s*by\s+sorry\s*", statement)
+    """The proposition of a claim card (`def X : Prop := H` or legacy `theorem X : H := by sorry`)."""
+    m = re.fullmatch(r"\s*def\s+\S+\s*:\s*Prop\s*:=\s*(¬\s*)?([^\s()¬:]+)\s*", statement)
+    if m is None:
+        m = re.fullmatch(r"\s*theorem\s+\S+\s*:\s*(¬\s*)?([^\s()¬:]+)\s*:=\s*by\s+sorry\s*", statement)
     return None if m is None else ("¬ " if m.group(1) else "") + m.group(2)
 
 
@@ -157,48 +158,63 @@ class DagSource:
         self.status = D.status(self.dag, recs, env) if env is not None and recs else None
         self.env = env
 
-    def row(self, node: D.Node) -> dict:
-        pre, stmt = split_statement(node.text)
-        st = self.status.theorems.get(node.name, {}).get("status", "Open") if self.status \
-            else "Unknown"
-        return {"theorem_name": node.name, "theorem_id": node.path, "preamble": pre,
+    def _prop_nodes(self) -> dict[str, tuple[D.Node, str]]:
+        """Map declared closed `Prop` propositions (from source declarations and verified records)
+        to `(def_node, stmt_line)`."""
+        out: dict[str, tuple[D.Node, str]] = {}
+        def_by_path: dict[str, D.Node] = {}
+        for n in self.dag.by_kind("definition"):
+            def_by_path[n.path] = n
+            for full, stmt_line in D.extract_prop_decls(n.text).items():
+                out[full] = (n, stmt_line)
+        if self.status is not None:
+            for pname, info in self.status.props.items():
+                if pname not in out and (dn := def_by_path.get(info.get("path", ""))) is not None:
+                    out[pname] = (dn, f"def {pname} : Prop")
+        return out
+
+    def row(self, node: D.Node, prop_name: str | None = None, stmt: str | None = None) -> dict:
+        pname = prop_name or node.name
+        pre = "\n".join(f"import {i}" for i in node.imports) + ("\n" if node.imports else "")
+        if stmt is None:
+            _, stmt = split_statement(node.text)
+        st = self.status.props.get(pname, {}).get("status", "Open") if self.status else "Unknown"
+        return {"theorem_name": pname, "theorem_id": node.path, "preamble": pre,
                 "formal_statement": stmt, "status": st, "path": node.path}
 
     def theorem(self, name: str) -> dict | None:
-        n = self.dag.theorem(name)
-        return None if n is None else self.row(n)
+        p = self._prop_nodes().get(name)
+        return None if p is None else self.row(p[0], name, p[1])
 
     def theorem_by_slug(self, s: str) -> dict | None:
-        n = self.dag.theorem_by_slug(s)
-        return None if n is None else self.row(n)
+        for pname, (node, stmt) in self._prop_nodes().items():
+            if slug(pname) == s:
+                return self.row(node, pname, stmt)
+        return None
 
     def definition(self, name: str) -> dict | None:
         n = self.dag.definition(name)
         return None if n is None else {"definition_name": name, "definition": n.text}
 
     def accepted(self, row: dict, proof_type: str | None = None) -> list[dict]:
-        """The solutions of a theorem: verified ones first (complete before sketches)."""
-        node = self.dag.theorem(row["theorem_name"])
-        if node is None:
-            return []
+        """The solutions of a proposition: verified ones first (complete before sketches)."""
+        pname = row["theorem_name"]
         out = []
-        for s in self.dag.solutions(node):
+        for s in self.dag.solutions(pname):
             pt = s.meta.get("proof_type", "prove")
             if proof_type is not None and pt != proof_type:
                 continue
             rec = self.status.solutions.get(s.path) if self.status else None
             rank = (0 if rec and rec["status"] == "ACCEPTED" else 1 if rec else 2)
-            out.append({"id": s.path, "content": s.text, "proof_type": pt, "rank": rank})
+            out.append({"id": s.path, "content": s.text, "proof_type": pt, "rank": rank,
+                        "uses": list(rec.get("uses", [])) if rec else []})
         return sorted(out, key=lambda x: (x["rank"], x["id"]))
 
     def sketches(self, name: str) -> int:
-        node = self.dag.theorem(name)
-        if node is None:
-            return 0
         if self.status:
             return sum(1 for r in self.status.solutions.values()
-                       if r["theorem"] == name and r["status"] == "SKETCH_ACCEPTED")
-        return len(self.dag.solutions(node))
+                       if r.get("prop") == name and r["status"] == "SKETCH_ACCEPTED")
+        return len(self.dag.solutions(name))
 
     def commit(self) -> str | None:
         r = subprocess.run(["git", "-C", str(self.dag.root), "rev-parse", "HEAD"], text=True,
@@ -232,12 +248,12 @@ def selected(src: DagSource, claim: Claim) -> list[dict]:
                 raise SystemExit(f"selector {sel!r}: no such theorem in the DAG")
             out.append(row)
             continue
-        for t in src.dag.by_kind("theorem"):
-            if not CLAIM_RE.fullmatch(t.name):
+        for pname, (node, stmt) in sorted(src._prop_nodes().items()):
+            if not CLAIM_RE.fullmatch(pname):
                 continue
-            row = src.row(t)
-            ref = src.theorem(t.name[: -len("prove")] + "refute")
-            m = meta.get(t.name, {})
+            row = src.row(node, pname, stmt)
+            ref = src.theorem(pname[: -len("prove")] + "refute")
+            m = meta.get(pname, {})
             if row["status"] == "Disproved" or (ref or {}).get("status") == "Proved":
                 continue
             if "tag" in sel and sel["tag"] not in m.get("tags", []):
@@ -318,28 +334,28 @@ def write_node(root: Path, path: str, text: str, meta: dict) -> bool:
 
 
 def write_claim(src: DagSource, claim: Claim) -> list[str]:
-    """The claim's definitions and its two cards, as DAG nodes. Returns the paths written."""
+    """The claim's definitions and its two closed `Prop` cards under `dag/Definitions/`. Returns
+    the paths written."""
     root, out = src.dag.root, []
     for n, text in sorted(claim.definitions.items()):
         if write_node(root, f"dag/Definitions/Def_{n}.lean", text, {"name": n, "title": n}):
             out.append(f"dag/Definitions/Def_{n}.lean")
-    for pol in ("prove", "refute"):
-        name = claim.name(pol)
-        stmt = claim.card_statement(name, pol == "refute") + " := by sorry"
-        what = f"`{claim.target}`" if pol == "prove" else f"the negation of `{claim.target}`"
-        path = f"dag/Theorems/Thm_{slug(name)}.lean"
-        if write_node(root, path, claim.preamble + "\n\n" + stmt + "\n", {
-                "name": name, "title": f"Sigaba-Neo claim {claim.digest[:16]} ({pol})",
-                "statement": f"{what} holds. A proof may be a sketch that reduces it to other "
-                             "claims' cards (`SigabaNeo.Claim_*`): a reduction to weaker assumptions."}):
-            out.append(path)
+    def_name = f"Claim_{claim.digest[:16]}"
+    path = f"dag/Definitions/Def_{def_name}.lean"
+    cards = [claim.card_statement(claim.name(pol), pol == "refute") for pol in ("prove", "refute")]
+    body = (claim.preamble + "\n\n" if claim.preamble else "") + "\n".join(cards) + "\n"
+    if write_node(root, path, body, {
+            "name": def_name, "title": f"Sigaba-Neo claim {claim.digest[:16]}",
+            "description": f"Claim cards (`prove` / `refute`) for `{claim.target}`."}):
+        out.append(path)
     return out
 
 
 def submit(src: DagSource, claim: Claim, pr: bool = False) -> dict:
     """Fix the hypotheses (`resolve`), and write the definitions and the two cards into the DAG
-    checkout; what is there already with the same text is skipped. With `pr`, commit them on a new
-    branch, push it to `origin` and open a pull request."""
+    checkout; what is there already with the same text is skipped. With `pr` (maintainers only
+    under R1; ordinary contributors submit claim files inside a `research/<uuid>` task PR), commit
+    them on a new branch, push it to `origin` and open a pull request."""
     written: list[str] = []
     if claim.hypotheses or claim.select:
         claim = resolve(src, claim, written)
@@ -361,6 +377,77 @@ def submit(src: DagSource, claim: Claim, pr: bool = False) -> dict:
 # -- check --------------------------------------------------------------------------------------
 
 
+def _strip_outer_parens(s: str) -> str:
+    s = s.strip()
+    while s.startswith("(") and s.endswith(")"):
+        d, matched = 0, True
+        for idx, ch in enumerate(s):
+            if ch == "(":
+                d += 1
+            elif ch == ")":
+                d -= 1
+                if d == 0 and idx < len(s) - 1:
+                    matched = False
+                    break
+        if not matched or d != 0:
+            break
+        s = s[1:-1].strip()
+    return s
+
+
+def _solution_uses(content: str, known_props: set[str]) -> list[str]:
+    """Parse sketch hypotheses `H₁ → … → Hₙ → X` from `theorem solution : ... :=` when records
+    are unavailable, handling comments (including `:=` inside comments), parenthesized arrows
+    `(H → X)` / `H → (K → X)`, and parenthesized or named binders `(H)` / `(_h : H)`."""
+    cleaned = D.strip_comments(content)
+    m = re.search(r"(?m)^\s*theorem\s+solution\s*:(.*?):=", cleaned, flags=re.S)
+    if not m:
+        return []
+    rest = _strip_outer_parens(m.group(1))
+    parts: list[str] = []
+    while True:
+        rest = _strip_outer_parens(rest)
+        depth, i, n = 0, 0, len(rest)
+        split_at: tuple[int, int] | None = None
+        while i < n:
+            ch = rest[i]
+            if ch in "([{":
+                depth += 1
+                i += 1
+            elif ch in ")]}":
+                depth = max(0, depth - 1)
+                i += 1
+            elif depth == 0 and ch == "→":
+                split_at = (i, 1)
+                break
+            elif depth == 0 and rest[i:i + 2] == "->":
+                split_at = (i, 2)
+                break
+            else:
+                i += 1
+        if split_at is None:
+            parts.append(rest.strip())
+            break
+        pos, step = split_at
+        parts.append(rest[:pos].strip())
+        rest = rest[pos + step:].strip()
+
+    def _unwrap_hyp(s: str) -> str:
+        s = _strip_outer_parens(s)
+        if ":" in s and not s.startswith(":"):
+            lhs, rhs = s.split(":", 1)
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_']*", lhs.strip()):
+                s = _strip_outer_parens(rhs)
+        return s
+
+    return [u for p in parts[:-1] if (u := _unwrap_hyp(p)) in known_props]
+
+
+def _asm_id(prop_name: str) -> str:
+    """Collision-free Lean identifier suffix for private assembly modules (distinguishes `A.B` from `A_B`)."""
+    return f"{slug(prop_name)}_{hashlib.sha256(prop_name.encode('utf-8')).hexdigest()[:8]}"
+
+
 @dataclass
 class Download:
     """A proof as the DAG holds it: (theorem row, solution) nodes, root first; the leaves, cards
@@ -372,6 +459,9 @@ class Download:
     files: dict[str, str]
     leaves: dict[str, dict] = field(default_factory=dict)
     visiting: set[str] = field(default_factory=set)
+    node_uses: dict[str, list[str]] = field(default_factory=dict)
+    root_disproof: bool = False
+    chosen_subs: dict[str, str] = field(default_factory=dict)
 
     @property
     def allowed(self) -> set[str]:
@@ -386,7 +476,8 @@ class Download:
                     self.files[f"Definitions/{m[12:]}.lean"] = d["definition"]
                     self.definitions(d["definition"])
 
-    def proof(self, row: dict, disproof: bool = False) -> bool:
+    def proof(self, row: dict, disproof: bool = False,
+              skip: set[tuple[str, str]] | None = None) -> bool:
         """Find a solution (or sketch) of `row` whose imported theorems are, recursively, proved
         this way or hypotheses of the claim (leaves). The graph is shared, so reductions recorded
         by different agents compose; a cycle is no proof."""
@@ -397,28 +488,50 @@ class Download:
             return True
         self.visiting.add(name)
         try:
-            for sub in self.src.accepted(row, "disprove" if disproof else "prove"):
+            for idx, sub in enumerate(self.src.accepted(row, "disprove" if disproof else "prove")):
+                sub_key = str(sub.get("path") or sub.get("id") or idx)
+                if skip and (name, sub_key) in skip:
+                    continue
                 content = sub["content"]
-                kids = [] if disproof else [self.src.theorem_by_slug(m[13:])
-                                            for m in imports_of(content) if m.startswith("Theorems.Thm_")]
+                if disproof:
+                    kids = []
+                    kid_names: list[str] = []
+                elif sub.get("uses"):
+                    kid_names = list(sub["uses"])
+                    kids = [self.src.theorem(u) for u in kid_names]
+                else:
+                    parsed_uses = _solution_uses(content, set(self.src._prop_nodes()))
+                    if parsed_uses:
+                        kid_names = parsed_uses
+                        kids = [self.src.theorem(u) for u in kid_names]
+                    else:
+                        kids = [self.src.theorem_by_slug(m[13:])
+                                for m in imports_of(content) if m.startswith("Theorems.Thm_")]
+                        kid_names = [k["theorem_name"] for k in kids if k is not None]
                 if not all(kids):
                     continue
-                saved = (list(self.nodes), dict(self.files), dict(self.leaves))
+                saved = (list(self.nodes), dict(self.files), dict(self.leaves),
+                         dict(self.node_uses), self.root_disproof, dict(self.chosen_subs))
+                if not self.nodes:
+                    self.root_disproof = disproof
                 self.nodes.append((row, content))
+                self.node_uses[name] = kid_names
+                self.chosen_subs[name] = sub_key
                 self.definitions(content)
-                if all(self.kid(k) for k in kids):
+                if all(self.kid(k, skip=skip) for k in kids):
                     return True
-                self.nodes, self.files, self.leaves = saved
+                (self.nodes, self.files, self.leaves, self.node_uses,
+                 self.root_disproof, self.chosen_subs) = saved
             return False
         finally:
             self.visiting.discard(name)
 
-    def kid(self, k: dict) -> bool:
+    def kid(self, k: dict, skip: set[tuple[str, str]] | None = None) -> bool:
         """An imported theorem: proved (recursively), or else a hypothesis of the claim."""
         self.definitions(k["preamble"] or "")
         if k["theorem_name"] in self.leaves:
             return True
-        if (k["theorem_name"] not in self.allowed or k["status"] == "Proved") and self.proof(k):
+        if (k["theorem_name"] not in self.allowed or k["status"] == "Proved") and self.proof(k, skip=skip):
             return True
         if k["theorem_name"] in self.allowed:
             self.leaves[k["theorem_name"]] = k
@@ -433,25 +546,62 @@ class Download:
         layout only fails to build or to check."""
         files = dict(self.files)
         files.update({f"Definitions/Def_{n}.lean": t for n, t in self.claim.definitions.items()})
+        v2_mode = any((row.get("formal_statement") or "").lstrip().startswith("def ")
+                      or self.node_uses.get(row["theorem_name"])
+                      for row, _ in self.nodes)
+        card_to_hyp = {v: k for k, v in self.claim.cards.items()}
+        for name, row in self.leaves.items():
+            mods, rest = split_header(row["preamble"] or "")
+            if (row.get("formal_statement") or "").lstrip().startswith("def "):
+                def_mod = D.module_of(row["path"])
+                _, _, rhs = row["formal_statement"].partition(":=")
+                leaf_ty = card_to_hyp.get(name) or rhs.strip() or name
+                extra_leaf_imps = "".join(f"import {m}\n" for m in mods if m != def_mod)
+                aid = _asm_id(name)
+                files[f"Theorems/Thm_{aid}.lean"] = (
+                    f"import {def_mod}\n{extra_leaf_imps}\naxiom _leaf_{aid} : {leaf_ty}\n"
+                )
+            else:
+                stmt = re.sub(r":=\s*by\s+sorry\s*$", "", row["formal_statement"].rstrip())
+                files[f"Theorems/Thm_{slug(name)}.lean"] = "".join(f"import {m}\n" for m in mods) + \
+                    rest + "\n\n" + re.sub(r"^\s*theorem\b", "axiom", stmt) + "\n"
         for i, (row, content) in enumerate(self.nodes):
-            ns = f"Solutions.Sol_{slug(row['theorem_name'])}"
+            tname = row["theorem_name"]
+            aid = _asm_id(tname) if v2_mode else slug(tname)
+            ns = f"Solutions.Sol_{aid}"
             mods, rest = split_header(content)
+            extra_imps: list[str] = []
+            assembled_tail = ""
+            if v2_mode:
+                kid_names = self.node_uses.get(tname, [])
+                args: list[str] = []
+                for kn in kid_names:
+                    kaid = _asm_id(kn)
+                    if kn in self.leaves:
+                        imp = f"Theorems.Thm_{kaid}"
+                        args.append(f"_leaf_{kaid}")
+                    else:
+                        imp = f"Solutions.Sol_{kaid}"
+                        args.append(f"{imp}.assembled")
+                    if imp not in mods and imp not in extra_imps:
+                        extra_imps.append(imp)
+                app = " ".join([f"{ns}.solution", *args])
+                target_ty = f"¬ {tname}" if (i == 0 and (self.root_disproof or disproof_of_negation)) else tname
+                assembled_tail = f"\ntheorem {ns}.assembled : {target_ty} := {app}\n"
             files[ns.replace(".", "/") + ".lean"] = (
-                "".join(f"import {m}\n" for m in mods) + f"namespace {ns}\n{rest}\nend {ns}\n")
-            if i > 0:
+                "".join(f"import {m}\n" for m in [*mods, *extra_imps])
+                + f"namespace {ns}\n{rest}\nend {ns}\n" + assembled_tail
+            )
+            if i > 0 and not v2_mode:
                 mods, rest = split_header(row["preamble"] or "")
                 stmt = re.sub(r":=\s*by\s+sorry\s*$", f":= p2m_apply% {ns}.solution",
                               row["formal_statement"].rstrip())
-                files[f"Theorems/Thm_{slug(row['theorem_name'])}.lean"] = "".join(
+                files[f"Theorems/Thm_{slug(tname)}.lean"] = "".join(
                     f"import {m}\n" for m in [*mods, ns, "SigabaNeo.Assemble"]) + rest + "\n\n" + stmt + "\n"
-        for name, row in self.leaves.items():
-            mods, rest = split_header(row["preamble"] or "")
-            stmt = re.sub(r":=\s*by\s+sorry\s*$", "", row["formal_statement"].rstrip())
-            files[f"Theorems/Thm_{slug(name)}.lean"] = "".join(f"import {m}\n" for m in mods) + \
-                rest + "\n\n" + re.sub(r"^\s*theorem\b", "axiom", stmt) + "\n"
-        root = f"Solutions.Sol_{slug(self.nodes[0][0]['theorem_name'])}"
-        value = f"Classical.byContradiction {root}.solution" if disproof_of_negation \
-            else f"{root}.solution"
+        root_id = _asm_id(self.nodes[0][0]["theorem_name"]) if v2_mode else slug(self.nodes[0][0]["theorem_name"])
+        root = f"Solutions.Sol_{root_id}"
+        term = f"{root}.assembled" if v2_mode else f"{root}.solution"
+        value = f"Classical.byContradiction {term}" if disproof_of_negation else term
         files["Claim.lean"] = (f"import {root}\n\n"
                                f"{self.claim.statement('Claim.proof', refute)} := {value}\n")
         return files
@@ -740,16 +890,34 @@ def check(src: DagSource, claim: Claim, workdir: Path, sandbox: bool = True) -> 
         if row is not None:
             order = [True, False] if row["status"] == "Disproved" else [False, True]
             for disproof in order:
-                dl = Download(src, claim, [], {})
-                if not dl.proof(row, disproof=disproof):
-                    continue
-                # A disproof of a card proves the negation of its statement.
-                refute = (pol == "refute") != disproof
-                r = verify(workdir, claim,
-                           dl.layout(refute, disproof and pol == "refute"), sandbox=sandbox)
-                card.update(verified=r["verdict"] == "verified", outcome=r.get("outcome"),
-                            report=r["report"], nodes=[n[0]["theorem_name"] for n in dl.nodes],
-                            hypotheses=sorted(dl.leaves))
+                # Enumerate distinct proof-tree combinations (backtracking over root AND child candidates).
+                seen_combos: set[tuple[tuple[str, str], ...]] = set()
+                tried_skips: list[set[tuple[str, str]]] = [set()]
+                attempts = 0
+                while tried_skips and attempts < 128:
+                    skip = tried_skips.pop(0)
+                    dl = Download(src, claim, [], {})
+                    if not dl.proof(row, disproof=disproof, skip=skip):
+                        continue
+                    combo = tuple(sorted(dl.chosen_subs.items()))
+                    if combo in seen_combos:
+                        continue
+                    seen_combos.add(combo)
+                    attempts += 1
+                    # A disproof of a card proves the negation of its statement.
+                    refute = (pol == "refute") != disproof
+                    r = verify(workdir, claim,
+                               dl.layout(refute, disproof and pol == "refute"), sandbox=sandbox)
+                    card.update(verified=r["verdict"] == "verified", outcome=r.get("outcome"),
+                                report=r["report"], nodes=[n[0]["theorem_name"] for n in dl.nodes],
+                                hypotheses=sorted(dl.leaves))
+                    if card["verified"]:
+                        break
+                    # Branch on skipping each chosen node (children and root) to try alternative proofs.
+                    for item in combo:
+                        nxt_skip = set(skip) | {item}
+                        if nxt_skip not in tried_skips:
+                            tried_skips.append(nxt_skip)
                 if card["verified"]:
                     break
             else:

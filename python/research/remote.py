@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -76,9 +77,28 @@ class GitHub:
         return f"{self.login()}/{self.repo.split('/')[1]}"
 
     # -- pull requests ---------------------------------------------------------------------------
-    PR_FIELDS = "number,url,state,isDraft,headRefName,headRefOid,author,title,body,mergedAt"
+    PR_FIELDS = "number,url,state,isDraft,headRefName,headRefOid,author,title,body,mergedAt,labels"
 
-    def list_prs(self, state: str = "all", limit: int = 1000) -> list[dict]:
+    def list_prs(self, state: str = "all", limit: int | None = 1000) -> list[dict]:
+        if limit is None:
+            raw = self.api(f"repos/{self.repo}/pulls?state={state}&per_page=100", paginate=True) or []
+            out = []
+            for p in raw:
+                st_str = "MERGED" if p.get("merged_at") else str(p.get("state") or "open").upper()
+                out.append({
+                    "number": p["number"],
+                    "url": p.get("html_url") or "",
+                    "state": st_str,
+                    "isDraft": bool(p.get("draft")),
+                    "headRefName": (p.get("head") or {}).get("ref") or "",
+                    "headRefOid": (p.get("head") or {}).get("sha"),
+                    "author": {"login": (p.get("user") or {}).get("login")},
+                    "title": p.get("title") or "",
+                    "body": p.get("body") or "",
+                    "mergedAt": p.get("merged_at"),
+                    "labels": p.get("labels") or [],
+                })
+            return out
         return json.loads(self.gh("pr", "list", "-R", self.repo, "--state", state, "--limit",
                                   str(limit), "--json", self.PR_FIELDS))
 
@@ -123,6 +143,10 @@ class GitHub:
         return self.api(f"repos/{self.repo}/pulls/{number}/files?per_page=100",
                         paginate=True) or []
 
+    def pr_commits(self, number: int) -> list[dict]:
+        return self.api(f"repos/{self.repo}/pulls/{number}/commits?per_page=100",
+                        paginate=True) or []
+
     def blob(self, sha: str) -> bytes:
         import base64
         d = self.api(f"repos/{self.repo}/git/blobs/{sha}")
@@ -133,10 +157,12 @@ class FakeGitHub:
     """GitHub in memory, for the tests: pull requests, comments, files and blobs. `fail` makes the
     next N write calls raise a network error."""
 
-    def __init__(self, repo: str, login: str = "alice", push: bool = True):
+    def __init__(self, repo: str, login: str = "alice", push: bool = True, clock=None):
         self.repo, self._login, self.push = repo, login, push
+        self._clock = clock
         self.prs: dict[int, dict] = {}
         self._comments: dict[int, list[dict]] = {}
+        self.commits: dict[int, list[dict]] = {}
         self.files: dict[int, list[dict]] = {}
         self.blobs: dict[str, bytes] = {}
         self.next_id = 1000
@@ -158,8 +184,13 @@ class FakeGitHub:
     def ensure_fork(self):
         return f"{self._login}/{self.repo.split('/')[1]}"
 
-    def list_prs(self, state="all", limit=1000):
-        return [dict(p) for p in self.prs.values()]
+    def list_prs(self, state="all", limit: int | None = 1000):
+        prs = list(self.prs.values())
+        if state == "open":
+            prs = [p for p in prs if p.get("state") == "OPEN"]
+        elif state == "closed":
+            prs = [p for p in prs if p.get("state") != "OPEN"]
+        return [dict(p) for p in (prs if limit is None else prs[:limit])]
 
     def find_pr(self, branch):
         return next((dict(p) for p in self.prs.values() if p["headRefName"] == branch), None)
@@ -173,7 +204,7 @@ class FakeGitHub:
         self.prs[n] = {"number": n, "url": f"https://github.com/{self.repo}/pull/{n}",
                        "state": "OPEN", "isDraft": draft, "headRefName": head.split(":")[-1],
                        "headRefOid": None, "author": {"login": self._login}, "title": title,
-                       "body": body, "mergedAt": None}
+                       "body": body, "mergedAt": None, "labels": []}
         self._comments[n] = []
         return dict(self.prs[n])
 
@@ -193,11 +224,15 @@ class FakeGitHub:
     def comments(self, number):
         return [dict(c) for c in self._comments.get(number, [])]
 
-    def comment(self, number, body):
+    def comment(self, number, body, user: str | None = None):
         self._write("comment")
         self.next_id += 1
-        c = {"id": self.next_id, "body": body, "user": {"login": self._login},
-             "created_at": "2026-01-01T00:00:00Z"}
+        if self._clock is not None:
+            ts = datetime.fromtimestamp(float(self._clock()), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        else:
+            ts = "2026-01-01T00:00:00Z"
+        c = {"id": self.next_id, "body": body, "user": {"login": user or self._login},
+             "created_at": ts}
         self._comments.setdefault(number, []).append(c)
         return dict(c)
 
@@ -212,6 +247,9 @@ class FakeGitHub:
 
     def pr_files(self, number):
         return list(self.files.get(number, []))
+
+    def pr_commits(self, number):
+        return [dict(c) for c in self.commits.get(number, [])]
 
     def blob(self, sha):
         return self.blobs[sha]

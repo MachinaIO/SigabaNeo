@@ -1,6 +1,6 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "title": "A task's summary (fenced `sigaba-summary-v1` block of a note tagged research-summary)",
+ "title": "A task's summary (fenced `sigaba-summary-v2` block of dag/Notes/task-<id8>-<slug>.md)",
  "type": "object",
  "required": [
   "schema",
@@ -12,7 +12,7 @@
  "properties": {
   "schema": {
    "enum": [
-    "sigaba.summary.v1"
+    "sigaba.summary.v2"
    ]
   },
   "task_id": {
@@ -25,15 +25,9 @@
   },
   "outcome": {
    "enum": [
-    "verified_solution",
-    "verified_refutation",
-    "verified_partial",
-    "candidate",
-    "handoff",
-    "inconclusive",
-    "duplicate",
-    "cancelled",
-    "infra_failure"
+    "done",
+    "unresolved",
+    "blocked"
    ]
   },
   "pr": {

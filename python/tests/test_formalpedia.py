@@ -83,10 +83,10 @@ class ConvertTest(unittest.TestCase):
             nodes = {n.path: n for n in D.Dag(out).nodes()}
             self.assertEqual(len(nodes), 3)
             self.assertIn("dag/Definitions/Def_FpDef.lean", nodes)
-            self.assertIn("dag/Theorems/Thm_FpTest_two_eq.lean", nodes)
+            self.assertIn("dag/Definitions/Def_FpTest_two_eq.lean", nodes)
             self.assertEqual(len([p for p in nodes if p.startswith("dag/Solutions/FpTest_two_eq/Sub_")]), 1)
-            stmt = nodes["dag/Theorems/Thm_FpTest_two_eq.lean"].text
-            self.assertTrue(stmt.rstrip().endswith("theorem FpTest.two_eq : two = 2 := by sorry"), stmt)
+            stmt = nodes["dag/Definitions/Def_FpTest_two_eq.lean"].text
+            self.assertTrue(stmt.rstrip().endswith("def FpTest.two_eq : Prop := two = 2"), stmt)
             for n in nodes.values():
                 self.assertTrue(n.meta["source"].startswith("formalpedia:e:envs/e/"))
 
@@ -103,7 +103,7 @@ class ConvertTest(unittest.TestCase):
             r = T.formalpedia_items(D.Dag(base), out2, tmp / "mirror", None, None, None,
                                     url=repo.as_uri())
             self.assertEqual((r["definition"], r["theorem"]), (0, 1))
-            self.assertEqual([n.name for n in D.Dag(out2).nodes()], ["FpTest.two_pos"])
+            self.assertEqual([n.name for n in D.Dag(out2).nodes()], ["FpTest_two_pos"])
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

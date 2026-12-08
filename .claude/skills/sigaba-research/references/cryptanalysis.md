@@ -29,3 +29,7 @@ A proof at `T` and a strict comparison `T < H θ` refute the current claim by
 `Assumption.Attack.not_hardAt`. The registry update takes both proofs.
 Record the family, its shape, the certified growth and the affected premises.
 The numerical estimator for one parameter choice supplies no such family certificate.
+
+State the claim as a closed `Prop` definition in `dag/Definitions/` for the chosen
+shape and growth bound. Submit its proof in `dag/Solutions/<slug>/Sub_<id>.lean`
+with `theorem solution` at the declared target type.

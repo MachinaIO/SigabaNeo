@@ -2,7 +2,7 @@
 
 You answer a problem author's primitive with a **submission** `u : Submission P R` (an
 implementation, the premises of each proposition, a tight cost `N`) and a proof of the Submission
-proposition `SubmissionProp u`, i.e. `Spec P R u` ([docs/PRIMITIVES.md](../../../../docs/PRIMITIVES.md)).
+proposition `SubmissionProp u`, combining `Spec P R u` and initial premise validity ([docs/PRIMITIVES.md](../../../../docs/PRIMITIVES.md)).
 Everything goes to the DAG through the [`sigaba-dag`](../../sigaba-dag/SKILL.md) skill; in a
 research run you are a worker ([worker.md](worker.md)) and the controller does the Git and GitHub
 steps.
@@ -23,10 +23,15 @@ steps.
    using `Growth.covers` at the current registry strengths. Prove `CostRate.Matches` for the charged implementation cost and the declared
    `N : CostRate`. A growing rate requires upper and lower bounds. A constant rate requires
    eventual positivity and a fixed upper bound.
-5. **State and decompose.** A definition node `Def_<Ns>_Impl_<id>.lean` declares `u`; a theorem
-   node states `<Ns>.SubmissionProp <u>` (`:= by sorry`). Prove it with sketches: one theorem node
-   per lemma (each proposition, the cost bound, each reduction step), so others can work on the
-   open leaves and partial progress is kept.
+5. **State and decompose (closed `Prop` definitions, no `sorry`).** A definition node
+   `dag/Definitions/Def_<Ns>_Impl_<id>.lean` declares `u` and states the closed `Prop` definition
+   `def <Ns>_Impl_<id>.claim : Prop := SigabaNeo.Spec <Ns>.P <Ns>.R u ∧ u.Valid (SigabaNeo.Registry.initial <Ns>.as)`
+   (or `<Ns>.SubmissionProp u` when `<Ns>.SubmissionProp` is already defined as that conjunction —
+   never `Spec` alone without `u.Valid (Registry.initial <Ns>.as)`, and never `dag/Theorems/` or
+   `:= by sorry`). Declare helper lemmas as closed `Prop` definitions (`def <Lemma> : Prop := ...`)
+   and prove or decompose them with solution nodes `dag/Solutions/<slug>/Sub_<id>.lean`
+   (`theorem solution : H₁ → ... → Target := ...`), so others can work on the open leaves and
+   partial progress is kept.
 6. **Prove** the lemmas and submit them, smallest reusable pieces first. Generic machine and
    program lemmas belong in a form the maintainers can promote to `SigabaNeoStd/Machines`.
 
@@ -34,7 +39,7 @@ steps.
 
 If no assumption in `R` suffices:
 
-* Register it as a definition node declaring a `SigabaNeo.Assumption`: `Params`, `problem`
+* Register it as a definition node declaring a `SigabaNeo.Assumption`: `Shape`, `problem`
   (`Problem.decision real ideal` or `Problem.search`, on encoded instances) and the security
   function `H`, with tag `assumption`.
 * Compile the actual definition and check `#check (Namespace.name : SigabaNeo.Assumption)`.
@@ -52,7 +57,7 @@ If no assumption in `R` suffices:
 
 ## Pitfalls
 
-* A false premise makes `Spec` trivially true. Premises are only as good as their `k`; never add
+* A false premise makes `Spec` trivially true. Premises are only as good as their claimed growth; never add
   one that is not needed by the proof.
 * Concrete large constants: tactics on them can blow up the kernel. Prove generic lemmas and
   instantiate them; `native_decide` is forbidden.

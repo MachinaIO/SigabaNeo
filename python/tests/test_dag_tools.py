@@ -30,17 +30,17 @@ def write(root: Path, files: dict[str, str]) -> None:
         p.write_text(text)
 
 
-def thm(name: str, stmt: str = "True", imports: str = "") -> dict[str, str]:
+def prop_def(name: str, stmt: str = "True", imports: str = "") -> dict[str, str]:
     s = D.slug(name)
-    return {f"dag/Theorems/Thm_{s}.lean": f"{imports}\n\ntheorem {name} : {stmt} := by sorry\n",
-            f"dag/Theorems/Thm_{s}.json": json.dumps({"name": name, "title": name})}
+    return {f"dag/Definitions/Def_{s}.lean": f"{imports}\n\ndef {name} : Prop := {stmt}\n",
+            f"dag/Definitions/Def_{s}.json": json.dumps({"name": s, "title": name})}
 
 
 def sol(name: str, sid: str, uses: list[str] = (), proof_type: str = "prove") -> dict[str, str]:
     s = D.slug(name)
-    imports = "".join(f"import Theorems.Thm_{D.slug(u)}\n" for u in uses)
+    imports = "".join(f"import Definitions.Def_{D.slug(u)}\n" for u in uses)
     return {f"dag/Solutions/{s}/Sub_{sid}.lean": f"{imports}\ntheorem solution : True := trivial\n",
-            f"dag/Solutions/{s}/Sub_{sid}.json": json.dumps({"theorem": name,
+            f"dag/Solutions/{s}/Sub_{sid}.json": json.dumps({"prop": name,
                                                              "proof_type": proof_type})}
 
 
@@ -159,7 +159,7 @@ class PrecheckTest(Tmp):
             "env/environments.json": json.dumps({"environments": [ENV]}),
             "dag/Definitions/Def_Two.lean": "def two := 2\n",
             "dag/Definitions/Def_Two.json": json.dumps({"name": "Two", "title": "two"}),
-            **thm("A.b", "two = 2", "import Definitions.Def_Two")})
+            **prop_def("A.b", "two = 2", "import Definitions.Def_Two")})
         self.dag = D.Dag(self.base)
 
     def run_pre(self, files: dict[str, str], author: str = "alice",
@@ -172,9 +172,9 @@ class PrecheckTest(Tmp):
         return T.precheck(self.dag, rows, content, author)
 
     def test_ok(self):
-        files = {**thm("A.c", "two = 2", "import Definitions.Def_Two"), **sol("A.b", "x1"),
+        files = {**prop_def("A.c", "two = 2", "import Definitions.Def_Two"), **sol("A.b", "x1"),
                  **sol("A.c", "x2", ["A.b"]),
-                 "dag/Notes/plan.md": "---\ntitle: plan\nrefs: [theorem:A.b, theorem:A.c, "
+                 "dag/Notes/plan.md": "---\ntitle: plan\nrefs: [prop:A.b, prop:A.c, "
                                       "definition:Two, solution:A_b/Sub_x1]\n---\ntext\n"}
         r = self.run_pre(files)
         self.assertEqual(r["problems"], [])
@@ -221,7 +221,7 @@ class PrecheckTest(Tmp):
 
     def test_commented_import(self):
         """A trailing comment on an import line is not an import."""
-        files = thm("A.c", "two = 2", "import Definitions.Def_Two -- the number two")
+        files = prop_def("A.c", "two = 2", "import Definitions.Def_Two -- the number two")
         self.assertEqual(self.run_pre(files)["problems"], [])
 
     def test_rejections(self):
@@ -230,25 +230,21 @@ class PrecheckTest(Tmp):
                          {"dag/Definitions/Def_Two.lean": "modified"}, "may only add files"),
             "workflow": ({".github/workflows/gate.yml": "on: push"}, None, "not a path"),
             "meta": ({"meta/trusted.json": "{}"}, None, "not a path"),
-            "no json": ({"dag/Theorems/Thm_X.lean": "theorem X : True := by sorry\n"}, None,
+            "legacy theorem path": ({"dag/Theorems/Thm_X.lean": "theorem X : True := by sorry\n"},
+                                    None, "not a path"),
+            "no json": ({"dag/Definitions/Def_X.lean": "def X : Prop := True\n"}, None,
                         "metadata file (.json) is missing"),
-            "json name": ({**thm("X.y"), "dag/Theorems/Thm_X_y.json":
-                           json.dumps({"name": "X.z", "title": "t"})}, None, "has the slug"),
-            "json schema": ({**thm("X.y"), "dag/Theorems/Thm_X_y.json":
-                             json.dumps({"name": "X.y", "title": "t", "evil": True})}, None,
+            "json name": ({**prop_def("X.y"), "dag/Definitions/Def_X_y.json":
+                           json.dumps({"name": "X_z", "title": "t"})}, None, "but the file is Def_"),
+            "json schema": ({**prop_def("X.y"), "dag/Definitions/Def_X_y.json":
+                             json.dumps({"name": "X_y", "title": "t", "evil": True})}, None,
                             "unknown key"),
-            "not sorry": ({"dag/Theorems/Thm_X.lean": "theorem X : True := trivial\n",
-                           "dag/Theorems/Thm_X.json": json.dumps({"name": "X", "title": "x"})},
-                          None, "must end with"),
-            "orphan solution": (sol("Nope.x", "a"), None, "no theorem with the slug"),
-            "import": ({**thm("X.y", imports="import SigabaNeo.Platform")}, None, "not allowed"),
-            "import solutions": ({**thm("X.y", imports="import Solutions.A_b.Sub_x")}, None,
+            "import": ({**prop_def("X.y", imports="import SigabaNeo.Platform")}, None, "not allowed"),
+            "import solutions": ({**prop_def("X.y", imports="import Solutions.A_b.Sub_x")}, None,
                                  "not allowed"),
-            "missing import": ({**thm("X.y", imports="import Definitions.Def_Nope")}, None,
+            "missing import": ({**prop_def("X.y", imports="import Definitions.Def_Nope")}, None,
                                "no such node"),
-            "disproof imports": (sol("A.b", "d", ["A.b"], "disprove"), None,
-                                 "a disproof may not import theorems"),
-            "note refs": ({"dag/Notes/n.md": "---\ntitle: t\nrefs: [theorem:Nope]\n---\n"}, None,
+            "note refs": ({"dag/Notes/n.md": "---\ntitle: t\nrefs: [prop:Nope]\n---\n"}, None,
                           "does not exist"),
             "note format": ({"dag/Notes/n.md": "no front matter"}, None, "front matter"),
             "bad note name": ({"dag/Notes/Bad_Name.md": "---\ntitle: t\n---\n"}, None, "not a path"),
@@ -267,12 +263,12 @@ class PrecheckTest(Tmp):
 
 
 class DecideTest(unittest.TestCase):
-    ADDED = ["dag/Theorems/Thm_A.json", "dag/Theorems/Thm_A.lean", "dag/Notes/n.md"]
+    ADDED = ["dag/Definitions/Def_A.json", "dag/Definitions/Def_A.lean", "dag/Notes/n.md"]
     PRE = {"ok": True, "accepted": True, "automerge": True, "problems": [], "added": ADDED}
     REV = "a" * 40
 
     def result(self, status: str = "OK", **kw) -> dict:
-        items = [{"path": "dag/Theorems/Thm_A.lean", "kind": "theorem", "name": "A",
+        items = [{"path": "dag/Definitions/Def_A.lean", "kind": "definition", "name": "A",
                   "status": status, **({"message": "x"} if status != "OK" else {})},
                  {"path": "dag/Notes/n.md", "kind": "note", "name": "n", "status": "OK"}]
         return {"ok": status in ("OK", "ACCEPTED"), "env": "e1", "std": "v1",
@@ -348,123 +344,114 @@ class StatusTest(Tmp):
             "env/environments.json": json.dumps({"environments": [
                 ENV, {**ENV, "id": "e2", "state": "active", "std": "v1"}]}),
             "env/std.json": json.dumps({"releases": {"v1": {"SigabaNeoStd.A": "a" * 64}}}),
-            **thm("A"), **thm("B"), **thm("C"), **thm("D"), **thm("E"), **thm("F"),
+            **prop_def("A"), **prop_def("B"), **prop_def("C"), **prop_def("D"), **prop_def("E"), **prop_def("F"),
             **sol("A", "1", ["B"]), **sol("B", "1"), **sol("C", "1", ["D"]), **sol("D", "1", ["C"]),
             **sol("E", "1", proof_type="disprove"), **sol("F", "1")})
         self.dag = D.Dag(self.root)
 
     def records(self) -> dict:
         p = lambda t: f"dag/Solutions/{t}/Sub_1.lean"  # noqa: E731
-        e1 = [rec("theorem", f"dag/Theorems/Thm_{t}.lean", t, id=str(i) * 64)
+        e1 = [rec("definition", f"dag/Definitions/Def_{t}.lean", t, id=str(i) * 64,
+                  props={t: str(i) * 64})
               for i, t in enumerate("ABCDEF")]
-        e1 += [rec("solution", p("A"), "A", theorem="A", uses=["B"], status="SKETCH_ACCEPTED",
+        e1 += [rec("solution", p("A"), "A", prop="A", uses=["B"], status="SKETCH_ACCEPTED",
                    std={"SigabaNeoStd.A": "a" * 64}),
-               rec("solution", p("B"), "B", theorem="B", uses=[]),
-               rec("solution", p("C"), "C", theorem="C", uses=["D"], status="SKETCH_ACCEPTED"),
-               rec("solution", p("D"), "D", theorem="D", uses=["C"], status="SKETCH_ACCEPTED"),
-               rec("solution", p("E"), "E", theorem="E", proof_type="disprove"),
-               rec("solution", p("F"), "F", theorem="F", std={"SigabaNeoStd.A": "b" * 64})]
-        e2 = [rec("theorem", "dag/Theorems/Thm_B.lean", "B", env="e2", id="9" * 64,
-                  author="reverify"),
-              rec("solution", p("B"), "B", env="e2", theorem="B", author="reverify")]
+               rec("solution", p("B"), "B", prop="B", uses=[]),
+               rec("solution", p("C"), "C", prop="C", uses=["D"], status="SKETCH_ACCEPTED"),
+               rec("solution", p("D"), "D", prop="D", uses=["C"], status="SKETCH_ACCEPTED"),
+               rec("solution", p("E"), "E", prop="E", proof_type="disprove"),
+               rec("solution", p("F"), "F", prop="F", std={"SigabaNeoStd.A": "b" * 64})]
+        e2 = [rec("definition", "dag/Definitions/Def_B.lean", "B", env="e2", id="9" * 64,
+                  props={"B": "9" * 64}, author="reverify"),
+              rec("solution", p("B"), "B", env="e2", prop="B", author="reverify")]
         return {"e1": e1, "e2": e2}
 
     def test_status(self):
         st = D.status(self.dag, self.records(), D.Dag(self.root).environment("e1"))
-        s = {n: t["status"] for n, t in st.theorems.items()}
+        s = {n: t["status"] for n, t in st.props.items()}
         self.assertEqual(s, {"A": "Proved", "B": "Proved", "C": "Open", "D": "Open",
                              "E": "Disproved", "F": "Open"})
-        self.assertEqual(st.stale, ["dag/Solutions/F/Sub_1.lean"])       # other std hashes
+        self.assertEqual(st.stale, ["dag/Solutions/F/Sub_1.lean"])
         self.assertEqual(D.open_leaves(st, "C"), [])
 
     def test_drift_and_port(self):
         st = D.status(self.dag, self.records(), self.dag.environment("e2"))
-        self.assertEqual(st.theorems["B"]["status"], "Drifted")        # another semantic ID
+        self.assertEqual(st.props["B"]["status"], "Drifted")
         self.assertIn("dag/Solutions/A/Sub_1.lean", st.needs_port)
         self.assertEqual(T.reverify_plan(self.dag, self.records(), "e2")[:1],
-                         ["dag/Theorems/Thm_A.lean"])
+                         ["dag/Definitions/Def_A.lean"])
 
     def test_drift_baseline_is_the_introduction(self):
-        """The ID a theorem was introduced with is the baseline, whatever the environments' names:
-        a later environment that sorts first does not make the original drift."""
         recs = self.records()
-        early = rec("theorem", "dag/Theorems/Thm_B.lean", "B", env="e1", id="1" * 64,
-                    time="2026-01-01T00:00:00Z", author="alice")
-        late = rec("theorem", "dag/Theorems/Thm_B.lean", "B", env="a0", id="9" * 64,
-                   time="2026-06-01T00:00:00Z", author="reverify")
+        early = rec("definition", "dag/Definitions/Def_B.lean", "B", env="e1", id="1" * 64,
+                    props={"B": "1" * 64}, time="2026-01-01T00:00:00Z", author="alice")
+        late = rec("definition", "dag/Definitions/Def_B.lean", "B", env="a0", id="9" * 64,
+                   props={"B": "9" * 64}, time="2026-06-01T00:00:00Z", author="reverify")
         recs = {"a0": [late], "e1": [early] + [r for r in recs["e1"] if r["name"] != "B"]}
         st = D.status(self.dag, recs, self.dag.environment("e1"))
-        self.assertFalse(st.theorems["B"]["drifted"])
+        self.assertFalse(st.props["B"]["drifted"])
 
     def test_drift_baseline_tie(self):
-        """Two introductions at the same time with other IDs: no baseline, so the theorem is
-        drifted (no solution counts for it) rather than whichever file is read first."""
         recs = self.records()
         t = "2026-01-01T00:00:00Z"
         recs["e1"] = [r for r in recs["e1"] if r["name"] != "B"] + [
-            rec("theorem", "dag/Theorems/Thm_B.lean", "B", id="1" * 64, time=t, author="a")]
-        recs["e2"] = [rec("theorem", "dag/Theorems/Thm_B.lean", "B", env="e2", id="9" * 64,
-                          time=t, author="b")]
+            rec("definition", "dag/Definitions/Def_B.lean", "B", id="1" * 64,
+                props={"B": "1" * 64}, time=t, author="a")]
+        recs["e2"] = [rec("definition", "dag/Definitions/Def_B.lean", "B", env="e2", id="9" * 64,
+                          props={"B": "9" * 64}, time=t, author="b")]
         for env in ("e1", "e2"):
             st = D.status(self.dag, recs, self.dag.environment(env))
-            self.assertEqual(st.theorems["B"]["status"], "Drifted", env)
+            self.assertEqual(st.props["B"]["status"], "Drifted", env)
 
     def test_missing_std_release(self):
-        """Without the environment's std release, a proof that used std does not count."""
         write(self.root, {"env/std.json": json.dumps({"releases": {}})})
         st = D.status(D.Dag(self.root), self.records(), D.Dag(self.root).environment("e1"))
         self.assertIn("dag/Solutions/A/Sub_1.lean", st.stale)
-        self.assertEqual(st.theorems["A"]["status"], "Open")
-        self.assertEqual(st.theorems["B"]["status"], "Proved")      # used no std module
+        self.assertEqual(st.props["A"]["status"], "Open")
+        self.assertEqual(st.props["B"]["status"], "Proved")
 
     def test_reverify_plan_tries_everything(self):
-        """Failing nodes do not keep the others from their turn: never-tried nodes first, then
-        failed ones, least recently tried first; a failed attempt counts for nothing else."""
         recs = self.records()
         p = lambda t: f"dag/Solutions/{t}/Sub_1.lean"  # noqa: E731
         recs["e2"] += [rec("solution", p("C"), "C", env="e2", status="CE", time="2026-02-01T00:00:00Z"),
                        rec("solution", p("A"), "A", env="e2", status="CE", time="2026-01-01T00:00:00Z"),
-                       rec("theorem", "dag/Theorems/Thm_C.lean", "C", env="e2", status="CE",
+                       rec("definition", "dag/Definitions/Def_C.lean", "C", env="e2", status="CE",
                            time="2026-01-15T00:00:00Z")]
         plan = T.reverify_plan(self.dag, recs, "e2")
-        tried = [p("A"), "dag/Theorems/Thm_C.lean", p("C")]
+        tried = [p("A"), "dag/Definitions/Def_C.lean", p("C")]
         self.assertEqual(plan[-3:], tried)
         self.assertTrue(set(plan[:-3]).isdisjoint(tried))
-        self.assertIn("dag/Theorems/Thm_A.lean", plan[:-3])
+        self.assertIn("dag/Definitions/Def_A.lean", plan[:-3])
         st = D.status(self.dag, recs, self.dag.environment("e2"))
-        self.assertEqual(st.theorems["C"]["status"], "Unchecked")
+        self.assertNotIn("C", st.props)
 
     def test_failed_attempt_establishes_no_id(self):
-        """A DUPLICATE (or any failed) theorem in a re-verification carries an ID in its record,
-        but establishes nothing: it is still planned, and its ID is not the environment's."""
         res = {"ok": False, "env": "e2", "items": [
-            {"path": "dag/Theorems/Thm_C.lean", "kind": "theorem", "name": "C",
-             "status": "DUPLICATE", "id": "7" * 64, "duplicate_of": "dag/Theorems/Thm_D.lean"}]}
+            {"path": "dag/Definitions/Def_C.lean", "kind": "definition", "name": "C",
+             "status": "DUPLICATE", "id": "7" * 64, "duplicate_of": "dag/Definitions/Def_D.lean"}]}
         T.append_records(res, self.tmp / "rec", {"author": "reverify", "run": "r1"}, "e2")
         published = D.read_records(self.tmp / "rec")["e2"]
         self.assertEqual(published[0]["id"], "7" * 64)
         recs = self.records()
         recs["e2"] = recs["e2"] + published
-        self.assertIn("dag/Theorems/Thm_C.lean", T.reverify_plan(self.dag, recs, "e2"))
+        self.assertIn("dag/Definitions/Def_C.lean", T.reverify_plan(self.dag, recs, "e2"))
         st = D.status(self.dag, recs, self.dag.environment("e2"))
-        self.assertIsNone(st.theorems["C"]["id"])
-        self.assertFalse(st.theorems["C"]["drifted"])
+        self.assertNotIn("C", st.props)
         self.assertFalse(D.id_record(published[0]))
 
     def test_unchecked_statement_proves_nothing(self):
-        """A theorem whose statement has no OK ID here (its check failed, say as a DUPLICATE) is
-        Unchecked even if a solution of it passed, and a proof that uses it does not count."""
         p = lambda t: f"dag/Solutions/{t}/Sub_1.lean"  # noqa: E731
-        e2 = [rec("theorem", "dag/Theorems/Thm_A.lean", "A", env="e2", id="0" * 64, author="reverify"),
-              rec("theorem", "dag/Theorems/Thm_B.lean", "B", env="e2", id="7" * 64,
+        e2 = [rec("definition", "dag/Definitions/Def_A.lean", "A", env="e2", id="0" * 64,
+                  props={"A": "0" * 64}, author="reverify"),
+              rec("definition", "dag/Definitions/Def_B.lean", "B", env="e2", id="7" * 64,
                   status="DUPLICATE", author="reverify"),
-              rec("solution", p("B"), "B", env="e2", theorem="B", author="reverify"),
-              rec("solution", p("A"), "A", env="e2", theorem="A", uses=["B"],
+              rec("solution", p("B"), "B", env="e2", prop="B", author="reverify"),
+              rec("solution", p("A"), "A", env="e2", prop="A", uses=["B"],
                   status="SKETCH_ACCEPTED", author="reverify")]
         recs = {**self.records(), "e2": e2}
         st = D.status(self.dag, recs, self.dag.environment("e2"))
-        self.assertEqual(st.theorems["B"]["status"], "Unchecked")
-        self.assertEqual(st.theorems["A"]["status"], "Open")
+        self.assertEqual(st.props["B"]["status"], "Unchecked")
+        self.assertEqual(st.props["A"]["status"], "Open")
 
     def test_compatible(self):
         self.assertEqual(D.compatible([{"M": "1", "N": "2"}, {"M": "1"}]), {})
@@ -472,8 +459,8 @@ class StatusTest(Tmp):
 
     def test_records_and_index(self):
         res = {"ok": True, "env": "e1", "std": "v1", "items": [
-            {"path": "dag/Theorems/Thm_A.lean", "kind": "theorem", "name": "A", "status": "OK",
-             "id": "1" * 64},
+            {"path": "dag/Definitions/Def_A.lean", "kind": "definition", "name": "A", "status": "OK",
+             "id": "1" * 64, "props": {"A": "1" * 64}},
             {"path": "dag/Notes/x.md", "kind": "note", "name": "x", "status": "OK"},
             {"path": "dag/Solutions/A/Sub_1.lean", "kind": "solution", "name": "A",
              "status": "CE", "message": "no"}]}
@@ -482,12 +469,12 @@ class StatusTest(Tmp):
         for env, result_env in (("../x", "../x"), ("/tmp/x", "/tmp/x"), ("e2", "e1")):
             with self.assertRaises(SystemExit):
                 T.append_records({**res, "env": result_env}, self.tmp / "records", {}, env)
-        self.assertEqual([(r["path"], r["status"]) for r in recs],     # failures are attempts
-                         [("dag/Theorems/Thm_A.lean", "OK"), ("dag/Solutions/A/Sub_1.lean", "CE")])
+        self.assertEqual([(r["path"], r["status"]) for r in recs],
+                         [("dag/Definitions/Def_A.lean", "OK"), ("dag/Solutions/A/Sub_1.lean", "CE")])
         self.assertEqual(len(D.read_records(self.tmp / "records")["e1"]), 2)
         again = T.append_records(res, self.tmp / "records", {"author": "alice", "pr": 3,
                                                             "commit": "abc", "run": None}, "e1")
-        self.assertEqual(again, [])                         # a retried publication adds nothing
+        self.assertEqual(again, [])
         self.assertEqual(len(D.read_records(self.tmp / "records")["e1"]), 2)
         records = self.records()
         ix = T.index(self.dag, records)
@@ -525,44 +512,6 @@ class InitTest(Tmp):
                 for p in json.loads((D.CORE / "lake-manifest.json").read_text())["packages"]}
         self.assertEqual(env["mathlib"], pins["mathlib"])
         self.assertEqual(env["cslib_frontier"], pins["cslib-frontier"])
-
-
-class ImportServerTest(Tmp):
-    def test_import(self):
-        data = self.tmp / "server-data"
-        data.mkdir()
-        db = sqlite3.connect(data / "platform.sqlite")
-        db.executescript("""
-CREATE TABLE theorems (id TEXT, name TEXT, slug TEXT, title TEXT, status TEXT, preamble TEXT,
-  statement TEXT, nl TEXT, source TEXT, tags TEXT, created_by TEXT, created_at REAL, deprecated_at REAL);
-CREATE TABLE definitions (id TEXT, name TEXT, title TEXT, code TEXT, nl TEXT, source TEXT, tags TEXT,
-  created_by TEXT, created_at REAL, deprecated_at REAL);
-CREATE TABLE submissions (id TEXT, theorem_id TEXT, user TEXT, status TEXT, proof_type TEXT,
-  content TEXT, explanation TEXT, error TEXT, created_at REAL, updated_at REAL, accepted_at REAL,
-  deprecated_at REAL);
-CREATE TABLE assumption_meta (theorem_id TEXT, tags TEXT, proposed_year INTEGER, source TEXT);
-INSERT INTO definitions VALUES ('d1','Two','two','def two := 2\n',NULL,NULL,'[]','a',0,NULL);
-INSERT INTO theorems VALUES ('t1','A.b','A_b','A b','Proved','import Definitions.Def_Two',
-  'theorem A.b : two = 2 := by sorry',NULL,NULL,'["attack"]','a',0,NULL);
-INSERT INTO submissions VALUES ('0123456789abcdef0123','t1','a','ACCEPTED','prove',
-  'import Definitions.Def_Two\ntheorem solution : two = 2 := rfl\n',NULL,'',0,0,0,NULL);
-INSERT INTO submissions VALUES ('s2','t1','a','CE','prove','bad',NULL,'',0,0,NULL,NULL);
-INSERT INTO assumption_meta VALUES ('t1','["well-established"]',2005,'paper');
-""")
-        db.commit()
-        out = self.tmp / "out"
-        self.assertEqual(T.import_server(data, out), {"definition": 1, "theorem": 1, "solution": 1})
-        dag = D.Dag(out)
-        self.assertEqual([n.path for n in dag.nodes()],
-                         ["dag/Definitions/Def_Two.lean",
-                          "dag/Solutions/A_b/Sub_0123456789abcdef.lean",
-                          "dag/Theorems/Thm_A_b.lean"])
-        for n in dag.nodes():
-            m = D.classify(n.path)[1]
-            self.assertEqual(D.node_meta_problems(n.kind, n.path, n.meta, m), [], n.path)
-        self.assertTrue(dag.theorem("A.b").text.rstrip().endswith(":= by sorry"))
-        self.assertEqual(json.loads((out / "meta/assumptions.json").read_text())["claims"]["A.b"]
-                         ["proposed_year"], 2005)
 
 
 class FetchTest(Tmp):
@@ -616,24 +565,24 @@ class FetchTest(Tmp):
         a symbolic link (whose blob looks like a file) is reported, and the precheck rejects it."""
         import base64
         base, head = "b" * 40, "c" * 40
-        blobs = {"s1": b"theorem X : True := by sorry\n", "s4": b"dag/Theorems/Thm_X.lean"}
+        blobs = {"s1": b"def X : Prop := True\n", "s4": b"dag/Definitions/Def_X.lean"}
         trees = {
             "root": [{"path": "dag", "type": "tree", "sha": "t-dag"},
                      {"path": ".github", "type": "tree", "sha": "t-gh"}],
-            "t-dag": [{"path": "Theorems", "type": "tree", "sha": "t-thm"}],
-            "t-thm": [{"path": "Thm_X.lean", "type": "blob", "mode": "100644", "sha": "s1"},
-                      {"path": "Thm_Y.lean", "type": "blob", "mode": "100644", "sha": "s3"},
-                      {"path": "Thm_L.lean", "type": "blob", "mode": "120000", "sha": "s4"}]}
+            "t-dag": [{"path": "Definitions", "type": "tree", "sha": "t-def"}],
+            "t-def": [{"path": "Def_X.lean", "type": "blob", "mode": "100644", "sha": "s1"},
+                      {"path": "Def_Y.lean", "type": "blob", "mode": "100644", "sha": "s3"},
+                      {"path": "Def_L.lean", "type": "blob", "mode": "120000", "sha": "s4"}]}
         calls = []
 
         def fake_api(path, token, accept=None):
             calls.append(path)
             if path == f"/repos/o/r/compare/{base}...{head}":
                 return {"files": [
-                    {"filename": "dag/Theorems/Thm_X.lean", "status": "added", "sha": "s1"},
+                    {"filename": "dag/Definitions/Def_X.lean", "status": "added", "sha": "s1"},
                     {"filename": ".github/workflows/x.yml", "status": "added", "sha": "s2"},
-                    {"filename": "dag/Theorems/Thm_Y.lean", "status": "modified", "sha": "s3"},
-                    {"filename": "dag/Theorems/Thm_L.lean", "status": "added", "sha": "s4"}]}
+                    {"filename": "dag/Definitions/Def_Y.lean", "status": "modified", "sha": "s3"},
+                    {"filename": "dag/Definitions/Def_L.lean", "status": "added", "sha": "s4"}]}
             if path == f"/repos/o/r/git/commits/{head}":
                 return {"tree": {"sha": "root"}}
             if "/git/trees/" in path:
@@ -650,14 +599,14 @@ class FetchTest(Tmp):
             T.api = old
         self.assertFalse(any("/pulls/" in c for c in calls))
         self.assertEqual([r["status"] for r in rows], ["added", "added", "modified", "added"])
-        self.assertEqual((self.tmp / "f/files/dag/Theorems/Thm_X.lean").read_bytes(), blobs["s1"])
+        self.assertEqual((self.tmp / "f/files/dag/Definitions/Def_X.lean").read_bytes(), blobs["s1"])
         self.assertFalse((self.tmp / "f/files/.github").exists())
-        self.assertFalse((self.tmp / "f/files/dag/Theorems/Thm_L.lean").exists())
+        self.assertFalse((self.tmp / "f/files/dag/Definitions/Def_L.lean").exists())
         self.assertEqual(sum("/git/blobs/" in c for c in calls), 1)
         self.assertEqual(json.loads((self.tmp / "f/files.json").read_text())["revision"], head)
         repo = self.tmp / "base"
         write(repo, {"meta/trusted.json": json.dumps({"mode": "open", "accept": [], "automerge": []})})
-        pre = T.precheck(D.Dag(repo), [r for r in rows if "Thm_L" in r["filename"]],
+        pre = T.precheck(D.Dag(repo), [r for r in rows if "Def_L" in r["filename"]],
                          self.tmp / "f/files", "x", head)
         self.assertTrue(any("mode 120000" in p for p in pre["problems"]), pre)
         self.assertEqual(pre["revision"], head)
@@ -859,7 +808,7 @@ elif a[:2] == ["pr", "edit"]:
         (work / "results").mkdir(parents=True)
         (work / "core").symlink_to(D.CORE)
         good = {"ok": True, "env": "e1", "items": [
-            {"path": "dag/Theorems/Thm_A.lean", "kind": "theorem", "status": "OK"}]}
+            {"path": "dag/Definitions/Def_A.lean", "kind": "definition", "status": "OK"}]}
 
         def report(env: str, planned: str, result: str | None) -> None:
             d = work / "results" / f"result-{env}"

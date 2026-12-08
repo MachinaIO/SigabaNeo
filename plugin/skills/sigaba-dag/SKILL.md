@@ -127,10 +127,11 @@ Keep a second, clean checkout of the DAG's `main` (or a `git worktree`) as the `
 Same as Prove2Me, and checked by the gate:
 
 1. The proof is a top-level **`theorem solution`** (no namespace) whose type is **exactly** the
-   target statement's (for a disproof: the negation of the whole statement).
-2. **Never import your own target** (`import Theorems.Thm_<target slug>`). Importing other
-   theorems makes a sketch; a disproof imports no theorem.
-3. **No `sorry`** in your file. Imported open theorems may carry `sorry`.
+   target proposition `P` (for a complete proof), `Q₁ → … → Qₖ → P` where each `Qᵢ` is a closed
+   `Prop` definition in `Definitions/` (for a sketch), or `¬ P` (for a disproof).
+2. **Never import `Solutions.*`**; propositions live as closed `def <Name> : Prop := ...`
+   declarations in `dag/Definitions/Def_<Name>.lean`.
+3. **No `sorry`** anywhere in the DAG (neither in `Definitions/` nor in `Solutions/`).
 
 Stricter than Prove2Me: only the axioms `propext`, `Classical.choice`, `Quot.sound`; the kernel
 replays the proof; no `native_decide`, `#eval`, `run_tac`, syntax/macro/notation declarations,
@@ -144,13 +145,12 @@ node; a note can `supersedes:` an older note).
 
 | Node | Files |
 | --- | --- |
-| Definition | `dag/Definitions/Def_<Name>.lean` + `.json` |
-| Theorem | `dag/Theorems/Thm_<slug>.lean` + `.json`; ends in `:= by sorry`, declares only that theorem |
-| Solution / sketch | `dag/Solutions/<slug>/Sub_<id>.lean` + `.json` (`proof_type`, `explanation`) |
-| Note | `dag/Notes/<slug>.md`, front matter `title`, `refs`, `supersedes`, `tags` |
+| Definition (types, primitives, assumptions, and closed `Prop` statements) | `dag/Definitions/Def_<Name>.lean` + `.json` (`name`, `title`, optional `tags`); no `sorry` |
+| Solution / sketch | `dag/Solutions/<slug>/Sub_<id>.lean` + `.json` (`prop`, `proof_type`, optional `explanation`) |
+| Note | `dag/Notes/<slug>.md`, front matter `title`, `refs` (`prop:`, `definition:`, `note:`), `supersedes`, `tags` |
 
-`<slug>` is the Lean name with `.` replaced by `_`. To pose a new claim (a proposition `T` under
-hypotheses, as the two cards `H → T` and `H → ¬T`), use
+`<slug>` is the Lean proposition name with `.` replaced by `_`. To pose a new claim (a proposition
+`T` under hypotheses, as the two closed `Prop` cards in `dag/Definitions/Def_Claim_<d>.lean`), use
 `python3 ~/.sigaba/core/python/sigaba_neo.py submit CLAIM --dag $HOME/sigaba-dag` from the core, **without
 `--pr`**, then commit and open the PR yourself as below (its `--pr` pushes to `origin` and does not
 handle the fork case).

@@ -1,0 +1,130 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "A worker's report (<worktree>/.sigaba/report.json and `sigaba-report-v1` PR comment)",
+ "type": "object",
+ "required": [
+  "outcome",
+  "summary",
+  "established",
+  "attempted",
+  "blockers",
+  "follow_ups",
+  "files",
+  "falsification"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "outcome": {
+   "enum": [
+    "done",
+    "unresolved",
+    "blocked"
+   ]
+  },
+  "summary": {
+   "type": "string",
+   "maxLength": 20000
+  },
+  "established": {
+   "type": "array",
+   "maxItems": 50,
+   "items": {
+    "type": "object",
+    "required": [
+     "claim",
+     "evidence",
+     "refs"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "claim": {
+      "type": "string",
+      "maxLength": 1000
+     },
+     "evidence": {
+      "enum": [
+       "verified",
+       "sketch",
+       "informal",
+       "heuristic",
+       "literature"
+      ]
+     },
+     "refs": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+       "type": "string",
+       "maxLength": 300
+      }
+     }
+    }
+   }
+  },
+  "attempted": {
+   "type": "array",
+   "maxItems": 50,
+   "items": {
+    "type": "string",
+    "maxLength": 1000
+   }
+  },
+  "blockers": {
+   "type": "array",
+   "maxItems": 50,
+   "items": {
+    "type": "string",
+    "maxLength": 1000
+   }
+  },
+  "follow_ups": {
+   "type": "array",
+   "maxItems": 20,
+   "items": {
+    "type": "object",
+    "required": [
+     "target",
+     "domain",
+     "title",
+     "scope"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "target": {
+      "type": "string",
+      "maxLength": 300
+     },
+     "domain": {
+      "enum": [
+       "design",
+       "cryptanalysis"
+      ]
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "scope": {
+      "type": "string",
+      "maxLength": 2000
+     }
+    }
+   }
+  },
+  "files": {
+   "type": "array",
+   "maxItems": 200,
+   "items": {
+    "type": "string",
+    "maxLength": 300
+   }
+  },
+  "falsification": {
+   "enum": [
+    "attempted",
+    "not_applicable",
+    "skipped"
+   ]
+  }
+ }
+}

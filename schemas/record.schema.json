@@ -14,7 +14,6 @@
   "kind": {
    "enum": [
     "definition",
-    "theorem",
     "solution"
    ]
   },
@@ -35,11 +34,30 @@
    "type": "string",
    "pattern": "[0-9a-f]{64}"
   },
+  "props": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "string",
+    "pattern": "[0-9a-f]{64}"
+   }
+  },
+  "referenced_in_module": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "claims": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
   "hash": {
    "type": "string",
    "pattern": "[0-9a-f]{64}"
   },
-  "theorem": {
+  "prop": {
    "type": "string"
   },
   "proof_type": {

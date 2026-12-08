@@ -46,7 +46,6 @@
      "kind": {
       "enum": [
        "definition",
-       "theorem",
        "solution",
        "note"
       ]
@@ -77,6 +76,44 @@
       "type": "string",
       "pattern": "[0-9a-f]{64}"
      },
+     "props": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string",
+       "pattern": "[0-9a-f]{64}"
+      }
+     },
+     "referenced_in_module": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+       "type": "string",
+       "maxLength": 300
+      }
+     },
+     "claims": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+       "type": "object"
+      }
+     },
+     "declared_primitives": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+       "type": "string",
+       "pattern": "[0-9a-f]{64}"
+      }
+     },
+     "declared_assumptions": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+       "type": "string",
+       "pattern": "[0-9a-f]{64}"
+      }
+     },
      "hash": {
       "type": "string",
       "pattern": "[0-9a-f]{64}"
@@ -85,7 +122,7 @@
       "type": "string",
       "maxLength": 300
      },
-     "theorem": {
+     "prop": {
       "type": "string",
       "maxLength": 300
      },

@@ -30,6 +30,14 @@
     "type": "string",
     "pattern": "[A-Za-z0-9-]+(\\[bot\\])?"
    }
+  },
+  "maintainers": {
+   "type": "array",
+   "description": "GitHub logins authorized to open non-task administrative PRs under `dag/` (such as goal registration). Existing DAGs populate this field in `meta/trusted.json` on `main`.",
+   "items": {
+    "type": "string",
+    "pattern": "[A-Za-z0-9-]+(\\[bot\\])?"
+   }
   }
  }
 }
