@@ -495,6 +495,14 @@ bounds both the clock and tape widths of the public-key and packet reconstructio
 by the key handler. `ValidKey.staging_clock` bounds the compiled staging program after
 register installation. `slabLoad_resources` bounds the clock and output tape widths
 of each slab read, including both counted copies from the packet stream.
+
+`postRows_resources` proves polynomial time and output widths for splitting and
+transposing both simulated slab families. One slab visit extends the tape-width bound
+by at most twice the maximum template width. Each pass visits at most the input
+counter width in slabs. The number of passes is bounded by the fixed branching-program
+width. `simulatedMatrix_resources` combines this result with the dimension-dependent
+setup. Its hypotheses still include the clock and output widths of the preceding slab loop.
+[Transposition proof](PE/ExpLUT/Family/LayerReductionTransposeClock.lean) ·
 [Staging and slab reads](PE/ExpLUT/Family/LayerReductionStagingClock.lean) ·
 [Key evaluator size](PE/ExpLUT/Family/LayerReductionKeySize.lean) ·
 [Packet stream](PE/ExpLUT/Family/LayerReductionPacketStream.lean).
