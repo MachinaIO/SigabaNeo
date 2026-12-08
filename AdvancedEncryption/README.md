@@ -463,11 +463,12 @@ distribution, including the automorphism hashes, flooding errors and message shi
 [Challenge ciphertext program](PE/ExpLUT/Family/LayerReductionChallenge.lean).
 `spec_of_instance_tests` proves the degree-27 harness statement given a costed machine
 realizing the adaptive circular Ring-LWE test. For every encoded valid predicate,
-`ReductionSetup.keyAttempt_law` proves the exact key-response distribution when the
-VM starts with the evaluated public matrix, simulated trapdoor rows and sampled
-candidate in its registers. Constructing that store from the sampled state and query,
-and certifying the cost of the complete adaptive test machine, remain open.
-[Simulated key response](PE/ExpLUT/Family/LayerReductionKey.lean).
+`ReductionSetup.evaluatedKey_law` verifies the 105-tape key program starting with the
+encoded public key, query and simulated rows. It evaluates the query, draws its own
+fair coins and decodes the candidate. Prefixing its key output with the supplied public
+key gives the exact response distribution, including rejection. Constructing its initial
+store from the sampled state and certifying the complete adaptive test's cost remain open.
+[Key program and response law](PE/ExpLUT/Family/LayerReductionKeyEval.lean).
 [Hybrid games](PE/ExpLUT/Family/LayerGameBridge.lean) · [Circular instance test](PE/ExpLUT/Family/LayerSecurity.lean).
 
 The project requires the core at `..` and shares its packages (`packagesDir = "../.lake/packages"`),
