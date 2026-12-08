@@ -155,11 +155,11 @@ theorem hashSource_run (row : HashSource) (i : PrI (setting D) (Fin n)) (s : Raw
   apply congrArg (fun a => banks a (fun _ : Fin 247 => []))
   funext j; fin_cases j <;> rfl
 
-private theorem mapCount {k j : ℕ} (f : Fin k → Fin j) (p : Tape.Prog k) :
+theorem mapCount {k j : ℕ} (f : Fin k → Fin j) (p : Tape.Prog k) :
     (p.map f).pcount = p.pcount := by
   induction p <;> simp_all [Tape.Prog.map,Tape.Prog.pcount]
 
-private theorem mapStraight {k j : ℕ} (f : Fin k → Fin j) (p : Tape.Prog k) (h : p.LoopFree) :
+theorem mapStraight {k j : ℕ} (f : Fin k → Fin j) (p : Tape.Prog k) (h : p.LoopFree) :
     (p.map f).LoopFree := by
   induction p <;> simp_all [Tape.Prog.map,Tape.Prog.LoopFree]
 

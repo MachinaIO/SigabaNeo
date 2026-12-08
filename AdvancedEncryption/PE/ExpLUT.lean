@@ -14,7 +14,7 @@ import PE.ExpLUT.Family.LayerKeyParserCost
 import PE.ExpLUT.Family.LayerArithmeticLower
 import PE.ExpLUT.Family.LayerPredicate
 import PE.ExpLUT.Family.LayerRegistry
-import PE.ExpLUT.Family.LayerReductionComponents
+import PE.ExpLUT.Family.LayerReductionFactor
 import PE.ExpLUT.Family.LayerSecurity
 import PE.ExpLUT.Family.LayerArithmeticCost
 import PE.ExpLUT.Family.LayerRecovery
@@ -373,5 +373,27 @@ theorem spec_of_instance_tests (S : ℕ) (hS : 0 < S)
   | expressiveness => exact implementation_expressive S hS
   | attributeHiding =>
     exact indexed_hiding_of_reduction S hS (deps (premise S) (by simp [submission])) hc hu tests.reduction
+
+/-- The explicit compiled test leaves just its asymptotic overhead to certify. -/
+theorem spec_of_test_factor (S : ℕ) (hS : 0 < S) {u : Growth}
+    (bound : CostLe (fun n => ReductionSetup.testFactor S (n-1) hS) u)
+    (below : u < Growth.linearExponent) :
+    Spec (Growing.primitive S hS) registry (submission S hS) :=
+  spec_of_instance_tests S hS bound below (ReductionSetup.instance_tests S hS)
+
+/-- Bounds for the compiled transition tables and the per-query clock suffice for
+the security reduction at every positive state count. -/
+theorem spec_of_handler_bounds (S : ℕ) (hS : 0 < S) {a b : ℕ}
+    (states : ∀ o, PolyCost (fun t => (ReductionSetup.handlers S t hS o).states) a)
+    (clock : PolyCost (fun t => ReductionSetup.queryBudget S t hS) b) :
+    Spec (Growing.primitive S hS) registry (submission S hS) := by
+  obtain ⟨d,poly⟩ := ReductionSetup.factor_poly S hS states clock
+  have shifted : PolyCost (fun n => ReductionSetup.testFactor S (n-1) hS) (d+1) := by
+    have larger := poly.weaken (Nat.le_succ d)
+    unfold PolyCost at larger ⊢
+    obtain ⟨C,h⟩ := larger
+    exact ⟨C,fun n => (h (n-1)).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))⟩
+  apply spec_of_test_factor S hS (shifted.costLe (Nat.zero_lt_succ d))
+  exact Prod.Lex.left _ _ (by decide : (0:ℚ) < 1)
 
 end AdvancedEncryption.ExpLUT.LayerFamily

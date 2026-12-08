@@ -31,6 +31,21 @@ private theorem encode_layout (D : Dims) (n : ℕ) (ct : Ciphertext (setting D) 
   simp [layout,entry,ctEncAt,vecE,FixedEnc.prod_enc,FixedEnc.comap,Enum.list,FixedEnc.fun,FixedEnc.encList,
     List.product,List.flatMap_assoc,List.flatMap_map,List.append_assoc]
 
+/-- Number of ring words emitted by the compiled challenge handler. -/
+noncomputable def challengeWords (D : Dims) (n : ℕ) := (layout D n).length
+
+theorem challengeWords_bits (D : Dims) (n : ℕ) :
+    challengeWords D n * (D.N*D.K) = codecSize (ctEncAt D n) := by
+  let ct : Ciphertext (setting D) (Wb D) (Jh D) (Fin n) := ⟨0,0,0,0,0,0,0⟩
+  have lengths (xs : List (Slot D n)) :
+      (xs.flatMap (fun i => (rEnc D).enc (entry D n ct i))).length = xs.length*(D.N*D.K) := by
+    induction xs with
+    | nil => simp
+    | cons i xs ih =>
+      simp only [List.flatMap_cons,List.length_append,List.length_cons,ih,(rEnc D).length,Nat.succ_mul xs.length]
+      omega
+  exact (lengths _).symm.trans ((congrArg List.length (encode_layout D n ct)).trans ((ctEncAt D n).length ct))
+
 private noncomputable def wordProgram (D : Dims) (n w : ℕ) (μ : Bool) : Slot D n → Tape.Prog 355
   | .b c => first 105 (coreEntry D n (.inl c) (sampledB D n c) 0)
   | .h (j,c) => first 105 (coreEntry D n (.inr (.inr (j,c))) (sampledH D n j c) (-(setting D).G 1 c))

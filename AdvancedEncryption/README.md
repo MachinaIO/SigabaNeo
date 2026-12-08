@@ -477,12 +477,19 @@ word for malformed queries. Its output distribution is exactly the key oracle of
 the circular-instance game for every query word. The authorization program checks the same
 table, follows its transitions on the selected attribute and tests the last output bit.
 Setup, public key, key queries, authorization and challenge ciphertext are assembled in
-`ReductionSetup.components`, with a proof of the output law for each. The remaining attribute-hiding
-obligation is the costed instance test for the entire adaptive interaction.
+`ReductionSetup.components`, with a proof of the output law for each. The registry test decodes
+its input, runs all adaptive queries, and passes the guarded observation to the final
+distinguisher. For each circular instance its acceptance probability equals the game’s.
+At index n = t + 1 the test costs at most `testFactor S t hS * A.cost * D.cost`.
+The theorem `spec_of_handler_bounds` derives the final harness statement from polynomial
+bounds on the compiled handler state counts and per-query clock. These bounds remain open
+for the full set of handlers. For the authorization routine, the transition-table size is
+O(n) and the clock on the handler input is O(n²).
 [Packet preparation](PE/ExpLUT/Family/LayerReductionKeyMaterial.lean) ·
 [Valid-key output](PE/ExpLUT/Family/LayerReductionValidKey.lean) ·
 [Adaptive key handler](PE/ExpLUT/Family/LayerReductionKeyOracle.lean) ·
-[Five oracle components](PE/ExpLUT/Family/LayerReductionComponents.lean).
+[Five oracle components](PE/ExpLUT/Family/LayerReductionComponents.lean) ·
+[Registry test and cost](PE/ExpLUT/Family/LayerReductionTestCost.lean).
 [Hybrid games](PE/ExpLUT/Family/LayerGameBridge.lean) · [Circular instance test](PE/ExpLUT/Family/LayerSecurity.lean).
 
 The project requires the core at `..` and shares its packages (`packagesDir = "../.lake/packages"`),

@@ -87,6 +87,23 @@ private theorem receive_run (raw word : List Bool) :
 noncomputable def handler {S : ℕ} (hS : 0 < S) (t : ℕ) : XProg 472 :=
   .seq (.prog receive) (.seq (program hS t) (.prog send))
 
+private theorem port_width {R : ℕ} (pre post : Tape.Prog (R+2)) (body : XProg (R+2)) (l : Fin (R+2) → ℕ) :
+    let last := (List.finRange (R+2)).filter (· ≠ 0)
+    let p := XProg.seq (.prog pre) (.seq body (.prog (post.seq (setTapes (fun _ => []) last))))
+    p.lenBoundT l ≤ io2 (R := R) (p.lenBoundT l 0) 0 0 := by
+  intro last p
+  change (setTapes (fun _ => []) last).lenBoundT _ ≤ io2 (R := R) ((setTapes (fun _ => []) last).lenBoundT _ 0) 0 0
+  rw [setTapes_lengths]
+  intro j
+  by_cases h : j = 0
+  · simp [h,io2,last]
+  · simp [h,io2,last,show j.val ≠ 0 from fun e => h (Fin.ext e)]
+
+/-- The final copy and cleanup reset every non-output tape in the length analysis. -/
+theorem handler_width {S : ℕ} (hS : 0 < S) (t : ℕ) (l : Fin 472 → ℕ) :
+    (handler hS t).lenBoundT l ≤ io2 (R := 470) ((handler hS t).lenBoundT l 0) 0 0 :=
+  port_width (R := 470) receive (Tape.Prog.cp 0 resultPort) (program hS t) l
+
 theorem handler_wf {S : ℕ} (hS : 0 < S) (t : ℕ) : (handler hS t).WF :=
   ⟨⟨trivial,trivial⟩,wf hS t,trivial,setTapes_wf ..⟩
 

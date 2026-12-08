@@ -235,4 +235,39 @@ theorem authorized_ok (S t : ℕ) : Deterministic (authorized S t) := by
   apply Deterministic.seq ⟨wf_tailsP ..,coinFree_tailsP ..⟩
   exact ⟨⟨wf_putW ..,wf_putW ..⟩,Bool.and_eq_true_iff.mpr ⟨coinFree_putW ..,coinFree_putW ..⟩⟩
 
+private theorem readBits_free {k : ℕ} (j : Fin k) (n : ℕ) (f : List Bool → Tape.Prog k)
+    (free : ∀ w, (f w).LoopFree) : (readBits j n f).LoopFree := by
+  induction n generalizing f with
+  | zero => exact free []
+  | succ n ih => exact ⟨⟨trivial,ih _ (fun _ => free _)⟩,trivial,ih _ (fun _ => free _)⟩
+
+private theorem skip_free (m : ℕ) : (tailsP (2 : Fin 3) m).LoopFree := by
+  induction m with
+  | zero => trivial
+  | succ m ih => exact ⟨trivial,ih⟩
+
+private theorem step_free (S : ℕ) : (step S).LoopFree := by
+  apply readBits_free; intro z; apply readBits_free; intro a
+  exact ⟨skip_free _,loopFree_appendP ..,skip_free _⟩
+
+theorem authorized_free (S t : ℕ) : (authorized S t).LoopFree := by
+  have walk : (steps S t).LoopFree := by
+    induction t with
+    | zero => trivial
+    | succ t ih => exact ⟨ih,step_free S⟩
+  refine ⟨loopFree_putW ..,walk,?_⟩
+  apply readBits_free; intro z; apply readBits_free; intro a
+  exact ⟨skip_free _,loopFree_putW ..,loopFree_putW ..⟩
+
+/-- The dispatch on a state and a byte has fixed size for fixed S. Each additional
+layer adds one copy of its transition reader to the finite control. -/
+theorem authorized_count (S t : ℕ) :
+    (authorized S t).pcount = (authorized S 0).pcount+t*(step S).pcount := by
+  have walk : (steps S t).pcount = 1+t*(step S).pcount := by
+    induction t with
+    | zero => simp [steps,nop,pcount]
+    | succ t ih => simp only [steps,pcount,ih,Nat.succ_mul]; omega
+  simp only [authorized,pcount,walk,steps,nop]
+  omega
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.StateWalk

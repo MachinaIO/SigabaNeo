@@ -1,4 +1,5 @@
 import PE.RingBTVW.LayerRowBounds
+import PE.Utils.Game.CompiledOracle
 import PE.Utils.Game.HandlersPSize
 import SigabaNeoStd.Machines.Inline.InitPerQuery
 
@@ -9,35 +10,6 @@ open Cslib Cslib.Probability
 set_option maxRecDepth 14000
 set_option maxHeartbeats 2000000
 set_option backward.isDefEq.respectTransparency false
-
-private theorem runRowOracle {U : PE.Universe} {σ : Type} {m : ℕ}
-    (sp : PE.Generic.Spec U σ) (A : Machine 3) (H : Fin 3 → Routine (m+3))
-    (w input : List Bool) (enc : List Bool × GState U σ → List Bool)
-    (inv : List Bool × GState U σ → Prop) (cap q₀ q₁ L : ℕ) (post : Machine)
-    (init : inv (w,{})) (encoding : enc (w,{}) = w)
-    (fits : ∀ s, inv s → (enc s).length ≤ cap)
-    (handled : HandlesP A H (oracleW sp (fun _ => sp.setup)) enc inv q₀ q₁ L)
-    (finish : ∀ (o : List Bool) s, o.length ≤ A.time → inv s → post.run (pairOut o (enc s)) =
-      PMF.pure (postG (obs (o,s.2)))) :
-    ((A.inlineOracleInit H input cap (q₀+q₁*3) L).andThenLin post).run w =
-      ((A.runWith (oracle sp) input {}).map obs).map (postG (U := U)) := by
-  let orc := oracleW sp (fun _ => sp.setup)
-  have simulated := Machine.run_inlineOracleInitP A H input orc enc inv cap q₀ q₁ L
-    handled fits (w,{}) init w encoding
-  rw [Machine.run_andThenLin,simulated,PMF.bind_map]
-  let prog := A.machine.runOracle A.time input
-  have lift := ProbOracleComp.runWith_map_state (oracle sp) orc (fun s => (w,s))
-    (fun q s => rfl) prog ({} : GState U σ)
-  change ((A.runWith (oracle sp) input {}).map (fun r => (r.1,(w,r.2)))) = A.runWith orc input (w,{}) at lift
-  rw [← lift,PMF.bind_map,PMF.map_comp,← PMF.bind_pure_comp]
-  apply PMF.bind_congr_on_support
-  intro r hr
-  have hr' : (r.1,(w,r.2)) ∈ (A.runWith orc input (w,{})).support := by
-    rw [← lift,PMF.mem_support_map_iff]
-    exact ⟨r,hr,rfl⟩
-  obtain ⟨length,h⟩ := A.runWith_support_inv orc inv
-    (fun o b s hb hs v hv => (handled.inv o b s hb hs v hv).1) input _ init _ hr'
-  exact finish _ _ length h
 
 variable (S t : ℕ) (hS : 0 < S) (j : Step)
 local notation "n" => (t+1)
@@ -85,7 +57,7 @@ theorem rowMachine_law (A : Machine 3) (z : sample) :
   rw [← sameBudget S t hS j ref z] at handled
   have init : I st := ⟨rfl,(rowWord_length S n j z).le,by simp [st,w,rowWord],Or.inl rfl⟩
   apply Eq.trans _ (selected_row_post S t hS A j z)
-  exact runRowOracle sp A hs w pw (cd).encState I E _ _ L _ init rfl
+  exact runCompiledOracle sp A hs w pw (cd).encState I E _ _ L _ init rfl
     (fun _ h => length_encState_le h) handled fun o state length inv =>
       selected_post_law S t hS j _ o state length ⟨⟨z,inv.1.symm⟩,inv.2⟩
 

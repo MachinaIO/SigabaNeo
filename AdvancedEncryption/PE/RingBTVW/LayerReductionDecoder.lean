@@ -1,3 +1,4 @@
+import PE.Utils.Game.CompiledOracle
 import PE.Utils.Game.LayerCodes
 import PE.RingBTVW.Prog.Post
 import PE.RingBTVW.LayerHybridChain
@@ -132,16 +133,6 @@ theorem row_post_run {S n : ℕ} (hS : 0 < S) {σ : Type} {width : ℕ} (enc : E
       PMF.pure (PE.Generic.postG (PE.Generic.obs (o,st.2))) :=
   PE.Generic.run_post (rowCodes hS enc) T E o st ho ok
 
-private theorem observation_accept {U : PE.Universe} (D : Machine)
-    (o : List Bool × Option U.Attr × Option U.Msg × Bool) :
-    D.guardK (PE.Generic.postG (U := U) o) [true] = PE.Generic.guardedOutput (U := U) D o true := by
-  cases h : o.2.2.2
-  · simp only [PE.Generic.postG,PE.Generic.guardedOutput,h,Bool.false_eq_true,ite_false,Machine.guardK_true]
-    rw [PMF.map_apply,tsum_eq_single [true]]
-    · simp
-    · intro w hw; simp [hw]
-  · simp [PE.Generic.postG,PE.Generic.guardedOutput,h]
-
 /-- The challenger law before the final distinguisher, for a pair of decoded rows. -/
 noncomputable def rowObservations {S : ℕ} (hS : 0 < S) (t : ℕ) (A : Machine 3)
     (j : Step) (v : Rows S (t+1) j × Rows S (t+1) j) :
@@ -169,7 +160,7 @@ theorem guarded_row_test {S : ℕ} (hS : 0 < S) (t : ℕ) (A : Machine 3) (D M :
       (rowObservations hS t A j v).bind (PE.Generic.guardedOutput (U := PE.BranchingProgram.Growing.univ S hS (t+1)) D) := by
     cases j <;> unfold wordTest <;> dsimp only <;> erw [wordDist_encode] <;> rfl
   rw [Machine.run_andThenGuard,law,PMF.bind_map,exp,PMF.bind_apply,PMF.bind_apply]
-  exact tsum_congr fun o => congrArg (_ * ·) (observation_accept (U := PE.BranchingProgram.Growing.univ S hS (t+1)) D o)
+  exact tsum_congr fun o => congrArg (_ * ·) (PE.Generic.guardedObservation_accept (U := PE.BranchingProgram.Growing.univ S hS (t+1)) D o)
 
 /-- Compose the registered input parser with a test on the two decoded rows. -/
 noncomputable def rowReduction (S n : ℕ) (j : Step) (test : Machine) : Machine :=

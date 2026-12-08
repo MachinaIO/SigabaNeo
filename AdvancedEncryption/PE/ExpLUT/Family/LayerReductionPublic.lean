@@ -194,4 +194,59 @@ theorem publicKey_law (S t : ℕ) (hS : 0 < S) (s : Raw (dimensions (address S) 
   intro D
   rw [Tape.Prog.law_eq_run_of_coinFree _ (publicKey_cert D (t+1) S).2,publicKey_run]
 
+/-- Each serialized ring word contributes one copy of its producer and one
+fixed-width append routine to the handler's transition table. -/
+theorem appendResults_size {ι : Type} (width : ℕ) (p : ι → Tape.Prog 355)
+    (B : ℕ) (sz : ∀ i, (p i).size ≤ B) (js : List ι) :
+    (appendResults width p js).size ≤ 60 + js.length*(B + 60*(2*width+1)) := by
+  induction js with
+  | nil => simp only [List.length_nil,Nat.zero_mul,Nat.add_zero]; exact (by decide : 36 ≤ 60)
+  | cons j js ih =>
+    let a := Tape.Prog.appendP (Fin.castAdd 355 (1 : Fin 3)) (Fin.natAdd 3 outputPort) width
+    have h := Tape.Prog.size_le_pcount a (Tape.Prog.loopFree_appendP ..)
+    simp only [a,Tape.Prog.pcount_appendP] at h
+    simp only [appendResults,Tape.Prog.size_seq,second,Tape.Prog.size_map,List.length_cons,Nat.succ_mul js.length]
+    have := sz j
+    omega
+
+/-- The store may grow by at most G bits per emitted word. Reserving the space for
+all words up front lets every producer use the same per-word time bound T. -/
+theorem appendResults_clock {ι : Type} (width : ℕ) (p : ι → Tape.Prog 355)
+    (limit G T : ℕ) (step : ∀ j M, M+G ≤ limit →
+      Tape.Prog.UBP ((second 3 (p j)).seq (Tape.Prog.appendP (Fin.castAdd 355 (1 : Fin 3))
+        (Fin.natAdd 3 outputPort) width)) M T (M+G)) (js : List ι) :
+    ∀ M, M+js.length*G ≤ limit → Tape.Prog.UBP (appendResults width p js) M
+      (js.length*T + (2*limit+5)) (M+js.length*G) := by
+  induction js with
+  | nil =>
+    intro M room
+    simp only [List.length_nil,Nat.zero_mul,Nat.zero_add,Nat.add_zero] at room ⊢
+    exact (Tape.Prog.ubp_prim0 (.copy 0 0) rfl M).mono (by omega) le_rfl
+  | cons j js ih =>
+    intro M room
+    simp only [List.length_cons,Nat.succ_mul] at room ⊢
+    have next := step j M (by omega)
+    have tail := ih (M+G) (by omega)
+    intro l fit
+    obtain ⟨time,len⟩ := next l fit
+    obtain ⟨rest,out⟩ := tail _ len
+    change _ + _ ≤ _ at time
+    constructor
+    · change _ + (_ + _) ≤ _
+      rw [←Nat.add_assoc]
+      exact (Nat.add_le_add time rest).trans_eq (by omega)
+    · intro k
+      exact (out k).trans (by omega)
+
+/-- Initialization and scratch cleanup are shared by all serialized words. -/
+def serializerOverhead : ℕ :=
+  (serializeWords 0 (fun _ : Unit => Tape.Prog.clr 0) []).size + 60
+
+theorem serializeWords_size {ι : Type} (width : ℕ) (p : ι → Tape.Prog 355)
+    (B : ℕ) (sz : ∀ i, (p i).size ≤ B) (js : List ι) :
+    (serializeWords width p js).size ≤ serializerOverhead + js.length*(B + 60*(2*width+1)) := by
+  have bound := appendResults_size width p B sz js
+  simp only [serializerOverhead,serializeWords,Tape.Prog.size_seq]
+  omega
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

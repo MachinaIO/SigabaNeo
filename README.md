@@ -147,8 +147,10 @@ For ExpLUT, **the complete harness cost is Θ(n²⁷)**. For every fixed positiv
 n²⁷ ≤ cost(n) ≤ C·n²⁷ for every positive n. The n KeyGen clocks alone attain the lower
 bound. Matrix evaluation, candidate correction and acceptance each fit O(n²⁶) per call.
 The n Enc and n Dec calls also each contribute Θ(n²⁷), counting their descriptions once.
-`implementation_cost_tight` certifies degree 27 in the harness. ExpLUT's attribute-hiding
-proof still requires a costed adaptive test on circular Ring-LWE instances.
+`implementation_cost_tight` certifies degree 27 in the harness. The compiled adaptive
+circular Ring-LWE test reproduces the reduction game's acceptance probability on every
+instance. For the final ExpLUT spec, it remains to bound the handler state counts and
+per-query clock polynomially in n.
 Both implementations satisfy harness correctness for every authorized predicate. For RingBTVW,
 the gain inequality reduces attribute hiding to three explicit tests on encoded Ring-LWE instances.
 Their compiled input decoders have cost O(n³⁴). The RingBTVW key handler computes the

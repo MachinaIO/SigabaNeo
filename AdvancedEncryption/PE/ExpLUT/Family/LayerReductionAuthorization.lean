@@ -71,4 +71,36 @@ theorem law (S t : ℕ) (hS : 0 < S) (i : CInst (dimensions (address S) (t+1)))
   · have hj : j.val ≠ 0 := fun e => h (Fin.ext e)
     simp [io2,h,hj]
 
+theorem program_free {S : ℕ} (hS : 0 < S) (t : ℕ) : (program hS t).LoopFree := by
+  have check : (inspect hS t).LoopFree :=
+    ⟨trivial,mapStraight _ _ ⟨trivial,(TableFormat.check_properties hS t).2.2⟩⟩
+  have run : (eval S t).LoopFree := ⟨trivial,trivial,StateWalk.authorized_free S t⟩
+  exact ⟨check,⟨loopFree_putW ..,mapStraight _ _ run⟩,setTapes_loopFree ..⟩
+
+theorem program_count {S : ℕ} (hS : 0 < S) : PolyCost (fun t => (program hS t).pcount) 1 := by
+  refine ⟨(program hS 1).pcount,fun t => ?_⟩
+  simp only [program,inspect,eval,first,second,mapCount,pcount,TableFormat.check_count hS t,
+    TableFormat.check_count hS 1,StateWalk.authorized_count S t,StateWalk.authorized_count S 1,
+    pow_one,Nat.one_mul]
+  simp only [Nat.mul_add,Nat.add_mul,Nat.mul_one,Nat.one_mul]
+  ring_nf
+  omega
+
+theorem resources {S : ℕ} (hS : 0 < S) :
+    PolyCost (fun t => (program hS t).size) 1 ∧
+    PolyCost (fun t => (program hS t).timeBoundT (io2 (R := 3)
+      (t*2^address S*address S+2^address S) (8*(t+1)) 0)) 2 := by
+  have count := program_count hS
+  refine ⟨polySize_of_pcount _ (program_free hS) count,?_⟩
+  let K t := t*2^address S*address S+2^address S
+  have tab : PolyCost K 1 := ((PolyCost.index.mul (PolyCost.const _)).mul (PolyCost.const _)).add (PolyCost.const _)
+  let attr := (PolyCost.const 8).mul PolyCost.index.succIndex
+  apply (count.mul (((PolyCost.const 2).mul ((tab.add attr).add count)).add (PolyCost.const 5))).mono
+  intro t
+  apply timeBoundT_le_pcount _ (program_free hS t)
+  intro j
+  change io2 (R := 3) (K t) (8*(t+1)) 0 j ≤ K t + 8*(t+1)
+  simp only [io2]
+  split_ifs <;> first | exact Nat.le_add_right .. | exact Nat.le_add_left ..
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.Authorization
