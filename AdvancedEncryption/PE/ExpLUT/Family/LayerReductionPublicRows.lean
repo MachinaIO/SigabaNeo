@@ -116,5 +116,20 @@ theorem program_size (w : ℕ) (row : Fin 2) (c : Col D.K) (p : PublicEntry D n)
     unfold matrixSize
     omega
 
+theorem program_loops (w : ℕ) (r : Fin 2) (c : Col D.K) (p : PublicEntry D n) :
+    (p.program w r c).BoundedLoops matrixDepth := by
+  cases p with
+  | gadget _ => exact helperEntry_loops ..
+  | auto _ _ => exact autoEntry_loops ..
+  | input _ _ => exact inputEntry_loops ..
+  | initial => exact .map _ _ (.weaken _ (initialEntry_loops ..) row_le_matrixDepth)
+  | helper k => exact .map _ _ (.map _ _ (.straight
+      (field_resources (publicHEntry D n ((helperMap D).fwd k) r c) (zeroState D n)).1))
+  | cipher i =>
+    unfold program
+    split_ifs
+    · exact .map _ _ (.weaken _ (attributeEntry_loops ..) row_le_matrixDepth)
+    · exact .map _ _ (.weaken _ (bottomEntry_loops ..) row_le_matrixDepth)
+
 end PublicEntry
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

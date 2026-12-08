@@ -124,9 +124,7 @@ theorem handler_law (S t : ℕ) (hS : 0 < S) (s : Raw (dimensions (address S) (t
 packet generation, evaluation and malformed queries, has polynomially many states. -/
 theorem handler_size {S : ℕ} (hS : 0 < S) :
     ∃ d, PolyCost (fun t => (handler hS t).size) d := by
-  obtain ⟨_,_,entries,part⟩ := PacketStream.emit_sizes S (matrixSize_degree S).succIndex
-    (fun _ p row c => p.program_size S row c)
-  obtain ⟨_,material⟩ := KeyMaterial.program_size S (publicProgram_degree S).succIndex entries part
+  obtain ⟨_,material⟩ := KeyMaterial.size_degree S
   obtain ⟨_,valid⟩ := ValidKey.program_size S material
   have checked : PolyCost (fun t => (check hS t).size) 1 := by
     apply Tape.Prog.polySize_of_pcount
@@ -142,5 +140,21 @@ theorem handler_size {S : ℕ} (hS : 0 < S) :
   refine ⟨_,total.mono fun t => ?_⟩
   simp only [handler,program,XProg.size_seq,XProg.size_ifBlank,XProg.size_frame,XProg.size_prog]
   exact le_rfl
+
+private theorem send_width_le (y : Fin 472 → ℕ) : send.lenBoundT y 0 ≤ send.timeBoundT y := by
+  simp only [send,Tape.Prog.lenBoundT,Tape.Prog.timeBoundT,Tape.Prog.cp,setTapes_lengths,
+    Prim.lenT,Function.update_self,List.mem_filter,ne_eq,not_true_eq_false,decide_false,
+    Bool.false_eq_true,and_false,ite_false]
+  have := le_supB y resultPort
+  omega
+
+private theorem send_clock (p q : XProg 472) (l : Fin 472 → ℕ) :
+    (p.seq (q.seq (.prog send))).lenBoundT l 0 ≤ (p.seq (q.seq (.prog send))).timeBoundT l := by
+  exact (send_width_le (q.lenBoundT (p.lenBoundT l))).trans ((Nat.le_add_left _ _).trans (Nat.le_add_left _ _))
+
+/-- The final copy of the response charges at least its width. -/
+theorem answer_le_clock {S : ℕ} (hS : 0 < S) (t : ℕ) (l : Fin 472 → ℕ) :
+    (handler hS t).lenBoundT l 0 ≤ (handler hS t).timeBoundT l :=
+  send_clock (.prog receive) (program hS t) l
 
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.KeyOracle

@@ -1,5 +1,6 @@
 import PE.ExpLUT.Family.LayerReductionKeyMaterial
 import PE.ExpLUT.Family.LayerReductionKeySize
+import PE.ExpLUT.Family.LayerReductionStagingClock
 
 namespace AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.ValidKey
 open SigabaNeo SigabaNeo.Encode SigabaNeo.Tape SigabaNeo.Tape.MVM PE.TapeBanks
@@ -193,5 +194,51 @@ theorem program_size (S : ℕ) {a : ℕ}
   refine ⟨_,total.mono fun t => ?_⟩
   simp only [program,XProg.size_seq,XProg.size_prog,XProg.size_frame,first,Tape.Prog.size_map,Tape.Prog.size_prependN]
   exact le_rfl
+
+private abbrev unitPort := right (rowBank (tR rBit1))
+
+private theorem install_unit (D : Dims) (b : ℕ) (l : Fin 470 → ℕ) :
+    (install D b).lenBoundT l unitPort = 1 := by
+  let p := setTapes (installed D b (rowTemplates D b) [] []) (List.finRange 107)
+  have keep (src dst) (ne : unitPort ≠ Fin.natAdd 363 dst) (v : Fin 470 → ℕ) :
+      (load src dst).lenBoundT v unitPort = v unitPort := by
+    simp only [load,Tape.Prog.cp,Tape.Prog.lenBoundT,Prim.lenT,Function.update_of_ne ne]
+  simp only [install,Tape.Prog.lenBoundT,keep _ _ (by decide : unitPort ≠ Fin.natAdd 363 (rowBank (tR 2))),
+    keep _ _ (by decide : unitPort ≠ Fin.natAdd 363 (rowBank (tR rCs))),
+    keep _ _ (by decide : unitPort ≠ Fin.natAdd 363 (106 : Fin 107)),
+    keep _ _ (by decide : unitPort ≠ Fin.natAdd 363 (105 : Fin 107))]
+  change (p.map right).lenBoundT l (right (rowBank (tR rBit1))) = 1
+  rw [Tape.Prog.lenBoundT_map_apply]
+  dsimp only [p]
+  rw [setTapes_lengths]
+  simp only [List.mem_finRange,ite_true]
+  rfl
+
+noncomputable abbrev stageInput (S t : ℕ) (l : Fin 470 → ℕ) :=
+  let D := dimensions (address S) (t+1)
+  let m := first 107 (KeyMaterial.program D S t)
+  fun j : Fin 105 => (install D (address S)).lenBoundT (m.lenBoundT l) (right (rowBank j))
+
+/-- The concrete packet preparation and register installation supply the
+one-bit literal used when the staging VM generates its counted loops. -/
+theorem staging_clock (S : ℕ) (l : ℕ → Fin 470 → ℕ) {e : ℕ} (input : PolyCost (fun t => supB (l t)) e) :
+    let p t := compile (stageRows (dimensions (address S) (t+1)) (address S))
+    let v t := stageInput S t (l t)
+    ∃ d a, PolyCost (fun t => (p t).timeBoundT (v t)) d ∧
+      PolyCost (fun t => supB ((p t).lenBoundT (v t))) a := by
+  let D t := dimensions (address S) (t+1)
+  let material t := first 107 (KeyMaterial.program (D t) S t)
+  let init t := install (D t) (address S)
+  obtain ⟨degree,sz⟩ := KeyMaterial.size_degree S
+  have mapped : PolyCost (fun t => (material t).size) degree := by simp only [material,first,Tape.Prog.size_map]; exact sz
+  have mat := Tape.Prog.BoundedLoops.family material
+    (fun t => .map _ _ (KeyMaterial.program_loops ..)) mapped l input
+  let blank : ℕ → Fin 470 → ℕ := fun _ _ => 0
+  have ins : PolyCost (fun t => (init t).size) 10 :=
+    ((install_resources (address S) blank (PolyCost.const _)).1).succIndex
+  have m := Tape.Prog.BoundedLoops.family init (d := 0) (fun t => .straight (install_count (D t)).1) ins _
+    mat.2
+  exact stageRows_resources S _ (m.2.mono fun t => Finset.sup_le fun j _ => le_supB ((init t).lenBoundT ((material t).lenBoundT (l t))) (right (rowBank j)))
+    (fun t => (install_unit (D t) (address S) ((material t).lenBoundT (l t))).le)
 
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.ValidKey

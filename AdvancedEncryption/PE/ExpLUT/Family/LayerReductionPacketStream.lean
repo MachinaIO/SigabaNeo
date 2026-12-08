@@ -248,5 +248,17 @@ theorem packets_run (S t : ℕ) (hS : 0 < S) (F : Growing.Program S (t+1))
   simp only [List.flatMap_assoc,List.flatMap_map,PacketPart.layout_words]
   rfl
 
+theorem packets_loops (D : Dims) (S t : ℕ) : (packets D S t).BoundedLoops matrixDepth := by
+  have part (r) (p : PacketPart D (t+1)) : (emit D S t r p).BoundedLoops matrixDepth := by
+    cases p with
+    | binary p => exact .straight (binary_resources D S t r p).1
+    | power i b => exact .straight (power_resources D S t r i b).1
+    | matrix p row c => exact .map _ _ (appendResults_loops _ _ (fun e => e.program_loops S row c) _)
+  have go (xs) : (build D S t xs).BoundedLoops matrixDepth := by
+    induction xs with
+    | nil => trivial
+    | cons rp xs ih => exact ⟨part rp.1 rp.2,ih⟩
+  exact go _
+
 end PacketStream
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

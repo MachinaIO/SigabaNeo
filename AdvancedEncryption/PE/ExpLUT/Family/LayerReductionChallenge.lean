@@ -167,4 +167,13 @@ theorem challengeProgram_size (D : Dims) (n w : ℕ) (μ : Bool) :
     unfold cipherEntrySize matrixSize
     omega
 
+theorem challengeProgram_loops (D : Dims) (n w : ℕ) (μ : Bool) :
+    (challengeProgram D n w μ).BoundedLoops cipherDepth := by
+  apply serializeWords_loops
+  intro slot
+  cases slot with
+  | b _ | h _ | cm => exact .map _ _ (.weaken _ (coreEntry_loops ..) row_le_cipherDepth)
+  | cin _ | caut _ | c0 _ => exact cipherHashEntry_loops ..
+  | bottom _ => exact .map _ _ (.weaken _ (bottomEntry_loops ..) row_le_cipherDepth)
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

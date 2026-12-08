@@ -383,4 +383,47 @@ theorem matrixSize_degree (S : ℕ) : PolyCost (fun n => matrixSize (dimensions 
   unfold matrixSize combineOverhead operandWidth
   exact ((((overhead.add (attributeSize_degree S)).add ((C 2).mul (rowSize_degree S))).add scan).add (C codeSize)).add (C 60)
 
+theorem combine_loops (D : Dims) (l r : Tape.Prog 250) (initial : St) (op : Code) (d : ℕ)
+    (hl : l.BoundedLoops d) (hr : r.BoundedLoops d) (hop : (MVM.compile op).flat.BoundedLoops d) :
+    (combine D l r initial op).BoundedLoops d :=
+  ⟨.map _ _ (.straight (setTapes_loopFree ..)),.map _ _ hl,trivial,trivial,.map _ _ hr,trivial,
+    .map _ _ hop,trivial,.map _ _ (.straight (setTapes_loopFree ..))⟩
+
+/-- The opcodes for digits and automorphisms are independent of the ring dimensions. -/
+def matrixDepth := rowDepth + (MVM.compile digitCode).flat.tbD +
+  (MVM.compile (helperCode true)).flat.tbD + (MVM.compile (helperCode false)).flat.tbD +
+  (MVM.compile (autoCode true)).flat.tbD + (MVM.compile (autoCode false)).flat.tbD
+
+theorem row_le_matrixDepth : rowDepth ≤ matrixDepth := by unfold matrixDepth; omega
+
+private theorem read_loops (D : Dims) (n : ℕ) {f : Raw D n → Rg D}
+    (p : Field (wordEnc D n) (rEnc D) f) :
+    (first 247 (Field.append p.offset (D.N*D.K))).BoundedLoops matrixDepth :=
+  .map _ _ (.straight (field_resources p (zeroState D n)).1)
+
+theorem inputEntry_loops (D : Dims) (n w : ℕ) (j : Fin n) (digit : Dig D.K) (r : Fin 2) (c : Col D.K) :
+    (inputEntry D n w j digit r c).BoundedLoops matrixDepth := by
+  apply combine_loops
+  · split_ifs
+    · exact .weaken _ (attributeEntry_loops ..) row_le_matrixDepth
+    · exact .weaken _ (bottomEntry_loops ..) row_le_matrixDepth
+  · exact .weaken _ (hashSource_loops ..) row_le_matrixDepth
+  · exact .of_noGrow _ (by decide +kernel) (by unfold matrixDepth; omega)
+
+theorem autoEntry_loops (D : Dims) (n : ℕ) (k : Fin D.b) (digit : Dig D.K) (r : Fin 2) (c : Col D.K) :
+    (autoEntry D n k digit r c).BoundedLoops matrixDepth := by
+  apply combine_loops
+  · exact read_loops ..
+  · exact .weaken _ (hashSource_loops ..) row_le_matrixDepth
+  · suffices ∀ b, (MVM.compile (autoCode b)).flat.BoundedLoops matrixDepth from this _
+    intro b; cases b <;> exact .of_noGrow _ (by decide +kernel) (by unfold matrixDepth; omega)
+
+theorem helperEntry_loops (D : Dims) (n : ℕ) (k : Fin D.b) (r : Fin 2) (c : Col D.K) :
+    (helperEntry D n k r c).BoundedLoops matrixDepth := by
+  apply combine_loops
+  · exact read_loops ..
+  · trivial
+  · suffices ∀ b, (MVM.compile (helperCode b)).flat.BoundedLoops matrixDepth from this _
+    intro b; cases b <;> exact .of_noGrow _ (by decide +kernel) (by unfold matrixDepth; omega)
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

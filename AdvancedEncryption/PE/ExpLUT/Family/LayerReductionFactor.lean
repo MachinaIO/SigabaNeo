@@ -38,13 +38,17 @@ theorem challengeWords_degree (h : 0 < S) :
   exact (Nat.le_mul_of_pos_right _ width).trans
     ((challengeWords_bits D (t+1)).le.trans (Nat.le_add_left ..))
 
+private noncomputable abbrev parts := boundedComponents S t hS ref
+private noncomputable abbrev limits := componentBounds S t hS ref
+private noncomputable abbrev reference := ref
+
 attribute [local irreducible] PolyCost
-set_option maxHeartbeats 1600000 in
-set_option maxRecDepth 14000 in
 set_option backward.isDefEq.respectTransparency false in
-/-- All three compiled adaptive oracle handlers have polynomial state counts,
-uniformly over the operation selected by the adversary. -/
-theorem handler_states : ∃ d, ∀ o, PolyCost (fun t => (handlers S t hS o).states) d := by
+set_option maxHeartbeats 1200000 in
+set_option maxRecDepth 12000 in
+private theorem publicChallenge_sizes :
+    PolyCost (fun t => (parts S t hS).pubP.size) 22 ∧
+    PolyCost (fun t => (parts S t hS).chalP.size) 26 := by
   let k := PolyCost.const
   let b := address S
   let D t := dimensions b (t+1)
@@ -58,6 +62,17 @@ theorem handler_states : ∃ d, ∀ o, PolyCost (fun t => (handlers S t hS o).st
   let clr := (Tape.Prog.clr (1 : Fin 358)).size
   let chalPort := ((((k clr).add (chal true)).add ((k clr).add (chal false))).add (k 1)).add (k clear)
   let pub := (publicProgram_degree S).succIndex.add (k clear)
+  exact ⟨pub,chalPort⟩
+
+set_option maxHeartbeats 1600000 in
+set_option maxRecDepth 14000 in
+set_option backward.isDefEq.respectTransparency false in
+/-- All three compiled adaptive oracle handlers have polynomial state counts,
+uniformly over the operation selected by the adversary. -/
+theorem handler_states : ∃ d, ∀ o, PolyCost (fun t => (handlers S t hS o).states) d := by
+  let k := PolyCost.const
+  let b := address S
+  obtain ⟨pub,chalPort⟩ := publicChallenge_sizes S hS
   obtain ⟨_,key⟩ := KeyOracle.handler_size hS
   let setup := setupHandler_size_degree S (by decide : 38 ≤ 470)
   let auth := (Authorization.resources hS).1
@@ -68,6 +83,59 @@ theorem handler_states : ∃ d, ∀ o, PolyCost (fun t => (handlers S t hS o).st
   refine ⟨_,fun o => total.mono fun t => ?_⟩
   rw [handlers,states_handlersP]
   exact size_handlerProgP_le ..
+
+noncomputable abbrev keyInput := io2 (R := 470) (sigBound cd W) K 0
+
+private theorem inputSize {R a b : ℕ} {f g : ℕ → ℕ} (hf : PolyCost f a) (hg : PolyCost g b) :
+    PolyCost (fun t => supB (io2 (R := R) (f t) (g t) 0)) (max a b) :=
+  (hf.add hg).mono fun t => Finset.sup_le fun i _ => by simp only [io2]; split_ifs <;> omega
+
+set_option maxHeartbeats 2000000 in
+set_option maxRecDepth 14000 in
+set_option backward.isDefEq.respectTransparency false in
+/-- The public and challenge serializers and all query glue have polynomial clocks.
+Only the key handler's own clock and answer width are required here. -/
+theorem queryBudget_of_key {a b : ℕ}
+    (key : PolyCost (fun t => (KeyOracle.handler hS t).timeBoundT (keyInput S t hS)) a)
+    (ans : PolyCost (fun t => (KeyOracle.handler hS t).lenBoundT (keyInput S t hS) 0) b) :
+    ∃ e, PolyCost (fun t => queryBudget S t hS) e := by
+  let k := PolyCost.const
+  let cs := fun t => parts S t hS
+  let cb := fun t => limits S t hS
+  let sig t := sigBound (layerCodes (n := t+1) hS (wordEnc (dimensions (address S) (t+1)) (t+1)))
+    (decodedWidth (dimensions (address S) (t+1)))
+  let state := (handler_input_degree S).succIndex
+  let secret := (k 8).mul ((((workspace_degree S).add (handler_input_degree S)).add (k 1)).succIndex)
+  let attr := (k 8).mul PolyCost.index.succIndex
+  let cut := ((PolyCost.index.mul (k (2^address S))).mul (k (address S))).add (k (2^address S))
+  have sigDeg : PolyCost sig 11 := state.mono fun _ => Nat.sub_le ..
+  obtain ⟨pubSz,chalSz⟩ := publicChallenge_sizes S hS
+  have pub := XProg.boundedLoop_resources _ (fun t => publicHandler_loops S t hS (reference S t)) pubSz _
+    (inputSize (R := 470) secret (k 0))
+  have chal := XProg.boundedLoop_resources _ (fun t => challengeHandler_loops S t hS (reference S t)) chalSz _
+    (inputSize (R := 470) sigDeg (k 1))
+  have pubWidth : PolyCost (fun t => (cb t).Lp) 22 := pub.2.mono fun t =>
+    (component_output _).le.trans (le_supB _ 0)
+  have chalWidth : PolyCost (fun t => (cb t).Lc) 26 := chal.2.mono fun t =>
+    (component_output _).le.trans (le_supB _ 0)
+  have authWidth : PolyCost (fun t => (cb t).La) 1 := by
+    apply ((cut.add attr).add (Authorization.program_count hS)).mono
+    intro t
+    let v := io2 (R := 3) (queryWidth S t) (8*(t+1)) 0
+    have fit (i : Fin 5) : v i ≤ queryWidth S t + 8*(t+1) := by simp only [v,io2]; split_ifs <;> omega
+    exact Tape.Prog.lenBoundT_le_pcount _ (Authorization.program_free hS t) v fit 0
+  have authTime : PolyCost (fun t => (cs t).authP.timeBoundT
+      (io2 (queryWidth S t) (8*(t+1)) 0)) 2 := by
+    apply ((Authorization.resources hS).2).mono
+    intro t
+    change (RingBTVW.Prog.liftP _ _).timeBoundT (io2 _ _ 0) ≤ _
+    rw [RingBTVW.Prog.timeBoundT_liftP]
+    exact le_rfl
+  let ng := ((((((k 10).mul attr).add (k (11*1))).add (k 40)).add ((k 6).mul cut)).add (k 0)).add (k 20)
+  let mg := ((((((((((k 0).add state).add secret).add pubWidth).add ans).add authWidth).add chalWidth).add attr).add (k 1)).add cut).add (k 2)
+  let pieces := (((((setupHandler_clock_degree S (by decide : 38 ≤ 470)).add pub.1).add key).add authTime).add chal.1)
+  let base := ((ng.mul (((k 2).mul (mg.add ng)).add (k 5))).add pieces).add (k 20)
+  exact ⟨_,base.add (((k 2).mul ng).mul (k 3))⟩
 
 set_option maxHeartbeats 1200000 in
 /-- With polynomial state counts and a polynomial query clock, the full registry

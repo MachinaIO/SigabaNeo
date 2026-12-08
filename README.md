@@ -149,8 +149,9 @@ bound. Matrix evaluation, candidate correction and acceptance each fit O(n²⁶)
 The n Enc and n Dec calls also each contribute Θ(n²⁷), counting their descriptions once.
 `implementation_cost_tight` certifies degree 27 in the harness. The compiled adaptive
 circular Ring-LWE test reproduces the reduction game's acceptance probability on every
-instance. For the final ExpLUT spec, it remains to bound the handler state counts and
-per-query clock polynomially in n.
+instance. All three adaptive handlers have polynomial state counts.
+`spec_of_key_clock` reduces the final ExpLUT spec to a polynomial bound on the
+clock of the simulated key handler on its specified input widths. This bound remains open.
 Both implementations satisfy harness correctness for every authorized predicate. For RingBTVW,
 the gain inequality reduces attribute hiding to three explicit tests on encoded Ring-LWE instances.
 Their compiled input decoders have cost O(n³⁴). The RingBTVW key handler computes the

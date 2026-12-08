@@ -145,4 +145,27 @@ theorem cipherEntrySize_degree (S : ℕ) : PolyCost (fun n => cipherEntrySize (d
   unfold cipherEntrySize
   exact ((((matrixSize_degree S).add ((PolyCost.const 3).mul (rowSize_degree S))).add (PolyCost.const _))).add (PolyCost.const _)
 
+def cipherDepth := matrixDepth + (MVM.compile (hashCode none)).flat.tbD +
+  (MVM.compile (hashCode (some 0))).flat.tbD
+
+theorem row_le_cipherDepth : rowDepth ≤ cipherDepth :=
+  row_le_matrixDepth.trans (by unfold cipherDepth; omega)
+
+theorem coreEntry_loops (D : Dims) (n : ℕ) {f : Raw D n → Rg D} (c : Coord D)
+    (a : Field (wordEnc D n) (rEnc D) f) (g : Rg D) : (coreEntry D n c a g).BoundedLoops rowDepth :=
+  ⟨.map _ _ (.straight (field_resources (instanceRing D n true c) (zeroState D n)).1),
+    (fieldArithmetic_loops ..).1,addConstant_loops ..⟩
+
+theorem cipherHashEntry_loops (D : Dims) (n : ℕ) (k : Option ℕ) (i : PrI (setting D) (Fin n))
+    {f : Raw D n → Rg D} (err : Field (wordEnc D n) (rEnc D) f) :
+    (cipherHashEntry D n k i err).BoundedLoops cipherDepth := by
+  refine ⟨combine_loops _ _ _ _ _ _ (.weaken _ (hashSource_loops ..) row_le_cipherDepth)
+    (.weaken _ (hashSource_loops ..) row_le_cipherDepth) ?_,
+    .map _ _ (.weaken _ (fieldArithmetic_loops D n err).1 row_le_cipherDepth)⟩
+  cases k with
+  | none => exact .of_noGrow _ (by decide +kernel) (by unfold cipherDepth; omega)
+  | some j =>
+    change (MVM.compile (hashCode (some 0))).flat.BoundedLoops cipherDepth
+    exact .of_noGrow _ (by decide +kernel) (by unfold cipherDepth; omega)
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

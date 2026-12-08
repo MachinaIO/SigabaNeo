@@ -403,5 +403,15 @@ theorem spec_of_query_clock (S : ℕ) (hS : 0 < S) {b : ℕ}
   obtain ⟨_,states⟩ := ReductionSetup.handler_states S hS
   exact spec_of_handler_bounds S hS states clock
 
+/-- Every other component of the registry test has a certified polynomial clock. -/
+theorem spec_of_key_clock (S : ℕ) (hS : 0 < S) {b : ℕ}
+    (clock : PolyCost (fun t => (ReductionSetup.KeyOracle.handler hS t).timeBoundT
+      (ReductionSetup.keyInput S t hS)) b) :
+    Spec (Growing.primitive S hS) registry (submission S hS) := by
+  obtain ⟨_,budget⟩ := ReductionSetup.queryBudget_of_key S hS clock
+    (clock.mono fun t => ReductionSetup.KeyOracle.answer_le_clock hS t _)
+  exact spec_of_query_clock S hS budget
+
+
 
 end AdvancedEncryption.ExpLUT.LayerFamily

@@ -96,4 +96,17 @@ noncomputable def componentBounds (i : CInst dims) :
     exact auth_width S t hS auth
   · exact finish_width cs.chalP chal
 
+theorem publicHandler_loops (i : CInst dims) : (boundedComponents S t hS i).pubP.flat.BoundedLoops matrixDepth :=
+  ⟨.map _ _ (publicProgram_loops ..),.straight (setTapes_loopFree ..)⟩
+
+theorem challengeHandler_loops (i : CInst dims) : (boundedComponents S t hS i).chalP.flat.BoundedLoops cipherDepth := by
+  refine ⟨.map _ _ ?_,.straight (setTapes_loopFree ..)⟩
+  exact ⟨⟨trivial,challengeProgram_loops ..⟩,trivial,challengeProgram_loops ..⟩
+
+theorem component_output {p : XProg 472} (l : Fin 472 → ℕ) :
+    p.lenBoundT l 0 = (finish p).lenBoundT l 0 := by
+  change _ = clearWork.lenBoundT _ 0
+  rw [clearWork,setTapes_lengths]
+  simp
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

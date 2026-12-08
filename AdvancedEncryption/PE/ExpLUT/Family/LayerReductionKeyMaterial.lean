@@ -107,4 +107,24 @@ theorem program_size (S : ℕ) {a e : ℕ} {bound : ℕ → ℕ}
   let total := prep.add (stream.add ((k finish.size).add pub))
   exact ⟨_,total.mono fun t => by simp only [program,first,Tape.Prog.size_map,Tape.Prog.size_seq]; exact le_rfl⟩
 
+theorem size_degree (S : ℕ) : ∃ d, PolyCost (fun t => (program (dimensions (address S) (t+1)) S t).size) d := by
+  obtain ⟨_,_,sz,part⟩ := PacketStream.emit_sizes S (matrixSize_degree S).succIndex
+    (fun _ p row c => p.program_size S row c)
+  exact program_size S (publicProgram_degree S).succIndex sz part
+
+theorem program_loops (D : Dims) (S t : ℕ) : (program D S t).BoundedLoops matrixDepth := by
+  have start : (prepare (t+1)).BoundedLoops matrixDepth :=
+    ⟨trivial,.map _ _ (.straight ⟨Tape.Prog.loopFree_appendP ..,trivial⟩),trivial⟩
+  have reset : resetPublic.BoundedLoops matrixDepth := ⟨trivial,.map _ _ (.straight (setTapes_loopFree ..))⟩
+  exact ⟨start,PacketStream.packets_loops ..,⟨trivial,.map _ _ reset⟩,.map _ _ (publicProgram_loops ..)⟩
+
+/-- Cost to turn the retained raw sample and the current byte tables into the
+public key and the complete input stream for the 107-tape key evaluator. -/
+theorem resources (S : ℕ) (l : ℕ → Fin 363 → ℕ) {e : ℕ} (input : PolyCost (fun t => supB (l t)) e) :
+    let p t := program (dimensions (address S) (t+1)) S t
+    ∃ d a, PolyCost (fun t => (p t).timeBoundT (l t)) d ∧
+      PolyCost (fun t => supB ((p t).lenBoundT (l t))) a := by
+  obtain ⟨_,sz⟩ := size_degree S
+  exact ⟨_,_,Tape.Prog.BoundedLoops.family _ (fun _ => program_loops ..) sz l input⟩
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.KeyMaterial

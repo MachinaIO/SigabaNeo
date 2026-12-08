@@ -1,4 +1,5 @@
 import PE.ExpLUT.Family.LayerReductionSetupCost
+import SigabaNeoStd.Machines.Prog.BoundedLoops
 import PE.Utils.TapeBanks
 import SigabaNeoStd.Machines.Prog.Lookup
 
@@ -362,5 +363,12 @@ theorem publicProgram_size {k : ℕ} (mid : Tape.Prog (3+k)) (s : Raw D n) :
   simp only [publicProgram,assemble,first,Tape.Prog.size_seq,Tape.Prog.size_map,publicPrefix,publicSuffix,publicEnvelope]
   apply (Nat.add_le_add (Nat.add_le_add a b) (Nat.add_le_add_left (Nat.add_le_add c h) mid.size)).trans
   exact (show ∀ a b m c h : ℕ, a+b+(m+(c+h)) ≤ a+b+c+h+m from by intros; omega) _ _ _ _ _
+
+theorem publicEnvelope_loops {k d : ℕ} (mid : Tape.Prog (3+k)) (s : Raw D n) (hm : mid.BoundedLoops d) :
+    (publicProgram D n mid).BoundedLoops d := by
+  have a := (gather_resources D (fun i : bc D => publicBEntry D n i.1 i.2) Enum.list s).2.2.1
+  have b := (gather_resources D (fun i : hc D => publicHEntry D n i.1 i.2.1 i.2.2) Enum.list s).2.2.1
+  have c := (gather_resources D (publicDEntry D n) Enum.list s).2.2.1
+  exact ⟨.map _ _ (.straight ⟨a,b⟩),hm,.map _ _ (.straight ⟨c,trivial,trivial⟩)⟩
 
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

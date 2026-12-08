@@ -234,4 +234,22 @@ theorem attributeSize_degree (S : ℕ) : PolyCost (fun n => attributeSize (dimen
   exact ((PolyCost.const 60).mul (((PolyCost.const 2).mul (secret_width_upper S)).add (PolyCost.const 4))).add
     ((PolyCost.const 256).mul ((((PolyCost.const 3).mul (rowSize_degree S)).add (PolyCost.const _)).add (PolyCost.const 1)))
 
+private theorem selectByte_loops (emit : ℕ → Tape.Prog 250) {d : ℕ}
+    (h : ∀ j, (emit j).BoundedLoops d) (k acc : ℕ) : (selectByte emit k acc).BoundedLoops d := by
+  induction k generalizing acc with
+  | zero => exact h _
+  | succ _ ih => exact ⟨⟨trivial,ih _⟩,trivial,ih _⟩
+
+private theorem selectAttribute_loops (D : Dims) (n : ℕ) (j : Fin n) (emit : ℕ → Tape.Prog 250)
+    (h : ∀ a, (emit a).BoundedLoops rowDepth) : (selectAttribute D n j emit).BoundedLoops rowDepth :=
+  ⟨.map _ _ (.straight (field_resources (attributeField D n j) (zeroState D n)).1),selectByte_loops _ h _ _⟩
+
+theorem attributeEntry_loops (D : Dims) (n w : ℕ) (j : Fin n) (c : Col D.K) :
+    (attributeEntry D n w j c).BoundedLoops rowDepth :=
+  selectAttribute_loops _ _ _ _ (fun _ => ⟨hashSource_loops ..,addConstant_loops ..⟩)
+
+theorem bottomEntry_loops (D : Dims) (n w : ℕ) (j : Fin n) (c : Col D.K) :
+    (bottomEntry D n w j c).BoundedLoops rowDepth :=
+  selectAttribute_loops _ _ _ _ (fun _ => ⟨hashSource_loops ..,(fieldArithmetic_loops ..).2,addConstant_loops ..⟩)
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

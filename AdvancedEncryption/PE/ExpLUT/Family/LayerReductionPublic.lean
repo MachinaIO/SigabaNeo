@@ -304,4 +304,26 @@ theorem publicProgram_degree (S : ℕ) : PolyCost (fun n => (publicProgram (dime
   exact (ends.add mid).mono fun n => (publicProgram_size _ n _ (zeroState ..)).trans
     (Nat.add_le_add_left (publicMiddle_size _ n S) _)
 
+theorem appendResults_loops {ι : Type} (w : ℕ) {d : ℕ} (p : ι → Tape.Prog 355)
+    (h : ∀ i, (p i).BoundedLoops d) (xs : List ι) : (appendResults w p xs).BoundedLoops d := by
+  induction xs with
+  | nil => trivial
+  | cons i is ih => exact ⟨.map _ _ (h i),.straight (Tape.Prog.loopFree_appendP ..),ih⟩
+
+theorem serializeWords_loops {ι : Type} (w : ℕ) {d : ℕ} (p : ι → Tape.Prog 355)
+    (h : ∀ i, (p i).BoundedLoops d) (xs : List ι) : (serializeWords w p xs).BoundedLoops d :=
+  ⟨trivial,appendResults_loops _ _ h _,.map _ _ (.straight (setTapes_loopFree ..)),.map _ _ (.straight ⟨trivial,trivial⟩)⟩
+
+theorem initialEntry_loops (D : Dims) (n : ℕ) (r : Fin 2) (c : Col D.K) :
+    (initialEntry D n r c).BoundedLoops rowDepth := ⟨hashSource_loops ..,addConstant_loops ..⟩
+
+theorem publicProgram_loops (D : Dims) (n w : ℕ) :
+    (publicProgram D n (publicMiddle D n w)).BoundedLoops matrixDepth := by
+  apply publicEnvelope_loops _ _ _ (zeroState ..)
+  refine ⟨trivial,⟨?_,?_,?_,?_⟩,.map _ _ (.straight (setTapes_loopFree ..))⟩
+  · exact appendResults_loops _ _ (fun _ => .map _ _ (.weaken _ (attributeEntry_loops ..) row_le_matrixDepth)) _
+  · exact appendResults_loops _ _ (fun _ => .map _ _ (.weaken _ (initialEntry_loops ..) row_le_matrixDepth)) _
+  · exact appendResults_loops _ _ (fun _ => inputEntry_loops ..) _
+  · exact appendResults_loops _ _ (fun _ => autoEntry_loops ..) _
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

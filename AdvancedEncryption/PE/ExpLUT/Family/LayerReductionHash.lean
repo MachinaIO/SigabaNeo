@@ -1,4 +1,4 @@
-import SigabaNeoStd.Machines.Prog.StraightSize
+import SigabaNeoStd.Machines.Prog.BoundedLoops
 import PE.ExpLUT.Family.LayerReductionFields
 import PE.ExpLUT.Prog.KeyPublicRow
 import SigabaNeoStd.Machines.Prog.Templates
@@ -515,5 +515,31 @@ theorem rowSize_degree (S : ℕ) : PolyCost (fun n => rowSize (dimensions (addre
   unfold rowSize
   exact (((PolyCost.const 120).mul (load_degree S)).add ((PolyCost.const 60).mul
     (((PolyCost.const 2).mul (secret_width_upper S)).add (PolyCost.const 4)))).add (PolyCost.const _)
+
+/-- Loop depth of the three fixed ring routines used by the public and challenge serializers. -/
+def rowDepth := (RingVM.compile canonicalHash).flat.tbD + (RingVM.compile addCanonical).flat.tbD +
+  (RingVM.compile subCanonical).flat.tbD
+
+private theorem rowVM_loops (c : RingVM.Code) (hc : (RingVM.compile c).flat.tbD ≤ rowDepth+1) :
+    (second 3 (RingVM.compile c).flat).BoundedLoops rowDepth :=
+  Tape.Prog.BoundedLoops.map _ _ (.of_noGrow _ (noGrow_flat_compile c) hc)
+
+theorem hashSource_loops (r : HashSource) (i : PrI (setting D) (Fin n)) :
+    (hashSource D n r i).BoundedLoops rowDepth :=
+  ⟨.straight (load_resources D n r i (zeroState D n)).1,
+    rowVM_loops _ (by unfold rowDepth; omega),.straight return_resources.1⟩
+
+private theorem install_loops (w : Store 247) :
+    (second 3 (install w)).BoundedLoops rowDepth := .map _ _ (.straight (setTapes_loopFree ..))
+
+theorem addConstant_loops (g : Rg D) : (addConstant D g).BoundedLoops rowDepth :=
+  ⟨install_loops _,trivial,rowVM_loops _ (by unfold rowDepth; omega),.straight return_resources.1⟩
+
+theorem fieldArithmetic_loops {f : Raw D n → Rg D} (p : Field (wordEnc D n) (rEnc D) f) :
+    (fieldPlus D n p).BoundedLoops rowDepth ∧ (fieldMinus D n p).BoundedLoops rowDepth := by
+  have read : (first 247 (Field.append p.offset (D.N*D.K))).BoundedLoops rowDepth :=
+    .map _ _ (.straight (field_resources p (zeroState D n)).1)
+  constructor <;> exact ⟨install_loops _,trivial,trivial,read,trivial,
+    rowVM_loops _ (by unfold rowDepth; omega),.straight return_resources.1⟩
 
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup
