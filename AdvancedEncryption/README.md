@@ -466,8 +466,14 @@ realizing the adaptive circular Ring-LWE test. For every encoded valid predicate
 `ReductionSetup.evaluatedKey_law` verifies the 105-tape key program starting with the
 encoded public key, query and simulated rows. It evaluates the query, draws its own
 fair coins and decodes the candidate. Prefixing its key output with the supplied public
-key gives the exact response distribution, including rejection. Constructing its initial
-store from the sampled state and certifying the complete adaptive test's cost remain open.
+key gives the exact response distribution, including rejection. The 107-tape program in `ReductionSetup.packetKey_law` computes those rows from
+the slab packets, restores the public key and query, and gives the same exact response law.
+This holds for every positive state count and every positive number of layers. The query-copy
+program supplies the padded lookup tables at the stride consumed by each slab. Constructing
+the remaining packet inputs from the sampled state and certifying the adaptive test’s cost
+are still required for the final ExpLUT submission theorem.
+[Packet-to-response proof](PE/ExpLUT/Family/LayerReductionPacketKey.lean) ·
+[Lookup-table copies](PE/ExpLUT/Family/LayerReductionQueryCopies.lean).
 [Key program and response law](PE/ExpLUT/Family/LayerReductionKeyEval.lean).
 [Hybrid games](PE/ExpLUT/Family/LayerGameBridge.lean) · [Circular instance test](PE/ExpLUT/Family/LayerSecurity.lean).
 
