@@ -1,6 +1,7 @@
 import PE.ExpLUT.Family.LayerReductionKeyMaterial
 import PE.ExpLUT.Family.LayerReductionKeySize
 import PE.ExpLUT.Family.LayerReductionStagingClock
+import PE.ExpLUT.Family.LayerReductionRowMatrixClock
 import PE.ExpLUT.Family.LayerReductionSlabLoop
 
 namespace AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.ValidKey
@@ -275,5 +276,39 @@ theorem matrix_resources (S : ℕ) (l : ℕ → Fin 470 → ℕ) {a : ℕ}
       (matrix_template S t _ rTb (Or.inr (Or.inr (Or.inl rfl)))).le.trans_eq (List.length_replicate ..),
       (matrix_template S t _ rTe (Or.inr (Or.inr (Or.inr rfl)))).le.trans_eq (List.length_replicate ..),rows t⟩)
   exact simulatedMatrix_resources S v time space unit rows
+
+/-- Restore the saved public key after the simulated trapdoor evaluation. -/
+noncomputable abbrev rowInput (S t pk : ℕ) (l : Fin 470 → ℕ) :=
+  Function.update ((compile (simKeyC (dimensions (address S) (t+1)) t)).lenBoundT (matrixInput S t l)) (tR 14) pk
+
+/-- The second matrix stage of the adaptive key handler reconstructs all
+rows of X on the actual trapdoor output with the public-key tape restored. -/
+theorem row_resources (S : ℕ) (l : ℕ → Fin 470 → ℕ) (pk : ℕ → ℕ) {a e : ℕ}
+    (input : PolyCost (fun t => supB (l t)) a) (saved : PolyCost pk e) :
+    let p t := compile (.seq (setXC (dimensions (address S) (t+1))) simXC)
+    let v t := rowInput S t (pk t) (l t)
+    ∃ d w, PolyCost (fun t => (p t).timeBoundT (v t)) d ∧
+      PolyCost (fun t => supB ((p t).lenBoundT (v t))) w := by
+  let D t := dimensions (address S) (t+1)
+  let v t := rowInput S t (pk t) (l t)
+  obtain ⟨_,_,_,out⟩ := matrix_resources S l input
+  have fit : PolyCost (fun t => supB (v t)) _ := (out.max saved).mono fun t => Finset.sup_le fun i _ => by
+    by_cases eq : i = tR 14
+    · subst i; exact (Function.update_self ..).le.trans (Nat.le_max_right ..)
+    · exact (Function.update_of_ne eq ..).le.trans ((le_supB _ _).trans (Nat.le_max_left ..))
+  obtain ⟨_,_,setup,space⟩ := row_setup_resources (address S) v fit
+  have inheritWidth (t) (r : Fin 64) (which : r = rTb ∨ r = rTW) :
+      v t (tR r) = (rowTemplates (D t) (address S) r).length := by
+    rcases which with rfl | rfl
+    all_goals
+      rw [show v t _ = (compile (simKeyC (D t) t)).lenBoundT (matrixInput S t (l t)) _ from
+        Function.update_of_ne (by decide) ..]
+      rw [XProg.lenBoundT_of_preserves _ _ (preserves_compile _ _ (simKey_preserves _ _ _ (by simp))) _]
+    · exact matrix_template _ _ _ _ (Or.inr (Or.inr (Or.inl rfl)))
+    · exact matrix_template _ _ _ _ (Or.inr (Or.inl rfl))
+  obtain ⟨_,_,tm,sw⟩ := QueueClock.rowMatrix_resources (address S) _ space (fun t =>
+    ⟨((row_setup_widths (D t) (v t)).1.trans (inheritWidth t _ (Or.inl rfl))).le.trans_eq (List.length_replicate ..),
+      ((row_setup_widths (D t) (v t)).2.trans (inheritWidth t _ (Or.inr rfl))).le.trans_eq (List.length_replicate ..)⟩)
+  exact ⟨_,_,setup.add tm,sw⟩
 
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.ValidKey

@@ -151,8 +151,8 @@ The n Enc and n Dec calls also each contribute Θ(n²⁷), counting their descri
 circular Ring-LWE test reproduces the reduction game's acceptance probability on every
 instance. All three adaptive handlers have polynomial state counts.
 `spec_of_key_clock` reduces the final ExpLUT spec to a polynomial bound on the
-clock of the simulated key handler on its specified input widths. Its compiled slab matrix evaluator
-has polynomial time and output widths. The bound for the complete handler remains open.
+clock of the simulated key handler on its specified input widths. Both the compiled slab evaluator and simulated
+matrix X reconstruction have polynomial time and output widths. The bound for the complete handler remains open.
 Both implementations satisfy harness correctness for every authorized predicate. For RingBTVW,
 the gain inequality reduces attribute hiding to three explicit tests on encoded Ring-LWE instances.
 Their compiled input decoders have cost O(n³⁴). The RingBTVW key handler computes the

@@ -111,7 +111,7 @@ theorem setXOk_setXC (D : Dims) {t : ℕ} (mpk : MPK (setting D) (Wb D) (Jh D) (
     exact uOne
 
 
-private theorem simKey_preserves (D : Dims) (t : ℕ) :
+theorem simKey_preserves (D : Dims) (t : ℕ) :
     ∀ r : Fin 64, (r = rTW ∨ r = rTb ∨ r = rOne ∨ r = rKc ∨ 57 ≤ r.val) →
       (simKeyC D t).writes r = false := by
   simp only [simKeyC, seLoopKC, seSlabC, seEvalC, sePostMC, Code.writes, natC_writes_eq]

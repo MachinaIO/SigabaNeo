@@ -498,8 +498,12 @@ register installation. `ValidKey.matrix_resources` proves that the complete comp
 installed inputs. The proof counts every slab and every layer. An evaluated row has
 width at most L² + L³ when its four template operands have width at most L. Each slab
 therefore appends a polynomial number of bits independently of the accumulated queue
-length. The evaluator then splits and transposes both slab families. The subsequent
-`simXC` row reconstruction and evaluated-key sampler are separate stages of the key handler.
+length. The evaluator then splits and transposes both slab families. The next stage restores the public key and
+reconstructs the simulated matrix X. `ValidKey.row_resources` bounds its compiled
+clock and output widths for every public, helper and unit row. The proof uses the
+fixed address width for the doubling loop and counts all entries of the growing rows.
+The evaluated-key sampler follows these two matrix stages.
+[Row reconstruction](PE/ExpLUT/Family/LayerReductionRowMatrixClock.lean) ·
 [Slab iteration proof](PE/ExpLUT/Family/LayerReductionSlabLoop.lean) ·
 [Transposition proof](PE/ExpLUT/Family/LayerReductionTransposeClock.lean) ·
 [Staging and slab reads](PE/ExpLUT/Family/LayerReductionStagingClock.lean) ·

@@ -45,16 +45,31 @@ private theorem offset {n M : ℕ} (room : n ≤ M) : Reads (natC 30 rB1 n) M 12
 private def fieldWeight (src dst : Fin 64) := (compile (.cp 29 src)).flat.tbC + (125 +
   ((compile (.drop 29 30)).flat.tbC + (125+(compile (takeC dst 29 30)).flat.tbC)))
 
+private theorem fieldOfCopies {off len M : ℕ} (src dst : Fin 64)
+    (copy : Reads (.cp 29 src) M (compile (.cp 29 src)).flat.tbC)
+    (take : Reads (takeC dst 29 30) M (compile (takeC dst 29 30)).flat.tbC)
+    (ho : off ≤ M) (hl : len ≤ M) : Reads (readFieldC src dst off len) M (fieldWeight src dst) :=
+  serial copy (serial (offset ho) (serial (fixed _ _ (by decide +kernel) (by decide +kernel) (by decide))
+    (serial (offset hl) take)))
+
 private theorem field {off len M : ℕ} (src dst : Fin 64) (s : src ∈ [0,17]) (d : dst ∈ [2,4,0,1,17,16])
     (ho : off ≤ M) (hl : len ≤ M) : Reads (readFieldC src dst off len) M (fieldWeight src dst) := by
-  apply serial (fixed _ _ (by simp only [List.mem_cons,List.not_mem_nil,or_false] at s; rcases s with rfl|rfl <;> decide +kernel)
-    (by simp only [List.mem_cons,List.not_mem_nil,or_false] at s; rcases s with rfl|rfl <;> decide +kernel) (by rfl))
-  apply serial (offset ho)
-  apply serial (fixed _ _ (by decide +kernel) (by decide +kernel) (by decide))
-  apply serial (offset hl)
-  simp only [List.mem_cons,List.not_mem_nil,or_false] at d
-  rcases d with rfl | rfl | rfl | rfl | rfl | rfl <;>
-    exact fixed _ _ (by decide +kernel) (by decide +kernel) (by decide)
+  apply fieldOfCopies _ _ _ _ ho hl
+  · simp only [List.mem_cons,List.not_mem_nil,or_false] at s
+    rcases s with rfl | rfl <;> exact fixed _ _ (by decide +kernel) (by decide +kernel) (by decide)
+  · simp only [List.mem_cons,List.not_mem_nil,or_false] at d
+    rcases d with rfl | rfl | rfl | rfl | rfl | rfl <;>
+      exact fixed _ _ (by decide +kernel) (by decide +kernel) (by decide)
+
+/-- The row simulator reads the public helper field from tape 14 into tape 15.
+Both unary field boundaries and the input tapes fit in the same capacity. -/
+theorem row_helper_read_clock : ∃ c, ∀ off len M, off ≤ M → len ≤ M →
+    ∀ l : Fin 105 → ℕ, (∀ i, l i ≤ M) → l (tR rB1) ≤ 1 →
+      let p := compile (readFieldC 14 15 off len)
+      p.timeBoundT l ≤ c*(M+1)^2 ∧ (∀ i, p.lenBoundT l i ≤ M) ∧ p.lenBoundT l (tR rB1) ≤ 1 :=
+  ⟨_,fun _ _ _ ho hl => fieldOfCopies 14 15
+    (fixed _ _ (by decide +kernel) (by decide +kernel) (by decide))
+    (fixed _ _ (by decide +kernel) (by decide +kernel) (by decide)) ho hl⟩
 
 private theorem lengths_sum (D : Dims) (n : ℕ) :
     (publicFieldLengths D n).sum = publicBits D n := by
