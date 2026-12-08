@@ -211,6 +211,34 @@ private theorem radius_clock (N K r : ℕ) (v : B) (fit : fits v m) (pos : 1 ≤
       (rep.1.trans (Nat.add_le_add_right (Nat.mul_le_mul_right _ off.2.2) 2)))))
 
 private def natClock (m j : ℕ) := (24*j+1)*(2*m+5)
+private theorem radius_polynomial {m N K : ℕ → ℕ} {a b c : ℕ}
+    (hm : PolyCost m a) (hn : PolyCost N b) (hk : PolyCost K c) :
+    ∃ d, PolyCost (fun t => radiusClock (m t) (N t) (K t)) d := by
+  let k := PolyCost.const
+  let one := hm.add (k 1)
+  let scan := ((k 2).mul hm).add (k 5)
+  let natB {f : ℕ → ℕ} {d : ℕ} (h : PolyCost f d) := ((((k 24).mul h).add (k 1)).mul scan)
+  let proof := (((k (compile headA).flat.tbC).mul one).add
+    (scan.add (scan.add ((k (compile (.clr rRR)).flat.tbC).mul one)))).add
+    (((((k 10).mul hk).add (k 1)).mul scan).add (((k (compile moveRadius).flat.tbC).mul one).add
+      ((natB hn).add ((hn.mul (((((k 2).mul hm).add (k 3)).add
+        ((((k 4).mul hk).add (k 6)).mul scan)).add (k 1))).add (k 2)))))
+  exact ⟨_,proof⟩
+
+/-- The cost of installing the radius depends on its encoded width K. -/
+theorem key_radius_resources {N K : ℕ → ℕ} {a b c : ℕ} (hn : PolyCost N b) (hk : PolyCost K c)
+    (r : ℕ → ℕ) (v : ℕ → B) (input : PolyCost (fun t => supB (v t)) a)
+    (unit : ∀ t, v t (tR rB1) ≤ 1) :
+    ∃ d e, PolyCost (fun t => time (radiusC (N t) (K t) (r t)) (v t)) d ∧
+      PolyCost (fun t => supB (out (radiusC (N t) (K t) (r t)) (v t))) e := by
+  let m t := 1+supB (v t)+N t+K t+N t*K t
+  have cap : PolyCost m _ := ((((PolyCost.const 1).add input).add hn).add hk).add (hn.mul hk)
+  have run t := radius_clock (N t) (K t) (r t) (v t) (m := m t)
+    (fun i => (le_supB _ _).trans (by dsimp [m]; omega)) (by dsimp [m]; omega) (unit t)
+    (by dsimp [m]; omega) (by dsimp [m]; omega) (by dsimp [m]; omega)
+  obtain ⟨_,clock⟩ := radius_polynomial cap hn hk
+  exact ⟨_,_,clock.mono fun t => (run t).1,cap.mono fun t => Finset.sup_le fun i _ => (run t).2 i⟩
+
 private def initClock (m N K L J : ℕ) := radiusClock m N K +
   (natClock m L + (natClock m (K-L) + ((compile (.cp rQa 18)).flat.tbC*(m+1)+natClock m J)))
 private noncomputable def boxClock (D : Dims) (m H J : ℕ) := (compile (.clr rDq)).flat.tbC*(m+1) +

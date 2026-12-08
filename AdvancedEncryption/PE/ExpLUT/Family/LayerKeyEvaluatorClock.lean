@@ -92,8 +92,17 @@ private theorem chain (b : ℕ) : Phase b true true chainC := by
   refine ⟨w,?_⟩
   intro K R M l room bits fit sizes h
   obtain ⟨time,space⟩ := cert M (2*K) l fit sizes.unit sizes.chain bits sizes.rows2
-  exact ⟨time.trans_eq (Nat.mul_assoc ..),space,saved _ (by decide +kernel) l sizes,fun ha =>
-    (width chainC (tR rAl) (tR rAl) (by decide +kernel) l).le.trans (h ha)⟩
+  have fixedReg (r : Fin 64) (k : chainC.writes r = false) : Out chainC l (tR r) = l (tR r) :=
+    XProg.lenBoundT_of_preserves _ _ (preserves_compile _ _ k) l
+  have fixedWidths : Widths b K R (Out chainC l) := by
+    apply widths_mono sizes
+    intro i hi
+    simp only [slots,List.mem_cons,List.not_mem_nil,or_false] at hi
+    rcases hi with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+    · exact (XProg.lenBoundT_of_preserves _ _ (compile_preserves_word chainC) l).le
+    all_goals exact (fixedReg _ (by decide +kernel)).le
+  exact ⟨time.trans_eq (Nat.mul_assoc ..),space,fixedWidths,fun ha =>
+    (fixedReg rAl (by decide +kernel)).le.trans (h ha)⟩
 
 private theorem matrices (b : ℕ) (g : Bool) : Phase b true true (if g then agC else matAddC) := by
   obtain ⟨w,cert⟩ := key_gadget_and_add_bounds g
@@ -227,6 +236,31 @@ private theorem evaluator (b : ℕ) :
   apply Nat.mul_le_mul_right
   generalize l (tR rTransitions) = n
   nlinarith only [Nat.zero_le (n*a),Nat.zero_le (n*z)]
+
+/-- The public evaluator also runs on the scratch tapes left by simulated
+row reconstruction. Only the address and table widths must stay fixed. -/
+theorem eval_resources (b : ℕ) (l : ℕ → Fin 105 → ℕ) {a : ℕ}
+    (input : PolyCost (fun t => supB (l t)) a)
+    (small : ∀ t, l t (tR rBit1) ≤ 1 ∧ l t (tR rTb) ≤ b ∧
+      l t (tR rTe) ≤ b ∧ l t (tR rTW) ≤ 2^b) :
+    ∃ c d, PolyCost (fun t => T evalC (l t)) c ∧ PolyCost (fun t => supB (Out evalC (l t))) d := by
+  let size t := supB (l t)+1
+  let cap t := 4*(size t*size t)+2^b+size t
+  have sizeBound : PolyCost size (max a 0) := input.add (PolyCost.const 1)
+  let capacity := (((PolyCost.const 4).mul (sizeBound.mul sizeBound)).add (PolyCost.const (2^b))).add sizeBound
+  obtain ⟨w,run⟩ := evaluator b
+  have result t : T evalC (l t) ≤ w*size t*call (size t) (cap t) ∧ Fit (Out evalC (l t)) (cap t) := by
+    have fit (i : Fin 105) : l t i ≤ size t := (le_supB _ i).trans (Nat.le_add_right ..)
+    obtain ⟨unit,tb,te,tw⟩ := small t
+    have dims : Widths b (size t) (size t) (l t) :=
+      ⟨fit _,unit,tb,te,tw,fit _,(fit _).trans (Nat.le_mul_of_pos_left _ (by decide)),
+        (fit _).trans (Nat.le_mul_of_pos_left _ (by decide)),(fit _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))⟩
+    have h := run _ _ (cap t) (l t) ((Nat.le_add_right ..).trans (Nat.le_add_right ..))
+      ((Nat.le_add_left ..).trans (Nat.le_add_right ..)) (fun i => (fit i).trans (Nat.le_add_left ..)) dims
+    exact ⟨h.1.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left w (Nat.succ_le_succ (le_supB _ _)))),h.2.1⟩
+  let work := ((PolyCost.const w).mul sizeBound).mul ((((PolyCost.const 2).mul sizeBound).add (PolyCost.const 1)).mul
+    ((capacity.add (PolyCost.const 1)).pow 7))
+  exact ⟨_,_,work.mono fun t => (result t).1,capacity.mono fun t => Finset.sup_le fun i _ => (result t).2 i⟩
 
 /-- The full growing-layer public-matrix evaluator of the submitted KeyGen,
 including all update and terminal table rounds, at its actual entry tape lengths. -/

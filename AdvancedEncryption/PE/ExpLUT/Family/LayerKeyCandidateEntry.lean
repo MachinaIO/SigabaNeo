@@ -19,7 +19,7 @@ private noncomputable abbrev prepared (S : ℕ) (hS : 0 < S) (t : ℕ) :=
 private abbrev copies := Code.seq (.cp 8 rA) (.cp 14 17)
 private abbrev coinCount (S t : ℕ) := keyCoinCount (address S) (t+1)
 
-private theorem sampler (n M : ℕ) (l : Fin 105 → ℕ) (fit : ∀ i, l i ≤ M) :
+theorem key_sample_bounds (n M : ℕ) (l : Fin 105 → ℕ) (fit : ∀ i, l i ≤ M) :
     (KeyMachine.sampleP n).timeBoundT l ≤ 100*(n+1)*(M+n+2) ∧
     (∀ i, (KeyMachine.sampleP n).lenBoundT l i ≤ M+n+1) := by
   let e := KeyMachine.coinFrame
@@ -157,10 +157,10 @@ theorem key_candidate_entry_without_matrix (S : ℕ) (hS : 0 < S) :
   have copyTime : PolyCost (fun t => T copies (y t)) 11 := tx.mono fun t => (copy_bounds _ _ (le_supB (y t))).1
   have sampleTime : PolyCost (fun t => (KeyMachine.sampleP (coinCount S t)).timeBoundT (prepared S hS t)) 19 :=
     (((PolyCost.const 100).mul (coin.add (PolyCost.const 1))).mul ((space.add coin).add (PolyCost.const 2))).mono
-      fun t => (sampler _ _ _ (fit t)).1
+      fun t => (key_sample_bounds _ _ _ (fit t)).1
   have parse := (key_eval_prefix_bounds S hS).1
   refine ⟨((parse.add copyTime).add sampleTime).mono (fun t => ?_),
-    ((space.add coin).add (PolyCost.const 1)).mono fun t => Tape.Prog.supB_le_of (sampler _ _ _ (fit t)).2⟩
+    ((space.add coin).add (PolyCost.const 1)).mono fun t => Tape.Prog.supB_le_of (key_sample_bounds _ _ _ (fit t)).2⟩
   rw [prefix_sum, keyMatrixClock]
   dsimp only [y]
   omega

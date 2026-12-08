@@ -90,6 +90,17 @@ private theorem inputSize {R a b : ℕ} {f g : ℕ → ℕ} (hf : PolyCost f a) 
     PolyCost (fun t => supB (io2 (R := R) (f t) (g t) 0)) (max a b) :=
   (hf.add hg).mono fun t => Finset.sup_le fun i _ => by simp only [io2]; split_ifs <;> omega
 
+theorem key_clock (S : ℕ) (hS : 0 < S) :
+    ∃ d, PolyCost (fun t => (KeyOracle.handler hS t).timeBoundT (keyInput S t hS)) d := by
+  let sig t := sigBound (layerCodes (n := t+1) hS (wordEnc (dimensions (address S) (t+1)) (t+1)))
+    (decodedWidth (dimensions (address S) (t+1)))
+  have sigDeg : PolyCost sig 11 := (handler_input_degree S).succIndex.mono fun _ => Nat.sub_le ..
+  let k := PolyCost.const
+  have cut : PolyCost (queryWidth S) 1 :=
+    (((PolyCost.index.mul (k (2^address S))).mul (k (address S))).add (k (2^address S)))
+  obtain ⟨_,_,clock,_⟩ := KeyOracle.handler_resources hS (fun t => keyInput S t hS) (inputSize sigDeg cut)
+  exact ⟨_,clock⟩
+
 set_option maxHeartbeats 2000000 in
 set_option maxRecDepth 14000 in
 set_option backward.isDefEq.respectTransparency false in

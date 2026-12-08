@@ -137,8 +137,9 @@ exactly when the program outputs false.
   [KeyGen and game equivalence](PE/ExpLUT/Family/LayerIdealKey.lean).
   The growing-layer simulator has a finite-coin machine and a proved ciphertext law.
   The statistical loss fits the target budget after accounting for all attributes.
-  `indexed_hiding_of_reduction` derives harness attribute hiding conditional on a costed
-  circular Ring-LWE reduction satisfying `ReductionBound`. Constructing that reduction remains open.
+  `LayerFamily.submission_spec` proves harness correctness, expressiveness, attribute hiding
+  under the registered circular Ring-LWE premise, and tight honest degree 27.
+  [Full submission](PE/ExpLUT.lean) · [Reduction overhead](PE/ExpLUT/Family/LayerReductionFactor.lean).
   [Simulator](PE/ExpLUT/Family/LayerSimulation.lean) · [Security bound](PE/ExpLUT/Family/LayerSecurity.lean).
   The box and trapdoor margins cover all T ≤ n layers. For each authorized attribute at n > 0, the
   assembled implementation recovers either message bit with probability at least 1 − 2⁻ⁿ
@@ -483,9 +484,9 @@ distinguisher. For each circular instance its acceptance probability equals the 
 At index n = t + 1 the test costs at most `testFactor S t hS * A.cost * D.cost`.
 `handler_states` proves a polynomial bound on the number of states of all three compiled
 handlers. This includes public-key reconstruction, the adaptive key evaluator, both
-challenge branches and the malformed-query path. `spec_of_key_clock` requires polynomial
-time for the simulated key handler on its specified input widths. The setup, public-key,
-authorization and challenge clocks have been bounded. For the authorization routine,
+challenge branches and the malformed-query path. `key_clock` bounds the simulated key
+handler on the reduction’s input widths. Together with the setup, public-key, authorization
+and challenge clocks, this gives the polynomial overhead used by `submission_spec`. For the authorization routine,
 the transition-table size is
 O(n) and the clock on the handler input is O(n²). For the key handler,
 `readyKey_size` bounds the transition-table size of the 107-tape evaluator by O(n¹⁸).
@@ -502,7 +503,12 @@ length. The evaluator then splits and transposes both slab families. The next st
 reconstructs the simulated matrix X. `ValidKey.row_resources` bounds its compiled
 clock and output widths for every public, helper and unit row. The proof uses the
 fixed address width for the doubling loop and counts all entries of the growing rows.
-The evaluated-key sampler follows these two matrix stages.
+The evaluated-key sampler re-evaluates the predicate, draws independent proposal coins,
+decodes the candidate and applies the simulated correction. Its clock and output widths are
+polynomial even through the rejection branch. The handler proof also charges format validation,
+restoring saved fields, prefixing the response and clearing scratch tapes.
+[Sampler resources](PE/ExpLUT/Family/LayerReductionProgramClock.lean) ·
+[Proposal and rejection](PE/ExpLUT/Family/LayerReductionProposalClock.lean).
 [Row reconstruction](PE/ExpLUT/Family/LayerReductionRowMatrixClock.lean) ·
 [Slab iteration proof](PE/ExpLUT/Family/LayerReductionSlabLoop.lean) ·
 [Transposition proof](PE/ExpLUT/Family/LayerReductionTransposeClock.lean) ·

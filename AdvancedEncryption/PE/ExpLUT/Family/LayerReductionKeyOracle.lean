@@ -120,26 +120,73 @@ theorem handler_law (S t : ℕ) (hS : 0 < S) (s : Raw (dimensions (address S) (t
   funext st
   exact (Tape.Prog.law_eq_run_of_coinFree send det.2 st).trans (congrArg PMF.pure (send_run st))
 
+private theorem check_size {S : ℕ} (hS : 0 < S) : PolyCost (fun t => (check hS t).size) 1 := by
+  apply Tape.Prog.polySize_of_pcount
+  · intro t
+    exact ⟨trivial,mapStraight _ _ ⟨trivial,(TableFormat.check_properties hS t).2.2⟩⟩
+  · refine ⟨(check hS 1).pcount,fun t => ?_⟩
+    simp only [check,second,Tape.Prog.cp,Tape.Prog.pcount,mapCount,TableFormat.check_count hS t,
+      TableFormat.check_count hS 1,pow_one,Nat.one_mul]
+    simp only [Nat.add_mul,Nat.mul_add,Nat.one_mul,Nat.mul_one]
+    ring_nf; omega
+
 /-- The complete adaptive key handler, including public reconstruction, private
 packet generation, evaluation and malformed queries, has polynomially many states. -/
 theorem handler_size {S : ℕ} (hS : 0 < S) :
     ∃ d, PolyCost (fun t => (handler hS t).size) d := by
   obtain ⟨_,material⟩ := KeyMaterial.size_degree S
   obtain ⟨_,valid⟩ := ValidKey.program_size S material
-  have checked : PolyCost (fun t => (check hS t).size) 1 := by
-    apply Tape.Prog.polySize_of_pcount
-    · intro t
-      exact ⟨trivial,mapStraight _ _ ⟨trivial,(TableFormat.check_properties hS t).2.2⟩⟩
-    · refine ⟨(check hS 1).pcount,fun t => ?_⟩
-      simp only [check,second,Tape.Prog.cp,Tape.Prog.pcount,mapCount,TableFormat.check_count hS t,
-        TableFormat.check_count hS 1,pow_one,Nat.one_mul]
-      simp only [Nat.add_mul,Nat.mul_add,Nat.one_mul,Nat.mul_one]
-      ring_nf; omega
+  have checked := check_size hS
   let k := PolyCost.const
   let total := (k receive.size).add ((checked.add (((k 36).add valid).add (k 1))).add (k send.size))
   refine ⟨_,total.mono fun t => ?_⟩
   simp only [handler,program,XProg.size_seq,XProg.size_ifBlank,XProg.size_frame,XProg.size_prog]
   exact le_rfl
+
+section Clock
+
+private theorem check_resources {S : ℕ} (hS : 0 < S) (v : ℕ → Fin 472 → ℕ) {a}
+    (fit : PolyCost (fun t => supB (v t)) a) : ProgramResources (fun t => .prog (check hS t)) v :=
+  ProgramResources.loops (fun t => Tape.Prog.BoundedLoops.straight (d := 0)
+    (show (check hS t).LoopFree from ⟨trivial,mapStraight _ _ ⟨trivial,(TableFormat.check_properties hS t).2.2⟩⟩))
+    (check_size hS) fit
+
+private theorem branches (p q : ℕ → XProg 472) (input : ℕ → Fin 472 → ℕ)
+    (hp : ProgramResources p input) (hq : ProgramResources q input) :
+    ProgramResources (fun t => XProg.ifBlank (Fin.natAdd 470 (1 : Fin 2)) (p t) (q t)) input := by
+  obtain ⟨_,_,tp,wp⟩ := hp
+  obtain ⟨_,_,tq,wq⟩ := hq
+  refine ⟨_,_,(tp.max tq).add (PolyCost.const 1),(wp.max wq).mono ?_⟩
+  intro t
+  exact Finset.sup_le fun i _ => max_le_max (le_supB _ _) (le_supB _ _)
+
+attribute [local irreducible] check ValidKey.program dimensions PolyCost ProgramResources
+
+set_option maxRecDepth 16000 in
+private theorem program_resources {S : ℕ} (hS : 0 < S) (v : ℕ → Fin 472 → ℕ) {a}
+    (fit : PolyCost (fun t => supB (v t)) a) : ProgramResources (program hS) v := by
+  have verify := check_resources hS v fit
+  let x := ProgramResources.output (fun t => XProg.prog (check hS t)) v
+  obtain ⟨_,w⟩ := verify.space
+  have good := ProgramResources.frame work w
+    (ValidKey.program_resources S (ProgramResources.project work x) (ProgramResources.projected w))
+  have bad := ProgramResources.fixed (.prim (.clear resultPort)) trivial w
+  exact verify.seq (branches _ _ x bad good)
+
+attribute [local irreducible] program
+
+set_option maxRecDepth 16000 in
+
+/-- Complete handler, including format validation and scratch cleanup. -/
+theorem handler_resources {S : ℕ} (hS : 0 < S) (v : ℕ → Fin 472 → ℕ) {a}
+    (fit : PolyCost (fun t => supB (v t)) a) : ProgramResources (handler hS) v := by
+  have start := ProgramResources.fixed receive (And.intro trivial trivial) fit
+  obtain ⟨_,first⟩ := start.space
+  have run := program_resources hS _ first
+  obtain ⟨_,width⟩ := run.space
+  exact start.seq (run.seq (ProgramResources.fixed send (And.intro trivial (setTapes_loopFree ..)) width))
+
+end Clock
 
 private theorem send_width_le (y : Fin 472 → ℕ) : send.lenBoundT y 0 ≤ send.timeBoundT y := by
   simp only [send,Tape.Prog.lenBoundT,Tape.Prog.timeBoundT,Tape.Prog.cp,setTapes_lengths,

@@ -1,4 +1,5 @@
 import PE.ExpLUT.Family.LayerReductionKeyMaterial
+import PE.ExpLUT.Family.LayerReductionProgramClock
 import PE.ExpLUT.Family.LayerReductionKeySize
 import PE.ExpLUT.Family.LayerReductionStagingClock
 import PE.ExpLUT.Family.LayerReductionRowMatrixClock
@@ -310,5 +311,83 @@ theorem row_resources (S : ℕ) (l : ℕ → Fin 470 → ℕ) (pk : ℕ → ℕ)
     ⟨((row_setup_widths (D t) (v t)).1.trans (inheritWidth t _ (Or.inl rfl))).le.trans_eq (List.length_replicate ..),
       ((row_setup_widths (D t) (v t)).2.trans (inheritWidth t _ (Or.inr rfl))).le.trans_eq (List.length_replicate ..)⟩)
   exact ⟨_,_,setup.add tm,sw⟩
+
+private abbrev restore (r : Fin 64) (src : Fin 107) := Tape.Prog.cp (rowBank (tR r)) src
+
+private theorem restore_project (r : Fin 64) (src : Fin 107) (v : Fin 107 → ℕ) :
+    (fun i => (restore r src).lenBoundT v (rowBank i)) =
+      Function.update (fun i => v (rowBank i)) (tR r) (v src) := by
+  funext i
+  by_cases h : i = tR r
+  · subst i; simp [restore,Tape.Prog.cp,Tape.Prog.lenBoundT,Prim.lenT]
+  · simp [restore,Tape.Prog.cp,Tape.Prog.lenBoundT,Prim.lenT,Function.update_of_ne h,
+      Function.update_of_ne (rowBank.injective.ne h)]
+
+open ProgramResources (output project)
+
+private theorem ready_resources (S : ℕ) (v : ℕ → Fin 107 → ℕ) {a}
+    (fit : PolyCost (fun t => supB (v t)) a) :
+    let b := address S
+    let D t := dimensions b (t+1)
+    let s t := compile (stageRows (D t) b)
+    let m t := compile (simKeyC (D t) t)
+    let x t := compile (.seq (setXC (D t)) simXC)
+    let small := project rowBank v
+    let t1 := output s small
+    let t2 := output m t1
+    ProgramResources s small → ProgramResources m t1 →
+    (∀ pk : ℕ → ℕ, ∀ {e}, PolyCost pk e → ProgramResources x
+      (fun t => Function.update (t2 t) (tR 14) (pk t))) →
+    ProgramResources (fun t => readyKey (D t) S t) v := by
+  intro b D s m x small t1 t2 hs hm hx
+  let fs t := XProg.frame rowBank (s t)
+  let v1 := output fs v
+  have sFrame := ProgramResources.frame rowBank fit hs
+  have eq1 : project rowBank v1 = t1 := ProgramResources.frame_output ..
+  have mFrame := ProgramResources.frame rowBank sFrame.space.choose_spec (eq1 ▸ hm : ProgramResources m (project rowBank v1))
+  let fm t := XProg.frame rowBank (m t)
+  let v2 := output fm v1
+  have eq2 : project rowBank v2 = t2 := (ProgramResources.frame_output ..).trans (congrArg (output m) eq1)
+  let pk t := v2 t 105
+  have saved := mFrame.space.choose_spec.mono (fun t => le_supB (v2 t) 105)
+  let load1 := ProgramResources.fixed (restore 14 105) trivial mFrame.space.choose_spec
+  let v3 t := (restore 14 105).lenBoundT (v2 t)
+  have eq3 : project rowBank v3 = (fun t => Function.update (t2 t) (tR 14) (pk t)) := by
+    funext t
+    exact (restore_project 14 105 (v2 t)).trans (congrArg (fun w => Function.update w (tR 14) (pk t)) (congrFun eq2 t))
+  have xFrame := ProgramResources.frame rowBank load1.space.choose_spec
+    (eq3 ▸ hx pk saved : ProgramResources x (project rowBank v3))
+  have load2 := ProgramResources.fixed (restore 17 105) trivial xFrame.space.choose_spec
+  have load3 := ProgramResources.fixed (restore rCs 106) trivial load2.space.choose_spec
+  have last := ProgramResources.frame rowBank load3.space.choose_spec
+    (evaluatedKey_resources S _ (ProgramResources.projected load3.space.choose_spec))
+  exact sFrame.seq (mFrame.seq (load1.seq (xFrame.seq (load2.seq (load3.seq last)))))
+
+/-- Complete valid-query branch on arbitrary polynomial input widths. -/
+theorem program_resources (S : ℕ) (l : ℕ → Fin 470 → ℕ) {a}
+    (input : PolyCost (fun t => supB (l t)) a) :
+    ProgramResources (fun t => program (dimensions (address S) (t+1)) S t) l := by
+  let b := address S
+  let D t := dimensions b (t+1)
+  let mat t := first 107 (KeyMaterial.program (D t) S t)
+  obtain ⟨d,sz⟩ := KeyMaterial.size_degree S
+  have size : PolyCost (fun t => (mat t).size) d := by simp only [mat,first,Tape.Prog.size_map]; exact sz
+  have h := ProgramResources.loops (fun t => Tape.Prog.BoundedLoops.map _ _ (KeyMaterial.program_loops ..)) size input
+  let blank : ℕ → Fin 470 → ℕ := fun _ _ => 0
+  have ins := ((install_resources b blank (PolyCost.const _)).1).succIndex
+  have init := ProgramResources.loops (fun t => Tape.Prog.BoundedLoops.straight (d := 0) (install_count (D t)).1) ins h.space.choose_spec
+  have ready := ready_resources S _ (ProgramResources.projected (e := right) init.space.choose_spec)
+    (staging_clock S l input) (matrix_resources S l input) (fun pk _ hp => row_resources S l pk input hp)
+  have bank := ProgramResources.frame right init.space.choose_spec ready
+  let pk t := width (mpkEncAt (D t) (t+1))
+  have pkSize : PolyCost pk 11 := (public_degree b).succIndex.mono fun t => (public_size ..).le
+  let ret t := Tape.Prog.prependN (pk t) 0 resultPort 1 2
+  have retCount : PolyCost (fun t => (ret t).pcount) 11 := by
+    simp only [ret,Tape.Prog.pcount_prependN]
+    exact ((PolyCost.const 6).mul pkSize).add (PolyCost.const 2)
+  have free t := Tape.Prog.loopFree_prependN (pk t) 0 resultPort 1 2
+  have last := ProgramResources.loops (fun t => Tape.Prog.BoundedLoops.straight (d := 0) (free t))
+    (Tape.Prog.polySize_of_pcount ret free retCount) bank.space.choose_spec
+  exact h.seq (init.seq (bank.seq last))
 
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.ValidKey

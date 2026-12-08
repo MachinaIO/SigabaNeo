@@ -179,11 +179,9 @@ private theorem unary_template_bound (r : Fin 64) (n : ℕ) :
       exact (XProg.lenBoundT_of_preserves _ _ (preserves_compile _ _
         (w.frame a rB1 (valid (a,w) (by simp)).symm)) l).le.trans unit
 
-/-- Every unary template retains its own individual bound in the physical length calculation. -/
-theorem key_field_unary_bound (S : ℕ) (hS : 0 < S) (t : ℕ) (r : Fin 64) (n : ℕ)
-    (mem : (r,.zeros n) ∈ matrixTemplates (dimensions (address S) (t+1)) (address S)
-      (address S*2^address S) t) : keyFieldEntry S hS t (tR r) ≤ n := by
-  unfold keyFieldEntry
+theorem eval_init_unary_bound (D : Dims) (b t : ℕ) (l : Fin 105 → ℕ) (r : Fin 64) (n : ℕ)
+    (mem : (r,.zeros n) ∈ matrixTemplates D b (b*2^b) t) :
+    Out (evalInitC D b t) l (tR r) ≤ n := by
   rw [init_out]
   apply unary_template_bound r n
   · change ([rKc,rBit1,rTb,rTBlk,rTK,rTK1,rZ,rT2K,rTKNK,rT2KNK,rT4KNK,rOne,
@@ -193,6 +191,12 @@ theorem key_field_unary_bound (S : ℕ) (hS : 0 < S) (t : ℕ) (r : Fin 64) (n :
     exact (valid_templates _ _ _ op h).2.1
   · exact mem
   · exact (init_units _).2
+
+/-- Every unary template retains its own individual bound in the physical length calculation. -/
+theorem key_field_unary_bound (S : ℕ) (hS : 0 < S) (t : ℕ) (r : Fin 64) (n : ℕ)
+    (mem : (r,.zeros n) ∈ matrixTemplates (dimensions (address S) (t+1)) (address S)
+      (address S*2^address S) t) : keyFieldEntry S hS t (tR r) ≤ n :=
+  eval_init_unary_bound _ _ _ _ _ _ mem
 
 theorem key_field_transition_count (S : ℕ) (hS : 0 < S) (t : ℕ) :
     keyFieldEntry S hS t (tR rTransitions) ≤ t :=
@@ -251,35 +255,24 @@ private theorem init_time (D : Dims) (b t : ℕ) (l : Fin 105 → ℕ) :
       (compile (templateOpsC (matrixTemplates D b (b*2^b) t))).timeBoundT (Out keyInitBits l) :=
   assoc_time (.clr 6) (bitsC 5 rB1 6) _ l
 
-private theorem emission_degree (L M : ℕ → ℕ) (hl : PolyCost L 10) (hm : PolyCost M 11) :
-    PolyCost (fun t => (19*(24*L t+2)+1)*(2*M t+5)) 21 := by
-  have a := (PolyCost.const 24).mul hl
-  have b := a.add (PolyCost.const 2)
-  have c := (PolyCost.const 19).mul b
-  have u := c.add (PolyCost.const 1)
-  have v := (PolyCost.const 2).mul hm
-  have h := u.mul (v.add (PolyCost.const 5))
-  exact h
-
 attribute [local irreducible] matrixTemplates templateOpsC keyInputAt KeyMachine.enterP
   evalInitC dimensions keyParserOutput PolyCost
 
-private theorem field_entry_bounds (S : ℕ) (hS : 0 < S) :
-    PolyCost (fun t =>
-      let D := dimensions (address S) (t+1)
-      (compile (evalInitC D (address S) t)).timeBoundT
-        (Out (keyInputAt D (t+1)) ((KeyMachine.enterP D).lenBoundT (keyParserOutput S hS t)))) 21 ∧
-    PolyCost (fun t => supB (keyFieldEntry S hS t)) 11 ∧
-    ∀ t, Units (keyFieldEntry S hS t) := by
-  let b := address S
+/-- Matrix template setup has polynomial resources for every polynomial input width.
+The final one-bit literal is available for the public-key field reads. -/
+theorem eval_init_resources (b : ℕ) (l : ℕ → Fin 105 → ℕ) {a : ℕ}
+    (input : PolyCost (fun t => supB (l t)) a) :
+    let p t := compile (evalInitC (dimensions b (t+1)) b t)
+    PolyCost (fun t => (p t).timeBoundT (l t)) (10 + max a 10) ∧
+      PolyCost (fun t => supB ((p t).lenBoundT (l t))) (max a 10) ∧
+      ∀ t, Units ((p t).lenBoundT (l t)) := by
   let d t := dimensions b (t+1)
-  let l t := Out (keyInputAt (d t) (t+1)) ((KeyMachine.enterP (d t)).lenBoundT (keyParserOutput S hS t))
   let z := (compile keyInitBits).flat.pcount
   let M t := supB (l t)+z+templateRoom (d t) b t
-  have hm : PolyCost M 11 := (((key_master_read_upper S hS).2.add (PolyCost.const z)).add (room_degree b))
+  have hm : PolyCost M (max a 10) := by simpa using ((input.add (PolyCost.const z)).add (room_degree b))
   let lim t := templateRoom (d t) b t
   let use t := (19*(24*lim t+2)+1)*(2*M t+5)
-  have result t : (compile (evalInitC (d t) b t)).timeBoundT (l t) ≤ z*(2*M t+5)+use t ∧ B (keyFieldEntry S hS t) (M t) ∧ Units (keyFieldEntry S hS t) := by
+  have result t : (compile (evalInitC (d t) b t)).timeBoundT (l t) ≤ z*(2*M t+5)+use t ∧ B (Out (evalInitC (d t) b t) (l t)) (M t) ∧ Units (Out (evalInitC (d t) b t) (l t)) := by
     have before : B (Out keyInitBits (l t)) (M t) := by
       intro i
       change (compile keyInitBits).lenBoundT (l t) i ≤ M t
@@ -295,13 +288,21 @@ private theorem field_entry_bounds (S : ℕ) (hS : 0 < S) :
     refine ⟨?_,?_⟩
     · rw [init_time]
       exact Nat.add_le_add (start.trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Nat.le_add_right ..)) 5))) bounded.1
-    · change B (Out (evalInitC (d t) b t) (l t)) (M t) ∧ Units (Out (evalInitC (d t) b t) (l t))
-      rw [init_out]
+    · rw [init_out]
       exact bounded.2
   have sweep := ((PolyCost.const 2).mul hm).add (PolyCost.const 5)
-  have total := emission_degree lim M (room_degree b) hm
-  exact ⟨(((PolyCost.const z).mul sweep).add total).mono (fun t => (result t).1),
-    hm.mono (fun t => Finset.sup_le fun i _ => (result t).2.1 i),fun t => (result t).2.2⟩
+  have total := ((((PolyCost.const 19).mul (((PolyCost.const 24).mul (room_degree b)).add (PolyCost.const 2))).add (PolyCost.const 1)).mul sweep)
+  refine ⟨?_, hm.mono (fun t => Finset.sup_le fun i _ => (result t).2.1 i),fun t => (result t).2.2⟩
+  simpa [Nat.max_eq_right (show max a 10 ≤ 10 + max a 10 from Nat.le_add_left ..)] using ((((PolyCost.const z).mul sweep).add total).mono (fun t => (result t).1))
+
+private theorem field_entry_bounds (S : ℕ) (hS : 0 < S) :
+    PolyCost (fun t =>
+      let D := dimensions (address S) (t+1)
+      (compile (evalInitC D (address S) t)).timeBoundT
+        (Out (keyInputAt D (t+1)) ((KeyMachine.enterP D).lenBoundT (keyParserOutput S hS t)))) 21 ∧
+    PolyCost (fun t => supB (keyFieldEntry S hS t)) 11 ∧
+    ∀ t, Units (keyFieldEntry S hS t) :=
+  eval_init_resources _ _ (key_master_read_upper S hS).2
 
 theorem key_template_clock_upper (S : ℕ) (hS : 0 < S) :
     PolyCost (fun t =>

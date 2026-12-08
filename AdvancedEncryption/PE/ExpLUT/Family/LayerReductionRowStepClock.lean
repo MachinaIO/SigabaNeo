@@ -5,7 +5,7 @@ namespace AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.QueueClock
 open SigabaNeo SigabaNeo.Tape SigabaNeo.Tape.MVM AdvancedEncryption.ExpLUT.Prog Majorant
 set_option maxRecDepth 8192
 
-private def straight (p : Code) (free : (compile p).flat.LoopFree) : Certificate p := by
+def Certificate.straight (p : Code) (free : (compile p).flat.LoopFree) : Certificate p := by
   let q := (compile p).flat
   refine ⟨[],lit q.pcount,(lit q.pcount).mul (((lit 2).mul (arg.add (lit q.pcount))).add (lit 5)),?_⟩
   intro L M v _ fit
@@ -20,7 +20,7 @@ macro_rules
     | with_reducible exact multiplyGadget
     | exact Certificate.stable _ (by decide +kernel)
     | exact Certificate.append _ _
-    | exact straight (.eqb _ _ _) (by repeat constructor)
+    | exact Certificate.straight (.eqb _ _ _) (by repeat constructor)
     | (refine Certificate.seq ?_ ?_ ?_ <;> first | decide +kernel | row_cert)
     | (refine Certificate.rep _ ?_ ?_ <;> first | decide +kernel | row_cert))
 

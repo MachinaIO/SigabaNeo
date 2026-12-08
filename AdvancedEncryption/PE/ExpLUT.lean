@@ -412,6 +412,15 @@ theorem spec_of_key_clock (S : ℕ) (hS : 0 < S) {b : ℕ}
     (clock.mono fun t => ReductionSetup.KeyOracle.answer_le_clock hS t _)
   exact spec_of_query_clock S hS budget
 
+/-- Every fixed positive state count yields a growing branching-program
+submission with linear query budgets and tight honest total degree 27. -/
+theorem submission_spec (S : ℕ) (hS : 0 < S) :
+    Spec (Growing.primitive S hS) registry (submission S hS) := by
+  obtain ⟨_,clock⟩ := ReductionSetup.key_clock S hS
+  exact spec_of_key_clock S hS clock
 
+noncomputable def checkedSubmission (S : ℕ) (hS : 0 < S) :
+    CheckedSubmission (Growing.primitive S hS) registry :=
+  ⟨submission S hS,submission_spec S hS⟩
 
 end AdvancedEncryption.ExpLUT.LayerFamily
