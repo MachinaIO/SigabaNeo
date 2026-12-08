@@ -493,15 +493,14 @@ O(n) and the clock on the handler input is O(n²). For the key handler,
 resource bounds on the reduction used in the security proof. `KeyMaterial.resources`
 bounds both the clock and tape widths of the public-key and packet reconstruction used
 by the key handler. `ValidKey.staging_clock` bounds the compiled staging program after
-register installation. `slabLoad_resources` bounds the clock and output tape widths
-of each slab read, including both counted copies from the packet stream.
-
-`postRows_resources` proves polynomial time and output widths for splitting and
-transposing both simulated slab families. One slab visit extends the tape-width bound
-by at most twice the maximum template width. Each pass visits at most the input
-counter width in slabs. The number of passes is bounded by the fixed branching-program
-width. `simulatedMatrix_resources` combines this result with the dimension-dependent
-setup. Its hypotheses still include the clock and output widths of the preceding slab loop.
+register installation. `ValidKey.matrix_resources` proves that the complete compiled
+`simKeyC` evaluator takes polynomial time and produces polynomial tape widths on those
+installed inputs. The proof counts every slab and every layer. An evaluated row has
+width at most L² + L³ when its four template operands have width at most L. Each slab
+therefore appends a polynomial number of bits independently of the accumulated queue
+length. The evaluator then splits and transposes both slab families. The subsequent
+`simXC` row reconstruction and evaluated-key sampler are separate stages of the key handler.
+[Slab iteration proof](PE/ExpLUT/Family/LayerReductionSlabLoop.lean) ·
 [Transposition proof](PE/ExpLUT/Family/LayerReductionTransposeClock.lean) ·
 [Staging and slab reads](PE/ExpLUT/Family/LayerReductionStagingClock.lean) ·
 [Key evaluator size](PE/ExpLUT/Family/LayerReductionKeySize.lean) ·

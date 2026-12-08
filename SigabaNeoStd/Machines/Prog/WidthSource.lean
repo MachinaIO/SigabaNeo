@@ -70,4 +70,67 @@ theorem Prog.widthSource_sound (p : Prog k) (l : Fin k → ℕ) (i j : Fin k)
       simp only [step]; exact Finset.sup_const ⟨0,by simp⟩ _
     · contradiction
 
+/-- Input tape whose width bounds the output. A loop counter and a queue
+being drained can shrink even when their exact final widths are unknown. -/
+def Prim.widthUpperSource (p : Prim k) (t : Fin k) : Option (Fin k) :=
+  match p with
+  | .tail _ | .clear _ => some t
+  | .pop i j => some (if t = j then i else t)
+  | q => q.widthSource t
+
+private theorem Prim.widthUpperSource_sound (p : Prim k) (l : Fin k → ℕ) (i j : Fin k)
+    (h : p.widthUpperSource i = some j) : p.lenT l i ≤ l j := by
+  cases p with
+  | tail x | clear x =>
+    cases h
+    by_cases hi : i = x <;> simp [lenT,hi]
+  | pop a b =>
+    simp only [widthUpperSource,Option.some.injEq] at h
+    subst j
+    by_cases hb : i = b <;> by_cases ha : i = a <;>
+      simp_all [lenT]
+  | _ => simp only [widthUpperSource] at h; exact (widthSource_sound _ l i j h).le
+
+def Prog.widthUpperSource : Prog k → Fin k → Option (Fin k)
+  | .prim p,i => p.widthUpperSource i
+  | .coin r,i => if i = r then none else some i
+  | .seq p q,i => (q.widthUpperSource i).bind p.widthUpperSource
+  | .ifBlank _ p q,i | .ifBit _ p q,i =>
+    if p.widthUpperSource i = q.widthUpperSource i then p.widthUpperSource i else none
+  | .loop _ p,i => if p.widthUpperSource i = some i then some i else none
+
+theorem Prog.widthUpperSource_sound (p : Prog k) (l : Fin k → ℕ) (i j : Fin k)
+    (h : p.widthUpperSource i = some j) : p.lenBoundT l i ≤ l j := by
+  induction p generalizing l i j with
+  | prim p => exact p.widthUpperSource_sound l i j h
+  | coin r =>
+    simp only [widthUpperSource] at h
+    split at h
+    · contradiction
+    · cases h; exact (Function.update_of_ne (by assumption) ..).le
+  | seq p q hp hq =>
+    cases e : q.widthUpperSource i with
+    | none => simp [widthUpperSource,e] at h
+    | some r => exact (hq _ i r e).trans (hp l r j (by simpa [widthUpperSource,e] using h))
+  | ifBlank _ p q hp hq | ifBit _ p q hp hq =>
+    simp only [widthUpperSource] at h
+    split at h
+    · rename_i eq
+      exact max_le (hp l i j h) (hq l i j (eq.symm.trans h))
+    · contradiction
+  | loop r p ih =>
+    simp only [widthUpperSource] at h
+    split at h
+    · rename_i eq
+      cases h
+      have bound (n : ℕ) : ((loopStepT r p)^[n] l) i ≤ l i := by
+        induction n with
+        | zero => exact le_rfl
+        | succ n hn =>
+          rw [Function.iterate_succ_apply',loopStepT]
+          exact (ih _ i i eq).trans ((tailB_le _ _ i).trans hn)
+      change (Finset.range (l r+1)).sup (fun n => ((loopStepT r p)^[n] l) i) ≤ l i
+      exact Finset.sup_le fun n _ => bound n
+    · contradiction
+
 end SigabaNeo.Tape

@@ -1,6 +1,7 @@
 import PE.ExpLUT.Family.LayerReductionKeyMaterial
 import PE.ExpLUT.Family.LayerReductionKeySize
 import PE.ExpLUT.Family.LayerReductionStagingClock
+import PE.ExpLUT.Family.LayerReductionSlabLoop
 
 namespace AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.ValidKey
 open SigabaNeo SigabaNeo.Encode SigabaNeo.Tape SigabaNeo.Tape.MVM PE.TapeBanks
@@ -196,7 +197,7 @@ theorem program_size (S : ℕ) {a : ℕ}
   exact le_rfl
 
 private theorem install_template (D : Dims) (b : ℕ) (l : Fin 470 → ℕ) (r : Fin 64)
-    (template : r = rBit1 ∨ r = rTW) :
+    (template : r = rBit1 ∨ r = rTW ∨ r = rTb ∨ r = rTe) :
     (install D b).lenBoundT l (right (rowBank (tR r))) = (rowTemplates D b r).length := by
   let port := right (rowBank (tR r))
   let p := setTapes (installed D b (rowTemplates D b) [] []) (List.finRange 107)
@@ -205,7 +206,7 @@ private theorem install_template (D : Dims) (b : ℕ) (l : Fin 470 → ℕ) (r :
     simp only [load,Tape.Prog.cp,Tape.Prog.lenBoundT,Prim.lenT,Function.update_of_ne ne]
   have clear (i : Fin 107) (target : i = rowBank (tR 2) ∨ i = rowBank (tR rCs) ∨ i = 106 ∨ i = 105) :
       port ≠ Fin.natAdd 363 i := by
-    rcases template with h | h <;> rcases target with h' | h' | h' | h' <;> subst_vars <;> decide
+    rcases template with h | h | h | h <;> rcases target with h' | h' | h' | h' <;> subst_vars <;> decide
   change (install D b).lenBoundT l port = _
   simp only [install,Tape.Prog.lenBoundT,keep _ _ (clear _ (Or.inl rfl)),
     keep _ _ (clear _ (Or.inr (Or.inl rfl))),keep _ _ (clear _ (Or.inr (Or.inr (Or.inl rfl)))),
@@ -215,7 +216,7 @@ private theorem install_template (D : Dims) (b : ℕ) (l : Fin 470 → ℕ) (r :
   dsimp only [p]
   rw [setTapes_lengths]
   simp only [List.mem_finRange,ite_true]
-  rcases template with h | h <;> subst r <;> rfl
+  rcases template with h | h | h | h <;> subst r <;> rfl
 
 noncomputable abbrev stageInput (S t : ℕ) (l : Fin 470 → ℕ) :=
   let D := dimensions (address S) (t+1)
@@ -247,25 +248,32 @@ theorem staging_clock (S : ℕ) (l : ℕ → Fin 470 → ℕ) {e : ℕ} (input :
 noncomputable abbrev matrixInput (S t : ℕ) (l : Fin 470 → ℕ) :=
   (compile (stageRows (dimensions (address S) (t+1)) (address S))).lenBoundT (stageInput S t l)
 
-/-- The matrix simulator receives both template widths from the installed
-registers. Its post-processing needs no independent input-width premise. -/
-theorem matrix_resources (S : ℕ) (l : ℕ → Fin 470 → ℕ) {c w : ℕ}
-    (clock : PolyCost (fun t => (compile (seLoopKC t)).timeBoundT (matrixInput S t (l t))) c)
-    (space : PolyCost (fun t => supB ((compile (seLoopKC t)).lenBoundT (matrixInput S t (l t)))) w) :
+private theorem matrix_template (S t : ℕ) (l : Fin 470 → ℕ) (r : Fin 64)
+    (h : r = rBit1 ∨ r = rTW ∨ r = rTb ∨ r = rTe) :
+    matrixInput S t l (tR r) = (rowTemplates (dimensions (address S) (t+1)) (address S) r).length := by
+  let D := dimensions (address S) (t+1)
+  let v := (first 107 (KeyMaterial.program D S t)).lenBoundT l
+  have keep : (stageRows D (address S)).writes r = false := by
+    rcases h with h | h | h | h <;> subst r <;>
+      simp only [stageRows,queryCopies,repAppC,Code.writes,natC_writes_eq] <;> decide
+  exact (XProg.lenBoundT_of_preserves _ _ (preserves_compile _ _ keep) _).trans (install_template D _ v r h)
+
+/-- The complete compiled simulated matrix evaluator, on the actual tapes
+supplied by the adaptive key handler, has polynomial clock and output widths. -/
+theorem matrix_resources (S : ℕ) (l : ℕ → Fin 470 → ℕ) {a : ℕ}
+    (input : PolyCost (fun t => supB (l t)) a) :
     let p t := compile (simKeyC (dimensions (address S) (t+1)) t)
     ∃ d b, PolyCost (fun t => (p t).timeBoundT (matrixInput S t (l t))) d ∧
       PolyCost (fun t => supB ((p t).lenBoundT (matrixInput S t (l t)))) b := by
-  apply simulatedMatrix_resources S _ clock space
-  all_goals
-    intro t
-    let D := dimensions (address S) (t+1)
-    let v := (first 107 (KeyMaterial.program D S t)).lenBoundT (l t)
-    have width (r : Fin 64) (h : r = rBit1 ∨ r = rTW) :
-        matrixInput S t (l t) (tR r) = (rowTemplates D (address S) r).length := by
-      have keep : (stageRows D (address S)).writes r = false := by
-        rcases h with h | h <;> subst r <;> simp only [stageRows,queryCopies,repAppC,Code.writes,natC_writes_eq] <;> decide
-      exact (XProg.lenBoundT_of_preserves _ _ (preserves_compile _ _ keep) _).trans (install_template D _ v r h)
-  · exact (width rBit1 (Or.inl rfl)).le
-  · exact (width rTW (Or.inr rfl)).le.trans_eq (List.length_replicate ..)
+  let v t := matrixInput S t (l t)
+  obtain ⟨_,_,_,initial⟩ := staging_clock S l input
+  have unit t : v t (tR rBit1) ≤ 1 := (matrix_template S t _ rBit1 (Or.inl rfl)).le
+  have rows t : v t (tR rTW) ≤ 2^address S :=
+    (matrix_template S t _ rTW (Or.inr (Or.inl rfl))).le.trans_eq (List.length_replicate ..)
+  obtain ⟨_,_,time,space⟩ := QueueClock.simulateSlabs (address S) v initial (fun t =>
+    ⟨fun i _ => (le_supB (v t) i).trans (Nat.le_add_right ..),unit t,
+      (matrix_template S t _ rTb (Or.inr (Or.inr (Or.inl rfl)))).le.trans_eq (List.length_replicate ..),
+      (matrix_template S t _ rTe (Or.inr (Or.inr (Or.inr rfl)))).le.trans_eq (List.length_replicate ..),rows t⟩)
+  exact simulatedMatrix_resources S v time space unit rows
 
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.ValidKey
