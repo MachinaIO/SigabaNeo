@@ -1,4 +1,6 @@
 import PE.ExpLUT.Family.LayerReductionPacketLayout
+import PE.ExpLUT.Family.LayerKeyProgramSize
+import PE.ExpLUT.Family.LayerReductionDecoder
 
 namespace AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup
 open SigabaNeo SigabaNeo.Encode SigabaNeo.Lattices SigabaNeo.Tape SigabaNeo.Tape.MVM
@@ -101,6 +103,109 @@ noncomputable def build (D : Dims) (S t : ℕ) : List (Rest (Wb D) (Jh D) D.K ×
 
 noncomputable def packets (D : Dims) (S t : ℕ) :=
   build D S t ((seRestL D).flatMap fun r => (PacketPart.layout D t).map (Prod.mk r))
+
+noncomputable def count (D : Dims) (t : ℕ) := (seRestL D).length * (PacketPart.layout D t).length
+
+theorem count_degree (S : ℕ) : PolyCost (fun t => count (dimensions (address S) (t+1)) t) 11 := by
+  let b := address S
+  let k := PolyCost.const
+  obtain ⟨_,hk,hm,_⟩ := dimBounds b
+  let rows := hk.succIndex
+  let slabs := hm.succIndex.add ((k b).mul ((k 2).mul ((k 2).mul rows)))
+  let m := (k 2).mul ((k 2).mul rows)
+  let d := ((k 2).mul (((k 2).mul rows).mul rows)).mul m
+  let header := ((k b).mul ((((m.add (k 2)).add d).add (k 1)).add m)).add (k 1)
+  simp only [count,length_seRestL,PacketPart.layout_length]
+  exact slabs.mul ((header.add m).add (PolyCost.index.succIndex.mul ((d.add m).add (k 4))))
+
+/-- Compiling the full stream emits one copy of the producer for each packet part. -/
+theorem packets_size (D : Dims) (S t B : ℕ)
+    (entry : ∀ r p, (emit D S t r p).size ≤ B) :
+    (packets D S t).size ≤ 36 + count D t * B := by
+  have build_size (xs) : (build D S t xs).size ≤ 36+xs.length*B := by
+    induction xs with
+    | nil => simp only [List.length_nil,Nat.zero_mul,Nat.add_zero]; exact le_rfl
+    | cons rp xs ih =>
+      rcases rp with ⟨r,p⟩
+      have h := entry r p
+      simp only [build,Tape.Prog.size_seq,List.length_cons,Nat.succ_mul xs.length]
+      omega
+  apply (build_size _).trans_eq
+  simp [count,List.length_flatMap,List.map_const',List.sum_replicate]
+
+private noncomputable def binaryCount (D : Dims) (n : ℕ) :=
+  ((2^D.b+1)*(2*D.K)+(2*((2*D.K)*D.K))*(2*(2*D.K))) *
+    (EncW.fixedSize (wordEnc D n)+6*(D.N*D.K)+10)+1
+
+private noncomputable def powerCount (D : Dims) (S t : ℕ) :=
+  2+StateWalk.monomialBudget D S t + (2*(D.N*D.K)+1) + clearWalk.pcount
+
+theorem binary_resources (D : Dims) (S t : ℕ) (r) (p : PrivateRows D (t+1)) :
+    let prog := emit D S t r (.binary p)
+    prog.LoopFree ∧ prog.pcount ≤ binaryCount D (t+1) := by
+  intro prog
+  have parts := PacketBit.writeList_resources (zeroState D (t+1)) (p.entries r)
+  refine ⟨mapStraight _ _ (mapStraight _ _ parts.1),?_⟩
+  simp only [prog,emit,first,mapCount,binaryCount]
+  exact parts.2.trans (Nat.add_le_add_right (Nat.mul_le_mul_right _ (PrivateRows.entries_length r p)) _)
+
+theorem power_resources (D : Dims) (S t : ℕ) (r) (i : Fin (t+1)) (byte : Bool) :
+    let prog := emit D S t r (.power i byte)
+    prog.LoopFree ∧ prog.pcount ≤ powerCount D S t := by
+  intro prog
+  have walk := StateWalk.monomial_resources D S t i.val (by omega) byte
+  have clean : clearWalk.LoopFree := mapStraight _ _ (setTapes_loopFree ..)
+  refine ⟨⟨mapStraight _ _ ⟨trivial,trivial,mapStraight _ _ walk.1⟩,Tape.Prog.loopFree_appendP ..,
+    mapStraight _ _ clean⟩,?_⟩
+  simp only [prog,emit,appendPower,loadWalk,second,mapCount,Tape.Prog.cp,Tape.Prog.pcount,Tape.Prog.pcount_appendP,
+    powerCount]
+  omega
+
+theorem binary_degree (S : ℕ) :
+    PolyCost (fun t => binaryCount (dimensions (address S) (t+1)) (t+1)) 17 := by
+  let b := address S
+  let k := PolyCost.const
+  obtain ⟨N,K,_,_⟩ := dimBounds b
+  let col := (k 2).mul K
+  let entries := ((k (2^b+1)).mul col).add (((k 2).mul (col.mul K)).mul ((k 2).mul col))
+  exact ((entries.mul (((secret_width_upper S).add ((k 6).mul (N.mul K))).add (k 10))).add (k 1)).succIndex
+
+theorem power_degree (S : ℕ) :
+    PolyCost (fun t => powerCount (dimensions (address S) (t+1)) S t) 4 := by
+  let k := PolyCost.const
+  obtain ⟨N,K,_,_⟩ := dimBounds (address S)
+  exact (((k 2).add (StateWalk.monomial_degree S)).add (((k 2).mul (N.mul K).succIndex).add (k 1))).add (k _)
+
+/-- The encoded powers and private binary packets have certified table sizes.
+Public matrix entry generation is the only remaining producer in the stream. -/
+theorem emit_sizes (S : ℕ) {a : ℕ} {B : ℕ → ℕ} (bound : PolyCost B a)
+    (mat : ∀ t (p : PublicEntry (dimensions (address S) (t+1)) (t+1)) row c,
+      (p.program S row c).size ≤ B t) :
+    ∃ f d, PolyCost f d ∧ ∀ t r p, (emit (dimensions (address S) (t+1)) S t r p).size ≤ f t := by
+  let k := PolyCost.const
+  obtain ⟨N,K,_,_⟩ := dimBounds (address S)
+  let copy := (k 60).mul (((k 2).mul (N.mul K).succIndex).add (k 1))
+  let matrix := (k 60).add (bound.add copy)
+  let privateRows := (k 60).mul (binary_degree S)
+  let power := (k 60).mul (power_degree S)
+  refine ⟨_,_,(matrix.add privateRows).add power,?_⟩
+  intro t r p
+  let D := dimensions (address S) (t+1)
+  cases p with
+  | binary p =>
+    have h := binary_resources D S t r p
+    exact ((Tape.Prog.size_le_pcount _ h.1).trans (Nat.mul_le_mul_left _ h.2)).trans
+      ((Nat.le_add_left ..).trans (Nat.le_add_right ..))
+  | power i byte =>
+    have h := power_resources D S t r i byte
+    exact ((Tape.Prog.size_le_pcount _ h.1).trans (Nat.mul_le_mul_left _ h.2)).trans (Nat.le_add_left ..)
+  | matrix p row c =>
+    have h := appendResults_size (D.N*D.K) (PublicEntry.program S row c) (B t) (fun p => mat t p row c) [p]
+    simp only [List.length_cons,List.length_nil] at h
+    rw [Nat.one_mul] at h
+    simp only [emit,first,Tape.Prog.size_map]
+    change _ ≤ (60 + (B t + 60*(2*(D.N*D.K)+1)) + 60*binaryCount D (t+1)) + 60*powerCount D S t
+    exact h.trans (Nat.le_add_right _ _ |>.trans (Nat.le_add_right _ _))
 
 theorem emit_ok (D : Dims) (S t : ℕ) (r : Rest (Wb D) (Jh D) D.K) (p : PacketPart D (t+1)) :
     Deterministic (emit D S t r p) := by

@@ -286,4 +286,101 @@ theorem autoEntry_cert (D : Dims) (n : ℕ) (k : Fin D.b) (digit : Dig D.K) (row
   · unfold autoCode
     split <;> trivial
 
+private def operandWidth (D : Dims) := 2*D.N + D.K + D.N*D.K
+
+private theorem autoRegs_width (D : Dims) (k : Fin D.b) (digit : Dig D.K) (g : Rg D) (r : Fin 64) :
+    ((autoRegs D k digit g) r).length ≤ operandWidth D := by
+  have ha : κD D k.val < 2*D.N := Nat.mod_lt _ (by have := D.N_pos; omega)
+  unfold autoRegs digitRegs operandWidth
+  split_ifs <;> try simp only [List.length_replicate,List.length_nil, (rEnc D).length]
+  all_goals omega
+
+private theorem digitRegs_width (D : Dims) (digit : Fin D.K) (g : Rg D) (r : Fin 64) :
+    ((digitRegs D digit g) r).length ≤ operandWidth D := by
+  unfold digitRegs operandWidth
+  split_ifs <;> try simp only [List.length_replicate,List.length_nil,(rEnc D).length]
+  all_goals omega
+
+noncomputable def combineOverhead (D : Dims) :=
+  60*(105*(operandWidth D+1)+1) + (writeOperand 0).size + wipe.size + (writeOperand 1).size + extract.size
+
+theorem combine_size (D : Dims) (left right : Tape.Prog 250) (initial : St) (op : Code)
+    (fit : ∀ r, (initial r).length ≤ operandWidth D) :
+    (combine D left right initial op).size ≤
+      combineOverhead D + left.size + right.size + (MVM.compile op).flat.size := by
+  have fits j : ((MVM.enc D.N D.K initial) j).length ≤ operandWidth D := by
+    unfold MVM.enc MVM.encX
+    split_ifs <;> try simp only [List.length_nil,List.length_replicate]
+    all_goals first | exact fit _ | unfold operandWidth; omega
+  have count := setTapes_count _ _ fits (List.finRange 105)
+  rw [List.length_finRange] at count
+  have sz := (Tape.Prog.size_le_pcount _ (setTapes_loopFree ..)).trans (Nat.mul_le_mul_left 60 count)
+  change (installWords _).size ≤ _ at sz
+  simp only [combine,combineOverhead,first,second,Tape.Prog.size_seq,Tape.Prog.size_map]
+  omega
+
+private noncomputable def codeSize := (MVM.compile digitCode).flat.size +
+  (MVM.compile (helperCode true)).flat.size + (MVM.compile (helperCode false)).flat.size +
+  (MVM.compile (autoCode true)).flat.size + (MVM.compile (autoCode false)).flat.size
+
+noncomputable def matrixSize (D : Dims) (n : ℕ) := combineOverhead D + attributeSize D n +
+  2*rowSize D n + 60*(2*EncW.fixedSize (wordEnc D n)+4) + codeSize + 60
+
+private theorem read_size (D : Dims) (n : ℕ) {f : Raw D n → Rg D}
+    (p : Field (wordEnc D n) (rEnc D) f) :
+    (first 247 (Field.append p.offset (D.N*D.K))).size ≤ 60*(2*EncW.fixedSize (wordEnc D n)+4) := by
+  have h := field_resources p (zeroState D n)
+  rw [first,Tape.Prog.size_map]
+  exact (Tape.Prog.size_le_pcount _ h.1).trans (Nat.mul_le_mul_left _ h.2)
+
+theorem inputEntry_size (D : Dims) (n w : ℕ) (j : Fin n) (digit : Dig D.K) (r : Fin 2) (c : Col D.K) :
+    (inputEntry D n w j digit r c).size ≤ matrixSize D n := by
+  unfold inputEntry
+  apply (combine_size _ _ _ _ _ (fun _ => digitRegs_width ..)).trans
+  have hz := hashSource_size D n (.publicRow r) (.inr (.inr (.inl (j,digit,c))))
+  have hu := attributeEntry_size D n w j digit.2.1
+  have hl := bottomEntry_size D n w j digit.2.1
+  unfold matrixSize codeSize hashBlock
+  split_ifs <;> omega
+
+theorem autoEntry_size (D : Dims) (n : ℕ) (k : Fin D.b) (digit : Dig D.K) (r : Fin 2) (c : Col D.K) :
+    (autoEntry D n k digit r c).size ≤ matrixSize D n := by
+  unfold autoEntry
+  apply (combine_size _ _ _ _ _ (fun _ => autoRegs_width ..)).trans
+  have read := read_size D n (helperField D n k digit)
+  have hz := hashSource_size D n (.publicRow r) (.inr (.inr (.inr (k,digit,c))))
+  unfold matrixSize codeSize hashBlock
+  have hu (b : Bool) : (MVM.compile (autoCode b)).flat.size ≤ codeSize := by cases b <;> unfold codeSize <;> omega
+  have := hu (decide (digit.1 = 1))
+  unfold codeSize at this
+  omega
+
+theorem helperEntry_size (D : Dims) (n : ℕ) (k : Fin D.b) (r : Fin 2) (c : Col D.K) :
+    (helperEntry D n k r c).size ≤ matrixSize D n := by
+  unfold helperEntry
+  apply (combine_size _ _ _ _ _ (fun _ => autoRegs_width ..)).trans
+  have read := read_size D n (helperField D n k (r,c,⟨0,D.K_pos⟩))
+  have noop : (Tape.Prog.prim (.copy 0 0) : Tape.Prog 250).size ≤ 60 := by decide
+  unfold matrixSize codeSize
+  have hu (b : Bool) : (MVM.compile (helperCode b)).flat.size ≤ codeSize := by cases b <;> unfold codeSize <;> omega
+  have := hu (decide (r = 1))
+  unfold codeSize at this
+  omega
+
+attribute [local irreducible] PolyCost Tape.Prog.size
+
+set_option backward.isDefEq.respectTransparency false in
+theorem matrixSize_degree (S : ℕ) : PolyCost (fun n => matrixSize (dimensions (address S) n) n) 15 := by
+  let b := address S
+  let C := PolyCost.const
+  have N : PolyCost (fun n => (dimensions b n).N) 2 := by unfold PolyCost; exact ⟨_,ring_size_upper b⟩
+  have u : PolyCost (unitSize b) 1 := by unfold PolyCost; exact ⟨b+16,fun _ => by simp [unitSize]⟩
+  have K : PolyCost (fun n => (dimensions b n).K) 2 := (C 1024).mul (u.pow 2)
+  let width := (((C 2).mul N).add K).add (N.mul K)
+  let bank := (C 60).mul (((C 105).mul (width.add (C 1))).add (C 1))
+  let overhead := (((bank.add (C (writeOperand 0).size)).add (C wipe.size)).add (C (writeOperand 1).size)).add (C extract.size)
+  let scan := (C 60).mul (((C 2).mul (secret_width_upper S)).add (C 4))
+  unfold matrixSize combineOverhead operandWidth
+  exact ((((overhead.add (attributeSize_degree S)).add ((C 2).mul (rowSize_degree S))).add scan).add (C codeSize)).add (C 60)
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

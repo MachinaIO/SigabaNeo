@@ -32,7 +32,7 @@ private theorem row_const (D : Dims) (b : ℕ) :
     SeConst (rowTemplates D b) (gD D) D.b (2^D.b) (b*2^b) b (xInvG (ZMod D.q) D.N) (monoX D.N ^ (2^b-1)) := by
   constructor <;> first | (constructor <;> rfl) | rfl | simp [rowTemplates]
 
-private def stageRows (D : Dims) (b : ℕ) : Code :=
+def stageRows (D : Dims) (b : ℕ) : Code :=
   .seq (queryCopies b (seRestL D).length) (.cp rAinS 2)
 
 noncomputable def staged (D : Dims) (b : ℕ) (query stream : List Bool) : St :=

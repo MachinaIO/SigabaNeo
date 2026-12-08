@@ -481,10 +481,16 @@ Setup, public key, key queries, authorization and challenge ciphertext are assem
 its input, runs all adaptive queries, and passes the guarded observation to the final
 distinguisher. For each circular instance its acceptance probability equals the game’s.
 At index n = t + 1 the test costs at most `testFactor S t hS * A.cost * D.cost`.
-The theorem `spec_of_handler_bounds` derives the final harness statement from polynomial
-bounds on the compiled handler state counts and per-query clock. These bounds remain open
-for the full set of handlers. For the authorization routine, the transition-table size is
-O(n) and the clock on the handler input is O(n²).
+`handler_states` proves a polynomial bound on the number of states of all three compiled
+handlers. This includes public-key reconstruction, the adaptive key evaluator, both
+challenge branches and the malformed-query path. The remaining hypothesis of
+`spec_of_query_clock` is a polynomial bound on the per-query clock. For the authorization routine, the transition-table size is
+O(n) and the clock on the handler input is O(n²). For the key handler,
+`readyKey_size` bounds the transition-table size of the 107-tape evaluator by O(n¹⁸).
+`PacketStream.count_degree` bounds the number of packet parts by O(n¹¹). These are
+resource bounds on the reduction used in the security proof.
+[Key evaluator size](PE/ExpLUT/Family/LayerReductionKeySize.lean) ·
+[Packet stream](PE/ExpLUT/Family/LayerReductionPacketStream.lean).
 [Packet preparation](PE/ExpLUT/Family/LayerReductionKeyMaterial.lean) ·
 [Valid-key output](PE/ExpLUT/Family/LayerReductionValidKey.lean) ·
 [Adaptive key handler](PE/ExpLUT/Family/LayerReductionKeyOracle.lean) ·

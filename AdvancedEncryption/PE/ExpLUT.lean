@@ -396,4 +396,12 @@ theorem spec_of_handler_bounds (S : ℕ) (hS : 0 < S) {a b : ℕ}
   apply spec_of_test_factor S hS (shifted.costLe (Nat.zero_lt_succ d))
   exact Prod.Lex.left _ _ (by decide : (0:ℚ) < 1)
 
+/-- The per-query clock is the remaining resource obligation of the adaptive reduction. -/
+theorem spec_of_query_clock (S : ℕ) (hS : 0 < S) {b : ℕ}
+    (clock : PolyCost (fun t => ReductionSetup.queryBudget S t hS) b) :
+    Spec (Growing.primitive S hS) registry (submission S hS) := by
+  obtain ⟨_,states⟩ := ReductionSetup.handler_states S hS
+  exact spec_of_handler_bounds S hS states clock
+
+
 end AdvancedEncryption.ExpLUT.LayerFamily

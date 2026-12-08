@@ -1,4 +1,5 @@
 import PE.ExpLUT.Family.LayerReductionDigit
+import PE.ExpLUT.Family.LayerKeyProgramSize
 
 namespace AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup
 open SigabaNeo SigabaNeo.Encode SigabaNeo.Tape PE.TapeBanks AdvancedEncryption.ExpLUT.Prog
@@ -248,5 +249,59 @@ theorem serializeWords_size {ι : Type} (width : ℕ) (p : ι → Tape.Prog 355)
   have bound := appendResults_size width p B sz js
   simp only [serializerOverhead,serializeWords,Tape.Prog.size_seq]
   omega
+
+private noncomputable def middleOverhead :=
+  (Tape.Prog.cp (Fin.natAdd 3 (0 : Fin 355)) (Fin.castAdd 355 (0 : Fin 3))).size +
+  (setTapes (fun _ : Fin 355 => []) (List.finRange 355)).size + 240
+
+private noncomputable def middleSize (D : Dims) (n : ℕ) :=
+  let col := 2*D.K
+  let dig := 2*(col*D.K)
+  middleOverhead + (n*col + 2*col + n*(dig*(2*col)) + D.b*(dig*(2*col))) *
+    (matrixSize D n + 60*(2*(D.N*D.K)+1))
+
+private theorem publicMiddle_size (D : Dims) (n w : ℕ) :
+    (publicMiddle D n w).size ≤ middleSize D n := by
+  let B := matrixSize D n
+  have attr (j : Fin n × Col D.K) : (first 105 (attributeEntry D n w j.1 j.2)).size ≤ B := by
+    rw [first,Tape.Prog.size_map]
+    apply (attributeEntry_size ..).trans; unfold B matrixSize; omega
+  have init (j : Fin 2 × Col D.K) : (first 105 (initialEntry D n j.1 j.2)).size ≤ B := by
+    simp only [first,Tape.Prog.size_map,initialEntry,Tape.Prog.size_seq,hashBlock]
+    have h := hashSource_size D n (.publicRow j.1) (.inr (.inl j.2))
+    have a := (addConstant_size D n ((setting D).G j.1 j.2)).trans (arithmetic_le_rowSize D n)
+    unfold B matrixSize; omega
+  have a := appendResults_size (D.N*D.K) _ B attr Enum.list
+  have b := appendResults_size (D.N*D.K) _ B init Enum.list
+  have c := appendResults_size (D.N*D.K) _ B (fun j : Fin n × Dig D.K × Fin 2 × Col D.K =>
+    inputEntry_size D n w j.1 j.2.1 j.2.2.1 j.2.2.2) Enum.list
+  have d := appendResults_size (D.N*D.K) _ B (fun j : Fin D.b × Dig D.K × Fin 2 × Col D.K =>
+    autoEntry_size D n j.1 j.2.1 j.2.2.1 j.2.2.2) Enum.list
+  simp only [Dig,Col,Enum.length_prod,len_fin] at a b c d
+  simp only [middleSize,middleOverhead,publicMiddle,blocks,Tape.Prog.size_seq,second,Tape.Prog.size_map,Nat.add_mul]
+  apply (Nat.add_le_add_left (Nat.add_le_add_right (Nat.add_le_add a (Nat.add_le_add b (Nat.add_le_add c d))) _) _).trans
+  dsimp only [B]
+  omega
+
+attribute [local irreducible] PolyCost Tape.Prog.size
+
+set_option backward.isDefEq.respectTransparency false in
+theorem publicProgram_degree (S : ℕ) : PolyCost (fun n => (publicProgram (dimensions (address S) n) n
+    (publicMiddle (dimensions (address S) n) n S)).size) 22 := by
+  let b := address S
+  let C := PolyCost.const
+  obtain ⟨N,K,M,_⟩ := dimBounds b
+  let col := (C 2).mul K
+  let dig := (C 2).mul (col.mul K)
+  let num := (((PolyCost.index.mul col).add ((C 2).mul col)).add
+    (PolyCost.index.mul (dig.mul ((C 2).mul col)))).add ((C b).mul (dig.mul ((C 2).mul col)))
+  let each := (matrixSize_degree S).add ((C 60).mul (((C 2).mul (N.mul K)).add (C 1)))
+  let mid := (C middleOverhead).add (num.mul each)
+  let scan := ((C 2).mul (secret_width_upper S)).add (C 4)
+  let fields := fun {f a} (h : PolyCost f a) => (C 60).mul ((h.mul scan).add (C 1))
+  let ends := (((fields ((C 2).mul (M.add K))).add (fields (((C b).mul (C 2)).mul ((C 2).mul col)))).add
+    (fields (C 2))).add (C 120)
+  exact (ends.add mid).mono fun n => (publicProgram_size _ n _ (zeroState ..)).trans
+    (Nat.add_le_add_left (publicMiddle_size _ n S) _)
 
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

@@ -16,6 +16,12 @@ noncomputable def packetKey (d : Dims) (S t B r : ℕ) : XProg 107 :=
   .seq (.frame rowBank (compile (.seq (setXC d) simXC))) <| .seq (reload 17 105) <|
   .seq (reload rCs 106) (.frame rowBank (evaluatedKey d S t B r))
 
+theorem packetKey_size_eq (d : Dims) (S t B r : ℕ) :
+    (packetKey d S t B r).size = (compile (simKeyC d t)).size +
+      (36+((compile (.seq (setXC d) simXC)).size + (36+(36+(evaluatedKey d S t B r).size)))) := by
+  simp only [packetKey,XProg.size_seq,XProg.size_frame]
+  rfl
+
 theorem packetKey_wf (d : Dims) (S t B r : ℕ) : (packetKey d S t B r).WF :=
   ⟨wf_compile _ (wf_simKeyC d t), trivial, wf_compile _ ⟨wf_setXC d,wf_simXC⟩,
     trivial,trivial,evaluatedKey_wf ..⟩

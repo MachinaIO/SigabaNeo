@@ -97,4 +97,52 @@ theorem cipherHashEntry_cert (D : Dims) (n : ℕ) (k : Option ℕ)
   (combine_cert _ _ _ _ _ (hashSource_cert ..) (hashSource_cert ..) (by cases k <;> trivial)).seq
     (Deterministic.left _ (fieldPlus_cert ..))
 
+noncomputable def cipherEntrySize (D : Dims) (n : ℕ) :=
+  matrixSize D n + 3*rowSize D n + (MVM.compile (hashCode none)).flat.size +
+    (MVM.compile (hashCode (some 0))).flat.size
+
+theorem coreEntry_size (D : Dims) (n : ℕ) {f : Raw D n → Rg D} (c : Coord D)
+    (a : Field (wordEnc D n) (rEnc D) f) (g : Rg D) : (coreEntry D n c a g).size ≤ cipherEntrySize D n := by
+  have field := field_resources (instanceRing D n true c) (zeroState D n)
+  have read := (Tape.Prog.size_le_pcount _ field.1).trans (Nat.mul_le_mul_left 60 field.2)
+  change (Field.append _ (D.N*D.K)).size ≤ 60*(2*EncW.fixedSize (wordEnc D n)+4) at read
+  have plus := (fieldArithmetic_size D n a).1.trans (arithmetic_le_rowSize D n)
+  have add := (addConstant_size D n g).trans (arithmetic_le_rowSize D n)
+  simp only [coreEntry,readField,first,Tape.Prog.size_map,Tape.Prog.size_seq,cipherEntrySize,matrixSize]
+  omega
+
+theorem cipherHashEntry_size (D : Dims) (n : ℕ) (k : Option ℕ) (i : PrI (setting D) (Fin n))
+    {f : Raw D n → Rg D} (err : Field (wordEnc D n) (rEnc D) f) :
+    (cipherHashEntry D n k i err).size ≤ cipherEntrySize D n := by
+  have reg r : ((hashRegs D k) r).length ≤ 2*D.N+D.K+D.N*D.K := by
+    unfold hashRegs
+    split_ifs
+    · simp only [List.length_replicate]
+      cases k with
+      | none => exact Nat.zero_le _
+      | some j =>
+        have h : κD D j < 2*D.N := Nat.mod_lt _ (by have := D.N_pos; omega)
+        change κD D j ≤ _; omega
+    · exact Nat.zero_le _
+  have base := combine_size D (hashSource D n .instanceValues i) (hashBlock D n 1 i) (hashRegs D k) (hashCode k) reg
+  have hl := hashSource_size D n .instanceValues i
+  have hr := hashSource_size D n (.publicRow 1) i
+  have read := (fieldArithmetic_size D n err).1.trans (arithmetic_le_rowSize D n)
+  have op : (MVM.compile (hashCode k)).flat.size ≤ (MVM.compile (hashCode none)).flat.size +
+      (MVM.compile (hashCode (some 0))).flat.size := by
+    cases k with
+    | none => exact Nat.le_add_right _ _
+    | some j => exact Nat.le_add_left _ _
+  simp only [cipherHashEntry,first,Tape.Prog.size_map,Tape.Prog.size_seq]
+  apply (Nat.add_le_add base read).trans
+  unfold hashBlock cipherEntrySize matrixSize
+  omega
+
+attribute [local irreducible] PolyCost Tape.Prog.size
+
+set_option backward.isDefEq.respectTransparency false in
+theorem cipherEntrySize_degree (S : ℕ) : PolyCost (fun n => cipherEntrySize (dimensions (address S) n) n) 15 := by
+  unfold cipherEntrySize
+  exact ((((matrixSize_degree S).add ((PolyCost.const 3).mul (rowSize_degree S))).add (PolyCost.const _))).add (PolyCost.const _)
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

@@ -90,5 +90,31 @@ theorem program_run (S t : ℕ) (s : Raw (dimensions (address S) (t+1)) (t+1))
     · exact lift (attributeEntry_run S t s i c _)
     · exact lift (bottomEntry_run S t s i c _)
 
+/-- Each public entry uses one uniformly bounded producer, including both ciphertext rows. -/
+theorem program_size (w : ℕ) (row : Fin 2) (c : Col D.K) (p : PublicEntry D n) :
+    (p.program w row c).size ≤ matrixSize D n := by
+  cases p with
+  | gadget k => exact helperEntry_size ..
+  | auto k digit => exact autoEntry_size ..
+  | input i digit => exact inputEntry_size ..
+  | cipher i =>
+    simp only [program,first,Tape.Prog.size_map]
+    split_ifs
+    · apply (attributeEntry_size ..).trans; unfold matrixSize; omega
+    · apply (bottomEntry_size ..).trans; unfold matrixSize; omega
+  | initial =>
+    simp only [program,first,Tape.Prog.size_map,initialEntry,Tape.Prog.size_seq]
+    have h := hashSource_size D n (.publicRow row) (.inr (.inl c))
+    have a := (addConstant_size D n ((setting D).G row c)).trans (arithmetic_le_rowSize D n)
+    unfold hashBlock matrixSize
+    omega
+  | helper k =>
+    have f := field_resources (m := EncW.fixedSize (wordEnc D n)) (publicHEntry D n ((helperMap D).fwd k) row c) (zeroState D n)
+    have bound := (Tape.Prog.size_le_pcount _ f.1).trans (Nat.mul_le_mul_left 60 f.2)
+    simp only [program,first,Tape.Prog.size_map]
+    apply bound.trans
+    unfold matrixSize
+    omega
+
 end PublicEntry
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

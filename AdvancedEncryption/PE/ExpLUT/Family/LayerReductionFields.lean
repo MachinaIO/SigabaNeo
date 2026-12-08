@@ -213,7 +213,7 @@ theorem publicSuffix_run (s : Raw D n) (acc : List Bool) :
   erw [publicSuffix,gather_run D (publicDEntry D n) Enum.list s acc]
   simp [vecE,FixedEnc.fun,FixedEnc.encList,r,List.flatMap_map]
 
-private theorem tails_count (off : ℕ) :
+theorem tails_count (off : ℕ) :
     (Tape.Prog.tailsP (2 : Fin 3) off).LoopFree ∧ (Tape.Prog.tailsP (2 : Fin 3) off).pcount = off+1 := by
   induction off with
   | zero => exact ⟨trivial,rfl⟩
@@ -334,5 +334,33 @@ theorem publicProgram_run {k : ℕ} (S t : ℕ) (hS : 0 < S) (s : Raw (dimension
   · dsimp only [post]
     rw [show pk.d = (publicData d (t+1) s).d from rfl]
     exact publicSuffix_run d (t+1) s (pre++mid)
+
+noncomputable def publicEnvelope (D : Dims) (n : ℕ) :=
+  let scan := 2*EncW.fixedSize (wordEnc D n)+4
+  60*((2*(D.mb+D.K))*scan+1) + 60*((D.b*2*(2*(2*D.K)))*scan+1) +
+    60*(2*scan+1) + 120
+
+private theorem gather_size {α : Type} {m : ℕ} {src : FixedEnc α m} {ι : Type}
+    {get : ι → α → Rg D} (fields : ∀ i, Field src (r D) (get i)) (is : List ι) (x : α) :
+    (gather D fields is).size ≤ 60*(is.length*(2*m+4)+1) := by
+  have h := gather_resources D fields is x
+  exact (Tape.Prog.size_le_pcount _ h.2.2.1).trans (Nat.mul_le_mul_left _ h.2.2.2)
+
+set_option maxRecDepth 12000 in
+set_option maxHeartbeats 1400000 in
+theorem publicProgram_size {k : ℕ} (mid : Tape.Prog (3+k)) (s : Raw D n) :
+    (publicProgram D n mid).size ≤ publicEnvelope D n + mid.size := by
+  let L := EncW.fixedSize (wordEnc D n)
+  have a := gather_size D (m := L) (fun i : bc D => publicBEntry D n i.1 i.2) Enum.list s
+  have b := gather_size D (m := L) (fun i : hc D => publicHEntry D n i.1 i.2.1 i.2.2) Enum.list s
+  have c := gather_size D (m := L) (publicDEntry D n) Enum.list s
+  rw [show (Enum.list (α := bc D)).length = 2*(D.mb+D.K) by simp [bc,BCol,Wb,Enum.length_prod,Prog.len_sum,Prog.len_fin]] at a
+  rw [show (Enum.list (α := hc D)).length = D.b*2*(2*(2*D.K)) by simp [hc,Jh,Col,Enum.length_prod,Prog.len_fin]] at b
+  rw [Prog.len_fin] at c
+  have h : ((Tape.Prog.prim (.copy 0 1)).seq (.prim (.clear 1)) : Tape.Prog 3).size ≤ 120 := by decide
+  simp only [Tape.Prog.size_seq] at h
+  simp only [publicProgram,assemble,first,Tape.Prog.size_seq,Tape.Prog.size_map,publicPrefix,publicSuffix,publicEnvelope]
+  apply (Nat.add_le_add (Nat.add_le_add a b) (Nat.add_le_add_left (Nat.add_le_add c h) mid.size)).trans
+  exact (show ∀ a b m c h : ℕ, a+b+(m+(c+h)) ≤ a+b+c+h+m from by intros; omega) _ _ _ _ _
 
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

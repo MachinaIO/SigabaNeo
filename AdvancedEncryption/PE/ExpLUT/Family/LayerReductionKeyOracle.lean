@@ -120,4 +120,27 @@ theorem handler_law (S t : ℕ) (hS : 0 < S) (s : Raw (dimensions (address S) (t
   funext st
   exact (Tape.Prog.law_eq_run_of_coinFree send det.2 st).trans (congrArg PMF.pure (send_run st))
 
+/-- The complete adaptive key handler, including public reconstruction, private
+packet generation, evaluation and malformed queries, has polynomially many states. -/
+theorem handler_size {S : ℕ} (hS : 0 < S) :
+    ∃ d, PolyCost (fun t => (handler hS t).size) d := by
+  obtain ⟨_,_,entries,part⟩ := PacketStream.emit_sizes S (matrixSize_degree S).succIndex
+    (fun _ p row c => p.program_size S row c)
+  obtain ⟨_,material⟩ := KeyMaterial.program_size S (publicProgram_degree S).succIndex entries part
+  obtain ⟨_,valid⟩ := ValidKey.program_size S material
+  have checked : PolyCost (fun t => (check hS t).size) 1 := by
+    apply Tape.Prog.polySize_of_pcount
+    · intro t
+      exact ⟨trivial,mapStraight _ _ ⟨trivial,(TableFormat.check_properties hS t).2.2⟩⟩
+    · refine ⟨(check hS 1).pcount,fun t => ?_⟩
+      simp only [check,second,Tape.Prog.cp,Tape.Prog.pcount,mapCount,TableFormat.check_count hS t,
+        TableFormat.check_count hS 1,pow_one,Nat.one_mul]
+      simp only [Nat.add_mul,Nat.mul_add,Nat.one_mul,Nat.mul_one]
+      ring_nf; omega
+  let k := PolyCost.const
+  let total := (k receive.size).add ((checked.add (((k 36).add valid).add (k 1))).add (k send.size))
+  refine ⟨_,total.mono fun t => ?_⟩
+  simp only [handler,program,XProg.size_seq,XProg.size_ifBlank,XProg.size_frame,XProg.size_prog]
+  exact le_rfl
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.KeyOracle

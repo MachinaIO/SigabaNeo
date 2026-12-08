@@ -80,6 +80,38 @@ theorem writeList_ok (as : List (PacketBit D n)) : Deterministic (writeList as) 
   | nil => exact Deterministic.prim _
   | cons a as ih => exact (write_ok a).seq ih
 
+private theorem emit_count (D : Dims) (b : Bool) :
+    (emit D b).LoopFree ∧ (emit D b).pcount = 3*(D.N*D.K)+3 := by
+  refine ⟨⟨Tape.Prog.loopFree_putW ..,Tape.Prog.loopFree_appendP ..,trivial⟩,?_⟩
+  simp only [emit,Tape.Prog.pcount,Tape.Prog.pcount_putW,(rEnc D).length,Tape.Prog.pcount_appendP]
+  omega
+
+/-- Raw offsets are bounded by the physical encoding length even when a query requests
+the last programmed column. Both branches of a bit test are charged to the table. -/
+theorem writeList_resources (s : Raw D n) (as : List (PacketBit D n)) :
+    let cost := EncW.fixedSize (wordEnc D n)+6*(D.N*D.K)+10
+    (writeList as).LoopFree ∧ (writeList as).pcount ≤ as.length*cost+1 := by
+  intro cost
+  have one (a : PacketBit D n) : a.write.LoopFree ∧ a.write.pcount ≤ cost := by
+    cases a with
+    | literal b =>
+      have h := emit_count D b
+      exact ⟨h.1,h.2.le.trans (by dsimp only [cost]; omega)⟩
+    | column i w =>
+      have fit := (field i w).fits s
+      change (field i w).offset+1 ≤ EncW.fixedSize (wordEnc D n) at fit
+      have h := tails_count (field i w).offset
+      refine ⟨⟨trivial,h.1,(emit_count D true).1,(emit_count D false).1⟩,?_⟩
+      simp only [write,Tape.Prog.pcount,h.2,(emit_count D true).2,(emit_count D false).2,cost]
+      omega
+  induction as with
+  | nil => exact ⟨trivial,by simp [writeList,Tape.Prog.pcount]⟩
+  | cons a as ih =>
+    refine ⟨⟨(one a).1,ih.1⟩,?_⟩
+    have h := (one a).2
+    simp only [writeList,Tape.Prog.pcount,List.length_cons,Nat.succ_mul as.length]
+    omega
+
 theorem writeList_run (as : List (PacketBit D n)) (s : Raw D n) (acc : List Bool) :
     (writeList as).run ![(wordEnc D n).enc s,acc,[]] =
     ![(wordEnc D n).enc s,acc++encL D.N D.K (as.map (fun a => bitVal (a.value s))),[]] := by

@@ -39,6 +39,36 @@ theorem challengeWords_degree (h : 0 < S) :
     ((challengeWords_bits D (t+1)).le.trans (Nat.le_add_left ..))
 
 attribute [local irreducible] PolyCost
+set_option maxHeartbeats 1600000 in
+set_option maxRecDepth 14000 in
+set_option backward.isDefEq.respectTransparency false in
+/-- All three compiled adaptive oracle handlers have polynomial state counts,
+uniformly over the operation selected by the adversary. -/
+theorem handler_states : ∃ d, ∀ o, PolyCost (fun t => (handlers S t hS o).states) d := by
+  let k := PolyCost.const
+  let b := address S
+  let D t := dimensions b (t+1)
+  obtain ⟨N,Kd,_,_⟩ := dimBounds b
+  let word := (N.mul Kd).succIndex
+  let each := (cipherEntrySize_degree S).succIndex.add ((k 60).mul (((k 2).mul word).add (k 1)))
+  let ch := (k serializerOverhead).add ((challengeWords_degree S hS).mul each)
+  have chal (μ : Bool) : PolyCost (fun t => (challengeProgram (D t) (t+1) S μ).size) 26 :=
+    ch.mono fun t => challengeProgram_size ..
+  let clear := (setTapes (fun _ : Fin 472 => []) ((List.finRange 472).filter (· ≠ 0))).size
+  let clr := (Tape.Prog.clr (1 : Fin 358)).size
+  let chalPort := ((((k clr).add (chal true)).add ((k clr).add (chal false))).add (k 1)).add (k clear)
+  let pub := (publicProgram_degree S).succIndex.add (k clear)
+  obtain ⟨_,key⟩ := KeyOracle.handler_size hS
+  let setup := setupHandler_size_degree S (by decide : 38 ≤ 470)
+  let auth := (Authorization.resources hS).1
+  let cut := ((PolyCost.index.mul (k (2^b))).mul (k b)).add (k (2^b))
+  let attr := (k 8).mul PolyCost.index.succIndex
+  let glue := ((((k 1530).add ((k 864).mul attr)).add (k (468*1))).add ((k 264).mul cut)).add (k (60*0))
+  let total := glue.add ((k 2).mul ((((setup.add pub).add key).add auth).add chalPort))
+  refine ⟨_,fun o => total.mono fun t => ?_⟩
+  rw [handlers,states_handlersP]
+  exact size_handlerProgP_le ..
+
 set_option maxHeartbeats 1200000 in
 /-- With polynomial state counts and a polynomial query clock, the full registry
 test, including its decoder and the guarded distinguisher, has polynomial overhead. -/

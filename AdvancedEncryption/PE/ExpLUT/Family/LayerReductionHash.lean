@@ -247,7 +247,7 @@ private theorem load_degree (S : ℕ) :
   exact (((((((PolyCost.const 247).mul (temp.add (PolyCost.const 1))).add (PolyCost.const 1)).add
     (hm.mul scan)).add (PolyCost.const 1)).add scan).add (PolyCost.const 3))
 
-private noncomputable def zeroState : Raw D n :=
+noncomputable def zeroState : Raw D n :=
   ⟨fun _ => 0,⟨0,0,0,0,0,0⟩,0,0,0,0,fun _ _ => false⟩
 
 /-- A single polynomial bound works for every selected row and column at each
@@ -449,5 +449,71 @@ theorem fieldPlus_cert {f : Raw D n → Rg D} (p : Field (wordEnc D n) (rEnc D) 
 
 theorem initialEntry_cert (row : Fin 2) (c : Col D.K) : Deterministic (initialEntry D n row c) :=
   (hashSource_cert ..).seq (addConstant_cert ..)
+
+private theorem install_size (w : Store 247) (L : ℕ) (fit : ∀ j, (w j).length ≤ L) :
+    (install w).size ≤ 60*(247*(L+1)+1) := by
+  have count := setTapes_count w L fit (List.finRange 247)
+  rw [List.length_finRange] at count
+  exact (Tape.Prog.size_le_pcount _ (setTapes_loopFree ..)).trans (Nat.mul_le_mul_left _ count)
+
+private theorem ring_template_size (w : St) (fit : ∀ j, (w j).length ≤ D.N*D.K) :
+    (install (RingVM.enc D.N D.K w)).size ≤ 60*(247*(templateWidth D+1)+1) := by
+  apply install_size
+  intro j
+  unfold RingVM.enc RingVM.encO templateWidth
+  split_ifs <;> try simp only [List.length_nil,List.length_replicate]
+  all_goals
+    first | omega | exact (fit _).trans (by omega)
+
+noncomputable def arithmeticSize :=
+  60*(247*(templateWidth D+1)+1) + 60*(2*EncW.fixedSize (wordEnc D n)+4) +
+    ((RingVM.compile addCanonical).flat.size + (RingVM.compile subCanonical).flat.size) +
+    (loadResult xV).size + clearAcc.size + (loadResult xZ).size + hashReturn.size
+
+private theorem field_size {α β : Type} {m k : ℕ} {src : FixedEnc α m} {dst : FixedEnc β k}
+    {f : α → β} (field : Field src dst f) (x : α) : (Field.append field.offset k).size ≤ 60*(2*m+4) := by
+  have h := field_resources field x
+  exact (Tape.Prog.size_le_pcount _ h.1).trans (Nat.mul_le_mul_left _ h.2)
+
+theorem fieldArithmetic_size {f : Raw D n → Rg D} (p : Field (wordEnc D n) (rEnc D) f) :
+    (fieldPlus D n p).size ≤ arithmeticSize D n ∧ (fieldMinus D n p).size ≤ arithmeticSize D n := by
+  have h := ring_template_size D (fun _ => []) (fun _ => Nat.zero_le _)
+  have read := field_size p (zeroState D n)
+  change (Field.append p.offset (D.N*D.K)).size ≤ 60*(2*EncW.fixedSize (wordEnc D n)+4) at read
+  simp only [fieldPlus,fieldMinus,first,second,Tape.Prog.size_map,Tape.Prog.size_seq,arithmeticSize]
+  constructor <;> omega
+
+theorem addConstant_size (g : Rg D) : (addConstant D g).size ≤ arithmeticSize D n := by
+  have h := ring_template_size D (addRegs D g) (fun j => by
+    by_cases eq : j = xZ
+    · subst j; exact ((rEnc D).length g).le
+    · simp [addRegs,Function.update_of_ne eq])
+  simp only [addConstant,second,Tape.Prog.size_map,Tape.Prog.size_seq,arithmeticSize]
+  omega
+
+/-- A uniform size bound for each hash source, field operation, and ring constant. -/
+noncomputable def rowSize := 120*loadCount D n + 60*(2*EncW.fixedSize (wordEnc D n)+4) +
+  ((RingVM.compile canonicalHash).flat.size + (RingVM.compile addCanonical).flat.size +
+    (RingVM.compile subCanonical).flat.size + (loadResult xV).size + clearAcc.size +
+    (loadResult xZ).size + hashReturn.size + 60*249)
+
+theorem arithmetic_le_rowSize : arithmeticSize D n ≤ rowSize D n := by
+  unfold arithmeticSize rowSize loadCount
+  omega
+
+theorem hashSource_size (r : HashSource) (i : PrI (setting D) (Fin n)) :
+    (hashSource D n r i).size ≤ rowSize D n := by
+  apply (hashBlock_resources D n r i (zeroState D n) 0).2.trans
+  change 60*loadCount D n + (RingVM.compile canonicalHash).flat.size + 60*249 ≤ rowSize D n
+  unfold rowSize
+  omega
+
+attribute [local irreducible] PolyCost Tape.Prog.size
+
+set_option backward.isDefEq.respectTransparency false in
+theorem rowSize_degree (S : ℕ) : PolyCost (fun n => rowSize (dimensions (address S) n) n) 15 := by
+  unfold rowSize
+  exact (((PolyCost.const 120).mul (load_degree S)).add ((PolyCost.const 60).mul
+    (((PolyCost.const 2).mul (secret_width_upper S)).add (PolyCost.const 4)))).add (PolyCost.const _)
 
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

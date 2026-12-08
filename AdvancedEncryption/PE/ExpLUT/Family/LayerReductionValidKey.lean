@@ -1,4 +1,5 @@
 import PE.ExpLUT.Family.LayerReductionKeyMaterial
+import PE.ExpLUT.Family.LayerReductionKeySize
 
 namespace AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.ValidKey
 open SigabaNeo SigabaNeo.Encode SigabaNeo.Tape SigabaNeo.Tape.MVM PE.TapeBanks
@@ -113,5 +114,84 @@ theorem law (S t : ℕ) (hS : 0 < S) (F : Growing.Program S (t+1))
     simp [st,resultPort]
   simp only [Function.comp_apply,finalStep]
   exact readyKey_law S t hS s i F r (by funext j; change banks _ _ (Fin.castAdd 2 j) = _; simp only [banks,Fin.addCases_left]; rfl) rfl rfl
+
+private def templateLimit (D : Dims) :=
+  let w := D.N*D.K
+  1 + D.K + D.N + w + 4*D.K + (4*D.K)*w + D.b +
+    (32*D.K^3+12*D.K)*w + 2^D.b + (1+2*D.N) + D.b*2^D.b + D.mb + D.b*(2*(2*D.K))
+
+set_option maxHeartbeats 1800000 in
+private theorem template_fits (D : Dims) (r : Fin 64) : (rowTemplates D D.b r).length ≤ templateLimit D := by
+  have g : Prog.gD D ≤ 1+2*D.N := Nat.add_le_add_left (Nat.div_le_self ..) _
+  have twice := Nat.mul_le_mul_right (D.N*D.K) (by omega : 2*D.K ≤ 4*D.K)
+  have once := Nat.mul_le_mul_right (D.N*D.K) (by omega : D.K ≤ 4*D.K)
+  have four : 2*(2*D.K) = 4*D.K := by omega
+  have nonneg : (0:ℤ) ≤ ((2^D.b : ℕ) : ℤ) := Int.natCast_nonneg _
+  simp only [rowTemplates,apply_ite List.length]
+  have branch (q : Prop) [Decidable q] {x y z : ℕ} (hx : x ≤ z) (hy : y ≤ z) :
+      (if q then x else y) ≤ z := by split <;> assumption
+  repeat' apply branch
+  all_goals simp only [List.length_replicate,List.length_nil,List.length_cons,MVM.length_encL,
+    SigabaNeo.Lattices.Algo.length_encRM,length_seRestL,four,templateLimit]; omega
+
+private theorem installed_fits (D : Dims) (i : Fin 107) :
+    ((installed D D.b (rowTemplates D D.b) [] []) i).length ≤ templateLimit D := by
+  induction i using Fin.addCases (m := 105) (n := 2) with
+  | left i =>
+    simp only [installed,banks,Fin.addCases_left,MVM.enc,MVM.encX]
+    have nonneg : (0:ℤ) ≤ ((2^D.b : ℕ) : ℤ) := Int.natCast_nonneg _
+    repeat' split
+    all_goals first | apply template_fits | (simp only [List.length_nil,List.length_replicate,templateLimit]; omega)
+  | right i =>
+    simp only [installed,banks,Fin.addCases_right]
+    fin_cases i <;> exact Nat.zero_le _
+
+private theorem limit_degree (b : ℕ) : PolyCost (fun n => templateLimit (dimensions b n)) 10 := by
+  obtain ⟨hn,hk,hm,_⟩ := dimBounds b
+  simp only [templateLimit,show ∀ n, (dimensions b n).b = b from fun _ => rfl]
+  apply PolyCost.weaken
+  · repeat' first | with_reducible assumption | with_reducible exact PolyCost.const _
+                  | with_reducible apply PolyCost.add | with_reducible apply PolyCost.mul
+                  | with_reducible apply PolyCost.pow
+  · decide
+
+private theorem install_count (D : Dims) :
+    (install D D.b).LoopFree ∧ (install D D.b).pcount ≤ 107*(templateLimit D+1)+5 := by
+  have count := setTapes_count _ _ (installed_fits D) (List.finRange 107)
+  simp only [List.length_finRange] at count
+  constructor
+  · exact ⟨mapStraight _ _ (setTapes_loopFree ..),trivial,trivial,trivial,trivial⟩
+  · simp only [install,second,load,Tape.Prog.cp,Tape.Prog.pcount,mapCount]
+    omega
+
+/-- Machine resources to install the simulated row evaluator's physical registers. -/
+theorem install_resources (b : ℕ) (input : ℕ → Fin 470 → ℕ) {a : ℕ}
+    (entry : PolyCost (fun n => supB (input n)) a) :
+    PolyCost (fun n => (install (dimensions b n) b).size) 10 ∧
+    PolyCost (fun n => (install (dimensions b n) b).timeBoundT (input n)) (10+max a 10) ∧
+    PolyCost (fun n => supB ((install (dimensions b n) b).lenBoundT (input n))) (max a 10) := by
+  let c := PolyCost.const
+  have count := ((c 107).mul ((limit_degree b).add (c 1))).add (c 5)
+  let pc := count.mono (f := fun n => (install (dimensions b n) b).pcount) (fun n => (install_count _).2)
+  refine ⟨Tape.Prog.polySize_of_pcount _ (fun n => (install_count _).1) pc,?_,?_⟩
+  · apply PolyCost.weaken _ (by simp : 10 + max (0+max a 10) 0 ≤ 10 + max a 10)
+    exact (pc.mul (((c 2).mul (entry.add pc)).add (c 5))).mono fun n =>
+      Tape.Prog.timeBoundT_le_pcount _ (install_count _).1 _ (le_supB _)
+  · exact (entry.add pc).mono fun n => Finset.sup_le fun j _ =>
+      Tape.Prog.lenBoundT_le_pcount _ (install_count _).1 _ (le_supB _) j
+
+theorem program_size (S : ℕ) {a : ℕ}
+    (material : PolyCost (fun t => (KeyMaterial.program (dimensions (address S) (t+1)) S t).size) a) :
+    ∃ d, PolyCost (fun t => (program (dimensions (address S) (t+1)) S t).size) d := by
+  let b := address S
+  let k := PolyCost.const
+  have empty : PolyCost (fun _ : ℕ => supB (fun _ : Fin 470 => 0)) 0 := k _
+  let bank := (install_resources b _ empty).1.succIndex
+  have pk : PolyCost (fun t => width (mpkEncAt (dimensions b (t+1)) (t+1))) 11 :=
+    (public_degree b).succIndex.mono fun t => (public_size ..).le
+  let total := material.add (bank.add ((readyKey_size S).add (((k 264).mul pk).add (k 72))))
+  refine ⟨_,total.mono fun t => ?_⟩
+  simp only [program,XProg.size_seq,XProg.size_prog,XProg.size_frame,first,Tape.Prog.size_map,Tape.Prog.size_prependN]
+  exact le_rfl
 
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.ValidKey

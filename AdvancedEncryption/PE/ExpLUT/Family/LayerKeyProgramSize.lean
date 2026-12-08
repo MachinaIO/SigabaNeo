@@ -36,7 +36,7 @@ local macro "size_degree" : tactic =>
 
 private abbrev D (b n : ℕ) := dimensions b n
 
-private theorem dimBounds (b : ℕ) :
+theorem dimBounds (b : ℕ) :
     PolyCost (fun n => (D b n).N) 2 ∧ PolyCost (fun n => (D b n).K) 2 ∧
     PolyCost (fun n => (D b n).mb) 4 ∧ PolyCost (boxBits b) 2 := by
   have hn : PolyCost (fun n => (D b n).N) 2 := ⟨_,ring_size_upper b⟩
@@ -139,7 +139,7 @@ private theorem initializer_weight (b : ℕ) :
     (codeWeight (.clr 6)+codeWeight (bitsC 5 rB1 6)) + (1+19*(3*m t+2))
   omega
 
-private theorem prepare_size (S : ℕ) :
+theorem prepare_size (S : ℕ) :
     let b := address S
     PolyCost (fun t => (compile (KeyMachine.prepare (D b (t+1)) S t)).size) 11 := by
   intro b
@@ -189,6 +189,15 @@ private theorem front_size (b : ℕ) :
   change (MVM.IO.pre d.N d.K (fun _ => 0)).size + (c+MVM.IO.post.size) ≤ _ at h
   omega
 
+theorem sample_program_size (b : ℕ) :
+    PolyCost (fun t => (KeyMachine.sampleP (keyCoinCount b (t+1))).size) 8 := by
+  let count t := keyCoinCount b (t+1)
+  let k := PolyCost.const
+  have sampler := (((k 195).mul (keyCoinCount_upper b).succIndex).add (k 36)).add (k 1036)
+  apply ((k (Tape.Prog.clr (tR rCoin) : Tape.Prog 105).size).add sampler).mono
+  intro t
+  exact Nat.add_le_add_left (size_coinsF_le (n := count t) (m := count t) Nat.lt_two_pow_self) _
+
 /-- State count of the full validated KeyGen, including the bounded input loader. -/
 theorem key_states_upper (S : ℕ) (hS : 0 < S) :
     PolyCost (fun t => (keyMachine S hS t).states) 18 := by
@@ -196,11 +205,7 @@ theorem key_states_upper (S : ℕ) (hS : 0 < S) :
   let d t := D b (t+1)
   let count t := keyCoinCount b (t+1)
   let k := PolyCost.const
-  have coins : PolyCost (fun t => (KeyMachine.sampleP (count t)).size) 8 := by
-    have sampler := (((k 195).mul (keyCoinCount_upper b).succIndex).add (k 36)).add (k 1036)
-    apply ((k (Tape.Prog.clr (tR rCoin) : Tape.Prog 105).size).add sampler).mono
-    intro t
-    exact Nat.add_le_add_left (size_coinsF_le (n := count t) (m := count t) Nat.lt_two_pow_self) _
+  have coins := sample_program_size b
   let body := (prepare_size S).add (coins.add (candidate_try_size b).succIndex)
   let output := body.add ((k (compile KeyMachine.packKeyC).size).add (k MVM.IO.post.size))
   let framed := (k KeyMachine.parse.size).add ((front_size b).succIndex.add

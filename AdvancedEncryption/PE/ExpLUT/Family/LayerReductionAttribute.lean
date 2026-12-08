@@ -182,4 +182,56 @@ theorem bottomEntry_cert (D : Dims) (n w : ℕ) (j : Fin n) (c : Col D.K) :
     Deterministic (bottomEntry D n w j c) :=
   selectAttribute_cert _ _ _ _ fun _ => (hashSource_cert ..).seq ((fieldMinus_cert ..).seq (addConstant_cert ..))
 
+private theorem selectByte_size (emit : ℕ → Tape.Prog 250) (B : ℕ)
+    (h : ∀ x, (emit x).size ≤ B) (k acc : ℕ) :
+    (selectByte emit k acc).size + 2*advance.size+1 ≤ 2^k*(B+2*advance.size+1) := by
+  induction k generalizing acc with
+  | zero => simp only [selectByte,pow_zero,Nat.one_mul]; exact Nat.add_le_add_right (Nat.add_le_add_right (h acc) _) _
+  | succ k ih =>
+    have a := ih (2*acc+1)
+    have b := ih (2*acc)
+    simp only [selectByte,Tape.Prog.size_ifBit,Tape.Prog.size_seq,first,Tape.Prog.size_map,pow_succ,Nat.mul_right_comm (2^k) 2]
+    omega
+
+noncomputable def attributeSize (D : Dims) (n : ℕ) :=
+  60*(2*EncW.fixedSize (wordEnc D n)+4)+256*(3*rowSize D n+2*advance.size+1)
+
+private theorem selectAttribute_size (D : Dims) (n : ℕ) (j : Fin n)
+    (emit : ℕ → Tape.Prog 250) (h : ∀ x, (emit x).size ≤ 3*rowSize D n) :
+    (selectAttribute D n j emit).size ≤ attributeSize D n := by
+  have field := field_resources (attributeField D n j) (zeroState D n)
+  have read := (Tape.Prog.size_le_pcount _ field.1).trans (Nat.mul_le_mul_left 60 field.2)
+  have branch := selectByte_size emit _ h 8 0
+  change (selectByte emit 8 0).size + 2*advance.size+1 ≤ 256*(3*rowSize D n+2*advance.size+1) at branch
+  simp only [selectAttribute,first,Tape.Prog.size_map,Tape.Prog.size_seq,attributeSize]
+  exact Nat.add_le_add read (by omega)
+
+theorem attributeEntry_size (D : Dims) (n w : ℕ) (j : Fin n) (c : Col D.K) :
+    (attributeEntry D n w j c).size ≤ attributeSize D n := by
+  apply selectAttribute_size
+  intro x
+  simp only [Tape.Prog.size_seq]
+  have h := hashSource_size D n (.publicRow 0) (.inl (j,c))
+  have a := (addConstant_size D n ((setting D).E.X^(w*x)*(setting D).G 0 c)).trans (arithmetic_le_rowSize D n)
+  unfold hashBlock
+  omega
+
+theorem bottomEntry_size (D : Dims) (n w : ℕ) (j : Fin n) (c : Col D.K) :
+    (bottomEntry D n w j c).size ≤ attributeSize D n := by
+  apply selectAttribute_size
+  intro x
+  simp only [Tape.Prog.size_seq]
+  have h := hashSource_size D n .instanceValues (.inl (j,c))
+  have f := (fieldArithmetic_size D n (bottomFlood D n j c)).2.trans (arithmetic_le_rowSize D n)
+  have a := (addConstant_size D n ((setting D).E.X^(w*x)*(setting D).G 1 c)).trans (arithmetic_le_rowSize D n)
+  omega
+
+attribute [local irreducible] PolyCost Tape.Prog.size
+
+set_option backward.isDefEq.respectTransparency false in
+theorem attributeSize_degree (S : ℕ) : PolyCost (fun n => attributeSize (dimensions (address S) n) n) 15 := by
+  unfold attributeSize
+  exact ((PolyCost.const 60).mul (((PolyCost.const 2).mul (secret_width_upper S)).add (PolyCost.const 4))).add
+    ((PolyCost.const 256).mul ((((PolyCost.const 3).mul (rowSize_degree S)).add (PolyCost.const _)).add (PolyCost.const 1)))
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

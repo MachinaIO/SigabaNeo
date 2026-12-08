@@ -29,6 +29,31 @@ def layout (D : Dims) (t : ℕ) : List (PacketPart D (t+1)) :=
       [.power j false,.binary (.input j),.binary (.inputDigits j),.power j true]
     else [])
 
+private theorem flat_length {α β : Type} (l : List α) (f : α → List β) (w : ℕ)
+    (h : ∀ x ∈ l, (f x).length = w) : (l.flatMap f).length = l.length*w := by
+  rw [List.length_flatMap,List.map_congr_left (fun x hx => h x hx)]
+  simp [List.map_const',List.sum_replicate]
+
+/-- Each slab has a fixed header per automorphism and a fixed block per layer.
+The matrix and digit counts include both row selectors and both column selectors. -/
+theorem layout_length (D : Dims) (t : ℕ) :
+    let m := 2*(2*D.K)
+    let d := (2*((2*D.K)*D.K))*m
+    (layout D t).length = D.b*(m+2+d+1+m)+1+m+(t+1)*(d+m+4) := by
+  intro m d
+  have matrix (p : PublicEntry D (t+1)) : (matrixEntries p).length = m := by
+    rw [matrixEntries,flat_length _ _ (2*D.K) (by intros; simp [Col,Enum.length_prod,len_fin]),len_fin]
+  have digit (p : Dig D.K → PublicEntry D (t+1)) : (digitEntries p).length = d := by
+    rw [digitEntries,flat_length _ _ m (fun _ _ => matrix _)]
+    simp [d,Dig,Col,Enum.length_prod,len_fin]
+  unfold layout
+  simp only [List.length_append]
+  rw [flat_length _ _ (m+2+d+1+m) (by
+    intro k hk; simp [List.mem_range.mp hk,matrix,digit,Nat.add_assoc]; omega),
+    flat_length _ _ (d+m+4) (by
+    intro i hi; simp [List.mem_range.mp hi,matrix,digit,Nat.add_assoc])]
+  simp [List.length_range,matrix,Nat.add_assoc]
+
 noncomputable def words {S : ℕ} (hS : 0 < S) (F : Growing.Program S (t+1)) (s : Raw D (t+1))
     (pk : MPK (setting D) (Wb D) (Jh D) (Fin (t+1)))
     (ct : Ciphertext (setting D) (Wb D) (Jh D) (Fin (t+1))) (r : Rest (Wb D) (Jh D) D.K) :

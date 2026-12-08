@@ -151,4 +151,20 @@ theorem challengeProgram_law (S t : ℕ) (hS : 0 < S)
     sec.programming sec.core sec.flood).2
   dsimp only [sec,toSecret,publicData]
 
+theorem challengeProgram_size (D : Dims) (n w : ℕ) (μ : Bool) :
+    (challengeProgram D n w μ).size ≤ serializerOverhead + challengeWords D n *
+      (cipherEntrySize D n + 60*(2*(D.N*D.K)+1)) := by
+  apply serializeWords_size
+  intro slot
+  cases slot with
+  | b _ | h _ | cm =>
+    simp only [wordProgram,first,Tape.Prog.size_map]
+    exact coreEntry_size ..
+  | cin i | caut i | c0 i => exact cipherHashEntry_size ..
+  | bottom jc =>
+    simp only [wordProgram,first,Tape.Prog.size_map]
+    apply (bottomEntry_size ..).trans
+    unfold cipherEntrySize matrixSize
+    omega
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup

@@ -41,6 +41,17 @@ noncomputable def entries (r : SlabIndex D) : PrivateRows D (t+1) → List (Pack
   | .forward i => row (unitEntry r ((helperMap D).fwd i))
   | .inverse i => row (unitEntry r ((helperMap D).inv i))
 
+/-- A binary packet part is an initial matrix, one row, or a digit matrix. -/
+theorem entries_length (r : SlabIndex D) (p : PrivateRows D (t+1)) :
+    (entries r p).length ≤ (2^D.b+1)*(2*D.K) + (2*((2*D.K)*D.K))*(2*(2*D.K)) := by
+  have row_len {α : Type} (f : Col D.K → α) : (row f).length = 2*D.K := by
+    simp [row,Col,Enum.length_prod,len_fin]
+  have dig_len {α : Type} (f : Dig D.K → Col D.K → α) :
+      (digits f).length = (2*((2*D.K)*D.K))*(2*(2*D.K)) := by
+    simp [digits,List.length_flatMap,row_len,List.map_const',List.sum_replicate,Dig,Col,Enum.length_prod,len_fin]; omega
+  cases p <;> simp only [entries,List.length_flatMap,row_len,dig_len,List.map_const',List.sum_replicate,
+    List.length_finRange,nsmul_eq_mul,Nat.cast_id,show (setting D).E.W = 2^D.b from rfl,Nat.add_mul,Nat.one_mul] <;> omega
+
 noncomputable def words (s : Raw D (t+1)) (r : SlabIndex D) (p : PrivateRows D (t+1)) : List (Rg D) :=
   let P : AdvancedEncryption.ExpLUT.Prog (setting D) (Wb D) (Jh D) (Fin (t+1)) :=
     AdvancedEncryption.ExpLUT.progOf s.2.2.2.2.2.2

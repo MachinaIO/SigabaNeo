@@ -270,4 +270,53 @@ theorem authorized_count (S t : ℕ) :
   simp only [authorized,pcount,walk,steps,nop]
   omega
 
+private theorem readBits_count {k : ℕ} (j : Fin k) (n B : ℕ) (f : List Bool → Tape.Prog k)
+    (h : ∀ w, (f w).pcount ≤ B) : (readBits j n f).pcount+3 ≤ 2^n*(B+3) := by
+  induction n generalizing f with
+  | zero => simpa [readBits] using h []
+  | succ n ih =>
+    have l := ih (fun w => f (true::w)) (fun w => h _)
+    have r := ih (fun w => f (false::w)) (fun w => h _)
+    simp only [readBits,Tape.Prog.pcount,tl,pow_succ,Nat.mul_comm (2^n) 2,Nat.mul_assoc]
+    omega
+
+noncomputable def monomialBudget (D : Dims) (S t : ℕ) :=
+  (putW (0 : Fin 3) (toBits (address S) 0)).pcount + (1+t*(step S).pcount) +
+    2^address S*(2^8*(D.N*D.K+4)+3)
+
+/-- Dispatch on a byte and a fixed-width state adds constant fanout. The generated
+leaf writes one full encoded ring element, and the state walk visits i layers. -/
+theorem monomial_resources (D : Dims) (S t i : ℕ) (bound : i ≤ t) (byte : Bool) :
+    (monomial D S i byte).LoopFree ∧ (monomial D S i byte).pcount ≤ monomialBudget D S t := by
+  have walk : (steps S i).LoopFree ∧ (steps S i).pcount = 1+i*(step S).pcount := by
+    clear bound
+    induction i with
+    | zero => exact ⟨trivial,by simp [steps,nop,pcount]⟩
+    | succ i ih => exact ⟨⟨ih.1,step_free S⟩,by simp only [steps,pcount,ih.2,Nat.succ_mul]; omega⟩
+  constructor
+  · refine ⟨loopFree_putW ..,walk.1,?_⟩
+    apply readBits_free; intro z; apply readBits_free; intro a; exact loopFree_putW ..
+  · let leaf (z a : List Bool) := putW (0 : Fin 3) ((rEnc D).enc ((setting D).E.X^
+      (val z + if byte then S*ofBits a else 0)))
+    have one (z a) : (leaf z a).pcount ≤ D.N*D.K+1 := by simp only [leaf,pcount_putW,(rEnc D).length,Nat.le_refl]
+    have body (z) : (readBits 1 8 (leaf z)).pcount ≤ 2^8*(D.N*D.K+4) := by
+      have h := readBits_count 1 8 _ (leaf z) (one z)
+      omega
+    have outer := readBits_count 0 (address S) _ _ body
+    have walk_bound := Nat.mul_le_mul_right (step S).pcount bound
+    change _ + ((steps S i).pcount + (readBits 0 (address S) (fun z => readBits 1 8 (leaf z))).pcount) ≤ _
+    unfold monomialBudget
+    rw [walk.2]
+    omega
+
+theorem monomial_degree (S : ℕ) :
+    PolyCost (fun t => monomialBudget (dimensions (address S) (t+1)) S t) 4 := by
+  let b := address S
+  let c := PolyCost.const
+  have N : PolyCost (fun n => (dimensions b n).N) 2 := ⟨_,ring_size_upper b⟩
+  have u : PolyCost (unitSize b) 1 := ⟨b+16,fun n => by simp [unitSize]⟩
+  have K : PolyCost (fun n => (dimensions b n).K) 2 := (c 1024).mul (u.pow 2)
+  exact ((c _).add ((c 1).add (PolyCost.index.mul (c _)))).add
+    ((c (2^b)).mul (((c (2^8)).mul ((N.mul K).succIndex.add (c 4))).add (c 3)))
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.StateWalk

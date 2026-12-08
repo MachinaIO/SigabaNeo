@@ -85,4 +85,26 @@ theorem program_ok (D : Dims) (S t : ℕ) : Deterministic (program D S t) := by
   have stop : Deterministic finish := (Deterministic.prim _).seq (reset.left _)
   exact start.seq ((PacketStream.packets_ok D S t).seq (stop.seq ((publicKey_cert ..).left _)))
 
+theorem program_size (S : ℕ) {a e : ℕ} {bound : ℕ → ℕ}
+    (pub : PolyCost (fun t => (publicProgram (dimensions (address S) (t+1)) (t+1)
+      (publicMiddle (dimensions (address S) (t+1)) (t+1) S)).size) a)
+    (budget : PolyCost bound e)
+    (part : ∀ t r p, (PacketStream.emit (dimensions (address S) (t+1)) S t r p).size ≤ bound t) :
+    ∃ d, PolyCost (fun t => (program (dimensions (address S) (t+1)) S t).size) d := by
+  let k := PolyCost.const
+  have prep : PolyCost (fun t => (prepare (t+1)).size) 1 := by
+    let attr := (k 8).mul PolyCost.index.succIndex
+    apply ((k 108).add ((k 60).mul (((k 2).mul attr).add (k 1)))).mono
+    intro t
+    let p := Tape.Prog.appendP (Fin.castAdd 3 (0 : Fin 2)) tmpPort (8*(t+1))
+    have size := Tape.Prog.size_le_pcount p (Tape.Prog.loopFree_appendP ..)
+    simp only [p,Tape.Prog.pcount_appendP] at size
+    simp only [prepare,Tape.Prog.size_seq,second,first,Tape.Prog.size_map]
+    change 36+((p.size+36)+36) ≤ 108+60*(2*(8*(t+1))+1)
+    dsimp only [p]; omega
+  let stream := ((k 36).add ((PacketStream.count_degree S).mul budget)).mono
+    (fun t => PacketStream.packets_size _ S t _ (part t))
+  let total := prep.add (stream.add ((k finish.size).add pub))
+  exact ⟨_,total.mono fun t => by simp only [program,first,Tape.Prog.size_map,Tape.Prog.size_seq]; exact le_rfl⟩
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.KeyMaterial
