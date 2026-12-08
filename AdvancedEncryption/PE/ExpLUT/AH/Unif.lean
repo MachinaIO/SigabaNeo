@@ -189,7 +189,7 @@ noncomputable def epsSetup : ℝ≥0∞ :=
 theorem closeTo_setupCoins (χT : PMF (Rg D)) :
     CloseTo (setupCoinsLaw (setting D) (Wb D) (Jh D) Pos χT) (setupCoinsLawW D (unifW D) χT)
       (epsSetup D) := by
-  unfold setupCoinsLaw setupCoinsLawW epsSetup
+  unfold setupCoinsLaw setupCoinsLawW setupCoinsLawAt epsSetup
   refine (closeTo_iid_unif D (Wb D)).bind fun Abar _ => ?_
   refine CloseTo.bind_right _ fun T _ => ?_
   refine (closeTo_iid_unif D (BCol (Wb D) D.K)).bind fun B2 _ => ?_
@@ -211,7 +211,7 @@ from `χT`. -/
 theorem mem_support_setupLawW {χT : PMF (Rg D)} {v : MPKt D × MSKt D}
     (hv : v ∈ (setupLawW D χT).support) :
     v.2.mpk = v.1 ∧ TrapOK v.1 v.2.T ∧ ∀ w c, v.2.T w c ∈ χT.support := by
-  simp only [setupLawW, setupCoinsLawW, PMF.support_map, PMF.support_bind, Set.mem_image,
+  simp only [setupLawW, setupCoinsLawW, setupCoinsLawAt, PMF.support_map, PMF.support_bind, Set.mem_image,
     Set.mem_iUnion] at hv
   obtain ⟨r, ⟨Abar, -, T, hT, B2, -, H, -, a, -, A0, -, Ain, -, Aaut, -, d, -, rfl⟩, rfl⟩ := hv
   exact ⟨rfl, fun c => rfl, fun w c => mem_support_iidFam hT w c⟩

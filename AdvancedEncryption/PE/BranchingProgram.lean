@@ -1,38 +1,9 @@
 import PE
+import PE.Utils.BranchingProgram.Layered
 import SigabaNeo.Trusted.Submission
 
-/-!
-# Predicate encryption for branching programs on a 128-bit attribute
-
-Predicate encryption (`AdvancedEncryption.PE`) for the class of branching programs of Definition 2
-of Suegami, *Implementing Predicate Encryption for Branching Programs* (ePrint 2026/2539), on a
-128-bit attribute, with **14-bit states**, the symbol width chosen by the implementation. This file
-is the problem author's: it fixes the universes and the parameters, and so what a submission must
-achieve and at which cost it is measured.
-
-**Symbol width.** A width `w : Width` is a number of bits `s` dividing `128`; the attribute is then
-`L = 128 / s` symbols of `s` bits (`Attribute w`), symbol `0` first, each symbol most significant
-bit first (`encAttribute w`). Whatever the width, the attribute is the same 128-bit string
-(`length_encAttribute`). A submission chooses its width `w` and is a submission for
-`primitive w`; submissions for different widths are compared by their costs.
-
-**Required predicates.** For the width `w`, every branching program `F : Program w` that reads
-symbol `i` at step `i`: `L − 1` transition tables `ProgState → Symbol w → ProgState` on 14-bit
-states and an output table `ProgState → Symbol w → Bool`. From `z₀ = 0`, step `i < L − 1` moves to
-`z_{i+1} = step i z_i x_i` (`Program.run`); the output bit is the last table at `(z_{L−1}, x_{L−1})`
-(`Program.output`). A key for `F` is authorized for `x` iff `F(x) = 0`. The class is closed under
-complementing `out`, so this choice loses nothing.
-
-**How predicates are represented is not fixed.** As for every `PE`, the algorithms take predicates
-in the implementation's own representation with the meaning its `Eval` gives them; this file
-requires `Expressive`: for every program `F`, the implementation has a predicate authorized for
-exactly the attributes `x` with `F(x) = 0`.
-
-**Message.** One bit, encoded as itself.
-
-**Parameters.** At family index `n`, the security target has one bit per index, the correctness
-failure bound is `2^{-n}`, and cost counts one run of each encryption algorithm.
--/
+/-! Symbol encodings, parameter schedules and the fixed input layouts used by the tape programs.
+The public indexed universe is defined in `PE.GrowingBranchingProgram`. -/
 
 namespace AdvancedEncryption.PE.BranchingProgram
 
@@ -130,9 +101,13 @@ namespace Program
 
 variable {w : Width}
 
+/-- Interpret the fixed-width representation with the general table evaluator. -/
+def layers (F : Program w) : LayeredProgram (Symbol w) (2 ^ stateBits) (w.len - 1) :=
+  ⟨F.step, F.out⟩
+
 /-- The state before the last step: `z₀ = 0`, `z_{i+1} = step i z_i x_i`. -/
 def run (F : Program w) (x : Attribute w) : ProgState :=
-  Fin.foldl (w.len - 1) (fun z i => F.step i z (x ⟨i.val, by omega⟩)) 0
+  F.layers.run 0 (fun i => x ⟨i.val, by omega⟩)
 
 /-- The output bit `F(x)`: the last table at `(z_{L−1}, x_{L−1})`. -/
 def output (F : Program w) (x : Attribute w) : Bool :=
@@ -176,44 +151,6 @@ def familyParams (n : ℕ) : Params where
 /-- The submitted workload runs Setup once and KeyGen, Enc and Dec each `n` times. -/
 def linearUseParams (n : ℕ) : Params := { familyParams n with runs := n, keyRuns := n }
 
-/-- Predicate encryption for branching programs on a 128-bit attribute with 14-bit states, for
-the symbol width `w` chosen by the submission. -/
-def primitive (w : Width) : Primitive := AdvancedEncryption.PE (univ w) linearUseParams Growth.linearExponent
-
-@[simp] theorem familyParams_at_128 : familyParams 128 = params := rfl
-
-/-- With one invocation per algorithm, their four certified costs account for the whole scheme. -/
-theorem costLe_of_algorithms {I : ℕ → Impl sig} {t : Growth}
-    (hs : CostLe (fun n => ((I n).machine .setup).cost) t)
-    (hk : CostLe (fun n => ((I n).machine .keyGen).cost) t)
-    (he : CostLe (fun n => ((I n).machine .enc).cost) t)
-    (hd : CostLe (fun n => ((I n).machine .dec).cost) t) :
-    CostLe (fun n => cost (familyParams n) (I n)) t := by
-  have hall := ((hs.add hk).add he).add hd
-  convert hall using 2
-  dsimp [cost, familyParams, Machine.cost]
-  omega
-
-/-- Assemble a family submission from the numerical security reductions, the algorithm
-laws at every size, and the cost of the machines built for those sizes. -/
-theorem spec_of_pointwise {w : Width} {R : Registry} (u : Submission (primitive w) R)
-    (hc : (∀ d ∈ u.deps .correctness, d.Holds) →
-      ∀ n, Correct (univ w) (familyParams n) (u.impl n))
-    (he : (∀ d ∈ u.deps .expressiveness, d.Holds) →
-      ∀ n, Expressive (univ w) (familyParams n) (u.impl n))
-    (hs : (∀ d ∈ u.deps .attributeHiding, d.Holds) →
-      ∀ᶠ n in Filter.atTop, AttributeHiding (univ w) (familyParams n) (u.impl n))
-    (hcost : CostRate.Matches (fun n => cost (linearUseParams n) (u.impl n)) u.N) :
-    Spec (primitive w) R u := by
-  refine ⟨?_, hcost⟩
-  intro i deps
-  cases i with
-  | correctness => exact hc deps
-  | expressiveness => exact he deps
-  | attributeHiding =>
-    exact familyHiding_of_concrete (univ w) linearUseParams u.impl
-      (Filter.Eventually.of_forall (fun _ => le_rfl)) (hs deps)
-
 /-! ### Checks of the definition -/
 
 theorem length_encAttribute (w : Width) (x : Attribute w) : (encAttribute w x).length = 128 := by
@@ -222,24 +159,5 @@ theorem length_encAttribute (w : Width) (x : Attribute w) : (encAttribute w x).l
   simp only [length_symbolBits, List.map_ofFn, Function.comp_def, List.sum_ofFn,
     Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
   rw [mul_comm]; exact w.bits_mul_len
-
-/-- Equality with a fixed string `t`, as an automaton with a dead state. -/
-def eqProg (w : Width) (t : Attribute w) : Program w where
-  step i z a := if z = 0 ∧ a = t ⟨i.val, by omega⟩ then 0 else 1
-  out z a := !(decide (z = 0) && decide (a = t ⟨w.len - 1, by have := w.len_pos; omega⟩))
-
-/-- The string `0, 1, …, 15` of 8-bit symbols. -/
-def iota16 : Attribute w8 := fun i => ⟨i.val, by have := i.isLt; simp [w8, Width.len] at *; omega⟩
-
-theorem eqProg_accepts : (eqProg w8 iota16).output iota16 = false := by decide
-
-theorem eqProg_rejects : (eqProg w8 iota16).output (fun _ => 0) = true := by decide
-
-/-- The program that authorizes nothing. -/
-def rejectAll (w : Width) : Program w where
-  step _ _ _ := 0
-  out _ _ := true
-
-theorem rejectAll_output {w : Width} (x : Attribute w) : (rejectAll w).output x = true := rfl
 
 end AdvancedEncryption.PE.BranchingProgram

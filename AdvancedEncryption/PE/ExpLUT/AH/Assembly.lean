@@ -4,30 +4,7 @@ import PE.Utils.Game.Assembly
 import SigabaNeoStd.Crypto.QuadLoss
 import SigabaNeoStd.Lattices.CircularRingLWE
 
-/-!
-# Attribute hiding of the implementation from circular Ring-LWE (package G, assembly)
-
-For an implementation meeting the specifications (`ImplSpec`), a simulator meeting `SimSpec`, the
-boxes covering the real trapdoor and `T_sim` (`RealCovW`, `SimCovW`) and the flooding step within
-`ε_fl` (`hflood`):
-
-* `advantage_le`: for every admissible adversary `A` and distinguisher `Dm`, the advantage
-  `|Pr[Dm accepts real] − Pr[Dm accepts ideal]|` is at most the statistical terms `statW ε_fl`
-  (each paid once, not `|Attr| = 2^128` times: `chain1`, `Generic.closeTo_runWith_setup_one`)
-  (the near-uniform public matrices on both sides, H1, H2, H3′, H5, H6) plus `|r − u|`, where
-  `r`, `u` are the probabilities that the reduction's experiment (`redGame`: keys from `T_sim`),
-  followed by `Dm` rejecting the runs whose flag is up (`DcB`), accepts on a real and on a uniform
-  circular instance (`rAcc`, `uAcc`); since a fair-coin machine cannot draw the uniform parts
-  of the reduction's secret modulo the odd `2^K − 1`, `statW` also contains `2 · epsRed`, the
-  distance to the machines' reduction experiment (`redGameW`: `unifW` entries), and the bound is
-  stated with its acceptances `rAccW`, `uAccW` (`advantage_le`; `advantage_le0` with `rAcc`,
-  `uAcc`);
-* `attributeHiding_of_reduction`: **`AttributeHiding (univ w8) params impl`** from
-  `CircularRingLWE.decision.HardAt p kb`, given a **reduction machine** `R` for every admissible
-  `A` and `Dm` with `R.acceptProb (realLaw p) = rAccW`, `R.acceptProb (idealLaw p) = uAccW` and
-  `cost R ≤ C (cost A + cost Dm)²` (`RedMachine`), `64 · (2^128)² · C ≤ 2^kb` and
-  `4 · 2^128 · statW² ≤ 1` (`SimSpec`'s simulator is the one of the definition).
--/
+/-! Reduction of the distinguishing game to circular Ring-LWE. -/
 
 set_option linter.unusedSectionVars false
 
@@ -330,22 +307,5 @@ theorem hiding_bound_of_reduction (bits : ℕ) [Nonempty (Wb D)] {impl : Impl si
     hR h0 h0 (by simp only [abs_zero, add_zero]; exact hadv) hg1
   show (2 : ℝ) ^ bits * g ^ 2 ≤ _
   exact_mod_cast this
-
-/-- The numerical certificate at the fixed internal security target. -/
-theorem attributeHiding_of_reduction [Nonempty (Wb D)] {impl : Impl sig} {χs χ χfl : PMF (Rg D)}
-    (hI : ImplSpec D kb L impl χs χ χfl) (hcovR : RealCovW D kb) (hcovS : SimCovW D kb)
-    (hb : 22 ≤ D.b) {Sim : Machine} (hSim : SimSpec D Sim) {εfl : ℝ≥0∞}
-    (hflood : ∀ eb ∈ (iidLaw χ (BCol (Wb D) (setting D).τ)).support,
-      ∀ zr : PrI (setting D) Pos → Wb D → Bool,
-        CloseTo ((floodLaw (setting D) Pos χfl).map (· + floodShift eb zr))
-          (floodLaw (setting D) Pos χfl) εfl)
-    (hS : statW D εfl ≠ ⊤) (hstat : 4 * (2 : ℝ) ^ 128 * (statW D εfl).toReal ^ 2 ≤ 1)
-    (p : CircularRingLWE.Params) (kb' : ℕ) (C : ℝ) (hC : 0 < C)
-    (hkb : 64 * ((2 : ℝ) ^ 128) ^ 2 * C ≤ (2 : ℝ) ^ kb')
-    (hard : PE.PointwiseHard (circularProblem p) kb')
-    (hred : ∀ (A : Machine 3) (Dm : Machine), Admissible (univ w8) params impl Sim A →
-      RedMachine D kb L p impl χs χ χfl C A Dm) :
-    AttributeHiding (univ w8) params impl :=
-  hiding_bound_of_reduction 128 hI hcovR hcovS hb hSim hflood hS hstat p kb' C hC hkb hard hred
 
 end AdvancedEncryption.ExpLUT.Prog

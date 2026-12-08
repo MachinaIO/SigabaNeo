@@ -8,49 +8,20 @@ import CslibFrontier.Probability.BitString
 import SigabaNeo.Trusted.Machine
 
 /-!
-# The words of the ExpLUT scheme (package F: formats)
+# ExpLUT ring words and key codecs
 
-The concrete instance of the scheme of §5 (`PE.ExpLUT.Scheme`) that the machines implement,
-and the bit words of its keys, ciphertexts and predicates.
+At dimensions `D`, the ring is ℤ/(2^K−1)[X]/(X^N+1), with N = 2^e. A ring word stores N
+canonical K-bit coefficients, least significant bit first. Matrices follow the enumerations
+of their index types. The indexed codecs take the layer count as an argument.
 
-**Dimensions** (`Dims`): the ring `Rg D = ℤ_{2^K − 1}[X]/(X^N + 1)`, `N = 2^e`, with the
-automorphisms of `expRingMersenne` (`W = 2^b`, `W⁻¹ = 2^{K − b}`), the binary gadget digits
-(`τ = K`), the canonical `H` (`idx j = g^j`): `setting D`. The columns of `Ā` are `Wb D = Fin mb`,
-the helpers `J = Fin b × Fin 2` (`(t, 0)`: `g_t`, exponent `2^t`; `(t, 1)`: `g_t⁻¹`, exponent
-`W − 2^t`; `helperMap D`), the positions `Pos = Fin 16` (the symbols of the width `w8`).
+* `mpkEncAt` encodes B, H, a, A₀, Aᵢₙ, Aₐᵤₜ and d in this order.
+* `mskEncAt` encodes the public key followed by the trapdoor matrix.
+* `ctEncAt` encodes the ciphertext fields, including one input block per layer.
 
-**Ring elements** are `N` blocks of `K` bits, least significant first, each the canonical word of
-its coefficient in `[0, 2^K − 1)` (`rEnc D`, `encRM`; the all-ones word never occurs in an output).
-Matrices and families are written in the order of the explicit enumerations (`Enum`) of their index
-types, records as the concatenations of their fields:
-
-* `mpkEnc`: `B` (`Fin 2 × BCol`, `BCol = Wb ⊕ Fin K`), `H` (`J → Fin 2 × Col`), `a`
-  (`Pos → Col`), `A₀`, `A^in` (`Pos → Dig → Fin 2 × Col`), `A^aut` (`Fin b → Dig → Fin 2 × Col`),
-  `d` (`Fin 2`), with `Col = Fin 2 × Fin K`, `Dig = Fin 2 × Col × Fin K`;
-* `mskEnc`: `mpk`, then `T` (`Wb × Fin K`);
-* `ctEnc`: `b` (`BCol`), `h` (`J → Col`), `c^aut` (`Fin b → Dig → Col`), the bottom rows of
-  `C^in` (`Pos → Col`), `c^in` (`Pos → Dig → Col`), `c₀` (`Col`), `c_m`;
-* `skEnc`: `mpk`, then the key `k_F` (`KCol = (Fin W × BCol) ⊕ (Fin W × J × Col) ⊕ Col`).
-
-**Predicate words** (`predWord F`, `predLen = 211 · 2^22` bits): the 15 transition tables, then the
-output table, each indexed by `u = z + 2^14 a` (`z` the 14-bit state, `a` the 8-bit symbol), the
-index of the lookup tables of §4.4 (`L_i(z + w x)`): entry `(i, u)` is the 14-bit state at bit
-`14 (2^22 i + u)`, least significant first; output bit `u` is at `210 · 2^22 + u`.
-`progOf C` reads a word back (`progOf_predWord`). `bpOf F` is the program as a branching program of
-the scheme (`T = 16`, `w = 2^14`, `|Σ| = 2^8`, read map `i ↦ i`), well formed for `W = 2^b ≥ 2^22`
-(`wf_bpOf`), with `eval (bpOf F) x = [F(x)]` (`eval_bpOf`).
-
-**Attributes**: the universe's 128 bits (`encAttribute w8`, 16 symbols of 8 bits, most significant
-first); `symOf w t` reads symbol `t` (`symOf_encAttribute`). **Messages**: one bit `[μ]`, the ring
-element `msgR μ ∈ {0, 1}`, `half = 2^{K − 1}`.
-
-**Laws realizable from fair coins.** `ℤ_{2^K − 1}` has an odd number of elements, so no machine
-with a bounded clock samples it uniformly. The public matrices of `Setup` are drawn from `unifW D`:
-`N K` fair bits read by `decRM` (`0` has probability `2^{1−K}`, the other residues `2^{−K}`, per
-coefficient), `setupCoinsLawW D υ χT` is `setupCoinsLaw` with every uniform entry replaced by
-independent `υ` entries. The machines' `Setup` realizes `setupCoinsLawW D (unifW D) χT`; its
-statistical distance to `setupCoinsLaw` is at most (number of public coefficients) `· 2^{−K}`.
+The growing predicate tables and attribute words are defined in
+`PE.ExpLUT.Family.LayerKeyTables` and `PE.GrowingBranchingProgram`.
 -/
+
 
 namespace AdvancedEncryption.ExpLUT.Prog
 
@@ -74,6 +45,9 @@ structure Dims where
   /-- `2W ∣ N` (the canonical `H`). -/
   h2 : 2 * 2 ^ b ∣ 2 ^ e
   hlt : 2 ^ b < 2 ^ e
+
+/-- The length carried by a fixed codec, without encoding any data. -/
+def codecSize {α : Type} {n : ℕ} (_e : FixedEnc α n) : ℕ := n
 
 variable (D : Dims)
 
@@ -173,41 +147,47 @@ abbrev matE (r s : Type) [Enum r] [Enum s] :=
   FixedEnc.fun (α := r) (FixedEnc.fun (α := s) (rEnc D))
 
 /-- **Public keys**: `B`, `H`, `a`, `A₀`, `A^in`, `A^aut`, `d`. -/
-def mpkEnc :=
+def mpkEncAt (layers : ℕ) :=
   ((matE D (Fin 2) (BCol (Wb D) D.K)).prod
     ((FixedEnc.fun (α := Jh D) (matE D (Fin 2) (Col D.K))).prod
-    ((FixedEnc.fun (α := Pos) (vecE D (Col D.K))).prod
+    ((FixedEnc.fun (α := Fin layers) (vecE D (Col D.K))).prod
     ((matE D (Fin 2) (Col D.K)).prod
-    ((FixedEnc.fun (α := Pos) (FixedEnc.fun (α := Dig D.K) (matE D (Fin 2) (Col D.K)))).prod
+    ((FixedEnc.fun (α := Fin layers) (FixedEnc.fun (α := Dig D.K) (matE D (Fin 2) (Col D.K)))).prod
     ((FixedEnc.fun (α := Fin D.b) (FixedEnc.fun (α := Dig D.K) (matE D (Fin 2) (Col D.K)))).prod
       (vecE D (Fin 2)))))))).comap
-    (fun m : MPKt D => (m.B, m.H, m.a, m.A0, m.Ain, m.Aaut, m.d)) (fun x y h => by
+    (fun m : MPK (setting D) (Wb D) (Jh D) (Fin layers) => (m.B, m.H, m.a, m.A0, m.Ain, m.Aaut, m.d)) (fun x y h => by
       cases x; cases y
       injection h with h1 h; injection h with h2 h; injection h with h3 h
       injection h with h4 h; injection h with h5 h; injection h with h6 h7
       subst h1 h2 h3 h4 h5 h6 h7; rfl)
 
+abbrev mpkEnc := mpkEncAt D w8.len
+
 /-- **Master secret keys**: the public key, then the trapdoor `T`. -/
-def mskEnc :=
-  ((mpkEnc D).prod (matE D (Wb D) (Fin D.K))).comap (fun m : MSKt D => (m.mpk, m.T))
+def mskEncAt (layers : ℕ) :=
+  ((mpkEncAt D layers).prod (matE D (Wb D) (Fin D.K))).comap (fun m : MSK (setting D) (Wb D) (Jh D) (Fin layers) => (m.mpk, m.T))
     (fun x y h => by
       cases x; cases y
       injection h with h1 h2
       subst h1 h2; rfl)
 
+abbrev mskEnc := mskEncAt D w8.len
+
 /-- **Ciphertexts**: `b`, `h`, `c^aut`, the bottom rows of `C^in`, `c^in`, `c₀`, `c_m`. -/
-def ctEnc :=
+def ctEncAt (layers : ℕ) :=
   ((vecE D (BCol (Wb D) D.K)).prod
     ((FixedEnc.fun (α := Jh D) (vecE D (Col D.K))).prod
     ((FixedEnc.fun (α := Fin D.b) (FixedEnc.fun (α := Dig D.K) (vecE D (Col D.K)))).prod
-    ((FixedEnc.fun (α := Pos) (vecE D (Col D.K))).prod
-    ((FixedEnc.fun (α := Pos) (FixedEnc.fun (α := Dig D.K) (vecE D (Col D.K)))).prod
+    ((FixedEnc.fun (α := Fin layers) (vecE D (Col D.K))).prod
+    ((FixedEnc.fun (α := Fin layers) (FixedEnc.fun (α := Dig D.K) (vecE D (Col D.K)))).prod
     ((vecE D (Col D.K)).prod (rEnc D))))))).comap
-    (fun c : CTt D => (c.b, c.h, c.caut, c.cinBot, c.cin, c.c0, c.cm)) (fun x y h => by
+    (fun c : Ciphertext (setting D) (Wb D) (Jh D) (Fin layers) => (c.b, c.h, c.caut, c.cinBot, c.cin, c.c0, c.cm)) (fun x y h => by
       cases x; cases y
       injection h with h1 h; injection h with h2 h; injection h with h3 h
       injection h with h4 h; injection h with h5 h; injection h with h6 h7
       subst h1 h2 h3 h4 h5 h6 h7; rfl)
+
+abbrev ctEnc := ctEncAt D w8.len
 
 /-- **Keys**: the key vector over `KCol`. -/
 abbrev keyEnc := vecE D (KColt D)
@@ -434,9 +414,6 @@ theorem run_eq_natFold (F : Program w8) (x : Attribute w8) :
   rw [← foldl_natFold]
   unfold Program.run
   congr 1
-  funext z i
-  have hi : i.val < 15 := i.isLt
-  simp only [stepN, dif_pos hi]
 
 theorem state_bpOf (F : Program w8) (x : Attribute w8) :
     ∀ i ≤ 15, (bpOf F).state (attrN x) i = (natFold (stepN F x) 0 i).val
@@ -469,21 +446,27 @@ noncomputable def unifW : PMF (Rg D) := (BitString.uniformList (D.N * D.K)).map 
 
 /-- **The coins of `Setup` from fair coins**: `setupCoinsLaw` with every uniform entry replaced by
 independent `υ` entries (`υ = unifW D` for the machines), `T` from `χT`. Same order of sampling. -/
-noncomputable def setupCoinsLawW (υ χT : PMF (Rg D)) :
-    PMF (SetupCoins (setting D) (Wb D) (Jh D) Pos) :=
+noncomputable def setupCoinsLawAt (layers : ℕ) (υ χT : PMF (Rg D)) :
+    PMF (SetupCoins (setting D) (Wb D) (Jh D) (Fin layers)) :=
   (iidLaw υ (Wb D)).bind fun Abar =>
   (iidFam χT (Wb D) (Fin D.K)).bind fun T =>
   (iidLaw υ (BCol (Wb D) D.K)).bind fun B2 =>
   (Cslib.Probability.PMF.pi fun _ : Jh D => iidFam υ (Fin 2) (Col D.K)).bind fun H =>
-  (iidFam υ Pos (Col D.K)).bind fun a =>
+  (iidFam υ (Fin layers) (Col D.K)).bind fun a =>
   (iidFam υ (Fin 2) (Col D.K)).bind fun A0 =>
-  (Cslib.Probability.PMF.pi fun _ : Pos => Cslib.Probability.PMF.pi fun _ : Dig D.K =>
+  (Cslib.Probability.PMF.pi fun _ : (Fin layers) => Cslib.Probability.PMF.pi fun _ : Dig D.K =>
     iidFam υ (Fin 2) (Col D.K)).bind fun Ain =>
   (Cslib.Probability.PMF.pi fun _ : Fin D.b => Cslib.Probability.PMF.pi fun _ : Dig D.K =>
     iidFam υ (Fin 2) (Col D.K)).bind fun Aaut =>
   (iidLaw υ (Fin 2)).map fun d => ⟨Abar, T, B2, H, a, A0, Ain, Aaut, d⟩
 
 /-- **The law of `Setup`** realized by the machines. -/
+noncomputable def setupLawAt (layers : ℕ) (χT : PMF (Rg D)) : PMF (MPK (setting D) (Wb D) (Jh D) (Fin layers) × MSK (setting D) (Wb D) (Jh D) (Fin layers)) :=
+  (setupCoinsLawAt D layers (unifW D) χT).map setup
+
+noncomputable abbrev setupCoinsLawW (υ χT : PMF (Rg D)) :
+    PMF (SetupCoins (setting D) (Wb D) (Jh D) Pos) := setupCoinsLawAt D w8.len υ χT
+
 noncomputable def setupLawW (χT : PMF (Rg D)) : PMF (MPKt D × MSKt D) :=
   (setupCoinsLawW D (unifW D) χT).map setup
 

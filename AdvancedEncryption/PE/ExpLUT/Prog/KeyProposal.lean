@@ -26,15 +26,15 @@ theorem publicRowsC_preserves_trapdoor (D : Dims) : (publicRowsC D).writes 16 = 
   exact ⟨by decide, h _⟩
 
 /-- Gadget generation keeps the sampled candidate, trapdoor and constant templates. -/
-theorem keyDigitsC_frame (D : Dims) (r : Fin 64)
-    (hr : r = 9 ∨ r = 16 ∨ r = rB1 ∨ r = rZ) : (keyDigitsC D).writes r = false := by
+theorem keyDigitsC_frame (D : Dims) (layers : ℕ) (r : Fin 64)
+    (hr : r = 9 ∨ r = 16 ∨ r = rB1 ∨ r = rZ) : (keyDigitsC D layers).writes r = false := by
   have hp : (publicRowsC D).writes r = false := by
     rcases hr with rfl | rfl | rfl | rfl
     · exact publicRowsC_frame D 9 (by tauto)
     · exact publicRowsC_preserves_trapdoor D
     · exact publicRowsC_frame D rB1 (by tauto)
     · exact publicRowsC_frame D rZ (by tauto)
-  have ht := targetC_frame D r
+  have ht := targetC_frame D layers r
     (by rcases hr with rfl | rfl | rfl | rfl <;> decide)
     (by rcases hr with rfl | rfl | rfl | rfl <;> decide)
     (by rcases hr with rfl | rfl | rfl | rfl <;> decide)
@@ -63,30 +63,30 @@ theorem correctionC_frame (D : Dims) (r : Fin 64)
   exact ⟨by simp [Ne.symm hn], h _⟩
 
 /-- Gadget coordinates on17 and corrected short coordinates on18. -/
-noncomputable def proposalC (D : Dims) : Code :=
-  .seq (keyDigitsC D) (.seq (.cp 17 rDq) (correctionC D))
+noncomputable def proposalC (D : Dims) (layers : ℕ) : Code :=
+  .seq (keyDigitsC D layers) (.seq (.cp 17 rDq) (correctionC D))
 
-theorem wf_proposalC (D : Dims) : (proposalC D).WFc :=
-  ⟨wf_keyDigitsC _, trivial, wf_correctionC _⟩
+theorem wf_proposalC (D : Dims) (layers : ℕ) : (proposalC D layers).WFc :=
+  ⟨wf_keyDigitsC D layers, trivial, wf_correctionC _⟩
 
-theorem exec_proposalC (D : Dims) (hK : 2 ≤ D.K) (mpk : MPKt D) (F : BP Pos)
+theorem exec_proposalC (D : Dims) (layers : ℕ) (hK : 2 ≤ D.K) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers))
     (T : Matrix (Wb D) (Fin D.K) (Rg D))
     (p : PIdx (Wb D) (Jh D) (setting D).τ (setting D).E.W → Rg D) (w : St)
-    (hM : w 14 = (mpkEnc D).enc mpk)
+    (hM : w 14 = (mpkEncAt D layers).enc mpk)
     (hA : w 8 = encL D.N D.K (matL (keyPK (helperMap D) mpk F)))
     (hT : w 16 = (matE D (Wb D) (Fin D.K)).enc T)
     (hP : w 9 = encL D.N D.K (Enum.list.map p))
     (h1 : w rB1 = [false]) (hZ : w rZ = encRM D.N D.K 0) :
     let z := gadDec (S := setting D) (keyTarget mpk - pubShort (helperMap D) mpk F p)
     let x := p - realTrap (S := setting D) (J := Jh D) T z
-    exec D.N D.K (proposalC D) w 17 = encL D.N D.K (Enum.list.map z) ∧
-    exec D.N D.K (proposalC D) w 18 = encL D.N D.K (Enum.list.map x) := by
+    exec D.N D.K (proposalC D layers) w 17 = encL D.N D.K (Enum.list.map z) ∧
+    exec D.N D.K (proposalC D layers) w 18 = encL D.N D.K (Enum.list.map x) := by
   let z := gadDec (S := setting D) (keyTarget mpk - pubShort (helperMap D) mpk F p)
-  let v := exec D.N D.K (keyDigitsC D) w
+  let v := exec D.N D.K (keyDigitsC D layers) w
   have hv : v rDq = encL D.N D.K (Enum.list.map z) :=
-    exec_keyDigitsC D hK mpk F p w hM hA hP h1 hZ
+    exec_keyDigitsC D layers hK mpk F p w hM hA hP h1 hZ
   have keep : ∀ r : Fin 64, (r = 9 ∨ r = 16 ∨ r = rB1 ∨ r = rZ) → v r = w r :=
-    fun r hr ↦ exec_writes _ _ _ (keyDigitsC_frame D r hr)
+    fun r hr ↦ exec_writes _ _ _ (keyDigitsC_frame D layers r hr)
   let u := exec D.N D.K (.cp 17 rDq) v
   have uz : u 17 = encL D.N D.K (Enum.list.map z) := hv
   have ux := exec_correctionC D T p z u
@@ -162,35 +162,35 @@ theorem exec_assembleC (D : Dims)
   rw [assembleC, exec_seq, exec_seq, exec_saveQueueC]
   exact h
 
-theorem proposalC_templates (D : Dims) (r : Fin 64) (hr : r = rB1 ∨ r = rZ) :
-    (proposalC D).writes r = false := by
-  have hd := keyDigitsC_frame D r (by rcases hr with rfl | rfl <;> tauto)
+theorem proposalC_templates (D : Dims) (layers : ℕ) (r : Fin 64) (hr : r = rB1 ∨ r = rZ) :
+    (proposalC D layers).writes r = false := by
+  have hd := keyDigitsC_frame D layers r (by rcases hr with rfl | rfl <;> tauto)
   have hc := correctionC_frame D r (by rcases hr with rfl | rfl <;> tauto)
   simp only [proposalC, Code.writes, hd, hc]
   rcases hr with rfl | rfl <;> decide
 
 /-- Compute and assemble the proposal before the single-try acceptance test. -/
-noncomputable def proposalKeyC (D : Dims) : Code := .seq (proposalC D) (assembleC D)
+noncomputable def proposalKeyC (D : Dims) (layers : ℕ) : Code := .seq (proposalC D layers) (assembleC D)
 
-theorem wf_proposalKeyC (D : Dims) : (proposalKeyC D).WFc :=
-  ⟨wf_proposalC _, wf_assembleC _⟩
+theorem wf_proposalKeyC (D : Dims) (layers : ℕ) : (proposalKeyC D layers).WFc :=
+  ⟨wf_proposalC D layers, wf_assembleC _⟩
 
-theorem exec_proposalKeyC (D : Dims) (hK : 2 ≤ D.K) (mpk : MPKt D) (F : BP Pos)
+theorem exec_proposalKeyC (D : Dims) (layers : ℕ) (hK : 2 ≤ D.K) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers))
     (T : Matrix (Wb D) (Fin D.K) (Rg D))
     (p : PIdx (Wb D) (Jh D) (setting D).τ (setting D).E.W → Rg D) (w : St)
-    (hM : w 14 = (mpkEnc D).enc mpk)
+    (hM : w 14 = (mpkEncAt D layers).enc mpk)
     (hA : w 8 = encL D.N D.K (matL (keyPK (helperMap D) mpk F)))
     (hT : w 16 = (matE D (Wb D) (Fin D.K)).enc T)
     (hP : w 9 = encL D.N D.K (Enum.list.map p))
     (h1 : w rB1 = [false]) (hZ : w rZ = encRM D.N D.K 0) :
     let z := gadDec (S := setting D) (keyTarget mpk - pubShort (helperMap D) mpk F p)
-    exec D.N D.K (proposalKeyC D) w 19 =
+    exec D.N D.K (proposalKeyC D layers) w 19 =
       (keyEnc D).enc (assemble (S := setting D)
         (p - realTrap (S := setting D) (J := Jh D) T z) z) := by
-  obtain ⟨hzs, hx⟩ := exec_proposalC D hK mpk F T p w hM hA hT hP h1 hZ
+  obtain ⟨hzs, hx⟩ := exec_proposalC D layers hK mpk F T p w hM hA hT hP h1 hZ
   rw [proposalKeyC, exec_seq]
   exact exec_assembleC D _ _ _ hx hzs
-    ((exec_writes _ _ _ (proposalC_templates D rB1 (Or.inl rfl))).trans h1)
-    ((exec_writes _ _ _ (proposalC_templates D rZ (Or.inr rfl))).trans hZ)
+    ((exec_writes _ _ _ (proposalC_templates D layers rB1 (Or.inl rfl))).trans h1)
+    ((exec_writes _ _ _ (proposalC_templates D layers rZ (Or.inr rfl))).trans hZ)
 
 end AdvancedEncryption.ExpLUT.Prog

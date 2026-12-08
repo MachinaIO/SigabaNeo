@@ -133,25 +133,31 @@ theorem wf_unfrP : unfrP.WF := by
 
 /-! ### Bounds -/
 
-theorem ubp_unfrBody (M : ℕ) : UBP unfrBody M (4 * (2 * (M + 2) + 3) + 2) (M + 1) := by
-  have h1 := (ubp_prim0 (k := 4) (.tail 0) rfl M).seq ((ubp_prim (.snocHead 1 0) M).seq
-    (ubp_prim0 (.tail 0) rfl (M + 1)))
-  have h2 := (ubp_prim0 (k := 4) (.tail 0) rfl M).seq (ubp_prim (.snoc 3 true) M)
-  have h3 := ubp_prim0 (k := 4) (.copy 3 3) rfl M
+theorem ubp_map_unfrBody {k} (u : Fin 4 → Fin k) (M : ℕ) : UBP (map u unfrBody) M (4 * (2 * (M + 2) + 3) + 2) (M + 1) := by
+  have h1 := (ubp_prim0 (.tail (u 0)) rfl M).seq ((ubp_prim (.snocHead (u 1) (u 0)) M).seq
+    (ubp_prim0 (.tail (u 0)) rfl (M + 1)))
+  have h2 := (ubp_prim0 (.tail (u 0)) rfl M).seq (ubp_prim (.snoc (u 3) true) M)
+  have h3 := ubp_prim0 (.copy (u 3) (u 3)) rfl M
   refine (ubp_ifBlank (ubp_ifBit h1 h2) h3).mono ?_ ?_
   · simp only [max_def]; split_ifs <;> omega
   · simp only [max_def]; split_ifs <;> omega
+
+theorem ubp_unfrBody (M : ℕ) : UBP unfrBody M (4 * (2 * (M + 2) + 3) + 2) (M + 1) :=
+  ubp_map_unfrBody id M
 
 /-- The time of `unfrP` from tapes at most `M`. -/
 def unfrT (M : ℕ) : ℕ :=
   (2 * (M + 1) + 3) + (M * (2 * (M + 1 * M) + 3 + (4 * (2 * (M + 1 * M + 2) + 3) + 2) + 1) + 2) +
     (2 * (M + 1 * M + 1) + 3)
 
-theorem ubp_unfrP (M : ℕ) : UBP unfrP M (unfrT M) (2 * M) := by
-  have h := (ubp_prim0 (k := 4) (.copy 2 0) rfl M).seq
-    ((ubp_loop 2 unfrBody 1 _ ubp_unfrBody M).seq (ubp_prim0 (.clear 3) rfl _))
+theorem ubp_map_unfrP {k} (u : Fin 4 → Fin k) (M : ℕ) : UBP (map u unfrP) M (unfrT M) (2 * M) := by
+  have h := (ubp_prim0 (.copy (u 2) (u 0)) rfl M).seq
+    ((ubp_loop (u 2) (map u unfrBody) 1 _ (ubp_map_unfrBody u) M).seq (ubp_prim0 (.clear (u 3)) rfl _))
   refine h.mono (le_of_eq ?_) (by omega)
   simp only [unfrT, Nat.add_assoc]
+
+theorem ubp_unfrP (M : ℕ) : UBP unfrP M (unfrT M) (2 * M) :=
+  ubp_map_unfrP id M
 
 /-! ### Framing -/
 
@@ -201,16 +207,19 @@ def frT (M : ℕ) : ℕ :=
   (2 * (M + 1) + 3) + (M * (2 * (M + 2 * M) + 3 + 3 * (2 * (M + 2 * M + 2) + 3) + 1) + 2) +
     3 * (2 * (M + 2 * M + 2) + 3)
 
-theorem ubp_frP (M : ℕ) : UBP frP M (frT M) (3 * M + 1) := by
-  have hb : ∀ M', UBP (prim (.snoc (2 : Fin 3) true) ⨾ prim (.snocHead 2 0) ⨾ prim (.tail 0)) M'
+theorem ubp_map_frP {k} (u : Fin 3 → Fin k) (M : ℕ) : UBP (map u frP) M (frT M) (3 * M + 1) := by
+  have hb : ∀ M', UBP (prim (.snoc (u 2) true) ⨾ prim (.snocHead (u 2) (u 0)) ⨾ prim (.tail (u 0))) M'
       (3 * (2 * (M' + 2) + 3)) (M' + 2) := fun M' =>
-    ((ubp_prim (k := 3) (.snoc 2 true) M').seq ((ubp_prim (.snocHead 2 0) (M' + 1)).seq
-      (ubp_prim0 (.tail 0) rfl _))).mono (by omega) (by omega)
-  have h := (ubp_prim0 (k := 3) (.copy 1 0) rfl M).seq ((ubp_loop 1 _ 2 _ hb M).seq
-    ((ubp_prim (.snoc 2 false) _).seq ((ubp_prim0 (.copy 0 2) rfl _).seq
-    (ubp_prim0 (.clear 2) rfl _))))
+    ((ubp_prim (.snoc (u 2) true) M').seq ((ubp_prim (.snocHead (u 2) (u 0)) (M' + 1)).seq
+      (ubp_prim0 (.tail (u 0)) rfl _))).mono (by omega) (by omega)
+  have h := (ubp_prim0 (.copy (u 1) (u 0)) rfl M).seq ((ubp_loop (u 1) _ 2 _ hb M).seq
+    ((ubp_prim (.snoc (u 2) false) _).seq ((ubp_prim0 (.copy (u 0) (u 2)) rfl _).seq
+    (ubp_prim0 (.clear (u 2)) rfl _))))
   refine h.mono ?_ (by omega)
   simp only [frT]; omega
+
+theorem ubp_frP (M : ℕ) : UBP frP M (frT M) (3 * M + 1) :=
+  ubp_map_frP id M
 
 /-! ### The length guard -/
 

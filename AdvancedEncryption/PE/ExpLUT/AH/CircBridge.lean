@@ -1,4 +1,5 @@
-import PE.ExpLUT.AH.Final
+import PE.ExpLUT.Prog.Circular
+import PE.ExpLUT.AH.Conf
 import SigabaNeoStd.Lattices.CircularRingLWEInst
 /-!
 # D's circular instances as the registry's circular Ring-LWE words (package G3)

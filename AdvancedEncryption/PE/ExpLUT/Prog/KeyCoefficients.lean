@@ -58,11 +58,11 @@ theorem exec_appendAFC {N K : ℕ} (first : Bool)
     simp [encL_append]
 
 /-- B/H followed by the conditional evaluator row is the sparse positive coefficient list. -/
-theorem publicPosCoeff_list (D : Dims) (mpk : MPKt D) (F : BP Pos)
+theorem publicPosCoeff_list (D : Dims) (layers : ℕ) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers))
     (i : Fin (setting D).E.W) :
     Enum.list.map (publicPosCoeff (helperMap D) mpk F i) =
       (Enum.list.map (fun t : BHRow D ↦ (setting D).E.σ ((setting D).idx i)
-        (bhSource D mpk (bhSelection D t)))) ++
+        (bhSource D layers mpk (bhSelection D t)))) ++
       Enum.list.map (fun c ↦ if i = (setting D).row0
         then keyPK (helperMap D) mpk F 0 c else 0) := by
   change ((Enum.list (α := Wb D)).map Sum.inl ++
@@ -74,11 +74,11 @@ theorem publicPosCoeff_list (D : Dims) (mpk : MPKt D) (F : BP Pos)
     publicPosCoeff, bhSelection, bhSource, List.append_assoc]
 
 /-- Append the evaluator row to the B/H output, yielding the scheme's full positive queue. -/
-theorem exec_appendAFC_public (D : Dims) (mpk : MPKt D) (F : BP Pos)
+theorem exec_appendAFC_public (D : Dims) (layers : ℕ) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers))
     (i : Fin (setting D).E.W) (w : St)
     (hA : w 0 = encL D.N D.K (matL (keyPK (helperMap D) mpk F)))
     (hX : w 4 = encL D.N D.K (Enum.list.map (fun t : BHRow D ↦
-      (setting D).E.σ ((setting D).idx i) (bhSource D mpk (bhSelection D t)))))
+      (setting D).E.σ ((setting D).idx i) (bhSource D layers mpk (bhSelection D t)))))
     (h1 : w rB1 = [false]) :
     exec D.N D.K (appendAFC D.N D.K (decide (i = (setting D).row0))) w 4 =
       encL D.N D.K (Enum.list.map (publicPosCoeff (helperMap D) mpk F i)) := by
@@ -114,9 +114,9 @@ theorem wf_positiveCoeffC (D : Dims) (i : Fin (setting D).E.W) :
     (positiveCoeffC D i).WFc := ⟨wf_mpkBHC _ _, trivial, wf_appendAFC _ _ _⟩
 
 /-- The production coefficient loader consumes actual wire words. -/
-theorem exec_positiveCoeffC (D : Dims) (mpk : MPKt D) (F : BP Pos)
+theorem exec_positiveCoeffC (D : Dims) (layers : ℕ) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers))
     (i : Fin (setting D).E.W) (w : St)
-    (hM : w 0 = (mpkEnc D).enc mpk)
+    (hM : w 0 = (mpkEncAt D layers).enc mpk)
     (hA : w 8 = encL D.N D.K (matL (keyPK (helperMap D) mpk F)))
     (h1 : w rB1 = [false]) (hZ : w rZ = encRM D.N D.K 0) :
     exec D.N D.K (positiveCoeffC D i) w 4 =
@@ -126,7 +126,7 @@ theorem exec_positiveCoeffC (D : Dims) (mpk : MPKt D) (F : BP Pos)
   · simp only [exec_cp, Function.update_self]
     rw [exec_writes _ _ _ (mpkBHC_preserves_inputs D i 8 (Or.inl rfl)), hA]
   · simp only [exec_cp, Function.update_of_ne (by decide : (4 : Fin 64) ≠ 0)]
-    exact exec_mpkBHC D i mpk w hM h1 hZ
+    exact exec_mpkBHC D layers i mpk w hM h1 hZ
   · simp only [exec_cp, Function.update_of_ne (by decide : rB1 ≠ 0)]
     rw [exec_writes _ _ _ (mpkBHC_preserves_inputs D i rB1 (Or.inr (Or.inl rfl))), h1]
 

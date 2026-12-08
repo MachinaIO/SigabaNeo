@@ -69,11 +69,11 @@ theorem xE_inr (i : Fin (setting D).E.W) (k : Jh D) (c' : Col (setting D).τ) :
     xE D (.inr (i, k, c')) = unitRow D c' := rfl
 
 /-- The helper of round `t`: `H_{(t, 0)}`. -/
-noncomputable def xHs (mpk : MPKt D) (t : ℕ) : Fin 2 → Fin 2 × Fin D.K → Rg D :=
+noncomputable def xHs (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (t : ℕ) : Fin 2 → Fin 2 × Fin D.K → Rg D :=
   if h : t < D.b then fun a c => mpk.H (⟨t, h⟩, 0) a c else 0
 
 /-- The skipped helper of round `t`: `H_{(t, 1)}`. -/
-noncomputable def xHi (mpk : MPKt D) (t : ℕ) : Fin 2 → Fin 2 × Fin D.K → Rg D :=
+noncomputable def xHi (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (t : ℕ) : Fin 2 → Fin 2 × Fin D.K → Rg D :=
   if h : t < D.b then fun a c => mpk.H (⟨t, h⟩, 1) a c else 0
 
 theorem setting_d (y : Rg D) (i : Fin D.K) : (setting D).D.d y i = binaryDigit y i := rfl
@@ -86,7 +86,7 @@ theorem aut_iterate_idx (j : ℕ) (x : Rg D) :
 
 /-- **The product with `G̃⁻¹`, row by row**: the row `ℓ` of `V · G̃⁻¹(σ_{idx j}(H1 (fwd t)))` is
 row `0` of `mask(V_ℓ) · G⁻¹(σ_g^j(H_{(t,0)}))`. -/
-theorem mul_ginvTop_row (mpk : MPKt D) {ι : Type*} (V : Matrix ι (Col (setting D).τ) (Rg D))
+theorem mul_ginvTop_row (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) {ι : Type*} (V : Matrix ι (Col (setting D).τ) (Rg D))
     (ℓ : ι) {t : ℕ} (ht : t < D.b) {j : ℕ} (hj : j < (setting D).E.W) :
     (V * ginvTop ((setting D).E.σ ((setting D).idx (Fin.ofNat (setting D).E.W j : ℕ)) ∘
         h1Of mpk ((helperMap D).fwd ⟨t, ht⟩))) ℓ =
@@ -146,7 +146,7 @@ theorem jη_row (ℓ : LColS D) {t : ℕ} (ht : t < D.b) {j : ℕ} (hj : j < (se
       exact if_neg (fun h => by have := congrArg Prod.snd h.2.1; simp at this)
 
 /-- **The rows of `V.1`.** -/
-theorem vRounds_fst_row (mpk : MPKt D) (AF : Matrix (Fin 2) (Col (setting D).τ) (Rg D))
+theorem vRounds_fst_row (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (AF : Matrix (Fin 2) (Col (setting D).τ) (Rg D))
     (Rh : SimMat (Wb D) (Jh D) (setting D)) (ℓ : LColS D) :
     ∀ (t : ℕ) (ht : t ≤ (setting D).b) (j : ℕ), j < 2 ^ t →
       (vRounds (helperMap D) (h1Of mpk) AF Rh t ht j).1 ℓ =
@@ -176,7 +176,7 @@ theorem vRounds_fst_row (mpk : MPKt D) (AF : Matrix (Fin 2) (Col (setting D).τ)
       split_ifs <;> simp <;> rfl
 
 /-- **The rows of `V.2`.** -/
-theorem vRounds_snd_row (mpk : MPKt D) (AF : Matrix (Fin 2) (Col (setting D).τ) (Rg D))
+theorem vRounds_snd_row (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (AF : Matrix (Fin 2) (Col (setting D).τ) (Rg D))
     (Rh : SimMat (Wb D) (Jh D) (setting D)) (r : Col (setting D).τ) :
     ∀ (t : ℕ) (ht : t ≤ (setting D).b) (j : ℕ), j < 2 ^ t →
       (vRounds (helperMap D) (h1Of mpk) AF Rh t ht j).2 r =
@@ -239,7 +239,7 @@ theorem enum_prod_map {α : Type} {n m : ℕ} (F : Fin n × Fin m → α) :
   rw [product_map]; rfl
 
 /-- **The row `q` of `X = simX …`** (in the order of `ZIdx`) is the output of the row kernel. -/
-theorem simX_row (mpk : MPKt D) (AF : Matrix (Fin 2) (Col (setting D).τ) (Rg D))
+theorem simX_row (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (AF : Matrix (Fin 2) (Col (setting D).τ) (Rg D))
     (Rh : SimMat (Wb D) (Jh D) (setting D)) (q : PIdxS D) :
     (Enum.list (α := ZIdxS D)).map (simX (helperMap D) (h1Of mpk) AF Rh q) =
       xOut (gD D) (xHs D mpk) (xTagP D q) (xEP D q) (xV0P D Rh q) D.b := by
@@ -259,7 +259,7 @@ theorem simX_row (mpk : MPKt D) (AF : Matrix (Fin 2) (Col (setting D).τ) (Rg D)
     exact congrFun (vRounds_snd_row D mpk AF Rh _ D.b le_rfl j hj) (0, c)
 
 /-- **The rows of `X`**: `rowsWord X` is the concatenation of the row kernel's outputs. -/
-theorem rowsWord_simX (mpk : MPKt D) (AF : Matrix (Fin 2) (Col (setting D).τ) (Rg D))
+theorem rowsWord_simX (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (AF : Matrix (Fin 2) (Col (setting D).τ) (Rg D))
     (Rh : SimMat (Wb D) (Jh D) (setting D)) :
     rowsWord (N := D.N) (K := D.K) (α := PIdxS D) (β := ZIdxS D)
         (simX (helperMap D) (h1Of mpk) AF Rh) =

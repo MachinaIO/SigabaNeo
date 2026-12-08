@@ -1,10 +1,10 @@
 import PE.ExpLUT.Prog.KeyGatherSize
-/-! State bounds for the complete actual trapdoor-correction traversal. -/
-set_option backward.isDefEq.respectTransparency false
-set_option backward.isDefEq.respectTransparency.types false
 
 namespace AdvancedEncryption.ExpLUT.Prog
-open SigabaNeo SigabaNeo.Encode SigabaNeo.Tape SigabaNeo.Tape.MVM Cslib
+open SigabaNeo SigabaNeo.Encode SigabaNeo.Lattices SigabaNeo.Lattices.Algo
+  SigabaNeo.Tape SigabaNeo.Tape.MVM Cslib
+set_option backward.isDefEq.respectTransparency false
+set_option backward.isDefEq.respectTransparency.types false
 
 theorem weight_loadFamilyC_indices (N K : ℕ) (src dst : Fin 64) (M J : ℕ) (js : List ℕ)
     (hM : js.length ≤ M) (hJ : ∀ j ∈ js, j ≤ J) :
@@ -106,7 +106,6 @@ theorem size_correctionC (D : Dims) (S : ℕ)
   simp only [correctionC, codeWeight]
   omega
 
-open Params
 
 theorem correction_source_lengths (D : Dims) :
     (Enum.list (α := Wb D × Fin D.K)).length = D.mb * D.K ∧
@@ -118,13 +117,5 @@ theorem correction_source_lengths (D : Dims) :
     (Enum.list (α := PIdx (Wb D) (Jh D) D.K (2 ^ D.b))).length = _
   simp only [ZIdx, PIdx, Wb, Jh, Col, len_sum, Enum.length_prod, len_fin]
   simp
-
-theorem correction_counts_Dc :
-    (Enum.list (α := Wb Dc × Fin Dc.K)).length ≤ 2 ^ 66 ∧
-    (Enum.list (α := ZIdx (setting Dc).τ (setting Dc).E.W)).length ≤ 2 ^ 66 ∧
-    (Enum.list (α := PIdxD Dc)).length ≤ 2 ^ 66 := by
-  have h := correction_source_lengths Dc
-  refine ⟨h.1.le.trans ?_, h.2.1.le.trans ?_, h.2.2.le.trans ?_⟩ <;>
-    norm_num [Dc, Kc, mbar]
 
 end AdvancedEncryption.ExpLUT.Prog

@@ -31,8 +31,8 @@ theorem size_forCoin : (forN (4 : Fin 7) 3 (coinAp 0 2)).size ≤ 1000 := by dec
 
 /-- The counts of `Setup` are below `2^m`: every field's number of ring elements `n` has
 `n · N K < 2^m`. -/
-def SetupCounts (D : Dims) (m : ℕ) : Prop :=
-  ∀ n ∈ [D.mb, nB2 D, nH D, nA D, nA0 D, nAin D, nAaut D, 2, D.K], n * (D.N * D.K) < 2 ^ m
+def SetupCounts (D : Dims) (m : ℕ) (layers : ℕ := PE.BranchingProgram.w8.len) : Prop :=
+  ∀ n ∈ [D.mb, nB2 D, nH D, nAAt D layers, nA0 D, nAinAt D layers, nAaut D, 2, D.K], n * (D.N * D.K) < 2 ^ m
 
 theorem size_coinsF_le {n m : ℕ} (h : n < 2 ^ m) : (coinsF n).size ≤ 195 * m + 36 + 1036 := by
   have h1 := size_natP_le (3 : Fin 7) 4 n m h
@@ -84,8 +84,8 @@ theorem size_tmplP_le {m : ℕ} (hK : D.K * (D.N * D.K) < 2 ^ m) (hmb : D.mb < 2
   simp only [tmplP, XProg.size_seq] at *
   omega
 
-theorem size_setupP_le (X : RingSampler D χT) {m : ℕ} (hm : SetupCounts D m) :
-    (setupP X).size ≤ X.P.size + 34 * (195 * m + 36) + 2000000 := by
+theorem size_setupLayers_le (X : RingSampler D χT) {layers m : ℕ} (hm : SetupCounts D m layers) :
+    (setupLayers layers X).size ≤ X.P.size + 34 * (195 * m + 36) + 2000000 := by
   have hNK : 1 ≤ D.N * D.K := Nat.one_le_iff_ne_zero.mpr (by have := D.K_pos; positivity)
   have hK := hm D.K (by simp)
   have hmb := hm D.mb (by simp)
@@ -95,32 +95,40 @@ theorem size_setupP_le (X : RingSampler D χT) {m : ℕ} (hm : SetupCounts D m) 
   have := size_unifCanonP_le hmb hK
   have := size_unifCanonP_le (hm (nB2 D) (by simp)) hK
   have := size_unifCanonP_le (hm (nH D) (by simp)) hK
-  have := size_unifCanonP_le (hm (nA D) (by simp)) hK
+  have := size_unifCanonP_le (hm (nAAt D layers) (by simp)) hK
   have := size_unifCanonP_le (hm (nA0 D) (by simp)) hK
-  have := size_unifCanonP_le (hm (nAin D) (by simp)) hK
+  have := size_unifCanonP_le (hm (nAinAt D layers) (by simp)) hK
   have := size_unifCanonP_le (hm (nAaut D) (by simp)) hK
   have := size_unifCanonP_le (hm 2 (by simp)) hK
   have := size_repF_le X.P hmbK
   have := size_tmplP_le hK hmb'
   have := size_detCore
   have := size_outP
-  simp only [setupP, XProg.size_seq, XProg.size_frame, XProg.size_prog] at *
+  simp only [setupLayers, XProg.size_seq, XProg.size_frame, XProg.size_prog] at *
   omega
+
+theorem size_setupP_le (X : RingSampler D χT) {m : ℕ} (hm : SetupCounts D m) :
+    (setupP X).size ≤ X.P.size + 34 * (195 * m + 36) + 2000000 := size_setupLayers_le X hm
 
 /-- **The clock of `Setup`**: loader, per-tape bound of the program, emitter. -/
 theorem time_setupMP (X : RingSampler D χT) :
     (setupMP X).time = totalTimeT (setupP X) 126 124 nInS := rfl
 
 /-- **The description length of `Setup`**. -/
-theorem descLen_setupMP_le (X : RingSampler D χT) {m : ℕ} (hm : SetupCounts D m) :
-    (setupMP X).descLen ≤ 6 * (X.P.size + 34 * (195 * m + 36) + 2000004) * 3 ^ 128 *
+theorem descLen_setupLayers_le (X : RingSampler D χT) (input : ℕ) {layers m : ℕ} (hm : SetupCounts D m layers) :
+    ((setupLayers layers X).toMachineT 126 124 input).descLen ≤ 6 * (X.P.size + 34 * (195 * m + 36) + 2000004) * 3 ^ 128 *
       (4 + 4 * 128 + (X.P.size + 34 * (195 * m + 36) + 2000004)) := by
-  have h := size_setupP_le X hm
-  have e : (setupMP X).descLen = 6 * ((setupP X).size + 4) * 3 ^ 128 * 3 ^ 0 *
-      Machine.entryBits 128 ((setupP X).size + 4) 0 := by
-    rw [Machine.descLen, setupMP, states_toMachineT, XProg.card_state]
+  have h := size_setupLayers_le X hm
+  have e : ((setupLayers layers X).toMachineT 126 124 input).descLen = 6 * ((setupLayers layers X).size + 4) * 3 ^ 128 * 3 ^ 0 *
+      Machine.entryBits 128 ((setupLayers layers X).size + 4) 0 := by
+    rw [Machine.descLen, states_toMachineT, XProg.card_state]
     rfl
   rw [e]
   exact descLen_arithA (by omega)
+
+theorem descLen_setupMP_le (X : RingSampler D χT) {m : ℕ} (hm : SetupCounts D m) :
+    (setupMP X).descLen ≤ 6 * (X.P.size + 34 * (195 * m + 36) + 2000004) * 3 ^ 128 *
+      (4 + 4 * 128 + (X.P.size + 34 * (195 * m + 36) + 2000004)) :=
+  descLen_setupLayers_le X nInS hm
 
 end AdvancedEncryption.ExpLUT.Prog

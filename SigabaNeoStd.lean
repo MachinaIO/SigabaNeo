@@ -109,6 +109,7 @@ import SigabaNeoStd.Machines.Prog.MacroSize
 import SigabaNeoStd.Machines.Prog.SampleTime
 import SigabaNeoStd.Machines.Prog.CoinFreeX
 import SigabaNeoStd.Machines.Prog.DetX
+import SigabaNeoStd.Machines.Prog.BoundedInput
 import SigabaNeoStd.Machines.Prog.LoadB
 import SigabaNeoStd.Machines.Prog.UBP
 import SigabaNeoStd.Machines.Prog.FrameIO

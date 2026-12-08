@@ -1,5 +1,5 @@
 import PE.ExpLUT.Prog.KeyTryVM
-import PE.ExpLUT.Prog.KeyEval
+import PE.ExpLUT.Prog.KeyAlgebra
 import PE.ExpLUT.Prog.KeyTryMath
 
 /-! Target-minus-public-map subtraction followed by executable gadget decomposition. -/
@@ -43,8 +43,8 @@ theorem exec_decomposeC_gadDec (D : Dims) (w : St)
   rfl
 
 /-- Specialization to the target and public map used by one try of KeyGen. -/
-theorem exec_decomposeC_key (D : Dims) (w : St) (mpk : MPKt D)
-    (F : BP Pos) (p : PIdx (Wb D) (Jh D) (setting D).τ (setting D).E.W → Rg D)
+theorem exec_decomposeC_key (D : Dims) (layers : ℕ) (w : St) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers))
+    (F : BP (Fin layers)) (p : PIdx (Wb D) (Jh D) (setting D).τ (setting D).E.W → Rg D)
     (i : Fin (setting D).E.W)
     (hu : w rQx = encRM D.N D.K (keyTarget mpk i))
     (hv : w rIa = encRM D.N D.K (pubShort (helperMap D) mpk F p i))

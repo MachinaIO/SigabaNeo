@@ -1,4 +1,5 @@
-import PE.ExpLUT.Prog.DecCoefMath
+import PE.ExpLUT.Prog.DecAlg
+import PE.ExpLUT.Prog.Words
 import SigabaNeoStd.Lattices.ProgAlgo.Mersenne.VMFam
 
 /-!

@@ -1,32 +1,10 @@
+import PE.ExpLUT.Prog.KeyLiteral
 import PE.ExpLUT.Prog.KeyProposal
 import PE.ExpLUT.Prog.KeyBoxLoop
 /-! Constant initialization and single-try acceptance of an assembled key proposal. -/
 namespace AdvancedEncryption.ExpLUT.Prog
 open SigabaNeo SigabaNeo.Encode SigabaNeo.Lattices SigabaNeo.Tape SigabaNeo.Tape.MVM Cslib
 open SigabaNeo.Lattices.Algo (encRM encM)
-
-/-- Append a fixed bit word using true on5 and false on rB1. -/
-def emitBitsC (dst : Fin 64) : List Bool → Code
-  | [] => .nop
-  | b :: bs => .seq (.app dst (if b then 5 else rB1)) (emitBitsC dst bs)
-
-theorem emitBitsC_frame (dst r : Fin 64) (hr : r ≠ dst) :
-    ∀ bs, (emitBitsC dst bs).writes r = false
-  | [] => rfl
-  | b :: bs => by simp [emitBitsC, Code.writes, emitBitsC_frame dst r hr bs, Ne.symm hr]
-
-theorem wf_emitBitsC (dst : Fin 64) : ∀ bs, (emitBitsC dst bs).WFc
-  | [] => trivial
-  | _ :: bs => ⟨trivial, wf_emitBitsC dst bs⟩
-
-theorem exec_emitBitsC {N K : ℕ} (dst : Fin 64) (h5 : dst ≠ 5) (hb : dst ≠ rB1) :
-    ∀ (bs : List Bool) (w : St), w 5 = [true] → w rB1 = [false] →
-    exec N K (emitBitsC dst bs) w = Function.update w dst (w dst ++ bs)
-  | [], w, _, _ => by simp [emitBitsC]
-  | b :: bs, w, ht, hf => by
-    rw [emitBitsC, exec_seq, exec_emitBitsC dst h5 hb bs _
-      (by simpa [exec_app, h5.symm] using ht) (by simpa [exec_app, hb.symm] using hf)]
-    cases b <;> simp [exec_app, ht, hf, List.append_assoc]
 
 /-- Construct the all-coefficients radius word from one K-bit constant, repeated N times. -/
 noncomputable def radiusC (N K r : ℕ) : Code :=
@@ -160,47 +138,47 @@ theorem assembleC_frame (D : Dims) (r : Fin 64)
     (by intro he; exact hr (by simp [he])) (by intro he; exact hr (by simp [he]))
   simp [assembleC, saveQueueC, Code.writes, hg, Ne.symm h0, Ne.symm h19]
 
-theorem proposalKeyC_templates (D : Dims) (r : Fin 64) (hr : r = rB1 ∨ r = rZ) :
-    (proposalKeyC D).writes r = false := by
-  have hp := proposalC_templates D r hr
+theorem proposalKeyC_templates (D : Dims) (layers : ℕ) (r : Fin 64) (hr : r = rB1 ∨ r = rZ) :
+    (proposalKeyC D layers).writes r = false := by
+  have hp := proposalC_templates D layers r hr
   have ha := assembleC_frame D r (by rcases hr with rfl | rfl <;> decide)
   simp [proposalKeyC, Code.writes, hp, ha]
 
 /-- One deterministic attempt from a sampled candidate; no retry on rejection. -/
-noncomputable def tryKeyC (D : Dims) (B r : ℕ) : Code :=
-  .seq (proposalKeyC D) (acceptC D B r)
+noncomputable def tryKeyC (D : Dims) (layers : ℕ) (B r : ℕ) : Code :=
+  .seq (proposalKeyC D layers) (acceptC D B r)
 
-theorem wf_tryKeyC (D : Dims) (B r : ℕ) : (tryKeyC D B r).WFc :=
-  ⟨wf_proposalKeyC _, wf_acceptC _ _ _⟩
+theorem wf_tryKeyC (D : Dims) (layers : ℕ) (B r : ℕ) : (tryKeyC D layers B r).WFc :=
+  ⟨wf_proposalKeyC D layers, wf_acceptC _ _ _⟩
 
 open Classical in
 /-- Complete deterministic single-try semantics after sampling and EvalPK. -/
-theorem exec_tryKeyC (D : Dims) (hK : 2 ≤ D.K) (B r : ℕ) (hB : 2 ^ B ≤ D.q)
+theorem exec_tryKeyC (D : Dims) (layers : ℕ) (hK : 2 ≤ D.K) (B r : ℕ) (hB : 2 ^ B ≤ D.q)
     (hBK : B ≤ D.K) (hr : 2 * r < 2 ^ B) (hq : 2 ^ (B + 1) ≤ D.q)
-    (hcount : 2 * (D.K - B) < D.q) (mpk : MPKt D) (F : BP Pos)
+    (hcount : 2 * (D.K - B) < D.q) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers))
     (T : Matrix (Wb D) (Fin D.K) (Rg D))
     (p : PIdx (Wb D) (Jh D) (setting D).τ (setting D).E.W → Rg D) (w : St)
-    (hM : w 14 = (mpkEnc D).enc mpk)
+    (hM : w 14 = (mpkEncAt D layers).enc mpk)
     (hA : w 8 = encL D.N D.K (matL (keyPK (helperMap D) mpk F)))
     (hT : w 16 = (matE D (Wb D) (Fin D.K)).enc T)
     (hP : w 9 = encL D.N D.K (Enum.list.map p))
     (h1 : w rB1 = [false]) (hZ : w rZ = encRM D.N D.K 0) :
     let z := gadDec (S := setting D) (keyTarget mpk - pubShort (helperMap D) mpk F p)
     let x := p - realTrap (S := setting D) (J := Jh D) T z
-    exec D.N D.K (tryKeyC D B r) w 19 = (keyEnc D).enc
+    exec D.N D.K (tryKeyC D layers B r) w 19 = (keyEnc D).enc
       (if x ∈ (kbOf D B hB r).Small then assemble (S := setting D) x z else 0) := by
   let z := gadDec (S := setting D) (keyTarget mpk - pubShort (helperMap D) mpk F p)
   let x := p - realTrap (S := setting D) (J := Jh D) T z
-  let v := exec D.N D.K (proposalKeyC D) w
-  have hk := exec_proposalKeyC D hK mpk F T p w hM hA hT hP h1 hZ
+  let v := exec D.N D.K (proposalKeyC D layers) w
+  have hk := exec_proposalKeyC D layers hK mpk F T p w hM hA hT hP h1 hZ
   have hx : v 18 = encL D.N D.K (Enum.list.map x) := by
-    change exec D.N D.K (assembleC D) (exec D.N D.K (proposalC D) w) 18 = _
+    change exec D.N D.K (assembleC D) (exec D.N D.K (proposalC D layers) w) 18 = _
     rw [exec_writes _ _ _ (assembleC_frame D 18 (by decide))]
-    exact (exec_proposalC D hK mpk F T p w hM hA hT hP h1 hZ).2
+    exact (exec_proposalC D layers hK mpk F T p w hM hA hT hP h1 hZ).2
   have vb : v rB1 = [false] :=
-    (exec_writes _ _ _ (proposalKeyC_templates D rB1 (Or.inl rfl))).trans h1
+    (exec_writes _ _ _ (proposalKeyC_templates D layers rB1 (Or.inl rfl))).trans h1
   have vz : v rZ = encRM D.N D.K 0 :=
-    (exec_writes _ _ _ (proposalKeyC_templates D rZ (Or.inr rfl))).trans hZ
+    (exec_writes _ _ _ (proposalKeyC_templates D layers rZ (Or.inr rfl))).trans hZ
   let k : Keyt D := assemble (S := setting D) x z
   let x' : PIdxD D → Rg D := x
   have h := exec_acceptC D B r hB hBK hr hq hcount v x' k hx hk vb vz

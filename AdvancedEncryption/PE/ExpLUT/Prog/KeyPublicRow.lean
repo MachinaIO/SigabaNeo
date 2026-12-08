@@ -143,7 +143,7 @@ theorem public_streams_eq {R : Type} [CommRing R] {S : Setting R} {Wb J Pos : Ty
   rw [zip_enum_sum, zip_enum_sum, public_signed_sum]
 
 /-- The VM signed-product kernel computes an actual public-map row from its sparse streams. -/
-theorem exec_signedDotC_public (D : Dims) (w : St) (mpk : MPKt D) (F : BP Pos)
+theorem exec_signedDotC_public (D : Dims) (layers : ℕ) (w : St) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers))
     (p : PIdx (Wb D) (Jh D) (setting D).τ (setting D).E.W → Rg D)
     (i : Fin (setting D).E.W)
     (hA : w rQa = encL D.N D.K (Enum.list.map (publicPosCoeff (helperMap D) mpk F i)))

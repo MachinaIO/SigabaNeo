@@ -40,7 +40,7 @@ theorem exec_deintCall (w : St) (hw : EC D w) (src d₀ d₁ : Fin 200) (hd : d�
       (exec D.N D.K (deintCall src d₀ d₁) w) d₁ = (f₁.map List.flatten).flatten ∧
       Fr2 d₀ d₁ w (exec D.N D.K (deintCall src d₀ d₁) w) := by
   set w1 := Function.update w 106 (w src) with hw1
-  have hc1 : Consts D.N D.K w1 := consts_update hw.ck.c 106 (by decide) _
+  have hc1 : Consts D.N D.K w1 := consts_update hw.c 106 (by decide) _
   have ag : ∀ j : Fin 200, j.val < 80 → w1 j = w j := fun j hj => by
     rw [hw1, Function.update_of_ne (by intro e; subst e; simp at hj)]
   obtain ⟨a107, a108, af⟩ := exec_deintC w1 hc1 (by rw [ag 6 (by decide)]; exact hw.r6)
@@ -115,7 +115,7 @@ theorem exec_joinC (w : St) (hw : EC D w) (a b dst : Fin 200) (hd1 : dst ≠ 139
     simp only [Function.update_apply]
     split_ifs <;> rfl
   have l7 : (w 7).length = 2 * (w 6).length := by
-    rw [hw.ck.mat, List.length_replicate, l6]; ring
+    rw [hw.mat, List.length_replicate, l6]; ring
   have hj : ((w 7 ++ r₀.flatten).drop (w 6).length ++ r₁.flatten).drop (w 6).length =
       (r₀ ++ r₁).flatten := by
     rw [List.flatten_append, List.drop_append_of_le_length (by simp; omega), List.drop_drop,

@@ -63,4 +63,27 @@ theorem pBad_bind {U : Universe} {α β : Type} (μ : PMF β)
   unfold pBad
   rw [PMF.toOuterMeasure_bind_apply]
 
+/-- The reduction rejects flagged observations before invoking the submitted distinguisher. -/
+noncomputable def guardedOutput {U : PE.Universe} (D : Machine)
+    (o : List Bool × Option U.Attr × Option U.Msg × Bool) : PMF Bool :=
+  if o.2.2.2 then PMF.pure false else
+    (D.run (encodeTuple [PE.encOpt U.encAttr o.2.1,PE.encOpt U.encMsg o.2.2.1,o.1])).map
+      (fun w => decide (w = [true]))
+
+theorem guarded_acceptance {U : PE.Universe} (D : Machine) (μ : PMF (List Bool × PE.GameState U))
+    (good : ∀ r ∈ μ.support, r.2.bad = false) :
+    D.acceptProb (μ.map PE.view) =
+      (((μ.map (fun r => (r.1,r.2.attr,r.2.msg,r.2.bad))).bind (guardedOutput (U := U) D)) true).toReal := by
+  let test := fun w : List Bool => decide (w = [true])
+  have law : ((μ.map PE.view).bind D.run).map test =
+      (μ.map (fun r => (r.1,r.2.attr,r.2.msg,r.2.bad))).bind (guardedOutput (U := U) D) := by
+    simp only [PMF.bind_map,PMF.map_bind]
+    exact PMF.bind_congr_on_support _ _ _ (fun r hr => by
+      simp only [Function.comp_apply,guardedOutput,good r hr,Bool.false_eq_true,ite_false]
+      rfl)
+  unfold Machine.acceptProb
+  rw [← law,PMF.map_apply,tsum_eq_single [true]]
+  · simp [test]
+  · intro w hw; simp [test,hw]
+
 end AdvancedEncryption.PE.Generic

@@ -334,22 +334,22 @@ theorem eventually_quad_budget {C : ℕ → ℕ} {t : Growth} (h : CostLe C t)
 
 /-- Weak attribute hiding along the public parameter schedule. The simulator family is
 chosen before the slack and the admissible adversaries. -/
-def FamilyAttributeHiding (p : ℕ → Params) (target : Growth) (I : ℕ → Impl sig) : Prop :=
+def IndexedAttributeHiding (universes : ℕ → Universe) (p : ℕ → Params) (target : Growth) (I : ℕ → Impl sig) : Prop :=
   ∃ sim : ℕ → Machine, ∀ ε : ℝ, 0 < ε → ∀ᶠ n in Filter.atTop,
-    ∀ A : Machine 3, Admissible U (p n) (I n) (sim n) A → ∀ D : Machine,
+    ∀ A : Machine 3, Admissible (universes n) (p n) (I n) (sim n) A → ∀ D : Machine,
       target.bound (-ε) n *
-        (Problem.decision ((real U (p n) (I n) A).map view)
-          ((ideal U (p n) (I n) (sim n) A).map view)).gain D ≤ (A.cost + D.cost : ℕ)
+        (Problem.decision ((real (universes n) (p n) (I n) A).map view)
+          ((ideal (universes n) (p n) (I n) (sim n) A).map view)).gain D ≤ (A.cost + D.cost : ℕ)
 
 /-- A pointwise proof at every sufficiently large index supplies the family claim when
 the concrete bit target at that index is at least the index itself. -/
-theorem familyHiding_of_concrete (p : ℕ → Params) (I : ℕ → Impl sig)
+theorem indexedHiding_of_concrete (universes : ℕ → Universe) (p : ℕ → Params) (I : ℕ → Impl sig)
     (hbits : ∀ᶠ n in Filter.atTop, n ≤ (p n).secBits)
-    (h : ∀ᶠ n in Filter.atTop, AttributeHiding U (p n) (I n)) :
-    FamilyAttributeHiding U p Growth.linearExponent I := by
+    (h : ∀ᶠ n in Filter.atTop, AttributeHiding (universes n) (p n) (I n)) :
+    IndexedAttributeHiding universes p Growth.linearExponent I := by
   classical
   let sim (n : ℕ) : Machine :=
-    if h : AttributeHiding U (p n) (I n) then h.choose else (I n).machine .setup
+    if h : AttributeHiding (universes n) (p n) (I n) then h.choose else (I n).machine .setup
   refine ⟨sim, ?_⟩
   intro ε hε
   filter_upwards [hbits, h] with n hbits hn
@@ -365,18 +365,28 @@ theorem familyHiding_of_concrete (p : ℕ → Params) (I : ℕ → Impl sig)
   have hn' : (n : ℝ) ≤ (p n).secBits := by exact_mod_cast hbits
   nlinarith [mul_nonneg hε.le (Nat.cast_nonneg (α := ℝ) n)]
 
+abbrev FamilyAttributeHiding (p : ℕ → Params) := IndexedAttributeHiding (fun _ => U) p
+
+theorem familyHiding_of_concrete (p : ℕ → Params) (I : ℕ → Impl sig)
+    (hbits : ∀ᶠ n in Filter.atTop, n ≤ (p n).secBits)
+    (h : ∀ᶠ n in Filter.atTop, AttributeHiding U (p n) (I n)) :
+    FamilyAttributeHiding U p Growth.linearExponent I :=
+  indexedHiding_of_concrete (fun _ => U) p I hbits h
+
 end PE
 
 /-- Predicate encryption at a fixed target along a public parameter schedule. -/
-def PE (U : PE.Universe) (p : ℕ → PE.Params) (target : Growth) : Primitive where
-  encodeParams n := PE.paramsWord U (p n)
+def indexedPE (U : ℕ → PE.Universe) (p : ℕ → PE.Params) (target : Growth) : Primitive where
+  encodeParams n := PE.paramsWord (U n) (p n)
   Alg := PE.Alg
   sig := PE.sig
   PropIndex := PE.PropIndex
   prop
-    | .correctness, I => ∀ n, PE.Correct U (p n) (I n)
-    | .attributeHiding, I => PE.FamilyAttributeHiding U p target I
-    | .expressiveness, I => ∀ n, PE.Expressive U (p n) (I n)
+    | .correctness, I => ∀ n, PE.Correct (U n) (p n) (I n)
+    | .attributeHiding, I => PE.IndexedAttributeHiding U p target I
+    | .expressiveness, I => ∀ n, PE.Expressive (U n) (p n) (I n)
   cost n impl := PE.cost (p n) impl
+
+def PE (U : PE.Universe) := indexedPE (fun _ => U)
 
 end AdvancedEncryption

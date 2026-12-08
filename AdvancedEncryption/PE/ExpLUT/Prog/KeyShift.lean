@@ -1,5 +1,5 @@
 import PE.ExpLUT.Prog.KeyTryVM
-import PE.ExpLUT.Prog.KeyEval
+import PE.ExpLUT.Prog.KeyAlgebra
 import PE.ExpLUT.Prog.KeyTryMath
 
 /-! Executable automorphic inner products for the real-trapdoor correction. -/

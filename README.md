@@ -134,15 +134,34 @@ The standard library's one-time pad has a submission for growing key and message
 At index n it uses n-bit keys and n-bit messages. Its proof gives perfect secrecy and a
 tight degree-two cost for the explicit tape machines (`OTP.linearLength_spec`).
 
-For the same width-eight branching-program predicate-encryption primitive, Lean certifies
-a total implementation cost of **Θ(n¹⁹) for ExpLUT** and **Θ(n⁵³) for RingBTVW**.
-Here n is the family index. The total charges the Setup clock once, the KeyGen, Enc and Dec clocks n times each,
-and the four public transition-table descriptions once each. The final submission proofs are
-[ExpLUT’s `degree_nineteen_spec`](AdvancedEncryption/PE/ExpLUT/Submission.lean) and
-[RingBTVW’s `degree_fifty_three_spec`](AdvancedEncryption/PE/RingBTVW/Submission.lean).
-At the initial strengths of their respective registries, the harness ranks ExpLUT first
-([`initial_ranked_rates`](AdvancedEncryption/PE/CostComparison.lean)).
-See the [pointwise cost bounds](AdvancedEncryption/README.md#certified-implementation-costs).
+The branching-program predicate-encryption primitive reads one fresh byte at each of n
+layers and uses a fixed positive state count. Setup is charged once and KeyGen,
+Enc and Dec are charged n times each. For fixed state count, Setup has tight cost Θ(n²⁵) for ExpLUT and Θ(n³⁴)
+for RingBTVW. Encryption contributes Θ(n²⁷) and Θ(n⁴¹), respectively, to the harness total.
+For RingBTVW, the **complete harness cost has tight degree 49**
+(`RingBTVW.LayerProgram.implementation_cost_tight`). The n decryption clocks alone cost at
+least n⁴⁹. For every ε > 0, all four clocks at their specified multiplicities and all four
+transition tables together cost at most n^(49+ε) for sufficiently large n.
+For ExpLUT, **the complete harness cost is Θ(n²⁷)**. For every fixed positive state count S,
+`ExpLUT.LayerFamily.implementation_cost_bounds` gives a constant C such that
+n²⁷ ≤ cost(n) ≤ C·n²⁷ for every positive n. The n KeyGen clocks alone attain the lower
+bound. Matrix evaluation, candidate correction and acceptance each fit O(n²⁶) per call.
+The n Enc and n Dec calls also each contribute Θ(n²⁷), counting their descriptions once.
+`implementation_cost_tight` certifies degree 27 in the harness. ExpLUT's attribute-hiding
+proof still requires a costed adaptive test on circular Ring-LWE instances.
+Both implementations satisfy harness correctness for every authorized predicate. For RingBTVW,
+the gain inequality reduces attribute hiding to three explicit tests on encoded Ring-LWE instances.
+Their compiled input decoders have cost O(n³⁴). The RingBTVW key handler computes the
+simulated trapdoor from the encoded hybrid state and realizes the selected oracle’s
+response distribution on every query. The authorization machine agrees with the public
+evaluator even on malformed words, with clock O(n⁴) and program size O(n²).
+For each of the three hybrids, `rowMachine_law` proves the output law of the compiled
+challenger on every input row pair. Its cost is at most `rowFactor × A.cost`.
+Lean verifies the complete RingBTVW submission for every fixed positive state count S.
+`RingBTVW.LayerProgram.submission_spec` establishes correctness, expressiveness, attribute
+hiding under the two registered Ring-LWE premises, and tight honest degree 49.
+`submission_valid` proves that the initial registry covers both premises.
+[Submission and proofs](AdvancedEncryption/PE/RingBTVW.lean) · [ExpLUT proof status](AdvancedEncryption/README.md).
 
 ## Where the agents work: a DAG on GitHub
 

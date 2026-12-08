@@ -1,11 +1,11 @@
 import PE.ExpLUT.Prog.KeyCoefficientSize
-/-! Uniform state-count bounds for all public-map rows of the actual KeyGen code. -/
+
 namespace AdvancedEncryption.ExpLUT.Prog
-open SigabaNeo SigabaNeo.Encode SigabaNeo.Tape SigabaNeo.Tape.MVM Cslib
+open SigabaNeo SigabaNeo.Encode SigabaNeo.Lattices SigabaNeo.Lattices.Algo
+  SigabaNeo.Tape SigabaNeo.Tape.MVM Cslib
 set_option backward.isDefEq.respectTransparency false
 set_option backward.isDefEq.respectTransparency.types false
 
-/-- Cardinality bounds for every public-row input and selected stream. -/
 structure PublicSizeInputs (D : Dims) (S : ℕ) : Prop where
   source : (Enum.list (α := BHSource D)).length ≤ S
   rows : (Enum.list (α := BHRow D)).length ≤ S
@@ -103,7 +103,6 @@ theorem size_publicRowsC (D : Dims) (S : ℕ) (h : PublicSizeInputs D S) :
   simp only [publicRowsC, codeWeight]
   omega
 
-open Params
 
 /-- Symbolic cardinalities avoid evaluating the large concrete enumerations. -/
 theorem public_input_lengths (D : Dims) :

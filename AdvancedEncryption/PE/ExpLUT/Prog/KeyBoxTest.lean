@@ -95,36 +95,4 @@ theorem exec_ballTestC {N K : ℕ} [NeZero (2 ^ K - 1)]
   simp only [exec, rTx, rFa, rZ, Fin.reduceEq, or_self, ↓reduceIte, Function.update_self]
   simp only [hz, htest]
 
-open Params
-
-/-- The concrete parameters satisfy the separation and no-cancellation conditions. -/
-theorem small_test_conditions_Dc :
-    2 * rSmall < 2 ^ Bk ∧ 2 ^ (Bk + 1) ≤ Dc.q ∧
-      2 * (Dc.K - Bk) < Dc.q := by
-  have hp : 2 ^ Bk = 2 * 2 ^ (Bk - 1) := by
-    rw [← pow_succ']; congr 1; have := one_le_Bk; omega
-  have hr := rSmall_add
-  have hpos : 0 < 2 ^ (Bk - 1) := by positivity
-  refine ⟨by omega, ?_, ?_⟩
-  · have he : Bk + 1 < Kc := by rw [Bk_def, Kc_def]; norm_num
-    have h := Nat.pow_lt_pow_right (a := 2) (by norm_num) he
-    change 2 ^ (Bk + 1) ≤ 2 ^ Kc - 1
-    omega
-  · have he : 17 < Kc := by rw [Kc_def]; norm_num
-    have h := Nat.pow_lt_pow_right (a := 2) (by norm_num) he
-    have hb : 2 * (Dc.K - Bk) < 2 ^ 17 := by
-      change 2 * (Kc - Bk) < 2 ^ 17
-      rw [Kc_def, Bk_def]; norm_num
-    change 2 * (Dc.K - Bk) < 2 ^ Kc - 1
-    omega
-
-/-- Exact small-box test at the parameters used by the submitted scheme. -/
-theorem kbDc_small_iff_tstD (p : PIdxD Dc → Rg Dc) :
-    p ∈ kbDc.Small ↔ ∀ t,
-      (∑ m ∈ Finset.range (Dc.K - Bk),
-        tstD (p t) (allC Dc.N (rSmall : ZMod Dc.q)) (Bk + m)) = 0 := by
-  rw [kbDc_def]
-  exact small_iff_tstD Dc Bk rSmall hBk_Dc Bk_lt_Kc.le
-    small_test_conditions_Dc.1 small_test_conditions_Dc.2.1 small_test_conditions_Dc.2.2 p
-
 end AdvancedEncryption.ExpLUT.Prog

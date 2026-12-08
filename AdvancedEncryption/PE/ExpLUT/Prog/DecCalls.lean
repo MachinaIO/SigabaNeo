@@ -33,28 +33,27 @@ theorem EC.of_fr {dst : Fin 200} {w w' : St} (hw : EC D w) (h : Fr dst w w') (hd
 /-! ### `σ_{g_t}` entrywise -/
 
 /-- `dst := σ_{g_t}(src)` entrywise (`cnt` words, buffer `buf`). -/
-def autCall (t : ℕ) (src dst cnt buf : Fin 200) : Code :=
-  ofList [.cp 110 src, vecAutC cnt buf (kReg t), .cp dst 112]
+def autCall (src dst cnt buf : Fin 200) : Code :=
+  ofList [.cp 110 src, vecAutC cnt buf 20, .cp dst 112]
 
-theorem exec_autCall (w : St) (hw : EC D w) (t : ℕ) (ht : t < 22) (src dst cnt buf : Fin 200)
+theorem exec_autCall (w : St) (hw : EC D w) (t : ℕ) (hkappa : (w 20).length = κD D t) (src dst cnt buf : Fin 200)
     (hcnt : cnt.val < 80) (hbuf : buf.val < 80) {us : List (List Bool)}
     (hus : ∀ x ∈ us, x.length = D.N * D.K) (hsrc : w src = us.flatten)
     (hc : (w cnt).length = us.length) (hb : (w buf).length = us.length * (D.N * D.K)) :
-    (exec D.N D.K (autCall t src dst cnt buf) w) dst = (us.map (autMW D.N D.K (κD D t))).flatten ∧
-      Fr dst w (exec D.N D.K (autCall t src dst cnt buf) w) := by
+    (exec D.N D.K (autCall src dst cnt buf) w) dst = (us.map (autMW D.N D.K (κD D t))).flatten ∧
+      Fr dst w (exec D.N D.K (autCall src dst cnt buf) w) := by
   set w1 := Function.update w 110 (w src) with hw1
-  have hc1 : Consts D.N D.K w1 := consts_update hw.ck.c 110 (by decide) _
-  have hk : w1 (kReg t) = List.replicate (κD D t) false := by
-    rw [hw1, Function.update_of_ne (by simp [kReg, Fin.ext_iff]; omega)]; exact hw.ck.kap t ht
-  obtain ⟨a112, af⟩ := exec_vecAutC (N := D.N) (K := D.K) D.N_pos w1 hc1 cnt buf (kReg t)
-    (by intro e; subst e; simp at hbuf) (by simp [kReg, Fin.ext_iff]; omega)
-    (by simp [kReg, Fin.ext_iff]; omega) hus (by simp [hw1, hsrc])
+  have hc1 : Consts D.N D.K w1 := consts_update hw.c 110 (by decide) _
+  have hk : (w1 20).length = κD D t := by simpa [hw1] using hkappa
+  obtain ⟨a112, af⟩ := exec_vecAutC (N := D.N) (K := D.K) D.N_pos w1 hc1 cnt buf 20
+    (by intro e; subst e; simp at hbuf) (by decide)
+    (by decide) hus (by simp [hw1, hsrc])
     (by rw [hw1, Function.update_of_ne (by intro e; subst e; simp at hcnt)]; exact hc)
     (by rw [hw1, Function.update_of_ne (by intro e; subst e; simp at hbuf)]; exact hb)
-  rw [hk, List.length_replicate] at a112
-  have e : exec D.N D.K (autCall t src dst cnt buf) w =
-      Function.update (exec D.N D.K (vecAutC cnt buf (kReg t)) w1) dst
-        ((exec D.N D.K (vecAutC cnt buf (kReg t)) w1) 112) := rfl
+  rw [hk] at a112
+  have e : exec D.N D.K (autCall src dst cnt buf) w =
+      Function.update (exec D.N D.K (vecAutC cnt buf 20) w1) dst
+        ((exec D.N D.K (vecAutC cnt buf 20) w1) 112) := rfl
   refine ⟨by rw [e, Function.update_self, a112], fun j hj hd => ?_⟩
   rw [e, Function.update_of_ne hd, af j (not_mem_mid rfl hj), hw1,
     Function.update_of_ne (mid_ne hj (by decide))]
@@ -146,7 +145,7 @@ theorem exec_addCall (w : St) (hw : EC D w) (a b dst : Fin 200) (ha : b ≠ 110)
       RepV D (List.zipWith (addRMW D.N D.K) us vs) (u + v) ∧
       Fr dst w (exec D.N D.K (addCall a b dst) w) := by
   set w1 := Function.update (Function.update w 110 (w a)) 111 (w b) with hw1
-  have hc1 : Consts D.N D.K w1 := consts_update (consts_update hw.ck.c 110 (by decide) _) 111
+  have hc1 : Consts D.N D.K w1 := consts_update (consts_update hw.c 110 (by decide) _) 111
     (by decide) _
   obtain ⟨a112, af⟩ := exec_vecAddC w1 hc1 8 6 (by decide) hu.wid hv.wid (by rw [hu.len, hv.len])
     (by rw [hw1, Function.update_of_ne (by decide), Function.update_self, h1])
@@ -170,7 +169,7 @@ theorem exec_subCall (w : St) (hw : EC D w) (a b dst : Fin 200) (ha : b ≠ 110)
       RepV D (List.zipWith (subRMW D.N D.K) us vs) (u - v) ∧
       Fr dst w (exec D.N D.K (subCall a b dst) w) := by
   set w1 := Function.update (Function.update w 110 (w a)) 111 (w b) with hw1
-  have hc1 : Consts D.N D.K w1 := consts_update (consts_update hw.ck.c 110 (by decide) _) 111
+  have hc1 : Consts D.N D.K w1 := consts_update (consts_update hw.c 110 (by decide) _) 111
     (by decide) _
   obtain ⟨a112, af⟩ := exec_vecSubC w1 hc1 8 6 (by decide) hu.wid hv.wid (by rw [hu.len, hv.len])
     (by rw [hw1, Function.update_of_ne (by decide), Function.update_self, h1])

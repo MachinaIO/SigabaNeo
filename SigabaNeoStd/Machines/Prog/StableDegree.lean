@@ -20,7 +20,7 @@ structure Result {k} (p : XProg k) (s : State k) where
 
 private theorem term (C d) : PolyCost (fun n => eval C n d) d := ⟨C,fun _ => le_rfl⟩
 
-private theorem resultSeq {k} {p q : XProg k} {s : State k}
+theorem resultSeq {k} {p q : XProg k} {s : State k}
     (a : Result p s) (b : Result q a.out) :
     Bound (.seq p q) s b.out (max a.clock b.clock) := by
   intro C hC
@@ -36,7 +36,7 @@ def memo {k} (v : State k) : State k :=
 
 def join {k} (a b : State k) : State k := memo (fun i => max (a i) (b i))
 
-private theorem resultIf {k} {p q : XProg k} {s : State k} (test : Fin k) (bit : Bool)
+theorem resultIf {k} {p q : XProg k} {s : State k} (test : Fin k) (bit : Bool)
     (a : Result p s) (b : Result q s) :
     Bound (if bit then .ifBit test p q else .ifBlank test p q)
       s (join a.out b.out) (max a.clock b.clock) := by
@@ -52,7 +52,7 @@ private theorem resultIf {k} {p q : XProg k} {s : State k} (test : Fin k) (bit :
     change max _ _ ≤ eval C n (join a.out b.out i)
     simpa only [join,memo_at] using len i⟩
 
-private theorem resultLoop {k} {body : XProg k} {s inv : State k} (i : Fin k)
+theorem resultLoop {k} {body : XProg k} {s inv : State k} (i : Fin k)
     (h0 : s ≤ inv) (a : Result body inv) (hi : a.out ≤ inv) :
     Bound (.loop i body) s inv (s i + max (supB inv) a.clock) := by
   intro C hC
@@ -97,7 +97,7 @@ private theorem updated {k : ℕ} {l : State k} {s : State k} {C n} (h : ∀ i, 
   · simpa [hj] using hd
   · simpa [Function.update_of_ne hj] using h j
 
-private theorem resultPrim {k} (p : Prim k) (s : State k) (h : p.noGrowB = true) :
+theorem resultPrim {k} (p : Prim k) (s : State k) (h : p.noGrowB = true) :
     Bound (.prog (.prim p)) s (primitive p s) (supB s) := by
   intro C hC
   have hp := ((PolyCost.const 2).mul (term C (supB s))).add (PolyCost.const 3)

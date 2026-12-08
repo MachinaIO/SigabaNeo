@@ -20,6 +20,15 @@ theorem run_eraseP (is : List (Fin 326)) (S : Store 326) (j : Fin 326) :
     rw [eraseP, Prog.run_seq, run_clear, ih]
     by_cases hj : j ∈ is <;> by_cases hi : j = i <;> simp [hj, hi]
 
+theorem lenBoundT_eraseP (is : List (Fin 326)) (ℓ : Fin 326 → ℕ) (i : Fin 326) :
+    lenBoundT (eraseP is) ℓ i = if i ∈ is then 0 else ℓ i := by
+  induction is generalizing ℓ with
+  | nil => simp [eraseP, cp, lenBoundT, Prim.lenT]
+  | cons j is ih =>
+    simp only [eraseP, lenBoundT, ih]
+    by_cases hi : i ∈ is <;> by_cases hj : i = j <;>
+      simp [hi, hj, Prim.lenT]
+
 def eraseNonoutput : SigabaNeo.Tape.Prog 326 := eraseP ((List.finRange 325).map Fin.succ)
 
 theorem run_eraseNonoutput (S : Store 326) :

@@ -21,6 +21,10 @@ theorem const (v : ℕ) : PolyCost (fun _ => v) 0 := ⟨v, by simp⟩
 
 theorem index : PolyCost id 1 := ⟨1, by simp⟩
 
+theorem succIndex (h : PolyCost f a) : PolyCost (fun t => f (t+1)) a := by
+  obtain ⟨C,hC⟩ := h
+  exact ⟨C*2^a, fun t => (hC (t+1)).trans (by rw [Nat.mul_assoc, ←mul_pow]; gcongr; omega)⟩
+
 theorem mono (h : PolyCost g a) (hle : ∀ n, f n ≤ g n) : PolyCost f a :=
   h.imp fun _ hc n => (hle n).trans (hc n)
 

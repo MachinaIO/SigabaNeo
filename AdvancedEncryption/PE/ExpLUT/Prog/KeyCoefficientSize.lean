@@ -1,7 +1,10 @@
 import PE.ExpLUT.Prog.KeyGatherSize
-/-! Size bounds for the coefficient-stream builders in actual KeyGen public rows. -/
+
 namespace AdvancedEncryption.ExpLUT.Prog
-open SigabaNeo SigabaNeo.Tape SigabaNeo.Tape.MVM
+open SigabaNeo SigabaNeo.Encode SigabaNeo.Lattices SigabaNeo.Lattices.Algo
+  SigabaNeo.Tape SigabaNeo.Tape.MVM Cslib
+set_option backward.isDefEq.respectTransparency false
+set_option backward.isDefEq.respectTransparency.types false
 
 theorem weight_prefixC (n : ℕ) : codeWeight (prefixC n) ≤ 3 * n + 4 := by
   have h := weight_natC 2 rB1 n

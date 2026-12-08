@@ -35,20 +35,26 @@ theorem len_dig (K : ℕ) : (Enum.list (α := Dig K)).length = 2 * (2 * K * K) :
 theorem nB2_eq (D : Dims) : nB2 D = D.mb + D.K := by rw [nB2, len_sum, len_fin, len_fin]
 theorem nH_eq (D : Dims) : nH D = D.b * 2 * (2 * (2 * D.K)) := by
   simp only [nH, Enum.length_prod, len_fin]
-theorem nA_eq (D : Dims) : nA D = 16 * (2 * D.K) := by rw [nA, len_fin, len_col]; rfl
+theorem nAAt_eq (D : Dims) (layers : ℕ) : nAAt D layers = layers * (2 * D.K) := by
+  rw [nAAt, len_fin, len_col]
+
+theorem nAinAt_eq (D : Dims) (layers : ℕ) :
+    nAinAt D layers = layers * (2 * (2 * D.K * D.K) * (2 * (2 * D.K))) := by
+  rw [nAinAt, len_fin, len_dig, len_fin, len_col]
+
+theorem nA_eq (D : Dims) : nA D = 16 * (2 * D.K) := nAAt_eq D _
 theorem nA0_eq (D : Dims) : nA0 D = 2 * (2 * D.K) := by rw [nA0, len_fin, len_col]
-theorem nAin_eq (D : Dims) : nAin D = 16 * (2 * (2 * D.K * D.K) * (2 * (2 * D.K))) := by
-  rw [nAin, len_fin, len_dig, len_fin, len_col]; rfl
+theorem nAin_eq (D : Dims) : nAin D = 16 * (2 * (2 * D.K * D.K) * (2 * (2 * D.K))) := nAinAt_eq D _
 theorem nAaut_eq (D : Dims) : nAaut D = D.b * (2 * (2 * D.K * D.K) * (2 * (2 * D.K))) := by
   rw [nAaut, len_fin, len_dig, len_fin, len_col]
 
 /-- The time of the samplers in closed form. -/
-def smpTn (N K b mb : ℕ) (B : Bnd) (S : ℕ) : ℕ :=
+def smpTn (N K b mb : ℕ) (B : Bnd) (S : ℕ) (layers : ℕ := 16) : ℕ :=
   let sT := S + K + mb * K * B.s
   ucT N K mb S + ((B.count (mb * K)).T 0 (S + K) +
   (ucT N K (mb + K) sT + (ucT N K (b * 2 * (2 * (2 * K))) (sT + K) +
-  (ucT N K (16 * (2 * K)) (sT + K + K) + (ucT N K (2 * (2 * K)) (sT + K + K + K) +
-  (ucT N K (16 * (2 * (2 * K * K) * (2 * (2 * K)))) (sT + K + K + K + K) +
+  (ucT N K (layers * (2 * K)) (sT + K + K) + (ucT N K (2 * (2 * K)) (sT + K + K + K) +
+  (ucT N K (layers * (2 * (2 * K * K) * (2 * (2 * K)))) (sT + K + K + K + K) +
   (ucT N K (b * (2 * (2 * K * K) * (2 * (2 * K)))) (sT + K + K + K + K + K) +
   ucT N K 2 (sT + K + K + K + K + K + K))))))))
 
@@ -66,14 +72,14 @@ def detTn (N K mb M : ℕ) : ℕ :=
     (2 * M + 3) * pEval (Prog.SpecT.vars M N K 0 0 0 0) wGr)
 
 /-- **The clock of `Setup` in closed form.** -/
-def setupTFn (N K b mb : ℕ) (B : Bnd) (nI S M : ℕ) : ℕ :=
-  (2 * nI + 2) + (smpTn N K b mb B S + (tmplTn N K mb M + (detTn N K mb M + outT M))) +
+def setupTFn (N K b mb : ℕ) (B : Bnd) (nI S M : ℕ) (layers : ℕ := 16) : ℕ :=
+  (2 * nI + 2) + (smpTn N K b mb B S layers + (tmplTn N K mb M + (detTn N K mb M + outT M))) +
     (2 * (39 * M + 2) + 2)
 
-theorem setupTF_eq (D : Dims) (B : Bnd) (nI S M : ℕ) :
-    setupTF D B nI S M = setupTFn D.N D.K D.b D.mb B nI S M := by
-  simp only [setupTF, setupTFn, smpT, smpTn, tmplT, tmplTn, detT, detTn, sT, nB2_eq, nH_eq, nA_eq,
-    nA0_eq, nAin_eq, nAaut_eq]
+theorem setupTF_eq (D : Dims) (B : Bnd) (nI S M : ℕ) (layers : ℕ := PE.BranchingProgram.w8.len) :
+    setupTF D B nI S M layers = setupTFn D.N D.K D.b D.mb B nI S M layers := by
+  simp only [setupTF, setupTFn, smpT, smpTn, tmplT, tmplTn, detT, detTn, sT, nB2_eq, nH_eq, nAAt_eq,
+    nA0_eq, nAinAt_eq, nAaut_eq]
 
 /-- The length of the parameters' word. -/
 theorem nInS_le : nInS ≤ 2 ^ 11 := by decide +kernel

@@ -1,21 +1,7 @@
 import PE.ExpLUT.Prog.KeyTryVM
 import PE.ExpLUT.Prog.KeyPublicRow
 
-/-!
-# `KGsim` on the VM (package G2, item 5): the correction `p − X u`
-
-The last step of the simulated trapdoor correction (`RedKeyPLAN.md`, module 2): with the rows of
-`X` in register `16` (row-major), the candidate `p` in register `9` and `u` in register `20`,
-
-  `18 := [p_q − Σ_c X_{q,c} u_c]_q`,
-
-one row at a time with F3's inner-product kernel `ipC` (registers `rQa … rQy`, `rIa`). The row
-count is the unary template in register `22` (consumed), the row length the template in `21`.
-
-* `mvSubC`, **`exec_mvSubC`** (any queues of canonical words), `wf_mvSubC`, `mvSubC_frame`;
-* `rowsWord`, **`exec_mvSubC_enum`**: for enumerated index types, `18 := [p q − Σ_c X q c · u c]_q`.
--/
-
+/-! Executable kernels for the simulated trapdoor correction. -/
 set_option linter.unusedSimpArgs false
 
 namespace AdvancedEncryption.ExpLUT.Prog

@@ -97,12 +97,4 @@ theorem authorized_iff (impl : Impl sig) (h : impl.machine .eval = evalMachineX)
     · simp [hC, ho]
   · simp [hC]
 
-/-- **Expressiveness**: the word of `F` is authorized exactly where `F` outputs `false`. -/
-theorem expressive (impl : Impl sig) (h : impl.machine .eval = evalMachineX) :
-    Expressive (univ w8) params impl := by
-  intro (F : Program w8)
-  refine ⟨predWord F, fun (x : Attribute w8) => ?_⟩
-  rw [authorized_iff impl h, progOf_predWord]
-  exact ⟨fun h => h.2, fun h' => ⟨length_predWord F, h'⟩⟩
-
 end AdvancedEncryption.ExpLUT.Prog

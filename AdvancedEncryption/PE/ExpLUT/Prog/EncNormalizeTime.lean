@@ -4,15 +4,6 @@ namespace AdvancedEncryption.ExpLUT.Prog.EncW
 open SigabaNeo SigabaNeo.Tape SigabaNeo.Tape.Prog
 open AdvancedEncryption.ExpLUT.Params
 
-theorem lenBoundT_eraseP (is : List (Fin 326)) (ℓ : Fin 326 → ℕ) (i : Fin 326) :
-    lenBoundT (eraseP is) ℓ i = if i ∈ is then 0 else ℓ i := by
-  induction is generalizing ℓ with
-  | nil => simp only [eraseP, lenBoundT_copy_self, List.not_mem_nil, ↓reduceIte]
-  | cons j is ih =>
-    simp only [eraseP, lenBoundT_seq_enc, ih]
-    by_cases hi : i ∈ is <;> by_cases hj : i = j <;>
-      simp [hi, hj, lenBoundT, Prim.lenT]
-
 /-- Exact compiler bounds after normalization, independent of the incoming bounds. -/
 theorem lenBoundT_normalizeInputsP (D : Dims) (ℓ : Fin 326 → ℕ) (i : Fin 326) :
     lenBoundT (normalizeInputsP D) ℓ i =

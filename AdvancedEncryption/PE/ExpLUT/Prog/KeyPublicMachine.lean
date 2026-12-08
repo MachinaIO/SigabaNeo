@@ -57,10 +57,10 @@ theorem wf_publicRowC (D : Dims) (i : Fin (setting D).E.W) : (publicRowC D i).WF
     ⟨natC_wfc _ _ _, natC_wfc _ _ _⟩, wf_signedDotC⟩
 
 /-- The full row program computes pubShort from encoded MPK, AF and the sampled candidate. -/
-theorem exec_publicRowC (D : Dims) (hK : 2 ≤ D.K) (mpk : MPKt D) (F : BP Pos)
+theorem exec_publicRowC (D : Dims) (layers : ℕ) (hK : 2 ≤ D.K) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers))
     (p : PIdx (Wb D) (Jh D) (setting D).τ (setting D).E.W → Rg D)
     (i : Fin (setting D).E.W) (w : St)
-    (hM : w 14 = (mpkEnc D).enc mpk)
+    (hM : w 14 = (mpkEncAt D layers).enc mpk)
     (hA : w 8 = encL D.N D.K (matL (keyPK (helperMap D) mpk F)))
     (hP : w 9 = encL D.N D.K (Enum.list.map p))
     (h1 : w rB1 = [false]) (hZ : w rZ = encRM D.N D.K 0) :
@@ -71,7 +71,7 @@ theorem exec_publicRowC (D : Dims) (hK : 2 ≤ D.K) (mpk : MPKt D) (F : BP Pos)
   have pos : w1 rQa = encL D.N D.K
       (Enum.list.map (publicPosCoeff (helperMap D) mpk F i)) := by
     rw [show w1 rQa = _ from exec_saveQueueC _ _ w0]
-    exact exec_positiveCoeffC D mpk F i w0 (by simpa [w0] using hM)
+    exact exec_positiveCoeffC D layers mpk F i w0 (by simpa [w0] using hM)
       (by simpa [w0] using hA) (by simpa [w0] using h1) (by simpa [w0] using hZ)
   have f1 : ∀ r : Fin 64, r ∉ [0, 1, 2, 3, 4, 6, 49, 50, 52, 54, 55] → w1 r = w r := by
     intro r hr
@@ -139,7 +139,7 @@ theorem exec_publicRowC (D : Dims) (hK : 2 ≤ D.K) (mpk : MPKt D) (F : BP Pos)
   change exec D.N D.K signedDotC (exec D.N D.K (rowCountsC D) w5) rIa = _
   rw [rowCountsC, exec_seq, exec_natC _ _ (by decide) _ w5 bit5,
     exec_natC _ _ (by decide) _ _ (by simpa using bit5)]
-  apply exec_signedDotC_public D _ mpk F p i
+  apply exec_signedDotC_public D layers _ mpk F p i
   · simpa using pos5
   · simpa using posP5
   · simpa using neg5
@@ -184,10 +184,10 @@ theorem wf_publicRowsAppendC (D : Dims) : ∀ is, (publicRowsAppendC D is).WFc
 theorem wf_publicRowsC (D : Dims) : (publicRowsC D).WFc :=
   ⟨trivial, wf_publicRowsAppendC D _⟩
 
-theorem exec_publicRowsAppendC (D : Dims) (hK : 2 ≤ D.K) (mpk : MPKt D) (F : BP Pos)
+theorem exec_publicRowsAppendC (D : Dims) (layers : ℕ) (hK : 2 ≤ D.K) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers))
     (p : PIdx (Wb D) (Jh D) (setting D).τ (setting D).E.W → Rg D) :
     ∀ (is : List (Fin (setting D).E.W)) (w : St) (out : List (Rg D)),
-    w 14 = (mpkEnc D).enc mpk →
+    w 14 = (mpkEncAt D layers).enc mpk →
     w 8 = encL D.N D.K (matL (keyPK (helperMap D) mpk F)) →
     w 9 = encL D.N D.K (Enum.list.map p) →
     w rB1 = [false] → w rZ = encRM D.N D.K 0 → w 15 = encL D.N D.K out →
@@ -208,8 +208,8 @@ theorem exec_publicRowsAppendC (D : Dims) (hK : 2 ≤ D.K) (mpk : MPKt D) (F : B
       change exec D.N D.K (publicRowC D i) w 15 ++
         exec D.N D.K (publicRowC D i) w rIa = _
       rw [exec_writes _ _ _ (publicRowC_frame D i 15 (by tauto)), ho,
-        exec_publicRowC D hK mpk F p i w hm ha hp hb hz, encL_append, encL_singleton]
-    have ih := exec_publicRowsAppendC D hK mpk F p is v
+        exec_publicRowC D layers hK mpk F p i w hm ha hp hb hz, encL_append, encL_singleton]
+    have ih := exec_publicRowsAppendC D layers hK mpk F p is v
       (out ++ [pubShort (helperMap D) mpk F p i])
       ((keep 14 (by tauto)).trans hm) ((keep 8 (by tauto)).trans ha)
       ((keep 9 (by tauto)).trans hp) ((keep rB1 (by tauto)).trans hb)
@@ -218,16 +218,16 @@ theorem exec_publicRowsAppendC (D : Dims) (hK : 2 ≤ D.K) (mpk : MPKt D) (F : B
     simpa only [List.map_cons, List.append_assoc, List.singleton_append] using ih
 
 /-- All public-map rows, in the encoding order expected by decomposition. -/
-theorem exec_publicRowsC (D : Dims) (hK : 2 ≤ D.K) (mpk : MPKt D) (F : BP Pos)
+theorem exec_publicRowsC (D : Dims) (layers : ℕ) (hK : 2 ≤ D.K) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers))
     (p : PIdx (Wb D) (Jh D) (setting D).τ (setting D).E.W → Rg D) (w : St)
-    (hM : w 14 = (mpkEnc D).enc mpk)
+    (hM : w 14 = (mpkEncAt D layers).enc mpk)
     (hA : w 8 = encL D.N D.K (matL (keyPK (helperMap D) mpk F)))
     (hP : w 9 = encL D.N D.K (Enum.list.map p))
     (h1 : w rB1 = [false]) (hZ : w rZ = encRM D.N D.K 0) :
     exec D.N D.K (publicRowsC D) w 15 =
       encL D.N D.K (Enum.list.map (pubShort (helperMap D) mpk F p)) := by
   rw [publicRowsC, exec_seq]
-  simpa using exec_publicRowsAppendC D hK mpk F p Enum.list (exec D.N D.K (.clr 15) w) []
+  simpa using exec_publicRowsAppendC D layers hK mpk F p Enum.list (exec D.N D.K (.clr 15) w) []
     (by simpa using hM) (by simpa using hA) (by simpa using hP)
     (by simpa using h1) (by simpa using hZ) (by simp)
 

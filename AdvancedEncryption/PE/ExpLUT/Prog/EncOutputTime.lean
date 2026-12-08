@@ -24,20 +24,21 @@ theorem ubp_outFrameBody (M : ℕ) : UBP outFrameBody M (10 * (M + 3)) (M + 2) :
     ((ubp_prim (.snocHead 0 2) (M + 1)).seq (ubp_prim0 (.tail 2) rfl (M + 1 + 1)))
   exact h.mono (by omega) (by omega)
 
+theorem outFrame_bounds (M : ℕ) : UBP outFrameP M (100*(M+1)^2) (3*M+1) := by
+  have hp := (ubp_prim0 (.copy (1 : Fin 326) 0) rfl M).seq
+    (ubp_prim0 (.clear 0) rfl M)
+  have hc := ubp_prim0 (.copy (2 : Fin 326) 1) rfl M
+  have hcounter := ubp_prim0 (.copy (3 : Fin 326) 1) rfl M
+  have hl := ubp_loop (3 : Fin 326) outFrameBody 2 _ ubp_outFrameBody M
+  have he := (ubp_prim (.snoc (0 : Fin 326) false) (M + 2 * M)).seq
+    (ubp_prim0 (.clear 2) rfl (M + 2 * M + 1))
+  have hlast := ubp_prim0 (.clear (1 : Fin 326)) rfl (M + 2 * M + 1)
+  have h := hp.seq ((hc.seq ((hcounter.seq hl).seq he)).seq hlast)
+  exact h.mono (by nlinarith) (by omega)
+
 set_option exponentiation.threshold 2000 in
 theorem bounds_outFrameP : UBP outFrameP (2 ^ 99) (2 ^ 205) (2 ^ 101) := by
-  have hp := (ubp_prim0 (.copy (1 : Fin 326) 0) rfl (2 ^ 99)).seq
-    (ubp_prim0 (.clear 0) rfl (2 ^ 99))
-  have hc := ubp_prim0 (.copy (2 : Fin 326) 1) rfl (2 ^ 99)
-  have hcounter := ubp_prim0 (.copy (3 : Fin 326) 1) rfl (2 ^ 99)
-  have hl := ubp_loop (3 : Fin 326) outFrameBody 2 _ ubp_outFrameBody (2 ^ 99)
-  have he := (ubp_prim (.snoc (0 : Fin 326) false) (2 ^ 99 + 2 * 2 ^ 99)).seq
-    (ubp_prim0 (.clear 2) rfl (2 ^ 99 + 2 * 2 ^ 99 + 1))
-  have hlast := ubp_prim0 (.clear (1 : Fin 326)) rfl (2 ^ 99 + 2 * 2 ^ 99 + 1)
-  have h := hp.seq ((hc.seq ((hcounter.seq hl).seq he)).seq hlast)
-  have hb := h.mono (by norm_num : _ ≤ 2 ^ 205) (by norm_num : _ ≤ 2 ^ 101)
-  intro ℓ hℓ
-  exact hb ℓ hℓ
+  exact (outFrame_bounds _).mono (by norm_num) (by norm_num)
 
 /-- Bounds for the emitter used by the compiled encryption machine. -/
 theorem bounds_frameCiphertextP : XBound frameCiphertextP (2 ^ 99) (2 ^ 205) (2 ^ 101) := by

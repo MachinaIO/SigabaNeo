@@ -13,7 +13,7 @@ VM code (`SigabaNeo.Tape.MVM`) for the lookup tables of `EvalPK` (§4.3–§4.4)
   the entries of `e` bits, `v = 2^{K−b} Σ_{u<n} [bit_u] μ^u` from bits (`exec_coefAC`,
   `exec_coefVC`).
 
-Registers: the caller's are `0 … 28` (`rAinS … rT15`); the routines here use the library's
+Registers: the caller's are `0 … 28` (`rAinS … rTransitions`); the routines here use the library's
 scratch registers (`rS … rCi`, `rRo0`, `rRo1`, `rX0`, `rX1`), never inside a library routine.
 -/
 
@@ -83,8 +83,8 @@ open SigabaNeo.Lattices.Algo (encRM decRM block concatN encM length_encM block_c
 @[simp, vmreg] abbrev rTBlk : Fin 64 := 26
 /-- The template of `4 K`. -/
 @[simp, vmreg] abbrev rT4K : Fin 64 := 27
-/-- The template of `15`. -/
-@[simp, vmreg] abbrev rT15 : Fin 64 := 28
+/-- Unary count of the transition tables preceding the output table. -/
+@[simp, vmreg] abbrev rTransitions : Fin 64 := 28
 
 variable {N K : ℕ}
 
@@ -1081,7 +1081,7 @@ theorem hcf_cfV (hK : 0 < K) (w : St) (e n b : ℕ) (hb : b ≤ K) (xc : Rq N K)
 
 /-- **`EvalPK` of the VM**: `A_0`, then `T − 1` steps with `α`-tables (the tables of `tl` bits of
 `C`, in order) and the last step with the `v`-table. -/
-def evalC : Code := .seq (.cp rCst rT15) <| .seq (.rep rCst (stepK cfA)) (stepK cfV)
+def evalC : Code := .seq (.cp rCst rTransitions) <| .seq (.rep rCst (stepK cfA)) (stepK cfV)
 
 /-- The public matrices of `EvalPK` as computed by the VM (`cvs i` the coefficients of step `i`). -/
 def evalVM (cvs : ℕ → Rq N K → Rq N K) (g : ℕ) (Hf : ℕ → Fin 2 → Fin 2 × Fin K → Rq N K)
@@ -1100,31 +1100,31 @@ theorem stepK_writes_roC (cf : Code) (hcf : CoefW cf) : ∀ r : Fin 64, roC r = 
   intro r hr hrc
   exact stepK_writes cf hcf r (by revert r; decide)
 
-/-- **`evalC` computes `EvalPK`** (`T = 16`: 15 `α`-steps and the `v`-step). -/
-theorem exec_evalC (hN : 0 < N) (hK : 0 < K) (w : St) (g b n tl e : ℕ) (hg : 0 < g)
+/-- The public evaluation VM executes one alpha step per transition and one final output step. -/
+theorem exec_evalC (transitions : ℕ) (hN : 0 < N) (hK : 0 < K) (w : St) (g b n tl e : ℕ) (hg : 0 < g)
     (hb : b ≤ K) (hn : n ≤ 2 ^ K - 1) (Hf Hi : ℕ → Fin 2 → Fin 2 × Fin K → Rq N K)
     (Aa : ℕ → DigI K → Fin 2 → Fin 2 × Fin K → Rq N K) (μ0 xc : Rq N K)
     (hin : StepIn w g b n tl Hf Hi Aa μ0) (hco : CoefIn w e n b xc)
     (Ain : ℕ → DigI K → Fin 2 → Fin 2 × Fin K → Rq N K) (A0 : Fin 2 → Fin 2 × Fin K → Rq N K)
     (C : List Bool) (hA : w rA = encL N K (matL A0))
-    (hS : w rAinS = encL N K (ainL Ain (List.range 16))) (hC : w rCs = C)
-    (h15 : w rT15 = List.replicate 15 false) :
-    exec N K evalC w rA = encL N K (matL (evalVM (fun i => if i < 15 then
-      cvA e n b xc (C.drop (tl * i)) else cvV n b (C.drop (tl * 15))) g Hf Aa b μ0 n Ain A0 16)) := by
-  set cvs : ℕ → Rq N K → Rq N K := fun i => if i < 15 then
-      cvA e n b xc (C.drop (tl * i)) else cvV n b (C.drop (tl * 15)) with hcvs
+    (hS : w rAinS = encL N K (ainL Ain (List.range (transitions+1)))) (hC : w rCs = C)
+    (hTransitions : w rTransitions = List.replicate transitions false) :
+    exec N K evalC w rA = encL N K (matL (evalVM (fun i => if i < transitions then
+      cvA e n b xc (C.drop (tl * i)) else cvV n b (C.drop (tl * transitions))) g Hf Aa b μ0 n Ain A0 (transitions+1))) := by
+  set cvs : ℕ → Rq N K → Rq N K := fun i => if i < transitions then
+      cvA e n b xc (C.drop (tl * i)) else cvV n b (C.drop (tl * transitions)) with hcvs
   unfold evalC
   simp only [exec_seq]
-  generalize hW1 : exec N K (.cp rCst rT15) w = W1
+  generalize hW1 : exec N K (.cp rCst rTransitions) w = W1
   have r1 : ∀ r : Fin 64, r ≠ rCst → W1 r = w r := fun r hr => by
     rw [← hW1, exec_cp, Function.update_of_ne hr]
   have key := exec_rep_inv2 (N := N) (K := K) rCst (stepK cfA)
     (stepK_writes cfA coefW_cfA rCst (by decide))
     (fun i w' => w' rA = encL N K (matL (evalVM cvs g Hf Aa b μ0 n Ain A0 i)) ∧
-      w' rAinS = encL N K (ainL Ain ((List.range 16).drop i)) ∧ w' rCs = C.drop (tl * i)) W1
+      w' rAinS = encL N K (ainL Ain ((List.range (transitions+1)).drop i)) ∧ w' rCs = C.drop (tl * i)) W1
     ⟨by rw [r1 _ (by decide), hA]; rfl, by rw [r1 _ (by decide), hS]; rfl,
       by rw [r1 _ (by decide), hC]; simp⟩ ?_
-  · have hc : (W1 rCst).length = 15 := by rw [← hW1]; vm_simp; simp [h15]
+  · have hc : (W1 rCst).length = transitions := by rw [← hW1]; vm_simp; simp [hTransitions]
     rw [hc] at key
     obtain ⟨k1, k2, k3⟩ := key
     generalize hW2 : exec N K (.rep rCst (stepK cfA)) W1 = W2
@@ -1136,7 +1136,7 @@ theorem exec_evalC (hN : 0 < N) (hK : 0 < K) (w : St) (g b n tl e : ℕ) (hg : 0
         exact Ne.symm hrc
       rw [← hW2, exec_writes _ _ _ hw, r1 r hrc]
     have hin2 := hin.of_roS f2
-    rw [drop_range_succ (by norm_num : 15 < 16)] at k2
+    rw [drop_range_succ (by omega : transitions < (transitions+1))] at k2
     simp only [ainL, List.flatMap_cons] at k2
     have hco2 : CoefIn W2 e n b xc :=
       ⟨by rw [f2 _ (by decide) (by decide), hco.one], by rw [f2 _ (by decide) (by decide), hco.xc],
@@ -1144,11 +1144,11 @@ theorem exec_evalC (hN : 0 < N) (hK : 0 < K) (w : St) (g b n tl e : ℕ) (hg : 0
         by rw [f2 _ (by decide) (by decide), hco.tw], by rw [f2 _ (by decide) (by decide), hco.tb],
         by rw [f2 _ (by decide) (by decide), hco.z]⟩
     have := (exec_stepK hN hK cfV coefW_cfV (cvV n b (W2 rCs)) W2 (hcf_cfV hK W2 e n b hb xc hco2)
-      g b n tl hg hn Hf Hi Aa μ0 hin2 _ (Ain 15) _ k1 k2).1
+      g b n tl hg hn Hf Hi Aa μ0 hin2 _ (Ain transitions) _ k1 k2).1
     rw [this, k3]
-    rfl
+    simp only [evalVM,hcvs,lt_irrefl,if_false]
   · intro i w' hi hP _ hfr
-    have hc : (W1 rCst).length = 15 := by rw [← hW1]; vm_simp; simp [h15]
+    have hc : (W1 rCst).length = transitions := by rw [← hW1]; vm_simp; simp [hTransitions]
     rw [hc] at hi
     obtain ⟨p1, p2, p3⟩ := hP
     generalize hW0 : Function.update w' rCst (w' rCst).tail = W0
@@ -1163,7 +1163,7 @@ theorem exec_evalC (hN : 0 < N) (hK : 0 < K) (w : St) (g b n tl e : ℕ) (hg : 0
         by rw [f0 _ (by decide) (by decide), hco.z]⟩
     have q1 : W0 rA = encL N K (matL (evalVM cvs g Hf Aa b μ0 n Ain A0 i)) := by
       rw [← hW0, Function.update_of_ne (by decide), p1]
-    have q2 : W0 rAinS = encL N K (adL (Ain i) ++ ainL Ain ((List.range 16).drop (i + 1))) := by
+    have q2 : W0 rAinS = encL N K (adL (Ain i) ++ ainL Ain ((List.range (transitions+1)).drop (i + 1))) := by
       rw [← hW0, Function.update_of_ne (by decide), p2, drop_range_succ (by omega)]
       simp [ainL]
     have q3 : W0 rCs = C.drop (tl * i) := by rw [← hW0, Function.update_of_ne (by decide), p3]
@@ -1173,7 +1173,7 @@ theorem exec_evalC (hN : 0 < N) (hK : 0 < K) (w : St) (g b n tl e : ℕ) (hg : 0
     · rw [s1, q3]
       show _ = encL N K (matL (accM (cvs i) g Hf Aa b _ μ0 n))
       rw [hcvs]
-      simp only [if_pos (show i < 15 by omega)]
+      simp only [if_pos (show i < transitions by omega)]
     · rw [s3, q3, List.drop_drop]
       congr 1
 

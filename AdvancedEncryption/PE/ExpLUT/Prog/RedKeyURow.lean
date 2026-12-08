@@ -1,20 +1,7 @@
 import PE.ExpLUT.Prog.KeyTryVM
 import PE.ExpLUT.Prog.KeyGadget
 
-/-!
-# `KGsim` on the VM (package G2, item 5): one row of `M_F (0, z)` and of `(I_W ⊗ g) z`
-
-The generic kernel of the `u` routine (`RedKeyPLAN.md`, module 3), over any `N K`: from the
-gadget row `b` of `B⁽¹⁾` (register `10`, `K` words) and the queue of the digits `z` (register
-`11`, the next `K` words are the row), with the ring one in register `7`,
-
-* register `12` gets `Σ_c σ_k(b_c) z_c` appended (the row of `M_F (0, z)`, `k` the row's exponent),
-* register `13` gets `Σ_j 2^j z_j` appended (the row of `(I_W ⊗ g) z`),
-* register `11` drops the row.
-
-`uRowC`, **`exec_uRowC`**, `wf_uRowC`, `uRowC_frame`; `natC_writes_eq`, `writes_false_of_frame`.
--/
-
+/-! Executable kernels for the simulated trapdoor correction. -/
 set_option linter.unusedSimpArgs false
 
 namespace AdvancedEncryption.ExpLUT.Prog

@@ -3,9 +3,7 @@ import PE.ExpLUT.Prog.DecRep
 /-!
 # The `RingVM` blocks on represented vectors and matrices (Dec, package F4)
 
-The constants of the evaluation (`EC`): Fork B's `CK` (registers `0 … 56`, the templates `κ_t`,
-`2N − 2^{b'}`) and the buffers `6` (`2K N K` bits), `8` (`2K`), `9` (`2`), `10` (a vector family),
-`76` (`4K` bits). The blocks of `VMVec`, `VMGinv`, `VMFam` on words representing vectors and
+The blocks of `VMVec`, `VMGinv`, `VMFam` on words representing vectors and
 matrices (`RepV`, `RepM`, `RepFV`), with the scheme's operations as results:
 
 * `vecGinv_rep`: `v G⁻¹(M)`; `matGinv_rep`: `V G⁻¹(M)` row by row; `mulAcc_rep`: the Mul sum;
@@ -21,10 +19,35 @@ open AdvancedEncryption.ExpLUT Matrix
 
 variable {D : Dims}
 
+open SigabaNeo.Lattices.Algo.NegaG
+section
+variable (D : Dims)
+
+/-- The template lengths of `σ_{g_t}`: `g^{2^t} mod 2N`. -/
+def κD (t : ℕ) : ℕ := gGen D.N (2 ^ D.b) ^ (2 ^ t) % (2 * D.N)
+
+theorem odd_κD (t : ℕ) : Odd (κD D t) := by
+  have ho : Odd (gGen D.N (2 ^ D.b) ^ (2 ^ t)) := odd_gGen_pow D.W_dvd _
+  rw [κD, Nat.odd_iff, Nat.mod_mod_of_dvd _ (dvd_mul_right 2 D.N)]
+  exact Nat.odd_iff.mp ho
+
+theorem κD_pos (t : ℕ) : 0 < κD D t := (odd_κD D t).pos
+
+/-- `σ_{g_t}` is `aut N κ_t`. -/
+theorem σ_kf (t : ℕ) (a : Rg D) : (setting D).E.σ ((setting D).kf t) a = aut D.N (κD D t) a := by
+  have h : (setting D).E.σ ((setting D).kf t) = (setting D).E.σ (κD D t) := by
+    rw [κD, ← ExpRing.σ_mod]; rfl
+  rw [h]
+  exact autσ_of_odd (odd_κD D t) a
+
+end
+
 variable (D) in
 /-- **The constants of the evaluation.** -/
 structure EC (w : St) : Prop where
-  ck : CK D.N D.K (2 ^ 22) 22 (κD D) (ρD D.N) w
+  c : Consts D.N D.K w
+  mat : w 7 = List.replicate (4 * D.K * (D.N * D.K)) false
+  vk : w 56 = List.replicate (D.K * (D.N * D.K)) false
   r6 : w 6 = List.replicate (2 * D.K * (D.N * D.K)) false
   r8 : w 8 = List.replicate (2 * D.K) false
   r9 : w 9 = List.replicate 2 false
@@ -33,17 +56,9 @@ structure EC (w : St) : Prop where
 
 theorem EC.of_agree {w w' : St} (h : EC D w) (hw : ∀ j : Fin 200, j.val < 80 → w' j = w j) :
     EC D w' where
-  ck :=
-    { c := consts_of_agree h.ck.c fun j hj => hw j (by omega)
-      one := by rw [hw 3 (by decide)]; exact h.ck.one
-      km1 := by rw [hw 5 (by decide)]; exact h.ck.km1
-      mat := by rw [hw 7 (by decide)]; exact h.ck.mat
-      tw := by rw [hw 12 (by decide)]; exact h.ck.tw
-      tb := by rw [hw 13 (by decide)]; exact h.ck.tb
-      t14 := by rw [hw 14 (by decide)]; exact h.ck.t14
-      vk := by rw [hw 56 (by decide)]; exact h.ck.vk
-      kap := fun t ht => by rw [hw _ (by simp [kReg]; omega)]; exact h.ck.kap t ht
-      rho := fun b' hb => by rw [hw _ (by simp [rReg]; omega)]; exact h.ck.rho b' hb }
+  c := consts_of_agree h.c fun j hj => hw j (by omega)
+  mat := by rw [hw 7 (by decide)]; exact h.mat
+  vk := by rw [hw 56 (by decide)]; exact h.vk
   r6 := by rw [hw 6 (by decide)]; exact h.r6
   r8 := by rw [hw 8 (by decide)]; exact h.r8
   r9 := by rw [hw 9 (by decide)]; exact h.r9
@@ -65,7 +80,7 @@ theorem vecGinv_rep (w : St) (hw : EC D w) {vs ms : List (List Bool)} {v : Col D
     (h90 : w 90 = vs.flatten) (h91 : w 91 = ms.flatten) :
     ∃ os, (exec D.N D.K vecGinvC w) 92 = os.flatten ∧ RepV D os (v ᵥ* (setting D).ginv M) ∧
       ∀ j : Fin 200, j.val < 80 ∨ 120 ≤ j.val → (exec D.N D.K vecGinvC w) j = w j := by
-  obtain ⟨os, h92, hl, hwd, hval, hf⟩ := exec_vecGinvC D.K_pos w hw.ck.c hw.r6 hw.r8 hv.wid hv.len
+  obtain ⟨os, h92, hl, hwd, hval, hf⟩ := exec_vecGinvC D.K_pos w hw.c hw.r6 hw.r8 hv.wid hv.len
     hm.wid hm.len h90 h91
   refine ⟨os, h92, ⟨hl, hwd, fun c => ?_⟩, fun j hj => hf j (not_mem_mid rfl hj)⟩
   rw [hval _ (cidx_lt c), ddotV_ginv hv hm]; rfl
@@ -80,7 +95,7 @@ theorem matGinv_rep (w : St) (hw : EC D w) {vs ms : List (List Bool)}
       ∀ j : Fin 200, j.val < 80 ∨ 120 ≤ j.val → (exec D.N D.K matGinvC w) j = w j := by
   have h0 := hv.row₀
   have h1 := hv.row₁
-  obtain ⟨os₀, os₁, h102, g0, g1, hf⟩ := exec_matGinvC D.K_pos w hw.ck.c hw.r6 hw.ck.mat hw.r8
+  obtain ⟨os₀, os₁, h102, g0, g1, hf⟩ := exec_matGinvC D.K_pos w hw.c hw.r6 hw.mat hw.r8
     h0.wid h0.len h1.wid h1.len hm.wid hm.len
     (by rw [h100, ← List.flatten_append, List.take_append_drop]) h91
   refine ⟨os₀ ++ os₁, by rw [h102, List.flatten_append], RepM.of_rows ⟨g0.1, g0.2.1, fun c => ?_⟩
@@ -96,7 +111,7 @@ theorem mulAcc_rep (w : St) (hw : EC D w) {as : List (List Bool)} {fss : List (L
     ∃ os, (exec D.N D.K mulAccC w) 105 = os.flatten ∧
       RepV D os (fun j => ∑ ri : Col D.K, (F (ri.1, j, ri.2) ᵥ* (setting D).ginv A) ri) ∧
       ∀ j : Fin 200, j.val < 80 ∨ 120 ≤ j.val → (exec D.N D.K mulAccC w) j = w j := by
-  obtain ⟨os, h105, hl, hwd, hval, hf⟩ := exec_mulAccC D.K_pos w hw.ck.c hw.r6 hw.r8 hw.ck.vk
+  obtain ⟨os, h105, hl, hwd, hval, hf⟩ := exec_mulAccC D.K_pos w hw.c hw.r6 hw.r8 hw.vk
     hF.ok hF.len hA.wid hA.len h103 h104
   refine ⟨os, h105, ⟨hl, hwd, fun c => ?_⟩, fun j hj => hf j (not_mem_mid rfl hj)⟩
   rw [hval _ (cidx_lt c), mulAccV_eq hF hA]

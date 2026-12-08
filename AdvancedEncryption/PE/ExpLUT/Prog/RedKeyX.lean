@@ -158,7 +158,7 @@ theorem rowsWord_rh (Rh : LColS D → Fin 2 × Fin D.K → Rg D) :
         atB_pos D _ _ hi hs (show (1 : ℕ) < 2 by norm_num) hm]; rfl
 
 /-- **The rows of `X`** in the order of the drivers. -/
-theorem rowsWord_simX_drive (mpk : MPKt D) (AF : Matrix (Fin 2) (Col (setting D).τ) (Rg D))
+theorem rowsWord_simX_drive (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (AF : Matrix (Fin 2) (Col (setting D).τ) (Rg D))
     (Rh : SimMat (Wb D) (Jh D) (setting D)) :
     rowsWord (N := D.N) (K := D.K) (α := PIdxS D) (β := ZIdxS D)
         (simX (helperMap D) (h1Of mpk) AF Rh) =
@@ -204,7 +204,7 @@ theorem rowsWord_simX_drive (mpk : MPKt D) (AF : Matrix (Fin 2) (Col (setting D)
 /-- **Module 5: `X` into register `16`.** With the rows of `R̂` in `rxRh`, the helpers in `rxH`
 (`xHL_eq`), the inputs `XIn` (templates, `σ_g` count `gD D`), the `Ā` row count in `rxTs` and
 the word of `1` in `rxOne`, `simXC` leaves the rows of `X = simX M (h1Of mpk) A_F R̂` in `16`. -/
-theorem exec_simXC (mpk : MPKt D) (AF : Matrix (Fin 2) (Col (setting D).τ) (Rg D))
+theorem exec_simXC (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (AF : Matrix (Fin 2) (Col (setting D).τ) (Rg D))
     (Rh : SimMat (Wb D) (Jh D) (setting D)) (w : St)
     (hI : XIn (gD D) D.b (xHs D mpk) (xHi D mpk) w)
     (hS : w rxRh = encL D.N D.K
@@ -220,7 +220,7 @@ theorem exec_simXC (mpk : MPKt D) (AF : Matrix (Fin 2) (Col (setting D).τ) (Rg 
 
 /-- **The helper queue is the `H` field of the public key** (`H_k`, `k ∈ Fin b × Fin 2`, in `Enum`
 order, each row-major). -/
-theorem xHL_eq (mpk : MPKt D) :
+theorem xHL_eq (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) :
     xHL (xHs D mpk) (xHi D mpk) (List.range D.b) =
       (Enum.list (α := Jh D)).flatMap fun k => matL (N := D.N) (K := D.K) fun a c => mpk.H k a c := by
   show _ = ((Enum.list (α := Fin D.b)).product (Enum.list (α := Fin 2))).flatMap _

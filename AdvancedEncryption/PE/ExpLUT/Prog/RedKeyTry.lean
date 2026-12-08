@@ -1,26 +1,7 @@
 import PE.ExpLUT.Prog.RedKeyMatVec
 import PE.ExpLUT.Prog.RedKeyMath
 import PE.ExpLUT.Prog.KeyTryLaw
-/-!
-# `KGsim` on the VM (package G2, item 5): one box try with the simulated trapdoor
-
-The real KeyGen try (`Prog/KeyAccept.lean` `tryKeyC`) with the real-trapdoor correction
-`correctionC` replaced by the correction of Lemma 11 (`RedKeyPLAN.md`, module 4):
-
-  `x = p − X · u`, `u = gadDec (M_F (0, z) − (I_W ⊗ g) z)`, `X = simX …` (rows in register `16`).
-
-F3's `keyDigitsC` (the digits `z` of `keyTarget − pubShort p`), `assembleC` and `acceptC` are reused
-verbatim. The routine computing `u` into register `20` is a parameter `uC` with a contract
-(`UOk`): it reads `mpk` (register `14`) and `z` (register `17`) and keeps the registers of the try.
-
-* `simCorrectionC uC = uC ; |21| := |ZIdx| ; |22| := |PIdx| ; mvSubC`;
-* **`exec_simProposalC`**: registers `17` = `z`, `18` = `p − X u`;
-* **`exec_simTryKeyC`**: register `19` = the key of one try (zero key on rejection);
-* `simAttemptOutput`, **`map_uniform_simAttemptOutput`**: one uniform candidate and the attempt is
-  exactly `keyLaw … (simTrap M mpk F R̂)` mapped by `keyOfOutput`, for `X = simX M (h1Of mpk) A_F R̂`;
-* **`map_coins_exec_simTryKeyC`** (fair coins, `kbOf D B hB r`) and **`map_coins_exec_simTryKeyC_Dc`**.
--/
-
+/-! One sampled proposal and rejection with the simulated trapdoor at any layer count. -/
 set_option backward.isDefEq.respectTransparency false
 set_option backward.isDefEq.respectTransparency.types false
 set_option linter.unusedSectionVars false
@@ -31,7 +12,7 @@ open SigabaNeo SigabaNeo.Encode SigabaNeo.Lattices SigabaNeo.Tape SigabaNeo.Tape
 open SigabaNeo.Lattices.Algo (encRM)
 open Cslib.Probability Cslib.BitString
 
-variable (D : Dims)
+variable (D : Dims) (layers : ℕ)
 
 /-- The short coordinates of the key at `D` (as the setting indexes them). -/
 abbrev PIdxS := PIdx (Wb D) (Jh D) (setting D).τ (setting D).E.W
@@ -39,7 +20,7 @@ abbrev PIdxS := PIdx (Wb D) (Jh D) (setting D).τ (setting D).E.W
 abbrev ZIdxS := ZIdx (setting D).τ (setting D).E.W
 
 /-- The vector `u = gadDec (M_F (0, z) − (I_W ⊗ g) z)` of the simulated correction. -/
-noncomputable def uVec (mpk : MPKt D) (F : BP Pos) (z : ZIdxS D → Rg D) : ZIdxS D → Rg D :=
+noncomputable def uVec (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers)) (z : ZIdxS D → Rg D) : ZIdxS D → Rg D :=
   gadDec (S := setting D) (pubZ (helperMap D) mpk F z - gadZ z)
 
 /-- **The contract of the `u` routine**: well formed, keeps the registers of the try, and leaves
@@ -47,9 +28,9 @@ noncomputable def uVec (mpk : MPKt D) (F : BP Pos) (z : ZIdxS D → Rg D) : ZIdx
 structure UOk (uC : Code) : Prop where
   wf : uC.WFc
   frame : ∀ r : Fin 64, (r = 9 ∨ r = 16 ∨ r = 17 ∨ r = rB1 ∨ r = rZ) → uC.writes r = false
-  exec : ∀ (mpk : MPKt D) (F : BP Pos) (z : ZIdxS D → Rg D) (w : St),
-    w 14 = (mpkEnc D).enc mpk → w 17 = encL D.N D.K (Enum.list.map z) → w rB1 = [false] →
-    w rZ = encRM D.N D.K 0 → exec D.N D.K uC w rVu = encL D.N D.K (Enum.list.map (uVec D mpk F z))
+  exec : ∀ (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers)) (z : ZIdxS D → Rg D) (w : St),
+    w 14 = (mpkEncAt D layers).enc mpk → w 17 = encL D.N D.K (Enum.list.map z) → w rB1 = [false] →
+    w rZ = encRM D.N D.K 0 → exec D.N D.K uC w rVu = encL D.N D.K (Enum.list.map (uVec D layers mpk F z))
 
 /-- The simulated correction: `u`, the two templates, `18 := p − X u`. -/
 noncomputable def simCorrectionC (uC : Code) : Code :=
@@ -58,37 +39,37 @@ noncomputable def simCorrectionC (uC : Code) : Code :=
 
 /-- The proposal: the digits `z` (as F3), then the simulated correction. -/
 noncomputable def simProposalC (uC : Code) : Code :=
-  .seq (keyDigitsC D) (.seq (.cp 17 rDq) (simCorrectionC D uC))
+  .seq (keyDigitsC D layers) (.seq (.cp 17 rDq) (simCorrectionC D uC))
 
 /-- The proposal and the assembled key in register `19`. -/
-noncomputable def simProposalKeyC (uC : Code) : Code := .seq (simProposalC D uC) (assembleC D)
+noncomputable def simProposalKeyC (uC : Code) : Code := .seq (simProposalC D layers uC) (assembleC D)
 
 /-- **One box try with the simulated trapdoor** (no retry). -/
 noncomputable def simTryKeyC (uC : Code) (B r : ℕ) : Code :=
-  .seq (simProposalKeyC D uC) (acceptC D B r)
+  .seq (simProposalKeyC D layers uC) (acceptC D B r)
 
-variable {D}
+variable {D layers}
 
-theorem wf_simCorrectionC {uC : Code} (hu : UOk D uC) : (simCorrectionC D uC).WFc :=
+theorem wf_simCorrectionC {uC : Code} (hu : UOk D layers uC) : (simCorrectionC D uC).WFc :=
   ⟨hu.wf, natC_wfc _ _ _, natC_wfc _ _ _, wf_mvSubC⟩
 
-theorem wf_simProposalC {uC : Code} (hu : UOk D uC) : (simProposalC D uC).WFc :=
-  ⟨wf_keyDigitsC _, trivial, wf_simCorrectionC hu⟩
+theorem wf_simProposalC {uC : Code} (hu : UOk D layers uC) : (simProposalC D layers uC).WFc :=
+  ⟨wf_keyDigitsC _ _, trivial, wf_simCorrectionC hu⟩
 
-theorem wf_simTryKeyC {uC : Code} (hu : UOk D uC) (B r : ℕ) : (simTryKeyC D uC B r).WFc :=
+theorem wf_simTryKeyC {uC : Code} (hu : UOk D layers uC) (B r : ℕ) : (simTryKeyC D layers uC B r).WFc :=
   ⟨⟨wf_simProposalC hu, wf_assembleC _⟩, wf_acceptC _ _ _⟩
 
 /-- `keyDigitsC` keeps the public key. -/
-theorem keyDigitsC_keeps_mpk : (keyDigitsC D).writes 14 = false := by
+theorem keyDigitsC_keeps_mpk {layers : ℕ} : (keyDigitsC D layers).writes 14 = false := by
   have hp : (publicRowsC D).writes 14 = false := publicRowsC_frame D 14 (by tauto)
-  have ht := targetC_frame D 14 (by decide) (by decide) (by decide) (by decide)
+  have ht := targetC_frame D layers 14 (by decide) (by decide) (by decide) (by decide)
   have hc := natC_writes rQc rB1 (setting D).E.W 14 (by decide)
   have hk := natC_writes rQk rB1 D.K 14 (by decide)
   simp only [keyDigitsC, Code.writes, hp, ht, hc, hk, decRowsC, decRowBodyC,
     decRowLoadC, decomposeC, digQC, digQBody]
   decide
 
-theorem simCorrectionC_frame {uC : Code} (hu : UOk D uC) (r : Fin 64)
+theorem simCorrectionC_frame {uC : Code} (hu : UOk D layers uC) (r : Fin 64)
     (hr : r = 16 ∨ r = 17 ∨ r = rB1 ∨ r = rZ) : (simCorrectionC D uC).writes r = false := by
   have h1 := hu.frame r (by tauto)
   have h2 := natC_writes rVm rB1 (Enum.list (α := ZIdxS D)).length r
@@ -102,38 +83,38 @@ theorem simCorrectionC_frame {uC : Code} (hu : UOk D uC) (r : Fin 64)
       rcases hr with rfl | rfl | rfl | rfl <;> simp at this
   simp only [simCorrectionC, Code.writes, h1, h2, h3, h4, Bool.or_self]
 
-theorem simProposalC_templates {uC : Code} (hu : UOk D uC) (r : Fin 64) (hr : r = rB1 ∨ r = rZ) :
-    (simProposalC D uC).writes r = false := by
-  have hd := keyDigitsC_frame D r (by rcases hr with rfl | rfl <;> tauto)
+theorem simProposalC_templates {uC : Code} (hu : UOk D layers uC) (r : Fin 64) (hr : r = rB1 ∨ r = rZ) :
+    (simProposalC D layers uC).writes r = false := by
+  have hd := keyDigitsC_frame D layers r (by rcases hr with rfl | rfl <;> tauto)
   have hc := simCorrectionC_frame hu r (by rcases hr with rfl | rfl <;> tauto)
   simp only [simProposalC, Code.writes, hd, hc, Bool.or_false]
   rcases hr with rfl | rfl <;> decide
 
-theorem simProposalKeyC_templates {uC : Code} (hu : UOk D uC) (r : Fin 64)
-    (hr : r = rB1 ∨ r = rZ) : (simProposalKeyC D uC).writes r = false := by
+theorem simProposalKeyC_templates {uC : Code} (hu : UOk D layers uC) (r : Fin 64)
+    (hr : r = rB1 ∨ r = rZ) : (simProposalKeyC D layers uC).writes r = false := by
   have hp := simProposalC_templates hu r hr
   have ha := assembleC_frame D r (by rcases hr with rfl | rfl <;> decide)
   simp [simProposalKeyC, Code.writes, hp, ha]
 
 /-- **The simulated proposal**: register `17` holds the digits `z` of `keyTarget − pubShort p`,
 register `18` the corrected short part `p − X u`. -/
-theorem exec_simProposalC (hK : 2 ≤ D.K) {uC : Code} (hu : UOk D uC) (mpk : MPKt D) (F : BP Pos)
+theorem exec_simProposalC (hK : 2 ≤ D.K) {uC : Code} (hu : UOk D layers uC) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers))
     (X : PIdxS D → ZIdxS D → Rg D) (p : PIdxS D → Rg D) (w : St)
-    (hM : w 14 = (mpkEnc D).enc mpk)
+    (hM : w 14 = (mpkEncAt D layers).enc mpk)
     (hA : w 8 = encL D.N D.K (matL (keyPK (helperMap D) mpk F)))
     (hX : w 16 = encL D.N D.K (rowsWord X))
     (hP : w 9 = encL D.N D.K (Enum.list.map p))
     (h1 : w rB1 = [false]) (hZ : w rZ = encRM D.N D.K 0) :
     let z := gadDec (S := setting D) (keyTarget mpk - pubShort (helperMap D) mpk F p)
-    exec D.N D.K (simProposalC D uC) w 17 = encL D.N D.K (Enum.list.map z) ∧
-    exec D.N D.K (simProposalC D uC) w 18 = encL D.N D.K
-      (Enum.list.map (p - Matrix.mulVec (Matrix.of X) (uVec D mpk F z))) := by
+    exec D.N D.K (simProposalC D layers uC) w 17 = encL D.N D.K (Enum.list.map z) ∧
+    exec D.N D.K (simProposalC D layers uC) w 18 = encL D.N D.K
+      (Enum.list.map (p - Matrix.mulVec (Matrix.of X) (uVec D layers mpk F z))) := by
   intro z
-  let v := exec D.N D.K (keyDigitsC D) w
+  let v := exec D.N D.K (keyDigitsC D layers) w
   have hv : v rDq = encL D.N D.K (Enum.list.map z) :=
-    exec_keyDigitsC D hK mpk F p w hM hA hP h1 hZ
+    exec_keyDigitsC D layers hK mpk F p w hM hA hP h1 hZ
   have keep : ∀ r : Fin 64, (r = 9 ∨ r = 16 ∨ r = rB1 ∨ r = rZ) → v r = w r :=
-    fun r hr ↦ exec_writes _ _ _ (keyDigitsC_frame D r hr)
+    fun r hr ↦ exec_writes _ _ _ (keyDigitsC_frame D layers r hr)
   have v14 : v 14 = w 14 := exec_writes _ _ _ keyDigitsC_keeps_mpk
   let u := exec D.N D.K (.cp 17 rDq) v
   have uf : ∀ r : Fin 64, r ≠ 17 → u r = v r := fun r hr ↦ Function.update_of_ne hr _ _
@@ -148,7 +129,7 @@ theorem exec_simProposalC (hK : 2 ≤ D.K) {uC : Code} (hu : UOk D uC) (mpk : MP
   let a := exec D.N D.K uC u
   have akeep : ∀ r : Fin 64, (r = 9 ∨ r = 16 ∨ r = 17 ∨ r = rB1 ∨ r = rZ) → a r = u r :=
     fun r hr ↦ exec_writes _ _ _ (hu.frame r hr)
-  have aU : a rVu = encL D.N D.K (Enum.list.map (uVec D mpk F z)) :=
+  have aU : a rVu = encL D.N D.K (Enum.list.map (uVec D layers mpk F z)) :=
     hu.exec mpk F z u u14 u17 uB uZ
   let b := exec D.N D.K (natC rVn rB1 (Enum.list (α := PIdxS D)).length)
     (exec D.N D.K (natC rVm rB1 (Enum.list (α := ZIdxS D)).length) a)
@@ -169,7 +150,7 @@ theorem exec_simProposalC (hK : 2 ≤ D.K) {uC : Code} (hu : UOk D uC) (mpk : MP
     rw [hb, Function.update_of_ne (by decide), Function.update_self]
   have bN : b rVn = List.replicate (Enum.list (α := PIdxS D)).length false := by
     rw [hb, Function.update_self]
-  have hout := exec_mvSubC_enum D.K_pos b p X (uVec D mpk F z)
+  have hout := exec_mvSubC_enum D.K_pos b p X (uVec D layers mpk F z)
     ((bf 9 (by decide) (by decide)).trans ((akeep 9 (by tauto)).trans u9))
     ((bf 16 (by decide) (by decide)).trans ((akeep 16 (by tauto)).trans u16))
     ((bf rVu (by decide) (by decide)).trans aU) bM bN
@@ -185,18 +166,18 @@ theorem exec_simProposalC (hK : 2 ≤ D.K) {uC : Code} (hu : UOk D uC) (mpk : MP
   rfl
 
 /-- **The simulated proposal and its assembled key.** -/
-theorem exec_simProposalKeyC (hK : 2 ≤ D.K) {uC : Code} (hu : UOk D uC) (mpk : MPKt D)
-    (F : BP Pos) (X : PIdxS D → ZIdxS D → Rg D) (p : PIdxS D → Rg D) (w : St)
-    (hM : w 14 = (mpkEnc D).enc mpk)
+theorem exec_simProposalKeyC (hK : 2 ≤ D.K) {uC : Code} (hu : UOk D layers uC) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers))
+    (F : BP (Fin layers)) (X : PIdxS D → ZIdxS D → Rg D) (p : PIdxS D → Rg D) (w : St)
+    (hM : w 14 = (mpkEncAt D layers).enc mpk)
     (hA : w 8 = encL D.N D.K (matL (keyPK (helperMap D) mpk F)))
     (hX : w 16 = encL D.N D.K (rowsWord X))
     (hP : w 9 = encL D.N D.K (Enum.list.map p))
     (h1 : w rB1 = [false]) (hZ : w rZ = encRM D.N D.K 0) :
     let z := gadDec (S := setting D) (keyTarget mpk - pubShort (helperMap D) mpk F p)
-    exec D.N D.K (simProposalKeyC D uC) w 19 = (keyEnc D).enc (assemble (S := setting D)
-      (p - Matrix.mulVec (Matrix.of X) (uVec D mpk F z)) z) ∧
-    exec D.N D.K (simProposalKeyC D uC) w 18 = encL D.N D.K
-      (Enum.list.map (p - Matrix.mulVec (Matrix.of X) (uVec D mpk F z))) := by
+    exec D.N D.K (simProposalKeyC D layers uC) w 19 = (keyEnc D).enc (assemble (S := setting D)
+      (p - Matrix.mulVec (Matrix.of X) (uVec D layers mpk F z)) z) ∧
+    exec D.N D.K (simProposalKeyC D layers uC) w 18 = encL D.N D.K
+      (Enum.list.map (p - Matrix.mulVec (Matrix.of X) (uVec D layers mpk F z))) := by
   obtain ⟨hzs, hx⟩ := exec_simProposalC hK hu mpk F X p w hM hA hX hP h1 hZ
   rw [simProposalKeyC, exec_seq]
   exact ⟨exec_assembleC D _ _ _ hx hzs
@@ -207,21 +188,21 @@ theorem exec_simProposalKeyC (hK : 2 ≤ D.K) {uC : Code} (hu : UOk D uC) (mpk :
 open Classical in
 /-- **One box try with the simulated trapdoor**: register `19` holds the key of the try (the
 zero key on rejection). -/
-theorem exec_simTryKeyC (hK : 2 ≤ D.K) {uC : Code} (hu : UOk D uC) (B r : ℕ) (hB : 2 ^ B ≤ D.q)
+theorem exec_simTryKeyC (hK : 2 ≤ D.K) {uC : Code} (hu : UOk D layers uC) (B r : ℕ) (hB : 2 ^ B ≤ D.q)
     (hBK : B ≤ D.K) (hr : 2 * r < 2 ^ B) (hq : 2 ^ (B + 1) ≤ D.q)
-    (hcount : 2 * (D.K - B) < D.q) (mpk : MPKt D) (F : BP Pos)
+    (hcount : 2 * (D.K - B) < D.q) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers))
     (X : PIdxS D → ZIdxS D → Rg D) (p : PIdxS D → Rg D) (w : St)
-    (hM : w 14 = (mpkEnc D).enc mpk)
+    (hM : w 14 = (mpkEncAt D layers).enc mpk)
     (hA : w 8 = encL D.N D.K (matL (keyPK (helperMap D) mpk F)))
     (hX : w 16 = encL D.N D.K (rowsWord X))
     (hP : w 9 = encL D.N D.K (Enum.list.map p))
     (h1 : w rB1 = [false]) (hZ : w rZ = encRM D.N D.K 0) :
     let z := gadDec (S := setting D) (keyTarget mpk - pubShort (helperMap D) mpk F p)
-    let x := p - Matrix.mulVec (Matrix.of X) (uVec D mpk F z)
-    exec D.N D.K (simTryKeyC D uC B r) w 19 = (keyEnc D).enc
+    let x := p - Matrix.mulVec (Matrix.of X) (uVec D layers mpk F z)
+    exec D.N D.K (simTryKeyC D layers uC B r) w 19 = (keyEnc D).enc
       (if x ∈ (kbOf D B hB r).Small then assemble (S := setting D) x z else 0) := by
   intro z x
-  let v := exec D.N D.K (simProposalKeyC D uC) w
+  let v := exec D.N D.K (simProposalKeyC D layers uC) w
   obtain ⟨hk, hx⟩ := exec_simProposalKeyC hK hu mpk F X p w hM hA hX hP h1 hZ
   have vb : v rB1 = [false] :=
     (exec_writes _ _ _ (simProposalKeyC_templates hu rB1 (Or.inl rfl))).trans h1
@@ -243,20 +224,20 @@ theorem exec_simTryKeyC (hK : 2 ≤ D.K) {uC : Code} (hu : UOk D uC) (B r : ℕ)
 
 /-! ### The law of one try -/
 
-variable (D)
+variable (D layers)
 
 open Classical in
 /-- The output of the try for a fixed candidate, with the zero key on rejection. -/
-noncomputable def simAttemptOutput (kb : KeyBoxes D) (mpk : MPKt D) (F : BP Pos)
+noncomputable def simAttemptOutput (kb : KeyBoxes D) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers))
     (X : PIdxS D → ZIdxS D → Rg D) (p : PIdxS D → Rg D) : Keyt D :=
   let z := gadDec (S := setting D) (keyTarget mpk - pubShort (helperMap D) mpk F p)
-  let x := p - Matrix.mulVec (Matrix.of X) (uVec D mpk F z)
+  let x := p - Matrix.mulVec (Matrix.of X) (uVec D layers mpk F z)
   keyOfOutput (S := setting D) (if x ∈ kb.Small then some (x, z) else none)
 
 /-- **One uniform candidate and the try is the key law of `T_sim`**, for `X = simX M (h1Of mpk) A_F R̂`. -/
-theorem map_uniform_simAttemptOutput (kb : KeyBoxes D) (mpk : MPKt D) (F : BP Pos)
+theorem map_uniform_simAttemptOutput (kb : KeyBoxes D) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers))
     (Rh : SimMat (Wb D) (Jh D) (setting D)) :
-    (PMF.uniformOfFinset kb.Big kb.hBig).map (simAttemptOutput D kb mpk F
+    (PMF.uniformOfFinset kb.Big kb.hBig).map (simAttemptOutput D layers kb mpk F
       (fun q ic => simX (helperMap D) (h1Of mpk) (keyPK (helperMap D) mpk F) Rh q ic)) =
       (keyLaw (S := setting D) kb.Big kb.Small kb.hBig gadDec (helperMap D) mpk F
         (simTrap (helperMap D) mpk F Rh)).map keyOfOutput := by
@@ -264,12 +245,12 @@ theorem map_uniform_simAttemptOutput (kb : KeyBoxes D) (mpk : MPKt D) (F : BP Po
   simp only [keyLaw, boxSample, PMF.map_comp]
   congr 1
 
-variable {D}
+variable {D layers}
 
 /-- The register contract of the try (as F3's `TryReady`, with the rows of `X` in `16`). -/
-structure SimTryReady (mpk : MPKt D) (F : BP Pos) (X : PIdxS D → ZIdxS D → Rg D)
+structure SimTryReady (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers)) (X : PIdxS D → ZIdxS D → Rg D)
     (p : PIdxS D → Rg D) (w : St) : Prop where
-  publicKey : w 14 = (mpkEnc D).enc mpk
+  publicKey : w 14 = (mpkEncAt D layers).enc mpk
   evaluated : w 8 = encL D.N D.K (matL (keyPK (helperMap D) mpk F))
   rows : w 16 = encL D.N D.K (rowsWord X)
   candidate : w 9 = encL D.N D.K (Enum.list.map p)
@@ -277,12 +258,12 @@ structure SimTryReady (mpk : MPKt D) (F : BP Pos) (X : PIdxS D → ZIdxS D → R
   zero : w rZ = encRM D.N D.K 0
 
 /-- Exact output-word semantics of the try, in the notation of `simAttemptOutput`. -/
-theorem exec_simTryKeyC_output (hK : 2 ≤ D.K) {uC : Code} (hu : UOk D uC) (B r : ℕ)
+theorem exec_simTryKeyC_output (hK : 2 ≤ D.K) {uC : Code} (hu : UOk D layers uC) (B r : ℕ)
     (hB : 2 ^ B ≤ D.q) (hBK : B ≤ D.K) (hr : 2 * r < 2 ^ B) (hq : 2 ^ (B + 1) ≤ D.q)
-    (hcount : 2 * (D.K - B) < D.q) (mpk : MPKt D) (F : BP Pos) (X : PIdxS D → ZIdxS D → Rg D)
+    (hcount : 2 * (D.K - B) < D.q) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers)) (X : PIdxS D → ZIdxS D → Rg D)
     (p : PIdxS D → Rg D) (w : St) (hw : SimTryReady mpk F X p w) :
-    exec D.N D.K (simTryKeyC D uC B r) w 19 =
-      (keyEnc D).enc (simAttemptOutput D (kbOf D B hB r) mpk F X p) := by
+    exec D.N D.K (simTryKeyC D layers uC B r) w 19 =
+      (keyEnc D).enc (simAttemptOutput D layers (kbOf D B hB r) mpk F X p) := by
   classical
   have h := exec_simTryKeyC hK hu B r hB hBK hr hq hcount mpk F X p w hw.publicKey hw.evaluated
     hw.rows hw.candidate hw.bit hw.zero
@@ -294,14 +275,14 @@ theorem exec_simTryKeyC_output (hK : 2 ≤ D.K) {uC : Code} (hu : UOk D uC) (B r
 
 /-- **Fair coins, the decoder and the try give the key law of `T_sim`** (encoded), for ready
 states whose register `16` holds the rows of `X = simX M (h1Of mpk) A_F R̂`. -/
-theorem map_coins_exec_simTryKeyC (hK : 2 ≤ D.K) {uC : Code} (hu : UOk D uC) (B r : ℕ)
+theorem map_coins_exec_simTryKeyC (hK : 2 ≤ D.K) {uC : Code} (hu : UOk D layers uC) (B r : ℕ)
     (hB : 2 ^ B ≤ D.q) (hBK : B ≤ D.K) (hr : 2 * r < 2 ^ B) (hq : 2 ^ (B + 1) ≤ D.q)
-    (hcount : 2 * (D.K - B) < D.q) (mpk : MPKt D) (F : BP Pos)
+    (hcount : 2 * (D.K - B) < D.q) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers))
     (Rh : SimMat (Wb D) (Jh D) (setting D)) (states : (PIdxS D → Rg D) → St)
     (ready : ∀ p, SimTryReady mpk F
       (fun q ic => simX (helperMap D) (h1Of mpk) (keyPK (helperMap D) mpk F) Rh q ic) p (states p)) :
     (uniformList (nPI D * D.N * B)).map
-      (fun cs ↦ exec D.N D.K (simTryKeyC D uC B r) (states (coinDec D B cs)) 19) =
+      (fun cs ↦ exec D.N D.K (simTryKeyC D layers uC B r) (states (coinDec D B cs)) 19) =
     ((keyLaw (S := setting D) (kbOf D B hB r).Big (kbOf D B hB r).Small (kbOf D B hB r).hBig
       gadDec (helperMap D) mpk F (simTrap (helperMap D) mpk F Rh)).map keyOfOutput).map
       (keyEnc D).enc := by
@@ -310,24 +291,5 @@ theorem map_coins_exec_simTryKeyC (hK : 2 ≤ D.K) {uC : Code} (hu : UOk D uC) (
   congr 1
   funext cs
   exact exec_simTryKeyC_output hK hu B r hB hBK hr hq hcount mpk F _ _ _ (ready _)
-
-open Params
-
-/-- **The try at the concrete parameters** (box `kbDc`), all box-test conditions discharged. -/
-theorem map_coins_exec_simTryKeyC_Dc {uC : Code} (hu : UOk Dc uC) (mpk : MPKt Dc) (F : BP Pos)
-    (Rh : SimMat (Wb Dc) (Jh Dc) (setting Dc)) (states : (PIdxS Dc → Rg Dc) → St)
-    (ready : ∀ p, SimTryReady mpk F
-      (fun q ic => simX (helperMap Dc) (h1Of mpk) (keyPK (helperMap Dc) mpk F) Rh q ic) p
-        (states p)) :
-    (uniformList (nPI Dc * Dc.N * Bk)).map
-      (fun cs ↦ exec Dc.N Dc.K (simTryKeyC Dc uC Bk rSmall) (states (coinDec Dc Bk cs)) 19) =
-    ((keyLaw (S := setting Dc) kbDc.Big kbDc.Small kbDc.hBig gadDec (helperMap Dc) mpk F
-      (simTrap (helperMap Dc) mpk F Rh)).map keyOfOutput).map (keyEnc Dc).enc := by
-  have hk : 2 ≤ Dc.K := by change 2 ≤ Kc; rw [Kc_def]; norm_num
-  have h := map_coins_exec_simTryKeyC hk hu Bk rSmall hBk_Dc Bk_lt_Kc.le
-    small_test_conditions_Dc.1 small_test_conditions_Dc.2.1 small_test_conditions_Dc.2.2
-    mpk F Rh states ready
-  rw [← kbDc_def] at h
-  exact h
 
 end AdvancedEncryption.ExpLUT.Prog

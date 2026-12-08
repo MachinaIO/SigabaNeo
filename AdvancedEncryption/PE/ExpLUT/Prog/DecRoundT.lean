@@ -5,7 +5,7 @@ import PE.ExpLUT.Prog.DecRound
 
 **`exec_roundC`**: from `A` (`120`), `c` (`121`), `H_{g_t}` (`122`), `H_{g_t^{-1}}` (`123`),
 `h_{g_t}` (`124`), `h_{g_t^{-1}}` (`125`), the family `A^aut_t` (`126`, matrices) and `c^aut_t`
-(`127`, vectors), `roundC t` leaves `autPK` on `120` and `autCT` on `121` (the pair `autStep`
+(`127`, vectors), `roundC` leaves `autPK` on `120` and `autCT` on `121` (the pair `autStep`
 of `DecAlg`); the registers outside `[80, 140)` and `122 … 127` are unchanged.
 -/
 
@@ -17,10 +17,10 @@ open AdvancedEncryption.ExpLUT Matrix
 variable {D : Dims}
 
 /-- **One round** `Aut_{g_t}`. -/
-def roundC (t : ℕ) : Code := ofList [
-  autCall t 120 128 76 7, autCall t 121 129 8 6, deintCall 126 130 131,
+def roundC : Code := ofList [
+  autCall 120 128 76 7, autCall 121 129 8 6, deintCall 126 130 131,
   accCall 128 130 132, accCall 128 131 133, joinC 132 133 134, matCall 122 134 135,
-  autCall t 123 136 76 7, autCall t 125 137 8 6, row1C 136 138, subCall 138 137 137,
+  autCall 123 136 76 7, autCall 125 137 8 6, row1C 136 138, subCall 138 137 137,
   row0C 136 138, joinC 138 137 136, ginvCall 124 134 130, accCall 128 127 131,
   ginvCall 129 136 132, addCall 131 132 133, addCall 130 133 121, .cp 120 135]
 
@@ -145,14 +145,14 @@ theorem RepM.congr {ms : List (List Bool)} {M M' : Matrix (Fin 2) (Col D.K) (Rg 
 
 set_option maxHeartbeats 4000000 in
 /-- **One round on the machine.** -/
-theorem exec_roundC (t : ℕ) (ht : t < 22) (w : St) {A Hf Hi : Matrix (Fin 2) (Col D.K) (Rg D)}
+theorem exec_roundC (t : ℕ) (w : St) (ht : (w 20).length = κD D t) {A Hf Hi : Matrix (Fin 2) (Col D.K) (Rg D)}
     {c hf hi : Col D.K → Rg D} {Aaut : Dig D.K → Matrix (Fin 2) (Col D.K) (Rg D)}
     {caut : Dig D.K → Col D.K → Rg D} (h : RoundIn D w A c Hf Hi hf hi Aaut caut) :
-    (∃ as, (exec D.N D.K (roundC t) w) 120 = as.flatten ∧
+    (∃ as, (exec D.N D.K roundC w) 120 = as.flatten ∧
         RepM D as (fun a => Hf a ᵥ* (setting D).ginv (midM t A Aaut))) ∧
-      (∃ cs, (exec D.N D.K (roundC t) w) 121 = cs.flatten ∧
+      (∃ cs, (exec D.N D.K roundC w) 121 = cs.flatten ∧
         RepV D cs (cNew t A c Hi hf hi Aaut caut)) ∧
-      RFr w (exec D.N D.K (roundC t) w) := by
+      RFr w (exec D.N D.K roundC w) := by
   have hw := h.ec
   obtain ⟨as, hA0, hA⟩ := h.A
   obtain ⟨cs, hc0, hc⟩ := h.c
@@ -165,7 +165,7 @@ theorem exec_roundC (t : ℕ) (ht : t < 22) (w : St) {A Hf Hi : Matrix (Fin 2) (
   have l76 : ∀ w' : St, EC D w' → (w' 76).length = 4 * D.K := fun w' h' => by
     rw [h'.r76, List.length_replicate]
   have l7 : ∀ w' : St, EC D w' → (w' 7).length = 4 * D.K * (D.N * D.K) := fun w' h' => by
-    rw [h'.ck.mat, List.length_replicate]
+    rw [h'.mat, List.length_replicate]
   have l8 : ∀ w' : St, EC D w' → (w' 8).length = 2 * D.K := fun w' h' => by
     rw [h'.r8, List.length_replicate]
   have l6 : ∀ w' : St, EC D w' → (w' 6).length = 2 * D.K * (D.N * D.K) := fun w' h' => by
@@ -173,13 +173,13 @@ theorem exec_roundC (t : ℕ) (ht : t < 22) (w : St) {A Hf Hi : Matrix (Fin 2) (
   -- 1: σ(A) on 128
   obtain ⟨a1, f1⟩ := exec_autCall w hw t ht 120 128 76 7 (by decide) (by decide) hA.wid hA0
     (by rw [l76 w hw, hA.len]) (by rw [l7 w hw, hA.len])
-  set w1 := exec D.N D.K (autCall t 120 128 76 7) w
+  set w1 := exec D.N D.K (autCall 120 128 76 7) w
   have e1 := EC.of_fr hw f1 (by decide)
   have rA' := hA.map_aut t
   -- 2: σ(c) on 129
-  obtain ⟨a2, f2⟩ := exec_autCall w1 e1 t ht 121 129 8 6 (by decide) (by decide) hc.wid
+  obtain ⟨a2, f2⟩ := exec_autCall w1 e1 t (by rw [f1 20 (by decide) (by decide)]; exact ht) 121 129 8 6 (by decide) (by decide) hc.wid
     (by rw [frs f1 (by decide), hc0]) (by rw [l8 w1 e1, hc.len]) (by rw [l6 w1 e1, hc.len])
-  set w2 := exec D.N D.K (autCall t 121 129 8 6) w1
+  set w2 := exec D.N D.K (autCall 121 129 8 6) w1
   have e2 := EC.of_fr e1 f2 (by decide)
   have rc' := hc.map_aut t
   -- 3: the rows of A^aut on 130, 131
@@ -209,18 +209,18 @@ theorem exec_roundC (t : ℕ) (ht : t < 22) (w : St) {A Hf Hi : Matrix (Fin 2) (
   set w7 := exec D.N D.K (matCall 122 134 135) w6
   have e7 := EC.of_fr e6 f7 (by decide)
   -- 8, 9: σ(H_{g_t^{-1}}) on 136, σ(h_{g_t^{-1}}) on 137
-  obtain ⟨a8, f8⟩ := exec_autCall w7 e7 t ht 123 136 76 7 (by decide) (by decide) hHi.wid
+  obtain ⟨a8, f8⟩ := exec_autCall w7 e7 t (by rw [f7 20 (by decide) (by decide), f6 20 (by decide) (by decide) (by decide), f5 20 (by decide) (by decide), f4 20 (by decide) (by decide), f3 20 (by decide) (by decide) (by decide), f2 20 (by decide) (by decide), f1 20 (by decide) (by decide)]; exact ht) 123 136 76 7 (by decide) (by decide) hHi.wid
     (by rw [frs f7 (by decide), frs2 f6 (by decide), frs f5 (by decide), frs f4 (by decide),
       frs2 f3 (by decide), frs f2 (by decide), frs f1 (by decide), hHi0])
     (by rw [l76 w7 e7, hHi.len]) (by rw [l7 w7 e7, hHi.len])
-  set w8 := exec D.N D.K (autCall t 123 136 76 7) w7
+  set w8 := exec D.N D.K (autCall 123 136 76 7) w7
   have e8 := EC.of_fr e7 f8 (by decide)
   have rHi' := hHi.map_aut t
-  obtain ⟨a9, f9⟩ := exec_autCall w8 e8 t ht 125 137 8 6 (by decide) (by decide) hhi.wid
+  obtain ⟨a9, f9⟩ := exec_autCall w8 e8 t (by rw [f8 20 (by decide) (by decide), f7 20 (by decide) (by decide), f6 20 (by decide) (by decide) (by decide), f5 20 (by decide) (by decide), f4 20 (by decide) (by decide), f3 20 (by decide) (by decide) (by decide), f2 20 (by decide) (by decide), f1 20 (by decide) (by decide)]; exact ht) 125 137 8 6 (by decide) (by decide) hhi.wid
     (by rw [frs f8 (by decide), frs f7 (by decide), frs2 f6 (by decide), frs f5 (by decide),
       frs f4 (by decide), frs2 f3 (by decide), frs f2 (by decide), frs f1 (by decide), hhi0])
     (by rw [l8 w8 e8, hhi.len]) (by rw [l6 w8 e8, hhi.len])
-  set w9 := exec D.N D.K (autCall t 125 137 8 6) w8
+  set w9 := exec D.N D.K (autCall 125 137 8 6) w8
   have e9 := EC.of_fr e8 f9 (by decide)
   have rhi' := hhi.map_aut t
   -- 10, 11: row 1 of C_{g_t} on 137
@@ -280,7 +280,7 @@ theorem exec_roundC (t : ℕ) (ht : t < 22) (w : St) {A Hf Hi : Matrix (Fin 2) (
   obtain ⟨a18, r18, f18⟩ := exec_addCall w17 e17 130 133 121 (by decide) r14 r17
     (by rw [frs f17 (by decide), frs f16 (by decide), frs f15 (by decide), a14]) a17
   set w18 := exec D.N D.K (addCall 130 133 121) w17
-  have e : exec D.N D.K (roundC t) w = Function.update w18 120 (w18 135) := rfl
+  have e : exec D.N D.K roundC w = Function.update w18 120 (w18 135) := rfl
   have h135 : w18 135 = an.flatten := by
     rw [frs f18 (by decide), frs f17 (by decide), frs f16 (by decide), frs f15 (by decide),
       frs f14 (by decide), frs2 f13 (by decide), frs2 f12 (by decide), frs f11 (by decide),

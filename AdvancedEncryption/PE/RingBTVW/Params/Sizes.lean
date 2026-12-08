@@ -4,11 +4,10 @@ import PE.RingBTVW.Params.NoiseGen
 /-!
 # Parameters for simulated keys: the sizes and the noise
 
-The parameters of the configuration `confP` for branching programs (`BP_PLAN.md` §4):
+The parameters of the configuration `confP` for branching programs:
 
 * `q = 2^K`, `K = 2^26`, `k = K + 1` binary digits;
-* ring degree `N = 2^34`, so that `log₂ q / N = 2^{-8}` (Ring-LWE estimate in
-  `Params/Strength.lean`);
+* ring degree `N = 2^34`, so that `log₂ q / N = 2^{-8}`;
 * `|Wd| = 2^62 ≥ 2 · K · N + 1000` columns of `B₀`, for the leftover hash lemma over `R_q²`;
 * the shift of every trapdoor (real, or simulated for predicates of depth at most `Dmax = 478`,
   which covers the circuits of the branching programs on 14-bit states, `depth_bpPred`) within

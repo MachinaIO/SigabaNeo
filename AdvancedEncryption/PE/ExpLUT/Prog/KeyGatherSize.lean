@@ -1,11 +1,42 @@
 import PE.ExpLUT.Prog.KeySizeBasic
+import PE.ExpLUT.Prog.KeyCandidate
+import PE.ExpLUT.Prog.KeyEvalRead
 import PE.ExpLUT.Prog.SetupConf
-/-! State-count bounds for the actual indexed gather and key assembly code. -/
+
+namespace AdvancedEncryption.ExpLUT.Prog
+open SigabaNeo SigabaNeo.Encode SigabaNeo.Lattices SigabaNeo.Lattices.Algo
+  SigabaNeo.Tape SigabaNeo.Tape.MVM Cslib
 set_option backward.isDefEq.respectTransparency false
 set_option backward.isDefEq.respectTransparency.types false
 
-namespace AdvancedEncryption.ExpLUT.Prog
-open SigabaNeo SigabaNeo.Encode SigabaNeo.Tape SigabaNeo.Tape.MVM Cslib
+theorem weight_natC (r u n) : codeWeight (natC r u n) ≤ 3*n+1 :=
+  weight_natC_bits r u n n Nat.lt_two_pow_self
+
+def TemplateWord.weightBound : TemplateWord → ℕ
+  | .zeros n => 3 * n + 1
+  | .bits bs => bs.length + 2
+
+theorem weight_templateWord (dst : Fin 64) (a : TemplateWord) :
+    codeWeight (a.code dst) ≤ a.weightBound := by
+  cases a with
+  | zeros n => exact weight_natC dst rB1 n
+  | bits bs => simp [TemplateWord.code, codeWeight, weight_emitBitsC, TemplateWord.weightBound]; omega
+
+theorem weight_templateOpsC : ∀ ops,
+    codeWeight (templateOpsC ops) ≤ 1 + (ops.map (fun op ↦ op.2.weightBound)).sum
+  | [] => by simp [templateOpsC, codeWeight]
+  | (dst, a) :: ops => by
+    have ha := weight_templateWord dst a
+    have ih := weight_templateOpsC ops
+    simp only [templateOpsC, codeWeight, List.map_cons, List.sum_cons]
+    omega
+
+theorem weight_readFieldC (src dst : Fin 64) (off len : ℕ) :
+    codeWeight (readFieldC src dst off len) ≤ 3 * off + 3 * len + 6 := by
+  have ho := weight_natC 30 rB1 off
+  have hl := weight_natC 30 rB1 len
+  simp only [readFieldC, takeC, codeWeight]
+  omega
 
 /-- Fetch cost includes constructing the bit offset, copying, dropping, and moving one ring word. -/
 theorem weight_fetchRingC (N K j : ℕ) :
@@ -70,33 +101,5 @@ theorem size_assembleC (D : Dims) :
     (compile (assembleC D)).size ≤ 100000 * ((Enum.list (α := KCol (Wb D) (Jh D) (setting D).τ (setting D).E.W)).length *
       (3 * (Enum.list (α := AssemblySource D)).length * (D.N * D.K) + 6) + 5) :=
   (size_compile_weight _).trans (Nat.mul_le_mul_left _ (weight_assembleC D))
-
-open Params
-
-/-- Both source and output enumerations fit the same concrete cardinality budget. -/
-theorem assembly_lengths_Dc :
-    (Enum.list (α := KColt Dc)).length ≤ 2 ^ 66 ∧
-    (Enum.list (α := AssemblySource Dc)).length ≤ 2 ^ 66 := by
-  change (Enum.list (α := KCol (Wb Dc) (Jh Dc) Dc.K (2 ^ Dc.b))).length ≤ _ ∧
-    (Enum.list (α := PIdx (Wb Dc) (Jh Dc) Dc.K (2 ^ Dc.b) ⊕
-      ZIdx Dc.K (2 ^ Dc.b))).length ≤ _
-  simp only [KCol, PIdx, ZIdx, BCol, Col, Wb, Jh, len_sum, Enum.length_prod, len_fin]
-  norm_num [Dc, Kc, mbar]
-
-theorem size_assembleC_of_bounds (D : Dims) (L S R : ℕ)
-    (hL : (Enum.list (α := KColt D)).length ≤ L)
-    (hS : (Enum.list (α := AssemblySource D)).length ≤ S) (hR : D.N * D.K ≤ R) :
-    (compile (assembleC D)).size ≤ 100000 * (L * (3 * S * R + 6) + 5) := by
-  apply (size_assembleC D).trans
-  exact Nat.mul_le_mul_left _ (Nat.add_le_add_right
-    (Nat.mul_le_mul hL (Nat.add_le_add_right
-      (Nat.mul_le_mul (Nat.mul_le_mul_left 3 hS) hR) 6)) 5)
-
-/-- State budget for the actual full key-assembly code. -/
-theorem size_assembleC_Dc : (compile (assembleC Dc)).size ≤ 2 ^ 192 := by
-  have hs := assembly_lengths_Dc
-  have hNK : Dc.N * Dc.K ≤ 2 ^ 40 := by norm_num [Dc, Kc]
-  exact (size_assembleC_of_bounds Dc (2 ^ 66) (2 ^ 66) (2 ^ 40) hs.1 hs.2 hNK).trans
-    (by norm_num)
 
 end AdvancedEncryption.ExpLUT.Prog

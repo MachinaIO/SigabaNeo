@@ -4,7 +4,7 @@ import PE.ExpLUT.Prog.KeyBHCodec
 /-!
 # `KGsim` on the VM (package G2, item 5): the vector `u` of the simulated correction
 
-The routine `uC D` (`RedKeyPLAN.md`, module 3): from `mpk` (register `14`) and the digits `z`
+The routine `uC D`: from `mpk` (register `14`) and the digits `z`
 (register `17`) it leaves `u = gadDec (M_F (0, z) − (I_W ⊗ g) z)` in register `20`:
 
 1. the ring one in register `7` (F3's `ringOneC`); the gadget row `b = (B⁽¹⁾_c)_c` of the public
@@ -15,7 +15,7 @@ The routine `uC D` (`RedKeyPLAN.md`, module 3): from `mpk` (register `14`) and t
 3. F3's `decRowsC` on the two row queues: the digits of the differences, row-major.
 
 * generic: `uRowsC`, **`exec_uRowsC`**; `bRowC`, **`exec_bRowC`**;
-* **`uOk_uC : UOk D (uC D)`** (for `2 ≤ K`): the contract of `RedKeyTry`, so
+* **`uOk_uC : UOk D layers (uC D)`** (for `2 ≤ K`): the contract of `RedKeyTry`, so
   `simTryKeyC D (uC D) B r` is a complete single try with the simulated trapdoor once the rows of
   `X` are in register `16`.
 -/
@@ -79,7 +79,7 @@ theorem exec_uRowsC (hN : 0 < N) (hK : 0 < K) (e : ℕ → ℕ) (he : ∀ i, 0 <
 
 /-! ### The gadget row of `B⁽¹⁾` -/
 
-variable (D : Dims)
+variable (D : Dims) {layers : ℕ}
 
 /-- The positions of `B⁽¹⁾_c` in the B/H prefix of the public key. -/
 noncomputable def bRowIdx : List ℕ :=
@@ -101,19 +101,19 @@ theorem bRowC_frame (r : Fin 64) (h0 : r ≠ 0) (h1 : r ≠ 1) (h2 : r ≠ 2) (h
 variable {D}
 
 /-- **The gadget row of `B⁽¹⁾`.** -/
-theorem exec_bRowC (mpk : MPKt D) (w : St) (hM : w 14 = (mpkEnc D).enc mpk)
+theorem exec_bRowC (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (w : St) (hM : w 14 = (mpkEncAt D layers).enc mpk)
     (h1 : w rB1 = [false]) (hZ : w rZ = encRM D.N D.K 0) :
     exec D.N D.K (bRowC D) w rUb =
       encL D.N D.K (List.ofFn fun c : Fin D.K => mpk.B 0 (Sum.inr c)) := by
-  obtain ⟨tail, ht⟩ := mpkEnc_bhPrefix D mpk
-  have hl : (encL D.N D.K (Enum.list.map (bhSource D mpk))).length = bhPrefixLength D := by
+  obtain ⟨tail, ht⟩ := mpkEnc_bhPrefix D layers mpk
+  have hl : (encL D.N D.K (Enum.list.map (bhSource D layers mpk))).length = bhPrefixLength D := by
     simp [length_encL, bhPrefixLength]
   rw [bRowC, exec_seq, exec_seq, exec_saveQueueC]
   have hS : exec D.N D.K (prefixC (bhPrefixLength D)) (exec D.N D.K (.cp 0 14) w) 0 =
-      encL D.N D.K (Enum.list.map (bhSource D mpk)) := by
+      encL D.N D.K (Enum.list.map (bhSource D layers mpk)) := by
     rw [← hl]
     exact exec_prefixC _ tail _ (by simp [hM, ht]) (by simp [h1])
-  have h := exec_gatherC_family (bhSource D mpk)
+  have h := exec_gatherC_family (bhSource D layers mpk)
     (List.ofFn fun c : Fin D.K => (Sum.inl ((0 : Fin 2), Sum.inr c) : BHSource D)) _ hS
     (by rw [exec_writes _ _ _ (prefixC_preserves _ rB1 (by decide) (by decide) (by decide))]
         simp [h1])
@@ -163,7 +163,7 @@ theorem uC_frame (r : Fin 64) (hr : r = 9 ∨ r = 16 ∨ r = 17 ∨ r = rB1 ∨ 
 
 variable {D}
 
-theorem pubRow_eq (mpk : MPKt D) (F : BP Pos) (z : ZIdxS D → Rg D) (i : Fin (setting D).E.W) :
+theorem pubRow_eq (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers)) (z : ZIdxS D → Rg D) (i : Fin (setting D).E.W) :
     (List.zipWith (· * ·) ((List.ofFn fun c : Fin D.K => mpk.B 0 (Sum.inr c)).map
       (aut D.N (rowExponent D i.val))) (List.ofFn fun c : Fin D.K => z (i, c))).sum =
       pubZ (helperMap D) mpk F z i := by
@@ -181,7 +181,7 @@ theorem gadRow_eq (z : ZIdxS D → Rg D) (i : Fin (setting D).E.W) :
   rw [hg, map_pow, map_ofNat]
 
 /-- **The `u` routine meets the contract of the simulated try.** -/
-theorem uOk_uC (hK : 2 ≤ D.K) : UOk D (uC D) where
+theorem uOk_uC (hK : 2 ≤ D.K) : UOk D layers (uC D) where
   wf := wf_uC D
   frame := uC_frame D
   exec mpk F z w hM hz h1 hZ := by
@@ -262,21 +262,5 @@ theorem uOk_uC (hK : 2 ≤ D.K) : UOk D (uC D) where
     rw [← hs1, ← hs2, ← hs3, ← hs4, ← hs5, e6, e7, exec_cp, Function.update_self, d]
     rw [rows_digits_gadDec D (pubZ (helperMap D) mpk F z) (gadZ z), uVec, enum_gadget_order]
     rfl
-
-open Params in
-/-- **The simulated try at the concrete parameters, with the `u` routine**: fair coins, the
-decoder and `simTryKeyC Dc (uC Dc) Bk rSmall` give the encoded key law of `T_sim` (box `kbDc`),
-for ready states whose register `16` holds the rows of `X = simX M (h1Of mpk) A_F R̂`. -/
-theorem map_coins_exec_simTryKeyC_uC_Dc (mpk : MPKt Dc) (F : BP Pos)
-    (Rh : SimMat (Wb Dc) (Jh Dc) (setting Dc)) (states : (PIdxS Dc → Rg Dc) → St)
-    (ready : ∀ p, SimTryReady mpk F
-      (fun q ic => simX (helperMap Dc) (h1Of mpk) (keyPK (helperMap Dc) mpk F) Rh q ic) p
-        (states p)) :
-    (uniformList (nPI Dc * Dc.N * Bk)).map
-      (fun cs ↦ exec Dc.N Dc.K (simTryKeyC Dc (uC Dc) Bk rSmall) (states (coinDec Dc Bk cs)) 19) =
-    ((keyLaw (S := setting Dc) kbDc.Big kbDc.Small kbDc.hBig gadDec (helperMap Dc) mpk F
-      (simTrap (helperMap Dc) mpk F Rh)).map keyOfOutput).map (keyEnc Dc).enc :=
-  map_coins_exec_simTryKeyC_Dc (uOk_uC (by change 2 ≤ Kc; rw [Kc_def]; norm_num)) mpk F Rh
-    states ready
 
 end AdvancedEncryption.ExpLUT.Prog

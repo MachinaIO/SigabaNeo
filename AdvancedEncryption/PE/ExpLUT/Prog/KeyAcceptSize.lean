@@ -1,8 +1,10 @@
 import PE.ExpLUT.Prog.KeyGatherSize
-/-! Syntax-size bounds for the actual radius initializer and acceptance branch. -/
+
 namespace AdvancedEncryption.ExpLUT.Prog
 open SigabaNeo SigabaNeo.Encode SigabaNeo.Lattices SigabaNeo.Lattices.Algo
   SigabaNeo.Tape SigabaNeo.Tape.MVM Cslib
+set_option backward.isDefEq.respectTransparency false
+set_option backward.isDefEq.respectTransparency.types false
 
 theorem weight_radiusC (N K r : ℕ) :
     codeWeight (radiusC N K r) ≤ K + 3 * N + 12 := by
@@ -46,26 +48,5 @@ theorem size_acceptC_of_bounds (D : Dims) (B r M : ℕ)
 
 theorem keyCodecSize_eq (D : Dims) : codecSize (keyEnc D) =
     (Enum.list (α := KColt D)).length * (D.N * D.K) := rfl
-
-open Params
-
-/-- The scalar rejection bound includes the entire canonical zero-key output. -/
-theorem accept_counts_Dc :
-    (Enum.list (α := PIdxD Dc)).length ≤ 2 ^ 106 ∧
-    codecSize (keyEnc Dc) ≤ 2 ^ 106 := by
-  rw [keyCodecSize_eq]
-  have hk := assembly_lengths_Dc.1
-  have hn : Dc.N * Dc.K ≤ 2 ^ 40 := by norm_num [Dc, Kc]
-  constructor
-  · simp only [PIdxD, PIdx, Col, Wb, Jh, len_sum, Enum.length_prod, len_fin]
-    norm_num [Dc, Kc, mbar]
-  · exact (Nat.mul_le_mul hk hn).trans (by norm_num)
-
-theorem size_acceptC_Dc : (compile (acceptC Dc Bk rSmall)).size ≤ 2 ^ 128 := by
-  have hk : Dc.K ≤ 2 ^ 106 := by norm_num [Dc, Kc]
-  have hn : Dc.N ≤ 2 ^ 106 := by norm_num [Dc]
-  have hb : Bk ≤ 2 ^ 106 := by rw [Bk_def]; norm_num
-  exact (size_acceptC_of_bounds Dc Bk rSmall (2 ^ 106) hk hn hb
-    accept_counts_Dc.1 accept_counts_Dc.2).trans (by norm_num)
 
 end AdvancedEncryption.ExpLUT.Prog

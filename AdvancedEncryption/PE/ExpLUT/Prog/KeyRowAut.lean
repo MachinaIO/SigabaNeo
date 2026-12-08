@@ -116,7 +116,7 @@ abbrev BHSource (D : Dims) :=
 
 abbrev BHRow (D : Dims) := Wb D ⊕ (Jh D × Col (setting D).τ)
 
-def bhSource (D : Dims) (mpk : MPKt D) : BHSource D → Rg D
+def bhSource (D : Dims) (layers : ℕ) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) : BHSource D → Rg D
   | .inl (row, c) => mpk.B row c
   | .inr (k, row, c) => mpk.H k row c
 
@@ -129,14 +129,14 @@ noncomputable def gatherBHC (D : Dims) (i : ℕ) : Code :=
   gatherAutC D.N D.K (rowExponent D i) (Enum.list.map (Enum.index ∘ bhSelection D))
 
 /-- The actual generated B/H coefficient stream for a public-map row. -/
-theorem exec_gatherBHC (D : Dims) (i : ℕ) (mpk : MPKt D) (w : St)
-    (hS : w 0 = encL D.N D.K (Enum.list.map (bhSource D mpk)))
+theorem exec_gatherBHC (D : Dims) (layers : ℕ) (i : ℕ) (mpk : MPK (setting D) (Wb D) (Jh D) (Fin layers)) (w : St)
+    (hS : w 0 = encL D.N D.K (Enum.list.map (bhSource D layers mpk)))
     (h1 : w rB1 = [false]) (hZ : w rZ = encRM D.N D.K 0) :
     exec D.N D.K (gatherBHC D i) w 4 = encL D.N D.K
       (Enum.list.map (fun t : BHRow D ↦ (setting D).E.σ ((setting D).idx i)
-        (bhSource D mpk (bhSelection D t)))) := by
+        (bhSource D layers mpk (bhSelection D t)))) := by
   classical
-  have h := exec_gatherRowAut_family D i (bhSource D mpk)
+  have h := exec_gatherRowAut_family D i (bhSource D layers mpk)
     (Enum.list.map (bhSelection D)) w hS h1 hZ
   simpa only [gatherBHC, List.map_map, Function.comp_def] using h
 

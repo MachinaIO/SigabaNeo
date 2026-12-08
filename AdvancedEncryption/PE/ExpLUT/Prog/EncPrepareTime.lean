@@ -1,28 +1,10 @@
+import PE.ExpLUT.Prog.EncParserCost
 import PE.ExpLUT.Prog.EncNormalizeTime
 import PE.ExpLUT.Prog.EncSamplerTimeConf
 /-! # Parser and sampler clock bounds before normalization -/
 namespace AdvancedEncryption.ExpLUT.Prog.EncW
 open SigabaNeo SigabaNeo.Encode SigabaNeo.Tape SigabaNeo.Tape.Prog
 open AdvancedEncryption.ExpLUT.Params
-
-/-- The frame parser's coarse bounds are independent of its tape placement. -/
-theorem ubp_unfrBody_mapped {k : ℕ} (u : Fin 4 → Fin k) (M : ℕ) :
-    UBP (map u unfrBody) M (4 * (2 * (M + 2) + 3) + 2) (M + 1) := by
-  have h1 := (ubp_prim0 (.tail (u 0)) rfl M).seq ((ubp_prim (.snocHead (u 1) (u 0)) M).seq
-    (ubp_prim0 (.tail (u 0)) rfl (M + 1)))
-  have h2 := (ubp_prim0 (.tail (u 0)) rfl M).seq (ubp_prim (.snoc (u 3) true) M)
-  have h3 := ubp_prim0 (.copy (u 3) (u 3)) rfl M
-  refine (ubp_ifBlank (i := u 3) (ubp_ifBit (i := u 0) h1 h2) h3).mono ?_ ?_
-  · simp only [max_def]; split_ifs <;> omega
-  · simp only [max_def]; split_ifs <;> omega
-
-theorem ubp_unfr_mapped {k : ℕ} (u : Fin 4 → Fin k) (M : ℕ) :
-    UBP (map u unfrP) M (unfrT M) (2 * M) := by
-  have h := (ubp_prim0 (.copy (u 2) (u 0)) rfl M).seq
-    ((ubp_loop (u 2) (map u unfrBody) 1 _ (ubp_unfrBody_mapped u) M).seq
-      (ubp_prim0 (.clear (u 3)) rfl _))
-  refine h.mono (le_of_eq ?_) (by omega)
-  simp only [unfrT, Nat.add_assoc]
 
 set_option exponentiation.threshold 2000 in
 theorem bounds_parse : UBP EncIO.parse (2 ^ 100) (2 ^ 214) (2 ^ 104) := by

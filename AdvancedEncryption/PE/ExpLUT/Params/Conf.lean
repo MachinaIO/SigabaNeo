@@ -4,35 +4,7 @@ import SigabaNeoStd.Lattices.RingBoxes
 import SigabaNeoStd.Lattices.ModuleLWE
 import SigabaNeoStd.Lattices.Decode
 
-/-!
-# The concrete configuration of ExpLUT
-
-The parameters of the scheme of ePrint 2026/2539 §5 for the 128-bit BP universe with symbols of
-`8` bits (`PE.BranchingProgram.w8`: `16` symbols, `14`-bit states, so `W = 2^14 · 2^8 = 2^22`,
-`b = 22`, `T = 16`), at the ring of the certified strength (`Params/Strength.lean`:
-`1155 ≤ CircularRingLWE.H` at `N = 2^24`, `q = 2^(2^16) − 1`, CBD(16)).
-
-* **Ring.** `Rc = ℤ_q[X]/(X^n + 1)` with `n = 2^24`, `q = 2^K − 1`, `K = 2^16` (`Kc`, opaque:
-  no power `2^K` is ever evaluated). `2W = 2^23 ∣ n`.
-* **Setting** (`confS`): `expRingOf` with `W⁻¹ = 2^(K − 22)` (the instance `expRingMersenne`), the
-  canonical `H` (`idx j = g^j`, `canonSetting`), binary gadget digits with `τ = K` (`q ≤ 2^K`);
-  its norm is `cnorm` (`confN = cnormSpec …`); `D = 2τn = 2^41`.
-* **Helpers** (`helperJ`): `J = K ∪ K⁻¹` as `Fin 22 ⊕ Fin 21` (`g_t` for `t < 22` and `g_t^{-1}`
-  for `t < 21`; `g_{21} = g^{W/2}` is its own inverse), `|J| = 43`.
-* **`m̄ = 3nK + 408`** columns of `Ā` (`mbar`), see `mbar_lhl` for the reasoning.
-* **Laws**: `χT` binary (`0/1` constants, the TrapGen trapdoor), `χs = χ` = CBD(16) coefficients
-  (`B_χ = 16`), `χfl` coefficients uniform below `2^eFl`, `eFl = 400` (flooding).
-* **Key boxes**: short parts `Pc = PIdx …` of `|Pc| n ≤ 2^89` coefficients; the big box of
-  `Bk = 18750` bits per coefficient (`Big`), the small ball of radius `2^{Bk−1} − 1 − 2^eSh`
-  (`Small`), the inner ball of radius `2^{Bk−1} − 1 − 2·2^eSh` (`Inner`), the binary
-  decomposition `dec = gadDec`. **Every trapdoor whose shift is within `coverBound = 2^eSh`,
-  `eSh = 18500`, is covered** (`covered_of_shift`), and the abort probability is then at most
-  `2^{−130}` (`abort_le_of_shift`). The real trapdoor shifts by at most `τ n = 2^40`
-  (`realShift_le`), the simulated trapdoor of Lemma 11 by at most `W τ n D^b (B_R̂ + 2)`
-  (`simShift`), which is within `coverBound` for every `B_R̂ ≤ 2^eRhat`, `eRhat = 17400`
-  (`simShift_le`); Lemma 9's bound with `R* = Z* = 1` gives `B_R̂ ≤ 2^17122`
-  (`rhatBound_le`, `rhatClosed_le`).
--/
+/-! Ring dimensions, key boxes and coefficient bounds used in the ExpLUT implementation. -/
 
 namespace AdvancedEncryption.ExpLUT
 

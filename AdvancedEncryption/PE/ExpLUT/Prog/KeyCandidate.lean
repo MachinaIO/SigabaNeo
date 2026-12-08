@@ -1,4 +1,5 @@
-import PE.ExpLUT.Prog.KeyEvalInit
+import PE.ExpLUT.Prog.KeyTryLaw
+import PE.ExpLUT.Prog.KeyTemplates
 /-! Candidate sampling that preserves the evaluated public matrix and master key. -/
 namespace AdvancedEncryption.ExpLUT.Prog
 open SigabaNeo SigabaNeo.Encode SigabaNeo.Lattices SigabaNeo.Lattices.Algo
@@ -71,13 +72,13 @@ theorem candidateC_templates (D : Dims) (B : ℕ) (w : St) :
   simp [exec_candidateInitC, templateOpsState, candidateInitOps, TemplateWord.value, encRM_zero]
 
 /-- Real decoder execution supplies every input required by the single-try key machine. -/
-theorem candidateC_ready (D : Dims) (B : ℕ) (hBK : B ≤ D.K)
-    (msk : MSKt D) (F : BP Pos) (w : St) (cs : List Bool)
+theorem candidateC_ready (D : Dims) (layers : ℕ) (B : ℕ) (hBK : B ≤ D.K)
+    (msk : MSK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers)) (w : St) (cs : List Bool)
     (hcs : cs.length = nPI D * D.N * B) (hcoin : w rCoin = cs)
-    (hM : w 14 = (mpkEnc D).enc msk.mpk)
+    (hM : w 14 = (mpkEncAt D layers).enc msk.mpk)
     (hA : w 8 = encL D.N D.K (matL (keyPK (helperMap D) msk.mpk F)))
     (hT : w 16 = (matE D (Wb D) (Fin D.K)).enc msk.T) :
-    TryReady D msk F (coinDec D B cs) (exec D.N D.K (candidateC D B) w) := by
+    TryReady D layers msk F (coinDec D B cs) (exec D.N D.K (candidateC D B) w) := by
   refine ⟨?_, ?_, ?_, exec_candidateC D B hBK w cs hcs hcoin,
     (candidateC_templates D B w).1, (candidateC_templates D B w).2⟩
   · exact (exec_writes _ _ _ (candidateC_saved D B 14 (by simp))).trans hM
@@ -85,72 +86,50 @@ theorem candidateC_ready (D : Dims) (B : ℕ) (hBK : B ≤ D.K)
   · exact (exec_writes _ _ _ (candidateC_saved D B 16 (by simp))).trans hT
 
 /-- The complete deterministic tail after EvalPK, parameterized only by its fair coins. -/
-noncomputable def candidateTryC (D : Dims) (B r : ℕ) : Code :=
-  .seq (candidateC D B) (tryKeyC D B r)
+noncomputable def candidateTryC (D : Dims) (layers : ℕ) (B r : ℕ) : Code :=
+  .seq (candidateC D B) (tryKeyC D layers B r)
 
-theorem exec_candidateTryC (D : Dims) (B r : ℕ) (hB : 2 ^ B ≤ D.q)
+theorem exec_candidateTryC (D : Dims) (layers : ℕ) (B r : ℕ) (hB : 2 ^ B ≤ D.q)
     (hBK : B ≤ D.K) (hr : 2 * r < 2 ^ B) (hq : 2 ^ (B + 1) ≤ D.q)
-    (hcount : 2 * (D.K - B) < D.q) (msk : MSKt D) (F : BP Pos)
+    (hcount : 2 * (D.K - B) < D.q) (msk : MSK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers))
     (w : St) (cs : List Bool) (hcs : cs.length = nPI D * D.N * B)
-    (hcoin : w rCoin = cs) (hM : w 14 = (mpkEnc D).enc msk.mpk)
+    (hcoin : w rCoin = cs) (hM : w 14 = (mpkEncAt D layers).enc msk.mpk)
     (hA : w 8 = encL D.N D.K (matL (keyPK (helperMap D) msk.mpk F)))
     (hT : w 16 = (matE D (Wb D) (Fin D.K)).enc msk.T) :
-    exec D.N D.K (candidateTryC D B r) w 19 =
-      (keyEnc D).enc (attemptOutput D (kbOf D B hB r) msk F (coinDec D B cs)) := by
-  have h := candidateC_ready D B hBK msk F w cs hcs hcoin hM hA hT
+    exec D.N D.K (candidateTryC D layers B r) w 19 =
+      (keyEnc D).enc (attemptOutput D layers (kbOf D B hB r) msk F (coinDec D B cs)) := by
+  have h := candidateC_ready D layers B hBK msk F w cs hcs hcoin hM hA hT
   rw [candidateTryC, exec_seq]
-  exact exec_tryKeyC_output D D.hK B r hB hBK hr hq hcount msk F _ _
+  exact exec_tryKeyC_output D layers D.hK B r hB hBK hr hq hcount msk F _ _
     h.publicKey h.evaluated h.trapdoor h.candidate h.bit h.zero
 
-theorem wf_candidateTryC (D : Dims) (B r : ℕ) : (candidateTryC D B r).WFc :=
-  ⟨wf_candidateC D B, wf_tryKeyC D B r⟩
+theorem wf_candidateTryC (D : Dims) (layers : ℕ) (B r : ℕ) : (candidateTryC D layers B r).WFc :=
+  ⟨wf_candidateC D B, wf_tryKeyC D layers B r⟩
 
 open Cslib.Probability Cslib.BitString
 
 set_option backward.isDefEq.respectTransparency false in
 set_option backward.isDefEq.respectTransparency.types false in
 /-- The actual initialized decoder and attempt realize the fair-coin KeyGen law. -/
-theorem map_coins_candidateTryC (D : Dims) (B r : ℕ) (hB : 2 ^ B ≤ D.q)
+theorem map_coins_candidateTryC (D : Dims) (layers : ℕ) (B r : ℕ) (hB : 2 ^ B ≤ D.q)
     (hBK : B ≤ D.K) (hr : 2 * r < 2 ^ B) (hq : 2 ^ (B + 1) ≤ D.q)
-    (hcount : 2 * (D.K - B) < D.q) (msk : MSKt D) (F : BP Pos) (w : St)
-    (hM : w 14 = (mpkEnc D).enc msk.mpk)
+    (hcount : 2 * (D.K - B) < D.q) (msk : MSK (setting D) (Wb D) (Jh D) (Fin layers)) (F : BP (Fin layers)) (w : St)
+    (hM : w 14 = (mpkEncAt D layers).enc msk.mpk)
     (hA : w 8 = encL D.N D.K (matL (keyPK (helperMap D) msk.mpk F)))
     (hT : w 16 = (matE D (Wb D) (Fin D.K)).enc msk.T) :
     (uniformList (nPI D * D.N * B)).map
-      (fun cs ↦ exec D.N D.K (candidateTryC D B r) (Function.update w rCoin cs) 19) =
+      (fun cs ↦ exec D.N D.K (candidateTryC D layers B r) (Function.update w rCoin cs) 19) =
     (keyGenLaw (S := setting D) (kbOf D B hB r).Big (kbOf D B hB r).Small
       (kbOf D B hB r).hBig gadDec (helperMap D) msk F).map (keyEnc D).enc := by
   rw [← map_uniform_attemptOutput, ← map_uniformList_coinDec_kbOf D B hB r,
     PMF.map_comp, PMF.map_comp]
   apply PMF.map_congr_support
   intro cs hcs
-  apply exec_candidateTryC D B r hB hBK hr hq hcount msk F _ cs
+  apply exec_candidateTryC D layers B r hB hBK hr hq hcount msk F _ cs
     (length_of_mem_support_uniformList hcs)
   · simp
   · simpa using hM
   · simpa using hA
   · simpa using hT
-
-/-- Evaluate the public key and arrange the saved inputs for candidate sampling. -/
-noncomputable def keyEvalPrepareC (D : Dims) : Code :=
-  .seq (evalReadyC D) <| .seq (.cp 8 rA) (.cp 14 17)
-
-theorem wf_keyEvalPrepareC (D : Dims) : (keyEvalPrepareC D).WFc :=
-  ⟨wf_evalReadyC D, trivial, trivial⟩
-
-theorem exec_keyEvalPrepareC (D : Dims) (hb : D.b = 22) (hn : 2 ^ D.b ≤ D.q)
-    (msk : MSKt D) (C : List Bool) (w : St)
-    (hM : w 17 = (mpkEnc D).enc msk.mpk)
-    (hT : w 16 = (matE D (Wb D) (Fin D.K)).enc msk.T) (hp : w rCs = C) :
-    let v := exec D.N D.K (keyEvalPrepareC D) w
-    v 14 = (mpkEnc D).enc msk.mpk ∧
-    v 8 = encL D.N D.K (matL (keyPK (helperMap D) msk.mpk (bpOf (progOf C)))) ∧
-    v 16 = (matE D (Wb D) (Fin D.K)).enc msk.T := by
-  have hA := exec_evalReadyC D hb hn msk.mpk C w hM hp
-  have hM' := (exec_writes (N := D.N) (K := D.K) _ w _
-    (evalReadyC_saved D 17 (Or.inr rfl))).trans hM
-  have hT' := (exec_writes (N := D.N) (K := D.K) _ w _
-    (evalReadyC_saved D 16 (Or.inl rfl))).trans hT
-  simpa [keyEvalPrepareC, exec_seq, exec_cp] using And.intro hM' (And.intro hA hT')
 
 end AdvancedEncryption.ExpLUT.Prog

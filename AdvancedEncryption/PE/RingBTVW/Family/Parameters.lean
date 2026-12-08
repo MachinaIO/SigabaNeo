@@ -1,12 +1,8 @@
+import PE.RingBTVW.Params.NoiseGen
 import Mathlib.Data.Nat.Log
 import Mathlib.Tactic
 
-/-! # Growing parameters for Ring-BTVW on the fixed branching-program universe
-
-Round the security index up to a dyadic multiple of 128. At index 128 the parameters
-are exactly those of the 1054-depth computation. The degree and modulus width grow as
-the fourth and second power of that dyadic factor. All sizes below count bits or ring
-coefficients; the modulus itself is a power of two. -/
+/-! Dyadic lattice sizes, sampler widths, and coefficient counts at a scale index. -/
 
 namespace AdvancedEncryption.RingBTVW.Family
 
@@ -70,5 +66,19 @@ theorem hash_entropy (n : ℕ) : 2*(modulusBits n * degree n) + 1000 * scale n �
   have hs := scale_pos n
   have : scale n ≤ (scale n)^6 := Nat.le_self_pow (by decide) _
   nlinarith only [this]
+
+open SigabaNeo.Lattices AdvancedEncryption.RingBTVW.Fresh
+
+variable (n : ℕ)
+
+theorem digit_capacity : 2^(modulusBits n) < 2^(digits n) :=
+  Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _)
+
+theorem wn_le : Fintype.card (Col (digits n)) * degree n ≤ 2^(65*scale n) :=
+  Params.Gen.WN_le (digits_le n) (degree_le n) (by have := scale_pos n; omega)
+
+theorem row_le : Fintype.card (Fin 1 × Col (digits n) × Fin (digits n) × Fin (degree n)) *
+    (Fintype.card (Col (digits n)) * degree n) + 1 ≤ 2^(159*scale n) :=
+  Params.Gen.RW_le (digits_le n) (degree_le n) (by have := scale_pos n; omega)
 
 end AdvancedEncryption.RingBTVW.Family

@@ -1,16 +1,5 @@
 import PE.ExpLUT.AH.Conf
-/-!
-# KeyGen (package F3): the key boxes of the machine
-
-`kbOf D B hB r : KeyBoxes D`: the big box is the image of `|P| N B` fair bits, `B` per coefficient
-of the short part, read as centered residues (`cenEmb`), i.e. **`Big = famBig B`** (`kbOf_Big`),
-whatever the order in which a machine consumes the bits; the small box is the ball of radius `r`
-(`famBall r`). Coverage (`kbCover_of`): shifts within `s` are covered when `r + s ≤ 2^{B−1} − 1`.
-
-At the concrete parameters (`Dc`, `B = Bk = 18750`, `r = 2^{Bk−1} − 1 − 2^{18500}`): **`kbDc`**,
-**`kbCover_Dc : KbCover kbDc coverBound`** (`coverBound = 2^18500`), the box hypothesis of
-package G.
--/
+/-! Key boxes sampled from centered coefficient words. -/
 
 namespace AdvancedEncryption.ExpLUT.Prog
 
@@ -62,31 +51,6 @@ theorem kbCover_of_eq {kb : KeyBoxes D} {B : ℕ} {hB : 2 ^ B ≤ D.q} {r : ℕ}
     KbCover kb s := by
   subst hkb; exact kbCover_of D B hB hB1 r s hrs
 
-/-! ### The concrete boxes
-
-As for package P's boxes, the concrete key boxes are opaque (`irreducible_def`): the elaborator
-`whnf`s the type of a hypothesis `x ∈ kbDc.Small`, which would enumerate the box. -/
-
-theorem hBk_Dc : 2 ^ Bk ≤ Dc.q := hBk
-
-/-- The radius of the small box: `2^{Bk−1} − 1 − 2^{18500}`. -/
-noncomputable def rSmall : ℕ := 2 ^ (Bk - 1) - 1 - coverBound
-
-theorem rSmall_def : rSmall = 2 ^ (Bk - 1) - 1 - coverBound := rfl
-
-/-- **The key boxes at `Dc`**: `Bk = 18750` bits per coefficient, the ball of radius
-`2^{Bk−1} − 1 − 2^{18500}`. -/
-noncomputable irreducible_def kbDc : KeyBoxes Dc := kbOf Dc Bk hBk_Dc rSmall
-
-/-- **The key boxes cover the shifts within `2^{18500}`** (package G's `KbCover`). -/
 theorem sub_add_le_of {A c : ℕ} (h : 2 * c + 2 ≤ A) : (A - 1 - c) + c ≤ A - 1 := by omega
-
-theorem rSmall_add : rSmall + coverBound ≤ 2 ^ (Bk - 1) - 1 := by
-  rw [rSmall_def]; exact sub_add_le_of two_cover_le
-
-
-
-theorem kbCover_Dc : KbCover kbDc coverBound :=
-  kbCover_of_eq Dc kbDc_def one_le_Bk coverBound rSmall_add
 
 end AdvancedEncryption.ExpLUT.Prog

@@ -559,23 +559,23 @@ theorem upd_le {f g : Fin 128 → ℕ} {F : Fin 128} {x : ℕ} (hf : f ≤ g) (h
 abbrev sT (D : Dims) (B : Bnd) (S : ℕ) : ℕ := S + D.K + D.mb * D.K * B.s
 
 /-- The time of the samplers from the scratch bound `S`. -/
-def smpT (D : Dims) (B : Bnd) (S : ℕ) : ℕ :=
+def smpT (D : Dims) (B : Bnd) (S : ℕ) (layers : ℕ := PE.BranchingProgram.w8.len) : ℕ :=
   ucT D.N D.K D.mb S + ((B.count (D.mb * D.K)).T 0 (S + D.K) +
   (ucT D.N D.K (nB2 D) (sT D B S) + (ucT D.N D.K (nH D) (sT D B S + D.K) +
-  (ucT D.N D.K (nA D) (sT D B S + D.K + D.K) + (ucT D.N D.K (nA0 D) (sT D B S + D.K + D.K + D.K) +
-  (ucT D.N D.K (nAin D) (sT D B S + D.K + D.K + D.K + D.K) +
+  (ucT D.N D.K (nAAt D layers) (sT D B S + D.K + D.K) + (ucT D.N D.K (nA0 D) (sT D B S + D.K + D.K + D.K) +
+  (ucT D.N D.K (nAinAt D layers) (sT D B S + D.K + D.K + D.K + D.K) +
   (ucT D.N D.K (nAaut D) (sT D B S + D.K + D.K + D.K + D.K + D.K) +
   ucT D.N D.K 2 (sT D B S + D.K + D.K + D.K + D.K + D.K + D.K))))))))
 
 /-- **The closed form of the clock of `Setup`**: the loader (input at most `nI` bits), the
 samplers (scratch at most `S`), the templates, the gadget columns and the output (every tape at
 most `M`), the emitter. -/
-def setupTF (D : Dims) (B : Bnd) (nI S M : ℕ) : ℕ :=
-  (2 * nI + 2) + (smpT D B S + (tmplT D M + (detT D M + outT M))) + (2 * (39 * M + 2) + 2)
+def setupTF (D : Dims) (B : Bnd) (nI S M : ℕ) (layers : ℕ := PE.BranchingProgram.w8.len) : ℕ :=
+  (2 * nI + 2) + (smpT D B S layers + (tmplT D M + (detT D M + outT M))) + (2 * (39 * M + 2) + 2)
 
 /-- The hypotheses on the bounds `S` (scratch of the samplers) and `M` (every tape afterwards). -/
-structure SetupBounds (D : Dims) (B : Bnd) (nI S M : ℕ) : Prop where
-  hS : ∀ n ∈ [D.mb, nB2 D, nH D, nA D, nA0 D, nAin D, nAaut D, 2], n * (D.N * D.K) ≤ S
+structure SetupBounds (D : Dims) (B : Bnd) (nI S M : ℕ) (layers : ℕ := PE.BranchingProgram.w8.len) : Prop where
+  hS : ∀ n ∈ [D.mb, nB2 D, nH D, nAAt D layers, nA0 D, nAinAt D layers, nAaut D, 2], n * (D.N * D.K) ≤ S
   hS₀ : B.S₀ ≤ S
   ha : B.a ≤ D.N * D.K
   hM : sT D B S + 7 * D.K ≤ M
@@ -585,13 +585,13 @@ structure SetupBounds (D : Dims) (B : Bnd) (nI S M : ℕ) : Prop where
 
 set_option maxHeartbeats 16000000 in
 /-- **The per-tape bounds of `setupP`.** -/
-theorem vb_setupP (X : RingSampler D χT) {nI S M : ℕ} (hb : SetupBounds D X.B nI S M) :
-    VB (setupP X) (Prog.inputBound 126 nI) (smpT D X.B S + (tmplT D M + (detT D M + outT M)))
+theorem vb_setupLayers (X : RingSampler D χT) {layers nI S M : ℕ} (hb : SetupBounds D X.B nI S M layers) :
+    VB (setupLayers layers X) (Prog.inputBound 126 nI) (smpT D X.B S layers + (tmplT D M + (detT D M + outT M)))
       (oV (10 * M) (39 * M + 2) (10 * M) M) := by
   obtain ⟨hS, hS₀, ha, hM, hnI, hKM, hmbM⟩ := hb
   have hNK := NK_pos D
   have hK := D.K_pos
-  have cnt : ∀ n ∈ [D.mb, nB2 D, nH D, nA D, nA0 D, nAin D, nAaut D, 2], ∀ S' : ℕ, S ≤ S' →
+  have cnt : ∀ n ∈ [D.mb, nB2 D, nH D, nAAt D layers, nA0 D, nAinAt D layers, nAaut D, 2], ∀ S' : ℕ, S ≤ S' →
       n * (D.N * D.K) ≤ S' ∧ D.K ≤ S' ∧ n * D.N ≤ S' ∧ 1 ≤ S' := by
     intro n hn S' hS'
     have h := hS n hn
@@ -623,32 +623,32 @@ theorem vb_setupP (X : RingSampler D χT) {nI S M : ℕ} (hb : SetupBounds D X.B
   have l2 : S1 + D.mb * D.K * X.B.s = S2 := rfl
   rw [l2] at v2
   have u := fun (F : Fin 128) (hF : 40 ≤ F.val) (n : ℕ)
-    (hn : n ∈ [D.mb, nB2 D, nH D, nA D, nA0 D, nAin D, nAaut D, 2]) (f : Fin 128 → ℕ) (S' : ℕ)
+    (hn : n ∈ [D.mb, nB2 D, nH D, nAAt D layers, nA0 D, nAinAt D layers, nAaut D, 2]) (f : Fin 128 → ℕ) (S' : ℕ)
     (hS' : S ≤ S') (hf : f F = 0) =>
     vb_ucF F hF D.N D.K n S' f hf (cnt n hn S' hS').1 (cnt n hn S' hS').2.1 (cnt n hn S' hS').2.2.1
       (cnt n hn S' hS').2.2.2
   have v3 := u 84 (by decide) (nB2 D) (by simp) f2 S2 (by omega) (by simp [f2, f1, hf0])
   have v4 := u 85 (by decide) (nH D) (by simp) (Function.update f2 84 (nB2 D * (D.N * D.K)))
     (S2 + D.K) (by omega) (by simp [f2, f1, hf0])
-  have v5 := u 86 (by decide) (nA D) (by simp) (Function.update (Function.update f2 84
+  have v5 := u 86 (by decide) (nAAt D layers) (by simp) (Function.update (Function.update f2 84
     (nB2 D * (D.N * D.K))) 85 (nH D * (D.N * D.K))) (S2 + D.K + D.K) (by omega)
     (by simp [f2, f1, hf0])
   have v6 := u 87 (by decide) (nA0 D) (by simp) (Function.update (Function.update
     (Function.update f2 84 (nB2 D * (D.N * D.K))) 85 (nH D * (D.N * D.K))) 86
-      (nA D * (D.N * D.K))) (S2 + D.K + D.K + D.K) (by omega) (by simp [f2, f1, hf0])
-  have v7 := u 88 (by decide) (nAin D) (by simp) (Function.update (Function.update
+      (nAAt D layers * (D.N * D.K))) (S2 + D.K + D.K + D.K) (by omega) (by simp [f2, f1, hf0])
+  have v7 := u 88 (by decide) (nAinAt D layers) (by simp) (Function.update (Function.update
     (Function.update (Function.update f2 84 (nB2 D * (D.N * D.K))) 85 (nH D * (D.N * D.K))) 86
-      (nA D * (D.N * D.K))) 87 (nA0 D * (D.N * D.K))) (S2 + D.K + D.K + D.K + D.K) (by omega)
+      (nAAt D layers * (D.N * D.K))) 87 (nA0 D * (D.N * D.K))) (S2 + D.K + D.K + D.K + D.K) (by omega)
     (by simp [f2, f1, hf0])
   have v8 := u 89 (by decide) (nAaut D) (by simp) (Function.update (Function.update
     (Function.update (Function.update (Function.update f2 84 (nB2 D * (D.N * D.K))) 85
-      (nH D * (D.N * D.K))) 86 (nA D * (D.N * D.K))) 87 (nA0 D * (D.N * D.K))) 88
-        (nAin D * (D.N * D.K))) (S2 + D.K + D.K + D.K + D.K + D.K) (by omega)
+      (nH D * (D.N * D.K))) 86 (nAAt D layers * (D.N * D.K))) 87 (nA0 D * (D.N * D.K))) 88
+        (nAinAt D layers * (D.N * D.K))) (S2 + D.K + D.K + D.K + D.K + D.K) (by omega)
     (by simp [f2, f1, hf0])
   have v9 := u 90 (by decide) 2 (by simp) (Function.update (Function.update (Function.update
     (Function.update (Function.update (Function.update f2 84 (nB2 D * (D.N * D.K))) 85
-      (nH D * (D.N * D.K))) 86 (nA D * (D.N * D.K))) 87 (nA0 D * (D.N * D.K))) 88
-        (nAin D * (D.N * D.K))) 89 (nAaut D * (D.N * D.K)))
+      (nH D * (D.N * D.K))) 86 (nAAt D layers * (D.N * D.K))) 87 (nA0 D * (D.N * D.K))) 88
+        (nAinAt D layers * (D.N * D.K))) 89 (nAaut D * (D.N * D.K)))
     (S2 + D.K + D.K + D.K + D.K + D.K + D.K) (by omega) (by simp [f2, f1, hf0])
   have t1 := vb_tmplP (D := D) M hKM hmbM
   have t2 := vb_detCore (D := D) M hKM hmbM
@@ -656,14 +656,14 @@ theorem vb_setupP (X : RingSampler D χT) {nI S M : ℕ} (hb : SetupBounds D X.B
   -- the samplers end below the bounds of the templates
   have j1 : smpV (Function.update (Function.update (Function.update (Function.update
       (Function.update (Function.update (Function.update f2 84 (nB2 D * (D.N * D.K))) 85
-        (nH D * (D.N * D.K))) 86 (nA D * (D.N * D.K))) 87 (nA0 D * (D.N * D.K))) 88
-          (nAin D * (D.N * D.K))) 89 (nAaut D * (D.N * D.K))) 90 (2 * (D.N * D.K)))
+        (nH D * (D.N * D.K))) 86 (nAAt D layers * (D.N * D.K))) 87 (nA0 D * (D.N * D.K))) 88
+          (nAinAt D layers * (D.N * D.K))) 89 (nAaut D * (D.N * D.K))) 90 (2 * (D.N * D.K)))
         (S2 + D.K + D.K + D.K + D.K + D.K + D.K + D.K) ≤ tmIn D M := by
     have h84 := hS _ (by simp : nB2 D ∈ _)
     have h85 := hS _ (by simp : nH D ∈ _)
-    have h86 := hS _ (by simp : nA D ∈ _)
+    have h86 := hS _ (by simp : nAAt D layers ∈ _)
     have h87 := hS _ (by simp : nA0 D ∈ _)
-    have h88 := hS _ (by simp : nAin D ∈ _)
+    have h88 := hS _ (by simp : nAinAt D layers ∈ _)
     have h89 := hS _ (by simp : nAaut D ∈ _)
     have h90 := hS _ (by simp : 2 ∈ _)
     have h82 := hS _ (by simp : D.mb ∈ _)
@@ -678,9 +678,9 @@ theorem vb_setupP (X : RingSampler D χT) {nI S M : ℕ} (hb : SetupBounds D X.B
         (by simp [tmIn]; exact h83)) (x := S1 + D.mb * D.K * X.B.s) (F := 127) (by simp [tmIn]; omega))
       (x := nB2 D * (D.N * D.K)) (F := 84) (by simp [tmIn]; omega))
       (x := nH D * (D.N * D.K)) (F := 85) (by simp [tmIn]; omega))
-      (x := nA D * (D.N * D.K)) (F := 86) (by simp [tmIn]; omega))
+      (x := nAAt D layers * (D.N * D.K)) (F := 86) (by simp [tmIn]; omega))
       (x := nA0 D * (D.N * D.K)) (F := 87) (by simp [tmIn]; omega))
-      (x := nAin D * (D.N * D.K)) (F := 88) (by simp [tmIn]; omega))
+      (x := nAinAt D layers * (D.N * D.K)) (F := 88) (by simp [tmIn]; omega))
       (x := nAaut D * (D.N * D.K)) (F := 89) (by simp [tmIn]; omega))
       (x := 2 * (D.N * D.K)) (F := 90) (by simp [tmIn]; omega)
     intro t
@@ -696,16 +696,25 @@ theorem vb_setupP (X : RingSampler D χT) {nI S M : ℕ} (hb : SetupBounds D X.B
   ring_nf
 
 /-- **The clock of `Setup`**, for inputs of at most `nI` bits. -/
-theorem time_setupMP_le (X : RingSampler D χT) {nI S M : ℕ} (hb : SetupBounds D X.B nI S M)
-    (hnI : nInS ≤ nI) : (setupMP X).time ≤ setupTF D X.B nI S M := by
-  rw [time_setupMP]
-  have h := vb_setupP X hb (Prog.inputBound 126 nInS) (fun t => by
+theorem time_setupLayers_le (X : RingSampler D χT) {layers input nI S M : ℕ} (hb : SetupBounds D X.B nI S M layers)
+    (hnI : input ≤ nI) : ((setupLayers layers X).toMachineT 126 124 input).time ≤ setupTF D X.B nI S M layers := by
+  change totalTimeT _ _ _ _ ≤ _
+  have h := vb_setupLayers X hb (Prog.inputBound 126 input) (fun t => by
     simp only [Prog.inputBound, Function.update_apply]; split_ifs <;> omega)
   have h124 := h.2 124
   simp only [oV] at h124
   unfold totalTimeT setupTF
-  have : lenBoundT (setupP X) (Prog.inputBound 126 nInS) 124 ≤ 39 * M + 2 := by
+  have : lenBoundT (setupLayers layers X) (Prog.inputBound 126 input) 124 ≤ 39 * M + 2 := by
     simpa using h124
   omega
+
+theorem vb_setupP (X : RingSampler D χT) {nI S M : ℕ} (hb : SetupBounds D X.B nI S M) :
+    VB (setupP X) (Prog.inputBound 126 nI) (smpT D X.B S + (tmplT D M + (detT D M + outT M)))
+      (oV (10 * M) (39 * M + 2) (10 * M) M) :=
+  vb_setupLayers X hb
+
+theorem time_setupMP_le (X : RingSampler D χT) {nI S M : ℕ} (hb : SetupBounds D X.B nI S M)
+    (hnI : nInS ≤ nI) : (setupMP X).time ≤ setupTF D X.B nI S M :=
+  time_setupLayers_le X hb hnI
 
 end AdvancedEncryption.ExpLUT.Prog

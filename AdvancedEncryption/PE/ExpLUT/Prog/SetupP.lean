@@ -52,10 +52,12 @@ variable (D : Dims)
 abbrev nB2 : ℕ := (Enum.list (α := BCol (Wb D) D.K)).length
 abbrev nH : ℕ := (Enum.list (α := Jh D)).length * ((Enum.list (α := Fin 2)).length *
   (Enum.list (α := Col D.K)).length)
-abbrev nA : ℕ := (Enum.list (α := Pos)).length * (Enum.list (α := Col D.K)).length
+abbrev nAAt (layers : ℕ) : ℕ := (Enum.list (α := Fin layers)).length * (Enum.list (α := Col D.K)).length
 abbrev nA0 : ℕ := (Enum.list (α := Fin 2)).length * (Enum.list (α := Col D.K)).length
-abbrev nAin : ℕ := (Enum.list (α := Pos)).length * ((Enum.list (α := Dig D.K)).length *
+abbrev nAinAt (layers : ℕ) : ℕ := (Enum.list (α := Fin layers)).length * ((Enum.list (α := Dig D.K)).length *
   ((Enum.list (α := Fin 2)).length * (Enum.list (α := Col D.K)).length))
+abbrev nAin := nAinAt D w8.len
+abbrev nA := nAAt D w8.len
 abbrev nAaut : ℕ := (Enum.list (α := Fin D.b)).length * ((Enum.list (α := Dig D.K)).length *
   ((Enum.list (α := Fin 2)).length * (Enum.list (α := Col D.K)).length))
 
@@ -127,17 +129,19 @@ def outP : XProg 128 :=
 variable {D} {χT : PMF (Rg D)}
 
 /-- **`Setup` as a tape program.** -/
-def setupP (X : RingSampler D χT) : XProg 128 :=
+def setupLayers (layers : ℕ) (X : RingSampler D χT) : XProg 128 :=
   seq (frame (eUC 82 (by decide)) (unifCanonP D.N D.K D.mb)) <|
   seq (frame eT (repF (D.mb * D.K) X.P)) <|
   seq (frame (eUC 84 (by decide)) (unifCanonP D.N D.K (nB2 D))) <|
   seq (frame (eUC 85 (by decide)) (unifCanonP D.N D.K (nH D))) <|
-  seq (frame (eUC 86 (by decide)) (unifCanonP D.N D.K (nA D))) <|
+  seq (frame (eUC 86 (by decide)) (unifCanonP D.N D.K (nAAt D layers))) <|
   seq (frame (eUC 87 (by decide)) (unifCanonP D.N D.K (nA0 D))) <|
-  seq (frame (eUC 88 (by decide)) (unifCanonP D.N D.K (nAin D))) <|
+  seq (frame (eUC 88 (by decide)) (unifCanonP D.N D.K (nAinAt D layers))) <|
   seq (frame (eUC 89 (by decide)) (unifCanonP D.N D.K (nAaut D))) <|
   seq (frame (eUC 90 (by decide)) (unifCanonP D.N D.K 2)) <|
   seq (tmplP D) (seq (prog detCore) (outP))
+
+abbrev setupP (X : RingSampler D χT) := setupLayers w8.len X
 
 end AdvancedEncryption.ExpLUT.Prog
 
@@ -278,13 +282,13 @@ theorem B_word (A : Fin D.mb → Rg D) (G : Fin D.K → Rg D) (B2 : Fin D.mb ⊕
   rfl
 
 /-- **The word of the public key** of `Setup` on coins `r`. -/
-theorem mpk_word (r : SetupCoins (setting D) (Wb D) (Jh D) Pos) :
-    (mpkEnc D).enc (setup r).1 = (vecE D (Fin D.mb)).enc r.Abar ++
+theorem mpk_word (layers : ℕ) (r : SetupCoins (setting D) (Wb D) (Jh D) (Fin layers)) :
+    (mpkEncAt D layers).enc (setup r).1 = (vecE D (Fin D.mb)).enc r.Abar ++
       (vecE D (Fin D.K)).enc (fun c => (setting D).D.g c - ∑ w, r.Abar w * r.T w c) ++
       (vecE D (BCol (Wb D) D.K)).enc r.B2 ++
       (FixedEnc.fun (α := Jh D) (matE D (Fin 2) (Col D.K))).enc r.H ++
-      (FixedEnc.fun (α := Pos) (vecE D (Col D.K))).enc r.a ++ (matE D (Fin 2) (Col D.K)).enc r.A0 ++
-      (FixedEnc.fun (α := Pos) (FixedEnc.fun (α := Dig D.K) (matE D (Fin 2) (Col D.K)))).enc r.Ain ++
+      (FixedEnc.fun (α := (Fin layers)) (vecE D (Col D.K))).enc r.a ++ (matE D (Fin 2) (Col D.K)).enc r.A0 ++
+      (FixedEnc.fun (α := (Fin layers)) (FixedEnc.fun (α := Dig D.K) (matE D (Fin 2) (Col D.K)))).enc r.Ain ++
       (FixedEnc.fun (α := Fin D.b) (FixedEnc.fun (α := Dig D.K)
         (matE D (Fin 2) (Col D.K)))).enc r.Aaut ++ (vecE D (Fin 2)).enc r.d := by
   show (matE D (Fin 2) (Fin D.mb ⊕ Fin D.K)).enc (![Sum.elim r.Abar
@@ -354,13 +358,13 @@ theorem encodeTuple_two (a b : List Bool) :
 
 set_option maxHeartbeats 4000000 in
 /-- **The deterministic part**: templates, gadget columns, output. -/
-theorem law_detAll (r : SetupCoins (setting D) (Wb D) (Jh D) Pos) (S : Store 128)
+theorem law_detAll (layers : ℕ) (r : SetupCoins (setting D) (Wb D) (Jh D) (Fin layers)) (S : Store 128)
     (h82 : S 82 = (vecE D (Fin D.mb)).enc r.Abar) (h83 : S 83 = (matE D (Fin D.mb) (Fin D.K)).enc r.T)
     (h84 : S 84 = (vecE D (BCol (Wb D) D.K)).enc r.B2)
     (h85 : S 85 = (FixedEnc.fun (α := Jh D) (matE D (Fin 2) (Col D.K))).enc r.H)
-    (h86 : S 86 = (FixedEnc.fun (α := Pos) (vecE D (Col D.K))).enc r.a)
+    (h86 : S 86 = (FixedEnc.fun (α := (Fin layers)) (vecE D (Col D.K))).enc r.a)
     (h87 : S 87 = (matE D (Fin 2) (Col D.K)).enc r.A0)
-    (h88 : S 88 = (FixedEnc.fun (α := Pos) (FixedEnc.fun (α := Dig D.K)
+    (h88 : S 88 = (FixedEnc.fun (α := (Fin layers)) (FixedEnc.fun (α := Dig D.K)
       (matE D (Fin 2) (Col D.K)))).enc r.Ain)
     (h89 : S 89 = (FixedEnc.fun (α := Fin D.b) (FixedEnc.fun (α := Dig D.K)
       (matE D (Fin 2) (Col D.K)))).enc r.Aaut)
@@ -368,16 +372,16 @@ theorem law_detAll (r : SetupCoins (setting D) (Wb D) (Jh D) Pos) (S : Store 128
     (hb : ∀ t : Fin 128, t.val < 82 → S t = []) (h121 : S 121 = []) (h122 : S 122 = [])
     (h123 : S 123 = []) (h124 : S 124 = []) (h125 : S 125 = []) :
     ((seq (tmplP D) (seq (prog detCore) outP)).law S).map (fun s => s 124) =
-      PMF.pure (encodeTuple [(mpkEnc D).enc (setup r).1, (mskEnc D).enc (setup r).2]) := by
+      PMF.pure (encodeTuple [(mpkEncAt D layers).enc (setup r).1, (mskEncAt D layers).enc (setup r).2]) := by
   rw [law_seq, law_tmplP S h125, PMF.pure_bind, law_seq, law_prog,
     Prog.law_eq_run _ noGrow_detCore, PMF.pure_bind,
     run_detCore S hb r.Abar r.T h82 h83, law_outP _ (by simp [tmplS, h121]) (by simp [tmplS, h122])
       (by simp [tmplS, h123]) (by simp [tmplS, h124])]
   congr 1
   rw [encodeTuple_two]
-  have e2 : (mskEnc D).enc (setup r).2 = (mpkEnc D).enc (setup r).1 ++
+  have e2 : (mskEncAt D layers).enc (setup r).2 = (mpkEncAt D layers).enc (setup r).1 ++
       (matE D (Fin D.mb) (Fin D.K)).enc r.T := rfl
-  rw [e2, mpk_word]
+  rw [e2, mpk_word layers]
   simp only [Function.update_apply, tmplS]
   simp [h82, h83, h84, h85, h86, h87, h88, h89, h90, List.append_assoc]
 
@@ -385,12 +389,12 @@ theorem law_detAll (r : SetupCoins (setting D) (Wb D) (Jh D) Pos) (S : Store 128
 set_option maxHeartbeats 8000000 in
 /-- **The law of `Setup`**: on any input word, the output tape `124` has the law of the encoded
 `(mpk, msk) ← setupLawW D χT`. -/
-theorem law_setupP (X : RingSampler D χT) (x : List Bool) :
-    ((setupP X).law (inputStore 126 x)).map (fun s => s 124) =
-      (setupLawW D χT).map fun v => encodeTuple [(mpkEnc D).enc v.1, (mskEnc D).enc v.2] := by
-  rw [setupLawW, PMF.map_comp, setupCoinsLawW]
+theorem law_setupP (layers : ℕ) (X : RingSampler D χT) (x : List Bool) :
+    ((setupLayers layers X).law (inputStore 126 x)).map (fun s => s 124) =
+      (setupLawAt D layers χT).map fun v => encodeTuple [(mpkEncAt D layers).enc v.1, (mskEncAt D layers).enc v.2] := by
+  rw [setupLawAt, PMF.map_comp, setupCoinsLawAt]
   simp only [PMF.map_bind]
-  unfold setupP
+  unfold setupLayers
   rw [law_seq_app (eUC 82 (by decide)) (appendLaw_unifCanonP D.K_pos D.mb)
     (iidLaw (unifW D) (Wb D)) (vecE D (Wb D)).enc (by rw [← hμVec, len_fin]) _ _ (by blank_tac),
     PMF.map_bind]
@@ -408,18 +412,18 @@ theorem law_setupP (X : RingSampler D χT) (x : List Bool) :
     (FixedEnc.fun (α := Jh D) (matE D (Fin 2) (Col D.K))).enc (by rw [lawFunMat, υW_eq]) _ _
     (by blank_tac), PMF.map_bind]
   refine congrArg _ (funext fun H => ?_)
-  rw [law_seq_app (eUC 86 (by decide)) (appendLaw_unifCanonP D.K_pos (nA D))
-    (iidFam (unifW D) Pos (Col D.K)) (matE D Pos (Col D.K)).enc (by rw [lawMat, υW_eq]) _ _
+  rw [law_seq_app (eUC 86 (by decide)) (appendLaw_unifCanonP D.K_pos (nAAt D layers))
+    (iidFam (unifW D) (Fin layers) (Col D.K)) (matE D (Fin layers) (Col D.K)).enc (by rw [lawMat, υW_eq]) _ _
     (by blank_tac), PMF.map_bind]
   refine congrArg _ (funext fun a => ?_)
   rw [law_seq_app (eUC 87 (by decide)) (appendLaw_unifCanonP D.K_pos (nA0 D))
     (iidFam (unifW D) (Fin 2) (Col D.K)) (matE D (Fin 2) (Col D.K)).enc (by rw [lawMat, υW_eq])
     _ _ (by blank_tac), PMF.map_bind]
   refine congrArg _ (funext fun A0 => ?_)
-  rw [law_seq_app (eUC 88 (by decide)) (appendLaw_unifCanonP D.K_pos (nAin D))
-    (Cslib.Probability.PMF.pi fun _ : Pos => Cslib.Probability.PMF.pi fun _ : Dig D.K =>
+  rw [law_seq_app (eUC 88 (by decide)) (appendLaw_unifCanonP D.K_pos (nAinAt D layers))
+    (Cslib.Probability.PMF.pi fun _ : (Fin layers) => Cslib.Probability.PMF.pi fun _ : Dig D.K =>
       iidFam (unifW D) (Fin 2) (Col D.K))
-    (FixedEnc.fun (α := Pos) (FixedEnc.fun (α := Dig D.K) (matE D (Fin 2) (Col D.K)))).enc
+    (FixedEnc.fun (α := (Fin layers)) (FixedEnc.fun (α := Dig D.K) (matE D (Fin 2) (Col D.K)))).enc
     (by rw [lawFunFunMat, υW_eq]) _ _ (by blank_tac), PMF.map_bind]
   refine congrArg _ (funext fun Ain => ?_)
   rw [law_seq_app (eUC 89 (by decide)) (appendLaw_unifCanonP D.K_pos (nAaut D))
@@ -433,7 +437,7 @@ theorem law_setupP (X : RingSampler D χT) (x : List Bool) :
     (by blank_tac), PMF.map_bind, PMF.map_comp, ← PMF.bind_pure_comp]
   refine congrArg _ (funext fun d => ?_)
   simp only [Function.comp_apply]
-  refine law_detAll ⟨Abar, T, B2, H, a, A0, Ain, Aaut, d⟩ _ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine law_detAll layers ⟨Abar, T, B2, H, a, A0, Ain, Aaut, d⟩ _ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals first
     | (intro t ht
        have n82 : t ≠ 82 := fun h => by subst h; simp at ht
@@ -468,7 +472,7 @@ theorem wf_outP : outP.WF :=
     wf_appC _ _ (by decide), wf_appC _ _ (by decide),
     wf_frameApP (by decide) (by decide), wf_appC _ _ (by decide), wf_frameApP (by decide) (by decide)⟩
 
-theorem wf_setupP (X : RingSampler D χT) : (setupP X).WF :=
+theorem wf_setupP (layers : ℕ) (X : RingSampler D χT) : (setupLayers layers X).WF :=
   ⟨wf_unifCanonP _ _ _, wf_repF X.wf X.pres6 _, wf_unifCanonP _ _ _, wf_unifCanonP _ _ _,
     wf_unifCanonP _ _ _, wf_unifCanonP _ _ _, wf_unifCanonP _ _ _, wf_unifCanonP _ _ _,
     wf_unifCanonP _ _ _, wf_tmplP, wf_detCore, wf_outP⟩
@@ -482,6 +486,7 @@ noncomputable def setupMP (X : RingSampler D χT) : Machine := (setupP X).toMach
 /-- **The machine of `Setup` realizes its law** (`SetupSpec`). -/
 theorem setupSpec_setupMP (X : RingSampler D χT) : SetupSpec D χT (setupMP X) := by
   unfold SetupSpec setupMP
-  rw [XProg.run_toMachineT _ (wf_setupP X) 126 124 nInS _ le_rfl, law_setupP]
+  rw [XProg.run_toMachineT _ (wf_setupP w8.len X) 126 124 nInS _ le_rfl, law_setupP w8.len]
+  rfl
 
 end AdvancedEncryption.ExpLUT.Prog
