@@ -474,11 +474,15 @@ private and public matrix row in the order the evaluator consumes it. The 470-ta
 program prefixes the public key to the result on a single output tape.
 The 472-tape key handler first checks the transition table and returns the empty
 word for malformed queries. Its output distribution is exactly the key oracle of
-the circular-instance game for every query word. The remaining attribute-hiding
+the circular-instance game for every query word. The authorization program checks the same
+table, follows its transitions on the selected attribute and tests the last output bit.
+Setup, public key, key queries, authorization and challenge ciphertext are assembled in
+`ReductionSetup.components`, with a proof of the output law for each. The remaining attribute-hiding
 obligation is the costed instance test for the entire adaptive interaction.
 [Packet preparation](PE/ExpLUT/Family/LayerReductionKeyMaterial.lean) ·
 [Valid-key output](PE/ExpLUT/Family/LayerReductionValidKey.lean) ·
-[Adaptive key handler](PE/ExpLUT/Family/LayerReductionKeyOracle.lean).
+[Adaptive key handler](PE/ExpLUT/Family/LayerReductionKeyOracle.lean) ·
+[Five oracle components](PE/ExpLUT/Family/LayerReductionComponents.lean).
 [Hybrid games](PE/ExpLUT/Family/LayerGameBridge.lean) · [Circular instance test](PE/ExpLUT/Family/LayerSecurity.lean).
 
 The project requires the core at `..` and shares its packages (`packagesDir = "../.lake/packages"`),

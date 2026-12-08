@@ -52,6 +52,12 @@ theorem state_lt (x : Growing.Attribute (t+1)) (i : ℕ) (hi : i ≤ t) :
     (program hS F).state (fun j => (x j).val) i < S :=
   (state_prefix hS F x i hi).symm ▸ (runPrefix hS F x i hi).isLt
 
+theorem output_at_last (x : Growing.Attribute (t+1)) :
+    F.out ⟨(program hS F).state (fun j => (x j).val) t,state_lt hS F x t le_rfl⟩ (x (Fin.last t)) =
+      Growing.output hS (t+1) F x := by
+  simp only [state_prefix hS F x t le_rfl]
+  rfl
+
 theorem eval (x : Growing.Attribute (t+1)) :
     (program hS F).eval (fun j => (x j).val) =
       if Growing.output hS (t+1) F x then 1 else 0 := by

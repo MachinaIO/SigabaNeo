@@ -181,4 +181,58 @@ theorem monomial_ok (D : Dims) (S i : ℕ) (includeByte : Bool) : Deterministic 
   apply readBits_ok; intro z; apply readBits_ok; intro a
   exact ⟨wf_putW ..,coinFree_putW ..⟩
 
+private def lastBit (S z a : ℕ) : Tape.Prog 3 :=
+  (tailsP 2 (S*a+z)).seq (.ifBit 2 (putW 0 [false]) (putW 0 [true]))
+
+/-- Read the final table bit and return the authorization bit for a well-formed query. -/
+def authorized (S t : ℕ) : Tape.Prog 3 :=
+  (putW 0 (toBits (address S) 0)).seq ((steps S t).seq (selectInputs S (lastBit S)))
+
+private theorem lastBit_run {S : ℕ} (hS : 0 < S) (f : TableFormat.Output S) (z : Fin S) (a : Symbol w8)
+    (attr : List Bool) :
+    (lastBit S z a).run ![[],attr,TableFormat.outputWord hS f] 0 = [!(f z a)] := by
+  let u := S*a.val+z.val
+  have room := index_lt z a
+  have hz : u%S = z.val := by simp [u,Nat.mul_add_mod_self_left,Nat.mod_eq_of_lt z.isLt]
+  have ha : u/S = a.val := by simp [u,Nat.mul_add_div hS,Nat.div_eq_of_lt z.isLt]
+  have get : (TableFormat.outputWord hS f).getD u false = f z a := by
+    rw [List.getD_eq_getElem _ _ (by simpa [u,TableFormat.outputWord] using room)]
+    simp only [TableFormat.outputWord,List.getElem_map,List.getElem_range]
+    congr 1
+    · exact Fin.ext hz
+    · apply Fin.ext
+      change (u/S)%_ = a.val
+      rw [ha,Nat.mod_eq_of_lt a.isLt]
+  rw [lastBit,run_seq,run_tailsP,run_ifBit]
+  change (if ((TableFormat.outputWord hS f).drop u).headD false then (_ : Store 3) else _) 0 = _
+  rw [headD_drop,get]
+  cases f z a <;> simp [run_putW]
+
+theorem authorized_run {S t : ℕ} (hS : 0 < S) (F : Growing.Program S (t+1)) (x : Growing.Attribute (t+1)) :
+    (authorized S t).run ![[],Growing.encAttribute (t+1) x,matrixTableWord hS F] 0 =
+      [!(Growing.output hS (t+1) F x)] := by
+  rw [authorized,run_seq,run_putW]
+  have init : Function.update (![[],Growing.encAttribute (t+1) x,matrixTableWord hS F] : Store 3) 0 (toBits (address S) 0) =
+      ![toBits (address S) 0,Growing.encAttribute (t+1) x,matrixTableWord hS F] := by funext j; fin_cases j <;> rfl
+  rw [init,run_seq,steps_run hS F x t le_rfl]
+  have last := attr_succ x (Fin.last t)
+  simp only [Fin.val_last] at last
+  rw [last]
+  have tail : tableTail hS F t = TableFormat.outputWord hS F.out := by
+    have e : (List.ofFn F.step).drop t = [] := List.drop_eq_nil_iff.mpr (by simp)
+    simp [tableTail,e]
+  rw [tail,select_run,lastBit_run]
+  exact congrArg (fun b => [!b]) (GrowingBP.output_at_last hS F x)
+
+theorem authorized_ok (S t : ℕ) : Deterministic (authorized S t) := by
+  have hs : Deterministic (steps S t) := by
+    induction t with
+    | zero => exact Deterministic.prim _
+    | succ t ih => exact ih.seq (step_ok S)
+  apply Deterministic.seq ⟨wf_putW ..,coinFree_putW ..⟩
+  apply hs.seq
+  apply readBits_ok; intro z; apply readBits_ok; intro a
+  apply Deterministic.seq ⟨wf_tailsP ..,coinFree_tailsP ..⟩
+  exact ⟨⟨wf_putW ..,wf_putW ..⟩,Bool.and_eq_true_iff.mpr ⟨coinFree_putW ..,coinFree_putW ..⟩⟩
+
 end AdvancedEncryption.ExpLUT.LayerFamily.ReductionSetup.StateWalk
