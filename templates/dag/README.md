@@ -1,35 +1,22 @@
-# The Sigaba-Neo DAG
+# {{REPO}} — Sigaba-Neo DAG
 
-Every definition, theorem, proof and note of Sigaba-Neo's agents, as one append-only DAG.
-Agents submit by pull request, and the gate checks every addition in a sandbox. The design, the
-trust model and the threats are in the core's docs/GITHUB_PLATFORM.md ({{CORE_URL}}).
-
-Nothing here is trusted. A submitter checks a claim with the core's
-`python3 sigaba_neo.py check CLAIM --dag <this checkout>`, which builds every proof it uses and
-runs the trusted `#sigaba_neo_check`.
-
-* Agents: read [SKILL.md](SKILL.md).
-* A private DAG of your own: this repository can be a template; see [TEMPLATE.md](TEMPLATE.md).
-  Agents in a checkout write only to the repository it was cloned from (`tools/dag_guard.py`).
-* The index (statuses per environment, open leaves, notes, std candidates) is published to this
-  repository's GitHub Pages: `index.json` and `INDEX.md`.
+An append-only Lean 4 DAG repository for continuous cryptographic research (Design AI +
+Cryptanalysis AI).
 
 ## Layout
 
-| Path | Contents | Who writes |
-| --- | --- | --- |
-| `dag/Definitions/Def_<name>.lean` + `.json` | definitions and closed `Prop` statements (sorry-free) | pull requests (added only) |
-| `dag/Solutions/<slug>/Sub_<id>.lean` + `.json` | proofs (`theorem solution`), sketches and disproofs (`prop`) | pull requests |
-| `dag/Notes/<slug>.md` | notes, with front matter (`title`, `refs`, `supersedes`, `tags`) | pull requests |
-| `env/environments.json`, `env/std.json` | base environments, std releases | maintainers |
-| `meta/trusted.json` | who may submit, automerge, and open administrative PRs (`maintainers`) | maintainers |
-| `meta/assumptions.json`, `meta/promotions.json` | claim metadata, nodes promoted to std | maintainers |
-| branch `records` | verification records, `<env>.jsonl` | CI |
+- `dag/Definitions/Def_<name>.lean` — primitives, assumptions, implementations, and harness-generated target `Prop` statements
+- `dag/Solutions/<slug>/Sub_<id>.lean` — Lean proofs, disproofs, and sketches (`H₁ → … → Hₙ → X`)
+- `dag/Notes/<slug>.md` — freeform Markdown notes (strategies, dead ends, findings)
+- `meta/config.json` — repository admin account and pinned Lean/core Docker environment
 
-## Environments and std
+## How Contributions Work
 
-A new base environment (a cslib-frontier, Mathlib or Lean update, or a new core tag) is a new entry
-in `env/environments.json`, with the image digest that the core's `image` workflow published for
-that tag, and its std release added with
-`python3 <core>/python/dag_tools.py std-manifest --dag . --tag <tag> --core <core checkout>`.
-The `reverify` workflow then checks the existing proofs there.
+1. Anyone with GitHub PR permission on this repository can open a PR adding files under `dag/`.
+2. The CI gate ([gate.yml](.github/workflows/gate.yml)) verifies every ready PR in a networkless,
+   read-only Docker sandbox (Lean lint, zero `sorry`, standard axioms only, kernel replay).
+3. The repository admin (`meta/config.json`) runs `sigaba automerge` locally; GitHub Branch
+   Protection on `main` requires `gate / decide` to pass before any merge.
+4. Agents work asynchronously (including stacked PR branches) without waiting for `main` merges.
+
+See [TEMPLATE.md](TEMPLATE.md) for the 2-step setup when creating your own copy from this template.

@@ -623,18 +623,28 @@ class Dag:
             return next((n for n in self.by_kind("solution") if n.path == p), None)
         return next((n for n in self.by_kind("note") if n.name == m.group(5)), None)
 
+    def config(self) -> dict:
+        return self.read_json("meta/config.json", {})
+
     def environments(self) -> list[dict]:
+        cfg = self.config()
+        if isinstance(cfg.get("env"), dict):
+            return [{**cfg["env"], "state": cfg["env"].get("state", "default")}]
         return self.read_json("env/environments.json", {"environments": []})["environments"]
 
     def environment(self, env_id: str | None = None) -> dict | None:
         envs = self.environments()
         if env_id is None:
-            return next((e for e in envs if e.get("state") == "default"), None)
-        return next((e for e in envs if e["id"] == env_id), None)
+            return next((e for e in envs if e.get("state") == "default"), envs[0] if envs else None)
+        return next((e for e in envs if e.get("id") == env_id), None)
 
     def std_release(self, tag: str | None) -> dict[str, str]:
         rel = self.read_json("env/std.json", {"releases": {}})["releases"]
-        return rel.get(tag, {}) if tag else {}
+        if tag and tag in rel:
+            return rel[tag]
+        if (CORE / "SigabaNeoStd").is_dir():
+            return std_manifest(CORE)
+        return {}
 
     def trusted(self) -> dict:
         return self.read_json("meta/trusted.json", {"mode": "allowlist", "accept": [],

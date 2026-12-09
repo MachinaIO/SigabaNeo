@@ -419,6 +419,8 @@ def check_item(it: dict, ws: Workspace, dag: D.Dag, base: Path, proved: set[str]
 
     if kind == "note":
         res["name"] = it["name"]
+        if not it["text"].startswith("---\n") and not it["text"].startswith("---\r\n"):
+            return done("OK")
         try:
             meta, _ = D.front_matter(it["text"])
         except ValueError as e:

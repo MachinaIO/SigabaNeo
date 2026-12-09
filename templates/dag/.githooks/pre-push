@@ -1,4 +1,0 @@
-#!/bin/sh
-# Pushes from this DAG checkout go only to its own repository (tools/dag_guard.py). Set up by the
-# agents' session-start hook (.claude/settings.json, .codex/hooks.json): core.hooksPath=.githooks.
-exec python3 "$(git rev-parse --show-toplevel)/tools/dag_guard.py" pre-push "$@"
