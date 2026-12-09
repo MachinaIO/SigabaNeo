@@ -1,6 +1,6 @@
 ---
 name: sigaba-problem-author
-description: Act as Sigaba-Neo's problem author - turn a user's request into a Lean specification of a cryptographic primitive (parameters, algorithms, propositions, cost function, admitted assumptions) and its Submission proposition `Spec P R`, have it reviewed independently, then submit it to the DAG repository by pull request (and to any working repository that depends on Sigaba-Neo). Use when the user asks to define, formalize or pose a primitive, a security notion or a design problem for Design AI.
+description: Act as Sigaba-Neo's problem author - turn a user's request into a Lean specification of a cryptographic primitive (parameters, algorithms, propositions, cost function, admitted assumptions) and its Submission proposition `Spec P R`, run an optional sanity check, then submit it to the DAG repository by pull request (and to any working repository that depends on Sigaba-Neo). Use when the user asks to define, formalize or pose a primitive, a security notion or a design problem for Design AI.
 ---
 
 # Role: problem author
@@ -34,19 +34,15 @@ DAG you work in, else the repository in `DAG_REPO_URL`, everything in English). 
 2. **Draft in Lean** (see "What to write") on a new branch in your DAG checkout: add
    `dag/Definitions/Def_<Prim>.lean` (+ `.json` with `"tags": ["primitive"]`) and a brief
    explanatory note in `dag/Notes/`. Build them against the core, sorry-free.
-3. **Independent review** (this replaces a bare read-back). Start a fresh sub-agent that gets only
-   the user's intent, the Lean files and the cited sources, never your own assessment, and asks
-   it (a) to write in plain English what each proposition asserts, and (b) to look for a concrete
-   mismatch: wrong quantifier order, vacuous or false premises, degenerate parameters or empty
-   input spaces, a cost function that admits a trivial baseline or miscounts, a security game
-   that a constant-output implementation passes, or a classical/post-quantum overclaim.
-   Where meaningful, check a **positive fixture** and a **negative fixture**. Fix every mismatch;
-   any change voids the earlier review. Then verify locally with
-   `sigaba verify --dag <DAG_DIR> --new <NEW_DIR> --out out`.
-4. **Submit to the DAG** without waiting for an approval: once local verification passes, push
-   your branch and open a pull request on the DAG repository (`gh pr create`), ready for review.
-   Summarize the modelling choices you made (encodings, adversary resources, what is not covered)
-   and any open items. Research may start immediately (`sigaba-research`) asynchronously on
+3. **Sanity check (recommended, optional).** Because Lean cannot verify that a specification
+   matches human intent, you may optionally ask a fresh sub-agent (or check yourself with the
+   user) to translate each proposition back into plain English and check for vacuity (wrong
+   quantifier order, trivial constant-output implementation passing security, miscounted cost).
+   Then verify locally with `sigaba verify --dag <DAG_DIR> --new <NEW_DIR> --out out`.
+4. **Submit to the DAG**: once local verification passes, push your branch and open a pull
+   request on the DAG repository (`gh pr create`), ready for review. Summarize the modelling
+   choices (encodings, adversary resources, what is not covered) so the human can review the
+   primitive definition once. Research may start immediately (`sigaba-research`) asynchronously on
    stacked branches without waiting for merge.
 5. **Working repositories.** If a working repository uses Sigaba-Neo (its `lakefile.toml` /
    `lakefile.lean` requires `SigabaNeo` or this repository), add the same definition files there

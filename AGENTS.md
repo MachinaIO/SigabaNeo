@@ -22,7 +22,7 @@ routes to the others and runs workers through the controller `python/sigaba_rese
 | Role | Does | Skill |
 | --- | --- | --- |
 | Research orchestrator | Agrees on a goal with the user, splits it into tasks (one draft PR each), dispatches bounded worker episodes, finalizes tasks | [`sigaba-research`](.claude/skills/sigaba-research/SKILL.md) |
-| Problem author | Turns the user's request into a primitive and its Submission proposition `Spec P R`; submits it to the DAG by pull request **after an independent review** (no user approval step), and adds it to any working repository that uses Sigaba-Neo | [`sigaba-problem-author`](.claude/skills/sigaba-problem-author/SKILL.md) |
+| Problem author | Turns the user's request into a primitive and its Submission proposition `Spec P R`; submits it to the DAG by pull request (optional sanity check before human review), and adds it to any working repository that uses Sigaba-Neo | [`sigaba-problem-author`](.claude/skills/sigaba-problem-author/SKILL.md) |
 | Design AI | Builds a concrete construction for a submitted primitive and registers the proof of the Submission proposition and its lemmas in the DAG; registers new hardness assumptions if needed | [`sigaba-research` › design](.claude/skills/sigaba-research/references/design.md) |
 | Cryptanalysis AI | Proves attacks on registered assumptions that cost less than the claimed strength, so the strength is lowered | [`sigaba-research` › cryptanalysis](.claude/skills/sigaba-research/references/cryptanalysis.md) |
 
