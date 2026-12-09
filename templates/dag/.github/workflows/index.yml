@@ -1,6 +1,6 @@
-# Rebuilds board.json and static index on every push to main.
-# Because the repo admin merges passing PRs via local `sigaba automerge` (not GITHUB_TOKEN),
-# GitHub fires the `push` event directly—no 10-minute polling workflow is needed.
+# Persists the merged PR's verified records to the `records` branch and rebuilds board.json
+# on every push to `main`. Because the repo admin merges passing PRs via local `sigaba automerge`
+# (not GITHUB_TOKEN), GitHub fires the `push` event directly—no 10-minute polling is needed.
 name: index
 
 on:
@@ -19,12 +19,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: read
+      contents: write
+      actions: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
           path: dag
+          persist-credentials: false
+
+      - name: Check out records branch (or initialize empty)
+        id: rec_co
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        continue-on-error: true
+        with:
+          ref: records
+          path: records
           persist-credentials: false
 
       - name: Read core pin from meta/config.json
@@ -34,7 +45,7 @@ jobs:
           import json, re
           e = json.load(open("dag/meta/config.json"))["env"]
           repo = re.sub(r"^https://github\.com/|\.git$", "", e["core_url"])
-          print(f"core_repo={repo}\ncore_rev={e['core']}")
+          print(f"env_id={e['id']}\ncore_repo={repo}\ncore_rev={e['core']}")
           PY
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -44,10 +55,50 @@ jobs:
           path: core
           persist-credentials: false
 
+      - name: Append verified gate result for merged PR to records branch
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENV_ID: ${{ steps.env.outputs.env_id }}
+          COMMIT_SHA: ${{ github.sha }}
+          REC_OK: ${{ steps.rec_co.outcome }}
+        run: |
+          mkdir -p records tmp_res
+          pr_json=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT_SHA/pulls" --jq '.[0] // empty' || true)
+          if [ -n "$pr_json" ]; then
+            pr_num=$(printf '%s' "$pr_json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("number",""))')
+            pr_head=$(printf '%s' "$pr_json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("head",{}).get("sha",""))')
+            pr_author=$(printf '%s' "$pr_json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("user",{}).get("login",""))')
+            run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/gate.yml/runs?status=success&per_page=30" \
+              --jq ".workflow_runs[] | select(.pull_requests[]?.number == $pr_num) | .id" | head -n 1 || true)
+            if [ -n "$run_id" ]; then
+              gh run download "$run_id" -R "$GITHUB_REPOSITORY" -n result -D tmp_res || true
+            fi
+            if [ -f tmp_res/result.json ]; then
+              python3 core/python/dag_tools.py records \
+                --result tmp_res/result.json --records records --env "$ENV_ID" \
+                --author "$pr_author" --pr "$pr_num" --commit "$COMMIT_SHA" \
+                --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id"
+              if [ "$REC_OK" != "success" ]; then
+                git -C records init -b records
+                git -C records remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+              else
+                git -C records remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+              fi
+              git -C records config user.name "github-actions[bot]"
+              git -C records config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git -C records add "${ENV_ID}.jsonl"
+              if ! git -C records diff --cached --quiet; then
+                git -C records commit -m "Record verified nodes from PR #$pr_num"
+                git -C records push origin records
+              fi
+            fi
+          fi
+
       - name: Generate board.json
         run: |
-          mkdir -p site
-          python3 core/python/sigaba_board.py --dag dag --no-gh --json > site/board.json
+          mkdir -p site records
+          python3 core/python/sigaba_board.py --dag dag --records records --no-gh --json > site/board.json
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

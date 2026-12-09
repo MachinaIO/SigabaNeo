@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""sigaba statement: deterministic Lean target statement generator (Guarantee 1).
+"""sigaba statement: deterministic Lean target statement generator & binding check (Guarantee 1).
 
-Generates the exact closed `Prop` declaration that Design AI or Cryptanalysis AI
-must prove, eliminating any possibility of weakening or substituting the target
-proposition.
+Generates the exact closed `Prop` declaration matching `SigabaNeo/Trusted/Submission.lean`
+and `SigabaNeo/Trusted/Assumption.lean` (where `Attack` and `HardAt` take a shape `θ : a.Shape`
+and a `Growth` bound `t : SigabaNeo.Growth`), and can emit a kernel-checked definitional
+equality check (`rfl`) binding any contributor-named target Prop to the harness-generated target.
 
 Examples:
     python3 python/sigaba_statement.py submission \
@@ -13,13 +14,18 @@ Examples:
 
     python3 python/sigaba_statement.py attack \
       --import Definitions.Def_MyAssump \
-      --assumption MyAssump.a --param MyAssump.p0 --cost 64 \
-      --name Target_Attack_MyAssump_64
+      --assumption MyAssump.a --shape MyAssump.shape0 --growth "SigabaNeo.Growth.poly 2" \
+      --name Target_Attack_MyAssump_Poly2
 
     python3 python/sigaba_statement.py refute-premise \
       --import Definitions.Def_MyAssump \
-      --assumption MyAssump.a --param MyAssump.p0 --bits 128 \
-      --name Target_Refute_MyAssump_128
+      --assumption MyAssump.a --shape MyAssump.shape0 --growth "SigabaNeo.Growth.exp 1" \
+      --name Target_Refute_MyAssump_Exp1
+
+    python3 python/sigaba_statement.py bind-check \
+      --import Definitions.Def_Target --candidate Target_MyImpl_Spec \
+      --kind submission --primitive MyPrim.P --registry MyPrim.R \
+      --assumptions MyPrim.as --submission MyImpl.u
 """
 
 from __future__ import annotations
@@ -46,9 +52,15 @@ def _check_name(name: str) -> str:
     return name
 
 
+def _check_expr(expr: str, label: str) -> str:
+    s = expr.strip()
+    if not s or "\n" in s or "\r" in s:
+        raise ValueError(f"invalid single-line Lean expression for {label}: {expr!r}")
+    return s
+
+
 def _short_hash(*parts: str) -> str:
-    h = hashlib.sha256("\0".join(parts).encode()).hexdigest()
-    return h[:12]
+    return hashlib.sha256("\0".join(parts).encode()).hexdigest()[:12]
 
 
 def _render_file(imports: list[str], decl_name: str, body: str, header_comment: str) -> str:
@@ -69,6 +81,28 @@ def _render_file(imports: list[str], decl_name: str, body: str, header_comment: 
     return "\n".join(lines)
 
 
+def submission_expr(primitive: str, registry: str, assumptions: str, submission: str) -> str:
+    p = _check_expr(primitive, "primitive")
+    r = _check_expr(registry, "registry")
+    a = _check_expr(assumptions, "assumptions")
+    u = _check_expr(submission, "submission")
+    return f"SigabaNeo.Spec ({p}) ({r}) ({u}) ∧ ({u}).Valid (SigabaNeo.Registry.initial ({a}))"
+
+
+def attack_expr(assumption: str, shape: str, growth: str) -> str:
+    a = _check_expr(assumption, "assumption")
+    th = _check_expr(shape, "shape")
+    g = _check_expr(growth, "growth")
+    return f"({a}).Attack ({th}) (({g}) : SigabaNeo.Growth)"
+
+
+def refute_premise_expr(assumption: str, shape: str, growth: str) -> str:
+    a = _check_expr(assumption, "assumption")
+    th = _check_expr(shape, "shape")
+    g = _check_expr(growth, "growth")
+    return f"¬ ({a}).HardAt ({th}) (({g}) : SigabaNeo.Growth)"
+
+
 def generate_submission(
     imports: list[str],
     primitive: str,
@@ -79,48 +113,59 @@ def generate_submission(
 ) -> tuple[str, str]:
     """Return `(decl_name, lean_source)` for `Spec P R u ∧ u.Valid (Registry.initial as)`."""
     decl = _check_name(name) if name else f"Target_Submission_{_short_hash(primitive, registry, assumptions, submission)}"
-    body = f"SigabaNeo.Spec ({primitive}) ({registry}) ({submission}) ∧ ({submission}).Valid (SigabaNeo.Registry.initial ({assumptions}))"
+    body = submission_expr(primitive, registry, assumptions, submission)
     all_imports = ["SigabaNeo.Trusted.Submission", *imports]
-    src = _render_file(all_imports, decl, body, f"Submission target for {submission}")
-    return decl, src
+    return decl, _render_file(all_imports, decl, body, f"Submission target for {submission}")
 
 
 def generate_attack(
     imports: list[str],
     assumption: str,
-    param: str,
-    cost: int,
+    shape: str,
+    growth: str,
     name: str | None = None,
 ) -> tuple[str, str]:
-    """Return `(decl_name, lean_source)` for `a.Attack p c`."""
-    if cost < 0:
-        raise ValueError("cost must be a non-negative integer")
-    decl = _check_name(name) if name else f"Target_Attack_{_short_hash(assumption, param, str(cost))}"
-    body = f"({assumption}).Attack ({param}) ({cost})"
+    """Return `(decl_name, lean_source)` for `a.Attack θ (t : SigabaNeo.Growth)`."""
+    decl = _check_name(name) if name else f"Target_Attack_{_short_hash(assumption, shape, growth)}"
+    body = attack_expr(assumption, shape, growth)
     all_imports = ["SigabaNeo.Trusted.Assumption", *imports]
-    src = _render_file(all_imports, decl, body, f"Attack target on {assumption} at cost {cost}")
-    return decl, src
+    return decl, _render_file(all_imports, decl, body, f"Attack target on {assumption} ({shape}) at growth {growth}")
 
 
 def generate_refute_premise(
     imports: list[str],
     assumption: str,
-    param: str,
-    bits: int,
+    shape: str,
+    growth: str,
     name: str | None = None,
 ) -> tuple[str, str]:
-    """Return `(decl_name, lean_source)` for `¬ a.HardAt p k`."""
-    if bits < 0:
-        raise ValueError("bits must be a non-negative integer")
-    decl = _check_name(name) if name else f"Target_Refute_{_short_hash(assumption, param, str(bits))}"
-    body = f"¬ ({assumption}).HardAt ({param}) ({bits})"
+    """Return `(decl_name, lean_source)` for `¬ a.HardAt θ (t : SigabaNeo.Growth)`."""
+    decl = _check_name(name) if name else f"Target_Refute_{_short_hash(assumption, shape, growth)}"
+    body = refute_premise_expr(assumption, shape, growth)
     all_imports = ["SigabaNeo.Trusted.Assumption", *imports]
-    src = _render_file(all_imports, decl, body, f"Premise refutation target on {assumption} at {bits} bits")
-    return decl, src
+    return decl, _render_file(all_imports, decl, body, f"Premise refutation target on {assumption} ({shape}) at growth {growth}")
+
+
+def generate_bind_check(imports: list[str], candidate: str, expected_body: str, trusted_mod: str) -> str:
+    """Emit a Lean snippet that type-checks iff `candidate` is definitionally equal to `expected_body`."""
+    cand = _check_name(candidate)
+    uniq_imports: list[str] = []
+    for mod in [trusted_mod, *imports]:
+        _check_mod(mod)
+        if mod not in uniq_imports:
+            uniq_imports.append(mod)
+    lines = [f"import {m}" for m in uniq_imports]
+    lines += [
+        "",
+        "-- Deterministic target binding check: fails to elaborate if candidate != expected.",
+        f"example : ({cand} : Prop) = ({expected_body}) := rfl",
+        "",
+    ]
+    return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Deterministic Lean target statement generator.")
+    ap = argparse.ArgumentParser(description="Deterministic Lean target statement generator & binding check.")
     sub = ap.add_subparsers(dest="kind", required=True)
 
     def add_common(p: argparse.ArgumentParser) -> None:
@@ -135,17 +180,30 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--assumptions", required=True)
     s.add_argument("--submission", required=True)
 
-    a = sub.add_parser("attack", help="Generate `a.Attack p c`")
+    a = sub.add_parser("attack", help="Generate `a.Attack θ (t : SigabaNeo.Growth)`")
     add_common(a)
     a.add_argument("--assumption", required=True)
-    a.add_argument("--param", required=True)
-    a.add_argument("--cost", type=int, required=True)
+    a.add_argument("--shape", required=True, help="Shape term θ : a.Shape")
+    a.add_argument("--growth", required=True, help="Growth term t : SigabaNeo.Growth")
 
-    r = sub.add_parser("refute-premise", help="Generate `¬ a.HardAt p k`")
+    r = sub.add_parser("refute-premise", help="Generate `¬ a.HardAt θ (t : SigabaNeo.Growth)`")
     add_common(r)
     r.add_argument("--assumption", required=True)
-    r.add_argument("--param", required=True)
-    r.add_argument("--bits", type=int, required=True)
+    r.add_argument("--shape", required=True, help="Shape term θ : a.Shape")
+    r.add_argument("--growth", required=True, help="Growth term t : SigabaNeo.Growth")
+
+    b = sub.add_parser("bind-check", help="Emit a Lean `rfl` check binding a candidate Prop to the expected target")
+    b.add_argument("--import", dest="imports", action="append", default=[])
+    b.add_argument("--candidate", required=True, help="Candidate Prop constant name")
+    b.add_argument("--target-kind", choices=["submission", "attack", "refute-premise"], required=True)
+    b.add_argument("--primitive")
+    b.add_argument("--registry")
+    b.add_argument("--assumptions")
+    b.add_argument("--submission")
+    b.add_argument("--assumption")
+    b.add_argument("--shape")
+    b.add_argument("--growth")
+    b.add_argument("--out", type=Path, default=None)
 
     args = ap.parse_args(argv)
     if args.kind == "submission":
@@ -153,9 +211,21 @@ def main(argv: list[str] | None = None) -> int:
             args.imports, args.primitive, args.registry, args.assumptions, args.submission, args.name
         )
     elif args.kind == "attack":
-        decl, src = generate_attack(args.imports, args.assumption, args.param, args.cost, args.name)
+        decl, src = generate_attack(args.imports, args.assumption, args.shape, args.growth, args.name)
+    elif args.kind == "refute-premise":
+        decl, src = generate_refute_premise(args.imports, args.assumption, args.shape, args.growth, args.name)
     else:
-        decl, src = generate_refute_premise(args.imports, args.assumption, args.param, args.bits, args.name)
+        if args.target_kind == "submission":
+            body = submission_expr(args.primitive, args.registry, args.assumptions, args.submission)
+            tmod = "SigabaNeo.Trusted.Submission"
+        elif args.target_kind == "attack":
+            body = attack_expr(args.assumption, args.shape, args.growth)
+            tmod = "SigabaNeo.Trusted.Assumption"
+        else:
+            body = refute_premise_expr(args.assumption, args.shape, args.growth)
+            tmod = "SigabaNeo.Trusted.Assumption"
+        decl = args.candidate
+        src = generate_bind_check(args.imports, args.candidate, body, tmod)
 
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)

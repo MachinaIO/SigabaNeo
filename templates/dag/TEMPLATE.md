@@ -9,7 +9,7 @@ and **zero repository secrets**.
 1. **Declare the admin account**: Edit `meta/config.json` and set `"admin"` to your GitHub username.
 2. **Protect `main`**: In **Settings → Branches → Branch protection rules** (or Rulesets) for `main`:
    - Enable **Require a pull request before merging**
-   - Enable **Require status checks to pass before merging** → select `gate / decide`
+   - Enable **Require status checks to pass before merging** → select `sigaba/gate`
    - Enable **Require branches to be up to date before merging**
    - Keep **Do not allow bypassing the above settings** enabled (so even the admin can only merge CI-verified PRs)
 

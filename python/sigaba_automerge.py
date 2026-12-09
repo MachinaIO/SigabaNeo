@@ -2,11 +2,11 @@
 """sigaba automerge: zero-secret admin local auto-merger for SigabaPark / DAG repos.
 
 Runs under the repository admin's already-authenticated `gh` CLI.
-Merges ONLY open, non-draft PRs whose latest commit passed the required CI check
-(`gate / decide`), and automatically updates behind branches (e.g. stacked PRs)
-so agents never need to wait for `main` merges.
+Merges ONLY open, non-draft PRs whose latest commit passed the exact required CI
+commit status (`sigaba/gate`), and automatically updates behind branches (e.g. stacked
+PRs) so agents never need to wait for `main` merges.
 
-GitHub Branch Protection on `main` (requiring `gate / decide` and up-to-date
+GitHub Branch Protection on `main` (requiring `sigaba/gate` and up-to-date
 branches, with admin bypass disabled) enforces that unverified PRs can never
 be merged even by this script.
 
@@ -68,21 +68,21 @@ def list_open_prs(repo: str) -> list[dict[str, Any]]:
     return json.loads(r.stdout)
 
 
-def check_decide_passed(pr: dict[str, Any], check_name: str = "decide") -> bool:
-    """Return True iff the required CI check succeeded on the PR's head commit."""
+def check_decide_passed(pr: dict[str, Any], check_name: str = "sigaba/gate") -> bool:
+    """Return True iff the exact required CI status/check succeeded on the PR's head commit."""
     rollup = pr.get("statusCheckRollup") or []
     matched = False
     for c in rollup:
-        name = c.get("name") or c.get("context") or ""
-        if check_name in name:
+        name = c.get("context") or c.get("name") or ""
+        if name == check_name:
             matched = True
-            concl = (c.get("conclusion") or c.get("state") or "").upper()
+            concl = (c.get("state") or c.get("conclusion") or "").upper()
             if concl != "SUCCESS":
                 return False
     return matched
 
 
-def evaluate_pr(pr: dict[str, Any], check_name: str = "decide") -> tuple[str, str]:
+def evaluate_pr(pr: dict[str, Any], check_name: str = "sigaba/gate") -> tuple[str, str]:
     """Decide action for a single PR: ('merge' | 'update' | 'skip', reason)."""
     if pr.get("isDraft"):
         return "skip", "draft"
@@ -100,7 +100,7 @@ def evaluate_pr(pr: dict[str, Any], check_name: str = "decide") -> tuple[str, st
 
 def process_once(
     repo: str,
-    check_name: str = "decide",
+    check_name: str = "sigaba/gate",
     dry_run: bool = False,
 ) -> list[dict[str, Any]]:
     """Evaluate all open PRs and merge/update eligible ones."""
@@ -146,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Zero-secret admin local auto-merger.")
     ap.add_argument("--repo", required=True, help="GitHub OWNER/REPO")
     ap.add_argument("--dag", type=Path, default=None, help="Optional local DAG checkout to verify meta/config.json admin")
-    ap.add_argument("--check", default="decide", help="Required CI check substring (default: decide)")
+    ap.add_argument("--check", default="sigaba/gate", help="Exact required CI status context (default: sigaba/gate)")
     ap.add_argument("--interval", type=int, default=30, help="Poll interval in seconds")
     ap.add_argument("--once", action="store_true", help="Run a single pass and exit")
     ap.add_argument("--dry-run", action="store_true", help="Print actions without mutating GitHub")

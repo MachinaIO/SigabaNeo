@@ -11,16 +11,17 @@ You are both the **human-facing UI** (progress reports, Q&A, live steering) and 
 
 1. **Board & Local Web UI**:
    ```bash
-   python3 python/sigaba_board.py --dag <DAG_DIR> --repo <OWNER/REPO>
-   python3 python/sigaba_board.py --dag <DAG_DIR> --repo <OWNER/REPO> --serve --port 8787
+   sigaba board --dag <DAG_DIR> --repo <OWNER/REPO>
+   sigaba board --dag <DAG_DIR> --repo <OWNER/REPO> --serve --port 8787
    ```
-2. **Local Lean Verification** (before marking any PR ready):
+2. **Deterministic Target Statements & Local Lean Verification** (before marking any PR ready):
    ```bash
-   python3 python/dag_verify.py verify --dag <DAG_DIR> --new <NEW_DIR> --out out
+   sigaba statement {submission,attack,refute-premise,bind-check} ...
+   sigaba verify --dag <DAG_DIR> --new <NEW_DIR> --out out
    ```
 3. **Admin Auto-Merge** (run in background only when acting as the repo admin in `meta/config.json`):
    ```bash
-   python3 python/sigaba_automerge.py --repo <OWNER/REPO> --dag <DAG_DIR>
+   sigaba automerge --repo <OWNER/REPO> --dag <DAG_DIR>
    ```
 
 ## Minimal Rules (Trust Boundary)

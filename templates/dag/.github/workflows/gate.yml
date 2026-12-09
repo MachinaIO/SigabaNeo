@@ -3,19 +3,22 @@
 # Runs from the base branch (`pull_request_target`) and verifies any PR opened by a user
 # with GitHub PR permission on this repository.
 #
-#   precheck  reads added files under `dag/` via GitHub API (no checkout of PR code)
+#   precheck  reads pinned tool/image config ONLY from the protected default branch, then reads
+#             the PR's added files under `dag/` via GitHub API (never checks out PR code)
 #   verify    runs Lean + Lint + Kernel replay inside a networkless read-only Docker sandbox
-#   decide    validates the schema-checked verdict (required status check on `main`)
-#   report    posts the verdict comment with the workflow's own short-lived token
+#   decide    validates the schema-checked verdict and H_eff premise bounds
+#   report    posts the verdict comment AND publishes the exact required Commit Status
+#             `sigaba/gate` on the verified PR head SHA (so Branch Protection works on
+#             `pull_request_target` and `sigaba automerge` matches the exact status context)
 #
 # Auto-merging is NOT done in CI (no GitHub App, no secrets, no Merge Queue).
 # Instead, the repo admin runs `sigaba automerge` locally using their `gh` CLI, and
-# GitHub Branch Protection on `main` requires `gate / decide` to pass before any merge.
+# GitHub Branch Protection on `main` requires `sigaba/gate` to pass before any merge.
 name: gate
 
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
 
 permissions: {}
 
@@ -41,19 +44,35 @@ jobs:
       pr: ${{ github.event.pull_request.number }}
       revision: ${{ github.event.pull_request.head.sha }}
     steps:
-      - name: Check out base branch (never the PR)
+      - name: Check out protected default branch for trusted config
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: trusted_main
+          persist-credentials: false
+
+      - name: Check out PR base commit as untrusted DAG data (never the PR head)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
           persist-credentials: false
 
-      - name: Read environment config from meta/config.json
+      - name: Check out records branch (for verified prop refs)
+        id: records_checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        continue-on-error: true
+        with:
+          ref: records
+          path: records
+          persist-credentials: false
+
+      - name: Read pinned environment config from protected default branch
         id: env
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, re
-          e = json.load(open("base/meta/config.json"))["env"]
+          e = json.load(open("trusted_main/meta/config.json"))["env"]
           repo = re.sub(r"^https://github\.com/|\.git$", "", e["core_url"])
           assert re.fullmatch(r"[\w.-]+/[\w.-]+", repo) and re.fullmatch(r"[\w./-]+", e["core"])
           assert re.fullmatch(r"[\w./:-]+@sha256:[0-9a-f]{64}", e["image"]), "pin image by digest"
@@ -79,9 +98,13 @@ jobs:
 
       - name: Precheck (append-only under dag/, regular blobs, allowed imports)
         id: precheck
+        env:
+          RECORDS_OK: ${{ steps.records_checkout.outcome }}
         run: |
+          RECORDS_ARGS=()
+          [ "$RECORDS_OK" = "success" ] && [ -d records ] && RECORDS_ARGS=(--records records)
           python3 core/python/dag_tools.py precheck --dag base --fetched fetched \
-            --author "${{ github.event.pull_request.user.login }}" \
+            --author "${{ github.event.pull_request.user.login }}" "${RECORDS_ARGS[@]}" \
             --out fetched/precheck.json
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -99,11 +122,19 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Check out base branch
+      - name: Check out PR base commit as untrusted DAG data
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
+          persist-credentials: false
+
+      - name: Check out records branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        continue-on-error: true
+        with:
+          ref: records
+          path: records
           persist-credentials: false
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -117,7 +148,7 @@ jobs:
           ENV_ID: ${{ needs.precheck.outputs.env_id }}
           REVISION: ${{ needs.precheck.outputs.revision }}
         run: |
-          mkdir -p out fetched/files
+          mkdir -p out records fetched/files
           docker pull "$IMAGE"
           set +e
           docker run --rm --network none --read-only --cap-drop ALL \
@@ -125,9 +156,9 @@ jobs:
             --user 0:0 -e SIGABA_LEAN_UID=1000 \
             --memory 14g --cpus 4 --pids-limit 4096 \
             --tmpfs /work:rw,exec,size=10g,mode=1777 --tmpfs /tmp:rw,exec,size=2g,mode=1777 \
-            -v "$PWD/base:/base:ro" -v "$PWD/fetched/files:/new:ro" \
+            -v "$PWD/base:/base:ro" -v "$PWD/fetched/files:/new:ro" -v "$PWD/records:/records:ro" \
             "$IMAGE" verify --dag /base --new /new --out - --env "$ENV_ID" \
-              --revision "$REVISION" --workdir /work/ws > out/result.json 2> out/log.txt
+              --revision "$REVISION" --records /records --workdir /work/ws > out/result.json 2> out/log.txt
           echo $? > out/exit
           tail -c 20000 out/log.txt
 
@@ -154,6 +185,22 @@ jobs:
           path: core
           persist-credentials: false
 
+      - name: Check out PR base commit (for H_eff and verified prop checks)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Check out records branch (for H_eff and verified prop checks)
+        id: records_checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        continue-on-error: true
+        with:
+          ref: records
+          path: records
+          persist-credentials: false
+
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         continue-on-error: true
         with:
@@ -171,11 +218,15 @@ jobs:
           AUTHOR: ${{ needs.precheck.outputs.author }}
           ENV_ID: ${{ needs.precheck.outputs.env_id }}
           REVISION: ${{ needs.precheck.outputs.revision }}
+          RECORDS_OK: ${{ steps.records_checkout.outcome }}
         run: |
           mkdir -p fetched result
           [ -f fetched/precheck.json ] || echo '{"ok": false, "accepted": true, "automerge": false, "problems": ["precheck did not finish"], "added": []}' > fetched/precheck.json
+          RECORDS_ARGS=()
+          [ "$RECORDS_OK" = "success" ] && [ -d records ] && RECORDS_ARGS=(--records records)
           python3 core/python/dag_tools.py decide --precheck fetched/precheck.json \
-            --result result/result.json --exit-code result/exit --env "$ENV_ID" \
+            --result result/result.json --dag base "${RECORDS_ARGS[@]}" \
+            --exit-code result/exit --env "$ENV_ID" \
             --revision "$REVISION" --author "$AUTHOR" --event pull_request_target \
             --out decision.json || true
           python3 - <<'PY'
@@ -205,14 +256,23 @@ jobs:
     timeout-minutes: 10
     permissions:
       pull-requests: write
+      statuses: write
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: decision
           path: .
-      - name: Comment verdict on PR
+      - name: Comment verdict and publish required commit status on PR head
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.precheck.outputs.pr }}
+          REVISION: ${{ needs.precheck.outputs.revision }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body-file comment.md
+          state=$([ "$(cat conclusion.txt)" = "success" ] && echo "success" || echo "failure")
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$REVISION" \
+            -f state="$state" \
+            -f context="sigaba/gate" \
+            -f description="Sigaba Lean gate: $state" \
+            -f target_url="$RUN_URL"

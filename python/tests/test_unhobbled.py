@@ -68,10 +68,32 @@ class TestSigabaBoard(unittest.TestCase):
                 html_doc = r.read().decode()
             self.assertIn("Sigaba Board", html_doc)
 
+            # Extract embedded CSRF token from dashboard HTML.
+            import re
+            m = re.search(r"'X-Sigaba-Token':\s*'([0-9a-f]+)'", html_doc)
+            self.assertIsNotNone(m)
+            csrf = m.group(1)
+
+            # Cross-origin / missing-token POST must be rejected with 403.
+            bad_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/policy",
+                data=b"evil",
+                headers={"Content-Type": "text/plain", "Origin": "https://evil.example"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(bad_req, timeout=2)
+            self.assertEqual(ctx.exception.code, 403)
+
+            # Same-origin POST with valid CSRF token succeeds.
             req = urllib.request.Request(
                 f"http://127.0.0.1:{port}/api/policy",
                 data=b"Focus on CircularRingLWE < 128",
-                headers={"Content-Type": "text/plain"},
+                headers={
+                    "Content-Type": "text/plain",
+                    "Origin": f"http://127.0.0.1:{port}",
+                    "X-Sigaba-Token": csrf,
+                },
                 method="POST",
             )
             with urllib.request.urlopen(req, timeout=2) as r:
@@ -88,9 +110,16 @@ class TestSigabaAutomerge(unittest.TestCase):
             "isDraft": False,
             "baseRefName": "main",
             "mergeStateStatus": "CLEAN",
-            "statusCheckRollup": [{"name": "gate / decide", "conclusion": "SUCCESS"}],
+            "statusCheckRollup": [{"context": "sigaba/gate", "state": "SUCCESS"}],
         }
         self.assertEqual(AM.evaluate_pr(base_pr)[0], "merge")
+
+        # Substring lookalike must NOT match exact `sigaba/gate`.
+        fake_check_pr = {
+            **base_pr,
+            "statusCheckRollup": [{"context": "other/sigaba/gate-fake", "state": "SUCCESS"}],
+        }
+        self.assertEqual(AM.evaluate_pr(fake_check_pr)[0], "skip")
 
         draft_pr = {**base_pr, "isDraft": True}
         self.assertEqual(AM.evaluate_pr(draft_pr)[0], "skip")
@@ -101,7 +130,7 @@ class TestSigabaAutomerge(unittest.TestCase):
         behind_pr = {**base_pr, "mergeStateStatus": "BEHIND"}
         self.assertEqual(AM.evaluate_pr(behind_pr)[0], "update")
 
-        failed_pr = {**base_pr, "statusCheckRollup": [{"name": "gate / decide", "conclusion": "FAILURE"}]}
+        failed_pr = {**base_pr, "statusCheckRollup": [{"context": "sigaba/gate", "state": "FAILURE"}]}
         self.assertEqual(AM.evaluate_pr(failed_pr)[0], "skip")
 
         missing_check_pr = {**base_pr, "statusCheckRollup": []}
@@ -127,13 +156,17 @@ class TestStatementGenerator(unittest.TestCase):
         self.assertIn("SigabaNeo.Spec (P) (R) (u)", s1)
         self.assertIn("(u).Valid (SigabaNeo.Registry.initial (as))", s1)
 
-        da, sa = ST.generate_attack(["Definitions.Def_A"], "A", "p0", 64)
+        da, sa = ST.generate_attack(["Definitions.Def_A"], "A", "shape0", "SigabaNeo.Growth.poly 2")
         self.assertTrue(da.startswith("Target_Attack_"))
-        self.assertIn("(A).Attack (p0) (64)", sa)
+        self.assertIn("(A).Attack (shape0) ((SigabaNeo.Growth.poly 2) : SigabaNeo.Growth)", sa)
 
-        dr, sr = ST.generate_refute_premise(["Definitions.Def_A"], "A", "p0", 128)
+        dr, sr = ST.generate_refute_premise(["Definitions.Def_A"], "A", "shape0", "SigabaNeo.Growth.exp 1")
         self.assertTrue(dr.startswith("Target_Refute_"))
-        self.assertIn("¬ (A).HardAt (p0) (128)", sr)
+        self.assertIn("¬ (A).HardAt (shape0) ((SigabaNeo.Growth.exp 1) : SigabaNeo.Growth)", sr)
+
+        bc = ST.generate_bind_check(["Definitions.Def_T"], da, ST.attack_expr("A", "shape0", "SigabaNeo.Growth.poly 2"), "SigabaNeo.Trusted.Assumption")
+        self.assertIn(f"example : ({da} : Prop) =", bc)
+        self.assertIn(":= rfl", bc)
 
 
 class TestSigabaParkTemplates(unittest.TestCase):

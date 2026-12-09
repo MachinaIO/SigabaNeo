@@ -22,6 +22,7 @@ import html
 import http.server
 import json
 import os
+import secrets
 import subprocess
 import sys
 from pathlib import Path
@@ -167,6 +168,39 @@ def _recent_notes(dag_dir: Path, limit: int = 10) -> list[dict[str, str]]:
     return out
 
 
+def _load_records_from_git(dag_dir: Path) -> dict[str, list[dict[str, Any]]]:
+    """Read `<env>.jsonl` files directly from the `records` or `origin/records` git branch."""
+    for ref in ("records", "origin/records"):
+        r = subprocess.run(
+            ["git", "ls-tree", "-r", "--name-only", ref],
+            cwd=dag_dir,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if r.returncode != 0:
+            continue
+        out: dict[str, list[dict[str, Any]]] = {}
+        for name in r.stdout.splitlines():
+            name = name.strip()
+            if not name.endswith(".jsonl"):
+                continue
+            show = subprocess.run(
+                ["git", "show", f"{ref}:{name}"],
+                cwd=dag_dir,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            if show.returncode != 0:
+                continue
+            env_id = Path(name).stem
+            out[env_id] = [json.loads(line) for line in show.stdout.splitlines() if line.strip()]
+        if out:
+            return out
+    return {}
+
+
 def compute_board(
     dag_dir: Path | None,
     records_dir: Path | None = None,
@@ -180,6 +214,7 @@ def compute_board(
         "generated_at": _utc_now(),
         "repo": repo or "",
         "head": _git_head(dag_dir) if dag_dir and dag_dir.exists() else "none",
+        "summary": {},
         "primitives": [],
         "assumptions": [],
         "open_leaves": [],
@@ -192,14 +227,42 @@ def compute_board(
         return board
 
     d = D.Dag(dag_dir)
-    recs = D.read_records(records_dir) if records_dir and records_dir.exists() else {}
+    recs = (
+        D.read_records(records_dir)
+        if records_dir and records_dir.exists()
+        else _load_records_from_git(dag_dir)
+    )
     env = _load_default_env(dag_dir)
+    if recs and env.get("id") not in recs:
+        latest_id = sorted(recs.keys())[-1]
+        env = {**env, "id": latest_id}
     st = D.status(d, recs, env)
     h_eff = D.effective_strengths(st)
     subs = D.submission_states(st, h_eff)
 
+    counts = {"Proved": 0, "Disproved": 0, "Open": 0}
+    for info in st.props.values():
+        s_val = info.get("status")
+        if s_val in counts:
+            counts[s_val] += 1
+    board["summary"] = {
+        "env": env.get("id", "default"),
+        "records": len(recs.get(env.get("id", ""), [])),
+        "definitions": len(d.by_kind("definition")),
+        "solutions": len(d.by_kind("solution")),
+        **counts,
+    }
+
+    # Include primitive/assumption definitions tagged in Def_*.json even before structured claims exist.
+    tagged_primitives = [
+        n.name for n in d.by_kind("definition") if "primitive" in (n.meta.get("tags") or [])
+    ]
+    tagged_assumptions = [
+        n.name for n in d.by_kind("definition") if "assumption" in (n.meta.get("tags") or [])
+    ]
+
     # Group submissions by primitive_id.
-    by_prim: dict[str, list[dict[str, Any]]] = {}
+    by_prim: dict[str, list[dict[str, Any]]] = {pid: [] for pid in tagged_primitives}
     for s in subs:
         pid = s.get("primitive_id") or "default"
         by_prim.setdefault(pid, []).append(s)
@@ -234,6 +297,7 @@ def compute_board(
                     })
 
     all_keys = sorted(set(h_eff.keys()) | set(live_usage.keys()))
+    seen_assumps = {a_id for a_id, _ in all_keys}
     for a_id, p_id in all_keys:
         eff = h_eff.get((a_id, p_id), {})
         h0 = st.initial_strengths.get((a_id, p_id))
@@ -245,8 +309,22 @@ def compute_board(
             "bounded_by": eff.get("by", []),
             "used_by": live_usage.get((a_id, p_id), []),
         })
+    for a_name in sorted(tagged_assumptions):
+        if a_name not in seen_assumps:
+            board["assumptions"].append({
+                "assumption_id": a_name,
+                "p_id": "default",
+                "initial_bits": None,
+                "effective_bits": None,
+                "bounded_by": [],
+                "used_by": [],
+            })
 
-    board["open_leaves"] = sorted(set(board["open_leaves"]))
+    if not board["open_leaves"] and st.props:
+        all_open = [p for p, info in st.props.items() if info.get("status") == "Open"]
+        board["open_leaves"] = D.open_leaves(st, all_open)[:30]
+    else:
+        board["open_leaves"] = sorted(set(board["open_leaves"]))
     return board
 
 
@@ -553,7 +631,11 @@ let policyDirty = false;
 const pbox = document.getElementById('policy-box');
 pbox.addEventListener('input', () => { policyDirty = true; });
 document.getElementById('save-policy').addEventListener('click', async () => {
-  const r = await fetch('/api/policy', { method: 'POST', headers: {'Content-Type': 'text/plain'}, body: pbox.value });
+  const r = await fetch('/api/policy', {
+    method: 'POST',
+    headers: {'Content-Type': 'text/plain', 'X-Sigaba-Token': '__CSRF_TOKEN__'},
+    body: pbox.value
+  });
   document.getElementById('policy-status').textContent = r.ok ? 'Saved' : 'Save failed';
   policyDirty = false;
 });
@@ -618,6 +700,10 @@ def serve_ui(
     """Serve the local human-facing live Web UI on http://<host>:<port>."""
     state_dir.mkdir(parents=True, exist_ok=True)
     policy_path = state_dir / "policy.md"
+    csrf_token = secrets.token_hex(16)
+    page_html = DASHBOARD_HTML.replace("__CSRF_TOKEN__", csrf_token).encode()
+    allowed_hosts = {f"{host}:{port}", f"127.0.0.1:{port}", f"localhost:{port}"}
+    allowed_origins = {f"http://{h}" for h in allowed_hosts}
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args: Any) -> None:
@@ -631,9 +717,16 @@ def serve_ui(
             self.end_headers()
             self.wfile.write(body)
 
+        def _valid_host(self) -> bool:
+            req_host = (self.headers.get("Host") or "").strip().lower()
+            return req_host in allowed_hosts
+
         def do_GET(self) -> None:
+            if not self._valid_host():
+                self._send(403, "text/plain; charset=utf-8", b"forbidden host")
+                return
             if self.path in ("/", "/index.html"):
-                self._send(200, "text/html; charset=utf-8", DASHBOARD_HTML.encode())
+                self._send(200, "text/html; charset=utf-8", page_html)
             elif self.path == "/api/board.json":
                 data = (
                     demo_board(state_dir)
@@ -648,6 +741,14 @@ def serve_ui(
                 self._send(404, "text/plain; charset=utf-8", b"not found")
 
         def do_POST(self) -> None:
+            if not self._valid_host():
+                self._send(403, "text/plain; charset=utf-8", b"forbidden host")
+                return
+            origin = (self.headers.get("Origin") or "").strip().lower()
+            token = (self.headers.get("X-Sigaba-Token") or "").strip()
+            if (origin and origin not in allowed_origins) or token != csrf_token:
+                self._send(403, "text/plain; charset=utf-8", b"forbidden origin or missing CSRF token")
+                return
             if self.path == "/api/policy":
                 length = int(self.headers.get("Content-Length", "0"))
                 body = self.rfile.read(min(length, 64 * 1024)).decode("utf-8", errors="replace")

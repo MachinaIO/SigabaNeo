@@ -609,11 +609,16 @@ class WorkflowTest(unittest.TestCase):
             self.assertIn(flag, step)
         self.assertEqual(decide["permissions"], {"contents": "read"})
         rep = gate["jobs"]["report"]
-        self.assertEqual(set(rep["permissions"]), {"pull-requests"})
+        self.assertEqual(set(rep["permissions"]), {"pull-requests", "statuses"})
+        self.assertIn("edited", gate[True]["pull_request_target"]["types"])
         self.assertIn("ready_for_review", gate[True]["pull_request_target"]["types"])
         self.assertIn("!github.event.pull_request.draft", gate["jobs"]["precheck"]["if"])
         self.assertIn("needs.precheck.result != 'skipped'", gate["jobs"]["decide"]["if"])
         self.assertIn("needs.precheck.result != 'skipped'", gate["jobs"]["report"]["if"])
+        self.assertIn("sigaba/gate", yaml.dump(rep))
+        env_step = next(s["run"] for s in gate["jobs"]["precheck"]["steps"]
+                        if s.get("id") == "env")
+        self.assertIn("trusted_main/meta/config.json", env_step)
         fetch = next(s for s in gate["jobs"]["precheck"]["steps"]
                      if s.get("name") == "Fetch added files as data")
         self.assertIn("pull_request.head.sha", fetch["env"]["HEAD_SHA"])
