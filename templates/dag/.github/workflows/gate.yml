@@ -6,9 +6,10 @@
 #   precheck  publishes `pending` on the exact commit status (`sigaba/gate` for default-branch
 #             PRs; `sigaba/gate-stacked` for stacked PRs so a stacked pass can never satisfy
 #             main's required status check), reads pinned tool/image config ONLY from the
-#             protected default branch, and reads added files under `dag/` via GitHub API
+#             protected default branch, pins ONE `records` snapshot covering the PR base, and
+#             reads added files under `dag/` via GitHub API
 #   verify    runs Lean + Lint + Kernel replay inside a networkless read-only Docker sandbox
-#   decide    validates the schema-checked verdict and H_eff premise bounds against `records`
+#   decide    validates the schema-checked verdict and H_eff premise bounds against the pinned `records`
 #   report    posts the verdict comment AND publishes the final Commit Status (`sigaba/gate`
 #             for main-targeted PRs, `sigaba/gate-stacked` for stacked PRs) on PR HEAD_SHA
 name: gate
@@ -42,7 +43,7 @@ jobs:
       pr: ${{ github.event.pull_request.number }}
       revision: ${{ github.event.pull_request.head.sha }}
       status_context: ${{ steps.ctx.outputs.context }}
-      has_records: ${{ steps.records_check.outputs.exists }}
+      records_sha: ${{ steps.records_pin.outputs.sha }}
     steps:
       - name: Determine status context and publish pending on PR head
         id: ctx
@@ -69,6 +70,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
           path: trusted_main
           persist-credentials: false
 
@@ -79,15 +81,22 @@ jobs:
           path: base
           persist-credentials: false
 
-      - name: Detect whether records branch exists on remote
+      - name: Detect whether records branch exists on remote (only confirmed 404 allows bootstrap)
         id: records_check
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh api "repos/$GITHUB_REPOSITORY/branches/records" >/dev/null 2>&1; then
+          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/branches/records")
+          if [ "$status" = "200" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
+          elif [ "$status" = "404" ]; then
             echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "unexpected HTTP $status checking records branch" >&2
+            exit 1
           fi
 
       - name: Check out records branch (fails hard if records branch exists)
@@ -97,6 +106,28 @@ jobs:
           ref: records
           path: records
           persist-credentials: false
+
+      - name: Pin records snapshot SHA and verify it covers PR base
+        id: records_pin
+        env:
+          EXISTS: ${{ steps.records_check.outputs.exists }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EXISTS" != "true" ]; then
+            echo "sha=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          sha=$(git -C records rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          if [ "$BASE_REF" = "$DEFAULT_BRANCH" ] && [ -f records/indexed_main.txt ]; then
+            indexed=$(tr -d '[:space:]' < records/indexed_main.txt)
+            if ! git -C trusted_main merge-base --is-ancestor "$BASE_SHA" "$indexed"; then
+              echo "records snapshot ($indexed) has not yet indexed PR base ($BASE_SHA); re-run after index completes" >&2
+              exit 1
+            fi
+          fi
 
       - name: Read pinned environment config from protected default branch
         id: env
@@ -130,10 +161,10 @@ jobs:
       - name: Precheck (append-only under dag/, regular blobs, allowed imports)
         id: precheck
         env:
-          HAS_RECORDS: ${{ steps.records_check.outputs.exists }}
+          RECORDS_SHA: ${{ steps.records_pin.outputs.sha }}
         run: |
           RECORDS_ARGS=()
-          [ "$HAS_RECORDS" = "true" ] && RECORDS_ARGS=(--records records)
+          [ -n "$RECORDS_SHA" ] && RECORDS_ARGS=(--records records)
           python3 core/python/dag_tools.py precheck --dag base --fetched fetched \
             --author "${{ github.event.pull_request.user.login }}" "${RECORDS_ARGS[@]}" \
             --out fetched/precheck.json
@@ -160,11 +191,11 @@ jobs:
           path: base
           persist-credentials: false
 
-      - name: Check out records branch
-        if: needs.precheck.outputs.has_records == 'true'
+      - name: Check out pinned records snapshot
+        if: needs.precheck.outputs.records_sha != ''
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: records
+          ref: ${{ needs.precheck.outputs.records_sha }}
           path: records
           persist-credentials: false
 
@@ -223,11 +254,11 @@ jobs:
           path: base
           persist-credentials: false
 
-      - name: Check out records branch (fails hard if records branch exists)
-        if: needs.precheck.outputs.has_records == 'true'
+      - name: Check out pinned records snapshot (fails hard if records exist)
+        if: needs.precheck.outputs.records_sha != ''
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: records
+          ref: ${{ needs.precheck.outputs.records_sha }}
           path: records
           persist-credentials: false
 
@@ -248,12 +279,12 @@ jobs:
           AUTHOR: ${{ needs.precheck.outputs.author }}
           ENV_ID: ${{ needs.precheck.outputs.env_id }}
           REVISION: ${{ needs.precheck.outputs.revision }}
-          HAS_RECORDS: ${{ needs.precheck.outputs.has_records }}
+          RECORDS_SHA: ${{ needs.precheck.outputs.records_sha }}
         run: |
           mkdir -p fetched result
           [ -f fetched/precheck.json ] || echo '{"ok": false, "accepted": true, "automerge": false, "problems": ["precheck did not finish"], "added": []}' > fetched/precheck.json
           RECORDS_ARGS=()
-          [ "$HAS_RECORDS" = "true" ] && RECORDS_ARGS=(--records records)
+          [ -n "$RECORDS_SHA" ] && RECORDS_ARGS=(--records records)
           python3 core/python/dag_tools.py decide --precheck fetched/precheck.json \
             --result result/result.json --dag base "${RECORDS_ARGS[@]}" \
             --exit-code result/exit --env "$ENV_ID" \

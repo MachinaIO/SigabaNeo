@@ -168,6 +168,35 @@ class TestStatementGenerator(unittest.TestCase):
         self.assertIn(f"example : ({da} : Prop) =", bc)
         self.assertIn(":= rfl", bc)
 
+        # Verify dag_verify.verify_target_binding rejects mismatches and accepts matches.
+        import dag_verify as DV
+        import dag as D
+        with tempfile.TemporaryDirectory() as td:
+            class FakeWS:
+                def __init__(self, rc: int):
+                    self.dir = Path(td)
+                    self.rc = rc
+                def run(self, cmd):
+                    class R:
+                        def __init__(self, c):
+                            self.returncode = c
+                            self.stderr = "type mismatch" if c else ""
+                            self.stdout = ""
+                    return R(self.rc)
+
+            spec = {"kind": "attack", "assumption": "A", "shape": "shape0", "growth": "SigabaNeo.Growth.poly 2"}
+            ok, msg = DV.verify_target_binding(FakeWS(0), ["Definitions.Def_T"], da, spec)
+            self.assertTrue(ok, msg)
+            ok2, msg2 = DV.verify_target_binding(FakeWS(1), ["Definitions.Def_T"], da, spec)
+            self.assertFalse(ok2)
+            self.assertIn("does not match", msg2)
+
+            # Verify Dag.std_release resolves core manifest even without env/std.json or std tag.
+            empty_dag = Path(td) / "empty"
+            (empty_dag / "dag").mkdir(parents=True)
+            rel = D.Dag(empty_dag).std_release(None)
+            self.assertTrue(len(rel) > 0)
+
 
 class TestSigabaParkTemplates(unittest.TestCase):
     def test_templates_valid(self):

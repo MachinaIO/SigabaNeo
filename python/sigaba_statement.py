@@ -146,6 +146,27 @@ def generate_refute_premise(
     return decl, _render_file(all_imports, decl, body, f"Premise refutation target on {assumption} ({shape}) at growth {growth}")
 
 
+def expected_body_from_spec(spec: dict) -> tuple[str, str]:
+    """Return `(expected_lean_body, trusted_module)` from a structured target spec dict."""
+    kind = spec.get("kind")
+    if kind == "submission":
+        return (
+            submission_expr(spec["primitive"], spec["registry"], spec["assumptions"], spec["submission"]),
+            "SigabaNeo.Trusted.Submission",
+        )
+    if kind == "attack":
+        return (
+            attack_expr(spec["assumption"], spec["shape"], spec["growth"]),
+            "SigabaNeo.Trusted.Assumption",
+        )
+    if kind == "refute-premise":
+        return (
+            refute_premise_expr(spec["assumption"], spec["shape"], spec["growth"]),
+            "SigabaNeo.Trusted.Assumption",
+        )
+    raise ValueError(f"unsupported target spec kind: {kind!r}")
+
+
 def generate_bind_check(imports: list[str], candidate: str, expected_body: str, trusted_mod: str) -> str:
     """Emit a Lean snippet that type-checks iff `candidate` is definitionally equal to `expected_body`."""
     cand = _check_name(candidate)

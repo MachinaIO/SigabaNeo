@@ -4,6 +4,7 @@
     "id": "env-3",
     "core_url": "https://github.com/MachinaIO/SigabaNeo",
     "core": "main",
+    "std": "main",
     "image": "ghcr.io/machinaio/sigaba-neo-env@sha256:6aa005ec25025d7a26b8f0ddb39f8c544d4ec8c219162c8b48482c004a71d26a"
   }
 }

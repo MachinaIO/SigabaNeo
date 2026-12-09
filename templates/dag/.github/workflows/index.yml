@@ -1,7 +1,6 @@
-# Reconciles recently merged PRs on `main` against their exact verified `gate` result artifacts,
-# appends them to the `records` branch, and rebuilds `board.json`.
-# Because the repo admin merges passing PRs via local `sigaba automerge` (not GITHUB_TOKEN),
-# GitHub fires the `push` event directly—no 10-minute polling is needed.
+# Reconciles every first-parent merge on `main` since `records/indexed_main.txt` against
+# the exact `sigaba/gate` Commit Status run on the merged PR's head SHA, appends verified
+# records to the `records` branch, updates `indexed_main.txt`, and rebuilds `board.json`.
 name: index
 
 on:
@@ -23,23 +22,31 @@ jobs:
       contents: write
       actions: read
       pull-requests: read
+      statuses: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
-          fetch-depth: 20
+          fetch-depth: 0
           path: dag
           persist-credentials: false
 
-      - name: Detect whether records branch exists on remote
+      - name: Detect whether records branch exists on remote (only confirmed 404 allows bootstrap)
         id: rec_check
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh api "repos/$GITHUB_REPOSITORY/branches/records" >/dev/null 2>&1; then
+          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/branches/records")
+          if [ "$status" = "200" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
+          elif [ "$status" = "404" ]; then
             echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "unexpected HTTP $status checking records branch" >&2
+            exit 1
           fi
 
       - name: Check out records branch (fails hard if branch exists)
@@ -67,7 +74,7 @@ jobs:
           path: core
           persist-credentials: false
 
-      - name: Reconcile unrecorded main commits against exact verified gate results
+      - name: Reconcile first-parent main commits since checkpoint against exact sigaba/gate status
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,88 +90,93 @@ jobs:
             git -C records remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           fi
           python3 - <<'PY'
-          import json, os, shutil, subprocess, sys
+          import json, os, re, shutil, subprocess, sys
           from pathlib import Path
 
           repo = os.environ["GITHUB_REPOSITORY"]
           env_id = os.environ["ENV_ID"]
           server = os.environ["GITHUB_SERVER_URL"]
-          rec_file = Path("records") / f"{env_id}.jsonl"
-          recorded_commits = set()
-          if rec_file.exists():
-              for line in rec_file.read_text().splitlines():
-                  if line.strip():
-                      c = json.loads(line).get("commit")
-                      if c:
-                          recorded_commits.add(c)
+          rec_dir = Path("records")
+          cp_file = rec_dir / "indexed_main.txt"
+          head_sha = subprocess.check_output(["git", "-C", "dag", "rev-parse", "HEAD"], text=True).strip()
 
-          commits = subprocess.check_output(
-              ["git", "-C", "dag", "rev-list", "--reverse", "-n", "10", "HEAD"], text=True
-          ).splitlines()
+          if cp_file.exists() and cp_file.read_text().strip():
+              checkpoint = cp_file.read_text().strip()
+              commits = subprocess.check_output(
+                  ["git", "-C", "dag", "rev-list", "--first-parent", "--reverse", f"{checkpoint}..{head_sha}"],
+                  text=True,
+              ).splitlines()
+          else:
+              # First migration baseline: index only HEAD if it added dag/ files, then record checkpoint.
+              commits = [head_sha]
 
           for sha in commits:
-              if sha in recorded_commits:
-                  continue
               changed = subprocess.check_output(
                   ["git", "-C", "dag", "diff-tree", "--no-commit-id", "--name-only", "-r", sha], text=True
               ).splitlines()
               if not any(p.startswith("dag/") for p in changed):
                   continue
-              pr_raw = subprocess.check_output(
+              prs = json.loads(subprocess.check_output(
                   ["gh", "api", f"repos/{repo}/commits/{sha}/pulls"], text=True
-              )
-              prs = json.loads(pr_raw)
+              ))
               if not prs:
-                  continue
+                  sys.exit(f"commit {sha} modified dag/ without an associated PR")
               pr = prs[0]
               pr_num = pr["number"]
               pr_head = pr["head"]["sha"]
               pr_author = pr["user"]["login"]
 
-              runs_raw = subprocess.check_output(
-                  ["gh", "api", f"repos/{repo}/actions/workflows/gate.yml/runs?status=success&per_page=100"],
-                  text=True,
-              )
-              runs = json.loads(runs_raw).get("workflow_runs", [])
-              matched_run = None
+              # Locate the exact passing `sigaba/gate` (main-context) Commit Status on pr_head.
+              statuses = json.loads(subprocess.check_output(
+                  ["gh", "api", f"repos/{repo}/commits/{pr_head}/statuses?per_page=100"], text=True
+              ))
+              run_id = None
+              for st in statuses:
+                  if st.get("context") == "sigaba/gate" and st.get("state") == "success":
+                      m = re.search(r"/actions/runs/(\d+)", st.get("target_url") or "")
+                      if m:
+                          run_id = m.group(1)
+                          break
+              if not run_id:
+                  sys.exit(f"missing passing main-context `sigaba/gate` status for PR #{pr_num} head {pr_head}")
+
               tmp = Path("tmp_res")
-              for run in runs:
-                  if not any(p.get("number") == pr_num for p in run.get("pull_requests", [])):
-                      continue
-                  if tmp.exists():
-                      shutil.rmtree(tmp)
-                  tmp.mkdir()
-                  dl = subprocess.run(
-                      ["gh", "run", "download", str(run["id"]), "-R", repo, "-n", "result", "-D", str(tmp)],
-                      capture_output=True, text=True,
+              if tmp.exists():
+                  shutil.rmtree(tmp)
+              tmp.mkdir()
+              subprocess.run(
+                  ["gh", "run", "download", run_id, "-R", repo, "-n", "result", "-D", str(tmp)],
+                  check=True,
+              )
+              res_path = tmp / "result.json"
+              if not res_path.exists():
+                  sys.exit(f"gate run {run_id} for PR #{pr_num} had no result.json")
+              res = json.loads(res_path.read_text())
+              if res.get("revision") != pr_head or res.get("env") != env_id:
+                  sys.exit(
+                      f"gate run {run_id} mismatch: expected ({pr_head}, {env_id}), "
+                      f"got ({res.get('revision')}, {res.get('env')})"
                   )
-                  if dl.returncode != 0 or not (tmp / "result.json").exists():
-                      continue
-                  res = json.loads((tmp / "result.json").read_text())
-                  if res.get("revision") == pr_head and res.get("env") == env_id:
-                      matched_run = run["id"]
-                      break
-              if matched_run is None:
-                  sys.exit(f"missing verified gate result artifact for PR #{pr_num} head {pr_head} (commit {sha})")
               subprocess.run([
                   "python3", "core/python/dag_tools.py", "records",
-                  "--result", str(tmp / "result.json"),
+                  "--result", str(res_path),
                   "--records", "records",
                   "--env", env_id,
                   "--author", pr_author,
                   "--pr", str(pr_num),
                   "--commit", sha,
-                  "--run", f"{server}/{repo}/actions/runs/{matched_run}",
+                  "--run", f"{server}/{repo}/actions/runs/{run_id}",
               ], check=True)
+
+          cp_file.write_text(head_sha + "\n")
           PY
-          if [ -f "records/${ENV_ID}.jsonl" ]; then
-            git -C records config user.name "github-actions[bot]"
-            git -C records config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git -C records add "${ENV_ID}.jsonl"
-            if ! git -C records diff --cached --quiet; then
-              git -C records commit -m "Record verified nodes on main"
-              git -C records push origin records
-            fi
+          git -C records config user.name "github-actions[bot]"
+          git -C records config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C records add indexed_main.txt
+          [ -f "records/${ENV_ID}.jsonl" ] && git -C records add "${ENV_ID}.jsonl"
+          if ! git -C records diff --cached --quiet; then
+            git -C records commit -m "Record verified nodes up to ${GITHUB_SHA:0:12}"
+            git -C records push origin records
           fi
 
       - name: Generate board.json

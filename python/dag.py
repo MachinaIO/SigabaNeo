@@ -642,7 +642,7 @@ class Dag:
         rel = self.read_json("env/std.json", {"releases": {}})["releases"]
         if tag and tag in rel:
             return rel[tag]
-        if tag and (CORE / "SigabaNeoStd").is_dir():
+        if (CORE / "SigabaNeoStd").is_dir():
             return std_manifest(CORE)
         return {}
 
