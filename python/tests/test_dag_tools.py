@@ -617,7 +617,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("needs.precheck.result != 'skipped'", gate["jobs"]["report"]["if"])
         self.assertIn("sigaba/gate-stacked", yaml.dump(gate["jobs"]["precheck"]))
         rep_run = next(s["run"] for s in rep["steps"] if "run" in s)
-        self.assertIn('context="$CONTEXT"', rep_run)
+        self.assertIn('context="$context"', rep_run)
         env_step = next(s["run"] for s in gate["jobs"]["precheck"]["steps"]
                         if s.get("id") == "env")
         self.assertIn("trusted_main/meta/config.json", env_step)

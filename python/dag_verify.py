@@ -240,7 +240,7 @@ def verify_target_binding(ws: Workspace, imports: list[str], candidate: str, spe
 
 def verify(base: Path, new: Path | None, env_id: str | None, records_dir: Path | None, work: Path,
            core: Path = D.CORE, timeout: float = 1800, reverify: list[str] | None = None,
-           revision: str | None = None, expected_target: dict | None = None) -> dict:
+           revision: str | None = None, expected_targets: dict[str, dict] | None = None) -> dict:
     """Check the files of `new` (added to `base`), or with `reverify`, those paths of `base` again
     (in another environment or under another std release)."""
     dag = D.Dag(base)
@@ -343,7 +343,7 @@ def verify(base: Path, new: Path | None, env_id: str | None, records_dir: Path |
             continue
         before = ws.outputs()
         res = check_item(it, ws, dag, base, proved, known_ids, added_ids, failed_modules, manifest,
-                         core, expected_target=expected_target)
+                         core, expected_targets=expected_targets)
         after = ws.outputs()
         changed = sorted(p for p, h in before.items() if after.get(p) != h)
         if changed:
@@ -431,7 +431,7 @@ def assign_owners(results: list[dict], known: dict[str, str], scanned: dict[str,
 
 def check_item(it: dict, ws: Workspace, dag: D.Dag, base: Path, proved: set[str],
                known_ids: dict, added_ids: dict, failed: set[str], manifest: dict[str, str],
-               core: Path, expected_target: dict | None = None) -> dict:
+               core: Path, expected_targets: dict[str, dict] | None = None) -> dict:
     kind, path = it["kind"], it["path"]
     res: dict = {"path": path, "kind": kind}
 
@@ -541,8 +541,8 @@ def check_item(it: dict, ws: Workspace, dag: D.Dag, base: Path, proved: set[str]
                     f'{lean_str(module)}')
     if r["status"] != "OK":
         return done(r["status"], r.get("message", ""))
-    if expected_target is not None:
-        ok_bind, bind_msg = verify_target_binding(ws, it["imports"], name, expected_target)
+    if expected_targets and name in expected_targets:
+        ok_bind, bind_msg = verify_target_binding(ws, it["imports"], name, expected_targets[name])
         if not ok_bind:
             return done("WA", bind_msg)
     uses = r.get("uses", [])
@@ -577,8 +577,8 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--records", type=Path, help="a checkout of the records branch")
     v.add_argument("--workdir", type=Path, help="default: a temporary directory")
     v.add_argument("--timeout", type=float, default=1800, help="per Lake call, in seconds")
-    v.add_argument("--expected-target", type=Path, default=None,
-                   help="optional JSON target spec to enforce Lean rfl binding via sigaba_statement")
+    v.add_argument("--expected-targets", type=Path, default=None,
+                   help="optional JSON map {prop_name: target_spec} from trusted main to enforce Lean rfl binding on final claims")
     s = sub.add_parser("semantic")
     s.add_argument("--dag", type=Path, required=True)
     s.add_argument("path", help="dag/Definitions/… or dag/Theorems/…")
@@ -605,10 +605,10 @@ def main(argv: list[str] | None = None) -> int:
     if (a.new is None) == (a.reverify is None):
         ap.error("give exactly one of --new and --reverify")
     again = json.loads(a.reverify.read_text()) if a.reverify else None
-    exp_target = json.loads(a.expected_target.read_text()) if a.expected_target else None
+    exp_targets = json.loads(a.expected_targets.read_text()) if a.expected_targets and a.expected_targets.exists() else None
     out = verify(a.dag.resolve(), a.new.resolve() if a.new else None, a.env, a.records,
                  work.resolve(), timeout=a.timeout, reverify=again, revision=a.revision,
-                 expected_target=exp_target)
+                 expected_targets=exp_targets)
     if a.out == "-":
         sys.stdout.write(json.dumps(out) + "\n")
     else:

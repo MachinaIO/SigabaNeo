@@ -112,7 +112,8 @@ jobs:
 
           for sha in commits:
               changed = subprocess.check_output(
-                  ["git", "-C", "dag", "diff-tree", "--no-commit-id", "--name-only", "-r", sha], text=True
+                  ["git", "-C", "dag", "diff-tree", "--first-parent", "-m", "--no-commit-id", "--name-only", "-r", sha],
+                  text=True,
               ).splitlines()
               if not any(p.startswith("dag/") for p in changed):
                   continue
