@@ -203,7 +203,7 @@ jobs:
           docker run --rm --network none --read-only --cap-drop ALL \
             --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges \
             --user 0:0 -e SIGABA_LEAN_UID=1000 \
-            --memory 14g --cpus 4 --pids-limit 4096 \
+            --memory 14g --cpus "$(nproc)" --pids-limit 4096 \
             --tmpfs /work:rw,exec,size=10g,mode=1777 --tmpfs /tmp:rw,exec,size=2g,mode=1777 \
             -v "$PWD/base:/base:ro" -v "$PWD/fetched/files:/new:ro" -v "$PWD/records:/records:ro" \
             "$IMAGE" verify --dag /base --new /new --out - --env "$ENV_ID" \
