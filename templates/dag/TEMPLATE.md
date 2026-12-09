@@ -12,6 +12,7 @@ and **zero repository secrets**.
    - Enable **Require status checks to pass before merging** → select `sigaba/gate`
    - Enable **Require branches to be up to date before merging**
    - Keep **Do not allow bypassing the above settings** enabled (so even the admin can only merge CI-verified PRs)
+   - Also protect the `records` branch against force pushes and deletions (write-restricted to maintainers and GitHub Actions) so persisted verification history stays authoritative.
 
 ## Daily Operation
 

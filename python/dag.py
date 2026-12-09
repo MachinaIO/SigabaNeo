@@ -640,7 +640,11 @@ class Dag:
 
     def std_release(self, tag: str | None) -> dict[str, str]:
         rel = self.read_json("env/std.json", {"releases": {}})["releases"]
-        return rel.get(tag, {}) if tag else {}
+        if tag and tag in rel:
+            return rel[tag]
+        if tag and (CORE / "SigabaNeoStd").is_dir():
+            return std_manifest(CORE)
+        return {}
 
     def trusted(self) -> dict:
         return self.read_json("meta/trusted.json", {"mode": "allowlist", "accept": [],

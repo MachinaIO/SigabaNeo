@@ -3,17 +3,14 @@
 # Runs from the base branch (`pull_request_target`) and verifies any PR opened by a user
 # with GitHub PR permission on this repository.
 #
-#   precheck  reads pinned tool/image config ONLY from the protected default branch, then reads
-#             the PR's added files under `dag/` via GitHub API (never checks out PR code)
+#   precheck  publishes `pending` on the exact commit status (`sigaba/gate` for default-branch
+#             PRs; `sigaba/gate-stacked` for stacked PRs so a stacked pass can never satisfy
+#             main's required status check), reads pinned tool/image config ONLY from the
+#             protected default branch, and reads added files under `dag/` via GitHub API
 #   verify    runs Lean + Lint + Kernel replay inside a networkless read-only Docker sandbox
-#   decide    validates the schema-checked verdict and H_eff premise bounds
-#   report    posts the verdict comment AND publishes the exact required Commit Status
-#             `sigaba/gate` on the verified PR head SHA (so Branch Protection works on
-#             `pull_request_target` and `sigaba automerge` matches the exact status context)
-#
-# Auto-merging is NOT done in CI (no GitHub App, no secrets, no Merge Queue).
-# Instead, the repo admin runs `sigaba automerge` locally using their `gh` CLI, and
-# GitHub Branch Protection on `main` requires `sigaba/gate` to pass before any merge.
+#   decide    validates the schema-checked verdict and H_eff premise bounds against `records`
+#   report    posts the verdict comment AND publishes the final Commit Status (`sigaba/gate`
+#             for main-targeted PRs, `sigaba/gate-stacked` for stacked PRs) on PR HEAD_SHA
 name: gate
 
 on:
@@ -34,6 +31,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      statuses: write
     outputs:
       ok: ${{ steps.precheck.outputs.ok }}
       env_id: ${{ steps.env.outputs.env_id }}
@@ -43,7 +41,30 @@ jobs:
       author: ${{ github.event.pull_request.user.login }}
       pr: ${{ github.event.pull_request.number }}
       revision: ${{ github.event.pull_request.head.sha }}
+      status_context: ${{ steps.ctx.outputs.context }}
+      has_records: ${{ steps.records_check.outputs.exists }}
     steps:
+      - name: Determine status context and publish pending on PR head
+        id: ctx
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REVISION: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$BASE_REF" = "$DEFAULT_BRANCH" ]; then
+            context="sigaba/gate"
+          else
+            context="sigaba/gate-stacked"
+          fi
+          echo "context=$context" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$REVISION" \
+            -f state="pending" \
+            -f context="$context" \
+            -f description="Sigaba Lean gate running" \
+            -f target_url="$RUN_URL"
+
       - name: Check out protected default branch for trusted config
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -58,10 +79,20 @@ jobs:
           path: base
           persist-credentials: false
 
-      - name: Check out records branch (for verified prop refs)
-        id: records_checkout
+      - name: Detect whether records branch exists on remote
+        id: records_check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/branches/records" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out records branch (fails hard if records branch exists)
+        if: steps.records_check.outputs.exists == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        continue-on-error: true
         with:
           ref: records
           path: records
@@ -99,10 +130,10 @@ jobs:
       - name: Precheck (append-only under dag/, regular blobs, allowed imports)
         id: precheck
         env:
-          RECORDS_OK: ${{ steps.records_checkout.outcome }}
+          HAS_RECORDS: ${{ steps.records_check.outputs.exists }}
         run: |
           RECORDS_ARGS=()
-          [ "$RECORDS_OK" = "success" ] && [ -d records ] && RECORDS_ARGS=(--records records)
+          [ "$HAS_RECORDS" = "true" ] && RECORDS_ARGS=(--records records)
           python3 core/python/dag_tools.py precheck --dag base --fetched fetched \
             --author "${{ github.event.pull_request.user.login }}" "${RECORDS_ARGS[@]}" \
             --out fetched/precheck.json
@@ -130,8 +161,8 @@ jobs:
           persist-credentials: false
 
       - name: Check out records branch
+        if: needs.precheck.outputs.has_records == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        continue-on-error: true
         with:
           ref: records
           path: records
@@ -192,10 +223,9 @@ jobs:
           path: base
           persist-credentials: false
 
-      - name: Check out records branch (for H_eff and verified prop checks)
-        id: records_checkout
+      - name: Check out records branch (fails hard if records branch exists)
+        if: needs.precheck.outputs.has_records == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        continue-on-error: true
         with:
           ref: records
           path: records
@@ -218,12 +248,12 @@ jobs:
           AUTHOR: ${{ needs.precheck.outputs.author }}
           ENV_ID: ${{ needs.precheck.outputs.env_id }}
           REVISION: ${{ needs.precheck.outputs.revision }}
-          RECORDS_OK: ${{ steps.records_checkout.outcome }}
+          HAS_RECORDS: ${{ needs.precheck.outputs.has_records }}
         run: |
           mkdir -p fetched result
           [ -f fetched/precheck.json ] || echo '{"ok": false, "accepted": true, "automerge": false, "problems": ["precheck did not finish"], "added": []}' > fetched/precheck.json
           RECORDS_ARGS=()
-          [ "$RECORDS_OK" = "success" ] && [ -d records ] && RECORDS_ARGS=(--records records)
+          [ "$HAS_RECORDS" = "true" ] && RECORDS_ARGS=(--records records)
           python3 core/python/dag_tools.py decide --precheck fetched/precheck.json \
             --result result/result.json --dag base "${RECORDS_ARGS[@]}" \
             --exit-code result/exit --env "$ENV_ID" \
@@ -262,17 +292,18 @@ jobs:
         with:
           name: decision
           path: .
-      - name: Comment verdict and publish required commit status on PR head
+      - name: Comment verdict and publish exact commit status on PR head
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.precheck.outputs.pr }}
           REVISION: ${{ needs.precheck.outputs.revision }}
+          CONTEXT: ${{ needs.precheck.outputs.status_context }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body-file comment.md
           state=$([ "$(cat conclusion.txt)" = "success" ] && echo "success" || echo "failure")
           gh api "repos/$GITHUB_REPOSITORY/statuses/$REVISION" \
             -f state="$state" \
-            -f context="sigaba/gate" \
-            -f description="Sigaba Lean gate: $state" \
+            -f context="$CONTEXT" \
+            -f description="Sigaba Lean gate ($CONTEXT): $state" \
             -f target_url="$RUN_URL"

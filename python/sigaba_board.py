@@ -97,10 +97,12 @@ def _fetch_open_prs(repo: str | None) -> list[dict[str, Any]]:
     for item in raw:
         checks = item.get("statusCheckRollup") or []
         decide = "pending"
+        is_stacked = (item.get("baseRefName") or "main") != "main"
+        expected_ctx = "sigaba/gate-stacked" if is_stacked else "sigaba/gate"
         for c in checks:
-            name = c.get("name") or c.get("context") or ""
-            if "decide" in name:
-                concl = (c.get("conclusion") or c.get("state") or "").lower()
+            name = c.get("context") or c.get("name") or ""
+            if name == expected_ctx:
+                concl = (c.get("state") or c.get("conclusion") or "").lower()
                 if concl in ("success",):
                     decide = "passing"
                 elif concl in ("failure", "cancelled", "timed_out", "error"):
@@ -233,9 +235,8 @@ def compute_board(
         else _load_records_from_git(dag_dir)
     )
     env = _load_default_env(dag_dir)
-    if recs and env.get("id") not in recs:
-        latest_id = sorted(recs.keys())[-1]
-        env = {**env, "id": latest_id}
+    active_env_id = env.get("id", "default")
+    historical_envs = {k: len(v) for k, v in sorted(recs.items()) if k != active_env_id and v}
     st = D.status(d, recs, env)
     h_eff = D.effective_strengths(st)
     subs = D.submission_states(st, h_eff)
@@ -246,8 +247,9 @@ def compute_board(
         if s_val in counts:
             counts[s_val] += 1
     board["summary"] = {
-        "env": env.get("id", "default"),
-        "records": len(recs.get(env.get("id", ""), [])),
+        "env": active_env_id,
+        "records": len(recs.get(active_env_id, [])),
+        "historical_records": historical_envs,
         "definitions": len(d.by_kind("definition")),
         "solutions": len(d.by_kind("solution")),
         **counts,
