@@ -175,49 +175,15 @@ class PrecheckTest(Tmp):
         files = {**prop_def("A.c", "two = 2", "import Definitions.Def_Two"), **sol("A.b", "x1"),
                  **sol("A.c", "x2", ["A.b"]),
                  "dag/Notes/plan.md": "---\ntitle: plan\nrefs: [prop:A.b, prop:A.c, "
-                                      "definition:Two, solution:A_b/Sub_x1]\n---\ntext\n"}
+                                      "definition:Two, solution:A_b/Sub_x1]\n---\ntext\n",
+                 "dag/Notes/freeform.md": "# Freeform note\nNo front matter required.\n"}
         r = self.run_pre(files)
         self.assertEqual(r["problems"], [])
-        self.assertTrue(r["ok"] and r["automerge"])
-        self.assertFalse(self.run_pre(files, author="bob")["automerge"])
-
-    def test_not_accepted(self):
-        r = self.run_pre(sol("A.b", "x1"), author="mallory")
-        self.assertFalse(r["accepted"])
-        d = T.decide(r, None, "mallory", "pull_request_target")
-        self.assertEqual((d["conclusion"], d["labels"]), ("failure", ["not-accepted"]))
-        self.assertNotIn("close", d)                      # a decision never closes a PR
-
-    def test_collaborators_mode(self):
-        """`collaborators`: those with write access (GitHub's admin, maintain or write) are
-        accepted and merged automatically; those listed in `accept` too; nobody else, and an
-        unknown permission accepts nobody unlisted."""
-        (self.base / "meta/trusted.json").write_text(json.dumps(
-            {"mode": "collaborators", "accept": ["bot[bot]"], "automerge": []}))
-        self.dag = D.Dag(self.base)
-        files = sol("A.b", "x1")
-        content = self.tmp / "fetched"
-        write(content, files)
-        rows = [{"filename": f, "status": "added", "type": "blob", "mode": "100644",
-                 "size": len(x.encode())} for f, x in files.items()]
-        for perm in ("admin", "maintain", "write"):
-            r = T.precheck(self.dag, rows, content, "carol", permission=perm)
-            self.assertTrue(r["accepted"] and r["ok"] and r["automerge"], perm)
-        for perm in ("read", "triage", "none", None):
-            r = T.precheck(self.dag, rows, content, "mallory", permission=perm)
-            self.assertFalse(r["accepted"], perm)
-            self.assertIn("no write access", r["problems"][0])
-        r = T.precheck(self.dag, rows, content, "bot[bot]", permission="none")
-        self.assertTrue(r["accepted"] and r["ok"])
-        self.assertFalse(r["automerge"])
-        self.assertEqual(D.validate({"mode": "collaborators", "accept": [], "automerge": []},
-                                    D.schema("trusted")), [])
-        # The permission matters only in `collaborators` mode.
-        (self.base / "meta/trusted.json").write_text(json.dumps(
-            {"mode": "allowlist", "accept": [], "automerge": []}))
-        self.dag = D.Dag(self.base)
-        self.assertFalse(T.precheck(self.dag, rows, content, "carol", permission="admin")
-                         ["accepted"])
+        self.assertTrue(r["ok"] and r["accepted"])
+        # Any PR author with GitHub PR permission is accepted; auto-merge is admin-local.
+        r2 = self.run_pre(files, author="anyone")
+        self.assertTrue(r2["ok"] and r2["accepted"])
+        self.assertFalse(r2["automerge"])
 
     def test_commented_import(self):
         """A trailing comment on an import line is not an import."""
@@ -246,7 +212,8 @@ class PrecheckTest(Tmp):
                                "no such node"),
             "note refs": ({"dag/Notes/n.md": "---\ntitle: t\nrefs: [prop:Nope]\n---\n"}, None,
                           "does not exist"),
-            "note format": ({"dag/Notes/n.md": "no front matter"}, None, "front matter"),
+            "bad note front matter": ({"dag/Notes/n.md": "---\ntitle: t\nunclosed"}, None,
+                                      "front matter"),
             "bad note name": ({"dag/Notes/Bad_Name.md": "---\ntitle: t\n---\n"}, None, "not a path"),
         }
         for label, (files, status, expect) in cases.items():
@@ -281,14 +248,11 @@ class DecideTest(unittest.TestCase):
 
     def test_decisions(self):
         d = self.decide(self.result("OK"))
-        self.assertEqual((d["conclusion"], d["automerge"], d["labels"]), ("success", True, []))
-        d = self.decide(self.result("OK"), pre={**self.PRE, "automerge": False}, author="bob")
-        self.assertEqual((d["conclusion"], d["automerge"], d["labels"]),
-                         ("success", False, ["needs-maintainer"]))
+        self.assertEqual((d["conclusion"], d["automerge"], d["labels"]), ("success", False, []))
         d = self.decide(self.result("CE"))
-        self.assertEqual((d["conclusion"], d["automerge"]), ("failure", False))
+        self.assertEqual((d["conclusion"], d["automerge"], d["labels"]), ("failure", False, ["rejected"]))
         self.assertIn("`CE`", d["comment"])
-        d = self.decide(None, pre={**self.PRE, "ok": False, "problems": ["bad"]}, event="merge_group")
+        d = self.decide(None, pre={**self.PRE, "ok": False, "problems": ["bad"]})
         self.assertEqual(d["conclusion"], "failure")
 
     def test_unusable_results(self):
@@ -490,21 +454,16 @@ class InitTest(Tmp):
         T.init(d, "https://github.com/MachinaIO/Sigaba-Neo", "v1",
                "ghcr.io/machinaio/sigaba-neo-env@sha256:" + "1" * 64, "maintainers", "e1",
                repo="maintainers/dag")
-        self.assertTrue(os.access(d / ".githooks/pre-push", os.X_OK))
-        self.assertIn("github.repository == 'maintainers/dag'",
-                      (d / ".github/workflows/index.yml").read_text())
-        for f in (".github/workflows/gate.yml", ".github/CODEOWNERS", "SKILL.md", "README.md",
-                  "TEMPLATE.md", "tools/dag_guard.py", ".claude/settings.json", ".codex/hooks.json",
-                  "lakefile.toml", "lean-toolchain", "env/environments.json", "env/std.json",
-                  "meta/trusted.json", "dag/Notes/.gitkeep"):
+        for f in (".github/workflows/gate.yml", ".github/workflows/index.yml",
+                  ".github/CODEOWNERS", "SKILL.md", "README.md", "TEMPLATE.md",
+                  "lakefile.toml", "lean-toolchain", "meta/config.json",
+                  "meta/promotions.json", "dag/Notes/.gitkeep"):
             self.assertTrue((d / f).exists(), f)
         for f in d.rglob("*"):
             if f.is_file():
                 self.assertNotRegex(f.read_text(), r"\{\{[A-Z_]+\}\}", f)
-        for name, f in (("environments", "env/environments.json"), ("std", "env/std.json"),
-                        ("trusted", "meta/trusted.json"), ("assumptions", "meta/assumptions.json"),
-                        ("promotions", "meta/promotions.json")):
-            self.assertEqual(D.validate(json.loads((d / f).read_text()), D.schema(name)), [], f)
+        cfg = json.loads((d / "meta/config.json").read_text())
+        self.assertEqual(cfg["admin"], "maintainers")
         self.assertIn('rev = "v1"', (d / "lakefile.toml").read_text())
         env = D.Dag(d).environment()
         self.assertEqual(env["id"], "e1")
@@ -614,14 +573,15 @@ class FetchTest(Tmp):
 
 class WorkflowTest(unittest.TestCase):
     def test_workflows(self):
-        """No workflow has default permissions, and no checkout keeps its credentials."""
+        """No workflow has default permissions, no checkout keeps its credentials, and the
+        unhobbled gate runs Lean inside the networkless read-only Docker sandbox with no GitHub App."""
         try:
             import yaml
         except ImportError:
             self.skipTest("PyYAML is not installed")
         files = sorted((D.CORE / "templates/dag/.github/workflows").glob("*.yml")) + \
             sorted((D.CORE / ".github/workflows").glob("*.yml"))
-        self.assertGreaterEqual(len(files), 7)
+        self.assertGreaterEqual(len(files), 4)
         for f in files:
             d = yaml.safe_load(f.read_text())
             self.assertIn("permissions", d, f)
@@ -629,80 +589,39 @@ class WorkflowTest(unittest.TestCase):
                 for step in job.get("steps", []):
                     if str(step.get("uses", "")).startswith("actions/checkout"):
                         self.assertIs(step["with"].get("persist-credentials"), False, (f, name))
-        for name in ("records.yml", "reverify.yml"):
-            w = yaml.safe_load((D.CORE / "templates/dag/.github/workflows" / name).read_text())
-            groups = [w.get("concurrency", {}).get("group")] + \
-                [j.get("concurrency", {}).get("group") for j in w["jobs"].values()]
-            self.assertIn("records-branch", groups, name)
-            conc = [w.get("concurrency")] + [j.get("concurrency") for j in w["jobs"].values()]
-            self.assertTrue(any(c and c.get("group") == "records-branch" and c.get("queue") == "max"
-                                for c in conc), name)
-            self.assertIn("for attempt in", yaml.dump(w), name)
-        rv = yaml.safe_load((D.CORE / "templates/dag/.github/workflows/reverify.yml").read_text())
-        records_steps = yaml.dump(rv["jobs"]["records"]["steps"])
-        self.assertNotIn("|| true", records_steps)          # no lost result goes unnoticed
-        self.assertIn("Every planned environment has its result", records_steps)
-        download = next(s for s in rv["jobs"]["records"]["steps"]
-                        if str(s.get("uses", "")).startswith("actions/download-artifact"))
-        self.assertNotIn("continue-on-error", download)
         gate = yaml.safe_load((D.CORE / "templates/dag/.github/workflows/gate.yml").read_text())
         self.assertEqual(gate["permissions"], {})
         self.assertIn("pull_request_target", gate[True])            # `on:` parses as True
+        self.assertNotIn("merge", gate["jobs"])
+        self.assertNotIn("unqueue", gate["jobs"])
+        self.assertNotIn("GATE_APP", yaml.dump(gate))
         verify = gate["jobs"]["verify"]
         self.assertEqual(verify["permissions"], {"contents": "read"})
-        run = next(s["run"] for s in verify["steps"] if s.get("name") == "Verify in the sandbox")
+        run = next(s["run"] for s in verify["steps"]
+                   if s.get("name") == "Verify in networkless read-only Docker sandbox")
         for flag in ("--network none", "--read-only", "--cap-drop ALL", "--cap-add SETUID",
                      "SIGABA_LEAN_UID=1000", "--out -", "echo $? > out/exit"):
             self.assertIn(flag, run)
-        self.assertNotIn("-v \"$PWD/out", run)             # nothing the container can write
+        self.assertNotIn('-v "$PWD/out', run)               # nothing the container can write
         decide = gate["jobs"]["decide"]
-        step = next(s["run"] for s in decide["steps"] if s.get("name") == "Decide")
+        step = next(s["run"] for s in decide["steps"] if s.get("name") == "Decide verdict")
         for flag in ("--exit-code result/exit", '--env "$ENV_ID"', '--revision "$REVISION"'):
             self.assertIn(flag, step)
         self.assertEqual(decide["permissions"], {"contents": "read"})
         rep = gate["jobs"]["report"]
-        self.assertIn("pull_request_target", rep["if"])
-        self.assertEqual(set(rep["permissions"]), {"pull-requests", "issues"})
-        self.assertNotIn("GATE_APP", yaml.dump(rep))
-        self.assertNotIn("environment", rep)
-        report = next(s["run"] for s in rep["steps"] if s.get("name") == "Report on the pull request")
-        # Only the merge job (passing pull requests of automerge authors) and the unqueue job (a
-        # ready pull request turned back into a draft) hold the App's key; they run no step but
-        # the token's and the merge-queue calls.
-        merge = gate["jobs"]["merge"]
-        self.assertEqual(merge["environment"], "gate")
-        self.assertEqual(merge["permissions"], {})
-        self.assertIn("pull_request_target", merge["if"])
-        self.assertIn("needs.decide.outputs.automerge == '1'", merge["if"])
-        self.assertEqual([j for j, job in gate["jobs"].items() if "GATE_APP" in yaml.dump(job)],
-                         ["merge", "unqueue"])
-        unq = gate["jobs"]["unqueue"]
-        self.assertEqual((unq["environment"], unq["permissions"]), ("gate", {}))
-        self.assertIn("converted_to_draft", unq["if"])
-        self.assertFalse(any("checkout" in str(s.get("uses", "")) for s in unq["steps"]))
-        # Drafts are not checked (docs/RESEARCH_PROTOCOL.md, D1): every job is skipped for them.
+        self.assertEqual(set(rep["permissions"]), {"pull-requests"})
         self.assertIn("ready_for_review", gate[True]["pull_request_target"]["types"])
         self.assertIn("!github.event.pull_request.draft", gate["jobs"]["precheck"]["if"])
         self.assertIn("needs.precheck.result != 'skipped'", gate["jobs"]["decide"]["if"])
         self.assertIn("needs.precheck.result != 'skipped'", gate["jobs"]["report"]["if"])
-        self.assertFalse(any("checkout" in str(s.get("uses", "")) for s in merge["steps"]))
-        merge_run = next(s["run"] for s in merge["steps"] if "run" in s)
-        self.assertIn('--match-head-commit "$REVISION"', merge_run)
-        self.assertNotIn("gh pr merge", report)
-        self.assertIn("gh label create", report)
-        self.assertNotIn("|| true", report)                 # labelling never fails silently
-        readme = (D.CORE / "docs/GITHUB_PLATFORM.md").read_text()
-        for label in ("not-accepted", "rejected", "needs-maintainer"):
-            self.assertIn(label, readme)
         fetch = next(s for s in gate["jobs"]["precheck"]["steps"]
-                     if s.get("name") == "Fetch the added files (as data)")
+                     if s.get("name") == "Fetch added files as data")
         self.assertIn("pull_request.head.sha", fetch["env"]["HEAD_SHA"])
 
 
 class GateScriptTest(Tmp):
     def test_decide_and_conclusion_steps(self):
-        """The gate's shell steps read the decision under `bash -e`: a success concludes with
-        success, and every label is read."""
+        """The gate's shell steps read the decision under `bash -e`."""
         try:
             import yaml
         except ImportError:
@@ -710,128 +629,21 @@ class GateScriptTest(Tmp):
         import subprocess
         gate = yaml.safe_load((D.CORE / "templates/dag/.github/workflows/gate.yml").read_text())
         steps = {s.get("name"): s["run"] for s in gate["jobs"]["decide"]["steps"] if "run" in s}
-        decide = steps["Decide"]
+        decide = steps["Decide verdict"]
         script = decide[decide.index("python3 - <<'PY'"):]
-        for conclusion, labels in (("success", []), ("failure", ["rejected", "needs-maintainer"])):
+        for conclusion in ("success", "failure"):
             with self.subTest(conclusion):
                 (self.tmp / "decision.json").write_text(json.dumps(
-                    {"conclusion": conclusion, "automerge": conclusion == "success",
-                     "labels": labels, "comment": "c"}))
+                    {"conclusion": conclusion, "automerge": False,
+                     "labels": [] if conclusion == "success" else ["rejected"], "comment": "c"}))
                 subprocess.run(["bash", "-e", "-c", script], cwd=self.tmp, check=True)
-                read = subprocess.run(["bash", "-e", "-c",
-                                       'n=0; while read -r l; do n=$((n+1)); done < labels.txt; '
-                                       'echo $n; read -r c a < flags.txt; echo "$c $a"'],
-                                      cwd=self.tmp, text=True, capture_output=True, check=True)
-                self.assertEqual(read.stdout.split("\n")[:2],
-                                 [str(len(labels)), f"{conclusion} {int(conclusion == 'success')}"])
-                r = subprocess.run(["bash", "-e", "-c", steps["Conclusion"]], cwd=self.tmp)
+                r = subprocess.run(["bash", "-e", "-c", steps["Enforce required status check"]],
+                                   cwd=self.tmp)
                 self.assertEqual(r.returncode == 0, conclusion == "success")
-
-    def test_labels_follow_the_latest_decision(self):
-        """The Report step on one pull request: a failing commit, then a passing one by an author
-        not on the automerge list, then a passing one that merges. The gate's labels follow each
-        decision; another label stays; the merge names the verified commit."""
-        try:
-            import yaml
-        except ImportError:
-            self.skipTest("PyYAML is not installed")
-        import os
-        import subprocess
-        self.assertEqual(T.label_changes(["bug", "rejected"], ["needs-maintainer"]),
-                         [("add", "needs-maintainer"), ("remove", "rejected")])
-        gate = yaml.safe_load((D.CORE / "templates/dag/.github/workflows/gate.yml").read_text())
-        steps = {s.get("name"): s["run"] for job in ("decide", "report")
-                 for s in gate["jobs"][job]["steps"] if "run" in s}
-        decide = steps["Decide"]
-        prepare = decide[decide.index("python3 - <<'PY'"):]
-        work = self.tmp / "job"
-        (work / "bin").mkdir(parents=True)
-        (work / "core").symlink_to(D.CORE)
-        state = work / "labels.json"
-        state.write_text('["bug"]')
-        log = work / "gh.log"
-        fake = work / "bin" / "gh"
-        fake.write_text(f"""#!/usr/bin/env python3
-import json, sys
-a = sys.argv[1:]
-open({str(log)!r}, "a").write(" ".join(a) + "\\n")
-labels = json.load(open({str(state)!r}))
-if a[:2] == ["pr", "view"] and "isDraft,headRefOid" in a:
-    print(open({str(work / 'pr-state')!r}).read().strip())
-elif a[:2] == ["pr", "view"]:
-    print(json.dumps(labels))
-elif a[:2] == ["pr", "edit"]:
-    i = a.index("--add-label") if "--add-label" in a else a.index("--remove-label")
-    l = a[i + 1]
-    labels = labels + [l] if a[i] == "--add-label" else [x for x in labels if x != l]
-    json.dump(labels, open({str(state)!r}, "w"))
-""")
-        fake.chmod(0o755)
-        env = {**os.environ, "PATH": f"{work / 'bin'}:{os.environ['PATH']}", "PR": "7",
-               "REVISION": "e" * 40, "GITHUB_REPOSITORY": "o/r", "GH_TOKEN": "t"}
-        for conclusion, labels, automerge, expect in (
-                ("failure", ["rejected"], False, ["bug", "rejected"]),
-                ("success", ["needs-maintainer"], False, ["bug", "needs-maintainer"]),
-                ("success", [], True, ["bug"])):
-            (work / "decision.json").write_text(json.dumps(
-                {"conclusion": conclusion, "automerge": automerge, "labels": labels,
-                 "comment": "c"}))
-            subprocess.run(["bash", "-e", "-c", prepare], cwd=work, check=True)
-            subprocess.run(["bash", "-e", "-c", steps["Report on the pull request"]], cwd=work,
-                           env=env, check=True)
-            self.assertEqual(json.loads(state.read_text()), expect, conclusion)
-        self.assertNotIn("pr merge", log.read_text())        # the merge job's, not report's
-        merge = next(s["run"] for s in gate["jobs"]["merge"]["steps"] if "run" in s)
-        # a pull request that became a draft again, or moved on, is not merged
-        for st in (f"true {'e' * 40}", f"false {'f' * 40}"):
-            (work / "pr-state").write_text(st)
-            subprocess.run(["bash", "-e", "-c", merge], cwd=work, env=env, check=True)
-            self.assertNotIn("pr merge", log.read_text())
-        (work / "pr-state").write_text(f"false {'e' * 40}")
-        subprocess.run(["bash", "-e", "-c", merge], cwd=work, env=env, check=True)
-        self.assertIn(f"--match-head-commit {'e' * 40}", log.read_text())
-        self.assertEqual(log.read_text().count("pr merge"), 1)
-
-    def test_reverify_requires_every_result(self):
-        """reverify's records job: an environment with planned work must have a well-formed
-        result, and every environment must report."""
-        try:
-            import yaml
-        except ImportError:
-            self.skipTest("PyYAML is not installed")
-        import os
-        import subprocess
-        rv = yaml.safe_load((D.CORE / "templates/dag/.github/workflows/reverify.yml").read_text())
-        script = next(s["run"] for s in rv["jobs"]["records"]["steps"]
-                      if s.get("name") == "Every planned environment has its result")
-        work = self.tmp / "rv"
-        (work / "results").mkdir(parents=True)
-        (work / "core").symlink_to(D.CORE)
-        good = {"ok": True, "env": "e1", "items": [
-            {"path": "dag/Definitions/Def_A.lean", "kind": "definition", "status": "OK"}]}
-
-        def report(env: str, planned: str, result: str | None) -> None:
-            d = work / "results" / f"result-{env}"
-            d.mkdir(exist_ok=True)
-            (d / "planned").write_text(planned + "\n")
-            if result is not None:
-                (d / "result.json").write_text(result)
-
-        def run(envs: list[str]) -> int:
-            env = {**os.environ, "ENVS": json.dumps([{"id": e} for e in envs])}
-            return subprocess.run(["bash", "-e", "-c", script], cwd=work, env=env,
-                                  capture_output=True).returncode
-
-        report("e1", "1", json.dumps(good))
-        report("e2", "0", None)
-        self.assertEqual(run(["e1", "e2"]), 0)
-        report("e3", "1", "")                                # the container failed
-        self.assertNotEqual(run(["e1", "e3"]), 0)
-        self.assertNotEqual(run(["e1", "e4"]), 0)            # no report at all
 
     def test_decide_without_artifacts(self):
         """When an earlier job left no artifact at all, the Decide step still writes a failing
-        decision with a comment (and the Conclusion step fails)."""
+        decision with a comment (and the status check step fails)."""
         try:
             import yaml
         except ImportError:
@@ -843,12 +655,11 @@ elif a[:2] == ["pr", "edit"]:
         work = self.tmp / "job"
         work.mkdir()
         (work / "core").symlink_to(D.CORE)
-        env = {**os.environ, "AUTHOR": "alice", "EVENT": "pull_request_target", "ENV_ID": "e1",
-               "REVISION": ""}
-        subprocess.run(["bash", "-e", "-c", steps["Decide"]], cwd=work, env=env, check=True,
-                       capture_output=True)
+        env = {**os.environ, "AUTHOR": "alice", "ENV_ID": "e1", "REVISION": ""}
+        subprocess.run(["bash", "-e", "-c", steps["Decide verdict"]], cwd=work, env=env,
+                       check=True, capture_output=True)
         self.assertIn("did not finish", (work / "comment.md").read_text())
-        r = subprocess.run(["bash", "-e", "-c", steps["Conclusion"]], cwd=work)
+        r = subprocess.run(["bash", "-e", "-c", steps["Enforce required status check"]], cwd=work)
         self.assertNotEqual(r.returncode, 0)
 
 

@@ -1,25 +1,18 @@
-# Publishes the index (statuses per environment, open leaves, needs port, notes, std candidates)
-# to GitHub Pages. It parses files and records only, and runs no Lean.
+# Rebuilds board.json and static index on every push to main.
+# Because the repo admin merges passing PRs via local `sigaba automerge` (not GITHUB_TOKEN),
+# GitHub fires the `push` event directly—no 10-minute polling workflow is needed.
 name: index
 
 on:
   push:
     branches: [main]
-  # `records` starts this workflow itself (with a dispatch) when it has recorded something.
-  workflow_run:
-    workflows: [reverify]
-    types: [completed]
   workflow_dispatch:
 
 permissions: {}
 
-# One run at a time, and every waiting run is kept (`queue: max`): a run that is cancelled or
-# replaced marks its commit as failed. Each run publishes the latest `main` and `records`, so later
-# runs only repeat the work.
 concurrency:
   group: index
   cancel-in-progress: false
-  queue: max
 
 jobs:
   build:
@@ -33,56 +26,31 @@ jobs:
           ref: main
           path: dag
           persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        continue-on-error: true
-        with:
-          ref: records
-          path: records
-          persist-credentials: false
-      - name: Read the default environment
+
+      - name: Read core pin from meta/config.json
         id: env
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, re
-          e = next(e for e in json.load(open("dag/env/environments.json"))["environments"]
-                   if e["state"] == "default")
-          print(f"core_repo={re.sub(r'^https://github.com/|[.]git$', '', e['core_url'])}\ncore_rev={e['core']}")
+          e = json.load(open("dag/meta/config.json"))["env"]
+          repo = re.sub(r"^https://github\.com/|\.git$", "", e["core_url"])
+          print(f"core_repo={repo}\ncore_rev={e['core']}")
           PY
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: ${{ steps.env.outputs.core_repo }}
           ref: ${{ steps.env.outputs.core_rev }}
           path: core
           persist-credentials: false
-      - run: |
-          mkdir -p records
-          python3 core/python/dag_tools.py index --dag dag --records records --core core --out site
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
-        if: github.repository == '{{REPO}}' || vars.SIGABA_PUBLISH_PAGES == 'true'
-        with:
-          path: site
-      # A private copy keeps its index private: a workflow artifact, readable by those who can
-      # read the repository (download: gh run download -n index -D site).
+
+      - name: Generate board.json
+        run: |
+          mkdir -p site
+          python3 core/python/sigaba_board.py --dag dag --no-gh --json > site/board.json
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: github.repository != '{{REPO}}' && vars.SIGABA_PUBLISH_PAGES != 'true'
         with:
-          name: index
+          name: board
           path: site
           retention-days: 30
-
-  # GitHub Pages sites are public even for private repositories (except private Pages on
-  # Enterprise Cloud), so copies made from the template publish only when the variable
-  # SIGABA_PUBLISH_PAGES is 'true' (TEMPLATE.md).
-  deploy:
-    needs: build
-    if: github.repository == '{{REPO}}' || vars.SIGABA_PUBLISH_PAGES == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - id: deploy
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

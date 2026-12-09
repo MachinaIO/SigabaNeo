@@ -1,0 +1,9 @@
+{
+  "admin": "YOUR_GITHUB_USERNAME",
+  "env": {
+    "id": "env-1",
+    "core_url": "https://github.com/MachinaIO/SigabaNeo",
+    "core": "v0.1.0",
+    "image": "ghcr.io/machinaio/sigaba-neo-env@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}
