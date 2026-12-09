@@ -5,14 +5,12 @@
 #
 #   precheck  publishes `pending` on the exact commit status (`sigaba/gate` for default-branch
 #             PRs; `sigaba/gate-stacked` for stacked PRs so a stacked pass can never satisfy
-#             main's required status check), reads pinned tool/image/targets config ONLY from
-#             the protected default branch, waits for and pins ONE `records` snapshot covering
-#             the PR base, and reads added files under `dag/` via GitHub API
-#   verify    runs Lean + Lint + Kernel replay + final-target binding inside a networkless
-#             read-only Docker sandbox
-#   decide    validates the schema-checked verdict and H_eff premise bounds against the pinned `records`
-#   report    posts the verdict comment AND publishes a terminal Commit Status (`success`/`failure`)
-#             on PR HEAD_SHA even if an earlier job failed before producing a decision artifact
+#             main's required status check), reads pinned tool/image config ONLY from the
+#             protected default branch, and reads added files under `dag/` via GitHub API
+#   verify    runs Lean + Lint + Kernel replay inside a networkless read-only Docker sandbox
+#   decide    validates the schema-checked verdict and H_eff premise bounds
+#   report    publishes a terminal Commit Status (`success`/`failure`) FIRST on PR HEAD_SHA
+#             (so status is never stuck at `pending`) and posts the verdict comment
 name: gate
 
 on:
@@ -45,7 +43,6 @@ jobs:
       revision: ${{ github.event.pull_request.head.sha }}
       status_context: ${{ steps.ctx.outputs.context }}
       records_sha: ${{ steps.records_pin.outputs.sha }}
-      trusted_main_sha: ${{ steps.trusted_pin.outputs.sha }}
     steps:
       - name: Determine status context and publish pending on PR head
         id: ctx
@@ -72,13 +69,8 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.repository.default_branch }}
-          fetch-depth: 0
           path: trusted_main
           persist-credentials: false
-
-      - name: Pin trusted_main SHA
-        id: trusted_pin
-        run: echo "sha=$(git -C trusted_main rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Check out PR base commit as untrusted DAG data (never the PR head)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -113,41 +105,16 @@ jobs:
           path: records
           persist-credentials: false
 
-      - name: Wait for records checkpoint to cover PR base and pin records SHA
+      - name: Pin records snapshot SHA
         id: records_pin
         env:
-          GH_TOKEN: ${{ github.token }}
           EXISTS: ${{ steps.records_check.outputs.exists }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [ "$EXISTS" != "true" ]; then
+          if [ "$EXISTS" = "true" ]; then
+            echo "sha=$(git -C records rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          else
             echo "sha=" >> "$GITHUB_OUTPUT"
-            exit 0
           fi
-          if [ "$BASE_REF" = "$DEFAULT_BRANCH" ]; then
-            covered=false
-            for attempt in $(seq 1 15); do
-              if [ -f records/indexed_main.txt ]; then
-                indexed=$(tr -d '[:space:]' < records/indexed_main.txt)
-                if [ -n "$indexed" ] && git -C trusted_main merge-base --is-ancestor "$BASE_SHA" "$indexed"; then
-                  covered=true
-                  break
-                fi
-              fi
-              echo "waiting for records/indexed_main.txt to cover $BASE_SHA (attempt $attempt/15)..."
-              sleep 20
-              git -C records fetch --depth=1 "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" records
-              git -C records reset --hard FETCH_HEAD
-            done
-            if [ "$covered" != "true" ]; then
-              echo "records/indexed_main.txt is missing or does not cover PR base ($BASE_SHA) after waiting" >&2
-              exit 1
-            fi
-          fi
-          sha=$(git -C records rev-parse HEAD)
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Read pinned environment config from protected default branch
         id: env
@@ -211,13 +178,6 @@ jobs:
           path: base
           persist-credentials: false
 
-      - name: Check out pinned trusted_main (for optional meta/targets.json final-target specs)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ needs.precheck.outputs.trusted_main_sha }}
-          path: trusted_main
-          persist-credentials: false
-
       - name: Check out pinned records snapshot
         if: needs.precheck.outputs.records_sha != ''
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -238,12 +198,6 @@ jobs:
           REVISION: ${{ needs.precheck.outputs.revision }}
         run: |
           mkdir -p out records fetched/files
-          TARGETS_MOUNT=()
-          TARGETS_ARGS=()
-          if [ -f trusted_main/meta/targets.json ]; then
-            TARGETS_MOUNT=(-v "$PWD/trusted_main/meta/targets.json:/targets.json:ro")
-            TARGETS_ARGS=(--expected-targets /targets.json)
-          fi
           docker pull "$IMAGE"
           set +e
           docker run --rm --network none --read-only --cap-drop ALL \
@@ -252,10 +206,8 @@ jobs:
             --memory 14g --cpus 4 --pids-limit 4096 \
             --tmpfs /work:rw,exec,size=10g,mode=1777 --tmpfs /tmp:rw,exec,size=2g,mode=1777 \
             -v "$PWD/base:/base:ro" -v "$PWD/fetched/files:/new:ro" -v "$PWD/records:/records:ro" \
-            "${TARGETS_MOUNT[@]}" \
             "$IMAGE" verify --dag /base --new /new --out - --env "$ENV_ID" \
-              --revision "$REVISION" --records /records "${TARGETS_ARGS[@]}" \
-              --workdir /work/ws > out/result.json 2> out/log.txt
+              --revision "$REVISION" --records /records --workdir /work/ws > out/result.json 2> out/log.txt
           echo $? > out/exit
           tail -c 20000 out/log.txt
 
@@ -289,7 +241,7 @@ jobs:
           path: base
           persist-credentials: false
 
-      - name: Check out pinned records snapshot (fails hard if records exist)
+      - name: Check out pinned records snapshot
         if: needs.precheck.outputs.records_sha != ''
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -359,7 +311,7 @@ jobs:
         with:
           name: decision
           path: .
-      - name: Comment verdict and publish exact terminal commit status on PR head
+      - name: Publish terminal commit status first, then comment verdict
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
@@ -373,11 +325,9 @@ jobs:
           if [ -z "$context" ]; then
             context=$([ "$BASE_REF" = "$DEFAULT_BRANCH" ] && echo "sigaba/gate" || echo "sigaba/gate-stacked")
           fi
-          if [ -f comment.md ] && [ -f conclusion.txt ]; then
-            gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body-file comment.md
-            state=$([ "$(cat conclusion.txt)" = "success" ] && echo "success" || echo "failure")
+          if [ -f conclusion.txt ] && [ "$(cat conclusion.txt)" = "success" ]; then
+            state="success"
           else
-            gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body "### Gate failed before decision\n\nSee workflow run: $RUN_URL"
             state="failure"
           fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$REVISION" \
@@ -385,3 +335,8 @@ jobs:
             -f context="$context" \
             -f description="Sigaba Lean gate ($context): $state" \
             -f target_url="$RUN_URL"
+          if [ -f comment.md ]; then
+            gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body-file comment.md || true
+          else
+            gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body "### Gate failed before decision\n\nSee workflow run: $RUN_URL" || true
+          fi

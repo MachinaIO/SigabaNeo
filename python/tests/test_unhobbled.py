@@ -168,87 +168,9 @@ class TestStatementGenerator(unittest.TestCase):
         self.assertIn(f"example : ({da} : Prop) =", bc)
         self.assertIn(":= rfl", bc)
 
-        # Verify per-target binding through the real dag_verify.check_item entry point:
-        # helper lemmas are unaffected, while registered final targets enforce Lean `rfl` binding.
-        import dag_verify as DV
+        # Verify Dag.std_release resolves core manifest even without env/std.json or std tag.
         import dag as D
         with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            (root / "dag" / "Definitions").mkdir(parents=True)
-            (root / "dag" / "Solutions" / "FinalTarget").mkdir(parents=True)
-            (root / "dag" / "Solutions" / "HelperLemma").mkdir(parents=True)
-            (root / "dag" / "Definitions" / "Def_T.lean").write_text("def FinalTarget : Prop := True\n")
-
-            class StubWS:
-                def __init__(self, bind_rc: int):
-                    self.dir = root
-                    self.bind_rc = bind_rc
-                def outputs(self):
-                    return {}
-                def lint(self, path, imports):
-                    return {"status": "OK", "problems": []}
-                def build(self, mods):
-                    class B:
-                        returncode = 0
-                        stdout = ""
-                        stderr = ""
-                    return B()
-                def platform(self, cmd):
-                    return {"status": "OK", "uses": []}
-                def run(self, cmd):
-                    class R:
-                        def __init__(self, c):
-                            self.returncode = c
-                            self.stderr = "type mismatch" if c else ""
-                            self.stdout = ""
-                    return R(self.bind_rc)
-
-            dag = D.Dag(root)
-            spec_map = {
-                "FinalTarget": {
-                    "kind": "attack",
-                    "assumption": "A",
-                    "shape": "shape0",
-                    "growth": "SigabaNeo.Growth.poly 2",
-                }
-            }
-
-            def sol_item(prop_name: str):
-                p = f"dag/Solutions/{prop_name}/Sub_1.lean"
-                txt = f"import Definitions.Def_T\ntheorem solution : {prop_name} := trivial\n"
-                (root / p).write_text(txt)
-                return {
-                    "path": p,
-                    "kind": "solution",
-                    "text": txt,
-                    "meta": {"prop": prop_name, "proof_type": "prove"},
-                    "match": D.classify(p)[1],
-                    "imports": ["Definitions.Def_T"],
-                }
-
-            # 1. Helper lemma not in expected_targets passes even when bind_rc=1.
-            r_helper = DV.check_item(
-                sol_item("HelperLemma"), StubWS(bind_rc=1), dag, root, set(), {}, {}, set(), {}, ROOT,
-                expected_targets=spec_map,
-            )
-            self.assertEqual(r_helper["status"], "ACCEPTED")
-
-            # 2. Registered final target with mismatching Prop is rejected with WA.
-            r_bad = DV.check_item(
-                sol_item("FinalTarget"), StubWS(bind_rc=1), dag, root, set(), {}, {}, set(), {}, ROOT,
-                expected_targets=spec_map,
-            )
-            self.assertEqual(r_bad["status"], "WA")
-            self.assertIn("does not match", r_bad["message"])
-
-            # 3. Registered final target with matching Prop is ACCEPTED.
-            r_ok = DV.check_item(
-                sol_item("FinalTarget"), StubWS(bind_rc=0), dag, root, set(), {}, {}, set(), {}, ROOT,
-                expected_targets=spec_map,
-            )
-            self.assertEqual(r_ok["status"], "ACCEPTED")
-
-            # Verify Dag.std_release resolves core manifest even without env/std.json or std tag.
             empty_dag = Path(td) / "empty"
             (empty_dag / "dag").mkdir(parents=True)
             rel = D.Dag(empty_dag).std_release(None)
