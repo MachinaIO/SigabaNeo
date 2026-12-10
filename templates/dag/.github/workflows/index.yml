@@ -1,6 +1,6 @@
-# Rebuilds `board.json` on every push to `main`.
-# Because the repo admin merges passing PRs via local `sigaba automerge` (not GITHUB_TOKEN),
-# GitHub fires the `push` event directly—no polling workflow is needed.
+# Appends the merged PR's verified `sigaba/gate` result to `records` and rebuilds `board.json`
+# on every push to `main`. Because the repo admin merges passing PRs via local `sigaba automerge`
+# (not GITHUB_TOKEN), GitHub fires the `push` event directly—no polling workflow is needed.
 name: index
 
 on:
@@ -19,7 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: read
+      contents: write
+      actions: read
+      pull-requests: read
+      statuses: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -28,6 +31,7 @@ jobs:
           persist-credentials: false
 
       - name: Check out records branch (if present)
+        id: rec_co
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         continue-on-error: true
         with:
@@ -42,7 +46,7 @@ jobs:
           import json, re
           e = json.load(open("dag/meta/config.json"))["env"]
           repo = re.sub(r"^https://github\.com/|\.git$", "", e["core_url"])
-          print(f"core_repo={repo}\ncore_rev={e['core']}")
+          print(f"env_id={e['id']}\ncore_repo={repo}\ncore_rev={e['core']}")
           PY
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -51,6 +55,80 @@ jobs:
           ref: ${{ steps.env.outputs.core_rev }}
           path: core
           persist-credentials: false
+
+      - name: Append verified gate result for merged PR to records branch
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENV_ID: ${{ steps.env.outputs.env_id }}
+          COMMIT_SHA: ${{ github.sha }}
+          REC_OK: ${{ steps.rec_co.outcome }}
+        run: |
+          if [ "$REC_OK" != "success" ]; then
+            rm -rf records
+            mkdir -p records
+            git -C records init -b records
+            git -C records remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          else
+            git -C records remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          fi
+          python3 - <<'PY'
+          import json, os, re, shutil, subprocess, sys
+          from pathlib import Path
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          env_id = os.environ["ENV_ID"]
+          sha = os.environ["COMMIT_SHA"]
+          server = os.environ["GITHUB_SERVER_URL"]
+
+          prs = json.loads(subprocess.check_output(
+              ["gh", "api", f"repos/{repo}/commits/{sha}/pulls"], text=True
+          ))
+          if not prs:
+              sys.exit(0)
+          pr = prs[0]
+          pr_num, pr_head, pr_author = pr["number"], pr["head"]["sha"], pr["user"]["login"]
+
+          statuses = json.loads(subprocess.check_output(
+              ["gh", "api", f"repos/{repo}/commits/{pr_head}/statuses?per_page=100"], text=True
+          ))
+          run_id = None
+          for st in statuses:
+              if st.get("context") == "sigaba/gate" and st.get("state") == "success":
+                  m = re.search(r"/actions/runs/(\d+)", st.get("target_url") or "")
+                  if m:
+                      run_id = m.group(1)
+                      break
+          if not run_id:
+              sys.exit(0)
+
+          tmp = Path("tmp_res")
+          if tmp.exists():
+              shutil.rmtree(tmp)
+          tmp.mkdir()
+          subprocess.run(["gh", "run", "download", run_id, "-R", repo, "-n", "result", "-D", str(tmp)], check=True)
+          res_path = tmp / "result.json"
+          if not res_path.exists():
+              sys.exit(0)
+          res = json.loads(res_path.read_text())
+          if res.get("revision") != pr_head or res.get("env") != env_id:
+              sys.exit(f"gate run {run_id} mismatch: expected ({pr_head}, {env_id}), got ({res.get('revision')}, {res.get('env')})")
+          subprocess.run([
+              "python3", "core/python/dag_tools.py", "records",
+              "--result", str(res_path), "--records", "records", "--env", env_id,
+              "--author", pr_author, "--pr", str(pr_num), "--commit", sha,
+              "--run", f"{server}/{repo}/actions/runs/{run_id}",
+          ], check=True)
+          PY
+          if [ -f "records/${ENV_ID}.jsonl" ]; then
+            git -C records config user.name "github-actions[bot]"
+            git -C records config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git -C records add "${ENV_ID}.jsonl"
+            if ! git -C records diff --cached --quiet; then
+              git -C records commit -m "Record verified nodes from ${GITHUB_SHA:0:12}"
+              git -C records push origin records
+            fi
+          fi
 
       - name: Generate board.json
         run: |
