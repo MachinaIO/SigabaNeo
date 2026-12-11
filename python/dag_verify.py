@@ -555,27 +555,39 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--dag", type=Path, required=True)
     s.add_argument("path", help="dag/Definitions/… or dag/Theorems/…")
     a = ap.parse_args(argv)
-    if a.action == "semantic":
-        ws = Workspace(Path(tempfile.mkdtemp(prefix="dag-semantic-")))  # noqa: F841
-        for p in (a.dag / "dag").rglob("*.lean"):
-            dst = ws.dir / p.relative_to(a.dag)
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(p, dst)
-        node = next(n for n in D.Dag(a.dag).nodes() if n.path == a.path)
-        b = ws.build([node.module])
-        if b.returncode != 0:
-            print(errors(b.stdout + b.stderr))
-            return 1
-        r = ws.platform(f'#sigaba_neo_platform_semantic {lean_str(node.module)} "{node.kind}" '
-                        f'{lean_str(node.name)}')
-        if r.get("status") != "OK":
-            print(r.get("message"))
-            return 1
-        print(D.semantic_id(r))
-        return 0
-    work = a.workdir or Path(tempfile.mkdtemp(prefix="dag-verify-"))
-    if (a.new is None) == (a.reverify is None):
+    if a.action == "verify" and (a.new is None) == (a.reverify is None):
         ap.error("give exactly one of --new and --reverify")
+    # A temporary workspace holds a full Lake build of the DAG: remove it afterwards.
+    given = a.workdir if a.action == "verify" else None
+    work = given or Path(tempfile.mkdtemp(prefix=f"dag-{a.action}-"))
+    try:
+        return (_semantic if a.action == "semantic" else _verify)(a, work)
+    finally:
+        if given is None:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def _semantic(a: argparse.Namespace, work: Path) -> int:
+    ws = Workspace(work)
+    for p in (a.dag / "dag").rglob("*.lean"):
+        dst = ws.dir / p.relative_to(a.dag)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(p, dst)
+    node = next(n for n in D.Dag(a.dag).nodes() if n.path == a.path)
+    b = ws.build([node.module])
+    if b.returncode != 0:
+        print(errors(b.stdout + b.stderr))
+        return 1
+    r = ws.platform(f'#sigaba_neo_platform_semantic {lean_str(node.module)} "{node.kind}" '
+                    f'{lean_str(node.name)}')
+    if r.get("status") != "OK":
+        print(r.get("message"))
+        return 1
+    print(D.semantic_id(r))
+    return 0
+
+
+def _verify(a: argparse.Namespace, work: Path) -> int:
     again = json.loads(a.reverify.read_text()) if a.reverify else None
     out = verify(a.dag.resolve(), a.new.resolve() if a.new else None, a.env, a.records,
                  work.resolve(), timeout=a.timeout, reverify=again, revision=a.revision)
