@@ -3,6 +3,7 @@ import SigabaNeoStd.Lattices.Hardness
 import SigabaNeoStd.Lattices.Estimator.Model
 import SigabaNeo.Trusted.Assumption
 import CslibFrontier.Crypto.Computational.LWE.Module
+import SigabaNeoDSL
 
 /-!
 # Module-LWE
@@ -83,26 +84,40 @@ noncomputable def errorLaw (p : Params) : PMF (Fin p.m → Fin p.N → ZMod p.q)
 abbrev Pair (p : Params) : Type :=
   Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q) × (Fin p.m → Fin p.N → ZMod p.q)
 
-/-- The encoded real pairs `(A, A·s + e)`. -/
-noncomputable def realLaw (p : Params) : PMF (List Bool) :=
-  (Cslib.Crypto.ModuleLWE.sampleLaw (secretLaw p) (errorLaw p)).map
-    Cslib.Crypto.ModuleLWE.encodeSample
-
-/-- The encoded uniform pairs. -/
-noncomputable def idealLaw (p : Params) : PMF (List Bool) :=
-  (PMF.uniformOfFintype (Pair p)).map Cslib.Crypto.ModuleLWE.encodeSample
-
 /-- The encoding of a secret: its coefficients as natural numbers. -/
 def encodeSecret {d n q : ℕ} (s : Fin d → Fin n → ZMod q) : List Bool :=
   encList encNat (List.ofFn fun c : Fin (d * n) => (flattenPolyVec s c).val)
 
-/-- The search instances: an encoded real pair and the encoding of its secret. -/
-noncomputable def searchLaw (p : Params) : PMF (List Bool × Set (List Bool)) := do
-  let secret ← secretLaw p
-  let A ← PMF.uniformOfFintype (Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q))
-  let error ← errorLaw p
-  return (Cslib.Crypto.ModuleLWE.encodeSample (A, Cslib.Crypto.ModuleLWE.sample A secret error),
-    {encodeSecret secret})
+open SigabaNeo.DSL in
+/-- **Decision Module-LWE**: tell `(A, A·s + e)` from a uniform pair `(A, u)`. The pair is sent
+encoded by cslib-frontier's `ModuleLWE.encodeSample`. -/
+sigaba assumption Game (p : Params) : indistinguishable :=
+  s ← secretLaw p
+  A ← $ Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q)
+  e ← errorLaw p
+  u ← $ (Fin p.m → Fin p.N → ZMod p.q)
+  send (Cslib.Crypto.ModuleLWE.encodeSample
+    (A, if real then Cslib.Crypto.ModuleLWE.sample A s e else u))
+
+open SigabaNeo.DSL in
+/-- **Search Module-LWE**: recover the secret `s` (as `encodeSecret s`) from `(A, A·s + e)`. -/
+sigaba assumption SearchGame (p : Params) : wins :=
+  s ← secretLaw p
+  A ← $ Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q)
+  e ← errorLaw p
+  send (Cslib.Crypto.ModuleLWE.encodeSample (A, Cslib.Crypto.ModuleLWE.sample A s e))
+  w ← receive
+  wins if w = encodeSecret s
+
+/-- The encoded real pairs: the instances of the real world of `Game`. -/
+noncomputable def realLaw (p : Params) : PMF (List Bool) := (Game p).law true
+
+/-- The encoded uniform pairs: the instances of the ideal world of `Game`. -/
+noncomputable def idealLaw (p : Params) : PMF (List Bool) := (Game p).law false
+
+/-- The search instances with their solutions: those of `SearchGame`. -/
+noncomputable def searchLaw (p : Params) : PMF (List Bool × Set (List Bool)) :=
+  (SearchGame p).searchLaw
 
 /-- The estimator's distribution for a coefficient law (`D_{Z,s}` has standard deviation
 `s/√(2π)` in the estimator's convention). -/
@@ -141,19 +156,63 @@ theorem H_tight (p : Params) (hp : p.inDomain) (h : (Estimator.minCost Estimator
   simp only [H, hp, if_true]
   exact Estimator.estimatorBits_tight h
 
-/-- Register a family of decision problems with the strength schedule chosen by the registry. -/
+/-- Register `Game` along a shape-indexed parameter schedule, with the strength chosen by the
+registry. -/
 noncomputable def decision {Shape : Type} (params : Shape → ℕ → Params)
-    (strength : Shape → Growth) : Assumption where
-  Shape := Shape
-  problem θ n := .decision (realLaw (params θ n)) (idealLaw (params θ n))
-  H := strength
+    (strength : Shape → Growth) : Assumption :=
+  DSL.register Shape (fun θ n => Game (params θ n)) strength
 
-/-- Register search problems for the same parameterization. -/
+/-- Register `SearchGame` for the same parameterization. -/
 noncomputable def search {Shape : Type} (params : Shape → ℕ → Params)
-    (strength : Shape → Growth) : Assumption where
-  Shape := Shape
-  problem θ n := .search (searchLaw (params θ n))
-  H := strength
+    (strength : Shape → Growth) : Assumption :=
+  DSL.register Shape (fun θ n => SearchGame (params θ n)) strength
+
+/-- The registered decision problem: the encoded real pairs against the encoded uniform ones. -/
+theorem decision_problem {Shape : Type} (params : Shape → ℕ → Params) (strength : Shape → Growth)
+    (θ : Shape) (n : ℕ) : (decision params strength).problem θ n =
+      .decision (realLaw (params θ n)) (idealLaw (params θ n)) := rfl
+
+/-- The registered search problem. -/
+theorem search_problem {Shape : Type} (params : Shape → ℕ → Params) (strength : Shape → Growth)
+    (θ : Shape) (n : ℕ) : (search params strength).problem θ n =
+      .search (searchLaw (params θ n)) := rfl
+
+/-! ### The laws of the games -/
+
+/-- The real pairs are cslib-frontier's Module-LWE samples, encoded. -/
+theorem realLaw_eq (p : Params) : realLaw p =
+    (Cslib.Crypto.ModuleLWE.sampleLaw (secretLaw p) (errorLaw p)).map
+      Cslib.Crypto.ModuleLWE.encodeSample := by
+  simp [realLaw, DSL.AssumptionGame.law, Game, DSL.Prog.instanceLaw,
+    Cslib.Crypto.ModuleLWE.sampleLaw, PMF.map_bind, PMF.bind_const, PMF.pure_map, DSL.uniform]
+
+/-- The ideal pairs are uniform, encoded. -/
+theorem idealLaw_eq (p : Params) : idealLaw p =
+    (PMF.uniformOfFintype (Pair p)).map Cslib.Crypto.ModuleLWE.encodeSample := by
+  simp [idealLaw, DSL.AssumptionGame.law, Game, DSL.Prog.instanceLaw, PMF.map_bind,
+    PMF.bind_const, PMF.pure_map, DSL.uniform]
+  rw [← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
+  congr 1
+  funext A
+  rw [PMF.map_comp]
+  rfl
+
+/-- The search instances: an encoded real pair and the encoding of its secret. -/
+theorem searchLaw_eq (p : Params) : searchLaw p = do
+    let secret ← secretLaw p
+    let A ← PMF.uniformOfFintype (Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q))
+    let error ← errorLaw p
+    return (Cslib.Crypto.ModuleLWE.encodeSample (A, Cslib.Crypto.ModuleLWE.sample A secret error),
+      {encodeSecret secret}) := by
+  simp only [searchLaw, DSL.AssumptionGame.searchLaw, SearchGame, DSL.Prog.searchLaw,
+    DSL.Prog.advance_drawable, DSL.Prog.advance_give, PMF.map_bind, DSL.uniform, PMF.pure_map,
+    DSL.Prog.recv, DSL.Prog.encode_word, DSL.Prog.advance_receive,
+    DSL.Prog.instanceWord_singleton]
+  refine congrArg _ (funext fun s => congrArg _ (funext fun A => congrArg _ (funext fun e => ?_)))
+  refine congrArg PMF.pure (Prod.ext rfl ?_)
+  ext w
+  have hw : (DSL.decode w : Option (List Bool)) = some w := DSL.Encoding.decode_eq_some.mpr rfl
+  simp [hw, DSL.Prog.recvK, DSL.Prog.winsIf, DSL.Prog.SurelyWins]
 
 /-! ### Asymptotic form -/
 

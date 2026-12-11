@@ -30,6 +30,7 @@ if hasattr(sys, "set_int_max_str_digits"):
 
 CORE = Path(__file__).resolve().parents[1]
 STD = "SigabaNeoStd"
+DSL = "SigabaNeoDSL"
 
 DEF_NAME = r"[A-Za-z_][A-Za-z0-9_]*"
 THM_NAME = r"[A-Za-z_][A-Za-z0-9_']*(?:\.[A-Za-z_][A-Za-z0-9_']*)*"
@@ -49,7 +50,7 @@ PATHS = {
 # `Lake`.
 IMPORT_ROOTS = {"Init", "Std", "Lean", "Mathlib", "Batteries", "Aesop", "Qq", "Plausible",
                 "ProofWidgets", "ImportGraph", "LeanSearchClient", "Cslib", "CslibFrontier", STD,
-                "Definitions"}
+                DSL, "Definitions"}
 IMPORT_CORE = ("SigabaNeo.Trusted",)
 
 ACCEPTED = ("ACCEPTED", "SKETCH_ACCEPTED")
@@ -278,11 +279,17 @@ def prop_semantic_ids(data: dict) -> dict[str, str]:
 
 def text_fingerprint(core: Path = CORE) -> str:
     """The base environment's fingerprint as the core sees it: toolchain, package pins, and the
-    core's own trusted and platform sources (not std, which `std_manifest` covers)."""
+    core's own trusted and platform sources, and the definition language `SigabaNeoDSL`, whose
+    vocabulary is part of every definition's meaning (not std, which `std_manifest` covers)."""
     h = hashlib.sha256(f"toolchain {(core / 'lean-toolchain').read_text().strip()}\n".encode())
     for p in json.loads((core / "lake-manifest.json").read_text())["packages"]:
         h.update(f"package {p['name']} {p.get('rev')}\n".encode())
-    for f in sorted((core / "SigabaNeo").rglob("*.lean")) + [core / "SigabaNeo.lean"]:
+    sources = sorted((core / "SigabaNeo").rglob("*.lean")) + [core / "SigabaNeo.lean"]
+    if (core / DSL).is_dir():
+        sources += sorted((core / DSL).rglob("*.lean"))
+    if (core / f"{DSL}.lean").is_file():
+        sources.append(core / f"{DSL}.lean")
+    for f in sources:
         h.update(f"file {f.relative_to(core)} {sha(normalize(f.read_text()))}\n".encode())
     return h.hexdigest()
 

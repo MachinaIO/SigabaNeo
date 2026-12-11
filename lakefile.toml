@@ -1,6 +1,6 @@
 name = "SigabaNeo"
 version = "0.1.0"
-defaultTargets = ["SigabaNeo", "SigabaNeoStd"]
+defaultTargets = ["SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd"]
 
 # Every dependency is pinned to an exact commit (spec §2). See docs/M0.md for why these.
 # The machine model is cslib-frontier's probabilistic multi-tape Turing machine. Mathlib and cslib
@@ -28,3 +28,11 @@ name = "SigabaNeoStd"
 # environment image must carry the build outputs of each.
 roots = ["SigabaNeoStd"]
 globs = ["SigabaNeoStd.+"]
+
+# The definition language (docs/DSL.md): game scripts, requirements, and the commands
+# `sigaba primitive`, `sigaba assumption`, `sigaba register`. Not trusted: it elaborates to the
+# core's `Primitive` and `Assumption`; `SigabaNeoStd` imports it.
+[[lean_lib]]
+name = "SigabaNeoDSL"
+roots = ["SigabaNeoDSL"]
+globs = ["SigabaNeoDSL", "SigabaNeoDSL.+"]

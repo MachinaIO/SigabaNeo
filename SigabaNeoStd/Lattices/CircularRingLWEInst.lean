@@ -125,14 +125,14 @@ theorem sampleLaw_eq_circRing : sampleLaw p = (circRing p).map coeffPair :=
 
 /-- **The registry's real law** is that of the encoded ring-level pairs. -/
 theorem realLaw_eq_circRing : realLaw p = (circRing p).map encodeRing :=
-  (congrArg (PMF.map Cslib.Crypto.ModuleLWE.encodeSample) (sampleLaw_eq_circRing p)).trans
+  (realLaw_eq p).trans <| (congrArg (PMF.map Cslib.Crypto.ModuleLWE.encodeSample) (sampleLaw_eq_circRing p)).trans
     (PMF.map_comp _ _ _)
 
 /-- **The registry's uniform law** is that of encoded uniform ring-level pairs. -/
 theorem idealLaw_eq_uniform :
     idealLaw p =
       (PMF.uniformOfFintype ((Fin p.rows → Ring p) × (Fin p.rows → Ring p))).map encodeRing :=
-  (congrArg (PMF.map _) (uniform_pair_eq (N := p.base.N) (q := p.base.q) p.rows)).trans
+  (idealLaw_eq p).trans <| (ModuleLWE.idealLaw_eq _).trans <| (congrArg (PMF.map _) (uniform_pair_eq (N := p.base.N) (q := p.base.q) p.rows)).trans
     (PMF.map_comp _ _ _)
 
 end CircularRingLWE

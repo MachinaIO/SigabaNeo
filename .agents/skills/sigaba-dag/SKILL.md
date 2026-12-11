@@ -226,6 +226,7 @@ requests. The PR body says what the PR adds, which target it advances, and the l
   core. Prove2Me's environments have no cslib-frontier. A proof written for Prove2Me counts only
   if it also builds here. `SigabaNeoStd` is imported by default; prefer it to copies in the DAG.
 * **Allowed imports** are fixed roots (Mathlib, Cslib, CslibFrontier, `SigabaNeoStd`,
+  `SigabaNeoDSL` (the definition language, docs/DSL.md),
   `SigabaNeo.Trusted.*`, `SigabaNeo.Assemble`, `Definitions.Def_*`, `Theorems.Thm_*`, …), never
   `Solutions.*` or `SigabaNeo.Platform*`.
 * **Duplicates are by meaning.** A theorem or definition with the same semantic ID (the elaborated

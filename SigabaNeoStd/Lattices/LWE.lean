@@ -57,19 +57,32 @@ def Params.toModule (p : Params) : ModuleLWE.Params :=
 /-- The security function: Module-LWE's at ring degree `1`. -/
 def H (p : Params) : ℕ := ModuleLWE.H p.toModule
 
-/-- Register a family of decision problems with the strength schedule chosen by the registry. -/
-noncomputable def decision {Shape : Type} (params : Shape → ℕ → Params)
-    (strength : Shape → Growth) : Assumption where
-  Shape := Shape
-  problem θ n := .decision (ModuleLWE.realLaw (params θ n).toModule) (ModuleLWE.idealLaw (params θ n).toModule)
-  H := strength
+/-- Decision LWE: decision Module-LWE (`ModuleLWE.Game`) at ring degree `1`. -/
+sigaba assumption Game (p : Params) := ModuleLWE.Game p.toModule
 
-/-- Register search problems for the same parameterization. -/
+/-- Search LWE: search Module-LWE (`ModuleLWE.SearchGame`) at ring degree `1`. -/
+sigaba assumption SearchGame (p : Params) := ModuleLWE.SearchGame p.toModule
+
+/-- Register `Game` along a shape-indexed parameter schedule, with the strength chosen by the
+registry. -/
+noncomputable def decision {Shape : Type} (params : Shape → ℕ → Params)
+    (strength : Shape → Growth) : Assumption :=
+  DSL.register Shape (fun θ n => Game (params θ n)) strength
+
+/-- Register `SearchGame` for the same parameterization. -/
 noncomputable def search {Shape : Type} (params : Shape → ℕ → Params)
-    (strength : Shape → Growth) : Assumption where
-  Shape := Shape
-  problem θ n := .search (ModuleLWE.searchLaw (params θ n).toModule)
-  H := strength
+    (strength : Shape → Growth) : Assumption :=
+  DSL.register Shape (fun θ n => SearchGame (params θ n)) strength
+
+/-- The registered decision problem: the encoded real pairs against the encoded uniform ones. -/
+theorem decision_problem {Shape : Type} (params : Shape → ℕ → Params) (strength : Shape → Growth)
+    (θ : Shape) (n : ℕ) : (decision params strength).problem θ n =
+      .decision (ModuleLWE.realLaw (params θ n).toModule) (ModuleLWE.idealLaw (params θ n).toModule) := rfl
+
+/-- The registered search problem. -/
+theorem search_problem {Shape : Type} (params : Shape → ℕ → Params) (strength : Shape → Growth)
+    (θ : Shape) (n : ℕ) : (search params strength).problem θ n =
+      .search (ModuleLWE.searchLaw (params θ n).toModule) := rfl
 
 /-- Polynomial-modulus LWE with dimension n, n samples and centered binomial errors.
 At index zero the modulus is one to keep the game total. -/

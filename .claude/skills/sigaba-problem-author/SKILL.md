@@ -55,8 +55,16 @@ DAG you work in, else the repository in `DAG_REPO_URL`, everything in English). 
 One definition node `dag/Definitions/Def_<Prim>.lean` (more if it is large), declaring in a
 namespace of your choice `<Ns>`:
 
-* `<Ns>.P : SigabaNeo.Primitive`: the public family encoding `encodeParams`, `Alg` with each
-  `sig` (name, inputs, outputs, `randomized`), `PropIndex`, `prop`, `cost`.
+* `<Ns>.P : SigabaNeo.Primitive`, **written with `sigaba primitive`** from `SigabaNeoDSL`
+  ([docs/DSL.md](../../../docs/DSL.md)): the `given` tuple, the algorithm table (inputs, outputs,
+  `random`, runs counted in the cost), local `def`s, and one `requirement` per correctness or
+  security property, each a game script with one of the four forms (`Pr[wins] ≤ ε`,
+  `Pr[guess] ≤ ε`, `wins at t`, `indistinguishable at t`) or a plain proposition. Correctness is
+  a game in which the adversary chooses the inputs (`(x, …) ← receive`). The target growth is an
+  argument of the primitive. Write plain Lean only for what the DSL cannot express
+  (docs/DSL.md, §7), and say so in the note.
+* New hardness assumptions are games too (`sigaba assumption`, registered with
+  `sigaba register` or `SigabaNeo.DSL.register`).
 * `<Ns>.as : <Name> → SigabaNeo.Assumption` and `<Ns>.R : SigabaNeo.Registry := SigabaNeo.Registry.of <Ns>.as`:
   the assumptions Design AI may rely on (for example `SigabaNeo.Lattices.LWE.decision` from
   `SigabaNeoStd.Lattices`). Premises can only name assumptions in `R`.
@@ -71,16 +79,18 @@ Rules of thumb:
 
 * Every variable is a bit string. Fix an encoding only for variables the propositions read
   (messages, attributes); leave keys and ciphertexts to the implementation.
-* Adversaries in games are `Machine ops` with oracle channels, run with `Machine.runWith`; their
-  resources are bounded by `Machine.cost`, the same measure as attacks on assumptions.
+* Adversaries in games are `Machine ops` with oracle channels (the DSL numbers them and fixes how
+  messages, oracle queries, decoding failures and `require` behave); their resources are bounded
+  by `Machine.cost`, the same measure as attacks on assumptions. Use `#sigaba_show` and the note
+  to present the block to the human reviewer.
 * Fix any required target inside the corresponding security proposition. `Spec` conditions each proposition on its
   premises. `Submission.Valid` compares each required growth with the current registry after
   substituting the submission’s size schedule.
 * Guard against vacuity: a proposition that holds for every implementation (or for none) is a bug.
   Prove a sanity lemma or two locally (for example that a trivial implementation fails
   correctness) and mention them in the note.
-* Use only the trusted vocabulary (`SigabaNeo.Trusted.*`), cslib-frontier, Mathlib and
-  `SigabaNeoStd`; the definitions that a proposition reads become part of what is trusted.
+* Use only the trusted vocabulary (`SigabaNeo.Trusted.*`), `SigabaNeoDSL`, cslib-frontier, Mathlib
+  and `SigabaNeoStd`; the definitions that a proposition reads become part of what is trusted.
 
 ## The goal
 

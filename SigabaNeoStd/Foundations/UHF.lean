@@ -1,22 +1,24 @@
 import SigabaNeoStd.Foundations.Game
+import SigabaNeoDSL
 
 /-!
 # Universal, difference unpredictable and pairwise unpredictable hash functions
 
 Boneh–Shoup, *A Graduate Course in Applied Cryptography* (v0.6), Chapter 7: a keyed hash function
-`H` defined over `(K, M, T)` (Definition 7.4, p. 255). Five primitives share its syntax:
+`H` defined over `(K, M, T)` (Definition 7.4, p. 255), written in the definition language
+(docs/DSL.md). Five primitives share its syntax:
 
 * `EpsUHF p`: an **`ε`-bounded universal hash function** (Attack Game 7.1, p. 253;
   Definition 7.2, p. 254), in the equivalent form (7.1), p. 254: for all distinct
   `m₀, m₁ ∈ M`, `Pr_k[H(k, m₀) = H(k, m₁)] ≤ ε`;
-* `UHF p`: a **computational UHF** (Definition 7.2, third item): Attack Game 7.1 against
-  explicit adversaries;
-* `MultiQueryUHF p`: a **multi-query UHF** (Attack Game 7.2 and Definition 7.3, p. 254);
+* `UHF p`: a **computational UHF** (Definition 7.2, third item): Attack Game 7.1 at `2^n`;
+* `MultiQueryUHF p`: a **multi-query UHF** (Attack Game 7.2 and Definition 7.3, p. 254) at `2^n`;
 * `EpsDUF p`: an **`ε`-bounded difference unpredictable function** (Attack Game 7.3, p. 268;
   Definition 7.5, pp. 268–269, in the equivalent form stated after Remark 7.3, p. 269), with
   digest space `T = Z_N`;
 * `EpsPUF p`: an **`ε`-bounded pairwise unpredictable function** (Attack Game 7.5 and
-  Definition 7.7, p. 275).
+  Definition 7.7, p. 275), a game of two rounds: the adversary chooses `m₀`, sees `H(k, m₀)`, then
+  outputs `(m₁, t₁)`.
 
 **Spaces.** Keys are uniform in `K = {0,1}^ℓ` (`keyLen`), as in the book (`k ←R K`). The message
 space `M` is the set of words whose length lies in `msgLens`. The digest space is
@@ -25,68 +27,43 @@ space `M` is the set of words whose length lies in `msgLens`. The digest space i
 `z.val` in binary, least significant bit first (`IsResidueWord`, `digest`). The book allows an
 arbitrary finite `T`; fixing it is what lets a construction feed the digest to a component with
 a fixed input space (hash-then-PRF, Section 7.3, needs `T` = the PRF's `{0,1}^n`; Carter–Wegman,
-Section 7.4, needs `T = Z_N`), and it is enforced by a well-formedness proposition.
+Section 7.4, needs `T = Z_N`), and it is enforced by a well-formedness requirement.
 
-**Algorithms.**
+**Algorithm.** `H (k, m) → (t)`, deterministic, run once. It receives first the parameters:
+`(1^λ, 1^ℓ, msgLens, 1^t)` for the computational notions, `(1^ℓ, msgLens, 1^t, ε)` for `ε`-UHF
+and `ε`-PUF, `(1^ℓ, msgLens, N, ε)` for `ε`-DUF (`N` and the numerator and denominator of `ε` in
+binary, `binary`).
 
-| Algorithm | Inputs | Outputs | Randomized |
-| --- | --- | --- | --- |
-| `H` | `k`, `m` | `t` | no |
+**Requirements.** Every primitive has a well-formedness requirement and its security requirement.
 
-`H` receives first the parameters: `(1^λ, 1^ℓ, msgLens, 1^t)` for the computational notions,
-`(1^ℓ, msgLens, 1^t, ε)` for `ε`-UHF and `ε`-PUF, `(1^ℓ, msgLens, N, ε)` for `ε`-DUF (`N` and the
-numerator and denominator of `ε` in binary, `binary`).
-
-**Propositions.** Every primitive has a well-formedness proposition (index `0`) and its
-security proposition (index `1`).
-
-0. `DigestWellFormed` (UHF, multi-query UHF, `ε`-UHF, `ε`-PUF): `H(k, m) ∈ {0,1}^t` for every
-   `k ∈ K` and `m ∈ M`. `DigestCanonical` (`ε`-DUF): `H(k, m)` is the canonical word of an
-   element of `Z_N` (exactly `w_N` bits, value `< N`) for every `k ∈ K` and `m ∈ M`; so `digest`
-   is a bijection from the possible digests onto `Z_N`, and `ε`-DUF compares exactly the
-   elements of `T` that `H` outputs (with non-canonical words a hash could be unpredictable as a
-   word but not as a residue, and the book's "`ε`-PUF over `Z_N` is an `ε`-DUF", p. 275, would
-   fail across the two definitions).
-1. `EpsUHF`: for all distinct `m₀, m₁ ∈ M`, `Pr_{k ←R K}[H(k, m₀) = H(k, m₁)] ≤ ε`.
-2. `ComputationalUHF` with `λ` bits (Attack Game 7.1): an adversary `A : Machine` runs on the
-   parameters and outputs `encodeTuple [m₀, m₁]`; it wins if `m₀, m₁ ∈ M`, `m₀ ≠ m₁` and
-   `H(k, m₀) = H(k, m₁)` for `k ←R K` (independent of `A`). For every adversary,
-   `2^λ · UHFadv[A, H] ≤ cost A`.
-3. `MultiQuery` with `λ` bits (Attack Game 7.2): `A : Machine` outputs `encodeTuple [m₁, …, m_s]`
-   (any `s`); it wins if the `m_i` are distinct elements of `M` and `H(k, m_i) = H(k, m_j)` for
-   some `i ≠ j`. For every adversary, `2^λ · MUHFadv[A, H] ≤ cost A`.
-4. `EpsDUF`: for all distinct `m₀, m₁ ∈ M` and every `δ ∈ Z_N`,
-   `Pr_k[H(k, m₁) − H(k, m₀) = δ] ≤ ε` (in `Z_N`).
-5. `EpsPUF` (Attack Game 7.5): for every `m₀ ∈ M` and every function `f` from the answer `t₀` to
-   the output `(m₁, t₁)`, `Pr_k[m₁ ∈ M ∧ m₁ ≠ m₀ ∧ H(k, m₁) = t₁ where (m₁, t₁) = f(H(k, m₀))] ≤ ε`.
-
-**Cost.** The steps of one run of `H` at its worst case, plus its description length.
-
-**Parameter conditions.** If `M` has fewer than two elements every notion is vacuous; `ε ≥ 1` (or
-`ε < 0`) makes the statistical notions trivial (or unsatisfiable); `N ≤ 1` makes `Z_N` trivial
-(and `N = 0` makes `DigestCanonical` unsatisfiable once `M ≠ ∅`); a `T` with `|T| ≥ |M|` admits
-an injective, hence perfect, hash. The instantiation chooses meaningful values.
+* `DigestWellFormed` (UHF, multi-query UHF, `ε`-UHF, `ε`-PUF): `H(k, m) ∈ {0,1}^t` for every
+  `k ∈ K` and `m ∈ M`. `DigestCanonical` (`ε`-DUF): `H(k, m)` is the canonical word of an element
+  of `Z_N` (exactly `w_N` bits, value `< N`); so `digest` is a bijection from the possible digests
+  onto `Z_N`, and `ε`-DUF compares exactly the elements of `T` that `H` outputs.
+* The security games are those of the book. Messages the adversary sends must lie in `M`
+  (`require`), and must be distinct where the book asks for it (in Attack Game 7.5, `m₁ ≠ m₀`).
+  For the statistical notions this is no restriction: an unbounded adversary can check it.
 
 **Modelling choices.**
 
 * `ε` is a rational number (`eps : ℚ`), given to `H` exactly; the book's `ε` is any real. The
-  statistical notions quantify over all adversaries, even inefficient ones (Definitions 7.2, 7.5,
-  7.7). They are stated without adversary machines: an unbounded adversary is a mixture of
-  deterministic ones, so it suffices to bound the deterministic ones, which are the pairs
-  `(m₀, m₁)` (UHF; this is (7.1), Exercise 7.3), the triples `(m₀, m₁, δ)` (DUF), and the pairs of a
-  first query `m₀` and a function `f` (PUF). The book's "statistical UHF" (`ε` negligible) is not a
-  separate primitive: it is `EpsUHF` with a small `ε`.
-* Computational notions use `HardGame` with winning probability as gain.
-* An `ε`-DUF reads digests in `Z_N` through `digest`; `DigestCanonical` makes every digest a
-  canonical residue word, so the reduction mod `N` in `digest` is the identity. The XOR-DUF of Remark 7.3 (digests in `{0,1}^n` with XOR) is not formalized.
-* `H` is deterministic, but `out1` gives a law; every evaluation of `H` in a game is a separate run.
-* Outputs of the adversary that do not meet the game's requirements (not in `M`, not distinct,
-  malformed) lose.
+  statistical notions (`Pr[wins] ≤ ε`) quantify over all adversaries, even inefficient ones
+  (Definitions 7.2, 7.5, 7.7). The book's "statistical UHF" (`ε` negligible) is not a separate
+  primitive: it is `EpsUHF` with a small `ε`.
+* In Attack Game 7.3, `δ ∈ Z_N` is sent as a word and read through `digest`.
+* The XOR-DUF of Remark 7.3 (digests in `{0,1}^n` with XOR) is not formalized.
+
+**Parameter conditions.** If `M` has fewer than two elements every notion is vacuous; `ε ≥ 1` (or
+`ε < 0`) makes the statistical notions trivial (or unsatisfiable); `N ≤ 1` makes `Z_N` trivial;
+a `T` with `|T| ≥ |M|` admits an injective, hence perfect, hash. The instantiation chooses
+meaningful values.
+
+**Proofs.** For an `H` that is, on keys and messages, the point mass at a function `W` of the key
+and the message (`UHF.HashIs`), `UHF.wellFormed_game`, `UHF.universal_game` and `UHF.puf_game`
+reduce the requirements to the length of `W` and to counts of keys.
 -/
 
 namespace SigabaNeo.Foundations
-
-open SigabaNeo
 
 namespace UHF
 
@@ -134,16 +111,6 @@ structure DUFParams where
   /-- The bound `ε`. -/
   eps : ℚ
 
-/-- The algorithm `H` (`0`). -/
-abbrev Alg := Fin 1
-
-/-- `H`, the algorithm `0`. -/
-def Alg.hash : Alg := 0
-
-/-- The signature of `H`. -/
-def sig (_ : Alg) : AlgSig :=
-  { name := "H", inputs := ["k", "m"], outputs := ["t"], randomized := false }
-
 /-- The encoded parameters of a computational UHF: `(1^λ, 1^ℓ, msgLens, 1^t)`. -/
 def paramsWord (p : Params) : List Bool :=
   encodeTuple [unary p.secBits, unary p.keyLen, encFinset p.msgLens, unary p.digestLen]
@@ -156,84 +123,11 @@ def boundParamsWord (p : BoundParams) : List Bool :=
 def dufParamsWord (p : DUFParams) : List Bool :=
   encodeTuple [unary p.keyLen, encFinset p.msgLens, binary p.modulus, encRat p.eps]
 
+/-- `k` is a key: a word of `ℓ` bits. -/
+abbrev IsKey (keyLen : ℕ) (k : List Bool) : Prop := k.length = keyLen
+
 /-- `m` is a message: its length is in `lens`. -/
 abbrev IsMsg (lens : Finset ℕ) (m : List Bool) : Prop := HasLen lens m
-
-/-- `H(k, m)` with the encoded parameters `pw`: the law of the digest (a point mass). -/
-noncomputable def hash (impl : Impl sig) (pw k m : List Bool) : PMF (List Bool) :=
-  out1 impl Alg.hash pw [k, m]
-
-/-- `H` maps `K × M` into `{0,1}^t` (with the encoded parameters `pw`). -/
-def DigestWellFormed (impl : Impl sig) (pw : List Bool) (keyLen digestLen : ℕ)
-    (msgLens : Finset ℕ) : Prop :=
-  ∀ k m : List Bool, k.length = keyLen → IsMsg msgLens m →
-    prob (hash impl pw k m) (fun t => t.length = digestLen) = 1
-
-/-- The law of the event `H(k, m₀) = H(k, m₁)` for `k ←R {0,1}^ℓ`. -/
-noncomputable def collisionLaw (impl : Impl sig) (pw : List Bool) (keyLen : ℕ)
-    (m₀ m₁ : List Bool) : PMF Bool :=
-  (uniformWord keyLen).bind fun k =>
-    (hash impl pw k m₀).bind fun t₀ => (hash impl pw k m₁).map fun t₁ => decide (t₀ = t₁)
-
-/-! ### `ε`-UHF (Definition 7.2, form (7.1)) -/
-
-/-- `ε`-UHF: every pair of distinct messages collides with probability at most `ε`. -/
-def EpsUHF (p : BoundParams) (impl : Impl sig) : Prop :=
-  ∀ m₀ m₁ : List Bool, IsMsg p.msgLens m₀ → IsMsg p.msgLens m₁ → m₀ ≠ m₁ →
-    prob (collisionLaw impl (boundParamsWord p) p.keyLen m₀ m₁) (fun b => b = true) ≤ (p.eps : ℝ)
-
-/-! ### Computational UHF (Attack Game 7.1) -/
-
-open Classical in
-/-- Whether the adversary's output `w` (a word `encodeTuple [m₀, m₁]`) wins against the key `k`. -/
-noncomputable def uhfWins (p : Params) (impl : Impl sig) (k w : List Bool) : PMF Bool :=
-  match decodeArgs 2 w with
-  | some [m₀, m₁] =>
-    if IsMsg p.msgLens m₀ ∧ IsMsg p.msgLens m₁ ∧ m₀ ≠ m₁ then
-      (hash impl (paramsWord p) k m₀).bind fun t₀ =>
-        (hash impl (paramsWord p) k m₁).map fun t₁ => decide (t₀ = t₁)
-    else PMF.pure false
-  | _ => PMF.pure false
-
-/-- Attack Game 7.1: `k ←R K`, the adversary runs on `(1^λ, 1^ℓ, msgLens)`; the law of the event
-"`A` wins". -/
-noncomputable def uhfExp (p : Params) (impl : Impl sig) (A : Machine) : PMF Bool :=
-  (uniformWord p.keyLen).bind fun k => (A.run (paramsWord p)).bind (uhfWins p impl k)
-
-/-- Computational UHF with `λ` bits: every adversary has `cost / UHFadv ≥ 2^λ`. -/
-def ComputationalUHF (p : ℕ → Params) (impl : ℕ → Impl sig) (target : Growth) : Prop :=
-  HardGame (fun n (A : Machine) => prob (uhfExp (p n) (impl n) A) (fun b => b = true)) target
-
-/-! ### Multi-query UHF (Attack Game 7.2) -/
-
-open Classical in
-/-- The list of words a word encodes as a tuple of any length (`encodeTuple`), if it encodes
-one. -/
-noncomputable def decodeList (w : List Bool) : Option (List (List Bool)) :=
-  if h : ∃ xs : List (List Bool), encodeTuple xs = w then some (Classical.choose h) else none
-
-open Classical in
-/-- Whether the adversary's output `w` (a word `encodeTuple [m₁, …, m_s]`) wins against the key
-`k`: the messages are distinct elements of `M` and two of them collide. The digests are those of
-one run of `H` on each message. -/
-noncomputable def muhfWins (p : Params) (impl : Impl sig) (k w : List Bool) : PMF Bool :=
-  match decodeList w with
-  | some ms =>
-    if (∀ m ∈ ms, IsMsg p.msgLens m) ∧ ms.Nodup then
-      (ms.mapM fun m => hash impl (paramsWord p) k m).map fun ts => decide ¬ ts.Nodup
-    else PMF.pure false
-  | none => PMF.pure false
-
-/-- Attack Game 7.2: the law of the event "`A` wins". -/
-noncomputable def muhfExp (p : Params) (impl : Impl sig) (A : Machine) : PMF Bool :=
-  (uniformWord p.keyLen).bind fun k => (A.run (paramsWord p)).bind (muhfWins p impl k)
-
-/-- Multi-query UHF with `λ` bits (Definition 7.3): every adversary has
-`cost / MUHFadv ≥ 2^λ`. -/
-def MultiQuery (p : ℕ → Params) (impl : ℕ → Impl sig) (target : Growth) : Prop :=
-  HardGame (fun n (A : Machine) => prob (muhfExp (p n) (impl n) A) (fun b => b = true)) target
-
-/-! ### `ε`-DUF (Definition 7.5) -/
 
 /-- The element of `Z_N` a digest word stands for: the residue of the number it writes. -/
 def digest (N : ℕ) (w : List Bool) : ZMod N := (wordVal w : ZMod N)
@@ -246,69 +140,6 @@ first, writing a number below `N`. -/
 def IsResidueWord (N : ℕ) (w : List Bool) : Prop :=
   w.length = residueWidth N ∧ wordVal w < N
 
-/-- Every digest is a canonical word of an element of `Z_N`. -/
-def DigestCanonical (p : DUFParams) (impl : Impl sig) : Prop :=
-  ∀ k m : List Bool, k.length = p.keyLen → IsMsg p.msgLens m →
-    prob (hash impl (dufParamsWord p) k m) (IsResidueWord p.modulus) = 1
-
-open Classical in
-/-- The law of the event `H(k, m₁) − H(k, m₀) = δ` in `Z_N` for `k ←R {0,1}^ℓ`. -/
-noncomputable def differenceLaw (p : DUFParams) (impl : Impl sig) (m₀ m₁ : List Bool)
-    (δ : ZMod p.modulus) : PMF Bool :=
-  (uniformWord p.keyLen).bind fun k =>
-    (hash impl (dufParamsWord p) k m₀).bind fun t₀ =>
-      (hash impl (dufParamsWord p) k m₁).map fun t₁ =>
-        decide (digest p.modulus t₁ - digest p.modulus t₀ = δ)
-
-/-- `ε`-DUF: for all distinct messages and every `δ ∈ Z_N`, the difference of the digests is `δ`
-with probability at most `ε`. -/
-def EpsDUF (p : DUFParams) (impl : Impl sig) : Prop :=
-  ∀ m₀ m₁ : List Bool, IsMsg p.msgLens m₀ → IsMsg p.msgLens m₁ → m₀ ≠ m₁ →
-    ∀ δ : ZMod p.modulus, prob (differenceLaw p impl m₀ m₁ δ) (fun b => b = true) ≤ (p.eps : ℝ)
-
-/-! ### `ε`-PUF (Attack Game 7.5, Definition 7.7) -/
-
-open Classical in
-/-- The law of the event "the adversary `(m₀, f)` wins Attack Game 7.5": it queries `m₀`, receives
-`t₀ = H(k, m₀)` and outputs `(m₁, t₁) = f(t₀)`; it wins if `m₁ ∈ M`, `m₁ ≠ m₀` and
-`t₁ = H(k, m₁)`. -/
-noncomputable def pufLaw (p : BoundParams) (impl : Impl sig) (m₀ : List Bool)
-    (f : List Bool → List Bool × List Bool) : PMF Bool :=
-  (uniformWord p.keyLen).bind fun k =>
-    (hash impl (boundParamsWord p) k m₀).bind fun t₀ =>
-      (hash impl (boundParamsWord p) k (f t₀).1).map fun t₁ =>
-        decide (IsMsg p.msgLens (f t₀).1 ∧ (f t₀).1 ≠ m₀ ∧ t₁ = (f t₀).2)
-
-/-- `ε`-PUF: every (unbounded, deterministic) adversary wins Attack Game 7.5 with probability at
-most `ε`. -/
-def EpsPUF (p : BoundParams) (impl : Impl sig) : Prop :=
-  ∀ m₀ : List Bool, IsMsg p.msgLens m₀ → ∀ f : List Bool → List Bool × List Bool,
-    prob (pufLaw p impl m₀ f) (fun b => b = true) ≤ (p.eps : ℝ)
-
-/-- The cost: one run of `H` at its worst-case steps, plus its description length. -/
-def cost (impl : Impl sig) : ℕ :=
-  (impl.machine Alg.hash).time + (impl.machine Alg.hash).descLen
-
-/-! ### Sanity -/
-
-/-- The probability of `true` under a point mass at `true` is `1`. -/
-theorem prob_pure_true : prob (PMF.pure true) (fun b => b = true) = 1 := by
-  unfold prob
-  rw [PMF.toOuterMeasure_pure_apply]
-  simp
-
-/-- An `ε`-UHF with `ε < 1` has no pair of distinct messages that collide under every key: for
-instance a hash that ignores its message is not one, once `M` has two elements. -/
-theorem not_epsUHF_of_sure_collision (p : BoundParams) (impl : Impl sig) (m₀ m₁ : List Bool)
-    (h₀ : IsMsg p.msgLens m₀) (h₁ : IsMsg p.msgLens m₁) (hne : m₀ ≠ m₁)
-    (hcol : collisionLaw impl (boundParamsWord p) p.keyLen m₀ m₁ = PMF.pure true)
-    (heps : p.eps < 1) : ¬ EpsUHF p impl := by
-  intro hU
-  have h := hU m₀ m₁ h₀ h₁ hne
-  rw [hcol, prob_pure_true] at h
-  have : ((p.eps : ℚ) : ℝ) < 1 := by exact_mod_cast heps
-  linarith
-
 /-- On canonical residue words `digest` is injective: two canonical digests that stand for the
 same element of `Z_N` are the same number, so `ε`-DUF compares the digests themselves. -/
 theorem wordVal_eq_of_digest_eq (N : ℕ) (w w' : List Bool) (hw : IsResidueWord N w)
@@ -319,60 +150,376 @@ theorem wordVal_eq_of_digest_eq (N : ℕ) (w w' : List Bool) (hw : IsResidueWord
 
 end UHF
 
-/-- An `ε`-bounded universal hash function (Definition 7.2) at the parameters `p`: digests in
-`{0,1}^t` (`0`) and `ε`-universality (`1`). -/
-def EpsUHF (p : ℕ → UHF.BoundParams) : Primitive where
-  encodeParams n := UHF.boundParamsWord (p n)
-  Alg := UHF.Alg
-  sig := UHF.sig
-  PropIndex := Fin 2
-  prop i impl := ∀ n, if i = 0 then
-      UHF.DigestWellFormed (impl n) (UHF.boundParamsWord (p n)) (p n).keyLen (p n).digestLen (p n).msgLens
-    else UHF.EpsUHF (p n) (impl n)
-  cost _ impl := UHF.cost impl
+open SigabaNeo.DSL in
+/-- An `ε`-bounded universal hash function (Definition 7.2, form (7.1)). -/
+sigaba primitive EpsUHF (p : ℕ → UHF.BoundParams) where
+  given UHF.boundParamsWord p
 
-/-- A computational UHF (Definition 7.2) at the parameters `p`: digests in `{0,1}^t` (`0`) and
-security (`1`). -/
-def UHF (p : ℕ → UHF.Params) : Primitive where
-  encodeParams n := UHF.paramsWord (p n)
-  Alg := UHF.Alg
-  sig := UHF.sig
-  PropIndex := Fin 2
-  prop i impl := if i = 0 then ∀ n, UHF.DigestWellFormed (impl n) (UHF.paramsWord (p n)) (p n).keyLen (p n).digestLen (p n).msgLens
-    else UHF.ComputationalUHF p impl Growth.linearExponent
-  cost _ impl := UHF.cost impl
+  algorithms
+    H (k : Word, m : Word) → (t : Word) × 1
 
-/-- A multi-query UHF (Definition 7.3) at the parameters `p`: digests in `{0,1}^t` (`0`) and
-security (`1`). -/
-def MultiQueryUHF (p : ℕ → UHF.Params) : Primitive where
-  encodeParams n := UHF.paramsWord (p n)
-  Alg := UHF.Alg
-  sig := UHF.sig
-  PropIndex := Fin 2
-  prop i impl := if i = 0 then ∀ n, UHF.DigestWellFormed (impl n) (UHF.paramsWord (p n)) (p n).keyLen (p n).digestLen (p n).msgLens
-    else UHF.MultiQuery p impl Growth.linearExponent
-  cost _ impl := UHF.cost impl
+  requirement DigestWellFormed : Pr[wins] ≤ 0 :=
+    (k, m) ← receive
+    require UHF.IsKey p.keyLen k ∧ UHF.IsMsg p.msgLens m
+    t ← H k m
+    wins if t.length ≠ p.digestLen
 
-/-- An `ε`-bounded difference unpredictable function (Definition 7.5) over `Z_N` at the
-parameters `p`: canonical digests in `Z_N` (`0`) and `ε`-difference unpredictability (`1`). -/
-def EpsDUF (p : ℕ → UHF.DUFParams) : Primitive where
-  encodeParams n := UHF.dufParamsWord (p n)
-  Alg := UHF.Alg
-  sig := UHF.sig
-  PropIndex := Fin 2
-  prop i impl := ∀ n, if i = 0 then UHF.DigestCanonical (p n) (impl n) else UHF.EpsDUF (p n) (impl n)
-  cost _ impl := UHF.cost impl
+  requirement Universal : Pr[wins] ≤ (p.eps : ℝ) :=
+    (m₀, m₁) ← receive
+    require UHF.IsMsg p.msgLens m₀ ∧ UHF.IsMsg p.msgLens m₁ ∧ m₀ ≠ m₁
+    k ← uniformWord p.keyLen
+    t₀ ← H k m₀
+    t₁ ← H k m₁
+    wins if t₀ = t₁
 
-/-- An `ε`-bounded pairwise unpredictable function (Definition 7.7) at the parameters `p`: digests
-in `{0,1}^t` (`0`) and `ε`-pairwise unpredictability (`1`). -/
-def EpsPUF (p : ℕ → UHF.BoundParams) : Primitive where
-  encodeParams n := UHF.boundParamsWord (p n)
-  Alg := UHF.Alg
-  sig := UHF.sig
-  PropIndex := Fin 2
-  prop i impl := ∀ n, if i = 0 then
-      UHF.DigestWellFormed (impl n) (UHF.boundParamsWord (p n)) (p n).keyLen (p n).digestLen (p n).msgLens
-    else UHF.EpsPUF (p n) (impl n)
-  cost _ impl := UHF.cost impl
+open SigabaNeo.DSL in
+/-- A computational UHF (Definition 7.2, Attack Game 7.1) at `2^n`. -/
+sigaba primitive UHF (p : ℕ → UHF.Params) where
+  given UHF.paramsWord p
+
+  algorithms
+    H (k : Word, m : Word) → (t : Word) × 1
+
+  requirement DigestWellFormed : Pr[wins] ≤ 0 :=
+    (k, m) ← receive
+    require UHF.IsKey p.keyLen k ∧ UHF.IsMsg p.msgLens m
+    t ← H k m
+    wins if t.length ≠ p.digestLen
+
+  requirement Secure : wins at Growth.linearExponent :=
+    (m₀, m₁) ← receive
+    require UHF.IsMsg p.msgLens m₀ ∧ UHF.IsMsg p.msgLens m₁ ∧ m₀ ≠ m₁
+    k ← uniformWord p.keyLen
+    t₀ ← H k m₀
+    t₁ ← H k m₁
+    wins if t₀ = t₁
+
+open SigabaNeo.DSL in
+/-- A multi-query UHF (Definition 7.3, Attack Game 7.2) at `2^n`: the adversary outputs any number
+of distinct messages and wins if two of them collide. -/
+sigaba primitive MultiQueryUHF (p : ℕ → UHF.Params) where
+  given UHF.paramsWord p
+
+  algorithms
+    H (k : Word, m : Word) → (t : Word) × 1
+
+  requirement DigestWellFormed : Pr[wins] ≤ 0 :=
+    (k, m) ← receive
+    require UHF.IsKey p.keyLen k ∧ UHF.IsMsg p.msgLens m
+    t ← H k m
+    wins if t.length ≠ p.digestLen
+
+  requirement Secure : wins at Growth.linearExponent :=
+    (ms : List Word) ← receive
+    require (∀ m ∈ ms, UHF.IsMsg p.msgLens m) ∧ ms.Nodup
+    k ← uniformWord p.keyLen
+    ts ← AlgCall.forEach (H k) ms
+    wins if ¬ ts.Nodup
+
+open SigabaNeo.DSL in
+/-- An `ε`-bounded difference unpredictable function over `Z_N` (Definition 7.5). -/
+sigaba primitive EpsDUF (p : ℕ → UHF.DUFParams) where
+  given UHF.dufParamsWord p
+
+  algorithms
+    H (k : Word, m : Word) → (t : Word) × 1
+
+  requirement DigestCanonical : Pr[wins] ≤ 0 :=
+    (k, m) ← receive
+    require UHF.IsKey p.keyLen k ∧ UHF.IsMsg p.msgLens m
+    t ← H k m
+    wins if ¬ UHF.IsResidueWord p.modulus t
+
+  requirement DifferenceUnpredictable : Pr[wins] ≤ (p.eps : ℝ) :=
+    (m₀, m₁, δ) ← receive
+    require UHF.IsMsg p.msgLens m₀ ∧ UHF.IsMsg p.msgLens m₁ ∧ m₀ ≠ m₁
+    k ← uniformWord p.keyLen
+    t₀ ← H k m₀
+    t₁ ← H k m₁
+    wins if UHF.digest p.modulus t₁ - UHF.digest p.modulus t₀ = UHF.digest p.modulus δ
+
+open SigabaNeo.DSL in
+/-- An `ε`-bounded pairwise unpredictable function (Definition 7.7, Attack Game 7.5). -/
+sigaba primitive EpsPUF (p : ℕ → UHF.BoundParams) where
+  given UHF.boundParamsWord p
+
+  algorithms
+    H (k : Word, m : Word) → (t : Word) × 1
+
+  requirement DigestWellFormed : Pr[wins] ≤ 0 :=
+    (k, m) ← receive
+    require UHF.IsKey p.keyLen k ∧ UHF.IsMsg p.msgLens m
+    t ← H k m
+    wins if t.length ≠ p.digestLen
+
+  requirement PairwiseUnpredictable : Pr[wins] ≤ (p.eps : ℝ) :=
+    m₀ ← receive
+    require UHF.IsMsg p.msgLens m₀
+    k ← uniformWord p.keyLen
+    t₀ ← H k m₀
+    send t₀
+    (m₁, t₁) ← receive
+    require UHF.IsMsg p.msgLens m₁ ∧ m₁ ≠ m₀
+    t ← H k m₁
+    wins if t = t₁
+
+/-! ## Proofs for hashes that are functions of the key and the message -/
+
+namespace UHF
+
+open SigabaNeo.DSL
+
+/-- On keys of `ℓ` bits and messages, the call `H k m` outputs the word `W k m` with
+probability `1`. -/
+def HashIs (keyLen : ℕ) (lens : Finset ℕ) (H : Word → Word → AlgCall Word)
+    (W : Word → Word → Word) : Prop :=
+  ∀ k m, IsKey keyLen k → IsMsg lens m → (H k m).law = PMF.pure [W k m]
+
+theorem isKey_of_mem {n : ℕ} {k : Word} (hk : k ∈ (uniformWord n).support) : IsKey n k :=
+  Cslib.BitString.length_of_mem_support_uniformList hk
+
+/-- A call that surely outputs `w` runs its continuation on `w`. -/
+theorem drain_call_pure {α : Type} {H : AlgCall Word} {w : Word} (hH : H.law = PMF.pure [w])
+    (k : Word → Prog α) (o : Word) (c : Ctx) :
+    Prog.drain (Drawable.prog H k) o c = Prog.drain (k w) o c := by
+  rw [Prog.drain_drawable_call, hH, PMF.pure_bind]
+  simp only [Prog.decodeOuts_single, Prog.decode_word]
+
+/-- A call that surely outputs `w` runs its continuation on `w`. -/
+theorem advance_call_pure {α : Type} {H : AlgCall Word} {w : Word} (hH : H.law = PMF.pure [w])
+    (k : Word → Prog α) (c : Ctx) :
+    Prog.advance (Drawable.prog H k) c = Prog.advance (k w) c := by
+  rw [Prog.advance_drawable_call, hH, PMF.pure_bind]
+  simp only [Prog.decodeOuts_single, Prog.decode_word]
+
+/-- The probability of an event of a function of a uniform `n`-bit word, from a count. -/
+theorem prob_uniformWord_le {γ : Type} (n : ℕ) (F : Word → γ) (E : γ → Bool) (c : ℕ)
+    (hc : (Finset.univ.filter fun r : Fin n → Bool => E (F (List.ofFn r)) = true).card ≤ c) :
+    DSL.prob ((uniformWord n).map F) E ≤ (c : ℝ) / 2 ^ n := by
+  unfold DSL.prob
+  rw [uniformWord, Cslib.BitString.toOuterMeasure_map_uniformList_toReal]
+  gcongr
+  exact_mod_cast le_trans (Finset.card_le_card fun r hr => by simpa using hr) hc
+
+open Classical in
+/-- **Adaptive answers over a uniform key.** An adversary that sees `g k` for a uniform `n`-bit key
+`k` and answers with a law `ν (g k)` wins with probability at most `c / 2^n` as soon as every
+deterministic answer `f (g k)` wins for at most `c` keys. -/
+theorem prob_adaptive_le {T X : Type} (n : ℕ) (g : List Bool → T) (ν : T → PMF X)
+    (win : List Bool → X → Prop) (c : ℕ)
+    (hc : ∀ f : T → X, (Finset.univ.filter fun r : Fin n → Bool =>
+      win (List.ofFn r) (f (g (List.ofFn r)))).card ≤ c) :
+    ((uniformWord n).bind fun k => (ν (g k)).map fun x => decide (win k x)).toOuterMeasure
+      {b | b = true} ≤ (c : ENNReal) / 2 ^ n := by
+  let G : (Fin n → Bool) → T := fun r => g (List.ofFn r)
+  let Wn : (Fin n → Bool) → X → Prop := fun r x => win (List.ofFn r) x
+  let cnt : T → X → ℕ := fun t x => (Finset.univ.filter fun r => G r = t ∧ Wn r x).card
+  have hX : ∀ t, ∃ x, ∀ y, cnt t y ≤ cnt t x := by
+    intro t
+    obtain ⟨x0, -⟩ := (ν t).support_nonempty
+    have hbdd : BddAbove (Set.range (cnt t)) := ⟨Fintype.card (Fin n → Bool), by
+      rintro _ ⟨y, rfl⟩; exact Finset.card_le_univ _⟩
+    obtain ⟨x, hx⟩ := Nat.sSup_mem (⟨cnt t x0, x0, rfl⟩ : (Set.range (cnt t)).Nonempty) hbdd
+    exact ⟨x, fun y => hx ▸ le_csSup hbdd ⟨y, rfl⟩⟩
+  choose f hf using hX
+  let I : Finset T := Finset.univ.image G
+  -- the probability as a finite sum
+  have hL : ((uniformWord n).bind fun k => (ν (g k)).map fun x => decide (win k x)).toOuterMeasure
+      {b | b = true} = (2 ^ n)⁻¹ * ∑ r, (ν (G r)).toOuterMeasure {x | Wn r x} := by
+    rw [uniformWord, Cslib.BitString.uniformList, PMF.bind_map, PMF.toOuterMeasure_bind_apply,
+      tsum_fintype, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun r _ => ?_
+    rw [Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+      Function.comp_apply, PMF.toOuterMeasure_map_apply]
+    congr 2
+    · push_cast; rfl
+    · ext x; simp [Wn]
+  -- grouping the keys by the answer they show
+  have hA : ∑ r, (ν (G r)).toOuterMeasure {x | Wn r x} =
+      ∑ t ∈ I, ∑ r ∈ Finset.univ.filter (fun r => G r = t), (ν t).toOuterMeasure {x | Wn r x} := by
+    rw [← Finset.sum_fiberwise_of_maps_to (g := G) (t := I)
+      (fun r _ => Finset.mem_image_of_mem G (Finset.mem_univ r))]
+    refine Finset.sum_congr rfl fun t _ => Finset.sum_congr rfl fun r hr => ?_
+    rw [(Finset.mem_filter.mp hr).2]
+  have hB : ∀ t, ∑ r ∈ Finset.univ.filter (fun r => G r = t), (ν t).toOuterMeasure {x | Wn r x}
+      ≤ cnt t (f t) := by
+    intro t
+    simp only [PMF.toOuterMeasure_apply]
+    rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
+    calc ∑' x, ∑ r ∈ Finset.univ.filter (fun r => G r = t), {x | Wn r x}.indicator (ν t) x
+        = ∑' x, (cnt t x : ENNReal) * ν t x := by
+          refine tsum_congr fun x => ?_
+          simp only [Set.indicator_apply, Set.mem_ofPred_eq]
+          rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul,
+            Finset.filter_filter]
+      _ ≤ ∑' x, (cnt t (f t) : ENNReal) * ν t x := by
+          gcongr with x
+          exact hf t x
+      _ = cnt t (f t) := by rw [ENNReal.tsum_mul_left, PMF.tsum_coe, mul_one]
+  have hC : ∑ t ∈ I, cnt t (f t) = (Finset.univ.filter fun r => Wn r (f (G r))).card := by
+    rw [Finset.card_eq_sum_card_fiberwise (f := G) (t := I)
+      (fun r _ => Finset.mem_image_of_mem G (Finset.mem_univ r))]
+    refine Finset.sum_congr rfl fun t _ => ?_
+    rw [Finset.filter_filter]
+    show (Finset.univ.filter _).card = _
+    congr 1
+    refine Finset.filter_congr fun r _ => ?_
+    constructor
+    · rintro ⟨rfl, h⟩; exact ⟨h, rfl⟩
+    · rintro ⟨h, rfl⟩; exact ⟨rfl, h⟩
+  rw [hL, hA, ENNReal.div_eq_inv_mul]
+  gcongr
+  calc ∑ t ∈ I, ∑ r ∈ Finset.univ.filter (fun r => G r = t), (ν t).toOuterMeasure {x | Wn r x}
+      ≤ ∑ t ∈ I, (cnt t (f t) : ENNReal) := Finset.sum_le_sum fun t _ => hB t
+    _ = ((∑ t ∈ I, cnt t (f t) : ℕ) : ENNReal) := by push_cast; rfl
+    _ ≤ c := by rw [hC]; exact_mod_cast hc f
+
+/-- **Well-formed digests**: if `W` never takes a bad value on keys and messages, the adversary
+never wins the well-formedness game. -/
+theorem wellFormed_game {ops : ℕ} {keyLen : ℕ} {lens : Finset ℕ} {H : Word → Word → AlgCall Word}
+    {W : Word → Word → Word} (hH : HashIs keyLen lens H W) (Bad : Word → Prop)
+    (hW : ∀ k m, IsKey keyLen k → IsMsg lens m → ¬ Bad (W k m)) (pw : Word) :
+    PrWinsLe ops (Prog.recv fun x : Word × Word => match x with
+      | (k, m) => Prog.require (IsKey keyLen k ∧ IsMsg lens m)
+          (Drawable.prog (H k m) fun t => Prog.winsIf (Bad t))) pw 0 := by
+  refine PrWinsLe.of_forall_inputs (fun ⟨k, m⟩ => Prog.closed_require _
+    (Prog.closed_drawable_call _ fun _ => Prog.closed_winsIf _)) le_rfl fun ⟨k, m⟩ _ => ?_
+  by_cases hP : IsKey keyLen k ∧ IsMsg lens m
+  · simp only
+    rw [Prog.drain_require, if_pos hP, drain_call_pure (hH k m hP.1 hP.2), Prog.drain_winsIf]
+    simp [DSL.prob, Result.wins, hW k m hP.1 hP.2]
+  · simp [hP, DSL.prob, Result.wins, Ctx.violate]
+
+/-- **Universality from a count**: if two distinct messages collide under `W` for at most `c` of the
+`2^ℓ` keys, the adversary wins Attack Game 7.1 with probability at most `c / 2^ℓ`. -/
+theorem universal_game {ops : ℕ} {keyLen : ℕ} {lens : Finset ℕ} {H : Word → Word → AlgCall Word}
+    {W : Word → Word → Word} (hH : HashIs keyLen lens H W) (c : ℕ)
+    (hc : ∀ m₀ m₁, IsMsg lens m₀ → IsMsg lens m₁ → m₀ ≠ m₁ →
+      (Finset.univ.filter fun r : Fin keyLen → Bool =>
+        W (List.ofFn r) m₀ = W (List.ofFn r) m₁).card ≤ c) (pw : Word) :
+    PrWinsLe ops (Prog.recv fun x : Word × Word => match x with
+      | (m₀, m₁) => Prog.require (IsMsg lens m₀ ∧ IsMsg lens m₁ ∧ m₀ ≠ m₁)
+          (Drawable.prog (uniformWord keyLen) fun k => Drawable.prog (H k m₀) fun t₀ =>
+            Drawable.prog (H k m₁) fun t₁ => Prog.winsIf (t₀ = t₁))) pw ((c : ℝ) / 2 ^ keyLen) := by
+  refine PrWinsLe.of_forall_inputs (fun ⟨m₀, m₁⟩ => Prog.closed_require _
+    (Prog.closed_drawable _ fun _ => Prog.closed_drawable_call _ fun _ =>
+      Prog.closed_drawable_call _ fun _ => Prog.closed_winsIf _)) (by positivity)
+    fun ⟨m₀, m₁⟩ _ => ?_
+  by_cases hP : IsMsg lens m₀ ∧ IsMsg lens m₁ ∧ m₀ ≠ m₁
+  · simp only
+    rw [Prog.drain_require, if_pos hP, Prog.drain_drawable,
+      Cslib.Probability.PMF.bind_congr_on_support _ _
+      (fun k => Prog.drain (Prog.winsIf (W k m₀ = W k m₁)) [] {})
+      fun k hk => by
+        rw [drain_call_pure (hH k m₀ (isKey_of_mem hk) hP.1),
+          drain_call_pure (hH k m₁ (isKey_of_mem hk) hP.2.1)]]
+    simp only [Prog.drain_winsIf]
+    refine le_of_eq_of_le ?_ (prob_uniformWord_le _
+      (fun k => (Prog.winsIf (W k m₀ = W k m₁), ({} : Ctx)))
+      (fun e => Result.wins ⟨[], e.1, e.2⟩) c ?_)
+    · rw [← PMF.bind_pure_comp]; rfl
+    refine le_trans (Finset.card_le_card fun r hr => ?_) (hc m₀ m₁ hP.1 hP.2.1 hP.2.2)
+    simpa [Result.wins, Prog.winsIf] using hr
+  · have : (0 : ℝ) ≤ (c : ℝ) / 2 ^ keyLen := by positivity
+    simpa [hP, DSL.prob, Result.wins, Ctx.violate] using this
+
+open Classical in
+/-- **Pairwise unpredictability from a count** (Attack Game 7.5): if for every first message `m₀`
+and every function `f` from the answer to the output `(m₁, t₁)` the adversary `(m₀, f)` wins for
+at most `c` of the `2^ℓ` keys, every adversary wins with probability at most `c / 2^ℓ`. -/
+theorem puf_game {ops : ℕ} {keyLen : ℕ} {lens : Finset ℕ} {H : Word → Word → AlgCall Word}
+    {W : Word → Word → Word} (hH : HashIs keyLen lens H W) (c : ℕ)
+    (hc : ∀ m₀, IsMsg lens m₀ → ∀ f : Word → Word × Word,
+      (Finset.univ.filter fun r : Fin keyLen → Bool =>
+        IsMsg lens (f (W (List.ofFn r) m₀)).1 ∧ (f (W (List.ofFn r) m₀)).1 ≠ m₀ ∧
+          W (List.ofFn r) (f (W (List.ofFn r) m₀)).1 = (f (W (List.ofFn r) m₀)).2).card ≤ c)
+    (pw : Word) :
+    PrWinsLe ops (Prog.recv fun m₀ : Word => Prog.require (IsMsg lens m₀)
+      (Drawable.prog (uniformWord keyLen) fun k => Drawable.prog (H k m₀) fun t₀ =>
+        Prog.give t₀ (Prog.recv fun x : Word × Word => match x with
+          | (m₁, t₁) => Prog.require (IsMsg lens m₁ ∧ m₁ ≠ m₀)
+              (Drawable.prog (H k m₁) fun t => Prog.winsIf (t = t₁))))) pw
+      ((c : ℝ) / 2 ^ keyLen) := by
+  -- the second round, after the key `k` and the first message `m₀`
+  let K2 : Word → Word → Word × Word → Prog Bool := fun k m₀ x => match x with
+    | (m₁, t₁) => Prog.require (IsMsg lens m₁ ∧ m₁ ≠ m₀)
+        (Drawable.prog (H k m₁) fun t => Prog.winsIf (t = t₁))
+  have hK2 : ∀ k m₀ x, (K2 k m₀ x).Closed := fun k m₀ ⟨m₁, t₁⟩ =>
+    Prog.closed_require _ (Prog.closed_drawable_call _ fun _ => Prog.closed_winsIf _)
+  -- the first round
+  have hadv : ∀ m₀, IsMsg lens m₀ →
+      Prog.advance (Prog.require (IsMsg lens m₀)
+        (Drawable.prog (uniformWord keyLen) fun k => Drawable.prog (H k m₀) fun t₀ =>
+          Prog.give t₀ (Prog.recv (K2 k m₀)))) {} =
+      (uniformWord keyLen).map fun k => ([W k m₀], Prog.recv (K2 k m₀), ({} : Ctx)) := by
+    intro m₀ hm₀
+    simp only [Prog.advance_require, hm₀, ite_true, Prog.advance_drawable]
+    rw [← PMF.bind_pure_comp]
+    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
+    rw [advance_call_pure (hH k m₀ (isKey_of_mem hk) hm₀), Prog.advance_give,
+      Prog.advance_recv, PMF.pure_map]
+    rfl
+  show PrWinsLe ops (.receive (Prog.recvK fun m₀ : Word => Prog.require (IsMsg lens m₀)
+    (Drawable.prog (uniformWord keyLen) fun k => Drawable.prog (H k m₀) fun t₀ =>
+      Prog.give t₀ (Prog.recv (K2 k m₀))))) pw _
+  refine PrWinsLe.of_two_rounds (fun m₀ r hr => ?_) (by positivity) fun m₀ ν _ => ?_
+  · simp only [Prog.recvK, Prog.decode_word] at hr
+    by_cases hm₀ : IsMsg lens m₀
+    · rw [hadv m₀ hm₀, PMF.mem_support_map_iff] at hr
+      obtain ⟨k, -, rfl⟩ := hr
+      refine ⟨rfl, fun k₂ hk₂ x => ?_⟩
+      cases hk₂
+      exact recvK_closed (hK2 k m₀) x
+    · simp only [Prog.advance_require, hm₀, ite_false, PMF.support_pure,
+        Set.mem_singleton_iff] at hr
+      subst hr
+      exact ⟨rfl, nofun⟩
+  · have hpos : (0 : ℝ) ≤ (c : ℝ) / 2 ^ keyLen := by positivity
+    simp only [twoRoundEnd, Prog.recvK, Prog.decode_word]
+    by_cases hm₀ : IsMsg lens m₀
+    swap
+    · simpa [hm₀, DSL.prob, Result.wins, Ctx.violate] using hpos
+    rw [hadv m₀ hm₀, PMF.bind_map]
+    -- the win as a function of the key and the second message
+    let win : Word → Word → Prop := fun k x => ∃ m₁ t₁, (decode x : Option (Word × Word)) =
+      some (m₁, t₁) ∧ IsMsg lens m₁ ∧ m₁ ≠ m₀ ∧ t₁ = W k m₁
+    have hb := prob_adaptive_le keyLen (fun k => [W k m₀]) ν win c fun f => by
+      let f' : Word → Word × Word := fun t => ((decode (f [t]) : Option (Word × Word))).getD (m₀, [])
+      refine le_trans (Finset.card_le_card fun r hr => ?_) (hc m₀ hm₀ f')
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, win] at hr ⊢
+      obtain ⟨m₁, t₁, hd, h1, h2, h3⟩ := hr
+      simp only [f', hd, Option.getD_some]
+      exact ⟨h1, h2, h3.symm⟩
+    have hne : (c : ENNReal) / 2 ^ keyLen ≠ ⊤ :=
+      ENNReal.div_ne_top (ENNReal.natCast_ne_top c) (by positivity)
+    have hprob : ∀ {γ : Type} (μ : PMF γ) (E : γ → Bool),
+        DSL.prob μ E = ((μ.map E).toOuterMeasure {b | b = true}).toReal := by
+      intro γ μ E
+      unfold DSL.prob
+      rw [PMF.toOuterMeasure_map_apply]
+      rfl
+    rw [hprob]
+    refine (ENNReal.toReal_mono hne (le_of_eq_of_le ?_ hb)).trans (le_of_eq ?_)
+    · refine congrArg (fun μ : PMF Bool => μ.toOuterMeasure {b | b = true}) ?_
+      rw [PMF.map_bind]
+      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
+      simp only [Function.comp, Prog.recv, PMF.map_bind]
+      rw [← PMF.bind_pure_comp]
+      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun x _ => ?_
+      simp only [Function.comp, Prog.recvK]
+      rcases hx : (decode x : Option (Word × Word)) with _ | ⟨m₁, t₁⟩
+      · simp [win, hx, Result.wins]
+      · simp only [K2]
+        by_cases hP : IsMsg lens m₁ ∧ m₁ ≠ m₀
+        · rw [Prog.drain_require, if_pos hP, drain_call_pure (hH k m₁ (isKey_of_mem hk) hP.1),
+            Prog.drain_winsIf, PMF.pure_map]
+          simp [win, hx, Result.wins, hP]
+          exact congrArg PMF.pure (decide_eq_decide.mpr eq_comm)
+        · rw [Prog.drain_require, if_neg hP, PMF.pure_map]
+          simp only [not_and_or, not_not] at hP
+          rcases hP with h | h <;> simp [win, hx, Result.wins, Ctx.violate, h]
+    · rw [ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_pow, ENNReal.toReal_ofNat]
+
+end UHF
 
 end SigabaNeo.Foundations

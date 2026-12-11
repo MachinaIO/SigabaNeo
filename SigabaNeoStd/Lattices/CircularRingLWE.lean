@@ -1,5 +1,6 @@
 import SigabaNeoStd.Lattices.RingLWE
 import SigabaNeoStd.Lattices.Automorphism.Coeffs
+import SigabaNeoDSL
 
 /-!
 # Circular Ring-LWE with automorphism keys
@@ -66,31 +67,69 @@ def keyShift (p : Params) (s : Fin p.base.N → ZMod p.base.q) :
     let ij := finProdFinEquiv.symm t
     ((2 : ZMod p.base.q) ^ (ij.1 : ℕ)) • autCoeffs p.base.N (p.J.get ij.2) s
 
+/-- The secret law: one ring element with independent coefficients from the base law. -/
+noncomputable def secretLaw (p : Params) : PMF (Fin 1 → Fin p.base.N → ZMod p.base.q) :=
+  ModuleLWE.secretLaw p.toModule
+
+/-- The error law: one ring element per row, with independent coefficients from the base law. -/
+noncomputable def errorLaw (p : Params) : PMF (Fin p.rows → Fin p.base.N → ZMod p.base.q) :=
+  ModuleLWE.errorLaw p.toModule
+
 /-- The real samples `(A, A s̄ + e − keyShift s̄)`: plain rows `(a_i, a_i s̄ + e_i)` and key rows
 `(a_{k,i}, a_{k,i} s̄ − 2^i σ_k(s̄) + e_{k,i})`. -/
 noncomputable def sampleLaw (p : Params) : PMF (ModuleLWE.Pair p.toModule) := do
-  let s : Fin 1 → Fin p.base.N → ZMod p.base.q ← ModuleLWE.secretLaw p.toModule
+  let s ← secretLaw p
   let A ← PMF.uniformOfFintype (Matrix (Fin p.rows) (Fin 1) (Fin p.base.N → ZMod p.base.q))
-  let e : Fin p.rows → Fin p.base.N → ZMod p.base.q ← ModuleLWE.errorLaw p.toModule
+  let e ← errorLaw p
   return (A, Cslib.Crypto.ModuleLWE.sample A s e - keyShift p (s 0))
 
-/-- The encoded real samples. -/
-noncomputable def realLaw (p : Params) : PMF (List Bool) :=
-  (sampleLaw p).map Cslib.Crypto.ModuleLWE.encodeSample
+open SigabaNeo.DSL in
+/-- **Circular Ring-LWE with automorphism keys** (Assumption 1): tell the real samples
+`(A, A s̄ + e − keyShift s̄)` from uniform pairs `(A, u)`, encoded as Module-LWE pairs of rank `1`. -/
+sigaba assumption Game (p : Params) : indistinguishable :=
+  s ← secretLaw p
+  A ← $ Matrix (Fin p.rows) (Fin 1) (Fin p.base.N → ZMod p.base.q)
+  e ← errorLaw p
+  u ← $ (Fin p.rows → Fin p.base.N → ZMod p.base.q)
+  send (Cslib.Crypto.ModuleLWE.encodeSample
+    (A, if real then Cslib.Crypto.ModuleLWE.sample A s e - keyShift p (s 0) else u))
 
-/-- The encoded uniform samples: every second component uniform. -/
-noncomputable def idealLaw (p : Params) : PMF (List Bool) :=
-  ModuleLWE.idealLaw p.toModule
+/-- The encoded real samples: the instances of the real world of `Game`. -/
+noncomputable def realLaw (p : Params) : PMF (List Bool) := (Game p).law true
+
+/-- The encoded uniform samples: the instances of the ideal world of `Game`. -/
+noncomputable def idealLaw (p : Params) : PMF (List Bool) := (Game p).law false
+
+/-- The real samples are `sampleLaw`, encoded. -/
+theorem realLaw_eq (p : Params) :
+    realLaw p = (sampleLaw p).map Cslib.Crypto.ModuleLWE.encodeSample := by
+  simp [realLaw, DSL.AssumptionGame.law, Game, DSL.Prog.instanceLaw, sampleLaw, PMF.map_bind,
+    PMF.bind_const, PMF.pure_map, DSL.uniform]
+  rfl
+
+/-- The uniform samples are Module-LWE's at rank `1`. -/
+theorem idealLaw_eq (p : Params) : idealLaw p = ModuleLWE.idealLaw p.toModule := by
+  rw [ModuleLWE.idealLaw_eq]
+  simp [idealLaw, DSL.AssumptionGame.law, Game, DSL.Prog.instanceLaw, PMF.map_bind,
+    PMF.bind_const, PMF.pure_map, DSL.uniform]
+  rw [← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
+  congr 1
+  funext A
+  rw [PMF.map_comp]
+  rfl
 
 /-- **The security function**: decision Ring-LWE's at the underlying parameters. -/
 def H (p : Params) : ℕ := RingLWE.H p.base
 
 /-- Register a family of decision problems with the strength schedule chosen by the registry. -/
 noncomputable def decision {Shape : Type} (params : Shape → ℕ → Params)
-    (strength : Shape → Growth) : Assumption where
-  Shape := Shape
-  problem θ n := .decision (realLaw (params θ n)) (idealLaw (params θ n))
-  H := strength
+    (strength : Shape → Growth) : Assumption :=
+  DSL.register Shape (fun θ n => Game (params θ n)) strength
+
+/-- The registered decision problem: the encoded real samples against the encoded uniform ones. -/
+theorem decision_problem {Shape : Type} (params : Shape → ℕ → Params) (strength : Shape → Growth)
+    (θ : Shape) (n : ℕ) : (decision params strength).problem θ n =
+      .decision (realLaw (params θ n)) (idealLaw (params θ n)) := rfl
 
 /-! ### No automorphism keys: decision Ring-LWE -/
 
@@ -105,7 +144,8 @@ theorem keyShift_nil (b : RingLWE.Params) (τ : ℕ) (s : Fin b.N → ZMod b.q) 
 
 theorem realLaw_nil (b : RingLWE.Params) (τ : ℕ) :
     realLaw ⟨b, [], τ⟩ = ModuleLWE.realLaw b.toModule := by
-  unfold realLaw sampleLaw ModuleLWE.realLaw Cslib.Crypto.ModuleLWE.sampleLaw
+  rw [realLaw_eq, ModuleLWE.realLaw_eq]
+  unfold sampleLaw Cslib.Crypto.ModuleLWE.sampleLaw
   simp only [keyShift_nil, sub_zero]
   rfl
 
@@ -116,7 +156,7 @@ theorem decision_problem_nil {S : Type} (b : S → ℕ → RingLWE.Params)
       (RingLWE.decision b strength).problem θ := by
   funext n
   change Problem.decision (realLaw _) (idealLaw _) = _
-  rw [realLaw_nil]
+  rw [realLaw_nil, idealLaw_eq]
   rfl
 
 theorem hardAt_nil_iff {S : Type} (b : S → ℕ → RingLWE.Params)

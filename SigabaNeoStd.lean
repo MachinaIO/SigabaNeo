@@ -1,3 +1,4 @@
+import SigabaNeoDSL
 import SigabaNeoStd.Machines.Prog.FamilyCost
 import SigabaNeoStd.Machines.Prog.FrameFamilyCost
 import SigabaNeoStd.Machines.Compose.ReplacePrefix

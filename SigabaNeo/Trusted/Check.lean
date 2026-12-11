@@ -26,9 +26,10 @@ It checks:
    assembled proof states its leaves this way; from `⊢ H → C` under an axiom `a : H` for a
    hypothesis `H`, the deduction theorem gives `H → C` again);
 5. every declaration of every other module built in the workspace, and of every module of the
-   standard library (`SigabaNeoStd`) that the claim's definitions do not import, passes the kernel
+   standard library (`SigabaNeoStd`) or of the definition language (`SigabaNeoDSL`) that the
+   claim's definitions do not import, passes the kernel
    again (replayed onto the rest), so nothing their code did while it was built can bypass the
-   kernel. The std modules the definitions import are part of the claim's meaning, read like the
+   kernel. The std and DSL modules the definitions import are part of the claim's meaning, read like the
    core's definitions.
 
 It prints what was established and whether that proves or refutes the target, and writes the same
@@ -103,8 +104,8 @@ def check (claimDir : System.FilePath) (module thm : Name) : IO Json := do
   let mut isLocal : NameSet := {}
   for m in env.header.moduleNames do
     if (← findOLean m).toString.startsWith localDir then isLocal := isLocal.insert m
-  -- The std modules the definitions import (transitively) are part of the claim's meaning; the
-  -- other std modules are proof helpers, untrusted like the workspace's own.
+  -- The std and DSL modules the definitions import (transitively) are part of the claim's
+  -- meaning; the other std and DSL modules are proof helpers, untrusted like the workspace's own.
   let mut defClosure : NameSet := {}
   let mut todo := defs.toList
   while !todo.isEmpty do
@@ -116,7 +117,7 @@ def check (claimDir : System.FilePath) (module thm : Name) : IO Json := do
       if let some d := env.header.moduleData[i.toNat]? then
         todo := d.imports.toList.map (·.module) ++ todo
   let others := env.header.moduleNames.filter fun m =>
-    (isLocal.contains m && !defs.contains m) || (m.getRoot == `SigabaNeoStd && !defClosure.contains m)
+    (isLocal.contains m && !defs.contains m) || ((m.getRoot == `SigabaNeoStd || m.getRoot == `SigabaNeoDSL) && !defClosure.contains m)
   for n in #[target] ++ hyps.map hypName do
     unless (moduleOf? env n).any fun m => defs.contains m && isLocal.contains m do
       problems := problems.push s!"{n} is not declared by the claim's definitions"

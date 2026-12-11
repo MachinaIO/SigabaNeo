@@ -45,9 +45,9 @@ The book's bounds are `ℓ/q` and `(ℓ + 1)/q` for keys uniform in `Z_q`; the e
 `2/2^K` come from the bias of the map from `K`-bit words to `Z_q` (the residue `0` is twice as
 likely), the key space being `{0,1}^K` here.
 
-**Probability.** `prob_collision_le` and `prob_puf_le` turn the counts into the propositions
-`UHF.EpsUHF` and `UHF.EpsPUF` for every implementation whose `H` is the point mass at `hashW`
-(resp. `pufW`) on keys of the right length and on messages.
+**Probability.** `UHF.universal_game` and `UHF.puf_game` turn the counts into the requirements
+of `EpsUHF` and `EpsPUF` for every implementation whose `H` is the point mass at `hashW` (resp.
+`pufW`) on keys of the right length and on messages (`SigabaNeoStd.Foundations.PolyUHF`).
 -/
 
 namespace SigabaNeo.Foundations
@@ -471,93 +471,6 @@ theorem card_pufW_win_le [Fact (2 ^ K - 1).Prime] (hK : 2 ≤ K) {ℓ : ℕ} {m�
         nlinarith
 
 end Count
-
-/-! ### The propositions `EpsUHF` and `EpsPUF` -/
-
-section Prob
-
-variable {K : ℕ}
-
-/-- The probability that a function of a uniform `n`-bit word is `true`, from a count. -/
-theorem prob_map_uniform_le (n : ℕ) (g : List Bool → Bool) (c : ℕ)
-    (hc : (Finset.univ.filter fun r : Fin n → Bool => g (List.ofFn r) = true).card ≤ c) :
-    prob ((uniformWord n).map g) (fun b => b = true) ≤ (c : ℝ) / 2 ^ n := by
-  unfold prob
-  rw [uniformWord, Cslib.BitString.toOuterMeasure_map_uniformList_toReal]
-  gcongr
-  refine le_trans ?_ (Nat.cast_le.mpr hc)
-  refine Nat.cast_le.mpr (Finset.card_le_card fun r hr => ?_)
-  simpa using hr
-
-/-- **Digests in `{0,1}^K`**, for every implementation whose `H` is the point mass at a word of
-`K` bits on keys of the right length and on messages. -/
-theorem digestWF_of_hash (impl : SigabaNeo.Impl UHF.sig) (pw : List Bool) (keyLen : ℕ)
-    (lens : Finset ℕ) (W : List Bool → List Bool → List Bool) (hW : ∀ k m, (W k m).length = K)
-    (hH : ∀ k m, k.length = keyLen → UHF.IsMsg lens m → UHF.hash impl pw k m = PMF.pure (W k m)) :
-    UHF.DigestWellFormed impl pw keyLen K lens := by
-  intro k m hk hm
-  rw [hH k m hk hm]
-  unfold prob
-  rw [PMF.toOuterMeasure_pure_apply, if_pos (show W k m ∈ {t : List Bool | t.length = K} from hW k m)]
-  rfl
-
-/-- **`H_poly` is an `ε`-UHF** with `ε = (ℓ + 1)/2^K`, for every implementation whose `H` is the
-point mass at `hashW K k m` on keys of `K` bits and on messages. -/
-theorem epsUHF_of_hash [Fact (2 ^ K - 1).Prime] (hK : 2 ≤ K) (ℓ : ℕ) (p : UHF.BoundParams)
-    (hkey : p.keyLen = K) (hlens : p.msgLens = msgLens K ℓ)
-    (heps : p.eps = ((ℓ : ℚ) + 1) / 2 ^ K) (impl : SigabaNeo.Impl UHF.sig)
-    (hH : ∀ k m, k.length = K → UHF.IsMsg (msgLens K ℓ) m →
-      UHF.hash impl (UHF.boundParamsWord p) k m = PMF.pure (hashW K k m)) :
-    UHF.EpsUHF p impl := by
-  intro m₀ m₁ h₀ h₁ hne
-  rw [hlens] at h₀ h₁
-  have hlaw : UHF.collisionLaw impl (UHF.boundParamsWord p) p.keyLen m₀ m₁ =
-      (uniformWord K).map fun k => decide (hashW K k m₀ = hashW K k m₁) := by
-    rw [UHF.collisionLaw, hkey, ← PMF.bind_pure_comp]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-    have hk' := Cslib.BitString.length_of_mem_support_uniformList hk
-    rw [hH k m₀ hk' h₀, hH k m₁ hk' h₁, PMF.pure_bind, PMF.pure_map]
-    rfl
-  rw [hlaw, heps]
-  refine (prob_map_uniform_le K _ (ℓ + 1) ?_).trans (le_of_eq ?_)
-  · refine le_trans (Finset.card_le_card fun r hr => ?_) (card_hashW_collision_le hK h₀ h₁ hne)
-    simpa using hr
-  · push_cast; ring
-
-/-- **`H'_xpoly` is an `ε`-PUF** with `ε = (ℓ + 3)/2^K`, for every implementation whose `H` is the
-point mass at `pufW K k m` on keys of `2K` bits and on messages. -/
-theorem epsPUF_of_hash [Fact (2 ^ K - 1).Prime] (hK : 2 ≤ K) (ℓ : ℕ) (p : UHF.BoundParams)
-    (hkey : p.keyLen = 2 * K) (hlens : p.msgLens = msgLens K ℓ)
-    (heps : p.eps = ((ℓ : ℚ) + 3) / 2 ^ K) (impl : SigabaNeo.Impl UHF.sig)
-    (hH : ∀ k m, k.length = 2 * K → UHF.IsMsg (msgLens K ℓ) m →
-      UHF.hash impl (UHF.boundParamsWord p) k m = PMF.pure (pufW K k m)) :
-    UHF.EpsPUF p impl := by
-  intro m₀ h₀ f
-  rw [hlens] at h₀
-  have hlaw : UHF.pufLaw p impl m₀ f =
-      (uniformWord (2 * K)).map fun k => decide (pufWin K ℓ m₀ f k) := by
-    rw [UHF.pufLaw, hkey, ← PMF.bind_pure_comp]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-    have hk' := Cslib.BitString.length_of_mem_support_uniformList hk
-    rw [hH k m₀ hk' h₀, PMF.pure_bind, hlens]
-    by_cases hm : UHF.IsMsg (msgLens K ℓ) (f (pufW K k m₀)).1
-    · rw [hH k _ hk' hm, PMF.pure_map]
-      rfl
-    · have hc : (fun t₁ => decide (UHF.IsMsg (msgLens K ℓ) (f (pufW K k m₀)).1 ∧
-          (f (pufW K k m₀)).1 ≠ m₀ ∧ t₁ = (f (pufW K k m₀)).2)) = Function.const _ false := by
-        funext t₁; simp [hm]
-      rw [hc, PMF.map_const]
-      congr 1
-      simp [pufWin, hm]
-  rw [hlaw, heps]
-  refine (prob_map_uniform_le (2 * K) _ (2 ^ K * (ℓ + 3)) ?_).trans (le_of_eq ?_)
-  · refine le_trans (Finset.card_le_card fun r hr => ?_) (card_pufW_win_le hK h₀ f)
-    simpa using hr
-  · push_cast
-    rw [pow_mul, show ((2 : ℝ) ^ 2) ^ K = 2 ^ K * 2 ^ K by rw [← mul_pow]; norm_num]
-    field_simp
-
-end Prob
 
 end PolyHash
 
