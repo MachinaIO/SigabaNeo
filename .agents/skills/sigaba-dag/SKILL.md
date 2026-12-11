@@ -213,6 +213,9 @@ requests. The PR body says what the PR adds, which target it advances, and the l
   run), fix it with new commits to the same branch, and mark it ready again. If the approach is
   dead, write a note about why and close the PR.
 * Passing PRs by authors on the automerge list are merged through the merge queue.
+* Don't sit idle while a verdict, CI run or merge is pending. Continue with the next node,
+  stacked on the unmerged branch if it depends on it, and read the verdict when you are notified
+  or at your next check-in.
 
 ## Differences from Prove2Me (read this if you know Prove2Me)
 
