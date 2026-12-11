@@ -6,6 +6,8 @@
                                              it current; also writes $SIGABA_HOME/bin/sigaba
     sigaba upgrade [--no-build]              the same for the plugin's current pin
     sigaba where                             the current core, its revision, the shim
+    sigaba gc [--dry-run]                    free disk space: remove releases other than the
+                                             current core and the old controller's caches
     sigaba uninstall                         remove the shim and the `core` link (releases, state
                                              and worktrees are kept)
     sigaba COMMAND ...                       the controller: python/sigaba_research.py of the
@@ -53,6 +55,60 @@ def run(argv: list[str], cwd: Path | None = None, env: dict | None = None,
     return subprocess.run(argv, cwd=cwd, env={**os.environ, **(env or {})}, check=check)
 
 
+# Directories of $SIGABA_HOME written by the old controller (core <= v0.6) and no longer used.
+# They are caches and bookkeeping: GitHub holds the research state.
+LEGACY_CACHES = ("state", "bases", "records", "scratch")
+# Also old-controller directories, but they may hold work that was never pushed: only reported.
+LEGACY_KEPT = ("worktrees", "repositories", "authoring")
+
+
+def size(p: Path) -> int:
+    if p.is_symlink() or not p.exists():
+        return 0
+    if p.is_file():
+        return p.stat().st_size
+    return sum(f.lstat().st_size for f in p.rglob("*") if f.is_file() and not f.is_symlink())
+
+
+def gc(dry_run: bool = False, legacy: bool = True) -> dict:
+    """Remove every release except the current core (and links to it), an interrupted
+    install's staging directory and, with `legacy`, the old controller's caches."""
+    rel = HOME / "releases"
+    link = HOME / "core"          # not $SIGABA_CORE: a development checkout is not a release
+    cur = link.resolve() if link.exists() else None
+    victims: list[Path] = []
+    if rel.is_dir() and cur is not None:     # with nothing installed, keep every release
+        born = cur.stat().st_mtime
+        for d in sorted(rel.iterdir()):
+            if d.name == ".staging":
+                victims.append(d)
+            # Only releases older than the current one: a newer one may be an install or a
+            # test in progress.
+            elif d.resolve() != cur and d.resolve().exists() and d.resolve().stat().st_mtime < born:
+                victims.append(d)
+            elif not d.resolve().exists():       # a dangling link
+                victims.append(d)
+    # The caches belong to the old controller: remove them only once the current core no
+    # longer has it, so a research run of an older core is never disturbed.
+    if legacy and cur is not None and not (cur / "python" / "research").exists():
+        victims += [HOME / n for n in LEGACY_CACHES if (HOME / n).exists()]
+    freed = 0
+    for v in victims:
+        freed += size(v)
+        if not dry_run:
+            if v.is_symlink() or v.is_file():
+                v.unlink()
+            else:
+                shutil.rmtree(v, ignore_errors=True)
+    retired = cur is not None and not (cur / "python" / "research").exists()
+    kept = {n: f"{size(HOME / n) >> 20} MiB" for n in LEGACY_KEPT
+            if retired and (HOME / n).exists()}
+    return {"removed" if not dry_run else "would_remove": [str(v) for v in victims],
+            "freed_mib": freed >> 20, "current": str(cur) if cur else None,
+            **({"kept_unused (check for unpushed work, then delete by hand)": kept}
+               if kept else {})}
+
+
 def install(rev: str | None, build: bool) -> None:
     p = pin()
     rev = rev or p["rev"]
@@ -91,7 +147,9 @@ def install(rev: str | None, build: bool) -> None:
     shim.write_text("#!/bin/sh\n"
                     f'exec python3 "{link}/python/sigaba_research.py" "$@"\n')
     shim.chmod(0o755)
+    pruned = gc(legacy=False)       # older releases are several GB each and never used again
     say({"core": str(dest), "revision": sha, "built": build, "shim": str(shim),
+         "pruned_releases": pruned["removed"], "freed_mib": pruned["freed_mib"],
          "next": f"{shim} doctor"})
 
 
@@ -111,6 +169,9 @@ def main(argv: list[str]) -> int:
              "revision": subprocess.run(["git", "-C", str(c), "rev-parse", "HEAD"],
                                         capture_output=True, text=True).stdout.strip()
              if c else None})
+        return 0
+    if cmd == "gc":
+        say(gc(dry_run="--dry-run" in argv))
         return 0
     if cmd == "uninstall":
         for p in (HOME / "bin" / "sigaba", HOME / "core"):

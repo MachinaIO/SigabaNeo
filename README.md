@@ -257,12 +257,12 @@ and check their files before a pull request is marked ready:
 python3 python/dag_verify.py verify --dag <main of the DAG> --new <the added files> --out out
 ```
 
-**Research runs.** A user gives their own Claude Code or Codex agent a research objective through
-the [`sigaba-research`](.claude/skills/sigaba-research/SKILL.md) skill. The agent agrees on a goal
-(a note on the DAG naming its Lean targets), splits it into tasks, each one draft pull request,
-and runs bounded worker episodes; the controller `python3 python/sigaba_research.py` does the
-mechanical steps (worktrees, pull requests, verified commits, checkpoint comments every ten
-minutes, scheduling, budgets). See [docs/RESEARCH_PROTOCOL.md](docs/RESEARCH_PROTOCOL.md).
+**Research runs.** A user gives their own Claude Code, Codex or Antigravity agent a research
+objective through the [`sigaba-research`](.claude/skills/sigaba-research/SKILL.md) skill. The agent
+is both the user's UI and the research loop: it keeps design and cryptanalysis moving in parallel
+with native subagents, shares work early as draft pull requests stacked on unmerged branches,
+never waits idle for CI or merges, and checks in on a recurring schedule (`sigaba board` for the
+current `N*`, `H_eff` and open leaves). See [docs/RESEARCH_PROTOCOL.md](docs/RESEARCH_PROTOCOL.md).
 
 **Learning.** The research agents themselves improve through shared role notebooks
 (`notebooks/<role>.md` on the DAG, pinned into every episode). Cryptanalysis benchmarks draw fresh tasks from

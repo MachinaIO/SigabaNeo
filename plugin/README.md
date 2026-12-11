@@ -31,9 +31,13 @@ scripts/sigaba install            # clone the pinned core into ~/.sigaba/release
 Requirements: git, gh (logged in), Python 3.10+, Lean's elan (`lake`). The first build downloads
 the Mathlib and cslib-frontier caches and takes a while.
 
-`scripts/sigaba upgrade` moves to the plugin's current pin (`core.json`); `scripts/sigaba
-uninstall` removes `~/.sigaba/bin/sigaba` and `~/.sigaba/core` and keeps releases, state and
-worktrees. `SIGABA_HOME` moves everything away from `~/.sigaba`; `SIGABA_CORE` uses a checkout of
+`scripts/sigaba upgrade` moves to the plugin's current pin (`core.json`) and removes the releases
+older than it (each is a full Mathlib build of several GB). `scripts/sigaba gc [--dry-run]` does
+the same at any time and, once the current core no longer has the old controller (v0.7 and
+later), also removes that controller's caches (`state/`, `bases/`, `records/`, `scratch/`); it
+only reports `worktrees/`, `repositories/` and `authoring/`, which may hold unpushed work.
+`scripts/sigaba uninstall` removes `~/.sigaba/bin/sigaba` and `~/.sigaba/core` and keeps releases,
+state and worktrees. `SIGABA_HOME` moves everything away from `~/.sigaba`; `SIGABA_CORE` uses a checkout of
 the core instead of the installed one.
 
 The plugin installs no global hooks. The skills and the launcher are generated from the core's
