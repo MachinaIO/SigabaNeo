@@ -760,7 +760,9 @@ def _verify_in(workdir: Path, checkdir: Path, claim: Claim, files: dict[str, str
     (workdir / ".lake" / "packages").mkdir(parents=True, exist_ok=True)
     for p in (CORE / ".lake" / "packages").iterdir():    # the core's built packages
         if not (dst := workdir / ".lake" / "packages" / p.name).exists():
-            dst.symlink_to(p)
+            # The resolved path: the sandbox mounts the packages' real directory, not the
+            # symlinks that may lead to it (a shared packages directory, an installed release).
+            dst.symlink_to(p.resolve())
     for rel, text in files.items():
         if ".." in Path(rel).parts or Path(rel).is_absolute():
             raise SystemExit(f"unsafe path {rel}")

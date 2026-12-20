@@ -197,7 +197,7 @@ def _hash_claims(raw_claims: list[dict]) -> list[dict]:
             item["assumption_id"] = D.semantic_id(c["assumption_semantic"])
         if c.get("param_semantic"):
             item["p_id"] = D.semantic_id(c["param_semantic"])
-        for k in ("submission", "N", "c", "k", "H0"):
+        for k in ("submission", "N", "cost", "c", "k", "H0"):
             if c.get(k) is not None:
                 item[k] = c[k]
         if "premises" in c:

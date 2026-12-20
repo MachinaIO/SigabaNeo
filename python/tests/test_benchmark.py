@@ -18,9 +18,10 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from common import REPO
+from common import REPO, jobs
 from sigaba_neo import CORE, trusted_lean
 
 GENERATORS = REPO / "tests" / "generators"
@@ -64,16 +65,24 @@ def build(ws: Path, *targets: str) -> None:
         raise AssertionError("build failed:\n" + (b.stdout + b.stderr)[-4000:])
 
 
-BATCH = 4     # commands per Lean process: each import holds a whole environment in memory
+# Commands per Lean process. Each command imports its own environment and keeps it: four took
+# 33 GB in one process, one takes 9 GB, so one per process, several processes at once.
+BATCH = 1
 
 
 def run_commands(commands: list[str], result_file: str | None = None) -> list[dict]:
     """Run trusted commands, a few per Lean process; one parsed report per command (and, with
-    `result_file`, the last command's JSON file as `file`)."""
-    out = []
-    for i in range(0, len(commands), BATCH):
-        last = i + BATCH >= len(commands)
-        out += _run_batch(commands[i:i + BATCH], result_file if last else None)
+    `result_file`, the last command's JSON file as `file`).
+
+    The batches run concurrently (`jobs()` Lean processes at a time), except the last one when
+    `result_file` is asked for: the commands write that file, so the last batch runs alone, after
+    the others, and its file is the last command's."""
+    batches = [commands[i:i + BATCH] for i in range(0, len(commands), BATCH)]
+    head, last = (batches[:-1], batches[-1:]) if result_file else (batches, [])
+    with ThreadPoolExecutor(max_workers=jobs()) as pool:
+        out = [r for rs in pool.map(lambda b: _run_batch(b, None), head) for r in rs]
+    for b in last:
+        out += _run_batch(b, result_file)
     return out
 
 

@@ -5,11 +5,16 @@ attribute hiding along an indexed family of attribute universes. Its
 [branching programs](PE/GrowingBranchingProgram.lean) read one fresh byte per layer.
 The security parameter n determines the number of layers and the attribute length of 8n bits.
 The state count S is fixed at any positive integer. A predicate authorizes an attribute
-exactly when the program outputs false.
+exactly when the program outputs false. The predicate slot `Pred` is left to the submission:
+each implementation's predicates are the words its deterministic `eval` machine authorizes
+(`PE.preds`), and its four other machines are the submitted algorithms (`PE.toImpl`).
 
-At the initial registry strengths, the shared standings rank ExpLUT (degree 27) first and
-RingBTVW (degree 49) second for every fixed positive state count. The theorem
-[`Growing.standings_eq`](PE/Standings.lean) verifies the exact list of checked submissions.
+Each submission claims the cost of each algorithm (machine clock plus transition table, tight).
+ExpLUT claims Setup n²⁵ and Enc, KeyGen, Dec n²⁶, all proved (`LayerFamily.cost_tight`).
+RingBTVW claims Setup n³⁴, Enc n⁴⁰, KeyGen n⁴¹ and Dec n⁴⁸, all proved (`cost_tight`).
+The two submissions fill `Pred` differently, so Lean does
+not rank them together; [`Growing.expLUT_maxCost_lt`](PE/Standings.lean) checks that ExpLUT's
+largest claimed cost (n²⁶) is below RingBTVW's (n⁴⁸).
 
 ## Implementations
 
@@ -141,8 +146,8 @@ RingBTVW (degree 49) second for every fixed positive state count. The theorem
   [KeyGen and game equivalence](PE/ExpLUT/Family/LayerIdealKey.lean).
   The growing-layer simulator has a finite-coin machine and a proved ciphertext law.
   The statistical loss fits the target budget after accounting for all attributes.
-  `LayerFamily.submission_spec` proves harness correctness, expressiveness, attribute hiding
-  under the registered circular Ring-LWE premise, and tight honest degree 27.
+  `LayerFamily.submission_spec` proves correctness, expressiveness, attribute hiding
+  under the registered circular Ring-LWE premise, and the tight cost of each algorithm.
   [Full submission](PE/ExpLUT.lean) · [Reduction overhead](PE/ExpLUT/Family/LayerReductionFactor.lean).
   [Simulator](PE/ExpLUT/Family/LayerSimulation.lean) · [Security bound](PE/ExpLUT/Family/LayerSecurity.lean).
   The box and trapdoor margins cover all T ≤ n layers. For each authorized attribute at n > 0, the
@@ -190,11 +195,15 @@ RingBTVW (degree 49) second for every fixed positive state count. The theorem
   including template installation and splitting the serialized master key. The per-tape
   certificate bounds the sweep count by O(n¹⁹). The sampler leaves output tapes of length
   O(n¹⁷). With the same input-length bound, the entire public matrix stage, including the
-  register interpreter and row projection, takes at most n^(48+ε) steps eventually for every
+  register interpreter and row projection, takes at most n^(41+ε) steps eventually for every
   ε > 0 and leaves tapes of length O(n¹⁷).
   [KeyGen matrix clock and output space](PE/RingBTVW/LayerPublicMatrixCost.lean) ·
-  KeyGen, including harness input and output, has upper clock degree 48 and O(n¹⁷) states.
+  KeyGen, including harness input and output, has upper clock degree 41 and O(n¹⁷) states.
+  Conversely, the register interpreter calls the public NAND, which takes at least n²⁶ steps
+  on its installed templates, inside register loops of total degree 15, so the guarded KeyGen
+  clock is at least n⁴¹. KeyGen therefore costs Θ(n⁴¹) (`key_cost_tight`).
   [KeyGen clock](PE/RingBTVW/LayerKeyClock.lean) · [KeyGen table](PE/RingBTVW/LayerKeySize.lean) ·
+  [KeyGen clock lower bound](PE/RingBTVW/LayerKeyClockLower.lean) ·
   [Proposal clock](PE/RingBTVW/LayerKeyProposal.lean) ·
   [Public word conversion](PE/RingBTVW/LayerKeyFront.lean) · [Key cost bounds](PE/RingBTVW/LayerKeyCost.lean) ·
   [Key machine and distribution](PE/RingBTVW/LayerKeyMachine.lean) ·
@@ -399,7 +408,8 @@ RingBTVW (degree 49) second for every fixed positive state count. The theorem
 
 ## Cost certification
 
-The harness charges the Setup clock once, the KeyGen, Enc and Dec clocks n times each,
+The submissions claim the cost of each algorithm separately (see above). The totals below are
+those of the experiments' accounting (`PE.cost`), which charges the Setup clock once, the KeyGen, Enc and Dec clocks n times each,
 and each of the four machine descriptions once. For RingBTVW,
 `LayerProgram.implementation_cost_tight` proves tight degree 49 for this sum at every fixed
 positive state count S. The lower bound is n⁴⁹ and the eventual upper bound is n^(49+ε) for

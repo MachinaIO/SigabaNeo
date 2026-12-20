@@ -36,7 +36,7 @@ private def nmPremHolds : Name := `SigabaNeo.Premise.Holds
 private def nmPremMk : Name := `SigabaNeo.Premise.mk
 private def nmPropIndex : Name := `SigabaNeo.Primitive.PropIndex
 private def nmSubDeps : Name := `SigabaNeo.Submission.deps
-private def nmSubN : Name := `SigabaNeo.Submission.N
+private def nmSubCost : Name := `SigabaNeo.Submission.cost
 private def nmSubmission : Name := `SigabaNeo.Submission
 private def nmPrimitive : Name := `SigabaNeo.Primitive
 private def nmRegistry : Name := `SigabaNeo.Registry
@@ -323,12 +323,13 @@ def extractPremisesStrict (P R u asExpr : Expr) : MetaM (Option (Array Json)) :=
     for item in items do
       let itemW ← Meta.whnf item
       let args := itemW.getAppArgs
-      if itemW.getAppFn.consumeMData != mkConst nmPremMk || args.size != 4 then
+      -- `Premise.mk (R := R) n θ σ T`.
+      if itemW.getAppFn.consumeMData != mkConst nmPremMk || args.size != 5 then
         return none
       let nExpr := args[1]!
       let pExpr := args[2]!
-      let kExpr := args[3]!
-      let some kNat ← evalNatExpr kExpr | return none
+      let sigmaText := toString (← Meta.ppExpr args[3]!)
+      let targetText := toString (← Meta.ppExpr args[4]!)
       let aExpr ← resolveAssumption asExpr nExpr
       let pCanon ← canonParam pExpr
       let aSem ← exprSemantic "assumption" [("assumption", aExpr)]
@@ -337,7 +338,8 @@ def extractPremisesStrict (P R u asExpr : Expr) : MetaM (Option (Array Json)) :=
       let mut pfields := [
         ("assumption_semantic", aSem),
         ("param_semantic", pSem),
-        ("k", Json.str (toString kNat))
+        ("size", Json.str sigmaText),
+        ("target", Json.str targetText)
       ]
       if let some h0 := h0Opt then
         pfields := pfields ++ [("H0", Json.str (toString h0))]
@@ -374,17 +376,21 @@ def inspectProp (name : Name) (body : Expr) : MetaM (Option Json) := do
       let asExpr := H'.getAppArgs[1]!
       unless ← Meta.isDefEq R (mkApp2 (mkConst nmRegOf) nameTy asExpr) do
         return none
-      -- Require complete premise extraction and concrete cost `u.N`.
+      -- Require complete premise extraction. The claimed costs are reported, not ranked: Lean
+      -- never compares submissions (docs/DSL.md, §10.4).
       let some premises ← extractPremisesStrict P R u asExpr | return none
-      let nExpr := mkApp3 (mkConst nmSubN) P R u
-      let some nNat ← evalNatExpr nExpr | return none
+      let costText ← try
+          pure (toString (← Meta.ppExpr (← Meta.whnf (mkApp3 (mkConst nmSubCost) P R u))))
+        catch _ => pure ""
+
       let primSem ← exprSemantic "primitive-registry" [("primitive", P), ("registry", R)]
       return some (Json.mkObj [
         ("prop", Json.str name.toString),
         ("claim_kind", Json.str "submission"),
         ("primitive_semantic", primSem),
         ("submission", Json.str (toString u)),
-        ("N", Json.str (toString nNat)),
+        ("N", Json.null),
+        ("cost", Json.str costText),
         ("premises", Json.arr premises)
       ])
 

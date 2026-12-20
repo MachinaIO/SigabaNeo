@@ -26,10 +26,8 @@ A premise records the name, shape, size substitution and required strength. The 
 `Premise.hardAt` derives the reindexed hardness proposition from that comparison and the
 registry claim. A lowering therefore changes which submissions can use a premise.
 
-Oracle claims use one query program for both experiments. The ideal attacker uses the same
-sampled state as the challenger. The instantiated problem runs the challenge with the stated
-implementations and admits oracle-free adversaries. Registration through `ModelClaim.assumption`
-requires a hardness proof for the ideal game. Hardness after instantiation is the registered
-assumption.
+Assumptions never use oracles. A construction in an oracle model (the random-oracle model, say) is a
+submission to a problem that allows the oracle ([DSL.md](DSL.md), §7): its requirements are proved
+for every implementation of the oracle satisfying the oracle's properties.
 
 See [the asymptotic specification](ASYMPTOTIC.md) for the order, safe rounding and examples.

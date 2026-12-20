@@ -712,16 +712,20 @@ def pufParams (K ℓ : ℕ) : UHF.BoundParams :=
 def inLen (p : UHF.BoundParams) (L : ℕ) : ℕ :=
   2 * (UHF.boundParamsWord p).length + 2 * p.keyLen + 2 * L + 3
 
-/-- The implementation: `H` is `hashMachine puf (inLen p L)`. -/
-noncomputable def impl (puf : Bool) (p : UHF.BoundParams) (L : ℕ) : Impl UHF.sig where
+/-- The implementation, for any signature of `H`: every algorithm is
+`hashMachine puf (inLen p L)`. -/
+noncomputable def impl {Alg : Type} (sig : Alg → AlgSig) (puf : Bool) (p : UHF.BoundParams)
+    (L : ℕ) : Impl sig where
   machine _ := hashMachine puf (inLen p L)
   deterministic _ _ := hashMachine_deterministic puf _
 
 /-- The implementation of `H_poly` at `(K, ℓ)`. -/
-noncomputable def uhfImpl (K ℓ : ℕ) : Impl UHF.sig := impl false (uhfParams K ℓ) (ℓ * (K - 1))
+noncomputable def uhfImpl (K ℓ : ℕ) : Impl EpsUHF.sig :=
+  impl EpsUHF.sig false (uhfParams K ℓ) (ℓ * (K - 1))
 
 /-- The implementation of `H'_xpoly` at `(K, ℓ)`. -/
-noncomputable def pufImpl (K ℓ : ℕ) : Impl UHF.sig := impl true (pufParams K ℓ) (ℓ * (K - 1))
+noncomputable def pufImpl (K ℓ : ℕ) : Impl EpsPUF.sig :=
+  impl EpsPUF.sig true (pufParams K ℓ) (ℓ * (K - 1))
 
 theorem length_input (pw k m : List Bool) :
     (encodeTuple [pw, k, m]).length = 2 * pw.length + 2 * k.length + 2 * m.length + 3 := by
@@ -729,38 +733,37 @@ theorem length_input (pw k m : List Bool) :
     List.length_nil]
   ring
 
-theorem out1_eq (puf : Bool) (p : UHF.BoundParams) (L : ℕ) (k m : List Bool)
+theorem run_impl {Alg : Type} {sig : Alg → AlgSig} (hsig : ∀ a, (sig a).outputs.length = 1)
+    (puf : Bool) (p : UHF.BoundParams) (L : ℕ) (a : Alg) (k m : List Bool)
     (hk : k.length = p.keyLen) (hm : m.length ≤ L) :
-    UHF.hash (impl puf p L) (UHF.boundParamsWord p) k m =
-      (PMF.pure (run (XProg.flat (hashProg puf))
-        (inputStore 0 (encodeTuple [UHF.boundParamsWord p, k, m])) 1)).map
-          (fun w => (decodeTuple 1 w).getD 0 []) := by
+    (impl sig puf p L).run a (UHF.boundParamsWord p) [k, m] =
+      PMF.pure (decodeTuple 1 (run (XProg.flat (hashProg puf))
+        (inputStore 0 (encodeTuple [UHF.boundParamsWord p, k, m])) 1)) := by
   have hx : (encodeTuple [UHF.boundParamsWord p, k, m]).length ≤ inLen p L := by
     rw [length_input, inLen, hk]; omega
-  simp only [UHF.hash, out1, Impl.run, impl, hashMachine_run _ _ _ hx, PMF.pure_map]
-  rfl
+  simp only [Impl.run, impl, hashMachine_run _ _ _ hx, PMF.pure_map, hsig]
 
 /-- **`H(k, m)` of `H_poly`** is the point mass at `hashW K k m`. -/
 theorem hash_uhf (K ℓ : ℕ) (hK : 2 ≤ K) (k m : List Bool) (hk : k.length = K)
     (hm : UHF.IsMsg (PolyHash.msgLens K ℓ) m) :
-    UHF.hash (uhfImpl K ℓ) (UHF.boundParamsWord (uhfParams K ℓ)) k m =
-      PMF.pure (PolyHash.hashW K k m) := by
+    (uhfImpl K ℓ).run .H (UHF.boundParamsWord (uhfParams K ℓ)) [k, m] =
+      PMF.pure [PolyHash.hashW K k m] := by
   obtain ⟨v, hv, hlen⟩ := (PolyHash.isMsg_iff hK m).mp hm
-  rw [uhfImpl, out1_eq false _ _ k m hk (by rw [hlen]; exact Nat.mul_le_mul_right _ hv),
-    hashProg_run_uhf K hK _ k m hk v hlen, PMF.pure_map,
+  rw [uhfImpl, run_impl (fun a => by cases a; rfl) false _ _ _ k m hk
+      (by rw [hlen]; exact Nat.mul_le_mul_right _ hv),
+    hashProg_run_uhf K hK _ k m hk v hlen,
     show (1 : ℕ) = [PolyHash.hashW K k m].length from rfl, decodeTuple_encodeTuple]
-  rfl
 
 /-- **`H(k, m)` of `H'_xpoly`** is the point mass at `pufW K k m`. -/
 theorem hash_puf (K ℓ : ℕ) (hK : 2 ≤ K) (k m : List Bool) (hk : k.length = 2 * K)
     (hm : UHF.IsMsg (PolyHash.msgLens K ℓ) m) :
-    UHF.hash (pufImpl K ℓ) (UHF.boundParamsWord (pufParams K ℓ)) k m =
-      PMF.pure (PolyHash.pufW K k m) := by
+    (pufImpl K ℓ).run .H (UHF.boundParamsWord (pufParams K ℓ)) [k, m] =
+      PMF.pure [PolyHash.pufW K k m] := by
   obtain ⟨v, hv, hlen⟩ := (PolyHash.isMsg_iff hK m).mp hm
-  rw [pufImpl, out1_eq true _ _ k m hk (by rw [hlen]; exact Nat.mul_le_mul_right _ hv),
-    hashProg_run_puf K hK _ k m hk v hlen, PMF.pure_map,
+  rw [pufImpl, run_impl (fun a => by cases a; rfl) true _ _ _ k m hk
+      (by rw [hlen]; exact Nat.mul_le_mul_right _ hv),
+    hashProg_run_puf K hK _ k m hk v hlen,
     show (1 : ℕ) = [PolyHash.pufW K k m].length from rfl, decodeTuple_encodeTuple]
-  rfl
 
 /-! ### Cost -/
 
@@ -771,12 +774,10 @@ def descLenP (puf : Bool) : ℕ :=
 /-- **The explicit cost bound**: the clock on the longest input plus the description length. -/
 def N (puf : Bool) (p : UHF.BoundParams) (L : ℕ) : ℕ := clock puf (inLen p L) + descLenP puf
 
-/-- The cost of the implementation, as `UHF.cost` measures it, is exactly `N`. -/
-theorem cost_impl (puf : Bool) (p : UHF.BoundParams) (L : ℕ) :
-    UHF.cost (impl puf p L) = N puf p L := by
-  have e : UHF.cost (impl puf p L) = (hashMachine puf (inLen p L)).cost := by
-    simp only [UHF.cost, impl, Machine.cost]
-  rw [e, hashMachine, FramedKit.cost_machineC]
+/-- The machine's clock plus its description length is `N`. -/
+theorem hashMachine_cost (puf : Bool) (p : UHF.BoundParams) (L : ℕ) :
+    (hashMachine puf (inLen p L)).time + (hashMachine puf (inLen p L)).descLen = N puf p L := by
+  rw [← Machine.cost, hashMachine, FramedKit.cost_machineC]
   rfl
 
 theorem hashProg_size_false : (hashProg false).size = 10881 := by decide +kernel
@@ -802,19 +803,21 @@ theorem descLenP_true : descLenP true = 6 * 19848 * 3 ^ 31 * 143 := by
 
 /-! ### Submissions -/
 
-/-- `H_poly` as an `ε`-UHF at `(K, ℓ)`: no premises, cost at most `N false`. -/
+/-- `H_poly` as an `ε`-UHF at `(K, ℓ)`: no oracles, no premises, a bounded cost (`N false`). -/
 noncomputable def uhfSubmission (R : Registry) (K ℓ : ℕ) :
-    Submission (EpsUHF (fun _ => uhfParams K ℓ)) R where
+    Submission (EpsUHF (fun _ => uhfParams K ℓ) []) R where
+  uses := []
   impl _ := uhfImpl K ℓ
   deps _ := []
-  N := ⊥
+  cost _ := ⊥
 
-/-- `H'_xpoly` as an `ε`-PUF at `(K, ℓ)`: no premises, cost at most `N true`. -/
+/-- `H'_xpoly` as an `ε`-PUF at `(K, ℓ)`: no oracles, no premises, a bounded cost (`N true`). -/
 noncomputable def pufSubmission (R : Registry) (K ℓ : ℕ) :
-    Submission (EpsPUF (fun _ => pufParams K ℓ)) R where
+    Submission (EpsPUF (fun _ => pufParams K ℓ) []) R where
+  uses := []
   impl _ := pufImpl K ℓ
   deps _ := []
-  N := ⊥
+  cost _ := ⊥
 
 /-- A Mersenne prime: `2^127 − 1` (Lucas–Lehmer). -/
 theorem prime_mersenne127 : (2 ^ 127 - 1).Prime :=
@@ -846,44 +849,62 @@ theorem eps_lt_one (K ℓ : ℕ) (h : ℓ + 3 < 2 ^ K) :
 
 /-! ### The two theorems -/
 
+/-- `ε = (ℓ + c)/2^K` as a real number. -/
+theorem eps_cast (K ℓ c : ℕ) :
+    (((ℓ + c : ℕ) : ℝ) / 2 ^ K) = ((((ℓ : ℚ) + c) / 2 ^ K : ℚ) : ℝ) := by
+  push_cast; ring
+
+/-- `ε = (ℓ + 3)/2^K` from the count `2^K (ℓ + 3)` of keys of `2K` bits. -/
+theorem eps_puf (K ℓ : ℕ) :
+    ((2 ^ K * (ℓ + 3) : ℕ) : ℝ) / 2 ^ (2 * K) = ((((ℓ : ℚ) + 3) / 2 ^ K : ℚ) : ℝ) := by
+  push_cast
+  rw [pow_mul, show ((2 : ℝ) ^ 2) ^ K = 2 ^ K * 2 ^ K by rw [← mul_pow]; norm_num]
+  field_simp
+
 /-- **`H_poly` is an `ε`-UHF** (Boneh–Shoup, Lemma 7.2) at `(K, ℓ)` when `2^K − 1` is prime: no
-premises, cost at most `N false`, for every registry. -/
+premises, a bounded cost (`N false`), for every registry. -/
 theorem epsUHF_spec (R : Registry) (K ℓ : ℕ) (hp : (2 ^ K - 1).Prime) :
-    Spec (EpsUHF (fun _ => uhfParams K ℓ)) R (uhfSubmission R K ℓ) := by
+    Spec (EpsUHF (fun _ => uhfParams K ℓ) []) R (uhfSubmission R K ℓ) := by
   have : Fact (2 ^ K - 1).Prime := ⟨hp⟩
   have hK := two_le_of_prime hp
-  have hH : ∀ k m, k.length = K → UHF.IsMsg (PolyHash.msgLens K ℓ) m →
-      UHF.hash (uhfImpl K ℓ) (UHF.boundParamsWord (uhfParams K ℓ)) k m =
-        PMF.pure (PolyHash.hashW K k m) := fun k m hk hm => hash_uhf K ℓ hK k m hk hm
-  refine ⟨fun (i : Fin 2) _ => ?_, ?_⟩
-  · intro n
-    show (if i = 0 then UHF.DigestWellFormed (uhfImpl K ℓ)
-        (UHF.boundParamsWord (uhfParams K ℓ)) (uhfParams K ℓ).keyLen
-        (uhfParams K ℓ).digestLen (uhfParams K ℓ).msgLens
-      else UHF.EpsUHF (uhfParams K ℓ) (uhfImpl K ℓ))
-    split_ifs
-    · exact PolyHash.digestWF_of_hash _ _ _ _ _ (fun k m => length_encM _ _) hH
-    · exact PolyHash.epsUHF_of_hash hK ℓ (uhfParams K ℓ) rfl rfl rfl (uhfImpl K ℓ) hH
-  · exact CostRate.constant _ ((uhfImpl K ℓ).machine UHF.Alg.hash).one_le_cost
+  have hH : UHF.HashIs K (PolyHash.msgLens K ℓ)
+      (fun k m => DSL.AlgCall.ofImpl (uhfImpl K ℓ) EpsUHF.Alg.H
+        (UHF.boundParamsWord (uhfParams K ℓ)) [k, m])
+      (PolyHash.hashW K) := fun k m hk hm => hash_uhf K ℓ hK k m hk hm
+  refine ⟨fun i _ I _ => ?_, fun a => ?_⟩
+  · cases i
+    · exact fun κ => UHF.wellFormed_game hH (fun t => t.length ≠ K)
+        (fun k m _ _ h => h (length_encM _ _)) _ rfl
+    · exact fun n A hA => (UHF.universal_game hH (ℓ + 1) (fun m₀ m₁ h₀ h₁ hne =>
+        PolyHash.card_hashW_collision_le hK h₀ h₁ hne) _ rfl A hA).trans (le_of_eq (eps_cast K ℓ 1))
+  · have hc : (uhfSubmission R K ℓ).algCost a = fun _ => N false (uhfParams K ℓ) (ℓ * (K - 1)) :=
+      funext fun κ => (Machine.costWith_of_ops_eq_zero _ rfl _).trans (hashMachine_cost false _ _)
+    rw [hc]
+    apply CostRate.constant
+    simp only [N, clock]
+    omega
 
 /-- **`H'_xpoly` is an `ε`-PUF** (Boneh–Shoup, Lemma 7.11) at `(K, ℓ)` when `2^K − 1` is prime:
-no premises, cost at most `N true`, for every registry. -/
+no premises, a bounded cost (`N true`), for every registry. -/
 theorem epsPUF_spec (R : Registry) (K ℓ : ℕ) (hp : (2 ^ K - 1).Prime) :
-    Spec (EpsPUF (fun _ => pufParams K ℓ)) R (pufSubmission R K ℓ) := by
+    Spec (EpsPUF (fun _ => pufParams K ℓ) []) R (pufSubmission R K ℓ) := by
   have : Fact (2 ^ K - 1).Prime := ⟨hp⟩
   have hK := two_le_of_prime hp
-  have hH : ∀ k m, k.length = 2 * K → UHF.IsMsg (PolyHash.msgLens K ℓ) m →
-      UHF.hash (pufImpl K ℓ) (UHF.boundParamsWord (pufParams K ℓ)) k m =
-        PMF.pure (PolyHash.pufW K k m) := fun k m hk hm => hash_puf K ℓ hK k m hk hm
-  refine ⟨fun (i : Fin 2) _ => ?_, ?_⟩
-  · intro n
-    show (if i = 0 then UHF.DigestWellFormed (pufImpl K ℓ)
-        (UHF.boundParamsWord (pufParams K ℓ)) (pufParams K ℓ).keyLen
-        (pufParams K ℓ).digestLen (pufParams K ℓ).msgLens
-      else UHF.EpsPUF (pufParams K ℓ) (pufImpl K ℓ))
-    split_ifs
-    · exact PolyHash.digestWF_of_hash _ _ _ _ _ (fun k m => length_encM _ _) hH
-    · exact PolyHash.epsPUF_of_hash hK ℓ (pufParams K ℓ) rfl rfl rfl (pufImpl K ℓ) hH
-  · exact CostRate.constant _ ((pufImpl K ℓ).machine UHF.Alg.hash).one_le_cost
+  have hH : UHF.HashIs (2 * K) (PolyHash.msgLens K ℓ)
+      (fun k m => DSL.AlgCall.ofImpl (pufImpl K ℓ) EpsPUF.Alg.H
+        (UHF.boundParamsWord (pufParams K ℓ)) [k, m])
+      (PolyHash.pufW K) := fun k m hk hm => hash_puf K ℓ hK k m hk hm
+  refine ⟨fun i _ I _ => ?_, fun a => ?_⟩
+  · cases i
+    · exact fun κ => UHF.wellFormed_game hH (fun t => t.length ≠ K)
+        (fun k m _ _ h => h (length_encM _ _)) _ rfl
+    · exact fun n A hA => (UHF.puf_game hH (2 ^ K * (ℓ + 3)) (fun m₀ h₀ f =>
+        PolyHash.card_pufW_win_le hK h₀ f) _ rfl A hA).trans (le_of_eq (eps_puf K ℓ))
+  · have hc : (pufSubmission R K ℓ).algCost a = fun _ => N true (pufParams K ℓ) (ℓ * (K - 1)) :=
+      funext fun κ => (Machine.costWith_of_ops_eq_zero _ rfl _).trans (hashMachine_cost true _ _)
+    rw [hc]
+    apply CostRate.constant
+    simp only [N, clock]
+    omega
 
 end SigabaNeo.Foundations.PolyUHF

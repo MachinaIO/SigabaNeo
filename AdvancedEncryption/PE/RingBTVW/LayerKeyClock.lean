@@ -57,7 +57,7 @@ private theorem prepare_bounds (S : ℕ) (l : ℕ → Fin 257 → ℕ)
 
 /-- Upper leading degree of the compiled KeyGen clock, including harness input and output. -/
 theorem key_clock_upper (S : ℕ) (hS : 0 < S) :
-    LeadingDegree (fun n => (publicKeyMachine S hS n).time) 48 := by
+    LeadingDegree (fun n => (publicKeyMachine S hS n).time) 41 := by
   let I := keyInputBound S hS
   let l n := Tape.Prog.inputBound (255 : Fin 257) (I n)
   let a n := keyFields.lenBoundT (l n)

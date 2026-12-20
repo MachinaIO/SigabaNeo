@@ -1,4 +1,4 @@
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Oracle
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
@@ -20,6 +20,11 @@ run with the clock `time`: it is stopped after `time` steps if it has not halted
   encoding of the transition table. Counting the description excludes the attackers with a
   hard-wired table that exist non-constructively at fixed parameters (Bernstein–Lange,
   De–Trevisan–Tulsiani).
+* `Machine.oracleCost c`: the worst case, over all inputs, coins and replies, of the total cost
+  `c` of the queries of a run (a query is the channel and the word written on it). The clock bounds
+  the number and the length of the queries, so the worst case exists (`oracleCost_spec`).
+  `Machine.costWith c` is `cost + oracleCost c`: the cost of a machine whose queries are charged
+  by `c` (docs/DSL.md, §2.5).
 * `Machine.acceptProb`, `Machine.solveProb`: success probabilities on a decision and a search
   problem.
 -/
@@ -65,6 +70,89 @@ theorem one_le_cost (A : Machine ops) : 1 ≤ A.cost := by
   have h : 0 < A.descLen := by unfold descLen entryBits; positivity
   unfold cost
   omega
+
+/-! ### The cost of oracle queries -/
+
+/-- On every path of `program`, its external queries cost at most `budget`. -/
+abbrev QueryCostLe (c : Fin ops × List Bool → ℕ)
+    (program : ProbOracleComp (fun _ : Fin ops × List Bool => List Bool) (List Bool))
+    (budget : ℕ) : Prop :=
+  OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c) program budget
+
+/-- The worst case, over all inputs, coins and replies, of the total cost `c` of the queries of a
+run of `A`. -/
+noncomputable def oracleCost (A : Machine ops) (c : Fin ops × List Bool → ℕ) : ℕ :=
+  sInf {b | ∀ x, QueryCostLe c (A.machine.runOracle A.time x) b}
+
+/-- The cost of `A` when its queries are charged by `c`. -/
+noncomputable def costWith (A : Machine ops) (c : Fin ops × List Bool → ℕ) : ℕ :=
+  A.cost + A.oracleCost c
+
+/-- The words of length at most `n`. -/
+def shortWords (n : ℕ) : Finset (List Bool) :=
+  (Finset.range (n + 1)).biUnion fun l =>
+    (Finset.univ : Finset (List.Vector Bool l)).image (·.toList)
+
+theorem mem_shortWords {w : List Bool} {n : ℕ} (h : w.length ≤ n) : w ∈ shortWords n := by
+  simp only [shortWords, Finset.mem_biUnion, Finset.mem_range, Finset.mem_image,
+    Finset.mem_univ, true_and]
+  exact ⟨w.length, by omega, ⟨w, rfl⟩, rfl⟩
+
+/-- A count of the calls, and a bound on the cost of each call satisfying `P`, bound the total
+cost when every call satisfies `P`. -/
+private theorem costBounded_of_count {ι : Type} {spec : ι → Type} {α : Type}
+    {cost count : ι → ℕ} {P : ι → Prop} {M : ℕ} (hM : ∀ q, P q → cost q ≤ M * count q)
+    (p : OracleComp spec α) {n : ℕ} (h : OracleComp.IsCostBounded count p n)
+    (hp : OracleComp.QueriesSatisfy P p) :
+    OracleComp.IsCostBounded cost p (M * n) := by
+  induction p generalizing n with
+  | pure a => exact .pure a _
+  | liftBind q cont ih =>
+    obtain ⟨hq, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
+    obtain ⟨hPq, hPcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
+    have hc := hM q hPq
+    refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨hc.trans (Nat.mul_le_mul_left _ hq),
+      fun a => (ih a (hcont a) (hPcont a)).mono ?_⟩
+    rw [Nat.mul_sub]
+    omega
+
+/-- The worst case of the oracle cost exists: every run's queries cost at most
+`A.oracleCost c`. -/
+theorem oracleCost_spec (A : Machine ops) (c : Fin ops × List Bool → ℕ) (x : List Bool) :
+    QueryCostLe c (A.machine.runOracle A.time x) (A.oracleCost c) := by
+  classical
+  let M := ((Finset.univ : Finset (Fin ops)) ×ˢ shortWords A.time).sup c
+  have hne : ∀ y, QueryCostLe c (A.machine.runOracle A.time y) (M * A.time) := by
+    intro y
+    obtain ⟨hcount, hlen⟩ := MultiTapePTM.query_bounds_runOracle A.machine A.time y
+    refine costBounded_of_count (P := Sum.elim (fun _ => True)
+      (fun q : Fin ops × List Bool => q.2.length ≤ A.time)) ?_ _ hcount hlen
+    intro q hq
+    cases q with
+    | inl _ => simp
+    | inr q =>
+      simp only [Sum.elim_inr, mul_one] at hq ⊢
+      exact Finset.le_sup (f := c) (Finset.mem_product.mpr
+        ⟨Finset.mem_univ _, mem_shortWords hq⟩)
+  exact Nat.sInf_mem (s := {b | ∀ x, QueryCostLe c (A.machine.runOracle A.time x) b})
+    ⟨_, hne⟩ x
+
+/-- Charging nothing for queries adds nothing to the cost. -/
+@[simp] theorem oracleCost_zero (A : Machine ops) : A.oracleCost (fun _ => 0) = 0 :=
+  Nat.eq_zero_of_le_zero (Nat.sInf_le fun x =>
+    OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun q => by cases q <;> rfl) _)
+
+theorem cost_le_costWith (A : Machine ops) (c : Fin ops × List Bool → ℕ) :
+    A.cost ≤ A.costWith c := Nat.le_add_right _ _
+
+@[simp] theorem costWith_zero (A : Machine ops) : A.costWith (fun _ => 0) = A.cost := by
+  simp [costWith]
+
+/-- A machine without oracle channels costs its own cost, whatever the charges. -/
+theorem costWith_of_ops_eq_zero (A : Machine ops) (h : ops = 0) (c : Fin ops × List Bool → ℕ) :
+    A.costWith c = A.cost := by
+  subst h
+  rw [show c = fun _ => 0 from funext fun q => q.1.elim0, costWith_zero]
 
 /-- The transitions ignore the coin, so every run is a function of the input and the replies. -/
 def Deterministic (A : Machine ops) : Prop :=

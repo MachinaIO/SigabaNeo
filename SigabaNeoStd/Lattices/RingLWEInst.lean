@@ -183,7 +183,8 @@ theorem ringLWE_realLaw_eq (p : RingLWE.Params) :
       (ringReal p.m (ModuleLWE.coeffLaw p.q p.secret) (ModuleLWE.coeffLaw p.q p.error)).map
         (encodeRing (N := p.N)) := by
   have : NeZero p.q := ⟨p.q_pos.ne'⟩
-  unfold ModuleLWE.realLaw ModuleLWE.secretLaw ModuleLWE.errorLaw
+  rw [ModuleLWE.realLaw_eq]
+  unfold ModuleLWE.secretLaw ModuleLWE.errorLaw
   exact (congrArg (PMF.map _) (sampleLaw_eq_ringReal (N := p.N) p.m _ _)).trans (PMF.map_comp _ _ _)
 
 /-- **The registry's uniform Ring-LWE law** is that of encoded uniform ring-level pairs. -/
@@ -193,7 +194,7 @@ theorem ringLWE_idealLaw_eq (p : RingLWE.Params) :
       (PMF.uniformOfFintype ((Fin p.m → Negacyclic (ZMod p.q) p.N) ×
         (Fin p.m → Negacyclic (ZMod p.q) p.N))).map (encodeRing (N := p.N)) := by
   have : NeZero p.q := ⟨p.q_pos.ne'⟩
-  unfold ModuleLWE.idealLaw
+  rw [ModuleLWE.idealLaw_eq]
   exact (congrArg (PMF.map _) (uniform_pair_eq (N := p.N) p.m)).trans (PMF.map_comp _ _ _)
 
 theorem encodeRing_injective {m : ℕ} :

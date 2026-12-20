@@ -200,7 +200,7 @@ theorem bp_authorized_iff_at (p : Params) (impl : Impl sig) (h : impl.machine .e
       PMF.pure ((bpEvalFunAt p [paramsWord bpUniverse p, C, encAttr x]).getD 0 []) := by
     unfold eval Impl.run
     rw [h, bpEvalMachineAt_run p, PMF.pure_map, PMF.pure_map]
-    have : (sig Alg.eval).outputs.length =
+    have : (sig PE.Alg.eval).outputs.length =
         (bpEvalFunAt p [paramsWord bpUniverse p, C, encAttr x]).length := rfl
     rw [this]
     exact congrArg (fun l => PMF.pure (List.getD l 0 []))

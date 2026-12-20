@@ -14,7 +14,7 @@ theorem keyBody_bounds (S : ℕ) (hS : 0 < S) (l : ℕ → Fin 257 → ℕ)
     (space : PolyCost (fun n => supB (l n)) 17) :
     let m := parameterIndex S
     let body n := keyBody S n (digit_capacity (m n)) (config (m n) (predicateBound S n)) (tryConfig (m n))
-    LeadingDegree (fun n => (body n).timeBoundT (l n)) 48 ∧
+    LeadingDegree (fun n => (body n).timeBoundT (l n)) 41 ∧
       PolyCost (fun n => supB ((body n).lenBoundT (l n))) 17 := by
   intro m body
   let a n := XProg.frame keyMatrixPorts (PublicMatrixCost.matrix S n)
@@ -38,7 +38,7 @@ theorem keyBody_bounds (S : ℕ) (hS : 0 < S) (l : ℕ → Fin 257 → ℕ)
   have fs : PolyCost (fun n => supB (keyFinish.lenBoundT (lb n))) 17 := (((PolyCost.const 3).mul sb).add (PolyCost.const 1)).mono
     (fun n => Finset.sup_le fun j _ => (finishBound n).2 j)
   refine ⟨?_, fs⟩
-  have tail := (LeadingDegree.of_polyCost (bt.add ft)).weaken (show 36 ≤ 48 by decide)
+  have tail := (LeadingDegree.of_polyCost (bt.add ft)).weaken (show 36 ≤ 41 by decide)
   exact ma.add tail
 
 end AdvancedEncryption.RingBTVW.LayerProgram

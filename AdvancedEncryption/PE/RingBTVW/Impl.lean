@@ -185,7 +185,7 @@ theorem impl_keyGen (msk : SKey hk c) (C : List Bool) :
     change (PMF.map _ (PMF.map _ (ms.key.run _))) = _
     rw [show ms.key.run (encodeTuple [paramsWord PUniv params,
       (mskEnc hk c).enc msk, C]) = PMF.pure (encodeTuple []) from h, PMF.pure_map, PMF.pure_map]
-    have : (sig Alg.keyGen).outputs.length = 1 := rfl
+    have : (sig PE.Alg.keyGen).outputs.length = 1 := rfl
     rw [this, decodeTuple_one_nil]
     rfl
 

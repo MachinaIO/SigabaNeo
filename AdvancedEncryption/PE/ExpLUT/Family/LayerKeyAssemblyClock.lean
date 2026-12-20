@@ -123,6 +123,6 @@ theorem charged_correction_assembly_upper (S : ℕ) (hS : 0 < S) :
   have a := (key_correction_clock_upper S hS).1
   have bnd := (key_assembly_clock_upper S hS).1
   have h := PolyCost.index.succIndex.mul (a.add bnd)
-  exact h
+  exact h.weaken (by norm_num)
 
 end AdvancedEncryption.ExpLUT.LayerFamily

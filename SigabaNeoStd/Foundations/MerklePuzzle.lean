@@ -1,8 +1,8 @@
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
-import SigabaNeo.Trusted.Oracle
 import SigabaNeo.Trusted.Primitive
+import SigabaNeo.Trusted.Assumption
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.BitString
@@ -18,11 +18,51 @@ tags. Bob announces the matching Alice index for his first matching tag, if ther
 On successful agreement the eavesdropper must recover the common input from the transcript.
 An abort or a false tag match gives no solution. The model samples fixed-width random
 tags independently for every domain element and shares the table with the eavesdropper.
+
+This file is the ideal analysis: an eavesdropper of cost `T` querying a uniformly random table
+recovers the key with probability at most `2 (T + 1) / (n² + 1)` (`gain_bound`), so
+`cost ≳ n² · Pr` (`model_hard`).
+
+The submission to `QuadraticKeyAgreement` (`SigabaNeoStd.Foundations.KeyAgreement`) built on it is
+in `MerklePuzzle/`: `Submission` (the three oracle machines and the `Spec` of the submission),
+`Interface` (the bridge from the properties of `RandomOracle` to a lazily sampled oracle),
+`Correctness` and `Lazy` (the probability analyses with aborts), `CorrectGlue` and `SecureGlue`
+(from the machines' laws to the two requirements), and the machines `AliceOne`, `BobOne`,
+`AliceTwo`.
 -/
 
 namespace SigabaNeo.MerklePuzzle
 
 open Cslib
+
+/-! ### The ideal model -/
+
+/-- A challenger that samples and queries `ops` oracles. -/
+abbrev OracleProgram (ops : ℕ) (α : Type) :=
+  ProbOracleComp (fun _ : Fin ops × List Bool => List Bool) α
+
+/-- An idealized oracle: a sampled state answering the queries. -/
+structure OracleModel (ops : ℕ) where
+  State : Type
+  initial : PMF State
+  handle : Fin ops × List Bool → StateT State PMF (List Bool)
+
+/-- A search game whose challenger queries the oracles. -/
+inductive OracleGame (ops : ℕ) where
+  | search (instances : OracleProgram ops (List Bool × Set (List Bool)))
+
+open Classical in
+/-- The success probability of `A` in the game, the oracles answering both the challenger and `A`
+from one sampled state. -/
+noncomputable def OracleGame.gain {ops} (g : OracleGame ops) (O : OracleModel ops)
+    (A : Machine ops) : ℝ :=
+  match g with
+  | .search p =>
+    ((do
+      let s ← O.initial
+      let ((input, solutions), s') ← ProbOracleComp.runWith O.handle p s
+      let (out, _) ← A.runWith O.handle input s'
+      pure (decide (out ∈ solutions)) : PMF Bool) true).toReal
 
 abbrev Points (n : ℕ) := Fin n → Fin (n^2 + 1)
 
@@ -74,13 +114,16 @@ private theorem decode_word {n : ℕ} (x : Point n) : decode n (word x) = x :=
 private noncomputable def answer {n : ℕ} (f : Table n) (q : Fin 1 × List Bool) :=
   List.ofFn (f (decode n q.2))
 
+/-- The random-oracle model: a uniform table `Point n → Tag n`, queried on encoded points. -/
 noncomputable abbrev model (n : ℕ) : OracleModel 1 where
   State := Table n
   initial := Probability.PMF.uniformOfFintype _
-  handle q f := (PMF.pure (answer f q)).map (·, f)
-  label := .wellStudied
+  handle q f := (PMF.pure (List.ofFn (f (decode n q.2)))).map (·, f)
 
 noncomputable def game (n : ℕ) : OracleGame 1 := .search (challenge n)
+
+private theorem model_handle (n : ℕ) :
+    (model n).handle = fun q (f : Table n) => (PMF.pure (answer f q)).map (·, f) := rfl
 
 abbrev World (n : ℕ) := Table n × Points n × Points n
 
@@ -311,7 +354,7 @@ private theorem challenge_law {n} (f : Table n) :
     ProbOracleComp.runWith (model n).handle (challenge n) f =
     (Probability.PMF.uniformOfFintype (Points n)).bind fun x =>
       (Probability.PMF.uniformOfFintype (Points n)).map fun y => (instanceOf (f,x,y), f) := by
-  dsimp only [model]
+  rw [model_handle]
   rw [ProbOracleComp.runWith_readOnly (fun q (s : Table n) => PMF.pure (answer s q))]
   have hr := ProbOracleComp.eval_run (challenge n) (fun q => pure (answer f q))
   simp only [ProbComp.eval_pure] at hr
@@ -344,7 +387,7 @@ private theorem machine_law {n} (f : Table n) (A : Machine 1) (input : List Bool
     rw [← liftReplay, OracleComp.interpret_interpret]
     simpa only [handler, ProbOracleComp.interpret_query] using eval_output f (replay A coins input)
   unfold Machine.runWith
-  dsimp only [model]
+  rw [model_handle]
   rw [ProbOracleComp.runWith_readOnly (fun q (s : Table n) => PMF.pure (answer s q))]
   change (OracleComp.interpret handler (A.machine.run coin query A.time input)).map _ = _
   have h : OracleComp.interpret handler (A.machine.run coin query A.time input) =
@@ -443,14 +486,5 @@ theorem model_hard : HardGame (fun n => (game n).gain (model n)) (.polynomial 2 
   rw [hscale, div_mul_eq_mul_div, div_le_iff₀ (Real.rpow_pos_of_pos hp _), mul_comm]
   exact finite.trans (by simpa only [mul_comm] using
     mul_le_mul_of_nonneg_right hfactor (Nat.cast_nonneg A.cost))
-
-/-- Each proposed concrete implementation receives an attackable assumption for this exact game. -/
-noncomputable def claim (M : ℕ → Fin 1 → Machine) : ModelClaim 1 where
-  Shape := Unit
-  game _ := game
-  model _ := model
-  implementation _ := M
-  strength _ := .polynomial 2 (by decide)
-  modelProof _ := model_hard
 
 end SigabaNeo.MerklePuzzle

@@ -169,19 +169,21 @@ at strength `T` in `λ`. It holds when `Hard (fun λ => problem n θ (σ.eval λ
 at the current strengths when `(H n θ).covers σ T`. For equal scale exponents this check raises both positive coefficients to the product of the exponent denominators, leaving an exact rational comparison. `Growth.covers_iff` proves equivalence with the existence of a sufficient certified rational rounding. The harness rechecks validity whenever it
 lowers a strength.
 
-**Submission.** An implementation family `impl : ℕ → Impl sig`, the premises of each proposition,
-and a claimed cost `N : CostRate`.
+**Submission.** The oracles used, an implementation family `impl : ℕ → Impl sig ops`, the
+premises of each proposition, and a claimed cost `cost a : CostRate` for each algorithm `a`.
 
 ```lean
 def Spec (P : Primitive) (R : Registry) (u : Submission P R) : Prop :=
-  (∀ i, (∀ d ∈ u.deps i, d.Holds) → P.prop i u.impl) ∧
-  CostRate.Matches (fun λ => P.cost λ (u.impl λ)) u.N
+  (∀ i, (∀ d ∈ u.deps i, d.Holds) →
+    ∀ I, u.oracle.Holds I → P.prop i u.oracle u.impl I) ∧
+  ∀ a, CostRate.Matches (u.algCost a) (u.cost a)
 ```
 
 `Spec` never mentions the current strengths, so it stays proven when they are lowered. Submissions
-for the same primitive are ranked by their certified tight cost. For a growing rate, each
+for the same primitive are ranked (outside the trusted core) by their largest certified tight
+algorithm cost. For a growing rate, each
 positive slack requires both eventual inequalities at every sufficiently large index. For
-`N = ⊥`, a certificate supplies a fixed upper bound and eventual positivity (Θ(1)).
+`cost a = ⊥`, a certificate supplies a fixed upper bound and eventual positivity (Θ(1)).
 `CostRate` extends the cost ranking with this least value. Assumption strengths use `Growth`.
 
 ## Oracle models

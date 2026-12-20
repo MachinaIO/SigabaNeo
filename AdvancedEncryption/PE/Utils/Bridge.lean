@@ -1,4 +1,4 @@
-import PE
+import PE.Experiment
 
 /-!
 # From scheme laws to the machine-level propositions

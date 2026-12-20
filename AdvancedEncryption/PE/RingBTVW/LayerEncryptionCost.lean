@@ -278,7 +278,7 @@ private theorem states_upper : PolyCost (fun n => (machine S hS n).states) 19 :=
   · enc_degree
   · decide
 
-private theorem cost_upper : PolyCost (fun n => (machine S hS n).cost) 40 := by
+theorem cost_upper : PolyCost (fun n => (machine S hS n).cost) 40 := by
   have up := Machine.polyCost_bitLength (M := machine S hS) (k := 124) (a := 40) (b := 19)
     (fun _ => rfl) (clock_upper S hS) (states_upper S hS)
   exact up

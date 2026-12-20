@@ -28,7 +28,7 @@ invalidate the submissions that relied on them. Final trust rests on the gate an
 | **Solution** | A proof, a disproof or a sketch of one proposition (`dag/Solutions/<slug>/Sub_<id>.lean`) |
 | **Goal** | A research objective (a primitive to make cheaper, an assumption to attack, or statements to settle), recorded as a note (section 3) |
 | **Effective strength** `H_eff` | Current bits of an assumption at parameters `p`: `min(H₀(p), min { c \| Proved(a.Attack p c) })`. Derived from `records`; only decreases (section 2.4) |
-| **Best cost** `N*(G)` | Minimum `u.N` among `Proved` submissions of a primitive that are still valid at current `H_eff`, or `∞` if none (section 2.4) |
+| **Best cost** `N*(G)` | Minimum `u.maxCost` (the largest claimed algorithm cost) among `Proved` submissions of a primitive that are still valid at current `H_eff`, or `∞` if none (section 2.4) |
 | **Leaf** | An `Open` statement reachable from a non-invalidated, non-dominated root through solution hypotheses, with no solution at all |
 | **Orchestrator** | The user's interactive agent session: the human-facing UI and the research loop (section 4) |
 | **Worker** | A native subagent the orchestrator starts for a piece of work; it has no special protocol |
@@ -121,7 +121,7 @@ statement's elaborated body and records its structured kind when it matches a tr
 
 | Structured kind | Lean form of statement body | Extracted metadata (stored in `records`) |
 | --- | --- | --- |
-| **`submission`** | `Spec P R u ∧ u.Valid (Registry.initial as)` | primitive `(P, R)`, submission `u`, cost bound `N = u.N`, and premises `[(n, p_id, k), …]` where `p_id` is the semantic ID of `(n, p)` |
+| **`submission`** | `Spec P R u ∧ u.Valid (Registry.initial as)` | primitive `(P, R)`, submission `u`, claimed costs `cost` (per algorithm; `N` is null), and premises `[(n, p_id, k), …]` where `p_id` is the semantic ID of `(n, p)` |
 | **`attack`** | `a.Attack p c` | assumption `a`, parameter `p_id`, concrete attack cost exponent `c : ℕ` |
 | **`attack_family`** | `∀ p, cond p → a.Attack p (f p)` | assumption `a` (parametric family; instantiated at concrete `p` by a short `attack` statement) |
 | **`refute_premise`** | `¬ a.HardAt p k` | assumption `a`, parameter `p_id`, refuted bits `k : ℕ` |
@@ -148,11 +148,11 @@ Everything below is derived deterministically from `main` and `records` (never e
   premises `(n, p_id, k)` violates `H_eff` (`k ≤ H_eff(n, p_id)`). Otherwise `u` is
   **Invalidated**, pointing to the breaking `Proved` attack statement(s). Note that `Spec P R u`
   remains `Proved` in Lean; only `u`'s validity at the current registry strengths changes.
-- **Best valid cost `N*(G)`**: for a `primitive` goal `G`, the minimum `u.N` over all `Proved` and
+- **Best valid cost `N*(G)`**: for a `primitive` goal `G`, the minimum `u.maxCost` over all `Proved` and
   currently valid submissions of `G` (or `∞` when none exists, including right after an attack
   invalidates the previous best).
 - **Dominated candidates**:
-  - an `Open` submission `u` of `G` with `u.N ≥ N*(G)` is **dominated** unless it uses a strictly
+  - an `Open` submission `u` of `G` with `u.maxCost ≥ N*(G)` is **dominated** unless it uses a strictly
     different set of assumptions (kept as a backup route when its PR or a note says so);
   - an `Open` concrete attack `a.Attack p c` with `c ≥ H_eff(a, p)` is **dominated**.
 

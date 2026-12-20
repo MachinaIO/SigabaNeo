@@ -11,9 +11,10 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from common import cases, load, make_claim
+from common import cases, jobs, load, make_claim
 from sigaba_neo import Claim, dev, verify
 
 state: dict = {}
@@ -50,9 +51,11 @@ class Cases(unittest.TestCase):
     hypotheses."""
 
     def test_cases(self):
-        for case in cases():
+        todo = cases()
+        with ThreadPoolExecutor(max_workers=jobs()) as pool:      # each in its own directories
+            results = list(pool.map(lambda c: run(c.name, c.claim, c.solution, c.theorem), todo))
+        for case, r in zip(todo, results):
             with self.subTest(case=case.name):
-                r = run(case.name, case.claim, case.solution, case.theorem)
                 self.assertEqual(r["verdict"], "verified", r)
                 self.assertEqual(r["outcome"], case.outcome)
                 self.assertEqual(r["referencedHypotheses"], case.referenced)

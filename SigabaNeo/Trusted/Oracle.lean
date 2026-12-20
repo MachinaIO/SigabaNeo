@@ -1,73 +1,97 @@
-import SigabaNeo.Trusted.Assumption
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
+import SigabaNeo.Trusted.Machine
+
+/-!
+# Oracles
+
+An oracle (docs/DSL.md, §7) is an idealized object that submissions may use, such as a
+random oracle. It has algorithms, public ones (callable by every party) and private ones (callable
+only by existentially quantified machines, such as simulators); a cost for each call; and
+properties. Its properties are **not proved: they hold by definition**. A requirement of a
+submission that uses an oracle must hold for every implementation of the oracle that satisfies its
+properties.
+
+* `OracleImpl ops`: an implementation of an oracle with `ops` algorithms. It answers each query
+  (an algorithm and an input word) with a law that may depend on every earlier query and answer,
+  oldest first. Every stateful implementation (a state type, an initial law and a stateful answer
+  for each algorithm) is of this form: answer with the law of the next answer given the queries and
+  answers so far. An implementation need not be a machine or efficient.
+* `Oracle`: the algorithms (`ops` of them, `isPublic` saying which are public), the cost `cost κ i x`
+  of one call of algorithm `i` on input `x` at index `κ`, and the properties `Holds I` of a family
+  `I` of implementations, one at each index `κ`.
+* `Oracle.join os`: the oracles `os` used together, their algorithms numbered one after another.
+  A family of implementations of the join satisfies its properties when, at every index, it is the
+  product of independent implementations of the `os`, whose families each satisfy their own
+  properties.
+-/
 
 namespace SigabaNeo
 
 open Cslib
 
-abbrev OracleProgram (ops : ℕ) (α : Type) :=
-  ProbOracleComp (fun _ : Fin ops × List Bool => List Bool) α
+/-- An implementation of an oracle with `ops` algorithms: the law of the answer to a query, given
+the earlier queries (algorithm and input) with their answers, oldest first. -/
+def OracleImpl (ops : ℕ) : Type :=
+  List (Fin ops × List Bool × List Bool) → Fin ops × List Bool → PMF (List Bool)
 
-/-- A challenger prepares its instances using only ordinary sampling and oracle queries. -/
-inductive OracleGame (ops : ℕ) where
-  | decision (real ideal : OracleProgram ops (List Bool))
-  | search (instances : OracleProgram ops (List Bool × Set (List Bool)))
+/-- An oracle: algorithms, public or private, a cost for each call, and properties that its
+implementations satisfy by definition. -/
+structure Oracle where
+  /-- The number of algorithms. -/
+  ops : ℕ
+  /-- The public algorithms; the others are private (callable only by existentially quantified
+  machines). -/
+  isPublic : Fin ops → Bool
+  /-- The cost of one call of an algorithm on an input word, at each index. -/
+  cost : ℕ → Fin ops → List Bool → ℕ
+  /-- The properties of a family of implementations, one at each index. -/
+  Holds : (ℕ → OracleImpl ops) → Prop
 
-inductive ModelLabel where
-  | wellStudied
-  | newModel
-  deriving Repr, DecidableEq
+namespace OracleImpl
 
-structure OracleModel (ops : ℕ) where
-  State : Type
-  initial : PMF State
-  handle : Fin ops × List Bool → StateT State PMF (List Bool)
-  label : ModelLabel
+variable {a b : ℕ}
 
-/-- The attacker inherits the oracle state produced while generating its challenge. -/
-private noncomputable def modelAccept {ops} (O : OracleModel ops)
-    (p : OracleProgram ops (List Bool)) (A : Machine ops) : ℝ :=
-  ((do
-    let s ← O.initial
-    let (w, s') ← ProbOracleComp.runWith O.handle p s
-    let (out, _) ← A.runWith O.handle w s'
-    pure out : PMF (List Bool)) [true]).toReal
+/-- The entries of a history of `a + b` algorithms that belong to the first `a`. -/
+def leftPart : List (Fin (a + b) × List Bool × List Bool) → List (Fin a × List Bool × List Bool) :=
+  List.filterMap fun e => Fin.addCases (motive := fun _ => Option (Fin a × List Bool × List Bool))
+    (fun i => some (i, e.2)) (fun _ => none) e.1
 
-open Classical in
-noncomputable def OracleGame.gain {ops} (g : OracleGame ops) (O : OracleModel ops)
-    (A : Machine ops) : ℝ :=
-  match g with
-  | .decision real ideal => (modelAccept O real A - modelAccept O ideal A) ^ 2
-  | .search p =>
-    ((do
-      let s ← O.initial
-      let ((input, solutions), s') ← ProbOracleComp.runWith O.handle p s
-      let (out, _) ← A.runWith O.handle input s'
-      pure (decide (out ∈ solutions)) : PMF Bool) true).toReal
+/-- The entries of a history of `a + b` algorithms that belong to the last `b`. -/
+def rightPart : List (Fin (a + b) × List Bool × List Bool) → List (Fin b × List Bool × List Bool) :=
+  List.filterMap fun e => Fin.addCases (motive := fun _ => Option (Fin b × List Bool × List Bool))
+    (fun _ => none) (fun j => some (j, e.2)) e.1
 
-/-- Interpret each challenge-generation query with its concrete oracle-free machine. -/
-private noncomputable def instantiateLaw {ops α} (M : Fin ops → Machine)
-    (p : OracleProgram ops α) : PMF α :=
-  (ProbOracleComp.runWith (fun q (_ : Unit) => ((M q.1).run q.2).map (·, ())) p ()).map Prod.fst
+/-- Two implementations side by side, independent: the first answers the first `a` algorithms
+from its own history, the second the last `b` from its own. -/
+def append (I : OracleImpl a) (J : OracleImpl b) : OracleImpl (a + b) := fun h q =>
+  Fin.addCases (motive := fun _ => PMF (List Bool))
+    (fun i => I (leftPart h) (i, q.2)) (fun j => J (rightPart h) (j, q.2)) q.1
 
-noncomputable def OracleGame.instantiate {ops} (g : OracleGame ops) (M : Fin ops → Machine) :
-    Problem :=
-  match g with
-  | .decision real ideal => .decision (instantiateLaw M real) (instantiateLaw M ideal)
-  | .search p => .search (instantiateLaw M p)
+end OracleImpl
 
-/-- Registration pins both interpretations to one oracle program and requires its model proof. -/
-structure ModelClaim (ops : ℕ) where
-  Shape : Type
-  game : Shape → ℕ → OracleGame ops
-  model : Shape → ℕ → OracleModel ops
-  implementation : Shape → ℕ → Fin ops → Machine
-  strength : Shape → Growth
-  modelProof : ∀ θ, HardGame (fun n => (game θ n).gain (model θ n)) (strength θ)
+namespace Oracle
 
-noncomputable def ModelClaim.assumption {ops} (claim : ModelClaim ops) : Assumption where
-  Shape := claim.Shape
-  problem θ n := (claim.game θ n).instantiate (claim.implementation θ n)
-  H := claim.strength
+/-- No oracle. -/
+def none : Oracle where
+  ops := 0
+  isPublic := Fin.elim0
+  cost _ := Fin.elim0
+  Holds _ := True
+
+/-- Two oracles used together; the algorithms of `o` come first. -/
+def append (o p : Oracle) : Oracle where
+  ops := o.ops + p.ops
+  isPublic := Fin.addCases o.isPublic p.isPublic
+  cost κ := Fin.addCases (o.cost κ) (p.cost κ)
+  Holds I := ∃ J K, o.Holds J ∧ p.Holds K ∧ I = fun κ => (J κ).append (K κ)
+
+/-- The oracles of a list used together, their algorithms numbered one after another. -/
+def join : List Oracle → Oracle
+  | [] => none
+  | o :: os => o.append (join os)
+
+/-- The cost of a query of a machine that has one channel per algorithm of `o`. -/
+def queryCost (o : Oracle) (κ : ℕ) (q : Fin o.ops × List Bool) : ℕ := o.cost κ q.1 q.2
+
+end Oracle
 
 end SigabaNeo

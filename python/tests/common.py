@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +14,15 @@ sys.path.insert(0, str(REPO / "python"))
 from sigaba_neo import Claim  # noqa: E402
 
 CASES = REPO / "tests" / "cases"
+
+
+def jobs() -> int:
+    """How many Lean processes a test may run at once: `SIGABA_TEST_JOBS` (set by
+    `run_parallel.py` for each of its workers), 4 by default."""
+    try:
+        return max(1, int(os.environ.get("SIGABA_TEST_JOBS", "4")))
+    except ValueError:
+        return 4
 
 
 def read_tree(d: Path) -> dict[str, str]:

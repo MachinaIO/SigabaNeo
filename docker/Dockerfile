@@ -35,8 +35,9 @@ RUN LAKE_CACHE_ARTIFACT_ENDPOINT=https://storage.googleapis.com/complexitylib-la
     LAKE_CACHE_REVISION_ENDPOINT=https://storage.googleapis.com/complexitylib-lake-cache/r0 \
     lake cache get --package=cslib-frontier --repo=cslib-community/complexitylib || true
 
-COPY SigabaNeo.lean SigabaNeoStd.lean ./
+COPY SigabaNeo.lean SigabaNeoDSL.lean SigabaNeoStd.lean ./
 COPY SigabaNeo ./SigabaNeo
+COPY SigabaNeoDSL ./SigabaNeoDSL
 COPY SigabaNeoStd ./SigabaNeoStd
 COPY python ./python
 COPY schemas ./schemas
@@ -44,7 +45,7 @@ COPY schemas ./schemas
 # in python/dag.py) that the core itself does not import: the image's core is read only, so a module
 # not built here cannot be imported. Mathlib (and with it Batteries, Aesop, Qq, ...) comes whole from
 # its cache; Cslib and CslibFrontier are built from theirs.
-RUN lake build SigabaNeo SigabaNeoStd Cslib CslibFrontier \
+RUN lake build SigabaNeo SigabaNeoDSL SigabaNeoStd Cslib CslibFrontier \
  && rm -rf python/tests python/__pycache__ \
  && chmod -R a+rX /core /opt/elan
 

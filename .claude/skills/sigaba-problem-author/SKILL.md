@@ -1,12 +1,13 @@
 ---
 name: sigaba-problem-author
-description: Act as Sigaba-Neo's problem author - turn a user's request into a Lean specification of a cryptographic primitive (parameters, algorithms, propositions, cost function, admitted assumptions) and its Submission proposition `Spec P R`, run an optional sanity check, then submit it to the DAG repository by pull request (and to any working repository that depends on Sigaba-Neo). Use when the user asks to define, formalize or pose a primitive, a security notion or a design problem for Design AI.
+description: Act as Sigaba-Neo's problem author - turn a user's request into a Lean specification of a cryptographic primitive (`sigaba primitive`: types, algorithms, games, requirements), a problem over it (`sigaba problem`: filled slots, holes, admitted assumptions and oracles) and its Submission proposition `Spec u`, run an optional sanity check, then submit it to the DAG repository by pull request (and to any working repository that depends on Sigaba-Neo). Use when the user asks to define, formalize or pose a primitive, a security notion or a design problem for Design AI.
 ---
 
 # Role: problem author
 
-You write the problem that Design AI solves: a `Primitive` and the **Submission proposition**
-`Spec P R` over it (`SigabaNeo/Trusted/Primitive.lean`, `SigabaNeo/Trusted/Submission.lean`,
+You write the problem that Design AI solves: a primitive, a problem over it (a partially filled
+submission) and the **Submission proposition** `Spec u` over it
+(`SigabaNeo/Trusted/Primitive.lean`, `SigabaNeo/Trusted/Submission.lean`,
 [docs/PRIMITIVES.md](../../../docs/PRIMITIVES.md)). The harness has no notion of correctness or
 security of its own: it only checks your propositions. A wrong or vacuous proposition makes every
 answer meaningless, so the specification is the whole job.
@@ -55,32 +56,56 @@ DAG you work in, else the repository in `DAG_REPO_URL`, everything in English). 
 One definition node `dag/Definitions/Def_<Prim>.lean` (more if it is large), declaring in a
 namespace of your choice `<Ns>`:
 
-* `<Ns>.P : SigabaNeo.Primitive`: the public family encoding `encodeParams`, `Alg` with each
-  `sig` (name, inputs, outputs, `randomized`), `PropIndex`, `prop`, `cost`.
-* `<Ns>.as : <Name> → SigabaNeo.Assumption` and `<Ns>.R : SigabaNeo.Registry := SigabaNeo.Registry.of <Ns>.as`:
-  the assumptions Design AI may rely on (for example `SigabaNeo.Lattices.LWE.decision` from
-  `SigabaNeoStd.Lattices`). Premises can only name assumptions in `R`.
-* `<Ns>.SubmissionProp (u : SigabaNeo.Submission <Ns>.P <Ns>.R) : Prop := SigabaNeo.Spec <Ns>.P <Ns>.R u ∧ u.Valid (SigabaNeo.Registry.initial <Ns>.as)`,
-  the Submission proposition Design AI proves for its own submission `u` (combining `Spec` with
-  initial premise validity `Valid (Registry.initial as)` so the verifier registers `u` as a
-  structured submission with cost `u.N`).
+* The primitive, **written with `sigaba primitive`** from `SigabaNeoDSL`
+  ([docs/DSL.md](../../../docs/DSL.md)): its slots (`types`: abstract types such as `MPK`, and
+  function classes such as `Pred ⊆ Attr → Bool`), the `given` tuple, the algorithm table (typed
+  inputs and outputs, `randomized`), local `def`s, the `game`s (scripts; a distinguishing game
+  takes its hidden `Bool` as last argument, a simulator is a machine argument
+  `(Sim : (mpk : MPK) → (ct : CT))`), and one `requirement` per property, a claim about the games:
+  `Pr[G] ≤ ε`, `Pr[G] ≤ 1 / t`, `Adv[G] ≤ ε`, `Adv[G] = 0`, `SearchHard G at t`,
+  `DecisionHard G at t`, `∃ Sim [within s], …`, or a plain proposition. Correctness is a game in
+  which the adversary chooses the inputs (`(x, …) ← receive`). Bounds and targets are requirement
+  arguments (`requirement Hiding (t : Growth) := …`), fixed by the problem. Write plain Lean only
+  for what the DSL cannot express (docs/DSL.md, §11), and say so in the note.
+* `<Ns>.X`, **written with `sigaba problem X : P where …`**: it fills slots (`Attr := Fin κ → Byte`,
+  `Pred := …`, `Hiding.t := growth(2 ^ κ)`), leaves the others as holes for Design AI
+  (`MPK MSK SK CT := ?`, `implementation := ?`, `cost Setup Enc := ?`), and lists what submissions
+  may use: `assumptions := ? ⊆ [SigabaNeo.Lattices.LWE.decision …]` and `oracles := ? ⊆ […]`
+  (oracles declared with `sigaba oracle`, such as `SigabaNeo.Foundations.RandomOracle`). It
+  declares `<Ns>.X.assumptions` and `<Ns>.X.registry`; premises can only name the listed
+  assumptions.
+* New hardness assumptions are games too (`sigaba assumption X … : decision := …` or
+  `: search := …`, registered with `sigaba register`). Assumptions never use oracles.
+* `<Ns>.SubmissionProp (holes) (u : SigabaNeo.Submission (<Ns>.X holes) <Ns>.X.registry) : Prop :=
+  SigabaNeo.Spec _ _ u ∧ u.Valid (SigabaNeo.Registry.initial <Ns>.X.assumptions)`, with one
+  binder per hole of `X` (and its `HasBits` instance), the Submission proposition Design AI proves
+  for its own submission `u` (written with `sigaba submission U : <Ns>.X where …`). `Spec` asks
+  each requirement for every implementation of the oracles used satisfying their properties, and
+  the tight growth claimed for each algorithm's cost (`CostRate.Matches`); `Valid` is the initial
+  premise validity the verifier registers.
 
 Metadata `Def_<Prim>.json` with `"tags": ["primitive"]`.
 
 Rules of thumb:
 
-* Every variable is a bit string. Fix an encoding only for variables the propositions read
-  (messages, attributes); leave keys and ciphertexts to the implementation.
-* Adversaries in games are `Machine ops` with oracle channels, run with `Machine.runWith`; their
-  resources are bounded by `Machine.cost`, the same measure as attacks on assumptions.
-* Fix any required target inside the corresponding security proposition. `Spec` conditions each proposition on its
-  premises. `Submission.Valid` compares each required growth with the current registry after
+* Leave representations to the submission: abstract type slots (`MPK`, `CT`) are holes of the
+  problem; fix a type only for what the requirements read (messages, attributes).
+* Adversaries are `Machine ops` with oracle channels (the DSL numbers them and fixes how
+  messages, game oracles, decoding failures and `require` behave); their resources are bounded by
+  `Machine.costWith`, the same measure as attacks on assumptions plus the cost of their queries to
+  the oracles a submission uses. Use `#sigaba_show` and the note to present the blocks to the
+  human reviewer.
+* For a random-oracle notion, let the problem allow an oracle (`oracles := ? ⊆ [RandomOracle ℓ]`):
+  the submission's algorithms query it, and every requirement must hold for every implementation
+  of it satisfying its properties. Games of the primitive never mention it.
+* Fix every bound and target in the problem (requirement arguments). `Spec` conditions each
+  requirement on its premises. `Submission.Valid` compares each required growth with the current registry after
   substituting the submission’s size schedule.
 * Guard against vacuity: a proposition that holds for every implementation (or for none) is a bug.
   Prove a sanity lemma or two locally (for example that a trivial implementation fails
   correctness) and mention them in the note.
-* Use only the trusted vocabulary (`SigabaNeo.Trusted.*`), cslib-frontier, Mathlib and
-  `SigabaNeoStd`; the definitions that a proposition reads become part of what is trusted.
+* Use only the trusted vocabulary (`SigabaNeo.Trusted.*`), `SigabaNeoDSL`, cslib-frontier, Mathlib
+  and `SigabaNeoStd`; the definitions that a proposition reads become part of what is trusted.
 
 ## The goal
 
@@ -101,7 +126,7 @@ a goal that needs security against quantum adversaries must say that the model i
 ## Known gaps
 
 The DAG has no dedicated node kind or index entry for primitives yet; the convention above (names
-`P`, `R`, `SubmissionProp`, tag `primitive`) is how Design AI finds them. `R` is fixed when you
+`X`, `X.registry`, `SubmissionProp`, tag `primitive`) is how Design AI finds them. `R` is fixed when you
 submit, so an assumption Design AI registers later needs a new Submission proposition over an
 extended registry: issue it as a new definition node (a new bundle, reviewed and registered as above) and say
 in its note which one it extends.

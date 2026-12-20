@@ -10,6 +10,7 @@ import PE.RingBTVW.LayerDecryptionSize
 import PE.RingBTVW.LayerBggClockUpper
 import PE.RingBTVW.LayerKeyCost
 import PE.RingBTVW.LayerKeySize
+import PE.RingBTVW.LayerKeyClockLower
 import PE.RingBTVW.LayerRecovery
 import PE.RingBTVW.LayerSetupCost
 
@@ -95,10 +96,11 @@ theorem implementation_cost_lower (S : ℕ) (hS : 0 < S) (n : ℕ) :
 set_option maxHeartbeats 1800000 in
 set_option maxRecDepth 12000 in
 attribute [local irreducible] PolyCost LeadingDegree in
-/-- Checking the framed request length preserves the KeyGen budget, including
-the control states and clock of the guard composition. -/
-theorem guarded_key_charged_upper (S : ℕ) (hS : 0 < S) :
-    LeadingDegree (fun n => n*(guardedKeyMachine S hS n).time + (guardedKeyMachine S hS n).descLen) 49 := by
+/-- Checking the framed request length preserves the KeyGen budget: the guard composition's
+clock has leading degree 41 and its transition table degree 35. -/
+theorem guarded_key_bounds (S : ℕ) (hS : 0 < S) :
+    LeadingDegree (fun n => (guardedKeyMachine S hS n).time) 41 ∧
+      PolyCost (fun n => (guardedKeyMachine S hS n).descLen) 35 := by
   let G n := Tape.Prog.boundedInput (keyInputBound S hS n)
   let M := publicKeyMachine S hS
   have input := keyInput_degree S hS
@@ -124,10 +126,35 @@ theorem guarded_key_charged_upper (S : ℕ) (hS : 0 < S) :
     have tapes : (guardedKeyMachine S hS n).tapes = 263 := rfl
     simp only [Machine.descLen,tapes,pow_zero,mul_one]
     rw [mul_right_comm 6 _ (3^263)]
-  have clk : LeadingDegree (fun n => (guardedKeyMachine S hS n).time) 48 :=
+  have clk : LeadingDegree (fun n => (guardedKeyMachine S hS n).time) 41 :=
     ((LeadingDegree.of_polyCost (((PolyCost.const 11).mul gt).add (PolyCost.const 13))).add
       (key_clock_upper S hS)).mono fun n => Machine.time_andThenGuard_le (G n) (M n)
-  exact ((LeadingDegree.of_polyCost PolyCost.index).mul clk).add (LeadingDegree.of_polyCost table)
+  exact ⟨clk,table⟩
+
+attribute [local irreducible] PolyCost LeadingDegree in
+/-- KeyGen's n invocations plus its single compiled transition table. -/
+theorem guarded_key_charged_upper (S : ℕ) (hS : 0 < S) :
+    LeadingDegree (fun n => n*(guardedKeyMachine S hS n).time + (guardedKeyMachine S hS n).descLen) 42 :=
+  ((LeadingDegree.of_polyCost PolyCost.index).mul (guarded_key_bounds S hS).1).add
+    (LeadingDegree.of_polyCost (guarded_key_bounds S hS).2)
+
+attribute [local irreducible] guardedKeyMachine LeadingDegree PolyCost in
+/-- One key generation costs `Θ(n^41)`: the clock dominates the table, and the register
+interpreter's NAND calls give the matching lower bound (`KeyClockLower.guarded_clock_floor`). -/
+theorem key_cost_tight (S : ℕ) (hS : 0 < S) :
+    TightCost (fun n => (guardedKeyMachine S hS n).cost) (.polynomial 41 (by decide)) := by
+  let M n := guardedKeyMachine S hS n
+  have table : PolyCost (fun n => (M n).descLen) 41 := (guarded_key_bounds S hS).2.weaken (by decide)
+  have cost : LeadingDegree (fun n => (M n).time + (M n).descLen) 41 :=
+    (guarded_key_bounds S hS).1.add (LeadingDegree.of_polyCost table)
+  apply TightCost.of_polynomial _ (cost.costLe (by decide)) 1
+  apply Filter.Eventually.of_forall
+  intro n
+  have lower : n^41 ≤ (M n).time + (M n).descLen :=
+    (KeyClockLower.guarded_clock_floor S n hS).trans (Nat.le_add_right ..)
+  rw [one_mul]
+  convert (show (n : ℝ)^41 ≤ (((M n).time + (M n).descLen : ℕ) : ℝ) from by exact_mod_cast lower) using 1
+  norm_num
 
 /-- Tight total cost for n fresh byte layers, constant state count S, and n uses of each operation. -/
 theorem implementation_cost_tight (S : ℕ) (hS : 0 < S) :
@@ -220,18 +247,72 @@ theorem correct (S : ℕ) (hS : 0 < S) (n : ℕ) :
     change 1 - ((2 : ℝ)^(t+1))⁻¹ ≤ (p [b]).toReal
     simpa only [ENNReal.toReal_ofNat, ENNReal.toReal_inv, ENNReal.toReal_pow] using realBound
 
-/-- The submission charged by the harness. Both Ring-LWE premises belong to attribute hiding. -/
-noncomputable def submission (S : ℕ) (hS : 0 < S) : Submission (Growing.primitive S hS) registry where
-  impl := implementation S hS
-  deps
-    | .attributeHiding => [premise S .three,premise S .five]
-    | .correctness | .expressiveness => []
-  N := some (.polynomial 49 (by decide))
+/-! ### The submission -/
+
+/-- The problem of this family: its predicates are the predicate words its `eval` authorizes. -/
+noncomputable abbrev problem (S : ℕ) (hS : 0 < S) : Primitive :=
+  Growing.primitiveOf S hS (implementation S hS)
+
+/-- The claimed cost of each algorithm: Setup `n^34`, Enc `n^40`, KeyGen `n^41`, Dec `n^48`. -/
+def claimedCost : PredicateEncryption.Alg → CostRate
+  | .setup => ((Growth.polynomial 34 (by decide) : Growth) : CostRate)
+  | .enc => ((Growth.polynomial 40 (by decide) : Growth) : CostRate)
+  | .keyGen => ((Growth.polynomial 41 (by decide) : Growth) : CostRate)
+  | .dec => ((Growth.polynomial 48 (by decide) : Growth) : CostRate)
+
+/-- The premises: both Ring-LWE premises belong to attribute hiding. -/
+noncomputable def deps (S : ℕ) : PredicateEncryption.Req → List (Premise registry)
+  | .attributeHiding => [premise S .three, premise S .five]
+  | .correctness | .expressiveness => []
+
+noncomputable def submission (S : ℕ) (hS : 0 < S) : Submission (problem S hS) registry :=
+  Growing.submissionOf (implementation S hS) (deps S) claimedCost
+
+set_option maxRecDepth 12000 in
+set_option maxHeartbeats 1500000 in
+attribute [local irreducible] Decryption.machine LeadingDegree PolyCost in
+/-- One decryption: its clock and its transition table. -/
+theorem decryption_cost_tight (S : ℕ) (hS : 0 < S) :
+    TightCost (fun n => (Decryption.machine S n hS).cost) (.polynomial 48 (by decide)) := by
+  let M n := Decryption.machine S n hS
+  have states := Decryption.machine_states S hS
+  have entry : PolyCost (fun n => Machine.entryBits 796 (M n).states 0) 1 := by
+    simpa [Machine.entryBits] using (PolyCost.const (4+4*796)).add states.bitLength
+  have reorder (a b c d : ℕ) : a*b*c*d ≤ a*c*b*d := by rw [mul_right_comm a b c]
+  have table : PolyCost (fun n => (M n).descLen) 18 := by
+    apply (((PolyCost.const (6*3^796)).mul states).mul entry).mono
+    intro n
+    have tapes : (M n).tapes = 796 := by unfold M Decryption.machine; rfl
+    simp only [Machine.descLen,tapes,pow_zero,mul_one]
+    exact reorder _ _ _ _
+  have cost : LeadingDegree (fun n => (M n).time + (M n).descLen) 48 :=
+    (decryption_clock_degree S hS).add (LeadingDegree.of_polyCost table)
+  apply TightCost.of_polynomial _ (cost.costLe (by decide)) 1
+  apply Filter.Eventually.of_forall
+  intro n
+  have clk := (BggClockLower.loaded_floor S n hS).trans (FieldCost.loadedClock_le_decryption S n hS)
+  have lower : n^48 ≤ (M n).time + (M n).descLen := clk.trans (Nat.le_add_right ..)
+  rw [one_mul]
+  convert (show (n : ℝ)^48 ≤ (((M n).time + (M n).descLen : ℕ) : ℝ) from by exact_mod_cast lower) using 1
+  norm_num
+
+/-- Each machine has the claimed tight cost. -/
+theorem cost_tight (S : ℕ) (hS : 0 < S) (a : PredicateEncryption.Alg) :
+    CostRate.Matches (fun n => ((PE.toImpl (implementation S hS n)).machine a).cost)
+      (claimedCost a) := by
+  cases a with
+  | setup => exact setup_cost_tight S hS
+  | enc =>
+    exact Growing.tight_of_bounds (f := fun n => (Encryption.machine S hS n).cost) (d := 40)
+      (by decide) (Encryption.cost_upper S hS) (Filter.Eventually.of_forall fun n =>
+        (Encryption.clock_lower S n hS).trans (Nat.le_add_right ..))
+  | keyGen => exact key_cost_tight S hS
+  | dec => exact decryption_cost_tight S hS
 
 theorem submission_valid (S : ℕ) (hS : 0 < S) :
     (submission S hS).Valid (Registry.initial assumptions) := by
   intro i d hd
-  cases i <;> simp [submission] at hd
+  cases i <;> simp [submission, Growing.submissionOf, deps] at hd
   rcases hd with rfl | rfl <;> exact premise_valid ..
 
 /-- The computational obligation compares the actual submitted views at index n
@@ -301,13 +382,13 @@ theorem reduction_of_word_machines (S : ℕ) (hS : 0 < S) (C : ℕ → ℕ)
 /-- A costed realization of the three hybrids suffices for the complete harness statement. -/
 theorem spec_of_reduction (S : ℕ) (hS : 0 < S) {C : ℕ → ℕ} {u : Growth}
     (hc : CostLe C u) (hu : u < Growth.linearExponent) (red : ReductionBound S hS C) :
-    Spec (Growing.primitive S hS) registry (submission S hS) := by
+    Spec (problem S hS) registry (submission S hS) := by
   apply Growing.spec_of_pointwise
   · exact fun _ => correct S hS
   · exact fun _ => implementation_expressive S hS
-  · intro deps
-    have h₃ := deps (premise S .three) (by simp [submission])
-    have h₅ := deps (premise S .five) (by simp [submission])
+  · intro hd
+    have h₃ := hd (premise S .three) (by simp [deps])
+    have h₅ := hd (premise S .five) (by simp [deps])
     unfold ReductionBound at red
     filter_upwards [red,hybrid_gain_bound hS h₃ h₅ hc hu] with n hyb bound
     let sim := simulator S hS n
@@ -329,7 +410,7 @@ theorem spec_of_reduction (S : ℕ) (hS : 0 < S) {C : ℕ → ℕ} {u : Growth}
     rw [sq] at h
     exact (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num : (1:ℝ) ≤ 2)
       (by omega : n ≤ 2*n)) (P.gain_nonneg D)).trans h
-  · exact implementation_cost_tight S hS
+  · exact cost_tight S hS
 
 /-- To finish the submission it suffices to realize the three tests on the parsed
 rows. The degree of the input decoder is absorbed into the reduction overhead. -/
@@ -342,7 +423,7 @@ theorem spec_of_row_tests (S : ℕ) (hS : 0 < S) {B : ℕ → ℕ} {d : ℕ} (bu
         ∀ v : Hybrids.Rows S (t+1) j × Hybrids.Rows S (t+1) j,
           (test.run (Hybrids.rowWord S (t+1) j v)) [true] =
             (Hybrids.wordTest hS t A D j (SigabaNeo.Lattices.encodeRing v)) true) :
-    Spec (Growing.primitive S hS) registry (submission S hS) := by
+    Spec (problem S hS) registry (submission S hS) := by
   obtain ⟨C,poly,overhead⟩ := Hybrids.rowReduction_cost S
   have bound := (poly.mul budget).costLe (by omega)
   apply spec_of_reduction S hS bound (Prod.Lex.left _ _ (by decide : (0:ℚ) < 1))
@@ -370,7 +451,7 @@ theorem spec_of_row_challengers (S : ℕ) (hS : 0 < S) {B : ℕ → ℕ} {d : �
         ∀ v : Hybrids.Rows S (t+1) j × Hybrids.Rows S (t+1) j,
           M.run (Hybrids.rowWord S (t+1) j v) = (Hybrids.rowObservations hS t A j v).map
             (PE.Generic.postG (U := Growing.univ S hS (t+1)))) :
-    Spec (Growing.primitive S hS) registry (submission S hS) := by
+    Spec (problem S hS) registry (submission S hS) := by
   apply spec_of_row_tests S hS ((PolyCost.const 650000).mul budget)
   filter_upwards [challengers] with t ht
   intro A D ha j
@@ -390,7 +471,7 @@ are supplied by the implementation. -/
 theorem spec_of_row_factor (S : ℕ) (hS : 0 < S) {d : ℕ}
     (budget : PolyCost (fun n => Hybrids.rowFactor S n.pred hS .realThree +
       Hybrids.rowFactor S n.pred hS .realFive + Hybrids.rowFactor S n.pred hS .idealThree) d) :
-    Spec (Growing.primitive S hS) registry (submission S hS) := by
+    Spec (problem S hS) registry (submission S hS) := by
   apply spec_of_row_challengers S hS budget
   apply Filter.Eventually.of_forall
   intro t A _ j
@@ -405,7 +486,7 @@ theorem spec_of_handler_bounds (S : ℕ) (hS : 0 < S)
     (handlers : ∀ j : Hybrids.Step, ∃ s q : ℕ,
       (∀ o, PolyCost (fun t => (Hybrids.rowHandlers S t hS j o).states) s) ∧
       PolyCost (fun t => Hybrids.queryBudget S t hS j) q) :
-    Spec (Growing.primitive S hS) registry (submission S hS) := by
+    Spec (problem S hS) registry (submission S hS) := by
   have factor (j : Hybrids.Step) : ∃ d, PolyCost (fun t => Hybrids.rowFactor S t hS j) d := by
     obtain ⟨s,q,states,clock⟩ := handlers j
     exact Hybrids.rowFactor_poly S hS j states clock
@@ -426,8 +507,8 @@ theorem spec_of_selector_key_resources (S : ℕ) (hS : 0 < S)
       PolyCost (fun t => (Hybrids.rowSelector S t j).lenBoundT (Hybrids.selectorInput S t hS j) 0) d ∧
       PolyCost (fun t => (Hybrids.selectedKeyProgram S t).timeBoundT (Hybrids.keyInput S t hS j)) e ∧
       PolyCost (fun t => (Hybrids.selectedKeyProgram S t).lenBoundT (Hybrids.keyInput S t hS j) 0) f) :
-    Spec (Growing.primitive S hS) registry (submission S hS) := by
-  apply spec_of_handler_bounds
+    Spec (problem S hS) registry (submission S hS) := by
+  apply spec_of_handler_bounds S hS
   intro j
   obtain ⟨_,_,_,_,_,_,ss,ks,st,sw,kt,kw⟩ := resources j
   obtain ⟨s,states⟩ := Hybrids.rowHandler_states S hS j ss ks
@@ -440,7 +521,7 @@ theorem spec_of_key_resources (S : ℕ) (hS : 0 < S)
     (resources : ∀ j : Hybrids.Step, ∃ b e,
       PolyCost (fun t => (Hybrids.selectedKeyProgram S t).size) b ∧
       PolyCost (fun t => (Hybrids.selectedKeyProgram S t).timeBoundT (Hybrids.keyInput S t hS j)) e) :
-    Spec (Growing.primitive S hS) registry (submission S hS) := by
+    Spec (problem S hS) registry (submission S hS) := by
   apply spec_of_selector_key_resources S hS
   intro j
   obtain ⟨a,c,d,ss,st,sw⟩ := Hybrids.selector_input_resources S hS j
@@ -448,13 +529,14 @@ theorem spec_of_key_resources (S : ℕ) (hS : 0 < S)
   exact ⟨a,b,c,d,e,e,ss,ks,st,sw,kt,kt.mono fun t => Hybrids.selectedKey_width_le_clock S t _⟩
 
 /-- The growing branching-program submission meets the primitive specification at
-every fixed positive state count, with q_k = q = n and tight honest degree 49. -/
+every fixed positive state count, with q_k = q = n and the tight per-algorithm costs
+of `claimedCost`. -/
 theorem submission_spec (S : ℕ) (hS : 0 < S) :
-    Spec (Growing.primitive S hS) registry (submission S hS) :=
+    Spec (problem S hS) registry (submission S hS) :=
   spec_of_key_resources S hS (Hybrids.selected_key_input_resources S hS)
 
 noncomputable def checkedSubmission (S : ℕ) (hS : 0 < S) :
-    CheckedSubmission (Growing.primitive S hS) registry :=
+    CheckedSubmission (problem S hS) registry :=
   ⟨submission S hS, submission_spec S hS⟩
 
 end AdvancedEncryption.RingBTVW.LayerProgram

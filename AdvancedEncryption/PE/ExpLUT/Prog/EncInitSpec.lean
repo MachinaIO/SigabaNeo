@@ -52,7 +52,7 @@ theorem eval_publicInitOps (S : Store 326) (mpk : MPKt D) (x : Attribute w8) (μ
       (FixedEnc.fun (α := Fin D.b) (FixedEnc.fun (α := Dig D.K)
         (matE D (Fin 2) (Col D.K)))).enc mpk.Aaut ++
       (vecE D (Fin 2)).enc mpk.d := by
-    simp only [mpkEnc, FixedEnc.comap, FixedEnc.prod, List.append_assoc]
+    simp only [mpkEnc, mpkEncAt, FixedEnc.comap, FixedEnc.prod, List.append_assoc]
   have hx : takeD 128 (encAttribute w8 x ++ [μ]) = encAttribute w8 x := by
     rw [takeD_eq_take (by simp [length_encAttribute])]
     simpa only [length_encAttribute] using (@List.take_left Bool (encAttribute w8 x) [μ])

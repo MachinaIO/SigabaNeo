@@ -1,3 +1,4 @@
+import SigabaNeoDSL
 import SigabaNeoStd.Machines.Prog.FamilyCost
 import SigabaNeoStd.Machines.Prog.FrameFamilyCost
 import SigabaNeoStd.Machines.Compose.ReplacePrefix
@@ -28,6 +29,16 @@ import SigabaNeoStd.Benchmarks.Families.Common
 import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack
 import SigabaNeoStd.Foundations.Game
 import SigabaNeoStd.Foundations.MerklePuzzle
+import SigabaNeoStd.Foundations.RandomOracle
+import SigabaNeoStd.Foundations.KeyAgreement
+import SigabaNeoStd.Foundations.MerklePuzzle.Submission
+import SigabaNeoStd.Machines.OracleQuery
+import SigabaNeoStd.Machines.PointSampler
+import SigabaNeoStd.Machines.RejectSample
+import SigabaNeoStd.Machines.TagLoop
+import SigabaNeoStd.Machines.Prog.CapBound
+import SigabaNeoStd.Machines.Prog.FrameMatch
+import SigabaNeoStd.Machines.Prog.FrameSelect
 import SigabaNeoStd.Foundations.Cipher
 import SigabaNeoStd.Foundations.OTP
 import SigabaNeoStd.Foundations.UHF
@@ -57,6 +68,8 @@ import SigabaNeoStd.Machines.Inline.Sim
 import SigabaNeoStd.Machines.Inline.Main
 import SigabaNeoStd.Machines.Inline.Prep
 import SigabaNeoStd.Machines.Inline.Oracle
+import SigabaNeoStd.Machines.Inline.SupportInv
+import SigabaNeoStd.Machines.Scan
 import SigabaNeoStd.Machines.Compose.Law
 import SigabaNeoStd.Machines.Compose.Steps
 import SigabaNeoStd.Machines.Compose.Plumbing

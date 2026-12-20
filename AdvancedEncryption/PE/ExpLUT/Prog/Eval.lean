@@ -82,7 +82,7 @@ theorem authorized_iff (impl : Impl sig) (h : impl.machine .eval = evalMachineX)
       PMF.pure ((evalFunX [paramsWord (univ w8) params, C, encAttribute w8 x]).getD 0 []) := by
     unfold eval Impl.run
     rw [h, evalMachineX_run, PMF.pure_map, PMF.pure_map]
-    have : (sig Alg.eval).outputs.length =
+    have : (sig PE.Alg.eval).outputs.length =
         (evalFunX [paramsWord (univ w8) params, C, encAttribute w8 x]).length := rfl
     rw [this]
     exact congrArg (fun l => PMF.pure (List.getD l 0 []))
