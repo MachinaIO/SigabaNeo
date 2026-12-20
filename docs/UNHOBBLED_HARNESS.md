@@ -213,21 +213,26 @@ the frontier model itself.
   - `sigaba board` outputs static/low-churn sections first (primitives & `N*`, assumptions &
     `H_eff`, recent notes) and volatile sections last (`policy.md`, open PRs, active workers,
     `HEAD` & timestamp at the very bottom).
-- **Never silently stop (Unified Mode default, zero custom orchestrator)**:
-  - **Unified Mode (Default — Human UI = Orchestrator)**: run inside Claude Code, Codex, or
-    Antigravity using `.claude/skills/sigaba-unhobbled/SKILL.md`. The main conversation handles
-    human Q&A, strategy, and periodic progress reports via a native recurring check-in
-    (`/schedule`, `/loop`, or `/goal` every 15 minutes), while delegating heavy Lean proving and
-    cryptanalysis to native subagents at its own discretion.
-  - **Separated / Unattended Headless Mode (Optional)**: for multi-week unattended server runs,
-    wrap the CLI in a 5-line revive-only loop that never interrupts or forces switches and only
-    restarts if the process exits or crashes:
-    ```bash
-    while true; do
-      claude -p "Run sigaba board and continue continuous Design & Cryptanalysis research."
-      sleep 5
-    done
-    ```
+- **Never silently stop (Separated Main UI + External Orchestrator, zero hooks)**:
+  - **Main UI Thread**: runs interactively inside Claude Code, Codex, or Antigravity using
+    `.claude/skills/sigaba-research/SKILL.md`. Dedicated strictly to human conversation, Q&A,
+    progress summaries, and live steering (`sigaba orchestrator steer` / `policy.md`). Because it
+    never drives Lean proofs or worker loops directly, chatting with the human never interrupts
+    research and build logs never bloat the human-facing context.
+  - **Separate External Orchestrator (`sigaba orchestrator`)**: launched with the **same CLI
+    provider** as the Main UI (`--provider claude|codex|antigravity`), running as a dedicated
+    top-level agent process wrapped in a lightweight Python revive loop (`python/sigaba_orchestrator.py`),
+    with per-DAG state isolation and an exclusive lock file.
+    - Being a top-level process avoids nested-subagent limitations across providers (e.g., Claude
+      Code's subagents cannot spawn sub-workers), so the orchestrator can freely spawn parallel
+      Design AI and Cryptanalysis AI native subagents.
+    - Whenever the orchestrator ends a turn normally, the OS-level supervisor wakes and resumes the
+      same session (`--resume`), preserving warm KV caches without forcing arbitrary turn-count or
+      idle resets. It delivers queued human steering (`inbox.jsonl`, retried on failure), includes
+      an advisory factual note if the board snapshot hasn't changed for several cycles, and rotates
+      cleanly via `handoff.md` only when the provider hits a context/session error, the orchestrator
+      writes `handoff.md`, or the user explicitly calls `sigaba orchestrator rotate` — with zero
+      per-tool or `Stop` hooks.
 
 ---
 

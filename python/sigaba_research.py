@@ -2,12 +2,13 @@
 """Unified Sigaba-Neo unhobbled CLI (docs/UNHOBBLED_HARNESS.md).
 
 Subcommands:
-    board       --dag DIR [--repo O/R] [--json | --serve]
-    automerge   --repo O/R [--dag DIR] [--interval S] [--once] [--dry-run]
-    statement   {submission,attack,refute-premise} ...
-    verify      --dag BASE --new NEW --out OUT ...
-    doctor      check git, gh, python3, and lake availability
-    skills sync sync .claude/skills/ -> .agents/skills/ and plugin/skills/
+    board        --dag DIR [--repo O/R] [--json | --serve]
+    orchestrator {start,status,logs,steer,pause,resume,rotate,stop,worker-update} ...
+    automerge    --repo O/R [--dag DIR] [--interval S] [--once] [--dry-run]
+    statement    {submission,attack,refute-premise} ...
+    verify       --dag BASE --new NEW --out OUT ...
+    doctor       check git, gh, python3, lake, and agent CLI availability
+    skills sync  sync .claude/skills/ -> .agents/skills/ and plugin/skills/
 """
 
 from __future__ import annotations
@@ -27,12 +28,23 @@ def _doctor() -> int:
     checks = {}
     for tool in ("git", "gh", "python3", "lake"):
         checks[tool] = shutil.which(tool) is not None
+    providers = {
+        "claude": shutil.which("claude") is not None,
+        "codex": shutil.which("codex") is not None,
+        "antigravity": shutil.which("agy") is not None,
+    }
     gh_user = None
     if checks["gh"]:
         r = subprocess.run(["gh", "api", "user", "--jq", ".login"], capture_output=True, text=True)
         if r.returncode == 0:
             gh_user = r.stdout.strip()
-    out = {"ok": all(checks.values()), "tools": checks, "gh_user": gh_user, "core": str(CORE)}
+    out = {
+        "ok": all(checks.values()),
+        "tools": checks,
+        "providers": providers,
+        "gh_user": gh_user,
+        "core": str(CORE),
+    }
     print(json.dumps(out, indent=2))
     return 0 if out["ok"] else 1
 
@@ -58,6 +70,9 @@ def main(argv: list[str] | None = None) -> int:
     if cmd == "board":
         import sigaba_board
         return sigaba_board.main(rest)
+    if cmd == "orchestrator":
+        import sigaba_orchestrator
+        return sigaba_orchestrator.main(rest)
     if cmd == "automerge":
         import sigaba_automerge
         return sigaba_automerge.main(rest)

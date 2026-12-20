@@ -10,11 +10,15 @@ skills: [`sigaba-research`](../.claude/skills/sigaba-research/SKILL.md),
 
 The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 
-Principles: research runs on the user's subscriptions, inside the official apps (Claude Code,
-Codex, Antigravity), as the user's own interactive session with its native subagents. No
-controller schedules, dispatches or polices the agents: they manage their own work and context.
-The Lean DAG itself is the research graph (AND = a sketch's hypotheses, OR = multiple solutions of
-one proposition), with no `sorry` anywhere in the DAG. Design minimizes submission cost `N`,
+Principles: research runs on the user's subscriptions, using the official CLIs (Claude Code,
+Codex, Antigravity). The user's interactive session acts as a lightweight **Main UI & Control
+Plane** (conversation, progress reporting, live steering), while a separate top-level
+**Orchestrator** agent runs in an external OS-level revive loop (`sigaba orchestrator`) using the
+same CLI provider, delegating Design and Cryptanalysis work to its own native subagents. No
+task FSM, per-tool hook policing, or forced session resets restrict the agents: the supervisor
+enforces only liveness, per-DAG state isolation, and reliable steering delivery. The Lean DAG
+itself is the research graph (AND = a sketch's hypotheses, OR = multiple solutions of one
+proposition), with no `sorry` anywhere in the DAG. Design minimizes submission cost `N`,
 cryptanalysis minimizes attack cost `c`, and proven attacks lower effective strengths `H_eff` and
 invalidate the submissions that relied on them. Final trust rests on the gate and
 `sigaba_neo.py check`.
@@ -30,9 +34,10 @@ invalidate the submissions that relied on them. Final trust rests on the gate an
 | **Effective strength** `H_eff` | Current bits of an assumption at parameters `p`: `min(H₀(p), min { c \| Proved(a.Attack p c) })`. Derived from `records`; only decreases (section 2.4) |
 | **Best cost** `N*(G)` | Minimum `u.maxCost` (the largest claimed algorithm cost) among `Proved` submissions of a primitive that are still valid at current `H_eff`, or `∞` if none (section 2.4) |
 | **Leaf** | An `Open` statement reachable from a non-invalidated, non-dominated root through solution hypotheses, with no solution at all |
-| **Orchestrator** | The user's interactive agent session: the human-facing UI and the research loop (section 4) |
+| **Main UI** | The user's interactive agent session: dedicated to human Q&A, progress reports, and live steering (`policy.md` / `sigaba orchestrator steer`) |
+| **Orchestrator** | A separate top-level agent process (`sigaba orchestrator`) running the same CLI provider (`claude`, `codex`, or `antigravity`) under an OS-level revive loop with per-DAG state isolation (section 4) |
 | **Worker** | A native subagent the orchestrator starts for a piece of work; it has no special protocol |
-| **Board** | `sigaba board`: the deterministic snapshot of `N*`, `H_eff`, open leaves, open PRs and notes |
+| **Board** | `sigaba board`: the deterministic snapshot of `N*`, `H_eff`, open leaves, open PRs, workers, orchestrator status and notes |
 
 ## 2. The DAG
 
@@ -184,8 +189,14 @@ still open.
 
 ## 4. The continuous research loop
 
-The orchestrator is both the human-facing UI and the research loop. It keeps design and
-cryptanalysis moving at the same time:
+Human interaction and research execution are cleanly separated:
+
+- **Main UI** (the interactive chat thread) focuses exclusively on conversing with the human,
+  reporting concise deltas from `sigaba board` and `sigaba orchestrator status`, and sending live
+  steering directives (`sigaba orchestrator steer` / `policy.md`).
+- **Orchestrator** (`sigaba orchestrator start`) runs as a separate top-level CLI session
+  (`claude`, `codex`, or `antigravity`, matching the Main UI's CLI) wrapped in a lightweight
+  OS-level revive loop. It keeps design and cryptanalysis moving at the same time:
 
 - **Design** builds or optimizes submissions (`N < N*`), closes open leaves of promising
   sketches, and redesigns after an attack invalidates a submission (re-parameterizing, switching to
@@ -215,19 +226,31 @@ check-in bring the result back. It does not sleep, poll or end its turn in order
 asks the user only about choices that are really theirs, continuing with independent work while
 the question is open.
 
-### 4.3 Context and check-ins
+### 4.3 Loop enforcement, isolation, and agent-managed context
 
-- The orchestrator keeps its own conversation light and delegates heavy Lean proving and searches
-  to native subagents at its own discretion, keeping a warm worker across related stacked PRs
-  (prompt-cache hits) and starting a fresh one for an unrelated route or after build logs pollute
-  the context.
-- A native recurring check-in (`/loop`, `/schedule`, `/goal` or the provider's equivalent, about
-  every 15 minutes) runs `sigaba board`, reports deltas to the user (`N*`, `H_eff`, merged PRs,
-  active work, blockers) and refills idle work, so the loop never silently stalls.
+- **OS-level revive loop (zero hooks)**: whenever the orchestrator's turn ends normally while the
+  run is neither paused nor stopped, `sigaba orchestrator` wakes and resumes the same orchestrator
+  session (`--resume`), appending only a terse delta prompt + `sigaba board` snapshot to preserve
+  KV prompt-cache hits. Because the orchestrator is a top-level CLI process (not a nested
+  subagent), it retains full native subagent capabilities across Claude Code, Codex, and
+  Antigravity. In environments whose sandbox reaps detached children when a tool command exits,
+  run `sigaba orchestrator start --foreground` inside a persistent background runner or host
+  terminal.
+- **Per-DAG state isolation & exclusive lock**: local state (`orchestrator.json`, `goal.md`,
+  `policy.md`, `inbox.jsonl`, `workers/*.json`, `orchestrator.lock`) is automatically scoped per
+  DAG checkout (`~/.sigaba/unhobbled/dags/<slug>-<hash>/`, overridable with `--state-dir`). An
+  exclusive file lock ensures at most one orchestrator runs per DAG, and every provider turn runs
+  in its own process group for clean timeout/stop teardown.
+- **Advisory progress tracking & agent-managed rotation**: the supervisor never forces session
+  resets on arbitrary turn counts or idle counts (preserving warm KV caches). If observable board
+  state (`HEAD`, open PRs, notes, workers) has not changed across consecutive cycles, it adds a
+  short factual advisory note. Session rotation occurs only on provider context/session errors, an
+  explicit `sigaba orchestrator rotate`, or when the orchestrator itself writes `handoff.md`.
+- **Reliable steering & crash visibility**: directives sent via `sigaba orchestrator steer` are
+  only marked delivered after a turn succeeds (preserved and retried on provider failure), and
+  unexpected supervisor crashes are recorded as `status="crashed"` with `last_error`.
 - All durable state lives in the DAG repository (`main`, `records`, open PRs and notes). A
-  compacted or fresh session resumes from `sigaba board`.
-- For unattended runs, a revive-only shell loop that restarts the agent when it exits is enough
-  ([UNHOBBLED_HARNESS.md](UNHOBBLED_HARNESS.md), section 4.4).
+  rotated or restarted orchestrator resumes seamlessly from `sigaba board` and `goal.md`.
 
 ## 5. The gate
 
@@ -257,11 +280,13 @@ Final submissions and attacks SHOULD use the harness-generated target statements
 
 ```
 sigaba board --dag DIR [--repo O/R] [--json | --serve]   the research board (Markdown, JSON, or a local web UI)
+sigaba orchestrator {start,status,logs,steer,pause,resume,rotate,stop,worker-update} ...
+                                                          separate external orchestrator supervisor & control plane
 sigaba statement {submission,attack,refute-premise,bind-check} ...
                                                           deterministic target statements and binding checks
 sigaba verify --dag BASE --new NEW --out OUT              local Lean verification, as the gate runs it
 sigaba automerge --repo O/R [--dag DIR]                   the admin's local auto-merger
-sigaba doctor                                             checks git, gh, python3 and lake
+sigaba doctor                                             checks git, gh, python3, lake, and agent CLIs
 sigaba skills sync                                        syncs .claude/skills/ to .agents/skills/ and plugin/skills/
 ```
 

@@ -18,10 +18,13 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
+import hashlib
 import html
 import http.server
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -32,6 +35,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dag as D  # noqa: E402
 
 DEFAULT_STATE_DIR = Path(os.environ.get("SIGABA_HOME", "~/.sigaba")).expanduser() / "unhobbled"
+
+
+def resolve_state_dir(dag_dir: Path | None = None, state_dir: Path | None = None) -> Path:
+    """Resolve the local state directory, scoped per DAG checkout unless --state-dir is explicit."""
+    if state_dir is not None:
+        return Path(state_dir).expanduser().resolve()
+    if dag_dir is not None:
+        resolved = Path(dag_dir).expanduser().resolve()
+        slug = re.sub(r"[^A-Za-z0-9_.-]+", "-", resolved.name).strip("-") or "dag"
+        digest = hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:8]
+        return (DEFAULT_STATE_DIR / "dags" / f"{slug}-{digest}").resolve()
+    return DEFAULT_STATE_DIR.resolve()
 
 
 def _utc_now() -> str:
@@ -138,6 +153,114 @@ def _load_workers(state_dir: Path) -> list[dict[str, Any]]:
     return workers
 
 
+def _proc_identity(pid: int) -> tuple[str | None, str | None, str | None]:
+    """Return `(state, start_time_ticks, pid_ns)` from Linux /proc if available."""
+    state: str | None = None
+    start_time: str | None = None
+    pid_ns: str | None = None
+    stat_path = Path(f"/proc/{pid}/stat")
+    if stat_path.exists():
+        try:
+            txt = stat_path.read_text()
+            rparen = txt.rfind(")")
+            if rparen != -1:
+                fields = txt[rparen + 2 :].split()
+                if fields:
+                    state = fields[0]
+                # Field 22 in /proc/<pid>/stat is starttime (index 19 after comm/state split).
+                if len(fields) > 19:
+                    start_time = fields[19]
+        except OSError:
+            pass
+    ns_path = Path(f"/proc/{pid}/ns/pid")
+    if ns_path.exists():
+        try:
+            pid_ns = os.readlink(ns_path)
+        except OSError:
+            pass
+    return state, start_time, pid_ns
+
+
+def _pid_alive(
+    pid: int | None,
+    *,
+    expected_start_time: str | None = None,
+    expected_pid_ns: str | None = None,
+) -> bool:
+    if not pid or pid <= 0:
+        return False
+    # If recorded in another PID namespace, a matching numeric PID here is not the same process.
+    if expected_pid_ns:
+        _, _, my_ns = _proc_identity(os.getpid())
+        if my_ns and my_ns != expected_pid_ns:
+            return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    except OSError:
+        return False
+    state, start_time, pid_ns = _proc_identity(pid)
+    if state == "Z":
+        return False
+    if expected_pid_ns and pid_ns and pid_ns != expected_pid_ns:
+        return False
+    if expected_start_time and start_time and start_time != expected_start_time:
+        return False
+    return True
+
+
+def _lock_is_held(state_dir: Path) -> bool:
+    """Probe orchestrator.lock read-only with LOCK_SH|LOCK_NB (works even on read-only files/FS)."""
+    lp = state_dir / "orchestrator.lock"
+    if not lp.exists():
+        return False
+    try:
+        with lp.open("rb") as fh:
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+            else:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+                return False
+    except OSError:
+        return False
+
+
+def _load_orchestrator(state_dir: Path) -> dict[str, Any] | None:
+    p = state_dir / "orchestrator.json"
+    if not p.exists():
+        return None
+    try:
+        data = json.loads(p.read_text())
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+    out = dict(data)
+    terminal = out.get("status") in ("stopped", "crashed", "dead")
+    has_identity = bool(out.get("proc_start_time") and out.get("pid_ns"))
+    pid_ok = (
+        _pid_alive(
+            out.get("pid"),
+            expected_start_time=out.get("proc_start_time"),
+            expected_pid_ns=out.get("pid_ns"),
+        )
+        if (has_identity and not terminal)
+        else False
+    )
+    lock_ok = _lock_is_held(state_dir)
+    alive = lock_ok or pid_ok
+    out["alive"] = alive
+    out["same_pid_ns"] = bool(lock_ok and pid_ok)
+    if not alive and out.get("status") in ("running", "paused", "starting", "backoff"):
+        out["status"] = "stopped" if out.get("control") == "stop" else "dead"
+    return out
+
+
 def _load_policy(state_dir: Path) -> str:
     p = state_dir / "policy.md"
     if p.exists():
@@ -222,6 +345,7 @@ def compute_board(
         "open_leaves": [],
         "open_prs": _fetch_open_prs(repo) if include_gh else [],
         "workers": _load_workers(state_dir),
+        "orchestrator": _load_orchestrator(state_dir),
         "notes": _recent_notes(dag_dir) if dag_dir and dag_dir.exists() else [],
         "policy": _load_policy(state_dir),
     }
@@ -472,6 +596,17 @@ def demo_board(state_dir: Path = DEFAULT_STATE_DIR) -> dict[str, Any]:
                 "last_note": "Testing norm-based subfield reduction against CircularRingLWE",
             },
         ],
+        "orchestrator": _load_orchestrator(state_dir) or {
+            "provider": "claude",
+            "status": "running",
+            "alive": True,
+            "pid": 4242,
+            "iteration": 19,
+            "session_turns": 6,
+            "consecutive_no_delta": 0,
+            "heartbeat_at": _utc_now(),
+            "last_summary": "Design stacked PR #41 on ExpLUT_v3; Cryptanalysis running subfield attack.",
+        },
         "notes": [
             {
                 "file": "2026-12-10-subfield-attack-deadend.md",
@@ -555,6 +690,22 @@ def render_markdown(board: dict[str, Any]) -> str:
             )
         lines.append("")
 
+    orch = board.get("orchestrator")
+    if isinstance(orch, dict):
+        lines.append("## 7. Dedicated Orchestrator")
+        lines.append(
+            f"- Status: **{orch.get('status', '?')}** (alive={orch.get('alive', False)}, "
+            f"provider=`{orch.get('provider', '?')}`, pid={orch.get('pid', '?')}, "
+            f"iter={orch.get('iteration', 0)}, no_delta_streak={orch.get('consecutive_no_delta', 0)})"
+        )
+        if orch.get("goal"):
+            lines.append(f"- Goal: {str(orch['goal'])[:240]}")
+        if orch.get("last_error"):
+            lines.append(f"- Last error: {str(orch['last_error'])[:240]}")
+        if orch.get("last_summary"):
+            lines.append(f"- Last summary: {str(orch['last_summary'])[:240]}")
+        lines.append("")
+
     lines.append(f"_Snapshot: HEAD `{board.get('head', 'unknown')}` at {board.get('generated_at', '')}_")
     return "\n".join(lines) + "\n"
 
@@ -622,6 +773,10 @@ DASHBOARD_HTML = """<!doctype html>
     <h2>Active Workers</h2>
     <div id="workers"></div>
   </section>
+  <section class="card">
+    <h2>Dedicated Orchestrator</h2>
+    <div id="orchestrator"></div>
+  </section>
   <section class="card wide">
     <h2>Recent Notes (dag/Notes/)</h2>
     <div id="notes"></div>
@@ -677,6 +832,16 @@ async function refresh() {
   document.getElementById('workers').innerHTML = b.workers.length ? `<ul>${b.workers.map(w => `
     <li><strong>${esc(w.slot)}</strong> <span class="badge ok">${esc(w.role)}</span> <span class="muted">iter ${esc(w.iteration)} · ${esc(w.status)}</span><br/>
     <span class="muted">${esc(w.last_note || '')}</span></li>`).join('')}</ul>` : '<div class="muted">No active workers.</div>';
+
+  const o = b.orchestrator;
+  document.getElementById('orchestrator').innerHTML = o ? `
+    <div><span class="badge ${o.status==='running'?'ok':o.status==='paused'?'warn':'bad'}">${esc(o.status)}</span>
+    <code>${esc(o.provider || '?')}</code> · PID ${esc(o.pid ?? '-')} · iter ${esc(o.iteration ?? 0)} · no-delta ${esc(o.consecutive_no_delta ?? 0)}</div>
+    <div class="meta" style="margin-top:6px">Heartbeat: ${esc(o.heartbeat_at || '-')}</div>
+    ${o.goal ? `<div class="meta" style="margin-top:4px">Goal: ${esc(o.goal)}</div>` : ''}
+    ${o.last_error ? `<div class="meta" style="margin-top:4px;color:var(--bad)">Error: ${esc(o.last_error)}</div>` : ''}
+    ${o.last_summary ? `<p style="margin:8px 0 0">${esc(o.last_summary)}</p>` : ''}
+  ` : '<div class="muted">Orchestrator not started.</div>';
 
   document.getElementById('notes').innerHTML = b.notes.length ? `<ul>${b.notes.map(n => `
     <li><code>${esc(n.file)}</code> — <strong>${esc(n.title)}</strong>: <span class="muted">${esc(n.excerpt)}</span></li>`).join('')}</ul>` : '<div class="muted">No notes yet.</div>';
@@ -774,7 +939,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dag", type=Path, default=None, help="Path to DAG repository checkout")
     ap.add_argument("--records", type=Path, default=None, help="Path to records directory")
     ap.add_argument("--repo", default=None, help="GitHub OWNER/REPO for open PR status")
-    ap.add_argument("--state-dir", type=Path, default=DEFAULT_STATE_DIR, help="Local state directory")
+    ap.add_argument("--state-dir", type=Path, default=None, help="Local state directory (default: per-DAG under ~/.sigaba/unhobbled/dags/)")
     ap.add_argument("--no-gh", action="store_true", help="Do not query GitHub CLI for open PRs")
     ap.add_argument("--json", action="store_true", dest="as_json", help="Print canonical board JSON")
     ap.add_argument("--serve", action="store_true", help="Serve local live Web UI")
@@ -782,13 +947,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--demo", action="store_true", help="Use synthetic demo data")
     args = ap.parse_args(argv)
+    state_dir = resolve_state_dir(args.dag, args.state_dir)
 
     if args.serve:
         serve_ui(
             args.dag,
             args.records,
             args.repo,
-            args.state_dir,
+            state_dir,
             not args.no_gh,
             args.demo,
             args.host,
@@ -797,9 +963,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     data = (
-        demo_board(args.state_dir)
+        demo_board(state_dir)
         if args.demo
-        else compute_board(args.dag, args.records, args.repo, args.state_dir, not args.no_gh)
+        else compute_board(args.dag, args.records, args.repo, state_dir, not args.no_gh)
     )
     if args.as_json:
         print(json.dumps(data, indent=2, ensure_ascii=False))
