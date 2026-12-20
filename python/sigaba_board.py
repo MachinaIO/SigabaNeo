@@ -138,6 +138,47 @@ def _load_workers(state_dir: Path) -> list[dict[str, Any]]:
     return workers
 
 
+def _pid_alive(pid: int | None) -> bool:
+    if not pid or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    stat_path = Path(f"/proc/{pid}/stat")
+    if stat_path.exists():
+        try:
+            txt = stat_path.read_text()
+            rparen = txt.rfind(")")
+            if rparen != -1 and txt[rparen + 2 : rparen + 3] == "Z":
+                return False
+        except OSError:
+            pass
+    return True
+
+
+def _load_orchestrator(state_dir: Path) -> dict[str, Any] | None:
+    p = state_dir / "orchestrator.json"
+    if not p.exists():
+        return None
+    try:
+        data = json.loads(p.read_text())
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+    out = dict(data)
+    alive = _pid_alive(out.get("pid"))
+    out["alive"] = alive
+    if not alive and out.get("status") in ("running", "paused", "starting", "backoff"):
+        out["status"] = "stopped" if out.get("control") == "stop" else "dead"
+    return out
+
+
 def _load_policy(state_dir: Path) -> str:
     p = state_dir / "policy.md"
     if p.exists():
@@ -222,6 +263,7 @@ def compute_board(
         "open_leaves": [],
         "open_prs": _fetch_open_prs(repo) if include_gh else [],
         "workers": _load_workers(state_dir),
+        "orchestrator": _load_orchestrator(state_dir),
         "notes": _recent_notes(dag_dir) if dag_dir and dag_dir.exists() else [],
         "policy": _load_policy(state_dir),
     }
@@ -472,6 +514,17 @@ def demo_board(state_dir: Path = DEFAULT_STATE_DIR) -> dict[str, Any]:
                 "last_note": "Testing norm-based subfield reduction against CircularRingLWE",
             },
         ],
+        "orchestrator": _load_orchestrator(state_dir) or {
+            "provider": "claude",
+            "status": "running",
+            "alive": True,
+            "pid": 4242,
+            "iteration": 19,
+            "session_turns": 6,
+            "consecutive_idle": 0,
+            "heartbeat_at": _utc_now(),
+            "last_summary": "Design stacked PR #41 on ExpLUT_v3; Cryptanalysis running subfield attack.",
+        },
         "notes": [
             {
                 "file": "2026-12-10-subfield-attack-deadend.md",
@@ -555,6 +608,18 @@ def render_markdown(board: dict[str, Any]) -> str:
             )
         lines.append("")
 
+    orch = board.get("orchestrator")
+    if isinstance(orch, dict):
+        lines.append("## 7. Dedicated Orchestrator")
+        lines.append(
+            f"- Status: **{orch.get('status', '?')}** (alive={orch.get('alive', False)}, "
+            f"provider=`{orch.get('provider', '?')}`, pid={orch.get('pid', '?')}, "
+            f"iter={orch.get('iteration', 0)}, idle_streak={orch.get('consecutive_idle', 0)})"
+        )
+        if orch.get("last_summary"):
+            lines.append(f"- Last summary: {str(orch['last_summary'])[:240]}")
+        lines.append("")
+
     lines.append(f"_Snapshot: HEAD `{board.get('head', 'unknown')}` at {board.get('generated_at', '')}_")
     return "\n".join(lines) + "\n"
 
@@ -622,6 +687,10 @@ DASHBOARD_HTML = """<!doctype html>
     <h2>Active Workers</h2>
     <div id="workers"></div>
   </section>
+  <section class="card">
+    <h2>Dedicated Orchestrator</h2>
+    <div id="orchestrator"></div>
+  </section>
   <section class="card wide">
     <h2>Recent Notes (dag/Notes/)</h2>
     <div id="notes"></div>
@@ -677,6 +746,14 @@ async function refresh() {
   document.getElementById('workers').innerHTML = b.workers.length ? `<ul>${b.workers.map(w => `
     <li><strong>${esc(w.slot)}</strong> <span class="badge ok">${esc(w.role)}</span> <span class="muted">iter ${esc(w.iteration)} · ${esc(w.status)}</span><br/>
     <span class="muted">${esc(w.last_note || '')}</span></li>`).join('')}</ul>` : '<div class="muted">No active workers.</div>';
+
+  const o = b.orchestrator;
+  document.getElementById('orchestrator').innerHTML = o ? `
+    <div><span class="badge ${o.status==='running'?'ok':o.status==='paused'?'warn':'bad'}">${esc(o.status)}</span>
+    <code>${esc(o.provider || '?')}</code> · PID ${esc(o.pid ?? '-')} · iter ${esc(o.iteration ?? 0)} · idle ${esc(o.consecutive_idle ?? 0)}</div>
+    <div class="meta" style="margin-top:6px">Heartbeat: ${esc(o.heartbeat_at || '-')}</div>
+    ${o.last_summary ? `<p style="margin:8px 0 0">${esc(o.last_summary)}</p>` : ''}
+  ` : '<div class="muted">Orchestrator not started.</div>';
 
   document.getElementById('notes').innerHTML = b.notes.length ? `<ul>${b.notes.map(n => `
     <li><code>${esc(n.file)}</code> — <strong>${esc(n.title)}</strong>: <span class="muted">${esc(n.excerpt)}</span></li>`).join('')}</ul>` : '<div class="muted">No notes yet.</div>';

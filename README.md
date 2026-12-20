@@ -258,11 +258,14 @@ python3 python/dag_verify.py verify --dag <main of the DAG> --new <the added fil
 ```
 
 **Research runs.** A user gives their own Claude Code, Codex or Antigravity agent a research
-objective through the [`sigaba-research`](.claude/skills/sigaba-research/SKILL.md) skill. The agent
-is both the user's UI and the research loop: it keeps design and cryptanalysis moving in parallel
-with native subagents, shares work early as draft pull requests stacked on unmerged branches,
-never waits idle for CI or merges, and checks in on a recurring schedule (`sigaba board` for the
-current `N*`, `H_eff` and open leaves). See [docs/RESEARCH_PROTOCOL.md](docs/RESEARCH_PROTOCOL.md).
+objective through the [`sigaba-research`](.claude/skills/sigaba-research/SKILL.md) skill. The main
+interactive thread stays dedicated to human conversation, progress reports and live steering
+(`sigaba orchestrator steer` / `policy.md`), while a separate external top-level orchestrator
+process (`sigaba orchestrator start`, matching the main thread's CLI) drives continuous design and
+cryptanalysis in parallel under an OS-level revive loop and dual-track liveness monitor—sharing
+work early as draft pull requests stacked on unmerged branches and never waiting idle for CI or
+merges (`sigaba board` for the current `N*`, `H_eff`, open leaves and orchestrator status). See
+[docs/RESEARCH_PROTOCOL.md](docs/RESEARCH_PROTOCOL.md).
 
 **Learning.** The research agents themselves improve through shared role notebooks
 (`notebooks/<role>.md` on the DAG, pinned into every episode). Cryptanalysis benchmarks draw fresh tasks from
