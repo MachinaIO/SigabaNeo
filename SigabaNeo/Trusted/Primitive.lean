@@ -1,4 +1,4 @@
-import SigabaNeo.Trusted.Machine
+import SigabaNeo.Trusted.Oracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 
 /-!
@@ -17,12 +17,18 @@ and output tapes, cslib-frontier's `encList encBits` (each variable framed, then
 * `AlgSig`: the signature of one algorithm: its name, the names of its input and output variables
   and whether it takes randomness. The types of the variables are not fixed: every variable is a
   bit string, and a primitive fixes an encoding only for the variables its propositions read.
-* `Impl sig`: a `Machine` for each algorithm, deterministic where the signature says so.
-  `Impl.run impl a pw xs` runs algorithm `a` on the parameters' encoding `pw` followed by the input
-  variables `xs`, and decodes its output word into `(sig a).outputs.length` variables (a malformed
-  output word decodes to empty variables).
-* `Primitive`: a parameter set with its concrete values and their encoding (given to every
-  algorithm), a set of algorithms, a set of propositions and a cost function.
+* `Impl sig ops`: a `Machine ops` for each algorithm, deterministic where the signature says so
+  (given the replies of the oracles). An implementation that uses oracles has one channel per
+  algorithm of the oracles it uses (`ops`, `Oracle.join`); without oracles `ops = 0`.
+  `Impl.run impl a pw xs` runs algorithm `a` of an implementation without oracles on the
+  parameters' encoding `pw` followed by the input variables `xs`, and decodes its output word into
+  `(sig a).outputs.length` variables (a malformed output word decodes to empty variables).
+* `Primitive`: a problem with every slot it fixes filled in (docs/DSL.md, §8): the
+  encoding given to every algorithm, the algorithms, the requirements, and the oracles that
+  submissions may use. A requirement speaks about an implementation using the oracle `O` (the join
+  of the oracles a submission uses) together with a family of implementations of `O`. A primitive
+  has no cost function: each submission claims the cost of each algorithm
+  (`SigabaNeo.Trusted.Submission`).
 -/
 
 namespace SigabaNeo
@@ -67,11 +73,12 @@ structure AlgSig where
   /-- Whether the algorithm takes a random tape. -/
   randomized : Bool
 
-/-- An implementation: a machine for each algorithm, deterministic unless its signature takes
-randomness. Internal parameters chosen by the implementation live in these machines. -/
-structure Impl {Alg : Type} (sig : Alg → AlgSig) where
+/-- An implementation: a machine for each algorithm, with `ops` oracle channels, deterministic
+unless its signature takes randomness. Internal parameters chosen by the implementation live in
+these machines. -/
+structure Impl {Alg : Type} (sig : Alg → AlgSig) (ops : ℕ := 0) where
   /-- The machine of each algorithm. -/
-  machine : Alg → Machine
+  machine : Alg → Machine ops
   /-- Algorithms that take no randomness are implemented deterministically. -/
   deterministic : ∀ a, (sig a).randomized = false → (machine a).Deterministic
 
@@ -87,16 +94,22 @@ noncomputable def run (impl : Impl sig) (a : Alg) (pw : List Bool) (xs : List (L
 
 end Impl
 
-/-- A cryptographic primitive (Section 3.1): a parameter set with its concrete values, a set of
-algorithms, a set of propositions and a cost function. -/
+/-- A primitive with the slots of a problem filled in: the encoding every algorithm receives first,
+the algorithms, the requirements, and the oracles submissions may use. -/
 structure Primitive where
   /-- The public parameter encoding at each security index. -/
   encodeParams : ℕ → List Bool
   Alg : Type
+  [fintypeAlg : Fintype Alg]
   sig : Alg → AlgSig
   PropIndex : Type
-  /-- Each obligation fixes its own parameters, including any security target. -/
-  prop : PropIndex → (ℕ → Impl sig) → Prop
-  cost : ℕ → Impl sig → ℕ
+  /-- The oracles submissions may use. -/
+  oracles : List Oracle := []
+  /-- Each requirement, for an implementation whose machines have one channel per algorithm of the
+  oracle `O`, and a family of implementations of `O`. Each requirement fixes its own parameters,
+  including any security target. -/
+  prop : PropIndex → (O : Oracle) → (ℕ → Impl sig O.ops) → (ℕ → OracleImpl O.ops) → Prop
+
+attribute [instance] Primitive.fintypeAlg
 
 end SigabaNeo

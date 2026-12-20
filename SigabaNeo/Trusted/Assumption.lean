@@ -47,6 +47,25 @@ def HardGame {ops : ℕ} (gain : ℕ → Machine ops → ℝ) (t : Growth) : Pro
 
 def Hard (P : ℕ → Problem) := HardGame (fun n => (P n).gain)
 
+/-- `HardGame` for machines whose oracle queries are charged: at index `n`, a query `q` costs
+`c n q` (the oracles of a submission, docs/DSL.md, §2.5). -/
+def HardGameWith {ops : ℕ} (c : ℕ → Fin ops × List Bool → ℕ) (gain : ℕ → Machine ops → ℝ)
+    (t : Growth) : Prop :=
+  ∀ ε : ℝ, 0 < ε → ∀ᶠ n in atTop, ∀ A : Machine ops,
+    t.bound (-ε) n * gain n A ≤ A.costWith (c n)
+
+/-- Charging the queries only makes a game harder. -/
+theorem HardGame.withCost {ops : ℕ} {gain : ℕ → Machine ops → ℝ} {t : Growth}
+    (h : HardGame gain t) (c : ℕ → Fin ops × List Bool → ℕ) : HardGameWith c gain t := by
+  intro ε hε
+  filter_upwards [h ε hε] with n hn A
+  exact (hn A).trans (by exact_mod_cast A.cost_le_costWith (c n))
+
+/-- Free queries: `HardGameWith` is `HardGame`. -/
+theorem hardGameWith_zero {ops : ℕ} {gain : ℕ → Machine ops → ℝ} {t : Growth} :
+    HardGameWith (fun _ _ => 0) gain t ↔ HardGame gain t := by
+  simp [HardGameWith, HardGame]
+
 /-- Strictly weaker targets have an eventual lower bound with no coefficient slack.
 This gives finite-size reductions a common threshold for all adversaries. -/
 theorem HardGame.eventually_bound_of_lt {ops : ℕ} {gain : ℕ → Machine ops → ℝ}

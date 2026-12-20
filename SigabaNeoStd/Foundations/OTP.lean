@@ -15,8 +15,8 @@ proofs need, and the two theorems `OTP.shannonCipher_spec` and `OTP.cipher_spec`
 **Proofs.** `OTP.correct_perfectlySecure_of_xor`: any implementation whose `E` and `D` are the
 point masses at `k ⊕ m` and `k ⊕ c` on `L`-bit words is correct and perfectly secure (for a
 uniform key, `k ⊕ m` is uniform for every message, cslib's `BitString.uniformList_map_of_bijective`).
-The machines of the pad are such an implementation (`enc_eq`, `dec_eq`), with cost exactly `N λ L`
-(`cost_impl`); semantic security follows from perfect security
+The machines of the pad are such an implementation (`enc_eq`, `dec_eq`), each algorithm with cost
+exactly `N1 λ L`; semantic security follows from perfect security
 (`Cipher.semanticallySecure_of_perfectlySecure`).
 
 **Parameters.** `params λ L = {secBits := λ, keyLen := L, msgLens := {L}}`.
@@ -41,9 +41,10 @@ registry `R` (`emptyRegistry` is the registry without assumptions).
 **Cost.** With `n = inLen λ L = 4λ + 16L + 13` (the length of `encodeTuple [pw, k, m]` for
 `|k| = |m| = L`): each machine has the clock `clock n = 1956 n² + 710 n + 80` and the description
 length `descLenOTP = 6 · (S + 4) · 3^5 · entryBits 5 (S + 4) 0 = 80117100` with `S = xorProg.size = 1566`
-(each frame reader is a loop, whose compiled control costs states). The cost of
-`Cipher.cost` counts both machines: `N λ L = 2 · (1956 n² + 710 n + 80 + 80117100)`, which is
-exactly the cost of the implementation (`cost_impl`). The quadratic term comes from the frame
+(each frame reader is a loop, whose compiled control costs states). Each algorithm costs
+`N1 λ L = 1956 n² + 710 n + 80 + 80117100`, both together `N λ L = 2 · N1 λ L`; at fixed parameters
+the submissions claim a bounded cost (`⊥`), and the growing family `linearLengthSubmission` claims
+`Θ(κ²)` for each algorithm. The quadratic term comes from the frame
 reader `unfrP`, whose every round sweeps the tapes, and from the crude uniform length bounds
 (`FramedKit.XUBP`); a single-pass reader would make it linear.
 -/
@@ -236,22 +237,27 @@ noncomputable def impl {Alg : Type} (sig : Alg → AlgSig) (secBits L : ℕ) : I
 /-- The description length of the machine. -/
 def descLenOTP : ℕ := 6 * (xorProg.size + 4) * 3 ^ 5 * 3 ^ 0 * Machine.entryBits 5 (xorProg.size + 4) 0
 
-/-- **The explicit cost bound**: `2 · (clock (4λ + 16L + 13) + descLenOTP)`. -/
-def N (secBits L : ℕ) : ℕ := 2 * (clock (inLen secBits L) + descLenOTP)
+/-- **The cost of each algorithm**: `clock (4λ + 16L + 13) + descLenOTP`. -/
+def N1 (secBits L : ℕ) : ℕ := clock (inLen secBits L) + descLenOTP
 
-/-- The one-time pad as a Shannon cipher: no premises, cost at most `N λ L`. -/
+/-- **The explicit cost bound of both algorithms**: `2 · (clock (4λ + 16L + 13) + descLenOTP)`. -/
+def N (secBits L : ℕ) : ℕ := 2 * N1 secBits L
+
+/-- The one-time pad as a Shannon cipher: no oracles, no premises, a bounded cost. -/
 noncomputable def shannonSubmission (R : Registry) (secBits L : ℕ) :
-    Submission (ShannonCipher (fun _ => params secBits L)) R where
+    Submission (ShannonCipher (fun _ => params secBits L) []) R where
+  uses := []
   impl _ := impl ShannonCipher.sig secBits L
   deps _ := []
-  N := ⊥
+  cost _ := ⊥
 
-/-- The one-time pad as a semantically secure cipher: no premises, cost at most `N λ L`. -/
+/-- The one-time pad as a semantically secure cipher: no oracles, no premises, a bounded cost. -/
 noncomputable def cipherSubmission (R : Registry) (secBits L : ℕ) :
-    Submission (Cipher (fun _ => params secBits L)) R where
+    Submission (Cipher (fun _ => params secBits L) []) R where
+  uses := []
   impl _ := impl Cipher.sig secBits L
   deps _ := []
-  N := ⊥
+  cost _ := ⊥
 
 /-! ### The algorithm laws -/
 
@@ -305,7 +311,7 @@ theorem descLenOTP_eq : descLenOTP = 80117100 := by
 theorem N_eq (secBits L : ℕ) :
     N secBits L = 2 * (1956 * (4 * secBits + 16 * L + 13) ^ 2 + 710 * (4 * secBits + 16 * L + 13) +
       80 + 80117100) := by
-  rw [N, descLenOTP_eq, clock, inLen]
+  rw [N, N1, descLenOTP_eq, clock, inLen]
 
 
 /-! ### Correctness and perfect security -/
@@ -314,7 +320,7 @@ theorem N_eq (secBits L : ℕ) :
 the one word `k ⊕ m` and `k ⊕ c`, has the laws of a correct and perfectly secure cipher at
 `params λ L` (for a uniform key, `k ⊕ m` is uniform for every message, cslib's
 `BitString.uniformList_map_of_bijective`). -/
-theorem laws_of_xor (secBits L : ℕ) (E D : DSL.Word → DSL.Word → DSL.AlgCall DSL.Word)
+theorem laws_of_xor (secBits L : ℕ) (E D : DSL.Bits → DSL.Bits → DSL.AlgCall DSL.Bits)
     (henc : ∀ k m : List Bool, k.length = L → m.length = L → (E k m).law = PMF.pure [xorWord k m])
     (hdec : ∀ k c : List Bool, k.length = L → c.length = L → (D k c).law = PMF.pure [xorWord k c]) :
     Cipher.Laws (params secBits L) E D := by
@@ -361,99 +367,80 @@ theorem shannon_outputs (a : ShannonCipher.Alg) : (ShannonCipher.sig a).outputs.
 theorem cipher_outputs (a : Cipher.Alg) : (Cipher.sig a).outputs.length = 1 := by
   cases a <;> rfl
 
-/-- The cost fixed by the algorithm table: each machine once, `N λ L`. -/
-theorem shannon_cost (secBits L n : ℕ) :
-    (ShannonCipher (fun _ => params secBits L)).cost n (impl ShannonCipher.sig secBits L) =
-      N secBits L := by
-  simp only [ShannonCipher, DSL.PrimitiveSpec.toPrimitive, DSL.PrimitiveSpec.cost]
-  rw [show (Finset.univ : Finset ShannonCipher.Alg) = {.E, .D} by decide, Finset.sum_pair (by decide)]
-  simp only [impl, one_mul, one_ne_zero, ite_false, N, otpMachine_cost]
-  ring
-
-/-- The cost fixed by the algorithm table: each machine once, `N λ L`. -/
-theorem cipher_cost {p : ℕ → Cipher.Params} (secBits L n : ℕ) :
-    (Cipher p).cost n (impl Cipher.sig secBits L) = N secBits L := by
-  simp only [Cipher, DSL.PrimitiveSpec.toPrimitive, DSL.PrimitiveSpec.cost]
-  rw [show (Finset.univ : Finset Cipher.Alg) = {.E, .D} by decide, Finset.sum_pair (by decide)]
-  simp only [impl, one_mul, one_ne_zero, ite_false, N, otpMachine_cost]
-  ring
+theorem N1_pos (secBits L : ℕ) : 0 < N1 secBits L := by
+  simp only [N1, clock]
+  omega
 
 /-- **The one-time pad is a Shannon cipher** (Boneh–Shoup, Theorem 2.2): correct, perfectly
-secure, at cost at most `N λ L`, with no premises, for every registry. -/
+secure, at a bounded cost, with no premises, for every registry. -/
 theorem shannonCipher_spec (R : Registry) (secBits L : ℕ) :
-    Spec (ShannonCipher (fun _ => params secBits L)) R (shannonSubmission R secBits L) := by
-  have h := ShannonCipher.props_of_laws (fun _ => params secBits L)
-    (fun _ => impl ShannonCipher.sig secBits L) fun _ => laws_impl shannon_outputs secBits L _ _
-  refine ⟨fun i _ => ?_, ?_⟩
-  · cases i
-    · exact h.1
-    · exact h.2
-  · change CostRate.Matches (fun n => (ShannonCipher (fun _ => params secBits L)).cost n
-      (impl ShannonCipher.sig secBits L)) ⊥
-    rw [show (fun n => (ShannonCipher (fun _ => params secBits L)).cost n
-      (impl ShannonCipher.sig secBits L)) = fun _ => N secBits L from funext fun n =>
-        shannon_cost secBits L n]
-    apply CostRate.constant
-    simp only [N, clock]
-    omega
-
-/-- **The one-time pad is semantically secure** at every `λ` (Example 2.9: its advantage is
-`0`), at cost at most `N λ L`, with no premises, for every registry. -/
-theorem cipher_spec (R : Registry) (secBits L : ℕ) :
-    Spec (Cipher (fun _ => params secBits L)) R (cipherSubmission R secBits L) := by
-  have h := Cipher.props_of_laws (fun _ => params secBits L)
-    (fun _ => impl Cipher.sig secBits L) fun _ => laws_impl cipher_outputs secBits L _ _
-  refine ⟨fun i _ => ?_, ?_⟩
-  · cases i
-    · exact h.1
-    · exact h.2
-  · change CostRate.Matches (fun n => (Cipher (fun _ => params secBits L)).cost n
-      (impl Cipher.sig secBits L)) ⊥
-    rw [show (fun n => (Cipher (fun _ => params secBits L)).cost n
-      (impl Cipher.sig secBits L)) = fun _ => N secBits L from funext fun n =>
-        cipher_cost secBits L n]
-    apply CostRate.constant
-    simp only [N, clock]
-    omega
-
-/-- A growing family with an n-bit key and message at index n. -/
-noncomputable def linearLengthSubmission (R : Registry) :
-    Submission (Cipher (fun n => params n n)) R where
-  impl n := impl Cipher.sig n n
-  deps _ := []
-  N := Growth.polynomial 2 (by decide)
-
-theorem linearLength_spec (R : Registry) :
-    Spec (Cipher (fun n => params n n)) R (linearLengthSubmission R) := by
-  have h := Cipher.props_of_laws (fun n => params n n) (fun n => impl Cipher.sig n n)
-    fun n => laws_impl cipher_outputs n n _ _
-  constructor
-  · intro i _
+    Spec (ShannonCipher (fun _ => params secBits L) []) R (shannonSubmission R secBits L) := by
+  refine ⟨fun i _ I _ => ?_, fun a => ?_⟩
+  · have h := ShannonCipher.props_of_laws (fun _ => params secBits L) []
+      (fun _ => impl ShannonCipher.sig secBits L) I
+      fun _ => laws_impl shannon_outputs secBits L _ _
     cases i
     · exact h.1
     · exact h.2
-  · change TightCost (fun n => (Cipher (fun n => params n n)).cost n (impl Cipher.sig n n))
-      (.polynomial 2 (by decide))
-    simp only [cipher_cost]
+  · have hc : (shannonSubmission R secBits L).algCost a = fun _ => N1 secBits L := funext fun κ => by
+      exact (Machine.costWith_of_ops_eq_zero _ rfl _).trans (otpMachine_cost secBits L)
+    rw [hc]
+    exact CostRate.constant _ (N1_pos secBits L)
+
+/-- **The one-time pad is semantically secure** at every `λ` (Example 2.9: its advantage is
+`0`), at a bounded cost, with no premises, for every registry. -/
+theorem cipher_spec (R : Registry) (secBits L : ℕ) :
+    Spec (Cipher (fun _ => params secBits L) []) R (cipherSubmission R secBits L) := by
+  refine ⟨fun i _ I _ => ?_, fun a => ?_⟩
+  · have h := Cipher.props_of_laws (fun _ => params secBits L) []
+      (fun _ => impl Cipher.sig secBits L) I fun _ => laws_impl cipher_outputs secBits L _ _
+    cases i
+    · exact h.1
+    · exact h.2
+  · have hc : (cipherSubmission R secBits L).algCost a = fun _ => N1 secBits L := funext fun κ => by
+      exact (Machine.costWith_of_ops_eq_zero _ rfl _).trans (otpMachine_cost secBits L)
+    rw [hc]
+    exact CostRate.constant _ (N1_pos secBits L)
+
+/-- A growing family with a `κ`-bit key and message at index `κ`; each algorithm costs `Θ(κ²)`. -/
+noncomputable def linearLengthSubmission (R : Registry) :
+    Submission (Cipher (fun κ => params κ κ) []) R where
+  uses := []
+  impl κ := impl Cipher.sig κ κ
+  deps _ := []
+  cost _ := (Growth.polynomial 2 (by decide) : Growth)
+
+theorem linearLength_spec (R : Registry) :
+    Spec (Cipher (fun κ => params κ κ) []) R (linearLengthSubmission R) := by
+  refine ⟨fun i _ I _ => ?_, fun a => ?_⟩
+  · have h := Cipher.props_of_laws (fun κ => params κ κ) [] (fun κ => impl Cipher.sig κ κ) I
+      fun κ => laws_impl cipher_outputs κ κ _ _
+    cases i
+    · exact h.1
+    · exact h.2
+  · have hc : (linearLengthSubmission R).algCost a = fun κ => N1 κ κ := funext fun κ => by
+      exact (Machine.costWith_of_ops_eq_zero _ rfl _).trans (otpMachine_cost κ κ)
+    rw [hc]
+    show TightCost (fun κ => N1 κ κ) (.polynomial 2 (by decide))
     apply TightCost.of_polynomial (a := 2) (by decide) (C := 1)
     swap
     · apply Filter.Eventually.of_forall
       intro n
       norm_num only [Rat.cast_ofNat, Real.rpow_two, one_mul]
-      exact_mod_cast (show n ^ 2 ≤ N n n by
+      exact_mod_cast (show n ^ 2 ≤ N1 n n by
         have h : n ≤ inLen n n := by unfold inLen; omega
         have hs := Nat.pow_le_pow_left h 2
-        unfold N clock
+        unfold N1 clock
         omega)
-    apply CostLe.of_polynomial 2 (by decide) (2 * (1956 * 33^2 + 710 * 33 + 80 + descLenOTP))
+    apply CostLe.of_polynomial 2 (by decide) (1956 * 33^2 + 710 * 33 + 80 + descLenOTP)
     filter_upwards [Filter.eventually_ge_atTop (1 : ℕ)] with n hn
     norm_num only [Rat.cast_ofNat, Real.rpow_two]
-    exact_mod_cast (show N n n ≤ 2 * (1956 * 33^2 + 710 * 33 + 80 + descLenOTP) * n^2 by
+    exact_mod_cast (show N1 n n ≤ (1956 * 33^2 + 710 * 33 + 80 + descLenOTP) * n^2 by
       have hi : inLen n n ≤ 33 * n := by unfold inLen; omega
       have hsq := Nat.pow_le_pow_left hi 2
       have hn2 : n ≤ n^2 := by nlinarith
       have hc : descLenOTP ≤ descLenOTP * n^2 := Nat.le_mul_of_pos_right _ (by positivity)
-      unfold N clock
+      unfold N1 clock
       nlinarith)
 
 end OTP

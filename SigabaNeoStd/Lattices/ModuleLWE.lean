@@ -91,7 +91,7 @@ def encodeSecret {d n q : ℕ} (s : Fin d → Fin n → ZMod q) : List Bool :=
 open SigabaNeo.DSL in
 /-- **Decision Module-LWE**: tell `(A, A·s + e)` from a uniform pair `(A, u)`. The pair is sent
 encoded by cslib-frontier's `ModuleLWE.encodeSample`. -/
-sigaba assumption Game (p : Params) : indistinguishable :=
+sigaba assumption Game (p : Params) (real : Bool) : decision :=
   s ← secretLaw p
   A ← $ Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q)
   e ← errorLaw p
@@ -101,13 +101,13 @@ sigaba assumption Game (p : Params) : indistinguishable :=
 
 open SigabaNeo.DSL in
 /-- **Search Module-LWE**: recover the secret `s` (as `encodeSecret s`) from `(A, A·s + e)`. -/
-sigaba assumption SearchGame (p : Params) : wins :=
+sigaba assumption SearchGame (p : Params) : search :=
   s ← secretLaw p
   A ← $ Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q)
   e ← errorLaw p
   send (Cslib.Crypto.ModuleLWE.encodeSample (A, Cslib.Crypto.ModuleLWE.sample A s e))
   w ← receive
-  wins if w = encodeSecret s
+  return w = encodeSecret s
 
 /-- The encoded real pairs: the instances of the real world of `Game`. -/
 noncomputable def realLaw (p : Params) : PMF (List Bool) := (Game p).law true
@@ -206,13 +206,12 @@ theorem searchLaw_eq (p : Params) : searchLaw p = do
       {encodeSecret secret}) := by
   simp only [searchLaw, DSL.AssumptionGame.searchLaw, SearchGame, DSL.Prog.searchLaw,
     DSL.Prog.advance_drawable, DSL.Prog.advance_give, PMF.map_bind, DSL.uniform, PMF.pure_map,
-    DSL.Prog.recv, DSL.Prog.encode_word, DSL.Prog.advance_receive,
+    DSL.Prog.recv, DSL.HasBits.bits_bits, DSL.Prog.advance_receive,
     DSL.Prog.instanceWord_singleton]
   refine congrArg _ (funext fun s => congrArg _ (funext fun A => congrArg _ (funext fun e => ?_)))
   refine congrArg PMF.pure (Prod.ext rfl ?_)
   ext w
-  have hw : (DSL.decode w : Option (List Bool)) = some w := DSL.Encoding.decode_eq_some.mpr rfl
-  simp [hw, DSL.Prog.recvK, DSL.Prog.winsIf, DSL.Prog.SurelyWins]
+  simp [DSL.Prog.recvK, DSL.Prog.ret, DSL.Prog.SurelyTrue]
 
 /-! ### Asymptotic form -/
 

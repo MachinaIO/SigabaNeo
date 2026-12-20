@@ -32,12 +32,6 @@ open SigabaNeo
 
 namespace PE
 
-/-- The algorithms of predicate encryption (the definition's). -/
-abbrev Alg := PredicateEncryption.Alg
-
-/-- The signatures of the algorithms (the definition's). -/
-abbrev sig : Alg → AlgSig := PredicateEncryption.sig
-
 /-- The requirements of predicate encryption (the definition's). -/
 abbrev PropIndex := PredicateEncryption.Req
 

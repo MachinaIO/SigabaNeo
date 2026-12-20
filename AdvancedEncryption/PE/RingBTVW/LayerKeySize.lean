@@ -21,7 +21,7 @@ theorem key_states (S : ℕ) (hS : 0 < S) :
 
 /-- KeyGen's n invocations plus its single compiled transition table. -/
 theorem key_charged_upper (S : ℕ) (hS : 0 < S) :
-    LeadingDegree (fun n => n*(publicKeyMachine S hS n).time + (publicKeyMachine S hS n).descLen) 49 := by
+    LeadingDegree (fun n => n*(publicKeyMachine S hS n).time + (publicKeyMachine S hS n).descLen) 42 := by
   let M := publicKeyMachine S hS
   have states := key_states S hS
   have entry : PolyCost (fun n => Machine.entryBits 257 (M n).states 0) 1 := by

@@ -23,23 +23,29 @@ def rank (i : Fin 120) := ranks.getD i.val 0
 abbrev interpreter := rloopC nandC
 theorem copies_fit : validB 8 rank interpreter = true := by decide +kernel
 
-def rate : Code → ℕ
-  | .gate .. => 33
+/-- The leading degree of the interpreter's clock when one gate call has degree `g`. -/
+def rateWith (g : ℕ) : Code → ℕ
+  | .gate .. => g
   | .mvV .. => 25
   | .mv _ _ c | .drop _ c => 17+rank c
-  | .rep i p => rank i + max 17 (rate p)
-  | .seq p q | .ifb _ p q => max (rate p) (rate q)
+  | .rep i p => rank i + max 17 (rateWith g p)
+  | .seq p q | .ifb _ p q => max (rateWith g p) (rateWith g q)
   | _ => 17
 
+abbrev rate := rateWith 33
+
 theorem interpreter_rate : rate interpreter = 48 := by decide +kernel
+
+/-- With a public NAND of degree 26 (KeyGen), the interpreter has degree 41. -/
+theorem interpreter_rate_public : rateWith 26 interpreter = 41 := by decide +kernel
 
 theorem constRate (v : ℕ) : LeadingDegree (fun _ => v) 0 :=
   LeadingDegree.of_polyCost (PolyCost.const v)
 
-theorem time_rate {M V G : ℕ → ℕ} {B : ℕ → Fin 120 → ℕ}
-    (peak : LeadingDegree M 17) (operand : LeadingDegree V 8) (gate : LeadingDegree G 33)
+theorem time_rateWith {M V G : ℕ → ℕ} {B : ℕ → Fin 120 → ℕ} {g : ℕ}
+    (peak : LeadingDegree M 17) (operand : LeadingDegree V 8) (gate : LeadingDegree G g)
     (word : ∀ i, LeadingDegree (fun n => B n i) (rank i)) (c : Code) :
-    LeadingDegree (fun n => physicalTime (M n) (V n) (G n) (B n) c) (rate c) := by
+    LeadingDegree (fun n => physicalTime (M n) (V n) (G n) (B n) c) (rateWith g c) := by
   have scan := ((constRate 2).mul peak).add (constRate 3)
   induction c with
   | gate => exact gate
@@ -48,9 +54,15 @@ theorem time_rate {M V G : ℕ → ℕ} {B : ℕ → Fin 120 → ℕ}
   | drop t c => exact scan.mul (by simpa using (constRate 3).add ((constRate 3).mul (word c)))
   | tl | cp | clr | nop => exact scan
   | seq p q a b => exact a.add b
-  | ifb i p q a b => simpa [rate,physicalTime] using (a.max b).add (constRate 1)
+  | ifb i p q a b => simpa [rateWith,physicalTime] using (a.max b).add (constRate 1)
   | rep i p ih =>
-    simpa [rate,physicalTime,Nat.max_zero] using ((word i).mul ((scan.add ih).add (constRate 1))).add (constRate 2)
+    simpa [rateWith,physicalTime,Nat.max_zero] using ((word i).mul ((scan.add ih).add (constRate 1))).add (constRate 2)
+
+theorem time_rate {M V G : ℕ → ℕ} {B : ℕ → Fin 120 → ℕ}
+    (peak : LeadingDegree M 17) (operand : LeadingDegree V 8) (gate : LeadingDegree G 33)
+    (word : ∀ i, LeadingDegree (fun n => B n i) (rank i)) (c : Code) :
+    LeadingDegree (fun n => physicalTime (M n) (V n) (G n) (B n) c) (rate c) :=
+  time_rateWith peak operand gate word c
 
 theorem valid_of_rank (c : Code) (h : validB 8 rank c = true) (f : ℕ → ℕ) (hf : Monotone f)
     (V : ℕ) (hV : V ≤ f 8) : validB V (fun j => f (rank j)) c = true := by

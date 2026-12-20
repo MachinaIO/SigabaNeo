@@ -125,6 +125,13 @@ private def staticWords (S n N K count : ℕ) : St :=
 def registerWords (S n N K count : ℕ) (dataWord stream : List Bool) : St :=
   Function.update (Function.update (staticWords S n N K count) GST dataWord) GS stream
 
+/-- Every register except the data store and the stream holds its wire template. -/
+theorem registerWords_static {S n N K count : ℕ} {dataWord stream : List Bool} {j : Fin 120}
+    (data : j ≠ GST) (word : j ≠ GS) : ∃ one zero : List Bool,
+    registerWords S n N K count dataWord stream j =
+      wireTemplates S n N K count (publicRowBits N K) (bundleBits N K) one zero j :=
+  ⟨_,_,by simp only [registerWords, staticWords, Function.update_of_ne data, Function.update_of_ne word]; rfl⟩
+
 theorem registerWords_update (S n N K count : ℕ) (dataWord stream : List Bool) :
     Function.update (Function.update (registerWords S n N K count [] []) GST dataWord) GS stream =
       registerWords S n N K count dataWord stream := by

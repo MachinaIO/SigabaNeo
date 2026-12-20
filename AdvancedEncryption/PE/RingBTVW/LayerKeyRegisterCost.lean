@@ -93,7 +93,7 @@ theorem interpreter_bounds (S : ℕ) (l : ℕ → Fin 256 → ℕ) (B : ℕ → 
     (fits : ∀ n, l n ≤ encB (gateCap S n) (V S n) (B n))
     (words : ∀ i, LeadingDegree (fun n => B n i) (rank i))
     (peak : PolyCost (fun n => supB (encB (gateCap S n) (V S n) (B n))) 17) :
-    LeadingDegree (fun n => (compileA publicGateCert interpreter).toX.timeBoundT (l n)) 48 ∧
+    LeadingDegree (fun n => (compileA publicGateCert interpreter).toX.timeBoundT (l n)) 41 ∧
     PolyCost (fun n => supB ((compileA publicGateCert interpreter).toX.lenBoundT (l n))) 17 := by
   let cap n := encB (gateCap S n) (V S n) (B n)
   let M n := supB (cap n)
@@ -110,10 +110,10 @@ theorem interpreter_bounds (S : ℕ) (l : ℕ → Fin 256 → ℕ) (B : ℕ → 
   have actual n := bounded n (l n) (fits n)
   have scan := ((PolyCost.const 2).mul peak).add (PolyCost.const 3)
   have copy := scan.mul ((PolyCost.const 7).add ((PolyCost.const 6).mul (width_poly S)))
-  have gates : LeadingDegree (fun n => overhead (M n) (V S n) (T n)) 33 :=
+  have gates : LeadingDegree (fun n => overhead (M n) (V S n) (T n)) 26 :=
     (LeadingDegree.of_polyCost (copy.add (copy.add (ht.add (scan.mul (PolyCost.const 4)))))).weaken (by decide)
-  have rateBound := time_rate (LeadingDegree.of_polyCost peak) (LeadingDegree.of_polyCost (width_poly S)) gates words interpreter
-  rw [interpreter_rate] at rateBound
+  have rateBound := time_rateWith (LeadingDegree.of_polyCost peak) (LeadingDegree.of_polyCost (width_poly S)) gates words interpreter
+  rw [interpreter_rate_public] at rateBound
   constructor
   · apply rateBound.mono; intro n
     apply (actual n).1.trans
@@ -138,7 +138,7 @@ theorem clock_of_initial (S : ℕ) (l : ℕ → Fin 256 → ℕ)
     (gate : ∀ n j, l n (tS j) ≤ gateCap S n j)
     (width : ∀ n, l n tTV ≤ V S n)
     (scratch : ∀ n, l n tX0 = 0 ∧ l n tX1 = 0 ∧ l n tX2 = 0) :
-    LeadingDegree (fun n => (compileA publicGateCert interpreter).toX.timeBoundT (l n)) 48 ∧
+    LeadingDegree (fun n => (compileA publicGateCert interpreter).toX.timeBoundT (l n)) 41 ∧
     PolyCost (fun n => supB ((compileA publicGateCert interpreter).toX.lenBoundT (l n))) 17 := by
   let cap n d := max (if 8 ≤ d then V S n else 0)
     (Finset.univ.sup fun j : Fin 120 => if rank j ≤ d then l n (tWd j) else 0)

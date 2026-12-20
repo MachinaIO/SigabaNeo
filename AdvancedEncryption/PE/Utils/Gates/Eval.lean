@@ -59,7 +59,7 @@ theorem eval_eq {L : ℕ} (h : impl.machine .eval = evalMachine L) (C : List Boo
       && !evalGates (U.encAttr x, parse C)] := by
   unfold eval Impl.run
   rw [h, evalMachine_run, PMF.pure_map, PMF.pure_map]
-  have : (sig PredicateEncryption.Alg.eval).outputs.length = (evalFun L [paramsWord U p, C, U.encAttr x]).length :=
+  have : (sig PE.Alg.eval).outputs.length = (evalFun L [paramsWord U p, C, U.encAttr x]).length :=
     rfl
   rw [this, decodeTuple_encodeTuple]
   rfl

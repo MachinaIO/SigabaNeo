@@ -102,7 +102,7 @@ private noncomputable abbrev eval (S n : ℕ) := evaluateRows S n (N S n) (K S n
   (digit_capacity (m S n)) (columns (m S n))
 
 private theorem eval_bounds (S : ℕ) (l : ℕ → Fin 256 → ℕ) (input : PolyCost (fun n => supB (l n)) 17) :
-    LeadingDegree (fun n => (eval S n).timeBoundT (l n)) 48 ∧
+    LeadingDegree (fun n => (eval S n).timeBoundT (l n)) 41 ∧
       PolyCost (fun n => supB ((eval S n).lenBoundT (l n))) 17 := by
   let load n := XProg.frame loaderFrame (KeyLoaderCost.loader S n)
   let a n := (load n).lenBoundT (l n)
@@ -153,7 +153,7 @@ noncomputable abbrev matrix (S n : ℕ) := matrixProgram S n (N S n) (K S n) (di
 /-- Complete KeyGen matrix evaluation: load the public rows, execute the NAND
 register program, then project the matrix row on the framed arithmetic bank. -/
 theorem matrix_bounds (S : ℕ) (l : ℕ → Fin 256 → ℕ) (input : PolyCost (fun n => supB (l n)) 17) :
-    LeadingDegree (fun n => (matrix S n).timeBoundT (l n)) 48 ∧
+    LeadingDegree (fun n => (matrix S n).timeBoundT (l n)) 41 ∧
       PolyCost (fun n => supB ((matrix S n).lenBoundT (l n))) 17 := by
   let e := projectionPorts
   let after n := (eval S n).lenBoundT (l n)

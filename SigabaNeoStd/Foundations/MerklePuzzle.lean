@@ -1,9 +1,8 @@
-import SigabaNeoDSL
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
-import SigabaNeo.Trusted.Oracle
 import SigabaNeo.Trusted.Primitive
+import SigabaNeo.Trusted.Assumption
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.BitString
@@ -19,11 +18,51 @@ tags. Bob announces the matching Alice index for his first matching tag, if ther
 On successful agreement the eavesdropper must recover the common input from the transcript.
 An abort or a false tag match gives no solution. The model samples fixed-width random
 tags independently for every domain element and shares the table with the eavesdropper.
+
+This file is the ideal analysis: an eavesdropper of cost `T` querying a uniformly random table
+recovers the key with probability at most `2 (T + 1) / (n² + 1)` (`gain_bound`), so
+`cost ≳ n² · Pr` (`model_hard`).
+
+The submission to `QuadraticKeyAgreement` (`SigabaNeoStd.Foundations.KeyAgreement`) built on it is
+in `MerklePuzzle/`: `Submission` (the three oracle machines and the `Spec` of the submission),
+`Interface` (the bridge from the properties of `RandomOracle` to a lazily sampled oracle),
+`Correctness` and `Lazy` (the probability analyses with aborts), `CorrectGlue` and `SecureGlue`
+(from the machines' laws to the two requirements), and the machines `AliceOne`, `BobOne`,
+`AliceTwo`.
 -/
 
 namespace SigabaNeo.MerklePuzzle
 
 open Cslib
+
+/-! ### The ideal model -/
+
+/-- A challenger that samples and queries `ops` oracles. -/
+abbrev OracleProgram (ops : ℕ) (α : Type) :=
+  ProbOracleComp (fun _ : Fin ops × List Bool => List Bool) α
+
+/-- An idealized oracle: a sampled state answering the queries. -/
+structure OracleModel (ops : ℕ) where
+  State : Type
+  initial : PMF State
+  handle : Fin ops × List Bool → StateT State PMF (List Bool)
+
+/-- A search game whose challenger queries the oracles. -/
+inductive OracleGame (ops : ℕ) where
+  | search (instances : OracleProgram ops (List Bool × Set (List Bool)))
+
+open Classical in
+/-- The success probability of `A` in the game, the oracles answering both the challenger and `A`
+from one sampled state. -/
+noncomputable def OracleGame.gain {ops} (g : OracleGame ops) (O : OracleModel ops)
+    (A : Machine ops) : ℝ :=
+  match g with
+  | .search p =>
+    ((do
+      let s ← O.initial
+      let ((input, solutions), s') ← ProbOracleComp.runWith O.handle p s
+      let (out, _) ← A.runWith O.handle input s'
+      pure (decide (out ∈ solutions)) : PMF Bool) true).toReal
 
 abbrev Points (n : ℕ) := Fin n → Fin (n^2 + 1)
 
@@ -76,8 +115,10 @@ private noncomputable def answer {n : ℕ} (f : Table n) (q : Fin 1 × List Bool
   List.ofFn (f (decode n q.2))
 
 /-- The random-oracle model: a uniform table `Point n → Tag n`, queried on encoded points. -/
-noncomputable abbrev model (n : ℕ) : OracleModel 1 :=
-  DSL.randomOracle (Point n) (Tag n) (decode n) List.ofFn
+noncomputable abbrev model (n : ℕ) : OracleModel 1 where
+  State := Table n
+  initial := Probability.PMF.uniformOfFintype _
+  handle q f := (PMF.pure (List.ofFn (f (decode n q.2)))).map (·, f)
 
 noncomputable def game (n : ℕ) : OracleGame 1 := .search (challenge n)
 
@@ -445,15 +486,5 @@ theorem model_hard : HardGame (fun n => (game n).gain (model n)) (.polynomial 2 
   rw [hscale, div_mul_eq_mul_div, div_le_iff₀ (Real.rpow_pos_of_pos hp _), mul_comm]
   exact finite.trans (by simpa only [mul_comm] using
     mul_le_mul_of_nonneg_right hfactor (Nat.cast_nonneg A.cost))
-
-/-- Each proposed concrete implementation `M` of the random oracle receives an attackable
-assumption for this exact game: the eavesdropper must recover the agreed point from the transcript
-of the honest protocol, with cost growing as `n ^ 2` per unit of success. -/
-sigaba model claim claim (M : ℕ → Fin 1 → Machine) with 1 oracles
-  model at size n := model n
-  game at size n : wins := challenge n
-  implementation at size n := M n
-  strength growth(n ^ 2)
-  proof model_hard
 
 end SigabaNeo.MerklePuzzle

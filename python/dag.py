@@ -882,6 +882,7 @@ def submission_states(st: EnvStatus, h_eff: dict[tuple[str, str], dict]) -> list
             "primitive_id": c.get("primitive_id"),
             "submission": c.get("submission"),
             "N": n_val,
+            "cost": c.get("cost"),
             "premises": c.get("premises") or [],
             "status": p_st,
             "valid_now": not broken_by,

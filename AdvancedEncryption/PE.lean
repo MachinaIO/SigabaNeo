@@ -16,15 +16,16 @@ relation `req r x`: "`r` is authorized for `x`"), and the description given to t
 universes are fixed outside the primitive: `PredicateEncryption U p target` is the primitive for
 the universes `U n` and the parameters `p n`.
 
-**Predicates are the implementation's.** How a predicate is represented (a circuit, a branching
-program, …) is not fixed: a predicate `C` is any word, and the implementation gives it its meaning
-by the deterministic algorithm `eval(C, x)`, whose output `true` means "`C` is authorized for `x`"
-(`Authorized`; the paper's `C(x) = 0`). Correctness and attribute hiding hold for all of the
-implementation's predicates, which must contain the required ones (`expressiveness`).
+**Predicates.** How a predicate is represented (a circuit, a branching program, …) is not fixed:
+the predicates form the class slot `Pred ⊆ Attr → Bool` (docs/DSL.md, §3.3), whose descriptions
+are the inputs of `keyGen` and `dec`, and `C x = true` means "`C` is authorized for `x`" (the
+paper's `C(x) = 0`). A problem may leave the slot as a hole, so that each submission chooses its
+own descriptions. Correctness and attribute hiding hold for all the predicates of the class, which
+must contain the required ones (`expressiveness`).
 
 **Parameters.** `λ` (`secBits`), the correctness failure target `κ` (`corrBits`), and the numbers
-of runs the cost assumes: `q` encryptions and decryptions (`runs`) and `q_k` key generations
-(`keyRuns`). Every algorithm receives `(1^λ, 1^κ, desc)` first.
+of runs `q` (`runs`) and `q_k` (`keyRuns`) of the experiments' accounting (`PE.Experiment`). Every
+algorithm receives `(1^λ, 1^κ, desc)` first.
 
 **Requirements.**
 
@@ -39,13 +40,12 @@ of runs the cost assumes: `q` encryptions and decryptions (`runs`) and `q_k` key
 3. `expressiveness`: every required predicate `r` is some `C`: `C` is authorized for exactly the
    `x` with `req r x`.
 
-Correctness and attribute hiding together make `eval` the meaning the scheme actually has: a key
-for `C` decrypts the attributes `C` is authorized for (correctness), and no others, since a key
-that decrypted an unauthorized attribute would be an admissible key query that recovers `μ`.
+**Cost.** Each submission claims the cost growth of each of the four algorithms (docs/DSL.md, §9).
 
-**Cost.** The table's run counts: one `setup`, `q_k` runs of `keyGen` and `q` runs each of `enc`
-and `dec`, each at its worst case, plus the description length of each machine run at least once.
-`eval` only gives predicates their meaning and is not counted.
+**Implementations.** The proofs of the implementations work with five machines (`PE.Alg`): the
+four algorithms and `eval`, a deterministic machine giving the implementation's predicate words
+their meaning (`PE.Experiment`). `PE.Agreement` turns such an implementation into a submission:
+the four machines, and the class of predicate words that `eval` authorizes.
 -/
 
 namespace AdvancedEncryption
@@ -72,8 +72,8 @@ structure Universe where
   /-- The description given to the algorithms. -/
   desc : List Bool
 
-instance (U : Universe) : Encoding U.Attr := ⟨U.encAttr⟩
-instance (U : Universe) : Encoding U.Msg := ⟨U.encMsg⟩
+instance (U : Universe) : HasBits U.Attr := ⟨U.encAttr⟩
+instance (U : Universe) : HasBits U.Msg := ⟨U.encMsg⟩
 
 /-- The parameters of predicate encryption. -/
 structure Params where
@@ -81,13 +81,31 @@ structure Params where
   secBits : ℕ
   /-- `κ`: decryption fails with probability at most `2^{-κ}`. -/
   corrBits : ℕ
-  /-- `q`: the number of runs of `enc` and of `dec` the cost assumes. -/
+  /-- `q`: the number of runs of `enc` and of `dec` in the experiments' accounting. -/
   runs : ℕ
-  /-- `q_k`: the number of runs of `keyGen` the cost assumes. -/
+  /-- `q_k`: the number of runs of `keyGen` in the experiments' accounting. -/
   keyRuns : ℕ
 
-/-- `1^k`. -/
-def unary (k : ℕ) : List Bool := List.replicate k true
+/-- The machines of an implementation in the experiments: the four algorithms of the primitive,
+and `eval`, which gives the implementation's predicate words their meaning. -/
+inductive Alg where
+  | setup
+  | enc
+  | keyGen
+  | dec
+  | eval
+  deriving DecidableEq
+
+instance : Fintype Alg :=
+  ⟨⟨Multiset.ofList [.setup, .enc, .keyGen, .dec, .eval], by decide⟩, by intro a; cases a <;> decide⟩
+
+/-- The signatures of the five machines. -/
+def sig : Alg → AlgSig
+  | .setup => { name := "setup", inputs := [], outputs := ["mpk", "msk"], randomized := true }
+  | .enc => { name := "enc", inputs := ["mpk", "x", "μ"], outputs := ["ct"], randomized := true }
+  | .keyGen => { name := "keyGen", inputs := ["msk", "C"], outputs := ["sk"], randomized := true }
+  | .dec => { name := "dec", inputs := ["sk", "C", "ct"], outputs := ["μ"], randomized := false }
+  | .eval => { name := "eval", inputs := ["C", "x"], outputs := ["b"], randomized := false }
 
 end PE
 
@@ -95,34 +113,35 @@ open PE in
 /-- Predicate encryption for the universes `U`, at the parameters `p`, with attribute hiding at
 `target`. -/
 sigaba primitive PredicateEncryption (U : ℕ → Universe) (p : ℕ → Params) (target : Growth) where
-  given (unary p.secBits, unary p.corrBits, U.desc)
+  types
+    Pred ⊆ (U κ).Attr → Bool
+
+  given (SigabaNeo.DSL.unary (p κ).secBits, SigabaNeo.DSL.unary (p κ).corrBits, (U κ).desc)
 
   algorithms
-    setup  ()                                  → (mpk, msk : Word)  random  × 1
-    enc    (mpk : Word, x : U.Attr, μ : U.Msg) → (ct : Word)        random  × p.runs
-    keyGen (msk : Word, C : Word)              → (sk : Word)        random  × p.keyRuns
-    dec    (sk : Word, C : Word, ct : Word)    → (μ : U.Msg)                × p.runs
-    eval   (C : Word, x : U.Attr)              → (b : Bool)                 × 0
+    setup  ()                                          → (mpk : Bits, msk : Bits)  randomized
+    enc    (mpk : Bits, x : (U κ).Attr, μ : (U κ).Msg) → (ct : Bits)              randomized
+    keyGen (msk : Bits, C : Pred)                      → (sk : Bits)              randomized
+    dec    (sk : Bits, C : Pred, ct : Bits)            → (μ : (U κ).Msg)
 
-  def Authorized (C : Word) (x : U.Attr) := eval C x returns true
-
-  requirement correctness : Pr[wins] ≤ 2 ^ (-(p.corrBits : ℤ)) :=
-    (x, C, μ) ← receive
-    require Authorized C x
+  game DecryptionError :=
+    ((x : (U κ).Attr), (C : Pred), (μ : (U κ).Msg)) ← receive
+    require C x
     (mpk, msk) ← setup
     sk ← keyGen msk C
     ct ← enc mpk x μ
     μ' ← dec sk C ct
-    wins if μ' ≠ μ
+    return μ' ≠ μ
 
-  requirement attributeHiding : indistinguishable at target :=
-    simulator Sim (mpk : Word) → (ct : Word)
-    x ← receive
+  game AttributeHiding (Sim : (mpk : Bits) → (ct : Bits)) (isReal : Bool) :=
+    (x : (U κ).Attr) ← receive
     (mpk, msk) ← setup
     send mpk
-    oracle KeyGen (C : Word) := require ¬ Authorized C x; keyGen msk C
-    oracle Challenge (μ : U.Msg) once := if real then enc mpk x μ else Sim mpk
+    oracle KeyGenO (C : Pred) := require ¬ C x; keyGen msk C
+    oracle Challenge (μ : (U κ).Msg) once := if isReal then enc mpk x μ else Sim mpk
 
-  requirement expressiveness := ∀ r, ∃ C, ∀ x, Authorized C x ↔ U.req r x
+  requirement correctness := Pr[DecryptionError] ≤ 2 ^ (-((p κ).corrBits : ℤ))
+  requirement attributeHiding := ∃ Sim, DecisionHard (AttributeHiding Sim) at target
+  requirement expressiveness := ∀ r, ∃ C : Pred, ∀ x, C x ↔ (U κ).req r x
 
 end AdvancedEncryption

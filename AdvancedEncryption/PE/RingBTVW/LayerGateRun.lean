@@ -38,7 +38,7 @@ private theorem install_wf (fixed : Store 256) : ∀ is, (install fixed is).WF
   | [] => trivial
   | _::is => ⟨emit_wf ..,install_wf fixed is⟩
 
-private theorem install_law (fixed : Store 256) (hf : fixed tX2 = []) :
+theorem install_law (fixed : Store 256) (hf : fixed tX2 = []) :
     ∀ is (s : Store 256), s tX2 = [] →
       (install fixed is).law s = PMF.pure (fun i => if i ∈ is then fixed i else s i)
   | [],s,_ => by rw [install,law_prim]; simp [Prim.apply]

@@ -780,22 +780,6 @@ theorem hashMachine_cost (puf : Bool) (p : UHF.BoundParams) (L : ℕ) :
   rw [← Machine.cost, hashMachine, FramedKit.cost_machineC]
   rfl
 
-/-- The cost fixed by the algorithm table of `EpsUHF` (`H` once) is `N false`. -/
-theorem cost_uhf (K ℓ n : ℕ) :
-    (EpsUHF (fun _ => uhfParams K ℓ)).cost n (uhfImpl K ℓ) =
-      N false (uhfParams K ℓ) (ℓ * (K - 1)) := by
-  simp only [EpsUHF, DSL.PrimitiveSpec.toPrimitive, DSL.PrimitiveSpec.cost]
-  rw [show (Finset.univ : Finset EpsUHF.Alg) = {.H} by decide, Finset.sum_singleton]
-  simp only [uhfImpl, impl, one_mul, one_ne_zero, ite_false, hashMachine_cost]
-
-/-- The cost fixed by the algorithm table of `EpsPUF` (`H` once) is `N true`. -/
-theorem cost_puf (K ℓ n : ℕ) :
-    (EpsPUF (fun _ => pufParams K ℓ)).cost n (pufImpl K ℓ) =
-      N true (pufParams K ℓ) (ℓ * (K - 1)) := by
-  simp only [EpsPUF, DSL.PrimitiveSpec.toPrimitive, DSL.PrimitiveSpec.cost]
-  rw [show (Finset.univ : Finset EpsPUF.Alg) = {.H} by decide, Finset.sum_singleton]
-  simp only [pufImpl, impl, one_mul, one_ne_zero, ite_false, hashMachine_cost]
-
 theorem hashProg_size_false : (hashProg false).size = 10881 := by decide +kernel
 theorem hashProg_size_true : (hashProg true).size = 19844 := by decide +kernel
 
@@ -819,19 +803,21 @@ theorem descLenP_true : descLenP true = 6 * 19848 * 3 ^ 31 * 143 := by
 
 /-! ### Submissions -/
 
-/-- `H_poly` as an `ε`-UHF at `(K, ℓ)`: no premises, cost at most `N false`. -/
+/-- `H_poly` as an `ε`-UHF at `(K, ℓ)`: no oracles, no premises, a bounded cost (`N false`). -/
 noncomputable def uhfSubmission (R : Registry) (K ℓ : ℕ) :
-    Submission (EpsUHF (fun _ => uhfParams K ℓ)) R where
+    Submission (EpsUHF (fun _ => uhfParams K ℓ) []) R where
+  uses := []
   impl _ := uhfImpl K ℓ
   deps _ := []
-  N := ⊥
+  cost _ := ⊥
 
-/-- `H'_xpoly` as an `ε`-PUF at `(K, ℓ)`: no premises, cost at most `N true`. -/
+/-- `H'_xpoly` as an `ε`-PUF at `(K, ℓ)`: no oracles, no premises, a bounded cost (`N true`). -/
 noncomputable def pufSubmission (R : Registry) (K ℓ : ℕ) :
-    Submission (EpsPUF (fun _ => pufParams K ℓ)) R where
+    Submission (EpsPUF (fun _ => pufParams K ℓ) []) R where
+  uses := []
   impl _ := pufImpl K ℓ
   deps _ := []
-  N := ⊥
+  cost _ := ⊥
 
 /-- A Mersenne prime: `2^127 − 1` (Lucas–Lehmer). -/
 theorem prime_mersenne127 : (2 ^ 127 - 1).Prime :=
@@ -876,47 +862,47 @@ theorem eps_puf (K ℓ : ℕ) :
   field_simp
 
 /-- **`H_poly` is an `ε`-UHF** (Boneh–Shoup, Lemma 7.2) at `(K, ℓ)` when `2^K − 1` is prime: no
-premises, cost at most `N false`, for every registry. -/
+premises, a bounded cost (`N false`), for every registry. -/
 theorem epsUHF_spec (R : Registry) (K ℓ : ℕ) (hp : (2 ^ K - 1).Prime) :
-    Spec (EpsUHF (fun _ => uhfParams K ℓ)) R (uhfSubmission R K ℓ) := by
+    Spec (EpsUHF (fun _ => uhfParams K ℓ) []) R (uhfSubmission R K ℓ) := by
   have : Fact (2 ^ K - 1).Prime := ⟨hp⟩
   have hK := two_le_of_prime hp
   have hH : UHF.HashIs K (PolyHash.msgLens K ℓ)
       (fun k m => DSL.AlgCall.ofImpl (uhfImpl K ℓ) EpsUHF.Alg.H
-        (DSL.encode (UHF.boundParamsWord (uhfParams K ℓ))) [DSL.encode k, DSL.encode m])
+        (UHF.boundParamsWord (uhfParams K ℓ)) [k, m])
       (PolyHash.hashW K) := fun k m hk hm => hash_uhf K ℓ hK k m hk hm
-  refine ⟨fun i _ => ?_, ?_⟩
+  refine ⟨fun i _ I _ => ?_, fun a => ?_⟩
   · cases i
-    · exact fun n => UHF.wellFormed_game hH (fun t => t.length ≠ K)
-        (fun k m _ _ h => h (length_encM _ _)) _
+    · exact fun κ => UHF.wellFormed_game hH (fun t => t.length ≠ K)
+        (fun k m _ _ h => h (length_encM _ _)) _ rfl
     · exact fun n A hA => (UHF.universal_game hH (ℓ + 1) (fun m₀ m₁ h₀ h₁ hne =>
-        PolyHash.card_hashW_collision_le hK h₀ h₁ hne) _ A hA).trans (le_of_eq (eps_cast K ℓ 1))
-  · change CostRate.Matches (fun n => (EpsUHF (fun _ => uhfParams K ℓ)).cost n (uhfImpl K ℓ)) ⊥
-    rw [show (fun n => (EpsUHF (fun _ => uhfParams K ℓ)).cost n (uhfImpl K ℓ)) =
-      fun _ => N false (uhfParams K ℓ) (ℓ * (K - 1)) from funext fun n => cost_uhf K ℓ n]
+        PolyHash.card_hashW_collision_le hK h₀ h₁ hne) _ rfl A hA).trans (le_of_eq (eps_cast K ℓ 1))
+  · have hc : (uhfSubmission R K ℓ).algCost a = fun _ => N false (uhfParams K ℓ) (ℓ * (K - 1)) :=
+      funext fun κ => (Machine.costWith_of_ops_eq_zero _ rfl _).trans (hashMachine_cost false _ _)
+    rw [hc]
     apply CostRate.constant
     simp only [N, clock]
     omega
 
 /-- **`H'_xpoly` is an `ε`-PUF** (Boneh–Shoup, Lemma 7.11) at `(K, ℓ)` when `2^K − 1` is prime:
-no premises, cost at most `N true`, for every registry. -/
+no premises, a bounded cost (`N true`), for every registry. -/
 theorem epsPUF_spec (R : Registry) (K ℓ : ℕ) (hp : (2 ^ K - 1).Prime) :
-    Spec (EpsPUF (fun _ => pufParams K ℓ)) R (pufSubmission R K ℓ) := by
+    Spec (EpsPUF (fun _ => pufParams K ℓ) []) R (pufSubmission R K ℓ) := by
   have : Fact (2 ^ K - 1).Prime := ⟨hp⟩
   have hK := two_le_of_prime hp
   have hH : UHF.HashIs (2 * K) (PolyHash.msgLens K ℓ)
       (fun k m => DSL.AlgCall.ofImpl (pufImpl K ℓ) EpsPUF.Alg.H
-        (DSL.encode (UHF.boundParamsWord (pufParams K ℓ))) [DSL.encode k, DSL.encode m])
+        (UHF.boundParamsWord (pufParams K ℓ)) [k, m])
       (PolyHash.pufW K) := fun k m hk hm => hash_puf K ℓ hK k m hk hm
-  refine ⟨fun i _ => ?_, ?_⟩
+  refine ⟨fun i _ I _ => ?_, fun a => ?_⟩
   · cases i
-    · exact fun n => UHF.wellFormed_game hH (fun t => t.length ≠ K)
-        (fun k m _ _ h => h (length_encM _ _)) _
+    · exact fun κ => UHF.wellFormed_game hH (fun t => t.length ≠ K)
+        (fun k m _ _ h => h (length_encM _ _)) _ rfl
     · exact fun n A hA => (UHF.puf_game hH (2 ^ K * (ℓ + 3)) (fun m₀ h₀ f =>
-        PolyHash.card_pufW_win_le hK h₀ f) _ A hA).trans (le_of_eq (eps_puf K ℓ))
-  · change CostRate.Matches (fun n => (EpsPUF (fun _ => pufParams K ℓ)).cost n (pufImpl K ℓ)) ⊥
-    rw [show (fun n => (EpsPUF (fun _ => pufParams K ℓ)).cost n (pufImpl K ℓ)) =
-      fun _ => N true (pufParams K ℓ) (ℓ * (K - 1)) from funext fun n => cost_puf K ℓ n]
+        PolyHash.card_pufW_win_le hK h₀ f) _ rfl A hA).trans (le_of_eq (eps_puf K ℓ))
+  · have hc : (pufSubmission R K ℓ).algCost a = fun _ => N true (pufParams K ℓ) (ℓ * (K - 1)) :=
+      funext fun κ => (Machine.costWith_of_ops_eq_zero _ rfl _).trans (hashMachine_cost true _ _)
+    rw [hc]
     apply CostRate.constant
     simp only [N, clock]
     omega
