@@ -281,8 +281,14 @@ and add std releases ([docs/GITHUB_PLATFORM.md](docs/GITHUB_PLATFORM.md), sectio
 ## Tests
 
 ```bash
-./tests/run.sh
+./tests/run.sh                 # everything, in parallel (python/tests/run_parallel.py)
+./tests/run.sh --changed       # only the tests the changes since origin/main can affect
+./tests/run.sh check client    # only the test units whose name contains a pattern
+./tests/run.sh --serial        # everything in one process, in order
 ```
+
+Each test unit runs in its own process; `-j N` sets how many run at once and `--inner M` how many
+Lean processes each may start (each takes a few GB of memory).
 
 ## Other documents
 
