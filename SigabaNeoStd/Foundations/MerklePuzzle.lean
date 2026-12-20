@@ -1,3 +1,4 @@
+import SigabaNeoDSL
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
@@ -74,13 +75,14 @@ private theorem decode_word {n : ℕ} (x : Point n) : decode n (word x) = x :=
 private noncomputable def answer {n : ℕ} (f : Table n) (q : Fin 1 × List Bool) :=
   List.ofFn (f (decode n q.2))
 
-noncomputable abbrev model (n : ℕ) : OracleModel 1 where
-  State := Table n
-  initial := Probability.PMF.uniformOfFintype _
-  handle q f := (PMF.pure (answer f q)).map (·, f)
-  label := .wellStudied
+/-- The random-oracle model: a uniform table `Point n → Tag n`, queried on encoded points. -/
+noncomputable abbrev model (n : ℕ) : OracleModel 1 :=
+  DSL.randomOracle (Point n) (Tag n) (decode n) List.ofFn
 
 noncomputable def game (n : ℕ) : OracleGame 1 := .search (challenge n)
+
+private theorem model_handle (n : ℕ) :
+    (model n).handle = fun q (f : Table n) => (PMF.pure (answer f q)).map (·, f) := rfl
 
 abbrev World (n : ℕ) := Table n × Points n × Points n
 
@@ -311,7 +313,7 @@ private theorem challenge_law {n} (f : Table n) :
     ProbOracleComp.runWith (model n).handle (challenge n) f =
     (Probability.PMF.uniformOfFintype (Points n)).bind fun x =>
       (Probability.PMF.uniformOfFintype (Points n)).map fun y => (instanceOf (f,x,y), f) := by
-  dsimp only [model]
+  rw [model_handle]
   rw [ProbOracleComp.runWith_readOnly (fun q (s : Table n) => PMF.pure (answer s q))]
   have hr := ProbOracleComp.eval_run (challenge n) (fun q => pure (answer f q))
   simp only [ProbComp.eval_pure] at hr
@@ -344,7 +346,7 @@ private theorem machine_law {n} (f : Table n) (A : Machine 1) (input : List Bool
     rw [← liftReplay, OracleComp.interpret_interpret]
     simpa only [handler, ProbOracleComp.interpret_query] using eval_output f (replay A coins input)
   unfold Machine.runWith
-  dsimp only [model]
+  rw [model_handle]
   rw [ProbOracleComp.runWith_readOnly (fun q (s : Table n) => PMF.pure (answer s q))]
   change (OracleComp.interpret handler (A.machine.run coin query A.time input)).map _ = _
   have h : OracleComp.interpret handler (A.machine.run coin query A.time input) =
@@ -444,13 +446,14 @@ theorem model_hard : HardGame (fun n => (game n).gain (model n)) (.polynomial 2 
   exact finite.trans (by simpa only [mul_comm] using
     mul_le_mul_of_nonneg_right hfactor (Nat.cast_nonneg A.cost))
 
-/-- Each proposed concrete implementation receives an attackable assumption for this exact game. -/
-noncomputable def claim (M : ℕ → Fin 1 → Machine) : ModelClaim 1 where
-  Shape := Unit
-  game _ := game
-  model _ := model
-  implementation _ := M
-  strength _ := .polynomial 2 (by decide)
-  modelProof _ := model_hard
+/-- Each proposed concrete implementation `M` of the random oracle receives an attackable
+assumption for this exact game: the eavesdropper must recover the agreed point from the transcript
+of the honest protocol, with cost growing as `n ^ 2` per unit of success. -/
+sigaba model claim claim (M : ℕ → Fin 1 → Machine) with 1 oracles
+  model at size n := model n
+  game at size n : wins := challenge n
+  implementation at size n := M n
+  strength growth(n ^ 2)
+  proof model_hard
 
 end SigabaNeo.MerklePuzzle

@@ -27,10 +27,10 @@ name = "SigabaNeoStd"
 # Every module, not only those the umbrella imports: the std manifest lists them all, and the
 # environment image must carry the build outputs of each.
 roots = ["SigabaNeoStd"]
-globs = ["SigabaNeoStd.+"]
+globs = ["SigabaNeoStd", "SigabaNeoStd.+"]
 
 # The definition language (docs/DSL.md): game scripts, requirements, and the commands
-# `sigaba primitive`, `sigaba assumption`, `sigaba register`. Not trusted: it elaborates to the
+# `sigaba primitive`, `sigaba assumption`, `sigaba register`, `sigaba model claim`. Not trusted: it elaborates to the
 # core's `Primitive` and `Assumption`; `SigabaNeoStd` imports it.
 [[lean_lib]]
 name = "SigabaNeoDSL"

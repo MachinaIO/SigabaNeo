@@ -1,4 +1,4 @@
-import PE
+import PE.Experiment
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.Product
 import SigabaNeoStd.Lattices.Stat

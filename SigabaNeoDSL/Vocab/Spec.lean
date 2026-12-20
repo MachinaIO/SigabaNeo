@@ -68,6 +68,7 @@ namespace Prog
 def SurelyWins : Prog Bool → Prop
   | .done b => b = true
   | .lose => False
+  | .ignore => False
   | .fault => True
   | .sample D k => ∀ w ∈ D.support, SurelyWins (k w)
   | .send _ k => SurelyWins k
@@ -76,12 +77,6 @@ def SurelyWins : Prog Bool → Prop
   | .close _ k => SurelyWins k
   | .log _ k => SurelyWins (k [])
   | .require _ k => SurelyWins k
-
-/-- The instance made of the words sent before the first `receive`: the word itself when there is
-one, otherwise their tuple. -/
-def instanceWord : List Word → Word
-  | [w] => w
-  | ws => encodeTuple ws
 
 /-- The law of the instance: the words sent before the first `receive` (`instanceWord`). -/
 noncomputable def instanceLaw {α : Type} (g : Prog α) : PMF Word :=

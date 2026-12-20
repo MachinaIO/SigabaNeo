@@ -16,17 +16,20 @@ machine `A : Machine ops`. This module fixes, once, what every script means (doc
 * `close i k`: oracle `i` stops answering;
 * `log i k`: read the log of oracle `i` (its queries and answers so far, oldest first);
 * `require P k`: an admissibility condition (§3.5);
-* `done a`, `lose`, `fault`: the end of the script, a decoding failure of the adversary's
-  message, a decoding failure of an honest algorithm's output.
+* `done a`, `lose`, `fault`: the end of the script, a loss, a decoding failure of an honest
+  algorithm's output;
+* `ignore`: the continuation of a `receive` on a message that does not decode.
 
 Oracle bodies are `Body`: sampling, logs, `require`, and an answer (`invalid` when the query does
 not decode; the query is then answered with the empty word and not recorded).
 
 **Interaction (§3.3).** The adversary's oracle channel `0` carries the messages: a word written on
 it is the value of the pending `receive`; the script then runs to its next `receive` (or its end)
-and the reply is the tuple of the words sent in between. Channel `i + 1` is the `i`-th oracle
-declared. The adversary starts on `encodeTuple (input :: sends)`, where `sends` are the words sent
-before the first `receive`. When the adversary halts, its output word is the value of the pending
+and the reply is the words sent in between (`instanceWord`: the word itself if there is one, their
+tuple otherwise). A message that does not decode is ignored: the continuation is `ignore`, the
+message is answered with the empty word, and the `receive` keeps waiting. Channel `i + 1` is the
+`i`-th oracle declared. The adversary starts on `instanceWord (input :: sends)`, where `sends`
+are the words sent before the first `receive` (so on `input` itself if there are none). When the adversary halts, its output word is the value of the pending
 `receive`, if any; any later `receive` gets the empty word.
 
 **Outcomes.** `Result.wins` (for `Prog Bool`): the script ended with `done true`, or some honest
@@ -59,6 +62,9 @@ inductive Prog (α : Type) : Type where
   | done (a : α)
   | lose
   | fault
+  /-- The continuation of a `receive` on a message it ignores (one that does not decode): the
+  message is answered `[]` and the `receive` keeps waiting. -/
+  | ignore
   | sample (D : PMF Word) (k : Word → Prog α)
   | send (w : Word) (k : Prog α)
   | receive (k : Word → Prog α)
@@ -108,6 +114,12 @@ namespace Prog
 
 variable {α : Type}
 
+/-- The word made of the words sent at once: the word itself when there is one, otherwise their
+tuple. -/
+def instanceWord : List Word → Word
+  | [w] => w
+  | ws => encodeTuple ws
+
 open Classical in
 /-- Run the script up to its next `receive` or its end: the words sent on the way, the rest of
 the script, and the context. -/
@@ -115,6 +127,7 @@ noncomputable def advance : Prog α → Ctx → PMF (List Word × Prog α × Ctx
   | .done a, c => PMF.pure ([], .done a, c)
   | .lose, c => PMF.pure ([], .lose, c)
   | .fault, c => PMF.pure ([], .fault, { c with faulted := true })
+  | .ignore, c => PMF.pure ([], .lose, c)
   | .sample D k, c => D.bind fun w => advance (k w) c
   | .send w k, c => (advance k c).map fun r => (w :: r.1, r.2)
   | .receive k, c => PMF.pure ([], .receive k, c)
@@ -131,6 +144,7 @@ noncomputable def drain : Prog α → Word → Ctx → PMF (Prog α × Ctx)
   | .done a, _, c => PMF.pure (.done a, c)
   | .lose, _, c => PMF.pure (.lose, c)
   | .fault, _, c => PMF.pure (.fault, { c with faulted := true })
+  | .ignore, _, c => PMF.pure (.lose, c)
   | .sample D k, out, c => D.bind fun w => drain (k w) out c
   | .send _ k, out, c => drain k out c
   | .receive k, out, c => drain (k out) [] c
@@ -179,8 +193,9 @@ noncomputable def handler {α : Type} {ops : ℕ} (q : Fin ops × Word) :
     StateT (GameState α) PMF Word := fun s =>
   if q.1.val = 0 then
     match s.cont with
-    | .receive k => (Prog.advance (k q.2) s.ctx).map fun r =>
-        (encodeTuple r.1, ⟨r.2.1, r.2.2⟩)
+    | .receive k => match k q.2 with
+      | .ignore => PMF.pure ([], s)
+      | p => (Prog.advance p s.ctx).map fun r => (Prog.instanceWord r.1, ⟨r.2.1, r.2.2⟩)
     | _ => PMF.pure ([], s)
   else answerOracle (q.1.val - 1) q.2 s
 
@@ -219,7 +234,7 @@ end Result
 noncomputable def Prog.run {α : Type} {ops : ℕ} (g : Prog α) (input : Word) (A : Machine ops) :
     PMF (Result α) :=
   (Prog.advance g {}).bind fun r =>
-    (A.runWith handler (encodeTuple (input :: r.1)) (⟨r.2.1, r.2.2⟩ : GameState α)).bind
+    (A.runWith handler (Prog.instanceWord (input :: r.1)) (⟨r.2.1, r.2.2⟩ : GameState α)).bind
       fun o =>
         match o.2.cont with
         | .receive k => (Prog.drain (k o.1) [] o.2.ctx).map fun e => ⟨o.1, e.1, e.2⟩
@@ -256,14 +271,14 @@ noncomputable def draw [Encoding β] (D : PMF β) (k : β → Prog α) : Prog α
     | some b => k b
     | none => .fault
 
-/-- The rest of a script after receiving the word `w`: `k` of the value it encodes, or a loss if
+/-- The rest of a script after receiving the word `w`: `k` of the value it encodes, or `ignore` if
 it encodes none. -/
 noncomputable def recvK [Encoding β] (k : β → Prog α) (w : Word) : Prog α :=
   match decode w with
   | some b => k b
-  | none => .lose
+  | none => .ignore
 
-/-- Receive a typed value; a message that does not decode loses. -/
+/-- Receive a typed value; a message that does not decode is ignored. -/
 noncomputable def recv [Encoding β] (k : β → Prog α) : Prog α := .receive (recvK k)
 
 /-- Send a typed value. -/

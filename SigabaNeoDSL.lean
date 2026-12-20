@@ -9,6 +9,7 @@ import SigabaNeoDSL.Vocab.Call
 import SigabaNeoDSL.Vocab.Requirement
 import SigabaNeoDSL.Vocab.Spec
 import SigabaNeoDSL.Vocab.Lemmas
+import SigabaNeoDSL.Vocab.Model
 import SigabaNeoDSL.Syntax.Growth
 import SigabaNeoDSL.Syntax.Script
 import SigabaNeoDSL.Syntax.Commands

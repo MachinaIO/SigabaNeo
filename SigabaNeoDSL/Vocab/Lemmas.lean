@@ -33,6 +33,7 @@ def Closed : Prog α → Prop
   | .done _ => True
   | .lose => True
   | .fault => True
+  | .ignore => True
   | .sample _ k => ∀ w, Closed (k w)
   | .send _ k => Closed k
   | .log _ k => ∀ l, Closed (k l)
@@ -46,6 +47,7 @@ theorem advance_of_closed {p : Prog α} (hp : p.Closed) (c : Ctx) (o : Word) :
   | done a => simp [advance, drain, PMF.pure_map]
   | lose => simp [advance, drain, PMF.pure_map]
   | fault => simp [advance, drain, PMF.pure_map]
+  | ignore => simp [advance, drain, PMF.pure_map]
   | sample D k ih =>
     simp only [advance, drain, PMF.map_bind]
     exact congrArg _ (funext fun w => ih w (hp w) c)
@@ -69,6 +71,7 @@ theorem drain_closed_support {p : Prog α} (hp : p.Closed) (c : Ctx) (o : Word) 
   | done a => intro e he; simp [drain] at he; subst he; exact ⟨fun _ h => (by cases h), rfl⟩
   | lose => intro e he; simp [drain] at he; subst he; exact ⟨fun _ h => (by cases h), rfl⟩
   | fault => intro e he; simp [drain] at he; subst he; exact ⟨fun _ h => (by cases h), rfl⟩
+  | ignore => intro e he; simp [drain] at he; subst he; exact ⟨fun _ h => (by cases h), rfl⟩
   | sample D k ih =>
     intro e he
     simp only [drain, PMF.mem_support_bind_iff] at he
@@ -107,6 +110,21 @@ theorem handler_inert {ops : ℕ} {s : GameState α} (hs : s.Inert) (q : Fin ops
   · unfold answerOracle
     rw [hs.2]
     rfl
+
+/-- A message the pending `receive` ignores is answered with the empty word. -/
+theorem handler_receive_ignore {ops : ℕ} {q : Fin ops × Word} (h0 : q.1.val = 0)
+    {k : Word → Prog α} (hk : k q.2 = .ignore) (c : Ctx) :
+    handler q (⟨.receive k, c⟩ : GameState α) = PMF.pure ([], ⟨.receive k, c⟩) := by
+  simp only [handler, h0, ite_true, hk]
+
+/-- A message the pending `receive` takes runs the script to its next `receive` or its end. -/
+theorem handler_receive {ops : ℕ} {q : Fin ops × Word} (h0 : q.1.val = 0)
+    {k : Word → Prog α} (hk : k q.2 ≠ .ignore) (c : Ctx) :
+    handler q (⟨.receive k, c⟩ : GameState α) =
+      (Prog.advance (k q.2) c).map fun r => (Prog.instanceWord r.1, ⟨r.2.1, r.2.2⟩) := by
+  simp only [handler, h0, ite_true]
+  all_goals generalize k q.2 = p at hk ⊢
+  all_goals cases p <;> first | exact absurd rfl hk | rfl
 
 /-- Two laws bound by functions that agree on the support. -/
 theorem PMF.bind_congr_support {α β : Type} (p : PMF α) {f g : α → PMF β}
@@ -147,24 +165,34 @@ theorem finState_inert {s : GameState α} (hs : s.Inert) (o : Word) :
   cases cont <;> first | rfl | exact absurd rfl (hs.1 _)
 
 /-- **A pending closed script.** The end of a script waiting at `receive k`, with `k w` closed and
-no oracle, is a mixture over the adversary's first message `w` of the ends of `k w`; the mixture
-depends on the adversary only. -/
+no oracle, is a mixture over the adversary's first message `w` that `k` does not ignore of the ends
+of `k w`; the mixture depends on the adversary and on the set of ignored messages only. -/
 theorem mixture_of_pending' {ops : ℕ} (P : ProbOracleComp (fun _ : Fin ops × Word => Word) Word) :
-    ∃ μ : PMF Word, ∀ k : Word → Prog α, (∀ w, (k w).Closed) → ∀ c : Ctx, c.oracles = [] →
+    ∃ μ : (Word → Prop) → PMF Word, ∀ k : Word → Prog α, (∀ w, (k w).Closed) → ∀ c : Ctx,
+      c.oracles = [] →
       (ProbOracleComp.runWith handler P (⟨.receive k, c⟩ : GameState α)).bind finState =
-        μ.bind fun w => Prog.drain (k w) [] c := by
+        (μ fun w => k w = .ignore).bind fun w => Prog.drain (k w) [] c := by
+  classical
   induction P using ProbOracleComp.induction with
-  | pure a => exact ⟨PMF.pure a, fun k _ c _ => by simp [finState]⟩
+  | pure a => exact ⟨fun _ => PMF.pure a, fun k _ c _ => by simp [finState]⟩
   | sample_bind n cont ih =>
     choose μ hμ using ih
-    refine ⟨(ProbComp.eval (ProbComp.unifFin n)).bind μ, fun k hk c hc => ?_⟩
+    refine ⟨fun ign => (ProbComp.eval (ProbComp.unifFin n)).bind fun i => μ i ign,
+      fun k hk c hc => ?_⟩
     rw [ProbOracleComp.runWith_sample_bind, PMF.bind_bind, PMF.bind_bind]
     exact congrArg _ (funext fun i => hμ i k hk c hc)
   | query_bind q cont ih =>
     by_cases h0 : q.1.val = 0
-    · refine ⟨PMF.pure q.2, fun k hk c hc => ?_⟩
+    · obtain ⟨μ₀, hμ₀⟩ := ih []
+      refine ⟨fun ign => if ign q.2 then μ₀ ign else PMF.pure q.2, fun k hk c hc => ?_⟩
       rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind]
-      simp only [handler, h0, ite_true, PMF.bind_map, PMF.pure_bind]
+      by_cases hig : k q.2 = .ignore
+      · rw [handler_receive_ignore h0 hig, PMF.pure_bind]
+        beta_reduce
+        rw [if_pos hig]
+        exact hμ₀ k hk c hc
+      beta_reduce
+      rw [if_neg hig, PMF.pure_bind, handler_receive h0 hig, PMF.bind_map]
       -- After the first message the script has ended and the state is inert.
       have hinert : ∀ r ∈ (Prog.advance (k q.2) c).support,
           (⟨r.2.1, r.2.2⟩ : GameState α).Inert := by
@@ -206,7 +234,7 @@ theorem mixture_of_pending {ops : ℕ} {k : Word → Prog α} (hk : ∀ w, (k w)
     ∃ μ : PMF Word, (ProbOracleComp.runWith handler P (⟨.receive k, {}⟩ : GameState α)).bind
       finState = μ.bind fun w => Prog.drain (k w) [] {} := by
   obtain ⟨μ, hμ⟩ := mixture_of_pending' (α := α) P
-  exact ⟨μ, hμ k hk {} rfl⟩
+  exact ⟨_, hμ k hk {} rfl⟩
 
 /-- Running a script to its end is advancing it, then ending it at its first `receive`. -/
 theorem drain_eq_advance_bind (p : Prog α) (o : Word) (c : Ctx) :
@@ -215,6 +243,7 @@ theorem drain_eq_advance_bind (p : Prog α) (o : Word) (c : Ctx) :
   | done a => simp [Prog.drain, Prog.advance, finState]
   | lose => simp [Prog.drain, Prog.advance, finState]
   | fault => simp [Prog.drain, Prog.advance, finState]
+  | ignore => simp [Prog.drain, Prog.advance, finState]
   | sample D k ih =>
     simp only [Prog.drain, Prog.advance, PMF.bind_bind]
     exact congrArg _ (funext fun w => ih w c)
@@ -233,28 +262,30 @@ theorem drain_eq_advance_bind (p : Prog α) (o : Word) (c : Ctx) :
 
 /-- The end of a two-round script `receive k₁`, after the first message `w`, when the adversary
 answers the words sent on the way with the law `ν`. -/
-noncomputable def twoRoundEnd (k₁ : Word → Prog α) (w : Word) (ν : List Word → PMF Word) :
-    PMF (Prog α × Ctx) :=
+noncomputable def twoRoundEnd (k₁ : Word → Prog α) (w : Word)
+    (ν : List Word → (Word → Prop) → PMF Word) : PMF (Prog α × Ctx) :=
   (Prog.advance (k₁ w) {}).bind fun r => match r.2.1 with
-    | .receive k₂ => (ν r.1).bind fun x => Prog.drain (k₂ x) [] r.2.2
+    | .receive k₂ => (ν r.1 fun x => k₂ x = .ignore).bind fun x => Prog.drain (k₂ x) [] r.2.2
     | p => PMF.pure (p, r.2.2)
 
 /-- **Two rounds.** For a script `receive k₁` whose rest, after each first message, declares no
 oracle and waits at most once more for a closed rest, the end of a run against any adversary is a
-mixture over the first message `w` and over a law `ν` of the second message given the words sent
-in between (the adversary's view). -/
+mixture over the first message `w` (that `k₁` does not ignore) and over a law `ν` of the second
+message given the words sent in between (the adversary's view) and the messages the second
+`receive` ignores. -/
 theorem mixture_of_two_rounds {ops : ℕ} {k₁ : Word → Prog α}
     (hk₁ : ∀ w, ∀ r ∈ (Prog.advance (k₁ w) {}).support, r.2.2.oracles = [] ∧
       ∀ k₂, r.2.1 = .receive k₂ → ∀ x, (k₂ x).Closed)
     (P : ProbOracleComp (fun _ : Fin ops × Word => Word) Word) :
-    ∃ ρ : PMF (Word × (List Word → PMF Word)),
+    ∃ ρ : PMF (Word × (List Word → (Word → Prop) → PMF Word)),
       (ProbOracleComp.runWith handler P (⟨.receive k₁, {}⟩ : GameState α)).bind finState =
         ρ.bind fun wν => twoRoundEnd k₁ wν.1 wν.2 := by
+  classical
   choose μ hμ using fun P : ProbOracleComp (fun _ : Fin ops × Word => Word) Word =>
     mixture_of_pending' (α := α) P
   induction P using ProbOracleComp.induction with
   | pure a =>
-    refine ⟨PMF.pure (a, fun _ => PMF.pure []), ?_⟩
+    refine ⟨PMF.pure (a, fun _ _ => PMF.pure []), ?_⟩
     simp only [ProbOracleComp.runWith_pure, PMF.pure_bind, finState, twoRoundEnd]
     rw [drain_eq_advance_bind]
     refine congrArg _ (funext fun r => ?_)
@@ -268,8 +299,14 @@ theorem mixture_of_two_rounds {ops : ℕ} {k₁ : Word → Prog α}
   | query_bind q cont ih =>
     rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind]
     by_cases h0 : q.1.val = 0
-    · refine ⟨PMF.pure (q.2, fun sent => μ (cont (encodeTuple sent))), ?_⟩
-      simp only [handler, h0, ite_true, PMF.bind_map, PMF.pure_bind, twoRoundEnd]
+    · by_cases hig : k₁ q.2 = .ignore
+      · obtain ⟨ρ, hρ⟩ := ih []
+        refine ⟨ρ, ?_⟩
+        rw [handler_receive_ignore h0 hig, PMF.pure_bind]
+        exact hρ
+      refine ⟨PMF.pure (q.2, fun sent => μ (cont (Prog.instanceWord sent))), ?_⟩
+      rw [handler_receive h0 hig]
+      simp only [PMF.bind_map, PMF.pure_bind, twoRoundEnd]
       refine PMF.bind_congr_support _ fun r hr => ?_
       obtain ⟨hor, hcl⟩ := hk₁ q.2 r hr
       rcases r with ⟨sent, rest, ctx⟩
@@ -302,7 +339,7 @@ end Pending
 theorem run_final {ops : ℕ} (g : Prog Bool) (input : Word) (A : Machine ops) :
     (g.run input A).map (fun r => (r.final, r.ctx)) =
       (Prog.advance g {}).bind fun r =>
-        (A.runWith handler (encodeTuple (input :: r.1)) (⟨r.2.1, r.2.2⟩ : GameState Bool)).bind
+        (A.runWith handler (Prog.instanceWord (input :: r.1)) (⟨r.2.1, r.2.2⟩ : GameState Bool)).bind
           finState := by
   unfold Prog.run
   rw [PMF.map_bind]
@@ -325,14 +362,14 @@ theorem PrWinsLe.of_forall_inputs {β : Type} [Encoding β] {ops : ℕ} {k : β 
   -- The rest of the script after the message `w`.
   let k' : Word → Prog Bool := fun w => match decode w with
     | some b => k b
-    | none => .lose
+    | none => .ignore
   have hk' : ∀ w, (k' w).Closed := by
     intro w; simp only [k']; split
     · exact hk _
     · trivial
   have hrecv : Prog.recv k = .receive k' := rfl
   obtain ⟨μ, hμ⟩ := mixture_of_pending (ops := ops) hk'
-    (A.machine.runOracle A.time (encodeTuple [input]))
+    (A.machine.runOracle A.time (Prog.instanceWord [input]))
   have hfin : (( Prog.recv k).run input A).map (fun r => (r.final, r.ctx)) =
       μ.bind fun w => Prog.drain (k' w) [] {} := by
     rw [run_final, hrecv]
@@ -436,7 +473,7 @@ theorem PrWinsLe.of_two_rounds {ops : ℕ} {k₁ : Word → Prog Bool}
     PrWinsLe ops (.receive k₁) input ε := by
   intro A hA
   obtain ⟨ρ, hρ⟩ := mixture_of_two_rounds (ops := ops) hk₁
-    (A.machine.runOracle A.time (encodeTuple [input]))
+    (A.machine.runOracle A.time (Prog.instanceWord [input]))
   refine winProb_le_of_mixture hA ρ (fun x => twoRoundEnd k₁ x.1 x.2) ?_ hε fun x => h x.1 x.2
   rw [run_final]
   simp only [Prog.advance, PMF.pure_bind]
@@ -507,6 +544,12 @@ open Classical in
 
 @[simp] theorem drain_done (a : α) (o : Word) (c : Ctx) :
     drain (.done a : Prog α) o c = PMF.pure (.done a, c) := rfl
+
+@[simp] theorem drain_ignore (o : Word) (c : Ctx) :
+    drain (.ignore : Prog α) o c = PMF.pure (.lose, c) := rfl
+
+@[simp] theorem advance_ignore (c : Ctx) :
+    advance (.ignore : Prog α) c = PMF.pure ([], .lose, c) := rfl
 
 @[simp] theorem drain_lose (o : Word) (c : Ctx) :
     drain (.lose : Prog α) o c = PMF.pure (.lose, c) := rfl
@@ -599,10 +642,11 @@ noncomputable def finResult (o : Word × GameState α) : PMF (Result α) :=
 
 theorem run_eq (g : Prog α) (input : Word) (A : Machine ops) :
     g.run input A = (Prog.advance g {}).bind fun r =>
-      (A.runWith handler (encodeTuple (input :: r.1)) (⟨r.2.1, r.2.2⟩ : GameState α)).bind
+      (A.runWith handler (Prog.instanceWord (input :: r.1)) (⟨r.2.1, r.2.2⟩ : GameState α)).bind
         finResult := rfl
 
 theorem runWith_receive_congr {k k' : Word → Prog α}
+    (hig : ∀ w, k w = .ignore ↔ k' w = .ignore)
     (hadv : ∀ w c, Prog.advance (k w) c = Prog.advance (k' w) c)
     (hdr : ∀ w c, Prog.drain (k w) [] c = Prog.drain (k' w) [] c)
     (P : ProbOracleComp (fun _ : Fin ops × Word => Word) Word) (c : Ctx) :
@@ -618,7 +662,11 @@ theorem runWith_receive_congr {k k' : Word → Prog α}
     rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_query, PMF.bind_bind, PMF.bind_bind]
     by_cases h0 : q.1.val = 0
-    · simp only [handler, h0, ite_true, hadv]
+    · by_cases hi : k q.2 = .ignore
+      · rw [handler_receive_ignore h0 hi, handler_receive_ignore h0 ((hig _).mp hi), PMF.pure_bind,
+          PMF.pure_bind]
+        exact ih _ c
+      · rw [handler_receive h0 hi, handler_receive h0 (fun h => hi ((hig _).mpr h)), hadv]
     · simp only [handler, h0, ite_false]
       rw [answerOracle_cont, answerOracle_cont (s := ⟨.receive k', c⟩)]
       simp only [PMF.bind_map, Function.comp_def]
@@ -626,13 +674,14 @@ theorem runWith_receive_congr {k k' : Word → Prog α}
 
 /-- **Two scripts that agree after a `receive`** have the same law of results. -/
 theorem run_receive_congr {k k' : Word → Prog α}
+    (hig : ∀ w, k w = .ignore ↔ k' w = .ignore)
     (hadv : ∀ w c, Prog.advance (k w) c = Prog.advance (k' w) c)
     (hdr : ∀ w c, Prog.drain (k w) [] c = Prog.drain (k' w) [] c)
     (input : Word) (A : Machine ops) :
     (Prog.receive k).run input A = (Prog.receive k').run input A := by
   rw [run_eq, run_eq]
   simp only [Prog.advance, PMF.pure_bind]
-  exact runWith_receive_congr hadv hdr _ {}
+  exact runWith_receive_congr hig hadv hdr _ {}
 
 /-- The results of a script waiting at `receive k`, with `k w` closed, have the ends of the
 `k w`. -/
@@ -641,7 +690,7 @@ theorem run_receive_final {k : Word → Prog α} (hk : ∀ w, (k w).Closed) (inp
       ∃ w, (r.final, r.ctx) ∈ (Prog.drain (k w) [] {}).support := by
   intro r hr
   obtain ⟨μ, hμ⟩ := mixture_of_pending (ops := ops) hk
-    (A.machine.runOracle A.time (encodeTuple [input]))
+    (A.machine.runOracle A.time (Prog.instanceWord [input]))
   have hfin : ((Prog.receive k).run input A).map (fun r => (r.final, r.ctx)) =
       μ.bind fun w => Prog.drain (k w) [] {} := by
     rw [← hμ]
@@ -666,11 +715,16 @@ theorem recvK_closed {_ : Encoding β} {k : β → Prog α} (hk : ∀ b, (k b).C
 
 /-- **Two scripts that agree after receiving a value** have the same law of results. -/
 theorem run_recv_congr {β : Type} {_ : Encoding β} {k k' : β → Prog α}
+    (hig : ∀ b, k b = .ignore ↔ k' b = .ignore)
     (hadv : ∀ b c, Prog.advance (k b) c = Prog.advance (k' b) c)
     (hdr : ∀ b c, Prog.drain (k b) [] c = Prog.drain (k' b) [] c)
     (input : Word) (A : Machine ops) :
     (Prog.recv k).run input A = (Prog.recv k').run input A := by
-  refine run_receive_congr (fun w c => ?_) (fun w c => ?_) input A
+  refine run_receive_congr (fun w => ?_) (fun w c => ?_) (fun w c => ?_) input A
+  · unfold Prog.recvK
+    split
+    · exact hig _
+    · exact Iff.rfl
   · unfold Prog.recvK
     split
     · exact hadv _ c
@@ -691,7 +745,7 @@ theorem run_recv_final {β : Type} {_ : Encoding β} {k : β → Prog α} (hk : 
   split at hw
   · exact Or.inr ⟨_, hw⟩
   · left
-    simpa using hw
+    simpa [Prog.drain] using hw
 
 /-- Two worlds with the same law of results, none of which has a fault, give advantage `0`. -/
 theorem advantage_eq_zero {g : Bool → Prog Unit} {input : Word} {A : Machine ops}

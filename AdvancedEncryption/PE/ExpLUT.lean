@@ -366,13 +366,16 @@ theorem spec_of_instance_tests (S : ℕ) (hS : 0 < S)
     {C : ℕ → ℕ} {u : Growth} (hc : CostLe C u) (hu : u < Growth.linearExponent)
     (tests : InstanceTests S hS C) :
     Spec (Growing.primitive S hS) registry (submission S hS) := by
-  refine ⟨?_,implementation_cost_tight S hS⟩
-  intro i deps
-  cases i with
-  | correctness => exact Operations.correct S hS
-  | expressiveness => exact implementation_expressive S hS
-  | attributeHiding =>
-    exact indexed_hiding_of_reduction S hS (deps (premise S) (by simp [submission])) hc hu tests.reduction
+  refine ⟨?_, Growing.matches_congr ?_ (r := some _) (implementation_cost_tight S hS)⟩
+  · intro i deps
+    cases i with
+    | correctness => exact PE.correctness_of_correct _ _ _ _ (Operations.correct S hS)
+    | expressiveness => exact PE.expressiveness_of_expressive _ _ _ _ (implementation_expressive S hS)
+    | attributeHiding =>
+      exact PE.Hiding.attributeHiding_of_indexed _ _ _ _ (indexed_hiding_of_reduction S hS
+        (deps (premise S) (by simp [submission])) hc hu tests.reduction)
+  · filter_upwards [Filter.eventually_gt_atTop 0] with n hn
+    exact (PE.cost_eq _ _ _ n _ hn hn).symm
 
 /-- The explicit compiled test leaves just its asymptotic overhead to certify. -/
 theorem spec_of_test_factor (S : ℕ) (hS : 0 < S) {u : Growth}

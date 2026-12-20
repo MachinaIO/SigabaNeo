@@ -52,7 +52,7 @@ syntax (name := sRequire) &"require " term : sgb_stmt
 syntax (name := sWins) &"wins " "if " term : sgb_stmt
 syntax (name := sClose) &"close " ident : sgb_stmt
 syntax (name := sOracle) &"oracle " ident (ppSpace sgbArg)* (&" memo")? (&" limit " term:max)?
-  " := " sepBy1(sgbBodyItem, "; ") : sgb_stmt
+  (&" once")? " := " sepBy1(sgbBodyItem, "; ") : sgb_stmt
 syntax (name := sSimulator) &"simulator " ident "(" sgbVar,* ")" " → " "(" sgbVar,* ")" : sgb_stmt
 
 /-- A script: statements, one per line (or separated by `;`). -/
@@ -206,7 +206,11 @@ partial def transStmts (kind : Kind) (os : Array OInfo) (ss : List Syntax) : Mac
         let o : OInfo := { name, idx := os.size, argTy }
         let memo := !s[3].isNone
         -- The body sees the logs of the earlier oracles and its own earlier queries.
-        let body ← transBody (os.push o) (s[6].getSepArgs.toList.map (·[0]))
+        let body ← transBody (os.push o) (s[7].getSepArgs.toList.map (·[0]))
+        -- `once`: a query after the first answered one is answered `[]`, unrecorded.
+        let body ← if s[5].isNone then pure body else
+          `(SigabaNeo.DSL.Body.log $(quote o.idx) fun sgbOwn =>
+              if sgbOwn.isEmpty then $body else SigabaNeo.DSL.Body.invalid)
         let body ← match (if s[4].getNumArgs == 2 then some s[4] else none) with
           | some l => `(SigabaNeo.DSL.Body.log $(quote o.idx) fun sgbOwn =>
               SigabaNeo.DSL.Body.require (sgbOwn.length < $(⟨l[1]⟩)) $body)

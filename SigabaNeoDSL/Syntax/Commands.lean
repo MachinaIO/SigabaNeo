@@ -1,9 +1,10 @@
 import SigabaNeoDSL.Syntax.Script
 import SigabaNeoDSL.Syntax.Growth
+import SigabaNeoDSL.Vocab.Model
 import Mathlib.Tactic.DeriveFintype
 
 /-!
-# The commands `sigaba primitive`, `sigaba assumption`, `sigaba register`
+# The commands `sigaba primitive`, `sigaba assumption`, `sigaba register`, `sigaba model claim`
 
 See docs/DSL.md, §5 and §6. Each command expands to ordinary declarations whose values are the
 `SigabaNeoDSL.Vocab` data (`PrimitiveSpec`, `AssumptionGame`, `register`); `#sigaba_show X`
@@ -84,7 +85,9 @@ def outType (outs : Array (TSyntax ``sgbVar)) : MacroM Term := do
 /-- `Fintype` of an enumeration, from the list of its constructors. -/
 def fintypeOf (T : Ident) (cs : Array Ident) : MacroM Syntax := do
   let cs : Array Term := cs.map fun c => mkIdent (T.getId ++ c.getId.eraseMacroScopes)
-  `(command| instance : Fintype $T := Fintype.ofList [$cs,*] (by intro x; cases x <;> simp))
+  -- Named after the type: anonymous instances in one namespace clash across files.
+  let inst := mkIdent (T.getId ++ `instFintype)
+  `(command| instance $inst:ident : Fintype $T := Fintype.ofList [$cs,*] (by intro x; cases x <;> simp))
 
 /-- Expand a `sigaba primitive` block. -/
 def expandPrimitive (stx : Syntax) : MacroM Syntax := do
@@ -113,6 +116,12 @@ def expandPrimitive (stx : Syntax) : MacroM Syntax := do
     | ``iReqGame | ``iReqProp => reqs := reqs.push it
     | _ => Macro.throwErrorAt it "unknown item"
   let some given := given? | Macro.throwErrorAt stx "a primitive needs `given (…)`"
+  -- `given (a, b, …)` is the flat tuple `encodeTuple [encode a, encode b, …]`; `given t`, `encode t`.
+  let given ← match given with
+    | `(($a, $bs,*)) => do
+      let ws ← (#[a] ++ bs.getElems).mapM fun t => `(SigabaNeo.DSL.encode $t)
+      `((SigabaNeo.encodeTuple [$ws,*] : SigabaNeo.DSL.Word))
+    | _ => pure given
   if rows.isEmpty then Macro.throwErrorAt stx "a primitive needs `algorithms`"
   let algT := mk "Alg"
   let sigN := mk "sig"
@@ -272,6 +281,62 @@ macro_rules
     | none =>
       `(command| $[$doc?:docComment]? noncomputable def $X:ident : SigabaNeo.Assumption :=
           SigabaNeo.DSL.register Unit (fun _ $n:ident => $g) (fun _ => $t))
+
+/-! ### Model claims -/
+
+/-- One item of a model claim; each starts a line and its term stays right of that column. -/
+declare_syntax_cat sgb_mitem (behavior := both)
+syntax (name := mModel) withPosition(&"model " "at " &"size " ident " := " colGt term) : sgb_mitem
+syntax (name := mGame) withPosition(&"game " "at " &"size " ident " : " sgb_aform " := " colGt term) :
+  sgb_mitem
+syntax (name := mImpl) withPosition(&"implementation " "at " &"size " ident " := " colGt term) :
+  sgb_mitem
+syntax (name := mStrength) withPosition(&"strength " colGt term) : sgb_mitem
+syntax (name := mProof) withPosition(&"proof " colGt term) : sgb_mitem
+
+/-- `sigaba model claim X (binders) with k oracles` and the items `model`, `game`,
+`implementation`, `strength`, `proof` (docs/DSL.md, §6.3). -/
+syntax (name := sgbModelClaim) (docComment)? "sigaba " &"model " &"claim " ident
+  (ppSpace bracketedBinder)* " with " num &" oracles" (ppIndent(ppLine sgb_mitem))* : command
+
+macro_rules
+  | `(command| $[$doc?:docComment]? sigaba model claim $X:ident $bs:bracketedBinder* with $k:num oracles $items:sgb_mitem*) => do
+    let mut model? : Option (TSyntax `term) := none
+    let mut game? : Option (TSyntax `term) := none
+    let mut impl? : Option (TSyntax `term) := none
+    let mut strength? : Option (TSyntax `term) := none
+    let mut proof? : Option (TSyntax `term) := none
+    for it in items do
+      match it with
+      | `(sgb_mitem| model at size $n:ident := $t) =>
+        model? := some (← `(fun _ $n:ident => $t))
+      | `(sgb_mitem| game at size $n:ident : $f:sgb_aform := $t) =>
+        if f.raw.getKind == ``aWins then
+          game? := some (← `(fun _ $n:ident => SigabaNeo.OracleGame.search $t))
+        else
+          game? := some (← `(fun _ $n:ident => SigabaNeo.OracleGame.decision ($t true) ($t false)))
+      | `(sgb_mitem| implementation at size $n:ident := $t) =>
+        impl? := some (← `(fun _ $n:ident => $t))
+      | `(sgb_mitem| strength $t) => strength? := some (← `(fun _ => $t))
+      | `(sgb_mitem| proof $t) => proof? := some (← `(fun _ => $t))
+      | _ => Macro.throwErrorAt it "unknown item"
+    let need (o : Option (TSyntax `term)) (w : String) : MacroM (TSyntax `term) :=
+      match o with
+      | some t => pure t
+      | none => Macro.throwError s!"a model claim needs a `{w}` item"
+    let model ← need model? "model"
+    let game ← need game? "game"
+    let impl ← need impl? "implementation"
+    let strength ← need strength? "strength"
+    let proof ← need proof? "proof"
+    `(command| $[$doc?:docComment]? noncomputable def $X:ident $bs:bracketedBinder* :
+        SigabaNeo.ModelClaim $k where
+      Shape := Unit
+      game := $game
+      model := $model
+      implementation := $impl
+      strength := $strength
+      modelProof := $proof)
 
 /-! ### Elaboration and `#sigaba_show` -/
 

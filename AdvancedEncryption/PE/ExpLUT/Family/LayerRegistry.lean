@@ -25,8 +25,8 @@ theorem premise_valid (S : ℕ) : (premise S).Valid (Registry.initial assumption
 
 theorem pointwise_budget (S : ℕ) (h : (premise S).Holds) :
     ∀ᶠ n in Filter.atTop, PE.PointwiseHard ((assumptions ()).problem S n) (6*n) := by
-  change Hard (fun n => (assumptions ()).problem S (Subst.identity.eval n)) premiseStrength at h
-  simp only [Subst.eval_identity] at h
+  unfold Premise.Holds at h
+  simp only [premise, registry, Registry.of, Subst.eval_identity] at h
   exact PE.eventually_pointwiseHard h 6 (by decide) (by decide)
 
 end AdvancedEncryption.ExpLUT.LayerFamily

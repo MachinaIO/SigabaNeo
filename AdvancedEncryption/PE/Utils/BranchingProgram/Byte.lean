@@ -1,4 +1,4 @@
-import PE
+import PE.Experiment
 
 /-! Encoding and decoding an eight-bit symbol in most-significant-bit order. -/
 namespace AdvancedEncryption.PE.BranchingProgram

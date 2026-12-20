@@ -483,7 +483,13 @@ theorem puf_game {ops : ℕ} {keyLen : ℕ} {lens : Finset ℕ} {H : Word → Wo
     -- the win as a function of the key and the second message
     let win : Word → Word → Prop := fun k x => ∃ m₁ t₁, (decode x : Option (Word × Word)) =
       some (m₁, t₁) ∧ IsMsg lens m₁ ∧ m₁ ≠ m₀ ∧ t₁ = W k m₁
-    have hb := prob_adaptive_le keyLen (fun k => [W k m₀]) ν win c fun f => by
+    -- the second `receive` ignores exactly the words that encode no pair
+    have hign : ∀ k, (fun x => Prog.recvK (K2 k m₀) x = Prog.ignore) =
+        fun x => (decode x : Option (Word × Word)) = none := fun k => funext fun x => by
+      unfold Prog.recvK
+      rcases (decode x : Option (Word × Word)) with _ | ⟨m₁, t₁⟩ <;> simp [K2]
+    have hb := prob_adaptive_le keyLen (fun k => [W k m₀])
+      (fun t => ν t fun x => (decode x : Option (Word × Word)) = none) win c fun f => by
       let f' : Word → Word × Word := fun t => ((decode (f [t]) : Option (Word × Word))).getD (m₀, [])
       refine le_trans (Finset.card_le_card fun r hr => ?_) (hc m₀ hm₀ f')
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, win] at hr ⊢
@@ -504,7 +510,7 @@ theorem puf_game {ops : ℕ} {keyLen : ℕ} {lens : Finset ℕ} {H : Word → Wo
       rw [PMF.map_bind]
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
       simp only [Function.comp, Prog.recv, PMF.map_bind]
-      rw [← PMF.bind_pure_comp]
+      rw [hign k, ← PMF.bind_pure_comp]
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun x _ => ?_
       simp only [Function.comp, Prog.recvK]
       rcases hx : (decode x : Option (Word × Word)) with _ | ⟨m₁, t₁⟩

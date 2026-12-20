@@ -58,6 +58,8 @@ import SigabaNeoStd.Machines.Inline.Sim
 import SigabaNeoStd.Machines.Inline.Main
 import SigabaNeoStd.Machines.Inline.Prep
 import SigabaNeoStd.Machines.Inline.Oracle
+import SigabaNeoStd.Machines.Inline.SupportInv
+import SigabaNeoStd.Machines.Scan
 import SigabaNeoStd.Machines.Compose.Law
 import SigabaNeoStd.Machines.Compose.Steps
 import SigabaNeoStd.Machines.Compose.Plumbing

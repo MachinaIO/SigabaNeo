@@ -2,6 +2,7 @@ import PE.RingBTVW.SimGame
 import PE.RingBTVW.AHAssembly
 import SigabaNeoStd.Machines.Inline.InitCost
 import SigabaNeoStd.Machines.Compose.GuardCost
+import SigabaNeoStd.Machines.Inline.SupportInv
 
 /-!
 # The reduction machine, from its parts
@@ -47,25 +48,6 @@ theorem guardK_postW (D : Machine) (ob : Ob) :
     · simp
     · intro b hb; simp [hb]
   · simp
-
-open Turing MultiTapeMachine in
-/-- **The final outputs and states of a run**: `A`'s output has at most `A.time` bits, and an
-oracle keeping `InvS` on queries of at most `A.time` bits keeps it along the run. -/
-theorem _root_.SigabaNeo.Machine.runWith_support_inv {ops : ℕ} {σ : Type} (A : Machine ops)
-    (oracle : Fin ops × List Bool → StateT σ PMF (List Bool)) (InvS : σ → Prop)
-    (hinv : ∀ o b s, b.length ≤ A.time → InvS s → ∀ r ∈ (oracle (o, b) s).support, InvS r.2)
-    (x : List Bool) (s₀ : σ) (hs₀ : InvS s₀) :
-    ∀ r ∈ (A.runWith oracle x s₀).support, r.1.length ≤ A.time ∧ InvS r.2 := by
-  intro r hr
-  unfold Machine.runWith at hr
-  rw [MultiTapePTM.runOracle_eq_map, ProbOracleComp.runWith_map] at hr
-  obtain ⟨⟨c, s⟩, hcs, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hr
-  refine ⟨?_, ?_⟩
-  · have := MultiTapePTM.length_output_le_of_mem_support_runOracleConfigFrom A.machine oracle
-      A.time _ s₀ hcs
-    simpa [MultiTapeMachine.initialConfig] using this
-  · exact Inline.lawA_inv A.machine oracle InvS A.time hinv A.time _ s₀ hs₀
-      (fun o => by simp [MultiTapeMachine.initialConfig]) (c, s) hcs
 
 variable {N K k : ℕ} {hk : 2 ^ K < 2 ^ k} {c : Conf N K k} [NeZero c.d]
 variable {m : ℕ} {σ : Type}

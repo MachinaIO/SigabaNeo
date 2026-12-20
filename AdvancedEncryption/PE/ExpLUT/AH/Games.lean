@@ -177,10 +177,10 @@ theorem impl_keyGen {impl : Impl sig} (hK : KeySpec D kb L (impl.machine .keyGen
       PMF.map_comp]
     rfl
   · unfold Impl.run
-    rw [show (impl.machine Alg.keyGen).run (encodeTuple [paramsWord (univ w8) params,
+    rw [show (impl.machine PredicateEncryption.Alg.keyGen).run (encodeTuple [paramsWord (univ w8) params,
       (mskEnc D).enc msk, C]) = PMF.pure (encodeTuple []) from hKl msk C hC, PMF.pure_map,
       PMF.pure_map]
-    have : (sig Alg.keyGen).outputs.length = 1 := rfl
+    have : (sig PredicateEncryption.Alg.keyGen).outputs.length = 1 := rfl
     rw [this, decodeTuple_one_nil']
     rfl
 

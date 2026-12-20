@@ -177,7 +177,8 @@ theorem advantage_eq_zero {ops : ℕ} (p : Params) {E D : Word → Word → AlgC
   have hkey : ∀ k ∈ (uniformWord p.keyLen).support, IsKey p k :=
     fun k hk => Cslib.BitString.length_of_mem_support_uniformList hk
   apply SigabaNeo.DSL.advantage_eq_zero
-  · refine run_recv_congr (fun ⟨m₀, m₁⟩ c => ?_) (fun ⟨m₀, m₁⟩ c => ?_) pw A
+  · refine run_recv_congr (fun ⟨_, _⟩ => by simp [gameBody]) (fun ⟨m₀, m₁⟩ c => ?_)
+      (fun ⟨m₀, m₁⟩ c => ?_) pw A
     · simp only [gameBody]
       by_cases hq : Q m₀ m₁
       · simp only [Prog.advance_require, hq, ite_true, Prog.advance_drawable,
