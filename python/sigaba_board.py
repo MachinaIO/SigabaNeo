@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
 import hashlib
 import html
 import http.server
@@ -211,6 +212,24 @@ def _pid_alive(
     return True
 
 
+def _lock_is_held(state_dir: Path) -> bool:
+    """Return True if an active orchestrator holds the exclusive flock on orchestrator.lock."""
+    lp = state_dir / "orchestrator.lock"
+    if not lp.exists():
+        return False
+    try:
+        with lp.open("a+") as fh:
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+            else:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+                return False
+    except OSError:
+        return False
+
+
 def _load_orchestrator(state_dir: Path) -> dict[str, Any] | None:
     p = state_dir / "orchestrator.json"
     if not p.exists():
@@ -222,12 +241,15 @@ def _load_orchestrator(state_dir: Path) -> dict[str, Any] | None:
     if not isinstance(data, dict):
         return None
     out = dict(data)
-    alive = _pid_alive(
+    pid_ok = _pid_alive(
         out.get("pid"),
         expected_start_time=out.get("proc_start_time"),
         expected_pid_ns=out.get("pid_ns"),
     )
+    lock_ok = _lock_is_held(state_dir)
+    alive = pid_ok or lock_ok
     out["alive"] = alive
+    out["same_pid_ns"] = pid_ok
     if not alive and out.get("status") in ("running", "paused", "starting", "backoff"):
         out["status"] = "stopped" if out.get("control") == "stop" else "dead"
     return out

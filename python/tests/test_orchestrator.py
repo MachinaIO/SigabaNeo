@@ -128,9 +128,15 @@ class TestProviderAdapters(unittest.TestCase):
                 dag_dir=dag,
                 session_id="thr-999",
                 unsafe_auto_approve=True,
+                extra_args=["--add-dir", "/tmp/extra"],
                 last_msg_file=last_msg,
             )
-            self.assertEqual(argv2[:4], ["codex", "exec", "resume", "--json"])
+            self.assertEqual(argv2[:2], ["codex", "exec"])
+            self.assertIn("--add-dir", argv2)
+            self.assertIn("resume", argv2)
+            # `codex exec` flags (like `--add-dir` and `-C`) MUST appear BEFORE `resume`.
+            self.assertLess(argv2.index("--add-dir"), argv2.index("resume"))
+            self.assertLess(argv2.index("-C"), argv2.index("resume"))
             self.assertNotIn("--approve-for-me", argv2)
             self.assertIn("--dangerously-bypass-approvals-and-sandbox", argv2)
             self.assertEqual(argv2[-2:], ["thr-999", "-"])
@@ -303,14 +309,20 @@ print(json.dumps({{"session_id": sid, "result": "Cycle 4 fresh session"}}))
             md = B.render_markdown(board)
             self.assertIn("## 7. Dedicated Orchestrator", md)
 
-    def test_timeout_kills_descendant_process_group_promptly(self):
+    def test_timeout_kills_sigterm_ignoring_descendant_process_group(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             dag_dir = root / "dag_repo"
             (dag_dir / "dag").mkdir(parents=True)
             state_dir = root / "state"
+            child_pid_file = root / "descendant.pid"
             fake_cli = root / "slow_descendant.sh"
-            fake_cli.write_text("#!/bin/sh\nsleep 3 &\nwait\n")
+            # Leader exits immediately on SIGTERM, while descendant ignores SIGTERM!
+            fake_cli.write_text(
+                "#!/bin/sh\n"
+                f"sh -c 'trap \"\" TERM; echo $$ > {child_pid_file}; sleep 10' &\n"
+                "sleep 10\n"
+            )
             fake_cli.chmod(0o700)
 
             t0 = time.monotonic()
@@ -320,7 +332,7 @@ print(json.dumps({{"session_id": sid, "result": "Cycle 4 fresh session"}}))
                 provider="codex",
                 state_dir=state_dir,
                 binary=str(fake_cli),
-                turn_timeout=0.1,
+                turn_timeout=0.2,
                 max_iterations=1,
                 base_backoff=0.0,
                 cooldown=0.0,
@@ -328,10 +340,242 @@ print(json.dumps({{"session_id": sid, "result": "Cycle 4 fresh session"}}))
             )
             elapsed = time.monotonic() - t0
             self.assertEqual(rc, 0)
-            # Must terminate process group promptly rather than waiting 3s for the child sleep!
-            self.assertLess(elapsed, 1.5)
+            self.assertLess(elapsed, 2.0)
             st = O.read_orchestrator_status(state_dir)
             self.assertIn("timed out", st["last_error"])
+            # The SIGTERM-ignoring descendant MUST have been killed by SIGKILL!
+            self.assertTrue(child_pid_file.exists())
+            desc_pid = int(child_pid_file.read_text().strip())
+            self.assertFalse(B._pid_alive(desc_pid))
+
+    def test_concurrent_detached_starts_only_one_wins(self):
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dag_dir = root / "dag_repo"
+            (dag_dir / "dag").mkdir(parents=True)
+            state_dir = root / "state"
+            fake_cli = _make_fake_cli(
+                root / "fake_codex.py",
+                """
+import json, sys, time
+_ = sys.stdin.read()
+time.sleep(0.2)
+print(json.dumps({"type": "thread.started", "thread_id": "thr-race"}))
+""",
+            )
+            cmd = [
+                sys.executable,
+                str(ROOT / "python" / "sigaba_orchestrator.py"),
+                "start",
+                "--dag",
+                str(dag_dir),
+                "--provider",
+                "codex",
+                "--binary",
+                str(fake_cli),
+                "--state-dir",
+                str(state_dir),
+                "--cooldown",
+                "0.1",
+                "--no-gh",
+            ]
+            procs = [subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(3)]
+            try:
+                results = [(p.communicate(timeout=10), p.returncode) for p in procs]
+                successes = [r for r in results if r[1] == 0]
+                failures = [r for r in results if r[1] != 0]
+                self.assertEqual(len(successes), 1, f"expected exactly 1 winner, got: {results}")
+                self.assertEqual(len(failures), 2)
+                win_out = json.loads(successes[0][0][0])
+                self.assertTrue(win_out["ok"])
+            finally:
+                O.main(["stop", "--state-dir", str(state_dir), "--timeout", "5"])
+
+    def test_agy_steering_budget_retains_undelivered_messages(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dag_dir = root / "dag_repo"
+            (dag_dir / "dag").mkdir(parents=True)
+            state_dir = root / "state"
+            seen_prompts = root / "prompts.jsonl"
+
+            # Queue two 35KB steering messages: only one fits under agy's 60KB cap at a time.
+            msg1 = "FIRST_DIRECTIVE:" + ("A" * 35_000)
+            msg2 = "SECOND_DIRECTIVE:" + ("B" * 35_000)
+            O.append_steering(state_dir, msg1)
+            O.append_steering(state_dir, msg2)
+
+            fake_agy = _make_fake_cli(
+                root / "fake_agy.py",
+                f"""
+import json, sys
+from pathlib import Path
+prompt = ""
+for a in sys.argv[1:]:
+    if a.startswith("--print="):
+        prompt = a[len("--print="):]
+with Path({str(seen_prompts)!r}).open("a") as f:
+    f.write(json.dumps({{
+        "has_1": "FIRST_DIRECTIVE:" in prompt,
+        "has_2": "SECOND_DIRECTIVE:" in prompt,
+        "bytes": len(prompt.encode("utf-8")),
+    }}) + "\\n")
+print(json.dumps({{"conversation_id": "conv-budget", "response": "ok"}}))
+""",
+            )
+            rc = O.run_supervisor_loop(
+                dag_dir=dag_dir,
+                repo=None,
+                provider="antigravity",
+                state_dir=state_dir,
+                binary=str(fake_agy),
+                cooldown=0.01,
+                max_iterations=2,
+                include_gh=False,
+            )
+            self.assertEqual(rc, 0)
+            rows = [json.loads(ln) for ln in seen_prompts.read_text().splitlines()]
+            self.assertEqual(len(rows), 2)
+            # Cycle 1 gets ONLY directive 1 intact (under 60KB), retaining directive 2 for cycle 2!
+            self.assertTrue(rows[0]["has_1"])
+            self.assertFalse(rows[0]["has_2"])
+            self.assertLessEqual(rows[0]["bytes"], O.AGY_MAX_PROMPT_BYTES)
+            self.assertFalse(rows[1]["has_1"])
+            self.assertTrue(rows[1]["has_2"])
+            self.assertLessEqual(rows[1]["bytes"], O.AGY_MAX_PROMPT_BYTES)
+            unread, _ = O.read_unread_steering(state_dir)
+            self.assertEqual(len(unread), 0)
+
+    def test_cross_namespace_board_health_and_unbounded_turn_stop(self):
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dag_dir = root / "dag_repo"
+            (dag_dir / "dag").mkdir(parents=True)
+            state_dir = root / "state"
+            fake_slow = root / "slow.sh"
+            fake_slow.write_text("#!/bin/sh\nsleep 30\n")
+            fake_slow.chmod(0o700)
+
+            proc = subprocess.Popen(
+                [
+                    sys.executable,
+                    str(ROOT / "python" / "sigaba_orchestrator.py"),
+                    "start",
+                    "--foreground",
+                    "--dag",
+                    str(dag_dir),
+                    "--provider",
+                    "codex",
+                    "--binary",
+                    str(fake_slow),
+                    "--state-dir",
+                    str(state_dir),
+                    "--cooldown",
+                    "0.05",
+                    "--no-gh",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            try:
+                for _ in range(60):
+                    st = O.read_orchestrator_status(state_dir)
+                    if st and st.get("status") == "running" and st.get("iteration", 0) >= 1:
+                        break
+                    time.sleep(0.05)
+                else:
+                    self.fail("supervisor did not enter running state")
+
+                # Simulate inspecting from a different PID namespace by rewriting pid_ns in orchestrator.json.
+                sp = state_dir / "orchestrator.json"
+                data = json.loads(sp.read_text())
+                data["pid_ns"] = "pid:[9999999999]"
+                sp.write_text(json.dumps(data))
+
+                # Both orchestrator status AND sigaba board must report alive=True via shared lock check!
+                st_cross = O.read_orchestrator_status(state_dir)
+                board = B.compute_board(dag_dir=dag_dir, state_dir=state_dir, include_gh=False)
+                self.assertTrue(st_cross["alive"])
+                self.assertFalse(st_cross["same_pid_ns"])
+                self.assertEqual(st_cross["status"], "running")
+                self.assertTrue(board["orchestrator"]["alive"])
+                self.assertEqual(board["orchestrator"]["status"], "running")
+
+                # Stop from another namespace (without signaling PID) must still interrupt unbounded turn promptly!
+                t0 = time.monotonic()
+                rc_stop = O.main(["stop", "--state-dir", str(state_dir), "--timeout", "3"])
+                elapsed = time.monotonic() - t0
+                self.assertEqual(rc_stop, 0)
+                self.assertLess(elapsed, 2.5)
+                self.assertEqual(proc.wait(timeout=3.0), 0)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=2.0)
+
+    def test_per_track_advisory_visibility_when_one_track_moves(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dag_dir = root / "dag_repo"
+            (dag_dir / "dag" / "Definitions").mkdir(parents=True)
+            # Register a tagged assumption so cryptanalysis track is tracked.
+            (dag_dir / "dag" / "Definitions" / "Def_Assump.lean").write_text("def A : Prop := True\n")
+            (dag_dir / "dag" / "Definitions" / "Def_Assump.json").write_text(
+                json.dumps({"tags": ["assumption"]})
+            )
+            state_dir = root / "state"
+            prompts_log = root / "prompts.jsonl"
+
+            fake_cli = _make_fake_cli(
+                root / "fake_claude.py",
+                f"""
+import json, sys
+from pathlib import Path
+state_dir = Path({str(state_dir)!r})
+prompts_log = Path({str(prompts_log)!r})
+prompt = sys.stdin.read()
+sid = "s-track"
+idx = len(prompts_log.read_text().splitlines()) + 1 if prompts_log.exists() else 1
+with prompts_log.open("a") as f:
+    f.write(json.dumps({{"idx": idx, "prompt": prompt}}) + "\\n")
+# Design worker progresses every cycle, while cryptanalysis never changes!
+wdir = state_dir / "workers"
+wdir.mkdir(parents=True, exist_ok=True)
+(wdir / "design-1.json").write_text(json.dumps({{
+    "slot": "design-1",
+    "role": "design",
+    "status": "running",
+    "iteration": idx,
+    "last_note": f"design step {{idx}}",
+}}))
+print(json.dumps({{"session_id": sid, "result": f"step {{idx}}"}}))
+""",
+            )
+            rc = O.run_supervisor_loop(
+                dag_dir=dag_dir,
+                repo=None,
+                provider="claude",
+                state_dir=state_dir,
+                binary=str(fake_cli),
+                cooldown=0.01,
+                max_iterations=3,
+                include_gh=False,
+            )
+            self.assertEqual(rc, 0)
+            rows = [json.loads(ln) for ln in prompts_log.read_text().splitlines()]
+            # By cycle 3, overall board kept changing (Design moved), yet advisory notes quiet cryptanalysis!
+            self.assertIn("cryptanalysis (2 cycles)", rows[2]["prompt"])
+            st = O.read_orchestrator_status(state_dir)
+            self.assertEqual(st["consecutive_no_delta"], 0)
+            self.assertEqual(st["track_no_delta"]["design"], 0)
+            self.assertEqual(st["track_no_delta"]["cryptanalysis"], 3)
+            # Session was NOT forcibly reset!
+            self.assertEqual(st["session_turns"], 3)
 
     def test_unexpected_exception_records_crashed_status(self):
         with tempfile.TemporaryDirectory() as td:

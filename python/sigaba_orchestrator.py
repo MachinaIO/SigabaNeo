@@ -56,6 +56,7 @@ PROVIDER_BINARIES = {
     "codex": "codex",
     "antigravity": "agy",
 }
+AGY_MAX_PROMPT_BYTES = 60_000
 
 SESSION_RESET_RE = re.compile(
     r"(context\s+(length|window)|prompt\s+is\s+too\s+long|maximum\s+context|"
@@ -218,14 +219,14 @@ def build_provider_command(
 
     if norm == "codex":
         if session_id:
-            argv = [exe, "exec", "resume", "--json"]
+            # Place `codex exec` flags (e.g. `-C`, `--add-dir`, `-s`) BEFORE `resume`.
+            argv = [exe, "exec", "-C", str(dag_dir), *extra, "resume", "--json"]
             if unsafe_auto_approve:
                 argv.append("--dangerously-bypass-approvals-and-sandbox")
             if model:
                 argv += ["-m", model]
             if last_msg_file is not None:
                 argv += ["-o", str(last_msg_file)]
-            argv += extra
             argv += [session_id, "-"]
             return argv, prompt, None
 
@@ -244,7 +245,7 @@ def build_provider_command(
 
     if norm == "antigravity":
         # Enforce strict UTF-8 byte bound well under Linux MAX_ARG_STRLEN (128 KiB).
-        safe_prompt = _truncate_utf8_bytes(prompt, max_bytes=60_000)
+        safe_prompt = _truncate_utf8_bytes(prompt, max_bytes=AGY_MAX_PROMPT_BYTES)
         argv = [exe, "--output-format", "json"]
         if session_id:
             argv += ["--resume", session_id]
@@ -381,12 +382,45 @@ def progress_fingerprint(board: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
 
 
+def track_fingerprints(board: dict[str, Any]) -> dict[str, str]:
+    """Factual per-role fingerprints from structured board standings and role-tagged workers."""
+    workers = board.get("workers") or []
+    design_workers = [
+        (w.get("slot"), w.get("status"), w.get("iteration"), w.get("updated_at"), w.get("last_note"))
+        for w in workers
+        if str(w.get("role") or "").strip().lower() == "design"
+    ]
+    crypto_workers = [
+        (w.get("slot"), w.get("status"), w.get("iteration"), w.get("updated_at"), w.get("last_note"))
+        for w in workers
+        if str(w.get("role") or "").strip().lower() in ("cryptanalysis", "crypto")
+    ]
+    design_payload = {
+        "primitives": board.get("primitives") or [],
+        "workers": design_workers,
+    }
+    crypto_payload = {
+        "assumptions": board.get("assumptions") or [],
+        "workers": crypto_workers,
+    }
+    return {
+        "design": hashlib.sha256(json.dumps(design_payload, sort_keys=True).encode()).hexdigest()[:16],
+        "cryptanalysis": hashlib.sha256(json.dumps(crypto_payload, sort_keys=True).encode()).hexdigest()[:16],
+    }
+
+
 def read_unread_steering(state_dir: Path) -> tuple[list[dict[str, Any]], int]:
     """Return `(unread_entries, new_line_count)` from `inbox.jsonl`."""
+    entries, _seen, total = _read_unread_steering_window(state_dir)
+    return entries, total
+
+
+def _read_unread_steering_window(state_dir: Path) -> tuple[list[dict[str, Any]], int, int]:
+    """Return `(unread_entries, seen_before, total_lines)` from `inbox.jsonl`."""
     inbox = state_dir / "inbox.jsonl"
     cursor_path = state_dir / "inbox_cursor.json"
     if not inbox.exists():
-        return [], 0
+        return [], 0, 0
     lines = [ln for ln in inbox.read_text(errors="replace").splitlines() if ln.strip()]
     cur = _read_json(cursor_path, {}) or {}
     seen = int(cur.get("lines_read", 0))
@@ -400,7 +434,7 @@ def read_unread_steering(state_dir: Path) -> tuple[list[dict[str, Any]], int]:
                 entries.append(obj)
         except Exception:
             entries.append({"ts": _utc_now(), "message": ln})
-    return entries, len(lines)
+    return entries, seen, len(lines)
 
 
 def commit_steering_cursor(state_dir: Path, lines_read: int) -> None:
@@ -463,50 +497,74 @@ def _try_acquire_lock(state_dir: Path) -> Any | None:
     return fh
 
 
-def _lock_is_held(state_dir: Path) -> bool:
-    lp = _lock_path(state_dir)
-    if not lp.exists():
-        return False
-    fh = lp.open("a+")
+def _pgroup_alive(pgid: int) -> bool:
     try:
-        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return True
-    else:
-        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
         return False
-    finally:
-        fh.close()
+    except PermissionError:
+        pass
+    except OSError:
+        return False
+    # On Linux, os.killpg(pgid, 0) succeeds even when only unreaped zombies remain in pgid.
+    proc_root = Path("/proc")
+    if proc_root.is_dir():
+        for entry in proc_root.iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                txt = (entry / "stat").read_text()
+                rparen = txt.rfind(")")
+                if rparen == -1:
+                    continue
+                fields = txt[rparen + 2 :].split()
+                if len(fields) > 2 and int(fields[2]) == pgid and fields[0] != "Z":
+                    return True
+            except (OSError, ValueError):
+                continue
+        return False
+    return True
 
 
-def _terminate_process_group(proc: subprocess.Popen[Any], grace: float = 1.0) -> None:
-    """Terminate a child process and its entire owned process group without hanging."""
+def _terminate_process_group(proc: subprocess.Popen[Any], grace: float = 0.5) -> None:
+    """Terminate a child process and every survivor in its owned process group."""
+    pgid = proc.pid
     try:
-        os.killpg(proc.pid, signal.SIGTERM)
+        os.killpg(pgid, signal.SIGTERM)
     except (ProcessLookupError, PermissionError, OSError):
         try:
             proc.terminate()
         except OSError:
             pass
-    try:
-        proc.wait(timeout=grace)
-        return
-    except subprocess.TimeoutExpired:
-        pass
-    try:
-        os.killpg(proc.pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError, OSError):
+
+    deadline = time.monotonic() + max(0.0, grace)
+    while time.monotonic() < deadline:
+        if proc.poll() is not None and not _pgroup_alive(pgid):
+            return
+        time.sleep(0.05)
+
+    if proc.poll() is None or _pgroup_alive(pgid):
         try:
-            proc.kill()
-        except OSError:
-            pass
-    try:
-        proc.wait(timeout=2.0)
-    except subprocess.TimeoutExpired:
-        pass
+            os.killpg(pgid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError, OSError):
+            try:
+                proc.kill()
+            except OSError:
+                pass
+
+    kill_deadline = time.monotonic() + 2.0
+    while time.monotonic() < kill_deadline:
+        if proc.poll() is None:
+            try:
+                proc.wait(timeout=0.05)
+            except subprocess.TimeoutExpired:
+                pass
+        if proc.poll() is not None and not _pgroup_alive(pgid):
+            return
+        time.sleep(0.05)
 
 
-def build_orchestrator_prompt(
+def build_orchestrator_prompt_with_budget(
     *,
     is_fresh_session: bool,
     dag_dir: Path,
@@ -517,15 +575,22 @@ def build_orchestrator_prompt(
     steering: list[dict[str, Any]],
     handoff_text: str,
     consecutive_no_delta: int,
+    track_no_delta: dict[str, int] | None = None,
     iteration: int,
-) -> str:
-    """Build a concise, non-hobbling prompt (full on fresh session, terse delta on resume)."""
+    max_bytes: int | None = None,
+) -> tuple[str, int]:
+    """Build prompt and return `(prompt_text, delivered_steering_count)`.
+
+    When `max_bytes` is set (for CLI argv limits such as `agy --print=`), steering messages are
+    packed whole in FIFO order and `board_md` is truncated first so unseen steering directives are
+    never silently discarded and acknowledged.
+    """
     repo_flag = f" --repo {repo}" if repo else ""
     sigaba_cmd = f"python3 {Path(__file__).resolve().parent / 'sigaba_research.py'}"
 
-    parts: list[str] = []
+    head_parts: list[str] = []
     if is_fresh_session:
-        parts.append(
+        head_parts.append(
             f"""# Sigaba Dedicated Research Orchestrator
 
 You are the **dedicated Research Orchestrator** for a Sigaba-Neo DAG repository.
@@ -552,33 +617,118 @@ driving continuous, Lean-verified **Design AI + Cryptanalysis AI** research.
 """
         )
         if goal_text.strip():
-            parts.append("## Research Goal (from Human)\n\n" + goal_text.strip())
+            head_parts.append("## Research Goal (from Human)\n\n" + goal_text.strip())
         if handoff_text.strip():
-            parts.append("## Handoff from Previous Orchestrator Session\n\n" + handoff_text.strip())
+            head_parts.append("## Handoff from Previous Orchestrator Session\n\n" + handoff_text.strip())
     else:
-        parts.append(
+        head_parts.append(
             f"# Orchestrator Cycle #{iteration}\n\n"
             "Continue continuous Design & Cryptanalysis research from the current board below. "
             "Do not wait idle for CI, merges, or user input. End with a concise 3–5 line delta summary."
         )
 
+    advisories: list[str] = []
     if consecutive_no_delta >= 2:
-        parts.append(
-            f"## Advisory Note\n"
-            f"Observable board state (HEAD, open PRs, notes, workers) has not changed across the last "
-            f"{consecutive_no_delta} cycles. Consider pushing a concrete artifact (Draft/Ready PR, "
-            "local verification result, or note), switching to an unblocked Design/Cryptanalysis track, "
-            f"or writing `{state_dir / 'handoff.md'}` if you want a clean session reset."
+        advisories.append(
+            f"- Observable board state (HEAD, open PRs, notes, workers) has not changed across "
+            f"the last {consecutive_no_delta} cycles. Consider pushing a concrete artifact, switching "
+            f"routes, or writing `{state_dir / 'handoff.md'}` if you want a clean session reset."
         )
+    if track_no_delta:
+        quiet = [
+            f"{role} ({cnt} cycles)"
+            for role, cnt in sorted(track_no_delta.items())
+            if cnt >= 2
+        ]
+        if quiet:
+            advisories.append(
+                f"- Per-track standings/workers with no observed change: {', '.join(quiet)}. "
+                "Verify neither Design nor Cryptanalysis is neglected (advisory only)."
+            )
+    if advisories:
+        head_parts.append("## Advisory Notes\n" + "\n".join(advisories))
 
-    if steering:
-        lines = ["## New Human Steering Directives"]
-        for item in steering:
-            lines.append(f"- [{item.get('ts', '')}] {item.get('message', '')}")
-        parts.append("\n".join(lines))
+    head_text = "\n\n".join(head_parts)
+    board_section = "## Current Board Snapshot\n\n" + board_md.strip()
 
-    parts.append("## Current Board Snapshot\n\n" + board_md.strip())
-    return "\n\n".join(parts) + "\n"
+    if max_bytes is None:
+        parts = [head_text]
+        if steering:
+            lines = ["## New Human Steering Directives"]
+            for item in steering:
+                lines.append(f"- [{item.get('ts', '')}] {item.get('message', '')}")
+            parts.append("\n".join(lines))
+        parts.append(board_section)
+        return "\n\n".join(parts) + "\n", len(steering)
+
+    # Budgeted assembly (e.g. `agy --print=`): keep steering messages intact, truncate board first.
+    min_board_bytes = min(len(board_section.encode("utf-8")), 4_000)
+    sep_bytes = len("\n\n".encode("utf-8"))
+    head_bytes = len(head_text.encode("utf-8"))
+    steering_header = "## New Human Steering Directives\n"
+    steering_budget = max(
+        0,
+        max_bytes - head_bytes - min_board_bytes - (3 * sep_bytes) - len(steering_header.encode("utf-8")) - 16,
+    )
+
+    packed_lines: list[str] = []
+    used_steering_bytes = 0
+    delivered_count = 0
+    for item in steering:
+        line = f"- [{item.get('ts', '')}] {item.get('message', '')}"
+        line_bytes = len((line + "\n").encode("utf-8"))
+        if used_steering_bytes + line_bytes <= steering_budget:
+            packed_lines.append(line)
+            used_steering_bytes += line_bytes
+            delivered_count += 1
+        elif delivered_count == 0 and steering_budget > 64:
+            # Single directive exceeds entire budget: deliver truncated copy rather than deadlocking forever.
+            packed_lines.append(_truncate_utf8_bytes(line, max_bytes=steering_budget))
+            used_steering_bytes = steering_budget
+            delivered_count = 1
+            break
+        else:
+            break
+
+    parts = [head_text]
+    if packed_lines:
+        parts.append(steering_header + "\n".join(packed_lines))
+    prefix_text = "\n\n".join(parts)
+    remaining_for_board = max(256, max_bytes - len(prefix_text.encode("utf-8")) - sep_bytes - 4)
+    fitted_board = _truncate_utf8_bytes(board_section, max_bytes=remaining_for_board)
+    final_prompt = _truncate_utf8_bytes(prefix_text + "\n\n" + fitted_board + "\n", max_bytes=max_bytes)
+    return final_prompt, delivered_count
+
+
+def build_orchestrator_prompt(
+    *,
+    is_fresh_session: bool,
+    dag_dir: Path,
+    repo: str | None,
+    state_dir: Path,
+    board_md: str,
+    goal_text: str,
+    steering: list[dict[str, Any]],
+    handoff_text: str,
+    consecutive_no_delta: int,
+    track_no_delta: dict[str, int] | None = None,
+    iteration: int,
+) -> str:
+    prompt, _ = build_orchestrator_prompt_with_budget(
+        is_fresh_session=is_fresh_session,
+        dag_dir=dag_dir,
+        repo=repo,
+        state_dir=state_dir,
+        board_md=board_md,
+        goal_text=goal_text,
+        steering=steering,
+        handoff_text=handoff_text,
+        consecutive_no_delta=consecutive_no_delta,
+        track_no_delta=track_no_delta,
+        iteration=iteration,
+        max_bytes=None,
+    )
+    return prompt
 
 
 def read_orchestrator_status(state_dir: Path) -> dict[str, Any] | None:
@@ -592,7 +742,7 @@ def read_orchestrator_status(state_dir: Path) -> dict[str, Any] | None:
         expected_start_time=out.get("proc_start_time"),
         expected_pid_ns=out.get("pid_ns"),
     )
-    lock_ok = _lock_is_held(state_dir)
+    lock_ok = B._lock_is_held(state_dir)
     alive = pid_ok or lock_ok
     out["alive"] = alive
     out["same_pid_ns"] = pid_ok
@@ -663,8 +813,10 @@ def run_supervisor_loop(
     session_turns = 0
     iteration = 0
     consecutive_no_delta = 0
+    track_no_delta = {"design": 0, "cryptanalysis": 0}
     consecutive_errors = 0
     last_fp: str | None = None
+    last_track_fps: dict[str, str] | None = None
     last_progress_at = started_at
     last_summary = ""
     last_error: str | None = None
@@ -695,6 +847,7 @@ def run_supervisor_loop(
                 "heartbeat_at": _utc_now(),
                 "last_progress_at": last_progress_at,
                 "consecutive_no_delta": consecutive_no_delta,
+                "track_no_delta": dict(track_no_delta),
                 "consecutive_errors": consecutive_errors,
                 "last_summary": last_summary,
                 "last_error": last_error,
@@ -752,18 +905,22 @@ def run_supervisor_loop(
             before_fp = progress_fingerprint(board)
             if last_fp is None:
                 last_fp = before_fp
+            before_track_fps = track_fingerprints(board)
+            if last_track_fps is None:
+                last_track_fps = before_track_fps
 
-            # 2. Read unread steering directives (only committed after a successful turn).
+            # 2. Read unread steering directives (only committed after a successful turn,
+            #    and only for directives that fit within provider argv budgets).
             handoff_path = resolved_state / "handoff.md"
             handoff_mtime_before = handoff_path.stat().st_mtime if handoff_path.exists() else 0.0
-            steering, new_cursor = read_unread_steering(resolved_state)
+            steering, seen_before, _total_lines = _read_unread_steering_window(resolved_state)
             handoff_text = handoff_path.read_text(errors="replace") if handoff_path.exists() else ""
             if _goal_path(resolved_state).exists():
                 goal_text = _goal_path(resolved_state).read_text(errors="replace").strip()
 
             iteration += 1
             is_fresh = session_id is None
-            prompt = build_orchestrator_prompt(
+            prompt, delivered_steering = build_orchestrator_prompt_with_budget(
                 is_fresh_session=is_fresh,
                 dag_dir=dag_dir,
                 repo=repo,
@@ -773,18 +930,22 @@ def run_supervisor_loop(
                 steering=steering,
                 handoff_text=handoff_text if is_fresh else "",
                 consecutive_no_delta=consecutive_no_delta,
+                track_no_delta=track_no_delta,
                 iteration=iteration,
+                max_bytes=AGY_MAX_PROMPT_BYTES if norm_provider == "antigravity" else None,
             )
 
             _write_status("running", control_action="run")
             _append_log(
                 resolved_state,
                 f"Cycle #{iteration} starting (fresh={is_fresh}, session={session_id or 'new'}, "
-                f"steering={len(steering)}, no_delta={consecutive_no_delta})",
+                f"steering={delivered_steering}/{len(steering)}, no_delta={consecutive_no_delta}, "
+                f"track_no_delta={track_no_delta})",
             )
 
             # 3. Invoke provider CLI in its own process group with file-backed stdout/stderr
-            #    so stray descendants can never hold pipes open or hang cleanup.
+            #    so stray descendants can never hold pipes open, and poll control.json so
+            #    cross-namespace stop requests interrupt active turns promptly.
             tmp_dir_obj = tempfile.TemporaryDirectory(prefix="sigaba_orch_")
             try:
                 tmp_root = Path(tmp_dir_obj.name)
@@ -823,12 +984,34 @@ def run_supervisor_loop(
                         start_new_session=True,
                     )
                     timed_out = False
+                    turn_deadline = (time.monotonic() + turn_timeout) if turn_timeout is not None else None
                     try:
-                        rc = active_proc.wait(timeout=turn_timeout)
-                    except subprocess.TimeoutExpired:
-                        timed_out = True
-                        _terminate_process_group(active_proc, grace=0.5)
-                        rc = 124
+                        while True:
+                            if stop_requested:
+                                _terminate_process_group(active_proc, grace=0.5)
+                                rc = active_proc.poll() if active_proc.poll() is not None else 143
+                                break
+                            c_now = _read_json(_control_path(resolved_state), {}) or {}
+                            if str(c_now.get("action") or "").lower() == "stop":
+                                stop_requested = True
+                                _append_log(resolved_state, "Stop requested via control.json during active turn; terminating turn.")
+                                _terminate_process_group(active_proc, grace=0.5)
+                                rc = active_proc.poll() if active_proc.poll() is not None else 143
+                                break
+                            step = 0.25
+                            if turn_deadline is not None:
+                                rem = turn_deadline - time.monotonic()
+                                if rem <= 0:
+                                    timed_out = True
+                                    _terminate_process_group(active_proc, grace=0.5)
+                                    rc = 124
+                                    break
+                                step = min(step, rem)
+                            try:
+                                rc = active_proc.wait(timeout=step)
+                                break
+                            except subprocess.TimeoutExpired:
+                                continue
                     finally:
                         active_proc = None
 
@@ -874,9 +1057,9 @@ def run_supervisor_loop(
                     time.sleep(min(1.0, max(0.05, deadline - time.monotonic())))
                 continue
 
-            # 5. Turn succeeded: commit steering cursor and update progress tracking.
-            if steering:
-                commit_steering_cursor(resolved_state, new_cursor)
+            # 5. Turn succeeded: commit ONLY the steering messages actually delivered intact.
+            if delivered_steering > 0:
+                commit_steering_cursor(resolved_state, seen_before + delivered_steering)
 
             consecutive_errors = 0
             last_error = None
@@ -899,6 +1082,19 @@ def run_supervisor_loop(
                 consecutive_no_delta = 0
             else:
                 consecutive_no_delta += 1
+
+            after_track_fps = track_fingerprints(after_board)
+            if after_track_fps["design"] != last_track_fps["design"]:
+                track_no_delta["design"] = 0
+            else:
+                track_no_delta["design"] += 1
+            if not after_board.get("assumptions"):
+                track_no_delta["cryptanalysis"] = 0
+            elif after_track_fps["cryptanalysis"] != last_track_fps["cryptanalysis"]:
+                track_no_delta["cryptanalysis"] = 0
+            else:
+                track_no_delta["cryptanalysis"] += 1
+            last_track_fps = after_track_fps
 
             # Rotate only if the orchestrator itself requested it by writing/updating handoff.md.
             if handoff_path.exists() and handoff_path.stat().st_mtime > handoff_mtime_before:
@@ -1052,20 +1248,29 @@ def start_command(args: argparse.Namespace) -> int:
 
     deadline = time.monotonic() + 3.0
     st = None
+    owned = False
     while time.monotonic() < deadline:
-        st = read_orchestrator_status(state_dir)
-        if st and st.get("pid") == proc.pid:
-            break
         if proc.poll() is not None:
+            break
+        st = read_orchestrator_status(state_dir)
+        if st and st.get("pid") == proc.pid and st.get("alive"):
+            owned = True
             break
         time.sleep(0.05)
 
-    if proc.poll() is not None and not (st and st.get("alive")):
+    # Confirm the launched child itself actually acquired the lock and is still running.
+    if proc.poll() is not None or not owned:
+        rc_child = proc.poll()
+        st_cur = read_orchestrator_status(state_dir)
+        if st_cur and st_cur.get("alive") and st_cur.get("pid") != proc.pid:
+            err_msg = f"another orchestrator won startup race (owner pid={st_cur.get('pid')})"
+        else:
+            err_msg = f"orchestrator child did not take ownership (rc={rc_child}); check {_log_path(state_dir)}"
         print(
             json.dumps(
                 {
                     "ok": False,
-                    "error": f"orchestrator exited immediately (rc={proc.returncode}); check {_log_path(state_dir)}",
+                    "error": err_msg,
                     "log_file": str(_log_path(state_dir)),
                 },
                 indent=2,
@@ -1119,7 +1324,7 @@ def _cmd_stop(state_dir: Path, timeout: float = 10.0) -> int:
     same_ns_alive = bool(st and st.get("same_pid_ns"))
     detached = bool(st and st.get("detached"))
 
-    if pid and same_ns_alive:
+    if pid and pid != os.getpid() and same_ns_alive:
         try:
             if detached:
                 os.killpg(pid, signal.SIGTERM)
@@ -1129,31 +1334,34 @@ def _cmd_stop(state_dir: Path, timeout: float = 10.0) -> int:
             pass
 
     if st and st.get("alive"):
+        stopped_cleanly = False
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            if pid and same_ns_alive:
+            if pid and pid != os.getpid() and same_ns_alive:
                 try:
                     os.waitpid(pid, os.WNOHANG)
                 except ChildProcessError:
                     pass
             cur = read_orchestrator_status(state_dir)
-            if not cur or not cur.get("alive"):
+            if not cur or not cur.get("alive") or cur.get("status") in ("stopped", "crashed", "dead"):
+                stopped_cleanly = True
                 break
             time.sleep(0.1)
 
-        cur = read_orchestrator_status(state_dir)
-        if pid and cur and cur.get("same_pid_ns"):
-            try:
-                if detached:
-                    os.killpg(pid, signal.SIGKILL)
-                else:
-                    os.kill(pid, signal.SIGKILL)
-            except OSError:
-                pass
-            try:
-                os.waitpid(pid, os.WNOHANG)
-            except ChildProcessError:
-                pass
+        if not stopped_cleanly:
+            cur = read_orchestrator_status(state_dir)
+            if pid and pid != os.getpid() and cur and cur.get("same_pid_ns") and cur.get("status") not in ("stopped", "crashed", "dead"):
+                try:
+                    if detached:
+                        os.killpg(pid, signal.SIGKILL)
+                    else:
+                        os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+                try:
+                    os.waitpid(pid, os.WNOHANG)
+                except ChildProcessError:
+                    pass
 
     final = read_orchestrator_status(state_dir)
     still_alive = bool(final and final.get("alive"))
@@ -1183,11 +1391,12 @@ def _cmd_status(state_dir: Path, as_json: bool) -> int:
     if as_json:
         print(json.dumps(st, indent=2))
         return 0
+    tnd = st.get("track_no_delta") or {}
     lines = [
         f"Orchestrator: {st.get('status')} (alive={st.get('alive')}, pid={st.get('pid')}, provider={st.get('provider')})",
         f"  DAG: {st.get('dag')} | Repo: {st.get('repo') or 'local'}",
         f"  State dir: {st.get('state_dir') or state_dir}",
-        f"  Iteration: {st.get('iteration')} (session turns: {st.get('session_turns')}, no-delta streak: {st.get('consecutive_no_delta', 0)})",
+        f"  Iteration: {st.get('iteration')} (session turns: {st.get('session_turns')}, no-delta: {st.get('consecutive_no_delta', 0)}, tracks: design={tnd.get('design', 0)}, crypto={tnd.get('cryptanalysis', 0)})",
         f"  Unread steering: {st.get('unread_steering', 0)} | Heartbeat: {st.get('heartbeat_at')} | Last progress: {st.get('last_progress_at')}",
     ]
     if st.get("goal"):
