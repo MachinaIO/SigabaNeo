@@ -15,12 +15,13 @@ Codex, Antigravity). The user's interactive session acts as a lightweight **Main
 Plane** (conversation, progress reporting, live steering), while a separate top-level
 **Orchestrator** agent runs in an external OS-level revive loop (`sigaba orchestrator`) using the
 same CLI provider, delegating Design and Cryptanalysis work to its own native subagents. No
-task FSM or per-tool hook policing schedules or restricts the agents: the supervisor enforces only
-liveness and dual-track progress. The Lean DAG itself is the research graph (AND = a sketch's
-hypotheses, OR = multiple solutions of one proposition), with no `sorry` anywhere in the DAG.
-Design minimizes submission cost `N`, cryptanalysis minimizes attack cost `c`, and proven attacks
-lower effective strengths `H_eff` and invalidate the submissions that relied on them. Final trust
-rests on the gate and `sigaba_neo.py check`.
+task FSM, per-tool hook policing, or forced session resets restrict the agents: the supervisor
+enforces only liveness, per-DAG state isolation, and reliable steering delivery. The Lean DAG
+itself is the research graph (AND = a sketch's hypotheses, OR = multiple solutions of one
+proposition), with no `sorry` anywhere in the DAG. Design minimizes submission cost `N`,
+cryptanalysis minimizes attack cost `c`, and proven attacks lower effective strengths `H_eff` and
+invalidate the submissions that relied on them. Final trust rests on the gate and
+`sigaba_neo.py check`.
 
 ## 1. Terms
 
@@ -34,7 +35,7 @@ rests on the gate and `sigaba_neo.py check`.
 | **Best cost** `N*(G)` | Minimum `u.N` among `Proved` submissions of a primitive that are still valid at current `H_eff`, or `∞` if none (section 2.4) |
 | **Leaf** | An `Open` statement reachable from a non-invalidated, non-dominated root through solution hypotheses, with no solution at all |
 | **Main UI** | The user's interactive agent session: dedicated to human Q&A, progress reports, and live steering (`policy.md` / `sigaba orchestrator steer`) |
-| **Orchestrator** | A separate top-level agent process (`sigaba orchestrator`) running the same CLI provider (`claude`, `codex`, or `antigravity`) under an OS-level revive loop + dual-track liveness monitor (section 4) |
+| **Orchestrator** | A separate top-level agent process (`sigaba orchestrator`) running the same CLI provider (`claude`, `codex`, or `antigravity`) under an OS-level revive loop with per-DAG state isolation (section 4) |
 | **Worker** | A native subagent the orchestrator starts for a piece of work; it has no special protocol |
 | **Board** | `sigaba board`: the deterministic snapshot of `N*`, `H_eff`, open leaves, open PRs, workers, orchestrator status and notes |
 
@@ -225,28 +226,31 @@ check-in bring the result back. It does not sleep, poll or end its turn in order
 asks the user only about choices that are really theirs, continuing with independent work while
 the question is open.
 
-### 4.3 Loop enforcement, dual-track liveness, and context management
+### 4.3 Loop enforcement, isolation, and agent-managed context
 
 - **OS-level revive loop (zero hooks)**: whenever the orchestrator's turn ends normally while the
-  run is neither paused nor stopped, `sigaba orchestrator` immediately wakes and resumes the same
-  orchestrator session (`--resume`), appending only a terse delta prompt + `sigaba board` snapshot
-  to preserve KV prompt-cache hits. Because the orchestrator is a top-level CLI process (not a
-  nested subagent), it retains full native subagent capabilities across Claude Code, Codex, and
-  Antigravity.
-- **Dual-track liveness monitoring**: on every cycle, the supervisor inspects `workers/*.json`
-  heartbeats (updated via `sigaba orchestrator worker-update`) and open PR activity. If Design or
-  Cryptanalysis is idle, the supervisor skips cooldown and injects an explicit idle-track alert
-  into the next wake prompt.
-- **Stall detection & clean session rotation**: the supervisor tracks a lightweight progress
-  fingerprint of the board (`HEAD`, PR SHAs, notes, worker updates). After configurable consecutive
-  no-progress cycles, a turn-count ceiling, a context-limit error, or an explicit `handoff.md`
-  write / `sigaba orchestrator rotate`, it rotates cleanly to a fresh session carrying `handoff.md`.
-- **Human steering & reporting**: Main UI forwards directives asynchronously via
-  `sigaba orchestrator steer "..."` (`inbox.jsonl`) and `policy.md`. Optional recurring check-ins
-  in Main UI serve only for proactive progress summaries; research continues uninterrupted even if
-  the interactive session is closed.
+  run is neither paused nor stopped, `sigaba orchestrator` wakes and resumes the same orchestrator
+  session (`--resume`), appending only a terse delta prompt + `sigaba board` snapshot to preserve
+  KV prompt-cache hits. Because the orchestrator is a top-level CLI process (not a nested
+  subagent), it retains full native subagent capabilities across Claude Code, Codex, and
+  Antigravity. In environments whose sandbox reaps detached children when a tool command exits,
+  run `sigaba orchestrator start --foreground` inside a persistent background runner or host
+  terminal.
+- **Per-DAG state isolation & exclusive lock**: local state (`orchestrator.json`, `goal.md`,
+  `policy.md`, `inbox.jsonl`, `workers/*.json`, `orchestrator.lock`) is automatically scoped per
+  DAG checkout (`~/.sigaba/unhobbled/dags/<slug>-<hash>/`, overridable with `--state-dir`). An
+  exclusive file lock ensures at most one orchestrator runs per DAG, and every provider turn runs
+  in its own process group for clean timeout/stop teardown.
+- **Advisory progress tracking & agent-managed rotation**: the supervisor never forces session
+  resets on arbitrary turn counts or idle counts (preserving warm KV caches). If observable board
+  state (`HEAD`, open PRs, notes, workers) has not changed across consecutive cycles, it adds a
+  short factual advisory note. Session rotation occurs only on provider context/session errors, an
+  explicit `sigaba orchestrator rotate`, or when the orchestrator itself writes `handoff.md`.
+- **Reliable steering & crash visibility**: directives sent via `sigaba orchestrator steer` are
+  only marked delivered after a turn succeeds (preserved and retried on provider failure), and
+  unexpected supervisor crashes are recorded as `status="crashed"` with `last_error`.
 - All durable state lives in the DAG repository (`main`, `records`, open PRs and notes). A
-  rotated or restarted orchestrator resumes seamlessly from `sigaba board`.
+  rotated or restarted orchestrator resumes seamlessly from `sigaba board` and `goal.md`.
 
 ## 5. The gate
 

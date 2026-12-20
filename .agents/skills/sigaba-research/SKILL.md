@@ -1,30 +1,30 @@
 ---
 name: sigaba-research
-description: Act as the human-facing Sigaba-Neo UI & Control Plane in Claude Code, Codex, or Antigravity—focusing on conversation, progress reports, and live steering while a separate external `sigaba orchestrator` process drives the continuous Lean-verified Design AI + Cryptanalysis AI loop with zero hook policing.
+description: Act as the human-facing Sigaba-Neo UI & Control Plane in Claude Code, Codex, or Antigravity—focusing on conversation, progress reports, and live steering while a separate external `sigaba orchestrator` process drives the continuous Lean-verified Design AI + Cryptanalysis AI loop with zero hooks.
 ---
 
 # Sigaba Unhobbled: Human UI & Control Plane (Separated Orchestrator)
 
 You are the **human-facing UI and control plane** for a Sigaba-Neo / SigabaPark DAG repository.
-Your job is to stay lightweight, responsive, and dedicated to **human conversation, progress
-reporting, math/design Q&A, and live steering**.
+Stay lightweight, responsive, and dedicated to **human conversation, progress reporting,
+math/design Q&A, and live steering**.
 
 Continuous research execution (Design AI + Cryptanalysis AI, native subagent workers, stacked PRs,
-and Lean verification) is driven by a **separate top-level Orchestrator agent** running in its own
-external process via `sigaba orchestrator` — supervised by an OS-level revive loop and dual-track
-liveness monitor (no hooks, no task FSM).
+and Lean verification) is driven by a **separate top-level Orchestrator agent** running via
+`sigaba orchestrator` — wrapped in a minimal OS-level revive loop with per-DAG state isolation,
+exclusive locking, and zero hook policing.
 
 ## Tools (4 total)
 
-1. **Separate Orchestrator Control** (always match this session's CLI provider):
+1. **Separate Orchestrator Control** (always match this session's CLI provider and pass `--dag`):
    ```bash
-   sigaba orchestrator start --dag <DAG_DIR> --repo <OWNER/REPO> --provider <claude|codex|antigravity>
-   sigaba orchestrator status
-   sigaba orchestrator logs --lines 40
-   sigaba orchestrator steer "<directive from the human>"
-   sigaba orchestrator pause | resume | rotate | stop
+   sigaba orchestrator start --dag <DAG_DIR> --repo <OWNER/REPO> --provider <claude|codex|antigravity> --goal "<objective>" [--foreground]
+   sigaba orchestrator status --dag <DAG_DIR>
+   sigaba orchestrator logs --dag <DAG_DIR> --lines 40
+   sigaba orchestrator steer --dag <DAG_DIR> "<directive from the human>"
+   sigaba orchestrator pause | resume | rotate | stop --dag <DAG_DIR>
    ```
-2. **Board & Local Web UI**:
+2. **Board & Local Web UI** (auto-scoped to the same per-DAG state directory):
    ```bash
    sigaba board --dag <DAG_DIR> --repo <OWNER/REPO>
    sigaba board --dag <DAG_DIR> --repo <OWNER/REPO> --serve --port 8787
@@ -39,24 +39,31 @@ liveness monitor (no hooks, no task FSM).
    sigaba automerge --repo <OWNER/REPO> --dag <DAG_DIR>
    ```
 
-## Role Separation (Hard Boundary)
+## Role Separation & Persistent Launch
 
-- **Keep this main thread dedicated to the human**:
-  - Do **not** run heavy Lean proving loops, multi-PR research orchestration, or worker management
-    directly inside this conversation.
-  - Delegate all continuous Design AI and Cryptanalysis AI work to `sigaba orchestrator`. That way,
-    human Q&A never stalls research, and Lean build logs never pollute this conversation.
+- **Keep this main thread focused on the human**:
+  - Delegate continuous Design AI and Cryptanalysis AI loops to `sigaba orchestrator` so human Q&A
+    never stalls research and Lean build logs never pollute this conversation.
+  - You remain free to inspect DAG files, PRs, notes, and logs to answer the user's technical
+    questions accurately.
 - **Match the main thread's CLI provider**:
   - In Claude Code, pass `--provider claude`.
   - In Codex, pass `--provider codex`.
   - In Antigravity, pass `--provider antigravity`.
-  - If the user asks for a specific model or extra CLI flags for the orchestrator, forward them
-    with `--model` / `--provider-arg`.
+  - Forward optional model or extra CLI flags with `--model` and `--provider-arg=--flag` (use `=`
+    for leading-dash flags).
+- **Ensure the orchestrator actually persists**:
+  - In environments whose sandbox tears down each shell's PID namespace when a command exits (such
+    as Codex's default sandbox), a detached fork inside a one-shot sandboxed command dies as soon
+    as the tool call returns. Launch `sigaba orchestrator start --foreground ...` in a **persistent
+    background runner/daemon or unsandboxed host terminal** (e.g., Antigravity `IsDaemon: true`,
+    Claude Code background shell, or a persistent host/tmux session), and verify with a follow-up
+    `sigaba orchestrator status --dag <DAG_DIR>` that `alive=True`!
 - **Steer without interrupting**:
-  - For immediate one-off adjustments (e.g., "prioritize attacking assumption X" or "focus on leaf Y"),
-    run `sigaba orchestrator steer "<instruction>"`.
-  - For persistent strategy updates shared with the local Web UI, update `~/.sigaba/unhobbled/policy.md`
-    (or let the user edit it at `http://127.0.0.1:8787`).
+  - Send immediate directives with `sigaba orchestrator steer --dag <DAG_DIR> "<instruction>"`
+    (preserved and retried if a turn fails).
+  - Update persistent strategy in the per-DAG `policy.md` (shown in `sigaba orchestrator status`
+    under `state_dir`, or editable at `http://127.0.0.1:8787`).
 
 ## Minimal Rules (Trust Boundary)
 
@@ -67,26 +74,22 @@ liveness monitor (no hooks, no task FSM).
 ## Human UI Workflow
 
 1. **Startup**:
-   - Run `sigaba board` and `sigaba orchestrator status` to inspect current standings (`N*`, `H_eff`,
-     open leaves, open PRs, recent notes) and see whether the orchestrator is already running.
-   - If the orchestrator is not running (or `dead`), start it in the background with
-     `sigaba orchestrator start --dag <DAG_DIR> --repo <OWNER/REPO> --provider <same-cli-as-main>`.
+   - Run `sigaba board --dag <DAG_DIR> --repo <OWNER/REPO>` and `sigaba orchestrator status --dag <DAG_DIR>`.
+   - Agree on the research objective with the user (or read the active goal note in `dag/Notes/`),
+     then start the orchestrator persistently with `--provider <same-cli-as-main>` and `--goal "<objective>"`,
+     and confirm `alive=True` via a separate `sigaba orchestrator status --dag <DAG_DIR>`.
    - Ask the user if they also want the local Web UI (`sigaba board --serve`) and/or admin
-     auto-merge (`sigaba automerge`) running in the background.
+     auto-merge (`sigaba automerge`) started.
    - Optionally offer a gentle recurring check-in (e.g., `/schedule` or `/loop` every 15–30 minutes)
-     **solely for proactive progress reports** to the human — the orchestrator keeps looping
-     continuously on its own even if this conversation is closed or idle.
+     solely for proactive progress reports to the human; the orchestrator keeps looping on its own.
 2. **Progress Reporting & Q&A**:
-   - On user questions or periodic check-ins, run `sigaba board` and `sigaba orchestrator status`
-     (and `sigaba orchestrator logs` if investigating an error or stall).
-   - Report concise, structured deltas:
-     - Design standings (`N*`, valid/invalidated submissions, open leaves, active Design PRs)
-     - Cryptanalysis standings (`H_eff`, newly broken assumptions, active Cryptanalysis PRs)
-     - Orchestrator health (running/paused/backoff, iteration count, dual-track liveness, any blockers)
-   - If the orchestrator is `dead` (unexpected crash) and the user hasn't stopped it, restart it
-     immediately and report the reason from `sigaba orchestrator logs`.
-   - If the orchestrator appears stuck on a dead end or polluted context, send a steering message
-     (`sigaba orchestrator steer ...`) or request a clean rotation (`sigaba orchestrator rotate`).
-3. **Clean Shutdown / Pause**:
-   - When the user asks to pause or stop research, run `sigaba orchestrator pause` or
-     `sigaba orchestrator stop` and confirm via `sigaba orchestrator status`.
+   - Run `sigaba board --dag <DAG_DIR> --repo <OWNER/REPO>` and `sigaba orchestrator status --dag <DAG_DIR>`
+     (plus `sigaba orchestrator logs --dag <DAG_DIR>` when investigating errors).
+   - Report concise deltas (`N*`, `H_eff`, open/merged PRs, orchestrator status/last summary, blockers).
+   - If the orchestrator is `dead` or `crashed` unexpectedly, inspect `logs`, fix or report the
+     cause, and restart it.
+   - Session rotation is agent-managed (warm KV cache preserved across cycles); only run
+     `sigaba orchestrator rotate --dag <DAG_DIR>` if the user wants a fresh orchestrator context.
+3. **Clean Pause / Shutdown**:
+   - When the user asks to pause or stop research, run `sigaba orchestrator pause --dag <DAG_DIR>`
+     or `sigaba orchestrator stop --dag <DAG_DIR>` and verify the returned status.

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import stat
 import sys
 import tempfile
@@ -35,10 +34,27 @@ class TestProviderAdapters(unittest.TestCase):
         with self.assertRaises(ValueError):
             O.normalize_provider("unknown-cli")
 
+        # Active session markers win over persistent config env vars (CODEX_HOME, CLAUDE_CODE_DISABLE_*).
+        self.assertEqual(
+            O.detect_provider(
+                None,
+                env={"CODEX_THREAD_ID": "t1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"},
+            ),
+            "codex",
+        )
+        self.assertEqual(
+            O.detect_provider(
+                None,
+                env={"AGY_CONVERSATION_ID": "c1", "CODEX_HOME": "/home/example/.codex"},
+            ),
+            "antigravity",
+        )
         self.assertEqual(O.detect_provider(None, env={"CLAUDECODE": "1"}), "claude")
-        self.assertEqual(O.detect_provider(None, env={"CODEX_THREAD_ID": "abc"}), "codex")
-        self.assertEqual(O.detect_provider(None, env={"AGY_CONVERSATION_ID": "xyz"}), "antigravity")
         self.assertEqual(O.detect_provider("agy", env={"CLAUDECODE": "1"}), "antigravity")
+
+        # Ambiguous active markers must fail explicitly rather than guessing.
+        with self.assertRaises(RuntimeError):
+            O.detect_provider(None, env={"CLAUDECODE": "1", "CODEX_THREAD_ID": "t1"})
 
     def test_claude_command_build_and_parse(self):
         dag = Path("/tmp/dag")
@@ -79,7 +95,16 @@ class TestProviderAdapters(unittest.TestCase):
         )
         self.assertEqual(parsed["session_id"], "sess-123")
         self.assertIn("Dispatched Design", parsed["summary"])
-        self.assertFalse(parsed["context_limit"])
+        self.assertFalse(parsed["session_reset"])
+
+        # Missing conversation stderr triggers session_reset.
+        parsed_missing = O.parse_provider_output(
+            "claude",
+            "",
+            "No conversation found with session ID: 123",
+            fallback_session_id="123",
+        )
+        self.assertTrue(parsed_missing["session_reset"])
 
     def test_codex_command_build_and_parse(self):
         dag = Path("/tmp/dag")
@@ -89,7 +114,7 @@ class TestProviderAdapters(unittest.TestCase):
                 "codex",
                 "go",
                 dag_dir=dag,
-                model="gpt-5",
+                model="gpt-6.3-astra",
                 last_msg_file=last_msg,
             )
             self.assertEqual(argv[:3], ["codex", "exec", "--json"])
@@ -106,6 +131,7 @@ class TestProviderAdapters(unittest.TestCase):
                 last_msg_file=last_msg,
             )
             self.assertEqual(argv2[:4], ["codex", "exec", "resume", "--json"])
+            self.assertNotIn("--approve-for-me", argv2)
             self.assertIn("--dangerously-bypass-approvals-and-sandbox", argv2)
             self.assertEqual(argv2[-2:], ["thr-999", "-"])
             self.assertEqual(stdin2, "continue")
@@ -121,7 +147,7 @@ class TestProviderAdapters(unittest.TestCase):
             self.assertEqual(parsed["session_id"], "thr-999")
             self.assertIn("Draft PR #7", parsed["summary"])
 
-    def test_antigravity_command_build_and_parse(self):
+    def test_antigravity_command_build_parse_and_utf8_byte_limit(self):
         dag = Path("/tmp/dag")
         argv, stdin, _ = O.build_provider_command(
             "antigravity",
@@ -134,6 +160,14 @@ class TestProviderAdapters(unittest.TestCase):
         self.assertIn("auto", argv)
         self.assertIn("--print=hello agy", argv)
         self.assertIsNone(stdin)
+
+        # Multi-byte UTF-8 prompt (50,000 Japanese chars = 150,000 bytes) must stay <= 60,000 bytes.
+        huge_utf8 = "暗" * 50_000
+        argv_big, _, _ = O.build_provider_command("antigravity", huge_utf8, dag_dir=dag)
+        print_arg = [a for a in argv_big if a.startswith("--print=")][0]
+        payload = print_arg[len("--print=") :]
+        self.assertLessEqual(len(payload.encode("utf-8")), 60_000)
+        self.assertTrue(payload.endswith("...[truncated]"))
 
         argv2, _, _ = O.build_provider_command(
             "antigravity",
@@ -156,42 +190,25 @@ class TestProviderAdapters(unittest.TestCase):
         self.assertEqual(parsed["summary"], "Both tracks active.")
 
 
-class TestDualTrackLiveness(unittest.TestCase):
-    def test_assess_tracks_detects_idle_and_stale(self):
-        now = time.time()
-        fresh_ts = B._utc_now()
-        stale_ts = "2020-01-01T00:00:00Z"
-
-        board = {
-            "assumptions": [{"assumption_id": "RingLWE", "p_id": "p0"}],
-            "workers": [
-                {"slot": "design-1", "role": "design", "status": "running", "updated_at": fresh_ts},
-                {"slot": "crypto-1", "role": "cryptanalysis", "status": "running", "updated_at": stale_ts},
-            ],
-            "open_prs": [],
-        }
-        tracks = O.assess_tracks(board, now_ts=now, stale_seconds=600)
-        self.assertTrue(tracks["design"]["active"])
-        self.assertTrue(tracks["cryptanalysis"]["needed"])
-        self.assertFalse(tracks["cryptanalysis"]["active"])
-
-        # Adding a fresh cryptanalysis PR marks cryptanalysis active.
-        board["open_prs"].append(
-            {
-                "number": 12,
-                "branch": "crypto/ringlwe-dual",
-                "title": "Dual attack on RingLWE",
-                "draft": True,
-                "ci": "pending",
-                "updated_at": fresh_ts,
-            }
-        )
-        tracks2 = O.assess_tracks(board, now_ts=now, stale_seconds=600)
-        self.assertTrue(tracks2["cryptanalysis"]["active"])
+class TestStateIsolationAndLocking(unittest.TestCase):
+    def test_per_dag_state_dir_isolation(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dag_a = root / "dag_a"
+            dag_b = root / "dag_b"
+            dag_a.mkdir()
+            dag_b.mkdir()
+            s_a = B.resolve_state_dir(dag_a)
+            s_b = B.resolve_state_dir(dag_b)
+            self.assertNotEqual(s_a, s_b)
+            self.assertEqual(s_a, O.resolve_state_dir(dag_a))
+            # Explicit --state-dir overrides per-DAG default.
+            custom = root / "custom_state"
+            self.assertEqual(O.resolve_state_dir(dag_a, custom), custom.resolve())
 
 
 class TestSupervisorLoopEndToEnd(unittest.TestCase):
-    def test_revive_resume_steering_liveness_and_stall_rotation(self):
+    def test_revive_resume_goal_steering_retry_and_handoff_rotation(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             dag_dir = root / "dag_repo"
@@ -199,12 +216,15 @@ class TestSupervisorLoopEndToEnd(unittest.TestCase):
             state_dir = root / "state"
             calls_log = root / "calls.jsonl"
 
-            # Fake `claude` CLI: records args & prompt, writes a worker heartbeat on turn 1,
-            # then intentionally does nothing on turns 2..4 to trigger stall rotation!
+            # Turn 1: succeeds, queues steering.
+            # Turn 2: fails (exit 1) -> steering MUST be preserved!
+            # Turn 3: succeeds -> receives preserved steering, writes handoff.md!
+            # Turn 4: rotates cleanly to a fresh session because orchestrator wrote handoff.md!
+            # Note: turns 1..3 make no forced idle reset even without board changes.
             fake_cli = _make_fake_cli(
                 root / "fake_claude.py",
                 f"""
-import json, os, sys
+import json, sys
 from pathlib import Path
 
 calls_log = Path({str(calls_log)!r})
@@ -222,22 +242,18 @@ with calls_log.open("a") as f:
     f.write(json.dumps({{"call": call_idx, "argv": argv, "sid": sid, "prompt": prompt}}) + "\\n")
 
 if call_idx == 1:
-    # Make observable progress on turn 1 by recording a design worker heartbeat.
-    wdir = state_dir / "workers"
-    wdir.mkdir(parents=True, exist_ok=True)
-    (wdir / "design-1.json").write_text(json.dumps({{
-        "slot": "design-1",
-        "role": "design",
-        "status": "running",
-        "iteration": 1,
-        "updated_at": "2099-01-01T00:00:00Z",
-        "last_note": "Working on submission v1",
-    }}))
-    # Queue a human steering directive for turn 2.
     with (state_dir / "inbox.jsonl").open("a") as inf:
         inf.write(json.dumps({{"id": "s1", "ts": "2026-12-21T00:00:00Z", "message": "Prioritize degree reduction"}}) + "\\n")
-
-print(json.dumps({{"session_id": sid, "result": f"Completed cycle {{call_idx}}"}}))
+    print(json.dumps({{"session_id": sid, "result": "Cycle 1 ok"}}))
+    sys.exit(0)
+if call_idx == 2:
+    print("transient failure", file=sys.stderr)
+    sys.exit(1)
+if call_idx == 3:
+    (state_dir / "handoff.md").write_text("Next session: follow up on ExpLUT v3.")
+    print(json.dumps({{"session_id": sid, "result": "Cycle 3 ok and wrote handoff"}}))
+    sys.exit(0)
+print(json.dumps({{"session_id": sid, "result": "Cycle 4 fresh session"}}))
 """,
             )
 
@@ -246,10 +262,10 @@ print(json.dumps({{"session_id": sid, "result": f"Completed cycle {{call_idx}}"}
                 repo=None,
                 provider="claude",
                 state_dir=state_dir,
+                goal="Minimize PE_BranchingProgram cost below N=20",
                 binary=str(fake_cli),
                 cooldown=0.01,
-                max_session_turns=40,
-                stall_rotate_threshold=2,
+                base_backoff=0.01,
                 max_iterations=4,
                 include_gh=False,
             )
@@ -258,35 +274,163 @@ print(json.dumps({{"session_id": sid, "result": f"Completed cycle {{call_idx}}"}
             calls = [json.loads(line) for line in calls_log.read_text().splitlines()]
             self.assertEqual(len(calls), 4)
 
-            # Call 1 starts fresh session with --session-id.
+            # Call 1 starts fresh session and includes the human goal.
             self.assertIn("--session-id", calls[0]["argv"])
             sid1 = calls[0]["sid"]
-            self.assertIsNotNone(sid1)
-            # Call 1 had design idle before worker heartbeat was written -> LIVENESS ALERT present.
-            self.assertIn("LIVENESS ALERT", calls[0]["prompt"])
+            self.assertIn("Minimize PE_BranchingProgram cost below N=20", calls[0]["prompt"])
 
-            # Call 2 immediately revives and resumes the SAME session, carrying human steering!
+            # Call 2 resumes sid1 with steering, then fails (exit 1).
             self.assertIn("--resume", calls[1]["argv"])
             self.assertEqual(calls[1]["sid"], sid1)
             self.assertIn("Prioritize degree reduction", calls[1]["prompt"])
 
-            # Call 3 resumes same session, now with STALL WARNING (turn 2 made no board delta).
+            # Call 3 resumes sid1 and STILL receives the preserved steering directive!
             self.assertIn("--resume", calls[2]["argv"])
             self.assertEqual(calls[2]["sid"], sid1)
-            self.assertIn("STALL WARNING", calls[2]["prompt"])
+            self.assertIn("Prioritize degree reduction", calls[2]["prompt"])
 
-            # After 2 consecutive idle cycles (calls 2 & 3), call 4 rotates to a brand-new session!
+            # Call 4 rotates ONLY because orchestrator wrote handoff.md, and preserves both goal & handoff!
             self.assertIn("--session-id", calls[3]["argv"])
             self.assertNotEqual(calls[3]["sid"], sid1)
-            self.assertIn("Handoff from Previous Orchestrator Session", calls[3]["prompt"])
+            self.assertIn("Minimize PE_BranchingProgram cost below N=20", calls[3]["prompt"])
+            self.assertIn("Next session: follow up on ExpLUT v3.", calls[3]["prompt"])
 
-            # Board integrates orchestrator status cleanly.
+            # Board displays orchestrator status and goal cleanly.
             board = B.compute_board(dag_dir=dag_dir, state_dir=state_dir, include_gh=False)
             self.assertIsNotNone(board["orchestrator"])
             self.assertEqual(board["orchestrator"]["iteration"], 4)
-            self.assertEqual(board["orchestrator"]["provider"], "claude")
+            self.assertIn("Minimize PE_BranchingProgram", board["orchestrator"]["goal"])
             md = B.render_markdown(board)
             self.assertIn("## 7. Dedicated Orchestrator", md)
+
+    def test_timeout_kills_descendant_process_group_promptly(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dag_dir = root / "dag_repo"
+            (dag_dir / "dag").mkdir(parents=True)
+            state_dir = root / "state"
+            fake_cli = root / "slow_descendant.sh"
+            fake_cli.write_text("#!/bin/sh\nsleep 3 &\nwait\n")
+            fake_cli.chmod(0o700)
+
+            t0 = time.monotonic()
+            rc = O.run_supervisor_loop(
+                dag_dir=dag_dir,
+                repo=None,
+                provider="codex",
+                state_dir=state_dir,
+                binary=str(fake_cli),
+                turn_timeout=0.1,
+                max_iterations=1,
+                base_backoff=0.0,
+                cooldown=0.0,
+                include_gh=False,
+            )
+            elapsed = time.monotonic() - t0
+            self.assertEqual(rc, 0)
+            # Must terminate process group promptly rather than waiting 3s for the child sleep!
+            self.assertLess(elapsed, 1.5)
+            st = O.read_orchestrator_status(state_dir)
+            self.assertIn("timed out", st["last_error"])
+
+    def test_unexpected_exception_records_crashed_status(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dag_dir = root / "dag_repo"
+            (dag_dir / "dag").mkdir(parents=True)
+            (dag_dir / "meta").mkdir(parents=True)
+            (dag_dir / "meta" / "config.json").write_text("{broken json")
+            state_dir = root / "state"
+
+            with self.assertRaises(json.JSONDecodeError):
+                O.run_supervisor_loop(
+                    dag_dir=dag_dir,
+                    repo=None,
+                    provider="codex",
+                    state_dir=state_dir,
+                    binary="/bin/true",
+                    max_iterations=1,
+                    include_gh=False,
+                )
+            st = O.read_orchestrator_status(state_dir)
+            self.assertEqual(st["status"], "crashed")
+            self.assertIn("JSONDecodeError", st["last_error"])
+
+    def test_detached_start_forwards_leading_dash_provider_args_and_locks(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dag_dir = root / "dag_repo"
+            (dag_dir / "dag").mkdir(parents=True)
+            state_dir = root / "state"
+            argv_log = root / "argv.json"
+            fake_codex = _make_fake_cli(
+                root / "fake_codex.py",
+                f"""
+import json, sys, time
+from pathlib import Path
+_ = sys.stdin.read()
+Path({str(argv_log)!r}).write_text(json.dumps(sys.argv[1:]))
+time.sleep(0.05)
+print(json.dumps({{"type": "thread.started", "thread_id": "thr-bg-1"}}))
+print(json.dumps({{"type": "item.completed", "item": {{"type": "agent_message", "text": "bg cycle ok"}}}}))
+""",
+            )
+            rc = O.main(
+                [
+                    "start",
+                    "--dag",
+                    str(dag_dir),
+                    "--provider",
+                    "codex",
+                    "--binary",
+                    str(fake_codex),
+                    "--state-dir",
+                    str(state_dir),
+                    "--provider-arg=--skip-git-repo-check",
+                    "--cooldown",
+                    "0.05",
+                    "--no-gh",
+                ]
+            )
+            self.assertEqual(rc, 0)
+
+            try:
+                for _ in range(60):
+                    st = O.read_orchestrator_status(state_dir)
+                    if st and st.get("alive") and st.get("iteration", 0) >= 1 and st.get("session_id") == "thr-bg-1":
+                        break
+                    time.sleep(0.05)
+                else:
+                    self.fail(f"detached orchestrator did not progress: {O.read_orchestrator_status(state_dir)}")
+
+                # Leading-dash provider arg was forwarded cleanly!
+                forwarded = json.loads(argv_log.read_text())
+                self.assertIn("--skip-git-repo-check", forwarded)
+
+                # Starting a second instance while lock is held must fail cleanly.
+                rc_dup = O.main(
+                    [
+                        "start",
+                        "--dag",
+                        str(dag_dir),
+                        "--provider",
+                        "codex",
+                        "--binary",
+                        str(fake_codex),
+                        "--state-dir",
+                        str(state_dir),
+                        "--no-gh",
+                    ]
+                )
+                self.assertEqual(rc_dup, 1)
+            finally:
+                rc_stop = O.main(["stop", "--state-dir", str(state_dir), "--timeout", "5"])
+                self.assertEqual(rc_stop, 0)
+
+            final_st = O.read_orchestrator_status(state_dir)
+            self.assertIsNotNone(final_st)
+            self.assertFalse(final_st["alive"])
+            self.assertEqual(final_st["status"], "stopped")
 
     def test_pause_resume_stop_and_worker_update_cli(self):
         with tempfile.TemporaryDirectory() as td:
@@ -295,7 +439,6 @@ print(json.dumps({{"session_id": sid, "result": f"Completed cycle {{call_idx}}"}
             (dag_dir / "dag").mkdir(parents=True)
             state_dir = root / "state"
 
-            # worker-update CLI creates valid heartbeat file.
             rc = O.main(
                 [
                     "worker-update",
@@ -318,17 +461,15 @@ print(json.dumps({{"session_id": sid, "result": f"Completed cycle {{call_idx}}"}
             self.assertEqual(wdata["role"], "cryptanalysis")
             self.assertEqual(wdata["iteration"], 1)
 
-            # steer CLI queues message and status reports unread count.
             self.assertEqual(O.main(["steer", "Check LWE-128", "--state-dir", str(state_dir)]), 0)
             unread, n = O.read_unread_steering(state_dir)
             self.assertEqual(n, 1)
             self.assertEqual(unread[0]["message"], "Check LWE-128")
 
-            # Fake agy CLI running in background supervisor thread; verify pause -> resume -> stop.
             fake_agy = _make_fake_cli(
                 root / "fake_agy.py",
                 """
-import json, sys, time
+import json, time
 time.sleep(0.05)
 print(json.dumps({"conversation_id": "conv-1", "response": "tick"}))
 """,
@@ -348,7 +489,6 @@ print(json.dumps({"conversation_id": "conv-1", "response": "tick"}))
             )
             th.start()
 
-            # Wait until at least 1 iteration runs.
             for _ in range(40):
                 st = O.read_orchestrator_status(state_dir)
                 if st and st.get("iteration", 0) >= 1:
@@ -357,7 +497,6 @@ print(json.dumps({"conversation_id": "conv-1", "response": "tick"}))
             else:
                 self.fail("orchestrator did not complete first iteration")
 
-            # Pause and wait for status == paused.
             O.main(["pause", "--state-dir", str(state_dir)])
             for _ in range(40):
                 st = O.read_orchestrator_status(state_dir)
@@ -367,80 +506,12 @@ print(json.dumps({"conversation_id": "conv-1", "response": "tick"}))
             else:
                 self.fail("orchestrator did not enter paused state")
 
-            # Resume and then stop cleanly.
             O.main(["resume", "--state-dir", str(state_dir)])
             time.sleep(0.1)
             O._cmd_control(state_dir, action="stop")
             th.join(timeout=5.0)
             self.assertFalse(th.is_alive())
             final_st = O.read_orchestrator_status(state_dir)
-            self.assertEqual(final_st["status"], "stopped")
-
-    def test_detached_background_start_status_and_stop(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            dag_dir = root / "dag_repo"
-            (dag_dir / "dag").mkdir(parents=True)
-            state_dir = root / "state"
-            fake_codex = _make_fake_cli(
-                root / "fake_codex.py",
-                """
-import json, sys, time
-_ = sys.stdin.read()
-time.sleep(0.05)
-print(json.dumps({"type": "thread.started", "thread_id": "thr-bg-1"}))
-print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "bg cycle ok"}}))
-""",
-            )
-            rc = O.main(
-                [
-                    "start",
-                    "--dag",
-                    str(dag_dir),
-                    "--provider",
-                    "codex",
-                    "--binary",
-                    str(fake_codex),
-                    "--state-dir",
-                    str(state_dir),
-                    "--cooldown",
-                    "0.05",
-                    "--no-gh",
-                ]
-            )
-            self.assertEqual(rc, 0)
-
-            try:
-                for _ in range(60):
-                    st = O.read_orchestrator_status(state_dir)
-                    if st and st.get("alive") and st.get("iteration", 0) >= 1 and st.get("session_id") == "thr-bg-1":
-                        break
-                    time.sleep(0.05)
-                else:
-                    self.fail(f"detached orchestrator did not progress: {O.read_orchestrator_status(state_dir)}")
-
-                # Starting a second instance while alive must fail cleanly.
-                rc_dup = O.main(
-                    [
-                        "start",
-                        "--dag",
-                        str(dag_dir),
-                        "--provider",
-                        "codex",
-                        "--binary",
-                        str(fake_codex),
-                        "--state-dir",
-                        str(state_dir),
-                        "--no-gh",
-                    ]
-                )
-                self.assertEqual(rc_dup, 1)
-            finally:
-                O.main(["stop", "--state-dir", str(state_dir), "--timeout", "5"])
-
-            final_st = O.read_orchestrator_status(state_dir)
-            self.assertIsNotNone(final_st)
-            self.assertFalse(final_st["alive"])
             self.assertEqual(final_st["status"], "stopped")
 
 

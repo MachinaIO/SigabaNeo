@@ -262,10 +262,10 @@ objective through the [`sigaba-research`](.claude/skills/sigaba-research/SKILL.m
 interactive thread stays dedicated to human conversation, progress reports and live steering
 (`sigaba orchestrator steer` / `policy.md`), while a separate external top-level orchestrator
 process (`sigaba orchestrator start`, matching the main thread's CLI) drives continuous design and
-cryptanalysis in parallel under an OS-level revive loop and dual-track liveness monitor—sharing
-work early as draft pull requests stacked on unmerged branches and never waiting idle for CI or
-merges (`sigaba board` for the current `N*`, `H_eff`, open leaves and orchestrator status). See
-[docs/RESEARCH_PROTOCOL.md](docs/RESEARCH_PROTOCOL.md).
+cryptanalysis in parallel under an OS-level revive loop with per-DAG state isolation and zero
+hooks—sharing work early as draft pull requests stacked on unmerged branches and never waiting idle
+for CI or merges (`sigaba board` for the current `N*`, `H_eff`, open leaves and orchestrator
+status). See [docs/RESEARCH_PROTOCOL.md](docs/RESEARCH_PROTOCOL.md).
 
 **Learning.** The research agents themselves improve through shared role notebooks
 (`notebooks/<role>.md` on the DAG, pinned into every episode). Cryptanalysis benchmarks draw fresh tasks from

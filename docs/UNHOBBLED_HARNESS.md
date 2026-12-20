@@ -221,15 +221,18 @@ the frontier model itself.
     research and build logs never bloat the human-facing context.
   - **Separate External Orchestrator (`sigaba orchestrator`)**: launched with the **same CLI
     provider** as the Main UI (`--provider claude|codex|antigravity`), running as a dedicated
-    top-level agent process wrapped in a lightweight Python revive loop (`python/sigaba_orchestrator.py`).
+    top-level agent process wrapped in a lightweight Python revive loop (`python/sigaba_orchestrator.py`),
+    with per-DAG state isolation and an exclusive lock file.
     - Being a top-level process avoids nested-subagent limitations across providers (e.g., Claude
       Code's subagents cannot spawn sub-workers), so the orchestrator can freely spawn parallel
       Design AI and Cryptanalysis AI native subagents.
-    - Whenever the orchestrator ends a turn normally, the OS-level supervisor immediately wakes and
-      resumes the session (`--resume`), checking dual-track liveness (`workers/*.json` + open PRs),
-      injecting unread steering directives (`inbox.jsonl`), and rotating cleanly via `handoff.md`
-      only on stalls, turn-count ceilings, or context-limit errors — with zero per-tool or `Stop`
-      hooks.
+    - Whenever the orchestrator ends a turn normally, the OS-level supervisor wakes and resumes the
+      same session (`--resume`), preserving warm KV caches without forcing arbitrary turn-count or
+      idle resets. It delivers queued human steering (`inbox.jsonl`, retried on failure), includes
+      an advisory factual note if the board snapshot hasn't changed for several cycles, and rotates
+      cleanly via `handoff.md` only when the provider hits a context/session error, the orchestrator
+      writes `handoff.md`, or the user explicitly calls `sigaba orchestrator rotate` — with zero
+      per-tool or `Stop` hooks.
 
 ---
 
