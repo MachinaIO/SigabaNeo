@@ -213,14 +213,14 @@ def _pid_alive(
 
 
 def _lock_is_held(state_dir: Path) -> bool:
-    """Return True if an active orchestrator holds the exclusive flock on orchestrator.lock."""
+    """Probe orchestrator.lock read-only with LOCK_SH|LOCK_NB (works even on read-only files/FS)."""
     lp = state_dir / "orchestrator.lock"
     if not lp.exists():
         return False
     try:
-        with lp.open("a+") as fh:
+        with lp.open("rb") as fh:
             try:
-                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(fh.fileno(), fcntl.LOCK_SH | fcntl.LOCK_NB)
             except BlockingIOError:
                 return True
             else:
@@ -241,15 +241,21 @@ def _load_orchestrator(state_dir: Path) -> dict[str, Any] | None:
     if not isinstance(data, dict):
         return None
     out = dict(data)
-    pid_ok = _pid_alive(
-        out.get("pid"),
-        expected_start_time=out.get("proc_start_time"),
-        expected_pid_ns=out.get("pid_ns"),
+    terminal = out.get("status") in ("stopped", "crashed", "dead")
+    has_identity = bool(out.get("proc_start_time") and out.get("pid_ns"))
+    pid_ok = (
+        _pid_alive(
+            out.get("pid"),
+            expected_start_time=out.get("proc_start_time"),
+            expected_pid_ns=out.get("pid_ns"),
+        )
+        if (has_identity and not terminal)
+        else False
     )
     lock_ok = _lock_is_held(state_dir)
-    alive = pid_ok or lock_ok
+    alive = lock_ok or pid_ok
     out["alive"] = alive
-    out["same_pid_ns"] = pid_ok
+    out["same_pid_ns"] = bool(lock_ok and pid_ok)
     if not alive and out.get("status") in ("running", "paused", "starting", "backoff"):
         out["status"] = "stopped" if out.get("control") == "stop" else "dead"
     return out

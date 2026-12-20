@@ -448,6 +448,129 @@ print(json.dumps({{"conversation_id": "conv-budget", "response": "ok"}}))
             unread, _ = O.read_unread_steering(state_dir)
             self.assertEqual(len(unread), 0)
 
+    def test_agy_single_oversized_directive_preserved_intact_on_disk(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dag_dir = root / "dag_repo"
+            (dag_dir / "dag").mkdir(parents=True)
+            state_dir = root / "state"
+            seen_prompt = root / "prompt.txt"
+
+            tail_marker = "CRITICAL_TAIL_SENTINEL_999"
+            huge_msg = ("X" * 75_000) + tail_marker
+            entry = O.append_steering(state_dir, huge_msg)
+
+            fake_agy = _make_fake_cli(
+                root / "fake_agy.py",
+                f"""
+import json, sys
+from pathlib import Path
+for a in sys.argv[1:]:
+    if a.startswith("--print="):
+        Path({str(seen_prompt)!r}).write_text(a[len("--print="):])
+print(json.dumps({{"conversation_id": "conv-huge", "response": "ok"}}))
+""",
+            )
+            rc = O.run_supervisor_loop(
+                dag_dir=dag_dir,
+                repo=None,
+                provider="antigravity",
+                state_dir=state_dir,
+                binary=str(fake_agy),
+                cooldown=0.01,
+                max_iterations=1,
+                include_gh=False,
+            )
+            self.assertEqual(rc, 0)
+            prompt_txt = seen_prompt.read_text()
+            self.assertLessEqual(len(prompt_txt.encode("utf-8")), O.AGY_MAX_PROMPT_BYTES)
+            overflow_path = state_dir / f"steering_{entry['id']}.md"
+            self.assertTrue(overflow_path.exists())
+            self.assertIn(str(overflow_path), prompt_txt)
+            # The full tail MUST be preserved intact on disk!
+            self.assertIn(tail_marker, overflow_path.read_text())
+
+    def test_stop_short_timeout_lets_supervisor_clean_up_sigterm_ignoring_provider(self):
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dag_dir = root / "dag_repo"
+            (dag_dir / "dag").mkdir(parents=True)
+            state_dir = root / "state"
+            prov_pid_file = root / "provider.pid"
+            fake_cli = root / "ignore_term.sh"
+            fake_cli.write_text(
+                "#!/bin/sh\n"
+                "trap '' TERM\n"
+                f"echo $$ > {prov_pid_file}\n"
+                "sleep 15\n"
+            )
+            fake_cli.chmod(0o700)
+
+            proc = subprocess.Popen(
+                [
+                    sys.executable,
+                    str(ROOT / "python" / "sigaba_orchestrator.py"),
+                    "start",
+                    "--foreground",
+                    "--dag",
+                    str(dag_dir),
+                    "--provider",
+                    "codex",
+                    "--binary",
+                    str(fake_cli),
+                    "--state-dir",
+                    str(state_dir),
+                    "--cooldown",
+                    "0.05",
+                    "--no-gh",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            try:
+                for _ in range(60):
+                    if prov_pid_file.exists():
+                        break
+                    time.sleep(0.05)
+                else:
+                    self.fail("provider did not start")
+                prov_pid = int(prov_pid_file.read_text().strip())
+
+                # Short client timeout (0.1s) returns non-zero ("stopping") WITHOUT SIGKILLing supervisor,
+                # so the supervisor finishes its 0.5s grace -> SIGKILL cleanup of the provider!
+                rc_short = O.main(["stop", "--state-dir", str(state_dir), "--timeout", "0.1"])
+                self.assertEqual(rc_short, 1)
+                self.assertEqual(proc.wait(timeout=4.0), 0)
+                self.assertFalse(B._pid_alive(prov_pid))
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=2.0)
+
+    def test_stale_stopped_record_without_lock_never_signals_pid(self):
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as td:
+            state_dir = Path(td) / "state"
+            state_dir.mkdir(parents=True)
+            unrelated = subprocess.Popen(["/bin/sleep", "10"])
+            try:
+                # Stale stopped record pointing to an unrelated live PID with no lock or identity.
+                (state_dir / "orchestrator.json").write_text(
+                    json.dumps({"pid": unrelated.pid, "status": "stopped", "control": "stop"})
+                )
+                rc = O.main(["stop", "--state-dir", str(state_dir), "--timeout", "1"])
+                self.assertEqual(rc, 0)
+                time.sleep(0.1)
+                # Unrelated process MUST remain completely untouched!
+                self.assertIsNone(unrelated.poll())
+            finally:
+                unrelated.terminate()
+                unrelated.wait(timeout=2.0)
+
     def test_cross_namespace_board_health_and_unbounded_turn_stop(self):
         import subprocess
 
@@ -491,13 +614,15 @@ print(json.dumps({{"conversation_id": "conv-budget", "response": "ok"}}))
                 else:
                     self.fail("supervisor did not enter running state")
 
-                # Simulate inspecting from a different PID namespace by rewriting pid_ns in orchestrator.json.
+                # Simulate inspecting from a different PID namespace AND with a read-only lock file (0444)!
                 sp = state_dir / "orchestrator.json"
                 data = json.loads(sp.read_text())
                 data["pid_ns"] = "pid:[9999999999]"
                 sp.write_text(json.dumps(data))
+                lock_path = state_dir / "orchestrator.lock"
+                lock_path.chmod(0o444)
 
-                # Both orchestrator status AND sigaba board must report alive=True via shared lock check!
+                # Both orchestrator status AND sigaba board must report alive=True via read-only LOCK_SH probe!
                 st_cross = O.read_orchestrator_status(state_dir)
                 board = B.compute_board(dag_dir=dag_dir, state_dir=state_dir, include_gh=False)
                 self.assertTrue(st_cross["alive"])
@@ -514,6 +639,10 @@ print(json.dumps({{"conversation_id": "conv-budget", "response": "ok"}}))
                 self.assertLess(elapsed, 2.5)
                 self.assertEqual(proc.wait(timeout=3.0), 0)
             finally:
+                try:
+                    (state_dir / "orchestrator.lock").chmod(0o644)
+                except OSError:
+                    pass
                 if proc.poll() is None:
                     proc.kill()
                     proc.wait(timeout=2.0)

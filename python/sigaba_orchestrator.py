@@ -681,11 +681,24 @@ driving continuous, Lean-verified **Design AI + Cryptanalysis AI** research.
             packed_lines.append(line)
             used_steering_bytes += line_bytes
             delivered_count += 1
-        elif delivered_count == 0 and steering_budget > 64:
-            # Single directive exceeds entire budget: deliver truncated copy rather than deadlocking forever.
-            packed_lines.append(_truncate_utf8_bytes(line, max_bytes=steering_budget))
-            used_steering_bytes = steering_budget
-            delivered_count = 1
+        elif delivered_count == 0:
+            # Single directive exceeds CLI argv budget: preserve it 100% intact on disk and
+            # pass a compact pointer so no bytes are lost and the directive is never truncated.
+            entry_id = re.sub(r"[^A-Za-z0-9_.-]+", "-", str(item.get("id") or uuid.uuid4().hex[:10])).strip("-")
+            overflow_path = state_dir / f"steering_{entry_id}.md"
+            _atomic_write_text(
+                overflow_path,
+                f"# Human Steering Directive ({item.get('ts', '')})\n\n{item.get('message', '')}\n",
+            )
+            ptr_line = (
+                f"- [{item.get('ts', '')}] (Oversized directive preserved intact at `{overflow_path}`; "
+                "read the full file before acting.)"
+            )
+            ptr_bytes = len((ptr_line + "\n").encode("utf-8"))
+            if ptr_bytes <= steering_budget:
+                packed_lines.append(ptr_line)
+                used_steering_bytes += ptr_bytes
+                delivered_count = 1
             break
         else:
             break
@@ -733,21 +746,9 @@ def build_orchestrator_prompt(
 
 def read_orchestrator_status(state_dir: Path) -> dict[str, Any] | None:
     """Read orchestrator.json and reconcile live process/lock ownership."""
-    st = _read_json(_status_path(state_dir))
-    if not isinstance(st, dict):
+    out = B._load_orchestrator(state_dir)
+    if out is None:
         return None
-    out = dict(st)
-    pid_ok = B._pid_alive(
-        out.get("pid"),
-        expected_start_time=out.get("proc_start_time"),
-        expected_pid_ns=out.get("pid_ns"),
-    )
-    lock_ok = B._lock_is_held(state_dir)
-    alive = pid_ok or lock_ok
-    out["alive"] = alive
-    out["same_pid_ns"] = pid_ok
-    if not alive and out.get("status") in ("running", "paused", "starting", "backoff"):
-        out["status"] = "stopped" if out.get("control") == "stop" else "dead"
     unread, _ = read_unread_steering(state_dir)
     out["unread_steering"] = len(unread)
     return out
@@ -794,8 +795,6 @@ def run_supervisor_loop(
     def _handle_signal(signum: int, _frame: Any) -> None:
         nonlocal stop_requested
         stop_requested = True
-        if active_proc is not None and active_proc.poll() is None:
-            _terminate_process_group(active_proc, grace=0.5)
 
     is_main_thread = threading.current_thread() is threading.main_thread()
     old_sigterm = signal.signal(signal.SIGTERM, _handle_signal) if is_main_thread else None
@@ -998,7 +997,7 @@ def run_supervisor_loop(
                                 _terminate_process_group(active_proc, grace=0.5)
                                 rc = active_proc.poll() if active_proc.poll() is not None else 143
                                 break
-                            step = 0.25
+                            step = 0.1
                             if turn_deadline is not None:
                                 rem = turn_deadline - time.monotonic()
                                 if rem <= 0:
@@ -1316,52 +1315,32 @@ def _cmd_control(state_dir: Path, action: str | None = None, rotate: bool = Fals
 
 def _cmd_stop(state_dir: Path, timeout: float = 10.0) -> int:
     state_dir.mkdir(parents=True, exist_ok=True)
+    st = read_orchestrator_status(state_dir)
     ctrl = {"action": "stop", "rotate_session": False, "updated_at": _utc_now()}
     _atomic_write_json(_control_path(state_dir), ctrl)
 
-    st = read_orchestrator_status(state_dir)
     pid = st.get("pid") if st else None
-    same_ns_alive = bool(st and st.get("same_pid_ns"))
-    detached = bool(st and st.get("detached"))
-
-    if pid and pid != os.getpid() and same_ns_alive:
+    # Only send SIGTERM when ownership is confirmed (held lock + matching pid_ns + start_time + non-terminal).
+    # Never SIGKILL the supervisor, so it can always finish terminating its provider's process group cleanly.
+    confirmed_owner = bool(st and st.get("same_pid_ns") and st.get("alive"))
+    if pid and pid != os.getpid() and confirmed_owner:
         try:
-            if detached:
-                os.killpg(pid, signal.SIGTERM)
-            else:
-                os.kill(pid, signal.SIGTERM)
+            os.kill(pid, signal.SIGTERM)
         except OSError:
             pass
 
     if st and st.get("alive"):
-        stopped_cleanly = False
-        deadline = time.monotonic() + timeout
+        deadline = time.monotonic() + max(0.0, timeout)
         while time.monotonic() < deadline:
-            if pid and pid != os.getpid() and same_ns_alive:
+            if pid and pid != os.getpid() and confirmed_owner:
                 try:
                     os.waitpid(pid, os.WNOHANG)
                 except ChildProcessError:
                     pass
             cur = read_orchestrator_status(state_dir)
             if not cur or not cur.get("alive") or cur.get("status") in ("stopped", "crashed", "dead"):
-                stopped_cleanly = True
                 break
-            time.sleep(0.1)
-
-        if not stopped_cleanly:
-            cur = read_orchestrator_status(state_dir)
-            if pid and pid != os.getpid() and cur and cur.get("same_pid_ns") and cur.get("status") not in ("stopped", "crashed", "dead"):
-                try:
-                    if detached:
-                        os.killpg(pid, signal.SIGKILL)
-                    else:
-                        os.kill(pid, signal.SIGKILL)
-                except OSError:
-                    pass
-                try:
-                    os.waitpid(pid, os.WNOHANG)
-                except ChildProcessError:
-                    pass
+            time.sleep(0.05)
 
     final = read_orchestrator_status(state_dir)
     still_alive = bool(final and final.get("alive"))
@@ -1372,7 +1351,7 @@ def _cmd_stop(state_dir: Path, timeout: float = 10.0) -> int:
                 "stopped": not still_alive,
                 "pid": pid,
                 "state_dir": str(state_dir),
-                "status": final.get("status") if final else "not_started",
+                "status": ("stopping" if still_alive else (final.get("status") if final else "not_started")),
             },
             indent=2,
         )
