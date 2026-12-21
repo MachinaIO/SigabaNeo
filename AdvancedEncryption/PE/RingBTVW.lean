@@ -253,8 +253,9 @@ theorem correct (S : ℕ) (hS : 0 < S) (n : ℕ) :
 open SigabaNeo.DSL Growing in
 /-- RingBTVW's submission to the growing-branching-program problem: its predicates are the
 predicate words its `eval` authorizes; Setup costs `n^34`, Enc `n^40`, KeyGen `n^41` and Dec
-`n^48`; attribute hiding assumes Ring-LWE at `2^{8κ}` with few samples (hybrid three) and with many
-samples (hybrid five). -/
+`n^48`; attribute hiding assumes Ring-LWE along this family's parameters with few samples (hybrid
+three) and with many samples (hybrid five), at the strength `2^{8κ}` it claims for them
+(`LayerProgram.problemSchedule`). -/
 sigaba submission submission (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS where
   Pred := PE.preds (linearUseParams κ) (implementation S hS κ)
   implementation := fun n => PE.toImpl (implementation S hS n)
@@ -267,8 +268,8 @@ sigaba submission submission (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS wh
   correctness assumes nothing
   expressiveness assumes nothing
   attributeHiding assumes
-    ringLWEShort (shape := S) at size κ with growth(2 ^ (8 * κ)),
-    ringLWELong (shape := S) at size κ with growth(2 ^ (8 * κ))
+    ringLWE (shape := LayerProgram.problemSchedule S .three) at size κ with growth(2 ^ (8 * κ)),
+    ringLWE (shape := LayerProgram.problemSchedule S .five) at size κ with growth(2 ^ (8 * κ))
 
 /-- The problem of the submission: its predicates are the predicate words its `eval`
 authorizes. -/
@@ -285,13 +286,13 @@ theorem premises_of_deps (S : ℕ) (hS : 0 < S)
     (hd : ∀ d ∈ (submission S hS).deps .attributeHiding, d.Holds) :
     (premise S .three).Holds ∧ (premise S .five).Holds := by
   have hdeps : (submission S hS).deps .attributeHiding =
-      [Growing.GrowingBranchingPE.premise1 S hS S size(κ) growth(2 ^ (8 * κ)),
-        Growing.GrowingBranchingPE.premise2 S hS S size(κ) growth(2 ^ (8 * κ))] := rfl
-  have h₃ := hd (Growing.GrowingBranchingPE.premise1 S hS S size(κ) growth(2 ^ (8 * κ)))
+      [Growing.GrowingBranchingPE.premise1 S hS (LayerProgram.problemSchedule S .three) size(κ) growth(2 ^ (8 * κ)),
+        Growing.GrowingBranchingPE.premise1 S hS (LayerProgram.problemSchedule S .five) size(κ) growth(2 ^ (8 * κ))] := rfl
+  have h₃ := hd (Growing.GrowingBranchingPE.premise1 S hS (LayerProgram.problemSchedule S .three) size(κ) growth(2 ^ (8 * κ)))
     (by rw [hdeps]; exact List.mem_cons_self)
-  have h₅ := hd (Growing.GrowingBranchingPE.premise2 S hS S size(κ) growth(2 ^ (8 * κ)))
+  have h₅ := hd (Growing.GrowingBranchingPE.premise1 S hS (LayerProgram.problemSchedule S .five) size(κ) growth(2 ^ (8 * κ)))
     (by rw [hdeps]; exact List.mem_cons_of_mem _ (List.mem_singleton_self _))
-  exact ⟨(premise_three_iff S).mpr h₃, (premise_five_iff S).mpr h₅⟩
+  exact ⟨(premise_holds_iff S .three).mpr h₃, (premise_holds_iff S .five).mpr h₅⟩
 
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 1500000 in

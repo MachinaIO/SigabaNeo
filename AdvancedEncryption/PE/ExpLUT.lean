@@ -353,7 +353,8 @@ theorem tight_iff_repeated_key_clock (S : ℕ) (hS : 0 < S) (g : Growth) :
 open SigabaNeo.DSL Growing in
 /-- ExpLUT's submission to the growing-branching-program problem: its predicates are the
 predicate words its `eval` authorizes; Setup costs `n^25` and the other three algorithms `n^26`;
-attribute hiding assumes circular Ring-LWE at `2^{7κ}`. -/
+attribute hiding assumes circular Ring-LWE along this family's parameters, at the strength
+`2^{7κ}` it claims for them (`LayerFamily.problemSchedule`). -/
 sigaba submission submission (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS where
   Pred := PE.preds (linearUseParams κ) (implementation S hS κ)
   implementation := fun n => PE.toImpl (implementation S hS n)
@@ -365,7 +366,8 @@ sigaba submission submission (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS wh
   oracles := []
   correctness assumes nothing
   expressiveness assumes nothing
-  attributeHiding assumes circularRingLWE (shape := S) at size κ with growth(2 ^ (7 * κ))
+  attributeHiding assumes circularRingLWE (shape := LayerFamily.problemSchedule S) at size κ with
+    growth(2 ^ (7 * κ))
 
 /-- The problem of the submission: its predicates are the predicate words its `eval`
 authorizes. -/
@@ -380,8 +382,8 @@ noncomputable abbrev problemRegistry (S : ℕ) (hS : 0 < S) : Registry :=
 theorem premise_of_deps (S : ℕ) (hS : 0 < S)
     (hd : ∀ d ∈ (submission S hS).deps .attributeHiding, d.Holds) : (premise S).Holds := by
   have hdeps : (submission S hS).deps .attributeHiding =
-      [Growing.GrowingBranchingPE.premise0 S hS S size(κ) growth(2 ^ (7 * κ))] := rfl
-  exact (premise_holds_iff S).mpr (hd (Growing.GrowingBranchingPE.premise0 S hS S size(κ)
+      [Growing.GrowingBranchingPE.premise0 S hS (LayerFamily.problemSchedule S) size(κ) growth(2 ^ (7 * κ))] := rfl
+  exact (premise_holds_iff S).mpr (hd (Growing.GrowingBranchingPE.premise0 S hS (LayerFamily.problemSchedule S) size(κ)
     growth(2 ^ (7 * κ))) (by rw [hdeps]; exact List.mem_singleton_self _))
 
 /-- Each machine has the claimed tight cost. -/

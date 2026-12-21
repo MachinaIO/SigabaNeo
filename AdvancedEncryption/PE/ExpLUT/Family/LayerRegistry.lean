@@ -32,35 +32,20 @@ theorem pointwise_budget (S : ℕ) (h : (premise S).Holds) :
 
 /-! ### The problem's assumption
 
-The problem `GrowingBranchingPE` registers circular Ring-LWE along its own schedule
-`Growing.circularParameters`; it is this family's `latticeParameters`. -/
+The problem `GrowingBranchingPE` registers circular Ring-LWE along schedules its submissions choose;
+this family's premise is its premise at the schedule `problemSchedule`. -/
 
-theorem jList_eq (S n : ℕ) : jList (dimensions (address S) n) =
-    Growing.helperIndices (2 ^ (address S + 1 + 2 * (n + 1).log2)) (address S) := by
-  unfold jList Growing.helperIndices
-  congr 1
-  funext j
-  simp only [jhE, finProdFinEquiv_symm_apply]
-  show gGen _ _ ^ je (dimensions (address S) n) (j.divNat, j.modNat) = _
-  congr 1
-  unfold je
-  simp only [Fin.ext_iff, Fin.modNat, Fin.divNat, Fin.val_zero]
-  rfl
+/-- This family's parameters with its strength, as a shape of the problem's circular Ring-LWE. -/
+noncomputable def problemSchedule (S : ℕ) : Growing.Schedule CircularRingLWE.Params :=
+  ⟨latticeParameters S, premiseStrength⟩
 
-theorem latticeParameters_eq (S n : ℕ) : latticeParameters S n = Growing.circularParameters S n := by
-  unfold latticeParameters circParamsD Growing.circularParameters
-  rw [jList_eq]
-  rfl
-
-/-- A premise on the problem's circular Ring-LWE at the identity size and this family's strength
-is this family's premise. -/
+/-- A premise on the problem's circular Ring-LWE at `problemSchedule`, at the identity size and
+this family's strength, is this family's premise. -/
 theorem premise_holds_iff (S : ℕ) : (premise S).Holds ↔
-    Hard (fun i => Growing.circularRingLWE.problem S (Subst.identity.eval i)) premiseStrength := by
-  have e : ∀ n, (assumptions ()).problem S n = Growing.circularRingLWE.problem S n := fun n => by
-    show (CircularRingLWE.Game (latticeParameters S n)).problem =
-      (CircularRingLWE.Game (Growing.circularParameters S n)).problem
-    rw [latticeParameters_eq]
+    Hard (fun i => Growing.circularRingLWE.problem (problemSchedule S) (Subst.identity.eval i))
+      premiseStrength := by
   unfold Premise.Holds
-  simp only [premise, registry, Registry.of, e]
+  simp only [premise, registry, Registry.of]
+  rfl
 
 end AdvancedEncryption.ExpLUT.LayerFamily
