@@ -40,12 +40,31 @@ def univ (S : ℕ) (positive : 0 < S) (n : ℕ) : Universe where
 
 open SigabaNeo SigabaNeo.DSL
 
+/-- The bits of a layered program: its transition and output tables. -/
+instance (S t : ℕ) : HasBits (LayeredProgram (Symbol w8) S t) :=
+  ⟨⟨fun F => bits (F.step, F.out), fun F G h => by
+    cases F; cases G
+    obtain ⟨h1, h2⟩ := Prod.mk.inj (HasBits.bits_injective h)
+    subst h1; subst h2; rfl⟩⟩
+
+/-- The bits of a program at each index. -/
+instance programBits (S : ℕ) : (n : ℕ) → HasBits (Program S n)
+  | 0 => inferInstanceAs (HasBits Bool)
+  | t+1 => inferInstanceAs (HasBits (LayeredProgram (Symbol w8) S t))
+
+/-- The required predicates: the programs, `F` authorized for `x` when it outputs `false`. -/
+def BranchingPrograms (S : ℕ) (positive : 0 < S) (n : ℕ) : FunctionClass (Attribute n) Bool where
+  Desc := Program S n
+  eval F x := !output positive n F x
+
 /-- The problem for the state count `S` (chosen once for the whole family): predicate encryption
-for the universes `univ S positive`, with the predicates `Pred` (left to the submission), at the
-linear-use parameters and attribute hiding at `Growth.linearExponent`, without oracles. -/
+for the attributes and messages of `univ S positive`, the required predicates
+`BranchingPrograms`, the predicates `Pred` (left to the submission), correctness and attribute
+hiding at `2^κ` (`Growth.linearExponent`), without oracles. -/
 noncomputable def primitive (S : ℕ) (positive : 0 < S)
     (Pred : (n : ℕ) → FunctionClass (univ S positive n).Attr Bool) : SigabaNeo.Primitive :=
-  PredicateEncryption (univ S positive) linearUseParams SigabaNeo.Growth.linearExponent Pred []
+  PredicateEncryption (fun n => (univ S positive n).Attr) (fun n => (univ S positive n).Msg)
+    (BranchingPrograms S positive) Pred Growth.linearExponent Growth.linearExponent []
 
 /-- The problem for a family of implementations: its predicates are the words its `eval`
 authorizes. -/
@@ -116,13 +135,17 @@ theorem spec_of_indexed {S : ℕ} {hS : 0 < S} {R : Registry} (I : ℕ → Impl 
     Spec (primitiveOf S hS I) R (submissionOf (hS := hS) I deps cost) := by
   refine ⟨?_, fun a => ?_⟩
   · intro i hd J _
+    have hw : ∀ n, paramsWord (univ S hS n) (linearUseParams n) = givenWord n := fun _ => rfl
     cases i with
     | correctness =>
-      exact correctness_of_correct _ _ _ _ (hc hd) J
+      exact correctness_of_correct (univ S hS) (BranchingPrograms S hS) linearUseParams _ I hw
+        (fun _ => le_rfl) (hc hd) J
     | expressiveness =>
-      exact expressiveness_of_expressive _ _ _ _ (he hd) J
+      exact expressiveness_of_expressive (univ S hS) (BranchingPrograms S hS) linearUseParams _ _ I
+        (fun n r => ⟨r, fun x => by simp [univ, BranchingPrograms]⟩) (he hd) J
     | attributeHiding =>
-      exact Hiding.attributeHiding_of_indexed _ _ _ _ (hs hd) J
+      exact Hiding.attributeHiding_of_indexed (univ S hS) (BranchingPrograms S hS) linearUseParams
+        _ _ I hw (hs hd) J
   · refine matches_congr (Filter.Eventually.of_forall fun n => ?_) (hcost a)
     exact (Machine.costWith_of_ops_eq_zero _ rfl _).symm
 

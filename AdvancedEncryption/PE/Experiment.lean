@@ -32,6 +32,59 @@ open SigabaNeo
 
 namespace PE
 
+/-- The attribute universe `X` and message space `M` with the encodings of their elements, the
+predicates the scheme must support, and the description given to the algorithms. -/
+structure Universe where
+  /-- The attribute universe `X`. -/
+  Attr : Type
+  /-- The message space `M`. -/
+  Msg : Type
+  /-- The encoding of attributes. -/
+  encAttr : Attr ↪ List Bool
+  /-- The encoding of messages. -/
+  encMsg : Msg ↪ List Bool
+  /-- The required predicates. -/
+  Req : Type
+  /-- `req r x`: the required predicate `r` is authorized for `x`. -/
+  req : Req → Attr → Prop
+  /-- The description given to the algorithms. -/
+  desc : List Bool
+
+instance (U : Universe) : SigabaNeo.DSL.HasBits U.Attr := ⟨U.encAttr⟩
+instance (U : Universe) : SigabaNeo.DSL.HasBits U.Msg := ⟨U.encMsg⟩
+
+/-- The parameters of predicate encryption. -/
+structure Params where
+  /-- `λ`: the bits of security of attribute hiding. -/
+  secBits : ℕ
+  /-- `κ`: decryption fails with probability at most `2^{-κ}`. -/
+  corrBits : ℕ
+  /-- `q`: the number of runs of `enc` and of `dec` in the experiments' accounting. -/
+  runs : ℕ
+  /-- `q_k`: the number of runs of `keyGen` in the experiments' accounting. -/
+  keyRuns : ℕ
+
+/-- The machines of an implementation in the experiments: the four algorithms of the primitive
+(`PredicateEncryption.Alg`), and `eval`, which gives the implementation's predicate words their meaning. -/
+inductive Alg where
+  | setup
+  | enc
+  | keyGen
+  | dec
+  | eval
+  deriving DecidableEq
+
+instance : Fintype Alg :=
+  ⟨⟨Multiset.ofList [.setup, .enc, .keyGen, .dec, .eval], by decide⟩, by intro a; cases a <;> decide⟩
+
+/-- The signatures of the five machines. -/
+def sig : Alg → AlgSig
+  | .setup => { name := "setup", inputs := [], outputs := ["mpk", "msk"], randomized := true }
+  | .enc => { name := "enc", inputs := ["mpk", "x", "μ"], outputs := ["ct"], randomized := true }
+  | .keyGen => { name := "keyGen", inputs := ["msk", "C"], outputs := ["sk"], randomized := true }
+  | .dec => { name := "dec", inputs := ["sk", "C", "ct"], outputs := ["μ"], randomized := false }
+  | .eval => { name := "eval", inputs := ["C", "x"], outputs := ["b"], randomized := false }
+
 /-- The requirements of predicate encryption (the definition's). -/
 abbrev PropIndex := PredicateEncryption.Req
 

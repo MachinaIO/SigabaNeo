@@ -8,7 +8,9 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 
 `attributeHiding_of_indexed`: `IndexedAttributeHiding` (the experiment of `PE.Experiment`, with a
 distinguisher `D` of the outputs `(x, μ, α)`) gives the requirement `attributeHiding` of
-`PredicateEncryption`, where the adversary's output is its guess.
+`PredicateEncryption`, where the adversary's output is its guess. The definition gives the
+algorithms `givenWord n`; the experiment's parameter word is assumed to be that word, and the
+script is stated for any word (`gameAt`) to move between the two.
 
 **The two games run alike.** Against the same adversary `A`, the definition's script and the
 experiment's oracle answer every query alike: both are images of one oracle on `TState` (the
@@ -136,15 +138,50 @@ noncomputable def cont (real : Bool) (Sim : Machine) (x : U.Attr) : Prog Unit :=
 noncomputable def game (real : Bool) (Sim : Machine) : Prog Unit :=
   Prog.recv (cont U p impl real Sim)
 
+/-! The same script with the algorithms given any word `w` (the definition's is `givenWord n`). -/
+
+/-- The key oracle, the algorithms given `w`. -/
+noncomputable def kgAt (w : Bits) (x : U.Attr) (keys : List Bool × List Bool) : List Bool → Body :=
+  Body.args (β := List Bool) fun C => Body.require (¬ (preds p impl).eval C x = true)
+    (Answerable.answer (AlgCall.ofImpl (β := List Bool) (toImpl impl) .keyGen w
+      [bits keys.2, bits C]))
+
+/-- The challenge oracle, the algorithms given `w`. -/
+noncomputable def chAt (w : Bits) (real : Bool) (Sim : Machine) (x : U.Attr)
+    (keys : List Bool × List Bool) : List Bool → Body :=
+  Body.args (β := U.Msg) fun μ => Body.log 1 fun own =>
+    if own.isEmpty = true then
+      if real = true then
+        Answerable.answer (AlgCall.ofImpl (β := List Bool) (toImpl impl) .enc w
+          [bits keys.1, bits x, bits μ])
+      else Answerable.answer (AlgCall.ofMachine (β := List Bool) Sim w [bits keys.1])
+    else Body.invalid
+
+/-- The script after `x` is received, the algorithms given `w`. -/
+noncomputable def contAt (w : Bits) (real : Bool) (Sim : Machine) (x : U.Attr) : Prog Unit :=
+  Drawable.prog (AlgCall.ofImpl (β := List Bool × List Bool) (toImpl impl) .setup w [])
+    fun keys => Prog.give keys.1 (Prog.oracle false (kgAt U p impl w x keys)
+      (Prog.oracle false (chAt U impl w real Sim x keys) (Prog.done ())))
+
+/-- The script, the algorithms given `w`. -/
+noncomputable def gameAt (w : Bits) (real : Bool) (Sim : Machine) : Prog Unit :=
+  Prog.recv (contAt U p impl w real Sim)
+
 end Script
 
-theorem attributeHiding_iff (U : ℕ → Universe) (p : ℕ → Params) (t : Growth) (I : ℕ → Impl sig)
-    (J : ℕ → OracleImpl Oracle.none.ops) :
-    (PredicateEncryption U p t (fun n => preds (p n) (I n)) []).prop .attributeHiding Oracle.none
-        (fun n => toImpl (I n)) J ↔
+theorem attributeHiding_iff (U : ℕ → Universe) (R : (n : ℕ) → FunctionClass (U n).Attr Bool)
+    (p : ℕ → Params) (tc t : Growth) (I : ℕ → Impl sig)
+    (hw : ∀ n, paramsWord (U n) (p n) = givenWord n) (J : ℕ → OracleImpl Oracle.none.ops) :
+    (primitiveFor U R p I tc t).prop .attributeHiding Oracle.none (fun n => toImpl (I n)) J ↔
       ∃ sim : ℕ → Machine, DecisionHard 3 (fun n => Ext.advCost Oracle.none n)
         (fun n real => game (U n) (p n) (I n) real (sim n))
-        (fun n => paramsWord (U n) (p n)) (fun n => Ext.of Oracle.none (J n)) t := Iff.rfl
+        (fun n => paramsWord (U n) (p n)) (fun n => Ext.of Oracle.none (J n)) t := by
+  have e : givenWord = fun n => paramsWord (U n) (p n) := funext fun n => (hw n).symm
+  show (∃ sim : ℕ → Machine, DecisionHard 3 (fun n => Ext.advCost Oracle.none n)
+      (fun n real => gameAt (U n) (p n) (I n) (givenWord n) real (sim n))
+      givenWord (fun n => Ext.of Oracle.none (J n)) t) ↔ _
+  rw [e]
+  exact Iff.rfl
 
 /-! ### One oracle for both games -/
 
@@ -601,11 +638,12 @@ theorem eventually_absorb (t : Growth) {ε : ℝ} (hε : 0 < ε) (M : ℝ) (hM :
         rw [← Real.rpow_add (by norm_num)]; congr 1; ring
 
 /-- **Agreement for attribute hiding**: the old indexed notion gives the requirement. -/
-theorem attributeHiding_of_indexed (U : ℕ → Universe) (p : ℕ → Params) (t : Growth)
-    (I : ℕ → Impl sig) (h : IndexedAttributeHiding U p t I) (J : ℕ → OracleImpl Oracle.none.ops) :
-    (PredicateEncryption U p t (fun n => preds (p n) (I n)) []).prop .attributeHiding Oracle.none
-      (fun n => toImpl (I n)) J := by
-  rw [attributeHiding_iff]
+theorem attributeHiding_of_indexed (U : ℕ → Universe) (R : (n : ℕ) → FunctionClass (U n).Attr Bool)
+    (p : ℕ → Params) (tc t : Growth) (I : ℕ → Impl sig)
+    (hw : ∀ n, paramsWord (U n) (p n) = givenWord n) (h : IndexedAttributeHiding U p t I)
+    (J : ℕ → OracleImpl Oracle.none.ops) :
+    (primitiveFor U R p I tc t).prop .attributeHiding Oracle.none (fun n => toImpl (I n)) J := by
+  rw [attributeHiding_iff U R p tc t I hw J]
   obtain ⟨sim, hs⟩ := h
   refine ⟨sim, fun ε hε => ?_⟩
   set M : ℝ := 15 + descK

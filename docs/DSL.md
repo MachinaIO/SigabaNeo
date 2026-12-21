@@ -867,11 +867,14 @@ their properties; no language change.
   oracle machines for the three algorithms (costs `κ³`, `κ⁴`, `κ³`), and the bridge from
   `RandomOracle`'s properties to a lazily sampled oracle. Bob's abort key is the encoding of his
   first point, and below `κ = 500` the protocol is trivial.
-* `AdvancedEncryption`: `PredicateEncryption` is rewritten with the predicates as a class slot
-  (`Pred ⊆ Attr → Bool`) left to the submission, and four algorithms. The implementations keep
-  their five machines (with `eval`) in the experiments; `PE.toImpl` and `PE.preds` turn them into
-  submissions (the predicates are the words `eval` authorizes), and the bridges to the new
-  requirements (`correctness_of_correct`, `expressiveness_of_expressive`,
+* `AdvancedEncryption`: `PredicateEncryption` is rewritten with four algorithms and no
+  arguments of its own: the attributes and messages are type slots (`Attr`, `Msg`), the required
+  predicates and the scheme's predicates are class slots (`Required ⊆ Attr → Bool`, fixed by the
+  problem, and `Pred ⊆ Attr → Bool`, left to the submission), and the targets of `correctness`
+  and `attributeHiding` are requirement arguments. The implementations keep their five machines
+  (with `eval`), universes and parameters in the experiments (`PE.Experiment`); `PE.toImpl` and
+  `PE.preds` turn them into submissions (the predicates are the words `eval` authorizes), and the
+  bridges to the new requirements (`correctness_of_correct`, `expressiveness_of_expressive`,
   `Hiding.attributeHiding_of_indexed`) are proved. Each submission claims the cost of each
   algorithm, and all eight claims are proved (RingBTVW's KeyGen is `Θ(n^41)`). The two
   submissions fill `Pred` differently, so they are compared outside a common `Standings`.
