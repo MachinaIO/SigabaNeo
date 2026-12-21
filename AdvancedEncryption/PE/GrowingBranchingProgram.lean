@@ -1,4 +1,5 @@
 import PE.BranchingProgram
+import PE.GrowingBranchingEncoding
 import PE.AgreementHiding
 import SigabaNeoStd.Machines.Prog.FamilyCost
 
@@ -40,22 +41,28 @@ def univ (S : ℕ) (positive : 0 < S) (n : ℕ) : Universe where
 
 open SigabaNeo SigabaNeo.DSL
 
-/-- The bits of a layered program: its transition and output tables. -/
-instance (S t : ℕ) : HasBits (LayeredProgram (Symbol w8) S t) :=
-  ⟨⟨fun F => bits (F.step, F.out), fun F G h => by
-    cases F; cases G
-    obtain ⟨h1, h2⟩ := Prod.mk.inj (HasBits.bits_injective h)
-    subst h1; subst h2; rfl⟩⟩
+/-- The canonical word of a program: its constant bit at index `0`, its tables above. -/
+def tableWord {S : ℕ} (hS : 0 < S) : (n : ℕ) → Program S n → List Bool
+  | 0, b => [b]
+  | _ + 1, F => layerTableWord hS F
 
-/-- The bits of a program at each index. -/
-instance programBits (S : ℕ) : (n : ℕ) → HasBits (Program S n)
-  | 0 => inferInstanceAs (HasBits Bool)
-  | t+1 => inferInstanceAs (HasBits (LayeredProgram (Symbol w8) S t))
+theorem tableWord_injective {S : ℕ} (hS : 0 < S) (n : ℕ) : Function.Injective (tableWord hS n) := by
+  cases n with
+  | zero => exact fun _ _ => List.singleton_inj.mp
+  | succ t =>
+    intro F G e
+    have e' : layerTableWord hS F = layerTableWord hS G := e
+    rw [← decodeLayerTable_encode hS F, ← decodeLayerTable_encode hS G, e']
 
-/-- The required predicates: the programs, `F` authorized for `x` when it outputs `false`. -/
+/-- The required predicates: the programs, `F` authorized for `x` when it outputs `false`, with
+their canonical words (`tableWord`) as bits. -/
 def BranchingPrograms (S : ℕ) (positive : 0 < S) (n : ℕ) : FunctionClass (Attribute n) Bool where
   Desc := Program S n
+  hasBits := ⟨⟨tableWord positive n, tableWord_injective positive n⟩⟩
   eval F x := !output positive n F x
+
+@[simp] theorem bits_branchingPrograms (S : ℕ) (positive : 0 < S) (n : ℕ)
+    (F : (BranchingPrograms S positive n).Desc) : bits F = tableWord positive n F := rfl
 
 /-- The problem for the state count `S` (chosen once for the whole family): predicate encryption
 for the attributes and messages of `univ S positive`, the required predicates
