@@ -83,12 +83,12 @@ theorem dispatch_loopFree (i : Fin k) (m : ℕ) {f : List Bool → Prog k}
   | succ m ih => exact ⟨⟨trivial, ih fun w => h _⟩, trivial, ih fun w => h _⟩
 
 theorem dispatch_pcount (i : Fin k) (m : ℕ) {f : List Bool → Prog k} {P : ℕ}
-    (h : ∀ w, (f w).pcount ≤ P) : (dispatch i m f).pcount + 3 ≤ 2^m * (P+3) := by
+    (h : ∀ w, w.length = m → (f w).pcount ≤ P) : (dispatch i m f).pcount + 3 ≤ 2^m * (P+3) := by
   induction m generalizing f with
-  | zero => simpa [dispatch] using h []
+  | zero => simpa [dispatch] using h [] rfl
   | succ m ih =>
-    have a := ih (f := fun w => f (true :: w)) fun w => h _
-    have b := ih (f := fun w => f (false :: w)) fun w => h _
+    have a := ih (f := fun w => f (true :: w)) fun w hw => h _ (by simp [hw])
+    have b := ih (f := fun w => f (false :: w)) fun w hw => h _ (by simp [hw])
     simp only [dispatch, pcount, pow_succ] at *
     nlinarith
 
@@ -155,6 +155,19 @@ abbrev Block := ℕ × ℕ × (List Bool → List Bool)
 def blocksWord (es : List Block) (w : List Bool) : List Bool :=
   es.flatMap fun e => e.2.2 (readBits e.2.1 (w.drop e.1))
 
+theorem length_le_blocksWord {es : List Block} {e : Block} (he : e ∈ es) (w : List Bool) :
+    (e.2.2 (readBits e.2.1 (w.drop e.1))).length ≤ (blocksWord es w).length := by
+  induction es with
+  | nil => cases he
+  | cons e' es ih =>
+    have split : blocksWord (e' :: es) w =
+        e'.2.2 (readBits e'.2.1 (w.drop e'.1)) ++ blocksWord es w := by
+      simp [blocksWord]
+    rw [split, List.length_append]
+    rcases List.mem_cons.1 he with rfl | he
+    · omega
+    · have := ih he; omega
+
 /-- Run the stages of a list of blocks. -/
 def stages (out src tmp : Fin k) : List Block → Prog k
   | [] => nop out
@@ -198,14 +211,14 @@ theorem stages_loopFree (out src tmp : Fin k) : ∀ es, (stages out src tmp es).
 
 /-- Blocks with offsets at most `D`, widths at most `m` and words at most `P` long. -/
 theorem pcount_stages_le (out src tmp : Fin k) {D m P : ℕ} : ∀ (es : List Block),
-    (∀ e ∈ es, e.1 ≤ D ∧ e.2.1 ≤ m ∧ ∀ r, (e.2.2 r).length ≤ P) →
+    (∀ e ∈ es, e.1 ≤ D ∧ e.2.1 ≤ m ∧ ∀ r, r.length = e.2.1 → (e.2.2 r).length ≤ P) →
     (stages out src tmp es).pcount ≤ es.length * (D + 2^m * (P+4)) + 1
   | [], _ => by simp [stages, nop, pcount]
   | e :: es, h => by
     have ih := pcount_stages_le out src tmp es fun e he => h e (List.mem_cons_of_mem _ he)
     obtain ⟨hd, hm, hp⟩ := h e List.mem_cons_self
     have tree := dispatch_pcount tmp e.2.1 (f := fun r => appW out (e.2.2 r)) (P := P+1)
-      (fun r => by simpa using hp r)
+      (fun r hr => by simpa using hp r hr)
     have pow := Nat.pow_le_pow_right (by decide : 0 < 2) hm
     have grow := Nat.mul_le_mul_right (P+4) pow
     simp only [stages, stage, pcount, pcount_dropN, List.length_cons] at *
