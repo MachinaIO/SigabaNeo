@@ -124,6 +124,14 @@ invocation IDs in these two modes. External stores see the unpermuted
 [logical offsets](GAUSSIAN_CERTIFICATE.md#whole-column-retries). See the
 [64-attempt results](EQUIVALENCE_VERIFICATION.md#calendar-whole-column-regression).
 
+## Verified serialized PTX
+
+The [gate backend](verified_gate/README.md) has a complete Lean proof
+from the parsed PTX of one gate through four compiled PE stages. Run
+`make verified-gate` for the proof audit and `make verified-gate-gpu` for
+the device tests. This reference path executes one launch per gate. The
+dense and calendar engines have their own verification and benchmarks.
+
 ## Rust driver and independent arithmetic checks
 
 This directory contains a Rust PE driver, a CUDA backend adaptation, and

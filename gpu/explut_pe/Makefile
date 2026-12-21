@@ -6,6 +6,13 @@ test: build/check
 cuda: build/check-cuda
 gpu-test: cuda
 	./build/check-cuda
+
+.PHONY: verified-gate verified-gate-gpu
+verified-gate:
+	$(MAKE) -C verified_gate verify
+verified-gate-gpu:
+	$(MAKE) -C verified_gate check-gpu
+
 build/vectors.h: vectors.py ../../AdvancedEncryption/PE/ExpLUT/Practical/Params.lean
 	mkdir -p build
 	python3 vectors.py > $@.tmp && mv $@.tmp $@
