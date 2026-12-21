@@ -4,13 +4,12 @@ import SigabaNeoStd.Foundations.PseudorandomOracle
 # Single-program ideal obfuscation in the pseudorandom oracle model
 
 Jain, Lin, Luo and Wichs, *The Pseudorandom Oracle Model and Ideal Obfuscation*, Definitions
-6–7, and Diamond iO2, §3.5, Definitions 5–6 and Figure 5.
+6–7, and Diamond iO², §3.5, Definitions 5–6 and Figure 5.
 
-`IdealObfuscation` compares an obfuscation and the real oracle with one stateful simulator
-chosen before the adversary. Before the challenge the simulator has no access to the program.
-At the challenge it receives the description length and gains black-box access, which it
-keeps for subsequent queries. `IdealObfuscationInPrO` fixes the program class and the oracle
-while leaving the obfuscated representation, implementation and costs to the submission.
+One stateful simulator is chosen before the adversary. It receives a fresh handle, never
+the key. Before the challenge it has no access to the submitted program. At the challenge
+it receives the description length and gains black-box access, which it keeps afterwards.
+Its three stages share a private programmable table for the designated handle.
 -/
 
 namespace SigabaNeo.Foundations
@@ -24,14 +23,29 @@ private noncomputable def width (X : Type) [HasBits X] : ℕ := ⨆ x : X, (bits
 The oracle's properties and query costs are unchanged. -/
 def IdealObfuscation.mediated (O : Oracle) : Oracle := { O with isPublic := fun _ ↦ false }
 
--- The honest algorithms share both PrO channels and the game's history of real queries.
+-- Reopen just HGen and HEval to the honest algorithms. Hash and Program stay private.
 private noncomputable def withPrO {Y : Type} (c : Call Y) : Call Y :=
-  .ext fun E ↦ c.run { E with isPublic := fun _ ↦ true }
+  .ext fun E ↦ c.run { E with isPublic := fun i ↦ decide (i < 2) }
 
--- A simulator call sees only its assigned interface. Discard its local query history
--- and preserve the real oracle's history. The stages share their explicit state.
-private noncomputable def withOnly {Y : Type} (view : Ext) (c : Call Y) : Call Y :=
-  .ext fun _ log ↦ (c.run view []).map fun (ys, _) ↦ (ys, log)
+/-- A simulator can query the program on channel 0 after submission, and the hidden
+handle's Hash and Program on channels 2 and 3 throughout. Keep only well-typed table
+queries in the shared history. The black box and disabled channels are local to a call. -/
+noncomputable def IdealObfuscation.withSimulator (X Y : Type) [HasBits X] [HasBits Y]
+    {Z : Type} (box : Ext) (c : Call Z) : Call Z :=
+  .ext fun E log ↦
+    let allowed := fun (i : ℕ) (w : Bits) ↦ match i with
+      | 2 => (fromBits w : Option X).isSome
+      | 3 => (fromBits w : Option (X × Y)).isSome
+      | _ => false
+    let history := fun (localLog : List ExtEntry) ↦
+      log ++ localLog.filter (fun e ↦ allowed e.1 e.2.1)
+    let view : Ext := {
+      ops := 4
+      answer := fun localLog q ↦
+        if q.1 == 0 then box.answer [] q
+        else if allowed q.1 q.2 then E.answer (history localLog) q
+        else PMF.pure [] }
+    (c.run view []).map fun (ys, localLog) ↦ (ys, history localLog)
 
 /-- Obfuscate one program and evaluate its obfuscation. The program and the PrO
 may have different input and output widths. -/
@@ -57,29 +71,36 @@ sigaba primitive IdealObfuscation where
     return y ≠ P x
 
   game RealOrIdeal
-      (S₁ : (st : Bits, op : ℕ, q : Bits) → (a : Bits, next : Bits))
-      (S₂ : (st : Bits, size : Unary) → (c : ObfProg, next : Bits))
-      (S₃ : (st : Bits, op : ℕ, q : Bits) → (a : Bits, next : Bits))
+      (S₁ : (hd : BitVec κ, st : Bits, op : ℕ, q : Bits) → (a : Bits, next : Bits))
+      (S₂ : (hd : BitVec κ, st : Bits, size : Unary) → (c : ObfProg, next : Bits))
+      (S₃ : (hd : BitVec κ, st : Bits, op : ℕ, q : Bits) → (a : Bits, next : Bits))
       (real : Bool) :=
+    k ← $ BitVec κ
+    hd ← (Call.oracle 0 (bits k) : Call (BitVec κ))
     var st : Bits := []
     var submitted : Option Programs := none
     let simulate := fun (p : Option Programs) (s : Bits) (op : ℕ) (q : Bits) ↦
       match p with
-      | none => withOnly {} (S₁ s op q)
-      | some P => withOnly (blackBox P) (S₃ s op q)
-    oracle HGen (k : BitVec κ) :=
-      if real then (Call.oracle 0 (bits k) : Call Bits)
-      else (a, next) ← simulate submitted st 0 (bits k); st := next; a
-    oracle HEval (hd : BitVec κ, x : ProInput) :=
-      if real then (Call.oracle 1 (bits (hd, x)) : Call Bits)
-      else (a, next) ← simulate submitted st 1 (bits (hd, x)); st := next; a
+      | none => IdealObfuscation.withSimulator ProInput ProOutput {} (S₁ hd s op q)
+      | some P => IdealObfuscation.withSimulator ProInput ProOutput (blackBox P)
+          (S₃ hd s op q)
+    oracle HGen (k' : BitVec κ) :=
+      if real then (Call.oracle 0 (bits k') : Call Bits)
+      else (a, next) ← simulate submitted st 0 (bits k'); st := next; a
+    -- The simulator sees every query and may set a fresh point before answering.
+    -- At hd the table determines the reply, including after the challenge.
+    oracle HEval (h : BitVec κ, x : ProInput) :=
+      if real then (Call.oracle 1 (bits (h, x)) : Call Bits)
+      else (a, next) ← simulate submitted st 1 (bits (h, x)); st := next;
+        if h == hd then (Call.oracle 2 (bits x) : Call Bits) else a
     oracle Challenge (P : Programs) once :=
       submitted := some P;
       if real then withPrO (Obf P)
-      else (c, next) ← withOnly (blackBox P) (S₂ st (unary (bits P).length)); st := next; c
+      else (c, next) ← IdealObfuscation.withSimulator ProInput ProOutput (blackBox P)
+        (S₂ hd st (unary (bits P).length)); st := next; c
 
-  -- Require exactly one copy of the two-channel PrO allowed by the problem.
-  requirement Model := sgbO.ops = 2
+  -- Require one mediated PrO, including its two private operations.
+  requirement Model := sgbO.ops = 4
   requirement Correct (δ : ℕ → ℝ) := Pr[EvaluationError] ≤ δ κ
   requirement IdealSecure (t s : Growth) :=
     ∃ S₁ within s, ∃ S₂ within s, ∃ S₃ within s, DecisionHard (RealOrIdeal S₁ S₂ S₃) at t
@@ -88,7 +109,7 @@ sigaba primitive IdealObfuscation where
 Take δ identically zero for perfect correctness, or any nonnegative negligible bound. -/
 sigaba problem IdealObfuscationInPrO (L M ℓ_in ℓ_out : ℕ → ℕ)
     (F : (κ : ℕ) → FunctionClass (BitVec (L κ)) (BitVec (M κ)))
-    (H : (κ : ℕ) → BitVec κ → BitVec (ℓ_in κ) → BitVec (ℓ_out κ))
+    (H : StrongPRF.Family ℓ_in ℓ_out)
     (δ : {e : ℕ → ℝ // (∀ κ, 0 ≤ e κ) ∧ ∀ d : ℕ, ∀ᶠ κ in atTop, e κ ≤ 1 / (κ : ℝ) ^ d})
     (proSecurity security simulatorCost : Growth) : IdealObfuscation where
   Input := BitVec (L κ)

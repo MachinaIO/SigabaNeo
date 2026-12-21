@@ -1,20 +1,19 @@
-import SigabaNeoDSL
+import SigabaNeoStd.Foundations.StrongPRF
 
 /-!
 # Pseudorandom oracle with a hidden handle
 
 Jain, Lin, Luo and Wichs, *The Pseudorandom Oracle Model and Ideal Obfuscation*, Definitions
-4–5, and Diamond iO2, §3.5, Definition 4.
+4–5, and Diamond iO², §3.5, Definition 4.
 
-`Ideal` fixes the public interface using one uniform permutation π. `HiddenHandleSecurity`
-compares evaluation at the handle of a fresh uniform key with a private random function.
-Both properties constrain the same family of implementations. The second property is a
-computational condition on the model at the specified target. Declaring the oracle does
-not establish that a particular family H meets that target.
+`Ideal` fixes the two public operations using one uniform permutation. The PRF comes with
+its evaluator, pointwise correctness and security. In particular the reference response
+to `HEval (HGen k) x` is `H.eval κ k x` by `π.symm_apply_apply`.
 
-The challenger alone writes the ideal table. The first value set at each input persists,
-as for `RandomOracle`. As in other DSL games, queries to the challenger cost machine steps.
-The algorithm prices below apply to direct calls by submissions.
+`Programmable` specifies the simulator's table for one fresh hidden handle, including its
+joint behaviour with all other handles and arbitrary key guesses. `HiddenHandleSecurity`
+compares ordinary evaluation with an unprogrammed table. A particular simulator's writes
+and auxiliary outputs must be justified together in the application security game.
 -/
 
 namespace SigabaNeo.Foundations
@@ -29,16 +28,21 @@ local instance {κ : ℕ} : HasBits (Equiv.Perm (BitVec κ)) where
     intro x
     exact congrFun (HasBits.bits_injective h) x.toFin⟩
 
-/-- `HGen k` returns π(k) and `HEval hd x` returns H(π⁻¹(hd), x). Only the hash on x
-incurs an extra charge. The handle and tuple framing do not contribute to its cost. -/
+/-- The public PrO and one private random-function table for simulation. In the hidden-handle
+experiments only the ideal evaluator at the designated handle uses the table. -/
 sigaba oracle PseudorandomOracle (ℓ_in ℓ_out : ℕ → ℕ)
-    (H : (κ : ℕ) → BitVec κ → BitVec (ℓ_in κ) → BitVec (ℓ_out κ)) (t : Growth) where
+    (H : StrongPRF.Family ℓ_in ℓ_out) (t : Growth) where
   public algorithms
     HGen (k : BitVec κ) → (hd : BitVec κ)
     HEval (hd : BitVec κ, x : BitVec (ℓ_in κ)) → (y : BitVec (ℓ_out κ))
+  private algorithms
+    Hash (x : BitVec (ℓ_in κ)) → (y : BitVec (ℓ_out κ))
+    Program (x : BitVec (ℓ_in κ), y : BitVec (ℓ_out κ)) → (ok : Bool)
   cost
     HGen := 0
     HEval := κ + ℓ_in κ
+    Hash := κ + ℓ_in κ
+    Program := κ + ℓ_in κ
 
   -- Machines can submit arbitrary words. Test the raw channels on malformed
   -- inputs too, so those queries cannot reveal extra information.
@@ -50,30 +54,42 @@ sigaba oracle PseudorandomOracle (ℓ_in ℓ_out : ℕ → ℕ)
         | none => if real then (Call.oracle 0 w : Call Bits) else ([] : Bits)
     oracle Eval (w : Bits) :=
       match (fromBits w : Option (BitVec κ × BitVec (ℓ_in κ))) with
-        | some (hd, x) => if real then HEval hd x else H κ (π.symm hd) x
+        | some (hd, x) => if real then HEval hd x else H.eval κ (π.symm hd) x
         | none => if real then (Call.oracle 1 w : Call Bits) else ([] : Bits)
 
-  -- The challenger sends the public widths and the handle. All key guesses remain
-  -- legal. Only at hd in the ideal world can the challenger program a fresh point.
-  game HiddenHandle
-      (choose : BitVec κ → BitVec (ℓ_in κ) → PMF (BitVec (ℓ_out κ))) (real : Bool) :=
-    send (unary (ℓ_in κ))
-    send (unary (ℓ_out κ))
+  -- The tester of the private interface can write before the first evaluation.
+  -- Reading or programming a point fixes it for the rest of this experiment.
+  game LazyProgrammable (real : Bool) :=
     k ← $ BitVec κ
     hd ← HGen k
     send hd
     var T : BitVec (ℓ_in κ) ⇀ BitVec (ℓ_out κ) := ∅
     oracle Gen (k' : BitVec κ) := HGen k'
     oracle Eval (h : BitVec κ, x : BitVec (ℓ_in κ)) :=
-      if real || h != hd then HEval h x
+      if h != hd then HEval h x
+      else if real then Hash x
       else match T x with
         | some y => y
-        | none => y ← choose hd x; T x := y; y
+        | none => y ← $ BitVec (ℓ_out κ); T x := y; y
+    oracle P (x : BitVec (ℓ_in κ), y : BitVec (ℓ_out κ)) :=
+      if real then Program x y
+      else if (T x).isSome then false
+      else T x := y; true
+
+  -- The public distinguisher gets the widths and hd, with no programming channel.
+  -- All key guesses remain legal, including the key sampled by the challenger.
+  game HiddenHandle (real : Bool) :=
+    send (unary (ℓ_in κ))
+    send (unary (ℓ_out κ))
+    k ← $ BitVec κ
+    hd ← HGen k
+    send hd
+    oracle Gen (k' : BitVec κ) := HGen k'
+    oracle Eval (h : BitVec κ, x : BitVec (ℓ_in κ)) :=
+      if real || h != hd then HEval h x else Hash x
 
   property Ideal := Adv[Permutation] = 0
-  -- Uniform programming gives an independent random function. Other choices require
-  -- a separate argument about the joint distribution of the adversary's view.
-  property HiddenHandleSecurity :=
-    DecisionHard (HiddenHandle (fun _ _ ↦ uniform (BitVec (ℓ_out κ)))) at t
+  property Programmable := Adv[LazyProgrammable] = 0
+  property HiddenHandleSecurity := DecisionHard HiddenHandle at t
 
 end SigabaNeo.Foundations
