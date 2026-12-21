@@ -298,6 +298,61 @@ scan covered 59 entries with zero forbidden instructions. The full run
 above covers 64 attempts on a deterministic store. It provides no
 independent fair coin or universal device equivalence guarantee.
 
+### From bytes to all four outputs
+
+[CalendarPolynomial](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarPolynomial.lean)
+and the Setup and Enc callers cover the ternary secret, public RNS limbs,
+trapdoor and ciphertext errors. Each reservation is in range, including
+the deferred draws. The uniform reader proves the reciprocal reduction
+and its single correction. The Gaussian reader builds a two-word
+cumulative table, does a bounded binary search, checks the acceptance
+test on three words, and applies the inclusive cutoff. `Cursor.five`
+distinguishes advancing one triple from skipping a cut-off candidate.
+
+[FastWordChecks](../../AdvancedEncryption/PE/ExpLUT/Practical/FastWordChecks.lean)
+proves the Q64.64 word and sticky flag bounds through in-place LDL,
+packed application and the flat radix-two centers on the stated input
+domain. It also checks initialization and the per-tower GPV operations.
+[CalendarKey](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarKey.lean)
+ties the bytes, flat centers and reachable GPV lookups to the finite KeyGen
+draw for all public keys and predicates. The caller reserves every retry
+position, even when an earlier trial succeeds.
+
+The following statements refer to the **Lean model of indexed draws**.
+The model uses logical coefficient operations for the ring and predicate
+evaluation. Its records have four fields including the master output.
+It covers the five-candidate layout with one or more column attempts.
+It also defines the empty-attempt case.
+
+- [CalendarSession](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarSession.lean)
+  proves `Call.original` for arbitrary packets when a returned trapdoor
+  satisfies the spectral bound at 21000. A Setup abort is included.
+  No authorization premise is needed. The decoder runs on the actual
+  key and ciphertext. A failed KeyGen still leaves Enc defined.
+- `Call.checked` is unconditional for a separate mathematical policy
+  that withholds the key before drawing anchors on an inadmissible input.
+  This additional policy is absent from the measured CUDA path.
+  [CalendarLaw](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarLaw.lean)
+  identifies the joint reference TM law exactly for that policy under
+  independent uniform bytes. Its authorized nonempty wrong-bit mass is zero.
+  `Call.restart` gives a failure bound of 2⁻¹²⁸ with three fresh whole
+  attempts before publication and at least 23 column attempts.
+- [CalendarOutcome](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarOutcome.lean)
+  proves `observed_failure` for the unfiltered model. With fair bytes
+  and at least 23 column attempts, the probability of an excluded
+  input **or** an authorized result other than the original bit is at most
+  4.391 × 10⁻¹⁵. The proof charges this union once. `charge` permits
+  arbitrary behavior off the admitted domain. For any number of trials,
+  `observed_wrong` bounds the wrong-bit probability by 4.3906 × 10⁻¹⁵
+  and `observed_tv` bounds the distance to the ideal-anchor comparison
+  by 3.04 × 10⁻⁵ for authorized and unauthorized queries.
+
+An external store must preserve the requested bytes. The uniform byte
+law is a theorem about independent inputs. The deterministic regression
+generator does not satisfy that premise. These word-level theorems leave
+the host scheduling, device memory, compiled kernels and their composition
+with the finite ring computations as separate refinements.
+
 ### Indexed words and radix-two centers
 
 [CalendarStore](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarStore.lean)
@@ -561,12 +616,11 @@ until the device refinement premise is established.
 
 ## Remaining trust boundary
 
-Lachesis checks scalar bodies, selected prefixes and inactive paths under
-backed-memory contracts. The complete active loops, barriers, allocation
-and transfer behavior, byte-to-coefficient conversion, cache equivalence,
-CUDA failure handling and exact machine-word arithmetic through every call
-are open. In particular the Lean specification uses mathematical arithmetic
-and its abstract column law has no machine overflow branch. The source-to-PTX
-compiler, PTX parser and external artifact comparisons, ptxas, CUDA runtime,
+Lachesis proves the separate serialized gate path and selected production
+kernels under the contracts in [the PTX report](LACHESIS_VERIFICATION.md).
+The parallel engine still needs refinement for the remaining active loops,
+barriers, allocation and transfer behavior, cache lifetime and CUDA failure
+handling. The modeled fixed-point flag bounds apply on the admitted input
+domain. The production source-to-PTX compiler, assembly, CUDA runtime,
 driver and hardware remain trusted for execution. No proof identifies the
 distribution of the deterministic test generator with fair bits.
