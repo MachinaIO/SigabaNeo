@@ -395,6 +395,34 @@ template<class Z> inline U digest(const Z *x,size_t n) {
     for(size_t i=0;i<n;++i) h=(h^U(x[i]))*1099511628211ULL;
     return h;
 }
+inline void checkAnchor(const I *v,U n) {
+    for(U k=0;k<n;++k)
+        if(v[k]<-cutoff || v[k]>cutoff) throw tape::AnchorCutoff("anchor cutoff");
+}
+// Each call owns just one output row. The initial perturbation was
+// batched. On every retry the complete perturbation overwrites that row
+// before any syndrome or gadget digit is formed, with the same target.
+template<class Perturb,class Finish>
+U completeColumn(const tape::Input &input,U row,bool ready,Perturb perturb,Finish finish) {
+    for(U t=0;t<input.columnAttempts();++t) {
+        const char *reason="perturbation exhaustion";
+        try {
+            if(t) perturb(t);
+            if(t || ready) {
+                finish(t);
+                return t;
+            }
+        } catch(const tape::Exhausted &) {
+            reason="sampler exhaustion";
+        } catch(const tape::AnchorCutoff &) {
+            reason="anchor cutoff";
+        }
+        if(input.regression())
+            std::printf("Column row=%zu attempt=%zu start=%zu rejected: %s\n",
+                size_t(row),size_t(t),size_t(input.columnBase(row,t)),reason);
+    }
+    throw tape::Abort("calendar column candidates exhausted");
+}
 struct Engine {
     std::unique_ptr<R,pe::Release<R>> ring=pe::buffer<R>();
     std::unique_ptr<Tables,pe::Release<Tables>> tables=pe::buffer<Tables>();
@@ -858,7 +886,7 @@ struct Engine {
         return basis;
     }
     void preimage(const Tile<V> &basis,Spectral &spectral,const Block &a,
-                  const V *target,tape::Input input,I *anchor,U column=0) const {
+                  const V *target,tape::Input input,I *anchor,U column=0,U attempt=0) const {
         std::array<U,L> primes;
         std::copy_n(r->q,L,primes.data());
         std::vector<U> v(P);
@@ -873,7 +901,7 @@ struct Engine {
         auto coeff=readback(residual.p,P);
         std::copy_n(coeff.data(),P,v.data());
         spectral.gadget(input.indexed()?0:stream(input.seed,35),primes.data(),v.data(),
-                        lift.data(),input,column);
+                        lift.data(),input,column,attempt);
         for(size_t k=0;k<T*N;++k) {
             require(lift[k]>=-1000000 && lift[k]<=1000000,"gadget lift bound");
             anchor[M*N+k]+=lift[k];
@@ -888,8 +916,7 @@ struct Engine {
         packed::transform<2>(r,acc.p,M,true);
         apply(M*N,peKeyGenLift{r,acc.p,x.p});
         download(anchor,x.p,A*N);
-        for(size_t k=0;k<A*N;++k)
-            if(anchor[k]<-cutoff || anchor[k]>cutoff) throw tape::Abort("anchor cutoff");
+        checkAnchor(anchor,A*N);
         encode(p.p,x.p,A);
         dot(residual.p,a.p,p.p,A,1,0,true);
         op(residual.p,target,1,-1);
@@ -938,12 +965,27 @@ struct Engine {
             U seeds[batch]{};
             if(!input.indexed())
                 for(int j=0;j<batch;++j) seeds[j]=stream(stream(input.seed,36,start+j),34);
-            spectral.perturbBatch(seeds,batch,anchors.data(),input,start);
+            bool active[batch]{};
+            bool retry=input.columnAttempts()>1;
+            spectral.perturbBatch(seeds,batch,anchors.data(),input,start,0,retry?active:nullptr);
             for(int i=start;i<start+batch;++i) {
                 op(target.p,sum[i],1,1,W-i,true);
-                preimage(basis,spectral,a,target.p,
-                         input.indexed()?input:tape::Input(stream(input.seed,36,i)),
-                         anchors.data()+(i-start)*A*N,i);
+                I *anchor=anchors.data()+(i-start)*A*N;
+                auto finish=[&](U attempt) {
+                    preimage(basis,spectral,a,target.p,
+                             input.indexed()?input:tape::Input(stream(input.seed,36,i)),
+                             anchor,i,attempt);
+                };
+                if(retry) {
+                    U accepted=completeColumn(input,i,active[i-start],[&](U attempt) {
+                        spectral.perturbBatch(nullptr,1,anchor,input,i,attempt);
+                    },finish);
+                    if(input.regression()) {
+                        spectral::measured.columnRetries+=accepted;
+                        if(accepted) std::printf("Column row=%d accepted attempt=%zu start=%zu\n",
+                            i,size_t(accepted),size_t(input.columnBase(i,accepted)));
+                    }
+                } else finish(0);
                 std::printf("KeyGen row=%d equation verified\n",i);
             }
             key.anchors.append(anchors.data(),anchors.size());
@@ -1018,6 +1060,13 @@ struct Engine {
     std::optional<bool> runIndexedFive(std::shared_ptr<const tape::Store> store,U invocation,
                                        int month,int day,bool message) const {
         return runIndexedInput(tape::Input::fiveCandidates(std::move(store),invocation),
+                               month,day,message);
+    }
+    // ColumnRetry.calendar23 or MarginRetry.calendar64, with five
+    // extension candidates and no change to the Setup or Enc layouts.
+    std::optional<bool> runIndexedColumns(std::shared_ptr<const tape::Store> store,U invocation,
+                                          U attempts,int month,int day,bool message) const {
+        return runIndexedInput(tape::Input::columnCandidates(std::move(store),invocation,attempts),
                                month,day,message);
     }
 private:

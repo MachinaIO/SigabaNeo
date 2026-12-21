@@ -159,11 +159,12 @@ template<int words,class Job> struct Attempt {
 // A companion slice takes one k across J columns of J components each.
 struct RegressionCounts {
     U deferredSetup=0,deferredEnc=0,extension=0,fallbacks=0,branches=0;
+    U columnRetries=0;
 };
 inline RegressionCounts measured;
 template<int width,int draws,bool five,U span,class Job> struct Generated {
     Job job;
-    U domain,base,start;
+    U domain,base,start,attempts;
     int *flags;
     PRE_HD bool operator()(U lane) const {
         const U i=start+lane;
@@ -174,9 +175,9 @@ template<int width,int draws,bool five,U span,class Job> struct Generated {
             U words[width*draws];
             for(int d=0;d<draws;++d) {
                 U pos=base+((slot*draws+d)*128+trial[d])*width;
-                if constexpr(five) pos+=tape::candidateStart(candidate);
+                if constexpr(five) pos+=tape::candidateStart(candidate,attempts);
                 for(int j=0;j<width;++j)
-                    words[d*width+j]=tape::RegressionStore::word(domain,pos+j);
+                    words[d*width+j]=tape::RegressionStore::word(domain,pos+j,attempts);
             }
             int result=job(i,words);
             if(!result) return true;
@@ -197,12 +198,12 @@ template<int width,int draws,bool five,U span,class Job> struct Generated {
                 }
             }
 #ifdef __CUDA_ARCH__
-            atomicExch(flags,1);
+            atomicOr(flags,result<0?1:2);
 #else
 #ifdef _OPENMP
-#pragma omp atomic write
+#pragma omp atomic update
 #endif
-            flags[0]=1;
+            flags[0]|=result<0?1:2;
 #endif
             return true;
         }
@@ -210,7 +211,7 @@ template<int width,int draws,bool five,U span,class Job> struct Generated {
 };
 template<int width,int draws=1,bool five=false,U span=0,class Job>
 void generated(const tape::Input &input,tape::Stage stage,U base,U n,Job job) {
-    const U limit=five ? tape::columns : tape::size(stage);
+    const U limit=five ? tape::columns : input.limit(stage);
     U slots=n;
     if constexpr(span!=0) {
         static_assert(!five && draws==1 && (span==2*P || span==N));
@@ -225,9 +226,10 @@ void generated(const tape::Input &input,tape::Stage stage,U base,U n,Job job) {
     constexpr U chunk=U(1)<<28;
     for(U start=0;start<n;start+=chunk)
         launch(std::min(chunk,n-start),Generated<width,draws,five,span,Job>{
-            job,input.domain(stage),base,start,flags.data});
+            job,input.domain(stage),base,start,input.columnAttempts(),flags.data});
     flags.download(host,2);
-    if(host[0]) throw tape::Abort("calendar test tape cutoff or exhaustion");
+    if(host[0]&1) throw tape::Abort("calendar test tape cutoff or exhaustion");
+    if(host[0]&2) throw tape::Exhausted("calendar test tape cutoff or exhaustion");
     if constexpr(five) {
         measured.extension+=n;
         measured.fallbacks+=host[1];
@@ -272,14 +274,14 @@ void indexed(const tape::Input &input,tape::Stage stage,U base,U n,Job job) {
                     else throw std::runtime_error("invalid extension arithmetic");
                     if(cursor>=128*tape::extensionCandidates)
                         throw tape::Abort("calendar extension candidates exhausted");
-                    interval=tape::candidateStart(cursor/128);
+                    interval=tape::candidateStart(cursor/128,input.columnAttempts());
                     attempt=cursor%128;
                 } else {
                     if(status[i]<0) throw tape::Abort("calendar cutoff");
                     if(status[i]>draws) throw std::runtime_error("invalid spectral arithmetic");
                     which=status[i]-1;
                     attempt=++trial[(index[i]-start)*draws+which];
-                    if(attempt>=128) throw tape::Abort("calendar retry exhaustion");
+                    if(attempt>=128) throw tape::Exhausted("calendar retry exhaustion");
                 }
                 index[next]=index[i];
                 U *dst=data.data()+next*words;
@@ -592,6 +594,16 @@ template<class Z> struct Staging {
     }
 };
 
+// A failed first white or rounding draw invalidates only that column.
+// A singleton retry has no mask and reports exhaustion to the row loop.
+template<class Draw> void prepareLane(bool *active,U lane,Draw draw) {
+    try { draw(); }
+    catch(const tape::Exhausted &) {
+        if(!active) throw;
+        active[lane]=false;
+    }
+}
+
 struct Engine {
     Scale scale;
     Q r,g;
@@ -646,16 +658,28 @@ struct Engine {
     }
     // Upload each dense triangle once per batch. No spectral sum
     // crosses a sample boundary or changes its scalar summation order.
-    void perturbBatch(const U *seeds,U count,I *p,const tape::Input &input={},U first=0) {
+    void perturbBatch(const U *seeds,U count,I *p,const tape::Input &input={},U first=0,
+                      U attempt=0,bool *active=nullptr) {
         Stage<C> noise(count*W*N);
+        if(active) std::fill_n(active,count,true);
         for(U j=0;j<count;++j) {
             C *row=noise.data+j*W*N;
-            if(input.indexed())
-                indexed<3>(input,tape::Stage::KeyGen,tape::column(first+j),W*N,
+            if(input.indexed()) prepareLane(active,j,[&] {
+                indexed<3>(input,tape::Stage::KeyGen,input.columnBase(first+j,attempt),W*N,
                            IndexedWhite{grid.data,weights.data,row});
+            });
             else launch(W*N,White{seeds[j],grid.data,weights.data,row});
         }
-        fft(count*W,noise.data,roots.data,false);
+        // Never run arithmetic on a partially sampled row. The ordinary
+        // batched transform consists of independent contiguous W-row FFTs.
+        if(active && std::none_of(active,active+count,[](bool x){return x;})) return;
+        auto transformActive=[&](bool inverse) {
+            if(!active || std::all_of(active,active+count,[](bool x){return x;}))
+                fft(count*W,noise.data,roots.data,inverse);
+            else for(U j=0;j<count;++j) if(active[j])
+                fft(W,noise.data+j*W*N,roots.data,inverse);
+        };
+        transformActive(false);
         {
             Stage<Packed> t(tile*M*K),a(tile*triangle);
             Staging<Packed> pinned(tile*triangle);
@@ -667,29 +691,33 @@ struct Engine {
                 lower.read(pinned.data,tile*triangle);
                 a.upload(pinned.data,tile*triangle);
                 for(U j=0;j<count;++j) {
+                    if(active && !active[j]) continue;
                     C *row=noise.data+j*W*N+i;
                     launch(tile*W,Apply{scale,t.data,a.data,row,result.data,N});
                     launch(tile*W,Scatter{result.data,row});
                 }
             }
         }
-        fft(count*W,noise.data,roots.data,true);
+        transformActive(true);
         Stage<I> rounded(W*N);
         for(U j=0;j<count;++j) {
-            if(input.indexed())
-                indexed<3>(input,tape::Stage::KeyGen,tape::column(first+j)+W*tape::noise,W*N,
+            if(active && !active[j]) continue;
+            if(input.indexed()) prepareLane(active,j,[&] {
+                indexed<3>(input,tape::Stage::KeyGen,input.columnBase(first+j,attempt)+W*tape::noise,W*N,
                            IndexedRound{r,weights.data,noise.data+j*W*N,rounded.data});
+            });
             else launch(W*N,Round{seeds[j],r,weights.data,noise.data+j*W*N,rounded.data});
-            rounded.download(p+j*W*N,W*N);
+            if(!active || active[j]) rounded.download(p+j*W*N,W*N);
         }
     }
-    void gadget(U seed,const U *primes,const U *v,I *z,const tape::Input &input={},U row=0) {
+    void gadget(U seed,const U *primes,const U *v,I *z,const tape::Input &input={},U row=0,
+                U attempt=0) {
         Stage<U> q(L),target(L*N);
         Stage<I> digits(K*N);
         q.upload(primes,L);
         target.upload(v,L*N);
         if(input.indexed())
-            indexed<3,2>(input,tape::Stage::KeyGen,tape::column(row)+2*W*tape::noise,L*N,
+            indexed<3,2>(input,tape::Stage::KeyGen,input.columnBase(row,attempt)+2*W*tape::noise,L*N,
                          IndexedGadget{g,weights.data,q.data,target.data,digits.data});
         else launch(L*N,Gadget{seed,g,weights.data,q.data,target.data,digits.data});
         digits.download(z,K*N);

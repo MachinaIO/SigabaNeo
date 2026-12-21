@@ -104,6 +104,26 @@ Allow filesystem overhead and at least 40 GiB of available RAM. The
 observed resource use and both outcomes are recorded in the
 [indexed run report](EQUIVALENCE_VERIFICATION.md#indexed-calendar-regression).
 
+### Whole-column retries
+
+`Engine::runIndexedColumns` uses five extension candidates and 23 or 64
+complete anchor candidates per row. Pass `tape::Input::columnCandidates`
+to the separate KeyGen API for the same layout. The 64-attempt test uses
+KeyGen ID 1591, including the row that exceeded the original cutoff.
+
+```sh
+make ARCH=sm_89 pe-calendar-columns-compare pe-calendar-ptx
+make ARCH=sm_89 pe-calendar-columns-run
+# Select 23 instead of 64 reserved attempts
+CALENDAR_SPLIT=1 CALENDAR_TIMING=1 build/calendar-sm_89 --calendar-columns-run 23
+```
+
+The full runs use the same scratch policy as the five-candidate case.
+The deterministic store preserves the first attempt and uses 14-bit
+invocation IDs in these two modes. External stores see the unpermuted
+[logical offsets](GAUSSIAN_CERTIFICATE.md#whole-column-retries). See the
+[64-attempt results](EQUIVALENCE_VERIFICATION.md#calendar-whole-column-regression).
+
 ## Rust driver and independent arithmetic checks
 
 This directory contains a Rust PE driver, a CUDA backend adaptation, and

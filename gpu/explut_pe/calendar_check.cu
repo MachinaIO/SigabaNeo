@@ -157,24 +157,32 @@ static void timed(std::function<void(Args...)> &fn,long long &total) {
     };
 }
 
-static void run(Engine &e,bool sampleOnly,bool five=false,U keyId=keySeed) {
+static void run(Engine &e,bool sampleOnly,bool five=false,U keyId=keySeed,U attempts=1) {
     Public pk;
     std::vector<I> ms;
     std::shared_ptr<const tape::Store> source;
+    auto stage=[&](U id) {
+        if(attempts>1) return tape::Input::columnCandidates(source,id,attempts);
+        return five ? tape::Input(source,id) : tape::Input(id);
+    };
     if(five) {
         require(std::getenv("CALENDAR_SPLIT"),"set CALENDAR_SPLIT=1 for bounded scratch");
-        source=std::make_shared<tape::RegressionStore>();
+        source=std::make_shared<tape::RegressionStore>(attempts);
         spectral::measured={};
-        std::puts("Deterministic indexed SplitMix64 test only, no fair coins. Domains [stage:2,id:16,word:46].");
+        if(attempts>1)
+            std::printf("Deterministic indexed SplitMix64 test only, no fair coins. "
+                        "Domains [stage:2,hi:2,id:14,lo:46], legacy attempt zero. "
+                        "Column candidates=%zu words per column=%zu\n",size_t(attempts),size_t(tape::columnWords));
+        else std::puts("Deterministic indexed SplitMix64 test only, no fair coins. Domains [stage:2,id:16,word:46].");
         std::printf("Invocations Setup=1584 KeyGen=%zu Enc=1600,1601,1602,1603\n",size_t(keyId));
         std::printf("n=%zu q=%zu p=%zu T=%zu J=%zu mBar=%zu mB=%zu W=%d helpers=%d "
                     "key_length=774716 candidates=5 trials=128 cutoff=%lld words=%zu/%zu/%zu\n",
                     N,L,L,T,J,M,A,W,H,(long long)cutoff,size_t(tape::setupWords),
-                    size_t(tape::keyWordsFive),size_t(tape::encWords));
+                    size_t(tape::keyWordsColumns(attempts)),size_t(tape::encWords));
     }
     std::puts("Setup");
     Timer setup;
-    e.setup(five?tape::Input(source,1584):tape::Input(1584),pk,ms);
+    e.setup(stage(1584),pk,ms);
     setup.report("Setup");
     std::printf("Setup %s=1584 public-anchor=%016llx master=%016llx\n",five?"id":"seed",
         (unsigned long long)digest(pk.anchor.data(),pk.anchor.size()),
@@ -204,12 +212,13 @@ static void run(Engine &e,bool sampleOnly,bool five=false,U keyId=keySeed) {
         return;
     }
     Timer keygen;
-    auto key=e.keyGen(pk,ms,five?tape::Input::fiveCandidates(source,keyId):tape::Input(keySeed));
+    auto key=e.keyGen(pk,ms,five && attempts==1?tape::Input::fiveCandidates(source,keyId):stage(keyId));
     keygen.report("KeyGen");
     std::vector<I>().swap(ms);
     if(five) {
         const auto &m=spectral::measured;
         require(m.branches==512 && m.extension==22911254528ULL,"KeyGen schedule");
+        if(attempts>1) std::printf("Whole column retries=%zu\n",size_t(m.columnRetries));
         std::printf("KeyGen id=%llu branches=%zu extension=%zu fallback candidates=%zu "
                     "anchor coordinates=%zu\n",(unsigned long long)keyId,
                     size_t(m.branches),size_t(m.extension),size_t(m.fallbacks),W*A*N);
@@ -223,7 +232,7 @@ static void run(Engine &e,bool sampleOnly,bool five=false,U keyId=keySeed) {
         auto [month,day,m]=cases[i];
         U seed=1600+i;
         Timer enc;
-        cts.push_back(e.enc(pk,five?tape::Input(source,seed):tape::Input(seed),month,day,m));
+        cts.push_back(e.enc(pk,stage(seed),month,day,m));
         Block message(1);
         cts.back().message(message.p);
         enc.report("Enc-producer-and-message");
@@ -273,6 +282,11 @@ int main(int argc,char **argv) try {
     else if(argc==2 && !std::strcmp(argv[1],"--calendar-tape-check")) probe::check(e);
     else if(argc==2 && !std::strcmp(argv[1],"--calendar-five-check")) probe::five(e);
     else if(argc==2 && !std::strcmp(argv[1],"--calendar-regression-check")) probe::regression(e);
+    else if(argc==2 && !std::strcmp(argv[1],"--calendar-columns-check")) probe::columnRetries(e);
+    else if(argc==3 && !std::strcmp(argv[1],"--calendar-columns-run")) {
+        require(!std::strcmp(argv[2],"23") || !std::strcmp(argv[2],"64"),"column count");
+        run(e,false,true,1591,std::stoul(argv[2]));
+    }
     // Invocation 1591 aborts at the unchanged anchor cutoff on row 241.
     // The CLI runs exactly one invocation, with no automatic restart.
     else if((argc==2 || argc==3) && !std::strcmp(argv[1],"--calendar-five-run")) {
@@ -284,7 +298,7 @@ int main(int argc,char **argv) try {
     else if(argc==2 && !std::strcmp(argv[1],"--calendar-run")) run(e,false);
     else if(argc==2 && !std::strcmp(argv[1],"--calendar-sample")) run(e,true);
     else if(argc==2 && !std::strcmp(argv[1],"--calendar-edge")) edge(e);
-    else throw std::invalid_argument("expected --calendar-check, --calendar-tape-check, --calendar-five-check, --calendar-regression-check, --calendar-five-run, --calendar-edge, --calendar-sample or --calendar-run");
+    else throw std::invalid_argument("expected --calendar-check, --calendar-tape-check, --calendar-five-check, --calendar-regression-check, --calendar-columns-check, --calendar-columns-run 23|64, --calendar-five-run, --calendar-edge, --calendar-sample or --calendar-run");
     packed::finish();
     require(!live,"calendar tile leak");
     std::printf("PE tile high water=%zu bytes\n",peak);

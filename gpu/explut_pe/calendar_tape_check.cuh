@@ -546,6 +546,167 @@ inline void regression(Engine &e) {
     std::printf("Deterministic regression store verified NTT=%zu chi=%zu GPV=%zu extension=%zu "
                 "rejected triples=%zu\n",2*P*J,J*N,N,N,size_t(rejects));
 }
+inline void columnRetries(Engine &e) {
+    using namespace tape;
+    using tape::columns;
+    namespace sp=spectral;
+    auto probe=std::make_shared<Fixture>([](Stage,U,U pos){return pos;});
+    for(U invalid:{0,1,22,24,63,65})
+        expect<std::invalid_argument>([&]{Input::columnCandidates(probe,0,invalid);},"invalid attempts");
+    sp::Engine engine(e.t->weights,e.sigma,e.trap,e.gadget);
+    for(U r:{23,64}) {
+        const U end=r==23?54732596969472ULL:136616148467712ULL;
+        auto src=std::make_shared<RegressionStore>(r);
+        auto in=Input::columnCandidates(src,1591,r);
+        auto external=Input::columnCandidates(probe,1591,r);
+        require(in.limit(Stage::KeyGen)==end+4*columns && in.limit(Stage::Setup)==setupWords &&
+                in.limit(Stage::Enc)==encWords,"column size");
+        expect<std::out_of_range>([&]{Input::columnCandidates(src,16384,r);},"test ID overflow");
+        expect<std::out_of_range>([&]{in.columnBase(W,0);},"row overflow");
+        expect<std::out_of_range>([&]{in.columnBase(0,r);},"attempt overflow");
+        U domain=(U(1)<<62)|(1591ULL<<46);
+        // Independent inverse for the regression permutation. The original
+        // extension slots and all first columns reproduce invocation 1591.
+        auto verify=[&](U logical,U physical) {
+            U value;
+            external.read(Stage::KeyGen,logical,1,1,1,&value);
+            require(value==logical,"external address was permuted");
+            U counter=RegressionStore::counter(domain,logical,r);
+            require(counter>>62==1 && ((counter>>46)&16383)==1591 &&
+                    (((counter>>60&3)<<46)|(counter% (U(1)<<46)))==physical,"counter inverse");
+            in.read(Stage::KeyGen,logical,1,1,1,&value);
+            require(value==mix(counter),"host word");
+        };
+        verify(0,0);
+        verify(columns-1,columns-1);
+        U cursor=columns;
+        for(U i=0;i<W;++i) for(U t=0;t<r;++t) {
+            require(in.columnBase(i,t)==cursor,"row-major column address");
+            U physical=t ? keyWordsFive+((t-1)*W+i)*columnWords : column(i);
+            for(U offset:{U(0),A*noise,2*A*noise,columnWords-1}) verify(cursor+offset,physical+offset);
+            cursor+=columnWords;
+        }
+        require(cursor==end,"column end");
+        for(U c=1;c<5;++c) {
+            require(candidateStart(c,r)==cursor,"appended extension offset");
+            verify(cursor,keyWords+(c-1)*columns);
+            verify(cursor+columns-1,keyWords+c*columns-1);
+            cursor+=columns;
+        }
+        U x;
+        expect<std::out_of_range>([&]{in.read(Stage::KeyGen,cursor,1,1,1,&x);},"word overflow");
+        // Target the very last logical column on device and compare
+        // device and host words, including both high bits of the index.
+        Tile<U> next(3);
+        for(U offset:{end-384,columns-384}) {
+            U first[3],expected[3];
+            in.read(Stage::KeyGen,offset,384,3,1,first);
+            if(offset<columns) {
+                in.read(Stage::KeyGen,end+offset,384,3,1,expected);
+                sp::indexed<3,1,true>(in,Stage::KeyGen,offset,1,NextCandidate{first[0],next.p});
+            } else {
+                std::copy_n(first,3,expected);
+                sp::indexed<3>(in,Stage::KeyGen,offset,1,NextCandidate{first[0]^1,next.p});
+            }
+            require(readback(next.p,3)==std::vector<U>(expected,expected+3),"device column layout");
+        }
+        // Use an actual cutoff to force a sparse-reader extension retry.
+        // Only the appended interval can return the in-range zero.
+        auto extensionStore=std::make_shared<Fixture>([&](Stage s,U id,U pos)->U {
+            require(s==Stage::KeyGen && id==1591 && (pos<3 || (pos>=end && pos<end+3)),
+                    "sparse fallback address");
+            return pos==0 ? full : 0;
+        });
+        auto ext=Input::columnCandidates(extensionStore,1591,r);
+        Tile<I> out(1);
+        sp::indexed<3,1,true>(ext,Stage::KeyGen,0,1,IndexedDraw{&e.t->key,e.t->weights,out.p,cutoff});
+        require(readback(out.p,1)[0]==0,"extension candidate mismatch");
+
+        // Three lanes, one failed white draw. A later GPV exhaustion and
+        // signed cutoff each force a complete redraw of just the middle lane.
+        auto replay=[&] {
+            U reads[3][4]{};
+            auto source=std::make_shared<Fixture>([&](Stage s,U id,U pos)->U {
+                U relative=pos-columns,block=relative/columnWords;
+                U lane=block/r-240,t=block%r,offset=relative%columnWords;
+                require(s==Stage::KeyGen && id==1591 && lane<3 && t<4,"lane isolation");
+                if(!(pos%3)) ++reads[lane][t];
+                bool reject=lane==1 && (t==0 || (t==1 && offset>=2*A*noise+db));
+                if(reject) return pos%3 ? full : 0;
+                return pos%db==1 && offset<A*noise ? 1+lane+4*t : 0;
+            });
+            auto coins=Input::columnCandidates(source,1591,r);
+            sp::Stage<pre::C> white(3);
+            sp::Stage<I> rounded(3),digits(2*N);
+            sp::Stage<U> prime(1),target(1);
+            U q=e.r->q[0],v=4097;
+            prime.upload(&q,1);
+            target.upload(&v,1);
+            bool active[]={true,true,true};
+            auto perturb=[&](U lane,U t) {
+                U start=coins.columnBase(240+lane,t);
+                sp::indexed<3>(coins,Stage::KeyGen,start,1,
+                    sp::IndexedWhite{engine.grid.data,engine.weights.data,white.data+lane});
+                sp::indexed<3>(coins,Stage::KeyGen,start+A*noise,1,
+                    sp::IndexedRound{engine.r,engine.weights.data,white.data+lane,rounded.data+lane});
+            };
+            for(U lane=0;lane<3;++lane)
+                sp::prepareLane(active,lane,[&]{perturb(lane,0);});
+            require(active[0] && !active[1] && active[2],"batched exhaustion mask");
+            for(U lane=0;lane<3;++lane) {
+                U accepted=completeColumn(coins,240+lane,active[lane],[&](U t){perturb(lane,t);},
+                    [&](U t) {
+                        sp::indexed<3,2>(coins,Stage::KeyGen,coins.columnBase(240+lane,t)+2*A*noise,
+                            1,sp::IndexedGadget{Q::raw(65536),engine.weights.data,prime.data,
+                                                target.data,digits.data});
+                        I z=t==2 ? -cutoff-1 : cutoff;
+                        checkAnchor(&z,1);
+                    });
+                require(accepted==(lane==1?3:0),"wrong successful attempt");
+            }
+            require(reads[0][0]==4 && reads[2][0]==4 && reads[1][0]==128 &&
+                    reads[1][1]==131 && reads[1][2]==4 && reads[1][3]==4,"column redraw counts");
+            auto values=readback(white.data,3);
+            for(U i=0;i<3;++i)
+                require(values[i].re.neg && values[i].re.mag.lo==((i==1?14:1+i)<<16),
+                        "neighbor or replay mismatch");
+            return readback(digits.data,1)[0];
+        };
+        I initial=replay();
+        require(replay()==initial,"column replay");
+        unsigned tried=0;
+        expect<tape::Abort>([&]{
+            completeColumn(external,1,true,[](U){},[&](U t){
+                require(t==tried++,"attempt order");
+                I z=cutoff+1;
+                checkAnchor(&z,1);
+            });
+        },"column exhaustion");
+        require(tried==r,"wrong retry limit");
+        tried=0;
+        expect<std::domain_error>([&]{
+            completeColumn(external,0,true,[](U){},[&](U){
+                ++tried;
+                throw std::domain_error("arithmetic failure");
+            });
+        },"arithmetic swallowed");
+        require(tried==1,"retried arithmetic");
+        tried=0;
+        auto broken=std::make_shared<Fixture>([&](Stage,U,U)->U {
+            ++tried;
+            throw tape::Exhausted("store failure");
+        });
+        auto bad=Input::columnCandidates(broken,1,r);
+        expect<std::runtime_error>([&]{
+            completeColumn(bad,0,true,[](U){},[&](U t){
+                bad.read(Stage::KeyGen,bad.columnBase(0,t),1,1,1,&x);
+            });
+        },"I/O swallowed");
+        require(tried==1,"retried I/O");
+        std::printf("Calendar r=%zu words=%zu column layout, isolation, replay and exhaustion passed\n",
+                    size_t(r),size_t(cursor));
+    }
+}
 inline void check(Engine &e) {
     layout();
     uniform(e);

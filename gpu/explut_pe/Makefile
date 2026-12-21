@@ -86,6 +86,13 @@ pe-calendar-regression-compare: build/calendar-host build/calendar-$(ARCH)
 	CALENDAR_SPLIT=1 OMP_NUM_THREADS=$${OMP_NUM_THREADS:-8} python3 -c 'from compare_pe import compare; import sys; sys.exit(not compare(*sys.argv[1:]))' $^ --calendar-regression-check
 pe-calendar-five-run: build/calendar-$(ARCH)
 	CALENDAR_SPLIT=1 CALENDAR_TIMING=1 ./$< --calendar-five-run
+.PHONY: pe-calendar-columns-test pe-calendar-columns-compare pe-calendar-columns-run
+pe-calendar-columns-test: build/calendar-host
+	OMP_NUM_THREADS=$${OMP_NUM_THREADS:-8} ./$< --calendar-columns-check
+pe-calendar-columns-compare: build/calendar-host build/calendar-$(ARCH)
+	OMP_NUM_THREADS=$${OMP_NUM_THREADS:-8} python3 -c 'from compare_pe import compare; import sys; sys.exit(not compare(*sys.argv[1:]))' $^ --calendar-columns-check
+pe-calendar-columns-run: build/calendar-$(ARCH)
+	CALENDAR_SPLIT=1 CALENDAR_TIMING=1 ./$< --calendar-columns-run 64
 .PHONY: pe-calendar-test pe-calendar-cuda pe-calendar-ptx pe-calendar-compare pe-calendar-run pe-calendar-compare-run
 build/calendar-host: $(CALENDAR)
 	$(CXX) -x c++ -std=c++17 -O3 -fopenmp -Wall -Wextra -Werror -Ibuild $< -o $@

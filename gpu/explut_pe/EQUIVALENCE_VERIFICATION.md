@@ -255,6 +255,47 @@ and regression tests had identical host and GPU logs. The last test
 compared 58,982,400 NTT residues, 1,966,080 encryption errors, 32,768
 GPV and 32,768 extension probes. A full CPU run remains separate.
 
+### Calendar whole-column regression
+
+The 23- and 64-attempt schedules reserve 89,924,283,924,480 and
+171,807,835,422,720 KeyGen words respectively. Within one row each
+candidate receives 7,801,405,440 fresh words for its seed, rounding and
+digit draws. The target stays fixed across attempts. The first valid
+column is committed. A cutoff or sampler exhaustion can trigger a retry.
+Arithmetic, table, equation and store errors propagate. The regression
+store reorders the column blocks to preserve attempt zero and packs
+two stage bits, two upper address bits, fourteen ID bits and forty-six
+lower address bits. External stores use the original logical addresses.
+
+The 64-attempt run on the RTX 4080 SUPER used IDs 1584, 1591 and
+1600–1603. The first candidate of row 241 exceeded the cutoff at word
+129,126,799,245,312. The next candidate at 129,134,600,650,752 succeeded.
+Every other row succeeded on attempt zero. All 256 equations passed.
+Four extension fallback candidates were used and reproduced at replay.
+The program checked 229,555,568,640 deferred Setup draws, visited 512
+public and 2,048 online branches, and checked 15,515,779,072 deferred
+Enc draws. Both authorized errors were less than 2 × 10⁻⁴² times the
+integer quarter-modulus threshold. The unauthorized bits are unrestricted.
+
+| Enc ID | Date | F | Message | Dec | Phase digest |
+| --- | --- | ---: | ---: | ---: | --- |
+| 1600 | Feb 29 | 0 | 0 | 0 | `264c176880faee0d` |
+| 1601 | Feb 29 | 0 | 1 | 1 | `bfcd6b0dfa4a420e` |
+| 1602 | Feb 30 | 1 | 0 | 0 | `d06da5b05611df75` |
+| 1603 | Mar 16 | 1 | 1 | 0 | `c041bbc796baa4e6` |
+
+The monitored child and wrapper exited 0. Wall time was 3,530.963 s
+excluding compilation. The peak RSS was 38,536,156 KiB. The 250 ms
+samples reached 11,070,865,408 GPU bytes and 29,910,654,976 scratch
+bytes. The local log `build/calendar-columns64-20261221T173215Z.log`
+has SHA-256 `315dbb97692727262aca0b33a716a2de5897235653fbe8fd291fc1c34820100d`.
+
+All five host and device comparisons passed, including both reservation
+sizes, forced exhaustion, replay, failures and row isolation. The PTX
+scan covered 59 entries with zero forbidden instructions. The full run
+above covers 64 attempts on a deterministic store. It provides no
+independent fair coin or universal device equivalence guarantee.
+
 ## What Lean checks
 
 Modules are under [Practical](../../AdvancedEncryption/PE/ExpLUT/Practical/).
