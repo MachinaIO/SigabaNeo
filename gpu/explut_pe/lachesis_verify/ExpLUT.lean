@@ -35,3 +35,4 @@ import ExpLUT.StreamApply
 import ExpLUT.PEPipeline
 import ExpLUT.FlagTrace
 import ExpLUT.DenseLane
+import ExpLUT.DenseChecked

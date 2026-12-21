@@ -1,4 +1,4 @@
-import ExpLUT.DenseLane
+import ExpLUT.DenseChecked
 
 /-! External C++ layout comparison. The catalog and the numeric bodies are
 checked separately. This file checks dispatch metadata only. -/
@@ -9,6 +9,8 @@ private def parse (s : String) : IO Nat := do
   return x
 
 def main (paths : List String) : IO Unit := do
+  let withFields := paths.head? == some "--fields"
+  let paths := if withFields then paths.drop 1 else paths
   let names ← IO.FS.lines "generated/entries/names"
   for path in paths do
     let lines ← IO.FS.lines path
@@ -21,6 +23,8 @@ def main (paths : List String) : IO Unit := do
                       result,true,false,true⟩
     unless status p s == factor && status p s + 16 == draw do
       throw (IO.userError s!"Status layout mismatch {path}")
+    let fields ← if withFields then IO.FS.lines (path ++ ".fields") else pure #[]
+    let mut fieldIndex := 0
     let mut index := 1
     let mut active := 0
     let mut physical := 0
@@ -38,8 +42,19 @@ def main (paths : List String) : IO Unit := do
             pure (k.label,ws)
         unless label == tag && (← parse count) == n && (← args.mapM parse) == ws do
           throw (IO.userError s!"Argument mismatch {path} {index}, {tag} {n} {ws} versus {lines[index]!}")
+        unless Checked.roomOK p s stage op n do throw (IO.userError s!"Output bounds {path} {tag}")
+        if withFields then
+          for a in targets p s stage op n do
+            let some f := fields[fieldIndex]? | throw (IO.userError s!"Missing field {tag}")
+            let want := [a.base,a.stride,a.width,a.count]
+            unless (← (f.splitOn " ").mapM parse) == want do
+              throw (IO.userError s!"Field {tag} {fieldIndex} expected {want}, got {f}")
+            fieldIndex := fieldIndex + 1
         active := active+n
         physical := physical+((n+31)/32)*32
         index := index+1
+    if withFields then
+      unless fieldIndex == fields.size do throw (IO.userError s!"Extra fields for {path}")
+      IO.println s!"Checked {fieldIndex} output field layouts"
     unless index == lines.size do throw (IO.userError s!"Extra launches for {path}")
     IO.println s!"Checked {path} ({index-1} grids, {active} active lanes, {physical-active} padded)"

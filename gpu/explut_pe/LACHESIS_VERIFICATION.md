@@ -533,13 +533,81 @@ following reads from multiple lanes. The Lean ABI checker validated the
 six launch manifests. The native access checker and comparisons are
 external tests. They do not prove separation for arbitrary tapes.
 
-No full production input has yet been replayed through `executePrefix`.
-The diagnostics above cover individual bodies and selected chains in Lean.
+### Byte separation and reordered publications
+
+[ReplaySeparation.lean](lachesis_verify/ExpLUT/ReplaySeparation.lean)
+treats a read or write as a single event over its entire ordered list
+of locations. Reads check their little-endian values against the overlay
+with fallback to the launch image. A weave preserves each lane's ordered
+projection, including repeated local writes and reads.
+[ReplayTransport.lean](lachesis_verify/ExpLUT/ReplayTransport.lean)
+selects trace witnesses for a duplicate-free order and reconstructs
+publications in any permutation.
+[ReplayBridge.lean](lachesis_verify/ExpLUT/ReplayBridge.lean) uses the
+actual Lachesis `StepOut`, `Run`, forced `RunBy`, exit, PC and fault
+conditions. The representation observes the sparse map at every heap
+and named byte. The recovered publications have equal stored bytes and
+snapshots without requiring the same hash table representation.
+`replay_interleaving` also constructs a real `Replay.event` fold for
+any weave of the chosen records.
+
+[DenseLayout.lean](lachesis_verify/ExpLUT/DenseLayout.lean) specifies the
+output fields of all 13 prefix families and the decoder. Under the
+supported shape, array bounds and separation of the sampler and key
+regions, `dense_allocated` proves their width, stride and disjointness
+conditions. `GraphChecks.lean --fields` checks the declared base, stride,
+width and count against C++ fields in all four schedule variants.
+[DensePublication.lean](lachesis_verify/ExpLUT/DensePublication.lean)
+projects successful raw events, including grouped vector components,
+with a per-byte policy. A heap store must be owned by its lane. Reads
+may also touch bytes outside every mutable slot. Named writes must be
+private to the current block and thread. Shared parameters are read-only.
+[DenseHistory.lean](lachesis_verify/ExpLUT/DenseHistory.lean) carries
+these observations through host copies, status checks, projection and
+packet formation. `dense_permuted` gives a concrete history with the
+same heap and decoder input for arbitrary per-grid orders, conditional
+on prefix success and footprints of reachable runs.
+
+[DenseChecked.lean](lachesis_verify/ExpLUT/DenseChecked.lean) adds an
+executable alternative for discharging those conditions. It uses
+`Replay.issue` and `Replay.publish` directly and checks each emitted
+byte before advancing. It accepts weak numeric reads, weak writes and
+exit, with an empty unit list. The decoder allows only lane zero to
+touch heap bytes. For either supported profile and BP length,
+`checked_full` proves that success of `Checked.run` implies success of
+the uninstrumented prefix and decoder on the same output maps, as
+well as publication under arbitrary lane permutations. The proof
+requires no separate footprint hypothesis. These are results about
+synchronized records. They do not assert arbitrary PTX weak-memory
+realizability or termination of the executable for every input.
+
+### One-step replay
+
+After building the library and native replay dependencies, use
+`bash full_replay.sh` to create the
+legacy four-limb fixture. From the verification directory, run
+`bash replay.sh --prefix full` for `Dense.executePrefix` and the decoder
+or `bash replay.sh --prefix checked` for the instrumented execution.
+Both use the Setup allocation image, empty branch buffer and immutable
+sampler tape. Only the final comparisons read expected row, phase and
+bit images. No intermediate grid output is injected. The `pilot` and
+`checked-pilot` modes stop after the first multiply lane. The
+`checked-sample`, `checked-enc` and `checked-tail` diagnostics use
+checkpoint inputs. The `controls` mode exercises positive and negative
+footprint examples without launching kernels.
+
+The legacy4 one-step fixture (seed 1584, input 10, message 1) completed
+all 47 prefix grids and the decoder on one heap with the original
+executable. That covers 9,029 active lanes and 475 padding lanes.
+The 4,096 row bytes, 1,024 phase bytes and decision byte matched the
+host images. The decision was 1. This is a concrete execution, separate
+from the proof of the instrumented checker's success implication.
+
 Open obligations include deriving the initial image from raw tapes,
 showing successful replay for permitted inputs, linking each body's
 stores to the intended arithmetic, proving the host transitions agree
-with the source, and establishing cross-lane separation
-for the prefix. The conditional CRT result does not imply that an
+with the source, and proving that every permitted compiled execution
+passes the footprint check. The conditional CRT result does not imply that an
 authorized ciphertext decrypts to the original message.
 
 ### Trusted boundary
@@ -562,4 +630,4 @@ Every exported theorem has an explicit `#print axioms` query. `verify.sh`
 checks the source inventory, replays the queries against the built library
 and records the results in `generated/axioms.log`. The audit permits only
 `propext`, `Classical.choice` and `Quot.sound`. The current inventory
-contains 208 exported theorems.
+contains 226 exported theorems.

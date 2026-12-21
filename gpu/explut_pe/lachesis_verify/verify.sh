@@ -18,7 +18,7 @@ for file in ptx/*.ptx generated/production.ptx; do
     ptxas -arch=sm_89 "$file" -o "generated/$(basename "$file" .ptx).cubin"
 done
 echo "PTX audit and assembly passed"
-if grep -En '\b(sorry|admit|native_decide|axiom)\b' ExpLUT/*.lean ExpLUT.lean Decode.lean GridDecode.lean ReplayChecks.lean GraphChecks.lean; then
+if grep -En '\b(sorry|admit|native_decide|axiom)\b' ExpLUT/*.lean ExpLUT.lean Decode.lean GridDecode.lean ReplayChecks.lean DensePrefixChecks.lean GraphChecks.lean; then
     echo "Unexpected proof placeholder, native decision or axiom" >&2
     exit 1
 fi
@@ -54,7 +54,8 @@ src=${EXPLUT_SRC:-..}
 mkdir -p generated/replay-checks
 "${CXX:-c++}" -std=c++17 -O2 -I"$src" GraphABI.cpp -o generated/replay-checks/abi
 generated/replay-checks/abi
-lake env lean --run GraphChecks.lean generated/replay-checks/abi{4,7}-{1,2}
+lake env lean --run DensePrefixChecks.lean controls
+lake env lean --run GraphChecks.lean --fields generated/replay-checks/abi{4,7}-{1,2}
 plans=(dense4 dense7 factor16 pefactor4 pefactor7 round gadget16 gadget32768
     transform16 transform32768)
 if [[ ${REPLAY_LARGE_FACTOR:-0} == 1 ]]; then
