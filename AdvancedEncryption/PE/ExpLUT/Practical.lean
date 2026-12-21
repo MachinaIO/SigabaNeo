@@ -22,8 +22,10 @@ import PE.ExpLUT.Practical.Comparison
 import PE.ExpLUT.Practical.ScalarChecks
 import PE.ExpLUT.Practical.GadgetChecks
 import PE.ExpLUT.Practical.IndexedCore
+import PE.ExpLUT.Practical.AnchorCutoff
 import PE.ExpLUT.Practical.CosetTransfer
 import PE.ExpLUT.Practical.GateProgram
+import PE.ExpLUT.Practical.CircuitRecipe
 import PE.ExpLUT.Practical.SlotsNTT
 import PE.ExpLUT.Practical.RnsGadget
 import PE.ExpLUT.Practical.Decompress

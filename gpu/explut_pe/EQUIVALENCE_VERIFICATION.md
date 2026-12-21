@@ -53,13 +53,13 @@ CALENDAR_SPILL=1 ARCH=sm_89 gpu/explut_pe/run.sh pe-cuda calendar run
 git diff --check
 ```
 
-The root and AdvancedEncryption builds completed 19,890 and 10,721 jobs.
-The log audit covered 88 exported theorems and eight definitions.
-An independent traversal with `Lean.collectAxioms` checked 1,478 theorem
-constants in 39 Practical modules. Both the generated-table comparisons and
-the optional mxx checks for the two noisy records passed. In the previous
-verification the separate Lean 4.35.0 Lachesis project built
-20,714 jobs and passed 50 theorem checks and 18 decodes. Four host-schedule
+At the Setup circuit and anchor cutoff checkpoint, AdvancedEncryption
+completed 10,819 jobs. The log audit covered 95 exported theorems and
+eight definitions. An independent traversal with `Lean.collectAxioms`
+checked 3,242 theorem constants in 89 Practical modules, including the
+nested scalar and gadget proof modules. The separate Lean 4.35.0
+Lachesis project built 20,756 jobs and passed 208 theorem checks,
+65 distinct entry decodes and eleven byte replay plans. Four host-schedule
 theorems are shared between the projects. Every checked dependency list was
 a subset of `propext`, `Classical.choice` and `Quot.sound`. The source scan for
 proof placeholders and new axioms and `git diff --check` passed.
@@ -227,14 +227,25 @@ The three closed maps in `FiniteInstances` are `FinitePE.smallPE`,
   phase contraction. `Fits` covers storage and elementary bounds. It does
   not entail success of fixed-point arithmetic or a decryption margin.
 * `PracticalProfiles` and `PracticalTables` instantiate GPV widths, roots
-  and integer tables. The zero reference perturbation is used only to
-  populate a comparison field. No statistical assertion about that
-  reference is made.
+  and integer tables. `BoxGaussian` constructs a trapdoor-dependent
+  perturbation law, with a unit Gaussian fallback when the shape is
+  invalid. `Reference` rules out the earlier zero reference and exhibits
+  an indefinite covariance for a trapdoor with all coefficients 24.
+* `ScalarChecks` proves all three generated table comparisons, and
+  `GadgetChecks` proves the ideal conditional gadget comparison and
+  every syndrome mass bound. See [Gaussian certificates](GAUSSIAN_CERTIFICATE.md)
+  for the numerical scope and the original KeyGen cutoff failure.
 * `FiniteSampler` proves the exact triple, 128-trial, adaptive digit,
   perturbation and complete column laws, including abort. `column_exact`
   proves the equation on successful tapes. `column_tv` uses the existing
   ConcreteTV hypotheses. `FinitePE.keyGen_law`
   splits the extension tape from independent conditional column draws.
+* `IndexedCore` gives the alternative fixed-tape `calendarFivePE` and
+  proves the exact conditional transcript law for every event implying
+  a nonempty key. `AnchorCutoff` proves that testing the raw columns
+  before the signed automorphisms gives the same cutoff on all reachable
+  extension inputs. Its `finish_event` identifies the remaining failure
+  event exactly as the union of column aborts and oversized columns.
 * `FiniteCore` defines injective fixed-length encodings of canonical
   coefficients, trapdoors, BP programs and attributes. The empty word
   propagates abort. The predicate is supplied to KeyGen and Dec, and the
@@ -250,6 +261,13 @@ The three closed maps in `FiniteInstances` are `FinitePE.smallPE`,
   halt and output for each tape and PMF equality for the joint transcript,
   including shared setup and independent later draws. The joint transcript
   includes secret outputs and is for verification only.
+* `CircuitRecipe` supplies the full encoded Setup circuit. Its
+  `ExpLUTSaved.SetupNet.realize` theorem proves exact replay and the PMF
+  for the compiled machine, including abort. `SetupNet.family` bounds
+  gates and cells by degree 6 and compiled cost by degree 24 when the
+  dimensions and CDT shift satisfy `SetupNet.Linear`. The gate emitter
+  executes a finite recipe. A uniform, costed generator of those recipes
+  from parameters remains a separate task.
 * `FiniteEvaluation` proves that the public projection is independent of the
   ciphertext and agrees with `Compact.evalPK` for the one-step query. It
   connects the actual KeyGen machine to the conditional column law through

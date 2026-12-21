@@ -273,8 +273,8 @@ programmer and one unauthorized predicate. This policy reads the first
 symbol. The calendar profile uses the date dimensions with this test
 policy. The actual date window and arbitrary adaptive policies are outside
 that instantiation. CompactSecurity uses ideal conditional laws.
-The five additional numerical modules export 51 theorems, all checked with
-`#print axioms` using only `propext`, `Classical.choice` and `Quot.sound`.
+Run `python3 -B gpu/explut_pe/audit_equivalence.py` from the repository
+root to audit all Practical theorem constants, including nested modules.
 SpectralSampler and BlockSampler model fixed-point sampling and bound
 the change in those laws under explicit analytic assumptions. See the
 [preimage verification report](PREIMAGE_VERIFICATION.md) for the scope
@@ -284,4 +284,7 @@ Reduction proves the hybrid bound and the PE attribute-hiding requirement
 conditional on the practical assumptions, endpoint estimates, a circular
 simulation and costed transcript compilers for all admissible adversaries.
 A frozen profile supplies no growing hardness claim or such compiler.
-LayerFamily.registry is unchanged. No PTX proof is included.
+LayerFamily.registry is unchanged. See [PE equivalence](EQUIVALENCE_VERIFICATION.md),
+[Gaussian certificates](GAUSSIAN_CERTIFICATE.md) and the separate
+[Lachesis PTX project](LACHESIS_VERIFICATION.md) for the proved statements
+and the remaining assumptions.
