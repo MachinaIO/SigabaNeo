@@ -246,6 +246,10 @@ private theorem cutoff_degree (S : ℕ) : PolyCost (fun t => predicateBound S (t
 private theorem selected_key_program (S : ℕ) (hS : 0 < S) : PolyProgram (selectedKeyProgram S) := by
   unfold selectedKeyProgram
   apply poly_seq
+  · exact from_index (straight_family (fun t => TableFront.prepP_loopFree ..)
+      (((TableFront.prepBound_degree S).succIndex).mono fun t => TableFront.prepP_pcount_le ..))
+  unfold rawKeyProgram
+  apply poly_seq
   · exact from_index ((IndexedCost.fixed (cp 2 1) rfl).seq (tails_cost _ (cutoff_degree S)))
   apply poly_seq
   · apply poly_if

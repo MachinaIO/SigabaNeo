@@ -19,16 +19,19 @@ local notation "k" => (digits m)
 local notation "Coeff" => (Rg (degree m) (modulusBits m))
 local notation "cols" => Fin (columns m)
 
-/-- Authorization on every query word at a positive index is a length check
-followed by the Boolean evaluation of the same register stream used by KeyGen. -/
-theorem authorized_iff_registers (hS : 0 < S) (x : Growing.Attribute n) (w : List Bool) :
-    PE.Authorized (U := Growing.univ S hS n) (linearUseParams n) (implementation S hS n) w x ↔
-      w.length ≤ predicateBound S n ∧
-      let f := (RegisterExecution.decoded S n w).predicate
+/-- Authorization on every query word at a positive index is a length check of the rewritten
+word followed by the Boolean evaluation of the same register stream used by KeyGen. -/
+theorem authorized_iff_registers (hS : 0 < S) (x : Growing.Attribute n) (w₀ : List Bool) :
+    PE.Authorized (U := Growing.univ S hS n) (linearUseParams n) (implementation S hS n) w₀ x ↔
+      (TableFront.prep S n w₀).length ≤ predicateBound S n ∧
+      let f := (RegisterExecution.decoded S n (TableFront.prep S n w₀)).predicate
       SLP.evalBool (inputBits x) f.1 f.2 = false := by
-  rw [public_authorized hS _ rfl w x]
+  rw [public_authorized hS _ rfl w₀ x]
+  generalize hw' : TableFront.prep S n w₀ = w
   by_cases hw : w.length ≤ predicateBound S n
   case neg => simp [readPredicate,hw]
+  have hw₀ : w₀.length ≤ predicateBound S n :=
+    TableFront.length_le_of_prep_fits hS (hw'.symm ▸ hw)
   let f := (RegisterExecution.decoded S n w).predicate
   have len : f.1.length ≤ 3+n*(S*1020) := by
     change (RP.pred _ _).1.length ≤ _
@@ -39,7 +42,7 @@ theorem authorized_iff_registers (hS : 0 < S) (x : Growing.Attribute n) (w : Lis
     change (some f).filter _ = _
     exact Option.filter_eq_some_iff.mpr ⟨rfl,decide_eq_true len⟩
   have fits : (encodeTuple [PE.paramsWord (Growing.univ S hS n) (linearUseParams n),
-      w, Growing.encAttribute n x]).length ≤ evalBound S hS n := by
+      w₀, Growing.encAttribute n x]).length ≤ evalBound S hS n := by
     simp only [Tape.Prog.encodeTuple_cons,Tape.Prog.encodeTuple_nil,List.length_append,
       Tape.Prog.length_frame,List.length_nil,evalBound]
     have := Growing.attribute_length x
@@ -51,10 +54,10 @@ theorem authorized_iff_registers (hS : 0 < S) (x : Growing.Attribute n) (w : Lis
   rfl
 
 theorem decoded_unauthorized (hS : 0 < S) (x : Growing.Attribute n) (w : List Bool)
-    (hw : w.length ≤ predicateBound S n)
+    (hw : (TableFront.prep S n w).length ≤ predicateBound S n)
     (denied : ¬ PE.Authorized (U := Growing.univ S hS n) (linearUseParams n)
       (implementation S hS n) w x) :
-    let f := (RegisterExecution.decoded S n w).predicate
+    let f := (RegisterExecution.decoded S n (TableFront.prep S n w)).predicate
     SLP.evalBool (inputBits x) f.1 f.2 = true := by
   have h := fun bit => denied ((authorized_iff_registers hS x w).2 ⟨hw,bit⟩)
   simpa using h
@@ -62,7 +65,7 @@ theorem decoded_unauthorized (hS : 0 < S) (x : Growing.Attribute n) (w : List Bo
 /-- A hybrid with known binary matrices answers every bounded unauthorized query
 by sampling once with the simulated trapdoor. The answer has the exact public key law. -/
 theorem simulated_key_answer (hS : 0 < S) (x : Growing.Attribute n) (w : List Bool)
-    (hw : w.length ≤ predicateBound S n)
+    (hw : (TableFront.prep S n w).length ≤ predicateBound S n)
     (denied : ¬ PE.Authorized (U := Growing.univ S hS n) (linearUseParams n)
       (implementation S hS n) w x)
     (pk : MPK ringS cols (TrapCol k)) (c₀ : Matrix (Fin 1) cols Coeff)
@@ -72,7 +75,7 @@ theorem simulated_key_answer (hS : 0 < S) (x : Growing.Attribute n) (w : List Bo
     (hΨ : ∀ i, Ψ i = gswPK pk.B₀ c₀ * Rm i + bitR (R := Coeff) (inputBits x i) • (ringS).Γ.G)
     (hB : ∀ j, pk.Bj j = pk.B₀ * W j + bitsOf ringS Ψ j • (ringS).Γ₁.G)
     (hR : ∀ i a b, cnorm (Rm i a b) ≤ 1) (hW : ∀ j a b, cnorm (W j a b) ≤ 1) :
-    let f := (RegisterExecution.decoded S n w).predicate
+    let f := (RegisterExecution.decoded S n (TableFront.prep S n w)).predicate
     let M := simKeyMat (S := ringS) Rm (inputBits x) W Ψ pk.Bj f
     (keyLaw (cfg).Big (cfg).Small (cfg).hBig (cfg).dec pk (simTrap (Wt := TrapCol k) M)).map
       (fun o => (publicCodec n (digit_capacity m) cfg).enc pk ++ (keyEnc cfg).enc (keyOfOutput o)) =
@@ -89,7 +92,7 @@ theorem simulated_key_answer (hS : 0 < S) (x : Growing.Attribute n) (w : List Bo
   simp only [one_smul] at scalar
   have matrix : keyMatrix pk f = pk.B₀ * M + (ringS).Γ₁.G := rel.trans scalar
   have depth : SLP.depth f.1 f.2 ≤ scale m := by
-    apply (RegisterExecution.decoded_depth S n w).trans
+    apply (RegisterExecution.decoded_depth S n _).trans
     have h := index_le m
     change 128*(3+n*(S*1020)) ≤ 128*scale m at h
     omega

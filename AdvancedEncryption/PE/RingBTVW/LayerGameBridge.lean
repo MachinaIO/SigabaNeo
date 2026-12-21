@@ -22,9 +22,9 @@ private noncomputable abbrev keys := setupKeys (m (S := S) t) (n t) (L (S := S) 
 
 noncomputable def publicKeyAnswer (S t : ℕ) (pk : MPK (ringAt (m (S := S) t) (n t)) (Fin (columns (m (S := S) t))) (TrapCol (digits (m (S := S) t)))) (w : List Bool) : PMF (List Bool) :=
   let cfg := c (S := S) t
-  if w.length ≤ L (S := S) t then
+  if (TableFront.prep S (n t) w).length ≤ L (S := S) t then
     (idealKeyLaw (S := ringAt (m (S := S) t) (n t)) cfg.Big cfg.Small cfg.hBig cfg.dec pk
-      (keyMatrix pk (RegisterExecution.decoded S (n t) w).predicate)).map fun o =>
+      (keyMatrix pk (RegisterExecution.decoded S (n t) (TableFront.prep S (n t) w)).predicate)).map fun o =>
       (publicCodec (n t) (hk (S := S) t) cfg).enc pk ++ (keyEnc cfg).enc (keyOfOutput o)
   else PMF.pure []
 
@@ -35,7 +35,8 @@ private theorem key_eq (v : (keys (S := S) t).support) (w : List Bool) :
   dsimp only [publicKeyAnswer]
   split
   · exact keyGen_ideal hS w (by assumption) v.val v.property
-  · exact keyGen_long hS _ w (Nat.lt_of_not_ge (show ¬ w.length ≤ L (S := S) t by assumption)) v.val.2.1 v.val.2.2.1 v.val.2.2.2
+  · exact keyGen_long hS _ w (Nat.lt_of_not_ge
+      (show ¬ (TableFront.prep S (n t) w).length ≤ L (S := S) t by assumption)) _
 
 /-- Observations of the submitted game with any challenge kernel depend on the trapdoor
 only through the public Setup output. This includes arbitrary adaptive key queries. -/

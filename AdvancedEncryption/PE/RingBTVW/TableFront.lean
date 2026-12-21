@@ -164,6 +164,13 @@ theorem length_le_of_prep_fits {n : ℕ} {C : List Bool}
   obtain ⟨F, rfl⟩ := (prep_fits_iff hS n C).1 h
   exact tableWord_length_le hS n F
 
+include hS in
+theorem prep_long {n : ℕ} {C : List Bool} (h : predicateBound S n < C.length) :
+    predicateBound S n < (prep S n C).length := by
+  by_contra h'
+  have := length_le_of_prep_fits hS (Nat.le_of_not_lt h')
+  omega
+
 theorem not_canonical_of_long {n : ℕ} {C : List Bool} (h : predicateBound S n < C.length) :
     ¬ ∃ F, tableWord hS n F = C := by
   rintro ⟨F, rfl⟩

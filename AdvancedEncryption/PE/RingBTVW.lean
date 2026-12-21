@@ -102,15 +102,21 @@ clock has leading degree 41 and its transition table degree 35. -/
 theorem guarded_key_bounds (S : ℕ) (hS : 0 < S) :
     LeadingDegree (fun n => (guardedKeyMachine S hS n).time) 41 ∧
       PolyCost (fun n => (guardedKeyMachine S hS n).descLen) 35 := by
-  let G n := Tape.Prog.boundedInput (keyInputBound S hS n)
+  let G n := TableFront.guardMachine S n (keyInputBound S hS n)
   let M := publicKeyMachine S hS
   have input := keyInput_degree S hS
+  have pb := (TableFront.predicateBound_degree S).weaken (by decide : 2 ≤ 17)
+  have count : PolyCost (fun n => TableFront.guardCount S n) 17 :=
+    ((TableFront.prepBound_degree S).weaken (by decide : 3 ≤ 17)).mono
+      fun n => TableFront.prepP_pcount_le S n
   have gt : PolyCost (fun n => (G n).time) 34 :=
-    ((PolyCost.const 100).mul ((input.add (PolyCost.const 2)).pow 2)).mono
-      fun n => Tape.Prog.boundedInput_time _
+    ((PolyCost.const 600).mul ((((PolyCost.const 2000).mul (((input.add count).add pb).add
+      (PolyCost.const 2))).add (PolyCost.const 1)).pow 2)).mono
+      fun n => TableFront.guardMachine_time _ _ _
   have gs : PolyCost (fun n => (G n).states) 17 :=
-    ((PolyCost.const 400).mul (input.add (PolyCost.const 1))).mono
-      fun n => Tape.Prog.boundedInput_states _
+    ((((PolyCost.const 40000).add ((PolyCost.const 37).mul input)).add
+      ((PolyCost.const 36).mul pb)).add ((PolyCost.const 60).mul count)).mono
+      fun n => TableFront.guardMachine_states _ _ _
   have st : PolyCost (fun n => (guardedKeyMachine S hS n).states) 34 := by
     apply (((gt.add ((PolyCost.const 2).mul gs)).add (key_states S hS)).add (PolyCost.const 15)).mono
     intro n
@@ -119,14 +125,14 @@ theorem guarded_key_bounds (S : ℕ) (hS : 0 < S) :
       (SigabaNeo.size_le_self' (G n).time)
     dsimp only [G,M] at *
     omega
-  have entry : PolyCost (fun n => Machine.entryBits 263 (guardedKeyMachine S hS n).states 0) 1 := by
-    simpa [Machine.entryBits] using (PolyCost.const (4+4*263)).add st.bitLength
+  have entry : PolyCost (fun n => Machine.entryBits 268 (guardedKeyMachine S hS n).states 0) 1 := by
+    simpa [Machine.entryBits] using (PolyCost.const (4+4*268)).add st.bitLength
   have table : PolyCost (fun n => (guardedKeyMachine S hS n).descLen) 35 := by
-    apply (((PolyCost.const (6*3^263)).mul st).mul entry).mono
+    apply (((PolyCost.const (6*3^268)).mul st).mul entry).mono
     intro n
-    have tapes : (guardedKeyMachine S hS n).tapes = 263 := rfl
+    have tapes : (guardedKeyMachine S hS n).tapes = 268 := rfl
     simp only [Machine.descLen,tapes,pow_zero,mul_one]
-    rw [mul_right_comm 6 _ (3^263)]
+    rw [mul_right_comm 6 _ (3^268)]
   have clk : LeadingDegree (fun n => (guardedKeyMachine S hS n).time) 41 :=
     ((LeadingDegree.of_polyCost (((PolyCost.const 11).mul gt).add (PolyCost.const 13))).add
       (key_clock_upper S hS)).mono fun n => Machine.time_andThenGuard_le (G n) (M n)
@@ -196,7 +202,8 @@ set_option backward.isDefEq.respectTransparency false in
 /-- On an accepting compiled predicate the actual harness experiment returns the message
 with probability at least one minus the scheme's failure bound. -/
 theorem recovery_probability_word {S t : ℕ} (hS : 0 < S) (F : Growing.Program S (t+1)) (w : List Bool)
-    (hw : w.length ≤ predicateBound S (t+1)) (same : KeyFront.registerWord S (t+1) w = encodedRegisters hS F)
+    (hw : (TableFront.prep S (t+1) w).length ≤ predicateBound S (t+1))
+    (same : KeyFront.registerWord S (t+1) (TableFront.prep S (t+1) w) = encodedRegisters hS F)
     (x : Growing.Attribute (t+1)) (accepts : Growing.output hS (t+1) F x = false) (b : Bool) :
     let n := t+1
     1 - ((2 : ℝ≥0∞)^n)⁻¹ ≤
@@ -217,8 +224,9 @@ theorem compiled_recovery_probability {S t : ℕ} (hS : 0 < S) (F : Growing.Prog
     let n := t+1
     1 - ((2 : ℝ≥0∞)^n)⁻¹ ≤
       PE.decryptLaw (Growing.univ S hS n) (linearUseParams n) (implementation S hS n)
-        x (predicateWord hS F) b [b] :=
-  recovery_probability_word hS F _ (predicateWord_bound hS F) (KeyFront.registerWord_compiled hS F) x accepts b
+        x (Growing.tableWord hS n F) b [b] :=
+  recovery_probability_word hS F _ (by rw [TableFront.prep_tableWord]; exact predicateWord_bound hS F)
+    (by rw [TableFront.prep_tableWord]; exact KeyFront.registerWord_compiled hS F) x accepts b
 
 /-- Correctness of the four clocked honest algorithms for every authorized input. -/
 theorem correct (S : ℕ) (hS : 0 < S) (n : ℕ) :
@@ -236,8 +244,8 @@ theorem correct (S : ℕ) (hS : 0 < S) (n : ℕ) :
     obtain ⟨bound,rfl⟩ := read_registers ok
     let p := PE.decryptLaw (Growing.univ S hS (t+1)) (linearUseParams (t+1))
       (implementation S hS (t+1)) x C b
-    have eq := Operations.decryptLaw_registers hS (.decoded S (t+1) C) C ok C bound
-      (KeyFront.registerWord_eq ..) x b
+    have eq := Operations.decryptLaw_registers hS (.decoded S (t+1) (TableFront.prep S (t+1) C)) _ ok C
+      bound (KeyFront.registerWord_eq ..) x b
     have prob := lower b
     rw [← eq] at prob
     change 1 - ((2 : ENNReal)^(t+1))⁻¹ ≤ (p.map (fun w => decide (w = [b]))) true at prob
@@ -251,8 +259,9 @@ theorem correct (S : ℕ) (hS : 0 < S) (n : ℕ) :
 /-! ### The submission -/
 
 open SigabaNeo.DSL Growing in
-/-- RingBTVW's submission to the growing-branching-program problem: its predicates are the
-predicate words its `eval` authorizes; Setup costs `n^34`, Enc `n^40`, KeyGen `n^41` and Dec
+/-- RingBTVW's submission to the growing-branching-program problem: its predicates are the words
+its `eval` authorizes, which are exactly the table words of the programs (`Growing.tableWord`;
+KeyGen, Dec and `eval` rewrite them into gate words themselves, `TableFront.prep`); Setup costs `n^34`, Enc `n^40`, KeyGen `n^41` and Dec
 `n^48`; attribute hiding assumes Ring-LWE along this family's parameters with few samples (hybrid
 three) and with many samples (hybrid five), at the strength `2^{8κ}` it claims for them
 (`LayerProgram.problemSchedule`). -/
@@ -271,8 +280,7 @@ sigaba submission submission (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS wh
     ringLWE (shape := LayerProgram.problemSchedule S .three) at size κ with growth(2 ^ (8 * κ)),
     ringLWE (shape := LayerProgram.problemSchedule S .five) at size κ with growth(2 ^ (8 * κ))
 
-/-- The problem of the submission: its predicates are the predicate words its `eval`
-authorizes. -/
+/-- The problem of the submission: its predicates are the words its `eval` authorizes. -/
 noncomputable abbrev problem (S : ℕ) (hS : 0 < S) : Primitive :=
   Growing.primitiveOf S hS (implementation S hS)
 
