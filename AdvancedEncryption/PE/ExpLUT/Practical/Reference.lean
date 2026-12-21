@@ -13,7 +13,7 @@ variable {p : Params} [NeZero p.q]
 /-- Every fiber contains a point outside the image of the trapdoor stack.
 Its left component can be shifted independently before correcting the syndrome. -/
 theorem zero_reference_impossible (I : Input p) (P : Profile p)
-    (hz : P.reference = PMF.pure 0) : ¬Analytic I P := by
+    (hz : P.reference I.T = PMF.pure 0) : ¬Analytic I P := by
   classical
   intro h
   obtain ⟨_, _, _, hc⟩ := h.masses
@@ -40,7 +40,7 @@ theorem zero_reference_impossible (I : Input p) (P : Profile p)
     have hv := congrArg ZMod.val ho
     rw [ZMod.val_one_eq_one_mod, ZMod.val_zero, Nat.mod_eq_of_lt (by omega)] at hv
     contradiction
-  have hz' : convolution I.T P.reference (gadgetBase (scheme I P)) x = 0 := by
+  have hz' : convolution I.T (P.reference I.T) (gadgetBase (scheme I P)) x = 0 := by
     rw [convolution_apply, hz]
     rw [← tsum_zero (β := Digits p) (α := ℝ≥0∞)]
     apply tsum_congr
@@ -57,14 +57,41 @@ local instance : NeZero small.q := ⟨by decide +kernel⟩
 local instance : NeZero smallNoisy.q := ⟨by decide +kernel⟩
 local instance : NeZero calendar.q := ⟨by decide +kernel⟩
 
-theorem small_reference (I : Input small) : ¬Analytic I smallProfile :=
-  zero_reference_impossible I _ rfl
+theorem small_reference (I : Input small) (x : Column small) :
+    x ∈ (smallProfile.reference I.T).support :=
+  BoxGaussian.support _ _ _
 
-theorem noisy_reference (I : Input smallNoisy) : ¬Analytic I noisyProfile :=
-  zero_reference_impossible I _ rfl
+theorem noisy_reference (I : Input smallNoisy) (x : Column smallNoisy) :
+    x ∈ (noisyProfile.reference I.T).support :=
+  BoxGaussian.support _ _ _
 
-theorem calendar_reference (I : Input calendar) : ¬Analytic I calendarProfile :=
-  zero_reference_impossible I _ rfl
+theorem calendar_reference (I : Input calendar) (x : Column calendar) :
+    x ∈ (calendarProfile.reference I.T).support :=
+  BoxGaussian.support _ _ _
+
+/-- Includes both the post-rounding variance and the smaller pre-rounding
+variance. Increasing the coefficient to the Schur value cannot fix this. -/
+def Overloaded (P : Profile p) : Prop :=
+  ∀ b g : ℝ, b ≤ (p.sigma : ℝ)^2 → (P.gadgetStd : ℝ)^2 ≤ g →
+    ¬(BoxGaussian.shape (BoxGaussian.constantTrap p) b g).PosSemidef
+
+theorem small_overloaded : Overloaded smallProfile := by
+  apply BoxGaussian.obstruction smallProfile.gadgetStd (by decide +kernel) (by decide) (by decide)
+  change (small.sigma : ℝ)^2 <
+    ((((small.betaG : ℚ) + 1) * trapdoorStdDev : ℚ) : ℝ)^2 * _
+  norm_num [small, trapdoorStdDev]
+
+theorem noisy_overloaded : Overloaded noisyProfile := by
+  apply BoxGaussian.obstruction noisyProfile.gadgetStd (by decide +kernel) (by decide) (by decide)
+  change (smallNoisy.sigma : ℝ)^2 <
+    ((((smallNoisy.betaG : ℚ) + 1) * trapdoorStdDev : ℚ) : ℝ)^2 * _
+  norm_num [smallNoisy, small, trapdoorStdDev]
+
+theorem calendar_overloaded : Overloaded calendarProfile := by
+  apply BoxGaussian.obstruction calendarProfile.gadgetStd (by decide +kernel) (by decide) (by decide)
+  change (calendar.sigma : ℝ)^2 <
+    ((((calendar.betaG : ℚ) + 1) * trapdoorStdDev : ℚ) : ℝ)^2 * _
+  norm_num [calendar, trapdoorStdDev]
 
 end
 end AdvancedEncryption.ExpLUT.Practical.ConcreteTV

@@ -34,6 +34,41 @@ finite output set can contribute. -/
 def excess (t : Table) (μ : PMF ℤ) : ℝ≥0∞ :=
   ∑' z, (success t z - μ z * ∑' x, success t x)
 
+/-- The capped TV, including its abort atom, bounds the positive excess
+of just one trial. This direction needs no a priori rejection estimate. -/
+theorem excess_of_draw (t : Table) (μ : PMF ℤ) {δ : ℝ≥0∞}
+    (h : CloseTo (draw t) (μ.map some) δ) : excess t μ ≤ δ := by
+  let m := CDT.Block.multiplier t.bins 64 128
+  have hm : 1 ≤ m := by
+    unfold m CDT.Block.multiplier
+    rw [Finset.sum_range_succ', pow_zero]
+    exact le_add_self
+  have ht : m ≠ ⊤ := by
+    unfold m CDT.Block.multiplier
+    apply ENNReal.sum_ne_top.mpr
+    intro i _
+    rw [← CDT.Block.trial_apply]
+    exact ENNReal.pow_ne_top (PMF.apply_ne_top _ _)
+  have tot : draw t none + (∑' x, success t x) * m = 1 := by
+    have e := (draw t).tsum_coe
+    rw [splitOption] at e
+    rw [← ENNReal.tsum_mul_right]
+    simpa only [draw, CDT.Block.accepted, success, m] using e
+  have term (z : ℤ) :
+      success t z - μ z * (∑' x, success t x) ≤
+        μ z * draw t none + (draw t (some z) - μ z) := by
+    refine (le_mul_of_one_le_right zero_le hm).trans ?_
+    rw [ENNReal.sub_mul (fun _ _ => ht), tsub_le_iff_right,
+      show success t z * m = draw t (some z) from (CDT.Block.accepted _ _ _ _).symm,
+      add_right_comm, mul_assoc (μ z), ← mul_add, tot, mul_one]
+    exact le_add_tsub
+  rw [closeTo_iff_tsum_tsub_le, splitOption] at h
+  simp only [PMF.map_apply_of_injective _ (Option.some_injective ℤ),
+    show μ.map some none = 0 by simp [PMF.map_apply], tsub_zero] at h
+  refine (tsum_le_tsum term).trans ?_
+  rw [tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+  exact h
+
 theorem unit_rate (t : Table) (h : t.bins.shift = 0) : rate t = 0 := by
   simp [rate, CDT.Block.count, CDT.Block.attempt, h]
 
@@ -318,14 +353,14 @@ theorem table_tv (h : Trials I P D) :
 /-- Analytic estimates still needed. Uniform syndrome mass is expressed
 relative to a common unit u, normally the reciprocal syndrome count. -/
 structure Analytic : Prop where
-  stability : CloseTo (untruncated (scheme I P)) P.reference (ENNReal.ofReal ε)
+  stability : CloseTo (untruncated (scheme I P)) (P.reference I.T) (ENNReal.ofReal ε)
   gadget : ∀ v, CloseTo (sampleG P.ok (GPV.reference P.gadget) v)
     (idealG (gadgetBase (scheme I P)) (gadget_nonempty (scheme I P)) v) (ENNReal.ofReal ε)
   masses : ∃ u : ℝ≥0∞,
     (∀ v, (gadgetBase (scheme I P)).toOuterMeasure (gFiber v) ≤ ENNReal.ofReal (1+ε) * u) ∧
     ENNReal.ofReal (1-ε) * u ≤ (targetBase p).toOuterMeasure (fiber I) ∧
     ∀ x ∈ fiber I, ENNReal.ofReal (1-ε) * targetBase p x ≤
-      convolution I.T P.reference (gadgetBase (scheme I P)) x
+      convolution I.T (P.reference I.T) (gadgetBase (scheme I P)) x
 
 private theorem compare_mass {u b c t : ℝ≥0∞}
     (hb : ENNReal.ofReal (1-ε) * u ≤ b) (hc : ENNReal.ofReal (1-ε) * t ≤ c) :

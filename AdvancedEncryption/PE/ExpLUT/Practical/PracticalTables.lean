@@ -140,7 +140,9 @@ private theorem sigma_eq {p q : Params} (P : Profile p) (Q : Profile q)
 theorem smallSigma (e : GPV.Event small) :
     unit ≤ gadgetSigma smallProfile e ∧ gadgetSigma smallProfile e < 8 * unit := by
   obtain ⟨i,j,k⟩ := e
-  rw [← sigma_eq noisyProfile smallProfile (i,j,k) (i,j,k) rfl rfl rfl rfl rfl]
+  have hs : noisyProfile.gadgetStd = smallProfile.gadgetStd :=
+    Eq.trans (show noisyProfile.gadgetStd = (1024+1 : ℚ) * trapdoorStdDev from rfl) rfl
+  rw [← sigma_eq noisyProfile smallProfile (i,j,k) (i,j,k) hs rfl rfl rfl rfl]
   exact noisySigma (i,j,k)
 
 theorem smallInitialized : Initialized smallProfile factors :=

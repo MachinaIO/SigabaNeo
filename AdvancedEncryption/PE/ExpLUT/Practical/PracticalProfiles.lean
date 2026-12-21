@@ -1,10 +1,9 @@
 import PE.ExpLUT.Practical.ConcreteTV
 import PE.ExpLUT.Practical.Proofs
+import PE.ExpLUT.Practical.BoxGaussian
 
-/-! Finite sampler parameters for the three compact profiles. The reference
-perturbation is independent of the finite draw and remains a separate input
-to any statistical comparison. The default zero reference below is for
-functional use only. -/
+/-! Finite sampler parameters for the three compact profiles. The comparison
+law depends on the trapdoor and is independent of the finite draw. -/
 
 namespace AdvancedEncryption.ExpLUT.Practical.FinitePE
 
@@ -114,7 +113,7 @@ def idealRoots (p : Params) (depth : ℕ) (j i : Fin p.n) : ℂ :=
   Complex.I^(t / (p.n/2)) * exactRoot depth ^ (t % (p.n/2))
 
 private def profile (ok : p.AlgOK) (hb : 15 ≤ p.betaG) (hq : LiftBounds p)
-    (depth : ℕ) (reference : PMF (Column p)) : Profile p where
+    (depth : ℕ) (reference : Trap p → PMF (Column p)) : Profile p where
   ok := ok
   gadget := gadget hb hq
   gadgetStd := std p
@@ -137,9 +136,15 @@ private theorem noisyLift : LiftBounds smallNoisy := smallLift
 private theorem calendarLift : LiftBounds calendar := by
   norm_num [LiftBounds, calendar, Params.digitsPerLimb, GPV.normSq, Finset.sum_range_succ]
 
-def smallProfile : Profile small := profile small_algOK (by decide) smallLift 3 (PMF.pure 0)
-def noisyProfile : Profile smallNoisy := profile smallNoisy_algOK (by decide) noisyLift 3 (PMF.pure 0)
-def calendarProfile : Profile calendar := profile calendar_algOK (by decide) calendarLift 14 (PMF.pure 0)
+def smallProfile : Profile small :=
+  profile small_algOK (by decide) smallLift 3
+    (@BoxGaussian.reference small ⟨by decide +kernel⟩ (std small))
+def noisyProfile : Profile smallNoisy :=
+  profile smallNoisy_algOK (by decide) noisyLift 3
+    (@BoxGaussian.reference smallNoisy ⟨by decide +kernel⟩ (std smallNoisy))
+def calendarProfile : Profile calendar :=
+  profile calendar_algOK (by decide) calendarLift 14
+    (@BoxGaussian.reference calendar ⟨by decide +kernel⟩ (std calendar))
 
 theorem small_gpv_width (e : GPV.Event small) : 8 ≤ GPV.width smallProfile.gadget.s e :=
   (widths (by decide) smallLift e).1
@@ -158,7 +163,7 @@ theorem calendar_surrogate : ConcreteTV.Surrogate calendarProfile :=
   ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
 
 private theorem table (ok : p.AlgOK) (hb : 15 ≤ p.betaG) (hq : LiftBounds p)
-    (d : ℕ) (hd : d ≤ 14) (hn : 2 ≤ p.n ∧ p.n ≤ 32768) (ref : PMF (Column p)) :
+    (d : ℕ) (hd : d ≤ 14) (hn : 2 ≤ p.n ∧ p.n ≤ 32768) (ref : Trap p → PMF (Column p)) :
     TableOK (profile ok hb hq d ref) (idealRoots p d) := by
   intro j i
   unfold idealRoots

@@ -178,6 +178,106 @@ theorem calendar_gaussians :
     GaussianTables calendarProfile (generated calendarProfile factors calendarInitialized) :=
   comparisons _ _ calendar_formulas calendar_widths calendar_gpv_width
 
+/-- A numerical target on elementary finite expressions. The reserved
+2⁻⁷² covers the canonical 128-bit CDT and its tails, including the grid. -/
+structure GaussianChecks : Prop where
+  grid : gaussianUpper D.seed (Real.sqrt (2 * Real.pi) * 2^48) 0 64 ≤
+    ENNReal.ofReal (1/2^50 - 1/2^72)
+  rounding : ∀ a, gaussianUpper (D.rounding a)
+    (Real.sqrt (2 * Real.pi) * P.roundingStd) a 64 ≤ ENNReal.ofReal (1/2^50 - 1/2^72)
+  digit : ∀ v e d, gaussianUpper (D.gadget v e d) (GPV.width P.gadget.s e)
+    (GPV.center v 64 e d) 64 ≤ ENNReal.ofReal (1/2^50 - 1/2^72)
+
+private theorem scalar_excess {t : Table} {s : ℝ} {hp : 0 < s} {a : ℤ}
+    (h : ScalarComparison t hp a 64)
+    (hn : gaussianUpper t s a 64 ≤ ENNReal.ofReal (1/2^50 - 1/2^72))
+    (μ : PMF ℤ) (hm : CloseTo μ (CDT.roundIdeal hp a 64) (ENNReal.ofReal (1/2^72))) :
+    excess t μ ≤ ENNReal.ofReal (1/2^50) := by
+  have ht := h.1.mono hn
+  rw [FiniteSampler.sample_law] at ht
+  apply excess_of_draw
+  apply (ht.trans (hm.symm.map some)).mono
+  rw [← ENNReal.ofReal_add (by norm_num) (by norm_num), sub_add_cancel]
+
+open SamplerError
+
+private theorem seed_scalar (S : Scheme p) (hg : S.seedStd = 2^48)
+    (hc : S.seedCut = 24 * 2^48) (hk : S.bits = 128) :
+    CloseTo (seedSpec S)
+      (CDT.roundIdeal (show 0 < Real.sqrt (2 * Real.pi) * 2^48 by positivity) 0 64)
+      (ENNReal.ofReal (1/2^72)) := by
+  have hlo : 2 ≤ Real.sqrt (2 * Real.pi) :=
+    Real.le_sqrt_of_sq_le (by linarith [Real.pi_gt_three])
+  have hhi : Real.sqrt (2 * Real.pi) ≤ 3 :=
+    Real.sqrt_le_iff.mpr ⟨by norm_num, by linarith [Real.pi_lt_four]⟩
+  have hw : 1 ≤ Real.sqrt (2 * Real.pi) * S.seedStd := by
+    rw [hg]; push_cast; linarith
+  have hcut : Real.sqrt (2 * Real.pi) * S.seedStd * Real.sqrt (64:ℕ) ≤ S.seedCut := by
+    rw [hg, hc]; push_cast
+    rw [show Real.sqrt 64 = 8 by norm_num [Real.sqrt_eq_iff_mul_self_eq]]
+    linarith
+  have he : integerNoise S.seedStd =
+      CDT.roundIdeal (show 0 < Real.sqrt (2 * Real.pi) * 2^48 by positivity) 0 64 := by
+    unfold integerNoise
+    dsimp only
+    rw [dite_eq_left (by linarith)]
+    have ez : CDT.center 0 64 = 0 := by ext; simp [CDT.center]
+    unfold gaussZ CDT.roundIdeal
+    rw [ez]
+    have hb : (discreteGaussian (perp B0) _ (show 0 < Real.sqrt (2 * Real.pi) * S.seedStd
+        by linarith) 0 >>= fun a => pure (a : EuclideanSpace ℝ (Fin 1))) =
+        (discreteGaussian (perp B0) _ (show 0 < Real.sqrt (2 * Real.pi) * S.seedStd
+        by linarith) 0).map Subtype.val := rfl
+    rw [hb, PMF.map_comp]
+    have hs : Real.sqrt (2 * Real.pi) * (S.seedStd : ℝ) = Real.sqrt (2 * Real.pi) * 2^48 := by
+      rw [hg]; push_cast; rfl
+    generalize_proofs h₁ h₂
+    exact congrArg (PMF.map (fun z : perp B0 => toInt (z : EuclideanSpace ℝ (Fin 1)) 0))
+      (by congr 1)
+  rw [← he]
+  unfold seedSpec
+  apply ((CDT.compile_tv _ _ _).trans (rejection_tv _ _ _)).mono
+  rw [← ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _),
+    ← ENNReal.ofReal_add (CDT.quant_nonneg _ _) ENNReal.toReal_nonneg]
+  apply ENNReal.ofReal_le_ofReal
+  refine (add_le_add le_rfl (CDT.tail_le _ _ _ hw hcut)).trans ?_
+  norm_num [CDT.quant, CDT.loss, hc, hk]
+
+theorem gaussian_trials (h : Initialized P factors) (w : ScalarWidths P)
+    (sur : Surrogate P) (tables : GaussianTables P (generated P factors h))
+    (checks : GaussianChecks P (generated P factors h)) :
+    Trials I P (generated P factors h) := by
+  have hr (a : ℤ) : (IntegerTable.table _ (h.rounding a)).bins.shift = 0 := by
+    refine narrow_shift (h.rounding a) ?_
+    simp only [roundParams, w.rounding]
+    norm_num [trapdoorStdDev, unit]
+  refine ⟨⟨WhiteGrid.rejection.trans (ENNReal.ofReal_le_ofReal (by norm_num)),
+    fun a => (unit_rate _ (hr a)).le.trans bot_le,
+    fun v e d => (unit_rate _ (narrow_shift (h.gadget v e d) (w.digit e))).le.trans bot_le⟩,
+    scalar_excess tables.grid checks.grid _ (seed_scalar _ (by simp [scheme, h.grid])
+      sur.seed sur.cdtBits), ?_, ?_⟩
+  · intro a
+    rw [h.precision]
+    refine scalar_excess (tables.rounding a) (checks.rounding a) _ ?_
+    have hb : Real.sqrt (2 * Real.pi) ≤ 3 :=
+      Real.sqrt_le_iff.mpr ⟨by norm_num, by linarith [Real.pi_lt_four]⟩
+    apply (CDT.round_tv _ _ _ _ _ 64 ?_ ?_).mono
+    · apply ENNReal.ofReal_le_ofReal
+      norm_num [sur.roundRadius, sur.cdtBits, CDT.quant, CDT.loss]
+    · simp only [scheme, sur.rounding]
+      linarith [Smoothing.rounding_width]
+    · simp only [scheme, sur.rounding, sur.roundRadius]
+      norm_num at hb
+      norm_num [trapdoorStdDev, show Real.sqrt 64 = 8 by norm_num [Real.sqrt_eq_iff_mul_self_eq]]
+      linarith
+  · intro v e d
+    unfold finiteDigit
+    rw [h.precision]
+    refine scalar_excess (tables.digit v e d) (checks.digit v e d) _ ?_
+    apply (CDT.round_tv _ _ _ _ _ _ (P.gadget.hw e) (P.gadget.hc e)).mono
+    apply ENNReal.ofReal_le_ofReal
+    norm_num [sur.digitRadius, sur.cdtBits, sur.digitPower, CDT.quant, CDT.loss]
+
 theorem trials_iff (h : Initialized P factors) (w : ScalarWidths P) :
     Trials I P (generated P factors h) ↔ FiniteChecks I P (generated P factors h) := by
   let T := generated P factors h
@@ -207,18 +307,18 @@ theorem trials_iff (h : Initialized P factors) (w : ScalarWidths P) :
 
 /-- Changing the comparison law preserves every fixed tape, including failures. -/
 theorem reference_independent (μ : PMF (Column p)) :
-    FiniteSampler.column I { P with reference := μ } D = FiniteSampler.column I P D := rfl
+    FiniteSampler.column I { P with reference := fun _ => μ } D = FiniteSampler.column I P D := rfl
 
 variable [NeZero p.q]
 
-/-- A comparison may use a trapdoor-dependent reference. The zero placeholder
-in the functional profile imposes no restriction on this theorem. -/
+/-- A comparison may use a trapdoor-dependent reference. A constant override
+suffices for comparison at one fixed input. -/
 theorem column_comparison (h : Initialized P factors) (w : ScalarWidths P) (s : Surrogate P)
     (t : FiniteChecks I P (generated P factors h)) (μ : PMF (Column p))
-    (a : Analytic I { P with reference := μ }) :
+    (a : Analytic I { P with reference := fun _ => μ }) :
     CloseTo (FiniteSampler.column I P (generated P factors h)).law
       ((ideal I P.ok).map some) (ENNReal.ofReal (bound p)) := by
-  let Q := { P with reference := μ }
+  let Q := { P with reference := fun _ => μ }
   have sq : Surrogate Q := ⟨s.whiteGrid, s.seed, s.cdtBits, s.roundRadius, s.roundPower,
     s.digitRadius, s.digitPower, s.rounding⟩
   have tp := (trials_iff I P h w).mpr t

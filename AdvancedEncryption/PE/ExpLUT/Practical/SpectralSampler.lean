@@ -29,7 +29,7 @@ structure Profile (p : Params) where
   /-- Quantized odd roots to the indicated powers. -/
   roots : Fin p.n → Fin p.n → ℂ
   /-- Ideal perturbation for the convolution argument. -/
-  reference : PMF (Column p)
+  reference : Trap p → PMF (Column p)
 
 variable (I : Input p) (P : Profile p)
 
@@ -103,7 +103,7 @@ def scheme : Scheme p where
   transcript := GPV.transcript P.gadget
   gadgetStd := P.gadgetStd
   gadgetPos := P.gadgetPos
-  perturbation := P.reference
+  perturbation := P.reference I.T
   residual := ∑ j, blockError I P j
 
 def allowance (γ : ℝ) := p.n * LDL.totalError p.mBar p.tau (bits P) γ (base P) (alpha P)

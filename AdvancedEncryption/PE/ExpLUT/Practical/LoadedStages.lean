@@ -63,6 +63,22 @@ theorem joint_fixed (w : Core.Wiring) (h : w.Valid C) (tape ps pk pe pd : List B
   simp only [replay, first, second, third, last, pure_bind]
   rfl
 
+/-- The device's physical tape can be interleaved across stage boundaries.
+The same permutation is used for the loaded replay and all four halt flags. -/
+theorem dispatch_fixed (w : Core.Wiring) (hw : w.Valid C) (gpu : _root_.ExpLUT.Device)
+    (π : Equiv.Perm (Fin C.tapeLength)) (h : C.Refines gpu w π)
+    (tape ps pk pe pd : List Bool) (ht : tape.length = C.tapeLength)
+    (hs : ps.length = C.setup.coinCount + 2 + B.setup.time)
+    (hk : pk.length = C.keyGen.coinCount + 2 + B.keyGen.time)
+    (he : pe.length = C.enc.coinCount + 2 + B.enc.time)
+    (hd : pd.length = C.dec.coinCount + 2 + B.dec.time) :
+    (fun t => if t.1 then some (Core.record t.2) else none) <$>
+      B.replay w (FiniteSampler.Draw.permute C.tapeLength π tape) ps pk pe pd =
+      pure (_root_.ExpLUT.execute gpu w.inputs (C.coins tape)) := by
+  rw [B.joint_fixed w hw _ ps pk pe pd (by simp [FiniteSampler.Draw.permute]) hs hk he hd,
+    map_pure, C.dispatch_fixed gpu w π h tape ht]
+  rfl
+
 def joint (w : Core.Wiring) : PMF Core.Transcript :=
   (B.setup.compile.run w.setupInput).bind fun a =>
   (B.keyGen.compile.run (w.keyInput a)).bind fun k =>
