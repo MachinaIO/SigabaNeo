@@ -42,6 +42,8 @@ import PE.ExpLUT.Practical.CompactCorrectness
 import PE.ExpLUT.Practical.Correctness.Family
 import PE.ExpLUT.Practical.Reliability.ConcreteJoint
 import PE.ExpLUT.Practical.Reliability.Restart
+import PE.ExpLUT.Practical.Reliability.CalendarStore
+import PE.ExpLUT.Practical.FastTransformChecks
 
 /-! Practical parameters and conditional games for ExpLUT PE, independent of the
 registry used by the asymptotic submission. -/

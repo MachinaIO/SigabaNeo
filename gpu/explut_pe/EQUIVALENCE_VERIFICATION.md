@@ -5,8 +5,10 @@ Lean proves exact replay and fair-tape laws for the mathematical core.
 For all three profiles, every authorized tape either aborts at an upstream
 stage or returns the original bit. The proof covers arbitrary supported
 branching programs and all the retry policies below.
-The implication from device refinement to the same laws is proved, but
-the concrete PTX does not yet discharge its premise. All small-profile
+The [serialized gate backend](verified_gate/README.md) proves the full
+four-stage relation for a parsed PTX kernel under Lachesis semantics.
+The optimized dense and streaming CUDA kernels still have open proof
+obligations at the PTX boundary. All small-profile
 regressions pass. The full calendar CUDA fixture completed all 2,560 branch
 visits and both authorized messages decrypted correctly. The host/device
 calendar log comparison covers the smoke fixture only.
@@ -57,9 +59,9 @@ git diff --check
 ```
 
 At the joint statistical comparison checkpoint, AdvancedEncryption
-completed 11,253 jobs. The log audit covered 95 exported theorems and
+completed 11,387 jobs. The log audit covered 95 exported theorems and
 eight definitions. An independent traversal with `Lean.collectAxioms`
-checked 6,705 theorem constants in 303 Practical modules, including the
+checked 7,740 theorem constants in 370 Practical modules, including the
 nested scalar, gadget, convolution, stability, reliability and correctness proofs. The separate Lean 4.35.0
 Lachesis project built 20,763 jobs and passed 226 theorem checks,
 65 distinct entry decodes and eleven byte replay plans. Four host-schedule
@@ -295,6 +297,48 @@ sizes, forced exhaustion, replay, failures and row isolation. The PTX
 scan covered 59 entries with zero forbidden instructions. The full run
 above covers 64 attempts on a deterministic store. It provides no
 independent fair coin or universal device equivalence guarantee.
+
+### Indexed words and radix-two centers
+
+[CalendarStore](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarStore.lean)
+takes an immutable source indexed by stage, word and byte. For every valid
+strided gather the read guard is equivalent to fitting the last record.
+The word addresses are disjoint, the byte counts fit in 64 bits and the
+in-place UInt64 shift and OR loop gives exactly the MSB value in the logical
+tape. `stages`, `uniform_at` and `draw` connect those bytes to `Core.coins`,
+bounded draws and a three-word CDT attempt. The proofs cover arbitrary bytes.
+
+[CalendarStages](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarStages.lean)
+aligns Setup and Enc regions, all 45 helper ranks, compressed companion
+slices, the four extension blocks, seed and rounding orders and the two
+GPV events per calendar limb. The KeyGen address map is a bijection for
+every row budget. For the 64-attempt run, row 241 starts at word
+129126799245312 and its second attempt at 129134600650752. The regression
+store permutes the words and packs stage, invocation and word fields with
+no address collision on the supported domains. These results assume a store
+that returns the bytes it was asked for. They imply no randomness property
+of the deterministic fixture.
+
+[FastTransformChecks](../../AdvancedEncryption/PE/ExpLUT/Practical/FastTransformChecks.lean)
+proves the integer radix-two transform variant, with separate forward and
+inverse matrices. It includes the twist, reversal, span order, integer Gram
+assembly, LDL factors, packed storage and inverse real centers. The checked
+numerical range of the inputs to the offline and online computations is
+derived using the same admission predicate as the direct version. A check
+on the output of the sampler is unnecessary.
+
+| Profile | Transform depth parameter | Spectral cap | TV per generated column, including abort |
+| --- | ---: | ---: | ---: |
+| small | 3 | 340 | 85 / 10^13 |
+| smallNoisy | 3 | 340 | 85 / 10^13 |
+| calendar | 14 | 21000 | 117 / 10^9 |
+
+Each comparison holds for all public rows and target syndromes on admitted
+trapdoors, with the actual finite tables and ideal integer coset law.
+The calendar implementation uses the fast transform. Dense small fixtures
+use the direct transform. The two finite rounding orders have distinct
+specifications. A numerical theorem for integer recurrences does not by
+itself prove the CUDA flag behavior or the compiled parallel loop.
 
 ## What Lean checks
 
