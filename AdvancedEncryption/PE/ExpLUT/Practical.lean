@@ -22,20 +22,24 @@ import PE.ExpLUT.Practical.Comparison
 import PE.ExpLUT.Practical.ScalarChecks
 import PE.ExpLUT.Practical.GadgetChecks
 import PE.ExpLUT.Practical.ConvolutionChecks
+import PE.ExpLUT.Practical.StabilityChecks
 import PE.ExpLUT.Practical.IndexedCore
 import PE.ExpLUT.Practical.AnchorCutoff
 import PE.ExpLUT.Practical.GeneratedKey
 import PE.ExpLUT.Practical.KeyProbability
 import PE.ExpLUT.Practical.ColumnRetry
+import PE.ExpLUT.Practical.MarginRetry
 import PE.ExpLUT.Practical.CosetTransfer
 import PE.ExpLUT.Practical.GateProgram
 import PE.ExpLUT.Practical.CircuitRecipe
+import PE.ExpLUT.Practical.CircuitDecCost
 import PE.ExpLUT.Practical.SlotsNTT
 import PE.ExpLUT.Practical.RnsGadget
 import PE.ExpLUT.Practical.Decompress
 import PE.ExpLUT.Practical.Encoding
 import PE.ExpLUT.Practical.Radix
 import PE.ExpLUT.Practical.CompactCorrectness
+import PE.ExpLUT.Practical.Correctness.Companion
 
 /-! Practical parameters and conditional games for ExpLUT PE, independent of the
 registry used by the asymptotic submission. -/

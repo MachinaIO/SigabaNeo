@@ -53,7 +53,7 @@ variable (rounding : ℤ → ℤ)
 /-- Integer lift of one decompressed gadget column. -/
 def expand (g : ℤ) (v : Vec n) : Vec n := fun i ↦ rounding (g * v i)
 
-private theorem bound_lift (hr : ∀ z, 2 * |z - (p:ℤ) * rounding z| < (p:ℤ))
+theorem bound_lift (hr : ∀ z, 2 * |z - (p:ℤ) * rounding z| < (p:ℤ))
     (s a b x y e : Vec n) (g B E : ℤ) (hg : |g| ≤ (q:ℤ))
     (hs : ∀ i, |s i| ≤ B) (he : ∀ i, |e i| ≤ E) (i : Fin n) :
     let z := row s (a - (p:ℤ) • x) (b - (p:ℤ) • y) i + e i

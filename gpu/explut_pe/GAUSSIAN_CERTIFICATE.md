@@ -268,3 +268,36 @@ the same geometric sum. This multiplier can depend on the target, so
 the earlier joint conditioning theorem for extension-only retries
 does not apply to this variant. `ColumnRetry.execution` gives the
 joint transcript law of its own compiled machine.
+
+## Source estimates and the alternative retry budget
+
+[StabilityChecks](../../AdvancedEncryption/PE/ExpLUT/Practical/StabilityChecks.lean)
+proves a limitation of uniform center comparison for all three profiles.
+At coefficient `n/4`, doubling a single bottom seed from one to two
+introduces a rounding discrepancy that no linear transform can reproduce
+within the proposed uniform allowance for a charge of 2^-48. This excludes
+that proof of `Stable`. The TV distance after averaging over the seed
+remains open.
+
+[MarginRetry](../../AdvancedEncryption/PE/ExpLUT/Practical/MarginRetry.lean)
+uses a different set of sufficient conditions. Its `Sources` predicate
+requires the 63/64 spectral margin, the algorithmic LDL certificate and
+the online and offline error estimates at the chosen allowances. The
+predicate is evaluated once with a zero public row and zero syndrome.
+`sources_at` transfers it to every actual target with the same trapdoor.
+The following are implications in Lean. Certifying the predicate for
+the trapdoors produced by Setup is a separate obligation.
+
+| Profile | Center allowance | Covariance allowance | Column TV | Column failure | Attempts per column |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| small, smallNoisy | 2^-27 | 2^-31 | ≤ 2^-15 | ≤ 1/72 | 23 |
+| calendar | 1/8 | 2^-31 | ≤ 1/6 | ≤ 1/5 | 64 |
+
+With five extension attempts the conditional KeyGen failure is at most
+2^-128 in each row. For `calendar64` the sum is bounded by
+`22911254528 * (1/6500000000)^5 + 256 * (1/5)^64`. The first extension
+interval still starts at zero. Candidate t for row i starts at
+`8797921738752 + (64 i + t) * 7801405440` words. The four remaining
+extension intervals start at `136616148467712 + c * 8797921738752`
+for c from zero through three. The proved logical size is
+171807835422720 words. Each word has 64 bits.

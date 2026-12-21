@@ -53,12 +53,12 @@ CALENDAR_SPILL=1 ARCH=sm_89 gpu/explut_pe/run.sh pe-cuda calendar run
 git diff --check
 ```
 
-At the column retry checkpoint, AdvancedEncryption
-completed 10,845 jobs. The log audit covered 95 exported theorems and
+At the companion and stability checkpoint, AdvancedEncryption
+completed 10,925 jobs. The log audit covered 95 exported theorems and
 eight definitions. An independent traversal with `Lean.collectAxioms`
-checked 3,500 theorem constants in 102 Practical modules, including the
-nested scalar, gadget and convolution proof modules. The separate Lean 4.35.0
-Lachesis project built 20,756 jobs and passed 208 theorem checks,
+checked 4,273 theorem constants in 142 Practical modules, including the
+nested scalar, gadget, convolution and stability proofs. The separate Lean 4.35.0
+Lachesis project built 20,763 jobs and passed 226 theorem checks,
 65 distinct entry decodes and eleven byte replay plans. Four host-schedule
 theorems are shared between the projects. Every checked dependency list was
 a subset of `propext`, `Classical.choice` and `Quot.sound`. The source scan for
@@ -216,6 +216,42 @@ floor(q/4) = 1792332924616247421097606336087230097555502436907136225619415881899
 The two F = 1 outputs are unrestricted. These tests cover the specified
 deterministic tapes. Full host replay and universal correctness remain open.
 
+### Indexed calendar regression
+
+The indexed five-candidate path uses coefficient draws and a forward
+NTT. The optional test store evaluates SplitMix64 at a 2-bit stage,
+16-bit invocation and 46-bit word index. This permits a bounded GPU
+regression without materializing the full logical tape. The store is
+deterministic. These fixtures do not establish a distributional claim.
+
+On the RTX 4080 SUPER, Setup ID 1584 and KeyGen ID 1591 stopped at
+the anchor cutoff on row 241 after 1,152.143 s. The five alternatives
+apply only to extension draws. A separate run with KeyGen ID 1592
+completed in 3,625.178 s excluding compilation. It checked all 256
+equations, 512 public and 2,048 online branch visits, 229,555,568,640
+deferred Setup checks and 15,515,779,072 deferred Enc checks. All
+22,911,254,528 extension draws succeeded on the first candidate.
+The sampler can still consume multiple triples within one candidate.
+
+| Enc ID | Date | F | Message | Dec | Phase digest |
+| --- | --- | ---: | ---: | ---: | --- |
+| 1600 | Feb 29 | 0 | 0 | 0 | `23a17f85921c9f51` |
+| 1601 | Feb 29 | 0 | 1 | 1 | `62f022cf3156b714` |
+| 1602 | Feb 30 | 1 | 0 | 1 | `695bf5be028f860b` |
+| 1603 | Mar 16 | 1 | 1 | 0 | `61ec69da7c9fc2bd` |
+
+Both authorized phase errors were strictly below the same q/4
+threshold as the earlier run. The other output bits are unrestricted.
+The program exited 0. The external monitor returned 1 after the final
+process sample raced with exit. Its recorded child status and the log
+agree. At 250 ms sampling, peak RSS was 38,535,804 KiB, peak GPU use
+was 11,070,865,408 bytes, temporary files reached 29,910,671,360 bytes,
+and free disk remained at least 18,051,198,976 bytes. The PTX audit
+at this checkpoint passed 58 entries. Smoke, indexed tape, candidate
+and regression tests had identical host and GPU logs. The last test
+compared 58,982,400 NTT residues, 1,966,080 encryption errors, 32,768
+GPV and 32,768 extension probes. A full CPU run remains separate.
+
 ## What Lean checks
 
 Modules are under [Practical](../../AdvancedEncryption/PE/ExpLUT/Practical/).
@@ -264,6 +300,14 @@ The three closed maps in `FiniteInstances` are `FinitePE.smallPE`,
   anchor column and proves the finite tape law, machine replay, joint
   distribution, successful key equation and conditional failure bound.
   See [the tape layout and bounds](GAUSSIAN_CERTIFICATE.md#whole-column-retries).
+* `StabilityChecks` rules out a uniform linearization of the Q64.64
+  centers at the strict charge on all three profiles. Marginal TV at
+  that precision remains unresolved. `MarginRetry` gives a separate
+  bound of 2^-128 on KeyGen failure under a 63/64 spectral margin and
+  explicit deterministic source estimates. It uses five extension
+  attempts and 23 column attempts for the two small profiles or 64
+  for calendar. The probability of these source estimates under Setup
+  remains open.
 * `FiniteCore` defines injective fixed-length encodings of canonical
   coefficients, trapdoors, BP programs and attributes. The empty word
   propagates abort. The predicate is supplied to KeyGen and Dec, and the
@@ -286,10 +330,25 @@ The three closed maps in `FiniteInstances` are `FinitePE.smallPE`,
   dimensions and CDT shift satisfy `SetupNet.Linear`. The gate emitter
   executes a finite recipe. A uniform, costed generator of those recipes
   from parameters remains a separate task.
+* `EncNet.core_enc` and `DecNet.core_dec` supply the full Enc and Dec
+  circuits for `FinitePE.core`. They check the length and canonical
+  encoding, including BP padding, and return an empty word on malformed
+  input. `EncNet.allLaw` and `DecNet.law` cover all input words,
+  including sampler abort in Enc. Dec uses both evaluations and the
+  actual phase decision. With `Fits` and a degree d bound on the
+  encryption CDT shift or on padded depth respectively, the compiled
+  cost bounds have degrees 24d for Enc and 8d for Dec. The indexed
+  circuit witnesses are existential. KeyGen and the uniform generator
+  are separate obligations.
 * `FiniteEvaluation` proves that the public projection is independent of the
   ciphertext and agrees with `Compact.evalPK` for the one-step query. It
   connects the actual KeyGen machine to the conditional column law through
   `tm_columns`.
+* `Correctness.Companion` proves the compact ciphertext equations on
+  every live slot and digit from the actual encryption tape. Both
+  compression operations are covered. `product_bound` controls the
+  two-row contraction. These estimates alone do not assert decryption
+  correctness.
 * `FinitePE.tm_authorized` needs the transcript row identities, authorization
   and residual bound. The code does not prove those hypotheses for every
   generated ciphertext. `FinitePE.reduction` transfers a bound under
