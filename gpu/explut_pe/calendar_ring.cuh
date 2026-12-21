@@ -76,14 +76,82 @@ struct Butterfly {
     }
 };
 
+#ifdef __CUDACC__
+// The high word of floor(w*2^64/m) is floor(w*2^32/m).
+// A 32-bit Shoup reduction gives a result below 2m without a carry.
+__device__ __forceinline__ V mul32(V x,R::Factor w,V m) {
+    V z=x*V(w.w)-__umulhi(x,V(w.pre>>32))*m;
+    return z>=m ? z-m : z;
+}
+
+// Negacyclic CT and its GS inverse. At span 2h the group g has
+// twiddle psi^rev15(N/(2h)+g). The first seven layers operate on
+// columns with stride 256, the last eight on contiguous 256-point rows.
+// Each block owns 2048 words, with adjacent lanes loading adjacent
+// words. Only the boundary between the two passes needs global storage.
+template<bool inverse,bool high,int towers>
+__global__ void pass(const R *r,V *data) {
+    __shared__ V a[2048];
+    unsigned t=(blockIdx.x/16)%towers, lane=threadIdx.x;
+    unsigned base=high ? blockIdx.x%16*16 : blockIdx.x%16*2048;
+    V *x=data+(blockIdx.x/16)*n+base;
+    V m=r->q[t];
+    #pragma unroll
+    for(unsigned k=lane;k<2048;k+=256)
+        a[k]=x[high ? (k>>4)*256+(k&15) : k];
+    constexpr int levels=high?7:8;
+    #pragma unroll
+    for(int i=0;i<levels;++i) {
+        __syncthreads();
+        int log=inverse?i:levels-1-i;
+        unsigned h=1u<<(log+(high?4:0));
+        #pragma unroll
+        for(unsigned j=lane;j<1024;j+=256) {
+            unsigned k=2*j-(j&(h-1));
+            unsigned group=high ? k/(2*h) : (base+k)/(2*h);
+            unsigned e=__brev((1u<<(levels-1-log+(high?0:7)))+group)>>17;
+            auto w=r->psi[t][inverse ? 65536-e : e];
+            V u=a[k],v=a[k+h];
+            if(!inverse) v=mul32(v,w,m);
+            V sum=u+v,diff=u+m-v;
+            sum=sum>=m ? sum-m : sum;
+            diff=diff>=m ? diff-m : diff;
+            if(inverse) diff=mul32(diff,w,m);
+            a[k]=sum;
+            a[k+h]=diff;
+        }
+    }
+    __syncthreads();
+    #pragma unroll
+    for(unsigned k=lane;k<2048;k+=256) {
+        V z=a[k];
+        if(inverse && high) z=mul32(z,r->invN[t],m);
+        x[high ? (k>>4)*256+(k&15) : k]=z;
+    }
+}
+#endif
+
 template<size_t towers>
 inline void transform(const R *r, V *x, int count, bool inverse) {
+#ifdef __CUDACC__
+    if(!count) return;
+    unsigned blocks=count*towers*16;
+    if(inverse) {
+        pass<true,false,towers><<<blocks,256>>>(r,x);
+        pass<true,true,towers><<<blocks,256>>>(r,x);
+    } else {
+        pass<false,true,towers><<<blocks,256>>>(r,x);
+        pass<false,false,towers><<<blocks,256>>>(r,x);
+    }
+    pe::checked(cudaGetLastError());
+#else
     size_t pairs = size_t(count)*towers*(n/2);
     for (unsigned s = 0; s < 15; ++s) {
         if (inverse) submit(Butterfly<true,towers>{r,x,s},pairs);
         else submit(Butterfly<false,towers>{r,x,14-s},pairs);
     }
     finish();
+#endif
 }
 
 struct Project {
@@ -95,6 +163,25 @@ struct Project {
         size_t src = (i/n)*(2*limbs)*n + i%n;
         size_t dst = ((i/n)*width+d)*limbs*n + i%n;
         V v[2*limbs];
+#ifdef __CUDA_ARCH__
+        // Calendar bases are strictly decreasing (checked at startup).
+        #pragma unroll
+        for(int t=0;t<30;++t) {
+            V a=x[src+t*n];
+            v[t]=first<0 ? a : mul32(a,r->weight[first+d][t],r->q[t]);
+        }
+        #pragma unroll
+        for(int t=29;t>=15;--t) {
+            V q=r->q[t], a=v[t];
+            int centered=int(a)-int(a>q/2 ? q : 0);
+            #pragma unroll
+            for(int u=0;u<t;++u) {
+                V m=r->q[u];
+                // Shoup accepts noncanonical operands less than 2^32.
+                v[u]=mul32(v[u]+m-centered,r->inv[t][u],m);
+            }
+        }
+#else
         for (int t = 0; t < 30; ++t) {
             U a = x[src+t*n];
             v[t] = first < 0 ? a : R::times(a,r->weight[first+d][t],r->q[t]);
@@ -114,6 +201,7 @@ struct Project {
                 }
             }
         }
+#endif
         for (int t = 0; t < 15; ++t) y[dst+t*n] = v[t];
     }
 };
@@ -156,12 +244,12 @@ inline void project(const R *r, const V *x, V *y, int count, int first=-1, int w
         first > 30-width || (first == -1 && width != 1))
         throw std::invalid_argument("invalid projection tile");
     packed::submit(packed::Project{r,x,y,first,width},size_t(count)*packed::n,width);
-    packed::finish();
+
 }
 inline void digits(const R *r, const V *x, V *y, int count, int first=0, int width=30) {
     if (count < 0 || width < 1 || width > 30 || first < 0 || first > 30-width)
         throw std::invalid_argument("invalid digit tile");
     packed::submit(packed::Digits{r,x,y,first,width},size_t(count)*packed::n,width);
-    packed::finish();
+
 }
 } // namespace explut::calendar

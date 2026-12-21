@@ -47,12 +47,13 @@ def audit_modules():
     project = Path(__file__).resolve().parents[2] / "AdvancedEncryption"
     modules = sorted((project / "PE/ExpLUT/Practical").glob("*.lean"))
     imports = "".join(f"import PE.ExpLUT.Practical.{path.stem}\n" for path in modules)
+    imports += "import PE.ExpLUT.Practical\n"
     code = imports + """import Lean.Util.CollectAxioms
 open Lean
 run_cmd do
   let env ← getEnv
-  let mut checked := 0
-  let mut modules := 0
+  let mut checked : Nat := 0
+  let mut modules : Nat := 0
   for name in env.header.moduleNames, data in env.header.moduleData do
     if !(`PE.ExpLUT.Practical).isPrefixOf name then continue
     modules := modules + 1
@@ -64,6 +65,8 @@ run_cmd do
           unless #[``propext, ``Classical.choice, ``Quot.sound].contains dep do
             throwError "{c.name} depends on {dep}"
         checked := checked + 1
+  if modules != """ + str(len(modules) + 1) + """ then
+    throwError "incomplete Practical module coverage ({modules} modules)"
   if checked == 0 then throwError "no theorem constants"
   IO.println s!"Checked {checked} theorem constants across {modules} Practical modules"
 """

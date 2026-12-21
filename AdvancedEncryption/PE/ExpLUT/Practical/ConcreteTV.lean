@@ -102,7 +102,7 @@ private theorem proceed_none (a : PMF (Option α)) (f : α → PMF (Option β))
   rw [splitOption] at ht
   exact mul_le_of_le_one_left' (le_add_self.trans ht.le)
 
-private theorem independent_none {ι : Type} [Fintype ι] [DecidableEq ι] [Finite α]
+theorem independent_none {ι : Type} [Fintype ι] [DecidableEq ι] [Finite α]
     [Inhabited α] (a : ι → PMF (Option α)) {δ : ℝ≥0∞} (h : ∀ i, a i none ≤ δ) :
     independent a none ≤ Fintype.card ι * δ := by
   classical
@@ -212,7 +212,7 @@ theorem calendar_abort (I : Input calendar) (P : Profile calendar)
 
 open BlockSampler.IntegerTable
 
-private theorem narrow_rate (A : Parameters) (h : Valid A) (hs : A.sigma < 8 * unit) :
+theorem narrow_rate (A : Parameters) (h : Valid A) (hs : A.sigma < 8 * unit) :
     rate (table A h) ≤ ENNReal.ofReal (3/10) := by
   have hl : A.sigma / unit < 8 := (Nat.div_lt_iff_lt_mul (by unfold unit; positivity)).mpr hs
   rw [unit_rate _ (show (table A h).bins.shift = 0 by simp [table, shift, hl])]
@@ -238,7 +238,7 @@ theorem generated_rates (w : Factors) (h : Initialized P w) (hf : ConcreteSpectr
         rw [hf.2.2]
         norm_num [calendar, trapdoorStdDev, unit]) e).2
 
-theorem generated_abort (w : Factors) (h : Initialized P w) (hf : ConcreteSpectral.Widths P)
+theorem generated_abort_of_grid (w : Factors) (h : Initialized P w) (hf : ConcreteSpectral.Widths P)
     (hp : p = smallNoisy ∨ p = calendar)
     (grid : rate (table (seedParams w) h.seed) ≤ ENNReal.ofReal (3/10)) :
     output I P (generated P w h) none ≤

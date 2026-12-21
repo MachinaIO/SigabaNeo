@@ -10,12 +10,19 @@ abbrev B : Nat := 2^64
 /-- Ordered observable word accesses. Values are numeric, in little-endian byte order. -/
 inductive Access where
   | read (sp : Win) (k addr value : Nat)
+  | readPair (sp : Win) (k addr x y : Nat)
+  | localWord (addr x : Nat)
+  | localPair (k addr x y : Nat)
   | write (addr value : Nat)
   | write32 (addr value : Nat)
   | write8 (addr value : Nat)
 
 def Access.backed (e : E) : Access → Prop
   | .read sp k a x => x < 2^(8*k) ∧ ∃ ls, e.elems sp k 1 a = some [ls]
+  | .readPair sp k a x y => x < 2^(8*k) ∧ y < 2^(8*k) ∧
+      ∃ ls rs, e.elems sp k 2 a = some [ls,rs]
+  | .localWord a _ => ∃ ls, e.elems (.sp .local) 8 1 a = some [ls]
+  | .localPair k a _ _ => ∃ ls rs, e.elems (.sp .local) k 2 a = some [ls,rs]
   | .write a _ => ∃ ls, e.elems (.sp .global) 8 1 a = some [ls]
   | .write32 a _ => ∃ ls, e.elems (.sp .global) 4 1 a = some [ls]
   | .write8 a _ => ∃ ls, e.elems (.sp .global) 1 1 a = some [ls]
@@ -23,9 +30,21 @@ def Access.backed (e : E) : Access → Prop
 def locations (e : E) (sp : Win) (k a : Nat) :=
   ((e.elems sp k 1 a).getD []).headD []
 
+/-- Vector operations resolve both components as a single aligned access. -/
+def pairLocations (e : E) (sp : Win) (k a : Nat) :=
+  (e.elems sp k 2 a).getD []
+
 def Access.record (e : E) : Access → StepOut Loc
   | .read sp k a x =>
     ⟨[[.acc ⟨locations e sp k a, .read .weak .ret (.num x)⟩]], []⟩
+  | .readPair sp k a x y =>
+    ⟨[((pairLocations e sp k a).zip [x,y]).map fun (ls,v) =>
+      .acc ⟨ls, .read .weak .ret (.num v)⟩], []⟩
+  | .localWord a x =>
+    ⟨[[.acc ⟨locations e (.sp .local) 8 a, .write .weak x⟩]], []⟩
+  | .localPair k a x y =>
+    ⟨[((pairLocations e (.sp .local) k a).zip [x,y]).map fun (ls,v) =>
+      .acc ⟨ls, .write .weak v⟩], []⟩
   | .write a x =>
     ⟨[[.acc ⟨locations e (.sp .global) 8 a, .write .weak x⟩]], []⟩
   | .write32 a x =>
@@ -41,7 +60,8 @@ def Forced (e : E) (s : S) (r : StepOut Loc) (t : S) (input : Prop) : Prop :=
   ∀ r' t', Valid e s r' t' → (input → r' = r) → r' = r ∧ t' = t
 
 def Access.input : Access → Prop
-  | .read .. => True
+  | .read .. | .readPair .. => True
+  | .localWord .. | .localPair .. => False
   | .write .. => False
   | .write32 .. => False
   | .write8 .. => False
@@ -90,6 +110,16 @@ inductive Cert (e : E) (cut : S → Prop) : S → Code → List Access → Prop
   | load {s sp k d a tail x n tr} :
       s.val e a = some n → Cert e cut (s.set d x).adv tail tr →
       Cert e cut s ((none, .ld .weak sp k [d] a) :: tail) (.read sp k n x :: tr)
+  | loadPair {s sp k d f a tail x y n tr} :
+      s.val e a = some n → Cert e cut ((s.set d x).set f y).adv tail tr →
+      Cert e cut s ((none, .ld .weak sp k [d,f] a) :: tail) (.readPair sp k n x y :: tr)
+  | localWord {s a v tail n tr} (x : Nat) :
+      s.val e a = some n → s.val e v = some x → Cert e cut s.adv tail tr →
+      Cert e cut s ((none, .st .weak (.sp .local) 8 a [v]) :: tail) (.localWord n (x % B) :: tr)
+  | localPair {s a v w k tail n tr} (x y : Nat) :
+      s.val e a = some n → s.val e v = some x → s.val e w = some y → Cert e cut s.adv tail tr →
+      Cert e cut s ((none, .st .weak (.sp .local) k a [v,w]) :: tail)
+        (.localPair k n (x % 2^(8*k)) (y % 2^(8*k)) :: tr)
   | store {s a v tail n tr} (x : Nat) :
       s.val e a = some n → s.val e v = some x → Cert e cut s.adv tail tr →
       Cert e cut s ((none, .st .weak (.sp .global) 8 a [v]) :: tail) (.write n (x % B) :: tr)
@@ -216,6 +246,40 @@ theorem segmentCert {e : E} {s : S} {body tr cut} (cert : Cert e cut s body tr)
         rw [hl]
       · simp [Instr.step, loadStep, hr, hl] at h
     · simp [Instr.step, loadStep, hr] at h
+  | @loadPair s sp k d f a tail x y n tr hr _ ih =>
+    obtain ⟨hx, hy, ls, rs, he⟩ := ok _ List.mem_cons_self
+    refine .access (t := ((s.set d x).set f y).adv) hf
+      (valid (fetch pc).1 hf [(.num x,x),(.num y,y)] ?_) rfl ?_
+      (ih (fetch pc).2 hf (fun _ h => ok _ (List.mem_cons_of_mem _ h)))
+    · simp [Instr.step, loadStep, hr, he, Loaded, Nat.mod_eq_of_lt hx,
+        Nat.mod_eq_of_lt hy, Access.record, pairLocations]
+    intro r t v hin
+    obtain ⟨cs,h⟩ := choice (fetch pc).1 hf v
+    have er := hin trivial
+    refine ⟨er, ?_⟩
+    rw [er] at h
+    change List (Val × Nat) at cs
+    rcases cs with _ | ⟨⟨u,m⟩, _ | ⟨⟨v,n⟩, _ | ⟨z,zs⟩⟩⟩
+    · simp [Instr.step, loadStep, hr] at h
+    · simp [Instr.step, loadStep, hr] at h
+    · by_cases hu : Loaded k u m
+      · by_cases hv : Loaded k v n
+        · simp [Instr.step, loadStep, hr, he, hu, hv, Access.record, pairLocations] at h
+          obtain ⟨⟨rfl,rfl⟩,rfl⟩ := h
+          simp [Loaded, Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy] at hu hv
+          rw [hu,hv]
+        · simp [Instr.step, loadStep, hr, hv] at h
+      · simp [Instr.step, loadStep, hr, hu] at h
+    · simp [Instr.step, loadStep, hr] at h
+  | @localPair s a v w k tail n tr x y hr hv hw _ ih =>
+    obtain ⟨ls,rs,he⟩ := ok _ List.mem_cons_self
+    refine .access (t := s.adv) hf (valid (fetch pc).1 hf () ?_) rfl ?_
+      (ih (fetch pc).2 hf (fun _ h => ok _ (List.mem_cons_of_mem _ h)))
+    · simp [Instr.step, hr, he, hv, hw, Access.record, pairLocations]
+    intro r t v' _
+    obtain ⟨c,h⟩ := choice (fetch pc).1 hf v'
+    simpa [Instr.step, hr, he, hv, hw, Access.record, pairLocations, eq_comm] using h
+  | @localWord s a v tail n tr x hr hv _ ih
   | @store s a v tail n tr x hr hv _ ih
   | @store32 s a v tail n tr x hr hv _ ih
   | @store8 s a v tail n tr x hr hv _ ih =>

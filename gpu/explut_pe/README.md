@@ -12,6 +12,12 @@ error. Compact expansion still rounds on `small`. The historical four-prime
 failure can be reproduced with `build/pe-check --legacy-four-prime`.
 
 ```sh
+ARCH=sm_89 ./run.sh pe-cuda small run
+ARCH=sm_89 ./run.sh pe-cuda calendar check
+# Full run with streamed Enc timing
+CALENDAR_SPILL=1 ARCH=sm_89 ./run.sh pe-cuda calendar run
+
+# Individual checks and untimed full run
 make ARCH=sm_89 pe-test pe-cuda pe-ptx pe-compare pe-stress
 make ARCH=sm_89 pe-calendar-test pe-calendar-cuda pe-calendar-ptx
 make ARCH=sm_89 pe-calendar-compare
@@ -28,13 +34,28 @@ The sample check generates the dense trapdoor and factors all frequencies
 before solving one target. Neither check runs the entire two-step program.
 
 `--calendar-run` selects Setup, KeyGen, then Enc and Dec for both messages
-on February 29 and February 30. The range is January 15 through March 15.
-The BP rejects February 30. Dec returns an unrestricted bit on rejection.
+on February 29, followed by February 30 (invalid) and March 16 (outside
+the inclusive January 15 through March 15 window). The two authorized
+cases must decode correctly with absolute centered constant-coefficient
+error strictly below floor(q/4). Dec returns an unrestricted bit on rejection.
 The same flags work with `build/calendar-host` (GCC with OpenMP).
 `pe-calendar-compare-run` runs both full schedules sequentially and checks
 their output, including the anchor, master, message-block and phase digests.
 Allow for a long run. One evaluation visits 512 branches, and the full
-fixture evaluates once during KeyGen and once per ciphertext.
+fixture evaluates once during KeyGen and once per ciphertext. All four
+online evaluations share the public rows and replay the same key. The
+driver reports wall times with `CALENDAR_TIMING=1`. Subtract the four
+streamed producer times from the inclusive Dec time for exclusive Dec.
+Leave that variable unset when comparing deterministic output.
+
+On the RTX 4080 SUPER with CUDA 13.1, the file-backed driver completed
+all 2,560 branch visits and verified 256 key equations in a full run of
+56 min 23.15 s including the build. Setup took 1.885509 s, KeyGen
+1,124.518571 s, four streamed encryptions 108.843362409 s and the Dec
+batch 2,133.838572591 s excluding Enc. Both authorized bits passed the
+strict margin check and both unauthorized cases completed. Peak sampled
+GPU memory was 10,548 MiB and peak host RSS was 24,061,428 KiB. See
+[exact errors, digests and timing scope](EQUIVALENCE_VERIFICATION.md#full-calendar-run-on-the-rtx-4080-super).
 
 The calendar path uses deterministic replay for testing. Public draws are
 uniform in NTT order. Enc retains its private state in a tile producer
@@ -45,11 +66,18 @@ cryptographic randomness. No mxx storage, hash expansion or serialized
 ciphertext is used.
 
 The PE tile allocator caps live requests at 12 GiB. Spectral staging uses
-separate device allocations (about 1.23 GB at peak). Budget at least 80 GiB
+separate device allocations, including an eight-sample batch of 3,711,959,040
+bytes, plus a pinned host tile. Without spill, budget at least 80 GiB
 of available host RAM for a full run. The packed trap and lower triangle
 consume 45,293,240,320 bytes and the 256 signed anchor rows consume
-19,797,114,880 bytes. No disk spill is required. Allocation, invalid
-factor, CDT, cutoff and preimage failures abort the run.
+19,797,114,880 bytes. Setting `CALENDAR_SPILL` to any value stores the
+lower triangles and key rows in temporary files. Allow 56,754,176,000
+bytes plus filesystem overhead in the C runtime's temporary directory
+(/tmp on the test machine). This mode still keeps both sets of 16 online
+parents and children in memory during switching. Allow 32 GiB free RAM
+in addition to other jobs. Use private scratch for these deterministic
+test artifacts. Allocation, I/O, invalid factor, CDT, cutoff and preimage
+failures abort the run.
 
 ## Rust driver and independent arithmetic checks
 

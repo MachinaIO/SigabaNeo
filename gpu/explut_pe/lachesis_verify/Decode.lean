@@ -15,19 +15,34 @@ def check (file name : String) (size : Nat) (body : Option Code)
   | .ok d =>
     unless d.body.length == size && d.sregs == special do
       throw (IO.userError s!"Unexpected size or initial register map for {name}")
-    if name == "aut" || name == "stage_mul" then
-      let layout := if name == "aut" then autLayout else mulLayout
+    if ["aut","stage_mul","stage_dif","stage_dit","stage_aut","stage_dc"].contains name then
+      let layout := if name == "aut" then autLayout else if name == "stage_mul" then mulLayout else
+        if name == "stage_aut" then stageAutLayout else
+        if name == "stage_dc" then stageDcLayout else butterLayout name
       unless reprStr d.V.vars == reprStr layout.vars && d.ext.isNone &&
           d.dirs.isEmpty && !d.peers && !d.paired && d.warned.unfused == 0 &&
           d.warned.uni == 0 && d.warned.guardedUni == 0 do
         throw (IO.userError s!"Unexpected launch layout for {name}")
+    if file == "preimage" && size == 11324 then
+      unless reprStr d.V.vars == reprStr sampleLayout.vars do
+        throw (IO.userError "Unexpected sample variable layout")
+    if file == "preimage" && size == 3849 then
+      unless decide (d.body.drop 3844 = setupStatusTail) do
+        throw (IO.userError "Unexpected setup status path")
     if let some expected := body then
       let actual := if target.isSome then d.body.take expected.length else d.body
       unless decide (actual = expected) do throw (IO.userError s!"Body mismatch for {name}")
     if file == "dispatch" then
       let (limbs, pc) := if size == 1291 then (4, 990) else (7, 1711)
+      unless reprStr d.V.vars == reprStr (decodeLayout limbs).vars && d.ext.isNone &&
+          d.dirs.isEmpty && !d.peers && !d.paired do
+        throw (IO.userError s!"Unexpected decode layout for {name}")
       unless checkDecodeTail limbs (d.body.drop pc) do
         throw (IO.userError s!"Uncertified decode suffix for {name}")
+      let some t := DecodeTail.extract? (d.body.drop pc)
+        | throw (IO.userError "Missing decode tail")
+      unless Formula.matchesDecision limbs t do
+        throw (IO.userError s!"Incorrect mixed-radix dataflow for {name}")
     if let some pc := target then
       unless decide (d.body[pc]? = some (none,.exit)) do
         throw (IO.userError s!"Missing exit for {name}")
@@ -54,6 +69,7 @@ def main : IO Unit := do
   check "digits" "rns_digits" 39 (some digitsBody)
   check "signed" "signed_add" 61 (some signedAddBody)
   check "signed" "signed_sub" 64 (some signedSubBody)
+  check "signed" "signed_div" 200 (some signedDivBody)
   check "signed" "signed_mul" 56 (some signedMulBody)
   check "sampler_step" "sampleg_update" 63 (some sampleGUpdateBody)
   check "sampler_step" "ldl_scale" 78 (some ldlScaleBody)
@@ -64,6 +80,6 @@ def main : IO Unit := do
   check "stage" "stage_aut" 26 (some stageAutBody) [.tid .x]
   check "probes" "lookup" 46 (some lookupBody)
   check "preimage" "_Z11setupKernelPKN6explut3pre7SamplerILm4ELm3ELm2ELm2ELi2ELi8EE5InputEPNS2_7OfflineEPi"
-    3849 (some setupActiveHead) [.tid .x,.ctaid .x] (some 3847)
+    3849 (some setupScaleHead) [.tid .x,.ctaid .x] (some 3847)
   check "preimage" "_Z14preimageKernelPKN6explut3pre7SamplerILm4ELm3ELm2ELm2ELi2ELi8EE5InputEPKNS2_7OfflineEPKmSA_mmPNS2_4DrawEPi"
-    11324 (some sampleActiveHead) [.ctaid .x,.ntid .x,.tid .x] (some 11322)
+    11324 (some sampleGridHead) [.ctaid .x,.ntid .x,.tid .x] (some 11322)

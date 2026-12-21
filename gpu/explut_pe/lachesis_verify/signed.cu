@@ -14,3 +14,5 @@ extern "C" __global__ void name(U *out, U a, U b, U c, U d, U n, U m, U e, U f) 
 SIGNED_PROBE(signed_mul, *)
 SIGNED_PROBE(signed_add, +)
 SIGNED_PROBE(signed_sub, -)
+
+SIGNED_PROBE(signed_div, /)

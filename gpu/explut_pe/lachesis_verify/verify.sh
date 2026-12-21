@@ -3,15 +3,22 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p generated
 sha256sum -c artifacts.sha256
-if grep -En '\.(f32|f64|cc)\b|\b(addc|subc|madc)\.' ptx/*.ptx; then
+if [[ ! -f generated/production.ptx ]]; then
+    src=${EXPLUT_SRC:-..}
+    python3 "$src/preimage_tables.py" >generated/preimage_tables.h
+    nvcc -std=c++17 -O2 -arch=sm_89 -ptx -Igenerated "$src/explut_pe_check.cu" -o generated/production.ptx
+fi
+sha256sum -c production.sha256
+python3 -B audit_modules.py
+if grep -En '\.(f32|f64|cc)\b|\b(addc|subc|madc)\b' ptx/*.ptx generated/production.ptx; then
     echo "PTX instruction audit failed" >&2
     exit 1
 fi
-for file in ptx/*.ptx; do
+for file in ptx/*.ptx generated/production.ptx; do
     ptxas -arch=sm_89 "$file" -o "generated/$(basename "$file" .ptx).cubin"
 done
 echo "PTX audit and assembly passed"
-if grep -En '\b(sorry|admit|native_decide|axiom)\b' ExpLUT/*.lean ExpLUT.lean Decode.lean; then
+if grep -En '\b(sorry|admit|native_decide|axiom)\b' ExpLUT/*.lean ExpLUT.lean Decode.lean GridDecode.lean; then
     echo "Unexpected proof placeholder, native decision or axiom" >&2
     exit 1
 fi
@@ -20,7 +27,7 @@ tail -1 generated/build.log
 python3 - <<'PY'
 from pathlib import Path
 import re
-text = "\n".join(p.read_text() for p in sorted(Path("ExpLUT").glob("*.lean")))
+text = "\n".join(p.read_text() for p in [Path("ExpLUT.lean"), *sorted(Path("ExpLUT").rglob("*.lean"))])
 names = sorted(re.findall(r"^(?:theorem|lemma) ([\w.]+)", text, re.M))
 if not names or len(names) != len(set(names)) or names != sorted(re.findall(r"^#print axioms ([\w.]+)", text, re.M)):
     raise SystemExit("Missing axiom checks")
@@ -40,3 +47,4 @@ if [name for name, _ in results] != expected or any(set(row.split(", ")) - allow
 print(f"{len(expected)} exported theorem checks passed")
 PY
 lake env lean -s 65536 --run Decode.lean
+lake env xargs -P "${DECODE_JOBS:-8}" -n 1 lean -s 131072 --run GridDecode.lean <generated/entries/names

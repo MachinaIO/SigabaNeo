@@ -509,15 +509,17 @@ theorem gadget_nonempty (v : R p) : ∃ z ∈ gFiber v, z ∈ (gadgetBase S).sup
   exact (PMF.mem_support_pi_iff _ _).mpr fun _ =>
     (PMF.mem_support_pi_iff _ _).mpr fun _ => full_support S.gadgetPos _
 
-theorem target_nonempty (h : p.AlgOK) : ∃ x ∈ fiber I, x ∈ (targetBase p).support := by
+theorem target_support (h : p.AlgOK) (x : Column p) : x ∈ (targetBase p).support := by
   have hs : 0 < p.sigma := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hp, _⟩ := h
     exact hp
-  let x := stack I.T (representative I.u)
-  refine ⟨x, (row_stack I _).trans (reconstruct_flat h I.u), ?_⟩
   let w : Coordinate p → ZMod p.q := fun (j, k) => Sum.elim x.1 x.2 j k
   exact (PMF.mem_support_map_iff _ _ _).mpr ⟨w,
     (PMF.mem_support_pi_iff _ _).mpr (fun _ => full_support hs _), rfl⟩
+
+theorem target_nonempty (h : p.AlgOK) : ∃ x ∈ fiber I, x ∈ (targetBase p).support :=
+  ⟨stack I.T (representative I.u), (row_stack I _).trans (reconstruct_flat h I.u),
+    target_support h _⟩
 
 def impl : PMF (Column p) := samplePre I S.ok (finitePerturb S) S.transcript
 

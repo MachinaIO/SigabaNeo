@@ -4,8 +4,9 @@
 Lean proves exact replay and fair-tape laws for the mathematical core.
 The implication from device refinement to the same laws is proved, but
 the concrete PTX does not yet discharge its premise. All small-profile
-regressions pass. Calendar execution is verified through individual full-size
-components and an initial segment of the end-to-end run.
+regressions pass. The full calendar CUDA fixture completed all 2,560 branch
+visits and both authorized messages decrypted correctly. The host/device
+calendar log comparison covers the smoke fixture only.
 
 ## Standalone implementation
 
@@ -47,7 +48,7 @@ make -C gpu/explut_pe ARCH=sm_89 pe-calendar-test pe-calendar-cuda pe-calendar-p
 gpu/explut_pe/build/calendar-sm_89 --calendar-edge
 gpu/explut_pe/build/calendar-sm_89 --calendar-sample
 # Long end-to-end run
-gpu/explut_pe/build/calendar-sm_89 --calendar-run
+CALENDAR_SPILL=1 ARCH=sm_89 gpu/explut_pe/run.sh pe-cuda calendar run
 (cd gpu/explut_pe/lachesis_verify && bash verify.sh)
 git diff --check
 ```
@@ -112,44 +113,108 @@ identical in the Make and Lachesis builds.
 
 [The streaming engine](explut_pe_stream.cuh) instantiates N = 32768,
 15 + 15 towers, 30 digits, 295 anchor columns, radix 16, 256 group
-elements and 45 helpers. It visits the two-level radix tree depth first.
-Each companion column is expanded five digit pairs at a time. The full
+elements and 45 helpers. It retains 16 low-digit parents on the host and
+expands one compact component across 60 columns on the device. Each
+high-digit package serves all 16 parents. Each step visits a root, 15
+low-digit branches and 240 high-digit branches. EvalPK runs two steps,
+and EvalCT runs two for each of four ciphertexts with shared public rows.
+That gives 512 public and 2,048 online branch visits. The full
 compact ciphertext alone would require 452,984,832,000 bytes at four
 bytes per residue. Instead, the Enc producer supplies encrypted tiles
 to EvalCT, which recomputes public branch matrices. Dec contracts the
 extension rows from replayed key coordinates. The date BP uses states
 0 through 7 with index state + 8 × symbol.
 
-[Calendar ring](calendar_ring.cuh) uses packed 32-bit residues and 64-bit
-Shoup arithmetic. [Calendar sampler](calendar_sampler.cuh) stages 256
+[Calendar ring](calendar_ring.cuh) uses packed 32-bit residues. CUDA
+uses two shared-memory NTT passes and 32-bit Shoup factors derived from
+the upper word of the reference reciprocal. The projection specializes to
+the checked decreasing calendar primes. Products accumulate at most 295
+pairs of 24-bit residues before a single reciprocal reduction. Device
+tiles use the CUDA stream-ordered allocator. Small read-only ring and CDT
+tables use managed memory. [Calendar sampler](calendar_sampler.cuh) stages 256
 frequency slots per tile, reuses packed lower triangles and works with
-Q64.64 FFTs, LDL factors and integer CDT draws. Every sampled preimage
+Q64.64 FFTs, LDL factors and integer CDT draws. A pinned host tile
+stages the dense factors for eight perturbations at a time. Two cached
+trapdoor towers suffice for the bounded signed lift. Every sampled preimage
 is checked against the original target in all q towers. The harness uses
 deterministic indexed regression coins. The uniform public matrices are
 sampled directly in NTT order. These choices and the FFT truncations
 require separate refinement proofs.
 
-Measured locally with CUDA 13.1, sm_89 and an RTX 4080 SUPER,
+#### Profiling and regression checks
 
-| Check | Observed result |
+The baseline Nsight Systems trace on the RTX 4080 SUPER attributed
+30.81 s (57.9% of kernel time) to the forward 15-tower butterflies
+and 9.93 s (18.7%) to projection. The 16,415 synchronization calls
+included time waiting for these kernels. They are not an additional
+53 s of work. The optimized single edge still expands all three rows,
+whereas the full evaluation amortizes the high-digit work over 16 parents.
+
+| CUDA 13.1, sm_89, RTX 4080 SUPER | Observed result |
 | --- | --- |
-| CPU/GPU smoke | Identical logs, all 1,024 date pairs, sampler digest `fa76c55b5df9c2db`, PE digest `15f90e2bae39cdc7` |
-| Full switching edge plus LUT, GPU | 55.13 s, digest `fa9ed4766e8dbcf1`, 7,219,445,764 bytes peak live PE tiles |
-| Setup plus dense preimage, GPU | 82.32 s, all 32,768 slots factored, one equation verified, digest `71e0ed779d94375d`, peak process RSS 47,653,396 KiB |
-| Calendar PTX | 29 entries, zero floating-point or forbidden carry-chain instructions, SHA-256 `9538ff92ced030ec182293baa35ae4132bb0e6b71684706af6f9ef9f598a413a` |
+| CPU/GPU smoke | Identical logs, 1,024 date pairs, sampler digest `fa76c55b5df9c2db`, PE digest `15f90e2bae39cdc7` |
+| Original full switching edge plus LUT | 55.13 s, digest `fa9ed4766e8dbcf1`, 7,219,445,764 bytes peak live PE tiles |
+| Batched full switching edge plus LUT | 11.17 s, same digest, 5,744,885,764 bytes peak live PE tiles |
+| Dense Setup and sample | 82.82 s, all 32,768 slots factored, preimage digest `71e0ed779d94375d` |
+| Calendar PTX | 39 entries, zero f32/f64 and forbidden carry-chain instructions, SHA-256 `db61169388910f10289bcc7fc0d1cefafa41d5491ea2dd7f01c870747c6374b3` |
 
-The tile count excludes separate spectral allocations, ring tables,
-CUDA context and driver overhead. An independent GPU replay of the
-22,911,254,528 extension coefficients rejected seed 1590 at the cutoff
-and passed seed 1591, which the full fixture uses. A bounded 180-second
-trial completed Setup (anchor `82cb2e829c3d2f05`, master
-`74363b4a1b20f3d2`) and timed out during EvalPK. No allocation failure
-occurred in the measured runs. A full run requires 512 public and 2,048
-online branch visits plus sampling and contractions. End-to-end runtime,
-peak memory, the remaining rows, authorized decryption and matching full
-CPU/GPU logs have **not** been verified. The clear date BP accepts
-February 29 and rejects February 30. As with the dense path, the
-unauthorized decryption bit has no prescribed value.
+The component timings above were taken during optimization before
+adding optional file backing. The first in-memory end-to-end attempt
+verified 144 rows before a system-wide host OOM kill at 67,139,776 KiB
+process peak RSS. The next run used `CALENDAR_SPILL=1` from Setup and
+stored 36,957,061,120 bytes of lower triangles and 19,797,114,880 bytes
+of key rows in temporary files. All 256 preimage equations passed.
+
+#### Full calendar run on the RTX 4080 SUPER
+
+On 2026-12-21, the driver completed in **56 min 23.15 s** including
+the build and audit. GNU time reported 24,061,428 KiB peak process RSS.
+The peak process GPU memory observed using `nvidia-smi` at 100 ms
+intervals was **10,548 MiB** across 33,592 samples. Shorter peaks may
+have been missed. The allocator recorded 10,534,256,644 bytes of live
+PE tiles at its high water mark, excluding spectral allocations, ring
+tables, pool slack and CUDA overhead.
+
+| Stage | Wall time (s) |
+| --- | ---: |
+| Setup | 1.885509 |
+| KeyGen including EvalPK and key digest | 1,124.518571 |
+| Enc, four producers plus streamed work | 108.843362409 |
+| Dec, four ciphertexts excluding streamed Enc | 2,133.838572591 |
+| Sum of stages | 3,369.086015 |
+
+The synchronized Dec batch took 2,242.677441 s including 108.838868409 s
+inside Enc callbacks. The separate producer and message-block checks
+took 4,494 µs combined. The stage split subtracts callback time from
+the batch and adds it to Enc. Setup, KeyGen, producer and batch timers
+report whole microseconds. Callback timers report nanoseconds. These
+are measured wall times with synchronization overhead. The four Dec
+calls share the public projection and extension replay in one batch.
+
+Setup seed 1584 gave public-anchor digest `82cb2e829c3d2f05` and master
+digest `74363b4a1b20f3d2`. KeyGen seed 1591 gave signed-anchor digest
+`252fef364b125a6e`. Calendar digests apply the 64-bit FNV-1a update to
+each whole element, unlike the dense small fixture's byte digests.
+
+| Enc seed | Date | F | m | Dec | Message block | Phase |
+| ---: | --- | ---: | ---: | ---: | --- | --- |
+| 1600 | Feb 29 | 0 | 0 | 0 | `2a5b463da8a8a421` | `36b4e55941922448` |
+| 1601 | Feb 29 | 0 | 1 | 1 | `d6c8c9963a7d0c1f` | `888a86688a347ad0` |
+| 1602 | Feb 30 | 1 | 0 | 0 | `16eb53a39b250ee9` | `b6377fc691d88141` |
+| 1603 | Mar 16 | 1 | 1 | 0 | `2a066f0fbb05354a` | `2e8dfc770bb22eab` |
+
+The two authorized errors below are the centered constant coefficients
+after subtracting the encoded message, reconstructed from all 15 q
+residues. Both absolute values are strictly below the stated threshold.
+
+```text
+m=0  -43910089319936734550101119056697596881324806026733467260203716431
+m=1   17502036022605281588951167965218391481376323866042261646053940229
+floor(q/4) = 17923329246162474210976063360872300975555024369071362256194158818996164946620715210952413641997974115663872
+```
+
+The two F = 1 outputs are unrestricted. These tests cover the specified
+deterministic tapes. Full host replay and universal correctness remain open.
 
 ## What Lean checks
 

@@ -46,8 +46,27 @@ inline std::array<int,H> helpers() {
     return result;
 }
 
-// Managed tiles are released at the end of each contraction. Track live
-// allocations independently of cudaMemGetInfo (managed pages may migrate).
+// The default stream orders device work, including tile reuse. Transfers
+// at CPU consumption points synchronize all preceding producers.
+template<class Z> inline void upload(Z *dst,const Z *src,size_t n) {
+#ifdef __CUDACC__
+    pe::checked(cudaMemcpy(dst,src,n*sizeof(Z),cudaMemcpyHostToDevice));
+#else
+    std::copy_n(src,n,dst);
+#endif
+}
+template<class Z> inline void download(Z *dst,const Z *src,size_t n) {
+#ifdef __CUDACC__
+    pe::checked(cudaMemcpy(dst,src,n*sizeof(Z),cudaMemcpyDeviceToHost));
+#else
+    std::copy_n(src,n,dst);
+#endif
+}
+template<class Z> inline std::vector<Z> readback(const Z *p,size_t n) {
+    std::vector<Z> v(n);
+    download(v.data(),p,n);
+    return v;
+}
 inline size_t live=0, peak=0;
 template<class Z> struct Tile {
     Z *p=nullptr;
@@ -55,7 +74,7 @@ template<class Z> struct Tile {
     explicit Tile(size_t n):size(n) {
         require(n && n<=((size_t(12)<<30)-live)/sizeof(Z),"tile budget");
 #ifdef __CUDACC__
-        pe::checked(cudaMallocManaged(&p,n*sizeof(Z)));
+        pe::checked(cudaMallocAsync(&p,n*sizeof(Z),0));
 #else
         p=new Z[n];
 #endif
@@ -69,15 +88,14 @@ template<class Z> struct Tile {
         if(!p) return;
         live-=size*sizeof(Z);
 #ifdef __CUDACC__
-        cudaFree(p);
+        cudaFreeAsync(p,0);
 #else
         delete[] p;
 #endif
     }
     void clear() {
 #ifdef __CUDACC__
-        pe::checked(cudaMemset(p,0,size*sizeof(Z)));
-        pe::checked(cudaDeviceSynchronize());
+        pe::checked(cudaMemsetAsync(p,0,size*sizeof(Z)));
 #else
         std::fill_n(p,size,Z{});
 #endif
@@ -92,7 +110,6 @@ template<class Job> inline void apply(size_t n,Job job) {
 #ifdef __CUDACC__
     pe::execute<<<(n+127)/128,128>>>(job,int(n));
     pe::checked(cudaGetLastError());
-    pe::checked(cudaDeviceSynchronize());
 #else
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static) if(n>=32768)
@@ -120,13 +137,24 @@ PRE_HD inline U remainder(U x,U q) {
     return x%q;
 #endif
 }
+// Batched companion slices [column][one compact component]. Map
+// back to the original column-local coin coordinate before sampling.
+struct Slice {
+    int k=-1,tag=0,pkg=0;
+    PRE_HD U base(U seed,size_t i,size_t span,U stride) const {
+        return k<0 ? seed+i*stride :
+            stream(seed,tag,pkg*J+i/span)+stride*(k*span+i%span);
+    }
+};
 struct peSetupUniform {
-    const R *r; V *out; U seed; int towers; int *bad;
+    const R *r; V *out; U seed; int towers; int *bad; Slice slice{};
     PRE_HD void operator()(size_t i) const {
-        U m=r->q[(i/N)%towers], limit=remainder(U(0)-m,m);
+        unsigned l=(i/N)%towers;
+        U m=r->q[l], limit=r->rest[l];
+        U base=slice.base(seed,i,2*P,128);
         for(int k=0;k<128;++k) {
-            U x=mix(seed+i*128+k);
-            if(x>=limit) {out[i]=remainder(x,m);return;}
+            U x=mix(base+k);
+            if(x>=limit) {out[i]=R::reduce(x-pre::mulhi(x,r->reciprocal[l])*m,m);return;}
         }
 #ifdef __CUDA_ARCH__
         atomicExch(bad,1);
@@ -141,9 +169,9 @@ struct Tables {
     V aux[L], invW[L];
 };
 struct peKeyGenDraw {
-    const CDT *cdt; const U *weights; I *out; U seed; I bound; int *bad;
+    const CDT *cdt; const U *weights; I *out; U seed; I bound; int *bad; Slice slice{};
     PRE_HD void operator()(size_t i) const {
-        U offset=seed+384*i;
+        U offset=slice.base(seed,i,N,384);
         for(int k=0;k<128;++k) {
             U base=offset+3*k;
             U triple[]={mix(base),mix(base+1),mix(base+2)};
@@ -188,9 +216,11 @@ struct peMulSlots {
         U sum=0;
         for(int j=0;j<k;++j) {
             U v=x[b*sx+u+j*span];
-            sum=y ? r->macSlot(sum,v,y[b*sy+a+j*span],l) : v;
+            sum=y ? sum+v*y[b*sy+a+j*span] : v;
         }
         U v=reset ? 0 : dst[i],m=r->q[l];
+        // k <= 295, m < 2^24, hence the exact sum fits in 57 bits.
+        if(y) sum=R::reduce(sum-pre::mulhi(sum,r->reciprocal[l])*m,m);
         dst[i]=sign<0 ? R::diff(v,sum,m) : R::reduce(v+sum,m);
     }
 };
@@ -223,12 +253,12 @@ struct peEncPayload {
     }
 };
 struct peEncDelta {
-    const R *r; const Tables *t; V *ct; const V *d,*s;
+    const R *r; const Tables *t; V *ct; const V *d,*s; int k;
     PRE_HD void operator()(size_t i) const {
         int l=i/N%L;
         size_t j=i/P,idx=2*j*P+i%P;
-        U z=r->macSlot(0,d[(j/2)*P+i%P],t->aux[l],l);
-        if(!(j&1)) z=r->macSlot(0,s[i%P],z,l);
+        U z=r->macSlot(0,d[i],t->aux[l],l);
+        if(!(k&1)) z=r->macSlot(0,s[i%P],z,l);
         ct[idx]=R::diff(ct[idx],z,r->q[l]);
     }
 };
@@ -266,7 +296,7 @@ struct peKeyGenCorrection {
 struct peKeyGenLift {
     const R *r; const V *v; I *x;
     PRE_HD void operator()(size_t i) const {
-        size_t a=i/N*P+i%N;
+        size_t a=i/N*2*N+i%N;
         U m=r->q[0],n=r->q[1],u=v[a];
         U k=R::times(R::diff(v[a+N],R::reduce(u,n),n),r->inv[0][1],n);
         U z=u+k*m;
@@ -274,19 +304,48 @@ struct peKeyGenLift {
     }
 };
 
+// One thread accumulates a 4-column rectangle for up to four
+// parents at a fixed tower and frequency. 30 products fit in 53 bits.
+template<int parents> struct peMulBatch {
+    const R *r;
+    V *out;
+    const V *left,*right;
+    PRE_HD void operator()(size_t i) const {
+        size_t a=i%P,j=(i/P%15)*4,b=i/(P*15)*parents;
+        U acc[parents][4]{};
+        for(size_t k=0;k<T;++k) {
+            V v[4];
+            for(int c=0;c<4;++c) v[c]=right[((j+c)*T+k)*P+a];
+            for(int h=0;h<parents;++h) {
+                U w=left[((b+h)*T+k)*P+a];
+                for(int c=0;c<4;++c) acc[h][c]+=w*v[c];
+            }
+        }
+        U m=r->q[a/N],inv=r->reciprocal[a/N];
+        for(int h=0;h<parents;++h) for(int c=0;c<4;++c) {
+            V &dst=out[((b+h)*J+j+c)*P+a];
+            U x=acc[h][c]+dst;
+            dst=R::reduce(x-pre::mulhi(x,inv)*m,m);
+        }
+    }
+};
+using Family=std::vector<V>;
+struct Cipher;
+using Online=std::vector<Cipher>;
 struct Public {
     U seed;
     std::vector<V> anchor; // first Q row in coefficient order
 };
 struct Key {
     U seed;
-    std::vector<I> anchors; // before the per-row automorphism
+    Store<I> anchors; // before the per-row automorphism
+    U hash=14695981039346656037ULL;
 };
 struct Cipher {
     // Enc owns the closure state. Dec can request only encrypted columns.
     std::function<void(V*,int)> helper;
     std::function<void(V*,int)> bottom;
-    std::function<void(V*,int,int)> compact;
+    std::function<void(V*,int,int,const V*)> compact;
     std::function<void(V*,int,int)> anchor;
     std::function<void(V*)> message;
 };
@@ -305,6 +364,16 @@ struct Engine {
     Engine(const U *q,const U *p,const U *w,pre::Pair s,pre::Pair a,pre::Pair g):
         sigma(s),trap(a),gadget(g) {
         r->init(q,p);
+        for(unsigned i=0;i<2*L;++i)
+            require(r->q[i]<(1u<<24) && (!i || r->q[i]<r->q[i-1]),"calendar prime order");
+#ifdef __CUDACC__
+        cudaMemPool_t pool;
+        int device;
+        pe::checked(cudaGetDevice(&device));
+        pe::checked(cudaDeviceGetDefaultMemPool(&pool,device));
+        U retain=U(12)<<30;
+        pe::checked(cudaMemPoolSetAttribute(pool,cudaMemPoolAttrReleaseThreshold,&retain));
+#endif
         std::copy_n(w,70,t->weights);
         require(t->trap.init({},Q{a,false,false},w) && t->key.init({},Q{s,false,false},w)
              && t->chi.init({},Q::raw(3,3504881374004814807ULL),w),"CDT");
@@ -315,17 +384,17 @@ struct Engine {
             t->invW[i]=((W-1)*q[i]+1)/W;
         }
     }
-    void uniform(V *dst,int n,U seed,bool big=false) const {
+    void uniform(V *dst,int n,U seed,bool big=false,Slice slice={}) const {
         Tile<int> bad(1);
         bad.clear();
-        apply(n*P*(big?2:1),peSetupUniform{r,dst,seed,big?30:15,bad.p});
-        require(!*bad.p,"uniform abort");
+        apply(n*P*(big?2:1),peSetupUniform{r,dst,seed,big?30:15,bad.p,slice});
+        require(!readback(bad.p,1)[0],"uniform abort");
     }
-    void draw(I *dst,int n,U seed,const CDT &table,I bound) const {
+    void draw(I *dst,int n,U seed,const CDT &table,I bound,Slice slice={}) const {
         Tile<int> bad(1);
         bad.clear();
-        apply(n*N,peKeyGenDraw{&table,t->weights,dst,seed,bound,bad.p});
-        require(!*bad.p,"CDT abort or cutoff");
+        apply(n*N,peKeyGenDraw{&table,t->weights,dst,seed,bound,bad.p,slice});
+        require(!readback(bad.p,1)[0],"CDT abort or cutoff");
     }
     void encode(V *v,const I *a,int count,bool big=false) const {
         apply(count*P*(big?2:1),peEncSigned{r,v,a,big?30:15});
@@ -360,8 +429,8 @@ struct Engine {
             op(out,a.p,J,1,e,true);
         }
     }
-    void compact(const Public &pk,V *out,int row,int pkg,int j) const {
-        uniform(out,2*T,stream(pk.seed,13+row,pkg*J+j),true);
+    void compact(const Public &pk,V *out,int row,int pkg,int k) const {
+        uniform(out,J,pk.seed,true,Slice{k,13+row,pkg});
     }
     void setup(U seed,Public &pk,std::vector<I> &master) const {
         pk.seed=stream(seed,1);
@@ -374,7 +443,7 @@ struct Engine {
         for(size_t i=0;i<M;++i) {
             Tile<I> a(T*N);
             draw(a.p,T,stream(seed,3,i),t->trap,48);
-            std::copy_n(a.p,T*N,master.data()+i*T*N);
+            download(master.data()+i*T*N,a.p,T*N);
             Block v(T);
             encode(v.p,a.p,T);
             encrypt(right.p,left[i],v.p,T);
@@ -387,7 +456,7 @@ struct Engine {
             ntt(r,u.p,1,false,true);
             apply(P,peSetupEmbed{r,t,u.p,j<int(M)?left[j]:right[j-M],d.p,j});
             ntt(r,u.p,1,true,true);
-            std::copy_n(u.p,2*P,pk.anchor.data()+2*j*P);
+            download(pk.anchor.data()+2*j*P,u.p,2*P);
         }
     }
     // The compact producer sees no BP or key. Its randomness is indexed by
@@ -396,12 +465,14 @@ struct Engine {
         require(unsigned(month)<32 && unsigned(day)<32,"calendar symbols");
         auto s=std::make_shared<Block>(2);
         Tile<I> a(N);
+        std::vector<I> secret(N);
         for(size_t i=0;i<N;++i) {
             U x=0;
             for(int j=0;j<128 && !x;++j) x=mix(stream(seed,20)+128*i+j);
             require(x!=0,"ternary abort");
-            a.p[i]=I(x%3)-1;
+            secret[i]=I(x%3)-1;
         }
+        upload(a.p,secret.data(),N);
         encode(s->p,a.p,1,true);
         Cipher ct;
         ct.helper=[=,&pk](V *v,int e) {
@@ -430,21 +501,20 @@ struct Engine {
                 apply(J*P,peEncPayload{r,v,s->p,0,8*(pkg?day:month),1,0});
             }
         };
-        auto bot=ct.bottom;
-        ct.compact=[=,&pk](V *v,int pkg,int j) {
-            Block b(4*T),u(2);
+        // The supplied bottom row is the coefficient-domain Enc output.
+        ct.compact=[=,&pk](V *v,int pkg,int k,const V *bottom) {
+            Block b(2*J),u(2),d(J);
             op(u.p,s->p,1,1,shift(pkg),true,true);
-            noise(v,2*T,stream(seed,23,pkg*J+j),true);
-            compact(pk,b.p,1,pkg,j);
-            op(v,b.p,2*T,1,0,false,true);
-            compact(pk,b.p,0,pkg,j);
-            encrypt(v,u.p,b.p,2*T,true);
-            Block bottom(J),d(T);
-            bot(bottom.p,pkg);
-            ntt(r,bottom[j],1,true);
-            digits(r,bottom[j],d.p,1);
-            ntt(r,d.p,T,false);
-            apply(2*T*P,peEncDelta{r,t,v,d.p,u.p});
+            Tile<I> error(J*N);
+            draw(error.p,J,seed,t->chi,31,Slice{k,23,pkg});
+            encode(v,error.p,J,true);
+            compact(pk,b.p,1,pkg,k);
+            op(v,b.p,J,1,0,false,true);
+            compact(pk,b.p,0,pkg,k);
+            encrypt(v,u.p,b.p,J,true);
+            digits(r,bottom,d.p,J,k/2,1);
+            ntt(r,d.p,J,false);
+            apply(J*P,peEncDelta{r,t,v,d.p,u.p,k});
         };
         ct.anchor=[=,&pk](V *v,int first,int count) {
             // Fixed coordinate seeds irrespective of the consumer tile size.
@@ -454,7 +524,7 @@ struct Engine {
                 uniform(b[2*i],1,stream(pk.seed,15,first+i),true);
             }
             op(v,b.p,count,1,0,false,true);
-            std::copy_n(pk.anchor.data()+2*first*P,2*count*P,b.p);
+            upload(b.p,pk.anchor.data()+2*first*P,2*count*P);
             ntt(r,b.p,count,false,true);
             encrypt(v,s->p,b.p,count,true);
         };
@@ -466,8 +536,9 @@ struct Engine {
             uniform(b.p,1,stream(pk.seed,17));
             op(v,b.p,1);
             if(message) {
-                b.clear();
-                for(size_t l=0;l<L;++l) b.p[l*N]=(r->q[l]+1)/2;
+                std::vector<V> half(P);
+                for(size_t l=0;l<L;++l) half[l*N]=(r->q[l]+1)/2;
+                upload(b.p,half.data(),P);
                 ntt(r,b.p,1,false);
                 op(v,b.p,1);
             }
@@ -475,67 +546,81 @@ struct Engine {
         return ct;
     }
 
-    // Internal matrices stay in slot order. The optional third row is
-    // online only. EvalCT recomputes the two public rows without the MSK.
-    void product(const Public &pk,const Cipher *ct,const Block &src,Block &dst,int pkg) const {
-        int rows=ct?3:2;
-        Block hi(2*T*T),tmp(T);
-        for(int side=0;side<2;++side) {
-            op(tmp.p,src[side*J+T],T,1,0,true);
-            ntt(r,tmp.p,T,true);
-            digits(r,tmp.p,hi[side*T*T],T);
-        }
-        ntt(r,hi.p,2*T*T,false);
-        Block a(J),b(J);
-        top(pk,a.p,pkg);
-        ntt(r,a.p,J,true);
-        if(ct) { ct->bottom(b.p,pkg); ntt(r,b.p,J,true); }
-        Block v(4*T),expanded(2*5*T);
-        for(int j=0;j<int(J);++j) {
-            digits(r,a[j],tmp.p,1);
-            ntt(r,tmp.p,T,false);
-            for(int row=0;row<rows;++row)
-                dot(dst[row*J+j],src[row*J],tmp.p,T,1,0,true);
-            if(ct) {
-                digits(r,b[j],tmp.p,1);
-                ntt(r,tmp.p,T,false);
-                dot(dst[2*J+j],src[2*J+T],tmp.p,T);
+    // Host order [row][parent][column][tower][slot]. Expand one
+    // component of all 60 columns, reuse it for every low-digit parent,
+    // then release it. Only the first two rows contribute to high digits.
+    Family branch(const Public &pk,const Online &cts,const Family &prev,int pkg,int count) const {
+        int e=shift(pkg),rows=2+int(cts.size());
+        size_t stride=count*J*P;
+        require((count==1 || count==16) && prev.size()==rows*stride,"branch shape");
+        Family result(prev.size());
+        {
+            Block coeff(count*J),topRow(J),bottom(J),left(count*T),expanded(J*T);
+            Block dst(count*J),compactRow(2*J);
+            for(int side=0;side<2;++side) for(int b=0;b<count;++b) {
+                upload(topRow.p,prev.data()+side*stride+(b*J+T)*P,T*P);
+                op(coeff[(side*count+b)*T],topRow.p,T,1,e,true);
             }
-            for(int row=0;row<rows;++row) {
-                if(row==2) ct->compact(v.p,pkg,j);
-                else compact(pk,v.p,row,pkg,j);
-                ntt(r,v.p,2*T,true,true);
-                for(int d=0;d<int(T);d+=5) {
-                    project(r,v[4*d],expanded.p,10,0,T);
-                    ntt(r,expanded.p,10*T,false);
-                    for(int k=0;k<10;++k)
-                        dot(dst[row*J+j],expanded[k*T],hi[((k&1)*T+d+k/2)*T],T);
+            ntt(r,coeff.p,count*J,true);
+            auto mac=[&] {
+                if(count==1) apply(15*P,peMulBatch<1>{r,dst.p,left.p,expanded.p});
+                else apply(4*15*P,peMulBatch<4>{r,dst.p,left.p,expanded.p});
+            };
+            auto low=[&](const V *mat,const V *src) {
+                digits(r,mat,expanded.p,J);
+                ntt(r,expanded.p,J*T,false);
+                for(int b=0;b<count;++b) {
+                    upload(compactRow.p,src+b*J*P,T*P);
+                    op(left[b*T],compactRow.p,T,1,e,true);
                 }
+                mac();
+            };
+            top(pk,topRow.p,pkg);
+            ntt(r,topRow.p,J,true);
+            for(int row=0;row<rows;++row) {
+                dst.clear();
+                low(topRow.p,prev.data()+row*stride);
+                if(row>=2) {
+                    cts[row-2].bottom(bottom.p,pkg);
+                    ntt(r,bottom.p,J,true);
+                    low(bottom.p,prev.data()+row*stride+T*P);
+                }
+                for(int k=0;k<int(J);++k) {
+                    if(row>=2) cts[row-2].compact(compactRow.p,pkg,k,bottom.p);
+                    else compact(pk,compactRow.p,row,pkg,k);
+                    ntt(r,compactRow.p,J,true,true);
+                    project(r,compactRow.p,expanded.p,J,0,T);
+                    ntt(r,expanded.p,J*T,false);
+                    // source side k%2, column k/2. The decomposition
+                    // acts on that column independently for each parent.
+                    for(int b=0;b<count;++b)
+                        digits(r,coeff[((k%2)*count+b)*T+k/2],left[b*T],1);
+                    ntt(r,left.p,count*T,false);
+                    mac();
+                }
+                download(result.data()+row*stride,dst.p,stride);
             }
         }
-    }
-    Block branch(const Public &pk,const Cipher *ct,const Block &prev,int pkg) const {
-        int e=shift(pkg),rows=ct?3:2;
-        Block y(rows*J);
-        if(!e) { product(pk,ct,prev,y,pkg); return y; }
-        Block x(rows*J);
-        op(x.p,prev.p,rows*J,1,e,true);
-        product(pk,ct,x,y,pkg);
-        Block h(rows*J),d(J);
+        if(!e) return result;
+        Block h(rows*J),y(rows*J),d(J);
         helper(pk,h.p,0,e);
         helper(pk,h[J],1,e);
-        if(ct) ct->helper(h[2*J],e);
-        ntt(r,y.p,2*J,true);
-        for(int j=0;j<int(J);++j) {
-            digits(r,y[j],d.p,1);
-            digits(r,y[J+j],d[T],1);
-            ntt(r,d.p,J,false);
-            for(int row=0;row<rows;++row) {
-                if(row==2) op(x[2*J+j],y[2*J+j],1,1,0,true);
-                dot(x[row*J+j],h[row*J],d.p,J,1,0,row!=2);
+        for(int row=2;row<rows;++row) cts[row-2].helper(h[row*J],e);
+        for(int b=0;b<count;++b) {
+            for(int row=0;row<rows;++row)
+                upload(y[row*J],result.data()+row*stride+b*J*P,J*P);
+            ntt(r,y.p,2*J,true);
+            for(int j=0;j<int(J);++j) {
+                digits(r,y[j],d.p,1);
+                digits(r,y[J+j],d[T],1);
+                ntt(r,d.p,J,false);
+                for(int row=0;row<rows;++row)
+                    dot(y[row*J+j],h[row*J],d.p,J,1,0,row<2);
             }
+            for(int row=0;row<rows;++row)
+                download(result.data()+row*stride+b*J*P,y[row*J],J*P);
         }
-        return x;
+        return result;
     }
     void lut(const Block &x,Block &out,int rows,int step,int e) const {
         Block v(1),g(1),d(2);
@@ -550,163 +635,220 @@ struct Engine {
             for(int k=0;k<rows*2;++k) dot(out[k*T+j],x[k*T+first],d.p,2);
         }
     }
-    Block evaluate(const Public &pk,const Cipher *ct=nullptr) const {
-        int rows=ct?3:2;
+    Block evaluate(const Public &pk,const Online &cts={}) const {
+        int rows=2+int(cts.size());
         Block state(rows*J);
         helper(pk,state.p,0,0);
         helper(pk,state[J],1,0);
-        if(ct) ct->helper(state[2*J],0);
+        for(int row=2;row<rows;++row) cts[row-2].helper(state[row*J],0);
         for(int step=0;step<2;++step) {
-            Block root=branch(pk,ct,state,step);
+            auto root=branch(pk,cts,readback(state.p,state.size),step,1);
             state.clear();
-            // Depth-first traversal retains the root and just one low
-            // digit. No W-sized collection of routed matrices is resident.
+            Family parents(16*state.size);
             for(int lo=0;lo<16;++lo) {
-                auto visit=[&](const Block &parent) {
-                    lut(parent,state,rows,step,lo);
-                    for(int hi=1;hi<16;++hi) {
-                        Block leaf=branch(pk,ct,parent,16+hi);
-                        lut(leaf,state,rows,step,lo+16*hi);
-                    }
-                };
-                if(lo) visit(branch(pk,ct,root,1+lo));
-                else visit(root);
-                std::printf("Eval%s step=%d low=%d complete\n",ct?"CT":"PK",step,lo);
+                auto child=lo ? branch(pk,cts,root,1+lo,1) : root;
+                for(int row=0;row<rows;++row)
+                    std::copy_n(child.data()+row*J*P,J*P,parents.data()+(row*16+lo)*J*P);
+                std::printf("Eval rows=%d step=%d low=%d complete\n",rows,step,lo);
+            }
+            Block leaf(rows*J);
+            for(int hi=0;hi<16;++hi) {
+                Family children;
+                if(hi) children=branch(pk,cts,parents,16+hi,16);
+                const auto &src=hi ? children : parents;
+                for(int lo=0;lo<16;++lo) {
+                    for(int row=0;row<rows;++row)
+                        upload(leaf[row*J],src.data()+(row*16+lo)*J*P,J*P);
+                    lut(leaf,state,rows,step,lo+16*hi);
+                }
+                std::printf("Eval rows=%d step=%d high=%d complete\n",rows,step,hi);
             }
         }
         return state;
     }
-    // Contract extension coordinates in the same order on both paths.
-    // The helper gadget at row i-e contributes positively to target i.
-    void extension(const Public &pk,const Cipher *ct,const Block &out,const Block &dc,
-                   U seed,int i,V *sum) const {
-        Block h(J),key(J),b(J);
+    // Stream each helper once, reuse each sampled extension across
+    // all online phases. Offline correction at row i+e uses row i's key.
+    void extension(const Public &pk,const Online &cts,const Block &out,const Block &dc,
+                   U seed,Block &sum) const {
+        int count=std::max(1,int(cts.size()));
+        Block h(count*J),key(J),b(J);
         for(int e:indices) {
-            noise(key.p,J,stream(seed,30,i*W+e),false,true);
-            if(ct) {
-                ct->helper(h.p,e);
+            if(cts.empty()) helper(pk,h.p,0,e);
+            else {
                 helper(pk,b.p,1,e);
-                op(h.p,b.p,J,-1);
-                dot(sum,h.p,key.p,J,-1,i);
-                b.clear();
-                apply(P,peKeyGenCorrection{r,b.p,key[T]});
-                op(sum,b.p,1,-1);
-            } else {
-                helper(pk,h.p,0,e);
-                dot(sum,h.p,key.p,J,-1,i);
-                noise(key.p,J,stream(seed,30,((i+W-e)%W)*W+e),false,true);
-                apply(P,peKeyGenCorrection{r,sum,key.p});
+                for(int j=0;j<count;++j) {
+                    cts[j].helper(h[j*J],e);
+                    op(h[j*J],b.p,J,-1);
+                }
+            }
+            for(int i=0;i<W;++i) {
+                noise(key.p,J,stream(seed,30,i*W+e),false,true);
+                if(cts.empty()) {
+                    dot(sum[i],h.p,key.p,J,-1,i);
+                    apply(P,peKeyGenCorrection{r,sum[(i+e)%W],key.p});
+                } else {
+                    Block correction(1);
+                    correction.clear();
+                    apply(P,peKeyGenCorrection{r,correction.p,key[T]});
+                    for(int j=0;j<count;++j) {
+                        dot(sum[j],h[j*J],key.p,J,-1,i);
+                        op(sum[j],correction.p,1,-1);
+                    }
+                }
             }
         }
-        noise(key.p,T,stream(seed,31,i),false,true);
-        dot(sum,dc.p,key.p,T,-1,i);
-        if(!ct) {
-            noise(key.p,1,stream(seed,32,i),false,true);
-            op(sum,key.p,1,-1);
+        for(int i=0;i<W;++i) {
+            noise(key.p,T,stream(seed,31,i),false,true);
+            if(cts.empty()) {
+                dot(sum[i],dc.p,key.p,T,-1,i);
+                noise(key.p,1,stream(seed,32,i),false,true);
+                op(sum[i],key.p,1,-1);
+            } else for(int j=0;j<count;++j)
+                dot(sum[j],dc[j*T],key.p,T,-1,i);
         }
-        if(!i) {
-            noise(key.p,J,stream(seed,33),false,true);
-            if(ct) {
-                dot(sum,out[2*J],key.p,J,-1);
-                dot(sum,out[J],key.p,J);
-            } else dot(sum,out.p,key.p,J,-1);
+        noise(key.p,J,stream(seed,33),false,true);
+        if(cts.empty()) dot(sum.p,out.p,key.p,J,-1);
+        else for(int j=0;j<count;++j) {
+            dot(sum[j],out[(2+j)*J],key.p,J,-1);
+            dot(sum[j],out[J],key.p,J);
         }
     }
-    void preimage(const std::vector<I> &ms,Spectral &spectral,const Block &a,
+    // Only the first two primes enter the bounded signed lift. Cache
+    // their trapdoor spectra for all 256 right-hand sides.
+    Tile<V> liftBasis(const std::vector<I> &ms) const {
+        Tile<V> basis(M*T*2*N);
+        Tile<I> row(T*N);
+        for(size_t j=0;j<M;++j) {
+            upload(row.p,ms.data()+j*T*N,T*N);
+            apply(T*2*N,peEncSigned{r,basis.p+j*T*2*N,row.p,2});
+        }
+        packed::transform<2>(r,basis.p,M*T,false);
+        return basis;
+    }
+    void preimage(const Tile<V> &basis,Spectral &spectral,const Block &a,
                   const V *target,U seed,I *anchor) const {
         std::array<U,L> primes;
         std::copy_n(r->q,L,primes.data());
         std::vector<U> v(P);
         Tile<I> x(A*N),z(T*N);
-        spectral.perturb(stream(seed,34),x.p);
+        std::vector<I> lift(T*N);
+        upload(x.p,anchor,A*N);
         Block residual(1),p(A);
         op(residual.p,target,1,1,0,true);
         encode(p.p,x.p,A);
         dot(residual.p,a.p,p.p,A,-1);
         ntt(r,residual.p,1,true);
-        std::copy_n(residual.p,P,v.data());
-        spectral.gadget(stream(seed,35),primes.data(),v.data(),z.p);
+        auto coeff=readback(residual.p,P);
+        std::copy_n(coeff.data(),P,v.data());
+        spectral.gadget(stream(seed,35),primes.data(),v.data(),lift.data());
         for(size_t k=0;k<T*N;++k) {
-            require(z.p[k]>=-1000000 && z.p[k]<=1000000,"gadget lift bound");
-            x.p[M*N+k]+=z.p[k];
+            require(lift[k]>=-1000000 && lift[k]<=1000000,"gadget lift bound");
+            anchor[M*N+k]+=lift[k];
         }
         require(2ULL*48*1000000*T*N<primes[0]*primes[1],"CRT lift capacity");
-        Block g(T),row(T),acc(1);
-        encode(g.p,z.p,T);
-        Tile<I> signedRow(T*N);
-        for(size_t j=0;j<M;++j) {
-            std::copy_n(ms.data()+j*T*N,T*N,signedRow.p);
-            encode(row.p,signedRow.p,T);
-            dot(acc.p,row.p,g.p,T,1,0,true);
-            ntt(r,acc.p,1,true);
-            apply(N,peKeyGenLift{r,acc.p,x.p+j*N});
-        }
+        Tile<V> g(T*2*N),acc(M*2*N);
+        upload(z.p,lift.data(),T*N);
+        upload(x.p+M*N,anchor+M*N,T*N);
+        apply(T*2*N,peEncSigned{r,g.p,z.p,2});
+        packed::transform<2>(r,g.p,T,false);
+        apply(M*2*N,peMulSlots{r,acc.p,basis.p,g.p,T*2*N,0,T,2,1,0,true});
+        packed::transform<2>(r,acc.p,M,true);
+        apply(M*N,peKeyGenLift{r,acc.p,x.p});
+        download(anchor,x.p,A*N);
         for(size_t k=0;k<A*N;++k)
-            require(x.p[k]>=-cutoff && x.p[k]<=cutoff,"anchor cutoff");
+            require(anchor[k]>=-cutoff && anchor[k]<=cutoff,"anchor cutoff");
         encode(p.p,x.p,A);
         dot(residual.p,a.p,p.p,A,1,0,true);
         op(residual.p,target,1,-1);
-        require(std::all_of(residual.p,residual.p+P,[](V v){return !v;}),"preimage equation");
-        std::copy_n(x.p,A*N,anchor);
+        download(coeff.data(),residual.p,P);
+        require(std::all_of(coeff.begin(),coeff.end(),[](V v){return !v;}),"preimage equation");
     }
     Key keyGen(const Public &pk,const std::vector<I> &ms,U seed) const {
         auto out=evaluate(pk);
-        Block a(A),dc(T),v(2),sum(1),target(1);
+        Block a(A),dc(T),v(2),sum(W),target(1);
         for(size_t j=0;j<A;++j) {
-            std::copy_n(pk.anchor.data()+2*j*P,2*P,v.p);
+            upload(v.p,pk.anchor.data()+2*j*P,2*P);
             project(r,v.p,a[j],1);
             if(!j) project(r,v.p,dc.p,1,0,T);
         }
         ntt(r,a.p,A,false);
         ntt(r,dc.p,T,false);
+        sum.clear();
+        uniform(sum.p,1,stream(pk.seed,16));
+        extension(pk,{},out,dc,seed,sum);
+        std::puts("KeyGen extension complete");
+#ifdef __CUDACC__
+        cudaMemPool_t pool;
+        int device;
+        pe::checked(cudaGetDevice(&device));
+        pe::checked(cudaDeviceGetDefaultMemPool(&pool,device));
+        packed::finish();
+        pe::checked(cudaMemPoolTrimTo(pool,0));
+#endif
+        auto basis=liftBasis(ms);
         Spectral spectral(ms.data(),t->weights,sigma,trap,gadget);
-        Key key{seed,std::vector<I>(W*A*N)};
-        for(int i=0;i<W;++i) {
-            if(i) sum.clear();
-            else uniform(sum.p,1,stream(pk.seed,16));
-            extension(pk,nullptr,out,dc,seed,i,sum.p);
-            op(target.p,sum.p,1,1,W-i,true);
-            preimage(ms,spectral,a,target.p,stream(seed,36,i),key.anchors.data()+i*A*N);
-            std::printf("KeyGen row=%d equation verified\n",i);
+        Key key{seed,{}};
+        key.anchors.init(W*A*N);
+        constexpr int batch=8;
+        std::vector<I> anchors(batch*A*N);
+        for(int start=0;start<W;start+=batch) {
+            U seeds[batch];
+            for(int j=0;j<batch;++j) seeds[j]=stream(stream(seed,36,start+j),34);
+            spectral.perturbBatch(seeds,batch,anchors.data());
+            for(int i=start;i<start+batch;++i) {
+                op(target.p,sum[i],1,1,W-i,true);
+                preimage(basis,spectral,a,target.p,stream(seed,36,i),anchors.data()+(i-start)*A*N);
+                std::printf("KeyGen row=%d equation verified\n",i);
+            }
+            key.anchors.append(anchors.data(),anchors.size());
+            for(I a:anchors) key.hash=(key.hash^U(a))*1099511628211ULL;
         }
         return key;
     }
-    bool dec(const Public &pk,const Key &key,const Cipher &ct) const {
-        auto out=evaluate(pk,&ct);
-        Block a(A),dc(T),v(2),u(2),d(T),phase(1),b(1);
-        ct.message(phase.p);
-        uniform(b.p,1,stream(pk.seed,17));
-        op(phase.p,b.p,1,-1);
-        for(size_t j=0;j<A;++j) {
-            ct.anchor(v.p,j,1);
-            uniform(u.p,1,stream(pk.seed,15,j),true);
-            ntt(r,v.p,1,true,true);
-            ntt(r,u.p,1,true,true);
-            project(r,v.p,a[j],1);
-            project(r,u.p,d.p,1);
-            op(a[j],d.p,1,-1);
-            if(!j) {
-                project(r,v.p,dc.p,1,0,T);
-                project(r,u.p,d.p,1,0,T);
-                op(dc.p,d.p,T,-1);
+    std::vector<std::vector<V>> dec(const Public &pk,Key &key,const Online &cts) const {
+        auto out=evaluate(pk,cts);
+        int count=int(cts.size());
+        Block a(count*A),dc(count*T),v(2),u(2),d(T),phase(count),b(1);
+        for(int z=0;z<count;++z) {
+            auto &ct=cts[z];
+            ct.message(phase[z]);
+            uniform(b.p,1,stream(pk.seed,17));
+            op(phase[z],b.p,1,-1);
+            for(size_t j=0;j<A;++j) {
+                ct.anchor(v.p,j,1);
+                uniform(u.p,1,stream(pk.seed,15,j),true);
+                ntt(r,v.p,1,true,true);
+                ntt(r,u.p,1,true,true);
+                project(r,v.p,a[z*A+j],1);
+                project(r,u.p,d.p,1);
+                op(a[z*A+j],d.p,1,-1);
+                if(!j) {
+                    project(r,v.p,dc[z*T],1,0,T);
+                    project(r,u.p,d.p,1,0,T);
+                    op(dc[z*T],d.p,T,-1);
+                }
             }
         }
-        ntt(r,a.p,A,false);
-        ntt(r,dc.p,T,false);
+        ntt(r,a.p,count*A,false);
+        ntt(r,dc.p,count*T,false);
         Block k(A);
         Tile<I> x(A*N);
+        std::vector<I> row(A*N);
+        key.anchors.rewind();
         for(int i=0;i<W;++i) {
-            std::copy_n(key.anchors.data()+i*A*N,A*N,x.p);
+            key.anchors.read(row.data(),A*N);
+            upload(x.p,row.data(),A*N);
             encode(k.p,x.p,A);
-            dot(b.p,a.p,k.p,A,1,0,true);
-            op(phase.p,b.p,1,-1,i);
-            extension(pk,&ct,out,dc,key.seed,i,phase.p);
+            for(int z=0;z<count;++z) {
+                dot(b.p,a[z*A],k.p,A,1,0,true);
+                op(phase[z],b.p,1,-1,i);
+            }
         }
-        ntt(r,phase.p,1,true);
-        auto coeff=std::make_unique<R::Poly>();
-        for(size_t l=0;l<L;++l) coeff->a[l][0]=phase.p[l*N];
-        std::printf("phase=%016llx ",(unsigned long long)digest(phase.p,P));
-        return r->decode(*coeff);
+        extension(pk,cts,out,dc,key.seed,phase);
+        ntt(r,phase.p,count,true);
+        std::vector<std::vector<V>> result;
+        for(int z=0;z<count;++z) result.push_back(readback(phase[z],P));
+        return result;
     }
 };
 } // namespace explut::calendar

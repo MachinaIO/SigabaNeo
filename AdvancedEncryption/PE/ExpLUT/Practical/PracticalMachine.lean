@@ -228,7 +228,7 @@ theorem compile_deterministic (inputBound outputBound : ℕ)
   | inl p => cases p; simp [transition]
   | inr y => rfl
 
-private theorem run_replay (A : Machine) (x : List Bool) :
+theorem run_replay (A : Machine) (x : List Bool) :
     A.run x = (BitString.uniformList A.time).bind
       (fun tape => (ProbComp.eval (replay A x tape)).map Prod.snd) := by
   rw [Machine.run, MultiTapePTM.run, MultiTapePTM.runFrom, ProbComp.eval_map,
@@ -262,6 +262,7 @@ theorem compile_run (inputBound coinCount outputBound : ℕ)
 
 #print axioms compile_fixed
 #print axioms compile_deterministic
+#print axioms run_replay
 #print axioms compile_run
 
 end

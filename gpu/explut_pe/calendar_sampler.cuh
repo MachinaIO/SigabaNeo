@@ -2,9 +2,50 @@
 
 #include "explut_pe_core.cuh"
 #include <cstdio>
+#include <cstdlib>
+#include <type_traits>
 #include <vector>
 
 namespace explut::calendar {
+// Optional file backing lets the OS reclaim cold pages while other jobs
+// are active. Anonymous temporary files close on exit, including SIGKILL.
+// Only sequential whole tiles cross this interface.
+template<class Z> class Store {
+    static_assert(std::is_trivially_copyable_v<Z>);
+    std::unique_ptr<FILE,int(*)(FILE*)> file{nullptr,&std::fclose};
+    std::unique_ptr<Z[]> memory;
+    size_t size=0,used=0,pos=0;
+public:
+    void init(size_t n) {
+        size=n;
+        if(std::getenv("CALENDAR_SPILL")) {
+            file.reset(std::tmpfile());
+            if(!file) throw std::runtime_error("calendar temporary file");
+        } else memory.reset(new Z[n]);
+    }
+    void append(const Z *src,size_t n) {
+        if(n>size-used) throw std::length_error("calendar store overflow");
+        if(file) {
+            if(std::fwrite(src,sizeof(Z),n,file.get())!=n)
+                throw std::runtime_error("calendar scratch write");
+        } else std::copy_n(src,n,memory.get()+used);
+        used+=n;
+    }
+    void rewind() {
+        if(used!=size || (file && std::fseek(file.get(),0,SEEK_SET)))
+            throw std::runtime_error("calendar scratch rewind");
+        pos=0;
+    }
+    void read(Z *dst,size_t n) {
+        if(n>used-pos) throw std::length_error("calendar store underflow");
+        if(file) {
+            if(std::fread(dst,sizeof(Z),n,file.get())!=n)
+                throw std::runtime_error("calendar scratch read");
+        } else std::copy_n(memory.get()+pos,n,dst);
+        pos+=n;
+    }
+};
+
 namespace spectral {
 using namespace pre;
 constexpr U N=32768, M=265, L=15, K=2*L, W=M+K, B=4096;
@@ -320,13 +361,35 @@ struct Scatter {
     }
 };
 
+// Reuse a single page-locked host tile for the spectral stream.
+template<class Z> struct Staging {
+    Z *data;
+    explicit Staging(size_t n) {
+#ifdef __CUDACC__
+        pe::checked(cudaMallocHost(&data,n*sizeof(Z)));
+#else
+        data=new Z[n];
+#endif
+    }
+    Staging(const Staging &)=delete;
+    Staging &operator=(const Staging &)=delete;
+    ~Staging() {
+#ifdef __CUDACC__
+        cudaFreeHost(data);
+#else
+        delete[] data;
+#endif
+    }
+};
+
 struct Engine {
     Scale scale;
     Q r,g;
     Stage<C> roots{2*N};
     Stage<U> weights{70};
     Stage<CDT> grid{1};
-    std::unique_ptr<Packed[]> trap,lower;
+    std::unique_ptr<Packed[]> trap;
+    Store<Packed> lower;
 
     Engine(const U *w,Pair s,Pair round,Pair gadget)
         : r{round,false,false},g{gadget,false,false} {
@@ -358,33 +421,47 @@ struct Engine {
                     std::copy_n(tmp.get()+i*rows,rows,trap.get()+i*M*K+j);
             }
         }
-        lower.reset(new Packed[N*triangle]);
+        lower.init(N*triangle);
+        Staging<Packed> host(tile*triangle);
         Stage<Packed> t(tile*M*K),out(tile*triangle);
         Stage<C> a(tile*M*M);
         for (U i=0;i<N;i+=tile) {
             t.upload(trap.get()+i*M*K,tile*M*K);
             factor(tile,scale,t.data,a.data,out.data);
-            out.download(lower.get()+i*triangle,tile*triangle);
+            out.download(host.data,tile*triangle);
+            lower.append(host.data,tile*triangle);
         }
     }
-    void perturb(U seed,I *p) {
-        Stage<C> noise(W*N);
-        launch(W*N,White{seed,grid.data,weights.data,noise.data});
-        fft(W,noise.data,roots.data,false);
+    // Upload each dense triangle once per batch. No spectral sum
+    // crosses a sample boundary or changes its scalar summation order.
+    void perturbBatch(const U *seeds,U count,I *p) {
+        Stage<C> noise(count*W*N);
+        for(U j=0;j<count;++j)
+            launch(W*N,White{seeds[j],grid.data,weights.data,noise.data+j*W*N});
+        fft(count*W,noise.data,roots.data,false);
         {
             Stage<Packed> t(tile*M*K),a(tile*triangle);
+            Staging<Packed> pinned(tile*triangle);
             Stage<C> result(tile*W);
+            lower.rewind();
             for (U i=0;i<N;i+=tile) {
-                t.upload(trap.get()+i*M*K,tile*M*K);
-                a.upload(lower.get()+i*triangle,tile*triangle);
-                launch(tile*W,Apply{scale,t.data,a.data,noise.data+i,result.data,N});
-                launch(tile*W,Scatter{result.data,noise.data+i});
+                std::copy_n(trap.get()+i*M*K,tile*M*K,pinned.data);
+                t.upload(pinned.data,tile*M*K);
+                lower.read(pinned.data,tile*triangle);
+                a.upload(pinned.data,tile*triangle);
+                for(U j=0;j<count;++j) {
+                    C *row=noise.data+j*W*N+i;
+                    launch(tile*W,Apply{scale,t.data,a.data,row,result.data,N});
+                    launch(tile*W,Scatter{result.data,row});
+                }
             }
         }
-        fft(W,noise.data,roots.data,true);
+        fft(count*W,noise.data,roots.data,true);
         Stage<I> rounded(W*N);
-        launch(W*N,Round{seed,r,weights.data,noise.data,rounded.data});
-        rounded.download(p,W*N);
+        for(U j=0;j<count;++j) {
+            launch(W*N,Round{seeds[j],r,weights.data,noise.data+j*W*N,rounded.data});
+            rounded.download(p+j*W*N,W*N);
+        }
     }
     void gadget(U seed,const U *primes,const U *v,I *z) {
         Stage<U> q(L),target(L*N);
@@ -461,7 +538,7 @@ inline void smoke(const U *w,Pair s,Pair r,Pair g) {
 struct Spectral : private spectral::Engine {
     Spectral(const pre::I *trap,const pre::U *weights,pre::Pair s,pre::Pair r,pre::Pair g)
         : Engine(weights,s,r,g) { init(trap); }
-    using Engine::perturb;
+    using Engine::perturbBatch;
     using Engine::gadget;
     static void smoke(const pre::U *weights,pre::Pair s,pre::Pair r,pre::Pair g) {
         spectral::smoke(weights,s,r,g);

@@ -6,7 +6,8 @@ repo=${LACHESIS_REPO:-/home/sora/.gemini/antigravity-cli/brain/a524258b-5d96-492
 mkdir -p upstream
 git -C "$repo" archive "$rev" Lachesis | tar -x -C upstream
 export MATHLIB_CACHE_DIR="$PWD/.lake/mathcache"
-lake exe cache get Mathlib.Analysis.SpecialFunctions.Pow.Real \
+lake exe cache get Mathlib.Data.Nat.ChineseRemainder Mathlib.Data.ZMod.ValMinAbs \
+    Mathlib.Analysis.SpecialFunctions.Pow.Real \
     Mathlib.Analysis.SpecialFunctions.Log.Base Mathlib.Tactic.Ring \
     Mathlib.Tactic.Linarith Mathlib.Tactic.DeriveFintype Mathlib.Data.Fintype.Sum Mathlib.Data.Nat.Sqrt
 lake build Front.Prog Model.Step

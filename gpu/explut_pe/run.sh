@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 case "${1:-}" in
-    fixed|fixed-cuda) exec driver/run.sh "$@" ;;
+    fixed|fixed-cuda|pe-cuda) exec driver/run.sh "$@" ;;
 esac
 revision=1ddf8d93ce471bb9fec31de179604b6c613d8115
 repo=$(realpath "${MXX_ROOT:?Set MXX_ROOT to the mxx checkout}")

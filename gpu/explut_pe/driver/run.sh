@@ -2,6 +2,23 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 case "${1:-}" in
+  pe-cuda)
+    arch=${ARCH:-sm_80}
+    if [[ ! $arch =~ ^sm_[0-9]+[a-z]?$ || $# -gt 3 ]]; then
+      echo "Expected ARCH=sm_XX and pe-cuda small|calendar [check|run]" >&2
+      exit 2
+    fi
+    cd ..
+    case "${2:-}:${3-check}" in
+      small:check) exec make ARCH="$arch" pe-ptx pe-compare ;;
+      small:run) exec make ARCH="$arch" pe-ptx pe-gpu-test ;;
+      calendar:check) exec make ARCH="$arch" pe-calendar-ptx pe-calendar-compare ;;
+      calendar:run)
+        make ARCH="$arch" pe-calendar-ptx pe-calendar-cuda
+        export CALENDAR_TIMING=1
+        exec "build/calendar-$arch" --calendar-run ;;
+      *) echo "Usage: $0 pe-cuda small|calendar [check|run]" >&2; exit 2 ;;
+    esac ;;
   fixed|fixed-cuda)
     mkdir -p build
     rustc --edition 2024 -D warnings fixed.rs -o build/fixed-driver

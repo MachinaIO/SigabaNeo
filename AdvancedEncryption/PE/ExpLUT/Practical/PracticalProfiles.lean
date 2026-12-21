@@ -19,12 +19,12 @@ private def std (p : Params) : ℚ := (p.betaG + 1 : ℚ) * trapdoorStdDev
 private def lattice (p : Params) := Real.sqrt (2 * Real.pi) * (std p : ℝ)
 
 private theorem lattice_bounds (hb : 15 ≤ p.betaG) :
-    (p.betaG : ℝ) + 1 ≤ lattice p ∧ lattice p ≤ 16 * p.betaG := by
+    8 * ((p.betaG : ℝ) + 1) ≤ lattice p ∧ lattice p ≤ 16 * p.betaG := by
   have hlo : 2 ≤ Real.sqrt (2 * Real.pi) :=
     Real.le_sqrt_of_sq_le (by linarith [Real.pi_gt_three])
   have hhi : Real.sqrt (2 * Real.pi) ≤ 3 :=
     Real.sqrt_le_iff.mpr ⟨by norm_num, by linarith [Real.pi_lt_four]⟩
-  have ht : 1 ≤ (trapdoorStdDev : ℝ) ∧ (trapdoorStdDev : ℝ) ≤ 5 := by
+  have ht : 4 ≤ (trapdoorStdDev : ℝ) ∧ (trapdoorStdDev : ℝ) ≤ 5 := by
     norm_num [trapdoorStdDev]
   have hb' : (15 : ℝ) ≤ p.betaG := by exact_mod_cast hb
   unfold lattice std
@@ -33,14 +33,15 @@ private theorem lattice_bounds (hb : 15 ≤ p.betaG) :
   have hl := mul_le_mul hlo ht.1 (by norm_num) (by positivity)
   have hu := mul_le_mul hhi ht.2 (by linarith [ht.1]) (by norm_num)
   constructor
-  · exact le_mul_of_one_le_right (by positivity) (by linarith)
+  · rw [mul_comm 8]
+    exact mul_le_mul_of_nonneg_left (by linarith) (by positivity)
   · exact (mul_le_mul_of_nonneg_left hu (by positivity : 0 ≤ (p.betaG:ℝ) + 1)).trans
       (by linarith)
 
 private theorem ratio (hb : 15 ≤ p.betaG) (n : ℕ) (d : ℝ) (hd : 0 < d)
     (hl : d^2 ≤ ((p.betaG : ℝ)+1)^2 * n)
     (hu : (p.betaG : ℝ)^2 * n ≤ 16*d^2) :
-    1 ≤ lattice p * Real.sqrt n / d ∧ lattice p * Real.sqrt n / d ≤ 64 := by
+    8 ≤ lattice p * Real.sqrt n / d ∧ lattice p * Real.sqrt n / d ≤ 64 := by
   obtain ⟨a,b⟩ := lattice_bounds hb
   have low : d ≤ ((p.betaG:ℝ)+1) * Real.sqrt n := by
     apply le_of_sq_le_sq _ (by positivity)
@@ -51,8 +52,9 @@ private theorem ratio (hb : 15 ≤ p.betaG) (n : ℕ) (d : ℝ) (hd : 0 < d)
     rw [mul_pow, Real.sq_sqrt (by positivity), mul_pow]
     norm_num
     exact hu
-  rw [le_div_iff₀ hd, div_le_iff₀ hd, one_mul]
-  exact ⟨low.trans (mul_le_mul_of_nonneg_right a (by positivity)),
+  rw [le_div_iff₀ hd, div_le_iff₀ hd]
+  exact ⟨(mul_le_mul_of_nonneg_left low (by norm_num : (0:ℝ) ≤ 8)).trans
+      (by rw [← mul_assoc]; exact mul_le_mul_of_nonneg_right a (by positivity)),
     (mul_le_mul_of_nonneg_right b (Real.sqrt_nonneg _)).trans (by linarith)⟩
 
 private theorem growth (p : Params) (j : ℕ) :
@@ -66,7 +68,7 @@ private def LiftBounds (p : Params) : Prop :=
     p.betaG^2 * GPV.normSq p (p.digitsPerLimb-1) ≤ 16*q^2
 
 private theorem widths (hb : 15 ≤ p.betaG) (hq : LiftBounds p) (e : GPV.Event p) :
-    1 ≤ GPV.width (lattice p) e ∧ GPV.width (lattice p) e ≤ 64 := by
+    8 ≤ GPV.width (lattice p) e ∧ GPV.width (lattice p) e ≤ 64 := by
   unfold GPV.width
   dsimp only
   split
@@ -94,7 +96,7 @@ private def gadget (hb : 15 ≤ p.betaG) (hq : LiftBounds p) : GPV.Config p wher
   c := 512
   k := 128
   M := 64
-  hw e := (widths hb hq e).1
+  hw e := (by norm_num : (1:ℝ) ≤ 8).trans (widths hb hq e).1
   hc e := by
     have h : Real.sqrt 64 = 8 := by
       rw [show (64 : ℝ) = 8^2 by norm_num, Real.sqrt_sq (by norm_num : (0:ℝ) ≤ 8)]
@@ -139,6 +141,15 @@ def smallProfile : Profile small := profile small_algOK (by decide) smallLift 3 
 def noisyProfile : Profile smallNoisy := profile smallNoisy_algOK (by decide) noisyLift 3 (PMF.pure 0)
 def calendarProfile : Profile calendar := profile calendar_algOK (by decide) calendarLift 14 (PMF.pure 0)
 
+theorem small_gpv_width (e : GPV.Event small) : 8 ≤ GPV.width smallProfile.gadget.s e :=
+  (widths (by decide) smallLift e).1
+
+theorem noisy_gpv_width (e : GPV.Event smallNoisy) : 8 ≤ GPV.width noisyProfile.gadget.s e :=
+  (widths (by decide) noisyLift e).1
+
+theorem calendar_gpv_width (e : GPV.Event calendar) : 8 ≤ GPV.width calendarProfile.gadget.s e :=
+  (widths (by decide) calendarLift e).1
+
 theorem small_surrogate : ConcreteTV.Surrogate smallProfile :=
   ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
 theorem noisy_surrogate : ConcreteTV.Surrogate noisyProfile :=
@@ -166,6 +177,9 @@ theorem calendar_table : TableOK calendarProfile (idealRoots calendar 14) :=
 #print axioms smallProfile
 #print axioms noisyProfile
 #print axioms calendarProfile
+#print axioms small_gpv_width
+#print axioms noisy_gpv_width
+#print axioms calendar_gpv_width
 #print axioms small_surrogate
 #print axioms noisy_surrogate
 #print axioms calendar_surrogate

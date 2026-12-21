@@ -1,5 +1,25 @@
 # ExpLUT PE runtime driver
 
+## Standalone CUDA PE
+
+Run from the parent directory. This mode builds the C++17/CUDA harness
+and audits the corresponding PTX without accessing Rust or mxx.
+
+```sh
+ARCH=sm_89 ./run.sh pe-cuda small check
+ARCH=sm_89 ./run.sh pe-cuda small run
+ARCH=sm_89 ./run.sh pe-cuda calendar check
+CALENDAR_SPILL=1 ARCH=sm_89 ./run.sh pe-cuda calendar run
+```
+
+The default `check` compares CPU and GPU output. It covers packed XOR and
+padded one-step on both small profiles, or the bounded calendar smoke
+fixture. The small `run` executes packed XOR on both profiles on the GPU.
+The long calendar `run` enables timing for Setup, KeyGen and four streamed
+ciphertexts in a single Dec batch. See the [memory requirements](../README.md)
+before launching it. The deterministic coins and logged key digests are
+for regression tests only.
+
 ## Fixed-point sampler
 
 From the parent directory, the Rust launcher can build and invoke the standalone

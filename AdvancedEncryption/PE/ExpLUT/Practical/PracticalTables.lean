@@ -106,22 +106,27 @@ private theorem init {p : Params} (P : Profile p)
     norm_num [trapdoorStdDev, unit])
   gadget _ e _ := validTable _ rfl (hw e)
 
-private theorem noisySigma (e : GPV.Event smallNoisy) : unit ≤ gadgetSigma noisyProfile e := by
-  refine (ConcreteRange.small_widths noisyProfile ?_ e).1
+theorem noisySigma (e : GPV.Event smallNoisy) :
+    unit ≤ gadgetSigma noisyProfile e ∧ gadgetSigma noisyProfile e < 8 * unit := by
+  refine ConcreteRange.small_widths noisyProfile ?_ e
   change 4600 * unit ≤ ⌊(((1024+1 : ℚ) * trapdoorStdDev : ℚ) : ℝ) * unit⌋₊ ∧
     ⌊(((1024+1 : ℚ) * trapdoorStdDev : ℚ) : ℝ) * unit⌋₊ ≤ 4800 * unit
   exact ⟨Nat.le_floor (by norm_num [unit, trapdoorStdDev]),
     Nat.floor_le_of_le (by norm_num [unit, trapdoorStdDev])⟩
 
 theorem noisyInitialized : Initialized noisyProfile factors :=
-  init _ noisy_surrogate rfl noisySigma
+  init _ noisy_surrogate rfl (fun e => (noisySigma e).1)
 
-theorem calendarInitialized : Initialized calendarProfile factors := by
-  refine init _ calendar_surrogate rfl (fun e => (ConcreteRange.calendar_widths _ ?_ e).1)
+theorem calendarSigma (e : GPV.Event calendar) :
+    unit ≤ gadgetSigma calendarProfile e ∧ gadgetSigma calendarProfile e < 8 * unit := by
+  refine ConcreteRange.calendar_widths _ ?_ e
   change 18000 * unit ≤ ⌊(((4096+1 : ℚ) * trapdoorStdDev : ℚ) : ℝ) * unit⌋₊ ∧
     ⌊(((4096+1 : ℚ) * trapdoorStdDev : ℚ) : ℝ) * unit⌋₊ ≤ 19000 * unit
   exact ⟨Nat.le_floor (by norm_num [unit, trapdoorStdDev]),
     Nat.floor_le_of_le (by norm_num [unit, trapdoorStdDev])⟩
+
+theorem calendarInitialized : Initialized calendarProfile factors :=
+  init _ calendar_surrogate rfl (fun e => (calendarSigma e).1)
 
 private theorem sigma_eq {p q : Params} (P : Profile p) (Q : Profile q)
     (e : GPV.Event p) (f : GPV.Event q) (hs : P.gadgetStd = Q.gadgetStd)
@@ -132,11 +137,18 @@ private theorem sigma_eq {p q : Params} (P : Profile p) (Q : Profile q)
   dsimp only
   rw [hs, hn, hj, ht, hd]
 
-theorem smallInitialized : Initialized smallProfile factors := by
-  refine init _ small_surrogate rfl ?_
-  rintro ⟨i, j, k⟩
-  exact (noisySigma (i,j,k)).trans_eq
-    (sigma_eq noisyProfile smallProfile (i,j,k) (i,j,k) rfl rfl rfl rfl rfl)
+theorem smallSigma (e : GPV.Event small) :
+    unit ≤ gadgetSigma smallProfile e ∧ gadgetSigma smallProfile e < 8 * unit := by
+  obtain ⟨i,j,k⟩ := e
+  rw [← sigma_eq noisyProfile smallProfile (i,j,k) (i,j,k) rfl rfl rfl rfl rfl]
+  exact noisySigma (i,j,k)
+
+theorem smallInitialized : Initialized smallProfile factors :=
+  init _ small_surrogate rfl (fun e => (smallSigma e).1)
+
+#print axioms noisySigma
+#print axioms calendarSigma
+#print axioms smallSigma
 
 #print axioms validTable
 #print axioms noisyInitialized
