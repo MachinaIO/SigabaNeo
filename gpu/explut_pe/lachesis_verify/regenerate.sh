@@ -4,13 +4,15 @@ cd "$(dirname "$0")"
 src=${EXPLUT_SRC:-..}
 mkdir -p generated ptx
 flags=(-std=c++17 -O2 -arch=sm_89 -ptx)
-nvcc "${flags[@]}" ../core_lachesis.cu -o ptx/core.ptx
-nvcc "${flags[@]}" ../pe_lachesis.cu -o ptx/pe.ptx
+nvcc "${flags[@]}" "$src/core_lachesis.cu" -o ptx/core.ptx
+nvcc "${flags[@]}" "$src/pe_lachesis.cu" -o ptx/pe.ptx
 if grep -En '\.(f32|f64|cc)\b|\b(addc|subc|madc)\.' ptx/core.ptx; then
     echo "Unexpected floating-point or carry instruction" >&2
     exit 1
 fi
-nvcc "${flags[@]}" -I"$src" probes.cu -o ptx/probes.ptx
+for probe in probes signed stage digits sampler_step; do
+    nvcc "${flags[@]}" -I"$src" "$probe.cu" -o "ptx/$probe.ptx"
+done
 python3 "$src/preimage_tables.py" > generated/preimage_tables.h
 nvcc "${flags[@]}" -Igenerated "$src/preimage_check.cu" -o ptx/preimage.ptx
 nvcc "${flags[@]}" -Igenerated "$src/explut_pe_check.cu" -o generated/production.ptx

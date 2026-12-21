@@ -3,13 +3,13 @@ use std::{env, error::Error, process::Command};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-// These are the smallNoisy and calendar layouts from Practical/Params.lean.
+// These are the shared small / smallNoisy and calendar layouts from Practical/Params.lean.
 // D is the total number of q digits. B is the LUT radix.
 fn layout(profile: &str) -> Result<&'static str> {
     match profile {
-        "small" => Ok("fixed n=16 q=7 p=7 D=21 m_B=147 B=2 W=4"),
+        "small" | "smallNoisy" => Ok("fixed n=16 q=7 p=7 D=21 m_B=147 B=2 W=4"),
         "calendar" => Ok("fixed n=32768 q=15 p=15 D=30 m_B=295 B=16 W=256"),
-        _ => Err("choose small or calendar".into()),
+        _ => Err("choose small, smallNoisy or calendar".into()),
     }
 }
 
@@ -26,6 +26,11 @@ fn main() -> Result<()> {
     let backend = args.next().ok_or("missing backend")?;
     let profile = args.next().ok_or("missing profile")?;
     let expected = layout(&profile)?;
+    let profile = if profile == "smallNoisy" {
+        "small"
+    } else {
+        &profile
+    };
     let action = args.next().unwrap_or_else(|| "check".into());
     if !matches!(action.as_str(), "check" | "run") || args.next().is_some() {
         return Err("choose check or run".into());
@@ -53,7 +58,7 @@ fn main() -> Result<()> {
         return Err("sampler build failed".into());
     }
     let output = Command::new(format!("../{binary}"))
-        .args([profile, action])
+        .args([profile, &action])
         .stderr(std::process::Stdio::inherit())
         .output()?;
     let stdout = std::str::from_utf8(&output.stdout)?;
@@ -71,6 +76,7 @@ mod tests {
     #[test]
     fn require_unique_matching_layout() {
         let small = layout("small").unwrap();
+        assert_eq!(layout("smallNoisy").unwrap(), small);
         let calendar = layout("calendar").unwrap();
         assert!(verify(&format!("tables checked\n{small}\n"), small).is_ok());
         assert!(verify(calendar, calendar).is_ok());

@@ -18,8 +18,11 @@ def diagnostics(log):
             profile = line.split()[0]
         if not line.startswith("FAIL authorized phase residual mod q_i:"):
             continue
-        block = params.split(f"def {profile} : Params", 1)[1]
+        # Both small records use the same basis.
+        block = params.split("def small : Params", 1)[1]
         primes = ast.literal_eval(re.search(r"qPrimes := (\[[^\]]+\])", block)[1])
+        if profile == "legacy":
+            primes = primes[:4]
         residues = list(map(int, line.split(":")[1].split()))
         if len(primes) != len(residues):
             raise ValueError("incomplete CRT residual")

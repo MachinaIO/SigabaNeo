@@ -1,4 +1,5 @@
 import PE.ExpLUT.Practical.FiniteCore
+import PE.ExpLUT.Practical.Instances
 import PE.ExpLUT.Practical.PracticalTables
 
 /-! Closed profiles and saved-tape interfaces for the practical machines. -/
@@ -71,6 +72,12 @@ theorem device_law (gpu : _root_.ExpLUT.Device)
       ((core H P factors D).tmJoint (wiring H F X msg)).map (some ∘ Core.record) :=
   Core.dispatch_tm_joint _ _ _ _ (valid H P factors D F X msg) h
 
+#print axioms small_algOK
+#print axioms smallNoisy_algOK
+#print axioms small_width
+#print axioms smallNoisy_width
+#print axioms smallInstance
+#print axioms smallNoisyInstance
 #print axioms smallPE
 #print axioms noisyPE
 #print axioms calendarPE

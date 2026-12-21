@@ -34,7 +34,7 @@ export LD_LIBRARY_PATH="/usr/local/lib:${LD_LIBRARY_PATH:-}"
 case "${1:-}" in
   cpu) flags=();;
   cuda) flags=(--features gpu); export MXX_GPU_BACKEND=cuda;;
-  *) echo "Usage: $0 cpu|cuda small|date [check|run]" >&2; exit 2;;
+  *) echo "Usage: $0 cpu|cuda smallNoisy|date [check|run]" >&2; exit 2;;
 esac
 shift
 exec cargo run --release --manifest-path build/Cargo.toml "${flags[@]}" -- "$@"

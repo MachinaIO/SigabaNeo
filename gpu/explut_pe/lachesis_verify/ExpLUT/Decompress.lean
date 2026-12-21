@@ -34,12 +34,11 @@ private theorem rem_eq {x q : Nat} (hx : x < B) (hq : q < B) :
   change x%B % (q%B) = _
   rw [Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hq]
 
-theorem dc_step (p x r d q w : Nat) (z : Int)
+theorem dc_eq (x r d q w : Nat) (z : Int)
     (hx : x < q) (hq : 2*q < B) (hd : Odd d) (hb : d < B)
     (hxz : (x : Int) ≡ z [ZMOD (q : Int)]) (hr : (r : Int) = z % d)
     (hw : w < q) (hinv : d*w ≡ 1 [MOD q]) :
-    Refines dcBody (params [p,x,r,d,q,w,w*B/q] ++
-      [output p (nearest d z % q).toNat]) := by
+    shoup (dcInput x r d q) w (w*B/q) q = (nearest d z % q).toNat := by
   have hp : 0 < q := by omega
   have hq' : q < B := by omega
   have hr' : r < B := by
@@ -83,8 +82,19 @@ theorem dc_step (p x r d q w : Nat) (z : Int)
     rw [Nat.mod_mul_mod]
     have h := congrArg Int.toNat (show _ % (q:Int) = _ % (q:Int) from hm')
     simpa only [← Nat.cast_add, ← Nat.cast_mul, ← Int.natCast_emod, Int.toNat_natCast] using h
+  rw [he, shoup_eq (Nat.mod_lt _ hp) hw hq, ha]
+
+#print axioms dc_eq
+
+theorem dc_step (p x r d q w : Nat) (z : Int)
+    (hx : x < q) (hq : 2*q < B) (hd : Odd d) (hb : d < B)
+    (hxz : (x : Int) ≡ z [ZMOD (q : Int)]) (hr : (r : Int) = z % d)
+    (hw : w < q) (hinv : d*w ≡ 1 [MOD q]) :
+    Refines dcBody (params [p,x,r,d,q,w,w*B/q] ++
+      [output p (nearest d z % q).toNat]) := by
+  have hq' : q < B := by omega
   have h := dc_trace p x r d q w (w*B/q) (by rw [Nat.mod_eq_of_lt hq']; omega)
-  rw [he, shoup_eq (Nat.mod_lt _ hp) hw hq, ha] at h
+  rw [dc_eq x r d q w z hx hq hd hb hxz hr hw hinv] at h
   exact h
 
 #print axioms dc_step

@@ -30,6 +30,9 @@ private:
             if (e & 1) v = v*x % m;
         return v;
     }
+public:
+    // Scalar operations shared with the packed calendar kernels. Inputs
+    // are canonical residues, except that reduce accepts [0, 2*m).
     PRE_HD static U reduce(U x, U m) {
         return x >= m ? x-m : x;
     }
@@ -70,6 +73,7 @@ private:
         return reduce(acc+times(x,f,q[t]),q[t]);
 #endif
     }
+private:
     template<bool Inverse>
     PRE_HD void transform(U *a, int t) const {
         U m = q[t];
@@ -99,6 +103,7 @@ private:
             for (int i = 0; i < N; ++i)
                 a[i] = times(times(a[i],invN[t],m),psi[t][(2*N-i)&(2*N-1)],m);
     }
+public:
     PRE_HD static U slot(int s, U k) {
 #ifdef __CUDA_ARCH__
         return shoup::sourceSlot(s,k,__ffs(N)-1);
@@ -117,6 +122,7 @@ private:
         return times(reduce(v + (r>d/2 ? d%m : 0),m),f,m);
 #endif
     }
+private:
     // Peel off the centered mixed-radix digits of x mod q. Their sum
     // weighted by prefix products lies in [-(q-1)/2,(q-1)/2]. Its sign
     // is the sign of the most significant nonzero digit. Starting at zero

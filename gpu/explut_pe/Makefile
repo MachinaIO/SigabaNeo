@@ -67,3 +67,21 @@ pe-ring-test: build/pe-ring-check build/pe-ring.bin
 	./$< <build/pe-ring.bin
 pe-ring-gpu-test: build/pe-ring-$(ARCH) build/pe-ring.bin
 	./$< <build/pe-ring.bin
+
+CALENDAR := calendar_check.cu explut_pe_stream.cuh calendar_ring.cuh calendar_sampler.cuh $(filter-out explut_pe_check.cu,$(PE))
+.PHONY: pe-calendar-test pe-calendar-cuda pe-calendar-ptx pe-calendar-compare pe-calendar-run pe-calendar-compare-run
+build/calendar-host: $(CALENDAR)
+	$(CXX) -x c++ -std=c++17 -O3 -fopenmp -Wall -Wextra -Werror -Ibuild $< -o $@
+build/calendar-$(ARCH): $(CALENDAR)
+	$(NVCC) -std=c++17 -O3 -arch=$(ARCH) -Ibuild $< -o $@
+build/calendar-$(ARCH).ptx: $(CALENDAR)
+	$(NVCC) -std=c++17 -O3 -arch=$(ARCH) -Ibuild -ptx $< -o $@
+pe-calendar-test: build/calendar-host
+	OMP_NUM_THREADS=$${OMP_NUM_THREADS:-8} ./$< --calendar-check
+pe-calendar-cuda: build/calendar-$(ARCH)
+pe-calendar-ptx: build/calendar-$(ARCH).ptx
+	python3 audit_pe.py $<
+pe-calendar-run: build/calendar-$(ARCH)
+	./$< --calendar-run
+pe-calendar-compare pe-calendar-compare-run: build/calendar-host build/calendar-$(ARCH)
+	OMP_NUM_THREADS=$${OMP_NUM_THREADS:-8} python3 -c 'from compare_pe import compare; import sys; sys.exit(not compare(*sys.argv[1:]))' $^ $(if $(filter pe-calendar-compare,$@),--calendar-check,--calendar-run)

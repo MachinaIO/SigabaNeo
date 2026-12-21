@@ -130,8 +130,7 @@ private def profile (ok : p.AlgOK) (hb : 15 ≤ p.betaG) (hq : LiftBounds p)
 private theorem smallLift : LiftBounds small := by
   norm_num [LiftBounds, small, Params.digitsPerLimb, GPV.normSq, Finset.sum_range_succ]
 
-private theorem noisyLift : LiftBounds smallNoisy := by
-  norm_num [LiftBounds, smallNoisy, small, Params.digitsPerLimb, GPV.normSq, Finset.sum_range_succ]
+private theorem noisyLift : LiftBounds smallNoisy := smallLift
 
 private theorem calendarLift : LiftBounds calendar := by
   norm_num [LiftBounds, calendar, Params.digitsPerLimb, GPV.normSq, Finset.sum_range_succ]

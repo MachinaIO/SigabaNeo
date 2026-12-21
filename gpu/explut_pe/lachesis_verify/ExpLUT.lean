@@ -8,3 +8,12 @@ import ExpLUT.Host
 import ExpLUT.Factor
 import ExpLUT.Dispatch
 import ExpLUT.Launch
+import ExpLUT.Memory
+import ExpLUT.Digits
+import ExpLUT.Stage
+import ExpLUT.StageMemory
+import ExpLUT.Signed
+import ExpLUT.ScaledRoot
+import ExpLUT.PreActive
+import ExpLUT.Production
+import ExpLUT.SamplerStep

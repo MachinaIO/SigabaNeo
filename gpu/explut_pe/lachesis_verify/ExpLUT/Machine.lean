@@ -11,10 +11,14 @@ abbrev B : Nat := 2^64
 inductive Access where
   | read (sp : Win) (k addr value : Nat)
   | write (addr value : Nat)
+  | write32 (addr value : Nat)
+  | write8 (addr value : Nat)
 
 def Access.backed (e : E) : Access → Prop
   | .read sp k a x => x < 2^(8*k) ∧ ∃ ls, e.elems sp k 1 a = some [ls]
   | .write a _ => ∃ ls, e.elems (.sp .global) 8 1 a = some [ls]
+  | .write32 a _ => ∃ ls, e.elems (.sp .global) 4 1 a = some [ls]
+  | .write8 a _ => ∃ ls, e.elems (.sp .global) 1 1 a = some [ls]
 
 def locations (e : E) (sp : Win) (k a : Nat) :=
   ((e.elems sp k 1 a).getD []).headD []
@@ -24,6 +28,10 @@ def Access.record (e : E) : Access → StepOut Loc
     ⟨[[.acc ⟨locations e sp k a, .read .weak .ret (.num x)⟩]], []⟩
   | .write a x =>
     ⟨[[.acc ⟨locations e (.sp .global) 8 a, .write .weak x⟩]], []⟩
+  | .write32 a x =>
+    ⟨[[.acc ⟨locations e (.sp .global) 4 a, .write .weak x⟩]], []⟩
+  | .write8 a x =>
+    ⟨[[.acc ⟨locations e (.sp .global) 1 a, .write .weak x⟩]], []⟩
 
 def quiet : StepOut Loc := ⟨[], []⟩
 def done : StepOut Loc := ⟨[[.exit]], []⟩
@@ -35,6 +43,8 @@ def Forced (e : E) (s : S) (r : StepOut Loc) (t : S) (input : Prop) : Prop :=
 def Access.input : Access → Prop
   | .read .. => True
   | .write .. => False
+  | .write32 .. => False
+  | .write8 .. => False
 
 /-- One fault-free Valid step per instruction. Silent steps are hidden from the memory trace. -/
 inductive Path (e : E) (cut : S → Prop) : S → List Access → Prop
@@ -66,6 +76,12 @@ inductive Cert (e : E) (cut : S → Prop) : S → Code → List Access → Prop
   | skip {s p n tail tr} : s.regs p = some 0 →
       Cert e cut s.adv tail tr →
       Cert e cut s ((some (p,true), .bra n) :: tail) tr
+  | take {s p n tail tr} : s.regs p = some 1 →
+      Cert e cut {s with pc := n} (e.code.drop n) tr →
+      Cert e cut s ((some (p,true), .bra n) :: tail) tr
+  | goto {s n tail tr} :
+      Cert e cut {s with pc := n} (e.code.drop n) tr →
+      Cert e cut s ((none, .bra n) :: tail) tr
   | alu {s o d srcs tail tr} (xs : List Nat) :
       srcs.mapM (TState.val e s) = some xs →
       srcs.length = o.arity → o.unspec xs = none →
@@ -77,6 +93,12 @@ inductive Cert (e : E) (cut : S → Prop) : S → Code → List Access → Prop
   | store {s a v tail n tr} (x : Nat) :
       s.val e a = some n → s.val e v = some x → Cert e cut s.adv tail tr →
       Cert e cut s ((none, .st .weak (.sp .global) 8 a [v]) :: tail) (.write n (x % B) :: tr)
+  | store32 {s a v tail n tr} (x : Nat) :
+      s.val e a = some n → s.val e v = some x → Cert e cut s.adv tail tr →
+      Cert e cut s ((none, .st .weak (.sp .global) 4 a [v]) :: tail) (.write32 n (x % 2^32) :: tr)
+  | store8 {s a v tail n tr} (x : Nat) :
+      s.val e a = some n → s.val e v = some x → Cert e cut s.adv tail tr →
+      Cert e cut s ((none, .st .weak (.sp .global) 1 a [v]) :: tail) (.write8 n (x % 2^8) :: tr)
 
 private theorem fetch {e : E} {s : S} {i tail}
     (h : e.code.drop s.pc = (none, i) :: tail) :
@@ -100,7 +122,7 @@ private theorem choice {e : E} {s t : S} {r i} (h : e.code[s.pc]? = some (none, 
   obtain ⟨c,hc⟩ := v
   exact ⟨c, by simpa [step, hf, Guard.eval] using hc⟩
 
-private theorem sound {e : E} {s : S} {body tr cut} (cert : Cert e cut s body tr)
+theorem segmentCert {e : E} {s : S} {body tr cut} (cert : Cert e cut s body tr)
     (pc : e.code.drop s.pc = body) (hf : s.fault = false)
     (ok : ∀ a ∈ tr, Access.backed e a) : Path e cut s tr := by
   induction cert with
@@ -128,6 +150,23 @@ private theorem sound {e : E} {s : S} {body tr cut} (cert : Cert e cut s body tr
     · intro r u v _
       obtain ⟨c,h⟩ := choice he hf v
       simpa [Instr.step, done, eq_comm] using h
+  | @goto s n tail tr _ ih =>
+    refine .jump hf (valid (fetch pc).1 hf () rfl) ?_ (ih rfl hf ok)
+    intro r t v _
+    obtain ⟨c,h⟩ := choice (fetch pc).1 hf v
+    simpa [Instr.step, quiet, eq_comm] using h
+  | @take s p n tail tr hp _ ih =>
+    have hpc : e.code[s.pc]? = some (some (p,true), .bra n) := by
+      simpa using congrArg List.head? pc
+    refine .jump hf ?_ ?_ (ih rfl hf ok)
+    · unfold Valid
+      rw [hpc]
+      exact ⟨(), by simp [step, hf, Guard.eval, TState.val, hp, Instr.step, quiet]⟩
+    · intro r u v _
+      unfold Valid at v
+      rw [hpc] at v
+      obtain ⟨c,h⟩ := v
+      simpa [step, hf, Guard.eval, TState.val, hp, Instr.step, quiet, eq_comm] using h
   | @skip s p n tail tr hp _ ih =>
     have hpc : e.code[s.pc]? = some (some (p,true), .bra n) := by
       simpa using congrArg List.head? pc
@@ -177,7 +216,9 @@ private theorem sound {e : E} {s : S} {body tr cut} (cert : Cert e cut s body tr
         rw [hl]
       · simp [Instr.step, loadStep, hr, hl] at h
     · simp [Instr.step, loadStep, hr] at h
-  | @store s a v tail n tr x hr hv _ ih =>
+  | @store s a v tail n tr x hr hv _ ih
+  | @store32 s a v tail n tr x hr hv _ ih
+  | @store8 s a v tail n tr x hr hv _ ih =>
     obtain ⟨ls, he⟩ := ok _ List.mem_cons_self
     refine .access (t := s.adv) hf (valid (fetch pc).1 hf () ?_) rfl ?_
       (ih (fetch pc).2 hf (fun _ h => ok _ (List.mem_cons_of_mem _ h)))
@@ -189,11 +230,60 @@ private theorem sound {e : E} {s : S} {body tr cut} (cert : Cert e cut s body tr
 theorem prefixCert {e : E} {cut body tr} (cert : Cert e cut e.start body tr)
     (hb : e.code = body) (he : e.entry = 0) (ok : ∀ a ∈ tr, Access.backed e a) :
     Path e cut e.start tr :=
-  sound cert (by simp [Env.start, he, hb]) rfl ok
+  segmentCert cert (by simp [Env.start, he, hb]) rfl ok
 
 theorem refineCert {body tr} (cert : ∀ e, Cert e (fun _ => False) e.start body tr) : Refines body tr := by
   intro e hb he ok
-  exact sound (cert e) (by simp [Env.start, he, hb]) rfl ok
+  exact segmentCert (cert e) (by simp [Env.start, he, hb]) rfl ok
+
+/-- A nonempty cut cannot be a terminal exit. Append a forced continuation. -/
+theorem Path.finish {e : E} {s tr cut rest} (h : Path e cut s tr)
+    (hne : ∃ t, cut t) (k : ∀ t, t.fault = false → cut t → Progress e t rest) :
+    Progress e s (tr ++ rest) := by
+  induction h with
+  | reached hf hc => exact k _ hf hc
+  | stop he _ _ _ _ _ => obtain ⟨t,ht⟩ := hne; rw [he] at ht; contradiction
+  | jump hf v f _ ih => exact .jump hf v f ih
+  | silent hf v pc f _ ih => exact .silent hf v pc f ih
+  | access hf v pc f _ ih => exact .access hf v pc f ih
+
+/-- Keep cut points distinct from exit even for an unreachable invariant.
+    The fault disjunct is impossible at a reached cut by Path.reached. -/
+def boundary (inv : S → Prop) (s : S) := inv s ∨ s.fault = true
+
+theorem Path.resume {e : E} {s tr inv rest} (h : Path e (boundary inv) s tr)
+    (k : ∀ t, t.fault = false → inv t → Progress e t rest) :
+    Progress e s (tr ++ rest) := by
+  apply h.finish ⟨{s with fault := true}, Or.inr rfl⟩
+  intro t hf ht
+  exact k t hf (ht.resolve_right (by simp [hf]))
+
+/-- A loop head carries a logical index and the remaining access trace.
+    Each iteration may branch, but must strictly decrease the variant. -/
+structure LoopRefines {ι : Type} (e : E) (inv : ι → S → Prop)
+    (variant : ι → Nat) (trace : ι → List Access) : Prop where
+  step : ∀ i s, s.fault = false → inv i s →
+    (∀ a ∈ trace i, Access.backed e a) →
+    Progress e s (trace i) ∨
+      ∃ j chunk, variant j < variant i ∧ trace i = chunk ++ trace j ∧
+        Path e (boundary (inv j)) s chunk
+
+theorem LoopRefines.run {ι : Type} {e : E} {inv : ι → S → Prop} {variant trace}
+    (loop : LoopRefines e inv variant trace) (i : ι) (s : S)
+    (hf : s.fault = false) (hi : inv i s) (ok : ∀ a ∈ trace i, Access.backed e a) :
+    Progress e s (trace i) := by
+  match loop.step i s hf hi ok with
+  | .inl done => exact done
+  | .inr ⟨j,chunk,lt,eq,path⟩ =>
+    rw [eq] at ok ⊢
+    exact path.resume fun t h ht =>
+      loop.run j t h ht (fun a ha => ok a (List.mem_append_right _ ha))
+termination_by variant i
+
+#print axioms segmentCert
+#print axioms Path.finish
+#print axioms Path.resume
+#print axioms LoopRefines.run
 
 theorem Progress.run {e : E} {s tr} (h : Progress e s tr) :
     ∃ rs t, Run e s rs t ∧ t.pc = e.code.length ∧ t.fault = false ∧

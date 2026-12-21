@@ -135,12 +135,8 @@ private theorem sigma_eq {p q : Params} (P : Profile p) (Q : Profile q)
 theorem smallInitialized : Initialized smallProfile factors := by
   refine init _ small_surrogate rfl ?_
   rintro ⟨i, j, k⟩
-  let idx : Tower small → Tower smallNoisy := Fin.castLE (by decide)
-  have h : ∀ t : Tower small, smallNoisy.qPrimes.get (idx t) = small.qPrimes.get t := by
-    unfold idx
-    decide
-  exact (noisySigma (idx i,j,k)).trans_eq
-    (sigma_eq noisyProfile smallProfile (idx i,j,k) (i,j,k) rfl rfl rfl rfl (h i))
+  exact (noisySigma (i,j,k)).trans_eq
+    (sigma_eq noisyProfile smallProfile (i,j,k) (i,j,k) rfl rfl rfl rfl rfl)
 
 #print axioms validTable
 #print axioms noisyInitialized

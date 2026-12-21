@@ -18,6 +18,8 @@ inductive Work where
   | product (step edge : Nat)
   | helper (step edge : Nat)
   | lut (step : Nat)
+  /-- Separately compiled scalar probe, outside the production graph. -/
+  | autProbe (out src slot k bits : Nat)
 
 inductive HostWork where
   | setupPrepare | setupFinish | encPrepare | keyPrepare
@@ -68,21 +70,27 @@ structure Backend (M : Type) where
 
 variable {M S : Type}
 
-def advance (b : Backend M) : Stream M → Event → Option (Stream M)
-  | .ready m, .cpu op => some (.ready (b.run m (.host op)))
+def advanceWith (run : M → Action → M) : Stream M → Event → Option (Stream M)
+  | .ready m, .cpu op => some (.ready (run m (.host op)))
   | .ready m, .launch op n => some (.pending m op n)
-  | .pending m op n, .wait => some (.ready (b.run m (.grid op n)))
+  | .pending m op n, .wait => some (.ready (run m (.grid op n)))
   | _, _ => none
 
-theorem graph_serial (b : Backend M) (jobs : List Action) (m : M) :
-    (jobs.flatMap emit).foldlM (advance b) (.ready m) =
-      some (.ready (jobs.foldl b.run m)) := by
+theorem serial_effect (run : M → Action → M) (jobs : List Action) (m : M) :
+    (jobs.flatMap emit).foldlM (advanceWith run) (.ready m) =
+      some (.ready (jobs.foldl run m)) := by
   induction jobs generalizing m with
   | nil => rfl
   | cons a jobs ih =>
     cases a with
-    | host op => exact ih (b.run m (.host op))
-    | grid op n => exact ih (b.run m (.grid op n))
+    | host op => exact ih (run m (.host op))
+    | grid op n => exact ih (run m (.grid op n))
+
+def advance (b : Backend M) := advanceWith b.run
+
+theorem graph_serial (b : Backend M) (jobs : List Action) (m : M) :
+    (jobs.flatMap emit).foldlM (advance b) (.ready m) =
+      some (.ready (jobs.foldl b.run m)) := serial_effect b.run jobs m
 
 /-- The return value on a malformed event list is unreachable by graph_serial. -/
 def launchDevice (p : Shape) (b : Backend M) : Device := fun s x tape =>
@@ -119,6 +127,7 @@ theorem graph_law (p : Shape) {b : Backend M} {ref : Backend S} {rel : M → S �
   rw [graph_refines p h]
   rfl
 
+#print axioms serial_effect
 #print axioms graph_serial
 #print axioms graph_refines
 #print axioms graph_law

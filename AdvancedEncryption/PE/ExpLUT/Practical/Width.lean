@@ -62,6 +62,8 @@ theorem smallNoisy_width : TrapdoorWidthOK smallNoisy := by
     4 4 11.2249721603 11.2249721604 4.5825756949 4.5825756950
     3.0018183395 3.0018183407 <;> norm_num [variance, trapdoorStdDev]
 
+theorem small_width : TrapdoorWidthOK small := smallNoisy_width
+
 set_option maxHeartbeats 1000000 in
 theorem calendar_width : TrapdoorWidthOK calendar := by
   apply cutoff (t := (trapdoorStdDev : ℝ)) (b := 4096) (n := 32768)

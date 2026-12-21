@@ -7,9 +7,10 @@ use mxx_pe::{
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let date = match args.first().map(String::as_str) {
-        Some("small") => false,
+        // The mxx backend always uses nonzero error. Retain the legacy alias.
+        Some("smallNoisy" | "small") => false,
         Some("date") => true,
-        _ => return Err("choose small or date".into()),
+        _ => return Err("choose smallNoisy or date".into()),
     };
     let execute = match (args.get(1).map(String::as_str), args.len()) {
         (Some("run"), 2) => true,

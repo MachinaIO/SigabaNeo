@@ -132,16 +132,16 @@ def calendar : Params where
   errorCutoff := 31
   keyCutoff := 2610114297
 
-/-- pe/src/test_support.rs parameters(PeClass::new(2,2,2,2)) with radix 2 and
-compact encodings enabled. The fixture deliberately bypasses StatisticalBudget. -/
+/-- The zero-fresh-error fixture shares the compact seven-prime key layout.
+Dc rounding persists even when both encryption error widths vanish. -/
 def small : Params where
   n := 16
-  qPrimes := [1073741441, 1073740609, 1073739937, 1073739649]
-  pPrimes := [1073739617, 1073739361, 1073739169, 1073739041]
+  qPrimes := [1073741441, 1073740609, 1073739937, 1073739649, 1073739617, 1073739361, 1073739169]
+  pPrimes := [1073739041, 1073738977, 1073738753, 1073738273, 1073737537, 1073737409, 1073737057]
   crtBits := 30
   baseBits := 10
   betaG := 1024
-  tau := 12
+  tau := 21
   ell := 2
   alphabet := 2
   w := 2
@@ -149,31 +149,20 @@ def small : Params where
   B := 2
   r := 2
   W := 4
-  mBar := 24
+  mBar := 126
   mc := 1
   sigmaT := trapdoorStdDev
   sigma :=
-    9765759939380260861425054647315572211852555850855615475930541014779852935892917838390831553018298975 /
-    10 ^ 94
+    1616260746271519504355362952664478052876582507996786099690726559827253215517677838037899503705335743 /
+    10 ^ 93
   sigmaChi := 0
   sigmaFl := 0
   errorCutoff := 0
-  keyCutoff := 6347743
+  keyCutoff := 10505694
 
 /-- The noisy small round trip in gpu/explut_pe. Depth seven is the first
 accepted by the mxx average-case noise check with failure exponent 128. -/
 def smallNoisy : Params :=
-  { small with
-    qPrimes := [1073741441, 1073740609, 1073739937, 1073739649, 1073739617, 1073739361, 1073739169]
-    pPrimes := [1073739041, 1073738977, 1073738753, 1073738273, 1073737537, 1073737409, 1073737057]
-    tau := 21
-    mBar := 126
-    sigma :=
-      1616260746271519504355362952664478052876582507996786099690726559827253215517677838037899503705335743 /
-      10 ^ 93
-    sigmaChi := 319 / 100
-    sigmaFl := 319 / 100
-    errorCutoff := 27
-    keyCutoff := 10505694 }
+  { small with sigmaChi := 319 / 100, sigmaFl := 319 / 100, errorCutoff := 27 }
 
 end AdvancedEncryption.ExpLUT.Practical

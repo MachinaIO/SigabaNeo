@@ -129,8 +129,11 @@ template<int L, int M> struct PE {
     static constexpr Word setupWords=M*T*N*384ULL+
         ((M+2+10*J)+4*A+4*slots)*L*N*128ULL;
     static constexpr Word keyWords=(W*(3*J+T+1)+J)*N*384ULL+W*paddedRowWords;
-    static constexpr Word encWords=N*128ULL+
-        (L==4 ? 0 : (A+1+6*J+slots)*N*384ULL);
+    // The compact fixtures share their basis and key sampler. Only the
+    // noisy fixture reserves CDT triples for fresh encryption error.
+    static constexpr Word encWords(I errorCutoff) {
+        return N*128ULL + (errorCutoff ? (A+1+6*J+slots)*N*384ULL : 0);
+    }
     static constexpr I keyCutoff = L == 4 ? 6347743 : 10505694;
     using R = Ring<N,L,D,B>;
     using P = typename R::Poly;
@@ -304,15 +307,15 @@ template<int L, int M> struct PE {
             ct->compact[offset]=r.add(ct->compact[offset],r.sub(b,delta,true),true);
         }
     };
-    static void enc(const Config &c,Tape &t,const Public &pk,int x0,int x1,bool msg,Cipher &ct) {
+    static void enc(const Config &c,Tape &t,const Public &pk,int x0,int x1,bool msg,Cipher &ct,I errorCutoff) {
         if (unsigned(x0)>1 || unsigned(x1)>1) throw std::invalid_argument("attribute");
         auto s=buffer<P>();
         I secret[N];
         for (auto &v : secret) v=I(uniform(t,3))-1;
         *s=c.fromSigned(secret,true);
         CDT chi;
-        if (!chi.init({},Q::raw(3,3504881374004814807ULL),c.weights)) throw std::runtime_error("chi");
-        auto error=[&](bool big=false) { return L==4 ? P{} : c.noise(t,chi,27,big); };
+        if (errorCutoff && !chi.init({},Q::raw(3,3504881374004814807ULL),c.weights)) throw std::runtime_error("chi");
+        auto error=[&](bool big=false) { return errorCutoff ? c.noise(t,chi,errorCutoff,big) : P{}; };
         for (P &x : ct.anchor) x=error(true);
         ct.message=error();
         for (P &x : ct.init.v) x=error();

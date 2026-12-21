@@ -109,21 +109,6 @@ public theorem small_algOK : small.AlgOK := by
     ⟨prime1073739617, by decide +kernel⟩,
     ⟨prime1073739361, by decide +kernel⟩,
     ⟨prime1073739169, by decide +kernel⟩,
-    ⟨prime1073739041, by decide +kernel⟩⟩
-
-public theorem smallNoisy_algOK : smallNoisy.AlgOK := by
-  refine ⟨⟨4, rfl⟩, ?_, by decide +kernel⟩
-  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel, ⟨1073741441, by decide +kernel, by decide +kernel⟩, ?_⟩
-  simp only [smallNoisy, small, List.cons_append, List.nil_append,
-    List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
-  exact ⟨⟨prime1073741441, by decide +kernel⟩,
-    ⟨prime1073740609, by decide +kernel⟩,
-    ⟨prime1073739937, by decide +kernel⟩,
-    ⟨prime1073739649, by decide +kernel⟩,
-    ⟨prime1073739617, by decide +kernel⟩,
-    ⟨prime1073739361, by decide +kernel⟩,
-    ⟨prime1073739169, by decide +kernel⟩,
     ⟨prime1073739041, by decide +kernel⟩,
     ⟨prime1073738977, by decide +kernel⟩,
     ⟨prime1073738753, by decide +kernel⟩,
@@ -131,5 +116,8 @@ public theorem smallNoisy_algOK : smallNoisy.AlgOK := by
     ⟨prime1073737537, by decide +kernel⟩,
     ⟨prime1073737409, by decide +kernel⟩,
     ⟨prime1073737057, by decide +kernel⟩⟩
+
+public theorem smallNoisy_algOK : smallNoisy.AlgOK := by
+  exact ⟨⟨4, rfl⟩, small_algOK.2.1, by decide +kernel⟩
 
 end AdvancedEncryption.ExpLUT.Practical

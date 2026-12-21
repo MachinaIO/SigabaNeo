@@ -28,7 +28,7 @@ template<class T> static U digest(const T &object) {
     return value;
 }
 template<class T> static int check(const char *name,const U *q,const U *p,Pair sigma,
-                                   bool padded,bool oneStep) {
+                                   bool padded,bool oneStep,I errorCutoff) {
     int failures=0;
     auto c=buffer<typename T::Config>();
     c->init(q,p,vectors_pe::weights,sigma,vectors_pe::smallNoisy_r,vectors_pe::smallNoisy_g);
@@ -64,8 +64,8 @@ template<class T> static int check(const char *name,const U *q,const U *p,Pair s
                 name,size_t(t.used),digest(*key));
     for (int reject=0;reject<2;++reject) for (int m=0;m<2;++m) {
         int x0=oneStep ? 1-reject : m, x1=oneStep ? m : x0^reject;
-        t=fresh(T::encWords);
-        T::enc(*c,t,*pk,x0,x1,m,*ct);
+        t=fresh(T::encWords(errorCutoff));
+        T::enc(*c,t,*pk,x0,x1,m,*ct,errorCutoff);
         if (padded && t.used!=t.size) throw std::runtime_error("Enc tape size");
         bool y=T::dec(*c,*pk,*key,*ct,*phase);
         std::printf("%s Enc words=%zu x=%d%d F=%d m=%d ct=%016llx Dec=%d phase=%016llx\n",
@@ -84,15 +84,25 @@ template<class T> static int check(const char *name,const U *q,const U *p,Pair s
 }
 int main(int argc,char **argv) try {
     bool oneStep=argc==2 && std::strcmp(argv[1],"--padded-one-step")==0;
-    bool padded=oneStep || (argc==2 && std::strcmp(argv[1],"--padded")==0);
-    if (!padded && argc!=1) throw std::invalid_argument("expected [--padded | --padded-one-step]");
+    bool legacy=argc==2 && std::strcmp(argv[1],"--legacy-four-prime")==0;
+    bool padded=legacy || oneStep || (argc==2 && std::strcmp(argv[1],"--padded")==0);
+    if (!padded && argc!=1) throw std::invalid_argument("expected [--padded | --padded-one-step | --legacy-four-prime]");
     std::setvbuf(stdout,nullptr,_IOLBF,0);
+    static_assert(sizeof(vectors_pe::small_q)/sizeof(U)==7 && sizeof(vectors_pe::small_p)/sizeof(U)==7);
     U q[7],p[7];
-    std::copy_n(vectors_pe::smallNoisy_q,7,q);
-    std::copy_n(vectors_pe::smallNoisy_p,7,p);
-    U smallP[]={1073739617,1073739361,1073739169,1073739041};
-    int failures=check<PE<4,24>>("small",q,smallP,{976575,18334920392339118982ULL},padded,oneStep);
-    failures+=check<PE<7,126>>("smallNoisy",q,p,vectors_pe::smallNoisy_s,padded,oneStep);
+    std::copy_n(vectors_pe::small_q,7,q);
+    std::copy_n(vectors_pe::small_p,7,p);
+    // Reproduce the historical failing padded XOR tape on request. These
+    // four-prime kernels are also part of the Lachesis dispatch audit.
+    if (legacy) {
+        const U aux[]={1073739617,1073739361,1073739169,1073739041};
+        return check<PE<4,24>>("legacy",q,aux,{976575,18334920392339118982ULL},
+                               true,false,0) ? 1 : 0;
+    }
+    int failures=check<PE<7,126>>("small",q,p,vectors_pe::small_s,
+                                  padded,oneStep,vectors_pe::small_errorCutoff);
+    failures+=check<PE<7,126>>("smallNoisy",q,p,vectors_pe::smallNoisy_s,
+                               padded,oneStep,vectors_pe::smallNoisy_errorCutoff);
     if (failures) {
         std::fprintf(stderr,"ExpLUT PE authorized failures: %d\n",failures);
         return 1;

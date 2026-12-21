@@ -289,8 +289,8 @@ theorem small_margin (P : Profile smallNoisy) (I : Input smallNoisy) (hf : Width
     Margin I P (10^10) 340 := by
   obtain ⟨lo, hi, hd, al, au⟩ := widths_box P hf (lo := 2600000000000)
     (hi := 2700000000000) (G := 22200000)
-    (by norm_num [smallNoisy]) (by norm_num [smallNoisy, small, trapdoorStdDev])
-    (by norm_num [smallNoisy, trapdoorStdDev]) (by norm_num [smallNoisy, trapdoorStdDev])
+    (by norm_num [smallNoisy, small]) (by norm_num [smallNoisy, small, trapdoorStdDev])
+    (by norm_num [smallNoisy, small, trapdoorStdDev]) (by norm_num [smallNoisy, small, trapdoorStdDev])
     (by norm_num [smallNoisy, small, trapdoorStdDev]) (by norm_num) (by norm_num)
   refine ⟨by norm_num, hd, al, ht, by linarith, ?_⟩
   rw [hf.1]

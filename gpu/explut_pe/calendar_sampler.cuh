@@ -1,0 +1,470 @@
+#pragma once
+
+#include "explut_pe_core.cuh"
+#include <cstdio>
+#include <vector>
+
+namespace explut::calendar {
+namespace spectral {
+using namespace pre;
+constexpr U N=32768, M=265, L=15, K=2*L, W=M+K, B=4096;
+constexpr U tile=256, triangle=M*(M+1)/2;
+using S=Sampler<N,M,1,L,2,B>;
+using Scale=S::Scale;
+
+// A cached value must have a valid sign and at most 63 whole magnitude bits.
+// The short representation is storage only. All arithmetic uses the full Q.
+struct Packed {
+    Pair re,im;
+    PRE_HD static Pair pack(Q q) { return {q.mag.hi | (U(q.neg)<<63),q.mag.lo}; }
+    PRE_HD static Q unpack(Pair p) { return Q::raw(p.hi & (~U(0)>>1),p.lo,p.hi>>63); }
+    PRE_HD bool store(C x) {
+        if (!x.valid() || ((x.re.mag.hi|x.im.mag.hi)>>63)) return false;
+        re=pack(x.re);
+        im=pack(x.im);
+        return true;
+    }
+    PRE_HD C load() const { return {unpack(re),unpack(im)}; }
+};
+static_assert(sizeof(Packed)==32 && N*(M*K+triangle)*sizeof(Packed)==45293240320ULL);
+
+template<class T> struct Stage {
+    T *data;
+    U size;
+    explicit Stage(U n) : size(n) {
+        if (!n || n>SIZE_MAX/sizeof(T)) throw std::length_error("spectral tile");
+#ifdef __CUDACC__
+        pe::checked(cudaMalloc(&data,n*sizeof(T)));
+#else
+        data=new T[n];
+#endif
+    }
+    ~Stage() {
+#ifdef __CUDACC__
+        cudaFree(data);
+#else
+        delete[] data;
+#endif
+    }
+    Stage(const Stage &)=delete;
+    Stage &operator=(const Stage &)=delete;
+    void upload(const T *src,U n) {
+        if (n>size) throw std::length_error("spectral upload");
+#ifdef __CUDACC__
+        pe::checked(cudaMemcpy(data,src,n*sizeof(T),cudaMemcpyHostToDevice));
+#else
+        std::copy_n(src,n,data);
+#endif
+    }
+    void download(T *dst,U n) const {
+        if (n>size) throw std::length_error("spectral download");
+#ifdef __CUDACC__
+        pe::checked(cudaMemcpy(dst,data,n*sizeof(T),cudaMemcpyDeviceToHost));
+#else
+        std::copy_n(data,n,dst);
+#endif
+    }
+};
+
+#ifdef __CUDACC__
+template<class Job> __global__ void run(Job op,U n,int *bad) {
+    U i=U(blockIdx.x)*blockDim.x+threadIdx.x;
+    if (i<n && !op(i)) atomicExch(bad,1);
+}
+#endif
+
+template<class Job> void launch(U n,Job op) {
+    int failed=0;
+#ifdef __CUDACC__
+    Stage<int> flag(1);
+    flag.upload(&failed,1);
+    run<<<unsigned((n+127)/128),128>>>(op,n,flag.data);
+    pe::checked(cudaGetLastError());
+    flag.download(&failed,1);
+#else
+#ifdef _OPENMP
+#pragma omp parallel for reduction(|:failed) if(n>=128)
+#endif
+    for (U i=0;i<n;++i) failed|=!op(i);
+#endif
+    if (failed) throw std::runtime_error("calendar spectral arithmetic or tape failure");
+}
+
+// Random access to deterministic regression tapes. Each CDT owns 128 triples.
+// Even a rejected triple cannot shift a neighboring coefficient's address.
+struct Coins {
+    U key,draw;
+    PRE_HD static U mix(U x) {
+        x=(x^(x>>30))*0xbf58476d1ce4e5b9ULL;
+        x=(x^(x>>27))*0x94d049bb133111ebULL;
+        return x^(x>>31);
+    }
+    PRE_HD bool sample(const CDT &table,const U *weights,I &z) {
+        U base=mix(key)+384*draw++;
+        for (U j=0;j<128;++j) {
+            U words[3]={mix(base+3*j),mix(base+3*j+1),mix(base+3*j+2)};
+            pre::Tape t{words,3,0};
+            if (table.draw(t,weights,z)) return true;
+        }
+        return false;
+    }
+};
+PRE_HD inline bool gaussian(Coins &coins,const U *weights,Q center,Q sigma,I &z) {
+    CDT table;
+    return table.init(center,sigma,weights) && coins.sample(table,weights,z);
+}
+
+struct White {
+    U seed;
+    const CDT *grid;
+    const U *weights;
+    C *out;
+    PRE_HD bool operator()(U i) const {
+        Coins coins{seed,i};
+        I v;
+        if (!coins.sample(*grid,weights,v)) return false;
+        out[i]={Q::integer(v)*Q::raw(0,U(1)<<16),{}};
+        return true;
+    }
+};
+struct Round {
+    U seed;
+    Q width;
+    const U *weights;
+    const C *in;
+    I *out;
+    PRE_HD bool operator()(U i) const {
+        Coins coins{seed,W*N+i};
+        return gaussian(coins,weights,in[i].re,width,out[i]);
+    }
+};
+struct Gadget {
+    U seed;
+    Q width;
+    const U *weights,*primes,*v;
+    I *z;
+    PRE_HD bool operator()(U i) const {
+        U l=i/N, q=primes[l];
+        Coins coins{seed,2*W*N+2*i};
+        return v[i]<q && sampleG<2,B,N>(v[i],q,width,coins,weights,z+l*N+i);
+    }
+};
+
+struct ToComplex {
+    const I *input;
+    C *out;
+    PRE_HD bool operator()(U i) const {
+        out[i]={Q::integer(input[i]),{}};
+        return true;
+    }
+};
+
+#ifdef __CUDACC__
+// Same arithmetic and truncation points as pre::transform. Every butterfly
+// writes a disjoint pair. The default stream orders successive spans.
+static __global__ void reorder(C *a,const C *roots,bool inverse) {
+    U i=U(blockIdx.x)*blockDim.x+threadIdx.x;
+    U k=i%N, j=i-k+(__brev(unsigned(k))>>17);
+    if (j<i) return;
+    C x=a[i],y=a[j];
+    a[i]=inverse ? y : y*roots[j%N];
+    if (i!=j) a[j]=inverse ? x : x*roots[k];
+}
+static __global__ void butterfly(C *a,const C *roots,U span,bool inverse) {
+    U i=U(blockIdx.x)*blockDim.x+threadIdx.x;
+    U j=i & (span/2-1), lo=2*i-j, hi=lo+span/2;
+    C root=roots[j*(2*N/span)];
+    C x=a[lo],y=a[hi]*(inverse ? root.conj() : root);
+    a[lo]=x+y;
+    a[hi]=x-y;
+}
+struct Finish {
+    C *a;
+    const C *roots;
+    bool inverse;
+    PRE_HD bool operator()(U i) const {
+        if (inverse) a[i]=(a[i]*roots[i%N].conj())/Q::raw(N);
+        return a[i].valid();
+    }
+};
+#endif
+inline void fft(U rows,C *a,const C *roots,bool inverse) {
+#ifdef __CUDACC__
+    reorder<<<unsigned(rows*N/128),128>>>(a,roots,inverse);
+    pe::checked(cudaGetLastError());
+    for (U span=2;span<=N;span*=2) {
+        butterfly<<<unsigned(rows*N/256),128>>>(a,roots,span,inverse);
+        pe::checked(cudaGetLastError());
+    }
+    launch(rows*N,Finish{a,roots,inverse});
+#else
+    int failed=0;
+#ifdef _OPENMP
+#pragma omp parallel for reduction(|:failed) if(rows>1)
+#endif
+    for (U i=0;i<rows;++i) failed|=!pre::transform<N>(a+i*N,roots,inverse);
+    if (failed) throw std::runtime_error("calendar spectral FFT overflow");
+#endif
+}
+
+struct Transpose {
+    const C *src;
+    Packed *dst;
+    U rows;
+    PRE_HD bool operator()(U i) const { return dst[(i%N)*rows+i/N].store(src[i]); }
+};
+
+#ifdef __CUDACC__
+// One block owns an entire spectral slot. A column of L is published
+// before any rank-one update reads it. The diagonal is scaled last.
+static __global__ void factorBlocks(Scale scale,const Packed *trap,C *lower,int *bad) {
+    const Packed *t=trap+U(blockIdx.x)*M*K;
+    C *a=lower+U(blockIdx.x)*M*M;
+    for (U index=threadIdx.x;index<M*M;index+=blockDim.x) {
+        U i=index/M,k=index%M;
+        if (k>i) continue;
+        C gram{};
+        for (U j=0;j<K;++j) gram=gram+t[i*K+j].load()*t[k*K+j].load().conj();
+        a[index]=C{i==k ? scale.b : Q{}, {}}-gram*scale.alpha;
+    }
+    __syncthreads();
+    for (U k=0;k<M;++k) {
+        Q d=a[k*M+k].re;
+        if (!d.positive()) {
+            if (!threadIdx.x) atomicExch(bad,1);
+            return; // uniform across the block
+        }
+        for (U i=k+1+threadIdx.x;i<M;i+=blockDim.x) {
+            C &l=a[i*M+k];
+            l=l/d;
+            if (!l.valid()) atomicExch(bad,1);
+        }
+        __syncthreads();
+        for (U i=k+1+threadIdx.x;i<M;i+=blockDim.x) {
+            C v=a[i*M+k]*d;
+            for (U j=k+1;j<=i;++j) {
+                C &entry=a[i*M+j];
+                entry=entry-v*a[j*M+k].conj();
+                if (!entry.valid()) atomicExch(bad,1);
+                if (i==j) entry.im={};
+            }
+        }
+        __syncthreads();
+    }
+    for (U k=threadIdx.x;k<M;k+=blockDim.x) {
+        Q d=root(a[k*M+k].re);
+        a[k*M+k]={d,{}};
+        for (U i=k+1;i<M;++i) a[i*M+k]=a[i*M+k]*d;
+    }
+}
+#endif
+
+struct PackLower {
+    const C *a;
+    Packed *out;
+    PRE_HD bool operator()(U index) const {
+        U j=index%M, i=index/M%M, slot=index/(M*M);
+        return j>i || out[slot*triangle+i*(i+1)/2+j].store(a[index]);
+    }
+};
+inline void factor(U count,Scale scale,const Packed *trap,C *lower,Packed *packed) {
+    int failed=0;
+#ifdef __CUDACC__
+    Stage<int> flag(1);
+    flag.upload(&failed,1);
+    factorBlocks<<<unsigned(count),256>>>(scale,trap,lower,flag.data);
+    pe::checked(cudaGetLastError());
+    flag.download(&failed,1);
+#else
+#ifdef _OPENMP
+#pragma omp parallel for reduction(|:failed) if(count>1)
+#endif
+    for (U slot=0;slot<count;++slot) {
+        std::vector<C> t(M*K);
+        for (U j=0;j<M*K;++j) t[j]=trap[slot*M*K+j].load();
+        failed|=!S::factorSlot(scale,t.data(),lower+slot*M*M);
+    }
+#endif
+    if (failed) throw std::runtime_error("calendar spectral LDL failure");
+    launch(count*M*M,PackLower{lower,packed});
+}
+
+// Using a separate output tile preserves all inputs while different
+// threads form rows of the same slot. The sum order matches applySlot.
+struct Apply {
+    Scale scale;
+    const Packed *trap,*lower;
+    const C *in;
+    C *out;
+    U stride;
+    PRE_HD bool operator()(U index) const {
+        U slot=index/W,i=index%W;
+        C v{};
+        if (i<M) {
+            for (U k=0;k<K;++k)
+                v=v+trap[(slot*M+i)*K+k].load()*in[(M+k)*stride+slot];
+            v=v*scale.cross;
+            for (U k=0;k<=i;++k)
+                v=v+lower[slot*triangle+i*(i+1)/2+k].load()*in[k*stride+slot];
+        } else v=in[i*stride+slot]*scale.bottom;
+        out[index]=v;
+        return v.valid();
+    }
+};
+struct Scatter {
+    const C *tileData;
+    C *out;
+    PRE_HD bool operator()(U i) const {
+        out[(i%W)*N+i/W]=tileData[i];
+        return true;
+    }
+};
+
+struct Engine {
+    Scale scale;
+    Q r,g;
+    Stage<C> roots{2*N};
+    Stage<U> weights{70};
+    Stage<CDT> grid{1};
+    std::unique_ptr<Packed[]> trap,lower;
+
+    Engine(const U *w,Pair s,Pair round,Pair gadget)
+        : r{round,false,false},g{gadget,false,false} {
+        CDT table{};
+        if (!scale.init({s,false,false},r,g) || !table.init({},Q::raw(U(1)<<48),w))
+            throw std::runtime_error("calendar sampling widths");
+        weights.upload(w,70);
+        grid.upload(&table,1);
+        std::vector<C> values(2*N);
+        makeRoots<N>(values.data());
+        roots.upload(values.data(),2*N);
+    }
+    void init(const I *master) {
+        trap.reset(new Packed[N*M*K]);
+        {
+            constexpr U batch=128;
+            Stage<I> x(batch*N);
+            Stage<C> a(batch*N);
+            Stage<Packed> transpose(batch*N);
+            std::unique_ptr<Packed[]> tmp(new Packed[batch*N]);
+            for (U j=0;j<M*K;j+=batch) {
+                U rows=std::min(batch,M*K-j);
+                x.upload(master+j*N,rows*N);
+                launch(rows*N,ToComplex{x.data,a.data});
+                fft(rows,a.data,roots.data,false);
+                launch(rows*N,Transpose{a.data,transpose.data,rows});
+                transpose.download(tmp.get(),rows*N);
+                for (U i=0;i<N;++i)
+                    std::copy_n(tmp.get()+i*rows,rows,trap.get()+i*M*K+j);
+            }
+        }
+        lower.reset(new Packed[N*triangle]);
+        Stage<Packed> t(tile*M*K),out(tile*triangle);
+        Stage<C> a(tile*M*M);
+        for (U i=0;i<N;i+=tile) {
+            t.upload(trap.get()+i*M*K,tile*M*K);
+            factor(tile,scale,t.data,a.data,out.data);
+            out.download(lower.get()+i*triangle,tile*triangle);
+        }
+    }
+    void perturb(U seed,I *p) {
+        Stage<C> noise(W*N);
+        launch(W*N,White{seed,grid.data,weights.data,noise.data});
+        fft(W,noise.data,roots.data,false);
+        {
+            Stage<Packed> t(tile*M*K),a(tile*triangle);
+            Stage<C> result(tile*W);
+            for (U i=0;i<N;i+=tile) {
+                t.upload(trap.get()+i*M*K,tile*M*K);
+                a.upload(lower.get()+i*triangle,tile*triangle);
+                launch(tile*W,Apply{scale,t.data,a.data,noise.data+i,result.data,N});
+                launch(tile*W,Scatter{result.data,noise.data+i});
+            }
+        }
+        fft(W,noise.data,roots.data,true);
+        Stage<I> rounded(W*N);
+        launch(W*N,Round{seed,r,weights.data,noise.data,rounded.data});
+        rounded.download(p,W*N);
+    }
+    void gadget(U seed,const U *primes,const U *v,I *z) {
+        Stage<U> q(L),target(L*N);
+        Stage<I> digits(K*N);
+        q.upload(primes,L);
+        target.upload(v,L*N);
+        launch(L*N,Gadget{seed,g,weights.data,q.data,target.data,digits.data});
+        digits.download(z,K*N);
+    }
+};
+inline void check(bool ok) {
+    if (!ok) throw std::runtime_error("calendar sampler smoke mismatch");
+}
+inline void smoke(const U *w,Pair s,Pair r,Pair g) {
+    Engine e(w,s,r,g);
+    constexpr U seed=1584;
+    Stage<C> values(N);
+    launch(N,White{seed,e.grid.data,e.weights.data,values.data});
+    std::vector<C> roots(2*N),ref(N),got(N);
+    makeRoots<N>(roots.data());
+    values.download(ref.data(),N);
+    auto compare=[](C x,C y) {
+        C d=x-y;
+        check(d.valid() && !(d.re.mag.hi|d.re.mag.lo|d.im.mag.hi|d.im.mag.lo));
+    };
+    for (bool inverse : {false,true}) {
+        fft(1,values.data,e.roots.data,inverse);
+        check(transform<N>(ref.data(),roots.data(),inverse));
+        values.download(got.data(),N);
+        for (U i=0;i<N;++i) compare(got[i],ref[i]);
+    }
+    // Use distinct complex trap entries and check the packed GPU factor
+    // application against the scalar dense reference at full M and K.
+    std::vector<C> t(M*K),a(M*M);
+    std::vector<Packed> packed(M*K);
+    for (U i=0;i<M*K;++i) {
+        t[i]={Q::integer(I(i%17)-8),Q::integer(I(i%23)-11)};
+        check(packed[i].store(t[i]));
+    }
+    Stage<Packed> trap(M*K),lower(triangle);
+    Stage<C> scratch(M*M),out(W);
+    trap.upload(packed.data(),M*K);
+    factor(1,e.scale,trap.data,scratch.data,lower.data);
+    launch(W,Apply{e.scale,trap.data,lower.data,values.data,out.data,1});
+    out.download(got.data(),W);
+    check(S::factorSlot(e.scale,t.data(),a.data()));
+    check(S::applySlot(e.scale,t.data(),a.data(),ref.data()));
+    for (U i=0;i<W;++i) compare(got[i],ref[i]);
+    Stage<I> rounded(W);
+    launch(W,Round{seed,e.r,e.weights.data,out.data,rounded.data});
+    std::vector<I> p(W);
+    rounded.download(p.data(),W);
+    U digest=14695981039346656037ULL;
+    for (I x:p) digest=(digest^U(x))*1099511628211ULL;
+    U q=16580609;
+    std::vector<U> targets(N);
+    for (U i=0;i<N;++i) targets[i]=(q-i-1);
+    Stage<U> prime(1),v(N);
+    Stage<I> digits(2*N);
+    prime.upload(&q,1);
+    v.upload(targets.data(),N);
+    launch(N,Gadget{seed,e.g,e.weights.data,prime.data,v.data,digits.data});
+    std::vector<I> z(2*N);
+    digits.download(z.data(),2*N);
+    for (U i=0;i<N;++i) {
+        check(residue(z[i]+I(B)*z[N+i],q)==targets[i]);
+        digest=(digest^U(z[i]))*1099511628211ULL;
+        digest=(digest^U(z[N+i]))*1099511628211ULL;
+    }
+    std::printf("Calendar sampler smoke digest=%016llx\n",static_cast<unsigned long long>(digest));
+}
+} // namespace spectral
+
+struct Spectral : private spectral::Engine {
+    Spectral(const pre::I *trap,const pre::U *weights,pre::Pair s,pre::Pair r,pre::Pair g)
+        : Engine(weights,s,r,g) { init(trap); }
+    using Engine::perturb;
+    using Engine::gadget;
+    static void smoke(const pre::U *weights,pre::Pair s,pre::Pair r,pre::Pair g) {
+        spectral::smoke(weights,s,r,g);
+    }
+};
+} // namespace explut::calendar

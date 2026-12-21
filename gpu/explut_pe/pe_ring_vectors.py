@@ -33,9 +33,12 @@ def digit(x, tower, place, base):
 
 
 def basis(profile, digits, base, rng):
-    section = PARAMS.split("def " + profile + " : Params")[1].split("\ndef ")[0]
+    name = "small" if profile == "legacy" else profile
+    section = PARAMS.split("def " + name + " : Params")[1].split("\ndef ")[0]
     qs, ps = [ast.literal_eval(re.search(name + r" := (\[[^\]]+\])", section)[1])
               for name in ("qPrimes", "pPrimes")]
+    if profile == "legacy":
+        qs, ps = qs[:4], (qs + ps)[4:8]
     moduli = qs + ps
     limbs = len(qs)
     q, p = math.prod(qs), math.prod(ps)
@@ -85,7 +88,7 @@ def basis(profile, digits, base, rng):
 
 if __name__ == "__main__":
     stream = random.Random(100)
+    basis("legacy", 3, 1024, stream)
     basis("small", 3, 1024, stream)
-    basis("smallNoisy", 3, 1024, stream)
     # Small-degree dense vectors with the actual calendar basis and radix.
     basis("calendar", 2, 4096, stream)

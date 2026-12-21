@@ -113,5 +113,12 @@ def emit_profile(name, radix):
         print(f"static constexpr Pair {name}_{suffix} = {pair(int(value * unit))};")
 
 
-emit_profile("smallNoisy", 1024)
+# smallNoisy inherits both bases and all sampler widths from small.
+emit_profile("small", 1024)
+for suffix in ("q", "p", "s", "r", "g"):
+    print(f"static constexpr auto &smallNoisy_{suffix} = small_{suffix};")
+for profile in ("small", "smallNoisy"):
+    body = params.split(f"def {profile} : Params", 1)[1].split("def ", 1)[0]
+    cutoff = int(re.search(r"errorCutoff := (\d+)", body)[1])
+    print(f"static constexpr int {profile}_errorCutoff = {cutoff};")
 emit_profile("calendar", 4096)

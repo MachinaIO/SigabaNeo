@@ -1,9 +1,55 @@
 # ExpLUT predicate encryption
 
 The standalone C++17/CUDA path uses no mxx library at build or run time.
-See [equivalence verification](EQUIVALENCE_VERIFICATION.md) for the commands,
-the two-step failure on the four-prime fixture, and the precise scope of
-the Lean and Lachesis proofs.
+See [equivalence verification](EQUIVALENCE_VERIFICATION.md) for measured
+results and the scope of the Lean and Lachesis proofs.
+
+## Standalone PE
+
+Run from this directory. Both N = 16 profiles use seven primes per basis,
+21 digits and 147 anchor columns. Only `smallNoisy` adds fresh encryption
+error. Compact expansion still rounds on `small`. The historical four-prime
+failure can be reproduced with `build/pe-check --legacy-four-prime`.
+
+```sh
+make ARCH=sm_89 pe-test pe-cuda pe-ptx pe-compare pe-stress
+make ARCH=sm_89 pe-calendar-test pe-calendar-cuda pe-calendar-ptx
+make ARCH=sm_89 pe-calendar-compare
+build/calendar-sm_89 --calendar-edge
+build/calendar-sm_89 --calendar-sample
+make ARCH=sm_89 pe-calendar-run
+```
+
+`--calendar-check` tests the full date truth table, one embedded Q anchor,
+NTT contraction, an encryption tile, an FFT and one spectral factor.
+`pe-calendar-compare` compares its complete host and GPU logs. The edge
+check runs an entire switching package with public and ciphertext rows.
+The sample check generates the dense trapdoor and factors all frequencies
+before solving one target. Neither check runs the entire two-step program.
+
+`--calendar-run` selects Setup, KeyGen, then Enc and Dec for both messages
+on February 29 and February 30. The range is January 15 through March 15.
+The BP rejects February 30. Dec returns an unrestricted bit on rejection.
+The same flags work with `build/calendar-host` (GCC with OpenMP).
+`pe-calendar-compare-run` runs both full schedules sequentially and checks
+their output, including the anchor, master, message-block and phase digests.
+Allow for a long run. One evaluation visits 512 branches, and the full
+fixture evaluates once during KeyGen and once per ciphertext.
+
+The calendar path uses deterministic replay for testing. Public draws are
+uniform in NTT order. Enc retains its private state in a tile producer
+for the lifetime of Dec. The predicate key stores the sampled anchor
+coordinates and a replay seed for its extension. This is an in-process
+test interface. Never distribute these closures or use the test seeds as
+cryptographic randomness. No mxx storage, hash expansion or serialized
+ciphertext is used.
+
+The PE tile allocator caps live requests at 12 GiB. Spectral staging uses
+separate device allocations (about 1.23 GB at peak). Budget at least 80 GiB
+of available host RAM for a full run. The packed trap and lower triangle
+consume 45,293,240,320 bytes and the 256 signed anchor rows consume
+19,797,114,880 bytes. No disk spill is required. Allocation, invalid
+factor, CDT, cutoff and preimage failures abort the run.
 
 ## Rust driver and independent arithmetic checks
 
@@ -23,11 +69,11 @@ export CUDA_ARCH=80
 make -j2 test cuda
 ./run.sh cpu date check
 python3 profiles.py  # after building AdvancedEncryption
-OMP_NUM_THREADS=1 RAYON_NUM_THREADS=1 ./run.sh cpu small run
+OMP_NUM_THREADS=1 RAYON_NUM_THREADS=1 ./run.sh cpu smallNoisy run
 ./run.sh cuda date check
 # With an NVIDIA device and sufficient scratch space
 make gpu-test
-./run.sh cuda small run
+./run.sh cuda smallNoisy run
 TMPDIR=/path/to/private/scratch ./run.sh cuda date run
 ```
 
@@ -37,7 +83,8 @@ The date run evaluates the two-symbol date program with W = 256, B = 16,
 two rounds, 30 switching packages and 45 helpers. It uses the mxx checked
 15-by-24-bit export, with a 15-prime auxiliary basis. This is a separate
 configuration from the paper's measured Table 1. No benchmark or security
-estimate is implied. The small run checks both encrypted payload bits on
+estimate is implied. The Rust driver's legacy `small` alias selects
+`smallNoisy`. This run checks both encrypted payload bits on
 an authorized input using fresh randomness and nonzero error.
 
 ## Execution and layout
@@ -187,9 +234,9 @@ implementations at the bit level is neither required nor claimed.
 
 Build with `lake build` at repository root, then `cd AdvancedEncryption && lake build`.
 Import PE.ExpLUT.Practical. Params defines AlgOK, calendar, small (the
-zero-error fixture), and smallNoisy (the driver run). AlgOK specifies
+zero-fresh-error fixture), and smallNoisy (the driver run). AlgOK specifies
 algebraic constraints. Proofs certifies all three records and Width
-certifies the trapdoor-only cutoff for both noisy profiles. Run
+certifies the trapdoor-only cutoff for all three profiles. Run
 `MXX_ROOT=/path/to/mxx python3 gpu/explut_pe/profiles.py` from the repository
 root to compare the two noisy records with the driver.
 
