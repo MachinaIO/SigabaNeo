@@ -3,8 +3,9 @@
 # native differential test, checks each launch against GraphChecks, and runs
 # the unchanged Lean replay checker on the setup and decryption checkpoints.
 # FULL_LEAN_SEGMENTS=1 also requests all intervening chains (very expensive).
-# Each Lean segment starts with a native snapshot, not a Dense.executePrefix
-# witness. The native runner alone carries the same heap through all 48 grids.
+# Each Lean segment starts with a native snapshot. FULL_XOR=1 adds the
+# two-step images. Use replay.sh --prefix checked PROFILE afterwards to
+# carry a single heap through the complete 48- or 88-grid graph in Lean.
 set -euo pipefail
 cd "$(dirname "$0")"
 src=${EXPLUT_SRC:-..}
@@ -12,7 +13,7 @@ out=generated/full-replay
 mkdir -p "$out"
 sha256sum -c production.sha256
 python3 -B audit_modules.py
-lake build ExpLUT ExpLUT.ReplayGraph:dynlib >"$out/build.log" 2>&1 ||
+lake build ExpLUT ExpLUT.DenseChecked:dynlib >"$out/build.log" 2>&1 ||
     { tail -80 "$out/build.log"; exit 1; }
 python3 "$src/preimage_tables.py" >"$out/preimage_tables.h"
 python3 -B compile_replay.py "$out"
@@ -25,6 +26,9 @@ compiler=${CXX:-g++}
 )
 "$compiler" -std=c++17 -O2 -I"$src" -I"$out" FullReplay.cpp "$out"/pe*.o -o "$out"/full-replay
 profiles=(legacy4 small7 noisy7)
+if [[ ${FULL_XOR:-0} == 1 ]]; then
+    profiles+=(xor-legacy4 xor-small7 xor-noisy7)
+fi
 abis=()
 plans=()
 for p in "${profiles[@]}"; do
@@ -33,6 +37,9 @@ for p in "${profiles[@]}"; do
     parts=(setup tail)
     if [[ ${FULL_LEAN_SEGMENTS:-0} == 1 ]]; then
         parts=(setup first branches sample enc online tail)
+        if [[ $p == xor-* ]]; then
+            parts=(setup first branches firstB branchesB sample enc online onlineB tail)
+        fi
     fi
     for segment in "${parts[@]}"; do
         plans+=("$out/$p-$segment${p: -1}.plan")

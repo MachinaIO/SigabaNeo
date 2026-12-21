@@ -1,5 +1,10 @@
 # ExpLUT PTX verification
 
+The [serialized gate backend](verified_gate/README.md) uses a separate
+PTX program and the same Lachesis model. Its parsed-source and full
+four-stage proofs have their own build and audit. This report covers the
+optimized dense and streaming programs and the standalone probes.
+
 The standalone [Lachesis project](lachesis_verify/) decodes **65 distinct
 entries**. Entry-to-exit proofs cover 21 scalar probes, five stage probes
 and both production `peDecode` entries. The production decoder proofs
@@ -581,13 +586,17 @@ requires no separate footprint hypothesis. These are results about
 synchronized records. They do not assert arbitrary PTX weak-memory
 realizability or termination of the executable for every input.
 
-### One-step replay
+### Single-heap replay
 
 After building the library and native replay dependencies, use
-`bash full_replay.sh` to create the
-legacy four-limb fixture. From the verification directory, run
-`bash replay.sh --prefix full` for `Dense.executePrefix` and the decoder
-or `bash replay.sh --prefix checked` for the instrumented execution.
+`FULL_XOR=1 bash full_replay.sh` to generate all six fixtures, or omit
+the environment variable for one-step fixtures only. From the
+verification directory, run `bash replay.sh --prefix full PROFILE` for
+`Dense.executePrefix` and the decoder, or
+`bash replay.sh --prefix checked PROFILE` for the instrumented execution.
+Select `legacy4` (the default), `small7` or `noisy7`, optionally prefixed
+by `xor-` for two steps. The launcher loads local compiled dependencies
+in import order. The entry-point library is `ExpLUT.DenseChecked:dynlib`.
 Both use the Setup allocation image, empty branch buffer and immutable
 sampler tape. Only the final comparisons read expected row, phase and
 bit images. No intermediate grid output is injected. The `pilot` and
@@ -602,6 +611,15 @@ executable. That covers 9,029 active lanes and 475 padding lanes.
 The 4,096 row bytes, 1,024 phase bytes and decision byte matched the
 host images. The decision was 1. This is a concrete execution, separate
 from the proof of the instrumented checker's success implication.
+
+The instrumented checker also completed both legacy runs. Each loaded
+13 entries and 13 allocations. Both returned the host row, phase and
+decision images, 5,121 bytes in total per run. One step took 1 h 31 min
+24 s for 48 grids (peak RSS 3,426,256 KiB). Two steps took 1 h 31 min
+48 s for 88 grids (peak RSS 3,801,880 KiB). Both processes exited zero.
+The two-step fixture is unauthorized, so this checks byte agreement only.
+The seven-limb `small7` pilot matched 1,994,496 bytes after Setup,
+switching and digit decomposition and reached the first multiply lane.
 
 Open obligations include deriving the initial image from raw tapes,
 showing successful replay for permitted inputs, linking each body's

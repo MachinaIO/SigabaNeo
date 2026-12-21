@@ -22,7 +22,7 @@ if grep -En '\b(sorry|admit|native_decide|axiom)\b' ExpLUT/*.lean ExpLUT.lean De
     echo "Unexpected proof placeholder, native decision or axiom" >&2
     exit 1
 fi
-lake build ExpLUT ExpLUT.ReplayGraph:dynlib >generated/build.log 2>&1 || { tail -80 generated/build.log; exit 1; }
+lake build ExpLUT ExpLUT.DenseChecked:dynlib >generated/build.log 2>&1 || { tail -80 generated/build.log; exit 1; }
 tail -1 generated/build.log
 python3 - <<'PY'
 from pathlib import Path
