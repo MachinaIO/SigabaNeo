@@ -35,6 +35,33 @@ example (δ : ℝ) (t : Growth) (I : ℕ → OracleImpl 1) :
       let hard := DecisionHard 2 (fun _ _ ↦ 0) hiddenKey input ext t
       (∀ κ, AdvLeAll 2 (hiddenKey κ) (input κ) (ext κ) δ) ∧ hard ∧ hard := rfl
 
+-- A problem can pass its own target to the oracle before the submission is instantiated.
+sigaba primitive Consumer where
+  given (unary κ)
+  algorithms
+    Invoke (x : Bits) → (y : Bits)
+  game WrongLength :=
+    (x : Bits) ← receive
+    y ← Invoke x
+    return y.length ≠ κ
+  requirement FixedLength := Pr[WrongLength] ≤ 0
+
+sigaba problem InModel (t : Growth) : Consumer where
+  implementation := ?
+  cost Invoke := ?
+  assumptions := ? ⊆ []
+  oracles := ? ⊆ [KeyedHash 1 t]
+
+sigaba submission ViaOracle (t : Growth) (impl : ℕ → Impl Consumer.sig 1) : InModel t where
+  implementation := impl
+  cost
+    Invoke := growth(κ ^ 2)
+  oracles := [KeyedHash 1 t]
+  FixedLength assumes nothing
+
+example (t : Growth) (impl : ℕ → Impl Consumer.sig 1) :
+    (ViaOracle t impl).oracle = Oracle.join [KeyedHash 1 t] := rfl
+
 /-- error: oracle properties do not support SearchHard -/
 #guard_msgs in
 sigaba oracle BadSearch (t : Growth) where

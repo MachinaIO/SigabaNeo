@@ -874,7 +874,9 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
   for o in uses do
     let some h ← liftCoreM (headName? o) | throwErrorAt o "expected an oracle"
     let some i := info.oracles.idxOf? h | throwErrorAt o "`{probName}` does not allow `{h}`"
-    useIdx := useIdx.push (← `((⟨$(quote i), by decide⟩ : Fin _)))
+    -- The list length is fixed at declaration time. Keep the bound closed for `decide`
+    -- even when the oracle's security target is a parameter of the submission.
+    useIdx := useIdx.push (← `((⟨$(quote i), by decide⟩ : Fin $(quote info.oracles.size))))
   let reqT := mkIdent (info.prim ++ `Req)
   let algT := mkIdent (info.prim ++ `Alg)
   let depAlts ← deps.mapM fun (r, ps) => do
