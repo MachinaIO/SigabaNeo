@@ -85,7 +85,7 @@ theorem instruction_degree (S : ℕ) : PolyCost (KeyFront.instructionCount S) 2 
   · decide
 
 private noncomputable abbrev frontSpace (S : ℕ) (hS : 0 < S) (n : ℕ) :=
-  inputBound S n hS + KeyFront.instructionCount S n + prefixWidth S n + 1
+  inputBound S n hS + KeyFront.instructionCount S n + TableFront.prepBound S n + prefixWidth S n + 1
 
 set_option maxHeartbeats 1500000 in
 private theorem front_space_degree (S : ℕ) (hS : 0 < S) : PolyCost (frontSpace S hS) 17 := by
@@ -94,7 +94,8 @@ private theorem front_space_degree (S : ℕ) (hS : 0 < S) : PolyCost (frontSpace
   have hW : PolyCost (prefixWidth S) 17 := hM.mono fun n => by
     dsimp only [inputBound,prefixWidth]
     omega
-  have bound := ((hM.add (instruction_degree S)).add hW).add (PolyCost.const 1)
+  have bound := (((hM.add (instruction_degree S)).add
+    ((TableFront.prepBound_degree S).weaken (by decide : 3 ≤ 17))).add hW).add (PolyCost.const 1)
   exact bound
 
 private noncomputable abbrev afterFront (S : ℕ) (hS : 0 < S) (n : ℕ) :=
@@ -144,9 +145,13 @@ theorem prefix_states (S : ℕ) (hS : 0 < S) : PolyCost (fun n =>
     (fun _ => loopFree_appendP ..)
     (by simpa only [pcount_appendP] using ((PolyCost.const 2).mul width).add (PolyCost.const 1))
   have dist := polySize_of_pcount (distribution S) (fun n => (distribute_count ..).1) (distribution_count_degree S)
+  have rewrite := polySize_of_pcount (fun n => TableFront.prepP (k := 8) S n 4 5 6)
+    (fun n => TableFront.prepP_loopFree ..)
+    (((TableFront.prepBound_degree S).weaken (by decide : 3 ≤ 17)).mono
+      fun n => TableFront.prepP_pcount_le S n)
   simp only [size_map,DecFront.program,Tape.Prog.size_seq]
-  exact ((PolyCost.const _).add (conv.add ((PolyCost.const _).add
-    (copy.add ((PolyCost.const _).add (PolyCost.const _)))))).add dist
+  exact ((PolyCost.const _).add (rewrite.add (conv.add ((PolyCost.const _).add
+    (copy.add ((PolyCost.const _).add (PolyCost.const _))))))).add dist
 
 noncomputable def distributionClock (S : ℕ) (hS : 0 < S) (n : ℕ) :=
   (distribution S n).timeBoundT (afterFront S hS n)

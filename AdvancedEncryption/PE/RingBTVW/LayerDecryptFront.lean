@@ -1,6 +1,7 @@
 import SigabaNeoStd.Machines.Prog.AbsBound
 import SigabaNeoStd.Machines.Prog.FlatCertificates
 import PE.RingBTVW.LayerKeyFront
+import PE.RingBTVW.TableFront
 import SigabaNeoStd.Machines.Prog.FramedKit
 import SigabaNeoStd.Machines.Prog.Lookup
 
@@ -37,22 +38,32 @@ Tapes one, two and three carry the register stream, public key and ciphertext. -
 def fields (pub key ct stream : List Bool) : Store 8 :=
   ![pub ++ key ++ ct,stream,pub,ct,[],[],[],[]]
 
+/-- Unpack the fields, rewrite the table word into a predicate word, convert it into the register
+stream and lay out the public key and the ciphertext. -/
 def program (S n pubBits : ℕ) : Tape.Prog 8 :=
-  .seq unpack <| .seq (.map conversion (KeyFront.fromPredicate S n).flat) <|
+  .seq unpack <| .seq (TableFront.prepP S n 4 5 6) <|
+  .seq (.map conversion (KeyFront.fromPredicate S n).flat) <|
   .seq (cp 5 0) <| .seq (appendP 2 5 pubBits) <| .seq (clr 5) (appT 0 3 5 6)
 
 theorem program_run_word (S n : ℕ) (w : List Bool)
     (header pub key ct : List Bool) :
     (program S n pub.length).run (inputStore 7
-      (encodeTuple [header,pub ++ key,w,ct])) = fields pub key ct (KeyFront.registerWord S n w) := by
-  have convert := KeyFront.fromPredicate_total S n [] w
+      (encodeTuple [header,pub ++ key,w,ct])) =
+        fields pub key ct (KeyFront.registerWord S n (TableFront.prep S n w)) := by
+  have rewrite : (TableFront.prepP S n 4 5 6).run (unpacked (pub ++ key) w ct) =
+      unpacked (pub ++ key) (TableFront.prep S n w) ct := by
+    rw [TableFront.run_prepP S n (by decide) (by decide) (by decide) _ rfl rfl]
+    funext i
+    fin_cases i <;> rfl
+  generalize hw' : TableFront.prep S n w = w' at rewrite ⊢
+  have convert := KeyFront.fromPredicate_total S n [] w'
   rw [FramedKit.law_eq_run_flat_of_coinFree _ (KeyFront.fromPredicate_det ..)] at convert
   have eq {α : Type} {a b : α} (e : PMF.pure a = PMF.pure b) : a = b :=
     (PMF.mem_support_pure_iff _ _).mp (e ▸ (PMF.mem_support_pure_iff a a).mpr rfl)
-  let start := unpacked (pub ++ key) w ct
-  have scopedeq : start ∘ conversion = ![[],w] := by funext i; fin_cases i <;> rfl
+  let start := unpacked (pub ++ key) w' ct
+  have scopedeq : start ∘ conversion = ![[],w'] := by funext i; fin_cases i <;> rfl
   have block : (Tape.Prog.map conversion (KeyFront.fromPredicate S n).flat).run start =
-      Function.update (unpacked (pub ++ key) [] ct) 1 (KeyFront.registerWord S n w) := by
+      Function.update (unpacked (pub ++ key) [] ct) 1 (KeyFront.registerWord S n w') := by
     rw [run_map (by decide : Function.Injective conversion),scopedeq,eq convert]
     funext i
     fin_cases i <;> first
@@ -60,15 +71,16 @@ theorem program_run_word (S n : ℕ) (w : List Bool)
       | exact (show Function.Injective conversion by decide).extend_apply _ _ 1
       | exact extend_apply_of_not_mem _ _ (by decide)
   simp only [program,run_seq,unpack_run]
-  rw [block,run_copy,run_appendP (by decide),run_clear,run_appT (by decide) (by decide) (by decide)]
+  rw [rewrite,block,run_copy,run_appendP (by decide),run_clear,run_appT (by decide) (by decide) (by decide)]
   funext i
   fin_cases i <;> simp [fields,unpacked]
 
 theorem program_run {S t : ℕ} (hS : 0 < S) (F : Growing.Program S (t+1))
     (header pub key ct : List Bool) :
     (program S (t+1) pub.length).run (inputStore 7
-      (encodeTuple [header,pub ++ key,predicateWord hS F,ct])) = fields pub key ct (encodedRegisters hS F) := by
-  rw [program_run_word, KeyFront.registerWord_compiled hS F]
+      (encodeTuple [header,pub ++ key,Growing.tableWord hS (t+1) F,ct])) =
+        fields pub key ct (encodedRegisters hS F) := by
+  rw [program_run_word, TableFront.prep_tableWord, KeyFront.registerWord_compiled hS F]
 
 /-- Cost of unframing each of the four fields and clearing the header tape. -/
 def unpackClock (M : ℕ) : ℕ := unfrT M + ((2*(2*M+1)+3) +
@@ -101,27 +113,33 @@ private theorem mapped_straight {j k} (u : Fin j → Fin k) (p : Tape.Prog j) (f
 /-- A global bound on the actual mapped parser, including conversion and copies.
 The same estimate accounts for the largest tape left for the circuit evaluators. -/
 theorem program_bounds {k} (u : Fin 8 → Fin k) (S n width M : ℕ) :
-    let L := M + KeyFront.instructionCount S n + width + 1
+    let L := M + KeyFront.instructionCount S n + TableFront.prepBound S n + width + 1
     UBP (Tape.Prog.map u (program S n width)) M (100000*L^2) (100*L) := by
   intro L
   let P := KeyFront.instructionCount S n
-  have conv := mapped_straight (u ∘ conversion) _ (KeyFront.fromPredicate_count S n).1 (16*M)
+  let Q := TableFront.prepBound S n
+  have hQ := TableFront.prepP_pcount_le (k := 8) (q := 4) (a := 5) (b := 6) S n
+  have rewrite := (mapped_straight u _ (TableFront.prepP_loopFree (k := 8) (q := 4) (a := 5) (b := 6) S n)
+    (16*M)).mono (T' := Q*(2*(16*M+Q)+5)) (M'' := 16*M+Q)
+    (Nat.mul_le_mul hQ (by omega)) (by omega)
+  have conv := mapped_straight (u ∘ conversion) _ (KeyFront.fromPredicate_count S n).1 (16*M+Q)
   rw [(KeyFront.fromPredicate_count S n).2] at conv
-  have copyPublic := mapped_straight u _ (loopFree_appendP 2 5 width) (16*M+P)
+  have copyPublic := mapped_straight u _ (loopFree_appendP 2 5 width) (16*M+Q+P)
   rw [pcount_appendP] at copyPublic
-  let Z := 16*M+P+(2*width+1)
-  have h := (unpack_bounds u M).seq <| conv.seq <|
+  let Z := 16*M+Q+P+(2*width+1)
+  have h := (unpack_bounds u M).seq <| rewrite.seq <| conv.seq <|
     (ubp_prim0 (.copy (u 5) (u 0)) rfl _).seq <| copyPublic.seq <|
     (ubp_prim0 (.clear (u 5)) rfl Z).seq (append_bounds (u 0) (u 3) (u 5) (u 6) Z)
-  change UBP ((map u unpack).seq ((map u (map conversion (KeyFront.fromPredicate S n).flat)).seq
+  change UBP ((map u unpack).seq ((map u (TableFront.prepP S n 4 5 6)).seq
+    ((map u (map conversion (KeyFront.fromPredicate S n).flat)).seq
     ((cp (u 5) (u 0)).seq ((map u (appendP 2 5 width)).seq
-    ((clr (u 5)).seq (appT (u 0) (u 3) (u 5) (u 6))))))) M _ _
+    ((clr (u 5)).seq (appT (u 0) (u 3) (u 5) (u 6)))))))) M _ _
   rw [map_map]
   apply h.mono
-  · dsimp only [unpackClock,unfrT,L,Z,P]
+  · dsimp only [unpackClock,unfrT,L,Z,P,Q]
     ring_nf
     omega
-  · dsimp only [L,Z,P]; omega
+  · dsimp only [L,Z,P,Q]; omega
 
 private theorem loop_clock_lower {k} (counter : Fin k) (body : Tape.Prog k) (l : Fin k → ℕ) :
     (l counter)^2 ≤ (Tape.Prog.loop counter body).timeBoundT l := by
@@ -152,6 +170,7 @@ theorem program_clock_lower {k} (u : Fin 8 → Fin k) (S n width : ℕ) (l : Fin
 theorem program_cert (S n w : ℕ) : (program S n w).WF ∧ (program S n w).CoinFree := by
   apply wf_coinFree_seq
   · exact ⟨wf_of_wfB (by decide +kernel),rfl⟩
+  apply wf_coinFree_seq ⟨TableFront.prepP_wf .., TableFront.prepP_coinFree ..⟩
   · exact wf_coinFree_seq (wf_coinFree_map conversion (by decide)
       ⟨XProg.wf_flat _ (KeyFront.fromPredicate_wf ..),XProg.coinFree_flat _ (KeyFront.fromPredicate_det ..)⟩)
       (wf_coinFree_seq ⟨trivial,rfl⟩ (wf_coinFree_seq ⟨wf_appendP ..,coinFree_appendP ..⟩

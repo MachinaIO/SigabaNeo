@@ -61,7 +61,7 @@ noncomputable def program {N K : ℕ} (S n : ℕ) (hk : 2^K < 2^(K+1)) (c : Conf
   .seq (distribute N K) (decryptProgram S n N K c.d (RingBTVW.Prog.decFinB hk c n).flat)
 
 theorem program_run_word {S t N K : ℕ} (exec : RegisterExecution S (t+1))
-    (w : List Bool) (same : KeyFront.registerWord S (t+1) w = exec.word)
+    (w : List Bool) (same : KeyFront.registerWord S (t+1) (TableFront.prep S (t+1) w) = exec.word)
     (hk : 2^K < 2^(K+1)) (c : Conf N K (K+1)) (hK : 2 ≤ K)
     (pk : MPK (paramsAt (N := N) (t+1) hk) (Fin c.d) (TrapCol (K+1)))
     (sk : SecretKey (Fin c.d) (TrapCol (K+1)) (R := Rg N K) (k := K+1))
@@ -78,7 +78,7 @@ theorem program_run_word {S t N K : ℕ} (exec : RegisterExecution S (t+1))
     funext i; fin_cases i <;> rfl
   rw [program,run_seq,run_map frontPorts.injective,input,
     show publicWidth n hk c = pub.length from (FixedEnc.length _ _).symm,
-    DecFront.program_run_word, show KeyFront.registerWord S n w = _ from same,run_seq,distribute_run N K pub key cipher
+    DecFront.program_run_word, show KeyFront.registerWord S n (TableFront.prep S n w) = _ from same,run_seq,distribute_run N K pub key cipher
       exec.word _ (extend_comp_of_inj frontPorts.injective ..)]
   exact RingBTVW.Prog.run_decryptFields exec hk c hK pk sk ct
 
@@ -91,9 +91,10 @@ theorem program_run {S t N K : ℕ} (hS : 0 < S) (F : Growing.Program S (t+1))
     let pub := (publicCodec n hk c).enc pk
     let key := (keyEnc c).enc sk
     let cipher := (Encryption.ciphertextCodec hk c n).enc ct
-    (program S n hk c).run (inputStore 7 (encodeTuple [header,pub ++ key,predicateWord hS F,cipher])) 0 =
+    (program S n hk c).run (inputStore 7 (encodeTuple [header,pub ++ key,Growing.tableWord hS n F,cipher])) 0 =
       encodeTuple [[decodeBit c.hN (RingBTVW.decryptRaw pk (registerPredicate hS F) sk ct)]] :=
-  program_run_word (.compiled hS F) _ (KeyFront.registerWord_compiled hS F) hk c hK pk sk ct header
+  program_run_word (.compiled hS F) _
+    (by rw [TableFront.prep_tableWord]; exact KeyFront.registerWord_compiled hS F) hk c hK pk sk ct header
 
 set_option maxRecDepth 8192 in
 theorem program_cert {N K : ℕ} (S n : ℕ) (hk : 2^K < 2^(K+1)) (c : Conf N K (K+1)) :
@@ -142,7 +143,7 @@ theorem deterministic (S n : ℕ) (hS : 0 < S) : (machine S n hS).Deterministic 
 /-- The finite-clock deterministic decryption machine on the harness's four encoded fields. -/
 theorem machine_law_word {S t : ℕ} (hS : 0 < S) (exec : RegisterExecution S (t+1))
     (w : List Bool) (hw : w.length ≤ predicateBound S (t+1))
-    (same : KeyFront.registerWord S (t+1) w = exec.word) :
+    (same : KeyFront.registerWord S (t+1) (TableFront.prep S (t+1) w) = exec.word) :
     let n := t+1
     let m := parameterIndex S n
     let c := config m (predicateBound S n)
@@ -171,8 +172,9 @@ theorem machine_law_decoded {S t : ℕ} (hS : 0 < S)
     let header := PE.paramsWord (Growing.univ S hS n) (linearUseParams n)
     ∀ pk sk ct, (machine S n hS).run (encodeTuple [header,(publicCodec n hk c).enc pk ++ (keyEnc c).enc sk,
       w,(Encryption.ciphertextCodec hk c n).enc ct]) =
-      PMF.pure (encodeTuple [[decodeBit c.hN (RingBTVW.decryptRaw pk (RegisterExecution.decoded S n w).predicate sk ct)]]) :=
-  machine_law_word hS (.decoded S (t+1) w) w hw (KeyFront.registerWord_eq ..)
+      PMF.pure (encodeTuple [[decodeBit c.hN (RingBTVW.decryptRaw pk
+        (RegisterExecution.decoded S n (TableFront.prep S n w)).predicate sk ct)]]) :=
+  machine_law_word hS (.decoded S (t+1) _) w hw (KeyFront.registerWord_eq ..)
 
 theorem machine_law {S t : ℕ} (hS : 0 < S) (F : Growing.Program S (t+1)) :
     let n := t+1
@@ -181,8 +183,9 @@ theorem machine_law {S t : ℕ} (hS : 0 < S) (F : Growing.Program S (t+1)) :
     let hk := digit_capacity m
     let header := PE.paramsWord (Growing.univ S hS n) (linearUseParams n)
     ∀ pk sk ct, (machine S n hS).run (encodeTuple [header,(publicCodec n hk c).enc pk ++ (keyEnc c).enc sk,
-      predicateWord hS F,(Encryption.ciphertextCodec hk c n).enc ct]) =
+      Growing.tableWord hS n F,(Encryption.ciphertextCodec hk c n).enc ct]) =
       PMF.pure (encodeTuple [[decodeBit c.hN (RingBTVW.decryptRaw pk (registerPredicate hS F) sk ct)]]) :=
-  machine_law_word hS (.compiled hS F) _ (predicateWord_bound hS F) (KeyFront.registerWord_compiled hS F)
+  machine_law_word hS (.compiled hS F) _ (TableFront.tableWord_length_le hS _ F)
+    (by rw [TableFront.prep_tableWord]; exact KeyFront.registerWord_compiled hS F)
 
 end AdvancedEncryption.RingBTVW.LayerProgram.Decryption

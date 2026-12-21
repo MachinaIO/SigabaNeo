@@ -1,5 +1,6 @@
 import PE.RingBTVW.TableRows
 import PE.RingBTVW.LayerExpressive
+import SigabaNeoStd.Machines.Prog.FamilyCost
 
 /-!
 # From a table word to a predicate word
@@ -157,6 +158,12 @@ theorem tableWord_length_le (n : ℕ) (F : Growing.Program S n) :
       exact Nat.mul_le_mul (by omega) (by omega)
     omega
 
+include hS in
+theorem length_le_of_prep_fits {n : ℕ} {C : List Bool}
+    (h : (prep S n C).length ≤ predicateBound S n) : C.length ≤ predicateBound S n := by
+  obtain ⟨F, rfl⟩ := (prep_fits_iff hS n C).1 h
+  exact tableWord_length_le hS n F
+
 theorem not_canonical_of_long {n : ℕ} {C : List Bool} (h : predicateBound S n < C.length) :
     ¬ ∃ F, tableWord hS n F = C := by
   rintro ⟨F, rfl⟩
@@ -271,6 +278,34 @@ theorem prepP_pcount (S n : ℕ) :
   · simp only [pcount, pcount_appW, length_junk]
     omega
 
+/-- The bound on the instructions of `prepP`. -/
+def prepBound (S n : ℕ) : ℕ := 2 * prepCount S n + predicateBound S n + 10
+
+theorem prepP_pcount_le (S n : ℕ) : (prepP (k := k) S n q a b).pcount ≤ prepBound S n :=
+  prepP_pcount S n
+
 end Run
+
+theorem predicateBound_degree (S : ℕ) : PolyCost (predicateBound S) 2 := by
+  have idx : PolyCost (fun n : ℕ => n) 1 := PolyCost.index
+  have g : PolyCost (gateBound S) 1 := by
+    unfold gateBound
+    exact ((PolyCost.const 5).add (idx.mul (PolyCost.const (S*1020)))).mono fun n => by simp
+  unfold predicateBound
+  exact (g.mul (((PolyCost.const 2).mul (((PolyCost.const 8).mul idx).add g)).add
+    (PolyCost.const 2))).mono fun n => by simp
+
+theorem prepBound_degree (S : ℕ) : PolyCost (prepBound S) 3 := by
+  have idx : PolyCost (fun n : ℕ => n) 1 := PolyCost.index
+  have pb := predicateBound_degree S
+  have count : PolyCost (prepCount S) 3 := by
+    unfold prepCount
+    exact (((idx.add (PolyCost.const 2)).mul ((idx.mul (PolyCost.const (rowWidth S))).add
+      ((PolyCost.const (2 ^ (rowWidth S + 2 ^ tableAddress S))).mul
+        (((PolyCost.const (rowWidth S + 2 ^ tableAddress S)).add pb).add (PolyCost.const 4))))).add
+      (PolyCost.const 1)).mono fun n => le_rfl
+  unfold prepBound
+  exact ((((PolyCost.const 2).mul count).add pb).add (PolyCost.const 10)).weaken (by decide)
+    |>.mono fun n => by simp
 
 end AdvancedEncryption.RingBTVW.TableFront
