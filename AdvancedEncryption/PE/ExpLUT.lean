@@ -365,8 +365,7 @@ sigaba submission submission (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS wh
   oracles := []
   correctness assumes nothing
   expressiveness assumes nothing
-  attributeHiding assumes ExpLUT.LayerFamily.assumptions (shape := S) at size κ with
-    growth(2 ^ (7 * κ))
+  attributeHiding assumes circularRingLWE (shape := S) at size κ with growth(2 ^ (7 * κ))
 
 /-- The problem of the submission: its predicates are the predicate words its `eval`
 authorizes. -/
@@ -377,14 +376,13 @@ noncomputable abbrev problem (S : ℕ) (hS : 0 < S) : Primitive :=
 noncomputable abbrev problemRegistry (S : ℕ) (hS : 0 < S) : Registry :=
   Growing.GrowingBranchingPE.registry S hS
 
-/-- The premise of attribute hiding is the registered circular Ring-LWE premise. -/
+/-- The premise of attribute hiding is this family's circular Ring-LWE premise. -/
 theorem premise_of_deps (S : ℕ) (hS : 0 < S)
     (hd : ∀ d ∈ (submission S hS).deps .attributeHiding, d.Holds) : (premise S).Holds := by
   have hdeps : (submission S hS).deps .attributeHiding =
       [Growing.GrowingBranchingPE.premise0 S hS S size(κ) growth(2 ^ (7 * κ))] := rfl
-  have h := hd (Growing.GrowingBranchingPE.premise0 S hS S size(κ) growth(2 ^ (7 * κ)))
-    (by rw [hdeps]; exact List.mem_singleton_self _)
-  exact h
+  exact (premise_holds_iff S).mpr (hd (Growing.GrowingBranchingPE.premise0 S hS S size(κ)
+    growth(2 ^ (7 * κ))) (by rw [hdeps]; exact List.mem_singleton_self _))
 
 /-- Each machine has the claimed tight cost. -/
 theorem cost_tight (S : ℕ) (hS : 0 < S) (a : PredicateEncryption.Alg) :

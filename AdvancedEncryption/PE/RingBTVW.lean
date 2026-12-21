@@ -253,7 +253,8 @@ theorem correct (S : ℕ) (hS : 0 < S) (n : ℕ) :
 open SigabaNeo.DSL Growing in
 /-- RingBTVW's submission to the growing-branching-program problem: its predicates are the
 predicate words its `eval` authorizes; Setup costs `n^34`, Enc `n^40`, KeyGen `n^41` and Dec
-`n^48`; attribute hiding assumes Ring-LWE at `2^{8κ}` for hybrids three and five. -/
+`n^48`; attribute hiding assumes Ring-LWE at `2^{8κ}` with few samples (hybrid three) and with many
+samples (hybrid five). -/
 sigaba submission submission (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS where
   Pred := PE.preds (linearUseParams κ) (implementation S hS κ)
   implementation := fun n => PE.toImpl (implementation S hS n)
@@ -266,8 +267,8 @@ sigaba submission submission (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS wh
   correctness assumes nothing
   expressiveness assumes nothing
   attributeHiding assumes
-    RingBTVW.LayerProgram.assumptions (shape := (S, Hybrid.three)) at size κ with growth(2 ^ (8 * κ)),
-    RingBTVW.LayerProgram.assumptions (shape := (S, Hybrid.five)) at size κ with growth(2 ^ (8 * κ))
+    ringLWEShort (shape := S) at size κ with growth(2 ^ (8 * κ)),
+    ringLWELong (shape := S) at size κ with growth(2 ^ (8 * κ))
 
 /-- The problem of the submission: its predicates are the predicate words its `eval`
 authorizes. -/
@@ -278,19 +279,19 @@ noncomputable abbrev problem (S : ℕ) (hS : 0 < S) : Primitive :=
 noncomputable abbrev problemRegistry (S : ℕ) (hS : 0 < S) : Registry :=
   Growing.GrowingBranchingPE.registry S hS
 
-/-- The premises of attribute hiding are the registered Ring-LWE premises of hybrids three and
+/-- The premises of attribute hiding are this family's Ring-LWE premises of hybrids three and
 five. -/
 theorem premises_of_deps (S : ℕ) (hS : 0 < S)
     (hd : ∀ d ∈ (submission S hS).deps .attributeHiding, d.Holds) :
     (premise S .three).Holds ∧ (premise S .five).Holds := by
   have hdeps : (submission S hS).deps .attributeHiding =
-      [Growing.GrowingBranchingPE.premise1 S hS (S, Hybrid.three) size(κ) growth(2 ^ (8 * κ)),
-        Growing.GrowingBranchingPE.premise1 S hS (S, Hybrid.five) size(κ) growth(2 ^ (8 * κ))] := rfl
-  have h₃ := hd (Growing.GrowingBranchingPE.premise1 S hS (S, Hybrid.three) size(κ)
-    growth(2 ^ (8 * κ))) (by rw [hdeps]; exact List.mem_cons_self)
-  have h₅ := hd (Growing.GrowingBranchingPE.premise1 S hS (S, Hybrid.five) size(κ)
-    growth(2 ^ (8 * κ))) (by rw [hdeps]; exact List.mem_cons_of_mem _ (List.mem_singleton_self _))
-  exact ⟨h₃, h₅⟩
+      [Growing.GrowingBranchingPE.premise1 S hS S size(κ) growth(2 ^ (8 * κ)),
+        Growing.GrowingBranchingPE.premise2 S hS S size(κ) growth(2 ^ (8 * κ))] := rfl
+  have h₃ := hd (Growing.GrowingBranchingPE.premise1 S hS S size(κ) growth(2 ^ (8 * κ)))
+    (by rw [hdeps]; exact List.mem_cons_self)
+  have h₅ := hd (Growing.GrowingBranchingPE.premise2 S hS S size(κ) growth(2 ^ (8 * κ)))
+    (by rw [hdeps]; exact List.mem_cons_of_mem _ (List.mem_singleton_self _))
+  exact ⟨(premise_three_iff S).mpr h₃, (premise_five_iff S).mpr h₅⟩
 
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 1500000 in

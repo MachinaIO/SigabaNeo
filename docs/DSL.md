@@ -876,9 +876,11 @@ their properties; no language change.
   `PE.preds` turn them into submissions (the predicates are the words `eval` authorizes), and the
   bridges to the new requirements (`correctness_of_correct`, `expressiveness_of_expressive`,
   `Hiding.attributeHiding_of_indexed`) are proved. The growing-branching-program problem is
-  `sigaba problem GrowingBranchingPE` (`PE/GrowingBranchingProblem.lean`), whose allowed
-  assumptions are the circular Ring-LWE and Ring-LWE assumptions of the two submissions, and
-  ExpLUT and RingBTVW are `sigaba submission`s to it. Each submission claims the cost of each
+  `sigaba problem GrowingBranchingPE` (`PE/GrowingBranchingProblem.lean`). It registers its own
+  allowed assumptions (`sigaba register`): circular Ring-LWE and two Ring-LWE families, with
+  their parameter schedules written out there, independently of any implementation. ExpLUT and
+  RingBTVW are `sigaba submission`s to it; each proves that its own lattice parameters are the
+  problem's (`latticeParameters_eq`, `latticeParameters_three`, `latticeParameters_five`). Each submission claims the cost of each
   algorithm, and all eight claims are proved (RingBTVW's KeyGen is `Θ(n^41)`). The two
   submissions fill `Pred` differently, so they are compared outside a common `Standings`.
 * The `sigaba-problem-author` skill writes `sigaba primitive` and `sigaba problem`.
