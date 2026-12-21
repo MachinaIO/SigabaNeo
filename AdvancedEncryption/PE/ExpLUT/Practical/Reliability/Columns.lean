@@ -1,4 +1,5 @@
 import PE.ExpLUT.Practical.Reliability.Joint
+import PE.ExpLUT.Practical.StrictChecks
 
 /-! Cutoff control for all original and indexed key schedules under a single
 condition on the original centered trapdoor. No numerical hypotheses on
@@ -109,7 +110,7 @@ theorem calendar_columns (T : Trap calendar) (h : Source.Admitted calendarProfil
     Reliable T calendarProfile (generated calendarProfile FinitePE.factors calendarInitialized) (1/72) := by
   refine ColumnRetry.margin_reliable T _ _ calendar_sizes
     (Source.calendar_source_conditions ⟨0,T,0⟩ h).2.1 (by decide +kernel) calendar_density
-    (t := 2757/10^9) ?_ (fun a v => Source.calendar_source_column ⟨a,T,v⟩ h)
+    (t := 1/2^23) ?_ (fun a v => Source.Strict.calendar_column ⟨a,T,v⟩ h)
   rw [AnchorTail.charge, ← ENNReal.ofReal_add (by positivity) (by norm_num)]
   apply ENNReal.ofReal_le_ofReal
   norm_num [Params.mB, calendar]

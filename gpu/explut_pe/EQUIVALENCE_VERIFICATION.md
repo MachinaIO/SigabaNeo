@@ -56,10 +56,10 @@ CALENDAR_SPILL=1 ARCH=sm_89 gpu/explut_pe/run.sh pe-cuda calendar run
 git diff --check
 ```
 
-At the joint failure checkpoint, AdvancedEncryption
-completed 11,195 jobs. The log audit covered 95 exported theorems and
+At the joint statistical comparison checkpoint, AdvancedEncryption
+completed 11,253 jobs. The log audit covered 95 exported theorems and
 eight definitions. An independent traversal with `Lean.collectAxioms`
-checked 6,348 theorem constants in 274 Practical modules, including the
+checked 6,705 theorem constants in 303 Practical modules, including the
 nested scalar, gadget, convolution, stability, reliability and correctness proofs. The separate Lean 4.35.0
 Lachesis project built 20,763 jobs and passed 226 theorem checks,
 65 distinct entry decodes and eleven byte replay plans. Four host-schedule
@@ -428,6 +428,13 @@ The last bound holds for any calendar column cap of at least 23.
 bounds together with these unconditional estimates, including the
 64-attempt case. The original calendar core fails with probability
 strictly above 1/2. See [the full transcript estimates](GAUSSIAN_CERTIFICATE.md#authorized-transcript-failure).
+
+[`Reliability.ConcreteJoint`](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/ConcreteJoint.lean)
+also compares all four output words to a reference changing only the raw
+anchor sampler to the ideal Gaussian on its coset. The joint statistical
+distance is at most 3.96 × 10⁻¹¹ for both small profiles and 2.95 × 10⁻⁵
+for calendar. The proof includes unauthorized inputs and all aborts.
+See [the comparison and the separate perturbation lower bound](GAUSSIAN_CERTIFICATE.md#actual-ldl-and-generated-columns).
 
 The closed cases cover the original three profiles, the five-extension
 calendar variant, the 23-column-attempt variants of all three profiles

@@ -310,19 +310,56 @@ matrix formed by the quantized embedding of the centered trapdoor must
 have spectral norm at most the listed cap. `Source.Admitted` expresses
 the mathematical condition. The `*_certified_column` theorems also
 accept a successful rational certificate check on that input. Both
-routes analyze the actual Q64.64 factors, online transform and rounding.
-The test does not inspect the LDL result. All values in the last two
-columns are upper bounds on statistical distance.
+routes analyze the Q64.64 factors, direct online transform and rounding
+in the Lean model. The test does not inspect the LDL result. The table uses
+the improved calendar estimate in
+[`StrictChecks`](../../AdvancedEncryption/PE/ExpLUT/Practical/StrictChecks.lean)
+and the per-draw accounting in
+[`Reliability.Targets`](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/Targets.lean).
+All values in the last two columns are upper bounds on statistical distance.
 
 | Profile | Cap | Untruncated perturbation | Generated column including abort |
 | --- | ---: | ---: | ---: |
-| small, smallNoisy | 340 | 2.28 × 10⁻¹² | 2.03 × 10⁻¹¹ |
-| calendar | 21,000 | 2.685 × 10⁻⁶ | 2.757 × 10⁻⁶ |
+| small, smallNoisy | 340 | 2.28 × 10⁻¹² | 6.78 × 10⁻¹² |
+| calendar | 21,000 | 9.555 × 10⁻⁸ | 1.136 × 10⁻⁷ |
 
 The perturbation reference projects the full integer Gaussian, including
 every wrap. The column comparison includes the table, retry, digit,
-convolution and normalization charges. These estimates do not establish
-the earlier 2⁻⁴⁸ marginal objective.
+convolution and normalization charges.
+[`MarginalChecks`](../../AdvancedEncryption/PE/ExpLUT/Practical/MarginalChecks.lean)
+proves that the earlier 2⁻⁴⁸ objective for the calendar perturbation is
+false. The total variation distance between the untruncated implementation
+and `Convolution.reference` strictly exceeds 5.07 × 10⁻¹⁵ for **every**
+admitted calendar input, including the zero trapdoor. This lower bound
+concerns the intermediate perturbation alone. The final column still meets
+its 2⁻²³ target.
+
+## Statistical distance of the four outputs
+
+With the actual Setup law, `small_target`, `noisy_target` and
+`calendar_target` give 2⁻³⁵, 2⁻³⁵ and 2⁻²³ respectively for one raw
+column. The caller can select its left matrix and target after seeing
+the public key and trapdoor. For a sequence of n adaptive requests,
+`Reliability.adaptive` charges the admission event once and the column
+estimate n times. Each request uses fresh independent words.
+
+[`Reliability.ConcreteJoint`](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/ConcreteJoint.lean)
+compares the joint Setup, KeyGen, Enc and Dec output to the same protocol
+using ideal Gaussian coset samples for the raw anchor columns. Both sides
+retain the exact finite extension sampler, cutoffs, retry policy, encryption
+and decoder. Aborts remain observable. The bound includes the probability
+of leaving the admitted domain under the actual signed Setup distribution.
+
+| Profiles and variants | Anchor columns | Joint TV bound |
+| --- | ---: | ---: |
+| small and smallNoisy, original or 23 attempts | 4 | 3.96 × 10⁻¹¹ |
+| calendar, original, five extensions, 23 or 64 attempts | 256 | 2.95 × 10⁻⁵ |
+
+The comparison covers a single key issuance for any encoded predicate,
+attribute and bit, including unauthorized cases. Whole-column retries
+increase the per-column charge by at most 72/71 by summing the probabilities
+of reaching each attempt. The result concerns independent logical bits.
+It makes no assumption that a seeded fixture is a source of such bits.
 
 ## Setup and encryption on independent fair bits
 
