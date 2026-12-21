@@ -340,6 +340,31 @@ use the direct transform. The two finite rounding orders have distinct
 specifications. A numerical theorem for integer recurrences does not by
 itself prove the CUDA flag behavior or the compiled parallel loop.
 
+[FastProfiles](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/FastProfiles.lean)
+and [FastComparison](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/FastComparison.lean)
+use the integer radix-two centers inside finite KeyGen. They include
+Setup, extension sampling, dependent targets, all row draws, encryption,
+decryption and abortion. Every authorized, non-aborted transcript
+recovers its input bit for any number of attempts. With five extension
+candidates and at least 23 whole-column attempts, the following bounds
+hold over fresh fair tapes, with no admission premise.
+
+| Profile | Failure in one protocol | TV for one adaptive target after Setup | Joint TV | Full attempts for failure ≤ 2⁻¹²⁸ |
+| --- | ---: | ---: | ---: | ---: |
+| small | 1.202 × 10⁻¹¹ | 2⁻³⁵ | 4.65 × 10⁻¹¹ | 4 |
+| smallNoisy | 1.26 × 10⁻¹¹ | 2⁻³⁵ | 4.65 × 10⁻¹¹ | 4 |
+| calendar | 4.391 × 10⁻¹⁵ | 2⁻²³ | 3.04 × 10⁻⁵ | 3 |
+
+The joint TV comparison replaces raw anchors by exact coset samples,
+retaining cutoff, retries, extension sampling and every output including
+abort. It holds for any number of column attempts, any extension retry
+budget and arbitrary predicates, including unauthorized calls. The failure
+bounds require authorization. Full attempts repeat only on upstream abort
+before any output is published. The noisy encryption floor of
+5.885014697 × 10⁻¹³ applies to the fast protocol too. These statements
+concern the finite algorithms and their reference machine semantics.
+The four gate circuit witnesses described below use direct transforms.
+
 ## What Lean checks
 
 Modules are under [Practical](../../AdvancedEncryption/PE/ExpLUT/Practical/).

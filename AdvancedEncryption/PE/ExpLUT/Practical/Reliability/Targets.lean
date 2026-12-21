@@ -108,17 +108,18 @@ def sampled (q : Sampler p) (select : Select p) (n : ℕ) :=
     | none => PMF.pure none
     | some (K,T) => (series q select K T n []).map fun xs => some ((K,T),xs)
 
-theorem adaptive {P : Profile p} {D : Tables p} {cap fee : ℝ}
+theorem adaptive_with {P : Profile p} {q : Sampler p} {cap fee : ℝ}
     (ht : p.sigmaT = trapdoorStdDev) (hn : p.mBar*p.tau*p.n ≤ 265*30*32768)
-    (h : Within P D cap fee) (select : Select p) (n : ℕ) :
-    CloseTo (sampled (concrete P D) select n) (sampled (reference P) select n)
+    (h : ∀ I : Input p, Source.Admitted P I.T cap →
+      CloseTo (q I) (reference P I) (ENNReal.ofReal fee)) (select : Select p) (n : ℕ) :
+    CloseTo (sampled q select n) (sampled (reference P) select n)
       (budget P cap + n * ENNReal.ofReal fee) := by
   unfold sampled
   refine setup_mix P cap ht hn ?_ ?_
   · rfl
   intro K T ha
   have hs (xs : List (Option (Column p))) :
-      CloseTo (series (concrete P D) select K T n xs) (series (reference P) select K T n xs)
+      CloseTo (series q select K T n xs) (series (reference P) select K T n xs)
         (n * ENNReal.ofReal fee) := by
     induction n generalizing xs with
     | zero => rw [Nat.cast_zero,zero_mul,series,series]; exact CloseTo.refl _
@@ -126,6 +127,13 @@ theorem adaptive {P : Profile p} {D : Tables p} {cap fee : ℝ}
       rw [series,series,Nat.cast_succ,add_mul,one_mul,add_comm]
       exact (h ⟨(select K T xs).1,T,(select K T xs).2⟩ ha).bind (fun z _ => ih (z::xs))
   exact (hs []).map _
+
+theorem adaptive {P : Profile p} {D : Tables p} {cap fee : ℝ}
+    (ht : p.sigmaT = trapdoorStdDev) (hn : p.mBar*p.tau*p.n ≤ 265*30*32768)
+    (h : Within P D cap fee) (select : Select p) (n : ℕ) :
+    CloseTo (sampled (concrete P D) select n) (sampled (reference P) select n)
+      (budget P cap + n * ENNReal.ofReal fee) :=
+  adaptive_with ht hn h select n
 
 def AfterSetup (P : Profile p) (D : Tables p) (bits : ℕ) :=
   ∀ select : Select p, CloseTo (sampled (concrete P D) select 1)
