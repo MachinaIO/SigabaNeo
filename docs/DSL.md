@@ -4,6 +4,8 @@ Status: **implemented** (`SigabaNeoDSL/`, the trusted-core changes of §13, `Sig
 §15 lists where the implementation differs from the agreed design and what is not ported yet.
 Examples that compile: `SigabaNeoDSL/Tests/Examples.lean`, `SigabaNeoStd/Foundations/`
 (`Cipher`, `UHF`, `RandomOracle`, `KeyAgreement`), `SigabaNeoStd/Lattices/`.
+The [one-bit Regev example](../SigabaNeoStd/Examples/README.md) walks through a primitive,
+a problem, an LWE registration, a shared random oracle and a submission with its full `Spec` proof.
 
 ## 0. Goal
 

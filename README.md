@@ -134,6 +134,11 @@ The standard library's one-time pad has a submission for growing key and message
 At index n it uses n-bit keys and n-bit messages. Its proof gives perfect secrecy and a
 tight degree-two cost for the explicit tape machines (`OTP.linearLength_spec`).
 
+The [one-bit public-key encryption example](SigabaNeoStd/Examples/README.md) follows a
+primitive, a problem and a Regev submission through the DSL. It proves exact decryption,
+IND-CPA security under a registered decision-LWE premise in the random oracle model, and
+tight cost rates for all three machines (`RegevPKE.submission_spec`).
+
 The branching-program predicate-encryption primitive reads one fresh byte at each of n
 layers and uses a fixed positive state count. Setup is charged once and KeyGen,
 Enc and Dec are charged n times each. For fixed state count, Setup has tight cost Θ(n²⁵) for ExpLUT and Θ(n³⁴)
