@@ -6,19 +6,17 @@
 #include <array>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <utility>
 
-// A deterministic replay harness. Uniform public draws are made in NTT
-// order. Only the producer of a ciphertext tile has access to Enc coins.
-// All persistent extension-key coordinates use a separate replay stream.
+// In-process handles only. The engine and immutable PK must outlive their producers.
+// Use tape::Input(store,id) for Setup, KeyGen and Enc. Dec takes no coins.
+// Integer arguments preserve the deterministic regression schedule.
 namespace explut::calendar {
 using pre::I;
 using pre::U;
 using pre::Q;
 using pre::CDT;
-constexpr size_t N=32768, L=15, P=N*L, T=30, J=60, M=265, A=M+T;
-constexpr int W=256, H=45;
-constexpr I cutoff=2610114297LL;
 static_assert(W*(A+H*J+T+1)+J==774716);
 static_assert(sizeof(size_t)==8);
 inline void require(bool v,const char *msg) {
@@ -44,6 +42,15 @@ inline std::array<int,H> helpers() {
     for(int i=1;i<W;++i) if(i<16 || i>240 || !(i%16)) result.at(h++)=i;
     require(h==H,"helper count");
     return result;
+}
+
+// For n=32768, 257^e mod 65536 = 1+256*e. Thus the ascending
+// exponents above have exactly the order of Params.helperIndices.
+inline U rankOf(int e) {
+    static const auto list=helpers();
+    const auto it=std::find(list.begin(),list.end(),e);
+    require(it!=list.end(),"invalid helper exponent");
+    return it-list.begin();
 }
 
 // The default stream orders device work, including tile reuse. Transfers
@@ -144,6 +151,39 @@ struct Slice {
     PRE_HD U base(U seed,size_t i,size_t span,U stride) const {
         return k<0 ? seed+i*stride :
             stream(seed,tag,pkg*J+i/span)+stride*(k*span+i%span);
+    }
+};
+struct IndexedUniform {
+    const R *r;
+    V *out;
+    int towers;
+    PRE_HD int operator()(U i,const U *words) const {
+        unsigned l=i/N%towers;
+        U x=*words,m=r->q[l];
+        if(x<r->rest[l]) return 1;
+        if(out) out[i]=R::reduce(x-pre::mulhi(x,r->reciprocal[l])*m,m);
+        return 0;
+    }
+};
+struct IndexedSecret {
+    I *out;
+    PRE_HD int operator()(U i,const U *words) const {
+        if(!*words) return 1; // 2^64 mod 3
+        out[i]=I(*words%3)-1;
+        return 0;
+    }
+};
+struct IndexedDraw {
+    const CDT *table;
+    const U *weights;
+    I *out;
+    I bound;
+    PRE_HD int operator()(U i,const U *words) const {
+        I z;
+        if(!spectral::attempt(*table,weights,words,z)) return 1;
+        if(z < -bound || z > bound) return -1;
+        if(out) out[i]=z;
+        return 0;
     }
 };
 struct peSetupUniform {
@@ -333,16 +373,17 @@ using Family=std::vector<V>;
 struct Cipher;
 using Online=std::vector<Cipher>;
 struct Public {
-    U seed;
+    tape::Input coins;
     std::vector<V> anchor; // first Q row in coefficient order
 };
 struct Key {
-    U seed;
+    tape::Input coins;
     Store<I> anchors; // before the per-row automorphism
     U hash=14695981039346656037ULL;
 };
 struct Cipher {
     // Enc owns the closure state. Dec can request only encrypted columns.
+    bool indexed=false;
     std::function<void(V*,int)> helper;
     std::function<void(V*,int)> bottom;
     std::function<void(V*,int,int,const V*)> compact;
@@ -405,6 +446,42 @@ struct Engine {
         draw(a.p,count,seed,key?t->key:t->chi,key?cutoff:31);
         encode(v,a.p,count,big);
     }
+    // FiniteCore.rns returns coefficients. The raw first anchor is
+    // projected before the embedding NTT. All other consumers expect slots.
+    void publicDraw(const tape::Input &input,V *dst,U n,U base,int tag,U index=0,
+                    bool big=false,bool raw=false) const {
+        if(!input.indexed()) {
+            uniform(dst,n,stream(input.seed,tag,index),big);
+            return;
+        }
+        spectral::indexed<1>(input,tape::Stage::Setup,base,n*P*(big?2:1),
+                             IndexedUniform{r,dst,big?30:15});
+        if(dst && !raw) ntt(r,dst,n,false,big);
+    }
+    // Setup and Enc must reject even if a lazy producer is never called.
+    // Scan only the deferred regions, keeping no padded tape or PK/CT copy.
+    void validatePublic(const tape::Input &input) const {
+        require(input.indexed(),"expected indexed Setup");
+        publicDraw(input,nullptr,A,tape::anchors+2*A*tape::narrow,15,0,true);
+        publicDraw(input,nullptr,(tape::compact-tape::message)/tape::narrow,
+                   tape::message,16);
+        publicDraw(input,nullptr,2*tape::companions,tape::compact,13,0,true);
+    }
+    void validateErrors(const tape::Input &input) const {
+        spectral::indexed<3>(input,tape::Stage::Enc,tape::errors,
+            (tape::encWords-tape::errors)/tape::db,IndexedDraw{&t->chi,t->weights,nullptr,31});
+    }
+    void noiseAt(const tape::Input &input,V *dst,int n,U base,int tag,U index=0,
+                 bool big=false,bool key=false) const {
+        if(!input.indexed()) {
+            noise(dst,n,stream(input.seed,tag,index),big,key);
+            return;
+        }
+        Tile<I> values(n*N);
+        spectral::indexed<3>(input,key?tape::Stage::KeyGen:tape::Stage::Enc,base,n*N,
+            IndexedDraw{key?&t->key:&t->chi,t->weights,values.p,key?cutoff:31});
+        encode(dst,values.p,n,big);
+    }
     // Output, inputs and strides are measured in whole polynomials.
     void op(V *dst,const V *x,int count,int sign=1,int e=0,bool reset=false,bool big=false) const {
         size_t span=big ? 2*P : P;
@@ -418,11 +495,12 @@ struct Engine {
         apply(count*span,peMulSlots{r,dst,s,a,0,span,1,big?30:15,sign,0,false});
     }
     void helper(const Public &pk,V *out,int row,int e) const {
-        uniform(out,J,stream(pk.seed,10+row,e));
+        U base=e ? tape::publicHelper(rankOf(e),row) : tape::init+row*J*tape::narrow;
+        publicDraw(pk.coins,out,J,base,10+row,e);
     }
     void top(const Public &pk,V *out,int pkg) const {
         int e=shift(pkg);
-        if(!e) uniform(out,J,stream(pk.seed,12,pkg));
+        if(!e) publicDraw(pk.coins,out,J,tape::top+pkg*J*tape::narrow,12,pkg);
         else {
             Block a(J);
             helper(pk,a.p,0,W-e);
@@ -430,19 +508,33 @@ struct Engine {
         }
     }
     void compact(const Public &pk,V *out,int row,int pkg,int k) const {
-        uniform(out,J,pk.seed,true,Slice{k,13+row,pkg});
+        if(!pk.coins.indexed()) {
+            uniform(out,J,pk.coins.seed,true,Slice{k,13+row,pkg});
+            return;
+        }
+        for(U j=0;j<J;++j) {
+            U pos=row*tape::companions+tape::companion(pkg,j,k);
+            publicDraw(pk.coins,out+2*j*P,1,tape::compact+2*pos*tape::narrow,13+row,0,true,true);
+        }
+        ntt(r,out,J,false,true);
     }
-    void setup(U seed,Public &pk,std::vector<I> &master) const {
-        pk.seed=stream(seed,1);
+    void setup(tape::Input input,Public &result,std::vector<I> &ms) const {
+        if(input.indexed()) validatePublic(input);
+        Public pk;
+        std::vector<I> master;
+        pk.coins=input.indexed() ? input : tape::Input(stream(input.seed,1));
         master.resize(M*T*N);
         pk.anchor.resize(2*A*P);
         Block left(M);
-        uniform(left.p,M,stream(seed,2));
+        publicDraw(input,left.p,M,tape::left,2);
         Block right(T);
         right.clear();
         for(size_t i=0;i<M;++i) {
             Tile<I> a(T*N);
-            draw(a.p,T,stream(seed,3,i),t->trap,48);
+            if(input.indexed())
+                spectral::indexed<3>(input,tape::Stage::Setup,i*T*tape::noise,T*N,
+                    IndexedDraw{&t->trap,t->weights,a.p,std::numeric_limits<I>::max()});
+            else draw(a.p,T,stream(input.seed,3,i),t->trap,48);
             download(master.data()+i*T*N,a.p,T*N);
             Block v(T);
             encode(v.p,a.p,T);
@@ -450,7 +542,7 @@ struct Engine {
         }
         for(int j=0;j<int(A);++j) {
             Block u(2),d(1);
-            uniform(u.p,1,stream(seed,4,j),true);
+            publicDraw(input,u.p,1,tape::anchors+2*j*tape::narrow,4,j,true,true);
             project(r,u.p,d.p,1);
             ntt(r,d.p,1,false);
             ntt(r,u.p,1,false,true);
@@ -458,26 +550,41 @@ struct Engine {
             ntt(r,u.p,1,true,true);
             download(pk.anchor.data()+2*j*P,u.p,2*P);
         }
+        result=std::move(pk);
+        ms=std::move(master);
     }
     // The compact producer sees no BP or key. Its randomness is indexed by
     // package and column, so repeated reads reproduce identical ciphertext.
-    Cipher enc(const Public &pk,U seed,int month,int day,bool message) const {
+    Cipher enc(const Public &pk,tape::Input input,int month,int day,bool message) const {
+        require(input.indexed()==pk.coins.indexed(),"mixed calendar coin modes");
         require(unsigned(month)<32 && unsigned(day)<32,"calendar symbols");
         auto s=std::make_shared<Block>(2);
         Tile<I> a(N);
-        std::vector<I> secret(N);
-        for(size_t i=0;i<N;++i) {
-            U x=0;
-            for(int j=0;j<128 && !x;++j) x=mix(stream(seed,20)+128*i+j);
-            require(x!=0,"ternary abort");
-            secret[i]=I(x%3)-1;
+        if(input.indexed()) {
+            spectral::indexed<1>(input,tape::Stage::Enc,0,N,IndexedSecret{a.p});
+            validateErrors(input);
+        } else {
+            std::vector<I> secret(N);
+            for(size_t i=0;i<N;++i) {
+                U x=0;
+                for(int j=0;j<128 && !x;++j) x=mix(stream(input.seed,20)+128*i+j);
+                require(x!=0,"ternary abort");
+                secret[i]=I(x%3)-1;
+            }
+            upload(a.p,secret.data(),N);
         }
-        upload(a.p,secret.data(),N);
         encode(s->p,a.p,1,true);
+        return producers(pk,input,month,day,message,s);
+    }
+    // Internal component shared with bounded tape probes. Inputs have
+    // already passed the stage checks in enc().
+    Cipher producers(const Public &pk,tape::Input input,int month,int day,bool message,
+                     std::shared_ptr<Block> s) const {
         Cipher ct;
+        ct.indexed=input.indexed();
         ct.helper=[=,&pk](V *v,int e) {
             Block b(J);
-            noise(v,J,stream(seed,21,e));
+            noiseAt(input,v,J,e ? tape::encHelper+rankOf(e)*J*tape::noise : tape::encInit,21,e);
             helper(pk,b.p,1,e);
             op(v,b.p,J);
             helper(pk,b.p,0,e);
@@ -495,7 +602,7 @@ struct Engine {
                 op(b.p,y.p,J,-1);
                 op(v,b.p,J,1,e,true);
             } else {
-                noise(v,J,stream(seed,22,pkg));
+                noiseAt(input,v,J,tape::encTop+pkg*J*tape::noise,22,pkg);
                 top(pk,b.p,pkg);
                 encrypt(v,s->p,b.p,J,false,-1);
                 apply(J*P,peEncPayload{r,v,s->p,0,8*(pkg?day:month),1,0});
@@ -506,7 +613,12 @@ struct Engine {
             Block b(2*J),u(2),d(J);
             op(u.p,s->p,1,1,shift(pkg),true,true);
             Tile<I> error(J*N);
-            draw(error.p,J,seed,t->chi,31,Slice{k,23,pkg});
+            if(input.indexed()) {
+                for(U j=0;j<J;++j)
+                    spectral::indexed<3>(input,tape::Stage::Enc,
+                        tape::encCompact+tape::companion(pkg,j,k)*tape::noise,N,
+                        IndexedDraw{&t->chi,t->weights,error.p+j*N,31});
+            } else draw(error.p,J,input.seed,t->chi,31,Slice{k,23,pkg});
             encode(v,error.p,J,true);
             compact(pk,b.p,1,pkg,k);
             op(v,b.p,J,1,0,false,true);
@@ -517,11 +629,12 @@ struct Engine {
             apply(J*P,peEncDelta{r,t,v,d.p,u.p,k});
         };
         ct.anchor=[=,&pk](V *v,int first,int count) {
-            // Fixed coordinate seeds irrespective of the consumer tile size.
+            // Fixed coordinates irrespective of the consumer tile size.
             Block b(2*count);
             for(int i=0;i<count;++i) {
-                noise(v+2*i*P,1,stream(seed,24,first+i),true);
-                uniform(b[2*i],1,stream(pk.seed,15,first+i),true);
+                noiseAt(input,v+2*i*P,1,tape::errors+(first+i)*tape::noise,24,first+i,true);
+                publicDraw(pk.coins,b[2*i],1,tape::anchors+2*(A+first+i)*tape::narrow,
+                           15,first+i,true);
             }
             op(v,b.p,count,1,0,false,true);
             upload(b.p,pk.anchor.data()+2*first*P,2*count*P);
@@ -530,10 +643,10 @@ struct Engine {
         };
         ct.message=[=,&pk](V *v) {
             Block b(1);
-            noise(v,1,stream(seed,25));
-            uniform(b.p,1,stream(pk.seed,16));
+            noiseAt(input,v,1,tape::errors+A*tape::noise,25);
+            publicDraw(pk.coins,b.p,1,tape::message,16);
             encrypt(v,s->p,b.p,1);
-            uniform(b.p,1,stream(pk.seed,17));
+            publicDraw(pk.coins,b.p,1,tape::message+tape::narrow,17);
             op(v,b.p,1);
             if(message) {
                 std::vector<V> half(P);
@@ -669,7 +782,7 @@ struct Engine {
     // Stream each helper once, reuse each sampled extension across
     // all online phases. Offline correction at row i+e uses row i's key.
     void extension(const Public &pk,const Online &cts,const Block &out,const Block &dc,
-                   U seed,Block &sum) const {
+                   const tape::Input &input,Block &sum,const V *outputKey=nullptr) const {
         int count=std::max(1,int(cts.size()));
         Block h(count*J),key(J),b(J);
         for(int e:indices) {
@@ -682,7 +795,7 @@ struct Engine {
                 }
             }
             for(int i=0;i<W;++i) {
-                noise(key.p,J,stream(seed,30,i*W+e),false,true);
+                noiseAt(input,key.p,J,tape::extension(i,rankOf(e)),30,i*W+e,false,true);
                 if(cts.empty()) {
                     dot(sum[i],h.p,key.p,J,-1,i);
                     apply(P,peKeyGenCorrection{r,sum[(i+e)%W],key.p});
@@ -698,19 +811,22 @@ struct Engine {
             }
         }
         for(int i=0;i<W;++i) {
-            noise(key.p,T,stream(seed,31,i),false,true);
+            noiseAt(input,key.p,T,tape::dc+i*T*tape::noise,31,i,false,true);
             if(cts.empty()) {
                 dot(sum[i],dc.p,key.p,T,-1,i);
-                noise(key.p,1,stream(seed,32,i),false,true);
+                noiseAt(input,key.p,1,tape::identity+i*tape::noise,32,i,false,true);
                 op(sum[i],key.p,1,-1);
             } else for(int j=0;j<count;++j)
                 dot(sum[j],dc[j*T],key.p,T,-1,i);
         }
-        noise(key.p,J,stream(seed,33),false,true);
-        if(cts.empty()) dot(sum.p,out.p,key.p,J,-1);
+        if(!outputKey) {
+            noiseAt(input,key.p,J,tape::output,33,0,false,true);
+            outputKey=key.p;
+        }
+        if(cts.empty()) dot(sum.p,out.p,outputKey,J,-1);
         else for(int j=0;j<count;++j) {
-            dot(sum[j],out[(2+j)*J],key.p,J,-1);
-            dot(sum[j],out[J],key.p,J);
+            dot(sum[j],out[(2+j)*J],outputKey,J,-1);
+            dot(sum[j],out[J],outputKey,J);
         }
     }
     // Only the first two primes enter the bounded signed lift. Cache
@@ -726,7 +842,7 @@ struct Engine {
         return basis;
     }
     void preimage(const Tile<V> &basis,Spectral &spectral,const Block &a,
-                  const V *target,U seed,I *anchor) const {
+                  const V *target,tape::Input input,I *anchor,U column=0) const {
         std::array<U,L> primes;
         std::copy_n(r->q,L,primes.data());
         std::vector<U> v(P);
@@ -740,7 +856,8 @@ struct Engine {
         ntt(r,residual.p,1,true);
         auto coeff=readback(residual.p,P);
         std::copy_n(coeff.data(),P,v.data());
-        spectral.gadget(stream(seed,35),primes.data(),v.data(),lift.data());
+        spectral.gadget(input.indexed()?0:stream(input.seed,35),primes.data(),v.data(),
+                        lift.data(),input,column);
         for(size_t k=0;k<T*N;++k) {
             require(lift[k]>=-1000000 && lift[k]<=1000000,"gadget lift bound");
             anchor[M*N+k]+=lift[k];
@@ -756,14 +873,23 @@ struct Engine {
         apply(M*N,peKeyGenLift{r,acc.p,x.p});
         download(anchor,x.p,A*N);
         for(size_t k=0;k<A*N;++k)
-            require(anchor[k]>=-cutoff && anchor[k]<=cutoff,"anchor cutoff");
+            if(anchor[k]<-cutoff || anchor[k]>cutoff) throw tape::Abort("anchor cutoff");
         encode(p.p,x.p,A);
         dot(residual.p,a.p,p.p,A,1,0,true);
         op(residual.p,target,1,-1);
         download(coeff.data(),residual.p,P);
         require(std::all_of(coeff.begin(),coeff.end(),[](V v){return !v;}),"preimage equation");
     }
-    Key keyGen(const Public &pk,const std::vector<I> &ms,U seed) const {
+    Key keyGen(const Public &pk,const std::vector<I> &ms,tape::Input input) const {
+        require(input.indexed()==pk.coins.indexed(),"mixed calendar coin modes");
+        // Draw the terminal extension before the expensive public evaluation.
+        // This also permits bounded rejection checks at the KeyGen entry.
+        std::unique_ptr<Block> last;
+        if(input.indexed()) {
+            last=std::make_unique<Block>(J);
+            noiseAt(input,last->p,J,tape::output,33,0,false,true);
+        }
+        require(ms.size()==M*T*N && pk.anchor.size()==2*A*P,"calendar master shape");
         auto out=evaluate(pk);
         Block a(A),dc(T),v(2),sum(W),target(1);
         for(size_t j=0;j<A;++j) {
@@ -774,8 +900,9 @@ struct Engine {
         ntt(r,a.p,A,false);
         ntt(r,dc.p,T,false);
         sum.clear();
-        uniform(sum.p,1,stream(pk.seed,16));
-        extension(pk,{},out,dc,seed,sum);
+        publicDraw(pk.coins,sum.p,1,tape::message,16);
+        extension(pk,{},out,dc,input,sum,last?last->p:nullptr);
+        last.reset();
         std::puts("KeyGen extension complete");
 #ifdef __CUDACC__
         cudaMemPool_t pool;
@@ -787,36 +914,42 @@ struct Engine {
 #endif
         auto basis=liftBasis(ms);
         Spectral spectral(ms.data(),t->weights,sigma,trap,gadget);
-        Key key{seed,{}};
+        Key key{input,{}};
         key.anchors.init(W*A*N);
         constexpr int batch=8;
         std::vector<I> anchors(batch*A*N);
         for(int start=0;start<W;start+=batch) {
-            U seeds[batch];
-            for(int j=0;j<batch;++j) seeds[j]=stream(stream(seed,36,start+j),34);
-            spectral.perturbBatch(seeds,batch,anchors.data());
+            U seeds[batch]{};
+            if(!input.indexed())
+                for(int j=0;j<batch;++j) seeds[j]=stream(stream(input.seed,36,start+j),34);
+            spectral.perturbBatch(seeds,batch,anchors.data(),input,start);
             for(int i=start;i<start+batch;++i) {
                 op(target.p,sum[i],1,1,W-i,true);
-                preimage(basis,spectral,a,target.p,stream(seed,36,i),anchors.data()+(i-start)*A*N);
+                preimage(basis,spectral,a,target.p,
+                         input.indexed()?input:tape::Input(stream(input.seed,36,i)),
+                         anchors.data()+(i-start)*A*N,i);
                 std::printf("KeyGen row=%d equation verified\n",i);
             }
             key.anchors.append(anchors.data(),anchors.size());
-            for(I a:anchors) key.hash=(key.hash^U(a))*1099511628211ULL;
+            if(!input.indexed()) for(I a:anchors) key.hash=(key.hash^U(a))*1099511628211ULL;
         }
         return key;
     }
     std::vector<std::vector<V>> dec(const Public &pk,Key &key,const Online &cts) const {
+        require(!cts.empty() && key.coins.indexed()==pk.coins.indexed(),"calendar Dec inputs");
+        for(const auto &ct:cts)
+            require(ct.indexed==pk.coins.indexed(),"mixed calendar ciphertext modes");
         auto out=evaluate(pk,cts);
         int count=int(cts.size());
         Block a(count*A),dc(count*T),v(2),u(2),d(T),phase(count),b(1);
         for(int z=0;z<count;++z) {
             auto &ct=cts[z];
             ct.message(phase[z]);
-            uniform(b.p,1,stream(pk.seed,17));
+            publicDraw(pk.coins,b.p,1,tape::message+tape::narrow,17);
             op(phase[z],b.p,1,-1);
             for(size_t j=0;j<A;++j) {
                 ct.anchor(v.p,j,1);
-                uniform(u.p,1,stream(pk.seed,15,j),true);
+                publicDraw(pk.coins,u.p,1,tape::anchors+2*(A+j)*tape::narrow,15,j,true);
                 ntt(r,v.p,1,true,true);
                 ntt(r,u.p,1,true,true);
                 project(r,v.p,a[z*A+j],1);
@@ -844,11 +977,35 @@ struct Engine {
                 op(phase[z],b.p,1,-1,i);
             }
         }
-        extension(pk,cts,out,dc,key.seed,phase);
+        extension(pk,cts,out,dc,key.coins,phase);
         ntt(r,phase.p,count,true);
         std::vector<std::vector<V>> result;
         for(int z=0;z<count;++z) result.push_back(readback(phase[z],P));
         return result;
+    }
+    bool decrypt(const Public &pk,Key &key,const Cipher &ct) const {
+        const auto phases=dec(pk,key,{ct});
+        auto coeff=std::make_unique<R::Poly>();
+        for(U l=0;l<L;++l) coeff->a[l][0]=phases[0][l*N];
+        return r->decode(*coeff);
+    }
+    // One independent invocation per stage, separated by tape::Stage.
+    // Only a finite sampler abort becomes nullopt. Invalid inputs, I/O,
+    // device and numerical failures remain errors. Use the individual
+    // methods above to reuse Setup or encrypt several independent messages.
+    std::optional<bool> runIndexed(std::shared_ptr<const tape::Store> store,U invocation,
+                                   int month,int day,bool message) const {
+        tape::Input input(std::move(store),invocation);
+        Public pk;
+        std::vector<I> master;
+        try {
+            setup(input,pk,master);
+            auto key=keyGen(pk,master,input);
+            std::vector<I>().swap(master);
+            return decrypt(pk,key,enc(pk,input,month,day,message));
+        } catch(const tape::Abort &) {
+            return std::nullopt;
+        }
     }
 };
 } // namespace explut::calendar

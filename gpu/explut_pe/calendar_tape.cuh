@@ -1,0 +1,83 @@
+#pragma once
+#include "fixed_point.cuh"
+#include <cstddef>
+#include <memory>
+#include <stdexcept>
+#include <utility>
+
+namespace explut::calendar {
+using pre::U;
+using pre::I;
+constexpr size_t N=32768, L=15, P=N*L, T=30, J=60, M=265, A=M+T;
+constexpr int W=256, H=45;
+constexpr I cutoff=2610114297LL;
+
+namespace tape {
+// FiniteCore addresses in 64-bit words, before any NTT. A wide
+// polynomial occupies two consecutive narrow RNS polynomial slots.
+constexpr U ub=128, db=3*128, noise=N*db, narrow=P*ub;
+constexpr U companions=32*J*J, helpers=H*J;
+constexpr U left=M*T*noise, anchors=left+M*narrow;
+constexpr U message=anchors+4*A*narrow, init=message+2*narrow;
+constexpr U helper=init+2*J*narrow, top=helper+2*helpers*narrow;
+constexpr U compact=top+2*J*narrow, setupWords=compact+4*companions*narrow;
+
+constexpr U errors=N*ub, encInit=errors+(A+1)*noise;
+constexpr U encHelper=encInit+J*noise, encTop=encHelper+helpers*noise;
+constexpr U encCompact=encTop+2*J*noise, encWords=encCompact+companions*noise;
+
+constexpr U dc=W*helpers*noise, identity=dc+W*T*noise;
+constexpr U output=identity+W*noise, columns=output+J*noise;
+constexpr U columnWords=(2*A+T)*noise, keyWords=columns+W*columnWords;
+static_assert(columns/noise+W*A==774716);
+constexpr U companion(U pkg,U j,U k) { return (pkg*J+j)*J+k; }
+constexpr U column(U row) { return columns+row*columnWords; }
+constexpr U publicHelper(U rank,U row) { return helper+(2*rank+row)*J*narrow; }
+constexpr U extension(U row,U rank) { return (row*H+rank)*J*noise; }
+
+enum class Stage { Setup, KeyGen, Enc };
+constexpr U size(Stage s) {
+    return s==Stage::Setup ? setupWords : s==Stage::KeyGen ? keyWords : encWords;
+}
+
+// Supply immutable, independent fair bits for each (stage, invocation).
+// Reusing a pair replays exactly that operation. Use a fresh invocation
+// for each independent operation, including each ciphertext in a batch.
+// Return the number of bytes written, or throw. For each i in [0,count),
+// copy width words starting at first+i*stride, MSB byte first, to dst
+// without gaps. A store may page or gather the requested ranges lazily.
+// Keep this capability private, including in-process PK/key/CT handles.
+struct Store {
+    virtual ~Store()=default;
+    virtual size_t read(Stage stage,U invocation,U first,U stride,U width,U count,
+                        unsigned char *dst) const=0;
+};
+struct Abort : std::runtime_error { using std::runtime_error::runtime_error; };
+
+class Input {
+    std::shared_ptr<const Store> store;
+    U invocation=0;
+public:
+    U seed=0; // deterministic regression only
+    Input(U regression=0):seed(regression) {}
+    Input(std::shared_ptr<const Store> s,U id):store(std::move(s)),invocation(id) {
+        if(!store) throw std::invalid_argument("missing calendar tape");
+    }
+    bool indexed() const { return bool(store); }
+    void read(Stage stage,U first,U stride,U width,U count,U *out) const {
+        const U limit=size(stage);
+        if(!store || !width || !count || stride<width || first>=limit ||
+           width>limit-first || count-1>(limit-first-width)/stride)
+            throw std::out_of_range("calendar tape bounds");
+        auto bytes=reinterpret_cast<unsigned char *>(out);
+        if(store->read(stage,invocation,first,stride,width,count,bytes)!=8*width*count)
+            throw std::runtime_error("short calendar tape read");
+        for(U i=0;i<count*width;++i) {
+            U x=0;
+            for(unsigned j=0;j<8;++j) x=(x<<8)|bytes[8*i+j];
+            out[i]=x;
+        }
+    }
+};
+} // namespace tape
+} // namespace explut::calendar

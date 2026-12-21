@@ -68,7 +68,12 @@ pe-ring-test: build/pe-ring-check build/pe-ring.bin
 pe-ring-gpu-test: build/pe-ring-$(ARCH) build/pe-ring.bin
 	./$< <build/pe-ring.bin
 
-CALENDAR := calendar_check.cu explut_pe_stream.cuh calendar_ring.cuh calendar_sampler.cuh $(filter-out explut_pe_check.cu,$(PE))
+CALENDAR := calendar_check.cu explut_pe_stream.cuh calendar_ring.cuh calendar_sampler.cuh calendar_tape.cuh calendar_tape_check.cuh $(filter-out explut_pe_check.cu,$(PE))
+.PHONY: pe-calendar-tape-test pe-calendar-tape-compare
+pe-calendar-tape-test: build/calendar-host
+	OMP_NUM_THREADS=$${OMP_NUM_THREADS:-8} ./$< --calendar-tape-check
+pe-calendar-tape-compare: build/calendar-host build/calendar-$(ARCH)
+	OMP_NUM_THREADS=$${OMP_NUM_THREADS:-8} python3 -c 'from compare_pe import compare; import sys; sys.exit(not compare(*sys.argv[1:]))' $^ --calendar-tape-check
 .PHONY: pe-calendar-test pe-calendar-cuda pe-calendar-ptx pe-calendar-compare pe-calendar-run pe-calendar-compare-run
 build/calendar-host: $(CALENDAR)
 	$(CXX) -x c++ -std=c++17 -O3 -fopenmp -Wall -Wextra -Werror -Ibuild $< -o $@

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "explut_pe_core.cuh"
+#include "calendar_tape.cuh"
 #include <cstdio>
 #include <cstdlib>
 #include <type_traits>
@@ -130,6 +131,105 @@ template<class Job> void launch(U n,Job op) {
 #endif
     if (failed) throw std::runtime_error("calendar spectral arithmetic or tape failure");
 }
+
+// A job returns zero on success, a one-based primitive to retry, or
+// -1 for a cutoff. Only failed coordinates are relaunched. A GPV lane
+// owns two slots and retains its accepted lift while retrying its digit.
+template<int words,class Job> struct Attempt {
+    Job job;
+    const U *index,*coins;
+    int *status;
+    PRE_HD bool operator()(U i) const {
+        status[i]=job(index[i],coins+i*words);
+        return true;
+    }
+};
+template<int width,int draws=1,class Job>
+void indexed(const tape::Input &input,tape::Stage stage,U base,U n,Job job) {
+    constexpr U words=width*draws, stride=128*width;
+    const U cap=std::min<U>(n,4*N);
+    Stage<U> indices(cap),coins(cap*words);
+    Stage<int> flags(cap);
+    std::vector<U> index(cap),data(cap*words);
+    std::vector<int> status(cap);
+    std::vector<unsigned char> trial(cap*draws);
+    for(U start=0;start<n;start+=cap) {
+        U active=std::min(cap,n-start);
+        std::fill(trial.begin(),trial.end(),0);
+        for(U i=0;i<active;++i) index[i]=start+i;
+        input.read(stage,base+start*draws*stride,stride,width,active*draws,data.data());
+        while(active) {
+            indices.upload(index.data(),active);
+            coins.upload(data.data(),active*words);
+            launch(active,Attempt<words,Job>{job,indices.data,coins.data,flags.data});
+            flags.download(status.data(),active);
+            U next=0;
+            for(U i=0;i<active;++i) {
+                if(!status[i]) continue;
+                if(status[i]<0) throw tape::Abort("calendar cutoff");
+                if(status[i]>draws) throw std::runtime_error("invalid spectral arithmetic");
+                U which=status[i]-1;
+                U attempt=++trial[(index[i]-start)*draws+which];
+                if(attempt>=128) throw tape::Abort("calendar retry exhaustion");
+                index[next]=index[i];
+                U *dst=data.data()+next*words;
+                if(next!=i) std::copy_n(data.data()+i*words,words,dst);
+                input.read(stage,base+(index[i]*draws+which)*stride+attempt*width,
+                           stride,width,1,dst+which*width);
+                ++next;
+            }
+            active=next;
+        }
+    }
+}
+PRE_HD inline bool attempt(const CDT &table,const U *w,const U *words,I &z) {
+    pre::Tape triple{words,3,0};
+    return table.draw(triple,w,z);
+}
+struct IndexedWhite {
+    const CDT *grid;
+    const U *weights;
+    C *out;
+    PRE_HD int operator()(U i,const U *words) const {
+        I v;
+        if(!attempt(*grid,weights,words,v)) return 1;
+        out[i]={Q::integer(v)*Q::raw(0,U(1)<<16),{}};
+        return 0;
+    }
+};
+struct IndexedRound {
+    Q width;
+    const U *weights;
+    const C *in;
+    I *out;
+    PRE_HD int operator()(U i,const U *words) const {
+        CDT table;
+        if(!table.init(in[i].re,width,weights)) return 2;
+        return attempt(table,weights,words,out[i]) ? 0 : 1;
+    }
+};
+struct PairCoins {
+    const U *words;
+    int draw=0,retry=3;
+};
+PRE_HD inline bool gaussian(PairCoins &coins,const U *weights,Q center,Q sigma,I &z) {
+    CDT table;
+    if(!table.init(center,sigma,weights)) return false;
+    if(attempt(table,weights,coins.words+3*coins.draw++,z)) return true;
+    coins.retry=coins.draw;
+    return false;
+}
+struct IndexedGadget {
+    Q width;
+    const U *weights,*primes,*v;
+    I *z;
+    PRE_HD int operator()(U i,const U *words) const {
+        U l=i/N,q=primes[l];
+        PairCoins coins{words};
+        return v[i]<q && sampleG<2,B,N>(v[i],q,width,coins,weights,z+l*N+i)
+            ? 0 : coins.retry;
+    }
+};
 
 // Random access to deterministic regression tapes. Each CDT owns 128 triples.
 // Even a rejected triple cannot shift a neighboring coefficient's address.
@@ -434,10 +534,15 @@ struct Engine {
     }
     // Upload each dense triangle once per batch. No spectral sum
     // crosses a sample boundary or changes its scalar summation order.
-    void perturbBatch(const U *seeds,U count,I *p) {
+    void perturbBatch(const U *seeds,U count,I *p,const tape::Input &input={},U first=0) {
         Stage<C> noise(count*W*N);
-        for(U j=0;j<count;++j)
-            launch(W*N,White{seeds[j],grid.data,weights.data,noise.data+j*W*N});
+        for(U j=0;j<count;++j) {
+            C *row=noise.data+j*W*N;
+            if(input.indexed())
+                indexed<3>(input,tape::Stage::KeyGen,tape::column(first+j),W*N,
+                           IndexedWhite{grid.data,weights.data,row});
+            else launch(W*N,White{seeds[j],grid.data,weights.data,row});
+        }
         fft(count*W,noise.data,roots.data,false);
         {
             Stage<Packed> t(tile*M*K),a(tile*triangle);
@@ -459,16 +564,22 @@ struct Engine {
         fft(count*W,noise.data,roots.data,true);
         Stage<I> rounded(W*N);
         for(U j=0;j<count;++j) {
-            launch(W*N,Round{seeds[j],r,weights.data,noise.data+j*W*N,rounded.data});
+            if(input.indexed())
+                indexed<3>(input,tape::Stage::KeyGen,tape::column(first+j)+W*tape::noise,W*N,
+                           IndexedRound{r,weights.data,noise.data+j*W*N,rounded.data});
+            else launch(W*N,Round{seeds[j],r,weights.data,noise.data+j*W*N,rounded.data});
             rounded.download(p+j*W*N,W*N);
         }
     }
-    void gadget(U seed,const U *primes,const U *v,I *z) {
+    void gadget(U seed,const U *primes,const U *v,I *z,const tape::Input &input={},U row=0) {
         Stage<U> q(L),target(L*N);
         Stage<I> digits(K*N);
         q.upload(primes,L);
         target.upload(v,L*N);
-        launch(L*N,Gadget{seed,g,weights.data,q.data,target.data,digits.data});
+        if(input.indexed())
+            indexed<3,2>(input,tape::Stage::KeyGen,tape::column(row)+2*W*tape::noise,L*N,
+                         IndexedGadget{g,weights.data,q.data,target.data,digits.data});
+        else launch(L*N,Gadget{seed,g,weights.data,q.data,target.data,digits.data});
         digits.download(z,K*N);
     }
 };
