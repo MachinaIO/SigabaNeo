@@ -197,7 +197,7 @@ structure ClaimCtx where
   machOps : Term
   /-- The cost of their queries, `fun κ q => …`. -/
   machCost : Term
-  /-- Statistical claims quantify over every strategy (properties of oracles). -/
+  /-- True for oracle properties, whose statistical claims quantify over every strategy. -/
   strategies : Bool
 
 /-- The game a claim speaks about (the first declared game its term mentions). -/
@@ -247,12 +247,13 @@ partial def transClaim (cx : ClaimCtx) (exs : Array Ident) (c : Syntax) : MacroM
       else mkIdent ``SigabaNeo.DSL.AdvLe
     `(∀ $κ:ident : ℕ, $(← atK (← `($form $ops $g ($cx.input $κ) ($cx.ext $κ) $e))))
   | ``cSearch | ``cDecision | ``cCostPr | ``cCostAdv => do
-    if cx.strategies then Macro.throwErrorAt c "a property is statistical"
     let (g, t, search) : Term × Term × Bool := match c.getKind with
       | ``cSearch => (⟨c[1]⟩, ⟨c[3]⟩, true)
       | ``cDecision => (⟨c[1]⟩, ⟨c[3]⟩, false)
       | ``cCostPr => (⟨c[6]⟩, ⟨c[2]⟩, true)
       | _ => (⟨c[6]⟩, ⟨c[2]⟩, false)
+    if cx.strategies && search then
+      Macro.throwErrorAt c "oracle properties do not support SearchHard"
     let gi ← gameOf cx g
     let ops ← opsOf cx gi
     let form := if search then mkIdent ``SigabaNeo.DSL.SearchHard
@@ -513,6 +514,8 @@ def expandOracle (stx : Syntax) : MacroM Syntax := do
     `(let sgbPw : SigabaNeo.DSL.Bits := SigabaNeo.DSL.bits (SigabaNeo.DSL.unary $κ); $k)
   let cx : ClaimCtx := {
     scope, games, ext
+    -- In an oracle's own games the adversary has only message and game channels.
+    -- DecisionHard counts the machine steps for these queries with no extra charge (§4.3).
     advOps := ← `(0)
     advCost := ← `(fun _ _ => 0)
     input := ← `(fun $κ:ident => SigabaNeo.DSL.bits (SigabaNeo.DSL.unary $κ))
