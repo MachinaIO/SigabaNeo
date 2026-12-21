@@ -47,17 +47,4 @@ sigaba problem StrongPRFProblem (ℓ_in ℓ_out : ℕ → ℕ) : StrongPRF where
   assumptions := ? ⊆ []
   oracles := ? ⊆ []
 
-/-- A PRF usable as a mathematical function in an oracle. The very same oracle-free
-implementation must realize every value and satisfy both requirements. Its deterministic
-transition table is fixed across indices, with a polynomial clock. -/
-structure StrongPRF.Family (ℓ_in ℓ_out : ℕ → ℕ) where
-  eval : (κ : ℕ) → BitVec κ → BitVec (ℓ_in κ) → BitVec (ℓ_out κ)
-  impl : ℕ → Impl StrongPRF.sig
-  polynomial : ∃ (M : Machine) (C d : ℕ), ∀ κ,
-    (impl κ).machine .Eval = { M with time := C * (κ + 1) ^ d }
-  correct : ∀ κ (k : BitVec κ) (x : BitVec (ℓ_in κ)),
-    (impl κ).run .Eval ((StrongPRFProblem ℓ_in ℓ_out).encodeParams κ) [bits k, bits x] =
-      PMF.pure [bits (eval κ k x)]
-  secure : ∀ i I, (StrongPRFProblem ℓ_in ℓ_out).prop i Oracle.none impl I
-
 end SigabaNeo.Foundations

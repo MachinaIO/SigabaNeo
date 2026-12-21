@@ -515,27 +515,41 @@ The cost bound uses the machine's squared advantage as in §5.1. A property is a
 the allowed implementations, so declaring it does not prove that a given implementation meets it.
 
 For a complete example, [`PseudorandomOracle`](../SigabaNeoStd/Foundations/PseudorandomOracle.lean)
-takes a [`StrongPRF.Family`](../SigabaNeoStd/Foundations/StrongPRF.lean). Its evaluator is a fixed
-deterministic machine with a polynomial clock. The same implementation satisfies the oracle-free
-`StrongPRFProblem` requirements at `growth(2 ^ κ)` and returns exactly the specified function value
-on every key and input. The hidden-handle target `t` is a separate model assumption.
+takes a keyed function `H κ k x` and a security target `t`. The following properties constrain
+which implementations satisfy the model for that choice of `H` and `t`.
 
-* `Ideal` fixes the ordinary public operations `HGen(k) = π(k)` and
-  `HEval(h, x) = H.eval κ (π.symm h) x` for a single uniform permutation.
-* `Programmable` tests the private table at the handle of one uniform key. A call to
-  `Program(x, y)` succeeds exactly when that point has never been read or programmed.
-  It fixes the reply to all later evaluations there. Other handles retain their PRF values.
-* `HiddenHandleSecurity` gives the distinguisher only the public widths, the handle, and the
-  two public query types. It compares the PRF with a fresh, unprogrammed table at that handle.
-  The adversary may submit any key to `HGen`.
+* `Correct` compares both public operations with a single uniform permutation `π` of the
+  keys. It requires `HGen(k) = π(k)` and `HEval(h, x) = H κ (π.symm h) x` in the same
+  experiment. In particular, `HEval(HGen(k), x) = H κ k x` for every key and input.
+  The inverse is internal to the reference oracle. For a fresh uniform permutation, the
+  handle alone has the same distribution for every key before any queries.
+* `PseudorandomWhenKeyHidden` samples a fresh uniform key and gives the distinguisher its
+  handle and the public lengths. The distinguisher can query `HGen` on any key, including
+  the sampled one. Only evaluation at the challenge handle switches between the ordinary
+  answer and a fresh random function. A repeated input gets the same answer. Distinct
+  inputs get independent samples, which may coincide. The game offers no programming
+  operation or auxiliary input depending on the sampled key.
+* `Programmable` compares the two private operations with an independent lazy table, even
+  when mixed with public calls. As in [`RandomOracle`](../SigabaNeoStd/Foundations/RandomOracle.lean),
+  `Program(x, y)` accepts any value at a point that has never been read or programmed.
+  It fixes subsequent private `Hash(x)` replies. It has no effect on public `HEval` calls.
 
-[`IdealObfuscationInPrO`](../SigabaNeoStd/Foundations/IdealObfuscation.lean) mediates all four
-channels. Honest algorithms can use channels 0 and 1 (`HGen`, `HEval`). The simulator stages
-receive the handle and share channels 2 and 3 (`Hash`, `Program`) for that handle alone.
-Their channel 0 gives black-box access to the program only from the challenge onwards.
-The adversary goes through the game. In the ideal branch the simulator sees each query and
-the table fixes the reply at the designated handle. The application must justify the resulting
-joint view, including all programmed values, through its own `IdealSecure` requirement.
+[`IdealObfuscationInPrO`](../SigabaNeoStd/Foundations/IdealObfuscation.lean) requires a
+witness that the chosen `H` and PrO target admit an implementation. Otherwise the universal
+quantifier over implementations in `Spec` could be vacuous. Honest algorithms see only
+`HGen` and `HEval`. The adversary queries the game. In the ideal branch the simulator stages
+receive the fresh handle and share `Hash` and `Program` while the key is hidden. Their channel 0
+gives black-box access to the program from the challenge onwards.
+
+Only the ideal branch routes evaluation at the designated handle to this table. The
+challenger checks each candidate key by comparing its public `HGen` output with the
+handle. This requires no key or inverse after setup. A match disables both table
+operations and restores public evaluation at that handle. Earlier table use or assigning
+the target handle to a different key causes a simulation fault. The adversary remains
+admissible. A matching query is observable, whereas knowledge obtained elsewhere can go
+unreported. A reduction must reproduce the full view from the hidden-key game's interface.
+In particular, `IdealSecure` must justify the joint distribution of programmed values and
+all other observations.
 
 ### 7.3 Meaning of using an oracle
 
