@@ -45,8 +45,11 @@ def audit(log):
 def audit_modules():
     """Cover all Practical theorem constants, including generated lemmas."""
     project = Path(__file__).resolve().parents[2] / "AdvancedEncryption"
-    modules = sorted((project / "PE/ExpLUT/Practical").glob("*.lean"))
-    imports = "".join(f"import PE.ExpLUT.Practical.{path.stem}\n" for path in modules)
+    modules = sorted((project / "PE/ExpLUT/Practical").rglob("*.lean"))
+    imports = "".join(
+        f"import {'.'.join(path.relative_to(project).with_suffix('').parts)}\n"
+        for path in modules
+    )
     imports += "import PE.ExpLUT.Practical\n"
     code = imports + """import Lean.Util.CollectAxioms
 open Lean

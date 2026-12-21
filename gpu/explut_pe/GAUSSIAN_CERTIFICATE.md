@@ -126,13 +126,27 @@ This uses the exact density denominator and positive-part subtraction.
 No smoothing or 128-bit CDT allowance is taken from the reserved 2^-72.
 The script checks the final endpoint against the reduced target.
 
-The derivation is mathematical and the numerical checks are external
-to Lean. The definition hash detects changes to the translated text,
-without proving the translation. The unit tests replay the dyadic
-inequalities, reject altered inputs and compare 453 host tables, including
-every cumulative weight, through gaussian_probe.cpp. CUDA execution,
-column-level bounds and a Lean proof of GaussianChecks remain outside
-this verification.
+The Python certificate and its definition hashes are external checks.
+The unit tests replay the dyadic inequalities, reject altered inputs
+and compare 453 host tables, including every cumulative weight, through
+`gaussian_probe.cpp`.
+
+The [Lean proof](../../AdvancedEncryption/PE/ExpLUT/Practical/ScalarChecks.lean)
+checks the generated tables independently. In `ConcreteTV` the three
+theorems `small_checks`, `noisy_checks` and `calendar_checks` establish
+`GaussianChecks` without numerical assumptions. The corresponding
+`_trials` and `_finiteChecks` theorems apply to every preimage input.
+The proof covers all 78 rows, the 70 factor floors, the fixed zero
+grid center and all integer rounding and adaptive GPV centers. Its
+comparison includes rejection and exhaustion after 128 triples.
+
+[GadgetChecks](../../AdvancedEncryption/PE/ExpLUT/Practical/GadgetChecks.lean)
+also bounds every gadget syndrome mass between (1 ± 2^-50) q^(-n).
+The exact-center sampler is within 3 × 2^-50 of the ideal conditional
+law in total variation. The canonical CDT and reference samplers are
+each within 2^-48. The estimates use all integer lifts modulo q.
+Perturbation stability, convolution and agreement with device arithmetic
+are separate obligations.
 
 ## Cutoff and retry audit
 
@@ -184,3 +198,27 @@ immutable independent fair tape. A deterministic regression seed does
 not supply that distribution. The audit excludes anchor coefficients,
 trapdoor construction, numerical failures, secret sampling and the
 decryption error. It supplies no bound on their combined failure rate.
+
+## Formal connection to KeyGen
+
+[ExtensionCorrespondence](../../AdvancedEncryption/PE/ExpLUT/Practical/ExtensionCorrespondence.lean)
+identifies the three MSB-first words, bin selection, signs, 128-trial
+slot and integer cutoff with the draw in the finite specification.
+[IndexedKeyGen](../../AdvancedEncryption/PE/ExpLUT/Practical/IndexedKeyGen.lean)
+proves pointwise agreement of the first candidate with the original
+KeyGen on every correctly sized tape. Its `calendar_original_abort`
+proves that the original calendar KeyGen fails with probability greater
+than 1/2 for every fixed key and predicate. For five candidates the
+extension failure is at most 2^-128. The theorem `five_abort` adds
+the probability of failure in the remaining stages, which must be
+bounded for extension vectors within the inclusive cutoff.
+
+[IndexedCore](../../AdvancedEncryption/PE/ExpLUT/Practical/IndexedCore.lean)
+defines the opt-in `Extension.calendarFivePE`. The theorem
+`calendar_key_words` checks the exact bit counts and four additional
+starting addresses. The theorem `conditional_joint` proves equality of
+the two full transcript distributions conditional on any event of
+positive original probability implying that the emitted key is nonempty.
+This covers correlation with Setup, Enc and Dec. The theorem
+`calendar_five_execution` covers the finite reference machines on fair
+tapes. CUDA agreement requires a separate refinement proof.
