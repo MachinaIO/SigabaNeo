@@ -15,21 +15,30 @@ template<class Z> class Store {
     static_assert(std::is_trivially_copyable_v<Z>);
     std::unique_ptr<FILE,int(*)(FILE*)> file{nullptr,&std::fclose};
     std::unique_ptr<Z[]> memory;
-    size_t size=0,used=0,pos=0;
+    size_t size=0,used=0,pos=0,resident=0;
 public:
-    void init(size_t n) {
+    // CALENDAR_SPLIT keeps a prefix of the repeatedly streamed triangle
+    // resident. The remaining bytes and all anchors use anonymous files.
+    // Both sides have exactly the same representation as the memory store.
+    void init(size_t n,size_t prefix=0) {
+        if(size || !n || n>SIZE_MAX/sizeof(Z)) throw std::length_error("calendar store size");
         size=n;
-        if(std::getenv("CALENDAR_SPILL")) {
+        bool split=std::getenv("CALENDAR_SPLIT");
+        resident=split ? std::min(prefix,n) : std::getenv("CALENDAR_SPILL") ? 0 : n;
+        if(resident<n) {
             file.reset(std::tmpfile());
             if(!file) throw std::runtime_error("calendar temporary file");
-        } else memory.reset(new Z[n]);
+        }
+        if(resident) memory.reset(new Z[resident]);
+        if(split) std::printf("Calendar scratch resident=%zu file=%zu bytes\n",
+                              resident*sizeof(Z),(n-resident)*sizeof(Z));
     }
     void append(const Z *src,size_t n) {
         if(n>size-used) throw std::length_error("calendar store overflow");
-        if(file) {
-            if(std::fwrite(src,sizeof(Z),n,file.get())!=n)
-                throw std::runtime_error("calendar scratch write");
-        } else std::copy_n(src,n,memory.get()+used);
+        size_t m=used<resident ? std::min(n,resident-used) : 0;
+        if(m) std::copy_n(src,m,memory.get()+used);
+        if(n>m && std::fwrite(src+m,sizeof(Z),n-m,file.get())!=n-m)
+            throw std::runtime_error("calendar scratch write");
         used+=n;
     }
     void rewind() {
@@ -39,10 +48,10 @@ public:
     }
     void read(Z *dst,size_t n) {
         if(n>used-pos) throw std::length_error("calendar store underflow");
-        if(file) {
-            if(std::fread(dst,sizeof(Z),n,file.get())!=n)
-                throw std::runtime_error("calendar scratch read");
-        } else std::copy_n(memory.get()+pos,n,dst);
+        size_t m=pos<resident ? std::min(n,resident-pos) : 0;
+        if(m) std::copy_n(memory.get()+pos,m,dst);
+        if(n>m && std::fread(dst+m,sizeof(Z),n-m,file.get())!=n-m)
+            throw std::runtime_error("calendar scratch read");
         pos+=n;
     }
 };
@@ -144,6 +153,86 @@ template<int words,class Job> struct Attempt {
         return true;
     }
 };
+
+// Test store only. Resolve exactly the same indexed words next to the
+// sampler so the full regression need not transmit terabytes over PCIe.
+// A companion slice takes one k across J columns of J components each.
+struct RegressionCounts {
+    U deferredSetup=0,deferredEnc=0,extension=0,fallbacks=0,branches=0;
+};
+inline RegressionCounts measured;
+template<int width,int draws,bool five,U span,class Job> struct Generated {
+    Job job;
+    U domain,base,start;
+    int *flags;
+    PRE_HD bool operator()(U lane) const {
+        const U i=start+lane;
+        U slot=i;
+        if constexpr(span!=0) slot+=(i/span)*(J-1)*span;
+        U trial[draws]{},candidate=0;
+        for(;;) {
+            U words[width*draws];
+            for(int d=0;d<draws;++d) {
+                U pos=base+((slot*draws+d)*128+trial[d])*width;
+                if constexpr(five) pos+=tape::candidateStart(candidate);
+                for(int j=0;j<width;++j)
+                    words[d*width+j]=tape::RegressionStore::word(domain,pos+j);
+            }
+            int result=job(i,words);
+            if(!result) return true;
+            if(result>draws || result<-1) return false;
+            if(result>0 && ++trial[result-1]<128) continue;
+            if constexpr(five) {
+                if(++candidate<tape::extensionCandidates) {
+                    trial[0]=0;
+#ifdef __CUDA_ARCH__
+                    atomicAdd(flags+1,1);
+#else
+#ifdef _OPENMP
+#pragma omp atomic update
+#endif
+                    flags[1]++;
+#endif
+                    continue;
+                }
+            }
+#ifdef __CUDA_ARCH__
+            atomicExch(flags,1);
+#else
+#ifdef _OPENMP
+#pragma omp atomic write
+#endif
+            flags[0]=1;
+#endif
+            return true;
+        }
+    }
+};
+template<int width,int draws=1,bool five=false,U span=0,class Job>
+void generated(const tape::Input &input,tape::Stage stage,U base,U n,Job job) {
+    const U limit=five ? tape::columns : tape::size(stage);
+    U slots=n;
+    if constexpr(span!=0) {
+        static_assert(!five && draws==1 && (span==2*P || span==N));
+        if(n!=J*span) throw std::invalid_argument("calendar test slice");
+        slots=span*((J-1)*J+1);
+    }
+    if(!n || base>=limit || slots>(limit-base)/(128*width*draws))
+        throw std::out_of_range("calendar test tape range");
+    int host[2]{};
+    Stage<int> flags(2);
+    flags.upload(host,2);
+    constexpr U chunk=U(1)<<28;
+    for(U start=0;start<n;start+=chunk)
+        launch(std::min(chunk,n-start),Generated<width,draws,five,span,Job>{
+            job,input.domain(stage),base,start,flags.data});
+    flags.download(host,2);
+    if(host[0]) throw tape::Abort("calendar test tape cutoff or exhaustion");
+    if constexpr(five) {
+        measured.extension+=n;
+        measured.fallbacks+=host[1];
+    }
+}
 template<int width,int draws=1,bool five=false,class Job>
 void indexed(const tape::Input &input,tape::Stage stage,U base,U n,Job job) {
     constexpr U words=width*draws, stride=128*width;
@@ -153,6 +242,7 @@ void indexed(const tape::Input &input,tape::Stage stage,U base,U n,Job job) {
            base>=tape::columns || !n || n>(tape::columns-base)/stride)
             throw std::invalid_argument("calendar extension candidate range");
     }
+    if(input.regression()) return generated<width,draws,five>(input,stage,base,n,job);
     const U cap=std::min<U>(n,4*N);
     Stage<U> indices(cap),coins(cap*words);
     Stage<int> flags(cap);
@@ -541,7 +631,9 @@ struct Engine {
                     std::copy_n(tmp.get()+i*rows,rows,trap.get()+i*M*K+j);
             }
         }
-        lower.init(N*triangle);
+        constexpr U prefix=U(25)<<30;
+        static_assert(N*triangle*sizeof(Packed)-prefix+256*W*N*sizeof(I)<(U(31)<<30));
+        lower.init(N*triangle,prefix/sizeof(Packed));
         Staging<Packed> host(tile*triangle);
         Stage<Packed> t(tile*M*K),out(tile*triangle);
         Stage<C> a(tile*M*M);

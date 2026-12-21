@@ -57,8 +57,8 @@ strict margin check and both unauthorized cases completed. Peak sampled
 GPU memory was 10,548 MiB and peak host RSS was 24,061,428 KiB. See
 [exact errors, digests and timing scope](EQUIVALENCE_VERIFICATION.md#full-calendar-run-on-the-rtx-4080-super).
 
-The calendar path uses deterministic replay for testing. Public draws are
-uniform in NTT order. Enc retains its private state in a tile producer
+The original calendar path uses deterministic replay for testing. It
+draws public samples in NTT order. Enc retains its private state in a tile producer
 for the lifetime of Dec. The predicate key stores the sampled anchor
 coordinates and a replay seed for its extension. This is an in-process
 test interface. Never distribute these closures or use the test seeds as
@@ -78,6 +78,31 @@ parents and children in memory during switching. Allow 32 GiB free RAM
 in addition to other jobs. Use private scratch for these deterministic
 test artifacts. Allocation, I/O, invalid factor, CDT, cutoff and preimage
 failures abort the run.
+
+### Indexed calendar tapes
+
+`Engine::runIndexed` reads big-endian 64-bit words supplied by a
+caller-owned immutable `tape::Store`. Addresses separate Setup, KeyGen
+and Enc, invocations, coefficient slots and trials. Public polynomials
+are transformed from coefficients. `Engine::runIndexedFive` appends
+four independent extension reservations for the same invocation.
+Neither method supplies fairness or manages exported key handles.
+
+```sh
+make ARCH=sm_89 pe-calendar-tape-compare pe-calendar-five-compare
+make ARCH=sm_89 pe-calendar-regression-compare pe-calendar-ptx
+make ARCH=sm_89 pe-calendar-five-run
+```
+
+The last target uses a deterministic SplitMix64 regression store on
+the device and checks every deferred draw. It selects KeyGen ID 1592.
+For the earlier cutoff outcome run
+`CALENDAR_SPLIT=1 build/calendar-sm_89 --calendar-five-run 1591`.
+Split scratch keeps 25 GiB of the triangle in memory, with 29,910,630,400
+bytes of logical temporary storage for the remainder and the anchor rows.
+Allow filesystem overhead and at least 40 GiB of available RAM. The
+observed resource use and both outcomes are recorded in the
+[indexed run report](EQUIVALENCE_VERIFICATION.md#indexed-calendar-regression).
 
 ## Rust driver and independent arithmetic checks
 

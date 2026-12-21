@@ -425,6 +425,127 @@ inline void columns(Engine &e) {
     I hi=-((-lift*4096+16777216)/16777217)-2;
     require(z[N]==hi && z[0]==lift-4096*hi,"GPV digit retry isolation");
 }
+// Force the first candidate to fail without changing any stored word.
+// The next candidate must read the precise appended reservation.
+struct NextCandidate {
+    U first;
+    U *out;
+    PRE_HD int operator()(U,const U *words) const {
+        if(words[0]==first) return -1;
+        for(int j=0;j<3;++j) out[j]=words[j];
+        return 0;
+    }
+};
+inline void regression(Engine &e) {
+    require(std::getenv("CALENDAR_SPLIT"),"test requires split scratch");
+    Store<I> scratch;
+    scratch.init(9,4);
+    I raw[]={-cutoff,0,1,-2,cutoff,-3,4,-5,6},copy[9]{};
+    scratch.append(raw,2);
+    expect<std::runtime_error>([&]{scratch.rewind();},"partial scratch");
+    scratch.append(raw+2,5);
+    scratch.append(raw+7,2);
+    for(int repeat=0;repeat<2;++repeat) {
+        scratch.rewind();
+        scratch.read(copy,3);
+        scratch.read(copy+3,6);
+        require(std::equal(raw,raw+9,copy),"split scratch mismatch");
+        expect<std::length_error>([&]{scratch.read(copy,1);},"scratch underflow");
+    }
+    auto store=std::make_shared<tape::RegressionStore>();
+    auto key=Input::fiveCandidates(store,1591);
+    // Host MSB reference built from the original scalar regression mixer.
+    auto reference=std::make_shared<Fixture>([](Stage s,U id,U pos) {
+        return mix((U(s)<<62)+(id<<46)+pos);
+    });
+    auto ref=Input::fiveCandidates(reference,1591);
+    const U base=tape::columns-384;
+    U original[3],expected[3];
+    ref.read(Stage::KeyGen,base,384,3,1,original);
+    ref.read(Stage::KeyGen,tape::keyWords+base,384,3,1,expected);
+    Tile<U> next(3);
+    spectral::indexed<3,1,true>(key,Stage::KeyGen,base,1,NextCandidate{original[0],next.p});
+    require(readback(next.p,3)==std::vector<U>(expected,expected+3),"generated candidate");
+    for(U c=0;c<5;++c) {
+        U got[3],pos=tape::candidateStart(c)+base+381;
+        key.read(Stage::KeyGen,pos,384,3,1,got);
+        ref.read(Stage::KeyGen,pos,384,3,1,expected);
+        require(std::equal(expected,expected+3,got),"MSB test store");
+    }
+    // Compare every generated sample to a scalar host draw. Include
+    // nonzero trial indices and the positive and negative halves.
+    Tile<I> values(N);
+    spectral::indexed<3,1,true>(key,Stage::KeyGen,tape::output,N,
+        IndexedDraw{&e.t->key,e.t->weights,values.p,cutoff});
+    auto samples=readback(values.p,N);
+    U rejects=0;
+    for(U i=0;i<N;++i) {
+        bool ok=false;
+        for(U c=0;c<5 && !ok;++c) for(U t=0;t<128;++t) {
+            U words[3];
+            ref.read(Stage::KeyGen,tape::candidateStart(c)+tape::output+i*384+3*t,384,3,1,words);
+            pre::Tape triple{words,3,0};
+            I z;
+            if(!e.t->key.draw(triple,e.t->weights,z)) { ++rejects; continue; }
+            if(z < -cutoff || z > cutoff) break;
+            require(z==samples[i],"generated CDT mismatch");
+            ok=true;
+            break;
+        }
+        require(ok,"reference CDT exhaustion");
+    }
+    require(rejects>0,"missing CDT rejection");
+    // Exercise the two-slot path against the original sparse reader.
+    Tile<U> prime(1),target(N);
+    Tile<I> a(2*N),b(2*N);
+    U q=e.r->q[0];
+    prime.clear();
+    upload(prime.p,&q,1);
+    std::vector<U> v(N);
+    for(U i=0;i<N;++i) v[i]=q-i-1;
+    upload(target.p,v.data(),N);
+    U gadgetBase=tape::column(255)+2*A*tape::noise;
+    auto draw=[&](const Input &in,I *z) {
+        spectral::indexed<3,2>(in,Stage::KeyGen,gadgetBase,N,
+            spectral::IndexedGadget{Q{e.gadget,false,false},e.t->weights,prime.p,target.p,z});
+    };
+    draw(key,a.p);
+    draw(ref,b.p);
+    require(readback(a.p,2*N)==readback(b.p,2*N),"generated GPV mismatch");
+    // Check every coefficient in a strided wide public tile after an
+    // actual forward/inverse packed NTT, and every matching Enc error.
+    Public pk{Input(store,1584),{}};
+    Block wide(2*J);
+    e.compact(pk,wide.p,1,31,59);
+    ntt(e.r,wide.p,J,true,true);
+    Tile<I> error(J*N);
+    spectral::generated<3,1,false,N>(Input(store,1603),Stage::Enc,
+        tape::encCompact+tape::companion(31,0,59)*tape::noise,J*N,
+        IndexedDraw{&e.t->chi,e.t->weights,error.p,31});
+    auto chi=readback(error.p,J*N);
+    for(U j=0;j<J;++j) {
+        auto poly=readback(wide[2*j],2*P);
+        U pos=(31*J+j)*J+59;
+        for(U i=0;i<2*P;++i) {
+            U offset=tape::compact+((tape::companions+pos)*2*P+i)*128;
+            U m=e.r->q[i/N],trial=0,x;
+            do {
+                require(trial<128,"reference uniform exhaustion");
+                x=mix((1584ULL<<46)+offset+trial++);
+            } while(x < ~U(0)%m+1);
+            require(poly[i]==x%m,"generated wide slice or packed NTT mismatch");
+        }
+        for(U i=0;i<N;++i) {
+            U offset=tape::encCompact+(pos*N+i)*384;
+            U x=mix((U(2)<<62)+(1603ULL<<46)+offset);
+            U bin=e.t->chi.lookup(x);
+            I z=bin%2 ? 1+I(bin/2) : -I(bin/2);
+            require(chi[j*N+i]==z,"generated Enc slice");
+        }
+    }
+    std::printf("Deterministic regression store verified NTT=%zu chi=%zu GPV=%zu extension=%zu "
+                "rejected triples=%zu\n",2*P*J,J*N,N,N,size_t(rejects));
+}
 inline void check(Engine &e) {
     layout();
     uniform(e);

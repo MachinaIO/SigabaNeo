@@ -466,10 +466,13 @@ struct Engine {
         publicDraw(input,nullptr,(tape::compact-tape::message)/tape::narrow,
                    tape::message,16);
         publicDraw(input,nullptr,2*tape::companions,tape::compact,13,0,true);
+        if(input.regression()) spectral::measured.deferredSetup+=
+            (tape::setupWords-tape::anchors-2*A*tape::narrow)/tape::ub;
     }
     void validateErrors(const tape::Input &input) const {
         spectral::indexed<3>(input,tape::Stage::Enc,tape::errors,
             (tape::encWords-tape::errors)/tape::db,IndexedDraw{&t->chi,t->weights,nullptr,31});
+        if(input.regression()) spectral::measured.deferredEnc+=(tape::encWords-tape::errors)/tape::db;
     }
     void noiseAt(const tape::Input &input,V *dst,int n,U base,int tag,U index=0,
                  bool big=false,bool key=false) const {
@@ -516,7 +519,11 @@ struct Engine {
             uniform(out,J,pk.coins.seed,true,Slice{k,13+row,pkg});
             return;
         }
-        for(U j=0;j<J;++j) {
+        if(pk.coins.regression()) {
+            U pos=row*tape::companions+tape::companion(pkg,0,k);
+            spectral::generated<1,1,false,2*P>(pk.coins,tape::Stage::Setup,
+                tape::compact+2*pos*tape::narrow,J*2*P,IndexedUniform{r,out,30});
+        } else for(U j=0;j<J;++j) {
             U pos=row*tape::companions+tape::companion(pkg,j,k);
             publicDraw(pk.coins,out+2*j*P,1,tape::compact+2*pos*tape::narrow,13+row,0,true,true);
         }
@@ -617,7 +624,11 @@ struct Engine {
             Block b(2*J),u(2),d(J);
             op(u.p,s->p,1,1,shift(pkg),true,true);
             Tile<I> error(J*N);
-            if(input.indexed()) {
+            if(input.regression()) {
+                spectral::generated<3,1,false,N>(input,tape::Stage::Enc,
+                    tape::encCompact+tape::companion(pkg,0,k)*tape::noise,J*N,
+                    IndexedDraw{&t->chi,t->weights,error.p,31});
+            } else if(input.indexed()) {
                 for(U j=0;j<J;++j)
                     spectral::indexed<3>(input,tape::Stage::Enc,
                         tape::encCompact+tape::companion(pkg,j,k)*tape::noise,N,
@@ -670,6 +681,7 @@ struct Engine {
         int e=shift(pkg),rows=2+int(cts.size());
         size_t stride=count*J*P;
         require((count==1 || count==16) && prev.size()==rows*stride,"branch shape");
+        if(pk.coins.regression()) spectral::measured.branches+=count*std::max<size_t>(1,cts.size());
         Family result(prev.size());
         {
             Block coeff(count*J),topRow(J),bottom(J),left(count*T),expanded(J*T);

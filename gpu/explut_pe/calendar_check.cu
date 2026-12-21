@@ -157,16 +157,32 @@ static void timed(std::function<void(Args...)> &fn,long long &total) {
     };
 }
 
-static void run(Engine &e,bool sampleOnly) {
+static void run(Engine &e,bool sampleOnly,bool five=false,U keyId=keySeed) {
     Public pk;
     std::vector<I> ms;
+    std::shared_ptr<const tape::Store> source;
+    if(five) {
+        require(std::getenv("CALENDAR_SPLIT"),"set CALENDAR_SPLIT=1 for bounded scratch");
+        source=std::make_shared<tape::RegressionStore>();
+        spectral::measured={};
+        std::puts("Deterministic indexed SplitMix64 test only, no fair coins. Domains [stage:2,id:16,word:46].");
+        std::printf("Invocations Setup=1584 KeyGen=%zu Enc=1600,1601,1602,1603\n",size_t(keyId));
+        std::printf("n=%zu q=%zu p=%zu T=%zu J=%zu mBar=%zu mB=%zu W=%d helpers=%d "
+                    "key_length=774716 candidates=5 trials=128 cutoff=%lld words=%zu/%zu/%zu\n",
+                    N,L,L,T,J,M,A,W,H,(long long)cutoff,size_t(tape::setupWords),
+                    size_t(tape::keyWordsFive),size_t(tape::encWords));
+    }
     std::puts("Setup");
     Timer setup;
-    e.setup(1584,pk,ms);
+    e.setup(five?tape::Input(source,1584):tape::Input(1584),pk,ms);
     setup.report("Setup");
-    std::printf("Setup seed=1584 public-anchor=%016llx master=%016llx\n",
+    std::printf("Setup %s=1584 public-anchor=%016llx master=%016llx\n",five?"id":"seed",
         (unsigned long long)digest(pk.anchor.data(),pk.anchor.size()),
         (unsigned long long)digest(ms.data(),ms.size()));
+    if(five) {
+        require(spectral::measured.deferredSetup==229555568640ULL,"Setup deferred count");
+        std::printf("Setup deferred checks=%zu\n",size_t(spectral::measured.deferredSetup));
+    }
     if(sampleOnly) {
         Block a(A),u(2),target(1);
         for(size_t j=0;j<A;++j) {
@@ -188,10 +204,16 @@ static void run(Engine &e,bool sampleOnly) {
         return;
     }
     Timer keygen;
-    auto key=e.keyGen(pk,ms,keySeed);
+    auto key=e.keyGen(pk,ms,five?tape::Input::fiveCandidates(source,keyId):tape::Input(keySeed));
     keygen.report("KeyGen");
     std::vector<I>().swap(ms);
-    std::printf("KeyGen seed=%llu anchors=%016llx\n",(unsigned long long)keySeed,
+    if(five) {
+        const auto &m=spectral::measured;
+        require(m.branches==512 && m.extension==22911254528ULL,"KeyGen schedule");
+        std::printf("KeyGen id=%llu branches=%zu extension=%zu fallback candidates=%zu "
+                    "anchor coordinates=%zu\n",(unsigned long long)keyId,
+                    size_t(m.branches),size_t(m.extension),size_t(m.fallbacks),W*A*N);
+    } else std::printf("KeyGen seed=%llu anchors=%016llx\n",(unsigned long long)keySeed,
         (unsigned long long)key.hash);
     struct Case {int month,day,m;};
     Case cases[]={{2,29,0},{2,29,1},{2,30,0},{3,16,1}};
@@ -201,7 +223,7 @@ static void run(Engine &e,bool sampleOnly) {
         auto [month,day,m]=cases[i];
         U seed=1600+i;
         Timer enc;
-        cts.push_back(e.enc(pk,seed,month,day,m));
+        cts.push_back(e.enc(pk,five?tape::Input(source,seed):tape::Input(seed),month,day,m));
         Block message(1);
         cts.back().message(message.p);
         enc.report("Enc-producer-and-message");
@@ -211,9 +233,11 @@ static void run(Engine &e,bool sampleOnly) {
         timed(ct.compact,streamed[i]);
         timed(ct.helper,streamed[i]);
         timed(ct.anchor,streamed[i]);
-        std::printf("Enc seed=%llu message-block=%016llx\n",(unsigned long long)seed,
+        if(five) require(spectral::measured.deferredEnc==(i+1)*3878944768ULL,"Enc deferred count");
+        std::printf("Enc %s=%llu message-block=%016llx\n",five?"id":"seed",(unsigned long long)seed,
             (unsigned long long)digest(readback(message.p,P).data(),P));
     }
+    const auto before=spectral::measured;
     Timer dec;
     auto phases=e.dec(pk,key,cts);
     bool valid=true;
@@ -230,7 +254,14 @@ static void run(Engine &e,bool sampleOnly) {
     dec.report("Dec-batch-including-streamed-Enc");
     if(std::getenv("CALENDAR_TIMING"))
         for(int i=0;i<4;++i)
-            std::printf("Enc-stream seed=%d wall_ns=%lld\n",1600+i,streamed[i]);
+            std::printf("Enc-stream %s=%d wall_ns=%lld\n",five?"id":"seed",1600+i,streamed[i]);
+    if(five) {
+        const auto &m=spectral::measured;
+        require(m.branches==2560 && m.extension-before.extension==22902865920ULL,"Dec schedule");
+        std::printf("Enc deferred checks=%zu Dec branches=%zu total branches=%zu replayed=%zu "
+                    "replay fallback candidates=%zu\n",size_t(m.deferredEnc),size_t(m.branches-before.branches),
+                    size_t(m.branches),size_t(m.extension-before.extension),size_t(m.fallbacks-before.fallbacks));
+    }
     for(int i=0;i<2;++i) margin(phases[i],cases[i].m);
     require(valid,"calendar decryption");
     std::puts("Calendar authorized 2/2, unauthorized 2/2 completed (Dec bit unrestricted)");
@@ -241,10 +272,19 @@ int main(int argc,char **argv) try {
     if(argc==2 && !std::strcmp(argv[1],"--calendar-check")) smoke(e);
     else if(argc==2 && !std::strcmp(argv[1],"--calendar-tape-check")) probe::check(e);
     else if(argc==2 && !std::strcmp(argv[1],"--calendar-five-check")) probe::five(e);
+    else if(argc==2 && !std::strcmp(argv[1],"--calendar-regression-check")) probe::regression(e);
+    // Invocation 1591 aborts at the unchanged anchor cutoff on row 241.
+    // The CLI runs exactly one invocation, with no automatic restart.
+    else if((argc==2 || argc==3) && !std::strcmp(argv[1],"--calendar-five-run")) {
+        std::string id=argc==3 ? argv[2] : "1592";
+        require(!id.empty() && id.find_first_not_of("0123456789")==std::string::npos &&
+                std::stoul(id)<65536,"invalid KeyGen invocation");
+        run(e,false,true,std::stoul(id));
+    }
     else if(argc==2 && !std::strcmp(argv[1],"--calendar-run")) run(e,false);
     else if(argc==2 && !std::strcmp(argv[1],"--calendar-sample")) run(e,true);
     else if(argc==2 && !std::strcmp(argv[1],"--calendar-edge")) edge(e);
-    else throw std::invalid_argument("expected --calendar-check, --calendar-tape-check, --calendar-five-check, --calendar-edge, --calendar-sample or --calendar-run");
+    else throw std::invalid_argument("expected --calendar-check, --calendar-tape-check, --calendar-five-check, --calendar-regression-check, --calendar-five-run, --calendar-edge, --calendar-sample or --calendar-run");
     packed::finish();
     require(!live,"calendar tile leak");
     std::printf("PE tile high water=%zu bytes\n",peak);
