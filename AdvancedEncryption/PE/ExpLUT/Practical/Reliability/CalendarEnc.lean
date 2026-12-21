@@ -12,10 +12,9 @@ variable {p : Params}
 
 namespace CalendarTape
 namespace Load
-def encryptStore (l : List Packet) (x : Attr calendar) (b : Bool) (K : PK calendar) : Option (CT calendar) := do
-  let s : Big calendar ← secretPoly l
-  let err := sampleError l calendar.q
-  let bigErr := sampleError l calendar.Q
+def encryptFrom (secret : Option (Big calendar)) (err : ℕ → Option (R calendar))
+    (bigErr : ℕ → Option (Big calendar)) (x : Attr calendar) (b : Bool) (K : PK calendar) : Option (CT calendar) := do
+  let s : Big calendar ← secret
   let A ← gather fun i : Fin calendar.mB => bigErr i.val
   let msg ← err calendar.mB
   let init ← gather fun i : Fin (m calendar) => err (calendar.mB+1+i.val)
@@ -25,6 +24,9 @@ def encryptStore (l : List Packet) (x : Attr calendar) (b : Bool) (K : PK calend
   let c ← gather fun i : Fin (companions calendar) => bigErr (a+helpers calendar+calendar.ell*m calendar+i.val)
   return encrypt K x b s (A,msg,init,h,top,c)
 
+def encryptStore (l : List Packet) :=
+  encryptFrom (secretPoly l) (sampleError l calendar.q) (sampleError l calendar.Q)
+
 theorem enc_eq (l : List Packet) (hl : encWords ≤ l.length)
     (x : Attr calendar) (b : Bool) (K : PK calendar) :
     encryptStore l x b K = FinitePE.enc factors x b K (tape l) := by
@@ -33,7 +35,7 @@ theorem enc_eq (l : List Packet) (hl : encWords ≤ l.length)
   have htj : calendar.ell*m calendar = 120 := rfl
   have hs : errors ≤ l.length := (by decide : errors ≤ encWords).trans hl
   simp (disch := (try simp only [hb,hj,hd,hc,hu]); omega) only
-    [encryptStore,secret_eq l hs,chi_eq hl,FinitePE.enc,encBitsAt]
+    [encryptStore,encryptFrom,secret_eq l hs,chi_eq hl,FinitePE.enc,encBitsAt]
 
 #print axioms enc_eq
 end Load

@@ -347,11 +347,26 @@ It also defines the empty-attempt case.
   and `observed_tv` bounds the distance to the ideal-anchor comparison
   by 3.04 × 10⁻⁵ for authorized and unauthorized queries.
 
+[CalendarDispatch](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarDispatch.lean)
+adds the indexed sampler schedule. `Queued.dispatch_eq` holds for every
+packet store, including failures. Its proof follows the four-polynomial
+page limit (131,072 lanes), in-place compaction of retries, and publication
+under the original index. A rejected second GPV draw preserves the first
+draw and refreshes just its own triple. The pair proof covers all 491,520
+tower and coefficient positions. The perturbation paths cover the 32
+groups of eight anchors, active masks and independent singleton redraws.
+The eager scans include 295 deferred anchors, 5,642 narrow polynomials,
+230,400 wide companion polynomials and 118,376 error polynomials.
+A null destination still checks the cutoff. `Queued.exact_tape`,
+`Queued.joint`, `Queued.risk` and `Queued.comparison` transfer the same
+transcript and probability guarantees.
+
 An external store must preserve the requested bytes. The uniform byte
 law is a theorem about independent inputs. The deterministic regression
-generator does not satisfy that premise. These word-level theorems leave
-the host scheduling, device memory, compiled kernels and their composition
-with the finite ring computations as separate refinements.
+generator does not satisfy that premise. The queue proof models launch
+order, indexed reads and publication as pure operations. CUDA allocations,
+transfers, failure signaling and compiled kernels, and their composition
+with the finite ring computations still need separate refinements.
 
 ### Indexed words and radix-two centers
 

@@ -12,11 +12,9 @@ variable {p : Params}
 
 namespace CalendarTape
 namespace Load
-def setup (l : List Packet) : Option (PK calendar × Trap calendar) := do
+def setupFrom (trap q : ℕ → Option (R calendar)) (Q : ℕ → Option (Big calendar)) : Option (PK calendar × Trap calendar) := do
   let T : Trap calendar ← gather fun i => gather fun j =>
-    trapDraw l (i.val*calendar.tau+j.val)
-  let q := publicNarrow l
-  let Q := publicWide l
+    trap (i.val*calendar.tau+j.val)
   let left : Left calendar ← gather fun i => q i.val
   let I : Input calendar := ⟨left,T,0⟩
   let B : Fin calendar.mB → R calendar := Fin.addCases left (right I)
@@ -37,12 +35,15 @@ def setup (l : List Packet) : Option (PK calendar × Trap calendar) := do
     Q (c+calendar.ell*m calendar+2*(r.val*companions calendar+j.val))
   return ((A,D,init,helper,top,compact),T)
 
+def setup (l : List Packet) :=
+  setupFrom (trapDraw l) (publicNarrow l) (publicWide l)
+
 theorem setup_eq (l : List Packet) (hl : setupWords ≤ l.length) :
     setup l = FinitePE.setup calendar factors (tape l) := by
   obtain ⟨hm,ht,hb,hj,hd,hi,hc⟩ := var_bounds
   have hu := helper_count
   simp (disch := (try simp only [hm,ht,hb,hj,hd,hc,hu]); omega) only
-    [setup,trap_eq hl,narrow_eq hl,wide_eq hl,FinitePE.setup,publicBits]
+    [setup,setupFrom,trap_eq hl,narrow_eq hl,wide_eq hl,FinitePE.setup,publicBits]
 
 #print axioms setup_eq
 end Load

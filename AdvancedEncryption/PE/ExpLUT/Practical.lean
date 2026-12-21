@@ -46,6 +46,7 @@ import PE.ExpLUT.Practical.Reliability.CalendarStore
 import PE.ExpLUT.Practical.FastTransformChecks
 import PE.ExpLUT.Practical.Reliability.FastComparison
 import PE.ExpLUT.Practical.Reliability.CalendarOutcome
+import PE.ExpLUT.Practical.Reliability.CalendarDispatch
 
 /-! Practical parameters and conditional games for ExpLUT PE, independent of the
 registry used by the asymptotic submission. -/
