@@ -13,6 +13,11 @@ verified-gate:
 verified-gate-gpu:
 	$(MAKE) -C verified_gate check-gpu
 
+.PHONY: pe-admission-test
+pe-admission-test:
+	cd ../../AdvancedEncryption && lake build PE.ExpLUT.Practical.Source.ExactCap.Profiles
+	cd ../../AdvancedEncryption && lake env lean --run ../gpu/explut_pe/AdmissionCheck.lean
+
 build/vectors.h: vectors.py ../../AdvancedEncryption/PE/ExpLUT/Practical/Params.lean
 	mkdir -p build
 	python3 vectors.py > $@.tmp && mv $@.tmp $@

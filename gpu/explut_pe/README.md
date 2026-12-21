@@ -313,6 +313,11 @@ implementations at the bit level is neither required nor claimed.
 
 ## Lean boundary
 
+Run `make pe-admission-test` for the executable exact spectral test
+on the small input shape and its boundary cases. The indexed sampler
+schedule, preflight scans and scope of the optional reference guard
+are described in [the equivalence report](EQUIVALENCE_VERIFICATION.md#exact-admission-and-the-packed-ring).
+
 Build with `lake build` at repository root, then `cd AdvancedEncryption && lake build`.
 Import PE.ExpLUT.Practical. Params defines AlgOK, calendar, small (the
 zero-fresh-error fixture), and smallNoisy (the driver run). AlgOK specifies

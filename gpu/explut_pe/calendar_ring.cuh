@@ -131,16 +131,28 @@ __global__ void pass(const R *r,V *data) {
 }
 #endif
 
+// Validate before the narrowing conversion, also on the host path.
+// Every supported transform uses sixteen blocks per active tower.
+template<size_t towers>
+inline unsigned transformBlocks(int count) {
+    static_assert(towers==2 || towers==15 || towers==30);
+    if(count<0 || size_t(count)>0x7fffffffU/(16*towers))
+        throw std::invalid_argument("invalid calendar NTT grid");
+    return unsigned(size_t(count)*towers*16);
+}
+
 template<size_t towers>
 inline void transform(const R *r, V *x, int count, bool inverse) {
+    const unsigned blocks=transformBlocks<towers>(count);
+    if(!blocks) return;
 #ifdef __CUDACC__
-    if(!count) return;
-    unsigned blocks=count*towers*16;
     if(inverse) {
         pass<true,false,towers><<<blocks,256>>>(r,x);
+        pe::checked(cudaGetLastError());
         pass<true,true,towers><<<blocks,256>>>(r,x);
     } else {
         pass<false,true,towers><<<blocks,256>>>(r,x);
+        pe::checked(cudaGetLastError());
         pass<false,false,towers><<<blocks,256>>>(r,x);
     }
     pe::checked(cudaGetLastError());
@@ -231,7 +243,6 @@ struct Digits {
 } // namespace packed
 
 inline void ntt(const R *r, V *x, int count, bool inverse, bool big=false) {
-    if (count < 0) throw std::invalid_argument("negative NTT count");
     if (big) packed::transform<30>(r,x,count,inverse);
     else packed::transform<15>(r,x,count,inverse);
 }

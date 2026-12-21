@@ -368,6 +368,46 @@ order, indexed reads and publication as pure operations. CUDA allocations,
 transfers, failure signaling and compiled kernels, and their composition
 with the finite ring computations still need separate refinements.
 
+### Exact admission and the packed ring
+
+[ExactCap](../../AdvancedEncryption/PE/ExpLUT/Practical/Source/ExactCap/Profiles.lean)
+decides the quantized spectral input condition without a supplied matrix
+factorization. At each odd frequency it forms the smaller dual Gram
+matrix and tests positive semidefiniteness of its difference from the
+squared cap times the identity. A zero pivot is legal exactly when the
+rest of its row vanishes and the trailing matrix passes. The executable
+test uses cached roots, integer dot products and rational Schur
+complements. The Lean equivalences cover all signed inputs obtained by
+centering a trapdoor, at 340 for both small profiles and 21000 for
+calendar. The sampler itself still uses its proved Q64.64 algorithm.
+
+[CalendarGuard](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarGuard.lean)
+uses this Boolean before issuing anchors in the queued model. For every
+packet store, the four outputs equal the reference protocol with admission.
+Under uniform independent bytes the joint law is identical, the
+authorized wrong-bit probability is zero and the total failure bound
+is 4.391 × 10⁻¹⁵ at 23 or more column attempts. The ideal-anchor
+comparison is at most 3.0374 × 10⁻⁵. The direct decision procedure
+is a reference implementation. The measured CUDA runs do not invoke
+this extra gate. `make pe-admission-test` exercises 210 Hermitian tests,
+the singular boundary, root tables and integer projections, and a full
+zero and all-24 input at the small shape. There is no full calendar
+timing for the exact rational test.
+
+[PackedRingChecks](../../AdvancedEncryption/PE/ExpLUT/Practical/PackedRingChecks.lean)
+covers the 15- and 30-tower calendar layouts, individual word reductions,
+root generation, the two ordered NTT passes, host and device transform
+schedules, projection, decomposition, dot products and signed two-prime
+lifting. Each transform block owns 2,048 words. The proofs require
+properly allocated disjoint storage and completion at the specified
+barriers. The count product is checked before conversion to a CUDA
+block count also for the two-tower lift. [CalendarGrid](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarGrid.lean)
+shows that every transform in the 12 GiB tile budget passes, and the
+old out-of-budget count of 2²⁸ polynomials is now rejected before any
+access. Both passes check their own launch errors. The guard and its
+boundary checks passed all five host and sm_89 comparisons and the
+59-entry PTX audit.
+
 ### Indexed words and radix-two centers
 
 [CalendarStore](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarStore.lean)

@@ -14,7 +14,23 @@ using namespace explut::calendar;
 using namespace fixtures;
 // All extension CDT coordinates of this regression tape passed the cutoff.
 static constexpr U keySeed=1591;
+template<size_t towers>
+static void checkTransformExtent() {
+    constexpr int limit=0x7fffffffU/(16*towers);
+    require(packed::transformBlocks<towers>(limit)==size_t(limit)*16*towers,
+            "last legal transform grid");
+    packed::transform<towers>(nullptr,nullptr,0,false);
+    for(int count:{-1,limit+1,1<<28}) {
+        bool rejected=false;
+        try { (void)packed::transformBlocks<towers>(count); }
+        catch(const std::invalid_argument &) { rejected=true; }
+        require(rejected,"unsupported transform grid");
+    }
+}
 static void smoke(Engine &e) {
+    checkTransformExtent<2>();
+    checkTransformExtent<15>();
+    checkTransformExtent<30>();
     for(int m=0;m<32;++m) for(int d=0;d<32;++d) {
         bool yes=(m==1 && d>=15) || (m==2 && d>=1 && d<=29) || (m==3 && d>=1 && d<=15);
         require(predicate(m,d)==!yes,"calendar boundary");
