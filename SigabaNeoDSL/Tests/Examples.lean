@@ -184,4 +184,20 @@ sigaba submission ToyPESub (S : ℕ) (impl : ℕ → Impl PredicateEncryption.si
 
 example (S : ℕ) impl : (ToyPESub S impl).deps .Correct = [] := rfl
 
+/-- A problem with a proposition among its binders: its premises still elaborate. -/
+sigaba problem ToyPEPos (S : ℕ) (hS : 0 < S) : PredicateEncryption where
+  Attr := Fin (κ + S) → Bool
+  Msg  := Bool
+  Pred := { Desc := Fin (κ + S), eval := fun i x => x i }
+  MPK MSK SK CT := ?
+  implementation := ?
+  Correct.t := growth(2 ^ κ)
+  Hiding.t  := growth(2 ^ κ)
+  cost Setup KeyGen Enc Dec := ?
+  assumptions := ? ⊆ [ToyLWE.registered]
+  oracles     := ? ⊆ []
+
+example (S : ℕ) (hS : 0 < S) : (ToyPEPos.premise0 S hS 2 size(κ) growth(2 ^ κ)).T = growth(2 ^ κ) :=
+  rfl
+
 end SigabaNeo.DSL.Tests

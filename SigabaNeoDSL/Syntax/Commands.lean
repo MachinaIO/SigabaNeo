@@ -724,8 +724,9 @@ def elabProblem (stx : Syntax) : CommandElabM Unit := do
       let ty ← match ty with
         | .forallE n d b bi => pure (.forallE n (← Meta.whnf d) b bi)
         | t => pure t
-      let value ← Meta.mkLambdaFVars params v
-      let type ← Meta.mkForallFVars params ty
+      -- The binders' own instances (`0 < S`) are assigned only now: instantiate them too.
+      let value ← instantiateMVars (← Meta.mkLambdaFVars params v)
+      let type ← instantiateMVars (← Meta.mkForallFVars params ty)
       addDecl <| .defnDecl {
         name := pn, levelParams := [], type, value
         hints := .abbrev, safety := .safe }
