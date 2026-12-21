@@ -1,0 +1,186 @@
+# Scalar Gaussian certificates
+
+From this directory, with Python 3.10+ and a C++17 compiler for the tests, run
+
+```sh
+python3 -B gaussian_certificate.py > /tmp/gaussian.json
+python3 -B cutoff_certificate.py > /tmp/cutoff.json
+python3 -B -m unittest -v test_gaussian_certificate test_cutoff_certificate
+make preimage-test
+```
+
+The first JSON gives inclusive endpoints for each scalar `gaussianUpper`
+expression in `Comparison.lean`. The script recognizes the reviewed scalar
+definitions both before and after the introduction of the `GaussianChecks`
+structure. The reported definitions digest distinguishes the two. Neither
+profile's reference perturbation enters this calculation.
+Divide each field ending in `_qN` by 2^N. The target is
+2^-50 − 2^-72. Use arbitrary precision integers to read the JSON.
+All three rows below use the same grid and rounding bounds. Entries are
+**upper endpoints multiplied by 2^64**, rounded up.
+
+| Profile | Grid | Rounding | Maximum digit | Tower/place pairs | Events |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| small | 2891 | 2938 | 3121 | 21 | 336 |
+| smallNoisy | 2891 | 2938 | 3121 | 21 | 336 |
+| calendar | 2891 | 2938 | 3920 | 30 | 983040 |
+
+Events count all coefficients per GPV schedule. The maximum occurs at
+calendar tower 13 (zero-based), prime 10223617, place 0.
+These are uniform bounds, so the maximizing actual distance may differ.
+
+## Mapping
+
+Let U = 2^64. Raw widths are integer standard deviations scaled by U.
+The ideal lattice width is s = √(2π) σ. The script stores σ² exactly.
+It reads the ordered Q basis and trapdoor width r from Params.lean,
+checks the generator's actual words and the smallNoisy aliases, and
+pins reviewed Lean definition blocks by hash. The grid uses σ = 2^48
+and center 0. Rounding uses r, the exact value of the binary64 input
+4.578, for all three profiles. The preimage parameter named sigma in
+Params.lean is a separate quantity.
+
+For radix b, D places and N_j = Σ_{k=0}^j b^(2k), set g = (b+1)r,
+S = floor(U g), R_j = floor(U √N_j). At place zero the ideal σ² is
+g² N_{D−1}/q² and the raw width is floor(floor(S R_{D−1}/U)/q).
+At place j > 0 the ideal σ² is g² N_{j−1}/N_j and the raw width is
+floor(floor(S R_{j−1}/U) U/R_j). This preserves the order in
+BlockSampler.gadgetSigma and preimage.cuh sampleG.
+
+Both digitParams and GaussianChecks use the same GPV.center integer,
+including truncation toward zero. At the lift it is trunc(−v U/q) for
+the canonical limb residue v. At later places it is trunc(h b^j U/N_j)
+for the residual h. The following argument allows **every integer** a
+as a raw center for rounding and digits, including arbitrary prior
+draws. In particular it includes all centers allowed by the host guard
+|a| < 2^60 U. The proof concerns the scalar laws. The probe checks
+sampleG on scheduled histories and cannot certify machine range safety
+for arbitrary ideal inputs.
+
+## Uniform enclosure
+
+Write c = a/U, d = |z−c|, f(x) = exp(−x²/2), g_z = f(d/σ).
+All arithmetic for the witnesses uses integers and rational intervals.
+
+1. For actual raw width W let I = floor(U²/W). The script encloses
+   σ by integer square root at 160 fractional bits and bounds
+   |I−U/σ| by δ using both endpoints. Thus t = floor(d I)/U satisfies
+   |t−d/σ| ≤ (1+dδ)/U. The derivative of f has magnitude at most one
+   (its maximum on the positive half-line is at 1).
+2. For t < 10 the exponent word is floor(U t²/2), below 2^70.
+   For each of the 70 factors the degree 49 and 48 alternating Taylor
+   sums enclose exp(−x) for x in [0,1]. For higher bits the enclosure
+   at 1 is raised to the exact power of two. Both endpoints certify
+   the same floor after scaling by U, matching PracticalTables.lean
+   and preimage_tables.py. Starting at (U−1)/U costs 1/U. Each selected
+   bit costs at most 2/U for its factor and the product floor, since
+   multiplication by a number in [0,1] is nonexpansive. Exponent flooring
+   costs at most 1/U by the derivative of exp(−x) on x ≥ 0. For t ≥ 10
+   the discarded f(t) is ≤ exp(−50) < 1/U. Consequently the actual
+   weight w_z divided by U differs from g_z by at most (143+dδ)/U.
+3. Let m = 2^shift, L = half m. On opposite sides of floor(c), the
+   two distances for offset k are k+{c} and k+1−{c}, for 0 ≤ k < L.
+   These 2L positions are distinct and their distances sum to L².
+   The trailing empty Lean bin has zero ranks. Outside the 2L positions
+   both tails start at distance at least L ≥ 12σ. The first weight is
+   at most exp(−72) < 2^-100. The ratio is ≤ exp(−L/σ²) ≤ 1/(1+L/σ²),
+   giving total omitted mass ≤ 2(1+σ²/L) 2^-100.
+4. Let T be the sum of bin start weights divided by U. Use T ≤ 2 half
+   for narrow tables and the exact T = 64685874591157678614/U for the
+   grid. For a bin with start weight e in units of U (so 0 ≤ e < 1)
+   and R integer ranks, BlockMass.cut gives |T R/U−e| ≤ T/U by
+   differencing two ceilings. Let p be the threshold divided by U.
+   When m = 1, p = 1. Otherwise e p differs from min(e,w_z/U) by
+   at most 1/U by the saturated ceiling, also when e = 0. The ideal
+   start weight is at least g_z and the start distance is ≤ d. Thus
+   the minimum differs from g_z by at most (143+dδ)/U even if the
+   integer weights increase inside a bin.
+5. Put A_z = m T atom(some z) = T (R/U) p on the 2L positions, zero
+   elsewhere. This is the triple count in BlockMass.lean, with uniform
+   offsets since m divides U. The preceding bounds give
+
+       Σ_z |A_z − g_z| ≤ E
+       E = (286 L + δ L² + 2 L (T_upper + [m > 1])) / U
+           + 2 (1 + σ²/L) 2^-100
+
+   E is rounded upward at 128 fractional bits. For the lattice width
+   lower bound s₀ use √(6σ²) rounded down at 160 fractional bits.
+
+## Normalization and retries
+
+Let ε = 2^-160, G = Σ g_z and H = s(1+ε). The script checks s₀ ≥ 8.
+By CDT.roundIdeal_apply, Smoothing.shifted and Smoothing.unit_covolume,
+s(1−ε) ≤ G ≤ H. Thus B = Σ A_z ≥ s₀(1−ε)−E > 0. The grid certificate
+checks that this lower bound is at least m T/2, so its 128-trial abort
+probability is ≤ 2^-128. Narrow tables accept immediately.
+
+Write P = Σ (A_z−g_z)₊ and N = Σ (g_z−A_z)₊. Both are ≤ E and
+B−G = P−N. If B ≥ H then Σ (A_z/B−g_z/H)₊ ≤ P/H. If B < H the
+same sum is ≤ (P+H−B)/H = (N+H−G)/H. In both cases it is bounded by
+E/s₀ + 2ε. BlockMass.capped multiplies A_z/B by one minus the abort
+probability. Adding the atom at none therefore gives
+
+    gaussianUpper ≤ E/s₀ + 2ε + abort_upper.
+
+This uses the exact density denominator and positive-part subtraction.
+No smoothing or 128-bit CDT allowance is taken from the reserved 2^-72.
+The script checks the final endpoint against the reduced target.
+
+The derivation is mathematical and the numerical checks are external
+to Lean. The definition hash detects changes to the translated text,
+without proving the translation. The unit tests replay the dyadic
+inequalities, reject altered inputs and compare 453 host tables, including
+every cumulative weight, through gaussian_probe.cpp. CUDA execution,
+column-level bounds and a Lean proof of GaussianChecks remain outside
+this verification.
+
+## Cutoff and retry audit
+
+`cutoff_certificate.py` treats one draw as at most 128 triples of
+independent uniform 64-bit words. The first accepted integer ends that
+draw. A magnitude above the inclusive cutoff fails the draw immediately.
+This distinction matters for the extension part of KeyGen. In the
+original layout, the first failed draw aborts the operation.
+
+For each bin, count rank words by differencing consecutive integer cuts
+and offset words by their residue modulo the step. Split the offsets at
+the sign-specific inclusive cutoff and at changes in the high bits of the
+fixed-point exponent. On each resulting interval, skipping every low-bit
+factor gives an upper bound and applying every low-bit factor gives a
+lower bound. The fixed sequence of high-bit multiplications preserves
+these inequalities because each multiply-and-floor is monotone. The
+resulting thresholds count the accepted third words. These calculations
+also include the tables with step one, where the third word is unused.
+
+Let g and b denote the probabilities of acceptance within and outside
+the cutoff on one triple. With q = b/(g+b) and r = 1−g−b, one complete
+draw fails with probability f = q + (1−q) r^128. For N independent
+coefficients and k independent complete candidates per coefficient, the
+batch fails with probability 1−(1−f^k)^N. The script evaluates the
+powers with directed rounding at 192 fractional bits. It records k=1
+as `one_q192` and `batch_q192` and k=5 as `five_q192` and
+`batch_five_q192`. The table rounds the batch intervals outwards.
+
+| Draw | Coefficients | One candidate | Five candidates |
+| --- | ---: | ---: | ---: |
+| small and smallNoisy extension | 10,144 | [8.139, 8.156] × 10^-7 | [3.374, 3.408] × 10^-47 |
+| calendar extension | 22,911,254,528 | [0.84093, 0.84151] | [7.621, 7.697] × 10^-41 |
+| smallNoisy fresh error | 119,296 | [5.885, 5.886] × 10^-13 | unused |
+| calendar fresh error | 3,878,944,768 | 0 | unused |
+
+`Engine::runIndexedFive` implements the additional candidates for
+calendar extensions. The other five-candidate numbers describe a
+hypothetical retry policy for the same scalar tables. The original
+KeyGen tape occupies 10,795,081,531,392 words. Four additional
+8,797,921,738,752-word intervals follow it in candidate order, giving
+45,986,768,486,400 words in total. Each interval covers every extension
+slot. No candidate reuses the anchor words. Generation can be lazy.
+
+The five-candidate rule changes the unconditional law, including the
+abort mass. Conditional on extension success, each output has the same
+relative mass as with one candidate, since every successful scalar atom
+is multiplied by the same geometric sum. The calculation assumes an
+immutable independent fair tape. A deterministic regression seed does
+not supply that distribution. The audit excludes anchor coefficients,
+trapdoor construction, numerical failures, secret sampling and the
+decryption error. It supplies no bound on their combined failure rate.
