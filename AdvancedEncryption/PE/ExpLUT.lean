@@ -378,7 +378,9 @@ theorem cost_tight (S : ℕ) (hS : 0 < S) (a : PredicateEncryption.Alg) :
     symm
     apply Tape.Trace.FullClock.cost
     obtain ⟨t,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn.ne'
-    cases a <;> apply Tape.Trace.full_of_loader
+    -- The clock estimates above keep the machine definitions opaque. Expose
+    -- their common input loader only for this execution witness.
+    cases a <;> with_unfolding_all apply Tape.Trace.full_of_loader
   cases a with
   | setup => exact setup_cost_tight S hS
   | enc =>
