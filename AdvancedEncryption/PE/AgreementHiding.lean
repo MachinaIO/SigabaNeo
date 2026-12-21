@@ -208,12 +208,6 @@ structure Fits (U : Universe) (p : Params) (impl : Impl sig) (P : FunctionClass 
   invalid : ∀ w : List Bool, (fromBits w : Option P.Desc) = none →
     (∀ msk, PE.keyGen (U := U) p impl msk w = PMF.pure []) ∧ ∀ x : U.Attr, ¬ Authorized p impl w x
 
-/-- The words of an implementation fit it. -/
-theorem fits_preds (U : Universe) (p : Params) (impl : Impl sig) :
-    Fits U p impl (preds p impl) where
-  authorized C x := preds_eval p impl C x
-  invalid w h := absurd ((HasBits.fromBits_bits (α := Bits) w).symm.trans h) (by simp)
-
 section Coupling
 
 variable {U : Universe} {p : Params} {impl : Impl sig} {E : Ext} {P : FunctionClass U.Attr Bool}

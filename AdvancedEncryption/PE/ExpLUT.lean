@@ -370,7 +370,7 @@ sigaba submission submission (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS wh
 
 /-- The problem of the submission. -/
 noncomputable abbrev problem (S : ℕ) (hS : 0 < S) : Primitive :=
-  Growing.fixedPrimitive S hS
+  Growing.primitive S hS
 
 /-- `eval` authorizes the canonical word of a program for exactly the attributes on which it
 outputs `false`. -/
@@ -449,7 +449,7 @@ theorem spec_of_instance_tests (S : ℕ) (hS : 0 < S)
     {C : ℕ → ℕ} {u : Growth} (hc : CostLe C u) (hu : u < Growth.linearExponent)
     (tests : InstanceTests S hS C) :
     Spec (problem S hS) (problemRegistry S hS) (submission S hS) :=
-  Growing.fixedSpec_of_indexed (implementation S hS) (submission S hS).deps (submission S hS).cost
+  Growing.spec_of_indexed (implementation S hS) (submission S hS).deps (submission S hS).cost
     (table_authorized S hS) (fits S hS)
     (fun _ => Operations.correct S hS)
     (fun hd => indexed_hiding_of_reduction S hS (premise_of_deps S hS hd) hc hu

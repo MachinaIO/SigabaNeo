@@ -6,11 +6,11 @@ import PE.Experiment
 The proofs of the implementations use the notions of `PE.Experiment`. This module proves that they
 give the requirements of the definition `PredicateEncryption` (`PE`):
 
-* `toImpl`, `preds`: the submission of an implementation: its four machines, and the class of the
-  predicate words its `eval` authorizes;
-* `primitiveFor`: the primitive at the universes and parameters of the experiments, with the
-  implementation's predicates;
-* `correctness_of_correct`, `expressiveness_of_expressive`;
+* `toImpl`: the four machines of an implementation;
+* `primitiveWith`: the primitive at the universes of the experiments, with given required
+  predicates and predicates;
+* `correctness_of_correct` (when the bits of every authorized description are authorized by
+  `eval`), `expressiveness_of_classes`;
 * `attributeHiding_of_indexed` (in `PE.AgreementHiding`): attribute hiding of the experiment, with
   a separate distinguisher, gives the definition's indistinguishability.
 
@@ -88,28 +88,8 @@ def toImpl (impl : Impl sig) : Impl PredicateEncryption.sig where
 @[simp] theorem run_toImpl_dec (impl : Impl sig) (pw : Bits) (xs : List Bits) :
     (toImpl impl).run .dec pw xs = impl.run .dec pw xs := rfl
 
-open Classical in
-/-- The predicates of an implementation: words, `C` authorized for `x` when `eval(C, x)` outputs
-`true` (`Authorized`). -/
-noncomputable def preds {U : Universe} (p : Params) (impl : Impl sig) : FunctionClass U.Attr Bool where
-  Desc := Bits
-  eval C x := decide (Authorized p impl C x)
-
-theorem preds_eval {U : Universe} (p : Params) (impl : Impl sig) (C : Bits) (x : U.Attr) :
-    (preds p impl).eval C x = true ↔ Authorized p impl C x := by
-  classical
-  simp [preds]
-
 /-- The word the definition gives every algorithm at `n`: `(1^n, 1^n, ε)`. -/
 def givenWord (n : ℕ) : Bits := encodeTuple [bits (unary n), bits (unary n), bits ([] : Bits)]
-
-/-- The definition at the universes `U` (attributes and messages), with the required predicates
-`R`, the predicates of the implementations `I` at the parameters `p`, correctness at `tc` and
-attribute hiding at `th`, without oracles. -/
-noncomputable abbrev primitiveFor (U : ℕ → Universe) (R : (n : ℕ) → FunctionClass (U n).Attr Bool)
-    (p : ℕ → Params) (I : ℕ → Impl sig) (tc th : Growth) : Primitive :=
-  PredicateEncryption (fun n => (U n).Attr) (fun n => (U n).Msg) R (fun n => preds (p n) (I n))
-    tc th []
 
 /-- The definition at the universes `U`, with the required predicates `R`, the predicates `P`,
 correctness at `tc` and attribute hiding at `th`, without oracles. -/
@@ -247,7 +227,7 @@ theorem le_inv_linearExponent {n m : ℕ} (h : n ≤ m) {ε : ℝ} (hε : 0 < ε
 
 /-- **Correctness** of a submission with the predicates `P`, at `t = 2^κ`, from correctness of the
 experiment with at least `κ` bits, when the bits of every description authorized for `x` are. -/
-theorem correctness_of_correct' (U : ℕ → Universe)
+theorem correctness_of_correct (U : ℕ → Universe)
     (R P : (n : ℕ) → FunctionClass (U n).Attr Bool)
     (p : ℕ → Params) (th : Growth) (I : ℕ → Impl sig)
     (hw : ∀ n, paramsWord (U n) (p n) = givenWord n) (hbits : ∀ n, n ≤ (p n).corrBits)
@@ -279,17 +259,6 @@ theorem correctness_of_correct' (U : ℕ → Universe)
   rw [zpow_neg, zpow_natCast]
   linarith
 
-/-- **Correctness** of a submission, at `t = 2^κ`, from correctness of the experiment with at
-least `κ` bits. -/
-theorem correctness_of_correct (U : ℕ → Universe) (R : (n : ℕ) → FunctionClass (U n).Attr Bool)
-    (p : ℕ → Params) (th : Growth) (I : ℕ → Impl sig)
-    (hw : ∀ n, paramsWord (U n) (p n) = givenWord n) (hbits : ∀ n, n ≤ (p n).corrBits)
-    (h : ∀ n, Correct (U n) (p n) (I n)) (J : ℕ → OracleImpl Oracle.none.ops) :
-    (primitiveFor U R p I Growth.linearExponent th).prop .correctness Oracle.none
-      (fun n => toImpl (I n)) J :=
-  correctness_of_correct' U R (fun n => preds (p n) (I n)) p th I hw hbits
-    (fun n C x hC => (preds_eval (p n) (I n) C x).mp hC) h J
-
 /-- **Expressiveness** of a submission with the predicates `P`, when every required predicate is
 one of them. -/
 theorem expressiveness_of_classes (U : ℕ → Universe)
@@ -298,19 +267,5 @@ theorem expressiveness_of_classes (U : ℕ → Universe)
     (J : ℕ → OracleImpl Oracle.none.ops) :
     (primitiveWith U R P tc th).prop .expressiveness Oracle.none (fun n => toImpl (I n)) J :=
   fun n r => hRP n r
-
-/-- **Expressiveness** of a submission from expressiveness of the experiment, when every
-required predicate of `R` is one of the universe's. -/
-theorem expressiveness_of_expressive (U : ℕ → Universe) (R : (n : ℕ) → FunctionClass (U n).Attr Bool)
-    (p : ℕ → Params) (tc th : Growth) (I : ℕ → Impl sig)
-    (hR : ∀ n (r : (R n).Desc), ∃ r' : (U n).Req, ∀ x, (U n).req r' x ↔ (R n).eval r x = true)
-    (h : ∀ n, Expressive (U n) (p n) (I n)) (J : ℕ → OracleImpl Oracle.none.ops) :
-    (primitiveFor U R p I tc th).prop .expressiveness Oracle.none (fun n => toImpl (I n)) J := by
-  intro n
-  show ∀ r, _
-  intro r
-  obtain ⟨r', hr'⟩ := hR n r
-  obtain ⟨C, hC⟩ := h n r'
-  exact ⟨C, fun x => Bool.eq_iff_iff.mpr ((preds_eval (p n) (I n) C x).trans ((hC x).trans (hr' x)))⟩
 
 end AdvancedEncryption.PE

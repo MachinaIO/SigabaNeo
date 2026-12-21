@@ -6,10 +6,10 @@ import SigabaNeo.Standings
 # Comparing the two implementations
 
 ExpLUT and RingBTVW are `sigaba submission`s to the growing-branching-program problem
-(`GrowingBranchingPE`). They fill its predicate slot with their own predicate words, so they are
-submissions to two instances of the problem, and Lean does not rank them (docs/DSL.md, §10.4).
-This module checks what the harness compares: both are valid at the initial strengths of the
-problem's registry, and ExpLUT claims the smaller largest cost (`n^26` against `n^48`).
+(`GrowingBranchingPE`). The problem fixes the predicates (the programs, as their table words), so
+both are submissions to the same primitive with the same registry, and the harness ranks them on
+one board (`standings`): both are valid at the initial strengths of the problem's registry, and
+ExpLUT claims the smaller largest cost (`n^26` against `n^48`), so it ranks first (`ranked_eq`).
 -/
 
 namespace AdvancedEncryption.PE.BranchingProgram.Growing
@@ -42,5 +42,36 @@ theorem expLUT_maxCost_lt :
     (Finset.le_sup (f := (RingBTVW.LayerProgram.submission S hS).cost)
       (Finset.mem_univ (PredicateEncryption.Alg.dec : (RingBTVW.LayerProgram.problem S hS).Alg)) :)
   exact lt_of_le_of_lt hE (lt_of_lt_of_le (by decide) hR)
+
+/-- The problem's requirements, as the standings enumerate them. -/
+noncomputable instance : Fintype (GrowingBranchingPE S hS).PropIndex :=
+  inferInstanceAs (Fintype PredicateEncryption.Req)
+
+/-- ExpLUT's entry on the problem's board. -/
+noncomputable def expLUTEntry :
+    CheckedSubmission (GrowingBranchingPE S hS) (GrowingBranchingPE.registry S hS) :=
+  ExpLUT.LayerFamily.checkedSubmission S hS
+
+/-- RingBTVW's entry on the problem's board. -/
+noncomputable def ringBTVWEntry :
+    CheckedSubmission (GrowingBranchingPE S hS) (GrowingBranchingPE.registry S hS) :=
+  RingBTVW.LayerProgram.checkedSubmission S hS
+
+/-- The board of the problem at the initial strengths of its registry, with both submissions. -/
+noncomputable def standings : Standings (GrowingBranchingPE S hS) (GrowingBranchingPE.registry S hS)
+    where
+  strength := Registry.initial (GrowingBranchingPE.assumptions S hS)
+  entries := [expLUTEntry S hS, ringBTVWEntry S hS]
+
+/-- Both submissions are eligible, and ExpLUT ranks first. -/
+theorem ranked_eq : (standings S hS).ranked = [expLUTEntry S hS, ringBTVWEntry S hS] := by
+  have hle : (expLUTEntry S hS).submission.maxCost ≤ (ringBTVWEntry S hS).submission.maxCost :=
+    (expLUT_maxCost_lt S hS).le
+  have v₁ : (expLUTEntry S hS).submission.Valid (standings S hS).strength := expLUT_valid S hS
+  have v₂ : (ringBTVWEntry S hS).submission.Valid (standings S hS).strength := ringBTVW_valid S hS
+  unfold Standings.ranked rankSubmissions eligibleSubmissions
+  rw [show (standings S hS).entries = [expLUTEntry S hS, ringBTVWEntry S hS] from rfl]
+  simp only [List.filter_cons, v₁, v₂, decide_true, if_true, List.filter_nil]
+  simp [List.mergeSort, List.merge, hle]
 
 end AdvancedEncryption.PE.BranchingProgram.Growing

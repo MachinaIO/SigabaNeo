@@ -66,6 +66,6 @@ sigaba problem GrowingBranchingPE (S : ℕ) (hS : 0 < S) : PredicateEncryption w
   oracles := ? ⊆ []
 
 /-- The problem is the primitive the implementations' proofs use. -/
-theorem primitive_eq (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS = fixedPrimitive S hS := rfl
+theorem primitive_eq (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS = primitive S hS := rfl
 
 end AdvancedEncryption.PE.BranchingProgram.Growing

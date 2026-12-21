@@ -266,7 +266,6 @@ KeyGen, Dec and `eval` rewrite them into gate words themselves, `TableFront.prep
 three) and with many samples (hybrid five), at the strength `2^{8κ}` it claims for them
 (`LayerProgram.problemSchedule`). -/
 sigaba submission submission (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS where
-  Pred := PE.preds (linearUseParams κ) (implementation S hS κ)
   implementation := fun n => PE.toImpl (implementation S hS n)
   cost
     setup  := growth(κ ^ 34)
@@ -280,9 +279,19 @@ sigaba submission submission (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS wh
     ringLWE (shape := LayerProgram.problemSchedule S .three) at size κ with growth(2 ^ (8 * κ)),
     ringLWE (shape := LayerProgram.problemSchedule S .five) at size κ with growth(2 ^ (8 * κ))
 
-/-- The problem of the submission: its predicates are the words its `eval` authorizes. -/
+/-- The problem of the submission. -/
 noncomputable abbrev problem (S : ℕ) (hS : 0 < S) : Primitive :=
-  Growing.primitiveOf S hS (implementation S hS)
+  Growing.primitive S hS
+
+/-- The programs fit the implementation: `eval` authorizes the table word of a program for exactly
+the attributes on which it outputs `false`, and any other word gets the empty key and is
+authorized for nothing. -/
+theorem fits (S : ℕ) (hS : 0 < S) (n : ℕ) :
+    PE.Hiding.Fits (Growing.univ S hS n) (linearUseParams n) (implementation S hS n)
+      (Growing.BranchingPrograms S hS n) :=
+  Growing.fits_of_table _ (implementation_authorized_tableWord S hS n) fun _ hw =>
+    ⟨fun msk => implementation_keyGen_invalid S hS n msk hw,
+      fun x => implementation_not_authorized S hS n hw x⟩
 
 /-- The problem's registry. -/
 noncomputable abbrev problemRegistry (S : ℕ) (hS : 0 < S) : Registry :=
@@ -420,9 +429,9 @@ theorem spec_of_reduction (S : ℕ) (hS : 0 < S) {C : ℕ → ℕ} {u : Growth}
     (hc : CostLe C u) (hu : u < Growth.linearExponent) (red : ReductionBound S hS C) :
     Spec (problem S hS) (problemRegistry S hS) (submission S hS) := by
   refine Growing.spec_of_pointwise (implementation S hS) (submission S hS).deps
-    (submission S hS).cost ?_ ?_ ?_ ?_
+    (submission S hS).cost (implementation_authorized_tableWord S hS)
+    (Filter.Eventually.of_forall (fits S hS)) ?_ ?_ ?_
   · exact fun _ => correct S hS
-  · exact fun _ => implementation_expressive S hS
   · intro hd
     obtain ⟨h₃, h₅⟩ := premises_of_deps S hS hd
     unfold ReductionBound at red

@@ -65,19 +65,13 @@ def BranchingPrograms (S : ℕ) (positive : 0 < S) (n : ℕ) : FunctionClass (At
     (F : (BranchingPrograms S positive n).Desc) : bits F = tableWord positive n F := rfl
 
 /-- The problem for the state count `S` (chosen once for the whole family): predicate encryption
-for the attributes and messages of `univ S positive`, the required predicates
-`BranchingPrograms`, the predicates `Pred` (left to the submission), correctness and attribute
-hiding at `2^κ` (`Growth.linearExponent`), without oracles. -/
-noncomputable def primitive (S : ℕ) (positive : 0 < S)
-    (Pred : (n : ℕ) → FunctionClass (univ S positive n).Attr Bool) : SigabaNeo.Primitive :=
+for the attributes and messages of `univ S positive`, with the programs (`BranchingPrograms`,
+given to the algorithms as their table words) as both the required predicates and the predicates,
+correctness and attribute hiding at `2^κ` (`Growth.linearExponent`), without oracles. -/
+noncomputable def primitive (S : ℕ) (positive : 0 < S) : SigabaNeo.Primitive :=
   PredicateEncryption (fun n => (univ S positive n).Attr) (fun n => (univ S positive n).Msg)
-    (BranchingPrograms S positive) Pred Growth.linearExponent Growth.linearExponent []
-
-/-- The problem for a family of implementations: its predicates are the words its `eval`
-authorizes. -/
-noncomputable abbrev primitiveOf (S : ℕ) (positive : 0 < S) (I : ℕ → Impl sig) :
-    SigabaNeo.Primitive :=
-  primitive S positive fun n => preds (linearUseParams n) (I n)
+    (BranchingPrograms S positive) (BranchingPrograms S positive) Growth.linearExponent
+    Growth.linearExponent []
 
 /-- A cost rate is matched by any function eventually equal to a matching one. -/
 theorem matches_congr {f g : ℕ → ℕ} {r : CostRate} (hfg : ∀ᶠ n in Filter.atTop, f n = g n)
@@ -118,50 +112,6 @@ theorem tight_of_shifted_bounds {f g : ℕ → ℕ} {d : ℕ} (hd : 0 < d) (hg :
   obtain ⟨t, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn.ne'
   simp [hg]
 
-/-- The submission of a family of implementations: no oracles, its four machines, the premises of
-each requirement and the claimed cost of each algorithm. -/
-noncomputable def submissionOf {S : ℕ} {hS : 0 < S} {R : Registry} (I : ℕ → Impl sig)
-    (deps : PredicateEncryption.Req → List (Premise R)) (cost : PredicateEncryption.Alg → CostRate) :
-    Submission (primitiveOf S hS I) R where
-  uses := []
-  impl n := toImpl (I n)
-  deps := deps
-  cost := cost
-
-/-- Assemble a family submission from the security reductions (attribute hiding in the indexed
-form of the experiment), the algorithm laws at every size, and the cost of each machine. -/
-theorem spec_of_indexed {S : ℕ} {hS : 0 < S} {R : Registry} (I : ℕ → Impl sig)
-    (deps : PredicateEncryption.Req → List (Premise R)) (cost : PredicateEncryption.Alg → CostRate)
-    (hc : (∀ d ∈ deps .correctness, d.Holds) →
-      ∀ n, Correct (univ S hS n) (linearUseParams n) (I n))
-    (he : (∀ d ∈ deps .expressiveness, d.Holds) →
-      ∀ n, Expressive (univ S hS n) (linearUseParams n) (I n))
-    (hs : (∀ d ∈ deps .attributeHiding, d.Holds) →
-      IndexedAttributeHiding (univ S hS) linearUseParams Growth.linearExponent I)
-    (hcost : ∀ a, CostRate.Matches (fun n => ((toImpl (I n)).machine a).cost) (cost a)) :
-    Spec (primitiveOf S hS I) R (submissionOf (hS := hS) I deps cost) := by
-  refine ⟨?_, fun a => ?_⟩
-  · intro i hd J _
-    have hw : ∀ n, paramsWord (univ S hS n) (linearUseParams n) = givenWord n := fun _ => rfl
-    cases i with
-    | correctness =>
-      exact correctness_of_correct (univ S hS) (BranchingPrograms S hS) linearUseParams _ I hw
-        (fun _ => le_rfl) (hc hd) J
-    | expressiveness =>
-      exact expressiveness_of_expressive (univ S hS) (BranchingPrograms S hS) linearUseParams _ _ I
-        (fun n r => ⟨r, fun x => by simp [univ, BranchingPrograms]⟩) (he hd) J
-    | attributeHiding =>
-      exact Hiding.attributeHiding_of_indexed (univ S hS) (BranchingPrograms S hS)
-        (fun n => preds (linearUseParams n) (I n)) linearUseParams _ _ I hw
-        (Filter.Eventually.of_forall fun n => Hiding.fits_preds _ _ _) (hs hd) J
-  · refine matches_congr (Filter.Eventually.of_forall fun n => ?_) (hcost a)
-    exact (Machine.costWith_of_ops_eq_zero _ rfl _).symm
-
-/-- The problem with its predicates fixed to the programs (`BranchingPrograms`, given to the
-algorithms as their table words). -/
-noncomputable abbrev fixedPrimitive (S : ℕ) (positive : 0 < S) : SigabaNeo.Primitive :=
-  primitive S positive (BranchingPrograms S positive)
-
 /-- The programs fit an implementation whose `eval` authorizes the table word of `F` for `x`
 exactly when `F` outputs `false` on `x`, and which answers a key query on any other word with the
 empty key and authorizes it for nothing. -/
@@ -183,19 +133,20 @@ theorem fits_of_table {S : ℕ} {hS : 0 < S} {n : ℕ} (impl : Impl sig)
     rw [h] at this
     cases this
 
-/-- The submission of a family of implementations to the problem with fixed predicates. -/
-noncomputable def fixedSubmissionOf {S : ℕ} {hS : 0 < S} {R : Registry} (I : ℕ → Impl sig)
+/-- The submission of a family of implementations: no oracles, its four machines, the premises of
+each requirement and the claimed cost of each algorithm. -/
+noncomputable def submissionOf {S : ℕ} {hS : 0 < S} {R : Registry} (I : ℕ → Impl sig)
     (deps : PredicateEncryption.Req → List (Premise R)) (cost : PredicateEncryption.Alg → CostRate) :
-    Submission (fixedPrimitive S hS) R where
+    Submission (primitive S hS) R where
   uses := []
   impl n := toImpl (I n)
   deps := deps
   cost := cost
 
-/-- Assemble a family submission to the problem with fixed predicates from how the programs fit
+/-- Assemble a family submission from how the programs fit
 the implementations, the security reductions (attribute hiding in the indexed form of the
 experiment), correctness at every size, and the cost of each machine. -/
-theorem fixedSpec_of_indexed {S : ℕ} {hS : 0 < S} {R : Registry} (I : ℕ → Impl sig)
+theorem spec_of_indexed {S : ℕ} {hS : 0 < S} {R : Registry} (I : ℕ → Impl sig)
     (deps : PredicateEncryption.Req → List (Premise R)) (cost : PredicateEncryption.Alg → CostRate)
     (hA : ∀ n (F : Program S n) (x : Attribute n),
       Authorized (U := univ S hS n) (linearUseParams n) (I n) (tableWord hS n F) x ↔
@@ -207,13 +158,13 @@ theorem fixedSpec_of_indexed {S : ℕ} {hS : 0 < S} {R : Registry} (I : ℕ → 
     (hs : (∀ d ∈ deps .attributeHiding, d.Holds) →
       IndexedAttributeHiding (univ S hS) linearUseParams Growth.linearExponent I)
     (hcost : ∀ a, CostRate.Matches (fun n => ((toImpl (I n)).machine a).cost) (cost a)) :
-    Spec (fixedPrimitive S hS) R (fixedSubmissionOf (hS := hS) I deps cost) := by
+    Spec (primitive S hS) R (submissionOf (hS := hS) I deps cost) := by
   refine ⟨?_, fun a => ?_⟩
   · intro i hd J _
     have hw : ∀ n, paramsWord (univ S hS n) (linearUseParams n) = givenWord n := fun _ => rfl
     cases i with
     | correctness =>
-      exact correctness_of_correct' (univ S hS) (BranchingPrograms S hS) (BranchingPrograms S hS)
+      exact correctness_of_correct (univ S hS) (BranchingPrograms S hS) (BranchingPrograms S hS)
         linearUseParams _ I hw (fun _ => le_rfl)
         (fun n F x hC => (hA n F x).mpr (by simpa [BranchingPrograms] using hC)) (hc hd) J
     | expressiveness =>
@@ -226,7 +177,7 @@ theorem fixedSpec_of_indexed {S : ℕ} {hS : 0 < S} {R : Registry} (I : ℕ → 
     exact (Machine.costWith_of_ops_eq_zero _ rfl _).symm
 
 /-- The same from the numerical security reductions at every large size. -/
-theorem fixedSpec_of_pointwise {S : ℕ} {hS : 0 < S} {R : Registry} (I : ℕ → Impl sig)
+theorem spec_of_pointwise {S : ℕ} {hS : 0 < S} {R : Registry} (I : ℕ → Impl sig)
     (deps : PredicateEncryption.Req → List (Premise R)) (cost : PredicateEncryption.Alg → CostRate)
     (hA : ∀ n (F : Program S n) (x : Attribute n),
       Authorized (U := univ S hS n) (linearUseParams n) (I n) (tableWord hS n F) x ↔
@@ -238,23 +189,8 @@ theorem fixedSpec_of_pointwise {S : ℕ} {hS : 0 < S} {R : Registry} (I : ℕ �
     (hs : (∀ d ∈ deps .attributeHiding, d.Holds) →
       ∀ᶠ n in Filter.atTop, AttributeHiding (univ S hS n) (linearUseParams n) (I n))
     (hcost : ∀ a, CostRate.Matches (fun n => ((toImpl (I n)).machine a).cost) (cost a)) :
-    Spec (fixedPrimitive S hS) R (fixedSubmissionOf (hS := hS) I deps cost) :=
-  fixedSpec_of_indexed I deps cost hA hF hc (fun hd => indexedHiding_of_concrete (univ S hS)
-    linearUseParams I (Filter.Eventually.of_forall (fun _ => le_rfl)) (hs hd)) hcost
-
-/-- Assemble a family submission from the numerical security reductions, the algorithm
-laws at every size, and the cost of each machine built for those sizes. -/
-theorem spec_of_pointwise {S : ℕ} {hS : 0 < S} {R : Registry} (I : ℕ → Impl sig)
-    (deps : PredicateEncryption.Req → List (Premise R)) (cost : PredicateEncryption.Alg → CostRate)
-    (hc : (∀ d ∈ deps .correctness, d.Holds) →
-      ∀ n, Correct (univ S hS n) (linearUseParams n) (I n))
-    (he : (∀ d ∈ deps .expressiveness, d.Holds) →
-      ∀ n, Expressive (univ S hS n) (linearUseParams n) (I n))
-    (hs : (∀ d ∈ deps .attributeHiding, d.Holds) →
-      ∀ᶠ n in Filter.atTop, AttributeHiding (univ S hS n) (linearUseParams n) (I n))
-    (hcost : ∀ a, CostRate.Matches (fun n => ((toImpl (I n)).machine a).cost) (cost a)) :
-    Spec (primitiveOf S hS I) R (submissionOf (hS := hS) I deps cost) :=
-  spec_of_indexed I deps cost hc he (fun hd => indexedHiding_of_concrete (univ S hS)
+    Spec (primitive S hS) R (submissionOf (hS := hS) I deps cost) :=
+  spec_of_indexed I deps cost hA hF hc (fun hd => indexedHiding_of_concrete (univ S hS)
     linearUseParams I (Filter.Eventually.of_forall (fun _ => le_rfl)) (hs hd)) hcost
 
 end AdvancedEncryption.PE.BranchingProgram.Growing

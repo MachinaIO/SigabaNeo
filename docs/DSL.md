@@ -869,19 +869,25 @@ their properties; no language change.
   first point, and below `κ = 500` the protocol is trivial.
 * `AdvancedEncryption`: `PredicateEncryption` is rewritten with four algorithms and no
   arguments of its own: the attributes and messages are type slots (`Attr`, `Msg`), the required
-  predicates and the scheme's predicates are class slots (`Required ⊆ Attr → Bool`, fixed by the
-  problem, and `Pred ⊆ Attr → Bool`, left to the submission), and the targets of `correctness`
-  and `attributeHiding` are requirement arguments. The implementations keep their five machines
-  (with `eval`), universes and parameters in the experiments (`PE.Experiment`); `PE.toImpl` and
-  `PE.preds` turn them into submissions (the predicates are the words `eval` authorizes), and the
-  bridges to the new requirements (`correctness_of_correct`, `expressiveness_of_expressive`,
-  `Hiding.attributeHiding_of_indexed`) are proved. The growing-branching-program problem is
-  `sigaba problem GrowingBranchingPE` (`PE/GrowingBranchingProblem.lean`). It allows decision
-  circular Ring-LWE and decision Ring-LWE, registered as families whose shape is a `Schedule`
-  (the parameters at each size and the strength claimed for them), so the problem fixes no
-  parameters and depends on no implementation. ExpLUT and RingBTVW are `sigaba submission`s to it;
-  each cites the families at its own schedule (`problemSchedule`: its lattice parameters at
-  `2^{7κ}` and `2^{8κ}`), and cryptanalysis can lower a claimed strength at that shape. Each submission claims the cost of each
-  algorithm, and all eight claims are proved (RingBTVW's KeyGen is `Θ(n^41)`). The two
-  submissions fill `Pred` differently, so they are compared outside a common `Standings`.
+  predicates and the scheme's predicates are class slots (`Required ⊆ Attr → Bool` and
+  `Pred ⊆ Attr → Bool`), and the targets of `correctness` and `attributeHiding` are requirement
+  arguments. The implementations keep their five machines (with `eval`), universes and parameters
+  in the experiments (`PE.Experiment`); `PE.toImpl` turns them into submissions, and the bridges
+  to the new requirements (`correctness_of_correct'`, `expressiveness_of_classes`,
+  `Hiding.attributeHiding_of_indexed`) are proved for any class of predicates that fits the
+  implementation (`Hiding.Fits`: a description is authorized exactly when its bits are, and any
+  other word gets the empty key, as the definition's key oracle answers it, and is authorized for
+  nothing). The growing-branching-program problem is `sigaba problem GrowingBranchingPE`
+  (`PE/GrowingBranchingProblem.lean`). It fixes both `Required` and `Pred` to the programs
+  (`BranchingPrograms`), whose bits are their canonical table words (`tableWord`,
+  `PE/GrowingBranchingEncoding.lean`). It allows decision circular Ring-LWE and decision Ring-LWE,
+  registered as families whose shape is a `Schedule` (the parameters at each size and the strength
+  claimed for them), so the problem fixes no parameters and depends on no implementation. ExpLUT
+  and RingBTVW are `sigaba submission`s to it: ExpLUT's predicate word is the table word, and
+  RingBTVW's KeyGen, Dec and `eval` first rewrite a table word into its gate word with a loop-free
+  program (`RingBTVW.TableFront`). Each cites the assumption families at its own schedule
+  (`problemSchedule`: its lattice parameters at `2^{7κ}` and `2^{8κ}`), and cryptanalysis can lower
+  a claimed strength at that shape. Each submission claims the cost of each algorithm, and all
+  eight claims are proved (RingBTVW's KeyGen is `Θ(n^41)`). Both are submissions to the same
+  primitive and registry, so `PE.Standings` ranks them on one board (`ranked_eq`: ExpLUT first).
 * The `sigaba-problem-author` skill writes `sigaba primitive` and `sigaba problem`.
