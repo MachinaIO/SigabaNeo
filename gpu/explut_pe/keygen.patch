@@ -1,0 +1,111 @@
+--- a/crates/pe/src/keygen.rs
++++ b/crates/pe/src/keygen.rs
+@@ -309,21 +309,10 @@
+         |rows: usize| ring.small_gaussian((rows, 1), key_sigma.clone(), key_cutoff.clone());
+     let gaussian = || gaussian_of(width);
+     let output_block = gaussian();
+-    // Each compressed lane exports its compact samples and only a scalar contribution.
++    // Compressed anchor first row, fused into the anchor preimage loop below.
+     let compressed_width = parameters.compressed_anchor_width();
+-    let compressed = public_key
+-        .compressed_anchor_rows(hash_key.clone())?
+-        .map(|(first_row, _)| {
+-            mxx_dsl::parallel(w, |row| {
+-                let block = gaussian_of(compressed_width);
+-                let identity = gaussian_of(1);
+-                let i = Group::select(&group.elements, row.expression()?);
+-                let residual = first_row.clone().ring_automorphism(i).mul_small_rhs(block.clone()) +
+-                    ring.identity(1).mul_small_rhs(identity.clone());
+-                Ok((block, identity, residual))
+-            })
+-        })
+-        .transpose()?;
++    let compressed_first_row =
++        public_key.compressed_anchor_rows(hash_key.clone())?.map(|(first_row, _)| first_row);
+     let gadget_first_row = Mat::concat(
+         ConcatAxis::Columns,
+         vec![parameters.rns().public_gadget(0)?, ring.zero((1, columns))],
+@@ -403,38 +392,52 @@
+             })?
+         }
+     };
+-    // Row targets retain only scalar residuals, never full extension vectors.
+-    let compressed_residuals =
+-        compressed.as_ref().map(|blocks| blocks.field(|(_, _, r)| r)).transpose()?;
+-    let targets = mxx_dsl::parallel(w, |row| {
+-        let row = row.expression()?;
+-        let residual = residuals.clone().slice(
+-            None,
+-            Some(IndexRange { start: row.clone(), end: row.clone() + IntExpr::constant(1) }),
+-        );
+-        let residual = match &compressed_residuals {
+-            Some(contributions) => residual + contributions.at(Int::evaluate(row.clone())),
+-            None => residual,
+-        };
+-        let indicator = Int::evaluate(IntExpr::Select {
+-            selector: Box::new(row.clone()),
+-            branches: (0..w).map(|index| IntExpr::constant(usize::from(index == 0))).collect(),
+-        })
+-        .lift_to_constant_polynomial(ring.matrix_type((1, 1)));
+-        Ok((indicator * first.clone() - residual)
+-            .ring_automorphism(Group::select(&group.inverses, row)))
+-    })?;
+-    let anchors = mxx_dsl::parallel(w, |row| {
+-        // Parallel exports accept bounded matrices. Rebasing to the same ring
+-        // preserves the sample and its bound, using the compact forwarding path.
+-        Ok(trapdoor.sample_preimage(targets.at(row), (m_b, 1)).centered_rebase(&ring))
+-    })?;
+-    let graph = DslContext::new("mxx-pe/keygen").transferred_output(ANCHOR_KEY, anchors)?;
+-    let mut graph = graph.transferred_output(OUTPUT_KEY, output_block)?;
+-    if let Some(blocks) = compressed {
++    // Fuse row targets (and optional compressed blocks) into the anchor preimage loop
++    // so no FamilyGet feeds sample_preimage across parallel waves.
++    let mut graph = DslContext::new("mxx-pe/keygen").transferred_output(OUTPUT_KEY, output_block)?;
++    if let Some(first_row) = compressed_first_row {
++        let fused = mxx_dsl::parallel(w, |row| {
++            let row = row.expression()?;
++            let block = gaussian_of(compressed_width);
++            let identity = gaussian_of(1);
++            let i = Group::select(&group.elements, row.clone());
++            let comp_res = first_row.clone().ring_automorphism(i).mul_small_rhs(block.clone()) +
++                ring.identity(1).mul_small_rhs(identity.clone());
++            let residual = residuals.clone().slice(
++                None,
++                Some(IndexRange { start: row.clone(), end: row.clone() + IntExpr::constant(1) }),
++            ) + comp_res;
++            let indicator = Int::evaluate(IntExpr::Select {
++                selector: Box::new(row.clone()),
++                branches: (0..w).map(|index| IntExpr::constant(usize::from(index == 0))).collect(),
++            })
++            .lift_to_constant_polynomial(ring.matrix_type((1, 1)));
++            let target = (indicator * first.clone() - residual)
++                .ring_automorphism(Group::select(&group.inverses, row));
++            let anchor = trapdoor.sample_preimage(target, (m_b, 1)).centered_rebase(&ring);
++            Ok((anchor, block, identity))
++        })?;
+         graph = graph
+-            .transferred_output(COMPRESSED_KEY, blocks.field(|(block, _, _)| block)?)?
+-            .transferred_output(IDENTITY_KEY, blocks.field(|(_, identity, _)| identity)?)?;
++            .transferred_output(ANCHOR_KEY, fused.field(|(anchor, _, _)| anchor)?)?
++            .transferred_output(COMPRESSED_KEY, fused.field(|(_, block, _)| block)?)?
++            .transferred_output(IDENTITY_KEY, fused.field(|(_, _, identity)| identity)?)?;
++    } else {
++        let anchors = mxx_dsl::parallel(w, |row| {
++            let row = row.expression()?;
++            let residual = residuals.clone().slice(
++                None,
++                Some(IndexRange { start: row.clone(), end: row.clone() + IntExpr::constant(1) }),
++            );
++            let indicator = Int::evaluate(IntExpr::Select {
++                selector: Box::new(row.clone()),
++                branches: (0..w).map(|index| IntExpr::constant(usize::from(index == 0))).collect(),
++            })
++            .lift_to_constant_polynomial(ring.matrix_type((1, 1)));
++            let target = (indicator * first.clone() - residual)
++                .ring_automorphism(Group::select(&group.inverses, row));
++            Ok(trapdoor.sample_preimage(target, (m_b, 1)).centered_rebase(&ring))
++        })?;
++        graph = graph.transferred_output(ANCHOR_KEY, anchors)?;
+     }
+     let graph = graph.build()?;
+     let (trapdoor_production, trapdoor_manifest) = master.trapdoor_production().clone();
