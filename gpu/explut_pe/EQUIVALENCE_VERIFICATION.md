@@ -53,11 +53,11 @@ CALENDAR_SPILL=1 ARCH=sm_89 gpu/explut_pe/run.sh pe-cuda calendar run
 git diff --check
 ```
 
-At the Setup circuit and anchor cutoff checkpoint, AdvancedEncryption
-completed 10,819 jobs. The log audit covered 95 exported theorems and
+At the generated key and convolution checkpoint, AdvancedEncryption
+completed 10,839 jobs. The log audit covered 95 exported theorems and
 eight definitions. An independent traversal with `Lean.collectAxioms`
-checked 3,242 theorem constants in 89 Practical modules, including the
-nested scalar and gadget proof modules. The separate Lean 4.35.0
+checked 3,406 theorem constants in 99 Practical modules, including the
+nested scalar, gadget and convolution proof modules. The separate Lean 4.35.0
 Lachesis project built 20,756 jobs and passed 208 theorem checks,
 65 distinct entry decodes and eleven byte replay plans. Four host-schedule
 theorems are shared between the projects. Every checked dependency list was
@@ -235,6 +235,11 @@ The three closed maps in `FiniteInstances` are `FinitePE.smallPE`,
   `GadgetChecks` proves the ideal conditional gadget comparison and
   every syndrome mass bound. See [Gaussian certificates](GAUSSIAN_CERTIFICATE.md)
   for the numerical scope and the original KeyGen cutoff failure.
+* `ConvolutionChecks` proves both pointwise convolution inequalities
+  for the full projected integer Gaussian under `Convolution.Domain`.
+  The comparison law includes all modular lifts. The finite tape
+  computation is independent of this choice of reference. The analytic
+  bridge also needs perturbation stability for that reference.
 * `FiniteSampler` proves the exact triple, 128-trial, adaptive digit,
   perturbation and complete column laws, including abort. `column_exact`
   proves the equation on successful tapes. `column_tv` uses the existing
@@ -246,6 +251,12 @@ The three closed maps in `FiniteInstances` are `FinitePE.smallPE`,
   before the signed automorphisms gives the same cutoff on all reachable
   extension inputs. Its `finish_event` identifies the remaining failure
   event exactly as the union of column aborts and oversized columns.
+* `GeneratedKey.original_sound` and `GeneratedKey.indexed_sound`
+  prove the complete evaluated matrix equation and coefficient bound
+  on every successful Setup and KeyGen tape. This includes publication
+  through the large modulus, inverse automorphisms, all anchors and the
+  complete extension. It applies to every retry count without a
+  spectral assumption. It gives no probability of success by itself.
 * `FiniteCore` defines injective fixed-length encodings of canonical
   coefficients, trapdoors, BP programs and attributes. The empty word
   propagates abort. The predicate is supplied to KeyGen and Dec, and the

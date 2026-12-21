@@ -3,7 +3,8 @@
 The standalone sampler implements the statistical branch of the trapdoor
 construction in ePrint 2026/2539, Lemma 4 and §6.1. The preimage equation
 and rounded LDL algorithm are proved in Lean. The one-row TV bounds
-remain conditional on explicit scalar and analytic estimates.
+use proved scalar estimates. The comparison to the ideal law still
+requires a spectral hypothesis and perturbation stability.
 
 ## Lean
 
@@ -60,7 +61,7 @@ product Gaussian reduced modulo q and conditioned on the target fiber.
 | Sufficient decoded spectral norm upper bound | 340 | 21,000 |
 | Certified margin γ under that hypothesis | 10¹⁰ | 10¹⁵ |
 | Abort upper bound for all trial rejection rates ≤ 1/2 | 2⁻¹¹⁵ | 2⁻¹⁰³ |
-| Generated-table abort under the grid bound below | 2⁻²¹⁰ | 2⁻¹⁹⁸ |
+| Generated-table abort before the key cutoff | 2⁻²¹⁰ | 2⁻¹⁹⁸ |
 | Conditional TV and additive excess event probability | 2⁻³⁵ | 2⁻²³ |
 
 `ConcreteSpectral.small_margin` and `calendar_margin` use 64 fractional
@@ -99,8 +100,10 @@ accumulator have separate bounds.
 
 `ConcreteTV.generated_rates` proves that the generated rounding and
 gadget tables have unit step for both profiles. Only the white grid can
-reject. `generated_abort` assumes initialized tables, the prescribed
-widths and a one-trial grid rejection probability at most 3/10.
+reject. `WhiteGrid.rejection` proves the one-trial grid rejection
+probability at most 3/10 in Lean. `GeneratedAbort` specializes
+`generated_abort` to the initialized profiles and covers all anchors
+before the norm cutoff.
 The independent integer calculation in `preimage_tables.py` verifies the
 last inequality for the generated factors. It counts word ranks by exact
 ceiling differences, partitions each of 48 blocks into 64 equal intervals,
@@ -109,12 +112,12 @@ the raw exponent above bit 55 with all 56 low bits set. Every extra
 factor weakly decreases the iterated integer product. The acceptance
 comparison gives a lower bound on successful coin words. At least
 4447907386899231038293228809618497869873577931708102082560 of 2¹⁹²
-triples succeed. The host checks the same cumulative total. Lean does
-not replay this Python computation.
+triples succeed. The host checks the same cumulative total. The Lean
+argument does not depend on the Python computation.
 
 `smallNoisy_tv`, `calendar_tv` and the corresponding failure theorems
 compare a single column including abort to the ideal conditional law.
-They require the following hypotheses.
+The status of their hypotheses is as follows.
 
 * `Surrogate` uses a 128-bit comparison CDT, grid 48, radii 24 × 2⁴⁸,
   128 and 512 for seed, rounding and digit sampling, and tail index 64.
@@ -122,10 +125,16 @@ They require the following hypotheses.
 * `Trials` requires rejection at most 1/2 and successful subprobability
   excess at most 2⁻⁵⁰ per trial against each comparison law, uniformly
   over adaptive centers. The retry multiplier is at most two.
-* `Analytic` requires 2⁻⁴⁸ perturbation stability, the same accuracy for
-  reference GPV versus ideal coset sampling, relative syndrome mass
-  bounds and a convolution lower bound. The mass comparison charges
-  3 × 2⁻⁴⁸ for smoothing.
+  `ScalarChecks` proves these obligations for all three profiles.
+* `GadgetChecks` proves pointwise projected gadget density, syndrome
+  masses around q⁻ⁿ and the GPV comparison for every input.
+  `ConvolutionChecks` supplies the pointwise lower and upper bounds for
+  the projected integer Gaussian under the real operator inequality
+  2g ‖Aᵀy‖² ≤ b ‖y‖², where g and b are gadget and output variances
+  and A stacks the trapdoor over the identity. The analytic bridge
+  still needs 2⁻⁴⁸ perturbation stability for that same projected law.
+  `Reference` includes an inadmissible trapdoor, so success of Setup
+  alone cannot justify a universal positive covariance assumption.
 
 ## Reproduction
 
@@ -192,6 +201,7 @@ lake env lean /tmp/calendar-final-axioms.lean
   setup, full-schedule GPV refinement, whole-sampler
   overflow safety, executable FFT wiring, tape sufficiency, compiler
   refinement and timing leakage remain outside the proofs.
-* The implemented table discrepancy, Gaussian smoothing parameter,
-  perturbation stability, GPV accuracy and mass hypotheses remain open.
-  These results give no unconditional deployment TV or PE failure rate.
+* See [full protocol verification](EQUIVALENCE_VERIFICATION.md) for the
+  later dense device run, recursive theorem audit, key equation and
+  remaining device obligations. The table, gadget and convolution
+  results above do not imply an unconditional PE failure rate.
