@@ -56,10 +56,10 @@ CALENDAR_SPILL=1 ARCH=sm_89 gpu/explut_pe/run.sh pe-cuda calendar run
 git diff --check
 ```
 
-At the four-machine checkpoint, AdvancedEncryption
-completed 11,039 jobs. The log audit covered 95 exported theorems and
+At the input-law checkpoint, AdvancedEncryption
+completed 11,157 jobs. The log audit covered 95 exported theorems and
 eight definitions. An independent traversal with `Lean.collectAxioms`
-checked 5,070 theorem constants in 199 Practical modules, including the
+checked 6,087 theorem constants in 255 Practical modules, including the
 nested scalar, gadget, convolution, stability, reliability and correctness proofs. The separate Lean 4.35.0
 Lachesis project built 20,763 jobs and passed 226 theorem checks,
 65 distinct entry decodes and eleven byte replay plans. Four host-schedule
@@ -309,8 +309,14 @@ The three closed maps in `FiniteInstances` are `FinitePE.smallPE`,
   bound of 2^-128 on KeyGen failure under a 63/64 spectral margin and
   explicit deterministic source estimates. It uses five extension
   attempts and 23 column attempts for the two small profiles or 64
-  for calendar. The probability of these source estimates under Setup
-  remains open.
+  for calendar.
+* `SourceTVChecks` derives tighter generated column bounds from a single
+  spectral condition on the trapdoor before factorization. The
+  `Reliability` modules establish the signed trapdoor law, comparison
+  to a symmetric product, Setup abort bounds and the exact Enc abort
+  probabilities. See [the input test and probability statements](GAUSSIAN_CERTIFICATE.md#actual-ldl-and-generated-columns)
+  for the precise budgets. The spectral admission probability requires a
+  tail estimate for the product law.
 * `FiniteCore` defines injective fixed-length encodings of canonical
   coefficients, trapdoors, BP programs and attributes. The empty word
   propagates abort. The predicate is supplied to KeyGen and Dec, and the

@@ -301,3 +301,60 @@ interval still starts at zero. Candidate t for row i starts at
 extension intervals start at `136616148467712 + c * 8797921738752`
 for c from zero through three. The proved logical size is
 171807835422720 words. Each word has 64 bits.
+
+## Actual LDL and generated columns
+
+[`SourceTVChecks`](../../AdvancedEncryption/PE/ExpLUT/Practical/SourceTVChecks.lean)
+derives the comparison from a single input test. At every frequency the
+matrix formed by the quantized embedding of the centered trapdoor must
+have spectral norm at most the listed cap. `Source.Admitted` expresses
+the mathematical condition. The `*_certified_column` theorems also
+accept a successful rational certificate check on that input. Both
+routes analyze the actual Q64.64 factors, online transform and rounding.
+The test does not inspect the LDL result. All values in the last two
+columns are upper bounds on statistical distance.
+
+| Profile | Cap | Untruncated perturbation | Generated column including abort |
+| --- | ---: | ---: | ---: |
+| small, smallNoisy | 340 | 2.28 × 10⁻¹² | 2.03 × 10⁻¹¹ |
+| calendar | 21,000 | 2.685 × 10⁻⁶ | 2.757 × 10⁻⁶ |
+
+The perturbation reference projects the full integer Gaussian, including
+every wrap. The column comparison includes the table, retry, digit,
+convolution and normalization charges. These estimates do not establish
+the earlier 2⁻⁴⁸ marginal objective.
+
+## Setup and encryption on independent fair bits
+
+[`Reliability.Budgets`](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/Budgets.lean)
+checks all the following bounds. Each public RNS coefficient reserves
+128 independent words. Its rejection threshold is at most 2³¹. The
+trapdoor table always accepts on the first triple. A ternary secret
+coordinate rejects only if all 128 words are zero.
+
+| Profile | Public slots in Setup | Fresh slots in Enc | Setup abort | Enc abort |
+| --- | ---: | ---: | ---: | ---: |
+| small | 3,288,320 | 0 | ≤ 2⁻⁴¹⁸⁶ | ≤ 2⁻⁸¹⁷⁷ |
+| smallNoisy | 3,288,320 | 119,296 | ≤ 2⁻⁴¹⁸⁶ | [5.885014697, 5.885014698] × 10⁻¹³ |
+| calendar | 229,975,818,240 | 3,878,944,768 | ≤ 2⁻⁴¹⁸⁶ | ≤ 2⁻⁸¹⁷⁷ |
+
+The exact Enc success probability for any public key, attribute and bit
+is `(1 - 2^(-8192))^n * (1 - d)^freshSlots`. The inclusive cutoff 27
+rejects exactly 91 of the 2⁶⁴ first word ranks in each noisy small draw,
+so d = 91/2⁶⁴ there. The calendar cutoff 31 rejects no rank. The small
+fixture disables fresh draws. All three statements concern the finite
+tape model. A deterministic test store does not provide independent
+fair bits.
+
+[`Reliability.TrapTape`](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/TrapTape.lean)
+identifies every coefficient of a successful Setup trapdoor with the
+first tape region. Its unconditional law there is the product of the
+actual signed rank counts on indices −60 through 60. Taking the larger
+count of each opposite pair gives a symmetric envelope with total
+2⁶⁴ + 22. Lean checks every rank interval, normalization and all even
+moments from order 0 through 400 against width 4.58. For any event on
+the whole trapdoor, its probability on successful Setup outputs is at
+most `(1 + 10^(-9))` times the event probability in this symmetric
+product law. This bounds the joint event with Setup success, without
+conditioning on a particular public key. A tail bound for the spectral
+test under that law is a separate step.
