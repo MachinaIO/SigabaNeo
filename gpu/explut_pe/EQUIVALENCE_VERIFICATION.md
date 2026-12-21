@@ -56,10 +56,10 @@ CALENDAR_SPILL=1 ARCH=sm_89 gpu/explut_pe/run.sh pe-cuda calendar run
 git diff --check
 ```
 
-At the input-law checkpoint, AdvancedEncryption
-completed 11,157 jobs. The log audit covered 95 exported theorems and
+At the joint failure checkpoint, AdvancedEncryption
+completed 11,195 jobs. The log audit covered 95 exported theorems and
 eight definitions. An independent traversal with `Lean.collectAxioms`
-checked 6,087 theorem constants in 255 Practical modules, including the
+checked 6,348 theorem constants in 274 Practical modules, including the
 nested scalar, gadget, convolution, stability, reliability and correctness proofs. The separate Lean 4.35.0
 Lachesis project built 20,763 jobs and passed 226 theorem checks,
 65 distinct entry decodes and eleven byte replay plans. Four host-schedule
@@ -356,8 +356,9 @@ The three closed maps in `FiniteInstances` are `FinitePE.smallPE`,
   `Reliability` modules establish the signed trapdoor law, comparison
   to a symmetric product, Setup abort bounds and the exact Enc abort
   probabilities. See [the input test and probability statements](GAUSSIAN_CERTIFICATE.md#actual-ldl-and-generated-columns)
-  for the precise budgets. The spectral admission probability requires a
-  tail estimate for the product law.
+  for the precise budgets. `AdmissionRiskChecks` bounds the spectral
+  tail of the symmetric product. `Reliability.Admission` includes the
+  correction to the signed generator.
 * `FiniteCore` defines injective fixed-length encodings of canonical
   coefficients, trapdoors, BP programs and attributes. The empty word
   propagates abort. The predicate is supplied to KeyGen and Dec, and the
@@ -418,7 +419,15 @@ input bit, the final word is empty exactly when Setup, KeyGen or Enc
 aborts. Otherwise it is the singleton containing the input bit. The
 statement holds on each logical tape and on the entire support of the
 reference machine joint law. Incorrect nonempty output has mass zero.
-This leaves the probability of abort as a separate quantity.
+[`Reliability.Closed`](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/Closed.lean)
+also bounds the probability of an empty output over all independent fair
+tapes. For five extension attempts and 23 attempts per column the upper
+bounds are 1.202 × 10⁻¹¹, 1.26 × 10⁻¹¹ and 4.391 × 10⁻¹⁵ in profile order.
+The last bound holds for any calendar column cap of at least 23.
+`Reliability.certified` supplies the compiled machines, replay and cost
+bounds together with these unconditional estimates, including the
+64-attempt case. The original calendar core fails with probability
+strictly above 1/2. See [the full transcript estimates](GAUSSIAN_CERTIFICATE.md#authorized-transcript-failure).
 
 The closed cases cover the original three profiles, the five-extension
 calendar variant, the 23-column-attempt variants of all three profiles

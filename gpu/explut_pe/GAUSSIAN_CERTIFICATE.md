@@ -356,5 +356,49 @@ moments from order 0 through 400 against width 4.58. For any event on
 the whole trapdoor, its probability on successful Setup outputs is at
 most `(1 + 10^(-9))` times the event probability in this symmetric
 product law. This bounds the joint event with Setup success, without
-conditioning on a particular public key. A tail bound for the spectral
-test under that law is a separate step.
+conditioning on a particular public key.
+
+## Authorized transcript failure
+
+[`AdmissionRiskChecks`](../../AdvancedEncryption/PE/ExpLUT/Practical/AdmissionRiskChecks.lean)
+proves upper bounds of 2⁻³⁶ and 2⁻⁴⁷ on the spectral event for the
+symmetric product. The moment argument uses pairs of exact conjugate
+frequencies and transfers to the quantized roots. It requires no
+independence between frequencies. The exponents in the moment argument
+are 185 for both small profiles and 325 for calendar.
+[`Reliability.Admission`](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/Admission.lean)
+uses longer auxiliary walks in the proof, evaluates the integer comparisons
+before rounding the bounds and charges the signed rank correction.
+The resulting contributions are at most 1.2011 × 10⁻¹¹ and 4.3906 × 10⁻¹⁵.
+
+[`Reliability.Closed`](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/Closed.lean)
+covers every representable predicate, attribute and bit with predicate
+result zero. Failure means the decoded word differs from the specified
+singleton. The authorized correctness theorem makes this equivalent to
+an empty word. These are bounds on a single complete execution over
+independent fair bits, with no assumption of spectral admission.
+
+| Core | Upper bound on failure | Lower bound on failure |
+| --- | ---: | ---: |
+| Original small and smallNoisy | 1/62,000 | 0 |
+| Original calendar | 1 | strictly above 1/2 |
+| Calendar with five extension attempts | 977/1000 | 0 |
+| small, five extension and 23 column attempts | 1.202 × 10⁻¹¹ | 0 |
+| smallNoisy, five extension and 23 column attempts | 1.26 × 10⁻¹¹ | 5.885014697 × 10⁻¹³ |
+| calendar, five extension and at least 23 column attempts | 4.391 × 10⁻¹⁵ | 0 |
+
+The original calendar lower bound already follows from the first
+extension. On the admitted domain the per-column failure bound is
+1/290,000 for the two small profiles and 1/72 for calendar. Raising the
+column bound to the number of attempts uses disjoint complete column
+tapes for a fixed target. Union bounds cover the different targets.
+For the retry cores the contributions from Setup abort and key failure
+on the admitted domain, plus Enc abort on small and calendar, sum to at
+most 2⁻¹²⁸. The spectral event is charged separately. The smallNoisy Enc
+floor persists no matter how often KeyGen retries.
+
+`Reliability.failure_eq` averages over the actual shared master. After
+a successful Setup yielding `(K,T)`, the exact failure probability is
+`1 - (1 - keyRisk(K,T)) * (1 - encRisk)`. Each branch uses independent
+key and encryption tapes under that same master. The conclusion makes
+no assumption that the deterministic CUDA fixtures sample this law.
