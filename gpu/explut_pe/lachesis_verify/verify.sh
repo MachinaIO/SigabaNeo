@@ -18,11 +18,11 @@ for file in ptx/*.ptx generated/production.ptx; do
     ptxas -arch=sm_89 "$file" -o "generated/$(basename "$file" .ptx).cubin"
 done
 echo "PTX audit and assembly passed"
-if grep -En '\b(sorry|admit|native_decide|axiom)\b' ExpLUT/*.lean ExpLUT.lean Decode.lean GridDecode.lean; then
+if grep -En '\b(sorry|admit|native_decide|axiom)\b' ExpLUT/*.lean ExpLUT.lean Decode.lean GridDecode.lean ReplayChecks.lean GraphChecks.lean; then
     echo "Unexpected proof placeholder, native decision or axiom" >&2
     exit 1
 fi
-lake build >generated/build.log 2>&1 || { tail -80 generated/build.log; exit 1; }
+lake build ExpLUT ExpLUT.ReplayGraph:dynlib >generated/build.log 2>&1 || { tail -80 generated/build.log; exit 1; }
 tail -1 generated/build.log
 python3 - <<'PY'
 from pathlib import Path
@@ -48,3 +48,26 @@ print(f"{len(expected)} exported theorem checks passed")
 PY
 lake env lean -s 65536 --run Decode.lean
 lake env xargs -P "${DECODE_JOBS:-8}" -n 1 lean -s 131072 --run GridDecode.lean <generated/entries/names
+# The replay checker is proved above. These are external concrete runs,
+# using the host operators for independent byte comparisons.
+src=${EXPLUT_SRC:-..}
+mkdir -p generated/replay-checks
+"${CXX:-c++}" -std=c++17 -O2 -I"$src" GraphABI.cpp -o generated/replay-checks/abi
+generated/replay-checks/abi
+lake env lean --run GraphChecks.lean generated/replay-checks/abi{4,7}-{1,2}
+plans=(dense4 dense7 factor16 pefactor4 pefactor7 round gadget16 gadget32768
+    transform16 transform32768)
+if [[ ${REPLAY_LARGE_FACTOR:-0} == 1 ]]; then
+    plans=(factor32768 "${plans[@]}")
+    fixtures=generated/replay-extended
+else
+    plans+=(apply32768)
+    fixtures=generated/replay-default
+fi
+mkdir -p "$fixtures"
+python3 "$src/preimage_tables.py" >"$fixtures/preimage_tables.h"
+"${CXX:-c++}" -std=c++17 -O2 -I"$fixtures" -I"$src" ReplayFixtures.cpp -o "$fixtures/fixtures"
+"$fixtures/fixtures" "$fixtures"
+printf "$fixtures/%s.plan\n" "${plans[@]}" |
+    xargs -P "${REPLAY_JOBS:-6}" -n 1 bash replay.sh | tee "$fixtures/replay.log"
+echo "Passed ${#plans[@]} byte replay plans"

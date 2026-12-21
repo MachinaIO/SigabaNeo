@@ -1,9 +1,14 @@
 import ExpLUT.PEGrid
+import ExpLUT.StreamApply
 
 open Lachesis Lachesis.Front ExpLUT
 namespace Lachesis
 deriving instance DecidableEq for Instr
 end Lachesis
+
+private def applyLayout (d : KDecoded) (n fail r : Nat) : Bool :=
+  d.sregs == [.ctaid .x,.ntid .x,.tid .x] &&
+  decide (d.body.take 18 = applyGuard n fail) && decide (d.body.drop fail = applyFailure r)
 
 /-- Bound every branch and check the family of memory events. The nine
     streaming diagnostics can exchange their shared failure flag. -/
@@ -12,7 +17,7 @@ def recognized (stream : Bool) (size : Nat) : Instr Reg → Bool
   | .bra pc => pc < size
   | .ld .weak _ k ds _ => [1,2,4,8].contains k && [1,2,4].contains ds.length
   | .st .weak _ k _ xs => [1,2,4,8].contains k && [1,2,4].contains xs.length
-  | .atom _ (.sp .global) 4 .exch _ _ [.imm 1] => stream
+  | .atom (.strong (.relaxed,.relaxed) .gpu) (.sp .global) 4 .exch _ _ [.imm 1] => stream
   | .exit => true
   | _ => false
 
@@ -27,6 +32,14 @@ def main (names : List String) : IO Unit := do
       if name.startsWith "_ZN6explut2pe" && !checkPEGrid d then
         throw (IO.userError s!"Unrecognized PE lane guard in {name}")
       let stream := name.startsWith "_Z12streamKernel"
+      if stream && name.contains "RoundTile" then
+        unless d.sregs == [.ctaid .x,.ntid .x,.tid .x] &&
+            decide (d.body.take 30 = roundGuard) && decide (d.body.drop 504 = roundFailure) do
+          throw (IO.userError s!"RoundTile rejection path changed in {name}")
+      if stream && name.contains "ApplyTile" then
+        let ok := if name.contains "ILm16E" then applyLayout d 16 1034 809
+                  else applyLayout d 32768 1033 808
+        unless ok do throw (IO.userError s!"ApplyTile rejection path changed in {name}")
       let n := d.body.length
       unless d.ext.isNone && d.dirs.isEmpty && !d.peers && !d.paired &&
           d.warned.unfused == 0 && d.warned.guardedUni == 0 do
@@ -36,4 +49,10 @@ def main (names : List String) : IO Unit := do
       let atoms := d.body.countP (fun line => line.2 matches .atom ..)
       unless atoms == (if stream then 1 else 0) do
         throw (IO.userError s!"Unexpected atomic count in {name}")
+      if stream then
+        let pc := d.body.findIdx fun line => line.2 matches .atom ..
+        unless d.body[pc]? matches some (none,.atom ..) do
+          throw (IO.userError s!"Guarded atomic in {name}")
+        unless d.body[pc+1]? matches some (none,.exit) do
+          throw (IO.userError s!"Missing exit after exchange in {name}")
       IO.println s!"Decoded module entry {name} ({d.body.length} lines)"

@@ -3,19 +3,23 @@
 The standalone [Lachesis project](lachesis_verify/) decodes **65 distinct
 entries**. Entry-to-exit proofs cover 21 scalar probes, five stage probes
 and both production `peDecode` entries. The production decoder proofs
-include the exact CRT decision byte for both profiles. An active rejection
-path also exits in `setupKernel`.
+include the exact CRT decision byte for both profiles. Active rejection paths
+also exit in `setupKernel`, `RoundTile` and both `ApplyTile` entries. The graph
+proof goes from a prepared heap through every grid to a CRT decision,
+conditional on successful serial replay and explicit decoder checks.
+The arithmetic results of the other active bodies have differential
+tests. Their general functional correctness remains open.
 
 | Obligation | Current result | Remaining boundary |
 | --- | --- | --- |
 | A-2 | The active byte and synchronized readback implement the centered CRT threshold. | Requires canonical phase inputs, matching table data and the checked artifact conditions below. |
-| A-1 | Signed division, modular LDL, successful SampleG recurrences, full staged NTT, two extended preimage paths and every dense PE guard. | Successful preimage continuations, stream kernels and the active bodies of the other 26 dense PE entries. |
-| A-3 | Resolved lane footprints and synchronized transfers for stage probes and decoder, plus a source-level PE allocation model. | Refinement of all compiled accesses to those allocations and composition through the whole PE graph. |
+| A-1 | Modular arithmetic and sampler proofs, dense guards, ApplyTile bounds and RoundTile center rejection and forced byte replay through exit on accepted inputs. | A successful replay and agreement with the arithmetic specification for every admissible input of each stream and the other 26 dense entries. The original monolithic sampler continuations are also open. |
+| A-3 | Conditional byte-backed execution of the four-stage launch graph, including every padded lane and host transfers, followed by certified CRT readback. | Successful replay on production inputs, host preparation from raw coins, cross-lane separation for earlier grids, and equivalence to the intended stage results. |
 
 ## Reproduce
 
 Run from the repository root with Git, Bash, tar, Python 3, Elan, Lean
-4.35.0, Lake, a C toolchain, curl and CUDA 13.1 V13.1.80 (`nvcc` and `ptxas`) for PTX 9.1
+4.35.0, Lake, a C/C++17 toolchain, curl and CUDA 13.1 V13.1.80 (`nvcc` and `ptxas`) for PTX 9.1
 and sm_89. A cold bootstrap also needs network access for dependencies and
 the Mathlib cache. Set `LACHESIS_REPO` to a local Git clone containing
 commit `bf40794a187f21ede9e3550bc983d5f448fa6117`. The script has a
@@ -25,6 +29,8 @@ machine-local default.
 cd gpu/explut_pe/lachesis_verify
 bash bootstrap.sh
 bash verify.sh
+bash full_replay.sh
+bash separation.sh
 ```
 
 Bootstrap extracts the pinned Lean package into the ignored `upstream/`
@@ -32,7 +38,24 @@ directory, obtains the Mathlib cache and compiles remaining dependencies
 including FloatLib. A cold build involves over 20,000 Lake jobs. Subsequent
 checks need only `bash verify.sh`. This assembles the recorded inputs,
 builds Lean, checks the axiom inventory and decodes the PTX again. No CUDA
-device is required.
+device is required. The replay harness uses the Linux Lean shared
+libraries, Python 3 and a little-endian 64-bit C++ host ABI. Set `CXX`
+to select a compiler. Native compilation accelerates external checks.
+It supplies no Lean proof terms.
+
+Each run includes eleven replay plans. Set `REPLAY_JOBS` to
+control concurrency (default 6). To include the much longer 265-row
+factorization, run the following in the same directory.
+
+```sh
+REPLAY_LARGE_FACTOR=1 bash verify.sh
+```
+
+The per-launch log is `replay.log` alongside the plans, host argument
+images and expected outputs in `generated/replay-default/` or
+`generated/replay-extended/`. The ABI checks live in
+`generated/replay-checks/`. Fixtures use process addresses as simulated addresses and are regenerated
+together. Only the PTX files have pinned digests.
 
 To regenerate with CUDA 13.1 V13.1.80, run the following from the same
 directory. `EXPLUT_SRC` defaults to `..` and can point to the corresponding
@@ -94,8 +117,10 @@ used in memory proofs, extended preimage prefixes, the setup status tail,
 exit targets, production phase prefixes and reconstructed suffixes.
 [GridDecode.lean](lachesis_verify/GridDecode.lean) also checks branch
 bounds, instruction families, vector widths and the PE grid guards.
-The stream diagnostic entries each have one 32-bit global exchange of
-the value 1. The dense PE entries contain no atomic operations.
+The stream diagnostic entries each have one unguarded 32-bit GPU-scoped
+relaxed global exchange of the value 1 immediately followed by exit.
+The RoundTile and both ApplyTile prefixes and failure suffixes are
+checked instruction by instruction. The dense PE entries contain no atomic operations.
 These file, parser and Boolean certificate checks run outside the Lean
 kernel. The Lean theorems prove implications from the certificate
 conditions. Their application to files relies on those external checks.
@@ -199,11 +224,8 @@ Lean 4.35 modules do not import the Lean 4.36 definitions.
   count × size ≤ 2^64. It initializes local grid storage with twelve
   stores and performs five loads. `sample_grid_from_args` resolves initial
   arguments and replays local bytes. `grid_disjoint` separates these bytes
-  across CTAs and lanes. The remaining setup and SamplePre computations
-  and all nine streaming diagnostics still need active trace proofs.
-  In the stream diagnostics, simultaneous failures can exchange the same
-  flag (`preimage_check.cu`, `streamKernel`). Their shared flag needs an
-  atomic safety proof. Claiming disjoint write addresses there would be false.
+  across CTAs and lanes. The remaining monolithic setup and SamplePre
+  computations still need active trace proofs.
 
 ### Ring and production paths
 
@@ -259,9 +281,93 @@ covers every physical lane in the rounded-up 32-thread geometry under
 parameter backing and signed index bounds. `pe_grid_padding` gives a
 complete exit for padded lanes. Active lanes reach the first job
 instruction with the exact linear index. Beyond that point, only the
-two decoders have full production proofs. The remaining job families
+two decoders have general arithmetic proofs through production exit.
+The remaining job families
 are Setup, Switch, Digits, Mul, Product, Helper, Lut, Factor, KeyGen,
 Sample, Enc, Companion and Dec in each profile.
+
+### Active replay and shared failure word
+
+[Replay.lean](lachesis_verify/ExpLUT/Replay.lean) proves `replay_lane`.
+If replay succeeds, there is a Lachesis `Run` from `Env.start` to an
+exit event ending with PC equal to the code length. The same trace has
+a fault-free `Valid` and `Forced` witness at every step. For loads and exchanges,
+determinacy assumes the same read record. The proof also identifies the
+final byte map with a fold over all emitted events. The sparse
+register file is related to `TState.set` in Lean. Loads use `Env.elems`,
+including vector alignment, and assemble numeric values from the latest
+little-endian bytes or `KLaunch.init`. Stores update all resolved bytes.
+Missing inputs, unspecified ALU results, unsupported instructions and
+exhausting the budget (four billion steps per lane in the fixtures)
+fail the check. Replay success for all admissible arguments remains open.
+
+[StreamApply.lean](lachesis_verify/ExpLUT/StreamApply.lean) proves
+`apply_tile_reject` for an active lane with `first + i ≥ N`. It covers
+both branches, including the check before subtraction. The only global
+event is the exchange. The failure blocks start at PC 1034 for N = 16
+and PC 1033 for N = 32768. In the same file, `round_tile_bad_center`
+covers an active lane with the real component's error byte set to one.
+It reads both magnitude words and the sign and error bytes, branches to
+PC 504 and exchanges the flag before exit. It needs no table or tape
+data.
+
+[StreamFlag.lean](lachesis_verify/ExpLUT/StreamFlag.lean) proves
+`stream_exchange_exit` for the actual atomic instruction and return,
+including the returned old value. `stream_exchange_bytes` checks the
+four-byte update via Lachesis `Upd.eval`. On the projection to the
+common flag, `stream_flag_order` starts at zero and permits any ordering
+of the lane outcomes. If no lane fails, the flag stays zero and the
+projected trace is empty. Otherwise the first writer reads zero and
+each later writer reads one.
+[FlagTrace.lean](lachesis_verify/ExpLUT/FlagTrace.lean) proves
+`stream_flag_trace` for complete byte histories including ordinary
+loads and stores between exchanges. The premise classifies actual
+events and excludes ordinary stores overlapping the flag. Deriving
+this non-overlap from arbitrary stream arguments and proving
+weak-memory safety remain open.
+
+[ReplayChecks.lean](lachesis_verify/ReplayChecks.lean) exercises the
+decoded instructions with initial bytes and argument blocks from
+[ReplayFixtures.cpp](lachesis_verify/ReplayFixtures.cpp). Within a plan, CPU and PTX
+start with the same input bytes and run separately. Checks of stores require actual
+written bytes even if the expected value is zero. The fixture generator
+uses the host operators from the corresponding source tree.
+
+| Stream entry | Decoded lines (16 / 32768) | Concrete checks |
+| --- | ---: | --- |
+| RoundTile | 510 shared | One shifted center and two invalid centers in the same CTA, plus 16 successful rounds after each inverse transform |
+| ApplyTile | 1039 / 1038 | All strided output components for the last spectral slot |
+| TransformRows | 1443 / 1443 | Forward then inverse on the published buffer, every real and imaginary field after each pass |
+| FactorTile | 1860 / 1860 | All numeric fields of the factor matrix, including the upper triangle |
+| GadgetTile | 3012 / 2379 | All strided signed output digits for the input prime minus one |
+
+The 126-row factorization publishes its output directly to ApplyTile.
+The extended run does the same for 265 rows. The default 32768-point
+ApplyTile plan starts from the host factor matrix instead. Both
+TransformRows plans pass their inverse output directly to RoundTile.
+Each stream plan includes all padding lanes. Successful tiles require
+an untouched flag. The factor buffer has initialized padding, matching
+the zero-filled host allocation. A test with no initial bytes failed
+at PC 1513 in both factor entries on the 16-bit padding load. The
+fixture does not assume that every byte of a C++ object is a live
+numeric field.
+
+Both dense plans run lane zero of Setup, Switch, Digits, Mul, Product,
+Helper, Lut, KeyGen, Sample, Enc and Companion in order on one heap.
+The check samples the declared outputs of these lanes and compares
+the host projection of the first published Setup anchor against C++. The plans
+exercise the empty-tape rejection in Sample and intentionally continue
+with diagnostic inputs. Each profile also has a separate Factor plan
+for lane zero covering the full embedded trap and factor fields. The
+dense plans end with all 32 physical lanes of Dec
+and all 32 of Decode. The complete row array, phase array and decision
+byte are compared to C++. The result allocation starts with no
+initialized bytes. Before Decode, the checker tests both `rowsReady`
+and `Dense.ready` on the actual bytes. These plans provide concrete
+differential evidence
+for active bodies. They omit most active lanes and host actions of
+the production schedule and do not establish PE correctness or a law
+for the draws.
 
 ## Launch composition and remaining trust boundary
 
@@ -320,15 +426,130 @@ start with the four producers' final row words and any ordering of
 derives every decoder input from published rows and the original message
 and ring bytes in disjoint buffers. [DecodeLanes.lean](lachesis_verify/ExpLUT/DecodeLanes.lean)
 proves launch admission, all 32 traces, resolved cross-lane separation
-and readback at result byte offset 5120 or 8960. Computing the four row
-images in `peDec` remains a premise.
+and readback at result byte offset 5120 or 8960. These statements take the four
+row images as premises.
+
+[ReplayGraph.lean](lachesis_verify/ExpLUT/ReplayGraph.lean) adds
+`replay_publish`, `replay_schedule` and `replay_append` for lists of
+decoded launches sharing one allocation list. Each lane starts with
+fresh registers. At each wait only heap bytes persist. `replay_transfer`
+and `replay_fresh` cover written heap bytes and fresh parameter and
+local locations. The caller specifies the lane order. The model
+serializes the selected lanes. Arbitrary lists may omit lanes. The
+production graph below fixes the list to cover the entire grid.
+
+[ReplayDecode.lean](lachesis_verify/ExpLUT/ReplayDecode.lean) proves
+`replay_small_crt` and `replay_noisy_crt` from a successful producer
+schedule starting with an empty store map. The Boolean `rowsReady`
+checks that every byte in all four rows was stored and the auxiliary
+towers are zero. The row field is rebuilt directly from these stores.
+`replay_rows` proves that publishing this image again is the identity.
+The existing exact CRT proof then applies to the absolute-address
+snapshot of the replay heap, under its canonical input, buffer, table
+and code conditions. This bridge allows arbitrary producers satisfying
+the checks. It leaves open the derivation of the row formula from
+the actual key and ciphertext and the proof of successful replay on
+every valid production input.
+
+### Conditional execution of the four-stage graph
+
+[PEPipeline.lean](lachesis_verify/ExpLUT/PEPipeline.lean) specializes
+the byte interpreter to `Launch.lean`. Theorems `dense_split` and
+`dense_prefix` use the concatenation of Setup, KeyGen, Enc and Dec,
+with the last Decode grid handled by `DecodeBlock`. Each preceding
+grid is built from the job, profile, stage and address layout. It
+uses consecutive physical lane numbers from zero through the end
+of the padded grid. The storage map starts empty and overlays the
+initial allocations. No later grid supplies an independent load oracle.
+
+The model starts from a prepared input image. Random values that the
+host creates independently of grid output, program data, roots, scales,
+sample reservations and configuration tables must already be in their
+ABI locations. Setup preparation and finish, and Enc preparation, are
+identity steps on this image. Moving those host writes to the initial
+image requires their buffers to be independent of preceding accesses.
+The model copies the saved offline branch, initializes the online state
+and copies the master trap to all four sampler inputs. For each setup
+anchor it computes the host projection by dropping auxiliary towers
+using the stored anchor words and ring inverses. The status checks
+require all 16 factor and four sample success bytes in the store map
+(`dense_status`). A missing byte, bad status or failed lane stops the
+graph. These transitions model successful synchronization.
+
+[Admission.lean](lachesis_verify/ExpLUT/Admission.lean) proves
+`replay_admits`. The interpreter checks the actual launch directives,
+cluster configuration, parameter sizes and grid bounds. The sufficient
+layout conditions require disjoint simulated allocations above the
+generic local window, bounded by 2^64, and no declared global variables.
+Under these conditions the launch satisfies Lachesis `KLaunch.Admits`.
+The graph checks admission at every grid preceding Decode. The
+`DecodeBlock` proof supplies admission for the last grid.
+
+[DenseLane.lean](lachesis_verify/ExpLUT/DenseLane.lean) proves
+`dense_lane`. Given a successful prefix and linkage of the catalog to
+the named decoded sources, any selected physical lane has a complete
+Lachesis run. The witness includes the earlier jobs and lanes that
+produced its starting bytes and the history after it. The theorem
+applies to active and padding lanes.
+
+The final phase input is reconstructed from the snapshot, with all row
+bytes required to be stored. The Boolean `Dense.ready` checks the
+decoder source bytes, canonical ranges, alignment and separation from
+the result. Theorem `dense_ready` derives `DecodeBuffers` and
+`PhaseInput.Canonical` from these checks. Under successful prefix
+execution, those checks and the remaining code, pointer and CRT table
+conditions, `dense_small_crt` and `dense_noisy_crt` give the complete
+serial history and the centered CRT byte at offset 5120 or 8960.
+The decoder uses a single arena over the same absolute-address image.
+
+[GraphChecks.lean](lachesis_verify/GraphChecks.lean) compares the grid
+sequence, kernel names, thread counts, argument fields and status offsets
+against [GraphABI.cpp](lachesis_verify/GraphABI.cpp), which computes
+addresses using C++ fields. The counts below describe the schedule.
+The metadata check does not execute those lanes.
+
+| Limbs | Program steps | Grids | Active lanes | Padding lanes |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 1 | 48 | 9029 | 475 |
+| 4 | 2 | 88 | 15653 | 763 |
+| 7 | 1 | 48 | 26531 | 861 |
+| 7 | 2 | 88 | 45683 | 1549 |
+
+### Dense replay and access separation
+
+`full_replay.sh` translates the decoded production instructions to
+native code for an external differential test. Each of the three one-step
+fixtures (legacy four-prime, seven-prime and noisy seven-prime) carried
+one heap through all 48 grids and returned the expected bit 1. The
+default Lean checks replay Setup and the final Dec and Decode grids
+from saved snapshots for each fixture. These are six replay segments.
+
+`separation.sh` checks the same fixtures and their two-step XOR schedules.
+The six native tests passed 408 grids with 169,110 active and 6,058
+padded lanes, comparing 344,296,062 bytes with host results. Each
+grid tracked ownership of every touched byte and allowed shared reads.
+All five deliberate overlap tests were rejected, including a store
+following reads from multiple lanes. The Lean ABI checker validated the
+six launch manifests. The native access checker and comparisons are
+external tests. They do not prove separation for arbitrary tapes.
+
+No full production input has yet been replayed through `executePrefix`.
+The diagnostics above cover individual bodies and selected chains in Lean.
+Open obligations include deriving the initial image from raw tapes,
+showing successful replay for permitted inputs, linking each body's
+stores to the intended arithmetic, proving the host transitions agree
+with the source, and establishing cross-lane separation
+for the prefix. The conditional CRT result does not imply that an
+authorized ciphertext decrypts to the original message.
 
 ### Trusted boundary
 
 The formal results rely on the Lean kernel and its stated axioms, the
 chosen definitions of Lachesis semantics and the mathematical contracts.
 Linking to the files also trusts the front end, elaboration, external
-comparisons, SHA-256 tools and verification scripts. Source and device
+comparisons, SHA-256 tools and verification scripts. The differential
+runs additionally trust the Lean runtime, compiled checker, host compiler,
+ABI and C++ reference for their reported comparisons. Source and device
 claims additionally require `nvcc`, `ptxas`, the CUDA runtime and driver,
 successful allocations and waits, and GPU hardware conforming to the
 model. The synchronized byte model does not establish whole-program
@@ -341,4 +562,4 @@ Every exported theorem has an explicit `#print axioms` query. `verify.sh`
 checks the source inventory, replays the queries against the built library
 and records the results in `generated/axioms.log`. The audit permits only
 `propext`, `Classical.choice` and `Quot.sound`. The current inventory
-contains 185 exported theorems.
+contains 208 exported theorems.
