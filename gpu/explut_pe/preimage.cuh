@@ -21,8 +21,8 @@ PRE_HD inline U residue(I a, U p) {
 // GPV sampling for a radix row, first choosing a lift modulo p, then
 // conditioning the remaining digits on their exact integer inner product.
 // S_i = 1 + B² + ... + B^(2i). At the end z_0 is the remaining lift.
-template<int D, int B, U Stride>
-PRE_HD bool sampleG(U v, U p, Q width, Tape &t, const U *w, I *z) {
+template<int D, int B, U Stride, class Stream>
+PRE_HD bool sampleG(U v, U p, Q width, Stream &t, const U *w, I *z) {
     static_assert(B >= 2 && D >= 1);
     Q norm[D], power[D];
     power[0] = norm[0] = Q::raw(1);
@@ -160,7 +160,8 @@ struct Sampler {
         }
         return true;
     }
-    PRE_HD static bool perturb(const Input &a, const Offline &o, Tape &t, const U *w, I *p) {
+    template<class Stream>
+    PRE_HD static bool perturb(const Input &a, const Offline &o, Stream &t, const U *w, I *p) {
         CDT grid;
         if (!grid.init({}, Q::raw(U(1)<<48), w)) return false;
         C noise[W*N];
@@ -178,7 +179,8 @@ struct Sampler {
         return true;
     }
 
-    PRE_HD static bool samplePre(const Input &a, const Offline &o, Tape &t,
+    template<class Stream>
+    PRE_HD static bool samplePre(const Input &a, const Offline &o, Stream &t,
                                  const U *w, Draw &out) {
         if (!perturb(a,o,t,w,out.p)) return false;
         for (U row = 0; row < H; ++row)

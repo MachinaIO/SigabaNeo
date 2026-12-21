@@ -1,43 +1,52 @@
 # ExpLUT PTX verification
 
-The standalone project in `lachesis_verify/` checks **single-thread instruction traces**.
-Nine scalar entry points have proofs from entry through exit. The CDT probe has
-a prefix proof, and the two driver kernels have proofs for inactive threads.
-The complete setup and sampling algorithms remain open.
+The standalone [Lachesis project](lachesis_verify/) checks **single-thread
+instruction traces** and a **conditional scheduling theorem**. Twelve scalar
+kernels have proofs from entry through exit. Both production `peDecode`
+entries have a proof of the first active subtraction and of the complete
+inactive path. The proofs leave the rest of those kernels and the other
+production kernels open. No full device equivalence claim follows.
 
 ## Reproduce
 
-Run from `gpu/explut_pe/lachesis_verify` on this machine.
+Run from the repository root. An empty build cache requires Git, Bash, tar,
+Elan with Lean 4.35.0 and Lake, a C toolchain, curl, and network access for
+the pinned dependencies and Mathlib cache. Supply a local Git clone of
+Lachesis containing commit `bf40794a187f21ede9e3550bc983d5f448fa6117`
+via `LACHESIS_REPO`. The bootstrap script has a default path on this machine.
 
 ```sh
+cd gpu/explut_pe/lachesis_verify
 bash bootstrap.sh
 bash verify.sh
 ```
 
-The bootstrap script extracts the Lean package from the local Lachesis clone at
-`bf40794a187f21ede9e3550bc983d5f448fa6117` into the ignored `upstream/`
-directory. Set `LACHESIS_REPO` to override the local clone path. The standalone
-toolchain is Lean 4.35.0. The manifest pins dependencies. A cold bootstrap
-needs those dependencies and can take substantial time. With the local
-checkout and caches populated, `lake build` builds the proofs offline.
-The parent Lean package is untouched.
+The first command after changing directories extracts the pinned Lean
+package into the ignored `upstream/` directory. It asks Lake to download a
+subset of the Mathlib cache into `.lake/mathcache`, then compiles remaining
+dependencies including FloatLib. A cold build involves over 20,000 Lake
+jobs and can take substantial time and disk space. Subsequent checks with
+the same dependencies need only `bash verify.sh`. Verification of the
+recorded PTX files requires no CUDA device.
 
-To recompile the PTX, run `bash regenerate.sh` before verification. It needs
-CUDA 13.1 V13.1.80 for the recorded outputs, Python 3, and the preimage
-sources. This child checkout lacked those sources and the Practical Lean
-files. I used the adjacent grayling checkout read-only. In this layout run
+To regenerate from the CUDA sources, install Python 3 and CUDA 13.1
+V13.1.80, then run in the same directory.
 
 ```sh
-EXPLUT_SRC=../../../../grayling/gpu/explut_pe bash regenerate.sh
+bash regenerate.sh
 bash verify.sh
 ```
 
-Regeneration uses `nvcc -std=c++17 -O2 -arch=sm_89 -ptx` and removes blank
-lines following the final brace. The expected SHA-256 digests in
-[artifacts.sha256](lachesis_verify/artifacts.sha256) are checked independently.
-The preimage tables are regenerated locally. Each PTX file also assembled
-with `ptxas -arch=sm_89`. All three files had zero floating-point or
-carry-chain matches in the audit. No GPU execution was measured.
+Regeneration invokes `nvcc -std=c++17 -O2 -arch=sm_89 -ptx` and removes
+trailing blank lines. It regenerates the preimage tables, audits all 28
+production entries in `generated/production.ptx`, then copies the module
+header and both complete `peDecode` entries verbatim into `ptx/dispatch.ptx`
+with [isolate_decode.py](lachesis_verify/isolate_decode.py). The production
+file matches the Makefile's `build/pe-sm_89.ptx` byte for byte for this build.
+The expected digests of the five proof inputs are recorded in
+[artifacts.sha256](lachesis_verify/artifacts.sha256). All five assembled with
+`ptxas -arch=sm_89` and passed the floating-point and carry-chain audit.
+These are compilation and proof checks. They do not measure GPU execution.
 
 ## Statement and trust boundary
 
@@ -70,7 +79,10 @@ and whole-program `Prog.Safe` and realizability open.
 All names below are in namespace `ExpLUT`. Counts include the extra exit
 inserted by Lachesis. Scalar kernels require exactly one launched lane,
 valid output storage, and canonical inputs under the stated bounds.
-The CUDA entry points are separate from the production dispatch.
+The scalar entry points in `pe_lachesis.cu` use the same functions from
+`pe_shoup.cuh` as the CUDA paths in `pe_ring.cuh`. Their proofs apply to
+the separately compiled scalar bodies. Inlining them into another PTX
+body requires separate verification.
 
 | PTX | Entry | Lines | Lean theorems and result |
 | --- | --- | ---: | --- |
@@ -84,22 +96,31 @@ The CUDA entry points are separate from the production dispatch.
 | probes.ptx | limb_mul | 26 | `mul_trace`, `limb_mul` store product bits 64 through 191 |
 | probes.ptx | root_step | 11 | `root_trace`, `root_step` accept the candidate t exactly when t² ≤ x |
 | probes.ptx | scaled_root | 165 | Decoded only |
-| probes.ptx | lookup | 48 | `lookup_rank` reaches PC 19 with floor(total × u / 2^64) in registers 16 and 13 |
-| preimage.ptx | setupKernel | 3806 | `setup_inactive` exits via PC 3804 when CTA or thread x is nonzero |
-| preimage.ptx | preimageKernel | 10080 | `sample_inactive` exits via PC 10078 when index ≥ count and index fits signed 32 bits |
+| probes.ptx | lookup | 46 | `lookup_rank` reaches PC 18 with floor(total × u / 2^64) in registers 15 and 12 |
+| pe.ptx | pe_factor | 18 | `pe_factor_trace`, `factor_eq`, `pe_factor` store floor(w × 2^64 / q) |
+| pe.ptx | pe_mac | 21 | `pe_mac_trace`, `pe_mac` store (acc + xw) mod q |
+| pe.ptx | pe_phase | 13 | `pe_phase_trace`, `pe_phase` store (y − z) mod q |
+| dispatch.ptx | peDecode (small) | 1291 | `decode_active` reaches PC 23, `decode_inactive` exits via PC 1289 |
+| dispatch.ptx | peDecode (smallNoisy) | 2654 | `decode_active` reaches PC 23, `decode_inactive` exits via PC 2652 |
+| preimage.ptx | setupKernel | 3849 | `setup_inactive` exits via PC 3847 when CTA or thread x is nonzero |
+| preimage.ptx | preimageKernel | 11324 | `sample_inactive` exits via PC 11322 when index ≥ count and index fits unsigned 64 bits |
 
-The exact C++ entry names in `preimage.ptx` are
-
-```text
-_Z11setupKernelPKN6explut3pre7SamplerILi4ELi3ELi2ELi2ELi2ELi8EE5InputEPNS2_7OfflineEPi
-_Z14preimageKernelPKN6explut3pre7SamplerILi4ELi3ELi2ELi2ELi2ELi8EE5InputEPKNS2_7OfflineEPKmSA_iiPNS2_4DrawEPi
-```
+[Decode.lean](lachesis_verify/Decode.lean) lists the exact mangled names.
+The preimage entries use a 64-bit count and size. The streamed kernels in
+the same PTX file have no trace proofs here. The production decoder runs
+one CTA of 32 threads with a logical count of one. The active prefix reads
+the first modulus, ciphertext message and second public message row.
+Register 24 contains their message difference modulo that first prime for
+coefficient zero. The row corrections, final bit decision and stores are
+outside this prefix.
 
 The statements use the same formulas as the Practical sources in the
 other toolchain. They do not import those modules.
 
 - Shoup assumes 2q < 2^64, canonical operands, and the host-supplied
-  floor(w × 2^64 / q). The butterfly contracts take precomputed twiddles.
+  floor(w × 2^64 / q). The separate `pe_factor` proof needs q < 2^31,
+  w < q, v < 2^64, r < q, and vq + r = 2^64. It leaves construction of v
+  and r to the host. The butterfly contracts take precomputed twiddles.
   The twist, stage schedule, inverse scaling and whole NTT remain outside.
 - `SlotsNTT.lean` supplies the reverse-loop specification. For n = 2^e,
   e ≤ 31 and k < 2n the gather computes its source index. Use odd k and
@@ -117,13 +138,34 @@ other toolchain. They do not import those modules.
   Binary search, active LDL factorization, CDT construction, rejection
   sampling, and the active SamplePre path have no end-to-end proof here.
 
+## Host schedule
+
+[Host.lean](lachesis_verify/ExpLUT/Host.lean) models encoded input and
+coin buffers, transfer, launch, wait, readback, and output. `dispatch_eq`
+proves the valid schedule returns the supplied device transform.
+`readback_before_wait` rejects premature readback. `execute_eq` and
+`execute_law` compose the four stages and preserve the entire transcript
+under the stated per-call agreement and joint tape coupling.
+
+[Launch.lean](lachesis_verify/ExpLUT/Launch.lean) enumerates the successful
+small-profile launch order, including each EvalPK and EvalCT edge, helper,
+and LUT job and their logical thread counts. Use shapes (4, 24, steps)
+and (7, 126, steps) for the two layouts, with one or two steps.
+`graph_serial` proves that explicit waits serialize the jobs.
+`graph_refines` and `graph_law` transfer a per-action memory simulation to
+the four-stage computation. The backend supplies CPU effects and kernel
+semantics. The model leaves concrete buffer sizes and addresses, failure
+paths, thread safety, and the simulation for the actual CUDA backend open.
+The Lean 4.36 Practical project also builds the shared Host source. It does
+not import Lachesis binaries from Lean 4.35.
+
 ## Axiom audit
 
-Every exported theorem has an explicit `#print axioms` check.
+Each of the 50 exported theorems has an explicit `#print axioms` check.
 `verify.sh` checks the inventory and reruns every query on the built
 library. The report is written to `generated/axioms.log`. The allowed
 set for each theorem is `propext`, `Classical.choice`, and `Quot.sound`.
-The additional checked lemmas beyond the coverage table are
+The other checked lemmas beyond the coverage and schedule sections are
 `prefixCert`, `refineCert`, `Progress.run`, `Refines.launch`, `high`,
 `select`, `minus`, `reduce`, `shoup_eq`, `sum_eq`, `diff_eq`, and
 `carry_eq`.

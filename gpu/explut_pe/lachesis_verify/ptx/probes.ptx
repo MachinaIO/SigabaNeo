@@ -370,65 +370,64 @@ $L__BB3_33:
 {
 	.reg .pred 	%p<8>;
 	.reg .b16 	%rs<6>;
-	.reg .b32 	%r<18>;
-	.reg .b64 	%rd<22>;
+	.reg .b32 	%r<5>;
+	.reg .b64 	%rd<33>;
 
 
-	ld.param.u64 	%rd7, [lookup_param_0];
-	ld.param.u64 	%rd8, [lookup_param_1];
-	ld.param.u64 	%rd9, [lookup_param_2];
-	cvta.to.global.u64 	%rd1, %rd8;
-	ld.global.u32 	%r15, [%rd1+3072];
-	add.s32 	%r9, %r15, -1;
-	mul.wide.s32 	%rd10, %r9, 16;
-	add.s64 	%rd11, %rd1, %rd10;
-	ld.global.u64 	%rd12, [%rd11];
-	mul.hi.u64 	%rd13, %rd12, %rd9;
-	mul.lo.s64 	%rd14, %rd12, %rd9;
-	ld.global.u64 	%rd15, [%rd11+8];
-	mul.hi.u64 	%rd16, %rd15, %rd9;
-	add.s64 	%rd2, %rd16, %rd14;
-	setp.lt.u64 	%p1, %rd2, %rd16;
-	selp.u64 	%rd17, 1, 0, %p1;
-	add.s64 	%rd3, %rd13, %rd17;
-	setp.lt.s32 	%p2, %r15, 1;
-	mov.u32 	%r17, 0;
-	@%p2 bra 	$L__BB5_6;
+	ld.param.u64 	%rd13, [lookup_param_0];
+	ld.param.u64 	%rd14, [lookup_param_1];
+	ld.param.u64 	%rd15, [lookup_param_2];
+	cvta.to.global.u64 	%rd1, %rd14;
+	ld.global.u64 	%rd31, [%rd1+3072];
+	shl.b64 	%rd16, %rd31, 4;
+	add.s64 	%rd17, %rd1, %rd16;
+	ld.global.u64 	%rd18, [%rd17+-16];
+	mul.hi.u64 	%rd19, %rd18, %rd15;
+	mul.lo.s64 	%rd20, %rd18, %rd15;
+	ld.global.u64 	%rd21, [%rd17+-8];
+	mul.hi.u64 	%rd22, %rd21, %rd15;
+	add.s64 	%rd3, %rd22, %rd20;
+	setp.lt.u64 	%p1, %rd3, %rd22;
+	selp.u64 	%rd23, 1, 0, %p1;
+	add.s64 	%rd4, %rd19, %rd23;
+	setp.eq.s64 	%p2, %rd31, 0;
+	mov.u32 	%r4, 0;
+	@%p2 bra 	$L__BB5_7;
 
-	mov.u32 	%r17, 0;
+	mov.u64 	%rd32, 0;
 
 $L__BB5_2:
-	add.s32 	%r11, %r15, %r17;
-	shr.u32 	%r12, %r11, 31;
-	add.s32 	%r13, %r11, %r12;
-	shr.s32 	%r4, %r13, 1;
-	mul.wide.s32 	%rd18, %r4, 16;
-	add.s64 	%rd19, %rd1, %rd18;
-	add.s64 	%rd5, %rd19, 8;
-	ld.global.u64 	%rd6, [%rd19];
-	setp.lt.u64 	%p3, %rd3, %rd6;
+	add.s64 	%rd25, %rd31, %rd32;
+	shr.u64 	%rd8, %rd25, 1;
+	shl.b64 	%rd26, %rd8, 4;
+	add.s64 	%rd27, %rd1, %rd26;
+	add.s64 	%rd9, %rd27, 8;
+	ld.global.u64 	%rd10, [%rd27];
+	setp.lt.u64 	%p3, %rd4, %rd10;
 	mov.u16 	%rs5, 1;
 	@%p3 bra 	$L__BB5_5;
 
-	setp.ne.s64 	%p4, %rd3, %rd6;
+	setp.ne.s64 	%p4, %rd4, %rd10;
 	mov.u16 	%rs5, 0;
 	@%p4 bra 	$L__BB5_5;
 
-	ld.global.u64 	%rd20, [%rd5];
-	setp.lt.u64 	%p5, %rd2, %rd20;
+	ld.global.u64 	%rd28, [%rd9];
+	setp.lt.u64 	%p5, %rd3, %rd28;
 	selp.u16 	%rs5, 1, 0, %p5;
 
 $L__BB5_5:
-	add.s32 	%r14, %r4, 1;
+	add.s64 	%rd29, %rd8, 1;
 	setp.ne.s16 	%p6, %rs5, 0;
-	selp.b32 	%r17, %r17, %r14, %p6;
-	selp.b32 	%r15, %r4, %r15, %p6;
-	setp.lt.s32 	%p7, %r17, %r15;
+	selp.b64 	%rd32, %rd32, %rd29, %p6;
+	selp.b64 	%rd31, %rd8, %rd31, %p6;
+	setp.lt.u64 	%p7, %rd32, %rd31;
 	@%p7 bra 	$L__BB5_2;
 
-$L__BB5_6:
-	cvta.to.global.u64 	%rd21, %rd7;
-	st.global.u32 	[%rd21], %r17;
+	cvt.u32.u64 	%r4, %rd32;
+
+$L__BB5_7:
+	cvta.to.global.u64 	%rd30, %rd13;
+	st.global.u32 	[%rd30], %r4;
 	ret;
 
 }

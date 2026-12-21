@@ -3,3 +3,8 @@ import ExpLUT.Decompress
 import ExpLUT.Limbs
 import ExpLUT.Lookup
 import ExpLUT.Inactive
+import ExpLUT.PE
+import ExpLUT.Host
+import ExpLUT.Factor
+import ExpLUT.Dispatch
+import ExpLUT.Launch

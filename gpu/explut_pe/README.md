@@ -1,5 +1,12 @@
 # ExpLUT predicate encryption
 
+The standalone C++17/CUDA path uses no mxx library at build or run time.
+See [equivalence verification](EQUIVALENCE_VERIFICATION.md) for the commands,
+the two-step failure on the four-prime fixture, and the precise scope of
+the Lean and Lachesis proofs.
+
+## Rust driver and independent arithmetic checks
+
 This directory contains a Rust PE driver, a CUDA backend adaptation, and
 independent host/device arithmetic checks. It is separate from Lake. The PE
 implementation depends on mxx at commit

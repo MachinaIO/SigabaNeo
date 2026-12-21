@@ -6,27 +6,22 @@ open Lachesis Lachesis.Front
 def lookupBody : Code := kernel% "../ptx/probes.ptx" "lookup"
 
 def rankPoint (n : Nat) (s : S) : Prop :=
-  s.pc = 19 ∧ s.regs 16 = some (n/B%B) ∧ s.regs 13 = some (n%B)
+  s.pc = 18 ∧ s.regs 15 = some (n/B%B) ∧ s.regs 12 = some (n%B)
 
 def lookupReads (p a u count h l : Nat) :=
   let last := add a ((count-1)*16)
-  params [p,a,u] ++ [.read (.sp .global) 4 (address a 3072) count,
+  params [p,a,u] ++ [.read (.sp .global) 8 (address a 3072) count,
     .read (.sp .global) 8 (address last 0) h, .read (.sp .global) 8 (address last 8) l]
 
-private theorem offset (count : Nat) (hc : 0 < count) (hc' : count ≤ 192) :
-    AluOp.apply (.mulWide 32 true)
-      [AluOp.apply (.add 32) [count,4294967295],16] = (count-1)*16 := by
-  have hm : AluOp.apply (.add 32) [count,4294967295] = count-1 := by
-    change (count + 4294967295) % 2^32 = count-1
-    omega
-  rw [hm]
-  have h : toInt 32 (count-1) = ((count-1 : Nat) : Int) := by
-    unfold toInt
-    rw [Nat.mod_eq_of_lt (by omega), ite_eq_left (by omega)]
-  change ofInt 64 (toInt 32 (count-1) * toInt 32 16) = _
-  rw [h, show toInt 32 16 = 16 from rfl]
-  unfold ofInt
-  omega
+private theorem offset (a count : Nat) (hc : 0 < count) (hc' : count ≤ 192) :
+    address (add a ((count-1)*16)) 0 = address (add a (shl count 4)) (-16) ∧
+    address (add a ((count-1)*16)) 8 = address (add a (shl count 4)) (-8) := by
+  have h : shl count 4 = count * 16 := by
+    change (count <<< 4) % 2^64 = _
+    rw [Nat.shiftLeft_eq, Nat.mod_eq_of_lt (by omega)]
+  rw [h]
+  simp only [address, add, AluOp.apply, ofInt]
+  constructor <;> omega
 
 private theorem rank (h l u : Nat) (hh : h < B) (hl : l < B) (hu : u < B) :
     add (hi h u) (carry (hi l u) (lo h u)) = mag h l * u / B / B % B ∧
@@ -49,14 +44,15 @@ theorem lookup_rank (p a u count h l : Nat) (hc : 0 < count) (hc' : count ≤ 19
     Path e (rankPoint (mag h l * u / B)) e.start (lookupReads p a u count h l) := by
   refine prefixCert ?_ hb he ok
   unfold lookupReads
-  rw [← offset count hc hc']
+  dsimp only
+  rw [(offset a count hc hc').1, (offset a count hc hc').2]
   repeat first
     | refine Cert.load rfl ?_
     | refine Cert.alu _ rfl rfl rfl ?_
   refine Cert.reached ?_
   have ht := rank h l u hh hl hu
   refine ⟨?_,congrArg some ht.1,congrArg some ht.2⟩
-  change e.entry + 19 = 19
+  change e.entry + 18 = 18
   rw [he]
 
 #print axioms lookup_rank

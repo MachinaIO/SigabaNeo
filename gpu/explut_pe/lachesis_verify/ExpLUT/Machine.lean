@@ -63,6 +63,9 @@ inductive Cert (e : E) (cut : S → Prop) : S → Code → List Access → Prop
   | early {s p n tail} : cut = (fun _ => False) → s.regs p = some 1 →
       e.code[n]? = some (none,.exit) →
       Cert e cut s ((some (p,true), .bra n) :: tail) []
+  | skip {s p n tail tr} : s.regs p = some 0 →
+      Cert e cut s.adv tail tr →
+      Cert e cut s ((some (p,true), .bra n) :: tail) tr
   | alu {s o d srcs tail tr} (xs : List Nat) :
       srcs.mapM (TState.val e s) = some xs →
       srcs.length = o.arity → o.unspec xs = none →
@@ -125,6 +128,21 @@ private theorem sound {e : E} {s : S} {body tr cut} (cert : Cert e cut s body tr
     · intro r u v _
       obtain ⟨c,h⟩ := choice he hf v
       simpa [Instr.step, done, eq_comm] using h
+  | @skip s p n tail tr hp _ ih =>
+    have hpc : e.code[s.pc]? = some (some (p,true), .bra n) := by
+      simpa using congrArg List.head? pc
+    have hd : e.code.drop s.adv.pc = tail := by
+      change e.code.drop (s.pc+1) = _
+      rw [← List.drop_drop, pc]; rfl
+    refine .silent (t := s.adv) hf ?_ rfl ?_ (ih hd hf ok)
+    · unfold Valid
+      rw [hpc]
+      exact ⟨(), by simp [step, hf, Guard.eval, TState.val, hp, quiet]⟩
+    · intro r u v _
+      unfold Valid at v
+      rw [hpc] at v
+      obtain ⟨c,h⟩ := v
+      simpa [step, hf, Guard.eval, TState.val, hp, quiet, eq_comm] using h
   | @alu s o d srcs tail tr xs hr ha hu _ ih =>
     refine .silent (t := (s.set d (o.apply xs)).adv) hf
       (valid (fetch pc).1 hf (o.apply xs) ?_) rfl ?_ (ih (fetch pc).2 hf ok)

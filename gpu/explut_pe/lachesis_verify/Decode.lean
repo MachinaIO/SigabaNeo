@@ -24,6 +24,13 @@ def check (file name : String) (size : Nat) (body : Option Code)
     IO.println s!"Decoded {file}.ptx {name} ({size} lines)"
 
 def main : IO Unit := do
+  check "pe" "pe_mac" 21 (some macBody)
+  check "pe" "pe_factor" 18 (some factorBody)
+  check "dispatch" "_ZN6explut2pe7executeINS0_2PEILi4ELi24EE8peDecodeEEEvT_i"
+    1291 (some (decodeHead 1289 36864 74752)) [.ntid .x,.ctaid .x,.tid .x] (some 1289)
+  check "dispatch" "_ZN6explut2pe7executeINS0_2PEILi7ELi126EE8peDecodeEEEvT_i"
+    2654 (some (decodeHead 2652 263424 528640)) [.ntid .x,.ctaid .x,.tid .x] (some 2652)
+  check "pe" "pe_phase" 13 (some phaseBody)
   check "core" "shoup_mul" 16 (some shoupBody)
   check "core" "dif" 27 (some difBody)
   check "core" "dit" 27 (some ditBody)
@@ -34,8 +41,8 @@ def main : IO Unit := do
   check "probes" "limb_mul" 26 (some mulBody)
   check "probes" "root_step" 11 (some rootBody)
   check "probes" "scaled_root" 165 none
-  check "probes" "lookup" 48 (some lookupBody)
-  check "preimage" "_Z11setupKernelPKN6explut3pre7SamplerILi4ELi3ELi2ELi2ELi2ELi8EE5InputEPNS2_7OfflineEPi"
-    3806 (some setupHead) [.tid .x,.ctaid .x] (some 3804)
-  check "preimage" "_Z14preimageKernelPKN6explut3pre7SamplerILi4ELi3ELi2ELi2ELi2ELi8EE5InputEPKNS2_7OfflineEPKmSA_iiPNS2_4DrawEPi"
-    10080 (some sampleHead) [.ntid .x,.ctaid .x,.tid .x] (some 10078)
+  check "probes" "lookup" 46 (some lookupBody)
+  check "preimage" "_Z11setupKernelPKN6explut3pre7SamplerILm4ELm3ELm2ELm2ELi2ELi8EE5InputEPNS2_7OfflineEPi"
+    3849 (some setupHead) [.tid .x,.ctaid .x] (some 3847)
+  check "preimage" "_Z14preimageKernelPKN6explut3pre7SamplerILm4ELm3ELm2ELm2ELi2ELi8EE5InputEPKNS2_7OfflineEPKmSA_mmPNS2_4DrawEPi"
+    11324 (some sampleHead) [.ctaid .x,.ntid .x,.tid .x] (some 11322)
