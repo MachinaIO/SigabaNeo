@@ -483,6 +483,46 @@ execution theorem for the streaming engine. Fairness and immutability of
 the provider, resource availability, correct I/O and device execution
 remain external obligations.
 
+### Calendar packet delivery and packed sampler
+
+The proof in [CalendarChannelResult](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarChannelResult.lean)
+includes the source-level transform and the byte provider. In the namespace
+`Reliability.CalendarTape` the following results connect those interfaces.
+
+* `Bus.Channel.reads`, `unique` and `stored` identify the exact three arrays
+  selected by the stage and invocation IDs. Any valid strided gather agrees
+  with their packet view, including repeated reads at different strides.
+  The proof covers in-place big-endian conversion, overlapping requests,
+  and preserving other handles. The channel contract requires a complete,
+  immutable response for each legal request. Range, short-read and provider
+  exceptions are distinct from sampling exhaustion in the read model.
+* `Bus.Channel.uniforms`, `gaussians`, `extension`, `white`, `rounding` and
+  `gpv` share the initial callback tile across its lanes and quantify
+  over subsequent compaction destinations. They cover the 128 trials,
+  five disjoint extension regions, and the two independently advanced GPV
+  counters. `Region.column_ranges` covers every reserved attempt.
+* [PackedSamplerChecks](../../AdvancedEncryption/PE/ExpLUT/Practical/PackedSamplerChecks.lean)
+  and `Device.issued_bytes` connect the white mask, physical FFT orders,
+  128 factor tiles, inverse FFT, actual rounding input and masked download
+  to a signed perturbation. This allows arbitrary neighboring scratch and
+  resident prefixes. `Device.wave_eq` handles the initial eight-lane launch
+  and subsequent single-lane redraws. `cpu_matches` obtains the signed CPU
+  master directly from the same Setup bytes.
+* `Bus.Channel.pointwise`, `original` and `final_bit` connect the packed
+  execution to the machine and its decoded output. The plan may depend on
+  the provider. `feasible` realizes the fair law with an explicit callback
+  over a jointly uniform packet array. `joint`, `indexed_tv`, `outcome`
+  and `private_trials` lift the preceding bounds to any channel with that
+  law. Only the selected packet view has to be fair.
+
+`PackedSampler.peak_guards` bounds the Tile payload by 10,534,256,640 bytes
+with up to four retained secrets and the modeled schedule. This includes
+the overlapping prefetch in KeyGen. The separate `device_budget` accounts
+for the queue, ring and tables. External allocations, CUDA overhead, host
+scratch space and successful I/O still require independent provision.
+The regression generator has a separate deterministic path. The channel
+proof does not assume that this generator produces a fair array.
+
 ### Indexed words and radix-two centers
 
 [CalendarStore](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarStore.lean)
