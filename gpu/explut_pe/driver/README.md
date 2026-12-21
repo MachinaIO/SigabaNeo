@@ -1,5 +1,29 @@
 # ExpLUT PE runtime driver
 
+## Fixed-point sampler
+
+From the parent directory, the Rust launcher can build and invoke the standalone
+C++17 or CUDA sampler directly. These modes require Rust edition 2024, Make,
+Python 3 and the corresponding compiler. They do not access mxx.
+
+```sh
+./run.sh fixed small check
+./run.sh fixed calendar check
+./run.sh fixed small run
+# Both fixed-cuda actions need a visible GPU.
+ARCH=sm_89 ./run.sh fixed-cuda small run
+ARCH=sm_89 ./run.sh fixed-cuda calendar check
+```
+
+The default action is `check`. The launcher propagates build and sampler
+failures and requires a single matching layout record. It checks the number
+of q and p primes, total q digits, anchor width, ring dimension, LUT radix
+and lookup width. These commands exercise the sampler independently of PE.
+The calendar draw uses a structured sparse fixture.
+For test coverage and limits see [the sampler documentation](../README.md).
+
+## Pinned mxx runtime
+
 This Rust binary uses the actual mxx execution graphs and kernels. It depends
 on an external mxx checkout, tested against revision
 `1ddf8d93ce471bb9fec31de179604b6c613d8115`. Install Rust with edition 2024,

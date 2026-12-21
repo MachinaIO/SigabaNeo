@@ -23,7 +23,7 @@ preimage-gpu-test: build/preimage-$(ARCH)
 	./$<
 preimage-ptx: build/preimage-$(ARCH).ptx
 	python3 audit_preimage.py $<
-build/preimage_tables.h: preimage_tables.py
+build/preimage_tables.h: preimage_tables.py ../../AdvancedEncryption/PE/ExpLUT/Practical/Params.lean
 	mkdir -p build
 	python3 $< > $@.tmp && mv $@.tmp $@
 build/preimage-check: $(PREIMAGE)

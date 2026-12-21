@@ -6,7 +6,7 @@ namespace explut::pre {
 // invalidates the complete sample. Deterministic test streams stay in the driver.
 struct Tape {
     const U *words;
-    int size, used;
+    U size, used;
     PRE_HD bool read(U &x) {
         if (used >= size) return false;
         x = words[used++];
@@ -29,11 +29,11 @@ PRE_HD inline U mass(Q t, const U *weights) {
 
 struct CDT {
     Pair cumulative[192];
-    int count;
+    U count;
     I base;
     U step;
     Q delta[2], inv;
-    PRE_HD Q distance(int side, U offset) const {
+    PRE_HD Q distance(U side, U offset) const {
         return (delta[side] + Q::raw(offset))*inv;
     }
     // The two half-lines start at floor(center) and floor(center)+1.
@@ -49,21 +49,21 @@ struct CDT {
         step = 1;
         if (sigma.mag.hi >= 8)
             while (step <= sigma.mag.hi/2) step *= 2;
-        count = step == 1 ? 24*int(sigma.mag.hi+1) : 48;
+        count = step == 1 ? 24*(sigma.mag.hi+1) : 48;
         Pair total{};
-        for (int k = 0; k < count; ++k) {
+        for (U k = 0; k < count; ++k) {
             U w = mass(distance(k & 1, U(k/2)*step), weights);
             total = total.add({0,w});
             cumulative[k] = total;
         }
         return total.hi || total.lo;
     }
-    PRE_HD int lookup(U u) const {
+    PRE_HD U lookup(U u) const {
         Pair n = cumulative[count-1];
         Pair rank = Pair{mulhi(n.hi, u), n.hi*u}.add({0, mulhi(n.lo, u)});
-        int a = 0, b = count;
+        U a = 0, b = count;
         while (a < b) {
-            int m = (a+b)/2;
+            U m = (a+b)/2;
             if (rank.less(cumulative[m])) b = m;
             else a = m+1;
         }
@@ -73,7 +73,7 @@ struct CDT {
         for (int trial = 0; trial < 128; ++trial) {
             U u;
             if (!tape.read(u)) return false;
-            int k = lookup(u);
+            U k = lookup(u);
             U offset = U(k/2)*step;
             if (step > 1) {
                 U within, coin;

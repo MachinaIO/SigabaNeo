@@ -1,0 +1,10 @@
+name = "explut_verify"
+version = "0.1.0"
+defaultTargets = ["ExpLUT"]
+
+[[require]]
+name = "lachesis"
+path = "upstream/Lachesis"
+
+[[lean_lib]]
+name = "ExpLUT"

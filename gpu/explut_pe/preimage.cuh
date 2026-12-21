@@ -21,7 +21,7 @@ PRE_HD inline U residue(I a, U p) {
 // GPV sampling for a radix row, first choosing a lift modulo p, then
 // conditioning the remaining digits on their exact integer inner product.
 // S_i = 1 + B² + ... + B^(2i). At the end z_0 is the remaining lift.
-template<int D, int B, int Stride>
+template<int D, int B, U Stride>
 PRE_HD bool sampleG(U v, U p, Q width, Tape &t, const U *w, I *z) {
     static_assert(B >= 2 && D >= 1);
     Q norm[D], power[D];
@@ -49,12 +49,84 @@ PRE_HD bool sampleG(U v, U p, Q width, Tape &t, const U *w, I *z) {
 // M left columns, H target rows, P towers, D digits per tower, base B.
 // A and u use [row][column][tower][coefficient] canonical residues.
 // T uses [left column][row][tower][digit][coefficient] signed integers.
-template<int N, int M, int H, int P, int D, int B>
+template<U N, U M, U H, U P, int D, int B>
 struct Sampler {
     static_assert(M > 0 && H > 0 && P > 0);
-    static constexpr int K = H*P*D, W = M+K;
-    static_assert(U(N)*M*M <= 0x7fffffff && U(N)*M*K <= 0x7fffffff &&
-                  U(N)*H*W*P <= 0x7fffffff, "index exceeds signed 32-bit range");
+    static_assert(N >= 2 && N <= 32768 && !(N & (N-1)));
+    static_assert(M <= 65536 && H <= 256 && P <= 64 && D >= 1 && D <= 32);
+    static constexpr U K = H*P*D, W = M+K;
+
+    // Bounded working set. Each slot has M*K trap entries, M*M factor
+    // entries and W white samples. No array below has a hidden N multiplier.
+    struct Scale {
+        Q b, alpha, bottom, cross;
+        PRE_HD bool init(Q s, Q r, Q g) {
+            if (!s.positive() || !r.positive() || !g.positive()) return false;
+            b = s*s-r*r;
+            Q g2 = g*g, d = b-g2;
+            if (!d.positive()) return false;
+            bottom = root(d);
+            cross = -g2/bottom;
+            alpha = g2 + g2*g2/d;
+            return !(alpha.bad || cross.bad);
+        }
+    };
+    PRE_HD static bool factorSlot(const Scale &scale, const C *trap, C *lower) {
+        for (U i = 0; i < M; ++i)
+            for (U k = 0; k <= i; ++k) {
+                C gram{};
+                for (U h = 0; h < K; ++h)
+                    gram = gram + trap[i*K+h]*trap[k*K+h].conj();
+                lower[i*M+k] = C{i == k ? scale.b : Q{}, {}} - gram*scale.alpha;
+            }
+        return factor(lower,M);
+    }
+
+    // In-place, in descending order so the lower triangular dependency and
+    // all bottom inputs are still available when a top row is overwritten.
+    PRE_HD static bool applySlot(const Scale &scale, const C *trap, const C *lower,
+                                 C *noise, U stride = 1) {
+        for (U i = M; i-- > 0;) {
+            C v{};
+            for (U k = 0; k < K; ++k)
+                v = v + trap[i*K+k]*noise[(M+k)*stride];
+            v = v*scale.cross;
+            for (U k = 0; k <= i; ++k)
+                v = v + lower[i*M+k]*noise[k*stride];
+            if (!v.valid()) return false;
+            noise[i*stride] = v;
+        }
+        for (U i = M; i < W; ++i) {
+            noise[i*stride] = noise[i*stride]*scale.bottom;
+            if (!noise[i*stride].valid()) return false;
+        }
+        return true;
+    }
+
+    // Staged matrices are tile-local. Spectra remain polynomial-major.
+    struct FactorTile {
+        Scale scale;
+        const C *trap;
+        C *lower;
+        PRE_HD bool operator()(U slot) const {
+            return factorSlot(scale,trap+slot*M*K,lower+slot*M*M);
+        }
+    };
+    struct ApplyTile {
+        Scale scale;
+        const C *trap, *lower;
+        C *noise;
+        U first;
+        bool constant;
+        PRE_HD bool operator()(U slot) const {
+            if (first >= N || slot >= N-first) return false;
+            U offset = constant ? 0 : slot;
+            return applySlot(scale,trap+offset*M*K,lower+offset*M*M,noise+first+slot,N);
+        }
+    };
+
+    // Dense reference path for small fixtures. Large jobs call factorSlot
+    // and applySlot on spectral tiles and transform one polynomial at a time.
     struct Input {
         U primes[P], a[H*W*P*N], target[H*P*N];
         I trap[M*K*N];
@@ -72,31 +144,19 @@ struct Sampler {
     // Continuous perturbation covariance b I - g² [T;I][T;I]*.
     // Eliminate the scalar bottom block d I before each spectral LDL.
     PRE_HD static bool setup(const Input &a, Offline &o) {
-        if (!a.s.positive() || !a.r.positive() || !a.g.positive()) return false;
+        Scale scale;
+        if (!scale.init(a.s,a.r,a.g)) return false;
         for (U p : a.primes) if (p < 3 || !(p & 1) || p >= (U(1)<<31)) return false;
-        Q b = a.s*a.s-a.r*a.r, g2 = a.g*a.g, d = b-g2;
-        if (!d.positive()) return false;
-        o.bottom = root(d);
-        o.cross = -g2/o.bottom;
-        Q alpha = g2 + g2*g2/d;
-        if (alpha.bad || o.cross.bad) return false;
+        o.bottom = scale.bottom;
+        o.cross = scale.cross;
         makeRoots<N>(o.roots);
-        for (int i = 0; i < M*K; ++i) {
+        for (U i = 0; i < M*K; ++i) {
             Q v[N];
-            for (int k = 0; k < N; ++k) v[k] = Q::integer(a.trap[i*N+k]);
-            for (int j = 0; j < N; ++j) o.trap[j*M*K+i] = embed<N>(v,o.roots,j);
+            for (U k = 0; k < N; ++k) v[k] = Q::integer(a.trap[i*N+k]);
+            for (U j = 0; j < N; ++j) o.trap[j*M*K+i] = embed<N>(v,o.roots,j);
         }
-        for (int j = 0; j < N; ++j) {
-            C *l = o.lower+j*M*M;
-            const C *t = o.trap+j*M*K;
-            for (int i = 0; i < M; ++i)
-                for (int k = 0; k <= i; ++k) {
-                    C gram{};
-                    for (int h = 0; h < K; ++h)
-                        gram = gram + t[i*K+h]*t[k*K+h].conj();
-                    l[i*M+k] = C{i == k ? b : Q{}, {}} - gram*alpha;
-                }
-            if (!factor(l, M)) return false;
+        for (U j = 0; j < N; ++j) {
+            if (!factorSlot(scale,o.trap+j*M*K,o.lower+j*M*M)) return false;
         }
         return true;
     }
@@ -104,46 +164,36 @@ struct Sampler {
         CDT grid;
         if (!grid.init({}, Q::raw(U(1)<<48), w)) return false;
         C noise[W*N];
-        for (int i = 0; i < W; ++i) {
+        for (U i = 0; i < W; ++i) {
             Q x[N];
             for (Q &v : x) if (!normal(grid,t,w,v)) return false;
-            for (int j = 0; j < N; ++j) noise[i*N+j] = embed<N>(x,o.roots,j);
+            for (U j = 0; j < N; ++j) noise[i*N+j] = embed<N>(x,o.roots,j);
         }
-        for (int i = 0; i < W; ++i) {
-            C y[N];
-            for (int j = 0; j < N; ++j) {
-                C v{};
-                if (i < M) {
-                    const C *row = o.trap+(j*M+i)*K;
-                    const C *l = o.lower+(j*M+i)*M;
-                    for (int k = 0; k < K; ++k) v = v + row[k]*noise[(M+k)*N+j];
-                    v = v*o.cross;
-                    for (int k = 0; k <= i; ++k) v = v + l[k]*noise[k*N+j];
-                } else {
-                    v = noise[i*N+j]*o.bottom;
-                }
-                if (!v.valid()) return false;
-                y[j] = v;
-            }
-            for (int k = 0; k < N; ++k)
-                if (!gaussian(t,w,invert<N>(y,o.roots,k),a.r,p[i*N+k])) return false;
-        }
+        Scale scale{{},{},o.bottom,o.cross};
+        for (U j = 0; j < N; ++j)
+            if (!applySlot(scale,o.trap+j*M*K,o.lower+j*M*M,noise+j,N)) return false;
+        for (U i = 0; i < W; ++i)
+            for (U k = 0; k < N; ++k)
+                if (!gaussian(t,w,invert<N>(noise+i*N,o.roots,k),a.r,p[i*N+k])) return false;
         return true;
     }
 
     PRE_HD static bool samplePre(const Input &a, const Offline &o, Tape &t,
                                  const U *w, Draw &out) {
         if (!perturb(a,o,t,w,out.p)) return false;
-        for (int row = 0; row < H; ++row)
-            for (int limb = 0; limb < P; ++limb) {
+        for (U row = 0; row < H; ++row)
+            for (U limb = 0; limb < P; ++limb) {
                 U q = a.primes[limb];
-                for (int i = 0; i < N; ++i) {
-                    int idx = (row*P+limb)*N+i;
+                for (U i = 0; i < N; ++i) {
+                    U idx = (row*P+limb)*N+i;
                     U v = a.target[idx];
-                    for (int col = 0; col < W; ++col) {
+                    if (v >= q) return false;
+                    for (U col = 0; col < W; ++col) {
                         const U *poly = a.a+((row*W+col)*P+limb)*N;
-                        for (int k = 0; k < N; ++k) {
-                            U term = poly[(i-k+N)&(N-1)]*residue(out.p[col*N+k],q);
+                        for (U k = 0; k < N; ++k) {
+                            U coeff = poly[(i-k+N)&(N-1)];
+                            if (coeff >= q) return false;
+                            U term = coeff*residue(out.p[col*N+k],q);
                             U r = mod(term,q);
                             v += k > i ? r : q-r;
                             if (v >= q) v -= q;
@@ -153,12 +203,12 @@ struct Sampler {
                     if (!sampleG<D,B,N>(v,q,a.g,t,w,out.z+(row*P+limb)*D*N+i)) return false;
                 }
             }
-        for (int i = 0; i < W; ++i)
-            for (int j = 0; j < N; ++j) {
+        for (U i = 0; i < W; ++i)
+            for (U j = 0; j < N; ++j) {
                 Q x = Q::integer(out.p[i*N+j]);
                 if (i < M) {
-                    for (int c = 0; c < K; ++c)
-                        for (int k = 0; k < N; ++k) {
+                    for (U c = 0; c < K; ++c)
+                        for (U k = 0; k < N; ++k) {
                             Q v = Q::integer(a.trap[(i*K+c)*N+((j-k+N)&(N-1))])
                                 * Q::integer(out.z[c*N+k]);
                             x = k > j ? x-v : x+v;

@@ -10,6 +10,7 @@
 namespace explut::pre {
 using U = std::uint64_t;
 using I = std::int64_t;
+static_assert(sizeof(void *) == sizeof(U), "64-bit address space required");
 
 PRE_HD inline U mulhi(U x, U y) {
 #ifdef __CUDA_ARCH__

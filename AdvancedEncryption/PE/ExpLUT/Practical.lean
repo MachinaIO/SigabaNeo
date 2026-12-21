@@ -10,6 +10,11 @@ import PE.ExpLUT.Practical.PreimageSampling
 import PE.ExpLUT.Practical.SpectralSampler
 import PE.ExpLUT.Practical.BlockCDT
 import PE.ExpLUT.Practical.BlockSampler
+import PE.ExpLUT.Practical.Butterfly
+import PE.ExpLUT.Practical.SchurRange
+import PE.ExpLUT.Practical.ConcreteRange
+import PE.ExpLUT.Practical.ConcreteSpectral
+import PE.ExpLUT.Practical.ConcreteTV
 import PE.ExpLUT.Practical.SlotsNTT
 import PE.ExpLUT.Practical.RnsGadget
 import PE.ExpLUT.Practical.Decompress

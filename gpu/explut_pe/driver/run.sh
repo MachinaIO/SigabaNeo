@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+case "${1:-}" in
+  fixed|fixed-cuda)
+    mkdir -p build
+    rustc --edition 2024 -D warnings fixed.rs -o build/fixed-driver
+    exec build/fixed-driver "$@" ;;
+esac
 mxx=$(realpath "${MXX_ROOT:?Set MXX_ROOT to the mxx checkout}")
 test -f "$mxx/crates/pe/Cargo.toml"
 mkdir -p build
