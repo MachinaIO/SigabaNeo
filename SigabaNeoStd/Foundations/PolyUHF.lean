@@ -1,5 +1,5 @@
 import SigabaNeoStd.Foundations.PolyHash
-import SigabaNeoStd.Machines.Prog.FramedKit
+import SigabaNeoStd.Machines.ExecutionWords
 import SigabaNeoStd.Lattices.ProgAlgo.Mersenne.Residue
 import SigabaNeoStd.Machines.Prog.AbsBound
 import Mathlib.NumberTheory.LucasLehmer
@@ -11,8 +11,8 @@ Boneh–Shoup (v0.6): `H_poly` of Section 7.2.1 ((7.3), Lemma 7.2, p. 256), an `
 `H'_xpoly` of Section 7.6.2 ((7.33), Lemma 7.11, p. 276), an `ε`-PUF, as explicit machines with an
 explicit cost, implementing the primitives `EpsUHF` and `EpsPUF` of `SigabaNeoStd.Foundations.UHF`. The
 mathematics (the hash functions on words and the counting bounds) is in
-`SigabaNeoStd.Foundations.PolyHash`; the propositions are proved at the end of this file
-(`PolyUHF.epsUHF_spec`, `PolyUHF.epsPUF_spec`).
+`SigabaNeoStd.Foundations.PolyHash`. The submissions `PolyUHF.PolynomialHash` and
+`PolyUHF.PolynomialPUF` use `epsUHF_spec` and `epsPUF_spec` for their proof fields.
 
 **Field.** `Z_q` with `q = 2^K − 1` a Mersenne prime (hypothesis of the two theorems;
 `prime_mersenne127`: `K = 127` qualifies). A residue is a `K`-bit word read by `decM K`
@@ -878,7 +878,8 @@ theorem epsUHF_spec (R : Registry) (K ℓ : ℕ) (hp : (2 ^ K - 1).Prime) :
     · exact fun n A hA => (UHF.universal_game hH (ℓ + 1) (fun m₀ m₁ h₀ h₁ hne =>
         PolyHash.card_hashW_collision_le hK h₀ h₁ hne) _ rfl A hA).trans (le_of_eq (eps_cast K ℓ 1))
   · have hc : (uhfSubmission R K ℓ).algCost a = fun _ => N false (uhfParams K ℓ) (ℓ * (K - 1)) :=
-      funext fun κ => (Machine.costWith_of_ops_eq_zero _ rfl _).trans (hashMachine_cost false _ _)
+      funext fun κ => ((Trace.full_machineC (hashProg false) 0 1 (clock false _)).cost _).trans
+        (hashMachine_cost false _ _)
     rw [hc]
     apply CostRate.constant
     simp only [N, clock]
@@ -901,10 +902,49 @@ theorem epsPUF_spec (R : Registry) (K ℓ : ℕ) (hp : (2 ^ K - 1).Prime) :
     · exact fun n A hA => (UHF.puf_game hH (2 ^ K * (ℓ + 3)) (fun m₀ h₀ f =>
         PolyHash.card_pufW_win_le hK h₀ f) _ rfl A hA).trans (le_of_eq (eps_puf K ℓ))
   · have hc : (pufSubmission R K ℓ).algCost a = fun _ => N true (pufParams K ℓ) (ℓ * (K - 1)) :=
-      funext fun κ => (Machine.costWith_of_ops_eq_zero _ rfl _).trans (hashMachine_cost true _ _)
+      funext fun κ => ((Trace.full_machineC (hashProg true) 0 1 (clock true _)).cost _).trans
+        (hashMachine_cost true _ _)
     rw [hc]
     apply CostRate.constant
     simp only [N, clock]
     omega
+
+/-! ### Complete submissions
+
+The length parameters are fixed by each problem. Primality is an ordinary
+mathematical condition on `K`. Neither submission uses a hardness premise.
+-/
+
+sigaba problem UniversalHash (K ℓ : ℕ) : EpsUHF where
+  p := fun _ => uhfParams K ℓ
+  implementation := ?
+  cost H := ?
+
+sigaba submission PolynomialHash (K ℓ : ℕ) (hp : (2 ^ K - 1).Prime) : UniversalHash K ℓ where
+  implementation := fun _ => uhfImpl K ℓ
+  cost
+    H := bounded
+  DigestWellFormed assumes nothing
+  Universal assumes nothing
+  proof
+    DigestWellFormed := (epsUHF_spec (UniversalHash.registry K ℓ) K ℓ hp).1 .DigestWellFormed
+    Universal := (epsUHF_spec (UniversalHash.registry K ℓ) K ℓ hp).1 .Universal
+    cost H := (epsUHF_spec (UniversalHash.registry K ℓ) K ℓ hp).2 .H
+
+sigaba problem PairwiseHash (K ℓ : ℕ) : EpsPUF where
+  p := fun _ => pufParams K ℓ
+  implementation := ?
+  cost H := ?
+
+sigaba submission PolynomialPUF (K ℓ : ℕ) (hp : (2 ^ K - 1).Prime) : PairwiseHash K ℓ where
+  implementation := fun _ => pufImpl K ℓ
+  cost
+    H := bounded
+  DigestWellFormed assumes nothing
+  PairwiseUnpredictable assumes nothing
+  proof
+    DigestWellFormed := (epsPUF_spec (PairwiseHash.registry K ℓ) K ℓ hp).1 .DigestWellFormed
+    PairwiseUnpredictable := (epsPUF_spec (PairwiseHash.registry K ℓ) K ℓ hp).1 .PairwiseUnpredictable
+    cost H := (epsPUF_spec (PairwiseHash.registry K ℓ) K ℓ hp).2 .H
 
 end SigabaNeo.Foundations.PolyUHF

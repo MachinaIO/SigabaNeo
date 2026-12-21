@@ -2,6 +2,7 @@ import SigabaNeoDSL.Syntax.Script
 import SigabaNeoDSL.Syntax.Growth
 import SigabaNeoDSL.Vocab.Spec
 import SigabaNeo.Trusted.Submission
+import SigabaNeo.Trusted.Check
 import Mathlib.Data.Fin.VecNotation
 
 /-!
@@ -27,19 +28,32 @@ others as holes (`:= ?`), and lists the assumptions and oracles submissions may 
 `X.registry (binders) : Registry`.
 
 **`sigaba submission U (binders) : X args where items`** fills every hole of the problem and
-declares `U (binders) : Submission (X args holes) (X.registry args)`. `Spec u` is the statement
-it must prove (`SigabaNeo.Spec`).
+declares the implementation `U.data` and the theorem `U : U.target`. The target is
+`Submission.Goal`, including every requirement, every tight cost and initial premise validity.
 
 **`sigaba oracle O (binders) where items`** declares `O (binders) : Oracle`.
 
-**`sigaba assumption`** and **`sigaba register`** declare an `AssumptionGame` and a registered
-`Assumption`.
+**`sigaba assumption`** declares an `AssumptionGame`. Its parameter schedule and initial
+strength belong to the problem that permits it.
 -/
 
 namespace SigabaNeo.DSL
 
 /-- The statement a submission proves. -/
 abbrev Spec {P : Primitive} {R : Registry} (u : Submission P R) : Prop := SigabaNeo.Spec P R u
+
+/-- One proof field per requirement. Each field sees exactly its own premises. -/
+abbrev Proves {P : Primitive} {R : Registry} (u : Submission P R) (i : P.PropIndex) : Prop :=
+  (∀ d ∈ u.deps i, d.Holds) → ∀ I, u.oracle.Holds I → P.prop i u.oracle u.impl I
+
+/-- One proof field per algorithm, including the lower bound for every growing rate. -/
+abbrev Pays {P : Primitive} {R : Registry} (u : Submission P R) (a : P.Alg) : Prop :=
+  CostRate.Matches (u.algCost a) (u.cost a)
+
+/-- The short form of a premise takes a snapshot of the problem's initial strength. -/
+theorem initial_valid (t : Growth) : t.covers Subst.identity t := by
+  refine Or.inr ⟨by simp [Subst.identity], Or.inr ⟨by simp [Subst.identity], ?_⟩⟩
+  exact (Growth.coeffLe_iff t _ _ t.c_pos).mpr (by simp [Growth.substCoeff, Subst.identity])
 
 end SigabaNeo.DSL
 
@@ -587,36 +601,63 @@ def expandAssumption (stx : Syntax) : MacroM Syntax := do
         SigabaNeo.DSL.AssumptionGame := $t)
   | _ => Macro.throwUnsupported
 
-/-! ### Registration -/
-
-/-- `sigaba register X (θ : Shape) strength t at size κ := game`. -/
-syntax (name := sgbRegister) (docComment)? "sigaba " &"register " ident (ppSpace bracketedBinder)?
-  ppIndent(ppLine &"strength " term) ppIndent(ppLine "at " &"size " ident " := " term) : command
-
-/-- Expand a `sigaba register` block. -/
-def expandRegister (stx : Syntax) : MacroM Syntax := do
-  match stx with
-  | `(command| $[$doc?:docComment]? sigaba register $X:ident $[$b?:bracketedBinder]? strength $t at size $n:ident := $g) =>
-    match b? with
-    | some b => match b with
-      | `(bracketedBinder| ($θ:ident : $T)) =>
-        `(command| $[$doc?:docComment]? noncomputable def $X:ident : SigabaNeo.Assumption :=
-            SigabaNeo.DSL.register $T (fun $θ:ident $n:ident => $g) (fun $θ:ident => $t))
-      | _ => Macro.throwErrorAt b "the shape is one binder `(θ : T)`"
-    | none =>
-      `(command| $[$doc?:docComment]? noncomputable def $X:ident : SigabaNeo.Assumption :=
-          SigabaNeo.DSL.register Unit (fun _ $n:ident => $g) (fun _ => $t))
-  | _ => Macro.throwUnsupported
-
 /-! ### Problems -/
 
-/-- An item of a problem: slots left as holes (`A B := ?`, also `implementation := ?` and
-`cost A B := ?`), the lists of assumptions and oracles allowed (`assumptions := ? ⊆ [...]`), or a
-filled slot (`A := T`, `R.a := v`). -/
+/-- A problem names each permitted family locally. The size variable in the game is `κ`. -/
+syntax sgbFamily := ident (ppSpace bracketedBinder)? " := " withPosition(term)
+  ppIndent(ppLine &"strength " term)
+
 declare_syntax_cat sgb_pitem (behavior := both)
 syntax (name := pHole) ident+ " := " "?" : sgb_pitem
-syntax (name := pList) ident " := " "?" " ⊆ " "[" term,* "]" : sgb_pitem
+syntax (name := pFamilies) (priority := high) &"assumptions" many1Indent(sgbFamily) : sgb_pitem
+syntax (name := pOracles) (priority := high) &"oracles" many1Indent(ident " := " term) : sgb_pitem
 syntax (name := pFill) ident " := " !"?" term : sgb_pitem
+
+/-- Construct the internal family at the point where the problem fixes its strength. -/
+def familyTerm (row : Syntax) : CommandElabM Term := do
+  let game : Term := ⟨row[3]⟩
+  let rate : Term := ⟨row[5]⟩
+  if let some b := row[1].getOptional? then
+    match (⟨b⟩ : TSyntax ``Lean.Parser.Term.bracketedBinder) with
+    | `(bracketedBinder| ($θ:ident : $T)) =>
+      let t ← `(fun ($θ:ident : $T) => ($rate : SigabaNeo.Growth))
+      `(SigabaNeo.DSL.register $T (fun $θ:ident $kappa:ident => $game) $t)
+    | _ => throwErrorAt b "expected one shape binder `(θ : T)`"
+  else
+    let t ← `(fun (_ : Unit) => ($rate : SigabaNeo.Growth))
+    `(SigabaNeo.DSL.register Unit (fun _ $kappa:ident => $game) $t)
+
+/-- Apply the declarations generated by one block to their common parameters. -/
+def blockArgs (bs : Array (TSyntax ``Lean.Parser.Term.bracketedBinder)) :
+    CommandElabM (Array Term) := do
+  let mut args := #[]
+  for b in bs do
+    match b with
+    | `(bracketedBinder| ($xs:ident* : $_)) => args := args ++ xs.map (⟨·.raw⟩)
+    | `(bracketedBinder| {$xs:ident* : $_}) =>
+      for x in xs do
+        let arg ← `(Lean.Parser.Term.namedArgument| ($x:ident := $x))
+        args := args.push ⟨arg.raw⟩
+    | `(bracketedBinder| [$_]) | `(bracketedBinder| [$_:ident : $_]) => pure ()
+    | _ => throwErrorAt b "unsupported parameter binder"
+  return args
+
+/-- Report repeated keys before generating a declaration or a match. -/
+def checkFresh (atKey : Syntax) (keys : Array Name) (key : Name) : CommandElabM Unit := do
+  if keys.contains key then throwErrorAt atKey "duplicate entry `{key}`"
+
+/-- Check a table against the constructors of a primitive's enumeration. -/
+def checkTable (atKey : Syntax) (label : String) (enumName : Name) (keys : Array Name) :
+    CommandElabM Unit := do
+  let .inductInfo e ← getConstInfo enumName | throwErrorAt atKey "expected a primitive enumeration"
+  for i in [:keys.size] do
+    let key := keys[i]!
+    checkFresh atKey keys[:i] key
+    unless e.ctors.contains (enumName ++ key) do
+      throwErrorAt atKey "unknown {label} `{key}`"
+  for c in e.ctors do
+    let key := c.replacePrefix enumName .anonymous
+    unless keys.contains key do throwErrorAt atKey "missing {label} `{key}`"
 
 /-- `sigaba problem X (binders) : P where items`. -/
 syntax (name := sgbProblem) (docComment)? "sigaba " &"problem " ident (ppSpace bracketedBinder)*
@@ -626,9 +667,9 @@ syntax (name := sgbProblem) (docComment)? "sigaba " &"problem " ident (ppSpace b
 structure ProblemInfo where
   /-- The primitive. -/
   prim : Name
-  /-- The assumptions allowed, by the name of their declaration. -/
+  /-- The assumptions allowed, by problem-local name. -/
   assumptions : Array Name
-  /-- The oracles allowed, by the name of their declaration. -/
+  /-- The oracles allowed, by problem-local name. -/
   oracles : Array Name
   /-- The number of the problem's own binders. -/
   params : Nat
@@ -670,36 +711,53 @@ def elabProblem (stx : Syntax) : CommandElabM Unit := do
   let X : Ident := ⟨stx[3]⟩
   let bs : Array (TSyntax ``Lean.Parser.Term.bracketedBinder) := stx[4].getArgs.map (⟨·⟩)
   let P : Ident := ⟨stx[6]⟩
-  let items := stx[8].getArgs.map (unchoice #[``pList, ``pHole])
+  let items := stx[8].getArgs.map (unchoice #[``pFamilies, ``pOracles, ``pHole])
   let pName ← liftCoreM (realizeGlobalConstNoOverload P)
   let mut fills : Array (Name × Syntax) := #[]
   let mut holes : Array Name := #[]
-  let mut assumptions : Array Syntax := #[]
-  let mut oracles : Array Syntax := #[]
+  let mut asNames : Array Name := #[]
+  let mut orNames : Array Name := #[]
+  let mut asTerms : Array Term := #[]
+  let mut oracleTerms : Array Term := #[]
+  let mut costHoles : Array Name := #[]
+  let mut slots : Array Name := #[]
   let mut sawImpl := false
   for it in items do
     match it.getKind with
     | ``pHole =>
       let xs := it[0].getArgs
-      if xs[0]!.getId.eraseMacroScopes == `cost then continue
+      if xs[0]!.getId.eraseMacroScopes == `cost then
+        if xs.size == 1 then throwErrorAt it "a cost hole needs at least one algorithm name"
+        costHoles := costHoles ++ (xs.extract 1 xs.size).map (·.getId.eraseMacroScopes)
+        continue
       for x in xs do
         let n := flatName x.getId
+        checkFresh x slots n
+        slots := slots.push n
         if n == `implementation then sawImpl := true else holes := holes.push n
-    | ``pList =>
-      let n := it[0].getId.eraseMacroScopes
-      let es := it[5].getSepArgs
-      if n == `assumptions then assumptions := es
-      else if n == `oracles then oracles := es
-      else throwErrorAt it[0] "only `assumptions` and `oracles` are lists"
-    | _ => fills := fills.push (flatName it[0].getId, it[2])
+    | ``pFamilies | ``pOracles =>
+      for row in it[1].getArgs do
+        let n := row[0].getId.eraseMacroScopes
+        checkFresh row[0] (asNames ++ orNames) n
+        if it.getKind == ``pFamilies then
+          asNames := asNames.push n
+          asTerms := asTerms.push (← familyTerm row)
+        else
+          orNames := orNames.push n
+          oracleTerms := oracleTerms.push ⟨row[2]⟩
+    | _ =>
+      let n := flatName it[0].getId
+      if n == `sgbOracles then
+        throwErrorAt it "declare allowed oracles in the `oracles` block"
+      checkFresh it[0] slots n
+      slots := slots.push n
+      fills := fills.push (n, it[2])
   unless sawImpl do throwErrorAt X "a problem leaves `implementation := ?` to submissions"
-  let k := assumptions.size
+  checkTable X "cost hole" (pName ++ `Alg) costHoles
+  let k := asNames.size
   let asN := mkIdent (X.getId ++ `assumptions)
   let regN := mkIdent (X.getId ++ `registry)
-  let args : Array Term := bs.flatMap fun b => match b with
-    | `(bracketedBinder| ($xs:ident* : $_)) => xs.map (⟨·.raw⟩)
-    | _ => #[]
-  let asTerms : Array Term := assumptions.map (⟨·⟩)
+  let args ← blockArgs bs
   elabCommand (← `(command|
     set_option linter.unusedVariables false in
     noncomputable def $asN:ident $bs:bracketedBinder* :
@@ -708,29 +766,35 @@ def elabProblem (stx : Syntax) : CommandElabM Unit := do
     set_option linter.unusedVariables false in
     noncomputable def $regN:ident $bs:bracketedBinder* :
       SigabaNeo.Registry := SigabaNeo.Registry.of ($asN $args*)))
-  -- `X.premiseⱼ (binders) (θ : Shape) σ T`: a premise on assumption `j`, its shape type reduced
+  -- `X.premise.A (binders) (θ : Shape) σ T`: a premise on family `A`, its shape type reduced
   -- (so that `θ` elaborates against it).
   let full := (← getCurrNamespace) ++ X.getId
   for j in [0:k] do
-    let pn := full ++ Name.mkSimple s!"premise{j}"
-    runTermElabM fun _ => Term.elabBinders bs fun params => do
-      let stx ← `(fun (θ : SigabaNeo.Assumption.Shape ($asN $args* ⟨$(quote j), by decide⟩))
-          (σ : SigabaNeo.Subst) (T : SigabaNeo.Growth) =>
-          ({ n := ⟨$(quote j), by decide⟩, θ := θ, σ := σ, T := T } : SigabaNeo.Premise ($regN $args*)))
-      let v ← Term.elabTerm stx none
-      Term.synthesizeSyntheticMVarsNoPostponing
-      let v ← instantiateMVars v
-      let ty ← instantiateMVars (← Meta.inferType v)
-      let ty ← match ty with
-        | .forallE n d b bi => pure (.forallE n (← Meta.whnf d) b bi)
-        | t => pure t
-      let value ← Meta.mkLambdaFVars params v
-      let type ← Meta.mkForallFVars params ty
-      addDecl <| .defnDecl {
-        name := pn, levelParams := [], type, value
-        hints := .abbrev, safety := .safe }
-      modifyEnv fun env => addNoncomputable env pn
-  let oracleTerms : Array Term := oracles.map (⟨·⟩)
+    let family ← `($asN $args* ($(quote j) : Fin $(quote k)))
+    let shape ← `(SigabaNeo.Assumption.Shape $family)
+    -- Project the original strength. In particular, never elaborate a user's rate twice.
+    let rate ← `(SigabaNeo.Assumption.H $family)
+    let prem ← `(fun (θ : $shape) (σ : SigabaNeo.Subst) (T : SigabaNeo.Growth) =>
+      ({ n := ($(quote j) : Fin $(quote k)), θ := θ, σ := σ, T := T } :
+        SigabaNeo.Premise ($regN $args*)))
+    for (kind, stx) in #[ (`strength, rate), (`premise, prem) ] do
+      let pn := full ++ kind ++ asNames[j]!
+      runTermElabM fun _ => Term.elabBinders bs fun params => do
+        let v ← Term.elabTerm stx none
+        Term.synthesizeSyntheticMVarsNoPostponing
+        -- Reduce the projection to its lambda so a closed rate can be decided
+        -- even when the game depends on open problem parameters.
+        let v ← Meta.whnf (← instantiateMVars v)
+        let ty ← instantiateMVars (← Meta.inferType v)
+        let ty ← match ty with
+          | .forallE n d b bi => pure (.forallE n (← Meta.whnf d) b bi)
+          | t => pure t
+        let value ← Meta.mkLambdaFVars params v
+        let type ← Meta.mkForallFVars params ty
+        addDecl <| .defnDecl {
+          name := pn, levelParams := [], type, value
+          hints := .abbrev, safety := .safe }
+        modifyEnv fun env => addNoncomputable env pn
   let oracleList : Term ← `([$oracleTerms,*])
   let nParams ← runTermElabM fun _ => do
     Term.elabBinders bs fun params => do
@@ -790,26 +854,68 @@ def elabProblem (stx : Syntax) : CommandElabM Unit := do
         modifyEnv fun env => addNoncomputable env full
         if let some d := doc? then addDocStringCore full (← getDocStringText d)
       return params.size
-  let asNames ← assumptions.mapM fun a => do return (← liftCoreM (headName? a)).getD .anonymous
-  let orNames ← oracles.mapM fun o => do return (← liftCoreM (headName? o)).getD .anonymous
   modifyEnv fun env => problemExt.addEntry env
     (full, { prim := pName, assumptions := asNames, oracles := orNames, params := nParams })
 
 /-! ### Submissions -/
 
 declare_syntax_cat sgb_premise (behavior := both)
-syntax (name := prem) ident ("(" &"shape" " := " term ")")? " at " &"size " term " with " term :
-  sgb_premise
+syntax (name := prem) ident ("(" &"shape" " := " term ")")?
+  (" at " &"size " term " with " term)? : sgb_premise
+
+declare_syntax_cat sgb_proof (behavior := both)
+syntax (name := prCost) &"cost " ident " := " term : sgb_proof
+syntax (name := prValid) (priority := high) &"valid" " := " term : sgb_proof
+syntax (name := prReq) ident " := " term : sgb_proof
 
 declare_syntax_cat sgb_sitem (behavior := both)
 syntax (name := sCost) (priority := high) &"cost" many1Indent(ident " := " term) : sgb_sitem
 syntax (name := sNothing) ident " assumes " &"nothing" : sgb_sitem
 syntax (name := sAssumes) ident " assumes " sgb_premise,+ : sgb_sitem
 syntax (name := sFill) ident+ " := " term : sgb_sitem
+syntax (name := sProof) (priority := high) &"proof" many1Indent(sgb_proof) : sgb_sitem
 
 /-- `sigaba submission U (binders) : X args where items`. -/
 syntax (name := sgbSubmission) (docComment)? "sigaba " &"submission " ident (ppSpace bracketedBinder)*
   " : " term " where" many1Indent(sgb_sitem ";"?) : command
+
+/-- A proof in a field has the goal for the named constructor, independent of row order. -/
+def proofCases (T : Ident) (fields : Array (Name × Term)) (goal : Term) :
+    CommandElabM Term := do
+  if fields.isEmpty then return ← `(fun (i : $T) => nomatch i)
+  let alts ← fields.mapM fun (n, pf) => do
+    let c := mkIdent (T.getId ++ n)
+    `(Lean.Parser.Term.matchAltExpr| | $c:ident => ($pf : $goal $c))
+  `(fun (i : $T) => (match i with $alts:matchAlt* : $goal i))
+
+/-- Resolve each alias in the named problem. The default case copies the original
+strength into the premise. An explicit request must be covered at the substituted size. -/
+def premiseList (probName : Name) (info : ProblemInfo) (probArgs : Array Term)
+    (ps : Array Syntax) : CommandElabM (Array Term × Term) := do
+  let mut vs := #[]
+  let mut ds := #[]
+  for p in ps do
+    let h := p[0].getId.eraseMacroScopes
+    unless info.assumptions.contains h do
+      throwErrorAt p[0] "`{probName}` does not allow assumption `{h}`"
+    let θ : Term ← if p[1].isNone then `(()) else pure ⟨p[1][3]⟩
+    let pn := mkIdent (probName ++ `premise ++ h)
+    let sn := mkIdent (probName ++ `strength ++ h)
+    let strength ← `($sn $probArgs* $θ)
+    if !p[2].isNone then
+      ds := ds.push (← `($pn $probArgs* $θ size($(⟨p[2][2]⟩)) $(⟨p[2][4]⟩)))
+      vs := vs.push (← `(show SigabaNeo.Growth.covers $strength size($(⟨p[2][2]⟩))
+        $(⟨p[2][4]⟩) from by
+          unfold $sn:ident
+          first
+          | decide +kernel
+          | fail "cannot certify the requested strength, supply `valid := …` in the proof block"))
+    else
+      ds := ds.push (← `($pn $probArgs* $θ SigabaNeo.Subst.identity $strength))
+      vs := vs.push (← `(SigabaNeo.DSL.initial_valid $strength))
+  let v ← vs.foldrM (fun h rest => `(List.forall_mem_cons.mpr ⟨$h, $rest⟩))
+    (← `(fun _ h => (List.not_mem_nil h).elim))
+  return (ds, v)
 
 open Term Meta in
 /-- Elaborate a `sigaba submission` block. -/
@@ -818,7 +924,7 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
   let U : Ident := ⟨stx[3]⟩
   let bs : Array (TSyntax ``Lean.Parser.Term.bracketedBinder) := stx[4].getArgs.map (⟨·⟩)
   let probT := stx[6]
-  let items := stx[8].getArgs.map fun i => unchoice #[``sCost, ``sNothing] i[0]
+  let items := stx[8].getArgs.map fun i => unchoice #[``sCost, ``sNothing, ``sProof] i[0]
   let some probName ← liftCoreM (headName? probT) | throwErrorAt probT "expected a problem"
   let some info := (problemExt.getState (← getEnv)).find? probName
     | throwErrorAt probT "{probName} was not declared by `sigaba problem`"
@@ -840,15 +946,33 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
   let mut uses : Array Syntax := #[]
   let mut costs : Array (Name × Term) := #[]
   let mut deps : Array (Name × Array Syntax) := #[]
+  let mut reqProofs : Array (Name × Term) := #[]
+  let mut costProofs : Array (Name × Term) := #[]
+  let mut valid? : Option Term := none
+  let mut slots : Array Name := #[]
+  let mut sawProof := false
   for it in items do
     match it.getKind with
     | ``sCost =>
       for c in it[1].getArgs do costs := costs.push (c[0].getId.eraseMacroScopes, ⟨c[2]⟩)
     | ``sNothing => deps := deps.push (it[0].getId.eraseMacroScopes, #[])
     | ``sAssumes => deps := deps.push (it[0].getId.eraseMacroScopes, it[2].getSepArgs)
+    | ``sProof =>
+      if sawProof then throwErrorAt it "duplicate proof block"
+      sawProof := true
+      for proof in it[1].getArgs do
+        let row := unchoice #[``prValid] proof
+        match row.getKind with
+        | ``prCost => costProofs := costProofs.push (row[1].getId.eraseMacroScopes, ⟨row[3]⟩)
+        | ``prValid =>
+          if valid?.isSome then throwErrorAt row "duplicate validity proof"
+          valid? := some ⟨row[2]⟩
+        | _ => reqProofs := reqProofs.push (row[0].getId.eraseMacroScopes, ⟨row[2]⟩)
     | ``sFill =>
       for x in it[0].getArgs do
         let n := flatName x.getId
+        checkFresh x slots n
+        slots := slots.push n
         if n == `implementation then impl? := some ⟨it[2]⟩
         else if n == `oracles then
           match (⟨it[2]⟩ : Term) with
@@ -857,6 +981,8 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
         else fills := fills.push (n, ⟨it[2]⟩)
     | _ => throwErrorAt it "unknown item"
   let some impl := impl? | throwErrorAt U "a submission needs `implementation := …`"
+  checkTable U "premise list for" (info.prim ++ `Req) (deps.map Prod.fst)
+  checkTable U "cost for" (info.prim ++ `Alg) (costs.map Prod.fst)
   let mut named : Array (TSyntax ``Lean.Parser.Term.namedArgument) := #[]
   for (n, indexed) in holeTys do
     let some (_, v) := fills.find? (·.1 == n)
@@ -867,22 +993,28 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
     unless holeTys.any (·.1 == n) do throwErrorAt v "`{probName}` has no hole `{n}`"
   let P : Term := Syntax.mkApp probHead (probArgs ++ named.map (⟨·.raw⟩))
   let R ← `($(mkIdent (probName ++ `registry)) $probArgs*)
+  let families ← `($(mkIdent (probName ++ `assumptions)) $probArgs*)
   let mut useIdx : Array Term := #[]
+  let mut selected : Array Name := #[]
   for o in uses do
-    let some h ← liftCoreM (headName? o) | throwErrorAt o "expected an oracle"
-    let some i := info.oracles.idxOf? h | throwErrorAt o "`{probName}` does not allow `{h}`"
-    useIdx := useIdx.push (← `((⟨$(quote i), by decide⟩ : Fin _)))
+    unless o.isIdent do throwErrorAt o "expected a problem-local oracle name"
+    let h := o.getId.eraseMacroScopes
+    let some i := info.oracles.idxOf? h | throwErrorAt o "`{probName}` does not allow oracle `{h}`"
+    checkFresh o selected h
+    selected := selected.push h
+    useIdx := useIdx.push (← `((⟨$(quote i), by decide⟩ : Fin $(quote info.oracles.size))))
   let reqT := mkIdent (info.prim ++ `Req)
   let algT := mkIdent (info.prim ++ `Alg)
-  let depAlts ← deps.mapM fun (r, ps) => do
-    let ps ← ps.mapM fun p => do
-      let some h ← liftCoreM (headName? p[0]) | throwErrorAt p[0] "expected an assumption"
-      let some j := info.assumptions.idxOf? h
-        | throwErrorAt p[0] "`{probName}` does not allow `{h}`"
-      let θ : Term ← if p[1].isNone then `(()) else pure ⟨p[1][3]⟩
-      let pn := mkIdent (probName ++ Name.mkSimple s!"premise{j}")
-      `($pn $probArgs* $θ size($(⟨p[4]⟩)) $(⟨p[6]⟩))
-    `(Lean.Parser.Term.matchAltExpr| | $(mkIdent (info.prim ++ `Req ++ r)):ident => [$ps,*])
+  let mut depAlts := #[]
+  let mut validProofs := #[]
+  for (r, ps) in deps do
+    let (ds, v) ← premiseList probName info probArgs ps
+    let alt ← `(Lean.Parser.Term.matchAltExpr| | $(mkIdent (reqT.getId ++ r)):ident => [$ds,*])
+    depAlts := depAlts.push alt
+    validProofs := validProofs.push (r, v)
+  unless sawProof do throwErrorAt U "a submission needs a `proof` block"
+  checkTable U "requirement proof for" reqT.getId (reqProofs.map Prod.fst)
+  checkTable U "cost proof for" algT.getId (costProofs.map Prod.fst)
   let costAlts ← costs.mapM fun (a, e) => do
     let v ← match e with
       | `(bounded) => `((⊥ : SigabaNeo.CostRate))
@@ -890,14 +1022,38 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
     `(Lean.Parser.Term.matchAltExpr| | $(mkIdent (info.prim ++ `Alg ++ a)):ident => $v)
   let depsFn ← if depAlts.isEmpty then `(fun (r : $reqT) => nomatch r) else
     `(fun (r : $reqT) => match r with $depAlts:matchAlt*)
+  let dataN := mkIdent (U.getId ++ `data)
+  let targetN := mkIdent (U.getId ++ `target)
+  let args ← blockArgs bs
+  let u ← `($dataN $args*)
   elabCommand (← `(command|
     set_option linter.unusedVariables false in
-    $[$doc?:docComment]? noncomputable def $U:ident $bs:bracketedBinder* :
+    noncomputable def $dataN:ident $bs:bracketedBinder* :
         SigabaNeo.Submission ($P) ($R) where
       uses := [$useIdx,*]
       impl := $impl
       deps := $depsFn
       cost := fun (a : $algT) => match a with $costAlts:matchAlt*))
+  elabCommand (← `(command|
+    def $targetN:ident $bs:bracketedBinder* : Prop :=
+      SigabaNeo.Submission.Goal ($P) $families $u))
+  let req ← proofCases reqT reqProofs (← `(SigabaNeo.DSL.Proves $u))
+  let cost ← proofCases algT costProofs (← `(SigabaNeo.DSL.Pays $u))
+  let valid ← match valid? with
+    | some pf => pure pf
+    | none =>
+      proofCases reqT validProofs (← `(fun i => ∀ d ∈ SigabaNeo.Submission.deps $u i,
+            SigabaNeo.Premise.Valid (SigabaNeo.Registry.initial $families) d))
+  elabCommand (← `(command|
+    $[$doc?:docComment]? theorem $U:ident $bs:bracketedBinder* : $targetN $args* :=
+      ⟨⟨$req, $cost⟩, $valid⟩))
+  -- The gate independently checks this again. A hardness premise is an input
+  -- to the corresponding requirement, never a Lean axiom.
+  let full := (← getCurrNamespace) ++ U.getId
+  for ax in ← Lean.collectAxioms full do
+    if ax == ``sorryAx then throwErrorAt U "a submission cannot depend on `sorry`"
+    unless SigabaNeo.Check.standardAxioms.contains ax do
+      throwErrorAt U "a submission cannot depend on the axiom `{ax}`"
 
 /-! ### Elaboration and `#sigaba_show` -/
 
@@ -928,10 +1084,6 @@ def recordSource (stx : Syntax) (X : Syntax) : CommandElabM Unit := do
 @[command_elab sgbAssumptionAlias] def elabAssumptionAliasCmd : CommandElab := fun stx => do
   recordSource stx stx[3]
   elabCommand (← liftMacroM (expandAssumption stx))
-
-@[command_elab sgbRegister] def elabRegisterCmd : CommandElab := fun stx => do
-  recordSource stx stx[3]
-  elabCommand (← liftMacroM (expandRegister stx))
 
 @[command_elab sgbProblem] def elabProblemCmd : CommandElab := fun stx => do
   recordSource stx stx[3]

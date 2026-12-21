@@ -79,7 +79,8 @@ The gate reads the hypotheses from the type, not from the proof term. A proof th
 proposition does so with `unfold` or `show`; propositions are ordinary (semi-reducible) definitions.
 Keeping propositions inside `dag/Definitions/` also matches `SigabaNeo/Trusted/Check.lean` (which
 loads targets and hypotheses from `Definitions/Def_*.lean`) and allows a submission `u` and its
-`Spec P R u ∧ u.Valid H₀` proposition to live in the same file. Because `Cone(G)` follows only
+`Submission.Goal P as u` proposition to live in the same file. The latter unfolds to
+`Spec P (Registry.of as) u ∧ u.Valid (Registry.initial as)`. Because `Cone(G)` follows only
 solution hypothesis edges (`H₁ → … → Hₙ → X`), a `Prop` definition may freely reference another
 `Prop` definition in its body without confusing the proof tree.
 
@@ -126,7 +127,7 @@ statement's elaborated body and records its structured kind when it matches a tr
 
 | Structured kind | Lean form of statement body | Extracted metadata (stored in `records`) |
 | --- | --- | --- |
-| **`submission`** | `Spec P R u ∧ u.Valid (Registry.initial as)` | primitive `(P, R)`, submission `u`, claimed costs `cost` (per algorithm; `N` is null), and premises `[(n, p_id, k), …]` where `p_id` is the semantic ID of `(n, p)` |
+| **`submission`** | `Submission.Goal P as u` or its unfolded conjunction | Primitive and registry, submission `u`, per-algorithm `cost` (`N` is null), and the assumption, shape, size substitution and requested rate of each premise |
 | **`attack`** | `a.Attack p c` | assumption `a`, parameter `p_id`, concrete attack cost exponent `c : ℕ` |
 | **`attack_family`** | `∀ p, cond p → a.Attack p (f p)` | assumption `a` (parametric family; instantiated at concrete `p` by a short `attack` statement) |
 | **`refute_premise`** | `¬ a.HardAt p k` | assumption `a`, parameter `p_id`, refuted bits `k : ℕ` |

@@ -43,13 +43,13 @@ theorem clean_answered (L : ℕ) (x ρ a : List Bool) : Clean (answered L x ρ a
 
 variable {κ L : ℕ} {x ρ : List Bool}
 
-theorem checked_request : (request κ L).Checked 7 :=
+theorem checked_request : (request κ L).Checked 0 :=
   .seq (.prim _) (.seq (.writeFixed ..) (.writeTail ..))
 
-theorem checked_keyPre : (keyPre κ L).Checked 7 :=
+theorem checked_keyPre : (keyPre κ L).Checked 0 :=
   .seq (.drawMany ..) checked_request
 
-theorem checked_encPre : (encPre κ L).Checked 7 :=
+theorem checked_encPre : (encPre κ L).Checked 0 :=
   .seq (.dropN ..) (.seq (.readFixed ..) checked_request)
 
 theorem law_request (x : List Bool) (h : ρ.length = κ) :

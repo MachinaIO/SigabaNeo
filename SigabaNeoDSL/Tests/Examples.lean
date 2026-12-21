@@ -112,26 +112,11 @@ sigaba problem QuadraticKeyAgreement : KeyAgreement where
   Correct.δ := 1 / 2
   Secure.t  := growth(κ ^ 2)
   cost Alice₁ Bob Alice₂ := ?
-  assumptions := ? ⊆ []
-  oracles     := ? ⊆ [RandomOracle (fun κ => 4 * Nat.log2 (κ + 1) + 8)]
+  oracles
+    RO := RandomOracle (fun κ => 4 * Nat.log2 (κ + 1) + 8)
+    Short := RandomOracle (fun κ => κ)
 
 #check QuadraticKeyAgreement
-
-/-- A submission with a given implementation, in the random-oracle model. -/
-sigaba submission SomeKeyAgreement
-    (impl : ℕ → Impl KeyAgreement.sig (RandomOracle (fun κ => 4 * Nat.log2 (κ + 1) + 8)).ops) :
-    QuadraticKeyAgreement where
-  M₁ M₂ St Key := Bits
-  implementation := impl
-  cost
-    Alice₁ := growth(κ ^ 1)
-    Bob    := growth(κ ^ 1)
-    Alice₂ := bounded
-  oracles := [RandomOracle (fun κ => 4 * Nat.log2 (κ + 1) + 8)]
-  Correct assumes nothing
-  Secure  assumes nothing
-
-#check fun impl => (Spec (SomeKeyAgreement impl) : Prop)
 
 /-! ### Assumptions -/
 
@@ -152,10 +137,6 @@ sigaba assumption ToySearch (m k q : ℕ) [NeZero q] : search :=
 
 sigaba assumption ToyLWE.Square (k q : ℕ) [NeZero q] := ToyLWE k k q
 
-sigaba register ToyLWE.registered (θ : ℕ)
-  strength growth(2 ^ (0.292 * κ))
-  at size κ := ToyLWE (2 * κ) κ (κ ^ θ + 2)
-
 /-- A problem posed with an assumption. -/
 sigaba problem ToyPE (S : ℕ) : PredicateEncryption where
   Attr := Fin (κ + S + 1) → Bool
@@ -166,22 +147,67 @@ sigaba problem ToyPE (S : ℕ) : PredicateEncryption where
   Correct.t := growth(2 ^ κ)
   Hiding.t  := growth(2 ^ κ)
   cost Setup KeyGen Enc Dec := ?
-  assumptions := ? ⊆ [ToyLWE.registered]
-  oracles     := ? ⊆ []
+  assumptions
+    Square (θ : ℕ) := ToyLWE (2 * κ) κ (κ ^ θ + 2)
+      strength growth(2 ^ (0.292 * κ))
 
-/-- A submission to it. -/
-sigaba submission ToyPESub (S : ℕ) (impl : ℕ → Impl PredicateEncryption.sig) : ToyPE S where
-  MPK := Bits; MSK := Bits; SK := Bits; CT := Bits
+#check ToyPE.premise.Square
+
+/-- The example below checks names, shapes, initial strength, and field order. -/
+sigaba primitive Example where
+  types
+    Msg
+  given (unary κ)
+  algorithms
+    Echo (m : Msg) → (out : Msg) randomized
+  requirement Simple := True
+  requirement Other := True
+
+def shapeRate (θ : ℕ) := if θ = 0 then growth(2 ^ κ) else growth(2 ^ (2 * κ))
+
+sigaba problem Task (n : ℕ) : Example where
+  Msg := ?
+  implementation := ?
+  cost Echo := ?
+  assumptions
+    A (θ : ℕ) := ToyLWE (κ + n) θ 2
+      strength shapeRate θ
+    B := ToyLWE (κ + n) κ 2
+      strength growth(2 ^ κ)
+  oracles
+    Long := RandomOracle (fun κ => κ + n)
+    Short := RandomOracle (fun _ => n)
+
+example (n θ : ℕ) : Task.strength.A n θ = shapeRate θ := rfl
+example (n θ : ℕ) : (Task.assumptions n 0).H θ = Task.strength.A n θ := rfl
+
+sigaba submission Answer (n : ℕ) (impl : ℕ → Impl Example.sig 2)
+    (hc : CostRate.Matches (fun κ => ((impl κ).machine .Echo).executionCost
+      ((Oracle.join [RandomOracle (fun _ => n)]).queryCost κ)) ⊥) : Task n where
+  Msg := Bits
   implementation := impl
+  oracles := [Short]
   cost
-    Setup  := growth(κ ^ 2)
-    KeyGen := growth(κ ^ 2)
-    Enc    := growth(κ ^ 2)
-    Dec    := growth(κ ^ 2)
-  oracles := []
-  Correct assumes nothing
-  Hiding  assumes ToyLWE.registered (shape := 2) at size κ with growth(2 ^ κ)
+    Echo := bounded
+  Other assumes B, A (shape := 1) at size κ with growth(2 ^ κ)
+  Simple assumes nothing
+  proof
+    Simple := fun _ _ _ _ => trivial
+    cost Echo := hc
+    Other := fun _ _ _ _ => trivial
 
-example (S : ℕ) impl : (ToyPESub S impl).deps .Correct = [] := rfl
+example (n : ℕ) impl hc : (Answer.data n impl hc).deps .Simple = [] := rfl
+example (n : ℕ) impl hc : (Answer.data n impl hc).uses = [(⟨1, by decide⟩ : Fin 2)] := rfl
+example (n : ℕ) impl hc : (Answer.data n impl hc).deps .Other =
+    [Task.premise.B n () size(κ) growth(2 ^ κ),
+     Task.premise.A n 1 size(κ) growth(2 ^ κ)] := rfl
+example (n : ℕ) impl hc : DSL.Spec (Answer.data n impl hc) := (Answer n impl hc).1
+
+/-- The initial proof persists even if a later schedule no longer covers B. -/
+example (n : ℕ) impl hc :
+    ¬ (Answer.data n impl hc).Valid (fun _ _ => growth(κ ^ 2)) := by
+  intro valid
+  have h := valid .Other (Task.premise.B n () size(κ) growth(2 ^ κ)) (List.mem_cons_self ..)
+  exact (show ¬ (growth(κ ^ 2)).covers size(κ) growth(2 ^ κ) by decide +kernel) h
 
 end SigabaNeo.DSL.Tests

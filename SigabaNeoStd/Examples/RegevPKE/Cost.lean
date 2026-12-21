@@ -1,14 +1,13 @@
-import SigabaNeoStd.Examples.RegevPKE.Submission
+import SigabaNeoStd.Examples.RegevPKE.ExecutionBounds
 import SigabaNeoStd.Machines.ClockDegree
 
 /-!
-# The costs of the declared machines
+# Tight executed costs of the Regev machines
 
-The fixed-width templates are part of the transition table. The compiler
-charges the size of each program times the eighth power of its workspace.
-The pre-query request includes a unary answer limit, so its size alone is
-at least the matrix length. These facts also give matching lower bounds on
-the declared clocks without adding a padding term.
+The matrix and unary response cap have leading degree 6. Building the cap
+by successive appends gives degree 12. In encryption the right matrix is read
+by columns, so skipping intervening entries adds a degree-3 factor. Decryption
+uses only vector-sized tapes. The clock supplies an upper bound in each case.
 -/
 
 namespace SigabaNeo.Examples.RegevPKE
@@ -133,75 +132,110 @@ theorem query_price (κ : ℕ) (q : Fin 2 × List Bool) : oracle.queryCost κ q 
   rcases q with ⟨i,w⟩
   fin_cases i <;> rfl
 
-set_option maxHeartbeats 600000 in
+set_option maxHeartbeats 800000 in
 private theorem tight_query (p : ℕ → SingleQuery 84 2) (valid : ∀ κ, (p κ).Valid)
     (hw : ∀ κ, (p κ).width = κ) (hl : ∀ κ, (p κ).limit = matrixBits κ)
-    (hd : ∀ κ, (p κ).depth = 7) (ho : ∀ κ, (p κ).op = 0) (hp : ∀ κ, (p κ).ports = ports)
+    (ho : ∀ κ, (p κ).op = 0) (hp : ∀ κ, (p κ).ports = ports)
     (cap : LeadingDegree (fun κ ↦ (p κ).cap) 6)
     (pre : LeadingDegree (fun κ ↦ (p κ).before.size) 6)
     (post : LeadingDegree (fun κ ↦ (p κ).after.size) 6)
-    (lower : ∀ κ, κ^6 ≤ (p κ).before.size) :
-    TightCost (fun κ ↦ (p κ).machine.costWith (oracle.queryCost κ))
-      (.polynomial 54 (by decide)) := by
-  apply Machine.tightCost_of_clock (a := 6) (d := 54) (k := 84)
-    (fun κ ↦ (p κ).machine) oracle.queryCost (by decide) (by decide) (fun _ ↦ rfl)
+    (d e factor : ℕ) (he : 6 ≤ e) (hd : e+6 ≤ d)
+    (extra : LeadingDegree (fun κ ↦ (p κ).extra) e)
+    (lower : ∀ κ, κ^d ≤ factor * (p κ).machine.pathCost (oracle.queryCost κ)) :
+    TightCost (fun κ ↦ (p κ).machine.executionCost (oracle.queryCost κ))
+      (.polynomial d (by exact_mod_cast (show 0 < d by omega))) := by
+  apply Machine.tightExecution_of_clock (a := 6) (d := d) (k := 84)
+    (fun κ ↦ (p κ).machine) oracle.queryCost (by omega) (by omega) (fun _ ↦ rfl) _ _ _ factor lower
   · simp only [SingleQuery.states, ho, hp]
     apply LeadingDegree.weaken
     · leading_degree
     · decide
-  · change LeadingDegree (fun κ ↦ (p κ).clock) 54
+  · change LeadingDegree (fun κ ↦ (p κ).clock) d
     have hm := degree_matrix
     simp only [SingleQuery.clock, SingleQuery.frontTime, SingleQuery.queryTime,
-      SingleQuery.backTime, SingleQuery.space, hw, hl, hd]
+      SingleQuery.backTime, SingleQuery.space, hw, hl]
     apply LeadingDegree.weaken
     · leading_degree
-    · decide
-  · apply (LeadingDegree.index.add .index).weaken (by decide : max 1 1 ≤ 54) |>.mono
+    · omega
+  · apply (LeadingDegree.index.add .index).weaken (by omega : max 1 1 ≤ d) |>.mono
     intro κ
     apply SingleQuery.oracleCost _ (valid κ)
     intro w h
     rw [hw] at h
     rw [query_price]
     exact Nat.add_le_add_left h _
-  · intro κ
-    change κ^54 ≤ (p κ).clock
-    have big : κ^6 ≤ 2*(p κ).space + 5 := by
-      have := lower κ
-      unfold SingleQuery.space
-      omega
-    have le := Nat.mul_le_mul (lower κ) (Nat.pow_le_pow_left big 8)
-    rw [← pow_mul, ← pow_add] at le
-    unfold SingleQuery.clock SingleQuery.frontTime
-    rw [hd]
-    exact le.trans ((Nat.le_add_left ..).trans (Nat.le_add_right ..) |>.trans (Nat.le_add_right ..))
 
-theorem tight_key : TightCost (fun κ ↦ (keyPlan κ).machine.costWith (oracle.queryCost κ))
-    (.polynomial 54 (by decide)) := by
-  refine tight_query keyPlan valid_key (fun _ ↦ rfl) (fun _ ↦ rfl) (fun _ ↦ rfl)
-    (fun _ ↦ rfl) (fun _ ↦ rfl) ?_ degree_key_pre degree_key_post ?_
+set_option maxHeartbeats 1200000 in
+theorem tight_key : TightCost (fun κ ↦ (keyPlan κ).machine.executionCost (oracle.queryCost κ))
+    (.polynomial 12 (by decide)) := by
+  refine tight_query keyPlan valid_key (fun _ ↦ rfl) (fun _ ↦ rfl)
+    (fun _ ↦ rfl) (fun _ ↦ rfl) ?_ degree_key_pre degree_key_post
+    12 6 2 (by decide) (by decide) ?_ ?_
   · exact (((LeadingDegree.const 2).mul .index).add (.const 1)).weaken (by decide)
-  · intro κ
-    exact (request_lower κ).trans (Nat.le_add_left ..)
-
-theorem tight_enc : TightCost (fun κ ↦ (encPlan κ).machine.costWith (oracle.queryCost κ))
-    (.polynomial 54 (by decide)) := by
-  refine tight_query encPlan valid_enc (fun _ ↦ rfl) (fun _ ↦ rfl) (fun _ ↦ rfl)
-    (fun _ ↦ rfl) (fun _ ↦ rfl) ?_ degree_enc_pre degree_enc_post ?_
   · have hr := degree_rows
+    have hd := degree_dim
     have hw := degree_width
-    change LeadingDegree encBound _
-    unfold encBound
+    have hn := degree_noise
+    simp only [keyPlan, keySweeps, productSweeps, zipSweeps]
     apply LeadingDegree.weaken
     · leading_degree
     · decide
   · intro κ
-    exact (request_lower κ).trans ((Nat.le_add_left ..).trans (Nat.le_add_left ..))
+    apply key_path κ _ _ (matrix_lower κ)
+    have hs : κ^6 ≤ (keyPlan κ).before.size :=
+      (request_lower κ).trans (Nat.le_add_left ..)
+    have ht : κ^6 ≤ 2*(keyPlan κ).space+5 := by unfold SingleQuery.space; omega
+    have h := Nat.mul_le_mul hs ht
+    rw [← pow_add] at h
+    unfold SingleQuery.clock SingleQuery.frontTime
+    exact h.trans ((Nat.le_add_left ..).trans ((Nat.le_add_right ..).trans (Nat.le_add_right ..)))
 
-set_option maxHeartbeats 600000 in
-theorem tight_dec : TightCost (fun κ ↦ ((decoder κ).liftOps 2).costWith (oracle.queryCost κ))
-    (.polynomial 27 (by decide)) := by
-  apply Machine.tightCost_of_clock (a := 3) (d := 27) (k := 84)
-    (fun κ ↦ (decoder κ).liftOps 2) oracle.queryCost (by decide) (by decide) (fun _ ↦ rfl)
+set_option maxHeartbeats 1200000 in
+theorem tight_enc : TightCost (fun κ ↦ (encPlan κ).machine.executionCost (oracle.queryCost κ))
+    (.polynomial 15 (by decide)) := by
+  have hr := degree_rows
+  have hw := degree_width
+  have hd := degree_dim
+  refine tight_query encPlan valid_enc (fun _ ↦ rfl) (fun _ ↦ rfl)
+    (fun _ ↦ rfl) (fun _ ↦ rfl) ?_ degree_enc_pre degree_enc_post
+    15 9 1 (by decide) (by decide) ?_ ?_
+  · change LeadingDegree encBound _
+    unfold encBound
+    apply LeadingDegree.weaken
+    · leading_degree
+    · decide
+  · simp only [encPlan, encSweeps, productSweeps, zipSweeps]
+    apply LeadingDegree.weaken
+    · leading_degree
+    · decide
+  · intro κ
+    rw [one_mul]
+    have d : κ^3 ≤ dim κ := Nat.pow_le_pow_left (Nat.le_succ κ) _
+    have r : κ^3 ≤ rows κ := by
+      have := Nat.le_mul_of_pos_right (dim κ+1) (show 0 < width κ by
+        have := width_ge κ; omega)
+      unfold rows
+      omega
+    apply enc_path κ _ _ (matrix_lower κ) d r
+    have hm : κ^6 ≤ (encPlan κ).limit := matrix_lower κ
+    have h₁ : κ^9 ≤ (encPlan κ).after.size + (encPlan κ).extra := by
+      have h := Nat.mul_le_mul r (Nat.pow_le_pow_left d 2)
+      rw [← pow_mul, ← pow_add] at h
+      have hx : rows κ * dim κ^2 ≤ 1 * rows κ * dim κ ^ 2 * (3 * width κ + 4) := by
+        rw [one_mul]
+        exact Nat.le_mul_of_pos_right _ (by omega)
+      simp only [encPlan, encSweeps, productSweeps]
+      exact h.trans (hx.trans (by omega))
+    have h₂ : κ^6 ≤ 2*((encPlan κ).space+(encPlan κ).limit+(encPlan κ).after.size)+5 := by omega
+    have h := Nat.mul_le_mul h₁ h₂
+    rw [← pow_add] at h
+    exact h.trans ((Nat.le_add_right ..).trans (Nat.le_add_left ..))
+
+set_option maxHeartbeats 800000 in
+theorem tight_dec : TightCost (fun κ ↦ ((decoder κ).liftOps 2).executionCost (oracle.queryCost κ))
+    (.polynomial 6 (by decide)) := by
+  refine Machine.tightExecution_of_clock (a := 3) (d := 6) (k := 84)
+    (fun κ ↦ (decoder κ).liftOps 2) oracle.queryCost (by decide) (by decide) (fun _ ↦ rfl) ?_ ?_ ?_ 2 ?_
   · have st (κ : ℕ) : ((decoder κ).liftOps 2).states = (decCode κ).size+4 := by
       change ((XProg.prog (decCode κ)).toMachineT 4 6 0).states = _
       rw [XProg.states_toMachineT, XProg.card_state, XProg.size_prog]
@@ -212,12 +246,14 @@ theorem tight_dec : TightCost (fun κ ↦ ((decoder κ).liftOps 2).costWith (ora
     · decide
   · have hs := degree_dec
     have hb := degree_dec_bound
-    change LeadingDegree decClock 27
-    unfold decClock
+    change LeadingDegree decClock 6
+    have hd := degree_dim
+    have hw := degree_width
+    unfold decClock decSweeps productSweeps zipSweeps
     apply LeadingDegree.weaken
     · leading_degree
     · decide
-  · apply ((LeadingDegree.const 0).weaken (show 0 ≤ 27 by decide)).mono
+  · apply ((LeadingDegree.const 0).weaken (show 0 ≤ 6 by decide)).mono
     intro κ
     exact le_of_eq (Machine.oracleCost_liftOps (decoder κ) 2 (oracle.queryCost κ))
   · intro κ
@@ -228,17 +264,12 @@ theorem tight_dec : TightCost (fun κ ↦ ((decoder κ).liftOps 2).costWith (ora
       simp only [decCode, decP, unpack, size_seq, readFixed, size_iter, size_ifBit,
         size_prim, Prim.pad]
       omega
-    have ht : κ^3 ≤ 2*(decBound κ+(decCode κ).size)+5 := by omega
-    have h := Nat.mul_le_mul sz (Nat.pow_le_pow_left ht 8)
-    rw [← pow_mul, ← pow_add] at h
-    change κ^27 ≤ decClock κ
-    exact h.trans ((Nat.le_add_left ..).trans (Nat.le_add_right ..))
-
-theorem costs (a : PublicKeyEncryption.Alg) :
-    CostRate.Matches (Regev.algCost a) (Regev.cost a) := by
-  cases a
-  · exact tight_key
-  · exact tight_enc
-  · exact tight_dec
+    have h₁ := sz.trans (Nat.le_add_right _ (decSweeps (dim κ) (width κ)))
+    have h₂ : κ^3 ≤ 2*(decBound κ+(decCode κ).size)+5 := by omega
+    have h := Nat.mul_le_mul h₁ h₂
+    rw [← pow_add] at h
+    have hc : κ^6 ≤ decClock κ :=
+      h.trans ((Nat.le_add_left ..).trans (Nat.le_add_right ..))
+    exact dec_path κ _ hc hd
 
 end SigabaNeo.Examples.RegevPKE

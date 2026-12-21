@@ -70,13 +70,17 @@ def Submission.Valid (u : Submission P R) (H : R.Strength) : Prop :=
   ∀ i, ∀ d ∈ u.deps i, d.Valid H
 ```
 
-`u.algCost a κ` is the cost of algorithm `a`'s machine at `κ`, its oracle queries charged by the
-oracles' cost functions (`Machine.costWith`). Submissions are written with `sigaba submission`,
-and `SigabaNeo.DSL.Spec u` is `Spec P R u` ([DSL.md](DSL.md)).
+`u.algCost a κ` is `Machine.executionCost` with the selected oracles' query prices.
+It adds the transition table length to the largest total of executed instructions and
+query charges on a single run, across all raw inputs, coins and replies. The clock stops
+a run at timeout. An early halt consumes only the instructions that ran.
 
-A premise names an assumption of the harness's registry `R` ([ASSUMPTIONS.md](ASSUMPTIONS.md)),
-so a submission cannot bring its own problem or its own strength. A new assumption that Design AI
-introduces is registered first, with its claimed strength, and then named.
+A [`sigaba problem`](DSL.md#8-problems) declaration names each assumption, parameter
+schedule, initial strength and allowed oracle. It generates `X.assumptions` and
+`X.registry`. A [`sigaba submission U`](DSL.md#9-submissions) declaration fills every
+hole and proves `U.target`. This target is `Submission.Goal P X.assumptions U.data`.
+Use `U.1` for `Spec P X.registry U.data` and `U.2` for
+`U.data.Valid (Registry.initial X.assumptions)`.
 
 The two conditions of validity in Section 3.3 are separate:
 
@@ -103,9 +107,21 @@ Propositions about games quantify over `Machine ops`, a machine with `ops` query
 channels, [ASSUMPTIONS.md](ASSUMPTIONS.md)) plus the worst-case total charge `c` of its queries to
 the submission's oracles (`Machine.oracleCost`; game oracles are free).
 
-## Example
+## Examples
 
-`SigabaNeo.Foundations.OTP.linearLength_spec` proves the one-time pad submission for κ-bit
-keys and κ-bit messages. Correctness holds at every index, the distinguishing advantage
-vanishes, and the concrete clock and description length give each algorithm a tight degree-two
-cost.
+[`OTP.LinearPad`](../SigabaNeoStd/Foundations/OTP.lean) solves `OTP.LinearCipher`
+for κ-bit keys and κ-bit messages. Correctness holds at every index, the distinguishing
+advantage vanishes, and each algorithm has certified execution cost of degree two.
+The same file gives `ShannonPad` and `SemanticPad` with fixed lengths and bounded costs.
+
+[`PolyUHF.PolynomialHash` and `PolyUHF.PolynomialPUF`](../SigabaNeoStd/Foundations/PolyUHF.lean)
+take a primality proof for the chosen modulus. For example, the following gives
+a complete submission for any fixed block bound `ℓ`.
+
+```lean
+import SigabaNeoStd.Foundations.PolyUHF
+open SigabaNeo.Foundations.PolyUHF
+
+example (ℓ : ℕ) : PolynomialHash.target 127 ℓ prime_mersenne127 :=
+  PolynomialHash 127 ℓ prime_mersenne127
+```

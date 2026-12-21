@@ -1,7 +1,8 @@
 import SigabaNeoStd.Machines.Prog.LeadingDegree
 import SigabaNeo.Trusted.TightCost
+import SigabaNeo.Trusted.ExecutionCost
 
-/-! # From a clock and a state count to a tight cost, including oracle charges -/
+/-! # From a clock, a state count and an execution witness to a tight cost, including oracle charges -/
 
 namespace SigabaNeo
 
@@ -49,17 +50,17 @@ end LeadingDegree
 open Filter
 open scoped LeadingDegree
 
-/-- A time lower bound suffices when the clock dominates the table and the
-worst-case query charges in leading degree. The number of tapes is fixed. -/
-theorem Machine.tightCost_of_clock {k ops d a : ℕ} (M : ℕ → Machine ops)
+/-- Use the clock only for the upper bound. The lower bound must be witnessed
+by an executed path, up to a constant factor. -/
+theorem Machine.tightExecution_of_clock {k ops d a : ℕ} (M : ℕ → Machine ops)
     (c : ℕ → Fin ops × List Bool → ℕ)
     (hd : 0 < d) (ha : a+a ≤ d)
     (tapes : ∀ n, (M n).tapes = k)
     (states : LeadingDegree (fun n ↦ (M n).states) a)
     (time : LeadingDegree (fun n ↦ (M n).time) d)
     (queries : LeadingDegree (fun n ↦ (M n).oracleCost (c n)) d)
-    (lower : ∀ n, n^d ≤ (M n).time) :
-    TightCost (fun n ↦ (M n).costWith (c n)) (.polynomial d (by exact_mod_cast hd)) := by
+    (factor : ℕ) (lower : ∀ n, n^d ≤ factor * (M n).pathCost (c n)) :
+    TightCost (fun n ↦ (M n).executionCost (c n)) (.polynomial d (by exact_mod_cast hd)) := by
   have table : LeadingDegree (fun n ↦ (M n).descLen) d := by
     simp only [descLen, tapes, entryBits]
     have hE := (LeadingDegree.const (4+4*k+4*ops+Nat.size ops)).add states.natSize
@@ -68,11 +69,13 @@ theorem Machine.tightCost_of_clock {k ops d a : ℕ} (M : ℕ → Machine ops)
     exact ht.weaken (by simpa using ha)
   have upper : LeadingDegree (fun n ↦ (M n).costWith (c n)) d := by
     simpa [costWith, cost] using (time.add table).add queries
-  refine TightCost.of_polynomial _ (upper.costLe hd) 1 ?_
+
+  have ub := upper.mono (fun n ↦ (M n).executionCost_le_costWith (c n))
+  refine TightCost.of_polynomial _ (ub.costLe hd) factor ?_
   filter_upwards with n
-  rw [one_mul, Rat.cast_natCast, Real.rpow_natCast]
-  have h : n^d ≤ (M n).costWith (c n) :=
-    (lower n).trans ((Nat.le_add_right (M n).time (M n).descLen).trans ((M n).cost_le_costWith _))
+  rw [Rat.cast_natCast, Real.rpow_natCast]
+  have h : n^d ≤ factor * (M n).executionCost (c n) :=
+    (lower n).trans (Nat.mul_le_mul_left _ (Nat.le_add_left ..))
   exact_mod_cast h
 
 end SigabaNeo

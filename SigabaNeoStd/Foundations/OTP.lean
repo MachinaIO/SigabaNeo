@@ -1,5 +1,5 @@
 import SigabaNeoStd.Foundations.Cipher
-import SigabaNeoStd.Machines.Prog.FramedKit
+import SigabaNeoStd.Machines.ExecutionWords
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -8,9 +8,9 @@ import CslibFrontier.Probability.PMF.Bind
 Boneh–Shoup (v0.6), Example 2.1 (p. 6): the one-time pad over `L`-bit messages,
 `K = M = C = {0,1}^L`, `E(k, m) = k ⊕ m`, `D(k, c) = k ⊕ c`. It is perfectly secure
 (Theorem 2.2, p. 9) and therefore semantically secure with advantage `0` (Example 2.9, p. 17).
-This file gives the
-implementation, as explicit machines with an explicit cost, the facts about the machines the
-proofs need, and the two theorems `OTP.shannonCipher_spec` and `OTP.cipher_spec`.
+The final submissions are `OTP.ShannonPad` and `OTP.SemanticPad` for fixed lengths and
+`OTP.LinearPad` for lengths growing with the index. They use the registry-independent
+proofs `shannonCipher_spec`, `cipher_spec` and `linearLength_spec` below.
 
 **Proofs.** `OTP.correct_perfectlySecure_of_xor`: any implementation whose `E` and `D` are the
 point masses at `k ⊕ m` and `k ⊕ c` on `L`-bit words is correct and perfectly secure (for a
@@ -383,7 +383,8 @@ theorem shannonCipher_spec (R : Registry) (secBits L : ℕ) :
     · exact h.1
     · exact h.2
   · have hc : (shannonSubmission R secBits L).algCost a = fun _ => N1 secBits L := funext fun κ => by
-      exact (Machine.costWith_of_ops_eq_zero _ rfl _).trans (otpMachine_cost secBits L)
+      exact ((Trace.full_machineC xorProg 0 1 (clock (inLen secBits L))).cost _).trans
+        (otpMachine_cost secBits L)
     rw [hc]
     exact CostRate.constant _ (N1_pos secBits L)
 
@@ -398,7 +399,8 @@ theorem cipher_spec (R : Registry) (secBits L : ℕ) :
     · exact h.1
     · exact h.2
   · have hc : (cipherSubmission R secBits L).algCost a = fun _ => N1 secBits L := funext fun κ => by
-      exact (Machine.costWith_of_ops_eq_zero _ rfl _).trans (otpMachine_cost secBits L)
+      exact ((Trace.full_machineC xorProg 0 1 (clock (inLen secBits L))).cost _).trans
+        (otpMachine_cost secBits L)
     rw [hc]
     exact CostRate.constant _ (N1_pos secBits L)
 
@@ -419,7 +421,8 @@ theorem linearLength_spec (R : Registry) :
     · exact h.1
     · exact h.2
   · have hc : (linearLengthSubmission R).algCost a = fun κ => N1 κ κ := funext fun κ => by
-      exact (Machine.costWith_of_ops_eq_zero _ rfl _).trans (otpMachine_cost κ κ)
+      exact ((Trace.full_machineC xorProg 0 1 (clock (inLen κ κ))).cost _).trans
+        (otpMachine_cost κ κ)
     rw [hc]
     show TightCost (fun κ => N1 κ κ) (.polynomial 2 (by decide))
     apply TightCost.of_polynomial (a := 2) (by decide) (C := 1)
@@ -442,6 +445,66 @@ theorem linearLength_spec (R : Registry) :
       have hc : descLenOTP ≤ descLenOTP * n^2 := Nat.le_mul_of_pos_right _ (by positivity)
       unfold N1 clock
       nlinarith)
+
+/-! ### Complete submissions
+
+For fixed lengths both algorithms have bounded cost. The growing problem
+sets the lengths to the index before the implementation is chosen.
+-/
+
+sigaba problem FixedShannon (secBits L : ℕ) : ShannonCipher where
+  p := fun _ => params secBits L
+  implementation := ?
+  cost E D := ?
+
+sigaba submission ShannonPad (secBits L : ℕ) : FixedShannon secBits L where
+  implementation := fun _ => impl ShannonCipher.sig secBits L
+  cost
+    E := bounded
+    D := bounded
+  Correct assumes nothing
+  PerfectlySecure assumes nothing
+  proof
+    Correct := (shannonCipher_spec (FixedShannon.registry secBits L) secBits L).1 .Correct
+    PerfectlySecure := (shannonCipher_spec (FixedShannon.registry secBits L) secBits L).1 .PerfectlySecure
+    cost E := (shannonCipher_spec (FixedShannon.registry secBits L) secBits L).2 .E
+    cost D := (shannonCipher_spec (FixedShannon.registry secBits L) secBits L).2 .D
+
+sigaba problem FixedCipher (secBits L : ℕ) : Cipher where
+  p := fun _ => params secBits L
+  implementation := ?
+  cost E D := ?
+
+sigaba submission SemanticPad (secBits L : ℕ) : FixedCipher secBits L where
+  implementation := fun _ => impl Cipher.sig secBits L
+  cost
+    E := bounded
+    D := bounded
+  Correct assumes nothing
+  SemanticallySecure assumes nothing
+  proof
+    Correct := (cipher_spec (FixedCipher.registry secBits L) secBits L).1 .Correct
+    SemanticallySecure := (cipher_spec (FixedCipher.registry secBits L) secBits L).1 .SemanticallySecure
+    cost E := (cipher_spec (FixedCipher.registry secBits L) secBits L).2 .E
+    cost D := (cipher_spec (FixedCipher.registry secBits L) secBits L).2 .D
+
+sigaba problem LinearCipher : Cipher where
+  p := fun κ => params κ κ
+  implementation := ?
+  cost E D := ?
+
+sigaba submission LinearPad : LinearCipher where
+  implementation := fun κ => impl Cipher.sig κ κ
+  cost
+    E := growth(κ ^ 2)
+    D := growth(κ ^ 2)
+  Correct assumes nothing
+  SemanticallySecure assumes nothing
+  proof
+    Correct := (linearLength_spec LinearCipher.registry).1 .Correct
+    SemanticallySecure := (linearLength_spec LinearCipher.registry).1 .SemanticallySecure
+    cost E := (linearLength_spec LinearCipher.registry).2 .E
+    cost D := (linearLength_spec LinearCipher.registry).2 .D
 
 end OTP
 

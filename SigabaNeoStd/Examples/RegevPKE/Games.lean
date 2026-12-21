@@ -1,5 +1,4 @@
 import SigabaNeoStd.Examples.RegevPKE.Oracle
-import SigabaNeoStd.Examples.RegevPKE.Submission
 
 /-!
 # The two typed scripts and the calls they make

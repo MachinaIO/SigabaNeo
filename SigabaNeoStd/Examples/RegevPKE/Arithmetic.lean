@@ -38,28 +38,28 @@ structure Shape where
 def product (m n l K : ℕ) : Shape := ⟨K,1,K,m,n,l,m*l*K⟩
 def entries (n K : ℕ) : Shape := ⟨K,n,0,0,0,0,0⟩
 
-private def load (x y : TapeId) (a : Shape) : Program :=
+def load (x y : TapeId) (a : Shape) : Program :=
   prim (.copy 25 x) ⨾ prim (.copy 26 y) ⨾
   putW 27 (List.replicate a.k true) ⨾ putW 28 (List.replicate a.count true) ⨾
   putW 29 (List.replicate a.block true) ⨾ putW 30 (List.replicate a.r true) ⨾
   putW 31 (List.replicate a.s true) ⨾ putW 32 (List.replicate a.t true) ⨾
   putW 33 (List.replicate a.out true)
 
-private def initialized (s : Mem) (x y : TapeId) (a : Shape) : Mem :=
+def initialized (s : Mem) (x y : TapeId) (a : Shape) : Mem :=
   let w := Function.update (Function.update s 25 (s x)) 26 (s y)
   let w := Function.update (Function.update w 27 (List.replicate a.k true)) 28 (List.replicate a.count true)
   let w := Function.update (Function.update w 29 (List.replicate a.block true)) 30 (List.replicate a.r true)
   let w := Function.update (Function.update w 31 (List.replicate a.s true)) 32 (List.replicate a.t true)
   Function.update w 33 (List.replicate a.out true)
 
-private def finish (o : TapeId) : Program :=
+def finish (o : TapeId) : Program :=
   prim (.copy o 24) ⨾ XProg.clearsP 24 ((List.finRange 84).filter fun i ↦ 24 ≤ i.val)
 
-private def port {j : ℕ} (h : j ≤ 60) (i : Fin j) : TapeId := ⟨24 + i.val, by omega⟩
-private theorem port_inj {j : ℕ} (h : j ≤ 60) : Function.Injective (port h) :=
+def port {j : ℕ} (h : j ≤ 60) (i : Fin j) : TapeId := ⟨24 + i.val, by omega⟩
+theorem port_inj {j : ℕ} (h : j ≤ 60) : Function.Injective (port h) :=
   fun _ _ e ↦ Fin.ext (Nat.add_left_cancel (congrArg Fin.val e))
 
-private def instruction {j : ℕ} (h : j ≤ 60) (p : Tape.Prog j)
+def instruction {j : ℕ} (h : j ≤ 60) (p : Tape.Prog j)
     (o x y : TapeId) (a : Shape) : Program :=
   load x y a ⨾ Prog.map (port h) p ⨾ finish o
 

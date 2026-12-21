@@ -119,25 +119,28 @@ Follow the skill's first-time setup instructions if needed.
 
 | Concept | Lean | Docs |
 | --- | --- | --- |
-| Primitive: parameter set, algorithms (multi-tape Turing machines with clocks, fair coins), propositions, cost function | `Primitive`, `AlgSig`, `Impl` (`SigabaNeo/Trusted/Primitive.lean`) | [PRIMITIVES.md](docs/PRIMITIVES.md) |
-| Submission (`impl`, per-proposition premises `deps`, tight cost `N`) and its single final statement `Spec` | `Submission`, `Spec`, `Submission.Valid` (`SigabaNeo/Trusted/Submission.lean`) | [PRIMITIVES.md](docs/PRIMITIVES.md) |
+| Primitive with types, algorithms and requirements | `Primitive`, `AlgSig`, `Impl` (`SigabaNeo/Trusted/Primitive.lean`) | [PRIMITIVES.md](docs/PRIMITIVES.md) |
+| Submission with machines, per-requirement premises and tight costs | `Submission.Goal` combines `Spec` and initial `Submission.Valid` ([Submission.lean](SigabaNeo/Trusted/Submission.lean)) | [PRIMITIVES.md](docs/PRIMITIVES.md) |
 | Assumptions: parameter set, problem, security function `H`; the registry and current strengths; premises | `Assumption`, `HardAt`, `Registry`, `Registry.Strength`, `Premise` (`SigabaNeo/Trusted/Assumption.lean`) | [ASSUMPTIONS.md](docs/ASSUMPTIONS.md) |
 | Attacks: a proven family meeting a growth bound infinitely often refutes every strictly higher growth claim (the update rule) | `Assumption.Attack`, `Attack.not_hardAt` | [ASSUMPTIONS.md](docs/ASSUMPTIONS.md) |
 | Attack cost: the attacker's clock plus its description length | `Machine` (`SigabaNeo/Trusted/Machine.lean`) | [ASSUMPTIONS.md](docs/ASSUMPTIONS.md) |
 | The trusted check of every answer | `#sigaba_neo_check` (`SigabaNeo/Trusted/Check.lean`) | [DESIGN.md](docs/DESIGN.md) |
 
-Each design submission declares its own total implementation cost rate and proves it in `Spec`.
+Each `sigaba submission U` declares and proves one tight cost per algorithm. The
+theorem `U` also proves every requirement and initial premise validity. The machines
+and dependencies remain available as `U.data`. See the [DSL reference](docs/DSL.md#9-submissions).
 For a common primitive, `Standings.rankedTogether` checks each submission against its registry's
 current strengths and orders eligible implementations by certified rate, from lowest to highest.
 
 The standard library's one-time pad has a submission for growing key and message lengths.
 At index n it uses n-bit keys and n-bit messages. Its proof gives perfect secrecy and a
-tight degree-two cost for the explicit tape machines (`OTP.linearLength_spec`).
+tight degree-two cost for the explicit tape machines ([`OTP.LinearPad`](SigabaNeoStd/Foundations/OTP.lean)).
 
 The [one-bit public-key encryption example](SigabaNeoStd/Examples/README.md) follows a
-primitive, a problem and a Regev submission through the DSL. It proves exact decryption,
-IND-CPA security under a registered decision-LWE premise in the random oracle model, and
-tight cost rates for all three machines (`RegevPKE.submission_spec`).
+primitive, a decision-LWE assumption, a random oracle, a problem and a proof-bearing
+submission. `SigabaNeo.Examples.RegevPKE.Regev` proves exact decryption, conditional
+IND-CPA security in the random oracle model, tight execution cost degrees 12, 15 and 6
+for KeyGen, Enc and Dec, and validity at the initial registry.
 
 The branching-program predicate-encryption primitive reads one fresh byte at each of n
 layers and uses a fixed positive state count. Setup is charged once and KeyGen,
@@ -204,7 +207,7 @@ Humans review once:
 
 - the author's primitive;
 - the harness's vocabulary (`SigabaNeo/Trusted/`);
-- the `Spec` template;
+- the `Submission.Goal` template, including `Spec` and initial validity;
 - `HardAt`.
 
 The correctness of proofs is left to the kernel. The check rejects `sorry` and every axiom but
@@ -213,9 +216,11 @@ built from trusted sources, including the standard library's proof helpers.
 
 ## Status
 
-The project is in **Phase 1**: algorithms, adversaries and reductions are multi-tape Turing machines
-(cslib-frontier), and cost includes the clock and transition-table length. Implementations of a primitive are
-ranked by their certified asymptotic cost under the same security requirements.
+In **Phase 1**, algorithms, adversaries and reductions are multi-tape Turing machines
+(cslib-frontier). [Submitted algorithms](SigabaNeo/Trusted/ExecutionCost.lean) pay for
+their transition table plus the largest sum of executed instructions and query prices
+on one run. Adversaries and reductions retain clock-based budgets. Implementations of
+a primitive are ranked by certified cost under the same security requirements.
 
 | | |
 | --- | --- |

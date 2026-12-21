@@ -27,15 +27,6 @@ def parameters (κ : ℕ) : LWE.Params where
   secret := .uniform
   error := .cbd (noise κ)
 
-/-- The security reduction assumes this growth. Validity checks the requested rate. -/
-sigaba register DecisionLWE
-  strength growth(2 ^ (32 * κ))
-  at size κ := LWE.Game (parameters κ)
-
-theorem decision_eq :
-    DecisionLWE = LWE.decision (fun _ : Unit ↦ parameters)
-      (fun _ ↦ growth(2 ^ (32 * κ))) := rfl
-
 theorem dim_pos (κ : ℕ) : 1 ≤ dim κ := Nat.one_le_iff_ne_zero.mpr (by unfold dim; positivity)
 theorem width_ge (κ : ℕ) : 2 ≤ width κ := by unfold width; omega
 theorem rows_pos (κ : ℕ) : 1 ≤ rows κ := by unfold rows; omega

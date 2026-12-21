@@ -1,5 +1,4 @@
-import SigabaNeoStd.Examples.RegevPKE.KeyGen
-import SigabaNeoStd.Examples.RegevPKE.Fields
+import SigabaNeoStd.Examples.RegevPKE.MachineBounds
 import SigabaNeoStd.Machines.SingleQuery
 import SigabaNeoStd.Machines.Prog.FramedKit
 
@@ -35,7 +34,7 @@ def keyPlan (κ : ℕ) : SingleQuery 84 2 where
   cap := 2*κ+1
   width := κ
   limit := matrixBits κ
-  depth := 7
+  extra := keySweeps (rows κ) (dim κ) (width κ) (noise κ)
   before := keyPre κ (matrixBits κ)
   after := keyPost κ (rows κ) (dim κ) (width κ) (noise κ)
 
@@ -50,12 +49,12 @@ def encPlan (κ : ℕ) : SingleQuery 84 2 where
   cap := encBound κ
   width := κ
   limit := matrixBits κ
-  depth := 7
+  extra := encSweeps (rows κ) (dim κ) (width κ)
   before := encPre κ (matrixBits κ)
   after := encPost (rows κ) (dim κ) (width κ)
 
 theorem valid_key (κ : ℕ) : (keyPlan κ).Valid := by
-  refine ⟨checked_keyPre, checked_keyPost, ?_⟩
+  refine ⟨checked_keyPre, checked_keyPost.wf, sweep_key, ?_⟩
   intro x s hs
   change s ∈ ((keyPre κ (matrixBits κ)).law (inputStore 4 (x.take (2*κ+1+1)))).support at hs
   rw [law_keyPre, PMF.mem_support_map_iff] at hs
@@ -63,7 +62,7 @@ theorem valid_key (κ : ℕ) : (keyPlan κ).Valid := by
   exact ⟨BitString.length_of_mem_support_uniformList hρ,rfl,rfl,rfl⟩
 
 theorem valid_enc (κ : ℕ) : (encPlan κ).Valid := by
-  refine ⟨checked_encPre, checked_encPost, ?_⟩
+  refine ⟨checked_encPre, checked_encPost.wf, sweep_enc, ?_⟩
   intro x s hs
   change s ∈ ((encPre κ (matrixBits κ)).law (inputStore 4 (x.take (encBound κ+1)))).support at hs
   rw [law_encPre, PMF.support_pure, Set.mem_singleton_iff] at hs
@@ -77,7 +76,7 @@ def decCode (κ : ℕ) := decP κ (dim κ) (width κ)
 def decClock (κ : ℕ) :=
   let n := decBound κ
   let z := (decCode κ).size
-  2*n+2 + z * (2*(n+z)+5)^8 + (2*(n+z)+2)
+  2*n+2 + (z + decSweeps (dim κ) (width κ)) * (2*(n+z)+5) + (2*(n+z)+2)
 
 noncomputable def decoder (κ : ℕ) : Machine :=
   FramedKit.machineC (.prog (decCode κ)) 4 6 (decClock κ)
@@ -148,7 +147,7 @@ theorem run_dec (x : Secret κ) (c : CT κ) :
     omega
   have hc : (decCode κ).Checked 7 := checked_decP
   have clk := FramedKit.totalTimeT_le (FramedKit.xubp_prog
-    (hc.loops.resources _ (decBound κ))) 4 6
+    (sweep_dec (κ := κ) (n := dim κ) (K := width κ) (decBound κ))) 4 6
   change ((decoder κ).liftOps 2).runWith H _ _ = _
   rw [Machine.runWith_liftOps, decoder, FramedKit.run_machineC (T := decClock κ) (.prog (decCode κ)) hc.wf _ _ clk _ len,
     XProg.law_prog, decCode, law_decP (le_trans (by decide) (width_ge κ)), PMF.pure_map]

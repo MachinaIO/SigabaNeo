@@ -9,7 +9,11 @@ exactly when the program outputs false. The predicate slot `Pred` is left to the
 each implementation's predicates are the words its deterministic `eval` machine authorizes
 (`PE.preds`), and its four other machines are the submitted algorithms (`PE.toImpl`).
 
-Each submission claims the cost of each algorithm (machine clock plus transition table, tight).
+Each submission proves the tight worst-case executed cost of each algorithm, including its
+transition table. Here each submitted machine reads a whole word. A sufficiently long raw
+input spends the full clock in the loader, so these particular worst-case costs equal the
+clock plus table size. This statement includes malformed inputs. It does not imply that a
+well-formed input takes that long. The separate repeated-call workload below uses clocks.
 ExpLUT claims Setup n²⁵ and Enc, KeyGen, Dec n²⁶, all proved (`LayerFamily.cost_tight`).
 RingBTVW claims Setup n³⁴, Enc n⁴⁰, KeyGen n⁴¹ and Dec n⁴⁸, all proved (`cost_tight`).
 The two submissions fill `Pred` differently, so Lean does
@@ -75,8 +79,8 @@ largest claimed cost (n²⁶) is below RingBTVW's (n⁴⁸).
   [Submitted KeyGen field clock](PE/ExpLUT/Family/LayerKeyTemplateSpace.lean) ·
   [Evaluator entry clock and counter](PE/ExpLUT/Family/LayerKeyPrefixClock.lean).
   The proposal samples Θ(n⁸) fair bits. Building its unary counter takes at least n¹⁶
-  steps. Reading the framed input takes Θ(n²²) clock steps. The bounded loader and predicate
-  validator add Θ(n¹¹) control states to the KeyGen body. In the correction phase,
+  steps. Reading the framed input takes Θ(n²²) clock steps. The length and predicate
+  validators add Θ(n¹¹) control states to the KeyGen body. In the correction phase,
   at least n⁶ indexed reads each use a unary offset of at least n¹⁰. Scanning each such
   offset costs at least n²⁰ clock steps. This gives a lower bound of n²⁶ per KeyGen call
   and n²⁷ for the n calls charged by the harness.
@@ -198,7 +202,9 @@ largest claimed cost (n²⁶) is below RingBTVW's (n⁴⁸).
   register interpreter and row projection, takes at most n^(41+ε) steps eventually for every
   ε > 0 and leaves tapes of length O(n¹⁷).
   [KeyGen matrix clock and output space](PE/RingBTVW/LayerPublicMatrixCost.lean) ·
-  KeyGen, including harness input and output, has upper clock degree 41 and O(n¹⁷) states.
+  KeyGen checks the input length on a single extra tape. It rejects oversized inputs with
+  empty output even if the clock expires. Including input and output, the machine has
+  upper clock degree 41 and O(n¹⁷) states.
   Conversely, the register interpreter calls the public NAND, which takes at least n²⁶ steps
   on its installed templates, inside register loops of total degree 15, so the guarded KeyGen
   clock is at least n⁴¹. KeyGen therefore costs Θ(n⁴¹) (`key_cost_tight`).

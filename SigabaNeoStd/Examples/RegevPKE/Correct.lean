@@ -121,7 +121,7 @@ theorem finish_safe (w : Bits) (s : GameState Bool) (hs : Safe κ I s)
       simp only [finState,hc,PMF.pure_map,PMF.mem_support_pure_iff] at hr
       subst r
       simp [Result.event,hf]
-  · simp only [finish,hc,PMF.mem_support_pure_iff] at hr
+  · simp only [DSL.finish,hc,PMF.mem_support_pure_iff] at hr
     subst r
     simp [Result.event,hf]
 

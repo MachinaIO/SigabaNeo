@@ -1,0 +1,140 @@
+import SigabaNeoDSL.Tests.Examples
+import SigabaNeo.Platform.Inspect
+import SigabaNeoStd.Examples.RegevPKE.Submission
+import SigabaNeoStd.Machines.ExecutionPath
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop
+
+/-! Regression checks for charged execution and the complete DSL target. -/
+
+namespace SigabaNeo.Tests.Submission
+open SigabaNeo.DSL SigabaNeo.DSL.Tests Cslib Turing MultiTapeMachine MultiTapePTM RepeatUntilBlank
+
+/-- Only one instruction can run, even with a clock of leading degree 54. -/
+def early (n : ℕ) : Machine where
+  tapes := 0
+  states := 1
+  time := n^54 + 1
+  machine := {
+    initial := 0
+    tr := fun _ _ _ _ _ => .step (idle none) (fun _ => none) (fun _ => 0) }
+
+theorem early_bound (n : ℕ) (c : Fin 0 × List Bool → ℕ) : (early n).pathCost c ≤ 1 := by
+  apply Machine.pathCost_le
+  intro x
+  simp only [early,runOracle,MultiTapePTM.run,MultiTapePTM.runFrom_succ]
+  refine (Machine.coin_cost c).bind (m := 0) fun _ => ?_
+  cases n^54 with
+  | zero => rw [MultiTapePTM.runFrom_zero]; exact .pure _ _
+  | succ => rw [MultiTapePTM.runFrom_succ]; exact .pure _ _
+
+def earlyImpl (n : ℕ) : Impl Example.sig where
+  machine _ := early n
+  deterministic _ _ _ _ _ _ := rfl
+
+sigaba problem Fast : Example where
+  Msg := Bool
+  implementation := ?
+  cost Echo := ?
+
+sigaba submission Immediate : Fast where
+  implementation := earlyImpl
+  cost
+    Echo := bounded
+  Simple assumes nothing
+  Other assumes nothing
+  proof
+    Simple := fun _ _ _ _ => trivial
+    Other := fun _ _ _ _ => trivial
+    cost Echo := by
+      refine ⟨(early 0).descLen + 1, Filter.Eventually.of_forall fun n => ?_⟩
+      exact ⟨Machine.executionCost_pos _ _,Nat.add_le_add_left (early_bound n _) _⟩
+
+example : Submission.Goal Fast Fast.assumptions Immediate.data := Immediate
+example : Immediate.data.Valid (Registry.initial Fast.assumptions) := Immediate.2
+example (rate : Growth) : ¬ TightCost (Immediate.data.algCost .Echo) rate := by
+  intro h
+  obtain ⟨K,hK⟩ := (show CostRate.Matches (Immediate.data.algCost .Echo) ⊥ from
+    Immediate.1.2 .Echo)
+  exact h.not_bounded K (hK.mono fun _ hn => hn.2)
+
+/-- A zero clock pays for the table alone. -/
+example (A : Machine 1) (c : Fin 1 × List Bool → ℕ) :
+    ({ A with time := 0 } : Machine 1).executionCost c = A.descLen := by
+  have h : ({ A with time := 0 } : Machine 1).pathCost c ≤ 0 := by
+    apply Machine.pathCost_le
+    intro x
+    simp only [runOracle,MultiTapePTM.run,MultiTapePTM.runFrom_zero]
+    exact .pure _ _
+  rw [Machine.executionCost, Nat.eq_zero_of_le_zero h, Nat.add_zero]
+  rfl
+
+/-- The first coin selects either one query followed by a halt, or a loop
+with no queries. The latter reaches the four-step timeout. -/
+abbrev splitRun : Machine 1 where
+  tapes := 0
+  states := 3
+  time := 4
+  machine := {
+    initial := 0
+    tr := fun q _ _ _ b =>
+      if q = 0 ∧ b then .query 0 1
+      else .step (idle (if q = 1 then none else some 2)) (fun _ => none) (fun _ => 0) }
+
+private def price : Fin 1 × List Bool → ℕ := fun _ => 5
+
+private theorem loop_bound {x : List Bool} (cfg : Config 0 Bool (Fin 3) (Fin 1) x)
+    (hs : cfg.tapes.state = some 2) (n : ℕ) :
+    Machine.PathCostLe price (splitRun.machine.runFrom
+      (ProbOracleComp.sample (ProbComp.uniform Bool)) (fun i w => ProbOracleComp.query (i,w))
+      n cfg) n := by
+  induction n generalizing cfg with
+  | zero => rw [MultiTapePTM.runFrom_zero]; exact .pure _ _
+  | succ n ih =>
+    rw [MultiTapePTM.runFrom_succ,hs]
+    refine ((Machine.coin_cost price).bind (m := n) fun b => ?_).mono (by omega)
+    simp only [splitRun,show (2 : Fin 3) ≠ 0 by decide,show (2 : Fin 3) ≠ 1 by decide,
+      false_and,ite_false]
+    exact ih _ rfl
+
+/-- The path maximum is 7. Adding the separate maxima 4 and 5 would give 9. -/
+example : splitRun.pathCost price = 7 := by
+  apply Nat.le_antisymm
+  · apply Machine.pathCost_le
+    intro x
+    rw [runOracle,MultiTapePTM.run, show splitRun.time = 3+1 from rfl, MultiTapePTM.runFrom_succ]
+    refine (Machine.coin_cost price).bind (m := 6) fun b => ?_
+    cases b
+    · exact (loop_bound _ rfl 3).mono (by decide)
+    · have hq : Machine.PathCostLe price (ProbOracleComp.query (0,[])) 5 :=
+        OracleComp.IsCostBounded.query (Sum.inr (0,[]))
+      refine hq.bind (m := 1) fun r => ?_
+      rw [MultiTapePTM.runFrom_succ]
+      refine (Machine.coin_cost price).bind (m := 0) fun b => ?_
+      simp only [splitRun, show (1 : Fin 3) ≠ 0 by decide, false_and, ite_false,
+        ite_true, MultiTapePTM.runFrom_succ]
+      exact .pure _ _
+  · have h := splitRun.pathCost_spec price []
+    rw [runOracle,MultiTapePTM.run, show splitRun.time = 3+1 from rfl, MultiTapePTM.runFrom_succ] at h
+    obtain ⟨_,h⟩ := Tape.Trace.afterCoin h true
+    obtain ⟨h₁,h₂⟩ := Tape.Trace.afterReply h []
+    rw [MultiTapePTM.runFrom_succ] at h₂
+    obtain ⟨h₃,_⟩ := Tape.Trace.afterCoin h₂ false
+    simp only [price] at h₁ h₃
+    omega
+
+end SigabaNeo.Tests.Submission
+
+-- The platform must see the same submission, with one premise, through the new target.
+open Lean Elab Command in
+set_option maxHeartbeats 0 in
+run_cmd do
+  liftTermElabM do
+    let decl ← getConstInfo ``SigabaNeo.Examples.RegevPKE.Regev.target
+    let some j ← SigabaNeo.Platform.Inspect.inspectProp decl.name decl.value?.get!
+      | throwError "unrecognized submission target"
+    unless (j.getObjValAs? String "claim_kind").toOption == some "submission" &&
+        (j.getObjValAs? String "submission").toOption == some "SigabaNeo.Examples.RegevPKE.Regev.data" do
+      throwError "unexpected submission metadata"
+    let .ok ps := j.getObjValAs? (Array Json) "premises"
+      | throwError "missing premise metadata"
+    unless ps.size == 1 do throwError "expected exactly the IND-CPA premise"

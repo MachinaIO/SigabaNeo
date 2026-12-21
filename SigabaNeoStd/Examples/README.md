@@ -1,35 +1,46 @@
-# A complete DSL example with one-bit public-key encryption
+# One-bit public-key encryption in five DSL declarations
 
-Start with [the primitive](PKE.lean), [the problem](PKEBit.lean) and
-[the submission](RegevPKE/Submission.lean). These three short files separate
-the interface, the security target and the implementation. [Solution.lean](RegevPKE/Solution.lean)
-puts the pieces together.
+The [primitive](PKE.lean) describes the interface and games. The [problem](PKEBit.lean)
+fixes the security target and names the allowed assumption and oracle. The
+[submission](RegevPKE/Submission.lean) fills the holes and proves its own target.
+The other two declarations, [decision LWE](../Lattices/LWE.lean) and the
+[random oracle](../Foundations/RandomOracle.lean), are reusable library definitions.
 
-From the project root, build the example with
-`lake build SigabaNeoStd.Examples.RegevPKE.Solution`. Paste the following into a
-file named `Example.lean` and run `lake env lean Example.lean` to inspect the five DSL declarations
-and check the result types.
+Build with `lake build SigabaNeoStd.Examples.RegevPKE.Submission`. To inspect the
+declarations, put this block in `Example.lean` and run `lake env lean Example.lean`.
 
 ```lean
-import SigabaNeoStd.Examples.RegevPKE.Solution
+import SigabaNeoStd.Examples.RegevPKE.Submission
 
 open SigabaNeo SigabaNeo.Examples SigabaNeo.Examples.RegevPKE
 
 #sigaba_show PublicKeyEncryption
-#sigaba_show BitPKE
-#sigaba_show DecisionLWE
+#sigaba_show Lattices.LWE.Game
 #sigaba_show Foundations.RandomOracle
+#sigaba_show BitPKE
 #sigaba_show Regev
 
-example : Regev.Valid (Registry.initial BitPKE.assumptions) := submission_valid
-example : DSL.Spec Regev := solution
+example : Submission.Goal problem BitPKE.assumptions Regev.data := Regev
+example : DSL.Spec Regev.data := Regev.1
+example : Regev.data.Valid (Registry.initial BitPKE.assumptions) := Regev.2
 example : oracle.Holds ROM.shared := ROM.shared_holds
 
 #check premise_iff
 #check correctness
 #check CPA.realizes
-#print axioms SigabaNeo.Examples.RegevPKE.solution
+#print axioms SigabaNeo.Examples.RegevPKE.Regev
 ```
+
+The CLI can check the closed theorem in the same sandbox as other submissions.
+Run this command from a built checkout with the verifier prerequisites installed.
+
+```sh
+python3 python/sigaba_research.py statement submission \
+  --import SigabaNeoStd.Examples.RegevPKE.Submission \
+  --theorem SigabaNeo.Examples.RegevPKE.Regev --check
+```
+
+Omit `--check` to print the Lean target and a type check of the proof.
 
 ## What each declaration specifies
 
@@ -37,21 +48,22 @@ example : oracle.Holds ROM.shared := ROM.shared_holds
 | --- | --- |
 | [`PublicKeyEncryption`](PKE.lean) | Types for keys, messages and ciphertexts, the three algorithms, a decryption error game and a single adaptive left-or-right challenge. The primitive is independent of all oracles and assumptions. |
 | [`BitPKE`](PKEBit.lean) | Messages are Booleans. The error bound is zero at every index. The IND-CPA target is `growth(2 ^ κ)`. The problem lists the allowed assumptions and oracles. |
-| [`DecisionLWE`](RegevPKE/Parameters.lean) | A growing family of decision problems. The equality `decision_eq` identifies the registration with the existing [`LWE.decision`](../Lattices/LWE.lean). |
+| [`LWE.Game`](../Lattices/LWE.lean) | The game at a concrete parameter. `BitPKE` applies it to [`parameters κ`](RegevPKE/Parameters.lean). `decision_eq` identifies the resulting family with `LWE.decision`. |
 | [`RandomOracle`](../Foundations/RandomOracle.lean) | Public `Hash` and private `Program` share a table. [`holds_lazySampling`](../Foundations/RandomOracle/Implementation.lean) exhibits a family satisfying both properties for every output length. |
-| [`Regev`](RegevPKE/Submission.lean) | Concrete wire types, machines, costs and the oracle instance. Only IND-CPA uses the LWE premise. |
+| [`Regev`](RegevPKE/Submission.lean) | Concrete wire types, machines, costs, a choice of oracle, and proofs. Only IND-CPA uses the LWE premise. |
 
 Read a `?` in the problem as a slot for the submission to fill. For example,
 `PK SK CT := ?` leaves the three wire types open, and the submission chooses
-`Bits` for all three. The line `oracles := ? ⊆ [RandomOracle matrixBits]` allows
-a subset of the list. Regev selects that oracle, so its machines can query
-`Hash`. The primitive's `KeyGen`, `Enc` and `Dec` signatures stay unchanged.
+`Bits` for all three. The problem names the oracle `RO` and the decision assumption
+`DLWE`. The submission chooses `oracles := [RO]`, so its machines can query `Hash`.
+The primitive's `KeyGen`, `Enc` and `Dec` signatures stay unchanged.
 
-**What is assumed?** The example assigns the registered LWE family the rate
-`growth(2 ^ (32 * κ))`. This is a hypothesis chosen for the reduction.
-`submission_valid` proves that the initial registry covers the requested rate.
-`premise_iff` exposes the separate mathematical hardness statement. The example
-neither proves that hypothesis nor estimates the security of concrete parameters.
+**What is assumed?** The problem assigns the LWE family the initial rate
+`growth(2 ^ (32 * κ))`. The submission requests that rate with `INDCPA assumes DLWE`.
+`Regev.2` checks that the initial registry covers this request. `premise_iff` exposes
+the mathematical hypothesis used by the proof. The example supplies no proof of LWE
+hardness or numerical security estimate. If the registry changes, the original request
+remains in `Regev.data.deps` for a fresh eligibility check.
 
 ## Where the random matrix comes from
 
@@ -101,9 +113,23 @@ the oracle properties. The witness `ROM.shared` is one such implementation.
    admissible adversary pays at least `2^((1 − ε) · κ) · Adv²`, with oracle
    queries charged.
 
-Finally, [Cost](RegevPKE/Cost.lean) proves matching upper and lower bounds on the
-declared machine costs, including clocks, description lengths and queries.
-The degrees are 54 for KeyGen and Enc and 27 for Dec. In the DSL a tight degree d
-places the cost between `κ^(d − ε)` and `κ^(d + ε)` eventually for every ε > 0.
-This convention absorbs logarithmic factors. These degrees describe the compiled
-tape machines and their clocks.
+## Why the three costs differ
+
+[Cost](RegevPKE/Cost.lean) certifies matching upper and lower growth rates for the
+compiled machines. The [upper bounds](RegevPKE/MachineBounds.lean) count sweeps
+and tape lengths. The [lower bounds](RegevPKE/ExecutionBounds.lean) exhibit actual
+execution paths on framed inputs. Both oracle calls use a reply of exactly
+`matrixBits κ` bits. The witnesses do not rely on a timeout while loading a long
+malformed input.
+
+| Algorithm | Tight degree | Work on the exhibited path |
+| --- | --- | --- |
+| KeyGen | 12 | Writing the unary cap for the matrix reply adds one bit per sweep. The reply length has degree 6. |
+| Enc | 15 | The multiplication reads columns by skipping intervening entries. A tape holding the matrix stays occupied throughout these sweeps. |
+| Dec | 6 | Reading the secret-key field appends one bit at a time. The field length has degree 3. |
+
+The charged cost is the transition table length plus the maximum, on one run, of
+executed steps and query charges together. Runs stop at halt or timeout. For degree `d`
+the cost lies between `κ^(d − ε)` and `κ^(d + ε)` eventually for every `ε > 0`.
+This convention absorbs logarithmic factors. These are costs of the particular tape
+programs in this example. They imply no optimality result for public-key encryption.

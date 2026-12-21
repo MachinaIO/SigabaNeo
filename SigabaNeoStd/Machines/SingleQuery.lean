@@ -1,4 +1,4 @@
-import SigabaNeoStd.Machines.Prog.FixedBlocks
+import SigabaNeoStd.Machines.Prog.SweepBound
 import SigabaNeoStd.Machines.OracleQuery
 
 /-!
@@ -24,7 +24,8 @@ structure SingleQuery (k ops : ℕ) where
   cap : ℕ
   width : ℕ
   limit : ℕ
-  depth : ℕ
+  /-- Additional sweeps certified for the post-query arithmetic. -/
+  extra : ℕ
   before : Prog k
   after : Prog k
 
@@ -45,8 +46,9 @@ def script (x : List Bool) : Script ops (Store k) :=
     fun s ↦ ProbOracleComp.sample (p.after.denote s)
 
 structure Valid : Prop where
-  first : p.before.Checked p.depth
-  second : p.after.Checked p.depth
+  first : p.before.Checked 0
+  second : p.after.WF
+  sweeps : p.after.SweepBound p.extra
   request : ∀ x, ∀ s ∈ (p.before.law (p.start x)).support,
     (s p.key).length = p.width ∧ s (p.ports 0) = [] ∧
     s (p.ports 1) = MultiTapeTM.frame (s p.key) ++ List.replicate p.limit true ∧
@@ -62,10 +64,10 @@ def raw :=
   ((liftClosed p.front).seq (queryPhase p.op true p.ports)).seq (liftClosed p.back)
 
 def space := p.cap+1+p.before.size
-def frontTime := (2*(p.cap+1)+2) + p.before.size * (2*p.space+5)^(p.depth+1)
+def frontTime := (2*(p.cap+1)+2) + p.before.size * (2*p.space+5)
 def queryTime := 4*p.width + 3*p.limit + 12
 def backTime :=
-  p.after.size * (2*(p.space+p.limit+p.after.size)+5)^(p.depth+1)
+  (p.after.size+p.extra) * (2*(p.space+p.limit+p.after.size)+5)
     + (2*(p.space+p.limit+p.after.size)+2)
 def clock := p.frontTime+p.queryTime+p.backTime
 
@@ -79,14 +81,14 @@ private theorem front_runs (h : p.Valid) (x : List Bool) :
     (runsWords_of_runFrom (loadBTM_runFrom p.input p.cap x _ rfl [])).mono
       (by have := min_le_right x.length (p.cap+1); omega)
   have hr := RunsWords.seqStore load (B := p.before.denote)
-    (t₂ := p.before.size * (2*p.space+5)^(p.depth+1)) (fun s hs ↦ by
+    (t₂ := p.before.size * (2*p.space+5)) (fun s hs ↦ by
       simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hs
       subst s
       have fit : Fits (p.start x) (fun _ ↦ p.cap+1) := by
         intro i
         simp [start,inputStore,Function.update_apply]; split <;> simp
       exact (Prog.compile_runsWordsT _ h.first.wf x _ _ [] fit).mono
-        (h.first.loops.resources _ (p.cap+1) _ (fun _ ↦ le_rfl)).1)
+        (Prog.SweepBound.straight h.first (p.cap+1) _ (fun _ ↦ le_rfl)).1)
   rw [pure_bind] at hr
   exact RunsWords.ofClosed hr
 
@@ -94,9 +96,9 @@ private theorem back_runs (h : p.Valid) (x : List Bool) (s : Store k)
     (hs : Fits s (fun _ ↦ p.space+p.limit)) :
     (liftClosed (O := Fin ops) p.back).RunsWords x s [] p.backTime
       (ProbOracleComp.sample (p.after.denote s)) id (fun t ↦ t p.output) := by
-  have bound := h.second.loops.resources p.after (p.space+p.limit) (fun _ ↦ p.space+p.limit)
+  have bound := h.sweeps (p.space+p.limit) (fun _ ↦ p.space+p.limit)
     (fun _ ↦ le_rfl)
-  have hr := (Prog.compile_runsWordsT _ h.second.wf x _ _ [] hs).mono bound.1
+  have hr := (Prog.compile_runsWordsT _ h.second x _ _ [] hs).mono bound.1
   have he := hr.seq_bind (t₂ := 2*(p.space+p.limit+p.after.size)+2)
     (prog₂ := fun a ↦ pure a) (ws₂ := fun _ ↦ id) (emit₂ := fun _ b ↦ b p.output)
     (fun a b hab ↦ by simpa using hab)

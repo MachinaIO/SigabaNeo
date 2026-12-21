@@ -1,30 +1,48 @@
-import SigabaNeoStd.Examples.RegevPKE.Machines
+import SigabaNeoStd.Examples.RegevPKE.Correct
+import SigabaNeoStd.Examples.RegevPKE.Cost
+import SigabaNeoStd.Examples.RegevPKE.Overhead
+import SigabaNeoStd.Foundations.RandomOracle.Implementation
 
-/-! # A Regev submission using the registered LWE game and the standard random oracle -/
+/-! # The complete Regev submission for the one-bit problem
+
+The proof covers every implementation satisfying the two oracle properties. Only IND-CPA
+uses the decision premise. `Regev.data` is the submitted machine family and `Regev` proves
+its full specification and initial validity.
+-/
 
 namespace SigabaNeo.Examples.RegevPKE
 open SigabaNeo.DSL SigabaNeo.Foundations
 
+/-- One concrete shared implementation of the two random oracle operations. -/
+noncomputable def ROM.shared (κ : ℕ) : ROM.Impl :=
+  (Foundations.RandomOracle.lazySampling matrixBits κ).append (fun _ q => Fin.elim0 q.1)
+
+theorem ROM.shared_holds : oracle.Holds ROM.shared :=
+  ⟨Foundations.RandomOracle.lazySampling matrixBits, fun _ _ q => Fin.elim0 q.1,
+    Foundations.RandomOracle.holds_lazySampling matrixBits, trivial, rfl⟩
+
 /-- Only IND-CPA depends on the decision assumption. The cost entries describe
-the clocks of these particular tape machines, including the transition tables. -/
+executed steps and oracle charges on a worst-case path, plus the table size. -/
 sigaba submission Regev : BitPKE where
   PK SK CT := Bits
   implementation := impl
   cost
-    KeyGen := growth(κ ^ 54)
-    Enc    := growth(κ ^ 54)
-    Dec    := growth(κ ^ 27)
-  oracles := [RandomOracle matrixBits]
+    KeyGen := growth(κ ^ 12)
+    Enc    := growth(κ ^ 15)
+    Dec    := growth(κ ^ 6)
+  oracles := [RO]
   Correct assumes nothing
-  INDCPA assumes DecisionLWE at size κ with growth(2 ^ (32 * κ))
-
-theorem submission_valid : Regev.Valid (Registry.initial BitPKE.assumptions) := by
-  intro i d hd
-  cases i
-  · exact (List.not_mem_nil hd).elim
-  · obtain rfl : d = premise := List.mem_singleton.mp hd
-    exact premise_valid
-
-def goal : Prop := DSL.Spec Regev
+  INDCPA assumes DLWE
+  proof
+    Correct := by
+      intro _ I hI
+      exact (correct_iff I).mpr (correctness hI)
+    INDCPA := by
+      intro premises I hI
+      have hp : premise.Holds := premises premise (List.mem_singleton_self _)
+      exact (indcpa_iff I).mpr (CPA.secure Overhead.efficient hp hI)
+    cost KeyGen := tight_key
+    cost Enc := tight_enc
+    cost Dec := tight_dec
 
 end SigabaNeo.Examples.RegevPKE
