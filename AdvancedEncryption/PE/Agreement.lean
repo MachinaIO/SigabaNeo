@@ -8,9 +8,14 @@ give the requirements of the definition `PredicateEncryption` (`PE`):
 
 * `toImpl`, `preds`: the submission of an implementation: its four machines, and the class of the
   predicate words its `eval` authorizes;
+* `primitiveFor`: the primitive at the universes and parameters of the experiments, with the
+  implementation's predicates;
 * `correctness_of_correct`, `expressiveness_of_expressive`;
 * `attributeHiding_of_indexed` (in `PE.AgreementHiding`): attribute hiding of the experiment, with
   a separate distinguisher, gives the definition's indistinguishability.
+
+The definition gives every algorithm `givenWord n = (1^n, 1^n, ε)`, so the bridges assume that the
+experiments' parameter word is that word (`paramsWord (U n) (p n) = givenWord n`).
 -/
 
 namespace AdvancedEncryption.PE
@@ -95,6 +100,17 @@ theorem preds_eval {U : Universe} (p : Params) (impl : Impl sig) (C : Bits) (x :
   classical
   simp [preds]
 
+/-- The word the definition gives every algorithm at `n`: `(1^n, 1^n, ε)`. -/
+def givenWord (n : ℕ) : Bits := encodeTuple [bits (unary n), bits (unary n), bits ([] : Bits)]
+
+/-- The definition at the universes `U` (attributes and messages), with the required predicates
+`R`, the predicates of the implementations `I` at the parameters `p`, correctness at `tc` and
+attribute hiding at `th`, without oracles. -/
+noncomputable abbrev primitiveFor (U : ℕ → Universe) (R : (n : ℕ) → FunctionClass (U n).Attr Bool)
+    (p : ℕ → Params) (I : ℕ → Impl sig) (tc th : Growth) : Primitive :=
+  PredicateEncryption (fun n => (U n).Attr) (fun n => (U n).Msg) R (fun n => preds (p n) (I n))
+    tc th []
+
 end AdvancedEncryption.PE
 
 namespace AdvancedEncryption.PE
@@ -159,21 +175,22 @@ theorem map_ne_true {β : Type} [DecidableEq β] (ν : PMF β) (e : β) :
     rw [← hs, ENNReal.add_sub_cancel_left (PMF.apply_ne_top _ _)]
   rw [h1, ENNReal.toReal_sub_of_le (PMF.coe_le_one _ _) ENNReal.one_ne_top, ENNReal.toReal_one]
 
-/-- The correctness game after the inputs and the `require`. -/
-noncomputable def corrTail (U : Universe) (p : Params) (impl : Impl sig) (x : U.Attr)
+/-- The correctness game after the inputs and the `require`, the algorithms given the word `w`. -/
+noncomputable def corrTail (w : Bits) (U : Universe) (impl : Impl sig) (x : U.Attr)
     (C : List Bool) (μ : U.Msg) : Prog Bool :=
-  Drawable.prog (AlgCall.ofImpl (β := List Bool × List Bool) (toImpl impl) .setup (paramsWord U p) [])
-    fun keys => Drawable.prog (AlgCall.ofImpl (β := List Bool) (toImpl impl) .keyGen (paramsWord U p)
+  Drawable.prog (AlgCall.ofImpl (β := List Bool × List Bool) (toImpl impl) .setup w [])
+    fun keys => Drawable.prog (AlgCall.ofImpl (β := List Bool) (toImpl impl) .keyGen w
       [bits keys.2, bits C])
-    fun sk => Drawable.prog (AlgCall.ofImpl (β := List Bool) (toImpl impl) .enc (paramsWord U p)
+    fun sk => Drawable.prog (AlgCall.ofImpl (β := List Bool) (toImpl impl) .enc w
       [bits keys.1, bits x, bits μ])
-    fun ct => Drawable.prog (AlgCall.ofImpl (β := U.Msg) (toImpl impl) .dec (paramsWord U p)
+    fun ct => Drawable.prog (AlgCall.ofImpl (β := U.Msg) (toImpl impl) .dec w
       [bits sk, bits C, bits ct])
     fun μ' => Prog.ret (μ' ≠ μ)
 
 theorem corrTail_event (U : Universe) (p : Params) (impl : Impl sig) (x : U.Attr)
     (C : List Bool) (μ : U.Msg) (c : Ctx) (hc : c.faulted = false) :
-    prob (Prog.drain (corrTail U p impl x C μ) [] c) (fun e => Result.event ⟨[], e.1, e.2⟩) =
+    prob (Prog.drain (corrTail (paramsWord U p) U impl x C μ) [] c)
+      (fun e => Result.event ⟨[], e.1, e.2⟩) =
       1 - (decryptLaw U p impl x C μ (U.encMsg μ)).toReal := by
   have hl := run_len (U := U) (p := p) impl
   rw [prob_eq_map, ← map_ne_true]
@@ -211,15 +228,32 @@ theorem corrTail_event (U : Universe) (p : Params) (impl : Impl sig) (x : U.Attr
     · subst h; simp
     · simp [h, U.encMsg.injective.ne h]
 
-/-- **Correctness** of a submission from correctness of the experiment. -/
-theorem correctness_of_correct (U : ℕ → Universe) (p : ℕ → Params) (t : Growth)
-    (I : ℕ → Impl sig) (h : ∀ n, Correct (U n) (p n) (I n)) (J : ℕ → OracleImpl Oracle.none.ops) :
-    (PredicateEncryption U p t (fun n => preds (p n) (I n)) []).prop .correctness Oracle.none
+/-- `2^{-m}` is below `1 / t` for `t = 2^κ`, at every `n ≤ m`, with any slack. -/
+theorem le_inv_linearExponent {n m : ℕ} (h : n ≤ m) {ε : ℝ} (hε : 0 < ε) :
+    (2 : ℝ) ^ (-(m : ℤ)) ≤ 1 / Growth.linearExponent.bound (-ε) n := by
+  simp only [Growth.bound, Growth.scale, Growth.linearExponent, Rat.cast_one, Rat.cast_zero,
+    Real.rpow_one, Real.rpow_zero, mul_one, zpow_neg, zpow_natCast, one_div]
+  refine inv_anti₀ (by positivity) ?_
+  rw [← Real.rpow_natCast]
+  refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
+  have : (n : ℝ) ≤ m := by exact_mod_cast h
+  nlinarith [(n.cast_nonneg : (0 : ℝ) ≤ n)]
+
+/-- **Correctness** of a submission, at `t = 2^κ`, from correctness of the experiment with at
+least `κ` bits. -/
+theorem correctness_of_correct (U : ℕ → Universe) (R : (n : ℕ) → FunctionClass (U n).Attr Bool)
+    (p : ℕ → Params) (th : Growth) (I : ℕ → Impl sig)
+    (hw : ∀ n, paramsWord (U n) (p n) = givenWord n) (hbits : ∀ n, n ≤ (p n).corrBits)
+    (h : ∀ n, Correct (U n) (p n) (I n)) (J : ℕ → OracleImpl Oracle.none.ops) :
+    (primitiveFor U R p I Growth.linearExponent th).prop .correctness Oracle.none
       (fun n => toImpl (I n)) J := by
-  intro n
+  show PrLeInv _ _ _ _ _
+  refine PrLeInv.of_prLe (δ := fun n => (2 : ℝ) ^ (-((p n).corrBits : ℤ))) (fun n => ?_)
+    fun ε hε => Filter.Eventually.of_forall fun n => le_inv_linearExponent (hbits n) hε
   show PrLe _ (Prog.recv fun v : (U n).Attr × List Bool × (U n).Msg =>
       Prog.require ((preds (p n) (I n)).eval v.2.1 v.1 = true)
-        (corrTail (U n) (p n) (I n) v.1 v.2.1 v.2.2)) _ _ _
+        (corrTail (givenWord n) (U n) (I n) v.1 v.2.1 v.2.2)) (givenWord n) _ _
+  rw [← hw n]
   refine PrLe.of_forall_inputs (fun _ => Prog.closed_require _ (Prog.closed_drawable_call _ fun _ =>
     Prog.closed_drawable_call _ fun _ => Prog.closed_drawable_call _ fun _ =>
     Prog.closed_drawable_call _ fun _ => Prog.closed_ret _)) rfl (by positivity) ?_
@@ -236,16 +270,18 @@ theorem correctness_of_correct (U : ℕ → Universe) (p : ℕ → Params) (t : 
   rw [zpow_neg, zpow_natCast]
   linarith
 
-/-- **Expressiveness** of a submission from expressiveness of the experiment. -/
-theorem expressiveness_of_expressive (U : ℕ → Universe) (p : ℕ → Params) (t : Growth)
-    (I : ℕ → Impl sig) (h : ∀ n, Expressive (U n) (p n) (I n))
-    (J : ℕ → OracleImpl Oracle.none.ops) :
-    (PredicateEncryption U p t (fun n => preds (p n) (I n)) []).prop .expressiveness Oracle.none
-      (fun n => toImpl (I n)) J := by
+/-- **Expressiveness** of a submission from expressiveness of the experiment, when every
+required predicate of `R` is one of the universe's. -/
+theorem expressiveness_of_expressive (U : ℕ → Universe) (R : (n : ℕ) → FunctionClass (U n).Attr Bool)
+    (p : ℕ → Params) (tc th : Growth) (I : ℕ → Impl sig)
+    (hR : ∀ n (r : (R n).Desc), ∃ r' : (U n).Req, ∀ x, (U n).req r' x ↔ (R n).eval r x = true)
+    (h : ∀ n, Expressive (U n) (p n) (I n)) (J : ℕ → OracleImpl Oracle.none.ops) :
+    (primitiveFor U R p I tc th).prop .expressiveness Oracle.none (fun n => toImpl (I n)) J := by
   intro n
   show ∀ r, _
   intro r
-  obtain ⟨C, hC⟩ := h n r
-  exact ⟨C, fun x => (preds_eval (p n) (I n) C x).trans (hC x)⟩
+  obtain ⟨r', hr'⟩ := hR n r
+  obtain ⟨C, hC⟩ := h n r'
+  exact ⟨C, fun x => Bool.eq_iff_iff.mpr ((preds_eval (p n) (I n) C x).trans ((hC x).trans (hr' x)))⟩
 
 end AdvancedEncryption.PE
