@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
+import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.request
 from pathlib import Path
 
@@ -16,6 +20,7 @@ sys.path.insert(0, str(ROOT / "python"))
 
 import sigaba_automerge as AM  # noqa: E402
 import sigaba_board as B  # noqa: E402
+import sigaba_research as R  # noqa: E402
 import sigaba_statement as ST  # noqa: E402
 
 
@@ -191,6 +196,78 @@ class TestSigabaParkTemplates(unittest.TestCase):
         self.assertIn("sigaba_board.py", index_text)
         for removed in ("records.yml", "reverify.yml", "formalpedia.yml"):
             self.assertFalse((tpl / ".github" / "workflows" / removed).exists())
+
+
+class TestLegacyHookCompat(unittest.TestCase):
+    def _run_main(self, argv: list[str], stdin_text: str = "") -> tuple[int, str, str]:
+        out = io.StringIO()
+        err = io.StringIO()
+        fake_stdin = io.StringIO(stdin_text)
+        fake_stdin.isatty = lambda: False  # type: ignore[attr-defined]
+        with mock.patch.object(sys, "stdin", fake_stdin), \
+             contextlib.redirect_stdout(out), \
+             contextlib.redirect_stderr(err):
+            rc = R.main(argv)
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_codex_and_claude_hook_noop(self):
+        rc, out, err = self._run_main(
+            ["--home", "/tmp/h", "--repo", "o/r", "hook", "PreToolUse"],
+            '{"tool_name": "exec_command"}',
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(out), {})
+        self.assertEqual(err, "")
+
+    def test_antigravity_hook_noop_allow(self):
+        rc, out, err = self._run_main(
+            ["--home=/tmp/h", "--repo=o/r", "hook", "PreToolUse"],
+            '{"conversationId": "abc", "tool": "run_command"}',
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(out), {"decision": "allow"})
+        self.assertEqual(err, "")
+
+    def test_bare_and_reordered_hook_empty_stdin(self):
+        for argv in (
+            ["hook", "SubagentStop"],
+            ["--repo", "o/r", "--home", "/tmp/h", "hook", "Stop"],
+        ):
+            rc, out, err = self._run_main(argv, "")
+            self.assertEqual(rc, 0)
+            self.assertEqual(json.loads(out), {})
+            self.assertEqual(err, "")
+
+    def test_non_hook_flags_and_extra_args_still_rejected(self):
+        for argv in (
+            ["--home", "/tmp/h", "board"],
+            ["--home"],
+            ["--home", "/tmp/h", "hook", "PreToolUse", "extra"],
+        ):
+            rc, _out, err = self._run_main(argv, "{}")
+            self.assertEqual(rc, 2, argv)
+            self.assertIn("unknown command", err, argv)
+
+    def test_subprocess_legacy_hook_invocation(self):
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "python" / "sigaba_research.py"),
+                "--home",
+                "/tmp/h",
+                "--repo",
+                "o/r",
+                "hook",
+                "PreToolUse",
+            ],
+            input='{"tool_name": "exec_command"}\n',
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(json.loads(proc.stdout), {})
+        self.assertEqual(proc.stderr, "")
 
 
 if __name__ == "__main__":
