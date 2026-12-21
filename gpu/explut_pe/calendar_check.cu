@@ -240,10 +240,11 @@ int main(int argc,char **argv) try {
     Engine e(calendar_q,calendar_p,weights,calendar_s,calendar_r,calendar_g);
     if(argc==2 && !std::strcmp(argv[1],"--calendar-check")) smoke(e);
     else if(argc==2 && !std::strcmp(argv[1],"--calendar-tape-check")) probe::check(e);
+    else if(argc==2 && !std::strcmp(argv[1],"--calendar-five-check")) probe::five(e);
     else if(argc==2 && !std::strcmp(argv[1],"--calendar-run")) run(e,false);
     else if(argc==2 && !std::strcmp(argv[1],"--calendar-sample")) run(e,true);
     else if(argc==2 && !std::strcmp(argv[1],"--calendar-edge")) edge(e);
-    else throw std::invalid_argument("expected --calendar-check, --calendar-tape-check, --calendar-edge, --calendar-sample or --calendar-run");
+    else throw std::invalid_argument("expected --calendar-check, --calendar-tape-check, --calendar-five-check, --calendar-edge, --calendar-sample or --calendar-run");
     packed::finish();
     require(!live,"calendar tile leak");
     std::printf("PE tile high water=%zu bytes\n",peak);

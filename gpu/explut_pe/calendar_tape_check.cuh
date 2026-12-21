@@ -161,6 +161,164 @@ inline void cdt(Engine &e) {
     Public pk{Input(edge,2),{}};
     expect<tape::Abort>([&]{e.keyGen(pk,{},Input(edge,1));},"accepted key over cutoff");
 }
+struct InvalidDraw {
+    PRE_HD int operator()(U,const U *) const { return 2; }
+};
+inline void five(Engine &e) {
+    using namespace tape;
+    static_assert(keyWords==10795081531392ULL && columns==8797921738752ULL &&
+                  keyWordsFive==45986768486400ULL && size(Stage::KeyGen)==keyWords);
+    static_assert(candidateStart(0)==0 && candidateStart(1)==keyWords &&
+                  candidateStart(4)+columns==keyWordsFive && column(0)==columns &&
+                  column(W-1)+columnWords==keyWords);
+    const auto &table=e.t->key;
+    // Choose a rank for each sign. Positive bins start at base+1.
+    auto rank=[&](U positive) {
+        U bin=2*((U(cutoff)-positive)/table.step)+positive,lo=0,hi=full;
+        while(lo<hi) {
+            U mid=lo+(hi-lo)/2;
+            if(table.lookup(mid)<bin) lo=mid+1;
+            else hi=mid;
+        }
+        require(table.lookup(lo)==bin,"signed boundary rank");
+        return lo;
+    };
+    const U ranks[]={rank(0),rank(1)};
+    auto boundary=[&](U sign,bool outside,U word) {
+        if(word==0) return ranks[sign];
+        if(word==1) return (U(cutoff)-sign)%table.step+U(outside);
+        return U(0);
+    };
+    // First and last slots of the reservation, both sides of the
+    // cutoff, divergent retries and untouched successful neighbors.
+    constexpr U count=8,base=columns-count*db;
+    unsigned reads[count][5]{};
+    auto slots=std::make_shared<Fixture>([&](Stage s,U id,U pos)->U {
+        require(s==Stage::KeyGen && id==73,"five-candidate invocation");
+        U c=pos<keyWords ? 0 : 1+(pos-keyWords)/columns;
+        U local=pos-(c ? keyWords+(c-1)*columns : 0);
+        require(c<5 && local>=base && local<columns,"candidate interval");
+        U i=(local-base)/db,t=local%db/3,w=local%3;
+        if(!w) require(reads[i][c]++==t,"repeated or shifted trial");
+        if(i<2) return boundary(i,false,w);                  // exactly +/- cutoff
+        if(i==2 || i==3) return boundary(i%2,c<i-1,w);     // fail 1 or 2 candidates
+        if(i==4 && !c) return w ? full : 0;                // 128 rejections
+        if(i==5 && !c) return t<3 ? (w ? full : 0) : boundary(1,true,w);
+        if(i==7 && c<4) return boundary(c%2,true,w);       // fifth candidate only
+        if(i==7 && t<127) return w ? full : 0;             // last triple of tape
+        return w==1 ? i+1 : 0;
+    });
+    auto input=Input::fiveCandidates(slots,73);
+    Tile<I> a(count);
+    IndexedDraw job{&e.t->key,e.t->weights,a.p,cutoff};
+    spectral::indexed<3,1,true>(input,Stage::KeyGen,base,count,job);
+    require(readback(a.p,count)==std::vector<I>{-cutoff,cutoff,-cutoff,cutoff,-5,-6,-7,-8},
+            "signed retry results");
+    constexpr unsigned expected[count][5]={
+        {1},{1},{1,1},{1,1,1},{128,1},{4,1},{1},{1,1,1,1,128}
+    };
+    for(U i=0;i<count;++i) for(U c=0;c<5;++c)
+        require(reads[i][c]==expected[i][c],"independent retry counts");
+    U x;
+    expect<std::out_of_range>([&]{input.read(Stage::KeyGen,keyWordsFive,1,1,1,&x);},"extra word");
+    expect<std::out_of_range>([&]{input.read(Stage::Enc,encWords,1,1,1,&x);},"Enc length");
+    expect<std::out_of_range>([&]{input.read(Stage::Setup,setupWords,1,1,1,&x);},"Setup length");
+    expect<std::invalid_argument>([&]{
+        spectral::indexed<3,1,true>(input,Stage::KeyGen,columns-db,2,job);
+    },"extension overlaps anchor");
+    expect<std::invalid_argument>([&]{
+        spectral::indexed<3,1,true>(input,Stage::Enc,0,1,job);
+    },"retry outside KeyGen");
+
+    // The actual KeyGen terminal prefetch must exhaust all five candidates
+    // before evaluating the public program. The baseline still stops at one.
+    unsigned failures=0;
+    auto fail=std::make_shared<Fixture>([&](Stage s,U id,U pos)->U {
+        require(s==Stage::KeyGen && id==17,"terminal stage");
+        U c=pos<keyWords ? 0 : 1+(pos-keyWords)/columns;
+        U local=pos-(c ? keyWords+(c-1)*columns : 0);
+        require(local>=output && local<columns && local%db<3,"terminal candidate address");
+        if(local>=output+3) return 0;
+        if(local==output) require(failures++==c,"terminal candidate order");
+        return boundary(c%2,true,local-output);
+    });
+    Public pk{Input(fail,0),{}};
+    expect<tape::Abort>([&]{e.keyGen(pk,{},Input(fail,17));},"default terminal abort");
+    require(failures==1,"default changed");
+    failures=0;
+    expect<tape::Abort>([&]{e.keyGen(pk,{},Input::fiveCandidates(fail,17));},"terminal exhaustion");
+    require(failures==5,"terminal retry count");
+    unsigned rejected=0;
+    auto capped=std::make_shared<Fixture>([&](Stage s,U id,U pos)->U {
+        require(s==Stage::KeyGen && id==11,"cap invocation");
+        U expectedPos=rejected<128 ? 0 : keyWords+(rejected/128-1)*columns;
+        require(pos==expectedPos+3*(rejected%128)+pos%3,"candidate restart offset");
+        if(pos%3==2) ++rejected;
+        return pos%3 ? full : 0;
+    });
+    expect<tape::Abort>([&]{
+        spectral::indexed<3,1,true>(Input::fiveCandidates(capped,11),Stage::KeyGen,0,1,job);
+    },"all candidates exhausted at cap");
+    require(rejected==640,"incomplete candidate reservations");
+    auto setupFail=std::make_shared<Fixture>([](Stage s,U id,U pos) {
+        require(s==Stage::Setup && id==12,"five-candidate entry point");
+        return pos<anchors+2*A*narrow+128 ? U(0) : full;
+    });
+    require(!e.runIndexedFive(setupFail,12,2,29,false).has_value(),"Setup abort propagation");
+
+    // Exercise the same encoded extension draws used by KeyGen and Dec.
+    // Force a retry in a later tile too. The identity block is offline only.
+    Block block(5);
+    for(int tag=30;tag<=33;++tag) {
+        U first=tag==30 ? tape::extension(255,44) : tag==31 ? dc+255*T*noise :
+                tag==32 ? identity+255*noise : output;
+        int polys=tag==32 ? 1 : 5;
+        U last=first+polys*noise-db;
+        auto source=std::make_shared<Fixture>([&](Stage s,U id,U pos)->U {
+            require(s==Stage::KeyGen && id==99,"production stage");
+            if(pos>=keyWords) {
+                require(pos>=keyWords+last && pos<keyWords+last+3,"neighbor redrawn");
+                return pos==keyWords+last+1 ? U(tag) : 0;
+            }
+            require(pos>=first && pos<=last+2 && pos%db<3,"production offset");
+            return pos<last ? 0 : boundary(1,true,pos-last);
+        });
+        auto coins=Input::fiveCandidates(source,99);
+        Key key{coins,{}};
+        for(int replay=0;replay<(tag==32 ? 1 : 2);++replay) {
+            e.noiseAt(replay?key.coins:coins,block.p,polys,first,tag,0,false,true);
+            ntt(e.r,block.p,polys,true);
+            auto poly=readback(block[polys-1],P);
+            for(U l=0;l<L;++l)
+                require(poly[l*N+N-1]==e.r->q[l]-tag && !poly[l*N+N-2],"extension replay");
+        }
+    }
+    // Invalid arithmetic and failed external reads must escape immediately.
+    unsigned calls=0;
+    auto broken=std::make_shared<Fixture>([&](Stage,U,U pos)->U {
+        if(pos%3==0) ++calls;
+        if(pos>=keyWords) throw std::range_error("unavailable candidate");
+        return boundary(0,true,pos%3);
+    });
+    auto bad=Input::fiveCandidates(broken,99);
+    expect<std::range_error>([&]{
+        spectral::indexed<3,1,true>(bad,Stage::KeyGen,0,1,job);
+    },"candidate I/O");
+    require(calls==2,"retried failed I/O");
+    calls=0;
+    bool invalid=false;
+    try {
+        spectral::indexed<3,1,true>(bad,Stage::KeyGen,0,1,InvalidDraw{});
+    } catch(const std::runtime_error &err) {
+        invalid=std::string(err.what())=="invalid extension arithmetic";
+    }
+    require(invalid && calls==1,"retried or suppressed arithmetic failure");
+    calls=0;
+    expect<tape::Abort>([&]{spectral::indexed<3>(bad,Stage::KeyGen,columns,1,job);},
+                        "anchor cutoff");
+    require(calls==1,"retried anchor");
+    std::puts("Calendar five-candidate extension boundaries, exhaustion, isolation and replay passed");
+}
 inline void enc(Engine &e) {
     auto store=std::make_shared<Fixture>([](Stage s,U id,U pos)->U {
         if(s==Stage::Setup) {

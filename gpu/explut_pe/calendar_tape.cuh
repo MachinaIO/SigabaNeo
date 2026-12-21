@@ -29,6 +29,14 @@ constexpr U encCompact=encTop+2*J*noise, encWords=encCompact+companions*noise;
 constexpr U dc=W*helpers*noise, identity=dc+W*T*noise;
 constexpr U output=identity+W*noise, columns=output+J*noise;
 constexpr U columnWords=(2*A+T)*noise, keyWords=columns+W*columnWords;
+// Optional ExpLUTSlot.retry with r=5, only for independent extension
+// coefficients. Preserve the original KeyGen tape as a prefix, then
+// append four full copies of the extension address space with fresh bits.
+constexpr U extensionCandidates=5;
+constexpr U keyWordsFive=keyWords+(extensionCandidates-1)*columns;
+constexpr U candidateStart(U candidate) {
+    return candidate==0 ? 0 : keyWords+(candidate-1)*columns;
+}
 static_assert(columns/noise+W*A==774716);
 constexpr U companion(U pkg,U j,U k) { return (pkg*J+j)*J+k; }
 constexpr U column(U row) { return columns+row*columnWords; }
@@ -57,15 +65,24 @@ struct Abort : std::runtime_error { using std::runtime_error::runtime_error; };
 class Input {
     std::shared_ptr<const Store> store;
     U invocation=0;
+    bool five=false;
 public:
     U seed=0; // deterministic regression only
     Input(U regression=0):seed(regression) {}
     Input(std::shared_ptr<const Store> s,U id):store(std::move(s)),invocation(id) {
         if(!store) throw std::invalid_argument("missing calendar tape");
     }
+    // Pass this input to keyGen for the optional law. Key retains it for
+    // Dec replay. The invocation and all original addresses stay fixed.
+    static Input fiveCandidates(std::shared_ptr<const Store> s,U id) {
+        Input input(std::move(s),id);
+        input.five=true;
+        return input;
+    }
     bool indexed() const { return bool(store); }
+    bool retriesExtension() const { return five; }
     void read(Stage stage,U first,U stride,U width,U count,U *out) const {
-        const U limit=size(stage);
+        const U limit=five && stage==Stage::KeyGen ? keyWordsFive : size(stage);
         if(!store || !width || !count || stride<width || first>=limit ||
            width>limit-first || count-1>(limit-first-width)/stride)
             throw std::out_of_range("calendar tape bounds");

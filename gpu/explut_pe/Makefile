@@ -74,6 +74,11 @@ pe-calendar-tape-test: build/calendar-host
 	OMP_NUM_THREADS=$${OMP_NUM_THREADS:-8} ./$< --calendar-tape-check
 pe-calendar-tape-compare: build/calendar-host build/calendar-$(ARCH)
 	OMP_NUM_THREADS=$${OMP_NUM_THREADS:-8} python3 -c 'from compare_pe import compare; import sys; sys.exit(not compare(*sys.argv[1:]))' $^ --calendar-tape-check
+.PHONY: pe-calendar-five-test pe-calendar-five-compare
+pe-calendar-five-test: build/calendar-host
+	OMP_NUM_THREADS=$${OMP_NUM_THREADS:-8} ./$< --calendar-five-check
+pe-calendar-five-compare: build/calendar-host build/calendar-$(ARCH)
+	OMP_NUM_THREADS=$${OMP_NUM_THREADS:-8} python3 -c 'from compare_pe import compare; import sys; sys.exit(not compare(*sys.argv[1:]))' $^ --calendar-five-check
 .PHONY: pe-calendar-test pe-calendar-cuda pe-calendar-ptx pe-calendar-compare pe-calendar-run pe-calendar-compare-run
 build/calendar-host: $(CALENDAR)
 	$(CXX) -x c++ -std=c++17 -O3 -fopenmp -Wall -Wextra -Werror -Ibuild $< -o $@

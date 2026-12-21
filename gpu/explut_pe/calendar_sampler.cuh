@@ -144,15 +144,23 @@ template<int words,class Job> struct Attempt {
         return true;
     }
 };
-template<int width,int draws=1,class Job>
+template<int width,int draws=1,bool five=false,class Job>
 void indexed(const tape::Input &input,tape::Stage stage,U base,U n,Job job) {
     constexpr U words=width*draws, stride=128*width;
+    if constexpr(five) {
+        static_assert(width==3 && draws==1);
+        if(!input.retriesExtension() || stage!=tape::Stage::KeyGen || base%stride ||
+           base>=tape::columns || !n || n>(tape::columns-base)/stride)
+            throw std::invalid_argument("calendar extension candidate range");
+    }
     const U cap=std::min<U>(n,4*N);
     Stage<U> indices(cap),coins(cap*words);
     Stage<int> flags(cap);
     std::vector<U> index(cap),data(cap*words);
     std::vector<int> status(cap);
-    std::vector<unsigned char> trial(cap*draws);
+    // In five-candidate mode the per-coordinate counter is 128*candidate
+    // plus the trial within it. Compaction never changes this index.
+    std::vector<std::conditional_t<five,std::uint16_t,unsigned char>> trial(cap*draws);
     for(U start=0;start<n;start+=cap) {
         U active=std::min(cap,n-start);
         std::fill(trial.begin(),trial.end(),0);
@@ -166,15 +174,27 @@ void indexed(const tape::Input &input,tape::Stage stage,U base,U n,Job job) {
             U next=0;
             for(U i=0;i<active;++i) {
                 if(!status[i]) continue;
-                if(status[i]<0) throw tape::Abort("calendar cutoff");
-                if(status[i]>draws) throw std::runtime_error("invalid spectral arithmetic");
-                U which=status[i]-1;
-                U attempt=++trial[(index[i]-start)*draws+which];
-                if(attempt>=128) throw tape::Abort("calendar retry exhaustion");
+                U which=0,attempt,interval=0;
+                if constexpr(five) {
+                    auto &cursor=trial[index[i]-start];
+                    if(status[i]==-1) cursor=(cursor/128+1)*128; // accepted outside cutoff
+                    else if(status[i]==1) ++cursor; // rejected triple, possibly the last
+                    else throw std::runtime_error("invalid extension arithmetic");
+                    if(cursor>=128*tape::extensionCandidates)
+                        throw tape::Abort("calendar extension candidates exhausted");
+                    interval=tape::candidateStart(cursor/128);
+                    attempt=cursor%128;
+                } else {
+                    if(status[i]<0) throw tape::Abort("calendar cutoff");
+                    if(status[i]>draws) throw std::runtime_error("invalid spectral arithmetic");
+                    which=status[i]-1;
+                    attempt=++trial[(index[i]-start)*draws+which];
+                    if(attempt>=128) throw tape::Abort("calendar retry exhaustion");
+                }
                 index[next]=index[i];
                 U *dst=data.data()+next*words;
                 if(next!=i) std::copy_n(data.data()+i*words,words,dst);
-                input.read(stage,base+(index[i]*draws+which)*stride+attempt*width,
+                input.read(stage,interval+base+(index[i]*draws+which)*stride+attempt*width,
                            stride,width,1,dst+which*width);
                 ++next;
             }

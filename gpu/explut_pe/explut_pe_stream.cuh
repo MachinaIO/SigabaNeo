@@ -478,8 +478,12 @@ struct Engine {
             return;
         }
         Tile<I> values(n*N);
-        spectral::indexed<3>(input,key?tape::Stage::KeyGen:tape::Stage::Enc,base,n*N,
-            IndexedDraw{key?&t->key:&t->chi,t->weights,values.p,key?cutoff:31});
+        // All extension blocks (including the terminal prefetch in KeyGen
+        // and its replay in Dec) use this branch. Spectral columns never do.
+        IndexedDraw job{key?&t->key:&t->chi,t->weights,values.p,key?cutoff:31};
+        if(key && input.retriesExtension())
+            spectral::indexed<3,1,true>(input,tape::Stage::KeyGen,base,n*N,job);
+        else spectral::indexed<3>(input,key?tape::Stage::KeyGen:tape::Stage::Enc,base,n*N,job);
         encode(dst,values.p,n,big);
     }
     // Output, inputs and strides are measured in whole polynomials.
@@ -995,7 +999,17 @@ struct Engine {
     // methods above to reuse Setup or encrypt several independent messages.
     std::optional<bool> runIndexed(std::shared_ptr<const tape::Store> store,U invocation,
                                    int month,int day,bool message) const {
-        tape::Input input(std::move(store),invocation);
+        return runIndexedInput(tape::Input(std::move(store),invocation),month,day,message);
+    }
+    // Opt-in variant. The KeyGen store must provide tape::keyWordsFive
+    // independent words. Setup, Enc and the anchor columns are unchanged.
+    std::optional<bool> runIndexedFive(std::shared_ptr<const tape::Store> store,U invocation,
+                                       int month,int day,bool message) const {
+        return runIndexedInput(tape::Input::fiveCandidates(std::move(store),invocation),
+                               month,day,message);
+    }
+private:
+    std::optional<bool> runIndexedInput(const tape::Input &input,int month,int day,bool message) const {
         Public pk;
         std::vector<I> master;
         try {
