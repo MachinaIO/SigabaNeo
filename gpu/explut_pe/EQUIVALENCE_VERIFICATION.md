@@ -408,6 +408,30 @@ access. Both passes check their own launch errors. The guard and its
 boundary checks passed all five host and sm_89 comparisons and the
 59-entry PTX audit.
 
+### Packed Setup and signed anchor storage
+
+[Block.start_eq](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarPackedSetup.lean)
+starts from the indexed Setup packets and includes the preflight checks.
+The right block accumulates 265 products in order, with the left operand
+broadcast over 30 signed polynomials. Each embedding subtracts the
+projected polynomial before updating the primary towers. The auxiliary
+words stay unchanged. The inverse readback agrees with finite Setup.
+
+[Block.rows_eq](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarColumnBlocks.lean)
+uses 32 batches of eight signed anchors. For a successful Setup, an
+admitted master, sufficient tape and packed spectra of the specified
+targets, it identifies the complete array or abort with the reference
+retry sampler. The proof computes the residual, samples paired gadget
+digits, reconstructs the signed convolution, and derives the preimage
+equation before the device check. The check of all 491,520 words is
+equivalent to that equation. The signed host cutoff agrees with the
+centered bound including both endpoints. Every stored row satisfies
+both checks even without an admission premise.
+
+These are word-level results for the modeled operations. Storage
+allocation, external tape semantics and compiled device execution are
+separate obligations.
+
 ### Indexed words and radix-two centers
 
 [CalendarStore](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarStore.lean)

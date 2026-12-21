@@ -50,6 +50,7 @@ import PE.ExpLUT.Practical.Reliability.CalendarDispatch
 import PE.ExpLUT.Practical.Reliability.CalendarGuard
 import PE.ExpLUT.Practical.PackedRingChecks
 import PE.ExpLUT.Practical.Reliability.CalendarGrid
+import PE.ExpLUT.Practical.Reliability.CalendarPackedSetup
 
 /-! Practical parameters and conditional games for ExpLUT PE, independent of the
 registry used by the asymptotic submission. -/
