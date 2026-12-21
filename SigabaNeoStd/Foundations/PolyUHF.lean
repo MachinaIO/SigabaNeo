@@ -911,40 +911,40 @@ theorem epsPUF_spec (R : Registry) (K ℓ : ℕ) (hp : (2 ^ K - 1).Prime) :
 
 /-! ### Complete submissions
 
-The length parameters are fixed by each problem. Primality is an ordinary
-mathematical condition on `K`. Neither submission uses a hardness premise.
+Both problems fix `K = 127` and a block bound of eight. Each submission uses
+`prime_mersenne127` and the generic proof above, with no hardness premise.
 -/
 
-sigaba problem UniversalHash (K ℓ : ℕ) : EpsUHF where
-  p := fun _ => uhfParams K ℓ
+sigaba problem UniversalHash : EpsUHF where
+  p := fun _ => uhfParams 127 8
   implementation := ?
   cost H := ?
 
-sigaba submission PolynomialHash (K ℓ : ℕ) (hp : (2 ^ K - 1).Prime) : UniversalHash K ℓ where
-  implementation := fun _ => uhfImpl K ℓ
+sigaba submission PolynomialHash : UniversalHash where
+  implementation := fun _ => uhfImpl 127 8
   cost
     H := bounded
   DigestWellFormed assumes nothing
   Universal assumes nothing
   proof
-    DigestWellFormed := (epsUHF_spec (UniversalHash.registry K ℓ) K ℓ hp).1 .DigestWellFormed
-    Universal := (epsUHF_spec (UniversalHash.registry K ℓ) K ℓ hp).1 .Universal
-    cost H := (epsUHF_spec (UniversalHash.registry K ℓ) K ℓ hp).2 .H
+    DigestWellFormed := (epsUHF_spec UniversalHash.registry 127 8 prime_mersenne127).1 .DigestWellFormed
+    Universal := (epsUHF_spec UniversalHash.registry 127 8 prime_mersenne127).1 .Universal
+    cost H := (epsUHF_spec UniversalHash.registry 127 8 prime_mersenne127).2 .H
 
-sigaba problem PairwiseHash (K ℓ : ℕ) : EpsPUF where
-  p := fun _ => pufParams K ℓ
+sigaba problem PairwiseHash : EpsPUF where
+  p := fun _ => pufParams 127 8
   implementation := ?
   cost H := ?
 
-sigaba submission PolynomialPUF (K ℓ : ℕ) (hp : (2 ^ K - 1).Prime) : PairwiseHash K ℓ where
-  implementation := fun _ => pufImpl K ℓ
+sigaba submission PolynomialPUF : PairwiseHash where
+  implementation := fun _ => pufImpl 127 8
   cost
     H := bounded
   DigestWellFormed assumes nothing
   PairwiseUnpredictable assumes nothing
   proof
-    DigestWellFormed := (epsPUF_spec (PairwiseHash.registry K ℓ) K ℓ hp).1 .DigestWellFormed
-    PairwiseUnpredictable := (epsPUF_spec (PairwiseHash.registry K ℓ) K ℓ hp).1 .PairwiseUnpredictable
-    cost H := (epsPUF_spec (PairwiseHash.registry K ℓ) K ℓ hp).2 .H
+    DigestWellFormed := (epsPUF_spec PairwiseHash.registry 127 8 prime_mersenne127).1 .DigestWellFormed
+    PairwiseUnpredictable := (epsPUF_spec PairwiseHash.registry 127 8 prime_mersenne127).1 .PairwiseUnpredictable
+    cost H := (epsPUF_spec PairwiseHash.registry 127 8 prime_mersenne127).2 .H
 
 end SigabaNeo.Foundations.PolyUHF

@@ -52,6 +52,11 @@ Omit `--check` to print the Lean target and a type check of the proof.
 | [`RandomOracle`](../Foundations/RandomOracle.lean) | Public `Hash` and private `Program` share a table. [`holds_lazySampling`](../Foundations/RandomOracle/Implementation.lean) exhibits a family satisfying both properties for every output length. |
 | [`Regev`](RegevPKE/Submission.lean) | Concrete wire types, machines, costs, a choice of oracle, and proofs. Only IND-CPA uses the LWE premise. |
 
+The five declarations have no external arguments. `LWE.Game` declares a slot
+`p : Params`, and `RandomOracle` declares `ℓ : ℕ → ℕ`. In the problem, `DLWE`
+sets `p := parameters κ` and `RO` sets `ℓ := matrixBits`. Both are required.
+No parameters remain to be supplied to `Regev` at verification time.
+
 Read a `?` in the problem as a slot for the submission to fill. For example,
 `PK SK CT := ?` leaves the three wire types open, and the submission chooses
 `Bits` for all three. The problem names the oracle `RO` and the decision assumption

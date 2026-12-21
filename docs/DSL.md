@@ -29,6 +29,14 @@ Ranking is separate from the trusted core (§10.4).
 
 ## 1. Kinds of declarations
 
+All five declaration headers are parameterless. Reusable primitives, assumptions and
+oracles declare named settings in a leading `slots` block. The problem fills these
+settings by name. The submission closes every remaining hole and proves one closed
+theorem. Use ordinary Lean definitions and lemmas for reusable calculations and proofs.
+
+Algorithm inputs, game arguments, requirement fields and a decision game's world bit
+are local to their respective blocks. They remain available in the DSL.
+
 | Kind | Command | Contents | Status of its statements |
 | --- | --- | --- | --- |
 | Primitive | `sigaba primitive` | types, algorithms, games, requirements | proved per submission |
@@ -428,14 +436,15 @@ lemmas. New: lemmas for `Pr[G] ≤ 1 / t` from an exact bound, and for claims un
 
 ## 6. What a problem fixes, and how
 
-A problem (§8) fixes:
+The problem sets the following constraints so that a submission cannot weaken its task
+by reducing the predicate class, setting `Q = 0` or lowering a security target.
 
-* the type slots that define what is being asked (`Attr`, `Msg`, the function class `Pred`);
-* the requirement arguments: targets `t`, correctness bounds, size parameters such as `Q`;
-* the assumptions and oracles a submission may use.
-
-These are fixed by the problem, not chosen by submissions, because a submission that could choose
-them could make its task trivial (a small predicate class, `Q = 0`, a low target).
+* Supply every configuration field declared in `slots`. Examples include a cipher's
+  parameter schedule, LWE parameters and the random oracle's output length.
+* Fix the type slots that define the task, such as `Attr`, `Msg` and the function class `Pred`.
+* Fix the relevant requirement arguments, including targets `t`, correctness bounds
+  and size parameters such as `Q`.
+* Choose the assumptions and oracles that a submission may use.
 
 ## 7. Oracles
 
@@ -443,7 +452,9 @@ them could make its task trivial (a small predicate class, `Q = 0`, a low target
 
 ```lean
 /-- A random oracle with `ℓ κ`-bit outputs, programmable by simulators. -/
-sigaba oracle RandomOracle (ℓ : ℕ → ℕ) where
+sigaba oracle RandomOracle where
+  slots
+    ℓ : ℕ → ℕ
 
   public algorithms
     Hash    (x : α) → (h : BitVec (ℓ κ))
@@ -541,19 +552,28 @@ sigaba problem BitPKE : PublicKeyEncryption where
   INDCPA.t := growth(2 ^ κ)
   cost KeyGen Enc Dec := ?
   assumptions
-    DLWE := Lattices.LWE.Game (parameters κ)
+    DLWE := Lattices.LWE.Game
+      p := parameters κ
       strength growth(2 ^ (32 * κ))
   oracles
-    RO := RandomOracle matrixBits
+    RO := RandomOracle
+      ℓ := matrixBits
 ```
 
 ### 8.2 Slots and holes
 
-Assign every slot of the primitive a value or a hole. A submission must fill every
-hole exactly once. It cannot change a fixed value.
+Fill every setting declared in `slots` exactly once. In the problem body, primitive
+settings go directly under the problem name and assumption or oracle settings go
+under the chosen local alias. Order does not matter. For example, `DLWE.p` is
+a concrete value at index `κ`, while `RO.ℓ` is an entire length schedule.
+An unknown, repeated or missing setting is an error. A setting cannot be a hole.
+
+Other slots may be left to the submission. A submission fills each hole exactly
+once and cannot change a fixed value.
 
 | Slot | Fixed by the problem | Open for the submission |
 | --- | --- | --- |
+| Configuration | `p := fun _ => params 128 128` | never |
 | Type | `Msg := Bool` | `PK SK CT := ?` |
 | Function class | `Pred := BranchingPrograms S hS κ` | `Pred := ?` |
 | Requirement argument | `INDCPA.t := growth(2 ^ κ)` | `INDCPA.t := ?` |
@@ -657,7 +677,7 @@ premises, followed by an oracle implementation family and a proof of its propert
 Its goal is the requirement on that implementation. Each cost proof has type
 `CostRate.Matches (U.data.algCost a) (U.data.cost a)`. The theorem includes every
 one of these obligations. No separately written goal, validity or solution declaration
-is needed. In a parameterized block, apply the same parameters to the generated names.
+is needed. All three generated names are closed, including the theorem itself.
 
 ### 9.5 Verification
 
@@ -693,7 +713,8 @@ sigaba problem QuadraticKeyAgreement : KeyAgreement where
   Secure.t  := growth(κ ^ 2)
   cost Alice₁ Bob Alice₂ := ?
   oracles
-    RO := RandomOracle quadraticTagLen
+    RO := RandomOracle
+      ℓ := quadraticTagLen
 ```
 
 ```lean
@@ -723,22 +744,28 @@ The eavesdropper can query the public hash operation and pays its declared price
 ### 10.1 `sigaba assumption`
 
 ```lean
-/-- Decision Module-LWE: tell `(A, A·s + e)` from a uniform pair `(A, u)`. -/
-sigaba assumption Game (p : Params) (isReal : Bool) : decision :=
-  s ← secretLaw p
-  A ← $ Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q)
-  e ← errorLaw p
-  u ← $ (Fin p.m → Fin p.N → ZMod p.q)
-  send (A, if isReal then sample A s e else u)
+sigaba assumption Game where
+  slots
+    p : Params
+  decision (real : Bool) :=
+    s ← secretLaw p
+    A ← $ Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q)
+    e ← errorLaw p
+    u ← $ (Fin p.m → Fin p.N → ZMod p.q)
+    send (Cslib.Crypto.ModuleLWE.encodeSample
+      (A, if real then Cslib.Crypto.ModuleLWE.sample A s e else u))
 
-/-- Search Module-LWE. -/
-sigaba assumption SearchGame (p : Params) : search :=
-  s ← secretLaw p
-  A ← $ Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q)
-  e ← errorLaw p
-  send (A, sample A s e)
-  w ← receive
-  return w = s
+/-- **Search Module-LWE**: recover the secret `s` (as `encodeSecret s`) from `(A, A·s + e)`. -/
+sigaba assumption SearchGame where
+  slots
+    p : Params
+  search :=
+    s ← secretLaw p
+    A ← $ Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q)
+    e ← errorLaw p
+    send (Cslib.Crypto.ModuleLWE.encodeSample (A, Cslib.Crypto.ModuleLWE.sample A s e))
+    w ← receive
+    return w = encodeSecret s
 ```
 
 An assumption is a game at concrete parameters, without algorithms: a `decision` problem (a
@@ -746,6 +773,18 @@ distinguishing game, of type `Bool → game`; its claimed strength `t` means
 `DecisionHard G at t`) or a `search` problem (an event game; `SearchHard G at t`). The core's `Problem` is non-interactive, so the script has no
 game oracles, `require` or machine arguments; a decision game receives nothing, a search game
 receives one answer after its last `send`.
+
+An `alias` specializes all slots of another game by name. For example,
+[ordinary LWE](../SigabaNeoStd/Lattices/LWE.lean) defines its decision game in
+terms of Module-LWE. Its own `p` is supplied by the problem.
+
+```lean
+sigaba assumption Game where
+  slots
+    p : Params
+  alias ModuleLWE.Game
+    p := p.toModule
+```
 
 ### 10.2 Assumptions do not use oracles
 
@@ -772,7 +811,9 @@ row describe several schedules. For example, this row from
 
 ```lean
   assumptions
-    Square (θ : ℕ) := ToyLWE (2 * κ) κ (κ ^ θ + 2)
+    Square (θ : ℕ) := ToyLWE.Square
+      k := κ
+      q := κ ^ θ
       strength growth(2 ^ (0.292 * κ))
 ```
 
@@ -878,15 +919,18 @@ under a revised strength schedule is a separate `Submission.Valid` check.
 
 To update an existing submission, follow the [Regev example](../SigabaNeoStd/Examples/README.md).
 
-1. Move each standalone registration's game, optional shape binder and initial
+1. Remove declaration parameters. Move reusable settings to a leading `slots`
+   block and supply their values in the problem. Specialize generic proofs
+   in the submission's proof fields.
+2. Move each standalone registration's game, optional shape binder and initial
    strength into the problem's `assumptions` block. Place allowed oracle
    instances under `oracles`. Use the local names in the submission.
-2. Replace positional helpers such as `X.premise0` with `X.premise.A`. The
+3. Replace positional helpers such as `X.premise0` with `X.premise.A`. The
    short form `assumes A` records the full initial strength at the identity size.
-3. Move the proofs into the submission's `proof` block. Use `U.data` wherever
+4. Move the proofs into the submission's `proof` block. Use `U.data` wherever
    the implementation was needed, `U.1` for its specification and `U.2` for
    initial validity. Remove the separate goal and solution declarations.
-4. Review every cost certificate. A clock can bound executed steps above. A
+5. Review every cost certificate. A clock can bound executed steps above. A
    lower bound must apply to the execution cost, for example by exhibiting a
    path using enough instructions or by bounding the table size below.
 

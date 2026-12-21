@@ -1,13 +1,72 @@
 import SigabaNeoDSL.Tests.Examples
 import SigabaNeo.Platform.Inspect
 import SigabaNeoStd.Examples.RegevPKE.Submission
+import SigabaNeoStd.Foundations.MerklePuzzle.Submission
+import SigabaNeoStd.Foundations.OTP
+import SigabaNeoStd.Foundations.PolyUHF
 import SigabaNeoStd.Machines.ExecutionPath
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop
 
 /-! Regression checks for charged execution and the complete DSL target. -/
 
+-- Every public example is a closed theorem, even when its proof uses generic lemmas.
+section
+open SigabaNeo.Examples.RegevPKE SigabaNeo.MerklePuzzle.Submission
+  SigabaNeo.Foundations.OTP SigabaNeo.Foundations.PolyUHF
+example : Regev.target := Regev
+example : MerklePuzzle.target := MerklePuzzle
+example : LinearPad.target := LinearPad
+example : ShannonPad.target := ShannonPad
+example : SemanticPad.target := SemanticPad
+example : PolynomialHash.target := PolynomialHash
+example : PolynomialPUF.target := PolynomialPUF
+end
+
 namespace SigabaNeo.Tests.Submission
 open SigabaNeo.DSL SigabaNeo.DSL.Tests Cslib Turing MultiTapeMachine MultiTapePTM RepeatUntilBlank
+
+-- A setting of type `ℕ → Type` takes the whole schedule. Type slots under `types`
+-- still take an expression indexed by `κ`.
+sigaba primitive Sized where
+  slots
+    tag : ℕ
+    payload : ℕ → Type
+  given (unary tag)
+  algorithms
+    Echo () → (word : Bits)
+  requirement Good := Nonempty (payload tag)
+
+sigaba assumption NoSettings where
+  decision (real : Bool) :=
+    send real
+
+sigaba assumption ItsAlias where
+  alias NoSettings
+
+sigaba oracle EchoOracle where
+  public algorithms
+    Copy (x : Bits) → (answer : Bits)
+  cost
+    Copy := 0
+
+sigaba problem SizedProblem : Sized where
+  payload := fun n => Fin (n+1)
+  tag := 2
+  implementation := ?
+  cost Echo := ?
+  assumptions
+    First := NoSettings
+      strength growth(2 ^ κ)
+    Second := ItsAlias
+      strength growth(2 ^ κ)
+  oracles
+    FirstOracle := EchoOracle
+    Configured := RandomOracle
+      ℓ := fun _ => 32
+    LastOracle := EchoOracle
+
+example : SizedProblem.oracles.length = 3 := rfl
+example : (SizedProblem.assumptions 1).H () = growth(2 ^ κ) := rfl
 
 /-- Only one instruction can run, even with a clock of leading degree 54. -/
 def early (n : ℕ) : Machine where

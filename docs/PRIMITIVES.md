@@ -112,16 +112,18 @@ the submission's oracles (`Machine.oracleCost`; game oracles are free).
 [`OTP.LinearPad`](../SigabaNeoStd/Foundations/OTP.lean) solves `OTP.LinearCipher`
 for κ-bit keys and κ-bit messages. Correctness holds at every index, the distinguishing
 advantage vanishes, and each algorithm has certified execution cost of degree two.
-The same file gives `ShannonPad` and `SemanticPad` with fixed lengths and bounded costs.
+The same file gives `ShannonPad` and `SemanticPad` with fixed 128-bit keys
+and messages and bounded costs.
 
 [`PolyUHF.PolynomialHash` and `PolyUHF.PolynomialPUF`](../SigabaNeoStd/Foundations/PolyUHF.lean)
-take a primality proof for the chosen modulus. For example, the following gives
-a complete submission for any fixed block bound `ℓ`.
+use `K = 127` and a block bound of eight. Their problems supply the named
+slot `p`. The proofs use `prime_mersenne127` for the fixed modulus. For other
+settings, reuse `epsUHF_spec` and `epsPUF_spec` in a new pair of declarations.
 
 ```lean
 import SigabaNeoStd.Foundations.PolyUHF
 open SigabaNeo.Foundations.PolyUHF
 
-example (ℓ : ℕ) : PolynomialHash.target 127 ℓ prime_mersenne127 :=
-  PolynomialHash 127 ℓ prime_mersenne127
+example : PolynomialHash.target := PolynomialHash
+example : PolynomialPUF.target := PolynomialPUF
 ```

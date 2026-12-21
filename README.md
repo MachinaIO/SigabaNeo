@@ -126,9 +126,11 @@ Follow the skill's first-time setup instructions if needed.
 | Attack cost: the attacker's clock plus its description length | `Machine` (`SigabaNeo/Trusted/Machine.lean`) | [ASSUMPTIONS.md](docs/ASSUMPTIONS.md) |
 | The trusted check of every answer | `#sigaba_neo_check` (`SigabaNeo/Trusted/Check.lean`) | [DESIGN.md](docs/DESIGN.md) |
 
-Each `sigaba submission U` declares and proves one tight cost per algorithm. The
-theorem `U` also proves every requirement and initial premise validity. The machines
-and dependencies remain available as `U.data`. See the [DSL reference](docs/DSL.md#9-submissions).
+All five DSL declarations have parameterless headers. The problem fills the
+named `slots` of primitives, assumptions and oracles. Each `sigaba submission U`
+declares and proves one tight cost per algorithm. The theorem `U` also proves
+every requirement and initial premise validity. The machines and dependencies
+remain available as `U.data`. See the [DSL reference](docs/DSL.md#9-submissions).
 For a common primitive, `Standings.rankedTogether` checks each submission against its registry's
 current strengths and orders eligible implementations by certified rate, from lowest to highest.
 

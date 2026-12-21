@@ -22,10 +22,12 @@ sigaba problem BitPKE : PublicKeyEncryption where
   INDCPA.t := growth(2 ^ κ)
   cost KeyGen Enc Dec := ?
   assumptions
-    DLWE := Lattices.LWE.Game (parameters κ)
+    DLWE := Lattices.LWE.Game
+      p := parameters κ
       strength growth(2 ^ (32 * κ))
   oracles
-    RO := RandomOracle matrixBits
+    RO := RandomOracle
+      ℓ := matrixBits
 
 namespace RegevPKE
 
@@ -36,12 +38,13 @@ theorem decision_eq :
 noncomputable abbrev problem : Primitive :=
   BitPKE (fun _ ↦ Bits) (fun _ ↦ Bits) (fun _ ↦ Bits)
 noncomputable abbrev registry : Registry := BitPKE.registry
-noncomputable abbrev oracle : Oracle := Oracle.join [RandomOracle matrixBits]
+noncomputable abbrev oracle : Oracle := Oracle.join problem.oracles
 abbrev Implementation := ℕ → Impl PublicKeyEncryption.sig 2
 
 def input (κ : ℕ) := bits (unary κ)
 
-noncomputable def premise : Premise registry := BitPKE.premise.DLWE () size(κ) growth(2 ^ (32 * κ))
+noncomputable def premise : Premise registry :=
+  BitPKE.premise.DLWE () Subst.identity (BitPKE.strength.DLWE ())
 
 theorem premise_iff :
     premise.Holds ↔ Hard (fun κ ↦ (Lattices.LWE.Game (parameters κ)).problem)

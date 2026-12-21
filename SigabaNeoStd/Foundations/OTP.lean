@@ -8,7 +8,7 @@ import CslibFrontier.Probability.PMF.Bind
 Boneh–Shoup (v0.6), Example 2.1 (p. 6): the one-time pad over `L`-bit messages,
 `K = M = C = {0,1}^L`, `E(k, m) = k ⊕ m`, `D(k, c) = k ⊕ c`. It is perfectly secure
 (Theorem 2.2, p. 9) and therefore semantically secure with advantage `0` (Example 2.9, p. 17).
-The final submissions are `OTP.ShannonPad` and `OTP.SemanticPad` for fixed lengths and
+The final submissions are `OTP.ShannonPad` and `OTP.SemanticPad` for fixed 128-bit keys and messages and
 `OTP.LinearPad` for lengths growing with the index. They use the registry-independent
 proofs `shannonCipher_spec`, `cipher_spec` and `linearLength_spec` below.
 
@@ -452,41 +452,41 @@ For fixed lengths both algorithms have bounded cost. The growing problem
 sets the lengths to the index before the implementation is chosen.
 -/
 
-sigaba problem FixedShannon (secBits L : ℕ) : ShannonCipher where
-  p := fun _ => params secBits L
+sigaba problem FixedShannon : ShannonCipher where
+  p := fun _ => params 128 128
   implementation := ?
   cost E D := ?
 
-sigaba submission ShannonPad (secBits L : ℕ) : FixedShannon secBits L where
-  implementation := fun _ => impl ShannonCipher.sig secBits L
+sigaba submission ShannonPad : FixedShannon where
+  implementation := fun _ => impl ShannonCipher.sig 128 128
   cost
     E := bounded
     D := bounded
   Correct assumes nothing
   PerfectlySecure assumes nothing
   proof
-    Correct := (shannonCipher_spec (FixedShannon.registry secBits L) secBits L).1 .Correct
-    PerfectlySecure := (shannonCipher_spec (FixedShannon.registry secBits L) secBits L).1 .PerfectlySecure
-    cost E := (shannonCipher_spec (FixedShannon.registry secBits L) secBits L).2 .E
-    cost D := (shannonCipher_spec (FixedShannon.registry secBits L) secBits L).2 .D
+    Correct := (shannonCipher_spec FixedShannon.registry 128 128).1 .Correct
+    PerfectlySecure := (shannonCipher_spec FixedShannon.registry 128 128).1 .PerfectlySecure
+    cost E := (shannonCipher_spec FixedShannon.registry 128 128).2 .E
+    cost D := (shannonCipher_spec FixedShannon.registry 128 128).2 .D
 
-sigaba problem FixedCipher (secBits L : ℕ) : Cipher where
-  p := fun _ => params secBits L
+sigaba problem FixedCipher : Cipher where
+  p := fun _ => params 128 128
   implementation := ?
   cost E D := ?
 
-sigaba submission SemanticPad (secBits L : ℕ) : FixedCipher secBits L where
-  implementation := fun _ => impl Cipher.sig secBits L
+sigaba submission SemanticPad : FixedCipher where
+  implementation := fun _ => impl Cipher.sig 128 128
   cost
     E := bounded
     D := bounded
   Correct assumes nothing
   SemanticallySecure assumes nothing
   proof
-    Correct := (cipher_spec (FixedCipher.registry secBits L) secBits L).1 .Correct
-    SemanticallySecure := (cipher_spec (FixedCipher.registry secBits L) secBits L).1 .SemanticallySecure
-    cost E := (cipher_spec (FixedCipher.registry secBits L) secBits L).2 .E
-    cost D := (cipher_spec (FixedCipher.registry secBits L) secBits L).2 .D
+    Correct := (cipher_spec FixedCipher.registry 128 128).1 .Correct
+    SemanticallySecure := (cipher_spec FixedCipher.registry 128 128).1 .SemanticallySecure
+    cost E := (cipher_spec FixedCipher.registry 128 128).2 .E
+    cost D := (cipher_spec FixedCipher.registry 128 128).2 .D
 
 sigaba problem LinearCipher : Cipher where
   p := fun κ => params κ κ

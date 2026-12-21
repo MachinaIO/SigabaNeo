@@ -76,16 +76,22 @@ namespace of your choice `<Ns>`:
 
   ```lean
   assumptions
-    DLWE := Lattices.LWE.Game (parameters κ)
+    DLWE := Lattices.LWE.Game
+      p := parameters κ
       strength growth(2 ^ (32 * κ))
   oracles
-    RO := RandomOracle matrixBits
+    RO := RandomOracle
+      ℓ := matrixBits
   ```
 
   The rate in this example is a hypothesis specific to that problem. Choose and document
   the rate appropriate to the new problem. The problem declares `X.assumptions`, `X.registry`,
   `X.premise.DLWE` and `X.strength.DLWE` automatically.
-* Define new games using `sigaba assumption X … : decision := …` or `: search := …`.
+* All five headers are parameterless. Put reusable settings in a leading `slots`
+  section of a primitive, assumption or oracle. Fill them by name in the problem.
+  A setting cannot be left as `?`. Keep generic lemmas in ordinary Lean.
+* Define new games with `sigaba assumption X where` and a `decision (real : Bool) := …`
+  or `search := …` body.
   Assumptions never use oracles. Their schedules and strengths belong to the problem.
 * Design AI supplies `sigaba submission U : <Ns>.X where …` with a `proof` block.
   It generates `U.data`, `U.target` and the theorem `U : U.target`. Its trusted target is
