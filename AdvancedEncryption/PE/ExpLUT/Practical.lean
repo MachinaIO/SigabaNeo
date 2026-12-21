@@ -39,7 +39,7 @@ import PE.ExpLUT.Practical.Decompress
 import PE.ExpLUT.Practical.Encoding
 import PE.ExpLUT.Practical.Radix
 import PE.ExpLUT.Practical.CompactCorrectness
-import PE.ExpLUT.Practical.Correctness.Companion
+import PE.ExpLUT.Practical.Correctness.Compiled
 
 /-! Practical parameters and conditional games for ExpLUT PE, independent of the
 registry used by the asymptotic submission. -/

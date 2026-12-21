@@ -2,6 +2,9 @@
 
 **Partial verification.** The standalone programs run on the CPU and GPU.
 Lean proves exact replay and fair-tape laws for the mathematical core.
+For all three profiles, every authorized tape either aborts at an upstream
+stage or returns the original bit. The proof covers arbitrary supported
+branching programs and all the retry policies below.
 The implication from device refinement to the same laws is proved, but
 the concrete PTX does not yet discharge its premise. All small-profile
 regressions pass. The full calendar CUDA fixture completed all 2,560 branch
@@ -53,11 +56,11 @@ CALENDAR_SPILL=1 ARCH=sm_89 gpu/explut_pe/run.sh pe-cuda calendar run
 git diff --check
 ```
 
-At the companion and stability checkpoint, AdvancedEncryption
-completed 10,925 jobs. The log audit covered 95 exported theorems and
+At the authorized transcript checkpoint, AdvancedEncryption
+completed 10,953 jobs. The log audit covered 95 exported theorems and
 eight definitions. An independent traversal with `Lean.collectAxioms`
-checked 4,273 theorem constants in 142 Practical modules, including the
-nested scalar, gadget, convolution and stability proofs. The separate Lean 4.35.0
+checked 4,461 theorem constants in 156 Practical modules, including the
+nested scalar, gadget, convolution, stability and correctness proofs. The separate Lean 4.35.0
 Lachesis project built 20,763 jobs and passed 226 theorem checks,
 65 distinct entry decodes and eleven byte replay plans. Four host-schedule
 theorems are shared between the projects. Every checked dependency list was
@@ -214,7 +217,7 @@ floor(q/4) = 1792332924616247421097606336087230097555502436907136225619415881899
 ```
 
 The two F = 1 outputs are unrestricted. These tests cover the specified
-deterministic tapes. Full host replay and universal correctness remain open.
+deterministic tapes. Full host replay and universal device refinement remain open.
 
 ### Indexed calendar regression
 
@@ -344,14 +347,7 @@ The three closed maps in `FiniteInstances` are `FinitePE.smallPE`,
   ciphertext and agrees with `Compact.evalPK` for the one-step query. It
   connects the actual KeyGen machine to the conditional column law through
   `tm_columns`.
-* `Correctness.Companion` proves the compact ciphertext equations on
-  every live slot and digit from the actual encryption tape. Both
-  compression operations are covered. `product_bound` controls the
-  two-row contraction. These estimates alone do not assert decryption
-  correctness.
-* `FinitePE.tm_authorized` needs the transcript row identities, authorization
-  and residual bound. The code does not prove those hypotheses for every
-  generated ciphertext. `FinitePE.reduction` transfers a bound under
+* `FinitePE.reduction` transfers a bound under
   `Alignment`. It leaves adaptive simulation and the endpoint estimates
   open. No PE security theorem is claimed.
 * `Host.lean` links to the shared scheduling source. `PracticalDispatch`
@@ -359,6 +355,43 @@ The three closed maps in `FiniteInstances` are `FinitePE.smallPE`,
   abort, on every reachable input and tape under a permutation. The
   Lachesis launch graph has a separate per-action simulation hypothesis.
   Neither hypothesis has been proved for this executable.
+
+## Authorized correctness of the finite protocol
+
+[`Correctness.Verdict`](../../AdvancedEncryption/PE/ExpLUT/Practical/Correctness/Verdict.lean)
+proves `small_verified`, `noisy_verified` and `calendar_verified`. For
+every representable predicate and attribute with result zero and either
+input bit, the final word is empty exactly when Setup, KeyGen or Enc
+aborts. Otherwise it is the singleton containing the input bit. The
+statement holds on each logical tape and on the entire support of the
+reference machine joint law. Incorrect nonempty output has mass zero.
+This leaves the probability of abort as a separate quantity.
+
+The closed cases cover the original three profiles, the five-extension
+calendar variant, the 23-column-attempt variants of all three profiles
+and the 64-column-attempt calendar variant. `Correctness.saved` covers
+the full physical replay with arbitrary padding of the specified lengths.
+`Correctness.compiled_dec` also proves the actual gate-compiled decoder
+returns this bit on generated successful inputs. `Correctness.compose`
+takes a circuit implementing the chosen KeyGen.
+
+The proof derives the row identities and residual estimate required by
+`FinitePE.tm_authorized`. It follows the compressed companion, the two
+products, radix switches, LUT and final transition for every supported
+depth. It then contracts the anchor, helper, compressed, identity and
+evaluated blocks with the generated key. Only the last `2*tau` columns
+incur the evaluation bound. The kernel checked each strict inequality
+`factor * budget < (q+2)/4` with integer division.
+
+| Profile | Ordinary columns | Evaluated columns | Factor |
+| --- | ---: | ---: | ---: |
+| small | 1,180 | 42 | 98,116 |
+| smallNoisy | 1,180 | 42 | 23,683 |
+| calendar | 774,656 | 60 | 11 |
+
+The deterministic result requires no sampler-distance, spectral or
+independent-coin assumption. It does not transfer to a concrete binary
+until the device refinement premise is established.
 
 ## Remaining trust boundary
 
