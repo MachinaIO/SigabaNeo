@@ -3,7 +3,8 @@
 Status: **implemented** (`SigabaNeoDSL/`, the trusted-core changes of §13, `SigabaNeoStd`).
 §15 lists where the implementation differs from the agreed design and what is not ported yet.
 Examples that compile: `SigabaNeoDSL/Tests/Examples.lean`, `SigabaNeoStd/Foundations/`
-(`Cipher`, `UHF`, `RandomOracle`, `KeyAgreement`), `SigabaNeoStd/Lattices/`.
+(`Cipher`, `UHF`, `RandomOracle`, `PseudorandomOracle`, `IdealObfuscation`, `KeyAgreement`),
+`SigabaNeoStd/Lattices/`.
 
 ## 0. Goal
 
@@ -512,6 +513,11 @@ It has no direct channel to `Eval`. As in §4.3, queries to `F` take machine ste
 carry no extra charge. The declared cost of `Eval` applies when a submission uses the oracle.
 The cost bound uses the machine's squared advantage as in §5.1. A property is a condition on
 the allowed implementations, so declaring it does not prove that a given implementation meets it.
+
+For a complete example, [`PseudorandomOracle`](../SigabaNeoStd/Foundations/PseudorandomOracle.lean)
+combines a statistical law for the shared permutation with a `DecisionHard` property for one
+hidden key. [`IdealObfuscationInPrO`](../SigabaNeoStd/Foundations/IdealObfuscation.lean) uses
+that oracle and routes the adversary's queries through the real or simulated interface.
 
 ### 7.3 Meaning of using an oracle
 
