@@ -238,17 +238,11 @@ theorem success_scale (hm : Matches p a) (r : ℕ) (k : Key p) :
   exact (stage_law _ _ (encode p) (slots p) (gap p)
     (finish H P D F K T) a hm.known).1 r k
 
-theorem five_abort (hm : Matches p a) (δ : ℝ≥0∞)
-    (h : ∀ v, (∀ i, (v i : ZMod p.q).valMinAbs.natAbs ≤ p.keyCutoff) →
-      ((BitString.uniformList (gap p)).map (finish H P D F K T v)) none ≤ δ) :
-    law H P D F K T a 4 none ≤ ENNReal.ofReal (1/2^128) + δ := by
-  let _ : NeZero p.q := ⟨H.hq.ne'⟩
-  apply (stage_law _ _ (encode p) (slots p) (gap p)
-    (finish H P D F K T) a hm.known).2.2.2 δ hm.size
-  intro v hv
-  apply h
+theorem reachable [NeZero p.q] (hm : Matches p a) {r : ℕ}
+    (v : Fin (slots p) → ZMod p.q) (hv : extension a (encode p) (slots p) r (some v) ≠ 0) :
+    ∀ i, (v i).valMinAbs.natAbs ≤ p.keyCutoff := by
   intro i
-  have hval := ((word_law _ (encode p)).1 a hm.known).2.2.1 (slots p) 5 v
+  have hval := ((word_law _ (encode p)).1 a hm.known).2.2.1 (slots p) r v
   rw [hval, batch_mass] at hv
   have hi : candidate a (encode p) 128 (some (v i)) ≠ 0 := by
     intro hi
@@ -262,16 +256,16 @@ theorem five_abort (hm : Matches p a) (δ : ℝ≥0∞)
     · cases he
     · rename_i hz
       rw [← Option.some.inj he, hm.cutoff]
-      apply le_trans _ (le_of_not_gt hz)
-      unfold encode
-      have hnat (n : ℕ) : (n : ZMod p.q).valMinAbs.natAbs ≤ n := by
-        rw [ZMod.valMinAbs_natAbs_eq_min, ZMod.val_natCast]
-        exact (min_le_left _ _).trans (Nat.mod_le _ _)
-      cases z with
-      | ofNat n => simpa using hnat n
-      | negSucc n =>
-        rw [Int.cast_negSucc, ZMod.natAbs_valMinAbs_neg]
-        simpa using hnat (n+1)
+      exact (SigabaNeo.Lattices.zabs_intCast_le (q := p.q) z).trans (le_of_not_gt hz)
+
+theorem five_abort (hm : Matches p a) (δ : ℝ≥0∞)
+    (h : ∀ v, (∀ i, (v i : ZMod p.q).valMinAbs.natAbs ≤ p.keyCutoff) →
+      ((BitString.uniformList (gap p)).map (finish H P D F K T v)) none ≤ δ) :
+    law H P D F K T a 4 none ≤ ENNReal.ofReal (1/2^128) + δ := by
+  let _ : NeZero p.q := ⟨H.hq.ne'⟩
+  apply (stage_law _ _ (encode p) (slots p) (gap p)
+    (finish H P D F K T) a hm.known).2.2.2 δ hm.size
+  exact fun v hv => h v (reachable hm v hv)
 
 #print axioms first_extension
 #print axioms key_original

@@ -356,7 +356,7 @@ private theorem abort (hi : IndexedLaw) (r : ℕ) :
         ((BitString.uniformList g).map (post v)) none := by
   rw [expand p encode n g post hi r, PMF.pure_apply, ite_eq_left rfl, mul_one]
 
-private theorem upper (hi : IndexedLaw) (r : ℕ)
+theorem stage_upper (hi : IndexedLaw) (r : ℕ)
     (δ : ℝ≥0∞) (h : ∀ v, extension p encode n (r+1) (some v) ≠ 0 →
       ((BitString.uniformList g).map (post v)) none ≤ δ) :
     stage p encode n g r post none ≤ extension p encode n (r+1) none + δ := by
@@ -400,7 +400,7 @@ theorem stage_law : StageLaw := by
   · rintro rfl rfl
     exact ho.trans_le (ENNReal.toReal_mono (PMF.apply_ne_top _ _) (low 0))
   · intro δ hn h
-    refine (upper p encode n g post hi 4 δ h).trans (add_le_add ?_ le_rfl)
+    refine (stage_upper p encode n g post hi 4 δ h).trans (add_le_add ?_ le_rfl)
     rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
     exact ENNReal.ofReal_le_ofReal (hf n hn)
 

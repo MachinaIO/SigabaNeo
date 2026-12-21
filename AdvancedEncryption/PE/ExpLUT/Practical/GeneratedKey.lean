@@ -1,5 +1,5 @@
 import PE.ExpLUT.Practical.AnchorCutoff
-import PE.ExpLUT.Practical.Decompress
+import PE.ExpLUT.Practical.Encoding
 import PE.ExpLUT.Practical.Radix
 import SigabaNeoStd.Lattices.Automorphism.Ring
 
@@ -16,17 +16,11 @@ set_option maxRecDepth 10000
 
 variable {p : Params}
 
-theorem odd_p (h : p.AlgOK) : Odd p.p := by
-  obtain ⟨_,⟨_,_,_,_,_,_,hm⟩,_⟩ := h
-  refine List.prod_induction Odd (fun _ _ ha hb => ha.mul hb) odd_one fun l hl => ?_
-  have ht := (hm l (List.mem_append_right _ hl)).2.2
-  rw [Nat.odd_iff, ← Nat.mod_mod_of_dvd l (Nat.dvd_mul_right 2 p.n), ht]
-
 theorem lift_down (H : Fits p) (u : Big p) (x : R p) :
     down p (fun i => u i + (p.p : ZMod p.Q) * ((x i - down p u i).val : ℕ)) = x := by
   let _ : NeZero p.q := ⟨H.hq.ne'⟩
   let _ : NeZero p.Q := ⟨H.hQ.ne'⟩
-  have hp := odd_p H.alg
+  have hp := Dc.odd_product p H.alg.2.1
   have nz : (p.p : ℤ) ≠ 0 := by exact_mod_cast hp.pos.ne'
   funext i
   let b := x i - down p u i

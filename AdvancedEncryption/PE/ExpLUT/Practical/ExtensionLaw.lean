@@ -41,7 +41,7 @@ theorem splitOption {α : Type} (f : Option α → ℝ≥0∞) :
   rw [CompleteLattice.summable.tsum_sum CompleteLattice.summable]
   simp [add_comm]
 
-private theorem retry_mass {α : Type} (p : PMF (Option α)) (r : ℕ) :
+theorem retry_mass {α : Type} (p : PMF (Option α)) (r : ℕ) :
     retry p r none = p none ^ r ∧
     ∀ x, retry p r (some x) = scale p r * p (some x) := by
   classical

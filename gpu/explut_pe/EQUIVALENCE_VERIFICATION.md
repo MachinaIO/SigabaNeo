@@ -53,10 +53,10 @@ CALENDAR_SPILL=1 ARCH=sm_89 gpu/explut_pe/run.sh pe-cuda calendar run
 git diff --check
 ```
 
-At the generated key and convolution checkpoint, AdvancedEncryption
-completed 10,839 jobs. The log audit covered 95 exported theorems and
+At the column retry checkpoint, AdvancedEncryption
+completed 10,845 jobs. The log audit covered 95 exported theorems and
 eight definitions. An independent traversal with `Lean.collectAxioms`
-checked 3,406 theorem constants in 99 Practical modules, including the
+checked 3,500 theorem constants in 102 Practical modules, including the
 nested scalar, gadget and convolution proof modules. The separate Lean 4.35.0
 Lachesis project built 20,756 jobs and passed 208 theorem checks,
 65 distinct entry decodes and eleven byte replay plans. Four host-schedule
@@ -257,6 +257,13 @@ The three closed maps in `FiniteInstances` are `FinitePE.smallPE`,
   through the large modulus, inverse automorphisms, all anchors and the
   complete extension. It applies to every retry count without a
   spectral assumption. It gives no probability of success by itself.
+* `ConditionalTail` controls oversized coefficients under the full
+  conditional Gaussian law. `KeyProbability` transfers this to the
+  finite draws with explicit spectral and perturbation hypotheses.
+  `ColumnRetry` reserves a fresh block for each retry of a complete
+  anchor column and proves the finite tape law, machine replay, joint
+  distribution, successful key equation and conditional failure bound.
+  See [the tape layout and bounds](GAUSSIAN_CERTIFICATE.md#whole-column-retries).
 * `FiniteCore` defines injective fixed-length encodings of canonical
   coefficients, trapdoors, BP programs and attributes. The empty word
   propagates abort. The predicate is supplied to KeyGen and Dec, and the

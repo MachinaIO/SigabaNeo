@@ -119,7 +119,7 @@ theorem inflate_bounded (v : Fin (slots p) → ZMod p.q)
   · simp [zabs]
   · exact hv _
 
-private theorem checked_failure (h : p.AlgOK) (v : Key p)
+theorem checked_failure (h : p.AlgOK) (v : Key p)
     (hv : ∀ j i, zabs (v j i) ≤ p.keyCutoff) (x : Fin p.W → Option (Column p)) :
     (gather x).bind (checkedKey v) = none ↔ ∃ t, x t ∈ badColumn p := by
   classical

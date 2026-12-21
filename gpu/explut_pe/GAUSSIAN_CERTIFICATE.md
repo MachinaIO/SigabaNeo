@@ -222,3 +222,49 @@ positive original probability implying that the emitted key is nonempty.
 This covers correlation with Setup, Enc and Dec. The theorem
 `calendar_five_execution` covers the finite reference machines on fair
 tapes. CUDA agreement requires a separate refinement proof.
+
+## Whole-column retries
+
+[ConditionalTail](../../AdvancedEncryption/PE/ExpLUT/Practical/ConditionalTail.lean)
+compares the target masses of any two syndromes through the projected
+convolution. Translating a large integer coefficient by either sign of
+`keyCutoff + 1` moves its fiber into exactly one other fiber. This gives
+an ideal conditional overflow probability of at most
+`2 * mB * n / 1400000000`. The argument includes all modular lifts and
+uses no independence between coordinates after conditioning.
+
+[KeyProbability](../../AdvancedEncryption/PE/ExpLUT/Practical/KeyProbability.lean)
+adds the finite column TV charge. The bounds below apply to each fixed
+trapdoor satisfying `Convolution.Domain` and `AnchorTail.Stable`, with
+arbitrary public input and predicate. They assume a fresh fair tape.
+The probability of drawing such a trapdoor in Setup remains separate.
+
+| Profile | Single column failure | KeyGen failure with five extension candidates | With 23 candidates per column as well |
+| --- | ---: | ---: | ---: |
+| small, smallNoisy | ≤ 1/290000 | ≤ 1/72000 | ≤ 2^-128 |
+| calendar | ≤ 1/72 | ≤ 39/40 | ≤ 2^-128 |
+
+The middle column uses a product over independent anchor tapes given
+the extension. These are conservative upper bounds, not measurements.
+For the last column the proved sum is bounded by
+`22911254528 * (1/6500000000)^5 + 256 * (1/72)^23`.
+
+[ColumnRetry](../../AdvancedEncryption/PE/ExpLUT/Practical/ColumnRetry.lean)
+defines the separate finite maps `small23`, `noisy23` and `calendar23`.
+For the latter, all offsets and lengths in the following table count
+64-bit words. Both row and candidate numbers are zero-based.
+
+| Region | Start | Length |
+| --- | ---: | ---: |
+| First extension | 0 | 8797921738752 |
+| Candidate t for row i | 8797921738752 + (23 i + t) × 7801405440 | 7801405440 |
+| Further extension c, 0 ≤ c < 4 | 54732596969472 + c × 8797921738752 | 8797921738752 |
+
+The complete logical tape occupies 89924283924480 words. `rows_at`
+proves the address formula and `calendar_layout` checks the counts.
+The retry discards all fields of the failed column, including its
+perturbation. Each successful atom for a fixed target is multiplied by
+the same geometric sum. This multiplier can depend on the target, so
+the earlier joint conditioning theorem for extension-only retries
+does not apply to this variant. `ColumnRetry.execution` gives the
+joint transcript law of its own compiled machine.

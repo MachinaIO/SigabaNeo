@@ -25,6 +25,8 @@ import PE.ExpLUT.Practical.ConvolutionChecks
 import PE.ExpLUT.Practical.IndexedCore
 import PE.ExpLUT.Practical.AnchorCutoff
 import PE.ExpLUT.Practical.GeneratedKey
+import PE.ExpLUT.Practical.KeyProbability
+import PE.ExpLUT.Practical.ColumnRetry
 import PE.ExpLUT.Practical.CosetTransfer
 import PE.ExpLUT.Practical.GateProgram
 import PE.ExpLUT.Practical.CircuitRecipe
