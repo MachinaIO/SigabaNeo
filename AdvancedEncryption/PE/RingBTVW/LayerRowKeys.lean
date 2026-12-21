@@ -99,7 +99,8 @@ def KeyWitness.Valid (d : KeyWitness S t) (pk : MPK ringS cols (TrapCol k)) : Pr
   (∀ j, pk.Bj j = pk.B₀ * d.W j + bitsOf ringS d.Ψ j • (ringS).Γ₁.G) ∧
   (∀ i a b, cnorm (d.Rm i a b) ≤ 1) ∧ ∀ j a b, cnorm (d.W j a b) ≤ 1
 
-noncomputable def KeyWitness.answer (d : KeyWitness S t) (pk : MPK ringS cols (TrapCol k))
+/-- The simulated answer to a query whose word is already a predicate word. -/
+noncomputable def KeyWitness.rawAnswer (d : KeyWitness S t) (pk : MPK ringS cols (TrapCol k))
     (w : List Bool) : PMF (List Bool) :=
   if w.length ≤ predicateBound S n then
     let f := (RegisterExecution.decoded S n w).predicate
@@ -107,6 +108,11 @@ noncomputable def KeyWitness.answer (d : KeyWitness S t) (pk : MPK ringS cols (T
     (keyLaw (cfg).Big (cfg).Small (cfg).hBig (cfg).dec pk (simTrap (Wt := TrapCol k) M)).map
       fun o => (publicCodec n (digit_capacity idx) cfg).enc pk ++ (keyEnc cfg).enc (keyOfOutput o)
   else PMF.pure []
+
+/-- The simulated answer to a key query: the table word is rewritten first. -/
+noncomputable def KeyWitness.answer (d : KeyWitness S t) (pk : MPK ringS cols (TrapCol k))
+    (w : List Bool) : PMF (List Bool) :=
+  d.rawAnswer pk (TableFront.prep S n w)
 
 /-- Sampling the witness with the selected view suffices for all subsequent key
 queries, including overlong and authorized words. The distribution delivered to
@@ -131,11 +137,11 @@ theorem simulated_joint_post {Secret : Type} (hS : 0 < S) (A : Machine 3)
   intro x s hs w off
   obtain ⟨hx,hΨ,hB,hR,hW⟩ := valid x s hs
   change (witness s).answer (view s).1 w = publicKeyAnswer S t (view s).1 w
-  by_cases fits : w.length ≤ predicateBound S n
+  by_cases fits : (TableFront.prep S n w).length ≤ predicateBound S n
   · have denied : ¬ PE.Authorized (U := U) p (implementation S hS n) w x := of_decide_eq_false off
     rw [← hx] at denied
-    simp only [KeyWitness.answer,ite_eq_left fits]
+    simp only [KeyWitness.answer,KeyWitness.rawAnswer,ite_eq_left fits]
     exact simulated_key_answer hS _ w fits denied _ _ _ _ _ hΨ hB hR hW
-  · simp [KeyWitness.answer,publicKeyAnswer,fits]
+  · simp [KeyWitness.answer,KeyWitness.rawAnswer,publicKeyAnswer,fits]
 
 end AdvancedEncryption.RingBTVW.LayerProgram.Hybrids

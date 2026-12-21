@@ -1,13 +1,16 @@
 import PE.RingBTVW.LayerDecode
+import PE.RingBTVW.TableFront
 
-/-! The public evaluator checks the predicate format accepted by KeyGen. -/
+/-! The public evaluator rewrites the table word into a predicate word (`TableFront.prep`) and
+checks the predicate format accepted by KeyGen. -/
 namespace AdvancedEncryption.RingBTVW.LayerProgram
 
 open SigabaNeo PE.BranchingProgram
 
 private def evalFields (S n L : ℕ) (xs : List (List Bool)) : List (List Bool) :=
-  [[(readPredicate S n (xs.getD 1 [])).isSome && decide ((encodeTuple xs).length ≤ L) &&
-    !circuitBit S n (xs.getD 1 []) (xs.getD 2 [])]]
+  [[(readPredicate S n (TableFront.prep S n (xs.getD 1 []))).isSome &&
+    decide ((encodeTuple xs).length ≤ L) &&
+    !circuitBit S n (TableFront.prep S n (xs.getD 1 [])) (xs.getD 2 [])]]
 
 private theorem finite_eval (S n L : ℕ) : ∃ b, {xs | evalFields S n L xs ≠ b}.Finite := by
   refine ⟨[[false]], Set.Finite.subset ((List.finite_length_le Bool L).preimage
@@ -27,17 +30,17 @@ theorem publicEval_deterministic (S n L : ℕ) : (publicEval S n L).Deterministi
 theorem public_authorized {S n L} (hS : 0 < S) (impl : Impl PE.sig)
     (eval : impl.machine .eval = publicEval S n L) (C : List Bool) (x : Growing.Attribute n) :
     PE.Authorized (U := Growing.univ S hS n) (linearUseParams n) impl C x ↔
-      (readPredicate S n C).isSome = true ∧
+      (readPredicate S n (TableFront.prep S n C)).isSome = true ∧
       (encodeTuple [PE.paramsWord (Growing.univ S hS n) (linearUseParams n), C, Growing.encAttribute n x]).length ≤ L ∧
-      circuitBit S n C (Growing.encAttribute n x) = false := by
+      circuitBit S n (TableFront.prep S n C) (Growing.encAttribute n x) = false := by
   let xs := [PE.paramsWord (Growing.univ S hS n) (linearUseParams n), C, Growing.encAttribute n x]
   have law : (publicEval S n L).run (encodeTuple xs) = PMF.pure (encodeTuple (evalFields S n L xs)) :=
     (Classical.choose_spec (Machine.exists_of_almostConst (encIn := PE.Gates.encTuple)
       (encOut := PE.Gates.encTuple) (finite_eval S n L))).2 xs
-  let bit := (readPredicate S n C).isSome && decide ((encodeTuple xs).length ≤ L) &&
-    !circuitBit S n C (Growing.encAttribute n x)
+  let bit := (readPredicate S n (TableFront.prep S n C)).isSome &&
+    decide ((encodeTuple xs).length ≤ L) && !circuitBit S n (TableFront.prep S n C) (Growing.encAttribute n x)
   have fields : evalFields S n L xs = [[bit]] := by
-    cases h : (readPredicate S n C).isSome <;> simp [evalFields, xs, bit, h]
+    cases h : (readPredicate S n (TableFront.prep S n C)).isSome <;> simp [evalFields, xs, bit, h]
   rw [fields] at law
   unfold PE.Authorized PE.eval Impl.run
   rw [eval]
@@ -52,12 +55,35 @@ theorem public_authorized {S n L} (hS : 0 < S) (impl : Impl PE.sig)
   · simp only [zero_ne_one, false_iff]
     simpa [eq_comm (a := true), bit, and_assoc, xs] using h
 
+/-- **The table word of a program is authorized exactly where the program outputs `false`.** -/
+theorem authorized_tableWord {S n} (hS : 0 < S) (impl : Impl PE.sig)
+    (eval : impl.machine .eval = publicEval S n (evalBound S hS n)) (F : Growing.Program S n)
+    (x : Growing.Attribute n) :
+    PE.Authorized (U := Growing.univ S hS n) (linearUseParams n) impl (Growing.tableWord hS n F) x ↔
+      Growing.output hS n F x = false := by
+  rw [public_authorized hS impl eval _ x, TableFront.prep_tableWord, read_predicateWord hS F,
+    compiled_bit hS F x]
+  have fits : (encodeTuple [PE.paramsWord (Growing.univ S hS n) (linearUseParams n),
+      Growing.tableWord hS n F, Growing.encAttribute n x]).length ≤ evalBound S hS n := by
+    simp only [Tape.Prog.encodeTuple_cons, Tape.Prog.encodeTuple_nil, List.length_append,
+      Tape.Prog.length_frame, List.length_nil, evalBound]
+    have := Growing.attribute_length x
+    have := TableFront.tableWord_length_le hS n F
+    omega
+  exact ⟨fun h => h.2.2, fun h => ⟨rfl, fits, h⟩⟩
+
+/-- **A word that is no table word is never authorized.** -/
+theorem not_authorized_of_not_canonical {S n} (hS : 0 < S) (impl : Impl PE.sig)
+    (eval : impl.machine .eval = publicEval S n (evalBound S hS n)) {C : List Bool}
+    (h : ¬ ∃ F, Growing.tableWord hS n F = C) (x : Growing.Attribute n) :
+    ¬ PE.Authorized (U := Growing.univ S hS n) (linearUseParams n) impl C x := by
+  rw [public_authorized hS impl eval C x, TableFront.prep_of_not_canonical hS h]
+  rintro ⟨ok, _⟩
+  simp [readPredicate, TableFront.length_junk] at ok
+
 theorem expressive {S n} (hS : 0 < S) (impl : Impl PE.sig)
     (eval : impl.machine .eval = publicEval S n (evalBound S hS n)) :
-    PE.Expressive (Growing.univ S hS n) (linearUseParams n) impl := by
-  intro F
-  refine ⟨predicateWord hS F, fun x => ?_⟩
-  rw [public_authorized hS impl eval (predicateWord hS F) x, read_predicateWord hS F, compiled_bit hS F x]
-  exact ⟨fun h => h.2.2, fun h => ⟨rfl, eval_input_fits hS F x, h⟩⟩
+    PE.Expressive (Growing.univ S hS n) (linearUseParams n) impl :=
+  fun F => ⟨Growing.tableWord hS n F, fun x => authorized_tableWord hS impl eval F x⟩
 
 end AdvancedEncryption.RingBTVW.LayerProgram

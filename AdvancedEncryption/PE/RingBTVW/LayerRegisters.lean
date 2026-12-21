@@ -178,6 +178,144 @@ theorem authorized {S n L} (hS : 0 < S) (F : Growing.Program S n) (x : Growing.A
   exact ⟨fun hh => (predicateWord_eval hS F x).symm.trans hh.2,
     fun hh => ⟨fits, (predicateWord_eval hS F x).trans hh⟩⟩
 
+/-! ### The predicate word gate by gate -/
+
+/-- A wire of gate `k`: references to gate `k` or later read the constant. -/
+def clampW {ι : Type} (k : ℕ) : Wire ι → Wire ι
+  | .gate j => if j < k then .gate j else .one
+  | w => w
+
+/-- The gates from position `k` on, with forward references replaced by the constant. -/
+def clampFrom {ι : Type} : ℕ → SLP ι → SLP ι
+  | _, [] => []
+  | k, g :: gs => ⟨clampW k g.a, clampW k g.b⟩ :: clampFrom (k+1) gs
+
+theorem clampFrom_append {ι : Type} (k : ℕ) (A B : SLP ι) :
+    clampFrom k (A ++ B) = clampFrom k A ++ clampFrom (k + A.length) B := by
+  induction A generalizing k with
+  | nil => simp [clampFrom]
+  | cons g A ih =>
+    simp only [List.cons_append, clampFrom, ih, List.length_cons]
+    congr 3
+    omega
+
+@[simp] theorem length_clampFrom {ι : Type} : ∀ (k : ℕ) (gs : SLP ι), (clampFrom k gs).length = gs.length
+  | _, [] => rfl
+  | k, _ :: gs => by simp [clampFrom, length_clampFrom (k+1) gs]
+
+private theorem src_wire {ι : Type} (W k : ℕ) (fits : k ≤ W) (m : Fin W → Wire ι)
+    (hm : ∀ r : Fin W, r.val < k → m r = .gate r.val) (w : Wire ι) :
+    (src W k fits w).wire m = clampW k w := by
+  cases w with
+  | one | input => rfl
+  | gate j =>
+    simp only [src, clampW]
+    split
+    · rename_i hj
+      exact hm ⟨j, hj.trans_le fits⟩ hj
+    · rfl
+
+private theorem toSLP_instructions {ι : Type} (W : ℕ) : ∀ (p acc : SLP ι) (k : ℕ)
+    (_ : k = acc.length) (h : k + p.length ≤ W) (m : Fin W → Wire ι),
+    (∀ r : Fin W, r.val < k → m r = .gate r.val) →
+    (RP.toSLPAux (instructions W p k h) (acc, m)).1 = acc ++ clampFrom k p ∧
+      ∀ r : Fin W, r.val < k + p.length →
+        (RP.toSLPAux (instructions W p k h) (acc, m)).2 r = .gate r.val
+  | [], acc, k, hk, h, m, hm => ⟨by simp [instructions, RP.toSLPAux, clampFrom],
+      fun r hr => hm r (by simpa using hr)⟩
+  | g :: gs, acc, k, hk, h, m, hm => by
+    have hW : k < W := by simp only [List.length_cons] at h; omega
+    let dst : Fin W := ⟨k, hW⟩
+    let gate : Gate ι := ⟨clampW k g.a, clampW k g.b⟩
+    let regs := Function.update m dst (.gate acc.length)
+    have inv (r : Fin W) (hr : r.val < k + 1) : regs r = .gate r.val := by
+      by_cases eq : r = dst
+      · subst r; simp [regs, dst, hk]
+      · have ne : r.val ≠ k := fun e => eq (Fin.ext e)
+        rw [show regs r = m r from Function.update_of_ne eq _ _]
+        exact hm _ (by omega)
+    obtain ⟨c, w⟩ := toSLP_instructions W gs (acc ++ [gate]) (k+1) (by simp [hk])
+      (by simp only [List.length_cons] at h; omega) regs inv
+    have step : RP.toSLPAux (instructions W (g :: gs) k h) (acc, m) =
+        RP.toSLPAux (instructions W gs (k+1) (by simp only [List.length_cons] at h; omega))
+          (acc ++ [gate], regs) := by
+      simp only [instructions, RP.toSLPAux, src_wire W k (by omega) m hm, gate, regs, dst]
+    rw [step]
+    refine ⟨?_, fun r hr => w r (by simp only [List.length_cons] at hr; omega)⟩
+    rw [c]
+    simp [clampFrom, gate]
+
+/-- The register predicate is the padded compiled program, read at its last gate. -/
+theorem registerPredicate_eq {S n : ℕ} (hS : 0 < S) (F : Growing.Program S n) :
+    registerPredicate hS F =
+      (clampFrom 0 (padded (compile hS n F)), .gate ((compile hS n F).1.length + 1)) := by
+  let p := padded (compile hS n F)
+  obtain ⟨c, w⟩ := toSLP_instructions p.length p [] 0 rfl (by simp) (fun _ => .one)
+    (fun r h => absurd h (Nat.not_lt_zero _))
+  unfold registerPredicate RP.pred RP.toSLP registers
+  refine Prod.ext (c.trans (List.nil_append _)) ?_
+  exact w (outputReg hS F) (by simp [outputReg, p, padded])
+
+/-- The word of the gates from position `k` on. -/
+def clampWord {N : ℕ} (k : ℕ) (gs : SLP (Fin N)) : List Bool := unparse (toGates N (clampFrom k gs))
+
+theorem clampWord_append {N : ℕ} (k : ℕ) (A B : SLP (Fin N)) :
+    clampWord k (A ++ B) = clampWord k A ++ clampWord (k + A.length) B := by
+  simp [clampWord, clampFrom_append, toGates, unparse]
+
+theorem predicateWord_eq {S n : ℕ} (hS : 0 < S) (F : Growing.Program S n) :
+    predicateWord hS F = clampWord 0 (padded (compile hS n F)) ++
+      unparse [(0, wireIdx (n*8) (.gate ((compile hS n F).1.length + 1))),
+        (wireIdx (n*8) (.gate ((compile hS n F).1.length + 2)),
+          wireIdx (n*8) (.gate ((compile hS n F).1.length + 2)))] := by
+  rw [predicateWord, registerPredicate_eq]
+  simp [SLP.notW, SLP.addNand, predGates, toGates, unparse, clampWord, padded, wireIdx]
+
+private theorem clamp_blocks {N : ℕ} (base c : ℕ) : ∀ (t : ℕ) (blk : Fin t → SLP (Fin N)),
+    (∀ j, (blk j).length = c) →
+    clampWord (base + c) ((List.finRange t).reverse.flatMap blk) =
+      (List.finRange t).reverse.flatMap (fun j => clampWord (base + (t - j.val)*c) (blk j)) ∧
+      ((List.finRange t).reverse.flatMap blk).length = t * c
+  | 0, _, _ => ⟨by simp [clampWord, clampFrom, toGates, unparse], by simp⟩
+  | t+1, blk, hl => by
+    obtain ⟨ih, il⟩ := clamp_blocks base c t (fun j => blk j.succ) (fun j => hl _)
+    rw [List.finRange_succ, List.reverse_cons, ← List.map_reverse, List.flatMap_append,
+      List.flatMap_map, List.flatMap_append, List.flatMap_map, clampWord_append, ih, il]
+    simp only [List.flatMap_singleton, Fin.val_succ, Fin.val_zero, List.length_append, hl]
+    refine ⟨?_, by simp only [il] at *; ring⟩
+    congr 1
+    · apply List.flatMap_congr
+      intro j _
+      rw [show t + 1 - (j.val + 1) = t - j.val by omega]
+    · congr 1
+      simp only [Nat.sub_zero]
+      ring
+
+/-- The fixed end of a predicate word at index `t + 1`. -/
+def tailWord (S t : ℕ) : List Bool :=
+  let L := 1 + (t+1)*(S*1020)
+  let o : Wire (Input (t+1)) := .gate (1 + t*(S*1020) + 1019)
+  clampWord L [⟨o, o⟩, ⟨.gate L, .gate L⟩] ++
+    unparse [(0, wireIdx ((t+1)*8) (.gate (L + 1))),
+      (wireIdx ((t+1)*8) (.gate (L + 2)), wireIdx ((t+1)*8) (.gate (L + 2)))]
+
+/-- **A predicate word, layer by layer**: the output layer, one block per transition layer (the
+last first, each depending only on its transition), and a fixed end. -/
+theorem predicateWord_blocks {S t : ℕ} (hS : 0 < S) (F : Growing.Program S (t+1)) :
+    predicateWord hS F = clampWord 0 (finalG (Fin.last t) F.out) ++
+      (List.finRange t).reverse.flatMap (fun j =>
+        clampWord (1 + (t - j.val)*(S*1020)) (layerBlock 1 t j.val j.castSucc (F.step j))) ++
+      tailWord S t := by
+  obtain ⟨code, out⟩ := compile_code hS t F
+  have len := compile_length hS t F
+  obtain ⟨blocks, blen⟩ := clamp_blocks (N := (t+1)*8) 1 (S*1020) t
+    (fun j => layerBlock 1 t j.val j.castSucc (F.step j)) (fun j => layerBlock_length ..)
+  rw [predicateWord_eq, len, padded]
+  rw [code, out, clampWord_append, clampWord_append, finalG_length, Nat.zero_add, blocks,
+    List.length_append, finalG_length, blen, tailWord,
+    show 1 + S * 1020 + t * (S * 1020) = 1 + (t + 1) * (S * 1020) by ring]
+  simp only [List.append_assoc, Nat.zero_add]
+
 /-- The key evaluator skips the leading format bit and consumes the instruction triples. -/
 def blockWord {S n} (hS : 0 < S) (F : Growing.Program S n) (width : ℕ) :=
   false :: RP.rpW width (registers hS F)

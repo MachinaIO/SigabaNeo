@@ -163,7 +163,7 @@ theorem queryBudget_poly {a b c d : ℕ}
     rw [RingBTVW.Prog.timeBoundT_liftP]
     exact (read_public_bounds ..).2
   have atime : PolyCost (fun t => ((rowComponents S t hS j (reference S t j)).authP).timeBoundT
-      (io2 (cut t) (codes t).nA 0)) 4 := by
+      (io2 (cut t) (codes t).nA 0)) 6 := by
     simp only [rowComponents,selectedComps,RingBTVW.Prog.timeBoundT_liftP]
     exact (Authorization.resources S).1.succIndex
   have ctime : PolyCost (fun t => ((rowComponents S t hS j (reference S t j)).chalP).timeBoundT
