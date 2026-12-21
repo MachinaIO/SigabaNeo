@@ -36,3 +36,11 @@ import ExpLUT.PEPipeline
 import ExpLUT.FlagTrace
 import ExpLUT.DenseLane
 import ExpLUT.DenseChecked
+import ExpLUT.DenseDecoder
+import ExpLUT.SwitchGrid
+import ExpLUT.DigitGrid
+import ExpLUT.HelperGrid
+import ExpLUT.MulStageSuccess
+import ExpLUT.ProjectSuccess
+import ExpLUT.ReduceSuccess
+import ExpLUT.SeedFormula

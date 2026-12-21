@@ -7,18 +7,19 @@ optimized dense and streaming programs and the standalone probes.
 
 The standalone [Lachesis project](lachesis_verify/) decodes **65 distinct
 entries**. Entry-to-exit proofs cover 21 scalar probes, five stage probes
-and both production `peDecode` entries. The production decoder proofs
+and both production shapes of `peDecode`, `peSwitch`, `peDigits` and
+`peHelper`. The production decoder proofs
 include the exact CRT decision byte for both profiles. Active rejection paths
 also exit in `setupKernel`, `RoundTile` and both `ApplyTile` entries. The graph
 proof goes from a prepared heap through every grid to a CRT decision,
 conditional on successful serial replay and explicit decoder checks.
-The arithmetic results of the other active bodies have differential
-tests. Their general functional correctness remains open.
+The `peMul` proofs cover active suffixes under specified entry states.
+The complete production arithmetic and success proof remains open.
 
 | Obligation | Current result | Remaining boundary |
 | --- | --- | --- |
 | A-2 | The active byte and synchronized readback implement the centered CRT threshold. | Requires canonical phase inputs, matching table data and the checked artifact conditions below. |
-| A-1 | Modular arithmetic and sampler proofs, dense guards, ApplyTile bounds and RoundTile center rejection and forced byte replay through exit on accepted inputs. | A successful replay and agreement with the arithmetic specification for every admissible input of each stream and the other 26 dense entries. The original monolithic sampler continuations are also open. |
+| A-1 | Modular arithmetic and sampler proofs, dense guards, ApplyTile bounds and RoundTile center rejection and forced byte replay through exit on accepted inputs. | A successful replay and agreement with the arithmetic specification for every admissible input of each stream and the remaining dense entries. The original monolithic sampler continuations are also open. |
 | A-3 | Conditional byte-backed execution of the four-stage launch graph, including every padded lane and host transfers, followed by certified CRT readback. | Successful replay on production inputs, host preparation from raw coins, cross-lane separation for earlier grids, and equivalence to the intended stage results. |
 
 ## Reproduce
@@ -413,8 +414,9 @@ and `ntt_forward_inverse` cover twist, descending DIF, ascending DIT,
 scaling and untwist with read-only factor arrays supplied initially.
 For n = 2^bits ≤ 1024, canonical input, ψ^(2n) ≡ 1 and n·invN ≡ 1
 modulo q, `ntt_roundtrip` proves byte readback of every original word.
-This uses the modular stage schedule. A correspondence with inlined
-ring code in the dense PE entries remains open.
+This uses the modular stage schedule. The inlined production proofs
+below use explicit 16-point transforms. Identifying all of them with
+source-level ring operations remains open.
 
 [PEMemory.lean](lachesis_verify/ExpLUT/PEMemory.lean) proves the graph
 count bounds for both profiles and both step counts. Its source-level
@@ -538,6 +540,66 @@ following reads from multiple lanes. The Lean ABI checker validated the
 six launch manifests. The native access checker and comparisons are
 external tests. They do not prove separation for arbitrary tapes.
 
+### Input-dependent production execution
+
+[ProgressReplay.lean](lachesis_verify/ExpLUT/ProgressReplay.lean) connects
+instruction certificates to `Checked.drive`. A potential decreases at
+each internal instruction. A bound on its increase at memory operations
+and the number of events gives sufficient fuel. The proof also checks
+the chronological byte commitments. [ReplayBytes.lean](lachesis_verify/ExpLUT/ReplayBytes.lean)
+relates these to aligned, covered byte spans in the actual heap.
+Where part of a body is masked for the ranking check, the path proof
+must exclude those instructions. Execution uses the original body.
+
+The following grid theorems construct successful `Checked.job` results
+for either dense profile. Each requires the specified decoded kernel,
+positive grid size, a well-formed heap, fresh named bytes, the fuel
+bound, and the grid's `Inputs`. These describe the fitted packet, legal
+counts, canonical operands, table values and aligned memory layout.
+The proofs include padding lanes and give exact output bytes, preservation
+outside the output, successful serial replay and the synchronized
+reordering result.
+
+| Theorem | Operation | Sufficient fuel per lane |
+| --- | --- | ---: |
+| [`dense_switch`](lachesis_verify/ExpLUT/SwitchGrid.lean) | 16-point twisted DIF, source-slot permutation, inverse DIT, normalization and untwist | `(6+217*L)*3001` |
+| [`dense_digits`](lachesis_verify/ExpLUT/DigitGrid.lean) | Center, select a balanced base-1024 digit with ties to even, lift to each modulus and transform | `(22+289*L)*3001` |
+| [`dense_helper`](lachesis_verify/ExpLUT/HelperGrid.lean) | Accumulate `6*L` transform products of helper polynomials and digits, with the prior destination added in online mode | 10,550,000 |
+
+[DenseDecoder.lean](lachesis_verify/ExpLUT/DenseDecoder.lean) proves
+`dense_small_decoder` and `dense_noisy_decoder`. Given a successful
+checked prefix and the code, CRT data, buffer and fuel conditions, they
+derive checked decoder success, phase publication and the decision byte
+on the replay heap for arbitrary lane orders. The prefix success
+hypothesis remains.
+
+For `peMul` the result starts inside the lane. In the four-limb profile
+[`mul_four_sum`](lachesis_verify/ExpLUT/SeedFormula.lean) starts at PC 39
+with the decomposed lane and pointers specified in `Column.Entry`.
+It checks the accumulator clear, 64 register loads, all 24 reductions,
+inverse transform, zero padding, stores and exit. The 52,477 accesses
+consist of 193 initial events, 2,146 per reduction and 780 final events.
+9,600,000 fuel suffices. `Projection.Sequence` fixes the index and
+propagates the computed accumulator and packet. `Projection.Data`
+specifies the compact input, tables and digit bytes at each index. The
+result uses the modular sum of the 24 frequency products. Each compact
+coefficient is scaled in eight moduli and reduced to four by centered
+division. `projection_integer` identifies all four rounds with successive
+nearest divisions when the scaled residues represent a common integer,
+the dropped moduli are odd and the inverse entries satisfy the indicated
+congruences.
+
+For either profile [`stage_success`](lachesis_verify/ExpLUT/MulStageSuccess.lean)
+starts after conversion in the last reduction at PC 712 or 613. From
+the converted polynomial, prior accumulator, register state and table
+inputs, it covers the forward transform, pointwise update, inverse
+transform, publication and exit with 9,650,001 fuel. `stage_update`
+and `stage_memory` apply at any legal index. The four-limb entry through
+PC 38, the seven-limb conversion and outer loop, padding lanes and
+whole-grid multiplication remain open. [GridDecode.lean](lachesis_verify/GridDecode.lean)
+compares the decoded production templates, including the proved suffixes.
+The external comparisons bind the templates to the files.
+
 ### Byte separation and reordered publications
 
 [ReplaySeparation.lean](lachesis_verify/ExpLUT/ReplaySeparation.lean)
@@ -648,4 +710,4 @@ Every exported theorem has an explicit `#print axioms` query. `verify.sh`
 checks the source inventory, replays the queries against the built library
 and records the results in `generated/axioms.log`. The audit permits only
 `propext`, `Classical.choice` and `Quot.sound`. The current inventory
-contains 226 exported theorems.
+contains 482 exported theorems.

@@ -1,4 +1,8 @@
 import ExpLUT.PEGrid
+import ExpLUT.SwitchCode
+import ExpLUT.DigitCode
+import ExpLUT.HelperCode
+import ExpLUT.SeedCode
 import ExpLUT.StreamApply
 
 open Lachesis Lachesis.Front ExpLUT
@@ -31,6 +35,32 @@ def main (names : List String) : IO Unit := do
     | .ok d =>
       if name.startsWith "_ZN6explut2pe" && !checkPEGrid d then
         throw (IO.userError s!"Unrecognized PE lane guard in {name}")
+      if name.contains "peSwitch" then
+        let k := Switch.kernel (if name.contains "ILi4E" then 4 else 7)
+        unless decide (d.body = k.body) && d.sregs == k.sregs &&
+            reprStr d.V.vars == reprStr k.V.vars do
+          throw (IO.userError s!"Switch template changed in {name}")
+      if name.contains "peDigits" then
+        let k := Digit.kernel (if name.contains "ILi4E" then 4 else 7)
+        unless decide (d.body = k.body) && d.sregs == k.sregs &&
+            reprStr d.V.vars == reprStr k.V.vars do
+          throw (IO.userError s!"Digit template changed in {name}")
+      if name.contains "peHelper" then
+        let k := Helper.kernel (if name.contains "ILi4E" then 4 else 7)
+        unless decide (d.body = k.body) && d.sregs == k.sregs &&
+            reprStr d.V.vars == reprStr k.V.vars do
+          throw (IO.userError s!"Helper template changed in {name}")
+      if name.contains "peMul" then
+        let L := if name.contains "ILi4E" then 4 else 7
+        if L = 4 then
+          unless decide (d.body.drop 39 = Projection.start4) &&
+              decide (d.body.drop 115 = Projection.reduction) &&
+              decide (d.body.drop 147 = Projection.program) do
+            throw (IO.userError s!"peMul projection template changed in {name}")
+        let k := MulStage.kernel L (d.body.take (MulStage.startPC L))
+        unless decide (d.body = k.body) && d.sregs == k.sregs &&
+            reprStr d.V.vars == reprStr k.V.vars do
+          throw (IO.userError s!"peMul transform-to-exit template changed in {name}")
       let stream := name.startsWith "_Z12streamKernel"
       if stream && name.contains "RoundTile" then
         unless d.sregs == [.ctaid .x,.ntid .x,.tid .x] &&
