@@ -364,9 +364,10 @@ transcript and probability guarantees.
 An external store must preserve the requested bytes. The uniform byte
 law is a theorem about independent inputs. The deterministic regression
 generator does not satisfy that premise. The queue proof models launch
-order, indexed reads and publication as pure operations. CUDA allocations,
-transfers, failure signaling and compiled kernels, and their composition
-with the finite ring computations still need separate refinements.
+order, indexed reads and publication as pure operations. The packed
+execution proof below composes these operations with ring arithmetic.
+CUDA allocations, transfers, failure signaling and compiled kernels
+still need separate refinements.
 
 ### Exact admission and the packed ring
 
@@ -431,6 +432,56 @@ both checks even without an admission premise.
 These are word-level results for the modeled operations. Storage
 allocation, external tape semantics and compiled device execution are
 separate obligations.
+
+### Packed execution of the calendar program
+
+[PackedEval.calendar_graph](../../AdvancedEncryption/PE/ExpLUT/Practical/PackedEvalChecks.lean)
+covers the offline pair and any finite online batch, including the
+empty and singleton cases. It constructs the packed evaluation from
+the public and encrypted producers. Both public rows and every online
+row agree with the two-table finite program.
+
+[Block.issued](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarIssued.lean)
+constructs the anchor targets using the public rows, helper and DC
+products, corrections, identity entries and output tail. It identifies
+the stored rows and replayed extension with the complete finite key on
+a successful, admitted Setup with a sufficiently long key tape. The
+partition accounts for all 774,716 key polynomials. The decryption
+proof [Block.read_disk](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarDecrypt.lean)
+takes the issued rows and a finite batch of deferred ciphertexts. It
+replays the extension at the same addresses and derives each bit through
+packed accumulation, inverse NTT and centered CRT. It uses the slots of
+the stored key directly.
+
+[Block.execute](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarRun.lean)
+models the driver's early return on abort. Its optional bit is also the
+last component of the full observation, which records Enc independently
+even when KeyGen aborts. Both policies use packed execution to compute the
+bit. The [agreement](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarAgreement.lean)
+and [risk](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarAssurance.lean)
+theorems have the following scope.
+
+* With the exact spectral input guard, every store agrees pointwise with
+  the guarded fast protocol. The joint law for independent uniform packets
+  equals the reference TM law for all attributes and both bits. Authorized
+  nonempty answers are always correct. The comparison to the transcript
+  with ideal anchor draws is at most 0.000030374 in total variation.
+* The current unguarded column driver agrees with the unguarded fast
+  protocol outside the excluded Setup event. Under independent fair input
+  that event costs at most 4.3906 × 10⁻¹⁵. This also bounds wrong nonempty
+  authorized outputs. The ideal-anchor comparison is at most 0.0000304.
+* For either policy, at least 23 attempts per column suffice to bound the
+  union of exclusion and failure to return the correct authorized bit by
+  4.391 × 10⁻¹⁵. The concrete predicate is January 15–31, February 1–29
+  and March 1–15. The implementation exposes 23 and 64 attempts.
+  Three fresh guarded attempts before publication have failure at most
+  2⁻¹²⁸. This last protocol and the optional guard are Lean models.
+
+All of these statements concern the explicitly modeled operations. The
+proofs do not establish an unconditional CUDA compilation or physical
+execution theorem for the streaming engine. Fairness and immutability of
+the provider, resource availability, correct I/O and device execution
+remain external obligations.
 
 ### Indexed words and radix-two centers
 
