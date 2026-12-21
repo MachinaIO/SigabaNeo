@@ -429,6 +429,18 @@ bounds together with these unconditional estimates, including the
 64-attempt case. The original calendar core fails with probability
 strictly above 1/2. See [the full transcript estimates](GAUSSIAN_CERTIFICATE.md#authorized-transcript-failure).
 
+When the caller can discard a complete transaction **before publication**,
+[`Reliability.Restart`](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/Restart.lean)
+gives a separate option. Each trial uses a disjoint fair tape for a fresh
+Setup and all dependent stages. The caller retains the first trial with
+nonempty Setup, KeyGen and Enc words, without testing the decoded bit.
+For authorized inputs, `Restart.guarantees` proves that exhaustion has
+probability exactly the single-trial failure probability raised to the
+trial count. It is at most 2⁻¹²⁸ for four trials of small23 or noisy23,
+and three of calendar23 or calendar64. `Restart.conditional` preserves
+the conditional joint distribution of all four words on success. This
+policy cannot be applied to a master that has already been distributed.
+
 [`Reliability.ConcreteJoint`](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/ConcreteJoint.lean)
 also compares all four output words to a reference changing only the raw
 anchor sampler to the ideal Gaussian on its coset. The joint statistical

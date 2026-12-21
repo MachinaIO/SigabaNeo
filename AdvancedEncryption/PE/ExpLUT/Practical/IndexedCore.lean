@@ -163,7 +163,7 @@ theorem multiplier_bounds (p : Params) (a : Profile) (r : ℕ) :
   exact ⟨one_le_pow₀ hs, ENNReal.pow_ne_top (ENNReal.sum_ne_top.mpr
     fun _ _ => ENNReal.pow_ne_top (PMF.apply_ne_top q none))⟩
 
-private theorem scaled_filter {α : Type} (u v : PMF α) (s : Set α)
+theorem scaled_filter {α : Type} (u v : PMF α) (s : Set α)
     (m : ℝ≥0∞) (hm : 1 ≤ m ∧ m ≠ ⊤) (h : ∀ z ∈ s, u z = m * v z)
     (hv : ∃ z ∈ s, z ∈ v.support) :
     ∃ hu, u.filter s hu = v.filter s hv := by

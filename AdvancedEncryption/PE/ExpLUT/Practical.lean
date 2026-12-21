@@ -41,6 +41,7 @@ import PE.ExpLUT.Practical.Radix
 import PE.ExpLUT.Practical.CompactCorrectness
 import PE.ExpLUT.Practical.Correctness.Family
 import PE.ExpLUT.Practical.Reliability.ConcreteJoint
+import PE.ExpLUT.Practical.Reliability.Restart
 
 /-! Practical parameters and conditional games for ExpLUT PE, independent of the
 registry used by the asymptotic submission. -/
