@@ -60,11 +60,49 @@ def _skills_sync() -> int:
     return 0
 
 
+def _legacy_hook_noop(args: list[str]) -> int | None:
+    """Handle retired v0.5–v0.6 `[--home DIR] [--repo OWNER/NAME] hook [EVENT]` calls as no-op allow."""
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("--home", "--repo"):
+            if i + 1 >= len(args):
+                return None
+            i += 2
+        elif a.startswith("--home=") or a.startswith("--repo="):
+            i += 1
+        else:
+            break
+    if i >= len(args) or args[i] != "hook" or len(args) - i > 2:
+        return None
+    raw = ""
+    try:
+        if not sys.stdin.isatty():
+            raw = sys.stdin.read()
+    except OSError:
+        raw = ""
+    try:
+        data = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        data = {}
+    is_antigravity = isinstance(data, dict) and (
+        "conversationId" in data
+        or "rootConversationId" in data
+        or data.get("tool") in ("invoke_subagent", "send_message")
+    )
+    print(json.dumps({"decision": "allow"} if is_antigravity else {}))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] in ("-h", "--help"):
         print(__doc__)
         return 0
+
+    legacy_rc = _legacy_hook_noop(args)
+    if legacy_rc is not None:
+        return legacy_rc
 
     cmd, rest = args[0], args[1:]
     if cmd == "board":
