@@ -6,9 +6,11 @@ import SigabaNeoStd.Lattices.CircularRingLWE
 
 Predicate encryption (`PredicateEncryption`) for read-once branching programs with one fresh byte
 at each security-indexed layer (`PE.GrowingBranchingProgram`), as a `sigaba problem`: the
-attributes, messages and required predicates are fixed, correctness and attribute hiding are
-asked at `2^κ`, and each submission chooses its own predicate descriptions (`Pred`), its machines
-and their costs.
+attributes, messages and predicates are fixed, correctness and attribute hiding are asked at
+`2^κ`, and each submission chooses its machines and their costs. The predicates are the programs
+themselves (`Required` and `Pred` are both `BranchingPrograms`): every submission's `keyGen` and
+`dec` receive a program as its canonical table word (`tableWord`), so all submissions are to one
+primitive and can be ranked together.
 
 **Assumptions.** The problem allows decision circular Ring-LWE (`circularRingLWE`) and decision
 Ring-LWE (`ringLWE`). Neither fixes parameters or a strength: a shape is a `Schedule`, the
@@ -55,7 +57,7 @@ sigaba problem GrowingBranchingPE (S : ℕ) (hS : 0 < S) : PredicateEncryption w
   Attr := (univ S hS κ).Attr
   Msg := (univ S hS κ).Msg
   Required := BranchingPrograms S hS κ
-  Pred := ?
+  Pred := BranchingPrograms S hS κ
   implementation := ?
   correctness.t := growth(2 ^ κ)
   attributeHiding.t := growth(2 ^ κ)
@@ -64,8 +66,6 @@ sigaba problem GrowingBranchingPE (S : ℕ) (hS : 0 < S) : PredicateEncryption w
   oracles := ? ⊆ []
 
 /-- The problem is the primitive the implementations' proofs use. -/
-theorem primitive_eq (S : ℕ) (hS : 0 < S)
-    (Pred : (n : ℕ) → FunctionClass (univ S hS n).Attr Bool) :
-    GrowingBranchingPE S hS Pred = primitive S hS Pred := rfl
+theorem primitive_eq (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS = fixedPrimitive S hS := rfl
 
 end AdvancedEncryption.PE.BranchingProgram.Growing

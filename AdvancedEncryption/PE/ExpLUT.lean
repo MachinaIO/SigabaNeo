@@ -356,7 +356,6 @@ predicate words its `eval` authorizes; Setup costs `n^25` and the other three al
 attribute hiding assumes circular Ring-LWE along this family's parameters, at the strength
 `2^{7κ}` it claims for them (`LayerFamily.problemSchedule`). -/
 sigaba submission submission (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS where
-  Pred := PE.preds (linearUseParams κ) (implementation S hS κ)
   implementation := fun n => PE.toImpl (implementation S hS n)
   cost
     setup  := growth(κ ^ 25)
@@ -369,10 +368,37 @@ sigaba submission submission (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS wh
   attributeHiding assumes circularRingLWE (shape := LayerFamily.problemSchedule S) at size κ with
     growth(2 ^ (7 * κ))
 
-/-- The problem of the submission: its predicates are the predicate words its `eval`
-authorizes. -/
+/-- The problem of the submission. -/
 noncomputable abbrev problem (S : ℕ) (hS : 0 < S) : Primitive :=
-  Growing.primitiveOf S hS (implementation S hS)
+  Growing.fixedPrimitive S hS
+
+/-- `eval` authorizes the canonical word of a program for exactly the attributes on which it
+outputs `false`. -/
+theorem table_authorized (S : ℕ) (hS : 0 < S) (n : ℕ) (F : Growing.Program S n)
+    (x : Growing.Attribute n) :
+    PE.Authorized (U := Growing.univ S hS n) (linearUseParams n) (implementation S hS n)
+      (Growing.tableWord hS n F) x ↔ Growing.output hS n F x = false := by
+  have eval : (implementation S hS n).machine .eval = publicEval S hS n := by
+    unfold implementation; rfl
+  rw [← predicateWord_eq, authorized_iff hS _ eval]
+  constructor
+  · rintro ⟨G, e, h⟩
+    exact predicateWord_injective hS n e ▸ h
+  · exact fun h => ⟨F, rfl, h⟩
+
+/-- The programs fit the implementation at every positive size: any other word gets the empty
+key and is authorized for nothing. -/
+theorem fits (S : ℕ) (hS : 0 < S) :
+    ∀ᶠ n in Filter.atTop, PE.Hiding.Fits (Growing.univ S hS n) (linearUseParams n)
+      (implementation S hS n) (Growing.BranchingPrograms S hS n) := by
+  filter_upwards [Filter.eventually_gt_atTop 0] with n hn
+  obtain ⟨t, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn.ne'
+  refine Growing.fits_of_table _ (table_authorized S hS (t+1)) fun w hw => ⟨fun msk => ?_, fun x h => ?_⟩
+  · exact Operations.keyGen_invalid hS msk w fun ⟨F, e⟩ => hw ⟨F, (predicateWord_eq hS _ F).symm.trans e⟩
+  · have eval : (implementation S hS (t+1)).machine .eval = publicEval S hS (t+1) := by
+      unfold implementation; rfl
+    obtain ⟨F, rfl, -⟩ := (authorized_iff hS _ eval w x).mp h
+    exact hw ⟨F, (predicateWord_eq hS _ F).symm⟩
 
 /-- The problem's registry. -/
 noncomputable abbrev problemRegistry (S : ℕ) (hS : 0 < S) : Registry :=
@@ -423,9 +449,9 @@ theorem spec_of_instance_tests (S : ℕ) (hS : 0 < S)
     {C : ℕ → ℕ} {u : Growth} (hc : CostLe C u) (hu : u < Growth.linearExponent)
     (tests : InstanceTests S hS C) :
     Spec (problem S hS) (problemRegistry S hS) (submission S hS) :=
-  Growing.spec_of_indexed (implementation S hS) (submission S hS).deps (submission S hS).cost
+  Growing.fixedSpec_of_indexed (implementation S hS) (submission S hS).deps (submission S hS).cost
+    (table_authorized S hS) (fits S hS)
     (fun _ => Operations.correct S hS)
-    (fun _ => implementation_expressive S hS)
     (fun hd => indexed_hiding_of_reduction S hS (premise_of_deps S hS hd) hc hu
       tests.reduction)
     (cost_tight S hS)

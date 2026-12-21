@@ -12,6 +12,13 @@ def predicateWord {S : ℕ} (hS : 0 < S) : (n : ℕ) → Growing.Program S n →
   | 0, b => [b]
   | _+1, f => matrixTableWord hS f
 
+/-- The public predicate word is the problem's canonical word of the program. -/
+theorem predicateWord_eq {S : ℕ} (hS : 0 < S) (n : ℕ) (F : Growing.Program S n) :
+    predicateWord hS n F = Growing.tableWord hS n F := by
+  cases n with
+  | zero => rfl
+  | succ t => exact matrixTableWord_eq hS F
+
 theorem predicateWord_injective {S : ℕ} (hS : 0 < S) (n : ℕ) : Function.Injective (predicateWord hS n) := by
   cases n with
   | zero => exact fun _ _ => List.singleton_inj.mp

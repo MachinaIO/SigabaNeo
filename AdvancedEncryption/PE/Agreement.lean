@@ -111,6 +111,12 @@ noncomputable abbrev primitiveFor (U : ℕ → Universe) (R : (n : ℕ) → Func
   PredicateEncryption (fun n => (U n).Attr) (fun n => (U n).Msg) R (fun n => preds (p n) (I n))
     tc th []
 
+/-- The definition at the universes `U`, with the required predicates `R`, the predicates `P`,
+correctness at `tc` and attribute hiding at `th`, without oracles. -/
+noncomputable abbrev primitiveWith (U : ℕ → Universe) (R P : (n : ℕ) → FunctionClass (U n).Attr Bool)
+    (tc th : Growth) : Primitive :=
+  PredicateEncryption (fun n => (U n).Attr) (fun n => (U n).Msg) R P tc th []
+
 end AdvancedEncryption.PE
 
 namespace AdvancedEncryption.PE
@@ -239,20 +245,23 @@ theorem le_inv_linearExponent {n m : ℕ} (h : n ≤ m) {ε : ℝ} (hε : 0 < ε
   have : (n : ℝ) ≤ m := by exact_mod_cast h
   nlinarith [(n.cast_nonneg : (0 : ℝ) ≤ n)]
 
-/-- **Correctness** of a submission, at `t = 2^κ`, from correctness of the experiment with at
-least `κ` bits. -/
-theorem correctness_of_correct (U : ℕ → Universe) (R : (n : ℕ) → FunctionClass (U n).Attr Bool)
+/-- **Correctness** of a submission with the predicates `P`, at `t = 2^κ`, from correctness of the
+experiment with at least `κ` bits, when the bits of every description authorized for `x` are. -/
+theorem correctness_of_correct' (U : ℕ → Universe)
+    (R P : (n : ℕ) → FunctionClass (U n).Attr Bool)
     (p : ℕ → Params) (th : Growth) (I : ℕ → Impl sig)
     (hw : ∀ n, paramsWord (U n) (p n) = givenWord n) (hbits : ∀ n, n ≤ (p n).corrBits)
+    (hP : ∀ n (C : (P n).Desc) (x : (U n).Attr), (P n).eval C x = true →
+      Authorized (p n) (I n) (bits C) x)
     (h : ∀ n, Correct (U n) (p n) (I n)) (J : ℕ → OracleImpl Oracle.none.ops) :
-    (primitiveFor U R p I Growth.linearExponent th).prop .correctness Oracle.none
+    (primitiveWith U R P Growth.linearExponent th).prop .correctness Oracle.none
       (fun n => toImpl (I n)) J := by
   show PrLeInv _ _ _ _ _
   refine PrLeInv.of_prLe (δ := fun n => (2 : ℝ) ^ (-((p n).corrBits : ℤ))) (fun n => ?_)
     fun ε hε => Filter.Eventually.of_forall fun n => le_inv_linearExponent (hbits n) hε
-  show PrLe _ (Prog.recv fun v : (U n).Attr × List Bool × (U n).Msg =>
-      Prog.require ((preds (p n) (I n)).eval v.2.1 v.1 = true)
-        (corrTail (givenWord n) (U n) (I n) v.1 v.2.1 v.2.2)) (givenWord n) _ _
+  show PrLe _ (Prog.recv fun v : (U n).Attr × (P n).Desc × (U n).Msg =>
+      Prog.require ((P n).eval v.2.1 v.1 = true)
+        (corrTail (givenWord n) (U n) (I n) v.1 (bits v.2.1) v.2.2)) (givenWord n) _ _
   rw [← hw n]
   refine PrLe.of_forall_inputs (fun _ => Prog.closed_require _ (Prog.closed_drawable_call _ fun _ =>
     Prog.closed_drawable_call _ fun _ => Prog.closed_drawable_call _ fun _ =>
@@ -264,11 +273,31 @@ theorem correctness_of_correct (U : ℕ → Universe) (R : (n : ℕ) → Functio
   swap
   · exfalso
     simpa [Ctx.violate] using hadm _ (PMF.mem_support_pure_iff _ _ |>.mpr rfl)
-  have hA' : Authorized (p n) (I n) C x := (preds_eval (p n) (I n) C x).mp hA
-  refine (corrTail_event (U n) (p n) (I n) x C μ _ rfl).trans_le ?_
-  have := h n x C hA' μ
+  have hA' : Authorized (p n) (I n) (bits C) x := hP n C x hA
+  refine (corrTail_event (U n) (p n) (I n) x (bits C) μ _ rfl).trans_le ?_
+  have := h n x (bits C) hA' μ
   rw [zpow_neg, zpow_natCast]
   linarith
+
+/-- **Correctness** of a submission, at `t = 2^κ`, from correctness of the experiment with at
+least `κ` bits. -/
+theorem correctness_of_correct (U : ℕ → Universe) (R : (n : ℕ) → FunctionClass (U n).Attr Bool)
+    (p : ℕ → Params) (th : Growth) (I : ℕ → Impl sig)
+    (hw : ∀ n, paramsWord (U n) (p n) = givenWord n) (hbits : ∀ n, n ≤ (p n).corrBits)
+    (h : ∀ n, Correct (U n) (p n) (I n)) (J : ℕ → OracleImpl Oracle.none.ops) :
+    (primitiveFor U R p I Growth.linearExponent th).prop .correctness Oracle.none
+      (fun n => toImpl (I n)) J :=
+  correctness_of_correct' U R (fun n => preds (p n) (I n)) p th I hw hbits
+    (fun n C x hC => (preds_eval (p n) (I n) C x).mp hC) h J
+
+/-- **Expressiveness** of a submission with the predicates `P`, when every required predicate is
+one of them. -/
+theorem expressiveness_of_classes (U : ℕ → Universe)
+    (R P : (n : ℕ) → FunctionClass (U n).Attr Bool) (tc th : Growth) (I : ℕ → Impl sig)
+    (hRP : ∀ n (r : (R n).Desc), ∃ C : (P n).Desc, ∀ x, (P n).eval C x = (R n).eval r x)
+    (J : ℕ → OracleImpl Oracle.none.ops) :
+    (primitiveWith U R P tc th).prop .expressiveness Oracle.none (fun n => toImpl (I n)) J :=
+  fun n r => hRP n r
 
 /-- **Expressiveness** of a submission from expressiveness of the experiment, when every
 required predicate of `R` is one of the universe's. -/
