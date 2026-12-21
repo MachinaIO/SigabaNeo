@@ -56,11 +56,11 @@ CALENDAR_SPILL=1 ARCH=sm_89 gpu/explut_pe/run.sh pe-cuda calendar run
 git diff --check
 ```
 
-At the authorized transcript checkpoint, AdvancedEncryption
-completed 10,953 jobs. The log audit covered 95 exported theorems and
+At the four-machine checkpoint, AdvancedEncryption
+completed 11,039 jobs. The log audit covered 95 exported theorems and
 eight definitions. An independent traversal with `Lean.collectAxioms`
-checked 4,461 theorem constants in 156 Practical modules, including the
-nested scalar, gadget, convolution, stability and correctness proofs. The separate Lean 4.35.0
+checked 5,070 theorem constants in 199 Practical modules, including the
+nested scalar, gadget, convolution, stability, reliability and correctness proofs. The separate Lean 4.35.0
 Lachesis project built 20,763 jobs and passed 226 theorem checks,
 65 distinct entry decodes and eleven byte replay plans. Four host-schedule
 theorems are shared between the projects. Every checked dependency list was
@@ -340,9 +340,15 @@ The three closed maps in `FiniteInstances` are `FinitePE.smallPE`,
   including sampler abort in Enc. Dec uses both evaluations and the
   actual phase decision. With `Fits` and a degree d bound on the
   encryption CDT shift or on padded depth respectively, the compiled
-  cost bounds have degrees 24d for Enc and 8d for Dec. The indexed
-  circuit witnesses are existential. KeyGen and the uniform generator
-  are separate obligations.
+  cost bounds have degrees 24d for Enc and 8d for Dec.
+* [`CircuitKeyComplete`](../../AdvancedEncryption/PE/ExpLUT/Practical/CircuitKeyComplete.lean)
+  supplies KeyGen for generated tables with Q64 grid roots. The
+  original, indexed and whole-column retry circuits implement parsing,
+  evaluation, fixed-point covariance and LDL, adaptive digit sampling,
+  all retries, assembly, cutoff and encoding. The same circuit works
+  on every input word including malformed data. Its machine halts with
+  the empty word on rejection. A separate audit checked all 270 public
+  theorems in the 37 KeyGen modules.
 * `FiniteEvaluation` proves that the public projection is independent of the
   ciphertext and agrees with `Compact.evalPK` for the one-step query. It
   connects the actual KeyGen machine to the conditional column law through
@@ -371,9 +377,25 @@ The closed cases cover the original three profiles, the five-extension
 calendar variant, the 23-column-attempt variants of all three profiles
 and the 64-column-attempt calendar variant. `Correctness.saved` covers
 the full physical replay with arbitrary padding of the specified lengths.
-`Correctness.compiled_dec` also proves the actual gate-compiled decoder
-returns this bit on generated successful inputs. `Correctness.compose`
-takes a circuit implementing the chosen KeyGen.
+[`Correctness.Assembly`](../../AdvancedEncryption/PE/ExpLUT/Practical/Correctness/Assembly.lean)
+proves `small_machines`, `noisy_machines` and `calendar_machines` for
+the same eight cores. Four compiled gate machines reproduce the entire
+reference transcript on every shared tape with arbitrary physical
+padding, and the exact joint PMF, including aborts. These two equalities
+hold for both authorized and unauthorized inputs. Authorization is
+needed for the guarantee on the recovered bit.
+
+[`Correctness.Family`](../../AdvancedEncryption/PE/ExpLUT/Practical/Correctness/Family.lean)
+bounds total gates and cells by degree `6 * max 1 d` and the sum of
+all four clocks and description lengths by degree `24 * max 1 d`.
+The witnesses are the machines in the replay and joint proofs.
+The family uses `Fits`, the decryption margin, the specified trapdoor
+width, fresh width zero or 3.19, initialized generated tables and grid
+roots. The degree d bounds apply to padded depth and `profileBits`,
+plus retry count and the bit lengths of the extension step and cutoff
+where applicable. The conservative `3^mBar` width factor is constant
+under the hardware cap in `Fits`. These nonuniform existence theorems
+give no efficient generator for growing unbounded dimensions.
 
 The proof derives the row identities and residual estimate required by
 `FinitePE.tm_authorized`. It follows the compressed companion, the two

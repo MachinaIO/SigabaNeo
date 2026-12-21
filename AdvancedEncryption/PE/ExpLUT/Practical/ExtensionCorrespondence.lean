@@ -137,7 +137,7 @@ theorem attempt_eq (u : Triple) :
   rfl
 
 omit hp in
-private theorem words_inv (w : List Bool) (hw : w.length = 192) :
+theorem words_inv (w : List Bool) (hw : w.length = 192) :
     Function.invFun FiniteSampler.triple.enc w = words w := by
   have hc : Fintype.card (CDT.Block.Coins 64) = 2^(64+(64+64)) := by
     simp [CDT.Block.Coins]
