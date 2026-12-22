@@ -111,6 +111,7 @@ def _dispatch(argv: list[str]) -> tuple[int, dict]:
         return sigaba_verify.run(**_arguments(args))
     if args.command == "doctor":
         runtime = Runtime()
+        runtime.check_imports()
         return 0, dict(ok=True, version=VERSION, core=str(CORE), isolation="bubblewrap",
                        dependencies=len(runtime.pins), **runtime.identity)
     if args.command == "version" or args.version:

@@ -83,6 +83,14 @@ class CommandLine(unittest.TestCase):
                 self.assertIn("MIGRATION.md", value["diagnostic"])
                 self.assertEqual(set(self.temp.rglob("*")), {old, sentinel})
                 self.assertEqual(sentinel.read_text(), "keep")
+        for cmd in ("submit", "check", "dev"):
+            with self.subTest(old_client=cmd):
+                old_client = [sys.executable, str(ROOT / "python/sigaba_neo.py")]
+                result = self.run_cli(cmd, str(old), status=2, prefix=old_client)
+                self.assertIn("removed", result.stderr)
+                self.assertIn("sigaba verify", result.stderr)
+                self.assertEqual(set(self.temp.rglob("*")), {old, sentinel})
+                self.assertEqual(sentinel.read_text(), "keep")
 
     def test_o03_runtime_boundary(self):
         import ast

@@ -277,9 +277,11 @@ class Approved(ProjectTest):
         unused = self.src / "Unused.lean"
         unused.write_text("example : True := trivial\n")
         self.build()
-        text = helper.read_text()
-        (self.src / "Proof.lean").write_text(text.split("theorem boundedCost")[0].replace(
-            "theorem simple", "theorem renamed") + "\nend ExampleProject\n")
+        # A new proof module may also reuse library modules outside the fixed problem.
+        first = helper.read_text().split("theorem boundedCost")[0]
+        (self.src / "Proof.lean").write_text(
+            "import SigabaNeo\nimport SigabaNeo.Standings\nimport SigabaNeoStd.Encode.Enum\n"
+            + first.replace("theorem simple", "theorem renamed") + "\nend ExampleProject\n")
         replace(helper, "theorem simple : True := trivial", "")
         replace(self.result, "import ExampleProject.Lemmas",
                 "import ExampleProject.Proof\nimport ExampleProject.Lemmas")
@@ -289,7 +291,10 @@ class Approved(ProjectTest):
         edited = self.verify(*self.options)
         self.assertNotEqual(approved["sourceDigest"], edited["sourceDigest"])
         self.assertEqual(approved["approvalDigest"], edited["approvalDigest"])
-        self.assertIn("ExampleProject.Proof", edited["replayed"])
+        for module in ("ExampleProject.Proof", "SigabaNeoDSL", "SigabaNeoStd.Encode.Enum",
+                       "SigabaNeo.Standings"):
+            self.assertIn(module, edited["replayed"])
+        self.assertNotIn("SigabaNeo.Trusted.Submission", edited["replayed"])
 
     def test_v02_transitive_change(self):
         replace(self.src / "Parameters.lean", "Bool", "Fin 2")

@@ -56,6 +56,7 @@ WEIGHT = {
     "test_project.Approved": 95,
     "test_project.Setup": 12,
     "test_distribution": 110,
+    "test_migration": 60,
     "test_submission": 90,
     "test_consumer": 10,
     "test_release": 6,
@@ -102,12 +103,13 @@ MEMORY = {"test_benchmark.Certificates": 10, "test_benchmark.Sampling": 10,
           "test_hardness": 2, "test_lwemodel_primal": 2, "test_lwemodel_dual": 2,
           "test_lwemodel_misc": 2, "test_submission": 12,
           "test_project.Binding": 8, "test_project.Approved": 8,
-          "test_project.External": 8, "test_project.Setup": 4, "test_distribution": 8}
+          "test_project.External": 8, "test_project.Setup": 4, "test_distribution": 8,
+          "test_migration": 8}
 INNER = {"test_benchmark.Certificates", "test_benchmark.Sampling", "test_benchmark.Solutions",
          "test_benchmark.Linking", "test_check.Cases.test_cases"}
 
 # Include the public entry point and subprocess consumers that an import scan cannot see.
-PROJECT = {"test_consumer", "test_project", "test_submission", "test_distribution"}
+PROJECT = {"test_consumer", "test_project", "test_submission", "test_distribution", "test_migration"}
 INTERFACE = PROJECT | {"test_cli", "test_evidence", "test_statement", "test_release"}
 FIXTURES = {"tests/cases/": {"test_check"}, "tests/generators/": {"test_benchmark"},
             "plugin/": {"test_distribution"}, ".claude-plugin/": {"test_distribution"},

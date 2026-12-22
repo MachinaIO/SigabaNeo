@@ -151,7 +151,7 @@ class Presence(unittest.TestCase):
                                         text=True, capture_output=True, input=example, timeout=300)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_s04_same_verifier(self):
+    def installation(self):
         core = self.base / "core"
         for file in ("lake-manifest.json", "lean-toolchain", "lakefile.toml", "bin/sigaba",
                      "python/Resolve.lean", "python/sigaba_cli.py", "python/sigaba_project.py",
@@ -163,12 +163,83 @@ class Presence(unittest.TestCase):
             shutil.copy2(ROOT / f"{lib}.lean", core)
             shutil.copytree(ROOT / lib, core / lib)
         shutil.copytree(ROOT / LIB, core / LIB)
-        (core / ".lake/packages").symlink_to(ROOT / ".lake/packages")
-        project = prepare(self.base / "ExampleProject", core)
+        packages = core / ".lake/packages"
+        packages.mkdir()
+        for pin in manifest("lake-manifest.json")["packages"]:
+            name = pin["name"].strip("«»")
+            source = ROOT / ".lake/packages" / name
+            if name == "Cli":
+                shutil.copytree(source, packages / name)
+            else:
+                (packages / name).symlink_to(source.resolve())
         home = self.base / "empty home"
         home.mkdir()
         env = dict(HOME=str(home), PATH=f"{core}/bin:/usr/bin:/bin", LANG="C.UTF-8",
                    ELAN_HOME=os.environ.get("ELAN_HOME", str(Path.home() / ".elan")))
+        return core, env
+
+    def test_v06_installed_pins(self):
+        # No remote or clone. The clean disposable Git installation supplies the locked revision.
+        core, env = self.installation()
+
+        def git(*args):
+            return subprocess.check_output(
+                ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                 *args], cwd=core, env=env, text=True).strip()
+
+        git("init", "-q", "--template=")
+        git("add", "--", *(p.name for p in core.iterdir() if not p.name.startswith(".")))
+        git("commit", "-qm", "Local installation")
+        revision = git("rev-parse", "HEAD")
+        project = prepare(self.base / "ExampleProject", core)
+        url = "https://github.com/MachinaIO/SigabaNeo.git"
+        config = project / "lakefile.toml"
+        config.write_text(config.read_text().replace('path = ' + json.dumps(str(core)),
+                                                     f'git = "{url}"\nrev = "{revision}"'))
+        lock = project / "lake-manifest.json"
+        data = json.loads(lock.read_text())
+        entry = data["packages"][0]
+        del entry["dir"]
+        entry.update(type="git", url=url, rev=revision, inputRev=revision, subDir=None)
+        lock.write_text(json.dumps(data))
+
+        def check(expected):
+            p = subprocess.run(["sigaba", "verify", "--module", "ExampleProject.Result",
+                                "--theorem", "ExampleProject.result", "--json"],
+                               cwd=project, env=env, text=True, capture_output=True, timeout=960)
+            self.assertEqual(p.returncode, expected, p.stdout + p.stderr)
+            return json.loads(p.stdout)
+
+        good = check(0)
+        self.assertEqual((good["coreRevision"], good["verdict"]), (revision, "verified"))
+        self.assertFalse((project / ".lake/packages/SigabaNeo").exists())
+        # Keep the entry modules, break only a transitive import in this disposable copy.
+        leaf = core / LIB / "SigabaNeo/Trusted/Primitive.olean"
+        saved = leaf.rename(leaf.with_suffix(".saved"))
+        try:
+            doctor = subprocess.run(["sigaba", "doctor", "--json"], cwd=project, env=env,
+                                    text=True, capture_output=True, timeout=120)
+            self.assertEqual(doctor.returncode, 2, doctor.stdout + doctor.stderr)
+            for missing in (json.loads(doctor.stdout), check(2)):
+                self.assertEqual((missing["phase"], missing["verdict"]), ("dependencies", "error"))
+                self.assertIn("Primitive.olean", missing["diagnostic"])
+        finally:
+            saved.rename(leaf)
+        library = core / "SigabaNeo.lean"
+        original = library.read_bytes()
+        library.write_bytes(original + b"\n-- uncommitted\n")
+        self.assertIn("clean library sources", check(2)["diagnostic"])
+        library.write_bytes(original)
+        dependency = core / ".lake/packages/Cli/lakefile.toml"
+        with dependency.open("a") as f:
+            f.write("\n# wrong checkout\n")
+        bad = check(2)
+        self.assertEqual((bad["phase"], bad["verdict"]), ("dependencies", "error"))
+        self.assertIn("modified sources in pinned dependency Cli", bad["diagnostic"])
+
+    def test_s04_same_verifier(self):
+        core, env = self.installation()
+        project = prepare(self.base / "ExampleProject", core)
         before = content(project)
         guide = SKILL / "references/verification.md"
         verify, snapshot, approved = blocks(guide, "sh")
@@ -198,7 +269,7 @@ class Presence(unittest.TestCase):
         self.assertEqual(content(project), before)
         self.assertEqual(first, [run(verify), run(approved)])
         self.assertEqual(content(project), before)
-        self.assertEqual(list(home.iterdir()), [])
+        self.assertEqual(list(Path(env["HOME"]).iterdir()), [])
 
 
 if __name__ == "__main__":

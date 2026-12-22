@@ -6,15 +6,10 @@
 !SigabaNeo.lean
 !SigabaNeoDSL.lean
 !SigabaNeoStd.lean
-!SigabaNeo/
 !SigabaNeo/**/*.lean
-!SigabaNeoDSL/
 !SigabaNeoDSL/**/*.lean
-!SigabaNeoStd/
 !SigabaNeoStd/**/*.lean
-!bin/
 !bin/sigaba
-!python/
 !python/Resolve.lean
 !python/sigaba_cli.py
 !python/sigaba_project.py

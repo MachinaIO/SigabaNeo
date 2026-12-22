@@ -10,6 +10,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -148,6 +149,10 @@ class Runtime:
                 raise Failure("dependencies", f"unavailable pinned dependency {name}, provision Core")
             if _git(path, "rev-parse", "HEAD") != pin["rev"]:
                 raise Failure("dependencies", f"revision mismatch for {name}, expected {pin['rev']}")
+            # HEAD alone does not identify a dependency with edited or additional sources.
+            if _git(path, "status", "--porcelain", "--untracked-files=all", "--",
+                    "*.lean", "lakefile.toml", "lake-manifest.json", "lean-toolchain"):
+                raise Failure("dependencies", f"modified sources in pinned dependency {name}")
             self.locations[name] = path
             # Some packages only provide tooling and have no compiled Lean modules.
             if (path / LIB).is_dir():
@@ -166,17 +171,27 @@ class Runtime:
                                         for p in inputs})
         self.revision = (_git(CORE, "rev-parse", "HEAD") if (CORE / ".git").exists()
                          else "sha256:" + self.core_digest)
-        verifier_files = ("sigaba_cli.py", "sigaba_verify.py", "sigaba_project.py",
-                          "sigaba_runtime.py", "Resolve.lean")
+        verifier_files = ("bin/sigaba", "python/sigaba_cli.py", "python/sigaba_verify.py",
+                          "python/sigaba_project.py", "python/sigaba_runtime.py",
+                          "python/sigaba_statement.py", "python/Resolve.lean")
         self.identity = dict(coreRevision=self.revision, coreDigest=self.core_digest,
                              leanToolchain=self.pin, verifierDigest=fingerprint({
-                                 f: digest((CORE / "python" / f).read_bytes())
+                                 f: digest((CORE / f).read_bytes())
                                  for f in verifier_files}))
         self.search = [self.install / "lib/lean", *self.libraries.values()]
         self.mounts = {"/lean/bin": self.install / "bin", "/lean/lib": self.install / "lib"}
         self.mounts.update({f"/libroot/{name}": path for name, path in self.libraries.items()})
         self.lean_path = ":".join(["/lean/lib/lean", *(f"/libroot/{k}" for k in self.libraries)])
         self.run("isolation", ["/usr/bin/true"])
+
+    def check_imports(self) -> None:
+        """Exercise the installed imports as the verifier user, without a consumer package."""
+        with tempfile.TemporaryDirectory(prefix="sigaba-doctor-") as tmp:
+            probe = Path(tmp) / "Doctor.lean"
+            probe.write_text("import SigabaNeo.Trusted.Check\n"
+                             "import SigabaNeo.Trusted.Submission\nimport SigabaNeoDSL\n")
+            self.run("dependencies", ["/lean/bin/lean", "/Doctor.lean"],
+                     readonly={"/Doctor.lean": probe})
 
     def run(self, phase: str, command: list[str], *, readonly: dict | None = None,
             writable: dict | None = None, cwd: str = "/tmp", search: str | None = None) -> None:
@@ -217,6 +232,11 @@ class Runtime:
             message = tail.decode("utf-8", "replace").strip()
             if "bwrap:" in message or phase == "isolation":
                 raise Failure("isolation", f"bubblewrap unavailable: {message}")
+            # Lean also exits 1 if an installed transitive import is missing or unreadable.
+            if any(f"{error} '{root}" in message
+                   for error in ("failed to open file", "object file", "failed to read file")
+                   for root in ("/libroot/", "/lean/lib/lean/")):
+                raise Failure("dependencies", message)
             # A compiler diagnostic is a candidate error. A crash is inconclusive.
             rejected = phase == "build" and status == 1 and "error" in message.lower()
             raise Failure(phase, message or f"{phase} exited {status}", rejected=rejected)

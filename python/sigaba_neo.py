@@ -5,6 +5,12 @@ Project verification has a separate entry point and never calls the hypothesis-b
 
 from __future__ import annotations
 
+if __name__ == "__main__":
+    import sys
+    print("The old claim client was removed. Use sigaba verify. See docs/MIGRATION.md.",
+          file=sys.stderr)
+    raise SystemExit(2)
+
 import json
 import os
 import shutil
@@ -295,7 +301,3 @@ def dev(claim_dir: Path) -> None:
         *[dict(p, inherited=True) for p in manifest["packages"]]])
     (d / "lake-manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
     (d / "lean-toolchain").write_text((CORE / "lean-toolchain").read_text())
-
-
-if __name__ == "__main__":
-    raise SystemExit("The old claim client was removed. Use sigaba verify. See docs/MIGRATION.md.")

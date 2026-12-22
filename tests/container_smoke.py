@@ -8,22 +8,49 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from prepare_example import prepare
+from prepare_example import ROOT, prepare
 
 
-def smoke(image: str):
+def check_context():
+    """Ask Docker what COPY would receive, including any ignored local artifacts."""
+    expected = {"lean-toolchain", "lakefile.toml", "lake-manifest.json", "bin/sigaba",
+                "python/Resolve.lean", "python/sigaba_cli.py", "python/sigaba_project.py",
+                "python/sigaba_release.py", "python/sigaba_runtime.py",
+                "python/sigaba_statement.py", "python/sigaba_verify.py"}
+    for lib in ("SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd"):
+        expected.add(lib + ".lean")
+        expected.update(str(p.relative_to(ROOT)) for p in (ROOT / lib).rglob("*.lean"))
+    with tempfile.TemporaryDirectory(prefix="sigaba-context-") as tmp:
+        subprocess.run(["docker", "build", "--network=none", "--output", f"type=local,dest={tmp}",
+                        "-f", "-", "."], cwd=ROOT, input="FROM scratch\nCOPY . /\n",
+                       text=True, check=True, timeout=180)
+        files = {str(p.relative_to(tmp)) for p in Path(tmp).rglob("*")
+                 if p.is_file() or p.is_symlink()}
+        if files != expected:
+            raise RuntimeError(f"unexpected Docker context: {sorted(files ^ expected)[:20]}")
+        print(f"Docker context matches {len(files)} verifier inputs.", flush=True)
+
+
+def smoke(image: str, against: Path | None = None):
     with tempfile.TemporaryDirectory(prefix="sigaba-container-") as temp:
         project = prepare(Path(temp) / "Example project", image_path=Path("/core"))
         # These two process-local options allow nested user namespaces and private mounts.
-        # Keep the image unprivileged, offline and read-only. Share only the example.
+        # Share only the example and, optionally, an independently prepared reference.
         command = [
             "docker", "run", "--rm", "--network", "none", "--read-only",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined",
             "--pids-limit", "256", "--user", "1000:1000",
             "--tmpfs", "/tmp:rw,nosuid,nodev,mode=1777,size=1g",
-            "--mount", f"type=bind,source={project},target=/project,readonly", image,
+            "--mount", f"type=bind,source={project},target=/project,readonly",
         ]
+        if against is not None:
+            reference = against.resolve(strict=True)
+            if not reference.is_file():
+                raise ValueError("expected the example's reviewed problem snapshot")
+            approval = json.loads(reference.read_text())["approvalDigest"]
+            command += ["--mount", f"type=bind,source={reference},target=/approved.json,readonly"]
+        command.append(image)
 
         def run(status: int, *args: str) -> dict:
             proc = subprocess.run([*command, *args, "--json"], text=True, capture_output=True,
@@ -41,8 +68,20 @@ def smoke(image: str):
                 "--theorem", "ExampleProject.result"]
         good = run(0, *args)
         if (good["verdict"] != "verified" or good["scope"] != "submission"
+                or good["approvedProblemMatched"] is not None
                 or "ExampleProject.Lemmas" not in good["replayed"]):
             raise RuntimeError("missing external proof or helper")
+        if against is not None:
+            matched = run(0, *args, "--against", "/approved.json")
+            if (matched["scope"] != "approved_problem" or matched["approvedProblemMatched"] is not True
+                    or matched["approvalDigest"] != approval):
+                raise RuntimeError("the container did not verify the reviewed example problem")
+            for key in ("verdict", "module", "theorem", "problem", "problemModule", "replayed",
+                        "axioms", "coreDigest", "verifierDigest", "sourceDigest", "dependencyDigest",
+                        "resolvedModulesDigest"):
+                if matched[key] != good[key]:
+                    raise RuntimeError(f"the two scopes disagree on {key}")
+
         (project / "ExampleProject/Result.lean").write_text("""import ExampleProject.Spec
 namespace ExampleProject
 def result.data := true
@@ -60,4 +99,7 @@ end ExampleProject
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image")
-    smoke(parser.parse_args().image)
+    parser.add_argument("--against", type=Path, help="also check the example snapshot from the host")
+    args = parser.parse_args()
+    check_context()
+    smoke(args.image, args.against)

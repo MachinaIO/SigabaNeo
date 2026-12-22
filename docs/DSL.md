@@ -660,7 +660,7 @@ sigaba submission Regev : BitPKE where
 * Supply a `proof` block. The order of proof entries is immaterial. Missing,
   duplicate and unknown entries are errors. A proof may call previously established
   Lean lemmas or use an inline `by` block. A submission depending on `sorry` or
-  on any axiom outside the gate's allowlist (`propext`, `Classical.choice`,
+  on any axiom outside the verifier's allowlist (`propext`, `Classical.choice`,
   `Quot.sound`) is an error, including through earlier lemmas.
 
 ### 9.3 Premises
@@ -702,22 +702,25 @@ is needed. All three generated names are closed, including the theorem itself.
 ### 9.5 Verification
 
 Inspect the complete block with `#sigaba_show Regev`. The CLI takes the theorem name
-and infers the trusted target from its data. On a built checkout, run
+and reconstructs the trusted target from its data. In a built Core checkout, run
+the following command.
 
 ```sh
-python3 python/sigaba_research.py statement submission \
+./bin/sigaba statement submission \
   --import SigabaNeoStd.Examples.RegevPKE.Submission \
   --theorem SigabaNeo.Examples.RegevPKE.Regev --check
 ```
 
-The checker requires a claim-local name for its exact target. The CLI generates the
-target and binds the named theorem to it inside a temporary workspace. The checker
-requires the proof term to be that very theorem and replays the claim's definitions
-and every imported Std and DSL module in the kernel. This includes the proof even
-though its module also defines the data. The sandbox and axiom checks are the same
-as for other claims. Without `--check` the command
-prints a Lean file for checking the binding. Review the instance choices, premise
-sizes and rates, and query prices alongside the proof.
+The checker requires the actual declaring module of `U`, `U.data` and `U.target`.
+It checks the closed type and the application of `Submission.Goal` to those data.
+It replays the submission, local imports, and imported Std and DSL modules in the
+kernel. Without `--check` the command prints source for a type check.
+
+For an external package, use `sigaba verify --project DIR --module M --theorem U --json`.
+By default this checks the submission for its own declared problem. Supply
+`--against FILE` to require an independently reviewed problem. Review the instance
+choices, premise sizes and rates, and query prices alongside the proof. See
+[independent verification](VERIFICATION.md) for both workflows.
 
 ### 9.6 Key agreement with no hardness assumptions
 
@@ -901,7 +904,7 @@ under a revised strength schedule is a separate `Submission.Valid` check.
 | Core: `Primitive` (no cost; `oracles`; requirements over an oracle and its implementations) | `SigabaNeo/Trusted/Primitive.lean` |
 | `Submission`, `Spec`, `Submission.Valid` and the joint target `Submission.Goal` | `SigabaNeo/Trusted/Submission.lean` |
 | Core: `HardGameWith` (adversary cost with queries charged) | `SigabaNeo/Trusted/Assumption.lean` |
-| Closed submission checks and library replay | `SigabaNeo/Trusted/Check.lean`, `python/sigaba_statement.py` |
+| Closed submission checks and library replay | `SigabaNeo/Trusted/Check.lean`, `python/sigaba_verify.py` |
 | Standings by the largest claimed cost (outside the trusted core) | `SigabaNeo/Standings.lean` |
 | `Bits`, `HasBits`, `Unary`, partial maps, `FunctionClass` | `SigabaNeoDSL/Vocab/Bits.lean` |
 | Scripts, the run against an adversary, oracle channels (`Ext`) | `SigabaNeoDSL/Vocab/Script.lean` |
@@ -975,4 +978,5 @@ To update an existing submission, follow the [Regev example](../SigabaNeoStd/Exa
   `Hiding.attributeHiding_of_indexed`) are proved. Each submission claims the cost of each
   algorithm, and all eight claims are proved. The two
   submissions fill `Pred` differently, so they are compared outside a common `Standings`.
-* The `sigaba-problem-author` skill writes `sigaba primitive` and `sigaba problem`.
+* The optional [problem-authoring reference](../plugin/skills/sigaba/references/problem-authoring.md)
+  covers `sigaba primitive`, `sigaba problem` and human review.

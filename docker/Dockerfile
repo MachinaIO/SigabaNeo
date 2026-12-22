@@ -27,16 +27,24 @@ RUN lake exe cache get \
      lake cache get --package=cslib-frontier --repo=cslib-community/complexitylib || true) \
  && rm -rf /tmp/.cache
 
-FROM dependencies AS verifier
+FROM toolchain AS verifier
+ENV LEAN_NUM_THREADS=2
+# Archives can unpack public Lean artifacts with mode 0600. Set read access on the
+# copy into the final image without adding write access or shipping the cache twice.
+COPY --from=dependencies --chmod=a+rX /core/ ./
 COPY SigabaNeo.lean SigabaNeoDSL.lean SigabaNeoStd.lean ./
 COPY SigabaNeo ./SigabaNeo
 COPY SigabaNeoDSL ./SigabaNeoDSL
 COPY SigabaNeoStd ./SigabaNeoStd
-RUN --network=none lake --no-cache build SigabaNeo SigabaNeoDSL SigabaNeoStd Cslib CslibFrontier
+# Match the host installation, including every Std module and their upstream imports.
+RUN --network=none lake --no-cache build SigabaNeo SigabaNeoDSL SigabaNeoStd
 
 COPY python/Resolve.lean python/sigaba_cli.py python/sigaba_project.py python/sigaba_runtime.py \
      python/sigaba_statement.py python/sigaba_verify.py python/sigaba_release.py ./python/
 COPY --chmod=0755 bin/sigaba /core/bin/sigaba
 ENV PATH=/core/bin:$PATH
 USER 1000:1000
+# Check access as the runtime user, including libraries outside the example's import closure.
+RUN --network=none first=$(find .lake/build/lib/lean .lake/packages/*/.lake/build/lib/lean \
+    -type f ! -readable -print -quit) && { test -z "$first" || { echo "Unreadable: $first" >&2; exit 1; }; }
 ENTRYPOINT ["/core/bin/sigaba"]

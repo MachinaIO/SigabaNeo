@@ -20,7 +20,14 @@ sigaba version
 sigaba doctor --json
 ```
 
-Keep this checkout and its `.lake/packages` and build products together. To use a fresh home, set
+These instructions apply to CLI 0.9.0. The Lake package version alone cannot identify
+the verifier. Check the selected Core path, revision and digests in `doctor`. Run it as
+the user who will verify submissions. It loads the checker, submission vocabulary and
+DSL in isolation, including their transitive imports.
+
+Keep this checkout and its `.lake/packages` and build products together. The verifier checks
+the Git revisions and rejects source or configuration edits in those pinned packages. Provision
+the installation independently of the candidate. To use a fresh home, set
 `ELAN_HOME` to the provisioned Elan directory. The checker never installs tools, downloads a missing
 package or updates a lock. Missing isolation is a setup error. There is no unsandboxed fallback.
 
@@ -110,8 +117,8 @@ compiler text. The following are representative cases.
 | 2 | No verdict on the proof | Bad arguments, unsupported layout, missing pin or reference, isolation failure, timeout, invalid evidence |
 
 `coreRevision` records the installed revision or a content identifier outside Git. `coreDigest`
-hashes the actual Lean library sources, toolchain and package metadata. `verifierDigest` identifies
-the Python verifier and Lake resolver. `sourceDigest` includes the staged source and configuration
+hashes the actual Lean library sources, toolchain pin and package metadata. `verifierDigest` identifies
+the CLI, Python verifier and Lake resolver. `sourceDigest` includes the staged source and configuration
 of the project and its local dependencies. `dependencyDigest` includes locked inputs and local
 dependency content. `resolvedModulesDigest` covers the selected project closure with its effective
 options. Cache files, reports and Markdown notes do not establish a verdict. Recheck from source
@@ -150,16 +157,26 @@ external project. With no explicit project, the statement command also recognize
 
 ## Container
 
-Build the standalone image from the Core checkout. Only the toolchain, library sources, package
+Build the standalone image with Docker BuildKit supporting symbolic `COPY --chmod`.
+Use the Core checkout as the build context. Only the toolchain, library sources, package
 pins and verifier enter it. The build fetches dependencies and then compiles with networking off.
 A missing optional cache is filled from the pinned sources.
+The image builds all Core, DSL and Std targets and the upstream modules they require.
+It checks that the non-root runtime user can read the installed library artifacts.
+If your project imports other modules from a pinned dependency, add those Lake targets
+to the offline build step when preparing your image. A missing import is a setup error.
 
 ```sh
 docker build -f docker/Dockerfile -t sigaba-local .
 python3 -B tests/container_smoke.py sigaba-local
 ```
 
-The smoke test mounts a fresh project read-only at `/project`, runs the diagnostic, verifies the
+Run these commands in the Core checkout. If you prepared and reviewed the example snapshot
+above, append `--against "$work/problem.json"` to the smoke test. This mounts that file
+read-only, checks its approval digest and compares the two scopes' proof evidence.
+
+The smoke test checks Docker's actual build context against the list of verifier inputs.
+It mounts a fresh project read-only at `/project`, runs the diagnostic, verifies the
 external theorem, and checks that a type-correct imitation is rejected in the binding phase.
 The image entry point is `sigaba`. The example uses a Lake path dependency on `/core` in both its
 configuration and lock. The image has no Core Git checkout and reports its content digest. For
