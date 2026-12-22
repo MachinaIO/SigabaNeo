@@ -151,9 +151,9 @@ attribute [local irreducible] selectThree selectFive selectIdeal KeyWitness.answ
 
 /-- The challenger presented to the adversary after the instance has been decoded. -/
 noncomputable def selectedOracle (hS : 0 < S) (j : Step) (z : Rows S n j × Rows S n j) :
-    PE.Generic.Spec (Growing.univ S hS n) (View × KeyWitness S t) :=
+    PE.Generic.Spec (Growing.univ n) (View × KeyWitness S t) :=
   let select := selectRows S t j z
-  let joint := PE.Generic.jointViewSpec (U := Growing.univ S hS n) (linearUseParams n)
+  let joint := PE.Generic.jointViewSpec (U := Growing.univ n) (linearUseParams n)
     (implementation S hS n) (publicCodec n (digit_capacity m) cfg).enc
     (publicKeyAnswer S t) (shiftedView S t) (fun x => (select x).map Prod.fst)
   { joint.comap Prod.fst select with key := fun s => KeyWitness.answer s.2 s.1.1 }
@@ -174,7 +174,7 @@ theorem selectRows_project (hS : 0 < S) (A : Machine 3) (j : Step) (z : Rows S n
 
 /-- All three simulated-key challengers produce the guarded word required by the harness. -/
 theorem selected_row_post (hS : 0 < S) (A : Machine 3) (j : Step) (z : Rows S n j × Rows S n j) :
-    let U := Growing.univ S hS n
+    let U := Growing.univ n
     ((A.runWith (PE.Generic.oracle (selectedOracle S t hS j z))
       (PE.paramsWord U (linearUseParams n)) {}).map PE.Generic.obs).map (PE.Generic.postG (U := U)) =
       (rowObservations hS t A j z).map (PE.Generic.postG (U := U)) := by

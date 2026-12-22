@@ -5,8 +5,8 @@ namespace AdvancedEncryption.PE.Generic
 open SigabaNeo
 
 /-- The growing-layer handler layout uses one byte per layer and one message bit. -/
-def layerCodes {S n : ℕ} (hS : 0 < S) {σ : Type} {width : ℕ} (enc : Encode.FixedEnc σ width) :
-    PE.Generic.Codes (PE.BranchingProgram.Growing.univ S hS n) σ where
+def layerCodes {n : ℕ} {σ : Type} {width : ℕ} (enc : Encode.FixedEnc σ width) :
+    PE.Generic.Codes (PE.BranchingProgram.Growing.univ n) σ where
   nA := 8*n
   nM := 1
   nS := width

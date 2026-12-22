@@ -13,8 +13,6 @@ outside finitely many inputs, so it is computed by a deterministic machine
 
 * `authorized_iff`: `C` is authorized for `x` iff `C.length = predLen` and
   `(progOf C).output x = false`.
-* `expressive`: every program `F` is the predicate word `predWord F`, authorized exactly where
-  `F(x) = 0` (`progOf_predWord`).
 -/
 
 namespace AdvancedEncryption.ExpLUT.Prog

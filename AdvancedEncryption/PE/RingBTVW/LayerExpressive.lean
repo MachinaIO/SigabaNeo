@@ -60,13 +60,13 @@ theorem predicateWord_bound {S n} (hS : 0 < S) (F : Growing.Program S n) :
   exact Nat.mul_le_mul (by omega) (by omega)
 
 /-- The full tuple accepted by the public evaluator at index n. -/
-def evalBound (S : ℕ) (hS : 0 < S) (n : ℕ) :=
-  2*((PE.paramsWord (Growing.univ S hS n) (linearUseParams n)).length +
+def evalBound (S n : ℕ) :=
+  2*((PE.paramsWord (Growing.univ n) (linearUseParams n)).length +
     predicateBound S n + 8*n)+3
 
 theorem eval_input_fits {S n} (hS : 0 < S) (F : Growing.Program S n) (x : Growing.Attribute n) :
-    (encodeTuple [PE.paramsWord (Growing.univ S hS n) (linearUseParams n), predicateWord hS F,
-      Growing.encAttribute n x]).length ≤ evalBound S hS n := by
+    (encodeTuple [PE.paramsWord (Growing.univ n) (linearUseParams n), predicateWord hS F,
+      Growing.encAttribute n x]).length ≤ evalBound S n := by
   simp only [Tape.Prog.encodeTuple_cons, Tape.Prog.encodeTuple_nil, List.length_append,
     Tape.Prog.length_frame, List.length_nil, evalBound]
   have := Growing.attribute_length x

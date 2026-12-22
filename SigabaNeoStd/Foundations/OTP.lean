@@ -49,9 +49,6 @@ and from the uniform length bounds in `FramedKit.XUBP`.
 
 namespace SigabaNeo.Foundations
 
-/-- The registry without assumptions. -/
-def emptyRegistry : Registry := Registry.of (Name := Empty) Empty.elim
-
 namespace OTP
 
 open SigabaNeo.Tape Cslib Turing
