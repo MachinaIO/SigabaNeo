@@ -8,6 +8,10 @@ equality check (`rfl`) binding any contributor-named target Prop to the harness-
 
 Examples:
     python3 python/sigaba_statement.py submission \
+      --import SigabaNeoStd.Examples.RegevPKE.Submission \
+      --theorem SigabaNeo.Examples.RegevPKE.Regev --check
+
+    python3 python/sigaba_statement.py submission \
       --import Definitions.Def_MyPrim --import Definitions.Def_MyImpl \
       --primitive MyPrim.P --registry MyPrim.R --assumptions MyPrim.as \
       --submission MyImpl.u --name Target_MyImpl_Spec
@@ -32,8 +36,10 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_']*(?:\.[A-Za-z_][A-Za-z0-9_']*)*$")
@@ -86,7 +92,7 @@ def submission_expr(primitive: str, registry: str, assumptions: str, submission:
     r = _check_expr(registry, "registry")
     a = _check_expr(assumptions, "assumptions")
     u = _check_expr(submission, "submission")
-    return f"SigabaNeo.Spec ({p}) ({r}) ({u}) ∧ ({u}).Valid (SigabaNeo.Registry.initial ({a}))"
+    return f"SigabaNeo.Submission.Goal ({p}) ({a}) (({u}) : SigabaNeo.Submission ({p}) ({r}))"
 
 
 def attack_expr(assumption: str, shape: str, growth: str) -> str:
@@ -116,6 +122,55 @@ def generate_submission(
     body = submission_expr(primitive, registry, assumptions, submission)
     all_imports = ["SigabaNeo.Trusted.Submission", *imports]
     return decl, _render_file(all_imports, decl, body, f"Submission target for {submission}")
+
+
+def _dsl_target(
+    imports: list[str], theorem: str, name: str | None = None
+) -> tuple[str, str]:
+    """Build the independent target from the data of a closed DSL submission."""
+    proof = _check_name(theorem)
+    decl = _check_name(name) if name else f"Target_Submission_{_short_hash(proof)}"
+    # Recover both the primitive and the exact problem registry from the typed data.
+    # A theorem of another proposition must fail even if it also has a .target alias.
+    src = _render_file(
+        ["SigabaNeo.Trusted.Submission", *imports], decl,
+        f"SigabaNeo.Submission.Goal _ _ {proof}.data", f"Submission target for {proof}",
+    )
+    return decl, src
+
+
+def generate_dsl_submission(
+    imports: list[str], theorem: str, name: str | None = None,
+) -> tuple[str, str]:
+    """Emit the target and a Lean check of the named proof."""
+    decl, src = _dsl_target(imports, theorem, name)
+    return decl, src + f"\nexample : {decl} := {theorem}\n"
+
+
+def check_dsl_submission(
+    imports: list[str], theorem: str, name: str | None = None,
+) -> dict:
+    """Use the ordinary sandbox and exact-name gate for a closed submission.
+
+    The gate requires a target owned by the claim's Definitions module.
+    The generated proof binds the submission to that exact proposition. The
+    gate also checks the named theorem itself and replays the imported library.
+    """
+    from sigaba_neo import Claim, verify
+
+    decl, source = _dsl_target(imports, theorem, name)
+    with tempfile.TemporaryDirectory(prefix="sigaba-submission-") as tmp:
+        claim = Path(tmp) / "claim"
+        (claim / "Definitions").mkdir(parents=True)
+        (claim / "Definitions" / "Def_Submission.lean").write_text(source)
+        (claim / "claim.json").write_text(json.dumps({
+            "target": decl, "hypotheses": [], "submissionTheorem": theorem,
+        }))
+        proof = f"import Definitions.Def_Submission\n\ntheorem Claim.proof : {decl} := {theorem}\n"
+        result = verify(Path(tmp) / "verify", Claim.load(claim), {"Claim.lean": proof})
+        if result.get("verdict") == "verified" and result.get("submissionTheorem") != theorem:
+            return {"verdict": "rejected", "report": "the gate did not check the requested submission"}
+        return result
 
 
 def generate_attack(
@@ -196,10 +251,13 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("submission", help="Generate `Spec P R u ∧ u.Valid (Registry.initial as)`")
     add_common(s)
-    s.add_argument("--primitive", required=True)
-    s.add_argument("--registry", required=True)
-    s.add_argument("--assumptions", required=True)
-    s.add_argument("--submission", required=True)
+    s.add_argument("--theorem", help="Qualified name of a closed sigaba submission")
+    s.add_argument("--check", action="store_true",
+                   help="Verify --theorem with the sandboxed trusted check instead of emitting Lean")
+    s.add_argument("--primitive")
+    s.add_argument("--registry")
+    s.add_argument("--assumptions")
+    s.add_argument("--submission")
 
     a = sub.add_parser("attack", help="Generate `a.Attack θ (t : SigabaNeo.Growth)`")
     add_common(a)
@@ -228,9 +286,21 @@ def main(argv: list[str] | None = None) -> int:
 
     args = ap.parse_args(argv)
     if args.kind == "submission":
-        decl, src = generate_submission(
-            args.imports, args.primitive, args.registry, args.assumptions, args.submission, args.name
-        )
+        fields = (args.primitive, args.registry, args.assumptions, args.submission)
+        if args.check and (not args.theorem or args.out):
+            s.error("--check requires --theorem and cannot be combined with --out")
+        if args.theorem is not None:
+            if any(x is not None for x in fields):
+                s.error("--theorem already determines all submission fields")
+            if args.check:
+                result = check_dsl_submission(args.imports, args.theorem, args.name)
+                print(result["report"])
+                return 0 if result.get("verdict") == "verified" and result.get("outcome") == "proved" else 1
+            decl, src = generate_dsl_submission(args.imports, args.theorem, args.name)
+        elif all(fields):
+            decl, src = generate_submission(args.imports, *fields, args.name)
+        else:
+            s.error("provide --theorem or all of --primitive, --registry, --assumptions, --submission")
     elif args.kind == "attack":
         decl, src = generate_attack(args.imports, args.assumption, args.shape, args.growth, args.name)
     elif args.kind == "refute-premise":

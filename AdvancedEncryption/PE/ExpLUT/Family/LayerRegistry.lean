@@ -30,22 +30,14 @@ theorem pointwise_budget (S : ℕ) (h : (premise S).Holds) :
   simp only [premise, registry, Registry.of, Subst.eval_identity] at h
   exact PE.eventually_pointwiseHard h 6 (by decide) (by decide)
 
-/-! ### The problem's assumption
-
-The problem `GrowingBranchingPE` registers circular Ring-LWE along schedules its submissions choose;
-this family's premise is its premise at the schedule `problemSchedule`. -/
-
 /-- This family's parameters with its strength, as a shape of the problem's circular Ring-LWE. -/
 noncomputable def problemSchedule (S : ℕ) : Growing.Schedule CircularRingLWE.Params :=
   ⟨latticeParameters S, premiseStrength⟩
 
-/-- A premise on the problem's circular Ring-LWE at `problemSchedule`, at the identity size and
-this family's strength, is this family's premise. -/
+/-- The problem-local premise is exactly the premise used by this implementation. -/
 theorem premise_holds_iff (S : ℕ) : (premise S).Holds ↔
-    Hard (fun i => Growing.circularRingLWE.problem (problemSchedule S) (Subst.identity.eval i))
-      premiseStrength := by
-  unfold Premise.Holds
-  simp only [premise, registry, Registry.of]
+    (Growing.GrowingBranchingPE.premise.circularRingLWE (problemSchedule S)
+      Subst.identity premiseStrength).Holds := by
   rfl
 
 end AdvancedEncryption.ExpLUT.LayerFamily

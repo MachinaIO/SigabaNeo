@@ -16,28 +16,45 @@ namespace AdvancedEncryption.PE.BranchingProgram.Growing
 
 open SigabaNeo
 
+/- The problem must accept any submitted schedule. Check both the actual game at
+each size and the initial strength, independently of the two entries below. -/
+section
+open SigabaNeo.Lattices
+
+example (θ : Schedule CircularRingLWE.Params) (n : ℕ) :
+    (GrowingBranchingPE.assumptions 0).problem θ n = (CircularRingLWE.Game (θ.params n)).problem ∧
+    (GrowingBranchingPE.assumptions 0).H θ = θ.strength :=
+  ⟨rfl, rfl⟩
+
+example (θ : Schedule RingLWE.Params) (n : ℕ) :
+    (GrowingBranchingPE.assumptions 1).problem θ n = (RingLWE.Game (θ.params n)).problem ∧
+    (GrowingBranchingPE.assumptions 1).H θ = θ.strength :=
+  ⟨rfl, rfl⟩
+
+end
+
 theorem expLUT_valid :
-    (ExpLUT.LayerFamily.ExpLUT).Valid (Registry.initial GrowingBranchingPE.assumptions) :=
+    ExpLUT.LayerFamily.ExpLUT.data.Valid (Registry.initial GrowingBranchingPE.assumptions) :=
   ExpLUT.LayerFamily.ExpLUT_valid
 
 theorem ringBTVW_valid :
-    (RingBTVW.LayerProgram.RingBTVW).Valid
+    RingBTVW.LayerProgram.RingBTVW.data.Valid
       (Registry.initial GrowingBranchingPE.assumptions) :=
   RingBTVW.LayerProgram.RingBTVW_valid
 
 /-- ExpLUT's largest claimed cost is below RingBTVW's. -/
 theorem expLUT_maxCost_lt :
-    (ExpLUT.LayerFamily.ExpLUT).maxCost <
-      (RingBTVW.LayerProgram.RingBTVW).maxCost := by
-  have hE : (ExpLUT.LayerFamily.ExpLUT).maxCost ≤
+    ExpLUT.LayerFamily.ExpLUT.data.maxCost <
+      RingBTVW.LayerProgram.RingBTVW.data.maxCost := by
+  have hE : ExpLUT.LayerFamily.ExpLUT.data.maxCost ≤
       ((Growth.polynomial 26 (by decide) : Growth) : CostRate) :=
     Finset.sup_le fun a _ => by
       cases a
       · show ((Growth.polynomial 25 (by decide) : Growth) : CostRate) ≤ _; decide
       all_goals show ((Growth.polynomial 26 (by decide) : Growth) : CostRate) ≤ _; decide
   have hR : ((Growth.polynomial 48 (by decide) : Growth) : CostRate) ≤
-      (RingBTVW.LayerProgram.RingBTVW).maxCost :=
-    (Finset.le_sup (f := (RingBTVW.LayerProgram.RingBTVW).cost)
+      RingBTVW.LayerProgram.RingBTVW.data.maxCost :=
+    (Finset.le_sup (f := RingBTVW.LayerProgram.RingBTVW.data.cost)
       (Finset.mem_univ (PredicateEncryption.Alg.dec : GrowingBranchingPE.Alg)) :)
   exact lt_of_le_of_lt hE (lt_of_lt_of_le (by decide) hR)
 
@@ -69,7 +86,7 @@ theorem ranked_eq : standings.ranked = [expLUTEntry, ringBTVWEntry] := by
   have v₂ : ringBTVWEntry.submission.Valid standings.strength := ringBTVW_valid
   unfold Standings.ranked rankSubmissions eligibleSubmissions
   rw [show standings.entries = [expLUTEntry, ringBTVWEntry] from rfl]
-  simp only [List.filter_cons, v₁, v₂, decide_true, if_true, List.filter_nil]
-  simp [List.mergeSort, List.merge, hle]
+  simp only [List.filter_cons, v₁, v₂, decide_true, ite_true, List.filter_nil]
+  simp [hle]
 
 end AdvancedEncryption.PE.BranchingProgram.Growing

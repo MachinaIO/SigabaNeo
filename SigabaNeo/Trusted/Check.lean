@@ -32,6 +32,11 @@ It checks:
    kernel. The std and DSL modules the definitions import are part of the claim's meaning, read like the
    core's definitions.
 
+A claim may also specify `"submissionTheorem": "U"`. This stricter mode checks that the
+proof is exactly the closed theorem `U : U.target` and the target is a `Submission.Goal`
+for `U.data`. It also replays the claim's definitions and all imported std and DSL modules,
+since the proof and the data of a submission share a module.
+
 It prints what was established and whether that proves or refutes the target, and writes the same
 to `result.json`. A false hypothesis implies anything: read `referenced hypotheses`, and believe a
 conclusion under hypotheses only as much as the hypotheses.
@@ -89,6 +94,7 @@ def check (claimDir : System.FilePath) (module thm : Name) : IO Json := do
   let claim ← IO.ofExcept (Json.parse (← IO.FS.readFile (claimDir / "claim.json")))
   let target := (← IO.ofExcept (claim.getObjValAs? String "target")).toName
   let hyps ← IO.ofExcept (claim.getObjValAs? (Array String) "hypotheses")
+  let submission := (claim.getObjVal? "submissionTheorem").toOption
   let mut defs : Array Name := #[]
   for e in ← (claimDir / "Definitions").readDir do
     if e.fileName.startsWith "Def_" && e.fileName.endsWith ".lean" then
@@ -104,8 +110,8 @@ def check (claimDir : System.FilePath) (module thm : Name) : IO Json := do
   let mut isLocal : NameSet := {}
   for m in env.header.moduleNames do
     if (← findOLean m).toString.startsWith localDir then isLocal := isLocal.insert m
-  -- The std and DSL modules the definitions import (transitively) are part of the claim's
-  -- meaning; the other std and DSL modules are proof helpers, untrusted like the workspace's own.
+  -- For ordinary claims the std and DSL modules the definitions import are part of
+  -- their meaning. A closed submission also contains its proof in that closure.
   let mut defClosure : NameSet := {}
   let mut todo := defs.toList
   while !todo.isEmpty do
@@ -116,8 +122,14 @@ def check (claimDir : System.FilePath) (module thm : Name) : IO Json := do
     if let some i := env.getModuleIdx? m then
       if let some d := env.header.moduleData[i.toNat]? then
         todo := d.imports.toList.map (·.module) ++ todo
+  -- Keep the definition/proof boundary even when replaying both sides together.
+  for m in env.header.moduleNames do
+    if isLocal.contains m && !defs.contains m && defClosure.contains m then
+      problems := problems.push s!"the claim's definitions import {m}, which is built in the workspace"
   let others := env.header.moduleNames.filter fun m =>
-    (isLocal.contains m && !defs.contains m) || ((m.getRoot == `SigabaNeoStd || m.getRoot == `SigabaNeoDSL) && !defClosure.contains m)
+    (isLocal.contains m && (submission.isSome || !defs.contains m)) ||
+    ((m.getRoot == `SigabaNeoStd || m.getRoot == `SigabaNeoDSL) &&
+      (submission.isSome || !defClosure.contains m))
   for n in #[target] ++ hyps.map hypName do
     unless (moduleOf? env n).any fun m => defs.contains m && isLocal.contains m do
       problems := problems.push s!"{n} is not declared by the claim's definitions"
@@ -127,6 +139,18 @@ def check (claimDir : System.FilePath) (module thm : Name) : IO Json := do
   let forms := [(false, false), (true, false), (false, true), (true, true)]
   let form := forms.find? fun (r, n) => v.levelParams.isEmpty && v.type == claimType target hyps r n
   if form.isNone then problems := problems.push s!"the type of {thm} is none of the claims"
+  if let some value := submission then
+    let .ok s := value.getStr? | return reject #["invalid submission theorem"]
+    let u := s.toName
+    let some (.thmInfo proof) := env.find? u | return reject #[s!"there is no theorem {u}"]
+    let some (.defnInfo decl) := env.find? target | return reject #["missing submission target"]
+    let goal := decl.value.consumeMData
+    unless moduleOf? env `SigabaNeo.Submission.Goal == some `SigabaNeo.Trusted.Submission &&
+        hyps.isEmpty && v.type == mkConst target && v.value.consumeMData == mkConst u &&
+        proof.levelParams.isEmpty && proof.type == mkConst (u ++ `target) &&
+        goal.isAppOfArity `SigabaNeo.Submission.Goal 4 &&
+        goal.appArg!.consumeMData == mkConst (u ++ `data) do
+      return reject #[s!"expected a closed submission {u} for {u}.data"]
   -- 4. Axioms.
   let axs ← runCore env (collectAxioms thm)
   let mut axiomRefs : Array Nat := #[]
@@ -139,13 +163,13 @@ def check (claimDir : System.FilePath) (module thm : Name) : IO Json := do
     | some i, some (_, false) => axiomRefs := axiomRefs.push i
     | _, _ => unless standardAxioms.contains a do
         problems := problems.push s!"{thm} depends on the axiom {a}"
-  -- 5. Kernel replay of the other local modules, onto everything else.
+  -- 5. Kernel replay, including the submission's module even when a definition imports it.
   try
     let baseEnv ← importModules ((env.header.moduleNames.filter (!others.contains ·)).map
       ({ module := · })) {}
     for m in baseEnv.header.moduleNames do
       if others.contains m then
-        problems := problems.push s!"the claim's definitions import {m}, which is built in the workspace"
+        problems := problems.push s!"replay base already contains {m}"
     let mut new : Std.HashMap Name ConstantInfo := {}
     for (n, ci) in env.constants.map₁.toList do
       if (moduleOf? env n).any others.contains then new := new.insert n ci
@@ -158,19 +182,25 @@ def check (claimDir : System.FilePath) (module thm : Name) : IO Json := do
   let refs := (List.range hyps.size).toArray.filterMap fun i =>
     let n := (binderName i).toString
     if byBinder.contains n || axiomRefs.contains i then some n else none
-  return Json.mkObj [
+  let result : List (String × Json) := [
     ("verdict", "verified"), ("claim", (← IO.FS.realPath claimDir).toString),
     ("established", claimText target hyps refute negated),
     ("outcome", if refute == negated then "proved" else "refuted"),
     ("axioms", Json.arr ((axs.filter standardAxioms.contains).map (Json.str ·.toString))),
     ("hypothesisAxioms", Json.arr ((axs.filter (!standardAxioms.contains ·)).map (Json.str ·.toString))),
     ("referencedHypotheses", Json.arr (refs.map Json.str))]
+  return Json.mkObj <| result ++ match submission with
+    | some u => [("submissionTheorem", u), ("replayedModules", toJson others.size)]
+    | none => []
 
 def report (j : Json) : String :=
   let s (k : String) := (j.getObjValAs? String k).toOption.getD ""
   let l (k : String) := ", ".intercalate ((j.getObjValAs? (Array String) k).toOption.getD #[]).toList
   if s "verdict" == "verified" then
-    s!"sigaba-neo: verified\nclaim: {s "claim"}\nestablished: {s "established"}\n\
+    let submitted := match j.getObjValAs? Nat "replayedModules" with
+      | .ok n => s!"submission: {s "submissionTheorem"}\nreplayed modules: {n}\n"
+      | .error _ => ""
+    s!"sigaba-neo: verified\n{submitted}claim: {s "claim"}\nestablished: {s "established"}\n\
       outcome: {s "outcome"}\naxioms: {l "axioms"}\nhypothesis axioms: {l "hypothesisAxioms"}\n\
       referenced hypotheses: {l "referencedHypotheses"}"
   else s!"sigaba-neo: rejected\n{"\n".intercalate ((j.getObjValAs? (Array String) "problems").toOption.getD #[]).toList}"

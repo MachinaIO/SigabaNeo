@@ -4,17 +4,32 @@ The [predicate-encryption primitive](PE.lean) evaluates correctness, expressiven
 attribute hiding along an indexed family of attribute universes. Its
 [branching programs](PE/GrowingBranchingProgram.lean) read one fresh byte per layer.
 The security parameter n determines the number of layers and the attribute length of 8n bits.
-The state count S is fixed at any positive integer. A predicate authorizes an attribute
-exactly when the program outputs false. The predicate slot `Pred` is left to the submission:
-each implementation's predicates are the words its deterministic `eval` machine authorizes
-(`PE.preds`), and its four other machines are the submitted algorithms (`PE.toImpl`).
+The problem fixes the state count S as an opaque positive constant. A predicate authorizes an attribute
+exactly when the program outputs false. The problem fixes `Required` and `Pred` to
+the same programs, encoded using the [canonical table words](PE/GrowingBranchingEncoding.lean).
+[Padding](PE/GrowingBranchingPadding.lean) preserves the output of every program of positive
+width at most S, including programs with zero layers.
+For a canonical word, authorization agrees with the encoded program. For a noncanonical
+word, KeyGen returns the empty key and evaluation authorizes no attribute. [`Hiding.Fits`](PE/AgreementHiding.lean) states these obligations.
 
-Each submission claims the cost of each algorithm (machine clock plus transition table, tight).
+[GrowingBranchingPE](PE/GrowingBranchingProblem.lean) declares the two allowed assumption
+families. A submission chooses the parameters and initial strength for each schedule.
+Only attribute hiding depends on these premises. Initial validity checks that the registry
+covers the requested strengths. The hiding proof assumes the corresponding games are hard
+at those strengths. Each `sigaba submission` proves
+the full specification and its initial validity. The closed theorems are
+`AdvancedEncryption.ExpLUT.LayerFamily.ExpLUT` and
+`AdvancedEncryption.RingBTVW.LayerProgram.RingBTVW`.
+
+Each submission proves the tight worst-case executed cost of each algorithm, including its
+transition table. Here each submitted machine reads a whole word. A sufficiently long raw
+input spends the full clock in the loader, so these particular worst-case costs equal the
+clock plus table size. This statement includes malformed inputs. It does not imply that a
+well-formed input takes that long. The separate repeated-call workload `PE.cost` below uses clocks.
 ExpLUT claims Setup n²⁵ and Enc, KeyGen, Dec n²⁶, all proved (`LayerFamily.cost_tight`).
 RingBTVW claims Setup n³⁴, Enc n⁴⁰, KeyGen n⁴¹ and Dec n⁴⁸, all proved (`cost_tight`).
-The two submissions fill `Pred` differently, so Lean does
-not rank them together; [`Growing.expLUT_maxCost_lt`](PE/Standings.lean) checks that ExpLUT's
-largest claimed cost (n²⁶) is below RingBTVW's (n⁴⁸).
+Both entries belong to the same primitive and registry. [`Growing.ranked_eq`](PE/Standings.lean)
+proves that both are eligible initially and ExpLUT ranks first by maximum cost (n²⁶ versus n⁴⁸).
 
 ## Implementations
 
@@ -31,7 +46,7 @@ largest claimed cost (n²⁶) is below RingBTVW's (n⁴⁸).
   The clock of the complete encryption machine is the sum of the four arithmetic phases and
   Θ(n²²) steps for loading, sampling, normalization, initialization, cleanup, framing and output.
   A single encryption costs Θ(n²⁶). The final attribute loop gives the matching clock lower
-  bound. The harness charges n clocks and one description, giving a contribution of Θ(n²⁷)
+  bound. `PE.cost` charges n clocks and one description, giving a contribution of Θ(n²⁷)
   and a lower bound of n²⁷ on the total at each positive index. The transition table has
   Θ(n¹¹) states and degree 11 under the harness comparison.
   [Encryption certificates](PE/ExpLUT.lean) · [Transition table](PE/ExpLUT/Family/LayerEncStates.lean) ·
@@ -75,11 +90,11 @@ largest claimed cost (n²⁶) is below RingBTVW's (n⁴⁸).
   [Submitted KeyGen field clock](PE/ExpLUT/Family/LayerKeyTemplateSpace.lean) ·
   [Evaluator entry clock and counter](PE/ExpLUT/Family/LayerKeyPrefixClock.lean).
   The proposal samples Θ(n⁸) fair bits. Building its unary counter takes at least n¹⁶
-  steps. Reading the framed input takes Θ(n²²) clock steps. The bounded loader and predicate
-  validator add Θ(n¹¹) control states to the KeyGen body. In the correction phase,
+  steps. Reading the framed input takes Θ(n²²) clock steps. The length and predicate
+  validators add Θ(n¹¹) control states to the KeyGen body. In the correction phase,
   at least n⁶ indexed reads each use a unary offset of at least n¹⁰. Scanning each such
   offset costs at least n²⁰ clock steps. This gives a lower bound of n²⁶ per KeyGen call
-  and n²⁷ for the n calls charged by the harness.
+  and n²⁷ for the n calls in `PE.cost`.
   The first fetch from each array can use the full O(n¹¹) tape capacity. For subsequent
   fetches, the clock depends only on tapes bounded by O(n¹⁰). For a coordinate with K reads,
   the resulting cost is O((n¹¹)² + K·(n¹⁰)²). Since K = O(n²), all O(n⁴) coordinates
@@ -146,7 +161,7 @@ largest claimed cost (n²⁶) is below RingBTVW's (n⁴⁸).
   [KeyGen and game equivalence](PE/ExpLUT/Family/LayerIdealKey.lean).
   The growing-layer simulator has a finite-coin machine and a proved ciphertext law.
   The statistical loss fits the target budget after accounting for all attributes.
-  `LayerFamily.submission_spec` proves correctness, expressiveness, attribute hiding
+  `LayerFamily.ExpLUT_spec` proves correctness, expressiveness, attribute hiding
   under the registered circular Ring-LWE premise, and the tight cost of each algorithm.
   [Full submission](PE/ExpLUT.lean) · [Reduction overhead](PE/ExpLUT/Family/LayerReductionFactor.lean).
   [Simulator](PE/ExpLUT/Family/LayerSimulation.lean) · [Security bound](PE/ExpLUT/Family/LayerSecurity.lean).
@@ -175,12 +190,13 @@ largest claimed cost (n²⁶) is below RingBTVW's (n⁴⁸).
   [Setup machine and law](PE/RingBTVW/LayerSetup.lean) · [Tight Setup cost](PE/RingBTVW/LayerSetupCost.lean)
   For every layer count, the compiled encryption machine maps the encoded public key, attribute
   and message to the scheme's ciphertext distribution. Its clock and description together
-  have tight degree 40. The harness charges the clock n times and the description once, so
+  have tight degree 40. `PE.cost` charges the clock n times and the description once, so
   encryption contributes Θ(n⁴¹) to the total. Any implementation using this encryptor costs at least n⁴¹.
   [Encryption distribution](PE/RingBTVW/LayerEncryptionLaw.lean) ·
   [Encryption cost certificates](PE/RingBTVW/LayerEncryptionCost.lean)
-  The key law reads the public predicate word and rejects malformed or oversized encodings.
-  Each accepted word decodes to a bounded circuit with the same Boolean evaluation.
+  [The table decoder](PE/RingBTVW/TableFront.lean) translates each canonical word to a gate
+  encoding. KeyGen, decryption, public evaluation and the corresponding simulation handlers
+  use that same translation. The resulting circuit computes the original program.
   [Predicate decoder](PE/RingBTVW/LayerDecode.lean)
   The public evaluator realizes every required program at all indices,
   including the empty input. For positive n the row evaluator reads a framed master key and
@@ -198,7 +214,10 @@ largest claimed cost (n²⁶) is below RingBTVW's (n⁴⁸).
   register interpreter and row projection, takes at most n^(41+ε) steps eventually for every
   ε > 0 and leaves tapes of length O(n¹⁷).
   [KeyGen matrix clock and output space](PE/RingBTVW/LayerPublicMatrixCost.lean) ·
-  KeyGen, including harness input and output, has upper clock degree 41 and O(n¹⁷) states.
+  [The KeyGen guard](PE/RingBTVW/TableKeyGuard.lean) checks the request length and the
+  table word on the sampler's tapes. It clears its workspace before invoking the sampler.
+  Rejected requests emit nothing, even on a timeout. The guard takes O(n³⁴) steps, so the
+  combined machine retains upper clock degree 41 and O(n¹⁷) states.
   Conversely, the register interpreter calls the public NAND, which takes at least n²⁶ steps
   on its installed templates, inside register loops of total degree 15, so the guarded KeyGen
   clock is at least n⁴¹. KeyGen therefore costs Θ(n⁴¹) (`key_cost_tight`).
@@ -295,11 +314,11 @@ largest claimed cost (n²⁶) is below RingBTVW's (n⁴⁸).
   and ideal third-hybrid tests use the same registered parameters. For each test, the compiled
   input decoder recovers both sample rows on the support of both registry laws. Its clock
   and description together cost O(n³⁴). Composing the decoder with a row-test machine
-  multiplies its cost by at most a common O(n³⁴) factor. `spec_of_row_tests` reduces
-  the final submission theorem to constructing three machines on these parsed rows
+  multiplies its cost by at most a common O(n³⁴) factor. `hiding_of_row_tests` reduces
+  the attribute-hiding proof to constructing three machines on these parsed rows
   with the required acceptance probabilities and polynomial reduction overhead.
   The growing-layer postprocessor reads an 8n-bit attribute and a one-bit message.
-  `spec_of_row_challengers` composes each challenger with any submitted distinguisher.
+  `hiding_of_row_challengers` composes each challenger with any submitted distinguisher.
   It suffices to produce the guarded observation from the decoded rows at cost at most
   B(n) times the oracle adversary cost, for one polynomial bound B.
   The tagged row pair initializes the state directly. The state containing the attribute,
@@ -360,14 +379,15 @@ largest claimed cost (n²⁶) is below RingBTVW's (n⁴⁸).
   final state produces the guarded observation on every input pair. For hybrid j its
   cost is at most `rowFactor S t hS j × A.cost`, where n = t+1. The factor is an explicit
   function of the handlers, parser-output capacity and postprocessor. A polynomial bound
-  on the sum of the three factors implies the harness `Spec` by `spec_of_row_factor`.
+  on their sum suffices for the conditional hiding proof by `hiding_of_row_factor`.
   `rowFactor_poly` accounts for embedding the parameter word, compiling the three handlers
   and running the postprocessor. All three selectors have polynomial size, clock and output
   width on their handler inputs. The selected-key handler computes each trapdoor matrix
   row with polynomial clock and additive workspace growth. Unrolling all rows keeps both
   the total clock and generated code size polynomial. The final copy pays for the output width.
-  `submission_spec` combines these bounds with the reduction and the degree-49 cost proof.
-  `submission_valid` establishes eligibility at the initial registry strengths.
+  `RingBTVW_spec` combines the hiding proof with correctness, expressiveness and the
+  per-algorithm execution cost proofs.
+  `RingBTVW_valid` establishes eligibility at the initial registry strengths.
   [Selected-key resource proof](PE/RingBTVW/LayerRowKeyResources.lean) ·
   [Checked submission](PE/RingBTVW.lean) ·
   [Compiled challenger and cost inequality](PE/RingBTVW/LayerRowMachine.lean) ·
@@ -415,7 +435,7 @@ and each of the four machine descriptions once. For RingBTVW,
 positive state count S. The lower bound is n⁴⁹ and the eventual upper bound is n^(49+ε) for
 every ε > 0. For ExpLUT, `LayerFamily.implementation_cost_bounds` proves n²⁷ ≤ total ≤ C·n²⁷ for
 every positive n, where C depends only on the fixed state count. The theorem
-`LayerFamily.implementation_cost_tight` certifies the resulting degree 27 for the harness.
+`LayerFamily.implementation_cost_tight` certifies the resulting degree 27 for `PE.cost`.
 The single KeyGen description costs O(n¹⁹). Subtracting the repeated KeyGen clock
 leaves Θ(n²⁷), including all four descriptions. KeyGen contributes at least n²⁷ by
 itself, so its repeated clock determines the degree of the total.
@@ -440,10 +460,10 @@ accumulator transfers from Dec leaves Θ(n²⁶). [Decryption clock split](PE/Ex
 
 Within those two clocks, removing KeyGen matrix evaluation leaves O(n²⁶) per KeyGen call,
 and removing the layer traversal leaves O(n²³) per Dec call. After charging n calls of each,
-`cost_outside_evaluators_upper` bounds all remaining harness costs together by O(n²⁷).
+`cost_outside_evaluators_upper` bounds the remaining terms of `PE.cost` together by O(n²⁷).
 [KeyGen state count](PE/ExpLUT/Family/LayerKeyProgramSize.lean) · [Total cost](PE/ExpLUT.lean).
 For any proposed rate, `tight_iff_repeated_key_clock` proves that a tight certificate for
-the repeated KeyGen clock is equivalent to the harness cost clause. In the security proof,
+the repeated KeyGen clock is equivalent to a tight certificate for `PE.cost`. In the security proof,
 `implementation_game_chain` connects both submitted games to a single circular Ring-LWE
 experiment. The finite-bit sampler pays one approximation error on each instance law.
 `trapdoor_game_acceptance` proves that retaining the sampled programming and answering
@@ -476,7 +496,7 @@ distribution, including the automorphism hashes, flooding errors and message shi
 [Initial public matrix](PE/ExpLUT/Family/LayerReductionMatrix.lean) ·
 [Complete public-key program](PE/ExpLUT/Family/LayerReductionPublic.lean) ·
 [Challenge ciphertext program](PE/ExpLUT/Family/LayerReductionChallenge.lean).
-`spec_of_instance_tests` proves the degree-27 harness statement given a costed machine
+`hiding_of_instance_tests` proves indexed attribute hiding given a costed machine
 realizing the adaptive circular Ring-LWE test. For every encoded valid predicate,
 `ReductionSetup.evaluatedKey_law` verifies the 105-tape key program starting with the
 encoded public key, query and simulated rows. It evaluates the query, draws its own
@@ -500,7 +520,7 @@ At index n = t + 1 the test costs at most `testFactor S t hS * A.cost * D.cost`.
 handlers. This includes public-key reconstruction, the adaptive key evaluator, both
 challenge branches and the malformed-query path. `key_clock` bounds the simulated key
 handler on the reduction’s input widths. Together with the setup, public-key, authorization
-and challenge clocks, this gives the polynomial overhead used by `submission_spec`. For the authorization routine,
+and challenge clocks, this gives the polynomial overhead used by `ExpLUT_spec`. For the authorization routine,
 the transition-table size is
 O(n) and the clock on the handler input is O(n²). For the key handler,
 `readyKey_size` bounds the transition-table size of the 107-tape evaluator by O(n¹⁸).

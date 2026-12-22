@@ -24,8 +24,9 @@ G' false]|`.
 | `∃ M within s, claim` | `WithinCost M c s`: the machines' cost grows at most like `s` |
 
 In the asymptotic forms an inadmissible adversary has gain `0`, and the adversary's cost includes
-its queries to the submission's oracles (`c κ`, `Ext.advCost`). The properties of oracles use the
-statistical forms against **every strategy**, not only machines (`PrLeAll`, `AdvLeAll`).
+its queries to the submission's oracles (`c κ`, `Ext.advCost`). Statistical oracle properties
+quantify over **every strategy** (`PrLeAll`, `AdvLeAll`). A `DecisionHard` property quantifies
+over machines with access only to the game's messages and game oracles.
 -/
 
 namespace SigabaNeo.DSL
@@ -83,7 +84,7 @@ large `κ`, its cost (queries charged by `c`) is at most `2^{(s.c+ε)·…}`. -/
 def WithinCost (M : ℕ → Machine ops) (c : ℕ → Fin ops × Bits → ℕ) (s : Growth) : Prop :=
   ∀ ε : ℝ, 0 < ε → ∀ᶠ κ in atTop, ((M κ).costWith (c κ) : ℝ) ≤ s.bound ε κ
 
-/-! ### Claims against every strategy (properties of oracles) -/
+/-! ### Claims against every strategy (statistical oracle properties) -/
 
 /-- The strategy is admissible for the script. -/
 def Prog.AdmissibleS {α : Type} (g : Prog α) (input : Bits) (S : Strategy ops) (E : Ext) : Prop :=

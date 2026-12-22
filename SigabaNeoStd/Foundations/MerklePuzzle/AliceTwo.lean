@@ -1,3 +1,4 @@
+import SigabaNeoStd.Machines.ExecutionWords
 import SigabaNeoStd.Foundations.MerklePuzzle.MachineSpec
 import SigabaNeoStd.Machines.OracleQuery
 import SigabaNeoStd.Machines.Prog.FrameSelect
@@ -20,7 +21,7 @@ depend on `κ`; only the clock does.
   realizes `pure (alice₂ κ xs r)`, against every stateful oracle, for every `xs` and `r`.
 * `alice₂Machine_deterministic`: the machine ignores its coin (Alice₂ is not randomized in
   `KeyAgreement.sig`).
-* `alice₂Machine_costWith`: its cost, whatever the queries are charged (it makes none):
+* `alice₂Machine_executionCost`: its cost, whatever the queries are charged (it makes none):
   `alice₂Clock κ + descA₂`, with `descA₂` a constant.
 * `alice₂_tightCost`: the cost is `Θ̃(κ³)`: `TightCost` at the degree `3`.
 
@@ -153,15 +154,15 @@ noncomputable def statesA₂ : ℕ := (FramedKit.machineC (.prog Prog.pickP) 0 1
 noncomputable def descA₂ : ℕ :=
   6 * statesA₂ * 3 ^ 11 * 3 ^ 2 * Machine.entryBits 11 statesA₂ 2
 
-theorem costWith_machineC_pickP (T : ℕ) (c : Fin 2 × List Bool → ℕ) :
-    ((FramedKit.machineC (.prog Prog.pickP) 0 1 T).liftOps 2).costWith c = T + descA₂ := by
-  rw [Machine.costWith_liftOps]
+theorem executionCost_machineC_pickP (T : ℕ) (c : Fin 2 × List Bool → ℕ) :
+    ((FramedKit.machineC (.prog Prog.pickP) 0 1 T).liftOps 2).executionCost c = T + descA₂ := by
+  rw [(Trace.full_machineC _ _ _ _).liftCost]
   rfl
 
 /-- **The cost of Alice₂**, whatever the queries are charged: `alice₂Clock κ + descA₂`. -/
-theorem alice₂Machine_costWith (κ : ℕ) (c : Fin 2 × List Bool → ℕ) :
-    (alice₂Machine κ).costWith c = alice₂Clock κ + descA₂ :=
-  costWith_machineC_pickP (alice₂Clock κ) c
+theorem alice₂Machine_executionCost (κ : ℕ) (c : Fin 2 × List Bool → ℕ) :
+    (alice₂Machine κ).executionCost c = alice₂Clock κ + descA₂ :=
+  executionCost_machineC_pickP (alice₂Clock κ) c
 
 theorem alice₂Clock_add_le (κ : ℕ) :
     alice₂Clock κ + descA₂ ≤ 200000 * 20 ^ 3 * ((κ + 1) * (Nat.size κ + 1) *
@@ -195,8 +196,8 @@ theorem leadingDegree_alice₂Clock : LeadingDegree (fun κ => alice₂Clock κ 
 
 /-- **Alice₂ costs `Θ̃(κ³)`.** -/
 theorem alice₂_tightCost (c : ℕ → Fin 2 × List Bool → ℕ) :
-    TightCost (fun κ => (alice₂Machine κ).costWith (c κ)) (.polynomial 3 (by norm_num)) := by
-  simp only [alice₂Machine_costWith]
+    TightCost (fun κ => (alice₂Machine κ).executionCost (c κ)) (.polynomial 3 (by norm_num)) := by
+  simp only [alice₂Machine_executionCost]
   refine TightCost.of_polynomial (a := 3) (by norm_num) ?_ 1 ?_
   · exact_mod_cast leadingDegree_alice₂Clock.costLe (by norm_num)
   · refine Eventually.of_forall fun κ => ?_

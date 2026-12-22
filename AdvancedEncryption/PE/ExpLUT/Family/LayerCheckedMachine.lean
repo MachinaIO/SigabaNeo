@@ -1,3 +1,4 @@
+import SigabaNeoStd.Machines.Prog.GuardLength
 import PE.ExpLUT.Family.LayerKeyCheck
 
 namespace AdvancedEncryption.ExpLUT.LayerFamily.TableFormat
@@ -17,8 +18,10 @@ private noncomputable def checkInput {S : ℕ} (hS : 0 < S) (t L : ℕ) : Tape.P
 private noncomputable def checked {S : ℕ} (hS : 0 < S) (t L : ℕ) (p : XProg 105) : XProg 109 :=
   .seq (.prog (checkInput hS t L)) (.ifBlank (right 1) (.prog (clr (left 0))) (.frame left p))
 
+/-- The parser already checks length before inspecting the tables. Use the
+ordinary whole-word loader and reject oversize requests even at a timeout. -/
 noncomputable def checkedMachine {S : ℕ} (hS : 0 < S) (t L : ℕ) (p : XProg 105) : Machine :=
-  (checked hS t L p).toMachineB (left 0) (left 0) L
+  (checked hS t L p).toMachineT (left 0) (left 0) (L+1)
 
 private theorem prefix_run {S : ℕ} (hS : 0 < S) (t L : ℕ) (x : List Bool) :
     (checkInput hS t L).run (inputStore (left 0) x) =
@@ -47,21 +50,31 @@ theorem checked_run {S : ℕ} (hS : 0 < S) (t L : ℕ) (p : XProg 105) (hp : p.W
       let y := x.take (L+1)
       if (inspect hS t L).run (start y) 1 = [] then PMF.pure []
       else (p.law (inputStore 0 y)).map (fun s => s 0) := by
-  let y := x.take (L+1)
-  let s := (inspect hS t L).run (start y)
   have wf : (checked hS t L p).WF := ⟨⟨trivial,(inspect_wf hS t L).map right_inj⟩,trivial,hp⟩
   have cf : (checkInput hS t L).CoinFree := by
     change (true && ((inspect hS t L).map right).coinFreeB) = true
     simpa only [CoinFree,Bool.true_and,coinFreeB_mapP] using inspect_coinFree hS t L
-  rw [checkedMachine,XProg.run_toMachineB _ wf,checked,XProg.law_seq,XProg.law_prog,
-    law_eq_run_of_coinFree _ cf,prefix_run,PMF.pure_bind,XProg.law_ifBlank]
-  change PMF.map _ (if banks (inputStore (0 : Fin 105) y) s (right 1) = [] then _ else _) = if s 1 = [] then _ else _
-  simp only [right,banks,Fin.addCases_right]
-  by_cases h : s 1 = []
-  · simp [h,XProg.law_prim,clr,Prim.apply]
-  · simp only [h,ite_false,XProg.law_frame,PMF.map_comp]
-    simp only [left,banks,Fin.addCases_left,Function.Embedding.coeFn_mk]
-    congr 1
+  have law (w : List Bool) :
+      ((checked hS t L p).law (inputStore (left 0) w)).map (fun u => u (left 0)) =
+        if (inspect hS t L).run (start w) 1 = [] then PMF.pure []
+        else (p.law (inputStore 0 w)).map (fun u => u 0) := by
+    let s := (inspect hS t L).run (start w)
+    rw [checked,XProg.law_seq,XProg.law_prog,law_eq_run_of_coinFree _ cf,
+      prefix_run,PMF.pure_bind,XProg.law_ifBlank]
+    change PMF.map _ (if banks (inputStore (0 : Fin 105) w) s (right 1) = [] then _ else _) =
+      if s 1 = [] then _ else _
+    simp only [right,banks,Fin.addCases_right]
+    by_cases h : s 1 = []
+    · simp [h,XProg.law_prim,clr,Prim.apply]
+    · simp only [h,ite_false,XProg.law_frame,PMF.map_comp]
+      simp only [left,banks,Fin.addCases_left,Function.Embedding.coeFn_mk]
+      congr 1
+  rw [checkedMachine,XProg.run_reject _ wf _ _ _ x (by
+    intro hx; rw [law,inspect_long hS t L x (by omega),ite_eq_left rfl]), law]
+  by_cases fit : x.length ≤ L+1
+  · rw [List.take_of_length_le fit]
+  · simp only [inspect_long hS t L x (by omega),
+      inspect_long hS t L (x.take (L+1)) (by simp; omega),ite_true]
 
 private theorem checked_input {S : ℕ} (hS : 0 < S) (t L : ℕ) :
     (fun j => (checkInput hS t L).lenBoundT (inputBound (left 0) (L+1)) (left j)) =
@@ -123,15 +136,15 @@ theorem checked_clock_upper {S : ℕ} (hS : 0 < S) (t L : ℕ) (p : XProg 105) :
   · rw [max_eq_right le]; nlinarith [Nat.le_mul_self B]
   · rw [max_eq_left ge]; nlinarith [Nat.le_mul_self B]
 
-/-- Besides the sampler states, the loader and length check contribute 37 states
+/-- Besides the sampler states, the length check contributes 36 states
 per allowed input bit. The table check contributes a fixed number per transition layer. -/
 theorem checked_states {S : ℕ} (hS : 0 < S) :
     ∃ a b : ℕ, ∀ t L (p : XProg 105),
-      (checkedMachine hS t L p).states = p.size + 37*L + a*t + b := by
+      (checkedMachine hS t L p).states = p.size + 36*L + a*t + b := by
   obtain ⟨a,b,hs⟩ := inspect_states hS
-  refine ⟨a,b+78,fun t L p => ?_⟩
-  rw [checkedMachine,XProg.states_toMachineB,XProg.card_state]
-  change (36+(second 105 (inspect hS t L)).size+(36+p.size+1))+(L+3)+2 = _
+  refine ⟨a,b+77,fun t L p => ?_⟩
+  rw [checkedMachine,XProg.states_toMachineT,XProg.card_state]
+  change (36+(second 105 (inspect hS t L)).size+(36+p.size+1))+4 = _
   rw [second,size_map,hs]; omega
 
 end AdvancedEncryption.ExpLUT.LayerFamily.TableFormat

@@ -66,12 +66,10 @@ def BranchingPrograms (S : ℕ) (positive : 0 < S) (n : ℕ) : FunctionClass (At
 
 /-! ### The width of the programs
 
-The programs have `width` states at every index: a positive constant whose value is left open
-(`opaque`). Nothing about the problem or its submissions can depend on the value, so a
-submission works for every constant width. A program of any smaller positive width is one of
-these after padding with unreachable states (`exists_program_of_le_width`). -/
+The closed problem uses the same opaque positive width at every index. The
+machine bounds are proved for arbitrary positive widths before specialization. -/
 
-/-- The width as a positive natural number, with no fixed value. -/
+/-- A positive width whose value is opaque to the submission proofs. -/
 opaque positiveWidth : ℕ+
 
 /-- The number of states of the programs, the same at every index. -/
@@ -177,7 +175,7 @@ theorem spec_of_indexed {R : Registry} (I : ℕ → Impl sig)
       ∀ n, Correct (universeAt n) (linearUseParams n) (I n))
     (hs : (∀ d ∈ deps .attributeHiding, d.Holds) →
       IndexedAttributeHiding universeAt linearUseParams Growth.linearExponent I)
-    (hcost : ∀ a, CostRate.Matches (fun n => ((toImpl (I n)).machine a).cost) (cost a)) :
+    (hcost : ∀ a, CostRate.Matches (fun n => ((toImpl (I n)).machine a).executionCost (fun _ => 0)) (cost a)) :
     Spec primitive R (submissionOf I deps cost) := by
   refine ⟨?_, fun a => ?_⟩
   · intro i hd J _
@@ -194,7 +192,8 @@ theorem spec_of_indexed {R : Registry} (I : ℕ → Impl sig)
       exact Hiding.attributeHiding_of_indexed universeAt programs
         programs linearUseParams _ _ I hw hF (hs hd) J
   · refine matches_congr (Filter.Eventually.of_forall fun n => ?_) (hcost a)
-    exact (Machine.costWith_of_ops_eq_zero _ rfl _).symm
+    exact congrArg ((toImpl (I n)).machine a).executionCost
+      (funext fun q => q.1.elim0)
 
 /-- The same from the numerical security reductions at every large size. -/
 theorem spec_of_pointwise {R : Registry} (I : ℕ → Impl sig)
@@ -207,7 +206,7 @@ theorem spec_of_pointwise {R : Registry} (I : ℕ → Impl sig)
       ∀ n, Correct (universeAt n) (linearUseParams n) (I n))
     (hs : (∀ d ∈ deps .attributeHiding, d.Holds) →
       ∀ᶠ n in Filter.atTop, AttributeHiding (universeAt n) (linearUseParams n) (I n))
-    (hcost : ∀ a, CostRate.Matches (fun n => ((toImpl (I n)).machine a).cost) (cost a)) :
+    (hcost : ∀ a, CostRate.Matches (fun n => ((toImpl (I n)).machine a).executionCost (fun _ => 0)) (cost a)) :
     Spec primitive R (submissionOf I deps cost) :=
   spec_of_indexed I deps cost hA hF hc (fun hd => indexedHiding_of_concrete universeAt
     linearUseParams I (Filter.Eventually.of_forall (fun _ => le_rfl)) (hs hd)) hcost
