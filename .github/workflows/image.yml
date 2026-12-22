@@ -1,6 +1,4 @@
-# On a release tag, builds the environment image and publishes it to GHCR, with the std manifest
-# and the core's fingerprint as release assets. A DAG repository then pins the image by digest in
-# env/environments.json and adds the std release to env/std.json.
+# Publish the pinned verifier image and library metadata for release tags.
 name: image
 
 on:
@@ -63,17 +61,9 @@ jobs:
           OWNER: ${{ github.repository_owner }}
         run: |
           mkdir -p release
-          python3 - <<'PY'
-          import json, os, sys
-          sys.path.insert(0, "python")
-          import dag
-          owner = os.environ["OWNER"].lower()
-          json.dump({"tag": os.environ["TAG"], "std": dag.std_manifest(),
-                     "fingerprint": dag.text_fingerprint(),
-                     "image": f"ghcr.io/{owner}/sigaba-neo-env@{os.environ['DIGEST']}"},
-                    open("release/environment.json", "w"), indent=1)
-          PY
-          cat release/environment.json | head -5
+          python3 -I -B python/sigaba_release.py --tag "$TAG" \
+            --image "ghcr.io/${OWNER,,}/sigaba-neo-env@$DIGEST" > release/environment.json
+          head -5 release/environment.json
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/')
         env:

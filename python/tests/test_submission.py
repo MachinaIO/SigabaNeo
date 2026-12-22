@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python"))
 
 import sigaba_statement as ST  # noqa: E402
-from sigaba_neo import Claim, verify  # noqa: E402
+sys.path.insert(0, str(ROOT / "tests"))
+from prepare_example import prepare  # noqa: E402
 
 PRELUDE = """import SigabaNeoDSL.Tests.Examples
 
@@ -234,18 +235,13 @@ end
         self.assertEqual(result["referencedHypotheses"], [])
 
     def test_unrelated_theorem_is_not_a_submission(self):
-        # The ordinary claim is true. Naming the proof and defining .target
-        # and .data are insufficient to submit it as a solution.
         with tempfile.TemporaryDirectory(prefix="sigaba-fake-") as tmp:
-            claim = Path(tmp) / "claim"
-            (claim / "Definitions").mkdir(parents=True)
-            (claim / "Definitions" / "Def_Fake.lean").write_text(
+            project = prepare(Path(tmp) / "external")
+            (project / "ExampleProject/Result.lean").write_text(
+                "import SigabaNeo.Trusted.Submission\n"
                 "def Fake.data := true\ndef Fake.target : Prop := True\n"
-                "theorem Fake : Fake.target := True.intro\ndef Target : Prop := True\n")
-            (claim / "claim.json").write_text(json.dumps({
-                "target": "Target", "hypotheses": [], "submissionTheorem": "Fake",
-            }))
-            src = "import Definitions.Def_Fake\n\ntheorem Claim.proof : Target := Fake\n"
-            result = verify(Path(tmp) / "verify", Claim.load(claim), {"Claim.lean": src})
+                "theorem Fake : Fake.target := True.intro\n")
+            result = ST.check_dsl_submission(["ExampleProject.Result"], "Fake", project=project)
         self.assertEqual(result["verdict"], "rejected", result)
+        self.assertEqual(result["phase"], "binding")
         self.assertIn("expected a closed submission", result["report"])

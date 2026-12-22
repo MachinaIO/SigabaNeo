@@ -63,7 +63,7 @@ class Cases(unittest.TestCase):
 
 
 class Dev(unittest.TestCase):
-    """`sigaba_neo.py dev` makes a claim directory a Lake project in which its files build."""
+    """The private development helper makes a claim directory a Lake project in which its files build."""
 
     def test_dev(self):
         d = state["tmp"] / "dev-claim"
@@ -109,7 +109,7 @@ class Negative(unittest.TestCase):
         copy = d / "Definitions" / "Def_Vacuous.lean"
         copy.write_text(copy.read_text() + "\n-- changed\n")
         out = subprocess.run(["lake", "env", "lean", "--stdin"], cwd=d, text=True,
-                             capture_output=True, input="import SigabaNeo.Trusted.Check\n"
+                             capture_output=True, input="import SigabaNeo.Trusted.Claim\n"
                              f'#sigaba_neo_check "{VACUOUS.dir}" "Solution" "TestCase.Vacuous.refutation"\n')
         self.assertIn("is not the claim's", out.stdout)
 
@@ -240,7 +240,7 @@ class Negative(unittest.TestCase):
             claim=other(VACUOUS, "TestCase.Vacuous.nothere"))
 
     def test_kernel_bypass(self):
-        """A declaration added without the kernel's check, in a downloaded definition module (not
+        """A declaration added without the kernel's check, in a local definition module (not
         the submitter's), is caught by the replay."""
         files = {"Definitions/Def_Evil.lean":
                  "import Lean\nopen Lean in\nset_option debug.skipKernelTC true in\n"
@@ -271,7 +271,7 @@ class Negative(unittest.TestCase):
 
 
     def test_hypothesis_axioms(self):
-        """An assembled proof states a hypothesis card as an axiom: an axiom whose type is a
+        """A generic proof can use a listed hypothesis as an axiom: an axiom whose type is a
         hypothesis (`H` or `¬ H`) is the hypothesis, in a claim that is not negated."""
         claim = other(VACUOUS, "TestCase.Vacuous.strong", ["TestCase.Vacuous.target"])
         r = run("hyp-axiom", claim, vac(

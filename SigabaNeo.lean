@@ -1,3 +1,3 @@
--- The trusted check (`SigabaNeo.Trusted.Check`, docs/DESIGN.md), and the untrusted helpers of the
--- tooling: proof assembly (`SigabaNeo.Assemble`) and the DAG's verifier (`SigabaNeo.Platform`).
+-- The submission vocabulary and independent checker for Lean consumers.
+import SigabaNeo.Trusted.Submission
 import SigabaNeo.Trusted.Check

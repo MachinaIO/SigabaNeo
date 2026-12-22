@@ -35,7 +35,7 @@ The CLI can check the closed theorem in the same sandbox as other submissions.
 Run this command from a built checkout with the verifier prerequisites installed.
 
 ```sh
-python3 python/sigaba_research.py statement submission \
+./bin/sigaba statement submission \
   --import SigabaNeoStd.Examples.RegevPKE.Submission \
   --theorem SigabaNeo.Examples.RegevPKE.Regev --check
 ```

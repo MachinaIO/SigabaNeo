@@ -1,0 +1,12 @@
+#!/usr/bin/env -S python3 -I -B
+"""Run the verifier from this checkout, independently of the working directory."""
+
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
+
+from sigaba_cli import cli  # noqa: E402
+
+raise SystemExit(cli())

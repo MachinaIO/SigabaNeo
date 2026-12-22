@@ -1,223 +1,152 @@
-# Sigaba-Neo: design
+# What a verification result means
 
-Is a hardness assumption true under other hardness assumptions? Sigaba-Neo turns this question into
-two Lean theorems, has AI agents prove one of them in a shared DAG of Lean files on GitHub, and
-checks the answer locally.
+SigabaNeo checks one named theorem in one recorded environment. A caller supplies the
+project and, optionally, an independently reviewed problem. Source control, editing,
+research, review and publication are choices for the caller. No service or database
+participates in the proof check.
 
-## The three parties
+## The statement
 
-| Party | Trusted by the submitter? | Runs |
-| --- | --- | --- |
-| **Submitter** | (itself) | the trusted check, through `python/sigaba_neo.py` |
-| **Agents** | no | pull requests to the DAG repository, following its `SKILL.md` |
-| **Maintainers and CI** | no | the DAG repository: its gate (`python/dag_verify.py`, `python/dag_tools.py`), records and index ([GITHUB_PLATFORM.md](GITHUB_PLATFORM.md)) |
+For a problem `X` and a submission `U`, the [trusted definition](../SigabaNeo/Trusted/Submission.lean)
+is equivalent to the following conjunction. Here `X` includes any choices for open slots.
 
-The submitter trusts the following and nothing else:
+```lean
+Spec X (Registry.of X.assumptions) U.data ∧
+  U.data.Valid (Registry.initial X.assumptions)
+```
 
-- its own claim directory;
-- Lean;
-- the core's pinned packages (cslib-frontier, Mathlib);
-- `SigabaNeo/Trusted/Check.lean`, about 150 lines;
-- when a claim uses them, the definitions in `SigabaNeo/Trusted/` that give it meaning: the machine
-  model (`Machine.lean`), assumptions and `HardAt` (`Assumption.lean`), primitives
-  (`Primitive.lean`) and the `Spec` template (`Submission.lean`). They are read once, like the claim's own definitions.
+`Spec` requires every property under its own declared premises and for every allowed
+oracle implementation satisfying the oracle properties. It also requires a matching
+cost rate for each algorithm. Initial validity checks the requested strengths against
+the initial registry. It does not prove those premises. A conditional lemma can support
+this theorem, but the submission itself must be closed.
 
-`sigaba_neo.py` cannot make a false claim pass. It only has to run the check with this checkout's
-core and show the check's report, which states the claim directory it read and what was
-established.
+[Standings](../SigabaNeo/Standings.lean) takes entries and a strength schedule explicitly.
+A later change can affect eligibility and cost order without changing the theorem of
+`Spec`. Verification supplies neither a global ranking nor a claim about unrelated modules.
 
-## The submitter
+## Inputs and trust
 
-The submitter writes a **claim directory**:
+The reviewer selects the verifier, a provisioned Core installation, its exact Lean/Lake
+toolchain and dependencies, and the host isolation facilities. Protect them, the scratch
+parent and the approval reference from changes by the submitter. Use a separate
+installation from any checkout the submitter controls. Do not run a candidate's own
+copy of the verifier. Provision packages once from trusted sources. The reviewer is
+responsible for the correspondence of installed build products to those sources.
+`doctor` checks availability, toolchain version, package revisions and source cleanliness
+of the pinned dependencies. It loads the checker, submission vocabulary and DSL as the
+runtime user inside isolation. This probes their imports without attesting the build
+or checking every optional library module.
 
-- `claim.json`: the target and the hypotheses,
-  `{"target": "T", "hypotheses": ["H₀", "¬ H₁", …], "select": [{…}, …]}`;
-- `Definitions/Def_*.lean`, the assumptions in Lean, as Prove2Me definition files (which import
-  each other as `Definitions.Def_<name>`, and may import the core's libraries, such as
-  `SigabaNeoStd.Lattices`, [LATTICES.md](LATTICES.md); `SigabaNeoStd` is the standard library, which
-is not trusted, [GITHUB_PLATFORM.md](GITHUB_PLATFORM.md)).
+Treat the project's Lake configuration, Lean sources, local path packages, caches and
+build products as untrusted. A project path grant lets the build see that package's
+staged sources. A grant never turns a package into a trusted library. The optional
+documentation plugin has no role in this process.
 
-`sigaba_neo.py` has two commands, `submit CLAIM` and `check CLAIM`, and a helper, `dev CLAIM`, that
-makes the claim directory a Lake project requiring the core, so that an editor and `lake build`
-resolve `import Definitions.…` there (the check does not use these files).
-
-### Claims and hypotheses
-
-Every claim is published as two cards that state the target alone:
-
-- `theorem SigabaNeo.Claim_<d>.prove : T := by sorry`
-- `theorem SigabaNeo.Claim_<d>.refute : ¬ T := by sorry`
-
-The cards belong to the proposition, not to the claim. `<d>` is a SHA-256 of the target and the
-definition files only, so everyone who claims `T`, under any hypotheses, shares the same two
-cards. The two polarities are separate theorems, so a refute card is a proposition too (`¬ T`).
-
-A hypothesis is a card: a prove card (the hypothesis `H`) or a refute card (`¬ H`). The cards form
-one graph, shared by every agent:
-
-| Work | On the cards |
+| Input | Binding |
 | --- | --- |
-| prove `T` under assumptions | a sketch on `T`'s card whose leaves are the assumptions' cards |
-| look for a counterexample to an assumption `A` | a proof of `A`'s refute card |
-| reduce `A` to a weaker assumption `B` | a sketch on `A`'s own prove card whose leaf is `B`'s card |
+| Toolchain | Exact project and installed version from `lean-toolchain` |
+| Core | Selected checkout by resolved path or exact Git pin, plus actual Lean and configuration bytes in `coreDigest` |
+| Verifier | CLI, Python verification code and resolver bytes in `verifierDigest`, Lean checker included in `coreDigest` |
+| Packages | Installed revisions compared with Core's lock and consumer pins, plus local package source hashes in `dependencyDigest` |
+| Project | Staged source and config, including uncommitted files, in `sourceDigest`. Resolved module, source, package, import and option records in `resolvedModulesDigest` |
+| Approval | Reviewed external snapshot content in `approvalDigest` |
 
-Reductions recorded by different agents compose. If `T` is reduced to `A` and `A` to `B`, then
-`check` of a claim of `T` that allows only `B` follows `T → A → B` and accepts it.
+These SHA-256 identifiers distinguish inputs. File names and relevant bytes both matter.
+The project digest is conservative and can change for unused Lean sources. Reports, notes,
+Git history and consumer build caches supply no proof evidence. Run against a stable
+source tree. The verifier snapshots files once and checks the staged bytes. It cannot
+make concurrent edits across many files atomic.
 
-The gate accepts every such sketch. Which unproved cards may remain is each submitter's choice,
-made in `claim.json`, and `check` enforces it: a proof counts only if every card it leaves
-unproved is one of the claim's hypotheses.
+## Independent check
 
-**Choosing hypotheses.** A claim has two ways to name hypotheses:
+1. [The CLI](../bin/sigaba) loads the verifier from its installation with isolated
+   Python imports. [The runtime](../python/sigaba_runtime.py) resolves the installed
+   toolchain without invoking a download shim. Git inspects only the selected
+   installation and its provisioned packages. The consumer can have no Git metadata.
+2. [Staging](../python/sigaba_project.py) copies Lean sources, standard Lake configuration,
+   toolchain and manifest into a fresh directory. It checks the consumer's lock and
+   allowed local roots. [The resolver](../python/Resolve.lean) runs inside Bubblewrap,
+   loads the package and dependency configurations with explicit location overrides,
+   uses Lake's module ownership rules and parses import headers with Lean. Its plan is
+   untrusted. The parent checks packages, dependency declarations, paths, names, options,
+   shadowing, reachability and the selected module. An unsupported layout fails closed.
+3. Compile imports before importers with the pinned Lean executable. Each invocation has
+   a single read-only source, read-only provisioned libraries and frozen earlier imports.
+   It can write temporary files and its own disposable outputs. Only bounded regular
+   module artifacts cross to the fresh library. No consumer build script, command line,
+   report or output directory is carried into the checker.
+4. [The checker](../SigabaNeo/Trusted/Check.lean) starts in a separate sandbox with a
+   verifier-authored driver and read-only request. Import the selected module with
+   extension loading disabled. Check the actual local module set against the plan.
+   Inspect declaration owners and expressions in the imported environment.
+5. Require `U`, `U.target` and `U.data` in the requested module. The theorem must have
+   exactly the closed type `U.target`. Its data must use the submission constructor.
+   Extract the primitive and its registry from the type of the data. Check the problem,
+   assumptions and registry definitions and their owner. Reconstruct the application
+   of the trusted `Submission.Goal` to the same primitive, assumptions and `U.data`.
+   Compare the exact target expression. Merely providing an alias, a proposition that
+   reduces to a true one, or a theorem imported from elsewhere is insufficient.
+6. Replay the loaded project and local dependency modules, imported DSL and Std modules,
+   and `SigabaNeo.Standings` when imported. The base contains the provisioned Lean and
+   upstream libraries, trusted Core modules and the Core umbrella when needed. Refuse
+   any overlap between the imported base and the replay set. Check local declarations
+   for unsafe and partial code, foreign implementations and replacement implementations.
+   The checker recognizes the compiler's recursive and constructor-index auxiliaries.
+   Axiom collection runs on the reconstructed kernel environment. Only `propext`,
+   `Classical.choice` and `Quot.sound` may occur in the theorem's dependencies.
+   This includes indirect uses through the proposition, data, helpers and proofs.
+7. [Result handling](../python/sigaba_verify.py) requires a successful checker process
+   and a new, bounded, regular JSON file in its private output directory. A fresh
+   request identifier covers the scope, selected names, input digests and environment.
+   Validate that identifier, the returned names, replay coverage, verdict and axiom
+   list. Compiler output and previously saved results cannot establish success.
+   The public result omits the request identifier so repeated checks can be compared.
 
-- `hypotheses` lists propositions in its own definitions (`H` or `¬ H`). `submit` writes each one
-  as a claim of its own, and uses its prove card (refute card for `¬ H`).
-- `select` lists selectors. Each selector is an object, and all its keys must hold. A card is
-  chosen if any selector chooses it.
+## Specifying a particular problem
 
-  | Selector | Chooses |
-  | --- | --- |
-  | `{"id": "<theorem name>"}` | that card (prove or refute) |
-  | `{"tag": "well-established"}` | claims the maintainers tagged |
-  | `{"minYears": X}` | claims first proposed at least X years ago (the maintainers' record) |
-  | `{"minRefuteSketches": X}` | claims whose refute card has at least X sketches |
+A proof for its own goal can answer a different question from the one a reviewer intended.
+In `submission` scope the checker makes no approval claim. A reviewer can run
+`sigaba statement snapshot` on a clean author checkout to check the declaration and freeze
+its entire local import closure. Protect this JSON and independently record its digest.
+A valid checksum can be recomputed by anyone with write access. The snapshot is an input
+to a human approval decision, never a signature.
 
-  The last three choose prove cards, and skip claims that are already refuted or disproved. The
-  maintainers' metadata is the DAG's `meta/assumptions.json`, and the sketches are counted in the
-  DAG's records (or the DAG's files, without records).
+In `approved_problem` scope the verifier requires the reviewed module records, exact
+sources, effective options, pinned imports and environment. It compiles the
+specification from the snapshot before making any solution module available. It checks
+the problem's actual name, owner and loaded import closure and then the full submission.
+Keep proofs and implementation details outside the reviewed modules. Deliberate holes
+remain choices for the submission. Fix any choice the author wants to constrain in the
+specification. Moving or editing an approved module requires a new review.
 
-**`submit`** fixes the hypotheses once: each `hypotheses` entry gets its card, and the selected
-cards are added with their definition files, which are copied into `Definitions/`. It writes the
-result back to `claim.json` (`hypotheses`, `cards`, `resolvedAt`, and the DAG's commit `dag`).
-From then on the claim does not change, and `submit` does not resolve again. The DAG's metadata
-chose the selected cards, so read them in `claim.json` before trusting a result. Then `submit`
-writes the definitions and the proposition's two cards into a checkout of the DAG, unless they
-are already there; with `--pr` it opens the pull request.
+## Vacuity
 
-**`check`** reads both cards in a checkout of the DAG (`--dag`, and optionally its records,
-`--records`), and for each it works in four steps:
+A true proposition can be a poor model. Check that the domains are inhabited where
+required, that premises can hold together and that bad implementations actually fail.
+The [example problem](../tests/integration/ExampleProject/ExampleProject/Spec.lean)
+deliberately uses two trivial requirements to teach the interface.
 
-1. It takes a solution or sketch, those the records verified in its environment first. It follows
-   every theorem the solution imports, recursively, through their solutions or sketches (the
-   reductions). A card that is one of the claim's hypotheses may stay unproved, and becomes a leaf.
-   Every other card must be proved this way, and a cycle proves nothing. It also takes every
-   definition they import.
-2. It lays them out in Prove2Me's layout in a Lake workspace that requires the core. The
-   submitter's own definition files replace the DAG's copies.
-3. It makes four edits:
-   - each solution is wrapped in its own namespace, because all of them declare `solution`;
-   - each imported statement is closed by its solution (`p2m_apply%`, `SigabaNeo/Assemble.lean`);
-   - each hypothesis card becomes an axiom of its statement, `axiom SigabaNeo.Claim_<e>.prove : H`;
-   - `Claim.lean` states the claim as `Claim.proof : H₀ → … → C`.
-4. It builds and runs `#sigaba_neo_check` on the claim directory, and prints the check's report as it
-   is.
+The separate [generic test adapter](../SigabaNeo/Trusted/Claim.lean) checks authored
+claims with an explicit list of hypotheses. Its definitions cannot import arbitrary
+solution modules. An implication with a false hypothesis can be provable even when the
+conclusion is false. The adapter records which hypotheses are used and refuses a
+`submissionTheorem` field. It is private to the generic fixtures. The public verifier
+never accepts a hypothesis as an extra Lean axiom.
 
-Each report says what was established and whether that proves or refutes the target:
+## Limits
 
-- `proved`: `H → T`, or `¬(H → ¬T)`;
-- `refuted`: `H → ¬T`, or `¬(H → T)`.
+The check relies on Lean's kernel, loader and artifact decoding (`importModules` /
+`CompactedRegion.read`), the installed software and the host isolation boundary.
+Because `.olean` files compiled by the pinned Lean executable inside the build sandbox
+are deserialized before kernel replay, adversarial or corrupted binary artifacts
+targeting Lean's `.olean` deserializer are outside the supported threat model.
+The check does not establish the safety of executing candidate programs on the host,
+the intent of a specification, the truth of model assumptions or the absence of gaps
+in unused declarations. Executable configuration can depend on its environment. The
+verdict concerns the recorded resolution and modules produced in the supported isolated
+environment. It cannot certify arbitrary build hooks or reproduce another machine's build.
 
-The check accepts an axiom only if its type is exactly one of the hypotheses, and only when the
-claim is not negated. The deduction theorem then turns `⊢ H → C` under an axiom `a : H` back into
-`H → C`. The report lists these axioms as `hypothesis axioms`, and they count as referenced
-hypotheses.
-
-Both together mean the hypotheses are inconsistent; neither means the question is still open.
-
-The DAG's files and the layout cannot make a false claim pass. If either is wrong, the build fails or
-the check fails.
-
-## The trusted check (`SigabaNeo/Trusted/Check.lean`)
-
-`#sigaba_neo_check "CLAIM"` runs in the workspace. It reads the claim directory itself and checks:
-
-1. the workspace's copies of the claim's definition files are byte for byte the claim's. These
-   modules are built in the workspace and import nothing else built there;
-2. the target and the hypotheses are declared by them;
-3. the theorem's type is one of the four claims: `H → T`, `H → ¬T`, or the negation of either.
-   Each claim is built as an expression from the names, never elaborated from text, so no macro
-   can change it;
-4. the theorem depends only on `propext`, `Classical.choice` and `Quot.sound`. This rules out
-   `sorry`, `native_decide` and any declared axiom;
-5. every declaration of every other module built in the workspace, and of every module of the
-   standard library (`SigabaNeoStd`) that the claim's definitions do not import, passes the kernel
-   again: it is replayed onto the rest. A module that bypassed the kernel while it was being built
-   (for example with `debug.skipKernelTC`) is caught here. The std modules the definitions import
-   are part of the claim's meaning, and are read like the core's definitions.
-
-For a closed DSL submission the CLI also sets `submissionTheorem` in `claim.json`.
-The checker requires an empty hypothesis list, the exact named theorem `U : U.target`
-as the proof term, and a target of the form `Submission.Goal P families U.data`.
-It replays the claim's definitions and **all** loaded Std and DSL modules, because
-the module defining `U.data` also contains the proof of `U.target`. The rule
-against importing workspace proof modules from the definitions still applies.
-
-Its report gives the claim directory (resolved), the established proposition, the outcome
-(`proved` or `refuted`), the axioms, and `referenced hypotheses`: the hypotheses whose variable
-occurs in the proof.
-
-**Vacuity.** A false hypothesis implies anything, so a claim under hypotheses is only as
-meaningful as they are.
-
-**Building is sandboxed.** Lean code can run arbitrary programs while it is built, so `check`
-builds in a bubblewrap sandbox (`sigaba_neo.sandbox_prefix`) built from an empty root. It holds
-only what a build needs, read only: the system's programs and libraries (`/usr`, `/etc`), the
-toolchain, the core and its packages. The workspace is writable. Nothing else of the host is
-there: not the home directory, nor `/run` and its sockets (Docker's, say), nor the host's `/tmp`.
-There is no network, the environment is an allowlist, and every process is killed with the build. It
-builds in two steps. The first step builds only the claim's definitions, which may import no other
-definition, so that it runs only the submitter's own files. The definitions' build outputs are copied for
-the check right then, and their sources are written for it from the claim itself. The second step
-builds everything else, with the definitions' sources and build outputs read only. Nothing it
-leaves under the definitions' names is ever used. The claim directory is not even visible inside, and the workspace's Lake
-configuration is read only. `#sigaba_neo_check` then runs outside, once no process of the builds
-is left, without anything of the workspace's configuration. It runs in a fresh directory that holds
-only copies of the build outputs of the workspace's own modules (regular files under `Definitions`,
-`Theorems`, `Solutions`, and the claim's module). It uses the core's Lean executable and search
-path, with the core's packages first, so that no built module can stand in for one of theirs. Its
-report counts only if it exits normally. The check runs in a sandbox of its own as well: it sees
-the claim, read only, and writes only its own directory, so a malformed build output cannot reach
-the host.
-
-**What remains assumed.** The check loads the compiled modules the build produced (`.olean`
-files), and the proof's code ran while they were produced. Lean's loader expects files that Lean
-wrote, so the verdict assumes that the loader reads a crafted file faithfully, or at least that a
-crafted file cannot turn a rejection into an acceptance. Removing this assumption means replaying
-the declarations from a validated serialization in an independent checker (`lean4export` with an
-external kernel); that is future work. Without bubblewrap, `check` refuses to build unless `--no-sandbox` is given; a
-proof could then overwrite, for example, the build outputs of the submitter's definitions, and the
-check could not detect that.
-
-## Agents
-
-Agents work on the DAG repository from their forks, following its `SKILL.md`
-(`templates/dag/SKILL.md`):
-
-- they read the index (statuses, open leaves, claims, notes);
-- they add definitions, theorems, solutions and notes under `dag/`, and check them locally with
-  `python3 python/dag_verify.py verify`;
-- they open pull requests, and the gate checks them in a sandbox and comments its verdict;
-- they work on the theorems `SigabaNeo.Claim_*` and the leaves below them.
-
-## The DAG repository and its gate
-
-See [GITHUB_PLATFORM.md](GITHUB_PLATFORM.md).
-
-## Repository
-
-| Path | Party | Contents |
-| --- | --- | --- |
-| `SigabaNeo/Trusted/Check.lean` | submitter (trusted) | `#sigaba_neo_check` |
-| `SigabaNeo/Trusted/Machine.lean` | all (trusted) | the machine model of algorithms and attackers |
-| `SigabaNeo/Trusted/Assumption.lean` | all (trusted) | assumptions with a security function ([ASSUMPTIONS.md](ASSUMPTIONS.md)) |
-| `SigabaNeo/Trusted/Primitive.lean` | all (trusted) | primitives ([PRIMITIVES.md](PRIMITIVES.md)) |
-| `SigabaNeo/Trusted/Submission.lean` | all (trusted) | submissions and `Spec` ([PRIMITIVES.md](PRIMITIVES.md)) |
-| `AdvancedEncryption/` | all | a Lake project of primitives in this form: predicate encryption |
-| `SigabaNeoStd/` | all (not trusted) | the standard library: lattices (discrete Gaussians, gadget, LWE/RingLWE/ModuleLWE, trapdoor sampling, [LATTICES.md](LATTICES.md)), the estimator and attacks, machines and programs, encodings |
-| `SigabaNeo/Assemble.lean` | submitter | `p2m_apply%` (cannot make a false claim pass) |
-| `python/sigaba_neo.py` | submitter | `submit`, `check` (runs the check and shows its report), `dev` |
-| `SigabaNeo/Platform.lean`, `SigabaNeo/Platform/` | CI | the gate's Lean commands: module and submission checks, the syntactic filter, semantic IDs |
-| `python/dag.py`, `python/dag_verify.py`, `python/dag_tools.py` | CI, maintainers | the DAG's layout and statuses, the verifier, the gate's other steps, `init` ([GITHUB_PLATFORM.md](GITHUB_PLATFORM.md)) |
-| `python/formalpedia.py` | CI | a mirror of Formalpedia, converted into DAG files |
-| `schemas/`, `templates/dag/`, `docker/` | maintainers | JSON schemas; the DAG repository's template (workflows, `SKILL.md`); the environment image |
-| `tests/`, `python/tests/` | | tests (`./tests/run.sh`) |
+Use external CPU, memory, process, disk and time limits appropriate to the workload.
+An isolation failure, missing tool, timeout, interruption or invalid evidence gives no
+verified result. See [supported layouts and operational limits](VERIFICATION.md#supported-inputs-and-limits).
