@@ -1,4 +1,5 @@
 import SigabaNeoDSL
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop
 
 /-! Examples of the DSL (docs/DSL.md). -/
 
@@ -42,7 +43,9 @@ sigaba primitive PredicateEncryption where
 #sigaba_show PredicateEncryption
 
 /-- A random oracle with `ℓ κ`-bit outputs, programmable by simulators. -/
-sigaba oracle RandomOracle (ℓ : ℕ → ℕ) where
+sigaba oracle RandomOracle where
+  slots
+    ℓ : ℕ → ℕ
 
   public algorithms
     Hash    (x : α) → (h : BitVec (ℓ κ))
@@ -112,76 +115,154 @@ sigaba problem QuadraticKeyAgreement : KeyAgreement where
   Correct.δ := 1 / 2
   Secure.t  := growth(κ ^ 2)
   cost Alice₁ Bob Alice₂ := ?
-  assumptions := ? ⊆ []
-  oracles     := ? ⊆ [RandomOracle (fun κ => 4 * Nat.log2 (κ + 1) + 8)]
+  oracles
+    RO := RandomOracle
+      ℓ := fun κ => 4 * Nat.log2 (κ + 1) + 8
+    Short := RandomOracle
+      ℓ := fun κ => κ
 
 #check QuadraticKeyAgreement
-
-/-- A submission with a given implementation, in the random-oracle model. -/
-sigaba submission SomeKeyAgreement
-    (impl : ℕ → Impl KeyAgreement.sig (RandomOracle (fun κ => 4 * Nat.log2 (κ + 1) + 8)).ops) :
-    QuadraticKeyAgreement where
-  M₁ M₂ St Key := Bits
-  implementation := impl
-  cost
-    Alice₁ := growth(κ ^ 1)
-    Bob    := growth(κ ^ 1)
-    Alice₂ := bounded
-  oracles := [RandomOracle (fun κ => 4 * Nat.log2 (κ + 1) + 8)]
-  Correct assumes nothing
-  Secure  assumes nothing
-
-#check fun impl => (Spec (SomeKeyAgreement impl) : Prop)
 
 /-! ### Assumptions -/
 
 /-- Decision LWE (illustration). -/
-sigaba assumption ToyLWE (m k q : ℕ) [NeZero q] (isReal : Bool) : decision :=
-  A ← $ Matrix (Fin m) (Fin k) (ZMod q)
-  s ← $ (Fin k → ZMod q)
-  u ← $ (Fin m → ZMod q)
-  send (A, if isReal then A.mulVec s else u)
+sigaba assumption ToyLWE where
+  slots
+    m : ℕ
+    k : ℕ
+    q : ℕ
+  decision (isReal : Bool) :=
+    A ← $ Matrix (Fin m) (Fin k) (ZMod (q+2))
+    s ← $ (Fin k → ZMod (q+2))
+    u ← $ (Fin m → ZMod (q+2))
+    send (A, if isReal then A.mulVec s else u)
 
 /-- Search LWE without error (illustration). -/
-sigaba assumption ToySearch (m k q : ℕ) [NeZero q] : search :=
-  A ← $ Matrix (Fin m) (Fin k) (ZMod q)
-  s ← $ (Fin k → ZMod q)
-  send (A, A.mulVec s)
-  w ← receive
-  return w = s
+sigaba assumption ToySearch where
+  slots
+    m : ℕ
+    k : ℕ
+    q : ℕ
+  search :=
+    A ← $ Matrix (Fin m) (Fin k) (ZMod (q+2))
+    s ← $ (Fin k → ZMod (q+2))
+    send (A, A.mulVec s)
+    w ← receive
+    return w = s
 
-sigaba assumption ToyLWE.Square (k q : ℕ) [NeZero q] := ToyLWE k k q
-
-sigaba register ToyLWE.registered (θ : ℕ)
-  strength growth(2 ^ (0.292 * κ))
-  at size κ := ToyLWE (2 * κ) κ (κ ^ θ + 2)
+sigaba assumption ToyLWE.Square where
+  slots
+    k : ℕ
+    q : ℕ
+  alias ToyLWE
+    k := k
+    m := k
+    q := q
 
 /-- A problem posed with an assumption. -/
-sigaba problem ToyPE (S : ℕ) : PredicateEncryption where
-  Attr := Fin (κ + S + 1) → Bool
+sigaba problem ToyPE : PredicateEncryption where
+  Attr := Fin (κ + 1) → Bool
   Msg  := Bool
-  Pred := { Desc := Fin (κ + S + 1), eval := fun i x => x i }
+  Pred := { Desc := Fin (κ + 1), eval := fun i x => x i }
   MPK MSK SK CT := ?
   implementation := ?
   Correct.t := growth(2 ^ κ)
   Hiding.t  := growth(2 ^ κ)
   cost Setup KeyGen Enc Dec := ?
-  assumptions := ? ⊆ [ToyLWE.registered]
-  oracles     := ? ⊆ []
+  assumptions
+    Square (θ : ℕ) := ToyLWE.Square
+      k := κ
+      q := κ ^ θ
+      strength growth(2 ^ (0.292 * κ))
 
-/-- A submission to it. -/
-sigaba submission ToyPESub (S : ℕ) (impl : ℕ → Impl PredicateEncryption.sig) : ToyPE S where
-  MPK := Bits; MSK := Bits; SK := Bits; CT := Bits
-  implementation := impl
+#check ToyPE.premise.Square
+
+/-- The example below checks names, shapes, initial strength, and field order. -/
+sigaba primitive Example where
+  types
+    Msg
+  given (unary κ)
+  algorithms
+    Echo (m : Msg) → (out : Msg) randomized
+  requirement Simple := True
+  requirement Other := True
+
+def shapeRate (θ : ℕ) := if θ = 0 then growth(2 ^ κ) else growth(2 ^ (2 * κ))
+
+sigaba problem Task : Example where
+  Msg := ?
+  implementation := ?
+  cost Echo := ?
+  assumptions
+    A (θ : ℕ) := ToyLWE
+      k := θ
+      m := κ + 1
+      q := 0
+      strength shapeRate θ
+    B := ToyLWE
+      m := κ + 1
+      k := κ
+      q := 0
+      strength growth(2 ^ κ)
+  oracles
+    Long := RandomOracle
+      ℓ := fun κ => κ + 1
+    Short := RandomOracle
+      ℓ := fun _ => 1
+
+example (θ : ℕ) : Task.strength.A θ = shapeRate θ := rfl
+example (θ : ℕ) : (Task.assumptions 0).H θ = Task.strength.A θ := rfl
+example (θ n : ℕ) : (Task.assumptions 0).problem θ n = (ToyLWE (n+1) θ 0).problem := rfl
+
+open Cslib Turing MultiTapeMachine MultiTapePTM RepeatUntilBlank
+
+/-- The test primitive has two trivial requirements. A zero clock suffices. -/
+def idleMachine (ops : ℕ) : Machine ops where
+  tapes := 0
+  states := 1
+  time := 0
+  machine := {
+    initial := 0
+    tr := fun _ _ _ _ _ => .step (idle none) (fun _ => none) (fun _ => 0) }
+
+def idleImpl (ops : ℕ) (_ : ℕ) : Impl Example.sig ops where
+  machine _ := idleMachine ops
+  deterministic _ _ _ _ _ _ := rfl
+
+theorem idle_cost {ops : ℕ} (c : ℕ → Fin ops × List Bool → ℕ) :
+    CostRate.Matches (fun κ => ((idleImpl ops κ).machine .Echo).executionCost (c κ)) ⊥ := by
+  refine ⟨(idleMachine ops).descLen, Filter.Eventually.of_forall fun κ => ?_⟩
+  refine ⟨Machine.executionCost_pos _ _, ?_⟩
+  change (idleMachine ops).descLen + (idleMachine ops).pathCost (c κ) ≤ _
+  suffices (idleMachine ops).pathCost (c κ) ≤ 0 by omega
+  apply Machine.pathCost_le
+  intro x
+  simp only [MultiTapePTM.runOracle, MultiTapePTM.run, idleMachine, MultiTapePTM.runFrom_zero]
+  exact .pure _ _
+
+sigaba submission Answer : Task where
+  Msg := Bits
+  implementation := idleImpl 2
+  oracles := [Short]
   cost
-    Setup  := growth(κ ^ 2)
-    KeyGen := growth(κ ^ 2)
-    Enc    := growth(κ ^ 2)
-    Dec    := growth(κ ^ 2)
-  oracles := []
-  Correct assumes nothing
-  Hiding  assumes ToyLWE.registered (shape := 2) at size κ with growth(2 ^ κ)
+    Echo := bounded
+  Other assumes B, A (shape := 1) at size κ with growth(2 ^ κ)
+  Simple assumes nothing
+  proof
+    Simple := fun _ _ _ _ => trivial
+    cost Echo := idle_cost Answer.data.oracle.queryCost
+    Other := fun _ _ _ _ => trivial
 
-example (S : ℕ) impl : (ToyPESub S impl).deps .Correct = [] := rfl
+example : Answer.data.deps .Simple = [] := rfl
+example : Answer.data.uses = [(⟨1, by decide⟩ : Fin 2)] := rfl
+example : Answer.data.deps .Other =
+    [Task.premise.B () size(κ) growth(2 ^ κ), Task.premise.A 1 size(κ) growth(2 ^ κ)] := rfl
+example : DSL.Spec Answer.data := Answer.1
+
+/-- The initial proof persists even if a later schedule no longer covers B. -/
+example : ¬ Answer.data.Valid (fun _ _ => growth(κ ^ 2)) := by
+  intro valid
+  have h := valid .Other (Task.premise.B () size(κ) growth(2 ^ κ)) (List.mem_cons_self ..)
+  exact (show ¬ (growth(κ ^ 2)).covers size(κ) growth(2 ^ κ) by decide +kernel) h
 
 end SigabaNeo.DSL.Tests

@@ -62,7 +62,10 @@ end Cipher
 
 open SigabaNeo.DSL in
 /-- A Shannon cipher (Boneh–Shoup, Definition 2.1): correct and perfectly secure. -/
-sigaba primitive ShannonCipher (p : ℕ → Cipher.Params) where
+sigaba primitive ShannonCipher where
+  slots
+    p : ℕ → Cipher.Params
+
   given Cipher.paramsWord (p κ)
 
   algorithms
@@ -89,7 +92,10 @@ sigaba primitive ShannonCipher (p : ℕ → Cipher.Params) where
 open SigabaNeo.DSL in
 /-- A semantically secure cipher (Boneh–Shoup, Definitions 2.2 and 2.10): correct, and no
 adversary of cost `T` has squared advantage much above `T / 2^n` in Attack Game 2.1. -/
-sigaba primitive Cipher (p : ℕ → Cipher.Params) where
+sigaba primitive Cipher where
+  slots
+    p : ℕ → Cipher.Params
+
   given Cipher.paramsWord (p κ)
 
   algorithms

@@ -131,7 +131,7 @@ theorem spec_of_indexed {S : ℕ} {hS : 0 < S} {R : Registry} (I : ℕ → Impl 
       ∀ n, Expressive (univ S hS n) (linearUseParams n) (I n))
     (hs : (∀ d ∈ deps .attributeHiding, d.Holds) →
       IndexedAttributeHiding (univ S hS) linearUseParams Growth.linearExponent I)
-    (hcost : ∀ a, CostRate.Matches (fun n => ((toImpl (I n)).machine a).cost) (cost a)) :
+    (hcost : ∀ a, CostRate.Matches (fun n => ((toImpl (I n)).machine a).executionCost (fun _ => 0)) (cost a)) :
     Spec (primitiveOf S hS I) R (submissionOf (hS := hS) I deps cost) := by
   refine ⟨?_, fun a => ?_⟩
   · intro i hd J _
@@ -147,7 +147,8 @@ theorem spec_of_indexed {S : ℕ} {hS : 0 < S} {R : Registry} (I : ℕ → Impl 
       exact Hiding.attributeHiding_of_indexed (univ S hS) (BranchingPrograms S hS) linearUseParams
         _ _ I hw (hs hd) J
   · refine matches_congr (Filter.Eventually.of_forall fun n => ?_) (hcost a)
-    exact (Machine.costWith_of_ops_eq_zero _ rfl _).symm
+    exact congrArg ((toImpl (I n)).machine a).executionCost
+      (funext fun q => q.1.elim0)
 
 /-- Assemble a family submission from the numerical security reductions, the algorithm
 laws at every size, and the cost of each machine built for those sizes. -/
@@ -159,7 +160,7 @@ theorem spec_of_pointwise {S : ℕ} {hS : 0 < S} {R : Registry} (I : ℕ → Imp
       ∀ n, Expressive (univ S hS n) (linearUseParams n) (I n))
     (hs : (∀ d ∈ deps .attributeHiding, d.Holds) →
       ∀ᶠ n in Filter.atTop, AttributeHiding (univ S hS n) (linearUseParams n) (I n))
-    (hcost : ∀ a, CostRate.Matches (fun n => ((toImpl (I n)).machine a).cost) (cost a)) :
+    (hcost : ∀ a, CostRate.Matches (fun n => ((toImpl (I n)).machine a).executionCost (fun _ => 0)) (cost a)) :
     Spec (primitiveOf S hS I) R (submissionOf (hS := hS) I deps cost) :=
   spec_of_indexed I deps cost hc he (fun hd => indexedHiding_of_concrete (univ S hS)
     linearUseParams I (Filter.Eventually.of_forall (fun _ => le_rfl)) (hs hd)) hcost

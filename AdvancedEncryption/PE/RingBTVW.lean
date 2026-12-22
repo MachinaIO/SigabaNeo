@@ -96,40 +96,30 @@ theorem implementation_cost_lower (S : ℕ) (hS : 0 < S) (n : ℕ) :
 set_option maxHeartbeats 1800000 in
 set_option maxRecDepth 12000 in
 attribute [local irreducible] PolyCost LeadingDegree in
-/-- Checking the framed request length preserves the KeyGen budget: the guard composition's
-clock has leading degree 41 and its transition table degree 35. -/
+/-- The in-program length check takes one scratch tape, with at most
+quadratic time and linear state overhead in the length limit. -/
 theorem guarded_key_bounds (S : ℕ) (hS : 0 < S) :
     LeadingDegree (fun n => (guardedKeyMachine S hS n).time) 41 ∧
-      PolyCost (fun n => (guardedKeyMachine S hS n).descLen) 35 := by
-  let G n := Tape.Prog.boundedInput (keyInputBound S hS n)
-  let M := publicKeyMachine S hS
+      PolyCost (fun n => (guardedKeyMachine S hS n).descLen) 18 := by
   have input := keyInput_degree S hS
-  have gt : PolyCost (fun n => (G n).time) 34 :=
-    ((PolyCost.const 100).mul ((input.add (PolyCost.const 2)).pow 2)).mono
-      fun n => Tape.Prog.boundedInput_time _
-  have gs : PolyCost (fun n => (G n).states) 17 :=
-    ((PolyCost.const 400).mul (input.add (PolyCost.const 1))).mono
-      fun n => Tape.Prog.boundedInput_states _
-  have st : PolyCost (fun n => (guardedKeyMachine S hS n).states) 34 := by
-    apply (((gt.add ((PolyCost.const 2).mul gs)).add (key_states S hS)).add (PolyCost.const 15)).mono
+  have st : PolyCost (fun n => (guardedKeyMachine S hS n).states) 17 := by
+    apply (((key_states S hS).add ((PolyCost.const 36).mul input)).add (PolyCost.const 109)).mono
     intro n
-    rw [guardedKeyMachine,Machine.states_andThenGuard]
-    have digits := (SigabaNeo.clockDigits_length_le_size (G n).tapes (G n).time).trans
-      (SigabaNeo.size_le_self' (G n).time)
-    dsimp only [G,M] at *
-    omega
-  have entry : PolyCost (fun n => Machine.entryBits 263 (guardedKeyMachine S hS n).states 0) 1 := by
-    simpa [Machine.entryBits] using (PolyCost.const (4+4*263)).add st.bitLength
-  have table : PolyCost (fun n => (guardedKeyMachine S hS n).descLen) 35 := by
-    apply (((PolyCost.const (6*3^263)).mul st).mul entry).mono
+    erw [guardedKeyMachine,Tape.XProg.states_toMachineGuarded]
+    exact le_rfl
+  have entry : PolyCost (fun n => Machine.entryBits 258 (guardedKeyMachine S hS n).states 0) 1 := by
+    simpa [Machine.entryBits] using (PolyCost.const (4+4*258)).add st.bitLength
+  have table : PolyCost (fun n => (guardedKeyMachine S hS n).descLen) 18 := by
+    apply (((PolyCost.const (6*3^258)).mul st).mul entry).mono
     intro n
-    have tapes : (guardedKeyMachine S hS n).tapes = 263 := rfl
+    have tapes : (guardedKeyMachine S hS n).tapes = 258 := rfl
     simp only [Machine.descLen,tapes,pow_zero,mul_one]
-    rw [mul_right_comm 6 _ (3^263)]
-  have clk : LeadingDegree (fun n => (guardedKeyMachine S hS n).time) 41 :=
-    ((LeadingDegree.of_polyCost (((PolyCost.const 11).mul gt).add (PolyCost.const 13))).add
-      (key_clock_upper S hS)).mono fun n => Machine.time_andThenGuard_le (G n) (M n)
-  exact ⟨clk,table⟩
+    rw [mul_right_comm 6 _ (3^258)]
+  have extra := (PolyCost.const 20).mul ((input.add (PolyCost.const 2)).pow 2)
+  refine ⟨((key_clock_upper S hS).add (LeadingDegree.of_polyCost extra)).mono ?_,table⟩
+  intro n
+  unfold guardedKeyMachine publicKeyMachine
+  exact (Tape.XProg.time_toMachineGuarded ..).2
 
 attribute [local irreducible] PolyCost LeadingDegree in
 /-- KeyGen's n invocations plus its single compiled transition table. -/
@@ -298,8 +288,14 @@ theorem decryption_cost_tight (S : ℕ) (hS : 0 < S) :
 
 /-- Each machine has the claimed tight cost. -/
 theorem cost_tight (S : ℕ) (hS : 0 < S) (a : PredicateEncryption.Alg) :
-    CostRate.Matches (fun n => ((PE.toImpl (implementation S hS n)).machine a).cost)
+    CostRate.Matches (fun n => ((PE.toImpl (implementation S hS n)).machine a).executionCost (fun _ => 0))
       (claimedCost a) := by
+  refine Growing.matches_congr (f := fun n => ((PE.toImpl (implementation S hS n)).machine a).cost)
+    ?_ ?_
+  · filter_upwards [Filter.eventually_gt_atTop (0 : ℕ)] with n hn
+    symm
+    apply Tape.Trace.FullClock.cost
+    cases a <;> apply Tape.XProg.full_toMachineT
   cases a with
   | setup => exact setup_cost_tight S hS
   | enc =>

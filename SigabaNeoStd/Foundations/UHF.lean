@@ -152,7 +152,10 @@ end UHF
 
 open SigabaNeo.DSL in
 /-- An `ε`-bounded universal hash function (Definition 7.2, form (7.1)). -/
-sigaba primitive EpsUHF (p : ℕ → UHF.BoundParams) where
+sigaba primitive EpsUHF where
+  slots
+    p : ℕ → UHF.BoundParams
+
   given UHF.boundParamsWord (p κ)
 
   algorithms
@@ -177,7 +180,10 @@ sigaba primitive EpsUHF (p : ℕ → UHF.BoundParams) where
 
 open SigabaNeo.DSL in
 /-- A computational UHF (Definition 7.2, Attack Game 7.1) at `2^κ`. -/
-sigaba primitive UHF (p : ℕ → UHF.Params) where
+sigaba primitive UHF where
+  slots
+    p : ℕ → UHF.Params
+
   given UHF.paramsWord (p κ)
 
   algorithms
@@ -203,7 +209,10 @@ sigaba primitive UHF (p : ℕ → UHF.Params) where
 open SigabaNeo.DSL in
 /-- A multi-query UHF (Definition 7.3, Attack Game 7.2) at `2^κ`: the adversary outputs any number
 of distinct messages and wins if two of them collide. -/
-sigaba primitive MultiQueryUHF (p : ℕ → UHF.Params) where
+sigaba primitive MultiQueryUHF where
+  slots
+    p : ℕ → UHF.Params
+
   given UHF.paramsWord (p κ)
 
   algorithms
@@ -227,7 +236,10 @@ sigaba primitive MultiQueryUHF (p : ℕ → UHF.Params) where
 
 open SigabaNeo.DSL in
 /-- An `ε`-bounded difference unpredictable function over `Z_N` (Definition 7.5). -/
-sigaba primitive EpsDUF (p : ℕ → UHF.DUFParams) where
+sigaba primitive EpsDUF where
+  slots
+    p : ℕ → UHF.DUFParams
+
   given UHF.dufParamsWord (p κ)
 
   algorithms
@@ -252,7 +264,10 @@ sigaba primitive EpsDUF (p : ℕ → UHF.DUFParams) where
 
 open SigabaNeo.DSL in
 /-- An `ε`-bounded pairwise unpredictable function (Definition 7.7, Attack Game 7.5). -/
-sigaba primitive EpsPUF (p : ℕ → UHF.BoundParams) where
+sigaba primitive EpsPUF where
+  slots
+    p : ℕ → UHF.BoundParams
+
   given UHF.boundParamsWord (p κ)
 
   algorithms

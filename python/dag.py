@@ -711,7 +711,6 @@ def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
     one of its counting proofs uses only `Proved` propositions (a cycle proves nothing), `Disproved`
     when a disproof counts, and `Open` otherwise."""
     eid = env["id"]
-    release = dag.std_release(env.get("std"))
     recs = records.get(eid, [])
     first: dict[str, tuple[tuple, set]] = {}
     for rs in records.values():
@@ -759,15 +758,19 @@ def status(dag: Dag, records: dict[str, list[dict]], env: dict) -> EnvStatus:
     existing_sols = {n.path for n in dag.by_kind("solution")}
     valid: dict[str, dict] = {}
     stale: list[str] = []
+    # Without a pinned release this hashes the entire Std tree. Load it once, on first use.
+    release: dict[str, str] | None = None
     for r in recs:
         if r.get("kind") != "solution" or r.get("status") not in ACCEPTED:
             continue
         if r["path"] not in existing_sols:
             continue
-        mismatch = [m for m, h in (r.get("std") or {}).items() if release.get(m) != h]
-        if mismatch:
-            stale.append(r["path"])
-            continue
+        if imports := r.get("std"):
+            if release is None:
+                release = dag.std_release(env.get("std"))
+            if any(release.get(m) != h for m, h in imports.items()):
+                stale.append(r["path"])
+                continue
         valid[r["path"]] = r
     stale = sorted(set(stale) - set(valid))
     others = {r["path"] for e, rs in records.items() if e != eid for r in rs

@@ -370,8 +370,17 @@ noncomputable def submission (S : ℕ) (hS : 0 < S) : Submission (problem S hS) 
 
 /-- Each machine has the claimed tight cost. -/
 theorem cost_tight (S : ℕ) (hS : 0 < S) (a : PredicateEncryption.Alg) :
-    CostRate.Matches (fun n => ((PE.toImpl (implementation S hS n)).machine a).cost)
+    CostRate.Matches (fun n => ((PE.toImpl (implementation S hS n)).machine a).executionCost (fun _ => 0))
       (claimedCost a) := by
+  refine Growing.matches_congr (f := fun n => ((PE.toImpl (implementation S hS n)).machine a).cost)
+    ?_ ?_
+  · filter_upwards [Filter.eventually_gt_atTop (0 : ℕ)] with n hn
+    symm
+    apply Tape.Trace.FullClock.cost
+    obtain ⟨t,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn.ne'
+    -- The clock estimates above keep the machine definitions opaque. Expose
+    -- their common input loader only for this execution witness.
+    cases a <;> with_unfolding_all apply Tape.Trace.full_of_loader
   cases a with
   | setup => exact setup_cost_tight S hS
   | enc =>

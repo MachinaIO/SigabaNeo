@@ -1,4 +1,5 @@
 import SigabaNeoStd
+import SigabaNeoStd.Foundations.RandomOracle.Implementation
 
 /-! Exercise the public PrO and ideal-obfuscation declarations through the std import. -/
 
@@ -11,6 +12,34 @@ variable (L M n m : ℕ → ℕ)
   (H : (κ : ℕ) → BitVec κ → BitVec (n κ) → BitVec (m κ))
   (δ : {e : ℕ → ℝ // (∀ κ, 0 ≤ e κ) ∧ ∀ d : ℕ, ∀ᶠ κ in atTop, e κ ≤ 1 / (κ : ℝ) ^ d})
   (p t s : Growth)
+
+-- A concrete problem fills a primitive's named settings in any order.
+sigaba problem SizedPRF : StrongPRF where
+  ℓ_out := fun κ ↦ κ + 1
+  ℓ_in := fun κ ↦ 2 * κ
+  implementation := ?
+  cost Eval := ?
+  Pseudorandom.t := growth(2 ^ κ)
+
+example : SizedPRF = StrongPRFProblem (fun κ ↦ 2 * κ) (fun κ ↦ κ + 1) := rfl
+
+-- A problem can allow the ordinary and mediated views of the same named model.
+private theorem roExists : ∃ I, (RandomOracle id).Holds I :=
+  ⟨RandomOracle.lazySampling id, RandomOracle.holds_lazySampling id⟩
+
+sigaba problem AccessModes : StrongPRF where
+  ℓ_in := id
+  ℓ_out := id
+  implementation := ?
+  cost Eval := ?
+  Pseudorandom.t := growth(2 ^ κ)
+  oracles
+    ViaGame := RandomOracle (mediated := roExists)
+      ℓ := id
+    Direct := RandomOracle
+      ℓ := id
+
+example : AccessModes.oracles = [mediated (RandomOracle id) roExists, RandomOracle id] := rfl
 
 example : (PseudorandomOracle n m H p).isPublic = ![true, true, false, false] := rfl
 
@@ -134,41 +163,27 @@ example (κ : ℕ) :
 example : IdealObfuscationInPrO L M n m F H δ p t s ok (fun _ ↦ Bits) =
     IdealObfuscation (fun κ ↦ BitVec (L κ)) (fun κ ↦ BitVec (M κ))
       (fun κ ↦ BitVec (n κ)) (fun κ ↦ BitVec (m κ)) (fun _ ↦ Bits) F δ.val t s
-      [IdealObfuscation.mediated (PseudorandomOracle n m H p) ok] := rfl
+      [mediated (PseudorandomOracle n m H p) ok] := rfl
 
--- Select a parameterized PrO from outside the module that declared the problem.
-sigaba submission InPrO (L M n m : ℕ → ℕ)
-    (F : (κ : ℕ) → FunctionClass (BitVec (L κ)) (BitVec (M κ)))
-    (H : (κ : ℕ) → BitVec κ → BitVec (n κ) → BitVec (m κ))
-    (δ : {e : ℕ → ℝ // (∀ κ, 0 ≤ e κ) ∧ ∀ d : ℕ, ∀ᶠ κ in atTop, e κ ≤ 1 / (κ : ℝ) ^ d})
-    (p t s : Growth) (ok : ∃ I, (PseudorandomOracle n m H p).Holds I)
-    (impl : ℕ → Impl IdealObfuscation.sig 4) :
-    IdealObfuscationInPrO L M n m F H δ p t s ok where
-  ObfProg := Bits
-  implementation := impl
-  cost
-    Obf := growth(κ ^ 2)
-    Eval := growth(κ ^ 2)
-  oracles := [IdealObfuscation.mediated (PseudorandomOracle n m H p) ok]
-  Model assumes nothing
-  Correct assumes nothing
-  IdealSecure assumes nothing
+-- Instantiate the reusable family outside the module and join its allowed oracle.
+private noncomputable def joined : Oracle :=
+  Oracle.join (IdealObfuscationInPrO L M n m F H δ p t s ok (fun _ ↦ Bits)).oracles
 
 variable (impl : ℕ → Impl IdealObfuscation.sig 4)
 
 -- The game mediates all four channels. Direct calls by honest algorithms retain their
 -- declared costs, regardless of the handle, tuple framing or even malformed input.
-example : (InPrO L M n m F H δ p t s ok impl).oracle =
-    Oracle.join [IdealObfuscation.mediated (PseudorandomOracle n m H p) ok] := rfl
+example : joined L M n m F H δ p t s ok =
+    Oracle.join [mediated (PseudorandomOracle n m H p) ok] := rfl
 
 -- The universal quantifier over the chosen oracle implementations is inhabited.
-example : ∃ I, (InPrO L M n m F H δ p t s ok impl).oracle.Holds I := by
+example : ∃ I, (joined L M n m F H δ p t s ok).Holds I := by
   obtain ⟨J, hJ⟩ := ok
   let K : ℕ → OracleImpl 0 := fun _ _ _ ↦ PMF.pure []
   exact ⟨fun κ ↦ (J κ).append (K κ), J, K, hJ, trivial, rfl⟩
 
 example (i : Fin 4) (κ : ℕ) (q : Bits) :
-    let O := (InPrO L M n m F H δ p t s ok impl).oracle
+    let O := joined L M n m F H δ p t s ok
     O.isPublic i = false ∧ O.cost κ (0 : Fin 4) q = 0 ∧
       O.cost κ (1 : Fin 4) q = κ + n κ ∧ O.cost κ (2 : Fin 4) q = κ + n κ ∧
       O.cost κ (3 : Fin 4) q = κ + n κ := by

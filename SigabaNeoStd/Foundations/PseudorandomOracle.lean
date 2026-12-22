@@ -35,8 +35,13 @@ local instance {κ : ℕ} : HasBits (Equiv.Perm (BitVec κ)) where
 
 /-- A keyed function behind a random permutation of the keys, with a separate private
 random function for simulation. Only evaluation and table operations incur a hash charge. -/
-sigaba oracle PseudorandomOracle (ℓ_in ℓ_out : ℕ → ℕ)
-    (H : (κ : ℕ) → BitVec κ → BitVec (ℓ_in κ) → BitVec (ℓ_out κ)) (t : Growth) where
+sigaba oracle PseudorandomOracle where
+  slots
+    ℓ_in : ℕ → ℕ
+    ℓ_out : ℕ → ℕ
+    H : (κ : ℕ) → BitVec κ → BitVec (ℓ_in κ) → BitVec (ℓ_out κ)
+    t : Growth
+
   public algorithms
     HGen (k : BitVec κ) → (hd : BitVec κ)
     HEval (hd : BitVec κ, x : BitVec (ℓ_in κ)) → (y : BitVec (ℓ_out κ))
