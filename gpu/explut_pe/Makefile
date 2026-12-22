@@ -13,18 +13,42 @@ verified-gate:
 verified-gate-gpu:
 	$(MAKE) -C verified_gate check-gpu
 
-.PHONY: pe-ir pe-ir-dense pe-ir-compiler
-pe-ir: pe-ir-dense pe-ir-compiler
-pe-ir-dense:
+.PHONY: pe-ir pe-ir-dense pe-ir-compiler pe-ir-words pe-ir-words-gpu
+pe-ir: pe-ir-dense pe-ir-compiler pe-ir-words
+
+IR_WORDS := ir/WordVectors.cu preimage.cuh ldl.cuh cdt.cuh fixed_point.cuh
+build/ir-word-host: $(IR_WORDS)
+	mkdir -p build
+	$(CXX) -x c++ -std=c++17 -O2 -Wall -Wextra -Werror $< -o $@
+build/ir-word-$(ARCH): $(IR_WORDS)
+	mkdir -p build
+	$(NVCC) -std=c++17 -O2 -arch=$(ARCH) $< -o $@
+
+.PHONY: pe-ir-35 pe-ir-36
+pe-ir-35:
 	cd lachesis_verify && lake build SharedIR ExpLUT.IRSchedule
+pe-ir-36:
+	cd ../../AdvancedEncryption && lake build PE.ExpLUT.Practical.IR.Accelerator PE.ExpLUT.Practical.IR.WordBatch
+pe-ir-dense: pe-ir-35
 	cd lachesis_verify && lake env lean --run ../ir/Graph.lean test ../ir/protocol.peir
 	cd lachesis_verify && lake env lean --run ../ir/Micro.lean
 	cd lachesis_verify && lake env lean --run ../ir/Dense.lean ../ir/protocol.peir
-pe-ir-compiler:
-	cd ../../AdvancedEncryption && lake build PE.ExpLUT.Practical.IR.Accelerator
+pe-ir-compiler: pe-ir-36
 	cd ../../AdvancedEncryption && lake env lean --run ../gpu/explut_pe/ir/Graph.lean test ../gpu/explut_pe/ir/protocol.peir
 	cd ../../AdvancedEncryption && lake env lean --run ../gpu/explut_pe/ir/Micro.lean
 	cd ../../AdvancedEncryption && lake env lean --run ../gpu/explut_pe/ir/Compile.lean ../gpu/explut_pe/ir/protocol.peir
+
+pe-ir-words: build/ir-word-host pe-ir-35 pe-ir-36
+	./build/ir-word-host >build/ir-word-host.txt
+	cd lachesis_verify && lake env lean --run ../ir/WordVectors.lean >../build/ir-word-35.txt
+	cd ../../AdvancedEncryption && lake env lean --run ../gpu/explut_pe/ir/WordVectors.lean >../gpu/explut_pe/build/ir-word-36.txt
+	cmp build/ir-word-host.txt build/ir-word-35.txt
+	cmp build/ir-word-host.txt build/ir-word-36.txt
+	@echo 'Validated 720 scalar outputs and 21 slots against both Lean evaluators'
+pe-ir-words-gpu: pe-ir-words build/ir-word-$(ARCH)
+	./build/ir-word-$(ARCH) >build/ir-word-$(ARCH).txt
+	cmp build/ir-word-host.txt build/ir-word-$(ARCH).txt
+	@echo 'Validated PEIR word vectors on $(ARCH)'
 
 .PHONY: pe-admission-test
 pe-admission-test:

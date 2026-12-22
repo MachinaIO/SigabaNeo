@@ -119,3 +119,33 @@ A schedule equality does not prove the arithmetic inside a fused kernel.
 The optimized dense and streamed CUDA implementations need their own
 instruction and memory proofs. Driver, hardware and external coin-source
 assumptions also remain distinct from the graph semantics.
+
+## Direct transform and LDL preparation
+
+The [word program](../../../AdvancedEncryption/PE/ExpLUT/Practical/IR/ScalarCode.lean)
+is shared source between both Lean toolchains. It exposes each signed
+Q64.64 operation, including division, square root and sticky errors.
+`Parameters.batch` constructs the scales and roots once, transforms the
+trap, forms the lower Gram triangle, runs the pivot and Schur update loops
+and scales the factors. Only a fully successful bank is published.
+The initial matrix scratch can have arbitrary contents.
+
+* [LDL.lean](../lachesis_verify/ExpLUT/LDL.lean) proves existence of a
+  modular PTX probe trace for this program. `ldl_batch_probes` characterizes
+  publication in terms of the success of each pivot sweep. Probe calls use
+  separate scalar executions. The fused instruction stream requires a
+  further refinement.
+* [WordBatch.lean](../../../AdvancedEncryption/PE/ExpLUT/Practical/IR/WordBatch.lean)
+  proves that every successfully published cell, including the upper
+  triangle and the transformed trap, agrees with the direct finite
+  sampler. The format assumptions cover the root table, scale bytes and
+  dimension. `small_batch`, `noisy_batch` and `calendar_batch` also prove
+  success from the corresponding spectral admission bounds of 340,
+  340 and 21000. The calendar theorem here concerns direct summation.
+  Its radix-two implementation has a separate numerical proof.
+
+Run `make pe-ir-words` here for a byte comparison of the CPU and both Lean
+evaluators. `make ARCH=sm_89 pe-ir-words-gpu` includes the device. The
+regression vectors exercise 720 scalar outputs and 21 frequency slots
+with four rows at length 16, including initialization and pivot failures.
+These are bounded differential tests.
