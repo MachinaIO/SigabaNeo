@@ -28,8 +28,8 @@ clock plus table size. This statement includes malformed inputs. It does not imp
 well-formed input takes that long. The separate repeated-call workload `PE.cost` below uses clocks.
 ExpLUT claims Setup n²⁵ and Enc, KeyGen, Dec n²⁶, all proved (`LayerFamily.cost_tight`).
 RingBTVW claims Setup n³⁴, Enc n⁴⁰, KeyGen n⁴¹ and Dec n⁴⁸, all proved (`cost_tight`).
-[The cost comparison](PE/Standings.lean) shows that ExpLUT has the smaller maximum
-per-algorithm cost degree (26 versus 48).
+[The initial standings](PE/Standings.lean) include both submissions. The theorem
+`Growing.ranked_eq` places ExpLUT first by maximum cost degree (26 versus 48).
 
 ## Implementations
 

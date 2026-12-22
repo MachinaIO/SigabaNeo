@@ -973,5 +973,6 @@ To update an existing submission, follow the [Regev example](../SigabaNeoStd/Exa
   dependencies through its schedules. Only attribute hiding uses those premises.
   The submissions `AdvancedEncryption.PE.ExpLUT` and `AdvancedEncryption.PE.RingBTVW` each
   prove correctness, attribute hiding, four tight execution costs and initial validity.
-  `PE.Standings` compares their maximum cost degrees (26 versus 48).
+  `PE.Standings` proves that both are eligible initially and ranks ExpLUT first
+  by maximum cost degree (26 versus 48).
 * The `sigaba-problem-author` skill writes `sigaba primitive` and `sigaba problem`.

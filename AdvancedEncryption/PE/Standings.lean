@@ -46,4 +46,36 @@ theorem expLUT_maxCost_lt :
       (Finset.mem_univ (PredicateEncryption.Alg.dec : GrowingBranchingPE.Alg)) :)
   exact lt_of_le_of_lt hE (lt_of_lt_of_le (by decide) hR)
 
+/-- The problem's requirements, as the standings enumerate them. -/
+noncomputable instance : Fintype GrowingBranchingPE.PropIndex :=
+  inferInstanceAs (Fintype PredicateEncryption.Req)
+
+/-- ExpLUT's entry on the problem's board. -/
+noncomputable def expLUTEntry :
+    CheckedSubmission GrowingBranchingPE GrowingBranchingPE.registry :=
+  ⟨ExpLUT.data, ExpLUT.1⟩
+
+/-- RingBTVW's entry on the problem's board. -/
+noncomputable def ringBTVWEntry :
+    CheckedSubmission GrowingBranchingPE GrowingBranchingPE.registry :=
+  ⟨RingBTVW.data, RingBTVW.1⟩
+
+/-- The board of the problem at the initial strengths of its registry, with both submissions. -/
+noncomputable def standings : Standings GrowingBranchingPE GrowingBranchingPE.registry where
+  strength := Registry.initial GrowingBranchingPE.assumptions
+  entries := [expLUTEntry, ringBTVWEntry]
+
+/-- Both submissions are eligible, and ExpLUT ranks first. -/
+theorem ranked_eq : standings.ranked = [expLUTEntry, ringBTVWEntry] := by
+  have hle : expLUTEntry.submission.maxCost ≤ ringBTVWEntry.submission.maxCost :=
+    expLUT_maxCost_lt.le
+  have v₁ : expLUTEntry.submission.Valid standings.strength :=
+    ExpLUT.2
+  have v₂ : ringBTVWEntry.submission.Valid standings.strength :=
+    RingBTVW.2
+  unfold Standings.ranked rankSubmissions eligibleSubmissions
+  rw [show standings.entries = [expLUTEntry, ringBTVWEntry] from rfl]
+  simp only [List.filter_cons, v₁, v₂, decide_true, ite_true, List.filter_nil]
+  simp [hle]
+
 end AdvancedEncryption.PE.BranchingProgram.Growing
