@@ -22,14 +22,19 @@ if grep -En '\b(sorry|admit|native_decide|axiom)\b' ExpLUT/*.lean ExpLUT.lean De
     echo "Unexpected proof placeholder, native decision or axiom" >&2
     exit 1
 fi
-lake build ExpLUT ExpLUT.FlowFactorTable:dynlib >generated/build.log 2>&1 || { tail -80 generated/build.log; exit 1; }
+lake build ExpLUT ExpLUT.FlowFactorTable:dynlib ExpLUT.InitGrid:dynlib >generated/build.log 2>&1 || { tail -80 generated/build.log; exit 1; }
 tail -1 generated/build.log
+lake env lean -s 131072 Audit.lean | tee generated/library-audit.log
 python3 - <<'PY'
 from pathlib import Path
 import re
 names, checks = [], []
 for path in [Path("ExpLUT.lean"), *sorted(Path("ExpLUT").rglob("*.lean"))]:
     text = path.read_text()
+    # The generated word-circuit modules have multiple nested namespaces.
+    # Audit.lean checks every declaration there, including private lemmas.
+    if path.name.startswith("Init"):
+        continue
     # Flow modules keep declarations inside their explicit subnamespace.
     ns = "Flow." if re.search(r"^namespace ExpLUT\.Flow$", text, re.M) else ""
     names.extend(ns + n for n in re.findall(r"^(?:theorem|lemma) ([\w.]+)", text, re.M))
@@ -54,6 +59,9 @@ if [name for name, _ in results] != expected or any(
     raise SystemExit("Axiom check failed")
 print(f"{len(expected)} exported theorem checks passed")
 PY
+args=$(python3 -B native_flags.py InitGrid)
+mapfile -t plugins <<<"$args"
+lake env lean "${plugins[@]}" -s 131072 --run InitCheckAll.lean | tee generated/codeReady.log
 lake env lean -s 65536 --run Decode.lean
 args=$(python3 -B native_flags.py FlowFactorTable)
 mapfile -t plugins <<<"$args"

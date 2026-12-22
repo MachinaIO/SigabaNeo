@@ -14,6 +14,8 @@ also exit in `setupKernel`, `RoundTile` and both `ApplyTile` entries. The graph
 proof goes from a prepared heap through every grid to a CRT decision,
 conditional on successful serial replay and explicit decoder checks.
 The `peMul` proofs cover active suffixes under specified entry states.
+Eight further production entries (`peSetup`, `peCompanion`, `peEnc` and
+`peKeyGen`, both widths) have full grid proofs with word-circuit outputs.
 The complete production arithmetic and success proof remains open.
 
 | Obligation | Current result | Remaining boundary |
@@ -286,11 +288,36 @@ entries (289,548 decoded lines) across both profiles. `pe_grid_launch`
 covers every physical lane in the rounded-up 32-thread geometry under
 parameter backing and signed index bounds. `pe_grid_padding` gives a
 complete exit for padded lanes. Active lanes reach the first job
-instruction with the exact linear index. Beyond that point, only the
-two decoders have general arithmetic proofs through production exit.
-The remaining job families
-are Setup, Switch, Digits, Mul, Product, Helper, Lut, Factor, KeyGen,
-Sample, Enc, Companion and Dec in each profile.
+instruction with the exact linear index. See the entry-specific results
+below for complete executions, numerical readback and arithmetic refinements.
+
+### Production initialization, encryption and KeyGen grids
+
+[InitSafe](lachesis_verify/ExpLUT/InitSafe.lean) exposes
+`dense_init_steps`, `dense_setup_steps` and `dense_enc_steps`. These
+compose with further steps by `Prefix.trans` and close with `Prefix.close`.
+`dense_init_numeric` gives exact bytes for every destination on both
+stored and snapshot views. The encryption proof feeds Enc's published
+image into Companion. The KeyGen theorem covers its four-lane grid.
+Sampler preparation, sampling and the other KeyGen jobs are separate.
+
+| Grid | Active / launched, 4 limbs | Active / launched, 7 limbs | Static cases incl. control variants |
+| --- | ---: | ---: | ---: |
+| Setup | 36 / 64 | 147 / 160 | 183 |
+| Companion | 2,304 / 2,304 | 7,056 / 7,072 | 9,360 |
+| Enc | 36 / 64 | 147 / 160 | 1,464 |
+| KeyGen | 4 / 32 | 4 / 32 | 16 |
+
+[InitCheckAll](lachesis_verify/InitCheckAll.lean) evaluates the static
+`codeReady` premise on the eight pinned decoded entries (11,023 cases).
+This native computation is external to the kernel. The Lean theorems
+also require the specified fuel and [input](lachesis_verify/ExpLUT/InitBytes.lean)
+conditions, including fresh private space, heap layout, initialized read
+windows, nonzero moduli and the KeyGen program length. The numerical result
+is an operation-by-operation word circuit. Modular sum, difference,
+Shoup product and reciprocal blocks have arithmetic lemmas under their
+operand conditions. Identification with independent full ring expressions
+requires a further proof.
 
 ### Active replay and shared failure word
 
@@ -641,10 +668,14 @@ The two 2,266-instruction `peFactor` bodies validate against the same
 static memory operations. The projected proof tracks the 18 populated
 bytes of each 24-byte private value, aligned field bounds, and early
 error exits. `Flow.factor_root` accounts for the counter wrap during the
-48 two-bit iterations, and `Flow.factor_sweep` covers the diagonal step
-and all subsequent cells of one normalization row. The projection is
-about execution and accesses. Arithmetic correctness of each produced
-complex value requires a separate value refinement.
+48 two-bit iterations. [FlowFactorControl](lachesis_verify/ExpLUT/FlowFactorControl.lean)
+composes 16 input coefficients per trapdoor entry, Gram accumulation,
+all pivots, column division, triangular updates, diagonal normalization
+and failure branches through exit. `Flow.factor_control` gives a conservative
+2,400,000,011-step bound per active lane. `Flow.factor_padded` uses 12
+steps. Application to actual input bytes requires the `Runner` memory
+invariants and the validated graph. The projection bounds execution and
+accesses. Each numerical output still requires a value refinement.
 
 ### Byte separation and reordered publications
 
@@ -752,8 +783,12 @@ failure handling or end-to-end device equivalence.
 
 ## Axiom audit
 
-Every exported theorem has an explicit `#print axioms` query. `verify.sh`
-checks the source inventory, replays the queries against the built library
-and records the results in `generated/axioms.log`. The audit permits only
-`propext`, `Classical.choice` and `Quot.sound`. The current inventory
-contains 482 exported theorems.
+[Audit.lean](lachesis_verify/Audit.lean) checks import coverage and runs
+`Lean.collectAxioms` over every declaration in every local library module,
+including private and auxiliary declarations. The 312-module audit checked
+24,499 declarations, including 17,718 theorem declarations. The only
+permitted axioms are `propext`, `Classical.choice` and `Quot.sound`.
+`verify.sh` also replays 646 explicit theorem queries outside the nested
+`Init*` modules. It records both reports in `generated/library-audit.log`
+and `generated/axioms.log`. [InitAudit](lachesis_verify/InitAudit.lean)
+provides a separate inventory of the 61 word-circuit modules.
