@@ -4,6 +4,9 @@ use sigaba_kernel_abi::{RawView, SigabaX86Image};
 use std::{collections::BTreeMap, io::Read, time::Instant};
 
 struct Buffer {
+    resident: Option<usize>,
+    device_dirty: bool,
+    host_dirty: bool,
     raw: Vec<u8>,
     base: usize,
     stride: u64,
@@ -23,12 +26,19 @@ impl Buffer {
         raw.resize(n, 0u8);
         let base = raw.as_ptr().align_offset(b.align as usize);
         Ok(Self {
+            resident: None,
+            device_dirty: false,
+            host_dirty: false,
             raw,
             base,
             stride,
             size: b.element_bytes,
             count,
         })
+    }
+    #[cfg(feature = "gpu")]
+    fn bytes(&mut self) -> &mut [u8] {
+        &mut self.raw[self.base..self.base + (self.stride * self.count) as usize]
     }
     fn member(&self, j: u64) -> &[u8] {
         let a = self.base + (self.stride * j) as usize;
@@ -74,6 +84,8 @@ pub struct Runner<'a> {
     tape: Vec<u8>,
     limits: BTreeMap<usize, u64>,
     trial: bool,
+    pending_status: u32,
+    extrapolated: f64,
 }
 fn key(n: &ExecNode) -> usize {
     n as *const _ as usize
@@ -194,7 +206,14 @@ impl<'a> Runner<'a> {
             .unwrap_or(16)
             .max(16);
         let tables = mul(plus(layout.table, 15)? & !15, w)?;
-        let reserve = plus(tables, mul(2, align - 1)?)?;
+        let reserve = plus(
+            if id.backend == "x86_64" {
+                tables
+            } else {
+                plus(tables.max(16), 16)?
+            },
+            mul(2, align - 1)?,
+        )?;
         let arena = allocate(
             spans(g)?,
             budget
@@ -277,6 +296,8 @@ impl<'a> Runner<'a> {
             tape,
             limits: BTreeMap::new(),
             trial: false,
+            pending_status: 0,
+            extrapolated: 0.,
         })
     }
     pub fn plan(&self) -> &FrozenGpuPlan {
@@ -291,7 +312,53 @@ impl<'a> Runner<'a> {
             .flat_map(|j| b.member(j).iter().copied())
             .collect()
     }
-    fn index(&self, e: Option<IndexExpr>, vars: &Loops, id: u32) -> Result<u64> {
+    #[cfg(feature = "gpu")]
+    /// Cumulative data uploads, data downloads and stream synchronizations.
+    pub fn gpu_counts(&self) -> (usize, usize, usize) {
+        self.gpu.iter().fold((0, 0, 0), |(u, d, s), g| {
+            (u + g.upload_count, d + g.downloads, s + g.syncs)
+        })
+    }
+    fn boundary(&mut self, ids: &[u32]) -> Result<()> {
+        #[cfg(feature = "gpu")]
+        for (owner, gpu) in self.gpu.iter_mut().enumerate() {
+            let mut down = vec![];
+            for (&id, b) in &mut self.buf {
+                if b.resident == Some(owner) && b.device_dirty && ids.contains(&id) {
+                    b.device_dirty = false;
+                    down.push((gpu.ptr(id), b.bytes()));
+                }
+            }
+            self.pending_status = self.pending_status.max(gpu.finish(down)?);
+        }
+        #[cfg(not(feature = "gpu"))]
+        let _ = ids;
+        Ok(())
+    }
+    #[cfg(feature = "gpu")]
+    fn prepare(&mut self, inputs: &[BufferSlice], outputs: &[BufferSlice]) -> Result<()> {
+        for v in inputs.iter().chain(outputs) {
+            let id = v.buffer;
+            if self.buf[&id].resident == Some(self.owner) {
+                continue;
+            }
+            if self.buf[&id].device_dirty {
+                self.boundary(&[id])?;
+            }
+            let b = self.buf.get_mut(&id).unwrap();
+            // Preserve other members and tile ranges across partial writes.
+            if b.host_dirty || b.resident.is_some() || inputs.iter().any(|v| v.buffer == id) {
+                self.gpu[self.owner].upload(id, b.bytes())?;
+            }
+            b.host_dirty = false;
+            b.resident = Some(self.owner);
+        }
+        for v in outputs {
+            self.buf.get_mut(&v.buffer).unwrap().device_dirty = true;
+        }
+        Ok(())
+    }
+    fn index(&mut self, e: Option<IndexExpr>, vars: &Loops, id: u32) -> Result<u64> {
         let j = match e {
             None => 0,
             Some(IndexExpr::Static(k)) => k,
@@ -300,7 +367,10 @@ impl<'a> Runner<'a> {
                 offset,
                 scale,
             }) => offset + scale * vars[&loop_var],
-            Some(IndexExpr::Dynamic { index_buffer }) => self.buf[&index_buffer].number(),
+            Some(IndexExpr::Dynamic { index_buffer }) => {
+                self.boundary(&[index_buffer])?;
+                self.buf[&index_buffer].number()
+            }
         };
         if j >= self.buf[&id].count {
             return Err("dynamic index fault".into());
@@ -323,11 +393,16 @@ impl<'a> Runner<'a> {
         Ok((RawView { ptr, len }, device))
     }
     fn read(&mut self, v: &BufferSlice, a: &Axes, l: &Loops) -> Result<Vec<u8>> {
+        self.boundary(&[v.buffer])?;
         let b = self.view(v, a, l)?.0;
         Ok(unsafe { std::slice::from_raw_parts(b.ptr as *const u8, b.len as usize) }.to_vec())
     }
     fn write(&mut self, v: &BufferSlice, a: &Axes, l: &Loops, data: &[u8]) -> Result<()> {
+        self.boundary(&[v.buffer])?;
         let b = self.view(v, a, l)?.0;
+        let buffer = self.buf.get_mut(&v.buffer).unwrap();
+        buffer.resident = None;
+        buffer.host_dirty = true;
         if b.len != data.len() as u64 {
             return Err("output length mismatch".into());
         }
@@ -341,6 +416,16 @@ impl<'a> Runner<'a> {
                 .copy_from_slice(bytes.get(..len).ok_or("short coin tape")?)
         } else if !self.tape.is_empty() {
             std::fs::File::open("/dev/urandom")?.read_exact(&mut self.tape)?
+        }
+        self.pending_status = 0;
+        self.extrapolated = 0.;
+        for b in self.buf.values_mut() {
+            b.resident = None;
+            b.device_dirty = false;
+            b.host_dirty = false;
+        }
+        for port in &self.g.inputs {
+            self.buf.get_mut(&port.buffer).unwrap().host_dirty = true;
         }
         self.owner = 0;
         self.profile.clear();
@@ -361,6 +446,11 @@ impl<'a> Runner<'a> {
         if matches!(&status, Err(e) if e.to_string()=="dynamic index fault") {
             status = Ok(2)
         }
+        let outputs = self.g.outputs.iter().map(|p| p.buffer).collect::<Vec<_>>();
+        if let Err(e) = self.boundary(&outputs) {
+            status = Err(e)
+        }
+        status = status.map(|v| v.max(self.pending_status));
         if !matches!(status, Ok(0)) || self.trial {
             self.store.discard()
         }
@@ -375,6 +465,21 @@ impl<'a> Runner<'a> {
                 .entry(format!("{} {id}", self.node_ids[&key(n)]))
                 .or_default() += elapsed;
         }
+    }
+    fn sample_start(&mut self, mult: u64) -> Result<Option<(Instant, f64)>> {
+        if mult <= 1 {
+            return Ok(None);
+        }
+        self.boundary(&[])?;
+        Ok(Some((Instant::now(), self.extrapolated)))
+    }
+    fn sample_end(&mut self, start: Option<(Instant, f64)>, mult: u64) -> Result<()> {
+        if let Some((start, prior)) = start {
+            self.boundary(&[])?;
+            self.extrapolated +=
+                (start.elapsed().as_secs_f64() + self.extrapolated - prior) * (mult - 1) as f64;
+        }
+        Ok(())
     }
     fn eval(
         &mut self,
@@ -398,12 +503,28 @@ impl<'a> Runner<'a> {
                 ..
             } => {
                 let previous = self.owner;
+                let mut classes = BTreeMap::new();
+                if self.trial {
+                    for &(_, len) in &self.plan.tiles[axis_var] {
+                        *classes.entry(len).or_insert(0u64) += 1;
+                    }
+                }
                 for t in self.plan.tiles[axis_var].clone() {
+                    let mult = if self.trial {
+                        let Some(m) = classes.remove(&t.1) else {
+                            continue;
+                        };
+                        m
+                    } else {
+                        1
+                    };
+                    let start = self.sample_start(mult)?;
                     self.owner = (((t.0 as u128 + 1) * self.plan.identity.mapping.len() as u128
                         - 1)
                         / (*total as u128)) as usize;
                     a.insert(*axis_var, t);
-                    status = status.max(self.eval(body, a, l, cur, None)?)
+                    status = status.max(self.eval(body, a, l, cur, None)?);
+                    self.sample_end(start, mult)?;
                 }
                 self.owner = previous;
                 a.remove(axis_var);
@@ -426,6 +547,10 @@ impl<'a> Runner<'a> {
                 ..
             } => {
                 let bound = self.limits.get(&key(n)).copied().unwrap_or(*count);
+                let width = self.plan.selected_w;
+                let sample = self.trial && matches!(n, Parallel { .. }) && bound > width;
+                let mult = if sample { bound / width } else { 1 };
+                let bound = if sample { width + bound % width } else { bound };
                 let flag = if let Until { flag_buffer, .. } = n {
                     Some(*flag_buffer)
                 } else {
@@ -454,8 +579,12 @@ impl<'a> Runner<'a> {
                         .iter()
                         .map(|x| x.eval(a))
                         .collect::<std::result::Result<Vec<_>, _>>()?;
-                    let width = self.plan.selected_w;
+                    if bound > 0 {
+                        self.prepare(inputs, outputs)?;
+                    }
                     for first in (0..bound).step_by(width as usize) {
+                        let factor = if first == 0 { mult } else { 1 };
+                        let timer = self.sample_start(factor)?;
                         let lanes = width.min(bound - first);
                         let mut ins = Vec::new();
                         let mut outs = Vec::new();
@@ -483,9 +612,8 @@ impl<'a> Runner<'a> {
                             None,
                             lanes as usize,
                             &[],
-                            &[],
-                            &[],
                         )?);
+                        self.sample_end(timer, factor)?;
                     }
                     self.charge(body, op_id, start);
                     l.remove(loop_var);
@@ -513,6 +641,14 @@ impl<'a> Runner<'a> {
                     l.remove(loop_var);
                     return result;
                 }
+                // Retry statuses are local to each attempt.
+                let prior = if flag.is_some() {
+                    self.boundary(&[])?;
+                    std::mem::take(&mut self.pending_status)
+                } else {
+                    0
+                };
+                let timer = self.sample_start(mult)?;
                 for j in 0..bound {
                     l.insert(*loop_var, j);
                     let local = if self.plan.identity.backend != "x86_64"
@@ -526,7 +662,12 @@ impl<'a> Runner<'a> {
                         None
                     };
                     let attempt = self.eval(body, a, l, cur, local)?;
+                    if j + 1 == width {
+                        self.sample_end(timer, mult)?;
+                    }
                     if let Some(id) = flag {
+                        self.boundary(&[id])?;
+                        let attempt = attempt.max(std::mem::take(&mut self.pending_status));
                         if attempt >= 2 || attempt == 0 && self.buf[&id].number() != 0 {
                             status = attempt;
                             for (k, v) in cur.iter_mut() {
@@ -540,6 +681,7 @@ impl<'a> Runner<'a> {
                         status = status.max(attempt)
                     }
                 }
+                status = status.max(prior);
                 l.remove(loop_var);
             }
             Call {
@@ -594,10 +736,9 @@ impl<'a> Runner<'a> {
                     #[cfg(feature = "gpu")]
                     {
                         let mut steps = vec![];
-                        let mut extra_in = vec![];
-                        let mut extra_out = vec![];
+                        self.prepare(inputs, outputs)?;
                         if let Some((bound, _, axis)) = repeat {
-                            for (index, v) in inputs.iter().chain(outputs).enumerate() {
+                            for v in inputs.iter().chain(outputs) {
                                 let delta = match v.family_index {
                                     Some(IndexExpr::LoopVar {
                                         loop_var, scale, ..
@@ -607,17 +748,6 @@ impl<'a> Runner<'a> {
                                     _ => 0,
                                 };
                                 steps.push(delta);
-                                if delta != 0 {
-                                    for j in 1..bound {
-                                        l.insert(axis, j);
-                                        let view = self.view(v, a, l)?;
-                                        extra_in.push(view);
-                                        if index >= inputs.len() {
-                                            extra_out.push(view)
-                                        }
-                                    }
-                                    l.insert(axis, 0);
-                                }
                             }
                         }
                         let gpu = &mut self.gpu[self.owner];
@@ -646,8 +776,6 @@ impl<'a> Runner<'a> {
                             spec,
                             1,
                             &steps,
-                            &extra_in,
-                            &extra_out,
                         )?
                     }
                     #[cfg(not(feature = "gpu"))]
@@ -667,6 +795,7 @@ impl<'a> Runner<'a> {
                 candidates,
                 dst,
             } => {
+                self.boundary(&[*selector_buf])?;
                 let Some(src) = candidates.get(self.buf[selector_buf].number() as usize) else {
                     return Ok(2);
                 };
@@ -709,6 +838,7 @@ impl<'a> Runner<'a> {
                 inputs,
                 outputs,
             } => {
+                self.boundary(&inputs.iter().map(|v| v.buffer).collect::<Vec<_>>())?;
                 let args = inputs
                     .iter()
                     .map(|v| self.read(v, a, l))
@@ -844,7 +974,7 @@ impl<'a> Runner<'a> {
                             return Err("probe fault".into());
                         }
                         if trial > 0 {
-                            total += now.elapsed().as_secs_f64()
+                            total += now.elapsed().as_secs_f64() + r.extrapolated
                         }
                     }
                     Ok(total / 2.)

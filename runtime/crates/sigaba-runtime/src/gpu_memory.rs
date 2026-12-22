@@ -45,6 +45,11 @@ pub fn spans(g: &ExecGraph) -> Result<Vec<Span>> {
             s.end = start + 1;
             Ok(())
         };
+        // A GPU-produced dynamic index stays live until the host reads it.
+        let index = |expr| match expr {
+            Some(sigaba_exec_graph::IndexExpr::Dynamic { index_buffer }) => Some(index_buffer),
+            _ => None,
+        };
         match n {
             Seq { nodes } => {
                 for child in nodes {
@@ -78,6 +83,9 @@ pub fn spans(g: &ExecGraph) -> Result<Vec<Span>> {
                 }
             }
             Copy { src, dst } => {
+                if let Some(id) = index(src.family_index) {
+                    touch(id)?;
+                }
                 touch(src.buffer)?;
                 touch(dst.buffer)?
             }
@@ -89,10 +97,18 @@ pub fn spans(g: &ExecGraph) -> Result<Vec<Span>> {
                 touch(*selector_buf)?;
                 touch(dst.buffer)?;
                 for v in candidates {
+                    if let Some(id) = index(v.family_index) {
+                        touch(id)?;
+                    }
                     touch(v.buffer)?
                 }
             }
-            ImportArtifact { dst, .. } => touch(dst.buffer)?,
+            ImportArtifact { dst, member, .. } => {
+                if let Some(id) = index(*member) {
+                    touch(id)?;
+                }
+                touch(dst.buffer)?;
+            }
             ExportArtifact { src, .. } => touch(src.buffer)?,
         }
         Ok(())

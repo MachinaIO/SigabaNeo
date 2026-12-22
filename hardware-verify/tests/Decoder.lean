@@ -40,6 +40,10 @@ private def ptx (ty : String) (count : Nat) : BackendArtifact :=
 #guard (PTX.decodePtx (ptx "u64" 5)).isNone
 #guard (PTX.decodePtx (ptx "s64" 6)).isNone
 #guard (PTX.decodePtx (ptx "f64" 6)).isNone
+#guard (PTX.decodePtx ⟨.ptx, "zero",
+  (".version 8.0\n.target sm_80\n.address_size 64\n.global .u32 g;\n" ++
+   ".visible .entry zero(.param .u64 a, .param .u64 b, .param .u64 c, " ++
+   ".param .u64 d, .param .u64 e, .param .u64 f) { ret; }\n").toUTF8⟩).isNone
 
 -- Model negative control. A relation reporting status two on every input cannot
 -- witness deterministic or randomized equivalence, even if raw safety permits it.

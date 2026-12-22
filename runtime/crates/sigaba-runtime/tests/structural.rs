@@ -183,3 +183,38 @@ fn zero_count_loop_and_parallel_estimate_without_panic() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn estimate_samples_tile_widths_and_parallel_waves() -> Result<()> {
+    static VISITS: AtomicUsize = AtomicUsize::new(0);
+    fn count(_: u32, _: &str, _: &[Vec<u8>]) -> Result<Vec<Vec<u8>>> {
+        VISITS.fetch_add(1, Ordering::Relaxed);
+        Ok(vec![])
+    }
+    let body = json!({"OracleCall":{"channel":0,"impl_id":"count","inputs":[],"outputs":[]}});
+    for root in [
+        json!({"TileParallel":{"axis_var":0,"min_tile":1,"max_tile":4,"total":4001,"body":body}}),
+        json!({"Parallel":{"loop_var":0,"count":1000,"body":body}}),
+    ] {
+        VISITS.store(0, Ordering::Relaxed);
+        let g: ExecGraph = serde_json::from_value(json!({
+            "format_version":1,"abi_version":1,"name":"probe_classes","buffers":[],"inputs":[],"outputs":[],"root":root
+        }))?;
+        let dir = tempfile::tempdir()?;
+        let m = dir.path().join("manifest");
+        std::fs::write(&m, b"{}")?;
+        let manifest = KernelManifest::load(&m)?;
+        let (id, _) = identity(
+            g.canonical_digest()?,
+            manifest.manifest_digest.clone(),
+            None,
+            false,
+            true,
+        )?;
+        let mut r = unsafe { Runner::new(&g, &manifest, None, id, 2, 4, 4096, 0)? };
+        r.oracle = Some(count);
+        assert!(r.estimate()?.0 > 0.);
+        assert_eq!(VISITS.load(Ordering::Relaxed), 8);
+    }
+    Ok(())
+}

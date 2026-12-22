@@ -320,3 +320,43 @@ fn cpu_tile_alias_and_budget() {
 fn gpu_tile_alias_and_budget() {
     run_tile_and_alias_suite(true);
 }
+
+#[cfg(feature = "gpu")]
+#[test]
+fn gpu_chain_keeps_intermediate_resident() -> sigaba_runtime::Result<()> {
+    use sigaba_exec_graph::{ExecGraph, audit::KernelManifest};
+    use sigaba_runtime::{cpu_runner::Runner, gpu_executor::identity};
+    let dir = tempfile::tempdir()?;
+    let sha = hash(ADD1_PTX.as_bytes());
+    fs::write(dir.path().join("add1.bin"), ADD1_PTX)?;
+    let path = dir.path().join("manifest");
+    fs::write(
+        &path,
+        json!({"add1":{"ptx":{"path":"add1.bin","symbol":"add1","sha256":sha}}}).to_string(),
+    )?;
+    let manifest = KernelManifest::load(&path)?;
+    let one = json!({"Const":1});
+    let view = |id: u32| json!({"buffer":id,"byte_len":one,"byte_offset":{"Const":0}});
+    let call = |i, o| {
+        json!({"Call":{"op_id":"add1","scalar_params":[one],"inputs":[view(i)],"outputs":[view(o)],
+        "artifacts":{"ptx":{"symbol":"add1","sha256":sha,"ptx_launch":{"grid":[one,one,one],"block":[one,one,one],"shared_bytes":{"Const":0},"cooperative":false}}}}})
+    };
+    let g: ExecGraph = serde_json::from_value(json!({
+        "format_version":1,"abi_version":1,"name":"chain","inputs":[{"buffer":0,"name":"in"}],"outputs":[{"buffer":2,"name":"out"}],
+        "buffers":(0..3).map(|id|json!({"id":id,"element_bytes":1,"align":8})).collect::<Vec<_>>(),
+        "root":{"Seq":{"nodes":[call(0,1),call(1,2)]}}
+    }))?;
+    let (id, _) = identity(
+        g.canonical_digest()?,
+        manifest.manifest_digest.clone(),
+        None,
+        true,
+        true,
+    )?;
+    let mut r = unsafe { Runner::new(&g, &manifest, None, id, 1, 1, 4096, 0)? };
+    r.input(0, &[40])?;
+    assert_eq!(r.run(None)?, 0);
+    assert_eq!(r.output(2), [42]);
+    assert_eq!(r.gpu_counts(), (1, 1, 1));
+    Ok(())
+}

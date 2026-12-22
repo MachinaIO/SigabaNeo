@@ -16,12 +16,18 @@ pub fn component(name: &str) -> Result<&str> {
 impl Key {
     fn path(&self, root: &Path) -> Result<PathBuf> {
         let mut p = root.to_owned();
-        if !self.0.is_empty() {
+        if self.0.is_empty() {
+            p.push("_local");
+        } else {
+            p.push("prod");
             p.push(component(&self.0)?)
         }
         p.push(component(&self.1)?);
         if let Some(i) = self.2 {
+            p.push("member");
             p.push(i.to_string())
+        } else {
+            p.push("single");
         }
         Ok(p)
     }
@@ -195,4 +201,22 @@ pub fn estimate_io(
             times[0] + times[1] * (count as f64 * bytes.div_ceil(8 << 20).max(1) as f64 - 1.);
     }
     Ok(seconds)
+}
+
+#[test]
+fn local_member_and_production_single_are_distinct() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut store = Store {
+        input: dir.path().into(),
+        output: dir.path().into(),
+        ..Default::default()
+    };
+    let local = Key(String::new(), "a".into(), Some(0));
+    let prod = Key("a".into(), "0".into(), None);
+    store.stage(local.clone(), vec![1]);
+    store.stage(prod.clone(), vec![2]);
+    store.publish()?;
+    assert_eq!(store.read(&local)?, [1]);
+    assert_eq!(store.read(&prod)?, [2]);
+    Ok(())
 }

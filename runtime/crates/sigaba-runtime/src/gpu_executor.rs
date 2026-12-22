@@ -71,7 +71,12 @@ pub(crate) mod driver {
         base: u64,
         host: u64,
         table: u64,
-        staging: Staging,
+        staging: Vec<Staging>,
+        pending: usize,
+        uploads: Vec<Vec<u8>>,
+        pub syncs: usize,
+        pub downloads: usize,
+        pub upload_count: usize,
         stride: u64,
     }
     impl Gpu {
@@ -93,22 +98,21 @@ pub(crate) mod driver {
             };
             let base = alloc(arena.device, false)?;
             let host = alloc(arena.pinned, true)?;
-            let staging = device.staging(table.max(1))?;
             let stride = table / width;
-            let table = if table == 0 {
-                0
-            } else {
-                device
-                    .alloc(table + align - 1, false)?
-                    .next_multiple_of(align)
-            };
+            // Reserve the first 16 bytes for the stream's aggregate status.
+            let table = alloc(table.max(16).checked_add(16).ok_or("overflow")?, false)? + 16;
             Ok(Self {
                 device,
                 locations: arena.slots,
                 base,
                 host,
                 table,
-                staging,
+                staging: vec![],
+                pending: 0,
+                uploads: vec![],
+                syncs: 0,
+                downloads: 0,
+                upload_count: 0,
                 stride,
             })
         }
@@ -117,6 +121,37 @@ pub(crate) mod driver {
                 StorageRef::Device(x) => self.base + x,
                 StorageRef::Pinned(x) => self.host + x,
             }
+        }
+        pub fn upload(&mut self, id: u32, data: &[u8]) -> Result<()> {
+            // Own the snapshot until the stream has consumed it, even on errors.
+            self.uploads.push(data.to_vec());
+            self.upload_count += 1;
+            unsafe {
+                self.device
+                    .upload(self.ptr(id), self.uploads.last().unwrap())?;
+            }
+            Ok(())
+        }
+        pub fn finish(&mut self, mut down: Vec<(u64, &mut [u8])>) -> Result<u32> {
+            if self.pending == 0 && down.is_empty() && self.uploads.is_empty() {
+                return Ok(0);
+            }
+            let mut status = [0; 4];
+            self.downloads += down.len();
+            self.syncs += 1;
+            let mut copies = down
+                .iter_mut()
+                .map(|(p, b)| (*p, &mut **b))
+                .collect::<Vec<_>>();
+            if self.pending != 0 {
+                copies.push((self.table - 16, &mut status));
+            }
+            unsafe {
+                self.device.finish(&mut copies)?;
+            }
+            self.pending = 0;
+            self.uploads.clear();
+            Ok(u32::from_le_bytes(status))
         }
         pub fn call(
             &mut self,
@@ -130,12 +165,17 @@ pub(crate) mod driver {
             repeat: Option<(u64, u64, u32, bool)>,
             lanes: usize,
             increments: &[u64],
-            extra_in: &[(RawView, u64)],
-            extra_out: &[(RawView, u64)],
         ) -> Result<u32> {
             if lanes == 0 {
                 return Ok(0);
             }
+            // Stream order serializes device table reuse after reduction. Host
+            // descriptors need separate storage until their copies complete.
+            let previous = if self.pending == 16 {
+                self.finish(vec![])?
+            } else {
+                0
+            };
             let ni = inputs.len() / lanes;
             let no = outputs.len() / lanes;
             let i = self.table + 16 + 8 * params.len() as u64;
@@ -145,7 +185,15 @@ pub(crate) mod driver {
             let tape = (s + scratch).next_multiple_of(8);
             let status = self.table;
             let slot = self.stride as usize;
-            let bytes = self.staging.bytes();
+            let size = (lanes as u64) * self.stride;
+            if self.pending == self.staging.len() {
+                self.staging.push(self.device.staging(size)?);
+            }
+            if self.staging[self.pending].bytes().len() < size as usize {
+                self.staging[self.pending] = self.device.staging(size)?;
+            }
+            let bytes = self.staging[self.pending].bytes();
+            self.pending += 1;
             let coin_len = coins.len() / lanes;
             for lane in 0..lanes {
                 let row = &mut bytes[lane * slot..(lane + 1) * slot];
@@ -192,37 +240,17 @@ pub(crate) mod driver {
             } else {
                 tape - status + coin_len as u64
             };
-            let mut up = vec![(self.table, &bytes[..(lanes - 1) * slot + used as usize])];
-            let mut results = vec![[0; 4]; lanes];
-            let mut down = results
-                .iter_mut()
-                .enumerate()
-                .map(|(lane, v)| {
-                    (
-                        status + lane as u64 * self.stride + if control.is_some() { 4 } else { 0 },
-                        v.as_mut_slice(),
-                    )
+            let statuses = (0..lanes)
+                .map(|lane| {
+                    status + lane as u64 * self.stride + if control.is_some() { 4 } else { 0 }
                 })
                 .collect::<Vec<_>>();
-            // Stage outputs separately so an authorized input alias never creates overlapping Rust references.
-            let outputs = outputs.iter().chain(extra_out).copied().collect::<Vec<_>>();
-            let mut staged: Vec<_> = outputs
-                .iter()
-                .map(|(v, _)| vec![0; v.len as usize])
-                .collect();
-            for ((_, ptr), buf) in outputs.iter().zip(&mut staged) {
-                down.push((*ptr, buf))
-            }
             let [x, y, z] = l.grid;
             let [a, b, c] = l.block;
             unsafe {
-                for (v, d) in inputs.iter().chain(extra_in) {
-                    up.push((
-                        *d,
-                        std::slice::from_raw_parts(v.ptr as *const u8, v.len as usize),
-                    ))
-                }
-                self.device.replay(
+                self.device
+                    .upload(self.table, &bytes[..(lanes - 1) * slot + used as usize])?;
+                self.device.launch(
                     id,
                     [x, y, z, a, b, c, l.shared_bytes, l.cooperative as u32],
                     [
@@ -236,19 +264,11 @@ pub(crate) mod driver {
                     control,
                     lanes,
                     self.stride,
-                    &up,
-                    &mut down,
                 )?;
-                for ((v, _), data) in outputs.iter().zip(staged) {
-                    std::ptr::copy_nonoverlapping(data.as_ptr(), v.ptr as *mut u8, data.len());
-                }
+                self.device
+                    .reduce(self.table - 16, &statuses, self.pending == 1)?;
             }
-            Ok(results
-                .into_iter()
-                .map(u32::from_le_bytes)
-                .max()
-                .unwrap_or(0)
-                .min(2))
+            Ok(previous)
         }
     }
 }

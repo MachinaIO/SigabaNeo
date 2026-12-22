@@ -1,7 +1,7 @@
 //! Plan-time validation of `ExecGraph` enforcing all rules in specification §4.1:
 //! 1. Checked `u64` slice and family-member bounds (`Static`, `LoopVar`, read-only `Dynamic`).
 //! 2. Exact byte-range initialization and carried-buffer compatibility.
-//! 3. Conservative cross-iteration WW/RW conflict checks, single-`Call` disjoint outputs,
+//! 3. Conservative cross-iteration WW/RW conflict checks, single-`Call` disjoint inputs and outputs,
 //!    exact `in_place` byte-range equality, alignment checks, and `TileParallel` coverage/tail checks.
 //! 4. Plan-time `audit-record.json` matching across all materialized `Call`s (unless unaudited).
 
@@ -583,23 +583,23 @@ impl<'a> Validator<'a> {
                     }
                 }
 
-                // Pairwise disjoint outputs
-                for a in 0..out_eval.len() {
-                    for b in (a + 1)..out_eval.len() {
-                        let (sa, oa, la, _, _) = out_eval[a];
-                        let (sb, ob, lb, _, _) = out_eval[b];
-                        if sa.buffer == sb.buffer && ranges_overlap(oa, oa + la, ob, ob + lb) {
-                            return Err(ValidationError::CallError {
-                                op_id: op_id.clone(),
-                                detail: format!(
-                                    "outputs {a} and {b} overlap on buffer {}",
-                                    sa.buffer
-                                ),
-                            });
+                for (kind, views) in [("inputs", &in_eval), ("outputs", &out_eval)] {
+                    for a in 0..views.len() {
+                        for b in (a + 1)..views.len() {
+                            let (sa, oa, la, _, _) = views[a];
+                            let (sb, ob, lb, _, _) = views[b];
+                            if sa.buffer == sb.buffer && ranges_overlap(oa, oa + la, ob, ob + lb) {
+                                return Err(ValidationError::CallError {
+                                    op_id: op_id.clone(),
+                                    detail: format!(
+                                        "{kind} {a} and {b} overlap on buffer {}",
+                                        sa.buffer
+                                    ),
+                                });
+                            }
                         }
                     }
                 }
-
                 // Check input/output overlap requires explicit in_place + exact equality
                 for (i, &(in_s, in_off, in_len, _, _)) in in_eval.iter().enumerate() {
                     for (j, &(out_s, out_off, out_len, _, _)) in out_eval.iter().enumerate() {
@@ -1496,6 +1496,48 @@ mod tests {
         assert!(matches!(
             validate_graph(&graph, &opts),
             Err(ValidationError::FamilyIndex { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_overlapping_inputs_in_call() {
+        let mut graph = ExecGraph {
+            format_version: 1,
+            abi_version: 1,
+            name: "overlap".to_owned(),
+            buffers: vec![BufferDesc {
+                id: 0,
+                element_bytes: 16,
+                align: 8,
+                family_count: None,
+            }],
+            inputs: vec![PortBinding {
+                name: "x".to_owned(),
+                buffer: 0,
+            }],
+            outputs: vec![PortBinding {
+                name: "y".to_owned(),
+                buffer: 0,
+            }],
+            artifacts: vec![],
+            root: make_simple_call(0, 0, 16),
+        };
+        if let ExecNode::Call {
+            inputs, outputs, ..
+        } = &mut graph.root
+        {
+            inputs.push(inputs[0].clone());
+            outputs.clear();
+        }
+        let opts = ValidationOptions {
+            backend: "x86_64",
+            audit_record: None,
+            allow_unaudited: true,
+            planned_tiles: BTreeMap::new(),
+        };
+        assert!(matches!(
+            validate_graph(&graph, &opts),
+            Err(ValidationError::CallError { detail, .. }) if detail.contains("inputs 0 and 1 overlap")
         ));
     }
 

@@ -690,7 +690,7 @@ structure AdmissibleLayout {numIn numOut : ℕ}
   scratch_lo     : 4096 ≤ L.scratchAddr
   scratch_hi     : L.scratchAddr + scratchBytes < 2 ^ 47
   scratch_align  : L.scratchAddr % 16 = 0
-  coins_lo       : 4096 ≤ L.coinsAddr
+  coins_lo       : (coinBytes = 0 ∧ L.coinsAddr = 0) ∨ 4096 ≤ L.coinsAddr
   coins_hi       : L.coinsAddr + coinBytes < 2 ^ 47
   coins_align    : L.coinsAddr % 8 = 0
   status_lo      : 4096 ≤ L.statusAddr
@@ -864,7 +864,7 @@ theorem exists_admissible_layout {In Out : Type}
     scratch_lo := by dsimp; omega
     scratch_hi := by dsimp; omega
     scratch_align := alignUp_dvd _ 16 (by decide)
-    coins_lo := by dsimp; omega
+    coins_lo := Or.inr (by dsimp; omega)
     coins_hi := by dsimp; omega
     coins_align := alignUp_dvd _ 8 (by decide)
     status_lo := by dsimp; omega

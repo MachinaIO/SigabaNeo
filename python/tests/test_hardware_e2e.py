@@ -15,6 +15,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HW = ROOT / "hardware-verify"
 CLI = ROOT / "bin/sigaba"
+HW_BUILT = (HW / ".lake/build/lib/lean/SigabaNeoHardware/Audit.olean").is_file()
+REQUIRE_HW = os.environ.get("SIGABA_REQUIRE_HARDWARE_TESTS") == "1"
+REQUIRE_GPU = os.environ.get("SIGABA_REQUIRE_GPU_TESTS") == "1"
 RUNTIME_BIN = next(
     (
         p
@@ -64,12 +67,26 @@ def _build_x86_image(code: bytes) -> bytes:
     return (header.ljust(4096, b"\0") + code).ljust(8192, b"\0")
 
 
+def _gpu_unavailable_reason(output: str) -> str | None:
+    lower = output.lower()
+    if "rebuild with --features gpu" in lower:
+        return "sigaba-runtime built without GPU feature"
+    for marker in ("no cuda-capable device", "cuda_error_no_device", "no device", "hip error"):
+        if marker in lower:
+            return "no GPU device available"
+    return None
+
+
 @unittest.skipIf(RUNTIME_BIN is None, "sigaba-runtime binary not built")
 class HardwareE2E(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory(prefix="sigaba-hw-e2e-")
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+
+    def _require_hardware_build(self) -> None:
+        if not HW_BUILT and not REQUIRE_HW:
+            self.skipTest("hardware-verify package not built (run `lake -d hardware-verify build`)")
 
     def _run_cli(self, args: list[str], expected_code: int) -> dict:
         proc = subprocess.run(
@@ -86,6 +103,7 @@ class HardwareE2E(unittest.TestCase):
         return json.loads(proc.stdout)
 
     def test_x86_copy_verify_opcodes_to_cpu_run(self) -> None:
+        self._require_hardware_build()
         proj = self.root / "copy-proj"
         _make_package(proj, "CopyProj", {"SigabaNeo": ROOT, "SigabaNeoHardware": HW}, ["Copy"])
         shutil.copy(HW / "tests/Copy.lean", proj / "Copy.lean")
@@ -264,6 +282,7 @@ class HardwareE2E(unittest.TestCase):
         )
 
     def test_x86_coin_verify_opcodes_to_cpu_run(self) -> None:
+        self._require_hardware_build()
         proj = self.root / "coin-proj"
         _make_package(proj, "CoinProj", {"SigabaNeo": ROOT, "SigabaNeoHardware": HW}, ["Coin"])
         shutil.copy(HW / "tests/Coin.lean", proj / "Coin.lean")
@@ -344,6 +363,7 @@ class HardwareE2E(unittest.TestCase):
         self.assertTrue(run_res["audited"])
 
     def test_audited_ptx_plan_bench_run(self) -> None:
+        self._require_hardware_build()
         project = self.root / "candidate"
         _make_package(project, "Candidate", {"SigabaNeo": ROOT, "SigabaNeoHardware": HW},
                       ["PtxFixtures"])
@@ -384,7 +404,18 @@ class HardwareE2E(unittest.TestCase):
             buffers=[], inputs=[], outputs=[], root={"Seq": {"nodes": [call(zero, one), tiles]}})))
         common = ["--graph", str(graph), "--kernels", str(manifest), "--audit-record", str(audit)]
         plan = self.root / "plan.json"
-        planned = self._run_cli(["plan", *common, "--out", str(plan), "--profile-nodes"], 0)
+        plan_proc = subprocess.run(
+            [str(CLI), "plan", *common, "--out", str(plan), "--profile-nodes", "--json"],
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+        )
+        if plan_proc.returncode != 0 and not REQUIRE_GPU:
+            reason = _gpu_unavailable_reason(plan_proc.stdout + plan_proc.stderr)
+            if reason:
+                self.skipTest(reason)
+        self.assertEqual(plan_proc.returncode, 0, plan_proc.stdout + plan_proc.stderr)
+        planned = json.loads(plan_proc.stdout)
         bench = self._run_cli(["bench", *common], 0)
         self.addCleanup(Path(bench["profileHtmlPath"]).unlink, missing_ok=True)
         inputs = self.root / "inputs"
@@ -499,8 +530,10 @@ class HardwareE2E(unittest.TestCase):
             text=True,
             stdin=subprocess.DEVNULL,
         )
-        if proc.returncode != 0 and "rebuild with --features gpu" in proc.stdout:
-            self.skipTest("sigaba-runtime built without GPU feature")
+        if proc.returncode != 0 and not REQUIRE_GPU:
+            reason = _gpu_unavailable_reason(proc.stdout + proc.stderr)
+            if reason:
+                self.skipTest(reason)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         planned = json.loads(proc.stdout)
         self.assertTrue(planned["ok"])

@@ -91,11 +91,29 @@ impl SigabaX86Image {
                 *mut u32,
             ) -> u64 = std::mem::transmute(self.base.add(self.entry));
             let mut status = 0;
+            static EMPTY_ALIGNED: [u128; 1] = [0];
+            let empty = EMPTY_ALIGNED.as_ptr();
             if f(
-                p.as_ptr(),
-                i.as_ptr(),
-                o.as_ptr(),
-                s.as_mut_ptr(),
+                if p.is_empty() {
+                    empty.cast()
+                } else {
+                    p.as_ptr()
+                },
+                if i.is_empty() {
+                    empty.cast()
+                } else {
+                    i.as_ptr()
+                },
+                if o.is_empty() {
+                    empty.cast()
+                } else {
+                    o.as_ptr()
+                },
+                if s.is_empty() {
+                    empty.cast_mut().cast()
+                } else {
+                    s.as_mut_ptr()
+                },
                 if c.is_empty() {
                     std::ptr::null()
                 } else {

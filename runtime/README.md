@@ -16,8 +16,9 @@ target/debug/sigaba-runtime run --graph G.json --kernels K.json --audit-record A
 
 Use `--backend cpu` without a GPU plan to execute a host image. Input and output
 file names equal the port names. Family ports concatenate members without alignment
-padding. Artifact paths use the production ID, name and optional decimal member index
-as successive components. Empty production IDs omit the first component.
+padding. Artifact paths start with `_local/<name>` for empty production IDs or
+`prod/<production_id>/<name>` otherwise. Append `/single` for a single value
+or `/member/<decimal_index>` for a family member.
 For repeatable tests pass `--coins-file` with one slice for every possible draw,
 including unused retries, grouped by static call path and then traversal order.
 The Rust API accepts an oracle callback. The CLI has no built-in oracle registry.

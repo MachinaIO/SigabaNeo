@@ -15,7 +15,7 @@ def kernel : KDecoded :=
   ⟨[(none,.exit),(none,.exit)],[],
     ⟨[param "a" 1,param "b" 2,param "c" 3,param "d" 4,param "e" 5,param "f" 6]⟩,
     none,[],false,false,{}⟩
-def program : PtxProgram := ⟨"zero",source,kernel,by decide⟩
+def program : PtxProgram := ⟨"zero",source,kernel,by decide,by decide⟩
 
 -- The equation generator cannot synthesize this nested match on the pinned toolchain.
 -- Prove the unfolding equation explicitly for checked evaluation of the parser.

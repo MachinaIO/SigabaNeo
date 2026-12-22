@@ -797,12 +797,34 @@ def _invoke_runtime(subcmd: str, args: list[str]) -> tuple[int, dict]:
     if stdout:
         try:
             payload = json.loads(stdout)
-            if isinstance(payload, dict):
-                return proc.returncode, payload
-        except ValueError:
-            pass
+        except ValueError as exc:
+            return (
+                2,
+                {
+                    "verdict": "error",
+                    "phase": "runtime",
+                    "diagnostic": f"malformed JSON from sigaba-runtime {subcmd}: {exc}",
+                },
+            )
+        if not isinstance(payload, dict):
+            return (
+                2,
+                {
+                    "verdict": "error",
+                    "phase": "runtime",
+                    "diagnostic": f"expected JSON object from sigaba-runtime {subcmd}",
+                },
+            )
+        return proc.returncode, payload
     if proc.returncode == 0:
-        return 0, {"ok": True}
+        return (
+            2,
+            {
+                "verdict": "error",
+                "phase": "runtime",
+                "diagnostic": f"empty output from sigaba-runtime {subcmd}",
+            },
+        )
     detail = (proc.stderr.strip() or stdout or f"sigaba-runtime {subcmd} exited {proc.returncode}")
     return (
         1 if proc.returncode == 1 else 2,

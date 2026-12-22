@@ -51,6 +51,8 @@ unsafe extern "C" {
     fn sigaba_gpu_host_free(p: Ptr) -> i32;
     fn sigaba_gpu_memcpy_h2d(c: Ptr, d: u64, s: *const u8, n: u64) -> i32;
     fn sigaba_gpu_memcpy_d2h(c: Ptr, d: *mut u8, s: u64, n: u64) -> i32;
+    fn sigaba_gpu_memset(c: Ptr, d: u64, v: u8, n: u64) -> i32;
+    fn sigaba_gpu_reduce_status_max(c: Ptr, d: u64, s: *const u64, n: usize) -> i32;
     fn sigaba_gpu_sync(c: Ptr) -> i32;
     fn sigaba_gpu_module_load_ptx(c: Ptr, p: *const u8, n: usize, m: *mut Ptr) -> i32;
     fn sigaba_gpu_module_get_function(m: Ptr, s: *const i8, f: *mut Ptr) -> i32;
@@ -219,6 +221,73 @@ impl Device {
         uploads: &[(u64, &[u8])],
         downloads: &mut [(u64, &mut [u8])],
     ) -> Result<(), String> {
+        let run = (|| unsafe {
+            for &(dst, src) in uploads {
+                self.upload(dst, src)?;
+            }
+            self.launch(id, dims, args, control, lanes, stride)
+        })();
+        let done = unsafe { self.finish(downloads) };
+        run.and(done)
+    }
+    fn activate(&self) -> Result<(), String> {
+        check(unsafe { sigaba_gpu_activate(self.ctx) })
+    }
+    /// # Safety
+    /// Keep the source immutable and both regions live until finish.
+    pub unsafe fn upload(&self, dst: u64, src: &[u8]) -> Result<(), String> {
+        self.activate()?;
+        if src.is_empty() {
+            return Ok(());
+        }
+        check(unsafe { sigaba_gpu_memcpy_h2d(self.ctx, dst, src.as_ptr(), src.len() as u64) })
+    }
+    /// # Safety
+    /// All addresses must remain valid until finish.
+    pub unsafe fn reduce(&self, dst: u64, src: &[u64], reset: bool) -> Result<(), String> {
+        self.activate()?;
+        unsafe {
+            if reset {
+                check(sigaba_gpu_memset(self.ctx, dst, 0, 4))?;
+            }
+            check(sigaba_gpu_reduce_status_max(
+                self.ctx,
+                dst,
+                src.as_ptr(),
+                src.len(),
+            ))
+        }
+    }
+    /// # Safety
+    /// Sources must be readable device regions of the indicated lengths.
+    pub unsafe fn finish(&self, downloads: &mut [(u64, &mut [u8])]) -> Result<(), String> {
+        self.activate()?;
+        unsafe {
+            let copied = downloads.iter_mut().try_for_each(|(src, dst)| {
+                if dst.is_empty() {
+                    return Ok(());
+                }
+                check(sigaba_gpu_memcpy_d2h(
+                    self.ctx,
+                    dst.as_mut_ptr(),
+                    *src,
+                    dst.len() as u64,
+                ))
+            });
+            copied.and(check(sigaba_gpu_sync(self.ctx)))
+        }
+    }
+    /// # Safety
+    /// All kernel arguments and referenced regions must remain valid until finish.
+    pub unsafe fn launch(
+        &mut self,
+        id: &str,
+        dims: [u32; 8],
+        args: [u64; 6],
+        control: Option<Control>,
+        lanes: usize,
+        stride: u64,
+    ) -> Result<(), String> {
         check(unsafe { sigaba_gpu_activate(self.ctx) })?;
         let f = self.modules.get(id).ok_or("missing function")?.1;
         let key = (f, dims, args, control, lanes, stride);
@@ -282,32 +351,7 @@ impl Device {
                 res?;
                 self.graphs.insert(key, e);
             }
-            let run = (|| {
-                for &(dst, src) in uploads {
-                    if !src.is_empty() {
-                        check(sigaba_gpu_memcpy_h2d(
-                            self.ctx,
-                            dst,
-                            src.as_ptr(),
-                            src.len() as u64,
-                        ))?
-                    }
-                }
-                check(sigaba_gpu_graph_launch(self.ctx, self.graphs[&key]))?;
-                for (src, dst) in downloads {
-                    if !dst.is_empty() {
-                        check(sigaba_gpu_memcpy_d2h(
-                            self.ctx,
-                            dst.as_mut_ptr(),
-                            *src,
-                            dst.len() as u64,
-                        ))?
-                    }
-                }
-                Ok(())
-            })();
-            let done = check(sigaba_gpu_sync(self.ctx));
-            run.and(done)
+            check(sigaba_gpu_graph_launch(self.ctx, self.graphs[&key]))
         }
     }
 }

@@ -87,7 +87,7 @@ theorem clean (q : Quiet P G) (adm : G.Admitted)
     rcases q e with ⟨l,h⟩|⟨t,h⟩ <;> simp [strong,scope?,h,ac]
   have issue (e) : G.issueOf e = none := by
     rcases q e with ⟨l,h⟩|⟨t,h⟩ <;> simp [issueOf,h]
-  refine ⟨?_, fun e _ _ w n => (n (wr e w)).elim,co⟩
+  refine ⟨?_, fun e _ w n => (n (wr e w)).elim, co⟩
   rintro (bad|⟨y,l,rem,_⟩|⟨w,ow,_⟩)
   · rcases bad with race|left|phase|inv|nc|retry
     · obtain ⟨l,a,b,w,_,n,_⟩ := race
@@ -213,8 +213,8 @@ theorem output {rs} (runs : P.Runs rs) (ex : P.Executes rs G) (adm : G.Admitted)
     specialize ev w
     cases he : G.ev w <;> simp [he,hw,Prog.evAt,Event.mapE,hs] at ev
     simp [← ev.1,← ev.2]
-  refine ⟨w,by simp [Writes,eq],by simp [In,fp,eq],fun b _ _ => co w b,?_⟩
-  rw [wv,eq]
+  refine ⟨w, 0, by simp [Writes, eq], by simp [fp, eq], fun b _ _ => co w b, ?_⟩
+  rw [wv, eq]
   fin_cases k <;> rfl
 
 theorem initial (l : KLaunch) (d : KDecoded) (x : Loc) : ((l.prog d).init x).owed = false := by

@@ -26,12 +26,14 @@ open scoped BigOperators
 
 /-! ### Decoded PTX Kernel Adapter -/
 
-/-- Decoded PTX entry point validated against the 6 `.param .u64` ABI v1 signature. -/
+/-- Decoded PTX entry point validated against the 6 `.param .u64` ABI v1 signature
+    and statelessness (no mutable module-level `.global` variables). -/
 structure PtxProgram where
-  symbol  : String
-  text    : String
-  decoded : KDecoded
-  hParams : decoded.params.length = 6 ∧ ∀ v ∈ decoded.params, v.size = 8
+  symbol     : String
+  text       : String
+  decoded    : KDecoded
+  hParams    : decoded.params.length = 6 ∧ ∀ v ∈ decoded.params, v.size = 8
+  hNoGlobals : ∀ v ∈ decoded.V.vars, v.space ≠ .global
 
 -- KDecoded retains byte sizes only. Inspect the parsed declaration too, since
 -- a signed word, a double, or an eight-byte array can have the same size.
@@ -61,7 +63,15 @@ def decodePtx (art : BackendArtifact) : Option PtxProgram :=
       | .ok d =>
         if hLen : d.params.length = 6 then
           if hSz : ∀ v ∈ d.params, v.size = 8 then
-            some { symbol := art.symbol, text := text, decoded := d, hParams := ⟨hLen, hSz⟩ }
+            if hGlob : ∀ v ∈ d.V.vars, v.space ≠ .global then
+              some {
+                symbol := art.symbol
+                text := text
+                decoded := d
+                hParams := ⟨hLen, hSz⟩
+                hNoGlobals := hGlob
+              }
+            else none
           else none
         else none
 
@@ -75,7 +85,7 @@ theorem decodePtx_of_parse (p : PtxProgram)
     rw [dite_eq_left p.text.isValidUTF8]
     rfl
   simp [decodePtx, utf, signature, parsed, p.hParams.1]
-  exact p.hParams.2
+  exact ⟨p.hParams.2, p.hNoGlobals⟩
 
 /-! ### Heap Layout and Constructive Admissibility -/
 
@@ -141,7 +151,8 @@ structure AdmissiblePtxLayout {numIn numOut : ℕ}
   in_bounds      : ∀ i, ptxHeapBase ≤ L.inAddrs i ∧ L.inAddrs i + inSizes i < 2 ^ 48 ∧ L.inAddrs i % inAligns i = 0
   out_bounds     : ∀ j, ptxHeapBase ≤ L.outAddrs j ∧ L.outAddrs j + outSizes j < 2 ^ 48 ∧ L.outAddrs j % outAligns j = 0
   scratch_bounds : ptxHeapBase ≤ L.scratchAddr ∧ L.scratchAddr + scratchBytes < 2 ^ 48 ∧ L.scratchAddr % 16 = 0
-  coins_bounds   : ptxHeapBase ≤ L.coinsAddr ∧ L.coinsAddr + coinBytes < 2 ^ 48 ∧ L.coinsAddr % 8 = 0
+  coins_bounds   : ((coinBytes = 0 ∧ L.coinsAddr = 0) ∨ ptxHeapBase ≤ L.coinsAddr) ∧
+                   L.coinsAddr + coinBytes < 2 ^ 48 ∧ L.coinsAddr % 8 = 0
   status_bounds  : ptxHeapBase ≤ L.statusAddr ∧ L.statusAddr + 4 < 2 ^ 48 ∧ L.statusAddr % 4 = 0
   sys_disjoint :
     let fixed : List (ℕ × ℕ) := [
@@ -310,7 +321,7 @@ theorem exists_admissible_layout {In Out : Type} (abi : AbiLayout In Out) :
       have hj := hOutSpec.2.2.1 j
       exact ⟨by dsimp; omega, by dsimp; omega, hj.2.2⟩
     scratch_bounds := ⟨by dsimp; omega, by dsimp; omega, ptxAlignUp_dvd _ 16 (by decide)⟩
-    coins_bounds := ⟨by dsimp; omega, by dsimp; omega, ptxAlignUp_dvd _ 8 (by decide)⟩
+    coins_bounds := ⟨Or.inr (by dsimp; omega), by dsimp; omega, ptxAlignUp_dvd _ 8 (by decide)⟩
     status_bounds := ⟨by dsimp; omega, by dsimp; omega, ptxAlignUp_dvd _ 4 (by decide)⟩
     sys_disjoint := by
       refine ⟨?_, ?_, ?_⟩
@@ -462,17 +473,23 @@ def abiLaunch {numIn numOut : ℕ}
 
 /-! ### Synchronized Coherence-Last Readback and Framing -/
 
-/-- Coherence-last byte value at heap location `Loc.heap k off` in a Lachesis execution `G`. -/
+/-- Coherence-last byte value at heap location `Loc.heap k off` in a Lachesis execution `G`,
+    extracting the exact byte corresponding to `(Loc.heap k off)` within the write's footprint
+    via `Val.part` (correctly handling multi-byte stores). -/
 def LastHeapByte {Th Cta Clu E : Type} [Inhabited Cta] (G : Exec (ids Th Cta Clu Loc) E) (k off : ℕ) (b : UInt8) : Prop :=
-  ∃ w, G.Writes w ∧ G.In w (Loc.heap k off) ∧
+  ∃ w j, G.Writes w ∧ (G.fp w)[j]? = some (Loc.heap k off) ∧
     (∀ w', G.Writes w' → G.In w' (Loc.heap k off) → ¬ G.co w w') ∧
-    G.wv w = Val.num b.toNat
+    (G.wv w).part 8 j = some b.toNat
 
 /-- Framing: no non-init write in `G` modifies any read-only heap allocation
-    (`params`, `inViewsDesc`, `outViewsDesc`, `coins`, or non-aliased `inViews`). -/
+    (`params`, `inViewsDesc`, `outViewsDesc`, `coins`, or non-aliased `inViews`)
+    or any module-level `.global` variable (`Loc.byte`). -/
 def PreservesReadOnly {Th Cta Clu E : Type} [Inhabited Cta] (numOut : ℕ) (G : Exec (ids Th Cta Clu Loc) E) : Prop :=
-  ∀ w k off, G.Writes w → ¬ G.IsInit w → G.In w (Loc.heap k off) →
-    isWritableAllocIdx numOut k = true
+  ∀ w l, G.Writes w → ¬ G.IsInit w → G.In w l →
+    match l with
+    | .heap k _ => isWritableAllocIdx numOut k = true
+    | .byte _ none _ => False
+    | _ => True
 
 /-- Synchronized readback of the 4-byte little-endian `status` word (allocation index `5`)
     and every `outViews j` (allocation index `6 + j.val`). -/

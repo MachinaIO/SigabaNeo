@@ -1,6 +1,7 @@
 """Hardware verifier regressions using the installed libraries and disposable projects."""
 import hashlib
 import json
+import os
 import shutil
 import struct
 import subprocess
@@ -8,12 +9,15 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 HW = ROOT / "hardware-verify"
 CLI = ROOT / "bin/sigaba"
+HW_BUILT = (HW / ".lake/build/lib/lean/SigabaNeoHardware/Audit.olean").is_file()
+REQUIRE_HW = os.environ.get("SIGABA_REQUIRE_HARDWARE_TESTS") == "1"
 sys.path.insert(0, str(ROOT / "python"))
-from sigaba_hardware import _verify_manifest
+from sigaba_hardware import _invoke_runtime, _verify_manifest
 from sigaba_runtime import AXIOMS, Failure, fingerprint
 
 CORE_DIGEST = "f9625ec38c9d423be171830a3cc4a20b9dbb6fef564fea158273cc073edf850d"
@@ -60,8 +64,13 @@ class Fixture(unittest.TestCase):
     def write_manifest(self, entry):
         self.manifest.write_text(json.dumps({"zero": {"x86_64": entry}}))
 
+    def require_hardware_build(self):
+        if not HW_BUILT and not REQUIRE_HW:
+            self.skipTest("hardware-verify package not built (run `lake -d hardware-verify build`)")
+
     def audit(self, scope="opcodes_symbolic", *args, cert="Smoke.cert", status=0,
               module="Smoke"):
+        self.require_hardware_build()
         if cert == "Smoke.cert":
             self.source.write_text(self.source.read_text().split("theorem terminates")[0] +
                                    "\nend Smoke\n")
@@ -363,7 +372,27 @@ end Smoke
         self.assertEqual(result["phase"], "binding")
         self.assertIn("profile witness", result["diagnostic"])
 
+    def test_malformed_runtime_json(self):
+        with mock.patch("sigaba_hardware._find_runtime_binary", return_value=Path("/fake/runtime")):
+            for stdout in ("not json", "", "[]"):
+                with self.subTest(stdout=stdout):
+                    completed = subprocess.CompletedProcess(
+                        ["/fake/runtime", "run"], 0, stdout=stdout, stderr=""
+                    )
+                    with mock.patch("sigaba_hardware.subprocess.run", return_value=completed):
+                        code, payload = _invoke_runtime("run", [])
+                    self.assertEqual(code, 2)
+                    self.assertEqual(payload["verdict"], "error")
+                    self.assertEqual(payload["phase"], "runtime")
+            ok_proc = subprocess.CompletedProcess(
+                ["/fake/runtime", "run"], 0, stdout='{"ok": true}\n', stderr=""
+            )
+            with mock.patch("sigaba_hardware.subprocess.run", return_value=ok_proc):
+                code, payload = _invoke_runtime("run", [])
+            self.assertEqual((code, payload), (0, {"ok": True}))
+
     def test_decoder_vectors(self):
+        self.require_hardware_build()
         for module in ("Decoder", "Launch"):
             with self.subTest(module=module):
                 proc = subprocess.run(["lake", "env", "lean", f"tests/{module}.lean"],
@@ -371,6 +400,8 @@ end Smoke
                 self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
     def test_assembler(self):
+        if not REQUIRE_HW and (shutil.which("as") is None or shutil.which("objcopy") is None):
+            self.skipTest("GNU assembler/objcopy not installed")
         import re
         obj = self.root / "vectors.o"
         raw = self.root / "vectors.bin"
