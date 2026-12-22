@@ -262,6 +262,53 @@ fn probe_preserves_second_tile_through_copy() -> Result<()> {
 }
 
 #[test]
+fn probe_preserves_counted_loop_through_select() -> Result<()> {
+    static VISITS: AtomicUsize = AtomicUsize::new(0);
+    fn write_selector(_: u32, _: &str, inputs: &[Vec<u8>]) -> Result<Vec<Vec<u8>>> {
+        VISITS.fetch_add(1, Ordering::Relaxed);
+        Ok(vec![inputs[0].clone()])
+    }
+    let word = |buffer: u32, offset: u32| json!({"buffer":buffer,"byte_offset":{"Const":offset},"byte_len":{"Const":8}});
+    let mut tile = word(1, 0);
+    tile["byte_offset"] = json!({"Affine":{"axis_var":0,"base":0,"start_coeff":8,"len_coeff":0}});
+    let mut seq_word = word(2, 0);
+    seq_word["family_index"] = json!({"LoopVar":{"loop_var":0,"scale":1,"offset":0}});
+    let g: ExecGraph = serde_json::from_value(json!({
+        "format_version":1,"abi_version":1,"name":"selector_loop",
+        "buffers":[
+            {"id":0,"element_bytes":8,"align":8},
+            {"id":1,"element_bytes":16,"align":8},
+            {"id":2,"element_bytes":8,"align":8,"family_count":2},
+            {"id":3,"element_bytes":8,"align":8},
+            {"id":4,"element_bytes":8,"align":8}
+        ],
+        "inputs":[{"name":"zero","buffer":0},{"name":"tiles","buffer":1},{"name":"seq","buffer":2}],
+        "outputs":[{"name":"result","buffer":4}],
+        "root":{"Seq":{"nodes":[
+            {"TileParallel":{"axis_var":0,"min_tile":1,"max_tile":1,"total":2,"body":{"Copy":{"src":word(0,0),"dst":tile}}}},
+            {"Copy":{"src":word(1,8),"dst":word(3,0)}},
+            {"Loop":{"loop_var":0,"count":2,"body":{"OracleCall":{"channel":0,"impl_id":"sel","inputs":[seq_word],"outputs":[word(3,0)]}}}},
+            {"Select":{"selector_buf":3,"candidates":[word(0,0)],"dst":word(4,0)}}
+        ]}}
+    }))?;
+    VISITS.store(0, Ordering::Relaxed);
+    let mut r = probe_graph(&g, vec![0])?;
+    r.oracle = Some(write_selector);
+    r.input(0, &[0; 8])?;
+    r.input(1, &[1; 16])?;
+    let mut seq_bytes = Vec::with_capacity(16);
+    seq_bytes.extend_from_slice(&1u64.to_le_bytes());
+    seq_bytes.extend_from_slice(&0u64.to_le_bytes());
+    r.input(2, &seq_bytes)?;
+    assert!(r.estimate()?.0 > 0.);
+    // 1 warmup + 3 timed probe passes, each running both loop iterations with no extra interpolation pass.
+    assert_eq!(VISITS.load(Ordering::Relaxed), 8);
+    assert_eq!(r.run(None)?, 0);
+    assert_eq!(r.output(4), [0; 8]);
+    Ok(())
+}
+
+#[test]
 fn probe_samples_equal_widths_on_both_owners() -> Result<()> {
     static VISITS: [AtomicUsize; 2] = [AtomicUsize::new(0), AtomicUsize::new(0)];
     fn record(_: u32, _: &str, v: &[Vec<u8>]) -> Result<Vec<Vec<u8>>> {

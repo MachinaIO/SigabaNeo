@@ -172,7 +172,7 @@ fn control_regions(root: &ExecNode) -> Result<BTreeSet<usize>> {
             | TileParallel { body, .. } => mark(body, full),
             _ => full.contains(&key(n)),
         };
-        if writes && matches!(n, Parallel { .. } | TileParallel { .. }) {
+        if writes && matches!(n, Loop { .. } | Parallel { .. } | TileParallel { .. }) {
             full.insert(key(n));
         }
         writes
@@ -950,29 +950,47 @@ impl<'a> Runner<'a> {
         Ok(status)
     }
     pub fn estimate(&mut self) -> Result<(f64, BTreeMap<String, f64>)> {
+        self.full_regions = control_regions(&self.g.root)?;
         let mut roots = vec![];
-        fn collect(n: &ExecNode, weight: f64, roots: &mut Vec<(Vec<usize>, f64)>) {
+        fn collect(
+            n: &ExecNode,
+            weight: f64,
+            full: &BTreeSet<usize>,
+            roots: &mut Vec<(Vec<usize>, f64)>,
+        ) {
             match n {
                 Loop { count, body, .. } => {
-                    if *count > 1 {
+                    let full_loop = full.contains(&key(n));
+                    if *count > 1 && !full_loop {
                         roots.push((vec![key(n)], weight * (*count - 1) as f64))
                     }
                     if *count > 0 {
-                        collect(body, weight * *count as f64, roots)
+                        let inner = if full_loop {
+                            weight
+                        } else {
+                            weight * *count as f64
+                        };
+                        collect(body, inner, full, roots)
                     }
                 }
                 Seq { nodes } => {
                     let mut siblings = BTreeMap::<u64, Vec<usize>>::new();
                     for child in nodes {
                         if let Loop { count, body, .. } = child {
-                            if *count > 1 {
+                            let full_loop = full.contains(&key(child));
+                            if *count > 1 && !full_loop {
                                 siblings.entry(*count).or_default().push(key(child))
                             }
                             if *count > 0 {
-                                collect(body, weight * *count as f64, roots)
+                                let inner = if full_loop {
+                                    weight
+                                } else {
+                                    weight * *count as f64
+                                };
+                                collect(body, inner, full, roots)
                             }
                         } else {
-                            collect(child, weight, roots)
+                            collect(child, weight, full, roots)
                         }
                     }
                     for (count, group) in siblings {
@@ -980,12 +998,12 @@ impl<'a> Runner<'a> {
                     }
                 }
                 Parallel { body, .. } | Until { body, .. } | TileParallel { body, .. } => {
-                    collect(body, weight, roots)
+                    collect(body, weight, full, roots)
                 }
                 _ => {}
             }
         }
-        collect(&self.g.root, 1., &mut roots);
+        collect(&self.g.root, 1., &self.full_regions, &mut roots);
         let mut kernels = vec![];
         let mut retries = BTreeMap::new();
         visit(&self.g.root, &mut |n| {
@@ -1021,12 +1039,14 @@ impl<'a> Runner<'a> {
                 r.buf.get_mut(id).unwrap().raw.copy_from_slice(v)
             }
         };
-        self.full_regions = control_regions(&self.g.root)?;
         let production_store = std::mem::take(&mut self.store);
         self.trial = true;
         let result = (|| {
             visit(&self.g.root, &mut |n| {
-                if matches!(n, Loop { count: 1.., .. } | Until { .. }) {
+                if matches!(n, Until { .. })
+                    || (matches!(n, Loop { count: 1.., .. })
+                        && !self.full_regions.contains(&key(n)))
+                {
                     self.limits.insert(key(n), 1);
                 }
                 Ok(())
