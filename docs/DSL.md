@@ -9,10 +9,8 @@ See the standard [strong PRF](../SigabaNeoStd/Foundations/StrongPRF.lean),
 [pseudorandom oracle](../SigabaNeoStd/Foundations/PseudorandomOracle.lean) and
 [ideal obfuscation](../SigabaNeoStd/Foundations/IdealObfuscation.lean) definitions for
 examples with independent input and output widths. The primitive and oracle blocks
-declare the reusable interfaces. The Lean families `StrongPRFProblem` and
-`IdealObfuscationInPrO` specialize them for symbolic parameters. A concrete
-`sigaba problem` supplies its settings by name as in the
-[standard library tests](../tests/OracleModels.lean).
+declare the reusable interfaces. A concrete `sigaba problem` supplies its settings by
+name as in the [standard library tests](../tests/OracleModels.lean).
 
 ## 0. Goal
 
@@ -567,28 +565,21 @@ requires this experiment to be hard to distinguish from public evaluation at tar
 `t`. Any reduction must reproduce the entire view, including auxiliary data, from
 this interface.
 
-[`IdealObfuscationInPrO`](../SigabaNeoStd/Foundations/IdealObfuscation.lean) requires
-a witness that the chosen `H` and target admit a model. The game mediates all
-adversary queries, so they cannot bypass the simulation. The simulator gets one
-fresh handle `h*`. The adversary receives the challenge obfuscation. The simulator
-can include the handle in it. Both branches forward all `HGen` and all evaluations
-at other handles to the public PrO.
+[`IdealObfuscation`](../SigabaNeoStd/Foundations/IdealObfuscation.lean) is defined
+independently of any specific oracle model (such as `RandomOracle` or
+`PseudorandomOracle`). A problem fixes `publicOps` (the number of public operations of
+its mediated oracle) and supplies a witness that the chosen oracle admits a model. The
+game mediates all adversary queries through `Query (op, q)`, so they cannot bypass the
+simulation.
 
 | Stage in the ideal branch | Information and actions |
 | --- | --- |
-| Before submission | `S₁(h*, st, x)` sees a target evaluation before the table read. |
-| Challenge | `S₂(h*, st, size)` receives the description length and black-box access to the program. It returns the obfuscation and next state. |
-| After submission | `S₃(h*, st, x)` sees each target input as it arrives, with the same black-box access. |
+| Before submission | `S₁(st, op, q)` answers each oracle query directly and updates `st`. |
+| Challenge | `S₂(st, size)` receives the description length and black-box access to the program on channel `0`. It returns the simulated obfuscation and next state. |
+| After submission | `S₃(st, op, q)` answers each oracle query directly with the same black-box access and shared state `st`. |
 
-All three stages share `st` and the private `IdealEval` and `Program` operations.
-At a target query the simulator can call `Program(x, y)` before the game calls
-`IdealEval(x)`. The game always returns the table value. Even when the input depends on
-the preceding answer, it can be programmed on first use. A repeated point is fixed.
-
-`IdealSecure` requires one choice of simulator machines before the adversary and
-covers the entire interaction. The hidden-key property only justifies a switch to
-a uniform random function. For example, fixing every visible reply to zero changes
-the probability of a zero reply from `2^(-ℓ)` to one for an ℓ-bit output with `ℓ > 0`.
+`IdealSecure` requires one choice of simulator machines `(S₁, S₂, S₃)` before the
+adversary and covers the entire interaction, matching Jain–Lin–Luo–Wichs Definitions 6–7.
 
 ### 7.3 Meaning of using an oracle
 
