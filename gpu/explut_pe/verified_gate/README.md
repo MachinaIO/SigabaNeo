@@ -57,6 +57,21 @@ original Lean 4.35 checkout remains unchanged.
   23-attempt variants and the four calendar layouts. Both authorized and
   unauthorized predicates are covered by equivalence. Only the former have
   a guarantee on the recovered bit.
+* [Radix](VerifiedGate/Radix.lean) covers the fast fixed-point FFT on
+  all three profiles and the optional exact spectral test on calendar.
+  One set of circuits per profile and number of attempts works for every
+  predicate and tape. With at least 23 row attempts and five extension
+  candidates, the authorized failure bounds are 1.202e-11 for small,
+  1.26e-11 for smallNoisy and 4.391e-15 for calendar, using fair coins.
+* [Packed](VerifiedGate/Packed.lean) compares the parsed gate source
+  against the packed calendar source model on the same three byte
+  arrays. `Radix.channel` and `Radix.generated` cover every observed
+  transcript, including aborts, for general immutable providers and
+  the deterministic test generator respectively. The version with no
+  spectral guard requires admissible Setup on success. For the guarded
+  version `Radix.scheduled` gives existence and uniqueness and
+  `Radix.channel_law` gives the joint law under a fair selected view.
+  The proof covers all gate lists implementing those stage contracts.
 * [Store](VerifiedGate/Store.lean) identifies the three independent stage
   reservations with the byte tape in [Entropy](VerifiedGate/Entropy.lean).
   `Indexed.key_read` also covers noncontiguous reads. `source_joint` gives
@@ -81,7 +96,7 @@ negative controls, 1,152 packed cases, four dependent example stages,
 empty input, valid and invalid tape reservations, retry exhaustion and
 early success. The real one-symbol ternary sampler ran on four tapes
 through all 33,030 gates per tape, covering all three residues and abort.
-The audit checked 532 theorem constants across 24 modules with dependencies
+The audit checked 546 theorem constants across 26 modules with dependencies
 limited to propext, Classical.choice and Quot.sound.
 
 The serialized design has one launch per gate. The large PE programs are

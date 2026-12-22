@@ -1,4 +1,4 @@
-import VerifiedGate.Store
+import VerifiedGate.Packed
 
 /-! Kernel-checked source binding, PTX execution, stage composition and
 transcript laws for the serialized ExpLUT PE backend. -/

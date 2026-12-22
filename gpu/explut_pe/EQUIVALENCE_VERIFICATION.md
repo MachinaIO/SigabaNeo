@@ -558,6 +558,27 @@ These tests exercise the actual compiler path on a finite set of inputs.
 The source proofs do not certify the compiled optimized kernel instruction
 stream or give a fair-coin law for deterministic invocations.
 
+### Fast compiled machines
+
+[CalendarFastMachines](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarFastMachines.lean)
+connects the fast transform in
+[CircuitFastChecks](../../AdvancedEncryption/PE/ExpLUT/Practical/CircuitFastChecks.lean)
+to all four finite machines. It compiles the optional spectral guard
+as an exact predicate on the encoded trapdoor. The fixed gate schedule
+suppresses the output on rejection. The gates handle malformed input,
+empty outcomes, padding on the physical random tapes and the joint law.
+`checked_family` includes the guard in the clock and description bound
+under polynomial growth of the number of row attempts. These are circuit
+existence results. The standalone executable emitter for signed
+[center gates](../../AdvancedEncryption/PE/ExpLUT/Practical/CircuitFast/CenterGates.lean)
+has a separate input layout.
+
+[VerifiedGate.Radix](verified_gate/VerifiedGate/Radix.lean) and
+[VerifiedGate.Packed](verified_gate/VerifiedGate/Packed.lean)
+link the selected machines and their packed input to the serialized PTX
+implementation. The optimized streaming CUDA program still has its own
+instruction-level verification obligations.
+
 ### Indexed words and radix-two centers
 
 [CalendarStore](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarStore.lean)

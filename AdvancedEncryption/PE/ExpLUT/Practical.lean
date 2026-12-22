@@ -57,6 +57,7 @@ import PE.ExpLUT.Practical.Reliability.CalendarFixtureReplay
 import PE.ExpLUT.Practical.Reliability.CalendarFixturePrefix
 import PE.ExpLUT.Practical.Reliability.CalendarFixtureSlices
 import PE.ExpLUT.Practical.Reliability.CalendarFixtureVectors
+import PE.ExpLUT.Practical.Reliability.CalendarFastMachines
 
 /-! Practical parameters and conditional games for ExpLUT PE, independent of the
 registry used by the asymptotic submission. -/
