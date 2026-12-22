@@ -99,7 +99,7 @@ theorem queryAnswer_law (v : KeyWitness S t) (pk ct) (w : List Bool) (fits : w.l
     (scratch : Store 540) (old : Store 90) :
     let raw := (selectedCodec S t).enc ((pk,ct),v)
     ((queryAnswerProgram S t).law (banks (banks ![raw,w,[],[]] scratch) old)).map (fun s => s (samplerPorts 0)) =
-      v.answer pk w := by
+      v.rawAnswer pk w := by
   intro raw
   obtain ⟨next,h⟩ := prepareAnswer_run S t v pk ct w scratch old
   let pub := (codec S t).enc pk
@@ -115,7 +115,7 @@ theorem queryAnswer_law (v : KeyWitness S t) (pk ct) (w : List Bool) (fits : w.l
   have len : pub.length = width S t := (codec S t).length pk
   change ProgKey.keyTrySimCoinsP.law (simTryStore N K k d pub.length (tryConfig m) pub mat) = _ at answer
   rw [len] at answer
-  change ProgKey.keyTrySimCoinsP.law init = (v.answer pk w).map (Function.update init 0) at answer
+  change ProgKey.keyTrySimCoinsP.law init = (v.rawAnswer pk w).map (Function.update init 0) at answer
   rw [answer,PMF.map_comp,PMF.map_comp]
   simp only [Function.comp_def,embedF_apply_self,Function.update_self]
   exact PMF.map_id _
@@ -138,11 +138,16 @@ private theorem finishAnswer_law (s : Store 634) :
   · have hz : j.val ≠ 0 := fun e => h (Fin.ext e)
     simp [finishAnswer,run_seq,setTapes_run,run_copy,io2,h,hz]
 
-/-- The key handler on the component's two input tapes. Long queries receive
-the empty answer; every other query uses the simulated trapdoor sampler. -/
-noncomputable def selectedKeyProgram : Tape.Prog 634 :=
+/-- The key handler on a predicate word. Long words receive the empty answer; every other word
+uses the simulated trapdoor sampler. -/
+noncomputable def rawKeyProgram : Tape.Prog 634 :=
   let guard := (cp 2 1).seq (tailsP 2 (predicateBound S n))
   guard.seq <| (.ifBlank 2 (queryAnswerProgram S t) (clr (samplerPorts 0)) : Tape.Prog 634).seq finishAnswer
+
+/-- The key handler on the component's two input tapes: the table word is rewritten into a
+predicate word first, so that words that are no table words receive the empty answer. -/
+noncomputable def selectedKeyProgram : Tape.Prog 634 :=
+  (TableFront.prepP S n 1 2 3).seq (rawKeyProgram S t)
 
 private theorem finish_width_le_clock (l : Fin 634 → ℕ) :
     finishAnswer.lenBoundT l 0 ≤ finishAnswer.timeBoundT l := by
@@ -158,14 +163,15 @@ private theorem finish_width_le_clock (l : Fin 634 → ℕ) :
 for the output width even on malformed queries and oversized input tapes. -/
 theorem selectedKey_width_le_clock (l : Fin 634 → ℕ) :
     (selectedKeyProgram S t).lenBoundT l 0 ≤ (selectedKeyProgram S t).timeBoundT l := by
-  have bound (p q : Tape.Prog 634) :
-      (p.seq (q.seq finishAnswer)).lenBoundT l 0 ≤ (p.seq (q.seq finishAnswer)).timeBoundT l := by
-    apply (finish_width_le_clock (q.lenBoundT (p.lenBoundT l))).trans
-    exact (Nat.le_add_left ..).trans (Nat.le_add_left ..)
-  exact bound _ _
+  have bound (r p q : Tape.Prog 634) :
+      (r.seq (p.seq (q.seq finishAnswer))).lenBoundT l 0 ≤
+        (r.seq (p.seq (q.seq finishAnswer))).timeBoundT l := by
+    apply (finish_width_le_clock (q.lenBoundT (p.lenBoundT (r.lenBoundT l)))).trans
+    exact ((Nat.le_add_left ..).trans (Nat.le_add_left ..)).trans (Nat.le_add_left ..)
+  exact bound _ _ _
 
 theorem selectedKey_wf : (selectedKeyProgram S t).WF :=
-  ⟨⟨trivial,wf_tailsP ..⟩,⟨queryAnswer_wf ..,trivial⟩,trivial,setTapes_wf ..⟩
+  ⟨TableFront.prepP_wf ..,⟨trivial,wf_tailsP ..⟩,⟨queryAnswer_wf ..,trivial⟩,trivial,setTapes_wf ..⟩
 
 private theorem input_split (raw w : List Bool) :
     io2 (R := 632) raw w [] = banks (banks ![raw,w,[],[]] (fun _ : Fin 540 => [])) (fun _ : Fin 90 => []) := by
@@ -176,10 +182,10 @@ private theorem input_split (raw w : List Bool) :
     · simp [io2,banks,Fin.addCases_right]; omega
   · simp [io2,banks,Fin.addCases_right]; omega
 
-theorem selectedKey_law (v : KeyWitness S t) (pk ct) (w : List Bool) :
+theorem rawKey_law (v : KeyWitness S t) (pk ct) (w : List Bool) :
     let raw := (selectedCodec S t).enc ((pk,ct),v)
-    (selectedKeyProgram S t).law (io2 (R := 632) raw w []) =
-      (v.answer pk w).map (fun a => io2 (R := 632) a [] []) := by
+    (rawKeyProgram S t).law (io2 (R := 632) raw w []) =
+      (v.rawAnswer pk w).map (fun a => io2 (R := 632) a [] []) := by
   intro raw
   let initial := io2 (R := 632) raw w []
   let guarded := Function.update initial 2 (w.drop (predicateBound S n))
@@ -188,8 +194,8 @@ theorem selectedKey_law (v : KeyWitness S t) (pk ct) (w : List Bool) :
       (wf_coinFree_seq (p := cp (2 : Fin 634) 1) ⟨trivial,rfl⟩ ⟨wf_tailsP ..,coinFree_tailsP ..⟩).2)]
     simp only [run_seq,run_copy,run_tailsP,Function.update_self,Function.update_idem]
     rfl
-  change (selectedKeyProgram S t).law initial = _
-  rw [selectedKeyProgram,law_seq_pure guardRun,law_seq,Tape.Prog.law_ifBlank]
+  change (rawKeyProgram S t).law initial = _
+  rw [rawKeyProgram,law_seq_pure guardRun,law_seq,Tape.Prog.law_ifBlank]
   have gate : guarded 2 = w.drop (predicateBound S n) := Function.update_self ..
   rw [gate]
   by_cases ok : w.length ≤ predicateBound S n
@@ -202,13 +208,33 @@ theorem selectedKey_law (v : KeyWitness S t) (pk ct) (w : List Bool) :
     rw [show finishAnswer.law = (fun s => PMF.pure (io2 (R := 632) (s (samplerPorts 0)) [] [])) from funext finishAnswer_law]
     change ((queryAnswerProgram S t).law initial).map (fun s => io2 (R := 632) (s (samplerPorts 0)) [] []) = _
     have response := queryAnswer_law S t v pk ct w ok (fun _ => []) (fun _ => [])
-    have hr : ((queryAnswerProgram S t).law initial).map (fun s => s (samplerPorts 0)) = v.answer pk w := by
+    have hr : ((queryAnswerProgram S t).law initial).map (fun s => s (samplerPorts 0)) = v.rawAnswer pk w := by
       change ((queryAnswerProgram S t).law (io2 (R := 632) raw w [])).map _ = _
       rw [input_split raw w]
       exact response
     exact (PMF.map_comp _ _ _).symm.trans (congrArg (PMF.map (fun a => io2 (R := 632) a [] [])) hr)
   · have hd : w.drop (predicateBound S n) ≠ [] := fun h => ok (List.drop_eq_nil_iff.mp h)
     rw [ite_eq_right hd,law_prim,PMF.pure_bind,finishAnswer_law]
-    simp [KeyWitness.answer,ok,Prim.apply]
+    simp [KeyWitness.rawAnswer,ok,Prim.apply]
+
+theorem selectedKey_law (v : KeyWitness S t) (pk ct) (w : List Bool) :
+    let raw := (selectedCodec S t).enc ((pk,ct),v)
+    (selectedKeyProgram S t).law (io2 (R := 632) raw w []) =
+      (v.answer pk w).map (fun a => io2 (R := 632) a [] []) := by
+  intro raw
+  have rewrite : (TableFront.prepP S n 1 2 3).law (io2 (R := 632) raw w []) =
+      PMF.pure (io2 (R := 632) raw (TableFront.prep S n w) []) := by
+    rw [law_eq_run_of_coinFree _ (TableFront.prepP_coinFree ..),
+      TableFront.run_prepP S n (by decide) (by decide) (by decide) _ (by simp [io2]) (by simp [io2])]
+    congr 1
+    funext i
+    by_cases h : i = 1
+    · subst i; simp [io2]
+    · rw [Function.update_of_ne h]
+      simp only [io2]
+      have : i.val ≠ 1 := fun e => h (Fin.ext e)
+      split_ifs <;> simp_all
+  rw [selectedKeyProgram,law_seq_pure rewrite]
+  exact rawKey_law S t v pk ct _
 
 end AdvancedEncryption.RingBTVW.LayerProgram.Hybrids

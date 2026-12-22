@@ -7,11 +7,9 @@ namespace AdvancedEncryption.ExpLUT.LayerFamily
 
 open SigabaNeo SigabaNeo.Encode SigabaNeo.Tape Prog PE.BranchingProgram
 
-private noncomputable def inputSize (S : ℕ) (hS : 0 < S) (t : ℕ) :=
+noncomputable def keyInputSize (S : ℕ) (_ : 0 < S) (t : ℕ) :=
   keyInputLength (dimensions (address S) (t+1)) S t
-    (PE.paramsWord (Growing.univ S hS (t+1)) (linearUseParams (t+1)))
-
-noncomputable abbrev keyInputSize := inputSize
+    (PE.paramsWord (Growing.univ (t+1)) (linearUseParams (t+1)))
 
 private theorem master_size (D : Dims) (n : ℕ) :
     codecSize (mskEncAt D n) = publicBits D n + D.mb*(D.K*(D.N*D.K)) := by
@@ -19,7 +17,7 @@ private theorem master_size (D : Dims) (n : ℕ) :
   change EncW.fixedSize (mpkEncAt D n) + (Enum.list (α := Fin D.mb)).length * ((Enum.list (α := Fin D.K)).length * _) = _
   simp only [len_fin]
 
-theorem key_input_degree (S : ℕ) (hS : 0 < S) : PolyCost (inputSize S hS) 11 := by
+theorem key_input_degree (S : ℕ) (hS : 0 < S) : PolyCost (keyInputSize S hS) 11 := by
   let b := address S
   have hu : PolyCost (unitSize b) 1 := ⟨b+16,fun n => by simp [unitSize]⟩
   have hN : PolyCost (fun n => (dimensions b n).N) 2 := ⟨_,ring_size_upper b⟩
@@ -31,7 +29,7 @@ theorem key_input_degree (S : ℕ) (hS : 0 < S) : PolyCost (inputSize S hS) 11 :
   have header := ((PolyCost.const 4).mul (PolyCost.index.add (PolyCost.const 1))).add (PolyCost.const 3)
   apply (((PolyCost.const 2).mul ((header.add master).add tab)).add (PolyCost.const 3)).mono
   intro t
-  simp only [inputSize,keyInputLength,master_size,PE.paramsWord,Tape.Prog.encodeTuple_cons,Tape.Prog.encodeTuple_nil,
+  simp only [keyInputSize,keyInputLength,master_size,PE.paramsWord,Tape.Prog.encodeTuple_cons,Tape.Prog.encodeTuple_nil,
     List.length_append,Tape.Prog.length_frame,List.length_nil,List.length_replicate]
   change 2*((2*(t+1)+1+(2*(t+1)+1+(2*0+1+0)))+_+_) + 3 ≤ _
   dsimp only [b,id]
@@ -43,7 +41,7 @@ noncomputable def keyBodyClock (S : ℕ) (hS : 0 < S) (t : ℕ) :=
   let b := address S
   let n := t+1
   ((KeyMachine.framed (dimensions b n) S t (boxBits b n) (acceptRadius b n)).toMachineT
-    0 0 (inputSize S hS t+1)).time
+    0 0 (keyInputSize S hS t+1)).time
 
 /-- Predicate validation contributes at most degree 22 to each KeyGen clock. -/
 theorem validation_clock_upper (S : ℕ) (hS : 0 < S) :
@@ -59,7 +57,7 @@ theorem validation_clock_upper (S : ℕ) (hS : 0 < S) :
   have size := (((hL.add (PolyCost.const 1)).add hL).add table).add (PolyCost.const 10)
   apply ((PolyCost.const 9000).mul (size.pow 2)).mono
   intro t
-  have h := TableFormat.checked_clock_upper hS t (inputSize S hS t)
+  have h := TableFormat.checked_clock_upper hS t (keyInputSize S hS t)
     (KeyMachine.framed (dimensions (address S) (t+1)) S t (boxBits (address S) (t+1))
       (acceptRadius (address S) (t+1)))
   exact Nat.sub_le_of_le_add (by simpa only [Nat.add_comm (keyBodyClock S hS t) _] using
@@ -67,7 +65,7 @@ theorem validation_clock_upper (S : ℕ) (hS : 0 < S) :
 
 /-- Startup cost of the three-field parser on the actual KeyGen input bound. -/
 noncomputable def keyParserClock (S : ℕ) (hS : 0 < S) (t : ℕ) :=
-  KeyMachine.parse.timeBoundT (Tape.Prog.inputBound 0 (inputSize S hS t+1))
+  KeyMachine.parse.timeBoundT (Tape.Prog.inputBound 0 (keyInputSize S hS t+1))
 
 private theorem parser_bound (M : ℕ) : Tape.Prog.UBP KeyMachine.parse M (4096*(M+1)^2) (8*M) := by
   let L := 2*(2*(2*M))
@@ -84,17 +82,17 @@ private theorem parser_bound (M : ℕ) : Tape.Prog.UBP KeyMachine.parse M (4096*
 theorem key_parser_upper (S : ℕ) (hS : 0 < S) : PolyCost (keyParserClock S hS) 22 := by
   apply ((PolyCost.const 4096).mul ((((key_input_degree S hS).add (PolyCost.const 1)).add (PolyCost.const 1)).pow 2)).mono
   intro t
-  exact (parser_bound (inputSize S hS t+1) _ (fun i => by
+  exact (parser_bound (keyInputSize S hS t+1) _ (fun i => by
     simp [Tape.Prog.inputBound,Function.update_apply]; split_ifs <;> omega)).1
 
 noncomputable def keyParserOutput (S : ℕ) (hS : 0 < S) (t : ℕ) :=
-  KeyMachine.parse.lenBoundT (Tape.Prog.inputBound 0 (inputSize S hS t+1))
+  KeyMachine.parse.lenBoundT (Tape.Prog.inputBound 0 (keyInputSize S hS t+1))
 
 theorem key_parser_space (S : ℕ) (hS : 0 < S) :
     PolyCost (fun t => supB (keyParserOutput S hS t)) 11 := by
   apply ((PolyCost.const 8).mul ((key_input_degree S hS).add (PolyCost.const 1))).mono
   intro t
-  exact Finset.sup_le fun i _ => (parser_bound (inputSize S hS t+1) _ (fun j => by
+  exact Finset.sup_le fun i _ => (parser_bound (keyInputSize S hS t+1) _ (fun j => by
     simp [Tape.Prog.inputBound,Function.update_apply]; split_ifs <;> omega)).2 i
 
 private def keyInputDegree (i : Fin 105) := if i = 0 then 12 else 0
@@ -103,10 +101,10 @@ private theorem input_analysis :
     (Tape.Prog.FirstRound.analyzeAt 0 KeyMachine.parse keyInputDegree).1 = 23 := by decide +kernel
 
 private theorem input_size_lower (S : ℕ) (hS : 0 < S) (t : ℕ) :
-    (t+1)^11 ≤ inputSize S hS t := by
+    (t+1)^11 ≤ keyInputSize S hS t := by
   let n := t+1
   let D := dimensions (address S) n
-  let pw := PE.paramsWord (PE.BranchingProgram.Growing.univ S hS n) (PE.BranchingProgram.linearUseParams n)
+  let pw := PE.paramsWord (PE.BranchingProgram.Growing.univ n) (PE.BranchingProgram.linearUseParams n)
   let L := keyInputLength D S t pw
   have hm : publicBits D n ≤ codecSize (mskEncAt D n) := by
     rw [← public_size]
@@ -129,10 +127,10 @@ noncomputable def validationStates (S : ℕ) (hS : 0 < S) (t : ℕ) :=
 theorem validation_states_tight (S : ℕ) (hS : 0 < S) :
     TightCost (validationStates S hS) (.polynomial 11 (by decide)) := by
   obtain ⟨a,b,states⟩ := TableFormat.checked_states hS
-  have formula (t : ℕ) : validationStates S hS t = 36*inputSize S hS t + a*t + b := by
+  have formula (t : ℕ) : validationStates S hS t = 36*keyInputSize S hS t + a*t + b := by
     unfold validationStates keyMachine
     rw [states]
-    dsimp only [inputSize]; omega
+    dsimp only [keyInputSize]; omega
   have upper : PolyCost (validationStates S hS) 11 := by
     apply ((((PolyCost.const 36).mul (key_input_degree S hS)).add
       ((PolyCost.const a).mul PolyCost.index)).add (PolyCost.const b)).mono
@@ -149,9 +147,9 @@ theorem validation_states_tight (S : ℕ) (hS : 0 < S) :
 /-- The parser scans the complete framed master input. The indexed public matrices alone
 provide a degree-11 input length and a degree-22 lower bound on the actual KeyGen clock. -/
 private theorem parser_word_lower (S : ℕ) (hS : 0 < S) (t : ℕ) :
-    (t+1)^22 ≤ KeyMachine.parse.timeBoundT (Tape.Prog.inputBound 0 (inputSize S hS t)) := by
+    (t+1)^22 ≤ KeyMachine.parse.timeBoundT (Tape.Prog.inputBound 0 (keyInputSize S hS t)) := by
   let n := t+1
-  let L := inputSize S hS t
+  let L := keyInputSize S hS t
   have hl : n^11 ≤ L := input_size_lower S hS t
   have fit (i : Fin 105) : Tape.Prog.FirstRound.value n (keyInputDegree i) ≤ Tape.Prog.inputBound 0 L i := by
     by_cases h : i = 0

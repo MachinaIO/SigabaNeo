@@ -32,7 +32,7 @@ noncomputable def rowBounds (S t : ℕ) (hS : 0 < S) (j : Step)
     (z : Rows S (t+1) j × Rows S (t+1) j) :
     CompBoundsP (rowComponents S t hS j z) (predicateBound S (t+1)) (rowBits S (t+1) j) := by
   let n := t+1
-  let cd := selectedCodes S t hS
+  let cd := selectedCodes S t
   let W := rowBits S n j
   let setup := rowSelector S t j
   let secret := setup.lenBoundT (io2 (stateBound cd W) cd.nA 0) 0
