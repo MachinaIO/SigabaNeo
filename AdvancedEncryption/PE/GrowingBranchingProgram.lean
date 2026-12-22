@@ -2,6 +2,7 @@ import PE.BranchingProgram
 import PE.GrowingBranchingEncoding
 import PE.AgreementHiding
 import SigabaNeoStd.Machines.Prog.FamilyCost
+import SigabaNeoStd.Machines.Prog.FrameIO
 
 /-! Read-once branching programs with one fresh byte at each security-indexed layer. -/
 
@@ -30,16 +31,22 @@ def output {S : ℕ} (positive : 0 < S) : (n : ℕ) → Program S n → Attribut
   | 0, bit, _ => bit
   | t+1, F, x => F.output ⟨0, positive⟩ (fun i => x i.castSucc) (x (Fin.last t))
 
-def univ (S : ℕ) (positive : 0 < S) (n : ℕ) : Universe where
+def univ (n : ℕ) : Universe where
   Attr := Attribute n
   Msg := Bool
   encAttr := encAttribute n
   encMsg := BranchingProgram.encMsg
-  Req := Program S n
-  req F x := output positive n F x = false
   desc := []
 
 open SigabaNeo SigabaNeo.DSL
+
+/-- Only the two unary parameters and the empty universe description enter the header. -/
+theorem paramsWord_length (n : ℕ) :
+    (PE.paramsWord (univ n) (linearUseParams n)).length = 4*n+3 := by
+  simp only [PE.paramsWord, Tape.Prog.encodeTuple_cons, Tape.Prog.encodeTuple_nil,
+    List.length_append, Tape.Prog.length_frame, List.length_nil, List.length_replicate]
+  change 2*n+1+(2*n+1+(2*0+1+0)) = _
+  omega
 
 /-- The canonical word of a program: its constant bit at index `0`, its tables above. -/
 def tableWord {S : ℕ} (hS : 0 < S) : (n : ℕ) → Program S n → List Bool
@@ -54,8 +61,7 @@ theorem tableWord_injective {S : ℕ} (hS : 0 < S) (n : ℕ) : Function.Injectiv
     have e' : layerTableWord hS F = layerTableWord hS G := e
     rw [← decodeLayerTable_encode hS F, ← decodeLayerTable_encode hS G, e']
 
-/-- The required predicates: the programs, `F` authorized for `x` when it outputs `false`, with
-their canonical words (`tableWord`) as bits. -/
+/-- Branching programs with canonical table words. A program authorizes `x` when it returns false. -/
 def BranchingPrograms (S : ℕ) (positive : 0 < S) (n : ℕ) : FunctionClass (Attribute n) Bool where
   Desc := Program S n
   hasBits := ⟨⟨tableWord positive n, tableWord_injective positive n⟩⟩
@@ -76,21 +82,6 @@ opaque positiveWidth : ℕ+
 abbrev width : ℕ := positiveWidth
 
 theorem width_pos : 0 < width := positiveWidth.pos
-
-/-- The attributes, messages and required predicates at index `n`. -/
-abbrev universeAt (n : ℕ) : Universe := univ width width_pos n
-
-/-- The programs at index `n`, as both the required predicates and the predicates. -/
-abbrev programs (n : ℕ) : FunctionClass (Attribute n) Bool :=
-  BranchingPrograms width width_pos n
-
-/-- The problem: predicate encryption for byte-string attributes, with the programs of width
-`width` (`programs`, given to the algorithms as their table words) as both the required
-predicates and the predicates, correctness and attribute hiding at `2^κ`
-(`Growth.linearExponent`), without oracles. -/
-noncomputable def primitive : SigabaNeo.Primitive :=
-  PredicateEncryption (fun n => (universeAt n).Attr) (fun n => (universeAt n).Msg)
-    programs programs Growth.linearExponent Growth.linearExponent []
 
 /-- A cost rate is matched by any function eventually equal to a matching one. -/
 theorem matches_congr {f g : ℕ → ℕ} {r : CostRate} (hfg : ∀ᶠ n in Filter.atTop, f n = g n)
@@ -136,12 +127,12 @@ exactly when `F` outputs `false` on `x`, and which answers a key query on any ot
 empty key and authorizes it for nothing. -/
 theorem fits_of_table {S : ℕ} {hS : 0 < S} {n : ℕ} (impl : Impl sig)
     (hA : ∀ (F : Program S n) (x : Attribute n),
-      Authorized (U := univ S hS n) (linearUseParams n) impl (tableWord hS n F) x ↔
+      Authorized (U := univ n) (linearUseParams n) impl (tableWord hS n F) x ↔
         output hS n F x = false)
     (hk : ∀ w : List Bool, (¬ ∃ F : Program S n, tableWord hS n F = w) →
-      (∀ msk, PE.keyGen (U := univ S hS n) (linearUseParams n) impl msk w = PMF.pure []) ∧
-        ∀ x : Attribute n, ¬ Authorized (U := univ S hS n) (linearUseParams n) impl w x) :
-    Hiding.Fits (univ S hS n) (linearUseParams n) impl (BranchingPrograms S hS n) where
+      (∀ msk, PE.keyGen (U := univ n) (linearUseParams n) impl msk w = PMF.pure []) ∧
+        ∀ x : Attribute n, ¬ Authorized (U := univ n) (linearUseParams n) impl w x) :
+    Hiding.Fits (univ n) (linearUseParams n) impl (BranchingPrograms S hS n) where
   authorized F x := by
     show (!output hS n F x) = true ↔ Authorized _ impl (tableWord hS n F) x
     rw [hA F x]
@@ -151,64 +142,5 @@ theorem fits_of_table {S : ℕ} {hS : 0 < S} {n : ℕ} (impl : Impl sig)
       HasBits.fromBits_eq_some.mpr e
     rw [h] at this
     cases this
-
-/-- The submission of a family of implementations: no oracles, its four machines, the premises of
-each requirement and the claimed cost of each algorithm. -/
-noncomputable def submissionOf {R : Registry} (I : ℕ → Impl sig)
-    (deps : PredicateEncryption.Req → List (Premise R)) (cost : PredicateEncryption.Alg → CostRate) :
-    Submission primitive R where
-  uses := []
-  impl n := toImpl (I n)
-  deps := deps
-  cost := cost
-
-/-- Assemble a family submission from how the programs fit
-the implementations, the security reductions (attribute hiding in the indexed form of the
-experiment), correctness at every size, and the cost of each machine. -/
-theorem spec_of_indexed {R : Registry} (I : ℕ → Impl sig)
-    (deps : PredicateEncryption.Req → List (Premise R)) (cost : PredicateEncryption.Alg → CostRate)
-    (hA : ∀ n (F : Program width n) (x : Attribute n),
-      Authorized (U := universeAt n) (linearUseParams n) (I n) (tableWord width_pos n F) x ↔
-        output width_pos n F x = false)
-    (hF : ∀ᶠ n in Filter.atTop, Hiding.Fits (universeAt n) (linearUseParams n) (I n) (programs n))
-    (hc : (∀ d ∈ deps .correctness, d.Holds) →
-      ∀ n, Correct (universeAt n) (linearUseParams n) (I n))
-    (hs : (∀ d ∈ deps .attributeHiding, d.Holds) →
-      IndexedAttributeHiding universeAt linearUseParams Growth.linearExponent I)
-    (hcost : ∀ a, CostRate.Matches (fun n => ((toImpl (I n)).machine a).executionCost (fun _ => 0)) (cost a)) :
-    Spec primitive R (submissionOf I deps cost) := by
-  refine ⟨?_, fun a => ?_⟩
-  · intro i hd J _
-    have hw : ∀ n, paramsWord (universeAt n) (linearUseParams n) = givenWord n := fun _ => rfl
-    cases i with
-    | correctness =>
-      exact correctness_of_correct universeAt programs programs
-        linearUseParams _ I hw (fun _ => le_rfl)
-        (fun n F x hC => (hA n F x).mpr (by simpa [programs, BranchingPrograms] using hC)) (hc hd) J
-    | expressiveness =>
-      exact expressiveness_of_classes universeAt programs programs
-        _ _ I (fun n r => ⟨r, fun _ => rfl⟩) J
-    | attributeHiding =>
-      exact Hiding.attributeHiding_of_indexed universeAt programs
-        programs linearUseParams _ _ I hw hF (hs hd) J
-  · refine matches_congr (Filter.Eventually.of_forall fun n => ?_) (hcost a)
-    exact congrArg ((toImpl (I n)).machine a).executionCost
-      (funext fun q => q.1.elim0)
-
-/-- The same from the numerical security reductions at every large size. -/
-theorem spec_of_pointwise {R : Registry} (I : ℕ → Impl sig)
-    (deps : PredicateEncryption.Req → List (Premise R)) (cost : PredicateEncryption.Alg → CostRate)
-    (hA : ∀ n (F : Program width n) (x : Attribute n),
-      Authorized (U := universeAt n) (linearUseParams n) (I n) (tableWord width_pos n F) x ↔
-        output width_pos n F x = false)
-    (hF : ∀ᶠ n in Filter.atTop, Hiding.Fits (universeAt n) (linearUseParams n) (I n) (programs n))
-    (hc : (∀ d ∈ deps .correctness, d.Holds) →
-      ∀ n, Correct (universeAt n) (linearUseParams n) (I n))
-    (hs : (∀ d ∈ deps .attributeHiding, d.Holds) →
-      ∀ᶠ n in Filter.atTop, AttributeHiding (universeAt n) (linearUseParams n) (I n))
-    (hcost : ∀ a, CostRate.Matches (fun n => ((toImpl (I n)).machine a).executionCost (fun _ => 0)) (cost a)) :
-    Spec primitive R (submissionOf I deps cost) :=
-  spec_of_indexed I deps cost hA hF hc (fun hd => indexedHiding_of_concrete universeAt
-    linearUseParams I (Filter.Eventually.of_forall (fun _ => le_rfl)) (hs hd)) hcost
 
 end AdvancedEncryption.PE.BranchingProgram.Growing

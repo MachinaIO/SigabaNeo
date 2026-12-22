@@ -139,7 +139,7 @@ theorem chal_clock_degree {D P E : ℕ → ℕ} {k : ℕ}
 input tape is given the full state capacity of the reduction handlers. -/
 theorem challengeProgram_clock (S : ℕ) (hS : 0 < S) (j : Step) :
     PolyCost (fun n => (challengeProgram S n).timeBoundT
-      (Tape.io2 (R := 5) (rowStateBits S n hS j) 1 0)) 34 :=
+      (Tape.io2 (R := 5) (rowStateBits S n j) 1 0)) 34 :=
   chal_clock_degree (field_degrees S hS).1 (field_degrees S hS).2 (row_state_degree S hS j)
 
 /-- Per-tape certificate at the input prescribed by the generic challenge handler:
@@ -147,9 +147,9 @@ the answer occupies tape zero and every other tape has bound zero. -/
 theorem challengeProgram_output (S : ℕ) (hS : 0 < S) (j : Step) :
     ∃ L : ℕ → ℕ, PolyCost L 17 ∧ ∀ n,
       (challengeProgram S n).lenBoundT
-        (Tape.io2 (R := 5) (PE.Generic.sigBound (jointCodes S n hS) (rowBits S n j)) 1 0) ≤
+        (Tape.io2 (R := 5) (PE.Generic.sigBound (jointCodes S n) (rowBits S n j)) 1 0) ≤
         Tape.io2 (L n) 0 0 := by
-  let E n := rowStateBits S n hS j
+  let E n := rowStateBits S n j
   let D n := fixLen (pub S n)
   let P := shiftOffset S
   let C n := 1+E n+D n+P n
@@ -158,7 +158,7 @@ theorem challengeProgram_output (S : ℕ) (hS : 0 < S) (j : Step) :
   refine ⟨_,(PolyCost.const 2).mul ((hc.add hp).add (PolyCost.const 1)),fun n => ?_⟩
   apply len_chalBodyP (D n) (P n) (S := C n) (by dsimp only [C]; omega) (by dsimp only [C]; omega)
   intro i
-  have sz : PE.Generic.sigBound (jointCodes S n hS) (rowBits S n j) ≤ E n := Nat.sub_le ..
+  have sz : PE.Generic.sigBound (jointCodes S n) (rowBits S n j) ≤ E n := Nat.sub_le ..
   simp only [Tape.io2,Tape.XProg.shp,C]
   split_ifs <;> simp_all <;> omega
 

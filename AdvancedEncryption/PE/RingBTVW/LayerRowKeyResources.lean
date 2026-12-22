@@ -264,8 +264,8 @@ private theorem selected_key_program (S : ℕ) (hS : 0 < S) : PolyProgram (selec
 proposal coins and the final copy, on the parser's actual two-tape input bound. -/
 theorem selected_key_input_resources (S : ℕ) (hS : 0 < S) (j : Step) :
     ∃ a b, PolyCost (fun t => (selectedKeyProgram S t).size) a ∧
-      PolyCost (fun t => (selectedKeyProgram S t).timeBoundT (keyInput S t hS j)) b := by
-  let sig t := PE.Generic.sigBound (selectedCodes S t hS) (rowBits S (t+1) j)
+      PolyCost (fun t => (selectedKeyProgram S t).timeBoundT (keyInput S t j)) b := by
+  let sig t := PE.Generic.sigBound (selectedCodes S t) (rowBits S (t+1) j)
   have hs : PolyCost sig 23 := (selected_state_degree S hS j).mono fun _ => Nat.sub_le ..
   have cap := hs.max (cutoff_degree S)
   have poly := selected_key_program S hS

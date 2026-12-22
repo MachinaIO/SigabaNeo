@@ -6,9 +6,9 @@ import SigabaNeoStd.Machines.Prog.FirstRoundLower
 namespace AdvancedEncryption.ExpLUT.LayerFamily
 open SigabaNeo SigabaNeo.Tape PE.BranchingProgram Prog
 
-def encryptionInputBits (S : ℕ) (hS : 0 < S) (t : ℕ) :=
+def encryptionInputBits (S : ℕ) (_ : 0 < S) (t : ℕ) :=
   EncW.Layer.inputLength (dimensions (address S) (t+1)) t
-    (PE.paramsWord (Growing.univ S hS (t+1)) (linearUseParams (t+1)))
+    (PE.paramsWord (Growing.univ (t+1)) (linearUseParams (t+1)))
 
 theorem encryptionInputBits_eq (S : ℕ) (hS : 0 < S) (t : ℕ) :
     encryptionInputBits S hS t =

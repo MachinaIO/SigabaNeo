@@ -20,10 +20,9 @@ structure Schedule (P : Type) where
 
 /-- Correctness and attribute hiding at `2^κ` for the required programs. -/
 sigaba problem GrowingBranchingPE : PredicateEncryption where
-  Attr := (universeAt κ).Attr
-  Msg := (universeAt κ).Msg
-  Required := programs κ
-  Pred := programs κ
+  Attr := (univ κ).Attr
+  Msg := (univ κ).Msg
+  Pred := BranchingPrograms width width_pos κ
   implementation := ?
   correctness.t := growth(2 ^ κ)
   attributeHiding.t := growth(2 ^ κ)
@@ -35,8 +34,5 @@ sigaba problem GrowingBranchingPE : PredicateEncryption where
     ringLWE (θ : Schedule RingLWE.Params) := RingLWE.Game
       p := θ.params κ
       strength θ.strength
-
-/-- The closed problem specializes the generic predicate-encryption experiment. -/
-theorem primitive_eq : GrowingBranchingPE = primitive := rfl
 
 end AdvancedEncryption.PE.BranchingProgram.Growing

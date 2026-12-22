@@ -966,12 +966,13 @@ To update an existing submission, follow the [Regev example](../SigabaNeoStd/Exa
   first point, and below `κ = 500` the protocol is trivial.
 * [AdvancedEncryption](../AdvancedEncryption/README.md) specializes `PredicateEncryption`
   in [GrowingBranchingPE](../AdvancedEncryption/PE/GrowingBranchingProblem.lean).
-  The program width is one opaque positive constant. The problem fixes the attributes,
-  messages, required programs and both targets. It names two assumption families.
-  A submission chooses the parameters and initial strength of each dependency through
-  its schedule. Only attribute hiding uses those premises. The closed proof includes
-  all three requirements, the four tight execution costs and initial validity.
-  The problem fixes `Required` and `Pred` to the same programs with canonical table
-  words. Both submissions have the same primitive and registry. `PE.Standings`
-  proves that both are eligible initially and ranks ExpLUT first (degree 26 versus 48).
+  The primitive takes a predicate class `Pred`. The problem fixes it with
+  `Pred := BranchingPrograms width width_pos κ`, using the same table encoding and
+  positive constant width for both implementations. It also fixes the attributes, messages
+  and both targets. Each submission chooses the parameters and initial strength of its
+  dependencies through its schedules. Only attribute hiding uses those premises.
+  The closed proof covers correctness, attribute hiding, four tight execution costs
+  and initial validity.
+  `PE.Standings` proves that both are eligible initially and ranks ExpLUT first
+  by maximum cost degree (26 versus 48).
 * The `sigaba-problem-author` skill writes `sigaba primitive` and `sigaba problem`.

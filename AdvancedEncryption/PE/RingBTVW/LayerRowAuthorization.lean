@@ -196,7 +196,7 @@ theorem selected_auth_law (S t : ℕ) (hS : 0 < S) (j : Step) (z) (x : Growing.A
   rw [io,io,program_run]
   let f := (RegisterExecution.decoded S (t+1) (TableFront.prep S (t+1) w)).predicate
   change PMF.pure ![[decide _ && !Lattices.SLP.evalBool (inputBits x) f.1 f.2],[],[],[]] =
-    PMF.pure ![[decide (PE.Authorized (U := Growing.univ S hS (t+1)) (linearUseParams (t+1))
+    PMF.pure ![[decide (PE.Authorized (U := Growing.univ (t+1)) (linearUseParams (t+1))
       (implementation S hS (t+1)) w x)],[],[],[]]
   rw [propext (authorized_iff_registers hS x w)]
   simp [f]

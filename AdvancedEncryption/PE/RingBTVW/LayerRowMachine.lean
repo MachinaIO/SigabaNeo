@@ -13,8 +13,8 @@ set_option backward.isDefEq.respectTransparency false
 
 variable (S t : ℕ) (hS : 0 < S) (j : Step)
 local notation "n" => (t+1)
-local notation "univ" => Growing.univ S hS n
-local notation "cd" => selectedCodes S t hS
+local notation "univ" => Growing.univ n
+local notation "cd" => selectedCodes S t
 local notation "W" => rowBits S n j
 local notation "K" => predicateBound S n
 local notation "E" => stateBound cd W
@@ -59,7 +59,7 @@ theorem rowMachine_law (A : Machine 3) (z : sample) :
   apply Eq.trans _ (selected_row_post S t hS A j z)
   exact runCompiledOracle sp A hs w pw (cd).encState I E _ _ L _ init rfl
     (fun _ h => length_encState_le h) handled fun o state length inv =>
-      selected_post_law S t hS j _ o state length ⟨⟨z,inv.1.symm⟩,inv.2⟩
+      selected_post_law S t j _ o state length ⟨⟨z,inv.1.symm⟩,inv.2⟩
 
 /-- The overhead of the actual three handlers, input initialization and postprocessing
 is independent of the oracle adversary and the final distinguisher. -/
@@ -90,7 +90,7 @@ theorem rowHandler_states {a b : ℕ}
   let gates := (k 5).add (idx.mul (k (S*1020)))
   have cutoff : PolyCost (fun t => predicateBound S (t+1)) 2 :=
     gates.mul (((k 2).mul (attr.add gates)).add (k 2))
-  let codes t := selectedCodes S t hS
+  let codes t := selectedCodes S t
   let cut t := predicateBound S (t+1)
   have glue : PolyCost (fun t => glueSize (codes t) (cut t) []) 2 :=
     ((((k 1530).add ((k 864).mul attr)).add (k (468*1))).add ((k 264).mul cutoff)).add (k (60*0))
@@ -119,21 +119,22 @@ private theorem stage_two_input {p : ℕ → XProg 634} {x y : ℕ → ℕ} {u v
   exact ⟨a,b,d,sz,ht.mono fun t => (run t _ (fits t)).1,
     hm.mono fun t => ((run t _ (fits t)).2 0).trans (XProg.zv_le ..)⟩
 
+include hS in
 /-- Size, clock and output width of row selection on the actual handler input. -/
 theorem selector_input_resources :
     ∃ a b d, PolyCost (fun t => (rowSelector S t j).size) a ∧
-      PolyCost (fun t => (rowSelector S t j).timeBoundT (selectorInput S t hS j)) b ∧
-      PolyCost (fun t => (rowSelector S t j).lenBoundT (selectorInput S t hS j) 0) d :=
+      PolyCost (fun t => (rowSelector S t j).timeBoundT (selectorInput S t j)) b ∧
+      PolyCost (fun t => (rowSelector S t j).lenBoundT (selectorInput S t j) 0) d :=
   stage_two_input (rowSelector_resources S hS j) (selected_state_degree S hS j)
     ((PolyCost.const 8).mul PolyCost.index.succIndex)
 
 /-- The four bounds here refer to the two programs on their actual handler inputs.
 They pay for reading the selected public key and for handling malformed queries. -/
 theorem queryBudget_poly {a b c d : ℕ}
-    (setup : PolyCost (fun t => (rowSelector S t j).timeBoundT (selectorInput S t hS j)) a)
-    (secret : PolyCost (fun t => (rowSelector S t j).lenBoundT (selectorInput S t hS j) 0) b)
-    (key : PolyCost (fun t => (selectedKeyProgram S t).timeBoundT (keyInput S t hS j)) c)
-    (answer : PolyCost (fun t => (selectedKeyProgram S t).lenBoundT (keyInput S t hS j) 0) d) :
+    (setup : PolyCost (fun t => (rowSelector S t j).timeBoundT (selectorInput S t j)) a)
+    (secret : PolyCost (fun t => (rowSelector S t j).lenBoundT (selectorInput S t j) 0) b)
+    (key : PolyCost (fun t => (selectedKeyProgram S t).timeBoundT (keyInput S t j)) c)
+    (answer : PolyCost (fun t => (selectedKeyProgram S t).lenBoundT (keyInput S t j) 0) d) :
     ∃ e, PolyCost (fun t => queryBudget S t hS j) e := by
   let k := PolyCost.const
   have idx : PolyCost (fun t : ℕ => t+1) 1 := PolyCost.index.succIndex
@@ -141,7 +142,7 @@ theorem queryBudget_poly {a b c d : ℕ}
   let gates := (k 5).add (idx.mul (k (S*1020)))
   have cutoff : PolyCost (fun t => predicateBound S (t+1)) 2 :=
     gates.mul (((k 2).mul (attr.add gates)).add (k 2))
-  let codes t := selectedCodes S t hS
+  let codes t := selectedCodes S t
   let cap t := stateBound (codes t) (rowBits S (t+1) j)
   let sig t := sigBound (codes t) (rowBits S (t+1) j)
   let cut t := predicateBound S (t+1)
@@ -193,7 +194,7 @@ theorem rowFactor_poly {s q : ℕ}
   have desc : PolyCost (fun t => linDescFactor (rowHandlers S t hS j)) (s+s) := by
     change PolyCost (fun t => _ * (Z t + 4) * (_ + Nat.size (Z t))) _
     exact ((PolyCost.const _).mul (z.add (PolyCost.const 4))).mul ((PolyCost.const _).add z.size) |>.weaken (by simp)
-  let word t := (PE.paramsWord (Growing.univ S hS (t+1)) (linearUseParams (t+1))).length
+  let word t := (PE.paramsWord (Growing.univ (t+1)) (linearUseParams (t+1))).length
   have wordLen (t : ℕ) : word t = 4*(t+1)+3 := by
     simp only [word,PE.paramsWord,Tape.Prog.encodeTuple_cons,Tape.Prog.encodeTuple_nil,
       List.length_append,Tape.Prog.length_frame,List.length_nil,List.length_replicate]
@@ -203,7 +204,7 @@ theorem rowFactor_poly {s q : ℕ}
     simp only [show word = fun t => 4*(t+1)+3 from funext wordLen]
     exact ((PolyCost.const 4).mul PolyCost.index.succIndex).add (PolyCost.const 3)
   have fixW := (w.add (PolyCost.const 2)).mul ((w.add (PolyCost.const 2)).size.add (PolyCost.const 1))
-  let cap t := stateBound (selectedCodes S t hS) (rowBits S (t+1) j)
+  let cap t := stateBound (selectedCodes S t) (rowBits S (t+1) j)
   have capDeg := selected_state_degree S hS j
   let attr (t : ℕ) := 8*(t+1)
   have attrDeg : PolyCost attr 1 := (PolyCost.const 8).mul PolyCost.index.succIndex

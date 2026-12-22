@@ -123,7 +123,7 @@ theorem simulated_joint_post {Secret : Type} (hS : 0 < S) (A : Machine 3)
     (witness : Secret → KeyWitness S t)
     (valid : ∀ x, ∀ s ∈ (select x).support,
       (witness s).attributeBits = x ∧ (witness s).Valid (view s).1) :
-    let U := Growing.univ S hS n
+    let U := Growing.univ n
     let p := linearUseParams n
     let joint := jointViewSpec (U := U) p (implementation S hS n)
       (publicCodec n (digit_capacity idx) cfg).enc (publicKeyAnswer S t) (shiftedView S t)

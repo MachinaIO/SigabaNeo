@@ -22,11 +22,11 @@ local notation "cols" => Fin (columns m)
 /-- Authorization on every query word at a positive index is a length check of the rewritten
 word followed by the Boolean evaluation of the same register stream used by KeyGen. -/
 theorem authorized_iff_registers (hS : 0 < S) (x : Growing.Attribute n) (w₀ : List Bool) :
-    PE.Authorized (U := Growing.univ S hS n) (linearUseParams n) (implementation S hS n) w₀ x ↔
+    PE.Authorized (U := Growing.univ n) (linearUseParams n) (implementation S hS n) w₀ x ↔
       (TableFront.prep S n w₀).length ≤ predicateBound S n ∧
       let f := (RegisterExecution.decoded S n (TableFront.prep S n w₀)).predicate
       SLP.evalBool (inputBits x) f.1 f.2 = false := by
-  rw [public_authorized hS _ rfl w₀ x]
+  rw [public_authorized _ rfl w₀ x]
   generalize hw' : TableFront.prep S n w₀ = w
   by_cases hw : w.length ≤ predicateBound S n
   case neg => simp [readPredicate,hw]
@@ -41,8 +41,8 @@ theorem authorized_iff_registers (hS : 0 < S) (x : Growing.Attribute n) (w₀ : 
     simp only [readPredicate,ite_eq_left hw]
     change (some f).filter _ = _
     exact Option.filter_eq_some_iff.mpr ⟨rfl,decide_eq_true len⟩
-  have fits : (encodeTuple [PE.paramsWord (Growing.univ S hS n) (linearUseParams n),
-      w₀, Growing.encAttribute n x]).length ≤ evalBound S hS n := by
+  have fits : (encodeTuple [PE.paramsWord (Growing.univ n) (linearUseParams n),
+      w₀, Growing.encAttribute n x]).length ≤ evalBound S n := by
     simp only [Tape.Prog.encodeTuple_cons,Tape.Prog.encodeTuple_nil,List.length_append,
       Tape.Prog.length_frame,List.length_nil,evalBound]
     have := Growing.attribute_length x
@@ -55,7 +55,7 @@ theorem authorized_iff_registers (hS : 0 < S) (x : Growing.Attribute n) (w₀ : 
 
 theorem decoded_unauthorized (hS : 0 < S) (x : Growing.Attribute n) (w : List Bool)
     (hw : (TableFront.prep S n w).length ≤ predicateBound S n)
-    (denied : ¬ PE.Authorized (U := Growing.univ S hS n) (linearUseParams n)
+    (denied : ¬ PE.Authorized (U := Growing.univ n) (linearUseParams n)
       (implementation S hS n) w x) :
     let f := (RegisterExecution.decoded S n (TableFront.prep S n w)).predicate
     SLP.evalBool (inputBits x) f.1 f.2 = true := by
@@ -66,7 +66,7 @@ theorem decoded_unauthorized (hS : 0 < S) (x : Growing.Attribute n) (w : List Bo
 by sampling once with the simulated trapdoor. The answer has the exact public key law. -/
 theorem simulated_key_answer (hS : 0 < S) (x : Growing.Attribute n) (w : List Bool)
     (hw : (TableFront.prep S n w).length ≤ predicateBound S n)
-    (denied : ¬ PE.Authorized (U := Growing.univ S hS n) (linearUseParams n)
+    (denied : ¬ PE.Authorized (U := Growing.univ n) (linearUseParams n)
       (implementation S hS n) w x)
     (pk : MPK ringS cols (TrapCol k)) (c₀ : Matrix (Fin 1) cols Coeff)
     (Rm : Input n → Matrix cols (Col k) Coeff)

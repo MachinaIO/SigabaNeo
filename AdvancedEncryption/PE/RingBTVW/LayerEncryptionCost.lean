@@ -57,12 +57,7 @@ private abbrev m (n : ℕ) := parameterIndex S n
 private abbrev hk (n : ℕ) := digit_capacity (m S n)
 private noncomputable abbrev cfg (n : ℕ) := config (m S n) (predicateBound S n)
 private abbrev coinsSampler (n : ℕ) := sampler (m S n) (predicateBound S n)
-private def header (n : ℕ) := PE.paramsWord (Growing.univ S hS n) (linearUseParams n)
-private theorem header_length (n : ℕ) : (header S hS n).length = 4*n+3 := by
-  simp only [header,PE.paramsWord,Tape.Prog.encodeTuple_cons,Tape.Prog.encodeTuple_nil,
-    List.length_append,Tape.Prog.length_frame,List.length_nil,List.length_replicate]
-  change 2*n+1+(2*n+1+(2*0+1+0)) = _
-  omega
+private def header (n : ℕ) := PE.paramsWord (Growing.univ n) (linearUseParams n)
 
 private theorem rows (n N K k : ℕ) (h : 2^K < 2^k) :
     rowCount (N := N) n h = 8*n*(2*(2*k*(k*N))) := by
@@ -71,12 +66,12 @@ private theorem rows (n N K k : ℕ) (h : 2^K < 2^k) :
   ring
 private theorem config_d (n : ℕ) : (cfg S n).d = columns (m S n) := rfl
 private theorem config_w (n : ℕ) : (cfg S n).w = floodBits (m S n) := rfl
-private noncomputable abbrev input (n : ℕ) := inputLength n (hk S n) (cfg S n) (header S hS n)
+private noncomputable abbrev input (n : ℕ) := inputLength n (hk S n) (cfg S n) (header n)
 private noncomputable abbrev nr (n : ℕ) := (8*n)*(2*digits (m S n))*(cfg S n).d
 private noncomputable abbrev ne (n : ℕ) := rowCount (N := degree (m S n)) n (hk S n) * (2*digits (m S n))*degree (m S n)
 private noncomputable def literalSum (n : ℕ) := ((templates n (hk S n) (cfg S n)).map Prod.snd).sum
 private noncomputable def workspace (n : ℕ) :=
-  input S hS n + literalSum S n + modulusBits (m S n) + floodBits (m S n) +
+  input S n + literalSum S n + modulusBits (m S n) + floodBits (m S n) +
     ne S n + nr S n + columns (m S n)*degree (m S n) + 2*digits (m S n)*degree (m S n) +
     degree (m S n)*modulusBits (m S n) + degree (m S n) + 1
 
@@ -101,19 +96,19 @@ local macro "enc_degree" : tactic => `(tactic| repeat' first
   | with_reducible apply PolyCost.sub
   | with_reducible apply PolyCost.pow)
 
-private theorem input_eq (n : ℕ) : input S hS n =
+private theorem input_eq (n : ℕ) : input S n =
     (2*(4*n+3)+1) + ((2*(columns (m S n)*(degree (m S n)*modulusBits (m S n)) +
     ((1+(2*digits (m S n)+2*digits (m S n)))*(degree (m S n)*modulusBits (m S n)) +
     (arrayBits (N := degree (m S n)) n (hk S n) + degree (m S n)*modulusBits (m S n))))+1) +
     ((2*(8*n)+1)+((2*1+1)+0))) := by
   unfold input inputLength
-  rw [header_length]
+  rw [header, Growing.paramsWord_length]
   change _ + (2 * (_ + (_ + (arrayBits (N := degree (m S n)) n (hk S n) + _))) + 1 + _) = _
   simp only [Algo.len_fin, len_trap, one_mul]
   simp only [config_d]
 
-private theorem inputDegree : PolyCost (input S hS) 17 := by
-  change PolyCost (fun n => input S hS n) 17
+private theorem inputDegree : PolyCost (input S) 17 := by
+  change PolyCost (fun n => input S n) 17
   simp only [input_eq, public_array_length]
   apply PolyCost.weaken
   · enc_degree
@@ -127,10 +122,10 @@ private theorem templateDegree : PolyCost (literalSum S) 17 := by
   · enc_degree
   · decide
 
-private theorem spaceDegree : PolyCost (workspace S hS) 17 := by
+private theorem spaceDegree : PolyCost (workspace S) 17 := by
   unfold workspace
   simp only [nr,ne,rows,config_d]
-  have hi := inputDegree S hS
+  have hi := inputDegree S
   have ht := templateDegree S
   apply PolyCost.weaken
   · enc_degree
@@ -140,49 +135,49 @@ private noncomputable def one (n : ℕ) := (Enum.list (α := Fin 1)).length * ((
 private noncomputable def two (n : ℕ) := (Enum.list (α := Fin 1)).length * ((Enum.list (α := TrapCol (digits (m S n)))).length * (degree (m S n)*modulusBits (m S n)))
 private noncomputable def three (n : ℕ) := arrayBits (N := degree (m S n)) n (hk S n)
 private def four (n : ℕ) := degree (m S n)*modulusBits (m S n)
-private noncomputable abbrev parsed (n : ℕ) := parseEGv n (one S n) (two S n) (three S n) (four S n) (workspace S hS n)
-private noncomputable abbrev parsing (n : ℕ) := parseETv n (2*(header S hS n).length+1) (one S n) (two S n) (three S n) (four S n) (workspace S hS n)
-private noncomputable abbrev sampled (n : ℕ) := encS n (hk S n) (cfg S n) (coinsSampler S n).B (parsed S hS n)
-private noncomputable abbrev sampling (n : ℕ) := encST n (hk S n) (cfg S n) (coinsSampler S n).B (parsed S hS n)
-private theorem parsedDegree : PolyCost (parsed S hS) 17 := by
+private noncomputable abbrev parsed (n : ℕ) := parseEGv n (one S n) (two S n) (three S n) (four S n) (workspace S n)
+private noncomputable abbrev parsing (n : ℕ) := parseETv n (2*(header n).length+1) (one S n) (two S n) (three S n) (four S n) (workspace S n)
+private noncomputable abbrev sampled (n : ℕ) := encS n (hk S n) (cfg S n) (coinsSampler S n).B (parsed S n)
+private noncomputable abbrev sampling (n : ℕ) := encST n (hk S n) (cfg S n) (coinsSampler S n).B (parsed S n)
+private theorem parsedDegree : PolyCost (parsed S) 17 := by
   unfold parsed parseEGv one two three four
   simp only [Algo.len_fin,len_trap,public_array_length]
   simp only [config_d]
-  have space := spaceDegree S hS
+  have space := spaceDegree S
   apply PolyCost.weaken
   · enc_degree
   · decide
-private theorem parsingDegree : PolyCost (parsing S hS) 34 := by
+private theorem parsingDegree : PolyCost (parsing S) 34 := by
   unfold parsing parseETv ufCTT dropCT forT loopT ufTb one two three four
-  simp only [Algo.len_fin,len_trap,public_array_length,header_length]
+  simp only [Algo.len_fin,len_trap,public_array_length,header,Growing.paramsWord_length]
   simp only [config_d]
-  have space := spaceDegree S hS
+  have space := spaceDegree S
   apply PolyCost.weaken
   · enc_degree
   · decide
-private theorem sampledDegree : PolyCost (sampled S hS) 17 := by
+private theorem sampledDegree : PolyCost (sampled S) 17 := by
   unfold sampled
   simp only [encS_eq,encSN,coinsSampler,sampler_width,sampler_scratch,(bEntB_as ..).1,(bEntB_as ..).2,
     (bEntF_as ..).1,(bEntF_as ..).2,rows,Algo.len_fin,Algo.len_col]
   simp only [config_d,config_w]
-  have parse := parsedDegree S hS
+  have parse := parsedDegree S
   apply PolyCost.weaken
   · enc_degree
   · decide
-private theorem samplingDegree : PolyCost (sampling S hS) 40 := by
+private theorem samplingDegree : PolyCost (sampling S) 40 := by
   apply PolyCost.mono _ (fun n => encST_le n (hk S n) (cfg S n) (sampler_linear (m S n) (predicateBound S n))
-    (lin_bEntB _ _) (lin_bEntF _ _) (parsed S hS n))
+    (lin_bEntB _ _) (lin_bEntF _ _) (parsed S n))
   simp only [encSTL,linX,linC,samplerFactor,sampler_width,sampler_scratch,
     (bEntB_as ..).1,(bEntB_as ..).2,(bEntF_as ..).1,(bEntF_as ..).2,
     Algo.len_fin,Algo.len_col,rows]
   simp only [config_d,config_w]
-  have parse := parsedDegree S hS
+  have parse := parsedDegree S
   apply PolyCost.weaken
   · enc_degree
   · decide
 
-private theorem coreDegree : PolyCost (fun n => pEval (environment n (hk S n) (cfg S n) (sampled S hS n)) wE) 23 := by
-  let env n := environment n (hk S n) (cfg S n) (sampled S hS n)
+private theorem coreDegree : PolyCost (fun n => pEval (environment n (hk S n) (cfg S n) (sampled S n)) wE) 23 := by
+  let env n := environment n (hk S n) (cfg S n) (sampled S n)
   have hR : PolyCost (fun n => rowCount (N := degree (m S n)) n (hk S n)) 9 := by
     simp only [rows]
     apply PolyCost.weaken
@@ -194,52 +189,52 @@ private theorem coreDegree : PolyCost (fun n => pEval (environment n (hk S n) (c
     · enc_degree
     · decide
   have envDeg : Degrees env [17,4,2,2,6,2,9,1,2,6] :=
-    .cons (sampledDegree S hS) <| .cons (ring_upper S) <| .cons (width_upper S) <|
+    .cons (sampledDegree S) <| .cons (ring_upper S) <| .cons (width_upper S) <|
     .cons (digits_upper S) <| .cons (columns_upper S) <| .cons hT <| .cons hR <|
     .cons ((PolyCost.const 8).mul PolyCost.index) <| .cons ((digits_upper S).sub _) <|
     .cons (((ring_upper S).mul (width_upper S)).sub _) .nil
   rw [← sweep_degree]
   exact envDeg.polyCost wE
 
-private noncomputable def budget (n : ℕ) := parsing S hS n + (sampling S hS n +
-    (natLT (templates n (hk S n) (cfg S n)) (sampled S hS n) +
-      ((2 * sampled S hS n + 3) * pEval (environment n (hk S n) (cfg S n) (sampled S hS n)) wE +
-      appT (sampled S hS n))))
+private noncomputable def budget (n : ℕ) := parsing S n + (sampling S n +
+    (natLT (templates n (hk S n) (cfg S n)) (sampled S n) +
+      ((2 * sampled S n + 3) * pEval (environment n (hk S n) (cfg S n) (sampled S n)) wE +
+      appT (sampled S n))))
 
-private theorem budgetDegree : PolyCost (budget S hS) 40 := by
-  have template : PolyCost (fun n => natLT (templates n (hk S n) (cfg S n)) (sampled S hS n)) 34 := by
-    apply PolyCost.mono _ (fun n => natLT_le _ (sampled S hS n) (literalSum S n) (fun p hp =>
+private theorem budgetDegree : PolyCost (budget S) 40 := by
+  have template : PolyCost (fun n => natLT (templates n (hk S n) (cfg S n)) (sampled S n)) 34 := by
+    apply PolyCost.mono _ (fun n => natLT_le _ (sampled S n) (literalSum S n) (fun p hp =>
       List.le_sum_of_mem (List.mem_map_of_mem hp)))
     have len n : (templates n (hk S n) (cfg S n)).length = 27 := rfl
     simp only [len]
-    have h := sampledDegree S hS
+    have h := sampledDegree S
     have t := templateDegree S
     apply PolyCost.weaken
     · enc_degree
     · decide
-  have h₁ := parsingDegree S hS
-  have h₂ := samplingDegree S hS
-  have h₃ := sampledDegree S hS
-  have h₄ := coreDegree S hS
+  have h₁ := parsingDegree S
+  have h₂ := samplingDegree S
+  have h₃ := sampledDegree S
+  have h₄ := coreDegree S
   unfold budget appT forT loopT stepT
   apply PolyCost.weaken
   · enc_degree
   · decide
 
 private theorem program_budget (n : ℕ) :
-    UB (program n (hk S n) (cfg S n) (header S hS n) (coinsSampler S n)) (workspace S hS n)
-      (budget S hS n) (4*sampled S hS n+1) := by
-  have hi : input S hS n ≤ workspace S hS n := by unfold workspace; omega
-  have hp : workspace S hS n ≤ parsed S hS n := by unfold parsed parseEGv; omega
-  have hp' : parsed S hS n ≤ sampled S hS n := by simp only [sampled,encS]; omega
+    UB (program n (hk S n) (cfg S n) (header n) (coinsSampler S n)) (workspace S n)
+      (budget S n) (4*sampled S n+1) := by
+  have hi : input S n ≤ workspace S n := by unfold workspace; omega
+  have hp : workspace S n ≤ parsed S n := by unfold parsed parseEGv; omega
+  have hp' : parsed S n ≤ sampled S n := by simp only [sampled,encS]; omega
   have ht : (coinsSampler S n).B.S₀ ≤ modulusBits (m S n) := sampler_threshold _ _
   have hn (p) (h : p ∈ templates n (hk S n) (cfg S n)) : p.2 ≤ literalSum S n :=
     List.le_sum_of_mem (List.mem_map_of_mem h)
-  change 2*(header S hS n).length+1 + ((2*(one S n + (two S n + (three S n + four S n)))+1) +
-    ((2*(8*n)+1)+((2*1+1)+0))) ≤ workspace S hS n at hi
-  have lits : literalSum S n ≤ workspace S hS n := by unfold workspace; omega
-  refine ub_encPT n (hk S n) (cfg S n) (header S hS n) (workspace S hS n)
-    (coinsSampler S n).pres6 (P := parsed S hS n) (T := parsing S hS n)
+  change 2*(header n).length+1 + ((2*(one S n + (two S n + (three S n + four S n)))+1) +
+    ((2*(8*n)+1)+((2*1+1)+0))) ≤ workspace S n at hi
+  have lits : literalSum S n ≤ workspace S n := by unfold workspace; omega
+  refine ub_encPT n (hk S n) (cfg S n) (header n) (workspace S n)
+    (coinsSampler S n).pres6 (P := parsed S n) (T := parsing S n)
     (by omega) (show one S n ≤ _ by omega) (show two S n ≤ _ by omega)
     (show three S n ≤ _ by omega) (show four S n ≤ _ by omega) (by omega) rfl rfl
     ?_ ?_ ?_ ?_ ?_ ?_ (fun p h => (hn p h).trans (lits.trans (hp.trans hp')))
@@ -251,15 +246,15 @@ private theorem program_budget (n : ℕ) :
     omega
 
 theorem clock_upper : PolyCost (fun n => (machine S hS n).time) 40 := by
-  apply PolyCost.mono (g := fun n => (2*input S hS n+2) + budget S hS n + (2*(4*sampled S hS n+1)+2))
-  · have hi := inputDegree S hS
-    have hb := budgetDegree S hS
-    have hs := sampledDegree S hS
+  apply PolyCost.mono (g := fun n => (2*input S n+2) + budget S n + (2*(4*sampled S n+1)+2))
+  · have hi := inputDegree S
+    have hb := budgetDegree S
+    have hs := sampledDegree S
     apply PolyCost.weaken
     · enc_degree
     · decide
   · intro n
-    have h := program_budget S hS n (SigabaNeo.Tape.Prog.inputBound 120 (input S hS n)) (by
+    have h := program_budget S n (SigabaNeo.Tape.Prog.inputBound 120 (input S n)) (by
       intro i
       simp only [SigabaNeo.Tape.Prog.inputBound,Function.update_apply]
       split_ifs <;> unfold workspace <;> omega)
@@ -271,8 +266,7 @@ private theorem states_upper : PolyCost (fun n => (machine S hS n).states) 19 :=
     size_frame,size_loop,ciphertextBits,rows,nTrap,len_trap,Algo.len_fin,Algo.len_col]
   have cfgd n : (config (parameterIndex S n) (predicateBound S n)).d = columns (parameterIndex S n) := rfl
   have cfgw n : (config (parameterIndex S n) (predicateBound S n)).w = floodBits (parameterIndex S n) := rfl
-  have head n : (PE.paramsWord (Growing.univ S hS n) (linearUseParams n)).length = 4*n+3 := header_length S hS n
-  simp only [cfgd,cfgw,head]
+  simp only [cfgd,cfgw,Growing.paramsWord_length]
   have hs := sampler_program_degree S
   apply PolyCost.weaken
   · enc_degree

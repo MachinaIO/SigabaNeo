@@ -18,7 +18,7 @@ theorem keyInput_degree (S : ℕ) (hS : 0 < S) : PolyCost (keyInputBound S hS) 1
   intro n
   let hk := digit_capacity (m n)
   let c := config (m n) (predicateBound S n)
-  let h := (PE.paramsWord (Growing.univ S hS n) (linearUseParams n)).length
+  let h := (PE.paramsWord (Growing.univ n) (linearUseParams n)).length
   let pub := Decryption.publicWidth n hk c
   change (2*h+1) + ((2*(pub + ((Enum.list (α := Fin 1)).length *
     ((Enum.list (α := Fresh.Col (digits (m n)))).length * v n) + v n))+1) + (2*predicateBound S n+1)) ≤ _

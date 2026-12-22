@@ -18,7 +18,7 @@ theorem keyGen_ideal {S t : ℕ} (hS : 0 < S) (w : List Bool)
     let c := config m L
     let hk := digit_capacity m
     ∀ v ∈ (setupKeys m n L).support,
-      PE.keyGen (U := Growing.univ S hS n) (linearUseParams n) (implementation S hS n)
+      PE.keyGen (U := Growing.univ n) (linearUseParams n) (implementation S hS n)
           ((masterCodec n hk c).enc v.2) w =
         (idealKeyLaw c.Big c.Small c.hBig c.dec v.1
           (keyMatrix v.1 (RegisterExecution.decoded S n (TableFront.prep S n w)).predicate)).map fun o =>
@@ -53,7 +53,7 @@ theorem keyGen_ideal {S t : ℕ} (hS : 0 < S) (w : List Bool)
 words, produce the empty response for every master secret. -/
 theorem keyGen_long {S : ℕ} (hS : 0 < S) (n : ℕ) (w : List Bool)
     (hw : predicateBound S n < (TableFront.prep S n w).length) (msk : List Bool) :
-    PE.keyGen (U := Growing.univ S hS n) (linearUseParams n) (implementation S hS n) msk w =
+    PE.keyGen (U := Growing.univ n) (linearUseParams n) (implementation S hS n) msk w =
       PMF.pure [] :=
   implementation_keyGen_invalid S hS n msk fun h =>
     absurd ((TableFront.prep_fits_iff hS n w).2 h) (Nat.not_le_of_lt hw)

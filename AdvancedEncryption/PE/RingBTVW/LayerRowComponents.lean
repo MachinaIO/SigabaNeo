@@ -25,7 +25,7 @@ def SelectsRows (setup : XProg 634) : Prop :=
 the specification and its input invariant; all five programs are uniform in the sample. -/
 noncomputable def selectedComps (setup : XProg 634) (wf : setup.WF)
     (law : SelectsRows S t j setup) (z : sample) :
-    Comps 632 (selectedCodes S t hS) (selectedOracle S t hS j z)
+    Comps 632 (selectedCodes S t) (selectedOracle S t hS j z)
       (fun _ => selectRows S t j z) (· = rowWord S n j z) (fun _ => True) where
   setupP := setup
   pubP := liftP (by decide : 1 ≤ 632) (.prog (readPublic (publicWidth S t)))
@@ -56,7 +56,7 @@ theorem selected_long_keys (z : sample) :
     change KeyWitness.answer v.2 v.1.1 w = _
     simp [KeyWitness.answer,KeyWitness.rawAnswer,Nat.not_le_of_gt (TableFront.prep_long hS hw)]
   · intro w x hw
-    change decide (PE.Authorized (U := Growing.univ S hS n) (linearUseParams n)
+    change decide (PE.Authorized (U := Growing.univ n) (linearUseParams n)
       (implementation S hS n) w x) = false
     rw [decide_eq_false_iff_not,authorized_iff_registers hS x w]
     exact fun h => (Nat.not_le_of_gt (TableFront.prep_long hS hw)) h.1
@@ -66,7 +66,7 @@ initial-state invariant mention the pair of input rows. -/
 theorem selected_handles (setup : XProg 634) (wf : setup.WF) (law : SelectsRows S t j setup)
     (ref z : sample) (A : Machine 3)
     (bounds : CompBoundsP (selectedComps S t hS j setup wf law z) (predicateBound S n) (rowBits S n j)) :
-    let cd := selectedCodes S t hS
+    let cd := selectedCodes S t
     let K := predicateBound S n
     let W := rowBits S n j
     HandlesP A (handlersP cd (selectedComps S t hS j setup wf law ref) K [] W)

@@ -27,13 +27,13 @@ theorem publicEval_deterministic (S n L : ℕ) : (publicEval S n L).Deterministi
   (Classical.choose_spec (Machine.exists_of_almostConst (encIn := PE.Gates.encTuple)
     (encOut := PE.Gates.encTuple) (finite_eval S n L))).1
 
-theorem public_authorized {S n L} (hS : 0 < S) (impl : Impl PE.sig)
+theorem public_authorized {S n L} (impl : Impl PE.sig)
     (eval : impl.machine .eval = publicEval S n L) (C : List Bool) (x : Growing.Attribute n) :
-    PE.Authorized (U := Growing.univ S hS n) (linearUseParams n) impl C x ↔
+    PE.Authorized (U := Growing.univ n) (linearUseParams n) impl C x ↔
       (readPredicate S n (TableFront.prep S n C)).isSome = true ∧
-      (encodeTuple [PE.paramsWord (Growing.univ S hS n) (linearUseParams n), C, Growing.encAttribute n x]).length ≤ L ∧
+      (encodeTuple [PE.paramsWord (Growing.univ n) (linearUseParams n), C, Growing.encAttribute n x]).length ≤ L ∧
       circuitBit S n (TableFront.prep S n C) (Growing.encAttribute n x) = false := by
-  let xs := [PE.paramsWord (Growing.univ S hS n) (linearUseParams n), C, Growing.encAttribute n x]
+  let xs := [PE.paramsWord (Growing.univ n) (linearUseParams n), C, Growing.encAttribute n x]
   have law : (publicEval S n L).run (encodeTuple xs) = PMF.pure (encodeTuple (evalFields S n L xs)) :=
     (Classical.choose_spec (Machine.exists_of_almostConst (encIn := PE.Gates.encTuple)
       (encOut := PE.Gates.encTuple) (finite_eval S n L))).2 xs
@@ -57,14 +57,14 @@ theorem public_authorized {S n L} (hS : 0 < S) (impl : Impl PE.sig)
 
 /-- **The table word of a program is authorized exactly where the program outputs `false`.** -/
 theorem authorized_tableWord {S n} (hS : 0 < S) (impl : Impl PE.sig)
-    (eval : impl.machine .eval = publicEval S n (evalBound S hS n)) (F : Growing.Program S n)
+    (eval : impl.machine .eval = publicEval S n (evalBound S n)) (F : Growing.Program S n)
     (x : Growing.Attribute n) :
-    PE.Authorized (U := Growing.univ S hS n) (linearUseParams n) impl (Growing.tableWord hS n F) x ↔
+    PE.Authorized (U := Growing.univ n) (linearUseParams n) impl (Growing.tableWord hS n F) x ↔
       Growing.output hS n F x = false := by
-  rw [public_authorized hS impl eval _ x, TableFront.prep_tableWord, read_predicateWord hS F,
+  rw [public_authorized impl eval _ x, TableFront.prep_tableWord, read_predicateWord hS F,
     compiled_bit hS F x]
-  have fits : (encodeTuple [PE.paramsWord (Growing.univ S hS n) (linearUseParams n),
-      Growing.tableWord hS n F, Growing.encAttribute n x]).length ≤ evalBound S hS n := by
+  have fits : (encodeTuple [PE.paramsWord (Growing.univ n) (linearUseParams n),
+      Growing.tableWord hS n F, Growing.encAttribute n x]).length ≤ evalBound S n := by
     simp only [Tape.Prog.encodeTuple_cons, Tape.Prog.encodeTuple_nil, List.length_append,
       Tape.Prog.length_frame, List.length_nil, evalBound]
     have := Growing.attribute_length x
@@ -74,16 +74,11 @@ theorem authorized_tableWord {S n} (hS : 0 < S) (impl : Impl PE.sig)
 
 /-- **A word that is no table word is never authorized.** -/
 theorem not_authorized_of_not_canonical {S n} (hS : 0 < S) (impl : Impl PE.sig)
-    (eval : impl.machine .eval = publicEval S n (evalBound S hS n)) {C : List Bool}
+    (eval : impl.machine .eval = publicEval S n (evalBound S n)) {C : List Bool}
     (h : ¬ ∃ F, Growing.tableWord hS n F = C) (x : Growing.Attribute n) :
-    ¬ PE.Authorized (U := Growing.univ S hS n) (linearUseParams n) impl C x := by
-  rw [public_authorized hS impl eval C x, TableFront.prep_of_not_canonical hS h]
+    ¬ PE.Authorized (U := Growing.univ n) (linearUseParams n) impl C x := by
+  rw [public_authorized impl eval C x, TableFront.prep_of_not_canonical hS h]
   rintro ⟨ok, _⟩
   simp [readPredicate, TableFront.length_junk] at ok
-
-theorem expressive {S n} (hS : 0 < S) (impl : Impl PE.sig)
-    (eval : impl.machine .eval = publicEval S n (evalBound S hS n)) :
-    PE.Expressive (Growing.univ S hS n) (linearUseParams n) impl :=
-  fun F => ⟨Growing.tableWord hS n F, fun x => authorized_tableWord hS impl eval F x⟩
 
 end AdvancedEncryption.RingBTVW.LayerProgram

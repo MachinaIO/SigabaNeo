@@ -1,21 +1,23 @@
 # AdvancedEncryption
 
-The [predicate-encryption primitive](PE.lean) evaluates correctness, expressiveness and weak
-attribute hiding along an indexed family of attribute universes. Its
-[branching programs](PE/GrowingBranchingProgram.lean) read one fresh byte per layer.
+The [predicate-encryption primitive](PE.lean) requires correctness and attribute hiding
+for a predicate class `Pred`. [GrowingBranchingPE](PE/GrowingBranchingProblem.lean)
+fixes `Pred` to [branching programs](PE/GrowingBranchingProgram.lean) encoded as
+[canonical table words](PE/GrowingBranchingEncoding.lean). Each program reads one fresh
+byte per layer and authorizes an attribute exactly when it outputs false.
 The security parameter n determines the number of layers and the attribute length of 8n bits.
-The problem fixes the state count S as an opaque positive constant. A predicate authorizes an attribute
-exactly when the program outputs false. The problem fixes `Required` and `Pred` to
-the same programs, encoded using the [canonical table words](PE/GrowingBranchingEncoding.lean).
-For a canonical word, authorization agrees with the encoded program. For a noncanonical
-word, KeyGen returns the empty key and evaluation authorizes no attribute. [`Hiding.Fits`](PE/AgreementHiding.lean) states these obligations.
+The problem fixes the state count S as an opaque positive constant.
+For a canonical word, authorization agrees with the encoded program.
+For a noncanonical word, KeyGen returns the empty key and evaluation authorizes no
+attribute. The implementations satisfy [`Hiding.Fits`](PE/AgreementHiding.lean) at
+every positive index for [ExpLUT](PE/ExpLUT.lean) and every index for
+[RingBTVW](PE/RingBTVW.lean).
 
-[GrowingBranchingPE](PE/GrowingBranchingProblem.lean) declares the two allowed assumption
-families. A submission chooses the parameters and initial strength for each schedule.
-Only attribute hiding depends on these premises. Initial validity checks that the registry
-covers the requested strengths. The hiding proof assumes the corresponding games are hard
-at those strengths. Each `sigaba submission` proves
-the full specification and its initial validity.
+The problem declares two assumption families. Each submission chooses the parameters
+and initial strength of each dependency. Only attribute hiding uses these premises.
+Its proof assumes the corresponding games are hard at the submitted strengths.
+Initial validity checks that the registry covers the requested strengths.
+Each closed theorem proves the full specification and its initial validity.
 
 Each submission proves the tight worst-case executed cost of each algorithm, including its
 transition table. Here each submitted machine reads a whole word. A sufficiently long raw
@@ -24,8 +26,8 @@ clock plus table size. This statement includes malformed inputs. It does not imp
 well-formed input takes that long. The separate repeated-call workload `PE.cost` below uses clocks.
 ExpLUT claims Setup n²⁵ and Enc, KeyGen, Dec n²⁶, all proved (`LayerFamily.cost_tight`).
 RingBTVW claims Setup n³⁴, Enc n⁴⁰, KeyGen n⁴¹ and Dec n⁴⁸, all proved (`cost_tight`).
-Both entries belong to the same primitive and registry. [`Growing.ranked_eq`](PE/Standings.lean)
-proves that both are eligible initially and ExpLUT ranks first by maximum cost (n²⁶ versus n⁴⁸).
+[The initial standings](PE/Standings.lean) include both submissions. The theorem
+`Growing.ranked_eq` places ExpLUT first by maximum cost degree (26 versus 48).
 
 ## Implementations
 
@@ -55,7 +57,7 @@ proves that both are eligible initially and ExpLUT ranks first by maximum cost (
   For every positive layer count, the finite-clock KeyGen machine reads the framed master secret
   and canonical predicate, computes the public key matrix and samples the encoded secret key.
   Its output distribution includes the abort outcome of the one-try box sampler.
-  [Predicate encoding and expressiveness](PE/ExpLUT/Family/LayerPredicate.lean) ·
+  [Predicate encoding and evaluation](PE/ExpLUT/Family/LayerPredicate.lean) ·
   [Matrix evaluator theorem](PE/ExpLUT/Family/LayerKeyPublic.lean) ·
   [KeyGen machine and distribution](PE/ExpLUT/Family/LayerKeyGen.lean)
   After parsing the harness input, installing the register-machine templates and moving
@@ -157,7 +159,7 @@ proves that both are eligible initially and ExpLUT ranks first by maximum cost (
   [KeyGen and game equivalence](PE/ExpLUT/Family/LayerIdealKey.lean).
   The growing-layer simulator has a finite-coin machine and a proved ciphertext law.
   The statistical loss fits the target budget after accounting for all attributes.
-  `LayerFamily.submission_spec` proves correctness, expressiveness, attribute hiding
+  `LayerFamily.submission.1` proves correctness, attribute hiding
   under the registered circular Ring-LWE premise, and the tight cost of each algorithm.
   [Full submission](PE/ExpLUT.lean) · [Reduction overhead](PE/ExpLUT/Family/LayerReductionFactor.lean).
   [Simulator](PE/ExpLUT/Family/LayerSimulation.lean) · [Security bound](PE/ExpLUT/Family/LayerSecurity.lean).
@@ -381,9 +383,9 @@ proves that both are eligible initially and ExpLUT ranks first by maximum cost (
   width on their handler inputs. The selected-key handler computes each trapdoor matrix
   row with polynomial clock and additive workspace growth. Unrolling all rows keeps both
   the total clock and generated code size polynomial. The final copy pays for the output width.
-  `submission_spec` combines the hiding proof with correctness, expressiveness and the
+  `LayerProgram.submission.1` combines the hiding proof with correctness and the
   per-algorithm execution cost proofs.
-  `submission_valid` establishes eligibility at the initial registry strengths.
+  `LayerProgram.submission.2` establishes eligibility at the initial registry strengths.
   [Selected-key resource proof](PE/RingBTVW/LayerRowKeyResources.lean) ·
   [Checked submission](PE/RingBTVW.lean) ·
   [Compiled challenger and cost inequality](PE/RingBTVW/LayerRowMachine.lean) ·
@@ -417,7 +419,7 @@ proves that both are eligible initially and ExpLUT ranks first by maximum cost (
   [Statistical hybrid losses](PE/RingBTVW/LayerHybridLoss.lean) ·
   [Harness correctness and tight total cost](PE/RingBTVW.lean) ·
   [Register agreement](PE/RingBTVW/LayerRegisterAgreement.lean) ·
-  [Expressiveness](PE/RingBTVW/LayerPublicEval.lean) · [Homomorphic evaluator](PE/RingBTVW/LayerEvaluator.lean) ·
+  [Public evaluation and rejection of malformed words](PE/RingBTVW/LayerPublicEval.lean) · [Homomorphic evaluator](PE/RingBTVW/LayerEvaluator.lean) ·
   [Parameters and decryption theorem](PE/RingBTVW/LayerNoise.lean) ·
   [Compiler](PE/RingBTVW/LayerProgram.lean) · [Register stream](PE/RingBTVW/LayerRegisters.lean) ·
   [Recovery probability](PE/RingBTVW/LayerRecovery.lean)
@@ -516,7 +518,7 @@ At index n = t + 1 the test costs at most `testFactor S t hS * A.cost * D.cost`.
 handlers. This includes public-key reconstruction, the adaptive key evaluator, both
 challenge branches and the malformed-query path. `key_clock` bounds the simulated key
 handler on the reduction’s input widths. Together with the setup, public-key, authorization
-and challenge clocks, this gives the polynomial overhead used by `submission_spec`. For the authorization routine,
+and challenge clocks, this gives the polynomial overhead used by `LayerFamily.submission.1`. For the authorization routine,
 the transition-table size is
 O(n) and the clock on the handler input is O(n²). For the key handler,
 `readyKey_size` bounds the transition-table size of the 107-tape evaluator by O(n¹⁸).
