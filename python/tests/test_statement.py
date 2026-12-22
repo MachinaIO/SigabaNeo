@@ -37,7 +37,8 @@ class TestStatementGenerator(unittest.TestCase):
         self.assertIn(":= rfl", bc)
 
     def test_unicode_names_and_bind_check_usage(self):
-        decl, src = ST.generate_dsl_submission(["Example"], "Example.answer₀")
+        decl, src = ST.generate_dsl_submission(["Example.Result'"], "Example.answer₀")
+        self.assertIn("import Example.Result'", src)
         self.assertIn("Example.answer₀.data", src)
         self.assertTrue(decl.startswith("Target_Submission_"))
         with self.assertRaises(SystemExit) as cm:

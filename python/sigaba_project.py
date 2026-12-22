@@ -31,7 +31,9 @@ def _is_lean_segment(s: str) -> bool:
 
 
 def module_name(value: str) -> str:
-    if not isinstance(value, str) or not value or not all(s.isidentifier() for s in value.split(".")):
+    if (not isinstance(value, str) or not value
+            or not all(_is_lean_segment(s) and "!" not in s and "?" not in s
+                       for s in value.split("."))):
         raise Failure("selection", f"invalid or unsupported Lean module name: {value!r}")
     return value
 

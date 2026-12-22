@@ -22,7 +22,9 @@ def _is_lean_segment(s: str) -> bool:
 
 
 def _check_mod(mod: str) -> str:
-    if not isinstance(mod, str) or not mod or not all(s.isidentifier() for s in mod.split(".")):
+    if (not isinstance(mod, str) or not mod
+            or not all(_is_lean_segment(s) and "!" not in s and "?" not in s
+                       for s in mod.split("."))):
         raise ValueError(f"invalid Lean module name: {mod!r}")
     return mod
 

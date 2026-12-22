@@ -513,6 +513,7 @@ class Setup(ProjectTest):
         from sigaba_project import _check_packages, lean_name, module_name
         self.assertEqual(lean_name("Example.answer₀"), "Example.answer₀")
         self.assertEqual(module_name("Example.Spec"), "Example.Spec")
+        self.assertEqual(module_name("ExampleProject.Result'"), "ExampleProject.Result'")
         roots = {"App": self.base / "app", "Shared": self.base / "shared"}
         entries = {
             "Shared": {"type": "path", "dir": "../shared"},

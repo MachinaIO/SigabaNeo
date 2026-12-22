@@ -134,7 +134,7 @@ external project. With no explicit project, the statement command also recognize
 
 ## Supported inputs and limits
 
-- The selected package must directly require the chosen Core. Use one `lakefile.toml` or
+- The selected package must require the chosen Core (directly or through a local dependency). Use one `lakefile.toml` or
   `lakefile.lean`, a matching `lean-toolchain` and an up-to-date standard Lake manifest. Use
   ordinary `lean_lib` modules and dotted identifiers. Both package and library source directories
   may be non-default. Avoid overlapping library roots, escaped names, symlinks and modules that
