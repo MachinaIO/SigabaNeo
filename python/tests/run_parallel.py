@@ -55,6 +55,7 @@ WEIGHT = {
     "test_project.External": 130,
     "test_project.Approved": 95,
     "test_project.Setup": 12,
+    "test_distribution": 110,
     "test_submission": 90,
     "test_consumer": 10,
     "test_release": 6,
@@ -101,14 +102,16 @@ MEMORY = {"test_benchmark.Certificates": 10, "test_benchmark.Sampling": 10,
           "test_hardness": 2, "test_lwemodel_primal": 2, "test_lwemodel_dual": 2,
           "test_lwemodel_misc": 2, "test_submission": 12,
           "test_project.Binding": 8, "test_project.Approved": 8,
-          "test_project.External": 8, "test_project.Setup": 4}
+          "test_project.External": 8, "test_project.Setup": 4, "test_distribution": 8}
 INNER = {"test_benchmark.Certificates", "test_benchmark.Sampling", "test_benchmark.Solutions",
          "test_benchmark.Linking", "test_check.Cases.test_cases"}
 
 # Include the public entry point and subprocess consumers that an import scan cannot see.
-PROJECT = {"test_consumer", "test_project", "test_submission"}
+PROJECT = {"test_consumer", "test_project", "test_submission", "test_distribution"}
 INTERFACE = PROJECT | {"test_cli", "test_evidence", "test_statement", "test_release"}
 FIXTURES = {"tests/cases/": {"test_check"}, "tests/generators/": {"test_benchmark"},
+            "plugin/": {"test_distribution"}, ".claude-plugin/": {"test_distribution"},
+            ".agents/": {"test_distribution"}, ".claude/": {"test_distribution"},
             "tests/integration/": PROJECT, "tests/prepare_example.py": PROJECT,
             "tests/container_smoke.py": INTERFACE, "bin/": INTERFACE,
             ".github/workflows/": INTERFACE, "docker/": INTERFACE, ".dockerignore": INTERFACE}
@@ -162,7 +165,7 @@ def imports(path: Path) -> set[str]:
 
 
 def lean_tests() -> set[str]:
-    """The test modules that run Lean (directly or through the client and the verifiers)."""
+    """The test modules that run Lean directly or through the verifier."""
     lean_mods = {"sigaba_neo", "sigaba_verify"}
     out = PROJECT | {"test_release"}
     for m in modules():

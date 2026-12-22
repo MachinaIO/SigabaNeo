@@ -1,44 +1,59 @@
-# The sigaba-neo plugin
+# sigaba-neo
 
-Skills for cryptographic research with Sigaba-Neo, for Claude Code, Codex and Antigravity:
-`sigaba-research` (the entry point: goals, tasks, runs), `sigaba-dag` (the DAG's rules) and
-`sigaba-problem-author` (new primitives and goals). The protocol is the core's
-`docs/RESEARCH_PROTOCOL.md`.
+The optional plugin contains [one documentation skill](skills/sigaba/SKILL.md) for
+SigabaNeo 0.9.0 and Lean `leanprover/lean4:v4.36.0-rc2`. It explains installation, problem
+authoring, Lean declarations, library reuse and verification. It supplies no executable,
+private Core installation or background service.
 
-## Install
+## Use the instructions directly
 
-```text
-# Claude Code
-/plugin marketplace add MachinaIO/SigabaNeo
-/plugin install sigaba-neo@sigaba-neo
+Open [SKILL.md](skills/sigaba/SKILL.md) as Markdown or copy the entire `skills/sigaba/`
+directory into a skill search directory. Keep its five relative references together.
+No client is required. Install the independent CLI from the selected Core checkout
+using [Installation](skills/sigaba/references/installation.md). A Lake dependency
+provides the library. The CLI is `bin/sigaba` in that checkout.
 
-# Codex
-codex plugin marketplace add https://github.com/MachinaIO/SigabaNeo
+## Optional local plugin installation
+
+Use a trusted checkout containing this version. Set `CORE` to its absolute path, for
+example with `CORE=$(pwd -P)` in the repository root. Choose the relevant client.
+These commands register a local package in that client's configuration. They do not
+install Lean or select a Core for the verifier.
+
+### Claude Code
+
+```sh
+claude plugin marketplace add "$CORE"
+claude plugin install sigaba-neo@sigaba-neo
+claude plugin details sigaba-neo@sigaba-neo
+```
+
+### Codex
+
+```sh
+codex plugin marketplace add "$CORE"
 codex plugin add sigaba-neo@sigaba-neo
-
-# Antigravity (or a local checkout: agy plugin install <checkout>/plugin)
-agy plugin install https://github.com/MachinaIO/SigabaNeo/tree/main/plugin
+codex plugin list --marketplace sigaba-neo
 ```
 
-The skills need the core (the controller and the Lean environment). On first use they run the
-launcher, or run it yourself (from the installed plugin's directory):
+### Antigravity
 
-```bash
-scripts/sigaba install            # clone the pinned core into ~/.sigaba/releases/, build it
-~/.sigaba/bin/sigaba doctor       # check git, gh, the DAG repository, the build, providers
+```sh
+agy plugin validate "$CORE/plugin" --strict
+agy plugin install "$CORE/plugin"
+agy plugin list
 ```
 
-Requirements: git, gh (logged in), Python 3.10+, Lean's elan (`lake`). The first build downloads
-the Mathlib and cslib-frontier caches and takes a while.
+All three distributions read `skills/sigaba/SKILL.md`. Some clients display the qualified
+name `sigaba-neo:sigaba`. After refreshing the client's skill list, an example request is
+“Explain this submission's verification report.” The Lean and verification commands
+also work with the plugin absent.
 
-`scripts/sigaba upgrade` moves to the plugin's current pin (`core.json`) and removes the releases
-older than it (each is a full Mathlib build of several GB). `scripts/sigaba gc [--dry-run]` does
-the same at any time and, once the current core no longer has the old controller (v0.7 and
-later), also removes that controller's caches (`state/`, `bases/`, `records/`, `scratch/`); it
-only reports `worktrees/`, `repositories/` and `authoring/`, which may hold unpushed work.
-`scripts/sigaba uninstall` removes `~/.sigaba/bin/sigaba` and `~/.sigaba/core` and keeps releases,
-state and worktrees. `SIGABA_HOME` moves everything away from `~/.sigaba`; `SIGABA_CORE` uses a checkout of
-the core instead of the installed one.
+## Upgrading
 
-The plugin installs no global hooks. The skills and the launcher are generated from the core's
-`.claude/skills/` (`python3 python/sigaba_research.py skills sync`); do not edit `skills/` here.
+Before replacing an older installation, record the previous Core revision and keep
+the old checkout and local state. Disable obsolete plugin copies and profiles through
+the client's own controls. Put the chosen Core's `bin` first on `PATH`. Use `type -a sigaba`
+and `sigaba doctor --json` to confirm the selected path and revision. The previous
+launcher, bundled installation and three separate skills have been retired. There is
+no plugin-managed upgrade or cleanup routine.
