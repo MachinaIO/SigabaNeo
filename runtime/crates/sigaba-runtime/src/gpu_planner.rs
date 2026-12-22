@@ -67,6 +67,22 @@ pub fn bounds(n: &ExecNode) -> Result<(u64, u64)> {
     })?;
     Ok((w, c))
 }
+pub(crate) fn fleet_schedule(total: u64, width: u64, devices: usize) -> Result<TileSchedule> {
+    let bound = |i: usize| (total as u128 * i as u128 / devices as u128) as usize;
+    let intervals = (0..devices)
+        .map(|device| TileInterval {
+            device,
+            start: bound(device),
+            end: bound(device + 1),
+        })
+        .filter(|i| i.start < i.end)
+        .collect();
+    Ok(TileSchedule::new(
+        total as usize,
+        vec![width as usize; devices],
+        intervals,
+    )?)
+}
 pub fn tiles(n: &ExecNode, c: u64, devices: usize) -> Result<Tiles> {
     let mut out = Tiles::new();
     if devices == 0 || c == 0 {
@@ -81,20 +97,7 @@ pub fn tiles(n: &ExecNode, c: u64, devices: usize) -> Result<Tiles> {
             ..
         } = n
         {
-            let bound = |i: usize| (*total as u128 * i as u128 / devices as u128) as usize;
-            let intervals = (0..devices)
-                .map(|device| TileInterval {
-                    device,
-                    start: bound(device),
-                    end: bound(device + 1),
-                })
-                .filter(|i| i.start < i.end)
-                .collect();
-            let schedule = TileSchedule::new(
-                *total as usize,
-                vec![c.min(*max_tile) as usize; devices],
-                intervals,
-            )?;
+            let schedule = fleet_schedule(*total, c.min(*max_tile), devices)?;
             let mut jobs = vec![];
             for run in schedule.runs() {
                 if (run.width as u64) < *min_tile {

@@ -140,6 +140,11 @@ pub fn allocate(mut spans: Vec<Span>, budget: u64, host: u64) -> Result<Arena> {
     let mut slots: Vec<(usize, u64, StorageRef)> = vec![];
     let mut out = Arena::default();
     for s in spans {
+        // The aligned arena base is never strictly inside another view.
+        if s.bytes == 0 {
+            out.slots.insert(s.id, StorageRef::Device(0));
+            continue;
+        }
         if let Some((last, _, loc)) = slots
             .iter_mut()
             .filter(|(end, capacity, loc)| {
@@ -171,6 +176,17 @@ pub fn allocate(mut spans: Vec<Span>, budget: u64, host: u64) -> Result<Arena> {
             .ok_or("memory budget exceeded")?;
         slots.push((s.end, s.bytes, loc));
         out.slots.insert(s.id, loc);
+    }
+    if out.device == 0
+        && out
+            .slots
+            .values()
+            .any(|s| matches!(s, StorageRef::Device(_)))
+    {
+        if budget == 0 {
+            return Err("memory budget exceeded".into());
+        }
+        out.device = 1;
     }
     Ok(out)
 }

@@ -171,11 +171,11 @@ pub(crate) mod driver {
             }
             // Stream order serializes device table reuse after reduction. Host
             // descriptors need separate storage until their copies complete.
-            let previous = if self.pending == 16 {
-                self.finish(vec![])?
-            } else {
-                0
-            };
+            const SLOTS: usize = 16;
+            let index = self.pending % SLOTS;
+            if self.pending >= SLOTS {
+                self.staging[index].wait()?;
+            }
             let ni = inputs.len() / lanes;
             let no = outputs.len() / lanes;
             let i = self.table + 16 + 8 * params.len() as u64;
@@ -186,13 +186,13 @@ pub(crate) mod driver {
             let status = self.table;
             let slot = self.stride as usize;
             let size = (lanes as u64) * self.stride;
-            if self.pending == self.staging.len() {
+            if index == self.staging.len() {
                 self.staging.push(self.device.staging(size)?);
             }
-            if self.staging[self.pending].bytes().len() < size as usize {
-                self.staging[self.pending] = self.device.staging(size)?;
+            if self.staging[index].bytes().len() < size as usize {
+                self.staging[index] = self.device.staging(size)?;
             }
-            let bytes = self.staging[self.pending].bytes();
+            let bytes = self.staging[index].bytes();
             self.pending += 1;
             let coin_len = coins.len() / lanes;
             for lane in 0..lanes {
@@ -250,6 +250,7 @@ pub(crate) mod driver {
             unsafe {
                 self.device
                     .upload(self.table, &bytes[..(lanes - 1) * slot + used as usize])?;
+                self.staging[index].record(&self.device)?;
                 self.device.launch(
                     id,
                     [x, y, z, a, b, c, l.shared_bytes, l.cooperative as u32],
@@ -268,7 +269,7 @@ pub(crate) mod driver {
                 self.device
                     .reduce(self.table - 16, &statuses, self.pending == 1)?;
             }
-            Ok(previous)
+            Ok(0)
         }
     }
 }

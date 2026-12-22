@@ -1,7 +1,11 @@
 use crate::{Result, artifact_store::*, execution_plan::*, gpu_memory::*, gpu_planner::*};
 use sigaba_exec_graph::{ExecNode::*, audit::*, validate::*, *};
 use sigaba_kernel_abi::{RawView, SigabaX86Image};
-use std::{collections::BTreeMap, io::Read, time::Instant};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::Read,
+    time::Instant,
+};
 
 struct Buffer {
     resident: Option<usize>,
@@ -84,11 +88,97 @@ pub struct Runner<'a> {
     tape: Vec<u8>,
     limits: BTreeMap<usize, u64>,
     trial: bool,
+    full_regions: BTreeSet<usize>,
     pending_status: u32,
     extrapolated: f64,
 }
 fn key(n: &ExecNode) -> usize {
     n as *const _ as usize
+}
+// Follow buffer dependencies to a fixed point, including loop-carried values.
+// Dynamic gathers are represented by a slice with a dynamic family index.
+fn control_regions(root: &ExecNode) -> Result<BTreeSet<usize>> {
+    let mut required = BTreeSet::new();
+    let mut sources = BTreeMap::<u32, Vec<u32>>::new();
+    let mut writers = Vec::new();
+    visit(root, &mut |n| {
+        let mut index = |expr| {
+            if let Some(IndexExpr::Dynamic { index_buffer }) = expr {
+                required.insert(index_buffer);
+            }
+        };
+        let (reads, writes): (&[BufferSlice], &[BufferSlice]) = match n {
+            Call {
+                inputs, outputs, ..
+            }
+            | OracleCall {
+                inputs, outputs, ..
+            } => (inputs, outputs),
+            Copy { src, dst } => (std::slice::from_ref(src), std::slice::from_ref(dst)),
+            Select {
+                selector_buf,
+                candidates,
+                dst,
+            } => {
+                required.insert(*selector_buf);
+                (candidates, std::slice::from_ref(dst))
+            }
+            ImportArtifact { member, dst, .. } => {
+                index(*member);
+                (&[], std::slice::from_ref(dst))
+            }
+            ExportArtifact { member, src, .. } => {
+                index(*member);
+                (std::slice::from_ref(src), &[])
+            }
+            Until { flag_buffer, .. } => {
+                required.insert(*flag_buffer);
+                return Ok(());
+            }
+            _ => return Ok(()),
+        };
+        for v in reads.iter().chain(writes) {
+            if let Some(IndexExpr::Dynamic { index_buffer }) = v.family_index {
+                required.insert(index_buffer);
+            }
+        }
+        for dst in writes {
+            writers.push((key(n), dst.buffer));
+            sources
+                .entry(dst.buffer)
+                .or_default()
+                .extend(reads.iter().map(|v| v.buffer));
+        }
+        Ok(())
+    })?;
+    let mut work: Vec<_> = required.iter().copied().collect();
+    while let Some(id) = work.pop() {
+        for src in sources.remove(&id).unwrap_or_default() {
+            if required.insert(src) {
+                work.push(src);
+            }
+        }
+    }
+    let mut full: BTreeSet<_> = writers
+        .into_iter()
+        .filter_map(|(k, id)| required.contains(&id).then_some(k))
+        .collect();
+    fn mark(n: &ExecNode, full: &mut BTreeSet<usize>) -> bool {
+        let writes = match n {
+            Seq { nodes } => nodes.iter().fold(false, |any, x| mark(x, full) || any),
+            Loop { body, .. }
+            | Until { body, .. }
+            | Parallel { body, .. }
+            | TileParallel { body, .. } => mark(body, full),
+            _ => full.contains(&key(n)),
+        };
+        if writes && matches!(n, Parallel { .. } | TileParallel { .. }) {
+            full.insert(key(n));
+        }
+        writes
+    }
+    mark(root, &mut full);
+    Ok(full)
 }
 fn plus(a: u64, b: u64) -> Result<u64> {
     a.checked_add(b).ok_or_else(|| "size overflow".into())
@@ -296,6 +386,7 @@ impl<'a> Runner<'a> {
             tape,
             limits: BTreeMap::new(),
             trial: false,
+            full_regions: BTreeSet::new(),
             pending_status: 0,
             extrapolated: 0.,
         })
@@ -500,31 +591,31 @@ impl<'a> Runner<'a> {
                 axis_var,
                 body,
                 total,
+                max_tile,
                 ..
             } => {
                 let previous = self.owner;
-                let mut classes = BTreeMap::new();
-                if self.trial {
-                    for &(_, len) in &self.plan.tiles[axis_var] {
-                        *classes.entry(len).or_insert(0u64) += 1;
+                let devices = self.plan.identity.mapping.len();
+                if self.trial && !self.full_regions.contains(&key(n)) {
+                    let schedule =
+                        fleet_schedule(*total, self.plan.selected_c.min(*max_tile), devices)?;
+                    for class in schedule.wave_classes() {
+                        let mult = class.multiplicity as u64;
+                        let start = self.sample_start(mult)?;
+                        for job in class.jobs {
+                            self.owner = job.device;
+                            a.insert(*axis_var, (job.start as u64, (job.end - job.start) as u64));
+                            status = status.max(self.eval(body, a, l, cur, None)?);
+                        }
+                        self.sample_end(start, mult)?;
                     }
-                }
-                for t in self.plan.tiles[axis_var].clone() {
-                    let mult = if self.trial {
-                        let Some(m) = classes.remove(&t.1) else {
-                            continue;
-                        };
-                        m
-                    } else {
-                        1
-                    };
-                    let start = self.sample_start(mult)?;
-                    self.owner = (((t.0 as u128 + 1) * self.plan.identity.mapping.len() as u128
-                        - 1)
-                        / (*total as u128)) as usize;
-                    a.insert(*axis_var, t);
-                    status = status.max(self.eval(body, a, l, cur, None)?);
-                    self.sample_end(start, mult)?;
+                } else {
+                    for t in self.plan.tiles[axis_var].clone() {
+                        self.owner =
+                            (((t.0 as u128 + 1) * devices as u128 - 1) / (*total as u128)) as usize;
+                        a.insert(*axis_var, t);
+                        status = status.max(self.eval(body, a, l, cur, None)?);
+                    }
                 }
                 self.owner = previous;
                 a.remove(axis_var);
@@ -548,7 +639,10 @@ impl<'a> Runner<'a> {
             } => {
                 let bound = self.limits.get(&key(n)).copied().unwrap_or(*count);
                 let width = self.plan.selected_w;
-                let sample = self.trial && matches!(n, Parallel { .. }) && bound > width;
+                let sample = self.trial
+                    && !self.full_regions.contains(&key(n))
+                    && matches!(n, Parallel { .. })
+                    && bound > width;
                 let mult = if sample { bound / width } else { 1 };
                 let bound = if sample { width + bound % width } else { bound };
                 let flag = if let Until { flag_buffer, .. } = n {
@@ -927,6 +1021,7 @@ impl<'a> Runner<'a> {
                 r.buf.get_mut(id).unwrap().raw.copy_from_slice(v)
             }
         };
+        self.full_regions = control_regions(&self.g.root)?;
         let production_store = std::mem::take(&mut self.store);
         self.trial = true;
         let result = (|| {

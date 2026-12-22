@@ -1218,7 +1218,7 @@ fn read_access(buffer: u32, end: u64) -> AccessRecord {
     }
 }
 fn ranges_overlap(a0: u64, a1: u64, b0: u64, b1: u64) -> bool {
-    a0 < a1 && b0 < b1 && a0 < b1 && b0 < a1
+    !(a1 <= b0 || b1 <= a0)
 }
 
 /// Conservative cross-iteration WW and RW conflict check for `Parallel` / `TileParallel`
@@ -1231,6 +1231,8 @@ fn check_parallel_conflicts(
         for b in &current.buffers {
             if (a.is_write || b.is_write)
                 && a.buffer == b.buffer
+                && a.start < a.end
+                && b.start < b.end
                 && ranges_overlap(a.start, a.end, b.start, b.end)
             {
                 return Err(ValidationError::ParallelConflict {
@@ -1500,7 +1502,16 @@ mod tests {
     }
 
     #[test]
+    fn rejects_empty_input_inside_another_input() {
+        check_input_overlap(8, 0);
+    }
+
+    #[test]
     fn rejects_overlapping_inputs_in_call() {
+        check_input_overlap(0, 16);
+    }
+
+    fn check_input_overlap(offset: u64, len: u64) {
         let mut graph = ExecGraph {
             format_version: 1,
             abi_version: 1,
@@ -1527,6 +1538,8 @@ mod tests {
         } = &mut graph.root
         {
             inputs.push(inputs[0].clone());
+            inputs[1].byte_offset = TileExpr::Const(offset);
+            inputs[1].byte_len = TileExpr::Const(len);
             outputs.clear();
         }
         let opts = ValidationOptions {

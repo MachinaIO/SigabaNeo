@@ -130,6 +130,10 @@ int sigaba_gpu_memcpy_h2d(SigabaGpuContext *ctx, uint64_t dst_dev, const void *s
 int sigaba_gpu_memcpy_d2h(SigabaGpuContext *ctx, void *dst_host, uint64_t src_dev, uint64_t bytes);
 int sigaba_gpu_memcpy_d2d(SigabaGpuContext *ctx, uint64_t dst_dev, uint64_t src_dev, uint64_t bytes);
 int sigaba_gpu_memset(SigabaGpuContext *ctx, uint64_t dst_dev, uint8_t value, uint64_t bytes);
+int sigaba_gpu_event_create(void **event);
+int sigaba_gpu_event_record(SigabaGpuContext *ctx, void *event);
+int sigaba_gpu_event_wait(void *event);
+void sigaba_gpu_event_destroy(void *event);
 int sigaba_gpu_sync(SigabaGpuContext *ctx);
 
 // CUDA Driver API PTX module loading (exact verified .ptx text, zero nvcc recompilation).

@@ -71,7 +71,16 @@ def _gpu_unavailable_reason(output: str) -> str | None:
     lower = output.lower()
     if "rebuild with --features gpu" in lower:
         return "sigaba-runtime built without GPU feature"
-    for marker in ("no cuda-capable device", "cuda_error_no_device", "no device", "hip error"):
+    for marker in (
+        "no cuda-capable device",
+        "cuda_error_no_device",
+        "no device",
+        "hip error",
+        "gpu 100:",
+        "gpu 35:",
+        "sigabagpusetdevice(d) failed: 100",
+        "sigabagpusetdevice(d) failed: 35",
+    ):
         if marker in lower:
             return "no GPU device available"
     return None

@@ -41,6 +41,23 @@ int sigaba_gpu_host_alloc_mapped(SigabaGpuContext*c,uint64_t n,void**p,uint64_t*
     return e;
 }
 int sigaba_gpu_host_free(void*p){return sigabaGpuFreeHost(p);}
+int sigaba_gpu_event_create(void **event) {
+    sigabaGpuEvent_t e;
+    TRY(sigabaGpuEventCreateWithFlags(&e, sigabaGpuEventDisableTiming));
+    *event = e;
+    return 0;
+}
+int sigaba_gpu_event_record(SigabaGpuContext *ctx, void *event) {
+    TRY(sigabaGpuEventRecord(static_cast<sigabaGpuEvent_t>(event), ctx->stream));
+    return 0;
+}
+int sigaba_gpu_event_wait(void *event) {
+    TRY(sigabaGpuEventSynchronize(static_cast<sigabaGpuEvent_t>(event)));
+    return 0;
+}
+void sigaba_gpu_event_destroy(void *event) {
+    sigabaGpuEventDestroy(static_cast<sigabaGpuEvent_t>(event));
+}
 int sigaba_gpu_sync(SigabaGpuContext*c){TRY(sigabaGpuStreamSynchronize(c->stream));return 0;}
 int sigaba_gpu_memcpy_h2d(SigabaGpuContext*c,uint64_t d,const void*s,uint64_t n){TRY(sigabaGpuMemcpyAsync((void*)d,s,n,sigabaGpuMemcpyHostToDevice,c->stream));return 0;}
 int sigaba_gpu_memcpy_d2h(SigabaGpuContext*c,void*d,uint64_t s,uint64_t n){TRY(sigabaGpuMemcpyAsync(d,(void*)s,n,sigabaGpuMemcpyDeviceToHost,c->stream));return 0;}

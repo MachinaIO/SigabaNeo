@@ -53,6 +53,10 @@ unsafe extern "C" {
     fn sigaba_gpu_memcpy_d2h(c: Ptr, d: *mut u8, s: u64, n: u64) -> i32;
     fn sigaba_gpu_memset(c: Ptr, d: u64, v: u8, n: u64) -> i32;
     fn sigaba_gpu_reduce_status_max(c: Ptr, d: u64, s: *const u64, n: usize) -> i32;
+    fn sigaba_gpu_event_create(event: *mut Ptr) -> i32;
+    fn sigaba_gpu_event_record(c: Ptr, event: Ptr) -> i32;
+    fn sigaba_gpu_event_wait(event: Ptr) -> i32;
+    fn sigaba_gpu_event_destroy(event: Ptr);
     fn sigaba_gpu_sync(c: Ptr) -> i32;
     fn sigaba_gpu_module_load_ptx(c: Ptr, p: *const u8, n: usize, m: *mut Ptr) -> i32;
     fn sigaba_gpu_module_get_function(m: Ptr, s: *const i8, f: *mut Ptr) -> i32;
@@ -205,7 +209,9 @@ impl Device {
             ))?
         }
         unsafe { std::ptr::write_bytes(host.cast::<u8>(), 0, n as usize) };
-        Ok(Staging(host, n as usize))
+        let mut staging = Staging(host, n as usize, null_mut());
+        check(unsafe { sigaba_gpu_event_create(&mut staging.2) })?;
+        Ok(staging)
     }
     /// # Safety
     /// All addresses must belong to this device and remain valid throughout replay.
@@ -234,7 +240,7 @@ impl Device {
         check(unsafe { sigaba_gpu_activate(self.ctx) })
     }
     /// # Safety
-    /// Keep the source immutable and both regions live until finish.
+    /// Keep the source immutable and both regions live until the copy completes.
     pub unsafe fn upload(&self, dst: u64, src: &[u8]) -> Result<(), String> {
         self.activate()?;
         if src.is_empty() {
@@ -381,8 +387,14 @@ fn driver_graph() {
     assert_eq!(output, [2, 0, 0, 0]);
 }
 
-pub struct Staging(Ptr, usize);
+pub struct Staging(Ptr, usize, Ptr);
 impl Staging {
+    pub fn record(&self, device: &Device) -> Result<(), String> {
+        check(unsafe { sigaba_gpu_event_record(device.ctx, self.2) })
+    }
+    pub fn wait(&self) -> Result<(), String> {
+        check(unsafe { sigaba_gpu_event_wait(self.2) })
+    }
     pub fn bytes(&mut self) -> &mut [u8] {
         unsafe { std::slice::from_raw_parts_mut(self.0.cast(), self.1) }
     }
@@ -390,6 +402,9 @@ impl Staging {
 impl Drop for Staging {
     fn drop(&mut self) {
         unsafe {
+            if !self.2.is_null() {
+                sigaba_gpu_event_destroy(self.2);
+            }
             sigaba_gpu_host_free(self.0);
         }
     }

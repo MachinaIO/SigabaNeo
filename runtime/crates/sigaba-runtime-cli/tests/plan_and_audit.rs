@@ -324,11 +324,38 @@ fn gpu_tile_alias_and_budget() {
 #[cfg(feature = "gpu")]
 #[test]
 fn gpu_chain_keeps_intermediate_resident() -> sigaba_runtime::Result<()> {
+    run_chain(1, 20, ADD1_PTX)
+}
+
+#[cfg(feature = "gpu")]
+#[test]
+fn gpu_empty_views_are_nonzero_and_aligned() -> sigaba_runtime::Result<()> {
+    let check = ADD1_PTX.replace(
+        "    mov.u32 %r0, %tid.x;",
+        r#"
+    setp.eq.u64 %p0, %rd5, 0;
+    @%p0 bra BAD;
+    setp.eq.u64 %p0, %rd6, 0;
+    @%p0 bra BAD;
+    or.b64 %rd7, %rd5, %rd6;
+    and.b64 %rd7, %rd7, 7;
+    setp.eq.u64 %p0, %rd7, 0;
+    @%p0 bra DONE;
+BAD:
+    st.global.u32 [%rd3], 2;
+    ret;
+    mov.u32 %r0, %tid.x;"#,
+    );
+    run_chain(0, 1, &check)
+}
+
+#[cfg(feature = "gpu")]
+fn run_chain(bytes: usize, count: u32, ptx: &str) -> sigaba_runtime::Result<()> {
     use sigaba_exec_graph::{ExecGraph, audit::KernelManifest};
     use sigaba_runtime::{cpu_runner::Runner, gpu_executor::identity};
     let dir = tempfile::tempdir()?;
-    let sha = hash(ADD1_PTX.as_bytes());
-    fs::write(dir.path().join("add1.bin"), ADD1_PTX)?;
+    let sha = hash(ptx.as_bytes());
+    fs::write(dir.path().join("add1.bin"), ptx)?;
     let path = dir.path().join("manifest");
     fs::write(
         &path,
@@ -336,15 +363,15 @@ fn gpu_chain_keeps_intermediate_resident() -> sigaba_runtime::Result<()> {
     )?;
     let manifest = KernelManifest::load(&path)?;
     let one = json!({"Const":1});
-    let view = |id: u32| json!({"buffer":id,"byte_len":one,"byte_offset":{"Const":0}});
+    let view = |id: u32| json!({"buffer":id,"byte_len":{"Const":bytes},"byte_offset":{"Const":0}});
     let call = |i, o| {
         json!({"Call":{"op_id":"add1","scalar_params":[one],"inputs":[view(i)],"outputs":[view(o)],
         "artifacts":{"ptx":{"symbol":"add1","sha256":sha,"ptx_launch":{"grid":[one,one,one],"block":[one,one,one],"shared_bytes":{"Const":0},"cooperative":false}}}}})
     };
     let g: ExecGraph = serde_json::from_value(json!({
-        "format_version":1,"abi_version":1,"name":"chain","inputs":[{"buffer":0,"name":"in"}],"outputs":[{"buffer":2,"name":"out"}],
-        "buffers":(0..3).map(|id|json!({"id":id,"element_bytes":1,"align":8})).collect::<Vec<_>>(),
-        "root":{"Seq":{"nodes":[call(0,1),call(1,2)]}}
+        "format_version":1,"abi_version":1,"name":"chain","inputs":[{"buffer":0,"name":"in"}],"outputs":[{"buffer":count,"name":"out"}],
+        "buffers":(0..=count).map(|id|json!({"id":id,"element_bytes":bytes,"align":8})).collect::<Vec<_>>(),
+        "root":{"Seq":{"nodes":(0..count).map(|i|call(i,i+1)).collect::<Vec<_>>()}}
     }))?;
     let (id, _) = identity(
         g.canonical_digest()?,
@@ -354,9 +381,9 @@ fn gpu_chain_keeps_intermediate_resident() -> sigaba_runtime::Result<()> {
         true,
     )?;
     let mut r = unsafe { Runner::new(&g, &manifest, None, id, 1, 1, 4096, 0)? };
-    r.input(0, &[40])?;
+    r.input(0, &vec![40; bytes])?;
     assert_eq!(r.run(None)?, 0);
-    assert_eq!(r.output(2), [42]);
+    assert_eq!(r.output(count), vec![40 + count as u8; bytes]);
     assert_eq!(r.gpu_counts(), (1, 1, 1));
     Ok(())
 }

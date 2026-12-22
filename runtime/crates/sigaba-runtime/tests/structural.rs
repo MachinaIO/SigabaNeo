@@ -218,3 +218,74 @@ fn estimate_samples_tile_widths_and_parallel_waves() -> Result<()> {
     }
     Ok(())
 }
+
+fn probe_graph(g: &ExecGraph, devices: Vec<i32>) -> Result<Runner<'_>> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("manifest");
+    std::fs::write(&path, b"{}")?;
+    let manifest = KernelManifest::load(&path)?;
+    let (mut id, _) = identity(
+        g.canonical_digest()?,
+        manifest.manifest_digest.clone(),
+        None,
+        false,
+        true,
+    )?;
+    id.mapping = devices;
+    unsafe { Runner::new(g, &manifest, None, id, 1, 1, 4096, 0) }
+}
+
+#[test]
+fn probe_preserves_second_tile_through_copy() -> Result<()> {
+    let word = |buffer: u32, offset: u32| json!({"buffer":buffer,"byte_offset":{"Const":offset},"byte_len":{"Const":8}});
+    let mut tile = word(1, 0);
+    tile["byte_offset"] = json!({"Affine":{"axis_var":0,"base":0,"start_coeff":8,"len_coeff":0}});
+    let g: ExecGraph = serde_json::from_value(json!({
+        "format_version":1,"abi_version":1,"name":"selector_tiles",
+        "buffers":(0..4).map(|id|json!({"id":id,"element_bytes":if id==1 {16}else{8},"align":8})).collect::<Vec<_>>(),
+        "inputs":[{"name":"zero","buffer":0},{"name":"words","buffer":1}],
+        "outputs":[{"name":"result","buffer":3}],
+        "root":{"Seq":{"nodes":[
+            {"TileParallel":{"axis_var":0,"min_tile":1,"max_tile":1,"total":2,"body":{"Copy":{"src":word(0,0),"dst":tile}}}},
+            {"Copy":{"src":word(1,8),"dst":word(2,0)}},
+            {"Select":{"selector_buf":2,"candidates":[word(0,0)],"dst":word(3,0)}}
+        ]}}
+    }))?;
+    let mut r = probe_graph(&g, vec![0])?;
+    r.input(0, &[0; 8])?;
+    r.input(1, &[1; 16])?;
+    r.estimate()?;
+    assert_eq!(r.output(1), [1; 16]);
+    assert_eq!(r.run(None)?, 0);
+    assert_eq!(r.output(1), [0; 16]);
+    Ok(())
+}
+
+#[test]
+fn probe_samples_equal_widths_on_both_owners() -> Result<()> {
+    static VISITS: [AtomicUsize; 2] = [AtomicUsize::new(0), AtomicUsize::new(0)];
+    fn record(_: u32, _: &str, v: &[Vec<u8>]) -> Result<Vec<Vec<u8>>> {
+        VISITS[v[0][0] as usize].fetch_add(1, Ordering::Relaxed);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        Ok(vec![])
+    }
+    let g: ExecGraph = serde_json::from_value(json!({
+        "format_version":1,"abi_version":1,"name":"fleet_probe",
+        "buffers":[{"id":0,"element_bytes":8,"align":8}],
+        "inputs":[{"name":"owners","buffer":0}],"outputs":[],
+        "root":{"TileParallel":{"axis_var":0,"min_tile":1,"max_tile":1,"total":8,
+            "body":{"OracleCall":{"channel":0,"impl_id":"owner","outputs":[],"inputs":[
+                {"buffer":0,"byte_len":{"Const":1},"byte_offset":{"Affine":{"axis_var":0,"base":0,"start_coeff":1,"len_coeff":0}}}
+            ]}}}}
+    }))?;
+    let mut r = probe_graph(&g, vec![0, 1])?;
+    r.input(0, &[0, 0, 0, 0, 1, 1, 1, 1])?;
+    r.oracle = Some(record);
+    // Two one-millisecond jobs per wave, extrapolated over four waves.
+    assert!(r.estimate()?.0 >= 0.008);
+    // Four probe passes, each sampling one wave of four identical waves.
+    for visits in &VISITS {
+        assert_eq!(visits.load(Ordering::Relaxed), 4);
+    }
+    Ok(())
+}
