@@ -1,5 +1,6 @@
 import ExpLUT.DenseChecked
-import PE.ExpLUT.Practical.IR.Text
+import ExpLUT.IRBranch
+import PE.ExpLUT.Practical.IR.Artifact
 
 /-! Schedule lowering for the padded dense implementation. Host operations
 prepare blocks of input bytes, and the projections below place fused GPU
@@ -25,7 +26,7 @@ def irActions (p : Shape) (s : Stage) (o : ExpLUTIR.Op) : List Action :=
   | .setup, .trap => [.host .setupPrepare]
   | .setup, .lift => [.grid .setup (p.rows+tau)]
   | .setup, .publicKey => [.host .setupFinish]
-  | .keyGen, .evalPK => (List.range p.steps).flatMap (evalStep tau false)
+  | .keyGen, .evalPK => (List.range p.steps).flatMap (fun t => irSteps tau false t 0)
   | .keyGen, .extension => [.host .keyPrepare]
   | .keyGen, .targets => [.grid .factor 16, .host .checkFactor, .grid .keyGen 4]
   | .keyGen, .samplePre => [.grid .sample 4]
@@ -33,7 +34,7 @@ def irActions (p : Shape) (s : Stage) (o : ExpLUTIR.Op) : List Action :=
   | .enc, .ternary => [.host .encPrepare]
   | .enc, .encrypt => [.grid .enc (p.rows+tau)]
   | .enc, .companion => [.grid .companion (4*(2*tau)*tau*2)]
-  | .dec, .evalCT => [.host .initCT] ++ (List.range p.steps).flatMap (evalStep tau true)
+  | .dec, .evalCT => [.host .initCT] ++ (List.range p.steps).flatMap (fun t => irSteps tau true t 0)
   | .dec, .inner => [.grid .dec 4]
   | .dec, .decode => [.grid .decode 1]
   | _, _ => []
@@ -44,7 +45,7 @@ def irLaunches (p : Shape) (s : Stage) (g : ExpLUTIR.Design) :=
 theorem ir_launches (p : Shape) (s : Stage) :
     irLaunches p s ExpLUTIR.program = graph p s := by
   cases s <;> simp [irLaunches,irStage,ExpLUTIR.program,ExpLUTIR.Graph.ops,
-    ExpLUTIR.setup,ExpLUTIR.keyGen,ExpLUTIR.enc,ExpLUTIR.dec,irActions,graph]
+    ExpLUTIR.setup,ExpLUTIR.keyGen,ExpLUTIR.enc,ExpLUTIR.dec,irActions,ir_steps,graph]
 
 def irJobs (p : Shape) (g : ExpLUTIR.Design) : List Job :=
   [Stage.setup,.keyGen,.enc,.dec].flatMap fun s =>
@@ -121,6 +122,11 @@ theorem ir_history {text : String} {p : Dense.Plan} {s : Shape} {d : Lachesis.Fr
 
   exact checked_full profile (ir_execution pass).2
 
+theorem ir_artifact (p : Plan) (s : Shape) (d : Lachesis.Front.KDecoded) :
+    irRun ExpLUTIR.source p s d = Checked.run p s d := by
+  rw [ir_run,ite_eq_left ExpLUTIR.source_supported]
+
+#print axioms ir_artifact
 #print axioms ir_launches
 #print axioms ir_jobs
 #print axioms ir_plan

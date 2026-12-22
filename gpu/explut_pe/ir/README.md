@@ -23,6 +23,9 @@ cmp /tmp/protocol.peir ir/protocol.peir
 Both toolchains parse [protocol.peir](protocol.peir). The Make target checks
 the generated source, exercises rejection, derives the two dense schedules
 for each width and links eight sets of generator requests and lazy emitters.
+It also injects a failure at each of the 29 node visits, checks the order of
+the ten sampler commands and tests all 520 paths for the two field choices
+at radix 2 and 16. Input values in the failure-injection test are unit tokens.
 It does not materialize the full gate lists or launch the GPU. The expanded
 gate implementation is large. Use `make verified-gate` for its proof audit and
 driver tests and `make verified-gate-gpu` for the GPU driver tests.
@@ -66,10 +69,29 @@ The shared [Lean sources](../../../AdvancedEncryption/PE/ExpLUT/Practical/IR)
 contain no backend callbacks in the syntax. The Std-only modules compile on
 both Lean 4.35 and 4.36. The mathematical interpretation uses 4.36.
 
-* `ExpLUTIR.roundtrip` recovers every bundle from printed characters.
+* `ExpLUTIR.source_eq` binds the repository file through `include_str`.
+  `ExpLUTIR.roundtrip` recovers every bundle from printed characters.
   `Expr.inferred`, `Graph.checked` and `no_redraw` cover reconstruction and
   typed draw-site checks. `Graph.congr` lifts per-operation equality, including
   aborts, to the whole graph.
+* `Graph.traced` gives the executed prefix up to and including an abort.
+  `IR.local_read` and `IR.masked` prove that each draw can see only its
+  reserved tape addresses. Clearing every other bit preserves the result,
+  even on short tapes. This concerns information flow in the semantics.
+  It does not bound timing or physical memory accesses.
+* `IR.Sampler.one_preparation` hoists trap-dependent FFT and LDL out of
+  the column and retry loops. `IR.Sampler.execute_dense` and
+  `IR.Sampler.execute_fast` interpret the same typed commands with two
+  arithmetic implementations. The LDL program computes each pivot and
+  Schur update. No candidate factor is supplied as an input. Adaptive
+  gadget centers are recomputed after each digit write.
+* `IR.Eval.separated` and `IR.Eval.reuse` prove that the public route
+  and product matrices stored at each edge can be read by an arbitrary
+  sequence of ciphertext passes. The branch layout uses two radix positions.
+  A parent index is a `Fin` bounded by the current edge number.
+  `IR.Backend.agrees` identifies all four encoded stages including invalid
+  inputs. `IR.Accelerator.fft` adds the packed NTT representation of the
+  extended vector and phase in calendar decryption.
 * `IR.machine_eq`, `IR.suite` and `IR.fast_eq` identify the encoded finite
   protocol, including the classical, indexed, column-retry and fast calendar
   policies. `IR.law` relates the joint observations to the reference machines.
@@ -77,8 +99,16 @@ both Lean 4.35 and 4.36. The mathematical interpretation uses 4.36.
   files. `IR.uniform` uses one clocked generator with a public layout packet.
   `VerifiedGate.Frontend.execution` and `distribution` link the text to the
   parsed [gate PTX](../verified_gate/gate.ptx) and to the tape-machine law.
-  `Frontend.packed` also relates the fast calendar interpretation to the
-  indexed packed model under its stated guard.
+  `Frontend.file_program` and `file_law` compare the lowered program to
+  gate execution with serialized files. `Frontend.fast_program` relates
+  the fast calendar program, packed channel and gate execution for a
+  supplied correct gate listing with the stated guard.
+* [IRBranch.lean](../lachesis_verify/ExpLUT/IRBranch.lean) expands each
+  edge to switch, digits, multiply, product and save or helper. The launch
+  order is independent of the runtime field. `ir_multiply` uses the field
+  read from key memory and requires its value to be below two.
+  `ir_switch`, `ir_digit`, `ir_helper` and `ir_lut` identify the argument
+  bytes' addresses in the dense launch packets.
 * [IRSchedule.lean](../lachesis_verify/ExpLUT/IRSchedule.lean) expands fused
   operations and the per-step evaluation loop. `ir_jobs` proves exact host
   and kernel order for any dense shape. `ir_history` transfers a successful

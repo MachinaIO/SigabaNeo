@@ -14,4 +14,4 @@ name = "ExpLUT"
 [[lean_lib]]
 name = "SharedIR"
 srcDir = "../../../AdvancedEncryption"
-roots = ["PE.ExpLUT.Practical.IR.Graph", "PE.ExpLUT.Practical.IR.Protocol", "PE.ExpLUT.Practical.IR.Semantics", "PE.ExpLUT.Practical.IR.Import", "PE.ExpLUT.Practical.IR.Validate", "PE.ExpLUT.Practical.IR.Bundle", "PE.ExpLUT.Practical.IR.Words", "PE.ExpLUT.Practical.IR.Assembly", "PE.ExpLUT.Practical.IR.Lexer", "PE.ExpLUT.Practical.IR.Text"]
+roots = ["PE.ExpLUT.Practical.IR.Graph", "PE.ExpLUT.Practical.IR.Protocol", "PE.ExpLUT.Practical.IR.Semantics", "PE.ExpLUT.Practical.IR.Import", "PE.ExpLUT.Practical.IR.Validate", "PE.ExpLUT.Practical.IR.Bundle", "PE.ExpLUT.Practical.IR.Words", "PE.ExpLUT.Practical.IR.Assembly", "PE.ExpLUT.Practical.IR.Lexer", "PE.ExpLUT.Practical.IR.Text", "PE.ExpLUT.Practical.IR.Trace", "PE.ExpLUT.Practical.IR.Refine", "PE.ExpLUT.Practical.IR.Artifact", "PE.ExpLUT.Practical.IR.Pipeline", "PE.ExpLUT.Practical.IR.Branches", "PE.ExpLUT.Practical.IR.Walk"]

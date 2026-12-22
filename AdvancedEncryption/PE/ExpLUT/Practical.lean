@@ -62,7 +62,7 @@ import PE.ExpLUT.Practical.CircuitUniform
 import PE.ExpLUT.Practical.Correctness.ListingCost
 import PE.ExpLUT.Practical.Correctness.FileReliability
 import PE.ExpLUT.Practical.Correctness.Deliver
-import PE.ExpLUT.Practical.IR.Source
+import PE.ExpLUT.Practical.IR.Accelerator
 
 /-! Practical parameters and conditional games for ExpLUT PE, independent of the
 registry used by the asymptotic submission. -/
