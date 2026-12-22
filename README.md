@@ -139,6 +139,12 @@ and κ-bit messages at index κ. `OTP.ShannonPad` proves perfect secrecy and `OT
 proves semantic security. Both certify tight quadratic execution costs for encryption
 and decryption on the same tape machines.
 
+The [polynomial hashes](SigabaNeoStd/Foundations/PolyUHF.lean) accept up to κ
+blocks of κ bits at each positive index. `PolyUHF.PolynomialHash` bounds collision
+probability by κ / 2^κ and `PolyUHF.PolynomialPUF` bounds adaptive prediction
+probability by (κ + 1) / 2^κ. Both bounds are negligible. The
+[machine costs](docs/PRIMITIVES.md#examples) include the encoded set of message lengths.
+
 The [one-bit public-key encryption example](SigabaNeoStd/Examples/README.md) follows a
 primitive, a decision-LWE assumption, a random oracle, a problem and a proof-bearing
 submission. `SigabaNeo.Examples.RegevPKE.Regev` proves exact decryption, conditional

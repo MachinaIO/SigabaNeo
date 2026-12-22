@@ -42,6 +42,65 @@ example (a : Cipher.Alg) :
   cases a <;> exact h
 end
 
+-- Both polynomial hashes use the full binary field at every positive index.
+section
+open SigabaNeo SigabaNeo.Foundations SigabaNeo.Foundations.PolyUHF
+
+private def hashParams (puf : Bool) (κ : ℕ) : UHF.BoundParams where
+  keyLen := if puf then 2 * max 1 κ else max 1 κ
+  msgLens := (Finset.range (κ + 1)).image (fun i ↦ i * max 1 κ)
+  digestLen := max 1 κ
+  eps := ((κ + puf.toNat : ℕ) : ℚ) / 2 ^ max 1 κ
+
+example : UniversalHash = EpsUHF (hashParams false) [] := rfl
+example : PairwiseHash = EpsPUF (hashParams true) [] := rfl
+
+example (puf : Bool) :
+    Cslib.Crypto.Negligible (fun κ ↦ Real.toNNReal ((hashParams puf κ).eps : ℝ)) :=
+  Binary.eps_negligible puf
+
+example : (Binary.params false 0).msgLens = {0} ∧ (Binary.params true 0).digestLen = 1 ∧
+    (Binary.params false 0).eps = 0 ∧ (Binary.params true 0).eps = 1 / 2 := by
+  refine ⟨by decide, rfl, ?_⟩
+  norm_num [Binary.params, Binary.width]
+example : (Binary.params false 1).msgLens = {0, 1} ∧ (Binary.params true 1).eps = 1 := by
+  refine ⟨by decide, ?_⟩
+  norm_num [Binary.params, Binary.width]
+example : (Binary.params false 3).msgLens = {0, 3, 6, 9} ∧
+    (Binary.params false 3).eps = 3 / 8 ∧ (Binary.params true 3).eps = 1 / 2 := by
+  refine ⟨by decide, ?_⟩
+  norm_num [Binary.params, Binary.width]
+
+example : TightCost (PolynomialHash.data.algCost .H) (.polynomial 6 (by decide)) :=
+  PolynomialHash.1.2 .H
+example : TightCost (PolynomialPUF.data.algCost .H) (.polynomial 6 (by decide)) :=
+  PolynomialPUF.1.2 .H
+
+-- Exercise the framed programs with a concrete basis of GF(8), α³ = α + 1.
+-- In big-endian words, x = 110, the three blocks are 101, 001, 100 and the pad is 011.
+private def gf8Mask := [false, true, true]
+private def gf8Key := [true, true, false]
+private def gf8Msg := [true, false, true, false, false, true, true, false, false]
+
+open SigabaNeo.Tape
+
+example (pw : List Bool) :
+    Prog.run (Binary.program false gf8Mask).flat
+      (inputStore 0 (encodeTuple [pw, gf8Key, gf8Msg])) 1 = encodeTuple [[true, false, false]] := by
+  rw [Binary.run_program _ _ _ _ _ (by decide)]
+  rfl
+
+example (pw : List Bool) :
+    Prog.run (Binary.program true gf8Mask).flat
+      (inputStore 0 (encodeTuple [pw, gf8Key ++ [false, true, true], gf8Msg])) 1 =
+        encodeTuple [[true, true, false]] := by
+  rw [Binary.run_program _ _ _ _ _ (by decide)]
+  rfl
+
+example : Binary.digest false gf8Mask gf8Key [] = [false, false, true] := by decide
+example : Binary.digest false gf8Mask gf8Key [false, false, false] = gf8Key := by decide
+end
+
 namespace SigabaNeo.Tests.Submission
 open SigabaNeo.DSL SigabaNeo.DSL.Tests Cslib Turing MultiTapeMachine MultiTapePTM RepeatUntilBlank
 

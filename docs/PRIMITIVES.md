@@ -123,10 +123,35 @@ The distinguishing advantage is zero in both games. Encryption and decryption
 each have tight quadratic worst-case execution cost. The maximum includes
 long raw inputs that consume the full clock during loading.
 
-[`PolyUHF.PolynomialHash` and `PolyUHF.PolynomialPUF`](../SigabaNeoStd/Foundations/PolyUHF.lean)
-use `K = 127` and a block bound of eight. Their problems supply the named
-slot `p`. The proofs use `prime_mersenne127` for the fixed modulus. For other
-settings, reuse `epsUHF_spec` and `epsPUF_spec` in a new pair of declarations.
+The [polynomial hash problems](../SigabaNeoStd/Foundations/PolyUHF.lean) fill
+the primitive's `p` slot with [`Binary.params`](../SigabaNeoStd/Foundations/PolyUHF/Hash.lean).
+At every positive index κ the field is GF(2^κ). A digest and a block each have
+κ bits. A message can have any number of whole blocks from zero through κ.
+At κ = 0 the field is GF(2) and the only valid message is empty.
+
+| Problem | Submission | Key at κ ≥ 1 | Probability bound |
+| --- | --- | --- | --- |
+| `UniversalHash` | `PolynomialHash` | κ bits | Collision ≤ κ / 2^κ |
+| `PairwiseHash` | `PolynomialPUF` | 2κ bits | Adaptive prediction ≤ (κ + 1) / 2^κ |
+
+Both hashes start with t = 1 and update t ← tx + a for each block a. The
+universal hash returns t. The pairwise unpredictable hash uses the second
+half of its key as an independent pad y and returns xt + y. Its game lets
+the adversary see one digest before choosing a different message and guessing
+its digest. Both proofs are unconditional. `Binary.eps_negligible` proves
+negligibility for the actual rational bounds in the two problems.
+
+The [nine-tape machine](../SigabaNeoStd/Foundations/PolyUHF/Machine.lean)
+stores one feedback word for the chosen field basis at each index. Its
+transition table is charged. The primitive encodes all admissible lengths
+in unary, so the parameter word already has Θ(κ³) bits. The quadratic frame
+reader gives a degree-six clock, while the field computation contributes at
+most degree five. Both submissions prove tight Θ(κ⁶) worst-case execution
+cost for these machines. A sufficiently long raw input can spend the full
+clock in the loader.
+
+The generic lemmas `epsUHF_spec` and `epsPUF_spec` remain available for
+implementations with a fixed Mersenne prime.
 
 ```lean
 import SigabaNeoStd.Foundations.PolyUHF
