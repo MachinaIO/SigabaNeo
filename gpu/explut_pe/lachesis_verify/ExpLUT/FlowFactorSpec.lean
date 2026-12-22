@@ -35,14 +35,14 @@ def stack : Nat := 786432
 def populated (w j : Nat) : Prop := j < w ∧ j % 24 < 18
 
 def Factor.read (f : Factor) (w : Nat) (sp : Win) (k n a : Nat) : Prop :=
-  a % (k*n) = 0 ∧ match sp with
+  k*n ∣ 16 ∧ a % (k*n) = 0 ∧ match sp with
   | .sp .global => f.input a (k*n) ∨ f.own a (k*n)
   | .sp .local => stack ≤ a ∧ a+k*n ≤ stack+384 ∧
       ∀ j, a ≤ stack+j → stack+j < a+k*n → populated w j
   | _ => False
 
 def Factor.write (f : Factor) (w : Nat) (sp : Win) (k n a w' : Nat) : Prop :=
-  a % (k*n) = 0 ∧ match sp with
+  k*n ∣ 16 ∧ a % (k*n) = 0 ∧ match sp with
   | .sp .global => f.own a (k*n) ∧ w' = w
   | .sp .local => stack ≤ a ∧ a+k*n ≤ stack+384 ∧
       ∀ j, populated w' j → populated w j ∨ (a ≤ stack+j ∧ stack+j < a+k*n)

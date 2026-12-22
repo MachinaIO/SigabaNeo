@@ -4,12 +4,9 @@ import ExpLUT.DigitCode
 import ExpLUT.HelperCode
 import ExpLUT.SeedCode
 import ExpLUT.StreamApply
-import ExpLUT.FlowFactorTable
+import ExpLUT.FlowFactorReady
 
 open Lachesis Lachesis.Front ExpLUT
-namespace Lachesis
-deriving instance DecidableEq for Instr
-end Lachesis
 
 /-- Exercise rejection paths with the same decoded launch metadata. -/
 private def auditFlow (name : String) (d : KDecoded) : IO Unit := do
@@ -20,15 +17,17 @@ private def auditFlow (name : String) (d : KDecoded) : IO Unit := do
       throw (IO.userError s!"Register invariant failed in {name}")
     IO.println s!"Checked register flow in {name}"
   if name.contains "peFactor" then
-    unless Flow.factorCert wide d do
-      throw (IO.userError s!"Factor control or registers changed in {name}")
+    unless Flow.factorReady wide d do
+      throw (IO.userError s!"Factor ABI, control or registers changed in {name}")
+    if Flow.factorReady wide {d with sregs := d.sregs.reverse} then
+      throw (IO.userError s!"Accepted a factor launch with swapped thread registers in {name}")
     if Flow.factorCert (!wide) d then
       throw (IO.userError s!"Accepted the wrong factor layout in {name}")
     for ins in [(none,Instr.alu .mov 3 [.reg 3]), (none,.bra d.body.length),
         (none,.alu (.bfi 64) 3 [.imm 0,.imm 0,.imm 256,.imm 1])] do
       if Flow.verified {d with body := [ins,(none,.exit)]} then
         throw (IO.userError s!"Accepted an invalid register control in {name}")
-    IO.println s!"Checked factor projection and four negative controls in {name}"
+    IO.println s!"Checked factor ABI, projection and five negative controls in {name}"
   if name.contains "peSample" then
     unless Flow.verified d (Flow.samplerRules wide) do
       throw (IO.userError s!"Sample register invariant failed in {name}")

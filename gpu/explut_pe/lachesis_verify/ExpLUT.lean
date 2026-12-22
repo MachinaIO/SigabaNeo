@@ -52,4 +52,7 @@ import ExpLUT.FlowFactorRow
 import ExpLUT.FlowFactorDiagonal
 import ExpLUT.FlowFactorControl
 import ExpLUT.InitSafe
+import ExpLUT.InitRingCiphertext
+import ExpLUT.InitRingExact
 import ExpLUT.IRSchedule
+import ExpLUT.FlowKeySegment

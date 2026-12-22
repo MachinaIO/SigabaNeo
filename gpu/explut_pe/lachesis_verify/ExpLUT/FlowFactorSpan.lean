@@ -22,14 +22,14 @@ theorem Span.read (s : Span f a size rw) (off : Nat)
     (addr : x = a + off) (le : off + k*n ≤ size) (dvd : k*n ∣ 8) (al : k*n ∣ off) :
     f.port.read w (.sp .global) k n x := by
   subst x
-  refine ⟨Nat.mod_eq_zero_of_dvd (Nat.dvd_add (dvd.trans (Nat.dvd_of_mod_eq_zero s.align)) al),?_⟩
+  refine ⟨dvd.trans (by decide),Nat.mod_eq_zero_of_dvd (Nat.dvd_add (dvd.trans (Nat.dvd_of_mod_eq_zero s.align)) al),?_⟩
   exact (s.sub _ _ (by omega) (by omega)).elim Or.inr (fun r => Or.inl r.2)
 
 theorem Span.write (s : Span f a size true) (off : Nat)
     (addr : x = a + off) (le : off + k*n ≤ size) (dvd : k*n ∣ 8) (al : k*n ∣ off) :
     f.port.write w (.sp .global) k n x w := by
   subst x
-  refine ⟨Nat.mod_eq_zero_of_dvd (Nat.dvd_add (dvd.trans (Nat.dvd_of_mod_eq_zero s.align)) al),?_,rfl⟩
+  refine ⟨dvd.trans (by decide),Nat.mod_eq_zero_of_dvd (Nat.dvd_add (dvd.trans (Nat.dvd_of_mod_eq_zero s.align)) al),?_,rfl⟩
   exact (s.sub _ _ (by omega) (by omega)).resolve_right (by simp)
 
 def Factor.trap (f : Factor) (j : Nat) :=

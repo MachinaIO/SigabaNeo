@@ -22,7 +22,8 @@ if grep -En '\b(sorry|admit|native_decide|axiom)\b' ExpLUT/*.lean ExpLUT.lean De
     echo "Unexpected proof placeholder, native decision or axiom" >&2
     exit 1
 fi
-lake build ExpLUT ExpLUT.FlowFactorTable:dynlib ExpLUT.InitGrid:dynlib >generated/build.log 2>&1 || { tail -80 generated/build.log; exit 1; }
+lake build ExpLUT SharedIR ExpLUT.FlowFactorReady:dynlib ExpLUT.InitGrid:dynlib \
+    ExpLUT.InitRingReference:dynlib ExpLUT.InitRingFormula:dynlib >generated/build.log 2>&1 || { tail -80 generated/build.log; exit 1; }
 tail -1 generated/build.log
 lake env lean -s 131072 Audit.lean | tee generated/library-audit.log
 python3 - <<'PY'
@@ -62,8 +63,13 @@ PY
 args=$(python3 -B native_flags.py InitGrid)
 mapfile -t plugins <<<"$args"
 lake env lean "${plugins[@]}" -s 131072 --run InitCheckAll.lean | tee generated/codeReady.log
+for target in InitRingReference:InitRingCheck InitRingFormula:InitRingAll; do
+    args=$(python3 -B native_flags.py "${target%:*}")
+    mapfile -t plugins <<<"$args"
+    lake env lean "${plugins[@]}" -s 131072 --run "${target#*:}.lean" | tee "generated/${target#*:}.log"
+done
 lake env lean -s 65536 --run Decode.lean
-args=$(python3 -B native_flags.py FlowFactorTable)
+args=$(python3 -B native_flags.py FlowFactorReady)
 mapfile -t plugins <<<"$args"
 lake env xargs -P "${DECODE_JOBS:-8}" -n 1 lean "${plugins[@]}" -s 131072 --run GridDecode.lean <generated/entries/names
 # The replay checker is proved above. These are external concrete runs,

@@ -17,7 +17,7 @@ theorem factor_stack_read (f : Factor) (i k n off a : Nat)
     f.port.read 384 (.sp .local) k n a := by
   subst a
   have stride : k*n ∣ 24 := width.trans (by decide)
-  refine ⟨Nat.mod_eq_zero_of_dvd (Nat.dvd_add (Nat.dvd_add (width.trans (by decide))
+  refine ⟨width.trans (by decide),Nat.mod_eq_zero_of_dvd (Nat.dvd_add (Nat.dvd_add (width.trans (by decide))
     (dvd_mul_of_dvd_left stride i)) alignment),?_⟩
   simp only [stack,populated]
   exact ⟨by omega,by omega,by intro j lo ub; omega⟩

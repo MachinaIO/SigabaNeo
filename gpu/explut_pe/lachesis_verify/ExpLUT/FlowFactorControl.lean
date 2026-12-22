@@ -16,16 +16,15 @@ def laneFile (i : Nat) : File
   | 2 => i
   | _ => 0
 
-theorem factor_guard (f : Factor) (i fuel : Nat) (hi : i < 32)
+theorem factor_start (f : Factor) (port : Contract) (args : port.arg = f.port.arg) (i fuel : Nat) (hi : i < 32)
     (hb : 12 ≤ fuel)
     (run : ∀ y, y 0 = 32 → y 1 = 0 → y 2 = i → y 6 = stack →
-       y 7 = f.base → y 11 = i → i < 16 → f.cost 11 y 0 (fuel-11)) :
-    f.cost 0 (laneFile i) 0 fuel := by
-  unfold Factor.cost
+       y 7 = f.base → y 11 = i → i < 16 → Safe (factorGraph f.wide) port 11 y 0 (fuel-11)) :
+    Safe (factorGraph f.wide) port 0 (laneFile i) 0 fuel := by
   fcput 786432
   · rfl
-  refine Safe.arg (v:=f.base) rfl rfl (by fpay) ?_
-  refine Safe.arg (v:=16) rfl rfl (by fpay) ?_
+  refine Safe.arg (v:=f.base) rfl (by rw [args]; rfl) (by fpay) ?_
+  refine Safe.arg (v:=16) rfl (by rw [args]; rfl) (by fpay) ?_
   fcput 786432
   · rfl
   fcput f.base
@@ -47,6 +46,25 @@ theorem factor_guard (f : Factor) (i fuel : Nat) (hi : i < 32)
     · finfer
     fcyes
     exact Safe.stop rfl (by fpay)
+
+theorem factor_guard (f : Factor) (i fuel : Nat) (hi : i < 32)
+    (hb : 12 ≤ fuel)
+    (run : ∀ y, y 0 = 32 → y 1 = 0 → y 2 = i → y 6 = stack →
+       y 7 = f.base → y 11 = i → i < 16 → f.cost 11 y 0 (fuel-11)) :
+    f.cost 0 (laneFile i) 0 fuel := by
+  exact factor_start f f.port rfl i fuel hi hb run
+
+/-- Padded threads can only read the launch arguments. -/
+def Factor.inactive (f : Factor) : Contract where
+  arg := f.port.arg
+  read := fun _ _ _ _ _ => False
+  write := fun _ _ _ _ _ _ => False
+
+theorem factor_inactive (f : Factor) (i fuel : Nat) (lo : 16 ≤ i) (hi : i < 32)
+    (hb : 12 ≤ fuel) : Safe (factorGraph f.wide) f.inactive 0 (laneFile i) 0 fuel := by
+  refine factor_start f f.inactive rfl i fuel hi hb ?_
+  intros
+  omega
 
 theorem factor_enter (f : Factor) (x : File) (fuel : Nat)
     (h0 : x 0 = 32) (h1 : x 1 = 0) (h2 : x 2 = f.slot) (h6 : x 6 = stack)
@@ -87,7 +105,9 @@ theorem factor_padded (f : Factor) (i fuel : Nat) (lo : 16 ≤ i) (hi : i < 32)
 end ExpLUT.Flow
 
 namespace ExpLUT
+#print axioms Flow.factor_start
 #print axioms Flow.factor_guard
+#print axioms Flow.factor_inactive
 #print axioms Flow.factor_enter
 #print axioms Flow.factor_control
 #print axioms Flow.factor_padded
