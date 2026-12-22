@@ -1,0 +1,108 @@
+#pragma once
+
+// Vendor-neutral GPU runtime vocabulary for SigabaNeo runtime.
+// SDK-specific types never cross the opaque Rust FFI boundary.
+#if defined(SIGABA_GPU_BACKEND_HIP)
+#include <hip/hip_runtime.h>
+#else
+#include <cuda.h>
+#include <cuda_runtime.h>
+#endif
+
+#if defined(SIGABA_GPU_BACKEND_HIP)
+#define sigabaGpuDeviceProp hipDeviceProp_t
+#define sigabaGpuDeviceSynchronize hipDeviceSynchronize
+#define sigabaGpuDriverGetVersion hipDriverGetVersion
+#define sigabaGpuError_t hipError_t
+#define sigabaGpuEventCreateWithFlags hipEventCreateWithFlags
+#define sigabaGpuEventDestroy hipEventDestroy
+#define sigabaGpuEventDisableTiming hipEventDisableTiming
+#define sigabaGpuEventRecord hipEventRecord
+#define sigabaGpuEventSynchronize hipEventSynchronize
+#define sigabaGpuEvent_t hipEvent_t
+#define sigabaGpuFree hipFree
+#define sigabaGpuFreeHost hipHostFree
+#define sigabaGpuGetDevice hipGetDevice
+#define sigabaGpuGetDeviceCount hipGetDeviceCount
+#define sigabaGpuGetDeviceProperties hipGetDeviceProperties
+#define sigabaGpuGetErrorString hipGetErrorString
+#define sigabaGpuGetLastError hipGetLastError
+#define sigabaGpuGraphAddEmptyNode hipGraphAddEmptyNode
+#define sigabaGpuGraphAddMemcpyNode1D hipGraphAddMemcpyNode1D
+#define sigabaGpuGraphAddMemsetNode hipGraphAddMemsetNode
+#define sigabaGpuGraphCreate hipGraphCreate
+#define sigabaGpuGraphDestroy hipGraphDestroy
+#define sigabaGpuGraphExecDestroy hipGraphExecDestroy
+#define sigabaGpuGraphExec_t hipGraphExec_t
+#define sigabaGpuGraphInstantiate hipGraphInstantiate
+#define sigabaGpuGraphLaunch hipGraphLaunch
+#define sigabaGpuGraphNode_t hipGraphNode_t
+#define sigabaGpuGraph_t hipGraph_t
+#define sigabaGpuHostAlloc hipHostMalloc
+#define sigabaGpuHostAllocMapped (hipHostMallocMapped | hipHostMallocCoherent)
+#define sigabaGpuHostGetDevicePointer hipHostGetDevicePointer
+#define sigabaGpuMalloc hipMalloc
+#define sigabaGpuMemGetInfo hipMemGetInfo
+#define sigabaGpuMemcpyAsync hipMemcpyAsync
+#define sigabaGpuMemcpyDeviceToDevice hipMemcpyDeviceToDevice
+#define sigabaGpuMemcpyDeviceToHost hipMemcpyDeviceToHost
+#define sigabaGpuMemcpyHostToDevice hipMemcpyHostToDevice
+#define sigabaGpuMemsetAsync hipMemsetAsync
+#define sigabaGpuMemsetParams hipMemsetParams
+#define sigabaGpuRuntimeGetVersion hipRuntimeGetVersion
+#define sigabaGpuSetDevice hipSetDevice
+#define sigabaGpuStreamCreateWithFlags hipStreamCreateWithFlags
+#define sigabaGpuStreamDestroy hipStreamDestroy
+#define sigabaGpuStreamNonBlocking hipStreamNonBlocking
+#define sigabaGpuStreamSynchronize hipStreamSynchronize
+#define sigabaGpuStream_t hipStream_t
+#define sigabaGpuSuccess hipSuccess
+#else
+#define sigabaGpuDeviceProp cudaDeviceProp
+#define sigabaGpuDeviceSynchronize cudaDeviceSynchronize
+#define sigabaGpuDriverGetVersion cudaDriverGetVersion
+#define sigabaGpuError_t cudaError_t
+#define sigabaGpuEventCreateWithFlags cudaEventCreateWithFlags
+#define sigabaGpuEventDestroy cudaEventDestroy
+#define sigabaGpuEventDisableTiming cudaEventDisableTiming
+#define sigabaGpuEventRecord cudaEventRecord
+#define sigabaGpuEventSynchronize cudaEventSynchronize
+#define sigabaGpuEvent_t cudaEvent_t
+#define sigabaGpuFree cudaFree
+#define sigabaGpuFreeHost cudaFreeHost
+#define sigabaGpuGetDevice cudaGetDevice
+#define sigabaGpuGetDeviceCount cudaGetDeviceCount
+#define sigabaGpuGetDeviceProperties cudaGetDeviceProperties
+#define sigabaGpuGetErrorString cudaGetErrorString
+#define sigabaGpuGetLastError cudaGetLastError
+#define sigabaGpuGraphAddEmptyNode cudaGraphAddEmptyNode
+#define sigabaGpuGraphAddMemcpyNode1D cudaGraphAddMemcpyNode1D
+#define sigabaGpuGraphAddMemsetNode cudaGraphAddMemsetNode
+#define sigabaGpuGraphCreate cudaGraphCreate
+#define sigabaGpuGraphDestroy cudaGraphDestroy
+#define sigabaGpuGraphExecDestroy cudaGraphExecDestroy
+#define sigabaGpuGraphExec_t cudaGraphExec_t
+#define sigabaGpuGraphInstantiate cudaGraphInstantiate
+#define sigabaGpuGraphLaunch cudaGraphLaunch
+#define sigabaGpuGraphNode_t cudaGraphNode_t
+#define sigabaGpuGraph_t cudaGraph_t
+#define sigabaGpuHostAlloc cudaHostAlloc
+#define sigabaGpuHostAllocMapped cudaHostAllocMapped
+#define sigabaGpuHostGetDevicePointer cudaHostGetDevicePointer
+#define sigabaGpuMalloc cudaMalloc
+#define sigabaGpuMemGetInfo cudaMemGetInfo
+#define sigabaGpuMemcpyAsync cudaMemcpyAsync
+#define sigabaGpuMemcpyDeviceToDevice cudaMemcpyDeviceToDevice
+#define sigabaGpuMemcpyDeviceToHost cudaMemcpyDeviceToHost
+#define sigabaGpuMemcpyHostToDevice cudaMemcpyHostToDevice
+#define sigabaGpuMemsetAsync cudaMemsetAsync
+#define sigabaGpuMemsetParams cudaMemsetParams
+#define sigabaGpuRuntimeGetVersion cudaRuntimeGetVersion
+#define sigabaGpuSetDevice cudaSetDevice
+#define sigabaGpuStreamCreateWithFlags cudaStreamCreateWithFlags
+#define sigabaGpuStreamDestroy cudaStreamDestroy
+#define sigabaGpuStreamNonBlocking cudaStreamNonBlocking
+#define sigabaGpuStreamSynchronize cudaStreamSynchronize
+#define sigabaGpuStream_t cudaStream_t
+#define sigabaGpuSuccess cudaSuccess
+#endif
