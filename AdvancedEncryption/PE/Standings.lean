@@ -16,6 +16,23 @@ namespace AdvancedEncryption.PE.BranchingProgram.Growing
 
 open SigabaNeo
 
+/- The problem must accept any submitted schedule. Check both the actual game at
+each size and the initial strength, independently of the two entries below. -/
+section
+open SigabaNeo.Lattices
+
+example (θ : Schedule CircularRingLWE.Params) (n : ℕ) :
+    (GrowingBranchingPE.assumptions 0).problem θ n = (CircularRingLWE.Game (θ.params n)).problem ∧
+    (GrowingBranchingPE.assumptions 0).H θ = θ.strength :=
+  ⟨rfl, rfl⟩
+
+example (θ : Schedule RingLWE.Params) (n : ℕ) :
+    (GrowingBranchingPE.assumptions 1).problem θ n = (RingLWE.Game (θ.params n)).problem ∧
+    (GrowingBranchingPE.assumptions 1).H θ = θ.strength :=
+  ⟨rfl, rfl⟩
+
+end
+
 theorem expLUT_valid :
     ExpLUT.LayerFamily.submission.data.Valid (Registry.initial GrowingBranchingPE.assumptions) :=
   ExpLUT.LayerFamily.submission_valid

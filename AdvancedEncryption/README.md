@@ -11,14 +11,16 @@ its four other machines as the submitted algorithms (`PE.toImpl`).
 
 [GrowingBranchingPE](PE/GrowingBranchingProblem.lean) declares the two allowed assumption
 families. A submission chooses the parameters and initial strength for each schedule.
-Only attribute hiding depends on these premises. Each `sigaba submission` proves
+Only attribute hiding depends on these premises. Initial validity checks that the registry
+covers the requested strengths. The hiding proof assumes the corresponding games are hard
+at those strengths. Each `sigaba submission` proves
 the full specification and its initial validity.
 
 Each submission proves the tight worst-case executed cost of each algorithm, including its
 transition table. Here each submitted machine reads a whole word. A sufficiently long raw
 input spends the full clock in the loader, so these particular worst-case costs equal the
 clock plus table size. This statement includes malformed inputs. It does not imply that a
-well-formed input takes that long. The separate repeated-call workload below uses clocks.
+well-formed input takes that long. The separate repeated-call workload `PE.cost` below uses clocks.
 ExpLUT claims Setup n²⁵ and Enc, KeyGen, Dec n²⁶, all proved (`LayerFamily.cost_tight`).
 RingBTVW claims Setup n³⁴, Enc n⁴⁰, KeyGen n⁴¹ and Dec n⁴⁸, all proved (`cost_tight`).
 The two submissions fill `Pred` differently and therefore have separate standings.
@@ -39,7 +41,7 @@ The two submissions fill `Pred` differently and therefore have separate standing
   The clock of the complete encryption machine is the sum of the four arithmetic phases and
   Θ(n²²) steps for loading, sampling, normalization, initialization, cleanup, framing and output.
   A single encryption costs Θ(n²⁶). The final attribute loop gives the matching clock lower
-  bound. The harness charges n clocks and one description, giving a contribution of Θ(n²⁷)
+  bound. `PE.cost` charges n clocks and one description, giving a contribution of Θ(n²⁷)
   and a lower bound of n²⁷ on the total at each positive index. The transition table has
   Θ(n¹¹) states and degree 11 under the harness comparison.
   [Encryption certificates](PE/ExpLUT.lean) · [Transition table](PE/ExpLUT/Family/LayerEncStates.lean) ·
@@ -87,7 +89,7 @@ The two submissions fill `Pred` differently and therefore have separate standing
   validators add Θ(n¹¹) control states to the KeyGen body. In the correction phase,
   at least n⁶ indexed reads each use a unary offset of at least n¹⁰. Scanning each such
   offset costs at least n²⁰ clock steps. This gives a lower bound of n²⁶ per KeyGen call
-  and n²⁷ for the n calls charged by the harness.
+  and n²⁷ for the n calls in `PE.cost`.
   The first fetch from each array can use the full O(n¹¹) tape capacity. For subsequent
   fetches, the clock depends only on tapes bounded by O(n¹⁰). For a coordinate with K reads,
   the resulting cost is O((n¹¹)² + K·(n¹⁰)²). Since K = O(n²), all O(n⁴) coordinates
@@ -183,7 +185,7 @@ The two submissions fill `Pred` differently and therefore have separate standing
   [Setup machine and law](PE/RingBTVW/LayerSetup.lean) · [Tight Setup cost](PE/RingBTVW/LayerSetupCost.lean)
   For every layer count, the compiled encryption machine maps the encoded public key, attribute
   and message to the scheme's ciphertext distribution. Its clock and description together
-  have tight degree 40. The harness charges the clock n times and the description once, so
+  have tight degree 40. `PE.cost` charges the clock n times and the description once, so
   encryption contributes Θ(n⁴¹) to the total. Any implementation using this encryptor costs at least n⁴¹.
   [Encryption distribution](PE/RingBTVW/LayerEncryptionLaw.lean) ·
   [Encryption cost certificates](PE/RingBTVW/LayerEncryptionCost.lean)
@@ -426,7 +428,7 @@ and each of the four machine descriptions once. For RingBTVW,
 positive state count S. The lower bound is n⁴⁹ and the eventual upper bound is n^(49+ε) for
 every ε > 0. For ExpLUT, `LayerFamily.implementation_cost_bounds` proves n²⁷ ≤ total ≤ C·n²⁷ for
 every positive n, where C depends only on the fixed state count. The theorem
-`LayerFamily.implementation_cost_tight` certifies the resulting degree 27 for the harness.
+`LayerFamily.implementation_cost_tight` certifies the resulting degree 27 for `PE.cost`.
 The single KeyGen description costs O(n¹⁹). Subtracting the repeated KeyGen clock
 leaves Θ(n²⁷), including all four descriptions. KeyGen contributes at least n²⁷ by
 itself, so its repeated clock determines the degree of the total.
@@ -451,10 +453,10 @@ accumulator transfers from Dec leaves Θ(n²⁶). [Decryption clock split](PE/Ex
 
 Within those two clocks, removing KeyGen matrix evaluation leaves O(n²⁶) per KeyGen call,
 and removing the layer traversal leaves O(n²³) per Dec call. After charging n calls of each,
-`cost_outside_evaluators_upper` bounds all remaining harness costs together by O(n²⁷).
+`cost_outside_evaluators_upper` bounds the remaining terms of `PE.cost` together by O(n²⁷).
 [KeyGen state count](PE/ExpLUT/Family/LayerKeyProgramSize.lean) · [Total cost](PE/ExpLUT.lean).
 For any proposed rate, `tight_iff_repeated_key_clock` proves that a tight certificate for
-the repeated KeyGen clock is equivalent to the harness cost clause. In the security proof,
+the repeated KeyGen clock is equivalent to a tight certificate for `PE.cost`. In the security proof,
 `implementation_game_chain` connects both submitted games to a single circular Ring-LWE
 experiment. The finite-bit sampler pays one approximation error on each instance law.
 `trapdoor_game_acceptance` proves that retaining the sampled programming and answering
