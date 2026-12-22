@@ -1,5 +1,4 @@
 import PE.RingBTVW.LayerDecryption
-import SigabaNeoStd.Machines.Prog.BoundedInput
 import PE.RingBTVW.LayerKeyMachine
 import PE.RingBTVW.LayerEncryptionLaw
 import PE.RingBTVW.LayerRecovery
@@ -9,21 +8,22 @@ namespace AdvancedEncryption.RingBTVW.LayerProgram
 
 open SigabaNeo SigabaNeo.Encode SigabaNeo.Lattices SigabaNeo.Tape Fresh Family PE.BranchingProgram
 
-/-- Check the request length and rewrite the table word into a predicate word before running the
-public key sampler; requests with any other word are rejected. -/
+/-- One loader feeds the table check and the sampler. They share their work tapes. -/
 noncomputable def guardedKeyMachine (S : ℕ) (hS : 0 < S) (n : ℕ) : Machine :=
-  (TableFront.guardMachine S n (keyInputBound S hS n)).andThenGuard (publicKeyMachine S hS n)
+  (TableFront.checked S n (keyInputBound S hS n) (keySampler S n) (keySamplePorts 0)).toMachineT
+    255 (keySamplePorts 0) (keyInputBound S hS n)
 
+/-- This law also covers master secrets outside the image of the master codec. -/
 theorem guardedKey_run_any {S : ℕ} (hS : 0 < S) (n : ℕ) (msk w : List Bool) :
-    let x := encodeTuple [PE.paramsWord (Growing.univ S hS n) (linearUseParams n), msk, w]
+    let header := PE.paramsWord (Growing.univ S hS n) (linearUseParams n)
+    let x := encodeTuple [header, msk, w]
     (guardedKeyMachine S hS n).run x =
       if x.length ≤ keyInputBound S hS n ∧ (TableFront.prep S n w).length ≤ predicateBound S n then
-        (publicKeyMachine S hS n).run (encodeTuple [PE.paramsWord (Growing.univ S hS n)
-          (linearUseParams n), msk, TableFront.prep S n w])
-      else PMF.pure [] := by
-  intro x
-  rw [guardedKeyMachine, Machine.run_andThenGuard, TableFront.guardMachine_run, PMF.pure_bind]
-  split_ifs <;> simp
+        ((keySampler S n).law (Tape.inputStore 255
+          (encodeTuple [header, msk, TableFront.prep S n w]))).map (fun s => s (keySamplePorts 0))
+      else PMF.pure [] :=
+  TableFront.checked_run S n (keyInputBound S hS n) (keySampler S n) (keySampler_wf S n)
+    (keySamplePorts 0) (PE.paramsWord (Growing.univ S hS n) (linearUseParams n)) msk w
 
 /-- **Requests with words that are not table words get the empty key**, whatever the master
 secret. -/
@@ -31,7 +31,7 @@ theorem guardedKey_run_invalid {S : ℕ} (hS : 0 < S) (n : ℕ) (msk w : List Bo
     (hw : ¬ ∃ F, Growing.tableWord hS n F = w) :
     (guardedKeyMachine S hS n).run
       (encodeTuple [PE.paramsWord (Growing.univ S hS n) (linearUseParams n), msk, w]) = PMF.pure [] := by
-  rw [guardedKey_run_any, if_neg]
+  rw [guardedKey_run_any, ite_eq_right]
   rintro ⟨_, fits⟩
   exact hw ((TableFront.prep_fits_iff hS n w).1 fits)
 
@@ -47,18 +47,22 @@ theorem guardedKey_run {S : ℕ} (hS : 0 < S) (n : ℕ) (pk e r) (w : List Bool)
           TableFront.prep S n w])
       else PMF.pure [] := by
   intro m c x
-  have size : x.length ≤ keyInputBound S hS n ↔ w.length ≤ predicateBound S n := by
+  have size (y : List Bool) :
+      (encodeTuple [PE.paramsWord (Growing.univ S hS n) (linearUseParams n),
+        (masterCodec n (digit_capacity m) c).enc (pk,e,r), y]).length ≤ keyInputBound S hS n ↔
+        y.length ≤ predicateBound S n := by
     let bits {α : Type} {b : ℕ} (_ : FixedEnc α b) := b
-    change x.length ≤ (2*(PE.paramsWord (Growing.univ S hS n) (linearUseParams n)).length+1) +
+    change _ ≤ (2*(PE.paramsWord (Growing.univ S hS n) (linearUseParams n)).length+1) +
       ((2*bits (masterCodec n (digit_capacity m) c)+1)+(2*predicateBound S n+1)) ↔ _
-    simp only [bits,x,Tape.Prog.encodeTuple_cons,Tape.Prog.encodeTuple_nil,List.length_append,
+    simp only [bits,Tape.Prog.encodeTuple_cons,Tape.Prog.encodeTuple_nil,List.length_append,
       Tape.Prog.length_frame,List.length_nil,FixedEnc.length,Nat.add_zero]
     dsimp only [c,m]
     omega
   rw [guardedKey_run_any]
   by_cases h : (TableFront.prep S n w).length ≤ predicateBound S n
-  · rw [if_pos ⟨size.2 (TableFront.length_le_of_prep_fits hS h), h⟩, if_pos h]
-  · rw [if_neg (fun h' => h h'.2), if_neg h]
+  · rw [ite_eq_left ⟨(size w).2 (TableFront.length_le_of_prep_fits hS h), h⟩, ite_eq_left h,
+      publicKeyMachine, XProg.run_toMachineT _ (keySampler_wf S n) _ _ _ _ ((size _).2 h)]
+  · rw [ite_eq_right (fun h' => h h'.2), ite_eq_right h]
 
 noncomputable def implementation (S : ℕ) (hS : 0 < S) (n : ℕ) : Impl PE.sig where
   machine
@@ -103,7 +107,7 @@ theorem implementation_keyGen_invalid (S : ℕ) (hS : 0 < S) (n : ℕ) (msk : Li
     guardedKey_run_invalid hS n msk w hw, PMF.pure_map, PMF.pure_map]
   change PMF.pure ((decodeTuple 1 []).getD 0 []) = _
   unfold decodeTuple
-  rw [dif_neg]
+  rw [dite_eq_right]
   · rfl
   · rintro ⟨xs,hl,hw⟩
     match xs,hl with
@@ -154,7 +158,7 @@ theorem keyGen_registers (exec : RegisterExecution S (t+1)) (C : List Bool)
   have hg := guardedKey_run hS n pk e r w
   change (TableFront.prep S n w).length ≤ predicateBound S n at hw
   dsimp only at hg
-  rw [if_pos hw] at hg
+  rw [ite_eq_left hw] at hg
   rw [PE.run_of_machine _ _ _ _ _ _ (fun _ => rfl)
     (hg.trans (publicKeyMachine_law_word hS exec _ hw same pk e r)),PMF.map_comp]
   rfl

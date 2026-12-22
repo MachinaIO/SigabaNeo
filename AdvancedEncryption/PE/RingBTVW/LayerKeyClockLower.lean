@@ -262,12 +262,9 @@ theorem loop_floor (S n : ℕ) (hS : 0 < S) (b : Fin 256 → ℕ) :
     ((analyze RegisterDegree.interpreter).sound hn _ _ (entry_floor S n hS b)).1
 
 /-- The public-key machine runs the register interpreter on its installed templates. -/
-theorem publicKey_clock_floor (S n : ℕ) (hS : 0 < S) : n^41 ≤ (publicKeyMachine S hS n).time := by
-  unfold publicKeyMachine
-  change _ ≤ (_ + XProg.timeBoundT (publicKeyProgram ..) _ + _)
-  apply le_trans _ (Nat.le_add_right ..)
-  apply le_trans _ (Nat.le_add_left ..)
-  unfold publicKeyProgram
+theorem sampler_floor (S n : ℕ) (hS : 0 < S) (l : Fin 257 → ℕ) :
+    n^41 ≤ (keySampler S n).timeBoundT l := by
+  unfold keySampler publicKeyProgram
   apply le_trans _ (Nat.le_add_left ..)
   unfold keyBody
   apply le_trans _ (Nat.le_add_left ..)
@@ -281,10 +278,15 @@ theorem publicKey_clock_floor (S n : ℕ) (hS : 0 < S) : n^41 ≤ (publicKeyMach
   apply le_trans _ (Nat.le_add_left ..)
   exact loop_floor S n hS _
 
-/-- The guard only adds to the KeyGen clock. -/
+theorem publicKey_clock_floor (S n : ℕ) (hS : 0 < S) : n^41 ≤ (publicKeyMachine S hS n).time := by
+  change _ ≤ (_ + XProg.timeBoundT (keySampler S n) _ + _)
+  exact ((sampler_floor S n hS _).trans (Nat.le_add_left ..)).trans (Nat.le_add_right ..)
+
+/-- The accepting branch includes the complete sampler, at the guard's output bounds. -/
 theorem guarded_clock_floor (S n : ℕ) (hS : 0 < S) : n^41 ≤ (guardedKeyMachine S hS n).time := by
-  apply (publicKey_clock_floor S n hS).trans
-  rw [guardedKeyMachine,Machine.time_andThenGuard]
-  omega
+  change _ ≤ (_ + (_ + (max _ ((keySampler S n).timeBoundT _) + 1)) + _)
+  have hs := sampler_floor S n hS
+  exact (((((hs _).trans (le_max_right ..)).trans (Nat.le_add_right ..)).trans
+    (Nat.le_add_left ..)).trans (Nat.le_add_left ..)).trans (Nat.le_add_right ..)
 
 end AdvancedEncryption.RingBTVW.LayerProgram.KeyClockLower

@@ -1,18 +1,97 @@
-import SigabaNeoStd.Foundations.PolyHash
-import SigabaNeoStd.Machines.Prog.FramedKit
+import SigabaNeoStd.Foundations.PolyUHF.Machine
+import SigabaNeoStd.Machines.ExecutionWords
 import SigabaNeoStd.Lattices.ProgAlgo.Mersenne.Residue
 import SigabaNeoStd.Machines.Prog.AbsBound
 import Mathlib.NumberTheory.LucasLehmer
 
 /-!
-# Polynomial UHF and PUF modulo a Mersenne prime as explicit implementations
+# Polynomial universal and pairwise unpredictable hashing
+
+The two problems fill the parameter slot of `EpsUHF` and `EpsPUF` with growing
+families. At every positive index κ, a digest and a message block are each one
+element of GF(2^κ). Messages have zero to κ whole blocks. At index zero we
+use GF(2) and admit only the empty message.
+
+`Binary.hashIs` connects the compiled machines to the field operations.
+`Binary.eps_negligible` proves the bounds used by the games are negligible.
+`Binary.tight_cost` accounts for the full parameter encoding and the machine
+description. Neither submission needs a hardness assumption or an oracle.
+-/
+
+namespace SigabaNeo.Foundations.PolyUHF
+
+sigaba problem UniversalHash : EpsUHF where
+  p := Binary.params false
+  implementation := ?
+  cost H := ?
+
+private theorem universal_props (I : ℕ → OracleImpl Oracle.none.ops) :
+    UniversalHash.prop .DigestWellFormed Oracle.none (Binary.impl EpsUHF.sig false) I ∧
+    UniversalHash.prop .Universal Oracle.none (Binary.impl EpsUHF.sig false) I := by
+  have h := Binary.hashIs (sig := EpsUHF.sig) EpsUHF.Alg.H rfl false
+  constructor
+  · intro κ
+    exact UHF.wellFormed_game (h κ) (fun t ↦ t.length ≠ Binary.width κ)
+      (fun k m _ _ bad ↦ bad (Binary.hash_length _ _ _)) _ rfl
+  · intro κ
+    rw [Binary.eps_real, Bool.toNat_false, Nat.add_zero]
+    exact UHF.universal_game (h κ) κ
+      (fun _ _ hm hn hne ↦ Binary.collisions (n := Binary.width κ) (ℓ := κ) hm hn hne) _ rfl
+
+sigaba submission PolynomialHash : UniversalHash where
+  implementation := Binary.impl EpsUHF.sig false
+  cost
+    H := growth(κ ^ 6)
+  DigestWellFormed assumes nothing
+  Universal assumes nothing
+  proof
+    DigestWellFormed := fun _ I _ ↦ (universal_props I).1
+    Universal := fun _ I _ ↦ (universal_props I).2
+    cost H := Binary.tight_cost false
+
+sigaba problem PairwiseHash : EpsPUF where
+  p := Binary.params true
+  implementation := ?
+  cost H := ?
+
+private theorem pairwise_props (I : ℕ → OracleImpl Oracle.none.ops) :
+    PairwiseHash.prop .DigestWellFormed Oracle.none (Binary.impl EpsPUF.sig true) I ∧
+    PairwiseHash.prop .PairwiseUnpredictable Oracle.none (Binary.impl EpsPUF.sig true) I := by
+  have h := Binary.hashIs (sig := EpsPUF.sig) EpsPUF.Alg.H rfl true
+  constructor
+  · intro κ
+    exact UHF.wellFormed_game (h κ) (fun t ↦ t.length ≠ Binary.width κ)
+      (fun k m _ _ bad ↦ bad (Binary.hash_length _ _ _)) _ rfl
+  · intro κ
+    have he : ((Binary.params true κ).eps : ℝ) =
+        ((2 ^ Binary.width κ * (κ + 1) : ℕ) : ℝ) / 2 ^ (2 * Binary.width κ) := by
+      rw [Binary.eps_real, Bool.toNat_true, two_mul, pow_add]
+      push_cast
+      field_simp
+    rw [he]
+    exact UHF.puf_game (h κ) (2 ^ Binary.width κ * (κ + 1))
+      (fun _ hm f ↦ Binary.predictions (n := Binary.width κ) (ℓ := κ) hm f) _ rfl
+
+sigaba submission PolynomialPUF : PairwiseHash where
+  implementation := Binary.impl EpsPUF.sig true
+  cost
+    H := growth(κ ^ 6)
+  DigestWellFormed assumes nothing
+  PairwiseUnpredictable assumes nothing
+  proof
+    DigestWellFormed := fun _ I _ ↦ (pairwise_props I).1
+    PairwiseUnpredictable := fun _ I _ ↦ (pairwise_props I).2
+    cost H := Binary.tight_cost true
+
+/-!
+## Reusable implementations modulo a Mersenne prime
 
 Boneh–Shoup (v0.6): `H_poly` of Section 7.2.1 ((7.3), Lemma 7.2, p. 256), an `ε`-UHF, and
 `H'_xpoly` of Section 7.6.2 ((7.33), Lemma 7.11, p. 276), an `ε`-PUF, as explicit machines with an
 explicit cost, implementing the primitives `EpsUHF` and `EpsPUF` of `SigabaNeoStd.Foundations.UHF`. The
 mathematics (the hash functions on words and the counting bounds) is in
-`SigabaNeoStd.Foundations.PolyHash`; the propositions are proved at the end of this file
-(`PolyUHF.epsUHF_spec`, `PolyUHF.epsPUF_spec`).
+`SigabaNeoStd.Foundations.PolyHash`. The generic theorems `epsUHF_spec` and
+`epsPUF_spec` remain available for a fixed choice of modulus and block count.
 
 **Field.** `Z_q` with `q = 2^K − 1` a Mersenne prime (hypothesis of the two theorems;
 `prime_mersenne127`: `K = 127` qualifies). A residue is a `K`-bit word read by `decM K`
@@ -60,11 +139,10 @@ With `n` the input length (`inLen p L = 2|pw| + 2·keyLen + 2L + 3`, `L = ℓ(K 
 readers, the steps above, the framer), a polynomial of degree 4 in `n`. The description length
 is `descLenP false = 6 · 10885 · 3^31 · 142` and `descLenP true = 6 · 19848 · 3^31 · 143`
 (`hashProg` has 10881, 19844 states). The cost of each implementation is exactly
-`N puf p L = clock puf (inLen p L) + descLenP puf` (`cost_impl`). The degree 4 comes from the crude
-uniform bound (every loop charged the top size): Horner's rule itself takes `O(ℓ K²)` sweeps.
+`N puf p L = clock puf (inLen p L) + descLenP puf` (`hashMachine_cost` and `Trace.full_machineC`).
+The uniform bound charges every loop the top size. Horner's rule itself takes `O(ℓ K²)` sweeps.
 -/
 
-namespace SigabaNeo.Foundations.PolyUHF
 open SigabaNeo SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.Tape.Sym SigabaNeo.Lattices.Algo
 open scoped Prog
 
@@ -878,7 +956,8 @@ theorem epsUHF_spec (R : Registry) (K ℓ : ℕ) (hp : (2 ^ K - 1).Prime) :
     · exact fun n A hA => (UHF.universal_game hH (ℓ + 1) (fun m₀ m₁ h₀ h₁ hne =>
         PolyHash.card_hashW_collision_le hK h₀ h₁ hne) _ rfl A hA).trans (le_of_eq (eps_cast K ℓ 1))
   · have hc : (uhfSubmission R K ℓ).algCost a = fun _ => N false (uhfParams K ℓ) (ℓ * (K - 1)) :=
-      funext fun κ => (Machine.costWith_of_ops_eq_zero _ rfl _).trans (hashMachine_cost false _ _)
+      funext fun κ => ((Trace.full_machineC (hashProg false) 0 1 (clock false _)).cost _).trans
+        (hashMachine_cost false _ _)
     rw [hc]
     apply CostRate.constant
     simp only [N, clock]
@@ -901,7 +980,8 @@ theorem epsPUF_spec (R : Registry) (K ℓ : ℕ) (hp : (2 ^ K - 1).Prime) :
     · exact fun n A hA => (UHF.puf_game hH (2 ^ K * (ℓ + 3)) (fun m₀ h₀ f =>
         PolyHash.card_pufW_win_le hK h₀ f) _ rfl A hA).trans (le_of_eq (eps_puf K ℓ))
   · have hc : (pufSubmission R K ℓ).algCost a = fun _ => N true (pufParams K ℓ) (ℓ * (K - 1)) :=
-      funext fun κ => (Machine.costWith_of_ops_eq_zero _ rfl _).trans (hashMachine_cost true _ _)
+      funext fun κ => ((Trace.full_machineC (hashProg true) 0 1 (clock true _)).cost _).trans
+        (hashMachine_cost true _ _)
     rw [hc]
     apply CostRate.constant
     simp only [N, clock]

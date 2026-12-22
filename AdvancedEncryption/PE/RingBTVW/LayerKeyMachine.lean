@@ -174,10 +174,16 @@ noncomputable def keyInputBound (S : ℕ) (hS : 0 < S) (n : ℕ) : ℕ :=
   let header := PE.paramsWord (Growing.univ S hS n) (linearUseParams n)
   (2*header.length+1)+((2*width (masterCodec n hk c)+1)+(2*predicateBound S n+1))
 
-noncomputable def publicKeyMachine (S : ℕ) (hS : 0 < S) (n : ℕ) : Machine :=
+/-- The same sampler runs on a direct predicate word or after the table-word check. -/
+noncomputable def keySampler (S n : ℕ) : XProg 257 :=
   let m := parameterIndex S n
   let c := config m (predicateBound S n)
-  (publicKeyProgram S n (digit_capacity m) c (tryConfig m)).toMachineT 255 (keySamplePorts 0) (keyInputBound S hS n)
+  publicKeyProgram S n (digit_capacity m) c (tryConfig m)
+
+theorem keySampler_wf (S n : ℕ) : (keySampler S n).WF := publicKeyProgram_wf ..
+
+noncomputable def publicKeyMachine (S : ℕ) (hS : 0 < S) (n : ℕ) : Machine :=
+  (keySampler S n).toMachineT 255 (keySamplePorts 0) (keyInputBound S hS n)
 
 /-- On each compiled branching program the clocked public machine samples the framed
 key distribution, including the rejected outcome. -/
@@ -194,7 +200,7 @@ theorem publicKeyMachine_law_word {S t : ℕ} (hS : 0 < S) (exec : RegisterExecu
       (keyLaw c.Big c.Small c.hBig c.dec pk (realTrap (S := paramsAt (t+1) hk) (trapMat e r) (keyMatrix pk exec.predicate))).map
         (fun o => encodeTuple [(publicCodec n hk c).enc pk ++ (keyEnc c).enc (keyOfOutput o)]) := by
   intro n m c hk header pk e r
-  rw [publicKeyMachine,run_toMachineT _ (publicKeyProgram_wf S n hk c (tryConfig m))]
+  rw [publicKeyMachine,keySampler,run_toMachineT _ (publicKeyProgram_wf S n hk c (tryConfig m))]
   · have body := keyProgram_law exec c.hN hk c (tryConfig m) (tryConfig_valid ..) pk e r header
     simp only [keyProgram,law_seq,fields_law,PMF.pure_bind] at body
     simp only [publicKeyProgram,law_seq,fields_law,PMF.pure_bind]

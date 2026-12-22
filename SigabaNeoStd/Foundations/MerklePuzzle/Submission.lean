@@ -16,8 +16,7 @@ The submission of docs/DSL.md, §9.6, assembled from the three machines and the 
   with the costs `Alice₁ = growth(κ ^ 3)`, `Bob = growth(κ ^ d)`, `Alice₂ = growth(κ ^ 3)`, the
   queries charged `O.queryCost κ q = κ + |q.2|`.
 * `impl := implOf bobMachine`, `cost := costOf 4 _`, and `spec : Spec P R (sub impl cost)`.
-* `MerklePuzzle`: the `sigaba submission` block, `merklePuzzle_eq : MerklePuzzle = sub impl cost`
-  and `spec_MerklePuzzle : Spec MerklePuzzle`.
+* `MerklePuzzle` proves the full DSL target, including initial validity.
 
 The assembly is first stated for any Bob machine family `bobM` given with its law (`BobLaw`) and a
 tight cost, then instantiated with `bobMachine` (degree `4`).
@@ -65,8 +64,8 @@ def costOf (d : ℚ) (hd : 0 < d) : KeyAgreement.Alg → CostRate
 
 /-- The tight costs of the three machines, queries charged by `O.queryCost`. -/
 theorem costs_implOf (bobM : ℕ → Machine 2) (d : ℚ) (hd : 0 < d)
-    (hBc : TightCost (fun κ => (bobM κ).costWith (O.queryCost κ)) (.polynomial d hd)) :
-    ∀ a, CostRate.Matches (fun κ => ((implOf bobM κ).machine a).costWith (O.queryCost κ))
+    (hBc : TightCost (fun κ => (bobM κ).executionCost (O.queryCost κ)) (.polynomial d hd)) :
+    ∀ a, CostRate.Matches (fun κ => ((implOf bobM κ).machine a).executionCost (O.queryCost κ))
       (costOf d hd a) := by
   intro a
   cases a
@@ -76,7 +75,7 @@ theorem costs_implOf (bobM : ℕ → Machine 2) (d : ℚ) (hd : 0 < d)
 
 /-- **The submission's `Spec`**, for any Bob machine with its law and a tight cost. -/
 theorem spec_implOf (bobM : ℕ → Machine 2) (hB : BobLaw bobM) (d : ℚ) (hd : 0 < d)
-    (hBc : TightCost (fun κ => (bobM κ).costWith (O.queryCost κ)) (.polynomial d hd)) :
+    (hBc : TightCost (fun κ => (bobM κ).executionCost (O.queryCost κ)) (.polynomial d hd)) :
     SigabaNeo.Spec P R (sub (implOf bobM) (costOf d hd)) :=
   spec_of_lazy (implOf bobM) (costOf d hd)
     (CorrectGlue.correctTarget_of_hasLaws _ (hasLaws_implOf bobM hB))
@@ -110,20 +109,14 @@ sigaba submission MerklePuzzle : QuadraticKeyAgreement where
     Alice₁ := growth(κ ^ 3)
     Bob    := growth(κ ^ 4)
     Alice₂ := growth(κ ^ 3)
-  oracles := [RandomOracle quadraticTagLen]
+  oracles := [RO]
   Correct assumes nothing
   Secure  assumes nothing
-
-/-- The block elaborates to `sub impl cost`. -/
-theorem merklePuzzle_eq : MerklePuzzle = sub impl cost := by
-  unfold MerklePuzzle sub
-  congr 1
-  funext r
-  cases r <;> rfl
-
-/-- **The `Spec` of the `MerklePuzzle` block.** -/
-theorem spec_MerklePuzzle : DSL.Spec MerklePuzzle := by
-  rw [DSL.Spec, merklePuzzle_eq]
-  exact spec
+  proof
+    Correct := spec.1 .Correct
+    Secure := spec.1 .Secure
+    cost Alice₁ := spec.2 .Alice₁
+    cost Bob := spec.2 .Bob
+    cost Alice₂ := spec.2 .Alice₂
 
 end SigabaNeo.MerklePuzzle.Submission

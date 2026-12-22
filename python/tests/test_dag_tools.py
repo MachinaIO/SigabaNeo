@@ -13,6 +13,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import common  # noqa: F401  (puts python/ on the path)
 import dag as D
@@ -366,6 +367,19 @@ class StatusTest(Tmp):
         for env in ("e1", "e2"):
             st = D.status(self.dag, recs, self.dag.environment(env))
             self.assertEqual(st.props["B"]["status"], "Drifted", env)
+
+    def test_status_loads_std_only_for_recorded_imports(self):
+        records = self.records()
+        without_std = [r for r in records["e1"] if not r.get("std")]
+        with patch.object(self.dag, "std_release", wraps=self.dag.std_release) as release:
+            D.status(self.dag, {}, ENV)
+            st = D.status(self.dag, {"e1": without_std}, ENV)
+            self.assertEqual(st.props["B"]["status"], "Proved")
+            release.assert_not_called()
+            st = D.status(self.dag, records, ENV)
+            release.assert_called_once_with("v1")
+            self.assertEqual(st.props["A"]["status"], "Proved")
+            self.assertEqual(st.stale, ["dag/Solutions/F/Sub_1.lean"])
 
     def test_missing_std_release(self):
         write(self.root, {"env/std.json": json.dumps({"releases": {}})})

@@ -55,17 +55,16 @@ private theorem prepare_bounds (S : ℕ) (l : ℕ → Fin 257 → ℕ)
   have tv := (hp.mul (((PolyCost.const 2).mul (space.add hp)).add (PolyCost.const 5))).mono conv
   exact ⟨tc.add tv, PublicMatrixCost.after_frame keyPredicatePorts _ a ha inner⟩
 
-/-- Upper leading degree of the compiled KeyGen clock, including harness input and output. -/
-theorem key_clock_upper (S : ℕ) (hS : 0 < S) :
-    LeadingDegree (fun n => (publicKeyMachine S hS n).time) 41 := by
-  let I := keyInputBound S hS
-  let l n := Tape.Prog.inputBound (255 : Fin 257) (I n)
+/-- The sampler's bound holds for a per-tape envelope as well as a fresh input store.
+The table check can reuse the sampler's tapes and leave different static bounds on them. -/
+theorem key_clock_at (S : ℕ) (hS : 0 < S) (I : ℕ → ℕ) (l : ℕ → Fin 257 → ℕ)
+    (hi : PolyCost I 17) (fit : ∀ n i, l n i ≤ I n) :
+    LeadingDegree (fun n => (2*I n+2) + (keySampler S n).timeBoundT (l n) +
+      (2*(keySampler S n).lenBoundT (l n) (keySamplePorts 0)+2)) 41 := by
   let a n := keyFields.lenBoundT (l n)
   let b n := (prepareKey S n).lenBoundT (a n)
   let m := parameterIndex S
   let body n := keyBody S n (digit_capacity (m n)) (config (m n) (predicateBound S n)) (tryConfig (m n))
-  have hi := keyInput_degree S hS
-  have fit n i : l n i ≤ I n := by simp [l,Tape.Prog.inputBound,Function.update_apply]; split <;> omega
   have fields n := keyFields_bounds (I n) _ (fit n)
   have tf := ((PolyCost.const 10000).mul ((hi.add (PolyCost.const 1)).pow 2)).mono (fun n => (fields n).1)
   have sa : PolyCost (fun n => supB (a n)) 17 :=
@@ -77,5 +76,14 @@ theorem key_clock_upper (S : ℕ) (hS : 0 < S) :
   have exitCost := ((PolyCost.const 2).mul out).add (PolyCost.const 2)
   exact ((LeadingDegree.of_polyCost entry).add ((LeadingDegree.of_polyCost tf).add
     ((LeadingDegree.of_polyCost tp).add tb))).add (LeadingDegree.of_polyCost exitCost)
+
+/-- Upper leading degree of the compiled KeyGen clock, including harness input and output. -/
+theorem key_clock_upper (S : ℕ) (hS : 0 < S) :
+    LeadingDegree (fun n => (publicKeyMachine S hS n).time) 41 :=
+  key_clock_at S hS (keyInputBound S hS) (fun n => Tape.Prog.inputBound 255 (keyInputBound S hS n))
+    (keyInput_degree S hS) (by
+      intro n i
+      simp [Tape.Prog.inputBound, Function.update_apply]
+      split <;> omega)
 
 end AdvancedEncryption.RingBTVW.LayerProgram

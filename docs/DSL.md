@@ -1,9 +1,9 @@
-# SigabaNeoDSL: primitives, problems, submissions and oracles
+# SigabaNeoDSL
 
-Status: **implemented** (`SigabaNeoDSL/`, the trusted-core changes of §13, `SigabaNeoStd`).
-§15 lists where the implementation differs from the agreed design and what is not ported yet.
-Examples that compile: `SigabaNeoDSL/Tests/Examples.lean`, `SigabaNeoStd/Foundations/`
-(`Cipher`, `UHF`, `RandomOracle`, `KeyAgreement`), `SigabaNeoStd/Lattices/`.
+A complete solution uses five declarations. Start with the
+[one-bit Regev walkthrough](../SigabaNeoStd/Examples/README.md) for an example you
+can build, inspect and verify. The [DSL tests](../SigabaNeoDSL/Tests/Examples.lean)
+also show parameterized problems and several instances of the same game or oracle.
 
 ## 0. Goal
 
@@ -20,23 +20,30 @@ The design rests on three separations:
   never says what is claimed about it, and a claim never describes an interaction.
 * **Primitive, problem, submission.** A primitive declares which slots exist (types,
   algorithms, games, requirements). A problem is a **partially filled submission**: it fills
-  some slots and leaves the rest as typed holes. A submission fills every hole. All three are
-  one kind of object at different stages of completion.
+  some slots and leaves the rest as typed holes. A submission fills every hole and proves the result.
 * **Proved versus defined.** A primitive's requirements are proved for each submission. An
   oracle's properties hold **by definition**. An assumption's hardness is **claimed** and may be
   attacked by cryptanalysis.
 
-Non-goals: no external code generator; no ranking of submissions inside Lean (§10.4).
+Ranking is separate from the trusted core (§10.4).
 
 ## 1. Kinds of declarations
+
+All five declaration headers are parameterless. Reusable primitives, assumptions and
+oracles declare named settings in a leading `slots` block. The problem fills these
+settings by name. The submission closes every remaining hole and proves one closed
+theorem. Use ordinary Lean definitions and lemmas for reusable calculations and proofs.
+
+Algorithm inputs, game arguments, requirement fields and a decision game's world bit
+are local to their respective blocks. They remain available in the DSL.
 
 | Kind | Command | Contents | Status of its statements |
 | --- | --- | --- | --- |
 | Primitive | `sigaba primitive` | types, algorithms, games, requirements | proved per submission |
-| Problem | `sigaba problem` | a primitive with some slots filled and the others left as holes | reviewed by humans |
-| Submission | `sigaba submission` | a problem with every hole filled | reviewed by humans, except the proof |
-| Oracle | `sigaba oracle` | public and private algorithms, their cost functions, properties | properties hold by definition |
-| Assumption | `sigaba assumption`, `sigaba register` | a game without algorithms or oracles, a claimed strength | claimed; attackable |
+| Assumption | `sigaba assumption` | a parameterized game without algorithms or oracles | hardness is a hypothesis |
+| Oracle | `sigaba oracle` | public and private algorithms, query prices, properties | properties specify the model |
+| Problem | `sigaba problem` | fixed slots, holes, named assumptions with strengths, allowed oracles | reviewed by humans |
+| Submission | `sigaba submission` | chosen implementation, costs, dependencies and all proofs | checked by Lean |
 
 A primitive never mentions oracles or assumptions. A problem lists which assumptions and oracles
 submissions may use. A submission chooses among them. Only implementations depend on oracles:
@@ -84,17 +91,30 @@ problem as types.
 
 ### 2.5 Machines and their cost
 
-Algorithms, adversaries and existentially quantified machines (simulators, extractors) are
-explicit probabilistic Turing machines with a fixed clock `time` (a worst-case step bound
-independent of the input) and optional oracle channels. The cost of a machine is
+All machines are explicit probabilistic multi-tape Turing machines. A clock limits
+each run to `time` instructions. The fixed-width transition table has length `descLen`.
 
-```
-cost = time + descLen + oracleCost
+For submitted algorithms, [`Machine.executionCost`](../SigabaNeo/Trusted/ExecutionCost.lean)
+is the quantity checked by `Submission.algCost`.
+
+```text
+executionCost = descLen + max over paths (live steps + sum of query prices on that path)
 ```
 
-where `descLen` is the length of its transition table and `oracleCost` is the worst case, over
-all inputs and runs, of the sum of the cost functions (§7.2) of its queries to the oracles a
-submission uses. The clock bounds the number and length of queries, so this maximum is finite.
+Paths range over all raw input words, private coin sequences and oracle replies,
+including malformed inputs. A live instruction costs one step. A query instruction
+also pays for the submitted channel and word (§7.2). Halt and fuel exhaustion end the
+run. A four-step path without queries and a two-step path with one query priced at five
+give a maximum of seven. The [regression tests](../tests/Submission.lean) prove this
+example and check that increasing the clock of a one-step machine leaves its cost bounded.
+
+The implementation uses the least common bound on the actual `runOracle` trees.
+The pinned interpreter requests one private Boolean per live instruction, including a
+deterministic one. `pathCost_spec` proves that the bound exists and covers every path.
+
+Adversaries and reductions keep their clock budget. `Machine.cost` counts `time + descLen`.
+`Machine.costWith` additionally charges the worst total query price. It is an upper
+bound on the submitted algorithm's execution cost.
 
 ## 3. Primitives
 
@@ -372,13 +392,14 @@ problems:
 | `SearchHard G at t` | `cost ≳ t · Pr[G]` |
 | `DecisionHard G' at t` | `cost ≳ t · Adv[G']²` |
 
-The shorthand names the kind of problem; the squared advantage of decision problems (the usual
-bit-security convention) is part of its definition, and `#sigaba_show` prints the expansion.
+The shorthand names the kind of problem. Decision problems use squared advantage in both
+forms. `#sigaba_show` displays the original declaration.
 
 * `cost ≳ t · g` is the core's `HardGame`: for every `ε > 0`, on all large `κ`, every admissible
   `A` has `2^{(c−ε)·κ^d·log^e κ} · g ≤ cost A`. The ε/filter structure exists only there. In the
   asymptotic forms an inadmissible adversary has gain `0`.
-* In the statistical forms (`Pr[…] ≤ …`, `Adv[…] ≤ …`) the adversary is a machine of any cost.
+* Statistical requirements quantify over machines of any cost. Statistical oracle properties
+  quantify over all strategies (§7.2).
 * `cost` includes the adversary's queries to the submission's oracles (§2.5). Probabilities
   include the oracles' randomness.
 * `Pr[G] ≤ 1 / t` uses the same `Growth` and the same slack as the security targets, so
@@ -416,14 +437,15 @@ lemmas. New: lemmas for `Pr[G] ≤ 1 / t` from an exact bound, and for claims un
 
 ## 6. What a problem fixes, and how
 
-A problem (§8) fixes:
+The problem sets the following constraints so that a submission cannot weaken its task
+by reducing the predicate class, setting `Q = 0` or lowering a security target.
 
-* the type slots that define what is being asked (`Attr`, `Msg`, the function class `Pred`);
-* the requirement arguments: targets `t`, correctness bounds, size parameters such as `Q`;
-* the assumptions and oracles a submission may use.
-
-These are fixed by the problem, not chosen by submissions, because a submission that could choose
-them could make its task trivial (a small predicate class, `Q = 0`, a low target).
+* Supply every configuration field declared in `slots`. Examples include a cipher's
+  parameter schedule, LWE parameters and the random oracle's output length.
+* Fix the type slots that define the task, such as `Attr`, `Msg` and the function class `Pred`.
+* Fix the relevant requirement arguments, including targets `t`, correctness bounds
+  and size parameters such as `Q`.
+* Choose the assumptions and oracles that a submission may use.
 
 ## 7. Oracles
 
@@ -431,7 +453,9 @@ them could make its task trivial (a small predicate class, `Q = 0`, a low target
 
 ```lean
 /-- A random oracle with `ℓ κ`-bit outputs, programmable by simulators. -/
-sigaba oracle RandomOracle (ℓ : ℕ → ℕ) where
+sigaba oracle RandomOracle where
+  slots
+    ℓ : ℕ → ℕ
 
   public algorithms
     Hash    (x : α) → (h : BitVec (ℓ κ))
@@ -485,13 +509,32 @@ non-programmable random oracle is another oracle, without `Program` and `Program
   for domain separation, tag the input (`Hash ("sig", m)`). A fixed type may be written instead.
 * **`cost`**: the cost of one call of each algorithm, as an expression in `κ` and the input
   length `|x|` (the length of `bits x`). It is a definition, not proved.
-* **`game` and `property`**: games as in §4, which may call the oracle's own algorithms by name;
-  `property N := claim` with a claim of §5. Properties are **not proved: they hold by
-  definition** (§7.3). In the statistical forms the adversary of a property is an **arbitrary
-  strategy**, not only a machine; otherwise an oracle satisfying the property need not behave
-  ideally. In the asymptotic forms it is a machine.
+* A **`game`** may call the oracle's own algorithms by name.
+  Each **`property N := claim`** contributes a conjunct to `Oracle.Holds` (§7.3).
+  Statistical properties such as `Adv[Lazy] = 0` quantify over **all strategies**.
+  A computational property can use `DecisionHard G at t` or equivalently
+  `cost ≳ t · Adv[G]²` for a distinguishing game `G` and a target `t : Growth`.
+  The search forms and `Pr[G] ≤ 1 / t` remain restricted to primitive requirements.
 * Oracle algorithms carry no `randomized` mark: their behaviour is determined by the properties
   only.
+
+An oracle with a slot `t : Growth` and a keyed algorithm `Eval` can specify
+computational indistinguishability from a random function as follows.
+
+```lean
+  game HiddenKey (real : Bool) :=
+    k ← $ BitVec κ
+    oracle F (x : Bits) memo := if real then Eval k x else uniform (BitVec κ)
+
+  property Pseudorandom := DecisionHard HiddenKey at t
+```
+
+Here `Eval` takes a κ-bit key and a word and returns a κ-bit value.
+The adversary is a machine given `unary κ` with a message channel and a channel for `F`.
+It has no direct channel to `Eval`. As in §4.3, queries to `F` take machine steps and
+carry no extra charge. The declared cost of `Eval` applies when a submission uses the oracle.
+The cost bound uses the machine's squared advantage as in §5.1. A property is a condition on
+the allowed implementations, so declaring it does not prove that a given implementation meets it.
 
 ### 7.3 Meaning of using an oracle
 
@@ -514,213 +557,235 @@ When a submission uses an oracle `O`:
 
 ## 8. Problems
 
-### 8.1 Example
+### 8.1 A one-bit public-key encryption problem
+
+[`BitPKE`](../SigabaNeoStd/Examples/PKEBit.lean) fixes the message type, zero error
+and the IND-CPA target. The implementation chooses representations of keys and
+ciphertexts. Its allowed random oracle gives access to the matrix through a seed.
 
 ```lean
-/-- Read-once branching programs of width `S` over `κ` bytes; `F` accepts `x` when it outputs
-`false`. -/
-def BranchingPrograms (S : ℕ) (hS : 0 < S) (κ : ℕ) : FunctionClass (Fin κ → Byte) Bool where
-  Desc := Program S κ
-  eval F x := output hS κ F x = false
-
-/-- Read-once branching programs over κ bytes, at 2^κ security. -/
-sigaba problem GrowingBranchingPE (S : ℕ) (hS : 0 < S) : PredicateEncryption where
-  Attr := Fin κ → Byte
-  Msg  := Bool
-  Pred := BranchingPrograms S hS κ
-  MPK MSK SK CT := ?
+sigaba problem BitPKE : PublicKeyEncryption where
+  Msg := Bool
+  PK SK CT := ?
   implementation := ?
-
-  Correct.t := growth(2 ^ κ)
-  Hiding.t  := growth(2 ^ κ)
-
-  cost Setup KeyGen Enc Dec := ?
-  assumptions := ? ⊆ [CircularRingLWE.decision]
-  oracles     := ? ⊆ []
-```
-
-```lean
-sigaba problem BCFE128 : BoundedCollusionFE where
-  Input := BitVec κ
-  …
-  Secure.Q := fun κ => κ ^ 2
-  Secure.t := growth(2 ^ κ)
-  …
-  oracles := ? ⊆ [RandomOracle (fun κ => 2 * κ)]
+  Correct.δ := 0
+  INDCPA.t := growth(2 ^ κ)
+  cost KeyGen Enc Dec := ?
+  assumptions
+    DLWE := Lattices.LWE.Game
+      p := parameters κ
+      strength growth(2 ^ (32 * κ))
+  oracles
+    RO := RandomOracle
+      ℓ := matrixBits
 ```
 
 ### 8.2 Slots and holes
 
-A problem names a primitive and assigns every slot either a value or a **hole**. Every slot must
-be mentioned (a reviewer sees the whole problem in one place).
+Fill every setting declared in `slots` exactly once. In the problem body, primitive
+settings go directly under the problem name and assumption or oracle settings go
+under the chosen local alias. Order does not matter. For example, `DLWE.p` is
+a concrete value at index `κ`, while `RO.ℓ` is an entire length schedule.
+An unknown, repeated or missing setting is an error. A setting cannot be a hole.
 
-| Slot | Filled by the problem | Left as a hole |
+Other slots may be left to the submission. A submission fills each hole exactly
+once and cannot change a fixed value.
+
+| Slot | Fixed by the problem | Open for the submission |
 | --- | --- | --- |
-| type slot | `Attr := T` | `MPK := ?` (several at once: `MPK MSK := ?`) |
-| function class | `Pred := BranchingPrograms S hS κ` | `Pred := ?` (rare: the submission would choose the class) |
-| requirement argument | `Correct.t := growth(2 ^ κ)` | `Correct.t := ?` (the submission claims a value) |
-| implementation | — | `implementation := ?` |
-| cost of each algorithm | — | `cost Setup … := ?` |
-| assumptions | — | `assumptions := ? ⊆ [list]` |
-| oracles | — | `oracles := ? ⊆ [list]` |
+| Configuration | `p := fun κ ↦ params κ κ` | never |
+| Type | `Msg := Bool` | `PK SK CT := ?` |
+| Function class | `Pred := BranchingPrograms S hS κ` | `Pred := ?` |
+| Requirement argument | `INDCPA.t := growth(2 ^ κ)` | `INDCPA.t := ?` |
+| Machine family | | `implementation := ?` |
+| Cost of each algorithm | | `cost KeyGen Enc Dec := ?` |
 
-Holes have kinds:
+The `assumptions` and `oracles` blocks declare allowed choices. Omit a block
+to allow none. Each name is local to the problem. Two rows can use the same game
+or oracle with different parameters. Names must be distinct, even across blocks.
+The oracle selection determines the order of the implementation's channels.
 
-| Hole | Meaning |
-| --- | --- |
-| `?` | any value of the slot's type |
-| `? ⊆ [list]` | a sublist of the given list (assumptions with their shapes may still be chosen, §9.3) |
+The problem generates `BitPKE.assumptions` and `BitPKE.registry`, plus
+`BitPKE.premise.DLWE` and `BitPKE.strength.DLWE`. There is no separate
+registration command. See §10.3 for shape parameters.
 
-There is no ranking hole: Lean only checks that a submission's claims are true, and a slower
-implementation is a valid submission (§10.4).
+### 8.3 Review
 
-### 8.3 What reviewers check
-
-In a problem: which slots are fixed and to what, which are holes, and the allowed assumptions and
-oracles. The primitive it names is reviewed once on its own.
+Check the fixed slots and the scope given to the submission. In particular, check
+the size schedule and initial strength of every allowed assumption, the parameters
+and prices of every allowed oracle, and which correctness and security targets
+are left open.
 
 ## 9. Submissions
 
-### 9.1 Example
+### 9.1 A complete submission
+
+The following is the [Regev declaration](../SigabaNeoStd/Examples/RegevPKE/Submission.lean).
+The implementation and individual lemmas are ordinary Lean declarations in its imports.
 
 ```lean
-sigaba submission ExpLUT : GrowingBranchingPE S hS where
-  MPK := Bits; MSK := Bits; SK := Bits; CT := Bits
-  implementation := ExpLUT.implementation S hS
-
+sigaba submission Regev : BitPKE where
+  PK SK CT := Bits
+  implementation := impl
   cost
-    Setup  := growth(κ ^ 27)
-    KeyGen := growth(κ ^ 27)
-    Enc    := growth(κ ^ 27)
-    Dec    := growth(κ ^ 27)
-
-  oracles := []
+    KeyGen := growth(κ ^ 12)
+    Enc    := growth(κ ^ 15)
+    Dec    := growth(κ ^ 6)
+  oracles := [RO]
   Correct assumes nothing
-  Hiding  assumes CircularRingLWE.decision (shape := S) at size κ with growth(2 ^ (7 * κ))
-
-theorem ExpLUT.spec : Spec (ExpLUT S hS) := …
+  INDCPA assumes DLWE
+  proof
+    Correct := by
+      intro _ I hI
+      exact (correct_iff I).mpr (correctness hI)
+    INDCPA := by
+      intro premises I hI
+      have hp : premise.Holds := premises premise (List.mem_singleton_self _)
+      exact (indcpa_iff I).mpr (CPA.secure Overhead.efficient hp hI)
+    cost KeyGen := tight_key
+    cost Enc := tight_enc
+    cost Dec := tight_dec
 ```
-
-(The growths are placeholders.)
 
 ### 9.2 Items
 
-* **Holes.** Every hole of the problem is filled, and no fixed slot is touched; this is checked
-  mechanically.
-* **`implementation`**: a machine family for each algorithm, oracle machines if `oracles` is not
-  empty.
-* **`cost`**: one claimed growth per algorithm, or `bounded`. The cost of algorithm `a` at `κ` is
-  its machine's `time + descLen + oracleCost` (§2.5), which is a worst case over all inputs of the
-  sizes the problem fixed, since the clock is input-independent. The claim is **tight**, as
-  today: `spec` proves an upper and a lower bound (the core's `TightCost`, or `CostRate.Matches`
-  for `bounded`), so the claimed growth is the algorithm's actual growth and is unique.
-* **`oracles`**: the oracles used, from the problem's list.
-* **`R assumes …`**: for each requirement, the premises it relies on (§9.3), from the problem's
-  list.
-* **`spec`**: the proof, not reviewed.
+* Fill the open slots and give `implementation`, a machine family indexed by `κ`.
+* Choose oracle instances by their local names, as in `oracles := [RO]`.
+  The default is the empty list. Unknown and repeated names are errors.
+* State one cost per algorithm and supply one `cost` proof per algorithm.
+  `growth(κ ^ d)` requires both eventual bounds with arbitrary positive slack.
+  `bounded` requires eventual positivity and a fixed upper bound. An upper
+  estimate alone cannot prove a growing rate. The measured cost is §2.5.
+* List the premises of each requirement using `assumes` (§9.3).
+* Supply a `proof` block. The order of proof entries is immaterial. Missing,
+  duplicate and unknown entries are errors. A proof may call previously established
+  Lean lemmas or use an inline `by` block. A submission depending on `sorry` or
+  on any axiom outside the gate's allowlist (`propext`, `Classical.choice`,
+  `Quot.sound`) is an error, including through earlier lemmas.
 
 ### 9.3 Premises
 
-`A (shape := θ) at size s with T` is the core's `Premise`: assumption `A` at shape `θ`, used at
-size `s = α·κ^k·log^m κ` (a `Subst`), with required hardness `T`. A premise is valid when the
-assumption's current strength covers `T` at that size (`Premise.Valid`, decidable). A submission
-is eligible when all its premises are valid; when cryptanalysis lowers a strength, submissions
-whose premises are no longer covered become ineligible.
+`Correct assumes nothing` makes correctness independent of every hardness premise.
+`INDCPA assumes DLWE` requests the problem's initial strength at the identity size.
+This copies the requested rate into the premise. A later registry update can make the
+submission ineligible without changing the theorem.
+
+To request a particular size and strength, write
+`INDCPA assumes DLWE at size κ with growth(2 ^ (16 * κ))`.
+For shaped families, use `A (shape := θ)`, optionally followed by `at size s with T`.
+Separate several premises with commas. `Growth.covers` checks that the initial
+strength covers the requested rate after size substitution. The DSL proves the
+default case and tries a kernel decision for explicit requests. For a symbolic
+comparison that needs reasoning, add `valid := by …` to the proof block.
+Its goal is validity of all dependencies at the problem's initial registry.
 
 ### 9.4 The statement proved
 
-`Spec u` for a submission `u` of problem `P`:
+For `sigaba submission U : X where …`, let `P` denote `X` with its remaining
+holes filled. The elaborator produces the following declarations.
 
-1. for every requirement `r` of `P`: if every premise of `r` holds, then for every implementation
-   of every oracle in `u.oracles` satisfying its properties, the claim of `r` holds for
-   `u.implementation`, with the slots and arguments of `P` and `u`;
-2. for every algorithm `a`: the cost of `a` has exactly the claimed growth
-   (`CostRate.Matches`: tight, §9.2).
+| Name | Meaning |
+| --- | --- |
+| `U.data` | the `Submission P X.registry` with the selected machines, oracles, dependencies and rates |
+| `U.target` | `Submission.Goal P X.assumptions U.data` |
+| `U` | the theorem with type `U.target` |
+| `U.1` | the full `Spec P X.registry U.data` |
+| `U.2` | `U.data.Valid (Registry.initial X.assumptions)` |
 
-### 9.5 What reviewers check
+Each requirement proof receives a function giving `d.Holds` for each of its own
+premises, followed by an oracle implementation family and a proof of its properties.
+Its goal is the requirement on that implementation. Each cost proof has type
+`CostRate.Matches (U.data.algCost a) (U.data.cost a)`. The theorem includes every
+one of these obligations. No separately written goal, validity or solution declaration
+is needed. All three generated names are closed, including the theorem itself.
 
-The filled slots except the proof: the costs claimed, the oracles used, and each requirement's
-premises (which assumption, at which size, at which hardness).
+### 9.5 Verification
 
-### 9.6 Example with an oracle: Merkle's puzzle
+Inspect the complete block with `#sigaba_show Regev`. The CLI takes the theorem name
+and infers the trusted target from its data. On a built checkout, run
+
+```sh
+python3 python/sigaba_research.py statement submission \
+  --import SigabaNeoStd.Examples.RegevPKE.Submission \
+  --theorem SigabaNeo.Examples.RegevPKE.Regev --check
+```
+
+The checker requires a claim-local name for its exact target. The CLI generates the
+target and binds the named theorem to it inside a temporary workspace. The checker
+requires the proof term to be that very theorem and replays the claim's definitions
+and every imported Std and DSL module in the kernel. This includes the proof even
+though its module also defines the data. The sandbox and axiom checks are the same
+as for other claims. Without `--check` the command
+prints a Lean file for checking the binding. Review the instance choices, premise
+sizes and rates, and query prices alongside the proof.
+
+### 9.6 Key agreement with no hardness assumptions
+
+The [key agreement problem](../SigabaNeoStd/Foundations/KeyAgreement.lean) allows a
+single named random oracle. Its [submission](../SigabaNeoStd/Foundations/MerklePuzzle/Submission.lean)
+uses an existing specification proof for the component fields.
 
 ```lean
-/-- Two-message key agreement. -/
-sigaba primitive KeyAgreement where
-  types
-    M₁ M₂ St Key
-  given (unary κ)
-
-  algorithms
-    Alice₁ ()               → (m₁ : M₁, st : St)  randomized
-    Bob    (m₁ : M₁)        → (m₂ : M₂, k : Key)  randomized
-    Alice₂ (st : St, m₂ : M₂) → (k : Key)
-
-  game KeyMismatch :=
-    (m₁, st) ← Alice₁
-    (m₂, k_B) ← Bob m₁
-    k_A ← Alice₂ st m₂
-    return k_A ≠ k_B
-
-  game KeyRecovery :=
-    (m₁, st) ← Alice₁
-    (m₂, k) ← Bob m₁
-    send (m₁, m₂)
-    k' ← receive
-    return k' = k
-
-  requirement Correct (δ : ℝ) := Pr[KeyMismatch] ≤ δ
-  requirement Secure (t : Growth) := SearchHard KeyRecovery at t
-
-/-- Key agreement with a quadratic gap in the random-oracle model. -/
 sigaba problem QuadraticKeyAgreement : KeyAgreement where
   M₁ M₂ St Key := ?
   implementation := ?
   Correct.δ := 1 / 2
   Secure.t  := growth(κ ^ 2)
   cost Alice₁ Bob Alice₂ := ?
-  assumptions := ? ⊆ []
-  oracles     := ? ⊆ [RandomOracle (fun κ => 4 * Nat.log2 (κ + 1) + 8)]
-
-sigaba submission MerklePuzzle : QuadraticKeyAgreement where
-  …
-  oracles := [RandomOracle (fun κ => 4 * Nat.log2 (κ + 1) + 8)]
-  Correct assumes nothing
-  Secure  assumes nothing
+  oracles
+    RO := RandomOracle
+      ℓ := quadraticTagLen
 ```
 
-* The algorithms call `Hash` (§7.3); the eavesdropper of `KeyRecovery` has the `Hash` channel and
-  pays its cost.
-* `Correct.δ` is a constant: the puzzle aborts with constant probability (no matching point,
-  about `e^{-1}`), so a correctness bound of the form `1 / t` is out of reach.
-* `Secure` is proved for every implementation of `RandomOracle` satisfying `Random`, from the
-  existing model proof; no assumption is used.
-* On an abort Alice outputs the empty key and Bob the encoding of his first point, which is never
-  published: the abort is a `KeyMismatch`, and recovering Bob's key stays as hard as on a match.
-  Since an abort has probability about `e^{-1}`, the protocol is trivial below `κ = 500`, where
-  `Correct` would fail.
+```lean
+sigaba submission MerklePuzzle : QuadraticKeyAgreement where
+  M₁ M₂ St Key := Bits
+  implementation := impl
+  cost
+    Alice₁ := growth(κ ^ 3)
+    Bob    := growth(κ ^ 4)
+    Alice₂ := growth(κ ^ 3)
+  oracles := [RO]
+  Correct assumes nothing
+  Secure  assumes nothing
+  proof
+    Correct := spec.1 .Correct
+    Secure := spec.1 .Secure
+    cost Alice₁ := spec.2 .Alice₁
+    cost Bob := spec.2 .Bob
+    cost Alice₂ := spec.2 .Alice₂
+```
+
+Each requirement holds for every oracle implementation satisfying the properties.
+The eavesdropper can query the public hash operation and pays its declared price.
 
 ## 10. Assumptions
 
 ### 10.1 `sigaba assumption`
 
 ```lean
-/-- Decision Module-LWE: tell `(A, A·s + e)` from a uniform pair `(A, u)`. -/
-sigaba assumption Game (p : Params) (isReal : Bool) : decision :=
-  s ← secretLaw p
-  A ← $ Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q)
-  e ← errorLaw p
-  u ← $ (Fin p.m → Fin p.N → ZMod p.q)
-  send (A, if isReal then sample A s e else u)
+sigaba assumption Game where
+  slots
+    p : Params
+  decision (real : Bool) :=
+    s ← secretLaw p
+    A ← $ Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q)
+    e ← errorLaw p
+    u ← $ (Fin p.m → Fin p.N → ZMod p.q)
+    send (Cslib.Crypto.ModuleLWE.encodeSample
+      (A, if real then Cslib.Crypto.ModuleLWE.sample A s e else u))
 
-/-- Search Module-LWE. -/
-sigaba assumption SearchGame (p : Params) : search :=
-  s ← secretLaw p
-  A ← $ Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q)
-  e ← errorLaw p
-  send (A, sample A s e)
-  w ← receive
-  return w = s
+/-- **Search Module-LWE**: recover the secret `s` (as `encodeSecret s`) from `(A, A·s + e)`. -/
+sigaba assumption SearchGame where
+  slots
+    p : Params
+  search :=
+    s ← secretLaw p
+    A ← $ Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q)
+    e ← errorLaw p
+    send (Cslib.Crypto.ModuleLWE.encodeSample (A, Cslib.Crypto.ModuleLWE.sample A s e))
+    w ← receive
+    return w = encodeSecret s
 ```
 
 An assumption is a game at concrete parameters, without algorithms: a `decision` problem (a
@@ -728,6 +793,18 @@ distinguishing game, of type `Bool → game`; its claimed strength `t` means
 `DecisionHard G at t`) or a `search` problem (an event game; `SearchHard G at t`). The core's `Problem` is non-interactive, so the script has no
 game oracles, `require` or machine arguments; a decision game receives nothing, a search game
 receives one answer after its last `send`.
+
+An `alias` specializes all slots of another game by name. For example,
+[ordinary LWE](../SigabaNeoStd/Lattices/LWE.lean) defines its decision game in
+terms of Module-LWE. Its own `p` is supplied by the problem.
+
+```lean
+sigaba assumption Game where
+  slots
+    p : Params
+  alias ModuleLWE.Game
+    p := p.toModule
+```
 
 ### 10.2 Assumptions do not use oracles
 
@@ -745,19 +822,29 @@ A reduction to an assumption is an adversary against an oracle-free game: it has
 channels and simulates the oracle itself (for example by lazy sampling), paying for that
 simulation in its own cost.
 
-### 10.3 `sigaba register`
+### 10.3 Families and shapes
+
+A game describes a single parameter choice. The problem turns it into a family
+by giving a schedule in `κ` and an initial strength. A shape binder lets one
+row describe several schedules. For example, this row from
+[`ToyPE`](../SigabaNeoDSL/Tests/Examples.lean) uses a natural-number shape.
 
 ```lean
-sigaba register ToyLWE.registered (θ : ℕ)
-  strength growth(2 ^ (0.292 * κ))
-  at size κ := ToyLWE (2 * κ) κ (κ ^ θ + 2)
+  assumptions
+    Square (θ : ℕ) := ToyLWE.Square
+      k := κ
+      q := κ ^ θ
+      strength growth(2 ^ (0.292 * κ))
 ```
+
+A submission chooses a particular shape with `Square (shape := 3)`.
+Without a binder, the row uses the unique shape `()`.
 
 ### 10.4 Ranking
 
-Lean checks that a submission's claims are true; it never compares submissions. The standings
-(the board, the controller) order eligible submissions outside Lean, for example by the claimed
-cost growths. Nothing prevents a slower submission from being valid.
+The trusted core checks the stated rates. [Standings](../SigabaNeo/Standings.lean)
+orders eligible entries by the largest certified algorithm rate. A slower submission
+can still be a correct proof.
 
 ## 11. What is not expressible
 
@@ -786,22 +873,12 @@ their properties; no language change.
 * Reserved tokens: `sigaba`, `growth(`, `returns`, `#sigaba_show`. Every other keyword is
   non-reserved.
 
-## 13. Trusted-core changes (implemented)
+## 13. Trusted definitions
 
-1. **Problems and submissions.** Replace `Submission P R` and `Spec P R` by a problem (a
-   `Primitive` with its slots and arguments fixed, its registry of allowed assumptions and its
-   list of allowed oracles) and a submission (implementation, oracles used, premises per
-   requirement, cost per algorithm).
-2. **Per-algorithm costs.** Remove `Primitive.cost`; a submission claims one tight growth per
-   algorithm (`CostRate.Matches`, unchanged). `rankSubmissions` leaves the core (§10.4).
-3. **Oracles.** An oracle registry beside the assumption registry: algorithms (public and
-   private), cost functions, properties as definitions. `Impl` machines become oracle machines;
-   requirements are quantified over oracle implementations satisfying the properties.
-4. **Costs with oracles.** `Machine` cost includes the worst-case sum of oracle cost functions,
-   for algorithms and for adversaries (`HardGame`'s `cost A`).
-5. **Existential machines** in claims, with access to private oracle algorithms.
-6. **Remove `ModelClaim`.** Assumptions stay oracle-free; random-oracle constructions become
-   submissions (§9.6).
+The DSL expands to `Primitive`, `Assumption`, `Oracle` and `Submission` values
+and a theorem of `Submission.Goal`. The target pairs `Spec` with initial validity
+over the same family of assumptions. The kernel checks both components. Eligibility
+under a revised strength schedule is a separate `Submission.Valid` check.
 
 ## 14. Decisions on the open questions
 
@@ -819,10 +896,12 @@ their properties; no language change.
 | Part | Where |
 | --- | --- |
 | Core: oracles, oracle implementations, `Oracle.join` | `SigabaNeo/Trusted/Oracle.lean` |
-| Core: `Machine.oracleCost`, `costWith` | `SigabaNeo/Trusted/Machine.lean` |
+| Clock and oracle bounds for adversaries and reductions | `SigabaNeo/Trusted/Machine.lean` |
+| Executed steps and query charges on one path | `SigabaNeo/Trusted/ExecutionCost.lean` |
 | Core: `Primitive` (no cost; `oracles`; requirements over an oracle and its implementations) | `SigabaNeo/Trusted/Primitive.lean` |
-| Core: `Submission` (`uses`, `impl`, `deps`, `cost` per algorithm), `Spec` | `SigabaNeo/Trusted/Submission.lean` |
+| `Submission`, `Spec`, `Submission.Valid` and the joint target `Submission.Goal` | `SigabaNeo/Trusted/Submission.lean` |
 | Core: `HardGameWith` (adversary cost with queries charged) | `SigabaNeo/Trusted/Assumption.lean` |
+| Closed submission checks and library replay | `SigabaNeo/Trusted/Check.lean`, `python/sigaba_statement.py` |
 | Standings by the largest claimed cost (outside the trusted core) | `SigabaNeo/Standings.lean` |
 | `Bits`, `HasBits`, `Unary`, partial maps, `FunctionClass` | `SigabaNeoDSL/Vocab/Bits.lean` |
 | Scripts, the run against an adversary, oracle channels (`Ext`) | `SigabaNeoDSL/Vocab/Script.lean` |
@@ -845,7 +924,7 @@ their properties; no language change.
 | `PrWinsLe`, `IndistAt`, `winProb`, `Result.wins` | `PrLe`, `DecisionHard`, `eventProb`, `Result.event` |
 | assumption kinds `wins`, `indistinguishable` | `search`, `decision` (the `Bool` is the last binder) |
 | `sigaba model claim`, `random oracle H : D → C`, `ModelClaim`, `OracleModel` | `sigaba oracle` + a submission using it |
-| hand-written `Submission`/`Spec P R` | `sigaba problem`, `sigaba submission`, `Spec u` |
+| hand-written `Submission`/`Spec P R` | `sigaba problem` and a `sigaba submission` theorem |
 
 ### 15.3 Differences from the agreed design
 
@@ -854,10 +933,28 @@ their properties; no language change.
   initial law; the two are equivalent for the properties stated as games.
 * **Game oracle arguments** may be written `(x : T) (y : U)` or `(x : T, y : U)`.
 * **`within`** is optional in `∃ M [within s], …` (§14.1).
-* A problem also declares `X.premiseⱼ`, the premise on its `j`-th assumption with the shape type
-  reduced, used by `sigaba submission`.
+* A problem declares `X.premise.A` and `X.strength.A` for each named assumption `A`.
 
 ### 15.4 Migration
+
+To update an existing submission, follow the [Regev example](../SigabaNeoStd/Examples/README.md).
+
+1. Remove declaration parameters. Move reusable settings to a leading `slots`
+   block and supply their values in the problem. Specialize generic proofs
+   in the submission's proof fields.
+2. Move each standalone registration's game, optional shape binder and initial
+   strength into the problem's `assumptions` block. Place allowed oracle
+   instances under `oracles`. Use the local names in the submission.
+3. Replace positional helpers such as `X.premise0` with `X.premise.A`. The
+   short form `assumes A` records the full initial strength at the identity size.
+4. Move the proofs into the submission's `proof` block. Use `U.data` wherever
+   the implementation was needed, `U.1` for its specification and `U.2` for
+   initial validity. Remove the separate goal and solution declarations.
+5. Review every cost certificate. A clock can bound executed steps above. A
+   lower bound must apply to the execution cost, for example by exhibiting a
+   path using enough instructions or by bounding the table size below.
+
+#### Library examples
 
 * `SigabaNeoStd`: the ciphers (`Cipher`, `OTP`), the UHF notions (`UHF`, `PolyUHF`) and the lattice
   assumptions are rewritten, with their proofs. `RandomOracle` and the `KeyAgreement` primitive
@@ -867,27 +964,14 @@ their properties; no language change.
   oracle machines for the three algorithms (costs `κ³`, `κ⁴`, `κ³`), and the bridge from
   `RandomOracle`'s properties to a lazily sampled oracle. Bob's abort key is the encoding of his
   first point, and below `κ = 500` the protocol is trivial.
-* `AdvancedEncryption`: `PredicateEncryption` is rewritten with four algorithms and no
-  arguments of its own: the attributes and messages are type slots (`Attr`, `Msg`), the required
-  predicates and the scheme's predicates are class slots (`Required ⊆ Attr → Bool` and
-  `Pred ⊆ Attr → Bool`), and the targets of `correctness` and `attributeHiding` are requirement
-  arguments. The implementations keep their five machines (with `eval`), universes and parameters
-  in the experiments (`PE.Experiment`); `PE.toImpl` turns them into submissions, and the bridges
-  to the new requirements (`correctness_of_correct'`, `expressiveness_of_classes`,
-  `Hiding.attributeHiding_of_indexed`) are proved for any class of predicates that fits the
-  implementation (`Hiding.Fits`: a description is authorized exactly when its bits are, and any
-  other word gets the empty key, as the definition's key oracle answers it, and is authorized for
-  nothing). The growing-branching-program problem is `sigaba problem GrowingBranchingPE`
-  (`PE/GrowingBranchingProblem.lean`). It fixes both `Required` and `Pred` to the programs
-  (`BranchingPrograms`), whose bits are their canonical table words (`tableWord`,
-  `PE/GrowingBranchingEncoding.lean`). It allows decision circular Ring-LWE and decision Ring-LWE,
-  registered as families whose shape is a `Schedule` (the parameters at each size and the strength
-  claimed for them), so the problem fixes no parameters and depends on no implementation. ExpLUT
-  and RingBTVW are `sigaba submission`s to it: ExpLUT's predicate word is the table word, and
-  RingBTVW's KeyGen, Dec and `eval` first rewrite a table word into its gate word with a loop-free
-  program (`RingBTVW.TableFront`). Each cites the assumption families at its own schedule
-  (`problemSchedule`: its lattice parameters at `2^{7κ}` and `2^{8κ}`), and cryptanalysis can lower
-  a claimed strength at that shape. Each submission claims the cost of each algorithm, and all
-  eight claims are proved (RingBTVW's KeyGen is `Θ(n^41)`). Both are submissions to the same
-  primitive and registry, so `PE.Standings` ranks them on one board (`ranked_eq`: ExpLUT first).
+* [AdvancedEncryption](../AdvancedEncryption/README.md) specializes `PredicateEncryption`
+  in [GrowingBranchingPE](../AdvancedEncryption/PE/GrowingBranchingProblem.lean).
+  The program width is one opaque positive constant. The problem fixes the attributes,
+  messages, required programs and both targets. It names two assumption families.
+  A submission chooses the parameters and initial strength of each dependency through
+  its schedule. Only attribute hiding uses those premises. The closed proof includes
+  all three requirements, the four tight execution costs and initial validity.
+  The problem fixes `Required` and `Pred` to the same programs with canonical table
+  words. Both submissions have the same primitive and registry. `PE.Standings`
+  proves that both are eligible initially and ranks ExpLUT first (degree 26 versus 48).
 * The `sigaba-problem-author` skill writes `sigaba primitive` and `sigaba problem`.

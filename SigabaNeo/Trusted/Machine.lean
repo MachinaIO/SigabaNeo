@@ -23,8 +23,9 @@ run with the clock `time`: it is stopped after `time` steps if it has not halted
 * `Machine.oracleCost c`: the worst case, over all inputs, coins and replies, of the total cost
   `c` of the queries of a run (a query is the channel and the word written on it). The clock bounds
   the number and the length of the queries, so the worst case exists (`oracleCost_spec`).
-  `Machine.costWith c` is `cost + oracleCost c`: the cost of a machine whose queries are charged
-  by `c` (docs/DSL.md, §2.5).
+  `Machine.costWith c` is the clock budget plus the table length and `oracleCost c`.
+  Adversaries and reductions use this budget. Submitted algorithms use `executionCost`
+  from `SigabaNeo.Trusted.ExecutionCost`, counting live steps and prices on one path.
 * `Machine.acceptProb`, `Machine.solveProb`: success probabilities on a decision and a search
   problem.
 -/
@@ -62,7 +63,7 @@ answer heads (`3^ops`) and coin value (2). -/
 def descLen (A : Machine ops) : ℕ :=
   6 * A.states * 3 ^ A.tapes * 3 ^ ops * entryBits A.tapes A.states ops
 
-/-- Cost: steps plus description length. -/
+/-- Clock budget plus description length. -/
 def cost (A : Machine ops) : ℕ := A.time + A.descLen
 
 theorem one_le_cost (A : Machine ops) : 1 ≤ A.cost := by
