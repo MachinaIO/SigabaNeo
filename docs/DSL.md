@@ -3,7 +3,16 @@
 A complete solution uses five declarations. Start with the
 [one-bit Regev walkthrough](../SigabaNeoStd/Examples/README.md) for an example you
 can build, inspect and verify. The [DSL tests](../SigabaNeoDSL/Tests/Examples.lean)
-also show parameterized problems and several instances of the same game or oracle.
+also show named settings and several instances of the same game or oracle.
+
+See the standard [strong PRF](../SigabaNeoStd/Foundations/StrongPRF.lean),
+[pseudorandom oracle](../SigabaNeoStd/Foundations/PseudorandomOracle.lean) and
+[ideal obfuscation](../SigabaNeoStd/Foundations/IdealObfuscation.lean) definitions for
+examples with independent input and output widths. The primitive and oracle blocks
+declare the reusable interfaces. The Lean families `StrongPRFProblem` and
+`IdealObfuscationInPrO` specialize them for symbolic parameters. A concrete
+`sigaba problem` supplies its settings by name as in the
+[standard library tests](../tests/OracleModels.lean).
 
 ## 0. Goal
 
@@ -536,6 +545,43 @@ carry no extra charge. The declared cost of `Eval` applies when a submission use
 The cost bound uses the machine's squared advantage as in §5.1. A property is a condition on
 the allowed implementations, so declaring it does not prove that a given implementation meets it.
 
+For a complete example, [`PseudorandomOracle`](../SigabaNeoStd/Foundations/PseudorandomOracle.lean)
+has slots for the two public widths, a keyed function `H κ k x` and a security target `t`. The following properties constrain
+which implementations satisfy the model for that choice of `H` and `t`.
+
+* `Correct` compares both public operations with a single uniform permutation `π` of the
+  keys. It requires `HGen(k) = π(k)` and `HEval(h, x) = H κ (π.symm h) x` in the same
+  experiment. In particular, `HEval(HGen(k), x) = H κ k x` for every key and input.
+  The inverse is internal to the reference oracle. For a fresh uniform permutation, the
+  handle alone has the same distribution for every key before any queries.
+* `PseudorandomWhenKeyHidden` samples a fresh uniform key and gives the distinguisher its
+  handle and the public lengths. The distinguisher can query `HGen` on any key, including
+  the sampled one. Only evaluation at the challenge handle switches between the ordinary
+  answer and a fresh random function. A repeated input gets the same answer. Distinct
+  inputs get independent samples, which may coincide. The game offers no programming
+  operation or auxiliary input depending on the sampled key.
+* `Programmable` compares the two private operations with an independent lazy table, even
+  when mixed with public calls. As in [`RandomOracle`](../SigabaNeoStd/Foundations/RandomOracle.lean),
+  `Program(x, y)` accepts any value at a point that has never been read or programmed.
+  It fixes subsequent private `Hash(x)` replies. It has no effect on public `HEval` calls.
+
+[`IdealObfuscationInPrO`](../SigabaNeoStd/Foundations/IdealObfuscation.lean) requires a
+witness that the chosen `H` and PrO target admit an implementation. Otherwise the universal
+quantifier over implementations in `Spec` could be vacuous. Honest algorithms see only
+`HGen` and `HEval`. The adversary queries the game. In the ideal branch the simulator stages
+receive the fresh handle and share `Hash` and `Program` while the key is hidden. Their channel 0
+gives black-box access to the program from the challenge onwards.
+
+Only the ideal branch routes evaluation at the designated handle to this table. The
+challenger checks each candidate key by comparing its public `HGen` output with the
+handle. This requires no key or inverse after setup. A match disables both table
+operations and restores public evaluation at that handle. Earlier table use or assigning
+the target handle to a different key causes a simulation fault. The adversary remains
+admissible. A matching query is observable, whereas knowledge obtained elsewhere can go
+unreported. A reduction must reproduce the full view from the hidden-key game's interface.
+In particular, `IdealSecure` must justify the joint distribution of programmed values and
+all other observations.
+
 ### 7.3 Meaning of using an oracle
 
 When a submission uses an oracle `O`:
@@ -604,6 +650,13 @@ The `assumptions` and `oracles` blocks declare allowed choices. Omit a block
 to allow none. Each name is local to the problem. Two rows can use the same game
 or oracle with different parameters. Names must be distinct, even across blocks.
 The oracle selection determines the order of the implementation's channels.
+
+A primitive can route queries through its own game, as in `IdealObfuscation`.
+Write `PrO := PseudorandomOracle (mediated := modelExists)` and then supply its
+settings as usual. The term `modelExists` must prove `∃ I, O.Holds I` for that
+configured instance `O`. This preserves its law and query charges and closes all
+direct public channels. The primitive's game explicitly controls which operations
+honest algorithms and simulators can use. A submission still selects `PrO` by name.
 
 The problem generates `BitPKE.assumptions` and `BitPKE.registry`, plus
 `BitPKE.premise.DLWE` and `BitPKE.strength.DLWE`. There is no separate

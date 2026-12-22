@@ -38,6 +38,12 @@ includes every requirement, every tight cost and initial premise validity.
 
 namespace SigabaNeo.DSL
 
+/-- Restrict direct access when a game mediates an oracle. Its implementation law and
+query charges are unchanged. Require a witness for the configured oracle so the
+universal quantifier over implementations cannot hold vacuously. -/
+def mediated (O : Oracle) (_existsImpl : ∃ I, O.Holds I) : Oracle :=
+  { O with isPublic := fun _ ↦ false }
+
 /-- The statement a submission proves. -/
 abbrev Spec {P : Primitive} {R : Registry} (u : Submission P R) : Prop := SigabaNeo.Spec P R u
 
@@ -669,7 +675,8 @@ syntax (name := fStrength) &"strength " term : sgb_family_item
 
 /-- A family can be indexed by a local shape. The size variable in its settings is `κ`. -/
 syntax sgbFamily := ident (ppSpace bracketedBinder)? " := " ident many1Indent(sgb_family_item)
-syntax sgbAllowedOracle := ident " := " ident (colGt sgbSettings)?
+syntax sgbMediation := "(" &"mediated" " := " term ")"
+syntax sgbAllowedOracle := ident " := " ident (sgbMediation)? (colGt sgbSettings)?
 
 declare_syntax_cat sgb_pitem (behavior := both)
 syntax (name := pHole) ident+ " := " "?" : sgb_pitem
@@ -787,8 +794,11 @@ def elabProblem (stx : Syntax) : CommandElabM Unit := do
           asTerms := asTerms.push (← familyTerm row)
         else
           orNames := orNames.push n
-          oracleTerms := oracleTerms.push
-            (← configured row[2] ``sgbOracle "oracle" (settingRows row[3]))
+          let mut oracle ← configured row[2] ``sgbOracle "oracle" (settingRows row[4])
+          if let some access := row[3].getOptional? then
+            let witness : Term := ⟨access[3]⟩
+            oracle ← `(SigabaNeo.DSL.mediated $oracle $witness)
+          oracleTerms := oracleTerms.push oracle
     | _ =>
       let n := flatName it[0].getId
       if n == `sgbOracles then

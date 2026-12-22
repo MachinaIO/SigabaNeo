@@ -30,6 +30,9 @@ import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack
 import SigabaNeoStd.Foundations.Game
 import SigabaNeoStd.Foundations.MerklePuzzle
 import SigabaNeoStd.Foundations.RandomOracle
+import SigabaNeoStd.Foundations.StrongPRF
+import SigabaNeoStd.Foundations.PseudorandomOracle
+import SigabaNeoStd.Foundations.IdealObfuscation
 import SigabaNeoStd.Foundations.KeyAgreement
 import SigabaNeoStd.Foundations.MerklePuzzle.Submission
 import SigabaNeoStd.Examples.RegevPKE.Submission
