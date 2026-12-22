@@ -57,6 +57,15 @@ original Lean 4.35 checkout remains unchanged.
   23-attempt variants and the four calendar layouts. Both authorized and
   unauthorized predicates are covered by equivalence. Only the former have
   a guarantee on the recovered bit.
+* [FileSuite](VerifiedGate/FileSuite.lean) proves `FileDriver.one_generator`.
+  One fixed transition function and clock polynomial handle all eight
+  direct-transform configurations. For each configuration and every
+  predicate and input, there is a unique output function of the raw bytes
+  for the parsed PTX. [Files](VerifiedGate/Files.lean) proves agreement
+  with physical replay, the joint PMF after generation and reload, and
+  exact transfer of failure probabilities. The generator receives a
+  reusable layout in its request. The [cost assumptions](../EQUIVALENCE_VERIFICATION.md#one-machine-for-all-four-program-files)
+  state which dimensions may vary.
 * [Radix](VerifiedGate/Radix.lean) covers the fast fixed-point FFT on
   all three profiles and the optional exact spectral test on calendar.
   One set of circuits per profile and number of attempts works for every
@@ -91,12 +100,35 @@ bytes. A 28-byte little-endian request carries three 32-bit fields and two
 64-bit tables, and an eight-byte reply carries the result. PE tapes have
 MSB-first bit order independently of that transport.
 
+## Running generated files
+
+[FileDriver.run](VerifiedGate/FileDriver.lean) accepts a driver path,
+a function from stage ID to file path, the input wiring and the raw
+coin bytes. Each program file uses one byte per Boolean, 0 or 1. The
+coin tape is packed MSB first. The reader checks that decoding and
+re-encoding all four files preserves every byte and that Dec asks for
+zero coins. The other three coin counts and all four cell bounds come
+from the file headers. Rejecting the input issues no PTX packet.
+File I/O failures raise exceptions. A valid program that aborts has a
+transcript with empty output words.
+
+[Listing.put](../../../AdvancedEncryption/PE/ExpLUT/Practical/Correctness/FileBytes.lean)
+converts the generator output to this format. Use
+[Listing.*Files](../../../AdvancedEncryption/PE/ExpLUT/Practical/Correctness/ProfileFiles.lean)
+for the four files of a particular configuration. The source of the
+files matters. A different canonical program can pass the format check.
+The proof uses the exact bytes emitted by the certified generator.
+
+## Regression coverage
+
 The tests on host and RTX 4080 SUPER include 256 mixed requests, ten
 negative controls, 1,152 packed cases, four dependent example stages,
 empty input, valid and invalid tape reservations, retry exhaustion and
 early success. The real one-symbol ternary sampler ran on four tapes
 through all 33,030 gates per tape, covering all three residues and abort.
-The audit checked 546 theorem constants across 26 modules with dependencies
+The file tests write four short arithmetic programs, check eight
+dependent executions, six rejections before dispatch and one disk replay.
+The audit checked 567 theorem constants across 29 modules with dependencies
 limited to propext, Classical.choice and Quot.sound.
 
 The serialized design has one launch per gate. The large PE programs are

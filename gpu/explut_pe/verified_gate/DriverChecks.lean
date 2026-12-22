@@ -1,4 +1,4 @@
-import VerifiedGate.Entropy
+import VerifiedGate.FileDriver
 import PE.ExpLUT.Practical.CircuitSecretDraw
 
 open VerifiedGate
@@ -103,6 +103,73 @@ def testSecret (send : Packet → IO Nat) : IO Unit := do
     ensure (y == bits && ref == bits) s!"secret draw expected {bits}, specified {ref}, got {y}"
   IO.println s!"Ternary circuit: 4 tapes x {trialImage.code.length} gates, residues 0/1/2 and abort"
 
+namespace Files
+open AdvancedEncryption.ExpLUT.Practical.Correctness
+open ExpLUTSaved.Uniform Assembler
+
+-- A small arithmetic example in exactly the assembler format. Each of
+-- the first three stages combines a word bit with the preceding input.
+def draw : Dump := ⟨8,10,[.start,.copy 8,.check 9,.load ⟨0,none⟩,
+  .combine ⟨8,none⟩ ⟨false,true,true,false⟩,.save 10,.guard ⟨9,none⟩,.emit ⟨10,none⟩]⟩
+
+def last : Dump := ⟨0,3,[.start,.copy 0,.copy 1,.check 2,.load ⟨0,none⟩,
+  .combine ⟨1,none⟩ ⟨false,true,true,false⟩,.save 3,.guard ⟨2,none⟩,.emit ⟨3,none⟩]⟩
+
+def specs : Listing.Files
+  | .dec => last.bits
+  | _ => draw.bits
+
+def names (d : System.FilePath) : StageId → System.FilePath
+  | .setup => d / "setup.bin"
+  | .keyGen => d / "key.bin"
+  | .enc => d / "enc.bin"
+  | .dec => d / "dec.bin"
+
+def inputs : ExpLUT.Inputs := ⟨[false],id,id,fun _ k t => k ++ t⟩
+
+def replaceSetup (x : ByteArray) : Listing.Media
+  | .setup => x
+  | j => Listing.put specs j
+
+def check (send : Packet → IO Nat) (exe : System.FilePath) : IO Unit := do
+  IO.FS.withTempDir fun dir => do
+    let files := Listing.put specs
+    for j in [StageId.setup,.keyGen,.enc,.dec] do
+      IO.FS.writeBinFile (names dir j) (files j)
+    let actual ← FileDriver.readFiles (names dir)
+    ensure (Listing.same actual files) "program file I/O changed a byte"
+    let calls ← IO.mkRef 0
+    let counted := fun p => do
+      calls.modify (·+1)
+      send p
+    let raw := ByteArray.mk #[128,1,255]
+    let malformed := replaceSetup (ByteArray.mk #[2] ++ files .setup)
+    let clipped := replaceSetup ((files .setup).extract 0 2)
+    let trailing := replaceSetup (files .setup ++ ByteArray.mk #[1])
+    let noisy := Listing.put (fun _ => draw.bits)
+    for image in [malformed,clipped,trailing,noisy] do
+      let invalid ← FileDriver.process counted image inputs raw
+      ensure invalid.isNone "invalid program accepted"
+    for t in [ByteArray.mk #[1,2],ByteArray.mk #[1,2,3,4]] do
+      ensure (← FileDriver.process counted actual inputs t).isNone "invalid entropy length"
+    ensure ((← calls.get) == 0) "invalid input issued a packet"
+    for a in [false,true] do
+      for k in [false,true] do
+        for e in [false,true] do
+          let coin := fun (b : Bool) => if b then (128 : UInt8) else 127
+          let tape := ByteArray.mk #[coin a,coin k,coin e]
+          let some z ← FileDriver.process counted actual inputs tape
+            | throw (IO.userError "canonical file set rejected")
+          ensure (z.setup == [a] && z.keyGen == [a != k] &&
+              z.enc == [a != e] && z.dec == [k != e]) "file-dependent outputs"
+    ensure ((← calls.get) == 8 * 33) "wrong number of serialized gates"
+    let some z ← FileDriver.run exe (names dir) inputs raw
+      | throw (IO.userError "file-based driver rejected valid input")
+    ensure (z.dec == [true]) "file-based driver returned wrong result"
+    IO.println "Driver checked 4 program files, 8 dependent traces, 6 rejections and disk replay"
+
+end Files
+
 def main (args : List String) : IO Unit := do
   let [exe] := args | throw (IO.userError "usage: DriverChecks.lean DRIVER")
   withDriver exe fun send => do
@@ -110,4 +177,5 @@ def main (args : List String) : IO Unit := do
     testPipeline send
     testBytes send
     testTrials send
+    Files.check send exe
     testSecret send

@@ -864,6 +864,14 @@ coin tape with arbitrary physical padding of the specified lengths, and
 the full joint law including abort. [FileReliability](../../AdvancedEncryption/PE/ExpLUT/Practical/Correctness/FileReliability.lean)
 transfers the authorized failure bounds to those exact files.
 
+[Deliver](../../AdvancedEncryption/PE/ExpLUT/Practical/Correctness/Deliver.lean)
+checks the full generator-to-loader round trip. The decoder accepts only
+payloads that serialize back to exactly the original four files.
+The [PTX file driver](verified_gate/VerifiedGate/FileSuite.lean)
+consumes those files. Its `one_generator` theorem includes uniqueness
+of the output function and the joint law after generation and execution.
+The canonical format check alone gives no provenance guarantee.
+
 [Listing.family](../../AdvancedEncryption/PE/ExpLUT/Practical/Correctness/ListingCost.lean)
 uses `Tables.RawGrowth` of degree `g`, `Fits` and the correctness margins.
 With generator clock exponent `e`, total request length has degree `6*g`,
