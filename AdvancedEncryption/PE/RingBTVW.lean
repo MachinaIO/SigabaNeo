@@ -535,11 +535,15 @@ theorem pointwise_hiding (S : ℕ) (hS : 0 < S) :
     HidingGoal S hS :=
   hiding_of_key_resources S hS (Hybrids.selected_key_input_resources S hS)
 
-/-! ### The closed submission -/
+end AdvancedEncryption.RingBTVW.LayerProgram
 
-open SigabaNeo.DSL Growing in
+namespace AdvancedEncryption.PE
+
+open SigabaNeo SigabaNeo.DSL BranchingProgram BranchingProgram.Growing
+open AdvancedEncryption.RingBTVW.LayerProgram
+
 /-- RingBTVW at the problem's fixed width. Only attribute hiding requires a premise. -/
-sigaba submission submission : GrowingBranchingPE where
+sigaba submission RingBTVW : GrowingBranchingPE where
   implementation := fun n ↦ PE.toImpl (implementation Growing.width Growing.width_pos n)
   cost
     setup  := growth(κ ^ 34)
@@ -548,8 +552,8 @@ sigaba submission submission : GrowingBranchingPE where
     dec    := growth(κ ^ 48)
   correctness assumes nothing
   attributeHiding assumes
-    ringLWE (shape := LayerProgram.problemSchedule Growing.width .three),
-    ringLWE (shape := LayerProgram.problemSchedule Growing.width .five)
+    ringLWE (shape := problemSchedule Growing.width .three),
+    ringLWE (shape := problemSchedule Growing.width .five)
   proof
     correctness := by
       intro _ J _
@@ -576,4 +580,4 @@ sigaba submission submission : GrowingBranchingPE where
     cost keyGen := cost_tight Growing.width Growing.width_pos .keyGen
     cost dec := cost_tight Growing.width Growing.width_pos .dec
 
-end AdvancedEncryption.RingBTVW.LayerProgram
+end AdvancedEncryption.PE

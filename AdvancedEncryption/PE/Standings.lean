@@ -32,17 +32,17 @@ end
 
 /-- ExpLUT's largest claimed cost is below RingBTVW's. -/
 theorem expLUT_maxCost_lt :
-    ExpLUT.LayerFamily.submission.data.maxCost <
-      RingBTVW.LayerProgram.submission.data.maxCost := by
-  have hE : ExpLUT.LayerFamily.submission.data.maxCost ≤
+    ExpLUT.data.maxCost <
+      RingBTVW.data.maxCost := by
+  have hE : ExpLUT.data.maxCost ≤
       ((Growth.polynomial 26 (by decide) : Growth) : CostRate) :=
     Finset.sup_le fun a _ => by
       cases a
       · show ((Growth.polynomial 25 (by decide) : Growth) : CostRate) ≤ _; decide
       all_goals show ((Growth.polynomial 26 (by decide) : Growth) : CostRate) ≤ _; decide
   have hR : ((Growth.polynomial 48 (by decide) : Growth) : CostRate) ≤
-      RingBTVW.LayerProgram.submission.data.maxCost :=
-    (Finset.le_sup (f := RingBTVW.LayerProgram.submission.data.cost)
+      RingBTVW.data.maxCost :=
+    (Finset.le_sup (f := RingBTVW.data.cost)
       (Finset.mem_univ (PredicateEncryption.Alg.dec : GrowingBranchingPE.Alg)) :)
   exact lt_of_le_of_lt hE (lt_of_lt_of_le (by decide) hR)
 
@@ -53,12 +53,12 @@ noncomputable instance : Fintype GrowingBranchingPE.PropIndex :=
 /-- ExpLUT's entry on the problem's board. -/
 noncomputable def expLUTEntry :
     CheckedSubmission GrowingBranchingPE GrowingBranchingPE.registry :=
-  ⟨ExpLUT.LayerFamily.submission.data, ExpLUT.LayerFamily.submission.1⟩
+  ⟨ExpLUT.data, ExpLUT.1⟩
 
 /-- RingBTVW's entry on the problem's board. -/
 noncomputable def ringBTVWEntry :
     CheckedSubmission GrowingBranchingPE GrowingBranchingPE.registry :=
-  ⟨RingBTVW.LayerProgram.submission.data, RingBTVW.LayerProgram.submission.1⟩
+  ⟨RingBTVW.data, RingBTVW.1⟩
 
 /-- The board of the problem at the initial strengths of its registry, with both submissions. -/
 noncomputable def standings : Standings GrowingBranchingPE GrowingBranchingPE.registry where
@@ -70,9 +70,9 @@ theorem ranked_eq : standings.ranked = [expLUTEntry, ringBTVWEntry] := by
   have hle : expLUTEntry.submission.maxCost ≤ ringBTVWEntry.submission.maxCost :=
     expLUT_maxCost_lt.le
   have v₁ : expLUTEntry.submission.Valid standings.strength :=
-    ExpLUT.LayerFamily.submission.2
+    ExpLUT.2
   have v₂ : ringBTVWEntry.submission.Valid standings.strength :=
-    RingBTVW.LayerProgram.submission.2
+    RingBTVW.2
   unfold Standings.ranked rankSubmissions eligibleSubmissions
   rw [show standings.entries = [expLUTEntry, ringBTVWEntry] from rfl]
   simp only [List.filter_cons, v₁, v₂, decide_true, ite_true, List.filter_nil]
