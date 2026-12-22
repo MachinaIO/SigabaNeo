@@ -166,7 +166,7 @@ and the transition tables once. The clock bounds give tight degrees 27 for ExpLU
 The compiled adaptive circular Ring-LWE test reproduces the reduction game's
 acceptance probability on every instance. All three adaptive handlers have polynomial
 state counts.
-`ExpLUT.LayerFamily.ExpLUT.1` proves the specification under the registered
+`PE.ExpLUT.1` proves the specification under the registered
 circular Ring-LWE premise. The compiled adaptive key handler runs in polynomial time on its
 specified input widths, including public-key reconstruction, matrix evaluation, candidate
 sampling, correction, rejection and response serialization.
@@ -178,7 +178,7 @@ response distribution on every query. The authorization machine agrees with the 
 evaluator even on malformed words, with clock O(n⁴) and program size O(n²).
 For each of the three hybrids, `rowMachine_law` proves the output law of the compiled
 challenger on every input row pair. Its cost is at most `rowFactor × A.cost`.
-`RingBTVW.LayerProgram.RingBTVW.1` uses two Ring-LWE premises for attribute hiding.
+`PE.RingBTVW.1` uses two Ring-LWE premises for attribute hiding.
 [Submission and proofs](AdvancedEncryption/PE/RingBTVW.lean) · [ExpLUT proof status](AdvancedEncryption/README.md).
 
 ## Where the agents work: a DAG on GitHub

@@ -19,9 +19,9 @@ The problem declares two assumption families. Each submission chooses the parame
 and initial strength of each dependency. Only attribute hiding uses these premises.
 Its proof assumes the corresponding games are hard at the submitted strengths.
 Initial validity checks that the registry covers the requested strengths.
-Each closed theorem proves the full specification and its initial validity. The closed theorems are
-`AdvancedEncryption.ExpLUT.LayerFamily.ExpLUT` and
-`AdvancedEncryption.RingBTVW.LayerProgram.RingBTVW`.
+The submissions [`AdvancedEncryption.PE.ExpLUT`](PE/ExpLUT.lean) and
+[`AdvancedEncryption.PE.RingBTVW`](PE/RingBTVW.lean) each prove the full specification
+and initial validity.
 
 Each submission proves the tight worst-case executed cost of each algorithm, including its
 transition table. Here each submitted machine reads a whole word. A sufficiently long raw
@@ -163,7 +163,7 @@ RingBTVW claims Setup n³⁴, Enc n⁴⁰, KeyGen n⁴¹ and Dec n⁴⁸, all pr
   [KeyGen and game equivalence](PE/ExpLUT/Family/LayerIdealKey.lean).
   The growing-layer simulator has a finite-coin machine and a proved ciphertext law.
   The statistical loss fits the target budget after accounting for all attributes.
-  `LayerFamily.ExpLUT.1` proves correctness, attribute hiding
+  `PE.ExpLUT.1` proves correctness, attribute hiding
   under the registered circular Ring-LWE premise, and the tight cost of each algorithm.
   [Full submission](PE/ExpLUT.lean) · [Reduction overhead](PE/ExpLUT/Family/LayerReductionFactor.lean).
   [Simulator](PE/ExpLUT/Family/LayerSimulation.lean) · [Security bound](PE/ExpLUT/Family/LayerSecurity.lean).
@@ -387,9 +387,9 @@ RingBTVW claims Setup n³⁴, Enc n⁴⁰, KeyGen n⁴¹ and Dec n⁴⁸, all pr
   width on their handler inputs. The selected-key handler computes each trapdoor matrix
   row with polynomial clock and additive workspace growth. Unrolling all rows keeps both
   the total clock and generated code size polynomial. The final copy pays for the output width.
-  `LayerProgram.RingBTVW.1` combines the hiding proof with correctness and the
+  `PE.RingBTVW.1` combines the hiding proof with correctness and the
   per-algorithm execution cost proofs.
-  `LayerProgram.RingBTVW.2` establishes eligibility at the initial registry strengths.
+  `PE.RingBTVW.2` establishes eligibility at the initial registry strengths.
   [Selected-key resource proof](PE/RingBTVW/LayerRowKeyResources.lean) ·
   [Checked submission](PE/RingBTVW.lean) ·
   [Compiled challenger and cost inequality](PE/RingBTVW/LayerRowMachine.lean) ·
@@ -522,7 +522,7 @@ At index n = t + 1 the test costs at most `testFactor S t hS * A.cost * D.cost`.
 handlers. This includes public-key reconstruction, the adaptive key evaluator, both
 challenge branches and the malformed-query path. `key_clock` bounds the simulated key
 handler on the reduction’s input widths. Together with the setup, public-key, authorization
-and challenge clocks, this gives the polynomial overhead used by `LayerFamily.ExpLUT.1`. For the authorization routine,
+and challenge clocks, this gives the polynomial overhead used by `PE.ExpLUT.1`. For the authorization routine,
 the transition-table size is
 O(n) and the clock on the handler input is O(n²). For the key handler,
 `readyKey_size` bounds the transition-table size of the 107-tape evaluator by O(n¹⁸).

@@ -971,10 +971,9 @@ To update an existing submission, follow the [Regev example](../SigabaNeoStd/Exa
   positive constant width for both implementations. It also fixes the attributes, messages
   and both targets. Each submission chooses the parameters and initial strength of its
   dependencies through its schedules. Only attribute hiding uses those premises.
-  The closed proof covers correctness, attribute hiding, four tight execution costs
-  and initial validity.
+  The submissions `AdvancedEncryption.PE.ExpLUT` and `AdvancedEncryption.PE.RingBTVW` each
+  prove correctness, attribute hiding, four tight execution costs and initial validity.
   `PE.Standings` proves that both are eligible initially and ranks ExpLUT first
   by maximum cost degree (26 versus 48).
-  The submissions are named `ExpLUT` and `RingBTVW`. The padding theorem
-  `exists_program_of_le_width` covers smaller positive widths as well.
+  The padding theorem `exists_program_of_le_width` covers smaller positive widths as well.
 * The `sigaba-problem-author` skill writes `sigaba primitive` and `sigaba problem`.
