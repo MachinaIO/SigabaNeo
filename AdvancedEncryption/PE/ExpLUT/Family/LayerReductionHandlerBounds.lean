@@ -44,7 +44,7 @@ private theorem finish_map {p : XProg 472} {s} {μ : PMF (List Bool)}
 variable (S t : ℕ) (hS : 0 < S)
 local notation "layers" => (t+1)
 local notation "dims" => dimensions (address S) layers
-local notation "cd" => layerCodes (n := layers) hS (wordEnc dims layers)
+local notation "cd" => layerCodes (n := layers) (wordEnc dims layers)
 
 private theorem cleared_width {R : ℕ} (l : Fin (R+2) → ℕ) :
     (setTapes (fun _ => []) ((List.finRange (R+2)).filter (· ≠ 0))).lenBoundT l ≤ io2 (R := R) (l 0) 0 0 := by

@@ -142,10 +142,10 @@ noncomputable def rawSpec (i : CInst (d S t)) :=
 
 noncomputable def game (A : Machine 3) (i : CInst (d S t)) :=
   (A.runWith (PE.Generic.oracle (rawSpec S t hS i))
-    (PE.paramsWord (Growing.univ S hS (t+1)) (linearUseParams (t+1))) {}).map PE.Generic.obs
+    (PE.paramsWord (Growing.univ (t+1)) (linearUseParams (t+1))) {}).map PE.Generic.obs
 
 theorem game_eq (A : Machine 3) (i : CInst (d S t)) : game S t hS A i = trapdoorGame hS t A i := by
-  let prog := A.machine.runOracle A.time (PE.paramsWord (Growing.univ S hS (t+1)) (linearUseParams (t+1)))
+  let prog := A.machine.runOracle A.time (PE.paramsWord (Growing.univ (t+1)) (linearUseParams (t+1)))
   have image := PE.Generic.runWith_comap (trapdoorSpec hS t i) (toSecret S t) prog
     (draw (d S t) (t+1) (floodBits (address S) (t+1)) i) (draw_secret S t i)
   have obs := congrArg (PMF.map PE.Generic.obs) image
@@ -202,8 +202,8 @@ theorem setupHandler_wf {R : ℕ} (room : 38 ≤ R) : (setupHandler S t room).WF
 theorem setupHandler_law {R : ℕ} (room : 38 ≤ R) (w : List Bool) (x : Growing.Attribute (t+1))
     (valid : IWR (d S t) w) :
     let D := d S t
-    let codes := PE.Generic.layerCodes (n := t+1) hS (wordEnc D (t+1))
-    (setupHandler S t room).law (io2 w ((Growing.univ S hS (t+1)).encAttr x) []) =
+    let codes := PE.Generic.layerCodes (n := t+1) (wordEnc D (t+1))
+    (setupHandler S t room).law (io2 w ((Growing.univ (t+1)).encAttr x) []) =
       ((rawSpec S t hS (instR D w)).setup x).map fun s => io2 (R := R) (codes.sig.enc s) [] [] := by
   obtain ⟨i,rfl⟩ := valid
   dsimp only

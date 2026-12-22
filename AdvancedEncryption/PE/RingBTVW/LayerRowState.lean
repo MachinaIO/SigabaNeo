@@ -29,11 +29,11 @@ noncomputable abbrev jointCodec (S n : ℕ) :=
   (publicCodec n (digit_capacity (index S n)) (cfg S n)).prod
     (Encryption.ciphertextCodec (digit_capacity (index S n)) (cfg S n) n)
 
-noncomputable abbrev jointCodes (S n : ℕ) (hS : 0 < S) := rowCodes (n := n) hS (jointCodec S n)
+noncomputable abbrev jointCodes (S n : ℕ) := PE.Generic.layerCodes (n := n) (jointCodec S n)
 
 /-- A single bound for either phase of the actual handler layout. -/
-noncomputable def rowStateBits (S n : ℕ) (hS : 0 < S) (j : Step) :=
-  stateBound (jointCodes S n hS) (rowBits S n j)
+noncomputable def rowStateBits (S n : ℕ) (j : Step) :=
+  stateBound (jointCodes S n) (rowBits S n j)
 
 attribute [local irreducible] PolyCost
 
@@ -47,7 +47,7 @@ theorem joint_width_degree (S : ℕ) (hS : 0 < S) : PolyCost (fun n => RingBTVW.
     omega
 
 theorem row_state_degree (S : ℕ) (hS : 0 < S) (j : Step) :
-    PolyCost (fun n => rowStateBits S n hS j) 17 := by
+    PolyCost (fun n => rowStateBits S n j) 17 := by
   have rows := rowCount_degree S j
   have r := (PolyCost.const 1).add (((PolyCost.const 2).mul rows).mul ((ring_upper S).mul (width_upper S)))
   have widths := joint_width_degree S hS
@@ -56,21 +56,21 @@ theorem row_state_degree (S : ℕ) (hS : 0 < S) (j : Step) :
 
 /-- The parser output itself initializes every hybrid challenger, with no extra
 encoding or padding between the two machines. -/
-theorem initial_row_state {S n : ℕ} (hS : 0 < S) (j : Step) (v : Rows S n j × Rows S n j) :
-    let st : List Bool × GState (Growing.univ S hS n) _ := (rowWord S n j v,{})
-    (jointCodes S n hS).encState st = rowWord S n j v ∧
+theorem initial_row_state {S n : ℕ} (j : Step) (v : Rows S n j × Rows S n j) :
+    let st : List Bool × GState (Growing.univ n) _ := (rowWord S n j v,{})
+    (jointCodes S n).encState st = rowWord S n j v ∧
       InvS (fun w => ∃ u, rowWord S n j u = w) (rowBits S n j) (fun _ => True) st :=
   ⟨rfl,⟨v,rfl⟩,(rowWord_length S n j v).le,by simp [rowWord],Or.inl rfl⟩
 
 /-- The compiled postprocessor needs no separate size hypothesis once the row handlers
 maintain their invariant. Its state bound depends only on the scheme parameters. -/
-theorem run_joint_post {S n : ℕ} (hS : 0 < S) (j : Step) (T : ℕ) (o : List Bool)
-    (st : List Bool × GState (Growing.univ S hS n) _) (ho : o.length ≤ T)
+theorem run_joint_post {S n : ℕ} (j : Step) (T : ℕ) (o : List Bool)
+    (st : List Bool × GState (Growing.univ n) _) (ho : o.length ≤ T)
     (inv : InvS (fun w => ∃ v, rowWord S n j v = w) (rowBits S n j) (fun _ => True) st) :
-    (Post T (rowStateBits S n hS j) (8*n) 1).run
-      (Inline.pairOut o ((jointCodes S n hS).encState st)) =
+    (Post T (rowStateBits S n j) (8*n) 1).run
+      (Inline.pairOut o ((jointCodes S n).encState st)) =
       PMF.pure (postG (obs (o,st.2))) :=
-  row_post_run hS (jointCodec S n) _ _ o st ho
+  row_post_run (jointCodec S n) _ _ o st ho
     (postOK_of_invS _ inv (length_encState_le inv))
 
 /-- Public-key component of all three row challengers. Tape zero initially holds
@@ -168,7 +168,7 @@ theorem post_cost_of_capacity {d : ℕ} (hd : 1 ≤ d) {E attr : ℕ → ℕ}
 
 theorem joint_post_cost (S : ℕ) (hS : 0 < S) (j : Step) :
     ∃ B : ℕ → ℕ, PolyCost B 34 ∧ ∀ n (A : Machine 3),
-      (Post A.time (rowStateBits S n hS j) (8*n) 1).cost ≤ B n*A.cost :=
+      (Post A.time (rowStateBits S n j) (8*n) 1).cost ≤ B n*A.cost :=
   post_cost_of_capacity (by decide : 1 ≤ 17) (row_state_degree S hS j)
     ((PolyCost.const 8).mul PolyCost.index)
 

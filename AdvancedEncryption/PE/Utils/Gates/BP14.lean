@@ -7,8 +7,8 @@ import PE.Utils.BranchingProgram.Byte
 The predicate class of the dual-use implementation (`PE/RingBTVW`), in the concrete form its
 proofs use: branching programs of 16 steps on 14-bit states (`State`, the problem's `ProgState`)
 over 8-bit symbols (`BP`, `run`, `output`), the 128-bit attribute as 16 symbols (`Attr`,
-`encAttr`), and the universe `bpUniverse` whose required predicates are these programs. This is
-`PE.BranchingProgram.univ w8` field by field (the width chosen by the implementation is `w8`):
+`encAttr`), and the universe `bpUniverse`. This agrees with
+`PE.BranchingProgram.univ w8` field by field. In particular,
 the attributes, messages, encodings and description are definitionally those of `univ w8`, and a
 `Program w8` is a `BP` with the same tables (`PE/RingBTVW/Relaxed.lean`).
 -/
@@ -50,16 +50,12 @@ def output (F : BP) (x : Attr) : Bool := F.out (run F x) (x (Fin.last 15))
 
 /-! ### The universe -/
 
-/-- The universe: 128-bit attributes, one-bit messages, and the branching programs, a key for `F`
-being authorized for `x` iff `F(x) = 0`. The universe is fixed, so the algorithms are given no
-description of it. -/
+/-- The fixed experiment uses 128-bit attributes and one-bit messages. -/
 def bpUniverse : Universe where
   Attr := Attr
   Msg := Bool
   encAttr := encAttr
   encMsg := encMsg
-  Req := BP
-  req F x := output F x = false
   desc := []
 
 /-! ### Checks of the definition -/

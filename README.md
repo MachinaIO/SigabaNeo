@@ -151,23 +151,22 @@ submission. `SigabaNeo.Examples.RegevPKE.Regev` proves exact decryption, conditi
 IND-CPA security in the random oracle model, tight execution cost degrees 12, 15 and 6
 for KeyGen, Enc and Dec, and validity at the initial registry.
 
-The branching-program predicate-encryption primitive reads one fresh byte at each of n
-layers and uses a fixed positive state count. Setup is charged once and KeyGen,
-Enc and Dec are charged n times each. For fixed state count, Setup has tight cost Θ(n²⁵) for ExpLUT and Θ(n³⁴)
-for RingBTVW. Encryption contributes Θ(n²⁷) and Θ(n⁴¹), respectively, to the harness total.
-For RingBTVW, the **complete harness cost has tight degree 49**
-(`RingBTVW.LayerProgram.implementation_cost_tight`). The n decryption clocks alone cost at
-least n⁴⁹. For every ε > 0, all four clocks at their specified multiplicities and all four
-transition tables together cost at most n^(49+ε) for sufficiently large n.
-For ExpLUT, **the complete harness cost is Θ(n²⁷)**. For every fixed positive state count S,
-`ExpLUT.LayerFamily.implementation_cost_bounds` gives a constant C such that
-n²⁷ ≤ cost(n) ≤ C·n²⁷ for every positive n. The n KeyGen clocks alone attain the lower
-bound. Matrix evaluation, candidate correction and acceptance each fit O(n²⁶) per call.
-The n Enc and n Dec calls also each contribute Θ(n²⁷), counting their descriptions once.
-`implementation_cost_tight` certifies degree 27 in the harness. The compiled adaptive
-circular Ring-LWE test reproduces the reduction game's acceptance probability on every
-instance. All three adaptive handlers have polynomial state counts.
-`ExpLUT.LayerFamily.submission_spec` proves the full harness specification under the registered
+The [predicate-encryption primitive](AdvancedEncryption/PE.lean) takes a predicate class.
+[GrowingBranchingPE](AdvancedEncryption/PE/GrowingBranchingProblem.lean) fixes this class to
+branching programs with a common positive state count, one fresh byte per layer and a canonical
+table encoding. The closed submissions prove correctness, conditional attribute hiding and
+tight execution costs for Setup, Enc, KeyGen and Dec. The degrees are 25, 26, 26 and 26 for
+ExpLUT and 34, 40, 41 and 48 for RingBTVW. Each submission also proves that the initial
+registry covers its premises.
+
+A separate repeated-call workload counts Setup once, Enc, KeyGen and Dec each n times,
+and the transition tables once. The clock bounds give tight degrees 27 for ExpLUT and
+49 for RingBTVW (`implementation_cost_tight` in each family).
+
+The compiled adaptive circular Ring-LWE test reproduces the reduction game's
+acceptance probability on every instance. All three adaptive handlers have polynomial
+state counts.
+`ExpLUT.LayerFamily.submission.1` proves the specification under the registered
 circular Ring-LWE premise. The compiled adaptive key handler runs in polynomial time on its
 specified input widths, including public-key reconstruction, matrix evaluation, candidate
 sampling, correction, rejection and response serialization.
@@ -179,10 +178,7 @@ response distribution on every query. The authorization machine agrees with the 
 evaluator even on malformed words, with clock O(n⁴) and program size O(n²).
 For each of the three hybrids, `rowMachine_law` proves the output law of the compiled
 challenger on every input row pair. Its cost is at most `rowFactor × A.cost`.
-Lean verifies the complete RingBTVW submission for every fixed positive state count S.
-`RingBTVW.LayerProgram.submission_spec` establishes correctness, expressiveness, attribute
-hiding under the two registered Ring-LWE premises, and tight honest degree 49.
-`submission_valid` proves that the initial registry covers both premises.
+`RingBTVW.LayerProgram.submission.1` uses two Ring-LWE premises for attribute hiding.
 [Submission and proofs](AdvancedEncryption/PE/RingBTVW.lean) · [ExpLUT proof status](AdvancedEncryption/README.md).
 
 ## Where the agents work: a DAG on GitHub

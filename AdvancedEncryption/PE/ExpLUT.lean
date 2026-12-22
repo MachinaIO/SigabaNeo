@@ -21,7 +21,6 @@ import PE.ExpLUT.Family.LayerRecovery
 import PE.ExpLUT.Family.LayerKeySize
 import PE.ExpLUT.Family.LayerSetupLower
 import PE.ExpLUT.Family.LayerSetupCost
-import PE.GrowingBranchingProblem
 
 namespace AdvancedEncryption.ExpLUT.LayerFamily
 
@@ -49,7 +48,7 @@ theorem total_cost_lower (S : ℕ) (hS : 0 < S) (n : ℕ) (impl : Impl PE.sig)
 /-- Recovery of either message for every word authorized by the public evaluator. -/
 theorem authorized_recovery {S t : ℕ} (hS : 0 < S) (impl : Impl PE.sig)
     (eval : impl.machine .eval = publicEval S hS (t+1)) (C : List Bool) (x : PE.BranchingProgram.Growing.Attribute (t+1))
-    (ha : PE.Authorized (U := PE.BranchingProgram.Growing.univ S hS (t+1))
+    (ha : PE.Authorized (U := PE.BranchingProgram.Growing.univ (t+1))
       (PE.BranchingProgram.linearUseParams (t+1)) impl C x) :
     ∃ f, C = predicateWord hS (t+1) f ∧ ∀ b, 1 - ((2 : ENNReal)^(t+1))⁻¹ ≤ recovery hS f x b true := by
   obtain ⟨f, word, accepts⟩ := (authorized_iff hS impl eval C x).mp ha
@@ -388,10 +387,38 @@ theorem cost_tight (S : ℕ) (hS : 0 < S) (a : PredicateEncryption.Alg) :
 
 /-! ### Attribute hiding -/
 
+/-- `eval` authorizes the canonical word of a program for exactly the attributes on which it
+outputs `false`. -/
+theorem table_authorized (S : ℕ) (hS : 0 < S) (n : ℕ) (F : Growing.Program S n)
+    (x : Growing.Attribute n) :
+    PE.Authorized (U := Growing.univ n) (linearUseParams n) (implementation S hS n)
+      (Growing.tableWord hS n F) x ↔ Growing.output hS n F x = false := by
+  have eval : (implementation S hS n).machine .eval = publicEval S hS n := by
+    unfold implementation; rfl
+  rw [← predicateWord_eq, authorized_iff hS _ eval]
+  constructor
+  · rintro ⟨G, e, h⟩
+    exact predicateWord_injective hS n e ▸ h
+  · exact fun h => ⟨F, rfl, h⟩
+
+/-- The programs fit the implementation at every positive size: any other word gets the empty
+key and is authorized for nothing. -/
+theorem fits (S : ℕ) (hS : 0 < S) :
+    ∀ᶠ n in Filter.atTop, PE.Hiding.Fits (Growing.univ n) (linearUseParams n)
+      (implementation S hS n) (Growing.BranchingPrograms S hS n) := by
+  filter_upwards [Filter.eventually_gt_atTop 0] with n hn
+  obtain ⟨t, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn.ne'
+  refine Growing.fits_of_table _ (table_authorized S hS (t+1)) fun w hw => ⟨fun msk => ?_, fun x h => ?_⟩
+  · exact Operations.keyGen_invalid hS msk w fun ⟨F, e⟩ => hw ⟨F, (predicateWord_eq hS _ F).symm.trans e⟩
+  · have eval : (implementation S hS (t+1)).machine .eval = publicEval S hS (t+1) := by
+      unfold implementation; rfl
+    obtain ⟨F, rfl, -⟩ := (authorized_iff hS _ eval w x).mp h
+    exact hw ⟨F, (predicateWord_eq hS _ F).symm⟩
+
 /-- The indexed experiment with this family's sole premise. -/
 abbrev HidingGoal (S : ℕ) (hS : 0 < S) : Prop :=
   (premise S).Holds →
-    PE.IndexedAttributeHiding (Growing.univ S hS) linearUseParams Growth.linearExponent
+    PE.IndexedAttributeHiding Growing.univ linearUseParams Growth.linearExponent
       (implementation S hS)
 
 /-- Attribute hiding follows from a physical circular Ring-LWE test with the stated cost. -/
@@ -433,7 +460,7 @@ theorem hiding_of_query_clock (S : ℕ) (hS : 0 < S) {b : ℕ}
 /-- Every other component of the registry test has a certified polynomial clock. -/
 theorem hiding_of_key_clock (S : ℕ) (hS : 0 < S) {b : ℕ}
     (clock : PolyCost (fun t => (ReductionSetup.KeyOracle.handler hS t).timeBoundT
-      (ReductionSetup.keyInput S t hS)) b) :
+      (ReductionSetup.keyInput S t)) b) :
     HidingGoal S hS := by
   obtain ⟨_,budget⟩ := ReductionSetup.queryBudget_of_key S hS clock
     (clock.mono fun t => ReductionSetup.KeyOracle.answer_le_clock hS t _)
@@ -450,54 +477,34 @@ theorem indexed_hiding (S : ℕ) (hS : 0 < S) :
 open SigabaNeo.DSL Growing in
 /-- ExpLUT at the problem's fixed width. Only attribute hiding requires a premise. -/
 sigaba submission submission : GrowingBranchingPE where
-  Pred := PE.preds (U := universeAt κ) (linearUseParams κ) (implementation Growing.width Growing.width_pos κ)
-  implementation := fun n => PE.toImpl (implementation Growing.width Growing.width_pos n)
+  implementation := fun n ↦ PE.toImpl (implementation Growing.width Growing.width_pos n)
   cost
     setup  := growth(κ ^ 25)
     enc    := growth(κ ^ 26)
     keyGen := growth(κ ^ 26)
     dec    := growth(κ ^ 26)
-  oracles := []
   correctness assumes nothing
-  expressiveness assumes nothing
   attributeHiding assumes circularRingLWE (shape := LayerFamily.problemSchedule Growing.width)
   proof
     correctness := by
       intro _ J _
-      exact PE.correctness_of_correct universeAt programs linearUseParams
+      exact PE.correctness_of_correct Growing.univ
+        (Growing.BranchingPrograms Growing.width Growing.width_pos) linearUseParams
         _ (implementation Growing.width Growing.width_pos) (fun _ => rfl) (fun _ => le_rfl)
+        (fun n F x hC => (table_authorized Growing.width Growing.width_pos n F x).mpr
+          (by simpa [Growing.BranchingPrograms] using hC))
         (Operations.correct Growing.width Growing.width_pos) J
-    expressiveness := by
-      intro _ J _
-      exact PE.expressiveness_of_expressive universeAt programs linearUseParams
-        _ _ (implementation Growing.width Growing.width_pos)
-        (fun n r => ⟨r, fun x => by simp [universeAt, programs, Growing.univ, Growing.BranchingPrograms]⟩)
-        (implementation_expressive Growing.width Growing.width_pos) J
     attributeHiding := by
       intro hd J _
-      have hp : (premise Growing.width).Holds :=
-        (premise_holds_iff Growing.width).mpr (hd _ (List.mem_singleton_self _))
-      have hhide := indexed_hiding Growing.width Growing.width_pos hp
-      exact PE.Hiding.attributeHiding_of_indexed universeAt programs linearUseParams
+      have hhide := indexed_hiding Growing.width Growing.width_pos
+        (hd _ (List.mem_singleton_self _))
+      exact PE.Hiding.attributeHiding_of_indexed Growing.univ
+        (Growing.BranchingPrograms Growing.width Growing.width_pos) linearUseParams
         _ _ (implementation Growing.width Growing.width_pos) (fun _ => rfl)
-        hhide J
+        (fits Growing.width Growing.width_pos) hhide J
     cost setup := cost_tight Growing.width Growing.width_pos .setup
     cost enc := cost_tight Growing.width Growing.width_pos .enc
     cost keyGen := cost_tight Growing.width Growing.width_pos .keyGen
     cost dec := cost_tight Growing.width Growing.width_pos .dec
-
-/-- Project the checked requirements and algorithm costs from the closed submission. -/
-theorem submission_spec : Spec _ _ submission.data := submission.1
-
-/-- The submission is eligible at the initial strengths of its own schedules. -/
-theorem submission_valid :
-    submission.data.Valid (Registry.initial Growing.GrowingBranchingPE.assumptions) :=
-  submission.2
-
-open Growing in
-noncomputable def checkedSubmission :
-    CheckedSubmission (GrowingBranchingPE (fun n => PE.preds (U := universeAt n) (linearUseParams n)
-    (implementation Growing.width Growing.width_pos n))) GrowingBranchingPE.registry :=
-  ⟨submission.data, submission_spec⟩
 
 end AdvancedEncryption.ExpLUT.LayerFamily
