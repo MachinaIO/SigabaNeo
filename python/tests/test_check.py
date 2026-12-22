@@ -109,7 +109,7 @@ class Negative(unittest.TestCase):
         copy = d / "Definitions" / "Def_Vacuous.lean"
         copy.write_text(copy.read_text() + "\n-- changed\n")
         out = subprocess.run(["lake", "env", "lean", "--stdin"], cwd=d, text=True,
-                             capture_output=True, input="import SigabaNeo.Trusted.Check\n"
+                             capture_output=True, input="import SigabaNeo.Trusted.Claim\n"
                              f'#sigaba_neo_check "{VACUOUS.dir}" "Solution" "TestCase.Vacuous.refutation"\n')
         self.assertIn("is not the claim's", out.stdout)
 

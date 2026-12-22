@@ -831,7 +831,7 @@ def _verify_in(workdir: Path, checkdir: Path, claim: Claim, files: dict[str, str
         if sandbox else []
     r = subprocess.run([*prefix, lean, "--stdin"], cwd=checkdir, text=True, capture_output=True,
                        env={**env, "LEAN_PATH": lean_path}, input=(
-        "import SigabaNeo.Trusted.Check\n"
+        "import SigabaNeo.Trusted.Claim\n"
         f"#sigaba_neo_check {json.dumps(str(claim.dir))} {json.dumps(module)} {json.dumps(theorem)}\n"))
     result = read_regular(checkdir / "result.json") if r.returncode == 0 else None
     if result is None:

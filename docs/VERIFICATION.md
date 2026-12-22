@@ -1,0 +1,149 @@
+# Independent verification
+
+Use a trusted checkout of Core. The project being checked can be an ordinary directory, including one
+with uncommitted edits. Keep the checker, toolchain, approved problem and temporary directory outside
+it. Run ordinary Lake commands only in projects you trust. A Lake configuration and a Lean source
+file can both execute code.
+
+## Install the library and CLI
+
+Use Linux with Python 3.10 or later, Git, Elan, and Bubblewrap with unprivileged user namespaces.
+The host must allow `bwrap --unshare-all`. Install the exact toolchain in `lean-toolchain`. In the
+checkout selected by the reviewer, run the following once. Provisioning may need network access.
+
+```sh
+CORE=$(pwd -P)
+elan toolchain install "$(cat lean-toolchain)"
+lake build
+export PATH="$CORE/bin:$PATH"
+sigaba version
+sigaba doctor --json
+```
+
+Keep this checkout and its `.lake/packages` and build products together. To use a fresh home, set
+`ELAN_HOME` to the provisioned Elan directory. The checker never installs tools, downloads a missing
+package or updates a lock. Missing isolation is a setup error. There is no unsandboxed fallback.
+
+For an existing project, copy the Core toolchain pin and add the following to `lakefile.toml`,
+substituting the actual absolute path. In `lakefile.lean` the equivalent is
+`require SigabaNeo from "/path/to/core"`. The library and the executable are installed separately.
+
+```toml
+[[require]]
+name = "SigabaNeo"
+path = "/path/to/core"
+```
+
+Alternatively, use `git = "https://github.com/MachinaIO/SigabaNeo.git"` and set `rev` to the full
+40-character commit of a published compatible checkout in place of `path`. The CLI checkout must
+have that commit and clean library sources. Use a path for unpublished changes. Resolve packages
+once with `lake update`, review `lake-manifest.json`, and build with `lake build`. Commit the lock
+if you want to reproduce the package selection. A project's cache is never a verifier input.
+
+## Try both scopes
+
+The example uses the DSL's teaching primitive with two trivial requirements. Its real cost proof
+uses a lemma from another module. The result makes no claim that the machine implements an echo
+service. Run these commands after the setup above.
+
+```sh
+work=$(mktemp -d)
+python3 "$CORE/tests/prepare_example.py" "$work/ExampleProject"
+cd "$work/ExampleProject"
+lake build
+sigaba verify --module ExampleProject.Result --theorem ExampleProject.result --json
+```
+
+The helper creates a new independent Lake project using the already provisioned package pins.
+It is just an offline fixture setup. A normal consumer needs only the Lake package. The default
+project is the closest enclosing Lake package. From elsewhere, pass `--project "$work/ExampleProject"`.
+Use the module that **declares** the theorem. An umbrella import cannot claim its ownership.
+
+**Self-check.** `scope = submission` and `approvedProblemMatched = null` establish the named closed
+theorem for the problem it declares. A different, easier problem can also give this verdict.
+
+**Problem review.** Start from the author's clean, independently obtained sources. Read the
+primitive, fixed parameters, allowed holes, requirements, oracle configuration, assumptions,
+initial strengths and all imported definitions. Keep solution modules outside that import closure.
+In this demonstration the untouched example supplies the author's sources.
+
+```sh
+sigaba statement snapshot --project "$work/ExampleProject" \
+  --module ExampleProject.Spec --problem ExampleProject.Fixed \
+  --out "$work/problem.json" --json
+```
+
+The result `checked_problem` means the declaration was checked and a new file was created. The file
+contains the selected module, problem, transitive local source text, relevant Lake options, imports,
+package identities and digests for the toolchain and pinned inputs. Inspect it. Author approval is
+a separate decision. Record the returned `approvalDigest` in a place controlled by the reviewer.
+The checksum identifies the reference. Anyone who can replace the reference can recompute it.
+
+**Approved check.** Supply the reviewed file from a location outside the candidate tree, read-only
+to the submitter. The original author's checkout is no longer needed. After editing the solution,
+run the following command and compare its `approvalDigest` with the recorded value.
+
+```sh
+sigaba verify --project "$work/ExampleProject" \
+  --module ExampleProject.Result --theorem ExampleProject.result \
+  --against "$work/problem.json" --json
+```
+
+Require exit 0, `verdict = verified`, `scope = approved_problem` and `approvedProblemMatched = true`.
+This mode requires the same specification modules, paths, bytes, options and pinned imports.
+It rebuilds those modules from the reference before compiling solution sources. It compares the
+actual problem and its loaded closure to the reference. Even a comment edit inside this closure
+requires renewed review. Helpers, notes and proofs outside it can evolve freely. Deliberate
+problem holes can still be filled by the submission. Fix any choice that needs author approval
+in the specification itself.
+
+## Read the result
+
+`--json` emits a single object on stdout. Reject an unexpected exit status, schema, scope, digest
+or declaration identity. Errors include `phase` and `diagnostic`. Diagnostics can contain untrusted
+compiler text. The following are representative cases.
+
+| Exit | Meaning | Examples |
+| --- | --- | --- |
+| 0 | The requested operation succeeded | `verified` for a proof, `checked_problem` for a snapshot |
+| 1 | Candidate rejected | Lean type error, wrong owner or data, problem mismatch, kernel replay failure, forbidden axiom |
+| 2 | No verdict on the proof | Bad arguments, unsupported layout, missing pin or reference, isolation failure, timeout, invalid evidence |
+
+`coreRevision` records the installed revision or a content identifier outside Git. `coreDigest`
+hashes the actual Lean library sources, toolchain and package metadata. `verifierDigest` identifies
+the Python verifier and Lake resolver. `sourceDigest` includes the staged source and configuration
+of the project and its local dependencies. `dependencyDigest` includes locked inputs and local
+dependency content. `resolvedModulesDigest` covers the selected project closure with its effective
+options. Cache files, reports and Markdown notes do not establish a verdict. Recheck from source
+at any time. `replayed` and `replayedModules` give actual replay coverage. `axioms` lists the
+standard axioms used by the proof. Submission premises are terms in the problem's registry,
+separate from Lean axioms.
+
+`sigaba statement submission --import M --theorem U --check` runs the same verification as
+`sigaba verify --module M --theorem U`. Supply one declaring import and use `--project` for an
+external project. With no explicit project, the statement command also recognizes installed
+`SigabaNeoStd.*` and `SigabaNeoDSL.*` examples. Without `--check`, the command emits source.
+`--name`, repeated imports, and `--out` for a generated target belong to source generation.
+
+## Supported inputs and limits
+
+- The selected package must directly require the chosen Core. Use one `lakefile.toml` or
+  `lakefile.lean`, a matching `lean-toolchain` and an up-to-date standard Lake manifest. Use
+  ordinary `lean_lib` modules and dotted identifiers. Both package and library source directories
+  may be non-default. Avoid overlapping library roots, escaped names, symlinks and modules that
+  shadow a provisioned library.
+- The Core manifest fixes the available Git dependencies. Other packages must use ordinary
+  local path dependencies. An external directory needs an explicit `--dependency Name=/absolute/path`
+  for each package outside the project. Grant only directories you intend to share with build code.
+  Every imported local module is rebuilt and replayed. No external package becomes trusted by name.
+- Lake resolves the workspace in isolation. Verification compiles the import closure with the
+  pinned Lean compiler, one source file at a time. Generated sources, custom build steps, native
+  plugins, extra compiler flags, custom manifests, external data files and arbitrary Git packages
+  are outside the supported subset. Provision any additional pinned library modules in the trusted
+  checkout before verifying a project that imports them.
+- The source budget is 5,000 files, 8 MiB per file and 96 MiB total. References are limited to
+  128 MiB. The default timeout is 900 seconds. Use `--timeout SECONDS` to bound longer or shorter
+  checks. Run the verifier under external memory, process and disk limits for untrusted workloads.
+- A verified result covers the selected `Submission.Goal`. Evaluation of later eligibility, cost
+  comparisons and ranking takes explicitly supplied entries and schedules. See
+  [the trust boundary](DESIGN.md) and [the submission definitions](PRIMITIVES.md).
