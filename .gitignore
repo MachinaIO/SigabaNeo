@@ -2,10 +2,8 @@
 .lake/
 # Python
 __pycache__/
-# check workspaces (sigaba_neo.py check)
+# Keep unpublished scratch files from older installations out of commits.
 python/sigaba-neo-work/
-# claim directories as Lake projects (python3 sigaba_neo.py dev)
-tests/cases/*/.lake/
 # the fixture generators as a Lake project
 tests/generators/.lake/
 tests/generators/*-result.json

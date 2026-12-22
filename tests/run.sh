@@ -1,22 +1,25 @@
 #!/usr/bin/env bash
-# All tests (docs/DESIGN.md). Run from anywhere; the core must be buildable.
-#   ./tests/run.sh    build the core, then the Python tests (python/tests): the trusted check on
-#                     the cases and on bad proofs; the client on a DAG checkout; the DAG's
-#                     verifier (statuses, semantic IDs, the syntactic filter); its tools (precheck,
-#                     decisions, records, statuses, index, init); Formalpedia's conversion
-# The Python tests run in parallel (python/tests/run_parallel.py); its arguments pass through:
-#   ./tests/run.sh --changed       only the tests the changes since origin/main can affect
-#   ./tests/run.sh check client    only the units whose name contains a pattern
-#   ./tests/run.sh -j 4 --inner 1  fewer processes at once (each Lean process takes a few GB)
-#   ./tests/run.sh --serial        everything in one process, in order (unittest discover)
-set -u
+# Run the Core and Lean regressions followed by the selected Python tests.
+#   ./tests/run.sh                      run everything
+#   ./tests/run.sh --serial             run unittest discovery serially
+#   ./tests/run.sh -j 2 --inner 1 test_project test_consumer
+#   ./tests/run.sh --changed=HEAD       select tests affected by local edits
+#   ./tests/run.sh --list               list test units without building
+set -euo pipefail
 cd "$(dirname "$0")/.."
-lake build >/dev/null || { echo "core build failed"; exit 2; }
-lake env lean tests/Standings.lean || exit 2
-lake env lean tests/Submission.lean || exit 2
-lake env lean tests/OracleModels.lean || exit 2
-if [ "${1:-}" = "--serial" ]; then
-  SIGABA_TEST_JOBS=1 python3 -m unittest discover -s python/tests -v
-else
-  python3 python/tests/run_parallel.py "$@"
+if [[ " $* " == *" --list "* ]]; then
+  exec python3 -B python/tests/run_parallel.py "$@"
 fi
+lake build > /dev/null
+lake env lean tests/Standings.lean
+lake env lean tests/Submission.lean
+lake env lean tests/OracleModels.lean
+if [[ "${1:-}" == "--serial" ]]; then
+  shift
+  if [[ "$#" -ne 0 ]]; then
+    echo "--serial runs all tests and takes no arguments" >&2
+    exit 2
+  fi
+  SIGABA_TEST_JOBS=1 exec python3 -B -m unittest discover -s python/tests -v
+fi
+exec python3 -B python/tests/run_parallel.py "$@"

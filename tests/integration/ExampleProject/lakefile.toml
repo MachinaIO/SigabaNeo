@@ -1,0 +1,9 @@
+name = "ExampleProject"
+defaultTargets = ["ExampleProject"]
+
+[[require]]
+name = "SigabaNeo"
+path = "../../.."
+
+[[lean_lib]]
+name = "ExampleProject"

@@ -111,7 +111,7 @@ theorem computed_key_answer (S t : ℕ) (v : KeyWitness S t) (pk) (w : List Bool
     let pub := (publicCodec n (digit_capacity m) c).enc pk
     let s := simTryStore (degree m) (modulusBits m) (digits m) c.d pub.length (tryConfig m)
       pub (simulatedMatrixWord S t v pk w)
-    ProgKey.keyTrySimCoinsP.law s = (v.answer pk w).map (Function.update s 0) := by
+    ProgKey.keyTrySimCoinsP.law s = (v.rawAnswer pk w).map (Function.update s 0) := by
   have word := simulatedMatrixWord_eq S t v pk w
   dsimp only at word ⊢
   rw [word]

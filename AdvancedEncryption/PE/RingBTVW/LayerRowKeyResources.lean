@@ -246,6 +246,10 @@ private theorem cutoff_degree (S : ℕ) : PolyCost (fun t => predicateBound S (t
 private theorem selected_key_program (S : ℕ) (hS : 0 < S) : PolyProgram (selectedKeyProgram S) := by
   unfold selectedKeyProgram
   apply poly_seq
+  · exact from_index (straight_family (fun t => TableFront.prepP_loopFree ..)
+      (((TableFront.prepBound_degree S).succIndex).mono fun t => TableFront.prepP_pcount_le ..))
+  unfold rawKeyProgram
+  apply poly_seq
   · exact from_index ((IndexedCost.fixed (cp 2 1) rfl).seq (tails_cost _ (cutoff_degree S)))
   apply poly_seq
   · apply poly_if
@@ -260,8 +264,8 @@ private theorem selected_key_program (S : ℕ) (hS : 0 < S) : PolyProgram (selec
 proposal coins and the final copy, on the parser's actual two-tape input bound. -/
 theorem selected_key_input_resources (S : ℕ) (hS : 0 < S) (j : Step) :
     ∃ a b, PolyCost (fun t => (selectedKeyProgram S t).size) a ∧
-      PolyCost (fun t => (selectedKeyProgram S t).timeBoundT (keyInput S t hS j)) b := by
-  let sig t := PE.Generic.sigBound (selectedCodes S t hS) (rowBits S (t+1) j)
+      PolyCost (fun t => (selectedKeyProgram S t).timeBoundT (keyInput S t j)) b := by
+  let sig t := PE.Generic.sigBound (selectedCodes S t) (rowBits S (t+1) j)
   have hs : PolyCost sig 23 := (selected_state_degree S hS j).mono fun _ => Nat.sub_le ..
   have cap := hs.max (cutoff_degree S)
   have poly := selected_key_program S hS

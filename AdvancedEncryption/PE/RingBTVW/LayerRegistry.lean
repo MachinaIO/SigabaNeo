@@ -1,9 +1,10 @@
 import PE.RingBTVW.Registry
 import PE.RingBTVW.LayerNoise
+import PE.GrowingBranchingProblem
 
 namespace AdvancedEncryption.RingBTVW.LayerProgram
 
-open SigabaNeo SigabaNeo.Lattices Family
+open SigabaNeo SigabaNeo.Lattices Family PE.BranchingProgram
 
 inductive Hybrid where
   | three | five
@@ -17,24 +18,19 @@ def latticeParameters (shape : ℕ × Hybrid) (n : ℕ) : RingLWE.Params :=
   | .three => params3 (degree m) (2^modulusBits m) (digits m) (.cbd 16)
   | .five => params5 (degree m) (2^modulusBits m) (digits m) (Fin (columns m)) (.cbd 16)
 
-def premiseStrength : Growth := ⟨8, 1, 0, by decide, Or.inl (by decide)⟩
+/-- Each hybrid selects a schedule in the problem's Ring-LWE family. -/
+noncomputable def problemSchedule (S : ℕ) (j : Hybrid) : Growing.Schedule RingLWE.Params :=
+  ⟨latticeParameters (S, j), growth(2 ^ (8 * κ))⟩
 
-noncomputable def assumptions (_ : Unit) : Assumption :=
-  RingLWE.decision latticeParameters (fun _ => premiseStrength)
-
-noncomputable abbrev registry := Registry.of assumptions
-
-def premise (S : ℕ) (j : Hybrid) : Premise registry := ⟨(), (S,j), Subst.identity, premiseStrength⟩
-
-theorem premise_valid (S : ℕ) (j : Hybrid) :
-    (premise S j).Valid (Registry.initial assumptions) := by
-  change premiseStrength.covers Subst.identity premiseStrength
-  decide +kernel
+noncomputable def premise (S : ℕ) (j : Hybrid) : Premise Growing.GrowingBranchingPE.registry :=
+  let θ := problemSchedule S j
+  Growing.GrowingBranchingPE.premise.ringLWE θ Subst.identity θ.strength
 
 theorem pointwise_budget (S : ℕ) (j : Hybrid) (h : (premise S j).Holds) :
     ∀ᶠ n in Filter.atTop, PE.PointwiseHard (decisionProblem (latticeParameters (S,j) n)) (7*n) := by
-  change Hard (fun n => decisionProblem (latticeParameters (S,j) (Subst.identity.eval n))) premiseStrength at h
+  change Hard (fun n ↦ decisionProblem (latticeParameters (S,j) (Subst.identity.eval n)))
+    (problemSchedule S j).strength at h
   simp only [Subst.eval_identity] at h
-  exact PE.eventually_pointwiseHard h 7 (by decide) (by decide)
+  exact PE.eventually_pointwiseHard h 7 (by decide) (by dsimp [problemSchedule]; decide)
 
 end AdvancedEncryption.RingBTVW.LayerProgram

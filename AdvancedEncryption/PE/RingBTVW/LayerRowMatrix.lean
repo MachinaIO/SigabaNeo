@@ -158,7 +158,7 @@ theorem queryMatrix_key_answer (v : KeyWitness S t) (pk ct) (w : List Bool) (scr
     let mat := (queryMatrixProgram S t).run (banks ![raw,w,[],[]] scratch) 2
     let pub := (publicCodec n (digit_capacity m) (config m (predicateBound S n))).enc pk
     let s := simTryStore N K k d pub.length (tryConfig m) pub mat
-    ProgKey.keyTrySimCoinsP.law s = (v.answer pk w).map (Function.update s 0) := by
+    ProgKey.keyTrySimCoinsP.law s = (v.rawAnswer pk w).map (Function.update s 0) := by
   dsimp only
   rw [queryMatrix_output]
   exact sampled_key_answer S t v pk w fits

@@ -132,7 +132,7 @@ theorem setup_clock_degree_lower (S : ℕ) (hS : 0 < S) (n : ℕ) :
         | zero => omega
         | succ b => exact Nat.pow_le_pow_right hn (by omega)
     have lower := (mono detDegree).trans (setupDetLower D n hn hN hk hm hA (binSampler D)
-      (Prog.inputBound 126 (setupInput S hS n).length))
+      (Prog.inputBound 126 (setupInput n).length))
     exact lower.trans ((Nat.le_add_left ..).trans (Nat.le_add_right ..))
 
 end AdvancedEncryption.ExpLUT.LayerFamily

@@ -42,7 +42,7 @@ depends only on the parameter family, including when the adversary chooses its n
 noncomputable def components (S t : ℕ) (hS : 0 < S) (i : CInst (dimensions (address S) (t+1))) :
     let D := dimensions (address S) (t+1)
     let sp := rawSpec S t hS i
-    PE.Generic.Comps 470 (PE.Generic.layerCodes (n := t+1) hS (wordEnc D (t+1))) sp
+    PE.Generic.Comps 470 (PE.Generic.layerCodes (n := t+1) (wordEnc D (t+1))) sp
       (fun _ => sp.setup) (· = dwR D (enc D i)) (fun _ => True) := by
   intro D sp
   refine {
@@ -84,7 +84,7 @@ theorem long_keys (S t : ℕ) (hS : 0 < S) (i : CInst (dimensions (address S) (t
     change (if h : ∃ F, predicateWord hS (t+1) F = w then _ else PMF.pure []) = _
     rw [dite_eq_right (invalid w hw)]
   · intro w x hw
-    change decide (PE.Authorized (U := Growing.univ S hS (t+1)) (linearUseParams (t+1))
+    change decide (PE.Authorized (U := Growing.univ (t+1)) (linearUseParams (t+1))
       (implementation S hS (t+1)) w x) = false
     rw [decide_eq_false_iff_not,authorized_iff hS (implementation S hS (t+1)) rfl w x]
     rintro ⟨F,eq,_⟩

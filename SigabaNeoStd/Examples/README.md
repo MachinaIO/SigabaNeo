@@ -35,7 +35,7 @@ The CLI can check the closed theorem in the same sandbox as other submissions.
 Run this command from a built checkout with the verifier prerequisites installed.
 
 ```sh
-python3 python/sigaba_research.py statement submission \
+./bin/sigaba statement submission \
   --import SigabaNeoStd.Examples.RegevPKE.Submission \
   --theorem SigabaNeo.Examples.RegevPKE.Regev --check
 ```
@@ -48,7 +48,7 @@ Omit `--check` to print the Lean target and a type check of the proof.
 | --- | --- |
 | [`PublicKeyEncryption`](PKE.lean) | Types for keys, messages and ciphertexts, the three algorithms, a decryption error game and a single adaptive left-or-right challenge. The primitive is independent of all oracles and assumptions. |
 | [`BitPKE`](PKEBit.lean) | Messages are Booleans. The error bound is zero at every index. The IND-CPA target is `growth(2 ^ κ)`. The problem lists the allowed assumptions and oracles. |
-| [`LWE.Game`](../Lattices/LWE.lean) | The game at a concrete parameter. `BitPKE` applies it to [`parameters κ`](RegevPKE/Parameters.lean). `decision_eq` identifies the resulting family with `LWE.decision`. |
+| [`LWE.Game`](../Lattices/LWE.lean) | The game at a concrete parameter. `BitPKE` applies it to [`parameters κ`](RegevPKE/Parameters.lean). |
 | [`RandomOracle`](../Foundations/RandomOracle.lean) | Public `Hash` and private `Program` share a table. [`holds_lazySampling`](../Foundations/RandomOracle/Implementation.lean) certifies the canonical implementation at every output length. |
 | [`Regev`](RegevPKE/Submission.lean) | Concrete wire types, machines, costs, a choice of oracle, and proofs. Only IND-CPA uses the LWE premise. |
 

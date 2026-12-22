@@ -1,7 +1,7 @@
 {
  "name": "sigaba-neo",
- "version": "0.8.0",
- "description": "Cryptographic research with Sigaba-Neo: agree on a goal, split it into tasks (one draft pull request each on the DAG repository), run bounded worker episodes, and publish Lean-verified results, checkpoints and summaries.",
+ "version": "0.9.0",
+ "description": "Use SigabaNeo in Lean 4 projects to define problems, reuse library results and verify named submissions.",
  "author": {
   "name": "MachinaIO",
   "url": "https://github.com/MachinaIO"
@@ -10,27 +10,24 @@
  "repository": "https://github.com/MachinaIO/SigabaNeo",
  "license": "MIT",
  "keywords": [
-  "cryptography",
   "lean4",
   "formal-verification",
-  "research",
+  "cryptography",
   "skills"
  ],
  "skills": "./skills/",
  "interface": {
-  "displayName": "Sigaba-Neo",
-  "shortDescription": "Formally verified cryptographic research",
-  "longDescription": "Cryptographic research with Sigaba-Neo: agree on a goal, split it into tasks (one draft pull request each on the DAG repository), run bounded worker episodes, and publish Lean-verified results, checkpoints and summaries.",
+  "displayName": "SigabaNeo",
+  "shortDescription": "Lean 4 submission verification",
+  "longDescription": "Use SigabaNeo in Lean 4 projects to define problems, reuse library results and verify named submissions.",
   "developerName": "MachinaIO",
   "category": "Developer Tools",
   "capabilities": [
-   "Interactive",
-   "Read",
-   "Write"
+   "Read"
   ],
   "defaultPrompt": [
-   "Research post-quantum witness encryption with Sigaba-Neo.",
-   "Define a new cryptographic primitive and pose it on the DAG."
+   "Explain this submission's verification report.",
+   "Show how to check a submission against a reviewed problem."
   ],
   "websiteURL": "https://github.com/MachinaIO/SigabaNeo"
  }

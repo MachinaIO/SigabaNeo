@@ -1,59 +1,36 @@
 #!/usr/bin/env python3
-"""sigaba statement: deterministic Lean target statement generator & binding check (Guarantee 1).
-
-Generates the exact closed `Prop` declaration matching `SigabaNeo/Trusted/Submission.lean`
-and `SigabaNeo/Trusted/Assumption.lean` (where `Attack` and `HardAt` take a shape `θ : a.Shape`
-and a `Growth` bound `t : SigabaNeo.Growth`), and can emit a kernel-checked definitional
-equality check (`rfl`) binding any contributor-named target Prop to the harness-generated target.
-
-Examples:
-    python3 python/sigaba_statement.py submission \
-      --import SigabaNeoStd.Examples.RegevPKE.Submission \
-      --theorem SigabaNeo.Examples.RegevPKE.Regev --check
-
-    python3 python/sigaba_statement.py submission \
-      --import Definitions.Def_MyPrim --import Definitions.Def_MyImpl \
-      --primitive MyPrim.P --registry MyPrim.R --assumptions MyPrim.as \
-      --submission MyImpl.u --name Target_MyImpl_Spec
-
-    python3 python/sigaba_statement.py attack \
-      --import Definitions.Def_MyAssump \
-      --assumption MyAssump.a --shape MyAssump.shape0 --growth "SigabaNeo.Growth.poly 2" \
-      --name Target_Attack_MyAssump_Poly2
-
-    python3 python/sigaba_statement.py refute-premise \
-      --import Definitions.Def_MyAssump \
-      --assumption MyAssump.a --shape MyAssump.shape0 --growth "SigabaNeo.Growth.exp 1" \
-      --name Target_Refute_MyAssump_Exp1
-
-    python3 python/sigaba_statement.py bind-check \
-      --import Definitions.Def_Target --candidate Target_MyImpl_Spec \
-      --kind submission --primitive MyPrim.P --registry MyPrim.R \
-      --assumptions MyPrim.as --submission MyImpl.u
-"""
+"""Generate Lean statements. Independent submission checks use the project verifier."""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import re
 import sys
-import tempfile
 from pathlib import Path
 
-IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_']*(?:\.[A-Za-z_][A-Za-z0-9_']*)*$")
-MOD_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$")
+def _is_lean_segment(s: str) -> bool:
+    if not s or not (s[0].isalpha() or s[0] == "_"):
+        return False
+    return all(
+        ch.isalnum() or ch in "_'!?"
+        or 0x2070 <= ord(ch) <= 0x209F
+        or 0x1D62 <= ord(ch) <= 0x1D6A
+        or ord(ch) in (0x00B2, 0x00B3, 0x00B9)
+        for ch in s[1:]
+    )
 
 
 def _check_mod(mod: str) -> str:
-    if not MOD_RE.fullmatch(mod):
+    if (not isinstance(mod, str) or not mod
+            or not all(_is_lean_segment(s) and "!" not in s and "?" not in s
+                       for s in mod.split("."))):
         raise ValueError(f"invalid Lean module name: {mod!r}")
     return mod
 
 
 def _check_name(name: str) -> str:
-    if not IDENT_RE.fullmatch(name):
+    if not isinstance(name, str) or not name or not all(_is_lean_segment(s) for s in name.split(".")):
         raise ValueError(f"invalid Lean declaration name: {name!r}")
     return name
 
@@ -148,29 +125,24 @@ def generate_dsl_submission(
 
 
 def check_dsl_submission(
-    imports: list[str], theorem: str, name: str | None = None,
+    imports: list[str], theorem: str, name: str | None = None, *,
+    project: Path | None = None, against: Path | None = None, timeout: float = 900,
 ) -> dict:
-    """Use the ordinary sandbox and exact-name gate for a closed submission.
+    """Compatibility API for callers that expect a report and the former proof fields."""
+    from sigaba_verify import report, run
 
-    The gate requires a target owned by the claim's Definitions module.
-    The generated proof binds the submission to that exact proposition. The
-    gate also checks the named theorem itself and replays the imported library.
-    """
-    from sigaba_neo import Claim, verify
-
-    decl, source = _dsl_target(imports, theorem, name)
-    with tempfile.TemporaryDirectory(prefix="sigaba-submission-") as tmp:
-        claim = Path(tmp) / "claim"
-        (claim / "Definitions").mkdir(parents=True)
-        (claim / "Definitions" / "Def_Submission.lean").write_text(source)
-        (claim / "claim.json").write_text(json.dumps({
-            "target": decl, "hypotheses": [], "submissionTheorem": theorem,
-        }))
-        proof = f"import Definitions.Def_Submission\n\ntheorem Claim.proof : {decl} := {theorem}\n"
-        result = verify(Path(tmp) / "verify", Claim.load(claim), {"Claim.lean": proof})
-        if result.get("verdict") == "verified" and result.get("submissionTheorem") != theorem:
-            return {"verdict": "rejected", "report": "the gate did not check the requested submission"}
-        return result
+    if len(imports) != 1:
+        raise ValueError("supply exactly one declaring module to check")
+    if name is not None:
+        raise ValueError("a target name is only used when generating Lean source")
+    module = imports[0]
+    installed = project is None and module.startswith(("SigabaNeoStd.", "SigabaNeoDSL."))
+    status, result = run(project=project, module=module, theorem=theorem, against=against,
+                         timeout=timeout, core_example=installed)
+    if status == 0:
+        result.update(outcome="proved", submissionTheorem=theorem,
+                      hypothesisAxioms=[], referencedHypotheses=[])
+    return {**result, "report": report(result)}
 
 
 def generate_attack(
@@ -241,7 +213,12 @@ def generate_bind_check(imports: list[str], candidate: str, expected_body: str, 
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Deterministic Lean target statement generator & binding check.")
+    argv = sys.argv[1:] if argv is None else argv
+    if (argv[:1] == ["submission"] and "--check" in argv) or argv[:1] == ["snapshot"]:
+        from sigaba_cli import main as cli_main
+        return cli_main(["statement", *argv])
+    ap = argparse.ArgumentParser(prog="sigaba statement", allow_abbrev=False,
+                                 description="Emit a deterministic Lean target or binding check.")
     sub = ap.add_subparsers(dest="kind", required=True)
 
     def add_common(p: argparse.ArgumentParser) -> None:
@@ -249,11 +226,12 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--name", default=None, help="Target Lean Prop name (default: deterministic hash name)")
         p.add_argument("--out", type=Path, default=None, help="Write Lean file to path (default: stdout)")
 
-    s = sub.add_parser("submission", help="Generate `Spec P R u ∧ u.Valid (Registry.initial as)`")
+    s = sub.add_parser("submission", allow_abbrev=False, help="Generate `Spec P R u ∧ u.Valid (Registry.initial as)`")
     add_common(s)
     s.add_argument("--theorem", help="Qualified name of a closed sigaba submission")
     s.add_argument("--check", action="store_true",
-                   help="Verify --theorem with the sandboxed trusted check instead of emitting Lean")
+                   help="Verify --theorem with one --import and optional --project, --against, "
+                        "--dependency, --timeout and --json. See sigaba verify --help.")
     s.add_argument("--primitive")
     s.add_argument("--registry")
     s.add_argument("--assumptions")
@@ -287,15 +265,9 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.kind == "submission":
         fields = (args.primitive, args.registry, args.assumptions, args.submission)
-        if args.check and (not args.theorem or args.out):
-            s.error("--check requires --theorem and cannot be combined with --out")
         if args.theorem is not None:
             if any(x is not None for x in fields):
                 s.error("--theorem already determines all submission fields")
-            if args.check:
-                result = check_dsl_submission(args.imports, args.theorem, args.name)
-                print(result["report"])
-                return 0 if result.get("verdict") == "verified" and result.get("outcome") == "proved" else 1
             decl, src = generate_dsl_submission(args.imports, args.theorem, args.name)
         elif all(fields):
             decl, src = generate_submission(args.imports, *fields, args.name)
@@ -307,13 +279,22 @@ def main(argv: list[str] | None = None) -> int:
         decl, src = generate_refute_premise(args.imports, args.assumption, args.shape, args.growth, args.name)
     else:
         if args.target_kind == "submission":
-            body = submission_expr(args.primitive, args.registry, args.assumptions, args.submission)
+            fields = (args.primitive, args.registry, args.assumptions, args.submission)
+            if not all(fields):
+                b.error("submission bind-check requires --primitive, --registry, --assumptions, and --submission")
+            body = submission_expr(*fields)
             tmod = "SigabaNeo.Trusted.Submission"
         elif args.target_kind == "attack":
-            body = attack_expr(args.assumption, args.shape, args.growth)
+            fields = (args.assumption, args.shape, args.growth)
+            if not all(fields):
+                b.error("attack bind-check requires --assumption, --shape, and --growth")
+            body = attack_expr(*fields)
             tmod = "SigabaNeo.Trusted.Assumption"
         else:
-            body = refute_premise_expr(args.assumption, args.shape, args.growth)
+            fields = (args.assumption, args.shape, args.growth)
+            if not all(fields):
+                b.error("refute-premise bind-check requires --assumption, --shape, and --growth")
+            body = refute_premise_expr(*fields)
             tmod = "SigabaNeo.Trusted.Assumption"
         decl = args.candidate
         src = generate_bind_check(args.imports, args.candidate, body, tmod)

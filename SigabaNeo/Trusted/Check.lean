@@ -1,76 +1,16 @@
-/-
-TRUSTED. The whole trusted code of Sigaba-Neo (docs/DESIGN.md).
-
-The submitter's claim is a directory it wrote:
-
-    claim.json             {"target": "T", "hypotheses": ["H₀", "¬ H₁", …]}
-    Definitions/Def_*.lean the definitions of T and the Hᵢ (Prove2Me's format)
-
-A hypothesis is a name `H` or a negated name `¬ H` (an assumption, or another claim's refutation).
-
-A proof is a theorem of a Lake workspace (the current directory) that requires this core and
-holds copies of the claim's definition files next to modules from anywhere (the server, agents).
-
-    #sigaba_neo_check "<claim directory>"                      -- the theorem `Claim.proof` of `Claim`
-    #sigaba_neo_check "<claim directory>" "<module>" "<theorem>"
-
-It checks:
-
-1. the workspace's `Definitions/Def_X.lean` is byte for byte the claim's, for every definition file
-   of the claim; these modules are built in the workspace and import nothing else built there;
-2. the target and the hypotheses are declared by them;
-3. the theorem's type is one of the four claims, built from the names (never elaborated from
-   text): `∀ (h₀ : H₀) …, T`, `∀ (h₀ : H₀) …, ¬ T`, or the negation of either;
-4. the theorem depends only on the axioms `propext`, `Classical.choice` and `Quot.sound`, and,
-   unless it is a negated claim, on axioms whose type is exactly one of the hypotheses (an
-   assembled proof states its leaves this way; from `⊢ H → C` under an axiom `a : H` for a
-   hypothesis `H`, the deduction theorem gives `H → C` again);
-5. every declaration of every other module built in the workspace, and of every module of the
-   standard library (`SigabaNeoStd`) or of the definition language (`SigabaNeoDSL`) that the
-   claim's definitions do not import, passes the kernel
-   again (replayed onto the rest), so nothing their code did while it was built can bypass the
-   kernel. The std and DSL modules the definitions import are part of the claim's meaning, read like the
-   core's definitions.
-
-A claim may also specify `"submissionTheorem": "U"`. This stricter mode checks that the
-proof is exactly the closed theorem `U : U.target` and the target is a `Submission.Goal`
-for `U.data`. It also replays the claim's definitions and all imported std and DSL modules,
-since the proof and the data of a submission share a module.
-
-It prints what was established and whether that proves or refutes the target, and writes the same
-to `result.json`. A false hypothesis implies anything: read `referenced hypotheses`, and believe a
-conclusion under hypotheses only as much as the hypotheses.
--/
 import Lean
+
+/-!
+Independent checks for ordinary Lake modules. This file is loaded by the pinned Lean
+executable. No command or initializer from the requested module runs in this process.
+The request and the read-only module directory are supplied by the verifier.
+-/
 
 open Lean Elab Command
 
 namespace SigabaNeo.Check
 
 def standardAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
-
-/-- A hypothesis: `H` or `¬ H`, built from the name. -/
-def hypType (h : String) : Expr :=
-  if h.startsWith "¬ " then mkApp (mkConst ``Not) (mkConst (h.drop 2).toString.toName)
-  else mkConst h.toName
-
-def hypName (h : String) : Name := (if h.startsWith "¬ " then (h.drop 2).toString else h).toName
-
-def binderName (i : Nat) : Name :=
-  .mkSimple ("h" ++ (toString i).map fun c => Char.ofNat (0x2080 + (c.toNat - '0'.toNat)))
-
-/-- A claim, built from names: `∀ (h₀ : H₀) …, C`, `C` = `T` or `¬ T`, negated as a whole or
-not. -/
-def claimType (target : Name) (hyps : Array String) (refute negated : Bool) : Expr := Id.run do
-  let mut e := if refute then mkApp (mkConst ``Not) (mkConst target) else mkConst target
-  for i in (List.range hyps.size).reverse do
-    e := .forallE (binderName i) (hypType hyps[i]!) e .default
-  return if negated then mkApp (mkConst ``Not) e else e
-
-def claimText (target : Name) (hyps : Array String) (refute negated : Bool) : String :=
-  let c := " → ".intercalate ((hyps.map fun h => if h.startsWith "¬ " then s!"({h})" else h).toList ++
-    [if refute then s!"¬ {target}" else toString target])
-  if negated then s!"¬ ({c})" else c
 
 def moduleOf? (env : Environment) (n : Name) : Option Name :=
   (env.getModuleIdxFor? n).bind fun i => env.header.moduleNames[i.toNat]?
@@ -79,143 +19,193 @@ def runCore (env : Environment) (x : CoreM α) : IO α := do
   let ctx : Core.Context := { fileName := "<sigaba-neo>", fileMap := default, maxHeartbeats := 0 }
   return (← x.toIO ctx { env }).1
 
-/-- The hypotheses whose variable occurs in the proof applied to fresh variables. -/
-def referencedHypotheses (env : Environment) (v : TheoremVal) (k : Nat) : IO (Array String) :=
-  runCore env <| Meta.MetaM.run' <| Meta.forallBoundedTelescope v.type k fun xs _ => do
-    let body := (mkAppN v.value xs).headBeta
-    return (List.range xs.size).toArray.filterMap fun i =>
-      if body.containsFVar xs[i]!.fvarId! then some (binderName i).toString else none
+/-- Reconstruct the registry from the problem's own assumption family. A problem may have
+type or parameter holes. Its application in the submission supplies their exact values. -/
+private def problemIndex (env : Environment) (owner p : Name) : Except String Expr := do
+  for n in [p, p ++ `assumptions, p ++ `registry] do
+    unless moduleOf? env n == some owner do
+      throw s!"problem declaration {n} is not owned by {owner}"
+    let some (.defnInfo d) := env.find? n | throw s!"expected problem definition {n}"
+    unless d.levelParams.isEmpty && d.safety == .safe do
+      throw s!"expected a closed problem definition {n}"
+  let some (.defnInfo prim) := env.find? p | throw s!"missing problem {p}"
+  let some (.defnInfo families) := env.find? (p ++ `assumptions)
+    | throw s!"missing assumptions of {p}"
+  let some (.defnInfo registry) := env.find? (p ++ `registry)
+    | throw s!"missing registry of {p}"
+  let .forallE _ index family _ := families.type.consumeMData
+    | throw s!"invalid assumption family of {p}"
+  unless prim.type.getForallBody.isConstOf `SigabaNeo.Primitive &&
+      family.isConstOf `SigabaNeo.Assumption &&
+      registry.value.consumeMData ==
+        mkApp2 (mkConst `SigabaNeo.Registry.of) index (mkConst (p ++ `assumptions)) do
+    throw s!"invalid primitive or registry of {p}"
+  return index
 
-def check (claimDir : System.FilePath) (module thm : Name) : IO Json := do
-  let mut problems : Array String := #[]
-  let reject (ps : Array String) : Json :=
-    Json.mkObj [("verdict", "rejected"), ("problems", Json.arr (ps.map Json.str))]
-  -- The claim.
-  let claim ← IO.ofExcept (Json.parse (← IO.FS.readFile (claimDir / "claim.json")))
-  let target := (← IO.ofExcept (claim.getObjValAs? String "target")).toName
-  let hyps ← IO.ofExcept (claim.getObjValAs? (Array String) "hypotheses")
-  let submission := (claim.getObjVal? "submissionTheorem").toOption
-  let mut defs : Array Name := #[]
-  for e in ← (claimDir / "Definitions").readDir do
-    if e.fileName.startsWith "Def_" && e.fileName.endsWith ".lean" then
-      let m : Name := .str `Definitions (e.fileName.take (e.fileName.length - 5)).toString
-      defs := defs.push m
-      let copy : System.FilePath := "Definitions" / e.fileName
-      unless (← copy.pathExists) && (← IO.FS.readBinFile copy) == (← IO.FS.readBinFile e.path) do
-        problems := problems.push s!"{copy} is not the claim's {e.path}"
-  if defs.isEmpty then return reject #[s!"{claimDir}/Definitions has no Def_*.lean"]
-  let env ← try importModules #[{ module }] {} catch e => return reject (problems.push s!"cannot load: {e}")
-  -- 1, 2. The claim's modules and constants.
-  let localDir := ((← IO.currentDir) / ".lake" / "build").toString ++ "/"
-  let mut isLocal : NameSet := {}
-  for m in env.header.moduleNames do
-    if (← findOLean m).toString.startsWith localDir then isLocal := isLocal.insert m
-  -- For ordinary claims the std and DSL modules the definitions import are part of
-  -- their meaning. A closed submission also contains its proof in that closure.
-  let mut defClosure : NameSet := {}
-  let mut todo := defs.toList
-  while !todo.isEmpty do
-    let m := todo.head!
-    todo := todo.tail!
-    if defClosure.contains m then continue
-    defClosure := defClosure.insert m
+/-- Get the problem from the type of the actual data. Build the expected target with trusted
+constants. Neither the theorem's pretty-printed statement nor its target alias defines it. -/
+private def bindSubmission (env : Environment) (owner u : Name) : Except String (Name × Name) := do
+  let some (.thmInfo proof) := env.find? u | throw s!"there is no theorem {u}"
+  for n in [u, u ++ `data, u ++ `target] do
+    unless moduleOf? env n == some owner do throw s!"{n} is not declared by {owner}"
+  let bad := s!"expected a closed submission {u} for {u}.data"
+  let some (.defnInfo target) := env.find? (u ++ `target) | throw bad
+  let some (.defnInfo data) := env.find? (u ++ `data) | throw bad
+  let ty := data.type.consumeMData
+  unless proof.levelParams.isEmpty && proof.type == mkConst (u ++ `target) &&
+      target.levelParams.isEmpty && data.levelParams.isEmpty &&
+      target.safety == .safe && data.safety == .safe &&
+      ty.isAppOfArity `SigabaNeo.Submission 2 &&
+      data.value.consumeMData.isAppOfArity `SigabaNeo.Submission.mk 6 do
+    throw bad
+  let primitive := ty.appFn!.appArg!.consumeMData
+  let some p := primitive.getAppFn.constName? | throw bad
+  let some problemOwner := moduleOf? env p | throw bad
+  let index ← problemIndex env problemOwner p
+  let goal := mkApp4 (mkConst `SigabaNeo.Submission.Goal) index primitive
+    (mkConst (p ++ `assumptions)) (mkConst (u ++ `data))
+  unless ty.appArg!.consumeMData == mkConst (p ++ `registry) &&
+      target.value.consumeMData == goal do throw bad
+  return (p, problemOwner)
+
+/-- The two compiler-generated families accompanying recursive definitions and data types.
+Check their shape and owner before exempting their native auxiliaries from the source policy. -/
+private def compilerAux (env : Environment) (mod : Name) : Name → Bool
+  | n@(.str f "_unsafe_rec") => match env.find? n, env.find? f with
+    | some (.defnInfo d), some (.defnInfo g) =>
+      d.safety == .partial && g.safety == .safe && moduleOf? env f == some mod
+    | _, _ => false
+  | n@(.str (.str t "ctorIdx") "_impl") => match env.find? n with
+    | some (.defnInfo d) => d.safety == .unsafe && dataType t
+    | _ => false
+  | n@(.str t "ctorIdx") => match env.find? n with
+    | some (.defnInfo d) => d.safety == .safe && dataType t &&
+      Compiler.getImplementedBy? env n == some (n ++ `_impl)
+    | _ => false
+  | _ => false
+where
+  dataType (t : Name) : Bool := match env.find? t with
+    | some (.inductInfo i) => moduleOf? env t == some mod && resultSort i.type
+    | _ => false
+  resultSort : Expr → Bool
+    | .forallE _ _ b _ => resultSort b
+    | .sort l => l.isNeverZero
+    | _ => false
+
+/-- Kernel replay skips partial and unsafe definitions. Exclude user-written ones in the
+selected source closure. Opaque proofs and hypotheses are checked by replay and axiom use. -/
+private def forbiddenCode (env : Environment) (modules : NameSet) : Array String := Id.run do
+  let mut issues := #[]
+  for mod in modules do
+    let some i := env.getModuleIdx? mod | continue
+    for ci in env.header.moduleData[i.toNat]!.constants do
+      if compilerAux env mod ci.name then continue
+      let why := if ci.isUnsafe then "unsafe" else if ci.isPartial then "partial"
+        else if (Compiler.getImplementedBy? env ci.name).isSome then "implemented_by"
+        else if isExtern env ci.name then "extern" else ""
+      if !why.isEmpty then issues := issues.push s!"{ci.name} is {why}"
+  return issues
+
+/-- The actual local part of a problem's import closure, independent of the Lake plan. -/
+private def localClosure (env : Environment) (root : Name) (sources : NameSet) : NameSet := Id.run do
+  let mut seen : NameSet := {}
+  let mut todo := [root]
+  while let m :: tail := todo do
+    todo := tail
+    if seen.contains m || !sources.contains m then continue
+    seen := seen.insert m
     if let some i := env.getModuleIdx? m then
-      if let some d := env.header.moduleData[i.toNat]? then
-        todo := d.imports.toList.map (·.module) ++ todo
-  -- Keep the definition/proof boundary even when replaying both sides together.
+      todo := env.header.moduleData[i.toNat]!.imports.toList.map (·.module) ++ todo
+  return seen
+
+/-- Recheck all safe declarations from the requested modules on a disjoint import base. -/
+def replayModules (env : Environment) (modules : Array Name) : IO Environment := do
+  let replay : NameSet := .ofList modules.toList
+  let imports := env.header.moduleNames.filter (!replay.contains ·)
+  let base ← importModules (imports.map ({module := ·})) {}
+  for m in base.header.moduleNames do
+    if replay.contains m then throw <| IO.userError s!"replay base already contains {m}"
+  let mut new : Std.HashMap Name ConstantInfo := {}
+  for (n, ci) in env.constants.map₁.toList do
+    if (moduleOf? env n).any replay.contains then new := new.insert n ci
+  return .ofKernelEnv (← base.toKernelEnv.replay new)
+
+/-- Compute the dependencies from the replayed terms, without imported axiom summaries. -/
+def proofAxioms (env : Environment) (n : Name) : IO (Array Name) :=
+  runCore env (collectAxioms n)
+
+private def projectCheck (request : Json) : IO Json := do
+  let field (k : String) := IO.ofExcept (request.getObjValAs? String k)
+  let module := (← field "module").toName
+  let scope ← field "scope"
+  let u := (← field "theorem").toName
+  let expected := (← field "problem").toName
+  let expectedOwner := (← field "problemModule").toName
+  let sources := (← IO.ofExcept (request.getObjValAs? (Array String) "localModules")).map
+    String.toName
+  let approved := (← IO.ofExcept (request.getObjValAs? (Array String) "approvedModules")).map
+    String.toName
+  let identity := [("requestId", toJson (← field "requestId")), ("scope", toJson scope),
+    ("module", toJson module), ("theorem", toJson (← field "theorem"))]
+  let reject (phase message : String) := Json.mkObj <| identity ++
+    [("verdict", Json.str "rejected"), ("phase", toJson phase), ("diagnostic", toJson message)]
+  let env ← importModules #[{module}] {} (loadExts := false)
+  let mut replay := #[]
+  let mut loaded := #[]
   for m in env.header.moduleNames do
-    if isLocal.contains m && !defs.contains m && defClosure.contains m then
-      problems := problems.push s!"the claim's definitions import {m}, which is built in the workspace"
-  let others := env.header.moduleNames.filter fun m =>
-    (isLocal.contains m && (submission.isSome || !defs.contains m)) ||
-    ((m.getRoot == `SigabaNeoStd || m.getRoot == `SigabaNeoDSL) &&
-      (submission.isSome || !defClosure.contains m))
-  for n in #[target] ++ hyps.map hypName do
-    unless (moduleOf? env n).any fun m => defs.contains m && isLocal.contains m do
-      problems := problems.push s!"{n} is not declared by the claim's definitions"
-  -- 3. The theorem.
-  let some (.thmInfo v) := env.find? thm
-    | return reject (problems.push s!"there is no theorem {thm}")
-  let forms := [(false, false), (true, false), (false, true), (true, true)]
-  let form := forms.find? fun (r, n) => v.levelParams.isEmpty && v.type == claimType target hyps r n
-  if form.isNone then problems := problems.push s!"the type of {thm} is none of the claims"
-  if let some value := submission then
-    let .ok s := value.getStr? | return reject #["invalid submission theorem"]
-    let u := s.toName
-    let some (.thmInfo proof) := env.find? u | return reject #[s!"there is no theorem {u}"]
-    let some (.defnInfo decl) := env.find? target | return reject #["missing submission target"]
-    let goal := decl.value.consumeMData
-    unless moduleOf? env `SigabaNeo.Submission.Goal == some `SigabaNeo.Trusted.Submission &&
-        hyps.isEmpty && v.type == mkConst target && v.value.consumeMData == mkConst u &&
-        proof.levelParams.isEmpty && proof.type == mkConst (u ++ `target) &&
-        goal.isAppOfArity `SigabaNeo.Submission.Goal 4 &&
-        goal.appArg!.consumeMData == mkConst (u ++ `data) do
-      return reject #[s!"expected a closed submission {u} for {u}.data"]
-  -- 4. Axioms.
-  let axs ← runCore env (collectAxioms thm)
-  let mut axiomRefs : Array Nat := #[]
-  for a in axs do
-    let i? := match env.find? a with
-      | some (.axiomInfo ax) => if ax.levelParams.isEmpty then
-          (List.range hyps.size).find? fun i => ax.type == hypType hyps[i]! else none
-      | _ => none
-    match i?, form with
-    | some i, some (_, false) => axiomRefs := axiomRefs.push i
-    | _, _ => unless standardAxioms.contains a do
-        problems := problems.push s!"{thm} depends on the axiom {a}"
-  -- 5. Kernel replay, including the submission's module even when a definition imports it.
-  try
-    let baseEnv ← importModules ((env.header.moduleNames.filter (!others.contains ·)).map
-      ({ module := · })) {}
-    for m in baseEnv.header.moduleNames do
-      if others.contains m then
-        problems := problems.push s!"replay base already contains {m}"
-    let mut new : Std.HashMap Name ConstantInfo := {}
-    for (n, ci) in env.constants.map₁.toList do
-      if (moduleOf? env n).any others.contains then new := new.insert n ci
-    discard <| baseEnv.toKernelEnv.replay new
-  catch e => problems := problems.push s!"kernel replay failed: {e}"
-  let some (refute, negated) := form | return reject problems
-  unless problems.isEmpty do return reject problems
-  -- `H → T` and `¬(H → ¬T)` prove T; `H → ¬T` and `¬(H → T)` refute it.
-  let byBinder ← if negated then pure #[] else referencedHypotheses env v hyps.size
-  let refs := (List.range hyps.size).toArray.filterMap fun i =>
-    let n := (binderName i).toString
-    if byBinder.contains n || axiomRefs.contains i then some n else none
-  let result : List (String × Json) := [
-    ("verdict", "verified"), ("claim", (← IO.FS.realPath claimDir).toString),
-    ("established", claimText target hyps refute negated),
-    ("outcome", if refute == negated then "proved" else "refuted"),
-    ("axioms", Json.arr ((axs.filter standardAxioms.contains).map (Json.str ·.toString))),
-    ("hypothesisAxioms", Json.arr ((axs.filter (!standardAxioms.contains ·)).map (Json.str ·.toString))),
-    ("referencedHypotheses", Json.arr (refs.map Json.str))]
-  return Json.mkObj <| result ++ match submission with
-    | some u => [("submissionTheorem", u), ("replayedModules", toJson others.size)]
-    | none => []
+    let path := (← findOLean m).toString
+    let isLocal := path.startsWith "/modules/"
+    if path.startsWith "/libroot/SigabaNeo/" && !(m == `SigabaNeo ||
+        (`SigabaNeo.Trusted).isPrefixOf m || m == `SigabaNeo.Standings ||
+        m.getRoot == `SigabaNeoStd || m.getRoot == `SigabaNeoDSL) then
+      return reject "ownership" s!"unexpected module in the Core installation: {m}"
+    if isLocal then loaded := loaded.push m
+    if isLocal || m.getRoot == `SigabaNeoStd || m.getRoot == `SigabaNeoDSL ||
+        m == `SigabaNeo.Standings then
+      replay := replay.push m
+  unless loaded.size == sources.size && sources.all loaded.contains &&
+      replay.contains module do
+    return reject "ownership" "imported modules differ from the selected source closure"
+  let locals := NameSet.ofList loaded.toList
+  let issues := forbiddenCode env locals
+  unless issues.isEmpty do return reject "replay" (String.intercalate "\n" (issues.take 10).toList)
+  unless moduleOf? env `SigabaNeo.Submission.Goal == some `SigabaNeo.Trusted.Submission &&
+      moduleOf? env `SigabaNeo.Submission == some `SigabaNeo.Trusted.Submission &&
+      moduleOf? env `SigabaNeo.Registry.of == some `SigabaNeo.Trusted.Assumption do
+    return reject "binding" "missing trusted submission vocabulary"
+  let (p, owner) ← if scope == "problem" then do
+      if let .error err := problemIndex env module expected then return reject "binding" err
+      pure (expected, module)
+    else do
+      match bindSubmission env module u with
+      | .ok pair => pure pair
+      | .error msg => return reject "binding" msg
+  if scope == "approved_problem" && (p != expected || owner != expectedOwner) then
+    return reject "approval" s!"expected {expected} in {expectedOwner}, found {p} in {owner}"
+  if scope == "approved_problem" then
+    let actual := localClosure env owner locals
+    unless approved.contains owner && !approved.contains module &&
+        actual.size == approved.size && approved.all actual.contains do
+      return reject "approval" "loaded problem closure differs from the approved source closure"
+  let checked ← try replayModules env replay
+    catch e => return reject "replay" s!"kernel replay failed: {e}"
+  let mut axioms : NameSet := {}
+  let roots := if scope == "problem" then [p, p ++ `registry] else [u]
+  for n in roots do
+    unless checked.contains n do return reject "replay" s!"missing replayed declaration {n}"
+    for ax in ← proofAxioms checked n do
+      unless standardAxioms.contains ax do return reject "axioms" s!"{n} depends on the axiom {ax}"
+      axioms := axioms.insert ax
+  return Json.mkObj <| identity ++ [
+    ("verdict", Json.str (if scope == "problem" then "checked_problem" else "verified")),
+    ("problem", toJson p), ("problemModule", toJson owner),
+    ("replayedModules", toJson replay.size), ("replayed", toJson replay),
+    ("axioms", toJson (axioms.toArray.qsort Name.lt))]
 
-def report (j : Json) : String :=
-  let s (k : String) := (j.getObjValAs? String k).toOption.getD ""
-  let l (k : String) := ", ".intercalate ((j.getObjValAs? (Array String) k).toOption.getD #[]).toList
-  if s "verdict" == "verified" then
-    let submitted := match j.getObjValAs? Nat "replayedModules" with
-      | .ok n => s!"submission: {s "submissionTheorem"}\nreplayed modules: {n}\n"
-      | .error _ => ""
-    s!"sigaba-neo: verified\n{submitted}claim: {s "claim"}\nestablished: {s "established"}\n\
-      outcome: {s "outcome"}\naxioms: {l "axioms"}\nhypothesis axioms: {l "hypothesisAxioms"}\n\
-      referenced hypotheses: {l "referencedHypotheses"}"
-  else s!"sigaba-neo: rejected\n{"\n".intercalate ((j.getObjValAs? (Array String) "problems").toOption.getD #[]).toList}"
-
-def run (claimDir module thm : String) : CommandElabM Unit := do
-  let j ← liftCoreM (liftM (do
-    let j ← check claimDir module.toName thm.toName
-    IO.FS.writeFile "result.json" (j.pretty ++ "\n")
-    return j : IO Json))
-  logInfo (report j)
-
-syntax (name := sigabaNeoCheck) "#sigaba_neo_check " str (ppSpace str str)? : command
-
-elab_rules : command
-  | `(#sigaba_neo_check $d:str) => run d.getString "Claim" "Claim.proof"
-  | `(#sigaba_neo_check $d:str $m:str $t:str) => run d.getString m.getString t.getString
+/-- This command consumes only the verifier's request in the fresh check sandbox. -/
+elab "#sigaba_verify" : command => do
+  let request ← IO.ofExcept (Json.parse (← IO.FS.readFile "/request.json"))
+  let result ← projectCheck request
+  IO.FS.writeFile "/out/result.json" (result.compress ++ "\n")
 
 end SigabaNeo.Check

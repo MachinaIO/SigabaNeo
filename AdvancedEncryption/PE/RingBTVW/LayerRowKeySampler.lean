@@ -86,9 +86,9 @@ theorem sampled_key_answer (S t : ℕ) (d : KeyWitness S t) (pk) (w : List Bool)
     let W := simKeyMat (S := ringAt m n) d.Rm (inputBits d.attributeBits) d.W d.Ψ pk.Bj f
     let s := simTryStore (degree m) (modulusBits m) (digits m) c.d pub.length cf pub
       (colsW (degree m) (modulusBits m) (digits m) c.d W)
-    ProgKey.keyTrySimCoinsP.law s = (d.answer pk w).map (Function.update s 0) := by
+    ProgKey.keyTrySimCoinsP.law s = (d.rawAnswer pk w).map (Function.update s 0) := by
   intros
-  simp only [KeyWitness.answer,ite_eq_left fits,PMF.map_comp]
+  simp only [KeyWitness.rawAnswer,ite_eq_left fits,PMF.map_comp]
   exact simTryStore_law _ _ pk _ (tryConfig_valid ..) _
 
 private theorem simTryStore_space (N K k d P : ℕ) (cf : RingBTVW.Prog.KeyCfg)

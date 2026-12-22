@@ -1,7 +1,7 @@
 {
  "name": "sigaba-neo",
  "interface": {
-  "displayName": "Sigaba-Neo"
+  "displayName": "SigabaNeo"
  },
  "plugins": [
   {

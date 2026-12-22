@@ -1,5 +1,4 @@
 import SigabaNeoDSL.Tests.Examples
-import SigabaNeo.Platform.Inspect
 import SigabaNeoStd.Examples.RegevPKE.Submission
 import SigabaNeoStd.Foundations.MerklePuzzle.Submission
 import SigabaNeoStd.Foundations.OTP
@@ -262,17 +261,9 @@ example : splitRun.pathCost price = 7 := by
 
 end SigabaNeo.Tests.Submission
 
--- The platform must see the same submission, with one premise, through the new target.
-open Lean Elab Command in
-set_option maxHeartbeats 0 in
-run_cmd do
-  liftTermElabM do
-    let decl ← getConstInfo ``SigabaNeo.Examples.RegevPKE.Regev.target
-    let some j ← SigabaNeo.Platform.Inspect.inspectProp decl.name decl.value?.get!
-      | throwError "unrecognized submission target"
-    unless (j.getObjValAs? String "claim_kind").toOption == some "submission" &&
-        (j.getObjValAs? String "submission").toOption == some "SigabaNeo.Examples.RegevPKE.Regev.data" do
-      throwError "unexpected submission metadata"
-    let .ok ps := j.getObjValAs? (Array Json) "premises"
-      | throwError "missing premise metadata"
-    unless ps.size == 1 do throwError "expected exactly the IND-CPA premise"
+-- Inspect the typed premises of the same closed theorem that the CLI verifies.
+section
+open SigabaNeo.Examples.RegevPKE
+example : Regev.data.deps .Correct = [] := rfl
+example : Regev.data.deps .INDCPA = [premise] := rfl
+end

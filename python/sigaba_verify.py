@@ -1,0 +1,200 @@
+"""Independent verification for one named DSL submission or one problem snapshot."""
+
+from __future__ import annotations
+
+import json
+import secrets
+import tempfile
+from pathlib import Path
+
+from sigaba_project import (Project, compile_module, lean_name, module_file, module_name,
+                            select_project)
+from sigaba_runtime import AXIOMS, CORE, LIB, Failure, Runtime, fingerprint, read_object
+
+SNAPSHOT = "sigaba-problem-v1"
+LIMIT = 128 << 20
+
+
+def _snapshot(path: Path) -> dict:
+    """The caller supplies the authority. The checksum identifies it, it does not grant approval."""
+    doc = read_object(path, "approval", LIMIT)
+    identity = doc.pop("approvalDigest", None)
+    if doc.get("format") != SNAPSHOT or identity != fingerprint(doc):
+        raise Failure("approval", "invalid approval reference or checksum")
+    try:
+        module_name(doc["module"])
+        lean_name(doc["problem"])
+        modules = doc["modules"]
+        names = [module_name(m["module"]) for m in modules]
+        if (not names or names[-1] != doc["module"] or len(set(names)) != len(names)
+                or not all(isinstance(m["text"], str) and isinstance(m["source"], str)
+                           and isinstance(m["package"], str) and isinstance(m["options"], dict)
+                           and isinstance(m["imports"], list)
+                           and all(module_name(i) for i in m["imports"]) for m in modules)
+                or not all(isinstance(doc[k], str) for k in ("leanToolchain", "coreDigest",
+                                                               "lockDigest"))):
+            raise ValueError
+    except (KeyError, TypeError, ValueError, Failure) as e:
+        raise Failure("approval", "invalid approved source closure") from e
+    return dict(doc, approvalDigest=identity)
+
+
+def _approved_modules(runtime: Runtime, project: Project, snapshot: dict) -> list[dict]:
+    if snapshot["coreDigest"] != runtime.core_digest or snapshot["leanToolchain"] != runtime.pin:
+        raise Failure("approval", "reference requires a different Core or toolchain")
+    if snapshot["lockDigest"] != project.locks:
+        raise Failure("approval", "approved package pins differ", rejected=True)
+    current = {m["module"]: m for m in project.modules}
+    if project.modules[-1]["module"] in {m["module"] for m in snapshot["modules"]}:
+        raise Failure("approval", "the submission must be outside the approved modules",
+                      rejected=True)
+    for item in snapshot["modules"]:
+        name = item["module"]
+        if current.get(name) != item:
+            raise Failure("approval", f"approved source changed or absent: {name}", rejected=True)
+    return snapshot["modules"]
+
+
+def _validate(response: dict, request: dict) -> dict:
+    """Only a complete response to this particular invocation can yield success."""
+    def require(ok, detail):
+        if not ok:
+            raise Failure("evidence", "invalid checker evidence: " + detail)
+
+    for key in ("requestId", "scope", "module", "theorem"):
+        require(response.get(key) == request[key], key)
+    if response.get("verdict") == "rejected":
+        require(response.get("phase") in {"ownership", "binding", "replay", "axioms", "approval"}
+                and isinstance(response.get("diagnostic"), str) and response["diagnostic"],
+                "rejection")
+        raise Failure(response["phase"], response["diagnostic"][:4096], rejected=True)
+    expected = "checked_problem" if request["scope"] == "problem" else "verified"
+    require(response.get("verdict") == expected, "verdict")
+    for key in ("problem", "problemModule"):
+        require(isinstance(response.get(key), str) and response[key], key)
+        try:
+            lean_name(response[key])
+        except Failure:
+            require(False, key)
+        if request[key]:
+            require(response[key] == request[key], key)
+    axioms = response.get("axioms")
+    require(isinstance(axioms, list) and all(isinstance(a, str) and a in AXIOMS for a in axioms)
+            and len(set(axioms)) == len(axioms), "axioms")
+    replay = response.get("replayed")
+    count = response.get("replayedModules")
+    require(type(count) is int and isinstance(replay, list) and all(isinstance(m, str) for m in replay)
+            and len(set(replay)) == count == len(replay) and request["module"] in replay
+            and response["problemModule"] in replay
+            and set(request["localModules"]).issubset(replay), "replay coverage")
+    return {key: response[key] for key in ("verdict", "problem", "problemModule", "axioms",
+                                           "replayedModules", "replayed")}
+
+
+def _check(runtime: Runtime, scratch: Path, library: Path, info: dict,
+           modules: list[dict], problem: str, problem_module: str, approved: list[dict]) -> dict:
+    request = dict(info, localModules=[m["module"] for m in modules],
+                   approvedModules=[m["module"] for m in approved], problem=problem,
+                   problemModule=problem_module)
+    request["requestId"] = fingerprint([request, secrets.token_hex(32)])
+    control = scratch / "request.json"
+    control.write_text(json.dumps(request))
+    driver = scratch / "Check.lean"
+    driver.write_text("import SigabaNeo.Trusted.Check\n#sigaba_verify\n")
+    result = scratch / "check"
+    result.mkdir()
+    runtime.run("checker", ["/lean/bin/lean", "/Check.lean"],
+                readonly={"/modules": library, "/request.json": control, "/Check.lean": driver},
+                writable={"/out": result}, search=runtime.lean_path + ":/modules")
+    return _validate(read_object(result / "result.json", "evidence"), request)
+
+
+def run(*, project: Path | None, module: str, theorem: str = "", against: Path | None = None,
+        problem: str = "", out: Path | None = None, grants: dict[str, Path] | None = None,
+        timeout: float = 900, core_example: bool = False) -> tuple[int, dict]:
+    """Run exactly once. No mutable consumer state is read after the source snapshot is taken."""
+    scope = "problem" if out is not None else (
+        "approved_problem" if against is not None else "submission")
+    info = dict(scope=scope, module=module, theorem=theorem, approvedProblemMatched=None)
+    try:
+        module_name(module)
+        if out is not None:
+            lean_name(problem)
+            if out.exists():
+                raise Failure("snapshot", f"refusing to overwrite {out}")
+        else:
+            lean_name(theorem)
+        snapshot = None
+        if against is not None:
+            snapshot = _snapshot(against)
+            info["approvalDigest"] = snapshot["approvalDigest"]
+            problem = snapshot["problem"]
+        root = None if core_example else select_project(project)
+        if root is not None:
+            for path in (against, out):
+                if path is not None and path.resolve().is_relative_to(root):
+                    raise Failure("approval", "use an independent reference outside the project")
+        runtime = Runtime(timeout)
+        info.update(runtime.identity)
+        with tempfile.TemporaryDirectory(prefix="sigaba-verify-") as tmp:
+            scratch = Path(tmp)
+            library = scratch / "modules"
+            library.mkdir()
+            modules, approved = [], []
+            if root is None:
+                if (snapshot or out or not module.startswith(("SigabaNeoDSL.", "SigabaNeoStd."))
+                        or not (CORE / LIB / module_file(module).with_suffix(".olean")).is_file()):
+                    raise Failure("selection", "expected a provisioned Core example or --project DIR")
+                info.update(sourceDigest=runtime.core_digest, dependencyDigest=fingerprint(runtime.pins))
+            else:
+                source = Project(runtime, scratch, root, module, grants or {})
+                modules = source.modules
+                info.update(sourceDigest=source.source_digest, dependencyDigest=source.dependency_digest,
+                            resolvedModulesDigest=fingerprint(modules))
+                if snapshot:
+                    approved = _approved_modules(runtime, source, snapshot)
+            # Build the specification from the caller's own bytes, with no candidate inputs.
+            # Each later compiler sees frozen imports, never the reference or earlier build dirs.
+            frozen = {m["module"] for m in approved}
+            for item in approved:
+                compile_module(runtime, scratch, library, item, approved=True)
+            for item in modules:
+                if item["module"] not in frozen:
+                    compile_module(runtime, scratch, library, item, approved=False)
+            owner = snapshot["module"] if snapshot else (module if out is not None else "")
+            evidence = _check(runtime, scratch, library, info, modules, problem, owner, approved)
+            if out is not None:
+                doc = dict(format=SNAPSHOT, module=module, problem=problem, modules=modules,
+                           leanToolchain=runtime.pin, coreDigest=runtime.core_digest,
+                           lockDigest=source.locks)
+                doc["approvalDigest"] = fingerprint(doc)
+                contents = json.dumps(doc, ensure_ascii=False, indent=2).encode() + b"\n"
+                if len(contents) > LIMIT:
+                    raise Failure("snapshot", "snapshot exceeds 128 MiB")
+                with out.open("xb") as f:
+                    f.write(contents)
+                info.update(approvalDigest=doc["approvalDigest"], snapshot=str(out))
+            elif snapshot:
+                info["approvedProblemMatched"] = True
+            return 0, {**info, **evidence}
+    except Failure as e:
+        status, phase, diagnostic = e.status, e.phase, str(e)
+    except (OSError, KeyError, ValueError, TypeError, AttributeError, RecursionError) as e:
+        status, phase, diagnostic = 2, "setup", f"{type(e).__name__}: {e}"
+    if phase == "approval" and status == 1:
+        info["approvedProblemMatched"] = False
+    return status, dict(info, verdict="rejected" if status == 1 else "error",
+                        phase=phase, diagnostic=diagnostic)
+
+
+def report(result: dict) -> str:
+    if result["verdict"] == "checked_problem":
+        return (f"Problem snapshot for {result['problem']} written to {result['snapshot']}\n"
+                f"Review before approval. SHA-256 {result['approvalDigest']}")
+    if result["verdict"] != "verified":
+        return f"{result['verdict']} ({result['phase']}): {result['diagnostic']}"
+    scope = ("approved problem " + result["problem"] if result["approvedProblemMatched"]
+             else "its own goal only (no approved problem supplied)")
+    return (f"Verified {result['theorem']} in {result['module']} for {scope}.\n"
+            f"Replayed {result['replayedModules']} modules. "
+            f"Axioms: {', '.join(result['axioms']) or 'none'}")

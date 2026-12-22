@@ -8,16 +8,16 @@ namespace AdvancedEncryption.ExpLUT.LayerFamily
 open SigabaNeo SigabaNeo.Encode SigabaNeo.Tape AdvancedEncryption.PE
 open AdvancedEncryption.PE.BranchingProgram Prog
 
-def setupInput (S : ℕ) (hS : 0 < S) (n : ℕ) :=
-  encodeTuple [paramsWord (Growing.univ S hS n) (linearUseParams n)]
+def setupInput (n : ℕ) :=
+  encodeTuple [paramsWord (Growing.univ n) (linearUseParams n)]
 
-noncomputable def setupMachine (S : ℕ) (hS : 0 < S) (n : ℕ) : Machine :=
+noncomputable def setupMachine (S : ℕ) (_ : 0 < S) (n : ℕ) : Machine :=
   (setupLayers n (binSampler (dimensions (address S) n))).toMachineT 126 124
-    (setupInput S hS n).length
+    (setupInput n).length
 
 theorem setup_run (S : ℕ) (hS : 0 < S) (n : ℕ) :
     let D := dimensions (address S) n
-    (setupMachine S hS n).run (setupInput S hS n) =
+    (setupMachine S hS n).run (setupInput n) =
       (setupLawAt D n (χbin D)).map fun v =>
         encodeTuple [(mpkEncAt D n).enc v.1, (mskEncAt D n).enc v.2] := by
   dsimp only

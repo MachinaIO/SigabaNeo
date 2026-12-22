@@ -16,4 +16,3 @@ Follow these rules in every session:
    - Never use `{...}` (e.g. `--jq '{url, state}'`), `$VAR`, `$(...)`, or `xargs` in commands that require approval; omit `--jq` or use a simple dot path like `--jq .login` and parse output in a separate sandboxed step if needed.
 3. **Avoid per-UUID / exact-path one-off commands outside the sandbox**:
    - Do not run repeated `BypassSandbox: true` commands with unique worktree/task UUID paths (`cat $(ls -t .../tasks/<uuid>/...)`, `rm -rf .../<uuid>/...`, `python3 ... --dir .../<uuid>`); use `read_file` or a sandboxed command instead.
-   - To inspect SigabaPark PRs and standings, run `sigaba board` instead of looping `gh pr view` across individual PR numbers.
