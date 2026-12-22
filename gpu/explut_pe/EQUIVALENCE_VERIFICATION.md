@@ -729,8 +729,8 @@ The three closed maps in `FiniteInstances` are `FinitePE.smallPE`,
   for the compiled machine, including abort. `SetupNet.family` bounds
   gates and cells by degree 6 and compiled cost by degree 24 when the
   dimensions and CDT shift satisfy `SetupNet.Linear`. The gate emitter
-  executes a finite recipe. A uniform, costed generator of those recipes
-  from parameters remains a separate task.
+  executes a finite recipe. The common generator described below produces
+  all four stages from a layout packet.
 * `EncNet.core_enc` and `DecNet.core_dec` supply the full Enc and Dec
   circuits for `FinitePE.core`. They check the length and canonical
   encoding, including BP padding, and return an empty word on malformed
@@ -839,6 +839,41 @@ incur the evaluation bound. The kernel checked each strict inequality
 The deterministic result requires no sampler-distance, spectral or
 independent-coin assumption. It does not transfer to a concrete binary
 until the device refinement premise is established.
+
+### One machine for all four program files
+
+[Listing.single_machine](../../AdvancedEncryption/PE/ExpLUT/Practical/Correctness/FourPrograms.lean)
+selects a single deterministic transition table and clock polynomial
+before selecting the parameters, schedule or stage. Its input is the
+reusable arithmetic layout paired with the numerical data and stage.
+Its output is a bit string containing the coin count, cell bound and
+addressed gate commands. The four requests contain no final gate list.
+For a fixed installed layout the controller accepts the numerical payload
+alone. [Compilation](../../AdvancedEncryption/PE/ExpLUT/Practical/Correctness/Compilation.lean)
+provides the executable request builder `supply` and file emitter `emit`.
+The erasure of the complex-valued profile leaves the integer table data
+in the implementation.
+
+[ProfileFiles](../../AdvancedEncryption/PE/ExpLUT/Practical/Correctness/ProfileFiles.lean)
+specializes generation to the three original, two small retry and three
+indexed calendar configurations. Each `*_generated` theorem gives the
+joint point mass on the four files and a contract for their decoded
+machines. The machines share the actual Setup output. The contract covers
+every input word at each stage, all valid protocol wirings, every logical
+coin tape with arbitrary physical padding of the specified lengths, and
+the full joint law including abort. [FileReliability](../../AdvancedEncryption/PE/ExpLUT/Practical/Correctness/FileReliability.lean)
+transfers the authorized failure bounds to those exact files.
+
+[Listing.family](../../AdvancedEncryption/PE/ExpLUT/Practical/Correctness/ListingCost.lean)
+uses `Tables.RawGrowth` of degree `g`, `Fits` and the correctness margins.
+With generator clock exponent `e`, total request length has degree `6*g`,
+gates and cells have degree `14*g`, and total generation and execution
+cost has degree `max (6*g*e) (4*(14*g))`. The bound includes four
+generator invocations. It assumes the layout is supplied. Constructing
+a varying layout in polynomial time from scalar dimensions is a separate
+obligation. These results cover direct transforms. The fast FFT witnesses
+have the separate scope described above. No full PE gate stream was
+materialized in these tests.
 
 ## Remaining trust boundary
 
