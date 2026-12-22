@@ -80,7 +80,12 @@ pe-ring-test: build/pe-ring-check build/pe-ring.bin
 pe-ring-gpu-test: build/pe-ring-$(ARCH) build/pe-ring.bin
 	./$< <build/pe-ring.bin
 
-CALENDAR := calendar_check.cu explut_pe_stream.cuh calendar_ring.cuh calendar_sampler.cuh calendar_tape.cuh calendar_tape_check.cuh $(filter-out explut_pe_check.cu,$(PE))
+CALENDAR := calendar_check.cu explut_pe_stream.cuh calendar_ring.cuh calendar_sampler.cuh calendar_tape.cuh calendar_tape_check.cuh calendar_vectors.inc $(filter-out explut_pe_check.cu,$(PE))
+.PHONY: pe-calendar-vectors
+pe-calendar-vectors:
+	lake --dir ../../AdvancedEncryption build PE.ExpLUT.Practical.Reliability.CalendarFixtureVectors
+	cd ../../AdvancedEncryption && bash -o pipefail -c 'lake env lean --run ../gpu/explut_pe/RegressionCheck.lean | cmp - ../gpu/explut_pe/calendar_vectors.inc'
+
 .PHONY: pe-calendar-tape-test pe-calendar-tape-compare
 pe-calendar-tape-test: build/calendar-host
 	OMP_NUM_THREADS=$${OMP_NUM_THREADS:-8} ./$< --calendar-tape-check

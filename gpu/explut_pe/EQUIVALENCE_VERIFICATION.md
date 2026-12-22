@@ -523,6 +523,41 @@ scratch space and successful I/O still require independent provision.
 The regression generator has a separate deterministic path. The channel
 proof does not assume that this generator produces a fair array.
 
+### Deterministic on-device words
+
+[CalendarFixtureReplay](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarFixtureReplay.lean)
+uses the same immutable Setup and Enc packet view and computes each KeyGen
+test word locally. The counter proofs cover the original format and the
+split-address format with 23 or 64 row attempts. They prove disjointness
+of counter inputs and preservation of the first trial block for each row
+and all five extension intervals. The per-draw theorems cover contiguous
+and strided slices, the two separate GPV counters and jumps to a fresh
+extension block on a cutoff. In the source model:
+
+* `Fixture.Grid.tasks` gives a bijection between the active threads of
+  the chunked launches and the requested jobs. `Grid.publication`
+  permits independent linearizations of the atomic flags and disjoint
+  output writes. The guard on hard failures and synchronization before
+  host inspection are part of this execution model.
+* `Fixture.issue_eq` connects the generated white inputs, FFT/LDL staging,
+  rounding, paired gadget calls and extension jobs to the packed key.
+  The draw proofs distinguish exhausted coordinates and hard errors.
+* `Fixture.pointwise` gives the reference transcript with the exact
+  optional guard. `Fixture.original` gives the unguarded one when Setup
+  succeeds only on an admitted trapdoor. `Fixture.bit` gives the
+  authorized result on success in the corresponding domain.
+
+Run `make pe-calendar-vectors` from this directory to compare the C++
+include against the literal rows proved in
+[CalendarFixtureVectors](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarFixtureVectors.lean).
+`make ARCH=sm_89 pe-calendar-regression-compare` checks the counter and
+word expressions on the host and device and the MSB byte callback. All
+16 vectors passed, including row 241 at offsets 129126799245312 and
+129134600650752. The PTX audit including the new probe counted 60 entries.
+These tests exercise the actual compiler path on a finite set of inputs.
+The source proofs do not certify the compiled optimized kernel instruction
+stream or give a fair-coin law for deterministic invocations.
+
 ### Indexed words and radix-two centers
 
 [CalendarStore](../../AdvancedEncryption/PE/ExpLUT/Practical/Reliability/CalendarStore.lean)

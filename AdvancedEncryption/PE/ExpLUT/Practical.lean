@@ -53,6 +53,10 @@ import PE.ExpLUT.Practical.Reliability.CalendarGrid
 import PE.ExpLUT.Practical.Reliability.CalendarPackedSetup
 import PE.ExpLUT.Practical.Reliability.CalendarAssurance
 import PE.ExpLUT.Practical.Reliability.CalendarChannelResult
+import PE.ExpLUT.Practical.Reliability.CalendarFixtureReplay
+import PE.ExpLUT.Practical.Reliability.CalendarFixturePrefix
+import PE.ExpLUT.Practical.Reliability.CalendarFixtureSlices
+import PE.ExpLUT.Practical.Reliability.CalendarFixtureVectors
 
 /-! Practical parameters and conditional games for ExpLUT PE, independent of the
 registry used by the asymptotic submission. -/

@@ -436,8 +436,46 @@ struct NextCandidate {
         return 0;
     }
 };
+// Check the exact integer expressions on each backend and the byte order
+// of the public callback. The constants are emitted by RegressionCheck.lean.
+struct CounterVector {
+    U attempts;
+    Stage stage;
+    U id,address,index,value;
+};
+struct CheckCounter {
+    const CounterVector *rows;
+    PRE_HD bool operator()(U i) const {
+        const auto &x=rows[i];
+        const U domain=(U(x.stage)<<62)|(x.id<<46);
+        return tape::RegressionStore::counter(domain,x.address,x.attempts)==x.index &&
+               tape::RegressionStore::word(domain,x.address,x.attempts)==x.value;
+    }
+};
+inline void checkCounters() {
+    static constexpr CounterVector rows[]={
+#include "calendar_vectors.inc"
+    };
+    constexpr U count=sizeof(rows)/sizeof(*rows);
+    static_assert(count==16);
+    for(const auto &x:rows) {
+        tape::RegressionStore store(x.attempts);
+        unsigned char buffer[8];
+        require(store.read(x.stage,x.id,x.address,1,1,1,buffer)==sizeof(buffer),
+                "short calendar counter read");
+        U word=0;
+        for(auto byte:buffer) word=(word<<8)|byte;
+        require(word==x.value,"calendar counter callback mismatch");
+    }
+    spectral::Stage<CounterVector> table(count);
+    table.upload(rows,count);
+    spectral::launch(count,CheckCounter{table.data});
+    std::printf("Checked %llu Lean counter and word vectors\n",
+                static_cast<unsigned long long>(count));
+}
 inline void regression(Engine &e) {
     require(std::getenv("CALENDAR_SPLIT"),"test requires split scratch");
+    checkCounters();
     Store<I> scratch;
     scratch.init(9,4);
     I raw[]={-cutoff,0,1,-2,cutoff,-3,4,-5,6},copy[9]{};
