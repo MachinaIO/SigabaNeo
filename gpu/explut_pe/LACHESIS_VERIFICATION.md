@@ -600,6 +600,52 @@ whole-grid multiplication remain open. [GridDecode.lean](lachesis_verify/GridDec
 compares the decoded production templates, including the proved suffixes.
 The external comparisons bind the templates to the files.
 
+### Whole-kernel register flow and memory preconditions
+
+[FlowPlan](lachesis_verify/ExpLUT/FlowPlan.lean) checks a candidate mask for
+every program counter against the instructions from the decoder. The solver
+uses reverse sweeps. The proof checks the resulting masks on every edge
+and requires no convergence assumption. The two sampling joins in each `peSample` use
+[conditional register facts](lachesis_verify/ExpLUT/FlowFacts.lean). For
+example, a failed draw can reach the join without a sample register. The
+predicate guarding the use of the sample forces the failure branch in
+that case. The checker tracks copies, comparison polarity, and the
+lifetime of reused predicate registers. It rejects an absent justification
+at a join.
+
+* `Flow.verified_registers` quantifies over every launch, CTA, lane and
+  state reached by any finite sequence of nonterminal Lachesis steps.
+  The next instruction is in bounds, reads initialized registers and has
+  a determinate ALU result whenever it is an arithmetic instruction.
+* `Flow.reached_progress` derives issue and publication of that instruction
+  on the sparse replay machine, including exact vector loads and stores,
+  when each accessed address resolves and every byte read is initialized.
+  These are genuine preconditions. The statement alone supplies neither
+  a termination argument nor ownership of those bytes.
+* `GridDecode.lean` checks the executable premises for both limb counts of
+  `peSwitch`, `peDigits`, `peProduct`, `peLut`, `peFactor`, `peSample`,
+  `peEnc` and `peCompanion` (16 entries, 160,220 instructions).
+  Ten negative controls cover a mismatched graph, an undefined source,
+  a branch outside the body, an unspecified bit-field position, and the
+  loss of the sampler's conditional facts for each limb count.
+
+[FlowProjection](lachesis_verify/ExpLUT/FlowProjection.lean) and
+[FlowSimulation](lachesis_verify/ExpLUT/FlowSimulation.lean) retain every
+memory operation, all register dependencies of addresses and selected
+branch conditions. Both successors of every other visible branch must
+satisfy the continuation. Each suppressed instruction decreases a
+checked distance to the same retained instruction. `Flow.Safe.drive`
+charges those steps against the original `Checked.drive` budget.
+The two 2,266-instruction `peFactor` bodies validate against the same
+409-node graph with profile-specific constants. It includes all 204
+static memory operations. The projected proof tracks the 18 populated
+bytes of each 24-byte private value, aligned field bounds, and early
+error exits. `Flow.factor_root` accounts for the counter wrap during the
+48 two-bit iterations, and `Flow.factor_sweep` covers the diagonal step
+and all subsequent cells of one normalization row. The projection is
+about execution and accesses. Arithmetic correctness of each produced
+complex value requires a separate value refinement.
+
 ### Byte separation and reordered publications
 
 [ReplaySeparation.lean](lachesis_verify/ExpLUT/ReplaySeparation.lean)

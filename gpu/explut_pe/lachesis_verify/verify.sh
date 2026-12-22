@@ -22,14 +22,20 @@ if grep -En '\b(sorry|admit|native_decide|axiom)\b' ExpLUT/*.lean ExpLUT.lean De
     echo "Unexpected proof placeholder, native decision or axiom" >&2
     exit 1
 fi
-lake build ExpLUT ExpLUT.DenseChecked:dynlib >generated/build.log 2>&1 || { tail -80 generated/build.log; exit 1; }
+lake build ExpLUT ExpLUT.FlowFactorTable:dynlib >generated/build.log 2>&1 || { tail -80 generated/build.log; exit 1; }
 tail -1 generated/build.log
 python3 - <<'PY'
 from pathlib import Path
 import re
-text = "\n".join(p.read_text() for p in [Path("ExpLUT.lean"), *sorted(Path("ExpLUT").rglob("*.lean"))])
-names = sorted(re.findall(r"^(?:theorem|lemma) ([\w.]+)", text, re.M))
-if not names or len(names) != len(set(names)) or names != sorted(re.findall(r"^#print axioms ([\w.]+)", text, re.M)):
+names, checks = [], []
+for path in [Path("ExpLUT.lean"), *sorted(Path("ExpLUT").rglob("*.lean"))]:
+    text = path.read_text()
+    # Flow modules keep declarations inside their explicit subnamespace.
+    ns = "Flow." if re.search(r"^namespace ExpLUT\.Flow$", text, re.M) else ""
+    names.extend(ns + n for n in re.findall(r"^(?:theorem|lemma) ([\w.]+)", text, re.M))
+    checks.extend(re.findall(r"^#print axioms ([\w.]+)", text, re.M))
+names.sort()
+if not names or len(names) != len(set(names)) or names != sorted(checks):
     raise SystemExit("Missing axiom checks")
 Path("generated/Axioms.lean").write_text("import ExpLUT\n" +
     "".join(f"#print axioms ExpLUT.{name}\n" for name in names))
@@ -40,14 +46,18 @@ from pathlib import Path
 import re
 text = Path("generated/axioms.log").read_text()
 expected = re.findall(r"^#print axioms ([\w.]+)", Path("generated/Axioms.lean").read_text(), re.M)
-results = re.findall(r"'(ExpLUT\.[\w.]+)' depends on axioms: \[(.*?)\]", text)
+results = re.findall(r"^'(ExpLUT\.[\w.]+)' (?:depends on axioms: \[([^\]]+)\]|does not depend on any axioms)$",
+                     text, re.M)
 allowed = {"propext", "Classical.choice", "Quot.sound"}
-if [name for name, _ in results] != expected or any(set(row.split(", ")) - allowed for _, row in results):
+if [name for name, _ in results] != expected or any(
+        set(row.split(", ")) - allowed for _, row in results if row):
     raise SystemExit("Axiom check failed")
 print(f"{len(expected)} exported theorem checks passed")
 PY
 lake env lean -s 65536 --run Decode.lean
-lake env xargs -P "${DECODE_JOBS:-8}" -n 1 lean -s 131072 --run GridDecode.lean <generated/entries/names
+args=$(python3 -B native_flags.py FlowFactorTable)
+mapfile -t plugins <<<"$args"
+lake env xargs -P "${DECODE_JOBS:-8}" -n 1 lean "${plugins[@]}" -s 131072 --run GridDecode.lean <generated/entries/names
 # The replay checker is proved above. These are external concrete runs,
 # using the host operators for independent byte comparisons.
 src=${EXPLUT_SRC:-..}

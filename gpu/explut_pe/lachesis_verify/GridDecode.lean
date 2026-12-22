@@ -4,11 +4,37 @@ import ExpLUT.DigitCode
 import ExpLUT.HelperCode
 import ExpLUT.SeedCode
 import ExpLUT.StreamApply
+import ExpLUT.FlowFactorTable
 
 open Lachesis Lachesis.Front ExpLUT
 namespace Lachesis
 deriving instance DecidableEq for Instr
 end Lachesis
+
+/-- Exercise rejection paths with the same decoded launch metadata. -/
+private def auditFlow (name : String) (d : KDecoded) : IO Unit := do
+  let wide := name.contains "ILi7E"
+  if ["peSwitch", "peDigits", "peProduct", "peLut", "peEnc", "peCompanion"].any
+      (fun kernel => name.contains kernel) then
+    unless Flow.verified d do
+      throw (IO.userError s!"Register invariant failed in {name}")
+    IO.println s!"Checked register flow in {name}"
+  if name.contains "peFactor" then
+    unless Flow.factorCert wide d do
+      throw (IO.userError s!"Factor control or registers changed in {name}")
+    if Flow.factorCert (!wide) d then
+      throw (IO.userError s!"Accepted the wrong factor layout in {name}")
+    for ins in [(none,Instr.alu .mov 3 [.reg 3]), (none,.bra d.body.length),
+        (none,.alu (.bfi 64) 3 [.imm 0,.imm 0,.imm 256,.imm 1])] do
+      if Flow.verified {d with body := [ins,(none,.exit)]} then
+        throw (IO.userError s!"Accepted an invalid register control in {name}")
+    IO.println s!"Checked factor projection and four negative controls in {name}"
+  if name.contains "peSample" then
+    unless Flow.verified d (Flow.samplerRules wide) do
+      throw (IO.userError s!"Sample register invariant failed in {name}")
+    if Flow.verified d then
+      throw (IO.userError s!"Lost conditional sample joins in {name}")
+    IO.println s!"Checked sample success joins and missing-rule control in {name}"
 
 private def applyLayout (d : KDecoded) (n fail r : Nat) : Bool :=
   d.sregs == [.ctaid .x,.ntid .x,.tid .x] &&
@@ -33,6 +59,7 @@ def main (names : List String) : IO Unit := do
     match decodeKernelText text (some name) with
     | .error msg => throw (IO.userError s!"Rejected {name}: {msg}")
     | .ok d =>
+      if name.startsWith "_ZN6explut2pe" then auditFlow name d
       if name.startsWith "_ZN6explut2pe" && !checkPEGrid d then
         throw (IO.userError s!"Unrecognized PE lane guard in {name}")
       if name.contains "peSwitch" then
