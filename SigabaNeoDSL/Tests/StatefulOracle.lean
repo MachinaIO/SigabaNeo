@@ -8,7 +8,10 @@ open SigabaNeo SigabaNeo.DSL Cslib
 
 -- Initializers may depend on earlier draws. The private counter shares its state
 -- with both public algorithms even though it is declared first.
-sigaba oracle Registers (seed : ℕ) where
+sigaba oracle Registers where
+  slots
+    seed : ℕ
+
   state
     coin ← $ Bool
     copy : Bool ← PMF.pure coin
@@ -117,6 +120,15 @@ sigaba oracle Ambiguous where
     k : Bool := false
     k : Bool := true
   public algorithm Get () := k
+
+/-- error: oracle state cannot shadow a setting or κ -/
+#guard_msgs in
+sigaba oracle HiddenSetting where
+  slots
+    key : Bool
+  state
+    key : Bool := true
+  public algorithm Get () := key
 
 /-- error: cannot shadow oracle state 'k' -/
 #guard_msgs in

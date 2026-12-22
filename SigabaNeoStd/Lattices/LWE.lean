@@ -58,10 +58,18 @@ def Params.toModule (p : Params) : ModuleLWE.Params :=
 def H (p : Params) : ℕ := ModuleLWE.H p.toModule
 
 /-- Decision LWE: decision Module-LWE (`ModuleLWE.Game`) at ring degree `1`. -/
-sigaba assumption Game (p : Params) := ModuleLWE.Game p.toModule
+sigaba assumption Game where
+  slots
+    p : Params
+  alias ModuleLWE.Game
+    p := p.toModule
 
 /-- Search LWE: search Module-LWE (`ModuleLWE.SearchGame`) at ring degree `1`. -/
-sigaba assumption SearchGame (p : Params) := ModuleLWE.SearchGame p.toModule
+sigaba assumption SearchGame where
+  slots
+    p : Params
+  alias ModuleLWE.SearchGame
+    p := p.toModule
 
 /-- Register `Game` along a shape-indexed parameter schedule, with the strength chosen by the
 registry. -/

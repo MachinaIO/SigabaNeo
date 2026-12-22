@@ -96,7 +96,7 @@ theorem spec_iff (impl : ImplFam) (cost : KeyAgreement.Alg → CostRate) :
         (∀ κ, PrLe (1 + O.ops + 0) (mismatchGame impl κ) (pw κ) (Ext.of O (I κ)) (1 / 2)) ∧
         SearchHard (1 + O.ops + 0) (fun κ => Ext.advCost O κ) (recoveryGame impl) pw
           (fun κ => Ext.of O (I κ)) kappaSq) ∧
-      ∀ a, CostRate.Matches (fun κ => ((impl κ).machine a).costWith (O.queryCost κ)) (cost a) := by
+      ∀ a, CostRate.Matches (fun κ => ((impl κ).machine a).executionCost (O.queryCost κ)) (cost a) := by
   constructor
   · rintro ⟨hreq, hcost⟩
     refine ⟨fun I hI => ⟨?_, ?_⟩, hcost⟩

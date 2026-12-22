@@ -1,7 +1,7 @@
 /-
 The definition language of Sigaba-Neo (docs/DSL.md): game scripts, claims, and the commands
 `sigaba primitive`, `sigaba problem`, `sigaba submission`, `sigaba oracle`, `sigaba assumption`,
-`sigaba register`, `#sigaba_show`. Not trusted: definitions elaborate to the core's `Primitive`,
+`#sigaba_show`. Not trusted: definitions elaborate to the core's `Primitive`,
 `Submission`, `Oracle` and `Assumption`.
 -/
 import SigabaNeoDSL.Vocab.Bits

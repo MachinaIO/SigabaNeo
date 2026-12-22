@@ -12,7 +12,10 @@ namespace SigabaNeo.Foundations
 open SigabaNeo.DSL
 
 /-- A random oracle with `ℓ κ`-bit outputs, programmable at fresh inputs. -/
-sigaba oracle RandomOracle (ℓ : ℕ → ℕ) where
+sigaba oracle RandomOracle where
+  slots
+    ℓ : ℕ → ℕ
+
   state
     T : Bits ⇀ BitVec (ℓ κ) := ∅
 

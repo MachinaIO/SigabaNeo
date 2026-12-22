@@ -1,6 +1,7 @@
 import SigabaNeo.Trusted.Assumption
 import SigabaNeo.Trusted.Primitive
 import SigabaNeo.Trusted.TightCost
+import SigabaNeo.Trusted.ExecutionCost
 
 /-!
 # Submissions and the statement they prove
@@ -15,7 +16,8 @@ assumptions). A submission fills the remaining holes (docs/DSL.md, §9):
 
 `Spec P R u`: every requirement holds when its premises do, for every family of implementations of
 the oracles used that satisfies their properties; and the cost of each algorithm, its machine's
-`time + descLen` plus the worst-case cost of its oracle queries, has exactly the claimed growth
+description length plus the worst total of steps and query charges on one execution, has exactly
+the claimed growth
 (`CostRate.Matches`: tight). Lean never compares submissions; the standings order eligible
 submissions outside the trusted core (`SigabaNeo.Standings`).
 -/
@@ -39,10 +41,10 @@ variable {P : Primitive} {R : Registry}
 /-- The oracles a submission uses, joined. -/
 def Submission.oracle (u : Submission P R) : Oracle := Oracle.join (u.uses.map P.oracles.get)
 
-/-- The cost of algorithm `a` of a submission at index `κ`: its machine's cost with its queries
-charged by the oracles' cost functions. -/
+/-- The cost of algorithm `a` of a submission at index `κ`: its machine's executed cost with
+queries charged by the oracles' cost functions. The clock cuts off a path at timeout. -/
 noncomputable def Submission.algCost (u : Submission P R) (a : P.Alg) (κ : ℕ) : ℕ :=
-  ((u.impl κ).machine a).costWith (u.oracle.queryCost κ)
+  ((u.impl κ).machine a).executionCost (u.oracle.queryCost κ)
 
 /-- The final statement: each requirement holds when its premises do, for every family of
 implementations of the oracles used that satisfies their properties; and the cost of each
@@ -56,6 +58,13 @@ def Spec (P : Primitive) (R : Registry) (u : Submission P R) : Prop :=
 /-- Every premise asks for at most the current strength of its assumption. -/
 def Submission.Valid (u : Submission P R) (H : R.Strength) : Prop :=
   ∀ i, ∀ d ∈ u.deps i, d.Valid H
+
+/-- The closed target for a submitted solution. The type of `u` ties the registry to the
+very same assumptions used for the initial validity check. Eligibility can later be checked
+against revised strengths without changing the proof of `Spec`. -/
+def Submission.Goal {ι : Type} (P : Primitive) (families : ι → Assumption)
+    (u : Submission P (Registry.of families)) : Prop :=
+  Spec P (Registry.of families) u ∧ u.Valid (Registry.initial families)
 
 /-- The harness checks all premises of a submission over a finite set of obligations. -/
 instance {P : Primitive} {R : Registry} [Fintype P.PropIndex] (u : Submission P R)

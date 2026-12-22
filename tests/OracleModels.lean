@@ -1,4 +1,5 @@
 import SigabaNeoStd
+import SigabaNeoStd.Foundations.RandomOracle.Implementation
 
 /-! Exercise the public PrO and ideal-obfuscation declarations through the std import. -/
 
@@ -49,6 +50,34 @@ example (κ : ℕ) (x : Bits) (z : BitVec (m κ)) :
         (uniform (BitVec (m κ))).map fun y ↦ (bits y, bits false, bits y) := by
   rw [interact, StatefulOracle.runWith_toImpl]
   simp [ask, RandomOracle.model, StatefulOracle.encode, PMF.map, Function.comp_def]
+
+-- A concrete problem fills a primitive's named settings in any order.
+sigaba problem SizedPRF : StrongPRF where
+  ℓ_out := fun κ ↦ κ + 1
+  ℓ_in := fun κ ↦ 2 * κ
+  implementation := ?
+  cost Eval := ?
+  Pseudorandom.t := growth(2 ^ κ)
+
+example : SizedPRF = StrongPRFProblem (fun κ ↦ 2 * κ) (fun κ ↦ κ + 1) := rfl
+
+-- A problem can allow the ordinary and mediated views of the same named model.
+private theorem roExists : ∃ I, (RandomOracle id).Holds I :=
+  ⟨RandomOracle.lazySampling id, RandomOracle.holds_lazySampling id⟩
+
+sigaba problem AccessModes : StrongPRF where
+  ℓ_in := id
+  ℓ_out := id
+  implementation := ?
+  cost Eval := ?
+  Pseudorandom.t := growth(2 ^ κ)
+  oracles
+    ViaGame := RandomOracle (mediated := roExists)
+      ℓ := id
+    Direct := RandomOracle
+      ℓ := id
+
+example : AccessModes.oracles = [mediated (RandomOracle id) roExists, RandomOracle id] := rfl
 
 example : (PseudorandomOracle n m H p).isPublic = ![true, true, false, false] := rfl
 
@@ -144,45 +173,39 @@ example (κ : ℕ) :
 example : IdealObfuscationInPrO L M n m F H δ p t s ok (fun _ ↦ Bits) =
     IdealObfuscation (fun κ ↦ BitVec (L κ)) (fun κ ↦ BitVec (M κ))
       (fun κ ↦ BitVec (n κ)) (fun κ ↦ BitVec (m κ)) (fun _ ↦ Bits) F δ.val t s
-      [IdealObfuscation.mediated (PseudorandomOracle n m H p) ok] := rfl
+      [mediated (PseudorandomOracle n m H p) ok] := rfl
 
--- Select a parameterized PrO from outside the module that declared the problem.
-sigaba submission InPrO (L M n m : ℕ → ℕ)
-    (F : (κ : ℕ) → FunctionClass (BitVec (L κ)) (BitVec (M κ)))
-    (H : (κ : ℕ) → BitVec κ → BitVec (n κ) → BitVec (m κ))
-    (δ : {e : ℕ → ℝ // (∀ κ, 0 ≤ e κ) ∧ ∀ d : ℕ, ∀ᶠ κ in atTop, e κ ≤ 1 / (κ : ℝ) ^ d})
-    (p t s : Growth) (ok : ∃ I, (PseudorandomOracle n m H p).Holds I)
-    (impl : ℕ → Impl IdealObfuscation.sig 4) :
-    IdealObfuscationInPrO L M n m F H δ p t s ok where
-  ObfProg := Bits
-  implementation := impl
-  cost
-    Obf := growth(κ ^ 2)
-    Eval := growth(κ ^ 2)
-  oracles := [IdealObfuscation.mediated (PseudorandomOracle n m H p) ok]
-  Model assumes nothing
-  Correct assumes nothing
-  IdealSecure assumes nothing
+-- Instantiate the reusable family outside the module and join its allowed oracle.
+private noncomputable def joined : Oracle :=
+  Oracle.join (IdealObfuscationInPrO L M n m F H δ p t s ok (fun _ ↦ Bits)).oracles
 
 variable (impl : ℕ → Impl IdealObfuscation.sig 4)
 
 -- The game mediates all four channels. Direct calls by honest algorithms retain their
 -- declared costs, regardless of the handle, tuple framing or even malformed input.
-example : (InPrO L M n m F H δ p t s ok impl).oracle =
-    Oracle.join [IdealObfuscation.mediated (PseudorandomOracle n m H p) ok] := rfl
+example : joined L M n m F H δ p t s ok =
+    Oracle.join [mediated (PseudorandomOracle n m H p) ok] := rfl
 
 -- The universal quantifier over the chosen oracle implementations is inhabited.
-example : ∃ I, (InPrO L M n m F H δ p t s ok impl).oracle.Holds I := by
+example : ∃ I, (joined L M n m F H δ p t s ok).Holds I := by
   obtain ⟨J, hJ⟩ := ok
   let K : ℕ → OracleImpl 0 := fun _ _ _ ↦ PMF.pure []
   exact ⟨fun κ ↦ (J κ).append (K κ), J, K, hJ, trivial, rfl⟩
 
 example (i : Fin 4) (κ : ℕ) (q : Bits) :
-    let O := (InPrO L M n m F H δ p t s ok impl).oracle
+    let O := joined L M n m F H δ p t s ok
     O.isPublic i = false ∧ O.cost κ (0 : Fin 4) q = 0 ∧
       O.cost κ (1 : Fin 4) q = κ + n κ ∧ O.cost κ (2 : Fin 4) q = κ + n κ ∧
       O.cost κ (3 : Fin 4) q = κ + n κ := by
   fin_cases i <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+-- An unmediated PrO has the right arity but would bypass the challenge handler.
+example (I : ℕ → OracleImpl 4) :
+    ¬ (IdealObfuscationInPrO L M n m F H δ p t s ok (fun _ ↦ Bits)).prop .Model
+      (PseudorandomOracle n m H p) impl I := by
+  intro h
+  have hf : true = false := (h 0).2 (0 : Fin 4)
+  contradiction
 
 open IdealObfuscation
 
@@ -210,6 +233,12 @@ example (E box : Ext) (log : List ExtEntry) (q : Bits) :
     (withSimulator box (Call.oracle 0 q : Call Bits)).run E log =
       (box.answer [] (0, q)).map fun r ↦ ([r], log) := by
   simp [withSimulator, Call.run, Call.oracle, Ext.query, PMF.map_comp, Function.comp_def]
+
+-- Observe exactly which external operation a game query issued.
+private noncomputable def forward (stage : Prog Unit) (E : Ext) (i : Fin 8) (q : Bits) :=
+  (stage.advance { ext := E }).bind fun r ↦
+    (handler (i, q) ⟨r.2.1, r.2.2⟩).map fun a ↦
+      (a.1, a.2.ctx.extLog, a.2.ctx.faulted)
 
 -- Check the production game's actual channels. The next input can depend
 -- first on the obfuscation and then on the preceding answer.
@@ -269,6 +298,17 @@ example (I : ℕ → OracleImpl 4) :
             (fun j real ↦ Drawable.prog (uniform (BitVec j)) fun key ↦
               Drawable.prog (Call.oracle 0 (bits key) : Call (BitVec j)) (stage S₁ S₂ S₃ j real))
             X.encodeParams (fun j ↦ Ext.of O (I j)) t) ∧
+      (∀ (S₁ S₂ S₃ : Sim) (κ : ℕ) (real : Bool) (hd k h : BitVec κ) (x : BitVec (n κ))
+        (y : BitVec (m κ)) (E : Ext) (_ : E.advOps = 4) (_ : E.ops = 4),
+        let g := stage S₁ S₂ S₃ κ real hd
+        -- The matching key is accepted. It triggers an ordinary generation query.
+        (E.answer [] (0, bits k) = PMF.pure (bits hd) →
+          forward g E 5 (bits k) = PMF.pure (bits hd, [(0, bits k, bits hd)], false)) ∧
+        -- No table or simulator call in the real branch or at another handle.
+        (real = true ∨ h ≠ hd →
+          E.answer [] (1, bits (h, x)) = PMF.pure (bits y) →
+          forward g E 6 (bits (h, x)) =
+            PMF.pure (bits y, [(1, bits (h, x), bits y)], false))) ∧
       ∀ (S₁ S₂ S₃ : Sim) (κ : ℕ) (hd : BitVec κ) (P : (F κ).Desc)
         (choose : Bits → BitVec (n κ)) (c u v w : Bits) (y z : BitVec (m κ))
         (E : Ext) (_ : E.advOps = 4) (_ : E.ops = 4) (l₀ l₁ l₂ : List ExtEntry),
@@ -285,7 +325,17 @@ example (I : ℕ → OracleImpl 4) :
         E.answer l₂ (2, bits (choose (bits y))) = PMF.pure (bits z) →
         adaptive (stage S₁ S₂ S₃ κ false hd) E (bits P) hd choose =
           PMF.pure (c, bits y, bits z, w, false) := by
-  refine ⟨_, rfl, ?_⟩
+  refine ⟨_, rfl, ?_, ?_⟩
+  · intro S₁ S₂ S₃ κ real hd k h x y E hA hE g
+    constructor
+    · intro hGen
+      simp [forward, g, handler, answerOracle, hA, Prog.advance, Prog.var, Prog.readVar,
+        Body.args, Body.readVar, Ctx.varOf, Ctx.record, Answerable.answer,
+        run_read, hE, Ext.query, PMF.pure_map, hGen]
+    · intro cond hEval
+      simp [forward, g, handler, answerOracle, hA, Prog.advance, Prog.var, Prog.readVar,
+        Body.eval, Body.args, Body.readVar, Ctx.varOf, Ctx.record, Answerable.answer,
+        run_read, hE, Ext.query, PMF.pure_map, cond, hEval]
   intro S₁ S₂ S₃ κ hd P choose c u v w y z E hA hE l₀ l₁ l₂ box init onQuery h₂ h₃ hy h₃' hz
   dsimp only [box, init, onQuery, boxFor, IdealObfuscationInPrO, IdealObfuscation,
     PrimitiveSpec.toPrimitive] at h₂ h₃ h₃'

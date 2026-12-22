@@ -131,17 +131,5 @@ def method (fs : Array Field) (stateTy : Term) (m : Syntax) : MacroM Term := do
       | some [$words,*] => $decode
       | _ => $bad)
 
-/-- Parameter values for the generated model, including implicit and instance binders. -/
-def params (bs : Array (TSyntax ``Lean.Parser.Term.bracketedBinder)) : MacroM (Array Term) := do
-  let mut args := #[]
-  for b in bs do
-    match b with
-    | `(bracketedBinder| ($xs:ident* : $_)) | `(bracketedBinder| {$xs:ident* : $_}) =>
-      for x in xs do args := args.push (⟨x.raw⟩ : Term)
-    | `(bracketedBinder| [$x:ident : $_]) => args := args.push ⟨x.raw⟩
-    | `(bracketedBinder| [$_]) => args := args.push (← `(inferInstance))
-    | _ => Macro.throwErrorAt b "expected a typed oracle parameter"
-  return args
-
 end DirectOracle
 end SigabaNeo.DSL.Surface

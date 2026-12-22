@@ -17,7 +17,8 @@ a primitive.
 * **Machines with a closed-form clock.** `machineC p i₀ o T` is the machine of `XProg.toMachineT`
   run with any clock `T ≥ totalTimeT p i₀ o n`: `run_machineC` (its output law on inputs at most
   `n` long), `deterministic_machineC`, and `cost_machineC` (`T` plus the description length).
-  So the cost of an implementation is a closed-form number chosen by its author.
+  This is an upper bound on execution cost. Equality requires an execution witness,
+  supplied for the whole-word loader by `Trace.full_machineC`.
 * **Uniform bounds of framed programs.** `XUBP p M T M'`: from tapes at most `M` long, `p` takes at
   most `T` steps (`timeBoundT`) and leaves every tape at most `M'` long. It composes (`XUBP.seq`),
   lifts the library's `UBP` of plain programs (`xubp_prog`) and frames (`xubp_frame`), and bounds

@@ -22,11 +22,6 @@ open SigabaNeo.DSL Filter
 -- The problem instantiates the four public types with fixed-width bit vectors.
 private noncomputable def width (X : Type) [HasBits X] : ℕ := ⨆ x : X, (bits x).length
 
-/-- Route adversary queries through the game. Require a model witness before the
-universal quantifier over oracle implementations in Spec. -/
-def IdealObfuscation.mediated (O : Oracle) (_existsImpl : ∃ I, O.Holds I) : Oracle :=
-  { O with isPublic := fun _ ↦ false }
-
 -- The honest algorithms have both public PrO channels.
 private noncomputable def withPrO {Y : Type} (c : Call Y) : Call Y :=
   .ext fun E ↦ c.run { E with isPublic := fun i ↦ decide (i < 2) }
@@ -95,33 +90,23 @@ sigaba primitive IdealObfuscation where
       else (c, next) ← IdealObfuscation.withSimulator (blackBox P)
         (S₂ hd st (unary (bits P).length)); st := next; c
 
-  requirement Model := sgbO.ops = 4
+  -- A public channel would let the adversary bypass the game and its table.
+  requirement Model := sgbO.ops = 4 ∧ ∀ i, sgbO.isPublic i = false
   requirement Correct (δ : ℕ → ℝ) := Pr[EvaluationError] ≤ δ κ
   requirement IdealSecure (t s : Growth) :=
     ∃ S₁ within s, ∃ S₂ within s, ∃ S₃ within s, DecisionHard (RealOrIdeal S₁ S₂ S₃) at t
 
 /-- The PrO target is independent of the obfuscation target and the simulator cost.
 The chosen H and target must satisfy the hidden-key security condition. -/
-sigaba problem IdealObfuscationInPrO (L M ℓ_in ℓ_out : ℕ → ℕ)
+noncomputable def IdealObfuscationInPrO (L M ℓ_in ℓ_out : ℕ → ℕ)
     (F : (κ : ℕ) → FunctionClass (BitVec (L κ)) (BitVec (M κ)))
     (H : (κ : ℕ) → BitVec κ → BitVec (ℓ_in κ) → BitVec (ℓ_out κ))
     (δ : {e : ℕ → ℝ // (∀ κ, 0 ≤ e κ) ∧ ∀ d : ℕ, ∀ᶠ κ in atTop, e κ ≤ 1 / (κ : ℝ) ^ d})
     (proSecurity security simulatorCost : Growth)
-    (existsImpl : ∃ I, (PseudorandomOracle ℓ_in ℓ_out H proSecurity).Holds I) :
-    IdealObfuscation where
-  Input := BitVec (L κ)
-  Output := BitVec (M κ)
-  ProInput := BitVec (ℓ_in κ)
-  ProOutput := BitVec (ℓ_out κ)
-  Programs := F κ
-  ObfProg := ?
-  implementation := ?
-  cost Obf Eval := ?
-  Correct.δ := δ.val
-  IdealSecure.t := security
-  IdealSecure.s := simulatorCost
-  assumptions := ? ⊆ []
-  oracles := ? ⊆
-    [IdealObfuscation.mediated (PseudorandomOracle ℓ_in ℓ_out H proSecurity) existsImpl]
+    (existsImpl : ∃ I, (PseudorandomOracle ℓ_in ℓ_out H proSecurity).Holds I)
+    (ObfProg : ℕ → Type) [∀ κ, HasBits (ObfProg κ)] : Primitive :=
+  IdealObfuscation (fun κ ↦ BitVec (L κ)) (fun κ ↦ BitVec (M κ))
+    (fun κ ↦ BitVec (ℓ_in κ)) (fun κ ↦ BitVec (ℓ_out κ)) ObfProg F δ.val security simulatorCost
+    [mediated (PseudorandomOracle ℓ_in ℓ_out H proSecurity) existsImpl]
 
 end SigabaNeo.Foundations

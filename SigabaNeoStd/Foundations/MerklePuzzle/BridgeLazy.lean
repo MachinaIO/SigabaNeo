@@ -44,6 +44,18 @@ theorem lazyImpl_histOf (ℓ : ℕ → ℕ) (κ : ℕ) (lg : List (Bits × Bits)
   rw [this]
   rfl
 
+-- The Regev proof reuses the same chronological lookup convention.
+theorem lookup_append {β : Type} (l₁ l₂ : List (Bits × β)) (y : Bits) :
+    (l₁ ++ l₂).lookup y = (l₁.lookup y).or (l₂.lookup y) :=
+  List.lookup_append
+
+theorem lookup_single {β : Type} (x y : Bits) (b : β) :
+    [(x, b)].lookup y = if y = x then some b else none := by
+  by_cases h : y = x
+  · subst h; simp [List.lookup]
+  · have he : (y == x) = false := by simpa using h
+    simp [List.lookup, he, h]
+
 namespace Direct
 
 variable (ℓ : ℕ → ℕ) (κ : ℕ)
@@ -84,7 +96,7 @@ private theorem after (lg : History) (hv : Valid ℓ κ lg) (x a : Bits)
     refine (PMF.mem_support_bind_iff _ _ _).mpr ⟨a, ha, ?_⟩
     exact (PMF.mem_support_map_iff _ _ _).mpr ⟨U, by simpa [raw] using hU, rfl⟩
   obtain ⟨T, hT, hstep⟩ := (PMF.mem_support_bind_iff _ _ _).mp h
-  rw [List.lookup_append, List.lookup_singleton, ← hv T hT y]
+  rw [lookup_append, lookup_single, ← hv T hT y]
   rw [hash] at hstep
   cases hx : T.get x with
   | some v =>

@@ -22,8 +22,13 @@ namespace SigabaNeo.Foundations
 open SigabaNeo.DSL
 
 /-- A keyed function behind a uniform permutation of the keys. -/
-sigaba oracle PseudorandomOracle (ℓ_in ℓ_out : ℕ → ℕ)
-    (H : (κ : ℕ) → BitVec κ → BitVec (ℓ_in κ) → BitVec (ℓ_out κ)) (t : Growth) where
+sigaba oracle PseudorandomOracle where
+  slots
+    ℓ_in : ℕ → ℕ
+    ℓ_out : ℕ → ℕ
+    H : (κ : ℕ) → BitVec κ → BitVec (ℓ_in κ) → BitVec (ℓ_out κ)
+    t : Growth
+
   state
     π ← $ Equiv.Perm (BitVec κ)
     T : BitVec (ℓ_in κ) ⇀ BitVec (ℓ_out κ) := ∅

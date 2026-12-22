@@ -4,7 +4,7 @@ import SigabaNeoDSL
 # Strong pseudorandom functions
 
 Diamond iO², §3.4, Definition 1. The input and output lengths are public. The adversary
-can choose queries adaptively. The concrete problem uses the DAG's full-key security target.
+can choose queries adaptively. The problem family uses the DAG's full-key security target.
 -/
 
 namespace SigabaNeo.Foundations
@@ -12,7 +12,11 @@ namespace SigabaNeo.Foundations
 open SigabaNeo.DSL
 
 /-- A deterministic keyed evaluator with adaptive real-or-random security. -/
-sigaba primitive StrongPRF (ℓ_in ℓ_out : ℕ → ℕ) where
+sigaba primitive StrongPRF where
+  slots
+    ℓ_in : ℕ → ℕ
+    ℓ_out : ℕ → ℕ
+
   given (unary κ, unary (ℓ_in κ), unary (ℓ_out κ))
   algorithms
     Eval (k : BitVec κ, x : BitVec (ℓ_in κ)) → (y : BitVec (ℓ_out κ))
@@ -38,13 +42,7 @@ sigaba primitive StrongPRF (ℓ_in ℓ_out : ℕ → ℕ) where
   requirement Pseudorandom (t : Growth) := DecisionHard RealOrRandom at t
 
 /-- The oracle-free strong PRF problem at the key-search scale. -/
-sigaba problem StrongPRFProblem (ℓ_in ℓ_out : ℕ → ℕ) : StrongPRF where
-  ℓ_in := ℓ_in
-  ℓ_out := ℓ_out
-  implementation := ?
-  cost Eval := ?
-  Pseudorandom.t := growth(2 ^ κ)
-  assumptions := ? ⊆ []
-  oracles := ? ⊆ []
+noncomputable def StrongPRFProblem (ℓ_in ℓ_out : ℕ → ℕ) : Primitive :=
+  StrongPRF ℓ_in ℓ_out (growth(2 ^ κ)) []
 
 end SigabaNeo.Foundations

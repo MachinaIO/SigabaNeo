@@ -84,7 +84,7 @@ theorem secure_of_lazy (impl : ImplFam) (h : SecureTarget impl) (I : ℕ → Ora
 /-- **The submission's `Spec`**, from the two lazy targets and the tight costs. -/
 theorem spec_of_lazy (impl : ImplFam) (cost : KeyAgreement.Alg → CostRate)
     (hc : CorrectTarget impl) (hs : SecureTarget impl)
-    (hcost : ∀ a, CostRate.Matches (fun κ => ((impl κ).machine a).costWith (O.queryCost κ))
+    (hcost : ∀ a, CostRate.Matches (fun κ => ((impl κ).machine a).executionCost (O.queryCost κ))
       (cost a)) :
     Spec P R (sub impl cost) :=
   (spec_iff impl cost).mpr
