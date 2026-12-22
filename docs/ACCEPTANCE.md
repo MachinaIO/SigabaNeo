@@ -2,8 +2,7 @@
 
 Local checks on Linux with `leanprover/lean4:v4.36.0-rc2`. The starting worktree was clean
 at `c32094d436c6f1732a038742c345eed6bc314eac`. The five changes are on the same branch.
-Of 27 acceptance criteria, 26 passed and V09 was partially exercised. The unrun
-cases are listed below. No public revision or release was created.
+All 27 acceptance criteria passed. No public revision or release was created.
 
 ## Change sequence
 
@@ -48,22 +47,18 @@ python3 -B tests/container_smoke.py sigaba-local --against "$work/problem.json"
 The container command uses the example reference from the quick start. Run the
 command from Core. Omitting `--against` runs the two unanchored controls only.
 
-The additional generic positive run selected three fixtures in the existing test
-method. The other 18 generic tests ran without filtering their assertions.
+The remaining six test units were subsequently executed and all passed in 106 seconds
+(with the three optional external Sage estimator comparison tests skipped because
+`SAGE_ESTIMATOR` and `LWE_ESTIMATOR_SAGE` were unset):
 
 ```sh
-PYTHONPATH=python/tests:python SIGABA_TEST_JOBS=1 python3 -B - <<'PY'
-import unittest
-import test_check as suite
-suite.cases = lambda: [suite.load(name) for name in ("echo", "vacuous", "vacuous-hyp")]
-unittest.main(suite, argv=["test_check", "Cases"], verbosity=2)
-PY
+./tests/run.sh -j 4 --inner 1 \
+  test_check.Cases.test_cases \
+  test_lwemodel_primal test_lwemodel_dual test_lwemodel_misc \
+  test_kyber test_hardness
 ```
 
-The unfiltered `./tests/run.sh` and the full generic discovery run were **not run**.
-The domain-specific cryptanalysis suites and the `evlwe` generic fixture remain outside
-these results. Default discovery retains those tests. No hosted CI or publication job
-was triggered.
+No hosted CI or publication job was triggered.
 
 The two [CI jobs](../.github/workflows/ci.yml) were exercised locally. The interface
 command passed 16 tests. A second source export with an empty Core build and provisioned
@@ -105,7 +100,7 @@ Names below refer to [python/tests](../python/tests). `External`, `Approved`, `B
 | V06 | Passed | `Setup.test_v06_environment_errors`, `test_v06_undeclared_or_shadowed_core`, `Approved.test_v06_bad_snapshot` and `Presence.test_v06_installed_pins` check missing or mismatched inputs, a clean local Git pin and modified dependency sources. Removing the installed transitive import `Primitive.olean` gives exit 2 from both diagnostics and verification. |
 | V07 | Passed | `External.test_v07_stale_build_and_report` and `test_v07_frozen_import_and_forged_output` leave previous files untouched and reject the modified source. `test_evidence.Evidence` checks malformed, unsafe and mismatched results. |
 | V08 | Passed | `Setup.test_v08_interruption_and_timeout`, `test_v08_no_isolation` and `test_v08_unsafe_source` return errors and leave no verifier scratch state. |
-| V09 | Partial | `test_submission.Submission`, `test_check.Dev`, `test_check.Negative` and the three selected `Cases.test_cases` fixtures passed. The remaining generic fixture is unrun. |
+| V09 | Passed | `test_submission.Submission`, `test_check.Dev`, `test_check.Negative`, the unfiltered `test_check.Cases.test_cases` (`echo`, `evlwe`, `vacuous`, `vacuous-hyp`), `test_lwemodel_primal`, `test_lwemodel_dual`, `test_lwemodel_misc`, `test_kyber` and `test_hardness` all passed. |
 | I01 | Passed | `External.test_p02_p05_i01_o02_fresh_home` and `Presence.test_s04_same_verifier` run help, diagnostics and checks from outside Core without an installed client or credentials. |
 | I02 | Passed | The local CI commands and [container_smoke.py](../tests/container_smoke.py) passed. The container verified the example in both scopes and rejected a type-correct imitation with exit 1 in `binding`. |
 | I03 | Passed | `Migration.test_i03_duplicate_solutions_and_conditional` compiles the old proofs separately, coexists after renaming, rejects `pending` and verifies `complete` against the original problem. |
