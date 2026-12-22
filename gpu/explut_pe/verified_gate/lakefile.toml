@@ -1,0 +1,37 @@
+name = "explut_gate"
+version = "0.1.0"
+defaultTargets = ["VerifiedGate"]
+packagesDir = "../../../.lake/packages"
+
+[[require]]
+name = "AdvancedEncryption"
+path = "../../../AdvancedEncryption"
+
+# Recompile the exact pinned Lachesis sources on the PE project's toolchain.
+# They live in the sibling bootstrap checkout, including its FloatLib pin.
+[[lean_lib]]
+name = "FloatLib"
+srcDir = "../lachesis_verify/.lake/packages/floatlib"
+
+[[lean_lib]]
+name = "Model"
+srcDir = "../lachesis_verify/upstream/Lachesis"
+
+[[lean_lib]]
+name = "Front"
+srcDir = "../lachesis_verify/upstream/Lachesis"
+
+[[lean_lib]]
+name = "Tools"
+srcDir = "../lachesis_verify/upstream/Lachesis"
+
+[[lean_lib]]
+name = "Proofs"
+srcDir = ".lake/ported"
+
+[[lean_lib]]
+name = "ExpLUT"
+srcDir = "../lachesis_verify"
+
+[[lean_lib]]
+name = "VerifiedGate"

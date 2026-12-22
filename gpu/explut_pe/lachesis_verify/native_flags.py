@@ -1,0 +1,28 @@
+"""Load the selected local Lean target and its direct and transitive dependencies in postorder."""
+
+import json
+from pathlib import Path
+import re
+import sys
+
+root = sys.argv[1]
+setup = Path(f".lake/build/ir/ExpLUT/{root}.setup.json")
+for p in json.loads(setup.read_text())["plugins"]:
+    print("--plugin=" + p["path"])
+seen = set()
+
+
+def visit(name):
+    if name in seen:
+        return
+    seen.add(name)
+    src = Path("ExpLUT", name + ".lean").read_text()
+    for dep in re.findall(r"^import ExpLUT\.(\w+)", src, re.M):
+        visit(dep)
+    lib = Path(f".lake/build/lib/lean/explut__verify_ExpLUT_{name}.so")
+    if not lib.is_file():
+        sys.exit(f"missing {lib}, run lake build ExpLUT.{root}:dynlib")
+    print("--load-dynlib=" + str(lib))
+
+
+visit(root)

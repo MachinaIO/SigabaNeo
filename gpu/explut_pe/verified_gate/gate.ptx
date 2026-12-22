@@ -1,0 +1,31 @@
+.version 8.0
+.target sm_89
+.address_size 64
+
+.visible .entry explut_gate(
+    .param .u64 result_ptr,
+    .param .u32 accumulator,
+    .param .u32 symbol,
+    .param .u32 cell,
+    .param .u64 table0,
+    .param .u64 table1
+)
+{
+    .reg .pred %p;
+    .reg .b32 %r<6>;
+    .reg .b64 %d<6>;
+    ld.param.u64 %d0, [result_ptr];
+    ld.param.u32 %r0, [accumulator];
+    ld.param.u32 %r1, [symbol];
+    ld.param.u32 %r2, [cell];
+    ld.param.u64 %d1, [table0];
+    ld.param.u64 %d2, [table1];
+    setp.eq.u32 %p, %r0, 0;
+    selp.b64 %d3, %d1, %d2, %p;
+    mad.lo.u32 %r3, %r1, 3, %r2;
+    mul.lo.u32 %r4, %r3, 6;
+    shr.u64 %d4, %d3, %r4;
+    and.b64 %d5, %d4, 63;
+    st.global.u64 [%d0], %d5;
+    ret;
+}

@@ -1,0 +1,17 @@
+name = "explut_verify"
+version = "0.1.0"
+defaultTargets = ["ExpLUT"]
+
+[[require]]
+name = "lachesis"
+path = "upstream/Lachesis"
+
+[[lean_lib]]
+name = "ExpLUT"
+
+# Compile the same type-checked graphs as the finite backend. The
+# interpretation that uses Mathlib stays in AdvancedEncryption.
+[[lean_lib]]
+name = "SharedIR"
+srcDir = "../../../AdvancedEncryption"
+roots = ["PE.ExpLUT.Practical.IR.Graph", "PE.ExpLUT.Practical.IR.Protocol", "PE.ExpLUT.Practical.IR.Semantics", "PE.ExpLUT.Practical.IR.Import", "PE.ExpLUT.Practical.IR.Validate", "PE.ExpLUT.Practical.IR.Bundle", "PE.ExpLUT.Practical.IR.Words", "PE.ExpLUT.Practical.IR.Assembly", "PE.ExpLUT.Practical.IR.Lexer", "PE.ExpLUT.Practical.IR.Text", "PE.ExpLUT.Practical.IR.Trace", "PE.ExpLUT.Practical.IR.Refine", "PE.ExpLUT.Practical.IR.Artifact", "PE.ExpLUT.Practical.IR.Pipeline", "PE.ExpLUT.Practical.IR.Branches", "PE.ExpLUT.Practical.IR.Walk", "PE.ExpLUT.Practical.IR.ScalarCode", "PE.ExpLUT.Practical.IR.FactorCode", "PE.ExpLUT.Practical.IR.ScalarArray", "PE.ExpLUT.Practical.IR.SlotCode", "PE.ExpLUT.Practical.IR.Scan", "PE.ExpLUT.Practical.IR.Normalize", "PE.ExpLUT.Practical.IR.Schur", "PE.ExpLUT.Practical.IR.PivotSweep", "PE.ExpLUT.Practical.IR.Rescale", "PE.ExpLUT.Practical.IR.FactorResult", "PE.ExpLUT.Practical.IR.SlotFlags", "PE.ExpLUT.Practical.IR.RootCode", "PE.ExpLUT.Practical.IR.ScaleCode", "PE.ExpLUT.Practical.IR.BatchCode", "PE.ExpLUT.Practical.IR.ApplyCode", "PE.ExpLUT.Practical.IR.ApplySweep", "PE.ExpLUT.Practical.IR.ApplyGrid", "PE.ExpLUT.Practical.IR.WhiteCode", "PE.ExpLUT.Practical.IR.OnlineCode", "PE.ExpLUT.Practical.IR.Panel"]
