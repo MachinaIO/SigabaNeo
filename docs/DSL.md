@@ -573,7 +573,7 @@ once and cannot change a fixed value.
 
 | Slot | Fixed by the problem | Open for the submission |
 | --- | --- | --- |
-| Configuration | `p := fun _ => params 128 128` | never |
+| Configuration | `p := fun κ ↦ params κ κ` | never |
 | Type | `Msg := Bool` | `PK SK CT := ?` |
 | Function class | `Pred := BranchingPrograms S hS κ` | `Pred := ?` |
 | Requirement argument | `INDCPA.t := growth(2 ^ κ)` | `INDCPA.t := ?` |

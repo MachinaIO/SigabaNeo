@@ -17,9 +17,29 @@ example : Regev.target := Regev
 example : MerklePuzzle.target := MerklePuzzle
 example : LinearPad.target := LinearPad
 example : ShannonPad.target := ShannonPad
-example : SemanticPad.target := SemanticPad
 example : PolynomialHash.target := PolynomialHash
 example : PolynomialPUF.target := PolynomialPUF
+end
+
+-- Check the length schedule and the certified rate independently of the generated targets.
+section
+open SigabaNeo SigabaNeo.Foundations SigabaNeo.Foundations.OTP
+
+private def padParams (κ : ℕ) : Cipher.Params :=
+  { secBits := κ, keyLen := κ, msgLens := {κ} }
+
+example : LinearShannon = ShannonCipher padParams [] := rfl
+example : LinearCipher = Cipher padParams [] := rfl
+
+example (a : ShannonCipher.Alg) :
+    TightCost (ShannonPad.data.algCost a) (.polynomial 2 (by decide)) := by
+  have h := ShannonPad.1.2 a
+  cases a <;> exact h
+
+example (a : Cipher.Alg) :
+    TightCost (LinearPad.data.algCost a) (.polynomial 2 (by decide)) := by
+  have h := LinearPad.1.2 a
+  cases a <;> exact h
 end
 
 namespace SigabaNeo.Tests.Submission

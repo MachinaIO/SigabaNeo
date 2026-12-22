@@ -134,9 +134,10 @@ remain available as `U.data`. See the [DSL reference](docs/DSL.md#9-submissions)
 For a common primitive, `Standings.rankedTogether` checks each submission against its registry's
 current strengths and orders eligible implementations by certified rate, from lowest to highest.
 
-The standard library's one-time pad has a submission for growing key and message lengths.
-At index n it uses n-bit keys and n-bit messages. Its proof gives perfect secrecy and a
-tight degree-two cost for the explicit tape machines ([`OTP.LinearPad`](SigabaNeoStd/Foundations/OTP.lean)).
+The standard library's [one-time pad](SigabaNeoStd/Foundations/OTP.lean) uses κ-bit keys
+and κ-bit messages at index κ. `OTP.ShannonPad` proves perfect secrecy and `OTP.LinearPad`
+proves semantic security. Both certify tight quadratic execution costs for encryption
+and decryption on the same tape machines.
 
 The [one-bit public-key encryption example](SigabaNeoStd/Examples/README.md) follows a
 primitive, a decision-LWE assumption, a random oracle, a problem and a proof-bearing

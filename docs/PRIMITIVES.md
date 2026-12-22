@@ -109,11 +109,19 @@ the submission's oracles (`Machine.oracleCost`; game oracles are free).
 
 ## Examples
 
-[`OTP.LinearPad`](../SigabaNeoStd/Foundations/OTP.lean) solves `OTP.LinearCipher`
-for κ-bit keys and κ-bit messages. Correctness holds at every index, the distinguishing
-advantage vanishes, and each algorithm has certified execution cost of degree two.
-The same file gives `ShannonPad` and `SemanticPad` with fixed 128-bit keys
-and messages and bounded costs.
+The [one-time pad](../SigabaNeoStd/Foundations/OTP.lean) uses the same tape machines
+for two primitives. Both problems set `p := fun κ ↦ params κ κ`, so a key and a
+message each have κ bits at index κ.
+
+| Problem | Submission | Security requirement |
+| --- | --- | --- |
+| `OTP.LinearShannon` | `OTP.ShannonPad` | Perfect secrecy (`ShannonCipher`) |
+| `OTP.LinearCipher` | `OTP.LinearPad` | Semantic security (`Cipher`) |
+
+Both submissions prove correctness at every index and need no assumptions.
+The distinguishing advantage is zero in both games. Encryption and decryption
+each have tight quadratic worst-case execution cost. The maximum includes
+long raw inputs that consume the full clock during loading.
 
 [`PolyUHF.PolynomialHash` and `PolyUHF.PolynomialPUF`](../SigabaNeoStd/Foundations/PolyUHF.lean)
 use `K = 127` and a block bound of eight. Their problems supply the named
