@@ -1,16 +1,20 @@
 import PE.GrowingBranchingProgram
+import PE.GrowingBranchingPadding
 import SigabaNeoStd.Lattices.CircularRingLWE
 
 /-!
 # The growing-branching-program problem
 
 Predicate encryption (`PredicateEncryption`) for read-once branching programs with one fresh byte
-at each security-indexed layer (`PE.GrowingBranchingProgram`), as a `sigaba problem`: the
-attributes, messages and predicates are fixed, correctness and attribute hiding are asked at
-`2^κ`, and each submission chooses its machines and their costs. The predicates are the programs
-themselves (`Required` and `Pred` are both `BranchingPrograms`): every submission's `keyGen` and
-`dec` receive a program as its canonical table word (`tableWord`), so all submissions are to one
-primitive and can be ranked together.
+at each security-indexed layer (`PE.GrowingBranchingProgram`), as a `sigaba problem` without
+parameters: the attributes, messages and predicates are fixed, correctness and attribute hiding
+are asked at `2^κ`, and each submission chooses its machines and their costs. The programs
+have `width` states, a positive constant whose value is left open, so a submission works for
+every constant width (any smaller width is one of these after padding with unreachable states,
+`exists_program_of_le_width`). The predicates are the programs themselves (`Required`
+and `Pred` are both `programs`): every submission's `keyGen` and `dec` receive a program as its
+canonical table word (`tableWord`), so all submissions are to one primitive and can be ranked
+together.
 
 **Assumptions.** The problem allows decision circular Ring-LWE (`circularRingLWE`) and decision
 Ring-LWE (`ringLWE`). Neither fixes parameters or a strength: a shape is a `Schedule`, the
@@ -51,13 +55,13 @@ noncomputable def ringLWE : Assumption :=
 
 /-! ### The problem -/
 
-/-- Read-once branching programs with `S` states over one fresh byte per security-indexed layer,
-at `2^κ`, over the registered lattice assumptions. -/
-sigaba problem GrowingBranchingPE (S : ℕ) (hS : 0 < S) : PredicateEncryption where
-  Attr := (univ S hS κ).Attr
-  Msg := (univ S hS κ).Msg
-  Required := BranchingPrograms S hS κ
-  Pred := BranchingPrograms S hS κ
+/-- Read-once branching programs with a constant number `width` of states over one fresh byte per
+security-indexed layer, at `2^κ`, over the registered lattice assumptions. -/
+sigaba problem GrowingBranchingPE : PredicateEncryption where
+  Attr := (universeAt κ).Attr
+  Msg := (universeAt κ).Msg
+  Required := programs κ
+  Pred := programs κ
   implementation := ?
   correctness.t := growth(2 ^ κ)
   attributeHiding.t := growth(2 ^ κ)
@@ -66,6 +70,6 @@ sigaba problem GrowingBranchingPE (S : ℕ) (hS : 0 < S) : PredicateEncryption w
   oracles := ? ⊆ []
 
 /-- The problem is the primitive the implementations' proofs use. -/
-theorem primitive_eq (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS = primitive S hS := rfl
+theorem primitive_eq : GrowingBranchingPE = primitive := rfl
 
 end AdvancedEncryption.PE.BranchingProgram.Growing

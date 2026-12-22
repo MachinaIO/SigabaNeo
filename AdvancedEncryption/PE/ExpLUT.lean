@@ -355,8 +355,8 @@ open SigabaNeo.DSL Growing in
 predicate words its `eval` authorizes; Setup costs `n^25` and the other three algorithms `n^26`;
 attribute hiding assumes circular Ring-LWE along this family's parameters, at the strength
 `2^{7κ}` it claims for them (`LayerFamily.problemSchedule`). -/
-sigaba submission submission (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS where
-  implementation := fun n => PE.toImpl (implementation S hS n)
+sigaba submission ExpLUT : GrowingBranchingPE where
+  implementation := fun n => PE.toImpl (implementation Growing.width Growing.width_pos n)
   cost
     setup  := growth(κ ^ 25)
     enc    := growth(κ ^ 26)
@@ -365,12 +365,8 @@ sigaba submission submission (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS wh
   oracles := []
   correctness assumes nothing
   expressiveness assumes nothing
-  attributeHiding assumes circularRingLWE (shape := LayerFamily.problemSchedule S) at size κ with
+  attributeHiding assumes circularRingLWE (shape := LayerFamily.problemSchedule Growing.width) at size κ with
     growth(2 ^ (7 * κ))
-
-/-- The problem of the submission. -/
-noncomputable abbrev problem (S : ℕ) (hS : 0 < S) : Primitive :=
-  Growing.primitive S hS
 
 /-- `eval` authorizes the canonical word of a program for exactly the attributes on which it
 outputs `false`. -/
@@ -400,109 +396,105 @@ theorem fits (S : ℕ) (hS : 0 < S) :
     obtain ⟨F, rfl, -⟩ := (authorized_iff hS _ eval w x).mp h
     exact hw ⟨F, (predicateWord_eq hS _ F).symm⟩
 
-/-- The problem's registry. -/
-noncomputable abbrev problemRegistry (S : ℕ) (hS : 0 < S) : Registry :=
-  Growing.GrowingBranchingPE.registry S hS
-
 /-- The premise of attribute hiding is this family's circular Ring-LWE premise. -/
-theorem premise_of_deps (S : ℕ) (hS : 0 < S)
-    (hd : ∀ d ∈ (submission S hS).deps .attributeHiding, d.Holds) : (premise S).Holds := by
-  have hdeps : (submission S hS).deps .attributeHiding =
-      [Growing.GrowingBranchingPE.premise0 S hS (LayerFamily.problemSchedule S) size(κ) growth(2 ^ (7 * κ))] := rfl
-  exact (premise_holds_iff S).mpr (hd (Growing.GrowingBranchingPE.premise0 S hS (LayerFamily.problemSchedule S) size(κ)
+theorem premise_of_deps
+    (hd : ∀ d ∈ ExpLUT.deps .attributeHiding, d.Holds) : (premise Growing.width).Holds := by
+  have hdeps : ExpLUT.deps .attributeHiding =
+      [Growing.GrowingBranchingPE.premise0 (LayerFamily.problemSchedule Growing.width) size(κ) growth(2 ^ (7 * κ))] := rfl
+  exact (premise_holds_iff Growing.width).mpr (hd (Growing.GrowingBranchingPE.premise0 (LayerFamily.problemSchedule Growing.width) size(κ)
     growth(2 ^ (7 * κ))) (by rw [hdeps]; exact List.mem_singleton_self _))
 
 /-- Each machine has the claimed tight cost. -/
-theorem cost_tight (S : ℕ) (hS : 0 < S) (a : PredicateEncryption.Alg) :
-    CostRate.Matches (fun n => ((PE.toImpl (implementation S hS n)).machine a).cost)
-      ((submission S hS).cost a) := by
+theorem cost_tight (a : PredicateEncryption.Alg) :
+    CostRate.Matches (fun n => ((PE.toImpl (implementation Growing.width Growing.width_pos n)).machine a).cost)
+      (ExpLUT.cost a) := by
   cases a with
-  | setup => exact setup_cost_tight S hS
+  | setup => exact setup_cost_tight Growing.width Growing.width_pos
   | enc =>
-    refine Growing.tight_of_shifted_bounds (f := fun t => (encMachine S hS t).cost) (d := 26)
-      (by decide) (fun _ => rfl) (encryption_machine_upper S hS) fun t => ?_
-    have ht : arithmeticClock S hS t ≤ (encMachine S hS t).time := by
+    refine Growing.tight_of_shifted_bounds (f := fun t => (encMachine Growing.width Growing.width_pos t).cost) (d := 26)
+      (by decide) (fun _ => rfl) (encryption_machine_upper Growing.width Growing.width_pos) fun t => ?_
+    have ht : arithmeticClock Growing.width Growing.width_pos t ≤ (encMachine Growing.width Growing.width_pos t).time := by
       rw [encryption_clock_eq]; exact Nat.le_add_right ..
-    exact ((encryption_arithmetic_lower S hS t).trans ht).trans (Nat.le_add_right ..)
+    exact ((encryption_arithmetic_lower Growing.width Growing.width_pos t).trans ht).trans (Nat.le_add_right ..)
   | keyGen =>
-    refine Growing.tight_of_shifted_bounds (f := fun t => (keyMachine S hS t).cost) (d := 26)
-      (by decide) (fun _ => rfl) (((key_machine_clock_upper S hS).add
-        (key_description_upper S hS)).mono fun _ => le_rfl) fun t => ?_
-    exact (key_correction_lower S hS t).trans (Nat.le_add_right ..)
+    refine Growing.tight_of_shifted_bounds (f := fun t => (keyMachine Growing.width Growing.width_pos t).cost) (d := 26)
+      (by decide) (fun _ => rfl) (((key_machine_clock_upper Growing.width Growing.width_pos).add
+        (key_description_upper Growing.width Growing.width_pos)).mono fun _ => le_rfl) fun t => ?_
+    exact (key_correction_lower Growing.width Growing.width_pos t).trans (Nat.le_add_right ..)
   | dec =>
-    refine Growing.tight_of_shifted_bounds (f := fun t => (Address.machine S hS t).cost) (d := 26)
-      (by decide) (fun _ => rfl) (Machine.polyCost_bitLength (M := fun t => Address.machine S hS t) (k := 352)
-        (fun _ => by unfold Address.machine; rfl) (Address.decryption_clock_degree S hS) (Address.machine_states_upper S hS))
+    refine Growing.tight_of_shifted_bounds (f := fun t => (Address.machine Growing.width Growing.width_pos t).cost) (d := 26)
+      (by decide) (fun _ => rfl) (Machine.polyCost_bitLength (M := fun t => Address.machine Growing.width Growing.width_pos t) (k := 352)
+        (fun _ => by unfold Address.machine; rfl) (Address.decryption_clock_degree Growing.width Growing.width_pos) (Address.machine_states_upper Growing.width Growing.width_pos))
       fun t => ?_
-    exact (Address.decryption_accumulator_lower S hS t).trans (Nat.le_add_right ..)
+    exact (Address.decryption_accumulator_lower Growing.width Growing.width_pos t).trans (Nat.le_add_right ..)
 
-theorem submission_valid (S : ℕ) (hS : 0 < S) :
-    (submission S hS).Valid (Registry.initial (Growing.GrowingBranchingPE.assumptions S hS)) := by
+theorem ExpLUT_valid :
+    ExpLUT.Valid (Registry.initial (Growing.GrowingBranchingPE.assumptions)) := by
   intro i d hd
-  cases i <;> simp [submission] at hd
+  cases i <;> simp [ExpLUT] at hd
   subst hd
   change premiseStrength.covers Subst.identity premiseStrength
   decide +kernel
 
 /-- Attribute hiding follows from a physical circular Ring-LWE test with the stated cost. -/
-theorem spec_of_instance_tests (S : ℕ) (hS : 0 < S)
+theorem spec_of_instance_tests
     {C : ℕ → ℕ} {u : Growth} (hc : CostLe C u) (hu : u < Growth.linearExponent)
-    (tests : InstanceTests S hS C) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) :=
-  Growing.spec_of_indexed (implementation S hS) (submission S hS).deps (submission S hS).cost
-    (table_authorized S hS) (fits S hS)
-    (fun _ => Operations.correct S hS)
-    (fun hd => indexed_hiding_of_reduction S hS (premise_of_deps S hS hd) hc hu
+    (tests : InstanceTests Growing.width Growing.width_pos C) :
+    Spec Growing.GrowingBranchingPE Growing.GrowingBranchingPE.registry ExpLUT :=
+  Growing.spec_of_indexed (implementation Growing.width Growing.width_pos) ExpLUT.deps ExpLUT.cost
+    (table_authorized Growing.width Growing.width_pos) (fits Growing.width Growing.width_pos)
+    (fun _ => Operations.correct Growing.width Growing.width_pos)
+    (fun hd => indexed_hiding_of_reduction Growing.width Growing.width_pos (premise_of_deps hd) hc hu
       tests.reduction)
-    (cost_tight S hS)
+    (cost_tight)
 
 /-- The explicit compiled test leaves just its asymptotic overhead to certify. -/
-theorem spec_of_test_factor (S : ℕ) (hS : 0 < S) {u : Growth}
-    (bound : CostLe (fun n => ReductionSetup.testFactor S (n-1) hS) u)
+theorem spec_of_test_factor {u : Growth}
+    (bound : CostLe (fun n => ReductionSetup.testFactor Growing.width (n-1) Growing.width_pos) u)
     (below : u < Growth.linearExponent) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) :=
-  spec_of_instance_tests S hS bound below (ReductionSetup.instance_tests S hS)
+    Spec Growing.GrowingBranchingPE Growing.GrowingBranchingPE.registry ExpLUT :=
+  spec_of_instance_tests bound below (ReductionSetup.instance_tests Growing.width Growing.width_pos)
 
 /-- Bounds for the compiled transition tables and the per-query clock suffice for
-the security reduction at every positive state count. -/
-theorem spec_of_handler_bounds (S : ℕ) (hS : 0 < S) {a b : ℕ}
-    (states : ∀ o, PolyCost (fun t => (ReductionSetup.handlers S t hS o).states) a)
-    (clock : PolyCost (fun t => ReductionSetup.queryBudget S t hS) b) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) := by
-  obtain ⟨d,poly⟩ := ReductionSetup.factor_poly S hS states clock
-  have shifted : PolyCost (fun n => ReductionSetup.testFactor S (n-1) hS) (d+1) := by
+the security reduction at the constant width. -/
+theorem spec_of_handler_bounds {a b : ℕ}
+    (states : ∀ o, PolyCost (fun t => (ReductionSetup.handlers Growing.width t Growing.width_pos o).states) a)
+    (clock : PolyCost (fun t => ReductionSetup.queryBudget Growing.width t Growing.width_pos) b) :
+    Spec Growing.GrowingBranchingPE Growing.GrowingBranchingPE.registry ExpLUT := by
+  obtain ⟨d,poly⟩ := ReductionSetup.factor_poly Growing.width Growing.width_pos states clock
+  have shifted : PolyCost (fun n => ReductionSetup.testFactor Growing.width (n-1) Growing.width_pos) (d+1) := by
     have larger := poly.weaken (Nat.le_succ d)
     unfold PolyCost at larger ⊢
     obtain ⟨C,h⟩ := larger
     exact ⟨C,fun n => (h (n-1)).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))⟩
-  apply spec_of_test_factor S hS (shifted.costLe (Nat.zero_lt_succ d))
+  apply spec_of_test_factor (shifted.costLe (Nat.zero_lt_succ d))
   exact Prod.Lex.left _ _ (by decide : (0:ℚ) < 1)
 
 /-- The per-query clock is the remaining resource obligation of the adaptive reduction. -/
-theorem spec_of_query_clock (S : ℕ) (hS : 0 < S) {b : ℕ}
-    (clock : PolyCost (fun t => ReductionSetup.queryBudget S t hS) b) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) := by
-  obtain ⟨_,states⟩ := ReductionSetup.handler_states S hS
-  exact spec_of_handler_bounds S hS states clock
+theorem spec_of_query_clock {b : ℕ}
+    (clock : PolyCost (fun t => ReductionSetup.queryBudget Growing.width t Growing.width_pos) b) :
+    Spec Growing.GrowingBranchingPE Growing.GrowingBranchingPE.registry ExpLUT := by
+  obtain ⟨_,states⟩ := ReductionSetup.handler_states Growing.width Growing.width_pos
+  exact spec_of_handler_bounds states clock
 
 /-- Every other component of the registry test has a certified polynomial clock. -/
-theorem spec_of_key_clock (S : ℕ) (hS : 0 < S) {b : ℕ}
-    (clock : PolyCost (fun t => (ReductionSetup.KeyOracle.handler hS t).timeBoundT
-      (ReductionSetup.keyInput S t hS)) b) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) := by
-  obtain ⟨_,budget⟩ := ReductionSetup.queryBudget_of_key S hS clock
-    (clock.mono fun t => ReductionSetup.KeyOracle.answer_le_clock hS t _)
-  exact spec_of_query_clock S hS budget
+theorem spec_of_key_clock {b : ℕ}
+    (clock : PolyCost (fun t => (ReductionSetup.KeyOracle.handler Growing.width_pos t).timeBoundT
+      (ReductionSetup.keyInput Growing.width t Growing.width_pos)) b) :
+    Spec Growing.GrowingBranchingPE Growing.GrowingBranchingPE.registry ExpLUT := by
+  obtain ⟨_,budget⟩ := ReductionSetup.queryBudget_of_key Growing.width Growing.width_pos clock
+    (clock.mono fun t => ReductionSetup.KeyOracle.answer_le_clock Growing.width_pos t _)
+  exact spec_of_query_clock budget
 
-/-- Every fixed positive state count yields a growing branching-program
+/-- The constant width yields a growing branching-program
 submission with linear query budgets and tight honest total degree 27. -/
-theorem submission_spec (S : ℕ) (hS : 0 < S) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) := by
-  obtain ⟨_,clock⟩ := ReductionSetup.key_clock S hS
-  exact spec_of_key_clock S hS clock
+theorem ExpLUT_spec :
+    Spec Growing.GrowingBranchingPE Growing.GrowingBranchingPE.registry ExpLUT := by
+  obtain ⟨_,clock⟩ := ReductionSetup.key_clock Growing.width Growing.width_pos
+  exact spec_of_key_clock clock
 
-noncomputable def checkedSubmission (S : ℕ) (hS : 0 < S) :
-    CheckedSubmission (problem S hS) (problemRegistry S hS) :=
-  ⟨submission S hS,submission_spec S hS⟩
+noncomputable def checkedExpLUT :
+    CheckedSubmission Growing.GrowingBranchingPE Growing.GrowingBranchingPE.registry :=
+  ⟨ExpLUT,ExpLUT_spec⟩
 
 end AdvancedEncryption.ExpLUT.LayerFamily

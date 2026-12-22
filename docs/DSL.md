@@ -517,17 +517,20 @@ When a submission uses an oracle `O`:
 ### 8.1 Example
 
 ```lean
-/-- Read-once branching programs of width `S` over `κ` bytes; `F` accepts `x` when it outputs
-`false`. -/
-def BranchingPrograms (S : ℕ) (hS : 0 < S) (κ : ℕ) : FunctionClass (Fin κ → Byte) Bool where
-  Desc := Program S κ
-  eval F x := output hS κ F x = false
+/-- The number of states: a positive constant whose value is left open. -/
+opaque width : ℕ+
+
+/-- Read-once branching programs of width `width` over `κ` bytes; `F` accepts `x` when it
+outputs `false`. -/
+def programs (κ : ℕ) : FunctionClass (Fin κ → Byte) Bool where
+  Desc := Program width κ
+  eval F x := output κ F x = false
 
 /-- Read-once branching programs over κ bytes, at 2^κ security. -/
-sigaba problem GrowingBranchingPE (S : ℕ) (hS : 0 < S) : PredicateEncryption where
+sigaba problem GrowingBranchingPE : PredicateEncryption where
   Attr := Fin κ → Byte
   Msg  := Bool
-  Pred := BranchingPrograms S hS κ
+  Pred := programs κ
   MPK MSK SK CT := ?
   implementation := ?
 
@@ -557,7 +560,7 @@ be mentioned (a reviewer sees the whole problem in one place).
 | Slot | Filled by the problem | Left as a hole |
 | --- | --- | --- |
 | type slot | `Attr := T` | `MPK := ?` (several at once: `MPK MSK := ?`) |
-| function class | `Pred := BranchingPrograms S hS κ` | `Pred := ?` (rare: the submission would choose the class) |
+| function class | `Pred := programs κ` | `Pred := ?` (rare: the submission would choose the class) |
 | requirement argument | `Correct.t := growth(2 ^ κ)` | `Correct.t := ?` (the submission claims a value) |
 | implementation | — | `implementation := ?` |
 | cost of each algorithm | — | `cost Setup … := ?` |
@@ -584,9 +587,9 @@ oracles. The primitive it names is reviewed once on its own.
 ### 9.1 Example
 
 ```lean
-sigaba submission ExpLUT : GrowingBranchingPE S hS where
+sigaba submission ExpLUT : GrowingBranchingPE where
   MPK := Bits; MSK := Bits; SK := Bits; CT := Bits
-  implementation := ExpLUT.implementation S hS
+  implementation := ExpLUT.implementation width
 
   cost
     Setup  := growth(κ ^ 27)
@@ -596,9 +599,9 @@ sigaba submission ExpLUT : GrowingBranchingPE S hS where
 
   oracles := []
   Correct assumes nothing
-  Hiding  assumes CircularRingLWE.decision (shape := S) at size κ with growth(2 ^ (7 * κ))
+  Hiding  assumes CircularRingLWE.decision (shape := width) at size κ with growth(2 ^ (7 * κ))
 
-theorem ExpLUT.spec : Spec (ExpLUT S hS) := …
+theorem ExpLUT.spec : Spec ExpLUT := …
 ```
 
 (The growths are placeholders.)
@@ -878,12 +881,14 @@ their properties; no language change.
   implementation (`Hiding.Fits`: a description is authorized exactly when its bits are, and any
   other word gets the empty key, as the definition's key oracle answers it, and is authorized for
   nothing). The growing-branching-program problem is `sigaba problem GrowingBranchingPE`
-  (`PE/GrowingBranchingProblem.lean`). It fixes both `Required` and `Pred` to the programs
-  (`BranchingPrograms`), whose bits are their canonical table words (`tableWord`,
-  `PE/GrowingBranchingEncoding.lean`). It allows decision circular Ring-LWE and decision Ring-LWE,
+  (`PE/GrowingBranchingProblem.lean`) and takes no parameters. It fixes both `Required` and
+  `Pred` to the programs (`programs`), whose bits are their canonical table words (`tableWord`,
+  `PE/GrowingBranchingEncoding.lean`). Their number of states, `width`, is a positive constant
+  whose value is left open (`opaque`), so a submission works for every constant width; a program of
+  a smaller width is one of them after padding (`exists_program_of_le_width`). It allows decision circular Ring-LWE and decision Ring-LWE,
   registered as families whose shape is a `Schedule` (the parameters at each size and the strength
-  claimed for them), so the problem fixes no parameters and depends on no implementation. ExpLUT
-  and RingBTVW are `sigaba submission`s to it: ExpLUT's predicate word is the table word, and
+  claimed for them), so the problem fixes no parameters and depends on no implementation. The submissions
+  `sigaba submission ExpLUT` and `sigaba submission RingBTVW` are to it: ExpLUT's predicate word is the table word, and
   RingBTVW's KeyGen, Dec and `eval` first rewrite a table word into its gate word with a loop-free
   program (`RingBTVW.TableFront`). Each cites the assumption families at its own schedule
   (`problemSchedule`: its lattice parameters at `2^{7κ}` and `2^{8κ}`), and cryptanalysis can lower
