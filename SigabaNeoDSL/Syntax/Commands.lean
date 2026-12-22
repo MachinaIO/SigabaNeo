@@ -39,11 +39,11 @@ includes every requirement, every tight cost and initial premise validity.
 
 namespace SigabaNeo.DSL
 
-/-- Restrict direct access when a game mediates an oracle. Its implementation law and
-query charges are unchanged. Require a witness for the configured oracle so the
-universal quantifier over implementations cannot hold vacuously. -/
+/-- Restrict direct adversary access when a game mediates an oracle. Its `isPublic` mask,
+implementation law, and query charges are unchanged. Require a witness for the configured
+oracle so the universal quantifier over implementations cannot hold vacuously. -/
 def mediated (O : Oracle) (_existsImpl : ∃ I, O.Holds I) : Oracle :=
-  { O with isPublic := fun _ ↦ false }
+  { O with advDirect := fun _ ↦ false }
 
 /-- The statement a submission proves. -/
 abbrev Spec {P : Primitive} {R : Registry} (u : Submission P R) : Prop := SigabaNeo.Spec P R u

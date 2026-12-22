@@ -110,10 +110,19 @@ output. -/
 noncomputable def oracle (i : ℕ) (x : Bits) : Call β :=
   .ext fun E log => (E.query true i x log).map fun r => ([r.1], r.2)
 
+/-- Query public algorithm `i` of the oracle on `x` (private algorithms answer `[]`). -/
+noncomputable def publicOracle (i : ℕ) (x : Bits) : Call β :=
+  .ext fun E log => (E.query false i x log).map fun r => ([r.1], r.2)
+
 /-- The step of a call on the shared history of the oracles. -/
 noncomputable def run : Call β → Ext → StateT (List ExtEntry) PMF (List Bits)
   | .pure c, _ => fun log => c.law.map (·, log)
   | .ext f, E => f E
+
+/-- Run a call against a custom oracle view `E'`, without exposing or mutating the enclosing
+oracle history. -/
+noncomputable def withOracle (E' : Ext) (c : Call β) : Call β :=
+  .ext fun _ log => (c.run E' []).map fun (ys, _) => (ys, log)
 
 open Classical in
 /-- Run `f` on each element of `xs` in turn; the output is the list of the results (no output,

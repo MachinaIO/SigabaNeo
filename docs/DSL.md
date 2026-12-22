@@ -567,10 +567,10 @@ this interface.
 
 [`IdealObfuscation`](../SigabaNeoStd/Foundations/IdealObfuscation.lean) is defined
 independently of any specific oracle model (such as `RandomOracle` or
-`PseudorandomOracle`). A problem fixes `publicOps` (the number of public operations of
-its mediated oracle) and supplies a witness that the chosen oracle admits a model. The
-game mediates all adversary queries through `Query (op, q)`, so they cannot bypass the
-simulation.
+`PseudorandomOracle`). A problem supplies any mediated oracle (`advDirect := fun _ ↦ false`,
+which preserves `isPublic` for honest algorithms and the real-world `Query` handler while
+preventing direct adversary bypass). The game mediates all adversary queries through
+`Query (op, q)`, so they cannot bypass the simulation.
 
 | Stage in the ideal branch | Information and actions |
 | --- | --- |

@@ -166,12 +166,12 @@ private noncomputable def obfInPrO (L M n m : ℕ → ℕ)
     (H : (κ : ℕ) → BitVec κ → BitVec (n κ) → BitVec (m κ))
     (δ : ℕ → ℝ) (p t s : Growth)
     (ok : ∃ I, (PseudorandomOracle n m H p).Holds I) : Primitive :=
-  IdealObfuscation 2 (fun κ ↦ BitVec (L κ)) (fun κ ↦ BitVec (M κ)) (fun _ ↦ Bits)
+  IdealObfuscation (fun κ ↦ BitVec (L κ)) (fun κ ↦ BitVec (M κ)) (fun _ ↦ Bits)
     F δ t s [mediated (PseudorandomOracle n m H p) ok]
 
--- The same primitive instantiates in the random oracle model (`publicOps := 1`).
+-- The same primitive instantiates in the random oracle model with no extra slot.
 private noncomputable def obfInRO (δ' : ℕ → ℝ) : Primitive :=
-  IdealObfuscation 1 (fun κ ↦ BitVec (L κ)) (fun κ ↦ BitVec (M κ)) (fun _ ↦ Bits)
+  IdealObfuscation (fun κ ↦ BitVec (L κ)) (fun κ ↦ BitVec (M κ)) (fun _ ↦ Bits)
     F δ' t s [mediated (RandomOracle id) roExists]
 
 example (κ : ℕ) :
@@ -197,10 +197,11 @@ example : ∃ I, (joined L M n m F H δ p t s ok).Holds I := by
 
 example (i : Fin 4) (κ : ℕ) (q : Bits) :
     let O := joined L M n m F H δ p t s ok
-    O.isPublic i = false ∧ O.cost κ (0 : Fin 4) q = 0 ∧
+    O.advDirect i = false ∧ O.isPublic i = decide (i.val < 2) ∧
+      O.cost κ (0 : Fin 4) q = 0 ∧
       O.cost κ (1 : Fin 4) q = κ + n κ ∧ O.cost κ (2 : Fin 4) q = κ + n κ ∧
       O.cost κ (3 : Fin 4) q = κ + n κ := by
-  fin_cases i <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  fin_cases i <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 -- An unmediated PrO has the right arity but would bypass `Query`.
 example (I : ℕ → OracleImpl 4) :
@@ -210,18 +211,16 @@ example (I : ℕ → OracleImpl 4) :
   have hf : true = false := (h 0).2 (0 : Fin 4)
   contradiction
 
-open IdealObfuscation
-
--- `withBlackBox` exposes only channel `0` (`box`) and never touches the real oracle log.
+-- `Call.withOracle` exposes only channel `0` (`box`) and never touches the real oracle log.
 example (E box : Ext) (hBox : box.ops = 1) (log : List ExtEntry) (q : Bits) :
-    (withBlackBox box (Call.oracle 0 q : Call Bits)).run E log =
+    (Call.withOracle box (Call.oracle 0 q : Call Bits)).run E log =
       (box.answer [] (0, q)).map fun r ↦ ([r], log) := by
-  simp [withBlackBox, Call.run, Call.oracle, Ext.query, hBox, PMF.map_comp, Function.comp_def]
+  simp [Call.withOracle, Call.run, Call.oracle, Ext.query, hBox, PMF.map_comp, Function.comp_def]
 
 example (E box : Ext) (hBox : box.ops = 1) (log : List ExtEntry) (q : Bits) :
-    (withBlackBox box (Call.oracle 1 q : Call Bits)).run E log =
+    (Call.withOracle box (Call.oracle 1 q : Call Bits)).run E log =
       PMF.pure ([[]], log) := by
-  simp [withBlackBox, Call.run, Call.oracle, Ext.query, hBox]
+  simp [Call.withOracle, Call.run, Call.oracle, Ext.query, hBox]
 
 -- Observe a single `Query` (channel `5`) in `RealOrIdeal`.
 private noncomputable def forward (stage : Prog Unit) (E : Ext) (op : ℕ) (q : Bits) :=
@@ -245,23 +244,23 @@ private theorem bind_fold {α β : Type} {d : PMF α} {a : α} {k : α → PMF �
 
 private theorem run_sim {β : Type} [Outs β] (box : Ext) (f : Call β)
     (k : β → Body) (c : Ctx) :
-    (Drawable.body (withBlackBox box f) k).eval c =
-      ((withBlackBox box f).run c.ext c.extLog).bind fun r ↦
+    (Drawable.body (Call.withOracle box f) k).eval c =
+      ((Call.withOracle box f).run c.ext c.extLog).bind fun r ↦
         (match Outs.decodeOuts r.1 with
           | some a => k a
           | none => Body.fault).eval { c with extLog := r.2 } := by
-  simp [withBlackBox, Call.run, Drawable.body, Body.eval, Ctx.step, Call.step, PMF.bind_map,
+  simp [Call.withOracle, Call.run, Drawable.body, Body.eval, Ctx.step, Call.step, PMF.bind_map,
     Function.comp_def]
   rfl
 
-private theorem run_read {β : Type} [HasBits β] (i : ℕ) (x : Bits) (c : Ctx) :
-    (Drawable.body (Call.oracle i x : Call β) Body.reply).eval c =
-      (c.ext.query true i x c.extLog).map fun r ↦
+private theorem run_pub_read {β : Type} [HasBits β] (i : ℕ) (x : Bits) (c : Ctx) :
+    (Drawable.body (Call.publicOracle i x : Call β) Body.reply).eval c =
+      (c.ext.query false i x c.extLog).map fun r ↦
         let d := { c with extLog := r.2 }
         match (fromBits r.1 : Option β) with
         | some a => (some (bits a), d)
         | none => (some [], { d with faulted := true }) := by
-  simp [Call.oracle, Drawable.body, Call.step, Ctx.step, Body.eval,
+  simp [Call.publicOracle, Drawable.body, Call.step, Ctx.step, Body.eval,
     PMF.map, PMF.bind_bind, Function.comp_def]
   congr 1
   funext r
@@ -274,7 +273,7 @@ private noncomputable def boxFor (κ : ℕ) (P : (F κ).Desc) : Ext :=
 
 private abbrev Sim := ℕ → Machine 4
 
--- Check both the real branch (forwarding `op < 2` and ignoring `op ≥ 2`) and the ideal
+-- Check both the real branch (forwarding public `op`s and ignoring private `op = 2`) and the ideal
 -- branch (`S₁`, `S₂`, `S₃` answering `Query` and `Challenge` with empty `extLog`).
 example (I : ℕ → OracleImpl 4) :
     let X := obfInPrO L M n m F H δ.val p t s ok
@@ -286,7 +285,8 @@ example (I : ℕ → OracleImpl 4) :
         ∃ S₃ : Sim, WithinCost S₃ O.queryCost s ∧
           DecisionHard 7 (fun j ↦ Ext.advCost O j) (game S₁ S₂ S₃)
             X.encodeParams (fun j ↦ Ext.of O (I j)) t) ∧
-      (∀ (S₁ S₂ S₃ : Sim) (κ : ℕ) (q y : Bits) (E : Ext) (_ : E.advOps = 4) (_ : E.ops = 4),
+      (∀ (S₁ S₂ S₃ : Sim) (κ : ℕ) (q y : Bits) (E : Ext)
+        (_ : E.advOps = 4) (_ : E.ops = 4) (_ : E.isPublic 0 = true) (_ : E.isPublic 1 = true),
         let g := game S₁ S₂ S₃ κ true
         (E.answer [] (0, q) = PMF.pure y →
           forward g E 0 q = PMF.pure (y, [(0, q, y)], false)) ∧
@@ -296,11 +296,11 @@ example (I : ℕ → OracleImpl 4) :
       ∀ (S₁ S₂ S₃ : Sim) (κ : ℕ) (P : (F κ).Desc) (q₀ : Bits) (choose : Bits → Bits)
         (r₀ u₀ c u₁ r₁ u₂ r₂ u₃ : Bits) (E : Ext) (_ : E.advOps = 4),
         let box := boxFor L M F κ P
-        let pre := withBlackBox {} (Call.ofMachine (S₁ κ) (X.encodeParams κ)
+        let pre := Call.withOracle {} (Call.ofMachine (S₁ κ) (X.encodeParams κ)
           [[], bits (0 : ℕ), q₀] : Call (Bits × Bits))
-        let init := withBlackBox box (Call.ofMachine (S₂ κ) (X.encodeParams κ)
+        let init := Call.withOracle box (Call.ofMachine (S₂ κ) (X.encodeParams κ)
           [u₀, bits (DSL.unary (bits P).length)] : Call (Bits × Bits))
-        let post := fun st x ↦ withBlackBox box (Call.ofMachine (S₃ κ) (X.encodeParams κ)
+        let post := fun st x ↦ Call.withOracle box (Call.ofMachine (S₃ κ) (X.encodeParams κ)
           [st, bits (1 : ℕ), choose x] : Call (Bits × Bits))
         pre.run E [] = PMF.pure ([r₀, u₀], []) →
         init.run E [] = PMF.pure ([c, u₁], []) →
@@ -309,47 +309,41 @@ example (I : ℕ → OracleImpl 4) :
         adaptive (game S₁ S₂ S₃ κ false) E (bits P) q₀ choose =
           PMF.pure (r₀, c, r₁, r₂, u₃, [], false) := by
   refine ⟨_, rfl, ?_, ?_⟩
-  · intro S₁ S₂ S₃ κ q y E hA hE g
+  · intro S₁ S₂ S₃ κ q y E hA hE hP0 hP1 g
     refine ⟨?_, ?_, ?_⟩
     · intro h0
       simp [forward, g, handler, answerOracle, hA, Prog.advance, Prog.var, Prog.readVar,
         Body.eval, Body.args, Body.readVar, Ctx.varOf, Ctx.record, Answerable.answer,
-        run_read, hE, Ext.query, PMF.pure_map, h0]
+        run_pub_read, hE, hP0, Ext.query, PMF.pure_map, h0, Oracle.isPublicOp, mediated,
+        PseudorandomOracle]
     · intro h1
       simp [forward, g, handler, answerOracle, hA, Prog.advance, Prog.var, Prog.readVar,
         Body.eval, Body.args, Body.readVar, Ctx.varOf, Ctx.record, Answerable.answer,
-        run_read, hE, Ext.query, PMF.pure_map, h1]
+        run_pub_read, hE, hP1, Ext.query, PMF.pure_map, h1, Oracle.isPublicOp, mediated,
+        PseudorandomOracle]
     · simp [forward, g, handler, answerOracle, hA, Prog.advance, Prog.var, Prog.readVar,
-        Body.eval, Body.args, Body.readVar, Body.reply, Ctx.varOf, Ctx.record, Answerable.answer]
+        Body.eval, Body.args, Body.readVar, Body.reply, Ctx.varOf, Ctx.record, Answerable.answer,
+        Oracle.isPublicOp, mediated, PseudorandomOracle]
   intro S₁ S₂ S₃ κ P q₀ choose r₀ u₀ c u₁ r₁ u₂ r₂ u₃ E hA box pre init post h₁ h₂ h₃ h₃'
   dsimp only [box, pre, init, post, boxFor, obfInPrO, IdealObfuscation,
     PrimitiveSpec.toPrimitive] at h₁ h₂ h₃ h₃'
   simp at h₁ h₂ h₃ h₃'
   simp [adaptive, handler, answerOracle, hA, Prog.advance, Prog.var, Prog.readVar, Ctx.varOf,
     Ctx.record, Body.eval, Body.args, Body.readVar, Body.assign, Body.reply, Answerable.answer,
-    run_sim, PMF.pure_bind, Outs.decodeOuts]
+    run_sim, PMF.pure_bind, Outs.decodeOuts, Oracle.isPublicOp, mediated, PseudorandomOracle]
   refine bind_fold (a := ([r₀, u₀], [])) ?_ ?_
   · exact h₁
   simp [Body.eval, Body.args, Ctx.varOf, Ctx.setVarOf, Ctx.logOf, run_sim, hA, Outs.decodeOuts,
     PMF.pure_bind]
   refine bind_fold (a := ([c, u₁], [])) ?_ ?_
-  · convert h₂ using 4
-    · funext _ q
-      cases h : (fromBits q.2 : Option (BitVec (L κ))) <;> rfl
-    · rfl
+  · convert h₂ using 4; funext _ q; cases h : (fromBits q.2 : Option (BitVec (L κ))) <;> rfl
   simp [Body.eval, Body.args, Ctx.varOf, Ctx.setVarOf, run_sim, hA, Outs.decodeOuts, PMF.pure_bind]
   refine bind_fold (a := ([r₁, u₂], [])) ?_ ?_
-  · convert h₃ using 4
-    · funext _ q
-      cases h : (fromBits q.2 : Option (BitVec (L κ))) <;> rfl
-    · rfl
+  · convert h₃ using 4; funext _ q; cases h : (fromBits q.2 : Option (BitVec (L κ))) <;> rfl
   simp [Body.eval, Body.args, Ctx.varOf, Ctx.setVarOf, run_sim, hA, Outs.decodeOuts, PMF.pure_bind]
   rw [PMF.map_comp, PMF.map_bind]
   refine bind_fold (a := ([r₂, u₃], [])) ?_ ?_
-  · convert h₃' using 4
-    · funext _ q
-      cases h : (fromBits q.2 : Option (BitVec (L κ))) <;> rfl
-    · rfl
+  · convert h₃' using 4; funext _ q; cases h : (fromBits q.2 : Option (BitVec (L κ))) <;> rfl
   simp [Body.eval, Ctx.setVarOf]
 
 end SigabaNeo.Tests.OracleModels

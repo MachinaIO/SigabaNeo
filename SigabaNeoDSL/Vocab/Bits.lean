@@ -199,4 +199,7 @@ attribute [instance] FunctionClass.hasBits
 /-- A description of a class, applied to an argument, is its meaning. -/
 instance {X Y : Type} {F : FunctionClass X Y} : CoeFun F.Desc (fun _ => X → Y) := ⟨F.eval⟩
 
+/-- Maximum encoded bit length of values of type `X` (e.g. `b` for `BitVec b`). -/
+noncomputable def bitWidth (X : Type) [HasBits X] : ℕ := ⨆ x : X, (bits x).length
+
 end SigabaNeo.DSL
