@@ -97,8 +97,6 @@ Definitions and facts shared by claims and solutions (`SigabaNeo.Lattices`):
   family coincides with decision Ring-LWE.
 * `CircularRingLWEInst`: its laws as laws on ring-level pairs (`circRing`, `realLaw_eq_circRing`,
   `idealLaw_eq_uniform`); independent products split along sums, units and products.
-* Lattice reduction, the attack proofs and the open research on them are not in the standard
-  library. They are kept in the DAG (`DAG_REPO_URL`), tagged `lattice-attack`.
 * `Estimator/`: the lattice estimator's finite-parameter cost models (`docs/LWE_ESTIMATOR.md`). `Estimator/Bound/Cbd`, `Estimator/Bound/CbdQ`:
   certified lower bounds at `CBD(16)` laws (`q = 2^e`, one sample count; any `q ≥ 2^1024` given
   `log₂ q`, a range of sample counts).

@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
 from prepare_example import prepare  # noqa: E402
 
-CLI = [sys.executable, "-I", "-B", str(ROOT / "python/sigaba_cli.py")]
+CLI = [str(ROOT / "bin/sigaba")]
 MODULE = "ExampleProject.Result"
 THEOREM = "ExampleProject.result"
 PIN = (ROOT / "lean-toolchain").read_text().strip()
@@ -517,6 +517,7 @@ class Setup(ProjectTest):
         # Keep the provisioned Git binary available, hide bubblewrap.
         self.env["PATH"] = str(self.base)
         (self.base / "git").symlink_to(shutil.which("git"))
+        (self.base / "python3").symlink_to(sys.executable)
         result = self.verify(status=2)
         self.assertEqual(result["phase"], "isolation", result)
         self.assertIn("bubblewrap", result["diagnostic"])

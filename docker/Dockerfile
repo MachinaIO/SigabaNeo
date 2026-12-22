@@ -1,53 +1,42 @@
-# The environment image (docs/GITHUB_PLATFORM.md, "Environments"): Lean, Mathlib, cslib-frontier,
-# the core and SigabaNeoStd built, and the verifier. The DAG's CI runs it without network, token
-# or secrets:
-#
-#   docker run --rm --network none --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID \
-#     --user 0:0 -e SIGABA_LEAN_UID=1000 --tmpfs /work:exec,mode=1777 … IMAGE \
-#     verify --dag /base --new /new --out - --env ENV --revision SHA --records /records \
-#     --workdir /work/ws > result.json
-#
-# The gate runs it as root without capabilities except changing users, so that Lean runs as uid
-# 1000 apart from the verifier. The default user (1000) suits agents running it locally.
-#
-# Build from the repository root: docker build -f docker/Dockerfile -t sigaba-neo-env .
-# The base image is pinned by digest; update the digest deliberately.
-FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+# Build from the repository root with docker build -f docker/Dockerfile -t sigaba-local .
+# Run python3 tests/container_smoke.py sigaba-local to check both verdicts offline.
+# See docs/VERIFICATION.md for the container's paths and user namespace requirements.
+FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b AS system
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl git python3 \
- && rm -rf /var/lib/apt/lists/* \
- && git config --system --add safe.directory '*'
-# Lake asks git about the packages; they belong to root and the verifier runs as uid 1000.
+ && apt-get install -y --no-install-recommends bubblewrap ca-certificates curl git python3 \
+ && rm -rf /var/lib/apt/lists/*
 
 ENV ELAN_HOME=/opt/elan PATH=/opt/elan/bin:$PATH HOME=/tmp
-COPY lean-toolchain /core/lean-toolchain
-RUN curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.4.0/elan-init.sh -o /tmp/elan-init.sh \
- && sh /tmp/elan-init.sh -y --no-modify-path --default-toolchain "$(cat /core/lean-toolchain)" \
- && rm /tmp/elan-init.sh
 
+FROM system AS toolchain
 WORKDIR /core
-COPY lakefile.toml lake-manifest.json ./
-# The packages and their build caches (docs/M0.md): Mathlib's, then cslib-frontier's.
-# `lake exe cache get` resolves the pinned manifest (it never updates it) and fetches Mathlib's cache.
-RUN lake exe cache get
-RUN LAKE_CACHE_ARTIFACT_ENDPOINT=https://storage.googleapis.com/complexitylib-lake-cache/a0 \
-    LAKE_CACHE_REVISION_ENDPOINT=https://storage.googleapis.com/complexitylib-lake-cache/r0 \
-    lake cache get --package=cslib-frontier --repo=cslib-community/complexitylib || true
+COPY lean-toolchain ./
+RUN curl -fsSL https://raw.githubusercontent.com/leanprover/elan/v4.4.0/elan-init.sh -o /tmp/elan-init.sh \
+ && sh /tmp/elan-init.sh -y --no-modify-path --default-toolchain "$(cat lean-toolchain)" \
+ && rm /tmp/elan-init.sh \
+ && lean --version
 
+FROM toolchain AS dependencies
+ENV LEAN_NUM_THREADS=2
+COPY lakefile.toml lake-manifest.json ./
+# Fetch only during image construction. The pinned source build fills cache misses.
+RUN lake exe cache get \
+ && (LAKE_CACHE_ARTIFACT_ENDPOINT=https://storage.googleapis.com/complexitylib-lake-cache/a0 \
+     LAKE_CACHE_REVISION_ENDPOINT=https://storage.googleapis.com/complexitylib-lake-cache/r0 \
+     lake cache get --package=cslib-frontier --repo=cslib-community/complexitylib || true) \
+ && rm -rf /tmp/.cache
+
+FROM dependencies AS verifier
 COPY SigabaNeo.lean SigabaNeoDSL.lean SigabaNeoStd.lean ./
 COPY SigabaNeo ./SigabaNeo
 COPY SigabaNeoDSL ./SigabaNeoDSL
 COPY SigabaNeoStd ./SigabaNeoStd
-COPY python ./python
-COPY schemas ./schemas
-# The core's targets, and every module of the packages a DAG node may import from (`IMPORT_ROOTS`
-# in python/dag.py) that the core itself does not import: the image's core is read only, so a module
-# not built here cannot be imported. Mathlib (and with it Batteries, Aesop, Qq, ...) comes whole from
-# its cache; Cslib and CslibFrontier are built from theirs.
-RUN lake build SigabaNeo SigabaNeoDSL SigabaNeoStd Cslib CslibFrontier \
- && rm -rf python/tests python/__pycache__ \
- && chmod -R a+rX /core /opt/elan
+RUN --network=none lake --no-cache build SigabaNeo SigabaNeoDSL SigabaNeoStd Cslib CslibFrontier
 
+COPY python/Resolve.lean python/sigaba_cli.py python/sigaba_project.py python/sigaba_runtime.py \
+     python/sigaba_statement.py python/sigaba_verify.py python/sigaba_release.py ./python/
+COPY --chmod=0755 bin/sigaba /core/bin/sigaba
+ENV PATH=/core/bin:$PATH
 USER 1000:1000
-ENTRYPOINT ["python3", "/core/python/dag_verify.py"]
+ENTRYPOINT ["/core/bin/sigaba"]

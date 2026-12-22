@@ -1,7 +1,7 @@
 """Run the Python tests in parallel, or only those a change can affect.
 
     python3 python/tests/run_parallel.py                 every test, `-j` workers
-    python3 python/tests/run_parallel.py check client    the units whose name contains a pattern
+    python3 python/tests/run_parallel.py test_check test_project    the units whose name contains a pattern
     python3 python/tests/run_parallel.py --changed       the tests of the files changed since
                                                          `origin/main` (committed or not)
     python3 python/tests/run_parallel.py --changed=HEAD  … since another revision
@@ -23,7 +23,7 @@ possibly other processes of the session).
 itself; a Python module under `python/` to the test modules importing it (transitively); the
 fixtures under `tests/` to the tests reading them; any Lean source or Lake configuration of the
 core to every test that runs Lean (they all import the core, and the cases import the std);
-documents, skills and `AdvancedEncryption/` to nothing. A file it does not know selects
+distribution files to the packaging tests. A file it does not know selects
 everything.
 """
 
@@ -47,12 +47,20 @@ PYTHON = REPO / "python"
 
 # Modules split into smaller units: by test method (cheap module setup) or by class (each class
 # has an expensive setUpClass of its own; the module setup runs once per unit).
-SPLIT = {"test_check": "method", "test_client": "method", "test_benchmark": "class"}
+SPLIT = {"test_check": "method", "test_project": "class", "test_benchmark": "class"}
 
-# Seconds per unit, measured on one run with 8 units at a time (a unit missing here counts as
-# slow, so it starts early).
+# Approximate durations used only for starting longer units first.
 WEIGHT = {
-    "test_dag_verify": 108,
+    "test_project.Binding": 150,
+    "test_project.External": 130,
+    "test_project.Approved": 95,
+    "test_project.Setup": 12,
+    "test_submission": 90,
+    "test_consumer": 10,
+    "test_release": 6,
+    "test_cli": 3,
+    "test_evidence": 1,
+    "test_statement": 1,
     "test_benchmark.Certificates": 89,
     "test_check.Cases.test_cases": 83,
     "test_benchmark.Sampling": 71,
@@ -64,11 +72,8 @@ WEIGHT = {
     "test_check.Negative.test_fresh_directories": 33,
     "test_check.Negative.test_text_macro": 31,
     "test_check.Negative.test_check_ignores_workspace_configuration": 29,
-    "test_client.DagTest.test_axiom_and_wrong_type": 26,
     "test_check.Negative.test_tampered_definitions": 24,
     "test_kyber": 24,
-    "test_client.DagTest.test_command_line_as_documented": 22,
-    "test_client.DagTest.test_reduction_proof": 22,
     "test_check.Negative.test_axiom": 20,
     "test_check.Negative.test_build_cannot_tamper": 19,
     "test_check.Negative.test_definitions_taken_before_the_proof_builds": 18,
@@ -84,16 +89,7 @@ WEIGHT = {
     "test_hardness": 9,
     "test_check.Negative.test_symlinked_output_path": 8,
     "test_lwemodel_dual": 4,
-    "test_platform": 3,
-    "test_dag_tools": 2,
     "test_lwemodel_misc": 2,
-    "test_client.DagTest.test_open_child": 1,
-    "test_client.DagTest.test_submit_twice": 1,
-    "test_client.LayoutTest.test_header_forms": 1,
-    "test_client.ResultFileTest.test_result_is_read_without_following_links": 1,
-    "test_client.SelectTest.test_selectors": 1,
-    "test_disk_cleanup": 1,
-    "test_unhobbled": 1,
 }
 
 # Peak memory in GB of a unit's largest process (measured once, with some margin); a unit missing
@@ -101,19 +97,22 @@ WEIGHT = {
 MEMORY = {"test_benchmark.Certificates": 10, "test_benchmark.Sampling": 10,
           "test_benchmark.Solutions": 10, "test_benchmark.Linking": 10,
           "test_benchmark.NegativeFacts": 4, "test_check.Negative.test_tampered_definitions": 10,
-          "test_kyber": 4, "test_dag_verify": 4, "test_check.Dev.test_dev": 4,
+          "test_kyber": 4, "test_check.Dev.test_dev": 4,
           "test_hardness": 2, "test_lwemodel_primal": 2, "test_lwemodel_dual": 2,
-          "test_lwemodel_misc": 2, "test_platform": 2}
+          "test_lwemodel_misc": 2, "test_submission": 12,
+          "test_project.Binding": 8, "test_project.Approved": 8,
+          "test_project.External": 8, "test_project.Setup": 4}
 INNER = {"test_benchmark.Certificates", "test_benchmark.Sampling", "test_benchmark.Solutions",
          "test_benchmark.Linking", "test_check.Cases.test_cases"}
 
-# Fixtures under `tests/` and the test modules that read them.
-FIXTURES = {"tests/cases/": ["test_check", "test_client"],
-            "tests/generators/": ["test_benchmark"]}
-
-# Changes no Python test can see.
-IGNORED = ("docs/", "AdvancedEncryption/", ".claude/", ".agents/", "plugin/", ".github/",
-           "README", "AGENTS.md", "CLAUDE.md", "LICENSE", "tests/run.sh", "tests/Standings.lean")
+# Include the public entry point and subprocess consumers that an import scan cannot see.
+PROJECT = {"test_consumer", "test_project", "test_submission"}
+INTERFACE = PROJECT | {"test_cli", "test_evidence", "test_statement", "test_release"}
+FIXTURES = {"tests/cases/": {"test_check"}, "tests/generators/": {"test_benchmark"},
+            "tests/integration/": PROJECT, "tests/prepare_example.py": PROJECT,
+            "tests/container_smoke.py": INTERFACE, "bin/": INTERFACE,
+            ".github/workflows/": INTERFACE, "docker/": INTERFACE, ".dockerignore": INTERFACE}
+IGNORED = ("docs/", "AdvancedEncryption/", "README", "AGENTS.md", "CLAUDE.md", "LICENSE")
 
 
 def default_jobs() -> int:
@@ -164,8 +163,8 @@ def imports(path: Path) -> set[str]:
 
 def lean_tests() -> set[str]:
     """The test modules that run Lean (directly or through the client and the verifiers)."""
-    lean_mods = {"sigaba_neo", "dag_verify"}
-    out = set()
+    lean_mods = {"sigaba_neo", "sigaba_verify"}
+    out = PROJECT | {"test_release"}
     for m in modules():
         text = (HERE / f"{m}.py").read_text()
         if imports(HERE / f"{m}.py") & lean_mods or '"lake"' in text or "'lake'" in text:
@@ -202,8 +201,10 @@ def affected(files: list[str]) -> set[str] | None:
             continue
         if f.startswith("python/tests/") and p.stem.startswith("test_"):
             out.add(p.stem)
-        elif f in ("python/tests/run_parallel.py",):
-            continue
+        elif f in ("tests/run.sh", "python/tests/run_parallel.py"):
+            return None
+        elif f.startswith("python/sigaba_") or f == "python/Resolve.lean":
+            out |= INTERFACE | users.get(p.stem, set())
         elif f.startswith("python/") and p.suffix == ".py" and \
                 (top := p.parts[1] if len(p.parts) > 2 else p.stem) in users:
             out |= users[top]

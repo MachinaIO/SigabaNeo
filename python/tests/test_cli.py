@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-CLI = [sys.executable, "-I", "-B", str(ROOT / "python/sigaba_cli.py")]
+CLI = [str(ROOT / "bin/sigaba")]
 
 
 class CommandLine(unittest.TestCase):
@@ -72,6 +72,9 @@ class CommandLine(unittest.TestCase):
             ["verify", "--dag=.", "--reverify", "item", "--out", "-"],
         ]:
             with self.subTest(args=args):
+                compatibility = [sys.executable, str(ROOT / "python/sigaba_research.py")]
+                legacy = self.run_cli(*args, status=2, prefix=compatibility)
+                self.assertIn("removed", legacy.stderr)
                 result = self.run_cli(*args, status=2)
                 self.assertEqual(result.stdout, "")
                 self.assertIn("removed", result.stderr)
@@ -80,6 +83,30 @@ class CommandLine(unittest.TestCase):
                 self.assertIn("MIGRATION.md", value["diagnostic"])
                 self.assertEqual(set(self.temp.rglob("*")), {old, sentinel})
                 self.assertEqual(sentinel.read_text(), "keep")
+
+    def test_o03_runtime_boundary(self):
+        import ast
+        removed = {"dag", "dag_tools", "dag_verify", "sigaba_orchestrator",
+                   "sigaba_board", "sigaba_automerge"}
+        active = [ROOT / "bin/sigaba", *(ROOT / "python").glob("sigaba_*.py")]
+        for path in active:
+            tree = ast.parse(path.read_text())
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    self.assertFalse({a.name.split(".")[0] for a in node.names} & removed, path)
+                elif isinstance(node, ast.ImportFrom):
+                    self.assertNotIn((node.module or "").split(".")[0], removed, path)
+        for name in removed:
+            self.assertFalse((ROOT / "python" / f"{name}.py").exists())
+        for name in ["DAG_REPO_URL", "templates/dag", "SigabaNeo/Assemble.lean",
+                     "SigabaNeo/Platform.lean", ".codex/agents/sigaba-worker.toml"]:
+            self.assertFalse((ROOT / name).exists(), name)
+        image = (ROOT / "docker/Dockerfile").read_text()
+        self.assertIn('ENTRYPOINT ["/core/bin/sigaba"]', image)
+        for name in [*removed, "plugin/", "scripts/sigaba", "schemas/"]:
+            self.assertNotIn(name, image)
+        self.assertNotIn("import dag", (ROOT / ".github/workflows/image.yml").read_text())
+        self.assertNotIn("test_dag", (ROOT / ".github/workflows/ci.yml").read_text())
 
     def test_generate_dsl_target(self):
         args = ["statement", "submission", "--import", "ExampleProject.Result",

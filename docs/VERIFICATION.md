@@ -147,3 +147,27 @@ external project. With no explicit project, the statement command also recognize
 - A verified result covers the selected `Submission.Goal`. Evaluation of later eligibility, cost
   comparisons and ranking takes explicitly supplied entries and schedules. See
   [the trust boundary](DESIGN.md) and [the submission definitions](PRIMITIVES.md).
+
+## Container
+
+Build the standalone image from the Core checkout. Only the toolchain, library sources, package
+pins and verifier enter it. The build fetches dependencies and then compiles with networking off.
+A missing optional cache is filled from the pinned sources.
+
+```sh
+docker build -f docker/Dockerfile -t sigaba-local .
+python3 -B tests/container_smoke.py sigaba-local
+```
+
+The smoke test mounts a fresh project read-only at `/project`, runs the diagnostic, verifies the
+external theorem, and checks that a type-correct imitation is rejected in the binding phase.
+The image entry point is `sigaba`. The example uses a Lake path dependency on `/core` in both its
+configuration and lock. The image has no Core Git checkout and reports its content digest. For
+a Git-pinned consumer, use a matching Git checkout of the CLI on the host.
+
+Nested Bubblewrap needs user namespaces and private mounts. The smoke test uses container-local
+`seccomp=unconfined` and `apparmor=unconfined` for this purpose. These relax two outer filters.
+Use the example only on a host that permits this, or supply compatible local profiles. It runs
+as a non-root user with all capabilities dropped, no new privileges, no network, a read-only
+root, a temporary filesystem and a process limit. Share no host credentials or runtime sockets.
+If nested isolation is unavailable, `doctor` or verification fails with exit 2.
