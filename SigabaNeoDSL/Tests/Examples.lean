@@ -42,42 +42,27 @@ sigaba primitive PredicateEncryption where
 
 #sigaba_show PredicateEncryption
 
-/-- A random oracle with `ℓ κ`-bit outputs, programmable by simulators. -/
+/-- A programmable random oracle with a shared table. -/
 sigaba oracle RandomOracle where
   slots
     ℓ : ℕ → ℕ
 
-  public algorithms
-    Hash    (x : α) → (h : BitVec (ℓ κ))
-  private algorithms
-    Program (x : α, h : BitVec (ℓ κ)) → (ok : Bool)
+  state
+    T : Bits ⇀ BitVec (ℓ κ) := ∅
 
-  cost
-    Hash    := κ + |x|
-    Program := κ + |x|
+  public algorithm Hash (x : Bits) :=
+    match T x with
+    | some y => y
+    | none =>
+      y ← $ BitVec (ℓ κ)
+      T x := y
+      y
 
-  game Lazy (isReal : Bool) :=
-    var T : Bits ⇀ BitVec (ℓ κ) := ∅
-    oracle H (x : Bits) :=
-      if isReal then Hash x
-      else match T x with
-        | some h => h
-        | none => h ← $ BitVec (ℓ κ); T x := h; h
+  private algorithm Program (x : Bits, y : BitVec (ℓ κ)) :=
+    if (T x).isSome then false
+    else T x := y; true
 
-  game LazyProgrammable (isReal : Bool) :=
-    var T : Bits ⇀ BitVec (ℓ κ) := ∅
-    oracle H (x : Bits) :=
-      if isReal then Hash x
-      else match T x with
-        | some h => h
-        | none => h ← $ BitVec (ℓ κ); T x := h; h
-    oracle P (x : Bits, h : BitVec (ℓ κ)) :=
-      if isReal then Program x h
-      else if (T x).isSome then false
-      else T x := h; true
-
-  property Random       := Adv[Lazy] = 0
-  property Programmable := Adv[LazyProgrammable] = 0
+#sigaba_show RandomOracle
 
 example (ℓ : ℕ → ℕ) : (RandomOracle ℓ).ops = 2 := rfl
 

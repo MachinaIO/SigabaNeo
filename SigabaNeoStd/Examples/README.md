@@ -49,7 +49,7 @@ Omit `--check` to print the Lean target and a type check of the proof.
 | [`PublicKeyEncryption`](PKE.lean) | Types for keys, messages and ciphertexts, the three algorithms, a decryption error game and a single adaptive left-or-right challenge. The primitive is independent of all oracles and assumptions. |
 | [`BitPKE`](PKEBit.lean) | Messages are Booleans. The error bound is zero at every index. The IND-CPA target is `growth(2 ^ κ)`. The problem lists the allowed assumptions and oracles. |
 | [`LWE.Game`](../Lattices/LWE.lean) | The game at a concrete parameter. `BitPKE` applies it to [`parameters κ`](RegevPKE/Parameters.lean). |
-| [`RandomOracle`](../Foundations/RandomOracle.lean) | Public `Hash` and private `Program` share a table. [`holds_lazySampling`](../Foundations/RandomOracle/Implementation.lean) exhibits a family satisfying both properties for every output length. |
+| [`RandomOracle`](../Foundations/RandomOracle.lean) | Public `Hash` and private `Program` share a table. [`holds_lazySampling`](../Foundations/RandomOracle/Implementation.lean) certifies the canonical implementation at every output length. |
 | [`Regev`](RegevPKE/Submission.lean) | Concrete wire types, machines, costs, a choice of oracle, and proofs. Only IND-CPA uses the LWE premise. |
 
 The five declarations have no external arguments. `LWE.Game` declares a slot
@@ -89,8 +89,8 @@ and the row count `m = (n + 1) · K + κ + 8`. All arithmetic below is modulo `q
 The [algebra](RegevPKE/Scheme.lean) is connected to [tape machine runs](RegevPKE/Machines.lean)
 by `run_key`, `run_enc` and `run_dec`. [Correctness](RegevPKE/Correct.lean) covers
 the complete DSL run, including output decoding faults. The proof uses the
-[shared oracle history](RegevPKE/Oracle.lean) for every implementation satisfying
-the oracle properties. The witness `ROM.shared` is one such implementation.
+[shared oracle history](RegevPKE/Oracle.lean) for the table declared by the oracle.
+The witness `ROM.shared` uses the canonical implementation.
 
 ## Following the IND-CPA proof
 

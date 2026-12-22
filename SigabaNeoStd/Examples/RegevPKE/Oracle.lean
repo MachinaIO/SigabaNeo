@@ -4,7 +4,7 @@ import SigabaNeoStd.Foundations.MerklePuzzle.Interface
 /-!
 # The shared random oracle, conditioned on its public history
 
-The registered property quantifies over whole interactive programs. Test a
+The shared-table bridge applies to whole interactive programs. Test a
 particular reply with a program that continues only on that reply. Equality
 of the two test probabilities gives equality of the conditional experiments
 whenever the reply has positive probability. This avoids imposing any

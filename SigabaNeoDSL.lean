@@ -8,8 +8,10 @@ import SigabaNeoDSL.Vocab.Bits
 import SigabaNeoDSL.Vocab.Script
 import SigabaNeoDSL.Vocab.Call
 import SigabaNeoDSL.Vocab.Claim
+import SigabaNeoDSL.Vocab.StatefulOracle
 import SigabaNeoDSL.Vocab.Spec
 import SigabaNeoDSL.Vocab.Lemmas
 import SigabaNeoDSL.Syntax.Growth
 import SigabaNeoDSL.Syntax.Script
+import SigabaNeoDSL.Syntax.StatefulOracle
 import SigabaNeoDSL.Syntax.Commands

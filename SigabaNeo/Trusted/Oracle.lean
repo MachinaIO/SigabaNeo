@@ -41,6 +41,9 @@ structure Oracle where
   /-- The public algorithms; the others are private (callable only by existentially quantified
   machines). -/
   isPublic : Fin ops → Bool
+  /-- Whether the adversary may query public algorithms directly on oracle channels.
+  Set to `false` when a primitive's game mediates adversary oracle queries. -/
+  advDirect : Fin ops → Bool := isPublic
   /-- The cost of one call of an algorithm on an input word, at each index. -/
   cost : ℕ → Fin ops → List Bool → ℕ
   /-- The properties of a family of implementations, one at each index. -/
@@ -74,6 +77,7 @@ namespace Oracle
 def none : Oracle where
   ops := 0
   isPublic := Fin.elim0
+  advDirect := Fin.elim0
   cost _ := Fin.elim0
   Holds _ := True
 
@@ -81,8 +85,13 @@ def none : Oracle where
 def append (o p : Oracle) : Oracle where
   ops := o.ops + p.ops
   isPublic := Fin.addCases o.isPublic p.isPublic
+  advDirect := Fin.addCases o.advDirect p.advDirect
   cost κ := Fin.addCases (o.cost κ) (p.cost κ)
   Holds I := ∃ J K, o.Holds J ∧ p.Holds K ∧ I = fun κ => (J κ).append (K κ)
+
+/-- Whether channel index `i` is a public algorithm of `o`. -/
+def isPublicOp (o : Oracle) (i : ℕ) : Bool :=
+  if h : i < o.ops then o.isPublic ⟨i, h⟩ else false
 
 /-- The oracles of a list used together, their algorithms numbered one after another. -/
 def join : List Oracle → Oracle

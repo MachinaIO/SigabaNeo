@@ -69,6 +69,8 @@ structure Ext where
   ops : ℕ := 0
   /-- The public algorithms. -/
   isPublic : ℕ → Bool := fun _ => false
+  /-- The algorithms directly callable by the adversary on oracle channels. -/
+  advDirect : ℕ → Bool := isPublic
   /-- The law of the answer to a query, given the earlier queries. -/
   answer : List ExtEntry → ℕ × Bits → PMF Bits := fun _ _ => PMF.pure []
   /-- The number of channels the adversary has to the oracles: `ops`, or `0` in the games of an
@@ -106,7 +108,8 @@ noncomputable def ofImpl (ops : ℕ) (isPublic : Fin ops → Bool) (I : OracleIm
 /-- The view of the oracle `O` implemented by `I`, in the games of a primitive: the adversary has a
 channel to each algorithm. -/
 noncomputable def of (O : Oracle) (I : OracleImpl O.ops) : Ext :=
-  ofImpl O.ops O.isPublic I O.ops
+  { ofImpl O.ops O.isPublic I O.ops with
+    advDirect := fun i => if h : i < O.ops then O.advDirect ⟨i, h⟩ else false }
 
 /-- The cost of a query of an adversary of a game: channels `1, …, O.ops` are charged by the
 oracles' cost functions at `κ`, the other channels (messages, game oracles) cost nothing. -/
@@ -332,10 +335,10 @@ noncomputable def answerOracle {α : Type} (i : ℕ) (q : Bits) (s : GameState �
         | none => ([], { s with ctx := r.2 })
         | some a => (a, { s with ctx := r.2.record i (q, a) })
 
-/-- The adversary queries algorithm `i` of the submission's oracles (public ones only). -/
+/-- The adversary queries algorithm `i` of the submission's oracles (direct public ones only). -/
 noncomputable def answerExt {α : Type} (i : ℕ) (q : Bits) (s : GameState α) :
     PMF (Bits × GameState α) :=
-  (s.ctx.ext.query false i q s.ctx.extLog).map fun r =>
+  (Ext.query { s.ctx.ext with isPublic := s.ctx.ext.advDirect } false i q s.ctx.extLog).map fun r =>
     (r.1, { s with ctx := { s.ctx with extLog := r.2 } })
 
 /-- The challenger as the stateful oracle of the adversary (§4.2). -/
