@@ -32,6 +32,7 @@ import SigabaNeoStd.Foundations.MerklePuzzle
 import SigabaNeoStd.Foundations.RandomOracle
 import SigabaNeoStd.Foundations.KeyAgreement
 import SigabaNeoStd.Foundations.MerklePuzzle.Submission
+import SigabaNeoStd.Examples.RegevPKE.Submission
 import SigabaNeoStd.Machines.OracleQuery
 import SigabaNeoStd.Machines.PointSampler
 import SigabaNeoStd.Machines.RejectSample

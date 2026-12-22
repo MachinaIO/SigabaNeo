@@ -284,7 +284,7 @@ theorem publicKey_clock_floor (S n : ℕ) (hS : 0 < S) : n^41 ≤ (publicKeyMach
 /-- The guard only adds to the KeyGen clock. -/
 theorem guarded_clock_floor (S n : ℕ) (hS : 0 < S) : n^41 ≤ (guardedKeyMachine S hS n).time := by
   apply (publicKey_clock_floor S n hS).trans
-  rw [guardedKeyMachine,Machine.time_andThenGuard]
-  omega
+  unfold guardedKeyMachine publicKeyMachine
+  exact (XProg.time_toMachineGuarded ..).1
 
 end AdvancedEncryption.RingBTVW.LayerProgram.KeyClockLower

@@ -55,7 +55,8 @@ sigaba problem QuadraticKeyAgreement : KeyAgreement where
   Correct.δ := 1 / 2
   Secure.t  := growth(κ ^ 2)
   cost Alice₁ Bob Alice₂ := ?
-  assumptions := ? ⊆ []
-  oracles     := ? ⊆ [RandomOracle quadraticTagLen]
+  oracles
+    RO := RandomOracle
+      ℓ := quadraticTagLen
 
 end SigabaNeo.Foundations

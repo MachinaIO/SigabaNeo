@@ -1,5 +1,6 @@
 import SigabaNeoStd.Foundations.MerklePuzzle.AliceOne
 import SigabaNeoStd.Foundations.MerklePuzzle.BobMatch
+import SigabaNeoStd.Machines.Prog.FrameWork
 
 /-!
 # The machine of Bob in the Merkle-puzzle protocol
@@ -318,8 +319,8 @@ theorem bobMainM_runsWords (κ : ℕ) (hκ : 1 ≤ κ) (x : List Bool) :
 
 /-! ### The machine of Bob -/
 
-/-- The clock of Bob's main machine: its running time, padded by `κ⁴`. -/
-def clockB (κ : ℕ) : ℕ := bobT κ + κ ^ 4
+/-- The clock is the sum of the phase bounds. -/
+def clockB (κ : ℕ) : ℕ := bobT κ
 
 /-- The main machine of Bob (used from `N₀` on). -/
 noncomputable def bobMainMachine (κ : ℕ) : Machine 2 := ofPTMFin (bobMainM κ) (clockB κ)
@@ -521,12 +522,71 @@ theorem bobMachine_costWith_le (κ : ℕ) (c : Fin 2 × List Bool → ℕ)
   · have := bobMainMachine_costWith_le κ (by simp only [N₀] at hκ; omega) c hc
     omega
 
-theorem le_bobMachine_costWith (κ : ℕ) (hκ : N₀ ≤ κ) (c : Fin 2 × List Bool → ℕ) :
-    κ ^ 4 ≤ (bobMachine κ).costWith c := by
+private noncomputable def emptyReply : Fin 2 × List Bool → StateT Unit PMF (List Bool) :=
+  fun _ st => PMF.pure ([],st)
+
+private theorem empty_tags {n : ℕ} (q : Fin n → List Bool) (L : ℕ) :
+    ProbOracleComp.runWith emptyReply
+      (OracleComp.pi fun i => (List.take L <$>
+        ProbOracleComp.query ((0 : Fin 2),q i) : Prog2 (List Bool))) () =
+      PMF.pure ((fun _ : Fin n => []),()) := by
+  induction n with
+  | zero =>
+    rw [OracleComp.pi_zero, ProbOracleComp.runWith_pure]
+    congr 2
+    funext i
+    exact i.elim0
+  | succ n ih =>
+    rw [OracleComp.pi_succ, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, emptyReply, PMF.pure_map,
+      PMF.pure_bind, ProbOracleComp.runWith_map, ih (fun i => q i.succ), PMF.pure_map]
+    congr 2
+    refine Prod.ext ?_ rfl
+    funext i
+    cases i using Fin.cases <;> simp
+
+private theorem bobT_lower (κ : ℕ) : κ^4 ≤ clockB κ := by
+  have h : κ ≤ bobMB κ + 1 + 1 := by unfold bobMB; omega
+  have := Nat.pow_le_pow_left h 4
+  unfold clockB bobT finT
+  omega
+
+/-- A legal transcript with no matches forces every inner and outer iteration.
+The input message has one-bit tags and every query receives an empty reply. -/
+theorem le_bob_execution (κ : ℕ) (hκ : N₀ ≤ κ) (c : Fin 2 × List Bool → ℕ) :
+    κ ^ 4 ≤ 6 * (bobMachine κ).executionCost c := by
+  let a := fun _ : Fin κ => [true]
+  let b := fun _ : Fin κ => ([] : List Bool)
+  let x := encodeTuple [pw κ,msg₁ a]
+  have hx : x.length ≤ bobMB κ + 1 := (length_bobInput_le κ a
+    (by intro i; simp [a,quadraticTagLen])).trans (Nat.le_succ _)
+  have hl := Trace.Words.of_pure (loadM_runsWords x (bobMB κ))
+  rw [List.take_of_length_le hx] at hl
+  obtain ⟨ys,hys⟩ := (samplePoints κ).eval.support_nonempty
+  have ht : ((ys,b),()) ∈ (ProbOracleComp.runWith emptyReply (progB κ) ()).support := by
+    rw [progB,ProbOracleComp.runWith_sample_bind,PMF.mem_support_bind_iff]
+    refine ⟨_,hys,?_⟩
+    simp only [ProbOracleComp.runWith_map, tags, tag]
+    rw [empty_tags (fun i => encodePoint (ys i)), PMF.pure_map]
+    simp [b]
+  have hp := Trace.Words.of_runs (phase2_runsWords κ (by unfold N₀ at hκ; omega) x x []) ht
+  have hc := Trace.Words.of_pure (clearM_runsWords x [] (midStore x (ys,b))
+    _ (length_le_maxLen _))
+  rw [midStore, Function.update_idem, pairStore_update_25] at hc
+  let s := Prog.pairStore x (msg₁ b) (state ys)
+  have hmat := (Prog.work_path Prog.pairP Prog.pairP_wf x s).lift (Fin 2)
+  have hw : Trace.Prefix (bobMainM κ) x (fun _ => []) (0+(0+(0+Prog.work 0 Prog.pairP s))) :=
+    hl.continueWith (hp.continueWith (hc.continueWith (hmat.prefix.left emitB)))
+  have hpath : min (clockB κ) (Prog.work 0 Prog.pairP s) ≤ (bobMainMachine κ).pathCost c := by
+    simp only [zero_add] at hw
+    exact hw.pathCost _ _
+  have he : κ^4 ≤ 6 * Prog.work 0 Prog.pairP s := by
+    unfold s x msg₁ a b state
+    rw [List.ofFn_const, List.ofFn_const]
+    exact Prog.pair_work κ (pw κ) List.length_replicate _
+  have htime := bobT_lower κ
   unfold bobMachine
-  rw [if_neg (by omega)]
-  show κ ^ 4 ≤ clockB κ + _ + _
-  simp only [clockB]
+  rw [ite_eq_right (by omega), Machine.executionCost]
   omega
 
 theorem costBoundB_le : ∃ K D, ∀ κ, costBoundB κ ≤
@@ -573,13 +633,14 @@ theorem leadingDegree_costBoundB : LeadingDegree costBoundB 4 := by
 /-- **Bob costs `Θ̃(κ⁴)`** when each query costs at most `κ` plus its length (as `O.queryCost`
 does). -/
 theorem bob_tightCost (c : ℕ → Fin 2 × List Bool → ℕ) (hc : ∀ κ q, c κ q ≤ κ + q.2.length) :
-    TightCost (fun κ => (bobMachine κ).costWith (c κ)) (.polynomial 4 (by norm_num)) := by
-  refine TightCost.of_polynomial (a := 4) (by norm_num) ?_ 1 ?_
+    TightCost (fun κ => (bobMachine κ).executionCost (c κ)) (.polynomial 4 (by norm_num)) := by
+  refine TightCost.of_polynomial (a := 4) (by norm_num) ?_ 6 ?_
   · exact_mod_cast (leadingDegree_costBoundB.mono fun κ =>
-      bobMachine_costWith_le κ (c κ) (hc κ)).costLe (by norm_num)
+      ((bobMachine κ).executionCost_le_costWith (c κ)).trans
+        (bobMachine_costWith_le κ (c κ) (hc κ))).costLe (by norm_num)
   · refine Filter.eventually_atTop.2 ⟨N₀, fun κ hκ => ?_⟩
-    have h := le_bobMachine_costWith κ hκ (c κ)
-    norm_num only [Rat.cast_ofNat, one_mul]
+    have h := le_bob_execution κ hκ (c κ)
+    norm_num only [Rat.cast_ofNat]
     exact_mod_cast h
 
 end Cost

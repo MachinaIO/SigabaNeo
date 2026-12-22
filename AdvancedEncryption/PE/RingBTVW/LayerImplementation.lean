@@ -1,5 +1,5 @@
 import PE.RingBTVW.LayerDecryption
-import SigabaNeoStd.Machines.Prog.BoundedInput
+import SigabaNeoStd.Machines.Prog.GuardLength
 import PE.RingBTVW.LayerKeyMachine
 import PE.RingBTVW.LayerEncryptionLaw
 import PE.RingBTVW.LayerRecovery
@@ -10,7 +10,10 @@ open SigabaNeo SigabaNeo.Encode SigabaNeo.Lattices SigabaNeo.Tape Fresh Family P
 
 /-- Check the entire request length before running the public key sampler. -/
 noncomputable def guardedKeyMachine (S : ℕ) (hS : 0 < S) (n : ℕ) : Machine :=
-  (Tape.Prog.boundedInput (keyInputBound S hS n)).andThenGuard (publicKeyMachine S hS n)
+  let m := parameterIndex S n
+  let c := config m (predicateBound S n)
+  (publicKeyProgram S n (digit_capacity m) c (tryConfig m)).toMachineGuarded
+    255 (keySamplePorts 0) (keyInputBound S hS n)
 
 theorem guardedKey_run {S : ℕ} (hS : 0 < S) (n : ℕ) (pk e r) (w : List Bool) :
     let m := parameterIndex S n
@@ -28,8 +31,8 @@ theorem guardedKey_run {S : ℕ} (hS : 0 < S) (n : ℕ) (pk e r) (w : List Bool)
       Tape.Prog.length_frame,List.length_nil,FixedEnc.length,Nat.add_zero]
     dsimp only [c,m]
     omega
-  rw [guardedKeyMachine,Machine.run_andThenGuard,Tape.Prog.boundedInput_run,PMF.pure_bind]
-  by_cases h : w.length ≤ predicateBound S n <;> simp [size,h]
+  erw [guardedKeyMachine,XProg.run_toMachineGuarded _ (publicKeyProgram_wf ..)]
+  simp only [size,publicKeyMachine]
 
 noncomputable def implementation (S : ℕ) (hS : 0 < S) (n : ℕ) : Impl PE.sig where
   machine

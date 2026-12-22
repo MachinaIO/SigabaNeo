@@ -10,7 +10,7 @@ example between constructions of iO). Absolute running times are out of scope.
 
 ## Growth
 
-Every cost and every strength is a `Growth`, a description of `log₂` of a function of `λ`:
+A growing cost or strength uses `Growth` to describe `log₂` of a function of `λ`.
 
 ```lean
 /-- log₂ f(λ) = (c + o(1)) · λ^d · (log₂ λ)^e.
@@ -53,8 +53,16 @@ rounded to the safe side: down in a strength, up in an attack or a cost.
 
 ## Costs
 
-The cost of a machine is `Machine.cost = time + descLen` (`SigabaNeo/Trusted/Machine.lean`): its
-clock plus the length of its transition table. It is a natural number for each concrete machine.
+For attackers and reductions, `Machine.cost` counts the clock and transition
+table. `Machine.costWith` adds the worst total price of oracle queries. See
+[Machine.lean](../SigabaNeo/Trusted/Machine.lean).
+
+Submitted algorithms use [`Machine.executionCost`](../SigabaNeo/Trusted/ExecutionCost.lean).
+For each raw input, coin path and sequence of oracle replies, add the number of live
+steps until halt or timeout to the total price of the queries on that path. Take the
+maximum of that sum and add the transition table length. A larger clock alone does
+not increase this cost if every path already halts before the old cutoff.
+
 Asymptotic objects have **one machine per `λ`**:
 
 * an implementation is a family `ℕ → Impl sig`;
@@ -136,8 +144,7 @@ many sizes (say, even `n`) still lowers `H θ`, which is then conservative at th
 
 ## Primitives, submissions and `Spec`
 
-**Primitive.** A primitive specifies algorithm signatures, propositions about implementation families,
-and a cost function at each `λ`. Each computational security proposition fixes its required
+**Primitive.** A primitive specifies algorithm signatures and propositions about implementation families. Each computational security proposition fixes its required
 strength, for example `(1, 1, 0)` for `λ` bits. Submissions to the same primitive are compared
 under the same propositions.
 
@@ -186,34 +193,18 @@ positive slack requires both eventual inequalities at every sufficiently large i
 `cost a = ⊥`, a certificate supplies a fixed upper bound and eventual positivity (Θ(1)).
 `CostRate` extends the cost ranking with this least value. Assumption strengths use `Growth`.
 
+The DSL theorem `U : U.target` also proves initial premise validity. Its target is
+`Submission.Goal P X.assumptions U.data`, where `X` is the named problem and `P` is
+the primitive with all remaining holes filled. Later changes to a registry affect
+eligibility without changing the original theorem.
+
 ## Oracle models
 
-**Honest implementations never call oracles.** An oracle is always replaced in the implementation
-by a concrete machine (its instantiation), so its cost is part of the honest cost automatically.
-
-Oracles appear only in **model proofs**. Anyone, Design AI included, may define an oracle model: a
-law of initial oracle states and a stateful handler. Attackers in the model are `Machine ops`,
-which run against the handler (`Machine.runWith`). Every query takes steps, so `time` bounds the
-number of queries, and a query bound is a cost bound. The oracle state is drawn inside the game,
-after the attacker is fixed, so `descLen` cannot store precomputation on it.
-
-A model is used through a **registered claim** about the instantiated scheme:
-
-* The submitter gives one game `G` parameterized by an oracle: `G O` is the game with the ideal
-  oracle `O`, and `G M` the game with the instantiation `M` in its place.
-* The registration requires a proof of `Hard (G O) T`, with attackers that query `O`.
-* What is registered is the assumption that `G M` has strength `T`. Its problem is the oracle-free
-  game `G M`, and Cryptanalysis AI lowers it by attacking `G M`.
-
-The structure guarantees that the claim concerns the same game as the model proof. The model proof
-is required, so a submitter cannot register the security of its own scheme without one. The claim
-is attackable, so a model that is unsound in reality (an ideal VBB obfuscation oracle, say, which
-would make iO trivial) does not give a durable strength. This applies to the random oracle model
-as well. There are schemes that are secure in the ROM and insecure under every instantiation
-(Canetti–Goldreich–Halevi; Goldwasser–Kalai for Fiat–Shamir).
-
-Each model carries a label, well-studied (random oracle, ideal cipher, generic group) or new, so
-that results can be filtered by the models they rely on.
+A problem lists allowed oracle instances. A submission selects among them. Its algorithms
+and the game's adversary can query public operations on a shared history. Each requirement
+is quantified over all implementations satisfying the oracle properties. A reduction to an
+oracle-free assumption must account for its own simulation. See [the DSL](DSL.md#7-oracles)
+and the [Regev submission](../SigabaNeoStd/Examples/README.md).
 
 ## Attacks are proven
 
@@ -230,7 +221,7 @@ being compared. An oracle-query bound counts calls under the access rules of tha
 
 ## Implementation
 
-The trusted modules `Growth`, `Assumption`, `Oracle`, `Primitive`, `Submission` and `Benchmark`
+The trusted modules `Growth`, `Assumption`, `Oracle`, `Primitive`, `ExecutionCost`, `Submission` and `Benchmark`
 implement these definitions. `Growth.covers` decides premise comparisons, `Registry.lower` takes a
 proof of a strictly cheaper attack, and `Spec.prop_of_valid` discharges each valid premise using
 the updated registry claims. In the local harness, `Standings.recordAttack` lowers the entry when the

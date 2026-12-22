@@ -158,8 +158,12 @@ class TestStatementGenerator(unittest.TestCase):
             ["Definitions.Def_P", "Definitions.Def_Impl"], "P", "R", "as", "u"
         )
         self.assertEqual((d1, s1), (d2, s2))
-        self.assertIn("SigabaNeo.Spec (P) (R) (u)", s1)
-        self.assertIn("(u).Valid (SigabaNeo.Registry.initial (as))", s1)
+        self.assertIn("SigabaNeo.Submission.Goal (P) (as) ((u) : SigabaNeo.Submission (P) (R))", s1)
+        decl, src = ST.generate_dsl_submission(["Example"], "Example.Solution")
+        self.assertIn("SigabaNeo.Submission.Goal _ _ Example.Solution.data", src)
+        self.assertIn(f"example : {decl} := Example.Solution", src)
+        with self.assertRaises(ValueError):
+            ST.generate_dsl_submission(["Example"], "Example.Solution\n#check True")
 
         da, sa = ST.generate_attack(["Definitions.Def_A"], "A", "shape0", "SigabaNeo.Growth.poly 2")
         self.assertTrue(da.startswith("Target_Attack_"))
