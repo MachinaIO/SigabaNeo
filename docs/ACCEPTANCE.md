@@ -25,7 +25,7 @@ See [Design](DESIGN.md) for the proof policy and trusted base.
 
 ## Reproduction
 
-Use the [standalone setup](VERIFICATION.md) or the [quick start](../README.md#try-a-standalone-project).
+Use the [standalone setup](VERIFICATION.md) or the [quick start](../README.md#quick-start).
 The clean build used a source export without a Git checkout, existing Core build,
 project cache or installed plugin requirement. Only the 11 locked dependency checkouts
 and their provisioned build products were copied. All 11 revisions were checked.
