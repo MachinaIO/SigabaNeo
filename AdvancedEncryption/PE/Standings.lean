@@ -32,17 +32,17 @@ end
 
 /-- ExpLUT's largest claimed cost is below RingBTVW's. -/
 theorem expLUT_maxCost_lt :
-    ExpLUT.LayerFamily.submission.data.maxCost <
-      RingBTVW.LayerProgram.submission.data.maxCost := by
-  have hE : ExpLUT.LayerFamily.submission.data.maxCost ≤
+    ExpLUT.data.maxCost <
+      RingBTVW.data.maxCost := by
+  have hE : ExpLUT.data.maxCost ≤
       ((Growth.polynomial 26 (by decide) : Growth) : CostRate) :=
     Finset.sup_le fun a _ => by
       cases a
       · show ((Growth.polynomial 25 (by decide) : Growth) : CostRate) ≤ _; decide
       all_goals show ((Growth.polynomial 26 (by decide) : Growth) : CostRate) ≤ _; decide
   have hR : ((Growth.polynomial 48 (by decide) : Growth) : CostRate) ≤
-      RingBTVW.LayerProgram.submission.data.maxCost :=
-    (Finset.le_sup (f := RingBTVW.LayerProgram.submission.data.cost)
+      RingBTVW.data.maxCost :=
+    (Finset.le_sup (f := RingBTVW.data.cost)
       (Finset.mem_univ (PredicateEncryption.Alg.dec : GrowingBranchingPE.Alg)) :)
   exact lt_of_le_of_lt hE (lt_of_lt_of_le (by decide) hR)
 

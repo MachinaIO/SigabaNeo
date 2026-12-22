@@ -472,11 +472,15 @@ theorem indexed_hiding (S : ℕ) (hS : 0 < S) :
   obtain ⟨_,clock⟩ := ReductionSetup.key_clock S hS
   exact hiding_of_key_clock S hS clock
 
-/-! ### The closed submission -/
+end AdvancedEncryption.ExpLUT.LayerFamily
 
-open SigabaNeo.DSL Growing in
+namespace AdvancedEncryption.PE
+
+open SigabaNeo SigabaNeo.DSL BranchingProgram BranchingProgram.Growing
+open AdvancedEncryption.ExpLUT.LayerFamily
+
 /-- ExpLUT at the problem's fixed width. Only attribute hiding requires a premise. -/
-sigaba submission submission : GrowingBranchingPE where
+sigaba submission ExpLUT : GrowingBranchingPE where
   implementation := fun n ↦ PE.toImpl (implementation Growing.width Growing.width_pos n)
   cost
     setup  := growth(κ ^ 25)
@@ -484,7 +488,7 @@ sigaba submission submission : GrowingBranchingPE where
     keyGen := growth(κ ^ 26)
     dec    := growth(κ ^ 26)
   correctness assumes nothing
-  attributeHiding assumes circularRingLWE (shape := LayerFamily.problemSchedule Growing.width)
+  attributeHiding assumes circularRingLWE (shape := problemSchedule Growing.width)
   proof
     correctness := by
       intro _ J _
@@ -507,4 +511,4 @@ sigaba submission submission : GrowingBranchingPE where
     cost keyGen := cost_tight Growing.width Growing.width_pos .keyGen
     cost dec := cost_tight Growing.width Growing.width_pos .dec
 
-end AdvancedEncryption.ExpLUT.LayerFamily
+end AdvancedEncryption.PE

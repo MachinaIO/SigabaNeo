@@ -971,7 +971,7 @@ To update an existing submission, follow the [Regev example](../SigabaNeoStd/Exa
   positive constant width for both implementations. It also fixes the attributes, messages
   and both targets. Each submission chooses the parameters and initial strength of its
   dependencies through its schedules. Only attribute hiding uses those premises.
-  The closed proof covers correctness, attribute hiding, four tight execution costs
-  and initial validity.
+  The submissions `AdvancedEncryption.PE.ExpLUT` and `AdvancedEncryption.PE.RingBTVW` each
+  prove correctness, attribute hiding, four tight execution costs and initial validity.
   `PE.Standings` compares their maximum cost degrees (26 versus 48).
 * The `sigaba-problem-author` skill writes `sigaba primitive` and `sigaba problem`.
