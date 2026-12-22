@@ -145,6 +145,13 @@ the check fails.
    (for example with `debug.skipKernelTC`) is caught here. The std modules the definitions import
    are part of the claim's meaning, and are read like the core's definitions.
 
+For a closed DSL submission the CLI also sets `submissionTheorem` in `claim.json`.
+The checker requires an empty hypothesis list, the exact named theorem `U : U.target`
+as the proof term, and a target of the form `Submission.Goal P families U.data`.
+It replays the claim's definitions and **all** loaded Std and DSL modules, because
+the module defining `U.data` also contains the proof of `U.target`. The rule
+against importing workspace proof modules from the definitions still applies.
+
 Its report gives the claim directory (resolved), the established proposition, the outcome
 (`proved` or `refuted`), the axioms, and `referenced hypotheses`: the hypotheses whose variable
 occurs in the proof.

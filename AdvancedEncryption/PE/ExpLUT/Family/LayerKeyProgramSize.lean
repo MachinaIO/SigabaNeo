@@ -198,7 +198,7 @@ theorem sample_program_size (b : ℕ) :
   intro t
   exact Nat.add_le_add_left (size_coinsF_le (n := count t) (m := count t) Nat.lt_two_pow_self) _
 
-/-- State count of the full validated KeyGen, including the bounded input loader. -/
+/-- State count of the full validated KeyGen, including the whole-word input loader. -/
 theorem key_states_upper (S : ℕ) (hS : 0 < S) :
     PolyCost (fun t => (keyMachine S hS t).states) 18 := by
   let b := address S
@@ -211,10 +211,10 @@ theorem key_states_upper (S : ℕ) (hS : 0 < S) :
   let framed := (k KeyMachine.parse.size).add ((front_size b).succIndex.add
     (output.add (k KeyMachine.frameKeyP.size)))
   obtain ⟨a,c,states⟩ := TableFormat.checked_states hS
-  apply (((framed.add ((k 37).mul (key_input_degree S hS))).add ((k a).mul PolyCost.index)).add (k c)).mono
+  apply (((framed.add ((k 36).mul (key_input_degree S hS))).add ((k a).mul PolyCost.index)).add (k c)).mono
   intro t
   let p := KeyMachine.framed (d t) S t (boxBits b (t+1)) (acceptRadius b (t+1))
-  have eq : (keyMachine S hS t).states = p.size + 37*keyInputSize S hS t + a*t + c :=
+  have eq : (keyMachine S hS t).states = p.size + 36*keyInputSize S hS t + a*t + c :=
     states t (keyInputSize S hS t) p
   rw [eq]
   simp only [p,KeyMachine.framed,KeyMachine.outputProgram,KeyMachine.program,XProg.size_seq,XProg.size_prog]

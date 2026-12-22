@@ -6,7 +6,11 @@ namespace SigabaNeo.DSL.Tests
 
 open SigabaNeo SigabaNeo.DSL
 
-sigaba oracle KeyedHash (δ : ℝ) (t : Growth) where
+sigaba oracle KeyedHash where
+  slots
+    δ : ℝ
+    t : Growth
+
   public algorithms
     Eval (k : BitVec κ, x : Bits) → (y : BitVec κ)
   cost
@@ -35,7 +39,7 @@ example (δ : ℝ) (t : Growth) (I : ℕ → OracleImpl 1) :
       let hard := DecisionHard 2 (fun _ _ ↦ 0) hiddenKey input ext t
       (∀ κ, AdvLeAll 2 (hiddenKey κ) (input κ) (ext κ) δ) ∧ hard ∧ hard := rfl
 
--- A problem can pass its own target to the oracle before the submission is instantiated.
+-- A closed problem supplies both the statistical bound and the target by name.
 sigaba primitive Consumer where
   given (unary κ)
   algorithms
@@ -46,25 +50,22 @@ sigaba primitive Consumer where
     return y.length ≠ κ
   requirement FixedLength := Pr[WrongLength] ≤ 0
 
-sigaba problem InModel (t : Growth) : Consumer where
+sigaba problem InModel : Consumer where
   implementation := ?
   cost Invoke := ?
-  assumptions := ? ⊆ []
-  oracles := ? ⊆ [KeyedHash 1 t]
+  oracles
+    Token := KeyedHash
+      δ := 1
+      t := growth(κ ^ 2)
 
-sigaba submission ViaOracle (t : Growth) (impl : ℕ → Impl Consumer.sig 1) : InModel t where
-  implementation := impl
-  cost
-    Invoke := growth(κ ^ 2)
-  oracles := [KeyedHash 1 t]
-  FixedLength assumes nothing
-
-example (t : Growth) (impl : ℕ → Impl Consumer.sig 1) :
-    (ViaOracle t impl).oracle = Oracle.join [KeyedHash 1 t] := rfl
+example : InModel.oracles = [KeyedHash 1 (growth(κ ^ 2))] := rfl
 
 /-- error: oracle properties do not support SearchHard -/
 #guard_msgs in
-sigaba oracle BadSearch (t : Growth) where
+sigaba oracle BadSearch where
+  slots
+    t : Growth
+
   public algorithms
     Read (x : Bits) → (y : Bits)
   cost
