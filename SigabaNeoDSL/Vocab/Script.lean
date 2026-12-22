@@ -5,7 +5,7 @@ import SigabaNeo.Trusted.Oracle
 # Game scripts and their interpreter
 
 A game is a challenger written as a script (`Prog`) that talks to one adversary, an explicit
-machine `A : Machine ops` (or, for the properties of oracles, any strategy). This module fixes,
+machine `A : Machine ops` (or, for statistical oracle properties, any strategy). This module fixes,
 once, what every script means (docs/DSL.md, §4).
 
 **Scripts.** `Prog α` is a deep embedding: one constructor per statement of the DSL.
@@ -384,7 +384,8 @@ def guess (b : Bool) (r : Result Unit) : Bool :=
 end Result
 
 /-- An adversary strategy with `ops` channels: on its input, a program of queries ending with its
-output. Every machine is one (`Prog.run`); the properties of oracles quantify over all of them. -/
+output. Statistical oracle properties quantify over all strategies, including machines
+(`Prog.run`). -/
 abbrev Strategy (ops : ℕ) := Bits → ProbOracleComp (fun _ : Fin ops × Bits => Bits) Bits
 
 /-- The end of a run, after the adversary's output and the state of the challenger. -/

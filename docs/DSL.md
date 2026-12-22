@@ -392,13 +392,14 @@ problems:
 | `SearchHard G at t` | `cost ≳ t · Pr[G]` |
 | `DecisionHard G' at t` | `cost ≳ t · Adv[G']²` |
 
-The shorthand names the kind of problem; the squared advantage of decision problems (the usual
-bit-security convention) is part of its definition, and `#sigaba_show` prints the expansion.
+The shorthand names the kind of problem. Decision problems use squared advantage in both
+forms. `#sigaba_show` displays the original declaration.
 
 * `cost ≳ t · g` is the core's `HardGame`: for every `ε > 0`, on all large `κ`, every admissible
   `A` has `2^{(c−ε)·κ^d·log^e κ} · g ≤ cost A`. The ε/filter structure exists only there. In the
   asymptotic forms an inadmissible adversary has gain `0`.
-* In the statistical forms (`Pr[…] ≤ …`, `Adv[…] ≤ …`) the adversary is a machine of any cost.
+* Statistical requirements quantify over machines of any cost. Statistical oracle properties
+  quantify over all strategies (§7.2).
 * `cost` includes the adversary's queries to the submission's oracles (§2.5). Probabilities
   include the oracles' randomness.
 * `Pr[G] ≤ 1 / t` uses the same `Growth` and the same slack as the security targets, so
@@ -508,13 +509,32 @@ non-programmable random oracle is another oracle, without `Program` and `Program
   for domain separation, tag the input (`Hash ("sig", m)`). A fixed type may be written instead.
 * **`cost`**: the cost of one call of each algorithm, as an expression in `κ` and the input
   length `|x|` (the length of `bits x`). It is a definition, not proved.
-* **`game` and `property`**: games as in §4, which may call the oracle's own algorithms by name;
-  `property N := claim` with a claim of §5. Properties are **not proved: they hold by
-  definition** (§7.3). In the statistical forms the adversary of a property is an **arbitrary
-  strategy**, not only a machine; otherwise an oracle satisfying the property need not behave
-  ideally. In the asymptotic forms it is a machine.
+* A **`game`** may call the oracle's own algorithms by name.
+  Each **`property N := claim`** contributes a conjunct to `Oracle.Holds` (§7.3).
+  Statistical properties such as `Adv[Lazy] = 0` quantify over **all strategies**.
+  A computational property can use `DecisionHard G at t` or equivalently
+  `cost ≳ t · Adv[G]²` for a distinguishing game `G` and a target `t : Growth`.
+  The search forms and `Pr[G] ≤ 1 / t` remain restricted to primitive requirements.
 * Oracle algorithms carry no `randomized` mark: their behaviour is determined by the properties
   only.
+
+An oracle with a slot `t : Growth` and a keyed algorithm `Eval` can specify
+computational indistinguishability from a random function as follows.
+
+```lean
+  game HiddenKey (real : Bool) :=
+    k ← $ BitVec κ
+    oracle F (x : Bits) memo := if real then Eval k x else uniform (BitVec κ)
+
+  property Pseudorandom := DecisionHard HiddenKey at t
+```
+
+Here `Eval` takes a κ-bit key and a word and returns a κ-bit value.
+The adversary is a machine given `unary κ` with a message channel and a channel for `F`.
+It has no direct channel to `Eval`. As in §4.3, queries to `F` take machine steps and
+carry no extra charge. The declared cost of `Eval` applies when a submission uses the oracle.
+The cost bound uses the machine's squared advantage as in §5.1. A property is a condition on
+the allowed implementations, so declaring it does not prove that a given implementation meets it.
 
 ### 7.3 Meaning of using an oracle
 
