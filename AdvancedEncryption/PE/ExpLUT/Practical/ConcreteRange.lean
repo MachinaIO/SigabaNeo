@@ -356,4 +356,3 @@ theorem lift_bottom (b z : ℤ) (hb : |b| < 2^61) (hz : |z| ≤ 2^20) :
 
 end
 end AdvancedEncryption.ExpLUT.Practical.ConcreteRange
-

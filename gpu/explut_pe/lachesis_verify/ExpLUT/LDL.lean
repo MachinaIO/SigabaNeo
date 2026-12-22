@@ -1,4 +1,4 @@
-import PE.ExpLUT.Practical.IR.BatchCode
+import PE.ExpLUT.Practical.IR.Panel
 import ExpLUT.Division
 import ExpLUT.ScaledRoot
 
@@ -168,6 +168,33 @@ theorem ldl_batch_probes (p : Nat) (s : Parameters) (init : Nat → Matrix) :
   obtain ⟨tr,h⟩ := complete p (s.batch init)
   exact ⟨tr,_,h,fun _ setup => batch_success init setup,fun _ eq => batch_slots eq⟩
 
+/-- Descending in-place writes for the top rows, ascending writes for
+the bottom rows, and the exact out-of-footprint frame. -/
+theorem ldl_apply_probes (p : Nat) (s : Application) (addr : Nat → Nat) (x : Matrix)
+    (sep : s.Separate addr) :
+    ∃ tr r, Runs p (s.inPlace addr x) tr r ∧
+      Reaches (s.Ready (x ∘ addr)) (s.Complete addr x) r := by
+  obtain ⟨tr,h⟩ := complete p (s.inPlace addr x)
+  exact ⟨tr,_,h,s.run addr x sep⟩
+
+/-- The real inverse coefficient is divided by N after summing over
+frequencies. A complete trace includes the exact failure decision. -/
+theorem ldl_online_probes (p : Nat) (s : Online) :
+    ∃ tr r, Runs p s.centers tr r ∧ (r.isSome ↔ s.Ready) ∧
+      (∀ cs, r = some cs → ∀ a < s.width*s.length,
+        cs a = value (s.inverseAt s.colored a)) := by
+  obtain ⟨tr,h⟩ := complete p s.centers
+  exact ⟨tr,_,h,s.status,fun _ ok => (s.published ok).2⟩
+
+theorem ldl_panel_probes (p : Nat) (s : Parameters) (init : Nat → Matrix) (zs : List (Nat → Int)) :
+    ∃ tr, Runs p (s.panel init zs) tr ((value (s.batch init)).map fun u =>
+      zs.map fun z => value (s.online u z).centers) := by
+  rw [← s.reuse]
+  exact complete _ _
+
+#print axioms ldl_panel_probes
+#print axioms ldl_online_probes
+#print axioms ldl_apply_probes
 #print axioms ldl_batch_probes
 #print axioms ldl_setup_probes
 #print axioms ldl_published

@@ -148,4 +148,38 @@ Run `make pe-ir-words` here for a byte comparison of the CPU and both Lean
 evaluators. `make ARCH=sm_89 pe-ir-words-gpu` includes the device. The
 regression vectors exercise 720 scalar outputs and 21 frequency slots
 with four rows at length 16, including initialization and pivot failures.
-These are bounded differential tests.
+Four additional draws exercise the in-place application and inverse
+transform, including two injected failures. These are bounded differential
+tests.
+
+## Online use of the direct bank
+
+[Panel.lean](../../../AdvancedEncryption/PE/ExpLUT/Practical/IR/Panel.lean)
+describes an offline factor bank shared between draws. The application
+visits top rows in descending order, then visits bottom rows in ascending
+order. A failed draw leaves the bank available for later attempts.
+`ldl_panel_probes` connects this program to individual arithmetic probes.
+
+[WordRelease.lean](../../../AdvancedEncryption/PE/ExpLUT/Practical/IR/WordRelease.lean)
+connects the direct word operations through the final center division to
+the parsed PEIR program. Rounding, residuals, gadget draws and the final
+cutoff use the finite operators. The guarded interpreter rejects an
+inadmissible trapdoor. On admitted setups its transcript agrees with the
+original template on the same tape, including unauthorized calls.
+
+[WordReliability.lean](../../../AdvancedEncryption/PE/ExpLUT/Practical/IR/WordReliability.lean)
+charges admission failures in the full authorized failure budget. With
+independent fair bits, five extension candidates and at least 23 attempts
+per column, the bounds for one run are as follows.
+
+| Profile | Upper bound | Independent prepublication trials for a bound of 2⁻¹²⁸ |
+| --- | ---: | ---: |
+| `small` | 1.202 × 10⁻¹¹ | 4 |
+| `smallNoisy` | 1.26 × 10⁻¹¹ | 4 |
+| `calendar` | 4.391 × 10⁻¹⁵ | 3 |
+
+The restart law discards an entire aborted run before publication. It
+never tests the plaintext to decide whether to retry. The direct proofs
+do not establish the execution of the fused CUDA kernels, the presence
+of the admission test in a particular binary or the fairness of the
+deterministic regression store.

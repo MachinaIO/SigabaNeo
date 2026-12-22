@@ -63,7 +63,7 @@ import PE.ExpLUT.Practical.Correctness.ListingCost
 import PE.ExpLUT.Practical.Correctness.FileReliability
 import PE.ExpLUT.Practical.Correctness.Deliver
 import PE.ExpLUT.Practical.IR.Accelerator
-import PE.ExpLUT.Practical.IR.WordBatch
+import PE.ExpLUT.Practical.IR.WordReliability
 
 /-! Practical parameters and conditional games for ExpLUT PE, independent of the
 registry used by the asymptotic submission. -/

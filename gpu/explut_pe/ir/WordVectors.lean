@@ -1,4 +1,4 @@
-import PE.ExpLUT.Practical.IR.ScaleCode
+import PE.ExpLUT.Practical.IR.Panel
 
 /-! Print all significant words, including intermediate failed matrices.
 The host and CUDA executables generate their own inputs and results. -/
@@ -48,9 +48,40 @@ private def vector (id : Nat) : IO Unit := do
     for i in [:p.rows*p.cols] do IO.println (showC (t i))
     for i in [:p.rows*p.rows] do IO.println (showC (s.matrix i))
 
+private def whiteInput (id a : Nat) : Int :=
+  (↑((a*a*23+41*a+id*5) % 73) - (36:Int)) * 2^47 + ↑(97*a)
+
+private def poison (u : Output) (id : Nat) : Output :=
+  if id = 2 then
+    let x := (u.bank 2).2
+    let t := x.matrix 4
+    let y := { x with matrix := put x.matrix 4 { t with re := { t.re with bad := true } } }
+    { u with bank := fun i => if i = 2 then ((u.bank 2).1,y) else u.bank i }
+  else if id = 3 then
+    let b := { u.data.scale.bottom with bad := true }
+    { u with data := { u.data with scale := { u.data.scale with bottom := b } } }
+  else u
+
+private def direct (id : Nat) : IO Unit := do
+  let p := args (id%2)
+  let some u := value (p.batch (fun _ _ => czero))
+    | throw (IO.userError "batch unexpectedly failed")
+  let s := p.online (poison u id) (whiteInput id)
+  let w := value s.white
+  let a := value s.applyAll
+  let cs := value s.centers
+  unless a.ok == decide (id < 2) && a.ok == cs.isSome do
+    throw (IO.userError s!"unexpected draw status {id}")
+  IO.println s!"draw {id} {cs.isSome.toNat}"
+  for k in [:s.width*s.length] do IO.println (showC (w k))
+  for k in [:s.width*s.length] do IO.println (showC (a.matrix k))
+  if let some f := cs then
+    for k in [:s.width*s.length] do IO.println (showQ (f k))
+
 def main (_ : List String) : IO Unit := do
   for x in words do
     for y in words do
       for op in [Op.plus,.minus,.times,.divide,.root] do
         IO.println (showQ (computeQ op x y))
   for i in [:21] do vector i
+  for i in [:4] do direct i
