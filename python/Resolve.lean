@@ -38,7 +38,7 @@ private def resolve (ws : Workspace) (target : Name) : IO Json := do
       | throw <| IO.userError s!"ambiguous module ownership for {m}"
     if m == target && !mod.pkg.isRoot then
       throw <| IO.userError s!"{m} belongs to a dependency"
-    unless mod.leanArgs.isEmpty && mod.lib.plugins.isEmpty && mod.lib.dynlibs.isEmpty do
+    unless mod.leanArgs.isEmpty && mod.weakLeanArgs.isEmpty && mod.lib.plugins.isEmpty && mod.lib.dynlibs.isEmpty do
       throw <| IO.userError s!"unsupported compiler flags or native plugins for {m}"
     let path := mod.leanFile
     unless ← path.pathExists do throw <| IO.userError s!"missing source for {m} at {path}"

@@ -7,7 +7,8 @@ import secrets
 import tempfile
 from pathlib import Path
 
-from sigaba_project import Project, compile_module, lean_name, module_file, select_project
+from sigaba_project import (Project, compile_module, lean_name, module_file, module_name,
+                            select_project)
 from sigaba_runtime import AXIOMS, CORE, LIB, Failure, Runtime, fingerprint, read_object
 
 SNAPSHOT = "sigaba-problem-v1"
@@ -21,15 +22,15 @@ def _snapshot(path: Path) -> dict:
     if doc.get("format") != SNAPSHOT or identity != fingerprint(doc):
         raise Failure("approval", "invalid approval reference or checksum")
     try:
-        lean_name(doc["module"])
+        module_name(doc["module"])
         lean_name(doc["problem"])
         modules = doc["modules"]
-        names = [lean_name(m["module"]) for m in modules]
+        names = [module_name(m["module"]) for m in modules]
         if (not names or names[-1] != doc["module"] or len(set(names)) != len(names)
                 or not all(isinstance(m["text"], str) and isinstance(m["source"], str)
                            and isinstance(m["package"], str) and isinstance(m["options"], dict)
                            and isinstance(m["imports"], list)
-                           and all(lean_name(i) for i in m["imports"]) for m in modules)
+                           and all(module_name(i) for i in m["imports"]) for m in modules)
                 or not all(isinstance(doc[k], str) for k in ("leanToolchain", "coreDigest",
                                                                "lockDigest"))):
             raise ValueError
@@ -116,7 +117,7 @@ def run(*, project: Path | None, module: str, theorem: str = "", against: Path |
         "approved_problem" if against is not None else "submission")
     info = dict(scope=scope, module=module, theorem=theorem, approvedProblemMatched=None)
     try:
-        lean_name(module)
+        module_name(module)
         if out is not None:
             lean_name(problem)
             if out.exists():

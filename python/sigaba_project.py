@@ -18,15 +18,32 @@ CONFIGS = ("lakefile.toml", "lakefile.lean")
 CORE_URLS = {"https://github.com/MachinaIO/SigabaNeo", "https://github.com/MachinaIO/Sigaba-Neo"}
 
 
+def _is_lean_segment(s: str) -> bool:
+    if not s or not (s[0].isalpha() or s[0] == "_"):
+        return False
+    return all(
+        ch.isalnum() or ch in "_'!?"
+        or 0x2070 <= ord(ch) <= 0x209F
+        or 0x1D62 <= ord(ch) <= 0x1D6A
+        or ord(ch) in (0x00B2, 0x00B3, 0x00B9)
+        for ch in s[1:]
+    )
+
+
+def module_name(value: str) -> str:
+    if not isinstance(value, str) or not value or not all(s.isidentifier() for s in value.split(".")):
+        raise Failure("selection", f"invalid or unsupported Lean module name: {value!r}")
+    return value
+
+
 def lean_name(value: str) -> str:
-    if not isinstance(value, str) or not all(s.replace("'", "_").isidentifier()
-                                             for s in value.split(".")):
+    if not isinstance(value, str) or not value or not all(_is_lean_segment(s) for s in value.split(".")):
         raise Failure("selection", f"invalid or unsupported Lean name: {value!r}")
     return value
 
 
 def module_file(name: str) -> Path:
-    return Path(*lean_name(name).split(".")).with_suffix(".lean")
+    return Path(*module_name(name).split(".")).with_suffix(".lean")
 
 
 def configuration(root: Path) -> str:
@@ -136,14 +153,14 @@ def _package_sources(root: Path, destination: Path, excluded: set[Path], budget:
 
 def _check_packages(plan: dict, root: str, roots: dict, entries: dict):
     seen = set()
+    graph: dict[str, list[str]] = {}
     for pkg in plan["packages"]:
         name = pkg["name"]
         if name not in roots or name in seen or pkg["declared"] != name:
             raise Failure("dependencies", f"unexpected or duplicate Lake package {name}")
         seen.add(name)
         dependencies = [dep["name"] for dep in pkg["dependencies"]]
-        if name == root and "SigabaNeo" not in dependencies:
-            raise Failure("dependencies", "the selected project must require SigabaNeo directly")
+        graph[name] = dependencies
         if len(set(dependencies)) != len(dependencies):
             raise Failure("dependencies", f"duplicate dependency in {name}")
         for dep in pkg["dependencies"]:
@@ -160,6 +177,15 @@ def _check_packages(plan: dict, root: str, roots: dict, entries: dict):
                 raise Failure("dependencies", f"configured Git pin for {key} differs from lock")
     if seen != set(roots):
         raise Failure("dependencies", "Lake dependency closure differs from manifest")
+    reachable, stack = set(), [root]
+    while stack:
+        cur = stack.pop()
+        if cur in reachable:
+            continue
+        reachable.add(cur)
+        stack.extend(dep for dep in graph.get(cur, ()) if dep in graph or dep == "SigabaNeo")
+    if "SigabaNeo" not in reachable:
+        raise Failure("dependencies", "the selected project must require SigabaNeo")
 
 
 def _options(options: dict) -> list[str]:
@@ -170,7 +196,8 @@ def _options(options: dict) -> list[str]:
         lean_name(key)
         if type(value) not in (str, bool, int) or "\x00" in str(value) or len(str(value)) > 4096:
             raise Failure("resolution", f"unsupported Lean option {key}")
-        flags.append(f"-D{key}={json.dumps(value, ensure_ascii=False)}")
+        encoded = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+        flags.append(f"-D{key}={encoded}")
     return flags
 
 
@@ -178,7 +205,7 @@ def _closure(runtime: Runtime, sources: Path, target: str, root: str, plan: dict
              files: dict) -> list[dict]:
     by_name = {}
     for item in plan["modules"]:
-        name, package = lean_name(item["module"]), item["package"]
+        name, package = module_name(item["module"]), item["package"]
         if name in by_name or package not in files or (name == target and package != root):
             raise Failure("resolution", f"ambiguous or incorrect module ownership: {name}")
         rel = Path(item["source"])
@@ -193,7 +220,7 @@ def _closure(runtime: Runtime, sources: Path, target: str, root: str, plan: dict
         _options(item["options"])
         by_name[name] = dict(module=name, package=package, source=str(rel),
                              text=source_text(sources / package / rel), options=item["options"],
-                             imports=[lean_name(n) for n in item["imports"]])
+                             imports=[module_name(n) for n in item["imports"]])
     if target not in by_name:
         raise Failure("resolution", f"no project source for {target}")
     # Compile dependencies before importers. The checker verifies the actual loaded set.
@@ -266,7 +293,7 @@ class Project:
         if read_object(sources / name / "lake-manifest.json", "dependencies") != lock:
             raise Failure("dependencies", "manifest changed while staging")
         self.source_digest = fingerprint(files)
-        self.locks = fingerprint(dict(core=runtime.core_digest, pins=runtime.pins, project=name))
+        self.locks = fingerprint(dict(core=runtime.core_digest, pins=runtime.pins))
         self.dependency_digest = fingerprint(
             dict(locks=self.locks, local={k: v for k, v in files.items() if k != name}))
 

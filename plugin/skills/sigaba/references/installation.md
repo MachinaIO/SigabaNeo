@@ -45,7 +45,7 @@ prints a dependency block pinned to the selected checkout. Check that the commit
 available from the indicated repository before adding the block to `lakefile.toml`.
 
 ```sh
-printf '[[require]]\nname = "SigabaNeo"\ngit = "https://github.com/MachinaIO/SigabaNeo.git"\nrev = "%s"\n' \
+printf '[[require]]\nname = "SigabaNeo"\ngit = "https://github.com/MachinaIO/Sigaba-Neo.git"\nrev = "%s"\n' \
   "$(git -C "$CORE" rev-parse HEAD)"
 ```
 

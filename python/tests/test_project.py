@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tests"))
+sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "python")]
 from prepare_example import prepare  # noqa: E402
 
 CLI = [str(ROOT / "bin/sigaba")]
@@ -178,11 +178,23 @@ require SigabaNeo from {json.dumps(str(ROOT))}
         self.src.rename(lib / "ExampleProject")
         (self.project / "ExampleProject.lean").rename(lib / "ExampleProject.lean")
         with (self.project / "lakefile.toml").open("a") as f:
-            f.write('\nsrcDir = "lib"\nleanOptions = {autoImplicit = false}\n')
+            f.write('\nsrcDir = "lib"\nleanOptions = {autoImplicit = false, trace.profiler.output = "abc"}\n')
+        path = lib / "ExampleProject/Result.lean"
+        with path.open("a") as f:
+            f.write("""
+run_cmd do
+  let val := (← Lean.getOptions).get `trace.profiler.output ""
+  unless val == "abc" do throwError s!"unexpected option value: {val} (len {val.length})"
+""")
         value = self.verify(cwd=lib)
         self.assertEqual(value["problem"], "ExampleProject.Fixed")
+        # String options must not be double-quoted when passed to Lean.
+        from sigaba_project import _options
+        self.assertEqual(
+            _options({"autoImplicit": False, "maxHeartbeats": 400000, "trace.profiler.output": "abc"}),
+            ["-DautoImplicit=false", "-DmaxHeartbeats=400000", "-Dtrace.profiler.output=abc"],
+        )
         # A true theorem would elaborate if the verifier silently dropped the Lake option.
-        path = lib / "ExampleProject/Result.lean"
         with path.open("a") as f:
             f.write("\ntheorem shouldNotElaborate (x : UnknownType) : x = x := rfl\n")
         bad = self.verify(cwd=lib, status=1)
@@ -346,12 +358,16 @@ unsafe def forged._unsafe_rec (n : Nat) : Nat := n
 inductive TestProp : Prop | a | b
 unsafe def TestProp.ctorIdx._impl : TestProp → Nat := fun _ => 0
 @[implemented_by TestProp.ctorIdx._impl] def TestProp.ctorIdx : TestProp → Nat := fun _ => 0
+private def privHelper : Nat → Nat := fun n => n
+@[implemented_by privHelper] private def privReplaced : Nat → Nat := fun n => n + 1
 """)
         bad = self.verify(status=1)
         self.assertEqual(bad["phase"], "replay", bad)
-        self.assertCountEqual(bad["diagnostic"].splitlines(), [
-            "TestProp.ctorIdx is implemented_by", "TestProp.ctorIdx._impl is unsafe",
-            "forged._unsafe_rec is unsafe"])
+        lines = bad["diagnostic"].splitlines()
+        self.assertIn("TestProp.ctorIdx is implemented_by", lines)
+        self.assertIn("TestProp.ctorIdx._impl is unsafe", lines)
+        self.assertIn("forged._unsafe_rec is unsafe", lines)
+        self.assertTrue(any(l.endswith("privReplaced is implemented_by") for l in lines), lines)
 
     def test_v03_theorem_binding(self):
         for title, body, diagnostic in [
@@ -492,6 +508,25 @@ class Setup(ProjectTest):
         (local / "Fake.lean").write_text("def exampleValue : Nat := 2\n")
         replace(self.result, "import ExampleProject.Spec", "import ExampleProject.Spec\nimport SigabaNeo.Fake")
         self.assertIn("shadows a pinned library", self.verify(status=2)["diagnostic"])
+
+    def test_transitive_core_and_unicode_names(self):
+        from sigaba_project import _check_packages, lean_name, module_name
+        self.assertEqual(lean_name("Example.answer₀"), "Example.answer₀")
+        self.assertEqual(module_name("Example.Spec"), "Example.Spec")
+        roots = {"App": self.base / "app", "Shared": self.base / "shared"}
+        entries = {
+            "Shared": {"type": "path", "dir": "../shared"},
+            "SigabaNeo": {"type": "path", "dir": str(ROOT)},
+        }
+        plan = {
+            "packages": [
+                {"name": "App", "declared": "App",
+                 "dependencies": [{"name": "Shared", "path": "../shared"}]},
+                {"name": "Shared", "declared": "Shared",
+                 "dependencies": [{"name": "SigabaNeo", "path": str(ROOT)}]},
+            ]
+        }
+        _check_packages(plan, "App", roots, entries)
 
     def test_v08_interruption_and_timeout(self):
         before = self.result.read_bytes()

@@ -113,7 +113,7 @@ A valid checksum can be recomputed by anyone with write access. The snapshot is 
 to a human approval decision, never a signature.
 
 In `approved_problem` scope the verifier requires the reviewed module records, exact
-sources, effective options, project name, pinned imports and environment. It compiles the
+sources, effective options, pinned imports and environment. It compiles the
 specification from the snapshot before making any solution module available. It checks
 the problem's actual name, owner and loaded import closure and then the full submission.
 Keep proofs and implementation details outside the reviewed modules. Deliberate holes
@@ -136,13 +136,16 @@ never accepts a hypothesis as an extra Lean axiom.
 
 ## Limits
 
-The check relies on Lean's kernel, loader and artifact decoding, the installed software
-and the host isolation boundary. It does not establish the safety of executing candidate
-programs on the host, the intent of a specification, the truth of model assumptions or
-the absence of gaps in unused declarations. Executable configuration can depend on its
-environment. The verdict concerns the recorded resolution and modules produced in the
-supported isolated environment. It cannot certify arbitrary build hooks or reproduce
-another machine's build.
+The check relies on Lean's kernel, loader and artifact decoding (`importModules` /
+`CompactedRegion.read`), the installed software and the host isolation boundary.
+Because `.olean` files compiled by the pinned Lean executable inside the build sandbox
+are deserialized before kernel replay, adversarial or corrupted binary artifacts
+targeting Lean's `.olean` deserializer are outside the supported threat model.
+The check does not establish the safety of executing candidate programs on the host,
+the intent of a specification, the truth of model assumptions or the absence of gaps
+in unused declarations. Executable configuration can depend on its environment. The
+verdict concerns the recorded resolution and modules produced in the supported isolated
+environment. It cannot certify arbitrary build hooks or reproduce another machine's build.
 
 Use external CPU, memory, process, disk and time limits appropriate to the workload.
 An isolation failure, missing tool, timeout, interruption or invalid evidence gives no

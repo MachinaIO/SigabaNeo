@@ -35,3 +35,11 @@ class TestStatementGenerator(unittest.TestCase):
         bc = ST.generate_bind_check(["Tutorial.T"], da, ST.attack_expr("A", "shape0", "SigabaNeo.Growth.poly 2"), "SigabaNeo.Trusted.Assumption")
         self.assertIn(f"example : ({da} : Prop) =", bc)
         self.assertIn(":= rfl", bc)
+
+    def test_unicode_names_and_bind_check_usage(self):
+        decl, src = ST.generate_dsl_submission(["Example"], "Example.answer₀")
+        self.assertIn("Example.answer₀.data", src)
+        self.assertTrue(decl.startswith("Target_Submission_"))
+        with self.assertRaises(SystemExit) as cm:
+            ST.main(["bind-check", "--import", "Example", "--candidate", "C", "--target-kind", "attack"])
+        self.assertEqual(cm.exception.code, 2)

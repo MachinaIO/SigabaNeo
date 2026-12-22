@@ -9,18 +9,26 @@ import re
 import sys
 from pathlib import Path
 
-IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_']*(?:\.[A-Za-z_][A-Za-z0-9_']*)*$")
-MOD_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$")
+def _is_lean_segment(s: str) -> bool:
+    if not s or not (s[0].isalpha() or s[0] == "_"):
+        return False
+    return all(
+        ch.isalnum() or ch in "_'!?"
+        or 0x2070 <= ord(ch) <= 0x209F
+        or 0x1D62 <= ord(ch) <= 0x1D6A
+        or ord(ch) in (0x00B2, 0x00B3, 0x00B9)
+        for ch in s[1:]
+    )
 
 
 def _check_mod(mod: str) -> str:
-    if not MOD_RE.fullmatch(mod):
+    if not isinstance(mod, str) or not mod or not all(s.isidentifier() for s in mod.split(".")):
         raise ValueError(f"invalid Lean module name: {mod!r}")
     return mod
 
 
 def _check_name(name: str) -> str:
-    if not IDENT_RE.fullmatch(name):
+    if not isinstance(name, str) or not name or not all(_is_lean_segment(s) for s in name.split(".")):
         raise ValueError(f"invalid Lean declaration name: {name!r}")
     return name
 
@@ -269,13 +277,22 @@ def main(argv: list[str] | None = None) -> int:
         decl, src = generate_refute_premise(args.imports, args.assumption, args.shape, args.growth, args.name)
     else:
         if args.target_kind == "submission":
-            body = submission_expr(args.primitive, args.registry, args.assumptions, args.submission)
+            fields = (args.primitive, args.registry, args.assumptions, args.submission)
+            if not all(fields):
+                b.error("submission bind-check requires --primitive, --registry, --assumptions, and --submission")
+            body = submission_expr(*fields)
             tmod = "SigabaNeo.Trusted.Submission"
         elif args.target_kind == "attack":
-            body = attack_expr(args.assumption, args.shape, args.growth)
+            fields = (args.assumption, args.shape, args.growth)
+            if not all(fields):
+                b.error("attack bind-check requires --assumption, --shape, and --growth")
+            body = attack_expr(*fields)
             tmod = "SigabaNeo.Trusted.Assumption"
         else:
-            body = refute_premise_expr(args.assumption, args.shape, args.growth)
+            fields = (args.assumption, args.shape, args.growth)
+            if not all(fields):
+                b.error("refute-premise bind-check requires --assumption, --shape, and --growth")
+            body = refute_premise_expr(*fields)
             tmod = "SigabaNeo.Trusted.Assumption"
         decl = args.candidate
         src = generate_bind_check(args.imports, args.candidate, body, tmod)

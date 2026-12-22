@@ -101,7 +101,6 @@ private def forbiddenCode (env : Environment) (modules : NameSet) : Array String
     for ci in env.header.moduleData[i.toNat]!.constants do
       if compilerAux env mod ci.name then continue
       let why := if ci.isUnsafe then "unsafe" else if ci.isPartial then "partial"
-        else if ci.name.isInternal then ""
         else if (Compiler.getImplementedBy? env ci.name).isSome then "implemented_by"
         else if isExtern env ci.name then "extern" else ""
       if !why.isEmpty then issues := issues.push s!"{ci.name} is {why}"
