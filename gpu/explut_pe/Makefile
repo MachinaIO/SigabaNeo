@@ -13,6 +13,17 @@ verified-gate:
 verified-gate-gpu:
 	$(MAKE) -C verified_gate check-gpu
 
+.PHONY: pe-ir pe-ir-dense pe-ir-compiler
+pe-ir: pe-ir-dense pe-ir-compiler
+pe-ir-dense:
+	cd lachesis_verify && lake build ExpLUT.IRSchedule
+	cd lachesis_verify && lake env lean --run ../ir/Graph.lean test ../ir/protocol.peir
+	cd lachesis_verify && lake env lean --run ../ir/Dense.lean ../ir/protocol.peir
+pe-ir-compiler:
+	cd ../../AdvancedEncryption && lake build PE.ExpLUT.Practical.IR.Source
+	cd ../../AdvancedEncryption && lake env lean --run ../gpu/explut_pe/ir/Graph.lean test ../gpu/explut_pe/ir/protocol.peir
+	cd ../../AdvancedEncryption && lake env lean --run ../gpu/explut_pe/ir/Compile.lean ../gpu/explut_pe/ir/protocol.peir
+
 .PHONY: pe-admission-test
 pe-admission-test:
 	cd ../../AdvancedEncryption && lake build PE.ExpLUT.Practical.Source.ExactCap.Profiles

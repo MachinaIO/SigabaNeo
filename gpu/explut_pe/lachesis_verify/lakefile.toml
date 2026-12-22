@@ -8,3 +8,10 @@ path = "upstream/Lachesis"
 
 [[lean_lib]]
 name = "ExpLUT"
+
+# Compile the same type-checked graphs as the finite backend. The
+# interpretation that uses Mathlib stays in AdvancedEncryption.
+[[lean_lib]]
+name = "SharedIR"
+srcDir = "../../../AdvancedEncryption"
+roots = ["PE.ExpLUT.Practical.IR.Graph", "PE.ExpLUT.Practical.IR.Protocol", "PE.ExpLUT.Practical.IR.Semantics", "PE.ExpLUT.Practical.IR.Import", "PE.ExpLUT.Practical.IR.Validate", "PE.ExpLUT.Practical.IR.Bundle", "PE.ExpLUT.Practical.IR.Words", "PE.ExpLUT.Practical.IR.Assembly", "PE.ExpLUT.Practical.IR.Lexer", "PE.ExpLUT.Practical.IR.Text"]

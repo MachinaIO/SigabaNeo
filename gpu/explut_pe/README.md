@@ -4,6 +4,10 @@ The standalone C++17/CUDA path uses no mxx library at build or run time.
 See [equivalence verification](EQUIVALENCE_VERIFICATION.md) for measured
 results and the scope of the Lean and Lachesis proofs.
 
+The [typed intermediate language](ir/README.md) describes all four PE
+stages. Run `make pe-ir` to check the same graph in both Lean projects,
+link the file generators and derive the dense launch schedules.
+
 ## Standalone PE
 
 Run from this directory. Both N = 16 profiles use seven primes per basis,
