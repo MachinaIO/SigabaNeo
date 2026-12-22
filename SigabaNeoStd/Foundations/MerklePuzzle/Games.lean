@@ -2,13 +2,10 @@ import SigabaNeoStd.Foundations.KeyAgreement
 
 /-! # The games of the `MerklePuzzle` submission
 
-The definitions behind `SigabaNeoStd.Foundations.MerklePuzzle.Interface`: the problem, the
-oracle and the submission, the requirements as the primitive expands them (`correct_iff`,
-`secure_iff`, `spec_iff`, by `Iff.rfl`), the games as oracle programs, the game `Lazy` of
-`RandomOracle` and the strategy `toStrategy` that runs an oracle program against it. Only the
-lemmas that follow from the definitions alone are here; the bridges between the games and the
-programs are proved in `BridgeAdmissible`, `BridgeGames` and `BridgeLazy`, and assembled in
-`Interface`.
+This file defines the problem, the oracle, the submission and the games as oracle programs.
+The expanded requirements are `correct_iff`, `secure_iff` and `spec_iff`. The proofs in
+`BridgeAdmissible`, `BridgeGames` and `BridgeLazy` connect these games with the public view
+of the shared table. `Interface` assembles those results.
 
 All the slots (`M₁ M₂ St Key`) are fixed to `Bits`: every output then decodes, so no honest
 algorithm faults.
@@ -191,61 +188,5 @@ theorem progProb_congr {E E' : Ext} (h : ∀ q : Fin O.ops × Bits, pubQuery E q
   unfold progProb
   have : (pubQuery E : Fin O.ops × Bits → _) = pubQuery E' := funext h
   rw [this]
-
-/-! ### From `Random` to lazy sampling -/
-
-/-- The game `Lazy` of `RandomOracle ℓ` at `κ`, as the oracle block expands it. -/
-noncomputable def lazyGame (ℓ : ℕ → ℕ) (κ : ℕ) (isReal : Bool) : Prog Unit :=
-  Prog.var (∅ : Bits ⇀ BitVec (ℓ κ))
-    (Prog.readVar 0 fun (_ : Bits ⇀ BitVec (ℓ κ)) =>
-      Prog.oracle false
-        (Body.args fun (x : Bits) =>
-          Body.readVar 0 fun (_ : Bits ⇀ BitVec (ℓ κ)) =>
-            if isReal = true then
-              Answerable.answer (Call.oracle 0 (bits x) : Call (BitVec (ℓ κ)))
-            else
-              Body.readVar 0 fun (T : Bits ⇀ BitVec (ℓ κ)) =>
-                match T.get x with
-                | some h => Answerable.answer h
-                | none =>
-                  Drawable.body (uniform (BitVec (ℓ κ))) fun h =>
-                    Body.readVar 0 fun (T : Bits ⇀ BitVec (ℓ κ)) =>
-                      Body.assign 0 (T.set x h) (Answerable.answer h))
-        (Prog.done ()))
-
-/-- The first property of `RandomOracle`, unfolded. -/
-theorem random_of_holds {ℓ : ℕ → ℕ} {J : ℕ → OracleImpl 2} (hJ : (RandomOracle ℓ).Holds J)
-    (κ : ℕ) : AdvLeAll (1 + 0 + 1) (lazyGame ℓ κ) (bits (unary κ))
-      (Ext.ofImpl 2 ![true, false] (J κ)) 0 :=
-  hJ.1 κ
-
-/-- How a strategy against `Lazy` runs a program: `Hash` queries go to the game oracle `H`
-(channel `1`), `Program` queries get the empty word, as the games give them to the public. -/
-noncomputable def toLazyRoute (q : Fin O.ops × Bits) :
-    ProbOracleComp (fun _ : Fin (1 + 0 + 1) × Bits => Bits) Bits :=
-  if q.1.val = 0 then ProbOracleComp.query (spec := fun _ : Fin (1 + 0 + 1) × Bits => Bits) (1, q.2)
-  else pure []
-
-/-- The strategy that runs `p` and says "real" (`[true]`) when `p` returns `true`. It ignores its
-input. Strategies are not machines, so it costs nothing to build. -/
-noncomputable def toStrategy (p : OProg Bool) : Strategy (1 + 0 + 1) := fun _ => do
-  let b ← OracleComp.interpret
-    (OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n)) toLazyRoute) p
-  pure (if b then [true] else [false])
-
-/-- `p`, as the real `Lazy` runs it: a `Hash` answer that is not an `ℓ κ`-bit word is a fault (the
-oracle body fails to decode it): it is replaced by the empty word and the run counts as
-"real". -/
-noncomputable def checkedRoute (ℓ : ℕ → ℕ) (κ : ℕ) (q : Fin O.ops × Bits) :
-    StateT Bool OProg Bits := fun bad => do
-  let a ← ProbOracleComp.query (spec := fun _ : Fin O.ops × Bits => Bits) q
-  if q.1.val = 0 ∧ a.length ≠ ℓ κ then pure ([], true) else pure (a, bad)
-
-/-- See `checkedRoute`. -/
-noncomputable def checkedProg (ℓ : ℕ → ℕ) (κ : ℕ) (p : OProg Bool) : OProg Bool := do
-  let r ← (OracleComp.interpret
-    (OracleComp.sumHandler (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-      (checkedRoute ℓ κ)) p).run false
-  pure (r.2 || r.1)
 
 end SigabaNeo.MerklePuzzle.Interface

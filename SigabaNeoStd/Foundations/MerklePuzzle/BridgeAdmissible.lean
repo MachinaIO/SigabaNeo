@@ -2,8 +2,8 @@ import SigabaNeoStd.Foundations.MerklePuzzle.Games
 
 /-! # Admissibility and the join of one oracle for the `MerklePuzzle` interface
 
-`holds_join`, `mismatch_admissible`, `recovery_admissible` and `lazy_admissible`, used by
-`SigabaNeoStd.Foundations.MerklePuzzle.Interface` and `BridgeLazy`.
+`SigabaNeoStd.Foundations.MerklePuzzle.Interface` uses `holds_join`, `mismatch_admissible`
+and `recovery_admissible`.
 
 Admissibility follows from a general fact: a script with no `require` (neither in its own steps nor
 in the bodies of the game oracles it declares) never sets the `violated` flag, whatever the
@@ -461,17 +461,6 @@ theorem recoveryGame_noReq (impl : ImplFam) (κ : ℕ) : ProgNR (recoveryGame im
   · exact .done _
   · exact .ignore
 
-theorem lazyGame_noReq (ℓ : ℕ → ℕ) (κ : ℕ) (b : Bool) : ProgNR (lazyGame ℓ κ b) := by
-  unfold lazyGame
-  refine .newVar _ _ (prog_readVar _ fun _ => .oracle _ _ _ (fun q => ?_) (.done _))
-  refine body_args (fun x => body_readVar _ fun _ => ?_) q
-  split
-  · exact body_call _ fun _ => .answer _
-  · refine body_readVar _ fun T => ?_
-    split
-    · exact .answer _
-    · exact body_draw _ fun h => body_readVar _ fun _ => .setVar _ _ _ (.answer _)
-
 /-! ### The lemmas -/
 
 /-- Implementations side by side with no second oracle: the first answers as on its own. -/
@@ -530,10 +519,5 @@ theorem mismatch_admissible (impl : ImplFam) (κ : ℕ) (A : Machine (1 + O.ops 
 theorem recovery_admissible (impl : ImplFam) (κ : ℕ) (A : Machine (1 + O.ops + 0))
     (E : Ext) : (recoveryGame impl κ).Admissible (pw κ) A E :=
   admissible_of_noReq (recoveryGame_noReq impl κ) _ A E
-
-/-- `Lazy` has no `require`: every strategy is admissible. -/
-theorem lazy_admissible (ℓ : ℕ → ℕ) (κ : ℕ) (b : Bool) (w : Bits)
-    (S : Strategy (1 + 0 + 1)) (E : Ext) : (lazyGame ℓ κ b).AdmissibleS w S E :=
-  admissibleS_of_noReq (lazyGame_noReq ℓ κ b) w S E
 
 end SigabaNeo.MerklePuzzle.Interface

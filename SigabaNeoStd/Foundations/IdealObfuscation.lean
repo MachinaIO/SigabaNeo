@@ -6,15 +6,13 @@ import SigabaNeoStd.Foundations.PseudorandomOracle
 Jain, Lin, Luo and Wichs, *The Pseudorandom Oracle Model and Ideal Obfuscation*, Definitions
 6–7, and Diamond iO², §3.5, Definitions 5–6 and Figure 5.
 
-One stateful simulator is chosen before the adversary. Its stages receive the handle of
-one fresh uniform key. At the challenge the simulator receives the description length and
-gains black-box access to the program, which it keeps afterwards.
+One uniform key is represented by its handle alone. Only ideal evaluation at this
+handle uses the private table. HGen and all other HEval calls follow the public PrO.
+The simulator may program a fresh point on demand before its answer is read. It gets
+black-box access to the submitted program at the challenge and keeps it afterwards.
 
-Only the ideal branch can route an evaluation at this handle to the simulator's table.
-Submitting the matching key to HGen closes that route. A prior table access makes this
-a simulation fault, which counts in the distinguishing experiment. The game can detect
-a matching query using the public interface. A reduction must still justify any auxiliary
-information it supplies, including any other source of key leakage.
+The challenge returns the obfuscation. The simulator can include the handle in it.
+IdealSecure must justify the entire view, including the programmed responses.
 -/
 
 namespace SigabaNeo.Foundations
@@ -24,27 +22,22 @@ open SigabaNeo.DSL Filter
 -- The problem instantiates the four public types with fixed-width bit vectors.
 private noncomputable def width (X : Type) [HasBits X] : ℕ := ⨆ x : X, (bits x).length
 
--- Reopen just HGen and HEval to the honest algorithms. Hash and Program stay private.
+-- The honest algorithms have both public PrO channels.
 private noncomputable def withPrO {Y : Type} (c : Call Y) : Call Y :=
   .ext fun E ↦ c.run { E with isPublic := fun i ↦ decide (i < 2) }
 
-/-- Channel 0 gives black-box access after submission. Channels 2 and 3 are the
-simulation table while the key is hidden. Only valid table calls enter shared history. -/
-noncomputable def IdealObfuscation.withSimulator (X Y : Type) [HasBits X] [HasBits Y]
-    {Z : Type} (matched : Bool) (box : Ext) (c : Call Z) : Call Z :=
+/-- Channel 0 evaluates the submitted program after the challenge. Channels 2 and 3
+read and program the single shared table. The public PrO history is never exposed to a
+simulator. Replay only its table calls in the enclosing game, in their original order. -/
+noncomputable def IdealObfuscation.withSimulator {Z : Type} (box : Ext) (c : Call Z) : Call Z :=
   .ext fun E log ↦
-    let allowed := fun (i : ℕ) (w : Bits) ↦ !matched && match i with
-      | 2 => (fromBits w : Option X).isSome
-      | 3 => (fromBits w : Option (X × Y)).isSome
-      | _ => false
-    let history := fun (localLog : List ExtEntry) ↦
-      log ++ localLog.filter (fun e ↦ allowed e.1 e.2.1)
+    let table := fun i : ℕ ↦ i == 2 || i == 3
+    let history := fun localLog : List ExtEntry ↦ log ++ localLog.filter (fun e ↦ table e.1)
     let view : Ext := {
       ops := 4
       answer := fun localLog q ↦
         if q.1 == 0 then box.answer [] q
-        else if matched && q.1 == 3 then PMF.pure (bits false)
-        else if allowed q.1 q.2 then E.answer (history localLog) q
+        else if table q.1 then E.answer (history localLog) q
         else PMF.pure [] }
     (c.run view []).map fun (ys, localLog) ↦ (ys, history localLog)
 
@@ -65,13 +58,6 @@ sigaba primitive IdealObfuscation where
       | some x => bits (P x)
       | none => []) } : Ext)
 
-  -- A read fixes a point just as a successful write does. Check the challenger's
-  -- shared history so the simulator cannot clear this flag by changing its state.
-  def tableUsed :=
-    (Call.ext (fun _ log ↦
-      let used := log.any fun e ↦ e.1 == 2 || (e.1 == 3 && e.2.2 == bits true)
-      PMF.pure ([bits used], log)) : Call Bool)
-
   game EvaluationError :=
     ((P : Programs), (x : Input)) ← receive
     c ← withPrO (Obf P)
@@ -79,48 +65,39 @@ sigaba primitive IdealObfuscation where
     return y ≠ P x
 
   game RealOrIdeal
-      (S₁ : (hd : BitVec κ, st : Bits, op : ℕ, q : Bits) → (a : Bits, next : Bits))
+      (S₁ : (hd : BitVec κ, st : Bits, x : ProInput) → (next : Bits))
       (S₂ : (hd : BitVec κ, st : Bits, size : Unary) → (c : ObfProg, next : Bits))
-      (S₃ : (hd : BitVec κ, st : Bits, op : ℕ, q : Bits) → (a : Bits, next : Bits))
+      (S₃ : (hd : BitVec κ, st : Bits, x : ProInput) → (next : Bits))
       (real : Bool) :=
     k ← $ BitVec κ
     hd ← (Call.oracle 0 (bits k) : Call (BitVec κ))
     var st : Bits := []
     var submitted : Option Programs := none
-    var matched : Bool := false
-    let simulate := fun (known : Bool) (p : Option Programs) (s : Bits) (op : ℕ) (q : Bits) ↦
+    let prepare := fun (p : Option Programs) (s : Bits) (x : ProInput) ↦
       match p with
-      | none => IdealObfuscation.withSimulator ProInput ProOutput known {} (S₁ hd s op q)
-      | some P => IdealObfuscation.withSimulator ProInput ProOutput known (blackBox P)
-          (S₃ hd s op q)
-    -- Test the public handle, since π(k') = hd iff k' is the corresponding key.
-    -- No stage after setup needs the sampled key or an inverse oracle. A late match
-    -- or an alias for the target counts against the simulation.
-    oracle HGen (k' : BitVec κ) :=
-      h' ← (Call.oracle 0 (bits k') : Call (BitVec κ));
-      if real then h'
-      else if h' == hd then
-        matched := true; used ← tableUsed; if used then Body.fault else hd
-      else (a, next) ← simulate matched submitted st 0 (bits k'); st := next;
-        if a == bits hd then Body.fault else a
+      | none => IdealObfuscation.withSimulator {} (S₁ hd s x)
+      | some P => IdealObfuscation.withSimulator (blackBox P) (S₃ hd s x)
+    oracle HGen (k' : BitVec κ) := (Call.oracle 0 (bits k') : Call (BitVec κ))
+    -- Run the simulator before the table read. In particular S₃ sees each
+    -- adaptively chosen input during evaluation and can still program a fresh point.
     oracle HEval (h : BitVec κ, x : ProInput) :=
-      if real || (matched && h == hd) then (Call.oracle 1 (bits (h, x)) : Call Bits)
-      else (a, next) ← simulate matched submitted st 1 (bits (h, x)); st := next;
-        if h == hd then (Call.oracle 2 (bits x) : Call Bits) else a
+      if real || h != hd then (Call.oracle 1 (bits (h, x)) : Call ProOutput)
+      else next ← prepare submitted st x; st := next;
+        (Call.oracle 2 (bits x) : Call ProOutput)
     oracle Challenge (P : Programs) once :=
       submitted := some P;
       if real then withPrO (Obf P)
-      else (c, next) ← IdealObfuscation.withSimulator ProInput ProOutput matched (blackBox P)
+      else (c, next) ← IdealObfuscation.withSimulator (blackBox P)
         (S₂ hd st (unary (bits P).length)); st := next; c
 
-  -- Require one mediated PrO, including its two private operations.
-  requirement Model := sgbO.ops = 4
+  -- A public channel would let the adversary bypass the game and its table.
+  requirement Model := sgbO.ops = 4 ∧ ∀ i, sgbO.isPublic i = false
   requirement Correct (δ : ℕ → ℝ) := Pr[EvaluationError] ≤ δ κ
   requirement IdealSecure (t s : Growth) :=
     ∃ S₁ within s, ∃ S₂ within s, ∃ S₃ within s, DecisionHard (RealOrIdeal S₁ S₂ S₃) at t
 
 /-- The PrO target is independent of the obfuscation target and the simulator cost.
-The chosen H and target must admit at least one oracle satisfying all three properties. -/
+The chosen H and target must satisfy the hidden-key security condition. -/
 noncomputable def IdealObfuscationInPrO (L M ℓ_in ℓ_out : ℕ → ℕ)
     (F : (κ : ℕ) → FunctionClass (BitVec (L κ)) (BitVec (M κ)))
     (H : (κ : ℕ) → BitVec κ → BitVec (ℓ_in κ) → BitVec (ℓ_out κ))

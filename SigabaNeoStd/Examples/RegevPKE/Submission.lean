@@ -5,7 +5,7 @@ import SigabaNeoStd.Foundations.RandomOracle.Implementation
 
 /-! # The complete Regev submission for the one-bit problem
 
-The proof covers every implementation satisfying the two oracle properties. Only IND-CPA
+The proof uses the shared table specified by the random oracle. Only IND-CPA
 uses the decision premise. `Regev.data` is the submitted machine family and `Regev` proves
 its full specification and initial validity.
 -/
@@ -13,7 +13,7 @@ its full specification and initial validity.
 namespace SigabaNeo.Examples.RegevPKE
 open SigabaNeo.DSL SigabaNeo.Foundations
 
-/-- One concrete shared implementation of the two random oracle operations. -/
+/-- The canonical table shared by both random oracle operations. -/
 noncomputable def ROM.shared (κ : ℕ) : ROM.Impl :=
   (Foundations.RandomOracle.lazySampling matrixBits κ).append (fun _ q => Fin.elim0 q.1)
 
