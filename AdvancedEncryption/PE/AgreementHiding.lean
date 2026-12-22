@@ -169,10 +169,10 @@ noncomputable def gameAt (w : Bits) (real : Bool) (Sim : Machine) : Prog Unit :=
 
 end Script
 
-theorem attributeHiding_iff (U : ℕ → Universe) (R P : (n : ℕ) → FunctionClass (U n).Attr Bool)
+theorem attributeHiding_iff (U : ℕ → Universe) (P : (n : ℕ) → FunctionClass (U n).Attr Bool)
     (p : ℕ → Params) (tc t : Growth) (I : ℕ → Impl sig)
     (hw : ∀ n, paramsWord (U n) (p n) = givenWord n) (J : ℕ → OracleImpl Oracle.none.ops) :
-    (primitiveWith U R P tc t).prop .attributeHiding Oracle.none (fun n => toImpl (I n)) J ↔
+    (primitiveWith U P tc t).prop .attributeHiding Oracle.none (fun n => toImpl (I n)) J ↔
       ∃ sim : ℕ → Machine, DecisionHard 3 (fun n => Ext.advCost Oracle.none n)
         (fun n real => game (U n) (p n) (I n) (P n) real (sim n))
         (fun n => paramsWord (U n) (p n)) (fun n => Ext.of Oracle.none (J n)) t := by
@@ -660,12 +660,12 @@ theorem eventually_absorb (t : Growth) {ε : ℝ} (hε : 0 < ε) (M : ℝ) (hM :
         rw [← Real.rpow_add (by norm_num)]; congr 1; ring
 
 /-- **Agreement for attribute hiding**: the old indexed notion gives the requirement. -/
-theorem attributeHiding_of_indexed (U : ℕ → Universe) (R P : (n : ℕ) → FunctionClass (U n).Attr Bool)
+theorem attributeHiding_of_indexed (U : ℕ → Universe) (P : (n : ℕ) → FunctionClass (U n).Attr Bool)
     (p : ℕ → Params) (tc t : Growth) (I : ℕ → Impl sig)
     (hw : ∀ n, paramsWord (U n) (p n) = givenWord n)
     (hF : ∀ᶠ n in Filter.atTop, Fits (U n) (p n) (I n) (P n)) (h : IndexedAttributeHiding U p t I) (J : ℕ → OracleImpl Oracle.none.ops) :
-    (primitiveWith U R P tc t).prop .attributeHiding Oracle.none (fun n => toImpl (I n)) J := by
-  rw [attributeHiding_iff U R P p tc t I hw J]
+    (primitiveWith U P tc t).prop .attributeHiding Oracle.none (fun n => toImpl (I n)) J := by
+  rw [attributeHiding_iff U P p tc t I hw J]
   obtain ⟨sim, hs⟩ := h
   refine ⟨sim, fun ε hε => ?_⟩
   set M : ℝ := 15 + descK

@@ -30,9 +30,9 @@ oracle `O` the submission uses (the oracles it picked among `oracles`, joined), 
 of implementations of `O`. Primitives and problems are written with `sigaba primitive` and
 `sigaba problem` ([DSL.md](DSL.md)).
 
-A security proposition fixes any required strength when the primitive is defined. For example,
-predicate encryption takes a target for attribute hiding. Its correctness and expressiveness
-propositions depend only on the public parameter schedule and implementation.
+The predicate-encryption primitive takes separate targets for correctness and attribute
+hiding. The problem chooses the targets and the predicate class. For example,
+`GrowingBranchingPE` fixes that class to branching programs with a canonical table encoding.
 
 The types of the variables are not fixed: every variable is a bit string. A primitive fixes an
 encoding only for the variables its propositions read (for PE: attributes, predicates, messages),

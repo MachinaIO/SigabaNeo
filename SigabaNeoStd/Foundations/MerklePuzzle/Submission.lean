@@ -90,8 +90,6 @@ noncomputable def impl : ImplFam := implOf bobMachine
 /-- The claimed costs: `Alice₁ = growth(κ ^ 3)`, `Bob = growth(κ ^ 4)`, `Alice₂ = growth(κ ^ 3)`. -/
 def cost : KeyAgreement.Alg → CostRate := costOf 4 (by norm_num)
 
-theorem hasLaws_impl : HasLaws impl := hasLaws_implOf bobMachine bobMachine_realizes
-
 /-- **The submission's `Spec`.** -/
 theorem spec : SigabaNeo.Spec P R (sub impl cost) :=
   spec_implOf bobMachine bobMachine_realizes 4 (by norm_num)

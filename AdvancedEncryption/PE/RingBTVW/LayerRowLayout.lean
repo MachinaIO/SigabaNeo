@@ -74,10 +74,10 @@ theorem selected_width_degree (hS : 0 < S) :
   intro t
   exact (Nat.add_right_comm (fixLen (pub S t)) (fixLen (witnessCodec S t)) (fixLen (ct S t))).le
 
-noncomputable abbrev selectedCodes (hS : 0 < S) := rowCodes («n» := n) hS (selectedCodec S t)
+noncomputable abbrev selectedCodes := PE.Generic.layerCodes («n» := n) (selectedCodec S t)
 
 theorem selected_state_degree (hS : 0 < S) (j : Step) :
-    PolyCost (fun t => stateBound (selectedCodes S t hS) (rowBits S (t+1) j)) 23 := by
+    PolyCost (fun t => stateBound (selectedCodes S t) (rowBits S (t+1) j)) 23 := by
   have rows : PolyCost (fun t => rowBits S (t+1) j) 17 := (row_state_degree S hS j).succIndex.mono
     (fun t => Nat.le_max_left (rowBits S (t+1) j) _)
   exact rows.max ((((PolyCost.const 1).add ((PolyCost.const 8).mul PolyCost.index.succIndex)).add
@@ -106,7 +106,7 @@ theorem selected_public_law (v) :
 degree 23 and the copied prefix has degree 17. -/
 theorem selected_public_clock (hS : 0 < S) (j : Step) :
     PolyCost (fun t => (readPublic (fixLen (pub S t))).timeBoundT
-      (Tape.io2 (R := 1) (stateBound (selectedCodes S t hS) (rowBits S (t+1) j)) 0 0)) 40 := by
+      (Tape.io2 (R := 1) (stateBound (selectedCodes S t) (rowBits S (t+1) j)) 0 0)) 40 := by
   have wp : PolyCost (fun t => fixLen (pub S t)) 17 :=
     (joint_width_degree S hS).succIndex.mono fun _ => Nat.le_add_right ..
   let count := ((PolyCost.const 3).mul wp).add (PolyCost.const 3)
@@ -115,7 +115,7 @@ theorem selected_public_clock (hS : 0 < S) (j : Step) :
 
 theorem selected_post_cost (hS : 0 < S) (j : Step) :
     ∃ B : ℕ → ℕ, PolyCost B 46 ∧ ∀ t (A : Machine 3),
-      (Post A.time (stateBound (selectedCodes S t hS) (rowBits S (t+1) j)) (8*(t+1)) 1).cost ≤
+      (Post A.time (stateBound (selectedCodes S t) (rowBits S (t+1) j)) (8*(t+1)) 1).cost ≤
         B t*A.cost :=
   post_cost_of_capacity (by decide : 1 ≤ 23) (selected_state_degree S hS j)
     ((PolyCost.const 8).mul PolyCost.index.succIndex)
@@ -130,16 +130,16 @@ theorem selected_challenge_size (hS : 0 < S) :
 
 theorem selected_challenge_clock (hS : 0 < S) (j : Step) :
     PolyCost (fun t => (selectedChallenge S t).timeBoundT
-      (Tape.io2 (R := 5) (stateBound (selectedCodes S t hS) (rowBits S (t+1) j)) 1 0)) 46 :=
+      (Tape.io2 (R := 5) (stateBound (selectedCodes S t) (rowBits S (t+1) j)) 1 0)) 46 :=
   chal_clock_degree (selected_prefix_degree S hS)
     ((field_degrees S hS).2.succIndex.weaken (by decide : 17 ≤ 23)) (selected_state_degree S hS j)
 
-theorem selected_post_law (hS : 0 < S) (j : Step) (T : ℕ) (o : List Bool)
-    (st : List Bool × GState (Growing.univ S hS n) _) (fits : o.length ≤ T)
+theorem selected_post_law (j : Step) (T : ℕ) (o : List Bool)
+    (st : List Bool × GState (Growing.univ n) _) (fits : o.length ≤ T)
     (inv : InvS (fun w => ∃ v, rowWord S n j v = w) (rowBits S n j) (fun _ => True) st) :
-    (Post T (stateBound (selectedCodes S t hS) (rowBits S n j)) (8*n) 1).run
-      (Inline.pairOut o ((selectedCodes S t hS).encState st)) = PMF.pure (postG (obs (o,st.2))) :=
-  row_post_run hS (selectedCodec S t) _ _ o st fits
+    (Post T (stateBound (selectedCodes S t) (rowBits S n j)) (8*n) 1).run
+      (Inline.pairOut o ((selectedCodes S t).encState st)) = PMF.pure (postG (obs (o,st.2))) :=
+  row_post_run (selectedCodec S t) _ _ o st fits
     (postOK_of_invS _ inv (length_encState_le inv))
 
 end AdvancedEncryption.RingBTVW.LayerProgram.Hybrids

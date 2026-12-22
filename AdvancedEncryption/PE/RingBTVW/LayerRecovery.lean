@@ -69,12 +69,12 @@ theorem recovery_probability {S n C pred} (hS : 0 < S) (accepted : readPredicate
 /-- Every publicly authorized input admits a decoded circuit for its rewritten word and satisfies
 the recovery guarantee under the joint honest sampling law. -/
 theorem authorized_recovery {S n} (hS : 0 < S) (impl : Impl PE.sig)
-    (eval : impl.machine .eval = publicEval S n (evalBound S hS n))
+    (eval : impl.machine .eval = publicEval S n (evalBound S n))
     (C : List Bool) (x : Growing.Attribute n)
-    (authorized : PE.Authorized (U := Growing.univ S hS n) (linearUseParams n) impl C x) :
+    (authorized : PE.Authorized (U := Growing.univ n) (linearUseParams n) impl C x) :
     ∃ pred, readPredicate S n (TableFront.prep S n C) = some pred ∧ ∀ b,
       1 - ((2 : ℝ≥0∞)^n)⁻¹ ≤ recovery S n (TableFront.prep S n C) pred x b true := by
-  obtain ⟨ok, _, hval⟩ := (public_authorized hS impl eval C x).mp authorized
+  obtain ⟨ok, _, hval⟩ := (public_authorized impl eval C x).mp authorized
   cases h : readPredicate S n (TableFront.prep S n C) with
   | none => simp [h] at ok
   | some pred => exact ⟨pred, rfl, recovery_probability hS h x hval⟩

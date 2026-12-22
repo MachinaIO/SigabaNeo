@@ -6,7 +6,7 @@ import SigabaNeoStd.Lattices.CircularRingLWE
 
 The width is a positive constant, common to all layers and sizes. The program reads
 one fresh byte per layer. Both submissions use the canonical transition-table encoding.
-`exists_program_of_le_width` also covers programs of smaller positive width.
+`exists_program_of_le_width` covers programs of smaller positive width.
 The problem names two assumption families. Each dependency selects one schedule,
 including the parameters and the initial strength used at that shape.
 -/
@@ -22,10 +22,9 @@ structure Schedule (P : Type) where
 
 /-- Correctness and attribute hiding at `2^κ` for the required programs. -/
 sigaba problem GrowingBranchingPE : PredicateEncryption where
-  Attr := (universeAt κ).Attr
-  Msg := (universeAt κ).Msg
-  Required := programs κ
-  Pred := programs κ
+  Attr := (univ κ).Attr
+  Msg := (univ κ).Msg
+  Pred := BranchingPrograms width width_pos κ
   implementation := ?
   correctness.t := growth(2 ^ κ)
   attributeHiding.t := growth(2 ^ κ)
@@ -37,8 +36,5 @@ sigaba problem GrowingBranchingPE : PredicateEncryption where
     ringLWE (θ : Schedule RingLWE.Params) := RingLWE.Game
       p := θ.params κ
       strength θ.strength
-
-/-- The closed problem specializes the generic predicate-encryption experiment. -/
-theorem primitive_eq : GrowingBranchingPE = primitive := rfl
 
 end AdvancedEncryption.PE.BranchingProgram.Growing

@@ -32,8 +32,7 @@ open SigabaNeo
 
 namespace PE
 
-/-- The attribute universe `X` and message space `M` with the encodings of their elements, the
-predicates the scheme must support, and the description given to the algorithms. -/
+/-- The experiment's attributes, messages, encodings and public description. -/
 structure Universe where
   /-- The attribute universe `X`. -/
   Attr : Type
@@ -43,10 +42,6 @@ structure Universe where
   encAttr : Attr ↪ List Bool
   /-- The encoding of messages. -/
   encMsg : Msg ↪ List Bool
-  /-- The required predicates. -/
-  Req : Type
-  /-- `req r x`: the required predicate `r` is authorized for `x`. -/
-  req : Req → Attr → Prop
   /-- The description given to the algorithms. -/
   desc : List Bool
 
@@ -84,9 +79,6 @@ def sig : Alg → AlgSig
   | .keyGen => { name := "keyGen", inputs := ["msk", "C"], outputs := ["sk"], randomized := true }
   | .dec => { name := "dec", inputs := ["sk", "C", "ct"], outputs := ["μ"], randomized := false }
   | .eval => { name := "eval", inputs := ["C", "x"], outputs := ["b"], randomized := false }
-
-/-- The requirements of predicate encryption (the definition's). -/
-abbrev PropIndex := PredicateEncryption.Req
 
 variable (U : Universe)
 
@@ -240,11 +232,6 @@ def AttributeHiding (p : Params) (impl : Impl sig) : Prop :=
     (2 : ℝ) ^ p.secBits *
         (Problem.decision ((real U p impl A).map view) ((ideal U p impl Sim A).map view)).gain D ≤
       ((A.cost + D.cost : ℕ) : ℝ)
-
-/-- Expressiveness: every required predicate is a predicate of the implementation, authorized for
-exactly the same attributes. -/
-def Expressive (p : Params) (impl : Impl sig) : Prop :=
-  ∀ r : U.Req, ∃ C : List Bool, ∀ x : U.Attr, Authorized p impl C x ↔ U.req r x
 
 /-- The cost of the assumed use: one `Setup`, `q_k` runs of `KeyGen` and `q` runs each of `Enc`
 and `Dec`, at their worst-case steps, plus the description length of each machine once. -/

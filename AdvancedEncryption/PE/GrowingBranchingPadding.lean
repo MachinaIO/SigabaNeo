@@ -2,10 +2,9 @@ import PE.GrowingBranchingProgram
 
 /-! Padding a program to more states.
 
-A program with `S` states is one with any `T ≥ S` states: the extra states are never reached
-from the start state, so they may stay put and output `false`. Hence the problem's programs of
-width `width` (`GrowingBranchingPE`) include every program of a smaller positive width
-(`exists_program_of_le_width`). -/
+A program with `S` states can run with any `T ≥ S` states. The extra states are unreachable
+from the start state, so they may stay put and output `false`. The theorem
+`exists_program_of_le_width` shows that `GrowingBranchingPE` covers every smaller positive width. -/
 
 namespace AdvancedEncryption.PE.BranchingProgram
 
@@ -13,7 +12,7 @@ namespace LayeredProgram
 
 variable {α : Type} {S T t : ℕ}
 
-/-- The same program over `T ≥ S` states; the extra states are fixed and output `false`. -/
+/-- The same program over `T ≥ S` states. Each extra state loops and outputs `false`. -/
 def pad (h : S ≤ T) (F : LayeredProgram α S t) : LayeredProgram α T t where
   step i z a := if hz : z.val < S then Fin.castLE h (F.step i ⟨z.val, hz⟩ a) else z
   out z a := if hz : z.val < S then F.out ⟨z.val, hz⟩ a else false
@@ -53,7 +52,8 @@ theorem output_pad {S T : ℕ} (hS : 0 < S) (h : S ≤ T) (n : ℕ) (F : Program
 
 /-- Every program of a positive width at most `width` is one of the problem's programs at `n`. -/
 theorem exists_program_of_le_width {S n : ℕ} (hS : 0 < S) (h : S ≤ width) (F : Program S n) :
-    ∃ G : (programs n).Desc, ∀ x, (programs n).eval G x = !output hS n F x :=
+    ∃ G : Program width n, ∀ x,
+      (BranchingPrograms width width_pos n).eval G x = !output hS n F x :=
   ⟨Program.pad h n F, fun x => by
     show (!output width_pos n (Program.pad h n F) x) = _
     rw [← output_pad hS h n F x]⟩

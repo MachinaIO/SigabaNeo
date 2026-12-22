@@ -24,13 +24,6 @@ private theorem widths {N K k : ℕ} (n : ℕ) (hk : 2^K < 2^k) (c : Conf N K k)
       (row (len (Fin 1)) (len (Fin c.d)) + (row (len (Fin 1)) (len (TrapCol k)) + (a+v))) = _
   simp only [row,len,RingBTVW.Prog.len_trap,Enum.length_prod,Algo.len_fin,one_mul,pub,and_self]
 
-private theorem header_length (S n : ℕ) (hS : 0 < S) :
-    (PE.paramsWord (Growing.univ S hS n) (linearUseParams n)).length = 4*n+3 := by
-  simp only [PE.paramsWord,Tape.Prog.encodeTuple_cons,Tape.Prog.encodeTuple_nil,
-    List.length_append,Tape.Prog.length_frame,List.length_nil,List.length_replicate]
-  change 2*n+1+(2*n+1+(2*0+1+0)) = _
-  omega
-
 private theorem input_size (S n : ℕ) (hS : 0 < S) :
     let m := parameterIndex S n
     let d := columns m
@@ -44,7 +37,7 @@ private theorem input_size (S n : ℕ) (hS : 0 < S) :
   let m := parameterIndex S n
   obtain ⟨hp,hs,hc⟩ := widths n (digit_capacity m) (config m (predicateBound S n))
   dsimp only [inputBound]
-  rw [header_length]
+  rw [Growing.paramsWord_length]
   change _ + ((2*(RingBTVW.Prog.fixLen _ + RingBTVW.Prog.fixLen _)+1) +
     ((2*predicateBound S n+1) + (2*RingBTVW.Prog.fixLen _+1))) = _
   rw [hp,hs,hc]

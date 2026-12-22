@@ -5,11 +5,8 @@ import SigabaNeo.Standings
 /-!
 # Comparing the two implementations
 
-ExpLUT and RingBTVW are `sigaba submission`s to the growing-branching-program problem
-(`GrowingBranchingPE`). The problem fixes the predicates (the programs, as their table words), so
-both are submissions to the same primitive with the same registry, and the harness ranks them on
-one board (`standings`): both are valid at the initial strengths of the problem's registry, and
-ExpLUT claims the smaller largest cost (`n^26` against `n^48`), so it ranks first (`ranked_eq`).
+Both submissions use the same predicate class and registry. The largest claimed
+algorithm cost has degree 26 for ExpLUT and 48 for RingBTVW.
 -/
 
 namespace AdvancedEncryption.PE.BranchingProgram.Growing
@@ -32,15 +29,6 @@ example (θ : Schedule RingLWE.Params) (n : ℕ) :
   ⟨rfl, rfl⟩
 
 end
-
-theorem expLUT_valid :
-    ExpLUT.LayerFamily.ExpLUT.data.Valid (Registry.initial GrowingBranchingPE.assumptions) :=
-  ExpLUT.LayerFamily.ExpLUT_valid
-
-theorem ringBTVW_valid :
-    RingBTVW.LayerProgram.RingBTVW.data.Valid
-      (Registry.initial GrowingBranchingPE.assumptions) :=
-  RingBTVW.LayerProgram.RingBTVW_valid
 
 /-- ExpLUT's largest claimed cost is below RingBTVW's. -/
 theorem expLUT_maxCost_lt :
@@ -65,25 +53,26 @@ noncomputable instance : Fintype GrowingBranchingPE.PropIndex :=
 /-- ExpLUT's entry on the problem's board. -/
 noncomputable def expLUTEntry :
     CheckedSubmission GrowingBranchingPE GrowingBranchingPE.registry :=
-  ExpLUT.LayerFamily.checkedExpLUT
+  ⟨ExpLUT.LayerFamily.ExpLUT.data, ExpLUT.LayerFamily.ExpLUT.1⟩
 
 /-- RingBTVW's entry on the problem's board. -/
 noncomputable def ringBTVWEntry :
     CheckedSubmission GrowingBranchingPE GrowingBranchingPE.registry :=
-  RingBTVW.LayerProgram.checkedRingBTVW
+  ⟨RingBTVW.LayerProgram.RingBTVW.data, RingBTVW.LayerProgram.RingBTVW.1⟩
 
 /-- The board of the problem at the initial strengths of its registry, with both submissions. -/
-noncomputable def standings : Standings GrowingBranchingPE GrowingBranchingPE.registry
-    where
+noncomputable def standings : Standings GrowingBranchingPE GrowingBranchingPE.registry where
   strength := Registry.initial GrowingBranchingPE.assumptions
   entries := [expLUTEntry, ringBTVWEntry]
 
 /-- Both submissions are eligible, and ExpLUT ranks first. -/
 theorem ranked_eq : standings.ranked = [expLUTEntry, ringBTVWEntry] := by
   have hle : expLUTEntry.submission.maxCost ≤ ringBTVWEntry.submission.maxCost :=
-    (expLUT_maxCost_lt).le
-  have v₁ : expLUTEntry.submission.Valid standings.strength := expLUT_valid
-  have v₂ : ringBTVWEntry.submission.Valid standings.strength := ringBTVW_valid
+    expLUT_maxCost_lt.le
+  have v₁ : expLUTEntry.submission.Valid standings.strength :=
+    ExpLUT.LayerFamily.ExpLUT.2
+  have v₂ : ringBTVWEntry.submission.Valid standings.strength :=
+    RingBTVW.LayerProgram.RingBTVW.2
   unfold Standings.ranked rankSubmissions eligibleSubmissions
   rw [show standings.entries = [expLUTEntry, ringBTVWEntry] from rfl]
   simp only [List.filter_cons, v₁, v₂, decide_true, ite_true, List.filter_nil]

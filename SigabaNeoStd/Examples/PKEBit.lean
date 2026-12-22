@@ -31,19 +31,14 @@ sigaba problem BitPKE : PublicKeyEncryption where
 
 namespace RegevPKE
 
-theorem decision_eq :
-    BitPKE.assumptions 0 = Lattices.LWE.decision (fun _ : Unit ↦ parameters)
-      (fun _ ↦ growth(2 ^ (32 * κ))) := rfl
-
 noncomputable abbrev problem : Primitive :=
   BitPKE (fun _ ↦ Bits) (fun _ ↦ Bits) (fun _ ↦ Bits)
-noncomputable abbrev registry : Registry := BitPKE.registry
 noncomputable abbrev oracle : Oracle := Oracle.join problem.oracles
 abbrev Implementation := ℕ → Impl PublicKeyEncryption.sig 2
 
 def input (κ : ℕ) := bits (unary κ)
 
-noncomputable def premise : Premise registry :=
+noncomputable def premise : Premise BitPKE.registry :=
   BitPKE.premise.DLWE () Subst.identity (BitPKE.strength.DLWE ())
 
 theorem premise_iff :

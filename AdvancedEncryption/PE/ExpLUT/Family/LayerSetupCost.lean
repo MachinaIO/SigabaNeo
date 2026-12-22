@@ -183,7 +183,7 @@ private theorem compiled_degree (dims : ℕ → Dims) (input : ℕ → ℕ) (b :
 theorem setup_cost_degree (S : ℕ) (hS : 0 < S) : PolyCost (fun n => (setupMachine S hS n).cost) 25 := by
   let b := address S
   let dims := dimensions b
-  let input (n : ℕ) := (setupInput S hS n).length
+  let input (n : ℕ) := (setupInput n).length
   have hI : PolyCost input 1 := ⟨8, fun n => by
     change (encodeTuple [PE.paramsWord _ _]).length ≤ _
     simp only [PE.paramsWord, Tape.Prog.encodeTuple_cons, Tape.Prog.encodeTuple_nil, List.length_append,

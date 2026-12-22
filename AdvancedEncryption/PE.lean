@@ -8,13 +8,10 @@ Predicate encryption as a Sigaba Neo primitive, written in the definition langua
 Brakerski–Tsabary–Vaikuntanathan–Wee, *Private Constrained PRFs (and more) from LWE* (ePrint
 2017/795), made concrete in the way of the Sigaba Neo model.
 
-**Slots.** The attribute universe `X` and the message space `M` are the type slots `Attr` and
-`Msg`, fixed by a problem. The predicates the scheme must support form the class slot
-`Required ⊆ Attr → Bool`, also fixed by a problem. How the scheme represents its predicates (a
-circuit, a branching program, …) is the class slot `Pred ⊆ Attr → Bool` (docs/DSL.md, §3.3),
-whose descriptions are the inputs of `keyGen` and `dec`; a problem may leave it as a hole, so
-that each submission chooses its own descriptions. `C x = true` means "`C` is authorized for
-`x`" (the paper's `C(x) = 0`).
+**Slots.** A problem fixes the attribute universe `Attr`, the message space `Msg` and the
+predicate class `Pred ⊆ Attr → Bool`. The class supplies both the descriptions passed to
+`keyGen` and `dec` and their meaning. A predicate authorizes `x` when `C x = true` (the
+paper's `C(x) = 0`).
 
 **Given.** Every algorithm receives `(1^λ, 1^κ, desc)` first, with the security and correctness
 parameters both the security parameter `κ` and an empty description of the universe.
@@ -29,8 +26,6 @@ parameters both the security parameter `κ` and an empty description of the univ
    allows. The adversary chooses `x` first and gets `mpk`; it may then ask for keys of predicates
    not authorized for `x` (asking for an authorized one makes it inadmissible) and, once, for the
    challenge on a message `μ` of its choice. Its final output is its guess.
-3. `expressiveness`: every required predicate `r` is some `C`: `C` and `r` authorize the same
-   attributes.
 
 The targets `t` of `correctness` and `attributeHiding` are fixed by a problem.
 
@@ -45,7 +40,6 @@ open SigabaNeo SigabaNeo.DSL
 sigaba primitive PredicateEncryption where
   types
     Attr Msg
-    Required ⊆ Attr → Bool
     Pred ⊆ Attr → Bool
 
   given (unary κ, unary κ, ([] : Bits))
@@ -74,6 +68,5 @@ sigaba primitive PredicateEncryption where
 
   requirement correctness (t : Growth) := Pr[DecryptionError] ≤ 1 / t
   requirement attributeHiding (t : Growth) := ∃ Sim, DecisionHard (AttributeHiding Sim) at t
-  requirement expressiveness := ∀ r : Required, ∃ C : Pred, ∀ x, C x = r x
 
 end AdvancedEncryption
