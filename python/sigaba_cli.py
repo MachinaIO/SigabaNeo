@@ -59,6 +59,12 @@ def _dispatch(argv: list[str]) -> tuple[int, dict]:
                  or any(a.split("=")[0] in {"--dag", "--new", "--reverify"} for a in argv)):
         raise Failure("usage", "removed command or DAG option, use sigaba verify --module M "
                       "--theorem N in a Lake project. See docs/MIGRATION.md")
+    if argv and argv[0] in {"verify-opcodes", "plan", "bench", "run"}:
+        try:
+            import sigaba_hardware
+        except ModuleNotFoundError as e:
+            raise Failure("environment", "hardware subcommands are not provisioned in this installation") from e
+        return sigaba_hardware.dispatch(argv)
     parser = Parser(prog="sigaba", allow_abbrev=False,
                     description="Check closed SigabaNeo submissions in ordinary Lake projects.")
     parser.add_argument("--version", action="store_true", help="show CLI and Lean versions")
@@ -70,6 +76,13 @@ def _dispatch(argv: list[str]) -> tuple[int, dict]:
     verify = actions.add_parser("verify", help="independently verify a named submission",
                                 allow_abbrev=False)
     _options(verify, theorem=True)
+    for hw_cmd, hw_help in (
+        ("verify-opcodes", "independently audit hardware opcode equivalence proofs"),
+        ("plan", "validate ExecGraph and run GPU (W, C) auto-planning"),
+        ("bench", "run 1/2-probe linear-interpolation benchmark estimation"),
+        ("run", "execute an ExecGraph on CPU or GPU"),
+    ):
+        actions.add_parser(hw_cmd, help=hw_help, allow_abbrev=False)
     statements = actions.add_parser("statement", help="generate Lean statements or prepare a problem snapshot",
                                     description="Use snapshot to freeze a problem for review. Use submission "
                                     "with --check for independent verification. Without --check the "
@@ -151,6 +164,8 @@ def main(argv: list[str] | None = None) -> int:
     if result:
         if as_json:
             print(json.dumps(result, sort_keys=True, allow_nan=False))
+        elif args and args[0] in {"verify-opcodes", "plan", "bench", "run"} and not status:
+            print(json.dumps(result, indent=2, allow_nan=False))
         elif "verdict" in result:
             # A build diagnostic can contain terminal control sequences.
             message = sigaba_verify.report(result)

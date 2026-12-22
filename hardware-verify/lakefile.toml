@@ -1,0 +1,35 @@
+name = "SigabaNeoHardware"
+version = "0.1.0"
+defaultTargets = ["SigabaNeoHardware"]
+packagesDir = "../.lake/packages"
+
+[[require]]
+name = "SigabaNeo"
+path = ".."
+
+# Self-contained Lean v4.36.0-rc2 port of Lachesis (Model + Front) and its FloatLib format catalog:
+#   - Lachesis: https://github.com/builtin-pb/lachesis.git @ bf40794a187f21ede9e3550bc983d5f448fa6117
+#   - FloatLib: https://github.com/lean-dojo/FloatLib.git @ acba2057e452f32f4ed4f06bb0adbeda5342ba92
+[[lean_lib]]
+name = "FloatLib"
+srcDir = "lachesis"
+
+[[lean_lib]]
+name = "Model"
+srcDir = "lachesis"
+globs = ["Model.+"]
+
+[[lean_lib]]
+name = "Front"
+srcDir = "lachesis"
+globs = ["Front.+"]
+
+[[lean_lib]]
+name = "SigabaNeoHardware"
+roots = [
+  "SigabaNeoHardware",
+  "SigabaNeoHardware.Equiv",
+  "SigabaNeoHardware.X86",
+  "SigabaNeoHardware.PTX",
+  "SigabaNeoHardware.Audit"
+]
