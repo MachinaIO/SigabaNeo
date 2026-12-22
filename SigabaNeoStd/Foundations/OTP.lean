@@ -1,5 +1,5 @@
 import SigabaNeoStd.Foundations.Cipher
-import SigabaNeoStd.Machines.Prog.FramedKit
+import SigabaNeoStd.Machines.ExecutionWords
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -8,16 +8,14 @@ import CslibFrontier.Probability.PMF.Bind
 Boneh–Shoup (v0.6), Example 2.1 (p. 6): the one-time pad over `L`-bit messages,
 `K = M = C = {0,1}^L`, `E(k, m) = k ⊕ m`, `D(k, c) = k ⊕ c`. It is perfectly secure
 (Theorem 2.2, p. 9) and therefore semantically secure with advantage `0` (Example 2.9, p. 17).
-This file gives the
-implementation, as explicit machines with an explicit cost, the facts about the machines the
-proofs need, and the two theorems `OTP.shannonCipher_spec` and `OTP.cipher_spec`.
+At index `κ`, both `OTP.ShannonPad` and `OTP.LinearPad` use a `κ`-bit key and a `κ`-bit message.
+They prove perfect secrecy for `ShannonCipher` and semantic security for `Cipher`, respectively.
 
-**Proofs.** `OTP.correct_perfectlySecure_of_xor`: any implementation whose `E` and `D` are the
-point masses at `k ⊕ m` and `k ⊕ c` on `L`-bit words is correct and perfectly secure (for a
-uniform key, `k ⊕ m` is uniform for every message, cslib's `BitString.uniformList_map_of_bijective`).
-The machines of the pad are such an implementation (`enc_eq`, `dec_eq`), each algorithm with cost
-exactly `N1 λ L`; semantic security follows from perfect security
-(`Cipher.semanticallySecure_of_perfectlySecure`).
+**Proofs.** `laws_of_xor` proves the cipher laws for any implementation that returns the XOR of
+its inputs on `L`-bit words. For a uniform key, `k ⊕ m` is uniform for every message
+(cslib's `BitString.uniformList_map_of_bijective`). The tape machines satisfy these laws
+by `run_impl` and `laws_impl`. Both security games have distinguishing advantage zero
+by `Cipher.advantage_eq_zero`.
 
 **Parameters.** `params λ L = {secBits := λ, keyLen := L, msgLens := {L}}`.
 
@@ -31,22 +29,22 @@ program `xorProg` on 5 tapes, compiled with `FramedKit.machineC` and the closed-
    `a_i ⊕ b_i`, a missing bit of `b` reading `0`);
 3. frames tape `1` with `frP`, so that it holds `encodeTuple [xorWord a b]`.
 
-`otpMachine_run`: on every such input with `|a|, |b| ≤ L`, its output is the point mass at
-`encodeTuple [xorWord a b]`. `enc_eq`, `dec_eq`: the algorithm laws `Cipher.enc` and `Cipher.dec`
-of the implementation are point masses at `xorWord k m`, `xorWord k c`.
+For `pw = Cipher.paramsWord (params λ L)` and `|a|, |b| ≤ L`, `otpMachine_run` gives the point
+mass at `encodeTuple [xorWord a b]`. The lemma `run_impl` decodes this output for both algorithms.
 
-**Registry.** No assumption is needed: the submissions have no premises, and are given for every
-registry `R` (`emptyRegistry` is the registry without assumptions).
+**Registry.** Both submissions have no premises. The reusable theorems `shannonCipher_spec`
+and `cipher_spec` also cover any fixed parameters and any registry.
 
 **Cost.** With `n = inLen λ L = 4λ + 16L + 13` (the length of `encodeTuple [pw, k, m]` for
 `|k| = |m| = L`): each machine has the clock `clock n = 1956 n² + 710 n + 80` and the description
 length `descLenOTP = 6 · (S + 4) · 3^5 · entryBits 5 (S + 4) 0 = 80117100` with `S = xorProg.size = 1566`
-(each frame reader is a loop, whose compiled control costs states). Each algorithm costs
-`N1 λ L = 1956 n² + 710 n + 80 + 80117100`, both together `N λ L = 2 · N1 λ L`; at fixed parameters
-the submissions claim a bounded cost (`⊥`), and the growing family `linearLengthSubmission` claims
-`Θ(κ²)` for each algorithm. The quadratic term comes from the frame
-reader `unfrP`, whose every round sweeps the tapes, and from the crude uniform length bounds
-(`FramedKit.XUBP`); a single-pass reader would make it linear.
+(each frame reader is a loop, whose compiled control costs states). A long raw input can
+consume the entire clock during loading (`Trace.full_machineC`). Each algorithm therefore has
+worst-case execution cost
+`N1 λ L = 1956 n² + 710 n + 80 + 80117100`, both together `N λ L = 2 · N1 λ L`. At `λ = L = κ`,
+both submissions use the same proof of tight quadratic cost for each algorithm.
+The quadratic term comes from the frame reader `unfrP`, which sweeps the tapes in every round,
+and from the uniform length bounds in `FramedKit.XUBP`.
 -/
 
 namespace SigabaNeo.Foundations
@@ -291,6 +289,12 @@ theorem otpMachine_cost (secBits L : ℕ) :
   rw [← Machine.cost, otpMachine, FramedKit.cost_machineC]
   rfl
 
+/-- The loader can spend the entire clock, so the worst-case execution cost attains `N1`. -/
+theorem otpMachine_executionCost (secBits L : ℕ) (c : Fin 0 × List Bool → ℕ) :
+    (otpMachine secBits L).executionCost c = N1 secBits L :=
+  ((Trace.full_machineC xorProg 0 1 (clock (inLen secBits L))).cost c).trans
+    (otpMachine_cost secBits L)
+
 set_option maxRecDepth 20000 in
 theorem xorProg_size : xorProg.size = 1566 := by
   simp [xorProg, XProg.size, Prog.size, Prog.unfrP, Prog.unfrBody, Prog.frP, Prim.pad]
@@ -382,8 +386,8 @@ theorem shannonCipher_spec (R : Registry) (secBits L : ℕ) :
     cases i
     · exact h.1
     · exact h.2
-  · have hc : (shannonSubmission R secBits L).algCost a = fun _ => N1 secBits L := funext fun κ => by
-      exact (Machine.costWith_of_ops_eq_zero _ rfl _).trans (otpMachine_cost secBits L)
+  · have hc : (shannonSubmission R secBits L).algCost a = fun _ ↦ N1 secBits L :=
+      funext fun _ ↦ otpMachine_executionCost secBits L _
     rw [hc]
     exact CostRate.constant _ (N1_pos secBits L)
 
@@ -397,10 +401,38 @@ theorem cipher_spec (R : Registry) (secBits L : ℕ) :
     cases i
     · exact h.1
     · exact h.2
-  · have hc : (cipherSubmission R secBits L).algCost a = fun _ => N1 secBits L := funext fun κ => by
-      exact (Machine.costWith_of_ops_eq_zero _ rfl _).trans (otpMachine_cost secBits L)
+  · have hc : (cipherSubmission R secBits L).algCost a = fun _ ↦ N1 secBits L :=
+      funext fun _ ↦ otpMachine_executionCost secBits L _
     rw [hc]
     exact CostRate.constant _ (N1_pos secBits L)
+
+/-- Both primitives run the same tape machine for encryption and decryption. -/
+private theorem linearLength_cost :
+    TightCost (fun κ ↦ (otpMachine κ κ).executionCost (Oracle.none.queryCost κ))
+      (.polynomial 2 (by decide)) := by
+  have hc : (fun κ ↦ (otpMachine κ κ).executionCost (Oracle.none.queryCost κ)) =
+      fun κ ↦ N1 κ κ := funext fun κ ↦ otpMachine_executionCost κ κ _
+  rw [hc]
+  apply TightCost.of_polynomial (a := 2) (by decide) (C := 1)
+  swap
+  · apply Filter.Eventually.of_forall
+    intro n
+    norm_num only [Rat.cast_ofNat, Real.rpow_two, one_mul]
+    exact_mod_cast (show n ^ 2 ≤ N1 n n by
+      have h : n ≤ inLen n n := by unfold inLen; omega
+      have hs := Nat.pow_le_pow_left h 2
+      unfold N1 clock
+      omega)
+  apply CostLe.of_polynomial 2 (by decide) (1956 * 33^2 + 710 * 33 + 80 + descLenOTP)
+  filter_upwards [Filter.eventually_ge_atTop (1 : ℕ)] with n hn
+  norm_num only [Rat.cast_ofNat, Real.rpow_two]
+  exact_mod_cast (show N1 n n ≤ (1956 * 33^2 + 710 * 33 + 80 + descLenOTP) * n^2 by
+    have hi : inLen n n ≤ 33 * n := by unfold inLen; omega
+    have hsq := Nat.pow_le_pow_left hi 2
+    have hn2 : n ≤ n^2 := by nlinarith
+    have hc : descLenOTP ≤ descLenOTP * n^2 := Nat.le_mul_of_pos_right _ (by positivity)
+    unfold N1 clock
+    nlinarith)
 
 /-- A growing family with a `κ`-bit key and message at index `κ`; each algorithm costs `Θ(κ²)`. -/
 noncomputable def linearLengthSubmission (R : Registry) :
@@ -418,30 +450,55 @@ theorem linearLength_spec (R : Registry) :
     cases i
     · exact h.1
     · exact h.2
-  · have hc : (linearLengthSubmission R).algCost a = fun κ => N1 κ κ := funext fun κ => by
-      exact (Machine.costWith_of_ops_eq_zero _ rfl _).trans (otpMachine_cost κ κ)
-    rw [hc]
-    show TightCost (fun κ => N1 κ κ) (.polynomial 2 (by decide))
-    apply TightCost.of_polynomial (a := 2) (by decide) (C := 1)
-    swap
-    · apply Filter.Eventually.of_forall
-      intro n
-      norm_num only [Rat.cast_ofNat, Real.rpow_two, one_mul]
-      exact_mod_cast (show n ^ 2 ≤ N1 n n by
-        have h : n ≤ inLen n n := by unfold inLen; omega
-        have hs := Nat.pow_le_pow_left h 2
-        unfold N1 clock
-        omega)
-    apply CostLe.of_polynomial 2 (by decide) (1956 * 33^2 + 710 * 33 + 80 + descLenOTP)
-    filter_upwards [Filter.eventually_ge_atTop (1 : ℕ)] with n hn
-    norm_num only [Rat.cast_ofNat, Real.rpow_two]
-    exact_mod_cast (show N1 n n ≤ (1956 * 33^2 + 710 * 33 + 80 + descLenOTP) * n^2 by
-      have hi : inLen n n ≤ 33 * n := by unfold inLen; omega
-      have hsq := Nat.pow_le_pow_left hi 2
-      have hn2 : n ≤ n^2 := by nlinarith
-      have hc : descLenOTP ≤ descLenOTP * n^2 := Nat.le_mul_of_pos_right _ (by positivity)
-      unfold N1 clock
-      nlinarith)
+  · exact linearLength_cost
+
+/-! ### Complete submissions
+
+Both problems set the key and message lengths to the index. The two primitives
+ask for different security guarantees from the same implementation.
+-/
+
+sigaba problem LinearShannon : ShannonCipher where
+  p := fun κ ↦ params κ κ
+  implementation := ?
+  cost E D := ?
+
+private theorem linearShannon_props (I : ℕ → OracleImpl Oracle.none.ops) :
+    LinearShannon.prop .Correct Oracle.none (fun κ ↦ impl ShannonCipher.sig κ κ) I ∧
+    LinearShannon.prop .PerfectlySecure Oracle.none (fun κ ↦ impl ShannonCipher.sig κ κ) I :=
+  ShannonCipher.props_of_laws (fun κ ↦ params κ κ) [] (fun κ ↦ impl ShannonCipher.sig κ κ) I
+    fun κ ↦ laws_impl shannon_outputs κ κ _ _
+
+sigaba submission ShannonPad : LinearShannon where
+  implementation := fun κ ↦ impl ShannonCipher.sig κ κ
+  cost
+    E := growth(κ ^ 2)
+    D := growth(κ ^ 2)
+  Correct assumes nothing
+  PerfectlySecure assumes nothing
+  proof
+    Correct := fun _ I _ ↦ (linearShannon_props I).1
+    PerfectlySecure := fun _ I _ ↦ (linearShannon_props I).2
+    cost E := linearLength_cost
+    cost D := linearLength_cost
+
+sigaba problem LinearCipher : Cipher where
+  p := fun κ ↦ params κ κ
+  implementation := ?
+  cost E D := ?
+
+sigaba submission LinearPad : LinearCipher where
+  implementation := fun κ ↦ impl Cipher.sig κ κ
+  cost
+    E := growth(κ ^ 2)
+    D := growth(κ ^ 2)
+  Correct assumes nothing
+  SemanticallySecure assumes nothing
+  proof
+    Correct := (linearLength_spec LinearCipher.registry).1 .Correct
+    SemanticallySecure := (linearLength_spec LinearCipher.registry).1 .SemanticallySecure
+    cost E := (linearLength_spec LinearCipher.registry).2 .E
+    cost D := (linearLength_spec LinearCipher.registry).2 .D
 
 end OTP
 

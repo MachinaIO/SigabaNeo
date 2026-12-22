@@ -91,23 +91,29 @@ def encodeSecret {d n q : ℕ} (s : Fin d → Fin n → ZMod q) : List Bool :=
 open SigabaNeo.DSL in
 /-- **Decision Module-LWE**: tell `(A, A·s + e)` from a uniform pair `(A, u)`. The pair is sent
 encoded by cslib-frontier's `ModuleLWE.encodeSample`. -/
-sigaba assumption Game (p : Params) (real : Bool) : decision :=
-  s ← secretLaw p
-  A ← $ Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q)
-  e ← errorLaw p
-  u ← $ (Fin p.m → Fin p.N → ZMod p.q)
-  send (Cslib.Crypto.ModuleLWE.encodeSample
-    (A, if real then Cslib.Crypto.ModuleLWE.sample A s e else u))
+sigaba assumption Game where
+  slots
+    p : Params
+  decision (real : Bool) :=
+    s ← secretLaw p
+    A ← $ Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q)
+    e ← errorLaw p
+    u ← $ (Fin p.m → Fin p.N → ZMod p.q)
+    send (Cslib.Crypto.ModuleLWE.encodeSample
+      (A, if real then Cslib.Crypto.ModuleLWE.sample A s e else u))
 
 open SigabaNeo.DSL in
 /-- **Search Module-LWE**: recover the secret `s` (as `encodeSecret s`) from `(A, A·s + e)`. -/
-sigaba assumption SearchGame (p : Params) : search :=
-  s ← secretLaw p
-  A ← $ Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q)
-  e ← errorLaw p
-  send (Cslib.Crypto.ModuleLWE.encodeSample (A, Cslib.Crypto.ModuleLWE.sample A s e))
-  w ← receive
-  return w = encodeSecret s
+sigaba assumption SearchGame where
+  slots
+    p : Params
+  search :=
+    s ← secretLaw p
+    A ← $ Matrix (Fin p.m) (Fin p.rank) (Fin p.N → ZMod p.q)
+    e ← errorLaw p
+    send (Cslib.Crypto.ModuleLWE.encodeSample (A, Cslib.Crypto.ModuleLWE.sample A s e))
+    w ← receive
+    return w = encodeSecret s
 
 /-- The encoded real pairs: the instances of the real world of `Game`. -/
 noncomputable def realLaw (p : Params) : PMF (List Bool) := (Game p).law true

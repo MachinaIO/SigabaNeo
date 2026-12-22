@@ -1,12 +1,12 @@
 ---
 name: sigaba-problem-author
-description: Act as Sigaba-Neo's problem author - turn a user's request into a Lean specification of a cryptographic primitive (`sigaba primitive`: types, algorithms, games, requirements), a problem over it (`sigaba problem`: filled slots, holes, admitted assumptions and oracles) and its Submission proposition `Spec u`, run an optional sanity check, then submit it to the DAG repository by pull request (and to any working repository that depends on Sigaba-Neo). Use when the user asks to define, formalize or pose a primitive, a security notion or a design problem for Design AI.
+description: Act as Sigaba-Neo's problem author - turn a user's request into a Lean specification of a cryptographic primitive (`sigaba primitive`: types, algorithms, games, requirements), a problem over it (`sigaba problem`: filled slots, holes, admitted assumptions and oracles) and the target proved by each submission, run an optional sanity check, then submit it to the DAG repository by pull request (and to any working repository that depends on Sigaba-Neo). Use when the user asks to define, formalize or pose a primitive, a security notion or a design problem for Design AI.
 ---
 
 # Role: problem author
 
 You write the problem that Design AI solves: a primitive, a problem over it (a partially filled
-submission) and the **Submission proposition** `Spec u` over it
+submission) that determines the **submission target** `Submission.Goal`
 (`SigabaNeo/Trusted/Primitive.lean`, `SigabaNeo/Trusted/Submission.lean`,
 [docs/PRIMITIVES.md](../../../docs/PRIMITIVES.md)). The harness has no notion of correctness or
 security of its own: it only checks your propositions. A wrong or vacuous proposition makes every
@@ -70,19 +70,35 @@ namespace of your choice `<Ns>`:
 * `<Ns>.X`, **written with `sigaba problem X : P where …`**: it fills slots (`Attr := Fin κ → Byte`,
   `Pred := …`, `Hiding.t := growth(2 ^ κ)`), leaves the others as holes for Design AI
   (`MPK MSK SK CT := ?`, `implementation := ?`, `cost Setup Enc := ?`), and lists what submissions
-  may use: `assumptions := ? ⊆ [SigabaNeo.Lattices.LWE.decision …]` and `oracles := ? ⊆ […]`
-  (oracles declared with `sigaba oracle`, such as `SigabaNeo.Foundations.RandomOracle`). It
-  declares `<Ns>.X.assumptions` and `<Ns>.X.registry`; premises can only name the listed
-  assumptions.
-* New hardness assumptions are games too (`sigaba assumption X … : decision := …` or
-  `: search := …`, registered with `sigaba register`). Assumptions never use oracles.
-* `<Ns>.SubmissionProp (holes) (u : SigabaNeo.Submission (<Ns>.X holes) <Ns>.X.registry) : Prop :=
-  SigabaNeo.Spec _ _ u ∧ u.Valid (SigabaNeo.Registry.initial <Ns>.X.assumptions)`, with one
-  binder per hole of `X` (and its `HasBits` instance), the Submission proposition Design AI proves
-  for its own submission `u` (written with `sigaba submission U : <Ns>.X where …`). `Spec` asks
-  each requirement for every implementation of the oracles used satisfying their properties, and
-  the tight growth claimed for each algorithm's cost (`CostRate.Matches`); `Valid` is the initial
-  premise validity the verifier registers.
+  may use. Put a local alias, a game instance in `κ` and its initial strength in the
+  `assumptions` block. Put named oracle instances in the `oracles` block. Omit unused blocks.
+  For example, the [one-bit PKE problem](../../../SigabaNeoStd/Examples/PKEBit.lean) includes
+
+  ```lean
+  assumptions
+    DLWE := Lattices.LWE.Game
+      p := parameters κ
+      strength growth(2 ^ (32 * κ))
+  oracles
+    RO := RandomOracle
+      ℓ := matrixBits
+  ```
+
+  The rate in this example is a hypothesis specific to that problem. Choose and document
+  the rate appropriate to the new problem. The problem declares `X.assumptions`, `X.registry`,
+  `X.premise.DLWE` and `X.strength.DLWE` automatically.
+* All five headers are parameterless. Put reusable settings in a leading `slots`
+  section of a primitive, assumption or oracle. Fill them by name in the problem.
+  A setting cannot be left as `?`. Keep generic lemmas in ordinary Lean.
+* Define new games with `sigaba assumption X where` and a `decision (real : Bool) := …`
+  or `search := …` body.
+  Assumptions never use oracles. Their schedules and strengths belong to the problem.
+* Design AI supplies `sigaba submission U : <Ns>.X where …` with a `proof` block.
+  It generates `U.data`, `U.target` and the theorem `U : U.target`. Its trusted target is
+  `Submission.Goal P X.assumptions U.data`, with `P` the fully instantiated problem.
+  `U.1` proves the requirements for every permitted oracle implementation and the tight
+  execution cost of each algorithm. `U.2` proves initial premise validity. The problem
+  author need not add a separate proposition for submissions.
 
 Metadata `Def_<Prim>.json` with `"tags": ["primitive"]`.
 
@@ -95,8 +111,8 @@ Rules of thumb:
   `Machine.costWith`, the same measure as attacks on assumptions plus the cost of their queries to
   the oracles a submission uses. Use `#sigaba_show` and the note to present the blocks to the
   human reviewer.
-* For a random-oracle notion, let the problem allow an oracle (`oracles := ? ⊆ [RandomOracle ℓ]`):
-  the submission's algorithms query it, and every requirement must hold for every implementation
+* For a random-oracle notion, allow `RO := RandomOracle ℓ` in the `oracles` block.
+  The submission's algorithms query it, and every requirement must hold for every implementation
   of it satisfying its properties. Games of the primitive never mention it.
 * Fix every bound and target in the problem (requirement arguments). `Spec` conditions each
   requirement on its premises. `Submission.Valid` compares each required growth with the current registry after
@@ -126,7 +142,6 @@ a goal that needs security against quantum adversaries must say that the model i
 ## Known gaps
 
 The DAG has no dedicated node kind or index entry for primitives yet; the convention above (names
-`X`, `X.registry`, `SubmissionProp`, tag `primitive`) is how Design AI finds them. `R` is fixed when you
-submit, so an assumption Design AI registers later needs a new Submission proposition over an
-extended registry: issue it as a new definition node (a new bundle, reviewed and registered as above) and say
-in its note which one it extends.
+`X`, `X.assumptions`, `X.registry`, tag `primitive`) is how Design AI finds them. `R` is fixed when you
+submit. Adding an allowed assumption later requires a new problem with an extended registry.
+Issue it as a new definition node and identify the earlier problem in its note.

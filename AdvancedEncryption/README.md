@@ -4,17 +4,25 @@ The [predicate-encryption primitive](PE.lean) evaluates correctness, expressiven
 attribute hiding along an indexed family of attribute universes. Its
 [branching programs](PE/GrowingBranchingProgram.lean) read one fresh byte per layer.
 The security parameter n determines the number of layers and the attribute length of 8n bits.
-The state count S is fixed at any positive integer. A predicate authorizes an attribute
-exactly when the program outputs false. The predicate slot `Pred` is left to the submission:
-each implementation's predicates are the words its deterministic `eval` machine authorizes
-(`PE.preds`), and its four other machines are the submitted algorithms (`PE.toImpl`).
+The problem fixes the state count S as an opaque positive constant. A predicate authorizes an attribute
+exactly when the program outputs false. Each submission fills the predicate slot `Pred`
+with the words its deterministic `eval` machine authorizes (`PE.preds`) and supplies
+its four other machines as the submitted algorithms (`PE.toImpl`).
 
-Each submission claims the cost of each algorithm (machine clock plus transition table, tight).
+[GrowingBranchingPE](PE/GrowingBranchingProblem.lean) declares the two allowed assumption
+families. A submission chooses the parameters and initial strength for each schedule.
+Only attribute hiding depends on these premises. Each `sigaba submission` proves
+the full specification and its initial validity.
+
+Each submission proves the tight worst-case executed cost of each algorithm, including its
+transition table. Here each submitted machine reads a whole word. A sufficiently long raw
+input spends the full clock in the loader, so these particular worst-case costs equal the
+clock plus table size. This statement includes malformed inputs. It does not imply that a
+well-formed input takes that long. The separate repeated-call workload below uses clocks.
 ExpLUT claims Setup n²⁵ and Enc, KeyGen, Dec n²⁶, all proved (`LayerFamily.cost_tight`).
 RingBTVW claims Setup n³⁴, Enc n⁴⁰, KeyGen n⁴¹ and Dec n⁴⁸, all proved (`cost_tight`).
-The two submissions fill `Pred` differently, so Lean does
-not rank them together; [`Growing.expLUT_maxCost_lt`](PE/Standings.lean) checks that ExpLUT's
-largest claimed cost (n²⁶) is below RingBTVW's (n⁴⁸).
+The two submissions fill `Pred` differently and therefore have separate standings.
+[`Growing.expLUT_maxCost_lt`](PE/Standings.lean) compares their maximum costs directly.
 
 ## Implementations
 
@@ -75,8 +83,8 @@ largest claimed cost (n²⁶) is below RingBTVW's (n⁴⁸).
   [Submitted KeyGen field clock](PE/ExpLUT/Family/LayerKeyTemplateSpace.lean) ·
   [Evaluator entry clock and counter](PE/ExpLUT/Family/LayerKeyPrefixClock.lean).
   The proposal samples Θ(n⁸) fair bits. Building its unary counter takes at least n¹⁶
-  steps. Reading the framed input takes Θ(n²²) clock steps. The bounded loader and predicate
-  validator add Θ(n¹¹) control states to the KeyGen body. In the correction phase,
+  steps. Reading the framed input takes Θ(n²²) clock steps. The length and predicate
+  validators add Θ(n¹¹) control states to the KeyGen body. In the correction phase,
   at least n⁶ indexed reads each use a unary offset of at least n¹⁰. Scanning each such
   offset costs at least n²⁰ clock steps. This gives a lower bound of n²⁶ per KeyGen call
   and n²⁷ for the n calls charged by the harness.
@@ -198,7 +206,9 @@ largest claimed cost (n²⁶) is below RingBTVW's (n⁴⁸).
   register interpreter and row projection, takes at most n^(41+ε) steps eventually for every
   ε > 0 and leaves tapes of length O(n¹⁷).
   [KeyGen matrix clock and output space](PE/RingBTVW/LayerPublicMatrixCost.lean) ·
-  KeyGen, including harness input and output, has upper clock degree 41 and O(n¹⁷) states.
+  KeyGen checks the input length on a single extra tape. It rejects oversized inputs with
+  empty output even if the clock expires. Including input and output, the machine has
+  upper clock degree 41 and O(n¹⁷) states.
   Conversely, the register interpreter calls the public NAND, which takes at least n²⁶ steps
   on its installed templates, inside register loops of total degree 15, so the guarded KeyGen
   clock is at least n⁴¹. KeyGen therefore costs Θ(n⁴¹) (`key_cost_tight`).
@@ -295,11 +305,11 @@ largest claimed cost (n²⁶) is below RingBTVW's (n⁴⁸).
   and ideal third-hybrid tests use the same registered parameters. For each test, the compiled
   input decoder recovers both sample rows on the support of both registry laws. Its clock
   and description together cost O(n³⁴). Composing the decoder with a row-test machine
-  multiplies its cost by at most a common O(n³⁴) factor. `spec_of_row_tests` reduces
-  the final submission theorem to constructing three machines on these parsed rows
+  multiplies its cost by at most a common O(n³⁴) factor. `hiding_of_row_tests` reduces
+  the attribute-hiding proof to constructing three machines on these parsed rows
   with the required acceptance probabilities and polynomial reduction overhead.
   The growing-layer postprocessor reads an 8n-bit attribute and a one-bit message.
-  `spec_of_row_challengers` composes each challenger with any submitted distinguisher.
+  `hiding_of_row_challengers` composes each challenger with any submitted distinguisher.
   It suffices to produce the guarded observation from the decoded rows at cost at most
   B(n) times the oracle adversary cost, for one polynomial bound B.
   The tagged row pair initializes the state directly. The state containing the attribute,
@@ -360,13 +370,14 @@ largest claimed cost (n²⁶) is below RingBTVW's (n⁴⁸).
   final state produces the guarded observation on every input pair. For hybrid j its
   cost is at most `rowFactor S t hS j × A.cost`, where n = t+1. The factor is an explicit
   function of the handlers, parser-output capacity and postprocessor. A polynomial bound
-  on the sum of the three factors implies the harness `Spec` by `spec_of_row_factor`.
+  on their sum suffices for the conditional hiding proof by `hiding_of_row_factor`.
   `rowFactor_poly` accounts for embedding the parameter word, compiling the three handlers
   and running the postprocessor. All three selectors have polynomial size, clock and output
   width on their handler inputs. The selected-key handler computes each trapdoor matrix
   row with polynomial clock and additive workspace growth. Unrolling all rows keeps both
   the total clock and generated code size polynomial. The final copy pays for the output width.
-  `submission_spec` combines these bounds with the reduction and the degree-49 cost proof.
+  `submission_spec` combines the hiding proof with correctness, expressiveness and the
+  per-algorithm execution cost proofs.
   `submission_valid` establishes eligibility at the initial registry strengths.
   [Selected-key resource proof](PE/RingBTVW/LayerRowKeyResources.lean) ·
   [Checked submission](PE/RingBTVW.lean) ·
@@ -476,7 +487,7 @@ distribution, including the automorphism hashes, flooding errors and message shi
 [Initial public matrix](PE/ExpLUT/Family/LayerReductionMatrix.lean) ·
 [Complete public-key program](PE/ExpLUT/Family/LayerReductionPublic.lean) ·
 [Challenge ciphertext program](PE/ExpLUT/Family/LayerReductionChallenge.lean).
-`spec_of_instance_tests` proves the degree-27 harness statement given a costed machine
+`hiding_of_instance_tests` proves indexed attribute hiding given a costed machine
 realizing the adaptive circular Ring-LWE test. For every encoded valid predicate,
 `ReductionSetup.evaluatedKey_law` verifies the 105-tape key program starting with the
 encoded public key, query and simulated rows. It evaluates the query, draws its own

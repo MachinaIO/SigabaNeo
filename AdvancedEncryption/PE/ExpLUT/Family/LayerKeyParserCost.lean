@@ -38,7 +38,7 @@ theorem key_input_degree (S : ℕ) (hS : 0 < S) : PolyCost (inputSize S hS) 11 :
   omega
 
 /-- The sampler and its original three-field parser on the exact tape capacity that
-the bounded loader supplies to the successful validation branch. -/
+the clock reserves for the successful validation branch. -/
 noncomputable def keyBodyClock (S : ℕ) (hS : 0 < S) (t : ℕ) :=
   let b := address S
   let n := t+1
@@ -119,7 +119,7 @@ private theorem input_size_lower (S : ℕ) (hS : 0 < S) (t : ℕ) :
     omega
   exact hl
 
-/-- States added to the compiled KeyGen body by validation and its bounded input loader. -/
+/-- States added to the compiled KeyGen body by validation and its whole-word input loader. -/
 noncomputable def validationStates (S : ℕ) (hS : 0 < S) (t : ℕ) :=
   let b := address S
   let n := t+1
@@ -129,12 +129,12 @@ noncomputable def validationStates (S : ℕ) (hS : 0 < S) (t : ℕ) :=
 theorem validation_states_tight (S : ℕ) (hS : 0 < S) :
     TightCost (validationStates S hS) (.polynomial 11 (by decide)) := by
   obtain ⟨a,b,states⟩ := TableFormat.checked_states hS
-  have formula (t : ℕ) : validationStates S hS t = 37*inputSize S hS t + a*t + b := by
+  have formula (t : ℕ) : validationStates S hS t = 36*inputSize S hS t + a*t + b := by
     unfold validationStates keyMachine
     rw [states]
     dsimp only [inputSize]; omega
   have upper : PolyCost (validationStates S hS) 11 := by
-    apply ((((PolyCost.const 37).mul (key_input_degree S hS)).add
+    apply ((((PolyCost.const 36).mul (key_input_degree S hS)).add
       ((PolyCost.const a).mul PolyCost.index)).add (PolyCost.const b)).mono
     exact fun t => (formula t).le
   apply TightCost.of_polynomial _ (upper.costLe (by decide)) 1

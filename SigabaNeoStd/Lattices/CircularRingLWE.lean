@@ -86,13 +86,16 @@ noncomputable def sampleLaw (p : Params) : PMF (ModuleLWE.Pair p.toModule) := do
 open SigabaNeo.DSL in
 /-- **Circular Ring-LWE with automorphism keys** (Assumption 1): tell the real samples
 `(A, A s̄ + e − keyShift s̄)` from uniform pairs `(A, u)`, encoded as Module-LWE pairs of rank `1`. -/
-sigaba assumption Game (p : Params) (real : Bool) : decision :=
-  s ← secretLaw p
-  A ← $ Matrix (Fin p.rows) (Fin 1) (Fin p.base.N → ZMod p.base.q)
-  e ← errorLaw p
-  u ← $ (Fin p.rows → Fin p.base.N → ZMod p.base.q)
-  send (Cslib.Crypto.ModuleLWE.encodeSample
-    (A, if real then Cslib.Crypto.ModuleLWE.sample A s e - keyShift p (s 0) else u))
+sigaba assumption Game where
+  slots
+    p : Params
+  decision (real : Bool) :=
+    s ← secretLaw p
+    A ← $ Matrix (Fin p.rows) (Fin 1) (Fin p.base.N → ZMod p.base.q)
+    e ← errorLaw p
+    u ← $ (Fin p.rows → Fin p.base.N → ZMod p.base.q)
+    send (Cslib.Crypto.ModuleLWE.encodeSample
+      (A, if real then Cslib.Crypto.ModuleLWE.sample A s e - keyShift p (s 0) else u))
 
 /-- The encoded real samples: the instances of the real world of `Game`. -/
 noncomputable def realLaw (p : Params) : PMF (List Bool) := (Game p).law true

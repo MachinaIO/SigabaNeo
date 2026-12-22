@@ -38,23 +38,15 @@ theorem pointwise_budget (S : ℕ) (j : Hybrid) (h : (premise S j).Holds) :
   simp only [Subst.eval_identity] at h
   exact PE.eventually_pointwiseHard h 7 (by decide) (by decide)
 
-/-! ### The problem's assumptions
-
-The problem `GrowingBranchingPE` registers decision Ring-LWE along schedules its submissions
-choose; this family's premises are its premises at the schedules `problemSchedule S j`. -/
-
 /-- This family's parameters of hybrid `j` with its strength, as a shape of the problem's
 Ring-LWE. -/
 noncomputable def problemSchedule (S : ℕ) (j : Hybrid) : Growing.Schedule RingLWE.Params :=
   ⟨latticeParameters (S, j), premiseStrength⟩
 
-/-- A premise on the problem's Ring-LWE at `problemSchedule S j`, at the identity size and this
-family's strength, is this family's premise of hybrid `j`. -/
+/-- The problem-local premise is exactly the premise used by this implementation. -/
 theorem premise_holds_iff (S : ℕ) (j : Hybrid) : (premise S j).Holds ↔
-    Hard (fun i => Growing.ringLWE.problem (problemSchedule S j) (Subst.identity.eval i))
-      premiseStrength := by
-  unfold Premise.Holds
-  simp only [premise, registry, Registry.of]
+    (Growing.GrowingBranchingPE.premise.ringLWE (problemSchedule S j)
+      Subst.identity premiseStrength).Holds := by
   rfl
 
 end AdvancedEncryption.RingBTVW.LayerProgram

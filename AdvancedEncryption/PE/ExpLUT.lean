@@ -348,48 +348,24 @@ theorem tight_iff_repeated_key_clock (S : ℕ) (hS : 0 < S) (g : Growth) :
       exact b.2.trans ((mul_le_mul_of_nonneg_left hi (Nat.cast_nonneg C)).trans slack)
     · filter_upwards [bounds,clocks.lower ε pos] with n b h using h.trans b.1
 
-/-! ### The submission -/
-
-open SigabaNeo.DSL Growing in
-/-- ExpLUT's submission to the growing-branching-program problem: its predicates are the
-predicate words its `eval` authorizes; Setup costs `n^25` and the other three algorithms `n^26`;
-attribute hiding assumes circular Ring-LWE along this family's parameters, at the strength
-`2^{7κ}` it claims for them (`LayerFamily.problemSchedule`). -/
-sigaba submission submission (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS where
-  Pred := PE.preds (linearUseParams κ) (implementation S hS κ)
-  implementation := fun n => PE.toImpl (implementation S hS n)
-  cost
-    setup  := growth(κ ^ 25)
-    enc    := growth(κ ^ 26)
-    keyGen := growth(κ ^ 26)
-    dec    := growth(κ ^ 26)
-  oracles := []
-  correctness assumes nothing
-  expressiveness assumes nothing
-  attributeHiding assumes circularRingLWE (shape := LayerFamily.problemSchedule S) at size κ with
-    growth(2 ^ (7 * κ))
-
-/-- The problem of the submission: its predicates are the predicate words its `eval`
-authorizes. -/
-noncomputable abbrev problem (S : ℕ) (hS : 0 < S) : Primitive :=
-  Growing.primitiveOf S hS (implementation S hS)
-
-/-- The problem's registry. -/
-noncomputable abbrev problemRegistry (S : ℕ) (hS : 0 < S) : Registry :=
-  Growing.GrowingBranchingPE.registry S hS
-
-/-- The premise of attribute hiding is this family's circular Ring-LWE premise. -/
-theorem premise_of_deps (S : ℕ) (hS : 0 < S)
-    (hd : ∀ d ∈ (submission S hS).deps .attributeHiding, d.Holds) : (premise S).Holds := by
-  have hdeps : (submission S hS).deps .attributeHiding =
-      [Growing.GrowingBranchingPE.premise0 S hS (LayerFamily.problemSchedule S) size(κ) growth(2 ^ (7 * κ))] := rfl
-  exact (premise_holds_iff S).mpr (hd (Growing.GrowingBranchingPE.premise0 S hS (LayerFamily.problemSchedule S) size(κ)
-    growth(2 ^ (7 * κ))) (by rw [hdeps]; exact List.mem_singleton_self _))
+/-! ### Execution costs -/
 
 /-- Each machine has the claimed tight cost. -/
 theorem cost_tight (S : ℕ) (hS : 0 < S) (a : PredicateEncryption.Alg) :
-    CostRate.Matches (fun n => ((PE.toImpl (implementation S hS n)).machine a).cost)
-      ((submission S hS).cost a) := by
+    CostRate.Matches (fun n => ((PE.toImpl (implementation S hS n)).machine a).executionCost
+      (Oracle.none.queryCost n))
+      ((match a with
+        | .setup => Growth.polynomial 25 (by decide)
+        | _ => Growth.polynomial 26 (by decide) : Growth) : CostRate) := by
+  refine Growing.matches_congr (f := fun n => ((PE.toImpl (implementation S hS n)).machine a).cost)
+    ?_ ?_
+  · filter_upwards [Filter.eventually_gt_atTop (0 : ℕ)] with n hn
+    symm
+    apply Tape.Trace.FullClock.cost
+    obtain ⟨t,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn.ne'
+    -- The clock estimates above keep the machine definitions opaque. Expose
+    -- their common input loader only for this execution witness.
+    cases a <;> with_unfolding_all apply Tape.Trace.full_of_loader
   cases a with
   | setup => exact setup_cost_tight S hS
   | enc =>
@@ -410,73 +386,118 @@ theorem cost_tight (S : ℕ) (hS : 0 < S) (a : PredicateEncryption.Alg) :
       fun t => ?_
     exact (Address.decryption_accumulator_lower S hS t).trans (Nat.le_add_right ..)
 
-theorem submission_valid (S : ℕ) (hS : 0 < S) :
-    (submission S hS).Valid (Registry.initial (Growing.GrowingBranchingPE.assumptions S hS)) := by
-  intro i d hd
-  cases i <;> simp [submission] at hd
-  subst hd
-  change premiseStrength.covers Subst.identity premiseStrength
-  decide +kernel
+/-! ### Attribute hiding -/
+
+/-- The indexed experiment with this family's sole premise. -/
+abbrev HidingGoal (S : ℕ) (hS : 0 < S) : Prop :=
+  (premise S).Holds →
+    PE.IndexedAttributeHiding (Growing.univ S hS) linearUseParams Growth.linearExponent
+      (implementation S hS)
 
 /-- Attribute hiding follows from a physical circular Ring-LWE test with the stated cost. -/
-theorem spec_of_instance_tests (S : ℕ) (hS : 0 < S)
+theorem hiding_of_instance_tests (S : ℕ) (hS : 0 < S)
     {C : ℕ → ℕ} {u : Growth} (hc : CostLe C u) (hu : u < Growth.linearExponent)
     (tests : InstanceTests S hS C) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) :=
-  Growing.spec_of_indexed (implementation S hS) (submission S hS).deps (submission S hS).cost
-    (fun _ => Operations.correct S hS)
-    (fun _ => implementation_expressive S hS)
-    (fun hd => indexed_hiding_of_reduction S hS (premise_of_deps S hS hd) hc hu
-      tests.reduction)
-    (cost_tight S hS)
+    HidingGoal S hS :=
+  fun hp => indexed_hiding_of_reduction S hS hp hc hu tests.reduction
 
 /-- The explicit compiled test leaves just its asymptotic overhead to certify. -/
-theorem spec_of_test_factor (S : ℕ) (hS : 0 < S) {u : Growth}
+theorem hiding_of_test_factor (S : ℕ) (hS : 0 < S) {u : Growth}
     (bound : CostLe (fun n => ReductionSetup.testFactor S (n-1) hS) u)
     (below : u < Growth.linearExponent) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) :=
-  spec_of_instance_tests S hS bound below (ReductionSetup.instance_tests S hS)
+    HidingGoal S hS :=
+  hiding_of_instance_tests S hS bound below (ReductionSetup.instance_tests S hS)
 
 /-- Bounds for the compiled transition tables and the per-query clock suffice for
 the security reduction at every positive state count. -/
-theorem spec_of_handler_bounds (S : ℕ) (hS : 0 < S) {a b : ℕ}
+theorem hiding_of_handler_bounds (S : ℕ) (hS : 0 < S) {a b : ℕ}
     (states : ∀ o, PolyCost (fun t => (ReductionSetup.handlers S t hS o).states) a)
     (clock : PolyCost (fun t => ReductionSetup.queryBudget S t hS) b) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) := by
+    HidingGoal S hS := by
   obtain ⟨d,poly⟩ := ReductionSetup.factor_poly S hS states clock
   have shifted : PolyCost (fun n => ReductionSetup.testFactor S (n-1) hS) (d+1) := by
     have larger := poly.weaken (Nat.le_succ d)
     unfold PolyCost at larger ⊢
     obtain ⟨C,h⟩ := larger
     exact ⟨C,fun n => (h (n-1)).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))⟩
-  apply spec_of_test_factor S hS (shifted.costLe (Nat.zero_lt_succ d))
+  apply hiding_of_test_factor S hS (shifted.costLe (Nat.zero_lt_succ d))
   exact Prod.Lex.left _ _ (by decide : (0:ℚ) < 1)
 
 /-- The per-query clock is the remaining resource obligation of the adaptive reduction. -/
-theorem spec_of_query_clock (S : ℕ) (hS : 0 < S) {b : ℕ}
+theorem hiding_of_query_clock (S : ℕ) (hS : 0 < S) {b : ℕ}
     (clock : PolyCost (fun t => ReductionSetup.queryBudget S t hS) b) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) := by
+    HidingGoal S hS := by
   obtain ⟨_,states⟩ := ReductionSetup.handler_states S hS
-  exact spec_of_handler_bounds S hS states clock
+  exact hiding_of_handler_bounds S hS states clock
 
 /-- Every other component of the registry test has a certified polynomial clock. -/
-theorem spec_of_key_clock (S : ℕ) (hS : 0 < S) {b : ℕ}
+theorem hiding_of_key_clock (S : ℕ) (hS : 0 < S) {b : ℕ}
     (clock : PolyCost (fun t => (ReductionSetup.KeyOracle.handler hS t).timeBoundT
       (ReductionSetup.keyInput S t hS)) b) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) := by
+    HidingGoal S hS := by
   obtain ⟨_,budget⟩ := ReductionSetup.queryBudget_of_key S hS clock
     (clock.mono fun t => ReductionSetup.KeyOracle.answer_le_clock hS t _)
-  exact spec_of_query_clock S hS budget
+  exact hiding_of_query_clock S hS budget
 
-/-- Every fixed positive state count yields a growing branching-program
-submission with linear query budgets and tight honest total degree 27. -/
-theorem submission_spec (S : ℕ) (hS : 0 < S) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) := by
+/-- The compiled simulator satisfies the indexed attribute-hiding experiment. -/
+theorem indexed_hiding (S : ℕ) (hS : 0 < S) :
+    HidingGoal S hS := by
   obtain ⟨_,clock⟩ := ReductionSetup.key_clock S hS
-  exact spec_of_key_clock S hS clock
+  exact hiding_of_key_clock S hS clock
 
-noncomputable def checkedSubmission (S : ℕ) (hS : 0 < S) :
-    CheckedSubmission (problem S hS) (problemRegistry S hS) :=
-  ⟨submission S hS,submission_spec S hS⟩
+/-! ### The closed submission -/
+
+open SigabaNeo.DSL Growing in
+/-- ExpLUT at the problem's fixed width. Only attribute hiding requires a premise. -/
+sigaba submission submission : GrowingBranchingPE where
+  Pred := PE.preds (U := universeAt κ) (linearUseParams κ) (implementation Growing.width Growing.width_pos κ)
+  implementation := fun n => PE.toImpl (implementation Growing.width Growing.width_pos n)
+  cost
+    setup  := growth(κ ^ 25)
+    enc    := growth(κ ^ 26)
+    keyGen := growth(κ ^ 26)
+    dec    := growth(κ ^ 26)
+  oracles := []
+  correctness assumes nothing
+  expressiveness assumes nothing
+  attributeHiding assumes circularRingLWE (shape := LayerFamily.problemSchedule Growing.width)
+  proof
+    correctness := by
+      intro _ J _
+      exact PE.correctness_of_correct universeAt programs linearUseParams
+        _ (implementation Growing.width Growing.width_pos) (fun _ => rfl) (fun _ => le_rfl)
+        (Operations.correct Growing.width Growing.width_pos) J
+    expressiveness := by
+      intro _ J _
+      exact PE.expressiveness_of_expressive universeAt programs linearUseParams
+        _ _ (implementation Growing.width Growing.width_pos)
+        (fun n r => ⟨r, fun x => by simp [universeAt, programs, Growing.univ, Growing.BranchingPrograms]⟩)
+        (implementation_expressive Growing.width Growing.width_pos) J
+    attributeHiding := by
+      intro hd J _
+      have hp : (premise Growing.width).Holds :=
+        (premise_holds_iff Growing.width).mpr (hd _ (List.mem_singleton_self _))
+      have hhide := indexed_hiding Growing.width Growing.width_pos hp
+      exact PE.Hiding.attributeHiding_of_indexed universeAt programs linearUseParams
+        _ _ (implementation Growing.width Growing.width_pos) (fun _ => rfl)
+        hhide J
+    cost setup := cost_tight Growing.width Growing.width_pos .setup
+    cost enc := cost_tight Growing.width Growing.width_pos .enc
+    cost keyGen := cost_tight Growing.width Growing.width_pos .keyGen
+    cost dec := cost_tight Growing.width Growing.width_pos .dec
+
+/-- Project the checked requirements and algorithm costs from the closed submission. -/
+theorem submission_spec : Spec _ _ submission.data := submission.1
+
+/-- The submission is eligible at the initial strengths of its own schedules. -/
+theorem submission_valid :
+    submission.data.Valid (Registry.initial Growing.GrowingBranchingPE.assumptions) :=
+  submission.2
+
+open Growing in
+noncomputable def checkedSubmission :
+    CheckedSubmission (GrowingBranchingPE (fun n => PE.preds (U := universeAt n) (linearUseParams n)
+    (implementation Growing.width Growing.width_pos n))) GrowingBranchingPE.registry :=
+  ⟨submission.data, submission_spec⟩
 
 end AdvancedEncryption.ExpLUT.LayerFamily

@@ -97,40 +97,30 @@ theorem implementation_cost_lower (S : ℕ) (hS : 0 < S) (n : ℕ) :
 set_option maxHeartbeats 1800000 in
 set_option maxRecDepth 12000 in
 attribute [local irreducible] PolyCost LeadingDegree in
-/-- Checking the framed request length preserves the KeyGen budget: the guard composition's
-clock has leading degree 41 and its transition table degree 35. -/
+/-- The in-program length check takes one scratch tape, with at most
+quadratic time and linear state overhead in the length limit. -/
 theorem guarded_key_bounds (S : ℕ) (hS : 0 < S) :
     LeadingDegree (fun n => (guardedKeyMachine S hS n).time) 41 ∧
-      PolyCost (fun n => (guardedKeyMachine S hS n).descLen) 35 := by
-  let G n := Tape.Prog.boundedInput (keyInputBound S hS n)
-  let M := publicKeyMachine S hS
+      PolyCost (fun n => (guardedKeyMachine S hS n).descLen) 18 := by
   have input := keyInput_degree S hS
-  have gt : PolyCost (fun n => (G n).time) 34 :=
-    ((PolyCost.const 100).mul ((input.add (PolyCost.const 2)).pow 2)).mono
-      fun n => Tape.Prog.boundedInput_time _
-  have gs : PolyCost (fun n => (G n).states) 17 :=
-    ((PolyCost.const 400).mul (input.add (PolyCost.const 1))).mono
-      fun n => Tape.Prog.boundedInput_states _
-  have st : PolyCost (fun n => (guardedKeyMachine S hS n).states) 34 := by
-    apply (((gt.add ((PolyCost.const 2).mul gs)).add (key_states S hS)).add (PolyCost.const 15)).mono
+  have st : PolyCost (fun n => (guardedKeyMachine S hS n).states) 17 := by
+    apply (((key_states S hS).add ((PolyCost.const 36).mul input)).add (PolyCost.const 109)).mono
     intro n
-    rw [guardedKeyMachine,Machine.states_andThenGuard]
-    have digits := (SigabaNeo.clockDigits_length_le_size (G n).tapes (G n).time).trans
-      (SigabaNeo.size_le_self' (G n).time)
-    dsimp only [G,M] at *
-    omega
-  have entry : PolyCost (fun n => Machine.entryBits 263 (guardedKeyMachine S hS n).states 0) 1 := by
-    simpa [Machine.entryBits] using (PolyCost.const (4+4*263)).add st.bitLength
-  have table : PolyCost (fun n => (guardedKeyMachine S hS n).descLen) 35 := by
-    apply (((PolyCost.const (6*3^263)).mul st).mul entry).mono
+    erw [guardedKeyMachine,Tape.XProg.states_toMachineGuarded]
+    exact le_rfl
+  have entry : PolyCost (fun n => Machine.entryBits 258 (guardedKeyMachine S hS n).states 0) 1 := by
+    simpa [Machine.entryBits] using (PolyCost.const (4+4*258)).add st.bitLength
+  have table : PolyCost (fun n => (guardedKeyMachine S hS n).descLen) 18 := by
+    apply (((PolyCost.const (6*3^258)).mul st).mul entry).mono
     intro n
-    have tapes : (guardedKeyMachine S hS n).tapes = 263 := rfl
+    have tapes : (guardedKeyMachine S hS n).tapes = 258 := rfl
     simp only [Machine.descLen,tapes,pow_zero,mul_one]
-    rw [mul_right_comm 6 _ (3^263)]
-  have clk : LeadingDegree (fun n => (guardedKeyMachine S hS n).time) 41 :=
-    ((LeadingDegree.of_polyCost (((PolyCost.const 11).mul gt).add (PolyCost.const 13))).add
-      (key_clock_upper S hS)).mono fun n => Machine.time_andThenGuard_le (G n) (M n)
-  exact ⟨clk,table⟩
+    rw [mul_right_comm 6 _ (3^258)]
+  have extra := (PolyCost.const 20).mul ((input.add (PolyCost.const 2)).pow 2)
+  refine ⟨((key_clock_upper S hS).add (LeadingDegree.of_polyCost extra)).mono ?_,table⟩
+  intro n
+  unfold guardedKeyMachine publicKeyMachine
+  exact (Tape.XProg.time_toMachineGuarded ..).2
 
 attribute [local irreducible] PolyCost LeadingDegree in
 /-- KeyGen's n invocations plus its single compiled transition table. -/
@@ -248,51 +238,7 @@ theorem correct (S : ℕ) (hS : 0 < S) (n : ℕ) :
     change 1 - ((2 : ℝ)^(t+1))⁻¹ ≤ (p [b]).toReal
     simpa only [ENNReal.toReal_ofNat, ENNReal.toReal_inv, ENNReal.toReal_pow] using realBound
 
-/-! ### The submission -/
-
-open SigabaNeo.DSL Growing in
-/-- RingBTVW's submission to the growing-branching-program problem: its predicates are the
-predicate words its `eval` authorizes; Setup costs `n^34`, Enc `n^40`, KeyGen `n^41` and Dec
-`n^48`; attribute hiding assumes Ring-LWE along this family's parameters with few samples (hybrid
-three) and with many samples (hybrid five), at the strength `2^{8κ}` it claims for them
-(`LayerProgram.problemSchedule`). -/
-sigaba submission submission (S : ℕ) (hS : 0 < S) : GrowingBranchingPE S hS where
-  Pred := PE.preds (linearUseParams κ) (implementation S hS κ)
-  implementation := fun n => PE.toImpl (implementation S hS n)
-  cost
-    setup  := growth(κ ^ 34)
-    enc    := growth(κ ^ 40)
-    keyGen := growth(κ ^ 41)
-    dec    := growth(κ ^ 48)
-  oracles := []
-  correctness assumes nothing
-  expressiveness assumes nothing
-  attributeHiding assumes
-    ringLWE (shape := LayerProgram.problemSchedule S .three) at size κ with growth(2 ^ (8 * κ)),
-    ringLWE (shape := LayerProgram.problemSchedule S .five) at size κ with growth(2 ^ (8 * κ))
-
-/-- The problem of the submission: its predicates are the predicate words its `eval`
-authorizes. -/
-noncomputable abbrev problem (S : ℕ) (hS : 0 < S) : Primitive :=
-  Growing.primitiveOf S hS (implementation S hS)
-
-/-- The problem's registry. -/
-noncomputable abbrev problemRegistry (S : ℕ) (hS : 0 < S) : Registry :=
-  Growing.GrowingBranchingPE.registry S hS
-
-/-- The premises of attribute hiding are this family's Ring-LWE premises of hybrids three and
-five. -/
-theorem premises_of_deps (S : ℕ) (hS : 0 < S)
-    (hd : ∀ d ∈ (submission S hS).deps .attributeHiding, d.Holds) :
-    (premise S .three).Holds ∧ (premise S .five).Holds := by
-  have hdeps : (submission S hS).deps .attributeHiding =
-      [Growing.GrowingBranchingPE.premise1 S hS (LayerProgram.problemSchedule S .three) size(κ) growth(2 ^ (8 * κ)),
-        Growing.GrowingBranchingPE.premise1 S hS (LayerProgram.problemSchedule S .five) size(κ) growth(2 ^ (8 * κ))] := rfl
-  have h₃ := hd (Growing.GrowingBranchingPE.premise1 S hS (LayerProgram.problemSchedule S .three) size(κ) growth(2 ^ (8 * κ)))
-    (by rw [hdeps]; exact List.mem_cons_self)
-  have h₅ := hd (Growing.GrowingBranchingPE.premise1 S hS (LayerProgram.problemSchedule S .five) size(κ) growth(2 ^ (8 * κ)))
-    (by rw [hdeps]; exact List.mem_cons_of_mem _ (List.mem_singleton_self _))
-  exact ⟨(premise_holds_iff S .three).mpr h₃, (premise_holds_iff S .five).mpr h₅⟩
+/-! ### Execution costs -/
 
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 1500000 in
@@ -324,8 +270,19 @@ theorem decryption_cost_tight (S : ℕ) (hS : 0 < S) :
 
 /-- Each machine has the claimed tight cost. -/
 theorem cost_tight (S : ℕ) (hS : 0 < S) (a : PredicateEncryption.Alg) :
-    CostRate.Matches (fun n => ((PE.toImpl (implementation S hS n)).machine a).cost)
-      ((submission S hS).cost a) := by
+    CostRate.Matches (fun n => ((PE.toImpl (implementation S hS n)).machine a).executionCost
+      (Oracle.none.queryCost n))
+      ((match a with
+        | .setup => Growth.polynomial 34 (by decide)
+        | .enc => Growth.polynomial 40 (by decide)
+        | .keyGen => Growth.polynomial 41 (by decide)
+        | .dec => Growth.polynomial 48 (by decide) : Growth) : CostRate) := by
+  refine Growing.matches_congr (f := fun n => ((PE.toImpl (implementation S hS n)).machine a).cost)
+    ?_ ?_
+  · filter_upwards [Filter.eventually_gt_atTop (0 : ℕ)] with n hn
+    symm
+    apply Tape.Trace.FullClock.cost
+    cases a <;> apply Tape.XProg.full_toMachineT
   cases a with
   | setup => exact setup_cost_tight S hS
   | enc =>
@@ -335,13 +292,7 @@ theorem cost_tight (S : ℕ) (hS : 0 < S) (a : PredicateEncryption.Alg) :
   | keyGen => exact key_cost_tight S hS
   | dec => exact decryption_cost_tight S hS
 
-theorem submission_valid (S : ℕ) (hS : 0 < S) :
-    (submission S hS).Valid (Registry.initial (Growing.GrowingBranchingPE.assumptions S hS)) := by
-  intro i d hd
-  cases i <;> simp [submission] at hd
-  rcases hd with rfl | rfl <;>
-  · change premiseStrength.covers Subst.identity premiseStrength
-    decide +kernel
+/-! ### Attribute hiding -/
 
 /-- The computational obligation compares the actual submitted views at index n
 with the two registered decisional problems. The simulator is fixed before the adversary. -/
@@ -407,42 +358,42 @@ theorem reduction_of_word_machines (S : ℕ) (hS : 0 < S) (C : ℕ → ℕ)
     rw [accept .realThree,accept .realFive,accept .idealThree] at h
     exact h
 
-/-- A costed realization of the three hybrids suffices for the complete harness statement. -/
-theorem spec_of_reduction (S : ℕ) (hS : 0 < S) {C : ℕ → ℕ} {u : Growth}
+/-- The two local premises suffice for the pointwise hiding experiment. -/
+abbrev HidingGoal (S : ℕ) (hS : 0 < S) : Prop :=
+  (premise S .three).Holds → (premise S .five).Holds →
+    ∀ᶠ n in Filter.atTop, PE.AttributeHiding (Growing.univ S hS n)
+      (linearUseParams n) (implementation S hS n)
+
+/-- Apply the costed hybrid argument to the two registered premises. -/
+theorem hiding_of_reduction (S : ℕ) (hS : 0 < S) {C : ℕ → ℕ} {u : Growth}
     (hc : CostLe C u) (hu : u < Growth.linearExponent) (red : ReductionBound S hS C) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) := by
-  refine Growing.spec_of_pointwise (implementation S hS) (submission S hS).deps
-    (submission S hS).cost ?_ ?_ ?_ ?_
-  · exact fun _ => correct S hS
-  · exact fun _ => implementation_expressive S hS
-  · intro hd
-    obtain ⟨h₃, h₅⟩ := premises_of_deps S hS hd
-    unfold ReductionBound at red
-    filter_upwards [red,hybrid_gain_bound hS h₃ h₅ hc hu] with n hyb bound
-    let sim := simulator S hS n
-    refine ⟨sim,?_⟩
-    intro A ha D
-    let P := Problem.decision
-      ((PE.real (Growing.univ S hS n) (linearUseParams n) (implementation S hS n) A).map PE.view)
-      ((PE.ideal (Growing.univ S hS n) (linearUseParams n) (implementation S hS n) sim A).map PE.view)
-    obtain ⟨r,s,v,cost,gap⟩ := hyb A ha D
-    have positive : 0 < C n := by
-      by_contra! zero
-      have impossible := cost r (by simp)
-      rw [Nat.eq_zero_of_le_zero zero,Nat.cast_zero,zero_mul] at impossible
-      exact (not_le_of_gt (by exact_mod_cast (lt_of_lt_of_le (by decide : 0 < 1) r.one_le_cost) : (0:ℝ) < r.cost)) impossible
-    have sq := Real.sq_sqrt (P.gain_nonneg D)
-    have h := bound (A.cost+D.cost) (Real.sqrt (P.gain D)) r s v
-      (A.one_le_cost.trans (Nat.le_add_right ..)) positive (sq.le.trans (P.gain_le_one D))
-      cost (by simpa only [abs_of_nonneg (Real.sqrt_nonneg _)] using gap)
-    rw [sq] at h
-    exact (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num : (1:ℝ) ≤ 2)
-      (by omega : n ≤ 2*n)) (P.gain_nonneg D)).trans h
-  · exact cost_tight S hS
+    HidingGoal S hS := by
+  intro h₃ h₅
+  unfold ReductionBound at red
+  filter_upwards [red,hybrid_gain_bound hS h₃ h₅ hc hu] with n hyb bound
+  let sim := simulator S hS n
+  refine ⟨sim,?_⟩
+  intro A ha D
+  let P := Problem.decision
+    ((PE.real (Growing.univ S hS n) (linearUseParams n) (implementation S hS n) A).map PE.view)
+    ((PE.ideal (Growing.univ S hS n) (linearUseParams n) (implementation S hS n) sim A).map PE.view)
+  obtain ⟨r,s,v,cost,gap⟩ := hyb A ha D
+  have positive : 0 < C n := by
+    by_contra! zero
+    have impossible := cost r (by simp)
+    rw [Nat.eq_zero_of_le_zero zero,Nat.cast_zero,zero_mul] at impossible
+    exact (not_le_of_gt (by exact_mod_cast (lt_of_lt_of_le (by decide : 0 < 1) r.one_le_cost) : (0:ℝ) < r.cost)) impossible
+  have sq := Real.sq_sqrt (P.gain_nonneg D)
+  have h := bound (A.cost+D.cost) (Real.sqrt (P.gain D)) r s v
+    (A.one_le_cost.trans (Nat.le_add_right ..)) positive (sq.le.trans (P.gain_le_one D))
+    cost (by simpa only [abs_of_nonneg (Real.sqrt_nonneg _)] using gap)
+  rw [sq] at h
+  exact (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num : (1:ℝ) ≤ 2)
+    (by omega : n ≤ 2*n)) (P.gain_nonneg D)).trans h
 
 /-- To finish the submission it suffices to realize the three tests on the parsed
 rows. The degree of the input decoder is absorbed into the reduction overhead. -/
-theorem spec_of_row_tests (S : ℕ) (hS : 0 < S) {B : ℕ → ℕ} {d : ℕ} (budget : PolyCost B d)
+theorem hiding_of_row_tests (S : ℕ) (hS : 0 < S) {B : ℕ → ℕ} {d : ℕ} (budget : PolyCost B d)
     (tests : ∀ᶠ t in Filter.atTop, ∀ (A : Machine 3) (D : Machine),
       PE.Admissible (Growing.univ S hS (t+1)) (linearUseParams (t+1)) (implementation S hS (t+1))
         (simulator S hS (t+1)) A →
@@ -451,10 +402,10 @@ theorem spec_of_row_tests (S : ℕ) (hS : 0 < S) {B : ℕ → ℕ} {d : ℕ} (bu
         ∀ v : Hybrids.Rows S (t+1) j × Hybrids.Rows S (t+1) j,
           (test.run (Hybrids.rowWord S (t+1) j v)) [true] =
             (Hybrids.wordTest hS t A D j (SigabaNeo.Lattices.encodeRing v)) true) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) := by
+    HidingGoal S hS := by
   obtain ⟨C,poly,overhead⟩ := Hybrids.rowReduction_cost S
   have bound := (poly.mul budget).costLe (by omega)
-  apply spec_of_reduction S hS bound (Prod.Lex.left _ _ (by decide : (0:ℚ) < 1))
+  apply hiding_of_reduction S hS bound (Prod.Lex.left _ _ (by decide : (0:ℚ) < 1))
   apply reduction_of_word_machines
   filter_upwards [tests] with t ht
   intro A D ha j
@@ -471,7 +422,7 @@ theorem spec_of_row_tests (S : ℕ) (hS : 0 < S) {B : ℕ → ℕ} {d : ℕ} (bu
 /-- A machine which produces the guarded joint observation on each pair of rows
 can be used with every distinguisher. Its linear dependence on the oracle
 adversary gives the quadratic overhead allowed by the submission reduction. -/
-theorem spec_of_row_challengers (S : ℕ) (hS : 0 < S) {B : ℕ → ℕ} {d : ℕ} (budget : PolyCost B d)
+theorem hiding_of_row_challengers (S : ℕ) (hS : 0 < S) {B : ℕ → ℕ} {d : ℕ} (budget : PolyCost B d)
     (challengers : ∀ᶠ t in Filter.atTop, ∀ A : Machine 3,
       PE.Admissible (Growing.univ S hS (t+1)) (linearUseParams (t+1)) (implementation S hS (t+1))
         (simulator S hS (t+1)) A →
@@ -479,8 +430,8 @@ theorem spec_of_row_challengers (S : ℕ) (hS : 0 < S) {B : ℕ → ℕ} {d : �
         ∀ v : Hybrids.Rows S (t+1) j × Hybrids.Rows S (t+1) j,
           M.run (Hybrids.rowWord S (t+1) j v) = (Hybrids.rowObservations hS t A j v).map
             (PE.Generic.postG (U := Growing.univ S hS (t+1)))) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) := by
-  apply spec_of_row_tests S hS ((PolyCost.const 650000).mul budget)
+    HidingGoal S hS := by
+  apply hiding_of_row_tests S hS ((PolyCost.const 650000).mul budget)
   filter_upwards [challengers] with t ht
   intro A D ha j
   obtain ⟨M, cost, law⟩ := ht A ha j
@@ -496,11 +447,11 @@ theorem spec_of_row_challengers (S : ℕ) (hS : 0 < S) {B : ℕ → ℕ} {d : �
 /-- The remaining efficiency obligation refers only to the compiled challengers'
 explicit overhead. The registered row tests and their agreement with the hybrid games
 are supplied by the implementation. -/
-theorem spec_of_row_factor (S : ℕ) (hS : 0 < S) {d : ℕ}
+theorem hiding_of_row_factor (S : ℕ) (hS : 0 < S) {d : ℕ}
     (budget : PolyCost (fun n => Hybrids.rowFactor S n.pred hS .realThree +
       Hybrids.rowFactor S n.pred hS .realFive + Hybrids.rowFactor S n.pred hS .idealThree) d) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) := by
-  apply spec_of_row_challengers S hS budget
+    HidingGoal S hS := by
+  apply hiding_of_row_challengers S hS budget
   apply Filter.Eventually.of_forall
   intro t A _ j
   refine ⟨Hybrids.rowMachine S t hS j A,(Hybrids.rowMachine_cost S t hS j A).trans ?_,
@@ -510,11 +461,11 @@ theorem spec_of_row_factor (S : ℕ) (hS : 0 < S) {d : ℕ}
 
 /-- Polynomial handler tables and query clocks suffice for the submitted scheme.
 The input initialization, oracle inlining and postprocessing are already accounted for. -/
-theorem spec_of_handler_bounds (S : ℕ) (hS : 0 < S)
+theorem hiding_of_handler_bounds (S : ℕ) (hS : 0 < S)
     (handlers : ∀ j : Hybrids.Step, ∃ s q : ℕ,
       (∀ o, PolyCost (fun t => (Hybrids.rowHandlers S t hS j o).states) s) ∧
       PolyCost (fun t => Hybrids.queryBudget S t hS j) q) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) := by
+    HidingGoal S hS := by
   have factor (j : Hybrids.Step) : ∃ d, PolyCost (fun t => Hybrids.rowFactor S t hS j) d := by
     obtain ⟨s,q,states,clock⟩ := handlers j
     exact Hybrids.rowFactor_poly S hS j states clock
@@ -522,12 +473,12 @@ theorem spec_of_handler_bounds (S : ℕ) (hS : 0 < S)
   obtain ⟨_,five⟩ := factor .realFive
   obtain ⟨_,ideal⟩ := factor .idealThree
   obtain ⟨C,h⟩ := (three.add five).add ideal
-  apply spec_of_row_factor S hS
+  apply hiding_of_row_factor S hS
   exact ⟨C,fun n => (h n.pred).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.succ_le_succ (Nat.pred_le n)) _))⟩
 
 /-- At each hybrid the only remaining bounds are size, clock and output width of
 the selection program and key-answer program on the inputs used by the reduction. -/
-theorem spec_of_selector_key_resources (S : ℕ) (hS : 0 < S)
+theorem hiding_of_selector_key_resources (S : ℕ) (hS : 0 < S)
     (resources : ∀ j : Hybrids.Step, ∃ a b c d e f,
       PolyCost (fun t => (Hybrids.rowSelector S t j).size) a ∧
       PolyCost (fun t => (Hybrids.selectedKeyProgram S t).size) b ∧
@@ -535,8 +486,8 @@ theorem spec_of_selector_key_resources (S : ℕ) (hS : 0 < S)
       PolyCost (fun t => (Hybrids.rowSelector S t j).lenBoundT (Hybrids.selectorInput S t hS j) 0) d ∧
       PolyCost (fun t => (Hybrids.selectedKeyProgram S t).timeBoundT (Hybrids.keyInput S t hS j)) e ∧
       PolyCost (fun t => (Hybrids.selectedKeyProgram S t).lenBoundT (Hybrids.keyInput S t hS j) 0) f) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) := by
-  apply spec_of_handler_bounds S hS
+    HidingGoal S hS := by
+  apply hiding_of_handler_bounds S hS
   intro j
   obtain ⟨_,_,_,_,_,_,ss,ks,st,sw,kt,kw⟩ := resources j
   obtain ⟨s,states⟩ := Hybrids.rowHandler_states S hS j ss ks
@@ -545,26 +496,83 @@ theorem spec_of_selector_key_resources (S : ℕ) (hS : 0 < S)
 
 /-- Row selection is polynomial for all three hybrids. Only the code size and clock of the
 selected-key answer program remain as hypotheses of this reduction. -/
-theorem spec_of_key_resources (S : ℕ) (hS : 0 < S)
+theorem hiding_of_key_resources (S : ℕ) (hS : 0 < S)
     (resources : ∀ j : Hybrids.Step, ∃ b e,
       PolyCost (fun t => (Hybrids.selectedKeyProgram S t).size) b ∧
       PolyCost (fun t => (Hybrids.selectedKeyProgram S t).timeBoundT (Hybrids.keyInput S t hS j)) e) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) := by
-  apply spec_of_selector_key_resources S hS
+    HidingGoal S hS := by
+  apply hiding_of_selector_key_resources S hS
   intro j
   obtain ⟨a,c,d,ss,st,sw⟩ := Hybrids.selector_input_resources S hS j
   obtain ⟨b,e,ks,kt⟩ := resources j
   exact ⟨a,b,c,d,e,e,ss,ks,st,sw,kt,kt.mono fun t => Hybrids.selectedKey_width_le_clock S t _⟩
 
-/-- The growing branching-program submission meets the primitive specification at
-every fixed positive state count, with q_k = q = n and the tight per-algorithm costs
-it claims. -/
-theorem submission_spec (S : ℕ) (hS : 0 < S) :
-    Spec (problem S hS) (problemRegistry S hS) (submission S hS) :=
-  spec_of_key_resources S hS (Hybrids.selected_key_input_resources S hS)
+/-- The compiled simulator satisfies the pointwise attribute-hiding experiment. -/
+theorem pointwise_hiding (S : ℕ) (hS : 0 < S) :
+    HidingGoal S hS :=
+  hiding_of_key_resources S hS (Hybrids.selected_key_input_resources S hS)
 
-noncomputable def checkedSubmission (S : ℕ) (hS : 0 < S) :
-    CheckedSubmission (problem S hS) (problemRegistry S hS) :=
-  ⟨submission S hS, submission_spec S hS⟩
+/-! ### The closed submission -/
+
+open SigabaNeo.DSL Growing in
+/-- RingBTVW at the problem's fixed width. Only attribute hiding requires a premise. -/
+sigaba submission submission : GrowingBranchingPE where
+  Pred := PE.preds (U := universeAt κ) (linearUseParams κ) (implementation Growing.width Growing.width_pos κ)
+  implementation := fun n => PE.toImpl (implementation Growing.width Growing.width_pos n)
+  cost
+    setup  := growth(κ ^ 34)
+    enc    := growth(κ ^ 40)
+    keyGen := growth(κ ^ 41)
+    dec    := growth(κ ^ 48)
+  oracles := []
+  correctness assumes nothing
+  expressiveness assumes nothing
+  attributeHiding assumes
+    ringLWE (shape := LayerProgram.problemSchedule Growing.width .three),
+    ringLWE (shape := LayerProgram.problemSchedule Growing.width .five)
+  proof
+    correctness := by
+      intro _ J _
+      exact PE.correctness_of_correct universeAt programs linearUseParams
+        _ (implementation Growing.width Growing.width_pos) (fun _ => rfl) (fun _ => le_rfl)
+        (correct Growing.width Growing.width_pos) J
+    expressiveness := by
+      intro _ J _
+      exact PE.expressiveness_of_expressive universeAt programs linearUseParams
+        _ _ (implementation Growing.width Growing.width_pos)
+        (fun n r => ⟨r, fun x => by simp [universeAt, programs, Growing.univ, Growing.BranchingPrograms]⟩)
+        (implementation_expressive Growing.width Growing.width_pos) J
+    attributeHiding := by
+      intro hd J _
+      have h₃ : (premise Growing.width .three).Holds :=
+        (premise_holds_iff Growing.width .three).mpr (hd _ (List.mem_cons_self ..))
+      have h₅ : (premise Growing.width .five).Holds :=
+        (premise_holds_iff Growing.width .five).mpr
+          (hd _ (List.mem_cons_of_mem _ (List.mem_singleton_self _)))
+      have hhide := PE.indexedHiding_of_concrete universeAt linearUseParams
+        (implementation Growing.width Growing.width_pos)
+        (Filter.Eventually.of_forall fun _ => le_rfl)
+        (pointwise_hiding Growing.width Growing.width_pos h₃ h₅)
+      exact PE.Hiding.attributeHiding_of_indexed universeAt programs linearUseParams
+        _ _ (implementation Growing.width Growing.width_pos) (fun _ => rfl)
+        hhide J
+    cost setup := cost_tight Growing.width Growing.width_pos .setup
+    cost enc := cost_tight Growing.width Growing.width_pos .enc
+    cost keyGen := cost_tight Growing.width Growing.width_pos .keyGen
+    cost dec := cost_tight Growing.width Growing.width_pos .dec
+
+/-- Project the checked requirements and algorithm costs from the closed submission. -/
+theorem submission_spec : Spec _ _ submission.data := submission.1
+
+/-- The submission is eligible at the initial strengths of its own schedules. -/
+theorem submission_valid :
+    submission.data.Valid (Registry.initial Growing.GrowingBranchingPE.assumptions) :=
+  submission.2
+
+open Growing in
+noncomputable def checkedSubmission :
+    CheckedSubmission (GrowingBranchingPE (fun n => PE.preds (U := universeAt n) (linearUseParams n)
+    (implementation Growing.width Growing.width_pos n))) GrowingBranchingPE.registry :=
+  ⟨submission.data, submission_spec⟩
 
 end AdvancedEncryption.RingBTVW.LayerProgram

@@ -1,5 +1,5 @@
 import SigabaNeoStd.Foundations.MerklePuzzle.MachineSpec
-import SigabaNeoStd.Machines.TagLoop
+import SigabaNeoStd.Machines.TagWork
 import SigabaNeoStd.Machines.Prog.LeadingDegree
 import SigabaNeoStd.Machines.Prog.FramedKit
 
@@ -446,8 +446,8 @@ theorem ofPTMFin_runWith {k ops : ℕ} {S : Type} [Finite S] {m : MultiTapePTM k
   letI := Fintype.ofFinite S
   exact Machine.runWith_ofPTMOps_of_runsWords h hT oracle s
 
-/-- The clock of the main machine: its running time, padded by `κ³`. -/
-def clock₁ (κ : ℕ) : ℕ := mainT κ + κ ^ 3
+/-- The clock is the sum of the phase bounds. -/
+def clock₁ (κ : ℕ) : ℕ := mainT κ
 
 /-- The main machine of Alice₁ (used from `N₀` on). -/
 noncomputable def mainMachine (κ : ℕ) : Machine 2 := ofPTMFin (mainM κ) (clock₁ κ)
@@ -764,12 +764,44 @@ theorem alice₁Machine_costWith_le (κ : ℕ) (c : Fin 2 × List Bool → ℕ)
   · have := mainMachine_costWith_le κ (by simp only [N₀] at hκ; omega) c hc
     omega
 
-theorem le_alice₁Machine_costWith (κ : ℕ) (hκ : N₀ ≤ κ) (c : Fin 2 × List Bool → ℕ) :
-    κ ^ 3 ≤ (alice₁Machine κ).costWith c := by
+/-- The phase bounds cover the cubic witness even without any extra fuel. -/
+private theorem mainT_lower (κ : ℕ) : κ^3 ≤ mainT κ := by
+  have hm : κ ≤ capM κ := by
+    have := Nat.le_mul_of_pos_right κ (show 0 < 2*width κ+1 by omega)
+    unfold capM
+    omega
+  have hb : κ * κ ≤ TagLoop.preT (capM κ) := by
+    unfold TagLoop.preT
+    apply le_trans _ (Nat.le_add_left ..)
+    apply le_trans _ (Nat.le_add_right ..)
+    apply le_trans _ (Nat.le_add_right ..)
+    exact Nat.mul_le_mul hm (by omega)
+  have hr : κ * κ ≤ TagLoop.roundT (capM κ) (tagL κ) + 1 := by
+    unfold TagLoop.roundT
+    omega
+  have h := Nat.mul_le_mul_left κ hr
+  rw [show κ^3 = κ*(κ*κ) by ring]
+  exact h.trans ((Nat.le_add_right ..).trans (Nat.le_add_left ..))
+
+theorem le_alice₁_execution (κ : ℕ) (hκ : N₀ ≤ κ) (c : Fin 2 × List Bool → ℕ) :
+    κ ^ 3 ≤ 6 * (alice₁Machine κ).executionCost c := by
+  obtain ⟨xs,hxs⟩ := (samplePoints κ).eval.support_nonempty
+  have hl : (ptWords xs).length = κ := List.length_ofFn
+  have hn : ptWords xs ≠ [] := by
+    intro e
+    rw [e,List.length_nil] at hl
+    simp only [N₀] at hκ
+    omega
+  have hp := Trace.Words.of_sample (phasePoints_runsWords κ [] []) hxs
+  obtain ⟨l,_,h₁,h₂⟩ := TagLoop.loop_work (0 : Fin 2) [] (state xs) (tagL κ)
+    (ptWords xs) [] hn
+  rw [hl] at h₁
+  have h : Trace.Prefix (mainM κ) [] (fun _ => []) (0+l) :=
+    hp.continueWith (h₂.prefix.left _)
+  have hw : min (clock₁ κ) (0+l) ≤ (mainMachine κ).pathCost c := h.pathCost _ _
+  have hc : κ^3 ≤ clock₁ κ := mainT_lower κ
   unfold alice₁Machine
-  rw [if_neg (by omega)]
-  show κ ^ 3 ≤ clock₁ κ + _ + _
-  simp only [clock₁]
+  rw [ite_eq_right (by omega),Machine.executionCost]
   omega
 
 theorem costBound_le : ∃ K D, ∀ κ, costBound κ ≤
@@ -815,13 +847,14 @@ theorem leadingDegree_costBound : LeadingDegree costBound 3 := by
 /-- **Alice₁ costs `Θ̃(κ³)`** when each query costs at most `κ` plus its length (as
 `O.queryCost` does). -/
 theorem alice₁_tightCost (c : ℕ → Fin 2 × List Bool → ℕ) (hc : ∀ κ q, c κ q ≤ κ + q.2.length) :
-    TightCost (fun κ => (alice₁Machine κ).costWith (c κ)) (.polynomial 3 (by norm_num)) := by
-  refine TightCost.of_polynomial (a := 3) (by norm_num) ?_ 1 ?_
+    TightCost (fun κ => (alice₁Machine κ).executionCost (c κ)) (.polynomial 3 (by norm_num)) := by
+  refine TightCost.of_polynomial (a := 3) (by norm_num) ?_ 6 ?_
   · exact_mod_cast (leadingDegree_costBound.mono fun κ =>
-      alice₁Machine_costWith_le κ (c κ) (hc κ)).costLe (by norm_num)
+      ((alice₁Machine κ).executionCost_le_costWith (c κ)).trans
+        (alice₁Machine_costWith_le κ (c κ) (hc κ))).costLe (by norm_num)
   · refine Filter.eventually_atTop.2 ⟨N₀, fun κ hκ => ?_⟩
-    have h := le_alice₁Machine_costWith κ hκ (c κ)
-    norm_num only [Rat.cast_ofNat, one_mul]
+    have h := le_alice₁_execution κ hκ (c κ)
+    norm_num only [Rat.cast_ofNat]
     exact_mod_cast h
 
 end Cost
