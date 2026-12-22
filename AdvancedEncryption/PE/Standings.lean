@@ -87,6 +87,6 @@ theorem ranked_eq : standings.ranked = [expLUTEntry, ringBTVWEntry] := by
   unfold Standings.ranked rankSubmissions eligibleSubmissions
   rw [show standings.entries = [expLUTEntry, ringBTVWEntry] from rfl]
   simp only [List.filter_cons, v₁, v₂, decide_true, ite_true, List.filter_nil]
-  simp [List.mergeSort, List.merge, hle]
+  simp [hle]
 
 end AdvancedEncryption.PE.BranchingProgram.Growing
