@@ -1,10 +1,12 @@
 import PE.GrowingBranchingProgram
+import PE.GrowingBranchingPadding
 import SigabaNeoStd.Lattices.CircularRingLWE
 
 /-! # Predicate encryption for growing branching programs
 
 The width is a positive constant, common to all layers and sizes. The program reads
 one fresh byte per layer. Both submissions use the canonical transition-table encoding.
+`exists_program_of_le_width` covers programs of smaller positive width.
 The problem names two assumption families. Each dependency selects one schedule,
 including the parameters and the initial strength used at that shape.
 -/

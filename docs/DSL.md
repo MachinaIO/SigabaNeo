@@ -975,4 +975,5 @@ To update an existing submission, follow the [Regev example](../SigabaNeoStd/Exa
   prove correctness, attribute hiding, four tight execution costs and initial validity.
   `PE.Standings` proves that both are eligible initially and ranks ExpLUT first
   by maximum cost degree (26 versus 48).
+  The padding theorem `exists_program_of_le_width` covers smaller positive widths as well.
 * The `sigaba-problem-author` skill writes `sigaba primitive` and `sigaba problem`.

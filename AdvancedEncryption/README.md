@@ -7,6 +7,8 @@ fixes `Pred` to [branching programs](PE/GrowingBranchingProgram.lean) encoded as
 byte per layer and authorizes an attribute exactly when it outputs false.
 The security parameter n determines the number of layers and the attribute length of 8n bits.
 The problem fixes the state count S as an opaque positive constant.
+[Padding](PE/GrowingBranchingPadding.lean) preserves the output of every program of positive
+width at most S, including programs with zero layers.
 For a canonical word, authorization agrees with the encoded program.
 For a noncanonical word, KeyGen returns the empty key and evaluation authorizes no
 attribute. The implementations satisfy [`Hiding.Fits`](PE/AgreementHiding.lean) at
