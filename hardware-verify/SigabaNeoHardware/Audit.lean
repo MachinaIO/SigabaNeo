@@ -194,14 +194,22 @@ private def bindSubmission (env : Environment) (owner u : Name) : Except String 
 private def compilerAux (env : Environment) (mod : Name) : Name → Bool
   | n@(.str f "_unsafe_rec") => match env.find? n, env.find? f with
     | some (.defnInfo d), some (.defnInfo g) =>
-      d.safety == .partial && g.safety == .safe && moduleOf? env f == some mod
+      d.safety == .partial && g.safety == .safe && moduleOf? env f == some mod &&
+      d.levelParams == g.levelParams && d.type == g.type &&
+      !isExtern env n && (Compiler.getImplementedBy? env n).isNone
     | _, _ => false
-  | n@(.str (.str t "ctorIdx") "_impl") => match env.find? n with
-    | some (.defnInfo d) => d.safety == .unsafe && dataType t
-    | _ => false
+  | n@(.str (.str t "ctorIdx") "_impl") => match env.find? n, env.find? (.str t "ctorIdx") with
+    | some (.defnInfo d), some (.defnInfo c) =>
+      d.safety == .unsafe && c.safety == .safe && dataType t &&
+      moduleOf? env (.str t "ctorIdx") == some mod &&
+      Compiler.getImplementedBy? env (.str t "ctorIdx") == some n &&
+      d.levelParams == c.levelParams && d.type == c.type &&
+      !isExtern env n && (Compiler.getImplementedBy? env n).isNone
+    | _, _ => false
   | n@(.str t "ctorIdx") => match env.find? n with
     | some (.defnInfo d) => d.safety == .safe && dataType t &&
-      Compiler.getImplementedBy? env n == some (n ++ `_impl)
+      Compiler.getImplementedBy? env n == some (n ++ `_impl) &&
+      !isExtern env n
     | _ => false
   | _ => false
 where

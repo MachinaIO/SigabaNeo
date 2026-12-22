@@ -123,10 +123,32 @@ struct AccessRecord {
     is_write: bool,
 }
 
+#[derive(Clone, Debug)]
+struct ArtifactAccess {
+    production_id: String,
+    name: String,
+    member: Option<u64>,
+    is_dynamic: bool,
+    is_write: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+struct AccessLog {
+    buffers: Vec<AccessRecord>,
+    artifacts: Vec<ArtifactAccess>,
+}
+
+impl AccessLog {
+    fn extend(&mut self, other: AccessLog) {
+        self.buffers.extend(other.buffers);
+        self.artifacts.extend(other.artifacts);
+    }
+}
+
 struct Validator<'a> {
     indices: BTreeMap<u32, u64>,
     buffers: BTreeMap<u32, &'a BufferDesc>,
-    artifacts: BTreeMap<u32, u32>,
+    artifacts: BTreeMap<u32, &'a crate::ArtifactDesc>,
     opts: &'a ValidationOptions<'a>,
     loop_bounds: BTreeMap<u32, u64>,
     tile_axes: BTreeMap<u32, (u64, u64)>,
@@ -180,7 +202,7 @@ pub fn validate_graph(
         if !buffers.contains_key(&a.buffer) {
             return Err(ValidationError::UnknownBuffer(a.buffer));
         }
-        if artifacts.insert(a.id, a.buffer).is_some() {
+        if artifacts.insert(a.id, a).is_some() {
             return Err(ValidationError::DuplicateArtifact(a.id));
         }
     }
@@ -222,7 +244,7 @@ pub fn validate_graph(
         tile_axes: BTreeMap::new(),
         active_tile_var: None,
     };
-    let mut accesses = Vec::new();
+    let mut accesses = AccessLog::default();
     validator.check_node(&graph.root, &mut init, &mut accesses)?;
 
     // Check every declared output buffer is initialized
@@ -401,7 +423,22 @@ impl<'a> Validator<'a> {
                 loop_var,
                 scale,
                 offset,
-            }) => self.indices[&loop_var] * scale + offset,
+            }) => {
+                if self.loop_bounds.get(&loop_var).copied() == Some(0) {
+                    0
+                } else {
+                    self.indices
+                        .get(&loop_var)
+                        .copied()
+                        .unwrap_or(0)
+                        .checked_mul(scale)
+                        .and_then(|v| v.checked_add(offset))
+                        .ok_or_else(|| ValidationError::FamilyIndex {
+                            buffer: buf.id,
+                            detail: "LoopVar member index overflow".to_owned(),
+                        })?
+                }
+            }
             Some(IndexExpr::Dynamic { .. }) => {
                 for i in 0..buf.family_count.unwrap() {
                     let a = i * buf.element_bytes + offset;
@@ -417,19 +454,21 @@ impl<'a> Validator<'a> {
             }
             None => 0,
         };
-        Ok((
-            member * buf.element_bytes + offset,
-            len,
-            eff_align,
-            disjoint_var,
-        ))
+        let byte_pos = member
+            .checked_mul(buf.element_bytes)
+            .and_then(|v| v.checked_add(offset))
+            .ok_or_else(|| ValidationError::SliceBounds {
+                buffer: buf.id,
+                detail: "slice member byte offset overflow".to_owned(),
+            })?;
+        Ok((byte_pos, len, eff_align, disjoint_var))
     }
 
     fn check_node(
         &mut self,
         node: &ExecNode,
         init: &mut InitState,
-        accesses: &mut Vec<AccessRecord>,
+        accesses: &mut AccessLog,
     ) -> Result<(), ValidationError> {
         match node {
             ExecNode::Seq { nodes } => {
@@ -500,7 +539,7 @@ impl<'a> Validator<'a> {
                     in_eval.push((slice, off, len, eff_align, dvar));
                     in_sizes.push(len);
                     in_aligns.push(eff_align);
-                    accesses.push(AccessRecord {
+                    accesses.buffers.push(AccessRecord {
                         buffer: slice.buffer,
                         start: off,
                         end: off + len,
@@ -623,7 +662,7 @@ impl<'a> Validator<'a> {
                 // Record output writes
                 for (slice, off, len, _, dvar) in out_eval {
                     init.mark_written(slice.buffer, off, off + len);
-                    accesses.push(AccessRecord {
+                    accesses.buffers.push(AccessRecord {
                         buffer: slice.buffer,
                         start: off,
                         end: off + len,
@@ -644,12 +683,22 @@ impl<'a> Validator<'a> {
                     )));
                 }
                 self.loop_bounds.insert(*loop_var, *count);
-                let mut all = Vec::new();
+                let mut all = AccessLog::default();
                 let mut merged = init.clone();
+                if *count == 0 {
+                    self.indices.insert(*loop_var, 0);
+                    let mut local = init.clone();
+                    let mut lane = AccessLog::default();
+                    let res = self.check_node(body, &mut local, &mut lane);
+                    self.indices.remove(loop_var);
+                    self.loop_bounds.remove(loop_var);
+                    res?;
+                    return Ok(());
+                }
                 for i in 0..*count {
                     self.indices.insert(*loop_var, i);
                     let mut local = init.clone();
-                    let mut lane = vec![];
+                    let mut lane = AccessLog::default();
                     self.check_node(body, &mut local, &mut lane)?;
                     check_parallel_conflicts(&all, &lane)?;
                     for (id, ranges) in local.ranges {
@@ -659,6 +708,7 @@ impl<'a> Validator<'a> {
                     }
                     all.extend(lane);
                 }
+                self.indices.remove(loop_var);
                 self.loop_bounds.remove(loop_var);
                 *init = merged;
                 accesses.extend(all);
@@ -737,11 +787,11 @@ impl<'a> Validator<'a> {
                 let prev_tile_var = self.active_tile_var;
                 self.active_tile_var = Some(*axis_var);
                 let mut merged_init = init.clone();
-                let mut body_accesses = Vec::new();
+                let mut body_accesses = AccessLog::default();
                 for &(start, len) in &tiles {
                     self.tile_axes.insert(*axis_var, (start, len));
                     let mut tile_init = init.clone();
-                    let mut tile_accesses = Vec::new();
+                    let mut tile_accesses = AccessLog::default();
                     let res = self.check_node(body, &mut tile_init, &mut tile_accesses);
                     self.tile_axes.remove(axis_var);
                     res?;
@@ -783,6 +833,16 @@ impl<'a> Validator<'a> {
                     }
                 }
                 self.loop_bounds.insert(*loop_var, *count);
+                if *count == 0 {
+                    self.indices.insert(*loop_var, 0);
+                    let mut dry_init = init.clone();
+                    let mut dry_accesses = AccessLog::default();
+                    let res = self.check_node(body, &mut dry_init, &mut dry_accesses);
+                    self.indices.remove(loop_var);
+                    self.loop_bounds.remove(loop_var);
+                    res?;
+                    return Ok(());
+                }
                 for i in 0..if uses_index(body, *loop_var) {
                     *count
                 } else {
@@ -791,6 +851,7 @@ impl<'a> Validator<'a> {
                     self.indices.insert(*loop_var, i);
                     self.check_node(body, init, accesses)?;
                 }
+                self.indices.remove(loop_var);
                 self.loop_bounds.remove(loop_var);
                 Ok(())
             }
@@ -847,8 +908,11 @@ impl<'a> Validator<'a> {
                     self.indices.insert(*loop_var, i);
                     self.check_node(body, &mut subsequent, accesses)?;
                 }
+                self.indices.remove(loop_var);
                 self.loop_bounds.remove(loop_var);
-                accesses.push(read_access(*flag_buffer, fb.element_bytes));
+                accesses
+                    .buffers
+                    .push(read_access(*flag_buffer, fb.element_bytes));
                 if !body_init.is_covered(*flag_buffer, 0, fb.element_bytes) {
                     return Err(ValidationError::LoopError(format!(
                         "Until body must initialize flag_buffer {}",
@@ -860,9 +924,9 @@ impl<'a> Validator<'a> {
             }
             ExecNode::Copy { src, dst } => {
                 if let Some(IndexExpr::Dynamic { index_buffer }) = src.family_index {
-                    accesses.push(read_access(index_buffer, 8));
+                    accesses.buffers.push(read_access(index_buffer, 8));
                     if let Some(b) = self.buffers.get(&src.buffer) {
-                        accesses.push(read_access(b.id, extent(b)?))
+                        accesses.buffers.push(read_access(b.id, extent(b)?))
                     }
                 }
                 let (so, sl, _, sd) = self.eval_slice(src, true, init)?;
@@ -880,7 +944,7 @@ impl<'a> Validator<'a> {
                         detail: format!("Copy length mismatch: src={sl}, dst={dlen}"),
                     });
                 }
-                accesses.push(AccessRecord {
+                accesses.buffers.push(AccessRecord {
                     buffer: src.buffer,
                     start: so,
                     end: so + sl,
@@ -888,7 +952,7 @@ impl<'a> Validator<'a> {
                     is_write: false,
                 });
                 init.mark_written(dst.buffer, doff, doff + dlen);
-                accesses.push(AccessRecord {
+                accesses.buffers.push(AccessRecord {
                     buffer: dst.buffer,
                     start: doff,
                     end: doff + dlen,
@@ -926,12 +990,12 @@ impl<'a> Validator<'a> {
                     });
                 }
                 let (doff, dlen, _, dd) = self.eval_slice(dst, false, init)?;
-                accesses.push(read_access(*selector_buf, 8));
+                accesses.buffers.push(read_access(*selector_buf, 8));
                 for cand in candidates {
                     if let Some(IndexExpr::Dynamic { index_buffer }) = cand.family_index {
-                        accesses.push(read_access(index_buffer, 8));
+                        accesses.buffers.push(read_access(index_buffer, 8));
                         if let Some(b) = self.buffers.get(&cand.buffer) {
-                            accesses.push(read_access(b.id, extent(b)?))
+                            accesses.buffers.push(read_access(b.id, extent(b)?))
                         }
                     }
                     let (co, cl, _, cd) = self.eval_slice(cand, true, init)?;
@@ -948,7 +1012,7 @@ impl<'a> Validator<'a> {
                             detail: format!("Select candidate length {cl} != dst length {dlen}"),
                         });
                     }
-                    accesses.push(AccessRecord {
+                    accesses.buffers.push(AccessRecord {
                         buffer: cand.buffer,
                         start: co,
                         end: co + cl,
@@ -957,7 +1021,7 @@ impl<'a> Validator<'a> {
                     });
                 }
                 init.mark_written(dst.buffer, doff, doff + dlen);
-                accesses.push(AccessRecord {
+                accesses.buffers.push(AccessRecord {
                     buffer: dst.buffer,
                     start: doff,
                     end: doff + dlen,
@@ -971,14 +1035,14 @@ impl<'a> Validator<'a> {
                 member,
                 dst,
             } => {
-                let art_buf_id = *self
+                let art = *self
                     .artifacts
                     .get(artifact_id)
                     .ok_or(ValidationError::UnknownArtifact(*artifact_id))?;
-                let art_buf = self.buffers[&art_buf_id];
+                let art_buf = self.buffers[&art.buffer];
                 self.check_index_expr(art_buf.id, art_buf.family_count, *member, true, init)?;
                 if let Some(IndexExpr::Dynamic { index_buffer }) = member {
-                    accesses.push(read_access(*index_buffer, 8))
+                    accesses.buffers.push(read_access(*index_buffer, 8))
                 }
                 if dst.byte_len.eval(&self.tile_axes) != Ok(art_buf.element_bytes) {
                     return Err(ValidationError::SliceBounds {
@@ -988,12 +1052,20 @@ impl<'a> Validator<'a> {
                 }
                 let (doff, dlen, _, dd) = self.eval_slice(dst, false, init)?;
                 init.mark_written(dst.buffer, doff, doff + dlen);
-                accesses.push(AccessRecord {
+                accesses.buffers.push(AccessRecord {
                     buffer: dst.buffer,
                     start: doff,
                     end: doff + dlen,
                     disjoint_by_var: dd,
                     is_write: true,
+                });
+                let (member_idx, is_dynamic) = self.eval_artifact_member(*member)?;
+                accesses.artifacts.push(ArtifactAccess {
+                    production_id: art.production_id.clone(),
+                    name: art.name.clone(),
+                    member: member_idx,
+                    is_dynamic,
+                    is_write: false,
                 });
                 Ok(())
             }
@@ -1002,11 +1074,11 @@ impl<'a> Validator<'a> {
                 member,
                 src,
             } => {
-                let art_buf_id = *self
+                let art = *self
                     .artifacts
                     .get(artifact_id)
                     .ok_or(ValidationError::UnknownArtifact(*artifact_id))?;
-                let art_buf = self.buffers[&art_buf_id];
+                let art_buf = self.buffers[&art.buffer];
                 self.check_index_expr(art_buf.id, art_buf.family_count, *member, false, init)?;
                 if src.byte_len.eval(&self.tile_axes) != Ok(art_buf.element_bytes) {
                     return Err(ValidationError::SliceBounds {
@@ -1022,12 +1094,20 @@ impl<'a> Validator<'a> {
                         end: so + sl,
                     });
                 }
-                accesses.push(AccessRecord {
+                accesses.buffers.push(AccessRecord {
                     buffer: src.buffer,
                     start: so,
                     end: so + sl,
                     disjoint_by_var: sd,
                     is_write: false,
+                });
+                let (member_idx, is_dynamic) = self.eval_artifact_member(*member)?;
+                accesses.artifacts.push(ArtifactAccess {
+                    production_id: art.production_id.clone(),
+                    name: art.name.clone(),
+                    member: member_idx,
+                    is_dynamic,
+                    is_write: true,
                 });
                 Ok(())
             }
@@ -1043,7 +1123,7 @@ impl<'a> Validator<'a> {
                             end: so + sl,
                         });
                     }
-                    accesses.push(AccessRecord {
+                    accesses.buffers.push(AccessRecord {
                         buffer: slice.buffer,
                         start: so,
                         end: so + sl,
@@ -1054,7 +1134,7 @@ impl<'a> Validator<'a> {
                 for slice in outputs {
                     let (doff, dlen, _, dd) = self.eval_slice(slice, false, init)?;
                     init.mark_written(slice.buffer, doff, doff + dlen);
-                    accesses.push(AccessRecord {
+                    accesses.buffers.push(AccessRecord {
                         buffer: slice.buffer,
                         start: doff,
                         end: doff + dlen,
@@ -1064,6 +1144,39 @@ impl<'a> Validator<'a> {
                 }
                 Ok(())
             }
+        }
+    }
+
+    fn eval_artifact_member(
+        &self,
+        member: Option<IndexExpr>,
+    ) -> Result<(Option<u64>, bool), ValidationError> {
+        match member {
+            None => Ok((None, false)),
+            Some(IndexExpr::Static(k)) => Ok((Some(k), false)),
+            Some(IndexExpr::LoopVar {
+                loop_var,
+                scale,
+                offset,
+            }) => {
+                if self.loop_bounds.get(&loop_var).copied() == Some(0) {
+                    Ok((Some(0), false))
+                } else {
+                    let idx = self
+                        .indices
+                        .get(&loop_var)
+                        .copied()
+                        .unwrap_or(0)
+                        .checked_mul(scale)
+                        .and_then(|v| v.checked_add(offset))
+                        .ok_or_else(|| ValidationError::FamilyIndex {
+                            buffer: 0,
+                            detail: "artifact member index overflow".to_owned(),
+                        })?;
+                    Ok((Some(idx), false))
+                }
+            }
+            Some(IndexExpr::Dynamic { .. }) => Ok((None, true)),
         }
     }
 }
@@ -1108,13 +1221,14 @@ fn ranges_overlap(a0: u64, a1: u64, b0: u64, b1: u64) -> bool {
     a0 < a1 && b0 < b1 && a0 < b1 && b0 < a1
 }
 
-/// Conservative cross-iteration WW and RW conflict check for `Parallel` / `TileParallel`.
+/// Conservative cross-iteration WW and RW conflict check for `Parallel` / `TileParallel`
+/// over both buffer byte ranges and exported/imported artifact keys.
 fn check_parallel_conflicts(
-    previous: &[AccessRecord],
-    current: &[AccessRecord],
+    previous: &AccessLog,
+    current: &AccessLog,
 ) -> Result<(), ValidationError> {
-    for a in previous {
-        for b in current {
+    for a in &previous.buffers {
+        for b in &current.buffers {
             if (a.is_write || b.is_write)
                 && a.buffer == b.buffer
                 && ranges_overlap(a.start, a.end, b.start, b.end)
@@ -1122,6 +1236,23 @@ fn check_parallel_conflicts(
                 return Err(ValidationError::ParallelConflict {
                     buffer: a.buffer,
                     detail: "overlapping access across iterations".into(),
+                });
+            }
+        }
+    }
+    for a in &previous.artifacts {
+        for b in &current.artifacts {
+            if (a.is_write || b.is_write)
+                && a.production_id == b.production_id
+                && a.name == b.name
+                && (a.is_dynamic || b.is_dynamic || a.member == b.member)
+            {
+                return Err(ValidationError::ParallelConflict {
+                    buffer: 0,
+                    detail: format!(
+                        "conflicting parallel artifact access on ({:?}, {:?}, {:?})",
+                        a.production_id, a.name, a.member
+                    ),
                 });
             }
         }
@@ -1400,6 +1531,110 @@ mod tests {
         assert!(matches!(
             validate_graph(&graph, &opts),
             Err(ValidationError::CallError { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_parallel_duplicate_artifact_export() {
+        let graph = ExecGraph {
+            format_version: 1,
+            abi_version: 1,
+            name: "dup_export".to_owned(),
+            buffers: vec![BufferDesc {
+                id: 0,
+                element_bytes: 8,
+                align: 8,
+                family_count: None,
+            }],
+            inputs: vec![PortBinding {
+                name: "x".to_owned(),
+                buffer: 0,
+            }],
+            outputs: vec![],
+            artifacts: vec![crate::ArtifactDesc {
+                id: 0,
+                production_id: String::new(),
+                name: "shared".to_owned(),
+                availability: crate::ArtifactAvailability::Transferred,
+                buffer: 0,
+            }],
+            root: ExecNode::Parallel {
+                count: 2,
+                loop_var: 0,
+                body: Box::new(ExecNode::ExportArtifact {
+                    artifact_id: 0,
+                    member: None,
+                    src: BufferSlice {
+                        buffer: 0,
+                        byte_offset: TileExpr::Const(0),
+                        byte_len: TileExpr::Const(8),
+                        family_index: None,
+                    },
+                }),
+            },
+        };
+        let opts = ValidationOptions {
+            backend: "x86_64",
+            audit_record: None,
+            allow_unaudited: true,
+            planned_tiles: BTreeMap::new(),
+        };
+        assert!(matches!(
+            validate_graph(&graph, &opts),
+            Err(ValidationError::ParallelConflict { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_invalid_body_in_zero_count_loop() {
+        let graph = ExecGraph {
+            format_version: 1,
+            abi_version: 1,
+            name: "zero_loop_bad_body".to_owned(),
+            buffers: vec![BufferDesc {
+                id: 0,
+                element_bytes: 8,
+                align: 8,
+                family_count: None,
+            }],
+            inputs: vec![PortBinding {
+                name: "x".to_owned(),
+                buffer: 0,
+            }],
+            outputs: vec![PortBinding {
+                name: "y".to_owned(),
+                buffer: 0,
+            }],
+            artifacts: vec![],
+            root: ExecNode::Loop {
+                count: 0,
+                loop_var: 0,
+                carried: vec![],
+                body: Box::new(ExecNode::Copy {
+                    src: BufferSlice {
+                        buffer: 99,
+                        byte_offset: TileExpr::Const(0),
+                        byte_len: TileExpr::Const(8),
+                        family_index: None,
+                    },
+                    dst: BufferSlice {
+                        buffer: 0,
+                        byte_offset: TileExpr::Const(0),
+                        byte_len: TileExpr::Const(8),
+                        family_index: None,
+                    },
+                }),
+            },
+        };
+        let opts = ValidationOptions {
+            backend: "x86_64",
+            audit_record: None,
+            allow_unaudited: true,
+            planned_tiles: BTreeMap::new(),
+        };
+        assert!(matches!(
+            validate_graph(&graph, &opts),
+            Err(ValidationError::UnknownBuffer(99))
         ));
     }
 }

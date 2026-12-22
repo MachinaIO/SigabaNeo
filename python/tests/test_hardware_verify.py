@@ -219,8 +219,9 @@ end Smoke
     def test_forbidden_code(self):
         original = self.source.read_text()
         for kind, code in [("unsafe", "unsafe def bad : Nat := 0"),
+                           ("unsafe", "inductive Fake | mk\nunsafe def Fake.ctorIdx._impl : Nat := 0"),
                            ("partial", "partial def bad (n : Nat) : Nat := bad n")]:
-            with self.subTest(kind=kind):
+            with self.subTest(kind=kind, code=code):
                 self.source.write_text(original.replace("def cert", code + "\n\ndef cert"))
                 result = self.audit(status=1)
                 self.assertEqual(result["phase"], "replay")

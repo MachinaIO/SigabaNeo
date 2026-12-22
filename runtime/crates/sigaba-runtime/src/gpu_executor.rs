@@ -133,6 +133,9 @@ pub(crate) mod driver {
             extra_in: &[(RawView, u64)],
             extra_out: &[(RawView, u64)],
         ) -> Result<u32> {
+            if lanes == 0 {
+                return Ok(0);
+            }
             let ni = inputs.len() / lanes;
             let no = outputs.len() / lanes;
             let i = self.table + 16 + 8 * params.len() as u64;

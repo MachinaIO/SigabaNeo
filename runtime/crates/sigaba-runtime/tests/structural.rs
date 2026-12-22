@@ -141,3 +141,45 @@ fn dynamic_gather_and_select_oob_faults() -> Result<()> {
     assert_eq!(sr.run(None)?, 2);
     Ok(())
 }
+
+#[test]
+fn zero_count_loop_and_parallel_estimate_without_panic() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let m = dir.path().join("manifest");
+    std::fs::write(&m, b"{}")?;
+    let manifest = KernelManifest::load(&m)?;
+    let slice = json!({"buffer": 0, "byte_offset": {"Const": 0}, "byte_len": {"Const": 8}});
+    for root in [
+        json!({"Loop": {"count": 0, "loop_var": 0, "carried": [0], "body": {"Copy": {"src": slice, "dst": slice}}}}),
+        json!({"Parallel": {"count": 0, "loop_var": 0, "body": {"Copy": {"src": slice, "dst": slice}}}}),
+    ] {
+        let g: ExecGraph = serde_json::from_value(json!({
+            "format_version": 1,
+            "abi_version": 1,
+            "name": "zero_count",
+            "buffers": [{"id": 0, "element_bytes": 8, "align": 8}],
+            "inputs": [{"name": "x", "buffer": 0}],
+            "outputs": [{"name": "y", "buffer": 0}],
+            "root": root
+        }))?;
+        let (id, _) = identity(
+            g.canonical_digest()?,
+            manifest.manifest_digest.clone(),
+            None,
+            false,
+            true,
+        )?;
+        let (w, c) = sigaba_runtime::gpu_planner::bounds(&g.root)?;
+        let (secs, _) = sigaba_runtime::gpu_planner::search(w, c, |w, c| {
+            let mut r = unsafe { Runner::new(&g, &manifest, None, id.clone(), w, c, 4096, 0)? };
+            let (secs, retries) = r.estimate()?;
+            Ok((secs, (secs, retries)))
+        })?;
+        assert!(secs >= 0.0);
+        let mut r = unsafe { Runner::new(&g, &manifest, None, id, w, c, 4096, 0)? };
+        r.input(0, &7u64.to_le_bytes())?;
+        assert_eq!(r.run(None)?, 0);
+        assert_eq!(r.output(0), 7u64.to_le_bytes());
+    }
+    Ok(())
+}

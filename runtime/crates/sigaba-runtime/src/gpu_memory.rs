@@ -32,18 +32,23 @@ pub fn spans(g: &ExecGraph) -> Result<Vec<Span>> {
             },
         );
     }
-    fn visit(n: &sigaba_exec_graph::ExecNode, t: &mut usize, m: &mut BTreeMap<u32, Span>) {
+    fn visit(
+        n: &sigaba_exec_graph::ExecNode,
+        t: &mut usize,
+        m: &mut BTreeMap<u32, Span>,
+    ) -> Result<()> {
         let start = *t;
         *t += 1;
-        let mut touch = |id| {
-            let s = m.get_mut(&id).unwrap();
+        let mut touch = |id: u32| -> Result<()> {
+            let s = m.get_mut(&id).ok_or("unknown buffer")?;
             s.begin = s.begin.min(start);
             s.end = start + 1;
+            Ok(())
         };
         match n {
             Seq { nodes } => {
                 for child in nodes {
-                    visit(child, t, m)
+                    visit(child, t, m)?
                 }
             }
             Loop { body, .. }
@@ -51,9 +56,9 @@ pub fn spans(g: &ExecGraph) -> Result<Vec<Span>> {
             | TileParallel { body, .. }
             | Parallel { body, .. } => {
                 if let Until { flag_buffer, .. } = n {
-                    touch(*flag_buffer)
+                    touch(*flag_buffer)?
                 }
-                visit(body, t, m);
+                visit(body, t, m)?;
                 // Any value touched during replay must survive the entire region, including read-ahead.
                 for s in m.values_mut() {
                     if s.end > start {
@@ -69,37 +74,38 @@ pub fn spans(g: &ExecGraph) -> Result<Vec<Span>> {
                 inputs, outputs, ..
             } => {
                 for v in inputs.iter().chain(outputs) {
-                    touch(v.buffer)
+                    touch(v.buffer)?
                 }
             }
             Copy { src, dst } => {
-                touch(src.buffer);
-                touch(dst.buffer)
+                touch(src.buffer)?;
+                touch(dst.buffer)?
             }
             Select {
                 selector_buf,
                 candidates,
                 dst,
             } => {
-                touch(*selector_buf);
-                touch(dst.buffer);
+                touch(*selector_buf)?;
+                touch(dst.buffer)?;
                 for v in candidates {
-                    touch(v.buffer)
+                    touch(v.buffer)?
                 }
             }
-            ImportArtifact { dst, .. } => touch(dst.buffer),
-            ExportArtifact { src, .. } => touch(src.buffer),
+            ImportArtifact { dst, .. } => touch(dst.buffer)?,
+            ExportArtifact { src, .. } => touch(src.buffer)?,
         }
+        Ok(())
     }
     for p in &g.inputs {
-        let s = spans.get_mut(&p.buffer).unwrap();
+        let s = spans.get_mut(&p.buffer).ok_or("unknown input buffer")?;
         s.begin = 0;
         s.end = 1
     }
     let mut time = 1;
-    visit(&g.root, &mut time, &mut spans);
+    visit(&g.root, &mut time, &mut spans)?;
     for p in &g.outputs {
-        spans.get_mut(&p.buffer).unwrap().end = time + 1
+        spans.get_mut(&p.buffer).ok_or("unknown output buffer")?.end = time + 1
     }
     Ok(spans
         .into_values()

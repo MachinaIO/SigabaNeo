@@ -309,7 +309,7 @@ impl<'a> Runner<'a> {
     }
     fn view(&mut self, v: &BufferSlice, a: &Axes, l: &Loops) -> Result<(RawView, u64)> {
         let j = self.index(v.family_index, l, v.buffer)?;
-        let b = self.buf.get_mut(&v.buffer).unwrap();
+        let b = self.buf.get_mut(&v.buffer).ok_or("unknown buffer")?;
         let off = j * b.stride + v.byte_offset.eval(a)?;
         let len = v.byte_len.eval(a)?;
         let ptr = b.raw.as_mut_ptr() as u64 + b.base as u64 + off;
@@ -683,7 +683,7 @@ impl<'a> Runner<'a> {
                 member,
                 src: dst,
             } => {
-                let art = self.g.artifact(*artifact_id).unwrap();
+                let art = self.g.artifact(*artifact_id).ok_or("unknown artifact")?;
                 let k = Key(
                     art.production_id.clone(),
                     art.name.clone(),
@@ -768,7 +768,7 @@ impl<'a> Runner<'a> {
             match n {
                 Call { artifacts, .. } => kernels.push(
                     select_backend_artifact(artifacts, &self.plan.identity.backend)
-                        .unwrap()
+                        .ok_or("missing artifact")?
                         .sha256
                         .clone(),
                 ),
