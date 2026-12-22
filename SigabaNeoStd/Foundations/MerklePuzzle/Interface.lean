@@ -22,30 +22,27 @@ answered by `I κ` from the history and recorded, while `Program` (index `1`, pr
 with the empty word and not recorded. The adversary has `1 + 2 + 0` channels: `0` for messages,
 `1` (`Hash`) and `2` (`Program`) to the same `E.query false`, on the same history.
 
-**The bridge.** `O.Holds I` gives `J` with `(RandomOracle _).Holds J` (`holds_join`), whose first
-component is `Adv[Lazy] = 0` against **every strategy** (`AdvLeAll`, not only machines). A strategy
-can run any oracle program `p` over the channels `Fin 2` by sending its `Hash` queries to the
-game oracle `H` (`toStrategy`), so the law of `p` under `J` equals its law under the lazily
-sampled `lazyImpl` (`ro_bridge`). No composed Turing machine is needed. Each game's event law is
-first written as such a program (`mismatch_eventProb`, `recovery_eventProb`).
+**The bridge.** By `holds_join`, the joined implementation uses the shared table of
+`RandomOracle`. On every reachable public history each possible table agrees with the
+recorded answers. Thus a program querying the public interface has exactly the law of
+the same program against `lazyImpl` (`Direct.runWith_eq_lazy`).
 
-**Layout.** The definitions and the lemmas that follow from them alone are in `Games`; the
-admissibility lemmas and `holds_join` in `BridgeAdmissible`; `mismatch_eventProb` and
-`recovery_eventProb` in `BridgeGames`; `lazy_real`, `lazy_ideal`, `checked_bridge` and
-`checked_eq` in `BridgeLazy`. This file assembles them: `ro_bridge`, then the requirements from
-the lazy targets `CorrectTarget` and `SecureTarget`.
+**Layout.** `Games` supplies definitions and `BridgeAdmissible` proves admissibility and
+`holds_join`. `BridgeGames` gives `mismatch_eventProb` and `recovery_eventProb`.
+`BridgeLazy` proves the equality of laws. Here `ro_bridge` specializes that equality
+to event probabilities, yielding the requirements from `CorrectTarget` and `SecureTarget`.
 -/
 
 namespace SigabaNeo.MerklePuzzle.Interface
 
 open Cslib SigabaNeo SigabaNeo.DSL SigabaNeo.Foundations
 
-/-- **The bridge.** Under `Random`, every oracle program has the law it has against the lazily
+/-- **The bridge.** Every public oracle program has the law it has against the lazily
 sampled oracle. -/
 theorem ro_bridge {ℓ : ℕ → ℕ} {J : ℕ → OracleImpl 2} (hJ : (RandomOracle ℓ).Holds J)
     (κ : ℕ) (p : OProg Bool) :
     progProb (roExt (J κ)) p = progProb (roExt (lazyImpl ℓ κ)) p := by
-  rw [← checked_eq hJ, checked_bridge hJ]
+  rw [progProb, progProb, Direct.runWith_eq_lazy ℓ κ hJ p]
 
 /-! ### The requirements from the lazily sampled oracle
 

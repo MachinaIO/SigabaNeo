@@ -24,7 +24,7 @@ The design rests on three separations:
   some slots and leaves the rest as typed holes. A submission fills every hole. All three are
   one kind of object at different stages of completion.
 * **Proved versus defined.** A primitive's requirements are proved for each submission. An
-  oracle's properties hold **by definition**. An assumption's hardness is **claimed** and may be
+  oracle declaration defines the permissible implementations through `Holds`. An assumption's hardness is **claimed** and may be
   attacked by cryptanalysis.
 
 Non-goals: no external code generator; no ranking of submissions inside Lean (§10.4).
@@ -36,12 +36,12 @@ Non-goals: no external code generator; no ranking of submissions inside Lean (§
 | Primitive | `sigaba primitive` | types, algorithms, games, requirements | proved per submission |
 | Problem | `sigaba problem` | a primitive with some slots filled and the others left as holes | reviewed by humans |
 | Submission | `sigaba submission` | a problem with every hole filled | reviewed by humans, except the proof |
-| Oracle | `sigaba oracle` | public and private algorithms, their cost functions, properties | properties hold by definition |
+| Oracle | `sigaba oracle` | optional state, algorithms, costs, properties | `Holds` specifies the allowed families |
 | Assumption | `sigaba assumption`, `sigaba register` | a game without algorithms or oracles, a claimed strength | claimed; attackable |
 
-A primitive never mentions oracles or assumptions. A problem lists which assumptions and oracles
-submissions may use. A submission chooses among them. Only implementations depend on oracles:
-assumptions never do (§10.2).
+A problem lists the assumptions and oracles submissions may use. A submission chooses
+among them. A primitive can specify a required channel layout for a mediated game (§7.3).
+Assumptions have no oracle access (§10.2).
 
 ## 2. Basic vocabulary
 
@@ -313,8 +313,8 @@ oracle F (s : Bits) memo limit (2 ^ κ) := h ← $ BitVec ℓ; h
 * **Game variables.** `var x : T := e` declares a variable of the game, visible in every later
   statement and in every later oracle body. Oracle bodies and the script may assign it
   (`x := e`; for a partial map `x : A ⇀ B`, `x a := e` sets the value at `a`). The variables are
-  part of the game's state, shared by all oracles; this is how several oracles share a table
-  (§7.1). An assignment in an oracle body takes effect for every later query and statement.
+  part of the game's state and shared by its game oracles. A direct declaration has
+  its own state (§7.1). An assignment in an oracle body takes effect for every later query and statement.
 * **Modifiers.**
 
   | Modifier | Meaning |
@@ -429,146 +429,155 @@ them could make its task trivial (a small predicate class, `Q = 0`, a low target
 
 ## 7. Oracles
 
-### 7.1 Example: the random oracle
+### 7.1 A random oracle with one shared table
 
 ```lean
-/-- A random oracle with `ℓ κ`-bit outputs, programmable by simulators. -/
 sigaba oracle RandomOracle (ℓ : ℕ → ℕ) where
+  state
+    T : Bits ⇀ BitVec (ℓ κ) := ∅
 
-  public algorithms
-    Hash    (x : α) → (h : BitVec (ℓ κ))
-  private algorithms
-    Program (x : α, h : BitVec (ℓ κ)) → (ok : Bool)
+  public algorithm Hash (x : Bits) : BitVec (ℓ κ) :=
+    match T x with
+    | some y => y
+    | none =>
+      y ← $ BitVec (ℓ κ)
+      T x := y
+      y
+
+  private algorithm Program (x : Bits, y : BitVec (ℓ κ)) : Bool :=
+    if (T x).isSome then false
+    else T x := y; true
 
   cost
-    Hash    := κ + |x|
+    Hash := κ + |x|
     Program := κ + |x|
-
-  game Lazy (isReal : Bool) :=
-    var T : Bits ⇀ BitVec (ℓ κ) := ∅
-    oracle H (x : Bits) :=
-      if isReal then Hash x
-      else match T x with
-        | some h => h
-        | none => h ← $ BitVec (ℓ κ); T x := h; h
-
-  game LazyProgrammable (isReal : Bool) :=
-    var T : Bits ⇀ BitVec (ℓ κ) := ∅
-    oracle H (x : Bits) :=
-      if isReal then Hash x
-      else match T x with
-        | some h => h
-        | none => h ← $ BitVec (ℓ κ); T x := h; h
-    oracle P (x : Bits, h : BitVec (ℓ κ)) :=
-      if isReal then Program x h
-      else if (T x).isSome then false
-      else T x := h; true
-
-  property Random       := Adv[Lazy] = 0
-  property Programmable := Adv[LazyProgrammable] = 0
 ```
 
-Both are distinguishing games: they declare oracles and return nothing; the adversary queries them
-and outputs a guess, and `Adv` compares the two values of the `Bool`. With `true`, the oracles
-forward to the oracle's own algorithms; with `false`, they run an ideal table `T`.
+The first `Hash x` samples a uniform value and stores it. A simulator can call
+`Program x y` first to set a particular value. Either operation fixes the answer.
+A subsequent write returns `false` and leaves the entry intact. Both algorithms use
+the same `T`. This specifies the effect of a write. A proof using the oracle must
+still justify the distribution of everything the adversary observes.
 
-`Random` says that `Hash` is indistinguishable, against every strategy, from a lazily sampled
-uniform function. `Programmable` says that `Program x h` sets the value at an unset point `x` to
-`h` and reports success, and fails on a point already set (queried or programmed). A
-non-programmable random oracle is another oracle, without `Program` and `Programmable`.
+### 7.2 Direct and abstract declarations
 
-### 7.2 Items
+Use singular `public algorithm` and `private algorithm` to give every algorithm a
+body. The optional `state` block declares private fields initialized in order, once
+per experiment. An initializer may use earlier fields. The state can contain values
+without a `HasBits` instance, such as a permutation.
 
-* **`public algorithms`**: callable by the submission's algorithms, by adversaries and by
-  existential machines.
-* **`private algorithms`**: callable only by existential machines (§5.2).
-* **Input types.** `α` means "any type with `HasBits`": the type is chosen at each call and the
-  answer depends only on `bits x`. Values of different types with equal bits get equal answers;
-  for domain separation, tag the input (`Hash ("sig", m)`). A fixed type may be written instead.
-* **`cost`**: the cost of one call of each algorithm, as an expression in `κ` and the input
-  length `|x|` (the length of `bits x`). It is a definition, not proved.
-* A **`game`** may call the oracle's own algorithms by name.
-  Each **`property N := claim`** contributes a conjunct to `Oracle.Holds` (§7.3).
-  Statistical properties such as `Adv[Lazy] = 0` quantify over **all strategies**.
-  A computational property can use `DecisionHard G at t` or equivalently
-  `cost ≳ t · Adv[G]²` for a distinguishing game `G` and a target `t : Growth`.
-  The search forms and `Pr[G] ≤ 1 / t` remain restricted to primitive requirements.
-* Oracle algorithms carry no `randomized` mark: their behaviour is determined by the properties
-  only.
+| Form | Effect |
+| --- | --- |
+| `v : T := e` | Initialize a field deterministically |
+| `v ← $ T` | Draw uniformly from a nonempty finite type |
+| `v : T ← D` | Initialize from a law `D : PMF T` |
+| `let v := e`, `v ← D`, `v ← $ T` in a body | Bind a local value or draw |
+| `v := e`, `T x := y` in a body | Update a field or an entry in a partial map |
+| Final expression, `if` or `match` | Return a reply with the current state in each branch |
 
-An oracle with a parameter `(t : Growth)` and a keyed algorithm `Eval` can specify
-computational indistinguishability from a random function as follows.
+Use a new line or a semicolon between statements. Arguments, patterns and locals
+cannot shadow state fields. Write an explicit result type to use the decoded value
+in games. Without the annotation, the body infers a type and games receive its bits.
+A product result is one encoded word on the wire and can be unpacked in a typed game.
+
+A single argument occupies its own word. For zero or multiple arguments use
+`encodeTuple` on the flat list of argument words. A malformed request to a direct
+algorithm replies with the empty word and preserves the state. The polymorphic
+argument type `α` accepts any `HasBits` input, available as its bits inside the body.
+
+For an abstract oracle, keep the plural `public algorithms` and `private algorithms`
+signature blocks and give the desired properties. For example, the following
+declaration allows a family of implementations satisfying the stated target.
 
 ```lean
+sigaba oracle KeyedHash (t : Growth) where
+  public algorithms
+    Eval (k : BitVec κ, x : Bits) → (y : BitVec κ)
+  cost
+    Eval := κ + |x|
   game HiddenKey (real : Bool) :=
     k ← $ BitVec κ
     oracle F (x : Bits) memo := if real then Eval k x else uniform (BitVec κ)
-
   property Pseudorandom := DecisionHard HiddenKey at t
 ```
 
-Here `Eval` takes a κ-bit key and a word and returns a κ-bit value.
-The adversary is a machine given `unary κ` with a message channel and a channel for `F`.
-It has no direct channel to `Eval`. As in §4.3, queries to `F` take machine steps and
-carry no extra charge. The declared cost of `Eval` applies when a submission uses the oracle.
-The cost bound uses the machine's squared advantage as in §5.1. A property is a condition on
-the allowed implementations, so declaring it does not prove that a given implementation meets it.
+Both forms have the following conventions.
 
-For a complete example, [`PseudorandomOracle`](../SigabaNeoStd/Foundations/PseudorandomOracle.lean)
-takes a keyed function `H κ k x` and a security target `t`. The following properties constrain
-which implementations satisfy the model for that choice of `H` and `t`.
+* The public algorithms come first in channel order. The submission and adversary
+  can call them. Existential machines can also call the private algorithms.
+* A `cost` block gives one charge per algorithm. The length notation `|x|` measures
+  the entire incoming word, including tuple framing. A direct declaration may omit
+  the whole block for zero extra charge. Machine steps still count.
+* A game may call its oracle's algorithms by name. The adversary in that game has
+  only the message channel and the declared game oracles. Queries to game oracles
+  have no extra charge (§4.3).
+* Each `property` adds a condition to `Oracle.Holds`. Statistical properties quantify
+  over all strategies. `DecisionHard G at t` and `cost ≳ t · Adv[G]²` quantify over
+  adversary machines. Search forms and `Pr[G] ≤ 1 / t` remain primitive requirements.
 
-* `Correct` compares both public operations with a single uniform permutation `π` of the
-  keys. It requires `HGen(k) = π(k)` and `HEval(h, x) = H κ (π.symm h) x` in the same
-  experiment. In particular, `HEval(HGen(k), x) = H κ k x` for every key and input.
-  The inverse is internal to the reference oracle. For a fresh uniform permutation, the
-  handle alone has the same distribution for every key before any queries.
-* `PseudorandomWhenKeyHidden` samples a fresh uniform key and gives the distinguisher its
-  handle and the public lengths. The distinguisher can query `HGen` on any key, including
-  the sampled one. Only evaluation at the challenge handle switches between the ordinary
-  answer and a fresh random function. A repeated input gets the same answer. Distinct
-  inputs get independent samples, which may coincide. The game offers no programming
-  operation or auxiliary input depending on the sampled key.
-* `Programmable` compares the two private operations with an independent lazy table, even
-  when mixed with public calls. As in [`RandomOracle`](../SigabaNeoStd/Foundations/RandomOracle.lean),
-  `Program(x, y)` accepts any value at a point that has never been read or programmed.
-  It fixes subsequent private `Hash(x)` replies. It has no effect on public `HEval` calls.
+#### A single hidden handle and online programming
 
-[`IdealObfuscationInPrO`](../SigabaNeoStd/Foundations/IdealObfuscation.lean) requires a
-witness that the chosen `H` and PrO target admit an implementation. Otherwise the universal
-quantifier over implementations in `Spec` could be vacuous. Honest algorithms see only
-`HGen` and `HEval`. The adversary queries the game. In the ideal branch the simulator stages
-receive the fresh handle and share `Hash` and `Program` while the key is hidden. Their channel 0
-gives black-box access to the program from the challenge onwards.
+[`PseudorandomOracle`](../SigabaNeoStd/Foundations/PseudorandomOracle.lean) draws one
+uniform permutation `π` and starts with an empty table `T`. For any keyed function
+`H`, the public algorithms give `HGen(k) = π(k)` and `HEval(h, x) = H κ (π.symm h) x`.
+Consequently `HEval(HGen(k), x) = H κ k x` holds even after private writes.
+`HGen` has zero additional cost. Each evaluation or write costs `κ + ℓ_in κ`.
 
-Only the ideal branch routes evaluation at the designated handle to this table. The
-challenger checks each candidate key by comparing its public `HGen` output with the
-handle. This requires no key or inverse after setup. A match disables both table
-operations and restores public evaluation at that handle. Earlier table use or assigning
-the target handle to a different key causes a simulation fault. The adversary remains
-admissible. A matching query is observable, whereas knowledge obtained elsewhere can go
-unreported. A reduction must reproduce the full view from the hidden-key game's interface.
-In particular, `IdealSecure` must justify the joint distribution of programmed values and
-all other observations.
+In `RealOrRandomWithHiddenKey` the challenger samples a uniform key, sends its
+handle `h*` and the public lengths, and accepts every key query. Only ideal evaluation
+at `h*` reads `T[x]` through `IdealEval`. A fresh read draws uniformly and records
+the value. The distinguisher has no programming channel. `PseudorandomWhenKeyHidden`
+requires this experiment to be hard to distinguish from public evaluation at target
+`t`. Any reduction must reproduce the entire view, including auxiliary data, from
+this interface.
+
+[`IdealObfuscationInPrO`](../SigabaNeoStd/Foundations/IdealObfuscation.lean) requires
+a witness that the chosen `H` and target admit a model. The game mediates all
+adversary queries, so they cannot bypass the simulation. The simulator gets one
+fresh handle `h*`. The adversary receives the challenge obfuscation. The simulator
+can include the handle in it. Both branches forward all `HGen` and all evaluations
+at other handles to the public PrO.
+
+| Stage in the ideal branch | Information and actions |
+| --- | --- |
+| Before submission | `S₁(h*, st, x)` sees a target evaluation before the table read. |
+| Challenge | `S₂(h*, st, size)` receives the description length and black-box access to the program. It returns the obfuscation and next state. |
+| After submission | `S₃(h*, st, x)` sees each target input as it arrives, with the same black-box access. |
+
+All three stages share `st` and the private `IdealEval` and `Program` operations.
+At a target query the simulator can call `Program(x, y)` before the game calls
+`IdealEval(x)`. The game always returns the table value. Even when the input depends on
+the preceding answer, it can be programmed on first use. A repeated point is fixed.
+
+`IdealSecure` requires one choice of simulator machines before the adversary and
+covers the entire interaction. The hidden-key property only justifies a switch to
+a uniform random function. For example, fixing every visible reply to zero changes
+the probability of a zero reply from `2^(-ℓ)` to one for an ℓ-bit output.
 
 ### 7.3 Meaning of using an oracle
 
-When a submission uses an oracle `O`:
+A direct declaration generates `O.model params κ : StatefulOracle ops σ` with
+`init : PMF σ` and `step : Fin ops → Bits → σ → PMF (Bits × σ)`. A stateless body
+uses `Unit` as its state. The first condition of `O.Holds I` fixes the family
+`I = fun κ ↦ (O.model params κ).toImpl`. Extra properties are additional obligations
+on this same family. An abstract declaration imposes only its properties.
+A property can rule out all implementations, so check for an inhabitant before
+relying on the universal quantifier in `Spec`.
 
-* its machines are oracle machines with one channel per algorithm of `O` (a private algorithm
-  answers them `[]`);
-* each requirement must hold **for every family of oracle implementations satisfying all
-  properties of `O`**. An oracle implementation (the core's `OracleImpl`) answers a query with a
-  law that may depend on every earlier query and answer of the run (the history); it need not be
-  a machine or efficient. With strong properties (as for the random oracle) every implementation
-  behaves like the ideal one;
-* in one run of a game, the submission's algorithms, the adversary and the existential machines
-  share one oracle state;
-* the adversary gets channels for the public algorithms; existential machines get the public and
-  private ones;
-* games of the primitive never call `O`: the primitive does not know which oracles a submission
-  uses;
-* queries to `O` are not in the logs of game oracles.
+The core's `OracleImpl` consumes a history of queries and replies. `toImpl` replays it
+in order, conditioning the hidden state on each observed reply. On a zero-probability
+reply the fallback uses the marginal next-state law. Such histories are unreachable in
+a run of the model. `StatefulOracle.runWith_toImpl` proves that every adaptive oracle
+program using the DSL interpreter with access to all channels has the same output law
+as running the state transitions directly from a single initial draw.
+
+When a submission uses an oracle `O`, the machines have one channel per algorithm.
+Public callers receive the empty word on private channels. Each requirement holds
+for every family satisfying `O.Holds`. The submission's algorithms, adversary and
+existential machines share one history in a run. Game-oracle logs are separate.
+A primitive can explicitly mediate specific channels via `Call` and `Ext` as in
+`IdealObfuscation`. The primitive must specify the expected layout and the problem
+must fix the allowed model.
 
 ## 8. Problems
 
@@ -751,8 +760,8 @@ sigaba submission MerklePuzzle : QuadraticKeyAgreement where
   pays its cost.
 * `Correct.δ` is a constant: the puzzle aborts with constant probability (no matching point,
   about `e^{-1}`), so a correctness bound of the form `1 / t` is out of reach.
-* `Secure` is proved for every implementation of `RandomOracle` satisfying `Random`, from the
-  existing model proof; no assumption is used.
+* `Secure` follows from the public lazy-sampling law derived from the shared table,
+  with no assumption.
 * On an abort Alice outputs the empty key and Bob the encoding of his first point, which is never
   published: the abort is a `KeyMismatch`, and recovering Bob's key stays as hard as on a match.
   Since an abort has probability about `e^{-1}`, the protocol is trivial below `κ = 500`, where
@@ -794,10 +803,10 @@ scheme uses an oracle, the dependency belongs to the **implementation**, and the
 reduces to oracle-free assumptions:
 
 * A scheme that expands its public matrix `A` from a seed with `Hash` (as Kyber does) is a
-  submission using `RandomOracle`; its proof shows, from the property `Random`, that `Hash seed`
-  is uniform, and reduces to plain Module-LWE (`ModuleLWE.Game`), which has a uniform `A`.
-* Merkle's puzzle is a key-agreement submission using `RandomOracle`, proved from `Random` alone,
-  with no assumption (§9.6).
+  submission using `RandomOracle`. The proof uses uniform sampling on first access
+  to `Hash seed` and reduces to plain Module-LWE (`ModuleLWE.Game`), which has a uniform `A`.
+* Merkle's puzzle is a key-agreement submission using `RandomOracle`, proved from its shared
+  table with no assumption (§9.6).
 
 A reduction to an assumption is an adversary against an oracle-free game: it has no oracle
 channels and simulates the oracle itself (for example by lazy sampling), paying for that
@@ -827,7 +836,7 @@ cost growths. Nothing prevents a slower submission from being valid.
 | Targets relative to the honest cost | "`T^4` for the implementation's `T`" | not expressible, by design |
 | Interactive assumptions | one-more DL | plain Lean |
 | Claims uniform in a second size parameter | "for every `Q`, cost in `κ` and `Q`" | the problem fixes `Q` as a function of `κ`; two-variable growths would need a core change |
-| A primitive's game calling a submission's oracle | — | not expressible, by design (§7.3) |
+| Choosing an oracle implementation inside a primitive | — | the problem specifies allowed models (§7.3) |
 | An assumption whose game calls an oracle | seeded Module-LWE | the implementation uses the oracle and the proof reduces to an oracle-free assumption (§10.2) |
 
 Other idealized objects (ideal cipher, generic group) are new `sigaba oracle` declarations with
@@ -887,6 +896,7 @@ their properties; no language change.
 | Calls (`Call`: oracle-free or on the oracles' history) | `SigabaNeoDSL/Vocab/Call.lean` |
 | Claims (`PrLe`, `PrLeInv`, `AdvLe`, `SearchHard`, `DecisionHard`, `WithinCost`, `PrLeAll`, `AdvLeAll`) | `SigabaNeoDSL/Vocab/Claim.lean` |
 | Prover lemmas | `SigabaNeoDSL/Vocab/Lemmas.lean` |
+| Direct oracle semantics and syntax | `SigabaNeoDSL/Vocab/StatefulOracle.lean`, `SigabaNeoDSL/Syntax/StatefulOracle.lean` |
 | Commands | `SigabaNeoDSL/Syntax/Commands.lean`, `Script.lean`, `Growth.lean` |
 
 ### 15.2 Renames
@@ -908,8 +918,8 @@ their properties; no language change.
 ### 15.3 Differences from the agreed design
 
 * **Channel order** (§4.2): the oracles' algorithms come before the game oracles.
-* **Oracle implementations** (§7.3) are history-based laws (`OracleImpl`), not a state type with an
-  initial law; the two are equivalent for the properties stated as games.
+* **Oracle implementations** (§7.3) use history-based laws (`OracleImpl`) in the core.
+  The DSL compiles direct state transitions into that interface.
 * **Game oracle arguments** may be written `(x : T) (y : U)` or `(x : T, y : U)`.
 * **`within`** is optional in `∃ M [within s], …` (§14.1).
 * A problem also declares `X.premiseⱼ`, the premise on its `j`-th assumption with the shape type
@@ -923,7 +933,7 @@ their properties; no language change.
   eavesdropper of cost `T` succeeds with probability at most `2 (T + 1) / (n² + 1)`), and the
   `MerklePuzzle` submission of §9.6 is proved (`SigabaNeoStd/Foundations/MerklePuzzle/Submission.lean`):
   oracle machines for the three algorithms (costs `κ³`, `κ⁴`, `κ³`), and the bridge from
-  `RandomOracle`'s properties to a lazily sampled oracle. Bob's abort key is the encoding of his
+  the public view of `RandomOracle` to a lazily sampled oracle. Bob's abort key is the encoding of his
   first point, and below `κ = 500` the protocol is trivial.
 * `AdvancedEncryption`: `PredicateEncryption` is rewritten with four algorithms and no
   arguments of its own: the attributes and messages are type slots (`Attr`, `Msg`), the required

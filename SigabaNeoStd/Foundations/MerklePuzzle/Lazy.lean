@@ -6,9 +6,8 @@ import Batteries.Tactic.OpenPrivate
 /-! # Merkle's puzzle against a lazily sampled random oracle
 
 `MerklePuzzle.lean` answers every query word by the tag of the point it decodes to, so words that
-encode no point alias some point. A random oracle (`SigabaNeoStd.Foundations.RandomOracle`,
-property `Random`) instead gives every distinct word an independent uniform tag, sampled on first
-query. This file proves the eavesdropper bound `2 (T + 1) / (n² + 1)` for that oracle.
+encode no point alias some point. The shared table in `SigabaNeoStd.Foundations.RandomOracle`
+gives every distinct word an independent uniform tag, sampled on first query. This file proves the eavesdropper bound `2 (T + 1) / (n² + 1)` for that oracle.
 
 **Models.**
 * `fullModel n`: the lazily sampled oracle on all words. Its state is a cache

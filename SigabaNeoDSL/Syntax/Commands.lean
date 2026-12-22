@@ -1,4 +1,4 @@
-import SigabaNeoDSL.Syntax.Script
+import SigabaNeoDSL.Syntax.StatefulOracle
 import SigabaNeoDSL.Syntax.Growth
 import SigabaNeoDSL.Vocab.Spec
 import SigabaNeo.Trusted.Submission
@@ -30,7 +30,8 @@ others as holes (`:= ?`), and lists the assumptions and oracles submissions may 
 declares `U (binders) : Submission (X args holes) (X.registry args)`. `Spec u` is the statement
 it must prove (`SigabaNeo.Spec`).
 
-**`sigaba oracle O (binders) where items`** declares `O (binders) : Oracle`.
+**`sigaba oracle O (binders) where items`** declares `O (binders) : Oracle`. A direct
+oracle also declares `O.model (binders) κ`, the initial law and state transition.
 
 **`sigaba assumption`** and **`sigaba register`** declare an `AssumptionGame` and a registered
 `Assumption`.
@@ -437,6 +438,9 @@ def expandPrimitive (stx : Syntax) : MacroM Syntax := do
 /-! ### Oracles -/
 
 declare_syntax_cat sgb_oitem (behavior := both)
+syntax (name := oState) &"state" many1Indent(sgb_field) : sgb_oitem
+syntax (name := oPublicBody) &"public " &"algorithm " sgbMethod : sgb_oitem
+syntax (name := oPrivateBody) &"private " &"algorithm " sgbMethod : sgb_oitem
 syntax (name := oPublic) &"public " &"algorithms" many1Indent(sgbAlg) : sgb_oitem
 syntax (name := oPrivate) &"private " &"algorithms" many1Indent(sgbAlg) : sgb_oitem
 syntax (name := oCost) &"cost" many1Indent(ident " := " term) : sgb_oitem
@@ -465,6 +469,8 @@ def expandOracle (stx : Syntax) : MacroM Syntax := do
   let κ := kappa
   let mut pubs : Array AlgRow := #[]
   let mut privs : Array AlgRow := #[]
+  let mut fields : Array DirectOracle.Field := #[]
+  let mut methods : Array Syntax := #[]
   let mut costs : Array (Name × Syntax) := #[]
   let mut defs : Array Syntax := #[]
   let mut gameStx : Array Syntax := #[]
@@ -475,6 +481,20 @@ def expandOracle (stx : Syntax) : MacroM Syntax := do
       for r in it[2].getArgs do
         let row : AlgRow := ⟨⟨r[0]⟩, r[2].getSepArgs.map (⟨·⟩), r[6].getSepArgs.map (⟨·⟩), false⟩
         if it.getKind == ``oPublic then pubs := pubs.push row else privs := privs.push row
+    | ``oState =>
+      for f in it[1].getArgs do
+        let field ← DirectOracle.field f
+        if fields.any (·.name.getId.eraseMacroScopes == field.name.getId.eraseMacroScopes) then
+          Macro.throwErrorAt f "duplicate oracle state variable"
+        fields := fields.push field
+    | ``oPublicBody | ``oPrivateBody =>
+      let m := it[2]
+      -- Without a result annotation, games see the encoded reply as a word.
+      let ty : Term ← if m[4].isNone then `(SigabaNeo.DSL.Bits) else pure ⟨m[4][1]⟩
+      let out ← `(sgbVar| sgbAnswer : $ty)
+      let row : AlgRow := ⟨⟨m[0]⟩, m[2].getSepArgs.map (⟨·⟩), #[out], false⟩
+      if it.getKind == ``oPublicBody then pubs := pubs.push row else privs := privs.push row
+      methods := methods.push m
     | ``oCost =>
       for c in it[1].getArgs do
         costs := costs.push (c[0].getId.eraseMacroScopes, c[2])
@@ -485,8 +505,23 @@ def expandOracle (stx : Syntax) : MacroM Syntax := do
   let rows := pubs ++ privs
   if rows.isEmpty then Macro.throwErrorAt stx "an oracle needs algorithms"
   let n := rows.size
+  let direct := !methods.isEmpty
+  if (!fields.isEmpty || direct) && methods.size != n then
+    Macro.throwErrorAt X "a stateful oracle needs a body for every algorithm"
+  if direct then
+    let mut names := #[]
+    for r in rows do
+      let name := r.name.getId.eraseMacroScopes
+      if names.contains name then Macro.throwErrorAt r.name "duplicate oracle algorithm"
+      names := names.push name
+    let mut charged := #[]
+    for (name, e) in costs do
+      unless names.contains name do Macro.throwErrorAt e "cost for an unknown oracle algorithm"
+      if charged.contains name then Macro.throwErrorAt e "duplicate oracle cost"
+      charged := charged.push name
   let q := mkIdent `sgbQ
   let costFns : Array Term ← rows.mapM fun r => do
+    if direct && costs.isEmpty then return ← `(fun _ _ => (0 : ℕ))
     let some (_, e) := costs.find? (·.1 == r.name.getId.eraseMacroScopes)
       | Macro.throwErrorAt r.name "every algorithm needs a cost"
     let e : Term := ⟨← queryLength q e⟩
@@ -505,7 +540,9 @@ def expandOracle (stx : Syntax) : MacroM Syntax := do
       let enc ← xs.mapM fun x => `(SigabaNeo.DSL.bits $x)
       let word ← if enc.size == 1 then pure enc[0]! else `(SigabaNeo.encodeTuple [$enc,*])
       let out ← outType r.outs
-      let call ← `((SigabaNeo.DSL.Call.oracle $(quote i) $word : SigabaNeo.DSL.Call $out))
+      let call ← if direct then
+          `((SigabaNeo.DSL.StatefulOracle.call $(quote i) $word : SigabaNeo.DSL.Call $out))
+        else `((SigabaNeo.DSL.Call.oracle $(quote i) $word : SigabaNeo.DSL.Call $out))
       let bs ← (xs.zip tys).mapM fun (x, t) => `(Lean.Parser.Term.funBinder| ($x : $t))
       let α := mkIdent `α
       let fn ← if poly then `(fun {$α : Type} [SigabaNeo.DSL.HasBits $α] $bs* => $call)
@@ -522,16 +559,36 @@ def expandOracle (stx : Syntax) : MacroM Syntax := do
     machOps := ← `(0)
     machCost := ← `(fun _ _ => 0)
     strategies := true }
-  let claims ← props.mapM fun p => transClaim cx #[] p[3]
+  let mut decls : Array Syntax := #[]
+  let mut claims ← props.mapM fun p => transClaim cx #[] p[3]
+  if direct then
+    let model := mkIdent (X.getId ++ `model)
+    let stateTy ← tupleType (fields.map (·.ty))
+    let init ← DirectOracle.initial fields
+    let steps ← rows.mapM fun r => do
+      let some m := methods.find? (·[0].getId.eraseMacroScopes == r.name.getId.eraseMacroScopes)
+        | Macro.throwErrorAt r.name "missing oracle algorithm body"
+      DirectOracle.method fields stateTy m
+    let modelBody ← wrapLocals #[] defs (← `(({ init := $init, step := ![$steps,*] } :
+      SigabaNeo.DSL.StatefulOracle $(quote n) $stateTy)))
+    decls := decls.push (← `(command|
+      set_option linter.unusedVariables false in
+      noncomputable def $model:ident $binders:bracketedBinder* ($κ : ℕ) :
+          SigabaNeo.DSL.StatefulOracle $(quote n) $stateTy := $modelBody))
+    let args ← DirectOracle.params binders
+    let concrete ← `($I = fun $κ:ident => SigabaNeo.DSL.StatefulOracle.toImpl
+      (@$model $args* $κ))
+    claims := #[concrete] ++ claims
   let holds ← if claims.isEmpty then `(True) else
     claims.pop.foldrM (fun c acc => `($c ∧ $acc)) claims.back!
-  `(command|
+  let oracle ← `(command|
     set_option linter.unusedVariables false in
     $[$doc?:docComment]? noncomputable def $X:ident $binders:bracketedBinder* : SigabaNeo.Oracle where
       ops := $(quote n)
       isPublic := ![$pubFlags,*]
       cost := fun $κ:ident i => (![$costFns,*] : Fin $(quote n) → ℕ → SigabaNeo.DSL.Bits → ℕ) i $κ
       Holds := fun ($I : ℕ → SigabaNeo.OracleImpl $(quote n)) => $holds)
+  return mkNullNode (decls.push oracle)
 
 /-! ### Assumptions -/
 
