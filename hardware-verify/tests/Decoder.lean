@@ -40,10 +40,12 @@ private def checks (bytes : Array UInt8) (expected : X86.Syntax.Form) : Bool :=
   (select bs).isSome
 
 -- The machine executes these user-mode instructions, but the entry assumptions
--- fix state they expose, or they change flags the caller relies on.
+-- fix state they expose, they change flags the caller relies on, or processors
+-- disagree on their meaning.
 #guard (#[#[0x8c,0xd8], #[0x48,0x8c,0xc8], #[0x0f,0xa2], #[0x9d], #[0x66,0x9d], #[0x9c],
           #[0xd9,0x30], #[0x0f,0xae,0], #[0x0f,1,0xe0], #[0xff,0x18], #[0x41,0xff,0x28],
-          #[0x0f,0xa0], #[0x0f,2,0xc0], #[0xcb], #[0x48,0xcf]] : Array (Array UInt8)).all fun bs =>
+          #[0x0f,0xa0], #[0x0f,2,0xc0], #[0xcb], #[0x48,0xcf],
+          #[0x66,0xc3], #[0x66,0xeb,0], #[0x66,0x74,0], #[0xf3,0x41,0x90]] : Array (Array UInt8)).all fun bs =>
   (select bs).isSome && !permitted bs.toList
 
 private def elf (file : ByteArray) := decodeImage ⟨.x86_64, "test", file⟩

@@ -45,6 +45,12 @@ structure Cursor (c : Call ni no) (ret : Addr) (initial s : X86.State σ)
   saved : ∀ k, volatile k = false → k.isMem = false → k.Agrees initial s
   chain : ∀ t, Trace c.Live (c.boundary ret) s t → Trace c.Live (c.boundary ret) initial t
 
+/-- Stated for any address, so that checking it never unfolds the stack layout. -/
+private theorem ne_add_eight (x : Addr) : x ≠ x + 8 := fun h => by
+  have bad := congrArg BitVec.toNat h
+  change x.toNat = (x.toNat + 8) % 2^64 at bad
+  omega
+
 namespace Cursor
 
 theorem start [DataModel σ] {inv : σ → Prop}
@@ -64,7 +70,8 @@ theorem start [DataModel σ] {inv : σ → Prop}
   · rw [pc, Nat.sub_self, List.drop_zero]
   · unfold sp
     rw [addr_nat (by omega)]
-    exact c.stack_slot 0 (by decide)
+    have slot := c.stack_slot 0 (by decide)
+    rwa [Nat.add_zero] at slot
 
 theorem live (p : Cursor c ret initial s bytes) (e : c.Entry ret initial) (pos : 0 < bytes.length)
     (allowed : permitted bytes = true) :
@@ -107,11 +114,7 @@ theorem advance (head tail : List UInt8) (e : c.Entry ret initial)
     apply p.chain
     refine .more (p.live e (by rw [List.length_append]; omega) allowed) step (Or.inr ?_) next
     rw [rsp]
-    change c.sp ≠ c.sp + 8
-    exact fun h => by
-      have bad := congrArg BitVec.toNat h
-      change c.sp.toNat = (c.sp.toNat + 8) % 2^64 at bad
-      omega
+    exact ne_add_eight c.sp
 
 /-- Specialization to a step that leaves all memory unchanged. -/
 theorem advanceReg (head tail : List UInt8) (e : c.Entry ret initial)

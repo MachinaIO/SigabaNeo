@@ -21,15 +21,18 @@ open X86.Machine
 open X86Proofs (memLoad)
 open Prelude.Execution.CallingConvention
 
-/-- Ordinary integer, memory and near control-flow opcodes, after any prefixes.
+/-- Ordinary integer, memory and near control-flow opcodes, after REX, segment,
+address-size or LOCK prefixes.
 Excluded instructions could read selectors, CPUID or other state fixed by the
-entry assumptions, or return with TF or AC changed. The machine still decodes
-the whole instruction, so this check alone does not make an encoding valid. -/
+entry assumptions, or return with TF or AC changed. The 66, F2 and F3 prefixes
+are excluded because Intel and AMD disagree on some uses, such as 66 before a
+near branch and F3 REX.B 90. The machine still decodes the whole instruction,
+so this check alone does not make an encoding valid. -/
 def permitted : List UInt8 → Bool
   | [] => false
   | op :: rest =>
-    if op &&& 0xf0 == 0x40 || [0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65, 0x66, 0x67,
-        0xf0, 0xf2, 0xf3].contains op then permitted rest
+    if op &&& 0xf0 == 0x40 || [0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65, 0x67,
+        0xf0].contains op then permitted rest
     else if op == 0x0f then
       match rest with
       | [] => false
