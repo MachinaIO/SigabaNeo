@@ -7,6 +7,18 @@ packagesDir = "../.lake/packages"
 name = "SigabaNeo"
 path = ".."
 
+# Intel-derived machine semantics, ABI predicates and the ELF64 reader.
+[[require]]
+name = "x86"
+git = "https://github.com/intrinsic-technologies/lean-x86"
+rev = "a207dd6ad1b02d2e9413c3ce9649ced00c7d8d15"
+
+# Import only the step lemmas used by the ABI proofs, never the full proof corpus.
+[[require]]
+name = "x86proofs"
+git = "https://github.com/intrinsic-technologies/lean-x86-proofs"
+rev = "9bfd4e883fa1a6853447383815298e6226390a8c"
+
 # Self-contained Lean v4.36.0-rc2 port of Lachesis (Model + Front) and its FloatLib format catalog:
 #   - Lachesis: https://github.com/builtin-pb/lachesis.git @ bf40794a187f21ede9e3550bc983d5f448fa6117
 #   - FloatLib: https://github.com/lean-dojo/FloatLib.git @ acba2057e452f32f4ed4f06bb0adbeda5342ba92
@@ -30,6 +42,7 @@ roots = [
   "SigabaNeoHardware",
   "SigabaNeoHardware.Equiv",
   "SigabaNeoHardware.X86",
+  "SigabaNeoHardware.X86.Store",
   "SigabaNeoHardware.PTX",
   "SigabaNeoHardware.Audit"
 ]

@@ -3,13 +3,14 @@ import hashlib
 import json
 import os
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+
+from hardware_fixtures import elf_image, hardware_pins
 
 ROOT = Path(__file__).resolve().parents[2]
 HW = ROOT / "hardware-verify"
@@ -31,6 +32,7 @@ def package(directory, name, deps, modules):
         *(dict(name=k, type="path", scope="", dir=str(v), inherited=False,
                configFile="lakefile.toml", manifestFile="lake-manifest.json")
           for k, v in deps.items()),
+        *hardware_pins(deps),
         *(dict(d, inherited=True) for d in lock["packages"])])
     (directory / "lake-manifest.json").write_text(json.dumps(lock))
     config = f'name = "{name}"\n'
@@ -54,8 +56,7 @@ class Fixture(unittest.TestCase):
         self.record = self.root / "audit-record.json"
         self.manifest = self.root / "kernel-manifest.json"
         self.binary = self.root / "zero.bin"
-        header = struct.pack("<8s6I", b"SGBX8601", 1, 0, 4096, 6, 8192, 0)
-        payload = (header.ljust(4096, b"\0") + bytes.fromhex("b8 00 00 00 00 c3")).ljust(8192, b"\0")
+        payload = elf_image(bytes.fromhex("b8 00 00 00 00 c3"))
         self.binary.write_bytes(payload)
         self.entry = dict(symbol="zero", path=self.binary.name,
                           sha256=hashlib.sha256(payload).hexdigest())
@@ -244,6 +245,22 @@ end Smoke
         self.assertEqual(result["phase"], "axioms")
         self.assertIn("cheat", result["diagnostic"])
 
+    def test_x86_dependency_pins(self):
+        path = self.project / "lake-manifest.json"
+        original = path.read_text()
+        for key, field in [("x86", None), ("x86", "inputRev"), ("x86proofs", "rev")]:
+            with self.subTest(key=key, field=field):
+                lock = json.loads(original)
+                entry = next(p for p in lock["packages"] if p["name"] == key)
+                if field:
+                    entry[field] = "0" * 40
+                else:
+                    lock["packages"].remove(entry)
+                path.write_text(json.dumps(lock))
+                result = self.audit(status=2)
+                self.assertEqual(result["phase"], "dependencies")
+                self.assertIn(key, result["diagnostic"])
+
     def test_candidate_semantics(self):
         self.source.write_text(self.source.read_text().replace(
             "theorem symbolic", """def fake : RelationalSemantics X86Program where
@@ -393,11 +410,23 @@ end Smoke
 
     def test_decoder_vectors(self):
         self.require_hardware_build()
-        for module in ("Decoder", "Launch"):
+        for module in ("Decoder", "Process", "Launch"):
             with self.subTest(module=module):
                 proc = subprocess.run(["lake", "env", "lean", f"tests/{module}.lean"],
                                       cwd=HW, capture_output=True, text=True)
                 self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    def test_linked_elf(self):
+        self.require_hardware_build()
+        if not REQUIRE_HW and (shutil.which("as") is None or shutil.which("ld") is None):
+            self.skipTest("GNU assembler/linker not installed")
+        obj, image = self.root / "status.o", self.root / "status.elf"
+        subprocess.run(["as", "--64", "-o", obj, HW / "tests/Status.s"], check=True)
+        subprocess.run(["ld", "-shared", "-Bsymbolic", "-z", "defs", "-z",
+                        "max-page-size=4096", "--build-id=none", "-T", HW / "x86-kernel.ld",
+                        "-o", image, obj], check=True)
+        subprocess.run(["lake", "env", "lean", "--run", "tests/LinkedElf.lean", image],
+                       check=True, cwd=HW)
 
     def test_assembler(self):
         if not REQUIRE_HW and (shutil.which("as") is None or shutil.which("objcopy") is None):
@@ -414,9 +443,8 @@ end Smoke
 
     def test_coin_load(self):
         self.source.write_text((HW / "tests/Coin.lean").read_text())
-        header = struct.pack("<8s6I", b"SGBX8601", 1, 0, 4096, 10, 8192, 0)
         text = bytes.fromhex("41 0f b6 00 b8 00 00 00 00 c3")
-        image = (header.ljust(4096, b"\0") + text).ljust(8192, b"\0")
+        image = elf_image(text)
         self.binary.write_bytes(image)
         self.entry.update(symbol="sample", sha256=hashlib.sha256(image).hexdigest())
         self.manifest.write_text(json.dumps({"sample": {"x86_64": self.entry}}))
@@ -425,9 +453,8 @@ end Smoke
 
     def test_copy(self):
         self.source.write_text((HW / "tests/Copy.lean").read_text())
-        header = struct.pack("<8s6I", b"SGBX8601", 1, 0, 4096, 18, 8192, 0)
         text = bytes.fromhex("4c 8b 16 4c 8b 1a 41 8a 02 41 88 03 b8 00 00 00 00 c3")
-        image = (header.ljust(4096, b"\0") + text).ljust(8192, b"\0")
+        image = elf_image(text)
         self.binary.write_bytes(image)
         self.entry.update(symbol="copy", sha256=hashlib.sha256(image).hexdigest())
         self.manifest.write_text(json.dumps({"copy": {"x86_64": self.entry}}))

@@ -1,3 +1,5 @@
+#[path = "../../sigaba-kernel-abi/tests/common/mod.rs"]
+mod fixtures;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{fs, process::Command};
@@ -8,16 +10,7 @@ fn image() -> Vec<u8> {
     let code = [
         0x48, 0x8b, 0x02, 0xc6, 0, 1, 0x41, 0x0f, 0xb6, 0, 0x41, 0x89, 1, 0x31, 0xc0, 0xc3,
     ];
-    let mut b = vec![0; 8192];
-    b[..8].copy_from_slice(b"SGBX8601");
-    for (i, v) in [1u32, 0, 4096, code.len() as u32, 8192, 0]
-        .into_iter()
-        .enumerate()
-    {
-        b[8 + i * 4..12 + i * 4].copy_from_slice(&v.to_le_bytes())
-    }
-    b[4096..4096 + code.len()].copy_from_slice(&code);
-    b
+    fixtures::elf(&code, &[])
 }
 fn fixture(gpu: bool, host: bool) {
     let dir = tempfile::tempdir().unwrap();
@@ -168,13 +161,10 @@ fn fixture(gpu: bool, host: bool) {
             .replace("st.global.u32 [%rd4],%r1;", "st.global.u32 [%rd4],0;")
             .into_bytes()
     } else {
-        let mut b = image();
         let code = [
             0x48, 0x8b, 0x02, 0x41, 0x8a, 0x08, 0x80, 0xf1, 0x5a, 0x88, 0x08, 0x31, 0xc0, 0xc3,
         ];
-        b[20] = code.len() as u8;
-        b[4096..4096 + code.len()].copy_from_slice(&code);
-        b
+        fixtures::elf(&code, &[])
     };
     let sha = hash(&replay);
     fs::write(root.join("kernel"), replay).unwrap();

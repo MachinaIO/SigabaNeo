@@ -1,4 +1,4 @@
-import SigabaNeoHardware.X86
+import SigabaNeoHardware.X86.Leaf
 open SigabaNeo.Hardware SigabaNeo.Hardware.X86
 namespace Smoke
 
@@ -67,93 +67,12 @@ theorem terminates (r : ByteArray) :
     x86Semantics.Terminates program none [] 0 0 Fin.elim0 Fin.elim0 r
       Fin.elim0 Fin.elim0 0 [] 0 Fin.elim0 := by
   refine ⟨rfl, ?_⟩
-  intro L hL sp ret _ hret initial flags mem hm regs state
-  have hi : L.imageBase + 8192 < 2 ^ 47 := hL.image_hi
-  have hs := hL.stack_hi
-  have spNat : sp.toNat = L.stackBase + stackReserveBytes - 8 := by
-    dsimp [sp, UInt64.toNat_ofNat']
-    apply Nat.mod_eq_of_lt
-    omega
-  have spOk : inRange sp.toNat L.stackBase stackReserveBytes := by
-    rw [spNat]; unfold inRange stackReserveBytes; omega
-  have spEnd : inRange (sp.toNat + 7) L.stackBase stackReserveBytes := by
-    rw [spNat]; unfold inRange stackReserveBytes; omega
-  have slot : readMemLE mem sp 8 = ret := hm.2.2.2.2.2.2.2
-  have status : readMemLE mem (UInt64.ofNat L.statusAddr) 4 = 0 := hm.2.2.2.2.2.2.1
-  let mid : X86State := ⟨updateReg regs .s32 .rax 0, state.rip + 5, flags, mem⟩
-  let last : X86State := ⟨updateReg mid.regs .s64 .rsp (sp + 8), ret, flags, mem⟩
-  have rip0 : state.rip.toNat = L.imageBase + 4096 := by
-    change (UInt64.ofNat (L.imageBase + 4096)).toNat = _
-    rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
-  have rip5 : mid.rip.toNat = L.imageBase + 4096 + 5 := by
-    change (state.rip + 5).toNat = _
-    rw [UInt64.toNat_add, rip0]
-    change (_ + 5) % 2 ^ 64 = _
-    rw [Nat.mod_eq_of_lt (by omega)]
-  have notRet (s : X86State) (h : inRange s.rip.toNat (L.imageBase + 4096) 6) :
-      s.rip ≠ ret := fun he => hret (.inr (.inl (he ▸ h)))
-  have mov : decodeInstr code 0 = some (.mov .s32 (.reg .rax) (.imm 0), 5) := by rfl
-  have retOp : decodeInstr code 5 = some (.ret, 1) := by rfl
-  have same (s t : X86State) (a : s.regs = t.regs) (b : s.rip = t.rip)
-      (c : s.flags = t.flags) (d : s.mem = t.mem) : s = t := by
-    cases s; cases t; exact X86State.mk.injEq .. |>.mpr ⟨a,b,c,d⟩
-  have step1 (s : X86State) :
-      X86Step program 0 (fun i => (Fin.elim0 i : ByteArray).size) Fin.elim0 0 r.size L state s ↔ s = mid := by
-    unfold X86Step
-    have off : state.rip.toNat - (L.imageBase + 4096) = 0 := by omega
-    have hsp : inRange (state.regs .rsp).toNat L.stackBase stackReserveBytes := spOk
-    have hd : decodeInstr program.text (state.rip.toNat - (L.imageBase + program.textOffset)) =
-        some (.mov .s32 (.reg .rax) (.imm 0), 5) := by
-      change decodeInstr code (state.rip.toNat - (L.imageBase + 4096)) = _
-      rw [off, mov]
-    constructor
-    · rintro ⟨_, _, _, ins, len, dec, _, h⟩
-      rw [hd] at dec
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj dec)
-      change ∃ v : UInt64, v = maskSize .s32 0 ∧
-        (s.regs = updateReg regs .s32 .rax v ∧ s.mem = mem) ∧
-        s.rip = state.rip + 5 ∧ s.flags = flags at h
-      obtain ⟨_, rfl, ⟨a,b⟩,c,d⟩ := h
-      exact same _ _ a c d b
-    · rintro rfl
-      refine ⟨hsp, ?_, ?_, _, _, hd, ?_, ?_⟩
-      · change L.imageBase + 4096 ≤ _; omega
-      · change _ < L.imageBase + 4096 + 6; omega
-      · change state.rip.toNat - (L.imageBase + 4096) + 5 ≤ 6; omega
-      · exact ⟨0, rfl, ⟨rfl, rfl⟩, rfl, rfl⟩
-  have step2 (s : X86State) :
-      X86Step program 0 (fun i => (Fin.elim0 i : ByteArray).size) Fin.elim0 0 r.size L mid s ↔ s = last := by
-    unfold X86Step
-    have off : mid.rip.toNat - (L.imageBase + 4096) = 5 := by omega
-    have hsp : mid.regs .rsp = sp := rfl
-    have hd : decodeInstr program.text (mid.rip.toNat - (L.imageBase + program.textOffset)) =
-        some (.ret, 1) := by
-      change decodeInstr code (mid.rip.toNat - (L.imageBase + 4096)) = _
-      rw [off, retOp]
-    constructor
-    · rintro ⟨_, _, _, ins, len, dec, _, h⟩
-      rw [hd] at dec
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj dec)
-      obtain ⟨_, _, _, a,b,c,d⟩ := h
-      exact same _ _ a (c.trans slot) d b
-    · rintro rfl
-      refine ⟨spOk, ?_, ?_, _, _, hd, ?_, ?_⟩
-      · change L.imageBase + 4096 ≤ _; omega
-      · change _ < L.imageBase + 4096 + 6; omega
-      · change mid.rip.toNat - (L.imageBase + 4096) + 1 ≤ 6; omega
-      · refine ⟨?_, spOk, spEnd, rfl, rfl, slot.symm, rfl⟩
-        intro k hk
-        left; right; right; right
-        rw [hsp, spNat]
-        unfold inRange stackReserveBytes
-        omega
-  refine X86SafeExec.step_det (notRet state (by unfold inRange; omega))
-    ((step1 mid).mpr rfl) (fun s => (step1 s).mp) ?_
-  refine X86SafeExec.step_det (notRet mid (by unfold inRange; omega))
-    ((step2 last).mpr rfl) (fun s => (step2 s).mp) ?_
-  exact .done last rfl rfl slot rfl (by intro reg h; cases reg <;> simp [Reg64.isCalleeSaved] at h <;> rfl)
-    (fun _ _ => rfl) status (fun i => i.elim0)
-
+  intro L hL
+  apply Call.correct_of_trace hL.stack_hi
+  intro σ pm cpu tr ev mm dm sm ret s inv e r
+  have image : L.imageBase + 8192 < 2^47 := hL.image_hi
+  have upper : L.imageBase + 4096 + 6 < 2^47 := by omega
+  exact Call.readOnlyReturn e r hL.stack_hi (Call.Cursor.start e r hL.stack_hi upper rfl) rfl
 
 def valid (_ : Unit) := True
 

@@ -1,3 +1,5 @@
+#[path = "../../sigaba-kernel-abi/tests/common/mod.rs"]
+mod fixtures;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{fs, process::Command};
@@ -25,16 +27,7 @@ fn add1_x86_image() -> Vec<u8> {
         0x31, 0xc0, // xor eax, eax
         0xc3, // ret
     ];
-    let mut b = vec![0u8; 8192];
-    b[..8].copy_from_slice(b"SGBX8601");
-    for (i, v) in [1u32, 0, 4096, code.len() as u32, 8192, 0]
-        .into_iter()
-        .enumerate()
-    {
-        b[8 + i * 4..12 + i * 4].copy_from_slice(&v.to_le_bytes());
-    }
-    b[4096..4096 + code.len()].copy_from_slice(&code);
-    b
+    fixtures::elf(&code, &[])
 }
 
 const ADD1_PTX: &str = r#".version 7.0

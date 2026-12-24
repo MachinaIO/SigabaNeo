@@ -37,6 +37,7 @@ from sigaba_runtime import (
     LIB,
     Failure,
     Runtime,
+    _git,
     digest,
     fingerprint,
     package_name,
@@ -106,24 +107,40 @@ class _HardwareRuntime:
         self.pins: dict[str, dict] = dict(core_runtime.pins)
         self.locations["SigabaNeoHardware"] = HW_ROOT
         self.libraries["SigabaNeoHardware"] = HW_LIB
-        # Include any provisioned nested packages inside hardware-verify (e.g., lachesis, floatlib)
-        hw_manifest_path = HW_ROOT / "lake-manifest.json"
-        if hw_manifest_path.is_file():
-            hw_manifest = read_object(hw_manifest_path, "environment")
-            for entry in hw_manifest.get("packages", []):
-                name = package_name(entry)
-                if name in self.locations:
-                    continue
-                if entry.get("type") == "path":
-                    loc = _path(HW_ROOT, entry.get("dir"))
-                else:
-                    loc = (HW_ROOT / ".lake/packages" / name).resolve()
-                if loc.is_dir():
-                    self.locations[name] = loc
-                    if (loc / LIB).is_dir():
-                        self.libraries[name] = loc / LIB
-                    if entry.get("type") == "git":
-                        self.pins[name] = entry
+        # Hardware and Core share a packagesDir. Resolve it from the installed
+        # lock, never the untrusted project's manifest or a candidate checkout.
+        manifest = read_object(HW_ROOT / "lake-manifest.json", "environment")
+        packages = _path(HW_ROOT, manifest["packagesDir"])
+        required = {
+            "x86": ("X86", "Elf", "Prelude/Execution"),
+            "x86proofs": ("X86Proofs/Step/Decode", "X86Proofs/Program/Execution",
+                          "X86Proofs/Instructions/Call/Step"),
+        }
+        for entry in manifest["packages"]:
+            name = package_name(entry)
+            if name in core_runtime.locations:
+                if name in core_runtime.pins and _pin(entry) != _pin(core_runtime.pins[name]):
+                    raise Failure("dependencies", f"hardware lock differs from Core for {name}")
+                continue
+            if (name not in required or name in self.locations or entry.get("type") != "git"
+                    or not entry.get("rev") or entry.get("inputRev") != entry["rev"]):
+                raise Failure("dependencies", f"unexpected or unpinned hardware dependency {name}")
+            loc = (packages / name).resolve()
+            if not (loc / entry["configFile"]).is_file() or not (loc / ".git").exists():
+                raise Failure("dependencies", f"unavailable hardware dependency {name}")
+            if _git(loc, "rev-parse", "HEAD") != entry["rev"]:
+                raise Failure("dependencies", f"revision mismatch for {name}, expected {entry['rev']}")
+            if _git(loc, "status", "--porcelain", "--untracked-files=all", "--",
+                    "*.lean", "lakefile.toml", "lake-manifest.json", "lean-toolchain"):
+                raise Failure("dependencies", f"modified sources in pinned dependency {name}")
+            for mod in required[name]:
+                if not (loc / LIB / (mod + ".olean")).is_file():
+                    raise Failure("environment", f"missing {mod}.olean, build hardware-verify")
+            self.locations[name] = loc
+            self.libraries[name] = loc / LIB
+            self.pins[name] = entry
+        if required.keys() - self.locations.keys():
+            raise Failure("dependencies", "incomplete hardware lock")
         self.search = [core_runtime.install / "lib/lean", *self.libraries.values()]
         self.extra_mounts = {
             f"/libroot/{name}": path
@@ -200,9 +217,11 @@ class _HardwareProject:
             if key not in entries or _pin(entries[key]) != _pin(pin):
                 raise Failure("dependencies", f"missing or mismatched pinned dependency {key}")
         for key, pin in hw_runtime.pins.items():
-            if key in entries and key not in hw_runtime.core.pins:
-                if _pin(entries[key]) != _pin(pin):
-                    raise Failure("dependencies", f"mismatched hardware dependency pin {key}")
+            if key not in hw_runtime.core.pins and (
+                key not in entries or _pin(entries[key]) != _pin(pin)
+                or entries[key].get("inputRev") != pin["rev"]
+            ):
+                raise Failure("dependencies", f"missing or mismatched hardware dependency pin {key}")
         # Reject extraneous unused grants identically to sigaba_project.py
         if grants.keys() - (entries.keys() - hw_runtime.locations.keys()):
             raise Failure("dependencies", "unexpected external dependency grant")

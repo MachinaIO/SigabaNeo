@@ -270,6 +270,7 @@ dependencies = [
  "cc",
  "libc",
  "sha2",
+ "tempfile",
 ]
 
 [[package]]
