@@ -2,33 +2,64 @@ import SigabaNeoHardware.X86
 import SigabaNeoHardware.PTX
 open SigabaNeo.Hardware SigabaNeo.Hardware.X86
 
--- Encodings in Intel operand order, including nonzero decoder offsets.
-private def checks (bytes : Array UInt8) (expected : X86Instr) : Bool :=
-  decodeInstr ⟨#[0xcc] ++ bytes⟩ 1 == some (expected, bytes.size)
+-- Form selection uses the external decoder. Execution and instruction
+-- length are checked by the machine, including faults on truncated operands.
+private def select (bytes : Array UInt8) : Option X86.Syntax.Form :=
+  (X86.Decode.selectForm ⟨false, true, true, true, false, false⟩ ⟨bytes⟩).toOption
 
-#guard checks #[0x4f,0x8d,0x54,0xec,0xf8] (.lea .s64 .r10 ⟨some .r12, some (.r13,8), -8, false⟩)
-#guard checks #[0x48,0x8b,5,0xfc,0xff,0xff,0xff] (.mov .s64 (.reg .rax) (.mem ⟨none,none,-4,true⟩))
-#guard checks #[0x4c,0x8b,4,0x25,0,1,0,0] (.mov .s64 (.reg .r8) (.mem ⟨none,none,256,false⟩))
-#guard checks #[0x48,0x83,0xd0,0xff] (.alu .adc .s64 (.reg .rax) (.imm (-1)))
-#guard checks #[0x49,0xf7,0xe1] (.unary .mul .s64 (.reg .r9))
-#guard checks #[0x48,0x0f,0xaf,0xc2] (.imul2 .s64 (.reg .rax) (.reg .rdx))
-#guard checks #[0x48,0x6b,0xc2,0xfe] (.imul3 .s64 (.reg .rax) (.reg .rdx) (-2))
-#guard checks #[0x48,0xc1,0xc8,7] (.shift .ror .s64 (.reg .rax) (some 7))
-#guard checks #[0x48,0xd3,0xf8] (.shift .sar .s64 (.reg .rax) none)
-#guard checks #[0x48,0x85,0xd2] (.test .s64 (.reg .rdx) (.reg .rdx))
-#guard checks #[0x75,0xfc] (.jcc .ne (-4))
-#guard checks #[0x40,0x0f,0x94,0xc4] (.setcc .e (.reg .rsp))
-#guard checks #[0x48,0x0f,0x4f,0xc2] (.cmovcc .g .s64 (.reg .rax) (.reg .rdx))
-#guard checks #[0x41,0xff,0xd2] (.callInd (.reg .r10))
-#guard checks #[0x41,0xff,0xe3] (.jmpInd (.reg .r11))
-#guard checks #[0xc3] .ret
-#guard checks #[0x41,0x57] (.push (.reg .r15))
-#guard checks #[0x41,0x5f] (.pop .r15)
-#guard checks #[0x48,0x0f,0xb6,0xc4] (.movzx .s8 .s64 (.reg .rax) (.reg .rsp))
-#guard checks #[0x48,0x63,0xc2] (.movsx .s32 .s64 (.reg .rax) (.reg .rdx))
+private def checks (bytes : Array UInt8) (expected : X86.Syntax.Form) : Bool :=
+  select bytes == some expected
+
+#guard checks #[0x4f,0x8d,0x54,0xec,0xf8] .LEA_GPRv_AGEN
+#guard checks #[0x48,0x8b,5,0xfc,0xff,0xff,0xff] .MOV_GPRv_MEMv_1
+#guard checks #[0x4c,0x8b,4,0x25,0,1,0,0] .MOV_GPRv_MEMv_1
+#guard checks #[0x48,0x83,0xd0,0xff] .ADC_GPRv_IMMb
+#guard checks #[0x49,0xf7,0xe1] .MUL_GPRv
+#guard checks #[0x48,0x0f,0xaf,0xc2] .IMUL_GPRv_GPRv
+#guard checks #[0x48,0x6b,0xc2,0xfe] .IMUL_GPRv_GPRv_IMMb
+#guard checks #[0x48,0xc1,0xc8,7] .ROR_GPRv_IMMb
+#guard checks #[0x48,0xd3,0xf8] .SAR_GPRv_CL
+#guard checks #[0x48,0x85,0xd2] .TEST_GPRv_GPRv
+#guard checks #[0x75,0xfc] .JNZ_RELBRb_0
+#guard checks #[0x40,0x0f,0x94,0xc4] .SETZ_GPR8
+#guard checks #[0x48,0x0f,0x4f,0xc2] .CMOVNLE_GPRv_GPRv
+#guard checks #[0x41,0xff,0xd2] .CALL_NEAR_GPRv
+#guard checks #[0x41,0xff,0xe3] .JMP_GPRv
+#guard checks #[0xc3] .RET_NEAR
+#guard checks #[0x41,0x57] .PUSH_GPRv_50_0
+#guard checks #[0x41,0x5f] .POP_GPRv_58_0
+#guard checks #[0x48,0x0f,0xb6,0xc4] .MOVZX_GPRv_GPR8
+#guard checks #[0x48,0x63,0xc2] .MOVSXD_GPRv_GPRz
+
+#guard (#[#[], #[0x0f], #[0x48], #[0x48,0x8b]] : Array (Array UInt8)).all fun bs =>
+  (select bs).isNone
+
+-- These valid instructions were outside the previous subset.
 #guard (#[#[0x7a,0], #[0x7b,0], #[0x0f,0x9a,0xc0], #[0x0f,0x4b,0xc0],
-          #[0x41,0x90], #[0x88,0xe0], #[0x0f,0xb6,0xc4], #[0x48,0x8b,4]] :
-          Array (Array UInt8)).all fun bs => (decodeInstr ⟨bs⟩ 0).isNone
+          #[0x41,0x90], #[0x88,0xe0], #[0x0f,0xb6,0xc4]] : Array (Array UInt8)).all fun bs =>
+  (select bs).isSome
+
+private def elf (file : ByteArray) := decodeImage ⟨.x86_64, "test", file⟩
+private def image := buildImage ⟨#[0xcc, 0xc3]⟩ ⟨#[0x2a]⟩ 1
+
+#guard (elf image).any fun p => p.entryOffset == 1 && p.textOffset == 4096 &&
+  p.rodataOffset == 8192 && p.totalSize == 12288 && p.text == ⟨#[0xcc,0xc3]⟩ &&
+  p.rodata == ⟨#[0x2a]⟩
+#guard (elf (buildImage ⟨#[]⟩)).isNone
+#guard (elf (buildImage ⟨#[0xc3]⟩ ⟨#[]⟩ 1)).isNone
+#guard (elf (image.extract 0 8192)).isNone
+#guard (elf ⟨Array.replicate 8192 0⟩).isNone
+#guard (decodeImage ⟨.ptx, "test", image⟩).isNone
+#guard ([(0,0), (4,1), (5,2), (6,0), (7,8), (8,1), (16,2), (18,3), (20,2),
+          (24,2), (25,0), (32,65), (48,1), (52,63), (54,64), (56,0), (56,3),
+          (64,2), (68,7), (72,1), (73,0), (81,0), (96,0), (104,3), (113,32),
+          (120,3), (124,5), (129,16), (137,16), (39,255), (87,255), (159,255)] :
+          List (Nat × UInt8)).all fun (i, b) => (elf (image.set! i b)).isNone
+-- File offsets and virtual addresses need not coincide. The trailing bytes
+-- are metadata, outside the loaded segments.
+#guard (elf ((((image.set! 25 32).set! 81 32).set! 137 64) ++ ⟨#[1,2]⟩)).any fun p =>
+  p.textOffset == 8192 && p.rodataOffset == 16384 && p.entryOffset == 1 &&
+    p.totalSize == 20480 && p.rodata == ⟨#[0x2a]⟩
 
 private def ptx (ty : String) (count : Nat) : BackendArtifact :=
   let ps := (List.range count).map fun i => s!".param .{ty} arg{i}"

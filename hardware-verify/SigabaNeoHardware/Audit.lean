@@ -370,10 +370,10 @@ private partial def evalNameExpr (e : Expr) : MetaM Name := do
 private partial def evalByteArrayExpr (e : Expr) : MetaM ByteArray := do
   -- Reduce the trusted image constructor from its three replayed arguments.
   -- Expanding the page padding into a recursive List risks overflowing the checker.
-  if let some image ← whnfUntil e ``X86.buildImage then
+  if let some image ← whnfUntil e ``SigabaNeo.Hardware.X86.buildImage then
     let args := image.getAppArgs
     if args.size == 3 then
-      return X86.buildImage (← evalByteArrayExpr args[0]!) (← evalByteArrayExpr args[1]!)
+      return SigabaNeo.Hardware.X86.buildImage (← evalByteArrayExpr args[0]!) (← evalByteArrayExpr args[1]!)
         (← evalUInt32Expr args[2]!)
   let e ← kernelWhnf e
   let fn := e.getAppFn
@@ -790,6 +790,9 @@ private def verifyOpcodes (request : Json) : IO Json := do
         m.getRoot == `Model || m.getRoot == `Front || m.getRoot == `Tools ||
         m.getRoot == `Proofs || m.getRoot == `FloatLib) then
       return reject "ownership" s!"unexpected module in the Hardware installation: {m}"
+    if (path.startsWith "/libroot/x86/") != ([`X86, `Prelude, `Elf].contains m.getRoot) ||
+        (path.startsWith "/libroot/x86proofs/") != (m.getRoot == `X86Proofs) then
+      return reject "ownership" s!"unexpected owner of x86 model module: {m}"
     if isLocal then loaded := loaded.push m
     if isLocal || m.getRoot == `SigabaNeoStd || m.getRoot == `SigabaNeoDSL ||
         m == `SigabaNeo.Standings then
@@ -852,7 +855,8 @@ private def verifyOpcodes (request : Json) : IO Json := do
       if pureModules.contains m then
         let some idx := env.getModuleIdx? m | return reject "ownership" "unknown module"
         for dep in env.header.moduleData[idx.toNat]!.imports do
-          if [`SigabaNeoHardware, `Front, `Model, `FloatLib].contains dep.module.getRoot then
+          if [`SigabaNeoHardware, `Front, `Model, `FloatLib, `X86, `Prelude, `Elf,
+              `X86Proofs].contains dep.module.getRoot then
             return reject "ownership" s!"hardware import in semantic specification closure: {m}"
     if sSemMod == modName then
       return reject "ownership" s!"--opcode-spec-const {sSemName} must be declared outside audit module {modName}"

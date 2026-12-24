@@ -12,3 +12,6 @@ sha2.workspace=true
 gpu=[]
 [build-dependencies]
 cc.workspace=true
+
+[dev-dependencies]
+tempfile.workspace=true

@@ -6,11 +6,12 @@ import hashlib
 import json
 import os
 import shutil
-import struct
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+
+from hardware_fixtures import elf_image, hardware_pins
 
 ROOT = Path(__file__).resolve().parents[2]
 HW = ROOT / "hardware-verify"
@@ -50,6 +51,7 @@ def _make_package(directory: Path, name: str, deps: dict[str, Path], modules: li
                 )
                 for k, v in deps.items()
             ),
+            *hardware_pins(deps),
             *(dict(d, inherited=True) for d in lock["packages"]),
         ],
     )
@@ -60,11 +62,6 @@ def _make_package(directory: Path, name: str, deps: dict[str, Path], modules: li
     for module in modules:
         config += f'[[lean_lib]]\nname = "{module}"\n'
     (directory / "lakefile.toml").write_text(config)
-
-
-def _build_x86_image(code: bytes) -> bytes:
-    header = struct.pack("<8s6I", b"SGBX8601", 1, 0, 4096, len(code), 8192, 0)
-    return (header.ljust(4096, b"\0") + code).ljust(8192, b"\0")
 
 
 def _gpu_unavailable_reason(output: str) -> str | None:
@@ -118,7 +115,7 @@ class HardwareE2E(unittest.TestCase):
         shutil.copy(HW / "tests/Copy.lean", proj / "Copy.lean")
 
         code = bytes.fromhex("4c 8b 16 4c 8b 1a 41 8a 02 41 88 03 b8 00 00 00 00 c3")
-        image = _build_x86_image(code)
+        image = elf_image(code)
         sha = hashlib.sha256(image).hexdigest()
         bin_path = self.root / "copy.bin"
         bin_path.write_bytes(image)
@@ -199,7 +196,7 @@ class HardwareE2E(unittest.TestCase):
         self.assertTrue(run_res["audited"])
         self.assertEqual((out_dir / "y").read_bytes(), bytes([42]))
 
-        # 3. Reject tampered SigabaX86Image bytes at load time
+        # 3. Reject tampered ELF bytes at load time
         tampered = bytearray(image)
         tampered[4096] ^= 0x01
         bin_path.write_bytes(bytes(tampered))
@@ -297,7 +294,7 @@ class HardwareE2E(unittest.TestCase):
         shutil.copy(HW / "tests/Coin.lean", proj / "Coin.lean")
 
         code = bytes.fromhex("41 0f b6 00 b8 00 00 00 00 c3")
-        image = _build_x86_image(code)
+        image = elf_image(code)
         sha = hashlib.sha256(image).hexdigest()
         (self.root / "coin.bin").write_bytes(image)
         manifest = self.root / "kernels.json"

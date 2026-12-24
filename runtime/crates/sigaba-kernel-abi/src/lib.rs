@@ -14,6 +14,9 @@ pub fn verify(bytes: &[u8], expected: &str) -> Result<(), String> {
     }
     Ok(())
 }
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod elf;
+
 pub struct SigabaX86Image {
     base: *mut u8,
     len: usize,
@@ -30,28 +33,14 @@ impl SigabaX86Image {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     pub fn load(b: &[u8], digest: &str) -> Result<Self, String> {
         verify(b, digest)?;
-        if b.len() < 32 || &b[..8] != b"SGBX8601" {
-            return Err("invalid image header".into());
-        }
-        let [abi, entry, t, n, r, m] = std::array::from_fn(|i| {
-            u32::from_le_bytes(b[8 + i * 4..12 + i * 4].try_into().unwrap()) as usize
-        });
-        if abi != 1
-            || entry >= n
-            || t < 4096
-            || t % 4096 != 0
-            || r % 4096 != 0
-            || r < t + n
-            || r + m != b.len()
-        {
-            return Err("invalid image layout".into());
-        }
+        let layout = elf::parse(b)?;
+        // Reserve the whole virtual span. Header pages and holes stay inaccessible.
+        // Drop releases the entire mapping on every error after mmap succeeds.
         unsafe {
-            let len = b.len() - t;
             let p = mmap(
                 std::ptr::null_mut(),
-                len,
-                PROT_READ | PROT_WRITE,
+                layout.size,
+                PROT_NONE,
                 MAP_PRIVATE | MAP_ANONYMOUS,
                 -1,
                 0,
@@ -61,12 +50,23 @@ impl SigabaX86Image {
             }
             let image = Self {
                 base: p.cast(),
-                len,
-                entry,
+                len: layout.size,
+                entry: layout.entry,
             };
-            std::ptr::copy_nonoverlapping(b.as_ptr().add(t), image.base, len);
-            if mprotect(p, len, PROT_READ) != 0 || mprotect(p, n, PROT_READ | PROT_EXEC) != 0 {
-                return Err(std::io::Error::last_os_error().to_string());
+            let install = |seg: &elf::Segment, prot: i32| -> Result<(), String> {
+                let dst = image.base.add(seg.addr);
+                if mprotect(dst.cast(), seg.len, PROT_READ | PROT_WRITE) != 0 {
+                    return Err(std::io::Error::last_os_error().to_string());
+                }
+                std::ptr::copy_nonoverlapping(b.as_ptr().add(seg.offset), dst, seg.len);
+                if mprotect(dst.cast(), seg.len, prot) != 0 {
+                    return Err(std::io::Error::last_os_error().to_string());
+                }
+                Ok(())
+            };
+            install(&layout.text, PROT_READ | PROT_EXEC)?;
+            if let Some(rodata) = &layout.rodata {
+                install(rodata, PROT_READ)?;
             }
             Ok(image)
         }
@@ -129,23 +129,32 @@ impl SigabaX86Image {
         }
     }
 }
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod fixtures;
+
 #[test]
 fn separate_pages() {
-    let mut b = vec![0; 8193];
-    b[..8].copy_from_slice(b"SGBX8601");
-    for (i, x) in [1u32, 0, 4096, 12, 8192, 1].into_iter().enumerate() {
-        b[8 + i * 4..12 + i * 4].copy_from_slice(&x.to_le_bytes())
+    // The first byte is not the entry point. Both virtual addresses differ
+    // from file offsets. The RIP-relative load crosses a full unmapped page.
+    let mut b = fixtures::elf(
+        &[0xcc, 15, 182, 5, 248, 31, 0, 0, 65, 137, 1, 49, 192, 195],
+        &[1],
+    );
+    for (offset, addr) in [(24, 8193u64), (80, 8192), (136, 16384)] {
+        b[offset..offset + 8].copy_from_slice(&addr.to_le_bytes());
     }
-    b[4096..4108].copy_from_slice(&[15, 182, 5, 249, 15, 0, 0, 65, 137, 1, 49, 192]);
-    b.insert(4108, 195);
-    b.remove(4109);
-    b[20] = 13;
-    b[8192] = 1;
+    b.extend_from_slice(b"metadata");
     let hash = format!("{:x}", Sha256::digest(&b));
     let image = SigabaX86Image::load(&b, &hash).unwrap();
     assert_eq!(unsafe { image.call(&[], &[], &[], &mut [], &[]) }, 1);
     let maps = std::fs::read_to_string("/proc/self/maps").unwrap();
-    for (off, perm) in [(0, "r-xp"), (4096, "r--p")] {
+    for (off, perm) in [
+        (0, "---p"),
+        (8192, "r-xp"),
+        (12288, "---p"),
+        (16384, "r--p"),
+    ] {
         assert!(maps.lines().any(|l| {
             let (range, rest) = l.split_once(' ').unwrap();
             let (a, z) = range.split_once('-').unwrap();
@@ -157,4 +166,53 @@ fn separate_pages() {
     }
     b[8192] = 2;
     assert!(SigabaX86Image::load(&b, &hash).is_err());
+}
+
+#[test]
+fn reject_malformed_elf_before_mapping() {
+    let valid = fixtures::elf(&[0xc3], &[1]);
+    assert!(elf::parse(&valid).is_ok());
+    for end in [0, 32, 63, 64, 119, 175, 4096, 8192] {
+        assert!(elf::parse(&valid[..end]).is_err());
+    }
+    for (pos, value) in [
+        (0, 0),
+        (4, 1),
+        (5, 2),
+        (6, 0),
+        (7, 8),
+        (8, 1),
+        (16, 2),
+        (18, 3),
+        (20, 2),
+        (24, 1),
+        (25, 0),
+        (32, 65),
+        (48, 1),
+        (52, 63),
+        (54, 64),
+        (56, 0),
+        (56, 3),
+        (64, 2),
+        (68, 7),
+        (72, 1),
+        (73, 0),
+        (81, 0),
+        (96, 0),
+        (104, 2),
+        (113, 32),
+        (120, 3),
+        (124, 5),
+        (129, 16),
+        (137, 16),
+    ] {
+        let mut b = valid.clone();
+        b[pos] = value;
+        assert!(elf::parse(&b).is_err(), "accepted change at {pos}");
+    }
+    for pos in [24, 32, 72, 80, 96, 104, 112, 128, 136, 152, 160, 168] {
+        let mut b = valid.clone();
+        b[pos..pos + 8].copy_from_slice(&u64::MAX.to_le_bytes());
+        assert!(elf::parse(&b).is_err(), "accepted oversized word at {pos}");
+    }
 }
