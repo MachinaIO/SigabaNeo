@@ -7,8 +7,10 @@ import Prelude.Memory.Mapping
 /-!
 # SysV x86-64 kernel semantics
 
-All oracle bits, free registers, flags, bytes, CPU bindings and legal layouts
-are universally quantified through the entry state. The byte-checked process
+Oracle bits, legal layouts, bytes, and the registers and CPU properties that
+`Call.Entry` leaves free are universally quantified. `Prelude.SupportedIntegerCPU`
+fixes some values that differ on real systems, such as segment selectors. Kernels
+are therefore limited to instructions that cannot observe them. The byte-checked process
 covers the ABI's 47-bit user addresses. Where the bare machine's identity map
 applies we additionally require a unique return of the upstream hardware runner.
 -/
@@ -18,6 +20,36 @@ namespace SigabaNeo.Hardware.X86
 open X86.Machine
 open X86Proofs (memLoad)
 open Prelude.Execution.CallingConvention
+
+/-- Ordinary integer, memory and near control-flow opcodes, after any prefixes.
+Excluded instructions could read selectors, CPUID or other state fixed by the
+entry assumptions, or return with TF or AC changed. The machine still decodes
+the whole instruction, so this check alone does not make an encoding valid. -/
+def permitted : List UInt8 → Bool
+  | [] => false
+  | op :: rest =>
+    if op &&& 0xf0 == 0x40 || [0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65, 0x66, 0x67,
+        0xf0, 0xf2, 0xf3].contains op then permitted rest
+    else if op == 0x0f then
+      match rest with
+      | [] => false
+      | op :: _ =>
+        op &&& 0xf0 == 0x40 || op &&& 0xe0 == 0x80 ||            -- CMOVcc, Jcc, SETcc
+        [0x1f, 0xaf, 0xb6, 0xb7, 0xbe, 0xbf].contains op ||      -- NOP, IMUL, MOVZX, MOVSX
+        op &&& 0xf8 == 0xc8                                      -- BSWAP
+    else if op == 0xff then
+      match rest with
+      | [] => false
+      | modrm :: _ => modrm &&& 0x38 != 0x18 && modrm &&& 0x38 != 0x28  -- no far CALL/JMP
+    else
+      (op < 0x40 && op &&& 7 < 6) || op &&& 0xf0 == 0x50 ||      -- ALU, PUSH, POP
+      op &&& 0xf0 == 0x70 || op &&& 0xf0 == 0xb0 ||              -- Jcc, MOV immediate
+      (0x80 ≤ op && op ≤ 0x8b && op != 0x82) ||                  -- ALU, TEST, XCHG, MOV
+      (0xd0 ≤ op && op ≤ 0xd3) ||                                -- shifts and rotates
+      [0x63, 0x68, 0x69, 0x6a, 0x6b,                             -- MOVSXD, PUSH, IMUL
+       0x8d, 0x8f, 0x90, 0x98, 0x99, 0xa8, 0xa9,                 -- LEA, POP, NOP, CDQE, CQO, TEST
+       0xc0, 0xc1, 0xc3, 0xc6, 0xc7, 0xc9,                       -- shifts, RET, MOV, LEAVE
+       0xe8, 0xe9, 0xeb, 0xf6, 0xf7, 0xfe].contains op           -- CALL, JMP, unary groups
 
 /-- The data and placement of one invocation. -/
 structure Call (ni no : ℕ) where
@@ -101,10 +133,12 @@ structure Entry [b : Bindings] (ret : Addr) (s : X86.State σ) : Prop where
   status : memLoad s.external (addr c.layout.statusAddr) 32 = 0
   slot : memLoad s.external c.sp 64 = ret
 
-/-- No step starts in a gap, in a caller mapping, or on another stack. -/
+/-- No step starts in a gap, in a caller mapping, or on another stack. Text is
+never writable, so the program bytes at RIP are the ones the machine fetches. -/
 structure Live (s : X86.State σ) : Prop where
   user : s.CPL = 3
   code : c.executable s.RIP.toNat
+  instruction : permitted (c.program.text.data.toList.drop (s.RIP.toNat - c.textBase))
   stack : inRange (s.regValue .rsp).toNat c.layout.stackBase stackReserveBytes
 
 structure Exit (ret : Addr) (s t : X86.State σ) (status : UInt32)

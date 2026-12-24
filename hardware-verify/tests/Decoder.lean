@@ -8,7 +8,7 @@ private def select (bytes : Array UInt8) : Option X86.Syntax.Form :=
   (X86.Decode.selectForm ⟨false, true, true, true, false, false⟩ ⟨bytes⟩).toOption
 
 private def checks (bytes : Array UInt8) (expected : X86.Syntax.Form) : Bool :=
-  select bytes == some expected
+  select bytes == some expected && permitted bytes.toList
 
 #guard checks #[0x4f,0x8d,0x54,0xec,0xf8] .LEA_GPRv_AGEN
 #guard checks #[0x48,0x8b,5,0xfc,0xff,0xff,0xff] .MOV_GPRv_MEMv_1
@@ -38,6 +38,13 @@ private def checks (bytes : Array UInt8) (expected : X86.Syntax.Form) : Bool :=
 #guard (#[#[0x7a,0], #[0x7b,0], #[0x0f,0x9a,0xc0], #[0x0f,0x4b,0xc0],
           #[0x41,0x90], #[0x88,0xe0], #[0x0f,0xb6,0xc4]] : Array (Array UInt8)).all fun bs =>
   (select bs).isSome
+
+-- The machine executes these user-mode instructions, but the entry assumptions
+-- fix state they expose, or they change flags the caller relies on.
+#guard (#[#[0x8c,0xd8], #[0x48,0x8c,0xc8], #[0x0f,0xa2], #[0x9d], #[0x66,0x9d], #[0x9c],
+          #[0xd9,0x30], #[0x0f,0xae,0], #[0x0f,1,0xe0], #[0xff,0x18], #[0x41,0xff,0x28],
+          #[0x0f,0xa0], #[0x0f,2,0xc0], #[0xcb], #[0x48,0xcf]] : Array (Array UInt8)).all fun bs =>
+  (select bs).isSome && !permitted bs.toList
 
 private def elf (file : ByteArray) := decodeImage ⟨.x86_64, "test", file⟩
 private def image := buildImage ⟨#[0xcc, 0xc3]⟩ ⟨#[0x2a]⟩ 1

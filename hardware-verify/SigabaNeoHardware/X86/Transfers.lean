@@ -29,7 +29,8 @@ private theorem plus0 {n : Nat} (x : BitVec n) : x + 0 = x := BitVec.add_zero x
 /-- One register load, with all its side conditions supplied by a step proof. -/
 private theorem load {n : Nat} (head : List UInt8) (tail : List UInt8)
     (e : c.Entry ret initial) (p : Cursor c ret initial s (head ++ tail))
-    (nonempty : 0 < head.length) (r : BitVec 5) (v : BitVec n) (ok : volatile (.reg r))
+    (nonempty : 0 < head.length) (allowed : permitted (head ++ tail) = true)
+    (r : BitVec 5) (v : BitVec n) (ok : volatile (.reg r))
     (step : X86.Machine.step s tr ev = some (.next (afterStep s head.length fun t =>
       writeResult (dataAccess t "load") (.reg r) v (BitVec.add s.RIP (addr head.length))))) :
     ∃ t, Cursor c ret initial t tail ∧ t.external = s.external ∧
@@ -40,7 +41,7 @@ private theorem load {n : Nat} (head : List UInt8) (tail : List UInt8)
   refine ⟨u, p.advanceReg head tail e nonempty step
     (p.ready.afterStep_load head.length r (fun _ => v) next)
     (afterStep_load_rip p.ready head.length (.reg r) (fun _ => v) next)
-    frame (show (volatile (.reg r) && (volatile .rip && true)) = true by rw [ok]; rfl) rfl, rfl, ?_, ?_⟩
+    frame (show (volatile (.reg r) && (volatile .rip && true)) = true by rw [ok]; rfl) rfl allowed, rfl, ?_, ?_⟩
   · unfold reg u
     rw [Operand.read_afterStep, Operand.read_writeResult_self_merge]
     rfl
@@ -68,7 +69,7 @@ theorem coin (e : c.Entry ret initial)
     rfl rfl rfl rfl 0 (.base 8 .none) (by unfold AddrMode.Valid; decide)
     (AddrContext.toSeg ⟨rfl,rfl,rfl,rfl,rfl,rfl⟩) (p.prefixCode head tail)
     (p.prefixBound head tail) rd
-  obtain ⟨t, q, mem, _⟩ := load head tail e p (by decide) 0
+  obtain ⟨t, q, mem, _⟩ := load head tail e p (by decide) rfl 0
     (movzxSpec 32 (memLoad s.external (s.regValue .r8 + 0) 8)) rfl step
   exact ⟨t,q,mem⟩
 
@@ -87,7 +88,7 @@ theorem pointer (base : BitVec 4) (dst : BitVec 3) (e : c.Entry ret initial)
     rfl rfl rfl rfl dst (.base base .none) valid
     (AddrContext.toSeg ⟨rfl,rfl,rfl,rfl,lo.symm,rfl⟩) (p.prefixCode head tail)
     (p.prefixBound head tail) rd
-  obtain ⟨t,q,mem,value,other⟩ := load head tail e p (by exact Nat.zero_lt_succ 2)
+  obtain ⟨t,q,mem,value,other⟩ := load head tail e p (by exact Nat.zero_lt_succ 2) rfl
     (gprNumber 0 1 dst) (memLoad s.external (AddrMode.reg64 base s + 0) 64) ok step
   rw [mergeGPR_64, plus0] at value
   exact ⟨t,q,mem,value,other⟩
@@ -104,7 +105,7 @@ theorem byteLoad (e : c.Entry ret initial)
     rfl rfl rfl 0 (.base 10 .none) (by unfold AddrMode.Valid; decide)
     (AddrContext.toSeg ⟨rfl,rfl,rfl,rfl,rfl,rfl⟩) (.inl rfl)
     (p.prefixCode head tail) (p.prefixBound head tail) rd
-  obtain ⟨t,q,mem,value,other⟩ := load head tail e p (by decide) 0
+  obtain ⟨t,q,mem,value,other⟩ := load head tail e p (by decide) rfl 0
     (memLoad s.external (reg s 10 + 0) 8) rfl step
   refine ⟨t,q,mem,?_,other 11 (by decide)⟩
   rw [value, setWidth_mergeGPR8, plus0]

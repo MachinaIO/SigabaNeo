@@ -27,7 +27,7 @@ variable {ni no : ℕ} {c : Call ni no} {ret : Addr} {σ : Type} [PhysicalMemory
 /-- Register-like components a leaf proof may change before the return.
 Memory effects are checked separately against the ABI map. -/
 def volatile : Component → Bool
-  | .rip | .mem .. => true
+  | .rip | .flags | .mem .. => true
   | .reg r => [0,1,2,6,7,8,9,10,11].contains r
   | _ => false
 
@@ -38,6 +38,7 @@ structure Cursor (c : Call ni no) (ret : Addr) (initial s : X86.State σ)
   low : s.RIP.toNat + bytes.length ≤ memoryLimit σ
   lower : c.textBase ≤ s.RIP.toNat
   upper : s.RIP.toNat + bytes.length ≤ c.textBase + c.program.text.size
+  rest : c.program.text.data.toList.drop (s.RIP.toNat - c.textBase) = bytes
   stack : inRange c.sp.toNat c.layout.stackBase stackReserveBytes
   rsp : s.regValue .rsp = c.sp
   fixed : fixedPart s = fixedPart initial
@@ -56,18 +57,21 @@ theorem start [DataModel σ] {inv : σ → Prop}
   have ip : s.RIP = addr c.textBase := by rw [e.rip, entry, Nat.add_zero]
   have pc : s.RIP.toNat = c.textBase := by rw [ip, addr_nat (by omega)]
   have len : c.program.text.data.toList.length = c.program.text.size := Array.length_toList
-  refine ⟨r.ready, ip.symm ▸ code, ?_, pc.ge, ?_, ?_, e.rsp, rfl,
+  refine ⟨r.ready, ip.symm ▸ code, ?_, pc.ge, ?_, ?_, ?_, e.rsp, rfl,
     fun k _ _ => Component.Agrees.refl _ _, fun _ h => h⟩
   · rwa [pc, len]
   · rw [pc, len]
+  · rw [pc, Nat.sub_self, List.drop_zero]
   · unfold sp
     rw [addr_nat (by omega)]
     exact c.stack_slot 0 (by decide)
 
-theorem live (p : Cursor c ret initial s bytes) (e : c.Entry ret initial) (pos : 0 < bytes.length) :
+theorem live (p : Cursor c ret initial s bytes) (e : c.Entry ret initial) (pos : 0 < bytes.length)
+    (allowed : permitted bytes = true) :
     c.Live s := by
   have top := p.upper
-  refine ⟨(congrArg (·.CPL) p.fixed).trans e.user, ⟨p.lower, ?_⟩, p.rsp.symm ▸ p.stack⟩
+  refine ⟨(congrArg (·.CPL) p.fixed).trans e.user, ⟨p.lower, ?_⟩,
+    by rw [p.rest]; exact allowed, p.rsp.symm ▸ p.stack⟩
   change s.RIP.toNat < c.textBase + c.program.text.size
   omega
 
@@ -77,7 +81,8 @@ theorem advance (head tail : List UInt8) (e : c.Entry ret initial)
     (ready : ReadyToStep t) (rip : t.RIP = BitVec.add s.RIP (addr head.length))
     {writes : List Component} (frame : AgreesExcept writes s t)
     (ok : writes.all volatile)
-    (code : BytesAt t s.RIP (head ++ tail)) : Cursor c ret initial t tail := by
+    (code : BytesAt t s.RIP (head ++ tail))
+    (allowed : permitted (head ++ tail) = true := by rfl) : Cursor c ret initial t tail := by
   have keeps (k : Component) (hk : volatile k = false) (hm : k.isMem = false) :
       k.Agrees s t := frame.agree k (fun h => Bool.false_ne_true
         (hk.symm.trans (List.all_eq_true.mp ok k h))) hm
@@ -93,13 +98,14 @@ theorem advance (head tail : List UInt8) (e : c.Entry ret initial)
     change ((show Addr from s.RIP) + addr head.length).toNat = _
     simp only [addr, BitVec.toNat_add, BitVec.toNat_ofNat]
     omega
-  refine ⟨ready, ?_, by omega, by omega, by omega, p.stack, rsp, frame.rest.trans p.fixed,
+  refine ⟨ready, ?_, by omega, by omega, by omega, ?_, p.stack, rsp, frame.rest.trans p.fixed,
     fun k hk hm => (p.saved k hk hm).trans (keeps k hk hm), ?_⟩
   · rw [rip]
     exact code.append_right
+  · rw [pc, Nat.sub_add_comm bottom, ← List.drop_drop, p.rest, List.drop_left]
   · intro final next
     apply p.chain
-    refine .more (p.live e (by rw [List.length_append]; omega)) step (Or.inr ?_) next
+    refine .more (p.live e (by rw [List.length_append]; omega) allowed) step (Or.inr ?_) next
     rw [rsp]
     change c.sp ≠ c.sp + 8
     exact fun h => by
@@ -113,8 +119,9 @@ theorem advanceReg (head tail : List UInt8) (e : c.Entry ret initial)
     (step : X86.Machine.step s tr ev = some (.next t))
     (ready : ReadyToStep t) (rip : t.RIP = BitVec.add s.RIP (addr head.length))
     {writes : List Component} (frame : AgreesExcept writes s t)
-    (ok : writes.all volatile) (mem : t.external = s.external) : Cursor c ret initial t tail :=
-  p.advance head tail e nonempty step ready rip frame ok (p.code.of_external_eq mem.symm)
+    (ok : writes.all volatile) (mem : t.external = s.external)
+    (allowed : permitted (head ++ tail) = true := by rfl) : Cursor c ret initial t tail :=
+  p.advance head tail e nonempty step ready rip frame ok (p.code.of_external_eq mem.symm) allowed
 
 theorem prefixBound (head tail : List UInt8) (p : Cursor c ret initial s (head ++ tail)) :
     s.RIP.toNat + head.length ≤ memoryLimit σ := by
@@ -158,7 +165,7 @@ theorem finish (e : c.Entry ret initial) (p : Cursor c ret initial s [0xc3])
   have df : dfBit u.RFLAGS = dfBit initial.RFLAGS := saved .df rfl (by decide) rfl
   have mx : u.MXCSR = initial.MXCSR := saved .mxcsr rfl (by decide) rfl
   have tags : u.FP87_Tag_Word = initial.FP87_Tag_Word := saved .ftw rfl (by decide) rfl
-  refine ⟨u, p.chain u (.last (p.live e (by decide)) step ip rsp), rfl, ?_,
+  refine ⟨u, p.chain u (.last (p.live e (by decide) rfl) step ip rsp), rfl, ?_,
     (congrArg (·.CPL) fixed).trans e.user,
     (show u.regValue .rax = s.regValue .rax from frame.agree (.reg 0) (by decide) rfl).trans rax⟩
   exact ⟨ip, by rw [e.rsp]; exact rsp, saved (.reg 3) rfl (by decide) rfl,
