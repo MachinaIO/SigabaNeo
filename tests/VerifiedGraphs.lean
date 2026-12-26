@@ -31,7 +31,7 @@ example : (parameters.formulas.map SigabaNeo.Paper.Formula.latex).mapM SigabaNeo
     some parameters.formulas ∧ parameters.Sound := parameters.certified
 
 open AdvancedEncryption.ExpLUT.Arch.Paper in
-#guard parameters.formulas.length == 12
+example : parameters.formulas.length = 12 := rfl
 
 open AdvancedEncryption.ExpLUT.Arch.Paper in
 example : SigabaNeo.Paper.Header.fixedSizes parameters = [("S", .w)] := rfl
