@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.IR
 import SigabaNeoStd.Machines.IRMachine.ExpLUTArith.Pointwise
 import SigabaNeoStd.Machines.IRMachine.Branch
@@ -383,7 +384,8 @@ noncomputable def RAdd.tm : Impl RAdd where
   cost := .mul (.mul (.mul "n" "N") "K") (.mul (.mul "n" "N") "K")
   steps := ArithAddTM.steps RAdd keepOp
   size := ArithAddTM.sizeBound keepOp
-  machine := ⟨_, ArithAddTM.implements_add, ArithAddTM.descLen_le keepOp⟩
+  shaped := RAdd.shaped
+  machine := ⟨_, ArithAddTM.implements_add, by decide, ArithAddTM.descLen_le keepOp⟩
   tight := ArithAddTM.tight_of RAdd rfl rfl keepOp
 
 /-- **`RSub` on column primitives**: `RAdd` on the complement of `y`, `Θ((n N K)²)` steps;
@@ -393,7 +395,8 @@ noncomputable def RSub.tm : Impl RSub where
   cost := .mul (.mul (.mul "n" "N") "K") (.mul (.mul "n" "N") "K")
   steps := ArithAddTM.steps RSub notOp
   size := ArithAddTM.sizeBound notOp
-  machine := ⟨_, ArithAddTM.implements_sub, ArithAddTM.descLen_le notOp⟩
+  shaped := RSub.shaped
+  machine := ⟨_, ArithAddTM.implements_sub, by decide, ArithAddTM.descLen_le notOp⟩
   tight := ArithAddTM.tight_of RSub rfl rfl notOp
 
 end AdvancedEncryption.ExpLUT.Arch

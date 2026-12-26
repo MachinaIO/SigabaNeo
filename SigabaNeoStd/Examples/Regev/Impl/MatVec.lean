@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.MatBlocks
 
 /-!
@@ -815,7 +816,7 @@ end MatVecTM
 /-- **`MatVec` on column primitives**: `Θ((m n w)²)` steps, and `Θ(n w + m w + log m + log n +
 log w)` steps when `m n w = 0`. -/
 def MatVec.tm : Impl MatVec :=
-  progImpl MatVec MatVecTM.prog
+  progImpl MatVec MatVec.shaped MatVecTM.prog
     (.add (.mul (.mul (.mul "m" "n") "w") (.mul (.mul "m" "n") "w"))
     (.add (.mul "n" "w") (.add (.mul "m" "w") (.add (.clog2 "m") (.add (.clog2 "n") (.clog2 "w"))))))
     MatVecTM.implements (by decide)

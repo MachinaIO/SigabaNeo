@@ -382,13 +382,6 @@ theorem reduction_main (hS : SetupGoal) (κ : ℕ) (A : Program 5) (b : Bool)
   rw [show (pure (some ρ) : PMF (Option (List Bool))) = PMF.pure (some ρ) from rfl, PMF.pure_bind]
   rfl
 
-theorem exactWork_le_cost (A : Program 5) {a : Algorithm} (ha : A.graph.algorithm? A.alg = some a) :
-    Program.exactWork A.graph A.κ (A.graph.body a) (A.graph.sizeEnv A.κ) + 1 ≤ A.cost := by
-  unfold Program.cost
-  rw [ha]
-  dsimp only
-  omega
-
 theorem length_of_seedLaw {κ : ℕ} {ρ : List Bool} (h : ρ ∈ (seedLaw κ).support) : ρ.length = κ := by
   simp only [seedLaw, PMF.support_map, Set.mem_image] at h
   obtain ⟨f, -, rfl⟩ := h
@@ -409,7 +402,7 @@ theorem realizes_of (hO : OracleGoal) (hS : SetupGoal) (κ : ℕ) (A : Program 5
       apply pmf_bind_congr
       intro ρ hρ
       have hlen := length_of_seedLaw hρ
-      have hc := exactWork_le_cost A ha
+      have hc := A.exactWork_le_cost ha
       refine core (consts κ A b) A.graph A.κ a p ρ _ hO (consts_wide κ A b) hlen
         (by simp only [consts]; omega) (by simp only [consts]; omega) _ ?_ rfl _
       intro e he

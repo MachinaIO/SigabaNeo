@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.PortBlocks
 import SigabaNeoStd.Examples.Regev.Impl.ArithBlocks
 import SigabaNeoStd.Examples.Regev.ReductionIR
@@ -371,7 +372,7 @@ end KeyEqTM
 /-- **`KeyEq` on column primitives**: one round per position, whatever the lengths;
 `Θ((L + 1)(L + W + log L + log W))` steps. -/
 def KeyEq.tm : Impl KeyEq :=
-  progImpl KeyEq KeyEqTM.prog
+  progImpl KeyEq KeyEq.shaped KeyEqTM.prog
     (.mul (.add "L" (.const 1)) (.add (.add "L" "W") (.add (.clog2 "L") (.clog2 "W"))))
     KeyEqTM.implements rfl
     ⟨400, by norm_num, fun ps hps => by

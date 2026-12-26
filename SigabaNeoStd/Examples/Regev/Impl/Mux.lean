@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.Logic
 
 /-!
@@ -142,7 +143,7 @@ end MuxTM
 /-- **`Mux` on column primitives**: a balanced branch and four clears,
 `Θ(n w + log n + log w)` steps. -/
 def Mux.tm : Impl Mux :=
-  progImpl Mux MuxTM.prog (.add (.mul "n" "w") (.add (.clog2 "n") (.clog2 "w")))
+  progImpl Mux Mux.shaped MuxTM.prog (.add (.mul "n" "w") (.add (.clog2 "n") (.clog2 "w")))
     MuxTM.implements rfl
     ⟨100, by norm_num, fun ps hps => by
     match ps, hps with

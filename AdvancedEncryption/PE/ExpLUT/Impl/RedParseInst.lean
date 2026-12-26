@@ -1,3 +1,4 @@
+import PE.ExpLUT.Impl.RedShapes
 import PE.ExpLUT.Impl.RedParseInstSpec
 import PE.ExpLUT.Impl.RedParseInstDims
 import PE.ExpLUT.Impl.WordsBasic
@@ -238,7 +239,7 @@ end ParseInstTM
 check pass over the instance word, and the six ports, masked by the verdict;
 `Θ(Lc · Bc)` steps (`ParseInstTM.cost`). -/
 noncomputable def ParseInst.tm : Impl ParseInst :=
-  progImpl ParseInst ParseTM.prog ParseInstTM.cost ParseInstTM.implements ParseTM.charges
+  progImpl ParseInst ParseInst.shaped ParseTM.prog ParseInstTM.cost ParseInstTM.implements ParseTM.charges
     ParseInstTM.tight
 
 

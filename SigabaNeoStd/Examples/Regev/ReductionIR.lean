@@ -13,44 +13,26 @@ and are total (`require` is `true`); none has random bits. Bits are elements of 
 | IR | params | inputs | outputs |
 | --- | --- | --- | --- |
 | `QueryRead` | `c w h v L W` | `x : c × w`, `l : h × v` | `y : L × 1`, `k : 1 × W`: `PortRead` with a length region of width `v` |
-| `FillChunks` | `c w L W` | `y : L × 1`, `k : 1 × W` | `x : c × 0`, the first region of `wordIn` |
-| `LenRegion` | `c w W` | `k : 1 × W` | `x : c × 0`, `[k mod 2^w, 0, …, 0]` |
+| `LenRegion` | `c w W` | `k : 1 × W` | `x : c × w`, `[k mod 2^w, 0, …, 0]` |
 | `Lt` | `W` | `a, b : 1 × W` | `[a < b]` |
 | `EqW` | `W` | `a, b : 1 × W` | `[a = b]` |
 | `KeyEq` | `L W` | `q : L × 1`, `k : 1 × W`, `key : L × 1`, `len : 1 × W` | `[k = len ∧ q, key agree on the first k bits]` |
 | `And`, `Or`, `AndNot` | — | `a, b : 1 × 1` | `[a ∧ b]`, `[a ∨ b]`, `[a ∧ ¬b]` |
 | `Mux` | `n w` | `c : 1 × 1`, `a, b : n × w` | `a` if `c ≠ 0`, else `b` |
 | `Inc` | `W` | `a : 1 × W` | `[(a + 1) mod 2^W]` |
-
-**Width-0 outputs.** The output ports of `FillChunks` and `LenRegion` have width `0`: the machine's output word is empty
-(`IR.outputStore` writes `0` bits per element), so an implementation does not spend steps on
-elements the graph receives. The graph writes the elements of the meaning, which may be wide; the
-buffer they go to checks its own width (`writeRef`). This is how the reduction writes a region of
-the adversary's input port whose size the adversary never pays for.
 -/
 
 namespace SigabaNeo.Examples.Regev
 
 open SigabaNeo.Graph
 
-/-- `FillChunks⟨c, w, L, W⟩`: the first region of `Program.wordIn` for a region of `c` elements of
-`w` bits, from the first `k` of `L` bits; the output port has width `0`. -/
-def FillChunks : IR where
-  name := "FillChunks"
-  params := ["c", "w", "L", "W"]
-  inputs := [pt "y" "L" 1, pt "k" 1 "W"]
-  outputs := [pt "x" "c" 0]
-  meaning ps xs _ :=
-    let c := par ps 0; let w := par ps 1; let L := par ps 2
-    [chunks c w ((natsToBits (fit L (port xs 0))).take (elem xs 1))]
-
 /-- `LenRegion⟨c, w, W⟩`: a further region of `Program.wordIn` for a region of `c` elements of `w`
-bits holding the length `k`: `k mod 2^w`, then zeros; the output port has width `0`. -/
+bits holding the length `k`: `k mod 2^w`, then zeros. -/
 def LenRegion : IR where
   name := "LenRegion"
   params := ["c", "w", "W"]
   inputs := [pt "k" 1 "W"]
-  outputs := [pt "x" "c" 0]
+  outputs := [pt "x" "c" "w"]
   meaning ps xs _ :=
     let c := par ps 0; let w := par ps 1
     [(List.range c).map fun i => if i = 0 then elem xs 0 % 2 ^ w else 0]

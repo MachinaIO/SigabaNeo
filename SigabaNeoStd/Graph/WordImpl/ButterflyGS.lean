@@ -177,9 +177,15 @@ theorem ButterflyGS.columns_implements :
       unfold ButterflyGS
       rw [inputStore_residue4, run_gsP _ ha hb ht hq, outputStore_residue2]
 
+theorem ButterflyGS.shaped : ButterflyGS.OutputsShaped := by
+  intro ps xs hx _ _
+  obtain ⟨w, a, b, t, q, rfl, rfl, -, -, -, hq, hpos, -, -, -⟩ := admissible_residue4 hx
+  have lt (x : ℕ) : x % q < 2 ^ w := (Nat.mod_lt x hpos).trans hq
+  simp [ButterflyGS, IR.Shaped, residueIR, IR.env, port, arg, List.range_succ, List.lookup, Size.eval, lt]
+
 /-- **`ButterflyGS` on column primitives**, in `Θ(w²)` steps. -/
 def ButterflyGS.columns : Impl ButterflyGS :=
-  columnsImpl ButterflyGS gsP ("w" * "w") ButterflyGS.columns_implements rfl
+  columnsImpl ButterflyGS ButterflyGS.shaped gsP ("w" * "w") ButterflyGS.columns_implements rfl
     ⟨8000, by norm_num, fun ps hps => by
     obtain ⟨w, rfl⟩ := eq_singleton_of_length hps
     have h := exactTime_gsP_bounds w

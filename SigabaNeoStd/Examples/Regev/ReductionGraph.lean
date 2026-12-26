@@ -43,7 +43,7 @@ An `invoke` passes them; at the top level they are the widths of the declared bu
 
 `setup` decodes the LWE instance word (`ParseSample`), draws the seed `ρ`, writes the public key
 word `ρ ++ vecWord b`, writes the first entry `(ρ, matWord A)` of the table, and writes `A`'s
-input word `input κ` into `A`'s input regions, as `Program.wordIn` does (`FillChunks`,
+input word `input κ` into `A`'s input regions, as `Program.wordIn` does (`PortWrite`,
 `LenRegion`).
 -/
 
@@ -233,7 +233,6 @@ def ownBuffers (C : Consts) (inpLen : ℕ) : List Buffer :=
 def oQR : Op := ⟨QueryRead, QueryRead.tm⟩
 def oPW : Op := ⟨PortWrite, PortWrite.tm⟩
 def oLR : Op := ⟨LenRegion, LenRegion.tm⟩
-def oFC : Op := ⟨FillChunks, FillChunks.tm⟩
 def oConst : Op := ⟨Const, Const.tm⟩
 def oLt : Op := ⟨Lt, Lt.tm⟩
 def oEqW : Op := ⟨EqW, EqW.tm⟩
@@ -346,22 +345,19 @@ section Setup
 
 variable (C : Consts)
 
-/-- Write `A`'s input word (`κ` ones) into the regions `ins` of shapes `shapes`. The shapes of
-the regions are passed as `A`'s declared expressions, never as their values: a short expression
-can denote a length whose numeral is long. Only the length of the word, at most `inpLen`, is a
-constant. -/
-def fillInputs (A : Implementation) (ins : List String) (shapes : List (ℕ × ℕ)) (inpLen : ℕ) :
-    List Node :=
-  match ins.zip shapes with
+/-- Write the input word and the number of bits kept. Use the buffer expressions directly
+so that the graph description need not contain the expanded dimensions. -/
+def fillInputs (A : Implementation) (ins : List String) : List Node :=
+  match ins with
   | [] => []
-  | (b, (n0, w0)) :: rest =>
-    [.call oConst [cs C.W, cs (min inpLen (n0 * w0))] [] [fr "r.il"],
-     .call oFC [lexp A b, wexp A b, cs inpLen, cs C.W] [fr "r.in", fr "r.inl"] [fr (ap ++ b)]] ++
-    rest.map fun (b, _) => .call oLR [lexp A b, wexp A b, cs C.W] [fr "r.il"] [fr (ap ++ b)]
+  | b :: rest =>
+    .call oPW [lexp A b, wexp A b, cs C.κ, cs C.W] [fr "r.in", fr "r.inl"]
+      [fr (ap ++ b), fr "r.il"] ::
+    rest.map fun b => .call oLR [lexp A b, wexp A b, cs C.W] [fr "r.il"] [fr (ap ++ b)]
 
 /-- Decode the instance, draw the seed, write the public key, the first table entry and the
 adversary's input. -/
-def setup (A : Implementation) (j : String) (ins : List String) (shapes : List (ℕ × ℕ)) : Node :=
+def setup (A : Implementation) (j : String) (ins : List String) : Node :=
   .seq ([
     .call oParse [cs C.m, cs C.n, cs C.K, cs C.Nx, cs C.W] [fr "r.x", fr "r.xl"]
       [fr "r.A", fr "r.b"],
@@ -377,7 +373,7 @@ def setup (A : Implementation) (j : String) (ins : List String) (shapes : List (
     .call oConst [cs C.W, cs C.κ] [] [fr "r.lens"],
     .call oUnpack [cs (C.m * C.n), cs C.K] [fr "r.A"] [fr "r.vals"],
     .call oConst [cs C.W, cs 1] [] [fr "r.cnt"]] ++
-    fillInputs C A ins shapes C.κ)
+    fillInputs C A ins)
 
 end Setup
 
@@ -386,7 +382,7 @@ end Setup
 /-- The algorithm of the reduction. -/
 def mainAlg (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) : Algorithm :=
   ⟨"main", ["r.x", "r.xl"], a.outputs.map (ap ++ ·),
-    .seq [setup C A (jv A) a.inputs (Program.shapes A kA a.inputs), top A (handle C (jv A)) a.body]⟩
+    .seq [setup C A (jv A) a.inputs, top A (handle C (jv A)) a.body]⟩
 
 /-- The reduction's graph around the algorithm `a` of `A`. -/
 def rgraph (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) : Implementation where

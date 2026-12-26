@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.PortRead
 import SigabaNeoStd.Examples.Regev.ReductionIR
 import SigabaNeoStd.Machines.IRMachine.Branch
@@ -1153,7 +1154,8 @@ def QueryRead.tm : Impl QueryRead where
   steps := QueryReadTM.steps
   size := 6 * (QueryReadTM.pB.size + QueryReadTM.pA.size + 1) * 3 ^ 28 *
     IRMachine.entryBits 28 (QueryReadTM.pB.size + QueryReadTM.pA.size + 1)
-  machine := ⟨_, QueryReadTM.implements, by
+  shaped := QueryRead.shaped
+  machine := ⟨_, QueryReadTM.implements, by decide, by
     rw [descLen_toIR, Fintype.card_option, Fintype.card_sum, card_state, card_state]⟩
   tight := QueryReadTM.tight
 

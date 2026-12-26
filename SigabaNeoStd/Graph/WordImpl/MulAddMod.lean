@@ -137,9 +137,15 @@ theorem MulAddMod.columns_implements :
       unfold MulAddMod
       rw [inputStore_residue4, run_mulAddModP _ hc ha hb hq, outputStore_residue1]
 
+theorem MulAddMod.shaped : MulAddMod.OutputsShaped := by
+  intro ps xs hx _ _
+  obtain ⟨w, a, b, t, q, rfl, rfl, -, -, -, hq, hpos, -, -, -⟩ := admissible_residue4 hx
+  have lt (x : ℕ) : x % q < 2 ^ w := (Nat.mod_lt x hpos).trans hq
+  simp [MulAddMod, IR.Shaped, residueIR, IR.env, port, arg, List.range_succ, List.lookup, Size.eval, lt]
+
 /-- **`MulAddMod` on column primitives**, in `Θ(w²)` steps. -/
 def MulAddMod.columns : Impl MulAddMod :=
-  columnsImpl MulAddMod mulAddModP ("w" * "w") MulAddMod.columns_implements rfl
+  columnsImpl MulAddMod MulAddMod.shaped mulAddModP ("w" * "w") MulAddMod.columns_implements rfl
     ⟨8000, by norm_num, fun ps hps => by
     obtain ⟨w, rfl⟩ := eq_singleton_of_length hps
     have h := exactTime_mulAddModP_bounds w

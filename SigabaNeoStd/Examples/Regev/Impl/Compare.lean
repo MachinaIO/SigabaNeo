@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.Logic
 
 /-!
@@ -225,7 +226,7 @@ end CompareTM
 open CompareTM in
 /-- **`Lt` on column primitives**: six primitives, `Θ(W)` steps. -/
 def Lt.tm : Impl Lt :=
-  progImpl Lt progLt "W" implementsLt rfl
+  progImpl Lt Lt.shaped progLt "W" implementsLt rfl
     ⟨100, by norm_num, fun ps hps => by
     match ps, hps with
     | [W], _ =>
@@ -240,7 +241,7 @@ def Lt.tm : Impl Lt :=
 open CompareTM in
 /-- **`EqW` on column primitives**: three primitives, `Θ(W)` steps. -/
 def EqW.tm : Impl EqW :=
-  progImpl EqW progEq "W" implementsEq rfl
+  progImpl EqW EqW.shaped progEq "W" implementsEq rfl
     ⟨100, by norm_num, fun ps hps => by
     match ps, hps with
     | [W], _ =>
@@ -254,7 +255,7 @@ def EqW.tm : Impl EqW :=
 open CompareTM in
 /-- **`Inc` on column primitives**: eight primitives, `Θ(W)` steps. -/
 def Inc.tm : Impl Inc :=
-  progImpl Inc progInc "W" implementsInc rfl
+  progImpl Inc Inc.shaped progInc "W" implementsInc rfl
     ⟨200, by norm_num, fun ps hps => by
     match ps, hps with
     | [W], _ =>

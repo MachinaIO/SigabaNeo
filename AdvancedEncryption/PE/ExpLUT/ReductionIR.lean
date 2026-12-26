@@ -14,7 +14,7 @@ its three channels from a circular Ring-LWE instance, as the experiment `gameV` 
 `red` does (`PE.ExpLUT.GameHybrid`, `PE.ExpLUT.Reduction`). Its own code
 (`PE.ExpLUT.ReductionOwn`) calls the IRs of the scheme (`PE.ExpLUT.IR`), the generic logic of the
 Regev reduction, and the three IRs of this file. All follow the conventions of `PE.ExpLUT.IR`
-and are total (`require` is `true`).
+and `ParseInst` checks its redundant layout parameters against the decoded dimensions.
 
 | IR | params | inputs | outputs | rand |
 | --- | --- | --- | --- | --- |
@@ -205,16 +205,20 @@ noncomputable def instCoefs (D : Dims) (inst : CircInst (setting D) (Wb D) (Jh D
   [(bcols D).flatMap (fun c => coefsOf D (inst.aB c)), (bcols D).flatMap (fun c => coefsOf D (inst.vB c)),
     coefsOf D inst.ad, coefsOf D inst.vd, hl inst.aH, hl inst.vH]
 
-/-- `ParseInst⟨S, k, Nx, W, nb, nh⟩`: the instance word (the first `xl` of the `Nx` bits `x`) read
+/-- `ParseInst⟨S, k, Nx, W, nb, nh, N, K⟩`: the instance word (the first `xl` of the `Nx` bits `x`) read
 with `Bridge.decode` at the dimensions `dims S k`, as the ring elements `aB`, `vB` (`nb = (m̄ + K) N`
 coefficients each), `ad`, `vd` (`N` each), `aH`, `vH` (`nh = 2b · 2K · N` each) of `instCoefs`.
-The parameters `nb`, `nh` only give the shapes of the ports; the graph passes the values above. -/
+The port counts and coefficient width must match the dimensions at the given parameters. -/
 noncomputable def ParseInst : IR where
   name := "ParseInst"
   params := ["S", "k", "Nx", "W", "nb", "nh", "N", "K"]
   inputs := [pt "x" "Nx" 1, pt "xl" 1 "W"]
   outputs := [pt "aB" "nb" "K", pt "vB" "nb" "K", pt "ad" "N" "K", pt "vd" "N" "K",
     pt "aH" "nh" "K", pt "vH" "nh" "K"]
+  require ps _ :=
+    let D := dims (par ps 0) (par ps 1)
+    decide (par ps 4 = (D.mb + D.K) * D.N ∧ par ps 5 = 2 * D.b * (2 * D.K) * D.N ∧
+      par ps 6 = D.N ∧ par ps 7 = D.K)
   meaning ps xs _ :=
     let S := par ps 0; let k := par ps 1; let Nx := par ps 2
     instCoefs (dims S k) (Bridge.decode (dims S k) (qword Nx (port xs 0) (elem xs 1)))

@@ -13,7 +13,6 @@ import SigabaNeoStd.Examples.Regev.Impl.PortWrite
 import SigabaNeoStd.Examples.Regev.Impl.DecodeLR
 import SigabaNeoStd.Examples.Regev.Impl.ParseSample
 import SigabaNeoStd.Examples.Regev.Impl.QueryRead
-import SigabaNeoStd.Examples.Regev.Impl.FillChunks
 import SigabaNeoStd.Examples.Regev.Impl.LenRegion
 import SigabaNeoStd.Examples.Regev.Impl.KeyEq
 import SigabaNeoStd.Examples.Regev.Impl.Logic

@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.Basic
 
 /-!
@@ -223,7 +224,7 @@ end FrameTM
 
 /-- **`Frame` on column primitives**, `Θ(n²)` steps. -/
 def Frame.tm : Impl Frame :=
-  progImpl Frame FrameTM.prog (.mul "n" "n")
+  progImpl Frame Frame.shaped FrameTM.prog (.mul "n" "n")
     FrameTM.implements rfl
     ⟨110, by norm_num, fun ps hps => by
     match ps, hps with

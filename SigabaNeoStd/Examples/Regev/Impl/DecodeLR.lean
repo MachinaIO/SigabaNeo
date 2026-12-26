@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.Basic
 
 namespace SigabaNeo.Examples.Regev
@@ -335,7 +336,7 @@ end DecodeLRTM
 
 /-- **`DecodeLR` on column primitives**: 88 primitives, `Θ(L + W)` steps. -/
 def DecodeLR.tm : Impl DecodeLR :=
-  progImpl DecodeLR DecodeLRTM.prog (.add "L" "W")
+  progImpl DecodeLR DecodeLR.shaped DecodeLRTM.prog (.add "L" "W")
     DecodeLRTM.implements rfl
     ⟨20000, by norm_num, fun ps hps => by
     match ps, hps with

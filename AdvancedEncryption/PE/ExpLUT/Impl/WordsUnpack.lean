@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.WordsBasic
 import SigabaNeoStd.Machines.IRMachine.Branch
 
@@ -80,7 +81,8 @@ def Unpack.tm : Impl Unpack where
   cost := .mul "n" "w"
   steps ps := exactTime UnpackTM.prog (fun j => canon Unpack 3 ps (UnpackTM.e j))
   size := 6 * UnpackTM.prog.size * 3 ^ 3 * IRMachine.entryBits 3 UnpackTM.prog.size
-  machine := ⟨_, UnpackTM.implements, by rw [descLen_toIR, card_state]⟩
+  shaped := Unpack.shaped
+  machine := ⟨_, UnpackTM.implements, by decide, by rw [descLen_toIR, card_state]⟩
   tight := ⟨5, by norm_num, fun ps hps => by
     match ps, hps with
     | [n, w], _ =>

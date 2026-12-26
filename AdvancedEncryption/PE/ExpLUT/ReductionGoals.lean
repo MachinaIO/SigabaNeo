@@ -283,7 +283,7 @@ def SetupGoal : Prop :=
   ∀ (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (inst : Bridge.CInst C.D),
     WideEnough C →
     A.inputsFit kA a.inputs (advInputs A kA C.κ a) = true →
-    Node.run (rgraph C A kA a) kA HB (setup C A a.inputs (Program.shapes A kA a.inputs))
+    Node.run (rgraph C A kA a) kA HB (setup C A a.inputs)
         ((rgraph C A kA a).sizeEnv kA)
         ((rgraph C A kA a).initStore kA ["r.x", "r.xl"] (redInputs C inst)) =
       pure (encS C inst (ilOf C a.inputs (Program.shapes A kA a.inputs)) {}

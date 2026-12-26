@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.RingMonoMulTime
 import SigabaNeoStd.Machines.IRMachine.ExpLUTRing.Gate
 
@@ -321,7 +322,8 @@ noncomputable def MonoMul.tm : Impl MonoMul where
       MonoMulTM.clrP.State)) * 3 ^ 28 *
     IRMachine.entryBits 28 (Fintype.card (Option ((relay MonoMul MonoMulTM.prog).State ⊕
       MonoMulTM.clrP.State)))
-  machine := ⟨_, MonoMulTM.implements, le_of_eq (descLen_toIR _)⟩
+  shaped := MonoMul.shaped
+  machine := ⟨_, MonoMulTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
   tight := MonoMulTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

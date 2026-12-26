@@ -584,8 +584,7 @@ end Handle
 
 /-! ### The body of `main` -/
 
-theorem setup_hasInvoke (C : Consts) (A : Implementation) (ins : List String)
-    (shapes : List (ℕ × ℕ)) : (setup C A ins shapes).hasInvoke = false := by
+theorem setup_hasInvoke (C : Consts) (A : Implementation) (ins : List String) : (setup C A ins).hasInvoke = false := by
   simp only [setup, Node.hasInvoke, hasInvokeAll_eq, List.any_append, List.any_cons, List.any_nil,
     nOK_hasInvoke _ _ _ (ownNode_ok C "init" (by simp)), Bool.or_eq_false_iff, List.any_eq_false]
   refine ⟨⟨by simp, ?_⟩, ?_⟩
@@ -599,9 +598,8 @@ theorem setup_hasInvoke (C : Consts) (A : Implementation) (ins : List String)
     simp only [fillInputs] at hn
     split at hn
     · simp at hn
-    · simp only [List.cons_append, List.mem_cons, List.mem_append, List.mem_map,
-        List.not_mem_nil, false_or] at hn
-      rcases hn with rfl | rfl | ⟨_, -, rfl⟩ <;> simp [Node.hasInvoke]
+    · simp only [List.mem_cons, List.mem_map] at hn
+      rcases hn with rfl | ⟨_, -, rfl⟩ <;> simp [Node.hasInvoke]
 
 theorem selCheck_hasInvoke : selCheck.hasInvoke = false := rfl
 
@@ -609,11 +607,11 @@ theorem selCheck_hasInvoke : selCheck.hasInvoke = false := rfl
 algorithm, and the selection check. -/
 theorem body_rgraph (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) :
     (rgraph C A kA a).body (mainAlg C A kA a) =
-      .seq [setup C A a.inputs (Program.shapes A kA a.inputs), top A (handle C (opre A)) (A.body a),
+      .seq [setup C A a.inputs, top A (handle C (opre A)) (A.body a),
         selCheck] :=
   body_host A (rgraph C A kA a) (handle C (opre A)) (handle_commutes C (opre A))
     (handle_inline C (opre A)) rfl
-    (mainAlg C A kA a) [setup C A a.inputs (Program.shapes A kA a.inputs)] [selCheck] a.body rfl
+    (mainAlg C A kA a) [setup C A a.inputs] [selCheck] a.body rfl
     (by simp [setup_hasInvoke]) (by simp [selCheck_hasInvoke])
 
 end Body

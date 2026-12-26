@@ -22,7 +22,6 @@ noncomputable section
 namespace AdvancedEncryption.ExpLUT.Red.Oracle
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib Arch
-open SigabaNeo.Examples.Regev (read_array write_array)
 
 variable (C : Consts)
 

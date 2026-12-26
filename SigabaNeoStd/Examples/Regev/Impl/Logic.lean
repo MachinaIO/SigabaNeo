@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.Basic
 import SigabaNeoStd.Examples.Regev.ReductionIR
 
@@ -156,7 +157,7 @@ end LogicTM
 open LogicTM in
 /-- **`And` on column primitives**, a constant number of steps. -/
 def And.tm : Impl And :=
-  progImpl And (prog andOp) 1
+  progImpl And And.shaped (prog andOp) 1
     (implements andOp (· && ·) (fun _ _ => rfl) rfl rfl rfl (fun _ => rfl) (fun _ _ => rfl)) rfl
     ⟨30, by norm_num, fun ps hps => by
     match ps, hps with
@@ -168,7 +169,7 @@ def And.tm : Impl And :=
 open LogicTM in
 /-- **`Or` on column primitives**, a constant number of steps. -/
 def Or.tm : Impl Or :=
-  progImpl Or (prog orOp) 1
+  progImpl Or Or.shaped (prog orOp) 1
     (implements orOp (· || ·) (fun _ _ => rfl) rfl rfl rfl (fun _ => rfl) (fun _ _ => rfl)) rfl
     ⟨30, by norm_num, fun ps hps => by
     match ps, hps with
@@ -180,7 +181,7 @@ def Or.tm : Impl Or :=
 open LogicTM in
 /-- **`AndNot` on column primitives**, a constant number of steps. -/
 def AndNot.tm : Impl AndNot :=
-  progImpl AndNot (prog andNotOp) 1
+  progImpl AndNot AndNot.shaped (prog andNotOp) 1
     (implements andNotOp (fun x y => x && !y) (fun _ _ => rfl) rfl rfl rfl (fun _ => rfl) (fun _ _ => rfl)) rfl
     ⟨30, by norm_num, fun ps hps => by
     match ps, hps with

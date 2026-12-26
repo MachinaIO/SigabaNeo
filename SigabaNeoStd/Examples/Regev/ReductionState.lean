@@ -150,7 +150,7 @@ def SetupGoal : Prop :=
     (p : Public (rows C.κ) (dim C.κ) (width C.κ)),
     WideEnough C → C.κ ≤ C.L → 1 ≤ C.Q →
     A.inputsFit kA a.inputs (advInputs A kA C.κ a) = true →
-    Node.run (rgraph C A kA a) kA HB (setup C A (jv A) a.inputs (Program.shapes A kA a.inputs))
+    Node.run (rgraph C A kA a) kA HB (setup C A (jv A) a.inputs)
         ((rgraph C A kA a).sizeEnv kA)
         ((rgraph C A kA a).initStore kA ["r.x", "r.xl"] (redInputs C p)) =
       (OptionT.lift (seedLaw C.κ) : NB (List Bool)) >>= fun ρ =>

@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.PortBlocks
 
 /-!
@@ -665,6 +666,6 @@ end PortReadTM
 /-- **`PortRead` on column primitives**, `Θ((c w + L + W + 1) (c w + h W + L + W + log c + log w +
 log h + log L + log W + 1))` steps. -/
 def PortRead.tm : Impl PortRead :=
-  progImpl PortRead PortReadTM.prog PortReadTM.cost PortReadTM.implements rfl PortReadTM.tight
+  progImpl PortRead PortRead.shaped PortReadTM.prog PortReadTM.cost PortReadTM.implements rfl PortReadTM.tight
 
 end SigabaNeo.Examples.Regev

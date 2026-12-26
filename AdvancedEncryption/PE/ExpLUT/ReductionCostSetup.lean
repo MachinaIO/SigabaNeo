@@ -4,8 +4,8 @@ import PE.ExpLUT.ReductionCostRefs
 /-!
 # Cost of setting up the input and checking selection
 
-The input word is initialized one bit at a time. For each adversary input region we pay only
-for the region's description and the reduction's constants, even for arbitrarily large shapes.
+The input word is initialized one bit at a time. Each adversary input region is
+bounded by the input cost of its program, including padding and length words.
 -/
 
 noncomputable section
@@ -14,7 +14,7 @@ namespace AdvancedEncryption.ExpLUT.Red.Cost
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Graph.OracleXf.Cost
 open SigabaNeo.Program
-open SigabaNeo.Examples.Regev.Red (Cs wk_const wk_lr wk_fc wk_andnot)
+open SigabaNeo.Examples.Regev.Red (Cs wk_const wk_lr wk_pw wk_andnot)
 
 variable {C : Consts} {H : Implementation} {M D : ℕ}
 
@@ -37,23 +37,17 @@ theorem const_charge (k : ℕ) (env : String → ℕ) (n m : ℕ) (r : Ref)
   simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.nil_append, sizeLen]
   omega
 
-theorem fill_length (C : Consts) (A : Implementation) (ins : List String)
-    (shapes : List (ℕ × ℕ)) : (fillInputs C A ins shapes).length ≤ ins.length + 1 := by
-  unfold fillInputs
-  split
-  · simp
-  · rename_i b n w rest he
-    have := congrArg List.length he
-    simp only [List.length_zip, List.length_cons] at this
-    simp only [List.length_append, List.length_cons, List.length_nil, List.length_map]
-    omega
+theorem fill_length (C : Consts) (A : Implementation) (ins : List String) :
+    (fillInputs C A ins).length ≤ ins.length + 1 := by
+  cases ins <;> simp [fillInputs]
 
 variable (h : Resources C H M D)
 include h
 
 theorem fill_charge (k : ℕ) (env : String → ℕ) (A : Implementation)
-    (ins : List String) (shapes : List (ℕ × ℕ)) (hd : descLen A ≤ M)
-    (hb : ∀ b ∈ ins, b.length ≤ M) (n : Node) (hn : n ∈ fillInputs C A ins shapes) :
+    (ins : List String) (hbits : ∀ b ∈ ins, (lexp A b).eval k env * (wexp A b).eval k env ≤ M)
+    (hd : descLen A ≤ M)
+    (hb : ∀ b ∈ ins, b.length ≤ M) (n : Node) (hn : n ∈ fillInputs C A ins) :
     charge H k env n ≤ allowance M := by
   have hw := h.W
   have hi := h.input
@@ -63,26 +57,23 @@ theorem fill_charge (k : ℕ) (env : String → ℕ) (A : Implementation)
   have hil : "r.il".length = 4 := rfl
   have hin : "r.in".length = 4 := rfl
   have hinl : "r.inl".length = 5 := rfl
-  unfold fillInputs at hn
-  split at hn
-  · simp at hn
-  · rename_i b n w rest he
-    have hbl : b.length ≤ M := hb b (List.of_mem_zip (he ▸ List.mem_cons_self)).1
-    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_map] at hn
-    rcases hn with (rfl | rfl) | ⟨⟨b', s'⟩, hm', rfl⟩
-    · refine const_charge k env _ _ _ hw ((min_le_left _ _).trans hi) ?_
-      rw [len_fr, hil]
-      omega
-    · refine call_charge machine_bounds.2.2.2.2.1 ?_ (wk_fc H k env _ _ _ _ (cs C.inpLen)
-        (cs C.W) (2 * M) (show C.inpLen ≤ 2 * M by omega) (show C.W ≤ 2 * M by omega))
+  cases ins with
+  | nil => simp [fillInputs] at hn
+  | cons b rest =>
+    have hbl := hb b List.mem_cons_self
+    simp only [fillInputs, List.mem_cons, List.mem_map] at hn
+    rcases hn with rfl | ⟨b', hm', rfl⟩
+    · refine call_charge machine_bounds.2.2.1 ?_ (wk_pw H k env _ _ _ _ (cs C.inpLen)
+        (cs C.W) (2 * M) ((hbits b List.mem_cons_self).trans (by omega))
+        (show C.inpLen ≤ 2 * M by omega) (show C.W ≤ 2 * M by omega))
       have := sizeLen_lexp A b
       have := sizeLen_wexp A b
       simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.cons_append,
-        List.nil_append, sizeLen, len_fr, hin, hinl, String.length_append, hap]
+        List.nil_append, sizeLen, len_fr, hin, hinl, hil, String.length_append, hap]
       omega
-    · have : b'.length ≤ M := hb b' (List.of_mem_zip (he ▸ List.mem_cons_of_mem _ hm')).1
+    · have : b'.length ≤ M := hb b' (List.mem_cons_of_mem _ hm')
       refine call_charge machine_bounds.2.1 ?_ (wk_lr H k env _ _ _ _ (cs C.W) (2 * M)
-        (show C.W ≤ 2 * M by omega))
+        ((hbits b' (List.mem_cons_of_mem _ hm')).trans (by omega)) (show C.W ≤ 2 * M by omega))
       have := sizeLen_lexp A b'
       have := sizeLen_wexp A b'
       simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.cons_append,
@@ -110,9 +101,10 @@ theorem bits_charge (k : ℕ) (env : String → ℕ) :
   omega
 
 theorem setup_charge (k : ℕ) (env : String → ℕ) (A : Implementation)
-    (ins : List String) (shapes : List (ℕ × ℕ)) (hd : descLen A ≤ M)
+    (ins : List String) (hbits : ∀ b ∈ ins, (lexp A b).eval k env * (wexp A b).eval k env ≤ M)
+    (hd : descLen A ≤ M)
     (hi : ins.length ≤ M) (hb : ∀ b ∈ ins, b.length ≤ M) :
-    charge H k env (setup C A ins shapes) ≤ 1 + D + (2 * M + 3) * allowance M := by
+    charge H k env (setup C A ins) ≤ 1 + D + (2 * M + 3) * allowance M := by
   have ho := h.own k env "" (by simp) "init" (by simp)
   rw [node_empty] at ho
   have hinit : charge H k env (ownNode C "init") ≤ D := ho
@@ -121,9 +113,9 @@ theorem setup_charge (k : ℕ) (env : String → ℕ) (A : Implementation)
     (by rw [len_fr, show "r.one1".length = 6 from rfl]; omega)
   have hl := const_charge (H := H) k env C.W C.inpLen (fr "r.inl") h.W h.input
     (by rw [len_fr, show "r.inl".length = 5 from rfl]; omega)
-  have hbits := bits_charge h k env
-  have hf := (sum_le_len_mul _ _ _ (fill_charge h k env A ins shapes hd hb)).trans
-    (Nat.mul_le_mul_right _ ((fill_length C A ins shapes).trans (Nat.add_le_add_right hi 1)))
+  have hinitBits := bits_charge h k env
+  have hf := (sum_le_len_mul _ _ _ (fill_charge h k env A ins hbits hd hb)).trans
+    (Nat.mul_le_mul_right _ ((fill_length C A ins).trans (Nat.add_le_add_right hi 1)))
   rw [setup, charge_seq, List.map_append, List.sum_append, List.map_append, List.sum_append]
   simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_mul,
     Nat.mul_assoc, Nat.one_mul] at hf ⊢
@@ -147,7 +139,7 @@ theorem check_charge (k : ℕ) (env : String → ℕ) :
     charge H k env selCheck ≤ 1 + 2 * allowance M := by
   have ha : charge H k env (.call oAndNot [] [fr "r.one1", fr "r.sel"] [fr "r.t"]) ≤
       allowance M := by
-    refine call_charge machine_bounds.2.2.2.2.2 ?_ (wk_andnot H k env _ _ (2 * M))
+    refine call_charge machine_bounds.2.2.2.2 ?_ (wk_andnot H k env _ _ (2 * M))
     simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.cons_append,
       List.nil_append, len_fr, show "r.one1".length = 6 from rfl, show "r.sel".length = 5 from rfl,
       show "r.t".length = 3 from rfl]

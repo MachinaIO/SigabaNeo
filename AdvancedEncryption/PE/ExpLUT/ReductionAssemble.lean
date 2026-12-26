@@ -355,13 +355,6 @@ theorem oracleSim_red (hO : OracleGoal S hS keyW) (hK : KeyLaw S hS keyW) (κ : 
     exact pres_oracle A.graph A.κ _ (pres_HAof _ (oracleR_good S κ hS (keyW κ) inst)) o ins outs
       env s st hst
 
-theorem exactWork_le_cost (A : Program 3) {a : Algorithm} (ha : A.graph.algorithm? A.alg = some a) :
-    Program.exactWork A.graph A.κ (A.graph.body a) (A.graph.sizeEnv A.κ) + 1 ≤ A.cost := by
-  unfold Program.cost
-  rw [ha]
-  dsimp only
-  omega
-
 theorem progOut_rgraph (C : Consts) (G : Implementation) (kA : ℕ) (a : Algorithm) :
     progOut (rgraph C G kA a) kA (mainAlg C G kA a) = progOut G kA a := by
   funext o
@@ -397,7 +390,7 @@ theorem realizes_fit (hO : OracleGoal S hS keyW) (hSet : SetupGoal) (hK : KeyLaw
   simp only [bind_assoc, bind_pure]
   have hL : Program.exactWork A.graph A.κ (A.graph.body a) (A.graph.sizeEnv A.κ) ≤
       (consts S κ A).L := by
-    have := exactWork_le_cost A ha
+    have := A.exactWork_le_cost ha
     show _ ≤ A.cost + 1
     omega
   have hsim : (Node.run (rgraph (consts S κ A) A.graph A.κ a) A.κ HB

@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.ArithAdd
 import SigabaNeoStd.Machines.IRMachine.ExpLUTArith.VecMat
 
@@ -419,7 +420,8 @@ noncomputable def VecMat.tm : Impl VecMat where
   cost := ArithVecMatTM.costE
   steps := ArithVecMatTM.steps
   size := ArithVecMatTM.sizeBound
-  machine := ⟨_, ArithVecMatTM.implements, ArithVecMatTM.descLen_le⟩
+  shaped := VecMat.shaped
+  machine := ⟨_, ArithVecMatTM.implements, by decide, ArithVecMatTM.descLen_le⟩
   tight := ArithVecMatTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

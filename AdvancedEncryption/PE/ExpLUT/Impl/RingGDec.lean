@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.RingGDecTime
 
 /-!
@@ -329,7 +330,8 @@ noncomputable def GDec.tm : Impl GDec where
   size := 6 * Fintype.card (Option ((relay GDec GDecTM.prog).State ⊕ GDecTM.triv.State)) * 3 ^ 23 *
     IRMachine.entryBits 23 (Fintype.card (Option ((relay GDec GDecTM.prog).State ⊕
       GDecTM.triv.State)))
-  machine := ⟨_, GDecTM.implements, le_of_eq (descLen_toIR _)⟩
+  shaped := GDec.shaped
+  machine := ⟨_, GDecTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
   tight := GDecTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

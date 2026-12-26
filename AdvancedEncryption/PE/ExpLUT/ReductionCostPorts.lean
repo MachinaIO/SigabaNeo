@@ -18,19 +18,18 @@ open SigabaNeo.Program
 open SigabaNeo.Examples.Regev.Red (Cs wk_qr wk_lr wk_pw)
 
 def machines : ℕ :=
-  oQR.impl.size + oLR.impl.size + oPW.impl.size + oConst.impl.size + oFC.impl.size +
-    oAndNot.impl.size
+  oQR.impl.size + oLR.impl.size + oPW.impl.size + oConst.impl.size + oAndNot.impl.size
 
-private theorem six_bounds (a b c d e f : ℕ) :
-    let s := a + b + c + d + e + f
-    a ≤ s ∧ b ≤ s ∧ c ≤ s ∧ d ≤ s ∧ e ≤ s ∧ f ≤ s := by
+private theorem five_bounds (a b c d e : ℕ) :
+    let s := a + b + c + d + e
+    a ≤ s ∧ b ≤ s ∧ c ≤ s ∧ d ≤ s ∧ e ≤ s := by
   dsimp
   omega
 
 theorem machine_bounds :
     oQR.impl.size ≤ machines ∧ oLR.impl.size ≤ machines ∧ oPW.impl.size ≤ machines ∧
-      oConst.impl.size ≤ machines ∧ oFC.impl.size ≤ machines ∧ oAndNot.impl.size ≤ machines :=
-  six_bounds _ _ _ _ _ _
+      oConst.impl.size ≤ machines ∧ oAndNot.impl.size ≤ machines :=
+  five_bounds _ _ _ _ _
 
 /-- A common allowance for one operation around the own code. -/
 def allowance (M : ℕ) : ℕ :=
@@ -238,9 +237,9 @@ theorem write_work (k : ℕ) (env : String → ℕ) (xs : List Region)
   · intro t ht
     exact (wk_pw H k env [fr "r.ans", fr "r.al"] [t.1, fr "r.l"] t.2.1 t.2.2 (cs C.Lans)
       (cs C.W) (2 * M) ((hg t ht).trans (by omega)) hL hW).trans (work_allowance M)
-  · intro t _
-    exact (wk_lr H k env [fr "r.l"] [t.1] t.2.1 t.2.2 (cs C.W) (2 * M) hW).trans
-      (work_allowance M)
+  · intro t ht
+    exact (wk_lr H k env [fr "r.l"] [t.1] t.2.1 t.2.2 (cs C.W) (2 * M)
+      ((hg t ht).trans (by omega)) hW).trans (work_allowance M)
 
 end Bounds
 

@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.MatBlocks
 
 /-!
@@ -960,7 +961,7 @@ def TMatVecTM.zb : Size :=
 /-- **`TMatVec` on column primitives**: `Θ((m n w)²)` steps, and `Θ(z²)` steps for the size `z`
 of the parameter words and the unary words when `m n w = 0`. -/
 def TMatVec.tm : Impl TMatVec :=
-  progImpl TMatVec TMatVecTM.prog
+  progImpl TMatVec TMatVec.shaped TMatVecTM.prog
     (.add (.mul TMatVecTM.zb TMatVecTM.zb)
     (.mul (.mul (.mul "m" "n") "w") (.mul (.mul "m" "n") "w")))
     TMatVecTM.implements (by decide)

@@ -12,30 +12,26 @@ its `ob_` lemma has to be proved again.
 
 ## The requirement on the cost expressions
 
-At every call site of the reduction, a parameter is one of three kinds:
+At every call site of the reduction, a parameter is one of two kinds:
 
 * *bounded*: a constant of the reduction (`C.L`, `C.W`, `C.V`, `C.m`, `C.n`, `C.K`, `C.Q`, `κ`,
   ...) or the loop variable of a table scan (below `C.Q`). All of them are at most `M`, which is
   polynomial in `κ` and linear in the adversary's cost.
-* *paid*: the element count `c` and width `w` of a region of an oracle node of the adversary. Each
-  is adversary-chosen and can be astronomically large (a short `pow2` expression), but the
-  adversary pays the glue `c · w` for the oracle node, so `c · w` is at most `M` whenever the
-  handler runs. Neither `c` nor `w` alone is bounded: one of them can be `0`.
-* *unpaid*: the shape `c`, `w` of a region of the adversary's input buffers. Nobody pays for it.
+* *paid* parameters describe an input or oracle region of count `c` and width `w`.
+  The program pays for `c · w` input bits or oracle glue. The product is bounded by `M`.
+  Neither factor alone is bounded when the other is zero.
 
 | Operation | Parameters (kind) | Budget `b` |
 |---|---|---|
 | `Const` `Lt` `EqW` `KeyEq` `And` `Or` `AndNot` `Mux` `Inc` `Uniform` `DecodeLR` `TMatVec` `MaskDot` `Unpack` `ParseSample` | all bounded | sum of the parameters |
 | `QueryRead` | `c w` paid, `h v` paid (or `0 0`), `L W` bounded | `c·w + h·v + L + W` |
 | `PortWrite` | `c w` paid, `L W` bounded | `c·w + L + W` |
-| `LenRegion` | `c w` unpaid (setup) or paid (answer), `W` bounded | `W` |
-| `FillChunks` | `c w` unpaid, `L W` bounded | `L + W` |
+| `LenRegion` | `c w` paid, `W` bounded | `c·w + W` |
 
 `OpBound op b` asks for a constant `K` with `cost ≤ K · (1 + b ps) ^ 8` for all parameters. So a
 cost may be any polynomial of degree at most `8` in its budget. A term that mentions a paid `c` or
 `w` must be bounded by a polynomial in the product `c · w` (and bounded parameters). Bare `c`,
-bare `w`, `clog2 c` and `clog2 w` are not, because the other factor may be `0`. The cost of
-`LenRegion` and `FillChunks` must not depend on `c` or `w` at all, not even through `clog2`.
+bare `w`, `clog2 c` and `clog2 w` are not, because the other factor may be `0`.
 
 * `Red.Cs`: one constant above the constants of every operation of the reduction.
 * `Red.wk_const`, ...: a call whose budget is at most `6 M` costs at most `Cs * (16 * (M + 1) ^ 8)`.
@@ -57,12 +53,7 @@ def OpBound (op : Op) (b : List ℕ → ℕ) : Prop :=
 
 /-- The budget of `LenRegion⟨c, w, W⟩`. -/
 def bLR : List ℕ → ℕ
-  | [_, _, W] => W
-  | _ => 0
-
-/-- The budget of `FillChunks⟨c, w, L, W⟩`. -/
-def bFC : List ℕ → ℕ
-  | [_, _, L, W] => L + W
+  | [c, w, W] => c * w + W
   | _ => 0
 
 /-- The budget of `QueryRead⟨c, w, h, v, L, W⟩`. -/
@@ -211,17 +202,11 @@ theorem mul_le_pow8 {x y s : ℕ} (hx : x ≤ 1 + s) (hy : y ≤ 2 * (1 + s)) :
     _ ≤ 2 * (1 + s) ^ 8 := Nat.mul_le_mul_left _ h2
 
 theorem ob_oLR : OpBound oLR bLR := by
-  refine ⟨1, fun pv hpv => ?_⟩
+  refine ⟨2, fun pv hpv => ?_⟩
   match pv, hpv with
   | [c, w, W], _ =>
-    show W ≤ 1 * (1 + W) ^ 8
-    rw [one_mul]; exact le_pow8 (by omega)
-theorem ob_oFC : OpBound oFC bFC := by
-  refine ⟨1, fun pv hpv => ?_⟩
-  match pv, hpv with
-  | [c, w, L, W], _ =>
-    show L + W ≤ 1 * (1 + (L + W)) ^ 8
-    rw [one_mul]; exact le_pow8 (by omega)
+    show (c * w + W) * (c * w + W) ≤ 2 * (1 + (c * w + W)) ^ 8
+    exact mul_le_pow8 (by omega) (by omega)
 theorem ob_oQR : OpBound oQR bQR := by
   refine ⟨2, fun pv hpv => ?_⟩
   match pv, hpv with
@@ -279,13 +264,12 @@ theorem steps_le_budget (op : Op) {b : List ℕ → ℕ} (h : OpBound op b) (pv 
 @[irreducible] noncomputable def kUnpack : ℕ := Cd oUnpack ob_oUnpack
 @[irreducible] noncomputable def kParse : ℕ := Cd oParse ob_oParse
 @[irreducible] noncomputable def kLR : ℕ := Cd oLR ob_oLR
-@[irreducible] noncomputable def kFC : ℕ := Cd oFC ob_oFC
 @[irreducible] noncomputable def kQR : ℕ := Cd oQR ob_oQR
 @[irreducible] noncomputable def kPW : ℕ := Cd oPW ob_oPW
 
-theorem exists_Cs : ∃ c : ℕ, 1 ≤ c ∧ kConst + 1 ≤ c ∧ kLt + 1 ≤ c ∧ kEqW + 1 ≤ c ∧ kKeyEq + 1 ≤ c ∧ kAnd + 1 ≤ c ∧ kOr + 1 ≤ c ∧ kAndNot + 1 ≤ c ∧ kMux + 1 ≤ c ∧ kInc + 1 ≤ c ∧ kUnif + 1 ≤ c ∧ kDec + 1 ≤ c ∧ kTMV + 1 ≤ c ∧ kMD + 1 ≤ c ∧ kUnpack + 1 ≤ c ∧ kParse + 1 ≤ c ∧ kLR + 1 ≤ c ∧ kFC + 1 ≤ c ∧ kQR + 1 ≤ c ∧ kPW + 1 ≤ c := by
-  refine ⟨kConst + kLt + kEqW + kKeyEq + kAnd + kOr + kAndNot + kMux + kInc + kUnif + kDec + kTMV + kMD + kUnpack + kParse + kLR + kFC + kQR + kPW + 1, ?_⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+theorem exists_Cs : ∃ c : ℕ, 1 ≤ c ∧ kConst + 1 ≤ c ∧ kLt + 1 ≤ c ∧ kEqW + 1 ≤ c ∧ kKeyEq + 1 ≤ c ∧ kAnd + 1 ≤ c ∧ kOr + 1 ≤ c ∧ kAndNot + 1 ≤ c ∧ kMux + 1 ≤ c ∧ kInc + 1 ≤ c ∧ kUnif + 1 ≤ c ∧ kDec + 1 ≤ c ∧ kTMV + 1 ≤ c ∧ kMD + 1 ≤ c ∧ kUnpack + 1 ≤ c ∧ kParse + 1 ≤ c ∧ kLR + 1 ≤ c ∧ kQR + 1 ≤ c ∧ kPW + 1 ≤ c := by
+  refine ⟨kConst + kLt + kEqW + kKeyEq + kAnd + kOr + kAndNot + kMux + kInc + kUnif + kDec + kTMV + kMD + kUnpack + kParse + kLR + kQR + kPW + 1, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
 
 /-- A constant above `Cd op + 1` for every operation. It is chosen, never unfolded: unfolding the
 constants of the operations is expensive. -/
@@ -341,15 +325,12 @@ theorem hc_Parse : Cd oParse ob_oParse + 1 ≤ Cs := by
 theorem hc_LR : Cd oLR ob_oLR + 1 ≤ Cs := by
   rw [show Cd oLR ob_oLR = kLR by unfold kLR; rfl]
   exact (Classical.choose_spec exists_Cs).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-theorem hc_FC : Cd oFC ob_oFC + 1 ≤ Cs := by
-  rw [show Cd oFC ob_oFC = kFC by unfold kFC; rfl]
-  exact (Classical.choose_spec exists_Cs).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 theorem hc_QR : Cd oQR ob_oQR + 1 ≤ Cs := by
   rw [show Cd oQR ob_oQR = kQR by unfold kQR; rfl]
-  exact (Classical.choose_spec exists_Cs).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  exact (Classical.choose_spec exists_Cs).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 theorem hc_PW : Cd oPW ob_oPW + 1 ≤ Cs := by
   rw [show Cd oPW ob_oPW = kPW by unfold kPW; rfl]
-  exact (Classical.choose_spec exists_Cs).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  exact (Classical.choose_spec exists_Cs).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
 
 /-! ### Calls -/
 
@@ -501,19 +482,13 @@ section Regions
 
 variable (impl : Implementation) (κ : ℕ) (env : String → ℕ) (ins outs : List Ref)
 
-/-- `LenRegion` is charged only for its width argument `W`: its output port has width `0`. -/
-theorem wk_lr (c w p3 : Size) (M : ℕ) (h3 : p3.eval κ env ≤ M) :
-    exactWork impl κ (.call oLR [c, w, p3] ins outs) env ≤ Cs * (16 * (M + 1) ^ 8) := by
-  refine wk_op impl κ env ins outs M oLR ob_oLR [c, w, p3] rfl (by simp [bLR]; omega) ?_
+/-- `LenRegion` writes up to `M` bits, given the encoded length. -/
+theorem wk_lr (c w pW : Size) (M : ℕ) (hg : c.eval κ env * w.eval κ env ≤ M)
+    (hW : pW.eval κ env ≤ M) :
+    exactWork impl κ (.call oLR [c, w, pW] ins outs) env ≤ Cs * (16 * (M + 1) ^ 8) := by
+  refine wk_op impl κ env ins outs M oLR ob_oLR [c, w, pW] rfl (by simp [bLR]; omega) ?_
     hc_LR
-  rw [callGlue_eval]; simp [oLR, LenRegion, pt, substOf, List.lookup, Size.subst, Size.eval]; have := c1 h3; have := cY M; omega
-
-/-- `FillChunks` is charged only for its arguments `L` and `W`: its output port has width `0`. -/
-theorem wk_fc (c w p3 p4 : Size) (M : ℕ) (h3 : p3.eval κ env ≤ M) (h4 : p4.eval κ env ≤ M) :
-    exactWork impl κ (.call oFC [c, w, p3, p4] ins outs) env ≤ Cs * (16 * (M + 1) ^ 8) := by
-  refine wk_op impl κ env ins outs M oFC ob_oFC [c, w, p3, p4] rfl (by simp [bFC]; omega) ?_
-    hc_FC
-  rw [callGlue_eval]; simp [oFC, FillChunks, pt, substOf, List.lookup, Size.subst, Size.eval]; have := c1 h3; have := c1 h4; have := cY M; omega
+  rw [callGlue_eval]; simp [oLR, LenRegion, pt, substOf, List.lookup, Size.subst, Size.eval]; have := c1 (le_refl M); have := cY M; omega
 
 /-- `QueryRead` on regions whose bits are at most `M`. -/
 theorem wk_qr (c w h v pL pW : Size) (M : ℕ)

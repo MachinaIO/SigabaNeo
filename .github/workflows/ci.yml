@@ -49,6 +49,7 @@ jobs:
           lake env lean tests/Graph.lean
           lake env lean tests/Submission.lean
           python3 -B -m unittest -v python.tests.test_graph
+          python3 -B -m unittest -v python.tests.test_submission.Submission.test_declaration_names_match_the_file
           cd AdvancedEncryption
           lake build
           lake env lean ../tests/VerifiedGraphs.lean

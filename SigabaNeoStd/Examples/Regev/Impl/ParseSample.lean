@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.KeyEq
 import SigabaNeoStd.Examples.Regev.Impl.MatBlocks
 
@@ -1923,7 +1924,7 @@ end ParseSampleTM
 /-- **`ParseSample` on column primitives**: one pass over the data per output element, whatever
 the data; `Θ(((m n + m + 1)(N + K + 1) + n) (N + W + m n K + m K + m + n + K + 1))` steps. -/
 def ParseSample.tm : Impl ParseSample :=
-  progImpl ParseSample ParseSampleTM.prog
+  progImpl ParseSample ParseSample.shaped ParseSampleTM.prog
     (.mul (.add (.mul (.add (.add (.mul "m" "n") "m") (.const 1)) (.add (.add "N" "K") (.const 1)))
     "n") (.add (.add (.add (.add (.add (.add (.add "N" "W") (.mul (.mul "m" "n") "K")) (.mul "m" "K"))
       "m") "n") "K") (.const 1)))

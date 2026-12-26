@@ -26,8 +26,8 @@ as its output buffers.
 * `Program.runWith`, `Program.run`: the joint law of the output and an oracle state, and the
   output law without oracles.
 * `Program.cost`: the exact cost at `κ`: the exact number of steps of every implementation call
-  (`Impl.steps`, proved), the glue of the graph (`SigabaNeo.Trusted.Graph.Cost`), every loop at
-  its full count, plus the description length of the graph and of the machine of every call
+  (`Impl.steps`, proved), input preparation, the glue of the graph (`SigabaNeo.Trusted.Graph.Cost`), every
+  loop at its full count, plus the description length of the graph and of the machine of every call
   (`Impl.size`). Counting descriptions excludes the attackers with a hard-wired table that exist
   non-constructively at fixed parameters (Bernstein–Lange, De–Trevisan–Tulsiani).
 * `Program.costWith c`: the cost plus the charges of the queries (`Program.queryCost`): each
@@ -108,6 +108,18 @@ def raw (impl : Implementation) : Implementation := { impl with sizes := [] }
 def shapes (impl : Implementation) (κ : ℕ) (bufs : List String) : List (ℕ × ℕ) :=
   bufs.map fun b =>
     (((raw impl).lengthOf b).eval κ (impl.sizeEnv κ), ((raw impl).widthOf b).eval κ (impl.sizeEnv κ))
+
+/-- Bits written when the input word is split into the algorithm's input regions, including
+padding and length words. Even a short size expression may specify a large region. -/
+def inputBits (impl : Implementation) (κ : ℕ) (ins : List String) : ℕ :=
+  ((shapes impl κ ins).map fun s => s.1 * s.2).sum
+
+theorem inputBits_bound (impl : Implementation) (κ : ℕ) {ins : List String} {b : String}
+    (hb : b ∈ ins) : ((raw impl).lengthOf b).eval κ (impl.sizeEnv κ) *
+      ((raw impl).widthOf b).eval κ (impl.sizeEnv κ) ≤ inputBits impl κ ins := by
+  exact List.le_sum_of_mem (List.mem_map_of_mem (f := fun s : ℕ × ℕ => s.1 * s.2)
+    (List.mem_map_of_mem (f := fun x => (((raw impl).lengthOf x).eval κ (impl.sizeEnv κ),
+      ((raw impl).widthOf x).eval κ (impl.sizeEnv κ))) hb))
 
 /-- The run on the input word `x`, as an interactive program. -/
 noncomputable def runOracle (P : Program ops) (x : List Bool) :
@@ -237,11 +249,23 @@ def descLen (impl : Implementation) : ℕ :=
   (impl.algorithms.map fun a => 1 + a.name.length + nodeLen a.body +
     ((a.inputs ++ a.outputs).map (1 + ·.length)).sum).sum
 
-/-- The cost of a program: the description lengths and the exact work of its algorithm. -/
+/-- Program cost includes the description, input preparation and the work of the algorithm. -/
 def cost (P : Program ops) : ℕ :=
   1 + descLen P.graph + match P.graph.algorithm? P.alg with
-    | some a => exactWork P.graph P.κ (P.graph.body a) (P.graph.sizeEnv P.κ)
+    | some a => inputBits P.graph P.κ a.inputs +
+        exactWork P.graph P.κ (P.graph.body a) (P.graph.sizeEnv P.κ)
     | none => 0
+
+theorem cost_eq (P : Program ops) {a : Algorithm} (ha : P.graph.algorithm? P.alg = some a) :
+    P.cost = 1 + descLen P.graph +
+      (inputBits P.graph P.κ a.inputs + exactWork P.graph P.κ (P.graph.body a) (P.graph.sizeEnv P.κ)) := by
+  unfold cost
+  rw [ha]
+
+theorem exactWork_le_cost (P : Program ops) {a : Algorithm} (ha : P.graph.algorithm? P.alg = some a) :
+    exactWork P.graph P.κ (P.graph.body a) (P.graph.sizeEnv P.κ) + 1 ≤ P.cost := by
+  rw [P.cost_eq ha]
+  omega
 
 /-- The charges of the queries of a program, when a query is charged by `c`. -/
 def queryCost (P : Program ops) (c : Fin ops × List Bool → ℕ) : ℕ :=

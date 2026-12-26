@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.SampCommon
 import SigabaNeoStd.Machines.IRMachine.ExpLUTSamp.CBD
 
@@ -44,7 +45,7 @@ theorem cbd_value (K X : ℕ) (c : List Bool) (hK : K ≠ 0) :
 /-- **`SampleCBD`**: one modular increment or decrement per coin,
 `Θ((n N (2 eta + K))²)` steps. -/
 noncomputable def SampleCBD.tm : Impl SampleCBD :=
-  sampImpl4 SampleCBD rfl rfl rfl (fun _ _ _ _ => rfl) innerC extraC (fun X => 2 * X)
+  sampImpl4 SampleCBD SampleCBD.shaped rfl rfl rfl (fun _ _ _ _ => rfl) innerC extraC (fun X => 2 * X)
     (fun _ _ => []) (fun K X => cbdVal K X) (fun _ X => RC X) (fun K X => cbdCoef K X) 100 cbdCost
     (innerSpec_C (X := 0) (K := 1) le_rfl).noGrow (innerSpec_C (X := 0) (K := 1) le_rfl).obl
     (innerSpec_C (X := 0) (K := 1) le_rfl).wf (innerSpec_C (X := 0) (K := 1) le_rfl).pres5

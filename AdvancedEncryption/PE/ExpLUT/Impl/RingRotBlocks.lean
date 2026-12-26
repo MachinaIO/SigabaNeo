@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.IR
 import SigabaNeoStd.Examples.Regev.Impl.Const
 import SigabaNeoStd.Examples.Regev.Impl.Logic
@@ -1749,7 +1750,8 @@ noncomputable def RotBlocks.tm : Impl RotBlocks where
       RotBlocksTM.triv.State)) * 3 ^ 26 *
     IRMachine.entryBits 26 (Fintype.card (Option ((relay RotBlocks RotBlocksTM.prog).State ⊕
       RotBlocksTM.triv.State)))
-  machine := ⟨_, RotBlocksTM.implements, le_of_eq (descLen_toIR _)⟩
+  shaped := RotBlocks.shaped
+  machine := ⟨_, RotBlocksTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
   tight := RotBlocksTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

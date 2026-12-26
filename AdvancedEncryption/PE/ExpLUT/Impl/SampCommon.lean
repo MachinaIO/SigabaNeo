@@ -111,7 +111,7 @@ open SigabaNeo.IRMachines.ExpLUTSamp
 /-- **A coefficient sampler with four parameters `n N K X`**, `Y X` coins per coefficient, from
 an inner program computing one coefficient and an extra program finishing the templates:
 `Θ((n N (Y X + K))²)` steps. -/
-noncomputable def sampImpl4 (ir : IR) (hin : ir.inputs = []) (hp : ir.params.length = 4)
+noncomputable def sampImpl4 (ir : IR) (hshape : ir.OutputsShaped) (hin : ir.inputs = []) (hp : ir.params.length = 4)
     (hout : ir.outputs = [pt "x" (.mul "n" "N") "K"])
     (hK : ∀ n N K X, ir.env [n, N, K, X] "K" = K)
     (inner extra : Prog 20) (Y : ℕ → ℕ) (Hw : ℕ → ℕ → List Bool) (f : ℕ → ℕ → List Bool → ℕ)
@@ -134,9 +134,11 @@ noncomputable def sampImpl4 (ir : IR) (hin : ir.inputs = []) (hp : ir.params.len
   cost := cost
   steps := sampSteps ir (preS extra) 11 (postS inner) (mS extra)
   size := (toIR (sampMachine (preS extra) 11 10 (postS inner))).descLen
+  shaped := hshape
   machine := by
+    have ht : ir.requiredTapes ≤ 20 := by simp [IR.requiredTapes, hp, hin, hout]
     refine ⟨_, implements_samp4 (extra := extra) (inner := inner) Y Hw f Rin ir hin hp hng hobl
-      hwf hp5 hewf hecf hspec hextra ?_ ?_ ?_, le_rfl⟩
+      hwf hp5 hewf hecf hspec hextra ?_ ?_ ?_, ht, le_rfl⟩
     · intro n N K X _ _
       rw [hrand]
       refine ⟨fun _ => le_rfl, fun _ => Nat.mul_le_mul_left _ (hY X).1⟩

@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.SampCommon
 
 /-!
@@ -48,7 +49,7 @@ theorem time_sk_Sp (n N K X : ℕ) :
 /-- **`SampleFlood`**: Horner's rule modulo `2^K − 1` per coefficient,
 `Θ((n N (B + K))²)` steps. -/
 noncomputable def SampleFlood.tm : Impl SampleFlood :=
-  sampImpl4 SampleFlood rfl rfl rfl (fun _ _ _ _ => rfl) innerH sk (fun X => X) (fun _ _ => [])
+  sampImpl4 SampleFlood SampleFlood.shaped rfl rfl rfl (fun _ _ _ _ => rfl) innerH sk (fun X => X) (fun _ _ => [])
     (fun K _ c => bitsVal c % (2 ^ K - 1)) (fun _ X => RinH X) (fun K X => floodCoef K X) 2
     floodCost noGrow_innerH obl_innerH (innerSpec_H (X := 0) (le_refl 1) []).wf
     (innerSpec_H (X := 0) (le_refl 1) []).pres5 sk_props.1 sk_props.2

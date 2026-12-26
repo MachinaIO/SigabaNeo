@@ -24,7 +24,9 @@ satisfying the precondition
 
 * the machine halts after exactly `steps ps` steps on every coin sequence, and not before
   (`halts`): the number of steps does not depend on the values of the inputs;
-* the law of its output is the law of the meaning (`correct`);
+* the machine has a tape for every parameter and port, and every output has exactly its declared
+  element count and fits its declared width (`shaped`),
+* the law of its output is the law of the meaning (`correct`),
 * `steps` is `Θ(cost)`, both bounds (`tight`).
 
 An IR may have any number of implementations, told apart by their labels; a `call` node of the
@@ -86,6 +88,14 @@ def Shaped (ps : List ℕ) (ports : List Port) (xs : List (List ℕ)) : Prop :=
 precondition. -/
 def Admissible (ps : List ℕ) (xs : List (List ℕ)) : Prop :=
   ps.length = ir.params.length ∧ ir.Shaped ps ir.inputs xs ∧ ir.require ps xs = true
+
+/-- Parameters keep their tapes. Output ports may reuse the input tapes. -/
+def requiredTapes : ℕ := ir.params.length + max ir.inputs.length ir.outputs.length
+
+/-- Encoding an output must lose neither elements nor high bits. -/
+def OutputsShaped : Prop :=
+  ∀ ps xs, ir.Admissible ps xs → ∀ cs : List Bool, cs.length = ir.randAt ps →
+    ir.Shaped ps ir.outputs (ir.meaning ps xs cs)
 
 /-- `x` in `w` bits, most significant first. -/
 def bitsBE (w x : ℕ) : List Bool := ((List.range w).map x.testBit).reverse
@@ -180,7 +190,8 @@ structure Impl (ir : IR) where
   steps : List ℕ → ℕ
   /-- A bound on the description length of the machine. -/
   size : ℕ
-  machine : ∃ A : IRMachine, A.Implements ir steps ∧ A.descLen ≤ size
+  machine : ∃ A : IRMachine, A.Implements ir steps ∧ ir.requiredTapes ≤ A.tapes ∧ A.descLen ≤ size
+  shaped : ir.OutputsShaped
   tight : ∃ C, 0 < C ∧ ∀ ps, ps.length = ir.params.length →
     steps ps ≤ C * (cost.eval 0 (ir.env ps) + 1) ∧ cost.eval 0 (ir.env ps) ≤ C * steps ps
 

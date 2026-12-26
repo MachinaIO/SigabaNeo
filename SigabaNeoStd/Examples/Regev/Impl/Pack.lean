@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.Basic
 
 /-!
@@ -109,7 +110,7 @@ end PackTM
 
 /-- **`Pack` on column primitives**, `Θ(n w + log n + log w)` steps. -/
 def Pack.tm : Impl Pack :=
-  progImpl Pack PackTM.prog (.add (.mul "n" "w") (.add (.clog2 "n") (.clog2 "w")))
+  progImpl Pack Pack.shaped PackTM.prog (.add (.mul "n" "w") (.add (.clog2 "n") (.clog2 "w")))
     PackTM.implements rfl
     ⟨20, by norm_num, fun ps hps => by
     match ps, hps with

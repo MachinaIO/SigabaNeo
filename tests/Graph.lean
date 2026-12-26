@@ -28,9 +28,46 @@ example : (toIR (progM clearSize)).Implements pass fun ps => exactTime clearSize
   funext i
   fin_cases i <;> simp [clearSize, Graph.IR.inputStore, Graph.IR.outputStore, Graph.IR.words, pass]
 
+-- The same machine that proves the word law must have room for every port.
+private def twoPorts : Graph.IR where
+  name := "TwoPorts"
+  params := []
+  inputs := []
+  outputs := [{ name := "a", count := 0, width := 1 }, { name := "b", width := 1 }]
+  meaning _ _ _ := [[], [1]]
+
+example (m : Graph.Impl twoPorts) : ∃ A : Graph.IRMachine,
+    A.Implements twoPorts m.steps ∧ 2 ≤ A.tapes ∧ A.descLen ≤ m.size := m.machine
+
+-- Neither the high bits nor surplus elements may disappear in the tape encoding.
+private def oneBit (out : List ℕ) : Graph.IR where
+  name := "OneBit"
+  params := []
+  inputs := []
+  outputs := [{ name := "a", width := 1 }]
+  meaning _ _ _ := [out]
+
+example : IsEmpty (Graph.Impl (oneBit [2])) := by
+  refine ⟨fun m => ?_⟩
+  have h := m.shaped [] [] ⟨rfl, ⟨rfl, by simp [oneBit]⟩, rfl⟩ [] rfl
+  simp [Graph.IR.Shaped, oneBit, Graph.Size.eval] at h
+
+example : IsEmpty (Graph.Impl (oneBit [0, 1])) := by
+  refine ⟨fun m => ?_⟩
+  have h := m.shaped [] [] ⟨rfl, ⟨rfl, by simp [oneBit]⟩, rfl⟩ [] rfl
+  simp [Graph.IR.Shaped, oneBit, Graph.Size.eval] at h
+
 end SigabaNeo.Tests.Direct
 
 open SigabaNeo SigabaNeo.DSL SigabaNeo.Graph SigabaNeo.Graph.Examples.PolyMul
+
+-- Even an empty body pays for every padded input bit and the length word.
+private def inputOnly : Implementation where
+  name := "input"
+  buffers := [⟨"data", .kappa, 8⟩, ⟨"len", 1, 4⟩]
+  algorithms := [⟨"load", ["data", "len"], [], .seq []⟩]
+
+#guard (⟨inputOnly, "load", 5⟩ : Program 0).cost == 1 + Program.descLen inputOnly + 44
 
 /-! ### Orders of size expressions -/
 
@@ -164,14 +201,16 @@ def FakeMul : IR := { Word.AddMod with name := "MulMod" }
 
 def FakeMul.columns : Impl FakeMul :=
   let m := Word.AddMod.columns
-  ⟨"columns", m.cost, m.steps, m.size, m.machine.elim fun A h => ⟨A, ⟨h.1.halts, h.1.correct⟩, h.2⟩, m.tight⟩
+  ⟨"columns", m.cost, m.steps, m.size, m.machine.elim fun A h => ⟨A, ⟨h.1.halts, h.1.correct⟩, h.2⟩,
+    m.shaped, m.tight⟩
 
 /-- `AddMod` under another name. -/
 def Plus : IR := { Word.AddMod with name := "Plus" }
 
 def Plus.columns : Impl Plus :=
   let m := Word.AddMod.columns
-  ⟨"columns", m.cost, m.steps, m.size, m.machine.elim fun A h => ⟨A, ⟨h.1.halts, h.1.correct⟩, h.2⟩, m.tight⟩
+  ⟨"columns", m.cost, m.steps, m.size, m.machine.elim fun A h => ⟨A, ⟨h.1.halts, h.1.correct⟩, h.2⟩,
+    m.shaped, m.tight⟩
 
 end Alt
 
@@ -234,3 +273,16 @@ unsafe def checkHashes : MetaM Unit := do
   unless t.length == 1 do throwError "two implementations of one IR are one IR: {t}"
 
 #eval checkHashes
+
+-- The evaluated call survives even though the syntax walk cannot see its constructor.
+opaque cachedOperation : Op := ⟨Word.AddMod, Word.AddMod.columns⟩
+
+def hiddenGraph : Implementation where
+  name := "hidden"
+  buffers := ["a", "b", "q", "c"].map fun b => ⟨b, 1, 8⟩
+  algorithms := [⟨"Add", ["a", "b", "q"], ["c"], .call cachedOperation [8]
+    [{buf := "a"}, {buf := "b"}, {buf := "q"}] [{buf := "c"}]⟩]
+
+/-- error: missing hash or definition for IR AddMod -/
+#guard_msgs in
+#graph_report hiddenGraph

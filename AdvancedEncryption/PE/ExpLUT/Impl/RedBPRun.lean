@@ -1,3 +1,4 @@
+import PE.ExpLUT.Impl.RedShapes
 import PE.ExpLUT.Impl.RedBPRunTime
 
 /-!
@@ -223,6 +224,6 @@ end BPRunTM
 a scan of the `b 2^b` bits of the table block, `Θ(Mc²)` steps for
 `Mc = T 2^b b + b 2^b + T + b + 8 k + ⌈log₂ S⌉ + 1`. -/
 def BPRun.tm : Impl BPRun :=
-  progImpl BPRun BPRunTM.prog BPRunTM.cost BPRunTM.implements BPRunTM.charges BPRunTM.tight
+  progImpl BPRun BPRun.shaped BPRunTM.prog BPRunTM.cost BPRunTM.implements BPRunTM.charges BPRunTM.tight
 
 end AdvancedEncryption.ExpLUT.Red

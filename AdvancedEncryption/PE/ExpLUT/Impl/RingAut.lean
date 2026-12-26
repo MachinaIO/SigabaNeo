@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.RingAutBranch
 import SigabaNeoStd.Machines.IRMachine.ExpLUTArith.VecMat
 import SigabaNeoStd.Machines.IRMachine.Branch
@@ -362,7 +363,8 @@ noncomputable def Aut.tm : Impl Aut where
   cost := AutTM.costE
   steps := AutTM.steps
   size := AutTM.sizeBound
-  machine := ⟨_, AutTM.implements, AutTM.descLen_le⟩
+  shaped := Aut.shaped
+  machine := ⟨_, AutTM.implements, by decide, AutTM.descLen_le⟩
   tight := AutTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

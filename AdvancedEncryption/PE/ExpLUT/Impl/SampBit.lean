@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.SampU
 import SigabaNeoStd.Machines.IRMachine.ExpLUTSamp.Bit
 
@@ -274,7 +275,8 @@ noncomputable def SampleBit.tm : Impl SampleBit where
   cost := bitCost
   steps := sampSteps SampleBit preB 11 postB mBit
   size := (toIR (sampMachine preB 11 10 postB)).descLen
-  machine := ⟨_, implements_Bit, le_rfl⟩
+  shaped := SampleBit.shaped
+  machine := ⟨_, implements_Bit, by decide, le_rfl⟩
   tight := tight_Bit
 
 end AdvancedEncryption.ExpLUT.Arch

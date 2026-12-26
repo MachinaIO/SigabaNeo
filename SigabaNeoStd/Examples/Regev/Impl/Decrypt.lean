@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.ArithBlocks
 
 /-!
@@ -662,7 +663,7 @@ end DecryptTM
 /-- **`Decrypt` on column primitives**, `Θ((n w + n + 1) S)` steps for
 `S = n w + n + w + ⌈log₂ n⌉ + ⌈log₂ w⌉ + 1`. -/
 def Decrypt.tm : Impl Decrypt :=
-  progImpl Decrypt DecryptTM.prog
+  progImpl Decrypt Decrypt.shaped DecryptTM.prog
     (.mul (.add (.mul "n" "w") (.add "n" 1))
     (.add (.mul "n" "w") (.add "n" (.add "w" (.add (.clog2 "n") (.add (.clog2 "w") 1))))))
     DecryptTM.implements (by decide)

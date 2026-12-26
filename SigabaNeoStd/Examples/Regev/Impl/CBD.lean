@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.Basic
 import SigabaNeoStd.Machines.IRMachine.Unary
 
@@ -1156,7 +1157,7 @@ end CBDTM
 /-- **`CBD` on column primitives**, `Θ((n η + n w + n)(n η + n w + n + w + η) + log n + log w +
 log η)` steps. -/
 def CBD.tm : Impl CBD :=
-  coinsImpl CBD CBDTM.pre 10 9 CBDTM.post
+  coinsImpl CBD CBD.shaped CBDTM.pre 10 9 CBDTM.post
     (.add (.mul (.add (.add (.mul "n" "eta") (.mul "n" "w")) "n")
       (.add (.add (.add (.add (.mul "n" "eta") (.mul "n" "w")) "n") "w") "eta"))
       (.add (.clog2 "n") (.add (.clog2 "w") (.clog2 "eta"))))

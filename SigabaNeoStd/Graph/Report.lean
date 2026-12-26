@@ -396,7 +396,7 @@ unsafe def envInfo (c : Name) : MetaM EnvInfo := do
       let mc := m.getAppFn.constName?
       let src ← match mc with
         | some n => sourceOf n
-        | none => pure ""
+        | none => pure (toString (← ppExpr m))
       let cn := (mc.map toString).getD ""
       impls := impls.push ⟨name, label, cn, src⟩
   let irConsts := irs.toList.map (·.const)
@@ -429,6 +429,12 @@ unsafe def implementationJson (c : Name) : MetaM Json := do
   let info ← envInfo c
   let e ← reportExpr (mkConst c)
   let impl ← evalExpr Implementation (mkConst ``Implementation) e
+  for op in impl.ops do
+    let ir := irInfo info op.ir.name
+    if ir.hash.isEmpty || ir.source.trimAscii.isEmpty then
+      throwError "missing hash or definition for IR {op.ir.name}"
+    if (implInfo info op).source.trimAscii.isEmpty then
+      throwError "missing definition for implementation {op.ir.name}.{op.impl.label}"
   return json impl info
 
 /-- `#graph_report I` prints the report of the implementation `I` as one line of JSON. -/

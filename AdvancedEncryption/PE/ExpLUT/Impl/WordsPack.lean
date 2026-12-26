@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.WordsBasic
 import SigabaNeoStd.Machines.IRMachine.Branch
 
@@ -80,7 +81,8 @@ def Pack.tm : Impl Pack where
   cost := .mul "n" "w"
   steps ps := exactTime PackTM.prog (fun j => canon Pack 3 ps (PackTM.e j))
   size := 6 * PackTM.prog.size * 3 ^ 3 * IRMachine.entryBits 3 PackTM.prog.size
-  machine := ⟨_, PackTM.implements, by rw [descLen_toIR, card_state]⟩
+  shaped := Pack.shaped
+  machine := ⟨_, PackTM.implements, by decide, by rw [descLen_toIR, card_state]⟩
   tight := ⟨5, by norm_num, fun ps hps => by
     match ps, hps with
     | [n, w], _ =>

@@ -51,36 +51,32 @@ section SetupLen
 
 variable (C : Consts) (A : Implementation) (M : ℕ) (j : String)
 
-theorem len_fill (hM : Bnd C M) (ins : List String) (shapes : List (ℕ × ℕ))
+theorem len_fill (hM : Bnd C M) (ins : List String)
     (hb : ∀ b ∈ ins, b.length ≤ M) (hlw : ∀ x, sizeLen (lexp A x) + sizeLen (wexp A x) ≤ M) :
-    ∀ n ∈ fillInputs C A ins shapes C.κ, nodeLen n ≤ Kq M := by
+    ∀ n ∈ fillInputs C A ins, nodeLen n ≤ Kq M := by
   obtain ⟨hκ, hL, hQ, hW, hV, hm, hn, hK, hmn, hPK, hCT, hLans, hNx, hZ, h1⟩ := hM
   have := size_le_self C.κ; have := size_le_self C.W
   intro n hn
-  unfold fillInputs at hn
-  split at hn
-  · simp at hn
-  · rename_i b n0 w0 rest h
-    have hbl : b.length ≤ M := hb b (List.of_mem_zip (h ▸ List.mem_cons_self)).1
-    have := size_le_self (min C.κ (n0 * w0))
-    have : min C.κ (n0 * w0) ≤ C.κ := min_le_left _ _
-    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_map] at hn
-    rcases hn with (rfl | rfl) | ⟨⟨b', s'⟩, hm', rfl⟩
-    · simp [nodeLen, sizeLen, refLen, indexLen, fr, Kq, Smax]; omega
+  cases ins with
+  | nil => simp [fillInputs] at hn
+  | cons b rest =>
+    have hbl := hb b List.mem_cons_self
+    simp only [fillInputs, List.mem_cons, List.mem_map] at hn
+    rcases hn with rfl | ⟨b', hm', rfl⟩
     · have := hlw b
       simp [nodeLen, sizeLen, refLen, indexLen, fr, Kq, Smax, String.length_append, ap]; omega
     · have := hlw b'
-      have : b'.length ≤ M := hb b' (List.of_mem_zip (h ▸ List.mem_cons_of_mem _ hm')).1
+      have : b'.length ≤ M := hb b' (List.mem_cons_of_mem _ hm')
       simp [nodeLen, sizeLen, refLen, indexLen, fr, Kq, Smax, String.length_append, ap]; omega
 
-theorem len_setup (hM : Bnd C M) (ins : List String) (shapes : List (ℕ × ℕ))
+theorem len_setup (hM : Bnd C M) (ins : List String)
     (hb : ∀ b ∈ ins, b.length ≤ M) (hlw : ∀ x, sizeLen (lexp A x) + sizeLen (wexp A x) ≤ M) :
-    nodeLen (setup C A j ins shapes) ≤ Kh M j + (ins.length + 1) * Kq M := by
-  have hf := sum_le_len_mul nodeLen (Kq M) _ (len_fill C A M hM ins shapes hb hlw)
-  have hl := fillInputs_length C A ins shapes C.κ
+    nodeLen (setup C A j ins) ≤ Kh M j + (ins.length + 1) * Kq M := by
+  have hf := sum_le_len_mul nodeLen (Kq M) _ (len_fill C A M hM ins hb hlw)
+  have hl := fillInputs_length C A ins
   have hl' := Nat.mul_le_mul_right (Kq M) hl
   rw [setup, nodeLen_seq, List.map_append, List.sum_append]
-  generalize fillInputs C A ins shapes C.κ = fl at hf hl hl' ⊢
+  generalize fillInputs C A ins = fl at hf hl hl' ⊢
   obtain ⟨hκ, hL, hQ, hW, hV, hm, hn, hK, hmn, hPK, hCT, hLans, hNx, hZ, h1⟩ := hM
   have := size_le_self C.κ; have := size_le_self C.W; have := size_le_self C.V
   have := size_le_self C.m; have := size_le_self C.n; have := size_le_self C.K
@@ -208,7 +204,7 @@ theorem len_main (hM : Bnd C M) (hD2 : 2 * descLen A + 2 ≤ M) (ha : a ∈ A.al
   have hinl : a.inputs.length ≤ descLen A := by
     have := strs_count (a.inputs ++ a.outputs)
     simp only [alT, List.length_append] at hT this; omega
-  have hs := len_setup C A M (jv A) hM a.inputs (Program.shapes A kA a.inputs) hin
+  have hs := len_setup C A M (jv A) hM a.inputs hin
     (fun x => by have := sizeLen_lexp A x; have := sizeLen_wexp A x; omega)
   have ht := len_xf C A M (descLen A) (descLen A + 1) (wexp A) hM
     (fun x _ => sizeLen_wexp A x) le_rfl (wexp A) a.body (fun x _ => sizeLen_wexp A x)

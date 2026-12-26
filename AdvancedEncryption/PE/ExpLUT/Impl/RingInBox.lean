@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.RingInBoxTime
 import SigabaNeoStd.Machines.IRMachine.ExpLUTRing.Gate
 
@@ -311,7 +312,8 @@ noncomputable def InBox.tm : Impl InBox where
       (InBoxTM.bitP true).State) ⊕ (InBoxTM.bitP true).State)) * 3 ^ 22 *
     IRMachine.entryBits 22 (Fintype.card (Option (Option ((relay InBox InBoxTM.prog).State ⊕
       (InBoxTM.bitP true).State) ⊕ (InBoxTM.bitP true).State)))
-  machine := ⟨_, InBoxTM.implements, le_of_eq (descLen_toIR _)⟩
+  shaped := InBox.shaped
+  machine := ⟨_, InBoxTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
   tight := InBoxTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

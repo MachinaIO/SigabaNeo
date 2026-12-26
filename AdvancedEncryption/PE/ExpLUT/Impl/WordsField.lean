@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.WordsFieldIR
 
 /-!
@@ -346,6 +347,6 @@ end FieldTM
 /-- **`Field` on column primitives**: a streaming decoder over the bits of `w`, then a shift of
 the field, `Θ((L + M + 1) (L + M + Wl + log n + log j + log x + 1))` steps. -/
 def Field.tm : Impl Field :=
-  progImpl Field FieldTM.prog FieldTM.cost FieldTM.implements FieldTM.charges FieldTM.tight
+  progImpl Field Field.shaped FieldTM.prog FieldTM.cost FieldTM.implements FieldTM.charges FieldTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

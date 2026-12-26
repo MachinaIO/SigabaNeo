@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.LutBound
 import PE.ExpLUT.Impl.LutObl
 import SigabaNeoStd.Machines.IRMachine.ExpLUTRing.Gate
@@ -289,7 +290,8 @@ noncomputable def LutCoefs.tm : Impl LutCoefs where
       LutTM.zprog.State)) * 3 ^ 68 *
     IRMachine.entryBits 68 (Fintype.card (Option (Option (LutTM.prog.State ⊕ LutTM.zprog.State) ⊕
       LutTM.zprog.State)))
-  machine := ⟨_, LutTM.implements, le_of_eq (descLen_toIR _)⟩
+  shaped := LutCoefs.shaped
+  machine := ⟨_, LutTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
   tight := LutTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

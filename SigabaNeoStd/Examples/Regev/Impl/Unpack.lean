@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.Basic
 
 /-!
@@ -122,7 +123,7 @@ end UnpackTM
 
 /-- **`Unpack` on column primitives**, `Θ(n w + log n + log w)` steps. -/
 def Unpack.tm : Impl Unpack :=
-  progImpl Unpack UnpackTM.prog (.add (.mul "n" "w") (.add (.clog2 "n") (.clog2 "w")))
+  progImpl Unpack Unpack.shaped UnpackTM.prog (.add (.mul "n" "w") (.add (.clog2 "n") (.clog2 "w")))
     UnpackTM.implements rfl
     ⟨20, by norm_num, fun ps hps => by
     match ps, hps with

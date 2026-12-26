@@ -34,7 +34,7 @@ theorem HB_coins_zero : (HB : Handler NB).coins 0 = (pure [] : NB (List Bool)) :
   rw [HB_eq]; exact SigabaNeo.Examples.Regev.Red.HB_coins_zero
 
 theorem oConst_eq : oConst = SigabaNeo.Examples.Regev.Red.oConst := rfl
-theorem oFC_eq : oFC = SigabaNeo.Examples.Regev.Red.oFC := rfl
+theorem oPW_eq : oPW = SigabaNeo.Examples.Regev.Red.oPW := rfl
 theorem oLR_eq : oLR = SigabaNeo.Examples.Regev.Red.oLR := rfl
 
 /-! ### The named sizes of the own code -/

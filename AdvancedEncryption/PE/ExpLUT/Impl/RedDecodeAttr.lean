@@ -1,3 +1,4 @@
+import PE.ExpLUT.Impl.RedShapes
 import PE.ExpLUT.Impl.RedDecodeAttrIR
 
 /-!
@@ -239,7 +240,7 @@ end DecodeAttrTM
 /-- **`DecodeAttr` on column primitives**: `k` rounds of eight positions of the query word and
 eight shifts of the byte, `Θ((8 k + 1) (L + W + 8 k + 1))` steps. -/
 def DecodeAttr.tm : Impl DecodeAttr :=
-  progImpl DecodeAttr DecodeAttrTM.prog DecodeAttrTM.cost DecodeAttrTM.implements
+  progImpl DecodeAttr DecodeAttr.shaped DecodeAttrTM.prog DecodeAttrTM.cost DecodeAttrTM.implements
     DecodeAttrTM.charges DecodeAttrTM.tight
 
 end AdvancedEncryption.ExpLUT.Red

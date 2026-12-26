@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.PortBlocks
 import SigabaNeoStd.Machines.IRMachine.Branch
 
@@ -1018,7 +1019,8 @@ def PortWrite.tm : Impl PortWrite where
   steps := PortWriteTM.steps
   size := 6 * (PortWriteTM.pF.size + PortWriteTM.pD.size + 1 + PortWriteTM.pD.size + 1) * 3 ^ 26 *
     IRMachine.entryBits 26 (PortWriteTM.pF.size + PortWriteTM.pD.size + 1 + PortWriteTM.pD.size + 1)
-  machine := ⟨_, PortWriteTM.implements, by
+  shaped := PortWrite.shaped
+  machine := ⟨_, PortWriteTM.implements, by decide, by
     rw [descLen_toIR, Fintype.card_option, Fintype.card_sum, Fintype.card_option,
       Fintype.card_sum, card_state, card_state]⟩
   tight := PortWriteTM.tight

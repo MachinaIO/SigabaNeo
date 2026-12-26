@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Machines.IRMachine.Unary
 import SigabaNeoStd.Examples.Regev.Impl.Basic
 
@@ -468,7 +469,7 @@ end ConstTM
 
 /-- **`Const` on column primitives**, `Θ((w + log c)²)` steps. -/
 def Const.tm : Impl Const :=
-  progImpl Const ConstTM.prog
+  progImpl Const Const.shaped ConstTM.prog
     (.mul (.add "w" (.clog2 "c")) (.add "w" (.clog2 "c")))
     ConstTM.implements (by decide)
     ⟨1000, by norm_num, fun ps hps => by

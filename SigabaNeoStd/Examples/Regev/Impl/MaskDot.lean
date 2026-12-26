@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.ArithBlocks
 
 /-!
@@ -491,7 +492,7 @@ end MaskDotTM
 /-- **`MaskDot` on column primitives**, `Θ(S²)` steps for
 `S = m w + m + w + ⌈log₂ m⌉ + ⌈log₂ w⌉ + 1`. -/
 def MaskDot.tm : Impl MaskDot :=
-  progImpl MaskDot MaskDotTM.prog
+  progImpl MaskDot MaskDot.shaped MaskDotTM.prog
     (.mul (.add (.mul "m" "w") (.add "m" (.add "w" (.add (.clog2 "m") (.add (.clog2 "w") 1)))))
     (.add (.mul "m" "w") (.add "m" (.add "w" (.add (.clog2 "m") (.add (.clog2 "w") 1))))))
     MaskDotTM.implements (by decide)

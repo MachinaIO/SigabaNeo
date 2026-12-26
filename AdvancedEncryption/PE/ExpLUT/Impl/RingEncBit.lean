@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.IR
 import SigabaNeoStd.Examples.Regev.Impl.ArithBlocks
 import SigabaNeoStd.Examples.Regev.Impl.Const
@@ -735,7 +736,8 @@ noncomputable def EncBit.tm : Impl EncBit where
       EncBitTM.triv.State) ⊕ EncBitTM.triv.State)) * 3 ^ 11 *
     IRMachine.entryBits 11 (Fintype.card (Option (Option ((relay EncBit EncBitTM.prog).State ⊕
       EncBitTM.triv.State) ⊕ EncBitTM.triv.State)))
-  machine := ⟨_, EncBitTM.implements, le_of_eq (descLen_toIR _)⟩
+  shaped := EncBit.shaped
+  machine := ⟨_, EncBitTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
   tight := EncBitTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

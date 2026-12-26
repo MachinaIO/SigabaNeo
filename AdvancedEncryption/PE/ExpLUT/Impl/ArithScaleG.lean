@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.ArithMatMulT
 import SigabaNeoStd.Machines.IRMachine.ExpLUTScale.Prog
 
@@ -504,7 +505,8 @@ noncomputable def ScaleG.tm : Impl ScaleG where
   cost := ArithScaleGTM.costE
   steps := ArithScaleGTM.steps
   size := ArithScaleGTM.sizeBound
-  machine := ⟨_, ArithScaleGTM.implements, ArithScaleGTM.descLen_le⟩
+  shaped := ScaleG.shaped
+  machine := ⟨_, ArithScaleGTM.implements, by decide, ArithScaleGTM.descLen_le⟩
   tight := ArithScaleGTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

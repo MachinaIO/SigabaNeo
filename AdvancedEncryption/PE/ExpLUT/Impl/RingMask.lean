@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.IR
 import SigabaNeoStd.Examples.Regev.Impl.Mux
 import SigabaNeoStd.Machines.IRMachine.ExpLUTRing.Gate
@@ -279,7 +280,8 @@ noncomputable def Mask.tm : Impl Mask where
   size := 6 * Fintype.card (Option ((relay Mask MaskTM.prog).State ⊕ MaskTM.triv.State)) * 3 ^ 4 *
     IRMachine.entryBits 4 (Fintype.card (Option ((relay Mask MaskTM.prog).State ⊕
       MaskTM.triv.State)))
-  machine := ⟨_, MaskTM.implements, le_of_eq (descLen_toIR _)⟩
+  shaped := Mask.shaped
+  machine := ⟨_, MaskTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
   tight := MaskTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

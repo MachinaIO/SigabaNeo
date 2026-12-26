@@ -137,11 +137,8 @@ theorem cost_rgraph (κ : ℕ) (A : Program 5) (b : Bool) (a : Algorithm)
     (⟨rgraph (Red.consts κ A b) A.graph A.κ a, "main", A.κ⟩ : Program).cost ≤
       Kfin * ((Mb κ A b + 1) ^ 10 * (A.cost + 1)) := by
   have ha : a ∈ A.graph.algorithms := List.mem_of_find?_eq_some hA
-  have hcA : A.cost = 1 + descLen A.graph +
-      exactWork A.graph A.κ (A.graph.body a) (A.graph.sizeEnv A.κ) := by
-    unfold Program.cost; rw [hA]
-  have hwT : exactWork A.graph A.κ (A.graph.body a) (A.graph.sizeEnv A.κ) ≤ A.cost := by
-    rw [hcA]; omega
+  have hcA := A.cost_eq hA
+  have hwT := A.exactWork_le_cost hA
   have hM := bnd_consts κ A b
   have hDT := descLen_le_cost A
   have hD2 : 2 * descLen A.graph + 2 ≤ Mb κ A b := by simp only [Mb]; omega
@@ -158,24 +155,32 @@ theorem cost_rgraph (κ : ℕ) (A : Program 5) (b : Bool) (a : Algorithm)
     simp [Implementation.algorithm?, rgraph, mainAlg]
   have hs : (rgraph (Red.consts κ A b) A.graph A.κ a).sizeEnv A.κ = A.graph.sizeEnv A.κ := rfl
   have hS := work_setup (Red.consts κ A b) A.graph A.κ a (Mb κ A b) (jv A.graph) hM A.κ
-    (A.graph.sizeEnv A.κ) a.inputs (Program.shapes A.graph A.κ a.inputs) hins
+    (A.graph.sizeEnv A.κ) a.inputs hins
+    (fun b' hb' => (Program.inputBits_bound A.graph A.κ hb').trans (by omega))
   have hW := work_top (Red.consts κ A b) A.graph A.κ a (Mb κ A b) (descLen A.graph) hM
     (by omega) A.κ (A.graph.body a) (A.graph.sizeEnv A.κ) (inv_body A.graph ha) hwM
   have hR := descLen_rgraph (Red.consts κ A b) A.graph A.κ a (Mb κ A b) hM hD2 ha
-  rw [Program.cost]
-  simp only [halg, hs]
+  have hIn : Program.inputBits (rgraph (Red.consts κ A b) A.graph A.κ a) A.κ
+      (mainAlg (Red.consts κ A b) A.graph A.κ a).inputs + 1 ≤ Mb κ A b := by
+    let C := Red.consts κ A b
+    change C.Nx * 1 + (1 * C.W + 0) + 1 ≤ Mb κ A b
+    simp only [C, Mb, Nat.one_mul, Nat.mul_one]
+    omega
+  rw [Program.cost_eq _ halg]
+  simp only [hs]
   rw [body_rgraph _ _ _ _ ha, work_seq]
   simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
   replace hW : exactWork (rgraph (Red.consts κ A b) A.graph A.κ a) A.κ
       (top A.graph (handle (Red.consts κ A b) (jv A.graph)) (A.graph.body a))
       (A.graph.sizeEnv A.κ) ≤ P (Mb κ A b) *
         exactWork A.graph A.κ (A.graph.body a) (A.graph.sizeEnv A.κ) := hW
+  generalize Program.inputBits (rgraph _ _ _ _) _ _ = inBits at hIn ⊢
   generalize exactWork A.graph A.κ (A.graph.body a) (A.graph.sizeEnv A.κ) = w at *
   generalize A.cost = T at *
   generalize Mb κ A b = M at *
   simp only [P] at hW
   generalize descLen (rgraph _ _ _ _) = dR at hR ⊢
-  generalize exactWork (rgraph _ _ _ _) _ (setup _ _ _ _ _) _ = ws at hS ⊢
+  generalize exactWork (rgraph _ _ _ _) _ (setup _ _ _ _) _ = ws at hS ⊢
   generalize exactWork (rgraph _ _ _ _) _ (top _ _ _) _ = wt at hW ⊢
   clear hM hA ha halg hs hcA hDT hD2 hins
   have hKe := Kfin_eq
@@ -185,7 +190,7 @@ theorem cost_rgraph (κ : ℕ) (A : Program 5) (b : Bool) (a : Algorithm)
   have hX : 1 ≤ M + 1 := by omega
   have p35 : (M + 1) ^ 3 ≤ (M + 1) ^ 10 := Nat.pow_le_pow_right hX (by norm_num)
   have hZ : (M + 1) ^ 10 ≤ (M + 1) ^ 10 * (T + 1) := Nat.le_mul_of_pos_right _ (by omega)
-  have h1 : 1 ≤ (M + 1) ^ 10 := Nat.one_le_pow _ _ hX
+  have h1 : M + 1 ≤ (M + 1) ^ 10 := Nat.le_self_pow (by decide) _
   have a1 : 300 * (S + 200) * (M + 1) ^ 3 ≤ 300 * (S + 200) * ((M + 1) ^ 10 * (T + 1)) :=
     Nat.mul_le_mul_left _ (le_trans p35 hZ)
   have a2 : (2 * M + 14) * (2 * (M + 1) * (c * (16 * (M + 1) ^ 8))) ≤

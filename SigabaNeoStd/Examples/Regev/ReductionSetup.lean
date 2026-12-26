@@ -157,7 +157,7 @@ theorem run_parse (m n K N W : ℕ) (ax axl aA ab : Array ℕ) (bA bb : Buffer)
       hwb, e0, e0]
   rfl
 
-theorem run_fill (c w L W : Size) (ry rk r : Ref) (ay ak ao : Array ℕ) (bo : Buffer)
+theorem run_fill (c w L W : Size) (ry rk r rl : Ref) (ay ak ao : Array ℕ) (bo : Buffer)
     (hly : s.lookup ry.buf = some ay) (hszy : ry.idx.eval κ env + L.eval κ env ≤ ay.size)
     (hyb : ∀ x ∈ (ay.toList.drop (ry.idx.eval κ env)).take (L.eval κ env), x < 2 ^ 1)
     (hlk : s.lookup rk.buf = some ak) (hszk : rk.idx.eval κ env + 1 ≤ ak.size)
@@ -167,11 +167,13 @@ theorem run_fill (c w L W : Size) (ry rk r : Ref) (ay ak ao : Array ℕ) (bo : B
     (hwo : ∀ x ∈ chunks (c.eval κ env) (w.eval κ env)
       ((natsToBits (fit (L.eval κ env) ((ay.toList.drop (ry.idx.eval κ env)).take (L.eval κ env)))).take
         (((ak.toList.drop (rk.idx.eval κ env)).take 1).headD 0)), x < 2 ^ bo.width.eval κ env) :
-    Node.run impl κ HB (.call oFC [c, w, L, W] [ry, rk] [r]) env s =
-      pure (s.put r.buf (setAt ao (r.idx.eval κ env) (chunks (c.eval κ env) (w.eval κ env)
+    Node.run impl κ HB (.call oPW [c, w, L, W] [ry, rk] [r, rl]) env s =
+      (writeRef impl κ (s.put r.buf (setAt ao (r.idx.eval κ env) (chunks (c.eval κ env) (w.eval κ env)
       ((natsToBits (fit (L.eval κ env) ((ay.toList.drop (ry.idx.eval κ env)).take (L.eval κ env)))).take
-        (((ak.toList.drop (rk.idx.eval κ env)).take 1).headD 0))))) := by
-  simp only [Node.run.eq_1, oFC, FillChunks, IR.env, IR.randAt, pt, par, port, elem,
+        (((ak.toList.drop (rk.idx.eval κ env)).take 1).headD 0))))) env rl
+        [min (min (((ak.toList.drop (rk.idx.eval κ env)).take 1).headD 0) (L.eval κ env))
+          (c.eval κ env * w.eval κ env) % 2 ^ W.eval κ env] : NB Store) := by
+  simp only [Node.run.eq_1, oPW, PortWrite, IR.env, IR.randAt, pt, par, port, elem,
     List.map_cons, List.map_nil, List.mapM_nil, List.length_nil, List.length_cons,
     guardM, Size.eval, List.zip_cons_cons, List.lookup, String.reduceBEq, decide_true,
     ite_true, pure_bind, List.all_nil, and_self, List.getD_cons_zero,
@@ -184,7 +186,8 @@ theorem run_fill (c w L W : Size) (ry rk r : Ref) (ay ak ao : Array ℕ) (bo : B
     List.not_mem_nil, false_implies, forall_const, true_and, and_true]
   rw [ite_pos' ⟨hyb, hkb⟩]
   simp only [LawfulFailure.pure_eq, pure_bind]
-  exact writeRef_eq impl κ s env r _ ao bo hlo hbo (by simpa using hszo) hwo
+  rw [writeRef_eq impl κ s env r _ ao bo hlo hbo (by simpa using hszo) hwo, pure_bind]
+  simp [natsToBits, fit]
 
 theorem run_len (c w W : Size) (rk r : Ref) (ak ao : Array ℕ) (bo : Buffer)
     (hlk : s.lookup rk.buf = some ak) (hszk : rk.idx.eval κ env + 1 ≤ ak.size)
@@ -593,18 +596,20 @@ theorem run_fill_pre (b : String) (L W : ℕ) (ao : Array ℕ) (bA : Buffer)
     (hwo : ∀ x ∈ chunks ((lexp A b).eval kA env) ((wexp A b).eval kA env)
       ((natsToBits (fit L ((f "r.in").toList.take L))).take (((f "r.inl").toList.take 1).headD 0)),
       x < 2 ^ bA.width.eval kA env) :
-    Node.run (rgraph C A kA a) kA HB (.call oFC [lexp A b, wexp A b, cs L, cs W]
-        [fr "r.in", fr "r.inl"] [fr (ap ++ b)]) env (own C f Z) =
-      pure (own C f (Z.put b (setAt ao 0 (chunks ((lexp A b).eval kA env) ((wexp A b).eval kA env)
+    Node.run (rgraph C A kA a) kA HB (.call oPW [lexp A b, wexp A b, cs L, cs W]
+        [fr "r.in", fr "r.inl"] [fr (ap ++ b), fr "r.il"]) env (own C f Z) =
+      (writeRef (rgraph C A kA a) kA (own C f (Z.put b (setAt ao 0 (chunks ((lexp A b).eval kA env) ((wexp A b).eval kA env)
       ((natsToBits (fit L ((f "r.in").toList.take L))).take
-        (((f "r.inl").toList.take 1).headD 0)))))) := by
+        (((f "r.inl").toList.take 1).headD 0)))))) env (fr "r.il")
+        [min (min (((f "r.inl").toList.take 1).headD 0) L)
+          ((lexp A b).eval kA env * (wexp A b).eval kA env) % 2 ^ W] : NB Store) := by
   have e0 : ∀ r : String, (fr r).idx.eval kA env = 0 := fun r => by
     simp [fr, Index.eval, Size.eval]
   have ecs : ∀ n, (cs n).eval kA env = n := fun _ => rfl
   have mem : ∀ x ∈ ["r.in", "r.inl"], x ∈ (ownBuffers C C.κ).map Buffer.name := by
     simp [ownBuffers, scratch, cbuf]
   have := run_fill (rgraph C A kA a) kA (own C f Z) env (lexp A b) (wexp A b) (cs L) (cs W)
-    (fr "r.in") (fr "r.inl") (fr (ap ++ b)) (f "r.in") (f "r.inl") ao (bA.prefixed ap)
+    (fr "r.in") (fr "r.inl") (fr (ap ++ b)) (fr "r.il") (f "r.in") (f "r.inl") ao (bA.prefixed ap)
     (lookup_own C f Z _ (mem _ (by simp [fr]))) (by rw [e0]; simpa [ecs] using hszy)
     (by rw [e0]; simpa [ecs] using hyb) (lookup_own C f Z _ (mem _ (by simp [fr])))
     (by rw [e0]; simpa [ecs] using hszk) (by rw [e0]; simpa [ecs] using hkb)
@@ -700,8 +705,8 @@ def own13 (j : String) : List Node := [
     .call oUnpack [cs (C.m * C.n), cs C.K] [fr "r.A"] [fr "r.vals"],
     .call oConst [cs C.W, cs 1] [] [fr "r.cnt"]]
 
-theorem setup_eq (j : String) (ins : List String) (shapes : List (ℕ × ℕ)) :
-    setup C A j ins shapes = .seq (own13 C j ++ fillInputs C A ins shapes C.κ) := rfl
+theorem setup_eq (j : String) (ins : List String) :
+    setup C A j ins = .seq (own13 C j ++ fillInputs C A ins) := rfl
 
 /-- The reduction's own buffers after the setup, with `il` in `r.il`. -/
 def fE (ρ : List Bool) (il : ℕ) : String → Array ℕ := fun x =>
@@ -1110,7 +1115,7 @@ theorem fE_r_inl (ρ : List Bool) (il : ℕ) : fE C p ρ il "r.inl" = #[C.κ] :=
 theorem run_fillInputs (ρ : List Bool) (hW : WideEnough C) (ins : List String)
     (hfit : A.inputsFit kA ins
       ((Program.wordIn (Program.shapes A kA ins) (input C.κ)).map List.toArray) = true) :
-    Node.runAll (rgraph C A kA a) kA HB (fillInputs C A ins (Program.shapes A kA ins) C.κ)
+    Node.runAll (rgraph C A kA a) kA HB (fillInputs C A ins)
         (A.sizeEnv kA) (own C (fE C p ρ 0) (zeroStore A kA)) =
       pure (own C (fE C p ρ (ilOf ins (Program.shapes A kA ins) C.κ))
         (A.initStore kA ins ((Program.wordIn (Program.shapes A kA ins) (input C.κ)).map
@@ -1142,33 +1147,31 @@ theorem run_fillInputs (ρ : List Bool) (hW : WideEnough C) (ins : List String)
     have hilOf : ilOf (b0 :: bs) (Program.shapes A kA (b0 :: bs)) C.κ = il := by
       simp only [ilOf, shapes_cons, List.zip_cons_cons]; rfl
     rw [hilOf]
-    simp only [fillInputs, shapes_cons, List.zip_cons_cons, List.cons_append, Node.runAll_cons]
-    -- the length of the word
-    rw [run_const_own C A kA a (fE C p ρ 0) (zeroStore A kA) (A.sizeEnv kA) C.W il (fr "r.il")
-      (by simp [ownBuffers, scratch, cbuf, fr]) (by simp [fE_r_il, fr, Index.eval, Size.eval])
-      (by simp [ownWidth, ownBuffers, scratch, cbuf, fr, Size.eval]),
-      pure_bind]
-    rw [show (fr "r.il").buf = "r.il" from rfl, fE_r_il,
-      show (fr "r.il").idx.eval kA (A.sizeEnv kA) = 0 by simp [fr, Index.eval, Size.eval],
-      setAt_full _ _ (by simp), Nat.mod_eq_of_lt hilW, fE_il, List.nil_append]
-    -- the word
+    simp only [fillInputs, shapes_cons, Node.runAll_cons]
     have hval : chunks ((lexp A b0).eval kA (A.sizeEnv kA)) ((wexp A b0).eval kA (A.sizeEnv kA))
-        ((natsToBits (fit C.κ ((fE C p ρ il "r.in").toList.take C.κ))).take
-          (((fE C p ρ il "r.inl").toList.take 1).headD 0)) =
+        ((natsToBits (fit C.κ ((fE C p ρ 0 "r.in").toList.take C.κ))).take
+          (((fE C p ρ 0 "r.inl").toList.take 1).headD 0)) =
         chunks n0 w0 (List.replicate C.κ true) := by
       rw [fE_r_in, fE_r_inl]
       simp [natsToBits, fit, List.take_append, List.take_replicate]; rfl
     have hlen0 : (chunks n0 w0 (List.replicate C.κ true)).length =
         (Array.replicate (bA0.length.eval kA (A.sizeEnv kA)) 0).size := by
       simp [chunks, hn0, lexp_of A b0 bA0 hbA0]
-    rw [run_fill_pre C A kA a (fE C p ρ il) (zeroStore A kA) (A.sizeEnv kA) b0
+    rw [run_fill_pre C A kA a (fE C p ρ 0) (zeroStore A kA) (A.sizeEnv kA) b0
       C.κ C.W (Array.replicate (bA0.length.eval kA (A.sizeEnv kA)) 0) bA0
       (by simp [fE_r_in]) (by simp [fE_r_in, List.take_replicate, List.mem_replicate])
       (by simp [fE_r_inl]) (by simp [fE_r_inl]; exact hκW)
       (by rw [zeroStore_lookup, hbA0]; rfl) hbA0 (by simp [lexp_of A b0 bA0 hbA0])
-      (by rw [hval]; exact hwid0), hval, setAt_full _ _ hlen0, pure_bind]
-    rw [shapes_eq' A kA bs, zip_map_self, List.map_map]
-    simp only [Function.comp_def]
+      (by rw [hval]; exact hwid0), hval, setAt_full _ _ hlen0, fE_r_inl,
+      show ((#[C.κ].toList.take 1).headD 0) = C.κ from rfl,
+      Nat.min_self, Nat.mod_eq_of_lt hilW,
+      writeRef_own C A kA a (fE C p ρ 0) _ (A.sizeEnv kA) (fr "r.il") [il]
+        (by simp [ownBuffers, scratch, cbuf, fr]) (by simp [fE_r_il, fr, Index.eval, Size.eval])
+        (by simp [ownWidth, ownBuffers, scratch, cbuf, fr, Size.eval]; exact hilW), pure_bind]
+    rw [show (fr "r.il").buf = "r.il" from rfl, fE_r_il,
+      show (fr "r.il").idx.eval kA (A.sizeEnv kA) = 0 by simp [fr, Index.eval, Size.eval],
+      setAt_full _ _ (by simp), fE_il]
+    rw [shapes_eq' A kA bs]
     have hsz0' : SizeOK A kA (zeroStore A kA) b0 := sizeOK_zero A kA b0 bA0 hbA0
     rw [run_lens C A kA a (fE C p ρ il) il (fE_r_il C p ρ il) hilW bs hfs' _ fun b hb => by
       obtain ⟨bA, hbA, -⟩ := hfs' b hb

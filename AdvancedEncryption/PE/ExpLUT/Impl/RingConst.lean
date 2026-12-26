@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.IR
 import SigabaNeoStd.Examples.Regev.Impl.Const
 import SigabaNeoStd.Examples.Regev.Impl.Logic
@@ -432,7 +433,8 @@ noncomputable def Const.tm : Impl Const where
       ConstRingTM.triv.State)) * 3 ^ 7 *
     IRMachine.entryBits 7 (Fintype.card (Option ((relay Const ConstRingTM.prog).State ⊕
       ConstRingTM.triv.State)))
-  machine := ⟨_, ConstRingTM.implements, le_of_eq (descLen_toIR _)⟩
+  shaped := Const.shaped
+  machine := ⟨_, ConstRingTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
   tight := ConstRingTM.tight
 
 

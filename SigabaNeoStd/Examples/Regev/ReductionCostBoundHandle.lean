@@ -75,7 +75,7 @@ macro "wk" : tactic => `(tactic| (first
   | with_reducible apply wk_andnot | with_reducible apply wk_mux | with_reducible apply wk_inc
   | with_reducible apply wk_unif | with_reducible apply wk_dec | with_reducible apply wk_tmv
   | with_reducible apply wk_md | with_reducible apply wk_unpack | with_reducible apply wk_parse
-  | with_reducible apply wk_lr | with_reducible apply wk_fc) <;>
+  | with_reducible apply wk_lr) <;>
   (simp [Size.eval, bindVar] <;> omega))
 
 theorem U_ge (M : ℕ) : 16 * (M + 1) ≤ Cs * (16 * (M + 1) ^ 8) := by
@@ -215,8 +215,9 @@ theorem work_writeAnswer (hM : Bnd C M) (κ : ℕ) (env : String → ℕ)
         [fr "r.l"] [t.1]).map fun n => exactWork (rgraph C A kA a) κ n env).sum ≤
         rest.length * (Cs * (16 * (M + 1) ^ 8)) := by
       rw [List.map_map]
-      refine le_trans (sum_le_len_mul _ (Cs * (16 * (M + 1) ^ 8)) rest fun t _ => ?_) le_rfl
-      exact wk_lr _ _ _ _ _ _ _ _ _ (by simp only [Size.eval]; omega)
+      refine le_trans (sum_le_len_mul _ (Cs * (16 * (M + 1) ^ 8)) rest fun t ht => ?_) le_rfl
+      exact wk_lr _ _ _ _ _ _ _ _ _ (hG t (List.mem_cons_of_mem _ ht))
+        (by simp only [Size.eval]; omega)
     simp only [writeAnswer, work_seq, List.map_cons, List.sum_cons, List.length_cons]
     refine le_trans (Nat.add_le_add h hr) ?_
     have e : (rest.length + 1) * (Cs * (16 * (M + 1) ^ 8)) =

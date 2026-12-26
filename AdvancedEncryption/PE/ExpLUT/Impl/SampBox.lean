@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.SampFlood
 import SigabaNeoStd.Machines.IRMachine.ExpLUTSamp.Box
 
@@ -39,7 +40,7 @@ theorem box_value (K X : ℕ) (c : List Bool) (hK : K ≠ 0) (hc : c.length = X)
 /-- **`SampleBox`**: Horner's rule and one modular subtraction per coefficient,
 `Θ((n N (B + K))²)` steps. -/
 noncomputable def SampleBox.tm : Impl SampleBox :=
-  sampImpl4 SampleBox rfl rfl rfl (fun _ _ _ _ => rfl) innerB extraB (fun X => X)
+  sampImpl4 SampleBox SampleBox.shaped rfl rfl rfl (fun _ _ _ _ => rfl) innerB extraB (fun X => X)
     (fun K X => Graph.IR.bitsBE (K + 1) (hB K X))
     (fun K X c => (bitsVal c % (2 ^ K - 1) + (2 ^ K - 1) - hB K X) % (2 ^ K - 1))
     (fun _ X M => RinH X M + RB M) (fun K X => boxCoef K X) 400 floodCost

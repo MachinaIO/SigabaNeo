@@ -3,10 +3,8 @@ import SigabaNeoStd.Examples.Regev.ReductionCostBoundHandle
 /-!
 # The cost of the reduction: the setup
 
-The setup of the reduction costs a polynomial in a bound `M` on its constants and on the number
-of the adversary's input buffers (`Red.work_setup`). The shapes of the adversary's input regions
-enter only `FillChunks` and `LenRegion`, whose output ports have width `0`: they cost nothing for
-them.
+The setup cost is polynomial in `M`, which bounds the reduction's constants,
+the number of input buffers and the bits in each input buffer.
 -/
 
 set_option linter.unusedSimpArgs false
@@ -19,20 +17,14 @@ section Setup
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (M : ℕ) (j : String)
 
-theorem fillInputs_length (ins : List String) (shapes : List (ℕ × ℕ)) (inpLen : ℕ) :
-    (fillInputs C A ins shapes inpLen).length ≤ ins.length + 1 := by
-  unfold fillInputs
-  split
-  · simp
-  · rename_i b n0 w0 rest h
-    have := congrArg List.length h
-    simp only [List.length_zip, List.length_cons] at this
-    simp only [List.length_append, List.length_cons, List.length_nil, List.length_map]
-    omega
+theorem fillInputs_length (ins : List String) :
+    (fillInputs C A ins).length ≤ ins.length + 1 := by
+  cases ins <;> simp [fillInputs]
 
 theorem work_setup (hM : Bnd C M) (κ : ℕ) (env : String → ℕ) (ins : List String)
-    (shapes : List (ℕ × ℕ)) (hins : ins.length ≤ M) :
-    exactWork (rgraph C A kA a) κ (setup C A j ins shapes) env ≤
+    (hins : ins.length ≤ M)
+    (hbits : ∀ b ∈ ins, (lexp A b).eval κ env * (wexp A b).eval κ env ≤ M) :
+    exactWork (rgraph C A kA a) κ (setup C A j ins) env ≤
       (2 * M + 14) * (2 * (M + 1) * (Cs * (16 * (M + 1) ^ 8))) := by
   obtain ⟨hκ, hL, hQ, hW, hV, hm, hn, hK, hmn, hPK, hCT, hLans, hNx, hZ, h1⟩ := hM
   have hU := U_ge M
@@ -54,17 +46,16 @@ theorem work_setup (hM : Bnd C M) (κ : ℕ) (env : String → ℕ) (ins : List 
         exact le_trans (Nat.mul_le_mul_right _ hκ) (by rw [Nat.mul_comm 2]; nlinarith)
     · simp [exactWork, leafGlue, fr, Size.eval]
       omega
-    · unfold fillInputs at hn
-      split at hn
-      · simp at hn
-      · simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
-          List.mem_map] at hn
-        rcases hn with (rfl | rfl) | ⟨t, _, rfl⟩
-        · exact le_trans (by wk) hU1
-        · exact le_trans (wk_fc _ _ _ _ _ _ _ _ _ M (by simp [Size.eval]; omega)
+    · cases ins with
+      | nil => simp [fillInputs] at hn
+      | cons b rest =>
+        simp only [fillInputs, List.mem_cons, List.mem_map] at hn
+        rcases hn with rfl | ⟨b', hb', rfl⟩
+        · exact le_trans (wk_pw _ _ _ _ _ _ _ _ _ M (hbits b List.mem_cons_self)
+            (by simp [Size.eval]; omega) (by simp [Size.eval]; omega)) hU1
+        · exact le_trans (wk_lr _ _ _ _ _ _ _ _ M (hbits b' (List.mem_cons_of_mem _ hb'))
             (by simp [Size.eval]; omega)) hU1
-        · exact le_trans (wk_lr _ _ _ _ _ _ _ _ M (by simp [Size.eval]; omega)) hU1
-  · have := fillInputs_length C A ins shapes C.κ
+  · have := fillInputs_length C A ins
     simp only [List.length_append, List.length_cons, List.length_nil]
     omega
 

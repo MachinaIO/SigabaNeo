@@ -1,3 +1,4 @@
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.Const
 
 /-!
@@ -460,7 +461,7 @@ end UniformTM
 
 /-- **`Uniform` on column primitives**, `Θ((n + w + n w)²)` steps. -/
 def Uniform.tm : Impl Uniform :=
-  coinsImpl Uniform UniformTM.pre 3 7 UniformTM.post
+  coinsImpl Uniform Uniform.shaped UniformTM.pre 3 7 UniformTM.post
     (.mul (.add (.add "n" "w") (.mul "n" "w")) (.add (.add "n" "w") (.mul "n" "w")))
     UniformTM.implements (by decide)
     ⟨1000, by norm_num, fun ps hps => by

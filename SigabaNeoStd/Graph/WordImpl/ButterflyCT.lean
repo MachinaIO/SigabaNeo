@@ -151,9 +151,15 @@ theorem ButterflyCT.columns_implements :
       unfold ButterflyCT
       rw [inputStore_residue4, run_ctP _ ha hb ht hq, outputStore_residue2]
 
+theorem ButterflyCT.shaped : ButterflyCT.OutputsShaped := by
+  intro ps xs hx _ _
+  obtain ⟨w, a, b, t, q, rfl, rfl, -, -, -, hq, hpos, -, -, -⟩ := admissible_residue4 hx
+  have lt (x : ℕ) : x % q < 2 ^ w := (Nat.mod_lt x hpos).trans hq
+  simp [ButterflyCT, IR.Shaped, residueIR, IR.env, port, arg, List.range_succ, List.lookup, Size.eval, lt]
+
 /-- **`ButterflyCT` on column primitives**, in `Θ(w²)` steps. -/
 def ButterflyCT.columns : Impl ButterflyCT :=
-  columnsImpl ButterflyCT ctP ("w" * "w") ButterflyCT.columns_implements rfl
+  columnsImpl ButterflyCT ButterflyCT.shaped ctP ("w" * "w") ButterflyCT.columns_implements rfl
     ⟨8000, by norm_num, fun ps hps => by
     obtain ⟨w, rfl⟩ := eq_singleton_of_length hps
     have h := exactTime_ctP_bounds w

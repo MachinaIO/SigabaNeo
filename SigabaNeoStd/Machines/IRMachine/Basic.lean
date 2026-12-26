@@ -151,37 +151,41 @@ theorem tight_relay (ir : Graph.IR) {T T' : List ℕ → ℕ} (cost : Graph.Size
 
 /-- **An implementation from a program** `p` writing the outputs on the first tapes, given the
 two-sided bound for `p`. -/
-def progImpl (ir : Graph.IR) {k : ℕ} (p : Prog k) (cost : Graph.Size)
+def progImpl (ir : Graph.IR) (hshape : ir.OutputsShaped) {k : ℕ} (p : Prog k) (cost : Graph.Size)
     (himpl : (toIR (progM (relay ir p))).Implements ir
       fun ps => exactTime (relay ir p) (canon ir k ps))
     (hch : p.charges = true)
     (htight : ∃ C, 0 < C ∧ ∀ ps, ps.length = ir.params.length →
       exactTime p (canon ir k ps) ≤ C * (cost.eval 0 (ir.env ps) + 1) ∧
-        cost.eval 0 (ir.env ps) ≤ C * exactTime p (canon ir k ps)) : Graph.Impl ir where
+        cost.eval 0 (ir.env ps) ≤ C * exactTime p (canon ir k ps))
+    (htapes : ir.requiredTapes ≤ k := by decide) : Graph.Impl ir where
   label := "tm"
   cost := cost
   steps ps := exactTime (relay ir p) (canon ir k ps)
   size := 6 * (relay ir p).size * 3 ^ k * Graph.IRMachine.entryBits k (relay ir p).size
-  machine := ⟨_, himpl, by rw [descLen_toIR, card_state]⟩
+  shaped := hshape
+  machine := ⟨_, himpl, htapes, by rw [descLen_toIR, card_state]⟩
   tight := tight_relay ir cost _ (fun ps => le_exactTime_relay ir p _)
     (fun ps => exactTime_relay_le_mul ir hch _) htight
 
 /-- **An implementation of a randomized IR** from `pre`, the coins and `post`, given the two-sided
 bound for `post` writing the outputs on the first tapes. -/
-def coinsImpl (ir : Graph.IR) {k : ℕ} (pre : Prog k) (r t : Fin k) (post : Prog k)
+def coinsImpl (ir : Graph.IR) (hshape : ir.OutputsShaped) {k : ℕ} (pre : Prog k) (r t : Fin k) (post : Prog k)
     (cost : Graph.Size)
     (himpl : (toIR (coinsMachine pre r t (relay ir post))).Implements ir
       (coinsSteps ir pre r t (relay ir post)))
     (hch : post.charges = true)
     (htight : ∃ C, 0 < C ∧ ∀ ps, ps.length = ir.params.length →
       coinsSteps ir pre r t post ps ≤ C * (cost.eval 0 (ir.env ps) + 1) ∧
-        cost.eval 0 (ir.env ps) ≤ C * coinsSteps ir pre r t post ps) : Graph.Impl ir where
+        cost.eval 0 (ir.env ps) ≤ C * coinsSteps ir pre r t post ps)
+    (htapes : ir.requiredTapes ≤ k := by decide) : Graph.Impl ir where
   label := "tm"
   cost := cost
   steps := coinsSteps ir pre r t (relay ir post)
   size := 6 * (pre.size + (2 + (relay ir post).size)) * 3 ^ k *
     Graph.IRMachine.entryBits k (pre.size + (2 + (relay ir post).size))
-  machine := ⟨_, himpl, by
+  shaped := hshape
+  machine := ⟨_, himpl, htapes, by
     rw [descLen_toIR]
     simp [Fintype.card_sum, card_state]⟩
   tight := tight_relay ir cost (5 * ir.outputs.length + 1)

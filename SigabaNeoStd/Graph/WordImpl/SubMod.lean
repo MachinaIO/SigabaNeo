@@ -111,9 +111,15 @@ theorem SubMod.columns_implements :
       unfold SubMod
       rw [inputStore_residue3, run_subModP _ ha hb hq, outputStore_residue1]
 
+theorem SubMod.shaped : SubMod.OutputsShaped := by
+  intro ps xs hx _ _
+  obtain ⟨w, a, b, q, rfl, rfl, -, -, hq, hpos, -, -⟩ := admissible_residue3 hx
+  have lt (x : ℕ) : x % q < 2 ^ w := (Nat.mod_lt x hpos).trans hq
+  simp [SubMod, IR.Shaped, residueIR, IR.env, port, arg, List.range_succ, List.lookup, Size.eval, lt]
+
 /-- **`SubMod` on column primitives**, in `Θ(w)` steps. -/
 def SubMod.columns : Impl SubMod :=
-  columnsImpl SubMod subModP ("w") SubMod.columns_implements rfl
+  columnsImpl SubMod SubMod.shaped subModP ("w") SubMod.columns_implements rfl
     ⟨400, by norm_num, fun ps hps => by
     obtain ⟨w, rfl⟩ := eq_singleton_of_length hps
     have h := exactTime_subModP_bounds w

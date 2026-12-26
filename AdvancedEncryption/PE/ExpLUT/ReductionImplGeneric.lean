@@ -1,7 +1,6 @@
 import SigabaNeoStd.Examples.Regev.Impl.QueryRead
 import SigabaNeoStd.Examples.Regev.Impl.PortWrite
 import SigabaNeoStd.Examples.Regev.Impl.LenRegion
-import SigabaNeoStd.Examples.Regev.Impl.FillChunks
 import SigabaNeoStd.Examples.Regev.Impl.Uniform
 import SigabaNeoStd.Examples.Regev.Impl.Const
 import SigabaNeoStd.Examples.Regev.Impl.Logic
@@ -23,7 +22,6 @@ open SigabaNeo.Graph
 def tmQR : Impl SigabaNeo.Examples.Regev.QueryRead := SigabaNeo.Examples.Regev.QueryRead.tm
 def tmPW : Impl SigabaNeo.Examples.Regev.PortWrite := SigabaNeo.Examples.Regev.PortWrite.tm
 def tmLR : Impl SigabaNeo.Examples.Regev.LenRegion := SigabaNeo.Examples.Regev.LenRegion.tm
-def tmFC : Impl SigabaNeo.Examples.Regev.FillChunks := SigabaNeo.Examples.Regev.FillChunks.tm
 def tmUnif : Impl SigabaNeo.Examples.Regev.Uniform := SigabaNeo.Examples.Regev.Uniform.tm
 def tmConst : Impl SigabaNeo.Examples.Regev.Const := SigabaNeo.Examples.Regev.Const.tm
 def tmAnd : Impl SigabaNeo.Examples.Regev.And := SigabaNeo.Examples.Regev.And.tm

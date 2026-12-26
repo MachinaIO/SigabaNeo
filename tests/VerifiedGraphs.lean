@@ -9,6 +9,11 @@ open SigabaNeo.Examples
 open SigabaNeo.DSL
 open AdvancedEncryption.PE.BranchingProgram.Growing
 
+-- The first element stores the low bits of the length. The remaining elements are zero.
+#guard Regev.LenRegion.meaning [3, 2, 5] [[23]] [] == [[3, 0, 0]]
+#guard Regev.LenRegion.meaning [3, 0, 5] [[23]] [] == [[0, 0, 0]]
+#guard Regev.LenRegion.meaning [0, 2, 5] [[23]] [] == [[]]
+
 example : Submission.Goal (BitPKE (fun _ => Bits) (fun _ => Bits) (fun _ => Bits))
     BitPKE.assumptions Regev.data := Regev
 example : Regev.data.graph = Regev.regev := rfl

@@ -27,7 +27,7 @@ side conditions are `Glue.Fits g p` (decidable): its buffer names do not start w
   glue's part (`Glue.outer`) followed by `A`'s final store.
 * `Program.cost_sandwich`: `cost ≤ (1 + p.length + L) * A.cost + g.overhead R κ`, where `L`
   bounds the growth of an oracle name under `chanName f` and `Glue.overhead` is the description
-  and exact work of the glue alone.
+  of the glue, the composite input and the work of the glue.
 * `Program.queryCost_sandwich`: the charges of the glue plus `A.queryCost (c ∘ f)`.
 * `Program.deterministic_sandwich`.
 
@@ -98,12 +98,12 @@ def Implementation.sandwich (A : Implementation) (g : Glue) (p : String)
                    body := .seq [g.pre, (A.algBody alg).prefixed p orc, g.post] }]
   assumptions := A.assumptions
 
-/-- The cost of the glue alone, in the composite graph `R` at `κ`: its description and its exact
-work. -/
+/-- The cost of the glue alone, in the composite graph `R` at `κ`: the description, input
+preparation and exact work. -/
 def Glue.overhead (g : Glue) (R : Implementation) (κ : ℕ) : ℕ :=
   3 + g.name.length + Program.buffersLen g.buffers +
     ((g.inputs ++ g.outputs).map (1 + ·.length)).sum +
-    Program.nodeLen g.pre + Program.nodeLen g.post +
+    Program.nodeLen g.pre + Program.nodeLen g.post + Program.inputBits R κ g.inputs +
     Program.exactWork R κ g.pre (R.sizeEnv κ) + Program.exactWork R κ g.post (R.sizeEnv κ)
 
 /-! ### Structure of the composite -/
@@ -365,8 +365,12 @@ theorem cost_prefixed_le (P : Program ops) (p : String) (orc : String → String
       _ ≤ (1 + p.length + L) * descLen P.graph + (1 + p.length + L) * 1 := by omega
       _ = (1 + p.length + L) * (1 + descLen P.graph) := by ring
   · simp only [Option.map_some, body_prefixed]
-    rw [exactWork_prefixed orc (Implementation.hostsBuffers_prefixed _ p orc) rfl]
-    set E := exactWork P.graph P.κ (P.graph.body a) (P.graph.sizeEnv P.κ)
+    have hi : inputBits (P.graph.prefixed p orc) P.κ (a.prefixed p orc).inputs =
+        inputBits P.graph P.κ a.inputs := by
+      simp only [inputBits, Algorithm.prefixed, shapes_prefixed]
+    rw [hi, exactWork_prefixed orc (Implementation.hostsBuffers_prefixed _ p orc) rfl]
+    set E := inputBits P.graph P.κ a.inputs +
+      exactWork P.graph P.κ (P.graph.body a) (P.graph.sizeEnv P.κ)
     have h1 : 1 + E ≤ (1 + p.length + L) * (1 + E) := Nat.le_mul_of_pos_left _ hK
     calc 1 + descLen (P.graph.prefixed p orc) + E
           ≤ (1 + p.length + L) * descLen P.graph + (1 + p.length + L) * (1 + E) := by omega
@@ -440,9 +444,9 @@ theorem cost_sandwich {A : Program ops} {g : Glue} {p : String} {f : Fin ops →
   have hn := nodeLen_prefixed_le p (chanName f) L hL a.body
   have hna := nodeLen_le_algorithmsLen hmem
   have hK : 1 ≤ 1 + p.length + L := by omega
-  unfold cost Glue.overhead
+  rw [A.cost_eq ha, (A.sandwich g p f).cost_eq Implementation.algorithm?_sandwich]
+  unfold Glue.overhead
   simp only [sandwich_graph, sandwich]
-  rw [Implementation.algorithm?_sandwich, ha]
   simp only [Implementation.body_sandwich hg ha, exactWork, exactWorkAll,
     exactWork_prefixed (chanName f) hR rfl, Implementation.sandwich_sizeEnv]
   rw [descLen_eq, descLen_eq]
@@ -455,8 +459,9 @@ theorem cost_sandwich {A : Program ops} {g : Glue} {p : String} {f : Fin ops →
   set B := buffersLen A.graph.buffers
   set G := subgraphsLen A.graph.subgraphs
   set E := exactWork A.graph A.κ (A.graph.body a) (A.graph.sizeEnv A.κ)
-  have hexp : K * (1 + (S + B + G + Al) + E) = K * 1 + K * S + K * B + K * G + K * Al + K * E := by
-    ring
+  set I := inputBits A.graph A.κ a.inputs
+  have hexp : K * (1 + (S + B + G + Al) + (I + E)) =
+      K * 1 + K * S + K * B + K * G + K * Al + K * I + K * E := by ring
   have h1 : 1 ≤ K * 1 := by omega
   have hS : S ≤ K * S := Nat.le_mul_of_pos_left _ hK
   have hE : E ≤ K * E := Nat.le_mul_of_pos_left _ hK

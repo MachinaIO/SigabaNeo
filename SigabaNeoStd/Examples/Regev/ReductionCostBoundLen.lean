@@ -20,7 +20,7 @@ def Smax : ℕ :=
   oConst.impl.size + oLt.impl.size + oEqW.impl.size + oKeyEq.impl.size + oAnd.impl.size +
   oOr.impl.size + oAndNot.impl.size + oMux.impl.size + oInc.impl.size + oUnif.impl.size +
   oDec.impl.size + oTMV.impl.size + oMD.impl.size + oUnpack.impl.size + oParse.impl.size +
-  oLR.impl.size + oFC.impl.size + oQR.impl.size + oPW.impl.size
+  oLR.impl.size + oQR.impl.size + oPW.impl.size
 
 theorem size_le_self (n : ℕ) : Nat.size n ≤ n := Nat.size_le.mpr Nat.lt_two_pow_self
 

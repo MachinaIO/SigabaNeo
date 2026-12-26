@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.WordsBasic
 import SigabaNeoStd.Machines.IRMachine.Branch
 
@@ -221,7 +222,8 @@ def Frame.tm : Impl Frame where
   cost := .mul "n" "n"
   steps ps := exactTime FrameTM.prog (fun j => canon Frame 5 ps (FrameTM.e j))
   size := 6 * FrameTM.prog.size * 3 ^ 5 * IRMachine.entryBits 5 FrameTM.prog.size
-  machine := ⟨_, FrameTM.implements, by rw [descLen_toIR, card_state]⟩
+  shaped := Frame.shaped
+  machine := ⟨_, FrameTM.implements, by decide, by rw [descLen_toIR, card_state]⟩
   tight := ⟨100, by norm_num, fun ps hps => by
     match ps, hps with
     | [n], _ =>

@@ -116,7 +116,6 @@ import SigabaNeoStd.Examples.Regev.Impl.Compare
 import SigabaNeoStd.Examples.Regev.Impl.Const
 import SigabaNeoStd.Examples.Regev.Impl.DecodeLR
 import SigabaNeoStd.Examples.Regev.Impl.Decrypt
-import SigabaNeoStd.Examples.Regev.Impl.FillChunks
 import SigabaNeoStd.Examples.Regev.Impl.Frame
 import SigabaNeoStd.Examples.Regev.Impl.KeyEq
 import SigabaNeoStd.Examples.Regev.Impl.LenRegion
@@ -131,6 +130,7 @@ import SigabaNeoStd.Examples.Regev.Impl.PortBlocks
 import SigabaNeoStd.Examples.Regev.Impl.PortRead
 import SigabaNeoStd.Examples.Regev.Impl.PortWrite
 import SigabaNeoStd.Examples.Regev.Impl.QueryRead
+import SigabaNeoStd.Examples.Regev.Impl.Shapes
 import SigabaNeoStd.Examples.Regev.Impl.TMatVec
 import SigabaNeoStd.Examples.Regev.Impl.Uniform
 import SigabaNeoStd.Examples.Regev.Impl.Unpack

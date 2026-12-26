@@ -671,8 +671,8 @@ theorem handle_inline (o : String) (ins outs : List (Ref × Size × Size)) (subs
 
 end Handle
 
-theorem setup_hasInvoke (C : Consts) (A : Implementation) (j : String) (ins : List String) (shapes : List (ℕ × ℕ)) :
-    (setup C A j ins shapes).hasInvoke = false := by
+theorem setup_hasInvoke (C : Consts) (A : Implementation) (j : String) (ins : List String) :
+    (setup C A j ins).hasInvoke = false := by
   simp only [setup, Node.hasInvoke, hasInvokeAll_eq, List.any_append]
   simp only [fillInputs]
   split <;> simp [Node.hasInvoke]
@@ -682,7 +682,7 @@ theorem setup_hasInvoke (C : Consts) (A : Implementation) (j : String) (ins : Li
 theorem body_rgraph (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
     (_ha : a ∈ A.algorithms) :
     (rgraph C A kA a).body (mainAlg C A kA a) =
-      .seq [setup C A (jv A) a.inputs (Program.shapes A kA a.inputs),
+      .seq [setup C A (jv A) a.inputs,
         top A (handle C (jv A)) (A.body a)] := by
   simp only [Implementation.body, rgraph, mainAlg, Node.expand_seq, List.map_cons, List.map_nil,
     Node.expand_of_hasInvoke (setup_hasInvoke ..),
