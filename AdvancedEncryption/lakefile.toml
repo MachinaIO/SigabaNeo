@@ -11,9 +11,8 @@ packagesDir = "../.lake/packages"
 name = "SigabaNeo"
 path = ".."
 
-# Sources sit directly in this directory: each primitive's definition is one module (`PredicateEncryption.lean`),
-# and its implementations go below it (`PE/…`, modules `PE.…`). Their Lean namespace is still
-# `AdvancedEncryption`.
+# PredicateEncryption.lean defines the primitive. The PE directory contains the
+# problem and its implementations in the AdvancedEncryption namespace.
 [[lean_lib]]
 name = "AdvancedEncryption"
-globs = ["AdvancedEncryption", "PredicateEncryption", "PE.*"]
+globs = ["AdvancedEncryption", "PredicateEncryption", "PE.+"]

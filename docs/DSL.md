@@ -807,7 +807,7 @@ choices, premise sizes and rates, and query prices alongside the proof. See
 
 ### 9.6 Key agreement with no hardness assumptions
 
-The [key agreement problem](../SigabaNeoStd/Foundations/KeyAgreement.lean) allows a
+The [key agreement problem](../SigabaNeoStd/Foundations/QuadraticKeyAgreement.lean) allows a
 single named random oracle.
 
 ```lean
@@ -901,7 +901,7 @@ simulation in its own cost.
 A game describes a single parameter choice. The problem turns it into a family
 by giving a schedule in `κ` and an initial strength. A shape binder lets one
 row describe several schedules. For example, this row from
-[`ToyPE`](../SigabaNeoDSL/Tests/Examples.lean) uses a natural-number shape.
+[`ToyPE`](../SigabaNeoDSL/Tests/ToyPE.lean) uses a natural-number shape.
 
 ```lean
   assumptions
