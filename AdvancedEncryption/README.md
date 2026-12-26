@@ -1,7 +1,7 @@
 # AdvancedEncryption
 
-This Lake package contains the [predicate-encryption primitive](PE.lean), the problem
-[`GrowingBranchingPE`](PE/GrowingBranchingProblem.lean) and the [ExpLUT submission](PE/ExpLUT/Submission.lean).
+This Lake package contains the [predicate-encryption primitive](PredicateEncryption.lean), the problem
+[`GrowingBranchingPE`](PE/GrowingBranchingPE.lean) and the [ExpLUT submission](PE/ExpLUT.lean).
 Build the core with `lake build` at the repository root, then run `lake build` in this
 directory. The packages share the core's dependencies (`packagesDir = "../.lake/packages"`).
 
@@ -68,8 +68,8 @@ The [umbrella module](AdvancedEncryption.lean) imports [`PE.ExpLUT`](PE/ExpLUT.l
 From the repository root, use the module that declares the submission theorem.
 
 ```sh
-./bin/sigaba verify --project AdvancedEncryption --module PE.ExpLUT.Submission \
-  --theorem AdvancedEncryption.ExpLUT.Submission --jobs 4 --timeout 21600 --json > explut-verdict.json
+./bin/sigaba verify --project AdvancedEncryption --module PE.ExpLUT \
+  --theorem AdvancedEncryption.ExpLUT --jobs 4 --timeout 21600 --json > explut-verdict.json
 ```
 
 This checks the submission against its declared problem. The command supplies no
@@ -82,8 +82,8 @@ run the following from the same checkout. The report command checks the declarat
 Keep the verdict with its original sources, as generating a report does not repeat verification.
 
 ```sh
-./bin/sigaba graph report --project AdvancedEncryption --module PE.ExpLUT.Submission \
-  --submission AdvancedEncryption.ExpLUT.Submission --verdict explut-verdict.json --out out/explut
+./bin/sigaba graph report --project AdvancedEncryption --module PE.ExpLUT \
+  --submission AdvancedEncryption.ExpLUT --verdict explut-verdict.json --out out/explut
 ```
 
 The report evaluates the opaque positive width to its current executable value, `S = 1`.

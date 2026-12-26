@@ -1,7 +1,9 @@
 # Read a DSL submission
 
 Import `SigabaNeoDSL` for the syntax. Use ordinary Lean namespaces, definitions and lemmas
-for shared material. The five declaration headers are parameterless.
+for shared material. The five declaration headers are parameterless. Each uses the exact
+file name without `.lean`, including case. Declare `Fixed` in `Fixed.lean` and `EchoIdentity`
+in `EchoIdentity.lean`.
 
 | Form | What it supplies |
 | --- | --- |
@@ -40,17 +42,17 @@ sigaba problem Fixed : Example where
 end ExampleProject
 ```
 
-In `ExampleProject.Result` the submission uses the graph `idleGraph`, whose `Echo`
+In `ExampleProject.EchoIdentity` the submission uses the graph `idleGraph`, whose `Echo`
 algorithm does nothing, and a named result from another file.
 
 ```lean
-import ExampleProject.Spec
+import ExampleProject.Fixed
 import ExampleProject.Lemmas
 
 namespace ExampleProject
 open SigabaNeo.DSL.Tests
 
-sigaba submission result : Fixed where
+sigaba submission EchoIdentity : Fixed where
   implementation := idleGraph
   Simple assumes nothing
   Other assumes nothing
@@ -61,8 +63,8 @@ sigaba submission result : Fixed where
 end ExampleProject
 ```
 
-The generated `ExampleProject.result.data` supplies the typed choices. The target is
-`Submission.Goal Fixed Fixed.assumptions result.data` in the appropriate namespace. It
+The generated `ExampleProject.EchoIdentity.data` supplies the typed choices. The target is
+`Submission.Goal Fixed Fixed.assumptions EchoIdentity.data` in the appropriate namespace. It
 requires `Spec` (the generic rules of the graph, determinism of the algorithms that are not
 `randomized`, and every requirement) and initial validity of the declared premises. The proof
 block may prove the first two with `graph :=` and `deterministic :=`; both default to
@@ -75,10 +77,10 @@ To inspect the example in a trusted project after `lake build`, run the followin
 
 ```sh
 lake env lean --stdin <<'LEAN'
-import ExampleProject.Result
+import ExampleProject.EchoIdentity
 #sigaba_show ExampleProject.Fixed
-#check ExampleProject.result.data
-#print ExampleProject.result.target
-#check ExampleProject.result
+#check ExampleProject.EchoIdentity.data
+#print ExampleProject.EchoIdentity.target
+#check ExampleProject.EchoIdentity
 LEAN
 ```

@@ -9,8 +9,8 @@ in a separate process. It ignores previous reports and the project's build cache
 ## Check the declared goal
 
 ```sh
-sigaba verify --project . --module ExampleProject.Result \
-  --theorem ExampleProject.result --json
+sigaba verify --project . --module ExampleProject.EchoIdentity \
+  --theorem ExampleProject.EchoIdentity --json
 ```
 
 The following fields are a projection of a successful response.
@@ -19,8 +19,8 @@ The following fields are a projection of a successful response.
 {
   "verdict": "verified",
   "scope": "submission",
-  "module": "ExampleProject.Result",
-  "theorem": "ExampleProject.result",
+  "module": "ExampleProject.EchoIdentity",
+  "theorem": "ExampleProject.EchoIdentity",
   "approvedProblemMatched": null
 }
 ```
@@ -34,7 +34,7 @@ In the author's clean project, choose the module owning the problem and a new ou
 outside the project. In this example `work` is the parent directory created during setup.
 
 ```sh
-sigaba statement snapshot --project . --module ExampleProject.Spec \
+sigaba statement snapshot --project . --module ExampleProject.Fixed \
   --problem ExampleProject.Fixed --out "$work/problem.json" --json
 ```
 
@@ -48,8 +48,8 @@ reviewed specification from that file. The module paths, source bytes, options a
 imports in the approved closure must agree exactly. Other proof files may change.
 
 ```sh
-sigaba verify --project . --module ExampleProject.Result \
-  --theorem ExampleProject.result --against "$work/problem.json" --json
+sigaba verify --project . --module ExampleProject.EchoIdentity \
+  --theorem ExampleProject.EchoIdentity --against "$work/problem.json" --json
 ```
 
 Require the recorded `approvalDigest` and the following fields in the full result.

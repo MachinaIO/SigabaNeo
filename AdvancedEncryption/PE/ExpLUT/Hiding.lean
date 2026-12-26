@@ -2,7 +2,7 @@ import PE.ExpLUT.HidingLaws
 import PE.ExpLUT.HidingCoins
 import PE.ExpLUT.ReductionGoals
 import PE.ExpLUT.Schedule
-import PE.GrowingBranchingProblem
+import PE.GrowingBranchingPE
 
 /-!
 # Attribute hiding of ExpLUT
@@ -163,7 +163,7 @@ open AdvancedEncryption.PE.BranchingProgram.Growing in
 `T`. -/
 theorem premise_holds_iff (θ : CircularRingLWESchedule) (σ : Subst) (T : Growth) :
     (GrowingBranchingPE.premise.circularRingLWE θ σ T).Holds ↔
-      Hard (fun κ => (CircularRingLWE.Game (θ.params (σ.eval κ))).problem) T := by
+      Hard (fun κ => (CircularRingLWE (θ.params (σ.eval κ))).problem) T := by
   unfold Premise.Holds GrowingBranchingPE.premise.circularRingLWE
   dsimp only
   exact Iff.rfl
@@ -354,7 +354,7 @@ theorem split_at (κ : ℕ) {impl : AImpl} {E : Ext} (hE : E.advOps = 0)
     (hB : ∀ A : Program 3, A.costWith c ≤ 2 ^ κ → ∃ B : Program,
       Red.RealizesC Sw κ Growing.width_pos (keyWI κ) A B ∧ B.cost ≤ F * A.costWith c) :
     Split (ahGame (UK κ) (PK κ) impl (simG κ) (pwOf κ)) (pwOf κ) E c κ (lossK κ).toReal F
-      (CircularRingLWE.Game ((Schedule.schedule Sw).params κ)).problem := by
+      (CircularRingLWE ((Schedule.schedule Sw).params κ)).problem := by
   intro A hA hc
   obtain ⟨B, hBr, hBc⟩ := hB A hc
   refine ⟨B, hBc, ?_⟩
@@ -366,7 +366,7 @@ theorem split_at (κ : ℕ) {impl : AImpl} {E : Ext} (hE : E.advOps = 0)
     intro D
     rw [← PMF.map_bind, prob_map]
     exact congrArg _ (funext fun o => accepts_outWord (UK κ) o)
-  have hgain : (CircularRingLWE.Game ((Schedule.schedule Sw).params κ)).problem.gain B =
+  have hgain : (CircularRingLWE ((Schedule.schedule Sw).params κ)).problem.gain B =
       (prob ((circReal (setting (Dk κ)) (Wb (Dk κ)) (Jh (Dk κ)) (helperMap (Dk κ)) (χs Sw κ)
           (χe Sw κ)).bind fun inst => gameI κ A inst) (guessOf (UK κ)) -
         prob ((circUnif (setting (Dk κ)) (Wb (Dk κ)) (Jh (Dk κ))).bind fun inst => gameI κ A inst)
@@ -399,7 +399,7 @@ def Efficient : Prop :=
 `PredicateEncryption` at the universes and classes of `GrowingBranchingPE`. -/
 theorem secure {impl : ℕ → AImpl} (himpl : IsExplut impl) (hs : SetupSpec) (hk : KeyGenSpec)
     (he : EncSpec) (hsim : SimSpec) (heff : Efficient)
-    (hp : Hard (fun κ => (CircularRingLWE.Game ((Schedule.schedule Sw).params κ)).problem)
+    (hp : Hard (fun κ => (CircularRingLWE ((Schedule.schedule Sw).params κ)).problem)
       (powTarget 28))
     (I : ℕ → OracleImpl (Oracle.join []).ops) :
     (PredicateEncryption (fun κ => (Growing.univ κ).Attr) (fun κ => (Growing.univ κ).Msg)

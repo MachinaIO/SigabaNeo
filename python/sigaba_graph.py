@@ -195,6 +195,7 @@ def score(report: dict, order: list[str], algorithm: str | None = None) -> dict:
     algs = [a for a in report["algorithms"] if algorithm in (None, a["name"])]
     if not algs:
         raise Failure("usage", f"no algorithm {algorithm}")
+    algs.sort(key=lambda a: a["name"])  # Same order as Submission.score.
     rates = [a["metrics"][m]["order"] for a in algs for m in order]
     return {"score": pack(rates), "order": order, "algorithms": [a["name"] for a in algs],
             "rates": [{k: r[k] for k in ("d", "e")} if "d" in r else None for r in rates]}
@@ -787,7 +788,7 @@ def dispatch(argv: list[str]) -> tuple[int, dict]:
     sco.add_argument("report", type=Path)
     sco.add_argument("--order", default="work,latency,irSum",
                      help="metrics in priority order, e.g. latency,work")
-    sco.add_argument("--algorithm", help="one algorithm (default: all, in report order)")
+    sco.add_argument("--algorithm", help="one algorithm (default: all, sorted by name)")
     sco.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     if args.op == "report":

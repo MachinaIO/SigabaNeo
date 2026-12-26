@@ -41,7 +41,7 @@ theorem acceptance (h : Realizes κ A b B) (D : PMF (Public (rows κ) (dim κ) (
 
 /-- A graph realizing the simulation gains the squared gap between a genuine and a uniform pair. -/
 theorem gain_of_realizes (h : Realizes κ A b B) :
-    (LWE.Game (parameters κ)).problem.gain B =
+    (LWE (parameters κ)).problem.gain B =
       (prob ((samples (rows κ) (dim κ) (width κ) (noise κ)).bind (simulate κ A b)) accepts -
         prob ((unif (Public (rows κ) (dim κ) (width κ))).bind (simulate κ A b)) accepts) ^ 2 := by
   change (B.acceptProb (ModuleLWE.realLaw (parameters κ).toModule) -
@@ -51,7 +51,7 @@ theorem gain_of_realizes (h : Realizes κ A b B) :
 /-- The premise at slack `1`: every graph pays `2^{31 κ}` per unit of gain. -/
 theorem decision_budget (hp : RegevPKE.premise.Holds) :
     ∀ᶠ κ in atTop, ∀ B : Program,
-      ((2 : ℝ) ^ κ) ^ 31 * (LWE.Game (parameters κ)).problem.gain B ≤ B.cost := by
+      ((2 : ℝ) ^ κ) ^ 31 * (LWE (parameters κ)).problem.gain B ≤ B.cost := by
   filter_upwards [(RegevPKE.premise_iff.mp hp) 1 one_pos] with κ hk
   have he : (growth(2 ^ (32 * κ))).bound (-1) κ = ((2 : ℝ) ^ κ) ^ 31 := by
     norm_num [Growth.bound, Growth.scale, ← pow_mul]
@@ -62,7 +62,7 @@ theorem decision_budget (hp : RegevPKE.premise.Holds) :
   exact hk
 
 private theorem computational (hκ : 2 ≤ κ) {F : ℕ}
-    (hh : ∀ B : Program, ((2 : ℝ) ^ κ) ^ 31 * (LWE.Game (parameters κ)).problem.gain B ≤ B.cost)
+    (hh : ∀ B : Program, ((2 : ℝ) ^ κ) ^ 31 * (LWE (parameters κ)).problem.gain B ≤ B.cost)
     (hF : F ≤ 2 ^ (28 * κ)) (h : Realizes κ A b B) (hc : B.cost ≤ F * advCost κ A) :
     16 * (2 : ℝ) ^ κ *
       (prob ((samples (rows κ) (dim κ) (width κ) (noise κ)).bind (simulate κ A b)) accepts -
@@ -71,15 +71,15 @@ private theorem computational (hκ : 2 ≤ κ) {F : ℕ}
   have h16 : (16 : ℝ) ≤ 2 ^ κ * 2 ^ κ := by
     calc (16 : ℝ) = 2 ^ 2 * 2 ^ 2 := by norm_num
       _ ≤ 2 ^ κ * 2 ^ κ := by gcongr <;> norm_num
-  have hg := (LWE.Game (parameters κ)).problem.gain_nonneg B
+  have hg := (LWE (parameters κ)).problem.gain_nonneg B
   rw [← gain_of_realizes h]
   have hF' : (F : ℝ) ≤ ((2 : ℝ) ^ κ) ^ 28 := by
     rw [← pow_mul, mul_comm]; exact_mod_cast hF
   apply le_of_mul_le_mul_left _ (by positivity : 0 < ((2 : ℝ) ^ κ) ^ 28)
   calc
-    _ ≤ ((2 : ℝ) ^ κ) ^ 28 * (2 ^ κ * 2 ^ κ * 2 ^ κ * (LWE.Game (parameters κ)).problem.gain B) := by
+    _ ≤ ((2 : ℝ) ^ κ) ^ 28 * (2 ^ κ * 2 ^ κ * 2 ^ κ * (LWE (parameters κ)).problem.gain B) := by
       gcongr
-    _ = ((2 : ℝ) ^ κ) ^ 31 * (LWE.Game (parameters κ)).problem.gain B := by ring
+    _ = ((2 : ℝ) ^ κ) ^ 31 * (LWE (parameters κ)).problem.gain B := by ring
     _ ≤ B.cost := hh B
     _ ≤ (F : ℝ) * advCost κ A := by exact_mod_cast hc
     _ ≤ _ := by gcongr
@@ -98,7 +98,7 @@ theorem one_le_advCost (κ : ℕ) (A : Program 5) : 1 ≤ advCost κ A :=
 private theorem small {impl : RImpl} (himpl : IsRegev impl) (hk : KeyGenSpec) (he : EncSpec)
     {I : ℕ → OracleImpl RegevPKE.oracle.ops} (hI : RegevPKE.oracle.Holds I) (hκ : 2 ≤ κ)
     {F : ℕ}
-    (hh : ∀ B : Program, ((2 : ℝ) ^ κ) ^ 31 * (LWE.Game (parameters κ)).problem.gain B ≤ B.cost)
+    (hh : ∀ B : Program, ((2 : ℝ) ^ κ) ^ 31 * (LWE (parameters κ)).problem.gain B ≤ B.cost)
     (hF : F ≤ 2 ^ (28 * κ))
     (hr : ∀ b : Bool, ∃ B : Program, Realizes κ A b B ∧ B.cost ≤ F * advCost κ A) :
     (2 : ℝ) ^ κ * (advantage (lrGame impl κ) (input κ) A (roExt I κ)) ^ 2 ≤ advCost κ A := by

@@ -1,10 +1,10 @@
-import ExampleProject.Spec
+import ExampleProject.Fixed
 import ExampleProject.Lemmas
 
 namespace ExampleProject
 open SigabaNeo.DSL.Tests
 
-sigaba submission result : Fixed where
+sigaba submission EchoIdentity : Fixed where
   implementation := idleGraph
   Simple assumes nothing
   Other assumes nothing

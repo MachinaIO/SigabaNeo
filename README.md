@@ -51,7 +51,11 @@ the submission theorem proves the exact specification.
 The [one-bit PKE example](SigabaNeoStd/Examples/README.md) consists of five
 declarations:
 
-### 1. Primitive ([`PKE.lean`](SigabaNeoStd/Examples/PKE.lean))
+Each `sigaba` declaration uses the exact, case-sensitive name of its `.lean` file, without the
+extension. Put the declaration in the top file and its helpers in the directory below it.
+For example, [`Regev.lean`](SigabaNeoStd/Examples/Regev.lean) declares `sigaba submission Regev`.
+
+### 1. Primitive ([`PublicKeyEncryption.lean`](SigabaNeoStd/Examples/PublicKeyEncryption.lean))
 
 Defines the interface, games, and security/correctness requirements — independent of any
 assumption or oracle.
@@ -85,11 +89,11 @@ sigaba primitive PublicKeyEncryption where
 
 ### 2. Assumption ([`ModuleLWE.lean`](SigabaNeoStd/Lattices/ModuleLWE.lean), [`LWE.lean`](SigabaNeoStd/Lattices/LWE.lean))
 
-Defines a hardness game (here Decision Module-LWE, specialized by `LWE.Game` at ring
+Defines a hardness game (here Decision Module-LWE, specialized by `LWE` at ring
 degree 1).
 
 ```lean
-sigaba assumption Game where
+sigaba assumption ModuleLWE where
   slots
     p : Params
   decision (real : Bool) :=
@@ -144,7 +148,7 @@ sigaba oracle RandomOracle where
   property Programmable := Adv[LazyProgrammable] = 0
 ```
 
-### 4. Problem ([`PKEBit.lean`](SigabaNeoStd/Examples/PKEBit.lean))
+### 4. Problem ([`BitPKE.lean`](SigabaNeoStd/Examples/BitPKE.lean))
 
 Fixes the target message type, security/correctness bounds, allowed assumptions with
 initial strengths, and allowed oracles. `?` marks slots left open for the submission;
@@ -159,7 +163,7 @@ sigaba problem BitPKE : PublicKeyEncryption where
   Correct.δ := 0
   INDCPA.t := growth(2 ^ κ)
   assumptions
-    DLWE := Lattices.LWE.Game
+    DLWE := Lattices.LWE
       p := parameters κ
       strength growth(2 ^ (32 * κ))
   oracles
@@ -169,13 +173,13 @@ sigaba problem BitPKE : PublicKeyEncryption where
 
 ### 5. Submission
 
-The [Regev submission](SigabaNeoStd/Examples/Regev/Submission.lean) fills the wire types
+The [Regev submission](SigabaNeoStd/Examples/Regev.lean) fills the wire types
 and selects the [graph](SigabaNeoStd/Examples/Regev/Graph.lean) for `KeyGen`, `Enc` and `Dec`.
 The first two algorithms expand a seed into a public matrix using the shared random oracle.
 Only IND-CPA requires the problem's decision LWE premise.
 
 ```lean
-sigaba submission Submission : BitPKE where
+sigaba submission Regev : BitPKE where
   PK SK CT := Bits
   implementation := regev
   oracles := [RO]
@@ -209,8 +213,8 @@ Run these commands from the repository root. The first checks Regev against `Bit
 The second checks [ExpLUT](AdvancedEncryption/README.md) against `GrowingBranchingPE`.
 
 ```sh
-./bin/sigaba statement submission --import SigabaNeoStd.Examples.Regev.Submission --theorem SigabaNeo.Examples.Regev.Submission --check --json
-./bin/sigaba verify --project AdvancedEncryption --module PE.ExpLUT.Submission --theorem AdvancedEncryption.ExpLUT.Submission --jobs 4 --timeout 21600 --json
+./bin/sigaba statement submission --import SigabaNeoStd.Examples.Regev --theorem SigabaNeo.Examples.Regev --check --json
+./bin/sigaba verify --project AdvancedEncryption --module PE.ExpLUT --theorem AdvancedEncryption.ExpLUT --jobs 4 --timeout 21600 --json
 ```
 
 These checks use each submission's declared problem. A reviewed problem reference
@@ -221,8 +225,8 @@ To inspect the graph, metrics, oracles and premises of that exact declaration af
 run the [submission report](docs/GRAPH.md#reports-pages-and-diffs).
 
 ```sh
-./bin/sigaba graph report --project AdvancedEncryption --module PE.ExpLUT.Submission \
-  --submission AdvancedEncryption.ExpLUT.Submission --out out/explut
+./bin/sigaba graph report --project AdvancedEncryption --module PE.ExpLUT \
+  --submission AdvancedEncryption.ExpLUT --out out/explut
 ```
 
 ### Try a standalone project
@@ -232,18 +236,18 @@ work=$(mktemp -d)
 python3 "$CORE/tests/prepare_example.py" "$work/ExampleProject"
 cd "$work/ExampleProject"
 lake build
-sigaba verify --project . --module ExampleProject.Result \
-  --theorem ExampleProject.result --json
+sigaba verify --project . --module ExampleProject.EchoIdentity \
+  --theorem ExampleProject.EchoIdentity --json
 ```
 
 To verify against a fixed, reviewed problem specification:
 
 ```sh
-sigaba statement snapshot --project . --module ExampleProject.Spec \
+sigaba statement snapshot --project . --module ExampleProject.Fixed \
   --problem ExampleProject.Fixed --out "$work/problem.json" --json
 
-sigaba verify --project . --module ExampleProject.Result \
-  --theorem ExampleProject.result --against "$work/problem.json" --json
+sigaba verify --project . --module ExampleProject.EchoIdentity \
+  --theorem ExampleProject.EchoIdentity --against "$work/problem.json" --json
 ```
 
 Exit codes: `0` verified, `1` rejected, `2` environment or configuration error.
@@ -266,7 +270,7 @@ An optional documentation skill is available at [plugin/skills/sigaba/SKILL.md](
 | DSL and problem authoring | [DSL reference](docs/DSL.md), [problem authoring](plugin/skills/sigaba/references/problem-authoring.md) |
 | Primitives, assumptions & costs | [Primitives](docs/PRIMITIVES.md), [Assumptions](docs/ASSUMPTIONS.md), [Asymptotics](docs/ASYMPTOTIC.md), [Standings](SigabaNeo/Standings.lean) |
 | Implementation graphs, programs, cost & IR diffs | [Graphs](docs/GRAPH.md), [schoolbook vs NTT](SigabaNeoStd/Graph/Examples/PolyMul.lean), `sigaba graph report` |
-| Standard library & examples | [SigabaNeoStd](SigabaNeoStd.lean), [Regev one-bit PKE](SigabaNeoStd/Examples/Regev/Submission.lean), [ExpLUT predicate encryption](AdvancedEncryption/README.md) |
+| Standard library & examples | [SigabaNeoStd](SigabaNeoStd.lean), [Regev one-bit PKE](SigabaNeoStd/Examples/Regev.lean), [ExpLUT predicate encryption](AdvancedEncryption/README.md) |
 | Verification & trust boundary | [Verification guide](docs/VERIFICATION.md), [Design](docs/DESIGN.md), [pinned dependencies](docs/M0.md), [benchmarks](docs/LEARNING.md) |
 
 ## Tests

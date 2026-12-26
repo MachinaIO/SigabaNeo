@@ -154,7 +154,7 @@ assumption labels. A submission report reads proof premises from the submission 
 | --- | --- |
 | `call op sizes ins outs` | call one implementation of an IR once; `op` carries the IR and the chosen `Impl` |
 | `seq` | in order |
-| `parallel i n` | independently for `i < n`; iterations write disjoint places |
+| `parallel i n` | independently for `i < n`; each iteration writes only places other iterations never access |
 | `loop i n` | sequentially for `i < n` |
 | `until i m stop` | at most `m` rounds, stopping after the first round whose `stop` element is nonzero; failing to stop is an error probability in the correctness proof |
 | `copy`, `select`, `gather` | data movement, conditional choice, data-dependent read |
@@ -282,7 +282,8 @@ The description length of IR machines is not part of `W`, `L` or `S`: one machin
 from its input, so its table is a constant. It is part of `Program.cost`.
 
 **Priority is the user's choice.** SigabaNeo computes the metrics; neither problems nor
-submissions rank them. The standings (`SigabaNeo.Standings`, `Submission.score`) and harnesses
+submissions rank them. Scores sort algorithms by name so a change in declaration order leaves
+the score unchanged. The standings (`SigabaNeo.Standings`, `Submission.score`) and harnesses
 that need one number (NanoClimb) compare orders lexicographically: `pack` writes each `(d, e)` in
 two decimal digits capped at `99`, in a priority order the user chooses (by default work, latency,
 IR sum); an uncertified order packs as `9999`. A weighted sum is avoided because an optimizer
@@ -310,7 +311,10 @@ There are no per-problem prohibition lists. `Implementation.errors` lists the vi
 - sizes mention only `κ`, earlier named sizes and variables in scope; IR sizes and implementation
   costs only their parameters, never `κ`;
 - one IR name and label name one implementation, and one IR name has one shape of ports;
-- the iterations of each `parallel` node write disjoint places, decided on polynomial normal forms.
+- no iteration of a `parallel` node reads or writes a location written by another iteration.
+  The check uses polynomial bounds on index ranges and repeats after substituting subgraph
+  arguments. In-place updates within one iteration are allowed. A gather can read its entire
+  source buffer, so that buffer must be read-only across parallel iterations.
 
 Value-independent step counts and correctness are part of `Impl`; the absence of oracle channels
 in IR machines holds by construction.
@@ -322,10 +326,12 @@ algorithm named after each algorithm of the primitive, and the premises of each 
 index `κ`, algorithm `a` is the program `⟨graph, a, κ⟩`. Its statement is
 
 ```lean
-Spec P R u := u.graph.Valid ∧ ∃ h : u.Deterministic, ∀ i, premises → ∀ I, oracle properties →
+Spec P R u := (u.graph.Valid ∧ u.Matches) ∧ ∃ h : u.Deterministic, ∀ i, premises → ∀ I, oracle properties →
   P.prop i u.oracle (u.impl h) I
 ```
 
+The DSL checks `u.Matches` automatically. The graph must use the problem's vocabulary version
+and contain every required algorithm by name. It may include additional algorithms such as a simulator.
 In the DSL, `implementation := G` gives the graph, and the proof block may give `graph :=` and
 `deterministic :=` (both `by decide` by default). The costs are not part of the statement and are
 never declared: they are the metrics of the graph, compared outside Lean (docs/DSL.md, §9).
@@ -336,8 +342,8 @@ never declared: they are the metrics of the graph, compared outside Lean (docs/D
 sigaba graph report --module SigabaNeoStd.Graph.Examples.PolyMul \
   --implementation SigabaNeo.Graph.Examples.PolyMul.ntt --out out/ntt \
   [--previous out/schoolbook/report.json] [--pdf]
-sigaba graph report --module SigabaNeoStd.Examples.Regev.Submission \
-  --submission SigabaNeo.Examples.Regev.Submission --out out/regev \
+sigaba graph report --module SigabaNeoStd.Examples.Regev \
+  --submission SigabaNeo.Examples.Regev --out out/regev \
   [--verdict verify.json] [--pdf]
 sigaba graph diff out/schoolbook/report.json out/ntt/report.json
 sigaba graph score out/ntt/report.json --order work,latency
@@ -433,10 +439,10 @@ The graph language includes `parallel`, `loop` and `until`, checks for valid gra
 reports of work, latency and IR sum. The [polynomial product](../SigabaNeoStd/Graph/Examples/PolyMul.lean)
 compares schoolbook and NTT graphs. Two submissions also use graphs for their security reductions.
 
-- [Regev](../SigabaNeoStd/Examples/Regev/Submission.lean) implements `KeyGen`, `Enc` and
+- [Regev](../SigabaNeoStd/Examples/Regev.lean) implements `KeyGen`, `Enc` and
   `Dec` in [one graph](../SigabaNeoStd/Examples/Regev/Graph.lean). Its [IND-CPA reduction](../SigabaNeoStd/Examples/Regev/Reduction.lean)
   simulates the challenger and the shared random oracle using a decision LWE instance.
-- [ExpLUT](../AdvancedEncryption/PE/ExpLUT/Submission.lean) implements `setup`, `enc`, `keyGen`,
+- [ExpLUT](../AdvancedEncryption/PE/ExpLUT.lean) implements `setup`, `enc`, `keyGen`,
   `dec` and the simulator `Sim` in [one graph](../AdvancedEncryption/PE/ExpLUT/Graph.lean).
   Its [weak attribute-hiding reduction](../AdvancedEncryption/PE/ExpLUT/Efficient.lean)
   simulates the experiment, including key queries, using a circular Ring-LWE instance.

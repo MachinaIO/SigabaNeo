@@ -127,7 +127,7 @@ specification. Moving or editing an approved module requires a new review.
 
 A true proposition can be a poor model. Check that the domains are inhabited where
 required, that premises can hold together and that bad implementations actually fail.
-The [example problem](../tests/integration/ExampleProject/ExampleProject/Spec.lean)
+The [example problem](../tests/integration/ExampleProject/ExampleProject/Fixed.lean)
 deliberately uses two trivial requirements to teach the interface.
 
 The separate [generic test adapter](../SigabaNeo/Trusted/Claim.lean) checks authored

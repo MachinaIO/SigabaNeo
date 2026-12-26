@@ -56,9 +56,9 @@ abbrev Proves {P : Primitive} {R : Registry} (u : Submission P R) (i : P.PropInd
     P.prop i u.oracle (u.impl h) I
 
 /-- The target from its parts. -/
-theorem spec_of {P : Primitive} {R : Registry} {u : Submission P R} (hv : u.graph.Valid)
+theorem spec_of {P : Primitive} {R : Registry} {u : Submission P R} (hv : u.graph.Valid) (hm : u.Matches)
     (hd : u.Deterministic) (hr : ∀ i, Proves u i) : SigabaNeo.Spec P R u :=
-  ⟨hv, hd, fun i => hr i hd⟩
+  ⟨⟨hv, hm⟩, hd, fun i => hr i hd⟩
 
 /-- The short form of a premise takes a snapshot of the problem's initial strength. -/
 theorem initial_valid (t : Growth) : t.covers Subst.identity t := by
@@ -1197,6 +1197,7 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
     $[$doc?:docComment]? theorem $U:ident : $targetN :=
       ⟨SigabaNeo.DSL.spec_of ($graphPf : SigabaNeo.Graph.Implementation.Valid
           (SigabaNeo.Submission.graph $u))
+        (by decide : SigabaNeo.Submission.Matches $u)
         ($detPf : SigabaNeo.Submission.Deterministic $u) $req, $valid⟩))
   -- The gate independently checks this again. A hardness premise is an input
   -- to the corresponding requirement, never a Lean axiom.
@@ -1217,6 +1218,10 @@ def closedBlock (stx : Syntax) (body : CommandElabM Unit) : CommandElabM Unit :=
   withScope (fun s => { s with
     varDecls := #[], varUIds := #[], includedVars := [], omittedVars := []
     levelNames := [], opts := s.opts.setBool `autoImplicit false }) do
+    let id := stx[3].getId.eraseMacroScopes
+    let file : System.FilePath := ← getFileName
+    unless id.isAtomic && file.fileName == some (id.getString! ++ ".lean") do
+      throwErrorAt stx[3] "expected a simple sigaba name matching the file name `{file.fileName.getD file.toString}` (without `.lean`)"
     let mut names := #[]
     if #[``sgbPrimitive, ``sgbAssumption, ``sgbOracle].contains stx.getKind then
       for row in slotRows stx do

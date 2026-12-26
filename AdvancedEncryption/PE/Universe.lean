@@ -1,4 +1,4 @@
-import PE
+import PredicateEncryption
 
 /-!
 # The universe and the channels of the attribute-hiding experiment

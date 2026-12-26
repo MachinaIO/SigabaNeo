@@ -31,8 +31,8 @@ channel per algorithm of the oracle `O` the submission uses (the oracles it pick
 `oracles`, joined), and about a family of implementations of `O`. Primitives and problems are
 written with `sigaba primitive` and `sigaba problem` ([DSL.md](DSL.md)).
 
-The [predicate-encryption primitive](../AdvancedEncryption/PE.lean) takes separate targets
-for correctness and weak attribute hiding. [`GrowingBranchingPE`](../AdvancedEncryption/PE/GrowingBranchingProblem.lean)
+The [predicate-encryption primitive](../AdvancedEncryption/PredicateEncryption.lean) takes separate targets
+for correctness and weak attribute hiding. [`GrowingBranchingPE`](../AdvancedEncryption/PE/GrowingBranchingPE.lean)
 fixes both targets to `growth(2 ^ κ)` and chooses read-once branching programs with a
 canonical table encoding.
 
@@ -65,7 +65,7 @@ structure Submission (P : Primitive) (R : Registry) where
   deps  : P.PropIndex → List (Premise R)      -- names, shapes, size schedules and required strengths
 
 def Spec (P : Primitive) (R : Registry) (u : Submission P R) : Prop :=
-  u.graph.Valid ∧ ∃ h : u.Deterministic,
+  (u.graph.Valid ∧ u.Matches) ∧ ∃ h : u.Deterministic,
     ∀ i, (∀ d ∈ u.deps i, d.Holds) →
       ∀ I : ℕ → OracleImpl u.oracle.ops, u.oracle.Holds I → P.prop i u.oracle (u.impl h) I
 
@@ -74,6 +74,7 @@ def Submission.Valid (u : Submission P R) (H : R.Strength) : Prop :=
 ```
 
 At index `κ`, algorithm `a` is the program `⟨u.graph, (P.sig a).name, κ⟩` (`Submission.program`).
+`u.Matches` checks the vocabulary version and the presence of every primitive algorithm.
 `u.graph.Valid` is the decidable check of the generic graph rules, and `u.Deterministic` says that
 the algorithms whose signatures take no randomness call no randomized IR; both default to
 `by decide` in the DSL.
@@ -121,8 +122,8 @@ its number of bits, every loop at its full count; game oracles are free).
 
 | Submission | Correctness without a hardness premise | Security requirement and premise |
 | --- | --- | --- |
-| [Regev](../SigabaNeoStd/Examples/Regev/Submission.lean) for [`BitPKE`](../SigabaNeoStd/Examples/PKEBit.lean) | Zero decryption error at every index | IND-CPA in the shared random oracle model, assuming decision LWE at `parameters κ` |
-| [ExpLUT](../AdvancedEncryption/PE/ExpLUT/Submission.lean) for [`GrowingBranchingPE`](../AdvancedEncryption/PE/GrowingBranchingProblem.lean) | For authorized predicates, `Pr[DecryptionError] ≤ 1 / t` with `t = growth(2 ^ κ)` | Weak attribute hiding without an external oracle, assuming circular Ring-LWE at `Schedule.schedule Sw` |
+| [Regev](../SigabaNeoStd/Examples/Regev.lean) for [`BitPKE`](../SigabaNeoStd/Examples/BitPKE.lean) | Zero decryption error at every index | IND-CPA in the shared random oracle model, assuming decision LWE at `parameters κ` |
+| [ExpLUT](../AdvancedEncryption/PE/ExpLUT.lean) for [`GrowingBranchingPE`](../AdvancedEncryption/PE/GrowingBranchingPE.lean) | For authorized predicates, `Pr[DecryptionError] ≤ 1 / t` with `t = growth(2 ^ κ)` | Weak attribute hiding without an external oracle, assuming circular Ring-LWE at `Schedule.schedule Sw` |
 
 Both security requirements use `DecisionHard` at `growth(2 ^ κ)`, which relates adversary
 cost to squared distinguishing advantage. Each submission requests `growth(2 ^ (32 * κ))` at size `κ`

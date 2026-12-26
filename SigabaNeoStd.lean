@@ -21,6 +21,7 @@ import SigabaNeoStd.Foundations.StrongPRF
 import SigabaNeoStd.Foundations.PseudorandomOracle
 import SigabaNeoStd.Foundations.IdealObfuscation
 import SigabaNeoStd.Foundations.KeyAgreement
+import SigabaNeoStd.Foundations.QuadraticKeyAgreement
 import SigabaNeoStd.Foundations.Cipher
 import SigabaNeoStd.Foundations.UHF
 import SigabaNeoStd.Foundations.PolyHash
@@ -52,8 +53,8 @@ import SigabaNeoStd.Machines.Graph.RenameRun
 import SigabaNeoStd.Machines.Graph.RenameCost
 import SigabaNeoStd.Machines.Graph.Compose
 import SigabaNeoStd.Machines.Graph.Examples
-import SigabaNeoStd.Examples.PKE
-import SigabaNeoStd.Examples.PKEBit
+import SigabaNeoStd.Examples.PublicKeyEncryption
+import SigabaNeoStd.Examples.BitPKE
 import SigabaNeoStd.Examples.RegevPKE.Leftover
 import SigabaNeoStd.Examples.RegevPKE.Noise
 import SigabaNeoStd.Examples.RegevPKE.Parameters
@@ -171,7 +172,7 @@ import SigabaNeoStd.Examples.Regev.RunLaw
 import SigabaNeoStd.Examples.Regev.RunLoop
 import SigabaNeoStd.Examples.Regev.Security
 import SigabaNeoStd.Examples.Regev.Spec
-import SigabaNeoStd.Examples.Regev.Submission
+import SigabaNeoStd.Examples.Regev
 import SigabaNeoStd.Machines.IRMachine.Basic
 import SigabaNeoStd.Machines.IRMachine.Branch
 import SigabaNeoStd.Machines.IRMachine.Coins

@@ -1,4 +1,4 @@
-import SigabaNeoStd.Examples.PKE
+import SigabaNeoStd.Examples.PublicKeyEncryption
 import SigabaNeoStd.Examples.RegevPKE.Parameters
 import SigabaNeoStd.Foundations.RandomOracle
 
@@ -21,7 +21,7 @@ sigaba problem BitPKE : PublicKeyEncryption where
   Correct.δ := 0
   INDCPA.t := growth(2 ^ κ)
   assumptions
-    DLWE := Lattices.LWE.Game
+    DLWE := Lattices.LWE
       p := parameters κ
       strength growth(2 ^ (32 * κ))
   oracles
@@ -41,9 +41,9 @@ noncomputable def premise : Premise BitPKE.registry :=
   BitPKE.premise.DLWE () Subst.identity (BitPKE.strength.DLWE ())
 
 theorem premise_iff :
-    premise.Holds ↔ Hard (fun κ ↦ (Lattices.LWE.Game (parameters κ)).problem)
+    premise.Holds ↔ Hard (fun κ ↦ (Lattices.LWE (parameters κ)).problem)
       growth(2 ^ (32 * κ)) := by
-  change Hard (fun i ↦ (Lattices.LWE.Game (parameters (Subst.identity.eval i))).problem) (growth(2 ^ (32 * κ))) ↔ _
+  change Hard (fun i ↦ (Lattices.LWE (parameters (Subst.identity.eval i))).problem) (growth(2 ^ (32 * κ))) ↔ _
   simp
 
 end RegevPKE

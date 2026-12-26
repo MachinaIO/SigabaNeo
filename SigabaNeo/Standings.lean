@@ -14,11 +14,16 @@ namespace SigabaNeo
 
 variable {P : Primitive} {R : Registry}
 
-/-- The orders of the metrics of every algorithm of a submission's graph, in the priority
-`prio` (by default work, latency, IR sum), packed into one number; smaller is better. -/
+/-- Pack algorithms by name so rearranging declarations cannot improve the score. -/
+def Graph.Implementation.score (g : Graph.Implementation)
+    (prio : Graph.Orders → List (Option Graph.Rate)) : ℕ :=
+  let rows := g.report.mergeSort (fun a b => decide (a.1 ≤ b.1))
+  Graph.pack (rows.flatMap fun (_, _, o) => prio o)
+
+/-- Within each algorithm use `prio` (by default work, latency, IR sum). Smaller is better. -/
 def Submission.score (u : Submission P R)
     (prio : Graph.Orders → List (Option Graph.Rate) := fun o => [o.work, o.latency, o.irSum]) : ℕ :=
-  Graph.pack (u.graph.report.flatMap fun (_, _, o) => prio o)
+  u.graph.score prio
 
 /-- Recompute eligibility from the current schedule before ordering by score. -/
 def rankSubmissions [Fintype P.PropIndex] (H : R.Strength) (entries : List (CheckedSubmission P R)) :

@@ -119,12 +119,12 @@ class CommandLine(unittest.TestCase):
         self.assertNotIn("test_dag", (ROOT / ".github/workflows/ci.yml").read_text())
 
     def test_generate_dsl_target(self):
-        args = ["statement", "submission", "--import", "ExampleProject.Result",
-                "--theorem", "ExampleProject.result"]
+        args = ["statement", "submission", "--import", "ExampleProject.EchoIdentity",
+                "--theorem", "ExampleProject.EchoIdentity"]
         text = self.run_cli(*args).stdout
         self.assertEqual(text, self.run_cli(*args).stdout)
-        self.assertIn("SigabaNeo.Submission.Goal _ _ ExampleProject.result.data", text)
-        self.assertIn(" := ExampleProject.result\n", text)
-        self.assertIn("import ExampleProject.Result", text)
+        self.assertIn("SigabaNeo.Submission.Goal _ _ ExampleProject.EchoIdentity.data", text)
+        self.assertIn(" := ExampleProject.EchoIdentity\n", text)
+        self.assertIn("import ExampleProject.EchoIdentity", text)
         self.run_cli(*args, "--out", "generated.lean")
         self.assertEqual((self.temp / "generated.lean").read_text(), text)

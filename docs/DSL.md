@@ -2,7 +2,7 @@
 
 A complete solution uses five declarations. The
 [one-bit PKE walkthrough](../SigabaNeoStd/Examples/README.md) shows the primitive and
-problem declarations. The [DSL tests](../SigabaNeoDSL/Tests/Examples.lean)
+problem declarations. The [DSL tests](../SigabaNeoDSL/Tests/)
 also show named settings and several instances of the same game or oracle.
 
 See the standard [strong PRF](../SigabaNeoStd/Foundations/StrongPRF.lean),
@@ -10,7 +10,13 @@ See the standard [strong PRF](../SigabaNeoStd/Foundations/StrongPRF.lean),
 [ideal obfuscation](../SigabaNeoStd/Foundations/IdealObfuscation.lean) definitions for
 examples with independent input and output widths. The primitive and oracle blocks
 declare the reusable interfaces. A concrete `sigaba problem` supplies its settings by
-name as in the [standard library tests](../tests/OracleModels.lean).
+name as in the [standard library tests](../SigabaNeoStd/Tests/OracleModels/SizedPRF.lean).
+
+Put each `sigaba primitive`, `assumption`, `oracle`, `problem` and `submission` in its own
+top-level file. Lean checks the simple declaration name against the file name without
+`.lean`, including case. Use a surrounding `namespace` for qualification. For example,
+[`ExpLUT.lean`](../AdvancedEncryption/PE/ExpLUT.lean) declares `sigaba submission ExpLUT`
+in `namespace AdvancedEncryption`. Supporting modules can live under `ExpLUT/`.
 
 ## 0. Goal
 
@@ -617,7 +623,7 @@ must fix the allowed model.
 
 ### 8.1 A one-bit public-key encryption problem
 
-[`BitPKE`](../SigabaNeoStd/Examples/PKEBit.lean) fixes the message type, zero error
+[`BitPKE`](../SigabaNeoStd/Examples/BitPKE.lean) fixes the message type, zero error
 and the IND-CPA target. The implementation chooses representations of keys and
 ciphertexts. Its allowed random oracle gives access to the matrix through a seed.
 
@@ -629,7 +635,7 @@ sigaba problem BitPKE : PublicKeyEncryption where
   Correct.δ := 0
   INDCPA.t := growth(2 ^ κ)
   assumptions
-    DLWE := Lattices.LWE.Game
+    DLWE := Lattices.LWE
       p := parameters κ
       strength growth(2 ^ (32 * κ))
   oracles
@@ -686,12 +692,12 @@ are left open.
 
 ### 9.1 A complete submission
 
-The [Regev submission](../SigabaNeoStd/Examples/Regev/Submission.lean) for `BitPKE`
+The [Regev submission](../SigabaNeoStd/Examples/Regev.lean) for `BitPKE`
 uses the [`regev` graph](../SigabaNeoStd/Examples/Regev/Graph.lean) and the proof
 lemmas imported in `SigabaNeo.Examples.Regev`.
 
 ```lean
-sigaba submission Submission : BitPKE where
+sigaba submission Regev : BitPKE where
   PK SK CT := Bits
   implementation := regev
   oracles := [RO]
@@ -702,8 +708,8 @@ sigaba submission Submission : BitPKE where
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
 ```
 
-The smallest complete submissions are in the [DSL tests](../SigabaNeoDSL/Tests/Examples.lean)
-and the [submission tests](../tests/Submission.lean).
+The smallest complete submissions are in the [DSL tests](../SigabaNeoDSL/Tests/)
+and the [submission tests](../SigabaNeoStd/Tests/Submission/).
 
 ### 9.2 Items
 
@@ -744,8 +750,8 @@ default case and tries a kernel decision for explicit requests. For a symbolic
 comparison that needs reasoning, add `valid := by …` to the proof block.
 Its goal is validity of all dependencies at the problem's initial registry.
 
-[ExpLUT](../AdvancedEncryption/PE/ExpLUT/Submission.lean) uses a shaped premise for
-weak attribute hiding. The [problem](../AdvancedEncryption/PE/GrowingBranchingProblem.lean)
+[ExpLUT](../AdvancedEncryption/PE/ExpLUT.lean) uses a shaped premise for
+weak attribute hiding. The [problem](../AdvancedEncryption/PE/GrowingBranchingPE.lean)
 allows both circular Ring-LWE and Ring-LWE. The submission selects only the circular
 family, with the schedule determined by the width `Sw`.
 
@@ -774,7 +780,8 @@ holes filled. The elaborator produces the following declarations.
 Each requirement proof receives a proof of `U.data.Deterministic`, a function giving
 `d.Holds` for each of its own premises, an oracle implementation family and a proof of
 its properties. Its goal is the requirement on that implementation. `Spec` also contains
-`U.data.graph.Valid` and `U.data.Deterministic`. The theorem includes every
+`U.data.graph.Valid`, `U.data.Matches` and `U.data.Deterministic`. The DSL checks that the
+graph has the problem's vocabulary version and every required algorithm. The theorem includes every
 one of these obligations. No separately written goal, validity or solution declaration
 is needed. All three generated names are closed, including the theorem itself.
 
@@ -784,7 +791,7 @@ Inspect the complete block with `#sigaba_show U`. The CLI reconstructs the trust
 target from the submission data. For Regev, run this from a built Core checkout.
 
 ```sh
-./bin/sigaba statement submission --import SigabaNeoStd.Examples.Regev.Submission --theorem SigabaNeo.Examples.Regev.Submission --check --json
+./bin/sigaba statement submission --import SigabaNeoStd.Examples.Regev --theorem SigabaNeo.Examples.Regev --check --json
 ```
 
 The checker requires the actual declaring module of `U`, `U.data` and `U.target`.
@@ -823,8 +830,10 @@ its declared price. The library currently has no submission for this problem.
 
 ### 10.1 `sigaba assumption`
 
+[`ModuleLWE.lean`](../SigabaNeoStd/Lattices/ModuleLWE.lean) defines the decision game.
+
 ```lean
-sigaba assumption Game where
+sigaba assumption ModuleLWE where
   slots
     p : Params
   decision (real : Bool) :=
@@ -835,8 +844,13 @@ sigaba assumption Game where
     send (Cslib.Crypto.ModuleLWE.encodeSample
       (A, if real then Cslib.Crypto.ModuleLWE.sample A s e else u))
 
+```
+
+[`SearchModuleLWE.lean`](../SigabaNeoStd/Lattices/SearchModuleLWE.lean) defines the search game.
+
+```lean
 /-- **Search Module-LWE**: recover the secret `s` (as `encodeSecret s`) from `(A, A·s + e)`. -/
-sigaba assumption SearchGame where
+sigaba assumption SearchModuleLWE where
   slots
     p : Params
   search :=
@@ -859,10 +873,10 @@ An `alias` specializes all slots of another game by name. For example,
 terms of Module-LWE. Its own `p` is supplied by the problem.
 
 ```lean
-sigaba assumption Game where
+sigaba assumption LWE where
   slots
     p : Params
-  alias ModuleLWE.Game
+  alias ModuleLWE
     p := p.toModule
 ```
 
@@ -874,7 +888,7 @@ reduces to oracle-free assumptions:
 
 * A scheme that expands its public matrix `A` from a seed with `Hash` (as Kyber does) is a
   submission using `RandomOracle`. The proof uses uniform sampling on first access
-  to `Hash seed` and reduces to plain Module-LWE (`ModuleLWE.Game`), which has a uniform `A`.
+  to `Hash seed` and reduces to plain Module-LWE (`ModuleLWE`), which has a uniform `A`.
 * Merkle's puzzles are a key-agreement submission using `RandomOracle`, proved from its shared
   table with no assumption (§9.6).
 
@@ -891,7 +905,7 @@ row describe several schedules. For example, this row from
 
 ```lean
   assumptions
-    Square (θ : ℕ) := ToyLWE.Square
+    Square (θ : ℕ) := SquareToyLWE
       k := κ
       q := κ ^ θ
       strength growth(2 ^ (0.292 * κ))
@@ -904,7 +918,7 @@ Without a binder, the row uses the unique shape `()`.
 
 Lean never compares submissions. [Standings](../SigabaNeo/Standings.lean), outside the
 trusted core, orders eligible entries by `Submission.score`: the certified orders of `W`, `L`
-and `S` of every algorithm of the graph, compared lexicographically in a priority the user
+and `S` of every algorithm of the graph, sorted by algorithm name and compared in a priority the user
 chooses (by default work, latency, IR sum) and packed into one number by `pack`
 ([GRAPH.md](GRAPH.md)). A slower submission can still be a correct proof.
 
@@ -1019,7 +1033,7 @@ under a revised strength schedule is a separate `Submission.Valid` check.
   assumptions, with their proofs. `RandomOracle` and the `KeyAgreement` primitive
   with the `QuadraticKeyAgreement` problem.
 * [AdvancedEncryption](../AdvancedEncryption/README.md) specializes `PredicateEncryption`
-  in [GrowingBranchingPE](../AdvancedEncryption/PE/GrowingBranchingProblem.lean).
+  in [GrowingBranchingPE](../AdvancedEncryption/PE/GrowingBranchingPE.lean).
   The primitive takes a predicate class `Pred`. The problem fixes it with
   `Pred := BranchingPrograms width width_pos κ`. The [ExpLUT graph](../AdvancedEncryption/PE/ExpLUT/Graph.lean)
   supplies `setup`, `enc`, `keyGen`, `dec` and the simulator `Sim`.

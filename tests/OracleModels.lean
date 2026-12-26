@@ -1,3 +1,5 @@
+import SigabaNeoStd.Tests.OracleModels.SizedPRF
+import SigabaNeoStd.Tests.OracleModels.AccessModes
 import SigabaNeoStd
 import SigabaNeoStd.Foundations.RandomOracle.Implementation
 
@@ -50,32 +52,6 @@ example (κ : ℕ) (x : Bits) (z : BitVec (m κ)) :
         (uniform (BitVec (m κ))).map fun y ↦ (bits y, bits false, bits y) := by
   rw [interact, StatefulOracle.runWith_toImpl]
   simp [ask, RandomOracle.model, StatefulOracle.encode, PMF.map, Function.comp_def]
-
--- A concrete problem fills a primitive's named settings in any order.
-sigaba problem SizedPRF : StrongPRF where
-  ℓ_out := fun κ ↦ κ + 1
-  ℓ_in := fun κ ↦ 2 * κ
-  implementation := ?
-  Pseudorandom.t := growth(2 ^ κ)
-
-example : SizedPRF = StrongPRFProblem (fun κ ↦ 2 * κ) (fun κ ↦ κ + 1) := rfl
-
--- A problem can allow the ordinary and mediated views of the same named model.
-private theorem roExists : ∃ I, (RandomOracle id).Holds I :=
-  ⟨RandomOracle.lazySampling id, RandomOracle.holds_lazySampling id⟩
-
-sigaba problem AccessModes : StrongPRF where
-  ℓ_in := id
-  ℓ_out := id
-  implementation := ?
-  Pseudorandom.t := growth(2 ^ κ)
-  oracles
-    ViaGame := RandomOracle (mediated := roExists)
-      ℓ := id
-    Direct := RandomOracle
-      ℓ := id
-
-example : AccessModes.oracles = [mediated (RandomOracle id) roExists, RandomOracle id] := rfl
 
 example : (PseudorandomOracle n m H p).isPublic = ![true, true, false, false] := rfl
 

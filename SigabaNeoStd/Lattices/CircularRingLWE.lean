@@ -83,10 +83,13 @@ noncomputable def sampleLaw (p : Params) : PMF (ModuleLWE.Pair p.toModule) := do
   let e ← errorLaw p
   return (A, Cslib.Crypto.ModuleLWE.sample A s e - keyShift p (s 0))
 
+end CircularRingLWE
+
+open SigabaNeo.Lattices.CircularRingLWE in
 open SigabaNeo.DSL in
 /-- **Circular Ring-LWE with automorphism keys** (Assumption 1): tell the real samples
 `(A, A s̄ + e − keyShift s̄)` from uniform pairs `(A, u)`, encoded as Module-LWE pairs of rank `1`. -/
-sigaba assumption Game where
+sigaba assumption CircularRingLWE where
   slots
     p : Params
   decision (real : Bool) :=
@@ -97,23 +100,25 @@ sigaba assumption Game where
     send (Cslib.Crypto.ModuleLWE.encodeSample
       (A, if real then Cslib.Crypto.ModuleLWE.sample A s e - keyShift p (s 0) else u))
 
-/-- The encoded real samples: the instances of the real world of `Game`. -/
-noncomputable def realLaw (p : Params) : PMF (List Bool) := (Game p).law true
+namespace CircularRingLWE
 
-/-- The encoded uniform samples: the instances of the ideal world of `Game`. -/
-noncomputable def idealLaw (p : Params) : PMF (List Bool) := (Game p).law false
+/-- The encoded real samples: the instances of the real world of `CircularRingLWE`. -/
+noncomputable def realLaw (p : Params) : PMF (List Bool) := (CircularRingLWE p).law true
+
+/-- The encoded uniform samples: the instances of the ideal world of `CircularRingLWE`. -/
+noncomputable def idealLaw (p : Params) : PMF (List Bool) := (CircularRingLWE p).law false
 
 /-- The real samples are `sampleLaw`, encoded. -/
 theorem realLaw_eq (p : Params) :
     realLaw p = (sampleLaw p).map Cslib.Crypto.ModuleLWE.encodeSample := by
-  simp [realLaw, DSL.AssumptionGame.law, Game, DSL.Prog.instanceLaw, sampleLaw, PMF.map_bind,
+  simp [realLaw, DSL.AssumptionGame.law, CircularRingLWE, DSL.Prog.instanceLaw, sampleLaw, PMF.map_bind,
     PMF.bind_const, PMF.pure_map, DSL.uniform]
   rfl
 
 /-- The uniform samples are Module-LWE's at rank `1`. -/
 theorem idealLaw_eq (p : Params) : idealLaw p = ModuleLWE.idealLaw p.toModule := by
   rw [ModuleLWE.idealLaw_eq]
-  simp [idealLaw, DSL.AssumptionGame.law, Game, DSL.Prog.instanceLaw, PMF.map_bind,
+  simp [idealLaw, DSL.AssumptionGame.law, CircularRingLWE, DSL.Prog.instanceLaw, PMF.map_bind,
     PMF.bind_const, PMF.pure_map, DSL.uniform]
   rw [← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
   congr 1
@@ -127,7 +132,7 @@ def H (p : Params) : ℕ := RingLWE.H p.base
 /-- Register a family of decision problems with the strength schedule chosen by the registry. -/
 noncomputable def decision {Shape : Type} (params : Shape → ℕ → Params)
     (strength : Shape → Growth) : Assumption :=
-  DSL.register Shape (fun θ n => Game (params θ n)) strength
+  DSL.register Shape (fun θ n => CircularRingLWE (params θ n)) strength
 
 /-- The registered decision problem: the encoded real samples against the encoded uniform ones. -/
 theorem decision_problem {Shape : Type} (params : Shape → ℕ → Params) (strength : Shape → Growth)

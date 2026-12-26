@@ -24,7 +24,7 @@ class Consumer(unittest.TestCase):
 import ExampleProject
 open Lean in
 run_cmd do
-  let .thmInfo proof ← getConstInfo ``ExampleProject.result
+  let .thmInfo proof ← getConstInfo ``ExampleProject.EchoIdentity
     | throwError "expected a theorem"
   for n in [``ExampleProject.simple] do
     unless proof.value.getUsedConstants.contains n do

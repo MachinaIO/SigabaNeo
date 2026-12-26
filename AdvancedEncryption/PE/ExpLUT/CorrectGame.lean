@@ -4,7 +4,7 @@ import PE.ExpLUT.Game
 # The correctness game of `PredicateEncryption`
 
 `corrGame U P impl pw` is the game `DecryptionError` of the primitive `PredicateEncryption`
-(`PE.lean`) at one index, as the DSL elaborates it, for an implementation without oracles
+(`PredicateEncryption.lean`) at one index, as the DSL elaborates it, for an implementation without oracles
 (`correctness_iff`: the requirement `correctness t` is `PrLeInv` of this game, by `Iff.rfl`). The
 adversary sends `(x, C, μ)`; the game requires `C x` (`P.eval C x = true`), then runs `setup`,
 `keyGen`, `enc`, `dec` and wins when the decrypted message differs from `μ` (or an algorithm's

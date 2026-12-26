@@ -116,7 +116,7 @@ class Packaging(unittest.TestCase):
                 self.assertTrue(package["suggestedPrompts"])
             self.assertFalse({"hooks", "mcpServers", "commands", "agents"} & set(package))
         for snippet, filename in zip(blocks(SKILL / "references/dsl.md", "lean"),
-                                  ["Spec", "Result"], strict=True):
+                                  ["Fixed", "EchoIdentity"], strict=True):
             self.assertEqual(snippet, (FIXTURE / f"ExampleProject/{filename}.lean").read_text())
 
 
@@ -194,8 +194,8 @@ class Presence(unittest.TestCase):
         lock.write_text(json.dumps(data))
 
         def check(expected):
-            p = subprocess.run(["sigaba", "verify", "--module", "ExampleProject.Result",
-                                "--theorem", "ExampleProject.result", "--json"],
+            p = subprocess.run(["sigaba", "verify", "--module", "ExampleProject.EchoIdentity",
+                                "--theorem", "ExampleProject.EchoIdentity", "--json"],
                                cwd=project, env=env, text=True, capture_output=True, timeout=960)
             self.assertEqual(p.returncode, expected, p.stdout + p.stderr)
             return json.loads(p.stdout)

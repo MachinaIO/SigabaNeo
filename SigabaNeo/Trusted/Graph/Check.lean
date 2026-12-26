@@ -14,7 +14,8 @@ per-problem prohibition lists. The rules:
 * One IR name and implementation label name one implementation.
 * Oracles are called only from `oracle` nodes: an IR machine has no oracle channel by
   construction (`IRMachine`).
-* **The iterations of a `parallel` node write disjoint places.** For every pair of writes to the
+* **No parallel iteration reads or writes a location written by another iteration.**
+  A read may share the write’s block in its own iteration. For every pair of writes to the
   same buffer in the body (outputs of calls, destinations of `copy`, `select`, `gather` and
   oracle answers), with `c` the coefficient of the parallel variable, either the writes are
   blocked (`b' ≥ b + c n`) or interleaved (equal `c`, `b + w ≤ b'` and `b' + w' ≤ b + c`), where
@@ -82,65 +83,77 @@ def Size.geq (a b : Size) : Bool := (Poly.sub a.poly b.poly).nonneg
 /-- `a = b` as polynomials. -/
 def Size.eqv (a b : Size) : Bool := (Poly.sub a.poly b.poly).norm.isEmpty
 
-/-! ### Writes and disjointness -/
+/-! ### Parallel memory accesses -/
 
-/-- A write to a buffer, with the loops between the write and the node being checked. -/
-structure Write where
+/-- A range and the loops between it and the parallel node being checked. -/
+structure Access where
   ref : Ref
   count : Size
   loops : List (String × Size)
+  write : Bool
   deriving Repr, Inhabited
 
-section Writes
+section Accesses
 
 variable (impl : Implementation)
 
 mutual
-/-- The writes of a node. -/
-def Node.writes (loops : List (String × Size)) : Node → List Write
-  | .call op ps _ outs => (op.ir.outputs.zip outs).map fun (p, r) =>
-      ⟨r, p.count.subst (substOf (op.ir.params.zip ps)), loops⟩
-  | .seq ns => Node.writesAll loops ns
-  | .parallel i n b | .loop i n b | .until i n _ b => b.writes ((i, n) :: loops)
-  | .copy d _ c => [⟨d, c, loops⟩]
-  | .select d .. | .gather d .. => [⟨d, 1, loops⟩]
-  | .oracle _ _ outs => outs.map fun (r, c) => ⟨r, c, loops⟩
+/-- Reads and writes of an expanded node. A data-dependent gather may read any element. -/
+def Node.accesses (loops : List (String × Size)) : Node → List Access
+  | .call op ps ins outs =>
+    let σ := substOf (op.ir.params.zip ps)
+    ((op.ir.inputs.zip ins).map fun (p, r) => ⟨r, p.count.subst σ, loops, false⟩) ++
+    ((op.ir.outputs.zip outs).map fun (p, r) => ⟨r, p.count.subst σ, loops, true⟩)
+  | .seq ns => Node.accessesAll loops ns
+  | .parallel i n b | .loop i n b => b.accesses ((i, n) :: loops)
+  | .until i n stop b =>
+    let inner := (i, n) :: loops
+    ⟨stop, 1, inner, false⟩ :: b.accesses inner
+  | .copy d s c => [⟨d, c, loops, true⟩, ⟨s, c, loops, false⟩]
+  | .select d c a b => ⟨d, 1, loops, true⟩ :: [c, a, b].map (⟨·, 1, loops, false⟩)
+  | .gather d buf x => [⟨d, 1, loops, true⟩, ⟨x, 1, loops, false⟩,
+      ⟨{ buf := buf }, impl.lengthOf buf, loops, false⟩]
+  | .oracle _ ins outs =>
+    (ins.map fun (r, c) => ⟨r, c, loops, false⟩) ++ (outs.map fun (r, c) => ⟨r, c, loops, true⟩)
   | .invoke .. => []
 
-def Node.writesAll (loops : List (String × Size)) : List Node → List Write
+def Node.accessesAll (loops : List (String × Size)) : List Node → List Access
   | [] => []
-  | n :: ns => n.writes loops ++ Node.writesAll loops ns
+  | n :: ns => n.accesses loops ++ Node.accessesAll loops ns
 end
 
-end Writes
+end Accesses
 
-/-- A write with the named sizes resolved. -/
-def Implementation.resolveWrite (impl : Implementation) (w : Write) : Write :=
-  { ref := { w.ref with idx := w.ref.idx.mapSizes impl.resolve }
+/-- Resolve the named sizes before checking a range. -/
+def Implementation.resolveAccess (impl : Implementation) (w : Access) : Access :=
+  { w with
+    ref := { w.ref with idx := w.ref.idx.mapSizes impl.resolve }
     count := impl.resolve w.count
     loops := w.loops.map fun (v, n) => (v, impl.resolve n) }
 
-/-- The decomposition of a write for the parallel variable `i < n`: the coefficient `c` of `i`, the
+/-- The decomposition of an access for the parallel variable `i < n`: the coefficient `c` of `i`, the
 rest `b` of the index, and the span `w` of one iteration. `none` if `i` is not linear. -/
-def Write.split (w : Write) (i : String) : Option (Size × Size × Size) :=
-  if !w.ref.idx.linearIn i then none else
+def Access.split (w : Access) (i : String) : Option (Size × Size × Size) :=
   let inner := w.loops.map (·.1)
+  -- A block needs a uniform span across all iterations being compared.
+  if (i :: inner).any (fun j => !w.ref.idx.linearIn j || w.count.mentions j ||
+      w.loops.any (fun (_, n) => n.mentions j)) then none else
   let c := w.ref.idx.coef i
-  if inner.any (c.mentions ·) then none else
   let span := w.loops.foldl (fun s (v, n) => Size.plus s (Size.times (w.ref.idx.coef v) n)) w.count
   let rest := w.ref.idx.terms.filter fun (v, _) => v ≠ i && !inner.contains v
   let b := rest.foldl (fun b (v, c) => Size.plus b (Size.times c (.var v))) w.ref.idx.base
   some (c, b, span)
 
-/-- Two decomposed writes do not overlap across different iterations. -/
+/-- Two decomposed accesses do not overlap across different iterations. -/
 def disjointPair (n : Size) : Size × Size × Size → Size × Size × Size → Bool
   | (c, b, w), (c', b', w') =>
     b'.geq (Size.plus b (Size.times c n)) || b.geq (Size.plus b' (Size.times c' n)) ||
     (c.eqv c' && ((b'.geq (Size.plus b w) && (Size.plus b c).geq (Size.plus b' w')) ||
       (b.geq (Size.plus b' w') && (Size.plus b' c').geq (Size.plus b w))))
 
-/-- The errors of the writes of one `parallel` node. -/
-def parallelErrors (i : String) (n : Size) (ws : List Write) : List String :=
+/-- Independent iterations may update their own blocks in place. -/
+def parallelErrors (i : String) (n : Size) (accesses : List Access) : List String :=
+  let (ws, rs) := accesses.partition (·.write)
   let bad := ws.filterMap fun w => match w.split i with
     | none => some s!"parallel {i}: the write to {w.ref.buf} is not linear in {i}"
     | some (c, _, span) =>
@@ -152,7 +165,14 @@ def parallelErrors (i : String) (n : Size) (ws : List Write) : List String :=
     | some x, some y => if disjointPair n x y then none
       else some s!"parallel {i}: two writes to {w.ref.buf} may overlap"
     | _, _ => none
-  bad ++ pairs
+  if !bad.isEmpty || !pairs.isEmpty then bad ++ pairs else
+  ws.flatMap fun w => rs.filterMap fun r =>
+    if w.ref.buf != r.ref.buf then none else
+    let safe := match w.split i, r.split i with
+      | some x@(c, b, _), some y@(d, a, span) =>
+        d.geq span && ((c.eqv d && b.eqv a) || disjointPair n x y)
+      | _, _ => false
+    if safe then none else some s!"parallel {i}: the read from {r.ref.buf} may race with a write"
 
 /-! ### Scopes and names -/
 
@@ -194,7 +214,7 @@ def Node.errors (subs : List Subgraph) (extra scope : List String) : Node → Li
     checkSize scope s!"parallel {i}" n ++
     (if scope.contains i then [s!"parallel {i}: the variable shadows a name"] else []) ++
     b.errors subs extra (i :: scope) ++
-    parallelErrors i (impl.resolve n) (((b.expand subs).writes []).map impl.resolveWrite)
+    parallelErrors i (impl.resolve n) (((b.expand subs).accesses impl []).map impl.resolveAccess)
   | .loop i n b =>
     checkSize scope s!"loop {i}" n ++
     (if scope.contains i then [s!"loop {i}: the variable shadows a name"] else []) ++
@@ -279,7 +299,11 @@ def errors : List String :=
   impl.algorithms.flatMap fun a =>
     (a.inputs ++ a.outputs).filterMap (fun b =>
       if (impl.buffer? b).isNone then some s!"algorithm {a.name}: unknown buffer {b}" else none) ++
-    (a.body.errors impl impl.subgraphs [] sizeNames).map (s!"algorithm {a.name}: " ++ ·)
+    (let errs := a.body.errors impl impl.subgraphs [] sizeNames
+     -- Two distinct parameters may name the same buffer at a call site.
+     let errs := if impl.subgraphs.isEmpty || !errs.isEmpty then errs
+                 else (impl.body a).errors impl [] [] sizeNames
+     errs.map (s!"algorithm {a.name}: " ++ ·))
 
 /-- No rule is violated. -/
 def Valid : Prop := impl.errors = []

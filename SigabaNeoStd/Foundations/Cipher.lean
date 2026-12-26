@@ -1,5 +1,4 @@
-import SigabaNeoStd.Foundations.Game
-import SigabaNeoDSL
+import SigabaNeoStd.Foundations.ShannonCipher
 
 /-!
 # Ciphers: perfect security and semantic security
@@ -33,61 +32,6 @@ correctness game, and `Cipher.advantage_eq_zero` gives advantage `0` in both dis
 -/
 
 namespace SigabaNeo.Foundations
-
-namespace Cipher
-
-/-- The parameters of a cipher. -/
-structure Params where
-  /-- `λ`: the bits of security of semantic security. -/
-  secBits : ℕ
-  /-- `ℓ`: keys are uniform in `{0,1}^ℓ`. -/
-  keyLen : ℕ
-  /-- The message space: the words whose length is in `msgLens`. -/
-  msgLens : Finset ℕ
-
-/-- The encoded parameters given to every algorithm: `(1^λ, 1^ℓ, msgLens)`. -/
-def paramsWord (p : Params) : List Bool :=
-  encodeTuple [unary p.secBits, unary p.keyLen, encFinset p.msgLens]
-
-/-- `k` is a key: a word of `ℓ` bits. -/
-def IsKey (p : Params) (k : List Bool) : Prop := k.length = p.keyLen
-
-/-- `m` is a message: its length is in `msgLens`. -/
-def IsMsg (p : Params) (m : List Bool) : Prop := HasLen p.msgLens m
-
-instance (p : Params) (m : List Bool) : Decidable (IsMsg p m) :=
-  inferInstanceAs (Decidable (HasLen p.msgLens m))
-
-end Cipher
-
-open SigabaNeo.DSL in
-/-- A Shannon cipher (Boneh–Shoup, Definition 2.1): correct and perfectly secure. -/
-sigaba primitive ShannonCipher where
-  slots
-    p : ℕ → Cipher.Params
-
-  given Cipher.paramsWord (p κ)
-
-  algorithms
-    E (k : Bits, m : Bits) → (c : Bits) randomized
-    D (k : Bits, c : Bits) → (m : Bits)
-
-  game Decryption :=
-    (k, m) ← receive
-    require Cipher.IsKey (p κ) k ∧ Cipher.IsMsg (p κ) m
-    c ← E k m
-    m' ← D k c
-    return m' ≠ m
-
-  game Hiding (real : Bool) :=
-    (m₀, m₁) ← receive
-    require Cipher.IsMsg (p κ) m₀ ∧ Cipher.IsMsg (p κ) m₁
-    k ← uniformWord (p κ).keyLen
-    c ← E k (if real then m₁ else m₀)
-    send c
-
-  requirement Correct := Pr[Decryption] ≤ 0
-  requirement PerfectlySecure := Adv[Hiding] = 0
 
 open SigabaNeo.DSL in
 /-- A semantically secure cipher (Boneh–Shoup, Definitions 2.2 and 2.10): correct, and no

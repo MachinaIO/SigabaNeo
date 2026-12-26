@@ -15,34 +15,15 @@ import sigaba_statement as ST  # noqa: E402
 sys.path.insert(0, str(ROOT / "tests"))
 from prepare_example import prepare  # noqa: E402
 
-PRELUDE = """import SigabaNeoDSL.Tests.Examples
+FIXTURES = ROOT / "SigabaNeoDSL/Tests/Submission"
+PRELUDE = """import SigabaNeoDSL.Tests.Submission.Configured
+import SigabaNeoDSL.Tests.Submission.Fixed
 
 open SigabaNeo SigabaNeo.DSL SigabaNeo.DSL.Tests
 
 axiom uncertified : True
 theorem dependsOnAxiom : True := uncertified
 theorem placeholder : True := by sorry
-
-sigaba primitive Configured where
-  slots
-    tag : ℕ
-  given (unary tag)
-  algorithms
-    Echo () → (out : Bits)
-  requirement Good := True
-
-sigaba problem Fixed : Example where
-  Msg := Bool
-  implementation := ?
-  assumptions
-    A := ToyLWE
-      m := κ
-      k := κ
-      q := 0
-      strength growth(2 ^ κ)
-  oracles
-    RO := RandomOracle
-      ℓ := fun _ => 1
 
 """
 
@@ -55,6 +36,14 @@ EXAMPLE = """sigaba submission Candidate : Fixed where
     Other := fun _ _ _ _ _ => trivial
 
 """
+
+
+def compile_source(name: str, src: str):
+    with tempfile.TemporaryDirectory() as tmp:
+        file = Path(tmp) / f"{name}.lean"
+        file.write_text(src)
+        return subprocess.run(["lake", "env", "lean", "-R", tmp, "--json", str(file)],
+                              cwd=ROOT, text=True, capture_output=True)
 
 
 class Submission(unittest.TestCase):
@@ -94,13 +83,14 @@ class Submission(unittest.TestCase):
             ("placeholder", "    Other := fun _ _ _ _ _ => trivial", "    Other := by sorry", "sorry"),
         ]
         blocks = []
-        for idx, (label, old, new, message) in enumerate(cases):
+        for label, old, new, message in cases:
             self.assertIn(old, EXAMPLE)
-            block = EXAMPLE.replace(old, new).replace("Candidate", f"Candidate{idx}")
+            block = EXAMPLE.replace(old, new)
             blocks.append((label, block, message))
 
-        problem = PRELUDE[PRELUDE.index("sigaba problem"):]
-        for idx, (label, old, new, message) in enumerate([
+        problem = (FIXTURES / "Fixed.lean").read_text()
+        problem = problem[problem.index("sigaba problem"):problem.index("end SigabaNeo")]
+        for label, old, new, message in [
             ("no_assumption_slot", "      q := 0", "", "missing slot"),
             ("repeat_assumption_slot", "      q := 0", "      q := 0\n      q := 1", "duplicate entry"),
             ("unexpected_slot", "      q := 0", "      unknown := 0", "has no slot"),
@@ -115,15 +105,15 @@ class Submission(unittest.TestCase):
             ("cost_hole", "  assumptions", "  cost Echo := ?\n  assumptions", "remove the cost hole"),
             ("internal_oracles", "  assumptions", "  sgbOracles := []\n  assumptions", "oracles` block"),
             ("missing_impl_hole", "  implementation := ?", "", "implementation := ?"),
-        ]):
+        ]:
             self.assertIn(old, problem)
-            block = problem.replace(old, new).replace("Fixed", f"BadProblem{idx}")
+            block = problem.replace(old, new).replace("Fixed", "Candidate")
             blocks.append((label, block, message))
 
         # A primitive configuration must be fixed in the problem, even if it
         # could have been deferred as an ordinary primitive slot.
         for key, setting in [("setting_hole", "tag := ?"), ("setting_missing", "")]:
-            block = f"""sigaba problem Bad_{key} : Configured where
+            block = f"""sigaba problem Candidate : Configured where
   {setting}
   implementation := ?
 
@@ -131,21 +121,21 @@ class Submission(unittest.TestCase):
             blocks.append((key, block, "slot `tag`"))
 
         blocks += [
-            ("duplicate_slot", "sigaba primitive DuplicateSlot where\n"
+            ("duplicate_slot", "sigaba primitive Candidate where\n"
                 "  slots\n    tag : ℕ\n    tag : ℕ\n  given (unary tag)\n"
                 "  algorithms\n    Echo () → (word : Bits)\n\n", "duplicate entry"),
-            ("type_conflict", "sigaba primitive ConflictingSlot where\n"
+            ("type_conflict", "sigaba primitive Candidate where\n"
                 "  slots\n    tag : ℕ\n  types\n    tag\n  given (unary tag)\n"
                 "  algorithms\n    Echo () → (word : Bits)\n\n", "both `slots` and `types`"),
         ]
         src = PRELUDE
         ranges = []
-        for label, block, message in blocks:
+        for idx, (label, block, message) in enumerate(blocks):
+            src += f"namespace Case{idx}\n"
             start = src.count("\n") + 1
-            src += block + "\n"
+            src += block + f"\nend Case{idx}\n"
             ranges.append((label, start, src.count("\n"), message))
-        result = subprocess.run(["lake", "env", "lean", "--json", "--stdin"], cwd=ROOT, text=True,
-                                input=src, capture_output=True)
+        result = compile_source("Candidate", src)
         self.assertEqual(result.returncode, 1, result.stderr or result.stdout)
         messages = [json.loads(line) for line in result.stdout.splitlines()]
         errors = [m for m in messages if m["severity"] == "error"]
@@ -158,6 +148,38 @@ class Submission(unittest.TestCase):
                     self.assertEqual(got, [])
                 else:
                     self.assertIn(expected, "\n".join(got).lower())
+
+    def test_declaration_names_match_the_file(self):
+        # Check all five entry points in one named source. Qualified names cannot
+        # sidestep the rule by giving only their last component the expected name.
+        src = PRELUDE + """
+sigaba primitive Wrong where
+  given (unary κ)
+  algorithms
+    Echo () → (a : Bits)
+
+sigaba problem WrongTask : Example where
+  Msg := Bool
+  implementation := ?
+
+sigaba oracle Hash where
+  public algorithms
+    Echo (x : Bits) → (a : Bits)
+  cost
+    Echo := 1
+
+sigaba assumption Guess where
+  decision (b : Bool) :=
+    send b
+
+""" + EXAMPLE + EXAMPLE.replace("Candidate", "Other.Expected")
+        result = compile_source("Expected", src)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        errors = [m for m in map(json.loads, result.stdout.splitlines()) if m["severity"] == "error"]
+        self.assertEqual(len(errors), 6, errors)
+        for error in errors:
+            self.assertIn("matching the file name", error["data"])
+            self.assertIn("Expected.lean", error["data"])
 
     def test_no_external_parameters(self):
         # Each header, including implicit and instance binders. The positive
@@ -183,8 +205,7 @@ sigaba primitive Captured where
   requirement Good := True
 end
 """
-        result = subprocess.run(["lake", "env", "lean", "--json", "--stdin"], cwd=ROOT, text=True,
-                                input=src, capture_output=True)
+        result = compile_source("Captured", src)
         self.assertEqual(result.returncode, 1, result.stderr)
         errors = [m for m in map(json.loads, result.stdout.splitlines()) if m["severity"] == "error"]
         for line, header, token in zip(lines, bad, ("(", "(", "(", "{", "[", "2")):
@@ -211,7 +232,7 @@ end
 
     def test_public_theorem_with_gate(self):
         result = ST.check_dsl_submission(
-            ["SigabaNeoDSL.Tests.Examples"], "SigabaNeo.DSL.Tests.Answer")
+            ["SigabaNeoDSL.Tests.Answer"], "SigabaNeo.DSL.Tests.Answer")
         self.assertEqual(result["verdict"], "verified", result["report"])
         self.assertEqual(result["outcome"], "proved")
         self.assertEqual(result["submissionTheorem"], "SigabaNeo.DSL.Tests.Answer")
@@ -222,11 +243,11 @@ end
     def test_unrelated_theorem_is_not_a_submission(self):
         with tempfile.TemporaryDirectory(prefix="sigaba-fake-") as tmp:
             project = prepare(Path(tmp) / "external")
-            (project / "ExampleProject/Result.lean").write_text(
+            (project / "ExampleProject/EchoIdentity.lean").write_text(
                 "import SigabaNeo.Trusted.Submission\n"
                 "def Fake.data := true\ndef Fake.target : Prop := True\n"
                 "theorem Fake : Fake.target := True.intro\n")
-            result = ST.check_dsl_submission(["ExampleProject.Result"], "Fake", project=project)
+            result = ST.check_dsl_submission(["ExampleProject.EchoIdentity"], "Fake", project=project)
         self.assertEqual(result["verdict"], "rejected", result)
         self.assertEqual(result["phase"], "binding")
         self.assertIn("expected a closed submission", result["report"])

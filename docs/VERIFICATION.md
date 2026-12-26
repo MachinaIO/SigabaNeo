@@ -58,7 +58,7 @@ work=$(mktemp -d)
 python3 "$CORE/tests/prepare_example.py" "$work/ExampleProject"
 cd "$work/ExampleProject"
 lake build
-sigaba verify --module ExampleProject.Result --theorem ExampleProject.result --json
+sigaba verify --module ExampleProject.EchoIdentity --theorem ExampleProject.EchoIdentity --json
 ```
 
 The helper creates a new independent Lake project using the already provisioned package pins.
@@ -76,7 +76,7 @@ In this demonstration the untouched example supplies the author's sources.
 
 ```sh
 sigaba statement snapshot --project "$work/ExampleProject" \
-  --module ExampleProject.Spec --problem ExampleProject.Fixed \
+  --module ExampleProject.Fixed --problem ExampleProject.Fixed \
   --out "$work/problem.json" --json
 ```
 
@@ -92,7 +92,7 @@ run the following command and compare its `approvalDigest` with the recorded val
 
 ```sh
 sigaba verify --project "$work/ExampleProject" \
-  --module ExampleProject.Result --theorem ExampleProject.result \
+  --module ExampleProject.EchoIdentity --theorem ExampleProject.EchoIdentity \
   --against "$work/problem.json" --json
 ```
 

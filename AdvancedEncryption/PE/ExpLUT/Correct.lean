@@ -1,6 +1,6 @@
 import PE.ExpLUT.CorrectLaws
 import PE.ExpLUT.Spec
-import PE.GrowingBranchingProblem
+import PE.GrowingBranchingPE
 
 /-!
 # Correctness of the ExpLUT submission

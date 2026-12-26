@@ -1,11 +1,11 @@
-import PE
+import PredicateEncryption
 import PE.Utils.Game.Generic
 
 /-!
 # The attribute-hiding game of `PredicateEncryption` as an experiment with an abstract secret
 
 `ahGame impl Sim pw isReal` is the game `AttributeHiding Sim isReal` of the primitive
-`PredicateEncryption` (`PE.lean`) at one index, as the DSL elaborates it, for an implementation
+`PredicateEncryption` (`PredicateEncryption.lean`) at one index, as the DSL elaborates it, for an implementation
 without oracles (`attributeHiding_iff`: the requirement is `DecisionHard` of this game, by `Iff.rfl`).
 
 For an implementation whose algorithms have the laws `Laws` (stated with abstract objects `Pk`,

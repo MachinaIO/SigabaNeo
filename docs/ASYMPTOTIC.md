@@ -189,7 +189,7 @@ No cost is declared.
 
 ```lean
 def Spec (P : Primitive) (R : Registry) (u : Submission P R) : Prop :=
-  u.graph.Valid ∧ ∃ h : u.Deterministic,
+  (u.graph.Valid ∧ u.Matches) ∧ ∃ h : u.Deterministic,
     ∀ i, (∀ d ∈ u.deps i, d.Holds) →
       ∀ I, u.oracle.Holds I → P.prop i u.oracle (u.impl h) I
 ```

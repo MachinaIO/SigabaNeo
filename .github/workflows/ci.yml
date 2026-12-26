@@ -43,8 +43,9 @@ jobs:
           ./bin/sigaba doctor --json
       - name: Check graph costs and both graph submissions
         run: |
-          lake build SigabaNeoStd.Examples.Regev.Submission SigabaNeoStd.Graph.Examples.PolyMul \
-            SigabaNeoStd.Graph.SubmissionReport SigabaNeoDSL.Tests.Examples
+          lake build SigabaNeoStd.Examples.Regev SigabaNeoStd.Graph.Examples.PolyMul \
+            SigabaNeoStd.Graph.SubmissionReport SigabaNeoDSL.Tests.Examples \
+            SigabaNeoStd.Tests.Submission.Schoolbook SigabaNeoStd.Tests.Submission.Transform
           lake env lean tests/Graph.lean
           lake env lean tests/Submission.lean
           python3 -B -m unittest -v python.tests.test_graph
@@ -72,8 +73,8 @@ jobs:
             ./bin/sigaba graph report --project "$project" --module "$module" \
               --submission "$theorem" --out "graph-review/$name" "${previous[@]}" --json
           }
-          render_graph_report regev . SigabaNeoStd.Examples.Regev.Submission SigabaNeo.Examples.Regev.Submission
-          render_graph_report explut AdvancedEncryption PE.ExpLUT.Submission AdvancedEncryption.ExpLUT.Submission
+          render_graph_report regev . SigabaNeoStd.Examples.Regev SigabaNeo.Examples.Regev
+          render_graph_report explut AdvancedEncryption PE.ExpLUT AdvancedEncryption.ExpLUT
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             mkdir -p graph-review-base
             for name in regev explut; do

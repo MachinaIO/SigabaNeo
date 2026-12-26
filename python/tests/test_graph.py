@@ -93,6 +93,15 @@ class Score(unittest.TestCase):
         with self.assertRaises(sigaba_graph.Failure):
             sigaba_graph.score(self.report, ["speed"])
 
+    def test_algorithm_order_does_not_affect_score(self):
+        mul = self.report["algorithms"][0]
+        add = {"name": "Add", "metrics": {"work": {"order": {"d": 0, "e": 2}}}}
+        results = [sigaba_graph.score({"algorithms": rows}, ["work"])
+                   for rows in ([add, mul], [mul, add])]
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(results[0]["algorithms"], ["Add", "Mul"])
+        self.assertEqual(results[0]["score"], 20103)
+
 
 class Pdf(unittest.TestCase):
     def test_formula_tokens(self):
@@ -284,7 +293,7 @@ for (const k of ["1","128","129","0"]) {
 
 
 class SubmissionReport(unittest.TestCase):
-    module = "SigabaNeoDSL.Tests.Examples"
+    module = "SigabaNeoDSL.Tests.Answer"
     theorem = "SigabaNeo.DSL.Tests.Answer"
 
     @classmethod

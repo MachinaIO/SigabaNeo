@@ -1,5 +1,5 @@
 import SigabaNeoStd.Examples.Regev.Graph
-import SigabaNeoStd.Examples.PKEBit
+import SigabaNeoStd.Examples.BitPKE
 import SigabaNeoStd.Examples.RegevPKE.Registry
 import SigabaNeoStd.Examples.RegevPKE.Leftover
 

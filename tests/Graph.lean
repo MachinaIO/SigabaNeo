@@ -1,7 +1,7 @@
 import SigabaNeoStd.Graph.Examples.PolyMul
 import SigabaNeoStd.Graph.Report
 import SigabaNeoStd.Machines.IRMachine.Prog
-import SigabaNeoDSL
+import SigabaNeoDSL.Tests.Toy
 
 /-! Regressions for implementation graphs (docs/GRAPH.md). -/
 
@@ -114,6 +114,28 @@ def overlapping : Implementation := graph "overlapping"
 
 #guard overlapping.errors == ["algorithm F: parallel p: two writes to T may overlap"]
 
+def dependsOnPrevious : Implementation := graph "copy previous"
+  buffers
+    X : 4 × 8
+  algorithm F (X) → (X)
+    parallel i < 3
+      X[i + 1] ← X[i]
+
+#guard dependsOnPrevious.errors ==
+  ["algorithm F: parallel i: the read from X may race with a write"]
+
+def aliasedOutputs : Implementation := graph "subgraph aliases"
+  buffers
+    X T : 4 × 8
+  subgraph Step (Y Z)
+    parallel i < 3
+      Y[i] ← X[i]
+      Z[i + 1] ← X[i]
+  algorithm F (X) → (T)
+    Step(T, T)
+
+#guard aliasedOutputs.errors == ["algorithm F: parallel i: two writes to T may overlap"]
+
 def unknown : Implementation := graph "unknown"
   buffers
     a : 1
@@ -212,15 +234,3 @@ unsafe def checkHashes : MetaM Unit := do
   unless t.length == 1 do throwError "two implementations of one IR are one IR: {t}"
 
 #eval checkHashes
-
-/-! ### Problems declare a vocabulary -/
-
-sigaba primitive Toy where
-  types
-    K
-  given (unary κ)
-  vocabulary 1
-  algorithms
-    Gen () → (k : K) randomized
-
-example (K : ℕ → Type) [∀ κ, HasBits (K κ)] : (Toy K []).vocabulary = 1 := rfl

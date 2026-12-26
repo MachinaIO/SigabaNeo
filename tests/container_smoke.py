@@ -64,8 +64,8 @@ def smoke(image: str, against: Path | None = None):
         doctor = run(0, "doctor")
         if not doctor["ok"] or doctor["core"] != "/core":
             raise RuntimeError("wrong Core installation")
-        args = ["verify", "--project", "/project", "--module", "ExampleProject.Result",
-                "--theorem", "ExampleProject.result"]
+        args = ["verify", "--project", "/project", "--module", "ExampleProject.EchoIdentity",
+                "--theorem", "ExampleProject.EchoIdentity"]
         good = run(0, *args)
         if (good["verdict"] != "verified" or good["scope"] != "submission"
                 or good["approvedProblemMatched"] is not None
@@ -82,11 +82,11 @@ def smoke(image: str, against: Path | None = None):
                 if matched[key] != good[key]:
                     raise RuntimeError(f"the two scopes disagree on {key}")
 
-        (project / "ExampleProject/Result.lean").write_text("""import ExampleProject.Spec
+        (project / "ExampleProject/EchoIdentity.lean").write_text("""import ExampleProject.Fixed
 namespace ExampleProject
-def result.data := true
-def result.target : Prop := True
-theorem result : result.target := True.intro
+def EchoIdentity.data := true
+def EchoIdentity.target : Prop := True
+theorem EchoIdentity : EchoIdentity.target := True.intro
 end ExampleProject
 """)
         bad = run(1, *args)

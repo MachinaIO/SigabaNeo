@@ -16,8 +16,8 @@ At each index `κ`, algorithm `a` is the program `⟨graph, (sig a).name, κ⟩`
 A submission declares no cost: the costs of its algorithms are the metrics of its graph
 (`SigabaNeo.Trusted.Graph.Cost`), computed and compared outside the statement.
 
-`Spec P R u`: the graph satisfies the generic rules (`Implementation.Valid`), its algorithms that
-take no randomness call no randomized IR, and every requirement holds when its premises do, for
+`Spec P R u` requires a valid graph with the problem's vocabulary and each required algorithm.
+Algorithms that take no randomness call no randomized IR. Every requirement holds when its premises do, for
 every family of implementations of the oracles used that satisfies their properties. Lean never
 compares submissions; the standings order eligible submissions outside the trusted core
 (`SigabaNeo.Standings`).
@@ -46,6 +46,11 @@ def Submission.oracle (u : Submission P R) : Oracle := Oracle.join (u.uses.map P
 def Submission.program (u : Submission P R) (κ : ℕ) (a : P.Alg) : Program u.oracle.ops :=
   ⟨u.graph, (P.sig a).name, κ⟩
 
+/-- All primitive algorithms must exist. Helpers such as a simulator are also allowed. -/
+abbrev Submission.Matches (u : Submission P R) : Prop :=
+  u.graph.vocabulary = P.vocabulary ∧
+    ∀ a : P.Alg, (u.graph.algorithm? (P.sig a).name).isSome = true
+
 /-- The algorithms that take no randomness call no randomized IR (at any index: the IRs called do
 not depend on it). -/
 def Submission.Deterministic (u : Submission P R) : Prop :=
@@ -67,7 +72,7 @@ def Submission.impl (u : Submission P R) (h : u.Deterministic) (κ : ℕ) : Impl
 no randomized IR, and each requirement holds when its premises do, for every family of
 implementations of the oracles used that satisfies their properties. -/
 def Spec (P : Primitive) (R : Registry) (u : Submission P R) : Prop :=
-  u.graph.Valid ∧ ∃ h : u.Deterministic,
+  (u.graph.Valid ∧ u.Matches) ∧ ∃ h : u.Deterministic,
     ∀ i, (∀ d ∈ u.deps i, d.Holds) →
       ∀ I : ℕ → OracleImpl u.oracle.ops, u.oracle.Holds I →
         P.prop i u.oracle (u.impl h) I

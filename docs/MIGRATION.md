@@ -76,8 +76,8 @@ The new module gives them different names without changing their types.
 
 | Old proposition | New Lean name | Proof |
 | --- | --- | --- |
-| `A`, shorthand for `Spec Fixed Fixed.registry result.data` | `Requirements.established` | `result.1` |
-| `B`, shorthand for `result.data.Valid (Registry.initial Fixed.assumptions)` | `Eligibility.initial` | `result.2` |
+| `A`, shorthand for `Spec Fixed Fixed.registry EchoIdentity.data` | `Requirements.established` | `EchoIdentity.1` |
+| `B`, shorthand for `EchoIdentity.data.Valid (Registry.initial Fixed.assumptions)` | `Eligibility.initial` | `EchoIdentity.2` |
 
 `pending : A → B → pending.target` still needs both arguments. The fully applied proof
 is `pending Requirements.established Eligibility.initial`. The file uses actual
@@ -92,7 +92,7 @@ for review before adding the migrated Lean module.
 work=$(mktemp -d)
 python3 "$CORE/tests/prepare_example.py" "$work/project"
 cd "$work/project"
-sigaba statement snapshot --module ExampleProject.Spec --problem ExampleProject.Fixed \
+sigaba statement snapshot --module ExampleProject.Fixed --problem ExampleProject.Fixed \
   --out "$work/problem.json" --json
 cp "$CORE/tests/integration/Migration.lean" ExampleProject/Migration.lean
 lake build ExampleProject.Migration

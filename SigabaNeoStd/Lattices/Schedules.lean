@@ -134,7 +134,7 @@ def LatticeProfile.Fits (p : LatticeProfile) (dim q η scalarSamples : ℕ → �
 
 /-! ### Parameter schedules (`Shape`s) -/
 
-/-- Frozen parameter schedule for plain LWE (`LWE.Game` and `LWE.SearchGame`). -/
+/-- Frozen parameter schedule for plain LWE (`LWE` and `SearchLWE`). -/
 structure LWESchedule where
   n : ℕ → ℕ
   n_pos : ∀ κ, 1 ≤ n κ
@@ -251,31 +251,31 @@ structure FrozenFamily where
 
 noncomputable def lweDecision : FrozenFamily where
   Shape := LWESchedule
-  problem θ κ := (LWE.Game (θ.params κ)).problem
+  problem θ κ := (LWE (θ.params κ)).problem
 
 noncomputable def lweSearch : FrozenFamily where
   Shape := LWESchedule
-  problem θ κ := (LWE.SearchGame (θ.params κ)).problem
+  problem θ κ := (SearchLWE (θ.params κ)).problem
 
 noncomputable def ringLWEDecision : FrozenFamily where
   Shape := RingLWESchedule
-  problem θ κ := (RingLWE.Game (θ.params κ)).problem
+  problem θ κ := (RingLWE (θ.params κ)).problem
 
 noncomputable def ringLWESearch : FrozenFamily where
   Shape := RingLWESchedule
-  problem θ κ := (RingLWE.SearchGame (θ.params κ)).problem
+  problem θ κ := (SearchRingLWE (θ.params κ)).problem
 
 noncomputable def moduleLWEDecision : FrozenFamily where
   Shape := ModuleLWESchedule
-  problem θ κ := (ModuleLWE.Game (θ.params κ)).problem
+  problem θ κ := (ModuleLWE (θ.params κ)).problem
 
 noncomputable def moduleLWESearch : FrozenFamily where
   Shape := ModuleLWESchedule
-  problem θ κ := (ModuleLWE.SearchGame (θ.params κ)).problem
+  problem θ κ := (SearchModuleLWE (θ.params κ)).problem
 
 noncomputable def circularRingLWEDecision : FrozenFamily where
   Shape := CircularRingLWESchedule
-  problem θ κ := (CircularRingLWE.Game (θ.params κ)).problem
+  problem θ κ := (CircularRingLWE (θ.params κ)).problem
 
 /-! ### Syntactic ceiling envelopes for problem-strength omission -/
 

@@ -1,5 +1,5 @@
 import AdvancedEncryption
-import SigabaNeoStd.Examples.Regev.Submission
+import SigabaNeoStd.Examples.Regev
 
 /-! Closed graph submissions at their declared problems, including the initial premise checks. -/
 
@@ -10,8 +10,8 @@ open SigabaNeo.DSL
 open AdvancedEncryption.PE.BranchingProgram.Growing
 
 example : Submission.Goal (BitPKE (fun _ => Bits) (fun _ => Bits) (fun _ => Bits))
-    BitPKE.assumptions Regev.Submission.data := Regev.Submission
-example : Regev.Submission.data.graph = Regev.regev := rfl
+    BitPKE.assumptions Regev.data := Regev
+example : Regev.data.graph = Regev.regev := rfl
 
 -- A logarithm of a word length must not obscure the leading term of the actual program.
 #guard (Regev.regev.report.map fun (n, _, o) => (n, [o.work, o.latency, o.irSum])) ==
@@ -19,9 +19,9 @@ example : Regev.Submission.data.graph = Regev.regev := rfl
    ("Dec", List.replicate 3 (some ⟨6, 2⟩))]
 
 example : SigabaNeo.Submission.Goal GrowingBranchingPE GrowingBranchingPE.assumptions
-    AdvancedEncryption.ExpLUT.Submission.data := AdvancedEncryption.ExpLUT.Submission
+    AdvancedEncryption.ExpLUT.data := AdvancedEncryption.ExpLUT
 
-example : AdvancedEncryption.ExpLUT.Submission.data.graph = AdvancedEncryption.ExpLUT.Arch.explut :=
+example : AdvancedEncryption.ExpLUT.data.graph = AdvancedEncryption.ExpLUT.Arch.explut :=
   rfl
 
 -- The graph proof must cover every adversary, including algorithms that reject their input.

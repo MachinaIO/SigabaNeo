@@ -1,23 +1,23 @@
 # One-bit public-key encryption in five DSL declarations
 
-The [primitive](PKE.lean) describes the interface and games. The [problem](PKEBit.lean)
+The [primitive](PublicKeyEncryption.lean) describes the interface and games. The [problem](BitPKE.lean)
 fixes the security target and names the allowed assumption and oracle. The other two
 declarations, [decision LWE](../Lattices/LWE.lean) and the
 [random oracle](../Foundations/RandomOracle.lean), are reusable library definitions. The
-fifth, [a submission](Regev/Submission.lean) that fills the holes with a Regev scheme and proves
+fifth, [a submission](Regev.lean) that fills the holes with a Regev scheme and proves
 its own target, is an implementation graph ([docs/GRAPH.md](../../docs/GRAPH.md)) in
 [`Regev`](Regev); its algebra lives in [`RegevPKE`](RegevPKE).
 
-Build the problem with `lake build SigabaNeoStd.Examples.PKEBit`. To inspect the
+Build the problem with `lake build SigabaNeoStd.Examples.BitPKE`. To inspect the
 declarations, put this block in `Example.lean` and run `lake env lean Example.lean`.
 
 ```lean
-import SigabaNeoStd.Examples.PKEBit
+import SigabaNeoStd.Examples.BitPKE
 
 open SigabaNeo SigabaNeo.Examples SigabaNeo.Examples.RegevPKE
 
 #sigaba_show PublicKeyEncryption
-#sigaba_show Lattices.LWE.Game
+#sigaba_show Lattices.LWE
 #sigaba_show Foundations.RandomOracle
 #sigaba_show BitPKE
 
@@ -28,12 +28,12 @@ open SigabaNeo SigabaNeo.Examples SigabaNeo.Examples.RegevPKE
 
 | Declaration | Choice |
 | --- | --- |
-| [`PublicKeyEncryption`](PKE.lean) | Types for keys, messages and ciphertexts, the three algorithms, a decryption error game and a single adaptive left-or-right challenge. The primitive is independent of all oracles and assumptions. |
-| [`BitPKE`](PKEBit.lean) | Messages are Booleans. The error bound is zero at every index. The IND-CPA target is `growth(2 ^ κ)`. The problem lists the allowed assumptions and oracles and leaves the wire types and `implementation := ?` to the submission. It states no algorithm costs. |
-| [`LWE.Game`](../Lattices/LWE.lean) | The game at a concrete parameter. `BitPKE` applies it to [`parameters κ`](RegevPKE/Parameters.lean). |
+| [`PublicKeyEncryption`](PublicKeyEncryption.lean) | Types for keys, messages and ciphertexts, the three algorithms, a decryption error game and a single adaptive left-or-right challenge. The primitive is independent of all oracles and assumptions. |
+| [`BitPKE`](BitPKE.lean) | Messages are Booleans. The error bound is zero at every index. The IND-CPA target is `growth(2 ^ κ)`. The problem lists the allowed assumptions and oracles and leaves the wire types and `implementation := ?` to the submission. It states no algorithm costs. |
+| [`LWE`](../Lattices/LWE.lean) | The game at a concrete parameter. `BitPKE` applies it to [`parameters κ`](RegevPKE/Parameters.lean). |
 | [`RandomOracle`](../Foundations/RandomOracle.lean) | Public `Hash` and private `Program` share a table. [`holds_lazySampling`](../Foundations/RandomOracle/Implementation.lean) certifies the canonical implementation at every output length. |
 
-The declarations have no external arguments. `LWE.Game` declares a slot
+The declarations have no external arguments. `LWE` declares a slot
 `p : Params`, and `RandomOracle` declares `ℓ : ℕ → ℕ`. In the problem, `DLWE`
 sets `p := parameters κ` and `RO` sets `ℓ := matrixBits`. Both are required.
 
@@ -60,5 +60,5 @@ rows with the message in the high bit; Dec reads that bit. [Noise](RegevPKE/Nois
 samples centered binomial errors, [Leftover](RegevPKE/Leftover.lean) proves statistical
 hiding with a uniform public key, and [Registry](RegevPKE/Registry.lean) identifies the
 exact distributions and wire format of the LWE game. The [implementation graph](Regev/Graph.lean)
-uses these parameters. The [submission](Regev/Submission.lean) proves correctness and
+uses these parameters. The [submission](Regev.lean) proves correctness and
 derives IND-CPA from the decision premise using the [reduction](Regev/Reduction.lean).

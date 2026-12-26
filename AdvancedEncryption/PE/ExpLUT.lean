@@ -1,4 +1,10 @@
-import PE.ExpLUT.Submission
+import PE.ExpLUT.Correct
+import PE.ExpLUT.Efficient
+import PE.ExpLUT.RunSetupLaw
+import PE.ExpLUT.RunEncSpec
+import PE.ExpLUT.RunKeyGen
+import PE.ExpLUT.RunDecFinal
+import PE.ExpLUT.RunSim
 import PE.ExpLUT.SimTrapRev
 import PE.ExpLUT.RunDecBad
 import PE.ExpLUT.RunKeyBad
@@ -7,12 +13,26 @@ import PE.ExpLUT.RunKeyBad
 
 Predicate encryption from lookup tables over exponents (ePrint 2026/2539 §5.1) for
 `GrowingBranchingPE`, as a graph program (`PE.ExpLUT.Graph`) whose IRs are implemented by Turing
-machines (`PE.ExpLUT.Impl`). The submission is `AdvancedEncryption.ExpLUT.Submission`
-(`PE.ExpLUT.Submission`).
-
-* parameters: `Dims`, `Samplers`, `Predicate`, `Bounds/*`, `Schedule`;
-* graph and run laws: `IR`, `Words`, `Graph`, `Spec`, `Run*`;
-* correctness: `Correct*`; attribute hiding: `Game*`, `Hiding*`;
-* the reduction graph to circular Ring-LWE: `Reduction*` and `Efficient`;
-* the abstract scheme: `Basic`, `Ops`, `LUT`, `Eval`, `Scheme`, `KeyGen`, `Noise`, `Sim*`, `Hyb*`.
+machines (`PE.ExpLUT.Impl`). Correctness uses the four algorithm run laws without a hardness
+premise. Weak attribute hiding uses the simulator law and the efficient reduction to circular
+Ring-LWE at `Schedule.schedule Sw`.
 -/
+
+namespace AdvancedEncryption
+open SigabaNeo SigabaNeo.DSL PE.BranchingProgram.Growing ExpLUT ExpLUT.Arch
+
+private theorem hiding_growth : powTarget 28 = growth(2 ^ (32 * κ)) := by
+  apply Growth.ext <;> norm_num [powTarget]
+
+sigaba submission ExpLUT : GrowingBranchingPE where
+  implementation := explut
+  correctness assumes nothing
+  attributeHiding assumes circularRingLWE (shape := Schedule.schedule Sw) at size κ
+    with growth(2 ^ (32 * κ))
+  proof
+    graph := explut_valid
+    correctness := Correct.correct _ rfl rfl setupSpec keyGenSpec encSpec decSpec
+    attributeHiding := Hide.attributeHidingField _ rfl rfl (by rw [hiding_growth]; rfl)
+      setupSpec keyGenSpec encSpec simSpec Red.efficient
+
+end AdvancedEncryption
