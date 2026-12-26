@@ -135,7 +135,9 @@ private theorem dim_d_nonneg (p : LatticeProfile) : 0 ≤ p.dim.d := by
 primal/dual BKZ under the Gaussian Shortest Vector Heuristic (`log₂ δ(β) ∼ (log₂ β) / (2 β)`):
 * **Sublattice BKZ (`0 < logRatio.d ∨ (logRatio.d = 0 ∧ 1 ≤ logRatio.e)`)**: the GSA `log₂ β`
   factor raises the logarithmic exponent from `e₀` to `e₀ + 1` with leading factor `d₀` when
-  `0 < d₀` (and `O((log₂ κ)^{e₀} log₂ log₂ κ) = o((log₂ κ)^{e₀ + 1})` when `d₀ = 0 ∧ 0 < e₀`).
+  `0 < d₀` (and `O((log₂ κ)^{e₀} log₂ log₂ κ) = o((log₂ κ)^{e₀ + 1})` when `d₀ = 0 ∧ 0 < e₀`); at
+  the logarithmic boundary `logRatio = (0, 1)`, `logFactor / logRatio.lo` is clamped at full-block
+  SVP `1 / 2` whenever `d_opt < β`.
 * **Sub-logarithmic growing ratio (`logRatio.d = 0 ∧ 0 < logRatio.e < 1`)**: optimal embedding
   dimension clamps at full-block SVP (`d_emb = β`), giving `(dim.d + logq.d, dim.e + logq.e - logRatio.e)`.
 * **Constant ratio (`logRatio.d = 0 ∧ logRatio.e = 0 ∧ 5/2 ≤ logRatio.lo`)**: full-block SVP
@@ -152,8 +154,13 @@ def bkzBetaScale (p : LatticeProfile) : Option BkzScale :=
   if 0 < p.logRatio.d ∨ (p.logRatio.d = 0 ∧ 1 ≤ p.logRatio.e) then
     if hgrow : 0 < d0 ∨ (d0 = 0 ∧ 0 < e0) then
       let logFactor : ℚ := if 0 < d0 then d0 else e0
+      let coeff : ℚ :=
+        if p.logRatio.d = 0 ∧ p.logRatio.e = 1 then
+          min (logFactor / p.logRatio.lo) (1 / 2)
+        else
+          logFactor / p.logRatio.lo
       some {
-        factor := logFactor * p.dim.hi * p.logq.hi / p.logRatio.lo ^ 2
+        factor := coeff * p.dim.hi * p.logq.hi / p.logRatio.lo
         d := d0
         e := e0 + 1
         factor_pos := by
@@ -164,9 +171,14 @@ def bkzBetaScale (p : LatticeProfile) : Option BkzScale :=
             · rcases hgrow with h | ⟨_, he⟩
               · exact absurd h hd
               · exact he
+          have hrl := p.logRatio.lo_pos
+          have hcoeff : 0 < coeff := by
+            dsimp only [coeff]
+            split_ifs
+            · exact lt_min (div_pos hlf hrl) (by norm_num)
+            · exact div_pos hlf hrl
           have := p.dim.hi_pos
           have := p.logq.hi_pos
-          have := p.logRatio.lo_pos
           positivity
       }
     else
@@ -210,9 +222,9 @@ def bkzBetaScale (p : LatticeProfile) : Option BkzScale :=
 def bkzSieveCost (twoSvpExp : ℚ) (hpos : 0 < twoSvpExp) (p : LatticeProfile) : Option Growth :=
   let reqSampleDeg : ℚ := max p.dim.d (p.dim.d + p.logq.d - p.logRatio.d)
   if hdom :
-      0 ≤ p.logq.d ∧
+      0 ≤ p.logq.d ∧ (0 < p.logq.d ∨ 0 ≤ p.logq.e) ∧
       (0 < p.logRatio.d ∨
-        (p.logRatio.d = 0 ∧ (0 < p.logRatio.e ∨ 5 / 2 ≤ p.logRatio.lo))) ∧
+        (p.logRatio.d = 0 ∧ (0 < p.logRatio.e ∨ (p.logRatio.e = 0 ∧ 5 / 2 ≤ p.logRatio.lo)))) ∧
       (0 < p.logSamples.d ∨
         (p.logSamples.d = 0 ∧ (1 < p.logSamples.e ∨
           (p.logSamples.e = 1 ∧ reqSampleDeg < p.logSamples.lo)))) then
@@ -220,7 +232,7 @@ def bkzSieveCost (twoSvpExp : ℚ) (hpos : 0 < twoSvpExp) (p : LatticeProfile) :
     have hlogq : 0 ≤ p.logq.d := hdom.1
     have hsamp : 0 < p.logSamples.d ∨
         (p.logSamples.d = 0 ∧ (1 < p.logSamples.e ∨
-          (p.logSamples.e = 1 ∧ reqSampleDeg < p.logSamples.lo))) := hdom.2.2
+          (p.logSamples.e = 1 ∧ reqSampleDeg < p.logSamples.lo))) := hdom.2.2.2
     have hreq : 0 ≤ reqSampleDeg := le_trans hdim (le_max_left _ _)
     let lllC : ℚ := 6 * reqSampleDeg + 3 * p.logq.d + 1
     have hlllPos : 0 < lllC := by dsimp [lllC]; linarith
@@ -289,9 +301,9 @@ theorem bkzQuantumCost_le_classical (p : LatticeProfile) {tq tc : Growth}
   unfold bkzQuantumCost bkzSieveCost at hq
   unfold bkzClassicalCost bkzSieveCost at hc
   by_cases hdom :
-      0 ≤ p.logq.d ∧
+      0 ≤ p.logq.d ∧ (0 < p.logq.d ∨ 0 ≤ p.logq.e) ∧
       (0 < p.logRatio.d ∨
-        (p.logRatio.d = 0 ∧ (0 < p.logRatio.e ∨ 5 / 2 ≤ p.logRatio.lo))) ∧
+        (p.logRatio.d = 0 ∧ (0 < p.logRatio.e ∨ (p.logRatio.e = 0 ∧ 5 / 2 ≤ p.logRatio.lo)))) ∧
       (0 < p.logSamples.d ∨
         (p.logSamples.d = 0 ∧ (1 < p.logSamples.e ∨
           (p.logSamples.e = 1 ∧

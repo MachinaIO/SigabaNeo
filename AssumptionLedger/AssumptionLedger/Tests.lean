@@ -43,6 +43,16 @@ example : bkzQuantumCost polyModulusRegevProfile =
     some ⟨53 / 200, 1, 0, by norm_num, Or.inl (by norm_num)⟩ := by
   decide +kernel
 
+-- Sub-quadratic polynomial-modulus LWE (`log₂ q = log₂(q/σ) = (1/50) log₂ κ`) clamps at full-block
+-- SVP `(53 / 200) · κ` instead of inflating by `1 / α`:
+example : bkzQuantumCost subQuadraticPolyModulusProfile =
+    some ⟨53 / 200, 1, 0, by norm_num, Or.inl (by norm_num)⟩ := by
+  decide +kernel
+
+-- Decaying `logRatio` (`d = 0, e = -1, lo = 3`) is rejected (`none`) rather than misclassified as LLL:
+example : bkzClassicalCost decayingRatioWrapProfile = none := by decide +kernel
+example : bkzQuantumCost decayingRatioWrapProfile = none := by decide +kernel
+
 -- Constant-ratio BKW profile (`q = 8, η = 2, log₂(q/σ) = 3`) clamps at full-block SVP (`d_emb = β`):
 example : bkzQuantumCost bkwProfile =
     some ⟨159 / 190, 1, 0, by norm_num, Or.inl (by norm_num)⟩ := by

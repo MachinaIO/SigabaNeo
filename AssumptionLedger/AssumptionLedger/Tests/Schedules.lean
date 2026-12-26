@@ -262,6 +262,28 @@ def sampleDominatedBkzProfile : LatticeProfile where
   logSamples := { lo := 1, hi := 2, d := 3 / 4, e := 0, lo_pos := by norm_num, lo_le_hi := by norm_num }
   dim_growing := standardProfile.dim_growing
 
+/-- Sub-quadratic polynomial-modulus LWE profile (`n = κ`, `q ≈ κ^{1/50}`, `η = 2`,
+`log₂ q = log₂(q/σ) = (1/50) log₂ κ`): at `logRatio = (0, 1)`, `d_opt < β` clamps at full-block SVP
+(`d_emb = β`), yielding `(53/200) · κ` rather than inflating to `(53/2) · κ`. -/
+def subQuadraticPolyModulusProfile : LatticeProfile where
+  dim := { lo := 1, hi := 1, d := 1, e := 0, lo_pos := by norm_num, lo_le_hi := by norm_num }
+  logq := Band.exact (1 / 50) 0 1 (by norm_num)
+  eta := Band.exact 2 0 0 (by norm_num)
+  logRatio := Band.exact (1 / 50) 0 1 (by norm_num)
+  logSamples := { lo := 2, hi := 3, d := 0, e := 1, lo_pos := by norm_num, lo_le_hi := by norm_num }
+  dim_growing := Or.inl (by norm_num)
+
+/-- Decaying-ratio wrap-around profile (`logRatio.d = 0, logRatio.e = -1, logRatio.lo = 3`):
+`bkzClassicalCost` and `bkzQuantumCost` must reject (`none`) rather than treating it as an
+overstretched modulus. -/
+def decayingRatioWrapProfile : LatticeProfile where
+  dim := { lo := 1, hi := 1, d := 1, e := 0, lo_pos := by norm_num, lo_le_hi := by norm_num }
+  logq := Band.exact 3 0 0 (by norm_num)
+  eta := Band.exact 2 0 0 (by norm_num)
+  logRatio := Band.exact 3 0 (-1) (by norm_num)
+  logSamples := { lo := 2, hi := 3, d := 0, e := 1, lo_pos := by norm_num, lo_le_hi := by norm_num }
+  dim_growing := Or.inl (by norm_num)
+
 /-- Composite-factorial growing-noise counterexample (`η = κ`, `q | (2κ + 1)!`, `log₂ q ≈ 8 κ`):
 Arora–Ge polynomial vanishes identically mod `q`, so `aroraGeCost` must return `none`. -/
 def compositeFactorialGrowingProfile : LatticeProfile where
