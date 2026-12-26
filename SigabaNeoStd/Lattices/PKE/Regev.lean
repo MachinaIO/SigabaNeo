@@ -17,7 +17,7 @@ sigaba submission Regev : BitPKE where
   implementation := regev
   oracles := [RO]
   Correct assumes nothing
-  INDCPA assumes DLWE
+  INDCPA assumes DLWE (shape := Schedule.schedule) at size κ with growth(2 ^ (32 * κ))
   proof
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI

@@ -131,8 +131,8 @@ example : EligibleAt (ringLWEDecisionLedger.effective opaqueScaleSchedule)
   dsimp only [LedgerAssumption.effectiveCoversB, entriesCoverB, entryCoversB,
     ringLWEDecisionLedger, ringLWEDecisionEntries, List.any, List.all,
     opaqueScaleSchedule, opaqueScaleProfile, standardProfile, Subst.identity]
-  norm_num [bkzClassicalCost, bkzQuantumCost, bkzSieveCost, bkzBetaScale, growthMax,
-    aroraGeCost, bkwCost, Growth.covers]
+  norm_num [bkzClassicalCost, bkzQuantumCost, bkzSieveCost, bkzSamplesOk, bandCoversMono,
+    bkzBetaScale, growthMax, aroraGeCost, bkwCost, Growth.covers]
 
 example : ¬ EligibleAt (ringLWEDecisionLedger.effective opaqueScaleSchedule)
     Subst.identity growth(2 ^ (2 * κ)) := by
@@ -140,8 +140,8 @@ example : ¬ EligibleAt (ringLWEDecisionLedger.effective opaqueScaleSchedule)
   dsimp only [LedgerAssumption.effectiveCoversB, entriesCoverB, entryCoversB,
     ringLWEDecisionLedger, ringLWEDecisionEntries, List.any, List.all,
     opaqueScaleSchedule, opaqueScaleProfile, standardProfile, Subst.identity]
-  norm_num [bkzClassicalCost, bkzQuantumCost, bkzSieveCost, bkzBetaScale, growthMax,
-    aroraGeCost, bkwCost, Growth.covers]
+  norm_num [bkzClassicalCost, bkzQuantumCost, bkzSieveCost, bkzSamplesOk, bandCoversMono,
+    bkzBetaScale, growthMax, aroraGeCost, bkwCost, Growth.covers]
 
 #assumption_ledger_report
 #assumption_ledger_check_submission RingLWEEligible

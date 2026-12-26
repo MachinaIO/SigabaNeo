@@ -182,7 +182,8 @@ noncomputable def testSched : RingLWESchedule where
       hall.mono (fun _ h => h.2.2.1),
       hall.mono (fun _ h => h.2.2.2.1),
       hall.mono (fun _ h => h.2.2.2.2.1),
-      hall.mono (fun _ h => h.2.2.2.2.2)⟩
+      hall.mono (fun _ h => h.2.2.2.2.2),
+      trivial⟩
 
 end ExampleProject.LedgerCase
 """,
@@ -832,7 +833,7 @@ elab "#probe_explut_schedule" : command => do
             if "does not exist" in str(exc) or "invalid 'import'" in str(exc):
                 self.skipTest(f"AdvancedEncryption build cache is mid-rebuild: {exc}")
             raise
-        self.assertEqual(res["hashes"], ["c86eeca0f3cfacc0", "5bb2cdec4d407198"])
+        self.assertEqual(res["hashes"], ["a335d0caa4c3bc3b", "8769c3c88a9bd55c"])
         self.assertTrue(res["effectiveStrength"]["bounded"])
         eff_g = res["effectiveStrength"]["growth"]
         self.assertEqual(
@@ -845,7 +846,7 @@ elab "#probe_explut_schedule" : command => do
         self.assertFalse(res["eligibleKappaCube"])
 
     @unittest.skipUnless(
-        _adv_fresh("PE/ExpLUT.olean", "PE/ExpLUT/ReductionKeyBase.olean"),
+        _adv_fresh("PE/ExpLUT.olean") and (ADV_LIB / "PE/ExpLUT/ReductionKeyBase.olean").is_file(),
         "needs up-to-date full built AdvancedEncryption",
     )
     def test_explut_submission_eligible_under_ledger(self):
@@ -875,7 +876,7 @@ elab "#probe_explut_schedule" : command => do
         prem = res["premises"][0]
         self.assertEqual(prem["requirement"], "attributeHiding")
         self.assertEqual(prem["ledgerId"], "CircularRingLWE.Decision")
-        self.assertEqual(prem["definitionHash"], "c86eeca0f3cfacc0")
+        self.assertEqual(prem["definitionHash"], "a335d0caa4c3bc3b")
         self.assertTrue(prem["effectiveStrength"]["bounded"])
         eff_g = prem["effectiveStrength"]["growth"]
         self.assertEqual(
@@ -884,6 +885,31 @@ elab "#probe_explut_schedule" : command => do
         )
         self.assertTrue(eff_g.get("c_symbolic", "").startswith("min("), eff_g)
         self.assertIn("53", eff_g["c_symbolic"])
+        self.assertEqual((prem["requested"]["c_num"], prem["requested"]["d_num"]), (32, 1))
+        self.assertTrue(prem["eligible"])
+
+    def test_regev_submission_eligible_under_ledger(self):
+        res = self.run_cli(
+            "ledger", "check-submission",
+            "--module", "SigabaNeoStd.Lattices.PKE.Regev",
+            "--theorem", "SigabaNeo.Lattices.PKE.Regev",
+            "--json",
+            status=0,
+        )
+        self.assertEqual(res["verdict"], "eligible")
+        self.assertTrue(res["eligible"])
+        self.assertEqual(res["problem"], "SigabaNeo.Lattices.PKE.BitPKE")
+        self.assertEqual(len(res["premises"]), 1)
+        prem = res["premises"][0]
+        self.assertEqual((prem["requirement"], prem["ledgerId"]), ("INDCPA", "LWE.Decision"))
+        self.assertEqual(prem["definitionHash"], "02fed0536d2b7c2f")
+        self.assertTrue(prem["effectiveStrength"]["bounded"])
+        eff_g = prem["effectiveStrength"]["growth"]
+        self.assertEqual(
+            (eff_g["c_num"], eff_g["c_den"], eff_g["d_num"], eff_g["d_den"],
+             eff_g["e_num"], eff_g["e_den"]),
+            (53, 50, 3, 1, 0, 1),
+        )
         self.assertEqual((prem["requested"]["c_num"], prem["requested"]["d_num"]), (32, 1))
         self.assertTrue(prem["eligible"])
 

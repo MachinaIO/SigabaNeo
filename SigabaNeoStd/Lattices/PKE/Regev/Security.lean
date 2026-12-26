@@ -1,12 +1,13 @@
 import SigabaNeoStd.Lattices.PKE.Regev.Game
 import SigabaNeoStd.Lattices.PKE.Regev.Hybrid
+import SigabaNeoStd.Lattices.PKE.Regev.Schedule
 
 /-!
 # IND-CPA security of the Regev submission
 
 The requirement `INDCPA` of the problem (`indcpa_iff`) for the Regev graph, from the laws of its
 programs (`KeyGenSpec`, `EncSpec`), the reduction graphs (`Efficient`) and the premise
-`BitPKE.dlwePremise` (decision LWE at strength `growth(2 ^ (32 κ))`).
+`Schedule.dlwePremise` (decision LWE on `Schedule.schedule` at `growth(2 ^ (32 κ))`).
 
 For an adversary within the budget `2^κ`, the simulation is run once for each challenge bit. The
 game is the simulation on a genuine pair (`guessProb_eq`); a reduction graph realizing it turns the
@@ -19,7 +20,7 @@ its squared advantage is at most `1`.
 * `secure`: the requirement for every implementation of the random oracle satisfying its
   properties;
 * `indcpa`: the same, in the form of the proof field of a submission whose premises of `INDCPA`
-  are `[BitPKE.dlwePremise]`.
+  are `[Schedule.dlwePremise]`.
 -/
 
 namespace SigabaNeo.Lattices.PKE.Regev
@@ -53,10 +54,10 @@ theorem gain_of_realizes (h : Realizes κ A b B) :
   rw [registry_real, registry_ideal, acceptance h, acceptance h]
 
 /-- The premise at slack `1`: every graph pays `2^{31 κ}` per unit of gain. -/
-theorem decision_budget (hp : BitPKE.dlwePremise.Holds) :
+theorem decision_budget (hp : Schedule.dlwePremise.Holds) :
     ∀ᶠ κ in atTop, ∀ B : Program,
       ((2 : ℝ) ^ κ) ^ 31 * (LWE (parameters κ)).problem.gain B ≤ B.cost := by
-  filter_upwards [(BitPKE.premise_iff.mp hp) 1 one_pos] with κ hk
+  filter_upwards [(Schedule.premise_iff.mp hp) 1 one_pos] with κ hk
   have he : (growth(2 ^ (32 * κ))).bound (-1) κ = ((2 : ℝ) ^ κ) ^ 31 := by
     norm_num [Growth.bound, Growth.scale, ← pow_mul]
     rw [← Real.rpow_natCast]
@@ -140,7 +141,7 @@ private theorem large (h : budget κ ≤ advCost κ A) (impl : RImpl) (E : Ext) 
 
 /-- **IND-CPA security of the Regev graph**: the requirement `INDCPA` of the problem, for every
 implementation of the random oracle satisfying its properties. -/
-theorem secure (hk : KeyGenSpec) (he : EncSpec) (hE : Efficient) (hp : BitPKE.dlwePremise.Holds)
+theorem secure (hk : KeyGenSpec) (he : EncSpec) (hE : Efficient) (hp : Schedule.dlwePremise.Holds)
     {impl : RImpl} (himpl : IsRegev impl) (I : ℕ → OracleImpl Regev.Math.oracle.ops)
     (hI : Regev.Math.oracle.Holds I) :
     Regev.Math.problem.prop PublicKeyEncryption.Req.INDCPA Regev.Math.oracle impl I := by
@@ -164,9 +165,9 @@ theorem secure (hk : KeyGenSpec) (he : EncSpec) (hE : Efficient) (hp : BitPKE.dl
   · simp
 
 /-- `secure` in the form of the proof field of `INDCPA` in a submission of the Regev graph whose
-premises of `INDCPA` are `[BitPKE.dlwePremise]`. -/
+premises of `INDCPA` are `[Schedule.dlwePremise]`. -/
 theorem indcpa (hk : KeyGenSpec) (he : EncSpec) (hE : Efficient) (impl : RImpl)
-    (himpl : IsRegev impl) (hd : ∀ d ∈ [BitPKE.dlwePremise], d.Holds)
+    (himpl : IsRegev impl) (hd : ∀ d ∈ [Schedule.dlwePremise], d.Holds)
     (I : ℕ → OracleImpl Regev.Math.oracle.ops) (hI : Regev.Math.oracle.Holds I) :
     Regev.Math.problem.prop PublicKeyEncryption.Req.INDCPA Regev.Math.oracle impl I :=
   secure hk he hE (hd _ List.mem_cons_self) himpl I hI

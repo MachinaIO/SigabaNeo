@@ -248,43 +248,43 @@ noncomputable def circularRingLWEDecisionEntries :
 
 noncomputable def lweDecisionLedger : LedgerAssumption approvedHeuristics where
   id := "LWE.Decision"
-  definitionHash := "2c2c5e03ea9838be"
+  definitionHash := "02fed0536d2b7c2f"
   family := lweDecision
   entries := lweDecisionEntries
 
 noncomputable def lweSearchLedger : LedgerAssumption approvedHeuristics where
   id := "LWE.Search"
-  definitionHash := "85eb0e405ac37a97"
+  definitionHash := "45510257049aecf6"
   family := lweSearch
   entries := lweSearchEntries
 
 noncomputable def ringLWEDecisionLedger : LedgerAssumption approvedHeuristics where
   id := "RingLWE.Decision"
-  definitionHash := "5bb2cdec4d407198"
+  definitionHash := "8769c3c88a9bd55c"
   family := ringLWEDecision
   entries := ringLWEDecisionEntries
 
 noncomputable def ringLWESearchLedger : LedgerAssumption approvedHeuristics where
   id := "RingLWE.Search"
-  definitionHash := "85d1536edbf5c180"
+  definitionHash := "d621914b567fa02c"
   family := ringLWESearch
   entries := ringLWESearchEntries
 
 noncomputable def moduleLWEDecisionLedger : LedgerAssumption approvedHeuristics where
   id := "ModuleLWE.Decision"
-  definitionHash := "747e3260ecbd224d"
+  definitionHash := "fab0a0b79dfb434f"
   family := moduleLWEDecision
   entries := moduleLWEDecisionEntries
 
 noncomputable def moduleLWESearchLedger : LedgerAssumption approvedHeuristics where
   id := "ModuleLWE.Search"
-  definitionHash := "0030dacaf11e6a99"
+  definitionHash := "9d9bdbc8a545f01f"
   family := moduleLWESearch
   entries := moduleLWESearchEntries
 
 noncomputable def circularRingLWEDecisionLedger : LedgerAssumption approvedHeuristics where
   id := "CircularRingLWE.Decision"
-  definitionHash := "c86eeca0f3cfacc0"
+  definitionHash := "a335d0caa4c3bc3b"
   family := circularRingLWEDecision
   entries := circularRingLWEDecisionEntries
 

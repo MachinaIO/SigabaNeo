@@ -1,5 +1,6 @@
 import SigabaNeoStd.Primitives.PublicKeyEncryption
 import SigabaNeoStd.Lattices.PKE.BitPKE.Parameters
+import SigabaNeoStd.Lattices.Schedules
 import SigabaNeoStd.Oracles.RandomOracle
 
 /-!
@@ -7,13 +8,16 @@ import SigabaNeoStd.Oracles.RandomOracle
 
 An implementation may use the listed random oracle. Both its public queries and
 those of the adversary share the same history. The primitive itself makes no
-choice of oracle, parameter schedule or assumption.
+choice of oracle, parameter schedule or assumption; `BitPKE` names the frozen
+`LWE` assumption family over `LWESchedule` without fixing a problem-local
+`strength` bound, delegating premise eligibility to `AssumptionLedger`.
 -/
 
 namespace SigabaNeo.Lattices.PKE
 
 open SigabaNeo.Primitives
 open SigabaNeo.DSL SigabaNeo.Oracles BitPKE
+open SigabaNeo.Lattices.Schedules (LWESchedule)
 
 /-- Exact decryption at every index and a squared-advantage target of `2^κ`. -/
 sigaba problem BitPKE : PublicKeyEncryption where
@@ -23,23 +27,14 @@ sigaba problem BitPKE : PublicKeyEncryption where
   Correct.δ := 0
   INDCPA.t := growth(2 ^ κ)
   assumptions
-    DLWE := Lattices.LWE
-      p := parameters κ
-      strength growth(2 ^ (32 * κ))
+    DLWE (θ : LWESchedule) := Lattices.LWE
+      p := θ.params κ
   oracles
     RO := RandomOracle
       ℓ := matrixBits
 
-namespace BitPKE
+example (θ : LWESchedule) (n : ℕ) :
+    (BitPKE.assumptions 0).problem θ n = (Lattices.LWE (θ.params n)).problem :=
+  rfl
 
-noncomputable def dlwePremise : Premise BitPKE.registry :=
-  BitPKE.premise.DLWE () Subst.identity (BitPKE.strength.DLWE ())
-
-theorem premise_iff :
-    dlwePremise.Holds ↔ Hard (fun κ ↦ (Lattices.LWE (parameters κ)).problem)
-      growth(2 ^ (32 * κ)) := by
-  change Hard (fun i ↦ (Lattices.LWE (parameters (Subst.identity.eval i))).problem) (growth(2 ^ (32 * κ))) ↔ _
-  simp
-
-end BitPKE
 end SigabaNeo.Lattices.PKE

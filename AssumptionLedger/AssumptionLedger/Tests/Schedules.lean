@@ -130,7 +130,8 @@ noncomputable def standardRingSchedule : RingLWESchedule where
       hall.mono (fun _ h => h.2.2.1),
       hall.mono (fun _ h => h.2.2.2.1),
       hall.mono (fun _ h => h.2.2.2.2.1),
-      hall.mono (fun _ h => h.2.2.2.2.2)⟩
+      hall.mono (fun _ h => h.2.2.2.2.2),
+      trivial⟩
 
 /-- Polynomial-sample Arora–Ge regime (`samples ∈ [κ^6, κ^8]` with constant noise `η = 2`). -/
 def aroraGeProfile : LatticeProfile :=
@@ -249,7 +250,7 @@ noncomputable def overstretchedRingSchedule : RingLWESchedule where
           by exact_mod_cast (by omega : 1 ≤ κ ^ 2 + 1)⟩
       exact ⟨hall.mono (fun _ h => h.1), hall.mono (fun _ h => h.2.1),
         hall.mono (fun _ h => h.2.2)⟩
-    exact ⟨hstd.1, hq.1, hstd.2.2.1, hq.2.1, hstd.2.2.2.2.1, hq.2.2⟩
+    exact ⟨hstd.1, hq.1, hstd.2.2.1, hq.2.1, hstd.2.2.2.2.1, hq.2.2, trivial⟩
 
 /-- Sample-dominated BKZ regime (`N ≈ κ`, `η ≈ κ`, `log₂ q ≈ √κ`, `2^{Θ(κ^{3/4})}` samples):
 input scanning `gIn` at `(3/4, 0)` dominates sieve work `(1/2, 1)` while neither Arora–Ge nor BKW
@@ -455,6 +456,7 @@ noncomputable def opaqueScaleSchedule : RingLWESchedule where
       hall.mono (fun _ h => h.2.2.1),
       hall.mono (fun _ h => h.2.2.2.1),
       hall.mono (fun _ h => h.2.2.2.2.1),
-      hall.mono (fun _ h => h.2.2.2.2.2)⟩
+      hall.mono (fun _ h => h.2.2.2.2.2),
+      trivial⟩
 
 end AssumptionLedger.Tests

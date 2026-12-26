@@ -265,7 +265,7 @@ noncomputable def schedule : CircularRingLWESchedule where
   secretMode := .cbd
   profile := profile S
   fits := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, trivial⟩
     · -- dim
       refine eventually_atTop.2 ⟨1, fun κ hκ => ?_⟩
       simp only [Band.loMono, Band.hiMono, profile]

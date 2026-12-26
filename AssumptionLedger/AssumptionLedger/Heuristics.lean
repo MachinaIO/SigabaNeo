@@ -208,12 +208,43 @@ def bkzBetaScale (p : LatticeProfile) : Option BkzScale :=
   else
     none
 
+/-- Strict asymptotic domination of a monomial `c · κ^d (log₂ κ)^e` by a direct sample `Band`. -/
+def bandCoversMono (b : Band) (c d e : ℚ) : Prop :=
+  d < b.d ∨ (d = b.d ∧ (e < b.e ∨ (e = b.e ∧ c < b.lo)))
+
+instance (b : Band) (c d e : ℚ) : Decidable (bandCoversMono b c d e) := by
+  unfold bandCoversMono; infer_instance
+
+/-- Whether the schedule supplies enough scalar samples for optimal primal/dual BKZ sublattice
+selection (either via `logSamples` strictly above `reqSampleDeg · log₂ κ`, or via a direct
+polynomial/quasi-linear `samples` band strictly covering `4 · dim` and the optimal embedding
+dimension `d_emb`). -/
+def bkzSamplesOk (p : LatticeProfile) : Prop :=
+  let reqSampleDeg : ℚ := max p.dim.d (p.dim.d + p.logq.d - p.logRatio.d)
+  (0 < p.logSamples.d ∨
+    (p.logSamples.d = 0 ∧ (1 < p.logSamples.e ∨
+      (p.logSamples.e = 1 ∧ reqSampleDeg < p.logSamples.lo)))) ∨
+  ((0 < p.logSamples.d ∨ (p.logSamples.d = 0 ∧ 0 < p.logSamples.e)) ∧
+    match p.samples with
+    | none => False
+    | some b =>
+      bandCoversMono b (4 * p.dim.hi) p.dim.d p.dim.e ∧
+      if 0 < p.logRatio.d ∨ (p.logRatio.d = 0 ∧ 0 < p.logRatio.e) then
+        bandCoversMono b (4 * p.dim.hi * p.logq.hi / p.logRatio.lo)
+          (p.dim.d + p.logq.d - p.logRatio.d) (p.dim.e + p.logq.e - p.logRatio.e)
+      else
+        bandCoversMono b (2 * p.dim.hi * p.logq.hi / (p.logRatio.lo - 41 / 20))
+          (p.dim.d + p.logq.d) (p.dim.e + p.logq.e))
+
+instance (p : LatticeProfile) : Decidable (bkzSamplesOk p) := by
+  unfold bkzSamplesOk
+  cases p.samples <;> dsimp only <;> infer_instance
+
 /-- Primal/dual BKZ–LLL cost under GSA (`log₂ δ(β) ∼ (log₂ β) / (2 β)`) and lattice sieving with
 `twoSvpExp = 2 · svpExp` (`0.584` classical, `0.53` quantum). Applies when:
 1. `0 ≤ logq.d` and `q / σ ≥ 2^{5/2}` (`logRatio` is non-degenerate above Gaussian heuristic
    wrap-around);
-2. available scalar samples strictly exceed `max(dim, dim · log₂ q / log₂(q/σ))` so optimal
-   sublattice selection has enough equations;
+2. available scalar samples (`bkzSamplesOk`) cover optimal sublattice selection;
 3. total cost is `growthMax gRed gIn`, combining lattice reduction work `gRed` (super-polynomial
    sieving when `(s.d, s.e) > (0, 1)`, polynomial BKZ tour + SVP work when `(s.d, s.e) = (0, 1)`,
    or multi-tape TM LLL / constant-block BKZ basis reduction `O(D^6 B^3)` at `(0, 1)` in the
@@ -225,14 +256,10 @@ def bkzSieveCost (twoSvpExp : ℚ) (hpos : 0 < twoSvpExp) (p : LatticeProfile) :
       0 ≤ p.logq.d ∧ (0 < p.logq.d ∨ 0 ≤ p.logq.e) ∧
       (0 < p.logRatio.d ∨
         (p.logRatio.d = 0 ∧ (0 < p.logRatio.e ∨ (p.logRatio.e = 0 ∧ 5 / 2 ≤ p.logRatio.lo)))) ∧
-      (0 < p.logSamples.d ∨
-        (p.logSamples.d = 0 ∧ (1 < p.logSamples.e ∨
-          (p.logSamples.e = 1 ∧ reqSampleDeg < p.logSamples.lo)))) then
+      bkzSamplesOk p then
     have hdim : 0 ≤ p.dim.d := dim_d_nonneg p
     have hlogq : 0 ≤ p.logq.d := hdom.1
-    have hsamp : 0 < p.logSamples.d ∨
-        (p.logSamples.d = 0 ∧ (1 < p.logSamples.e ∨
-          (p.logSamples.e = 1 ∧ reqSampleDeg < p.logSamples.lo))) := hdom.2.2.2
+    have hsamp : bkzSamplesOk p := hdom.2.2.2
     have hreq : 0 ≤ reqSampleDeg := le_trans hdim (le_max_left _ _)
     let lllC : ℚ := 6 * reqSampleDeg + 3 * p.logq.d + 1
     have hlllPos : 0 < lllC := by dsimp [lllC]; linarith
@@ -267,10 +294,11 @@ def bkzSieveCost (twoSvpExp : ℚ) (hpos : 0 < twoSvpExp) (p : LatticeProfile) :
       else
         p.logSamples.hi
     have hinGrow : 0 < p.logSamples.d ∨ p.logSamples.d = 0 ∧ 0 < p.logSamples.e := by
-      rcases hsamp with hd | ⟨hd, he | ⟨he, _⟩⟩
+      rcases hsamp with (hd | ⟨hd, he | ⟨he, _⟩⟩) | ⟨hgrow, _⟩
       · exact Or.inl hd
       · exact Or.inr ⟨hd, by linarith⟩
       · exact Or.inr ⟨hd, by linarith⟩
+      · exact hgrow
     let gIn : Growth := {
       c := inC
       d := p.logSamples.d
@@ -304,10 +332,7 @@ theorem bkzQuantumCost_le_classical (p : LatticeProfile) {tq tc : Growth}
       0 ≤ p.logq.d ∧ (0 < p.logq.d ∨ 0 ≤ p.logq.e) ∧
       (0 < p.logRatio.d ∨
         (p.logRatio.d = 0 ∧ (0 < p.logRatio.e ∨ (p.logRatio.e = 0 ∧ 5 / 2 ≤ p.logRatio.lo)))) ∧
-      (0 < p.logSamples.d ∨
-        (p.logSamples.d = 0 ∧ (1 < p.logSamples.e ∨
-          (p.logSamples.e = 1 ∧
-            max p.dim.d (p.dim.d + p.logq.d - p.logRatio.d) < p.logSamples.lo))))
+      bkzSamplesOk p
   · rw [dif_pos hdom] at hq hc
     injection hq with hq'
     injection hc with hc'
