@@ -1,5 +1,5 @@
 import SigabaNeoStd.Machines.IRMachine.Time
-import SigabaNeoStd.Machines.IRMachine.ExpLUTArith.MatLoops
+import PE.ExpLUT.Impl.Arith.MatLoops
 
 /-!
 # Generic timing tools for `LutCoefs`

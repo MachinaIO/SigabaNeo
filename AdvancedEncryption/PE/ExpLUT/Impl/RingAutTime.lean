@@ -1,5 +1,5 @@
 import PE.ExpLUT.Impl.RingAutRun
-import SigabaNeoStd.Machines.IRMachine.ExpLUTAut.Time
+import PE.ExpLUT.Impl.Aut.Time
 
 /-!
 # `Aut` on column primitives: the charged steps of one element

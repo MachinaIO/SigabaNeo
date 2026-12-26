@@ -210,7 +210,7 @@ A problem lists allowed oracle instances. A submission selects among them. Its a
 and the game's adversary can query public operations on a shared history. Each requirement
 is quantified over all implementations satisfying the oracle properties. A reduction to an
 oracle-free assumption must account for its own simulation. See [the DSL](DSL.md#7-oracles)
-and the [one-bit PKE example](../SigabaNeoStd/Examples/README.md).
+and the [one-bit Regev implementation](../SigabaNeoStd/Lattices/PKE/README.md).
 
 ## Attacks are proven
 

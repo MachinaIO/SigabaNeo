@@ -109,18 +109,20 @@ theorem exactTime_relay_le_mul' (ir : IR) {k : ℕ} {p : Prog k} (hch : p.charge
 
 /-- **A column implementation** from a program writing its outputs on the first tapes, given the
 two-sided bound of the program. -/
-def columnsImpl (ir : IR) {k : ℕ} (p : Prog k) (cost : Size)
+def columnsImpl (ir : IR) (hshape : ir.OutputsShaped) {k : ℕ} (p : Prog k) (cost : Size)
     (himpl : (irMachine (relay ir p)).Implements ir
       fun ps => exactTime (relay ir p) (canonStore ir k ps))
     (hch : p.charges = true)
     (htight : ∃ C, 0 < C ∧ ∀ ps, ps.length = ir.params.length →
       exactTime p (canonStore ir k ps) ≤ C * (cost.eval 0 (ir.env ps) + 1) ∧
-        cost.eval 0 (ir.env ps) ≤ C * exactTime p (canonStore ir k ps)) : Impl ir where
+        cost.eval 0 (ir.env ps) ≤ C * exactTime p (canonStore ir k ps))
+    (htapes : ir.requiredTapes ≤ k := by decide) : Impl ir where
   label := "columns"
   cost := cost
   steps ps := exactTime (relay ir p) (canonStore ir k ps)
   size := descLenP (relay ir p)
-  machine := ⟨_, himpl, (descLen_irMachine _).le⟩
+  shaped := hshape
+  machine := ⟨_, himpl, htapes, (descLen_irMachine _).le⟩
   tight := by
     obtain ⟨C, hC, h⟩ := htight
     refine ⟨(5 * ir.outputs.length + 2) * C, by positivity, fun ps hps => ⟨?_, ?_⟩⟩

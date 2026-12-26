@@ -1,7 +1,7 @@
 import PE.ExpLUT.Impl.WordsFieldSpec
-import PE.ExpLUT.Impl.WordsBasic
-import SigabaNeoStd.Machines.IRMachine.ExpLUTWords.Cond
-import SigabaNeoStd.Machines.IRMachine.ExpLUTWords.F1
+import SigabaNeoStd.Graph.Ops.Basic
+import PE.ExpLUT.Impl.Words.Cond
+import PE.ExpLUT.Impl.Words.F1
 
 /-!
 # The round of the `Field` machine

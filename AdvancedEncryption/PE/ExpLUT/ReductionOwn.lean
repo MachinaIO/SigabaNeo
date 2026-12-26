@@ -8,7 +8,7 @@ import SigabaNeoDSL.Syntax.Graph
 The attribute-hiding reduction (`PE.ExpLUT.ReductionGraph`) answers the adversary's three channels
 itself. This file writes that code as an ordinary graph over the IRs of the scheme
 (`PE.ExpLUT.IR`), a few reduction IRs (`PE.ExpLUT.ReductionIR`: `DecodeAttr`, `ParseInst`,
-`BPRun`) and the generic logic of the Regev reduction (`Mux`, `And`, `Or`, `AndNot`, `EqW`,
+`BPRun`) and the shared logic operations (`Mux`, `And`, `Or`, `AndNot`, `EqW`,
 `Const`). The reduction's graph embeds the four algorithm bodies of `ownRaw`, with every
 subgraph expanded, every named size replaced by its value and every buffer renamed with the
 prefix `r.` (`Red.ownNode`, `Red.ownBuffers'`).

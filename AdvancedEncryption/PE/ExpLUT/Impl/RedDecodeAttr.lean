@@ -1,3 +1,4 @@
+import PE.ExpLUT.Impl.RedShapes
 import PE.ExpLUT.Impl.RedDecodeAttrIR
 
 /-!
@@ -29,7 +30,7 @@ theorem canon_eq (k L W : ℕ) :
         (natsToBits (List.replicate L 0)) (IR.bitsBE W 0)) := by
   rw [canon, show DecodeAttr.zeroInputs [k, L, W] = [List.replicate L 0, [0]] by
     simp [IR.zeroInputs, DecodeAttr, pt, IR.env, Size.eval, List.lookup], inputStore_eq,
-    flatMap_bitsBE_one (by simp)]
+    Ops.flatMap_bitsBE_one (by simp)]
 
 theorem cntU_posStep (M : ℕ) : cntU M posStep ≤ 30 * M + 100 := by
   simp only [cntU, posStep, seqs, condPush, push, sin, Prim.pad]
@@ -239,7 +240,7 @@ end DecodeAttrTM
 /-- **`DecodeAttr` on column primitives**: `k` rounds of eight positions of the query word and
 eight shifts of the byte, `Θ((8 k + 1) (L + W + 8 k + 1))` steps. -/
 def DecodeAttr.tm : Impl DecodeAttr :=
-  progImpl DecodeAttr DecodeAttrTM.prog DecodeAttrTM.cost DecodeAttrTM.implements
+  progImpl DecodeAttr DecodeAttr.shaped DecodeAttrTM.prog DecodeAttrTM.cost DecodeAttrTM.implements
     DecodeAttrTM.charges DecodeAttrTM.tight
 
 end AdvancedEncryption.ExpLUT.Red

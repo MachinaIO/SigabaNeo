@@ -21,6 +21,8 @@ output does not decode, a fault).
 
 namespace AdvancedEncryption.ExpLUT.Correct
 
+open SigabaNeo.Primitives
+
 open SigabaNeo SigabaNeo.DSL Cslib Cslib.Probability AdvancedEncryption.PE
 open scoped ENNReal
 

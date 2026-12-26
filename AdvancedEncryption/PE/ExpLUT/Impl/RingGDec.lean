@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.RingGDecTime
 
 /-!
@@ -13,7 +14,7 @@ and sweeps every tape, so the time is `Θ((n N K²)²)`.
 namespace AdvancedEncryption.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Examples.Regev.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
 open SigabaNeo.Lattices
 
 namespace GDecTM
@@ -329,7 +330,8 @@ noncomputable def GDec.tm : Impl GDec where
   size := 6 * Fintype.card (Option ((relay GDec GDecTM.prog).State ⊕ GDecTM.triv.State)) * 3 ^ 23 *
     IRMachine.entryBits 23 (Fintype.card (Option ((relay GDec GDecTM.prog).State ⊕
       GDecTM.triv.State)))
-  machine := ⟨_, GDecTM.implements, le_of_eq (descLen_toIR _)⟩
+  shaped := GDec.shaped
+  machine := ⟨_, GDecTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
   tight := GDecTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

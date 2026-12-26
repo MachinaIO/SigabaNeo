@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.SampFlood
 
 /-!
@@ -326,7 +327,8 @@ noncomputable def SampleU.tm : Impl SampleU where
   cost := uCost
   steps := sampSteps SampleU preU 11 postU mU
   size := (toIR (sampMachine preU 11 10 postU)).descLen
-  machine := ⟨_, implements_U, le_rfl⟩
+  shaped := SampleU.shaped
+  machine := ⟨_, implements_U, by decide, le_rfl⟩
   tight := tight_U
 
 end AdvancedEncryption.ExpLUT.Arch

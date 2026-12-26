@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.RunCall
 import PE.ExpLUT.RunSizes
 
@@ -165,13 +166,6 @@ def InOK (env : String → ℕ) (E : String → ℕ) (q : Port × Ref) : Prop :=
 def OutOK (env : String → ℕ) (E : String → ℕ) (q : Port × Ref) : Prop :=
   BufOK (fun b => q.2.idx.eval κ env + q.1.count.eval 0 E ≤ b.length.eval κ env ∧
     q.1.width.eval 0 E ≤ b.width.eval κ env) (impl.buffer? q.2.buf)
-
-/-- The outputs of an IR at the parameters `pv` have the shapes of its output ports, whatever the
-inputs and the coins. -/
-def OutShape (ir : IR) (pv : List ℕ) : Prop :=
-  ∀ xs cs, (ir.meaning pv xs cs).length = ir.outputs.length ∧
-    ∀ q ∈ ir.outputs.zip (ir.meaning pv xs cs), q.2.length = q.1.count.eval 0 (ir.env pv) ∧
-      ∀ y ∈ q.2, y < 2 ^ q.1.width.eval 0 (ir.env pv)
 
 /-- References to `c` elements of buffers, in bounds, the source fitting the destination. -/
 def MoveOK (env : String → ℕ) (src d : Ref) (c : ℕ) : Prop :=

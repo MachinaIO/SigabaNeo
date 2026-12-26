@@ -38,12 +38,12 @@ theorem run_prog_eq_main {S b T M Wl l : ℕ} {w : List ℕ} (hS : 0 < S) (hT : 
     run prog (TableParse.inputStore 48 [S, b, T, M, Wl] [w, [l]]) =
       TableParse.outputStore0 48 [S, b, T, M, Wl] (TableParse.meaning [S, b, T, M, Wl] [w, [l]] []) := by
   obtain ⟨t, rfl⟩ : ∃ t, T = t + 1 := ⟨T - 1, by omega⟩
-  rw [inputStore_eq, flatMap_bitsBE_one hwb, prog, run_seq, run_body_main hS hT,
+  rw [inputStore_eq, Ops.flatMap_bitsBE_one hwb, prog, run_seq, run_body_main hS hT,
     run_mainRest _ _ _ _ _ _ _ hS hl, run_outp]
   have hm : TableParse.meaning [S, b, t + 1, M, Wl] [w, [l]] [] =
       tableParse S b (t + 1) ((natsToBits w).take l) := by
     simp only [TableParse, par, port, elem, List.getD_cons_succ, List.getD_cons_zero,
-      List.headD_cons, fit_of_length hw]
+      List.headD_cons, Ops.fit_of_length hw]
   rw [hm, tableParse_eq S b t hS, outputStore0_eq]
   simp only [G_apply, Gl, Fin.isValue, Fin.coe_ofNat_eq_mod, Nat.reduceMod, List.getD_cons_succ,
     List.getD_cons_zero]

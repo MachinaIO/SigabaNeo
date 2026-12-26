@@ -301,8 +301,8 @@ for (const k of ["1","128","129","0"]) {
 
 
 class PaperReport(unittest.TestCase):
-    module = "SigabaNeoStd.Examples.Regev"
-    theorem = "SigabaNeo.Examples.Regev"
+    module = "SigabaNeoStd.Lattices.PKE.Regev"
+    theorem = "SigabaNeo.Lattices.PKE.Regev"
 
     @classmethod
     def setUpClass(cls):
@@ -312,6 +312,20 @@ class PaperReport(unittest.TestCase):
         decl = cls.report["submission"]
         names = {key: decl[key] for key in ("theorem", "module", "problem", "problemModule")}
         cls.evidence = dict(names, verdict="verified", paper=sigaba_graph._paper_evidence(cls.report))
+
+    def test_paper_preserves_the_problem_and_ir_identities(self):
+        decl = self.report["submission"]
+        self.assertEqual(decl["problem"], "SigabaNeo.Lattices.PKE.BitPKE")
+        self.assertEqual(decl["problemModule"], "SigabaNeoStd.Lattices.PKE.BitPKE")
+        self.assertEqual(self.report["paper"]["header"]["name"], self.theorem + ".Paper.parameters")
+        self.assertTrue(self.report["irs"])
+        for ir in self.report["irs"]:
+            with self.subTest(ir=ir["name"]):
+                self.assertRegex(ir["hash"], r"^[0-9a-fA-F]{16}$")
+                self.assertTrue(ir["source"].strip())
+                self.assertTrue(ir["implementations"])
+                for impl in ir["implementations"]:
+                    self.assertTrue(impl["source"].strip())
 
     def test_one_source_for_the_article(self):
         paper = self.report["paper"]

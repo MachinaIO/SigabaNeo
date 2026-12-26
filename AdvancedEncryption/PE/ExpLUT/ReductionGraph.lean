@@ -1,17 +1,16 @@
 import PE.ExpLUT.ReductionOwn
 import PE.ExpLUT.Game
-import SigabaNeoStd.Machines.Graph.ExpLUTXf.Basic
-import SigabaNeoStd.Machines.Graph.ExpLUTXf.VarPrefix
-import SigabaNeoStd.Machines.Graph.Run
+import SigabaNeoStd.Graph.OracleXf.Basic
+import SigabaNeoStd.Graph.OracleXf.VarPrefix
+import SigabaNeoStd.Graph.Run
 
 /-!
 # The graph of the attribute-hiding reduction
 
 From an adversary `A : Program 3` of the attribute-hiding game against ExpLUT at the index `κ`
 (width `S`), this file builds the circular Ring-LWE distinguisher `reduction S κ A`, a `Program`
-without oracle channels. Its graph contains the adversary's graph, as the Regev reduction does
-(`SigabaNeoStd.Examples.Regev.ReductionGraph`), through the generic transformation
-`SigabaNeo.Graph.OracleXf` (`SigabaNeoStd.Machines.Graph.ExpLUTXf.Basic`):
+without oracle channels. Its graph contains the adversary's graph through the generic transformation
+`SigabaNeo.Graph.OracleXf` (`SigabaNeoStd.Graph.OracleXf.Basic`):
 
 * the named sizes of `A`, unchanged;
 * its own buffers (names starting with `r.`), then `A`'s buffers renamed with the prefix `a`;
@@ -46,7 +45,7 @@ word has `8 κ` bits, so the word `[true]` never decodes as an attribute (the se
 
 **Setup.** Run the own algorithm `init` (it parses the instance word of the input region `r.x`
 and writes the constants), and write the adversary's input word `pwOf κ` into `A`'s input
-regions, as `Program.wordIn` does (`FillChunks`, `LenRegion`).
+regions, as `Program.wordIn` does (`PortWrite`, `LenRegion`).
 -/
 
 noncomputable section
@@ -152,12 +151,11 @@ def ownBuffers (C : Consts) : List Buffer :=
 
 /-! ### Operations -/
 
-def oQR : Op := ⟨SigabaNeo.Examples.Regev.QueryRead, tmQR⟩
-def oPW : Op := ⟨SigabaNeo.Examples.Regev.PortWrite, tmPW⟩
-def oLR : Op := ⟨SigabaNeo.Examples.Regev.LenRegion, tmLR⟩
-def oFC : Op := ⟨SigabaNeo.Examples.Regev.FillChunks, tmFC⟩
-def oConst : Op := ⟨SigabaNeo.Examples.Regev.Const, tmConst⟩
-def oAndNot : Op := ⟨SigabaNeo.Examples.Regev.AndNot, tmAndNot⟩
+def oQR : Op := ⟨SigabaNeo.Graph.Ops.QueryRead, tmQR⟩
+def oPW : Op := ⟨SigabaNeo.Graph.Ops.PortWrite, tmPW⟩
+def oLR : Op := ⟨SigabaNeo.Graph.Ops.LenRegion, tmLR⟩
+def oConst : Op := ⟨SigabaNeo.Graph.Ops.Const, tmConst⟩
+def oAndNot : Op := ⟨SigabaNeo.Graph.Ops.AndNot, tmAndNot⟩
 
 /-! ### The handler subgraph -/
 
@@ -228,15 +226,15 @@ section Setup
 
 variable (C : Consts)
 
-/-- Write `A`'s input word into the regions `ins` of shapes `shapes`, from `r.in` and `r.inl`, as
-`Program.wordIn` does (as in the Regev reduction: the shapes enter as `A`'s declared expressions). -/
-def fillInputs (A : Implementation) (ins : List String) (shapes : List (ℕ × ℕ)) : List Node :=
-  match ins.zip shapes with
+/-- Write the input word and the number of bits kept. Use the buffer expressions directly
+so that the graph description need not contain the expanded dimensions. -/
+def fillInputs (A : Implementation) (ins : List String) : List Node :=
+  match ins with
   | [] => []
-  | (b, (n0, w0)) :: rest =>
-    [.call oConst [cs C.W, cs (min C.inpLen (n0 * w0))] [] [fr "r.il"],
-     .call oFC [lexp A b, wexp A b, cs C.inpLen, cs C.W] [fr "r.in", fr "r.inl"] [fr (ap ++ b)]] ++
-    rest.map fun (b, _) => .call oLR [lexp A b, wexp A b, cs C.W] [fr "r.il"] [fr (ap ++ b)]
+  | b :: rest =>
+    .call oPW [lexp A b, wexp A b, cs C.inpLen, cs C.W] [fr "r.in", fr "r.inl"]
+      [fr (ap ++ b), fr "r.il"] ::
+    rest.map fun b => .call oLR [lexp A b, wexp A b, cs C.W] [fr "r.il"] [fr (ap ++ b)]
 
 /-- The bits of the adversary's input word, written one by one into `r.in`. -/
 def inputBits : List Node :=
@@ -244,11 +242,11 @@ def inputBits : List Node :=
     if b then some (.call oConst [cs 1, cs 1] [] [frc "r.in" i]) else none
 
 /-- Write the constants and the adversary's input. -/
-def setup (A : Implementation) (ins : List String) (shapes : List (ℕ × ℕ)) : Node :=
+def setup (A : Implementation) (ins : List String) : Node :=
   .seq ([ownNode C "init",
     .call oConst [cs 1, cs 1] [] [fr "r.one1"],
     .call oConst [cs C.W, cs C.inpLen] [] [fr "r.inl"]] ++
-    inputBits C ++ fillInputs C A ins shapes)
+    inputBits C ++ fillInputs C A ins)
 
 /-- Fail unless an attribute was selected: `r.one1` has one element, read at the index `¬ sel`. -/
 def selCheck : Node :=
@@ -262,7 +260,7 @@ end Setup
 /-- The algorithm of the reduction. -/
 def mainAlg (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) : Algorithm :=
   ⟨"main", ["r.x", "r.xl"], a.outputs.map (ap ++ ·),
-    .seq [setup C A a.inputs (Program.shapes A kA a.inputs), top A (handle C (opre A)) a.body,
+    .seq [setup C A a.inputs, top A (handle C (opre A)) a.body,
       selCheck]⟩
 
 /-- The reduction's graph around the algorithm `a` of `A`. -/

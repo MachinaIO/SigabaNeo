@@ -1,4 +1,4 @@
-import PE.ExpLUT.RunStepShape
+import PE.ExpLUT.RunStepSafe
 
 /-!
 # The bodies of `dec` and `keyGen`

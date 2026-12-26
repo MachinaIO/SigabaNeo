@@ -1,5 +1,6 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.IR
-import SigabaNeoStd.Machines.IRMachine.ExpLUTArith.Pointwise
+import PE.ExpLUT.Impl.Arith.Pointwise
 import SigabaNeoStd.Machines.IRMachine.Branch
 
 /-!
@@ -11,7 +12,7 @@ tapes (`0` `n`, `1` `N`, `2` `K`, `3` `x`, `4` `y`, then work tapes) and first r
 
 * `x` blank (`n N K = 0`): a single primitive on the blank tape `3` alone, `4` steps in all; the
   parameter tapes are never touched, so a call on zero elements is free of their lengths;
-* otherwise the program `Pointwise.prog g` (`SigabaNeoStd.Machines.IRMachine.ExpLUTArith`): an
+* otherwise the program `Pointwise.prog g` (`PE.ExpLUT.Impl.Arith.Pointwise`): an
   element loop of Mersenne additions with a final canonicalisation, with `g` the identity (`RAdd`)
   or the complement of `y` (`RSub`, since `2^K − 1 − b ≡ −b`). Its time is `Θ((n N K)²)`: each of
   the `n N` elements takes `Θ(K)` primitives sweeping words of length `Θ(n N K)`.
@@ -383,7 +384,8 @@ noncomputable def RAdd.tm : Impl RAdd where
   cost := .mul (.mul (.mul "n" "N") "K") (.mul (.mul "n" "N") "K")
   steps := ArithAddTM.steps RAdd keepOp
   size := ArithAddTM.sizeBound keepOp
-  machine := ⟨_, ArithAddTM.implements_add, ArithAddTM.descLen_le keepOp⟩
+  shaped := RAdd.shaped
+  machine := ⟨_, ArithAddTM.implements_add, by decide, ArithAddTM.descLen_le keepOp⟩
   tight := ArithAddTM.tight_of RAdd rfl rfl keepOp
 
 /-- **`RSub` on column primitives**: `RAdd` on the complement of `y`, `Θ((n N K)²)` steps;
@@ -393,7 +395,8 @@ noncomputable def RSub.tm : Impl RSub where
   cost := .mul (.mul (.mul "n" "N") "K") (.mul (.mul "n" "N") "K")
   steps := ArithAddTM.steps RSub notOp
   size := ArithAddTM.sizeBound notOp
-  machine := ⟨_, ArithAddTM.implements_sub, ArithAddTM.descLen_le notOp⟩
+  shaped := RSub.shaped
+  machine := ⟨_, ArithAddTM.implements_sub, by decide, ArithAddTM.descLen_le notOp⟩
   tight := ArithAddTM.tight_of RSub rfl rfl notOp
 
 end AdvancedEncryption.ExpLUT.Arch

@@ -1,4 +1,5 @@
-import PE.ExpLUT.Impl.WordsBasic
+import PE.ExpLUT.RunStepShape
+import SigabaNeoStd.Graph.Ops.Basic
 import SigabaNeoStd.Machines.IRMachine.Branch
 
 /-!
@@ -53,7 +54,7 @@ theorem implements :
     simp only [IR.outputStore, IR.inputStore, IR.words, Pack, pt, e_apply, List.map_cons,
       List.map_nil, List.zip_cons_cons, List.zip_nil_right, List.cons_append, List.nil_append,
       Size.eval, IR.env, List.lookup, Fin.isValue, Option.getD_some, beq_self_eq_true, show ("w" == "n") = false from rfl]
-    rw [flatMap_bitsBE_one hxb, ← unchunk, unchunk_chunks (by rw [length_natsToBits, hl])]
+    rw [Ops.flatMap_bitsBE_one hxb, ← unchunk, Ops.unchunk_chunks_of_length (by rw [Ops.length_natsToBits, hl])]
     rfl
 
 /-! ### Running time -/
@@ -80,7 +81,8 @@ def Pack.tm : Impl Pack where
   cost := .mul "n" "w"
   steps ps := exactTime PackTM.prog (fun j => canon Pack 3 ps (PackTM.e j))
   size := 6 * PackTM.prog.size * 3 ^ 3 * IRMachine.entryBits 3 PackTM.prog.size
-  machine := ⟨_, PackTM.implements, by rw [descLen_toIR, card_state]⟩
+  shaped := Pack.shaped
+  machine := ⟨_, PackTM.implements, by decide, by rw [descLen_toIR, card_state]⟩
   tight := ⟨5, by norm_num, fun ps hps => by
     match ps, hps with
     | [n, w], _ =>

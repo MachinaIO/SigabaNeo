@@ -27,6 +27,8 @@ always holds.
 
 namespace AdvancedEncryption.ExpLUT.Correct
 
+open SigabaNeo.Primitives
+
 open SigabaNeo SigabaNeo.DSL Cslib Cslib.Probability AdvancedEncryption.PE
 open AdvancedEncryption.PE.BranchingProgram Dim Samplers Predicate Bounds Arch
 open scoped ENNReal

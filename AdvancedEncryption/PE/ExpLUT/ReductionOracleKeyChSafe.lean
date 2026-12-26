@@ -1,5 +1,5 @@
 import PE.ExpLUT.ReductionOracleLens
-import PE.ExpLUT.RunStepShape
+import PE.ExpLUT.RunStepSafe
 
 /-!
 # The key channel: runs on own buffers that cannot fail

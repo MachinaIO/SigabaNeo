@@ -1,4 +1,5 @@
-import PE.ExpLUT.Impl.WordsBasic
+import PE.ExpLUT.RunStepShape
+import SigabaNeoStd.Graph.Ops.Basic
 import SigabaNeoStd.Machines.IRMachine.Branch
 
 /-!
@@ -124,11 +125,11 @@ theorem implements :
     obtain ⟨n, x, rfl, rfl, hl, hxb⟩ := admissible hx
     have hi1 : 1 ≤ i.val := by simpa using hi
     obtain ⟨j, rfl⟩ : i ∈ Set.range e := ⟨⟨i.val - 1, by omega⟩, Fin.ext (by simp [e]; omega)⟩
-    rw [place_apply_embed, view_eq, List.getD_cons_zero, run_prog, flatMap_bitsBE_one hxb]
+    rw [place_apply_embed, view_eq, List.getD_cons_zero, run_prog, Ops.flatMap_bitsBE_one hxb]
     have e1 : Frame.meaning [n] [x] [] = [bitsToNats (frameBits (natsToBits (fit n x)))] := rfl
-    rw [e1, fit_of_length hl]
+    rw [e1, Ops.fit_of_length hl]
     fin_cases j
-    · simp [e, ofList, IR.outputStore, IR.words, Frame, pt, Size.eval, flatMap_bitsToNats]
+    · simp [e, ofList, IR.outputStore, IR.words, Frame, pt, Size.eval, Ops.flatMap_bitsToNats]
     all_goals simp [e, ofList, IR.outputStore, IR.words, Frame, pt]
 
 /-! ### Running time -/
@@ -221,7 +222,8 @@ def Frame.tm : Impl Frame where
   cost := .mul "n" "n"
   steps ps := exactTime FrameTM.prog (fun j => canon Frame 5 ps (FrameTM.e j))
   size := 6 * FrameTM.prog.size * 3 ^ 5 * IRMachine.entryBits 5 FrameTM.prog.size
-  machine := ⟨_, FrameTM.implements, by rw [descLen_toIR, card_state]⟩
+  shaped := Frame.shaped
+  machine := ⟨_, FrameTM.implements, by decide, by rw [descLen_toIR, card_state]⟩
   tight := ⟨100, by norm_num, fun ps hps => by
     match ps, hps with
     | [n], _ =>

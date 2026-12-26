@@ -21,9 +21,10 @@ their effect on the statement to the author. Keep unresolved choices visible.
   and requirements, then `sigaba problem` for the selected parameters, allowed oracles,
   named assumptions and initial strengths. Fix choices that affect the author's intent.
   Mark only deliberately open choices with `?`; `implementation := ?` is always open and a
-  `cost … := ?` hole is rejected. Keep implementations and proofs outside
-
-  the specification's import closure. See [DSL](dsl.md).
+  `cost … := ?` hole is rejected. Keep submission proofs and implementations
+  outside the specification's import closure. Put shared schedules under the problem,
+  such as `BitPKE/Parameters.lean`. Follow the [layout check](standard-library.md) and
+  inspect the resulting imports before requesting review. See [DSL](dsl.md).
 
 ## Review the resulting proposition
 

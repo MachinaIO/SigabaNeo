@@ -1,9 +1,8 @@
-import SigabaNeoStd.Foundations.StrongPRF
-import SigabaNeoStd.Foundations.RandomOracle.Implementation
+import SigabaNeoStd.Crypto.StrongPRFProblem
 
 namespace SigabaNeo.Tests.OracleModels
 
-open SigabaNeo.DSL SigabaNeo.Foundations Filter
+open SigabaNeo.DSL SigabaNeo.Primitives SigabaNeo.Crypto Filter
 
 -- A concrete problem fills a primitive's named settings in any order.
 sigaba problem SizedPRF : StrongPRF where

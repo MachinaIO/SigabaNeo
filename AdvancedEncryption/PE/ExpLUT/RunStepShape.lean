@@ -1,12 +1,12 @@
-import PE.ExpLUT.RunStepSafe
+import PE.ExpLUT.RunBits
 set_option linter.unusedSimpArgs false
 
 /-!
 # The output shapes of the IRs
 
-`OutShape ir pv` for every IR of `PE.ExpLUT.IR` that `keyGen` and `dec` call: whatever its inputs
+`OutShape ir pv` for every IR of `PE.ExpLUT.IR`, whatever its inputs
 and coins, each output has the number of elements of its port and every element fits the port's
-width. These are the IR facts `safe_run` needs (`PE.ExpLUT.RunStepSafe`).
+width. The machine certificates and the graph execution proofs share these facts.
 -/
 
 set_option linter.overlappingInstances false
@@ -14,6 +14,13 @@ set_option linter.overlappingInstances false
 namespace AdvancedEncryption.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph
+
+/-- The outputs of an IR at the parameters `pv` have the shapes of its output ports, whatever the
+inputs and the coins. -/
+def OutShape (ir : IR) (pv : List ℕ) : Prop :=
+  ∀ xs cs, (ir.meaning pv xs cs).length = ir.outputs.length ∧
+    ∀ q ∈ ir.outputs.zip (ir.meaning pv xs cs), q.2.length = q.1.count.eval 0 (ir.env pv) ∧
+      ∀ y ∈ q.2, y < 2 ^ q.1.width.eval 0 (ir.env pv)
 
 @[simp] theorem length_rcoefs_sf (N K : ℕ) (a : RR N K) : (rcoefs N K a).length = N := by
   simp [rcoefs]
@@ -127,6 +134,25 @@ theorem outShape_Mask : OutShape Mask [n, w] :=
         obtain ⟨z, -, rfl⟩ := hy
         simpa [List.lookup_cons, IR.env, pt, Size.eval, par, Mask] using Nat.mod_lt _ (Nat.two_pow_pos w))
 
+theorem outShape_SampleU : OutShape SampleU [n, N, K] :=
+  outShape_one _ _ _ rfl _ (fun _ _ => rfl)
+    (fun _ _ => by simp [SampleU, IR.env, pt, Size.eval, par, List.lookup_cons, sampleCoefs])
+    (fun _ _ y hy => by simpa [SampleU, IR.env, pt, Size.eval, par, List.lookup_cons] using sampleCoefs_lt_sf _ _ _ _ _ _ y hy)
+
+theorem outShape_SampleBit : OutShape SampleBit [n, N, K] :=
+  outShape_one _ _ _ rfl _ (fun _ _ => rfl) (fun _ _ => by simp [SampleBit, IR.env, pt, Size.eval, par, List.lookup_cons])
+    (fun _ _ y hy => by simpa [SampleBit, IR.env, pt, Size.eval, par, List.lookup_cons] using rlist_lt_sf _ _ _ _ y hy)
+
+theorem outShape_SampleFlood : OutShape SampleFlood [n, N, K, B] :=
+  outShape_one _ _ _ rfl _ (fun _ _ => rfl)
+    (fun _ _ => by simp [SampleFlood, IR.env, pt, Size.eval, par, List.lookup_cons, sampleCoefs])
+    (fun _ _ y hy => by simpa [SampleFlood, IR.env, pt, Size.eval, par, List.lookup_cons] using sampleCoefs_lt_sf _ _ _ _ _ _ y hy)
+
+theorem outShape_SampleCBD : OutShape SampleCBD [n, N, K, B] :=
+  outShape_one _ _ _ rfl _ (fun _ _ => rfl)
+    (fun _ _ => by simp [SampleCBD, IR.env, pt, Size.eval, par, List.lookup_cons, sampleCoefs])
+    (fun _ _ y hy => by simpa [SampleCBD, IR.env, pt, Size.eval, par, List.lookup_cons] using sampleCoefs_lt_sf _ _ _ _ _ _ y hy)
+
 theorem outShape_SampleBox : OutShape SampleBox [n, N, K, B] :=
   outShape_one _ _ _ rfl _ (fun _ _ => rfl)
     (fun _ _ => by simp [SampleBox, IR.env, pt, Size.eval, par, List.lookup_cons, sampleCoefs])
@@ -220,5 +246,135 @@ theorem outShape_TableParse : OutShape TableParse [S, b, T, M, Wl] := by
   · simp [List.lookup_cons, IR.env, pt, Size.eval, TableParse, zeros]
 
 end
+
+theorem RAdd.shaped : RAdd.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [n, N, K], _ => exact outShape_RAdd _ _ _ xs cs
+
+theorem RSub.shaped : RSub.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [n, N, K], _ => exact outShape_RSub _ _ _ xs cs
+
+theorem MatMulT.shaped : MatMulT.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [m, n, p, N, K], _ => exact outShape_MatMulT _ _ _ _ _ xs cs
+
+theorem VecMat.shaped : VecMat.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [m, n, N, K], _ => exact outShape_VecMat _ _ _ _ xs cs
+
+theorem Aut.shaped : Aut.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [n, N, K, W, j, neg], _ => exact outShape_Aut _ _ _ _ _ _ xs cs
+
+theorem GInvT.shaped : GInvT.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [n, N, K], _ => exact outShape_GInvT _ _ _ xs cs
+
+theorem GDec.shaped : GDec.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [n, N, K], _ => exact outShape_GDec _ _ _ xs cs
+
+theorem ScaleG.shaped : ScaleG.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [m, N, K], _ => exact outShape_ScaleG _ _ _ xs cs
+
+theorem MonoMul.shaped : MonoMul.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [N, K, E, m], _ => exact outShape_MonoMul _ _ _ _ xs cs
+
+theorem EncBit.shaped : EncBit.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [N, K], _ => exact outShape_EncBit _ _ xs cs
+
+theorem LutCoefs.shaped : LutCoefs.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [N, K, b, E], _ => exact outShape_LutCoefs _ _ _ _ xs cs
+
+theorem Decode.shaped : Decode.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [N, K], _ => exact outShape_Decode _ _ xs cs
+
+theorem InBox.shaped : InBox.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [n, N, K, B, C], _ => exact outShape_InBox _ _ _ _ _ xs cs
+
+theorem Mask.shaped : Mask.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [n, w], _ => exact outShape_Mask _ _ xs cs
+
+theorem SampleU.shaped : SampleU.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [n, N, K], _ => exact outShape_SampleU _ _ _ xs cs
+
+theorem SampleBit.shaped : SampleBit.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [n, N, K], _ => exact outShape_SampleBit _ _ _ xs cs
+
+theorem SampleFlood.shaped : SampleFlood.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [n, N, K, B], _ => exact outShape_SampleFlood _ _ _ _ xs cs
+
+theorem SampleCBD.shaped : SampleCBD.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [n, N, K, B], _ => exact outShape_SampleCBD _ _ _ _ xs cs
+
+theorem SampleBox.shaped : SampleBox.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [n, N, K, B], _ => exact outShape_SampleBox _ _ _ _ xs cs
+
+theorem Pack.shaped : Pack.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [n, w], _ => exact outShape_Pack _ _ xs cs
+
+theorem Unpack.shaped : Unpack.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [n, w], _ => exact outShape_Unpack _ _ xs cs
+
+theorem Frame.shaped : Frame.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [n], _ => exact outShape_Frame _ xs cs
+
+theorem Const.shaped : Const.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [w, c], _ => exact outShape_Const _ _ xs cs
+
+theorem RotBlocks.shaped : RotBlocks.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [W, m, w, c, neg], _ => exact outShape_RotBlocks _ _ _ _ _ xs cs
+
+theorem Field.shaped : Field.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [L, Wl, n, j, M, x], _ => exact outShape_Field _ _ _ _ _ _ xs cs
+
+theorem TableParse.shaped : TableParse.OutputsShaped := by
+  intro ps xs hx cs _
+  match ps, hx.1 with
+  | [S, b, T, M, Wl], _ => exact outShape_TableParse _ _ _ _ _ xs cs
 
 end AdvancedEncryption.ExpLUT.Arch

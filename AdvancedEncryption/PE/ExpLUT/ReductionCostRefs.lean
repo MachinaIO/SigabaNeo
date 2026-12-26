@@ -1,5 +1,5 @@
 import PE.ExpLUT.ReductionAssembleClosed
-import SigabaNeoStd.Machines.Graph.ExpLUTXf.Cost
+import SigabaNeoStd.Graph.OracleXf.Cost
 
 /-!
 # The handler's references
@@ -38,13 +38,13 @@ theorem refsAll_pfx (q : String) :
     simp only [Node.refsAll, Node.pfxAll, List.map_append, refs_pfx q n, refsAll_pfx q ns]
 end
 
-theorem term_pfx (A H : Implementation) {i : String} (hi : OracleXf.Cost.Short A i) (k : ℕ)
+theorem term_pfx (A H : Implementation) {i : String} (hi : OracleXf.Short A i) (k : ℕ)
     (env : String → ℕ) (r : Ref) : termE H i k env (r.pfx (opre A)) = 0 := by
   have hn (x : String) : opre A ++ x ≠ i := by
     intro e
     have := congrArg String.length e
     simp only [opre, String.length_append] at this
-    unfold OracleXf.Cost.Short at hi
+    unfold OracleXf.Short at hi
     omega
   have hs (s : Size) : i ∉ (s.pfx (opre A)).vars := by
     rw [vars_pfx]
@@ -54,7 +54,7 @@ theorem term_pfx (A H : Implementation) {i : String} (hi : OracleXf.Cost.Short A
   obtain ⟨t, -, rfl⟩ := List.mem_map.mp ht
   exact ⟨hn t.1, hs t.2⟩
 
-theorem refs_prefixed_zero (A H : Implementation) {i : String} (hi : OracleXf.Cost.Short A i)
+theorem refs_prefixed_zero (A H : Implementation) {i : String} (hi : OracleXf.Short A i)
     (k : ℕ)
     (env : String → ℕ) (n : Node) :
     ((n.pfx (opre A)).refs.map (termE H i k env)).sum = 0 := by
@@ -112,7 +112,7 @@ theorem refs_clear : ((clear2 C).refs.map f).sum = 0 := by
     omega
 
 theorem refs_ok (A H : Implementation) :
-    RefsOK (handle C (opre A)) H (OracleXf.Cost.Short A) := by
+    RefsOK (handle C (opre A)) H (OracleXf.Short A) := by
   intro i hi k env o ins outs
   have hz : ∀ b, termE H i k env (fr b) = 0 :=
     fun b ↦ termE_own _ _ _ _ _ rfl (fun _ h ↦ by cases h)

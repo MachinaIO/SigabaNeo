@@ -1,6 +1,7 @@
 import PE.ExpLUT.ReductionIR
-import PE.ExpLUT.Impl.WordsBasic
-import SigabaNeoStd.Machines.IRMachine.ExpLUTRed.Basic
+import PE.ExpLUT.IR
+import SigabaNeoStd.Graph.Ops.Basic
+import PE.ExpLUT.Impl.Red.Basic
 
 /-!
 # The program of the `DecodeAttr` machine
@@ -126,7 +127,6 @@ theorem run_body (c : Cs) (m : MS) (cw : List Bool) :
     run_repS posStep (fun m => ofList (Gl c m cw)) (pstep c) (fun m => run_posStep c m cw),
     run_repS flushStep (fun m => ofList (Gl c m cw)) fstep (fun m => run_flushStep c m cw)]
   rfl
-
 
 /-! ### The phases around the rounds -/
 

@@ -37,6 +37,9 @@ source of new or changed IRs). A submission never declares its costs.
 | [`Trusted/Program`](../SigabaNeo/Trusted/Program.lean) | `Program ops`: one algorithm of a graph at one `κ`; its law, `cost`, `costWith`, `Deterministic` |
 | [`Trusted/Submission`](../SigabaNeo/Trusted/Submission.lean) | `Submission {uses, graph, deps, paper}` and the statement `Spec` |
 | [`DSL/Syntax/Graph`](../SigabaNeoDSL/Syntax/Graph.lean) | the readable `graph` term (not trusted) |
+| [Std/Graph/Ops](../SigabaNeoStd/Graph/Ops.lean) | Sampling, bit strings, logic and port operations shared by Regev and ExpLUT |
+| [Std/Graph/Ports](../SigabaNeoStd/Graph/Ports.lean) | Certified operations and proofs for reading and writing graph regions |
+| [Std/Graph/OracleXf](../SigabaNeoStd/Graph/OracleXf/Basic.lean) | Replace oracle nodes in a graph and reason about expansion, simulation and cost |
 | [`Std/Graph/WordIR`](../SigabaNeoStd/Graph/WordIR.lean) | word IRs: `AddMod`, `SubMod`, `MulMod`, `MulAddMod`, two butterflies |
 | [`Std/Graph/WordImpl`](../SigabaNeoStd/Graph/WordImpl.lean) | the `columns` machine implementations of the word IRs and their proofs |
 | [`Std/Graph/Examples/PolyMul`](../SigabaNeoStd/Graph/Examples/PolyMul.lean) | the BGV polynomial product, schoolbook and NTT |
@@ -86,7 +89,8 @@ structure Impl (ir : IR) where
   cost : Size                          -- the order of the number of steps, in the parameters
   steps : List ℕ → ℕ                   -- the exact number of steps
   size : ℕ                             -- a bound on the description length of the machine
-  machine : ∃ A : IRMachine, A.Implements ir steps ∧ A.descLen ≤ size
+  machine : ∃ A : IRMachine, A.Implements ir steps ∧ ir.requiredTapes ≤ A.tapes ∧ A.descLen ≤ size
+  shaped : ir.OutputsShaped
   tight : ∃ C, 0 < C ∧ ∀ ps, …  steps ps ≤ C (cost + 1) ∧ cost ≤ C steps ps
 ```
 
@@ -95,7 +99,12 @@ clock (`MultiTapePTM`). `A.Implements ir steps` says that on every admissible in
 after exactly `steps ps` steps on every coin sequence and not before (`halts`), and that the law
 of its output tapes is the law of the meaning (`correct`). `A.descLen` is the length of the
 canonical encoding of its transition table. `tight` makes `cost` a tight `Θ` bound on `steps`.
-The machine is the explicit witness of `machine`; it sits in a proposition because machines
+The same witness needs a tape per parameter plus enough tapes for the larger of the input and
+output port lists. For each admissible input and every coin string of the prescribed length,
+`shaped` proves the output port count, each element count and every element's width before
+encoding. This rules out truncation even if the graph writes into a wider buffer.
+
+The machine is the explicit witness of `machine`. It sits in a proposition because machines
 compiled by cslib-frontier are not computable, and graphs and reports must evaluate. Inputs start
 one word per tape (the parameters in binary, then one word per input port, elements in fixed
 width, big-endian). The parameter tapes are inputs only: their final contents are free, so a
@@ -129,7 +138,8 @@ with all its implementations, and calls of an IR with several implementations sh
 (`MulMod^{columns}_w(a, b, q)`). Implementations do not change the IR's hash, so adding,
 removing or re-costing one is an "implementation only" change in the diff. `Check` rejects two
 different implementations of one IR name with one label, and two IRs of one name with different
-ports; the report rejects two IRs of one name with different meanings.
+ports. The report rejects two IRs of one name with different meanings. Report generation fails
+if an operation lacks a meaning hash, an IR definition or an implementation definition.
 
 ## Graph language version
 
@@ -224,7 +234,7 @@ exchanges words through word ports (a buffer region, optionally followed by a le
 theorem:
 
 ```
-Program.cost P = 1 + descLen P.graph + exactWork
+Program.cost P = 1 + descLen P.graph + inputBits + exactWork
 Program.costWith P c = Program.cost P + Program.queryCost P c
 ```
 
@@ -232,6 +242,8 @@ Program.costWith P c = Program.cost P + Program.queryCost P c
   and for every call the bound `Impl.size` on the description length of the chosen machine.
   Counting descriptions excludes attackers with a hard-wired table that exist non-constructively at
   fixed parameters.
+- `inputBits` charges the bits written to all input regions by `wordIn`, including padding
+  and length words.
 - `exactWork` evaluates the algorithm at `κ`: every call costs `Impl.steps` at the evaluated sizes
   (proved exact) plus its glue, every other node its glue, every loop is summed over its full
   count, and `until` over its maximum number of rounds. Every executed node that is not a loop or
@@ -344,11 +356,11 @@ never declared: they are the metrics of the graph, compared outside Lean (docs/D
 sigaba graph report --module SigabaNeoStd.Graph.Examples.PolyMul \
   --implementation SigabaNeo.Graph.Examples.PolyMul.ntt --out out/ntt \
   [--previous out/schoolbook/report.json] [--pdf]
-sigaba graph report --module SigabaNeoStd.Examples.Regev \
-  --submission SigabaNeo.Examples.Regev --out out/regev \
+sigaba graph report --module SigabaNeoStd.Lattices.PKE.Regev \
+  --submission SigabaNeo.Lattices.PKE.Regev --out out/regev \
   [--verdict verify.json] [--pdf]
-sigaba graph check-tex --module SigabaNeoStd.Examples.Regev \
-  --submission SigabaNeo.Examples.Regev out/regev/document.tex [--verdict verify.json]
+sigaba graph check-tex --module SigabaNeoStd.Lattices.PKE.Regev \
+  --submission SigabaNeo.Lattices.PKE.Regev out/regev/document.tex [--verdict verify.json]
 sigaba graph diff out/schoolbook/report.json out/ntt/report.json
 sigaba graph score out/ntt/report.json --order work,latency
 ```
@@ -436,7 +448,7 @@ code get different hashes; a proof of equivalence lets the new one replace the o
 | --- | --- | --- |
 | correctness and security | proved, under assumptions | Lean theorems on the run of the graph |
 | each IR implementation computes its meaning in exactly `steps = Θ(cost)` steps | proved per implementation | `Impl` |
-| the cost of a program | by definition | `Program.cost`: exact steps, glue and description lengths |
+| the cost of a program | by definition | `Program.cost` includes input preparation, exact steps, glue and description lengths |
 | orders of `W`, `L`, `S` | proved | `Size.order_sound` |
 | latency | structural | from the graph; parallelism inside IRs is not counted |
 | graph trace and cost expressions | by construction | graph rows and size expressions shared by both renderers |
@@ -454,8 +466,8 @@ The graph language includes `parallel`, `loop` and `until`, checks for valid gra
 reports of work, latency and IR sum. The [polynomial product](../SigabaNeoStd/Graph/Examples/PolyMul.lean)
 compares schoolbook and NTT graphs. Two submissions also use graphs for their security reductions.
 
-- [Regev](../SigabaNeoStd/Examples/Regev.lean) implements `KeyGen`, `Enc` and
-  `Dec` in [one graph](../SigabaNeoStd/Examples/Regev/Graph.lean). Its [IND-CPA reduction](../SigabaNeoStd/Examples/Regev/Reduction.lean)
+- [Regev](../SigabaNeoStd/Lattices/PKE/Regev.lean) implements `KeyGen`, `Enc` and
+  `Dec` in [one graph](../SigabaNeoStd/Lattices/PKE/Regev/Graph.lean). Its [IND-CPA reduction](../SigabaNeoStd/Lattices/PKE/Regev/Reduction.lean)
   simulates the challenger and the shared random oracle using a decision LWE instance.
 - [ExpLUT](../AdvancedEncryption/PE/ExpLUT.lean) implements `setup`, `enc`, `keyGen`,
   `dec` and the simulator `Sim` in [one graph](../AdvancedEncryption/PE/ExpLUT/Graph.lean).
@@ -464,7 +476,7 @@ compares schoolbook and NTT graphs. Two submissions also use graphs for their se
 
 For sufficiently large `κ`, both reductions give a graph for each adversary of cost at
 most `2^κ`. Its cost is at most `2^(28 * κ)` times the adversary's cost. See the bounds for
-[Regev](../SigabaNeoStd/Examples/Regev/Spec.lean) and [ExpLUT](../AdvancedEncryption/PE/ExpLUT/Hiding.lean).
+[Regev](../SigabaNeoStd/Lattices/PKE/Regev/Spec.lean) and [ExpLUT](../AdvancedEncryption/PE/ExpLUT/Hiding.lean).
 The [verification commands](../README.md#check-the-graph-submissions) use the declaring modules.
 
 Open design questions include the exact grammars of sizes and indices, approval of

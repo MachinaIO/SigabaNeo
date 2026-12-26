@@ -1,6 +1,7 @@
 import PE.ExpLUT.ReductionIR
-import PE.ExpLUT.Impl.WordsBasic
-import SigabaNeoStd.Machines.IRMachine.ExpLUTRed.Blocks
+import PE.ExpLUT.IR
+import SigabaNeoStd.Graph.Ops.Basic
+import PE.ExpLUT.Impl.Red.Blocks
 import SigabaNeoStd.Machines.IRMachine.Unary
 
 /-!
@@ -153,7 +154,6 @@ theorem run_hornerStep (c : Cs) (m : MS) (cw iw : List Bool) :
     List.set_cons_zero, Nat.reduceMod, Nat.reduceAdd, Nat.reduceLT]
   congr 1
   simp only [hstep, carryOp_keepOp]
-
 
 set_option maxHeartbeats 1000000 in
 theorem run_ucomp (c : Cs) (m : MS) (cw iw : List Bool) :

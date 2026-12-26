@@ -22,7 +22,7 @@ read from `Y` shifted by `K − 1 − i` bits. `dropRow` drops the element from 
 namespace AdvancedEncryption.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Examples.Regev.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
 
 namespace GDecTM
 
@@ -135,7 +135,6 @@ def r0 (a0 a1 a2 x : List Bool) : Rc :=
 
 theorem st_r0 (a0 a1 a2 x : List Bool) : st (r0 a0 a1 a2 x) = ofList [a0, a1, a2, x] := by
   funext t; fin_cases t <;> rfl
-
 
 /-! ### Reading and writing the tapes of `st` -/
 

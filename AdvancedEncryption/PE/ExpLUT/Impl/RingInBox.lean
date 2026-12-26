@@ -1,5 +1,6 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.RingInBoxTime
-import SigabaNeoStd.Machines.IRMachine.ExpLUTRing.Gate
+import PE.ExpLUT.Impl.Ring.Gate
 
 /-!
 # `InBox` on column primitives
@@ -18,7 +19,7 @@ in each of the `Θ(K + B + C + 1)` primitives of each of the `n N` rounds, so it
 namespace AdvancedEncryption.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Examples.Regev.LogicTM SigabaNeo.IRMachines.ExpLUTRing
+open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing
 open SigabaNeo.IRMachines.ExpLUTBox SigabaNeo.IRMachines.ExpLUTWords Cslib Turing
 
 namespace InBoxTM
@@ -311,7 +312,8 @@ noncomputable def InBox.tm : Impl InBox where
       (InBoxTM.bitP true).State) ⊕ (InBoxTM.bitP true).State)) * 3 ^ 22 *
     IRMachine.entryBits 22 (Fintype.card (Option (Option ((relay InBox InBoxTM.prog).State ⊕
       (InBoxTM.bitP true).State) ⊕ (InBoxTM.bitP true).State)))
-  machine := ⟨_, InBoxTM.implements, le_of_eq (descLen_toIR _)⟩
+  shaped := InBox.shaped
+  machine := ⟨_, InBoxTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
   tight := InBoxTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

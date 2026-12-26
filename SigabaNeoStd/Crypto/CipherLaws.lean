@@ -1,0 +1,150 @@
+import SigabaNeoStd.Primitives.Cipher
+import SigabaNeoStd.Primitives.ShannonCipher
+
+namespace SigabaNeo.Primitives
+
+/-! ## Proofs from the laws of the algorithms -/
+
+namespace Cipher
+
+open SigabaNeo.DSL
+
+/-- What the proofs use about the calls `E` and `D` of a cipher at concrete parameters `p`. -/
+structure Laws (p : Params) (E D : Bits → Bits → AlgCall Bits) : Prop where
+  /-- On a key and a message, `E` outputs one word. -/
+  single : ∀ k m, IsKey p k → IsMsg p m → ∀ o ∈ (E k m).law.support, ∃ c, o = [c]
+  /-- `D(k, E(k, m)) = m`. -/
+  correct : ∀ k m, IsKey p k → IsMsg p m → ∀ c, [c] ∈ (E k m).law.support →
+    ∀ o ∈ (D k c).law.support, o = [m]
+  /-- For a uniform key, the outputs of `E` have the same law for every message (Theorem 2.1
+  (iii)). -/
+  perfect : ∀ m₀ m₁, IsMsg p m₀ → IsMsg p m₁ →
+    (uniformWord p.keyLen).bind (fun k => (E k m₀).law) =
+      (uniformWord p.keyLen).bind (fun k => (E k m₁).law)
+
+/-- **Correctness** from the laws. -/
+theorem correct_game {ops : ℕ} (p : Params) {E D : Bits → Bits → AlgCall Bits}
+    (h : Laws p E D) (pw : Bits) {X : Ext} (hX : X.advOps = 0) :
+    PrLe ops (Prog.recv fun x : Bits × Bits => match x with
+      | (k, m) => Prog.require (IsKey p k ∧ IsMsg p m)
+          (Drawable.prog (E k m) fun c => Drawable.prog (D k c) fun m' =>
+            Prog.ret (m' ≠ m))) pw X 0 := by
+  refine PrLe.of_forall_inputs (fun ⟨k, m⟩ => Prog.closed_require _ (Prog.closed_drawable_call _
+    fun _ => Prog.closed_drawable_call _ fun _ => Prog.closed_ret _)) hX le_rfl fun ⟨k, m⟩ hadm => ?_
+  simp only
+  by_cases hP : IsKey p k ∧ IsMsg p m
+  · unfold DSL.prob
+    rw [(PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr, ENNReal.toReal_zero]
+    rw [Set.disjoint_left]
+    intro e he hwin
+    simp only [Prog.drain_require, hP, and_self, ite_true, Prog.drain_drawable_call,
+      PMF.mem_support_bind_iff] at he
+    obtain ⟨o, ho, he⟩ := he
+    obtain ⟨c, rfl⟩ := h.single k m hP.1 hP.2 o ho
+    simp only [Prog.decodeOuts_single, Prog.fromBits_word, Prog.drain_drawable_call,
+      PMF.mem_support_bind_iff] at he
+    obtain ⟨o', ho', he⟩ := he
+    rw [h.correct k m hP.1 hP.2 c ho o' ho'] at he
+    simp only [Prog.decodeOuts_single, Prog.fromBits_word, Prog.drain_ret,
+      PMF.support_pure, Set.mem_singleton_iff] at he
+    subst he
+    simp [Result.event] at hwin
+  · exfalso
+    have := hadm (Prog.lose, Ctx.violate { ext := X }) (by simp [hP])
+    simp [Ctx.violate] at this
+
+/-- The distinguishing game of a cipher after the adversary's messages `(m₀, m₁)`, with the
+admissibility condition `Q` on them. -/
+noncomputable def gameBody (p : Params) (Q : Bits → Bits → Prop) (E : Bits → Bits → AlgCall Bits)
+    (real : Bool) : Bits × Bits → Prog Unit := fun x => match x with
+  | (m₀, m₁) => Prog.require (Q m₀ m₁)
+      (Drawable.prog (uniformWord p.keyLen) fun k =>
+        Drawable.prog (E k (if real then m₁ else m₀)) fun c => Prog.give c (Prog.done ()))
+
+/-- The distinguishing game of a cipher. -/
+noncomputable def game (p : Params) (Q : Bits → Bits → Prop) (E : Bits → Bits → AlgCall Bits)
+    (real : Bool) : Prog Unit :=
+  Prog.recv (gameBody p Q E real)
+
+/-- **Advantage `0`.** With messages in `M`, the two worlds of the game run alike, and no
+algorithm faults: no adversary, at any cost, has an advantage. -/
+theorem advantage_eq_zero {ops : ℕ} (p : Params) {E D : Bits → Bits → AlgCall Bits}
+    (h : Laws p E D) (Q : Bits → Bits → Prop) (hQ : ∀ m₀ m₁, Q m₀ m₁ → IsMsg p m₀ ∧ IsMsg p m₁)
+    (pw : Bits) (A : Program ops) {X : Ext} (hX : X.advOps = 0) :
+    advantage (game p Q E) pw A X = 0 := by
+  have hkey : ∀ k ∈ (uniformWord p.keyLen).support, IsKey p k :=
+    fun k hk => Cslib.BitString.length_of_mem_support_uniformList hk
+  apply SigabaNeo.DSL.advantage_eq_zero
+  · refine run_recv_congr (fun ⟨_, _⟩ => by simp [gameBody]) (fun ⟨m₀, m₁⟩ c => ?_)
+      (fun ⟨m₀, m₁⟩ c => ?_) pw A X
+    · simp only [gameBody]
+      by_cases hq : Q m₀ m₁
+      · simp only [Prog.advance_require, hq, ite_true, Prog.advance_drawable,
+          Prog.advance_drawable_call]
+        rw [← PMF.bind_bind, ← PMF.bind_bind]
+        simp only [Bool.false_eq_true, ite_false]
+        rw [h.perfect m₁ m₀ (hQ _ _ hq).2 (hQ _ _ hq).1]
+      · simp [hq]
+    · simp only [gameBody]
+      by_cases hq : Q m₀ m₁
+      · simp only [Prog.drain_require, hq, ite_true, Prog.drain_drawable,
+          Prog.drain_drawable_call]
+        rw [← PMF.bind_bind, ← PMF.bind_bind]
+        simp only [Bool.false_eq_true, ite_false]
+        rw [h.perfect m₁ m₀ (hQ _ _ hq).2 (hQ _ _ hq).1]
+      · simp [hq]
+  · intro r hr
+    have hclosed : ∀ x, (gameBody p Q E true x).Closed := fun ⟨_, _⟩ =>
+      Prog.closed_require _ (Prog.closed_drawable _ fun _ => Prog.closed_drawable_call _ fun _ =>
+        Prog.closed_give _ (Prog.closed_done _))
+    rcases run_recv_final hclosed pw A hX r hr with hw | ⟨⟨m₀, m₁⟩, hw⟩
+    · simp only [Prod.mk.injEq] at hw
+      rw [hw.1, hw.2]
+      exact ⟨rfl, nofun⟩
+    · simp only [gameBody] at hw
+      by_cases hq : Q m₀ m₁
+      · simp only [Prog.drain_require, hq, ite_true, Prog.drain_drawable,
+          Prog.drain_drawable_call, PMF.mem_support_bind_iff] at hw
+        obtain ⟨k, hk, o, ho, hw⟩ := hw
+        obtain ⟨c, rfl⟩ := h.single k _ (hkey k hk) (hQ _ _ hq).2 o ho
+        simp only [Prog.decodeOuts_single, Prog.fromBits_word, Prog.drain_give, Prog.drain_done,
+          PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hw
+        rw [hw.1, hw.2]
+        exact ⟨rfl, nofun⟩
+      · simp only [Prog.drain_require, hq, ite_false, PMF.support_pure, Set.mem_singleton_iff,
+          Prod.mk.injEq] at hw
+        rw [hw.1, hw.2]
+        exact ⟨rfl, nofun⟩
+
+end Cipher
+
+/-- **Correctness and perfect security** of a Shannon cipher from the laws of its algorithms. -/
+theorem ShannonCipher.props_of_laws (p : ℕ → Cipher.Params) (os : List Oracle)
+    (impl : ℕ → Impl ShannonCipher.sig) (I : ℕ → OracleImpl Oracle.none.ops)
+    (h : ∀ κ, Cipher.Laws (p κ)
+      (fun k m => DSL.AlgCall.ofImpl (impl κ) .E (Cipher.paramsWord (p κ)) [k, m])
+      (fun k c => DSL.AlgCall.ofImpl (impl κ) .D (Cipher.paramsWord (p κ)) [k, c])) :
+    (ShannonCipher p os).prop .Correct Oracle.none impl I ∧
+      (ShannonCipher p os).prop .PerfectlySecure Oracle.none impl I := by
+  refine ⟨fun κ => Cipher.correct_game _ (h κ) _ rfl, fun κ A _ => ?_⟩
+  have := Cipher.advantage_eq_zero (p κ) (h κ) (fun m₀ m₁ => Cipher.IsMsg (p κ) m₀ ∧
+    Cipher.IsMsg (p κ) m₁) (fun _ _ hq => hq) (Cipher.paramsWord (p κ)) A
+    (X := DSL.Ext.of Oracle.none (I κ)) rfl
+  exact abs_nonpos_iff.mpr this
+
+/-- **Correctness and semantic security** of a cipher from the laws of its algorithms
+(Example 2.9: perfect security gives advantage `0`). -/
+theorem Cipher.props_of_laws (p : ℕ → Cipher.Params) (os : List Oracle)
+    (impl : ℕ → Impl Cipher.sig) (I : ℕ → OracleImpl Oracle.none.ops)
+    (h : ∀ κ, Cipher.Laws (p κ)
+      (fun k m => DSL.AlgCall.ofImpl (impl κ) .E (Cipher.paramsWord (p κ)) [k, m])
+      (fun k c => DSL.AlgCall.ofImpl (impl κ) .D (Cipher.paramsWord (p κ)) [k, c])) :
+    (Cipher p os).prop .Correct Oracle.none impl I ∧
+      (Cipher p os).prop .SemanticallySecure Oracle.none impl I := by
+  refine ⟨fun κ => Cipher.correct_game _ (h κ) _ rfl, ?_⟩
+  refine DSL.DecisionHard.of_advantage_eq_zero _ fun κ A _ => ?_
+  exact Cipher.advantage_eq_zero (p κ) (h κ) (fun m₀ m₁ => Cipher.IsMsg (p κ) m₀ ∧
+    Cipher.IsMsg (p κ) m₁ ∧ m₀.length = m₁.length) (fun _ _ hq => ⟨hq.1, hq.2.1⟩)
+    (Cipher.paramsWord (p κ)) A rfl
+
+end SigabaNeo.Primitives

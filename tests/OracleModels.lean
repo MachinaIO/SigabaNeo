@@ -1,13 +1,13 @@
 import SigabaNeoStd.Tests.OracleModels.SizedPRF
 import SigabaNeoStd.Tests.OracleModels.AccessModes
 import SigabaNeoStd
-import SigabaNeoStd.Foundations.RandomOracle.Implementation
+import SigabaNeoStd.Oracles.RandomOracle.Implementation
 
 /-! Exercise the public PrO and ideal-obfuscation declarations through the std import. -/
 
 namespace SigabaNeo.Tests.OracleModels
 
-open SigabaNeo.DSL SigabaNeo.Foundations Filter
+open SigabaNeo.DSL SigabaNeo.Primitives SigabaNeo.Oracles SigabaNeo.Crypto Filter
 
 variable (L M n m : ℕ → ℕ)
   (F : (κ : ℕ) → FunctionClass (BitVec (L κ)) (BitVec (M κ)))
@@ -146,8 +146,7 @@ private noncomputable def obfInPrO (L M n m : ℕ → ℕ)
 -- The same primitive instantiates in the random oracle model with no extra slot.
 private noncomputable def obfInRO (δ' : ℕ → ℝ) : Primitive :=
   IdealObfuscation (fun κ ↦ BitVec (L κ)) (fun κ ↦ BitVec (M κ)) (fun _ ↦ Bits)
-    F δ' t s [mediated (RandomOracle id)
-      ⟨RandomOracle.lazySampling id, RandomOracle.holds_lazySampling id⟩]
+    F δ' t s [mediated (RandomOracle id) ⟨_, RandomOracle.holds_lazySampling id⟩]
 
 example (κ : ℕ) :
     (obfInPrO L M n m F H δ.val p t s ok).encodeParams κ =

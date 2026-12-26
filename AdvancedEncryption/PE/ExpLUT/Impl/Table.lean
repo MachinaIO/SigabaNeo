@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.TableTightOf
 import PE.ExpLUT.Impl.TablePreS0
 
@@ -41,6 +42,6 @@ end TableTM
 /-- **`TableParse` on column primitives**: a streaming parser of the table word,
 `Θ(TableTM.cost)` steps. -/
 def TableParse.tm : Impl TableParse :=
-  progImpl TableParse TableTM.prog TableTM.cost TableTM.implements TableTM.charges TableTM.tight
+  progImpl TableParse TableParse.shaped TableTM.prog TableTM.cost TableTM.implements TableTM.charges TableTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

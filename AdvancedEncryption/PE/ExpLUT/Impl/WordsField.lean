@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.WordsFieldIR
 
 /-!
@@ -64,7 +65,7 @@ theorem canon_eq (L Wl n j M x : ℕ) :
         (natsToBits (List.replicate L 0)) (IR.bitsBE Wl 0)) := by
   rw [canon, show Field.zeroInputs [L, Wl, n, j, M, x] = [List.replicate L 0, [0]] by
     simp [IR.zeroInputs, Field, pt, IR.env, Size.eval, List.lookup], inputStore_eq,
-    flatMap_bitsBE_one (by simp)]
+    Ops.flatMap_bitsBE_one (by simp)]
 
 theorem cntU_body (b : ℕ) : cntU b body ≤ 100 * b + 300 := by
   simp only [cntU, body, seqs, condCarry, condPush, condDec, push, sin, Prim.pad]
@@ -346,6 +347,6 @@ end FieldTM
 /-- **`Field` on column primitives**: a streaming decoder over the bits of `w`, then a shift of
 the field, `Θ((L + M + 1) (L + M + Wl + log n + log j + log x + 1))` steps. -/
 def Field.tm : Impl Field :=
-  progImpl Field FieldTM.prog FieldTM.cost FieldTM.implements FieldTM.charges FieldTM.tight
+  progImpl Field Field.shaped FieldTM.prog FieldTM.cost FieldTM.implements FieldTM.charges FieldTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

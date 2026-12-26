@@ -1,5 +1,6 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.ArithVecMat
-import SigabaNeoStd.Machines.IRMachine.ExpLUTArith.MatMul
+import PE.ExpLUT.Impl.Arith.MatMul
 
 /-!
 # `MatMulT` on column primitives
@@ -457,7 +458,8 @@ noncomputable def MatMulT.tm : Impl MatMulT where
   cost := ArithMatMulTTM.costE
   steps := ArithMatMulTTM.steps
   size := ArithMatMulTTM.sizeBound
-  machine := ⟨_, ArithMatMulTTM.implements, ArithMatMulTTM.descLen_le⟩
+  shaped := MatMulT.shaped
+  machine := ⟨_, ArithMatMulTTM.implements, by decide, ArithMatMulTTM.descLen_le⟩
   tight := ArithMatMulTTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

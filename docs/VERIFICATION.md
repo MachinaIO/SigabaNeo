@@ -174,7 +174,7 @@ Build the standalone image with Docker BuildKit supporting symbolic `COPY --chmo
 Use the Core checkout as the build context. Only the toolchain, library sources, package
 pins and verifier enter it. The build fetches dependencies and then compiles with networking off.
 A missing optional cache is filled from the pinned sources.
-The image builds all Core, DSL and Std targets and the upstream modules they require.
+The image builds Core, DSL, Std and SigabaNeoLatex along with their upstream modules.
 It checks that the non-root runtime user can read the installed library artifacts.
 If your project imports other modules from a pinned dependency, add those Lake targets
 to the offline build step when preparing your image. A missing import is a setup error.

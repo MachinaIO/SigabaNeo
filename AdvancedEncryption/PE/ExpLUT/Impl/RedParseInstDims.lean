@@ -1,5 +1,5 @@
 import PE.ExpLUT.Dims
-import SigabaNeoStd.Machines.IRMachine.ExpLUTParse.Dims
+import PE.ExpLUT.Impl.Parse.Dims
 
 /-!
 # The dimensions of the `ParseInst` machine

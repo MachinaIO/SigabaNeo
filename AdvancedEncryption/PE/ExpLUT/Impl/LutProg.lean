@@ -1,7 +1,7 @@
 import PE.ExpLUT.Impl.LutMath
-import SigabaNeoStd.Machines.IRMachine.ExpLUTArith.Elem
-import SigabaNeoStd.Machines.IRMachine.ExpLUTArith.Rep
-import SigabaNeoStd.Machines.IRMachine.ExpLUTRing.Gate
+import PE.ExpLUT.Impl.Arith.Elem
+import PE.ExpLUT.Impl.Arith.Rep
+import PE.ExpLUT.Impl.Ring.Gate
 import SigabaNeoStd.Machines.IRMachine.Unary
 import SigabaNeoStd.Machines.Prog.RegMacros
 

@@ -29,7 +29,7 @@ variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store
 
 theorem HB_coins_zero_k : (HB.coins 0 : NB (List Bool)) = pure [] := by
   apply OptionT.ext
-  simp [HB, SigabaNeo.Examples.Regev.coins_zero, ProbComp.eval_pure, OptionT.lift]
+  simp [HB, SigabaNeo.Graph.Ops.coins_zero, ProbComp.eval_pure, OptionT.lift]
 
 /-- **A safe call on own buffers, with its values.** -/
 theorem call_own_eq {op : Op} {ps : List Size} {ins outs : List Ref} {env : String → ℕ}

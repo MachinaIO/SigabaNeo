@@ -1,12 +1,12 @@
-import SigabaNeoStd.Examples.Regev
+import SigabaNeoStd.Lattices.PKE.Regev
 import SigabaNeoLatex
 
 /-! Check the syntax, scope, schedule, coverage and execution law of the printed mathematics. -/
 
 namespace SigabaNeo.Tests.Paper
 
-open SigabaNeo.Paper SigabaNeo.Examples
-open SigabaNeo.Examples.Regev.Paper
+open SigabaNeo.Paper SigabaNeo.Lattices.PKE
+open SigabaNeo.Lattices.PKE.Regev.Paper
 
 example : Regev.data.paper = book := rfl
 
@@ -73,6 +73,6 @@ example : True := by
 #print axioms SigabaNeo.Paper.Formula.parse_iff
 #print axioms SigabaNeo.Paper.Parameters.certified
 #print axioms SigabaNeo.Paper.Page.certified
-#print axioms SigabaNeo.Examples.Regev.Paper.book
+#print axioms SigabaNeo.Lattices.PKE.Regev.Paper.book
 
 end SigabaNeo.Tests.Paper

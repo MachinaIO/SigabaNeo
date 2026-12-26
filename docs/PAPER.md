@@ -12,15 +12,16 @@ dependencies. The examples use the declared problems. Supply a separately review
 problem reference to the verifier when that distinction matters.
 
 ```sh
+python3 -B python/check_layout.py
 lake build
 (cd AdvancedEncryption && lake build)
 mkdir -p out
-./bin/sigaba statement submission --check --import SigabaNeoStd.Examples.Regev \
-  --theorem SigabaNeo.Examples.Regev --jobs 4 --timeout 5400 --json > out/regev.json
-./bin/sigaba graph report --project . --module SigabaNeoStd.Examples.Regev \
-  --submission SigabaNeo.Examples.Regev --out out/regev --verdict out/regev.json --pdf
-./bin/sigaba graph check-tex --project . --module SigabaNeoStd.Examples.Regev \
-  --submission SigabaNeo.Examples.Regev --verdict out/regev.json out/regev/document.tex --json
+./bin/sigaba statement submission --check --import SigabaNeoStd.Lattices.PKE.Regev \
+  --theorem SigabaNeo.Lattices.PKE.Regev --jobs 4 --timeout 5400 --json > out/regev.json
+./bin/sigaba graph report --project . --module SigabaNeoStd.Lattices.PKE.Regev \
+  --submission SigabaNeo.Lattices.PKE.Regev --out out/regev --verdict out/regev.json --pdf
+./bin/sigaba graph check-tex --project . --module SigabaNeoStd.Lattices.PKE.Regev \
+  --submission SigabaNeo.Lattices.PKE.Regev --verdict out/regev.json out/regev/document.tex --json
 ```
 
 For [ExpLUT](../AdvancedEncryption/PE/ExpLUT/Paper.lean), including the simulator, use
@@ -43,8 +44,8 @@ Review changes to the parameter schedule, formulas and bindings alongside the gr
 
 ## Author a book
 
-The [Regev submission](../SigabaNeoStd/Examples/Regev.lean) imports its
-[construction](../SigabaNeoStd/Examples/Regev/Paper.lean) and selects it with
+The [Regev submission](../SigabaNeoStd/Lattices/PKE/Regev.lean) imports its
+[construction](../SigabaNeoStd/Lattices/PKE/Regev/Paper.lean) and selects it with
 `paper := Regev.Paper.book`. Use the following layers.
 
 1. A `Header G` begins with the security parameter. Introduce a graph size with

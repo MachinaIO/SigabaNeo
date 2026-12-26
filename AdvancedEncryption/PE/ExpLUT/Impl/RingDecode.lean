@@ -1,6 +1,7 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.IR
-import SigabaNeoStd.Examples.Regev.Impl.Mux
-import SigabaNeoStd.Machines.IRMachine.ExpLUTRing.Gate
+import SigabaNeoStd.Graph.Ops.Mux
+import PE.ExpLUT.Impl.Ring.Gate
 
 /-!
 # `Decode` on column primitives
@@ -22,7 +23,7 @@ number of primitives over words shorter than `N K` (for `N, K ≥ 1`): `Θ(N K)`
 namespace AdvancedEncryption.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Lattices SigabaNeo.Examples.Regev.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo.Lattices SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
 
 namespace DecodeTM
 
@@ -421,7 +422,8 @@ noncomputable def Decode.tm : Impl Decode where
       Option ((DecodeTM.bitP false).State ⊕ (DecodeTM.bitP true).State))) * 3 ^ 6 *
     IRMachine.entryBits 6 (Fintype.card (Option ((relay Decode DecodeTM.prog).State ⊕
       Option ((DecodeTM.bitP false).State ⊕ (DecodeTM.bitP true).State))))
-  machine := ⟨_, DecodeTM.implements, le_of_eq (descLen_toIR _)⟩
+  shaped := Decode.shaped
+  machine := ⟨_, DecodeTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
   tight := DecodeTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

@@ -21,11 +21,11 @@ noncomputable section
 namespace AdvancedEncryption.ExpLUT.Red.Oracle
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib Dim
-open SigabaNeo.Examples.Regev.Red.OracleProof (WR shOut mem_support_mapM_rdA wordOf_le qBound)
+open SigabaNeo.Graph.Ports (WR shOut mem_support_mapM_rdA wordOf_le qBound)
 
 theorem run_bind_pure' {α β : Type} (x : NB α) (g : α → β) :
     (x >>= fun a => pure (g a)).run = x.run.map (Option.map g) := by
-  rw [Examples.Regev.Red.runB_bind, PMF.map]
+  rw [SigabaNeo.Graph.Ports.runB_bind, PMF.map]
   congr 1; funext o; cases o <;> rfl
 
 theorem fE_q (C : Consts) (inst : Bridge.CInst C.D) (il : ℕ) (st : St C.κ) :
@@ -117,8 +117,8 @@ theorem oracle_step {S : ℕ} {hS : 0 < S}
     have hch := hchs ⟨i, hi⟩
     rw [run_B_ch C A kA a inst il st o i hi ho ins outs env s,
       run_A_ch A kA _ o i hi ho ins outs env s, runA_bind, run_liftA, PMF.bind_map,
-      PMF.map_bind, Examples.Regev.Red.runB_bind]
-    apply Examples.Regev.Red.pmf_bind_congr
+      PMF.map_bind, SigabaNeo.Graph.Ports.runB_bind]
+    apply SigabaNeo.Graph.Ports.pmf_bind_congr
     intro o' ho'
     cases o' with
     | none => simp
@@ -126,13 +126,13 @@ theorem oracle_step {S : ℕ} {hS : 0 < S}
       simp only [Function.comp_apply]
       obtain ⟨X, hX, hXs⟩ := hch A kA a inst il (penv (opre A) env) st s (Program.wordOf xs) hκ hw hG hK
         (wordOf_le_L A kA env s C.L ins hL xs ho')
-      rw [Examples.Regev.Red.runB_bind, hX, PMF.bind_bind, runA_lift_bind, PMF.map_bind]
-      apply Examples.Regev.Red.pmf_bind_congr
+      rw [SigabaNeo.Graph.Ports.runB_bind, hX, PMF.bind_bind, runA_lift_bind, PMF.map_bind]
+      apply SigabaNeo.Graph.Ports.pmf_bind_congr
       intro q hq
       rw [run_liftA, PMF.map_comp]
       calc _ = (X q).bind (fun _ =>
             (WR A kA env outs s q.1).run.map (Option.map (encS C inst il q.2))) :=
-            Examples.Regev.Red.pmf_bind_congr _ (fun o ho => by
+            SigabaNeo.Graph.Ports.pmf_bind_congr _ (fun o ho => by
               obtain ⟨F, rfl, hP⟩ := hXs q hq o ho
               simp only
               rw [run_ansTail C A kA a inst il q.1 q.2 F s env outs hP hw, run_bind_pure'])

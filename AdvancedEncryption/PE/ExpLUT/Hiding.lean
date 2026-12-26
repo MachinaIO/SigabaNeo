@@ -41,6 +41,8 @@ set_option linter.unusedSectionVars false
 
 namespace AdvancedEncryption.ExpLUT
 
+open SigabaNeo.Primitives
+
 open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices Cslib Cslib.Probability AdvancedEncryption.PE
   Filter
 open scoped ENNReal

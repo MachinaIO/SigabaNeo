@@ -158,7 +158,7 @@ theorem byte_eq (ql : ℕ) (Q : List Bool) (i : ℕ) :
     List.replicate (8 - (tk ql Q i 8).length) false ++ tk ql Q i 8 =
       IR.bitsBE 8 (ofBits (blk (wd ql Q) (8 * i) 8)) := by
   have hl : (tk ql Q i 8).length ≤ 8 := by rw [length_tk]; omega
-  rw [ofBits_eq_bitsVal, show blk (wd ql Q) (8 * i) 8 = tk ql Q i 8 from rfl,
+  rw [Ops.ofBits_eq_bitsVal, show blk (wd ql Q) (8 * i) 8 = tk ql Q i 8 from rfl,
     bitsBE_bitsVal_le hl]
 
 /-- **One round** keeps the invariant. -/

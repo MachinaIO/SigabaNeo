@@ -5,9 +5,8 @@ import PE.ExpLUT.ReductionAssembleSim
 
 `assembleGoal`: from the oracle part (`OracleGoal`), the setup (`SetupGoal`) and the key law
 (`KeyLaw`), the reduction realizes the simulated experiment against every adversary
-(`RealizesC`). This is the analogue of the Regev reduction's `realizes_of`
-(`SigabaNeoStd.Examples.Regev.ReductionAssemble`), on the generic simulation of
-`SigabaNeoStd.Machines.Graph.ExpLUTXf.Sim`:
+(`RealizesC`). The proof applies the generic simulation in
+`SigabaNeoStd.Graph.OracleXf.Sim`:
 
 1. the program's runs are carried to the monads of laws (`runWith_eq_of_hom`, `run_eq_of_hom`);
 2. the setup leaves the encoding of the initial state `{}` (`SetupGoal`);
@@ -157,7 +156,7 @@ theorem progIns_rgraph (x : List Bool) :
     shapes_rgraph_in]
 
 theorem ofBitsBE_lt_two (c : List Bool) (h : c.length = 1) : Program.ofBitsBE c < 2 ^ 1 := by
-  have := SigabaNeo.Examples.Regev.ofBits_lt c
+  have := SigabaNeo.Graph.Ops.ofBits_lt c
   rw [h] at this
   exact this
 
@@ -194,7 +193,7 @@ theorem mapM_get_own (C : Consts) (f : String → Array ℕ) (s : Store) (bs : L
   congr 1
   funext b
   refine get_prefixed' (fun e he => ?_) s b
-  simp only [SigabaNeo.Examples.Regev.Red.byName, List.mem_map] at he
+  simp only [SigabaNeo.Graph.Ports.byName, List.mem_map] at he
   obtain ⟨x, hx, rfl⟩ := he
   exact Stp.fresh_own C x hx
 
@@ -221,9 +220,9 @@ def fS (st : St C.κ) (x : String) : Array ℕ :=
   | some v => v.toArray
   | none => Array.replicate (Stp.ownLen C x) 0
 
-theorem E_own (st : St C.κ) : E C inst il st = SigabaNeo.Examples.Regev.Red.byName (ownBuffers C)
+theorem E_own (st : St C.κ) : E C inst il st = SigabaNeo.Graph.Ports.byName (ownBuffers C)
     (fS C inst il st) := by
-  unfold E SigabaNeo.Examples.Regev.Red.byName
+  unfold E SigabaNeo.Graph.Ports.byName
   refine List.map_congr_left fun b hb => ?_
   simp only [fS]
   split <;> rename_i h <;> simp only [h, Stp.ownLen_mem C b hb]
@@ -355,13 +354,6 @@ theorem oracleSim_red (hO : OracleGoal S hS keyW) (hK : KeyLaw S hS keyW) (κ : 
     exact pres_oracle A.graph A.κ _ (pres_HAof _ (oracleR_good S κ hS (keyW κ) inst)) o ins outs
       env s st hst
 
-theorem exactWork_le_cost (A : Program 3) {a : Algorithm} (ha : A.graph.algorithm? A.alg = some a) :
-    Program.exactWork A.graph A.κ (A.graph.body a) (A.graph.sizeEnv A.κ) + 1 ≤ A.cost := by
-  unfold Program.cost
-  rw [ha]
-  dsimp only
-  omega
-
 theorem progOut_rgraph (C : Consts) (G : Implementation) (kA : ℕ) (a : Algorithm) :
     progOut (rgraph C G kA a) kA (mainAlg C G kA a) = progOut G kA a := by
   funext o
@@ -397,7 +389,7 @@ theorem realizes_fit (hO : OracleGoal S hS keyW) (hSet : SetupGoal) (hK : KeyLaw
   simp only [bind_assoc, bind_pure]
   have hL : Program.exactWork A.graph A.κ (A.graph.body a) (A.graph.sizeEnv A.κ) ≤
       (consts S κ A).L := by
-    have := exactWork_le_cost A ha
+    have := A.exactWork_le_cost ha
     show _ ≤ A.cost + 1
     omega
   have hsim : (Node.run (rgraph (consts S κ A) A.graph A.κ a) A.κ HB

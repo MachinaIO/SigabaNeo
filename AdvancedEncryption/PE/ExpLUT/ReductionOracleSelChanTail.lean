@@ -28,18 +28,18 @@ theorem run_mux (F : String → List ℕ) (n w : Size) (x y : String) (gv : ℕ)
     (hxw : ∀ v ∈ F x, v < 2 ^ w.eval kA env) (hyw : ∀ v ∈ F y, v < 2 ^ w.eval kA env)
     (hW : ownW C y = w.eval kA env) :
     Node.run (rgraph C A kA a) kA HB
-        (.call ⟨SigabaNeo.Examples.Regev.Mux, tmMux⟩ [n, w] [fr "r.go", fr x, fr y] [fr y]) env
+        (.call ⟨SigabaNeo.Graph.Ops.Mux, tmMux⟩ [n, w] [fr "r.go", fr x, fr y] [fr y]) env
         (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F y (if gv != 0 then F x else F y)) ++ s.prefixed ap) := by
   have hg := (mem_own_s C) "r.go" (by simp)
   rw [run_call_own C A kA a _ _ _ _ env F s rfl rfl]
   rotate_left
-  · simp only [Examples.Regev.Mux, Examples.Regev.pt, List.zip_cons_cons, List.zip_nil_left,
+  · simp only [SigabaNeo.Graph.Ops.Mux, SigabaNeo.Graph.Ops.pt, List.zip_cons_cons, List.zip_nil_left,
       List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, IR.env, Size.eval,
       List.map_cons, List.map_nil, List.lookup, String.reduceBEq, Option.getD_some, fr_idx,
       fr_buf, zero_add, hgo, List.length_singleton]
     exact ⟨⟨hg, le_rfl⟩, ⟨hx, le_of_eq hxl.symm⟩, ⟨hy, le_of_eq hyl.symm⟩⟩
-  · simp only [Examples.Regev.Mux, Examples.Regev.pt, rdIns, List.zip_cons_cons,
+  · simp only [SigabaNeo.Graph.Ops.Mux, SigabaNeo.Graph.Ops.pt, rdIns, List.zip_cons_cons,
       List.zip_nil_left, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
       IR.env, Size.eval, List.map_cons, List.map_nil, List.lookup, String.reduceBEq,
       Option.getD_some, fr_idx, fr_buf, List.drop_zero, hgo, List.take_succ_cons, List.take_zero,
@@ -48,31 +48,31 @@ theorem run_mux (F : String → List ℕ) (n w : Size) (x y : String) (gv : ℕ)
       fun v hv => hyw v (List.mem_of_mem_take hv)⟩
   · rfl
   · intro cs
-    simp only [Examples.Regev.Mux, Examples.Regev.pt, rdIns, List.zip_cons_cons,
+    simp only [SigabaNeo.Graph.Ops.Mux, SigabaNeo.Graph.Ops.pt, rdIns, List.zip_cons_cons,
       List.zip_nil_left, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
       IR.env, Size.eval, List.map_cons, List.map_nil, List.lookup, String.reduceBEq,
       Option.getD_some, fr_idx, fr_buf, List.drop_zero, hgo, List.take_succ_cons, List.take_zero,
-      List.length_cons, List.length_nil, true_and, zero_add, Examples.Regev.elem,
-      Examples.Regev.port, Examples.Regev.par, List.getD_cons_zero, List.getD_cons_succ,
+      List.length_cons, List.length_nil, true_and, zero_add, SigabaNeo.Graph.Ops.elem,
+      SigabaNeo.Graph.Ops.port, SigabaNeo.Graph.Ops.par, List.getD_cons_zero, List.getD_cons_succ,
       List.headD_cons, List.take_of_length_le (le_of_eq hxl), List.take_of_length_le (le_of_eq hyl)]
     refine ⟨hy, ?_, ?_⟩
-    · split <;> simp [Examples.Regev.fit, hyl]
+    · split <;> simp [SigabaNeo.Graph.Ops.fit, hyl]
     · rw [hW]
       split
       · exact all_fit (Nat.two_pow_pos _) hxw
       · exact all_fit (Nat.two_pow_pos _) hyw
-  rw [show ({ ir := Examples.Regev.Mux, impl := tmMux } : Op).ir.randAt
+  rw [show ({ ir := SigabaNeo.Graph.Ops.Mux, impl := tmMux } : Op).ir.randAt
     ([n, w].map (fun x => Size.eval kA env x)) = 0 from rfl, HB_coins_zero, pure_bind]
-  simp only [Examples.Regev.Mux, Examples.Regev.pt, rdIns, List.zip_cons_cons,
+  simp only [SigabaNeo.Graph.Ops.Mux, SigabaNeo.Graph.Ops.pt, rdIns, List.zip_cons_cons,
     List.zip_nil_left, IR.env, Size.eval, List.map_cons, List.map_nil, List.lookup,
     String.reduceBEq, Option.getD_some, fr_idx, fr_buf, List.drop_zero, hgo, List.take_succ_cons,
-    List.take_zero, Examples.Regev.elem, Examples.Regev.port, Examples.Regev.par,
+    List.take_zero, SigabaNeo.Graph.Ops.elem, SigabaNeo.Graph.Ops.port, SigabaNeo.Graph.Ops.par,
     List.getD_cons_zero, List.getD_cons_succ, List.headD_cons,
     List.take_of_length_le (le_of_eq hxl), List.take_of_length_le (le_of_eq hyl), updAll,
     List.foldl_cons, List.foldl_nil]
-  have e : ∀ v, (F v).length = n.eval kA env → Examples.Regev.fit (n.eval kA env) (F v) = F v :=
+  have e : ∀ v, (F v).length = n.eval kA env → SigabaNeo.Graph.Ops.fit (n.eval kA env) (F v) = F v :=
     fun v hv => fitA_len hv
-  rw [updR_full kA env F y _ (by split <;> simp [Examples.Regev.fit, hyl])]
+  rw [updR_full kA env F y _ (by split <;> simp [SigabaNeo.Graph.Ops.fit, hyl])]
   congr 3
   split <;> simp only [e x hxl, e y hyl]
 
@@ -81,23 +81,23 @@ theorem run_or (F : String → List ℕ) (x y d : String) (u v : ℕ) (hx : x �
     (hy : y ∈ ownNames C) (hd : d ∈ ownNames C) (hxv : F x = [u]) (hyv : F y = [v]) (hu : u < 2)
     (hv : v < 2) (hdl : (F d).length = 1) (hdw : 1 ≤ ownW C d) :
     Node.run (rgraph C A kA a) kA HB
-        (.call ⟨SigabaNeo.Examples.Regev.Or, tmOr⟩ [] [fr x, fr y] [fr d]) env
+        (.call ⟨SigabaNeo.Graph.Ops.Or, tmOr⟩ [] [fr x, fr y] [fr d]) env
         (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F d [(u != 0 || v != 0).toNat]) ++ s.prefixed ap) := by
   rw [run_call_own C A kA a _ _ _ _ env F s rfl rfl]
   rotate_left
-  · simp only [Examples.Regev.Or, Examples.Regev.pt, List.zip_cons_cons, List.zip_nil_left,
+  · simp only [SigabaNeo.Graph.Ops.Or, SigabaNeo.Graph.Ops.pt, List.zip_cons_cons, List.zip_nil_left,
       List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, Size.eval, fr_idx,
       fr_buf, zero_add, hxv, hyv, List.length_singleton]
     exact ⟨⟨hx, le_rfl⟩, ⟨hy, le_rfl⟩⟩
-  · simp only [Examples.Regev.Or, Examples.Regev.pt, rdIns, List.zip_cons_cons,
+  · simp only [SigabaNeo.Graph.Ops.Or, SigabaNeo.Graph.Ops.pt, rdIns, List.zip_cons_cons,
       List.zip_nil_left, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
       Size.eval, fr_idx, fr_buf, List.drop_zero, hxv, hyv, List.take_succ_cons, List.take_zero,
       List.mem_singleton, List.map_cons, List.map_nil]
     exact ⟨by omega, by omega⟩
   · rfl
   · intro cs
-    simp only [Examples.Regev.Or, Examples.Regev.pt, rdIns, List.zip_cons_cons,
+    simp only [SigabaNeo.Graph.Ops.Or, SigabaNeo.Graph.Ops.pt, rdIns, List.zip_cons_cons,
       List.zip_nil_left, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
       Size.eval, fr_idx, fr_buf, List.drop_zero, hxv, hyv, List.take_succ_cons, List.take_zero,
       List.mem_singleton, List.length_cons, List.length_nil, true_and, zero_add, hdl,
@@ -105,12 +105,12 @@ theorem run_or (F : String → List ℕ) (x y d : String) (u v : ℕ) (hx : x �
     refine ⟨hd, le_rfl, ?_⟩
     exact lt_of_le_of_lt (Bool.toNat_le _)
       (lt_of_lt_of_le (by norm_num) (Nat.pow_le_pow_right (by norm_num) hdw))
-  rw [show ({ ir := Examples.Regev.Or, impl := tmOr } : Op).ir.randAt
+  rw [show ({ ir := SigabaNeo.Graph.Ops.Or, impl := tmOr } : Op).ir.randAt
     (List.map (fun x => Size.eval kA env x) []) = 0 from rfl, HB_coins_zero, pure_bind]
-  simp only [Examples.Regev.Or, Examples.Regev.pt, rdIns, List.zip_cons_cons,
+  simp only [SigabaNeo.Graph.Ops.Or, SigabaNeo.Graph.Ops.pt, rdIns, List.zip_cons_cons,
     List.zip_nil_left, Size.eval, fr_idx, fr_buf, List.drop_zero, hxv, hyv,
     List.take_succ_cons, List.take_zero, List.map_cons, List.map_nil, updAll, List.foldl_cons,
-    List.foldl_nil, Examples.Regev.elem, Examples.Regev.port, List.getD_cons_zero,
+    List.foldl_nil, SigabaNeo.Graph.Ops.elem, SigabaNeo.Graph.Ops.port, List.getD_cons_zero,
     List.getD_cons_succ, List.headD_cons]
   rw [updR_full kA env F d _ (by rw [hdl]; rfl)]
 

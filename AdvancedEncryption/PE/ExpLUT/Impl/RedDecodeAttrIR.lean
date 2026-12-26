@@ -67,7 +67,7 @@ theorem run_prog_eq {ps : List ℕ} {xs : List (List ℕ)} (hx : DecodeAttr.Admi
     run prog (DecodeAttr.inputStore 24 ps xs) =
       DecodeAttr.outputStore0 24 ps (DecodeAttr.meaning ps xs []) := by
   obtain ⟨k, L, W, q, l, rfl, rfl, hql, hqb, hl⟩ := admissible hx
-  rw [inputStore_eq, flatMap_bitsBE_one hqb]
+  rw [inputStore_eq, Ops.flatMap_bitsBE_one hqb]
   set a0 := IR.bitsBE (Nat.size k) k
   set Q := natsToBits q
   set Lb := IR.bitsBE W l
@@ -81,7 +81,7 @@ theorem run_prog_eq {ps : List ℕ} {xs : List (List ℕ)} (hx : DecodeAttr.Admi
     hinv.y, ofList_outL]
   show _ = ofList (DecodeAttr.words [k, L, W] DecodeAttr.outputs
     [[(decide ((qword L q l).length = 8 * k)).toNat], bytesOf k (qword L q l)])
-  have hw : qword L q l = wd l Q := by simp [qword, wd, Q, fit_of_length hql]
+  have hw : qword L q l = wd l Q := by simp [qword, wd, Q, Ops.fit_of_length hql]
   rw [hw]
   simp only [IR.words, DecodeAttr, pt, Size.eval, List.zip_cons_cons,
     List.zip_nil_right, List.map_cons, List.map_nil, Nat.sub_self, Nat.mul_zero,

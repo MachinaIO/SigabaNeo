@@ -18,7 +18,7 @@ noncomputable section
 namespace AdvancedEncryption.ExpLUT.Red
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Dim Arch
-open SigabaNeo.Examples.Regev.Red (byName setAt)
+open SigabaNeo.Graph.Ports (byName setAt)
 
 namespace Stp
 
@@ -62,7 +62,7 @@ theorem redInputs_eq (inst : Bridge.CInst C.D) (hNx : (iw C inst).length ≤ C.N
     (hW : C.Nx < 2 ^ C.W) :
     redInputs C inst = [(bitsToNats (iw C inst) ++
       List.replicate (C.Nx - (iw C inst).length) 0).toArray, #[(iw C inst).length]] := by
-  simp [redInputs, SigabaNeo.Examples.Regev.Red.wordIn_bits C.Nx C.W _ hNx hW]; rfl
+  simp [redInputs, SigabaNeo.Graph.Ports.wordIn_bits C.Nx C.W _ hNx hW]
 
 /-- The coefficients of the instance. -/
 abbrev ic (inst : Bridge.CInst C.D) : List (List ℕ) := instCoefs C.D inst
@@ -72,26 +72,6 @@ theorem length_flatMap_coefs {α : Type} (D : Dims) (l : List α) (g : α → Rg
   induction l with
   | nil => simp
   | cons x l ih => simp [List.flatMap_cons, ih]; ring
-
-theorem length_flatMap_const {α : Type} (l : List α) (g : α → List ℕ) (L : ℕ)
-    (h : ∀ x, (g x).length = L) : (l.flatMap g).length = l.length * L := by
-  induction l with
-  | nil => simp
-  | cons x l ih => simp [List.flatMap_cons, ih, h]; ring
-
-theorem lt_flatMap {α : Type} (l : List α) (g : α → List ℕ) (B : ℕ)
-    (h : ∀ x, ∀ y ∈ g x, y < B) : ∀ y ∈ l.flatMap g, y < B := by
-  intro y hy
-  simp only [List.mem_flatMap] at hy
-  obtain ⟨c, -, hc⟩ := hy
-  exact h c y hc
-
-theorem lt_flatMap_coefs {α : Type} (D : Dims) (l : List α) (g : α → Rg D) :
-    ∀ y ∈ l.flatMap (fun c => coefsOf D (g c)), y < 2 ^ D.K := by
-  intro y hy
-  simp only [List.mem_flatMap] at hy
-  obtain ⟨c, -, hc⟩ := hy
-  exact coefsOf_lt D _ y hc
 
 theorem natsToBits_bitsToNats (w : List Bool) : natsToBits (bitsToNats w) = w := by
   simp [natsToBits, bitsToNats, Function.comp_def]
@@ -170,7 +150,9 @@ theorem run_parse (inst : Bridge.CInst C.D) (hNx : (iw C inst).length ≤ C.Nx)
       obtain ⟨b, -, rfl⟩ := hy
       cases b <;> simp
     · simp
-  · rfl
+  · simp only [ParseInst, par, List.map_cons, List.map_nil, List.getD_cons_zero,
+      List.getD_cons_succ, Size.eval, Consts.oenv_S, Consts.oenv_kk, Consts.oenv_BC,
+      Consts.oenv_C2, Consts.oenv_J2, Consts.oenv_N, Consts.oenv_K, decide_eq_true_eq, true_and]
   · rfl
   · rw [meaning_parse C kA inst hNx env]; simp [ic, instCoefs]
   · rw [meaning_parse C kA inst hNx env]

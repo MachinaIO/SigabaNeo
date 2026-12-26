@@ -8,7 +8,7 @@
  "plugins": [
   {
    "name": "sigaba-neo",
-   "description": "Use SigabaNeo in Lean 4 projects to define problems, reuse library results and verify named submissions.",
+   "description": "Use SigabaNeo in Lean 4 projects to define problems, check module names and dependencies, reuse library results and verify submissions.",
    "version": "0.9.0",
    "source": "./plugin",
    "category": "development"

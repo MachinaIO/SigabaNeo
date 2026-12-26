@@ -125,9 +125,15 @@ theorem AddMod.columns_implements :
       unfold AddMod
       rw [inputStore_residue3, run_addModP _ ha hb hq, outputStore_residue1]
 
+theorem AddMod.shaped : AddMod.OutputsShaped := by
+  intro ps xs hx _ _
+  obtain ⟨w, a, b, q, rfl, rfl, -, -, hq, hpos, -, -⟩ := admissible_residue3 hx
+  have lt (x : ℕ) : x % q < 2 ^ w := (Nat.mod_lt x hpos).trans hq
+  simp [AddMod, IR.Shaped, residueIR, IR.env, port, arg, List.range_succ, List.lookup, Size.eval, lt]
+
 /-- **`AddMod` on column primitives**, in `Θ(w)` steps. -/
 def AddMod.columns : Impl AddMod :=
-  columnsImpl AddMod addModP ("w") AddMod.columns_implements rfl
+  columnsImpl AddMod AddMod.shaped addModP ("w") AddMod.columns_implements rfl
     ⟨400, by norm_num, fun ps hps => by
     obtain ⟨w, rfl⟩ : ∃ w, ps = [w] := by
       match ps, hps with

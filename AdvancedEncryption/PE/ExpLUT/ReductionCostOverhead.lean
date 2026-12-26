@@ -15,7 +15,7 @@ namespace AdvancedEncryption.ExpLUT.Red.Cost
 def overhead (M D : ℕ) : ℕ :=
   1 + M * (3 * M + 3) + (16 + 2 * M) + (1 + D + (2 * M + 3) * allowance M) +
     (1 + 2 * allowance M) + 5 * (factor M D + 1) * (M + 1) ^ 2 * M + factor M D * M +
-    20 * (factor M D + 1) * (M + 1) ^ 3
+    20 * (factor M D + 1) * (M + 1) ^ 3 + 2 * (M * M)
 
 private theorem coeff (n : ℕ) : Poly 0 (fun _ ↦ n) := .const n
 
@@ -34,6 +34,7 @@ theorem overhead_poly {f g : Point → ℕ} (hf : Poly 1 f) (hg : Poly 8 g) :
   have h0 := (Est.const 1).add (hbuf.mono (l := 12) (by decide))
   have h1 := (h0.add (hio.mono (by decide))).add (hset.mono (by decide))
   have h2 := (h1.add (hsel.mono (by decide))).add hbody
-  exact (h2.add (hwork.mono (by decide))).add hdesc
+  exact ((h2.add (hwork.mono (by decide))).add hdesc).add
+    (((coeff 2).mul (hf.mul hf)).mono (by decide))
 
 end AdvancedEncryption.ExpLUT.Red.Cost

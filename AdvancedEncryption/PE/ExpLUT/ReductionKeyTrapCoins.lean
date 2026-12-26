@@ -20,7 +20,6 @@ namespace AdvancedEncryption.ExpLUT.Red.Key.Trap
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
-
 open Cslib.Probability Samplers
 
 set_option synthInstance.maxSize 4096
@@ -55,7 +54,7 @@ theorem run_drawsM {α : Type} (n k : ℕ) (P : (ℕ → List Bool) → NB α) :
     have h := BitString.uniformList_bind_split (k * n) n fun s t ↦
       (P (fun i ↦ if i = k then t else stream n k s i)).run
     refine h.symm.trans ?_
-    refine SigabaNeo.Examples.Regev.Red.pmf_bind_congr _ fun cs hcs ↦ ?_
+    refine SigabaNeo.Graph.Ports.pmf_bind_congr _ fun cs hcs ↦ ?_
     rw [stream_succ n k cs (BitString.length_of_mem_support_uniformList hcs)]
 
 theorem run_draws_tail {α : Type} (n k m : ℕ) (R : (ℕ → List Bool) → List Bool → α) :
@@ -132,6 +131,5 @@ theorem length_coins (B : ℕ) :
   rw [length_piL, ← nLp_add]
   unfold blockBits
   ring
-
 
 end AdvancedEncryption.ExpLUT.Red.Key.Trap

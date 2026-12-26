@@ -1,6 +1,6 @@
 import PE.ExpLUT.IR
-import SigabaNeoStd.Examples.Regev.Impl.Mux
-import SigabaNeoStd.Machines.IRMachine.ExpLUTBox.Basic
+import SigabaNeoStd.Graph.Ops.Mux
+import PE.ExpLUT.Impl.Box.Basic
 
 /-!
 # The box test on words

@@ -1,3 +1,4 @@
+import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.RingGInvTTime
 import PE.ExpLUT.Impl.RingGDec
 
@@ -13,7 +14,7 @@ appends at most one bit and sweeps every tape, so the time is `Θ((n N K²)²)`.
 namespace AdvancedEncryption.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Examples.Regev.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
 open SigabaNeo.Lattices
 
 namespace GInvTTM
@@ -304,7 +305,8 @@ noncomputable def GInvT.tm : Impl GInvT where
   size := 6 * Fintype.card (Option ((relay GInvT GInvTTM.prog).State ⊕ GInvTTM.triv.State)) *
     3 ^ 23 * IRMachine.entryBits 23 (Fintype.card (Option ((relay GInvT GInvTTM.prog).State ⊕
       GInvTTM.triv.State)))
-  machine := ⟨_, GInvTTM.implements, le_of_eq (descLen_toIR _)⟩
+  shaped := GInvT.shaped
+  machine := ⟨_, GInvTTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
   tight := GInvTTM.tight
 
 end AdvancedEncryption.ExpLUT.Arch

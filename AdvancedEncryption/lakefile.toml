@@ -11,8 +11,7 @@ packagesDir = "../.lake/packages"
 name = "SigabaNeo"
 path = ".."
 
-# PredicateEncryption.lean defines the primitive. The PE directory contains the
-# problem and its implementations in the AdvancedEncryption namespace.
+# PredicateEncryption comes from Std. PE contains the problem and its implementation.
 [[lean_lib]]
 name = "AdvancedEncryption"
-globs = ["AdvancedEncryption", "PredicateEncryption", "PE.+"]
+globs = ["AdvancedEncryption", "PE.+"]

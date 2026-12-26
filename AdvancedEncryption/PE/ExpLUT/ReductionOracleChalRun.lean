@@ -15,7 +15,7 @@ variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (env : Str
 
 /-- The body of the own algorithm `chal`. -/
 def chalBody : Node := .seq [
-  .call ⟨SigabaNeo.Examples.Regev.EqW, tmEqW⟩ [.const (C.oenv "Wq")] [fr "r.ql", fr "r.oneW"] [fr "r.ok"],
+  .call ⟨SigabaNeo.Graph.Ops.EqW, tmEqW⟩ [.const (C.oenv "Wq")] [fr "r.ql", fr "r.oneW"] [fr "r.ok"],
   .copy (fr "r.mu1") (frc "r.q" 0) (.const 1),
   .call ⟨EncBit, EncBit.tm⟩ [.const (C.oenv "N"), .const (C.oenv "K")] [fr "r.mu1"] [fr "r.acc"],
   .copy (frc "r.ct2" 0) (frc "r.ct" 0) (.mul (.const (C.oenv "Cc")) (.const (C.oenv "N"))),
@@ -24,9 +24,9 @@ def chalBody : Node := .seq [
     [{ buf := "r.ct2", idx := { base := .mul (.const (C.oenv "ccm")) (.const (C.oenv "N")) } }],
   .call ⟨Unpack, Unpack.tm⟩ [.mul (.const (C.oenv "Cc")) (.const (C.oenv "N")), .const (C.oenv "K")]
     [fr "r.ct2"] [fr "r.ans"],
-  .call ⟨SigabaNeo.Examples.Regev.And, tmAnd⟩ [] [fr "r.ok", fr "r.sel"] [fr "r.tt"],
-  .call ⟨SigabaNeo.Examples.Regev.AndNot, tmAndNot⟩ [] [fr "r.tt", fr "r.used"] [fr "r.go"],
-  .call ⟨SigabaNeo.Examples.Regev.Or, tmOr⟩ [] [fr "r.used", fr "r.go"] [fr "r.used"],
+  .call ⟨SigabaNeo.Graph.Ops.And, tmAnd⟩ [] [fr "r.ok", fr "r.sel"] [fr "r.tt"],
+  .call ⟨SigabaNeo.Graph.Ops.AndNot, tmAndNot⟩ [] [fr "r.tt", fr "r.used"] [fr "r.go"],
+  .call ⟨SigabaNeo.Graph.Ops.Or, tmOr⟩ [] [fr "r.used", fr "r.go"] [fr "r.used"],
   .select (fr "r.al") (fr "r.go") (fr "r.Cn") (fr "r.zw")]
 
 theorem ownNode_chal : ownNode C (chanAlg (2 : Fin 3).val) = chalBody C := rfl

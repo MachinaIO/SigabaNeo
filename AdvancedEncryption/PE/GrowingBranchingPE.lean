@@ -13,6 +13,8 @@ The problem names the two frozen lattice assumption families (`CircularRingLWE` 
 
 namespace AdvancedEncryption.PE.BranchingProgram.Growing
 
+open SigabaNeo.Primitives
+
 open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices
 open SigabaNeo.Lattices.Schedules (CircularRingLWESchedule RingLWESchedule)
 

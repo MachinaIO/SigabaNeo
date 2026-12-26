@@ -38,14 +38,16 @@ private theorem algorithm_bounds {A : Implementation} {a : Algorithm} {M : ℕ}
 private theorem main_charge {C : Consts} {M D k : ℕ} {A : Implementation} {a : Algorithm}
     (h : Resources C (rgraph C A k a) M D) (ha : a ∈ A.algorithms)
     (hd : descLen A ≤ M) (hq : (opre A).length ≤ M)
-    (hw : exactWork A k (A.body a) (A.sizeEnv k) ≤ M) :
+    (hw : exactWork A k (A.body a) (A.sizeEnv k) ≤ M)
+    (hiBits : Program.inputBits A k a.inputs ≤ M) :
     algorithmsLen (rgraph C A k a).algorithms +
       exactWork (rgraph C A k a) k ((rgraph C A k a).body (mainAlg C A k a))
         ((rgraph C A k a).sizeEnv k) ≤
       (16 + 2 * M) + (1 + D + (2 * M + 3) * allowance M) + (1 + 2 * allowance M) +
         5 * (factor M D + 1) * (M + 1) ^ 2 * M + factor M D * M := by
   obtain ⟨hb, hi, hx, hout⟩ := algorithm_bounds hd ha
-  have hs := setup_charge h k (A.sizeEnv k) A a.inputs (shapes A k a.inputs) hd hi hx
+  have hs := setup_charge h k (A.sizeEnv k) A a.inputs
+    (fun b hb => (Program.inputBits_bound A k hb).trans hiBits) hd hi hx
   have hc := check_charge h k (A.sizeEnv k)
   have hl := (len_top (A := A) (handle_len h _ hq) a.body).trans
     (Nat.mul_le_mul (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hd 1) 2)) hb)
@@ -65,19 +67,29 @@ theorem graph_bound {C : Consts} {M D : ℕ} {A : Program 3} {a : Algorithm}
     (h : Resources C (rgraph C A.graph A.κ a) M D) (hM : A.cost + 2 ≤ M)
     (ha : A.graph.algorithm? A.alg = some a) :
     (⟨rgraph C A.graph A.κ a, "main", A.κ⟩ : Program 0).cost ≤ overhead M D := by
-  simp only [Program.cost, ha] at hM
+  rw [A.cost_eq ha] at hM
   have hd : descLen A.graph ≤ M := by omega
   have hw : exactWork A.graph A.κ (A.graph.body a) (A.graph.sizeEnv A.κ) ≤ M := by omega
   have hq : (opre A.graph).length ≤ M := by
     have := pre_length A.graph
     rw [opre, String.length_append, show "o".length = 1 from rfl]
     omega
-  have hm := main_charge h (List.mem_of_find?_eq_some ha) hd hq hw
+  have hm := main_charge h (List.mem_of_find?_eq_some ha) hd hq hw (by omega)
+  have hIn : Program.inputBits (rgraph C A.graph A.κ a) A.κ
+      (mainAlg C A.graph A.κ a).inputs ≤ 2 * (M * M) := by
+    let env := (rgraph C A.graph A.κ a).sizeEnv A.κ
+    have hx := h.shape "r.x" (by decide) A.κ env
+    have hl := h.shape "r.xl" (by decide) A.κ env
+    simp only [Program.inputBits, shapes, show (mainAlg C A.graph A.κ a).inputs =
+      ["r.x", "r.xl"] from rfl, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+      Nat.add_zero, two_mul]
+    exact Nat.add_le_add (Nat.mul_le_mul hx.1 hx.2) (Nat.mul_le_mul hl.1 hl.2)
   have hg := (descLen_host (A := A.graph) (handle_len h _ hq)
     (rgraph C A.graph A.κ a) (ownBuffers C) rfl rfl rfl).trans
     (Nat.add_le_add (Nat.add_le_add_right (buffers_len h) _)
       (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hd 1) 3)))
-  simp only [Program.cost, Asm.algorithm?_rgraph, overhead]
+  rw [Program.cost_eq _ (Asm.algorithm?_rgraph C A.graph A.κ a)]
+  dsimp only [overhead]
   omega
 
 end AdvancedEncryption.ExpLUT.Red.Cost
