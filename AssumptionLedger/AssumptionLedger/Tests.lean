@@ -25,17 +25,27 @@ open SigabaNeo SigabaNeo.DSL
 open SigabaNeo.Lattices SigabaNeo.Lattices.Schedules
 open AssumptionLedger AssumptionLedger.Attacks.Unconditional
 
--- Unconditional provedStrength (`4 * κ`) vs conditional effectiveStrength (`53/50 * κ^{1/2}`):
+-- Unconditional provedStrength (`4 * κ`) vs conditional effectiveStrength (`53/100 * κ^{1/2} log₂ κ`):
 example : ringLWESearchLedger.proved standardRingSchedule =
     ((⟨4, 1, 0, by norm_num, Or.inl (by norm_num)⟩ : Growth) : WithTop Growth) := by
   decide +kernel
 
 example : ringLWESearchLedger.effective standardRingSchedule =
-    ((⟨53 / 50, 1 / 2, 0, by norm_num, Or.inl (by norm_num)⟩ : Growth) : WithTop Growth) := by
+    ((⟨53 / 100, 1 / 2, 1, by norm_num, Or.inl (by norm_num)⟩ : Growth) : WithTop Growth) := by
   decide +kernel
 
 example : ringLWEDecisionLedger.effective standardRingSchedule =
-    ((⟨53 / 50, 1 / 2, 0, by norm_num, Or.inl (by norm_num)⟩ : Growth) : WithTop Growth) := by
+    ((⟨53 / 100, 1 / 2, 1, by norm_num, Or.inl (by norm_num)⟩ : Growth) : WithTop Growth) := by
+  decide +kernel
+
+-- Polynomial-modulus Regev LWE (`log₂ q = log₂(q/σ) = 2 log₂ κ`) gets true exponential `(d = 1, e = 0)`:
+example : bkzQuantumCost polyModulusRegevProfile =
+    some ⟨53 / 200, 1, 0, by norm_num, Or.inl (by norm_num)⟩ := by
+  decide +kernel
+
+-- Constant-ratio BKW profile (`q = 8, η = 2, log₂(q/σ) = 3`) clamps at full-block SVP (`d_emb = β`):
+example : bkzQuantumCost bkwProfile =
+    some ⟨159 / 190, 1, 0, by norm_num, Or.inl (by norm_num)⟩ := by
   decide +kernel
 
 -- `effectiveStrength` is strictly below `provedStrength` on `standardRingSchedule`:
@@ -94,7 +104,8 @@ example : EligibleAt (ringLWEDecisionLedger.effective opaqueScaleSchedule)
   dsimp only [LedgerAssumption.effectiveCoversB, entriesCoverB, entryCoversB,
     ringLWEDecisionLedger, ringLWEDecisionEntries, List.any, List.all,
     opaqueScaleSchedule, opaqueScaleProfile, standardProfile, Subst.identity]
-  norm_num [bkzClassicalCost, bkzQuantumCost, bkzSieveCost, aroraGeCost, bkwCost, Growth.covers]
+  norm_num [bkzClassicalCost, bkzQuantumCost, bkzSieveCost, bkzBetaScale,
+    aroraGeCost, bkwCost, Growth.covers]
 
 example : ¬ EligibleAt (ringLWEDecisionLedger.effective opaqueScaleSchedule)
     Subst.identity growth(2 ^ (2 * κ)) := by
@@ -102,7 +113,8 @@ example : ¬ EligibleAt (ringLWEDecisionLedger.effective opaqueScaleSchedule)
   dsimp only [LedgerAssumption.effectiveCoversB, entriesCoverB, entryCoversB,
     ringLWEDecisionLedger, ringLWEDecisionEntries, List.any, List.all,
     opaqueScaleSchedule, opaqueScaleProfile, standardProfile, Subst.identity]
-  norm_num [bkzClassicalCost, bkzQuantumCost, bkzSieveCost, aroraGeCost, bkwCost, Growth.covers]
+  norm_num [bkzClassicalCost, bkzQuantumCost, bkzSieveCost, bkzBetaScale,
+    aroraGeCost, bkwCost, Growth.covers]
 
 #assumption_ledger_report
 #assumption_ledger_check_submission RingLWEEligible

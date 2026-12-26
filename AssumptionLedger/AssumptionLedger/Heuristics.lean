@@ -83,43 +83,101 @@ def _root_.SigabaNeo.Lattices.Schedules.RingLWESchedule.toModuleSchedule
 
 /-! ### Asymptotic cost formulas on `LatticeProfile` -/
 
-/-- Primal/dual BKZ cost `(2 · svpExp) · dim · log₂ q / log₂²(q/σ)` under GSA and lattice sieving
-with SVP exponent `svpExp` (`0.292` classical, `0.265` quantum). Applies when:
-1. `q / σ ≥ 2^{5/2}` (`logRatio` is non-degenerate above Gaussian heuristic wrap-around);
+/-- Half-block-size scale `(factor, d, e)` (`β ≤ (2 · factor + o(1)) · κ^d (log₂ κ)^e`) for
+primal/dual BKZ under the Gaussian Shortest Vector Heuristic (`log₂ δ(β) ∼ (log₂ β) / (2 β)`):
+* **Sublattice BKZ (`0 < logRatio.d ∨ (logRatio.d = 0 ∧ 1 ≤ logRatio.e)`)**: the GSA `log₂ β`
+  factor raises the logarithmic exponent from `e₀` to `e₀ + 1` with leading factor `d₀` when
+  `0 < d₀` (and `O((log₂ κ)^{e₀} log₂ log₂ κ) = o((log₂ κ)^{e₀ + 1})` when `d₀ = 0 ∧ 0 < e₀`).
+* **Sub-logarithmic growing ratio (`logRatio.d = 0 ∧ 0 < logRatio.e < 1`)**: optimal embedding
+  dimension clamps at full-block SVP (`d_emb = β`), giving `(dim.d + logq.d, dim.e + logq.e - logRatio.e)`.
+* **Constant ratio (`logRatio.d = 0 ∧ logRatio.e = 0 ∧ 5/2 ≤ logRatio.lo`)**: full-block SVP
+  (`d_emb = β`) with `(1/2) log₂(2πe) < 41/20`, giving denominator `logRatio.lo - 41/20 > 0`. -/
+structure BkzScale where
+  factor : ℚ
+  d : ℚ
+  e : ℚ
+  factor_pos : 0 < factor
+
+def bkzBetaScale (p : LatticeProfile) : Option BkzScale :=
+  let d0 := p.dim.d + p.logq.d - 2 * p.logRatio.d
+  let e0 := p.dim.e + p.logq.e - 2 * p.logRatio.e
+  if 0 < p.logRatio.d ∨ (p.logRatio.d = 0 ∧ 1 ≤ p.logRatio.e) then
+    if hgrow : 0 < d0 ∨ (d0 = 0 ∧ 0 < e0) then
+      let logFactor : ℚ := if 0 < d0 then d0 else e0
+      some {
+        factor := logFactor * p.dim.hi * p.logq.hi / p.logRatio.lo ^ 2
+        d := d0
+        e := e0 + 1
+        factor_pos := by
+          have hlf : 0 < logFactor := by
+            dsimp only [logFactor]
+            rcases hgrow with hd | ⟨_, he⟩
+            · rw [if_pos hd]; exact hd
+            · rw [if_neg (by linarith)]; exact he
+          have := p.dim.hi_pos
+          have := p.logq.hi_pos
+          have := p.logRatio.lo_pos
+          positivity
+      }
+    else
+      none
+  else if p.logRatio.d = 0 ∧ 0 < p.logRatio.e ∧ p.logRatio.e < 1 then
+    some {
+      factor := (1 / 2) * p.dim.hi * p.logq.hi / p.logRatio.lo
+      d := p.dim.d + p.logq.d
+      e := p.dim.e + p.logq.e - p.logRatio.e
+      factor_pos := by
+        have := p.dim.hi_pos
+        have := p.logq.hi_pos
+        have := p.logRatio.lo_pos
+        positivity
+    }
+  else if hconst : p.logRatio.d = 0 ∧ p.logRatio.e = 0 ∧ 5 / 2 ≤ p.logRatio.lo then
+    some {
+      factor := (1 / 2) * p.dim.hi * p.logq.hi / (p.logRatio.lo - 41 / 20)
+      d := p.dim.d + p.logq.d
+      e := p.dim.e + p.logq.e
+      factor_pos := by
+        have := p.dim.hi_pos
+        have := p.logq.hi_pos
+        have hden : 0 < p.logRatio.lo - 41 / 20 := by linarith [hconst.2.2]
+        positivity
+    }
+  else
+    none
+
+/-- Primal/dual BKZ cost under GSA (`log₂ δ(β) ∼ (log₂ β) / (2 β)`) and lattice sieving with
+`twoSvpExp = 2 · svpExp` (`0.584` classical, `0.53` quantum). Applies when:
+1. `bkzBetaScale` succeeds (`q / σ ≥ 2^{5/2}` above Gaussian heuristic wrap-around, accounting for
+   the GSA `log₂ β` root-Hermite factor and full-block `d_emb = β` clamping);
 2. available scalar samples strictly exceed `max(dim, dim · log₂ q / log₂(q/σ))` so optimal BKZ
    sublattice selection has enough equations;
 3. the BKZ exponent `(d, e)` is super-polynomial (`0 < d ∨ (d = 0 ∧ 1 < e)`) and strictly dominates
    the `encodeSample` input-scanning exponent `(logSamples.d, logSamples.e)`. -/
 def bkzSieveCost (twoSvpExp : ℚ) (hpos : 0 < twoSvpExp) (p : LatticeProfile) : Option Growth :=
-  let d := p.dim.d + p.logq.d - 2 * p.logRatio.d
-  let e := p.dim.e + p.logq.e - 2 * p.logRatio.e
-  let reqSampleDeg : ℚ := max p.dim.d (p.dim.d + p.logq.d - p.logRatio.d)
-  let okRatio : Bool :=
-    decide (0 < p.logRatio.d ∨
-      (p.logRatio.d = 0 ∧ (0 < p.logRatio.e ∨ 5 / 2 ≤ p.logRatio.lo)))
-  let okSamples : Bool :=
-    decide (0 < p.logSamples.d ∨
-      (p.logSamples.d = 0 ∧ (1 < p.logSamples.e ∨
-        (p.logSamples.e = 1 ∧ reqSampleDeg < p.logSamples.lo))))
-  let okInput : Bool :=
-    decide (p.logSamples.d < d ∨ (p.logSamples.d = d ∧ p.logSamples.e < e))
-  if okRatio && okSamples && okInput then
-    if h : 0 < d ∨ d = 0 ∧ 1 < e then
-      some {
-        c := twoSvpExp * p.dim.hi * p.logq.hi / p.logRatio.lo ^ 2
-        d := d
-        e := e
-        c_pos := by
-          have := p.dim.hi_pos
-          have := p.logq.hi_pos
-          have := p.logRatio.lo_pos
-          positivity
-        growing := Or.imp id (fun ⟨hd, he⟩ => ⟨hd, by linarith⟩) h
-      }
+  match bkzBetaScale p with
+  | none => none
+  | some s =>
+    let reqSampleDeg : ℚ := max p.dim.d (p.dim.d + p.logq.d - p.logRatio.d)
+    let okSamples : Bool :=
+      decide (0 < p.logSamples.d ∨
+        (p.logSamples.d = 0 ∧ (1 < p.logSamples.e ∨
+          (p.logSamples.e = 1 ∧ reqSampleDeg < p.logSamples.lo))))
+    let okInput : Bool :=
+      decide (p.logSamples.d < s.d ∨ (p.logSamples.d = s.d ∧ p.logSamples.e < s.e))
+    if okSamples && okInput then
+      if h : 0 < s.d ∨ s.d = 0 ∧ 1 < s.e then
+        some {
+          c := twoSvpExp * s.factor
+          d := s.d
+          e := s.e
+          c_pos := mul_pos hpos s.factor_pos
+          growing := Or.imp id (fun ⟨hd, he⟩ => ⟨hd, by linarith⟩) h
+        }
+      else
+        none
     else
       none
-  else
-    none
 
 /-- Classical BKZ + GSA + BDGL16 sieving (`2 · 0.292 = 0.584`). -/
 def bkzClassicalCost (p : LatticeProfile) : Option Growth :=
@@ -135,20 +193,17 @@ theorem bkzQuantumCost_lt_classical (p : LatticeProfile) {tq tc : Growth}
     tq < tc := by
   unfold bkzQuantumCost bkzSieveCost at hq
   unfold bkzClassicalCost bkzSieveCost at hc
-  dsimp only at hq hc
-  split_ifs at hq hc with hdom h
-  injection hq with hq'
-  injection hc with hc'
-  subst hq' hc'
-  rw [growth_lt_iff_lex]
-  refine Or.inr ⟨rfl, Or.inr ⟨rfl, ?_⟩⟩
-  dsimp only
-  have h1 := p.dim.hi_pos
-  have h2 := p.logq.hi_pos
-  have h3 := p.logRatio.lo_pos
-  have hnum : (53 / 100 : ℚ) * p.dim.hi * p.logq.hi < (584 / 1000 : ℚ) * p.dim.hi * p.logq.hi := by
-    nlinarith
-  exact div_lt_div_of_pos_right hnum (by positivity)
+  cases hs : bkzBetaScale p with
+  | none => simp [hs] at hq
+  | some s =>
+    simp only [hs] at hq hc
+    split_ifs at hq hc with hdom h
+    injection hq with hq'
+    injection hc with hc'
+    subst hq' hc'
+    rw [growth_lt_iff_lex]
+    refine Or.inr ⟨rfl, Or.inr ⟨rfl, ?_⟩⟩
+    exact mul_lt_mul_of_pos_right (by norm_num) s.factor_pos
 
 /-- Arora–Ge algebraic linearization cost for `CBD(η)` errors. Applies when:
 1. `0 < dim.d`, `0 ≤ logq.d`, `(eta.d, eta.e) ≥ (0, 0)`, and `log₂ q` asymptotically exceeds

@@ -184,6 +184,16 @@ def compositeFactorialConstProfile : LatticeProfile where
   logSamples := { lo := 6, hi := 8, d := 0, e := 1, lo_pos := by norm_num, lo_le_hi := by norm_num }
   dim_growing := Or.inl (by norm_num)
 
+/-- Polynomial-modulus Regev LWE profile (`n = κ`, `q ≈ κ^2`, `η = 2`, `log₂ q = log₂(q/σ) = 2 log₂ κ`):
+under GSA, `log₂ β` cancels one `log₂ κ`, yielding true exponential BKZ cost `Θ(κ)` (`d = 1, e = 0`). -/
+def polyModulusRegevProfile : LatticeProfile where
+  dim := { lo := 1, hi := 1, d := 1, e := 0, lo_pos := by norm_num, lo_le_hi := by norm_num }
+  logq := Band.exact 2 0 1 (by norm_num)
+  eta := Band.exact 2 0 0 (by norm_num)
+  logRatio := Band.exact 2 0 1 (by norm_num)
+  logSamples := { lo := 2, hi := 3, d := 0, e := 1, lo_pos := by norm_num, lo_le_hi := by norm_num }
+  dim_growing := Or.inl (by norm_num)
+
 /-- Composite-factorial growing-noise counterexample (`η = κ`, `q | (2κ + 1)!`, `log₂ q ≈ 8 κ`):
 Arora–Ge polynomial vanishes identically mod `q`, so `aroraGeCost` must return `none`. -/
 def compositeFactorialGrowingProfile : LatticeProfile where

@@ -211,7 +211,7 @@ namespace ExampleProject.LedgerCase
 
 open SigabaNeo SigabaNeo.DSL
 
--- Eligible under AssumptionLedger (`κ^{1/3} < (53/50) κ^{1/2}`):
+-- Eligible under AssumptionLedger (`κ^{1/3} < (53/100) κ^{1/2} log₂ κ`):
 sigaba submission SearchRingLWEEligible : SearchRingLWEEcho where
   implementation := echoGraph
   Safe assumes RLWESearch (shape := testSched) at size κ with growth(2 ^ (κ ^ (1 / 3)))
@@ -227,7 +227,7 @@ namespace ExampleProject.LedgerCase
 
 open SigabaNeo SigabaNeo.DSL
 
--- Exceeds AssumptionLedger's `effectiveStrength` (`2 * κ > (53/50) κ^{1/2}`), even though it
+-- Exceeds AssumptionLedger's `effectiveStrength` (`2 * κ > (53/100) κ^{1/2} log₂ κ`), even though it
 -- compiles locally without importing AssumptionLedger:
 sigaba submission SearchRingLWEOverclaiming : SearchRingLWEEcho where
   implementation := echoGraph
@@ -515,13 +515,15 @@ class AssumptionLedgerCLI(unittest.TestCase):
         self.assertEqual(prem["ledgerId"], "RingLWE.Search")
         self.assertTrue(prem["provedStrength"]["bounded"])
         self.assertTrue(prem["effectiveStrength"]["bounded"])
-        # provedStrength is 4 * kappa^1, effectiveStrength is (53/50) * kappa^(1/2):
+        # provedStrength is 4 * kappa^1, effectiveStrength is (53/100) * kappa^(1/2) * log2(kappa):
         self.assertEqual((prem["provedStrength"]["growth"]["c_num"],
                           prem["provedStrength"]["growth"]["d_num"]), (4, 1))
         self.assertEqual((prem["effectiveStrength"]["growth"]["c_num"],
                           prem["effectiveStrength"]["growth"]["c_den"],
                           prem["effectiveStrength"]["growth"]["d_num"],
-                          prem["effectiveStrength"]["growth"]["d_den"]), (53, 50, 1, 2))
+                          prem["effectiveStrength"]["growth"]["d_den"],
+                          prem["effectiveStrength"]["growth"]["e_num"],
+                          prem["effectiveStrength"]["growth"]["e_den"]), (53, 100, 1, 2, 1, 1))
 
         # 2. SearchRingLWEOverclaiming passes plain `sigaba verify` (without --ledger) because
         # problem has no inline strength cap, and is REJECTED by `sigaba verify --ledger` (exit 1):
@@ -662,10 +664,10 @@ class AssumptionLedgerCLI(unittest.TestCase):
             shutil.rmtree(proj / "AssumptionLedger", ignore_errors=True)
 
     def test_opaque_equal_exponent_fails_closed_with_tied_symbolic_min(self):
-        # Equal-exponent claim (`2 ^ (kappa ^ (1/2))`) against `opaqueScaleSchedule` (whose
-        # `effectiveStrength` also has `(d=1/2, e=0)` with opaque leading constant) must fail
-        # closed (`verdict = "rejected"`, exit 1) rather than hitting `maxRecDepth` (exit 2), and
-        # `c_symbolic` must report `min(...)` across both tied BKZ entries.
+        # Equal-exponent claim (`2 ^ (kappa ^ (1/2) * log kappa)`) against `opaqueScaleSchedule`
+        # (whose `effectiveStrength` also has `(d=1/2, e=1)` with opaque leading constant) must
+        # fail closed (`verdict = "rejected"`, exit 1) rather than hitting `maxRecDepth` (exit 2),
+        # and `c_symbolic` must report `min(...)` across both tied BKZ entries.
         tied = self.run_cli(
             "ledger", "check-submission",
             "--project", str(ROOT / "AssumptionLedger"),
@@ -759,7 +761,7 @@ elab "#probe_explut_schedule" : command => do
         eff_g = res["effectiveStrength"]["growth"]
         self.assertEqual(
             (eff_g["d_num"], eff_g["d_den"], eff_g["e_num"], eff_g["e_den"]),
-            (2, 1, 0, 1),
+            (2, 1, 1, 1),
         )
         self.assertTrue(eff_g.get("c_symbolic", "").startswith("min("), eff_g)
         self.assertIn("53", eff_g["c_symbolic"])
@@ -802,7 +804,7 @@ elab "#probe_explut_schedule" : command => do
         eff_g = prem["effectiveStrength"]["growth"]
         self.assertEqual(
             (eff_g["d_num"], eff_g["d_den"], eff_g["e_num"], eff_g["e_den"]),
-            (2, 1, 0, 1),
+            (2, 1, 1, 1),
         )
         self.assertTrue(eff_g.get("c_symbolic", "").startswith("min("), eff_g)
         self.assertIn("53", eff_g["c_symbolic"])
