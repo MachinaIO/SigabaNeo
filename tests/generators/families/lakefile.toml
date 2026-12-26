@@ -1,0 +1,10 @@
+name = "BenchFamilies"
+defaultTargets = ["BenchFamilies"]
+packagesDir = "../../../.lake/packages"
+
+[[require]]
+name = "SigabaNeo"
+path = "../../.."
+
+[[lean_lib]]
+name = "BenchFamilies"

@@ -1,0 +1,210 @@
+import PE.ExpLUT.RunStepBody
+import PE.ExpLUT.Spec
+
+/-!
+# Buffers and sizes for the safety proofs
+
+The buffers of `explutGraph S` (`bufsf_*`, by `rfl`), and the tactic `sf_arith` for the
+inequalities between sizes that `Safe` produces.
+-/
+
+set_option linter.overlappingInstances false
+set_option maxRecDepth 100000
+
+namespace AdvancedEncryption.ExpLUT.Arch
+
+open SigabaNeo SigabaNeo.Graph
+
+section Buffers
+
+variable (S : ℕ)
+
+@[simp] theorem bufsf_sin : (explutGraph S).buffer? "sin" = some ⟨"sin", 1, 1⟩ := rfl
+@[simp] theorem bufsf_sout : (explutGraph S).buffer? "sout" = some ⟨"sout", (.add (.add (.mul 2 "Lmpk") (.mul 2 "Lmsk")) 2), 1⟩ := rfl
+@[simp] theorem bufsf_ein : (explutGraph S).buffer? "ein" = some ⟨"ein", "Ein", 1⟩ := rfl
+@[simp] theorem bufsf_eout : (explutGraph S).buffer? "eout" = some ⟨"eout", (.add (.mul 2 "Lct") 1), 1⟩ := rfl
+@[simp] theorem bufsf_kin : (explutGraph S).buffer? "kin" = some ⟨"kin", "Kin", 1⟩ := rfl
+@[simp] theorem bufsf_kout : (explutGraph S).buffer? "kout" = some ⟨"kout", (.add (.mul 2 "Lsk") 1), 1⟩ := rfl
+@[simp] theorem bufsf_din : (explutGraph S).buffer? "din" = some ⟨"din", "Din", 1⟩ := rfl
+@[simp] theorem bufsf_dout : (explutGraph S).buffer? "dout" = some ⟨"dout", 3, 1⟩ := rfl
+@[simp] theorem bufsf_xlen : (explutGraph S).buffer? "xlen" = some ⟨"xlen", 1, "Wl"⟩ := rfl
+@[simp] theorem bufsf_klen : (explutGraph S).buffer? "klen" = some ⟨"klen", 1, "Wl"⟩ := rfl
+@[simp] theorem bufsf_dlen : (explutGraph S).buffer? "dlen" = some ⟨"dlen", 1, "Wl"⟩ := rfl
+@[simp] theorem bufsf_klo : (explutGraph S).buffer? "klo" = some ⟨"klo", 1, "Wl"⟩ := rfl
+@[simp] theorem bufsf_flen : (explutGraph S).buffer? "flen" = some ⟨"flen", 1, "Wl"⟩ := rfl
+@[simp] theorem bufsf_fok : (explutGraph S).buffer? "fok" = some ⟨"fok", 1, 1⟩ := rfl
+@[simp] theorem bufsf_tok : (explutGraph S).buffer? "tok" = some ⟨"tok", 1, 1⟩ := rfl
+@[simp] theorem bufsf_vok : (explutGraph S).buffer? "vok" = some ⟨"vok", 1, 1⟩ := rfl
+@[simp] theorem bufsf_bok : (explutGraph S).buffer? "bok" = some ⟨"bok", 1, 1⟩ := rfl
+@[simp] theorem bufsf_zbit : (explutGraph S).buffer? "zbit" = some ⟨"zbit", 1, 1⟩ := rfl
+@[simp] theorem bufsf_mu : (explutGraph S).buffer? "mu" = some ⟨"mu", 1, 1⟩ := rfl
+@[simp] theorem bufsf_wM : (explutGraph S).buffer? "wM" = some ⟨"wM", "Lmsk", 1⟩ := rfl
+@[simp] theorem bufsf_wS : (explutGraph S).buffer? "wS" = some ⟨"wS", "Lsk", 1⟩ := rfl
+@[simp] theorem bufsf_wC : (explutGraph S).buffer? "wC" = some ⟨"wC", "Lct", 1⟩ := rfl
+@[simp] theorem bufsf_wT : (explutGraph S).buffer? "wT" = some ⟨"wT", "Lt", 1⟩ := rfl
+@[simp] theorem bufsf_wX : (explutGraph S).buffer? "wX" = some ⟨"wX", "Lx", 1⟩ := rfl
+@[simp] theorem bufsf_wU : (explutGraph S).buffer? "wU" = some ⟨"wU", 1, 1⟩ := rfl
+@[simp] theorem bufsf_xb : (explutGraph S).buffer? "xb" = some ⟨"xb", .kappa, 8⟩ := rfl
+@[simp] theorem bufsf_tab : (explutGraph S).buffer? "tab" = some ⟨"tab", (.mul .kappa "W"), "b"⟩ := rfl
+@[simp] theorem bufsf_mode : (explutGraph S).buffer? "mode" = some ⟨"mode", .kappa, 1⟩ := rfl
+@[simp] theorem bufsf_mpk : (explutGraph S).buffer? "mpk" = some ⟨"mpk", (.mul "P" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_tr : (explutGraph S).buffer? "tr" = some ⟨"tr", (.mul "Tn" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_ct : (explutGraph S).buffer? "ct" = some ⟨"ct", (.mul "Cc" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_key : (explutGraph S).buffer? "key" = some ⟨"key", (.mul "KC" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_one : (explutGraph S).buffer? "one" = some ⟨"one", "N", "K"⟩ := rfl
+@[simp] theorem bufsf_r1 : (explutGraph S).buffer? "r1" = some ⟨"r1", "N", "K"⟩ := rfl
+@[simp] theorem bufsf_acc : (explutGraph S).buffer? "acc" = some ⟨"acc", "N", "K"⟩ := rfl
+@[simp] theorem bufsf_e10 : (explutGraph S).buffer? "e10" = some ⟨"e10", (.mul 2 "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_e01 : (explutGraph S).buffer? "e01" = some ⟨"e01", (.mul 2 "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_sv : (explutGraph S).buffer? "sv" = some ⟨"sv", (.mul 2 "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_sw : (explutGraph S).buffer? "sw" = some ⟨"sw", (.mul 2 "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_g0 : (explutGraph S).buffer? "g0" = some ⟨"g0", (.mul "C2" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_g1 : (explutGraph S).buffer? "g1" = some ⟨"g1", (.mul "C2" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_x1 : (explutGraph S).buffer? "x1" = some ⟨"x1", (.mul "C2" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_x2 : (explutGraph S).buffer? "x2" = some ⟨"x2", (.mul "C2" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_x3 : (explutGraph S).buffer? "x3" = some ⟨"x3", (.mul "C2" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_g2 : (explutGraph S).buffer? "g2" = some ⟨"g2", (.mul "C2" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_ck : (explutGraph S).buffer? "ck" = some ⟨"ck", (.mul "C2" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_ccur : (explutGraph S).buffer? "ccur" = some ⟨"ccur", (.mul "C2" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_Acur : (explutGraph S).buffer? "Acur" = some ⟨"Acur", (.mul "M4" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_Ak : (explutGraph S).buffer? "Ak" = some ⟨"Ak", (.mul "M4" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_Mid : (explutGraph S).buffer? "Mid" = some ⟨"Mid", (.mul "M4" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_Gc : (explutGraph S).buffer? "Gc" = some ⟨"Gc", (.mul "M4" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_Cm : (explutGraph S).buffer? "Cm" = some ⟨"Cm", (.mul "M4" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_aG : (explutGraph S).buffer? "aG" = some ⟨"aG", (.mul "M4" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_tA : (explutGraph S).buffer? "tA" = some ⟨"tA", (.mul "M4" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_zero : (explutGraph S).buffer? "zero" = some ⟨"zero", (.mul (.add "M4" "W") "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_VA : (explutGraph S).buffer? "VA" = some ⟨"VA", (.mul "G4" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_VM : (explutGraph S).buffer? "VM" = some ⟨"VM", (.mul "G4" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_VC : (explutGraph S).buffer? "VC" = some ⟨"VC", (.mul "G4" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_VG : (explutGraph S).buffer? "VG" = some ⟨"VG", (.mul "G4" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_big : (explutGraph S).buffer? "big" = some ⟨"big", (.mul "CD" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_big2 : (explutGraph S).buffer? "big2" = some ⟨"big2", (.mul "CD" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_Ar : (explutGraph S).buffer? "Ar" = some ⟨"Ar", (.mul (.mul "W" "M4") "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_cr : (explutGraph S).buffer? "cr" = some ⟨"cr", (.mul (.mul "W" "C2") "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_coef : (explutGraph S).buffer? "coef" = some ⟨"coef", (.mul "W" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_yk : (explutGraph S).buffer? "yk" = some ⟨"yk", (.mul "W" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_gk : (explutGraph S).buffer? "gk" = some ⟨"gk", (.mul "W" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_tg : (explutGraph S).buffer? "tg" = some ⟨"tg", (.mul "W" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_zk : (explutGraph S).buffer? "zk" = some ⟨"zk", (.mul (.mul "W" "K") "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_sB : (explutGraph S).buffer? "sB" = some ⟨"sB", (.mul "BC" "N"), "K"⟩ := rfl
+@[simp] theorem bufsf_sT : (explutGraph S).buffer? "sT" = some ⟨"sT", (.mul "Tn" "N"), "K"⟩ := rfl
+
+end Buffers
+
+theorem buffers_explutGraph (S : ℕ) : (explutGraph S).buffers = explutRaw.buffers := rfl
+
+theorem noBufVar_i (S : ℕ) : NoBufVar (explutGraph S) "i" := by
+  unfold NoBufVar; rw [buffers_explutGraph]; decide
+theorem noBufVar_j (S : ℕ) : NoBufVar (explutGraph S) "j" := by
+  unfold NoBufVar; rw [buffers_explutGraph]; decide
+theorem noBufVar_k (S : ℕ) : NoBufVar (explutGraph S) "k" := by
+  unfold NoBufVar; rw [buffers_explutGraph]; decide
+theorem noBufVar_t (S : ℕ) : NoBufVar (explutGraph S) "t" := by
+  unfold NoBufVar; rw [buffers_explutGraph]; decide
+
+theorem lookup_cons_ite {α : Type} (a k : String) (v : α) (l : List (String × α)) :
+    List.lookup a ((k, v) :: l) = if a = k then some v else List.lookup a l := by
+  simp [List.lookup]; split <;> simp_all
+
+theorem pow_hint {t B j : ℕ} (ht : t < B) (hj : j < 2 ^ t) : 2 ^ t + j < 2 ^ B := by
+  have h1 : 2 ^ (t + 1) ≤ 2 ^ B := Nat.pow_le_pow_right (by norm_num) ht
+  rw [Nat.pow_succ] at h1
+  omega
+
+/-- The powers `2 ^ x` in an expression. -/
+def powsIn : Lean.Expr → List Lean.Expr
+  | e@(.app f a) =>
+    if e.isAppOfArity ``HPow.hPow 6 then e :: powsIn a else powsIn f ++ powsIn a
+  | .mdata _ b => powsIn b
+  | _ => []
+
+open Lean Meta Elab Tactic in
+/-- For hypotheses `j < 2 ^ t` and `t < B`, add `2 ^ t + j < 2 ^ B`; for every other power
+`2 ^ x` of the goal that bounds no hypothesis, add `0 < 2 ^ x`. -/
+elab "sf_pow" : tactic => withMainContext do
+  let lctx ← getLCtx
+  let hyps := lctx.foldl (init := #[]) fun acc d => if d.isImplementationDetail then acc else acc.push d
+  let mut bounds : Array Lean.Expr := #[]
+  for hj in hyps do
+    let ty ← instantiateMVars hj.type
+    let some (_, _, _, p) := ty.app4? ``LT.lt | continue
+    bounds := bounds.push p
+    unless p.isAppOfArity ``HPow.hPow 6 do continue
+    let tExp := p.appArg!
+    for ht in hyps do
+      let ty2 ← instantiateMVars ht.type
+      let some (_, _, t', b') := ty2.app4? ``LT.lt | continue
+      if ← isDefEq t' tExp then
+        let pf ← mkAppM ``pow_hint #[ht.toExpr, hj.toExpr]
+        let pty ← inferType pf
+        bounds := bounds.push (← mkAppM ``HPow.hPow #[mkNatLit 2, b'])
+        liftMetaTactic fun g => do
+          let (_, g') ← (← g.assert `hpow pty pf).intro1
+          return [g']
+  let goal ← instantiateMVars (← getMainTarget)
+  for p in powsIn goal do
+    let mut covered := false
+    for b in bounds do
+      if ← isDefEq b p then covered := true
+    unless covered do
+      bounds := bounds.push p
+      let pf ← mkAppM ``Nat.two_pow_pos #[p.appArg!]
+      let pty ← inferType pf
+      liftMetaTactic fun g => do
+        let (_, g') ← (← g.assert `hpos pty pf).intro1
+        return [g']
+
+open Lean Meta Elab Tactic in
+/-- Replace the bound `b` of each hypothesis `a < b` by `a + r + 1` everywhere. -/
+elab "sf_subst" : tactic => do
+  for _ in [0:12] do
+    let found ← withMainContext do
+      let lctx ← getLCtx
+      let mut res : Option LocalDecl := none
+      for d in lctx do
+        if d.isImplementationDetail then continue
+        let ty ← instantiateMVars d.type
+        if let some (α, _, _, _) := ty.app4? ``LT.lt then
+          if α.isConstOf ``Nat then
+            res := some d
+            break
+      return res
+    let some d := found | return
+    withMainContext do
+      let h ← Term.exprToSyntax d.toExpr
+      evalTactic (← `(tactic| obtain ⟨_r, hr⟩ := Nat.exists_eq_add_of_lt $h))
+    withMainContext do
+      let lctx ← getLCtx
+      let some d' := lctx.find? d.fvarId | pure ()
+      liftMetaTactic fun g => do return [← g.clear d'.fvarId]
+    evalTactic (← `(tactic| try simp only [hr] at *))
+    evalTactic (← `(tactic| try clear hr))
+
+/-- The equations of the named sizes, down to `K`, `N`, `b`, `mb`, `κ` and the word lengths. -/
+macro "sf_env" : tactic => `(tactic| simp only [env_C2, env_M4, env_G4, env_AD, env_CD, env_BC,
+  env_oH, env_oa, env_oA0, env_oAin, env_oAaut, env_od, env_P, env_ch, env_cca, env_ccb, env_cci,
+  env_cc0, env_ccm, env_Cc, env_kE, env_kL, env_KC, env_RB, env_Lmpk, env_LT, env_Lmsk, env_Lct,
+  env_Lkey, env_Lsk, env_Tn, env_J2, env_W] at *)
+
+/-- An inequality between sizes, inside loops. -/
+macro "sf_arith" : tactic => `(tactic| ((try sf_env) <;> (sf_pow; sf_subst; (try ring_nf at *) <;> omega)))
+
+/-- `Option.getD_some`, not as a definitional lemma: `simp` then rewrites with a proof instead of
+a definitional unfolding, which would unfold the sizes `envG S κ x` in the kernel. -/
+theorem getD_some_sf {α : Type} (a b : α) : (some a).getD b = a := Option.getD_some.trans (Eq.refl a)
+
+/-- Unfold `Safe` for nodes of `explutGraph S` and prove the size inequalities. -/
+macro "sf_safe" : tactic => `(tactic| (
+  simp only [SafeAll, Safe, List.map_cons, List.map_nil, Size.eval, outShape_RAdd, outShape_RSub, outShape_MatMulT, outShape_VecMat, outShape_Aut, outShape_GInvT, outShape_GDec, outShape_ScaleG, outShape_MonoMul, outShape_EncBit, outShape_LutCoefs, outShape_Decode, outShape_InBox, outShape_Mask, outShape_SampleBox, outShape_Pack, outShape_Unpack, outShape_Frame, outShape_Const, outShape_RotBlocks, outShape_Field, outShape_TableParse, true_and, and_true,
+    noBufVar_i, noBufVar_j, noBufVar_k, noBufVar_t]
+  simp (config := {decide := true}) only [RAdd, RSub, MatMulT, VecMat, Aut, GInvT, GDec, ScaleG, MonoMul, EncBit, LutCoefs, Decode, InBox, Mask, SampleBox, Pack, Unpack, Frame, Const, RotBlocks, Field, TableParse,
+    List.length_cons, List.length_nil, List.zip_cons_cons, List.zip_nil_left, List.mem_cons,
+    List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, InOK, OutOK, MoveOK, OneOK, bufOK_some,
+    bufsf_sin, bufsf_sout, bufsf_ein, bufsf_eout, bufsf_kin, bufsf_kout, bufsf_din, bufsf_dout, bufsf_xlen, bufsf_klen, bufsf_dlen, bufsf_klo, bufsf_flen, bufsf_fok, bufsf_tok, bufsf_vok, bufsf_bok, bufsf_zbit, bufsf_mu, bufsf_wM, bufsf_wS, bufsf_wC, bufsf_wT, bufsf_wX, bufsf_wU, bufsf_xb, bufsf_tab, bufsf_mode, bufsf_mpk, bufsf_tr, bufsf_ct, bufsf_key, bufsf_one, bufsf_r1, bufsf_acc, bufsf_e10, bufsf_e01, bufsf_sv, bufsf_sw, bufsf_g0, bufsf_g1, bufsf_x1, bufsf_x2, bufsf_x3, bufsf_g2, bufsf_ck, bufsf_ccur, bufsf_Acur, bufsf_Ak, bufsf_Mid, bufsf_Gc, bufsf_Cm, bufsf_aG, bufsf_tA, bufsf_zero, bufsf_VA, bufsf_VM, bufsf_VC, bufsf_VG, bufsf_big, bufsf_big2, bufsf_Ar, bufsf_cr, bufsf_coef, bufsf_yk, bufsf_gk, bufsf_tg, bufsf_zk, bufsf_sB, bufsf_sT, IR.env, lookup_cons_ite, pt, Index.eval, List.sum_nil, List.sum_cons, Size.eval,
+    List.map_nil, List.map_cons, zero_add, add_zero, ite_true, ite_false, getD_some_sf,
+    List.lookup_nil, le_refl, true_and, and_true, implies_true, Nat.mul_one, Nat.one_mul, bindVar]
+  repeat' (first | apply And.intro | intro _ _)
+  all_goals sf_arith))
+
+end AdvancedEncryption.ExpLUT.Arch

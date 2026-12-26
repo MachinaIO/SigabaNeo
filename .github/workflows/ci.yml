@@ -16,11 +16,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      - name: Check Lean module layout and dependencies
+        run: python3 -B python/check_layout.py
       - name: CLI, evidence, portable skill and release metadata
         run: |
           python3 -B -m unittest -v python.tests.test_cli python.tests.test_evidence \
-            python.tests.test_release.Hashes python.tests.test_statement \
-            python.tests.test_distribution.Packaging
+            python.tests.test_release.Hashes python.tests.test_statement python.tests.test_std \
+            python.tests.test_distribution.Packaging python.tests.test_project.ParallelBuild
 
   project:
     runs-on: ubuntu-24.04
@@ -41,6 +43,59 @@ jobs:
           lake build SigabaNeo SigabaNeoDSL SigabaNeoStd.Encode.Enum
           lake env lean tests/Standings.lean
           ./bin/sigaba doctor --json
+      - name: Check graph costs and both graph submissions
+        run: |
+          lake build SigabaNeoStd.Lattices.PKE.Regev SigabaNeoStd.Graph.Examples.PolyMul \
+            SigabaNeoStd.Graph.SubmissionReport SigabaNeoDSL.Tests.Examples \
+            SigabaNeoStd.Tests.Submission.Schoolbook SigabaNeoStd.Tests.Submission.Transform
+          lake env lean tests/Graph.lean
+          lake env lean tests/Submission.lean
+          python3 -B -m unittest -v python.tests.test_graph
+          python3 -B -m unittest -v python.tests.test_submission.Submission.test_declaration_names_match_the_file
+          cd AdvancedEncryption
+          lake build
+          lake env lean ../tests/VerifiedGraphs.lean
+      - name: Restore reports for the exact base commit
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: graph-review-base
+          key: graph-reports-v2-${{ github.event.pull_request.base.sha }}
+      - name: Generate graph pages and IR changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          render_graph_report() {
+            local name="$1" project="$2" module="$3" theorem="$4"
+            local -a previous=()
+            if [[ -f "graph-review-base/$name.json" ]]; then
+              previous=(--previous "graph-review-base/$name.json")
+            else
+              echo "No base report for $name. All IRs are listed as new." >> "$GITHUB_STEP_SUMMARY"
+            fi
+            ./bin/sigaba graph report --project "$project" --module "$module" \
+              --submission "$theorem" --out "graph-review/$name" "${previous[@]}" --json
+          }
+          render_graph_report regev . SigabaNeoStd.Lattices.PKE.Regev SigabaNeo.Lattices.PKE.Regev
+          render_graph_report explut AdvancedEncryption PE.ExpLUT AdvancedEncryption.ExpLUT
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            mkdir -p graph-review-base
+            for name in regev explut; do
+              cp "graph-review/$name/report.json" "graph-review-base/$name.json"
+            done
+          fi
+      - name: Cache main branch reports for subsequent reviews
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: graph-review-base
+          key: graph-reports-v2-${{ github.sha }}
+      - name: Upload graph pages, LaTeX and IR changes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: graph-review
+          path: graph-review/
+          if-no-files-found: error
       - name: Build independent projects and verify positive and negative submissions
         run: |
           python3 -B -m unittest discover -s python/tests -p 'test_consumer.py' -v

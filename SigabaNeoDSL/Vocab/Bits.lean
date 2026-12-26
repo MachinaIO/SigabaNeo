@@ -6,7 +6,7 @@ import Mathlib.LinearAlgebra.Matrix.Defs
 /-!
 # Bits (docs/DSL.md, §2)
 
-Algorithms and adversaries are Turing machines, so everything they exchange is a bit string, of
+Algorithms and adversaries are graph programs over words, so everything they exchange is a bit string, of
 type `Bits`. A type `α` with an instance `HasBits α` has an injective `bits : α → Bits` and its
 partial inverse `fromBits : Bits → Option α`.
 

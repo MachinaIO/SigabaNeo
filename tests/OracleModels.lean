@@ -1,11 +1,13 @@
+import SigabaNeoStd.Tests.OracleModels.SizedPRF
+import SigabaNeoStd.Tests.OracleModels.AccessModes
 import SigabaNeoStd
-import SigabaNeoStd.Foundations.RandomOracle.Implementation
+import SigabaNeoStd.Oracles.RandomOracle.Implementation
 
 /-! Exercise the public PrO and ideal-obfuscation declarations through the std import. -/
 
 namespace SigabaNeo.Tests.OracleModels
 
-open SigabaNeo.DSL SigabaNeo.Foundations Filter
+open SigabaNeo.DSL SigabaNeo.Primitives SigabaNeo.Oracles SigabaNeo.Crypto Filter
 
 variable (L M n m : ℕ → ℕ)
   (F : (κ : ℕ) → FunctionClass (BitVec (L κ)) (BitVec (M κ)))
@@ -50,34 +52,6 @@ example (κ : ℕ) (x : Bits) (z : BitVec (m κ)) :
         (uniform (BitVec (m κ))).map fun y ↦ (bits y, bits false, bits y) := by
   rw [interact, StatefulOracle.runWith_toImpl]
   simp [ask, RandomOracle.model, StatefulOracle.encode, PMF.map, Function.comp_def]
-
--- A concrete problem fills a primitive's named settings in any order.
-sigaba problem SizedPRF : StrongPRF where
-  ℓ_out := fun κ ↦ κ + 1
-  ℓ_in := fun κ ↦ 2 * κ
-  implementation := ?
-  cost Eval := ?
-  Pseudorandom.t := growth(2 ^ κ)
-
-example : SizedPRF = StrongPRFProblem (fun κ ↦ 2 * κ) (fun κ ↦ κ + 1) := rfl
-
--- A problem can allow the ordinary and mediated views of the same named model.
-private theorem roExists : ∃ I, (RandomOracle id).Holds I :=
-  ⟨RandomOracle.lazySampling id, RandomOracle.holds_lazySampling id⟩
-
-sigaba problem AccessModes : StrongPRF where
-  ℓ_in := id
-  ℓ_out := id
-  implementation := ?
-  cost Eval := ?
-  Pseudorandom.t := growth(2 ^ κ)
-  oracles
-    ViaGame := RandomOracle (mediated := roExists)
-      ℓ := id
-    Direct := RandomOracle
-      ℓ := id
-
-example : AccessModes.oracles = [mediated (RandomOracle id) roExists, RandomOracle id] := rfl
 
 example : (PseudorandomOracle n m H p).isPublic = ![true, true, false, false] := rfl
 
@@ -172,7 +146,7 @@ private noncomputable def obfInPrO (L M n m : ℕ → ℕ)
 -- The same primitive instantiates in the random oracle model with no extra slot.
 private noncomputable def obfInRO (δ' : ℕ → ℝ) : Primitive :=
   IdealObfuscation (fun κ ↦ BitVec (L κ)) (fun κ ↦ BitVec (M κ)) (fun _ ↦ Bits)
-    F δ' t s [mediated (RandomOracle id) roExists]
+    F δ' t s [mediated (RandomOracle id) ⟨_, RandomOracle.holds_lazySampling id⟩]
 
 example (κ : ℕ) :
     (obfInPrO L M n m F H δ.val p t s ok).encodeParams κ =
@@ -271,7 +245,7 @@ private noncomputable def boxFor (κ : ℕ) (P : (F κ).Desc) : Ext :=
     | some x => bits ((F κ).eval P x)
     | none => []) }
 
-private abbrev Sim := ℕ → Machine 4
+private abbrev Sim := ℕ → Program 4
 
 -- Check both the real branch (forwarding public `op`s and ignoring private `op = 2`) and the ideal
 -- branch (`S₁`, `S₂`, `S₃` answering `Query` and `Challenge` with empty `extLog`).
@@ -296,11 +270,11 @@ example (I : ℕ → OracleImpl 4) :
       ∀ (S₁ S₂ S₃ : Sim) (κ : ℕ) (P : (F κ).Desc) (q₀ : Bits) (choose : Bits → Bits)
         (r₀ u₀ c u₁ r₁ u₂ r₂ u₃ : Bits) (E : Ext) (_ : E.advOps = 4),
         let box := boxFor L M F κ P
-        let pre := Call.withOracle {} (Call.ofMachine (S₁ κ) (X.encodeParams κ)
+        let pre := Call.withOracle {} (Call.ofProgram (S₁ κ) (X.encodeParams κ)
           [[], bits (0 : ℕ), q₀] : Call (Bits × Bits))
-        let init := Call.withOracle box (Call.ofMachine (S₂ κ) (X.encodeParams κ)
+        let init := Call.withOracle box (Call.ofProgram (S₂ κ) (X.encodeParams κ)
           [u₀, bits (DSL.unary (bits P).length)] : Call (Bits × Bits))
-        let post := fun st x ↦ Call.withOracle box (Call.ofMachine (S₃ κ) (X.encodeParams κ)
+        let post := fun st x ↦ Call.withOracle box (Call.ofProgram (S₃ κ) (X.encodeParams κ)
           [st, bits (1 : ℕ), choose x] : Call (Bits × Bits))
         pre.run E [] = PMF.pure ([r₀, u₀], []) →
         init.run E [] = PMF.pure ([c, u₁], []) →

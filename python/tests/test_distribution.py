@@ -116,7 +116,7 @@ class Packaging(unittest.TestCase):
                 self.assertTrue(package["suggestedPrompts"])
             self.assertFalse({"hooks", "mcpServers", "commands", "agents"} & set(package))
         for snippet, filename in zip(blocks(SKILL / "references/dsl.md", "lean"),
-                                  ["Spec", "Result"], strict=True):
+                                  ["Fixed", "EchoIdentity"], strict=True):
             self.assertEqual(snippet, (FIXTURE / f"ExampleProject/{filename}.lean").read_text())
 
 
@@ -146,7 +146,7 @@ class Presence(unittest.TestCase):
         for file in ("lake-manifest.json", "lean-toolchain", "lakefile.toml", "bin/sigaba",
                      "python/Resolve.lean", "python/sigaba_cli.py", "python/sigaba_project.py",
                      "python/sigaba_runtime.py", "python/sigaba_statement.py",
-                     "python/sigaba_verify.py", "python/sigaba_release.py"):
+                     "python/sigaba_verify.py", "python/sigaba_release.py", "python/sigaba_graph.py"):
             (core / file).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / file, core / file)
         for lib in ("SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd"):
@@ -194,8 +194,8 @@ class Presence(unittest.TestCase):
         lock.write_text(json.dumps(data))
 
         def check(expected):
-            p = subprocess.run(["sigaba", "verify", "--module", "ExampleProject.Result",
-                                "--theorem", "ExampleProject.result", "--json"],
+            p = subprocess.run(["sigaba", "verify", "--module", "ExampleProject.EchoIdentity",
+                                "--theorem", "ExampleProject.EchoIdentity", "--json"],
                                cwd=project, env=env, text=True, capture_output=True, timeout=960)
             self.assertEqual(p.returncode, expected, p.stdout + p.stderr)
             return json.loads(p.stdout)

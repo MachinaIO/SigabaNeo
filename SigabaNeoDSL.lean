@@ -15,3 +15,4 @@ import SigabaNeoDSL.Syntax.Growth
 import SigabaNeoDSL.Syntax.Script
 import SigabaNeoDSL.Syntax.StatefulOracle
 import SigabaNeoDSL.Syntax.Commands
+import SigabaNeoDSL.Syntax.Graph

@@ -4,6 +4,10 @@ Local checks on Linux with `leanprover/lean4:v4.36.0-rc2`. The starting worktree
 at `c32094d436c6f1732a038742c345eed6bc314eac`. The five changes are on the same branch.
 All 27 acceptance criteria passed. No public revision or release was created.
 
+This record predates the move to implementation graphs ([GRAPH.md](GRAPH.md)). It covers the
+verifier, the CLI and the distribution; the model of computation and the standard-library
+examples have changed since, and the module counts below are those of that revision.
+
 ## Change sequence
 
 | Change | Files and evidence |
@@ -19,8 +23,8 @@ At the baseline, `lake build` completed 20,018 jobs. Both Lean regressions, all 
 generic positive cases were `echo`, `vacuous` and `vacuous-hyp`. The private generic adapter
 checks a claim against its declared list of hypotheses, which can be empty. A closed
 submission has its own checker. It requires an exact owner, constructed data, typed
-registry and target. The underlying `Spec`, `Submission.Goal`, initial validity, DSL,
-costs and standings are unchanged.
+registry and target. The underlying `Spec`, `Submission.Goal`, initial validity, DSL
+and standings were unchanged by that change.
 See [Design](DESIGN.md) for the proof policy and trusted base.
 
 ## Reproduction
@@ -155,8 +159,7 @@ of Core, launcher, provider adapter, scheduling policy or automatic startup is i
 ## Evidence and release boundary
 
 The local example verified in both scopes with 15 replayed modules. Its standalone
-problem snapshot checked 13 modules. The closed standard-library example
-`SigabaNeo.Examples.RegevPKE.Regev` replayed 198. The observed Lean axiom list was
+problem snapshot checked 13 modules. The observed Lean axiom list was
 `propext`, `Classical.choice` and `Quot.sound`. The following identifiers cover the
 tested inputs. Absolute paths in the example lock can change the project digest.
 

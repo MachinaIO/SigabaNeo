@@ -45,13 +45,13 @@ repository settings.
 | `statement submission --import M --theorem U --check` | Still supported for one declaring import. Use `--project DIR` for an external package. Source generation without `--check` retains `--name`, `--out` and multiple imports. |
 
 The old Python CLI filename forwards to the new CLI for compatibility. It cannot
-restore old behavior. A legacy diff request is an error even in a valid Lake project.
+restore old behavior. An old diff request is an error even in a valid Lake project.
 The old generic claim format remains private to regression fixtures.
 
 ## Port one result
 
 1. Identify the selected theorem and the exact definitions, complete proofs, assumptions,
-   parameters and costs it needs. Retain the original revision and review record.
+   parameters and implementation graph it needs. Retain the original revision and review record.
 2. Create a separate Lake project. Align the toolchain and add the matching Core
    dependency as in [Installation](VERIFICATION.md#install-the-library-and-cli).
    Transfer only that closure. Keep specification modules independent of the solution.
@@ -61,8 +61,8 @@ The old generic claim format remains private to regression fixtures.
 4. Copy relevant Markdown notes as ordinary files. A recorded acceptance or sketch
    is historical information. It supplies no Lean term and no new verdict.
 5. Build and independently check each closed submission. Compare the approved
-   problem identity, actual theorem type, oracle choices, premise schedule and tight
-   costs with the original. Record unresolved differences. Do not weaken a requirement
+   problem identity, actual theorem type, oracle choices, premise schedule and the
+   costs computed from the implementation graph ([GRAPH.md](GRAPH.md)) with the original. Record unresolved differences. Do not weaken a requirement
    to make the port compile.
 6. If several projects need one stable definition, consider a separate reviewed
    library change in Std or another Lake dependency. Keep imports acyclic and keep
@@ -76,8 +76,8 @@ The new module gives them different names without changing their types.
 
 | Old proposition | New Lean name | Proof |
 | --- | --- | --- |
-| `A`, shorthand for `Spec Fixed Fixed.registry result.data` | `Requirements.established` | `result.1` |
-| `B`, shorthand for `result.data.Valid (Registry.initial Fixed.assumptions)` | `Eligibility.initial` | `result.2` |
+| `A`, shorthand for `Spec Fixed Fixed.registry EchoIdentity.data` | `Requirements.established` | `EchoIdentity.1` |
+| `B`, shorthand for `EchoIdentity.data.Valid (Registry.initial Fixed.assumptions)` | `Eligibility.initial` | `EchoIdentity.2` |
 
 `pending : A → B → pending.target` still needs both arguments. The fully applied proof
 is `pending Requirements.established Eligibility.initial`. The file uses actual
@@ -92,7 +92,7 @@ for review before adding the migrated Lean module.
 work=$(mktemp -d)
 python3 "$CORE/tests/prepare_example.py" "$work/project"
 cd "$work/project"
-sigaba statement snapshot --module ExampleProject.Spec --problem ExampleProject.Fixed \
+sigaba statement snapshot --module ExampleProject.Fixed --problem ExampleProject.Fixed \
   --out "$work/problem.json" --json
 cp "$CORE/tests/integration/Migration.lean" ExampleProject/Migration.lean
 lake build ExampleProject.Migration

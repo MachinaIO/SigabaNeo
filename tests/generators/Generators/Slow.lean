@@ -1,4 +1,4 @@
-import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack
+import BenchFamilies.AvoidWord
 
 /-!
 Negative fixture for the runtime bridge: the descriptor is quick to evaluate but its kernel check
@@ -7,7 +7,7 @@ exceeds the heartbeat budget.
 
 namespace Generators.Slow
 
-open SigabaNeo.Benchmark SigabaNeo.Benchmark.Fixture
+open SigabaNeo.Benchmark BenchFamilies
 
 /-- `n` steps of counting. -/
 def count : ℕ → ℕ → ℕ

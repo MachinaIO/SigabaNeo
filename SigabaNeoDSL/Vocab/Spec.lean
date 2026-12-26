@@ -33,6 +33,8 @@ structure PrimitiveSpec where
   /-- The requirements, on an implementation using the oracle `O` with a family of
   implementations of `O`. -/
   req : Req → (O : Oracle) → (ℕ → Impl sig O.ops) → (ℕ → OracleImpl O.ops) → Prop
+  /-- The vocabulary version (docs/GRAPH.md). -/
+  vocabulary : ℕ := 1
 
 namespace PrimitiveSpec
 
@@ -46,6 +48,7 @@ def toPrimitive (S : PrimitiveSpec) : Primitive where
   PropIndex := S.Req
   oracles := S.oracles
   prop := S.req
+  vocabulary := S.vocabulary
 
 end PrimitiveSpec
 
@@ -116,5 +119,10 @@ noncomputable def register (Shape : Type) (game : Shape → ℕ → AssumptionGa
   Shape := Shape
   problem θ n := (game θ n).problem
   H := strength
+
+/-- Schedule-indexed assumption shapes whose authoritative attack-derived strength is governed
+externally by `AssumptionLedger`, allowing `sigaba problem` to omit an inline `strength` clause. -/
+class LedgerManaged (Shape : Type) where
+  envelope : Shape → Growth
 
 end SigabaNeo.DSL

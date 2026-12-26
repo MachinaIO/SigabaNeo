@@ -1,11 +1,11 @@
-import SigabaNeo.Trusted.Machine
+import SigabaNeo.Trusted.Program
 
 /-!
 # Oracles
 
 An oracle (docs/DSL.md, §7) is an idealized object that submissions may use, such as a
 random oracle. It has algorithms, public ones (callable by every party) and private ones (callable
-only by existentially quantified machines, such as simulators); a cost for each call; and
+only by existentially quantified programs, such as simulators); a cost for each call; and
 properties. Its properties are **not proved: they hold by definition**. A requirement of a
 submission that uses an oracle must hold for every implementation of the oracle that satisfies its
 properties.
@@ -14,7 +14,7 @@ properties.
   (an algorithm and an input word) with a law that may depend on every earlier query and answer,
   oldest first. Every stateful implementation (a state type, an initial law and a stateful answer
   for each algorithm) is of this form: answer with the law of the next answer given the queries and
-  answers so far. An implementation need not be a machine or efficient.
+  answers so far. An implementation need not be a program or efficient.
 * `Oracle`: the algorithms (`ops` of them, `isPublic` saying which are public), the cost `cost κ i x`
   of one call of algorithm `i` on input `x` at index `κ`, and the properties `Holds I` of a family
   `I` of implementations, one at each index `κ`.

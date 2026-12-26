@@ -1,18 +1,18 @@
 import SigabaNeoStd.Benchmarks.Entropy
-import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack
+import BenchFamilies.AvoidWord
 
 /-!
 # Bootstrap fixture generator: "avoid a word" (attack), two levels
 
 BOOTSTRAP FIXTURE for the tests of the certified-generator gate, not a research benchmark.
 At level `d` and seed `r` the task is the word `0^d 1 r` (`d` zeros, a one, the 8 seed bits).
-Every task is solved by `haltMachine`; the same problem forces the same seed, so the diversity is
+Every task is solved by `haltProgram`; the same problem forces the same seed, so the diversity is
 the full `h = k = 8` bits at both levels.
 -/
 
 namespace Generators.TwoLevels
 
-open SigabaNeo.Benchmark SigabaNeo.Benchmark.Fixture
+open SigabaNeo.Benchmark BenchFamilies
 
 /-- The word of level `d` and seed `r`. -/
 def word (d : ℕ) (r : Seed 8) : List Bool := List.replicate d false ++ true :: List.ofFn r
@@ -30,7 +30,7 @@ theorem word_injective {d : ℕ} {r s : Seed 8} (h : word d r = word d s) : r = 
 /-- The certificate: two levels, 8 seed bits, 8 bits of diversity. -/
 theorem certified : Certified avoidAttackFamily 2 8 8 generate :=
   certified_of_injective (by norm_num)
-    (fun d r => avoidAttack_solvable (by simp [generate, word]))
+    (fun d r => avoidAttack_solvable _)
     (fun _ _ _ h => word_injective (congrArg Word.bits (avoidAttack_sameProblem h)))
 
 end Generators.TwoLevels

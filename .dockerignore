@@ -17,3 +17,4 @@
 !python/sigaba_runtime.py
 !python/sigaba_statement.py
 !python/sigaba_verify.py
+!python/sigaba_graph.py

@@ -12,6 +12,15 @@
    "configFile": "lakefile.toml"
   },
   {
+   "type": "path",
+   "scope": "",
+   "name": "BenchFamilies",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "families",
+   "configFile": "lakefile.toml"
+  },
+  {
    "url": "https://github.com/cslib-community/cslib-frontier",
    "type": "git",
    "subDir": null,

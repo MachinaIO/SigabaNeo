@@ -5,7 +5,7 @@ import SigabaNeo.Trusted.Oracle
 # Game scripts and their interpreter
 
 A game is a challenger written as a script (`Prog`) that talks to one adversary, an explicit
-machine `A : Machine ops` (or, for statistical oracle properties, any strategy). This module fixes,
+machine `A : Program ops` (or, for statistical oracle properties, any strategy). This module fixes,
 once, what every script means (docs/DSL.md, §4).
 
 **Scripts.** `Prog α` is a deep embedding: one constructor per statement of the DSL.
@@ -89,7 +89,7 @@ noncomputable def query (E : Ext) (priv : Bool) (i : ℕ) (x : Bits) :
   else PMF.pure ([], log)
 
 /-- Run a machine whose channel `j` is algorithm `j` of the oracles. -/
-noncomputable def runMachine (E : Ext) (priv : Bool) {ops : ℕ} (M : Machine ops) (x : Bits) :
+noncomputable def runProgram (E : Ext) (priv : Bool) {ops : ℕ} (M : Program ops) (x : Bits) :
     StateT (List ExtEntry) PMF Bits := fun log =>
   M.runWith (fun q => E.query priv q.1.val q.2) x log
 
@@ -407,7 +407,7 @@ noncomputable def Prog.runStrategy {α : Type} {ops : ℕ} (g : Prog α) (input 
 
 /-- The law of the result of running the script against `A`, on the public input `input`, with the
 submission's oracles `E`. -/
-noncomputable def Prog.run {α : Type} {ops : ℕ} (g : Prog α) (input : Bits) (A : Machine ops)
+noncomputable def Prog.run {α : Type} {ops : ℕ} (g : Prog α) (input : Bits) (A : Program ops)
     (E : Ext := {}) : PMF (Result α) :=
   (Prog.advance g { ext := E }).bind fun r =>
     (A.runWith handler (Prog.instanceWord (input :: r.1)) (⟨r.2.1, r.2.2⟩ : GameState α)).bind
@@ -418,9 +418,9 @@ noncomputable def Prog.run {α : Type} {ops : ℕ} (g : Prog α) (input : Bits) 
 
 /-- A machine is a strategy. -/
 theorem Prog.run_eq_runStrategy {α : Type} {ops : ℕ} (g : Prog α) (input : Bits)
-    (A : Machine ops) (E : Ext) :
-    g.run input A E = g.runStrategy input (fun x => A.machine.runOracle A.time x) E := by
-  unfold Prog.run Prog.runStrategy Machine.runWith finish
+    (A : Program ops) (E : Ext) :
+    g.run input A E = g.runStrategy input (fun x => A.runOracle x) E := by
+  unfold Prog.run Prog.runStrategy Program.runWith finish
   rfl
 
 /-- The probability of an event. -/
@@ -428,18 +428,18 @@ noncomputable def prob {β : Type} (μ : PMF β) (E : β → Bool) : ℝ :=
   (μ.toOuterMeasure {b | E b = true}).toReal
 
 /-- The adversary is admissible for the script: with probability `1`, no `require` fails. -/
-def Prog.Admissible {α : Type} {ops : ℕ} (g : Prog α) (input : Bits) (A : Machine ops)
+def Prog.Admissible {α : Type} {ops : ℕ} (g : Prog α) (input : Bits) (A : Program ops)
     (E : Ext := {}) : Prop :=
   ∀ r ∈ (g.run input A E).support, r.violated = false
 
 /-- The probability that the event of an event game holds. -/
-noncomputable def Prog.eventProb {ops : ℕ} (g : Prog Bool) (input : Bits) (A : Machine ops)
+noncomputable def Prog.eventProb {ops : ℕ} (g : Prog Bool) (input : Bits) (A : Program ops)
     (E : Ext := {}) : ℝ :=
   prob (g.run input A E) Result.event
 
 /-- The probability that `A` outputs `[true]` (guesses `true`) in the game run on `b`. -/
 noncomputable def Prog.guessProb {ops : ℕ} (g : Bool → Prog Unit) (input : Bits)
-    (A : Machine ops) (b : Bool) (E : Ext := {}) : ℝ :=
+    (A : Program ops) (b : Bool) (E : Ext := {}) : ℝ :=
   prob ((g b).run input A E) (Result.guess b)
 
 /-! ### Typed statements

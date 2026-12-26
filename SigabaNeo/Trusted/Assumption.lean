@@ -1,4 +1,4 @@
-import SigabaNeo.Trusted.Machine
+import SigabaNeo.Trusted.Program
 import SigabaNeo.Trusted.Growth
 
 namespace SigabaNeo
@@ -16,16 +16,16 @@ inductive Problem where
 namespace Problem
 
 /-- The attacker's gain: the squared advantage, or the success probability. -/
-noncomputable def gain : Problem → Machine → ℝ
+noncomputable def gain : Problem → Program → ℝ
   | .decision real ideal, A => (A.acceptProb real - A.acceptProb ideal) ^ 2
   | .search instances, A => A.solveProb instances
 
-theorem gain_nonneg (P : Problem) (A : Machine) : 0 ≤ P.gain A := by
+theorem gain_nonneg (P : Problem) (A : Program) : 0 ≤ P.gain A := by
   cases P with
   | decision real ideal => exact sq_nonneg _
   | search instances => exact A.solveProb_nonneg instances
 
-theorem gain_le_one (P : Problem) (A : Machine) : P.gain A ≤ 1 := by
+theorem gain_le_one (P : Problem) (A : Program) : P.gain A ≤ 1 := by
   cases P with
   | decision real ideal =>
     have h1 := A.acceptProb_nonneg real
@@ -40,35 +40,35 @@ end Problem
 
 open Filter Topology
 
-/-- Eventually every non-uniform machine pays the stated cost per unit gain. -/
-def HardGame {ops : ℕ} (gain : ℕ → Machine ops → ℝ) (t : Growth) : Prop :=
-  ∀ ε : ℝ, 0 < ε → ∀ᶠ n in atTop, ∀ A : Machine ops,
+/-- Eventually every program pays the stated cost per unit gain. -/
+def HardGame {ops : ℕ} (gain : ℕ → Program ops → ℝ) (t : Growth) : Prop :=
+  ∀ ε : ℝ, 0 < ε → ∀ᶠ n in atTop, ∀ A : Program ops,
     t.bound (-ε) n * gain n A ≤ A.cost
 
 def Hard (P : ℕ → Problem) := HardGame (fun n => (P n).gain)
 
-/-- `HardGame` for machines whose oracle queries are charged: at index `n`, a query `q` costs
+/-- `HardGame` for programs whose oracle queries are charged: at index `n`, a query `q` costs
 `c n q` (the oracles of a submission, docs/DSL.md, §2.5). -/
-def HardGameWith {ops : ℕ} (c : ℕ → Fin ops × List Bool → ℕ) (gain : ℕ → Machine ops → ℝ)
+def HardGameWith {ops : ℕ} (c : ℕ → Fin ops × List Bool → ℕ) (gain : ℕ → Program ops → ℝ)
     (t : Growth) : Prop :=
-  ∀ ε : ℝ, 0 < ε → ∀ᶠ n in atTop, ∀ A : Machine ops,
+  ∀ ε : ℝ, 0 < ε → ∀ᶠ n in atTop, ∀ A : Program ops,
     t.bound (-ε) n * gain n A ≤ A.costWith (c n)
 
 /-- Charging the queries only makes a game harder. -/
-theorem HardGame.withCost {ops : ℕ} {gain : ℕ → Machine ops → ℝ} {t : Growth}
+theorem HardGame.withCost {ops : ℕ} {gain : ℕ → Program ops → ℝ} {t : Growth}
     (h : HardGame gain t) (c : ℕ → Fin ops × List Bool → ℕ) : HardGameWith c gain t := by
   intro ε hε
   filter_upwards [h ε hε] with n hn A
   exact (hn A).trans (by exact_mod_cast A.cost_le_costWith (c n))
 
 /-- Free queries: `HardGameWith` is `HardGame`. -/
-theorem hardGameWith_zero {ops : ℕ} {gain : ℕ → Machine ops → ℝ} {t : Growth} :
+theorem hardGameWith_zero {ops : ℕ} {gain : ℕ → Program ops → ℝ} {t : Growth} :
     HardGameWith (fun _ _ => 0) gain t ↔ HardGame gain t := by
-  simp [HardGameWith, HardGame]
+  simp [HardGameWith, HardGame, Program.costWith_zero]
 
 /-- Strictly weaker targets have an eventual lower bound with no coefficient slack.
 This gives finite-size reductions a common threshold for all adversaries. -/
-theorem HardGame.eventually_bound_of_lt {ops : ℕ} {gain : ℕ → Machine ops → ℝ}
+theorem HardGame.eventually_bound_of_lt {ops : ℕ} {gain : ℕ → Program ops → ℝ}
     {t u : Growth} (h : HardGame gain u) (hlt : t < u) (hg : ∀ n A, 0 ≤ gain n A) :
     ∀ᶠ n in atTop, ∀ A, t.bound 0 n * gain n A ≤ A.cost := by
   obtain ⟨δ, η, hδ, hη, _, hs⟩ := Growth.separates hlt zero_lt_one
@@ -81,7 +81,7 @@ theorem HardGame.eventually_bound_of_lt {ops : ℕ} {gain : ℕ → Machine ops 
   exact mul_le_mul_of_nonneg_right (by linarith : (t.c : ℝ) + 0 ≤ t.c + δ) hp.le
 
 /-- A witness meets the slackened bound on an unbounded set of indices. -/
-def AttackWitness (P : ℕ → Problem) (t : Growth) (ε : ℝ) (A : ℕ → Machine) : Prop :=
+def AttackWitness (P : ℕ → Problem) (t : Growth) (ε : ℝ) (A : ℕ → Program) : Prop :=
   ∃ᶠ n in atTop, 0 < (P n).gain (A n) ∧
     ((A n).cost : ℝ) ≤ t.bound ε n * (P n).gain (A n)
 

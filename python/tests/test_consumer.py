@@ -19,14 +19,14 @@ class Consumer(unittest.TestCase):
                 self.assertFalse((project / name).exists())
             build = subprocess.run(["lake", "build"], cwd=project, capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
-            # Inspect the term, not just the import graph. Both constants must be used.
+            # Inspect the term, not just the import graph. The helper lemma must be used.
             out = subprocess.run(["lake", "env", "lean", "--stdin"], input="""
 import ExampleProject
 open Lean in
 run_cmd do
-  let .thmInfo proof ← getConstInfo ``ExampleProject.result
+  let .thmInfo proof ← getConstInfo ``ExampleProject.EchoIdentity
     | throwError "expected a theorem"
-  for n in [``ExampleProject.simple, ``ExampleProject.boundedCost] do
+  for n in [``ExampleProject.simple] do
     unless proof.value.getUsedConstants.contains n do
       throwError "proof does not use {n}"
 """, cwd=project, capture_output=True, text=True)

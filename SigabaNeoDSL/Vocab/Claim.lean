@@ -36,22 +36,22 @@ open Classical Filter
 variable {ops : ℕ}
 
 /-- The adversary is admissible on both values of a distinguishing game. -/
-def DistAdmissible (g : Bool → Prog Unit) (input : Bits) (A : Machine ops) (E : Ext := {}) :
+def DistAdmissible (g : Bool → Prog Unit) (input : Bits) (A : Program ops) (E : Ext := {}) :
     Prop :=
   (g true).Admissible input A E ∧ (g false).Admissible input A E
 
 /-- The advantage of `A` in a distinguishing game (signed). -/
-noncomputable def advantage (g : Bool → Prog Unit) (input : Bits) (A : Machine ops)
+noncomputable def advantage (g : Bool → Prog Unit) (input : Bits) (A : Program ops)
     (E : Ext := {}) : ℝ :=
   Prog.guessProb g input A true E - Prog.guessProb g input A false E
 
 /-- `Pr[G] ≤ ε` at one index. -/
 def PrLe (ops : ℕ) (g : Prog Bool) (input : Bits) (E : Ext) (ε : ℝ) : Prop :=
-  ∀ A : Machine ops, g.Admissible input A E → g.eventProb input A E ≤ ε
+  ∀ A : Program ops, g.Admissible input A E → g.eventProb input A E ≤ ε
 
 /-- `Adv[G'] ≤ ε` at one index. -/
 def AdvLe (ops : ℕ) (g : Bool → Prog Unit) (input : Bits) (E : Ext) (ε : ℝ) : Prop :=
-  ∀ A : Machine ops, DistAdmissible g input A E → |advantage g input A E| ≤ ε
+  ∀ A : Program ops, DistAdmissible g input A E → |advantage g input A E| ≤ ε
 
 /-- `Pr[G] ≤ 1 / t`: for every `ε > 0`, on all large `κ`, every admissible machine's probability
 is at most `1 / 2^{(c - ε)·κ^d·log^e κ}`. -/
@@ -60,12 +60,12 @@ def PrLeInv (ops : ℕ) (g : ℕ → Prog Bool) (input : ℕ → Bits) (E : ℕ 
   ∀ ε : ℝ, 0 < ε → ∀ᶠ κ in atTop, PrLe ops (g κ) (input κ) (E κ) (1 / t.bound (-ε) κ)
 
 /-- The gain of `A` in an event game: the probability of the event, `0` if `A` is not admissible. -/
-noncomputable def eventGain (g : Prog Bool) (input : Bits) (E : Ext) (A : Machine ops) : ℝ :=
+noncomputable def eventGain (g : Prog Bool) (input : Bits) (E : Ext) (A : Program ops) : ℝ :=
   if g.Admissible input A E then g.eventProb input A E else 0
 
 /-- The gain of `A` in a distinguishing game: its squared advantage, `0` if it is not
 admissible. -/
-noncomputable def advGain (g : Bool → Prog Unit) (input : Bits) (E : Ext) (A : Machine ops) : ℝ :=
+noncomputable def advGain (g : Bool → Prog Unit) (input : Bits) (E : Ext) (A : Program ops) : ℝ :=
   if DistAdmissible g input A E then advantage g input A E ^ 2 else 0
 
 /-- `SearchHard G at t`: `cost A ≳ t · Pr[G]`, the adversary's queries to the submission's oracles
@@ -81,7 +81,7 @@ def DecisionHard (ops : ℕ) (c : ℕ → Fin ops × Bits → ℕ) (g : ℕ → 
 
 /-- An existentially quantified family of machines costs at most `s`: for every `ε > 0`, on all
 large `κ`, its cost (queries charged by `c`) is at most `2^{(s.c+ε)·…}`. -/
-def WithinCost (M : ℕ → Machine ops) (c : ℕ → Fin ops × Bits → ℕ) (s : Growth) : Prop :=
+def WithinCost (M : ℕ → Program ops) (c : ℕ → Fin ops × Bits → ℕ) (s : Growth) : Prop :=
   ∀ ε : ℝ, 0 < ε → ∀ᶠ κ in atTop, ((M κ).costWith (c κ) : ℝ) ≤ s.bound ε κ
 
 /-! ### Claims against every strategy (statistical oracle properties) -/

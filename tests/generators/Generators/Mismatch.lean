@@ -1,4 +1,4 @@
-import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack
+import BenchFamilies.AvoidWord
 
 /-!
 Negative fixture for the runtime bridge: the compiled code of the generator (`implemented_by`)
@@ -7,7 +7,7 @@ differs from its definition, so the evaluated descriptor is not the kernel's.
 
 namespace Generators.Mismatch
 
-open SigabaNeo.Benchmark SigabaNeo.Benchmark.Fixture
+open SigabaNeo.Benchmark BenchFamilies
 
 def generateImpl (_ : Fin 1) (r : Seed 8) : Word := ⟨false :: List.ofFn r, by simp [Word.maxLen]⟩
 

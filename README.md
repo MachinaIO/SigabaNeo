@@ -4,10 +4,11 @@ Sigaba Neo is an AI harness that carries out cryptographic research end to end a
 autonomously, from cryptanalysis to optimization ([concept](https://hackmd.io/@MachinaIO/HJVC8FqRze)).
 
 - A **problem author** defines a cryptographic primitive in Lean: its parameters, algorithms,
-  propositions (correctness, security, or anything else) and cost function.
-- A **Design AI** implements the algorithms as Turing machines and chooses parameters. It proves in
-  Lean that the implementation satisfies every proposition, and bounds its cost. It may introduce
-  new hardness assumptions, registering each with the strength it claims.
+  propositions (correctness, security, or anything else).
+- A **Design AI** implements the algorithms as an implementation graph of IR calls and chooses
+  parameters. It proves in Lean that the implementation satisfies every proposition; the costs are
+  computed from the graph. It may introduce new hardness assumptions, registering each with the
+  strength it claims.
 - A **Cryptanalysis AI** finds attacks against assumptions whose claimed strength is too high,
   proves them in Lean, and so cuts that strength back.
 
@@ -33,23 +34,51 @@ This repository provides the Lean 4 verification layer (`SigabaNeo`, `SigabaNeoD
 `SigabaNeoStd`, and the standalone `sigaba` CLI) for ordinary Lake projects. Search,
 orchestration, and workflow management are left to your external AI harness.
 
-## Example: what humans review
+## Library layout
+
+Start with [SigabaNeoStd.lean](SigabaNeoStd.lean) or import just the module you need.
+
+| Area | Contents |
+| --- | --- |
+| [Primitives](SigabaNeoStd/Primitives.lean) | One `sigaba primitive` declaration per file |
+| [Oracles](SigabaNeoStd/Oracles.lean) | Oracle definitions and separate implementations |
+| [Crypto](SigabaNeoStd/Crypto.lean) | Shared parameters, constructions and proofs |
+| [Lattices](SigabaNeoStd/Lattices.lean) | Lattice algorithms and [Regev PKE](SigabaNeoStd/Lattices/PKE/README.md) |
+| [Graph](SigabaNeoStd/Graph.lean) | Reusable operations, graph composition, proofs and reports |
+| [Machines](SigabaNeoStd/Machines.lean) and [Encode](SigabaNeoStd/Encode/) | Tape programs and data encodings |
+
+[Trusted](SigabaNeo/Trusted/) defines the IR contract, graph semantics, costs and acceptance
+rules. Std and individual projects supply implementations and proofs that the verifier checks.
+[ExpLUT](AdvancedEncryption/README.md) is a separate Lake project.
+
+Run `python3 -B python/check_layout.py` before building. This checks the Core libraries
+and AdvancedEncryption for misplaced declarations and forbidden import paths. CI and
+`./tests/run.sh` run the same [source check](python/check_layout.py). For another project
+pass `--project path/to/source-root` from the Core checkout. Lean checks the declaration
+names again during elaboration. Use `sigaba verify` for the independent proof verdict.
+
+## What humans review
 
 Lean checks that every proof matches its statement, not that the statement says what you
 intended. **Humans only need to review the short DSL specifications below** — the
-primitive, assumptions, oracles, problem, and the claimed types/costs/premises of a
-submission.
+primitive, assumptions, oracles, problem, and the types, oracles and premises of a
+submission — plus the generated report of its implementation graph (pseudocode, costs, and the
+Lean source of new or changed IRs, see [Graphs](docs/GRAPH.md)).
 
-**Everything else does not need to be read manually.** Turing-machine implementations,
+**Everything else does not need to be read manually.** IR machines and their step-count proofs,
 encodings, simulators, reduction algebra, and proof scripts can be thousands of lines of
 AI-generated Lean; `sigaba verify` recompiles them from source in isolation, replays the
 modules in the Lean kernel, forbids `sorry` and non-standard axioms, and guarantees that
 the submission theorem proves the exact specification.
 
-The [one-bit Regev PKE example](SigabaNeoStd/Examples/README.md) consists of five
-declarations:
+The [one-bit Regev implementation](SigabaNeoStd/Lattices/PKE/README.md) uses five
+declarations.
 
-### 1. Primitive ([`PKE.lean`](SigabaNeoStd/Examples/PKE.lean))
+Each `sigaba` declaration uses the exact, case-sensitive name of its `.lean` file, without the
+extension. Put the declaration in the top file and its helpers in the directory below it.
+For example, [`Regev.lean`](SigabaNeoStd/Lattices/PKE/Regev.lean) declares `sigaba submission Regev`.
+
+### 1. Primitive ([`PublicKeyEncryption.lean`](SigabaNeoStd/Primitives/PublicKeyEncryption.lean))
 
 Defines the interface, games, and security/correctness requirements — independent of any
 assumption or oracle.
@@ -83,11 +112,11 @@ sigaba primitive PublicKeyEncryption where
 
 ### 2. Assumption ([`ModuleLWE.lean`](SigabaNeoStd/Lattices/ModuleLWE.lean), [`LWE.lean`](SigabaNeoStd/Lattices/LWE.lean))
 
-Defines a hardness game (here Decision Module-LWE, specialized by `LWE.Game` at ring
+Defines a hardness game (here Decision Module-LWE, specialized by `LWE` at ring
 degree 1).
 
 ```lean
-sigaba assumption Game where
+sigaba assumption ModuleLWE where
   slots
     p : Params
   decision (real : Bool) :=
@@ -99,7 +128,7 @@ sigaba assumption Game where
       (A, if real then Cslib.Crypto.ModuleLWE.sample A s e else u))
 ```
 
-### 3. Oracle ([`RandomOracle.lean`](SigabaNeoStd/Foundations/RandomOracle.lean))
+### 3. Oracle ([`RandomOracle.lean`](SigabaNeoStd/Oracles/RandomOracle.lean))
 
 Defines idealized operations, query prices, and the properties every oracle
 implementation must satisfy.
@@ -142,10 +171,11 @@ sigaba oracle RandomOracle where
   property Programmable := Adv[LazyProgrammable] = 0
 ```
 
-### 4. Problem ([`PKEBit.lean`](SigabaNeoStd/Examples/PKEBit.lean))
+### 4. Problem ([`BitPKE.lean`](SigabaNeoStd/Lattices/PKE/BitPKE.lean))
 
 Fixes the target message type, security/correctness bounds, allowed assumptions with
-initial strengths, and allowed oracles. `?` marks slots left open for the submission.
+initial strengths, and allowed oracles. `?` marks slots left open for the submission;
+every problem leaves `implementation := ?`, and no problem states algorithm costs.
 This is what you freeze with `sigaba statement snapshot`.
 
 ```lean
@@ -155,9 +185,8 @@ sigaba problem BitPKE : PublicKeyEncryption where
   implementation := ?
   Correct.δ := 0
   INDCPA.t := growth(2 ^ κ)
-  cost KeyGen Enc Dec := ?
   assumptions
-    DLWE := Lattices.LWE.Game
+    DLWE := Lattices.LWE
       p := parameters κ
       strength growth(2 ^ (32 * κ))
   oracles
@@ -165,35 +194,29 @@ sigaba problem BitPKE : PublicKeyEncryption where
       ℓ := matrixBits
 ```
 
-### 5. Submission ([`Submission.lean`](SigabaNeoStd/Examples/RegevPKE/Submission.lean))
+### 5. Submission
 
-Fills the open slots, declares claimed costs and assumed premises, and attaches the
-proofs. You only need to check the top-level claims (types, costs, oracles, `assumes`);
-the `proof` block and all imported implementation and proof files are verified by Lean.
+The [Regev submission](SigabaNeoStd/Lattices/PKE/Regev.lean) fills the wire types
+and selects the [graph](SigabaNeoStd/Lattices/PKE/Regev/Graph.lean) for `KeyGen`, `Enc` and `Dec`.
+The first two algorithms expand a seed into a public matrix using the shared random oracle.
+Only IND-CPA requires the problem's decision LWE premise.
 
 ```lean
 sigaba submission Regev : BitPKE where
   PK SK CT := Bits
-  implementation := impl
-  cost
-    KeyGen := growth(κ ^ 12)
-    Enc    := growth(κ ^ 15)
-    Dec    := growth(κ ^ 6)
+  implementation := regev
   oracles := [RO]
   Correct assumes nothing
   INDCPA assumes DLWE
   proof
-    Correct := by
-      intro _ I hI
-      exact (correct_iff I).mpr (correctness hI)
-    INDCPA := by
-      intro premises I hI
-      have hp : premise.Holds := premises premise (List.mem_singleton_self _)
-      exact (indcpa_iff I).mpr (CPA.secure Overhead.efficient hp hI)
-    cost KeyGen := tight_key
-    cost Enc := tight_enc
-    cost Dec := tight_dec
+    Correct := correct _ rfl rfl
+    INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
 ```
+
+The graph determines each algorithm's work `W`, latency `L` and IR sum `S`. Each IR has a
+Lean meaning and a machine implementation with a proof of its exact step count.
+`sigaba graph report` produces a LaTeX document, a web page and an IR diff for review.
+For a small graph, see the [schoolbook versus NTT polynomial product](SigabaNeoStd/Graph/Examples/PolyMul.lean).
 
 ## Quick start
 
@@ -207,25 +230,47 @@ export PATH="$CORE/bin:$PATH"
 sigaba doctor --json
 ```
 
-Try the standalone example project:
+### Check the graph submissions
+
+Run these commands from the repository root. The first checks Regev against `BitPKE`.
+The second checks [ExpLUT](AdvancedEncryption/README.md) against `GrowingBranchingPE`.
+
+```sh
+./bin/sigaba statement submission --import SigabaNeoStd.Lattices.PKE.Regev --theorem SigabaNeo.Lattices.PKE.Regev --check --json
+./bin/sigaba verify --project AdvancedEncryption --module PE.ExpLUT --theorem AdvancedEncryption.ExpLUT --jobs 4 --timeout 21600 --json
+```
+
+These checks use each submission's declared problem. A reviewed problem reference
+(`--against`) and a [ledger check](docs/ASSUMPTIONS.md) are separate. The security
+claims are asymptotic and conditional on the stated hardness premises.
+
+To inspect the graph, metrics, oracles and premises of that exact declaration after building it,
+run the [submission report](docs/GRAPH.md#reports-pages-and-diffs).
+
+```sh
+./bin/sigaba graph report --project AdvancedEncryption --module PE.ExpLUT \
+  --submission AdvancedEncryption.ExpLUT --out out/explut
+```
+
+### Try a standalone project
 
 ```sh
 work=$(mktemp -d)
 python3 "$CORE/tests/prepare_example.py" "$work/ExampleProject"
 cd "$work/ExampleProject"
 lake build
-sigaba verify --project . --module ExampleProject.Result \
-  --theorem ExampleProject.result --json
+sigaba verify --project . --module ExampleProject.EchoIdentity \
+  --theorem ExampleProject.EchoIdentity --json
 ```
 
 To verify against a fixed, reviewed problem specification:
 
 ```sh
-sigaba statement snapshot --project . --module ExampleProject.Spec \
+sigaba statement snapshot --project . --module ExampleProject.Fixed \
   --problem ExampleProject.Fixed --out "$work/problem.json" --json
 
-sigaba verify --project . --module ExampleProject.Result \
-  --theorem ExampleProject.result --against "$work/problem.json" --json
+sigaba verify --project . --module ExampleProject.EchoIdentity \
+  --theorem ExampleProject.EchoIdentity --against "$work/problem.json" --json
 ```
 
 Exit codes: `0` verified, `1` rejected, `2` environment or configuration error.
@@ -247,7 +292,8 @@ An optional documentation skill is available at [plugin/skills/sigaba/SKILL.md](
 | Concept | [Sigaba Neo concept](https://hackmd.io/@MachinaIO/HJVC8FqRze) |
 | DSL and problem authoring | [DSL reference](docs/DSL.md), [problem authoring](plugin/skills/sigaba/references/problem-authoring.md) |
 | Primitives, assumptions & costs | [Primitives](docs/PRIMITIVES.md), [Assumptions](docs/ASSUMPTIONS.md), [Asymptotics](docs/ASYMPTOTIC.md), [Standings](SigabaNeo/Standings.lean) |
-| Standard library & examples | [SigabaNeoStd](SigabaNeoStd.lean), [one-bit PKE](SigabaNeoStd/Examples/README.md), [OTP](SigabaNeoStd/Foundations/OTP.lean), [PolyUHF](SigabaNeoStd/Foundations/PolyUHF.lean), [predicate encryption](AdvancedEncryption/README.md) |
+| Implementation graphs, programs, cost & IR diffs | [Graphs](docs/GRAPH.md), [schoolbook vs NTT](SigabaNeoStd/Graph/Examples/PolyMul.lean), `sigaba graph report` |
+| Standard library & implementations | [SigabaNeoStd](SigabaNeoStd.lean), [Regev one-bit PKE](SigabaNeoStd/Lattices/PKE/Regev.lean), [ExpLUT predicate encryption](AdvancedEncryption/README.md) |
 | Verification & trust boundary | [Verification guide](docs/VERIFICATION.md), [Design](docs/DESIGN.md), [pinned dependencies](docs/M0.md), [benchmarks](docs/LEARNING.md) |
 
 ## Tests

@@ -62,6 +62,7 @@ WEIGHT = {
     "test_release": 6,
     "test_cli": 3,
     "test_evidence": 1,
+    "test_graph": 5,
     "test_statement": 1,
     "test_benchmark.Certificates": 89,
     "test_check.Cases.test_cases": 83,

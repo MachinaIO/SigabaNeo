@@ -1,1 +1,1 @@
-import ExampleProject.Result
+import ExampleProject.EchoIdentity

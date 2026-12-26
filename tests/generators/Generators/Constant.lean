@@ -1,5 +1,5 @@
 import SigabaNeoStd.Benchmarks.Entropy
-import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack
+import BenchFamilies.AvoidWord
 
 /-!
 # Negative fixture: a constant generator
@@ -10,12 +10,12 @@ Every seed gives the word `1`. It is certified at `h = 0` only (`certified0`), a
 
 namespace Generators.Constant
 
-open SigabaNeo.Benchmark SigabaNeo.Benchmark.Fixture
+open SigabaNeo.Benchmark BenchFamilies
 
 def generate (_ : Fin 1) (_ : Seed 8) : Word := ⟨[true], by decide⟩
 
 theorem certified0 : Certified avoidAttackFamily 1 8 0 generate := by
-  refine ⟨by norm_num, by norm_num, fun _ _ => avoidAttack_solvable (by simp [generate]),
+  refine ⟨by norm_num, by norm_num, fun _ _ => avoidAttack_solvable _,
     fun d r => ?_⟩
   have := Nat.card_le_card_of_injective _ (Subtype.val_injective (p := fun s : Seed 8 =>
     avoidAttackFamily.SameProblem (generate d r) (generate d s)))

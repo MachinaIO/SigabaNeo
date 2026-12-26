@@ -368,7 +368,7 @@ theorem mixture_of_two_rounds {ops : ℕ} {E : Ext} (hE : E.advOps = 0) {k₁ : 
 end Pending
 
 /-- The `(end, context)` law of a run. -/
-theorem run_final {ops : ℕ} (g : Prog Bool) (input : Bits) (A : Machine ops) (E : Ext) :
+theorem run_final {ops : ℕ} (g : Prog Bool) (input : Bits) (A : Program ops) (E : Ext) :
     (g.run input A E).map (fun r => (r.final, r.ctx)) =
       (Prog.advance g { ext := E }).bind fun r =>
         (A.runWith handler (Prog.instanceWord (input :: r.1)) (⟨r.2.1, r.2.2⟩ : GameState Bool)).bind
@@ -401,7 +401,7 @@ theorem PrLe.of_forall_inputs {β : Type} [HasBits β] {ops : ℕ} {k : β → P
     · trivial
   have hrecv : Prog.recv k = .receive k' := rfl
   obtain ⟨μ, hμ⟩ := mixture_of_pending (ops := ops) hk'
-    (A.machine.runOracle A.time (Prog.instanceWord [input])) hE
+    (A.runOracle (Prog.instanceWord [input])) hE
   have hfin : ((Prog.recv k).run input A E).map (fun r => (r.final, r.ctx)) =
       μ.bind fun w => Prog.drain (k' w) [] { ext := E } := by
     rw [run_final, hrecv]
@@ -453,7 +453,7 @@ theorem PrLe.of_forall_inputs {β : Type} [HasBits β] {ops : ℕ} {k : β → P
 /-- **A mixture bound.** If the end of a run of an admissible adversary is a mixture of laws `F x`,
 each winning with probability at most `ε` when no `require` fails in it, the adversary wins with
 probability at most `ε`. -/
-theorem eventProb_le_of_mixture {ops : ℕ} {g : Prog Bool} {input : Bits} {A : Machine ops} {E : Ext}
+theorem eventProb_le_of_mixture {ops : ℕ} {g : Prog Bool} {input : Bits} {A : Program ops} {E : Ext}
     (hA : g.Admissible input A E) {γ : Type} (ρ : PMF γ) (F : γ → PMF (Prog Bool × Ctx))
     (hfin : (g.run input A E).map (fun r => (r.final, r.ctx)) = ρ.bind F) {ε : ℝ} (hε : 0 ≤ ε)
     (h : ∀ x, (∀ e ∈ (F x).support, e.2.violated = false) →
@@ -505,7 +505,7 @@ theorem PrLe.of_two_rounds {ops : ℕ} {E : Ext} (hE : E.advOps = 0) {k₁ : Bit
     PrLe ops (.receive k₁) input E ε := by
   intro A hA
   obtain ⟨ρ, hρ⟩ := mixture_of_two_rounds (ops := ops) hE hk₁
-    (A.machine.runOracle A.time (Prog.instanceWord [input]))
+    (A.runOracle (Prog.instanceWord [input]))
   refine eventProb_le_of_mixture hA ρ (fun x => twoRoundEnd E k₁ x.1 x.2) ?_ hε fun x => h x.1 x.2
   rw [run_final]
   simp only [Prog.advance, PMF.pure_bind]
@@ -552,8 +552,8 @@ variable {α β : Type}
     (Call.ofImpl impl a pw xs : Call β) = .pure (AlgCall.ofImpl impl a pw xs) := rfl
 
 /-- Without oracles, a call of a machine argument is the oracle-free call. -/
-@[simp] theorem call_ofMachine_zero {_ : Outs β} (M : Machine 0) (pw : Bits) (xs : List Bits) :
-    (Call.ofMachine M pw xs : Call β) = .pure (AlgCall.ofMachine M pw xs) := rfl
+@[simp] theorem call_ofMachine_zero {_ : Outs β} (M : Program 0) (pw : Bits) (xs : List Bits) :
+    (Call.ofProgram M pw xs : Call β) = .pure (AlgCall.ofProgram M pw xs) := rfl
 
 @[simp] theorem advance_drawable_call {_ : Outs β} (call : AlgCall β) (k : β → Prog α)
     (c : Ctx) : advance (Drawable.prog call k) c = call.law.bind fun o =>
@@ -705,7 +705,7 @@ noncomputable def finResult (o : Bits × GameState α) : PMF (Result α) :=
   | .receive k => (Prog.drain (k o.1) [] o.2.ctx).map fun e => ⟨o.1, e.1, e.2⟩
   | p => PMF.pure ⟨o.1, p, o.2.ctx⟩
 
-theorem run_eq (g : Prog α) (input : Bits) (A : Machine ops) (E : Ext) :
+theorem run_eq (g : Prog α) (input : Bits) (A : Program ops) (E : Ext) :
     g.run input A E = (Prog.advance g { ext := E }).bind fun r =>
       (A.runWith handler (Prog.instanceWord (input :: r.1)) (⟨r.2.1, r.2.2⟩ : GameState α)).bind
         finResult := rfl
@@ -741,7 +741,7 @@ theorem run_receive_congr {k k' : Bits → Prog α}
     (hig : ∀ w, k w = .ignore ↔ k' w = .ignore)
     (hadv : ∀ w c, Prog.advance (k w) c = Prog.advance (k' w) c)
     (hdr : ∀ w c, Prog.drain (k w) [] c = Prog.drain (k' w) [] c)
-    (input : Bits) (A : Machine ops) (E : Ext) :
+    (input : Bits) (A : Program ops) (E : Ext) :
     (Prog.receive k).run input A E = (Prog.receive k').run input A E := by
   rw [run_eq, run_eq]
   simp only [Prog.advance, PMF.pure_bind]
@@ -750,12 +750,12 @@ theorem run_receive_congr {k k' : Bits → Prog α}
 /-- The results of a script waiting at `receive k`, with `k w` closed, have the ends of the
 `k w`. -/
 theorem run_receive_final {k : Bits → Prog α} (hk : ∀ w, (k w).Closed) (input : Bits)
-    (A : Machine ops) {E : Ext} (hE : E.advOps = 0) :
+    (A : Program ops) {E : Ext} (hE : E.advOps = 0) :
     ∀ r ∈ ((Prog.receive k).run input A E).support,
       ∃ w, (r.final, r.ctx) ∈ (Prog.drain (k w) [] { ext := E }).support := by
   intro r hr
   obtain ⟨μ, hμ⟩ := mixture_of_pending (ops := ops) hk
-    (A.machine.runOracle A.time (Prog.instanceWord [input])) hE
+    (A.runOracle (Prog.instanceWord [input])) hE
   have hfin : ((Prog.receive k).run input A E).map (fun r => (r.final, r.ctx)) =
       μ.bind fun w => Prog.drain (k w) [] { ext := E } := by
     rw [← hμ]
@@ -783,7 +783,7 @@ theorem run_recv_congr {β : Type} {_ : HasBits β} {k k' : β → Prog α}
     (hig : ∀ b, k b = .ignore ↔ k' b = .ignore)
     (hadv : ∀ b c, Prog.advance (k b) c = Prog.advance (k' b) c)
     (hdr : ∀ b c, Prog.drain (k b) [] c = Prog.drain (k' b) [] c)
-    (input : Bits) (A : Machine ops) (E : Ext) :
+    (input : Bits) (A : Program ops) (E : Ext) :
     (Prog.recv k).run input A E = (Prog.recv k').run input A E := by
   refine run_receive_congr (fun w => ?_) (fun w c => ?_) (fun w c => ?_) input A E
   · unfold Prog.recvK
@@ -802,7 +802,7 @@ theorem run_recv_congr {β : Type} {_ : HasBits β} {k k' : β → Prog α}
 /-- The results of a script that receives a value and then runs a closed script: a loss on a
 message that encodes no value, or an end of the rest at some value. -/
 theorem run_recv_final {β : Type} {_ : HasBits β} {k : β → Prog α} (hk : ∀ b, (k b).Closed)
-    (input : Bits) (A : Machine ops) {E : Ext} (hE : E.advOps = 0) :
+    (input : Bits) (A : Program ops) {E : Ext} (hE : E.advOps = 0) :
     ∀ r ∈ ((Prog.recv k).run input A E).support, (r.final, r.ctx) = (.lose, { ext := E }) ∨
       ∃ b, (r.final, r.ctx) ∈ (Prog.drain (k b) [] { ext := E }).support := by
   intro r hr
@@ -814,7 +814,7 @@ theorem run_recv_final {β : Type} {_ : HasBits β} {k : β → Prog α} (hk : �
     simpa [Prog.drain] using hw
 
 /-- Two worlds with the same law of results, none of which has a fault, give advantage `0`. -/
-theorem advantage_eq_zero {g : Bool → Prog Unit} {input : Bits} {A : Machine ops} {E : Ext}
+theorem advantage_eq_zero {g : Bool → Prog Unit} {input : Bits} {A : Program ops} {E : Ext}
     (hrun : (g true).run input A E = (g false).run input A E)
     (hnf : ∀ r ∈ ((g true).run input A E).support, r.ctx.faulted = false ∧ r.final ≠ .fault) :
     advantage g input A E = 0 := by
@@ -836,7 +836,7 @@ theorem advantage_eq_zero {g : Bool → Prog Unit} {input : Bits} {A : Machine o
 /-- Advantage `0` for every admissible adversary gives `DecisionHard` at every growth. -/
 theorem DecisionHard.of_advantage_eq_zero {c : ℕ → Fin ops × Bits → ℕ}
     {g : ℕ → Bool → Prog Unit} {input : ℕ → Bits} {E : ℕ → Ext} (t : Growth)
-    (h : ∀ κ (A : Machine ops), DistAdmissible (g κ) (input κ) A (E κ) →
+    (h : ∀ κ (A : Program ops), DistAdmissible (g κ) (input κ) A (E κ) →
       advantage (g κ) (input κ) A (E κ) = 0) :
     DecisionHard ops c g input E t := by
   intro ε _

@@ -7,7 +7,7 @@ import secrets
 import tempfile
 from pathlib import Path
 
-from sigaba_project import (Project, compile_module, lean_name, module_file, module_name,
+from sigaba_project import (Project, compile_modules, lean_name, module_file, module_name,
                             select_project)
 from sigaba_runtime import AXIOMS, CORE, LIB, Failure, Runtime, fingerprint, read_object
 
@@ -111,7 +111,7 @@ def _check(runtime: Runtime, scratch: Path, library: Path, info: dict,
 
 def run(*, project: Path | None, module: str, theorem: str = "", against: Path | None = None,
         problem: str = "", out: Path | None = None, grants: dict[str, Path] | None = None,
-        timeout: float = 900, core_example: bool = False) -> tuple[int, dict]:
+        timeout: float = 900, jobs: int = 1, core_example: bool = False) -> tuple[int, dict]:
     """Run exactly once. No mutable consumer state is read after the source snapshot is taken."""
     scope = "problem" if out is not None else (
         "approved_problem" if against is not None else "submission")
@@ -156,11 +156,9 @@ def run(*, project: Path | None, module: str, theorem: str = "", against: Path |
             # Build the specification from the caller's own bytes, with no candidate inputs.
             # Each later compiler sees frozen imports, never the reference or earlier build dirs.
             frozen = {m["module"] for m in approved}
-            for item in approved:
-                compile_module(runtime, scratch, library, item, approved=True)
-            for item in modules:
-                if item["module"] not in frozen:
-                    compile_module(runtime, scratch, library, item, approved=False)
+            compile_modules(runtime, scratch, library, approved, approved=True, jobs=jobs)
+            remaining = [item for item in modules if item["module"] not in frozen]
+            compile_modules(runtime, scratch, library, remaining, approved=False, jobs=jobs)
             owner = snapshot["module"] if snapshot else (module if out is not None else "")
             evidence = _check(runtime, scratch, library, info, modules, problem, owner, approved)
             if out is not None:

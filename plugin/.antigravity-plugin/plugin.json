@@ -2,7 +2,7 @@
  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
  "name": "sigaba-neo",
  "displayName": "SigabaNeo",
- "description": "Use SigabaNeo in Lean 4 projects to define problems, reuse library results and verify named submissions.",
+ "description": "Use SigabaNeo in Lean 4 projects to define problems, check module names and dependencies, reuse library results and verify submissions.",
  "version": "0.9.0",
  "author": {
   "name": "MachinaIO",

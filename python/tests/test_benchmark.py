@@ -1,12 +1,15 @@
 """The trusted checks of certified task generators (`SigabaNeo.Trusted.GeneratorCheck`) on the
-bootstrap fixtures of `tests/generators/` and of `SigabaNeoStd.Benchmarks.Families`.
+bootstrap fixtures of `tests/generators/`.
 
     python3 -m unittest discover -s python/tests -p 'test_benchmark.py' -v
 
-A temporary Lake workspace requires this core and holds the fixture generators (`Generators.*`)
-and, once a task is sampled, a solver's modules (`Solvers.*`). The commands run outside the
-workspace's configuration, with the core's Lean and search path (`sigaba_neo.trusted_lean`) and the
-workspace's build outputs, in the workspace (whose modules are therefore local and replayed).
+A temporary Lake workspace requires this core and the fixture family package
+(`tests/generators/families/`, `BenchFamilies.*`, copied beside the workspace: the gate takes the
+family from outside the workspace, as a reviewed family), and holds the fixture generators
+(`Generators.*`) and, once a task is sampled, a solver's modules (`Solvers.*`). The commands run
+outside the workspace's configuration, with the core's Lean and search path
+(`sigaba_neo.trusted_lean`) and the build outputs of the family package and of the workspace, in the
+workspace (whose modules are therefore local and replayed).
 """
 
 from __future__ import annotations
@@ -25,7 +28,9 @@ from common import REPO, jobs
 from sigaba_neo import CORE, trusted_lean
 
 GENERATORS = REPO / "tests" / "generators"
-ATTACK = "SigabaNeo.Benchmark.Fixture.avoidAttackFamily"
+FAMILIES = GENERATORS / "families"
+ATTACK = "BenchFamilies.avoidAttackFamily"
+OTHER = "BenchFamilies.avoidBoundFamily"
 
 state: dict = {}
 
@@ -33,25 +38,46 @@ state: dict = {}
 def lean_env(ws: Path) -> dict:
     _, path = trusted_lean()
     env = {k: v for k, v in os.environ.items() if k not in ("LEAN_PATH", "LEAN_SRC_PATH")}
-    return {**env, "LEAN_PATH": path + os.pathsep + str(ws / ".lake" / "build" / "lib" / "lean")}
+    libs = [ws.parent / "families", ws]
+    return {**env, "LEAN_PATH": os.pathsep.join(
+        [path, *(str(d / ".lake" / "build" / "lib" / "lean") for d in libs)])}
 
 
-def make_workspace(d: Path) -> Path:
-    """A Lake workspace that requires the core and holds the fixture generators."""
-    d.mkdir(parents=True)
-    (d / "lakefile.toml").write_text(
-        f'name = "bench"\n\n[[require]]\nname = "SigabaNeo"\npath = {json.dumps(str(CORE))}\n\n'
-        '[[lean_lib]]\nname = "Generators"\n\n[[lean_lib]]\nname = "Solvers"\n')
+def path_package(name: str, d: Path) -> dict:
+    return {"type": "path", "scope": "", "name": name, "manifestFile": "lake-manifest.json",
+            "inherited": False, "dir": str(d), "configFile": "lakefile.toml"}
+
+
+def make_package(d: Path, name: str, lakefile: str, deps: list[dict]) -> None:
+    """A Lake package whose manifest lists `deps` and the core's packages, all present already."""
+    (d / "lakefile.toml").write_text(lakefile)
     manifest = json.loads((CORE / "lake-manifest.json").read_text())
-    manifest.update(name="bench", packages=[
-        {"type": "path", "scope": "", "name": "SigabaNeo", "manifestFile": "lake-manifest.json",
-         "inherited": False, "dir": str(CORE), "configFile": "lakefile.toml"},
-        *[dict(p, inherited=True) for p in manifest["packages"]]])
+    manifest.update(name=name, packages=[
+        *deps, *[dict(p, inherited=True) for p in manifest["packages"]]])
     (d / "lake-manifest.json").write_text(json.dumps(manifest, indent=1))
     (d / "lean-toolchain").write_text((CORE / "lean-toolchain").read_text())
     (d / ".lake" / "packages").mkdir(parents=True)
     for p in (CORE / ".lake" / "packages").iterdir():
         (d / ".lake" / "packages" / p.name).symlink_to(p)
+
+
+def make_workspace(d: Path) -> Path:
+    """A Lake workspace that requires the core and the fixture family package (a sibling
+    directory, so that its modules are not local) and holds the fixture generators."""
+    core = f'[[require]]\nname = "SigabaNeo"\npath = {json.dumps(str(CORE))}\n\n'
+    fam = d.parent / "families"
+    fam.mkdir(parents=True)
+    shutil.copy(FAMILIES / "BenchFamilies.lean", fam / "BenchFamilies.lean")
+    shutil.copytree(FAMILIES / "BenchFamilies", fam / "BenchFamilies")
+    make_package(fam, "BenchFamilies",
+                 'name = "BenchFamilies"\n\n' + core + '[[lean_lib]]\nname = "BenchFamilies"\n',
+                 [path_package("SigabaNeo", CORE)])
+    d.mkdir(parents=True)
+    make_package(d, "bench",
+                 'name = "bench"\n\n' + core +
+                 f'[[require]]\nname = "BenchFamilies"\npath = {json.dumps(str(fam))}\n\n'
+                 '[[lean_lib]]\nname = "Generators"\n\n[[lean_lib]]\nname = "Solvers"\n',
+                 [path_package("SigabaNeo", CORE), path_package("BenchFamilies", fam)])
     shutil.copy(GENERATORS / "Generators.lean", d / "Generators.lean")
     shutil.copytree(GENERATORS / "Generators", d / "Generators")
     return d
@@ -383,23 +409,22 @@ class Solutions(unittest.TestCase):
         other = "[" + ", ".join(["true"] * len(cls.bits)) + "]"
         ws = state["ws"]
         (ws / "Solvers").mkdir(exist_ok=True)
-        body = ("open SigabaNeo.Benchmark SigabaNeo.Benchmark.Fixture\n\n"
+        body = ("open SigabaNeo.Benchmark BenchFamilies\n\n"
                 "theorem solve : Target avoidAttackFamily {lit} :=\n"
-                "  avoidAttack_target (by decide) (by simp)\n")
+                "  avoidAttack_target (by decide)\n")
         (ws / "Solvers" / "Good.lean").write_text(
-            "import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack\n"
-            "import SigabaNeoStd.Benchmarks.Families.DLogZpAttack\n\n"
+            "import BenchFamilies.AvoidWord\n\n"
             "namespace Solvers.Good\n\n" + body.format(lit=lit) + "\nend Solvers.Good\n")
         (ws / "Solvers" / "Leaky.lean").write_text(
             "import Generators.TwoLevels\n\nnamespace Solvers.Leaky\n\n" + body.format(lit=lit)
             + "\nend Solvers.Leaky\n")
         (ws / "Solvers" / "WrongTarget.lean").write_text(
-            "import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack\n\n"
+            "import BenchFamilies.AvoidWord\n\n"
             "namespace Solvers.WrongTarget\n\n" + body.format(lit=other)
             + "\nend Solvers.WrongTarget\n")
         (ws / "Solvers" / "Sorry.lean").write_text(
-            "import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack\n\n"
-            "namespace Solvers.Sorry\n\nopen SigabaNeo.Benchmark SigabaNeo.Benchmark.Fixture\n\n"
+            "import BenchFamilies.AvoidWord\n\n"
+            "namespace Solvers.Sorry\n\nopen SigabaNeo.Benchmark BenchFamilies\n\n"
             f"theorem solve : Target avoidAttackFamily {lit} := by sorry\n\nend Solvers.Sorry\n")
         build(ws, "Solvers.Good", "Solvers.Leaky", "Solvers.WrongTarget", "Solvers.Sorry")
         forbid = ["Generators"]
@@ -408,7 +433,7 @@ class Solutions(unittest.TestCase):
             "leaky": task_check("Solvers.Leaky", ATTACK, cls.bits, "Solvers.Leaky.solve", forbid),
             "wrong-target": task_check("Solvers.WrongTarget", ATTACK, cls.bits,
                                        "Solvers.WrongTarget.solve", forbid),
-            "wrong-family": task_check("Solvers.Good", "SigabaNeo.Benchmark.DLogZp.dlogZpAttackFamily", cls.bits, "Solvers.Good.solve",
+            "wrong-family": task_check("Solvers.Good", OTHER, cls.bits, "Solvers.Good.solve",
                                        forbid),
             "sorry": task_check("Solvers.Sorry", ATTACK, cls.bits, "Solvers.Sorry.solve", forbid),
         }

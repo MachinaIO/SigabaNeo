@@ -7,6 +7,8 @@ import os
 import re
 import shutil
 import stat
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from graphlib import TopologicalSorter
 from pathlib import Path
 
 from sigaba_runtime import (CORE, Failure, Runtime, _git, digest, fingerprint, package_name,
@@ -331,24 +333,32 @@ class Project:
         self.modules = _closure(runtime, sources, target, name, plan, files)
 
 
-def compile_module(runtime: Runtime, scratch: Path, library: Path, item: dict, approved: bool):
-    """Each process sees one source and previously frozen artifacts. Only the exact requested
-    module's regular Lean output files cross this boundary. Never reuse a writable build tree."""
+def _build_module(runtime: Runtime, scratch: Path, library: Path, item: dict, approved: bool) -> Path:
+    """Give each compiler one source, frozen imports and its own empty output directory."""
     name = item["module"]
     rel = module_file(name)
-    source = scratch / "input.lean"
+    work = scratch / f"module-{name}"
+    work.mkdir()
+    source = work / "input.lean"
     source.write_bytes(item["text"].encode())
-    out = scratch / f"output-{name}"
+    out = work / "output"
     out.mkdir()
+    phase = "approval" if approved else "build"
+    runtime.run(phase, ["/lean/bin/lean", *_options(item["options"]), "-R", "/src",
+                        "-o", f"/out/{rel.stem}.olean", f"/src/{rel}"],
+                readonly={"/modules": library, f"/src/{rel}": source}, writable={"/out": out},
+                search=runtime.lean_path + ":/modules")
+    return out
+
+
+def _freeze_module(library: Path, name: str, out: Path, approved: bool):
+    """Only the exact requested module's regular Lean output files cross this boundary."""
+    phase = "approval" if approved else "build"
+    rel = module_file(name)
     dest = library / rel.with_suffix(".olean")
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists():
-        raise Failure("build", f"duplicate output {name}")
-    phase = "approval" if approved else "build"
-    runtime.run(phase, ["/lean/bin/lean", *_options(item["options"]), "-R", "/src",
-                        "-o", f"/out/{dest.name}", f"/src/{rel}"],
-                readonly={"/modules": library, f"/src/{rel}": source}, writable={"/out": out},
-                search=runtime.lean_path + ":/modules")
+        raise Failure(phase, f"duplicate output {name}")
     for suffix in (".olean", ".olean.private", ".olean.server", ".ir", ".ir.sig"):
         artifact = out / (rel.stem + suffix)
         if suffix != ".olean" and not os.path.lexists(artifact):
@@ -366,3 +376,41 @@ def compile_module(runtime: Runtime, scratch: Path, library: Path, item: dict, a
                 os.close(fd)
         except OSError as exc:
             raise Failure(phase, f"missing or unsafe build artifact for {name}: {exc}") from exc
+
+
+def compile_module(runtime: Runtime, scratch: Path, library: Path, item: dict, approved: bool):
+    out = _build_module(runtime, scratch, library, item, approved)
+    _freeze_module(library, item["module"], out, approved)
+
+
+def compile_modules(runtime: Runtime, scratch: Path, library: Path, items: list[dict],
+                    *, approved: bool, jobs: int):
+    """Freeze each dependency level before exposing it to any other compiler.
+
+    Approved and candidate sources are scheduled in separate calls. Keep the original serial
+    order by default and keep the resolved module order in the checker's evidence in all modes.
+    """
+    if jobs == 1 or len(items) < 2:
+        for item in items:
+            compile_module(runtime, scratch, library, item, approved)
+        return
+    by_name = {item["module"]: item for item in items}
+    order = TopologicalSorter({name: [i for i in item["imports"] if i in by_name]
+                               for name, item in by_name.items()})
+    order.prepare()  # The resolved closure has already been checked for cycles.
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        try:
+            while order.is_active():
+                ready = order.get_ready()
+                builds = {name: pool.submit(_build_module, runtime, scratch, library,
+                                            by_name[name], approved) for name in ready}
+                for future in as_completed(builds.values()):
+                    future.result()
+                # No compiler may observe a partial file or a sibling's in-progress output.
+                for name in ready:
+                    _freeze_module(library, name, builds[name].result(), approved)
+                order.done(*ready)
+        except BaseException:
+            runtime.cancel()
+            pool.shutdown(wait=True, cancel_futures=True)
+            raise

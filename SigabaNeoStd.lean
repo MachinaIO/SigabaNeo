@@ -1,134 +1,17 @@
 import SigabaNeoDSL
-import SigabaNeoStd.Machines.Prog.FamilyCost
-import SigabaNeoStd.Machines.Prog.FrameFamilyCost
-import SigabaNeoStd.Machines.Compose.ReplacePrefix
-/-
-SigabaNeo's standard library. Projects may import individual modules or this umbrella.
-The independent verifier replays imported modules in the kernel.
-
-Module paths start with `SigabaNeoStd`; declarations keep their own namespaces
-(`SigabaNeo.Lattices`, `SigabaNeo.Tape`, …), as in Mathlib.
--/
-import SigabaNeoStd.Machines.FromPolyTime
-import SigabaNeoStd.Machines.Gates
-import SigabaNeoStd.Machines.GatesSLP
-import SigabaNeoStd.Machines.FromPTM
-import SigabaNeoStd.Machines.LengthGuard
-import SigabaNeoStd.Machines.Guarded
-import SigabaNeoStd.Machines.Randomized
-import SigabaNeoStd.Machines.AlmostConst
-import SigabaNeoStd.Machines.FiniteAlg
-import SigabaNeoStd.Lattices
-import SigabaNeoStd.Encode.Enum
-import SigabaNeoStd.Encode.Ring
+import SigabaNeoStd.Primitives
+import SigabaNeoStd.Oracles
+import SigabaNeoStd.Oracles.RandomOracle.Implementation
 import SigabaNeoStd.Encode.Laws
-import SigabaNeoStd.Crypto.QuadLoss
+import SigabaNeoStd.Crypto
 import SigabaNeoStd.Benchmarks.Entropy
-import SigabaNeoStd.Benchmarks.Families.Common
-import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack
-import SigabaNeoStd.Foundations.Game
-import SigabaNeoStd.Foundations.MerklePuzzle
-import SigabaNeoStd.Foundations.RandomOracle
-import SigabaNeoStd.Foundations.StrongPRF
-import SigabaNeoStd.Foundations.PseudorandomOracle
-import SigabaNeoStd.Foundations.IdealObfuscation
-import SigabaNeoStd.Foundations.KeyAgreement
-import SigabaNeoStd.Foundations.MerklePuzzle.Submission
-import SigabaNeoStd.Examples.RegevPKE.Submission
-import SigabaNeoStd.Machines.OracleQuery
-import SigabaNeoStd.Machines.PointSampler
-import SigabaNeoStd.Machines.RejectSample
-import SigabaNeoStd.Machines.TagLoop
-import SigabaNeoStd.Machines.Prog.CapBound
-import SigabaNeoStd.Machines.Prog.FrameMatch
-import SigabaNeoStd.Machines.Prog.FrameSelect
-import SigabaNeoStd.Foundations.Cipher
-import SigabaNeoStd.Foundations.OTP
-import SigabaNeoStd.Foundations.UHF
-import SigabaNeoStd.Foundations.PolyHash
-import SigabaNeoStd.Foundations.PolyUHF
-import SigabaNeoStd.Machines.Prog.FramedKit
-import SigabaNeoStd.Benchmarks.Families.DLogZpAttack
-import SigabaNeoStd.Foundations.DLog.Group
-import SigabaNeoStd.Machines.Prog.Columns
-import SigabaNeoStd.Machines.Prog.Prims
-import SigabaNeoStd.Machines.Prog.Basic
-import SigabaNeoStd.Machines.Prog.Compile
-import SigabaNeoStd.Machines.Prog.FrameOut
-import SigabaNeoStd.Machines.Prog.Moves
-import SigabaNeoStd.Lattices.ProgAlgo.BinMul
-import SigabaNeoStd.Lattices.ProgAlgo.CoefBits
-import SigabaNeoStd.Lattices.ProgAlgo.BggEnc
-import SigabaNeoStd.Machines.Prog.Machine
-import SigabaNeoStd.Machines.Prog.Arith
-import SigabaNeoStd.Machines.Inline.OfPTMOps
-import SigabaNeoStd.Machines.Inline.Routine
-import SigabaNeoStd.Machines.Inline.Defs
-import SigabaNeoStd.Machines.Inline.Steps
-import SigabaNeoStd.Machines.Inline.Phases
-import SigabaNeoStd.Machines.Inline.Handler
-import SigabaNeoStd.Machines.Inline.Sim
-import SigabaNeoStd.Machines.Inline.Main
-import SigabaNeoStd.Machines.Inline.Prep
-import SigabaNeoStd.Machines.Inline.Oracle
-import SigabaNeoStd.Machines.Inline.SupportInv
-import SigabaNeoStd.Machines.Scan
-import SigabaNeoStd.Machines.Compose.Law
-import SigabaNeoStd.Machines.Compose.Steps
-import SigabaNeoStd.Machines.Compose.Plumbing
-import SigabaNeoStd.Machines.Compose.Clocked
-import SigabaNeoStd.Machines.Compose.AndThen
-import SigabaNeoStd.Machines.Compose.Cost
-import SigabaNeoStd.Machines.Inline.LinSim
-import SigabaNeoStd.Machines.Inline.LinDefs
-import SigabaNeoStd.Machines.Inline.LinPrep
-import SigabaNeoStd.Machines.Inline.LinMain
-import SigabaNeoStd.Machines.Inline.LinCost
-import SigabaNeoStd.Machines.Inline.ProgRoutine
-import SigabaNeoStd.Machines.Prog.BoundsT
-import SigabaNeoStd.Machines.Prog.CompileT
-import SigabaNeoStd.Machines.Prog.Frame
-import SigabaNeoStd.Machines.Prog.AbsBound
-import SigabaNeoStd.Machines.Prog.VecBound
-import SigabaNeoStd.Machines.Prog.FrameParseX
-import SigabaNeoStd.Machines.Prog.ShapeS
-import SigabaNeoStd.Machines.Prog.GateGen
-import SigabaNeoStd.Machines.Prog.NumBound
-import SigabaNeoStd.Machines.Prog.CoinLoop
-import SigabaNeoStd.Machines.Compose.DigitPrep
-import SigabaNeoStd.Machines.Compose.AndThenLin
-import SigabaNeoStd.Machines.Compose.LinCost
-import SigabaNeoStd.Machines.Compose.Shift
-import SigabaNeoStd.Machines.Compose.Guard
-import SigabaNeoStd.Machines.Compose.AndThenGuard
-import SigabaNeoStd.Machines.Compose.GuardCost
-import SigabaNeoStd.Machines.Prog.Det
-import SigabaNeoStd.Machines.Prog.Serial
-import SigabaNeoStd.Machines.Prog.Stream
-import SigabaNeoStd.Machines.Prog.Words
-import SigabaNeoStd.Machines.Prog.WordBlocks
-import SigabaNeoStd.Machines.Inline.InitFix
-import SigabaNeoStd.Machines.Inline.InitDefs
-import SigabaNeoStd.Machines.Inline.InitPhases
-import SigabaNeoStd.Machines.Inline.InitMain
-import SigabaNeoStd.Machines.Inline.InitCost
-import SigabaNeoStd.Machines.Inline.PerQuery
-import SigabaNeoStd.Machines.Inline.InitPerQuery
-import SigabaNeoStd.Machines.Inline.InitStructCost
-import SigabaNeoStd.Machines.Prog.Macros
-import SigabaNeoStd.Machines.Prog.RegVMSim
-import SigabaNeoStd.Machines.Inline.Regions
-import SigabaNeoStd.Machines.Prog.Sample
-import SigabaNeoStd.Machines.Prog.FrameParse
-import SigabaNeoStd.Machines.Prog.FrameSize
-import SigabaNeoStd.Machines.Prog.MacroSize
-import SigabaNeoStd.Machines.Prog.SampleTime
-import SigabaNeoStd.Machines.Prog.CoinFreeX
-import SigabaNeoStd.Machines.Prog.DetX
-import SigabaNeoStd.Machines.Prog.BoundedInput
-import SigabaNeoStd.Machines.Prog.LoadB
-import SigabaNeoStd.Machines.Prog.UBP
-import SigabaNeoStd.Machines.Prog.FrameIO
-import SigabaNeoStd.Machines.Prog.XAbs
-import SigabaNeoStd.Machines.Prog.XFlat
-import SigabaNeoStd.Machines.Prog.ValVM
+import SigabaNeoStd.Machines
+import SigabaNeoStd.Graph
+import SigabaNeoStd.Lattices
+
+/-!
+# SigabaNeo standard library
+
+Import a single module or one of the areas above when possible. The independent checker
+replays imported definitions and proofs. The trusted graph rules live in SigabaNeo.Trusted.
+-/

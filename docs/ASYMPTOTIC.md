@@ -45,28 +45,36 @@ factor `1 + o(1)`. So:
 * exponential costs keep the leading term of the exponent with its constant: `2^{0.292 λ}` and
   `2^{λ}` differ, while polynomial factors and lower-order terms of the exponent are ignored.
 
-Ignoring powers of `log λ` in the polynomial regime costs little: they mostly reflect the machine
-model (see [Machine model](#machine-model)).
+Ignoring powers of `log λ` in the polynomial regime costs little: they mostly reflect the model of
+computation (see [Model of computation](#model-of-computation)). Submission metrics are finer:
+their orders keep the power of `log κ` ([GRAPH.md](GRAPH.md#costs)).
 
 **Rationals.** Exponents are rational, so comparisons are decidable. An irrational constant is
 rounded to the safe side: down in a strength, up in an attack or a cost.
 
 ## Costs
 
-For attackers and reductions, `Machine.cost` counts the clock and transition
-table. `Machine.costWith` adds the worst total price of oracle queries. See
-[Machine.lean](../SigabaNeo/Trusted/Machine.lean).
+Algorithms, attackers and reductions are all graph programs (`Program ops`,
+[Program.lean](../SigabaNeo/Trusted/Program.lean)): one algorithm of an implementation graph at one
+index ([GRAPH.md](GRAPH.md)). The cost of a program is defined on the graph; there is no separate
+machine model and no compiler theorem to relate to it.
 
-Submitted algorithms use [`Machine.executionCost`](../SigabaNeo/Trusted/ExecutionCost.lean).
-For each raw input, coin path and sequence of oracle replies, add the number of live
-steps until halt or timeout to the total price of the queries on that path. Take the
-maximum of that sum and add the transition table length. A larger clock alone does
-not increase this cost if every path already halts before the old cutoff.
+* `Program.cost` is `1` plus the description length of the graph, including the bound `Impl.size`
+  on the machine of every IR implementation it calls, plus the exact work: the exact number of
+  steps of every IR call (`Impl.steps`, proved per implementation) at the sizes evaluated at `κ`,
+  plus the glue of the graph, every loop at its full count.
+* `Program.costWith c` adds the charges of the oracle queries (`Program.queryCost`): each oracle
+  node pays the largest charge `c` of a query of at most its number of bits.
 
-Asymptotic objects have **one machine per `λ`**:
+Submitted algorithms are not measured by `Program.cost`. Their metrics `W`, `L` and `S` are size
+expressions in `κ` computed from the graph, the `cost` expression of each implementation plus glue,
+and their orders `Θ(κ^d (log₂ κ)^e)` come from `Size.order`, proved sound
+([GRAPH.md](GRAPH.md#costs)). A submission declares none of them.
+
+Asymptotic objects have **one program per `λ`**:
 
 * an implementation is a family `ℕ → Impl sig`;
-* an attacker is a family `A : ℕ → Machine`.
+* an attacker is a family `A : ℕ → Program`.
 
 Their costs are functions `ℕ → ℕ`, and statements about them are theorems proven for a family
 written as a Lean function of `λ`. A family `f` has cost at most `T` when
@@ -76,8 +84,8 @@ def CostLe (f : ℕ → ℕ) (T : Growth) : Prop :=
   ∀ ε > 0, ∀ᶠ λ in atTop, (f λ : ℝ) ≤ 2 ^ ((T.c + ε) * T.scale λ)
 ```
 
-**Non-uniformity.** The machines `A λ` need not come from one program. A table hard-wired into
-`A λ` is paid for in `descLen`, but the work that built it is not. Against a fixed public function,
+**Non-uniformity.** The programs `A λ` need not come from one graph. A table hard-wired into
+`A λ` is paid for in the description length of its graph, but the work that built it is not. Against a fixed public function,
 time-space trade-offs therefore apply, and they can shrink a polynomial gap. The standard
 countermeasure is a salt drawn by the game as part of the instance.
 
@@ -90,12 +98,12 @@ probability). Hardness is stated for a family `P : ℕ → Problem`, in the rati
 ```lean
 /-- Every attacker has cost / gain ≥ 2^{(T.c − ε) · T.scale λ}, for every ε > 0 and all large λ. -/
 def Hard (P : ℕ → Problem) (T : Growth) : Prop :=
-  ∀ ε > 0, ∀ᶠ λ in atTop, ∀ A : Machine,
+  ∀ ε > 0, ∀ᶠ λ in atTop, ∀ A : Program,
     2 ^ ((T.c - ε) * T.scale λ) * (P λ).gain A ≤ A.cost
 
 /-- For every ε > 0, one family with cost / gain ≤ 2^{(T.c + ε) · T.scale λ} at infinitely many λ. -/
 def Broken (P : ℕ → Problem) (T : Growth) : Prop :=
-  ∀ ε > 0, ∃ A : ℕ → Machine, ∃ᶠ λ in atTop,
+  ∀ ε > 0, ∃ A : ℕ → Program, ∃ᶠ λ in atTop,
     0 < (P λ).gain (A λ) ∧ ((A λ).cost : ℝ) ≤ 2 ^ ((T.c + ε) * T.scale λ) * (P λ).gain (A λ)
 
 theorem Broken.not_hard : Broken P T → T < U → ¬ Hard P U
@@ -103,7 +111,7 @@ theorem Hard.mono : Hard P U → T ≤ U → Hard P T
 ```
 
 Constant factors need no explicit constant: they disappear in the `ε` slack, since `T.scale λ`
-tends to infinity. Quantifying over all machines at each `λ` is the same as quantifying over all
+tends to infinity. Quantifying over all programs at each `λ` is the same as quantifying over all
 families, so `Hard` covers non-uniform attackers.
 
 A fine-grained gap is a `Hard` statement too. A gap of `λ^3` over an honest cost `λ^1` reads
@@ -176,22 +184,20 @@ at strength `T` in `λ`. It holds when `Hard (fun λ => problem n θ (σ.eval λ
 at the current strengths when `(H n θ).covers σ T`. For equal scale exponents this check raises both positive coefficients to the product of the exponent denominators, leaving an exact rational comparison. `Growth.covers_iff` proves equivalence with the existence of a sufficient certified rational rounding. The harness rechecks validity whenever it
 lowers a strength.
 
-**Submission.** The oracles used, an implementation family `impl : ℕ → Impl sig ops`, the
-premises of each proposition, and a claimed cost `cost a : CostRate` for each algorithm `a`.
+**Submission.** The oracles used, an implementation graph and the premises of each proposition.
+No cost is declared.
 
 ```lean
 def Spec (P : Primitive) (R : Registry) (u : Submission P R) : Prop :=
-  (∀ i, (∀ d ∈ u.deps i, d.Holds) →
-    ∀ I, u.oracle.Holds I → P.prop i u.oracle u.impl I) ∧
-  ∀ a, CostRate.Matches (u.algCost a) (u.cost a)
+  (u.graph.Valid ∧ u.Matches) ∧ ∃ h : u.Deterministic,
+    ∀ i, (∀ d ∈ u.deps i, d.Holds) →
+      ∀ I, u.oracle.Holds I → P.prop i u.oracle (u.impl h) I
 ```
 
 `Spec` never mentions the current strengths, so it stays proven when they are lowered. Submissions
-for the same primitive are ranked (outside the trusted core) by their largest certified tight
-algorithm cost. For a growing rate, each
-positive slack requires both eventual inequalities at every sufficiently large index. For
-`cost a = ⊥`, a certificate supplies a fixed upper bound and eventual positivity (Θ(1)).
-`CostRate` extends the cost ranking with this least value. Assumption strengths use `Growth`.
+for the same primitive are ranked outside the trusted core by the orders of the metrics of their
+graphs, compared lexicographically in a priority the user chooses (`Submission.score`, `Graph.pack`).
+Assumption strengths use `Growth`.
 
 The DSL theorem `U : U.target` also proves initial premise validity. Its target is
 `Submission.Goal P X.assumptions U.data`, where `X` is the named problem and `P` is
@@ -204,36 +210,34 @@ A problem lists allowed oracle instances. A submission selects among them. Its a
 and the game's adversary can query public operations on a shared history. Each requirement
 is quantified over all implementations satisfying the oracle properties. A reduction to an
 oracle-free assumption must account for its own simulation. See [the DSL](DSL.md#7-oracles)
-and the [Regev submission](../SigabaNeoStd/Examples/README.md).
+and the [one-bit Regev implementation](../SigabaNeoStd/Lattices/PKE/README.md).
 
 ## Attacks are proven
 
 Only attacks proven in Lean (`Broken`) lower strengths. An attack whose analysis rests on a
 heuristic lowers nothing until its cost bound is proven.
 
-## Machine model
+## Model of computation
 
-The reported degrees and exponent coefficients refer to the specified multi-tape Turing machine.
+The reported degrees and exponent coefficients refer to graph programs: IR implementations are
+multi-tape machines with proved exact step counts, and the graph adds its glue.
 A simulation with polynomial overhead can change either number. For example, a simulation taking
 time `T²` doubles a polynomial degree and also doubles the leading coefficient of an exponential
-clock. Transferring a ranking to another model requires bounds for the simulations of the algorithms
+cost. Transferring a ranking to another model requires bounds for the simulations of the algorithms
 being compared. An oracle-query bound counts calls under the access rules of that model.
 
 ## Implementation
 
-The trusted modules `Growth`, `Assumption`, `Oracle`, `Primitive`, `ExecutionCost`, `Submission` and `Benchmark`
-implement these definitions. `Growth.covers` decides premise comparisons, `Registry.lower` takes a
-proof of a strictly cheaper attack, and `Spec.prop_of_valid` discharges each valid premise using
-the updated registry claims. In the local harness, `Standings.recordAttack` lowers the entry when the
-certificate improves it, and `Standings.ranked` checks eligibility against the resulting schedule.
-The standard library includes polynomial-modulus LWE and an
-explicit one-time pad. In the Merkle intersection puzzle the honest parties together make at most
-`2n` queries. In a domain of size `n²+1`, a clocked machine with time `q` recovers the shared input
-with probability at most `2(q+1)/(n²+1)`, counting aborts and false tag matches as failures.
-`MerklePuzzle.model_hard` gives a degree-two cost/gain lower bound. The honest parties agree with probability at least 1/8 at each positive index
-(`MerklePuzzle.honest_agreement`, from the count of equally likely worlds).
+The trusted modules `Growth`, `Assumption`, `Oracle`, `Program`, `Primitive`, `Submission` and
+`Benchmark` implement these definitions, with the graph language under `Trusted/Graph`.
+`Growth.covers` decides premise comparisons, `Registry.lower` takes a proof of a strictly cheaper
+attack, and `Spec.prop_of_valid` discharges each valid premise using the updated registry claims.
+In the local harness, `Standings.recordAttack` lowers the entry when the certificate improves it,
+and `Standings.ranked` checks eligibility against the resulting schedule. The standard library
+includes polynomial-modulus LWE.
 
 ## Open questions
 
-* Some unbounded functions grow too slowly to admit a tight `Growth`. Such costs cannot
-  currently receive a certified ranking.
+* Some unbounded functions grow too slowly to admit a tight `Growth`.
+* `Size.order` certifies no order for some size expressions (a `log log κ` term, `2^κ`); such a
+  metric packs as the worst value and ranks last.

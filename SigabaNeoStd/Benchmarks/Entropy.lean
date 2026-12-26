@@ -226,7 +226,7 @@ theorem not_certified_const (hh : 0 < h) (hL : 0 < L) (x : F.Task) :
 /-! ### Decision problems -/
 
 /-- Swapping real and ideal keeps the gain (the squared advantage). -/
-theorem gain_decision_swap (real ideal : PMF (List Bool)) (M : Machine) :
+theorem gain_decision_swap (real ideal : PMF (List Bool)) (M : Program) :
     (Problem.decision real ideal).gain M = (Problem.decision ideal real).gain M := by
   simp only [Problem.gain]
   ring

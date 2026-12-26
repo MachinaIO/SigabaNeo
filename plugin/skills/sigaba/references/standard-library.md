@@ -31,7 +31,45 @@ types and hypotheses before applying a library result. `#print axioms` helps ins
 dependencies during development. The independent check replays imported Std and DSL
 modules. Make sure the selected Core checkout has built every import.
 
-The other layers are available through ordinary imports. `SigabaNeo` provides the
-submission vocabulary, `SigabaNeoDSL` the elaborators, and `SigabaNeo.Standings` the
-evaluation functions for explicitly supplied entries. A local helper can remain in its
-own module and be imported by any number of project proofs.
+Import `SigabaNeoStd.Primitives.PublicKeyEncryption` for the interface alone. For the
+one-bit problem and its implementation, see `SigabaNeoStd.Lattices.PKE.BitPKE` and
+`SigabaNeoStd.Lattices.PKE.Regev`. The `Primitives` directory contains only primitive
+declarations. Look in `Oracles` for oracle definitions and `Crypto` for shared constructions
+and proofs.
+
+`SigabaNeo.Trusted` defines the IR contract, graph language and cost rules. `SigabaNeoDSL`
+provides the elaborators. `SigabaNeoStd.Graph` supplies reusable operations, composition
+lemmas and `#graph_report`. `SigabaNeoStd.Machines` supplies tape programs. Keep a
+project-specific machine or graph with the submission that uses it.
+
+## Check the module layout before building
+
+Use the trusted checkout selected during [installation](installation.md). Check the
+directory containing the project's Lean module roots. Use the source directory for
+a project that sets `srcDir`.
+
+```sh
+python3 -B "$CORE/python/check_layout.py" --project .
+```
+
+For changes to the repository itself, run `python3 -B python/check_layout.py` at its root.
+This checks Core, DSL, Std and AdvancedEncryption. The script reads sources and ignores
+hidden build directories. It never runs a project's Lake configuration. A failed check
+exits nonzero. For an import violation, follow the printed chain and replace the first
+overly broad import or move the shared definition to its owner. Run the check again.
+
+| Owner | Location and dependency rule |
+| --- | --- |
+| Trusted vocabulary and checker | `SigabaNeo/Trusted` owns the accepted proposition, graph semantics and cost rules. Core imports neither DSL nor Std. |
+| DSL | `SigabaNeoDSL` elaborates the five declarations without importing Std. |
+| Primitive | Use `SigabaNeoStd/Primitives/<Name>.lean` for one `sigaba primitive <Name>`. Keep helpers, proofs and implementations separate. |
+| Oracle | Put the definition in `SigabaNeoStd/Oracles/<Name>.lean` and its implementation under `<Name>/`. |
+| Assumption or problem | Use its own named module. Import the definitions and parameters it needs. Keep submission-specific helpers out of its imports. |
+| Submission | Put `sigaba submission Regev` in `Lattices/PKE/Regev.lean` and implementation modules under `Regev/`. Another submission must not import that tree. |
+| Shared code | Use `Graph` for general operations and graph proofs and `Machines` for tape programs. Neither may import a scheme implementation. |
+
+Name each declaration after its case-sensitive file stem. Keep `Primitives.lean` and
+`Oracles.lean` synchronized with their public modules. Use narrow imports in a submission,
+since an umbrella can pull in a different implementation transitively. The source check
+enforces repository conventions. Lean and the [independent verifier](verification.md)
+check the actual declarations and proofs.

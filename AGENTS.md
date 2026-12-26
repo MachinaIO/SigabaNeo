@@ -6,10 +6,18 @@ See the [overview](README.md) and [verification guide](docs/VERIFICATION.md).
 - Use ordinary Lake packages and Lean modules. Projects own their sources, proofs and notes.
   Follow the project's review policy. Coordination and publication belong to the caller.
 - Keep the trusted vocabulary and checker in `SigabaNeo/Trusted`. Preserve the DSL in
-  `SigabaNeoDSL` and the standard library in `SigabaNeoStd`. Generic machine code, including
-  machine composition, inlining and programs, belongs in `SigabaNeoStd/Machines`.
+  `SigabaNeoDSL` and the standard library in `SigabaNeoStd`. Generic graph code (IRs, their
+  implementations and reports) belongs in `SigabaNeoStd/Graph`, generic tape-machine code in
+  `SigabaNeoStd/Machines`. Put only `sigaba primitive` declarations in `SigabaNeoStd/Primitives`.
+  Keep scheme-specific code with its implementation, such as `SigabaNeoStd/Lattices/PKE/Regev`
+  or `AdvancedEncryption/PE/ExpLUT`.
 - Preserve the pinned toolchain and package revisions unless the change explicitly requires an
   upgrade. Review changes to the trusted base, the accepted proposition and the axiom policy.
+- Give each DSL declaration its own file with the same case-sensitive name. Keep its helpers
+  in the matching directory. Problems own their parameters. Avoid dependencies on a submission
+  from other submissions, specifications and reusable modules. Run
+  `python3 -B python/check_layout.py` before building. Follow the reported import chain to fix
+  violations at their source.
 - Use `lake build` for development and `sigaba verify` for an independent proof verdict. State
   whether an approved problem reference was supplied. Run `./tests/run.sh` for regressions.
 - Keep all committed text in English, including documentation, code comments, docstrings,

@@ -1,7 +1,7 @@
 {
  "name": "sigaba-neo",
  "version": "0.9.0",
- "description": "Use SigabaNeo in Lean 4 projects to define problems, reuse library results and verify named submissions.",
+ "description": "Use SigabaNeo in Lean 4 projects to define problems, check module names and dependencies, reuse library results and verify submissions.",
  "author": {
   "name": "MachinaIO",
   "url": "https://github.com/MachinaIO"

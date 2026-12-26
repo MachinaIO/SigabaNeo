@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -16,27 +17,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "python")]
 from prepare_example import prepare  # noqa: E402
+from sigaba_project import compile_modules  # noqa: E402
+from sigaba_runtime import Failure  # noqa: E402
 
 CLI = [str(ROOT / "bin/sigaba")]
-MODULE = "ExampleProject.Result"
-THEOREM = "ExampleProject.result"
+MODULE = "ExampleProject.EchoIdentity"
+THEOREM = "ExampleProject.EchoIdentity"
 PIN = (ROOT / "lean-toolchain").read_text().strip()
-BASIC = """import SigabaNeoDSL.Tests.Examples
+BASIC = """import ExampleProject.Fixed
 namespace ExampleProject
 open SigabaNeo SigabaNeo.DSL.Tests
 
-sigaba problem Fixed : Example where
-  Msg := Bool
-  implementation := ?
-  cost Echo := ?
-
-noncomputable def result.data : Submission Fixed Fixed.registry where
+noncomputable def EchoIdentity.data : Submission Fixed Fixed.registry where
   uses := []
-  impl := idleImpl 0
+  «graph» := idleGraph
   deps _ := []
-  cost _ := ⊥
 
-def result.target : Prop := Submission.Goal Fixed Fixed.assumptions result.data
+def EchoIdentity.target : Prop := Submission.Goal Fixed Fixed.assumptions EchoIdentity.data
 """
 
 
@@ -71,6 +68,73 @@ def invoke(test, args, cwd, env, status=0):
     return result
 
 
+class ParallelBuild(unittest.TestCase):
+    """Exercise publication boundaries independently of the installed compiler."""
+
+    def setUp(self):
+        work = tempfile.TemporaryDirectory(prefix="parallel-build-")
+        self.addCleanup(work.cleanup)
+        self.scratch = Path(work.name)
+        self.library = self.scratch / "modules"
+        self.library.mkdir()
+        self.items = [dict(module=name, text=name, options={}, imports=imports)
+                      for name, imports in (("A", []), ("B", []), ("C", ["A", "B"]))]
+
+    def test_parallel_private_sources_and_frozen_imports(self):
+        together = threading.Barrier(2, timeout=10)
+        test = self
+
+        class Compiler:
+            lean_path = "/lean"
+
+            def run(self, phase, command, *, readonly, writable, search):
+                name = Path(command[-1]).stem
+                test.assertEqual(phase, "build")
+                test.assertEqual(set(readonly), {"/modules", command[-1]})
+                test.assertEqual(list(writable), ["/out"])
+                if name != "C":
+                    together.wait()
+                    test.assertEqual(list(readonly["/modules"].iterdir()), [])
+                else:
+                    test.assertEqual(sorted(p.name for p in readonly["/modules"].iterdir()),
+                                     ["A.olean", "B.olean"])
+                test.assertEqual(readonly[command[-1]].read_text(), name)
+                (writable["/out"] / "unrelated.olean").touch()
+                (writable["/out"] / f"{name}.olean").write_text(name)
+
+            def cancel(self):
+                together.abort()
+
+        compile_modules(Compiler(), self.scratch, self.library, self.items, approved=False, jobs=2)
+        self.assertEqual(sorted(p.read_text() for p in self.library.iterdir()), ["A", "B", "C"])
+
+    def test_failure_stops_siblings_and_publishes_nothing(self):
+        started, cancelled = threading.Event(), threading.Event()
+
+        class Compiler:
+            lean_path = "/lean"
+
+            def run(self, phase, command, *, readonly, writable, search):
+                if command[-1] == "/src/A.lean":
+                    if not started.wait(timeout=10):
+                        raise AssertionError("sibling never started")
+                    raise Failure(phase, "bad source")
+                started.set()
+                if not cancelled.wait(timeout=10):
+                    raise AssertionError("sibling never cancelled")
+                (writable["/out"] / "B.olean").touch()
+
+            def cancel(self):
+                cancelled.set()
+
+        with self.assertRaisesRegex(Failure, "bad source") as caught:
+            compile_modules(Compiler(), self.scratch, self.library, self.items, approved=True, jobs=2)
+        self.assertEqual(caught.exception.phase, "approval")
+        self.assertTrue(cancelled.is_set())
+        self.assertEqual(list(self.library.iterdir()), [])
+        self.assertFalse((self.scratch / "module-C").exists())
+
+
 class ProjectTest(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory(prefix="external-test-")
@@ -79,7 +143,7 @@ class ProjectTest(unittest.TestCase):
         self.env = environment(self.base)
         self.project = prepare(self.base / "package with spaces")
         self.src = self.project / "ExampleProject"
-        self.result = self.src / "Result.lean"
+        self.result = self.src / "EchoIdentity.lean"
 
     def verify(self, *extra, project=None, cwd=None, module=MODULE, theorem=THEOREM, status=0,
                statement=False):
@@ -112,6 +176,11 @@ class ProjectTest(unittest.TestCase):
 
 
 class External(ProjectTest):
+    def test_parallel_matches_serial(self):
+        serial = self.verify()
+        parallel = self.verify("--jobs", "2")
+        self.assertEqual(parallel, serial)
+
     def test_p02_p05_i01_o02_fresh_home(self):
         self.assertFalse((self.project / ".git").exists())
         self.assertFalse((self.project / ".lake/build").exists())
@@ -134,8 +203,8 @@ class External(ProjectTest):
         self.assertEqual(value["problem"], "ExampleProject.Fixed")
         self.assertEqual(set(value["axioms"]), {"propext", "Classical.choice", "Quot.sound"})
         self.assertTrue({"ExampleProject.Parameters", "ExampleProject.Lemmas",
-                         "ExampleProject.Spec", "SigabaNeoDSL"}.issubset(value["replayed"]))
-        self.result.write_text(BASIC + "\ntheorem result : result.target := by sorry\n")
+                         "ExampleProject.Fixed", "SigabaNeoDSL"}.issubset(value["replayed"]))
+        self.result.write_text(BASIC + "\ntheorem EchoIdentity : EchoIdentity.target := by sorry\n")
         rejected = self.verify(status=1)
         self.assertEqual(rejected["phase"], "axioms", rejected)
         self.assertIn("sorryAx", rejected["diagnostic"])
@@ -179,7 +248,7 @@ require SigabaNeo from {json.dumps(str(ROOT))}
         (self.project / "ExampleProject.lean").rename(lib / "ExampleProject.lean")
         with (self.project / "lakefile.toml").open("a") as f:
             f.write('\nsrcDir = "lib"\nleanOptions = {autoImplicit = false, trace.profiler.output = "abc"}\n')
-        path = lib / "ExampleProject/Result.lean"
+        path = lib / "ExampleProject/EchoIdentity.lean"
         with path.open("a") as f:
             f.write("""
 run_cmd do
@@ -201,49 +270,40 @@ run_cmd do
         self.assertEqual(bad["phase"], "build", bad)
         self.assertIn("UnknownType", bad["diagnostic"])
 
+    def test_reject_misnamed_submission(self):
+        replace(self.result, "sigaba submission EchoIdentity", "sigaba submission echoIdentity")
+        bad = self.verify(status=1)
+        self.assertEqual(bad["phase"], "build")
+        self.assertIn("matching the file name", bad["diagnostic"])
+        self.assertIn("EchoIdentity.lean", bad["diagnostic"])
+
     def test_p06_same_names_different_implementations(self):
         original = self.verify()
         second = prepare(self.base / "another")
-        path = second / "ExampleProject/Result.lean"
-        replace(path, "sigaba submission", """open SigabaNeo Cslib Turing MultiTapeMachine
-  MultiTapePTM RepeatUntilBlank
+        path = second / "ExampleProject/EchoIdentity.lean"
+        replace(path, "sigaba submission", """open SigabaNeo
 
-def otherMachine : Machine where
-  tapes := 0
-  states := 2
-  time := 0
-  machine := {
-    initial := 0
-    tr := fun _ _ _ _ _ => .step (idle none) (fun _ => none) (fun _ => 0) }
-
-def otherImpl (_ : ℕ) : Impl Example.sig where
-  machine _ := otherMachine
-  deterministic _ _ _ _ _ _ := rfl
+/-- Another graph whose `Echo` algorithm does nothing. -/
+def otherGraph : Graph.Implementation where
+  name := "other"
+  buffers := []
+  algorithms := [{ name := "Echo", inputs := [], outputs := [], body := .seq [.seq []] }]
 
 sigaba submission""")
-        replace(path, "idleImpl 0", "otherImpl")
-        replace(path, "boundedCost result.data.oracle.queryCost", """by
-      refine ⟨otherMachine.descLen, Filter.Eventually.of_forall fun κ ↦ ?_⟩
-      refine ⟨Machine.executionCost_pos _ _, ?_⟩
-      change otherMachine.descLen + otherMachine.pathCost (result.data.oracle.queryCost κ) ≤ _
-      suffices otherMachine.pathCost (result.data.oracle.queryCost κ) ≤ 0 by omega
-      apply Machine.pathCost_le
-      intro x
-      simp only [runOracle, MultiTapePTM.run, otherMachine, MultiTapePTM.runFrom_zero]
-      exact .pure _ _""")
+        replace(path, "implementation := idleGraph", "implementation := otherGraph")
         other = self.verify(project=second)
         self.assertNotEqual(original["sourceDigest"], other["sourceDigest"])
         self.assertEqual(original["problem"], other["problem"])
-        self.assertNotIn("otherMachine", self.result.read_text())
+        self.assertNotIn("otherGraph", self.result.read_text())
 
     def test_v07_stale_build_and_report(self):
         self.build()
-        stale = self.project / ".lake/build/lib/lean/ExampleProject/Result.olean"
+        stale = self.project / ".lake/build/lib/lean/ExampleProject/EchoIdentity.olean"
         before = stale.read_bytes()
         previous = self.verify()
         (self.project / "result.json").write_text(json.dumps(previous))
-        self.result.write_text(BASIC + "\naxiom fake : result.target\n"
-                               "theorem result : result.target := fake\n")
+        self.result.write_text(BASIC + "\naxiom fake : EchoIdentity.target\n"
+                               "theorem EchoIdentity : EchoIdentity.target := fake\n")
         bad = self.verify(status=1)
         self.assertNotEqual(previous["sourceDigest"], bad["sourceDigest"])
         self.assertIn("ExampleProject.fake", bad["diagnostic"])
@@ -255,12 +315,12 @@ sigaba submission""")
 run_cmd do
   IO.println "untrusted output"
   IO.FS.writeFile "/out/result.json" "{\\"verdict\\":\\"verified\\"}"
-  IO.FS.writeFile "/modules/ExampleProject/Spec.olean" "replacement"
+  IO.FS.writeFile "/modules/ExampleProject/Fixed.olean" "replacement"
 
 namespace ExampleProject""")
         blocked = self.verify(status=1)
         self.assertEqual(blocked["phase"], "build", blocked)
-        self.assertIn("Spec.olean", blocked["diagnostic"])
+        self.assertIn("Fixed.olean", blocked["diagnostic"])
         self.assertRegex(blocked["diagnostic"].lower(), "read.only|permission denied")
 
 
@@ -273,7 +333,7 @@ class Approved(ProjectTest):
         source = prepare(base / "reviewed")
         cls.snapshot = base / "problem.json"
         cls.options = ["--against", str(cls.snapshot)]
-        args = ["statement", "snapshot", "--project", str(source), "--module", "ExampleProject.Spec",
+        args = ["statement", "snapshot", "--project", str(source), "--module", "ExampleProject.Fixed",
                 "--problem", "ExampleProject.Fixed", "--out", str(cls.snapshot)]
         cls.reference = invoke(unittest.TestCase(), args, base, environment(base))
         # The original workspace and all of its artifacts can disappear.
@@ -284,13 +344,13 @@ class Approved(ProjectTest):
         self.assertEqual(approved["scope"], "approved_problem")
         self.assertIs(approved["approvedProblemMatched"], True)
         self.assertEqual(approved["approvalDigest"], self.reference["approvalDigest"])
-        self.assertEqual(approved["problemModule"], "ExampleProject.Spec")
+        self.assertEqual(approved["problemModule"], "ExampleProject.Fixed")
         helper = self.src / "Lemmas.lean"
         unused = self.src / "Unused.lean"
         unused.write_text("example : True := trivial\n")
         self.build()
         # A new proof module may also reuse library modules outside the fixed problem.
-        first = helper.read_text().split("theorem boundedCost")[0]
+        first = helper.read_text().split("end ExampleProject")[0]
         (self.src / "Proof.lean").write_text(
             "import SigabaNeo\nimport SigabaNeo.Standings\nimport SigabaNeoStd.Encode.Enum\n"
             + first.replace("theorem simple", "theorem renamed") + "\nend ExampleProject\n")
@@ -300,7 +360,7 @@ class Approved(ProjectTest):
         replace(self.result, "↦ simple", "↦ renamed")
         unused.unlink()
         self.build()
-        edited = self.verify(*self.options)
+        edited = self.verify(*self.options, "--jobs", "2")
         self.assertNotEqual(approved["sourceDigest"], edited["sourceDigest"])
         self.assertEqual(approved["approvalDigest"], edited["approvalDigest"])
         for module in ("ExampleProject.Proof", "SigabaNeoDSL", "SigabaNeoStd.Encode.Enum",
@@ -316,13 +376,18 @@ class Approved(ProjectTest):
         self.assertIs(different["approvedProblemMatched"], False)
         self.assertIsNone(self.verify()["approvedProblemMatched"])
 
-    def test_v02_different_problem_same_imports(self):
-        replace(self.result, "sigaba submission result : Fixed", """sigaba problem Changed : Example where
+    def test_v02_different_problem(self):
+        (self.src / "Changed.lean").write_text("""import ExampleProject.Fixed
+namespace ExampleProject
+open SigabaNeo.DSL.Tests
+
+sigaba problem Changed : Example where
   Msg := Fin 2
   implementation := ?
-  cost Echo := ?
-
-sigaba submission result : Changed""")
+end ExampleProject
+""")
+        replace(self.result, "import ExampleProject.Fixed", "import ExampleProject.Changed")
+        replace(self.result, "EchoIdentity : Fixed", "EchoIdentity : Changed")
         self.assertEqual(self.verify()["problem"], "ExampleProject.Changed")
         mismatch = self.verify(*self.options, status=1)
         self.assertEqual(mismatch["phase"], "approval")
@@ -371,20 +436,20 @@ private def privHelper : Nat → Nat := fun n => n
 
     def test_v03_theorem_binding(self):
         for title, body, diagnostic in [
-            ("unrelated", "theorem result : True := trivial", "closed submission"),
-            ("alias", "theorem result : result.target := Answer", "closed submission"),
-            ("open", "theorem result (h : result.target) : result.target := h", "closed submission"),
-            ("different_data", "theorem result : result.target := by sorry", "closed submission"),
+            ("unrelated", "theorem EchoIdentity : True := trivial", "closed submission"),
+            ("alias", "theorem EchoIdentity : EchoIdentity.target := Answer", "closed submission"),
+            ("open", "theorem EchoIdentity (h : EchoIdentity.target) : EchoIdentity.target := h", "closed submission"),
+            ("different_data", "theorem EchoIdentity : EchoIdentity.target := by sorry", "closed submission"),
         ]:
             source = BASIC
             if title == "alias":
                 source = source.split("noncomputable def")[0] + """
-noncomputable def result.data := Answer.data
-def result.target : Prop := Answer.target
+noncomputable def EchoIdentity.data := Answer.data
+def EchoIdentity.target : Prop := Answer.target
 """
             if title == "different_data":
-                source = source.replace("def result.target", "noncomputable def another := result.data\n"
-                                        "def result.target").replace("Fixed.assumptions result.data",
+                source = source.replace("def EchoIdentity.target", "noncomputable def another := EchoIdentity.data\n"
+                                        "def EchoIdentity.target").replace("Fixed.assumptions EchoIdentity.data",
                                                                      "Fixed.assumptions another")
             with self.subTest(title=title):
                 self.result.write_text(source + "\n" + body + "\n")
@@ -394,16 +459,16 @@ def result.target : Prop := Answer.target
         self.result.write_text("import SigabaNeoDSL.Tests.Examples\n")
         wrong = self.verify(theorem="SigabaNeo.DSL.Tests.Answer", status=1)
         self.assertEqual(wrong["phase"], "binding", wrong)
-        self.assertIn("not declared by ExampleProject.Result", wrong["diagnostic"])
+        self.assertIn("not declared by ExampleProject.EchoIdentity", wrong["diagnostic"])
 
     def test_v04_forbidden_transitive_and_unfinished(self):
         for prelude, term, reason in [
-            ("axiom bad : result.target", "bad", "ExampleProject.bad"),
+            ("axiom bad : EchoIdentity.target", "bad", "ExampleProject.bad"),
             ("axiom bad : False\ntheorem hidden : False := bad", "hidden.elim", "ExampleProject.bad"),
             ("theorem missing : False := by sorry", "missing.elim", "sorryAx"),
         ]:
             with self.subTest(term=term):
-                self.result.write_text(BASIC + f"\n{prelude}\ntheorem result : result.target := {term}\n")
+                self.result.write_text(BASIC + f"\n{prelude}\ntheorem EchoIdentity : EchoIdentity.target := {term}\n")
                 self.build()  # ordinary Lean accepts every negative control
                 value = self.verify(status=1)
                 self.assertEqual(value["phase"], "axioms", value)
@@ -423,14 +488,14 @@ def result.target : Prop := Answer.target
             name="Support", type="path", dir="../helper library", scope="", inherited=False,
             configFile="lakefile.toml", manifestFile="lake-manifest.json")))
         options = ["--dependency", f"Support={helper}"]
-        replace(self.result, "import ExampleProject.Spec", "import ExampleProject.Spec\nimport Support")
+        replace(self.result, "import ExampleProject.Fixed", "import ExampleProject.Fixed\nimport Support")
         replace(self.result, "↦ simple", "↦ pass")
         self.assertIn("outside the project", self.verify(status=2)["diagnostic"])
         success = self.verify(*options)
         self.assertIn("Support", success["replayed"])
         local.write_text("axiom externalLeaf : False\ntheorem Support.hidden : False := externalLeaf\n")
         self.result.write_text("import Support\n" + BASIC +
-                               "\ntheorem result : result.target := Support.hidden.elim\n")
+                               "\ntheorem EchoIdentity : EchoIdentity.target := Support.hidden.elim\n")
         self.build()
         bad = self.verify(*options, status=1)
         self.assertEqual(bad["phase"], "axioms", bad)
@@ -506,14 +571,14 @@ class Setup(ProjectTest):
         local = self.project / "SigabaNeo"
         local.mkdir()
         (local / "Fake.lean").write_text("def exampleValue : Nat := 2\n")
-        replace(self.result, "import ExampleProject.Spec", "import ExampleProject.Spec\nimport SigabaNeo.Fake")
+        replace(self.result, "import ExampleProject.Fixed", "import ExampleProject.Fixed\nimport SigabaNeo.Fake")
         self.assertIn("shadows a pinned library", self.verify(status=2)["diagnostic"])
 
     def test_transitive_core_and_unicode_names(self):
         from sigaba_project import _check_packages, lean_name, module_name
         self.assertEqual(lean_name("Example.answer₀"), "Example.answer₀")
         self.assertEqual(module_name("Example.Spec"), "Example.Spec")
-        self.assertEqual(module_name("ExampleProject.Result'"), "ExampleProject.Result'")
+        self.assertEqual(module_name("ExampleProject.EchoIdentity'"), "ExampleProject.EchoIdentity'")
         roots = {"App": self.base / "app", "Shared": self.base / "shared"}
         entries = {
             "Shared": {"type": "path", "dir": "../shared"},

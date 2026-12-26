@@ -15,7 +15,9 @@ import sigaba_statement as ST  # noqa: E402
 sys.path.insert(0, str(ROOT / "tests"))
 from prepare_example import prepare  # noqa: E402
 
-PRELUDE = """import SigabaNeoDSL.Tests.Examples
+FIXTURES = ROOT / "SigabaNeoDSL/Tests/Submission"
+PRELUDE = """import SigabaNeoDSL.Tests.Submission.Configured
+import SigabaNeoDSL.Tests.Submission.Fixed
 
 open SigabaNeo SigabaNeo.DSL SigabaNeo.DSL.Tests
 
@@ -23,97 +25,72 @@ axiom uncertified : True
 theorem dependsOnAxiom : True := uncertified
 theorem placeholder : True := by sorry
 
-theorem justUpper (c : ℕ → Fin 0 × List Bool → ℕ) :
-    CostLe (fun κ => ((idleImpl 0 κ).machine .Echo).executionCost (c κ)) growth(κ ^ 2) := by
-  obtain ⟨K,h⟩ := idle_cost c
-  intro ε he
-  exact (h.and (CostLe.const K growth(κ ^ 2) ε he)).mono fun _ hx =>
-    le_trans (Nat.cast_le.mpr hx.1.2) hx.2
-
-sigaba primitive Configured where
-  slots
-    tag : ℕ
-  given (unary tag)
-  algorithms
-    Echo () → (out : Bits)
-  requirement Good := True
-
-sigaba problem Fixed : Example where
-  Msg := Bool
-  implementation := ?
-  cost Echo := ?
-  assumptions
-    A := ToyLWE
-      m := κ
-      k := κ
-      q := 0
-      strength growth(2 ^ κ)
-  oracles
-    RO := RandomOracle
-      ℓ := fun _ => 1
-
 """
 
 EXAMPLE = """sigaba submission Candidate : Fixed where
-  implementation := idleImpl 0
-  cost
-    Echo := bounded
+  implementation := idleGraph
   Simple assumes nothing
   Other assumes A
   proof
-    Simple := fun _ _ _ _ => trivial
-    Other := fun _ _ _ _ => trivial
-    cost Echo := idle_cost Candidate.data.oracle.queryCost
+    Simple := fun _ _ _ _ _ => trivial
+    Other := fun _ _ _ _ _ => trivial
 
 """
+
+
+def compile_source(name: str, src: str):
+    with tempfile.TemporaryDirectory() as tmp:
+        file = Path(tmp) / f"{name}.lean"
+        file.write_text(src)
+        return subprocess.run(["lake", "env", "lean", "-R", tmp, "--json", str(file)],
+                              cwd=ROOT, text=True, capture_output=True)
 
 
 class Submission(unittest.TestCase):
     def test_rejected_declarations(self):
         # Compile all cases together. A passing control rules out a broken fixture.
         proof = EXAMPLE[EXAMPLE.index("  proof"):]
-        cost = EXAMPLE[EXAMPLE.index("    cost Echo"):]
+        simple = "  Simple assumes nothing\n"
         cases = [
             ("control", "", "", None),
             ("resized", "assumes A", "assumes A at size 2 * κ with growth(2 ^ (2 * κ))", None),
             ("manual", "  proof", "  proof\n    valid := by\n      intro i\n      cases i\n"
              "      · exact fun _ h => (List.not_mem_nil h).elim\n"
              "      · exact List.forall_mem_cons.mpr ⟨initial_valid _, fun _ h => (List.not_mem_nil h).elim⟩", None),
+            ("explicit_graph", "  proof", "  proof\n    graph := by decide\n    deterministic := by decide", None),
             ("no_proof", proof, "", "needs a `proof` block"),
-            ("no_requirement", "    Other := fun _ _ _ _ => trivial", "", "missing requirement proof"),
-            ("no_cost", cost, "", "missing cost proof"),
-            ("no_impl", "  implementation := idleImpl 0", "", "needs `implementation"),
+            ("no_requirement", "    Other := fun _ _ _ _ _ => trivial", "", "missing requirement proof"),
+            ("no_impl", "  implementation := idleGraph", "", "needs `implementation"),
             ("no_deps", "  Other assumes A", "", "missing premise list"),
             ("unknown", "assumes A", "assumes Mystery", "does not allow assumption"),
-            ("oracle", "  cost\n", "  oracles := [Mystery]\n  cost\n", "does not allow oracle"),
-            ("repeat", "  cost\n", "  oracles := [RO, RO]\n  cost\n", "duplicate entry"),
-            ("fixed", "  cost\n", "  Msg := Bits\n  cost\n", "has no hole"),
+            ("oracle", simple, "  oracles := [Mystery]\n" + simple, "does not allow oracle"),
+            ("repeat", simple, "  oracles := [RO, RO]\n" + simple, "duplicate entry"),
+            ("fixed", simple, "  Msg := Bits\n" + simple, "has no hole"),
             ("unfilled", "Fixed where", "SigabaNeo.DSL.Tests.Task where", "is not filled"),
-            ("wrong_key", "    cost Echo", "    cost Encrypt", "unknown cost proof"),
-            ("duplicate_cost_proof", cost, cost * 2, "duplicate entry"),
             ("duplicate_proof", proof, proof * 2, "duplicate proof block"),
-            ("duplicate_req", "  Simple assumes nothing", "  Other assumes nothing", "duplicate entry"),
-            ("duplicate", "    Echo := bounded", "    Echo := bounded\n    Echo := bounded", "duplicate entry"),
+            ("duplicate_graph", "  proof", "  proof\n    graph := by decide\n    graph := by decide",
+             "duplicate graph proof"),
+            ("duplicate_det", "  proof", "  proof\n    deterministic := by decide\n"
+             "    deterministic := by decide", "duplicate determinism proof"),
+            ("duplicate_req", simple, "  Other assumes nothing\n", "duplicate entry"),
+            ("duplicate_impl", "  implementation := idleGraph",
+             "  implementation := idleGraph\n  implementation := idleGraph", "duplicate entry"),
             ("too_strong", "assumes A", "assumes A at size κ with growth(2 ^ (2 * κ))", "strength"),
-            ("wrong_rate", "Echo := bounded", "Echo := growth(κ ^ 2)", "type"),
             ("bad_size", "assumes A", "assumes A at size κ with growth(2 ^ (κ ^ 2))", "strength"),
             ("shaped", "assumes A", "assumes A (shape := true)", "type"),
-            ("upper_only", "", "", "costle"),
             ("indirect", "=> trivial", "=> placeholder", "sorry"),
             ("axiom", "=> trivial", "=> dependsOnAxiom", "uncertified"),
-            ("placeholder", cost, "    cost Echo := by sorry\n", "sorry"),
+            ("placeholder", "    Other := fun _ _ _ _ _ => trivial", "    Other := by sorry", "sorry"),
         ]
         blocks = []
-        for idx, (label, old, new, message) in enumerate(cases):
+        for label, old, new, message in cases:
             self.assertIn(old, EXAMPLE)
-            block = EXAMPLE.replace(old, new).replace("Candidate", f"Candidate{idx}")
-            if label == "upper_only":
-                block = block.replace("Echo := bounded", "Echo := growth(κ ^ 2)").replace(
-                    "cost Echo := idle_cost", "cost Echo := justUpper")
+            block = EXAMPLE.replace(old, new)
             blocks.append((label, block, message))
 
-        problem = PRELUDE[PRELUDE.index("sigaba problem"):]
-        for idx, (label, old, new, message) in enumerate([
+        problem = (FIXTURES / "Fixed.lean").read_text()
+        problem = problem[problem.index("sigaba problem"):problem.index("end SigabaNeo")]
+        for label, old, new, message in [
             ("no_assumption_slot", "      q := 0", "", "missing slot"),
             ("repeat_assumption_slot", "      q := 0", "      q := 0\n      q := 1", "duplicate entry"),
             ("unexpected_slot", "      q := 0", "      unknown := 0", "has no slot"),
@@ -125,42 +102,40 @@ class Submission(unittest.TestCase):
             ("bad_alias", "RO :=", "A :=", "duplicate entry"),
             ("missing_slot", "  Msg := Bool", "", "neither filled nor a hole"),
             ("unknown_hole", "Msg := Bool", "Msg := Bool\n  OtherSlot := ?", "has no slot"),
-            ("missing_cost_hole", "  cost Echo := ?", "", "missing cost hole"),
-            ("empty_cost_hole", "  assumptions", "  cost := ?\n  assumptions", "algorithm name"),
+            ("cost_hole", "  assumptions", "  cost Echo := ?\n  assumptions", "remove the cost hole"),
             ("internal_oracles", "  assumptions", "  sgbOracles := []\n  assumptions", "oracles` block"),
             ("missing_impl_hole", "  implementation := ?", "", "implementation := ?"),
-        ]):
+        ]:
             self.assertIn(old, problem)
-            block = problem.replace(old, new).replace("Fixed", f"BadProblem{idx}")
+            block = problem.replace(old, new).replace("Fixed", "Candidate")
             blocks.append((label, block, message))
 
         # A primitive configuration must be fixed in the problem, even if it
         # could have been deferred as an ordinary primitive slot.
         for key, setting in [("setting_hole", "tag := ?"), ("setting_missing", "")]:
-            block = f"""sigaba problem Bad_{key} : Configured where
+            block = f"""sigaba problem Candidate : Configured where
   {setting}
   implementation := ?
-  cost Echo := ?
 
 """
             blocks.append((key, block, "slot `tag`"))
 
         blocks += [
-            ("duplicate_slot", "sigaba primitive DuplicateSlot where\n"
+            ("duplicate_slot", "sigaba primitive Candidate where\n"
                 "  slots\n    tag : ℕ\n    tag : ℕ\n  given (unary tag)\n"
                 "  algorithms\n    Echo () → (word : Bits)\n\n", "duplicate entry"),
-            ("type_conflict", "sigaba primitive ConflictingSlot where\n"
+            ("type_conflict", "sigaba primitive Candidate where\n"
                 "  slots\n    tag : ℕ\n  types\n    tag\n  given (unary tag)\n"
                 "  algorithms\n    Echo () → (word : Bits)\n\n", "both `slots` and `types`"),
         ]
         src = PRELUDE
         ranges = []
-        for label, block, message in blocks:
+        for idx, (label, block, message) in enumerate(blocks):
+            src += f"namespace Case{idx}\n"
             start = src.count("\n") + 1
-            src += block + "\n"
+            src += block + f"\nend Case{idx}\n"
             ranges.append((label, start, src.count("\n"), message))
-        result = subprocess.run(["lake", "env", "lean", "--json", "--stdin"], cwd=ROOT, text=True,
-                                input=src, capture_output=True)
+        result = compile_source("Candidate", src)
         self.assertEqual(result.returncode, 1, result.stderr or result.stdout)
         messages = [json.loads(line) for line in result.stdout.splitlines()]
         errors = [m for m in messages if m["severity"] == "error"]
@@ -173,6 +148,38 @@ class Submission(unittest.TestCase):
                     self.assertEqual(got, [])
                 else:
                     self.assertIn(expected, "\n".join(got).lower())
+
+    def test_declaration_names_match_the_file(self):
+        # Check all five entry points in one named source. Qualified names cannot
+        # sidestep the rule by giving only their last component the expected name.
+        src = PRELUDE + """
+sigaba primitive Wrong where
+  given (unary κ)
+  algorithms
+    Echo () → (a : Bits)
+
+sigaba problem WrongTask : Example where
+  Msg := Bool
+  implementation := ?
+
+sigaba oracle Hash where
+  public algorithms
+    Echo (x : Bits) → (a : Bits)
+  cost
+    Echo := 1
+
+sigaba assumption Guess where
+  decision (b : Bool) :=
+    send b
+
+""" + EXAMPLE + EXAMPLE.replace("Candidate", "Other.Expected")
+        result = compile_source("Expected", src)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        errors = [m for m in map(json.loads, result.stdout.splitlines()) if m["severity"] == "error"]
+        self.assertEqual(len(errors), 6, errors)
+        for error in errors:
+            self.assertIn("matching the file name", error["data"])
+            self.assertIn("Expected.lean", error["data"])
 
     def test_no_external_parameters(self):
         # Each header, including implicit and instance binders. The positive
@@ -198,8 +205,7 @@ sigaba primitive Captured where
   requirement Good := True
 end
 """
-        result = subprocess.run(["lake", "env", "lean", "--json", "--stdin"], cwd=ROOT, text=True,
-                                input=src, capture_output=True)
+        result = compile_source("Captured", src)
         self.assertEqual(result.returncode, 1, result.stderr)
         errors = [m for m in map(json.loads, result.stdout.splitlines()) if m["severity"] == "error"]
         for line, header, token in zip(lines, bad, ("(", "(", "(", "{", "[", "2")):
@@ -226,10 +232,10 @@ end
 
     def test_public_theorem_with_gate(self):
         result = ST.check_dsl_submission(
-            ["SigabaNeoStd.Examples.RegevPKE.Submission"], "SigabaNeo.Examples.RegevPKE.Regev")
+            ["SigabaNeoDSL.Tests.Answer"], "SigabaNeo.DSL.Tests.Answer")
         self.assertEqual(result["verdict"], "verified", result["report"])
         self.assertEqual(result["outcome"], "proved")
-        self.assertEqual(result["submissionTheorem"], "SigabaNeo.Examples.RegevPKE.Regev")
+        self.assertEqual(result["submissionTheorem"], "SigabaNeo.DSL.Tests.Answer")
         self.assertGreater(result["replayedModules"], 2)
         self.assertEqual(result["hypothesisAxioms"], [])
         self.assertEqual(result["referencedHypotheses"], [])
@@ -237,11 +243,11 @@ end
     def test_unrelated_theorem_is_not_a_submission(self):
         with tempfile.TemporaryDirectory(prefix="sigaba-fake-") as tmp:
             project = prepare(Path(tmp) / "external")
-            (project / "ExampleProject/Result.lean").write_text(
+            (project / "ExampleProject/EchoIdentity.lean").write_text(
                 "import SigabaNeo.Trusted.Submission\n"
                 "def Fake.data := true\ndef Fake.target : Prop := True\n"
                 "theorem Fake : Fake.target := True.intro\n")
-            result = ST.check_dsl_submission(["ExampleProject.Result"], "Fake", project=project)
+            result = ST.check_dsl_submission(["ExampleProject.EchoIdentity"], "Fake", project=project)
         self.assertEqual(result["verdict"], "rejected", result)
         self.assertEqual(result["phase"], "binding")
         self.assertIn("expected a closed submission", result["report"])

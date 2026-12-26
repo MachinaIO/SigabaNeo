@@ -28,12 +28,12 @@ class Migration(unittest.TestCase):
             old = base / "Original"
             old.mkdir()
             note = old / "choices.md"
-            note.write_text("Keep the same implementation, cost and premise schedule.\n")
+            note.write_text("Keep the same implementation and premise schedule.\n")
             for name, proposition, term in (
-                ("first", "Spec Fixed Fixed.registry result.data", "result.1"),
-                ("second", "result.data.Valid (Registry.initial Fixed.assumptions)", "result.2"),
+                ("first", "Spec Fixed Fixed.registry EchoIdentity.data", "EchoIdentity.1"),
+                ("second", "EchoIdentity.data.Valid (Registry.initial Fixed.assumptions)", "EchoIdentity.2"),
             ):
-                (old / f"{name}.lean").write_text(f"""import ExampleProject.Result
+                (old / f"{name}.lean").write_text(f"""import ExampleProject.EchoIdentity
 open SigabaNeo ExampleProject
 theorem solution : {proposition} := {term}
 """)
@@ -59,7 +59,7 @@ theorem solution : {proposition} := {term}
                 return json.loads(p.stdout)
 
             ref = str(base / "reviewed.json")
-            snapshot = cli(0, "statement", "snapshot", "--module", "ExampleProject.Spec",
+            snapshot = cli(0, "statement", "snapshot", "--module", "ExampleProject.Fixed",
                            "--problem", "ExampleProject.Fixed", "--out", ref)
             options = ["verify", "--module", MODULE, "--against", ref, "--theorem"]
             bad = cli(1, *options, MODULE + ".pending")
@@ -71,7 +71,7 @@ theorem solution : {proposition} := {term}
             self.assertEqual(good["scope"], "approved_problem")
             self.assertIs(good["approvedProblemMatched"], True)
             self.assertEqual(good["approvalDigest"], snapshot["approvalDigest"])
-            self.assertIn("ExampleProject.Result", good["replayed"])
+            self.assertIn("ExampleProject.EchoIdentity", good["replayed"])
             self.assertEqual((project / note.name).read_bytes(), note.read_bytes())
             self.assertEqual({p: p.read_bytes() for p in old.iterdir()}, before)
 

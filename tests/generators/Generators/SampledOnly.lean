@@ -4,9 +4,9 @@ import Generators.TwoLevels
 
 namespace Generators.SampledOnly
 
-open SigabaNeo.Benchmark SigabaNeo.Benchmark.Fixture
+open SigabaNeo.Benchmark BenchFamilies
 
 theorem certified : avoidAttackFamily.Solvable (Generators.TwoLevels.generate 0 fun _ => false) :=
-  avoidAttack_solvable (by simp [TwoLevels.generate, TwoLevels.word])
+  avoidAttack_solvable _
 
 end Generators.SampledOnly

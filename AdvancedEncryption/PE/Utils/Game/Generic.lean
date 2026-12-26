@@ -1,4 +1,4 @@
-import PE.Experiment
+import PE.Universe
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.Product
 import SigabaNeoStd.Lattices.Stat
@@ -6,7 +6,7 @@ import SigabaNeoStd.Lattices.Stat
 /-!
 # The attribute-hiding experiment with an abstract secret
 
-The experiment of `PE.AttributeHiding` with the challenger's secret abstracted (`Spec`): at the
+The attribute-hiding experiment with the challenger's secret abstracted (`Spec`): at the
 selection of `x` a secret `σ` is drawn from `setup x`, the adversary gets `pub σ`, key queries are
 answered by `key σ C` and the challenge by `chal σ μ`; `auth C x` raises the flag `bad`.
 

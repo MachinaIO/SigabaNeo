@@ -15,14 +15,17 @@ Spec X (Registry.of X.assumptions) U.data ∧
   U.data.Valid (Registry.initial X.assumptions)
 ```
 
-`Spec` requires every property under its own declared premises and for every allowed
-oracle implementation satisfying the oracle properties. It also requires a matching
-cost rate for each algorithm. Initial validity checks the requested strengths against
+`Spec` requires the generic rules of the implementation graph (`Implementation.Valid`),
+determinism of the algorithms whose signatures take no randomness, and every property
+under its own declared premises and for every allowed oracle implementation satisfying
+the oracle properties. It contains no cost claim: the cost metrics of the graph are
+computed from it ([GRAPH.md](GRAPH.md)) and compared outside the theorem. Initial validity checks the requested strengths against
 the initial registry. It does not prove those premises. A conditional lemma can support
 this theorem, but the submission itself must be closed.
 
 [Standings](../SigabaNeo/Standings.lean) takes entries and a strength schedule explicitly.
-A later change can affect eligibility and cost order without changing the theorem of
+It orders eligible entries by the orders of their graph metrics, in a priority the user
+chooses. A later change can affect eligibility and order without changing the theorem of
 `Spec`. Verification supplies neither a global ranking nor a claim about unrelated modules.
 
 ## Inputs and trust
@@ -124,7 +127,7 @@ specification. Moving or editing an approved module requires a new review.
 
 A true proposition can be a poor model. Check that the domains are inhabited where
 required, that premises can hold together and that bad implementations actually fail.
-The [example problem](../tests/integration/ExampleProject/ExampleProject/Spec.lean)
+The [example problem](../tests/integration/ExampleProject/ExampleProject/Fixed.lean)
 deliberately uses two trivial requirements to teach the interface.
 
 The separate [generic test adapter](../SigabaNeo/Trusted/Claim.lean) checks authored

@@ -1,5 +1,4 @@
-import SigabaNeoStd.Lattices.ModuleLWE
-import SigabaNeoStd.Lattices.Encoding
+import SigabaNeoStd.Lattices.SearchLWE
 
 /-!
 # LWE
@@ -33,54 +32,26 @@ namespace SigabaNeo.Lattices
 
 open Cslib Cslib.Crypto Cslib.Probability
 
+open SigabaNeo.Lattices.LWE in
+/-- Decision LWE: decision Module-LWE (`ModuleLWE`) at ring degree `1`. -/
+sigaba assumption LWE where
+  slots
+    p : Params
+  alias ModuleLWE
+    p := p.toModule
+
 namespace LWE
 
-/-- Concrete LWE parameters. -/
-structure Params where
-  /-- Secret dimension. -/
-  n : ℕ
-  /-- Number of samples. -/
-  m : ℕ
-  /-- Modulus. -/
-  q : ℕ
-  /-- Law of the error's coefficients. -/
-  error : SecretDist
-  /-- Law of the secret's entries. -/
-  secret : SecretDist
-  /-- The modulus is positive. -/
-  q_pos : 0 < q := by decide
-
-/-- LWE as Module-LWE at ring degree `1`. -/
-def Params.toModule (p : Params) : ModuleLWE.Params :=
-  { N := 1, rank := p.n, m := p.m, q := p.q, error := p.error, secret := p.secret, q_pos := p.q_pos }
-
-/-- The security function: Module-LWE's at ring degree `1`. -/
-def H (p : Params) : ℕ := ModuleLWE.H p.toModule
-
-/-- Decision LWE: decision Module-LWE (`ModuleLWE.Game`) at ring degree `1`. -/
-sigaba assumption Game where
-  slots
-    p : Params
-  alias ModuleLWE.Game
-    p := p.toModule
-
-/-- Search LWE: search Module-LWE (`ModuleLWE.SearchGame`) at ring degree `1`. -/
-sigaba assumption SearchGame where
-  slots
-    p : Params
-  alias ModuleLWE.SearchGame
-    p := p.toModule
-
-/-- Register `Game` along a shape-indexed parameter schedule, with the strength chosen by the
+/-- Register `LWE` along a shape-indexed parameter schedule, with the strength chosen by the
 registry. -/
 noncomputable def decision {Shape : Type} (params : Shape → ℕ → Params)
     (strength : Shape → Growth) : Assumption :=
-  DSL.register Shape (fun θ n => Game (params θ n)) strength
+  DSL.register Shape (fun θ n => LWE (params θ n)) strength
 
-/-- Register `SearchGame` for the same parameterization. -/
+/-- Register `SearchLWE` for the same parameterization. -/
 noncomputable def search {Shape : Type} (params : Shape → ℕ → Params)
     (strength : Shape → Growth) : Assumption :=
-  DSL.register Shape (fun θ n => SearchGame (params θ n)) strength
+  DSL.register Shape (fun θ n => SearchLWE (params θ n)) strength
 
 /-- The registered decision problem: the encoded real pairs against the encoded uniform ones. -/
 theorem decision_problem {Shape : Type} (params : Shape → ℕ → Params) (strength : Shape → Growth)

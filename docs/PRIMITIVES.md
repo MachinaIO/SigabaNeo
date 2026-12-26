@@ -22,61 +22,71 @@ structure Primitive where
   oracles      : List Oracle := []    -- the oracles submissions may use
   prop         : PropIndex → (O : Oracle) → (ℕ → Impl sig O.ops) →
                    (ℕ → OracleImpl O.ops) → Prop
+  vocabulary   : ℕ := 1               -- the version of the graph language
 ```
 
-A primitive has no cost function: each submission claims the cost of each algorithm. A
-requirement speaks about an implementation whose machines have one channel per algorithm of the
-oracle `O` the submission uses (the oracles it picked among `oracles`, joined), and about a family
-of implementations of `O`. Primitives and problems are written with `sigaba primitive` and
-`sigaba problem` ([DSL.md](DSL.md)).
+A primitive has no cost function: the costs of a submission are computed from its implementation
+graph ([GRAPH.md](GRAPH.md)). A requirement speaks about an implementation whose programs have one
+channel per algorithm of the oracle `O` the submission uses (the oracles it picked among
+`oracles`, joined), and about a family of implementations of `O`. Primitives and problems are
+written with `sigaba primitive` and `sigaba problem` ([DSL.md](DSL.md)).
 
-The predicate-encryption primitive takes separate targets for correctness and attribute
-hiding. The problem chooses the targets and the predicate class. For example,
-`GrowingBranchingPE` fixes that class to branching programs with a canonical table encoding.
+The [predicate-encryption primitive](../SigabaNeoStd/Primitives/PredicateEncryption.lean) takes separate targets
+for correctness and weak attribute hiding. [`GrowingBranchingPE`](../AdvancedEncryption/PE/GrowingBranchingPE.lean)
+fixes both targets to `growth(2 ^ κ)` and chooses read-once branching programs with a
+canonical table encoding.
 
 The types of the variables are not fixed: every variable is a bit string. A primitive fixes an
 encoding only for the variables its propositions read (for PE: attributes, predicates, messages),
 and the implementation chooses the others (keys, ciphertexts).
 
-**Implementations.** `Impl sig` gives a `Machine` for each algorithm, and a proof that each
-algorithm whose signature takes no randomness is `Deterministic` (its transitions ignore the coin).
-A `Machine` (`SigabaNeo/Trusted/Machine.lean`, the same model as attackers,
-[ASSUMPTIONS.md](ASSUMPTIONS.md)) is cslib-frontier's fair-coin
-`Turing.MultiTapePTM tapes Bool (Fin states)` with a clock `time`; it is stopped after `time` steps
-if it has not halted, so its worst-case number of steps over all inputs and coins is at most
-`time`. Internal parameters chosen by the
-implementation (a lattice dimension, say) live in the machines.
+**Implementations.** `Impl sig ops` gives a `Program ops` for each algorithm, and a proof that each
+algorithm whose signature takes no randomness is `Deterministic` (it calls no randomized IR). A
+`Program ops` ([`Program.lean`](../SigabaNeo/Trusted/Program.lean)) is one algorithm of an
+implementation graph at one index `κ`, with `ops` oracle channels: an `oracle` node named `"i"`
+queries channel `i`. It is the only model of computation: algorithms of primitives, attackers
+([ASSUMPTIONS.md](ASSUMPTIONS.md)) and reductions are all graph programs. Internal parameters
+chosen by the implementation (a lattice dimension, say) are named sizes of the graph, functions
+of `κ`.
 
-**Running an algorithm.** `Impl.run impl a pw xs` writes `encodeTuple (pw :: xs)` on the input tape,
-where `encodeTuple` is cslib-frontier's `encList encBits` (each variable framed, then concatenated),
-and decodes the output word with `decodeTuple (sig a).outputs.length`. A malformed output word
-decodes to empty variables. Use `pw = P.encodeParams n` at index `n`.
+**Running an algorithm.** `Impl.run impl a pw xs` runs the program on the word
+`encodeTuple (pw :: xs)`, where `encodeTuple` is cslib-frontier's `encList encBits` (each variable
+framed, then concatenated), and decodes the output word with `decodeTuple (sig a).outputs.length`.
+The word enters and leaves the graph through word ports (buffers of fixed-width elements,
+optionally followed by a length element; see `Program.lean`). A run that fails, or a malformed
+output word, decodes to empty variables. Use `pw = P.encodeParams n` at index `n`.
 
 ## Submissions and `Spec`
 
 ```lean
 structure Submission (P : Primitive) (R : Registry) where
-  uses : List (Fin P.oracles.length) := []                -- the oracles used
-  impl : ℕ → Impl P.sig (Oracle.join (uses.map P.oracles.get)).ops
-  deps : P.PropIndex → List (Premise R)  -- names, shapes, size schedules and required strengths
-  cost : P.Alg → CostRate                -- the claimed cost of each algorithm
+  uses  : List (Fin P.oracles.length) := []   -- the oracles used
+  graph : Implementation                      -- one algorithm per algorithm of the primitive
+  deps  : P.PropIndex → List (Premise R)      -- names, shapes, size schedules and required strengths
 
 def Spec (P : Primitive) (R : Registry) (u : Submission P R) : Prop :=
-  (∀ i, (∀ d ∈ u.deps i, d.Holds) →
-    ∀ I : ℕ → OracleImpl u.oracle.ops, u.oracle.Holds I → P.prop i u.oracle u.impl I) ∧
-  ∀ a, CostRate.Matches (u.algCost a) (u.cost a)
+  (u.graph.Valid ∧ u.Matches) ∧ ∃ h : u.Deterministic,
+    ∀ i, (∀ d ∈ u.deps i, d.Holds) →
+      ∀ I : ℕ → OracleImpl u.oracle.ops, u.oracle.Holds I → P.prop i u.oracle (u.impl h) I
 
 def Submission.Valid (u : Submission P R) (H : R.Strength) : Prop :=
   ∀ i, ∀ d ∈ u.deps i, d.Valid H
 ```
 
-`u.algCost a κ` is `Machine.executionCost` with the selected oracles' query prices.
-It adds the transition table length to the largest total of executed instructions and
-query charges on a single run, across all raw inputs, coins and replies. The clock stops
-a run at timeout. An early halt consumes only the instructions that ran.
+At index `κ`, algorithm `a` is the program `⟨u.graph, (P.sig a).name, κ⟩` (`Submission.program`).
+`u.Matches` checks the vocabulary version and the presence of every primitive algorithm.
+`u.graph.Valid` is the decidable check of the generic graph rules, and `u.Deterministic` says that
+the algorithms whose signatures take no randomness call no randomized IR; both default to
+`by decide` in the DSL.
 
-A [`sigaba problem`](DSL.md#8-problems) declaration names each assumption, parameter
-schedule, initial strength and allowed oracle. It generates `X.assumptions` and
+**A submission declares no cost.** The work `W`, latency `L` and IR sum `S` of each algorithm are
+size expressions in `κ` computed from the graph (the `cost` of every implementation it calls plus
+glue), and their orders `Θ(κ^d (log₂ κ)^e)` are computed by `Size.order`, which is proved sound
+([GRAPH.md](GRAPH.md#asymptotic-metrics)). They are compared outside the statement.
+
+A [`sigaba problem`](DSL.md#8-problems) declaration names the allowed assumptions and
+oracles. An assumption may have an explicit strength or a [ledger-managed schedule](ASSUMPTIONS.md).
+The problem generates `X.assumptions` and
 `X.registry`. A [`sigaba submission U`](DSL.md#9-submissions) declaration fills every
 hole and proves `U.target`. This target is `Submission.Goal P X.assumptions U.data`.
 Use `U.1` for `Spec P X.registry U.data` and `U.2` for
@@ -94,69 +104,30 @@ assumptions its premises name (`R.Holds H n` quantifies over the registered shap
 family of oracle implementations satisfying the oracles' properties.
 
 The trusted core never compares submissions. `SigabaNeo/Standings.lean` (outside it) ranks eligible
-`CheckedSubmission`s of one primitive by their largest claimed algorithm cost
-(`Submission.maxCost`); `Standings.rankedTogether` combines boards of several registries. Equal
-costs tie.
+`CheckedSubmission`s of one primitive by `Submission.score`: the orders of the metrics of every
+algorithm of the graph, in a priority the user chooses (by default work, latency, IR sum), packed
+by `Graph.pack` and compared lexicographically. `Standings.rankedTogether` combines boards of
+several registries. Equal scores tie.
 
 ## Attackers with oracles
 
-Propositions about games quantify over `Machine ops`, a machine with `ops` query channels
-(cslib-frontier's `runOracle`), run for `time` steps against a stateful oracle handler
-`Fin ops × List Bool → StateT σ PMF (List Bool)` (`Machine.runWith`). Its cost is
-`Machine.costWith c`: `Machine.cost` (as for attackers on assumptions, whose `descLen` counts the
-channels, [ASSUMPTIONS.md](ASSUMPTIONS.md)) plus the worst-case total charge `c` of its queries to
-the submission's oracles (`Machine.oracleCost`; game oracles are free).
+Propositions about games quantify over `Program ops`, a graph program with `ops` query channels,
+run against a stateful oracle handler `Fin ops × List Bool → StateT σ PMF (List Bool)`
+(`Program.runWith`). Its cost is `Program.costWith c`: `Program.cost` (as for attackers on
+assumptions, [ASSUMPTIONS.md](ASSUMPTIONS.md)) plus the charges of its queries to the submission's
+oracles (`Program.queryCost`: each oracle node pays the largest charge `c` of a query of at most
+its number of bits, every loop at its full count; game oracles are free).
 
 ## Examples
 
-The [one-time pad](../SigabaNeoStd/Foundations/OTP.lean) uses the same tape machines
-for two primitives. Both problems set `p := fun κ ↦ params κ κ`, so a key and a
-message each have κ bits at index κ.
-
-| Problem | Submission | Security requirement |
+| Submission | Correctness without a hardness premise | Security requirement and premise |
 | --- | --- | --- |
-| `OTP.LinearShannon` | `OTP.ShannonPad` | Perfect secrecy (`ShannonCipher`) |
-| `OTP.LinearCipher` | `OTP.LinearPad` | Semantic security (`Cipher`) |
+| [Regev](../SigabaNeoStd/Lattices/PKE/Regev.lean) for [`BitPKE`](../SigabaNeoStd/Lattices/PKE/BitPKE.lean) | Zero decryption error at every index | IND-CPA in the shared random oracle model, assuming decision LWE at `parameters κ` |
+| [ExpLUT](../AdvancedEncryption/PE/ExpLUT.lean) for [`GrowingBranchingPE`](../AdvancedEncryption/PE/GrowingBranchingPE.lean) | For authorized predicates, `Pr[DecryptionError] ≤ 1 / t` with `t = growth(2 ^ κ)` | Weak attribute hiding without an external oracle, assuming circular Ring-LWE at `Schedule.schedule Sw` |
 
-Both submissions prove correctness at every index and need no assumptions.
-The distinguishing advantage is zero in both games. Encryption and decryption
-each have tight quadratic worst-case execution cost. The maximum includes
-long raw inputs that consume the full clock during loading.
+Both security requirements use `DecisionHard` at `growth(2 ^ κ)`, which relates adversary
+cost to squared distinguishing advantage. Each submission requests `growth(2 ^ (32 * κ))` at size `κ`
+for its own hardness premise. See the [verification commands](../README.md#check-the-graph-submissions).
 
-The [polynomial hash problems](../SigabaNeoStd/Foundations/PolyUHF.lean) fill
-the primitive's `p` slot with [`Binary.params`](../SigabaNeoStd/Foundations/PolyUHF/Hash.lean).
-At every positive index κ the field is GF(2^κ). A digest and a block each have
-κ bits. A message can have any number of whole blocks from zero through κ.
-At κ = 0 the field is GF(2) and the only valid message is empty.
-
-| Problem | Submission | Key at κ ≥ 1 | Probability bound |
-| --- | --- | --- | --- |
-| `UniversalHash` | `PolynomialHash` | κ bits | Collision ≤ κ / 2^κ |
-| `PairwiseHash` | `PolynomialPUF` | 2κ bits | Adaptive prediction ≤ (κ + 1) / 2^κ |
-
-Both hashes start with t = 1 and update t ← tx + a for each block a. The
-universal hash returns t. The pairwise unpredictable hash uses the second
-half of its key as an independent pad y and returns xt + y. Its game lets
-the adversary see one digest before choosing a different message and guessing
-its digest. Both proofs are unconditional. `Binary.eps_negligible` proves
-negligibility for the actual rational bounds in the two problems.
-
-The [nine-tape machine](../SigabaNeoStd/Foundations/PolyUHF/Machine.lean)
-stores one feedback word for the chosen field basis at each index. Its
-transition table is charged. The primitive encodes all admissible lengths
-in unary, so the parameter word already has Θ(κ³) bits. The quadratic frame
-reader gives a degree-six clock, while the field computation contributes at
-most degree five. Both submissions prove tight Θ(κ⁶) worst-case execution
-cost for these machines. A sufficiently long raw input can spend the full
-clock in the loader.
-
-The generic lemmas `epsUHF_spec` and `epsPUF_spec` remain available for
-implementations with a fixed Mersenne prime.
-
-```lean
-import SigabaNeoStd.Foundations.PolyUHF
-open SigabaNeo.Foundations.PolyUHF
-
-example : PolynomialHash.target := PolynomialHash
-example : PolynomialPUF.target := PolynomialPUF
-```
+[`PolyMul`](../SigabaNeoStd/Graph/Examples/PolyMul.lean) shows two implementation graphs of one
+product and the metrics that separate them.

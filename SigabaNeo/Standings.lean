@@ -4,23 +4,32 @@ import SigabaNeo.Trusted.Submission
 # Standings
 
 Not trusted. Lean checks that a submission's claims are true; it never compares submissions. The
-local harness orders eligible submissions by their claimed costs: by the largest claimed growth
-over the algorithms (`Submission.maxCost`), equal ones in submission order. Nothing prevents a
-slower submission from being valid (docs/DSL.md, §10.4).
+local harness orders eligible submissions by the orders of the metrics of their graphs
+(`docs/GRAPH.md`), compared lexicographically in a priority the user chooses (`Submission.score`,
+`pack`); equal ones keep submission order. Nothing prevents a slower submission from being valid
+(docs/DSL.md, §10.4).
 -/
 
 namespace SigabaNeo
 
 variable {P : Primitive} {R : Registry}
 
-/-- The largest claimed cost growth over the algorithms of a submission. -/
-def Submission.maxCost (u : Submission P R) : CostRate := Finset.univ.sup u.cost
+/-- Pack algorithms by name so rearranging declarations cannot improve the score. -/
+def Graph.Implementation.score (g : Graph.Implementation)
+    (prio : Graph.Orders → List (Option Graph.Rate)) : ℕ :=
+  let rows := g.report.mergeSort (fun a b => decide (a.1 ≤ b.1))
+  Graph.pack (rows.flatMap fun (_, _, o) => prio o)
 
-/-- Recompute eligibility from the current schedule before ordering by claimed cost. -/
+/-- Within each algorithm use `prio` (by default work, latency, IR sum). Smaller is better. -/
+def Submission.score (u : Submission P R)
+    (prio : Graph.Orders → List (Option Graph.Rate) := fun o => [o.work, o.latency, o.irSum]) : ℕ :=
+  u.graph.score prio
+
+/-- Recompute eligibility from the current schedule before ordering by score. -/
 def rankSubmissions [Fintype P.PropIndex] (H : R.Strength) (entries : List (CheckedSubmission P R)) :
     List (CheckedSubmission P R) :=
   (eligibleSubmissions H entries).mergeSort
-    (fun x y => decide (x.submission.maxCost ≤ y.submission.maxCost))
+    (fun x y => decide (x.submission.score ≤ y.submission.score))
 
 /-- The local harness keeps the proof of each submission even when a revision makes
 its premises ineligible. The standings are computed from the current schedule. -/
@@ -46,13 +55,13 @@ def ranked [Fintype P.PropIndex] (s : Standings P R) : List (CheckedSubmission P
   rankSubmissions s.strength s.entries
 
 /-- Compare submissions for one problem across registry standings. Each entry retains its
-registry and proof. Equal claimed costs preserve board order, then submission order. -/
+registry and proof. Equal scores preserve board order, then submission order. -/
 def rankedTogether [Fintype P.PropIndex] (boards : List ((R : Registry) × Standings P R)) :
     List ((R : Registry) × CheckedSubmission P R) :=
   let eligible := boards.flatMap fun ⟨R, board⟩ =>
     (eligibleSubmissions board.strength board.entries).map fun e =>
       (⟨R, e⟩ : (R : Registry) × CheckedSubmission P R)
-  eligible.mergeSort (fun x y => decide (x.2.submission.maxCost ≤ y.2.submission.maxCost))
+  eligible.mergeSort (fun x y => decide (x.2.submission.score ≤ y.2.submission.score))
 
 theorem strength_recordAttack [DecidableEq R.Name] [∀ n, DecidableEq (R.Shape n)]
     (s : Standings P R) (n : R.Name) (θ : R.Shape n) (t : Growth)
