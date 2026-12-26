@@ -194,6 +194,74 @@ def polyModulusRegevProfile : LatticeProfile where
   logSamples := { lo := 2, hi := 3, d := 0, e := 1, lo_pos := by norm_num, lo_le_hi := by norm_num }
   dim_growing := Or.inl (by norm_num)
 
+/-- Overstretched-modulus Ring-LWE profile (`N ≈ κ`, `log₂ q ≈ κ^2`, `η = 2`, `m = 2(κ + 1)`):
+`d₀ = 1 + 2 - 4 = -1 < 0`, so LLL breaks both decision and search Ring-LWE in polynomial time
+(`d = 0, e = 1`), strictly below `secretGuessCost` (`4 · κ`). -/
+def overstretchedProfile : LatticeProfile :=
+  { standardProfile with
+    logq := { lo := 1, hi := 2, d := 2, e := 0, lo_pos := by norm_num, lo_le_hi := by norm_num }
+    logRatio := { lo := 1, hi := 2, d := 2, e := 0, lo_pos := by norm_num, lo_le_hi := by norm_num } }
+
+noncomputable def overstretchedRingSchedule : RingLWESchedule where
+  logN := standardRingSchedule.logN
+  logN_pos := standardRingSchedule.logN_pos
+  m := standardRingSchedule.m
+  m_pos := standardRingSchedule.m_pos
+  q κ := 2 ^ (κ ^ 2 + 1)
+  q_ge κ := by
+    calc 2 = 2 ^ 1 := rfl
+      _ ≤ 2 ^ (κ ^ 2 + 1) := Nat.pow_le_pow_right (by decide) (by omega)
+  η := standardRingSchedule.η
+  η_pos := standardRingSchedule.η_pos
+  secretMode := .cbd
+  profile := overstretchedProfile
+  fits := by
+    have hstd := standardRingSchedule.fits
+    have hq : overstretchedProfile.logq.InBand (fun κ => Real.logb 2 ((2 ^ (κ ^ 2 + 1) : ℕ) : ℝ)) ∧
+        overstretchedProfile.logRatio.InBand
+          (fun κ => Real.logb 2 (((2 ^ (κ ^ 2 + 1) : ℕ) : ℝ) / cbdWidth 2)) ∧
+        ∀ᶠ κ : ℕ in atTop, 1 ≤ Real.logb 2 (((2 ^ (κ ^ 2 + 1) : ℕ) : ℝ) / cbdWidth 2) := by
+      have hall : ∀ᶠ κ : ℕ in atTop,
+          (overstretchedProfile.logq.loMono.eval κ ≤ Real.logb 2 ((2 ^ (κ ^ 2 + 1) : ℕ) : ℝ) ∧
+            Real.logb 2 ((2 ^ (κ ^ 2 + 1) : ℕ) : ℝ) ≤ overstretchedProfile.logq.hiMono.eval κ) ∧
+          (overstretchedProfile.logRatio.loMono.eval κ ≤
+              Real.logb 2 (((2 ^ (κ ^ 2 + 1) : ℕ) : ℝ) / cbdWidth 2) ∧
+            Real.logb 2 (((2 ^ (κ ^ 2 + 1) : ℕ) : ℝ) / cbdWidth 2) ≤
+              overstretchedProfile.logRatio.hiMono.eval κ) ∧
+          1 ≤ Real.logb 2 (((2 ^ (κ ^ 2 + 1) : ℕ) : ℝ) / cbdWidth 2) := by
+        filter_upwards [eventually_ge_atTop 2] with κ hκ
+        have hlogq_eq :
+            Real.logb 2 ((2 ^ (κ ^ 2 + 1) : ℕ) : ℝ) = ((κ ^ 2 + 1 : ℕ) : ℝ) :=
+          logb_two_pow (κ ^ 2 + 1)
+        have hlo : (1 : ℝ) * (κ : ℝ) ^ (2 : ℝ) ≤ ((κ ^ 2 + 1 : ℕ) : ℝ) := by
+          rw [show (2 : ℝ) = ((2 : ℕ) : ℝ) by norm_num, Real.rpow_natCast]
+          exact_mod_cast (by omega : 1 * κ ^ 2 ≤ κ ^ 2 + 1)
+        have hhi : ((κ ^ 2 + 1 : ℕ) : ℝ) ≤ (2 : ℝ) * (κ : ℝ) ^ (2 : ℝ) := by
+          rw [show (2 : ℝ) = ((2 : ℕ) : ℝ) by norm_num, Real.rpow_natCast]
+          have : κ ^ 2 + 1 ≤ 2 * κ ^ 2 := by nlinarith
+          exact_mod_cast this
+        simp only [overstretchedProfile, Band.loMono, Band.hiMono, Mono.eval, cbdWidth_two,
+          div_one, hlogq_eq]
+        push_cast
+        rw [Real.rpow_zero]
+        refine ⟨⟨by simpa using hlo, by simpa using hhi⟩,
+          ⟨by simpa using hlo, by simpa using hhi⟩,
+          by exact_mod_cast (by omega : 1 ≤ κ ^ 2 + 1)⟩
+      exact ⟨hall.mono (fun _ h => h.1), hall.mono (fun _ h => h.2.1),
+        hall.mono (fun _ h => h.2.2)⟩
+    exact ⟨hstd.1, hq.1, hstd.2.2.1, hq.2.1, hstd.2.2.2.2.1, hq.2.2⟩
+
+/-- Sample-dominated BKZ regime (`N ≈ κ`, `η ≈ κ`, `log₂ q ≈ √κ`, `2^{Θ(κ^{3/4})}` samples):
+input scanning `gIn` at `(3/4, 0)` dominates sieve work `(1/2, 1)` while neither Arora–Ge nor BKW
+applies. -/
+def sampleDominatedBkzProfile : LatticeProfile where
+  dim := standardProfile.dim
+  logq := standardProfile.logq
+  eta := Band.exact 1 1 0 (by norm_num)
+  logRatio := standardProfile.logRatio
+  logSamples := { lo := 1, hi := 2, d := 3 / 4, e := 0, lo_pos := by norm_num, lo_le_hi := by norm_num }
+  dim_growing := standardProfile.dim_growing
+
 /-- Composite-factorial growing-noise counterexample (`η = κ`, `q | (2κ + 1)!`, `log₂ q ≈ 8 κ`):
 Arora–Ge polynomial vanishes identically mod `q`, so `aroraGeCost` must return `none`. -/
 def compositeFactorialGrowingProfile : LatticeProfile where

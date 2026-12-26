@@ -684,6 +684,82 @@ class AssumptionLedgerCLI(unittest.TestCase):
         self.assertTrue(c_sym.startswith("min("), c_sym)
         self.assertIn("53", c_sym)
 
+        # Also verify WHNF `evalStrengthJsonAt` and `effectiveCoversB` when `gAlg` and `gIn` tie at
+        # `(d = 0, e = 1)` on an opaque Arora-Ge schedule (`logSamples.hi` contains an `opaque`
+        # constant), exercising `growthMax` with symbolic `.c`:
+        arora_probe = """import AssumptionLedger.Tests.Schedules
+import AssumptionLedger.Report
+
+open Lean Meta Elab Command
+open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices.Schedules
+open AssumptionLedger AssumptionLedger.Report AssumptionLedger.Tests
+
+noncomputable def opaqueAroraProfile : LatticeProfile :=
+  { opaqueScaleProfile with
+    logSamples := {
+      lo := 6
+      hi := ((testOpaqueShift + 8 : ℕ) : ℚ)
+      d := 0
+      e := 1
+      lo_pos := by norm_num
+      lo_le_hi := by exact_mod_cast (by omega : 6 ≤ testOpaqueShift + 8)
+    } }
+
+axiom opaqueAroraFits :
+  opaqueAroraProfile.Fits
+    (fun κ => 2 ^ (testOpaqueShift + max 1 (Nat.log 2 κ)))
+    (fun κ => 2 ^ (Nat.sqrt κ + 1))
+    (fun _ => 2)
+    (fun κ => (2 * (κ + 1) ^ 6 + 1) * 2 ^ (testOpaqueShift + max 1 (Nat.log 2 κ)))
+
+noncomputable def opaqueAroraSchedule : RingLWESchedule where
+  logN κ := testOpaqueShift + max 1 (Nat.log 2 κ)
+  logN_pos _ := by have := le_max_left 1 (Nat.log 2 0); omega
+  m κ := 2 * (κ + 1) ^ 6 + 1
+  m_pos _ := by omega
+  q := opaqueScaleSchedule.q
+  q_ge := opaqueScaleSchedule.q_ge
+  η := opaqueScaleSchedule.η
+  η_pos := opaqueScaleSchedule.η_pos
+  secretMode := .cbd
+  profile := opaqueAroraProfile
+  fits := opaqueAroraFits
+
+def overExpTarget : Growth := growth(2 ^ κ)
+
+elab "#probe_opaque_arora" : command => do
+  let j ← liftTermElabM <| withTheReader Core.Context ({ · with maxHeartbeats := 0 }) do
+    let thetaExpr := mkConst ``opaqueAroraSchedule
+    let ledgerConst := mkConst ``ringLWEDecisionLedger
+    let entriesExpr := mkApp2 (mkConst ``LedgerAssumption.entries)
+      (mkConst ``approvedHeuristics) ledgerConst
+    let effJson ← evalStrengthJsonAt entriesExpr thetaExpr false
+    let overB ← evalBoolAt (mkAppN (mkConst ``LedgerAssumption.effectiveCoversB)
+      #[mkConst ``approvedHeuristics, ledgerConst, thetaExpr,
+        mkConst ``Subst.identity, mkConst ``overExpTarget])
+    return Json.mkObj [
+      ("schema", "sigaba-arora-probe/1"),
+      ("effectiveStrength", effJson),
+      ("eligible2PowKappa", Json.bool overB)
+    ]
+  IO.FS.writeFile "/out/result.json" (j.compress ++ "\\n")
+
+#probe_opaque_arora
+"""
+        arora_res = sigaba_ledger._run_lean_with_ledger(
+            Runtime(120),
+            arora_probe,
+            schema="sigaba-arora-probe/1",
+        )
+        self.assertTrue(arora_res["effectiveStrength"]["bounded"])
+        ag = arora_res["effectiveStrength"]["growth"]
+        self.assertEqual(
+            (ag["d_num"], ag["d_den"], ag["e_num"], ag["e_den"]),
+            (0, 1, 1, 1),
+        )
+        self.assertTrue(ag.get("c_symbolic"), ag)
+        self.assertFalse(arora_res["eligible2PowKappa"])
+
     def test_builtin_problem_holes_and_unregistered_family_rejected_cleanly(self):
         # `SigabaNeo.DSL.Tests.Task` has problem type hole `Msg := ?` and unregistered `ToyLWE`
         # families; `sigaba ledger check-submission` inspects `SigabaNeo.DSL.Tests.Answer` without

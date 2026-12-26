@@ -48,6 +48,23 @@ example : bkzQuantumCost bkwProfile =
     some ⟨159 / 190, 1, 0, by norm_num, Or.inl (by norm_num)⟩ := by
   decide +kernel
 
+-- Overstretched-modulus Ring-LWE (`log₂ q ≈ κ^2` on `N ≈ κ`) reduces to polynomial LLL `(13, 0, 1)`
+-- rather than `none`, preventing `SearchRingLWE` from falling back to `secretGuessCost = 4 * κ`:
+example : ringLWESearchLedger.effective overstretchedRingSchedule =
+    ((⟨13, 0, 1, by norm_num, Or.inr ⟨rfl, by norm_num⟩⟩ : Growth) : WithTop Growth) := by
+  decide +kernel
+
+example : ¬ EligibleAt (ringLWESearchLedger.effective overstretchedRingSchedule)
+    Subst.identity growth(2 ^ (3 * κ)) := by
+  decide +kernel
+
+-- Sample-dominated BKZ regime (`logSamples = (3/4, 0)` > `(1/2, 1)`) takes `gIn` instead of `none`:
+example : aroraGeCost sampleDominatedBkzProfile = none := by decide +kernel
+example : bkwCost sampleDominatedBkzProfile = none := by decide +kernel
+example : bkzQuantumCost sampleDominatedBkzProfile =
+    some ⟨2, 3 / 4, 0, by norm_num, Or.inl (by norm_num)⟩ := by
+  decide +kernel
+
 -- `effectiveStrength` is strictly below `provedStrength` on `standardRingSchedule`:
 example : ringLWESearchLedger.effective standardRingSchedule <
     ringLWESearchLedger.proved standardRingSchedule := by
@@ -104,7 +121,7 @@ example : EligibleAt (ringLWEDecisionLedger.effective opaqueScaleSchedule)
   dsimp only [LedgerAssumption.effectiveCoversB, entriesCoverB, entryCoversB,
     ringLWEDecisionLedger, ringLWEDecisionEntries, List.any, List.all,
     opaqueScaleSchedule, opaqueScaleProfile, standardProfile, Subst.identity]
-  norm_num [bkzClassicalCost, bkzQuantumCost, bkzSieveCost, bkzBetaScale,
+  norm_num [bkzClassicalCost, bkzQuantumCost, bkzSieveCost, bkzBetaScale, growthMax,
     aroraGeCost, bkwCost, Growth.covers]
 
 example : ¬ EligibleAt (ringLWEDecisionLedger.effective opaqueScaleSchedule)
@@ -113,7 +130,7 @@ example : ¬ EligibleAt (ringLWEDecisionLedger.effective opaqueScaleSchedule)
   dsimp only [LedgerAssumption.effectiveCoversB, entriesCoverB, entryCoversB,
     ringLWEDecisionLedger, ringLWEDecisionEntries, List.any, List.all,
     opaqueScaleSchedule, opaqueScaleProfile, standardProfile, Subst.identity]
-  norm_num [bkzClassicalCost, bkzQuantumCost, bkzSieveCost, bkzBetaScale,
+  norm_num [bkzClassicalCost, bkzQuantumCost, bkzSieveCost, bkzBetaScale, growthMax,
     aroraGeCost, bkwCost, Growth.covers]
 
 #assumption_ledger_report

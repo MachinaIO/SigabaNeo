@@ -165,15 +165,18 @@ def evalRatPartsAt (qExpr : Expr) : MetaM (Int × Nat) := do
 
 private def prettySymbolicCoeff (cExpr : Expr) : MetaM String := do
   let cShown ← try
-    withTheReader Core.Context ({ · with maxRecDepth := 512 }) (whnf cExpr)
+    withTransparency .all <|
+      withTheReader Core.Context ({ · with maxRecDepth := 1024 }) (whnf cExpr)
   catch _ =>
     pure cExpr
-  return formatExprRaw 24 cShown
+  let raw := formatExprRaw 10 cShown
+  return if raw.length > 4096 then (raw.take 4096).toString ++ "..." else raw
 
 def evalGrowthJsonAt (gExpr : Expr) : MetaM Json := do
-  let (dNum, dDen) ← evalRatPartsAt (mkApp (mkConst ``Growth.d) gExpr)
-  let (eNum, eDen) ← evalRatPartsAt (mkApp (mkConst ``Growth.e) gExpr)
-  let cExpr := mkApp (mkConst ``Growth.c) gExpr
+  let gWhnf ← withTransparency .all (whnf gExpr)
+  let (dNum, dDen) ← evalRatPartsAt (mkApp (mkConst ``Growth.d) gWhnf)
+  let (eNum, eDen) ← evalRatPartsAt (mkApp (mkConst ``Growth.e) gWhnf)
+  let cExpr := mkApp (mkConst ``Growth.c) gWhnf
   if let some (cNum, cDen) ← evalRatPartsAt? cExpr then
     return growthPartsToJson cNum cDen dNum dDen eNum eDen
   else
@@ -212,7 +215,7 @@ def evalStrengthJsonAt (entriesExpr : Expr) (thetaExpr : Expr)
       unless heurs.isEmpty do continue
     let costOpt ← withTransparency .all (whnf (mkApp (v.getArg! 8) thetaExpr))
     if costOpt.isAppOfArity ``Option.some 2 then
-      let gExpr := costOpt.getArg! 1
+      let gExpr ← withTransparency .all (whnf (costOpt.getArg! 1))
       let dPair ← evalRatPartsAt (mkApp (mkConst ``Growth.d) gExpr)
       let ePair ← evalRatPartsAt (mkApp (mkConst ``Growth.e) gExpr)
       let cExpr := mkApp (mkConst ``Growth.c) gExpr

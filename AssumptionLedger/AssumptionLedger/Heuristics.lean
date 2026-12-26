@@ -83,6 +83,54 @@ def _root_.SigabaNeo.Lattices.Schedules.RingLWESchedule.toModuleSchedule
 
 /-! ### Asymptotic cost formulas on `LatticeProfile` -/
 
+/-- Exponent-first maximum of two `Growth` bounds. Branching on the concrete rational exponents
+`(d, e)` before comparing `.c` keeps `(growthMax g₁ g₂).d` and `(growthMax g₁ g₂).e` definitionally
+concrete in WHNF even when `.c` contains symbolic (`opaque`) schedule parameters. -/
+def growthMax (g₁ g₂ : Growth) : Growth :=
+  if g₁.d < g₂.d ∨ (g₁.d = g₂.d ∧ g₁.e < g₂.e) then
+    g₂
+  else if g₂.d < g₁.d ∨ (g₂.d = g₁.d ∧ g₂.e < g₁.e) then
+    g₁
+  else
+    { c := max g₁.c g₂.c
+      d := g₁.d
+      e := g₁.e
+      c_pos := lt_of_lt_of_le g₁.c_pos (le_max_left _ _)
+      growing := g₁.growing }
+
+theorem growthMax_eq_max (g₁ g₂ : Growth) : growthMax g₁ g₂ = max g₁ g₂ := by
+  unfold growthMax
+  split_ifs with h12 h21
+  · have hlt : g₁ < g₂ :=
+      (growth_lt_iff_lex g₁ g₂).mpr (Or.imp id (fun ⟨hd, he⟩ => ⟨hd, Or.inl he⟩) h12)
+    exact (max_eq_right hlt.le).symm
+  · have hlt : g₂ < g₁ :=
+      (growth_lt_iff_lex g₂ g₁).mpr (Or.imp id (fun ⟨hd, he⟩ => ⟨hd, Or.inl he⟩) h21)
+    exact (max_eq_left hlt.le).symm
+  · have hd : g₁.d = g₂.d := le_antisymm
+      (not_lt.mp fun h => h21 (Or.inl h)) (not_lt.mp fun h => h12 (Or.inl h))
+    have he : g₁.e = g₂.e := le_antisymm
+      (not_lt.mp fun h => h21 (Or.inr ⟨hd.symm, h⟩)) (not_lt.mp fun h => h12 (Or.inr ⟨hd, h⟩))
+    rcases le_total g₁.c g₂.c with hle | hge
+    · have hg : g₁ ≤ g₂ := by
+        rcases lt_or_eq_of_le hle with hlt | hc
+        · exact le_of_lt ((growth_lt_iff_lex g₁ g₂).mpr (Or.inr ⟨hd, Or.inr ⟨he, hlt⟩⟩))
+        · exact le_of_eq (Growth.ext hc hd he)
+      rw [max_eq_right hg]
+      exact Growth.ext (max_eq_right hle) hd he
+    · have hg : g₂ ≤ g₁ := by
+        rcases lt_or_eq_of_le hge with hlt | hc
+        · exact le_of_lt ((growth_lt_iff_lex g₂ g₁).mpr
+            (Or.inr ⟨hd.symm, Or.inr ⟨he.symm, hlt⟩⟩))
+        · exact le_of_eq (Growth.ext hc hd.symm he.symm)
+      rw [max_eq_left hg]
+      exact Growth.ext (max_eq_left hge) rfl rfl
+
+private theorem dim_d_nonneg (p : LatticeProfile) : 0 ≤ p.dim.d := by
+  rcases p.dim_growing with hd | ⟨hd, _⟩
+  · exact hd.le
+  · exact hd.symm.le
+
 /-- Half-block-size scale `(factor, d, e)` (`β ≤ (2 · factor + o(1)) · κ^d (log₂ κ)^e`) for
 primal/dual BKZ under the Gaussian Shortest Vector Heuristic (`log₂ δ(β) ∼ (log₂ β) / (2 β)`):
 * **Sublattice BKZ (`0 < logRatio.d ∨ (logRatio.d = 0 ∧ 1 ≤ logRatio.e)`)**: the GSA `log₂ β`
@@ -111,9 +159,11 @@ def bkzBetaScale (p : LatticeProfile) : Option BkzScale :=
         factor_pos := by
           have hlf : 0 < logFactor := by
             dsimp only [logFactor]
-            rcases hgrow with hd | ⟨_, he⟩
-            · rw [if_pos hd]; exact hd
-            · rw [if_neg (by linarith)]; exact he
+            split_ifs with hd
+            · exact hd
+            · rcases hgrow with h | ⟨_, he⟩
+              · exact absurd h hd
+              · exact he
           have := p.dim.hi_pos
           have := p.logq.hi_pos
           have := p.logRatio.lo_pos
@@ -146,38 +196,82 @@ def bkzBetaScale (p : LatticeProfile) : Option BkzScale :=
   else
     none
 
-/-- Primal/dual BKZ cost under GSA (`log₂ δ(β) ∼ (log₂ β) / (2 β)`) and lattice sieving with
+/-- Primal/dual BKZ–LLL cost under GSA (`log₂ δ(β) ∼ (log₂ β) / (2 β)`) and lattice sieving with
 `twoSvpExp = 2 · svpExp` (`0.584` classical, `0.53` quantum). Applies when:
-1. `bkzBetaScale` succeeds (`q / σ ≥ 2^{5/2}` above Gaussian heuristic wrap-around, accounting for
-   the GSA `log₂ β` root-Hermite factor and full-block `d_emb = β` clamping);
-2. available scalar samples strictly exceed `max(dim, dim · log₂ q / log₂(q/σ))` so optimal BKZ
+1. `0 ≤ logq.d` and `q / σ ≥ 2^{5/2}` (`logRatio` is non-degenerate above Gaussian heuristic
+   wrap-around);
+2. available scalar samples strictly exceed `max(dim, dim · log₂ q / log₂(q/σ))` so optimal
    sublattice selection has enough equations;
-3. the BKZ exponent `(d, e)` is super-polynomial (`0 < d ∨ (d = 0 ∧ 1 < e)`) and strictly dominates
-   the `encodeSample` input-scanning exponent `(logSamples.d, logSamples.e)`. -/
+3. total cost is `growthMax gRed gIn`, combining lattice reduction work `gRed` (super-polynomial
+   sieving when `(s.d, s.e) > (0, 1)`, polynomial BKZ tour + SVP work when `(s.d, s.e) = (0, 1)`,
+   or multi-tape TM LLL / constant-block BKZ basis reduction `O(D^6 B^3)` at `(0, 1)` in the
+   overstretched modulus regime `d₀ < 0 ∨ (d₀ = 0 ∧ e₀ ≤ 0)`) with `encodeSample` input scanning
+   `gIn`. -/
 def bkzSieveCost (twoSvpExp : ℚ) (hpos : 0 < twoSvpExp) (p : LatticeProfile) : Option Growth :=
-  match bkzBetaScale p with
-  | none => none
-  | some s =>
-    let reqSampleDeg : ℚ := max p.dim.d (p.dim.d + p.logq.d - p.logRatio.d)
-    let okSamples : Bool :=
-      decide (0 < p.logSamples.d ∨
+  let reqSampleDeg : ℚ := max p.dim.d (p.dim.d + p.logq.d - p.logRatio.d)
+  if hdom :
+      0 ≤ p.logq.d ∧
+      (0 < p.logRatio.d ∨
+        (p.logRatio.d = 0 ∧ (0 < p.logRatio.e ∨ 5 / 2 ≤ p.logRatio.lo))) ∧
+      (0 < p.logSamples.d ∨
         (p.logSamples.d = 0 ∧ (1 < p.logSamples.e ∨
-          (p.logSamples.e = 1 ∧ reqSampleDeg < p.logSamples.lo))))
-    let okInput : Bool :=
-      decide (p.logSamples.d < s.d ∨ (p.logSamples.d = s.d ∧ p.logSamples.e < s.e))
-    if okSamples && okInput then
-      if h : 0 < s.d ∨ s.d = 0 ∧ 1 < s.e then
-        some {
-          c := twoSvpExp * s.factor
-          d := s.d
-          e := s.e
-          c_pos := mul_pos hpos s.factor_pos
-          growing := Or.imp id (fun ⟨hd, he⟩ => ⟨hd, by linarith⟩) h
-        }
+          (p.logSamples.e = 1 ∧ reqSampleDeg < p.logSamples.lo)))) then
+    have hdim : 0 ≤ p.dim.d := dim_d_nonneg p
+    have hlogq : 0 ≤ p.logq.d := hdom.1
+    have hsamp : 0 < p.logSamples.d ∨
+        (p.logSamples.d = 0 ∧ (1 < p.logSamples.e ∨
+          (p.logSamples.e = 1 ∧ reqSampleDeg < p.logSamples.lo))) := hdom.2.2
+    have hreq : 0 ≤ reqSampleDeg := le_trans hdim (le_max_left _ _)
+    let lllC : ℚ := 6 * reqSampleDeg + 3 * p.logq.d + 1
+    have hlllPos : 0 < lllC := by dsimp [lllC]; linarith
+    let gLll : Growth := {
+      c := lllC
+      d := 0
+      e := 1
+      c_pos := hlllPos
+      growing := Or.inr ⟨rfl, by norm_num⟩
+    }
+    let gRed : Growth :=
+      match bkzBetaScale p with
+      | none => gLll
+      | some s =>
+        if h : 0 < s.d ∨ s.d = 0 ∧ 1 < s.e then
+          { c := twoSvpExp * s.factor
+            d := s.d
+            e := s.e
+            c_pos := mul_pos hpos s.factor_pos
+            growing := Or.imp id (fun ⟨hd, he⟩ => ⟨hd, by linarith⟩) h }
+        else if s.d = 0 ∧ s.e = 1 then
+          { c := lllC + twoSvpExp * s.factor
+            d := 0
+            e := 1
+            c_pos := add_pos hlllPos (mul_pos hpos s.factor_pos)
+            growing := Or.inr ⟨rfl, by norm_num⟩ }
+        else
+          gLll
+    let inC : ℚ :=
+      if p.logSamples.d = 0 ∧ p.logSamples.e = 1 then
+        p.logSamples.hi + p.dim.d + p.logq.d
       else
-        none
-    else
-      none
+        p.logSamples.hi
+    have hinGrow : 0 < p.logSamples.d ∨ p.logSamples.d = 0 ∧ 0 < p.logSamples.e := by
+      rcases hsamp with hd | ⟨hd, he | ⟨he, _⟩⟩
+      · exact Or.inl hd
+      · exact Or.inr ⟨hd, by linarith⟩
+      · exact Or.inr ⟨hd, by linarith⟩
+    let gIn : Growth := {
+      c := inC
+      d := p.logSamples.d
+      e := p.logSamples.e
+      c_pos := by
+        have := p.logSamples.hi_pos
+        dsimp [inC]
+        split_ifs <;> linarith
+      growing := hinGrow
+    }
+    some (growthMax gRed gIn)
+  else
+    none
 
 /-- Classical BKZ + GSA + BDGL16 sieving (`2 · 0.292 = 0.584`). -/
 def bkzClassicalCost (p : LatticeProfile) : Option Growth :=
@@ -187,23 +281,44 @@ def bkzClassicalCost (p : LatticeProfile) : Option Growth :=
 def bkzQuantumCost (p : LatticeProfile) : Option Growth :=
   bkzSieveCost (53 / 100) (by norm_num) p
 
-/-- Quantum BKZ is strictly cheaper than classical BKZ whenever BKZ applies. -/
-theorem bkzQuantumCost_lt_classical (p : LatticeProfile) {tq tc : Growth}
+/-- Quantum BKZ never exceeds classical BKZ whenever BKZ applies (strictly cheaper in the
+super-polynomial sieve-dominated regime, and equal when LLL or input scanning dominates). -/
+theorem bkzQuantumCost_le_classical (p : LatticeProfile) {tq tc : Growth}
     (hq : bkzQuantumCost p = some tq) (hc : bkzClassicalCost p = some tc) :
-    tq < tc := by
+    tq ≤ tc := by
   unfold bkzQuantumCost bkzSieveCost at hq
   unfold bkzClassicalCost bkzSieveCost at hc
-  cases hs : bkzBetaScale p with
-  | none => simp [hs] at hq
-  | some s =>
-    simp only [hs] at hq hc
-    split_ifs at hq hc with hdom h
+  by_cases hdom :
+      0 ≤ p.logq.d ∧
+      (0 < p.logRatio.d ∨
+        (p.logRatio.d = 0 ∧ (0 < p.logRatio.e ∨ 5 / 2 ≤ p.logRatio.lo))) ∧
+      (0 < p.logSamples.d ∨
+        (p.logSamples.d = 0 ∧ (1 < p.logSamples.e ∨
+          (p.logSamples.e = 1 ∧
+            max p.dim.d (p.dim.d + p.logq.d - p.logRatio.d) < p.logSamples.lo))))
+  · rw [dif_pos hdom] at hq hc
     injection hq with hq'
     injection hc with hc'
-    subst hq' hc'
-    rw [growth_lt_iff_lex]
-    refine Or.inr ⟨rfl, Or.inr ⟨rfl, ?_⟩⟩
-    exact mul_lt_mul_of_pos_right (by norm_num) s.factor_pos
+    rw [← hq', ← hc', growthMax_eq_max, growthMax_eq_max]
+    refine max_le_max ?_ le_rfl
+    cases bkzBetaScale p with
+    | none => exact le_rfl
+    | some s =>
+      dsimp only
+      split_ifs with h1 h2
+      · apply le_of_lt
+        rw [growth_lt_iff_lex]
+        exact Or.inr ⟨rfl, Or.inr ⟨rfl, mul_lt_mul_of_pos_right (by norm_num) s.factor_pos⟩⟩
+      · apply le_of_lt
+        rw [growth_lt_iff_lex]
+        refine Or.inr ⟨rfl, Or.inr ⟨rfl, ?_⟩⟩
+        dsimp only
+        have : (53 / 100 : ℚ) * s.factor < (584 / 1000 : ℚ) * s.factor :=
+          mul_lt_mul_of_pos_right (by norm_num) s.factor_pos
+        linarith
+      · exact le_rfl
+  · rw [dif_neg hdom] at hq
+    cases hq
 
 /-- Arora–Ge algebraic linearization cost for `CBD(η)` errors. Applies when:
 1. `0 < dim.d`, `0 ≤ logq.d`, `(eta.d, eta.e) ≥ (0, 0)`, and `log₂ q` asymptotically exceeds
@@ -285,7 +400,7 @@ def aroraGeCost (p : LatticeProfile) : Option Growth :=
         split_ifs <;> positivity
       growing := hinGrow
     }
-    some (max gAlg gIn)
+    some (growthMax gAlg gIn)
   else
     none
 
@@ -333,7 +448,7 @@ def bkwCost (p : LatticeProfile) : Option Growth :=
       c_pos := p.logSamples.hi_pos
       growing := Or.inl hsampPos
     }
-    some (max gTable gIn)
+    some (growthMax gTable gIn)
   else
     none
 
