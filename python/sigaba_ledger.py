@@ -232,15 +232,18 @@ def check_compiled_submission(runtime: Runtime, module: str, theorem: str, *,
                               library: Path | None = None,
                               expected_problem: str = "",
                               expected_problem_module: str = "",
-                              already_replayed: bool = False) -> dict:
+                              already_replayed: bool = False,
+                              local_modules: list[str] | None = None) -> dict:
     """Evaluate `#assumption_ledger_check_request` in Bubblewrap on an already-compiled module
     directory `library` (or a provisioned Core/Ledger module when `library` is None) without
     elaborating or executing initializers from candidate modules."""
     module_name(module)
     lean_name(theorem)
+    if library is not None and (module == "AssumptionLedger" or module.startswith("AssumptionLedger.")):
+        raise Failure("resolution", f"module {module} shadows a pinned library")
     _ensure_ledger_built(runtime)
     request_id = fingerprint([module, theorem, expected_problem, expected_problem_module,
-                              secrets.token_hex(32)])
+                              already_replayed, local_modules, secrets.token_hex(32)])
     with tempfile.TemporaryDirectory(prefix="sigaba-ledger-req-") as req_tmp:
         req_file = Path(req_tmp) / "request.json"
         req_file.write_text(json.dumps({
@@ -248,6 +251,9 @@ def check_compiled_submission(runtime: Runtime, module: str, theorem: str, *,
             "module": module,
             "theorem": theorem,
             "skipReplay": bool(already_replayed),
+            "expectLocal": bool(library is not None),
+            "hasLocalList": bool(local_modules is not None),
+            "localModules": list(local_modules) if local_modules is not None else [],
         }))
         extra_ro: dict[str, Path] = {"/request.json": req_file}
         if library is not None:
@@ -255,7 +261,10 @@ def check_compiled_submission(runtime: Runtime, module: str, theorem: str, *,
             olean_only.mkdir()
             for olean in library.rglob("*.olean"):
                 if olean.is_file() and not olean.is_symlink():
-                    dest = olean_only / olean.relative_to(library)
+                    rel = olean.relative_to(library)
+                    if rel.parts[0] in {"AssumptionLedger", "AssumptionLedger.olean"}:
+                        raise Failure("resolution", f"module {rel} shadows a pinned library")
+                    dest = olean_only / rel
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(olean, dest)
             extra_ro["/modules"] = olean_only
@@ -305,7 +314,11 @@ def check_submission(*, project: Path | None, module: str, theorem: str,
                 source = Project(runtime, scratch, root, module, grants or {})
                 compile_modules(runtime, scratch, library, source.modules,
                                 approved=False, jobs=jobs)
-                elig = check_compiled_submission(runtime, module, theorem, library=library)
+                elig = check_compiled_submission(
+                    runtime, module, theorem,
+                    library=library,
+                    local_modules=[m["module"] for m in source.modules],
+                )
     if not elig.get("eligible"):
         reasons = list(elig.get("errors") or [])
         for p in elig.get("premises", []):

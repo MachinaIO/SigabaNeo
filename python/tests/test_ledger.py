@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -210,7 +211,7 @@ namespace ExampleProject.LedgerCase
 
 open SigabaNeo SigabaNeo.DSL
 
--- Eligible under AssumptionLedger (`κ^{1/3} < (53/800) κ^{1/2}`):
+-- Eligible under AssumptionLedger (`κ^{1/3} < (53/50) κ^{1/2}`):
 sigaba submission SearchRingLWEEligible : SearchRingLWEEcho where
   implementation := echoGraph
   Safe assumes RLWESearch (shape := testSched) at size κ with growth(2 ^ (κ ^ (1 / 3)))
@@ -226,7 +227,7 @@ namespace ExampleProject.LedgerCase
 
 open SigabaNeo SigabaNeo.DSL
 
--- Exceeds AssumptionLedger's `effectiveStrength` (`2 * κ > (53/800) κ^{1/2}`), even though it
+-- Exceeds AssumptionLedger's `effectiveStrength` (`2 * κ > (53/50) κ^{1/2}`), even though it
 -- compiles locally without importing AssumptionLedger:
 sigaba submission SearchRingLWEOverclaiming : SearchRingLWEEcho where
   implementation := echoGraph
@@ -514,13 +515,13 @@ class AssumptionLedgerCLI(unittest.TestCase):
         self.assertEqual(prem["ledgerId"], "RingLWE.Search")
         self.assertTrue(prem["provedStrength"]["bounded"])
         self.assertTrue(prem["effectiveStrength"]["bounded"])
-        # provedStrength is 4 * kappa^1, effectiveStrength is (53/800) * kappa^(1/2):
+        # provedStrength is 4 * kappa^1, effectiveStrength is (53/50) * kappa^(1/2):
         self.assertEqual((prem["provedStrength"]["growth"]["c_num"],
                           prem["provedStrength"]["growth"]["d_num"]), (4, 1))
         self.assertEqual((prem["effectiveStrength"]["growth"]["c_num"],
                           prem["effectiveStrength"]["growth"]["c_den"],
                           prem["effectiveStrength"]["growth"]["d_num"],
-                          prem["effectiveStrength"]["growth"]["d_den"]), (53, 800, 1, 2))
+                          prem["effectiveStrength"]["growth"]["d_den"]), (53, 50, 1, 2))
 
         # 2. SearchRingLWEOverclaiming passes plain `sigaba verify` (without --ledger) because
         # problem has no inline strength cap, and is REJECTED by `sigaba verify --ledger` (exit 1):
@@ -629,6 +630,36 @@ class AssumptionLedgerCLI(unittest.TestCase):
         )
         self.assertEqual((spoof_delab["verdict"], spoof_delab["phase"]), ("rejected", "ledger"))
         self.assertIn("ineligible premise", spoof_delab["diagnostic"])
+
+        # 7. Consumer project attempting to shadow the `AssumptionLedger` namespace is rejected at
+        # resolution (exit 2, phase="resolution"):
+        shadow_lib = '[[lean_lib]]\nname = "AssumptionLedger"\n'
+        orig_lakefile = (proj / "lakefile.toml").read_text()
+        try:
+            (proj / "lakefile.toml").write_text(orig_lakefile + "\n" + shadow_lib)
+            shadow_file = proj / "AssumptionLedger/Tests/RingLWEEligible.lean"
+            shadow_file.parent.mkdir(parents=True, exist_ok=True)
+            shadow_file.write_text(
+                LEDGER_PROJECT_FILES["ExampleProject/SearchRingLWEOverclaiming.lean"].replace(
+                    "SearchRingLWEOverclaiming", "RingLWEEligible"
+                )
+            )
+            for cmd in (
+                ("verify", "--project", str(proj),
+                 "--module", "AssumptionLedger.Tests.RingLWEEligible",
+                 "--theorem", "ExampleProject.LedgerCase.RingLWEEligible",
+                 "--ledger", "--json"),
+                ("ledger", "check-submission", "--project", str(proj),
+                 "--module", "AssumptionLedger.Tests.RingLWEEligible",
+                 "--theorem", "ExampleProject.LedgerCase.RingLWEEligible",
+                 "--json"),
+            ):
+                shadow_res = self.run_cli(*cmd, status=2)
+                self.assertEqual(shadow_res["phase"], "resolution")
+                self.assertIn("shadows a pinned library", shadow_res["diagnostic"])
+        finally:
+            (proj / "lakefile.toml").write_text(orig_lakefile)
+            shutil.rmtree(proj / "AssumptionLedger", ignore_errors=True)
 
     def test_opaque_equal_exponent_fails_closed_with_tied_symbolic_min(self):
         # Equal-exponent claim (`2 ^ (kappa ^ (1/2))`) against `opaqueScaleSchedule` (whose

@@ -765,18 +765,31 @@ private unsafe def handleSubmissionRequest (request : Json) : IO Json := do
       ("assumptions", Json.arr #[]),
       ("premises", Json.arr #[])
     ]
+  let expectLocal := (request.getObjValAs? Bool "expectLocal").toOption.getD false
+  let hasLocalList := (request.getObjValAs? Bool "hasLocalList").toOption.getD false
+  let expectedLocals :=
+    ((request.getObjValAs? (Array String) "localModules").toOption.getD #[]).map String.toName
   -- Step 1: Load environment with `loadExts := false` (before `enableInitializersExecution`) so NO
   -- candidate extension or initializer can execute before source safety, initializer absence,
-  -- theorem ownership, kernel replay and axioms are verified.
+  -- module origin/closure matching, theorem ownership, kernel replay and axioms are verified.
   let rawEnv ← importModules
     #[{module := `AssumptionLedger.Lattices}, {module := modName}] {} (loadExts := false)
+  let targetPath := (← findOLean modName).toString
+  if expectLocal && !targetPath.startsWith "/modules/" then
+    return failClosed "" "" #[s!"target module {modName} did not resolve to /modules/"]
   let mut checkSet : NameSet := {modName}
   let mut localMods : Array Name := #[]
   for m in rawEnv.header.moduleNames do
     let path := (← findOLean m).toString
     if path.startsWith "/modules/" then
+      if m == `AssumptionLedger || m.getRoot == `AssumptionLedger then
+        return failClosed "" "" #[s!"local module {m} shadows AssumptionLedger"]
       checkSet := checkSet.insert m
       localMods := localMods.push m
+  if hasLocalList then
+    unless localMods.size == expectedLocals.size && expectedLocals.all localMods.contains &&
+        localMods.contains modName do
+      return failClosed "" "" #["imported local modules differ from the selected source closure"]
   let codeIssues := forbiddenCodeAndInit rawEnv checkSet
   unless codeIssues.isEmpty do
     return failClosed "" "" (codeIssues.take 10)

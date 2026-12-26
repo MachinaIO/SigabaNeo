@@ -106,13 +106,13 @@ def bkzSieveCost (twoSvpExp : ℚ) (hpos : 0 < twoSvpExp) (p : LatticeProfile) :
   if okRatio && okSamples && okInput then
     if h : 0 < d ∨ d = 0 ∧ 1 < e then
       some {
-        c := twoSvpExp * p.dim.lo * p.logq.lo / p.logRatio.hi ^ 2
+        c := twoSvpExp * p.dim.hi * p.logq.hi / p.logRatio.lo ^ 2
         d := d
         e := e
         c_pos := by
-          have := p.dim.lo_pos
-          have := p.logq.lo_pos
-          have := p.logRatio.hi_pos
+          have := p.dim.hi_pos
+          have := p.logq.hi_pos
+          have := p.logRatio.lo_pos
           positivity
         growing := Or.imp id (fun ⟨hd, he⟩ => ⟨hd, by linarith⟩) h
       }
@@ -143,10 +143,10 @@ theorem bkzQuantumCost_lt_classical (p : LatticeProfile) {tq tc : Growth}
   rw [growth_lt_iff_lex]
   refine Or.inr ⟨rfl, Or.inr ⟨rfl, ?_⟩⟩
   dsimp only
-  have h1 := p.dim.lo_pos
-  have h2 := p.logq.lo_pos
-  have h3 := p.logRatio.hi_pos
-  have hnum : (53 / 100 : ℚ) * p.dim.lo * p.logq.lo < (584 / 1000 : ℚ) * p.dim.lo * p.logq.lo := by
+  have h1 := p.dim.hi_pos
+  have h2 := p.logq.hi_pos
+  have h3 := p.logRatio.lo_pos
+  have hnum : (53 / 100 : ℚ) * p.dim.hi * p.logq.hi < (584 / 1000 : ℚ) * p.dim.hi * p.logq.hi := by
     nlinarith
   exact div_lt_div_of_pos_right hnum (by positivity)
 

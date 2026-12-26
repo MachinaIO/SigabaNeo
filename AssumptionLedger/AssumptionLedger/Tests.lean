@@ -25,17 +25,17 @@ open SigabaNeo SigabaNeo.DSL
 open SigabaNeo.Lattices SigabaNeo.Lattices.Schedules
 open AssumptionLedger AssumptionLedger.Attacks.Unconditional
 
--- Unconditional provedStrength (`4 * κ`) vs conditional effectiveStrength (`53/800 * κ^{1/2}`):
+-- Unconditional provedStrength (`4 * κ`) vs conditional effectiveStrength (`53/50 * κ^{1/2}`):
 example : ringLWESearchLedger.proved standardRingSchedule =
     ((⟨4, 1, 0, by norm_num, Or.inl (by norm_num)⟩ : Growth) : WithTop Growth) := by
   decide +kernel
 
 example : ringLWESearchLedger.effective standardRingSchedule =
-    ((⟨53 / 800, 1 / 2, 0, by norm_num, Or.inl (by norm_num)⟩ : Growth) : WithTop Growth) := by
+    ((⟨53 / 50, 1 / 2, 0, by norm_num, Or.inl (by norm_num)⟩ : Growth) : WithTop Growth) := by
   decide +kernel
 
 example : ringLWEDecisionLedger.effective standardRingSchedule =
-    ((⟨53 / 800, 1 / 2, 0, by norm_num, Or.inl (by norm_num)⟩ : Growth) : WithTop Growth) := by
+    ((⟨53 / 50, 1 / 2, 0, by norm_num, Or.inl (by norm_num)⟩ : Growth) : WithTop Growth) := by
   decide +kernel
 
 -- `effectiveStrength` is strictly below `provedStrength` on `standardRingSchedule`:

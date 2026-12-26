@@ -170,6 +170,7 @@ def run(*, project: Path | None, module: str, theorem: str = "", against: Path |
                     expected_problem=evidence["problem"],
                     expected_problem_module=evidence["problemModule"],
                     already_replayed=True,
+                    local_modules=[m["module"] for m in modules] if root is not None else None,
                 )
                 info["ledgerEligible"] = bool(elig.get("eligible"))
                 info["ledgerAssumptions"] = elig.get("assumptions", [])
