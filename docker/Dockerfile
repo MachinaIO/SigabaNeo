@@ -41,7 +41,7 @@ RUN --network=none lake --no-cache build SigabaNeo SigabaNeoDSL SigabaNeoStd
 
 COPY python/Resolve.lean python/sigaba_cli.py python/sigaba_project.py python/sigaba_runtime.py \
      python/sigaba_statement.py python/sigaba_verify.py python/sigaba_release.py \
-     python/sigaba_graph.py ./python/
+     python/sigaba_graph.py python/sigaba_ledger.py ./python/
 COPY --chmod=0755 bin/sigaba /core/bin/sigaba
 ENV PATH=/core/bin:$PATH
 USER 1000:1000

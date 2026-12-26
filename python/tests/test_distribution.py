@@ -146,7 +146,8 @@ class Presence(unittest.TestCase):
         for file in ("lake-manifest.json", "lean-toolchain", "lakefile.toml", "bin/sigaba",
                      "python/Resolve.lean", "python/sigaba_cli.py", "python/sigaba_project.py",
                      "python/sigaba_runtime.py", "python/sigaba_statement.py",
-                     "python/sigaba_verify.py", "python/sigaba_release.py", "python/sigaba_graph.py"):
+                     "python/sigaba_verify.py", "python/sigaba_release.py", "python/sigaba_graph.py",
+                     "python/sigaba_ledger.py"):
             (core / file).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / file, core / file)
         for lib in ("SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd"):

@@ -178,7 +178,8 @@ class Runtime:
                          else "sha256:" + self.core_digest)
         verifier_files = ("bin/sigaba", "python/sigaba_cli.py", "python/sigaba_verify.py",
                           "python/sigaba_project.py", "python/sigaba_runtime.py",
-                          "python/sigaba_statement.py", "python/Resolve.lean")
+                          "python/sigaba_statement.py", "python/sigaba_ledger.py",
+                          "python/Resolve.lean")
         self.identity = dict(coreRevision=self.revision, coreDigest=self.core_digest,
                              leanToolchain=self.pin, verifierDigest=fingerprint({
                                  f: digest((CORE / f).read_bytes())

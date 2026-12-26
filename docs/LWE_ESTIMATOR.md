@@ -19,9 +19,9 @@ estimator's formula for the number of operations of attack `a`, evaluated in fix
 
 ## What is not proved, and cannot be
 
-`HardAt` quantifies over every Turing machine, so "`H` is not refuted" in that sense is LWE
-hardness itself. "`H + 1` is refuted" in that sense needs a Turing machine that runs the attack
-with a proven cost and success probability. The estimator's costs rest on heuristics, some of
+`HardAt` quantifies over every graph program (`Program`, [GRAPH.md](GRAPH.md)), so "`H` is not
+refuted" in that sense is LWE hardness itself. "`H + 1` is refuted" in that sense needs a graph
+program that runs the attack with a proven cost (`Program.cost`) and success probability. The estimator's costs rest on heuristics, some of
 which are false as stated or open:
 
 | Heuristic | Used by | Status |
