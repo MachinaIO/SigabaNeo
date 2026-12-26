@@ -1,5 +1,5 @@
 import PE.ExpLUT.Impl.RingInBoxRun
-import SigabaNeoStd.Machines.IRMachine.ExpLUTWords.F1
+import PE.ExpLUT.Impl.Words.F1
 
 /-!
 # The time of the `InBox` program
@@ -14,7 +14,7 @@ from below.
 namespace AdvancedEncryption.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Examples.Regev.LogicTM SigabaNeo.IRMachines.ExpLUTRing
+open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing
 open SigabaNeo.IRMachines.ExpLUTBox SigabaNeo.IRMachines.ExpLUTWords Cslib Turing
 
 namespace InBoxTM

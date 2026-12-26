@@ -26,6 +26,8 @@ there.
 
 namespace AdvancedEncryption.ExpLUT.Correct
 
+open SigabaNeo.Primitives
+
 open SigabaNeo SigabaNeo.DSL Cslib Cslib.Probability AdvancedEncryption.PE
 open AdvancedEncryption.PE.BranchingProgram AdvancedEncryption.PE.BranchingProgram.Growing Dim Samplers Predicate Bounds Arch
 

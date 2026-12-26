@@ -14,7 +14,7 @@ appends at most one bit and sweeps every tape, so the time is `Θ((n N K²)²)`.
 namespace AdvancedEncryption.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Examples.Regev.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
 open SigabaNeo.Lattices
 
 namespace GInvTTM

@@ -3,7 +3,9 @@
 Import `SigabaNeoDSL` for the syntax. Use ordinary Lean namespaces, definitions and lemmas
 for shared material. The five declaration headers are parameterless. Each uses the exact
 file name without `.lean`, including case. Declare `Fixed` in `Fixed.lean` and `EchoIdentity`
-in `EchoIdentity.lean`.
+in `EchoIdentity.lean`. Use one simple, descriptive name per file. Put helper modules
+under `EchoIdentity/` and keep `Fixed` independent of that directory. A surrounding Lean
+namespace supplies qualification. Follow the [layout check](standard-library.md) before building.
 
 | Form | What it supplies |
 | --- | --- |

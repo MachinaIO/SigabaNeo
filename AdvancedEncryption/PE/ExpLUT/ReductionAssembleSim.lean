@@ -1,7 +1,7 @@
 import PE.ExpLUT.ReductionAssembleClosed
 import PE.ExpLUT.ReductionSetupInit
 import PE.ExpLUT.ReductionSetupRun
-import SigabaNeoStd.Machines.Graph.ExpLUTXf.SimInterp
+import SigabaNeoStd.Graph.OracleXf.SimInterp
 
 /-!
 # The assembly of the reduction: the pieces
@@ -271,16 +271,16 @@ theorem run_selCheck (f : String → Array ℕ) (Z : Store) (env : String → �
   have hcall := Stp.run_call_own C A kA a oAndNot [] [fr "r.one1", fr "r.sel"] [fr "r.t"]
     [[1], [b]] f Z env ⟨rfl, rfl⟩
     (by
-      simp only [oAndNot, SigabaNeo.Examples.Regev.AndNot, SigabaNeo.Examples.Regev.pt,
+      simp only [oAndNot, SigabaNeo.Graph.Ops.AndNot, SigabaNeo.Graph.Ops.pt,
         List.zip_cons_cons, List.zip_nil_right, List.mapM_cons, List.mapM_nil, Size.eval]
       rw [r1, r2]; simp only [pure_bind])
     (by
-      simp only [oAndNot, SigabaNeo.Examples.Regev.AndNot, SigabaNeo.Examples.Regev.pt,
+      simp only [oAndNot, SigabaNeo.Graph.Ops.AndNot, SigabaNeo.Graph.Ops.pt,
         List.zip_cons_cons, List.zip_nil_right, List.all_cons, List.all_nil, Size.eval]
       simp; omega) rfl rfl rfl
     (by
       intro p hp
-      simp only [oAndNot, SigabaNeo.Examples.Regev.AndNot, List.zip_cons_cons, List.zip_nil_right,
+      simp only [oAndNot, SigabaNeo.Graph.Ops.AndNot, List.zip_cons_cons, List.zip_nil_right,
         List.mem_singleton] at hp
       subst hp
       dsimp only [fr]
@@ -298,11 +298,11 @@ theorem run_selCheck (f : String → Array ℕ) (Z : Store) (env : String → �
   simp only [Node.runAll, hcall', pure_bind]
   set f1 := Stp.writes f [(fr "r.t", [t])] with hf1
   have hf1t : f1 "r.t" = #[t] := by
-    simp [hf1, Stp.writes, oAndNot, SigabaNeo.Examples.Regev.AndNot, fr, SigabaNeo.Examples.Regev.elem, htdef]
+    simp [hf1, Stp.writes, oAndNot, SigabaNeo.Graph.Ops.AndNot, fr, SigabaNeo.Graph.Ops.elem, htdef]
   have hf1one : f1 "r.one1" = #[1] := by
-    simp [hf1, Stp.writes, oAndNot, SigabaNeo.Examples.Regev.AndNot, fr, h1]
+    simp [hf1, Stp.writes, oAndNot, SigabaNeo.Graph.Ops.AndNot, fr, h1]
   have hf1t2 : (f1 "r.t2").size = 1 := by
-    simp [hf1, Stp.writes, oAndNot, SigabaNeo.Examples.Regev.AndNot, fr, ht2]
+    simp [hf1, Stp.writes, oAndNot, SigabaNeo.Graph.Ops.AndNot, fr, ht2]
   have r3 : (readRef kA (Stp.own C f1 Z) env (fr "r.t") 1 : NB (List ℕ)) = pure [t] := by
     rw [Stp.readRef_fr (C := C) (kA := kA) (f := f1) (Z := Z) (env := env) "r.t" mem_t 1
       (by simp [hf1t])]

@@ -147,7 +147,6 @@ theorem map4 {α β γ δ ε : Type} (p : PMF α) (f : α → β) (g : β → γ
   funext a
   exact hF a
 
-
 /-- `keyCoinLaw` at a positive length, mapped, as one map of the box coins through `keyTryR`. -/
 theorem keyCoinLaw_map {β : Type} (S : ℕ) (hS : 0 < S) (t : ℕ) (mpk : MPKt (dims S (t + 1)) (t + 1))
     (ct : CTt (dims S (t + 1)) (t + 1)) (x : Pos (t + 1) → ℕ)
@@ -368,7 +367,7 @@ deterministic continuation. -/
 theorem run_bind_map {α β γ : Type} (μ : PMF γ) (g : γ → α) (h : γ → β) (x : NB α)
     (f : α → NB β) (hx : x.run = μ.map (fun c => some (g c))) (hf : ∀ c, f (g c) = pure (h c)) :
     (x >>= f).run = μ.map (fun c => some (h c)) := by
-  rw [SigabaNeo.Examples.Regev.Red.runB_bind, hx, PMF.map, PMF.bind_bind, PMF.map]
+  rw [SigabaNeo.Graph.Ports.runB_bind, hx, PMF.map, PMF.bind_bind, PMF.map]
   congr 1
   funext c
   simp only [Function.comp_apply, PMF.pure_bind]

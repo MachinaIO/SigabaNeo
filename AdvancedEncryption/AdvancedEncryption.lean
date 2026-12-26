@@ -1,4 +1,4 @@
-import PredicateEncryption
+import SigabaNeoStd.Primitives.PredicateEncryption
 import PE.GrowingBranchingPE
 import PE.Utils.Game.Generic
 import PE.Utils.Game.OneSetup

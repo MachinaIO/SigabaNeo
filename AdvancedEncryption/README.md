@@ -1,9 +1,14 @@
 # AdvancedEncryption
 
-This Lake package contains the [predicate-encryption primitive](PredicateEncryption.lean), the problem
+This package uses the [predicate-encryption primitive](../SigabaNeoStd/Primitives/PredicateEncryption.lean)
+from Std. It contains the problem
 [`GrowingBranchingPE`](PE/GrowingBranchingPE.lean) and the [ExpLUT submission](PE/ExpLUT.lean).
 Build the core with `lake build` at the repository root, then run `lake build` in this
 directory. The packages share the core's dependencies (`packagesDir = "../.lake/packages"`).
+
+The [ExpLUT implementation](PE/ExpLUT/) includes its own [machines](PE/ExpLUT/Impl/)
+and uses the shared [graph transformations](../SigabaNeoStd/Graph/OracleXf/) and
+[operations](../SigabaNeoStd/Graph/Ops.lean) from Std.
 
 ## The primitive
 

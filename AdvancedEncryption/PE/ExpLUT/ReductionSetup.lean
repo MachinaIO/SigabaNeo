@@ -22,8 +22,8 @@ noncomputable section
 namespace AdvancedEncryption.ExpLUT.Red
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Dim Arch
-open SigabaNeo.Examples.Regev.Red (byName setAt put_byName put_append zeroStore zeroStore_lookup
-  setAt_full zip_map_self lift_bind_congr)
+open SigabaNeo.Graph.Ports (byName setAt put_byName put_append zeroStore zeroStore_lookup
+  setAt_full zip_map_self)
 
 namespace Stp
 
@@ -93,22 +93,22 @@ theorem run_fill_pre (b : String) (L W : ℕ) (ao : Array ℕ) (bA : Buffer)
     (hszk : 1 ≤ (f "r.inl").size) (hkb : ∀ x ∈ (f "r.inl").toList.take 1, x < 2 ^ W)
     (hlo : Z.lookup b = some ao) (hbA : A.buffer? b = some bA)
     (hszo : (lexp A b).eval kA env ≤ ao.size)
-    (hwo : ∀ x ∈ SigabaNeo.Examples.Regev.chunks ((lexp A b).eval kA env) ((wexp A b).eval kA env)
-      ((SigabaNeo.Examples.Regev.natsToBits (SigabaNeo.Examples.Regev.fit L
+    (hwo : ∀ x ∈ SigabaNeo.Graph.Ops.chunks ((lexp A b).eval kA env) ((wexp A b).eval kA env)
+      ((SigabaNeo.Graph.Ops.natsToBits (SigabaNeo.Graph.Ops.fit L
         ((f "r.in").toList.take L))).take (((f "r.inl").toList.take 1).headD 0)),
       x < 2 ^ bA.width.eval kA env) :
     Node.run (rgraph C A kA a) kA HB (.call oPW [lexp A b, wexp A b, cs L, cs W]
         [fr "r.in", fr "r.inl"] [fr (ap ++ b), fr "r.il"]) env (own C f Z) =
-      (writeRef (rgraph C A kA a) kA (own C f (Z.put b (setAt ao 0 (SigabaNeo.Examples.Regev.chunks ((lexp A b).eval kA env)
+      (writeRef (rgraph C A kA a) kA (own C f (Z.put b (setAt ao 0 (SigabaNeo.Graph.Ops.chunks ((lexp A b).eval kA env)
         ((wexp A b).eval kA env)
-        ((SigabaNeo.Examples.Regev.natsToBits (SigabaNeo.Examples.Regev.fit L
+        ((SigabaNeo.Graph.Ops.natsToBits (SigabaNeo.Graph.Ops.fit L
           ((f "r.in").toList.take L))).take (((f "r.inl").toList.take 1).headD 0)))))) env (fr "r.il")
         [min (min (((f "r.inl").toList.take 1).headD 0) L)
           ((lexp A b).eval kA env * (wexp A b).eval kA env) % 2 ^ W] : NB Store) := by
   have e0 : ∀ r : String, (fr r).idx.eval kA env = 0 := fun r => by
     simp [fr, Index.eval, Size.eval]
   have ecs : ∀ n, (cs n).eval kA env = n := fun _ => rfl
-  have := SigabaNeo.Examples.Regev.Red.run_fill (rgraph C A kA a) kA (own C f Z) env (lexp A b)
+  have := SigabaNeo.Graph.Ports.run_fill (rgraph C A kA a) kA (own C f Z) env (lexp A b)
     (wexp A b) (cs L) (cs W) (fr "r.in") (fr "r.inl") (fr (ap ++ b)) (fr "r.il") (f "r.in") (f "r.inl") ao
     (bA.prefixed ap)
     (lookup_own C f Z _ (by decide)) (by rw [e0]; simpa [ecs] using hszy)
@@ -136,7 +136,7 @@ theorem run_len_pre (b : String) (W : ℕ) (ao : Array ℕ) (bA : Buffer)
   have e0 : ∀ r : String, (fr r).idx.eval kA env = 0 := fun r => by
     simp [fr, Index.eval, Size.eval]
   have ecs : ∀ n, (cs n).eval kA env = n := fun _ => rfl
-  have := SigabaNeo.Examples.Regev.Red.run_len (rgraph C A kA a) kA (own C f Z) env (lexp A b)
+  have := SigabaNeo.Graph.Ports.run_len (rgraph C A kA a) kA (own C f Z) env (lexp A b)
     (wexp A b) (cs W) (fr "r.il") (fr (ap ++ b)) (f "r.il") ao (bA.prefixed ap)
     (lookup_own C f Z _ (by decide)) (by rw [e0]; simpa [ecs] using hszk)
     (by rw [e0]; simpa [ecs] using hkb)
@@ -229,23 +229,23 @@ theorem run_fillInputs (inst : Bridge.CInst C.D) (hW : WideEnough C) (ins : List
       simp only [ilOf, shapes_cons, List.zip_cons_cons]; rfl
     rw [hilOf]
     simp only [fillInputs, shapes_cons, Node.runAll_cons]
-    have hval : SigabaNeo.Examples.Regev.chunks ((lexp A b0).eval kA (A.sizeEnv kA))
+    have hval : SigabaNeo.Graph.Ops.chunks ((lexp A b0).eval kA (A.sizeEnv kA))
         ((wexp A b0).eval kA (A.sizeEnv kA))
-        ((SigabaNeo.Examples.Regev.natsToBits (SigabaNeo.Examples.Regev.fit C.inpLen
+        ((SigabaNeo.Graph.Ops.natsToBits (SigabaNeo.Graph.Ops.fit C.inpLen
           ((fE C inst 0 "r.in").toList.take C.inpLen))).take
           (((fE C inst 0 "r.inl").toList.take 1).headD 0)) =
-        SigabaNeo.Examples.Regev.chunks n0 w0 C.inp := by
+        SigabaNeo.Graph.Ops.chunks n0 w0 C.inp := by
       rw [fE_r_in, fE_r_inl]
       have hl : (bitsToNats C.inp).length = C.inpLen := by simp [bitsToNats, Consts.inpLen]
       simp only [List.toList_toArray, List.take_of_length_le (le_of_eq hl), List.take_succ_cons,
         List.take_zero, List.headD_cons]
-      rw [show SigabaNeo.Examples.Regev.fit C.inpLen (bitsToNats C.inp) = bitsToNats C.inp by
-        simp [SigabaNeo.Examples.Regev.fit, ← hl]]
-      simp [SigabaNeo.Examples.Regev.natsToBits, bitsToNats, Function.comp_def, Consts.inpLen]
+      rw [show SigabaNeo.Graph.Ops.fit C.inpLen (bitsToNats C.inp) = bitsToNats C.inp by
+        simp [SigabaNeo.Graph.Ops.fit, ← hl]]
+      simp [SigabaNeo.Graph.Ops.natsToBits, bitsToNats, Function.comp_def, Consts.inpLen]
       rfl
-    have hlen0 : (SigabaNeo.Examples.Regev.chunks n0 w0 C.inp).length =
+    have hlen0 : (SigabaNeo.Graph.Ops.chunks n0 w0 C.inp).length =
         (Array.replicate (bA0.length.eval kA (A.sizeEnv kA)) 0).size := by
-      simp [SigabaNeo.Examples.Regev.chunks, hn0, lexp_of A b0 bA0 hbA0]
+      simp [SigabaNeo.Graph.Ops.chunks, hn0, lexp_of A b0 bA0 hbA0]
     rw [run_fill_pre C A kA a (fE C inst 0) (zeroStore A kA) (A.sizeEnv kA) b0
       C.inpLen C.W (Array.replicate (bA0.length.eval kA (A.sizeEnv kA)) 0) bA0
       (by simp [fE_r_in, bitsToNats, Consts.inpLen])
@@ -270,7 +270,7 @@ theorem run_fillInputs (inst : Bridge.CInst C.D) (hW : WideEnough C) (ins : List
     rw [run_lens C A kA a (fE C inst il) il (fE_r_il C inst il) hilW bs hfs' _ fun b hb => by
       obtain ⟨bA, hbA, -⟩ := hfs' b hb
       exact sizeOK_put A kA _ b0 b _ hsz0' (sizeOK_zero A kA b bA hbA)
-        (by simp [SigabaNeo.Examples.Regev.chunks, hn0])]
+        (by simp [SigabaNeo.Graph.Ops.chunks, hn0])]
     congr 2
     unfold Implementation.initStore
     simp only [Program.wordIn, List.map_cons, List.zip_cons_cons, List.foldl_cons, List.map_map,

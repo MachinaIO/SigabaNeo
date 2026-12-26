@@ -1,4 +1,4 @@
-import PredicateEncryption
+import SigabaNeoStd.Primitives.PredicateEncryption
 
 /-!
 # The universe and the channels of the attribute-hiding experiment

@@ -1,5 +1,5 @@
 import PE.ExpLUT.RunStepSafe
-import SigabaNeoStd.Machines.Graph.Run
+import SigabaNeoStd.Graph.Run
 
 /-!
 # Programs whose run cannot fail

@@ -13,7 +13,7 @@ row and `22` a swap buffer `U`. `mask` runs twice: the first row of `n` ring ele
 namespace AdvancedEncryption.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Examples.Regev.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
 
 namespace GInvTTM
 

@@ -1,6 +1,6 @@
 import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.SampU
-import SigabaNeoStd.Machines.IRMachine.ExpLUTSamp.Bit
+import PE.ExpLUT.Impl.Samp.Bit
 
 /-!
 # `SampleBit` on column primitives

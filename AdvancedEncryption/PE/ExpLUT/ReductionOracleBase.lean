@@ -1,11 +1,10 @@
 import PE.ExpLUT.ReductionGoals
-import SigabaNeoStd.Examples.Regev.ReductionOracleBase
+import SigabaNeoStd.Graph.Ports.Query
 
 /-!
 # The replaced oracle nodes of the attribute-hiding reduction: stores and single steps
 
-Shared tools of the proof of `Red.OracleGoal` (`PE.ExpLUT.ReductionOracle`), after the Regev
-reduction's `ReductionOracleBase`:
+Shared tools of the proof of `Red.OracleGoal` (`PE.ExpLUT.ReductionOracle`).
 
 * `Eg C F`: the reduction's own part of the store with the contents `F name` in each own buffer;
   `E C inst il st` is `Eg C (fE …)` (`E_eq`). Reading and writing an own buffer of

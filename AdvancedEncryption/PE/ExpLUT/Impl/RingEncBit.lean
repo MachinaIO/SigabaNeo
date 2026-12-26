@@ -1,10 +1,10 @@
 import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.IR
-import SigabaNeoStd.Examples.Regev.Impl.ArithBlocks
-import SigabaNeoStd.Examples.Regev.Impl.Const
-import SigabaNeoStd.Examples.Regev.Impl.Logic
+import SigabaNeoStd.Graph.Ops.ArithBlocks
+import SigabaNeoStd.Graph.Ops.Const
+import SigabaNeoStd.Graph.Ops.Logic
 import SigabaNeoStd.Machines.Prog.RegMacros
-import SigabaNeoStd.Machines.IRMachine.ExpLUTRing.Gate
+import PE.ExpLUT.Impl.Ring.Gate
 
 /-!
 # `EncBit` on column primitives
@@ -26,7 +26,7 @@ by `μ` (a balanced branch), moves the word to tape `0` and clears the rest.
 namespace AdvancedEncryption.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Lattices SigabaNeo.Examples.Regev.LogicTM SigabaNeo.Examples.Regev.ArithTM
+open SigabaNeo.Lattices SigabaNeo.Graph.Ops.LogicTM SigabaNeo.Graph.Ops.ArithTM
 open SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
 
 namespace EncBitTM
@@ -255,7 +255,7 @@ theorem outputStore_eq (N K : ℕ) (W : List ℕ) :
   fin_cases i <;> simp [IR.outputStore, IR.words, EncBit, pt, Size.eval, IR.env, List.lookup]
 
 theorem bitsVal_replicate_false (n : ℕ) : bitsVal (List.replicate n false) = 0 := by
-  simpa using SigabaNeo.Examples.Regev.ConstTM.bitsVal_replicate_false_append n []
+  simpa using SigabaNeo.Graph.Ops.ConstTM.bitsVal_replicate_false_append n []
 
 theorem bitsBE_top (k : ℕ) (m : Bool) :
     IR.bitsBE (k + 2) (if m then 2 ^ (k + 1) else 0) = m :: List.replicate (k + 1) false := by
@@ -347,7 +347,7 @@ theorem run_prog (N K c : ℕ) (hc : c < 2) :
 
 /-! ### Running time -/
 
-open SigabaNeo.Examples.Regev.ConstTM in
+open SigabaNeo.Graph.Ops.ConstTM in
 /-- A loop of one primitive lengthens the words by at most one bit per round. -/
 theorem maxLe_loop_prim {k : ℕ} (i : Fin k) (p : Prim k) (s : Tape.Store k) :
     MaxLe (maxLen s + (s i).length) (.loop i (.prim p)) s := by
@@ -363,7 +363,7 @@ theorem maxLe_loop_prim {k : ℕ} (i : Fin k) (p : Prim k) (s : Tape.Store k) :
   intro j hj
   exact ⟨(hit j).trans (by omega), ((maxLen_tailAt i _).trans (hit j)).trans (by omega)⟩
 
-open SigabaNeo.Examples.Regev.ConstTM in
+open SigabaNeo.Graph.Ops.ConstTM in
 theorem maxLe_outerBody (X : Tape.Store 11) {B : ℕ} (hX : maxLen X ≤ B) :
     MaxLe (2 * B) outerBody X := by
   have hY : maxLen (Prim.apply (.copy 8 7) X) ≤ B := Prim.maxLen_apply _ X hX
@@ -435,7 +435,7 @@ theorem maxLen_S3 : maxLen (S3 N K m) ≤ L N K := by
 theorem S2_eq : S2 N K m = Function.update (G (Nb N) (Kb K) [m] K 0) 6 (List.replicate N true) := by
   funext t; fin_cases t <;> simp [S2, G, ofList]
 
-open SigabaNeo.Examples.Regev.ConstTM in
+open SigabaNeo.Graph.Ops.ConstTM in
 theorem iter_build (j : ℕ) :
     (roundStep 6 outerBody)^[j] (S2 N K m) =
       Function.update (G (Nb N) (Kb K) [m] K (j * K)) 6 ((List.replicate N true).drop j) := by
@@ -444,7 +444,7 @@ theorem iter_build (j : ℕ) :
     (fun a w _ => step_build _ _ _ K a w) (fun _ _ => trivial) (List.replicate N true) 0 trivial j
   rw [h, iterate_add]; simp
 
-open SigabaNeo.Examples.Regev.ConstTM in
+open SigabaNeo.Graph.Ops.ConstTM in
 theorem maxLe_build : MaxLe (Mb N K) build (S2 N K m) := by
   refine maxLe_mono (show 2 * L N K ≤ Mb N K by simp only [Mb]; omega)
     (maxLe_loop (M := L N K) 6 outerBody _ (fun X hX => maxLe_outerBody X hX) (by omega)

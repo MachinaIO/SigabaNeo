@@ -31,7 +31,7 @@ channel per algorithm of the oracle `O` the submission uses (the oracles it pick
 `oracles`, joined), and about a family of implementations of `O`. Primitives and problems are
 written with `sigaba primitive` and `sigaba problem` ([DSL.md](DSL.md)).
 
-The [predicate-encryption primitive](../AdvancedEncryption/PredicateEncryption.lean) takes separate targets
+The [predicate-encryption primitive](../SigabaNeoStd/Primitives/PredicateEncryption.lean) takes separate targets
 for correctness and weak attribute hiding. [`GrowingBranchingPE`](../AdvancedEncryption/PE/GrowingBranchingPE.lean)
 fixes both targets to `growth(2 ^ κ)` and chooses read-once branching programs with a
 canonical table encoding.
@@ -122,7 +122,7 @@ its number of bits, every loop at its full count; game oracles are free).
 
 | Submission | Correctness without a hardness premise | Security requirement and premise |
 | --- | --- | --- |
-| [Regev](../SigabaNeoStd/Examples/Regev.lean) for [`BitPKE`](../SigabaNeoStd/Examples/BitPKE.lean) | Zero decryption error at every index | IND-CPA in the shared random oracle model, assuming decision LWE at `parameters κ` |
+| [Regev](../SigabaNeoStd/Lattices/PKE/Regev.lean) for [`BitPKE`](../SigabaNeoStd/Lattices/PKE/BitPKE.lean) | Zero decryption error at every index | IND-CPA in the shared random oracle model, assuming decision LWE at `parameters κ` |
 | [ExpLUT](../AdvancedEncryption/PE/ExpLUT.lean) for [`GrowingBranchingPE`](../AdvancedEncryption/PE/GrowingBranchingPE.lean) | For authorized predicates, `Pr[DecryptionError] ≤ 1 / t` with `t = growth(2 ^ κ)` | Weak attribute hiding without an external oracle, assuming circular Ring-LWE at `Schedule.schedule Sw` |
 
 Both security requirements use `DecisionHard` at `growth(2 ^ κ)`, which relates adversary

@@ -1,5 +1,5 @@
 import PE.ExpLUT.RunBits
-import SigabaNeoStd.Machines.Graph.Run
+import SigabaNeoStd.Graph.Run
 
 /-!
 # One node at a time
@@ -53,7 +53,6 @@ theorem lookup_put_ne' (s : Store) (b c : String) (a : Array ℕ) (h : c ≠ b) 
       exact ih
     · simp only [Store.put, List.map_cons, hd, ite_false, List.lookup] at ih ⊢
       split <;> simp_all
-
 
 theorem put_put' (s : Store) (b : String) (a a' : Array ℕ) : (s.put b a).put b a' = s.put b a' := by
   induction s with

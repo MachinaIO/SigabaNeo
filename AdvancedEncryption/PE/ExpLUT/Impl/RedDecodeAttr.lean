@@ -30,7 +30,7 @@ theorem canon_eq (k L W : ℕ) :
         (natsToBits (List.replicate L 0)) (IR.bitsBE W 0)) := by
   rw [canon, show DecodeAttr.zeroInputs [k, L, W] = [List.replicate L 0, [0]] by
     simp [IR.zeroInputs, DecodeAttr, pt, IR.env, Size.eval, List.lookup], inputStore_eq,
-    flatMap_bitsBE_one (by simp)]
+    Ops.flatMap_bitsBE_one (by simp)]
 
 theorem cntU_posStep (M : ℕ) : cntU M posStep ≤ 30 * M + 100 := by
   simp only [cntU, posStep, seqs, condPush, push, sin, Prim.pad]

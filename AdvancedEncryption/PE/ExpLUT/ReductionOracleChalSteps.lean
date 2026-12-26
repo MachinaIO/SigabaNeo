@@ -13,7 +13,7 @@ open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Arch Cslib
 
 theorem HB_coins_zero' : (HB.coins 0 : NB (List Bool)) = pure [] := by
   apply OptionT.ext
-  simp [HB, SigabaNeo.Examples.Regev.coins_zero, ProbComp.eval_pure, OptionT.lift]
+  simp [HB, SigabaNeo.Graph.Ops.coins_zero, ProbComp.eval_pure, OptionT.lift]
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String → ℕ) (s : Store)
 
@@ -30,23 +30,23 @@ theorem toNat_lt_two (b : Bool) : b.toNat < 2 := by cases b <;> simp
 
 theorem st_eqw (F : String → List ℕ) (v u : ℕ) (hql : F "r.ql" = [v]) (hon : F "r.oneW" = [u])
     (hv : v < 2 ^ C.W) (hu : u < 2 ^ C.W) (hok : (F "r.ok").length = 1) :
-    Node.run (rgraph C A kA a) kA HB (.call ⟨SigabaNeo.Examples.Regev.EqW, tmEqW⟩
+    Node.run (rgraph C A kA a) kA HB (.call ⟨SigabaNeo.Graph.Ops.EqW, tmEqW⟩
         [.const (C.oenv "Wq")] [fr "r.ql", fr "r.oneW"] [fr "r.ok"]) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.ok" [(decide (v = u)).toNat]) ++ s.prefixed ap) := by
   rw [run_call_own C A kA a _ _ _ _ env F s rfl rfl ?_ ?_ ?_ ?_]
-  · simp [rdIns, SigabaNeo.Examples.Regev.EqW, pt, IR.randAt, IR.env, HB_coins_zero', updAll, updR, hql, hon,
-      fr, Index.eval, Size.eval, elem, port, hok, SigabaNeo.Examples.Regev.elem, SigabaNeo.Examples.Regev.pt,
-      SigabaNeo.Examples.Regev.port, SigabaNeo.Examples.Regev.par,
-      SigabaNeo.Examples.Regev.Red.OracleProof.tail_of_length_one hok]
-  all_goals simp [rdIns, SigabaNeo.Examples.Regev.EqW, pt, IR.randAt, IR.env, hql, hon,
-      fr, Index.eval, Size.eval, hok, SigabaNeo.Examples.Regev.elem, SigabaNeo.Examples.Regev.pt,
-      SigabaNeo.Examples.Regev.port, SigabaNeo.Examples.Regev.par, mem_ql, mem_oneW, mem_ok, ownW_ok,
+  · simp [rdIns, SigabaNeo.Graph.Ops.EqW, pt, IR.randAt, IR.env, HB_coins_zero', updAll, updR, hql, hon,
+      fr, Index.eval, Size.eval, elem, port, hok, SigabaNeo.Graph.Ops.elem, SigabaNeo.Graph.Ops.pt,
+      SigabaNeo.Graph.Ops.port, SigabaNeo.Graph.Ops.par,
+      SigabaNeo.Graph.Ports.tail_of_length_one hok]
+  all_goals simp [rdIns, SigabaNeo.Graph.Ops.EqW, pt, IR.randAt, IR.env, hql, hon,
+      fr, Index.eval, Size.eval, hok, SigabaNeo.Graph.Ops.elem, SigabaNeo.Graph.Ops.pt,
+      SigabaNeo.Graph.Ops.port, SigabaNeo.Graph.Ops.par, mem_ql, mem_oneW, mem_ok, ownW_ok,
       oenv_Wq, hv, hu, toNat_le_one]
 
 /-- A bit gate of `PE.ExpLUT.ReductionOwn` (`And`, `AndNot`, `Or`) on own buffers. -/
 theorem st_gate (ir : IR) (tm : Impl ir) (f : ℕ → ℕ → Bool) (x y z : String)
-    (hin : ir.inputs = [SigabaNeo.Examples.Regev.pt "a" 1 1, SigabaNeo.Examples.Regev.pt "b" 1 1])
-    (hout : ir.outputs = [SigabaNeo.Examples.Regev.pt "c" 1 1])
+    (hin : ir.inputs = [SigabaNeo.Graph.Ops.pt "a" 1 1, SigabaNeo.Graph.Ops.pt "b" 1 1])
+    (hout : ir.outputs = [SigabaNeo.Graph.Ops.pt "c" 1 1])
     (hreq : ∀ ps xs, ir.require ps xs = true) (hrand : ir.randAt [] = 0)
     (hm : ∀ p q cs, ir.meaning [] [[p], [q]] cs = [[(f p q).toNat]])
     (F : String → List ℕ) (p q : ℕ) (hx : F x = [p]) (hy : F y = [q]) (hp : p < 2) (hq : q < 2)
@@ -56,20 +56,20 @@ theorem st_gate (ir : IR) (tm : Impl ir) (f : ℕ → ℕ → Bool) (x y z : Str
         (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F z [(f p q).toNat]) ++ s.prefixed ap) := by
   have hrd : rdIns kA env F ⟨ir, tm⟩ [] [fr x, fr y] = [[p], [q]] := by
-    simp [rdIns, hin, SigabaNeo.Examples.Regev.pt, fr, Index.eval, Size.eval, hx, hy]
+    simp [rdIns, hin, SigabaNeo.Graph.Ops.pt, fr, Index.eval, Size.eval, hx, hy]
   rw [run_call_own C A kA a _ _ _ _ env F s (by simp [hin]) (by simp [hout]) ?_ ?_ ?_ ?_]
   · simp only [List.map_nil, hrand, HB_coins_zero', pure_bind, hrd, hm, List.zip_cons_cons,
       List.zip_nil_right, updAll_one]
     rw [updR_fr kA env F z _ (by simp [hz])]
-  · simp [hin, SigabaNeo.Examples.Regev.pt, fr, Index.eval, Size.eval, hx, hy, mx, my]
-  · rw [hrd]; simp [hin, SigabaNeo.Examples.Regev.pt, Size.eval]; omega
+  · simp [hin, SigabaNeo.Graph.Ops.pt, fr, Index.eval, Size.eval, hx, hy, mx, my]
+  · rw [hrd]; simp [hin, SigabaNeo.Graph.Ops.pt, Size.eval]; omega
   · exact hreq _ _
   · intro cs; rw [hrd]; simp only [List.map_nil]; rw [hm]
     simp [fr, Index.eval, hz, mz, wz, toNat_lt_two, toNat_le_one]
 
 theorem st_and (F : String → List ℕ) (p q : ℕ) (hx : F "r.ok" = [p]) (hy : F "r.sel" = [q])
     (hp : p < 2) (hq : q < 2) (hz : (F "r.tt").length = 1) :
-    Node.run (rgraph C A kA a) kA HB (.call ⟨SigabaNeo.Examples.Regev.And, tmAnd⟩ [] [fr "r.ok", fr "r.sel"]
+    Node.run (rgraph C A kA a) kA HB (.call ⟨SigabaNeo.Graph.Ops.And, tmAnd⟩ [] [fr "r.ok", fr "r.sel"]
         [fr "r.tt"]) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.tt" [(p != 0 && q != 0).toNat]) ++ s.prefixed ap) :=
   st_gate C A kA a env s _ _ (fun p q => (p != 0 && q != 0)) _ _ _ rfl rfl (fun _ _ => rfl) rfl
@@ -77,7 +77,7 @@ theorem st_and (F : String → List ℕ) (p q : ℕ) (hx : F "r.ok" = [p]) (hy :
 
 theorem st_andNot (F : String → List ℕ) (p q : ℕ) (hx : F "r.tt" = [p]) (hy : F "r.used" = [q])
     (hp : p < 2) (hq : q < 2) (hz : (F "r.go").length = 1) :
-    Node.run (rgraph C A kA a) kA HB (.call ⟨SigabaNeo.Examples.Regev.AndNot, tmAndNot⟩ []
+    Node.run (rgraph C A kA a) kA HB (.call ⟨SigabaNeo.Graph.Ops.AndNot, tmAndNot⟩ []
         [fr "r.tt", fr "r.used"] [fr "r.go"]) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.go" [(p != 0 && !(q != 0)).toNat]) ++ s.prefixed ap) :=
   st_gate C A kA a env s _ _ (fun p q => (p != 0 && !(q != 0))) _ _ _ rfl rfl (fun _ _ => rfl) rfl
@@ -85,7 +85,7 @@ theorem st_andNot (F : String → List ℕ) (p q : ℕ) (hx : F "r.tt" = [p]) (h
 
 theorem st_or (F : String → List ℕ) (p q : ℕ) (hx : F "r.used" = [p]) (hy : F "r.go" = [q])
     (hp : p < 2) (hq : q < 2) :
-    Node.run (rgraph C A kA a) kA HB (.call ⟨SigabaNeo.Examples.Regev.Or, tmOr⟩ []
+    Node.run (rgraph C A kA a) kA HB (.call ⟨SigabaNeo.Graph.Ops.Or, tmOr⟩ []
         [fr "r.used", fr "r.go"] [fr "r.used"]) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.used" [(p != 0 || q != 0).toNat]) ++ s.prefixed ap) :=
   st_gate C A kA a env s _ _ (fun p q => (p != 0 || q != 0)) _ _ _ rfl rfl (fun _ _ => rfl) rfl

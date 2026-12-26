@@ -18,7 +18,7 @@ noncomputable section
 namespace AdvancedEncryption.ExpLUT.Red
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Dim Arch
-open SigabaNeo.Examples.Regev.Red (byName setAt)
+open SigabaNeo.Graph.Ports (byName setAt)
 
 namespace Stp
 
@@ -62,7 +62,7 @@ theorem redInputs_eq (inst : Bridge.CInst C.D) (hNx : (iw C inst).length ≤ C.N
     (hW : C.Nx < 2 ^ C.W) :
     redInputs C inst = [(bitsToNats (iw C inst) ++
       List.replicate (C.Nx - (iw C inst).length) 0).toArray, #[(iw C inst).length]] := by
-  simp [redInputs, SigabaNeo.Examples.Regev.Red.wordIn_bits C.Nx C.W _ hNx hW]; rfl
+  simp [redInputs, SigabaNeo.Graph.Ports.wordIn_bits C.Nx C.W _ hNx hW]
 
 /-- The coefficients of the instance. -/
 abbrev ic (inst : Bridge.CInst C.D) : List (List ℕ) := instCoefs C.D inst

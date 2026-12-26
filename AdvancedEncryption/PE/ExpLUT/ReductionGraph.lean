@@ -1,17 +1,16 @@
 import PE.ExpLUT.ReductionOwn
 import PE.ExpLUT.Game
-import SigabaNeoStd.Machines.Graph.ExpLUTXf.Basic
-import SigabaNeoStd.Machines.Graph.ExpLUTXf.VarPrefix
-import SigabaNeoStd.Machines.Graph.Run
+import SigabaNeoStd.Graph.OracleXf.Basic
+import SigabaNeoStd.Graph.OracleXf.VarPrefix
+import SigabaNeoStd.Graph.Run
 
 /-!
 # The graph of the attribute-hiding reduction
 
 From an adversary `A : Program 3` of the attribute-hiding game against ExpLUT at the index `κ`
 (width `S`), this file builds the circular Ring-LWE distinguisher `reduction S κ A`, a `Program`
-without oracle channels. Its graph contains the adversary's graph, as the Regev reduction does
-(`SigabaNeoStd.Examples.Regev.ReductionGraph`), through the generic transformation
-`SigabaNeo.Graph.OracleXf` (`SigabaNeoStd.Machines.Graph.ExpLUTXf.Basic`):
+without oracle channels. Its graph contains the adversary's graph through the generic transformation
+`SigabaNeo.Graph.OracleXf` (`SigabaNeoStd.Graph.OracleXf.Basic`):
 
 * the named sizes of `A`, unchanged;
 * its own buffers (names starting with `r.`), then `A`'s buffers renamed with the prefix `a`;
@@ -152,11 +151,11 @@ def ownBuffers (C : Consts) : List Buffer :=
 
 /-! ### Operations -/
 
-def oQR : Op := ⟨SigabaNeo.Examples.Regev.QueryRead, tmQR⟩
-def oPW : Op := ⟨SigabaNeo.Examples.Regev.PortWrite, tmPW⟩
-def oLR : Op := ⟨SigabaNeo.Examples.Regev.LenRegion, tmLR⟩
-def oConst : Op := ⟨SigabaNeo.Examples.Regev.Const, tmConst⟩
-def oAndNot : Op := ⟨SigabaNeo.Examples.Regev.AndNot, tmAndNot⟩
+def oQR : Op := ⟨SigabaNeo.Graph.Ops.QueryRead, tmQR⟩
+def oPW : Op := ⟨SigabaNeo.Graph.Ops.PortWrite, tmPW⟩
+def oLR : Op := ⟨SigabaNeo.Graph.Ops.LenRegion, tmLR⟩
+def oConst : Op := ⟨SigabaNeo.Graph.Ops.Const, tmConst⟩
+def oAndNot : Op := ⟨SigabaNeo.Graph.Ops.AndNot, tmAndNot⟩
 
 /-! ### The handler subgraph -/
 

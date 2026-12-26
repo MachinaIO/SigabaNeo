@@ -1,5 +1,5 @@
 import PE.ExpLUT.Impl.RingMonoMulProg
-import SigabaNeoStd.Machines.IRMachine.ExpLUTWords.Counters
+import PE.ExpLUT.Impl.Words.Counters
 
 /-!
 # The run of the `MonoMul` program
@@ -12,7 +12,7 @@ for `N ≥ 1` it leaves the words `cw K [t = i] [t = i + N]`, `i < N`, `t = m x 
 namespace AdvancedEncryption.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Examples.Regev.LogicTM SigabaNeo.IRMachines.ExpLUTRing
+open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing
 open SigabaNeo.IRMachines.ExpLUTBox SigabaNeo.IRMachines.ExpLUTWords Cslib Turing
 
 namespace MonoMulTM

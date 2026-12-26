@@ -1,6 +1,6 @@
 import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.IR
-import SigabaNeoStd.Machines.IRMachine.ExpLUTArith.Pointwise
+import PE.ExpLUT.Impl.Arith.Pointwise
 import SigabaNeoStd.Machines.IRMachine.Branch
 
 /-!
@@ -12,7 +12,7 @@ tapes (`0` `n`, `1` `N`, `2` `K`, `3` `x`, `4` `y`, then work tapes) and first r
 
 * `x` blank (`n N K = 0`): a single primitive on the blank tape `3` alone, `4` steps in all; the
   parameter tapes are never touched, so a call on zero elements is free of their lengths;
-* otherwise the program `Pointwise.prog g` (`SigabaNeoStd.Machines.IRMachine.ExpLUTArith`): an
+* otherwise the program `Pointwise.prog g` (`PE.ExpLUT.Impl.Arith.Pointwise`): an
   element loop of Mersenne additions with a final canonicalisation, with `g` the identity (`RAdd`)
   or the complement of `y` (`RSub`, since `2^K − 1 − b ≡ −b`). Its time is `Θ((n N K)²)`: each of
   the `n N` elements takes `Θ(K)` primitives sweeping words of length `Θ(n N K)`.

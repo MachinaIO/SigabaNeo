@@ -1,7 +1,7 @@
 import PE.ExpLUT.ReductionGoals
 import PE.ExpLUT.RunSizes
 import PE.ExpLUT.RunCall
-import SigabaNeoStd.Examples.Regev.ReductionSetup
+import SigabaNeoStd.Graph.Ports.Run
 
 /-!
 # The setup of the attribute-hiding reduction: stores and single nodes
@@ -13,8 +13,8 @@ Tools for `PE.ExpLUT.ReductionSetup`:
   store renamed (`Stp.own`), with its lookups and writes;
 * single nodes run on such a store (`Stp.run_const_own`, `Stp.run_copy_own`, …).
 
-The handler `Red.HB` is the Regev reduction's handler (`HB_eq`), so the generic run lemmas of
-`SigabaNeoStd.Examples.Regev.ReductionSetup` apply.
+The handler `Red.HB` is the shared port handler (`HB_eq`), so the generic run lemmas of
+`SigabaNeoStd.Graph.Ports.Run` apply.
 -/
 
 set_option linter.overlappingInstances false
@@ -27,15 +27,15 @@ namespace AdvancedEncryption.ExpLUT.Red
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Dim Arch
 
-/-- The handler of the reduction is the Regev reduction's. -/
-theorem HB_eq : (HB : Handler NB) = SigabaNeo.Examples.Regev.Red.HB := rfl
+/-- The reduction uses the standard port handler. -/
+theorem HB_eq : (HB : Handler NB) = SigabaNeo.Graph.Ports.HB := rfl
 
 theorem HB_coins_zero : (HB : Handler NB).coins 0 = (pure [] : NB (List Bool)) := by
-  rw [HB_eq]; exact SigabaNeo.Examples.Regev.Red.HB_coins_zero
+  rw [HB_eq]; exact SigabaNeo.Graph.Ports.HB_coins_zero
 
-theorem oConst_eq : oConst = SigabaNeo.Examples.Regev.Red.oConst := rfl
-theorem oPW_eq : oPW = SigabaNeo.Examples.Regev.Red.oPW := rfl
-theorem oLR_eq : oLR = SigabaNeo.Examples.Regev.Red.oLR := rfl
+theorem oConst_eq : oConst = SigabaNeo.Graph.Ports.oConst := rfl
+theorem oPW_eq : oPW = SigabaNeo.Graph.Ports.oPW := rfl
+theorem oLR_eq : oLR = SigabaNeo.Graph.Ports.oLR := rfl
 
 /-! ### The named sizes of the own code -/
 
@@ -106,7 +106,7 @@ end Consts
 
 namespace Stp
 
-open SigabaNeo.Examples.Regev.Red (byName lookup_byName put_byName put_append setAt)
+open SigabaNeo.Graph.Ports (byName lookup_byName put_byName put_append setAt)
 
 theorem put_prefixed_fresh (s : Store) (b : String) (hb : Fresh ap b) (v : Array ℕ) :
     (s.prefixed ap).put b v = s.prefixed ap := by
@@ -280,7 +280,7 @@ theorem writeRef_own (r : Ref) (xs : List ℕ) (hx : r.buf ∈ ownNames)
     (writeRef (rgraph C A kA a) kA (own C f Z) env r xs : NB Store) =
       pure (own C (Function.update f r.buf (setAt (f r.buf) (r.idx.eval kA env) xs)) Z) := by
   obtain ⟨b, hb, hbw⟩ := buffer?_own_width C A kA a r.buf hx env
-  rw [SigabaNeo.Examples.Regev.Red.writeRef_eq _ _ _ _ r xs (f r.buf) b
+  rw [SigabaNeo.Graph.Ports.writeRef_eq _ _ _ _ r xs (f r.buf) b
     (lookup_own C f Z _ hx) hb hsz (by rw [hbw]; exact hw), put_own C f Z _ hx]
 
 theorem run_const_own (w c : ℕ) (r : Ref) (hx : r.buf ∈ ownNames)
@@ -288,7 +288,7 @@ theorem run_const_own (w c : ℕ) (r : Ref) (hx : r.buf ∈ ownNames)
     Node.run (rgraph C A kA a) kA HB (.call oConst [cs w, cs c] [] [r]) env (own C f Z) =
       pure (own C (Function.update f r.buf (setAt (f r.buf) (r.idx.eval kA env) [c % 2 ^ w])) Z) := by
   obtain ⟨b, hb, hbw⟩ := buffer?_own_width C A kA a r.buf hx env
-  rw [HB_eq, oConst_eq, SigabaNeo.Examples.Regev.Red.run_const _ _ _ _ w c r (f r.buf) b
+  rw [HB_eq, oConst_eq, SigabaNeo.Graph.Ports.run_const _ _ _ _ w c r (f r.buf) b
     (lookup_own C f Z _ hx) hb hsz (by rw [hbw]; exact hw), put_own C f Z _ hx]
 
 theorem run_copy_own (d src : Ref) (c : Size) (hxd : d.buf ∈ ownNames)
@@ -301,7 +301,7 @@ theorem run_copy_own (d src : Ref) (c : Size) (hxd : d.buf ∈ ownNames)
       pure (own C (Function.update f d.buf (setAt (f d.buf) (d.idx.eval kA env)
         (((f src.buf).toList.drop (src.idx.eval kA env)).take (c.eval kA env)))) Z) := by
   rw [Node.run_copy,
-    SigabaNeo.Examples.Regev.Red.readRef_eq kA _ env src _ (f src.buf) (lookup_own C f Z _ hxs) hszs,
+    SigabaNeo.Graph.Ports.readRef_eq kA _ env src _ (f src.buf) (lookup_own C f Z _ hxs) hszs,
     pure_bind, writeRef_own C A kA a f Z env d _ hxd (by
       have : (((f src.buf).toList.drop (src.idx.eval kA env)).take (c.eval kA env)).length =
           c.eval kA env := by simp; omega
@@ -309,7 +309,7 @@ theorem run_copy_own (d src : Ref) (c : Size) (hxd : d.buf ∈ ownNames)
 
 theorem readRef_fr (x : String) (hx : x ∈ ownNames) (c : ℕ) (hc : c ≤ (f x).size) :
     (readRef kA (own C f Z) env (fr x) c : NB (List ℕ)) = pure ((f x).toList.take c) := by
-  rw [SigabaNeo.Examples.Regev.Red.readRef_eq kA _ env (fr x) c (f x) (lookup_own C f Z _ hx)
+  rw [SigabaNeo.Graph.Ports.readRef_eq kA _ env (fr x) c (f x) (lookup_own C f Z _ hx)
     (by simpa [fr, Index.eval, Size.eval] using hc)]
   simp [fr, Index.eval, Size.eval]
 

@@ -1,5 +1,5 @@
 import PE.ExpLUT.ReductionGraph
-import SigabaNeoStd.Machines.Graph.ExpLUTXf.Sim
+import SigabaNeoStd.Graph.OracleXf.Sim
 
 /-!
 # The body of the reduction

@@ -1,4 +1,4 @@
-import PredicateEncryption
+import SigabaNeoStd.Primitives.PredicateEncryption
 import PE.Utils.Game.Generic
 
 /-!
@@ -27,6 +27,8 @@ attribute, the secret, the logs of the two game oracles and the flag (`postState
 -/
 
 namespace AdvancedEncryption.ExpLUT
+
+open SigabaNeo.Primitives
 
 open SigabaNeo SigabaNeo.DSL Cslib Cslib.Probability AdvancedEncryption.PE
 

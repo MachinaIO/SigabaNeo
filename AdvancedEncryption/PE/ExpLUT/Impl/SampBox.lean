@@ -1,6 +1,6 @@
 import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.SampFlood
-import SigabaNeoStd.Machines.IRMachine.ExpLUTSamp.Box
+import PE.ExpLUT.Impl.Samp.Box
 
 /-!
 # `SampleBox` on column primitives

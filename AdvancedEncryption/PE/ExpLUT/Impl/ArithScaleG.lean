@@ -1,6 +1,6 @@
 import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.ArithMatMulT
-import SigabaNeoStd.Machines.IRMachine.ExpLUTScale.Prog
+import PE.ExpLUT.Impl.Scale.Prog
 
 /-!
 # `ScaleG` on column primitives

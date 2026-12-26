@@ -34,7 +34,30 @@ This repository provides the Lean 4 verification layer (`SigabaNeo`, `SigabaNeoD
 `SigabaNeoStd`, and the standalone `sigaba` CLI) for ordinary Lake projects. Search,
 orchestration, and workflow management are left to your external AI harness.
 
-## Example: what humans review
+## Library layout
+
+Start with [SigabaNeoStd.lean](SigabaNeoStd.lean) or import just the module you need.
+
+| Area | Contents |
+| --- | --- |
+| [Primitives](SigabaNeoStd/Primitives.lean) | One `sigaba primitive` declaration per file |
+| [Oracles](SigabaNeoStd/Oracles.lean) | Oracle definitions and separate implementations |
+| [Crypto](SigabaNeoStd/Crypto.lean) | Shared parameters, constructions and proofs |
+| [Lattices](SigabaNeoStd/Lattices.lean) | Lattice algorithms and [Regev PKE](SigabaNeoStd/Lattices/PKE/README.md) |
+| [Graph](SigabaNeoStd/Graph.lean) | Reusable operations, graph composition, proofs and reports |
+| [Machines](SigabaNeoStd/Machines.lean) and [Encode](SigabaNeoStd/Encode/) | Tape programs and data encodings |
+
+[Trusted](SigabaNeo/Trusted/) defines the IR contract, graph semantics, costs and acceptance
+rules. Std and individual projects supply implementations and proofs that the verifier checks.
+[ExpLUT](AdvancedEncryption/README.md) is a separate Lake project.
+
+Run `python3 -B python/check_layout.py` before building. This checks the Core libraries
+and AdvancedEncryption for misplaced declarations and forbidden import paths. CI and
+`./tests/run.sh` run the same [source check](python/check_layout.py). For another project
+pass `--project path/to/source-root` from the Core checkout. Lean checks the declaration
+names again during elaboration. Use `sigaba verify` for the independent proof verdict.
+
+## What humans review
 
 Lean checks that every proof matches its statement, not that the statement says what you
 intended. **Humans only need to review the short DSL specifications below** — the
@@ -48,14 +71,14 @@ AI-generated Lean; `sigaba verify` recompiles them from source in isolation, rep
 modules in the Lean kernel, forbids `sorry` and non-standard axioms, and guarantees that
 the submission theorem proves the exact specification.
 
-The [one-bit PKE example](SigabaNeoStd/Examples/README.md) consists of five
-declarations:
+The [one-bit Regev implementation](SigabaNeoStd/Lattices/PKE/README.md) uses five
+declarations.
 
 Each `sigaba` declaration uses the exact, case-sensitive name of its `.lean` file, without the
 extension. Put the declaration in the top file and its helpers in the directory below it.
-For example, [`Regev.lean`](SigabaNeoStd/Examples/Regev.lean) declares `sigaba submission Regev`.
+For example, [`Regev.lean`](SigabaNeoStd/Lattices/PKE/Regev.lean) declares `sigaba submission Regev`.
 
-### 1. Primitive ([`PublicKeyEncryption.lean`](SigabaNeoStd/Examples/PublicKeyEncryption.lean))
+### 1. Primitive ([`PublicKeyEncryption.lean`](SigabaNeoStd/Primitives/PublicKeyEncryption.lean))
 
 Defines the interface, games, and security/correctness requirements — independent of any
 assumption or oracle.
@@ -105,7 +128,7 @@ sigaba assumption ModuleLWE where
       (A, if real then Cslib.Crypto.ModuleLWE.sample A s e else u))
 ```
 
-### 3. Oracle ([`RandomOracle.lean`](SigabaNeoStd/Foundations/RandomOracle.lean))
+### 3. Oracle ([`RandomOracle.lean`](SigabaNeoStd/Oracles/RandomOracle.lean))
 
 Defines idealized operations, query prices, and the properties every oracle
 implementation must satisfy.
@@ -148,7 +171,7 @@ sigaba oracle RandomOracle where
   property Programmable := Adv[LazyProgrammable] = 0
 ```
 
-### 4. Problem ([`BitPKE.lean`](SigabaNeoStd/Examples/BitPKE.lean))
+### 4. Problem ([`BitPKE.lean`](SigabaNeoStd/Lattices/PKE/BitPKE.lean))
 
 Fixes the target message type, security/correctness bounds, allowed assumptions with
 initial strengths, and allowed oracles. `?` marks slots left open for the submission;
@@ -173,8 +196,8 @@ sigaba problem BitPKE : PublicKeyEncryption where
 
 ### 5. Submission
 
-The [Regev submission](SigabaNeoStd/Examples/Regev.lean) fills the wire types
-and selects the [graph](SigabaNeoStd/Examples/Regev/Graph.lean) for `KeyGen`, `Enc` and `Dec`.
+The [Regev submission](SigabaNeoStd/Lattices/PKE/Regev.lean) fills the wire types
+and selects the [graph](SigabaNeoStd/Lattices/PKE/Regev/Graph.lean) for `KeyGen`, `Enc` and `Dec`.
 The first two algorithms expand a seed into a public matrix using the shared random oracle.
 Only IND-CPA requires the problem's decision LWE premise.
 
@@ -213,7 +236,7 @@ Run these commands from the repository root. The first checks Regev against `Bit
 The second checks [ExpLUT](AdvancedEncryption/README.md) against `GrowingBranchingPE`.
 
 ```sh
-./bin/sigaba statement submission --import SigabaNeoStd.Examples.Regev --theorem SigabaNeo.Examples.Regev --check --json
+./bin/sigaba statement submission --import SigabaNeoStd.Lattices.PKE.Regev --theorem SigabaNeo.Lattices.PKE.Regev --check --json
 ./bin/sigaba verify --project AdvancedEncryption --module PE.ExpLUT --theorem AdvancedEncryption.ExpLUT --jobs 4 --timeout 21600 --json
 ```
 
@@ -270,7 +293,7 @@ An optional documentation skill is available at [plugin/skills/sigaba/SKILL.md](
 | DSL and problem authoring | [DSL reference](docs/DSL.md), [problem authoring](plugin/skills/sigaba/references/problem-authoring.md) |
 | Primitives, assumptions & costs | [Primitives](docs/PRIMITIVES.md), [Assumptions](docs/ASSUMPTIONS.md), [Asymptotics](docs/ASYMPTOTIC.md), [Standings](SigabaNeo/Standings.lean) |
 | Implementation graphs, programs, cost & IR diffs | [Graphs](docs/GRAPH.md), [schoolbook vs NTT](SigabaNeoStd/Graph/Examples/PolyMul.lean), `sigaba graph report` |
-| Standard library & examples | [SigabaNeoStd](SigabaNeoStd.lean), [Regev one-bit PKE](SigabaNeoStd/Examples/Regev.lean), [ExpLUT predicate encryption](AdvancedEncryption/README.md) |
+| Standard library & implementations | [SigabaNeoStd](SigabaNeoStd.lean), [Regev one-bit PKE](SigabaNeoStd/Lattices/PKE/Regev.lean), [ExpLUT predicate encryption](AdvancedEncryption/README.md) |
 | Verification & trust boundary | [Verification guide](docs/VERIFICATION.md), [Design](docs/DESIGN.md), [pinned dependencies](docs/M0.md), [benchmarks](docs/LEARNING.md) |
 
 ## Tests

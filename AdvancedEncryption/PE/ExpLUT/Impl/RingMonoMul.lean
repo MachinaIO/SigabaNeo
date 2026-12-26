@@ -1,6 +1,6 @@
 import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.RingMonoMulTime
-import SigabaNeoStd.Machines.IRMachine.ExpLUTRing.Gate
+import PE.ExpLUT.Impl.Ring.Gate
 
 /-!
 # `MonoMul` on column primitives
@@ -19,7 +19,7 @@ sweeping words of total length `Θ(N K + N + K + E + |m|)`. With `|m| = Θ(log m
 namespace AdvancedEncryption.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Examples.Regev.LogicTM SigabaNeo.IRMachines.ExpLUTRing
+open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing
 open SigabaNeo.IRMachines.ExpLUTBox SigabaNeo.IRMachines.ExpLUTWords Cslib Turing
 open SigabaNeo.Lattices AdvancedEncryption.PE.BranchingProgram
 

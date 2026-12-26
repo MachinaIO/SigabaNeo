@@ -1,6 +1,6 @@
 import PE.ExpLUT.IR
-import SigabaNeoStd.Machines.IRMachine.ExpLUTSamp.Horner
-import SigabaNeoStd.Machines.IRMachine.ExpLUTSamp.Samp
+import PE.ExpLUT.Impl.Samp.Horner
+import PE.ExpLUT.Impl.Samp.Samp
 
 /-!
 # Common facts for the sampler machines

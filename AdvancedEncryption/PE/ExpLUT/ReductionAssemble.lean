@@ -5,9 +5,8 @@ import PE.ExpLUT.ReductionAssembleSim
 
 `assembleGoal`: from the oracle part (`OracleGoal`), the setup (`SetupGoal`) and the key law
 (`KeyLaw`), the reduction realizes the simulated experiment against every adversary
-(`RealizesC`). This is the analogue of the Regev reduction's `realizes_of`
-(`SigabaNeoStd.Examples.Regev.ReductionAssemble`), on the generic simulation of
-`SigabaNeoStd.Machines.Graph.ExpLUTXf.Sim`:
+(`RealizesC`). The proof applies the generic simulation in
+`SigabaNeoStd.Graph.OracleXf.Sim`:
 
 1. the program's runs are carried to the monads of laws (`runWith_eq_of_hom`, `run_eq_of_hom`);
 2. the setup leaves the encoding of the initial state `{}` (`SetupGoal`);
@@ -157,7 +156,7 @@ theorem progIns_rgraph (x : List Bool) :
     shapes_rgraph_in]
 
 theorem ofBitsBE_lt_two (c : List Bool) (h : c.length = 1) : Program.ofBitsBE c < 2 ^ 1 := by
-  have := SigabaNeo.Examples.Regev.ofBits_lt c
+  have := SigabaNeo.Graph.Ops.ofBits_lt c
   rw [h] at this
   exact this
 
@@ -194,7 +193,7 @@ theorem mapM_get_own (C : Consts) (f : String → Array ℕ) (s : Store) (bs : L
   congr 1
   funext b
   refine get_prefixed' (fun e he => ?_) s b
-  simp only [SigabaNeo.Examples.Regev.Red.byName, List.mem_map] at he
+  simp only [SigabaNeo.Graph.Ports.byName, List.mem_map] at he
   obtain ⟨x, hx, rfl⟩ := he
   exact Stp.fresh_own C x hx
 
@@ -221,9 +220,9 @@ def fS (st : St C.κ) (x : String) : Array ℕ :=
   | some v => v.toArray
   | none => Array.replicate (Stp.ownLen C x) 0
 
-theorem E_own (st : St C.κ) : E C inst il st = SigabaNeo.Examples.Regev.Red.byName (ownBuffers C)
+theorem E_own (st : St C.κ) : E C inst il st = SigabaNeo.Graph.Ports.byName (ownBuffers C)
     (fS C inst il st) := by
-  unfold E SigabaNeo.Examples.Regev.Red.byName
+  unfold E SigabaNeo.Graph.Ports.byName
   refine List.map_congr_left fun b hb => ?_
   simp only [fS]
   split <;> rename_i h <;> simp only [h, Stp.ownLen_mem C b hb]

@@ -65,7 +65,7 @@ theorem canon_eq (L Wl n j M x : ℕ) :
         (natsToBits (List.replicate L 0)) (IR.bitsBE Wl 0)) := by
   rw [canon, show Field.zeroInputs [L, Wl, n, j, M, x] = [List.replicate L 0, [0]] by
     simp [IR.zeroInputs, Field, pt, IR.env, Size.eval, List.lookup], inputStore_eq,
-    flatMap_bitsBE_one (by simp)]
+    Ops.flatMap_bitsBE_one (by simp)]
 
 theorem cntU_body (b : ℕ) : cntU b body ≤ 100 * b + 300 := by
   simp only [cntU, body, seqs, condCarry, condPush, condDec, push, sin, Prim.pad]

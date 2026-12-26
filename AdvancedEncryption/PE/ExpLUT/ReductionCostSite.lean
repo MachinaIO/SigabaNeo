@@ -1,6 +1,6 @@
 import PE.ExpLUT.ReductionCostBounds
 import PE.ExpLUT.ReductionCostCheck
-import SigabaNeoStd.Machines.Graph.ExpLUTXf.Cost
+import SigabaNeoStd.Graph.OracleXf.Cost
 
 /-!
 # Instantiating the checked size expressions

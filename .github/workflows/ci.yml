@@ -16,10 +16,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      - name: Check Lean module layout and dependencies
+        run: python3 -B python/check_layout.py
       - name: CLI, evidence, portable skill and release metadata
         run: |
           python3 -B -m unittest -v python.tests.test_cli python.tests.test_evidence \
-            python.tests.test_release.Hashes python.tests.test_statement \
+            python.tests.test_release.Hashes python.tests.test_statement python.tests.test_std \
             python.tests.test_distribution.Packaging python.tests.test_project.ParallelBuild
 
   project:
@@ -43,7 +45,7 @@ jobs:
           ./bin/sigaba doctor --json
       - name: Check graph costs and both graph submissions
         run: |
-          lake build SigabaNeoStd.Examples.Regev SigabaNeoStd.Graph.Examples.PolyMul \
+          lake build SigabaNeoStd.Lattices.PKE.Regev SigabaNeoStd.Graph.Examples.PolyMul \
             SigabaNeoStd.Graph.SubmissionReport SigabaNeoDSL.Tests.Examples \
             SigabaNeoStd.Tests.Submission.Schoolbook SigabaNeoStd.Tests.Submission.Transform
           lake env lean tests/Graph.lean
@@ -74,7 +76,7 @@ jobs:
             ./bin/sigaba graph report --project "$project" --module "$module" \
               --submission "$theorem" --out "graph-review/$name" "${previous[@]}" --json
           }
-          render_graph_report regev . SigabaNeoStd.Examples.Regev SigabaNeo.Examples.Regev
+          render_graph_report regev . SigabaNeoStd.Lattices.PKE.Regev SigabaNeo.Lattices.PKE.Regev
           render_graph_report explut AdvancedEncryption PE.ExpLUT AdvancedEncryption.ExpLUT
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             mkdir -p graph-review-base

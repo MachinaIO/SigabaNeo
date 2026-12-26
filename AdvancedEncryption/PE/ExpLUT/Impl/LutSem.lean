@@ -1,6 +1,6 @@
 import PE.ExpLUT.Impl.LutRunJ
 import PE.ExpLUT.Impl.LutMath
-import SigabaNeoStd.Machines.IRMachine.ExpLUTArith.Pointwise
+import PE.ExpLUT.Impl.Arith.Pointwise
 
 /-!
 # The values of the `LutCoefs` loops are the closed form

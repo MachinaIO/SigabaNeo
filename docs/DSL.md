@@ -1,13 +1,13 @@
 # SigabaNeoDSL
 
 A complete solution uses five declarations. The
-[one-bit PKE walkthrough](../SigabaNeoStd/Examples/README.md) shows the primitive and
+[one-bit PKE walkthrough](../SigabaNeoStd/Lattices/PKE/README.md) shows the primitive and
 problem declarations. The [DSL tests](../SigabaNeoDSL/Tests/)
 also show named settings and several instances of the same game or oracle.
 
-See the standard [strong PRF](../SigabaNeoStd/Foundations/StrongPRF.lean),
-[pseudorandom oracle](../SigabaNeoStd/Foundations/PseudorandomOracle.lean) and
-[ideal obfuscation](../SigabaNeoStd/Foundations/IdealObfuscation.lean) definitions for
+See the standard [strong PRF](../SigabaNeoStd/Primitives/StrongPRF.lean),
+[pseudorandom oracle](../SigabaNeoStd/Oracles/PseudorandomOracle.lean) and
+[ideal obfuscation](../SigabaNeoStd/Primitives/IdealObfuscation.lean) definitions for
 examples with independent input and output widths. The primitive and oracle blocks
 declare the reusable interfaces. A concrete `sigaba problem` supplies its settings by
 name as in the [standard library tests](../SigabaNeoStd/Tests/OracleModels/SizedPRF.lean).
@@ -564,7 +564,7 @@ Both forms have the following conventions.
 
 #### A single hidden handle and online programming
 
-[`PseudorandomOracle`](../SigabaNeoStd/Foundations/PseudorandomOracle.lean) draws one
+[`PseudorandomOracle`](../SigabaNeoStd/Oracles/PseudorandomOracle.lean) draws one
 uniform permutation `π` and starts with an empty table `T`. For any keyed function
 `H`, the public algorithms give `HGen(k) = π(k)` and `HEval(h, x) = H κ (π.symm h) x`.
 Consequently `HEval(HGen(k), x) = H κ k x` holds even after private writes.
@@ -578,7 +578,7 @@ requires this experiment to be hard to distinguish from public evaluation at tar
 `t`. Any reduction must reproduce the entire view, including auxiliary data, from
 this interface.
 
-[`IdealObfuscation`](../SigabaNeoStd/Foundations/IdealObfuscation.lean) is defined
+[`IdealObfuscation`](../SigabaNeoStd/Primitives/IdealObfuscation.lean) is defined
 independently of any specific oracle model (such as `RandomOracle` or
 `PseudorandomOracle`). A problem supplies any mediated oracle (`advDirect := fun _ ↦ false`,
 which preserves `isPublic` for honest algorithms and the real-world `Query` handler while
@@ -623,7 +623,7 @@ must fix the allowed model.
 
 ### 8.1 A one-bit public-key encryption problem
 
-[`BitPKE`](../SigabaNeoStd/Examples/BitPKE.lean) fixes the message type, zero error
+[`BitPKE`](../SigabaNeoStd/Lattices/PKE/BitPKE.lean) fixes the message type, zero error
 and the IND-CPA target. The implementation chooses representations of keys and
 ciphertexts. Its allowed random oracle gives access to the matrix through a seed.
 
@@ -692,9 +692,9 @@ are left open.
 
 ### 9.1 A complete submission
 
-The [Regev submission](../SigabaNeoStd/Examples/Regev.lean) for `BitPKE`
-uses the [`regev` graph](../SigabaNeoStd/Examples/Regev/Graph.lean) and the proof
-lemmas imported in `SigabaNeo.Examples.Regev`.
+The [Regev submission](../SigabaNeoStd/Lattices/PKE/Regev.lean) for `BitPKE`
+uses the [`regev` graph](../SigabaNeoStd/Lattices/PKE/Regev/Graph.lean) and the proof
+lemmas imported in `SigabaNeo.Lattices.PKE.Regev`.
 
 ```lean
 sigaba submission Regev : BitPKE where
@@ -791,7 +791,7 @@ Inspect the complete block with `#sigaba_show U`. The CLI reconstructs the trust
 target from the submission data. For Regev, run this from a built Core checkout.
 
 ```sh
-./bin/sigaba statement submission --import SigabaNeoStd.Examples.Regev --theorem SigabaNeo.Examples.Regev --check --json
+./bin/sigaba statement submission --import SigabaNeoStd.Lattices.PKE.Regev --theorem SigabaNeo.Lattices.PKE.Regev --check --json
 ```
 
 The checker requires the actual declaring module of `U`, `U.data` and `U.target`.
@@ -807,7 +807,7 @@ choices, premise sizes and rates, and query prices alongside the proof. See
 
 ### 9.6 Key agreement with no hardness assumptions
 
-The [key agreement problem](../SigabaNeoStd/Foundations/QuadraticKeyAgreement.lean) allows a
+The [key agreement problem](../SigabaNeoStd/Crypto/QuadraticKeyAgreement.lean) allows a
 single named random oracle.
 
 ```lean

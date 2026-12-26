@@ -1,9 +1,9 @@
 import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.IR
-import SigabaNeoStd.Examples.Regev.Impl.Const
-import SigabaNeoStd.Examples.Regev.Impl.Logic
+import SigabaNeoStd.Graph.Ops.Const
+import SigabaNeoStd.Graph.Ops.Logic
 import SigabaNeoStd.Machines.Prog.RegMacros
-import SigabaNeoStd.Machines.IRMachine.ExpLUTRing.Gate
+import PE.ExpLUT.Impl.Ring.Gate
 
 /-!
 # `Const` on column primitives
@@ -24,7 +24,7 @@ writing `w` bits (a word grows by at most one bit per primitive).
 namespace AdvancedEncryption.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Examples.Regev.ConstTM SigabaNeo.Examples.Regev.LogicTM
+open SigabaNeo.Graph.Ops.ConstTM SigabaNeo.Graph.Ops.LogicTM
 open SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
 
 namespace ConstRingTM
@@ -344,7 +344,7 @@ theorem outputStore_eq' (w c : ℕ) :
 theorem implements : (toIR (MultiTapePTM.ofDeterministic tm : PM 7 _)).Implements Const steps := by
   refine implements_det tm Const steps (fun _ => rfl) fun ps xs hx => ?_
   obtain ⟨w, c, rfl, rfl⟩ := admissible hx
-  have hs : Const.inputStore 7 [w, c] [] = S0 w c := SigabaNeo.Examples.Regev.ConstTM.inputStore_eq w c
+  have hs : Const.inputStore 7 [w, c] [] = S0 w c := SigabaNeo.Graph.Ops.ConstTM.inputStore_eq w c
   rcases Nat.eq_zero_or_pos w with hw | hw
   · subst hw
     have h0 : Const.inputStore 7 [0, c] [] 0 = [] := by rw [hs]; rfl
@@ -380,7 +380,7 @@ theorem implements : (toIR (MultiTapePTM.ofDeterministic tm : PM 7 _)).Implement
       (obP_univ prog coinFree) hx)
   · refine run_relay_agree Const (by decide) prog rfl _ _ ?_ i hi
     rw [hs, run_prog w c hw]
-    exact (SigabaNeo.Examples.Regev.ConstTM.outputStore_eq w c).symm
+    exact (SigabaNeo.Graph.Ops.ConstTM.outputStore_eq w c).symm
 
 /-- The cost: `w (w + ⌈log₂ c⌉)`. -/
 def cost : Size := .mul "w" (.add "w" (.clog2 "c"))
@@ -406,9 +406,9 @@ theorem tight : ∃ C, 0 < C ∧ ∀ ps, ps.length = Const.params.length →
       simp only [cost, Size.eval, e1, e2, hst]
       have hr := relay_bounds Const (p := prog) rfl (canon Const 7 [w, c])
       rw [show Const.outputs.length = 1 from rfl,
-        show canon Const 7 [w, c] = S0 w c from SigabaNeo.Examples.Regev.ConstTM.inputStore_eq w c]
+        show canon Const 7 [w, c] = S0 w c from SigabaNeo.Graph.Ops.ConstTM.inputStore_eq w c]
         at hr
-      rw [show canon Const 7 [w, c] = S0 w c from SigabaNeo.Examples.Regev.ConstTM.inputStore_eq w c]
+      rw [show canon Const 7 [w, c] = S0 w c from SigabaNeo.Graph.Ops.ConstTM.inputStore_eq w c]
       obtain ⟨hl, hu⟩ := prog_bounds w c hw
       have hs1 := clog_le_size c
       have hs2 := size_le_clog c
@@ -436,6 +436,5 @@ noncomputable def Const.tm : Impl Const where
   shaped := Const.shaped
   machine := ⟨_, ConstRingTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
   tight := ConstRingTM.tight
-
 
 end AdvancedEncryption.ExpLUT.Arch

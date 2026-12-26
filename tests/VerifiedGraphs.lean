@@ -1,18 +1,18 @@
 import AdvancedEncryption
-import SigabaNeoStd.Examples.Regev
+import SigabaNeoStd.Lattices.PKE.Regev
 
 /-! Closed graph submissions at their declared problems, including the initial premise checks. -/
 
 namespace SigabaNeo.Tests.VerifiedGraphs
 
-open SigabaNeo.Examples
+open SigabaNeo.Lattices.PKE
 open SigabaNeo.DSL
 open AdvancedEncryption.PE.BranchingProgram.Growing
 
 -- The first element stores the low bits of the length. The remaining elements are zero.
-#guard Regev.LenRegion.meaning [3, 2, 5] [[23]] [] == [[3, 0, 0]]
-#guard Regev.LenRegion.meaning [3, 0, 5] [[23]] [] == [[0, 0, 0]]
-#guard Regev.LenRegion.meaning [0, 2, 5] [[23]] [] == [[]]
+#guard SigabaNeo.Graph.Ops.LenRegion.meaning [3, 2, 5] [[23]] [] == [[3, 0, 0]]
+#guard SigabaNeo.Graph.Ops.LenRegion.meaning [3, 0, 5] [[23]] [] == [[0, 0, 0]]
+#guard SigabaNeo.Graph.Ops.LenRegion.meaning [0, 2, 5] [[23]] [] == [[]]
 
 example : Submission.Goal (BitPKE (fun _ => Bits) (fun _ => Bits) (fun _ => Bits))
     BitPKE.assumptions Regev.data := Regev

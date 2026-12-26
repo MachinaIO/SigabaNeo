@@ -1,6 +1,6 @@
 import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.SampCommon
-import SigabaNeoStd.Machines.IRMachine.ExpLUTSamp.CBD
+import PE.ExpLUT.Impl.Samp.CBD
 
 /-!
 # `SampleCBD` on column primitives

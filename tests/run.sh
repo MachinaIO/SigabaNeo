@@ -10,6 +10,7 @@ cd "$(dirname "$0")/.."
 if [[ " $* " == *" --list "* ]]; then
   exec python3 -B python/tests/run_parallel.py "$@"
 fi
+python3 -B python/check_layout.py
 lake build > /dev/null
 (
   cd AdvancedEncryption

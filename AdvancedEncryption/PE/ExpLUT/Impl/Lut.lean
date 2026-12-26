@@ -1,7 +1,7 @@
 import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.LutBound
 import PE.ExpLUT.Impl.LutObl
-import SigabaNeoStd.Machines.IRMachine.ExpLUTRing.Gate
+import PE.ExpLUT.Impl.Ring.Gate
 
 /-!
 # `LutCoefs` on column primitives

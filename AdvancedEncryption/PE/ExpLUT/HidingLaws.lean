@@ -36,6 +36,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedEncryption.ExpLUT.Hide
 
+open SigabaNeo.Primitives
+
 open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices Cslib Cslib.Probability AdvancedEncryption.PE
 open AdvancedEncryption.PE.BranchingProgram Dim Samplers Arch Bounds
 open scoped ENNReal

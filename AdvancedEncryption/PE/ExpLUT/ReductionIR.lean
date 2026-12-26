@@ -12,8 +12,8 @@ import PE.GrowingBranchingProgram
 The reduction (`PE.ExpLUT.ReductionGraph`) runs the adversary's graph inside its own and answers
 its three channels from a circular Ring-LWE instance, as the experiment `gameV` with the secret
 `red` does (`PE.ExpLUT.GameHybrid`, `PE.ExpLUT.Reduction`). Its own code
-(`PE.ExpLUT.ReductionOwn`) calls the IRs of the scheme (`PE.ExpLUT.IR`), the generic logic of the
-Regev reduction, and the three IRs of this file. All follow the conventions of `PE.ExpLUT.IR`
+(`PE.ExpLUT.ReductionOwn`) calls the IRs of the scheme (`PE.ExpLUT.IR`), the standard logic
+operations, and the three IRs of this file. All follow the conventions of `PE.ExpLUT.IR`
 and `ParseInst` checks its redundant layout parameters against the decoded dimensions.
 
 | IR | params | inputs | outputs | rand |

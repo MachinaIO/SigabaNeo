@@ -14,7 +14,7 @@ namespace AdvancedEncryption.ExpLUT.Red.Cost
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Graph.OracleXf.Cost
 open SigabaNeo.Program
-open SigabaNeo.Examples.Regev.Red (Cs wk_const wk_lr wk_pw wk_andnot)
+open SigabaNeo.Graph.Ports (wk_const wk_lr wk_pw wk_andnot)
 
 variable {C : Consts} {H : Implementation} {M D : ℕ}
 
@@ -30,7 +30,7 @@ theorem call_charge {op : Op} {ps : List Size} {ins outs : List Ref} {k : ℕ} {
 theorem const_charge (k : ℕ) (env : String → ℕ) (n m : ℕ) (r : Ref)
     (hn : n ≤ M) (hm : m ≤ M) (hr : refLen r ≤ M + 10) :
     charge H k env (.call oConst [cs n, cs m] [] [r]) ≤ allowance M := by
-  refine call_charge machine_bounds.2.2.2.1 ?_ (wk_const H k env [] [r] (2 * M) (cs n) (cs m)
+  refine call_charge machine_bounds.2.2.2.1 ?_ (wk_const hc_Const H k env [] [r] (2 * M) (cs n) (cs m)
     (show n ≤ 2 * M by omega) (show m ≤ 2 * M by omega))
   have := size_bound n
   have := size_bound m
@@ -63,7 +63,7 @@ theorem fill_charge (k : ℕ) (env : String → ℕ) (A : Implementation)
     have hbl := hb b List.mem_cons_self
     simp only [fillInputs, List.mem_cons, List.mem_map] at hn
     rcases hn with rfl | ⟨b', hm', rfl⟩
-    · refine call_charge machine_bounds.2.2.1 ?_ (wk_pw H k env _ _ _ _ (cs C.inpLen)
+    · refine call_charge machine_bounds.2.2.1 ?_ (wk_pw hc_PW H k env _ _ _ _ (cs C.inpLen)
         (cs C.W) (2 * M) ((hbits b List.mem_cons_self).trans (by omega))
         (show C.inpLen ≤ 2 * M by omega) (show C.W ≤ 2 * M by omega))
       have := sizeLen_lexp A b
@@ -72,7 +72,7 @@ theorem fill_charge (k : ℕ) (env : String → ℕ) (A : Implementation)
         List.nil_append, sizeLen, len_fr, hin, hinl, hil, String.length_append, hap]
       omega
     · have : b'.length ≤ M := hb b' (List.mem_cons_of_mem _ hm')
-      refine call_charge machine_bounds.2.1 ?_ (wk_lr H k env _ _ _ _ (cs C.W) (2 * M)
+      refine call_charge machine_bounds.2.1 ?_ (wk_lr hc_LR H k env _ _ _ _ (cs C.W) (2 * M)
         ((hbits b' (List.mem_cons_of_mem _ hm')).trans (by omega)) (show C.W ≤ 2 * M by omega))
       have := sizeLen_lexp A b'
       have := sizeLen_wexp A b'
@@ -139,7 +139,7 @@ theorem check_charge (k : ℕ) (env : String → ℕ) :
     charge H k env selCheck ≤ 1 + 2 * allowance M := by
   have ha : charge H k env (.call oAndNot [] [fr "r.one1", fr "r.sel"] [fr "r.t"]) ≤
       allowance M := by
-    refine call_charge machine_bounds.2.2.2.2 ?_ (wk_andnot H k env _ _ (2 * M))
+    refine call_charge machine_bounds.2.2.2.2 ?_ (wk_andnot hc_AndNot H k env _ _ (2 * M))
     simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.cons_append,
       List.nil_append, len_fr, show "r.one1".length = 6 from rfl, show "r.sel".length = 5 from rfl,
       show "r.t".length = 3 from rfl]

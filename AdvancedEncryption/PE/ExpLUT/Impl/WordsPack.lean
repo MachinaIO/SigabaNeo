@@ -1,5 +1,5 @@
 import PE.ExpLUT.RunStepShape
-import PE.ExpLUT.Impl.WordsBasic
+import SigabaNeoStd.Graph.Ops.Basic
 import SigabaNeoStd.Machines.IRMachine.Branch
 
 /-!
@@ -54,7 +54,7 @@ theorem implements :
     simp only [IR.outputStore, IR.inputStore, IR.words, Pack, pt, e_apply, List.map_cons,
       List.map_nil, List.zip_cons_cons, List.zip_nil_right, List.cons_append, List.nil_append,
       Size.eval, IR.env, List.lookup, Fin.isValue, Option.getD_some, beq_self_eq_true, show ("w" == "n") = false from rfl]
-    rw [flatMap_bitsBE_one hxb, ← unchunk, unchunk_chunks (by rw [length_natsToBits, hl])]
+    rw [Ops.flatMap_bitsBE_one hxb, ← unchunk, Ops.unchunk_chunks_of_length (by rw [Ops.length_natsToBits, hl])]
     rfl
 
 /-! ### Running time -/

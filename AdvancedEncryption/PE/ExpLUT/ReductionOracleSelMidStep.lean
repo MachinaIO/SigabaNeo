@@ -20,7 +20,7 @@ open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
 
 theorem sm_HB_coins_zero' : (HB.coins 0 : NB (List Bool)) = pure [] := by
   apply OptionT.ext
-  simp [HB, SigabaNeo.Examples.Regev.coins_zero, ProbComp.eval_pure, OptionT.lift]
+  simp [HB, SigabaNeo.Graph.Ops.coins_zero, ProbComp.eval_pure, OptionT.lift]
 
 /-- Writing `n` ring elements into a list of ring elements. -/
 theorem rlist_write {N K L o n : ℕ} (f g : ℕ → RR N K) (h : o + n ≤ L) :

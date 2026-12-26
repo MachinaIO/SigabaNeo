@@ -1,13 +1,13 @@
 import PE.ExpLUT.ReductionOracleLens
-import SigabaNeoStd.Examples.Regev.ReductionOracleRead
+import SigabaNeoStd.Graph.Ports.Query
 
 /-!
 # The replaced oracle nodes: reading the query
 
 `run_readQuery`: the node `Red.readQuery` reads the adversary's input regions, with the checks of
 the adversary's oracle node (`rdA`), and leaves the query word `Program.wordOf` of the regions in
-`r.q` (its bits) and `r.ql` (its length) (`qk`). As in the Regev reduction
-(`SigabaNeoStd.Examples.Regev.ReductionOracleRead`).
+`r.q` (its bits) and `r.ql` (its length) (`qk`). See the shared port lemmas
+(`SigabaNeoStd.Graph.Ports.Query`).
 -/
 
 set_option linter.unusedSimpArgs false
@@ -18,21 +18,15 @@ noncomputable section
 namespace AdvancedEncryption.ExpLUT.Red.Oracle
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib
-open SigabaNeo.Examples.Regev (QueryRead portWord fit_of_length)
-open SigabaNeo.Examples.Regev.Red.OracleProof (nb_bind_comm nb_guard_and readRef_bind_congr
+open SigabaNeo.Graph.Ops (QueryRead portWord fit_of_length)
+open SigabaNeo.Graph.Ports (nb_bind_comm nb_guard_and readRef_bind_congr
   wordOf_cons_cons tail_of_length_one)
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
 
-theorem fit_eq : SigabaNeo.Examples.Regev.fit = Arch.fit := rfl
-theorem bitsToNats_eq : SigabaNeo.Examples.Regev.bitsToNats = Arch.bitsToNats := rfl
-theorem natsToBits_eq : SigabaNeo.Examples.Regev.natsToBits = Arch.natsToBits := rfl
-theorem unchunk_eq : SigabaNeo.Examples.Regev.unchunk = Arch.unchunk := rfl
-theorem chunks_eq : SigabaNeo.Examples.Regev.chunks = Arch.chunks := rfl
-
 theorem HB_coins_zero : (HB.coins 0 : NB (List Bool)) = pure [] := by
   apply OptionT.ext
-  simp [HB, SigabaNeo.Examples.Regev.coins_zero, ProbComp.eval_pure, OptionT.lift]
+  simp [HB, SigabaNeo.Graph.Ops.coins_zero, ProbComp.eval_pure, OptionT.lift]
 
 /-- Reading one input region of the adversary's oracle node, with its width check. -/
 noncomputable def rdA (env : String → ℕ) (s : Store) (rc : Ref × Size) : NB (List ℕ × ℕ) := do
@@ -44,7 +38,7 @@ theorem readRef_pre {m : Type → Type} [Monad m] [Alternative m] (κ : ℕ) (F 
     (s : Store) (env : String → ℕ) (r : Ref) (c : ℕ) :
     (readRef κ (Eg C F ++ s.prefixed ap) env (r.prefixed ap) c : m (List ℕ)) =
       readRef κ s env r c :=
-  SigabaNeo.Examples.Regev.Red.readRef_prefixed' (fresh_Eg C F) κ s env r c
+  SigabaNeo.Graph.Ports.readRef_prefixed' (fresh_Eg C F) κ s env r c
 
 theorem eval_wexp (κ : ℕ) (env : String → ℕ) (r : Ref) :
     (wexp A r.buf).eval κ env = widthAt A κ env r := by
@@ -91,22 +85,21 @@ theorem run_qr1 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r 
         pure (Eg C (qk C F (Arch.unchunk p.2 p.1)) ++ s.prefixed ap) := by
   have hko := mem_ql C
   have hqo := mem_q C
-  simp [rdA, Node.run, oQR, QueryRead, Arch.pt, SigabaNeo.Examples.Regev.pt, IR.env, IR.randAt,
-    fr, Size.eval, cs, readRef_Eg, Index.eval, SigabaNeo.Examples.Regev.elem,
-    SigabaNeo.Examples.Regev.port, SigabaNeo.Examples.Regev.par, List.getD, HB_coins_zero,
+  simp [rdA, Node.run, oQR, QueryRead, Arch.pt, IR.env, IR.randAt,
+    fr, Size.eval, cs, readRef_Eg, Index.eval, SigabaNeo.Graph.Ops.elem,
+    SigabaNeo.Graph.Ops.port, SigabaNeo.Graph.Ops.par, List.getD, HB_coins_zero,
     List.lookup, hko, hqo, hk, readRef_pre, eval_wexp]
   refine readRef_bind_congr _ _ _ _ _ fun v hv => ?_
   rw [fit_of_length hv]
   cases hg : (v.all fun x => decide (x < 2 ^ widthAt A kA env r))
   · simp [guardM]
-  · simp only [guardM, if_true, LawfulFailure.pure_eq, pure_bind, portWord, if_pos rfl,
-      fit_eq, bitsToNats_eq, unchunk_eq]
+  · simp only [guardM, if_true, LawfulFailure.pure_eq, pure_bind, portWord, if_pos rfl]
     rw [writeRef_rg C A kA a kA F s env { buf := "r.q" } _ hqo
       (by simp [Index.eval, hq, Arch.fit])
       (by
         rw [show ({ buf := "r.q" } : Ref).buf = "r.q" from rfl, ownW_q]
         intro y hy
-        exact SigabaNeo.Examples.Regev.all_fit (by norm_num) (fun x hx => by
+        exact SigabaNeo.Graph.Ops.all_fit (by norm_num) (fun x hx => by
           simp only [Arch.bitsToNats, List.mem_map] at hx
           obtain ⟨b, -, rfl⟩ := hx; cases b <;> simp) y hy), pure_bind]
     rw [writeRef_rg C A kA a kA _ s env { buf := "r.ql" } _ hko
@@ -137,9 +130,9 @@ theorem run_qr2 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r 
   have hko := mem_ql C
   have hqo := mem_q C
   simp only [rdA, bind_assoc, LawfulFailure.pure_eq, pure_bind]
-  simp [Node.run, oQR, QueryRead, Arch.pt, SigabaNeo.Examples.Regev.pt, IR.env, IR.randAt,
-    fr, Size.eval, cs, Index.eval, SigabaNeo.Examples.Regev.elem,
-    SigabaNeo.Examples.Regev.port, SigabaNeo.Examples.Regev.par, List.getD, HB_coins_zero,
+  simp [Node.run, oQR, QueryRead, Arch.pt, IR.env, IR.randAt,
+    fr, Size.eval, cs, Index.eval, SigabaNeo.Graph.Ops.elem,
+    SigabaNeo.Graph.Ops.port, SigabaNeo.Graph.Ops.par, List.getD, HB_coins_zero,
     List.lookup, readRef_pre, eval_wexp]
   refine readRef_bind_congr _ _ _ _ _ fun v hv => ?_
   conv_rhs => rw [nb_bind_comm]
@@ -147,22 +140,21 @@ theorem run_qr2 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r 
   rw [nb_guard_and, bind_assoc]
   congr 1; funext u
   have e : portWord (widthAt A kA env r) (Size.eval kA env c')
-      (SigabaNeo.Examples.Regev.fit (Size.eval kA env c) v)
+      (SigabaNeo.Graph.Ops.fit (Size.eval kA env c) v)
       (v'.head?.getD 0) = Program.wordOf [(v, widthAt A kA env r), (v', widthAt A kA env r')] := by
     rw [fit_of_length hv]
     cases v' with
-    | nil => simp at hv'; simp [portWord, ← hv', Program.wordOf, SigabaNeo.Examples.Regev.unchunk]
+    | nil => simp at hv'; simp [portWord, ← hv', Program.wordOf, SigabaNeo.Graph.Ops.unchunk]
     | cons x t =>
       have : Size.eval kA env c' ≠ 0 := by simp at hv'; omega
-      simp [portWord, this, Program.wordOf, SigabaNeo.Examples.Regev.unchunk]
+      simp [portWord, this, Program.wordOf, SigabaNeo.Graph.Ops.unchunk]
   rw [e]
-  simp only [fit_eq, bitsToNats_eq]
   rw [writeRef_rg C A kA a kA F s env { buf := "r.q" } _ hqo
     (by simp [Index.eval, hq, Arch.fit])
     (by
       rw [show ({ buf := "r.q" } : Ref).buf = "r.q" from rfl, ownW_q]
       intro y hy
-      exact SigabaNeo.Examples.Regev.all_fit (by norm_num) (fun x hx => by
+      exact SigabaNeo.Graph.Ops.all_fit (by norm_num) (fun x hx => by
         simp only [Arch.bitsToNats, List.mem_map] at hx
         obtain ⟨b, -, rfl⟩ := hx; cases b <;> simp) y hy), pure_bind]
   rw [writeRef_rg C A kA a kA _ s env { buf := "r.ql" } _ hko
@@ -223,7 +215,7 @@ theorem run_readQuery (F : String → List ℕ) (s : Store) (env : String → �
       List.drop_nil, List.nil_append, Node.run_seq, Node.runAll_cons, Node.runAll_nil,
       List.mapM_cons, List.mapM_nil, bind_assoc]
     rw [run_qr1 C A kA a F s env r c hq' hk']
-    simp [Program.wordOf, Arch.unchunk, SigabaNeo.Examples.Regev.unchunk, bind_assoc]
+    simp [Program.wordOf, Arch.unchunk, SigabaNeo.Graph.Ops.unchunk, bind_assoc]
   | (r, c) :: (r', c') :: rest =>
     simp only [readQuery, pre, List.map_cons, List.drop_succ_cons, List.drop_zero,
       Node.run_seq]

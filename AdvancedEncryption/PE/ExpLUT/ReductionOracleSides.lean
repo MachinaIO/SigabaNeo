@@ -1,13 +1,11 @@
 import PE.ExpLUT.ReductionOracleRead
-import SigabaNeoStd.Examples.Regev.ReductionOracleSides
+import SigabaNeoStd.Graph.Hom
 
 /-!
 # The replaced oracle nodes: the adversary's side of an oracle node
 
 The run of an oracle node of the adversary against the handler `HA` of the experiment's oracle
-(`run_A_ch`, `run_A_bad`), split at the reads of the input regions (`rdA`). As in the Regev
-reduction (`SigabaNeoStd.Examples.Regev.ReductionOracleSides`), with the state of the experiment
-`St κ`.
+(`run_A_ch`, `run_A_bad`), split at the reads of the input regions (`rdA`). The shared port laws apply to the experiment state `St κ`.
 -/
 
 set_option linter.unusedSimpArgs false
@@ -18,7 +16,7 @@ noncomputable section
 namespace AdvancedEncryption.ExpLUT.Red.Oracle
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib
-open SigabaNeo.Examples.Regev.Red.OracleProof (WR shOut reads_eq length_wordIn')
+open SigabaNeo.Graph.Ports (WR shOut reads_eq length_wordIn')
 
 /-- A computation of the reduction, seen in the adversary's monad: the state is untouched. -/
 def liftA {κ : ℕ} {α : Type} (y : NB α) : NA κ α :=
@@ -70,7 +68,7 @@ theorem runA_lift_bind {κ : ℕ} {α β : Type} (u : StateT (St κ) PMF α) (g 
   simp [PMF.pure_bind]
 
 theorem rdA_eq (A : Implementation) (kA : ℕ) :
-    rdA A kA = SigabaNeo.Examples.Regev.Red.OracleProof.rdA A kA := rfl
+    rdA A kA = SigabaNeo.Graph.Ports.rdA A kA := rfl
 
 theorem run_oracle_A (A : Implementation) (kA : ℕ) {κ : ℕ} (H : Handler (NA κ)) (o : String)
     (ins outs : List (Ref × Size)) (env : String → ℕ) (s : Store) :

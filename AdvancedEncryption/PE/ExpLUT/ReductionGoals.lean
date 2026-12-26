@@ -261,7 +261,7 @@ of a good state, has the law of the adversary's oracle node against the simulate
 through the encoding; the queries fit `L` bits (the adversary pays the glue of its first region,
 which bounds `L`), and `1 ≤ L` (`consts` sets `L := A.cost + 1`; `chal` reads the first query bit). The channels: the own algorithms `sel`, `key` (with `KeyLaw` for the keys of
 unauthorized predicates; every other key query is answered with the empty word) and `chal` of
-`PE.ExpLUT.ReductionOwn`; the reading and writing of regions are those of the Regev reduction
+`PE.ExpLUT.ReductionOwn`; regions use the shared port operations
 (`QueryRead`, `PortWrite`, `LenRegion`). -/
 def OracleGoal (S : ℕ) (hS : 0 < S) (keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) :
     Prop :=
@@ -289,9 +289,7 @@ def SetupGoal : Prop :=
       pure (encS C inst (ilOf C a.inputs (Program.shapes A kA a.inputs)) {}
         (A.initStore kA a.inputs (advInputs A kA C.κ a)))
 
-/-- **Part 3, the assembly** (proved in `PE.ExpLUT.ReductionAssemble`, the analogue of the
-Regev reduction's `ReductionSim`, `ReductionExpand`, `ReductionHom`, `ReductionInterp` and
-`realizes_of`): the simulation of every node of the adversary's expanded body from Parts 1 and 2,
+/-- **Part 3, the assembly** (proved in `PE.ExpLUT.ReductionAssemble`): the simulation of every node of the adversary's expanded body from Parts 1 and 2,
 the selection check (`selCheck` fails exactly when no attribute was selected, where `outWord` is
 empty), and the interpretation of the trusted handlers give the realization. -/
 def AssembleGoal (S : ℕ) (hS : 0 < S) (keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) :
@@ -303,8 +301,8 @@ def AssembleGoal (S : ℕ) (hS : 0 < S) (keyW : ∀ κ, MPKt (dims S κ) κ → 
 polynomial in `κ` and the adversary's cost, of degree at most `20` in the latter. Every call of
 the own code (`ownNode`) has parameters that are constants of the reduction (the dimensions
 `dims S κ`, polynomial in `κ`, and `L`, `W`, linear in the adversary's cost); the query reading
-and answer writing are paid as in the Regev reduction
-(`SigabaNeoStd.Examples.Regev.ReductionCostBoundCalls`). -/
+and answer writing use the shared port bounds
+(`SigabaNeoStd.Graph.Ports.Cost`). -/
 def CostGoal (S : ℕ) : Prop :=
   ∃ c d e : ℕ, e ≤ 20 ∧ ∀ (κ : ℕ) (A : Program 3),
     (reduction S κ A).cost ≤ c * (κ + 1) ^ d * (A.cost + 1) ^ e

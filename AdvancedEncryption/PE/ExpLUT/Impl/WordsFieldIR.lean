@@ -44,7 +44,7 @@ theorem flatMap_fit {M : ℕ} {f : List Bool} (h : f.length ≤ M) :
     simp only [fit, bitsToNats, List.map_append, List.map_replicate, Bool.toNat_false,
       List.take_append, List.length_map, List.take_replicate]
     rw [List.take_of_length_le (by simp; omega), show min (M - f.length) M = M - f.length by omega]
-  rw [e, flatMap_bitsToNats]
+  rw [e, Ops.flatMap_bitsToNats]
 
 theorem flatMap_zeros (M : ℕ) : (zeros M).flatMap (IR.bitsBE 1) = List.replicate M false := by
   induction M with
@@ -70,11 +70,11 @@ theorem final_eq {L Wl n j M x l : ℕ} {w : List ℕ} {c : Cs} {m : MS} {wj wn 
     (hu : c.u = List.replicate M true) :
     (ofList (outL (okv c m) (rstep^[c.u.length] (m.y, m.q)).1 m.kc) : Tape.Store 34) =
       Field.outputStore0 34 [L, Wl, n, j, M, x] (Field.meaning [L, Wl, n, j, M, x] [w, [l]] []) := by
-  have hWl : (natsToBits w).length = L := by rw [length_natsToBits, hwl]
+  have hWl : (natsToBits w).length = L := by rw [Ops.length_natsToBits, hwl]
   rw [okv_eq hc hn h hx1, ofList_outL, hu, List.length_replicate]
   have hp : pAt j l (natsToBits w) L =
       ((natsToBits (fit L w)).take l).foldl (pstep j) ⟨false, false, 0, []⟩ := by
-    rw [pAt, take_min_eq hWl, fit_of_length hwl]
+    rw [pAt, take_min_eq hWl, Ops.fit_of_length hwl]
   have hy := h.y
   have hq := h.q
   have hkc := h.kc
@@ -141,7 +141,7 @@ theorem inv0 (Wl M l j n : ℕ) (W : List Bool) (hl : l < 2 ^ Wl) :
 theorem run_prog_eq {ps : List ℕ} {xs : List (List ℕ)} (hx : Field.Admissible ps xs) :
     run prog (Field.inputStore 34 ps xs) = Field.outputStore0 34 ps (Field.meaning ps xs []) := by
   obtain ⟨L, Wl, n, j, M, x, w, l, rfl, rfl, hwl, hwb, hl⟩ := admissible hx
-  rw [inputStore_eq, flatMap_bitsBE_one hwb]
+  rw [inputStore_eq, Ops.flatMap_bitsBE_one hwb]
   have hsetup := run_setup (IR.bitsBE (Nat.size L) L) (IR.bitsBE (Nat.size Wl) Wl)
     (IR.bitsBE (Nat.size n) n) (IR.bitsBE (Nat.size j) j) (IR.bitsBE (Nat.size M) M)
     (IR.bitsBE (Nat.size x) x) (natsToBits w) (IR.bitsBE Wl l)
@@ -161,7 +161,7 @@ theorem run_prog_eq {ps : List ℕ} {xs : List (List ℕ)} (hx : Field.Admissibl
     (inv0 Wl M l j n (natsToBits w) hl)
   simp only [prog, rest, seqs, run_seq]
   rw [hsetup, hmain, run_okP, run_rotL, run_outP]
-  rw [length_natsToBits, hwl] at hinv ⊢
+  rw [Ops.length_natsToBits, hwl] at hinv ⊢
   exact final_eq hc (Nat.lt_size_self n) hwl hinv (x1_eq x) rfl
 
 end FieldTM

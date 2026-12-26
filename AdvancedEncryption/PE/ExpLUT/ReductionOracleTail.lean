@@ -17,7 +17,7 @@ noncomputable section
 namespace AdvancedEncryption.ExpLUT.Red.Oracle
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib
-open SigabaNeo.Examples.Regev.Red.OracleProof (WR shOut)
+open SigabaNeo.Graph.Ports (WR shOut)
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
 

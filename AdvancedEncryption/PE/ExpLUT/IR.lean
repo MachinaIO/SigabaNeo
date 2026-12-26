@@ -1,7 +1,7 @@
 import PE.ExpLUT.Dims
 import PE.ExpLUT.Samplers
 import PE.GrowingBranchingProgram
-import SigabaNeo.Trusted.Program
+import SigabaNeoStd.Graph.Ops
 import SigabaNeoStd.Lattices.Automorphism.LUT
 import SigabaNeoStd.Lattices.Automorphism.Instance
 import SigabaNeoStd.Lattices.Homomorphic.BinaryDigits
@@ -69,41 +69,10 @@ namespace AdvancedEncryption.ExpLUT.Arch
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib
 open AdvancedEncryption.PE.BranchingProgram
 
-/-! ### Helpers (as in `SigabaNeoStd.Examples.Regev.IR`) -/
+/-! ### Word operations -/
 
-/-- Parameter `i`. -/
-def par (ps : List ℕ) (i : ℕ) : ℕ := ps.getD i 0
-
-/-- The elements of input port `i`. -/
-def port (xs : List (List ℕ)) (i : ℕ) : List ℕ := xs.getD i []
-
-/-- The single element of input port `i`. -/
-def elem (xs : List (List ℕ)) (i : ℕ) : ℕ := (port xs i).headD 0
-
-/-- A number from its bits, most significant first (`Program.ofBitsBE`). -/
-def ofBits (bs : List Bool) : ℕ := Program.ofBitsBE bs
-
-/-- `n` numbers of `w` bits read from a bit string, most significant bit first; missing bits are
-`0`. -/
-def chunks (n w : ℕ) (bs : List Bool) : List ℕ :=
-  (List.range n).map fun k =>
-    let c := (bs.drop (k * w)).take w
-    ofBits (c ++ List.replicate (w - c.length) false)
-
-/-- The bits of a list of `w`-bit numbers, most significant first. -/
-def unchunk (w : ℕ) (xs : List ℕ) : List Bool := xs.flatMap (IR.bitsBE w)
-
-/-- A bit string as elements of width `1`. -/
-def bitsToNats (bs : List Bool) : List ℕ := bs.map Bool.toNat
-
-/-- Elements of width `1` as a bit string (an element is `true` when nonzero). -/
-def natsToBits (xs : List ℕ) : List Bool := xs.map (· != 0)
-
-/-- `x`, cut and padded with zeros to `n` elements. -/
-def fit (n : ℕ) (xs : List ℕ) : List ℕ := (xs ++ List.replicate n 0).take n
-
-/-- A port of `count` elements of width `width`. -/
-def pt (name : String) (count width : Size) : Port := { name, count, width }
+export SigabaNeo.Graph.Ops (par port elem ofBits chunks unchunk bitsToNats natsToBits fit pt
+  frameBits Pack Unpack Frame Const)
 
 /-- `n` zeros. -/
 def zeros (n : ℕ) : List ℕ := List.replicate n 0
@@ -473,41 +442,5 @@ def TableParse : IR where
   meaning ps xs _ :=
     let M := par ps 3
     tableParse (par ps 0) (par ps 1) (par ps 2) ((natsToBits (fit M (port xs 0))).take (elem xs 1))
-
-/-- `Pack⟨n, w⟩`: `n` words of `w` bits from `n w` bits. -/
-def Pack : IR where
-  name := "Pack"
-  params := ["n", "w"]
-  inputs := [pt "x" (.mul "n" "w") 1]
-  outputs := [pt "y" "n" "w"]
-  meaning ps xs _ := [chunks (par ps 0) (par ps 1) (natsToBits (port xs 0))]
-
-/-- `Unpack⟨n, w⟩`: the `n w` bits of `n` words of `w` bits. -/
-def Unpack : IR where
-  name := "Unpack"
-  params := ["n", "w"]
-  inputs := [pt "y" "n" "w"]
-  outputs := [pt "x" (.mul "n" "w") 1]
-  meaning ps xs _ := [fit (par ps 0 * par ps 1) (bitsToNats (unchunk (par ps 1) (port xs 0)))]
-
-/-- The framing of a bit string (`Turing.MultiTapeTM.frame`): each bit preceded by `1`, then
-`0`. -/
-def frameBits (bs : List Bool) : List Bool := bs.flatMap (fun b => [true, b]) ++ [false]
-
-/-- `Frame⟨n⟩`: the framing of `n` bits, `2 n + 1` bits. -/
-def Frame : IR where
-  name := "Frame"
-  params := ["n"]
-  inputs := [pt "x" "n" 1]
-  outputs := [pt "y" (.add (.mul 2 "n") 1) 1]
-  meaning ps xs _ := [bitsToNats (frameBits (natsToBits (fit (par ps 0) (port xs 0))))]
-
-/-- `Const⟨w, c⟩`: the constant `c mod 2^w`. -/
-def Const : IR where
-  name := "Const"
-  params := ["w", "c"]
-  inputs := []
-  outputs := [pt "y" 1 "w"]
-  meaning ps _ _ := [[par ps 1 % 2 ^ par ps 0]]
 
 end AdvancedEncryption.ExpLUT.Arch

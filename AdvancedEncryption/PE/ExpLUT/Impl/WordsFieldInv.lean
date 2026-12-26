@@ -1,5 +1,5 @@
 import PE.ExpLUT.Impl.WordsFieldBody
-import SigabaNeoStd.Machines.IRMachine.ExpLUTWords.Counters
+import PE.ExpLUT.Impl.Words.Counters
 
 /-!
 # The rounds of the `Field` machine against the streaming decoder

@@ -1,9 +1,9 @@
-import SigabaNeoStd.Foundations.StrongPRF
-import SigabaNeoStd.Foundations.RandomOracle.Implementation
+import SigabaNeoStd.Primitives.StrongPRF
+import SigabaNeoStd.Oracles.RandomOracle.Implementation
 
 namespace SigabaNeo.Tests.OracleModels
 
-open SigabaNeo.DSL SigabaNeo.Foundations Filter
+open SigabaNeo.DSL SigabaNeo.Primitives SigabaNeo.Oracles Filter
 
 -- A problem can allow the ordinary and mediated views of the same named model.
 private theorem roExists : ∃ I, (RandomOracle id).Holds I :=

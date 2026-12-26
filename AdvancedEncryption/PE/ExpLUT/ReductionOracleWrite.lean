@@ -1,13 +1,13 @@
 import PE.ExpLUT.ReductionOracleRead
-import SigabaNeoStd.Examples.Regev.ReductionOracleWrite
+import SigabaNeoStd.Graph.Ports.Query
 
 /-!
 # The replaced oracle nodes: writing the answer
 
 `run_writeAnswer`: the node `Red.writeAnswer` writes the answer word held in `r.ans` (its bits) and
 `r.al` (its length) into the adversary's output regions exactly as the adversary's oracle node
-writes `Program.wordIn` of the answer (`WR`). As in the Regev reduction
-(`SigabaNeoStd.Examples.Regev.ReductionOracleWrite`).
+writes `Program.wordIn` of the answer (`WR`). See the shared port lemmas
+(`SigabaNeoStd.Graph.Ports.Query`).
 -/
 
 set_option linter.unusedSimpArgs false
@@ -18,8 +18,8 @@ noncomputable section
 namespace AdvancedEncryption.ExpLUT.Red.Oracle
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib
-open SigabaNeo.Examples.Regev (PortWrite LenRegion)
-open SigabaNeo.Examples.Regev.Red.OracleProof (WR shOut tail_of_length_one guardM_true')
+open SigabaNeo.Graph.Ops (PortWrite LenRegion)
+open SigabaNeo.Graph.Ports (WR shOut tail_of_length_one guardM_true')
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
 
@@ -62,7 +62,7 @@ theorem writeRef_pre {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad 
     (writeRef (rgraph C A kA a) κ (Eg C F ++ s.prefixed ap) env (r.prefixed ap) ys : m Store) =
       writeRef A κ s env r ys >>= fun s' => pure (Eg C F ++ s'.prefixed ap) := by
   simp only [writeRef, Ref.prefixed,
-    SigabaNeo.Examples.Regev.Red.get_prefixed' (fresh_Eg C F), hosts_rg C A kA a r.buf,
+    SigabaNeo.Graph.Ports.get_prefixed' (fresh_Eg C F), hosts_rg C A kA a r.buf,
     bind_assoc]
   congr 1; funext x
   cases A.buffer? r.buf with
@@ -89,9 +89,9 @@ theorem run_lenRegion (F : String → List ℕ) (s : Store) (env : String → �
         if i = 0 then lv % 2 ^ widthAt A kA env r else 0) >>= fun s' =>
         pure (Eg C F ++ s'.prefixed ap) := by
   have hlo := mem_l C
-  simp [Node.run, oLR, LenRegion, Arch.pt, SigabaNeo.Examples.Regev.pt, IR.env, IR.randAt, fr,
-    guardM, Size.eval, cs, readRef_Eg, Index.eval, SigabaNeo.Examples.Regev.elem,
-    SigabaNeo.Examples.Regev.port, SigabaNeo.Examples.Regev.par, List.getD, HB_coins_zero,
+  simp [Node.run, oLR, LenRegion, Arch.pt, SigabaNeo.Graph.Ops.pt, IR.env, IR.randAt, fr,
+    guardM, Size.eval, cs, readRef_Eg, Index.eval, SigabaNeo.Graph.Ops.elem,
+    SigabaNeo.Graph.Ops.port, SigabaNeo.Graph.Ops.par, List.getD, HB_coins_zero,
     hl, hlv, hlo, writeRef_pre, eval_wexp, List.lookup, ownW_l]
 
 theorem run_lenRegions (F : String → List ℕ) (env : String → ℕ) (lv : ℕ) (hl : F "r.l" = [lv])
@@ -132,11 +132,11 @@ theorem pw_L : PortWrite.env [x, y, z, w] "L" = z := by simp only [IR.env, pw_pa
 theorem pw_W : PortWrite.env [x, y, z, w] "W" = w := by simp only [IR.env, pw_params]; rfl
 theorem pw_meaning (ps : List ℕ) (xs : List (List ℕ)) (r : List Bool) :
     PortWrite.meaning ps xs r =
-      [SigabaNeo.Examples.Regev.chunks (ps.getD 0 0) (ps.getD 1 0)
-        ((SigabaNeo.Examples.Regev.natsToBits
-          (SigabaNeo.Examples.Regev.fit (ps.getD 2 0) (xs.getD 0 []))).take ((xs.getD 1 []).headD 0)),
-       [min ((SigabaNeo.Examples.Regev.natsToBits
-          (SigabaNeo.Examples.Regev.fit (ps.getD 2 0) (xs.getD 0 []))).take
+      [SigabaNeo.Graph.Ops.chunks (ps.getD 0 0) (ps.getD 1 0)
+        ((SigabaNeo.Graph.Ops.natsToBits
+          (SigabaNeo.Graph.Ops.fit (ps.getD 2 0) (xs.getD 0 []))).take ((xs.getD 1 []).headD 0)),
+       [min ((SigabaNeo.Graph.Ops.natsToBits
+          (SigabaNeo.Graph.Ops.fit (ps.getD 2 0) (xs.getD 0 []))).take
             ((xs.getD 1 []).headD 0)).length (ps.getD 0 0 * ps.getD 1 0) % 2 ^ ps.getD 3 0]] := rfl
 end PW
 
@@ -175,9 +175,8 @@ theorem run_portWrite (F : String → List ℕ) (s : Store) (env : String → �
   simp only [hi1, List.drop_zero, List.take_of_length_le (le_of_eq hylen), List.take_succ_cons,
     List.take_zero, List.all_cons, List.all_nil, hkv2, decide_true, Bool.and_true, hall,
     guardM_true', pure_bind, List.headD_cons, eval_wexp, LawfulFailure.pure_eq,
-    SigabaNeo.Examples.Regev.fit_of_length hylen, ← chunks_eq, ← natsToBits_eq, hans]
+    SigabaNeo.Graph.Ops.fit_of_length hylen, hans]
   rw [writeRef_pre, bind_assoc]
-  rw [natsToBits_eq, hans]
   have gk : ∀ (q : Bool) (k : Unit → NB Store), q = true → (guardM q >>= k) = k () := by
     rintro q k rfl; simp [guardM]
   rw [gk _ _ (by simpa using hyb)]
@@ -211,7 +210,7 @@ theorem run_writeAnswer (F : String → List ℕ) (s : Store) (env : String → 
     rw [run_portWrite C A kA a F s env r c kv ans hylen hyb hkv hkv2 hans hl, bind_assoc]
     simp only [WR, shOut, List.map_cons, Program.wordIn, List.zip_cons_cons, List.foldlM_cons,
       List.length_map, List.length_range, decide_true, guardM_true', LawfulFailure.pure_eq,
-      pure_bind, bind_assoc, lUpd, chunks_eq]
+      pure_bind, bind_assoc, lUpd]
     congr 1; funext s1
     have := run_lenRegions C A kA a
       (Function.update F "r.l" [min ans.length (c.eval kA env * widthAt A kA env r) % 2 ^ C.W])

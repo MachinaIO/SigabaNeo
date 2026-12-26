@@ -1,7 +1,7 @@
 import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.IR
-import SigabaNeoStd.Examples.Regev.Impl.Mux
-import SigabaNeoStd.Machines.IRMachine.ExpLUTRing.Gate
+import SigabaNeoStd.Graph.Ops.Mux
+import PE.ExpLUT.Impl.Ring.Gate
 
 /-!
 # `Mask` on column primitives
@@ -18,7 +18,7 @@ shorter than `n w`, so the time is `Θ(n w)`.
 namespace AdvancedEncryption.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Examples.Regev.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
 
 namespace MaskTM
 

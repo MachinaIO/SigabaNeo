@@ -1,6 +1,6 @@
 import PE.ExpLUT.IR
-import SigabaNeoStd.Machines.IRMachine.ExpLUTAut.Blocks
-import SigabaNeoStd.Machines.IRMachine.ExpLUTArith.Rep
+import PE.ExpLUT.Impl.Aut.Blocks
+import PE.ExpLUT.Impl.Arith.Rep
 import SigabaNeoStd.Machines.IRMachine.Unary
 
 /-!

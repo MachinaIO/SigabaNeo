@@ -1,11 +1,11 @@
 import PE.ExpLUT.ReductionCostBuffers
-import SigabaNeoStd.Examples.Regev.ReductionCostBoundCalls
+import SigabaNeoStd.Graph.Ports.Cost
 
 /-!
 # Query and answer port costs
 
 The adversary pays for each region's product of count and width. Neither factor has a separate
-bound. We use the Regev machine bounds on that product and charge the original size expressions
+bound. We use the shared port bounds on that product and charge the original size expressions
 to the description of the region, even when one factor vanishes.
 -/
 
@@ -15,7 +15,7 @@ namespace AdvancedEncryption.ExpLUT.Red.Cost
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Graph.OracleXf.Cost
 open SigabaNeo.Program
-open SigabaNeo.Examples.Regev.Red (Cs wk_qr wk_lr wk_pw)
+open SigabaNeo.Graph.Ports (wk_qr wk_lr wk_pw Cd)
 
 def machines : ℕ :=
   oQR.impl.size + oLR.impl.size + oPW.impl.size + oConst.impl.size + oAndNot.impl.size
@@ -25,6 +25,30 @@ private theorem five_bounds (a b c d e : ℕ) :
     a ≤ s ∧ b ≤ s ∧ c ≤ s ∧ d ≤ s ∧ e ≤ s := by
   dsimp
   omega
+
+/-- Keep the common cost bound abstract so arithmetic never expands a machine. -/
+private theorem port_bounds : ∃ c : ℕ,
+    Cd Ports.oConst Ports.ob_oConst + 1 ≤ c ∧ Cd Ports.oAndNot Ports.ob_oAndNot + 1 ≤ c ∧
+    Cd Ports.oLR Ports.ob_oLR + 1 ≤ c ∧ Cd Ports.oQR Ports.ob_oQR + 1 ≤ c ∧
+    Cd Ports.oPW Ports.ob_oPW + 1 ≤ c :=
+  ⟨_, five_bounds _ _ _ _ _⟩
+
+def Cs : ℕ := Classical.choose port_bounds
+
+theorem hc_Const : Cd Ports.oConst Ports.ob_oConst + 1 ≤ Cs :=
+  (Classical.choose_spec port_bounds).1
+
+theorem hc_AndNot : Cd Ports.oAndNot Ports.ob_oAndNot + 1 ≤ Cs :=
+  (Classical.choose_spec port_bounds).2.1
+
+theorem hc_LR : Cd Ports.oLR Ports.ob_oLR + 1 ≤ Cs :=
+  (Classical.choose_spec port_bounds).2.2.1
+
+theorem hc_QR : Cd Ports.oQR Ports.ob_oQR + 1 ≤ Cs :=
+  (Classical.choose_spec port_bounds).2.2.2.1
+
+theorem hc_PW : Cd Ports.oPW Ports.ob_oPW + 1 ≤ Cs :=
+  (Classical.choose_spec port_bounds).2.2.2.2
 
 theorem machine_bounds :
     oQR.impl.size ≤ machines ∧ oLR.impl.size ≤ machines ∧ oPW.impl.size ≤ machines ∧
@@ -211,13 +235,13 @@ theorem read_work (k : ℕ) (env : String → ℕ) (xs : List Region)
   refine (pay_read C (fun n ↦ exactWork H k n env) (fun _ ↦ allowance M) hs xs ?_ ?_).trans
     (by simp)
   · intro t ht
-    refine (wk_qr H k env [t.1, fr "r.ql"] [fr "r.q", fr "r.ql"] t.2.1 t.2.2
+    refine (wk_qr hc_QR H k env [t.1, fr "r.ql"] [fr "r.q", fr "r.ql"] t.2.1 t.2.2
       (cs 0) (cs 0) (cs C.L) (cs C.W) (2 * M) ?_ hL hW).trans (work_allowance M)
     have := hg t ht
     simp only [gq, Size.eval] at this ⊢
     omega
   · intro t ht u hu
-    refine (wk_qr H k env [t.1, u.1] [fr "r.q", fr "r.ql"] t.2.1 t.2.2
+    refine (wk_qr hc_QR H k env [t.1, u.1] [fr "r.q", fr "r.ql"] t.2.1 t.2.2
       u.2.1 u.2.2 (cs C.L) (cs C.W) (2 * M) ?_ hL hW).trans
       ((work_allowance M).trans (Nat.le_add_right _ _))
     have := Nat.add_le_add (hg t ht) (hg u hu)
@@ -235,10 +259,10 @@ theorem write_work (k : ℕ) (env : String → ℕ) (xs : List Region)
   refine (pay_write C (fun n ↦ exactWork H k n env) (fun _ ↦ allowance M) hs xs ?_ ?_).trans
     (by simp)
   · intro t ht
-    exact (wk_pw H k env [fr "r.ans", fr "r.al"] [t.1, fr "r.l"] t.2.1 t.2.2 (cs C.Lans)
+    exact (wk_pw hc_PW H k env [fr "r.ans", fr "r.al"] [t.1, fr "r.l"] t.2.1 t.2.2 (cs C.Lans)
       (cs C.W) (2 * M) ((hg t ht).trans (by omega)) hL hW).trans (work_allowance M)
   · intro t ht
-    exact (wk_lr H k env [fr "r.l"] [t.1] t.2.1 t.2.2 (cs C.W) (2 * M)
+    exact (wk_lr hc_LR H k env [fr "r.l"] [t.1] t.2.1 t.2.2 (cs C.W) (2 * M)
       ((hg t ht).trans (by omega)) hW).trans (work_allowance M)
 
 end Bounds

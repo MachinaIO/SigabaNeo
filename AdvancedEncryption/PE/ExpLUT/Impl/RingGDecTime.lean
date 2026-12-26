@@ -11,7 +11,7 @@ phase.
 namespace AdvancedEncryption.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Examples.Regev.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
 
 namespace GDecTM
 
@@ -455,7 +455,7 @@ theorem iter_mv {a b : Fin 23} (hca : (13 : Fin 23) ≠ a) (hcb : (13 : Fin 23) 
     (roundStep 13 (.seq (.prim (.snocHead a b)) (.prim (.tail b))))^[j] s =
       Function.update (Function.update (Function.update s a (s a ++ (s b).take j)) b
         ((s b).drop j)) 13 ((s 13).drop j) := by
-  have h := (SigabaNeo.Examples.Regev.ConstTM.iter_loop 13
+  have h := (SigabaNeo.Graph.Ops.ConstTM.iter_loop 13
     (.seq (.prim (.snocHead a b)) (.prim (.tail b)))
     (fun p : List Bool × List Bool => Function.update (Function.update s a p.1) b p.2)
     (fun p => (p.1 ++ p.2.take 1, p.2.tail)) (fun _ => True)
@@ -481,7 +481,7 @@ theorem time_mvK {a b : Fin 23} (hca : (13 : Fin 23) ≠ a) (hcb : (13 : Fin 23)
   · rw [h6] at t2
     omega
   rw [h6] at hj
-  rw [iter_mv hca hcb hab, SigabaNeo.Examples.Regev.ConstTM.tailAt_update]
+  rw [iter_mv hca hcb hab, SigabaNeo.Graph.Ops.ConstTM.tailAt_update]
   set s' := run (.prim (.copy 13 6)) s
   have ha : s' a = s a := by simp [s', run_prim, Prim.apply, Function.update_apply, hca.symm]
   have hb : s' b = s b := by simp [s', run_prim, Prim.apply, Function.update_apply, hcb.symm]

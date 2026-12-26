@@ -1,5 +1,5 @@
 import PE.ExpLUT.ReductionIR
-import SigabaNeoStd.Machines.IRMachine.ExpLUTParse.SpecRing
+import PE.ExpLUT.Impl.Parse.SpecRing
 
 /-!
 # The meaning of `ParseInst` through the pure model of its machine

@@ -1,6 +1,6 @@
 import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.Impl.ArithAdd
-import SigabaNeoStd.Machines.IRMachine.ExpLUTArith.VecMat
+import PE.ExpLUT.Impl.Arith.VecMat
 
 /-!
 # `VecMat` on column primitives

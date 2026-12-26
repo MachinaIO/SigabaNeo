@@ -1,7 +1,7 @@
 import PE.ExpLUT.Impl.TableSpec
-import PE.ExpLUT.Impl.WordsBasic
-import SigabaNeoStd.Machines.IRMachine.ExpLUTTable.Basic
-import SigabaNeoStd.Machines.IRMachine.ExpLUTWords.Cond
+import SigabaNeoStd.Graph.Ops.Basic
+import PE.ExpLUT.Impl.Table.Basic
+import PE.ExpLUT.Impl.Words.Cond
 
 /-!
 # The program of the `TableParse` machine

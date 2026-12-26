@@ -17,7 +17,7 @@ noncomputable section
 namespace AdvancedEncryption.ExpLUT.Red
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Dim Arch
-open SigabaNeo.Examples.Regev.Red (byName setAt)
+open SigabaNeo.Graph.Ports (byName setAt)
 
 namespace Stp
 

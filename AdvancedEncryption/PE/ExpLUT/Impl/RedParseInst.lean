@@ -1,14 +1,14 @@
 import PE.ExpLUT.Impl.RedShapes
 import PE.ExpLUT.Impl.RedParseInstSpec
 import PE.ExpLUT.Impl.RedParseInstDims
-import PE.ExpLUT.Impl.WordsBasic
-import SigabaNeoStd.Machines.IRMachine.ExpLUTParse.TopTime
-import SigabaNeoStd.Machines.IRMachine.ExpLUTRed.Basic
+import SigabaNeoStd.Graph.Ops.Basic
+import PE.ExpLUT.Impl.Parse.TopTime
+import PE.ExpLUT.Impl.Red.Basic
 
 /-!
 # `ParseInst` on a Turing machine
 
-The machine `ParseTM.prog` (`SigabaNeoStd/Machines/IRMachine/ExpLUTParse/Top.lean`) computes from
+The machine `ParseTM.prog` (`PE/ExpLUT/Impl/Parse/Top.lean`) computes from
 the binary parameters the dimensions `dims S k` in unary, builds the cell word of the instance
 word, reads the row-0 coefficients and the values of every ring element (read pass), re-emits the
 encoding `encodeRing` of what it read and compares it with the input (check pass), and writes the
@@ -67,10 +67,10 @@ theorem run_prog_eq {ps : List ℕ} {xs : List (List ℕ)} (hx : ParseInst.Admis
     run ParseTM.prog (ParseInst.inputStore 56 ps xs) =
       ParseInst.outputStore0 56 ps (ParseInst.meaning ps xs []) := by
   obtain ⟨S, k, Nx, W, nb, nh, Np, Kp, x, l, rfl, rfl, hxl, hxb, hl⟩ := admissible hx
-  rw [inputStore_eq, flatMap_bitsBE_one hxb, ParseTM.run_prog]
+  rw [inputStore_eq, Ops.flatMap_bitsBE_one hxb, ParseTM.run_prog]
   have hL : bitsVal (IR.bitsBE W l) = l := by rw [bitsVal_bitsBE, Nat.mod_eq_of_lt hl]
   rw [hL]
-  have hw : qword Nx x l = (natsToBits x).take l := by simp [qword, fit_of_length hxl]
+  have hw : qword Nx x l = (natsToBits x).take l := by simp [qword, Ops.fit_of_length hxl]
   have hm : ParseInst.meaning [S, k, Nx, W, nb, nh, Np, Kp] [x, [l]] [] =
       instCoefs (Dim.dims S k) (Bridge.decode (Dim.dims S k) ((natsToBits x).take l)) := by
     rw [← hw]
@@ -208,7 +208,7 @@ theorem tight : ∃ C, 0 < C ∧ ∀ ps, ps.length = ParseInst.params.length →
     obtain ⟨h1, h2⟩ := ParseTM.time_bounds S k Nx W nb nh Np Kp
       ((List.replicate Nx 0).flatMap (IR.bitsBE 1)) (IR.bitsBE W 0)
     have hX : ((List.replicate Nx 0).flatMap (IR.bitsBE 1)).length = Nx := by
-      rw [flatMap_bitsBE_one (by simp)]; simp [natsToBits]
+      rw [Ops.flatMap_bitsBE_one (by simp)]; simp [natsToBits]
     have hL : (IR.bitsBE W 0).length = W := IR.length_bitsBE _ _
     rw [hX, hL] at h1 h2
     generalize exactTime ParseTM.prog _ = T at h1 h2 ⊢
@@ -241,6 +241,5 @@ check pass over the instance word, and the six ports, masked by the verdict;
 noncomputable def ParseInst.tm : Impl ParseInst :=
   progImpl ParseInst ParseInst.shaped ParseTM.prog ParseInstTM.cost ParseInstTM.implements ParseTM.charges
     ParseInstTM.tight
-
 
 end AdvancedEncryption.ExpLUT.Red

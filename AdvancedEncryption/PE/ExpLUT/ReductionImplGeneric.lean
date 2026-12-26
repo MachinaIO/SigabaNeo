@@ -1,33 +1,31 @@
-import SigabaNeoStd.Examples.Regev.Impl.QueryRead
-import SigabaNeoStd.Examples.Regev.Impl.PortWrite
-import SigabaNeoStd.Examples.Regev.Impl.LenRegion
-import SigabaNeoStd.Examples.Regev.Impl.Uniform
-import SigabaNeoStd.Examples.Regev.Impl.Const
-import SigabaNeoStd.Examples.Regev.Impl.Logic
-import SigabaNeoStd.Examples.Regev.Impl.Mux
-import SigabaNeoStd.Examples.Regev.Impl.Compare
+import SigabaNeoStd.Graph.Ops.QueryRead
+import SigabaNeoStd.Graph.Ops.PortWrite
+import SigabaNeoStd.Graph.Ops.LenRegion
+import SigabaNeoStd.Graph.Ops.Uniform
+import SigabaNeoStd.Graph.Ops.Const
+import SigabaNeoStd.Graph.Ops.Logic
+import SigabaNeoStd.Graph.Ops.Mux
+import SigabaNeoStd.Graph.Ops.Compare
 
 /-!
 # The generic operations of the reduction: real machines
 
-The reduction of `PE.ExpLUT.ReductionGraph` reads queries and writes answers with the IRs of the
-Regev reduction, whose meanings are exactly what it needs. These are their real machines
-(`SigabaNeoStd.Examples.Regev.Impl`), under the names the reduction's graph uses.
+The graph uses the certified port and logic operations from `SigabaNeoStd.Graph.Ops`.
 -/
 
 namespace AdvancedEncryption.ExpLUT.Red
 
 open SigabaNeo.Graph
 
-def tmQR : Impl SigabaNeo.Examples.Regev.QueryRead := SigabaNeo.Examples.Regev.QueryRead.tm
-def tmPW : Impl SigabaNeo.Examples.Regev.PortWrite := SigabaNeo.Examples.Regev.PortWrite.tm
-def tmLR : Impl SigabaNeo.Examples.Regev.LenRegion := SigabaNeo.Examples.Regev.LenRegion.tm
-def tmUnif : Impl SigabaNeo.Examples.Regev.Uniform := SigabaNeo.Examples.Regev.Uniform.tm
-def tmConst : Impl SigabaNeo.Examples.Regev.Const := SigabaNeo.Examples.Regev.Const.tm
-def tmAnd : Impl SigabaNeo.Examples.Regev.And := SigabaNeo.Examples.Regev.And.tm
-def tmOr : Impl SigabaNeo.Examples.Regev.Or := SigabaNeo.Examples.Regev.Or.tm
-def tmAndNot : Impl SigabaNeo.Examples.Regev.AndNot := SigabaNeo.Examples.Regev.AndNot.tm
-def tmMux : Impl SigabaNeo.Examples.Regev.Mux := SigabaNeo.Examples.Regev.Mux.tm
-def tmEqW : Impl SigabaNeo.Examples.Regev.EqW := SigabaNeo.Examples.Regev.EqW.tm
+def tmQR : Impl SigabaNeo.Graph.Ops.QueryRead := SigabaNeo.Graph.Ops.QueryRead.tm
+def tmPW : Impl SigabaNeo.Graph.Ops.PortWrite := SigabaNeo.Graph.Ops.PortWrite.tm
+def tmLR : Impl SigabaNeo.Graph.Ops.LenRegion := SigabaNeo.Graph.Ops.LenRegion.tm
+def tmUnif : Impl SigabaNeo.Graph.Ops.Uniform := SigabaNeo.Graph.Ops.Uniform.tm
+def tmConst : Impl SigabaNeo.Graph.Ops.Const := SigabaNeo.Graph.Ops.Const.tm
+def tmAnd : Impl SigabaNeo.Graph.Ops.And := SigabaNeo.Graph.Ops.And.tm
+def tmOr : Impl SigabaNeo.Graph.Ops.Or := SigabaNeo.Graph.Ops.Or.tm
+def tmAndNot : Impl SigabaNeo.Graph.Ops.AndNot := SigabaNeo.Graph.Ops.AndNot.tm
+def tmMux : Impl SigabaNeo.Graph.Ops.Mux := SigabaNeo.Graph.Ops.Mux.tm
+def tmEqW : Impl SigabaNeo.Graph.Ops.EqW := SigabaNeo.Graph.Ops.EqW.tm
 
 end AdvancedEncryption.ExpLUT.Red

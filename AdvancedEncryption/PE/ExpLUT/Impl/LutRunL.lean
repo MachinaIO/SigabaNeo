@@ -1,5 +1,5 @@
 import PE.ExpLUT.Impl.LutRunI
-import SigabaNeoStd.Machines.IRMachine.ExpLUTArith.RingLoops
+import PE.ExpLUT.Impl.Arith.RingLoops
 
 /-!
 # The loop over the entries of the innermost loop of `LutCoefs`

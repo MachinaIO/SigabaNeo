@@ -1,13 +1,13 @@
 import SigabaNeoStd.Tests.OracleModels.SizedPRF
 import SigabaNeoStd.Tests.OracleModels.AccessModes
 import SigabaNeoStd
-import SigabaNeoStd.Foundations.RandomOracle.Implementation
+import SigabaNeoStd.Oracles.RandomOracle.Implementation
 
 /-! Exercise the public PrO and ideal-obfuscation declarations through the std import. -/
 
 namespace SigabaNeo.Tests.OracleModels
 
-open SigabaNeo.DSL SigabaNeo.Foundations Filter
+open SigabaNeo.DSL SigabaNeo.Primitives SigabaNeo.Oracles SigabaNeo.Crypto Filter
 
 variable (L M n m : ℕ → ℕ)
   (F : (κ : ℕ) → FunctionClass (BitVec (L κ)) (BitVec (M κ)))

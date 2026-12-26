@@ -29,7 +29,7 @@ def chunksOf : List ℕ → List Bool → List (List Bool)
 
 theorem run_HB_coins_bind {α : Type} (n : ℕ) (f : List Bool → NB α) :
     (HB.coins n >>= f).run = (Samplers.coins n).bind fun c => (f c).run := by
-  rw [SigabaNeo.Examples.Regev.Red.runB_bind]
+  rw [SigabaNeo.Graph.Ports.runB_bind]
   show ((ProbComp.eval (Program.coins n)).bind fun x => PMF.pure (some x)).bind _ = _
   rw [eval_coins', PMF.bind_bind]
   simp [PMF.pure_bind]
@@ -79,7 +79,7 @@ theorem run_coins8 {α : Type} (a1 a2 a3 a4 a5 a6 a7 a8 : ℕ)
   rw [hs] at h
   refine h.trans ?_
   show PMF.bind _ _ = PMF.bind _ _
-  refine SigabaNeo.Examples.Regev.Red.pmf_bind_congr _ fun cs hcs => ?_
+  refine SigabaNeo.Graph.Ports.pmf_bind_congr _ fun cs hcs => ?_
   have hl := Cslib.BitString.length_of_mem_support_uniformList hcs
   simp only [Function.comp_apply, chunksOf, R', List.getD_cons_zero, List.getD_cons_succ,
     List.drop_drop]

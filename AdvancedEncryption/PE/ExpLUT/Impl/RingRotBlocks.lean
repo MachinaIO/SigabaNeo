@@ -1,9 +1,9 @@
 import PE.ExpLUT.RunStepShape
 import PE.ExpLUT.IR
-import SigabaNeoStd.Examples.Regev.Impl.Const
-import SigabaNeoStd.Examples.Regev.Impl.Logic
+import SigabaNeoStd.Graph.Ops.Const
+import SigabaNeoStd.Graph.Ops.Logic
 import SigabaNeoStd.Machines.Prog.RegMacros
-import SigabaNeoStd.Machines.IRMachine.ExpLUTRing.Gate
+import PE.ExpLUT.Impl.Ring.Gate
 
 /-!
 # `RotBlocks` on column primitives
@@ -31,7 +31,7 @@ All branches are on tapes determined by the parameters. Every primitive sweeps e
 namespace AdvancedEncryption.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Examples.Regev.LogicTM
+open SigabaNeo.Graph.Ops.LogicTM
 open SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
 
 namespace RotBlocksTM
@@ -615,7 +615,7 @@ theorem tP {k : ℕ} (p : Prim k) (s : Tape.Store k) {M : ℕ} (h : maxLen s ≤
 theorem tL {k : ℕ} (i : Fin k) (p : Prim k) (s : Tape.Store k) {M : ℕ}
     (h : maxLen s + (s i).length ≤ M) :
     exactTime (.loop i (.prim p)) s ≤ 2 + (s i).length * (4 * M + 9) := by
-  have hle := exactTime_le_cnt _ _ (SigabaNeo.Examples.Regev.ConstTM.maxLe_mono h
+  have hle := exactTime_le_cnt _ _ (SigabaNeo.Graph.Ops.ConstTM.maxLe_mono h
     (maxLe_loop_prim i p s))
   rw [cnt_loop_const M i _ s (R := 2 * (M + p.pad) + 3) (fun _ _ => rfl)] at hle
   have := pad_le p
@@ -786,7 +786,7 @@ theorem horner_start (B : Bs) (hW : 0 < B.W) :
 theorem horner_round (B : Bs) (hW : 0 < B.W) (j : ℕ) :
     (roundStep 14 hb)^[j] (Function.update (G B (0, B.a3)) 14 B.a3) =
       Function.update (G B (stepH^[j] (0, B.a3))) 14 (B.a3.drop j) :=
-  (SigabaNeo.Examples.Regev.ConstTM.iter_loop 14 hb (G B) stepH (fun _ => True)
+  (SigabaNeo.Graph.Ops.ConstTM.iter_loop 14 hb (G B) stepH (fun _ => True)
     (fun a v _ => hstepH B hW a v) (fun _ _ => trivial) B.a3 (0, B.a3) trivial j).2
 
 def Mh (B : Bs) : ℕ := Kb B + 2 * B.a3.length + 10 * B.W + 5
@@ -808,7 +808,7 @@ theorem time_horner (B : Bs) (hW : 0 < B.W) :
     simp at this; simp [Mh]; omega)
   have t3 := tLoop 14 hb (Function.update (G B (0, B.a3)) 14 B.a3) (Mh B)
     (30 * (B.W + 1) * (Mh B + 3)) fun j hj => by
-      rw [horner_round B hW j, SigabaNeo.Examples.Regev.ConstTM.tailAt_update]
+      rw [horner_round B hW j, SigabaNeo.Graph.Ops.ConstTM.tailAt_update]
       simp only [G, H_update]
       have hr := Nat.mod_lt (stepH^[j] (0, B.a3)).1 hW
       have hs := snd_iterH j (0, B.a3)
@@ -883,7 +883,7 @@ theorem horner_lower (B : Bs) (hW : 0 < B.W) (c : Fin 26) (hc : c = 3 ∨ c = 4 
           ∑ j ∈ Finset.range B.a3.length, ((2 * m0 + 3 + IRMachines.cnt m0 hb (tailAt 14
             ((roundStep 14 hb)^[j] (Function.update (G B (0, B.a3)) 14 B.a3)))) + 1) :=
         Finset.sum_le_sum fun j _ => by
-          rw [horner_round B hW j, SigabaNeo.Examples.Regev.ConstTM.tailAt_update]
+          rw [horner_round B hW j, SigabaNeo.Graph.Ops.ConstTM.tailAt_update]
           simp only [G, H_update]
           have := cnt_hb_ge B m0 (B.a3.drop j).tail (stepH^[j] (0, B.a3)).2
             (flag B.W (stepH^[j] (0, B.a3)).1) ((stepH^[j] (0, B.a3)).1 % B.W)
@@ -905,8 +905,8 @@ theorem time_negP (B : Bs) (r : ℕ) (hr : r ≤ B.W) (f : List Bool) (hf : f.le
   have h2 := Prim.maxLen_apply (.eq 4 19 20) _ h1
   simp only [Prim.grow] at h1 h2
   have hml : MaxLe M negP (H B [] (rep r) [] [] [] [] f) :=
-    ⟨SigabaNeo.Examples.Regev.ConstTM.maxLe_prim _ _ (by omega),
-      SigabaNeo.Examples.Regev.ConstTM.maxLe_prim _ _ (by rw [run_prim]; omega),
+    ⟨SigabaNeo.Graph.Ops.ConstTM.maxLe_prim _ _ (by omega),
+      SigabaNeo.Graph.Ops.ConstTM.maxLe_prim _ _ (by rw [run_prim]; omega),
       maxLe_of_noGrow (.seq (.ifBit 20 (.ifBlank 18 sub (.prim (.clear 12))) skip)
         (.seq (.prim (.clear 18)) (.seq (.prim (.clear 19)) (.prim (.clear 20))))) rfl _
         (by rw [run_prim, run_prim]; omega)⟩
@@ -1011,7 +1011,7 @@ theorem time_mulU (a b d : Fin 26) (ha : a ≠ 15) (hb : b ≠ 15) (hd : d ≠ 1
       = Function.update (G (0 + j * (s b).length)) a ((s a).drop j) := by
     intro j
     conv_lhs => rw [hs]
-    rw [(SigabaNeo.Examples.Regev.ConstTM.iter_loop a _ G (· + (s b).length) (fun _ => True)
+    rw [(SigabaNeo.Graph.Ops.ConstTM.iter_loop a _ G (· + (s b).length) (fun _ => True)
       (fun n v _ => hstep n v) (fun _ _ => trivial) (s a) 0 trivial j).2, iterate_add]
   have hG : ∀ n v, n ≤ (s a).length * (s b).length → v.length ≤ (s a).length →
       maxLen (Function.update (G n) a v) ≤ maxLen s + (s a).length * (s b).length := by
@@ -1022,7 +1022,7 @@ theorem time_mulU (a b d : Fin 26) (ha : a ≠ 15) (hb : b ≠ 15) (hd : d ≠ 1
   refine tLoop a _ s M _ fun j hj => ?_
   have hjb : (0 + j * (s b).length) ≤ (s a).length * (s b).length := by
     rw [zero_add]; exact Nat.mul_le_mul_right _ hj.le
-  rw [hround j, SigabaNeo.Examples.Regev.ConstTM.tailAt_update]
+  rw [hround j, SigabaNeo.Graph.Ops.ConstTM.tailAt_update]
   refine ⟨(hG _ _ hjb (by simp)).trans (by omega), ?_⟩
   set X := Function.update (G (0 + j * (s b).length)) a ((s a).drop j).tail
   have hX : maxLen X ≤ maxLen s + (s a).length * (s b).length := hG _ _ hjb (by simp)
@@ -1256,13 +1256,13 @@ theorem time_rot (B : Bs) (e c : ℕ) (hc : c ≤ B.a5.length) (M : ℕ)
     (Function.update (Rt B (rep e) (rep (B.m * B.w)) (rep c) (rep (e * (B.m * B.w))) [] (B.a5.drop c) B.a5) 15 (rep c)) M
     (2 * (2 * M + 5)) fun j hj => by
       simp only [Function.update_self, List.length_replicate] at hj
-      have hit := (SigabaNeo.Examples.Regev.ConstTM.iter_loop 15 _
+      have hit := (SigabaNeo.Graph.Ops.ConstTM.iter_loop 15 _
         (fun a : List Bool × List Bool => Rt B (rep e) (rep (B.m * B.w)) (rep c) (rep (e * (B.m * B.w))) [] a.1 a.2)
         (fun a => (a.1 ++ a.2.take 1, a.2.tail)) (fun _ => True)
         (fun a v _ => rot_step B (rep e) (rep (B.m * B.w)) (rep (e * (B.m * B.w))) c a v) (fun _ _ => trivial) (rep c)
         (B.a5.drop c, B.a5) trivial j).2
       simp only at hit
-      rw [hit, iter_move, SigabaNeo.Examples.Regev.ConstTM.tailAt_update]
+      rw [hit, iter_move, SigabaNeo.Graph.Ops.ConstTM.tailAt_update]
       dsimp only
       have mj := maxLen_Rt B (rep e) (rep (B.m * B.w)) (rep c) (rep (e * (B.m * B.w))) [] (B.a5.drop c ++ B.a5.take j) (B.a5.drop j)
       simp only [List.length_replicate, List.length_nil, List.length_drop,

@@ -1,5 +1,5 @@
 import PE.ExpLUT.RunStepShape
-import PE.ExpLUT.Impl.WordsBasic
+import SigabaNeoStd.Graph.Ops.Basic
 import SigabaNeoStd.Machines.IRMachine.Branch
 
 /-!
@@ -53,7 +53,7 @@ theorem implements :
       List.map_nil, List.zip_cons_cons, List.zip_nil_right, List.cons_append, List.nil_append,
       Size.eval, IR.env, List.lookup, Fin.isValue, Option.getD_some, beq_self_eq_true,
       show ("w" == "n") = false from rfl]
-    rw [fit_of_length (by simp [bitsToNats, length_unchunk, hl]), flatMap_bitsToNats]
+    rw [Ops.fit_of_length (by simp [bitsToNats, Ops.length_unchunk, hl]), Ops.flatMap_bitsToNats]
     rfl
 
 /-! ### Running time -/

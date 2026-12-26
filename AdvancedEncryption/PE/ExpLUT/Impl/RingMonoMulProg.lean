@@ -1,10 +1,10 @@
 import PE.ExpLUT.Impl.RingMonoMulMath
-import SigabaNeoStd.Machines.IRMachine.ExpLUTBox.MulMod
-import SigabaNeoStd.Machines.IRMachine.ExpLUTRing.Gate
-import SigabaNeoStd.Machines.IRMachine.ExpLUTArith.Rep
-import SigabaNeoStd.Machines.IRMachine.ExpLUTSamp.Blocks
+import PE.ExpLUT.Impl.Box.MulMod
+import PE.ExpLUT.Impl.Ring.Gate
+import PE.ExpLUT.Impl.Arith.Rep
+import PE.ExpLUT.Impl.Samp.Blocks
 import SigabaNeoStd.Machines.Prog.RegMacros
-import SigabaNeoStd.Examples.Regev.Impl.Logic
+import SigabaNeoStd.Graph.Ops.Logic
 
 /-!
 # The `MonoMul` program
@@ -30,7 +30,7 @@ The rounds recompute `T` and `t`, so that every round takes `Θ(|m| + E + K + 1)
 namespace AdvancedEncryption.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Examples.Regev.LogicTM SigabaNeo.IRMachines.ExpLUTRing
+open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing
 open SigabaNeo.IRMachines.ExpLUTBox SigabaNeo.IRMachines.ExpLUTWords Cslib Turing
 
 namespace MonoMulTM
