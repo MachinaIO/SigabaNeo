@@ -48,22 +48,11 @@ import SigabaNeoStd.Lattices.ProgAlgo.Nand
 import SigabaNeoStd.Lattices.ProgAlgo.Spec
 import SigabaNeoStd.Lattices.ProgAlgo.SLPTape
 import SigabaNeoStd.Lattices.ProgAlgo.SLPPK
-import SigabaNeoStd.Lattices.ProgAlgo.SpecT
-import SigabaNeoStd.Lattices.ProgAlgo.SpecZ
 import SigabaNeoStd.Lattices.ProgAlgo.SimSLP
 import SigabaNeoStd.Lattices.ProgAlgo.GateListLayout
-import SigabaNeoStd.Machines.Prog.Lookup
 import SigabaNeoStd.Lattices.ProgAlgo.BoxProgs
 import SigabaNeoStd.Lattices.ProgAlgo.SimTmpl
 import SigabaNeoStd.Lattices.ProgAlgo.KeySum
-import SigabaNeoStd.Lattices.ProgAlgo.KeySumT
-import SigabaNeoStd.Lattices.ProgAlgo.SimStepT
-import SigabaNeoStd.Lattices.ProgAlgo.ValArith
-import SigabaNeoStd.Lattices.ProgAlgo.ValLeaves
-import SigabaNeoStd.Lattices.ProgAlgo.ValRounds
-import SigabaNeoStd.Lattices.ProgAlgo.ValCoef
-import SigabaNeoStd.Lattices.ProgAlgo.ValCoefFull
-import SigabaNeoStd.Lattices.ProgAlgo.FhatGenTape
 import SigabaNeoStd.Lattices.Automorphism.Interface
 import SigabaNeoStd.Lattices.Automorphism.Coeffs
 import SigabaNeoStd.Lattices.Automorphism.Ring
@@ -79,7 +68,6 @@ import SigabaNeoStd.Lattices.ProgAlgo.Mersenne.Residue
 import SigabaNeoStd.Lattices.ProgAlgo.Mersenne.Ring
 import SigabaNeoStd.Lattices.ProgAlgo.Mersenne.Mul
 import SigabaNeoStd.Lattices.ProgAlgo.Mersenne.Aut
-import SigabaNeoStd.Lattices.ProgAlgo.Mersenne.Bounds
 
 /-!
 # Lattice library

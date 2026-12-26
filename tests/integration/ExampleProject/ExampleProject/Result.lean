@@ -5,14 +5,11 @@ namespace ExampleProject
 open SigabaNeo.DSL.Tests
 
 sigaba submission result : Fixed where
-  implementation := idleImpl 0
-  cost
-    Echo := bounded
+  implementation := idleGraph
   Simple assumes nothing
   Other assumes nothing
   proof
-    Simple := fun _ _ _ _ ↦ simple
-    Other := fun _ _ _ _ ↦ trivial
-    cost Echo := boundedCost result.data.oracle.queryCost
+    Simple := fun _ _ _ _ _ ↦ simple
+    Other := fun _ _ _ _ _ ↦ trivial
 
 end ExampleProject

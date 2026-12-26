@@ -1,5 +1,5 @@
 import SigabaNeoStd.Benchmarks.Entropy
-import SigabaNeoStd.Benchmarks.Families.AvoidWordAttack
+import BenchFamilies.AvoidWord
 
 /-!
 # What the acceptance predicates refuse (spec tests L07, L10)
@@ -8,13 +8,13 @@ Kernel-checked negative facts about the trusted acceptance predicates on the boo
 (python/tests/test_benchmark.py builds this module and checks these theorems with the trusted
 commands' axiom policy):
 
-* L07 (cryptanalysis): a zero-gain machine and a too-expensive one are refused, and a task whose
+* L07 (cryptanalysis): a zero-gain program and a too-expensive one are refused, and a task whose
   refutation claim is not strict (`c = k`) is unsolvable, so its solver target is false.
 -/
 
 namespace Generators.Negatives
 
-open SigabaNeo SigabaNeo.Benchmark SigabaNeo.Benchmark.Fixture
+open SigabaNeo SigabaNeo.Benchmark BenchFamilies
 
 private def sqrtScale (c : ℚ) (hc : 0 < c) : Growth :=
   ⟨c, 1/2, 0, hc, Or.inl (by decide +kernel)⟩
@@ -30,15 +30,15 @@ example : Growth.linearExponent.covers ⟨1,1,1,by decide,by decide⟩
 
 /-! ### L07: cryptanalysis -/
 
-theorem zero_gain_refused (x : Word) (M : ℕ → Machine) (ε : ℝ)
-    (hM : ∀ n, (M n).run [] = PMF.pure x.bits) :
+theorem zero_gain_refused (x : Word) (M : ℕ → Program) (ε : ℝ)
+    (hM : ∀ n, (M n).run [] = PMF.pure (avoided x.bits)) :
     ¬ AttackWitness (avoidAttack.problem x) avoidAttackBound ε M := by
   intro h
   obtain ⟨n, hg, -⟩ := h.exists
-  change 0 < (avoidProblem x.bits).gain (M n) at hg
+  change 0 < (avoidProblem (avoided x.bits)).gain (M n) at hg
   simp [avoidProblem_gain_of_pure (hM n)] at hg
 
-theorem expensive_refused (x : Word) (M : ℕ → Machine) (ε : ℝ)
+theorem expensive_refused (x : Word) (M : ℕ → Program) (ε : ℝ)
     (hc : ∀ᶠ n in Filter.atTop,
       avoidAttackBound.bound ε n * (avoidAttack.problem x n).gain (M n) < (M n).cost) :
     ¬ AttackWitness (avoidAttack.problem x) avoidAttackBound ε M := by
@@ -76,7 +76,7 @@ theorem flagDecode_encode (x : Word × Bool) : flagDecode (flagEncode x) = some 
 noncomputable def boundOnly : AttackAdapter :=
   { Task := Word × Bool, encode := flagEncode, decode := flagDecode,
     decode_encode := flagDecode_encode,
-    problem := fun x _ => avoidProblem x.1.bits, bound := fun x => if x.2 then avoidAttackRefutes else avoidAttackBound,
+    problem := fun x _ => avoidProblem (avoided x.1.bits), bound := fun x => if x.2 then avoidAttackRefutes else avoidAttackBound,
     refutes := fun _ => none }
 
 /-- The fixed word of the metadata-only generators. -/

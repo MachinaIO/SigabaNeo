@@ -20,7 +20,6 @@ sigaba problem BitPKE : PublicKeyEncryption where
   implementation := ?
   Correct.δ := 0
   INDCPA.t := growth(2 ^ κ)
-  cost KeyGen Enc Dec := ?
   assumptions
     DLWE := Lattices.LWE.Game
       p := parameters κ

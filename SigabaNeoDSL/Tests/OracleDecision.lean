@@ -52,7 +52,6 @@ sigaba primitive Consumer where
 
 sigaba problem InModel : Consumer where
   implementation := ?
-  cost Invoke := ?
   oracles
     Token := KeyedHash
       δ := 1

@@ -56,7 +56,6 @@ sigaba problem SizedPRF : StrongPRF where
   ℓ_out := fun κ ↦ κ + 1
   ℓ_in := fun κ ↦ 2 * κ
   implementation := ?
-  cost Eval := ?
   Pseudorandom.t := growth(2 ^ κ)
 
 example : SizedPRF = StrongPRFProblem (fun κ ↦ 2 * κ) (fun κ ↦ κ + 1) := rfl
@@ -69,7 +68,6 @@ sigaba problem AccessModes : StrongPRF where
   ℓ_in := id
   ℓ_out := id
   implementation := ?
-  cost Eval := ?
   Pseudorandom.t := growth(2 ^ κ)
   oracles
     ViaGame := RandomOracle (mediated := roExists)
@@ -271,7 +269,7 @@ private noncomputable def boxFor (κ : ℕ) (P : (F κ).Desc) : Ext :=
     | some x => bits ((F κ).eval P x)
     | none => []) }
 
-private abbrev Sim := ℕ → Machine 4
+private abbrev Sim := ℕ → Program 4
 
 -- Check both the real branch (forwarding public `op`s and ignoring private `op = 2`) and the ideal
 -- branch (`S₁`, `S₂`, `S₃` answering `Query` and `Challenge` with empty `extLog`).
@@ -296,11 +294,11 @@ example (I : ℕ → OracleImpl 4) :
       ∀ (S₁ S₂ S₃ : Sim) (κ : ℕ) (P : (F κ).Desc) (q₀ : Bits) (choose : Bits → Bits)
         (r₀ u₀ c u₁ r₁ u₂ r₂ u₃ : Bits) (E : Ext) (_ : E.advOps = 4),
         let box := boxFor L M F κ P
-        let pre := Call.withOracle {} (Call.ofMachine (S₁ κ) (X.encodeParams κ)
+        let pre := Call.withOracle {} (Call.ofProgram (S₁ κ) (X.encodeParams κ)
           [[], bits (0 : ℕ), q₀] : Call (Bits × Bits))
-        let init := Call.withOracle box (Call.ofMachine (S₂ κ) (X.encodeParams κ)
+        let init := Call.withOracle box (Call.ofProgram (S₂ κ) (X.encodeParams κ)
           [u₀, bits (DSL.unary (bits P).length)] : Call (Bits × Bits))
-        let post := fun st x ↦ Call.withOracle box (Call.ofMachine (S₃ κ) (X.encodeParams κ)
+        let post := fun st x ↦ Call.withOracle box (Call.ofProgram (S₃ κ) (X.encodeParams κ)
           [st, bits (1 : ℕ), choose x] : Call (Bits × Bits))
         pre.run E [] = PMF.pure ([r₀, u₀], []) →
         init.run E [] = PMF.pure ([c, u₁], []) →

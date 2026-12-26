@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -16,6 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "python")]
 from prepare_example import prepare  # noqa: E402
+from sigaba_project import compile_modules  # noqa: E402
+from sigaba_runtime import Failure  # noqa: E402
 
 CLI = [str(ROOT / "bin/sigaba")]
 MODULE = "ExampleProject.Result"
@@ -28,13 +31,11 @@ open SigabaNeo SigabaNeo.DSL.Tests
 sigaba problem Fixed : Example where
   Msg := Bool
   implementation := ?
-  cost Echo := ?
 
 noncomputable def result.data : Submission Fixed Fixed.registry where
   uses := []
-  impl := idleImpl 0
+  «graph» := idleGraph
   deps _ := []
-  cost _ := ⊥
 
 def result.target : Prop := Submission.Goal Fixed Fixed.assumptions result.data
 """
@@ -69,6 +70,73 @@ def invoke(test, args, cwd, env, status=0):
         test.assertTrue(result["phase"])
         test.assertTrue(result["diagnostic"])
     return result
+
+
+class ParallelBuild(unittest.TestCase):
+    """Exercise publication boundaries independently of the installed compiler."""
+
+    def setUp(self):
+        work = tempfile.TemporaryDirectory(prefix="parallel-build-")
+        self.addCleanup(work.cleanup)
+        self.scratch = Path(work.name)
+        self.library = self.scratch / "modules"
+        self.library.mkdir()
+        self.items = [dict(module=name, text=name, options={}, imports=imports)
+                      for name, imports in (("A", []), ("B", []), ("C", ["A", "B"]))]
+
+    def test_parallel_private_sources_and_frozen_imports(self):
+        together = threading.Barrier(2, timeout=10)
+        test = self
+
+        class Compiler:
+            lean_path = "/lean"
+
+            def run(self, phase, command, *, readonly, writable, search):
+                name = Path(command[-1]).stem
+                test.assertEqual(phase, "build")
+                test.assertEqual(set(readonly), {"/modules", command[-1]})
+                test.assertEqual(list(writable), ["/out"])
+                if name != "C":
+                    together.wait()
+                    test.assertEqual(list(readonly["/modules"].iterdir()), [])
+                else:
+                    test.assertEqual(sorted(p.name for p in readonly["/modules"].iterdir()),
+                                     ["A.olean", "B.olean"])
+                test.assertEqual(readonly[command[-1]].read_text(), name)
+                (writable["/out"] / "unrelated.olean").touch()
+                (writable["/out"] / f"{name}.olean").write_text(name)
+
+            def cancel(self):
+                together.abort()
+
+        compile_modules(Compiler(), self.scratch, self.library, self.items, approved=False, jobs=2)
+        self.assertEqual(sorted(p.read_text() for p in self.library.iterdir()), ["A", "B", "C"])
+
+    def test_failure_stops_siblings_and_publishes_nothing(self):
+        started, cancelled = threading.Event(), threading.Event()
+
+        class Compiler:
+            lean_path = "/lean"
+
+            def run(self, phase, command, *, readonly, writable, search):
+                if command[-1] == "/src/A.lean":
+                    if not started.wait(timeout=10):
+                        raise AssertionError("sibling never started")
+                    raise Failure(phase, "bad source")
+                started.set()
+                if not cancelled.wait(timeout=10):
+                    raise AssertionError("sibling never cancelled")
+                (writable["/out"] / "B.olean").touch()
+
+            def cancel(self):
+                cancelled.set()
+
+        with self.assertRaisesRegex(Failure, "bad source") as caught:
+            compile_modules(Compiler(), self.scratch, self.library, self.items, approved=True, jobs=2)
+        self.assertEqual(caught.exception.phase, "approval")
+        self.assertTrue(cancelled.is_set())
+        self.assertEqual(list(self.library.iterdir()), [])
+        self.assertFalse((self.scratch / "module-C").exists())
 
 
 class ProjectTest(unittest.TestCase):
@@ -112,6 +180,11 @@ class ProjectTest(unittest.TestCase):
 
 
 class External(ProjectTest):
+    def test_parallel_matches_serial(self):
+        serial = self.verify()
+        parallel = self.verify("--jobs", "2")
+        self.assertEqual(parallel, serial)
+
     def test_p02_p05_i01_o02_fresh_home(self):
         self.assertFalse((self.project / ".git").exists())
         self.assertFalse((self.project / ".lake/build").exists())
@@ -205,36 +278,20 @@ run_cmd do
         original = self.verify()
         second = prepare(self.base / "another")
         path = second / "ExampleProject/Result.lean"
-        replace(path, "sigaba submission", """open SigabaNeo Cslib Turing MultiTapeMachine
-  MultiTapePTM RepeatUntilBlank
+        replace(path, "sigaba submission", """open SigabaNeo
 
-def otherMachine : Machine where
-  tapes := 0
-  states := 2
-  time := 0
-  machine := {
-    initial := 0
-    tr := fun _ _ _ _ _ => .step (idle none) (fun _ => none) (fun _ => 0) }
-
-def otherImpl (_ : ℕ) : Impl Example.sig where
-  machine _ := otherMachine
-  deterministic _ _ _ _ _ _ := rfl
+/-- Another graph whose `Echo` algorithm does nothing. -/
+def otherGraph : Graph.Implementation where
+  name := "other"
+  buffers := []
+  algorithms := [{ name := "Echo", inputs := [], outputs := [], body := .seq [.seq []] }]
 
 sigaba submission""")
-        replace(path, "idleImpl 0", "otherImpl")
-        replace(path, "boundedCost result.data.oracle.queryCost", """by
-      refine ⟨otherMachine.descLen, Filter.Eventually.of_forall fun κ ↦ ?_⟩
-      refine ⟨Machine.executionCost_pos _ _, ?_⟩
-      change otherMachine.descLen + otherMachine.pathCost (result.data.oracle.queryCost κ) ≤ _
-      suffices otherMachine.pathCost (result.data.oracle.queryCost κ) ≤ 0 by omega
-      apply Machine.pathCost_le
-      intro x
-      simp only [runOracle, MultiTapePTM.run, otherMachine, MultiTapePTM.runFrom_zero]
-      exact .pure _ _""")
+        replace(path, "implementation := idleGraph", "implementation := otherGraph")
         other = self.verify(project=second)
         self.assertNotEqual(original["sourceDigest"], other["sourceDigest"])
         self.assertEqual(original["problem"], other["problem"])
-        self.assertNotIn("otherMachine", self.result.read_text())
+        self.assertNotIn("otherGraph", self.result.read_text())
 
     def test_v07_stale_build_and_report(self):
         self.build()
@@ -290,7 +347,7 @@ class Approved(ProjectTest):
         unused.write_text("example : True := trivial\n")
         self.build()
         # A new proof module may also reuse library modules outside the fixed problem.
-        first = helper.read_text().split("theorem boundedCost")[0]
+        first = helper.read_text().split("end ExampleProject")[0]
         (self.src / "Proof.lean").write_text(
             "import SigabaNeo\nimport SigabaNeo.Standings\nimport SigabaNeoStd.Encode.Enum\n"
             + first.replace("theorem simple", "theorem renamed") + "\nend ExampleProject\n")
@@ -300,7 +357,7 @@ class Approved(ProjectTest):
         replace(self.result, "↦ simple", "↦ renamed")
         unused.unlink()
         self.build()
-        edited = self.verify(*self.options)
+        edited = self.verify(*self.options, "--jobs", "2")
         self.assertNotEqual(approved["sourceDigest"], edited["sourceDigest"])
         self.assertEqual(approved["approvalDigest"], edited["approvalDigest"])
         for module in ("ExampleProject.Proof", "SigabaNeoDSL", "SigabaNeoStd.Encode.Enum",
@@ -320,7 +377,6 @@ class Approved(ProjectTest):
         replace(self.result, "sigaba submission result : Fixed", """sigaba problem Changed : Example where
   Msg := Fin 2
   implementation := ?
-  cost Echo := ?
 
 sigaba submission result : Changed""")
         self.assertEqual(self.verify()["problem"], "ExampleProject.Changed")

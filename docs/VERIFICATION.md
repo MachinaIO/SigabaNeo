@@ -49,9 +49,9 @@ if you want to reproduce the package selection. A project's cache is never a ver
 
 ## Try both scopes
 
-The example uses the DSL's teaching primitive with two trivial requirements. Its real cost proof
-uses a lemma from another module. The result makes no claim that the machine implements an echo
-service. Run these commands after the setup above.
+The example uses the DSL's teaching primitive with two trivial requirements, one proved by a
+lemma from another module. The result makes no claim that the implementation graph implements an
+echo service. Run these commands after the setup above.
 
 ```sh
 work=$(mktemp -d)
@@ -144,7 +144,12 @@ external project. With no explicit project, the statement command also recognize
   for each package outside the project. Grant only directories you intend to share with build code.
   Every imported local module is rebuilt and replayed. No external package becomes trusted by name.
 - Lake resolves the workspace in isolation. Verification compiles the import closure with the
-  pinned Lean compiler, one source file at a time. Generated sources, custom build steps, native
+  pinned Lean compiler. Each compiler sees a single source file and has a private output
+  directory. Builds run serially by default. With `--jobs N`, up to N independent modules at
+  the same dependency level can compile concurrently. The verifier freezes their checked output
+  files only after all compilers at that level have exited. All approved modules are frozen
+  before any submission module starts. The same timeout covers the entire verification.
+  Generated sources, custom build steps, native
   plugins, extra compiler flags, custom manifests, external data files and arbitrary Git packages
   are outside the supported subset. Provision any additional pinned library modules in the trusted
   checkout before verifying a project that imports them.

@@ -1,0 +1,266 @@
+import PE.ExpLUT.RunEncBody
+
+/-!
+# Running `enc`: the third loop (the attribute ciphertexts)
+-/
+
+set_option linter.overlappingInstances false
+
+namespace AdvancedEncryption.ExpLUT.Arch.EncRun
+
+open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+
+variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
+variable (κ S : ℕ) (H : Handler m) (hH0 : H.coins 0 = pure [])
+
+/-- Evaluate a size or an index inside the loop. -/
+macro "ev3" : tactic => `(tactic| (simp [Index.eval, Size.eval, pvOf, bindVar, envE_N, envE_K,
+  envE_S, envE_C2, envE_G4, envE_CD, envE_AD, envE_oa, envE_oAin, envE_ccb, envE_cci]; try ring))
+
+theorem not_rb_xb : ∀ b : RB, b.name ≠ "xb" := by intro b; cases b <;> decide
+
+variable {κ S H}
+
+include hH0 in
+/-- `MonoMul` from the byte buffer `xb`. -/
+theorem out_Mono {D : Dims} {env : String → ℕ} {ps : List Size} {s : Store} {σ : RB → ℕ → Rg D}
+    {XB : Array ℕ} {i0 : Index} {v w : ℕ} (hrep : Rep D κ s σ) (ha : s.lookup "xb" = some XB)
+    (hps : pvOf κ env ps = [D.N, D.K, 8, w]) (hK : env "K" = D.K)
+    (htake : (XB.toList.drop (i0.eval κ env)).take 1 = [v]) (hv : v < 2 ^ 8) :
+    Out D κ S H (.call ⟨MonoMul, MonoMul.tm⟩ ps [{ buf := "xb", idx := i0 }]
+        [{ buf := RB.r1.name, idx := { base := 0, terms := [] } }]) env s
+      (Function.update σ .r1 (upd (σ .r1) 0 1 fun _ => monoX D.N ^ (w * v))) := by
+  have hc : (pt "x" 1 "E").count.eval 0 (MonoMul.env (pvOf κ env ps)) = 1 := by rw [hps]; rfl
+  have hw : (pt "x" 1 "E").width.eval 0 (MonoMul.env (pvOf κ env ps)) = 8 := by rw [hps]; rfl
+  refine out_of_put hrep (rcall1x (p0 := pt "x" 1 "E") (oo := 0) (n := 1) S H hH0 hrep ha rfl rfl
+    ?_ ?_ (fun _ => rfl) (by rw [hps]; rfl) ?_ (by simp [Index.eval, Size.eval]) (by simp [RB.len]) hK)
+  · rw [hc]
+    have h1 := congrArg List.length htake
+    simp only [List.length_take, List.length_drop, List.length_singleton, Array.length_toList] at h1
+    omega
+  · rw [hc, hw, htake]; simpa using hv
+  · intro cs
+    rw [hc, htake, hps]
+    show [rcoefs D.N D.K (monoX D.N ^ (w * v))] = _
+    rw [rlist_one]; rfl
+
+theorem idx0L3 (env : String → ℕ) (D : Dims) :
+    ({ base := 0, terms := [] } : Index).eval κ env = 0 * D.N := by
+  simp [Index.eval, Size.eval]
+
+/-- The bounds of the layout, linear in the products of sizes. -/
+macro "unbd" : tactic => `(tactic| simp only [RB.len, P, od, oAaut, oAin, oA0, Cc, ccm, cc0,
+  cci] at *)
+
+/-- The bounds of the layout. -/
+macro "bd" : tactic => `(tactic| ((try unbd); omega))
+
+/-- **A node, then the rest of a sequence**, with the new contents as a fresh function. -/
+theorem ex_out' {D : Dims} {n : Node} {ns : List Node} {env : String → ℕ} {s : Store}
+    {σ : RB → ℕ → Rg D} {bo : RB} {g : ℕ → Rg D} {Q : Store → Prop}
+    (h : Out D κ S H n env s (Function.update σ bo g))
+    (k : ∀ s' (τ : RB → ℕ → Rg D), Rep D κ s' τ → τ bo = g → (∀ b, b ≠ bo → τ b = σ b) →
+      (∀ x, (∀ b : RB, b.name ≠ x) → s'.lookup x = s.lookup x) →
+      ∃ s'', (Node.runAll (explutGraph S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
+    ∃ s'', (Node.runAll (explutGraph S) κ H (n :: ns) env s : m Store) = pure s'' ∧ Q s'' :=
+  ex_out h fun s' hr hl => k s' _ hr (Function.update_self ..)
+    (fun _ hb => Function.update_of_ne hb _ _) hl
+
+/-- `f` read from `o`. -/
+def shF {α : Type*} (f : ℕ → α) (o : ℕ) : ℕ → α := fun c => f (o + c)
+
+/-- The difference of two buffers. -/
+def subF {D : Dims} (f g : ℕ → Rg D) : ℕ → Rg D := fun c => f c - g c
+
+/-- A constant buffer. -/
+def cstF {α : Type*} (a : α) : ℕ → α := fun _ => a
+
+/-- The bottom row of `C^in_t` written into the ciphertext buffer (the first half of `step3`). -/
+def ctA3 (D : Dims) (w : ℕ) (mp : ℕ → Rg D) (xv : ℕ → ℕ) (sx : Rg D) (t : ℕ) (ct : ℕ → Rg D) :
+    ℕ → Rg D :=
+  upd ct (ccb D + t * C2 D) (C2 D) fun c =>
+    (scaleGF D (fun _ => monoX D.N ^ (w * xv t)) (svF D sx) c -
+      vecMatF D mp 1 (C2 D) (svF D sx) (oa D + t * C2 D) c) + ct (ccb D + t * C2 D + c)
+
+/-- The digit encoding input `C_m` of `step3`. -/
+def cm3 (D : Dims) (w : ℕ) (mp : ℕ → Rg D) (xv : ℕ → ℕ) (sx : Rg D) (t : ℕ) (ct : ℕ → Rg D) :
+    ℕ → Rg D := fun r =>
+  if r < C2 D then mp (oa D + t * C2 D + r) else ctA3 D w mp xv sx t ct (ccb D + t * C2 D + (r - C2 D))
+
+theorem l3_step3_eq (D : Dims) (κ w : ℕ) (mp : ℕ → Rg D) (xv : ℕ → ℕ) (sx : Rg D) (t : ℕ)
+    (ct : ℕ → Rg D) : step3 D κ w mp xv sx t ct =
+      upd (ctA3 D w mp xv sx t ct) (cci D κ + t * CD D) (CD D) fun c =>
+        (vecMatF D mp 2 (CD D) (svF D sx) (oAin D κ + t * AD D) c -
+          scaleGF D (ginvF D (cm3 D w mp xv sx t ct)) (svF D sx) c) +
+        ctA3 D w mp xv sx t ct (cci D κ + t * CD D + c) := rfl
+
+theorem ctA3_eq (D : Dims) (w : ℕ) (mp : ℕ → Rg D) (xv : ℕ → ℕ) (sx : Rg D) (t : ℕ)
+    (ct : ℕ → Rg D) :
+    upd ct (ccb D + t * C2 D) (C2 D) (fun r => subF (scaleGF D (cstF (monoX D.N ^ (w * xv t)))
+      (svF D sx)) (vecMatF D mp 1 (C2 D) (svF D sx) (oa D + t * C2 D)) r +
+        shF ct (ccb D + t * C2 D) r) = ctA3 D w mp xv sx t ct := rfl
+
+theorem step3_out (D : Dims) (κ w : ℕ) (mp : ℕ → Rg D) (xv : ℕ → ℕ) (sx : Rg D) (t : ℕ)
+    (ct : ℕ → Rg D) :
+    upd (ctA3 D w mp xv sx t ct) (cci D κ + t * CD D) (CD D) (fun r =>
+      subF (vecMatF D mp 2 (CD D) (svF D sx) (oAin D κ + t * AD D))
+        (scaleGF D (ginvF D (cm3 D w mp xv sx t ct)) (svF D sx)) r +
+      shF (ctA3 D w mp xv sx t ct) (cci D κ + t * CD D) r) = step3 D κ w mp xv sx t ct := by
+  rw [l3_step3_eq]; rfl
+
+include hH0 in
+/-- **One round of the third loop.** -/
+theorem round3 {s0 s : Store} {mp : ℕ → Rg (dims S κ)} {sx : Rg (dims S κ)}
+    {ct : ℕ → Rg (dims S κ)} {XB : Array ℕ} {xv : ℕ → ℕ} {k : ℕ} (hk : k < κ)
+    (hxb : s0.lookup "xb" = some XB) (hXB : (XB.toList.drop k).take 1 = [xv k])
+    (hxv : xv k < 2 ^ 8) (hI : Inv (dims S κ) κ s0 s mp sx ct) :
+    ∃ s', (Node.run (explutGraph S) κ H (.seq encL3) (bindVar (envG S κ) "t" k) s : m Store) =
+        pure s' ∧ Inv (dims S κ) κ s0 s' mp sx (step3 (dims S κ) κ S mp xv sx k ct) := by
+  obtain ⟨σ, hrep, hmp, hsv, hone, hct, hlk⟩ := hI
+  have hK : bindVar (envG S κ) "t" k "K" = (dims S κ).K := by ev3
+  have hkC2 : k * C2 (dims S κ) + C2 (dims S κ) ≤ κ * C2 (dims S κ) := by
+    rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hk
+  have hkCD : k * CD (dims S κ) + CD (dims S κ) ≤ κ * CD (dims S κ) := by
+    rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hk
+  have hkAD : k * AD (dims S κ) + AD (dims S κ) ≤ κ * AD (dims S κ) := by
+    rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hk
+  have hAD : AD (dims S κ) = 2 * CD (dims S κ) := by simp only [AD, CD]; ring
+  have hG4 : G4 (dims S κ) = C2 (dims S κ) * (2 * (dims S κ).K) := by simp only [G4, C2]; ring
+  have hCD : CD (dims S κ) = G4 (dims S κ) * (2 * (dims S κ).K) := by simp only [G4, CD]; ring
+  refine ex_seq (ex_out' (out_Mono hH0 (w := S) (v := xv k)
+    (i0 := { base := 0, terms := [("t", 1)] }) hrep ((hlk _ not_rb_xb).trans hxb) (by ev3) hK
+    (by rw [show ({ base := 0, terms := [("t", 1)] } : Index).eval κ (bindVar (envG S κ) "t" k) = k
+      by ev3]; exact hXB) hxv) fun s1 τ1 hrep1 hg1 ho1 hlk1 => ?_)
+  have hmp := (ho1 .mpk (by decide)).trans hmp
+  have hsv := (ho1 .sv (by decide)).trans hsv
+  have hone := (ho1 .one (by decide)).trans hone
+  have hct := (ho1 .ct (by decide)).trans hct
+  refine ex_out' (out_ScaleG (mm := 1) (b0 := .r1) (b1 := .sv) (bo := .g2) (o0 := 0) (o1 := 0)
+    (oo := 0) hH0 (cstF (monoX (dims S κ).N ^ (S * xv k))) (svF (dims S κ) sx) hrep1 (by ev3) hK
+    (idx0L3 _ _) (by bd) (idx0L3 _ _) (by bd) (idx0L3 _ _) (by simp only [RB.len, C2]; omega)
+    (fun r hr => by rw [hg1]; exact upd_mid hr) (fun r _ => by rw [hsv, Nat.zero_add]))
+    fun s2 τ2 hrep2 hg2 ho2 hlk2 => ?_
+  have hmp := (ho2 .mpk (by decide)).trans hmp
+  have hsv := (ho2 .sv (by decide)).trans hsv
+  have hone := (ho2 .one (by decide)).trans hone
+  have hct := (ho2 .ct (by decide)).trans hct
+  refine ex_out' (out_VecMat (mm := 1) (n := C2 (dims S κ)) (b0 := .sv) (b1 := .mpk) (bo := .x1)
+    (o0 := 0) (o1 := oa (dims S κ) + k * C2 (dims S κ)) (oo := 0) hH0 (svF (dims S κ) sx)
+    (shF mp (oa (dims S κ) + k * C2 (dims S κ))) hrep2 (by ev3) hK
+    (idx0L3 _ _) (by bd) (by ev3) (by bd) (idx0L3 _ _) (by bd)
+    (fun r _ => by rw [hsv, Nat.zero_add]) (fun r _ => by rw [hmp]; rfl))
+    fun s3 τ3 hrep3 hg3 ho3 hlk3 => ?_
+  have hmp := (ho3 .mpk (by decide)).trans hmp
+  have hsv := (ho3 .sv (by decide)).trans hsv
+  have hone := (ho3 .one (by decide)).trans hone
+  have hct := (ho3 .ct (by decide)).trans hct
+  refine ex_out' (out_RSub (n := C2 (dims S κ)) (b0 := .g2) (b1 := .x1) (bo := .g2) (o0 := 0)
+    (o1 := 0) (oo := 0) hH0 (scaleGF (dims S κ) (cstF (monoX (dims S κ).N ^ (S * xv k))) (svF (dims S κ) sx)) (vecMatF (dims S κ) mp 1 (C2 (dims S κ)) (svF (dims S κ) sx) (oa (dims S κ) + k * C2 (dims S κ))) hrep3 (by ev3) hK
+    (idx0L3 _ _) (by bd) (idx0L3 _ _) (by bd) (idx0L3 _ _) (by bd)
+    (fun r hr => by rw [ho3 _ (by decide), hg2]; exact upd_mid (by rw [Nat.one_mul]; exact hr))
+    (fun r hr => by rw [hg3]; exact upd_mid hr))
+    fun s4 τ4 hrep4 hg4 ho4 hlk4 => ?_
+  have hmp := (ho4 .mpk (by decide)).trans hmp
+  have hsv := (ho4 .sv (by decide)).trans hsv
+  have hone := (ho4 .one (by decide)).trans hone
+  have hct := (ho4 .ct (by decide)).trans hct
+  refine ex_out' (out_RAdd (n := C2 (dims S κ)) (b0 := .g2) (b1 := .ct) (bo := .ct) (o0 := 0)
+    (o1 := ccb (dims S κ) + k * C2 (dims S κ)) (oo := ccb (dims S κ) + k * C2 (dims S κ)) hH0
+    (subF (scaleGF (dims S κ) (cstF (monoX (dims S κ).N ^ (S * xv k))) (svF (dims S κ) sx)) (vecMatF (dims S κ) mp 1 (C2 (dims S κ)) (svF (dims S κ) sx) (oa (dims S κ) + k * C2 (dims S κ)))) (shF ct (ccb (dims S κ) + k * C2 (dims S κ))) hrep4 (by ev3) hK
+    (idx0L3 _ _) (by bd) (by ev3) (by bd) (by ev3) (by bd)
+    (fun r hr => by rw [hg4]; exact upd_mid hr) (fun r _ => by rw [hct]; rfl))
+    fun s5 τ5 hrep5 hg5 ho5 hlk5 => ?_
+  have hmp := (ho5 .mpk (by decide)).trans hmp
+  have hsv := (ho5 .sv (by decide)).trans hsv
+  have hone := (ho5 .one (by decide)).trans hone
+  have hct : τ5 .ct = (ctA3 (dims S κ) S mp xv sx k ct) := by rw [hg5, hct]; exact ctA3_eq _ _ _ _ _ _ _
+  refine ex_out' (out_copy (c := .mul "C2" "N") (n := C2 (dims S κ)) (b0 := .mpk) (bo := .Cm)
+    (o0 := oa (dims S κ) + k * C2 (dims S κ)) (oo := 0)
+    (shF mp (oa (dims S κ) + k * C2 (dims S κ))) hrep5 (by ev3) hK (by ev3) (by bd)
+    (idx0L3 _ _) (by simp only [RB.len, M4, C2]; omega) (fun r _ => by rw [hmp]; rfl))
+    fun s6 τ6 hrep6 hg6 ho6 hlk6 => ?_
+  have hmp := (ho6 .mpk (by decide)).trans hmp
+  have hsv := (ho6 .sv (by decide)).trans hsv
+  have hone := (ho6 .one (by decide)).trans hone
+  have hct := (ho6 .ct (by decide)).trans hct
+  refine ex_out' (out_copy (c := .mul "C2" "N") (n := C2 (dims S κ)) (b0 := .ct) (bo := .Cm)
+    (o0 := ccb (dims S κ) + k * C2 (dims S κ)) (oo := C2 (dims S κ))
+    (shF (ctA3 (dims S κ) S mp xv sx k ct) (ccb (dims S κ) + k * C2 (dims S κ))) hrep6 (by ev3) hK (by ev3) (by bd)
+    (by ev3) (by simp only [RB.len, M4, C2]; omega) (fun r _ => by rw [hct]; rfl))
+    fun s7 τ7 hrep7 hg7 ho7 hlk7 => ?_
+  have hmp := (ho7 .mpk (by decide)).trans hmp
+  have hsv := (ho7 .sv (by decide)).trans hsv
+  have hone := (ho7 .one (by decide)).trans hone
+  have hct := (ho7 .ct (by decide)).trans hct
+  refine ex_out' (out_GInvT (n := C2 (dims S κ)) (b0 := .Cm) (bo := .VA) (o0 := 0) (oo := 0) hH0
+    (cm3 (dims S κ) S mp xv sx k ct) hrep7 (by ev3) hK (idx0L3 _ _) (by simp only [RB.len, M4, C2]; omega) (idx0L3 _ _)
+    (by simp only [RB.len, Nat.zero_add]; rw [hG4])
+    (fun r hr => by
+      rw [hg7, hg6]
+      simp only [upd, cm3, shF, Nat.zero_add, Nat.sub_zero]
+      by_cases h : r < C2 (dims S κ)
+      · rw [if_neg (by omega), if_pos ⟨Nat.zero_le _, by omega⟩, if_pos h]
+      · rw [if_pos ⟨by omega, by omega⟩, if_neg h]))
+    fun s8 τ8 hrep8 hg8 ho8 hlk8 => ?_
+  have hmp := (ho8 .mpk (by decide)).trans hmp
+  have hsv := (ho8 .sv (by decide)).trans hsv
+  have hone := (ho8 .one (by decide)).trans hone
+  have hct := (ho8 .ct (by decide)).trans hct
+  refine ex_out' (out_VecMat (mm := 2) (n := CD (dims S κ)) (b0 := .sv) (b1 := .mpk) (bo := .big)
+    (o0 := 0) (o1 := oAin (dims S κ) κ + k * AD (dims S κ)) (oo := 0) hH0 (svF (dims S κ) sx)
+    (shF mp (oAin (dims S κ) κ + k * AD (dims S κ))) hrep8 (by ev3) hK
+    (idx0L3 _ _) (by bd) (by ev3) (by bd) (idx0L3 _ _) (by bd)
+    (fun r _ => by rw [hsv, Nat.zero_add]) (fun r _ => by rw [hmp]; rfl))
+    fun s9 τ9 hrep9 hg9 ho9 hlk9 => ?_
+  have hmp := (ho9 .mpk (by decide)).trans hmp
+  have hsv := (ho9 .sv (by decide)).trans hsv
+  have hone := (ho9 .one (by decide)).trans hone
+  have hct := (ho9 .ct (by decide)).trans hct
+  refine ex_out' (out_ScaleG (mm := G4 (dims S κ)) (b0 := .VA) (b1 := .sv) (bo := .big2) (o0 := 0)
+    (o1 := 0) (oo := 0) hH0 (ginvF (dims S κ) (cm3 (dims S κ) S mp xv sx k ct)) (svF (dims S κ) sx) hrep9 (by ev3) hK
+    (idx0L3 _ _) (by bd) (idx0L3 _ _) (by bd) (idx0L3 _ _)
+    (by simp only [RB.len, Nat.zero_add]; rw [hCD])
+    (fun r hr => by rw [ho9 _ (by decide), hg8]; exact upd_mid (by rw [← hG4]; exact hr))
+    (fun r _ => by rw [hsv, Nat.zero_add]))
+    fun s10 τ10 hrep10 hg10 ho10 hlk10 => ?_
+  have hmp := (ho10 .mpk (by decide)).trans hmp
+  have hsv := (ho10 .sv (by decide)).trans hsv
+  have hone := (ho10 .one (by decide)).trans hone
+  have hct := (ho10 .ct (by decide)).trans hct
+  refine ex_out' (out_RSub (n := CD (dims S κ)) (b0 := .big) (b1 := .big2) (bo := .big) (o0 := 0)
+    (o1 := 0) (oo := 0) hH0 (vecMatF (dims S κ) mp 2 (CD (dims S κ)) (svF (dims S κ) sx) (oAin (dims S κ) κ + k * AD (dims S κ))) (scaleGF (dims S κ) (ginvF (dims S κ) (cm3 (dims S κ) S mp xv sx k ct)) (svF (dims S κ) sx)) hrep10 (by ev3) hK
+    (idx0L3 _ _) (by bd) (idx0L3 _ _) (by bd) (idx0L3 _ _) (by bd)
+    (fun r hr => by rw [ho10 _ (by decide), hg9]; exact upd_mid hr)
+    (fun r hr => by rw [hg10]; exact upd_mid (by rw [← hCD]; exact hr)))
+    fun s11 τ11 hrep11 hg11 ho11 hlk11 => ?_
+  have hmp := (ho11 .mpk (by decide)).trans hmp
+  have hsv := (ho11 .sv (by decide)).trans hsv
+  have hone := (ho11 .one (by decide)).trans hone
+  have hct := (ho11 .ct (by decide)).trans hct
+  refine ex_out' (out_RAdd (n := CD (dims S κ)) (b0 := .big) (b1 := .ct) (bo := .ct) (o0 := 0)
+    (o1 := cci (dims S κ) κ + k * CD (dims S κ)) (oo := cci (dims S κ) κ + k * CD (dims S κ)) hH0
+    (subF (vecMatF (dims S κ) mp 2 (CD (dims S κ)) (svF (dims S κ) sx) (oAin (dims S κ) κ + k * AD (dims S κ))) (scaleGF (dims S κ) (ginvF (dims S κ) (cm3 (dims S κ) S mp xv sx k ct)) (svF (dims S κ) sx))) (shF (ctA3 (dims S κ) S mp xv sx k ct) (cci (dims S κ) κ + k * CD (dims S κ))) hrep11 (by ev3) hK
+    (idx0L3 _ _) (by bd) (by ev3) (by bd) (by ev3) (by bd)
+    (fun r hr => by rw [hg11]; exact upd_mid hr) (fun r _ => by rw [hct]; rfl))
+    fun s12 τ12 hrep12 hg12 ho12 hlk12 => ?_
+  have hmp := (ho12 .mpk (by decide)).trans hmp
+  have hsv := (ho12 .sv (by decide)).trans hsv
+  have hone := (ho12 .one (by decide)).trans hone
+  refine ex_nil ⟨τ12, hrep12, hmp, hsv, hone, ?_, fun x hx => ?_⟩
+  · rw [hg12, hct]; exact step3_out _ _ _ _ _ _ _ _
+  · rw [hlk12 x hx, hlk11 x hx, hlk10 x hx, hlk9 x hx, hlk8 x hx, hlk7 x hx, hlk6 x hx, hlk5 x hx,
+      hlk4 x hx, hlk3 x hx, hlk2 x hx, hlk1 x hx, hlk x hx]
+
+include hH0 in
+/-- **The third loop.** -/
+theorem loop3Stmt : Loop3Stmt κ m S H := by
+  intro s0 s mp sx ct XB xv hxb hXB hxv hI
+  have := ex_loop (S := S) (H := H) (i := "t") (sz := .kappa) (body := .seq encL3)
+    (env := envG S κ) (I := fun k s' => Inv (dims S κ) κ s0 s' mp sx
+      ((List.range k).foldl (fun ct t => step3 (dims S κ) κ S mp xv sx t ct) ct)) (s := s)
+    (by simpa using hI) (fun k hk s' hs' => by
+      obtain ⟨s'', h1, h2⟩ := round3 hH0 (k := k) (show k < κ from hk) hxb (hXB k hk) (hxv k hk) hs'
+      exact ⟨s'', h1, by rw [List.range_succ, List.foldl_append]; simpa using h2⟩)
+  simpa [Size.eval] using this
+
+end AdvancedEncryption.ExpLUT.Arch.EncRun

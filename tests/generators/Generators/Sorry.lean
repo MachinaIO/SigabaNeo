@@ -4,7 +4,7 @@ import Generators.TwoLevels
 
 namespace Generators.Sorry
 
-open SigabaNeo.Benchmark SigabaNeo.Benchmark.Fixture
+open SigabaNeo.Benchmark BenchFamilies
 
 theorem certified : Certified avoidAttackFamily 2 8 8 Generators.TwoLevels.generate := by
   sorry

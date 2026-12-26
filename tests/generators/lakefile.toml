@@ -6,5 +6,9 @@ packagesDir = "../../.lake/packages"
 name = "SigabaNeo"
 path = "../.."
 
+[[require]]
+name = "BenchFamilies"
+path = "families"
+
 [[lean_lib]]
 name = "Generators"

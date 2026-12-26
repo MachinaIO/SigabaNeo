@@ -99,7 +99,6 @@ sigaba problem QuadraticKeyAgreement : KeyAgreement where
   implementation := ?
   Correct.δ := 1 / 2
   Secure.t  := growth(κ ^ 2)
-  cost Alice₁ Bob Alice₂ := ?
   oracles
     RO := RandomOracle
       ℓ := fun κ => 4 * Nat.log2 (κ + 1) + 8
@@ -153,7 +152,6 @@ sigaba problem ToyPE : PredicateEncryption where
   implementation := ?
   Correct.t := growth(2 ^ κ)
   Hiding.t  := growth(2 ^ κ)
-  cost Setup KeyGen Enc Dec := ?
   assumptions
     Square (θ : ℕ) := ToyLWE.Square
       k := κ
@@ -177,7 +175,6 @@ def shapeRate (θ : ℕ) := if θ = 0 then growth(2 ^ κ) else growth(2 ^ (2 * �
 sigaba problem Task : Example where
   Msg := ?
   implementation := ?
-  cost Echo := ?
   assumptions
     A (θ : ℕ) := ToyLWE
       k := θ
@@ -199,44 +196,21 @@ example (θ : ℕ) : Task.strength.A θ = shapeRate θ := rfl
 example (θ : ℕ) : (Task.assumptions 0).H θ = Task.strength.A θ := rfl
 example (θ n : ℕ) : (Task.assumptions 0).problem θ n = (ToyLWE (n+1) θ 0).problem := rfl
 
-open Cslib Turing MultiTapeMachine MultiTapePTM RepeatUntilBlank
-
-/-- The test primitive has two trivial requirements. A zero clock suffices. -/
-def idleMachine (ops : ℕ) : Machine ops where
-  tapes := 0
-  states := 1
-  time := 0
-  machine := {
-    initial := 0
-    tr := fun _ _ _ _ _ => .step (idle none) (fun _ => none) (fun _ => 0) }
-
-def idleImpl (ops : ℕ) (_ : ℕ) : Impl Example.sig ops where
-  machine _ := idleMachine ops
-  deterministic _ _ _ _ _ _ := rfl
-
-theorem idle_cost {ops : ℕ} (c : ℕ → Fin ops × List Bool → ℕ) :
-    CostRate.Matches (fun κ => ((idleImpl ops κ).machine .Echo).executionCost (c κ)) ⊥ := by
-  refine ⟨(idleMachine ops).descLen, Filter.Eventually.of_forall fun κ => ?_⟩
-  refine ⟨Machine.executionCost_pos _ _, ?_⟩
-  change (idleMachine ops).descLen + (idleMachine ops).pathCost (c κ) ≤ _
-  suffices (idleMachine ops).pathCost (c κ) ≤ 0 by omega
-  apply Machine.pathCost_le
-  intro x
-  simp only [MultiTapePTM.runOracle, MultiTapePTM.run, idleMachine, MultiTapePTM.runFrom_zero]
-  exact .pure _ _
+/-- The test primitive has two trivial requirements: a graph whose algorithm does nothing. -/
+def idleGraph : Graph.Implementation where
+  name := "idle"
+  buffers := []
+  algorithms := [{ name := "Echo", inputs := [], outputs := [], body := .seq [] }]
 
 sigaba submission Answer : Task where
   Msg := Bits
-  implementation := idleImpl 2
+  implementation := idleGraph
   oracles := [Short]
-  cost
-    Echo := bounded
   Other assumes B, A (shape := 1) at size κ with growth(2 ^ κ)
   Simple assumes nothing
   proof
-    Simple := fun _ _ _ _ => trivial
-    cost Echo := idle_cost Answer.data.oracle.queryCost
-    Other := fun _ _ _ _ => trivial
+    Simple := fun _ _ _ _ _ => trivial
+    Other := fun _ _ _ _ _ => trivial
 
 example : Answer.data.deps .Simple = [] := rfl
 example : Answer.data.uses = [(⟨1, by decide⟩ : Fin 2)] := rfl

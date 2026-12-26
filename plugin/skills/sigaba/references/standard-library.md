@@ -32,6 +32,9 @@ dependencies during development. The independent check replays imported Std and 
 modules. Make sure the selected Core checkout has built every import.
 
 The other layers are available through ordinary imports. `SigabaNeo` provides the
-submission vocabulary, `SigabaNeoDSL` the elaborators, and `SigabaNeo.Standings` the
-evaluation functions for explicitly supplied entries. A local helper can remain in its
+submission vocabulary and the graph language (`SigabaNeo.Graph`, `SigabaNeo.Program`),
+`SigabaNeoDSL` the elaborators, and `SigabaNeo.Standings` the evaluation functions for
+explicitly supplied entries. `SigabaNeoStd/Graph` holds reusable IRs, example graphs and
+the report command `#graph_report`. A local helper can remain in its
+
 own module and be imported by any number of project proofs.

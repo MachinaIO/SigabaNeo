@@ -28,7 +28,7 @@ class Migration(unittest.TestCase):
             old = base / "Original"
             old.mkdir()
             note = old / "choices.md"
-            note.write_text("Keep the same implementation, cost and premise schedule.\n")
+            note.write_text("Keep the same implementation and premise schedule.\n")
             for name, proposition, term in (
                 ("first", "Spec Fixed Fixed.registry result.data", "result.1"),
                 ("second", "result.data.Valid (Registry.initial Fixed.assumptions)", "result.2"),

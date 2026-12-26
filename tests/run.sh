@@ -11,9 +11,15 @@ if [[ " $* " == *" --list "* ]]; then
   exec python3 -B python/tests/run_parallel.py "$@"
 fi
 lake build > /dev/null
+(
+  cd AdvancedEncryption
+  lake build > /dev/null
+  lake env lean ../tests/VerifiedGraphs.lean
+)
 lake env lean tests/Standings.lean
 lake env lean tests/Submission.lean
 lake env lean tests/OracleModels.lean
+lake env lean tests/Graph.lean
 if [[ "${1:-}" == "--serial" ]]; then
   shift
   if [[ "$#" -ne 0 ]]; then

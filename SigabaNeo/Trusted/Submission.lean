@@ -1,7 +1,5 @@
 import SigabaNeo.Trusted.Assumption
 import SigabaNeo.Trusted.Primitive
-import SigabaNeo.Trusted.TightCost
-import SigabaNeo.Trusted.ExecutionCost
 
 /-!
 # Submissions and the statement they prove
@@ -10,50 +8,69 @@ A problem is a `Primitive` (its slots filled, its allowed oracles) with a `Regis
 assumptions). A submission fills the remaining holes (docs/DSL.md, §9):
 
 * `uses`: the oracles it uses, among those the problem allows (`Submission.oracle` is their join);
-* `impl`: a machine for each algorithm, with one channel per algorithm of the oracles used;
-* `deps`: the premises of each requirement;
-* `cost`: the claimed cost growth of each algorithm.
+* `graph`: one implementation graph, with an algorithm named after each algorithm of the
+  primitive; its oracle node `"i"` queries algorithm `i` of the oracles used;
+* `deps`: the premises of each requirement.
 
-`Spec P R u`: every requirement holds when its premises do, for every family of implementations of
-the oracles used that satisfies their properties; and the cost of each algorithm, its machine's
-description length plus the worst total of steps and query charges on one execution, has exactly
-the claimed growth
-(`CostRate.Matches`: tight). Lean never compares submissions; the standings order eligible
-submissions outside the trusted core (`SigabaNeo.Standings`).
+At each index `κ`, algorithm `a` is the program `⟨graph, (sig a).name, κ⟩` (`Submission.impl`).
+A submission declares no cost: the costs of its algorithms are the metrics of its graph
+(`SigabaNeo.Trusted.Graph.Cost`), computed and compared outside the statement.
+
+`Spec P R u`: the graph satisfies the generic rules (`Implementation.Valid`), its algorithms that
+take no randomness call no randomized IR, and every requirement holds when its premises do, for
+every family of implementations of the oracles used that satisfies their properties. Lean never
+compares submissions; the standings order eligible submissions outside the trusted core
+(`SigabaNeo.Standings`).
 -/
 
 namespace SigabaNeo
 
-/-- What Design AI hands over: the oracles used, an implementation, the premises of each
-requirement, and the claimed cost of each algorithm. -/
+open Graph
+
+/-- What Design AI hands over: the oracles used, an implementation graph and the premises of each
+requirement. -/
 structure Submission (P : Primitive) (R : Registry) where
   /-- The oracles used, among those the problem allows. -/
   uses : List (Fin P.oracles.length) := []
-  /-- A machine for each algorithm, with one channel per algorithm of the oracles used. -/
-  impl : ℕ → Impl P.sig (Oracle.join (uses.map P.oracles.get)).ops
+  /-- The implementation graph, with one algorithm per algorithm of the primitive. -/
+  graph : Implementation
   /-- The premises of each requirement. -/
   deps : P.PropIndex → List (Premise R)
-  /-- The claimed cost of each algorithm. -/
-  cost : P.Alg → CostRate
 
 variable {P : Primitive} {R : Registry}
 
 /-- The oracles a submission uses, joined. -/
 def Submission.oracle (u : Submission P R) : Oracle := Oracle.join (u.uses.map P.oracles.get)
 
-/-- The cost of algorithm `a` of a submission at index `κ`: its machine's executed cost with
-queries charged by the oracles' cost functions. The clock cuts off a path at timeout. -/
-noncomputable def Submission.algCost (u : Submission P R) (a : P.Alg) (κ : ℕ) : ℕ :=
-  ((u.impl κ).machine a).executionCost (u.oracle.queryCost κ)
+/-- The program of algorithm `a` at index `κ`. -/
+def Submission.program (u : Submission P R) (κ : ℕ) (a : P.Alg) : Program u.oracle.ops :=
+  ⟨u.graph, (P.sig a).name, κ⟩
 
-/-- The final statement: each requirement holds when its premises do, for every family of
-implementations of the oracles used that satisfies their properties; and the cost of each
-algorithm has the claimed growth. -/
+/-- The algorithms that take no randomness call no randomized IR (at any index: the IRs called do
+not depend on it). -/
+def Submission.Deterministic (u : Submission P R) : Prop :=
+  ∀ a, (P.sig a).randomized = false → (u.program 0 a).Deterministic
+
+instance (u : Submission P R) : Decidable u.Deterministic := by
+  unfold Submission.Deterministic; infer_instance
+
+theorem Submission.program_deterministic (u : Submission P R) (κ : ℕ) (a : P.Alg) :
+    (u.program 0 a).Deterministic → (u.program κ a).Deterministic := id
+
+/-- The implementation at each index, defined when the submission is deterministic where it must
+be; otherwise an empty graph. -/
+def Submission.impl (u : Submission P R) (h : u.Deterministic) (κ : ℕ) : Impl P.sig u.oracle.ops where
+  program := u.program κ
+  deterministic a ha := u.program_deterministic κ a (h a ha)
+
+/-- The final statement: the graph satisfies the generic rules, its deterministic algorithms call
+no randomized IR, and each requirement holds when its premises do, for every family of
+implementations of the oracles used that satisfies their properties. -/
 def Spec (P : Primitive) (R : Registry) (u : Submission P R) : Prop :=
-  (∀ i, (∀ d ∈ u.deps i, d.Holds) →
-    ∀ I : ℕ → OracleImpl u.oracle.ops, u.oracle.Holds I →
-      P.prop i u.oracle u.impl I) ∧
-  ∀ a, CostRate.Matches (u.algCost a) (u.cost a)
+  u.graph.Valid ∧ ∃ h : u.Deterministic,
+    ∀ i, (∀ d ∈ u.deps i, d.Holds) →
+      ∀ I : ℕ → OracleImpl u.oracle.ops, u.oracle.Holds I →
+        P.prop i u.oracle (u.impl h) I
 
 /-- Every premise asks for at most the current strength of its assumption. -/
 def Submission.Valid (u : Submission P R) (H : R.Strength) : Prop :=
@@ -87,7 +104,7 @@ the claims, at `H`, of the assumptions its premises name. -/
 theorem Spec.prop_of_valid {u : Submission P R} {H : R.Strength} (h : Spec P R u)
     (hv : u.Valid H) (i : P.PropIndex) (ha : ∀ d ∈ u.deps i, R.Holds H d.n)
     (I : ℕ → OracleImpl u.oracle.ops) (hI : u.oracle.Holds I) :
-    P.prop i u.oracle u.impl I :=
-  h.1 i (fun d hd => Premise.hardAt (hv i d hd) (ha d hd)) I hI
+    P.prop i u.oracle (u.impl h.2.1) I :=
+  h.2.2 i (fun d hd => Premise.hardAt (hv i d hd) (ha d hd)) I hI
 
 end SigabaNeo

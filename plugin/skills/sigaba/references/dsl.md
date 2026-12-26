@@ -9,15 +9,21 @@ for shared material. The five declaration headers are parameterless.
 | `sigaba assumption` | An assumption family with its settings and game |
 | `sigaba oracle` | Public and private algorithms, query costs and required properties |
 | `sigaba problem` | Fixed settings, explicit holes, allowed oracles and assumptions with initial strengths |
-| `sigaba submission` | A choice for each hole, costs, per-requirement premises and a closed proof |
+| `sigaba submission` | A choice for each hole, an implementation graph, per-requirement premises and a closed proof |
+
+Implementations, adversaries and reductions are graph programs. A submission's
+`implementation := G` is one `Graph.Implementation`, usually written with the
+`graph "title"` term, with one algorithm named after each algorithm of the primitive.
+Costs are never declared: the metrics `W`, `L` and `S` and their orders are computed from
+the graph. See the Core checkout's `docs/GRAPH.md` and `docs/DSL.md`.
 
 ## A problem and its result
 
 The [prepared project](installation.md) uses `SigabaNeo.DSL.Tests.Example`. Its randomized
-`Echo` algorithm takes and returns a message. Both requirements are `True`. This example
-proves a genuine cost bound but gives no functional guarantee about the output.
+`Echo` algorithm takes and returns a message. Both requirements are `True`, so the example
+gives no functional guarantee about the output.
 `ExampleProject.Parameters` defines `Message` as `Bool`. The problem file fixes the message
-type and deliberately leaves the implementation and cost open.
+type and leaves the implementation open; every problem does.
 
 ```lean
 import SigabaNeoDSL.Tests.Examples
@@ -26,17 +32,16 @@ import ExampleProject.Parameters
 namespace ExampleProject
 open SigabaNeo.DSL.Tests
 
--- The DSL's teaching primitive has two trivial requirements and one real cost obligation.
+-- The DSL's teaching primitive has two trivial requirements.
 sigaba problem Fixed : Example where
   Msg := Message
   implementation := ?
-  cost Echo := ?
 
 end ExampleProject
 ```
 
-In `ExampleProject.Result` the submission uses two named results from another file.
-`boundedCost` applies the existing `idle_cost` theorem to the query prices for this submission.
+In `ExampleProject.Result` the submission uses the graph `idleGraph`, whose `Echo`
+algorithm does nothing, and a named result from another file.
 
 ```lean
 import ExampleProject.Spec
@@ -46,22 +51,23 @@ namespace ExampleProject
 open SigabaNeo.DSL.Tests
 
 sigaba submission result : Fixed where
-  implementation := idleImpl 0
-  cost
-    Echo := bounded
+  implementation := idleGraph
   Simple assumes nothing
   Other assumes nothing
   proof
-    Simple := fun _ _ _ _ ↦ simple
-    Other := fun _ _ _ _ ↦ trivial
-    cost Echo := boundedCost result.data.oracle.queryCost
+    Simple := fun _ _ _ _ _ ↦ simple
+    Other := fun _ _ _ _ _ ↦ trivial
 
 end ExampleProject
 ```
 
 The generated `ExampleProject.result.data` supplies the typed choices. The target is
 `Submission.Goal Fixed Fixed.assumptions result.data` in the appropriate namespace. It
-requires `Spec` and initial validity of the declared premises. A theorem of type
+requires `Spec` (the generic rules of the graph, determinism of the algorithms that are not
+`randomized`, and every requirement) and initial validity of the declared premises. The proof
+block may prove the first two with `graph :=` and `deterministic :=`; both default to
+`by decide`. A theorem of type
+
 `A → B → Goal` is a conditional lemma. To use it for a closed result, supply proofs of
 both premises. The verifier also checks the actual data, target and declaring module.
 

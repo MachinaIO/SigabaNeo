@@ -36,6 +36,6 @@ These examples came from public theorem pages and were open statements at the ti
 * **Randomized algorithms.** One entry uses `IsPolyRandom` and inverse-polynomial advantage
   infinitely often, and replaces exact sampling with a sampler within `2^(-l)` in total variation.
 
-No two missions share a machine model; each mission defines its own. Our cards differ in that
-their definitions come from one library (cslib-frontier). The PPT notion is therefore that
-library's, not one written for the claim.
+No two missions share a machine model; each mission defines its own. Sigaba Neo differs in that
+every algorithm, attacker and reduction is a graph program with one fixed cost
+(`SigabaNeo.Trusted.Program`, [GRAPH.md](GRAPH.md)), not a notion written for the claim.

@@ -59,7 +59,7 @@ noncomputable def ofImpl {Alg : Type} {sig : Alg → AlgSig} (impl : Impl sig) (
 
 /-- Run a machine (a machine argument of a game) on the given tuple and the encoded inputs; its
 output word is read as the tuple of its outputs. -/
-noncomputable def ofMachine [Outs β] (M : Machine) (pw : Bits) (xs : List Bits) : AlgCall β :=
+noncomputable def ofProgram [Outs β] (M : Program) (pw : Bits) (xs : List Bits) : AlgCall β :=
   ⟨(M.run (encodeTuple (pw :: xs))).map (decodeTuple (Outs.arity β))⟩
 
 /-- A deterministic call returns `v`: its outputs are those of `v` with probability `1`. -/
@@ -94,15 +94,15 @@ noncomputable def ofImpl {Alg : Type} {sig : Alg → AlgSig} :
     {ops : ℕ} → Impl sig ops → Alg → Bits → List Bits → Call β
   | 0, impl, a, pw, xs => .pure (AlgCall.ofImpl impl a pw xs)
   | _ + 1, impl, a, pw, xs => .ext fun E log =>
-      (E.runMachine false (impl.machine a) (encodeTuple (pw :: xs)) log).map fun r =>
+      (E.runProgram false (impl.program a) (encodeTuple (pw :: xs)) log).map fun r =>
         (decodeTuple (sig a).outputs.length r.1, r.2)
 
 /-- Run an existentially quantified machine on the given tuple and the encoded inputs; with oracle
 channels, it may call the private algorithms of the submission's oracles too (§5.2). -/
-noncomputable def ofMachine [Outs β] : {ops : ℕ} → Machine ops → Bits → List Bits → Call β
-  | 0, M, pw, xs => .pure (AlgCall.ofMachine M pw xs)
+noncomputable def ofProgram [Outs β] : {ops : ℕ} → Program ops → Bits → List Bits → Call β
+  | 0, M, pw, xs => .pure (AlgCall.ofProgram M pw xs)
   | _ + 1, M, pw, xs => .ext fun E log =>
-      (E.runMachine true M (encodeTuple (pw :: xs)) log).map fun r =>
+      (E.runProgram true M (encodeTuple (pw :: xs)) log).map fun r =>
         (decodeTuple (Outs.arity β) r.1, r.2)
 
 /-- Query algorithm `i` of the oracle on `x`, as the oracle's own games do; the answer is one

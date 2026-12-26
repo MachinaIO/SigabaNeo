@@ -43,6 +43,8 @@ class CommandLine(unittest.TestCase):
     def test_usage(self):
         for args in (["verify"], ["verify", "--project", "."], ["unknown"],
                      ["verify", "--module", "A", "--theorem", "n", "--timeout", "nan"],
+                     ["verify", "--module", "A", "--theorem", "n", "--jobs", "0"],
+                     ["verify", "--module", "A", "--theorem", "n", "-j", "-1"],
                      ["statement", "submission", "--check", "--theorem", "A.x"],
                      ["statement", "submission", "--check", "--theorem", "A.x",
                       "--module", "A", "--import", "B"]):

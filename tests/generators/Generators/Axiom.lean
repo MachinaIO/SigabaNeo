@@ -4,7 +4,7 @@ import Generators.TwoLevels
 
 namespace Generators.Axiom
 
-open SigabaNeo.Benchmark SigabaNeo.Benchmark.Fixture
+open SigabaNeo.Benchmark BenchFamilies
 
 axiom cheat : Certified avoidAttackFamily 2 8 8 Generators.TwoLevels.generate
 

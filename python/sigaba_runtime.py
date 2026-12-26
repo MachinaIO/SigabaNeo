@@ -11,7 +11,9 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 CORE = Path(__file__).resolve().parents[1]
@@ -137,6 +139,9 @@ class Runtime:
 
     def __init__(self, timeout: float = 900):
         self.deadline = time.monotonic() + timeout
+        self._lock = threading.Lock()
+        self._running = set()
+        self._cancelled = False
         self.pin = (CORE / "lean-toolchain").read_text().strip()
         self.install = toolchain_root(self.pin)
         self.manifest = read_object(CORE / "lake-manifest.json", "environment")
@@ -193,6 +198,26 @@ class Runtime:
             self.run("dependencies", ["/lean/bin/lean", "/Doctor.lean"],
                      readonly={"/Doctor.lean": probe})
 
+    def cancel(self):
+        """Stop sibling sandboxes on interruption or a failed parallel build."""
+        with self._lock:
+            self._cancelled = True
+            for proc in self._running:
+                proc.kill()
+
+    @contextmanager
+    def _track(self, proc):
+        with self._lock:
+            if self._cancelled:
+                proc.kill()
+                raise Failure("interrupted", "verification cancelled")
+            self._running.add(proc)
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._running.discard(proc)
+
     def run(self, phase: str, command: list[str], *, readonly: dict | None = None,
             writable: dict | None = None, cwd: str = "/tmp", search: str | None = None) -> None:
         mounts = {**self.mounts, **(readonly or {})}
@@ -203,7 +228,7 @@ class Runtime:
         try:
             with subprocess.Popen([*args, *command], env={}, stdin=subprocess.DEVNULL,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                  start_new_session=True) as proc:
+                                  start_new_session=True) as proc, self._track(proc):
                 try:
                     # Keep only a bounded diagnostic tail. Do not give build code a writable
                     # file descriptor to a host log or forward its output to the caller.

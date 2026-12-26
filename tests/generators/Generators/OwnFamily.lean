@@ -8,7 +8,7 @@ the family is not the policy's.
 
 namespace Generators.OwnFamily
 
-open SigabaNeo.Benchmark SigabaNeo.Benchmark.Fixture
+open SigabaNeo.Benchmark BenchFamilies
 
 def permissive : Family where
   Task := Word

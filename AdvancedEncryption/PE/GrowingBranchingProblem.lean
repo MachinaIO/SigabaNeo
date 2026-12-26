@@ -1,22 +1,20 @@
 import PE.GrowingBranchingProgram
 import SigabaNeoStd.Lattices.CircularRingLWE
+import SigabaNeoStd.Lattices.Schedules
 
 /-! # Predicate encryption for growing branching programs
 
 The width is a positive constant, common to all layers and sizes. The program reads
-one fresh byte per layer. Both submissions use the canonical transition-table encoding.
-The problem names two assumption families. Each dependency selects one schedule,
-including the parameters and the initial strength used at that shape.
+one fresh byte per layer. The submission uses the canonical transition-table encoding.
+The problem names the two frozen lattice assumption families (`CircularRingLWE.Game` over
+`CircularRingLWESchedule` and `RingLWE.Game` over `RingLWESchedule`) without fixing a problem-local
+`strength` bound. The submission states the strength it assumes. Eligibility requires separate review.
 -/
 
 namespace AdvancedEncryption.PE.BranchingProgram.Growing
 
 open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices
-
-/-- The shape of each family records its parameter schedule and the claimed strength. -/
-structure Schedule (P : Type) where
-  params : ℕ → P
-  strength : Growth
+open SigabaNeo.Lattices.Schedules (CircularRingLWESchedule RingLWESchedule)
 
 /-- Correctness and attribute hiding at `2^κ` for the required programs. -/
 sigaba problem GrowingBranchingPE : PredicateEncryption where
@@ -26,13 +24,20 @@ sigaba problem GrowingBranchingPE : PredicateEncryption where
   implementation := ?
   correctness.t := growth(2 ^ κ)
   attributeHiding.t := growth(2 ^ κ)
-  cost setup enc keyGen dec := ?
   assumptions
-    circularRingLWE (θ : Schedule CircularRingLWE.Params) := CircularRingLWE.Game
+    circularRingLWE (θ : CircularRingLWESchedule) := CircularRingLWE.Game
       p := θ.params κ
-      strength θ.strength
-    ringLWE (θ : Schedule RingLWE.Params) := RingLWE.Game
+    ringLWE (θ : RingLWESchedule) := RingLWE.Game
       p := θ.params κ
-      strength θ.strength
+
+/-! The games of the two families match the frozen definitions in `SigabaNeoStd.Lattices.Schedules`. -/
+
+example (θ : CircularRingLWESchedule) (n : ℕ) :
+    (GrowingBranchingPE.assumptions 0).problem θ n = (CircularRingLWE.Game (θ.params n)).problem :=
+  rfl
+
+example (θ : RingLWESchedule) (n : ℕ) :
+    (GrowingBranchingPE.assumptions 1).problem θ n = (RingLWE.Game (θ.params n)).problem :=
+  rfl
 
 end AdvancedEncryption.PE.BranchingProgram.Growing

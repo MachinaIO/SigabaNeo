@@ -1,0 +1,27 @@
+import PE.ExpLUT.Impl.ArithAdd
+import PE.ExpLUT.Impl.ArithMatMulT
+import PE.ExpLUT.Impl.ArithVecMat
+import PE.ExpLUT.Impl.ArithScaleG
+import PE.ExpLUT.Impl.RingAut
+import PE.ExpLUT.Impl.RingGInvT
+import PE.ExpLUT.Impl.RingGDec
+import PE.ExpLUT.Impl.RingMonoMul
+import PE.ExpLUT.Impl.Lut
+import PE.ExpLUT.Impl.RingDecode
+import PE.ExpLUT.Impl.RingEncBit
+import PE.ExpLUT.Impl.RingRotBlocks
+import PE.ExpLUT.Impl.RingInBox
+import PE.ExpLUT.Impl.RingMask
+import PE.ExpLUT.Impl.RingConst
+import PE.ExpLUT.Impl.SampU
+import PE.ExpLUT.Impl.SampBit
+import PE.ExpLUT.Impl.SampCBD
+import PE.ExpLUT.Impl.SampFlood
+import PE.ExpLUT.Impl.SampBox
+import PE.ExpLUT.Impl.WordsField
+import PE.ExpLUT.Impl.Table
+import PE.ExpLUT.Impl.WordsPack
+import PE.ExpLUT.Impl.WordsUnpack
+import PE.ExpLUT.Impl.WordsFrame
+/-! The real Turing-machine implementations `Foo.tm : Impl Foo` of every ExpLUT scheme IR
+(`PE.ExpLUT.IR`). -/

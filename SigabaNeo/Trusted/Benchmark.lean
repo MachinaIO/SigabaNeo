@@ -5,7 +5,7 @@ import SigabaNeo.Trusted.Assumption
 
 TRUSTED. The vocabulary of certified curricula: task families, the certificate a task generator
 must prove, and the statement a solver proves for a sampled task. It adds definitions only, and
-changes none of the existing ones (`Machine`, `Primitive`, `Assumption`, `Submission`, `Spec`).
+changes none of the existing ones (`Program`, `Primitive`, `Assumption`, `Submission`, `Spec`).
 
 * `Seed k`: `k` seed bits.
 * `Family`: a reviewed task family: a type of task descriptors with an executable canonical
@@ -22,7 +22,7 @@ changes none of the existing ones (`Machine`, `Primitive`, `Assumption`, `Submis
 
 * `AttackAdapter`: each descriptor selects a problem family, a growth bound and an optional
   stronger claim to refute. A solution proves `Broken` at the prescribed bound. Two tasks are
-  equivalent when every machine has equal gain at every size.
+  equivalent when every program has equal gain at every size.
 -/
 
 namespace SigabaNeo.Benchmark

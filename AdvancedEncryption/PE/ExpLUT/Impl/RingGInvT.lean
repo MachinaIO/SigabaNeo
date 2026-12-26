@@ -1,0 +1,310 @@
+import PE.ExpLUT.Impl.RingGInvTTime
+import PE.ExpLUT.Impl.RingGDec
+
+/-!
+# `GInvT` on column primitives
+
+The program of `PE.ExpLUT.Impl.RingGInvTRun` on the input word of `2 n N` coefficients of `K` bits.
+The machine first reads the input tape. When the tape is blank (`n N K = 0`), a primitive on that
+tape alone halts in a constant number of steps. The output has `2 n N K²` bits. Every primitive
+appends at most one bit and sweeps every tape, so the time is `Θ((n N K²)²)`.
+-/
+
+namespace AdvancedEncryption.ExpLUT.Arch
+
+open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo.Examples.Regev.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo.Lattices
+
+namespace GInvTTM
+
+open RotBlocksTM (rep)
+open GDecTM (st r0 range_mul_flatMap ofFn_eq_map digit_val bitsBE_digit)
+
+/-! ### The meaning -/
+
+theorem meaning_bits (n N K : ℕ) (x : List ℕ) (hK : 1 ≤ K) :
+    ((GInvT.meaning [n, N, K] [x] []).headD []).flatMap (IR.bitsBE K) = digitsT n N K x := by
+  simp only [GInvT, par, port, List.getD_cons_zero, List.getD_cons_succ, List.headD_cons, rlist,
+    rcoefs, List.flatMap_assoc]
+  rw [range_mul_flatMap (2 * K) _ n]
+  unfold digitsT
+  refine List.flatMap_congr fun c hc => ?_
+  rw [range_mul_flatMap K _ 2]
+  refine List.flatMap_congr fun r hr => List.flatMap_congr fun i hi => ?_
+  rw [List.mem_range] at hr hi
+  have hlt : r * K + i < 2 * K := by
+    have := Nat.mul_le_mul_right K (show r + 1 ≤ 2 by omega)
+    rw [Nat.succ_mul] at this
+    omega
+  have hq : (c * (2 * K) + (r * K + i)) / (2 * K) = c := by
+    rw [Nat.add_comm, Nat.add_mul_div_right _ _ (by omega), Nat.div_eq_of_lt hlt, Nat.zero_add]
+  have hm2 : (c * (2 * K) + (r * K + i)) % (2 * K) = r * K + i := by
+    rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hlt]
+  have hr' : (r * K + i) / K = r := by
+    rw [Nat.add_comm, Nat.add_mul_div_right _ _ (by omega), Nat.div_eq_of_lt hi, Nat.zero_add]
+  have hmK : (c * (2 * K) + (r * K + i)) % K = i := by
+    rw [show c * (2 * K) + (r * K + i) = i + (c * 2 + r) * K by ring, Nat.add_mul_mod_self_right,
+      Nat.mod_eq_of_lt hi]
+  rw [hq, hm2, hr', hmK, ofFn_eq_map _ (fun j =>
+      if ((x.getD ((r * n + c) * N + j) 0) % (2 ^ K - 1)).testBit i then 1 else 0)
+      fun j hj => ?_, List.flatMap_map]
+  · refine List.flatMap_congr fun j _ => ?_
+    exact bitsBE_digit K hK _ ▸ (by split_ifs <;> simp)
+  · simp only [coeffs_binaryDigit, relems, relem, List.getD_cons_succ,
+      List.getD_cons_zero, Fin.val_cast]
+    refine (digit_val K _ i hK).trans ?_
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_drop]
+
+/-! ### Inputs and outputs -/
+
+theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : GInvT.Admissible ps xs) :
+    ∃ n N K x, ps = [n, N, K] ∧ xs = [x] ∧ x.length = 2 * (n * N) ∧ ∀ v ∈ x, v < 2 ^ K := by
+  obtain ⟨hps, ⟨hxl, hsh⟩, -⟩ := h
+  match ps, xs, hps, hxl with
+  | [n, N, K], [x], _, _ =>
+    simp only [GInvT, pt, List.zip_cons_cons, List.zip_nil_right, List.mem_cons,
+      List.not_mem_nil, or_false, forall_eq, Size.eval] at hsh
+    obtain ⟨ha, ha'⟩ := hsh
+    refine ⟨n, N, K, x, rfl, rfl, ?_, by simpa [IR.env, List.lookup] using ha'⟩
+    rw [← Nat.mul_assoc]
+    simpa [IR.env, List.lookup] using ha
+
+theorem inputStore_eq (n N K : ℕ) (x : List ℕ) :
+    GInvT.inputStore 23 [n, N, K] [x] =
+      st (r0 (IR.bitsBE (Nat.size n) n) (IR.bitsBE (Nat.size N) N) (IR.bitsBE (Nat.size K) K)
+        (x.flatMap (IR.bitsBE K))) := by
+  funext i
+  fin_cases i <;> simp [IR.inputStore, IR.words, GInvT, pt, Size.eval, IR.env, List.lookup,
+    GDecTM.st, GDecTM.r0]
+
+theorem outputStore0_eq (n N K : ℕ) (y : List ℕ) :
+    GInvT.outputStore0 23 [n, N, K] [y] = ofList [y.flatMap (IR.bitsBE K)] := by
+  funext i
+  fin_cases i <;> simp [IR.outputStore0, IR.words, GInvT, pt, Size.eval, IR.env, List.lookup]
+
+theorem outputStore_eq (n N K : ℕ) (y : List ℕ) :
+    GInvT.outputStore 23 [n, N, K] [y] = ofList [[], [], [], y.flatMap (IR.bitsBE K)] := by
+  funext i
+  fin_cases i <;> simp [IR.outputStore, IR.words, GInvT, pt, Size.eval, IR.env, List.lookup]
+
+theorem run_prog_out (n N K : ℕ) (x : List ℕ) (hx : x.length = 2 * (n * N))
+    (hx' : ∀ v ∈ x, v < 2 ^ K) (hK : 1 ≤ K) :
+    run prog (GInvT.inputStore 23 [n, N, K] [x]) =
+      GInvT.outputStore0 23 [n, N, K] (GInvT.meaning [n, N, K] [x] []) := by
+  have hm : GInvT.meaning [n, N, K] [x] [] = [(GInvT.meaning [n, N, K] [x] []).headD []] := rfl
+  have h := run_prog (IR.bitsBE (Nat.size n) n) (IR.bitsBE (Nat.size N) N)
+    (IR.bitsBE (Nat.size K) K) x (by simp only [RotBlocksTM.bitsVal_param]; exact hx)
+    (by simp only [RotBlocksTM.bitsVal_param]; exact hx')
+  simp only [RotBlocksTM.bitsVal_param] at h
+  rw [inputStore_eq, h, hm, outputStore0_eq, meaning_bits n N K x hK, colPlanes_eq n N K x hx]
+
+/-! ### The gated machine -/
+
+/-- Clear the word tape (blank when the call has no elements). -/
+def triv : Prog 1 := line (.clear 0) []
+
+def eT : Fin 1 ↪ Fin 23 := ⟨fun _ => 3, fun a b _ => Subsingleton.elim a b⟩
+
+theorem eT0 : eT 0 = 3 := rfl
+
+noncomputable def tm : MultiTapeTM 23 Bool (Option ((relay GInvT prog).State ⊕ triv.State)) :=
+  MultiTapeTM.branch 3 (detP (relay GInvT prog)) ((detP triv).extendTapes eT)
+
+noncomputable def steps (ps : List ℕ) : ℕ :=
+  if par ps 0 * par ps 1 * par ps 2 = 0 then
+    exactTime triv (fun j => canon GInvT 23 ps (eT j)) + 1
+  else exactTime (relay GInvT prog) (canon GInvT 23 ps) + 1
+
+theorem hP : ∀ i ∈ P, ParamOrBlank GInvT i.val := by
+  intro i hi
+  simp only [P, Finset.mem_sdiff, Finset.mem_univ, Finset.mem_insert, Finset.mem_singleton,
+    true_and] at hi
+  have : i.val ≠ 3 := fun h => hi (Or.inl (Fin.ext h))
+  simp only [ParamOrBlank, GInvT, List.length_cons, List.length_nil]
+  omega
+
+theorem length_bits (n N K : ℕ) (x : List ℕ) (hx : x.length = 2 * (n * N)) :
+    (x.flatMap (IR.bitsBE K)).length = 2 * (n * N) * K := by
+  simp [List.length_flatMap, IR.length_bitsBE, hx, List.sum_replicate]
+
+theorem meaning_nil (n N K : ℕ) (x : List ℕ) (h0 : n * N * K = 0) :
+    ((GInvT.meaning [n, N, K] [x] []).headD []).flatMap (IR.bitsBE K) = [] := by
+  rcases Nat.eq_zero_or_pos K with hK | hK
+  · subst hK
+    simp [IR.bitsBE]
+  · rw [meaning_bits n N K x hK]
+    apply List.eq_nil_of_length_eq_zero
+    rw [length_digitsT n N K x hK]
+    have : n * N = 0 := by
+      rcases Nat.mul_eq_zero.mp h0 with h | h
+      · exact h
+      · omega
+    rcases Nat.mul_eq_zero.mp this with h | h <;> simp [h]
+
+theorem implements :
+    (toIR (MultiTapePTM.ofDeterministic tm : PM 23 _)).Implements GInvT steps := by
+  refine implements_det tm GInvT steps (fun _ => rfl) fun ps xs hx => ?_
+  obtain ⟨n, N, K, x, rfl, rfl, hx1, hx2⟩ := admissible hx
+  have hl := length_bits n N K x hx1
+  have h3 : GInvT.inputStore 23 [n, N, K] [x] 3 = x.flatMap (IR.bitsBE K) := by
+    rw [inputStore_eq]; rfl
+  have hm : GInvT.meaning [n, N, K] [x] [] = [(GInvT.meaning [n, N, K] [x] []).headD []] := rfl
+  by_cases h0 : n * N * K = 0
+  · have hb : GInvT.inputStore 23 [n, N, K] [x] 3 = [] := by
+      rw [h3]; exact List.eq_nil_of_length_eq_zero (by
+        rw [hl, Nat.mul_assoc, h0, Nat.mul_zero])
+    refine ⟨place eT (GInvT.inputStore 23 [n, N, K] [x])
+      (run triv (fun j => GInvT.inputStore 23 [n, N, K] [x] (eT j))), ?_, ?_⟩
+    · rw [show steps [n, N, K] =
+          exactTime triv (fun j => canon GInvT 23 [n, N, K] (eT j)) + 1 by
+        simp [steps, par, h0]]
+      exact detRun_branch_eq (tm₁ := detP (relay GInvT prog)) hb
+        (detRun_obl eT triv (wf_line _ _) (coinFree_line _ _) (obl_line _ _)
+          (sameLens_inputStore_canon GInvT hx))
+    · intro i hi
+      rw [hm, outputStore_eq, meaning_nil n N K x h0]
+      by_cases hi3 : i = 3
+      · subst hi3
+        rw [← eT0, place_apply_embed]
+        simp [triv, line, run_prim, Prim.apply, ofList]
+        rfl
+      · have hn : i ∉ Set.range eT := by
+          rintro ⟨j, rfl⟩; exact hi3 rfl
+        rw [place_apply_of_not_mem _ _ _ hn, inputStore_eq]
+        have h4 : 4 ≤ i.val := by
+          have : i.val ≠ 3 := fun h => hi3 (Fin.ext h)
+          simp only [List.length_cons, List.length_nil] at hi
+          omega
+        fin_cases i <;> first | rfl | (simp at h4)
+  · have hK : 1 ≤ K := Nat.pos_of_ne_zero fun h => h0 (by simp [h])
+    have hb : GInvT.inputStore 23 [n, N, K] [x] 3 ≠ [] := by
+      rw [h3]; intro h; have := congrArg List.length h
+      simp only [hl, List.length_nil] at this
+      apply h0
+      rcases Nat.mul_eq_zero.mp this with h | h
+      · rw [Nat.mul_eq_zero.mp h |>.resolve_left (by norm_num), Nat.zero_mul]
+      · rw [h, Nat.mul_zero]
+    refine ⟨run (relay GInvT prog) (GInvT.inputStore 23 [n, N, K] [x]), ?_, fun i hi => ?_⟩
+    · rw [show steps [n, N, K] =
+          exactTime (relay GInvT prog) (canon GInvT 23 [n, N, K]) + 1 by
+        simp [steps, par, h0]]
+      have hA := ObP.agree_seq obp_partA obp_finB (Finset.empty_subset _)
+        (agree_canon GInvT hP hx)
+      exact detRun_branch_ne (tm₂ := (detP triv).extendTapes eT) hb
+        (detRun_relay' GInvT prog wf coinFree hA.1 hA.2)
+    · exact run_relay_agree GInvT (by decide) prog rfl _ _
+        (run_prog_out n N K x hx1 hx2 hK) i hi
+
+/-! ### Running time -/
+
+theorem canon_eq (n N K : ℕ) :
+    canon GInvT 23 [n, N, K] =
+      st (r0 (IR.bitsBE (Nat.size n) n) (IR.bitsBE (Nat.size N) N) (IR.bitsBE (Nat.size K) K)
+        ((List.replicate (2 * n * N) 0).flatMap (IR.bitsBE K))) := by
+  rw [canon, show GInvT.zeroInputs [n, N, K] = [List.replicate (2 * n * N) 0] by
+    simp [IR.zeroInputs, GInvT, pt, IR.env, Size.eval, List.lookup], inputStore_eq]
+
+theorem steps_bounds (n N K : ℕ) (hn : 1 ≤ n) (hN : 1 ≤ N) (hK : 1 ≤ K) :
+    n * (K * (N * K)) * (n * (K * (N * K))) ≤ exactTime prog (canon GInvT 23 [n, N, K]) ∧
+    exactTime prog (canon GInvT 23 [n, N, K]) ≤
+      500 * (Nat.size n + Nat.size N + Nat.size K + 40 * (n * (K * (N * K))) + 3) *
+        (Nat.size n + Nat.size N + Nat.size K + 40 * (n * (K * (N * K))) + 3) := by
+  rw [canon_eq]
+  have h := prog_bounds (IR.bitsBE (Nat.size n) n) (IR.bitsBE (Nat.size N) N)
+    (IR.bitsBE (Nat.size K) K) (List.replicate (2 * n * N) 0)
+    (by rw [List.length_replicate, RotBlocksTM.bitsVal_param, RotBlocksTM.bitsVal_param,
+      Nat.mul_assoc])
+    (by intro v hv; rw [List.eq_of_mem_replicate hv]; exact Nat.two_pow_pos _)
+    (by rw [RotBlocksTM.bitsVal_param]; exact hn) (by rw [RotBlocksTM.bitsVal_param]; exact hN)
+    (by rw [RotBlocksTM.bitsVal_param]; exact hK)
+  simp only [RotBlocksTM.bitsVal_param, IR.length_bitsBE] at h
+  exact h
+
+theorem triv_le (s : Tape.Store 1) (hs : maxLen s ≤ 0) : exactTime triv s ≤ 5 :=
+  (exactTime_line_le _ _ s hs).trans (by norm_num)
+
+theorem maxLen_view (n N K : ℕ) (h0 : n * N * K = 0) :
+    maxLen (fun j => canon GInvT 23 [n, N, K] (eT j)) ≤ 0 := by
+  refine (maxLen_le_iff _ _).mpr fun j => ?_
+  rw [canon_eq, Subsingleton.elim j 0, eT0]
+  show ((List.replicate (2 * n * N) 0).flatMap (IR.bitsBE K)).length ≤ 0
+  rw [length_bits n N K _ (by rw [List.length_replicate, Nat.mul_assoc]), Nat.mul_assoc, h0,
+    Nat.mul_zero]
+
+theorem tight : ∃ C, 0 < C ∧ ∀ ps, ps.length = GInvT.params.length →
+    steps ps ≤ C * (GDecTM.cost.eval 0 (GInvT.env ps) + 1) ∧
+      GDecTM.cost.eval 0 (GInvT.env ps) ≤ C * steps ps := by
+  refine tight_split GInvT _ steps (fun ps => par ps 0 * par ps 1 * par ps 2 = 0) 6
+    (fun ps hps h0 => ?_) ⟨10000000, by norm_num, fun ps hps h0 => ?_⟩
+  · match ps, hps with
+    | [n, N, K], _ =>
+      have e1 : GInvT.env [n, N, K] "n" = n := rfl
+      have e2 : GInvT.env [n, N, K] "N" = N := rfl
+      have e3 : GInvT.env [n, N, K] "K" = K := rfl
+      simp only [par, List.getD_cons_zero, List.getD_cons_succ] at h0
+      simp only [steps, par, List.getD_cons_zero, List.getD_cons_succ, h0, ↓reduceIte,
+        GDecTM.cost, Size.eval, e1, e2, e3]
+      have := triv_le _ (maxLen_view n N K h0)
+      refine ⟨by omega, ?_⟩
+      rcases Nat.mul_eq_zero.mp h0 with h | h
+      · rcases Nat.mul_eq_zero.mp h with h | h <;> simp [h]
+      · simp [h]
+  · match ps, hps with
+    | [n, N, K], _ =>
+      have e1 : GInvT.env [n, N, K] "n" = n := rfl
+      have e2 : GInvT.env [n, N, K] "N" = N := rfl
+      have e3 : GInvT.env [n, N, K] "K" = K := rfl
+      simp only [par, List.getD_cons_zero, List.getD_cons_succ] at h0
+      simp only [steps, par, List.getD_cons_zero, List.getD_cons_succ, h0, ↓reduceIte,
+        GDecTM.cost, Size.eval, e1, e2, e3]
+      have hn : 1 ≤ n := Nat.pos_of_ne_zero fun h => h0 (by simp [h])
+      have hN : 1 ≤ N := Nat.pos_of_ne_zero fun h => h0 (by simp [h])
+      have hK : 1 ≤ K := Nat.pos_of_ne_zero fun h => h0 (by simp [h])
+      have hr := relay_bounds GInvT (p := prog) rfl (canon GInvT 23 [n, N, K])
+      rw [show GInvT.outputs.length = 1 from rfl] at hr
+      obtain ⟨hlo, hup⟩ := steps_bounds n N K hn hN hK
+      rw [show n * K * (N * K) = n * (K * (N * K)) by ring]
+      obtain ⟨Q, hQ⟩ : ∃ Q, Q = n * (K * (N * K)) := ⟨_, rfl⟩
+      rw [← hQ] at hlo hup ⊢
+      have hNK : 1 ≤ N * K := Nat.mul_le_mul hN hK
+      have hKNK : 1 ≤ K * (N * K) := Nat.mul_le_mul hK hNK
+      have qn : n ≤ Q := hQ ▸ Nat.le_mul_of_pos_right n hKNK
+      have qKNK : K * (N * K) ≤ Q := hQ ▸ Nat.le_mul_of_pos_left _ hn
+      have qNK : N * K ≤ Q := (Nat.le_mul_of_pos_left _ hK).trans qKNK
+      have qN : N ≤ Q := (Nat.le_mul_of_pos_right N hK).trans qNK
+      have qK : K ≤ Q := (Nat.le_mul_of_pos_left K hN).trans qNK
+      have s1 := size_le_self n
+      have s2 := size_le_self N
+      have s3 := size_le_self K
+      have hA : Nat.size n + Nat.size N + Nat.size K + 40 * Q + 3 ≤ 46 * Q := by omega
+      have pu := Nat.mul_le_mul hA hA
+      have e4 : 46 * Q * (46 * Q) = 2116 * (Q * Q) := by ring
+      have e6 : 500 * (Nat.size n + Nat.size N + Nat.size K + 40 * Q + 3) *
+          (Nat.size n + Nat.size N + Nat.size K + 40 * Q + 3) =
+          500 * ((Nat.size n + Nat.size N + Nat.size K + 40 * Q + 3) *
+            (Nat.size n + Nat.size N + Nat.size K + 40 * Q + 3)) := by ring
+      rw [e6] at hup
+      rw [e4] at pu
+      generalize (Nat.size n + Nat.size N + Nat.size K + 40 * Q + 3) *
+        (Nat.size n + Nat.size N + Nat.size K + 40 * Q + 3) = X at *
+      generalize Q * Q = Y at *
+      generalize exactTime prog (canon GInvT 23 [n, N, K]) = T at *
+      generalize exactTime (relay GInvT prog) (canon GInvT 23 [n, N, K]) = R at *
+      constructor <;> omega
+
+end GInvTTM
+
+/-- **`GInvT` on column primitives**: `Θ((n K · N K)²)` steps for `n N K ≥ 1` (the output has
+`2 n N K²` bits and every primitive sweeps every tape), a constant number when `n N K = 0`. -/
+noncomputable def GInvT.tm : Impl GInvT where
+  label := "tm"
+  cost := GDecTM.cost
+  steps := GInvTTM.steps
+  size := 6 * Fintype.card (Option ((relay GInvT GInvTTM.prog).State ⊕ GInvTTM.triv.State)) *
+    3 ^ 23 * IRMachine.entryBits 23 (Fintype.card (Option ((relay GInvT GInvTTM.prog).State ⊕
+      GInvTTM.triv.State)))
+  machine := ⟨_, GInvTTM.implements, le_of_eq (descLen_toIR _)⟩
+  tight := GInvTTM.tight
+
+end AdvancedEncryption.ExpLUT.Arch

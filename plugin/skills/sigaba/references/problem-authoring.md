@@ -14,12 +14,15 @@ their effect on the statement to the author. Keep unresolved choices visible.
   allowed queries, repeated calls and abort conditions.
 - State each correctness and security requirement in words with its quantifier order.
   Include the resource model, probability bounds, asymptotic targets and the role of each
-  premise. For costs, identify which algorithms are measured, the input size, the encoding
-  and the charges for queries. A tight cost claim needs both bounds.
+  premise. Algorithms and adversaries are graph programs whose cost is computed from the
+  graph, so a problem never states algorithm costs; fix the input sizes, the encoding and
+  the query charges of every allowed oracle (its `cost` block).
 - Check existing declarations for an exact match. Use `sigaba primitive` for the interface
   and requirements, then `sigaba problem` for the selected parameters, allowed oracles,
   named assumptions and initial strengths. Fix choices that affect the author's intent.
-  Mark only deliberately open choices with `?`. Keep implementations and proofs outside
+  Mark only deliberately open choices with `?`; `implementation := ?` is always open and a
+  `cost … := ?` hole is rejected. Keep implementations and proofs outside
+
   the specification's import closure. See [DSL](dsl.md).
 
 ## Review the resulting proposition

@@ -56,7 +56,7 @@ private def bindSubmission (env : Environment) (owner u : Name) : Except String 
       target.levelParams.isEmpty && data.levelParams.isEmpty &&
       target.safety == .safe && data.safety == .safe &&
       ty.isAppOfArity `SigabaNeo.Submission 2 &&
-      data.value.consumeMData.isAppOfArity `SigabaNeo.Submission.mk 6 do
+      data.value.consumeMData.isAppOfArity `SigabaNeo.Submission.mk 5 do
     throw bad
   let primitive := ty.appFn!.appArg!.consumeMData
   let some p := primitive.getAppFn.constName? | throw bad

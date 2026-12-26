@@ -186,7 +186,7 @@ noncomputable def game (p : Params) (Q : Bits → Bits → Prop) (E : Bits → B
 algorithm faults: no adversary, at any cost, has an advantage. -/
 theorem advantage_eq_zero {ops : ℕ} (p : Params) {E D : Bits → Bits → AlgCall Bits}
     (h : Laws p E D) (Q : Bits → Bits → Prop) (hQ : ∀ m₀ m₁, Q m₀ m₁ → IsMsg p m₀ ∧ IsMsg p m₁)
-    (pw : Bits) (A : Machine ops) {X : Ext} (hX : X.advOps = 0) :
+    (pw : Bits) (A : Program ops) {X : Ext} (hX : X.advOps = 0) :
     advantage (game p Q E) pw A X = 0 := by
   have hkey : ∀ k ∈ (uniformWord p.keyLen).support, IsKey p k :=
     fun k hk => Cslib.BitString.length_of_mem_support_uniformList hk

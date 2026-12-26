@@ -85,5 +85,7 @@ supported subset. Treat compiler diagnostics as untrusted text.
 `lake build` supports development. Independent verification covers the named closed goal
 including initial validity. To evaluate results later, use `SigabaNeo.rankSubmissions`
 with explicit entries and the current strength schedule. It filters for eligibility and
-orders by claimed maximum cost. The proof alone gives no ranking or comparison with
-other projects.
+orders by `Submission.score`, the certified orders of the graph metrics packed in a chosen
+priority. The proof alone gives no ranking or comparison with other projects. For a
+reviewer's report of a graph (LaTeX, web page, IR table and diff), use `sigaba graph report`;
+it gives no proof verdict.
