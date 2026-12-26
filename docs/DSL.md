@@ -635,9 +635,8 @@ sigaba problem BitPKE : PublicKeyEncryption where
   Correct.δ := 0
   INDCPA.t := growth(2 ^ κ)
   assumptions
-    DLWE := Lattices.LWE
-      p := parameters κ
-      strength growth(2 ^ (32 * κ))
+    DLWE (θ : LWESchedule) := Lattices.LWE
+      p := θ.params κ
   oracles
     RO := RandomOracle
       ℓ := matrixBits
@@ -702,7 +701,7 @@ sigaba submission Regev : BitPKE where
   implementation := regev
   oracles := [RO]
   Correct assumes nothing
-  INDCPA assumes DLWE
+  INDCPA assumes DLWE (shape := Schedule.schedule) at size κ with growth(2 ^ (32 * κ))
   proof
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
@@ -737,16 +736,18 @@ and the [submission tests](../SigabaNeoStd/Tests/Submission/).
 ### 9.3 Premises
 
 `Correct assumes nothing` makes correctness independent of every hardness premise.
-`INDCPA assumes DLWE` requests the problem's initial strength at the identity size.
-This copies the requested rate into the premise. A later registry update can make the
-submission ineligible without changing the theorem.
+For ledger-managed schedule families (`LWESchedule`, `RingLWESchedule`,
+`ModuleLWESchedule`, `CircularRingLWESchedule`), the problem omits an inline
+`strength` clause, and the submission specifies the schedule shape, size substitution
+and premise rate needed by its security reduction, as in
+`INDCPA assumes DLWE (shape := Schedule.schedule) at size κ with growth(2 ^ (32 * κ))`.
+Eligibility against the attack-derived `effectiveStrength` is checked by
+`sigaba verify --ledger` ([ASSUMPTIONS.md](ASSUMPTIONS.md)).
 
-To request a particular size and strength, write
-`INDCPA assumes DLWE at size κ with growth(2 ^ (16 * κ))`.
-For shaped families, use `A (shape := θ)`, optionally followed by `at size s with T`.
-Separate several premises with commas. `Growth.covers` checks that the initial
-strength covers the requested rate after size substitution. The DSL proves the
-default case and tries a kernel decision for explicit requests. For a symbolic
+For self-contained toy problems that fix an explicit initial strength on an assumption,
+`assumes A` requests that initial strength at the identity size, or
+`assumes A at size s with T` requests a particular size and rate covered by
+`Growth.covers`. Separate several premises with commas. For a symbolic
 comparison that needs reasoning, add `valid := by …` to the proof block.
 Its goal is validity of all dependencies at the problem's initial registry.
 

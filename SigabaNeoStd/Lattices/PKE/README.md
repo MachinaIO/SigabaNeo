@@ -20,8 +20,6 @@ open SigabaNeo SigabaNeo.Primitives SigabaNeo.Lattices.PKE SigabaNeo.Lattices.PK
 #sigaba_show Lattices.LWE
 #sigaba_show Oracles.RandomOracle
 #sigaba_show BitPKE
-
-#check premise_iff
 ```
 
 ## What each declaration specifies
@@ -29,13 +27,13 @@ open SigabaNeo SigabaNeo.Primitives SigabaNeo.Lattices.PKE SigabaNeo.Lattices.PK
 | Declaration | Choice |
 | --- | --- |
 | [`PublicKeyEncryption`](../../Primitives/PublicKeyEncryption.lean) | Types for keys, messages and ciphertexts, the three algorithms, a decryption error game and a single adaptive left-or-right challenge. The primitive is independent of all oracles and assumptions. |
-| [`BitPKE`](BitPKE.lean) | Messages are Booleans. The error bound is zero at every index. The IND-CPA target is `growth(2 ^ κ)`. The problem lists the allowed assumptions and oracles and leaves the wire types and `implementation := ?` to the submission. It states no algorithm costs. |
-| [`LWE`](../LWE.lean) | The game at a concrete parameter. `BitPKE` applies it to [`parameters κ`](BitPKE/Parameters.lean). |
+| [`BitPKE`](BitPKE.lean) | Messages are Booleans. The error bound is zero at every index. The IND-CPA target is `growth(2 ^ κ)`. The problem lists the allowed assumptions (`LWE` over `LWESchedule`, without fixing a local `strength`) and oracles and leaves the wire types and `implementation := ?` to the submission. It states no algorithm costs. |
+| [`LWE`](../LWE.lean) | The game at a concrete parameter. `BitPKE` indexes it by `(θ : LWESchedule)` (`p := θ.params κ`). |
 | [`RandomOracle`](../../Oracles/RandomOracle.lean) | Public `Hash` and private `Program` share a table. [`holds_lazySampling`](../../Oracles/RandomOracle/Implementation.lean) certifies the canonical implementation at every output length. |
 
 The declarations have no external arguments. `LWE` declares a slot
-`p : Params`, and `RandomOracle` declares `ℓ : ℕ → ℕ`. In the problem, `DLWE`
-sets `p := parameters κ` and `RO` sets `ℓ := matrixBits`. Both are required.
+`p : Params`, and `RandomOracle` declares `ℓ : ℕ → ℕ`. In the problem, `DLWE (θ : LWESchedule)`
+sets `p := θ.params κ` without fixing an inline `strength`, and `RO` sets `ℓ := matrixBits`.
 
 Read a `?` in the problem as a slot for the submission to fill. `PK SK CT := ?` leaves
 the three wire types open, and `implementation := ?` asks for one implementation graph
@@ -44,10 +42,11 @@ among the allowed ones, for example `oracles := [RO]`, so its graph can query `H
 through `oracle` nodes. Its costs are not declared: the work, latency and IR sum of each
 algorithm are computed from the graph.
 
-**What is assumed?** The problem assigns the LWE family the initial rate
-`growth(2 ^ (32 * κ))`. A submission requests that rate with `INDCPA assumes DLWE`.
-`premise_iff` exposes the mathematical hypothesis such a premise stands for. The submission
-supplies no proof of LWE hardness or numerical security estimate.
+**What is assumed?** The problem declares no assumption strength; instead, the submission
+supplies [`Regev.Schedule.schedule`](Regev/Schedule.lean) and requests the premise needed by its
+reduction (`INDCPA assumes DLWE (shape := Schedule.schedule) at size κ with growth(2 ^ (32 * κ))`).
+Eligibility against attack-derived bounds (`effectiveStrength`) is verified independently by
+`sigaba verify --ledger` using `AssumptionLedger`.
 
 ## The Regev scheme
 

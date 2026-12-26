@@ -1,0 +1,15 @@
+name = "AssumptionLedger"
+version = "0.1.0"
+defaultTargets = ["AssumptionLedger"]
+# Share the core's packages (cslib-frontier, Mathlib) instead of fetching a second copy.
+# Projects never depend on AssumptionLedger; only the harness and `sigaba` read it.
+packagesDir = "../.lake/packages"
+
+[[require]]
+name = "SigabaNeo"
+path = ".."
+
+[[lean_lib]]
+name = "AssumptionLedger"
+roots = ["AssumptionLedger"]
+globs = ["AssumptionLedger", "AssumptionLedger.+"]

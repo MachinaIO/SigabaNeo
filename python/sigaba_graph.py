@@ -414,6 +414,12 @@ def _evidence(report: dict, verdict: dict | None) -> str:
         axioms = ", ".join(verdict.get("axioms", [])) or "none listed"
         approval = ("matched" if verdict.get("approvedProblemMatched") is True else "not checked")
         result += f'<div>Lean axioms · {html.escape(axioms)}</div><div>Approved problem · {approval}</div>'
+    if "ledgerEligible" in verdict:
+        el = verdict.get("ledgerEligible")
+        n_prem = len(verdict.get("ledgerPremises") or [])
+        badge = ('<span class="ok">eligible</span>' if el is True else
+                 '<span class="bad">ineligible</span>')
+        result += f'<div>AssumptionLedger · {badge} ({n_prem} premise(s))</div>'
     if verdict.get("sourceDigest"):
         result += f'<div>Source digest · <code>{html.escape(verdict["sourceDigest"])}</code></div>'
     return result + ('<div class="muted">This file was supplied by the caller. Report generation '

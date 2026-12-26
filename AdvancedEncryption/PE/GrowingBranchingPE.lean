@@ -8,7 +8,7 @@ The width is a positive constant, common to all layers and sizes. The program re
 one fresh byte per layer. The submission uses the canonical transition-table encoding.
 The problem names the two frozen lattice assumption families (`CircularRingLWE` over
 `CircularRingLWESchedule` and `RingLWE` over `RingLWESchedule`) without fixing a problem-local
-`strength` bound. The submission states the strength it assumes. Eligibility requires separate review.
+`strength` bound; premise eligibility is checked against `AssumptionLedger` (`sigaba verify --ledger`).
 -/
 
 namespace AdvancedEncryption.PE.BranchingProgram.Growing

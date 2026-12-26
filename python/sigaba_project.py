@@ -218,8 +218,8 @@ def _closure(runtime: Runtime, sources: Path, target: str, root: str, plan: dict
                 or rel.parts[-len(suffix):] != suffix):
             raise Failure("resolution", f"source for {name} is outside its package")
         top = name.split(".")[0]
-        if any((lib / top).is_dir() or (lib / (top + ".olean")).exists()
-               for lib in runtime.search):
+        if top == "AssumptionLedger" or any((lib / top).is_dir() or (lib / (top + ".olean")).exists()
+                                            for lib in runtime.search):
             raise Failure("resolution", f"module {name} shadows a pinned library")
         _options(item["options"])
         by_name[name] = dict(module=name, package=package, source=str(rel),

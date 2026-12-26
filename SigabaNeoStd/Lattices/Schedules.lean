@@ -89,6 +89,11 @@ instance (b : Band) : Decidable b.Growing := by
 def Band.InBand (b : Band) (f : ℕ → ℝ) : Prop :=
   ∀ᶠ κ in atTop, b.loMono.eval κ ≤ f κ ∧ f κ ≤ b.hiMono.eval κ
 
+/-- Optional asymptotic band membership (`True` when `none`). -/
+def Band.InOptBand : Option Band → (ℕ → ℝ) → Prop
+  | none, _ => True
+  | some b, f => b.InBand f
+
 /-! ### Secret distribution modes and noise width -/
 
 /-- Secret law choice in standard lattice schedules: short `CBD(η)` secrets or uniform mod `q`. -/
@@ -107,18 +112,22 @@ noncomputable def cbdWidth (η : ℕ) : ℝ := Real.sqrt ((η : ℝ) / 2)
 
 /-! ### Unified asymptotic profile of a lattice schedule -/
 
-/-- Asymptotic bands for the five core quantities governing lattice attacks:
+/-- Asymptotic bands for the core quantities governing lattice attacks:
 * `dim`: total scalar secret dimension (`n`, `N`, or `rank · N`);
 * `logq`: `log₂ q`;
 * `eta`: centered-binomial parameter `η`;
 * `logRatio`: `log₂(q / √(η / 2))`;
-* `logSamples`: `log₂` of the total number of scalar samples (`m`, `m · N`, or `rows · N`). -/
+* `logSamples`: `log₂` of the total number of scalar samples (`m`, `m · N`, or `rows · N`);
+* `samples`: optional direct polynomial/quasi-linear band for the scalar sample count itself
+  (distinguishing e.g. `Θ(n log₂ κ)` leftover-hash samples from under-sampled `m < n` regimes
+  that share the same `logSamples.lo`). -/
 structure LatticeProfile where
   dim : Band
   logq : Band
   eta : Band
   logRatio : Band
   logSamples : Band
+  samples : Option Band := none
   dim_growing : dim.Growing
   deriving DecidableEq
 
@@ -130,7 +139,8 @@ def LatticeProfile.Fits (p : LatticeProfile) (dim q η scalarSamples : ℕ → �
   p.eta.InBand (fun κ => (η κ : ℝ)) ∧
   p.logRatio.InBand (fun κ => Real.logb 2 ((q κ : ℝ) / cbdWidth (η κ))) ∧
   p.logSamples.InBand (fun κ => Real.logb 2 (scalarSamples κ)) ∧
-  ∀ᶠ κ in atTop, 1 ≤ Real.logb 2 ((q κ : ℝ) / cbdWidth (η κ))
+  (∀ᶠ κ in atTop, 1 ≤ Real.logb 2 ((q κ : ℝ) / cbdWidth (η κ))) ∧
+  Band.InOptBand p.samples (fun κ => (scalarSamples κ : ℝ))
 
 /-! ### Parameter schedules (`Shape`s) -/
 

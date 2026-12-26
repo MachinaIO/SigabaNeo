@@ -97,7 +97,8 @@ partial def canon (e0 : Expr) : HashM String := do
     if isExternal (← getEnv) c then
       return s!"{c}.\{{us}}"
     else
-      return "<" ++ (← constHash c) ++ ">"
+      let usSuffix := if us.isEmpty then "" else s!".\{{us}}"
+      return "<" ++ (← constHash c) ++ usSuffix ++ ">"
   | .app f a =>
     if !e.hasLooseBVars then
       if let .const fn _ := e.getAppFn then
@@ -155,6 +156,12 @@ partial def constHash (c : Name) : HashM String := do
   return h
 end
 
+/-- Compute the canonical value hash of a closed expression. -/
+def hashExpr (e : Expr) : MetaM String := do
+  let eWhnf ← whnf (← instantiateMVars e)
+  let (s, _) ← (canon eWhnf).run {}
+  return digestString s!"expr:{s}"
+
 /-- Compute the canonical definition hash of a `(Shape, problem)` pair of closed expressions. -/
 def hashShapeAndProblem (shapeExpr probExpr : Expr) : MetaM String := do
   let shapeWhnf ← whnf (← instantiateMVars shapeExpr)
@@ -172,28 +179,36 @@ def hashAssumptionExpr (aExpr : Expr) : MetaM String := do
   let probExpr := mkApp (mkConst ``SigabaNeo.Assumption.problem) aExpr
   hashShapeAndProblem shapeExpr probExpr
 
-/-- Extract the hashes of every entry in a problem's `Fin k → Assumption` table `P.assumptions`. -/
-def hashProblemAssumptions (assumptionsConst : Name) : MetaM (Array String) := do
+private partial def evalClosedNat (e : Expr) : MetaM Nat := do
+  let w ← whnf e
+  if let some n := w.rawNatLit? then return n
+  if w.isConstOf ``Nat.zero then return 0
+  if w.isAppOfArity ``Nat.succ 1 then return (← evalClosedNat (w.getArg! 0)) + 1
+  throwError s!"cannot reduce assumption count ({w.ctorName}) to a concrete Nat"
+
+/-- Extract the closed `Assumption` expressions `P.assumptions 0, …, P.assumptions (k - 1)` from a
+problem's `Fin k → Assumption` table. -/
+def problemAssumptionExprs (assumptionsConst : Name) : MetaM (Array Expr) := do
   let info ← getConstInfo assumptionsConst
   let ty ← whnf info.type
   let .forallE _ dom _ _ := ty
-    | throwError "{assumptionsConst} is not an indexed assumption family"
+    | throwError s!"{assumptionsConst} is not an indexed assumption family"
   let dom ← whnf dom
   unless dom.isAppOfArity ``Fin 1 do
-    throwError "expected `Fin k` index on {assumptionsConst}, found {dom}"
-  let kExpr ← whnf dom.appArg!
-  let kVal : Nat ← match kExpr.rawNatLit? with
-    | some n => pure n
-    | none =>
-      if kExpr.isConstOf ``Nat.zero then pure 0
-      else unsafe evalExpr Nat (mkConst ``Nat) kExpr
+    throwError s!"expected `Fin k` index on {assumptionsConst}"
+  let kVal ← evalClosedNat dom.appArg!
   let mut out := #[]
   for idx in [:kVal] do
-    let ltProp ← mkAppM ``LT.lt #[toExpr idx, toExpr kVal]
+    let ltProp := mkAppN (mkConst ``LT.lt [.zero])
+      #[mkConst ``Nat, mkConst ``instLTNat, toExpr idx, toExpr kVal]
     let ltPf ← mkDecideProof ltProp
     let finVal := mkApp3 (mkConst ``Fin.mk) (toExpr kVal) (toExpr idx) ltPf
-    let h ← hashAssumptionExpr (mkApp (mkConst assumptionsConst) finVal)
-    out := out.push h
+    out := out.push (mkApp (mkConst assumptionsConst) finVal)
   return out
+
+/-- Extract the hashes of every entry in a problem's `Fin k → Assumption` table `P.assumptions`. -/
+def hashProblemAssumptions (assumptionsConst : Name) : MetaM (Array String) := do
+  let exprs ← problemAssumptionExprs assumptionsConst
+  exprs.mapM hashAssumptionExpr
 
 end SigabaNeo.AssumptionHash

@@ -1,8 +1,8 @@
-# Hardness assumptions and graph programs
+# Hardness assumptions and `AssumptionLedger`
 
 An assumption fixes a type of family shapes and an indexed computational problem (`Problem`) for
 each shape. A decision problem gives two distributions on bit strings (`gain` is the squared
-difference in acceptance probabilities). A search problem gives a joint distribution on encoded
+difference in acceptance probabilities); a search problem gives a joint distribution on encoded
 instances and solution sets (`gain` is the solving probability). At each index `κ`, an adversary is
 a graph program (`Program`, [PRIMITIVES.md](PRIMITIVES.md)) whose cost `Program.cost` charges the
 graph and IR machine descriptions plus the exact IR step counts and glue ([GRAPH.md](GRAPH.md)).
@@ -17,18 +17,98 @@ For a growth triple `(c, d, e)`, write `S(n) = n^d (log₂ n)^e`.
 Assumptions never use oracles. Constructions in an oracle model are submissions to a problem that
 allows the oracle ([DSL.md](DSL.md), §7).
 
-## Premises and review
+---
 
-A premise records a family, a shape, a size substitution and the strength required by a
-submission. A problem can supply a strength directly. For a schedule implementing
-`LedgerManaged`, a problem can also leave the strength to external review. In this case the
-submission must specify the strength it uses. See [the DSL guide](DSL.md).
+## Three-layer `AssumptionLedger` architecture
 
-The submission proof is conditional on the declared hardness premises. A successful
-`sigaba verify` checks the proof at its declared problem. It does not establish whether the
-claimed strengths are justified. The external assumption ledger and its eligibility check
-are separate from this graph migration. A caller-approved problem snapshot is also a
-separate input, described in [the verification guide](VERIFICATION.md).
+To separate immutable cryptographic problem definitions from evolving cryptanalytic knowledge while
+keeping `SigabaNeoStd` version-pinned in consumer projects, SigabaNeo separates assumptions into
+three layers:
 
-The [graph report](GRAPH.md) lists the requirements and their premises alongside the
-implementation. See [the asymptotic specification](ASYMPTOTIC.md) for the growth order.
+### 1. Frozen definitions and schedule shapes (`SigabaNeoStd`)
+
+`SigabaNeoStd.Lattices.Schedules` defines immutable, strength-free, sample-uncapped parameter
+schedules (`LWESchedule`, `RingLWESchedule`, `ModuleLWESchedule`, `CircularRingLWESchedule`) and
+frozen assumption families (`FrozenFamily`: `lweDecision`, `lweSearch`, `ringLWEDecision`,
+`ringLWESearch`, `moduleLWEDecision`, `moduleLWESearch`, `circularRingLWEDecision`).
+
+* **No baked-in `Hmax`**: `SigabaNeoStd` records no attack-dependent strength limit.
+* **No sample cap**: Schedules allow polynomial, superpolynomial or unbounded sample counts via
+  `logSamples : Band`, so sample-hungry attacks (Arora–Ge, Coded-BKW) apply automatically in their
+  regimes.
+* **Strength omission in `sigaba problem`**: Frozen schedule types implement `DSL.LedgerManaged`,
+  allowing `sigaba problem` blocks to omit `strength` completely (or write `strength ledger`):
+
+  ```lean
+  -- RingLWEEcho.lean
+  sigaba problem RingLWEEcho : Example where
+    Msg := Bool
+    implementation := ?
+    assumptions
+      RLWE (θ : RingLWESchedule) := RingLWE
+        p := θ.params κ
+  ```
+
+  Inline `strength growth(...)` remains supported for self-contained problems and unit tests.
+
+### 2. Append-only `AssumptionLedger` package (`AssumptionLedger/`)
+
+`AssumptionLedger/` is a standalone Lake package at the repository root (`lake -d AssumptionLedger
+build`). Consumer projects **never** import `AssumptionLedger`; only the harness and `sigaba` CLI
+read it during eligibility verification.
+
+* **Approved heuristics (`AssumptionLedger.Heuristics`)**: Human-reviewed cryptanalytic heuristics
+  (such as BKZ under GSA with classical BDGL16 sieving `2^{0.292 β}`, quantum sieving
+  `2^{0.265 β}`, Arora–Ge algebraic linearization, and Blum–Kalai–Wasserman combinatorial collision
+  reduction) are declared as named Lean propositions (`HeuristicSpec`) in `approvedHeuristics`.
+  Each cost formula explicitly guards its valid parameter and sample domain (non-wrapping noise,
+  sample supply, and `encodeSample` input-scanning cost).
+* **Verified attack entries (`AttackEntry`)**: Each entry in `AssumptionLedger` proves two
+  kernel-checked obligations:
+  1. `approved : ApprovedOnly catalog heuristics` — every heuristic dependency belongs to the
+     human-approved catalog (`by decide`);
+  2. `proof : HeuristicsHold catalog heuristics → ∀ θ t, cost θ = some t → Broken (problem θ) t` —
+     a conditional proof of `Broken` from those approved heuristics, or an **unconditional** proof
+     when `heuristics = []` (such as the verified 1-tape `IRMachine` witness in
+     `AssumptionLedger.Attacks.Unconditional`).
+* **Append-only invariant**: Entries are only appended, never deleted or edited. By
+  `effectiveStrength_prefix_le`, `provedStrength_prefix_le` and `EligibleAt.anti_prefix`
+  (`AssumptionLedger.Core`), appending attacks monotonically lowers strengths and shrinks the set
+  of eligible premises.
+
+### 3. Dual `min` strengths and canonical value-hash matching
+
+At any schedule `θ`, `AssumptionLedger` computes two strengths automatically as the `min` in
+`WithTop Growth` across all applicable entries:
+
+* `provedStrength`: `min` over unconditional proofs (`heuristics = []`) only.
+* `effectiveStrength`: `min` over all entries, including conditional proofs under
+  `approvedHeuristics` (`effectiveStrength ≤ provedStrength`). Submission eligibility
+  (`EligibleAt`, fail-closed on `⊤`) is decided conservatively against `effectiveStrength`.
+
+Problem assumptions are matched against `AssumptionLedger` by **canonical normalized value hash**
+(`SigabaNeoStd.AssumptionHash`), normalizing away declaration names, binder names, proof terms and
+problem-local `Assumption.H` fields. `AssumptionLedger.Lattices` pins each frozen assumption's
+16-hex-character `definitionHash` at compile time.
+
+---
+
+## CLI commands
+
+Build the ledger package once in Core with `lake -d AssumptionLedger build`, then use:
+
+* `sigaba ledger status [--json]`: audit all `AssumptionLedger` definition hashes, approved
+  heuristics and standard-only axiom dependencies inside Bubblewrap.
+* `sigaba ledger snapshot --out ledger.json [--json]`: write a checksummed ledger snapshot for CI.
+* `sigaba ledger check-append --base ledger.json [--json]`: verify in CI that the current
+  `AssumptionLedger` is a pure append-only extension of `ledger.json`.
+* `sigaba ledger check-submission --project DIR --module M --theorem T [-j N] [--json]`: check a
+  submission's assumptions and premises against `AssumptionLedger` in Bubblewrap without requiring
+  `DIR` to depend on `AssumptionLedger`.
+* `sigaba verify --project DIR --module M --theorem T [-j N] --ledger [--json]`: run full
+  independent kernel replay verification **and** enforce `AssumptionLedger` canonical hash matching
+  and `effectiveStrength` premise eligibility in one shot. Passing the resulting JSON file to
+  `sigaba graph report --submission T --verdict verify.json` displays the `AssumptionLedger`
+  eligibility status alongside the proof verdict on the generated submission page.
+
+See [ASYMPTOTIC.md](ASYMPTOTIC.md) for the asymptotic order and safe rounding rules.
