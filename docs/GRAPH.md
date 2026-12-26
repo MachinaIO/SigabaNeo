@@ -35,13 +35,15 @@ source of new or changed IRs). A submission never declares its costs.
 | [`Trusted/Graph/Check`](../SigabaNeo/Trusted/Graph/Check.lean) | the generic rules, `Implementation.Valid`, decided by `decide` |
 | [`Trusted/Graph/Print`](../SigabaNeo/Trusted/Graph/Print.lean) | one printed form of graphs, rendered as LaTeX and MathML |
 | [`Trusted/Program`](../SigabaNeo/Trusted/Program.lean) | `Program ops`: one algorithm of a graph at one `κ`; its law, `cost`, `costWith`, `Deterministic` |
-| [`Trusted/Submission`](../SigabaNeo/Trusted/Submission.lean) | `Submission {uses, graph, deps}` and the statement `Spec` |
+| [`Trusted/Submission`](../SigabaNeo/Trusted/Submission.lean) | `Submission {uses, graph, deps, paper}` and the statement `Spec` |
 | [`DSL/Syntax/Graph`](../SigabaNeoDSL/Syntax/Graph.lean) | the readable `graph` term (not trusted) |
 | [`Std/Graph/WordIR`](../SigabaNeoStd/Graph/WordIR.lean) | word IRs: `AddMod`, `SubMod`, `MulMod`, `MulAddMod`, two butterflies |
 | [`Std/Graph/WordImpl`](../SigabaNeoStd/Graph/WordImpl.lean) | the `columns` machine implementations of the word IRs and their proofs |
 | [`Std/Graph/Examples/PolyMul`](../SigabaNeoStd/Graph/Examples/PolyMul.lean) | the BGV polynomial product, schoolbook and NTT |
-| [`Std/Graph/Report`](../SigabaNeoStd/Graph/Report.lean) | `#graph_report`: report JSON, LaTeX document, IR hashes |
-| [`python/sigaba_graph.py`](../python/sigaba_graph.py) | `sigaba graph report`, `diff`, `score`; the web page |
+| [`Std/Graph/Report`](../SigabaNeoStd/Graph/Report.lean) | `#graph_report` produces structured JSON and IR hashes |
+| [`Trusted/Paper`](../SigabaNeo/Trusted/Paper.lean) | typed terms, parameter equations, run laws and reversible formula syntax |
+| [`SigabaNeoLatex`](../SigabaNeoLatex.lean) | formula rendering, paragraph layout and the binding appendix |
+| [`python/sigaba_graph.py`](../python/sigaba_graph.py) | `sigaba graph report`, `check-tex`, `diff` and `score`, including the single document compositor |
 
 ## IRs
 
@@ -345,6 +347,8 @@ sigaba graph report --module SigabaNeoStd.Graph.Examples.PolyMul \
 sigaba graph report --module SigabaNeoStd.Examples.Regev \
   --submission SigabaNeo.Examples.Regev --out out/regev \
   [--verdict verify.json] [--pdf]
+sigaba graph check-tex --module SigabaNeoStd.Examples.Regev \
+  --submission SigabaNeo.Examples.Regev out/regev/document.tex [--verdict verify.json]
 sigaba graph diff out/schoolbook/report.json out/ntt/report.json
 sigaba graph score out/ntt/report.json --order work,latency
 ```
@@ -359,23 +363,31 @@ declarations. Inline graph expressions need a named definition. A graph wrapped 
 `noncomputable` definition can be reported if unfolding and projecting its data produces
 an executable expression. Lean checks definitional equality with the original graph.
 
+An optional `paper :=` field adds a [construction](PAPER.md) before the exact graph trace.
+The schema `sigaba-graph-report/3` carries the paper mode and ordered equations. The CLI
+composes the complete TeX source once from these rows. `check-tex` regenerates that
+source and checks the supplied bytes, including the preamble, macros and appendix.
+It never typesets the supplied file. Both commands run Lean in the selected local project.
+
 `--verdict` displays an existing verification result. In submission mode the theorem and
-module must match, as must the problem and its module for a successful result. The displayed
+module must match. For a successful result the problem, its module and the ordered paper
+formulas and domains must also match. The displayed
 source digest identifies the checked version. Report generation does not authenticate the file
 or establish that the current source tree still has that digest.
 
-The CI artifact `graph-review` contains the Regev and ExpLUT pages, LaTeX documents,
-JSON reports and IR diffs. Pull requests compare against the report cached by the
-main-branch build for the exact base commit. If that report is unavailable, the job
+The CI artifact `graph-review` contains the Regev and ExpLUT pages, PDFs, LaTeX sources,
+JSON reports and IR diffs. CI runs `check-tex` on both documents. Pull requests compare
+against the report cached by the main-branch build for the exact base commit. If that report is unavailable, the job
 summary says so and lists all IRs as new.
 
 `--pdf` also writes `document.pdf` using XeLaTeX or, if unavailable, LuaLaTeX with shell
 escape disabled. Use a TeX installation with `fontspec`, `fvextra`, `algorithm`,
-`algpseudocode`, `longtable`, `booktabs` and `needspace`. JuliaMono is preferred for Lean
-symbols, with DejaVu Sans Mono as a fallback. The `latex` field of `report.json` contains
+`algpseudocode`, `mathtools`, `longtable`, `booktabs`, `hyperref` and `needspace`.
+JuliaMono is preferred for Lean symbols, with DejaVu Sans Mono as a fallback. The `latex` field of `report.json` contains
 the same UTF-8 source as `document.tex`. See `document.log` for typesetting diagnostics.
 
-- **LaTeX document**: sizes, the algorithms and subgraphs as pseudocode, the Lean source of every
+- **LaTeX document**: the mathematical construction when present, its bindings, sizes,
+  the algorithms and subgraphs as pseudocode, the Lean source of every
   IR and of the submission's definitions it uses, a table of the implementations called (cost and
   order at use) and a table of the orders of `W`, `L`, `S` per algorithm.
 - **Web page**: an overview, the algorithms as pseudocode (parallel loops highlighted, IR names
@@ -411,8 +423,8 @@ left out. The diff classifies IRs:
 | duplicate | several names with one meaning | a warning to merge |
 
 The `toReview` count covers new and changed IR meanings. The `sourceChanges` entries in
-`ir-diff.json` and the page comparison also show line changes in sizes, algorithms, subgraphs
-and Lean helper definitions. These textual diffs include edits to comments. A helper change
+`ir-diff.json` and the page comparison also show line changes in sizes, algorithms, subgraphs,
+parameter schedules, paper equations, their bindings and Lean helper definitions. These textual diffs include edits to comments. A helper change
 can explain a changed IR hash even when that IR's own source is identical.
 
 Two IRs that compute the same thing in different
@@ -427,7 +439,10 @@ code get different hashes; a proof of equivalence lets the new one replace the o
 | the cost of a program | by definition | `Program.cost`: exact steps, glue and description lengths |
 | orders of `W`, `L`, `S` | proved | `Size.order_sound` |
 | latency | structural | from the graph; parallelism inside IRs is not counted |
-| documents match the graph | by construction | one printed form rendered twice |
+| graph trace and cost expressions | by construction | graph rows and size expressions shared by both renderers |
+| parameter equalities and canonical readback | proved for a book of equations | `Parameters.certified` |
+| formula readback and joint output laws on the declared input domains | proved for each mathematical page | `Page.certified` |
+| notation, value bindings, sampling labels, encodings and typesetting | human review | mathematical definitions and the renderer |
 | new or changed IR meanings are what is wanted | human review | their Lean source in the report |
 | the problem asks for the right thing | human approval | problem review |
 | binaries and real running time | out of scope | nothing is compiled or run outside Lean |

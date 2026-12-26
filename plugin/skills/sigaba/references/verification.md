@@ -87,5 +87,9 @@ including initial validity. To evaluate results later, use `SigabaNeo.rankSubmis
 with explicit entries and the current strength schedule. It filters for eligibility and
 orders by `Submission.score`, the certified orders of the graph metrics packed in a chosen
 priority. The proof alone gives no ranking or comparison with other projects. For a
-reviewer's report of a graph (LaTeX, web page, IR table and diff), use `sigaba graph report`;
-it gives no proof verdict.
+reviewer's report use `sigaba graph report --module M --submission U --out out`.
+A submission can include `paper := B`, a typed book of equations for that graph.
+`sigaba graph check-tex --module M --submission U out/document.tex --verdict verdict.json`
+compares the saved TeX with a fresh document and its mathematical formulas with the
+supplied verification result. Both commands execute the selected local project.
+Use the isolated verifier for a proof verdict and review the paper's notation and bindings.

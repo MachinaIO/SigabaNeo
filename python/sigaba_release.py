@@ -86,7 +86,7 @@ def text_fingerprint(core: Path = CORE) -> str:
     h = hashlib.sha256()
     for name in ("lean-toolchain", "lakefile.toml", "lake-manifest.json"):
         h.update(sha(name, (core / name).read_text()).encode())
-    for name in ("SigabaNeo", "SigabaNeoDSL"):
+    for name in ("SigabaNeo", "SigabaNeoDSL", "SigabaNeoLatex"):
         for path in [core / f"{name}.lean", *sorted((core / name).rglob("*.lean"))]:
             h.update(sha(str(path.relative_to(core)), path.read_text()).encode())
     for name in ("Resolve.lean", "sigaba_cli.py", "sigaba_project.py", "sigaba_runtime.py",

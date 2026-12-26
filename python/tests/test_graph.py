@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import html.parser
 import json
 import shutil
@@ -103,6 +104,18 @@ class Score(unittest.TestCase):
         self.assertEqual(results[0]["score"], 20103)
 
 
+class SourceBuild(unittest.TestCase):
+    def test_build_failure_cannot_fall_back_to_stale_modules(self):
+        with mock.patch("shutil.which", return_value="/test/lake"), \
+                mock.patch("subprocess.run", return_value=subprocess.CompletedProcess(
+                    [], 1, "", "changed definition no longer type checks")) as run:
+            with self.assertRaisesRegex(sigaba_graph.Failure, "changed definition"):
+                sigaba_graph.generate(REPO, "Example", "Example.entry", 12, submission=True)
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0],
+                         ["lake", "build", "+Example", "+SigabaNeoStd.Graph.SubmissionReport"])
+
+
 class Pdf(unittest.TestCase):
     def test_formula_tokens(self):
         self.assertEqual(sigaba_graph._tex_math(r"\mathit{Lt}=\kappaWb+W"),
@@ -137,23 +150,18 @@ class Pdf(unittest.TestCase):
         # The source contains real Lean symbols, a long token, and literal TeX end markers.
         source = ("def pair (η : ℕ) : ℕ × ℕ := ⟨η, η⟩\n/-\n" + "x" * 250
                   + "\n\\end{verbatim}\n\\end{LeanSource}\n-/")
-        preamble = r"""\documentclass{article}
-\usepackage{amsmath,amssymb,algorithm,algpseudocode}
-\begin{document}
-\section{Algorithms}
-\begin{algorithm}[H]
-\caption{Multipage}
-\begin{algorithmic}[1]
-"""
-        call = r"\State $x \gets \mathsf{Long}\left(" + ",".join(["a"] * 120) + "\\right)$\n"
-        latex = (preamble + call + "\\State $x \\gets x+1$\n" * 140 +
-                 "\\State $\\mathsf{LastLine}$\n\\end{algorithmic}\n"
-                 "\\end{algorithm}\n\\section{IRs}")
+        call = r"x \gets \mathsf{Long}\left(" + ",".join(["a"] * 120) + r"\right)"
+        rows = [call] + [r"x \gets x+1"] * 140 + [r"\mathsf{LastLine}"]
+        alg = dict(name="Multipage", inputs=[], outputs=[],
+                   lines=[dict(kind="call", depth=0, math=dict(latex=x)) for x in rows],
+                   metrics={k: dict(order=dict(math=dict(latex="n")), math={}, expr=dict(k="const", n=1))
+                            for k in sigaba_graph.METRICS})
         cost = r"\Theta\left(" + "+".join(["nw"] * 120) + r"\right)"
         op = ir("Pair", "hash")
         op.update(source=source, params=["n", "w"], inputs=[], outputs=[], uses=[], rand={})
         op["implementations"][0].update(cost={"latex": cost}, orderAtUse={"math": {"latex": "n"}})
-        report = dict(latex=latex, irs=[op], definitions=[], algorithms=[], subgraphs=[], sizes=[],
+        report = dict(paper={"mode": "trace", "pages": []}, irs=[op], definitions=[],
+                      algorithms=[alg], subgraphs=[], sizes=[],
                       name="Multipage", errors=[], schema=sigaba_graph.SCHEMA, vocabulary=1)
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(sigaba_graph, "generate", return_value=report):
@@ -292,6 +300,164 @@ for (const k of ["1","128","129","0"]) {
                          [[f"{big * n:,}", "0", "—"] for n in (2, 256, 512)] + [["—"] * 3])
 
 
+class PaperReport(unittest.TestCase):
+    module = "SigabaNeoStd.Examples.Regev"
+    theorem = "SigabaNeo.Examples.Regev"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.report = sigaba_graph.generate(REPO, cls.module, cls.theorem, 900, submission=True)
+        cls.tex = sigaba_graph.latex_document(cls.report)
+        cls.html = sigaba_graph.page(cls.report)
+        decl = cls.report["submission"]
+        names = {key: decl[key] for key in ("theorem", "module", "problem", "problemModule")}
+        cls.evidence = dict(names, verdict="verified", paper=sigaba_graph._paper_evidence(cls.report))
+
+    def test_one_source_for_the_article(self):
+        paper = self.report["paper"]
+        self.assertEqual(paper["mode"], "equations")
+        self.assertEqual(paper["readback"], "SigabaNeo.Paper.Page.certified")
+        self.assertEqual([p["algorithm"] for p in paper["pages"]], ["KeyGen", "Enc", "Dec"])
+        self.assertEqual(self.tex.count(r"\section{Construction}"), 1)
+        body = self.tex.split(r"\section{Construction}")[1].split(r"\clearpage")[0]
+        self.assertIn(r"\mathsf{Enc}\bigl(", body)
+        self.assertNotIn(r"\emph{Bindings}", body)
+        self.assertIn(r"\SNsample { \rho }", body)
+        self.assertIn(r"\SNassign { \mathsf{ct} }", body)
+        self.assertIn(r"\SNtrans { \mathbf{A} }", body)
+        self.assertNotIn("including the final oracle state", body)
+        self.assertIn("final oracle state", self.tex)
+        self.assertIn("final oracle state", self.html)
+        cursor = 0
+        for p in paper["pages"]:
+            layout = p["layout"]
+            self.assertTrue(p["interactive"])
+            self.assertFalse(p["positive"])
+            self.assertIn(f'id="eq-{p["algorithm"]}"', self.html)
+            self.assertIn(f'href="#alg-{p["algorithm"]}"', self.html)
+            self.assertEqual([f for _, block, _ in sigaba_graph._paragraphs(p) for f in block],
+                             layout["draws"] + layout["equations"])
+            for key in sigaba_graph.PAPER_FIELDS:
+                for expr in layout[key]:
+                    self.assertIn(expr["latex"], self.tex)
+                    self.assertIn(expr["mathml"], self.html)
+                    if key in ("draws", "equations"):
+                        token = r"\PaperFormula{" + expr["latex"] + "}"
+                        cursor = body.index(token, cursor) + len(token)
+            sources = {d["name"]: d["source"] for d in p["definitions"]}
+            for root in (p["model"], p["draw"]):
+                self.assertIn(sources[root], self.tex)
+
+    def test_ordered_runs_are_balanced(self):
+        for n in range(1, 24):
+            items = [{"i": i} for i in range(n)]
+            rows = sigaba_graph._formula_rows(items)
+            self.assertEqual([x for row in rows for x in row], items)
+            self.assertLessEqual(max(map(len, rows)), 4)
+            if n > 1:
+                self.assertGreaterEqual(min(map(len, rows)), 2)
+
+    def test_parameter_equations_are_replayed_and_reviewable(self):
+        header = self.report["paper"]["header"]
+        equations = self.report["paper"]["parameters"]
+        self.assertEqual(len(equations), 5)
+        self.assertIn(r"\SNeq { q } { \SNpower { 2 } { K } }", self.tex)
+        self.assertIn(header["source"], self.tex)
+        self.assertIn(header["name"], self.html)
+        for f in equations:
+            self.assertIn(r"\PaperFormula{" + f["latex"] + "}", self.tex)
+            self.assertIn(f["mathml"], self.html)
+        altered = copy.deepcopy(self.report)
+        altered["paper"]["parameters"].pop()
+        self.assertEqual([(c["section"], c["name"]) for c in sigaba_graph.diff(
+            self.report, altered)["sourceChanges"]], [("parameters", header["name"])])
+        with self.assertRaisesRegex(sigaba_graph.Failure, "different mathematical"):
+            sigaba_graph.page(altered, verdict=self.evidence)
+        del altered["paper"]["header"]
+        with self.assertRaisesRegex(sigaba_graph.Failure, "missing parameter"):
+            sigaba_graph.latex_document(altered)
+
+    def test_fixed_sizes_remain_separate_from_evaluation(self):
+        report = copy.deepcopy(self.report)
+        symbol = {"latex": "w", "mathml": "<math><mi>w</mi></math>"}
+        report["paper"]["fixedSizes"] = [{"name": "S", "symbol": symbol}]
+        self.assertEqual(sigaba_graph._paper_evidence(report)["fixedSizes"], [["S", "w"]])
+        self.assertIn("fixed positive integer", sigaba_graph.latex_document(report))
+        self.assertIn("graph evaluator uses", sigaba_graph.page(report))
+        with self.assertRaisesRegex(sigaba_graph.Failure, "different mathematical"):
+            sigaba_graph.page(report, verdict=self.evidence)
+        report["paper"]["fixedSizes"][0]["name"] = "Missing"
+        with self.assertRaisesRegex(sigaba_graph.Failure, "unknown fixed"):
+            sigaba_graph.latex_document(report)
+
+    def test_changes_in_bindings_and_equations_are_reviewable(self):
+        new = copy.deepcopy(self.report)
+        pages = new["paper"]["pages"]
+        pages[0]["definitions"][0]["source"] += "\n-- revised binding"
+        pages[1]["layout"]["equations"][1]["latex"] = "different"
+        delta = sigaba_graph.diff(self.report, new)["sourceChanges"]
+        self.assertEqual({(row["section"], row["name"]) for row in delta},
+                         {("paper", "KeyGen"), ("paper", "Enc")})
+        self.assertIn("+-- revised binding", "".join(row["patch"] for row in delta))
+        self.assertIn("+equations different", "".join(row["patch"] for row in delta))
+
+    def test_reject_missing_rows_and_reordered_algorithms(self):
+        for kind in ("order", "missing", "definition", "lost", "extra"):
+            with self.subTest(kind=kind):
+                report = copy.deepcopy(self.report)
+                pages = report["paper"]["pages"]
+                if kind == "order":
+                    pages.reverse()
+                elif kind == "missing":
+                    pages.pop()
+                elif kind == "definition":
+                    pages[1]["definitions"].clear()
+                elif kind == "lost":
+                    pages[0]["plan"]["groups"].clear()
+                else:
+                    pages[0]["plan"]["groups"][0]["count"] += 1
+                for render in (sigaba_graph.latex_document, sigaba_graph.page):
+                    with self.assertRaises(sigaba_graph.Failure):
+                        render(report)
+
+    def test_verdict_compares_every_field_including_order(self):
+        html = sigaba_graph.page(self.report, verdict=self.evidence)
+        self.assertIn("mathematical formulas match", html)
+        for key in ("positive", "interactive", "algorithm", *sigaba_graph.PAPER_FIELDS):
+            with self.subTest(key=key):
+                modified = copy.deepcopy(self.evidence)
+                page = modified["paper"]["pages"][0]
+                page[key] = not page[key] if isinstance(page[key], bool) else "changed"
+                with self.assertRaisesRegex(sigaba_graph.Failure, "different mathematical"):
+                    sigaba_graph.page(self.report, verdict=modified)
+
+    def test_check_tex_uses_fresh_document_and_never_runs_submitted_tex(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "paper.tex"
+            verdict = Path(tmp) / "verdict.json"
+            verdict.write_text(json.dumps(self.evidence))
+            args = ["check-tex", "--project", str(REPO), "--module", self.module,
+                    "--submission", self.theorem, "--verdict", str(verdict), str(file)]
+            with mock.patch.object(sigaba_graph, "generate", return_value=self.report), \
+                    mock.patch.object(sigaba_graph, "_render_pdf") as render:
+                file.write_bytes(self.tex.encode())
+                code, result = sigaba_graph.dispatch(args)
+                self.assertEqual(code, 0)
+                self.assertTrue(result["matches"] and result["comparedVerdict"])
+                for old, new in [(r"\SNadd {", r"\SNsub {"), ("#1+#2", "#1-#2"),
+                                 (r"\end{document}", r"\input{other}\end{document}")]:
+                    with self.subTest(old=old):
+                        self.assertIn(old, self.tex)
+                        file.write_text(self.tex.replace(old, new, 1))
+                        with self.assertRaisesRegex(sigaba_graph.Failure, "TeX differs"):
+                            sigaba_graph.dispatch(args)
+                file.write_bytes(self.tex.encode())
+                verdict.write_text(json.dumps(dict(self.evidence, verdict="rejected")))
+                with self.assertRaisesRegex(sigaba_graph.Failure, "verified submission"):
+                    sigaba_graph.dispatch(args)
+                render.assert_not_called()
+
+
 class SubmissionReport(unittest.TestCase):
     module = "SigabaNeoDSL.Tests.Answer"
     theorem = "SigabaNeo.DSL.Tests.Answer"
@@ -310,6 +476,9 @@ class SubmissionReport(unittest.TestCase):
         cls.page = (out / "index.html").read_text()
 
     def test_graph_and_requirements_come_from_the_theorem(self):
+        self.assertEqual(self.report["paper"], {"mode": "trace", "pages": []})
+        self.assertIn("Graph trace only", self.page)
+        self.assertIn("Graph trace only", self.report["latex"])
         decl = self.report["submission"]
         self.assertEqual(decl["theorem"], self.theorem)
         self.assertEqual(decl["module"], self.module)
@@ -332,7 +501,8 @@ class SubmissionReport(unittest.TestCase):
     def test_external_evidence_is_labeled_and_name_checked(self):
         decl = self.report["submission"]
         evidence = {k: decl[k] for k in ("theorem", "module", "problem", "problemModule")}
-        evidence.update(verdict="verified", sourceDigest="a" * 64, axioms=["propext"])
+        evidence.update(verdict="verified", sourceDigest="a" * 64, axioms=["propext"],
+                        paper={"mode": "trace", "pages": []})
         page = sigaba_graph.page(self.report, verdict=evidence)
         self.assertIn('class="ok">verified', page)
         self.assertIn("Approved problem · not checked", page)

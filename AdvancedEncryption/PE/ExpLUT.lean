@@ -1,4 +1,5 @@
 import PE.ExpLUT.Correct
+import PE.ExpLUT.Paper
 import PE.ExpLUT.Efficient
 import PE.ExpLUT.RunSetupLaw
 import PE.ExpLUT.RunEncSpec
@@ -26,6 +27,7 @@ private theorem hiding_growth : powTarget 28 = growth(2 ^ (32 * κ)) := by
 
 sigaba submission ExpLUT : GrowingBranchingPE where
   implementation := explut
+  paper := ExpLUT.Arch.Paper.book
   correctness assumes nothing
   attributeHiding assumes circularRingLWE (shape := Schedule.schedule Sw) at size κ
     with growth(2 ^ (32 * κ))

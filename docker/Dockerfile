@@ -32,12 +32,13 @@ ENV LEAN_NUM_THREADS=2
 # Archives can unpack public Lean artifacts with mode 0600. Set read access on the
 # copy into the final image without adding write access or shipping the cache twice.
 COPY --from=dependencies --chmod=a+rX /core/ ./
-COPY SigabaNeo.lean SigabaNeoDSL.lean SigabaNeoStd.lean ./
+COPY SigabaNeo.lean SigabaNeoDSL.lean SigabaNeoStd.lean SigabaNeoLatex.lean ./
 COPY SigabaNeo ./SigabaNeo
 COPY SigabaNeoDSL ./SigabaNeoDSL
 COPY SigabaNeoStd ./SigabaNeoStd
+COPY SigabaNeoLatex ./SigabaNeoLatex
 # Match the host installation, including every Std module and their upstream imports.
-RUN --network=none lake --no-cache build SigabaNeo SigabaNeoDSL SigabaNeoStd
+RUN --network=none lake --no-cache build SigabaNeo SigabaNeoDSL SigabaNeoStd SigabaNeoLatex
 
 COPY python/Resolve.lean python/sigaba_cli.py python/sigaba_project.py python/sigaba_runtime.py \
      python/sigaba_statement.py python/sigaba_verify.py python/sigaba_release.py \

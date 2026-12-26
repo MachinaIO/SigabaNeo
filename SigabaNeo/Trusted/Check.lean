@@ -1,4 +1,5 @@
 import Lean
+import SigabaNeo.Trusted.Paper.Inspect
 
 /-!
 Independent checks for ordinary Lake modules. This file is loaded by the pinned Lean
@@ -56,7 +57,7 @@ private def bindSubmission (env : Environment) (owner u : Name) : Except String 
       target.levelParams.isEmpty && data.levelParams.isEmpty &&
       target.safety == .safe && data.safety == .safe &&
       ty.isAppOfArity `SigabaNeo.Submission 2 &&
-      data.value.consumeMData.isAppOfArity `SigabaNeo.Submission.mk 5 do
+      data.value.consumeMData.isAppOfArity `SigabaNeo.Submission.mk 6 do
     throw bad
   let primitive := ty.appFn!.appArg!.consumeMData
   let some p := primitive.getAppFn.constName? | throw bad
@@ -157,11 +158,12 @@ private def projectCheck (request : Json) : IO Json := do
     let isLocal := path.startsWith "/modules/"
     if path.startsWith "/libroot/SigabaNeo/" && !(m == `SigabaNeo ||
         (`SigabaNeo.Trusted).isPrefixOf m || m == `SigabaNeo.Standings ||
-        m.getRoot == `SigabaNeoStd || m.getRoot == `SigabaNeoDSL) then
+        m.getRoot == `SigabaNeoStd || m.getRoot == `SigabaNeoDSL ||
+        m.getRoot == `SigabaNeoLatex) then
       return reject "ownership" s!"unexpected module in the Core installation: {m}"
     if isLocal then loaded := loaded.push m
     if isLocal || m.getRoot == `SigabaNeoStd || m.getRoot == `SigabaNeoDSL ||
-        m == `SigabaNeo.Standings then
+        m == `SigabaNeo.Standings || m.getRoot == `SigabaNeoLatex then
       replay := replay.push m
   unless loaded.size == sources.size && sources.all loaded.contains &&
       replay.contains module do
@@ -190,13 +192,19 @@ private def projectCheck (request : Json) : IO Json := do
   let checked ← try replayModules env replay
     catch e => return reject "replay" s!"kernel replay failed: {e}"
   let mut axioms : NameSet := {}
-  let roots := if scope == "problem" then [p, p ++ `registry] else [u]
+  -- Include the data explicitly. Mathematical run laws are fields of the submitted book.
+  let roots := if scope == "problem" then [p, p ++ `registry] else [u, u ++ `data]
   for n in roots do
     unless checked.contains n do return reject "replay" s!"missing replayed declaration {n}"
     for ax in ← proofAxioms checked n do
       unless standardAxioms.contains ax do return reject "axioms" s!"{n} depends on the axiom {ax}"
       axioms := axioms.insert ax
+  let paper ← if scope == "problem" then pure Json.null else do
+    try
+      runCore checked (SigabaNeo.Paper.Inspect.evidence (u ++ `data))
+    catch e => return reject "binding" s!"could not read the replayed paper: {e}"
   return Json.mkObj <| identity ++ [
+    ("paper", paper),
     ("verdict", Json.str (if scope == "problem" then "checked_problem" else "verified")),
     ("problem", toJson p), ("problemModule", toJson owner),
     ("replayedModules", toJson replay.size), ("replayed", toJson replay),

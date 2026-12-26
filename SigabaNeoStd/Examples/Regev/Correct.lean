@@ -267,13 +267,13 @@ Regev graph and which uses the random oracle, as the proof field of `sigaba subm
 `Correct := correct _ rfl rfl`. -/
 theorem correct {R : Registry} (u : Submission RegevPKE.problem R) (hg : u.graph = regev)
     (hu : u.uses = [⟨0, by decide⟩]) : Proves u .Correct := by
-  obtain ⟨us, gr, dp⟩ := u
+  obtain ⟨us, gr, dp, paper⟩ := u
   simp only at hg hu
   subst hg hu
   intro h _ I hI
   obtain ⟨K, hK⟩ := holds_eq hI
   intro κ
-  exact prLe_correct (impl := Submission.impl ⟨[⟨0, by decide⟩], regev, dp⟩ h)
+  exact prLe_correct (impl := Submission.impl ⟨[⟨0, by decide⟩], regev, dp, paper⟩ h)
     (fun _ _ => rfl) hK _ κ
 
 end SigabaNeo.Examples.Regev

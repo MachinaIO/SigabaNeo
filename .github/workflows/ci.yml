@@ -34,7 +34,8 @@ jobs:
       - name: Provision the pinned Lean environment and isolation
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bubblewrap elan zstd
+          sudo apt-get install -y --no-install-recommends bubblewrap elan zstd \
+            texlive-xetex texlive-science texlive-latex-extra lmodern fonts-dejavu-core
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           elan toolchain install "$(cat lean-toolchain)"
           lake exe cache get
@@ -47,6 +48,7 @@ jobs:
             SigabaNeoStd.Graph.SubmissionReport SigabaNeoDSL.Tests.Examples \
             SigabaNeoStd.Tests.Submission.Schoolbook SigabaNeoStd.Tests.Submission.Transform
           lake env lean tests/Graph.lean
+          lake env lean tests/Paper.lean
           lake env lean tests/Submission.lean
           python3 -B -m unittest -v python.tests.test_graph
           cd AdvancedEncryption
@@ -57,8 +59,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: graph-review-base
-          key: graph-reports-v2-${{ github.event.pull_request.base.sha }}
-      - name: Generate graph pages and IR changes
+          key: graph-reports-v3-${{ github.event.pull_request.base.sha }}
+      - name: Generate and check the construction PDFs, graph pages and IR changes
         shell: bash
         run: |
           set -euo pipefail
@@ -71,7 +73,9 @@ jobs:
               echo "No base report for $name. All IRs are listed as new." >> "$GITHUB_STEP_SUMMARY"
             fi
             ./bin/sigaba graph report --project "$project" --module "$module" \
-              --submission "$theorem" --out "graph-review/$name" "${previous[@]}" --json
+              --submission "$theorem" --out "graph-review/$name" "${previous[@]}" --pdf --json
+            ./bin/sigaba graph check-tex --project "$project" --module "$module" \
+              --submission "$theorem" "graph-review/$name/document.tex" --json
           }
           render_graph_report regev . SigabaNeoStd.Examples.Regev SigabaNeo.Examples.Regev
           render_graph_report explut AdvancedEncryption PE.ExpLUT AdvancedEncryption.ExpLUT
@@ -86,8 +90,8 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: graph-review-base
-          key: graph-reports-v2-${{ github.sha }}
-      - name: Upload graph pages, LaTeX and IR changes
+          key: graph-reports-v3-${{ github.sha }}
+      - name: Upload graph pages, PDFs, LaTeX and IR changes
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: graph-review

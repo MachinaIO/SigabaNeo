@@ -6,6 +6,7 @@ import SigabaNeo.Trusted.Graph.Check
 Documents and web pages are generated deterministically from the graph. The
 printer builds one `Math` tree for every formula and renders it twice: as LaTeX for the document
 (`Math.latex`) and as MathML for the web page (`Math.mathml`), so the two cannot differ in content.
+Proof-carrying paper equations have a separate typed grammar in `Trusted.Paper`.
 Pseudocode is a list of `Line`s that follows the structure of the graph: one line per call, copy,
 select, gather or oracle node, and a block per loop.
 
@@ -58,7 +59,7 @@ def safeName (s : String) : String :=
 /-- An identifier token: a letter, digits, or one LaTeX command. -/
 def safeTok (s : String) : String :=
   match s.toList with
-  | '\\' :: cs => if !cs.isEmpty && cs.all Char.isAlpha then s else "?"
+  | '\\' :: _ => if ["\\kappa", "\\Theta"].contains s then s else "?"
   | cs => if !cs.isEmpty && cs.all fun c => c.isAlphanum || c == '\'' then s else "?"
 
 partial def latex : Math → String
@@ -119,7 +120,7 @@ def Size.math : Size → Math
     row [if a.level < 2 then paren a.math else a.math,
       if b.startsWithDigit then op "\\cdot" else row [],
       if b.level < 3 then paren b.math else b.math]
-  | .clog2 a => fence "\\lceil" "\\rceil" (row [Math.sub (op "\\log") (num "2"), a.math])
+  | .clog2 a => fence "\\lceil" "\\rceil" (row [Math.sub (op "\\log") (num "2"), paren a.math])
   | .pow2 a => sup (num "2") a.math
 
 def Rate.math (r : Rate) : Math :=
@@ -205,19 +206,5 @@ def Node.linesAll (multi : List String) (d : ℕ) : List Node → List Line
   | [] => []
   | n :: ns => Node.lines multi d n ++ Node.linesAll multi d ns
 end
-
-/-! ### LaTeX pseudocode -/
-
-/-- `algorithmicx` lines. -/
-def Line.latexLines (ls : List Line) : String :=
-  String.join <| ls.map fun l =>
-    let ind := String.mk (List.replicate (2 * l.depth + 2) ' ')
-    let m := "$" ++ l.math.latex ++ "$"
-    ind ++ match l.kind with
-      | "parallel" => "\\ForAll{" ++ m ++ "} \\Comment{parallel}\n"
-      | "loop" => "\\For{" ++ m ++ "}\n"
-      | "until" => "\\For{" ++ m ++ "}\n"
-      | "end" => "\\EndFor\n"
-      | _ => "\\State " ++ m ++ "\n"
 
 end SigabaNeo.Graph

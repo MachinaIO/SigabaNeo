@@ -5,6 +5,11 @@ This Lake package contains the [predicate-encryption primitive](PredicateEncrypt
 Build the core with `lake build` at the repository root, then run `lake build` in this
 directory. The packages share the core's dependencies (`packagesDir = "../.lake/packages"`).
 
+The [ExpLUT construction](PE/ExpLUT/Paper.lean) derives the parameter schedule and gives
+typed calculations for setup, encryption, key generation, decryption and simulation.
+The key generation and decryption pages quantify over positive sizes. See
+[Generating and checking the paper](../docs/PAPER.md) for the PDF, HTML and verifier commands.
+
 ## The primitive
 
 `PredicateEncryption` requires correctness and weak attribute hiding (Definition 3.3 of

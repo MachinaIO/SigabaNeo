@@ -1093,6 +1093,7 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
       return out
   let mut fills : Array (Name × Term) := #[]
   let mut impl? : Option Term := none
+  let mut paper? : Option Term := none
   let mut uses : Array Syntax := #[]
   let mut deps : Array (Name × Array Syntax) := #[]
   let mut reqProofs : Array (Name × Term) := #[]
@@ -1127,6 +1128,7 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
         checkFresh x slots n
         slots := slots.push n
         if n == `implementation then impl? := some ⟨it[2]⟩
+        else if n == `paper then paper? := some ⟨it[2]⟩
         else if n == `oracles then
           match (⟨it[2]⟩ : Term) with
           | `([$os,*]) => uses := os.getElems.map (·.raw)
@@ -1171,13 +1173,17 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
   let dataN := mkIdent (U.getId ++ `data)
   let targetN := mkIdent (U.getId ++ `target)
   let u : Term := ⟨dataN.raw⟩
+  let paper ← match paper? with
+    | some term => pure term
+    | none => `(SigabaNeo.Paper.Book.trace)
   elabCommand (← `(command|
     set_option linter.unusedVariables false in
     noncomputable def $dataN:ident :
         SigabaNeo.Submission ($P) ($R) where
       uses := [$useIdx,*]
       graph := $impl
-      deps := $depsFn))
+      deps := $depsFn
+      paper := $paper))
   elabCommand (← `(command|
     def $targetN:ident : Prop :=
       SigabaNeo.Submission.Goal ($P) $families $u))

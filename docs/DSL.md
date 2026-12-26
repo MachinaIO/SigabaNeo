@@ -700,6 +700,7 @@ lemmas imported in `SigabaNeo.Examples.Regev`.
 sigaba submission Regev : BitPKE where
   PK SK CT := Bits
   implementation := regev
+  paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
   INDCPA assumes DLWE
@@ -718,6 +719,11 @@ and the [submission tests](../SigabaNeoStd/Tests/Submission/).
   ([GRAPH.md](GRAPH.md)). It has one algorithm named after each algorithm of the
   primitive; at index `κ`, algorithm `a` runs as the program `⟨G, a, κ⟩`
   (`Submission.program`). Its `oracle` node `"i"` queries algorithm `i` of the oracles used.
+* Add `paper := B` to include a [mathematical construction](PAPER.md). The type of
+  `B : SigabaNeo.Paper.Book G ops` uses this implementation and the actual number of
+  joined oracle channels. A book of equations needs a parameter schedule and a page for
+  every algorithm, in order, including auxiliary algorithms. Omitting the field selects
+  `.trace` and yields a graph trace with no mathematical presentation.
 * Choose oracle instances by their local names, as in `oracles := [RO]`.
   The default is the empty list. Unknown and repeated names are errors.
 * State **no costs**. The metrics `W` (work), `L` (latency) and `S` (IR sum) of every

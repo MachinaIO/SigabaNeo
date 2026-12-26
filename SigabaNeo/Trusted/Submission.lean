@@ -1,5 +1,6 @@
 import SigabaNeo.Trusted.Assumption
 import SigabaNeo.Trusted.Primitive
+import SigabaNeo.Trusted.Paper
 
 /-!
 # Submissions and the statement they prove
@@ -10,7 +11,8 @@ assumptions). A submission fills the remaining holes (docs/DSL.md, §9):
 * `uses`: the oracles it uses, among those the problem allows (`Submission.oracle` is their join);
 * `graph`: one implementation graph, with an algorithm named after each algorithm of the
   primitive; its oracle node `"i"` queries algorithm `i` of the oracles used;
-* `deps`: the premises of each requirement.
+* `deps`: the premises of each requirement,
+* `paper`: the mathematical presentation, indexed by this graph and its actual oracle channels.
 
 At each index `κ`, algorithm `a` is the program `⟨graph, (sig a).name, κ⟩` (`Submission.impl`).
 A submission declares no cost: the costs of its algorithms are the metrics of its graph
@@ -36,6 +38,8 @@ structure Submission (P : Primitive) (R : Registry) where
   graph : Implementation
   /-- The premises of each requirement. -/
   deps : P.PropIndex → List (Premise R)
+  /-- The optional mathematical view must carry a law for this exact graph. -/
+  paper : Paper.Book graph (Oracle.join (uses.map P.oracles.get)).ops := .trace
 
 variable {P : Primitive} {R : Registry}
 

@@ -111,10 +111,10 @@ oracle, as the proof field of `sigaba submission` takes it:
 theorem correct {R : Registry} (u : Submission GrowingBranchingPE R) (hg : u.graph = explut)
     (hu : u.uses = []) (hs : SetupSpec) (hk : KeyGenSpec) (he : EncSpec) (hd : DecSpec) :
     Proves u PredicateEncryption.Req.correctness := by
-  obtain ⟨us, gr, dp⟩ := u
+  obtain ⟨us, gr, dp, paper⟩ := u
   simp only at hg hu
   subst hg hu
   intro h _ I _
-  exact correctness (impl := Submission.impl ⟨[], explut, dp⟩ h) (fun _ _ => rfl) hs hk he hd I
+  exact correctness (impl := Submission.impl ⟨[], explut, dp, paper⟩ h) (fun _ _ => rfl) hs hk he hd I
 
 end AdvancedEncryption.ExpLUT.Correct

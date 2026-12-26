@@ -31,22 +31,20 @@ flowchart LR
 ```
 
 This repository provides the Lean 4 verification layer (`SigabaNeo`, `SigabaNeoDSL`,
-`SigabaNeoStd`, and the standalone `sigaba` CLI) for ordinary Lake projects. Search,
+`SigabaNeoStd`, `SigabaNeoLatex`, and the standalone `sigaba` CLI) for ordinary Lake projects. Search,
 orchestration, and workflow management are left to your external AI harness.
 
 ## Example: what humans review
 
-Lean checks that every proof matches its statement, not that the statement says what you
-intended. **Humans only need to review the short DSL specifications below** — the
-primitive, assumptions, oracles, problem, and the types, oracles and premises of a
-submission — plus the generated report of its implementation graph (pseudocode, costs, and the
-Lean source of new or changed IRs, see [Graphs](docs/GRAPH.md)).
+Review the primitive, assumptions, oracles, problem, and each submission's types, oracles
+and premises. The [graph report](docs/GRAPH.md) shows the implementation, costs and the
+source of new or changed IR meanings. For a [mathematical presentation](docs/PAPER.md)
+also review the notation, parameter definitions, input domain, sampling laws, bindings
+and output encoding. These choices determine what the formulas mean.
 
-**Everything else does not need to be read manually.** IR machines and their step-count proofs,
-encodings, simulators, reduction algebra, and proof scripts can be thousands of lines of
-AI-generated Lean; `sigaba verify` recompiles them from source in isolation, replays the
-modules in the Lean kernel, forbids `sorry` and non-standard axioms, and guarantees that
-the submission theorem proves the exact specification.
+`sigaba verify` recompiles the submission in isolation, replays the modules in the Lean
+kernel, checks axiom use and binds the submission theorem to the selected specification.
+The verifier also extracts the ordered formulas from the replayed submission data.
 
 The [one-bit PKE example](SigabaNeoStd/Examples/README.md) consists of five
 declarations:
@@ -182,6 +180,7 @@ Only IND-CPA requires the problem's decision LWE premise.
 sigaba submission Regev : BitPKE where
   PK SK CT := Bits
   implementation := regev
+  paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
   INDCPA assumes DLWE
@@ -192,7 +191,11 @@ sigaba submission Regev : BitPKE where
 
 The graph determines each algorithm's work `W`, latency `L` and IR sum `S`. Each IR has a
 Lean meaning and a machine implementation with a proof of its exact step count.
-`sigaba graph report` produces a LaTeX document, a web page and an IR diff for review.
+The [Regev construction](SigabaNeoStd/Examples/Regev/Paper.lean) presents these algorithms
+as parameter equations, draws and calculations. Lean checks the parameter equations and
+the joint output law, including the oracle state. `sigaba graph report` produces LaTeX,
+a web page and a review diff. `sigaba graph check-tex` compares a saved document with a
+fresh generation. See [Writing and checking a construction](docs/PAPER.md).
 For a small graph, see the [schoolbook versus NTT polynomial product](SigabaNeoStd/Graph/Examples/PolyMul.lean).
 
 ## Quick start
@@ -270,6 +273,7 @@ An optional documentation skill is available at [plugin/skills/sigaba/SKILL.md](
 | DSL and problem authoring | [DSL reference](docs/DSL.md), [problem authoring](plugin/skills/sigaba/references/problem-authoring.md) |
 | Primitives, assumptions & costs | [Primitives](docs/PRIMITIVES.md), [Assumptions](docs/ASSUMPTIONS.md), [Asymptotics](docs/ASYMPTOTIC.md), [Standings](SigabaNeo/Standings.lean) |
 | Implementation graphs, programs, cost & IR diffs | [Graphs](docs/GRAPH.md), [schoolbook vs NTT](SigabaNeoStd/Graph/Examples/PolyMul.lean), `sigaba graph report` |
+| Mathematical presentations | [Author and check a paper](docs/PAPER.md), [SigabaNeoLatex](SigabaNeoLatex.lean), [checked formula language](SigabaNeo/Trusted/Paper.lean) |
 | Standard library & examples | [SigabaNeoStd](SigabaNeoStd.lean), [Regev one-bit PKE](SigabaNeoStd/Examples/Regev.lean), [ExpLUT predicate encryption](AdvancedEncryption/README.md) |
 | Verification & trust boundary | [Verification guide](docs/VERIFICATION.md), [Design](docs/DESIGN.md), [pinned dependencies](docs/M0.md), [benchmarks](docs/LEARNING.md) |
 

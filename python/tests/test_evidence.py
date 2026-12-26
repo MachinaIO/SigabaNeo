@@ -46,6 +46,7 @@ class Evidence(unittest.TestCase):
         response = dict(module="Local.Solution", theorem="Local.answer", requestId="fresh",
                         scope="approved_problem", problem="Local.Task", problemModule="Local.Spec",
                         verdict="verified", axioms=["propext"], replayedModules=3,
+                        paper={"mode": "trace", "pages": []},
                         replayed=["Local.Spec", "Helper", "Local.Solution"])
         self.assertEqual(_validate(response, request)["verdict"], "verified")
         for key in response:
@@ -57,6 +58,13 @@ class Evidence(unittest.TestCase):
             dict(axioms=["sorryAx"]), dict(axioms=["propext", "propext"]), dict(replayedModules=True),
             dict(replayed=["Local.Spec", "Local.Solution", "Different.Helper"]),
             dict(replayed=["Local.Spec", "Local.Solution", "Helper", "Helper"], replayedModules=4),
+            dict(paper={}), dict(paper={"mode": "trace", "pages": [{}]}),
+            dict(paper={"mode": "trace", "pages": [], "parameters": ["x"]}),
+            dict(paper={"mode": "equations", "pages": []}),
+            dict(paper={"mode": "equations", "pages": [], "parameters": [None]}),
+            dict(paper={"mode": "equations", "parameters": [], "fixedSizes": [[None, "w"]], "pages": []}),
+            dict(paper={"mode": "equations", "parameters": [], "fixedSizes": [],
+                        "pages": [{"algorithm": "KeyGen"}]}),
             dict(verdict="rejected", phase="unknown"), dict(verdict="checked_problem"),
         ]:
             with self.subTest(fields=fields), self.assertRaises(Failure) as err:

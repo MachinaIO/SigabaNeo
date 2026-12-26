@@ -20,7 +20,7 @@ example (κ : ℕ) : Immediate.data.program κ .Echo = ⟨idleGraph, "Echo", κ�
 
 -- A missing algorithm used to run as an empty word, even though the graph was valid.
 noncomputable def withGraph (g : Graph.Implementation) : Submission Fast Fast.registry :=
-  { Immediate.data with «graph» := g }
+  { Immediate.data with «graph» := g, paper := .trace }
 
 example : ¬ SigabaNeo.Spec Fast Fast.registry (withGraph {idleGraph with algorithms := []}) :=
   fun h => (by decide : ¬ (withGraph {idleGraph with algorithms := []}).Matches) h.1.2

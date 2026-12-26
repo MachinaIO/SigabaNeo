@@ -1,6 +1,7 @@
 import SigabaNeoStd.Examples.Regev.Correct
 import SigabaNeoStd.Examples.Regev.Security
 import SigabaNeoStd.Examples.Regev.Reduction
+import SigabaNeoStd.Examples.Regev.Paper
 
 /-! # The Regev submission
 
@@ -15,6 +16,7 @@ open SigabaNeo.DSL SigabaNeo.Foundations Regev
 sigaba submission Regev : BitPKE where
   PK SK CT := Bits
   implementation := regev
+  paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
   INDCPA assumes DLWE

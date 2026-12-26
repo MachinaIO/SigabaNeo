@@ -104,8 +104,8 @@ def _check_core(runtime: Runtime, root: Path, entry: dict):
                 or entry.get("subDir") or not re.fullmatch("[0-9a-f]{40}", runtime.revision)
                 or entry.get("rev") != runtime.revision or entry.get("inputRev") != runtime.revision):
             raise Failure("dependencies", f"Core revision mismatch, expected {runtime.revision}")
-        paths = ["SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd", "SigabaNeo.lean",
-                 "SigabaNeoDSL.lean", "SigabaNeoStd.lean", "lakefile.toml", "lean-toolchain",
+        paths = ["SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd", "SigabaNeoLatex", "SigabaNeo.lean",
+                 "SigabaNeoDSL.lean", "SigabaNeoStd.lean", "SigabaNeoLatex.lean", "lakefile.toml", "lean-toolchain",
                  "lake-manifest.json"]
         if _git(CORE, "status", "--porcelain", "--untracked-files=all", "--", *paths):
             raise Failure("dependencies", "a Git-pinned Core requires clean library sources")

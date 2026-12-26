@@ -126,6 +126,14 @@ at any time. `replayed` and `replayedModules` give actual replay coverage. `axio
 standard axioms used by the proof. Submission premises are terms in the problem's registry,
 separate from Lean axioms.
 
+For a successful submission, `paper.mode` is `trace` or `equations`. In the second case
+the checker extracts the parameter equations and each algorithm's domain, arguments,
+draws, bindings, calculation and outputs from the replayed book. Axiom collection starts
+at both the theorem and the submitted data. This covers presentation proofs even when
+the requirement proof does not depend on them. A local report can compare the ordered
+formulas using `--verdict`. Treat that JSON as caller-supplied evidence and check its
+provenance separately. [Paper review](PAPER.md) describes the remaining human checks.
+
 `sigaba statement submission --import M --theorem U --check` runs the same verification as
 `sigaba verify --module M --theorem U`. Supply one declaring import and use `--project` for an
 external project. With no explicit project, the statement command also recognizes installed
