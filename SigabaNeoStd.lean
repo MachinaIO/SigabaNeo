@@ -7,6 +7,7 @@ import SigabaNeoStd.Crypto
 import SigabaNeoStd.Benchmarks.Entropy
 import SigabaNeoStd.Machines
 import SigabaNeoStd.Graph
+import SigabaNeoStd.Codes
 import SigabaNeoStd.Lattices
 
 /-!

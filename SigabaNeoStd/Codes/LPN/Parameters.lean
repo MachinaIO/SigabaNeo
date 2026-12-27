@@ -6,7 +6,7 @@ import SigabaNeoDSL
 
 /-! Parameters, noise and the sample encoding for binary decision LPN. -/
 
-namespace SigabaNeo.Lattices.LPN
+namespace SigabaNeo.Codes.LPN
 
 open Cslib Cslib.Probability Filter
 
@@ -34,10 +34,6 @@ def labels {m n : ℕ} (A : Fin m → BitString n) (s : BitString n) (e : BitStr
     BitString m :=
   fun i ↦ (A i ⬝ᵥ s) ^^ e i
 
-theorem labels_apply {m n : ℕ} (A : Fin m → BitString n) (s : BitString n) (e : BitString m)
-    (i : Fin m) : labels A s e i = (parityOn {j | s j = true} (A i) ^^ e i) := by
-  rw [labels, BitString.dotProduct_eq_parityOn]
-
 /-- Interleave the rows of the matrix with their labels, one bit after each row.
 The equivalence accounts for every bit and rules out any collisions or framing overhead. -/
 def pack (m n : ℕ) :
@@ -53,14 +49,6 @@ def encode {m n : ℕ} (A : Fin m → BitString n) (b : BitString m) : List Bool
 
 @[simp] theorem encode_length {m n : ℕ} (A : Fin m → BitString n) (b : BitString m) :
     (encode A b).length = m * (n + 1) := List.length_ofFn
-
-theorem encode_row {m n : ℕ} (A : Fin m → BitString n) (b : BitString m) (i : Fin m) :
-    BitString.listBlock (n + 1) (encode A b) i = List.ofFn (A i) ++ [b i] := by
-  rw [encode, BitString.listBlock_ofFn _ i]
-  change List.ofFn (BitString.block (BitString.blocksEquiv.symm
-    (fun j ↦ Fin.snoc (A j) (b j))) i) = _
-  rw [BitString.block_blocksEquiv_symm, List.ofFn_succ']
-  simp
 
 /-- Theorem 1.1 of *Obfuscation from LPN Alone*. Use dimension one at index zero and a
 quarter-noise fallback only when the inverse power is outside the admissible interval. -/
@@ -91,4 +79,4 @@ theorem inversePower_eventually (C : ℕ) (δ : Set.Ioo (0 : ℝ) 1) :
   change (D : ℝ) ^ (-δ.val) < 1 / 2 at hμ
   simp only [inversePower, max_eq_right hD, ite_eq_left hμ, and_self]
 
-end SigabaNeo.Lattices.LPN
+end SigabaNeo.Codes.LPN

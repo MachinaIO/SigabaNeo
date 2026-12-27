@@ -134,9 +134,9 @@ def check(files: dict[str, Path]) -> list[str]:
         kind, owner = kinds.get(mod), owners[mod]
         area = mod.split(".")[1] if mod.startswith("SigabaNeoStd.") else ""
         shared = area in {"Graph", "Machines", "Encode"}
-        # Only the Std and Lattices entry points re-export whole schemes. Check every other
+        # Only the Std, Codes and Lattices entry points re-export whole schemes. Check every other
         # Std module, including utilities that no current submission imports.
-        if not kind and not owner and (not area or mod == "SigabaNeoStd.Lattices"):
+        if not kind and not owner and (not area or mod in {"SigabaNeoStd.Codes", "SigabaNeoStd.Lattices"}):
             continue
 
         def forbidden(dep):

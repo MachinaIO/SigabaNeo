@@ -19,8 +19,8 @@ allows the oracle ([DSL.md](DSL.md), §7).
 
 ## Decision LPN
 
-Import [`SigabaNeoStd.Lattices.LPN`](../SigabaNeoStd/Lattices/LPN.lean) and open
-`SigabaNeo.Lattices`. The [parameters](../SigabaNeoStd/Lattices/LPN/Parameters.lean)
+Import [`SigabaNeoStd.Codes.LPN`](../SigabaNeoStd/Codes/LPN.lean) and open
+`SigabaNeo.Codes`. The [parameters](../SigabaNeoStd/Codes/LPN/Parameters.lean)
 specify a positive secret dimension `n`, a positive sample count `m` and a real
 Bernoulli rate `0 < τ < 1/2`. One uniform secret is used for all rows of a uniform
 binary matrix. Each row is followed by its noisy inner product with the secret, or by
@@ -28,21 +28,13 @@ an independent uniform bit. The ideal transcript is uniform on `m * (n + 1)` bit
 See [Decision LPN in the Lattice Assumption Zoo](https://latticeassumptionzoo.org/lpn/).
 
 For a fixed natural `C` and a real `δ ∈ (0,1)`, `LPN.inversePower C δ` eventually uses
-`n = D`, `m = D^C` and `τ = D^(-δ)`. Two statements use these same distributions.
+`n = D`, `m = D^C` and `τ = D^(-δ)`, the parameters of Theorem 1.1 of *Obfuscation from
+LPN Alone*. In a Sigaba problem, use `DLPN := LPN` with `p := LPN.inversePower C δ κ`
+and, for example, `strength growth(2 ^ (κ ^ (1/3)))`. Equivalently,
+`LPN.subexponential ε` accepts a rational exponent in `(0,1)`. This strength uses the
+core's slackened bound on **squared** advantage relative to graph program cost.
 
-* `LPN.SubexponentialHard (LPN.inversePower C δ)` expresses the classical hypothesis
-  before Theorem 1.1 of *Obfuscation from LPN Alone*. Some real `ε > 0` works for all
-  sufficiently large `D`. Boolean circuits with at most `S = 2^(D^ε)` gates have
-  absolute distinguishing advantage at most `1/S`. The [full binary basis](../SigabaNeoStd/Crypto/BooleanCircuit.lean)
-  counts each constant or two-input Boolean operation as one gate.
-* In a Sigaba problem, use
-  `DLPN := LPN` with `p := LPN.inversePower C δ κ` and, for example,
-  `strength growth(2 ^ (κ ^ (1/3)))`. Equivalently, `LPN.subexponential ε` accepts a
-  rational exponent in `(0,1)`. This strength uses the core's slackened bound on
-  **squared** advantage relative to graph program cost.
-
-The statements use different resource models. No equivalence or hardness proof is
-assumed by Std. See the [registration and encoding tests](../SigabaNeoStd/Tests/DecisionLPN.lean).
+No hardness proof is assumed by Std. See the [registration and encoding tests](../SigabaNeoStd/Tests/DecisionLPN.lean).
 
 ---
 

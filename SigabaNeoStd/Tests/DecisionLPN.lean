@@ -1,10 +1,10 @@
-import SigabaNeoStd.Lattices.LPN
+import SigabaNeoStd.Codes.LPN
 
 /-! Test the LPN parameter, encoding and registration interfaces. -/
 
 namespace SigabaNeo.Tests
 
-open Cslib SigabaNeo.Lattices
+open Cslib SigabaNeo.Codes
 
 private noncomputable def params := LPN.inversePower 3 ⟨1 / 2, by constructor <;> norm_num⟩
 
