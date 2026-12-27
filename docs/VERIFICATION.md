@@ -131,7 +131,9 @@ the checker extracts the parameter equations and each algorithm's domain, argume
 draws, bindings, calculation and outputs from the replayed book. Axiom collection starts
 at both the theorem and the submitted data. This covers presentation proofs even when
 the requirement proof does not depend on them. A local report can compare the ordered
-formulas using `--verdict`. Treat that JSON as caller-supplied evidence and check its
+formulas using `--verdict`. Both paths use the same reviewed LaTeX printer. The proof
+covers the calculation and its layout. The typeset notation requires human review.
+Treat that JSON as caller-supplied evidence and check its
 provenance separately. [Paper review](PAPER.md) describes the remaining human checks.
 
 `sigaba statement submission --import M --theorem U --check` runs the same verification as

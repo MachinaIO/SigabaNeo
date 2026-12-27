@@ -44,7 +44,7 @@ source of new or changed IRs). A submission never declares its costs.
 | [`Std/Graph/WordImpl`](../SigabaNeoStd/Graph/WordImpl.lean) | the `columns` machine implementations of the word IRs and their proofs |
 | [`Std/Graph/Examples/PolyMul`](../SigabaNeoStd/Graph/Examples/PolyMul.lean) | the BGV polynomial product, schoolbook and NTT |
 | [`Std/Graph/Report`](../SigabaNeoStd/Graph/Report.lean) | `#graph_report` produces structured JSON and IR hashes |
-| [`Trusted/Paper`](../SigabaNeo/Trusted/Paper.lean) | typed terms, parameter equations, run laws and reversible formula syntax |
+| [`Trusted/Paper`](../SigabaNeo/Trusted/Paper.lean) | typed terms, parameter equations, run laws and the shared mathematical notation |
 | [`SigabaNeoLatex`](../SigabaNeoLatex.lean) | formula rendering, paragraph layout and the binding appendix |
 | [`python/sigaba_graph.py`](../python/sigaba_graph.py) | `sigaba graph report`, `check-tex`, `diff` and `score`, including the single document compositor |
 
@@ -378,7 +378,7 @@ an executable expression. Lean checks definitional equality with the original gr
 An optional `paper :=` field adds a [construction](PAPER.md) before the exact graph trace.
 The schema `sigaba-graph-report/3` carries the paper mode and ordered equations. The CLI
 composes the complete TeX source once from these rows. `check-tex` regenerates that
-source and checks the supplied bytes, including the preamble, macros and appendix.
+source and checks the supplied bytes, including the preamble and appendix.
 It never typesets the supplied file. Both commands run Lean in the selected local project.
 
 `--verdict` displays an existing verification result. In submission mode the theorem and
@@ -452,9 +452,9 @@ code get different hashes; a proof of equivalence lets the new one replace the o
 | orders of `W`, `L`, `S` | proved | `Size.order_sound` |
 | latency | structural | from the graph; parallelism inside IRs is not counted |
 | graph trace and cost expressions | by construction | graph rows and size expressions shared by both renderers |
-| parameter equalities and canonical readback | proved for a book of equations | `Parameters.certified` |
-| formula readback and joint output laws on the declared input domains | proved for each mathematical page | `Page.certified` |
-| notation, value bindings, sampling labels, encodings and typesetting | human review | mathematical definitions and the renderer |
+| parameter equalities and fixed size conditions | proved for a book of equations | `Parameters.certified` |
+| stable layout and joint output laws on the declared input domains | proved for each mathematical page | `Page.certified` |
+| LaTeX and MathML notation, value bindings, sampling labels, encodings and typesetting | human review | mathematical definitions and the renderer |
 | new or changed IR meanings are what is wanted | human review | their Lean source in the report |
 | the problem asks for the right thing | human approval | problem review |
 | binaries and real running time | out of scope | nothing is compiled or run outside Lean |

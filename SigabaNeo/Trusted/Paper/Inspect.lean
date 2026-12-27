@@ -1,4 +1,5 @@
 import SigabaNeo.Trusted.Paper
+import SigabaNeo.Trusted.Paper.Notation
 import Lean
 
 /-!
@@ -99,8 +100,7 @@ private def readLayout (e : Expr) : CoreM Layout := do
   let l : Layout := ⟨← listOf args[0]! sym, ← listOf args[1]! binding,
     ← listOf args[2]! sym, ← listOf args[3]! binding, ← listOf args[4]! formula⟩
   check e (toExpr l)
-  unless l.valid && l.formulas.all (fun f ↦ Formula.parse f.latex == some f) do
-    throwError "invalid paper layout or failed formula readback"
+  unless l.valid do throwError "invalid paper layout"
   return l
 
 private def readPage (p : Expr) : CoreM View := do
@@ -137,8 +137,6 @@ def read (dataName : Name) : CoreM (Option Document) := do
   let formulas := mkApp2 (mkConst ``Header.equations) (book.getArg! 0) header
   let params ← listOf formulas formula
   check formulas (toExpr params)
-  unless params.all (fun f ↦ Formula.parse f.latex == some f) do
-    throwError "failed parameter readback"
   let names := mkApp2 (mkConst ``Header.fixedSizes) (book.getArg! 0) header
   let fixedSizes ← listOf names fun term ↦ do
     let pair ← head term
@@ -148,8 +146,8 @@ def read (dataName : Name) : CoreM (Option Document) := do
   check names (toExpr fixedSizes)
   return some ⟨header, params, fixedSizes, (← listOf (book.getArg! 4) readPage).toArray⟩
 
-/-- The isolated verdict carries the exact ordered strings, with no source paths, free
-prose, proof scripts or generated HTML. -/
+/-- The verdict records the ordered TeX produced from the checked layout. The renderer
+is a reviewed convention. No TeX is read from the submission. -/
 def evidence (dataName : Name) : CoreM Json := do
   let some doc ← read dataName | return Json.mkObj [("mode", "trace"), ("pages", .arr #[])]
   let pages := doc.pages.map fun v ↦
@@ -157,11 +155,11 @@ def evidence (dataName : Name) : CoreM Json := do
       ("interactive", toJson v.interactive),
       ("arguments", toJson (v.layout.arguments.map Formula.latex)),
       ("draws", toJson (v.layout.samples.map Formula.latex)),
-      ("inputs", toJson (v.layout.inputs.map Symbol.token)),
+      ("inputs", toJson (v.layout.inputs.map Symbol.latex)),
       ("equations", toJson (v.layout.equations.map Formula.latex)),
-      ("outputs", toJson (v.layout.outputs.map Symbol.token))]
+      ("outputs", toJson (v.layout.outputs.map Symbol.latex))]
   return Json.mkObj [("mode", "equations"), ("parameters", toJson (doc.parameters.map Formula.latex)),
-    ("fixedSizes", toJson (doc.fixedSizes.map fun (name, key) ↦ (name, key.token))),
+    ("fixedSizes", toJson (doc.fixedSizes.map fun (name, key) ↦ (name, key.latex))),
     ("pages", .arr pages)]
 
 end SigabaNeo.Paper.Inspect

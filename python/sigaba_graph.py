@@ -511,7 +511,7 @@ def _pages(report: dict) -> list[dict]:
     if paper.get("mode") == "trace" and pages == []:
         return []
     if (paper.get("mode") != "equations" or not report.get("submission") or
-            not isinstance(pages, list) or not paper.get("macros") or
+            not isinstance(pages, list) or
             [p["algorithm"] for p in pages] != [a["name"] for a in report["algorithms"]]):
         raise Failure("report", "the paper does not cover the submitted algorithms in order")
     if not (isinstance(paper.get("parameters"), list) and isinstance(paper.get("fixedSizes"), list)
@@ -544,7 +544,8 @@ def _paragraphs(p: dict) -> list[tuple[str, list[dict], bool]]:
     outputs = layout["outputs"]
     if len(rest) != (len(outputs) if plan["outputSuffix"] else 0):
         raise Failure("report", "a paragraph omitted an equation or a return value")
-    result.append(("Output", rest or outputs, True))
+    # Give a one-step algorithm (e.g. decryption) its own display after the signature.
+    result.append(("Output", rest or outputs, bool(result) or not rest))
     return result
 
 
@@ -586,6 +587,12 @@ def _fixed_size_notes(report: dict, *, tex: bool) -> list[str]:
     return notes
 
 
+def _signature(layout: dict) -> tuple[list[dict], list[dict]]:
+    """Use short parameter names and keep each unpacking equation beside the signature."""
+    args = layout["arguments"]
+    return [arg.get("binder", arg) for arg in args], [arg for arg in args if "binder" in arg]
+
+
 def _paper_html(paper: dict, pages: list[dict]) -> str:
     if not pages:
         return '<p class="muted">Graph trace only. No mathematical presentation was submitted.</p>'
@@ -612,10 +619,13 @@ def _paper_html(paper: dict, pages: list[dict]) -> str:
         name, layout = p["algorithm"], p["layout"]
         heading = html.escape(p["plan"]["heading"])
         label = html.escape(name[:1].upper() + name[1:])
-        args = ", ".join(map(_m, layout["arguments"]))
+        symbols, bindings = _signature(layout)
+        args = ", ".join(map(_m, symbols))
         bound = ' for <math><mi>κ</mi><mo>≥</mo><mn>1</mn></math>' if p["positive"] else ""
         parts.append(f'<article id="{_anchor("eq", name)}"><h3>{heading}.</h3> '
                      f'<span class="signature">{label}({args})</span>{bound}. ')
+        if bindings:
+            parts.append("Write " + _join_run(list(map(_m, bindings)), ", ", True) + ". ")
         for i, (cue, formulas, inline) in enumerate(_paragraphs(p)):
             math = _join_run(list(map(_m, formulas)), ', ', True) if inline else _mathml_rows(formulas)
             if i:
@@ -767,8 +777,8 @@ The overview identifies any supplied proof verdict.</div>""")
 <td>IR cost expressions and glue. <code>Program.cost</code> uses exact steps and includes the description length.</td></tr>
 <tr><td>latency</td><td>structural</td><td>computed from the graph; parallelism inside an IR is not counted</td></tr>
 <tr><td>mathematical presentation, when supplied</td><td>on the displayed domain</td>
-<td>The book proves its parameter equations, a joint execution law and a stable layout.
-Lean proves that its formula strings parse back to the same formula trees.</td></tr>
+<td>Lean checks the parameter equations, joint execution law and stable layout.
+The same layout supplies the LaTeX and MathML.</td></tr>
 <tr><td>notation, input encoding, joint draw, bindings and packing</td><td>human review</td>
 <td>Review the definitions and the fixed TeX and MathML rendering rules. Rendered glyphs
 and the layout engines are outside the Lean proof.</td></tr>
@@ -823,10 +833,6 @@ _TEX_PREAMBLE = r"""\documentclass[11pt]{article}
 \usepackage[unicode,hidelinks]{hyperref}
 \definecolor{LinkBlue}{HTML}{254E72}
 \hypersetup{colorlinks=true,linkcolor=LinkBlue}
-\newsavebox{\PaperBox}
-\newcommand{\PaperFormula}[1]{\sbox{\PaperBox}{$\displaystyle #1$}%
-  \ifdim\wd\PaperBox>.95\linewidth\resizebox{.95\linewidth}{!}{\usebox{\PaperBox}}%
-  \else\usebox{\PaperBox}\fi}
 % Keep algorithmic's numbered list, but allow page breaks within an algorithm.
 \newcommand{\GraphCaption}[1]{\refstepcounter{algorithm}\par\medskip
   \textbf{Algorithm \thealgorithm}\quad #1\par\nobreak}
@@ -904,24 +910,26 @@ def _join_run(parts: list[str], gap: str, inline: bool) -> str:
 
 
 def _tex_run(formulas: list[dict], *, inline: bool) -> str:
-    # Each box contains exactly the tokens parsed by Formula.parse. Only the gaps break.
-    rows = [formulas] if inline else _formula_rows(formulas)
-    lines = []
-    for row in rows:
-        boxes = [r"\PaperFormula{" + item["latex"] + "}" for item in row]
-        lines.append(_join_run(boxes, r",\enspace " if inline else r",\qquad ", inline))
-    return r",\par\nobreak\smallskip ".join(lines)
+    """Keep the Lean formula strings intact and separate them with ordinary AMS layout."""
+    if inline:
+        return _join_run([r"\(" + f["latex"] + r"\)" for f in formulas], ", ", True)
+    rows = [", \\qquad\n  ".join(f["latex"] for f in row) for row in _formula_rows(formulas)]
+    if len(rows) == 1:
+        return "\\[\n  " + rows[0] + ".\n\\]"
+    return "\\begin{gather*}\n  " + ", \\\\\n  ".join(rows) + ".\n\\end{gather*}"
 
 
 def _tex_construction(paper: dict, pages: list[dict]) -> list[str]:
     if not pages:
         return [r"Graph trace only. No mathematical presentation was submitted.\par"]
-    lines = [r"\section{Construction}",
-             r"\textbf{Parameters.}\quad Let $\kappa$ be the security parameter."]
-    parameters = paper["parameters"]
-    if parameters:
-        lines.extend([r"We use\par\nobreak\smallskip{\centering\lineskiplimit=3pt\lineskip=4pt ",
-                      _tex_run(parameters, inline=False) + r".\par}"])
+    lines = [r"\section{Construction}", r"\begingroup",
+             r"\setlength{\abovedisplayskip}{5pt plus 2pt minus 1pt}",
+             r"\setlength{\belowdisplayskip}{5pt plus 2pt minus 1pt}",
+             r"\setlength{\abovedisplayshortskip}{3pt}",
+             r"\setlength{\belowdisplayshortskip}{4pt}",
+             r"\textbf{Parameters.}\quad Let \(\kappa\) be the security parameter."]
+    if parameters := paper["parameters"]:
+        lines.extend(["We use", _tex_run(parameters, inline=False)])
     lines.extend([r"\par\medskip\textbf{Notation.}\quad We write $\xleftarrow{\$}$ for uniform "
                   r"sampling. Exponents on laws denote independent coordinates. Indices start at zero."
                   r"\hfill{\scriptsize\sffamily\hyperlink{sizes}{All sizes}}\par"])
@@ -937,27 +945,24 @@ def _tex_construction(paper: dict, pages: list[dict]) -> list[str]:
         title = p["plan"]["heading"].translate(_TEX_ESCAPES)
         name = p["algorithm"]
         label = (name[:1].upper() + name[1:]).translate(_TEX_ESCAPES)
-        args = ", ".join(item["latex"] for item in layout["arguments"])
+        symbols, bindings = _signature(layout)
+        args = ", ".join(item["latex"] for item in symbols)
         bound = r" for $\kappa\geq 1$" if p["positive"] else ""
         space = min(31, 4 + len(layout["equations"]) * 2 + len(layout["draws"]) // 2)
         lines.extend([rf"\par\needspace{{{space}\baselineskip}}\bigskip",
-                      rf"\leavevmode\hypertarget{{eq{i}}}{{}}\llap{{\scriptsize\sffamily"
-                      rf"\hyperlink{{alg{i}}}{{Graph}}\hspace{{8pt}}}}"
-                      rf"\textbf{{{title}.}}\quad "
-                      rf"$\mathsf{{{label}}}\bigl({args}\bigr)$" + bound + "."])
-        for j, (cue, formulas, inline) in enumerate(_paragraphs(p)):
-            phrase = cue.translate(_TEX_ESCAPES)
+                      rf"\leavevmode\hypertarget{{eq{i}}}{{}}%",
+                      rf"\llap{{\scriptsize\sffamily\hyperlink{{alg{i}}}{{Graph}}\hspace{{8pt}}}}%",
+                      r"\rlap{\hspace*{\dimexpr\linewidth+8pt\relax}\scriptsize\sffamily"
+                      rf"\hyperlink{{bind{i}}}{{Definitions}}}}%",
+                      rf"\textbf{{{title}.}}\quad \(\mathsf{{{label}}}({args})\)" + bound + "."])
+        if bindings:
+            lines.append("Write " + _tex_run(bindings, inline=True) + ".")
+        for cue, formulas, inline in _paragraphs(p):
+            lines.append(cue.translate(_TEX_ESCAPES))
             math = _tex_run(formulas, inline=inline)
-            if not j:
-                lines[-1] += " " + phrase
-            else:
-                lines.append(r"\par\nobreak\smallskip " + phrase)
-            if inline:
-                lines[-1] += " " + math + "."
-            else:
-                lines.append(r"\par\nobreak\smallskip{\centering\lineskiplimit=3pt\lineskip=4pt " + math + r".\par}")
-        lines.append(rf"\hfill{{\scriptsize\sffamily\hyperlink{{bind{i}}}{{Definitions}}}}\par")
-    return lines
+            lines.append(math + "." if inline else math)
+        lines.append(r"\par")
+    return lines + [r"\endgroup"]
 
 
 def latex_document(report: dict) -> str:
@@ -973,7 +978,7 @@ def latex_document(report: dict) -> str:
     env = "LeanSource"
     while any(env in row["source"] for row in sources + bindings) or any(env in term for term in terms):
         env += "X"
-    lines = [_TEX_PREAMBLE, report["paper"].get("macros", ""),
+    lines = [_TEX_PREAMBLE,
              rf"\DefineVerbatimEnvironment{{{env}}}{{Verbatim}}{{}}",
              r"\begin{document}\raggedright",
              r"\title{" + report["name"].translate(_TEX_ESCAPES) + r"}\maketitle",

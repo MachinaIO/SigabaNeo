@@ -49,14 +49,6 @@ def Layout.valid (v : Layout) : Bool :=
     (v.rows.map Prod.fst).all (fun key ↦ !drawn.contains key) &&
     !(names ++ drawn).any Symbol.numeral
 
-/-- The exact formula strings used in the document have no alternative parse. -/
-theorem Layout.readback (v : Layout) :
-    (v.formulas.map Formula.latex).mapM Formula.parse = some v.formulas := by
-  generalize v.formulas = xs
-  induction xs with
-  | nil => rfl
-  | cons x xs ih => simp [Formula.latex_roundtrip, ih]
-
 /-- A port may introduce a component or name the fields of a key or ciphertext. -/
 inductive Argument where
   | name (key : Symbol)
@@ -166,18 +158,12 @@ def Page.atIndex (p : Page g ops) (n : ℕ) : Layout :=
 
 def Page.layout (p : Page g ops) : Layout := p.atIndex 0
 
-theorem Page.readback (p : Page g ops) (n : ℕ) :
-    (p.layout.formulas.map Formula.latex).mapM Formula.parse =
-      some (p.atIndex n).formulas := by
-  unfold Page.atIndex
-  rw [p.stable n]
-  exact p.layout.readback
-
-/-- Connect each printed formula, including every draw and returned component, to the
-typed computation whose joint execution law is part of the page. -/
+/-- The layout is stable across sizes and the calculation has the graph's execution law. -/
 theorem Page.certified (p : Page g ops) (n : ℕ) :
-    (p.layout.formulas.map Formula.latex).mapM Formula.parse = some (p.atIndex n).formulas ∧
-    p.law.Sound := ⟨p.readback n, p.law.sound⟩
+    p.layout = p.atIndex n ∧ p.law.Sound := by
+  refine ⟨?_, p.law.sound⟩
+  unfold Page.layout Page.atIndex
+  rw [p.stable n]
 
 /-- Exact pseudocode is always available. A mathematical presentation covers the complete
 ordered algorithm list, including auxiliary algorithms. The two modes are visibly distinct. -/

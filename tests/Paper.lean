@@ -10,37 +10,37 @@ open SigabaNeo.Lattices.PKE.Regev.Paper
 
 example : Regev.data.paper = book := rfl
 
-example : (parameters.formulas.map Formula.latex).mapM Formula.parse = some parameters.formulas ∧
-    parameters.Sound := parameters.certified
+example : parameters.Sound := parameters.certified
 
 #guard parameters.formulas.length == 5
 #guard Header.fixedSizes parameters == []
-#guard (parameters.formulas[2]!).latex == "\\SNeq { q } { \\SNpower { 2 } { K } }"
-#guard (Term.numeral 1024).latex == "\\SNdigits { \\SNdigits { \\SNdigits { 1 } { 0 } } { 2 } } { 4 }"
+#guard (parameters.formulas[2]!).latex == "q = 2^{K}"
+#guard (Term.numeral 1024).latex == "1024"
 #guard (Header.valid (g := Regev.regev)
     (.bind .kappa (.derived id) (.var .kappa) (fun _ ↦ rfl) .done)) == false
 
-example (n : ℕ) :
-    (encPage.layout.formulas.map Formula.latex).mapM Formula.parse =
-      some (encPage.atIndex n).formulas ∧ encPage.law.Sound :=
+example (n : ℕ) : encPage.layout = encPage.atIndex n ∧ encPage.law.Sound :=
   encPage.certified n
-
-example (a b : Formula) (h : a.latex = b.latex) : a = b :=
-  Formula.latex_injective h
 
 private def scope : Scope := [(.x, ℕ), (.y, ℕ), (.z, ℕ)]
 private def expr : Term scope ℕ := .sub (.var .x) (.add (.var .y) (.var .z))
 
 example : expr.eval (10, 4, 2, ()) = 4 := rfl
 
-#guard expr.formula.latex ==
-  "\\SNsub { \\mathbf{x} } { \\SNparen { \\SNadd { \\mathbf{y} } { \\mathbf{z} } } }"
-#guard Formula.parse expr.formula.latex == some expr.formula
-#guard Formula.parse (" " ++ expr.formula.latex) == none
-#guard Formula.parse (expr.formula.latex ++ " }") == none
-#guard Formula.parse "\\SNsub { \\mathbf{x} } {" == none
-#guard Formula.parse "\\input{untrusted}" == none
-#guard Formula.parse "\\mathbf{x} \\mathbf{y}" == none
+#guard expr.formula.latex == "\\mathbf{x} - (\\mathbf{y} + \\mathbf{z})"
+#guard (Term.mul (Term.nat (Γ := scope) 2) (Term.nat 3)).formula.latex == "2 \\cdot 3"
+#guard (Term.mul (α := ℕ) (Term.var (Γ := scope) .x)
+  (Term.add (.var .y) (.var .z))).formula.latex == "\\mathbf{x} (\\mathbf{y} + \\mathbf{z})"
+#guard (Formula.binary .index (.atom .Aaut) (.atom .k)).latex ==
+  "\\mathbf{A}^{\\mathsf{aut}}_{k}"
+#guard (Formula.binary .index (.atom .A0) (.atom .i)).latex ==
+  "{\\mathbf{A}_{0}}_{i}"
+#guard (Formula.binary .power (.atom .chiE) (.atom .mB)).latex == "\\chi_{e}^{m_B}"
+#guard (encPage.layout.equations[1]!).latex == "\\mathbf{u} \\coloneqq \\mathbf{A}^\\top \\mathbf{r}"
+#guard (encPage.layout.equations[2]!).latex ==
+  "v \\coloneqq \\langle \\mathbf{b}, \\mathbf{r} \\rangle + \\frac{q}{2} \\mu"
+#guard (encPage.layout.samples[1]!).latex == "\\mathbf{r} \\xleftarrow{\\$} \\{0,1\\}^{m}"
+
 #guard (Layout.mk [.x] [(.x, .atom .x)] [.x] [] [.atom .security]).valid == false
 #guard (Layout.mk [.x] [(.z, .atom .x)] [.z] [(.z, .atom .y)] [.atom .security]).valid == false
 #guard (Layout.mk [.x] [(.z, .atom .x)] [.z] [(.x, .atom .e), (.x, .atom .b)] [.atom .security]).valid == false
@@ -70,7 +70,6 @@ example : True := by
   fail_if_success let _ : Law Regev.regev "Enc" .positive encModel 2 := encPage.law
   trivial
 
-#print axioms SigabaNeo.Paper.Formula.parse_iff
 #print axioms SigabaNeo.Paper.Parameters.certified
 #print axioms SigabaNeo.Paper.Page.certified
 #print axioms SigabaNeo.Lattices.PKE.Regev.Paper.book

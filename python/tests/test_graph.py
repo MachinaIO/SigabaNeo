@@ -339,15 +339,29 @@ class PaperReport(unittest.TestCase):
     def test_one_source_for_the_article(self):
         paper = self.report["paper"]
         self.assertEqual(paper["mode"], "equations")
-        self.assertEqual(paper["readback"], "SigabaNeo.Paper.Page.certified")
+        self.assertNotIn("readback", paper)
+        self.assertNotIn("macros", paper)
+        self.assertNotIn(r"\SN", self.tex)
+        self.assertNotIn("parse back", self.html)
         self.assertEqual([p["algorithm"] for p in paper["pages"]], ["KeyGen", "Enc", "Dec"])
         self.assertEqual(self.tex.count(r"\section{Construction}"), 1)
         body = self.tex.split(r"\section{Construction}")[1].split(r"\clearpage")[0]
-        self.assertIn(r"\mathsf{Enc}\bigl(", body)
+        self.assertIn(r"\mathsf{Enc}(\mathsf{pk}, \mu)", body)
+        self.assertIn(r"Write \(\mathsf{pk} = (\rho, \mathbf{b})\).", body)
+        self.assertIn(r"\mathsf{Dec}(\mathsf{sk}, \mathsf{ct})", body)
+        self.assertIn(r"Write \(\mathsf{sk} = \mathbf{s}\) and "
+                      r"\(\mathsf{ct} = (\mathbf{u}, v)\).", body)
         self.assertNotIn(r"\emph{Bindings}", body)
-        self.assertIn(r"\SNsample { \rho }", body)
-        self.assertIn(r"\SNassign { \mathsf{ct} }", body)
-        self.assertIn(r"\SNtrans { \mathbf{A} }", body)
+        self.assertIn(r"\rho \xleftarrow{\$} \{0,1\}^{\kappa}", body)
+        self.assertIn(r"\mathsf{ct} \coloneqq (\mathbf{u}, v)", body)
+        self.assertIn(r"\mathbf{u} \coloneqq \mathbf{A}^\top \mathbf{r}", body)
+        self.assertIn(r"v \coloneqq \langle \mathbf{b}, \mathbf{r} \rangle + \frac{q}{2} \mu", body)
+        self.assertIn(r"\begin{gather*}", body)
+        self.assertIn("<mo>⊤</mo>", self.html)
+        self.assertIn("<mfrac><mi>q</mi><mn>2</mn></mfrac>", self.html)
+        pk, mu = paper["pages"][1]["layout"]["arguments"]
+        signature = f'Enc({pk["binder"]["mathml"]}, {mu["mathml"]})'
+        self.assertIn(signature + '</span>. Write ' + pk["mathml"] + '.', self.html)
         self.assertNotIn("including the final oracle state", body)
         self.assertIn("final oracle state", self.tex)
         self.assertIn("final oracle state", self.html)
@@ -365,11 +379,31 @@ class PaperReport(unittest.TestCase):
                     self.assertIn(expr["latex"], self.tex)
                     self.assertIn(expr["mathml"], self.html)
                     if key in ("draws", "equations"):
-                        token = r"\PaperFormula{" + expr["latex"] + "}"
+                        token = expr["latex"]
                         cursor = body.index(token, cursor) + len(token)
             sources = {d["name"]: d["source"] for d in p["definitions"]}
             for root in (p["model"], p["draw"]):
                 self.assertIn(sources[root], self.tex)
+
+    @unittest.skipUnless(shutil.which("xelatex") or shutil.which("lualatex"), "needs Unicode TeX")
+    def test_formulas_work_in_an_ordinary_article(self):
+        # The snippet has no access to the report preamble or its layout commands.
+        paper = self.report["paper"]
+        formulas = paper["parameters"] + [n["symbol"] for n in paper["notation"]]
+        for p in paper["pages"]:
+            for key in sigaba_graph.PAPER_FIELDS:
+                formulas.extend(p["layout"][key])
+        lines = [r"\documentclass{article}", r"\usepackage{amsmath,amssymb,mathtools}",
+                 r"\begin{document}"]
+        lines.extend(r"\[" + f["latex"] + r"\]" for f in formulas)
+        lines.append(r"\end{document}")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "document.tex").write_text("\n".join(lines))
+            self.assertTrue(sigaba_graph._render_pdf(folder, 60).is_file())
+            log = (folder / "document.log").read_text()
+            self.assertNotIn("Overfull", log)
+            self.assertNotIn("Missing character", log)
 
     def test_ordered_runs_are_balanced(self):
         for n in range(1, 24):
@@ -384,11 +418,12 @@ class PaperReport(unittest.TestCase):
         header = self.report["paper"]["header"]
         equations = self.report["paper"]["parameters"]
         self.assertEqual(len(equations), 5)
-        self.assertIn(r"\SNeq { q } { \SNpower { 2 } { K } }", self.tex)
+        self.assertIn(r"q = 2^{K}", self.tex)
+        self.assertIn(r"d = (\kappa + 1)^{3}", self.tex)
         self.assertIn(header["source"], self.tex)
         self.assertIn(header["name"], self.html)
         for f in equations:
-            self.assertIn(r"\PaperFormula{" + f["latex"] + "}", self.tex)
+            self.assertIn(f["latex"], self.tex)
             self.assertIn(f["mathml"], self.html)
         altered = copy.deepcopy(self.report)
         altered["paper"]["parameters"].pop()
@@ -467,7 +502,10 @@ class PaperReport(unittest.TestCase):
                 code, result = sigaba_graph.dispatch(args)
                 self.assertEqual(code, 0)
                 self.assertTrue(result["matches"] and result["comparedVerdict"])
-                for old, new in [(r"\SNadd {", r"\SNsub {"), ("#1+#2", "#1-#2"),
+                for old, new in [(r"\rangle + \frac", r"\rangle - \frac"),
+                                 (r"\mathbf{A}^\top", r"\mathbf{A}"),
+                                 (r"\usepackage{amsmath", r"\usepackage{other"),
+                                 (r"\mathbf{u} \coloneqq", r"\mathbf{u}  \coloneqq"),
                                  (r"\end{document}", r"\input{other}\end{document}")]:
                     with self.subTest(old=old):
                         self.assertIn(old, self.tex)

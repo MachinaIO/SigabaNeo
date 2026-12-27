@@ -32,8 +32,7 @@ example : AdvancedEncryption.ExpLUT.data.graph = AdvancedEncryption.ExpLUT.Arch.
 example : AdvancedEncryption.ExpLUT.data.paper = AdvancedEncryption.ExpLUT.Arch.Paper.book := rfl
 
 open AdvancedEncryption.ExpLUT.Arch.Paper in
-example : (parameters.formulas.map SigabaNeo.Paper.Formula.latex).mapM SigabaNeo.Paper.Formula.parse =
-    some parameters.formulas ∧ parameters.Sound := parameters.certified
+example : parameters.Sound := parameters.certified
 
 open AdvancedEncryption.ExpLUT.Arch.Paper in
 example : parameters.formulas.length = 12 := rfl
@@ -45,8 +44,8 @@ open AdvancedEncryption.ExpLUT.Arch.Paper in
 example : parameters.formulas.head? = some (.binary .member (.atom .w) (.atom .positiveNat)) := rfl
 
 open AdvancedEncryption.ExpLUT.Arch.Paper in
-example (n : ℕ) : (keyPage.layout.formulas.map SigabaNeo.Paper.Formula.latex).mapM SigabaNeo.Paper.Formula.parse =
-    some (keyPage.atIndex n).formulas ∧ keyPage.law.Sound := keyPage.certified n
+example (n : ℕ) : keyPage.layout = keyPage.atIndex n ∧ keyPage.law.Sound :=
+  keyPage.certified n
 
 open AdvancedEncryption.ExpLUT.Arch.Paper in
 example : keyPage.start = .positive ∧ decPage.start = .positive ∧

@@ -1,4 +1,4 @@
-import SigabaNeo.Trusted.Paper.Codec
+import SigabaNeo.Trusted.Paper.Alphabet
 import Mathlib.Data.Matrix.Mul
 import Mathlib.Data.Nat.Log
 import Mathlib.Data.Fin.VecNotation
@@ -106,8 +106,7 @@ noncomputable def eval {Γ : Scope} {α : Type} : Term Γ α → Values Γ → �
   | @Term.mem _ _ _ x xs, env => decide (x.eval env ∈ xs.eval env)
   | .branch test yes no, env => if test.eval env then yes.eval env else no.eval env
 
-/-- Parentheses are part of the reversible syntax. In particular multiplication of a sum
-and subtraction of a difference cannot be read as a differently associated expression. -/
+/-- Preserve grouping when a subexpression would otherwise bind to its neighbour. -/
 def group (p : Nat) (e : Formula) : Formula :=
   let prec := match e with
     | .binary .otherwise .. | .binary .equal .. | .binary .member .. => 0
@@ -135,7 +134,7 @@ private def digit : Nat → Symbol
   | 0 => .zero | 1 => .one | 2 => .two | 3 => .three | 4 => .four
   | 5 => .five | 6 => .six | 7 => .seven | 8 => .eight | _ => .nine
 
-/-- Distinct argument braces keep a decimal numeral distinct from a product. -/
+/-- A sequence of digits forms a single numeral in both renderers. -/
 def numeral (n : Nat) : Formula :=
   if h : n < 10 then .atom (digit n)
   else .binary .decimal (numeral (n / 10)) (.atom (digit (n % 10)))
@@ -171,9 +170,6 @@ def formula {Γ : Scope} {α : Type} : Term Γ α → Formula
   | @Term.mem _ _ _ x xs => .binary .member x.formula xs.formula
   | .branch test yes no =>
     .binary .otherwise (.binary .whenTrue yes.formula test.formula) no.formula
-
-theorem printed (t : Term Γ α) : Formula.parse t.formula.latex = some t.formula :=
-  Formula.latex_roundtrip _
 
 end Term
 

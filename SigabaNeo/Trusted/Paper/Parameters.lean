@@ -57,16 +57,10 @@ def Parameters.Sound {Γ : Scope} {env : ℕ → Values Γ} : Parameters g Γ en
   | @Parameters.bind _ _ vals _ source rhs _ rest =>
     (∀ κ, source.value κ = rhs.eval (vals κ)) ∧ rest.Sound
 
-theorem Parameters.certified (p : Parameters g Γ env) :
-    (p.formulas.map Formula.latex).mapM Formula.parse = some p.formulas ∧ p.Sound := by
-  constructor
-  · generalize p.formulas = xs
-    induction xs with
-    | nil => rfl
-    | cons x xs ih => simp [Formula.latex_roundtrip, ih]
-  · induction p with
-    | done => exact True.intro
-    | fixed _ _ _ h _ ih | bind _ _ _ h _ ih => exact ⟨h, ih⟩
+theorem Parameters.certified (p : Parameters g Γ env) : p.Sound := by
+  induction p with
+  | done => exact True.intro
+  | fixed _ _ _ h _ ih | bind _ _ _ h _ ih => exact ⟨h, ih⟩
 
 def Parameters.fixedSizes {Γ : Scope} {env : ℕ → Values Γ} :
     Parameters g Γ env → List (String × Symbol)

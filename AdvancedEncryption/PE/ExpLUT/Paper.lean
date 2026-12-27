@@ -148,7 +148,7 @@ def encScope (D : Dims) (κ : ℕ) : Scope :=
    (.aut, ((Jh D → Mat D) × Helpers D) → BitPos D → Mat D), (.digits, Mat D → Digit D → Rg D),
    (.eaut, BitPos D → Digit D → Row D), (.Ain, Pos κ → Digit D → Mat D),
    (.ein, Pos κ → Digit D → Row D), (.A0, Mat D), (.e0, Row D), (.d, Secret D),
-   (.em, Rg D), (.half, Rg D), (.m, Rg D)]
+   (.em, Rg D), (.ceilHalf, Rg D), (.m, Rg D)]
 
 def encBindings (D : Dims) (κ : ℕ) (arg : MPKt D κ × Growing.Attribute κ × Bool)
     (r : EncCoins (setting D) (Wb D) (Jh D) (Pos κ)) : Values (encScope D κ) :=
@@ -194,7 +194,7 @@ def encBody (D : Dims) (κ : ℕ) : Calculation (encScope D κ) (CTParts D κ) :
   .bind .c0 (.add (.sub (.vecMat (.var .s) (.var .A0))
                          (.vecMat (.var .s) (.var .G))) (.var .e0)) <|
   .bind .cm (.add (.add (.dot (.var .s) (.var .d)) (.var .em))
-      (.mul (α := Rg D) (.var .half) (.var .m))) <|
+      (.mul (α := Rg D) (.var .ceilHalf) (.var .m))) <|
   .output .ct (.pair (.var .b) (.pair (.var .h) (.pair (.var .caut) (.pair (.var .cBot)
     (.pair (.var .cin) (.pair (.var .c0) (.var .cm)))))))
 

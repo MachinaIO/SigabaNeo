@@ -71,7 +71,6 @@ def extract (theoremName : Name) (source : Name → MetaM String) : MetaM Json :
     ("fixedSizes", .arr (doc.fixedSizes.map fun (name, key) ↦
       Json.mkObj [("name", name), ("symbol", formulaJson (.atom key))]).toArray),
     ("header", Json.mkObj [("name", toJson header), ("source", toJson (← source header))]),
-    ("notation", notationJson (doc.pages.toList.map (·.layout))),
-    ("macros", macros), ("readback", toJson ``Page.certified)]
+    ("notation", notationJson (doc.pages.toList.map (·.layout)))]
 
 end SigabaNeoLatex

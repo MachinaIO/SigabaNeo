@@ -85,23 +85,49 @@ The appendix includes the header, the models, the samplers and their local helpe
 A reviewer may need to follow imported definitions in the checkout. A submission cannot
 supply arbitrary TeX, macros, captions or prose to replace an equation.
 
+## What a reader sees
+
+In Regev encryption, the call is $\mathsf{Enc}(\mathsf{pk}, \mu)$. The next sentence
+unpacks the public key as $\mathsf{pk} = (\rho, \mathbf{b})$. The two ciphertext components
+come from these rows of the typed calculation.
+
+```lean
+.bind .u (.matVec (.transpose (.var .A)) (.var .r)) <|
+.bind .res (.add (.dot (.var .b) (.var .r)) (.mul (.var .half) (.var .mu))) <|
+```
+
+Their generated source can be used in a paper with amsmath, amssymb and mathtools.
+
+```latex
+\[
+  \mathbf{u} \coloneqq \mathbf{A}^\top \mathbf{r}, \qquad
+  v \coloneqq \langle \mathbf{b}, \mathbf{r} \rangle + \frac{q}{2} \mu.
+\]
+```
+
+The [notation table and printer](../SigabaNeo/Trusted/Paper/Notation.lean) use ordinary
+operators, subscripts, matrix environments and cases. For Regev, $q = 2^K$ and the message
+coefficient is exactly $q/2$. For ExpLUT, $q = 2^K - 1$ and the coefficient is
+$\lceil q/2 \rceil$. The [MathML renderer](../SigabaNeoLatex/Render.lean) uses the same
+symbols. To change how a term looks, review both renderings and their examples in
+[the notation tests](../tests/Paper.lean).
+
 ## What to check
 
 | Question | Evidence |
 | --- | --- |
-| Does this exact formula string recover its syntax tree? | [`Formula.parse_iff` and `latex_roundtrip`](../SigabaNeo/Trusted/Paper/Codec.lean) prove canonical readback. Extra tokens and alternative spellings are rejected. |
-| Are the printed parameter equalities true? | [`Parameters.certified`](../SigabaNeo/Trusted/Paper/Parameters.lean) combines readback and the equalities and fixed size conditions for the declared sources at all indices. |
-| Does the calculation agree with the graph? | [`Page.certified`](../SigabaNeo/Trusted/Paper.lean) combines readback at every declared index and the page's joint execution law. |
+| Are the parameter equations true? | [`Parameters.certified`](../SigabaNeo/Trusted/Paper/Parameters.lean) proves the equalities and fixed size conditions for the declared sources at every index. |
+| Does the calculation agree with the graph? | [`Page.certified`](../SigabaNeo/Trusted/Paper.lean) establishes the same layout at every declared index and the page's joint execution law. |
 | Are the formulas from the selected submission? | The [checker](../SigabaNeo/Trusted/Check.lean) replays the theorem and data, checks their axiom dependencies and [reads the book](../SigabaNeo/Trusted/Paper/Inspect.lean) by kernel conversion. The successful verdict carries the ordered parameter formulas, arguments, draws, equations, outputs, slots and domains. |
-| Was the TeX edited after generation? | `graph check-tex` regenerates the complete UTF-8 document and compares every byte, including the preamble, macros and appendix. With `--verdict` it also checks the declaration identifiers and ordered mathematical evidence. |
+| Was the TeX edited after generation? | `graph check-tex` regenerates the complete UTF-8 document and compares every byte, including the preamble and appendix. With `--verdict` it also checks the declaration identifiers and ordered mathematical evidence. |
 | Which parts need review? | The intended domain, input and output representations, binding functions, type class instances, names of laws, dimensions and axes, mathematical glyphs, legend, paragraph cues and the actual rendered result. |
 
-The parser covers the closed [formula vocabulary](../SigabaNeo/Trusted/Paper/Alphabet.lean).
-It recovers an untyped display tree. It does not infer types, recover arbitrary Lean code
-from a PDF, or prove how a TeX engine, font or browser displays a glyph. The
-[rendering library](../SigabaNeoLatex.lean) supplies the fixed macros, MathML and reading
-cues. The [CLI](../python/sigaba_graph.py) composes the complete document once. A change to
-an operator in the preamble can leave the body unchanged and will still fail the byte check.
+Lean checks the typed calculation, the layout and the stated execution law. The mapping
+from a formula to its printed notation is a human-reviewed convention. The
+[rendering library](../SigabaNeoLatex.lean) and [CLI](../python/sigaba_graph.py) produce
+the article from the layout. The checker never parses TeX. Even a change in whitespace
+fails the byte comparison. Regenerate the verdict and document together after changing
+the notation.
 
 `report` and `check-tex` first build the selected imports to avoid reading stale compiled
 modules. They run Lean in the selected project. Only use them on a checkout

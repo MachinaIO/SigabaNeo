@@ -215,7 +215,7 @@ The graph determines each algorithm's work `W`, latency `L` and IR sum `S`. Each
 Lean meaning and a machine implementation with a proof of its exact step count.
 The [Regev construction](SigabaNeoStd/Lattices/PKE/Regev/Paper.lean) presents these algorithms
 as parameter equations, draws and calculations. Lean checks the parameter equations and
-the joint output law, including the oracle state. `sigaba graph report` produces LaTeX,
+the joint output law, including the oracle state. `sigaba graph report` produces standard LaTeX,
 a web page and a review diff. `sigaba graph check-tex` compares a saved document with a
 fresh generation. See [Writing and checking a construction](docs/PAPER.md).
 For a small graph, see the [schoolbook versus NTT polynomial product](SigabaNeoStd/Graph/Examples/PolyMul.lean).
