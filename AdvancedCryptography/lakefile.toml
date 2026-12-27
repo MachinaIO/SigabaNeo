@@ -11,7 +11,7 @@ packagesDir = "../.lake/packages"
 name = "SigabaNeo"
 path = ".."
 
-# PredicateEncryption comes from Std. PE contains the problem and its implementation.
+# PE contains the predicate-encryption project. Obfuscation contains its own primitives.
 [[lean_lib]]
 name = "AdvancedCryptography"
-globs = ["AdvancedCryptography", "PE.+"]
+globs = ["AdvancedCryptography", "PE.+", "Obfuscation.+"]

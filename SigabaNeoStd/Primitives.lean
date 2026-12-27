@@ -2,7 +2,6 @@ import SigabaNeoStd.Primitives.Cipher
 import SigabaNeoStd.Primitives.EpsDUF
 import SigabaNeoStd.Primitives.EpsPUF
 import SigabaNeoStd.Primitives.EpsUHF
-import SigabaNeoStd.Primitives.IdealObfuscation
 import SigabaNeoStd.Primitives.KeyAgreement
 import SigabaNeoStd.Primitives.MultiQueryUHF
 import SigabaNeoStd.Primitives.PredicateEncryption

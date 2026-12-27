@@ -5,10 +5,10 @@ A complete solution uses five declarations. The
 problem declarations. The [DSL tests](../SigabaNeoDSL/Tests/)
 also show named settings and several instances of the same game or oracle.
 
-See the standard [strong PRF](../SigabaNeoStd/Primitives/StrongPRF.lean),
+The [strong PRF](../SigabaNeoStd/Primitives/StrongPRF.lean),
 [pseudorandom oracle](../SigabaNeoStd/Oracles/PseudorandomOracle.lean) and
-[ideal obfuscation](../SigabaNeoStd/Primitives/IdealObfuscation.lean) definitions for
-examples with independent input and output widths. The primitive and oracle blocks
+[ideal obfuscation](../AdvancedCryptography/Obfuscation/IdealObfuscation.lean) definitions
+illustrate independent input and output widths. The primitive and oracle blocks
 declare the reusable interfaces. A concrete `sigaba problem` supplies its settings by
 name as in the [standard library tests](../SigabaNeoStd/Tests/OracleModels/SizedPRF.lean).
 
@@ -578,7 +578,7 @@ requires this experiment to be hard to distinguish from public evaluation at tar
 `t`. Any reduction must reproduce the entire view, including auxiliary data, from
 this interface.
 
-[`IdealObfuscation`](../SigabaNeoStd/Primitives/IdealObfuscation.lean) is defined
+[`IdealObfuscation`](../AdvancedCryptography/Obfuscation/IdealObfuscation.lean) is defined
 independently of any specific oracle model (such as `RandomOracle` or
 `PseudorandomOracle`). A problem supplies any mediated oracle (`advDirect := fun _ ↦ false`,
 which preserves `isPublic` for honest algorithms and the real-world `Query` handler while

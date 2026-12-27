@@ -16,10 +16,10 @@ lake build > /dev/null
   cd AdvancedCryptography
   lake build > /dev/null
   lake env lean ../tests/VerifiedGraphs.lean
+  lake env lean ../tests/OracleModels.lean
 )
 lake env lean tests/Standings.lean
 lake env lean tests/Submission.lean
-lake env lean tests/OracleModels.lean
 lake env lean tests/Graph.lean
 if [[ "${1:-}" == "--serial" ]]; then
   shift

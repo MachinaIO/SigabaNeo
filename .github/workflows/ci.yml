@@ -45,7 +45,10 @@ jobs:
           ./bin/sigaba doctor --json
       - name: Check graph costs and both graph submissions
         run: |
-          lake build SigabaNeoStd.Lattices.PKE.Regev SigabaNeoStd.Graph.Examples.PolyMul \
+          lake build SigabaNeoStd.Tests.OracleModels.SizedPRF \
+            SigabaNeoStd.Tests.OracleModels.AccessModes SigabaNeoStd.Oracles.PseudorandomOracle \
+            SigabaNeoStd.Oracles.RandomOracle.Implementation \
+            SigabaNeoStd.Lattices.PKE.Regev SigabaNeoStd.Graph.Examples.PolyMul \
             SigabaNeoStd.Graph.SubmissionReport SigabaNeoDSL.Tests.Examples \
             SigabaNeoStd.Tests.Submission.Schoolbook SigabaNeoStd.Tests.Submission.Transform
           lake env lean tests/Graph.lean
@@ -55,6 +58,7 @@ jobs:
           cd AdvancedCryptography
           lake build
           lake env lean ../tests/VerifiedGraphs.lean
+          lake env lean ../tests/OracleModels.lean
       - name: Restore reports for the exact base commit
         if: github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

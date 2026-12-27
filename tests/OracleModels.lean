@@ -1,9 +1,10 @@
 import SigabaNeoStd.Tests.OracleModels.SizedPRF
 import SigabaNeoStd.Tests.OracleModels.AccessModes
-import SigabaNeoStd
+import SigabaNeoStd.Oracles.PseudorandomOracle
 import SigabaNeoStd.Oracles.RandomOracle.Implementation
+import Obfuscation.IdealObfuscation
 
-/-! Exercise the public PrO and ideal-obfuscation declarations through the std import. -/
+/-! Exercise the Std oracle models with the ideal primitive from AdvancedCryptography. -/
 
 namespace SigabaNeo.Tests.OracleModels
 
