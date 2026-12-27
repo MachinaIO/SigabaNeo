@@ -119,7 +119,7 @@ def glyph : Symbol → String × String
   | .chiFl => ("\\chi_{\\mathsf{fl}}", "<msub><mi>χ</mi><mi>fl</mi></msub>")
   | .ringLaw => ("\\mathcal{R}_{K,q}", "<msub><mi>ℛ</mi><mrow><mi>K</mi><mo>,</mo><mi>q</mi></mrow></msub>")
   | .bigBox => ("\\mathcal{B}_{\\mathrm{lg}}", "<msub><mi>ℬ</mi><mi mathvariant=\"normal\">lg</mi></msub>")
-  | .reply => ("\\omega_{A}", "<msub><mi>ω</mi><mi>A</mi></msub>")
+  | .matrixHash => ("H", "<mi>H</mi>")
   | .vAut => ("\\mathbf{s}^{\\mathsf{aut}}", "<msup><mi mathvariant=\"bold\">s</mi><mi>aut</mi></msup>")
   | .vHelp => ("\\mathbf{s}^{\\mathsf{h}}", "<msup><mi mathvariant=\"bold\">s</mi><mi>h</mi></msup>")
   | .parameterQ => ("q", "<mi>q</mi>")

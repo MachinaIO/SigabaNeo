@@ -18,32 +18,42 @@ abbrev Secret (κ : ℕ) := Vec (dim κ) (width κ)
 abbrev PublicRow (κ : ℕ) := Vec (rows κ) (width κ)
 abbrev Table (κ : ℕ) := Mat (rows κ) (dim κ) (width κ)
 
+/-- H reads the shared oracle's reply as an m by d matrix, one row at a time. -/
+def matrixSource (κ : ℕ) {σ : Type} (oracle : OracleAt 2 σ) (state : σ) (seed : Word) :
+    Source (.binary .app (.atom .matrixHash) (.atom .rho)) (Table κ × σ) :=
+  .unpack (matOf (rows κ) (dim κ) (width κ)) (.query oracle state .rho seed)
+
+theorem matrixSource_law (κ : ℕ) {σ : Type} (oracle : OracleAt 2 σ)
+    (state : σ) (seed : Word) :
+    (matrixSource κ oracle state seed).law =
+      (oracle (0, seed) state).map fun reply ↦
+        (matOf (rows κ) (dim κ) (width κ) reply.1, reply.2) := rfl
+
 def keyScope (κ : ℕ) : Scope :=
-  [(.rho, Word), (.row, Word → Table κ), (.reply, Word), (.s, Secret κ), (.e, PublicRow κ)]
+  [(.rho, Word), (.A, Table κ), (.s, Secret κ), (.e, PublicRow κ)]
 
 def keyBody (κ : ℕ) :
     Calculation (keyScope κ) ((Word × PublicRow κ) × Secret κ) :=
-  .bind .A (.app (.var .row) (.var .reply)) <|
   .bind .b (.add (.matVec (.var .A) (.var .s)) (.var .e))
     (.both (.output .pk (.pair (.var .rho) (.var .b))) (.output .sk (.var .s)))
 
 abbrev keyModel (κ : ℕ) : Model where
   Input := Unit
-  Draw := Word × Word × Secret κ × PublicRow κ
+  Draw := Word × Table κ × Secret κ × PublicRow κ
   ctx := keyScope κ
   Result := (Word × PublicRow κ) × Secret κ
   arguments := .framed (input κ) []
-  bind _ r := (r.1, matOf (rows κ) (dim κ) (width κ), r.2.1, r.2.2.1, r.2.2.2, ())
+  bind _ r := (r.1, r.2.1, r.2.2.1, r.2.2.2, ())
   body := keyBody κ
   pack out := encodeTuple [pkWord out.1.1 out.1.2, skWord out.2]
 
 def keyDraw (κ : ℕ) (_ : Unit) {σ : Type} (oracle : OracleAt 2 σ) (state : σ) :=
   Sampler.take .rho (.uniform .seedSpace (Fin κ → Bool)) fun seed ↦
-  Sampler.take .reply (.query oracle state .rho (List.ofFn seed)) fun reply ↦
+  Sampler.take .A (matrixSource κ oracle state (List.ofFn seed)) fun a ↦
   Sampler.take .s (.uniform .secretSpace (Secret κ)) fun secret ↦
   Sampler.last .e (.iid (Fin (rows κ)) .m
     (.named .etaLaw (ModuleLWE.coeffLaw (2 ^ width κ) (.cbd (noise κ))))) fun error ↦
-      ((List.ofFn seed, reply.1, secret, error), reply.2)
+      ((List.ofFn seed, a.1, secret, error), a.2)
 
 def keyPage : Page regev 2 where
   algorithm := "KeyGen"
@@ -53,7 +63,8 @@ def keyPage : Page regev 2 where
     intro κ arg σ O state
     change (prog κ "KeyGen").runWith O (encodeTuple [input κ]) state = _
     rw [keyGenSpec]
-    simp only [keyDraw, Sampler.run, Source.law, seedLaw, PMF.bind_map, PMF.map_bind, PMF.map_comp]
+    simp only [keyDraw, Sampler.run, matrixSource_law, Source.law, seedLaw, PMF.bind_map,
+      PMF.map_bind, PMF.map_comp, Function.comp_def]
     rfl)
   stable _ := rfl
   valid := by decide +kernel
@@ -61,37 +72,35 @@ def keyPage : Page regev 2 where
 abbrev Message (κ : ℕ) := {ρ : Word // ρ.length = κ} × PublicRow κ × Bool
 
 def encScope (κ : ℕ) : Scope :=
-  [(.rho, Word), (.row, Word → Table κ), (.reply, Word), (.b, PublicRow κ), (.r, PublicRow κ),
+  [(.rho, Word), (.A, Table κ), (.b, PublicRow κ), (.r, PublicRow κ),
     (.half, Zq (width κ)), (.mu, Zq (width κ))]
 
 def encBody (κ : ℕ) : Calculation (encScope κ) (Cipher (dim κ) (width κ)) :=
-  .bind .A (.app (.var .row) (.var .reply)) <|
   .bind .u (.matVec (.transpose (.var .A)) (.var .r)) <|
   .bind .res (.add (.dot (.var .b) (.var .r)) (.mul (.var .half) (.var .mu))) <|
   .output .ct (.pair (.var .u) (.var .res))
 
 abbrev encModel (κ : ℕ) : Model where
   Input := Message κ
-  Draw := Word × Coins (rows κ)
+  Draw := Table κ × Coins (rows κ)
   ctx := encScope κ
   Result := Cipher (dim κ) (width κ)
   arguments := .framed (input κ)
     [(.pair .pk .rho .b, fun arg ↦ pkWord arg.1.val arg.2.1),
      (.name .mu, fun arg ↦ [arg.2.2])]
-  bind arg draw := (arg.1.val, matOf (rows κ) (dim κ) (width κ), draw.1, arg.2.1,
+  bind arg draw := (arg.1.val, draw.1, arg.2.1,
     (fun i ↦ bitVal (draw.2 i)), ↑(2 ^ width κ / 2 : ℕ), bitVal arg.2.2, ())
   body := encBody κ
   pack ct := encodeTuple [ctWord ct]
 
 def encDraw (κ : ℕ) (arg : Message κ) {σ : Type} (oracle : OracleAt 2 σ) (state : σ) :=
-  Sampler.take .reply (.query oracle state .rho arg.1.val) fun reply ↦
+  Sampler.take .A (matrixSource κ oracle state arg.1.val) fun a ↦
   Sampler.last .r (.uniform .maskSpace (Coins (rows κ))) fun mask ↦
-    ((reply.1, mask), reply.2)
+    ((a.1, mask), a.2)
 
-theorem encOutput (κ : ℕ) (arg : Message κ) (reply : Word) (mask : Coins (rows κ)) :
-    (encModel κ).output arg (reply, mask) =
-      encodeTuple [ctWord (Regev.Math.encrypt
-        (matOf (rows κ) (dim κ) (width κ) reply, arg.2.1) arg.2.2 mask)] := by
+theorem encOutput (κ : ℕ) (arg : Message κ) (A : Table κ) (mask : Coins (rows κ)) :
+    (encModel κ).output arg (A, mask) =
+      encodeTuple [ctWord (Regev.Math.encrypt (A, arg.2.1) arg.2.2 mask)] := by
   let q := 2 ^ width κ
   have h : (↑(q / 2 : ℕ) : ZMod q) * bitVal arg.2.2 = encodeBit q arg.2.2 := by
     cases arg.2.2 <;> simp [bitVal, encodeBit]
@@ -109,8 +118,8 @@ def encPage : Page regev 2 where
     change (prog κ "Enc").runWith O
       (encodeTuple [input κ, pkWord a.1.val a.2.1, [a.2.2]]) state = _
     rw [encSpec κ O state a.1.val a.2.1 a.2.2 a.1.property]
-    simp only [encDraw, Sampler.run, Source.law, PMF.map_bind, PMF.map_comp, Function.comp_def,
-      encOutput]
+    simp only [encDraw, Sampler.run, matrixSource_law, Source.law, PMF.bind_map, PMF.map_bind,
+      PMF.map_comp, Function.comp_def, encOutput]
     rfl)
   stable _ := rfl
   valid := by decide +kernel

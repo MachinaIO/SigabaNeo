@@ -19,6 +19,9 @@ example : parameters.Sound := parameters.certified
 #guard (Header.valid (g := Regev.regev)
     (.bind .kappa (.derived id) (.var .kappa) (fun _ ↦ rfl) .done)) == false
 
+example (n : ℕ) : keyPage.layout = keyPage.atIndex n ∧ keyPage.law.Sound :=
+  keyPage.certified n
+
 example (n : ℕ) : encPage.layout = encPage.atIndex n ∧ encPage.law.Sound :=
   encPage.certified n
 
@@ -36,8 +39,11 @@ example : expr.eval (10, 4, 2, ()) = 4 := rfl
 #guard (Formula.binary .index (.atom .A0) (.atom .i)).latex ==
   "{\\mathbf{A}_{0}}_{i}"
 #guard (Formula.binary .power (.atom .chiE) (.atom .mB)).latex == "\\chi_{e}^{m_B}"
-#guard (encPage.layout.equations[1]!).latex == "\\mathbf{u} \\coloneqq \\mathbf{A}^\\top \\mathbf{r}"
-#guard (encPage.layout.equations[2]!).latex ==
+example : keyPage.layout.samples[1]? = encPage.layout.samples[0]? := rfl
+#guard (encPage.layout.samples[0]!).latex == "\\mathbf{A} \\coloneqq H(\\rho)"
+#guard (encPage.layout.equations[0]!).latex ==
+  "\\mathbf{u} \\coloneqq \\mathbf{A}^\\top \\mathbf{r}"
+#guard (encPage.layout.equations[1]!).latex ==
   "v \\coloneqq \\langle \\mathbf{b}, \\mathbf{r} \\rangle + \\frac{q}{2} \\mu"
 #guard (encPage.layout.samples[1]!).latex == "\\mathbf{r} \\xleftarrow{\\$} \\{0,1\\}^{m}"
 
@@ -72,6 +78,7 @@ example : True := by
 
 #print axioms SigabaNeo.Paper.Parameters.certified
 #print axioms SigabaNeo.Paper.Page.certified
+#print axioms SigabaNeo.Lattices.PKE.Regev.Paper.matrixSource_law
 #print axioms SigabaNeo.Lattices.PKE.Regev.Paper.book
 
 end SigabaNeo.Tests.Paper

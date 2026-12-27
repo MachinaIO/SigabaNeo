@@ -88,8 +88,15 @@ supply arbitrary TeX, macros, captions or prose to replace an equation.
 ## What a reader sees
 
 In Regev encryption, the call is $\mathsf{Enc}(\mathsf{pk}, \mu)$. The next sentence
-unpacks the public key as $\mathsf{pk} = (\rho, \mathbf{b})$. The two ciphertext components
-come from these rows of the typed calculation.
+unpacks the public key as $\mathsf{pk} = (\rho, \mathbf{b})$. Both key generation and
+encryption write $\mathbf{A} \coloneqq H(\rho)$. The notation table defines
+$H(\rho) \coloneqq \mathsf{Unpack}(\mathcal{O}_{0}(\rho))$ once. Key generation samples
+$\rho$ and encryption reads it from the public key. In both cases
+[`matrixSource`](../SigabaNeoStd/Lattices/PKE/Regev/Paper.lean) makes one query
+on channel zero. The lemma `matrixSource_law` shows that it reads the reply as an
+$m \times d$ matrix of $K$-bit entries in row order and preserves the returned oracle state.
+
+The two ciphertext components come from these rows of the typed calculation.
 
 ```lean
 .bind .u (.matVec (.transpose (.var .A)) (.var .r)) <|

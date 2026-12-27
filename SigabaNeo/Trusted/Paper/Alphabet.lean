@@ -17,7 +17,7 @@ inductive Symbol where
   | publicKey | eb | ej | e0 | c0 | A0 | B2 | kF | yF | cF | AF | sJ | hJ | HJ | Ain | Aaut
   | cin | caut | ein | eaut | Caut | Cin | kappaF | beta | cmzero | zero | one | firstRow
   | ebot | cBot | seedSpace | secretSpace | maskSpace | etaLaw | hash | chiS | chiE | chiT
-  | chiFl | ringLaw | bigBox | reply | vAut | vHelp | parameterQ | parameterK | alpha | omega
+  | chiFl | ringLaw | bigBox | matrixHash | vAut | vHelp | parameterQ | parameterK | alpha | omega
   | security | two | twoTau | tau | mBar | mB | ell | hSet | dSet | kSet | posDig | autDig | raw | makeY | makeKappa
   | sigmaH | sigmaK
   | three | four | five | six | seven | eight | nine | kappa | eta | dimension | polyRing | quotient
@@ -34,7 +34,7 @@ def all : List Symbol :=
   .publicKey, .eb, .ej, .e0, .c0, .A0, .B2, .kF, .yF, .cF, .AF, .sJ, .hJ, .HJ, .Ain, .Aaut,
   .cin, .caut, .ein, .eaut, .Caut, .Cin, .kappaF, .beta, .cmzero, .zero, .one, .firstRow,
   .ebot, .cBot, .seedSpace, .secretSpace, .maskSpace, .etaLaw, .hash, .chiS, .chiE, .chiT,
-  .chiFl, .ringLaw, .bigBox, .reply, .vAut, .vHelp, .parameterQ, .parameterK, .alpha, .omega,
+  .chiFl, .ringLaw, .bigBox, .matrixHash, .vAut, .vHelp, .parameterQ, .parameterK, .alpha, .omega,
   .security, .two, .twoTau, .tau, .mBar, .mB, .ell, .hSet, .dSet, .kSet, .posDig, .autDig, .raw, .makeY, .makeKappa,
   .sigmaH, .sigmaK,
   .three, .four, .five, .six, .seven, .eight, .nine, .kappa, .eta, .dimension, .polyRing, .quotient,

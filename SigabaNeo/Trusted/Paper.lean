@@ -29,6 +29,7 @@ def Layout.samples (v : Layout) : List Formula :=
   v.draws.map fun (key, rhs) ↦
     match rhs with
     | .unary .uniform space => .binary .uniformDraw (.atom key) space
+    | .binary .app (.atom .matrixHash) _ => .binary .assign (.atom key) rhs
     | dist => .binary .draw (.atom key) dist
 
 /-- A pointwise equation introduces the indices on its left, as in a construction. -/

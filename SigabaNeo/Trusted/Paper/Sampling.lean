@@ -37,6 +37,10 @@ inductive Source : Formula → Type → Type 1 where
   | query {n : ℕ} {σ : Type} (oracle : OracleAt (n + 1) σ) (state : σ)
       (name : Symbol) (input : Word) :
       Source (.binary .app (.atom .hash) (.atom name)) (Word × σ)
+  /-- Interpret a single query as a matrix. Only the reply is decoded, never the state. -/
+  | unpack {name : Symbol} {α σ : Type} (decode : Word → α)
+      (source : Source (.binary .app (.atom .hash) (.atom name)) (Word × σ)) :
+      Source (.binary .app (.atom .matrixHash) (.atom name)) (α × σ)
 
 noncomputable def Source.law {f : Formula} {α : Type} : Source f α → PMF α
   | .named _ μ => μ
@@ -44,6 +48,7 @@ noncomputable def Source.law {f : Formula} {α : Type} : Source f α → PMF α
   | .box _ s h => Cslib.Probability.PMF.uniformOfFinset s h
   | @Source.iid _ _ _ ι _ _ p => Cslib.Probability.PMF.pi fun _ : ι ↦ p.law
   | .query oracle state _ input => oracle (0, input) state
+  | .unpack decode source => source.law.map fun reply ↦ (decode reply.1, reply.2)
 
 abbrev Draws := List (Symbol × Formula)
 

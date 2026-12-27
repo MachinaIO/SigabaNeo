@@ -336,6 +336,26 @@ class PaperReport(unittest.TestCase):
                 for impl in ir["implementations"]:
                     self.assertTrue(impl["source"].strip())
 
+    def test_regev_uses_one_matrix_expansion_in_both_algorithms(self):
+        paper = self.report["paper"]
+        key, enc, dec = paper["pages"]
+        definition = r"H(\rho) \coloneqq \mathsf{Unpack}(\mathcal{O}_{0}(\rho))"
+        [term] = [n["symbol"] for n in paper["notation"] if n["symbol"]["latex"] == definition]
+        self.assertEqual(self.tex.count(definition), 1)
+        self.assertEqual(self.html.count(term["mathml"]), 1)
+        matrix = r"\mathbf{A} \coloneqq H(\rho)"
+        self.assertEqual(self.tex.count(matrix), 2)
+        self.assertNotIn(r"\omega_{A}", self.tex)
+        for page, index in ((key, 1), (enc, 0)):
+            draw = page["layout"]["draws"][index]
+            self.assertEqual(draw["latex"], matrix)
+            self.assertEqual(self.html.count(draw["mathml"]), 2)
+            sources = {d["name"] for d in page["definitions"]}
+            self.assertIn(self.theorem + ".Paper.matrixSource", sources)
+        self.assertFalse(dec["layout"]["draws"])
+        self.assertEqual([sum(line["kind"] == "oracle" for line in a["lines"])
+                          for a in self.report["algorithms"]], [1, 1, 0])
+
     def test_one_source_for_the_article(self):
         paper = self.report["paper"]
         self.assertEqual(paper["mode"], "equations")
@@ -504,6 +524,8 @@ class PaperReport(unittest.TestCase):
                 self.assertTrue(result["matches"] and result["comparedVerdict"])
                 for old, new in [(r"\rangle + \frac", r"\rangle - \frac"),
                                  (r"\mathbf{A}^\top", r"\mathbf{A}"),
+                                 (r"\coloneqq H(\rho)", r"\coloneqq H(\mu)"),
+                                 (r"\mathcal{O}_{0}(\rho)", r"\mathcal{O}_{1}(\rho)"),
                                  (r"\usepackage{amsmath", r"\usepackage{other"),
                                  (r"\mathbf{u} \coloneqq", r"\mathbf{u}  \coloneqq"),
                                  (r"\end{document}", r"\input{other}\end{document}")]:

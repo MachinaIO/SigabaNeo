@@ -23,11 +23,13 @@ private def heading : String → String
 
 /-- A name in a margin or a paragraph is a reading aid. The graph name remains exact. -/
 private def drawCue : Draws → String
-  | [(.rho, .unary .uniform (.atom .seedSpace)), (.reply, .binary .app (.atom .hash) (.atom .rho)),
+  | [(.rho, .unary .uniform (.atom .seedSpace)),
+      (.A, .binary .app (.atom .matrixHash) (.atom .rho)),
       (.s, .unary .uniform (.atom .secretSpace)), (.e, _)] =>
-    "Draw a seed, query the oracle and sample both vectors."
-  | [(.reply, .binary .app (.atom .hash) (.atom .rho)), (.r, .unary .uniform (.atom .maskSpace))] =>
-    "Query the oracle and sample a binary mask."
+    "Draw a seed, derive the matrix and sample both vectors."
+  | [(.A, .binary .app (.atom .matrixHash) (.atom .rho)),
+      (.r, .unary .uniform (.atom .maskSpace))] =>
+    "Recompute the matrix and draw a mask."
   | [(.abar, _), (.T, _), (.B2, _), (.H, _), (.a, _), (.A0, _), (.Ain, _), (.Aaut, _), (.d, _)] =>
     "Sample the trapdoor and the public data as follows."
   | [(.sbar, _), (.eb, _), (.e, _), (.eaut, _), (.ebot, _), (.ein, _), (.e0, _), (.em, _)] =>
@@ -48,8 +50,8 @@ private def nextGroup : List Symbol → Nat × String
   | .caut :: .cin :: _ => (2, "Encode each digit.")
   | .c0 :: .cm :: _ => (2, "Compute the initial row and the message component.")
   | .yF :: .kappaF :: _ => (2, "Evaluate the ciphertext row and its public offset.")
-  | .A :: .u :: .res :: _ => (3, "Compute the ciphertext components.")
-  | .A :: .b :: _ => (2, "Form the public vector.")
+  | .u :: .res :: _ => (2, "Compute the ciphertext components.")
+  | [.b] => (1, "Form the public vector.")
   | .z :: .x :: _ => (2, "Compute the correction.")
   | .kF :: _ => (1, "Apply the acceptance test.")
   | _ => (1, "Compute")
@@ -79,6 +81,7 @@ private def usesSymbol (key : Symbol) : Formula → Bool
 meaning of arbitrary Lean definitions. Only entries present in the construction appear. -/
 private def legend : List (List Symbol × String) :=
   [([.etaLaw], "the centered binomial error law"),
+   ([.matrixHash], "read the public oracle reply row by row in K-bit entries"),
    ([.hash], "the public oracle on seeds"),
    ([.row], "convert an oracle reply into a matrix over the residue ring"),
    ([.msb], "the high bit of the canonical residue"),
@@ -107,6 +110,10 @@ private def notationTerm (key : Symbol) : Formula :=
   let fin := fun bound ↦ Formula.unary .range (.atom bound)
   let eq := fun f ↦ Formula.binary .equal (.atom key) f
   match key with
+  | .matrixHash =>
+    let seed := Formula.atom .rho
+    .binary .assign (.binary .app (.atom .matrixHash) seed)
+      (.binary .app (.atom .row) (.binary .app (.atom .hash) seed))
   | .polyRing => eq (.atom .quotient)
   | .hSet => eq (.binary .times (fin .addr) (fin .two))
   | .kSet => eq (fin .addr)
