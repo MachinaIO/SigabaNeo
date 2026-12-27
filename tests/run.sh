@@ -11,7 +11,9 @@ if [[ " $* " == *" --list "* ]]; then
   exec python3 -B python/tests/run_parallel.py "$@"
 fi
 python3 -B python/check_layout.py
+python3 -B python/check_layout.py --project AssumptionLedger
 lake build > /dev/null
+lake -d AssumptionLedger build > /dev/null
 (
   cd AdvancedEncryption
   lake build > /dev/null

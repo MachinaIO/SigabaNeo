@@ -58,6 +58,7 @@ WEIGHT = {
     "test_distribution": 110,
     "test_migration": 60,
     "test_submission": 90,
+    "test_ledger": 110,
     "test_consumer": 10,
     "test_release": 6,
     "test_cli": 3,
@@ -105,7 +106,7 @@ MEMORY = {"test_benchmark.Certificates": 10, "test_benchmark.Sampling": 10,
           "test_lwemodel_misc": 2, "test_submission": 12,
           "test_project.Binding": 8, "test_project.Approved": 8,
           "test_project.External": 8, "test_project.Setup": 4, "test_distribution": 8,
-          "test_migration": 8}
+          "test_migration": 8, "test_ledger": 6}
 INNER = {"test_benchmark.Certificates", "test_benchmark.Sampling", "test_benchmark.Solutions",
          "test_benchmark.Linking", "test_check.Cases.test_cases"}
 
@@ -117,6 +118,7 @@ FIXTURES = {"tests/cases/": {"test_check"}, "tests/generators/": {"test_benchmar
             ".agents/": {"test_distribution"}, ".claude/": {"test_distribution"},
             "tests/integration/": PROJECT, "tests/prepare_example.py": PROJECT,
             "tests/container_smoke.py": INTERFACE, "bin/": INTERFACE,
+            "AssumptionLedger/": {"test_ledger"},
             ".github/workflows/": INTERFACE, "docker/": INTERFACE, ".dockerignore": INTERFACE}
 IGNORED = ("docs/", "AdvancedEncryption/", "README", "AGENTS.md", "CLAUDE.md", "LICENSE")
 

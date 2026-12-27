@@ -67,7 +67,7 @@ def submissionInfo (c : Name) : MetaM (Name × Json) := do
   let value := data.value.consumeMData
   unless proof.levelParams.isEmpty && proof.type == mkConst target.name &&
       ty.isAppOfArity ``SigabaNeo.Submission 2 &&
-      value.isAppOfArity ``SigabaNeo.Submission.mk 6 do
+      SigabaNeo.Check.isSubmissionCtor value do
     throwError "expected a closed submission theorem {c} for {data.name}"
   let prim := ty.appFn!.appArg!.consumeMData
   let some p := prim.getAppFn.constName? | throwError "missing problem in {data.name}"

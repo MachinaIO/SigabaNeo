@@ -313,6 +313,15 @@ class PaperReport(unittest.TestCase):
         names = {key: decl[key] for key in ("theorem", "module", "problem", "problemModule")}
         cls.evidence = dict(names, verdict="verified", paper=sigaba_graph._paper_evidence(cls.report))
 
+    def test_ci_base_without_a_paper_still_compares_ir_identities(self):
+        base = dict(self.report, schema="sigaba-graph-report/2")
+        del base["paper"]
+        delta = sigaba_graph.diff(base, self.report)
+        self.assertEqual(delta["toReview"], 0)
+        self.assertTrue(all(row["status"] == "unchanged" for row in delta["irs"]))
+        self.assertEqual({row["section"] for row in delta["sourceChanges"]}, {"parameters", "paper"})
+        self.assertIn("KeyGen", sigaba_graph.page(self.report, previous=base))
+
     def test_paper_preserves_the_problem_and_ir_identities(self):
         decl = self.report["submission"]
         self.assertEqual(decl["problem"], "SigabaNeo.Lattices.PKE.BitPKE")
@@ -521,6 +530,22 @@ class SubmissionReport(unittest.TestCase):
         self.assertIn('class="ok">verified', page)
         self.assertIn("Approved problem · not checked", page)
         self.assertIn("supplied by the caller", page)
+        page_el = sigaba_graph.page(
+            self.report,
+            verdict={**evidence, "ledgerEligible": True, "ledgerPremises": [{"eligible": True}]},
+        )
+        self.assertIn('AssumptionLedger · <span class="ok">eligible</span> (1 premise(s))', page_el)
+        page_inel = sigaba_graph.page(
+            self.report,
+            verdict={
+                "theorem": decl["theorem"],
+                "module": decl["module"],
+                "verdict": "rejected",
+                "ledgerEligible": False,
+                "ledgerPremises": [{"eligible": False}],
+            },
+        )
+        self.assertIn('AssumptionLedger · <span class="bad">ineligible</span> (1 premise(s))', page_inel)
         for field in ("theorem", "module", "problem", "problemModule"):
             with self.subTest(field=field), self.assertRaisesRegex(sigaba_graph.Failure, field):
                 sigaba_graph.page(self.report, verdict={**evidence, field: "Other"})

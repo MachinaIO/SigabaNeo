@@ -17,7 +17,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Check Lean module layout and dependencies
-        run: python3 -B python/check_layout.py
+        run: |
+          python3 -B python/check_layout.py
+          python3 -B python/check_layout.py --project AssumptionLedger
       - name: CLI, evidence, portable skill and release metadata
         run: |
           python3 -B -m unittest -v python.tests.test_cli python.tests.test_evidence \
@@ -57,12 +59,16 @@ jobs:
           cd AdvancedEncryption
           lake build
           lake env lean ../tests/VerifiedGraphs.lean
+          cd ..
+          lake -d AssumptionLedger build
+          python3 -B -m unittest discover -s python/tests -p 'test_ledger.py' -v
       - name: Restore reports for the exact base commit
         if: github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: graph-review-base
-          key: graph-reports-v3-${{ github.event.pull_request.base.sha }}
+          # Keep the existing cache namespace so the base ledger snapshot remains available.
+          key: graph-reports-v2-${{ github.event.pull_request.base.sha }}
       - name: Generate and check the construction PDFs, graph pages and IR changes
         shell: bash
         run: |
@@ -82,18 +88,25 @@ jobs:
           }
           render_graph_report regev . SigabaNeoStd.Lattices.PKE.Regev SigabaNeo.Lattices.PKE.Regev
           render_graph_report explut AdvancedEncryption PE.ExpLUT AdvancedEncryption.ExpLUT
+          ./bin/sigaba ledger snapshot --out graph-review/assumption-ledger.json --json
+          if [[ -f "graph-review-base/assumption-ledger.json" ]]; then
+            ./bin/sigaba ledger check-append --base graph-review-base/assumption-ledger.json --json
+          else
+            echo "No base AssumptionLedger snapshot. Skipping append-only diff." >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             mkdir -p graph-review-base
             for name in regev explut; do
               cp "graph-review/$name/report.json" "graph-review-base/$name.json"
             done
+            cp "graph-review/assumption-ledger.json" "graph-review-base/assumption-ledger.json"
           fi
       - name: Cache main branch reports for subsequent reviews
         if: github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: graph-review-base
-          key: graph-reports-v3-${{ github.sha }}
+          key: graph-reports-v2-${{ github.sha }}
       - name: Upload graph pages, PDFs, LaTeX and IR changes
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

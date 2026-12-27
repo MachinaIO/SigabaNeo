@@ -172,9 +172,9 @@ sigaba oracle RandomOracle where
 
 ### 4. Problem ([`BitPKE.lean`](SigabaNeoStd/Lattices/PKE/BitPKE.lean))
 
-Fixes the target message type, security/correctness bounds, allowed assumptions with
-initial strengths, and allowed oracles. `?` marks slots left open for the submission;
-every problem leaves `implementation := ?`, and no problem states algorithm costs.
+The problem fixes the message type, correctness and security targets, allowed assumptions
+and oracles. Regev chooses the LWE regime and states its required rate in the submission.
+A question mark leaves a slot open. Every problem leaves `implementation := ?` open.
 This is what you freeze with `sigaba statement snapshot`.
 
 ```lean
@@ -185,9 +185,7 @@ sigaba problem BitPKE : PublicKeyEncryption where
   Correct.δ := 0
   INDCPA.t := growth(2 ^ κ)
   assumptions
-    DLWE := Lattices.LWE
-      p := parameters κ
-      strength growth(2 ^ (32 * κ))
+    Lattices.LWE
   oracles
     RO := RandomOracle
       ℓ := matrixBits
@@ -207,7 +205,7 @@ sigaba submission Regev : BitPKE where
   paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
-  INDCPA assumes DLWE
+  INDCPA assumes LWE (regime := Regime.regime) with growth(2 ^ (32 * κ))
   proof
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI

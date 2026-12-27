@@ -743,28 +743,59 @@ syntax (name := fSetting) ident " := " term : sgb_family_item
 syntax (name := fStrengthLedger) (priority := high) &"strength " &"ledger" : sgb_family_item
 syntax (name := fStrength) &"strength " term : sgb_family_item
 
-/-- A family can be indexed by a local shape. The size variable in its settings is `κ`. -/
-syntax sgbFamily := ident (ppSpace bracketedBinder)? " := " ident many1Indent(sgb_family_item)
+syntax sgbRegFixed := "(" &"regime" " := " term ")"
+syntax sgbRegWhere := " where " term
+syntax sgbRegSpec := sgbRegFixed <|> sgbRegWhere
+syntax sgbFamItems := colGt many1Indent(sgb_family_item)
+
+syntax sgbFamBinderHead := ident ppSpace bracketedBinder " := "
+syntax sgbFamBinder := atomic(sgbFamBinderHead) ident sgbFamItems
+
+syntax sgbFamAssignHead := ident " := "
+syntax sgbFamAssignTail := sgbRegSpec <|> sgbFamItems
+syntax sgbFamAssign := atomic(sgbFamAssignHead) ident (sgbFamAssignTail)?
+
+syntax sgbFamBare := ident (sgbRegSpec)?
+
+/-- A family can either bind explicit settings (`A [(θ : T)] := Assump` with indented slot values,
+where `κ` is the size variable) or name a `HasRegime` assumption directly (`Assump`,
+`Assump where pred`, `Assump (regime := r₀)`, optionally aliased `A := Assump …`). -/
+syntax sgbFamily := sgbFamBinder <|> sgbFamAssign <|> sgbFamBare
 syntax sgbMediation := "(" &"mediated" " := " term ")"
 syntax sgbAllowedOracle := ident " := " ident (sgbMediation)? (colGt sgbSettings)?
 
 declare_syntax_cat sgb_pitem (behavior := both)
-syntax (name := pHole) ident+ " := " "?" : sgb_pitem
+syntax (name := pHole) !&"assumptions" !&"oracles" ident (ppSpace colGt ident)* " := " "?" :
+  sgb_pitem
 syntax (name := pFamilies) (priority := high) &"assumptions" many1Indent(sgbFamily) : sgb_pitem
 syntax (name := pOracles) (priority := high) &"oracles" many1Indent(sgbAllowedOracle) : sgb_pitem
 syntax (name := pFill) ident " := " !"?" term : sgb_pitem
+
+/-- How an assumption's regime space was declared in `sigaba problem`. -/
+inductive AssumptionMode where
+  | explicit
+  | unrestricted
+  | filtered
+  | fixed
+  deriving Inhabited, BEq
 
 inductive FamilyStrengthSpec where
   | explicit (rate : Term)
   | ledger
 
+/-- Trailing atomic component of an identifier (`Lattices.LWE` → `LWE`). -/
+def trailingSimpleName : Name → Option Name
+  | .str _ s => some (Name.mkSimple s)
+  | _ => none
+
 open Lean Elab Term Meta in
-/-- Construct the internal family at the point where the problem fixes its strength (or delegates
-strength eligibility to `AssumptionLedger` for `LedgerManaged` schedule shapes). -/
-def familyTerm (row : Syntax) : CommandElabM (Term × Bool) := do
+/-- Construct an explicit-settings assumption family (`A [(θ : T)] := Assump` with indented
+settings), either with an inline `strength` or via `LedgerManaged`. -/
+def explicitFamilyTerm (atKey : Syntax) (binder? : Option Syntax) (assumpId : Syntax)
+    (fields : Array Syntax) : CommandElabM (Term × Bool) := do
   let mut rate? : Option FamilyStrengthSpec := none
   let mut settings := #[]
-  for field in row[4].getArgs do
+  for field in fields do
     if field.getKind == ``fStrength then
       if rate?.isSome then throwErrorAt field "duplicate strength"
       rate? := some (.explicit ⟨field[1]⟩)
@@ -774,8 +805,8 @@ def familyTerm (row : Syntax) : CommandElabM (Term × Bool) := do
     else settings := settings.push field
   match rate? with
   | some (.explicit rate) =>
-    let game ← configured row[3] ``sgbAssumption "assumption" settings
-    if let some b := row[1].getOptional? then
+    let game ← configured assumpId ``sgbAssumption "assumption" settings
+    if let some b := binder? then
       match (⟨b⟩ : TSyntax ``Lean.Parser.Term.bracketedBinder) with
       | `(bracketedBinder| ($θ:ident : $T)) =>
         let t ← `(fun ($θ:ident : $T) => ($rate : SigabaNeo.Growth))
@@ -785,7 +816,7 @@ def familyTerm (row : Syntax) : CommandElabM (Term × Bool) := do
       let t ← `(fun (_ : Unit) => ($rate : SigabaNeo.Growth))
       return (← `(SigabaNeo.DSL.register Unit (fun _ $kappa:ident => $game) $t), false)
   | _ =>
-    let some b := row[1].getOptional? | throwErrorAt row[0] "missing strength"
+    let some b := binder? | throwErrorAt atKey "missing strength"
     match (⟨b⟩ : TSyntax ``Lean.Parser.Term.bracketedBinder) with
     | `(bracketedBinder| ($θ:ident : $T)) =>
       let hasInst ← liftTermElabM do
@@ -794,12 +825,113 @@ def familyTerm (row : Syntax) : CommandElabM (Term × Bool) := do
         let cls ← mkAppM ``SigabaNeo.DSL.LedgerManaged #[← instantiateMVars ty]
         return (← synthInstance? cls).isSome
       unless hasInst do
-        throwErrorAt row[0] "missing strength"
-      let game ← configured row[3] ``sgbAssumption "assumption" settings
+        throwErrorAt atKey "missing strength"
+      let game ← configured assumpId ``sgbAssumption "assumption" settings
       let t ← `(fun ($θ:ident : $T) =>
         (SigabaNeo.DSL.LedgerManaged.envelope $θ : SigabaNeo.Growth))
       return (← `(SigabaNeo.DSL.register $T (fun $θ:ident $kappa:ident => $game) $t), true)
     | _ => throwErrorAt b "expected one shape binder `(θ : T)`"
+
+open Lean Elab Term Meta in
+/-- Elaborate a concise `HasRegime` assumption row (`Assump`, `Assump where pred`, or
+`Assump (regime := r₀)`), emitting problem-scoped helper definitions so predicates like
+`(·.PolyModulus)` and fixed regimes elaborate directly against the assumption's `Regime` type. -/
+def regimeFamilyTerm (probFull : Name) (localName : Name) (atKey : Syntax) (assumpId : Syntax)
+    (spec? : Option Syntax) : CommandElabM (Term × AssumptionMode) := do
+  let (assumpFull, slots) ← templateInfo assumpId ``sgbAssumption "assumption"
+  if slots.isEmpty then
+    throwErrorAt atKey "missing strength"
+  unless slots.size == 1 do
+    throwErrorAt assumpId "missing slot `{slots[0]!}` of `{assumpFull}`"
+  let famDeclName := probFull ++ `_assumption ++ localName
+  let mode ← liftTermElabM do
+    let assumpConst ← mkConstWithFreshMVarLevels assumpFull
+    let assumpTy ← whnf (← inferType assumpConst)
+    let .forallE _ paramTy _ _ := assumpTy
+      | throwErrorAt assumpId "expected a single-slot assumption `{assumpFull}`"
+    let cls ← mkAppM ``SigabaNeo.DSL.HasRegime #[paramTy]
+    let some inst ← synthInstance? cls
+      | throwErrorAt assumpId
+          "missing slot `{slots[0]!}` of `{assumpFull}` (`{paramTy}` has no `HasRegime` instance)"
+    let regimeTy ← whnf (← mkAppOptM ``SigabaNeo.DSL.HasRegime.Regime #[paramTy, some inst])
+    let (famExpr, m) ← match spec? with
+      | none =>
+        let e ← mkAppOptM ``SigabaNeo.DSL.registerRegime #[paramTy, some inst, assumpConst]
+        pure (← instantiateMVars e, AssumptionMode.unrestricted)
+      | some s =>
+        if s.getKind == ``sgbRegWhere then
+          let predTy ← mkArrow regimeTy (mkSort .zero)
+          let predExpr ← elabTermEnsuringType s[1] predTy
+          synthesizeSyntheticMVarsNoPostponing
+          let predExpr ← instantiateMVars predExpr
+          if predExpr.hasMVar then
+            throwErrorAt s[1] "could not elaborate regime constraint"
+          let e ← mkAppOptM ``SigabaNeo.DSL.registerRegimeWhere
+            #[paramTy, some inst, assumpConst, predExpr]
+          pure (← instantiateMVars e, AssumptionMode.filtered)
+        else
+          let r0Expr ← elabTermEnsuringType s[3] regimeTy
+          synthesizeSyntheticMVarsNoPostponing
+          let r0Expr ← instantiateMVars r0Expr
+          if r0Expr.hasMVar then
+            throwErrorAt s[3] "could not elaborate fixed regime"
+          let eqPred ← withLocalDeclD `r regimeTy fun r => do
+            mkLambdaFVars #[r] (← mkEq r r0Expr)
+          let subTy ← instantiateMVars (← mkAppM ``Subtype #[eqPred])
+          let rflPf ← mkEqRefl r0Expr
+          let subVal ← instantiateMVars
+            (← mkAppOptM ``Subtype.mk #[regimeTy, eqPred, r0Expr, rflPf])
+          let fixedName := probFull ++ `_fixedRegime ++ localName
+          addDecl <| .defnDecl {
+            name := fixedName, levelParams := [], type := subTy, value := subVal
+            hints := .abbrev, safety := .safe }
+          modifyEnv fun env => addNoncomputable env fixedName
+          let e ← mkAppOptM ``SigabaNeo.DSL.registerFixedRegime
+            #[paramTy, some inst, assumpConst, r0Expr]
+          pure (← instantiateMVars e, AssumptionMode.fixed)
+    if famExpr.hasMVar then
+      throwErrorAt atKey "could not elaborate assumption family `{localName}`"
+    addDecl <| .defnDecl {
+      name := famDeclName, levelParams := [], type := mkConst ``SigabaNeo.Assumption
+      value := famExpr, hints := .abbrev, safety := .safe }
+    modifyEnv fun env => addNoncomputable env famDeclName
+    return m
+  return (mkCIdent famDeclName, mode)
+
+/-- Parse and elaborate one `sgbFamily` row, returning `(atSyntax, localName, term, isLedger, mode)`. -/
+def elabFamilyRow (probFull : Name) (row : Syntax) :
+    CommandElabM (Syntax × Name × Term × Bool × AssumptionMode) := do
+  let f := row[0]
+  if f.getKind == ``sgbFamBinder then
+    let head := f[0]
+    let atKey := head[0]
+    let n := atKey.getId.eraseMacroScopes
+    let (fam, isLedger) ← explicitFamilyTerm atKey (some head[1]) f[1] f[2][0].getArgs
+    return (atKey, n, fam, isLedger, .explicit)
+  else if f.getKind == ``sgbFamAssign then
+    let head := f[0]
+    let atKey := head[0]
+    let n := atKey.getId.eraseMacroScopes
+    let assumpId := f[1]
+    match f[2].getOptional? with
+    | none =>
+      let (fam, mode) ← regimeFamilyTerm probFull n atKey assumpId none
+      return (atKey, n, fam, true, mode)
+    | some tail =>
+      let inner := tail[0]
+      if inner.getKind == ``sgbRegSpec then
+        let (fam, mode) ← regimeFamilyTerm probFull n atKey assumpId (some inner[0])
+        return (atKey, n, fam, true, mode)
+      else
+        let (fam, isLedger) ← explicitFamilyTerm atKey none assumpId inner[0].getArgs
+        return (atKey, n, fam, isLedger, .explicit)
+  else
+    let assumpId := f[0]
+    let some n := trailingSimpleName assumpId.getId.eraseMacroScopes
+      | throwErrorAt assumpId "expected an assumption identifier"
+    let spec? := f[1].getOptional?.map (·[0])
+    let (fam, mode) ← regimeFamilyTerm probFull n assumpId assumpId spec?
+    return (assumpId, n, fam, true, mode)
 
 /-- Check a table against the constructors of a primitive's enumeration. -/
 def checkTable (atKey : Syntax) (label : String) (enumName : Name) (keys : Array Name) :
@@ -826,6 +958,8 @@ structure ProblemInfo where
   assumptions : Array Name
   /-- Assumptions whose strength is governed externally by `AssumptionLedger`. -/
   ledgerAssumptions : Array Name := #[]
+  /-- Per-assumption regime mode for concise `HasRegime` declarations. -/
+  assumptionModes : Array (Name × AssumptionMode) := #[]
   /-- The oracles allowed, by problem-local name. -/
   oracles : Array Name
   deriving Inhabited
@@ -858,12 +992,14 @@ def elabProblem (stx : Syntax) : CommandElabM Unit := do
   let doc? : Option (TSyntax ``Lean.Parser.Command.docComment) := stx[0].getOptional?.map (⟨·⟩)
   let X : Ident := ⟨stx[3]⟩
   let P : Ident := ⟨stx[5]⟩
+  let full := (← getCurrNamespace) ++ X.getId
   let items := stx[7].getArgs.map (unchoice #[``pFamilies, ``pOracles, ``pHole])
   let (pName, settings) ← templateInfo P ``sgbPrimitive "primitive"
   let mut fills : Array (Name × Syntax) := #[]
   let mut holes : Array Name := #[]
   let mut asNames : Array Name := #[]
   let mut ledgerAsNames : Array Name := #[]
+  let mut asModes : Array (Name × AssumptionMode) := #[]
   let mut orNames : Array Name := #[]
   let mut asTerms : Array Term := #[]
   let mut oracleTerms : Array Term := #[]
@@ -872,7 +1008,7 @@ def elabProblem (stx : Syntax) : CommandElabM Unit := do
   for it in items do
     match it.getKind with
     | ``pHole =>
-      let xs := it[0].getArgs
+      let xs := #[it[0]] ++ it[1].getArgs
       if xs[0]!.getId.eraseMacroScopes == `cost then
         throwErrorAt it "costs are computed from the implementation graph; remove the cost hole"
       for x in xs do
@@ -881,22 +1017,24 @@ def elabProblem (stx : Syntax) : CommandElabM Unit := do
         checkFresh x slots n
         slots := slots.push n
         if n == `implementation then sawImpl := true else holes := holes.push n
-    | ``pFamilies | ``pOracles =>
+    | ``pFamilies =>
+      for row in it[1].getArgs do
+        let (atKey, n, fam, isLedger, mode) ← elabFamilyRow full row
+        checkFresh atKey (asNames ++ orNames) n
+        asNames := asNames.push n
+        asTerms := asTerms.push fam
+        asModes := asModes.push (n, mode)
+        if isLedger then ledgerAsNames := ledgerAsNames.push n
+    | ``pOracles =>
       for row in it[1].getArgs do
         let n := row[0].getId.eraseMacroScopes
         checkFresh row[0] (asNames ++ orNames) n
-        if it.getKind == ``pFamilies then
-          asNames := asNames.push n
-          let (fam, isLedger) ← familyTerm row
-          asTerms := asTerms.push fam
-          if isLedger then ledgerAsNames := ledgerAsNames.push n
-        else
-          orNames := orNames.push n
-          let mut oracle ← configured row[2] ``sgbOracle "oracle" (settingRows row[4])
-          if let some access := row[3].getOptional? then
-            let witness : Term := ⟨access[3]⟩
-            oracle ← `(SigabaNeo.DSL.mediated $oracle $witness)
-          oracleTerms := oracleTerms.push oracle
+        orNames := orNames.push n
+        let mut oracle ← configured row[2] ``sgbOracle "oracle" (settingRows row[4])
+        if let some access := row[3].getOptional? then
+          let witness : Term := ⟨access[3]⟩
+          oracle ← `(SigabaNeo.DSL.mediated $oracle $witness)
+        oracleTerms := oracleTerms.push oracle
     | _ =>
       let n := flatName it[0].getId
       if n == `sgbOracles then
@@ -920,7 +1058,6 @@ def elabProblem (stx : Syntax) : CommandElabM Unit := do
       SigabaNeo.Registry := SigabaNeo.Registry.of $asN))
   -- `X.premise.A (θ : Shape) σ T`: a premise on family `A`, its shape type reduced
   -- (so that `θ` elaborates against it).
-  let full := (← getCurrNamespace) ++ X.getId
   for j in [0:k] do
     let family ← `($asN ($(quote j) : Fin $(quote k)))
     let shape ← `(SigabaNeo.Assumption.Shape $family)
@@ -1006,13 +1143,21 @@ def elabProblem (stx : Syntax) : CommandElabM Unit := do
       if let some d := doc? then addDocStringCore full (← getDocStringText d)
   modifyEnv fun env => problemExt.addEntry env
     (full, { prim := pName, assumptions := asNames, ledgerAssumptions := ledgerAsNames,
-             oracles := orNames })
+             assumptionModes := asModes, oracles := orNames })
 
 /-! ### Submissions -/
 
+syntax sgbPremShape := "(" &"shape" " := " term ")"
+syntax sgbPremProof := "," &"proof" " := " term
+syntax sgbPremRegime := "(" &"regime" " := " term (sgbPremProof)? ")"
+syntax sgbPremArg := atomic(sgbPremShape) <|> sgbPremRegime
+
+syntax sgbPremAtWith := " at " &"size " term " with " term
+syntax sgbPremWith := " with " term
+syntax sgbPremRate := sgbPremAtWith <|> sgbPremWith
+
 declare_syntax_cat sgb_premise (behavior := both)
-syntax (name := prem) ident ("(" &"shape" " := " term ")")?
-  (" at " &"size " term " with " term)? : sgb_premise
+syntax (name := prem) ident (sgbPremArg)? (sgbPremRate)? : sgb_premise
 
 declare_syntax_cat sgb_proof (behavior := both)
 syntax (name := prGraph) (priority := high) &"graph" " := " term : sgb_proof
@@ -1049,14 +1194,65 @@ def premiseList (probName : Name) (info : ProblemInfo)
     let h := p[0].getId.eraseMacroScopes
     unless info.assumptions.contains h do
       throwErrorAt p[0] "`{probName}` does not allow assumption `{h}`"
-    let θ : Term ← if p[1].isNone then `(()) else pure ⟨p[1][3]⟩
+    let mode := ((info.assumptionModes.find? (·.1 == h)).map Prod.snd).getD .explicit
+    let θ : Term ← match p[1].getOptional? with
+      | none =>
+        match mode with
+        | .explicit => `(())
+        | .fixed => pure (mkCIdent (probName ++ `_fixedRegime ++ h))
+        | .unrestricted =>
+          throwErrorAt p[0] "assumption `{h}` allows any regime; specify `(regime := …)`"
+        | .filtered =>
+          throwErrorAt p[0]
+            "assumption `{h}` requires `(regime := …)` satisfying its `where` constraint"
+      | some argBox =>
+        let arg := argBox[0]
+        let isShape := arg.getKind == ``sgbPremShape
+        let rTerm : Term := ⟨arg[3]⟩
+        let pf? : Option (Syntax × Term) :=
+          if isShape then none
+          else arg[4].getOptional?.map fun pfNode => (pfNode, ⟨pfNode[3]⟩)
+        match mode with
+        | .explicit | .unrestricted =>
+          if let some (pfStx, _) := pf? then
+            throwErrorAt pfStx "`proof :=` is only used with `where`-restricted regime assumptions"
+          pure rTerm
+        | .filtered =>
+          if isShape then
+            pure rTerm
+          else if let some (_, pfTerm) := pf? then
+            `(⟨$rTerm, $pfTerm⟩)
+          else
+            `(⟨$rTerm, by
+                first
+                | decide +kernel
+                | decide
+                | rfl
+                | simp
+                | fail "cannot automatically prove the problem's `where` regime constraint; pass `(regime := …, proof := …)`"⟩)
+        | .fixed =>
+          if isShape then
+            pure rTerm
+          else if let some (_, pfTerm) := pf? then
+            `(⟨$rTerm, $pfTerm⟩)
+          else
+            `(⟨$rTerm, by
+                first
+                | rfl
+                | decide +kernel
+                | decide
+                | fail "supplied regime does not match the problem's fixed regime"⟩)
     let pn := mkIdent (probName ++ `premise ++ h)
     let sn := mkIdent (probName ++ `strength ++ h)
     let strength ← `($sn $θ)
-    if !p[2].isNone then
-      ds := ds.push (← `($pn $θ size($(⟨p[2][2]⟩)) $(⟨p[2][4]⟩)))
-      vs := vs.push (← `(show SigabaNeo.Growth.covers $strength size($(⟨p[2][2]⟩))
-        $(⟨p[2][4]⟩) from by
+    if let some rateBox := p[2].getOptional? then
+      let rate := rateBox[0]
+      let (sizeTerm, growthTerm) : Term × Term :=
+        if rate.getKind == ``sgbPremAtWith then (⟨rate[2]⟩, ⟨rate[4]⟩)
+        else (kappa, ⟨rate[1]⟩)
+      ds := ds.push (← `($pn $θ size($sizeTerm) $growthTerm))
+      vs := vs.push (← `(show SigabaNeo.Growth.covers $strength size($sizeTerm)
+        $growthTerm from by
           unfold $sn:ident
           first
           | decide +kernel
@@ -1064,7 +1260,7 @@ def premiseList (probName : Name) (info : ProblemInfo)
     else
       if info.ledgerAssumptions.contains h then
         throwErrorAt p[0]
-          "assumption `{h}` has no problem-local strength (governed by AssumptionLedger); specify `at size … with …`"
+          "assumption `{h}` has no problem-local strength (governed by AssumptionLedger); specify `with …`"
       ds := ds.push (← `($pn $θ SigabaNeo.Subst.identity $strength))
       vs := vs.push (← `(SigabaNeo.DSL.initial_valid $strength))
   let v ← vs.foldrM (fun h rest => `(List.forall_mem_cons.mpr ⟨$h, $rest⟩))
