@@ -56,8 +56,8 @@ authorized predicates by `1 / t`. Weak attribute hiding uses `DecisionHard`, whi
 the adversary's squared distinguishing advantage relative to its cost. Both bounds are
 [asymptotic](../docs/DSL.md#51-forms).
 
-The problem allows the frozen `circularRingLWE` and `ringLWE` families with a schedule
-chosen by the submission. It sets no local hardness rate for either family.
+The problem allows the frozen `CircularRingLWE` and `RingLWE` assumptions with a regime
+chosen by the submission. It sets no local hardness rate for either assumption.
 
 ### Supporting modules
 
@@ -81,7 +81,7 @@ The [umbrella module](AdvancedCryptography.lean) imports [`PE.ExpLUT`](PE/ExpLUT
 - [Correctness](PE/ExpLUT/Correct.lean) has no hardness premise. The error analysis counts
   a rejected key proposal as a failure.
 - [Weak attribute hiding](PE/ExpLUT/Hiding.lean) uses only circular Ring-LWE at
-  [`Schedule.schedule Sw`](PE/ExpLUT/Schedule.lean), size `κ` and strength
+  [`Regime.regime Sw`](PE/ExpLUT/Regime.lean), size `κ` and strength
   `growth(2 ^ (32 * κ))`. The [reduction graph](PE/ExpLUT/Efficient.lean) simulates
   the experiment with the adversary's key and challenge queries.
   Its [cost bound](PE/ExpLUT/ReductionCost.lean) is

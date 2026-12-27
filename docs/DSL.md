@@ -635,9 +635,7 @@ sigaba problem BitPKE : PublicKeyEncryption where
   Correct.δ := 0
   INDCPA.t := growth(2 ^ κ)
   assumptions
-    DLWE := Lattices.LWE
-      p := parameters κ
-      strength growth(2 ^ (32 * κ))
+    Lattices.LWE
   oracles
     RO := RandomOracle
       ℓ := matrixBits
@@ -646,10 +644,15 @@ sigaba problem BitPKE : PublicKeyEncryption where
 ### 8.2 Slots and holes
 
 Fill every setting declared in `slots` exactly once. In the problem body, primitive
-settings go directly under the problem name and assumption or oracle settings go
-under the chosen local alias. Order does not matter. For example, `DLWE.p` is
-a concrete value at index `κ`, while `RO.ℓ` is an entire length schedule.
-An unknown, repeated or missing setting is an error. A setting cannot be a hole.
+settings go directly under the problem name and oracle or explicit assumption settings go
+under the chosen local alias. Order does not matter. For example, `RO.ℓ` is an entire
+length schedule; an unknown, repeated or missing setting is an error, and a setting cannot
+be a hole. For a single-slot assumption whose parameter type implements `DSL.HasRegime`
+(`LWE`, `RingLWE`, `ModuleLWE`, `CircularRingLWE`, and their search counterparts in
+`SigabaNeoStd.Lattices.Regimes`), naming the assumption directly (e.g. `Lattices.LWE`)
+allows any regime `r : LWERegime` (`p := r.params κ`) under local name `LWE`; writing
+`RingLWE where (·.PolyModulus)` restricts allowed regimes by a predicate, and writing
+`RingLWE (regime := r₀)` pins a single regime in the problem.
 
 Other slots may be left to the submission. A submission fills each hole exactly
 once and cannot change a fixed value.
@@ -678,7 +681,7 @@ direct public channels. The primitive's game explicitly controls which operation
 honest algorithms and simulators can use. A submission still selects `PrO` by name.
 
 The problem generates `BitPKE.assumptions` and `BitPKE.registry`, plus
-`BitPKE.premise.DLWE` and `BitPKE.strength.DLWE`. There is no separate
+`BitPKE.premise.LWE` and `BitPKE.strength.LWE`. There is no separate
 registration command. See §10.3 for shape parameters.
 
 ### 8.3 Review
@@ -702,7 +705,7 @@ sigaba submission Regev : BitPKE where
   implementation := regev
   oracles := [RO]
   Correct assumes nothing
-  INDCPA assumes DLWE
+  INDCPA assumes LWE (regime := Regime.regime) with growth(2 ^ (32 * κ))
   proof
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
@@ -737,27 +740,30 @@ and the [submission tests](../SigabaNeoStd/Tests/Submission/).
 ### 9.3 Premises
 
 `Correct assumes nothing` makes correctness independent of every hardness premise.
-`INDCPA assumes DLWE` requests the problem's initial strength at the identity size.
-This copies the requested rate into the premise. A later registry update can make the
-submission ineligible without changing the theorem.
+For ledger-managed regime families (`LWERegime`, `RingLWERegime`,
+`ModuleLWERegime`, `CircularRingLWERegime`), the problem omits an inline
+`strength` clause, and the submission specifies the regime and premise rate needed
+by its security reduction (`at size κ` is the default when omitted), as in
+`INDCPA assumes LWE (regime := Regime.regime) with growth(2 ^ (32 * κ))` (or
+`assumes RingLWE with growth(...)` when the problem already fixed `(regime := r₀)`).
+Eligibility against the attack-derived `effectiveStrength` is checked by
+`sigaba verify --ledger` ([ASSUMPTIONS.md](ASSUMPTIONS.md)).
 
-To request a particular size and strength, write
-`INDCPA assumes DLWE at size κ with growth(2 ^ (16 * κ))`.
-For shaped families, use `A (shape := θ)`, optionally followed by `at size s with T`.
-Separate several premises with commas. `Growth.covers` checks that the initial
-strength covers the requested rate after size substitution. The DSL proves the
-default case and tries a kernel decision for explicit requests. For a symbolic
+For self-contained toy problems that fix an explicit initial strength on an assumption,
+`assumes A` requests that initial strength at the identity size, or
+`assumes A at size s with T` requests a particular size and rate covered by
+`Growth.covers`. Separate several premises with commas. For a symbolic
 comparison that needs reasoning, add `valid := by …` to the proof block.
 Its goal is validity of all dependencies at the problem's initial registry.
 
-[ExpLUT](../AdvancedCryptography/PE/ExpLUT.lean) uses a shaped premise for
+[ExpLUT](../AdvancedCryptography/PE/ExpLUT.lean) uses a regime-indexed premise for
 weak attribute hiding. The [problem](../AdvancedCryptography/PE/GrowingBranchingPE.lean)
-allows both circular Ring-LWE and Ring-LWE. The submission selects only the circular
-family, with the schedule determined by the width `Sw`.
+allows both `CircularRingLWE` and `RingLWE`. The submission selects only the circular
+assumption, with the regime determined by the width `Sw`.
 
 ```lean
   correctness assumes nothing
-  attributeHiding assumes circularRingLWE (shape := Schedule.schedule Sw) at size κ
+  attributeHiding assumes CircularRingLWE (regime := Regime.regime Sw)
     with growth(2 ^ (32 * κ))
 ```
 

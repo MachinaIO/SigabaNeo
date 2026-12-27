@@ -34,6 +34,8 @@ def _options(parser: Parser, *, theorem: bool):
     if theorem:
         parser.add_argument("--theorem", required=True, help="fully qualified closed submission")
         parser.add_argument("--against", type=Path, help="caller-approved external problem snapshot")
+        parser.add_argument("--ledger", action="store_true",
+                            help="check assumption hashes and premise eligibility against AssumptionLedger")
     else:
         parser.add_argument("--problem", required=True, help="fully qualified problem")
         parser.add_argument("--out", type=Path, required=True, help="new external JSON snapshot")
@@ -66,6 +68,9 @@ def _dispatch(argv: list[str]) -> tuple[int, dict]:
     if argv and argv[0] == "graph":
         import sigaba_graph
         return sigaba_graph.dispatch(argv[1:])
+    if argv and argv[0] == "ledger":
+        import sigaba_ledger
+        return sigaba_ledger.dispatch(argv[1:])
     parser = Parser(prog="sigaba", allow_abbrev=False,
                     description="Check closed SigabaNeo submissions in ordinary Lake projects.")
     parser.add_argument("--version", action="store_true", help="show CLI and Lean versions")
@@ -78,6 +83,8 @@ def _dispatch(argv: list[str]) -> tuple[int, dict]:
                                 allow_abbrev=False)
     _options(verify, theorem=True)
     actions.add_parser("graph", help="report, web page, IR diff and score of an implementation graph",
+                       allow_abbrev=False)
+    actions.add_parser("ledger", help="audit AssumptionLedger, check append-only updates or check submission eligibility",
                        allow_abbrev=False)
     statements = actions.add_parser("statement", help="generate Lean statements or prepare a problem snapshot",
                                     description="Use snapshot to freeze a problem for review. Use submission "
@@ -151,7 +158,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             status, result = _dispatch(args)
     except Failure as e:
-        status, result = e.status, dict(verdict="error", phase=e.phase, diagnostic=str(e))
+        status, result = e.status, dict(verdict="rejected" if e.status == 1 else "error",
+                                        phase=e.phase, diagnostic=str(e))
     except KeyboardInterrupt:
         status, result = 2, dict(verdict="error", phase="interrupted", diagnostic="interrupted")
     except Exception as e:
@@ -160,11 +168,18 @@ def main(argv: list[str] | None = None) -> int:
     if result:
         if as_json:
             print(json.dumps(result, sort_keys=True, allow_nan=False))
-        elif "verdict" in result:
+        elif result.get("verdict") in {"verified", "checked_problem", "rejected", "error"}:
             # A build diagnostic can contain terminal control sequences.
             message = sigaba_verify.report(result)
             print("".join(c if c.isprintable() or c in "\n\t" else "?" for c in message),
                   file=sys.stderr if status else sys.stdout)
+        elif result.get("schema") in {
+            "sigaba-assumption-ledger/1",
+            "sigaba-ledger-append-check/1",
+            "sigaba-ledger-eligibility/1",
+        } or result.get("verdict") == "ledger_snapshot":
+            import sigaba_ledger
+            print(sigaba_ledger.report(result), file=sys.stderr if status else sys.stdout)
         else:
             print(json.dumps(result, indent=2))
     return status

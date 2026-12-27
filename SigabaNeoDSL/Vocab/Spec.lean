@@ -120,9 +120,38 @@ noncomputable def register (Shape : Type) (game : Shape → ℕ → AssumptionGa
   problem θ n := (game θ n).problem
   H := strength
 
-/-- Schedule-indexed assumption shapes whose authoritative attack-derived strength is governed
+/-- Regime-indexed assumption shapes whose authoritative attack-derived strength is governed
 externally by `AssumptionLedger`, allowing `sigaba problem` to omit an inline `strength` clause. -/
 class LedgerManaged (Shape : Type) where
   envelope : Shape → Growth
+
+instance [LedgerManaged Shape] (P : Shape → Prop) : LedgerManaged (Subtype P) where
+  envelope x := LedgerManaged.envelope x.val
+
+/-- Canonical regime family for a single-slot assumption's parameter type `Params`: each
+`r : Regime` determines the concrete parameters `params r κ : Params` as a function of the
+security parameter `κ`, while `AssumptionLedger` governs its strength. -/
+class HasRegime (Params : Type) where
+  Regime : Type
+  params : Regime → ℕ → Params
+  [managed : LedgerManaged Regime]
+
+/-- Register a single-slot `HasRegime` assumption allowing any regime `r : inst.Regime`. -/
+noncomputable def registerRegime {Params : Type} [inst : HasRegime Params]
+    (game : Params → AssumptionGame) : Assumption :=
+  register inst.Regime (fun r κ => game (inst.params r κ))
+    (@LedgerManaged.envelope inst.Regime inst.managed)
+
+/-- Register a single-slot `HasRegime` assumption restricted to regimes satisfying `pred`. -/
+noncomputable def registerRegimeWhere {Params : Type} [inst : HasRegime Params]
+    (game : Params → AssumptionGame) (pred : inst.Regime → Prop) : Assumption :=
+  register { r : inst.Regime // pred r } (fun r κ => game (inst.params r.val κ))
+    (fun r => @LedgerManaged.envelope inst.Regime inst.managed r.val)
+
+/-- Register a single-slot `HasRegime` assumption pinned to a single fixed regime `r₀`. -/
+noncomputable def registerFixedRegime {Params : Type} [inst : HasRegime Params]
+    (game : Params → AssumptionGame) (r₀ : inst.Regime) : Assumption :=
+  register { r : inst.Regime // r = r₀ } (fun r κ => game (inst.params r.val κ))
+    (fun r => @LedgerManaged.envelope inst.Regime inst.managed r.val)
 
 end SigabaNeo.DSL

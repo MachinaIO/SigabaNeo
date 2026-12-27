@@ -1,7 +1,7 @@
 import PE.ExpLUT.ReductionCostSite
 import PE.ExpLUT.ReductionOracleSizes
 import PE.ExpLUT.ReductionNx
-import PE.ExpLUT.Schedule
+import PE.ExpLUT.Regime
 
 /-!
 # The two envelopes for the reduction's constants
@@ -84,12 +84,12 @@ theorem dims_poly :
     (((c 2).mul hκ).add (.const 1)).le fun _ _ ↦ pow_clog_le _
   have hu : Poly 0 (fun p ↦ Dim.unit S p.1) := (c (addr S + 16)).mul hκ
   have hN : Poly 0 (fun p ↦ (dims S p.1).N) := by
-    simp only [Schedule.N_eq]
+    simp only [Regime.N_eq]
     exact (c (2 ^ (addr S + 1))).mul (hl.pow 4)
   have hK : Poly 0 (fun p ↦ (dims S p.1).K) := (c 1024).mul (hu.pow 2)
   have hres : Poly 0 (fun p ↦ (D p).nRes) := by
-    change Poly 0 (fun p ↦ Schedule.samples (D p).S (D p).κ)
-    simp only [hS, hk, Schedule.samples_eq]
+    change Poly 0 (fun p ↦ Regime.samples (D p).S (D p).κ)
+    simp only [hS, hk, Regime.samples_eq]
     have hJ := hK.mul (c (addr S * 2))
     exact ((((((c 3).mul (hK.mul hN)).add ((c 408).mul hu)).add hK).add
       (c 1)).add hJ).add hJ |>.mul hN

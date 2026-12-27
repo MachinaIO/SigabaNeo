@@ -337,6 +337,22 @@ class SubmissionReport(unittest.TestCase):
         self.assertIn('class="ok">verified', page)
         self.assertIn("Approved problem · not checked", page)
         self.assertIn("supplied by the caller", page)
+        page_el = sigaba_graph.page(
+            self.report,
+            verdict={**evidence, "ledgerEligible": True, "ledgerPremises": [{"eligible": True}]},
+        )
+        self.assertIn('AssumptionLedger · <span class="ok">eligible</span> (1 premise(s))', page_el)
+        page_inel = sigaba_graph.page(
+            self.report,
+            verdict={
+                "theorem": decl["theorem"],
+                "module": decl["module"],
+                "verdict": "rejected",
+                "ledgerEligible": False,
+                "ledgerPremises": [{"eligible": False}],
+            },
+        )
+        self.assertIn('AssumptionLedger · <span class="bad">ineligible</span> (1 premise(s))', page_inel)
         for field in ("theorem", "module", "problem", "problemModule"):
             with self.subTest(field=field), self.assertRaisesRegex(sigaba_graph.Failure, field):
                 sigaba_graph.page(self.report, verdict={**evidence, field: "Other"})

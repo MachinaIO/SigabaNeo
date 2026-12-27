@@ -111,7 +111,8 @@ def _check(runtime: Runtime, scratch: Path, library: Path, info: dict,
 
 def run(*, project: Path | None, module: str, theorem: str = "", against: Path | None = None,
         problem: str = "", out: Path | None = None, grants: dict[str, Path] | None = None,
-        timeout: float = 900, jobs: int = 1, core_example: bool = False) -> tuple[int, dict]:
+        timeout: float = 900, jobs: int = 1, core_example: bool = False,
+        ledger: bool = False) -> tuple[int, dict]:
     """Run exactly once. No mutable consumer state is read after the source snapshot is taken."""
     scope = "problem" if out is not None else (
         "approved_problem" if against is not None else "submission")
@@ -161,6 +162,32 @@ def run(*, project: Path | None, module: str, theorem: str = "", against: Path |
             compile_modules(runtime, scratch, library, remaining, approved=False, jobs=jobs)
             owner = snapshot["module"] if snapshot else (module if out is not None else "")
             evidence = _check(runtime, scratch, library, info, modules, problem, owner, approved)
+            if ledger and out is None:
+                import sigaba_ledger
+                elig = sigaba_ledger.check_compiled_submission(
+                    runtime, module, theorem,
+                    library=library if root is not None else None,
+                    expected_problem=evidence["problem"],
+                    expected_problem_module=evidence["problemModule"],
+                    already_replayed=True,
+                    local_modules=[m["module"] for m in modules] if root is not None else None,
+                )
+                info["ledgerEligible"] = bool(elig.get("eligible"))
+                info["ledgerAssumptions"] = elig.get("assumptions", [])
+                info["ledgerPremises"] = elig.get("premises", [])
+                if not elig.get("eligible"):
+                    reasons = list(elig.get("errors") or [])
+                    for p in elig.get("premises", []):
+                        if not p.get("eligible"):
+                            reasons.append(
+                                f"ineligible premise in {p.get('requirement')} on "
+                                f"{p.get('ledgerId') or ('assumption #' + str(p.get('assumptionIndex')))}"
+                            )
+                    raise Failure(
+                        "ledger",
+                        "; ".join(reasons) or "submission is not eligible under AssumptionLedger",
+                        rejected=True,
+                    )
             if out is not None:
                 doc = dict(format=SNAPSHOT, module=module, problem=problem, modules=modules,
                            leanToolchain=runtime.pin, coreDigest=runtime.core_digest,
@@ -193,6 +220,9 @@ def report(result: dict) -> str:
         return f"{result['verdict']} ({result['phase']}): {result['diagnostic']}"
     scope = ("approved problem " + result["problem"] if result["approvedProblemMatched"]
              else "its own goal only (no approved problem supplied)")
-    return (f"Verified {result['theorem']} in {result['module']} for {scope}.\n"
-            f"Replayed {result['replayedModules']} modules. "
-            f"Axioms: {', '.join(result['axioms']) or 'none'}")
+    msg = (f"Verified {result['theorem']} in {result['module']} for {scope}.\n"
+           f"Replayed {result['replayedModules']} modules. "
+           f"Axioms: {', '.join(result['axioms']) or 'none'}")
+    if result.get("ledgerEligible") is True:
+        msg += f"\nAssumptionLedger: eligible ({len(result.get('ledgerPremises', []))} premise(s) checked)."
+    return msg

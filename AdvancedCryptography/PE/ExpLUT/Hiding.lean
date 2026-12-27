@@ -1,7 +1,7 @@
 import PE.ExpLUT.HidingLaws
 import PE.ExpLUT.HidingCoins
 import PE.ExpLUT.ReductionGoals
-import PE.ExpLUT.Schedule
+import PE.ExpLUT.Regime
 import PE.GrowingBranchingPE
 
 /-!
@@ -17,7 +17,7 @@ implementations whose programs are those of `explut` (`IsExplut`), from
   of the adversary's queries, at every `κ ≥ 1`, every adversary within the budget `2^κ` has a graph
   realizing the simulated experiment `Red.simInstC` (oracle `Red.oracleR`, view `Red.redView`) on the
   instance words `Bridge.enc` and costing at most `F κ ≤ 2^{28 κ}` times as much;
-* the premise: circular Ring-LWE at the schedule `Schedule.schedule Sw` hard at `2^{32 κ}`
+* the premise: circular Ring-LWE at the regime `Regime.regime Sw` hard at `2^{32 κ}`
   (`powTarget 28`).
 
 For an adversary admissible in both worlds and within the budget, the advantage is at most the
@@ -33,7 +33,7 @@ one gains nothing (`decisionHard_of_split`).
   `GrowingBranchingPE`;
 * `Hide.attributeHiding`: the same for `GrowingBranchingPE`, in the form of the proof field of a
   submission whose premises of `attributeHiding` are
-  `[premise.circularRingLWE (Schedule.schedule Sw) Subst.identity (powTarget 28)]`;
+  `[premise.CircularRingLWE (Regime.regime Sw) Subst.identity (powTarget 28)]`;
 * `Hide.attributeHidingField`: the proof field itself, for a submission whose graph is `explut`.
 -/
 
@@ -159,14 +159,14 @@ theorem loss_small {s : ℝ≥0∞} {κ : ℕ} (hκ : 2 ≤ κ) (h : s ≤ ((2 :
     _ ≤ 1 := by
       rw [← div_eq_mul_inv, div_le_one hp]; exact h4
 
-open SigabaNeo.Lattices.Schedules (CircularRingLWESchedule)
+open SigabaNeo.Lattices.Regimes (CircularRingLWERegime)
 open AdvancedCryptography.PE.BranchingProgram.Growing in
-/-- The premise on circular Ring-LWE at the schedule `θ`, the substitution `σ` and the strength
+/-- The premise on circular Ring-LWE at the regime `θ`, the substitution `σ` and the strength
 `T`. -/
-theorem premise_holds_iff (θ : CircularRingLWESchedule) (σ : Subst) (T : Growth) :
-    (GrowingBranchingPE.premise.circularRingLWE θ σ T).Holds ↔
+theorem premise_holds_iff (θ : CircularRingLWERegime) (σ : Subst) (T : Growth) :
+    (GrowingBranchingPE.premise.CircularRingLWE θ σ T).Holds ↔
       Hard (fun κ => (CircularRingLWE (θ.params (σ.eval κ))).problem) T := by
-  unfold Premise.Holds GrowingBranchingPE.premise.circularRingLWE
+  unfold Premise.Holds GrowingBranchingPE.premise.CircularRingLWE
   dsimp only
   exact Iff.rfl
 
@@ -356,7 +356,7 @@ theorem split_at (κ : ℕ) {impl : AImpl} {E : Ext} (hE : E.advOps = 0)
     (hB : ∀ A : Program 3, A.costWith c ≤ 2 ^ κ → ∃ B : Program,
       Red.RealizesC Sw κ Growing.width_pos (keyWI κ) A B ∧ B.cost ≤ F * A.costWith c) :
     Split (ahGame (UK κ) (PK κ) impl (simG κ) (pwOf κ)) (pwOf κ) E c κ (lossK κ).toReal F
-      (CircularRingLWE ((Schedule.schedule Sw).params κ)).problem := by
+      (CircularRingLWE ((Regime.regime Sw).params κ)).problem := by
   intro A hA hc
   obtain ⟨B, hBr, hBc⟩ := hB A hc
   refine ⟨B, hBc, ?_⟩
@@ -368,14 +368,14 @@ theorem split_at (κ : ℕ) {impl : AImpl} {E : Ext} (hE : E.advOps = 0)
     intro D
     rw [← PMF.map_bind, prob_map]
     exact congrArg _ (funext fun o => accepts_outWord (UK κ) o)
-  have hgain : (CircularRingLWE ((Schedule.schedule Sw).params κ)).problem.gain B =
+  have hgain : (CircularRingLWE ((Regime.regime Sw).params κ)).problem.gain B =
       (prob ((circReal (setting (Dk κ)) (Wb (Dk κ)) (Jh (Dk κ)) (helperMap (Dk κ)) (χs Sw κ)
           (χe Sw κ)).bind fun inst => gameI κ A inst) (guessOf (UK κ)) -
         prob ((circUnif (setting (Dk κ)) (Wb (Dk κ)) (Jh (Dk κ))).bind fun inst => gameI κ A inst)
           (guessOf (UK κ))) ^ 2 := by
     change (B.acceptProb (CircularRingLWE.realLaw _) -
       B.acceptProb (CircularRingLWE.idealLaw _)) ^ 2 = _
-    rw [Schedule.realLaw_eq, Schedule.idealLaw_eq, acceptProb_eq _ hBr', acceptProb_eq _ hBr',
+    rw [Regime.realLaw_eq, Regime.idealLaw_eq, acceptProb_eq _ hBr', acceptProb_eq _ hBr',
       hacc, hacc]
   have h := advantage_le (V' := fun x inst => redU κ (Predicate.attr x) inst) hL hE hA
     (close_setup κ) (fun _ => close_sim κ) (flood_at κ) (fun x inst => redClose κ _ inst) hfin
@@ -401,7 +401,7 @@ def Efficient : Prop :=
 `PredicateEncryption` at the universes and classes of `GrowingBranchingPE`. -/
 theorem secure {impl : ℕ → AImpl} (himpl : IsExplut impl) (hs : SetupSpec) (hk : KeyGenSpec)
     (he : EncSpec) (hsim : SimSpec) (heff : Efficient)
-    (hp : Hard (fun κ => (CircularRingLWE ((Schedule.schedule Sw).params κ)).problem)
+    (hp : Hard (fun κ => (CircularRingLWE ((Regime.regime Sw).params κ)).problem)
       (powTarget 28))
     (I : ℕ → OracleImpl (Oracle.join []).ops) :
     (PredicateEncryption (fun κ => (Growing.univ κ).Attr) (fun κ => (Growing.univ κ).Msg)
@@ -422,14 +422,14 @@ open AdvancedCryptography.PE.BranchingProgram.Growing
 
 /-- **Attribute hiding of `GrowingBranchingPE`** for every family of implementations of `explut`,
 in the form of the proof field of `attributeHiding` in a submission whose premises of
-`attributeHiding` are `[premise.circularRingLWE (Schedule.schedule Sw) Subst.identity (powTarget 28)]`. -/
+`attributeHiding` are `[premise.CircularRingLWE (Regime.regime Sw) Subst.identity (powTarget 28)]`. -/
 theorem attributeHiding {impl : ℕ → AImpl} (himpl : IsExplut impl) (hs : SetupSpec)
     (hk : KeyGenSpec) (he : EncSpec) (hsim : SimSpec) (heff : Efficient)
-    (hd : ∀ d ∈ [GrowingBranchingPE.premise.circularRingLWE (Schedule.schedule Sw) Subst.identity
+    (hd : ∀ d ∈ [GrowingBranchingPE.premise.CircularRingLWE (Regime.regime Sw) Subst.identity
       (powTarget 28)], d.Holds)
     (I : ℕ → OracleImpl (Oracle.join []).ops) :
     GrowingBranchingPE.prop PredicateEncryption.Req.attributeHiding (Oracle.join []) impl I := by
-  have hp := (premise_holds_iff (Schedule.schedule Sw) Subst.identity (powTarget 28)).mp
+  have hp := (premise_holds_iff (Regime.regime Sw) Subst.identity (powTarget 28)).mp
     (hd _ List.mem_cons_self)
   simp only [Subst.eval_identity] at hp
   show (PredicateEncryption (fun κ => (univ κ).Attr) (fun κ => (univ κ).Msg)
@@ -439,12 +439,12 @@ theorem attributeHiding {impl : ℕ → AImpl} (himpl : IsExplut impl) (hs : Set
 
 /-- **The requirement `attributeHiding`** of a submission whose graph is `explut`, which uses no
 oracle and whose premises of `attributeHiding` are
-`[premise.circularRingLWE (Schedule.schedule Sw) Subst.identity (powTarget 28)]`, as the proof field
+`[premise.CircularRingLWE (Regime.regime Sw) Subst.identity (powTarget 28)]`, as the proof field
 of `sigaba submission` takes it. -/
 theorem attributeHidingField (u : Submission GrowingBranchingPE GrowingBranchingPE.registry)
     (hg : u.graph = explut) (hu : u.uses = [])
     (hdeps : u.deps PredicateEncryption.Req.attributeHiding =
-      [GrowingBranchingPE.premise.circularRingLWE (Schedule.schedule Sw) Subst.identity
+      [GrowingBranchingPE.premise.CircularRingLWE (Regime.regime Sw) Subst.identity
         (powTarget 28)])
     (hs : SetupSpec) (hk : KeyGenSpec) (he : EncSpec) (hsim : SimSpec)
     (heff : Efficient) : Proves u PredicateEncryption.Req.attributeHiding := by
