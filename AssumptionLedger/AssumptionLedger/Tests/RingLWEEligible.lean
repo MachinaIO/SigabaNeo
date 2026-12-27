@@ -1,0 +1,17 @@
+import AssumptionLedger.Tests.RingLWEEcho
+import AssumptionLedger.Tests.Regimes
+import AssumptionLedger.Tests.EchoGraph
+
+namespace AssumptionLedger.Tests
+
+open SigabaNeo SigabaNeo.DSL
+
+sigaba submission RingLWEEligible : RingLWEEcho where
+  implementation := ledgerEchoGraph
+  Simple assumes nothing
+  Other assumes RingLWE (regime := standardRingRegime) with growth(2 ^ (κ ^ (1 / 3)))
+  proof
+    Simple := fun _ _ _ _ _ => trivial
+    Other := fun _ _ _ _ _ => trivial
+
+end AssumptionLedger.Tests

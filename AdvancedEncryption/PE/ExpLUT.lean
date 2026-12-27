@@ -15,7 +15,7 @@ Predicate encryption from lookup tables over exponents (ePrint 2026/2539 §5.1) 
 `GrowingBranchingPE`, as a graph program (`PE.ExpLUT.Graph`) whose IRs are implemented by Turing
 machines (`PE.ExpLUT.Impl`). Correctness uses the four algorithm run laws without a hardness
 premise. Weak attribute hiding uses the simulator law and the efficient reduction to circular
-Ring-LWE at `Schedule.schedule Sw`.
+Ring-LWE at `Regime.regime Sw`.
 -/
 
 namespace AdvancedEncryption
@@ -27,7 +27,7 @@ private theorem hiding_growth : powTarget 28 = growth(2 ^ (32 * κ)) := by
 sigaba submission ExpLUT : GrowingBranchingPE where
   implementation := explut
   correctness assumes nothing
-  attributeHiding assumes circularRingLWE (shape := Schedule.schedule Sw) at size κ
+  attributeHiding assumes CircularRingLWE (regime := Regime.regime Sw)
     with growth(2 ^ (32 * κ))
   proof
     graph := explut_valid

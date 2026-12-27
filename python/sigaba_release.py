@@ -90,7 +90,8 @@ def text_fingerprint(core: Path = CORE) -> str:
         for path in [core / f"{name}.lean", *sorted((core / name).rglob("*.lean"))]:
             h.update(sha(str(path.relative_to(core)), path.read_text()).encode())
     for name in ("Resolve.lean", "sigaba_cli.py", "sigaba_project.py", "sigaba_runtime.py",
-                 "sigaba_verify.py", "sigaba_statement.py", "sigaba_release.py", "sigaba_graph.py"):
+                 "sigaba_verify.py", "sigaba_statement.py", "sigaba_release.py", "sigaba_graph.py",
+                 "sigaba_ledger.py"):
         h.update(sha(name, (core / "python" / name).read_text()).encode())
     h.update(sha("bin/sigaba", (core / "bin/sigaba").read_text()).encode())
     return h.hexdigest()
