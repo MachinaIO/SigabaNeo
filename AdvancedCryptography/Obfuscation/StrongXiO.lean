@@ -15,11 +15,13 @@ parameter `κ`. Write `n` for the input length in bits and `m` for the output le
   `circuit C` is the Boolean circuit with `n` inputs and `m` outputs described by `C`.
 * `width > 0` is the length of the obfuscation in bits. The public decoder `decode`
   returns a circuit of the same arity or `none` for an invalid description.
-* Evaluation applies the decoded circuit to `x`. All circuits use the full binary basis.
-  Each two-input Boolean operation or constant counts as one gate. Wires are free.
+* All circuits use the full binary basis. Each two-input Boolean operation or constant
+  counts as one gate. Wires are free. Bit vectors are read least significant bit first.
 
-The only submitted algorithm is randomized `Obf`. In the plain model it receives the
-unary string `1^κ` and the source description. It has no external oracle channels.
+Both algorithms receive `1^κ` and have no external oracle channels. Randomized `Obf`
+produces a public description `c`. Deterministic `Eval` is a separate submitted program
+that receives only `c` and `x` in addition to `1^κ`. It must implement the public circuit
+semantics. The game checks both the decoded circuit and the actual evaluation result.
 -/
 
 namespace SigabaNeo.Primitives
@@ -35,14 +37,20 @@ sigaba primitive StrongXiO where
 
   given (DSL.unary κ)
   algorithms
-    Obf (C : (p κ).Desc) → (c : BitVec (p κ).width) randomized
+    Obf  (C : (p κ).Desc) → (c : BitVec (p κ).width) randomized
+    Eval (c : BitVec (p κ).width, x : BitVec (p κ).n) → (y : BitVec (p κ).m)
 
-  -- The adversary chooses both C and x. A decoding failure is also an error.
+  -- Perfect correctness for every source and input. A malformed output of either
+  -- algorithm is a DSL fault, and an invalid circuit description also counts as an error.
   game EvaluationError :=
-    ((C : (p κ).Desc), (x : BitString (p κ).n)) ← receive
+    ((C : (p κ).Desc), (x : BitVec (p κ).n)) ← receive
     c ← Obf C
-    let eval := fun D : BooleanCircuit (p κ).n (p κ).m ↦ D.eval Circuits.fullInterpretation x
-    return ((p κ).decode c).map eval ≠ some (eval ((p κ).circuit C))
+    y ← Eval c x
+    let input := fun i : Fin (p κ).n ↦ x.getLsbD i
+    let output := fun j : Fin (p κ).m ↦ y.getLsbD j
+    let eval := fun D : BooleanCircuit (p κ).n (p κ).m ↦ D.eval Circuits.fullInterpretation input
+    let expected := eval ((p κ).circuit C)
+    return ((p κ).decode c).map eval ≠ some expected ∨ output ≠ expected
 
   requirement Functionality := Pr[EvaluationError] ≤ 0
 
@@ -62,13 +70,15 @@ sigaba primitive StrongXiO where
             |circuitAcceptProb (D k) (view C₀) - circuitAcceptProb (D k) (view C₁)| ≤ (ε k : ℝ)
 
   -- Program.cost includes the graph description, input bits and execution work.
-  -- Both bounds are uniform in k and C. The first uses the serialized input length.
+  -- Each program must run in time polynomial in its own serialized input length.
   requirement PolynomialTime :=
-    ∃ c d : ℕ, ∀ k (C : (p k).Desc),
-      ((sgbImpl k).program .Obf).cost ≤ c * (k + (bits C).length + 1) ^ d
+    (∃ a b : ℕ, ∀ k (C : (p k).Desc),
+      ((sgbImpl k).program .Obf).cost ≤ a * (k + (bits C).length + 1) ^ b) ∧
+    (∃ c d : ℕ, ∀ k,
+      ((sgbImpl k).program .Eval).cost ≤ c * (k + (p k).width + (p k).n + 1) ^ d)
 
-  -- The exponential factor depends on the number of input bits. The polynomial
-  -- overhead depends on the security parameter and the source gate count.
+  -- The additional XiO bound concerns Obf. Its exponent uses the number of input
+  -- bits and its polynomial overhead uses the security parameter and gate count.
   requirement Efficiency :=
     ∃ c d : ℕ, ∀ k (C : (p k).Desc),
       (((sgbImpl k).program .Obf).cost : ℝ) ≤ (2 : ℝ) ^ (γ.val * (p k).n) *

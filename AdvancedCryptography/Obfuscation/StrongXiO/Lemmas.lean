@@ -32,6 +32,10 @@ required in Definition 3.13. The input consists of the unary index and the descr
 def PolynomialTime (p : ℕ → Params) (cost : ℕ → ℕ) : Prop :=
   ∃ c d : ℕ, ∀ κ (C : (p κ).Desc), cost κ ≤ c * (κ + (DSL.bits C).length + 1) ^ d
 
+/-- Evaluation reads the index, the public obfuscation and the input. -/
+def EvalPolynomialTime (p : ℕ → Params) (cost : ℕ → ℕ) : Prop :=
+  ∃ c d : ℕ, ∀ κ, cost κ ≤ c * (κ + (p κ).width + (p κ).n + 1) ^ d
+
 /-- Definition 3.14. One polynomial bounds the overhead uniformly in the security
 parameter and the source circuit. The exponent uses the input length in bits. -/
 def Efficient (p : ℕ → Params) (γ : Set.Ico (0 : ℝ) 1) (cost : ℕ → ℕ) : Prop :=
@@ -44,32 +48,54 @@ variable (p : ℕ → Params) (γ : Set.Ico (0 : ℝ) 1) (impl : ℕ → Impl St
 
 open SigabaNeo.DSL
 
-/-- Perfect correctness on each source and input suffices for the DSL game, including
-its checks for malformed output. The hypothesis ranges over the actual output law. -/
+/-- The bit order of the DSL's fixed-width words. -/
+def word {n : ℕ} (v : BitVec n) : BitString n := fun i ↦ v.getLsbD i
+
+/-- A sufficient evaluation contract on the public decoder's domain. -/
+def Evaluates : Prop :=
+  ∀ κ (c : BitVec (p κ).width) (x : BitVec (p κ).n) D, (p κ).decode c = some D →
+    ∀ o ∈ ((impl κ).run .Eval (bits (DSL.unary κ)) [bits c, bits x]).support,
+      ∃ y : BitVec (p κ).m, o = [bits y] ∧ word y = D.eval Circuits.fullInterpretation (word x)
+
+/-- Perfect correctness of the decoded circuit and faithful execution of Eval
+suffice for the two actual calls in the game, including the DSL's format checks. -/
 theorem functionality_of_support
-    (h : ∀ κ (C : (p κ).Desc) (x : Cslib.BitString (p κ).n),
+    (h : ∀ κ (C : (p κ).Desc) (x : BitString (p κ).n),
       ∀ o ∈ ((impl κ).run .Obf (bits (DSL.unary κ)) [bits C]).support,
-        ∃ c, o = [bits c] ∧ (p κ).CorrectAt C x c) :
+        ∃ c, o = [bits c] ∧ (p κ).CorrectAt C x c)
+    (heval : Evaluates p impl) :
     (StrongXiO p γ []).prop .Functionality .none impl I := by
   intro κ
   let obf (C : (p κ).Desc) : AlgCall (BitVec (p κ).width) :=
     AlgCall.ofImpl (impl κ) .Obf (bits (DSL.unary κ)) [bits C]
-  change PrLe 1 (Prog.recv fun b : (p κ).Desc × Cslib.BitString (p κ).n ↦
-    Drawable.prog (obf b.1) fun c ↦ Prog.ret (¬ (p κ).CorrectAt b.1 b.2 c)) _ _ 0
+  let eval (c : BitVec (p κ).width) (x : BitVec (p κ).n) : AlgCall (BitVec (p κ).m) :=
+    AlgCall.ofImpl (impl κ) .Eval (bits (DSL.unary κ)) [bits c, bits x]
+  change PrLe 1 (Prog.recv fun b : (p κ).Desc × BitVec (p κ).n ↦
+    Drawable.prog (obf b.1) fun c ↦ Drawable.prog (eval c b.2) fun y ↦
+      Prog.ret (¬ (p κ).CorrectAt b.1 (word b.2) c ∨
+        word y ≠ ((p κ).circuit b.1).eval Circuits.fullInterpretation (word b.2))) _ _ 0
   refine PrLe.of_forall_inputs
-    (fun _ ↦ Prog.closed_drawable_call _ (fun _ ↦ Prog.closed_ret _)) rfl le_rfl ?_
+    (fun _ ↦ Prog.closed_drawable_call _ (fun _ ↦
+      Prog.closed_drawable_call _ (fun _ ↦ Prog.closed_ret _))) rfl le_rfl ?_
   rintro ⟨C, x⟩ _
   unfold DSL.prob
   rw [(PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr, ENNReal.toReal_zero]
   rw [Set.disjoint_left]
   intro e he hwin
-  simp only [Prog.drain_drawable_call, PMF.mem_support_bind_iff] at he
+  rw [Prog.drain_drawable_call, PMF.mem_support_bind_iff] at he
   obtain ⟨o, ho, he⟩ := he
-  obtain ⟨c, rfl, hc⟩ := h κ C x o ho
+  obtain ⟨c, rfl, hc⟩ := h κ C (word x) o ho
+  simp only [Prog.decodeOuts_single, HasBits.fromBits_bits, Prog.drain_drawable_call,
+    PMF.mem_support_bind_iff] at he
+  obtain ⟨v, hv, he⟩ := he
+  have hd := hc
+  unfold Params.CorrectAt at hd
+  obtain ⟨D, hD, heq⟩ := Option.map_eq_some_iff.mp hd
+  obtain ⟨y, rfl, hy⟩ := heval κ c x D hD v hv
   simp only [Prog.decodeOuts_single, HasBits.fromBits_bits, Prog.drain_ret,
     PMF.support_pure, Set.mem_singleton_iff] at he
   subst e
-  simp [Result.event, hc] at hwin
+  simp [Result.event, hc, hy.trans heq] at hwin
 
 /-- The indistinguishability experiment uses exactly the output of the submitted graph. -/
 theorem indistinguishability_iff :
@@ -82,10 +108,11 @@ theorem indistinguishability_iff :
     exact hsec
   · exact fun h _ ↦ ⟨rfl, h⟩
 
-/-- The input size for polynomial time includes the serialized source description. -/
+/-- Both polynomial bounds concern the corresponding submitted program. -/
 theorem polynomialTime_iff :
     (StrongXiO p γ []).prop .PolynomialTime .none impl I ↔
-      PolynomialTime p (fun κ ↦ ((impl κ).program .Obf).cost) :=
+      PolynomialTime p (fun κ ↦ ((impl κ).program .Obf).cost) ∧
+      EvalPolynomialTime p (fun κ ↦ ((impl κ).program .Eval).cost) :=
   ⟨fun h ↦ h 0, fun h _ ↦ h⟩
 
 /-- Time is the cost of the implementation's obfuscator, including its description. -/

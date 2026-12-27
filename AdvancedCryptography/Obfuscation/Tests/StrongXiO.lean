@@ -26,7 +26,30 @@ private noncomputable def testPrimitive :=
 
 example : testPrimitive.oracles = [] := rfl
 example : (testPrimitive.sig .Obf).randomized = true := rfl
+example : (testPrimitive.sig .Eval).randomized = false := rfl
+example : (testPrimitive.sig .Eval).inputs = ["c", "x"] := rfl
+example : (testPrimitive.sig .Eval).outputs = ["y"] := rfl
 example (κ : ℕ) : testPrimitive.encodeParams κ = List.replicate κ true := rfl
+
+-- A graph containing only Obf no longer matches the primitive.
+example {R : Registry} (u : Submission testPrimitive R)
+    (missing : u.graph.algorithm? "Eval" = none) : ¬ u.Matches := by
+  intro h
+  have existsEval : (u.graph.algorithm? "Eval").isSome = true := h.2 .Eval
+  rw [missing] at existsEval
+  contradiction
+
+-- A correctly decoded projection cannot justify a wrong result from the Eval graph.
+example (impl : ℕ → Impl StrongXiO.sig) (h : StrongXiO.Evaluates (fun _ ↦ circuits) impl)
+    (κ : ℕ) : [DSL.bits (0#1)] ∉
+      ((impl κ).run .Eval (DSL.bits (DSL.unary κ)) [DSL.bits (0#2), DSL.bits (1#2)]).support := by
+  intro bad
+  obtain ⟨y, eq, correct⟩ := h κ 0#2 1#2 (projection 0 false) rfl _ bad
+  have hy : (0#1) = y := DSL.HasBits.bits_injective (List.cons.inj eq).1
+  subst y
+  have wrong : StrongXiO.word 0#1 0 ≠
+      (projection 0 false).eval fullInterpretation (StrongXiO.word 1#2) 0 := by decide
+  exact wrong (congrFun correct (0 : Fin 1))
 
 example : circuits.Eligible 0 1 := ⟨rfl, fun _ ↦ rfl⟩
 
