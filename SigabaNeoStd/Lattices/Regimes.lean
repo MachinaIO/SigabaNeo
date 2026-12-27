@@ -4,18 +4,22 @@ import SigabaNeoStd.Lattices.ModuleLWE
 import SigabaNeoStd.Lattices.CircularRingLWE
 
 /-!
-# Frozen lattice assumption schedules and problem families
+# Frozen lattice assumption regimes and problem families
 
-Assumption parameter spaces (`Shape`s) belong to the assumption definitions in `SigabaNeoStd`, not
+Assumption parameter spaces (`Regime`s) belong to the assumption definitions in `SigabaNeoStd`, not
 to individual problems, and carry **no** hard-coded strength (`Hmax`) and **no** artificial sample
 cap (`m ≤ N`). Instead:
 
-* each schedule specifies concrete parameter sequences (`n`/`logN`/`rank`, `m`, `q`, `η`) together
-  with a tight asymptotic `LatticeProfile` of rational `Band`s (`lo · κ^d (log₂ κ)^e ≤ f κ ≤
-  hi · κ^d (log₂ κ)^e` eventually) and a proof `fits` that the parameters stay inside those bands;
+* each regime maps the security parameter `κ` to concrete parameter sequences (`n`/`logN`/`rank`,
+  `m`, `q`, `η`, secret distribution) together with a tight asymptotic `LatticeProfile` of rational
+  `Band`s (`lo · κ^d (log₂ κ)^e ≤ f κ ≤ hi · κ^d (log₂ κ)^e` eventually) and a proof `fits` that
+  the parameters stay inside those bands;
 * sample counts are tracked through `logSamples` (`log₂` of total scalar samples), uniformly
   covering polynomial sample budgets (`m ≤ N`, `m = N^k`) as well as superpolynomial / unbounded
   sample regimes;
+* each single-slot lattice `Params` type implements `SigabaNeo.DSL.HasRegime`, so a `sigaba problem`
+  can simply list `CircularRingLWE` (allowing any regime), `RingLWE where (·.PolyModulus)`
+  (restricting regimes by a predicate), or `RingLWE (regime := r₀)` (fixing a single regime);
 * all attack bounds (lattice reduction with classical or quantum sieving, Arora–Ge linearization,
   Coded-BKW, and unconditional secret-search bounds) live in the external `AssumptionLedger`
   package, where current strength is computed as the `min` across all applicable entries.
@@ -25,7 +29,7 @@ Once reviewed and recorded in `AssumptionLedger` by canonical value hash
 change must be introduced as a new versioned definition.
 -/
 
-namespace SigabaNeo.Lattices.Schedules
+namespace SigabaNeo.Lattices.Regimes
 
 open SigabaNeo Filter
 
@@ -96,7 +100,7 @@ def Band.InOptBand : Option Band → (ℕ → ℝ) → Prop
 
 /-! ### Secret distribution modes and noise width -/
 
-/-- Secret law choice in standard lattice schedules: short `CBD(η)` secrets or uniform mod `q`. -/
+/-- Secret law choice in standard lattice regimes: short `CBD(η)` secrets or uniform mod `q`. -/
 inductive SecretMode where
   | cbd
   | uniform
@@ -110,7 +114,7 @@ def SecretMode.toDist : SecretMode → ℕ → SecretDist
 /-- Standard deviation `√(η / 2)` of the centered binomial distribution `CBD(η)`. -/
 noncomputable def cbdWidth (η : ℕ) : ℝ := Real.sqrt ((η : ℝ) / 2)
 
-/-! ### Unified asymptotic profile of a lattice schedule -/
+/-! ### Unified asymptotic profile of a lattice regime -/
 
 /-- Asymptotic bands for the core quantities governing lattice attacks:
 * `dim`: total scalar secret dimension (`n`, `N`, or `rank · N`);
@@ -142,10 +146,63 @@ def LatticeProfile.Fits (p : LatticeProfile) (dim q η scalarSamples : ℕ → �
   (∀ᶠ κ in atTop, 1 ≤ Real.logb 2 ((q κ : ℝ) / cbdWidth (η κ))) ∧
   Band.InOptBand p.samples (fun κ => (scalarSamples κ : ℝ))
 
-/-! ### Parameter schedules (`Shape`s) -/
+/-- The modulus `q κ` grows at most polynomially in `κ` (`log₂ q = O(log₂ κ)`, i.e. `logq.d = 0`
+and `logq.e ≤ 1`). -/
+def LatticeProfile.PolyModulus (p : LatticeProfile) : Prop :=
+  p.logq.d = 0 ∧ p.logq.e ≤ 1
 
-/-- Frozen parameter schedule for plain LWE (`LWE` and `SearchLWE`). -/
-structure LWESchedule where
+instance (p : LatticeProfile) : Decidable p.PolyModulus := by
+  unfold LatticeProfile.PolyModulus; infer_instance
+
+/-- Under `p.Fits dim q η scalarSamples` and `p.PolyModulus`, `q κ` is eventually bounded above by
+a polynomial `κ ^ C`. -/
+theorem LatticeProfile.Fits.eventually_q_le_pow_of_polyModulus {p : LatticeProfile}
+    {dim q η scalarSamples : ℕ → ℕ}
+    (hfits : p.Fits dim q η scalarSamples) (hq : ∀ κ, 1 ≤ q κ)
+    (hpoly : p.PolyModulus) :
+    ∃ C : ℕ, ∀ᶠ κ in atTop, q κ ≤ κ ^ C := by
+  refine ⟨Nat.ceil p.logq.hi, ?_⟩
+  filter_upwards [hfits.2.1, eventually_ge_atTop 2] with κ hlogq hκ
+  have hκ_pos : (0 : ℝ) < (κ : ℝ) := by exact_mod_cast (by omega : 0 < κ)
+  have hlog_ge1 : (1 : ℝ) ≤ Real.logb 2 (κ : ℝ) := by
+    have h2 : (2 : ℝ) ≤ (κ : ℝ) := by exact_mod_cast hκ
+    have := Real.logb_le_logb_of_le (b := 2) (by norm_num) (by norm_num) h2
+    rwa [Real.logb_self_eq_one (by norm_num)] at this
+  have hlog_pos : (0 : ℝ) < Real.logb 2 (κ : ℝ) := lt_of_lt_of_le zero_lt_one hlog_ge1
+  have hrpow : (Real.logb 2 (κ : ℝ)) ^ (p.logq.e : ℝ) ≤ Real.logb 2 (κ : ℝ) := by
+    calc (Real.logb 2 (κ : ℝ)) ^ (p.logq.e : ℝ)
+        ≤ (Real.logb 2 (κ : ℝ)) ^ (1 : ℝ) :=
+          Real.rpow_le_rpow_of_exponent_le hlog_ge1 (by exact_mod_cast hpoly.2)
+      _ = Real.logb 2 (κ : ℝ) := Real.rpow_one _
+  have hceil : (p.logq.hi : ℝ) ≤ (Nat.ceil p.logq.hi : ℝ) := by
+    exact_mod_cast Nat.le_ceil p.logq.hi
+  have hhi : p.logq.hiMono.eval κ ≤ (Nat.ceil p.logq.hi : ℝ) * Real.logb 2 (κ : ℝ) := by
+    simp only [Band.hiMono, Mono.eval, hpoly.1, Rat.cast_zero, Real.rpow_zero, mul_one]
+    have hhi_nonneg : (0 : ℝ) ≤ (p.logq.hi : ℝ) := by exact_mod_cast p.logq.hi_pos.le
+    exact mul_le_mul hceil hrpow (Real.rpow_nonneg hlog_pos.le _) (hhi_nonneg.trans hceil)
+  have hpow_log :
+      (Nat.ceil p.logq.hi : ℝ) * Real.logb 2 (κ : ℝ) =
+        Real.logb 2 (((κ ^ Nat.ceil p.logq.hi : ℕ) : ℝ)) := by
+    rw [Nat.cast_pow, ← Real.rpow_natCast, Real.logb_rpow_eq_mul_logb_of_pos hκ_pos]
+  have hq_pos : (0 : ℝ) < (q κ : ℝ) := by exact_mod_cast (hq κ)
+  have hpow_pos : (0 : ℝ) < ((κ ^ Nat.ceil p.logq.hi : ℕ) : ℝ) := by
+    exact_mod_cast Nat.one_le_pow _ κ (by omega)
+  have hlog_le : Real.logb 2 (q κ : ℝ) ≤ Real.logb 2 (((κ ^ Nat.ceil p.logq.hi : ℕ) : ℝ)) :=
+    hlogq.2.trans (hhi.trans_eq hpow_log)
+  have hreal_le : (q κ : ℝ) ≤ ((κ ^ Nat.ceil p.logq.hi : ℕ) : ℝ) := by
+    calc (q κ : ℝ)
+        = (2 : ℝ) ^ Real.logb 2 (q κ : ℝ) :=
+          (Real.rpow_logb (by norm_num) (by norm_num) hq_pos).symm
+      _ ≤ (2 : ℝ) ^ Real.logb 2 (((κ ^ Nat.ceil p.logq.hi : ℕ) : ℝ)) :=
+          Real.rpow_le_rpow_of_exponent_le (by norm_num) hlog_le
+      _ = ((κ ^ Nat.ceil p.logq.hi : ℕ) : ℝ) :=
+          Real.rpow_logb (by norm_num) (by norm_num) hpow_pos
+  exact_mod_cast hreal_le
+
+/-! ### Parameter regimes (`Shape`s) -/
+
+/-- Frozen parameter regime for plain LWE (`LWE` and `SearchLWE`). -/
+structure LWERegime where
   n : ℕ → ℕ
   n_pos : ∀ κ, 1 ≤ n κ
   m : ℕ → ℕ
@@ -158,7 +215,7 @@ structure LWESchedule where
   profile : LatticeProfile
   fits : profile.Fits n q η m
 
-def LWESchedule.params (θ : LWESchedule) (κ : ℕ) : LWE.Params where
+def LWERegime.params (θ : LWERegime) (κ : ℕ) : LWE.Params where
   n := θ.n κ
   m := θ.m κ
   q := θ.q κ
@@ -166,11 +223,14 @@ def LWESchedule.params (θ : LWESchedule) (κ : ℕ) : LWE.Params where
   secret := θ.secretMode.toDist (θ.η κ)
   q_pos := by have := θ.q_ge κ; omega
 
-noncomputable instance : DecidableEq LWESchedule := Classical.decEq _
+/-- Whether `θ`'s modulus `q κ` grows at most polynomially in `κ`. -/
+abbrev LWERegime.PolyModulus (θ : LWERegime) : Prop := θ.profile.PolyModulus
 
-/-- Frozen parameter schedule for Ring-LWE over `ℤ_q[X]/(X^{2^{logN}} + 1)`. No upper cap is placed
+noncomputable instance : DecidableEq LWERegime := Classical.decEq _
+
+/-- Frozen parameter regime for Ring-LWE over `ℤ_q[X]/(X^{2^{logN}} + 1)`. No upper cap is placed
 on the ring sample count `m`; sample-rich attacks are accounted for in `AssumptionLedger`. -/
-structure RingLWESchedule where
+structure RingLWERegime where
   logN : ℕ → ℕ
   logN_pos : ∀ κ, 1 ≤ logN κ
   m : ℕ → ℕ
@@ -183,7 +243,7 @@ structure RingLWESchedule where
   profile : LatticeProfile
   fits : profile.Fits (fun κ => 2 ^ logN κ) q η (fun κ => m κ * 2 ^ logN κ)
 
-def RingLWESchedule.params (θ : RingLWESchedule) (κ : ℕ) : RingLWE.Params where
+def RingLWERegime.params (θ : RingLWERegime) (κ : ℕ) : RingLWE.Params where
   N := 2 ^ θ.logN κ
   m := θ.m κ
   q := θ.q κ
@@ -191,10 +251,13 @@ def RingLWESchedule.params (θ : RingLWESchedule) (κ : ℕ) : RingLWE.Params wh
   secret := θ.secretMode.toDist (θ.η κ)
   q_pos := by have := θ.q_ge κ; omega
 
-noncomputable instance : DecidableEq RingLWESchedule := Classical.decEq _
+/-- Whether `θ`'s modulus `q κ` grows at most polynomially in `κ`. -/
+abbrev RingLWERegime.PolyModulus (θ : RingLWERegime) : Prop := θ.profile.PolyModulus
 
-/-- Frozen parameter schedule for Module-LWE over `ℤ_q[X]/(X^{2^{logN}} + 1)` of module rank `rank`. -/
-structure ModuleLWESchedule where
+noncomputable instance : DecidableEq RingLWERegime := Classical.decEq _
+
+/-- Frozen parameter regime for Module-LWE over `ℤ_q[X]/(X^{2^{logN}} + 1)` of module rank `rank`. -/
+structure ModuleLWERegime where
   logN : ℕ → ℕ
   rank : ℕ → ℕ
   rank_pos : ∀ κ, 1 ≤ rank κ
@@ -208,7 +271,7 @@ structure ModuleLWESchedule where
   profile : LatticeProfile
   fits : profile.Fits (fun κ => rank κ * 2 ^ logN κ) q η (fun κ => m κ * 2 ^ logN κ)
 
-def ModuleLWESchedule.params (θ : ModuleLWESchedule) (κ : ℕ) : ModuleLWE.Params where
+def ModuleLWERegime.params (θ : ModuleLWERegime) (κ : ℕ) : ModuleLWE.Params where
   N := 2 ^ θ.logN κ
   rank := θ.rank κ
   m := θ.m κ
@@ -217,11 +280,14 @@ def ModuleLWESchedule.params (θ : ModuleLWESchedule) (κ : ℕ) : ModuleLWE.Par
   secret := θ.secretMode.toDist (θ.η κ)
   q_pos := by have := θ.q_ge κ; omega
 
-noncomputable instance : DecidableEq ModuleLWESchedule := Classical.decEq _
+/-- Whether `θ`'s modulus `q κ` grows at most polynomially in `κ`. -/
+abbrev ModuleLWERegime.PolyModulus (θ : ModuleLWERegime) : Prop := θ.profile.PolyModulus
 
-/-- Frozen parameter schedule for Circular Ring-LWE with automorphism keys `J` and gadget length
+noncomputable instance : DecidableEq ModuleLWERegime := Classical.decEq _
+
+/-- Frozen parameter regime for Circular Ring-LWE with automorphism keys `J` and gadget length
 `τ`. Total ring rows `m + τ · |J|` are unconstrained by `2^{logN}`. -/
-structure CircularRingLWESchedule where
+structure CircularRingLWERegime where
   logN : ℕ → ℕ
   logN_pos : ∀ κ, 1 ≤ logN κ
   m : ℕ → ℕ
@@ -237,7 +303,7 @@ structure CircularRingLWESchedule where
   fits : profile.Fits (fun κ => 2 ^ logN κ) q η
     (fun κ => (m κ + τ κ * (J κ).length) * 2 ^ logN κ)
 
-def CircularRingLWESchedule.baseParams (θ : CircularRingLWESchedule) (κ : ℕ) : RingLWE.Params where
+def CircularRingLWERegime.baseParams (θ : CircularRingLWERegime) (κ : ℕ) : RingLWE.Params where
   N := 2 ^ θ.logN κ
   m := θ.m κ
   q := θ.q κ
@@ -245,52 +311,56 @@ def CircularRingLWESchedule.baseParams (θ : CircularRingLWESchedule) (κ : ℕ)
   secret := θ.secretMode.toDist (θ.η κ)
   q_pos := by have := θ.q_ge κ; omega
 
-def CircularRingLWESchedule.params (θ : CircularRingLWESchedule) (κ : ℕ) :
+def CircularRingLWERegime.params (θ : CircularRingLWERegime) (κ : ℕ) :
     CircularRingLWE.Params :=
   ⟨θ.baseParams κ, θ.J κ, θ.τ κ⟩
 
-noncomputable instance : DecidableEq CircularRingLWESchedule := Classical.decEq _
+/-- Whether `θ`'s modulus `q κ` grows at most polynomially in `κ`. -/
+abbrev CircularRingLWERegime.PolyModulus (θ : CircularRingLWERegime) : Prop :=
+  θ.profile.PolyModulus
+
+noncomputable instance : DecidableEq CircularRingLWERegime := Classical.decEq _
 
 /-! ### Strength-free frozen assumption families -/
 
 /-- A frozen assumption definition: its shape type and indexed computational problem, without any
-embedded strength schedule. -/
+embedded strength bound. -/
 structure FrozenFamily where
   Shape : Type
   problem : Shape → ℕ → Problem
 
 noncomputable def lweDecision : FrozenFamily where
-  Shape := LWESchedule
+  Shape := LWERegime
   problem θ κ := (LWE (θ.params κ)).problem
 
 noncomputable def lweSearch : FrozenFamily where
-  Shape := LWESchedule
+  Shape := LWERegime
   problem θ κ := (SearchLWE (θ.params κ)).problem
 
 noncomputable def ringLWEDecision : FrozenFamily where
-  Shape := RingLWESchedule
+  Shape := RingLWERegime
   problem θ κ := (RingLWE (θ.params κ)).problem
 
 noncomputable def ringLWESearch : FrozenFamily where
-  Shape := RingLWESchedule
+  Shape := RingLWERegime
   problem θ κ := (SearchRingLWE (θ.params κ)).problem
 
 noncomputable def moduleLWEDecision : FrozenFamily where
-  Shape := ModuleLWESchedule
+  Shape := ModuleLWERegime
   problem θ κ := (ModuleLWE (θ.params κ)).problem
 
 noncomputable def moduleLWESearch : FrozenFamily where
-  Shape := ModuleLWESchedule
+  Shape := ModuleLWERegime
   problem θ κ := (SearchModuleLWE (θ.params κ)).problem
 
 noncomputable def circularRingLWEDecision : FrozenFamily where
-  Shape := CircularRingLWESchedule
+  Shape := CircularRingLWERegime
   problem θ κ := (CircularRingLWE (θ.params κ)).problem
 
-/-! ### Syntactic ceiling envelopes for problem-strength omission -/
+/-! ### Syntactic ceiling envelopes and `HasRegime` instances -/
 
 /-- Coarse information-theoretic degree ceiling for `LatticeProfile`, allowing `sigaba problem`
-declarations over frozen lattice schedules to omit inline `strength` clauses while deferring actual
+declarations over frozen lattice regimes to omit inline `strength` clauses while deferring actual
 attack-derived eligibility to `AssumptionLedger`. -/
 def LatticeProfile.envelope (p : LatticeProfile) : Growth :=
   let deg : ℕ := p.dim.d.num.natAbs + p.logq.d.num.natAbs + p.eta.d.num.natAbs + 2
@@ -300,16 +370,32 @@ def LatticeProfile.envelope (p : LatticeProfile) : Growth :=
     c_pos := by norm_num
     growing := Or.inl (by exact_mod_cast (by omega : 0 < deg)) }
 
-instance : DSL.LedgerManaged LWESchedule where
+instance : DSL.LedgerManaged LWERegime where
   envelope θ := θ.profile.envelope
 
-instance : DSL.LedgerManaged RingLWESchedule where
+instance : DSL.LedgerManaged RingLWERegime where
   envelope θ := θ.profile.envelope
 
-instance : DSL.LedgerManaged ModuleLWESchedule where
+instance : DSL.LedgerManaged ModuleLWERegime where
   envelope θ := θ.profile.envelope
 
-instance : DSL.LedgerManaged CircularRingLWESchedule where
+instance : DSL.LedgerManaged CircularRingLWERegime where
   envelope θ := θ.profile.envelope
 
-end SigabaNeo.Lattices.Schedules
+instance : DSL.HasRegime LWE.Params where
+  Regime := LWERegime
+  params := LWERegime.params
+
+instance : DSL.HasRegime RingLWE.Params where
+  Regime := RingLWERegime
+  params := RingLWERegime.params
+
+instance : DSL.HasRegime ModuleLWE.Params where
+  Regime := ModuleLWERegime
+  params := ModuleLWERegime.params
+
+instance : DSL.HasRegime CircularRingLWE.Params where
+  Regime := CircularRingLWERegime
+  params := CircularRingLWERegime.params
+
+end SigabaNeo.Lattices.Regimes

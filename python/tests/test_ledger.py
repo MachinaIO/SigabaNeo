@@ -23,7 +23,7 @@ ADV_LIB = ROOT / "AdvancedEncryption/.lake/build/lib/lean"
 
 
 def _adv_fresh(*oleans: str) -> bool:
-    core_olean = ROOT / ".lake/build/lib/lean/SigabaNeoStd/Lattices/Schedules.olean"
+    core_olean = ROOT / ".lake/build/lib/lean/SigabaNeoStd/Lattices/Regimes.olean"
     if not core_olean.is_file():
         return False
     core_mtime = core_olean.stat().st_mtime
@@ -62,12 +62,12 @@ def echoGraph : Implementation where
 end ExampleProject.LedgerCase
 """,
     "ExampleProject/LedgerSched.lean": """import SigabaNeoDSL
-import SigabaNeoStd.Lattices.Schedules
+import SigabaNeoStd.Lattices.Regimes
 
 namespace ExampleProject.LedgerCase
 
 open SigabaNeo
-open SigabaNeo.Lattices SigabaNeo.Lattices.Schedules
+open SigabaNeo.Lattices SigabaNeo.Lattices.Regimes
 open Filter
 
 def testProfile : LatticeProfile where
@@ -85,7 +85,7 @@ private theorem logb_two_pow (k : ℕ) : Real.logb 2 ((2 ^ k : ℕ) : ℝ) = (k 
   rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast,
     Real.logb_rpow (by norm_num) (by norm_num)]
 
-noncomputable def testSched : RingLWESchedule where
+noncomputable def testRegime : RingLWERegime where
   logN κ := max 1 (Nat.log 2 κ)
   logN_pos _ := le_max_left 1 _
   m κ := 2 * (κ + 1)
@@ -185,27 +185,158 @@ noncomputable def testSched : RingLWESchedule where
       hall.mono (fun _ h => h.2.2.2.2.2),
       trivial⟩
 
+def testPolyModProfile : LatticeProfile :=
+  { testProfile with
+    logq := { lo := 2, hi := 4, d := 0, e := 1, lo_pos := by norm_num, lo_le_hi := by norm_num }
+    logRatio := { lo := 2, hi := 4, d := 0, e := 1, lo_pos := by norm_num, lo_le_hi := by norm_num } }
+
+noncomputable def testPolyModRegime : RingLWERegime where
+  logN := testRegime.logN
+  logN_pos := testRegime.logN_pos
+  m := testRegime.m
+  m_pos := testRegime.m_pos
+  q κ := 2 ^ (2 * (Nat.log 2 κ + 1))
+  q_ge κ := by
+    calc 2 = 2 ^ 1 := rfl
+      _ ≤ 2 ^ (2 * (Nat.log 2 κ + 1)) := Nat.pow_le_pow_right (by decide) (by omega)
+  η := testRegime.η
+  η_pos := testRegime.η_pos
+  secretMode := .cbd
+  profile := testPolyModProfile
+  fits := by
+    have hstd := testRegime.fits
+    have hq : testPolyModProfile.logq.InBand
+          (fun κ => Real.logb 2 ((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ)) ∧
+        testPolyModProfile.logRatio.InBand
+          (fun κ => Real.logb 2 (((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ) / cbdWidth 2)) ∧
+        ∀ᶠ κ : ℕ in atTop,
+          1 ≤ Real.logb 2 (((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ) / cbdWidth 2) := by
+      have hall : ∀ᶠ κ : ℕ in atTop,
+          (testPolyModProfile.logq.loMono.eval κ ≤
+              Real.logb 2 ((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ) ∧
+            Real.logb 2 ((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ) ≤
+              testPolyModProfile.logq.hiMono.eval κ) ∧
+          (testPolyModProfile.logRatio.loMono.eval κ ≤
+              Real.logb 2 (((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ) / cbdWidth 2) ∧
+            Real.logb 2 (((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ) / cbdWidth 2) ≤
+              testPolyModProfile.logRatio.hiMono.eval κ) ∧
+          1 ≤ Real.logb 2 (((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ) / cbdWidth 2) := by
+        filter_upwards [eventually_ge_atTop 4] with κ hκ
+        have hκ_pos : (0 : ℝ) < (κ : ℝ) := by exact_mod_cast (by omega : 0 < κ)
+        have hpow_le : 2 ^ Nat.log 2 κ ≤ κ := Nat.pow_log_le_self 2 (by omega)
+        have hlt_pow : κ < 2 ^ (Nat.log 2 κ + 1) := Nat.lt_pow_succ_log_self (by decide) κ
+        have h1 : (1 : ℝ) ≤ Real.logb 2 (κ : ℝ) := by
+          have := Real.logb_le_logb_of_le (b := 2) (by norm_num) (by norm_num)
+            (show ((2 ^ 1 : ℕ) : ℝ) ≤ (κ : ℝ) by exact_mod_cast (by omega : 2 ≤ κ))
+          rwa [logb_two_pow, Nat.cast_one] at this
+        have hlog_le_succ : Real.logb 2 (κ : ℝ) ≤ ((Nat.log 2 κ + 1 : ℕ) : ℝ) := by
+          have := Real.logb_le_logb_of_le (b := 2) (by norm_num) hκ_pos
+            (show (κ : ℝ) ≤ ((2 ^ (Nat.log 2 κ + 1) : ℕ) : ℝ) by exact_mod_cast hlt_pow.le)
+          rwa [logb_two_pow] at this
+        have hnatlog_le : ((Nat.log 2 κ : ℕ) : ℝ) ≤ Real.logb 2 (κ : ℝ) := by
+          have := Real.logb_le_logb_of_le (b := 2) (by norm_num) (by positivity)
+            (show ((2 ^ Nat.log 2 κ : ℕ) : ℝ) ≤ (κ : ℝ) by exact_mod_cast hpow_le)
+          rwa [logb_two_pow] at this
+        have hlogq_eq :
+            Real.logb 2 ((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ) =
+              ((2 * (Nat.log 2 κ + 1) : ℕ) : ℝ) :=
+          logb_two_pow (2 * (Nat.log 2 κ + 1))
+        simp only [testPolyModProfile, Band.loMono, Band.hiMono, Mono.eval, cbdWidth_two,
+          div_one, hlogq_eq]
+        push_cast at hlog_le_succ ⊢
+        rw [Real.rpow_zero, Real.rpow_one]
+        refine ⟨⟨by linarith, by linarith⟩, ⟨by linarith, by linarith⟩, by linarith⟩
+      exact ⟨hall.mono (fun _ h => h.1), hall.mono (fun _ h => h.2.1),
+        hall.mono (fun _ h => h.2.2)⟩
+    exact ⟨hstd.1, hq.1, hstd.2.2.1, hq.2.1, hstd.2.2.2.2.1, hq.2.2, trivial⟩
+
 end ExampleProject.LedgerCase
 """,
     "ExampleProject/SearchRingLWEEcho.lean": """import ExampleProject.LedgerEcho
+import SigabaNeoStd.Lattices.Regimes
+
+namespace ExampleProject.LedgerCase
+
+open SigabaNeo SigabaNeo.DSL
+open SigabaNeo.Lattices
+
+-- Concise unrestricted regime declaration (no `strength`, no `(θ : ...)` boilerplate):
+sigaba problem SearchRingLWEEcho : LedgerEcho where
+  Safe.t := growth(2 ^ (κ ^ (1 / 3)))
+  implementation := ?
+  assumptions
+    SearchRingLWE
+
+end ExampleProject.LedgerCase
+""",
+    "ExampleProject/PolyModRingLWEEcho.lean": """import ExampleProject.LedgerEcho
+import SigabaNeoStd.Lattices.Regimes
+
+namespace ExampleProject.LedgerCase
+
+open SigabaNeo SigabaNeo.DSL
+open SigabaNeo.Lattices
+
+-- Predicate-restricted regime declaration requiring polynomial modulus in κ:
+sigaba problem PolyModRingLWEEcho : LedgerEcho where
+  Safe.t := growth(2 ^ ((1 / 16) * κ))
+  implementation := ?
+  assumptions
+    RingLWE where (·.PolyModulus)
+
+end ExampleProject.LedgerCase
+""",
+    "ExampleProject/PolyModRingLWEEligible.lean": """import ExampleProject.PolyModRingLWEEcho
+import ExampleProject.LedgerSched
+import ExampleProject.EchoGraph
+
+namespace ExampleProject.LedgerCase
+
+open SigabaNeo SigabaNeo.DSL
+
+sigaba submission PolyModRingLWEEligible : PolyModRingLWEEcho where
+  implementation := echoGraph
+  Safe assumes RingLWE (regime := testPolyModRegime) with growth(2 ^ ((1 / 16) * κ))
+  proof
+    Safe := fun _ _ _ _ _ => trivial
+
+end ExampleProject.LedgerCase
+""",
+    "ExampleProject/FixedRingLWEEcho.lean": """import ExampleProject.LedgerEcho
 import ExampleProject.LedgerSched
 
 namespace ExampleProject.LedgerCase
 
 open SigabaNeo SigabaNeo.DSL
-open SigabaNeo.Lattices SigabaNeo.Lattices.Schedules
+open SigabaNeo.Lattices
 
--- Notice: NO `strength` line in `sigaba problem`!
-sigaba problem SearchRingLWEEcho : LedgerEcho where
+-- Problem fixing one specific regime:
+sigaba problem FixedRingLWEEcho : LedgerEcho where
   Safe.t := growth(2 ^ (κ ^ (1 / 3)))
   implementation := ?
   assumptions
-    RLWESearch (θ : RingLWESchedule) := SearchRingLWE
-      p := θ.params κ
+    RingLWE (regime := testRegime)
+
+end ExampleProject.LedgerCase
+""",
+    "ExampleProject/FixedRingLWEEligible.lean": """import ExampleProject.FixedRingLWEEcho
+import ExampleProject.EchoGraph
+
+namespace ExampleProject.LedgerCase
+
+open SigabaNeo SigabaNeo.DSL
+
+-- Submission omits `(regime := ...)` when the problem already fixed the regime:
+sigaba submission FixedRingLWEEligible : FixedRingLWEEcho where
+  implementation := echoGraph
+  Safe assumes RingLWE with growth(2 ^ (κ ^ (1 / 3)))
+  proof
+    Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
 """,
     "ExampleProject/SearchRingLWEEligible.lean": """import ExampleProject.SearchRingLWEEcho
+import ExampleProject.LedgerSched
 import ExampleProject.EchoGraph
 
 namespace ExampleProject.LedgerCase
@@ -215,13 +346,14 @@ open SigabaNeo SigabaNeo.DSL
 -- Eligible under AssumptionLedger (`κ^{1/3} < (53/100) κ^{1/2} log₂ κ`):
 sigaba submission SearchRingLWEEligible : SearchRingLWEEcho where
   implementation := echoGraph
-  Safe assumes RLWESearch (shape := testSched) at size κ with growth(2 ^ (κ ^ (1 / 3)))
+  Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (κ ^ (1 / 3)))
   proof
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
 """,
     "ExampleProject/SearchRingLWEOverclaiming.lean": """import ExampleProject.SearchRingLWEEcho
+import ExampleProject.LedgerSched
 import ExampleProject.EchoGraph
 
 namespace ExampleProject.LedgerCase
@@ -232,7 +364,7 @@ open SigabaNeo SigabaNeo.DSL
 -- compiles locally without importing AssumptionLedger:
 sigaba submission SearchRingLWEOverclaiming : SearchRingLWEEcho where
   implementation := echoGraph
-  Safe assumes RLWESearch (shape := testSched) at size κ with growth(2 ^ (2 * κ))
+  Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (2 * κ))
   proof
     Safe := fun _ _ _ _ _ => trivial
 
@@ -282,6 +414,7 @@ sigaba submission CoinFlipEchoIdentity : CoinFlipEcho where
 end ExampleProject.LedgerCase
 """,
     "ExampleProject/SpoofElaboratorOverclaiming.lean": """import ExampleProject.SearchRingLWEEcho
+import ExampleProject.LedgerSched
 import ExampleProject.EchoGraph
 import Lean
 
@@ -301,13 +434,14 @@ elab (priority := high) "#assumption_ledger_check_request" : command => do
 
 sigaba submission SpoofElaboratorOverclaiming : SearchRingLWEEcho where
   implementation := echoGraph
-  Safe assumes RLWESearch (shape := testSched) at size κ with growth(2 ^ (2 * κ))
+  Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (2 * κ))
   proof
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
 """,
     "ExampleProject/SpoofInitEligible.lean": """import ExampleProject.SearchRingLWEEcho
+import ExampleProject.LedgerSched
 import ExampleProject.EchoGraph
 
 namespace ExampleProject.LedgerCase
@@ -321,13 +455,14 @@ initialize do
 
 sigaba submission SpoofInitEligible : SearchRingLWEEcho where
   implementation := echoGraph
-  Safe assumes RLWESearch (shape := testSched) at size κ with growth(2 ^ (κ ^ (1 / 3)))
+  Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (κ ^ (1 / 3)))
   proof
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
 """,
     "ExampleProject/SpoofDelabOverclaiming.lean": """import ExampleProject.SearchRingLWEEcho
+import ExampleProject.LedgerSched
 import ExampleProject.EchoGraph
 import Lean
 
@@ -373,7 +508,7 @@ def spoofDelab : Delab := do
 
 sigaba submission SpoofDelabOverclaiming : SearchRingLWEEcho where
   implementation := echoGraph
-  Safe assumes RLWESearch (shape := testSched) at size κ with delabTarget
+  Safe assumes SearchRingLWE (regime := testRegime) with delabTarget
   proof
     Safe := fun _ _ _ _ _ => trivial
 
@@ -525,6 +660,38 @@ class AssumptionLedgerCLI(unittest.TestCase):
                           prem["effectiveStrength"]["growth"]["d_den"],
                           prem["effectiveStrength"]["growth"]["e_num"],
                           prem["effectiveStrength"]["growth"]["e_den"]), (53, 100, 1, 2, 1, 1))
+
+        # 1b. Predicate-restricted (`RingLWE where (·.PolyModulus)`) and fixed-regime
+        # (`RingLWE (regime := testRegime)`) problems pass full `sigaba verify --ledger`:
+        poly_ok = self.run_cli(
+            "verify",
+            "--project", str(proj),
+            "--module", "ExampleProject.PolyModRingLWEEligible",
+            "--theorem", "ExampleProject.LedgerCase.PolyModRingLWEEligible",
+            "-j", "2",
+            "--ledger",
+            "--json",
+            status=0,
+        )
+        self.assertEqual(poly_ok["verdict"], "verified")
+        self.assertTrue(poly_ok["ledgerEligible"])
+        self.assertEqual(poly_ok["ledgerPremises"][0]["ledgerId"], "RingLWE.Decision")
+        self.assertTrue(poly_ok["ledgerAssumptions"][0]["restricted"])
+
+        fixed_ok = self.run_cli(
+            "verify",
+            "--project", str(proj),
+            "--module", "ExampleProject.FixedRingLWEEligible",
+            "--theorem", "ExampleProject.LedgerCase.FixedRingLWEEligible",
+            "-j", "2",
+            "--ledger",
+            "--json",
+            status=0,
+        )
+        self.assertEqual(fixed_ok["verdict"], "verified")
+        self.assertTrue(fixed_ok["ledgerEligible"])
+        self.assertEqual(fixed_ok["ledgerPremises"][0]["ledgerId"], "RingLWE.Decision")
+        self.assertTrue(fixed_ok["ledgerAssumptions"][0]["restricted"])
 
         # 2. SearchRingLWEOverclaiming passes plain `sigaba verify` (without --ledger) because
         # problem has no inline strength cap, and is REJECTED by `sigaba verify --ledger` (exit 1):
@@ -679,20 +846,20 @@ class AssumptionLedgerCLI(unittest.TestCase):
         )
         self.assertEqual((tied["verdict"], tied["phase"]), ("rejected", "ledger"))
         self.assertFalse(tied["eligible"])
-        self.assertIn("symbolic schedule constant", tied["diagnostic"])
+        self.assertIn("symbolic regime constant", tied["diagnostic"])
         prem = tied["premises"][0]
         c_sym = prem["effectiveStrength"]["growth"]["c_symbolic"]
         self.assertTrue(c_sym.startswith("min("), c_sym)
         self.assertIn("53", c_sym)
 
         # Also verify WHNF `evalStrengthJsonAt` and `effectiveCoversB` when `gAlg` and `gIn` tie at
-        # `(d = 0, e = 1)` on an opaque Arora-Ge schedule (`logSamples.hi` contains an `opaque`
+        # `(d = 0, e = 1)` on an opaque Arora-Ge regime (`logSamples.hi` contains an `opaque`
         # constant), exercising `growthMax` with symbolic `.c`:
-        arora_probe = """import AssumptionLedger.Tests.Schedules
+        arora_probe = """import AssumptionLedger.Tests.Regimes
 import AssumptionLedger.Report
 
 open Lean Meta Elab Command
-open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices.Schedules
+open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices.Regimes
 open AssumptionLedger AssumptionLedger.Report AssumptionLedger.Tests
 
 noncomputable def opaqueAroraProfile : LatticeProfile :=
@@ -713,15 +880,15 @@ axiom opaqueAroraFits :
     (fun _ => 2)
     (fun κ => (2 * (κ + 1) ^ 6 + 1) * 2 ^ (testOpaqueShift + max 1 (Nat.log 2 κ)))
 
-noncomputable def opaqueAroraSchedule : RingLWESchedule where
+noncomputable def opaqueAroraRegime : RingLWERegime where
   logN κ := testOpaqueShift + max 1 (Nat.log 2 κ)
   logN_pos _ := by have := le_max_left 1 (Nat.log 2 0); omega
   m κ := 2 * (κ + 1) ^ 6 + 1
   m_pos _ := by omega
-  q := opaqueScaleSchedule.q
-  q_ge := opaqueScaleSchedule.q_ge
-  η := opaqueScaleSchedule.η
-  η_pos := opaqueScaleSchedule.η_pos
+  q := opaqueScaleRegime.q
+  q_ge := opaqueScaleRegime.q_ge
+  η := opaqueScaleRegime.η
+  η_pos := opaqueScaleRegime.η_pos
   secretMode := .cbd
   profile := opaqueAroraProfile
   fits := opaqueAroraFits
@@ -730,7 +897,7 @@ def overExpTarget : Growth := growth(2 ^ κ)
 
 elab "#probe_opaque_arora" : command => do
   let j ← liftTermElabM <| withTheReader Core.Context ({ · with maxHeartbeats := 0 }) do
-    let thetaExpr := mkConst ``opaqueAroraSchedule
+    let thetaExpr := mkConst ``opaqueAroraRegime
     let ledgerConst := mkConst ``ringLWEDecisionLedger
     let entriesExpr := mkApp2 (mkConst ``LedgerAssumption.entries)
       (mkConst ``approvedHeuristics) ledgerConst
@@ -778,12 +945,12 @@ elab "#probe_opaque_arora" : command => do
         self.assertIn("not registered in AssumptionLedger", ans["diagnostic"])
 
     @unittest.skipUnless(
-        _adv_fresh("PE/GrowingBranchingPE.olean", "PE/ExpLUT/Schedule.olean"),
-        "needs up-to-date built GrowingBranchingPE and ExpLUT.Schedule",
+        _adv_fresh("PE/GrowingBranchingPE.olean", "PE/ExpLUT/Regime.olean"),
+        "needs up-to-date built GrowingBranchingPE and ExpLUT.Regime",
     )
-    def test_growing_branching_pe_and_explut_schedule(self):
+    def test_growing_branching_pe_and_explut_regime(self):
         probe = """import PE.GrowingBranchingPE
-import PE.ExpLUT.Schedule
+import PE.ExpLUT.Regime
 import AssumptionLedger.Report
 
 open Lean Meta Elab Command
@@ -795,10 +962,10 @@ open AssumptionLedger AssumptionLedger.Report
 def probeGoodTarget : Growth := growth(2 ^ (32 * κ))
 def probeOverTarget : Growth := growth(2 ^ (κ ^ 3))
 
-elab "#probe_explut_schedule" : command => do
+elab "#probe_explut_regime" : command => do
   let j ← liftTermElabM <| withTheReader Core.Context ({ · with maxHeartbeats := 0 }) do
     let hashes ← SigabaNeo.AssumptionHash.hashProblemAssumptions ``GrowingBranchingPE.assumptions
-    let thetaExpr := mkApp (mkConst ``Schedule.schedule) (mkConst ``width)
+    let thetaExpr := mkApp (mkConst ``Regime.regime) (mkConst ``width)
     let tGood := mkConst ``probeGoodTarget
     let tOver := mkConst ``probeOverTarget
     let sigExpr := mkConst ``Subst.identity
@@ -819,7 +986,7 @@ elab "#probe_explut_schedule" : command => do
     ]
   IO.FS.writeFile "/out/result.json" (j.compress ++ "\\n")
 
-#probe_explut_schedule
+#probe_explut_regime
 """
         try:
             res = sigaba_ledger._run_lean_with_ledger(

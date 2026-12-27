@@ -300,8 +300,8 @@ def inspectLedgerAssumptionExpr (aExpr : Expr) : MetaM AssumptionMeta := do
   let recHash ← evalStringAt (mkApp2 (mkConst ``LedgerAssumption.definitionHash)
     (mkConst ``approvedHeuristics) aExpr)
   let famExpr := mkApp2 (mkConst ``LedgerAssumption.family) (mkConst ``approvedHeuristics) aExpr
-  let shapeExpr := mkApp (mkConst ``Lattices.Schedules.FrozenFamily.Shape) famExpr
-  let probExpr := mkApp (mkConst ``Lattices.Schedules.FrozenFamily.problem) famExpr
+  let shapeExpr := mkApp (mkConst ``Lattices.Regimes.FrozenFamily.Shape) famExpr
+  let probExpr := mkApp (mkConst ``Lattices.Regimes.FrozenFamily.problem) famExpr
   let compHash ← hashShapeAndProblem shapeExpr probExpr
   let axSorted := (← collectExprAxioms aExpr).toList
   let badAx : List Name := axSorted.filter (fun a => !SigabaNeo.Check.standardAxioms.contains a)
@@ -442,9 +442,25 @@ elab "#assumption_ledger_report" : command => do
     buildLedgerReport
   emitJsonResult j
 
+/-- Unwrap outer `Subtype` layers on a problem's regime shape (`where pred` or `(regime := r₀)`),
+returning `(baseShape, projectToBase, isRestricted)`. -/
+private partial def unwrapRegimeSubtype (fuel : Nat) (shapeExpr : Expr) :
+    MetaM (Expr × (Expr → Expr) × Bool) := do
+  if fuel == 0 then return (shapeExpr, id, false)
+  let w ← whnf shapeExpr
+  if w.isAppOfArity ``Subtype 2 then
+    let uLevels := w.getAppFn.constLevels!
+    let alpha := w.getArg! 0
+    let pred := w.getArg! 1
+    let proj1 (x : Expr) : Expr := mkApp3 (mkConst ``Subtype.val uLevels) alpha pred x
+    let (base, projRest, _) ← unwrapRegimeSubtype (fuel - 1) alpha
+    return (base, fun x => projRest (proj1 x), true)
+  else
+    return (shapeExpr, id, false)
+
 /-- Evaluate a submission's premises against `AssumptionLedger` by matching canonical assumption
-definition hashes (plus definitional equality of `(Shape, problem)`) and evaluating
-`provedStrength`, `effectiveStrength` and `EligibleAt`. -/
+definition hashes (plus definitional equality of `(Shape, problem)`, unwrapping `Subtype`-restricted
+regime shapes) and evaluating `provedStrength`, `effectiveStrength` and `EligibleAt`. -/
 def checkSubmissionAgainstLedger (subName : Name) (requestId? : Option String := none)
     (moduleName? : Option Name := none) (problemOwner? : Option Name := none) : MetaM Json := do
   let env ← getEnv
@@ -464,6 +480,7 @@ def checkSubmissionAgainstLedger (subName : Name) (requestId? : Option String :=
   let probAssumpExprs ← problemAssumptionExprs asConst
   let assumpExprs ← unpackListExpr (mkConst ``allAssumptions)
   let mut ledgerByHash : Std.HashMap String AssumptionMeta := {}
+  let mut ledgerList : Array AssumptionMeta := #[]
   let mut errors : Array String := #[]
   for aExpr in assumpExprs do
     let m ← inspectLedgerAssumptionExpr aExpr
@@ -474,47 +491,84 @@ def checkSubmissionAgainstLedger (subName : Name) (requestId? : Option String :=
     if ledgerByHash.contains m.computedHash then
       errors := errors.push s!"ledger integrity failure: duplicate definitionHash {m.computedHash}"
     ledgerByHash := ledgerByHash.insert m.computedHash m
+    ledgerList := ledgerList.push m
   let mut matchedFamilies : Array Json := #[]
-  let mut declForIdx : Array (Option AssumptionMeta) := #[]
+  let mut declForIdx : Array (Option (AssumptionMeta × Expr × (Expr → Expr))) := #[]
   for idx in [:probAssumpExprs.size] do
     let probAssumpExpr := probAssumpExprs[idx]!
-    let h ← hashAssumptionExpr probAssumpExpr
-    match ledgerByHash[h]? with
-    | some m =>
-      let famExpr := mkApp2 (mkConst ``LedgerAssumption.family)
-        (mkConst ``approvedHeuristics) m.expr
-      let ledgerShape := mkApp (mkConst ``Lattices.Schedules.FrozenFamily.Shape) famExpr
-      let ledgerProb := mkApp (mkConst ``Lattices.Schedules.FrozenFamily.problem) famExpr
-      let probShape := mkApp (mkConst ``SigabaNeo.Assumption.Shape) probAssumpExpr
-      let probProb := mkApp (mkConst ``SigabaNeo.Assumption.problem) probAssumpExpr
-      if ← (isDefEq probShape ledgerShape) <&&> (isDefEq probProb ledgerProb) then
-        declForIdx := declForIdx.push (some m)
-        matchedFamilies := matchedFamilies.push <| Json.mkObj [
-          ("index", toJson idx),
-          ("definitionHash", toJson h),
-          ("matched", Json.bool true),
-          ("ledgerId", toJson m.id)
-        ]
-      else
+    let probShape := mkApp (mkConst ``SigabaNeo.Assumption.Shape) probAssumpExpr
+    let probProb := mkApp (mkConst ``SigabaNeo.Assumption.problem) probAssumpExpr
+    let (baseShape, projectTheta, isRestricted) ← unwrapRegimeSubtype 4 probShape
+    if !isRestricted then
+      let h ← hashAssumptionExpr probAssumpExpr
+      match ledgerByHash[h]? with
+      | some m =>
+        let famExpr := mkApp2 (mkConst ``LedgerAssumption.family)
+          (mkConst ``approvedHeuristics) m.expr
+        let ledgerShape := mkApp (mkConst ``Lattices.Regimes.FrozenFamily.Shape) famExpr
+        let ledgerProb := mkApp (mkConst ``Lattices.Regimes.FrozenFamily.problem) famExpr
+        if ← (isDefEq probShape ledgerShape) <&&> (isDefEq probProb ledgerProb) then
+          declForIdx := declForIdx.push (some (m, probShape, projectTheta))
+          matchedFamilies := matchedFamilies.push <| Json.mkObj [
+            ("index", toJson idx),
+            ("definitionHash", toJson h),
+            ("matched", Json.bool true),
+            ("ledgerId", toJson m.id)
+          ]
+        else
+          declForIdx := declForIdx.push none
+          errors := errors.push
+            s!"problem assumption #{idx} (hash {h}) is not definitionally equal to {m.id}"
+          matchedFamilies := matchedFamilies.push <| Json.mkObj [
+            ("index", toJson idx),
+            ("definitionHash", toJson h),
+            ("matched", Json.bool false),
+            ("ledgerId", Json.null)
+          ]
+      | none =>
         declForIdx := declForIdx.push none
         errors := errors.push
-          s!"problem assumption #{idx} (hash {h}) is not definitionally equal to {m.id}"
+          s!"problem assumption #{idx} (hash {h}) is not registered in AssumptionLedger"
         matchedFamilies := matchedFamilies.push <| Json.mkObj [
           ("index", toJson idx),
           ("definitionHash", toJson h),
           ("matched", Json.bool false),
           ("ledgerId", Json.null)
         ]
-    | none =>
-      declForIdx := declForIdx.push none
-      errors := errors.push
-        s!"problem assumption #{idx} (hash {h}) is not registered in AssumptionLedger"
-      matchedFamilies := matchedFamilies.push <| Json.mkObj [
-        ("index", toJson idx),
-        ("definitionHash", toJson h),
-        ("matched", Json.bool false),
-        ("ledgerId", Json.null)
-      ]
+    else
+      let probShapeDom ← whnf probShape
+      let mut candidates : Array AssumptionMeta := #[]
+      for m in ledgerList do
+        let famExpr := mkApp2 (mkConst ``LedgerAssumption.family)
+          (mkConst ``approvedHeuristics) m.expr
+        let ledgerShape := mkApp (mkConst ``Lattices.Regimes.FrozenFamily.Shape) famExpr
+        let ledgerProb := mkApp (mkConst ``Lattices.Regimes.FrozenFamily.problem) famExpr
+        if ← isDefEq baseShape ledgerShape then
+          let liftedProb := Expr.lam `r probShapeDom
+            (mkApp ledgerProb (projectTheta (.bvar 0))) .default
+          if ← isDefEq probProb liftedProb then
+            candidates := candidates.push m
+      if let #[m] := candidates then
+        declForIdx := declForIdx.push (some (m, probShape, projectTheta))
+        matchedFamilies := matchedFamilies.push <| Json.mkObj [
+          ("index", toJson idx),
+          ("definitionHash", toJson m.computedHash),
+          ("restricted", Json.bool true),
+          ("matched", Json.bool true),
+          ("ledgerId", toJson m.id)
+        ]
+      else
+        let rawH ← hashAssumptionExpr probAssumpExpr
+        declForIdx := declForIdx.push none
+        errors := errors.push
+          s!"problem assumption #{idx} (restricted regime, hash {rawH}) does not uniquely match AssumptionLedger"
+        matchedFamilies := matchedFamilies.push <| Json.mkObj [
+          ("index", toJson idx),
+          ("definitionHash", toJson rawH),
+          ("restricted", Json.bool true),
+          ("matched", Json.bool false),
+          ("ledgerId", Json.null)
+        ]
   -- Enumerate all requirement constructors of `P.PropIndex` and evaluate every premise.
   let propIdxTy ← whnf (mkApp (mkConst ``Primitive.PropIndex) primExpr)
   let some propIdxName := propIdxTy.getAppFn.constName?
@@ -533,7 +587,7 @@ def checkSubmissionAgainstLedger (subName : Name) (requestId? : Option String :=
       unless dv.isAppOfArity ``Premise.mk 5 do
         throwError s!"unexpected premise term `{formatExprRaw 8 dv}`"
       let nExpr := dv.getArg! 1
-      let thetaExpr := dv.getArg! 2
+      let rawThetaExpr := dv.getArg! 2
       let sigmaExpr := dv.getArg! 3
       let targetExpr := dv.getArg! 4
       let idxVal ← evalNatAt (mkProj ``Fin 0 nExpr)
@@ -551,15 +605,20 @@ def checkSubmissionAgainstLedger (subName : Name) (requestId? : Option String :=
           ("subst", sigmaJson),
           ("requested", targetJson)
         ]
-      | some m =>
+      | some (m, expectedProbShape, projectTheta) =>
         let famExpr := mkApp2 (mkConst ``LedgerAssumption.family)
           (mkConst ``approvedHeuristics) m.expr
-        let ledgerShape := mkApp (mkConst ``Lattices.Schedules.FrozenFamily.Shape) famExpr
+        let ledgerShape := mkApp (mkConst ``Lattices.Regimes.FrozenFamily.Shape) famExpr
         let entriesExpr := mkApp2 (mkConst ``LedgerAssumption.entries)
           (mkConst ``approvedHeuristics) m.expr
-        unless ← isDefEq (← inferType thetaExpr) ledgerShape do
+        unless ← isDefEq (← inferType rawThetaExpr) expectedProbShape do
           allEligible := false
           errors := errors.push s!"shape type mismatch on {m.id} in requirement {reqLabel}"
+          continue
+        let thetaExpr := projectTheta rawThetaExpr
+        unless ← isDefEq (← inferType thetaExpr) ledgerShape do
+          allEligible := false
+          errors := errors.push s!"projected regime type mismatch on {m.id} in requirement {reqLabel}"
           continue
         let provedJson ← evalStrengthJsonAt entriesExpr thetaExpr true
         let effJson ← evalStrengthJsonAt entriesExpr thetaExpr false
@@ -571,7 +630,7 @@ def checkSubmissionAgainstLedger (subName : Name) (requestId? : Option String :=
           | some b => pure b
           | none =>
             errors := errors.push
-              s!"cannot decide eligibility on {m.id} in requirement {reqLabel} (symbolic schedule constant)"
+              s!"cannot decide eligibility on {m.id} in requirement {reqLabel} (symbolic regime constant)"
             pure false
         unless isElig do allEligible := false
         premiseReports := premiseReports.push <| Json.mkObj [

@@ -1,17 +1,17 @@
 import SigabaNeoStd.Lattices.PKE.BitPKE
-import SigabaNeoStd.Lattices.Schedules
+import SigabaNeoStd.Lattices.Regimes
 
 /-!
-# The decision-LWE schedule of the one-bit Regev submission
+# The decision-LWE regime of the one-bit Regev submission
 
 Packages `BitPKE.parameters` (`dim κ = (κ + 1)^3`, `q κ = 2 ^ width κ`, `noise κ = κ + 1`,
-`rows κ = (dim κ + 1) * width κ + κ + 8`, uniform secrets) as a frozen `LWESchedule` with
-`schedule.params κ = BitPKE.parameters κ`.
+`rows κ = (dim κ + 1) * width κ + κ + 8`, uniform secrets) as a frozen `LWERegime` with
+`regime.params κ = BitPKE.parameters κ`.
 -/
 
-namespace SigabaNeo.Lattices.PKE.Regev.Schedule
+namespace SigabaNeo.Lattices.PKE.Regev.Regime
 
-open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices SigabaNeo.Lattices.Schedules Filter
+open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices SigabaNeo.Lattices.Regimes Filter
 open BitPKE (dim width noise rows parameters)
 
 /-- Asymptotic profile of `BitPKE.parameters`:
@@ -33,7 +33,7 @@ private theorem logb_two_pow (k : ℕ) : Real.logb 2 ((2 ^ k : ℕ) : ℝ) = (k 
   rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast,
     Real.logb_rpow (by norm_num) (by norm_num)]
 
-noncomputable def schedule : LWESchedule where
+noncomputable def regime : LWERegime where
   n := dim
   n_pos κ := Nat.one_le_pow 3 (κ + 1) (by omega)
   m := rows
@@ -243,16 +243,16 @@ noncomputable def schedule : LWESchedule where
         push_cast
         rwa [Real.rpow_one])⟩
 
-theorem params_eq (κ : ℕ) : schedule.params κ = parameters κ := rfl
+theorem params_eq (κ : ℕ) : regime.params κ = parameters κ := rfl
 
-noncomputable def dlwePremise : Premise BitPKE.registry :=
-  BitPKE.premise.DLWE schedule size(κ) growth(2 ^ (32 * κ))
+noncomputable def lwePremise : Premise BitPKE.registry :=
+  BitPKE.premise.LWE regime size(κ) growth(2 ^ (32 * κ))
 
 theorem premise_iff :
-    dlwePremise.Holds ↔ Hard (fun κ ↦ (Lattices.LWE (parameters κ)).problem)
+    lwePremise.Holds ↔ Hard (fun κ ↦ (Lattices.LWE (parameters κ)).problem)
       growth(2 ^ (32 * κ)) := by
-  change Hard (fun i ↦ (Lattices.LWE (schedule.params (Subst.identity.eval i))).problem)
+  change Hard (fun i ↦ (Lattices.LWE (regime.params (Subst.identity.eval i))).problem)
     growth(2 ^ (32 * κ)) ↔ _
   simp [params_eq]
 
-end SigabaNeo.Lattices.PKE.Regev.Schedule
+end SigabaNeo.Lattices.PKE.Regev.Regime

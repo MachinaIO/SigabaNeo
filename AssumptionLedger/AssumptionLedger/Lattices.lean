@@ -19,7 +19,7 @@ existing entries.
 
 namespace AssumptionLedger
 
-open SigabaNeo SigabaNeo.Lattices.Schedules
+open SigabaNeo SigabaNeo.Lattices.Regimes
 open AssumptionLedger.Attacks.Unconditional
 
 /-! ### Compile-time canonical hash macro -/
@@ -291,19 +291,19 @@ noncomputable def circularRingLWEDecisionLedger : LedgerAssumption approvedHeuri
 /-! ### Compile-time immutability guards on frozen definition hashes -/
 
 example : lweDecisionLedger.definitionHash =
-    frozen_hash% SigabaNeo.Lattices.Schedules.lweDecision := rfl
+    frozen_hash% SigabaNeo.Lattices.Regimes.lweDecision := rfl
 example : lweSearchLedger.definitionHash =
-    frozen_hash% SigabaNeo.Lattices.Schedules.lweSearch := rfl
+    frozen_hash% SigabaNeo.Lattices.Regimes.lweSearch := rfl
 example : ringLWEDecisionLedger.definitionHash =
-    frozen_hash% SigabaNeo.Lattices.Schedules.ringLWEDecision := rfl
+    frozen_hash% SigabaNeo.Lattices.Regimes.ringLWEDecision := rfl
 example : ringLWESearchLedger.definitionHash =
-    frozen_hash% SigabaNeo.Lattices.Schedules.ringLWESearch := rfl
+    frozen_hash% SigabaNeo.Lattices.Regimes.ringLWESearch := rfl
 example : moduleLWEDecisionLedger.definitionHash =
-    frozen_hash% SigabaNeo.Lattices.Schedules.moduleLWEDecision := rfl
+    frozen_hash% SigabaNeo.Lattices.Regimes.moduleLWEDecision := rfl
 example : moduleLWESearchLedger.definitionHash =
-    frozen_hash% SigabaNeo.Lattices.Schedules.moduleLWESearch := rfl
+    frozen_hash% SigabaNeo.Lattices.Regimes.moduleLWESearch := rfl
 example : circularRingLWEDecisionLedger.definitionHash =
-    frozen_hash% SigabaNeo.Lattices.Schedules.circularRingLWEDecision := rfl
+    frozen_hash% SigabaNeo.Lattices.Regimes.circularRingLWEDecision := rfl
 
 /-- The complete append-only list of assumptions registered in `AssumptionLedger`. -/
 noncomputable def allAssumptions : List (LedgerAssumption approvedHeuristics) :=

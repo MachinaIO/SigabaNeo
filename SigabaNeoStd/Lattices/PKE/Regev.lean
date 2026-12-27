@@ -5,7 +5,7 @@ import SigabaNeoStd.Lattices.PKE.Regev.Reduction
 /-! # The Regev submission
 
 The one-bit problem `BitPKE` answered by the graph `regev`. Correctness is `correct`; IND-CPA is
-`indcpa` from the run laws of KeyGen and Enc and the efficient reduction to DLWE.
+`indcpa` from the run laws of KeyGen and Enc and the efficient reduction to LWE.
 -/
 
 namespace SigabaNeo.Lattices.PKE
@@ -17,7 +17,7 @@ sigaba submission Regev : BitPKE where
   implementation := regev
   oracles := [RO]
   Correct assumes nothing
-  INDCPA assumes DLWE (shape := Schedule.schedule) at size κ with growth(2 ^ (32 * κ))
+  INDCPA assumes LWE (regime := Regime.regime) with growth(2 ^ (32 * κ))
   proof
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI

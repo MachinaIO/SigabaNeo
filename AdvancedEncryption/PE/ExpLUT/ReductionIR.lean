@@ -3,7 +3,7 @@ import PE.ExpLUT.GameChain
 import PE.ExpLUT.SimKeys
 import PE.ExpLUT.Words
 import PE.ExpLUT.Predicate
-import PE.ExpLUT.Schedule.Bridge
+import PE.ExpLUT.Regime.Bridge
 import PE.GrowingBranchingProgram
 
 /-!

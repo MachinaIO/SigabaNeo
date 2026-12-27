@@ -1,7 +1,7 @@
 import SigabaNeo.Trusted.Assumption
 import SigabaNeo.Trusted.Submission
 import SigabaNeo.Standings
-import SigabaNeoStd.Lattices.Schedules
+import SigabaNeoStd.Lattices.Regimes
 import Mathlib.Order.WithBot
 
 /-!
@@ -411,7 +411,7 @@ theorem effectiveStrength_not_hard {catalog : HeuristicCatalog} {Shape : Type}
 structure LedgerAssumption (catalog : HeuristicCatalog) where
   id : String
   definitionHash : String
-  family : Lattices.Schedules.FrozenFamily
+  family : Lattices.Regimes.FrozenFamily
   entries : List (AttackEntry catalog family.Shape family.problem)
 
 def LedgerAssumption.proved {catalog : HeuristicCatalog} (L : LedgerAssumption catalog)

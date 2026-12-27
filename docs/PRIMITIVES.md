@@ -123,7 +123,7 @@ its number of bits, every loop at its full count; game oracles are free).
 | Submission | Correctness without a hardness premise | Security requirement and premise |
 | --- | --- | --- |
 | [Regev](../SigabaNeoStd/Lattices/PKE/Regev.lean) for [`BitPKE`](../SigabaNeoStd/Lattices/PKE/BitPKE.lean) | Zero decryption error at every index | IND-CPA in the shared random oracle model, assuming decision LWE at `parameters κ` |
-| [ExpLUT](../AdvancedEncryption/PE/ExpLUT.lean) for [`GrowingBranchingPE`](../AdvancedEncryption/PE/GrowingBranchingPE.lean) | For authorized predicates, `Pr[DecryptionError] ≤ 1 / t` with `t = growth(2 ^ κ)` | Weak attribute hiding without an external oracle, assuming circular Ring-LWE at `Schedule.schedule Sw` |
+| [ExpLUT](../AdvancedEncryption/PE/ExpLUT.lean) for [`GrowingBranchingPE`](../AdvancedEncryption/PE/GrowingBranchingPE.lean) | For authorized predicates, `Pr[DecryptionError] ≤ 1 / t` with `t = growth(2 ^ κ)` | Weak attribute hiding without an external oracle, assuming circular Ring-LWE at `Regime.regime Sw` |
 
 Both security requirements use `DecisionHard` at `growth(2 ^ κ)`, which relates adversary
 cost to squared distinguishing advantage. Each submission requests `growth(2 ^ (32 * κ))` at size `κ`

@@ -4,6 +4,8 @@ import AssumptionLedger.Tests.RingLWEOverclaiming
 import AssumptionLedger.Tests.OpaqueRingLWEEligible
 import AssumptionLedger.Tests.OpaqueRingLWEOverclaiming
 import AssumptionLedger.Tests.OpaqueRingLWETied
+import AssumptionLedger.Tests.PolyModRingLWEEligible
+import AssumptionLedger.Tests.FixedRegimeRingLWEEligible
 
 /-!
 # Regression tests for `AssumptionLedger`
@@ -12,31 +14,41 @@ Checks:
 1. All lattice cost regimes (`secretGuessCost`, `bkzClassicalCost`, `bkzQuantumCost`,
    `aroraGeCost`, `bkwCost`), domain guards against under-sampled / wrap-around / large-modulus
    profiles, and `min` selection across `provedStrength` and `effectiveStrength`.
-2. `sigaba problem` declarations over frozen lattice schedules with **no** `strength` clause, and
-   canonical definition-hash invariance matching `AssumptionLedger`.
+2. `sigaba problem` declarations over frozen lattice regimes in all three modes (unrestricted
+   `RingLWE`, predicate-restricted `RingLWE where (·.PolyModulus)`, and fixed
+   `RingLWE (regime := standardRingRegime)`) with **no** `strength` clause, and canonical
+   definition-hash invariance matching `AssumptionLedger`.
 3. `EligibleAt` and `#assumption_ledger_check_submission` accepting premises within
    `effectiveStrength` and rejecting premises that exceed `effectiveStrength` (or tie at an
-   unresolved opaque leading constant), including schedules parameterized by `opaque` constants.
+   unresolved opaque leading constant), including regimes parameterized by `opaque` constants.
 -/
 
 namespace AssumptionLedger.Tests
 
 open SigabaNeo SigabaNeo.DSL
-open SigabaNeo.Lattices SigabaNeo.Lattices.Schedules
+open SigabaNeo.Lattices SigabaNeo.Lattices.Regimes
 open AssumptionLedger AssumptionLedger.Attacks.Unconditional
 
 -- Unconditional provedStrength (`4 * κ`) vs conditional effectiveStrength (`53/100 * κ^{1/2} log₂ κ`):
-example : ringLWESearchLedger.proved standardRingSchedule =
+example : ringLWESearchLedger.proved standardRingRegime =
     ((⟨4, 1, 0, by norm_num, Or.inl (by norm_num)⟩ : Growth) : WithTop Growth) := by
   decide +kernel
 
-example : ringLWESearchLedger.effective standardRingSchedule =
+example : ringLWESearchLedger.effective standardRingRegime =
     ((⟨53 / 100, 1 / 2, 1, by norm_num, Or.inl (by norm_num)⟩ : Growth) : WithTop Growth) := by
   decide +kernel
 
-example : ringLWEDecisionLedger.effective standardRingSchedule =
+example : ringLWEDecisionLedger.effective standardRingRegime =
     ((⟨53 / 100, 1 / 2, 1, by norm_num, Or.inl (by norm_num)⟩ : Growth) : WithTop Growth) := by
   decide +kernel
+
+-- `PolyModulus` predicate distinguishes polynomial-modulus regimes from subexponential ones:
+example : polyModRingRegime.PolyModulus := by decide +kernel
+example : ¬ standardRingRegime.PolyModulus := by decide +kernel
+example : ∃ C : ℕ, ∀ᶠ κ in Filter.atTop, polyModRingRegime.q κ ≤ κ ^ C :=
+  polyModRingRegime.fits.eventually_q_le_pow_of_polyModulus
+    (fun κ => le_trans (by decide : 1 ≤ 2) (polyModRingRegime.q_ge κ))
+    (by decide +kernel)
 
 -- Polynomial-modulus Regev LWE (`log₂ q = log₂(q/σ) = 2 log₂ κ`) gets true exponential `(d = 1, e = 0)`:
 example : bkzQuantumCost polyModulusRegevProfile =
@@ -60,11 +72,11 @@ example : bkzQuantumCost bkwProfile =
 
 -- Overstretched-modulus Ring-LWE (`log₂ q ≈ κ^2` on `N ≈ κ`) reduces to polynomial LLL `(13, 0, 1)`
 -- rather than `none`, preventing `SearchRingLWE` from falling back to `secretGuessCost = 4 * κ`:
-example : ringLWESearchLedger.effective overstretchedRingSchedule =
+example : ringLWESearchLedger.effective overstretchedRingRegime =
     ((⟨13, 0, 1, by norm_num, Or.inr ⟨rfl, by norm_num⟩⟩ : Growth) : WithTop Growth) := by
   decide +kernel
 
-example : ¬ EligibleAt (ringLWESearchLedger.effective overstretchedRingSchedule)
+example : ¬ EligibleAt (ringLWESearchLedger.effective overstretchedRingRegime)
     Subst.identity growth(2 ^ (3 * κ)) := by
   decide +kernel
 
@@ -75,9 +87,9 @@ example : bkzQuantumCost sampleDominatedBkzProfile =
     some ⟨2, 3 / 4, 0, by norm_num, Or.inl (by norm_num)⟩ := by
   decide +kernel
 
--- `effectiveStrength` is strictly below `provedStrength` on `standardRingSchedule`:
-example : ringLWESearchLedger.effective standardRingSchedule <
-    ringLWESearchLedger.proved standardRingSchedule := by
+-- `effectiveStrength` is strictly below `provedStrength` on `standardRingRegime`:
+example : ringLWESearchLedger.effective standardRingRegime <
+    ringLWESearchLedger.proved standardRingRegime := by
   decide +kernel
 
 example : aroraGeCost aroraGeProfile =
@@ -117,29 +129,29 @@ example : aroraGeCost hugeModulusAroraProfile =
 example : aroraGeCost compositeFactorialConstProfile = none := by decide +kernel
 example : aroraGeCost compositeFactorialGrowingProfile = none := by decide +kernel
 
-example : EligibleAt (ringLWEDecisionLedger.effective standardRingSchedule)
+example : EligibleAt (ringLWEDecisionLedger.effective standardRingRegime)
     Subst.identity growth(2 ^ (κ ^ (1 / 3))) := by
   decide +kernel
 
-example : ¬ EligibleAt (ringLWEDecisionLedger.effective standardRingSchedule)
+example : ¬ EligibleAt (ringLWEDecisionLedger.effective standardRingRegime)
     Subst.identity growth(2 ^ (2 * κ)) := by
   decide +kernel
 
-example : EligibleAt (ringLWEDecisionLedger.effective opaqueScaleSchedule)
+example : EligibleAt (ringLWEDecisionLedger.effective opaqueScaleRegime)
     Subst.identity growth(2 ^ (κ ^ (1 / 3))) := by
   refine (ringLWEDecisionLedger.eligibleAt_effective_iff_bool _ _ _).mpr ?_
   dsimp only [LedgerAssumption.effectiveCoversB, entriesCoverB, entryCoversB,
     ringLWEDecisionLedger, ringLWEDecisionEntries, List.any, List.all,
-    opaqueScaleSchedule, opaqueScaleProfile, standardProfile, Subst.identity]
+    opaqueScaleRegime, opaqueScaleProfile, standardProfile, Subst.identity]
   norm_num [bkzClassicalCost, bkzQuantumCost, bkzSieveCost, bkzSamplesOk, bandCoversMono,
     bkzBetaScale, growthMax, aroraGeCost, bkwCost, Growth.covers]
 
-example : ¬ EligibleAt (ringLWEDecisionLedger.effective opaqueScaleSchedule)
+example : ¬ EligibleAt (ringLWEDecisionLedger.effective opaqueScaleRegime)
     Subst.identity growth(2 ^ (2 * κ)) := by
   refine mt (ringLWEDecisionLedger.eligibleAt_effective_iff_bool _ _ _).mp ?_
   dsimp only [LedgerAssumption.effectiveCoversB, entriesCoverB, entryCoversB,
     ringLWEDecisionLedger, ringLWEDecisionEntries, List.any, List.all,
-    opaqueScaleSchedule, opaqueScaleProfile, standardProfile, Subst.identity]
+    opaqueScaleRegime, opaqueScaleProfile, standardProfile, Subst.identity]
   norm_num [bkzClassicalCost, bkzQuantumCost, bkzSieveCost, bkzSamplesOk, bandCoversMono,
     bkzBetaScale, growthMax, aroraGeCost, bkwCost, Growth.covers]
 
@@ -149,5 +161,7 @@ example : ¬ EligibleAt (ringLWEDecisionLedger.effective opaqueScaleSchedule)
 #assumption_ledger_check_submission OpaqueRingLWEEligible
 #assumption_ledger_check_submission OpaqueRingLWEOverclaiming
 #assumption_ledger_check_submission OpaqueRingLWETied
+#assumption_ledger_check_submission PolyModRingLWEEligible
+#assumption_ledger_check_submission FixedRegimeRingLWEEligible
 
 end AssumptionLedger.Tests

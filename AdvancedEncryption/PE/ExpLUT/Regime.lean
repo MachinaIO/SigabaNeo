@@ -1,18 +1,18 @@
-import PE.ExpLUT.Schedule.Bridge
+import PE.ExpLUT.Regime.Bridge
 import PE.ExpLUT.Bounds.Arith
-import SigabaNeoStd.Lattices.Schedules
+import SigabaNeoStd.Lattices.Regimes
 
 /-!
-# The circular Ring-LWE schedule of ExpLUT
+# The circular Ring-LWE regime of ExpLUT
 
-For `S` states, `schedule S : CircularRingLWESchedule` is the frozen schedule of the reduction at
+For `S` states, `regime S : CircularRingLWERegime` is the frozen regime of the reduction at
 `dims S κ`:
 
 * `logN = ringExp S κ` (`N = 2^{addr S + 1} · 16^{⌈log₂(κ+1)⌉}`), `q = 2^K − 1` with
   `K = modBits S κ = 1024 unit²`, `τ = K`, `J = Bridge.jList (dims S κ)` (`2 · addr S` indices),
   `m = Bridge.mCirc (dims S κ) = m̄ + K + 1 + 2 K addr S`, `η = 16`, `CBD` secrets;
-* **`params_eq`**: `(schedule S).params κ = Bridge.circP (dims S κ)`, so that
-  **`realLaw_eq`** / **`idealLaw_eq`**: the registry's real / uniform words at `(schedule S).params κ`
+* **`params_eq`**: `(regime S).params κ = Bridge.circP (dims S κ)`, so that
+  **`realLaw_eq`** / **`idealLaw_eq`**: the registry's real / uniform words at `(regime S).params κ`
   are the encodings `Bridge.enc` of `circReal … (χs S κ) (χe S κ)` / `circUnif` (with the decoder
   `Bridge.decode`, `Bridge.decode_enc`, and `realLaw_bind_decode` / `idealLaw_bind_decode`);
 * the profile (`profile S`, with `W = 2^{addr S}`, `X = addr S + 16`):
@@ -20,9 +20,9 @@ For `S` states, `schedule S : CircularRingLWESchedule` is the frozen schedule of
   `log₂(samples) ∈ [10, 11] log₂ κ`; and **`fits`**.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Schedule
+namespace AdvancedEncryption.ExpLUT.Regime
 
-open SigabaNeo SigabaNeo.Lattices SigabaNeo.Lattices.Schedules Filter Dim Bounds
+open SigabaNeo SigabaNeo.Lattices SigabaNeo.Lattices.Regimes Filter Dim Bounds
 
 variable (S : ℕ)
 
@@ -81,7 +81,7 @@ theorem K_hi (hκ : 1 ≤ κ) : (dims S κ).K ≤ 4096 * X S ^ 2 * κ ^ 2 := by
   calc 1024 * X S ^ 2 * (κ + 1) ^ 2 ≤ 1024 * X S ^ 2 * (2 * κ) ^ 2 := by gcongr
     _ = 4096 * X S ^ 2 * κ ^ 2 := by ring
 
-/-- The scalar samples of the schedule: `(m + τ |J|) · N`. -/
+/-- The scalar samples of the regime: `(m + τ |J|) · N`. -/
 noncomputable def samples : ℕ :=
   (Bridge.mCirc (dims S κ) + (dims S κ).K * (Bridge.jList (dims S κ)).length) * (dims S κ).N
 
@@ -159,9 +159,9 @@ theorem samples_hi' (hκ : cS S ≤ κ) (h1 : 1 ≤ κ) : samples S κ ≤ κ ^ 
 
 end Nat
 
-/-! ### The schedule -/
+/-! ### The regime -/
 
-/-- The profile of `schedule S` (`W = 2^{addr S}`, `X = addr S + 16`). -/
+/-- The profile of `regime S` (`W = 2^{addr S}`, `X = addr S + 16`). -/
 def profile : LatticeProfile where
   dim := ⟨2 ^ (addr S + 1), 2 ^ (addr S + 5), 4, 0, by positivity,
     by gcongr <;> norm_num⟩
@@ -250,8 +250,8 @@ theorem logb_ratio (K : ℕ) (hK : 1 ≤ K) :
   obtain ⟨b1, b2⟩ := logb_sqrt8
   constructor <;> linarith
 
-/-- **The schedule** of the reduction for `S` states. -/
-noncomputable def schedule : CircularRingLWESchedule where
+/-- **The regime** of the reduction for `S` states. -/
+noncomputable def regime : CircularRingLWERegime where
   logN κ := ringExp S κ
   logN_pos κ := by unfold ringExp; omega
   m κ := Bridge.mCirc (dims S κ)
@@ -343,25 +343,25 @@ noncomputable def schedule : CircularRingLWESchedule where
         exact_mod_cast this
       linarith
 
-/-! ### The schedule is the reduction's circular Ring-LWE -/
+/-! ### The regime is the reduction's circular Ring-LWE -/
 
 variable (κ : ℕ)
 
-theorem params_eq : (schedule S).params κ = Bridge.circP (dims S κ) := rfl
+theorem params_eq : (regime S).params κ = Bridge.circP (dims S κ) := rfl
 
 /-- **The registry's real words** are the encoded real instances of the reduction, with the laws
 of `Samplers` (`χs = χe = CBD(16)`). -/
 theorem realLaw_eq :
-    CircularRingLWE.realLaw ((schedule S).params κ) =
+    CircularRingLWE.realLaw ((regime S).params κ) =
       (circReal (setting (dims S κ)) (Wb (dims S κ)) (Jh (dims S κ)) (helperMap (dims S κ))
         (Samplers.χs S κ) (Samplers.χe S κ)).map (Bridge.enc (dims S κ)) :=
   Bridge.realLaw_circP (dims S κ)
 
 /-- **The registry's uniform words** are the encoded uniform instances of the reduction. -/
 theorem idealLaw_eq :
-    CircularRingLWE.idealLaw ((schedule S).params κ) =
+    CircularRingLWE.idealLaw ((regime S).params κ) =
       (circUnif (setting (dims S κ)) (Wb (dims S κ)) (Jh (dims S κ))).map
         (Bridge.enc (dims S κ)) :=
   Bridge.idealLaw_circP (dims S κ)
 
-end AdvancedEncryption.ExpLUT.Schedule
+end AdvancedEncryption.ExpLUT.Regime

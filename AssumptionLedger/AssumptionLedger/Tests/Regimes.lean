@@ -1,12 +1,12 @@
-import SigabaNeoStd.Lattices.Schedules
+import SigabaNeoStd.Lattices.Regimes
 
 /-!
-# Concrete and opaque-parameterized test schedules for `AssumptionLedger.Tests`
+# Concrete and opaque-parameterized test regimes for `AssumptionLedger.Tests`
 -/
 
 namespace AssumptionLedger.Tests
 
-open SigabaNeo SigabaNeo.Lattices SigabaNeo.Lattices.Schedules Filter
+open SigabaNeo SigabaNeo.Lattices SigabaNeo.Lattices.Regimes Filter
 
 /-- Subexponential-modulus Ring-LWE profile (`N ≈ κ`, `log₂ q ≈ √κ`, `η = 2`, `m = 2(κ + 1)`). -/
 def standardProfile : LatticeProfile where
@@ -25,9 +25,9 @@ private theorem logb_two_pow (k : ℕ) : Real.logb 2 ((2 ^ k : ℕ) : ℝ) = (k 
   rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast,
     Real.logb_rpow (by norm_num) (by norm_num)]
 
-/-- Concrete kernel-verified `RingLWESchedule` (`N = 2^{⌊log₂ κ⌋}`, `q = 2^{⌊√κ⌋ + 1}`, `η = 2`,
+/-- Concrete kernel-verified `RingLWERegime` (`N = 2^{⌊log₂ κ⌋}`, `q = 2^{⌊√κ⌋ + 1}`, `η = 2`,
 `m = 2(κ + 1)`). -/
-noncomputable def standardRingSchedule : RingLWESchedule where
+noncomputable def standardRingRegime : RingLWERegime where
   logN κ := max 1 (Nat.log 2 κ)
   logN_pos _ := le_max_left 1 _
   m κ := 2 * (κ + 1)
@@ -133,6 +133,73 @@ noncomputable def standardRingSchedule : RingLWESchedule where
       hall.mono (fun _ h => h.2.2.2.2.2),
       trivial⟩
 
+/-- Polynomial-modulus Ring-LWE profile (`N ≈ κ`, `q = 2^{2(⌊log₂ κ⌋ + 1)} ≈ κ^2`, `η = 2`,
+`m = 2(κ + 1)`), satisfying `PolyModulus` (`logq.d = 0 ∧ logq.e ≤ 1`). -/
+def polyModProfile : LatticeProfile :=
+  { standardProfile with
+    logq := { lo := 2, hi := 4, d := 0, e := 1, lo_pos := by norm_num, lo_le_hi := by norm_num }
+    logRatio := { lo := 2, hi := 4, d := 0, e := 1, lo_pos := by norm_num, lo_le_hi := by norm_num } }
+
+noncomputable def polyModRingRegime : RingLWERegime where
+  logN := standardRingRegime.logN
+  logN_pos := standardRingRegime.logN_pos
+  m := standardRingRegime.m
+  m_pos := standardRingRegime.m_pos
+  q κ := 2 ^ (2 * (Nat.log 2 κ + 1))
+  q_ge κ := by
+    calc 2 = 2 ^ 1 := rfl
+      _ ≤ 2 ^ (2 * (Nat.log 2 κ + 1)) := Nat.pow_le_pow_right (by decide) (by omega)
+  η := standardRingRegime.η
+  η_pos := standardRingRegime.η_pos
+  secretMode := .cbd
+  profile := polyModProfile
+  fits := by
+    have hstd := standardRingRegime.fits
+    have hq : polyModProfile.logq.InBand
+          (fun κ => Real.logb 2 ((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ)) ∧
+        polyModProfile.logRatio.InBand
+          (fun κ => Real.logb 2 (((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ) / cbdWidth 2)) ∧
+        ∀ᶠ κ : ℕ in atTop,
+          1 ≤ Real.logb 2 (((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ) / cbdWidth 2) := by
+      have hall : ∀ᶠ κ : ℕ in atTop,
+          (polyModProfile.logq.loMono.eval κ ≤
+              Real.logb 2 ((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ) ∧
+            Real.logb 2 ((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ) ≤
+              polyModProfile.logq.hiMono.eval κ) ∧
+          (polyModProfile.logRatio.loMono.eval κ ≤
+              Real.logb 2 (((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ) / cbdWidth 2) ∧
+            Real.logb 2 (((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ) / cbdWidth 2) ≤
+              polyModProfile.logRatio.hiMono.eval κ) ∧
+          1 ≤ Real.logb 2 (((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ) / cbdWidth 2) := by
+        filter_upwards [eventually_ge_atTop 4] with κ hκ
+        have hκ_pos : (0 : ℝ) < (κ : ℝ) := by exact_mod_cast (by omega : 0 < κ)
+        have hpow_le : 2 ^ Nat.log 2 κ ≤ κ := Nat.pow_log_le_self 2 (by omega)
+        have hlt_pow : κ < 2 ^ (Nat.log 2 κ + 1) := Nat.lt_pow_succ_log_self (by decide) κ
+        have h1 : (1 : ℝ) ≤ Real.logb 2 (κ : ℝ) := by
+          have := Real.logb_le_logb_of_le (b := 2) (by norm_num) (by norm_num)
+            (show ((2 ^ 1 : ℕ) : ℝ) ≤ (κ : ℝ) by exact_mod_cast (by omega : 2 ≤ κ))
+          rwa [logb_two_pow, Nat.cast_one] at this
+        have hlog_le_succ : Real.logb 2 (κ : ℝ) ≤ ((Nat.log 2 κ + 1 : ℕ) : ℝ) := by
+          have := Real.logb_le_logb_of_le (b := 2) (by norm_num) hκ_pos
+            (show (κ : ℝ) ≤ ((2 ^ (Nat.log 2 κ + 1) : ℕ) : ℝ) by exact_mod_cast hlt_pow.le)
+          rwa [logb_two_pow] at this
+        have hnatlog_le : ((Nat.log 2 κ : ℕ) : ℝ) ≤ Real.logb 2 (κ : ℝ) := by
+          have := Real.logb_le_logb_of_le (b := 2) (by norm_num) (by positivity)
+            (show ((2 ^ Nat.log 2 κ : ℕ) : ℝ) ≤ (κ : ℝ) by exact_mod_cast hpow_le)
+          rwa [logb_two_pow] at this
+        have hlogq_eq :
+            Real.logb 2 ((2 ^ (2 * (Nat.log 2 κ + 1)) : ℕ) : ℝ) =
+              ((2 * (Nat.log 2 κ + 1) : ℕ) : ℝ) :=
+          logb_two_pow (2 * (Nat.log 2 κ + 1))
+        simp only [polyModProfile, Band.loMono, Band.hiMono, Mono.eval, cbdWidth_two,
+          div_one, hlogq_eq]
+        push_cast at hlog_le_succ ⊢
+        rw [Real.rpow_zero, Real.rpow_one]
+        refine ⟨⟨by linarith, by linarith⟩, ⟨by linarith, by linarith⟩, by linarith⟩
+      exact ⟨hall.mono (fun _ h => h.1), hall.mono (fun _ h => h.2.1),
+        hall.mono (fun _ h => h.2.2)⟩
+    exact ⟨hstd.1, hq.1, hstd.2.2.1, hq.2.1, hstd.2.2.2.2.1, hq.2.2, trivial⟩
+
 /-- Polynomial-sample Arora–Ge regime (`samples ∈ [κ^6, κ^8]` with constant noise `η = 2`). -/
 def aroraGeProfile : LatticeProfile :=
   { standardProfile with
@@ -203,21 +270,21 @@ def overstretchedProfile : LatticeProfile :=
     logq := { lo := 1, hi := 2, d := 2, e := 0, lo_pos := by norm_num, lo_le_hi := by norm_num }
     logRatio := { lo := 1, hi := 2, d := 2, e := 0, lo_pos := by norm_num, lo_le_hi := by norm_num } }
 
-noncomputable def overstretchedRingSchedule : RingLWESchedule where
-  logN := standardRingSchedule.logN
-  logN_pos := standardRingSchedule.logN_pos
-  m := standardRingSchedule.m
-  m_pos := standardRingSchedule.m_pos
+noncomputable def overstretchedRingRegime : RingLWERegime where
+  logN := standardRingRegime.logN
+  logN_pos := standardRingRegime.logN_pos
+  m := standardRingRegime.m
+  m_pos := standardRingRegime.m_pos
   q κ := 2 ^ (κ ^ 2 + 1)
   q_ge κ := by
     calc 2 = 2 ^ 1 := rfl
       _ ≤ 2 ^ (κ ^ 2 + 1) := Nat.pow_le_pow_right (by decide) (by omega)
-  η := standardRingSchedule.η
-  η_pos := standardRingSchedule.η_pos
+  η := standardRingRegime.η
+  η_pos := standardRingRegime.η_pos
   secretMode := .cbd
   profile := overstretchedProfile
   fits := by
-    have hstd := standardRingSchedule.fits
+    have hstd := standardRingRegime.fits
     have hq : overstretchedProfile.logq.InBand (fun κ => Real.logb 2 ((2 ^ (κ ^ 2 + 1) : ℕ) : ℝ)) ∧
         overstretchedProfile.logRatio.InBand
           (fun κ => Real.logb 2 (((2 ^ (κ ^ 2 + 1) : ℕ) : ℝ) / cbdWidth 2)) ∧
@@ -295,7 +362,7 @@ def compositeFactorialGrowingProfile : LatticeProfile where
   logSamples := { lo := 40, hi := 50, d := 1, e := 1, lo_pos := by norm_num, lo_le_hi := by norm_num }
   dim_growing := Or.inl (by norm_num)
 
-/-- Opaque schedule parameter mirroring `GrowingBranchingProgram.positiveWidth` in `ExpLUT`. -/
+/-- Opaque regime parameter mirroring `GrowingBranchingProgram.positiveWidth` in `ExpLUT`. -/
 opaque testOpaqueShift : ℕ
 
 noncomputable def opaqueScaleProfile : LatticeProfile where
@@ -322,13 +389,13 @@ noncomputable def opaqueScaleProfile : LatticeProfile where
   }
   dim_growing := Or.inl (by norm_num)
 
-noncomputable def opaqueScaleSchedule : RingLWESchedule where
+noncomputable def opaqueScaleRegime : RingLWERegime where
   logN κ := testOpaqueShift + max 1 (Nat.log 2 κ)
   logN_pos _ := by have := le_max_left 1 (Nat.log 2 0); omega
   m κ := 2 * (κ + 1)
   m_pos _ := by omega
   q κ := 2 ^ (Nat.sqrt κ + 1)
-  q_ge κ := standardRingSchedule.q_ge κ
+  q_ge κ := standardRingRegime.q_ge κ
   η _ := 2
   η_pos _ := by decide
   secretMode := .cbd

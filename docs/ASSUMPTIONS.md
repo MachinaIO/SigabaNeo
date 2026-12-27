@@ -25,31 +25,48 @@ To separate immutable cryptographic problem definitions from evolving cryptanaly
 keeping `SigabaNeoStd` version-pinned in consumer projects, SigabaNeo separates assumptions into
 three layers:
 
-### 1. Frozen definitions and schedule shapes (`SigabaNeoStd`)
+### 1. Frozen definitions and parameter regimes (`SigabaNeoStd`)
 
-`SigabaNeoStd.Lattices.Schedules` defines immutable, strength-free, sample-uncapped parameter
-schedules (`LWESchedule`, `RingLWESchedule`, `ModuleLWESchedule`, `CircularRingLWESchedule`) and
-frozen assumption families (`FrozenFamily`: `lweDecision`, `lweSearch`, `ringLWEDecision`,
-`ringLWESearch`, `moduleLWEDecision`, `moduleLWESearch`, `circularRingLWEDecision`).
+`SigabaNeoStd.Lattices.Regimes` defines immutable, strength-free, sample-uncapped parameter
+regimes (`LWERegime`, `RingLWERegime`, `ModuleLWERegime`, `CircularRingLWERegime`), `DSL.HasRegime`
+instances for their parameter types, and frozen assumption families (`FrozenFamily`: `lweDecision`,
+`lweSearch`, `ringLWEDecision`, `ringLWESearch`, `moduleLWEDecision`, `moduleLWESearch`,
+`circularRingLWEDecision`).
 
+* **What a `Regime` represents**: A regime maps the security parameter `κ` to the assumption's
+  concrete parameters (modulus `q κ`, dimension `n κ` / `2^{logN κ}` / `rank κ`, noise `η κ`,
+  sample count `m κ`, secret distribution) together with a certified asymptotic `LatticeProfile` of
+  rational `Band`s and a proof `fits` that the parameter sequences inhabit those bands.
 * **No baked-in `Hmax`**: `SigabaNeoStd` records no attack-dependent strength limit.
-* **No sample cap**: Schedules allow polynomial, superpolynomial or unbounded sample counts via
+* **No sample cap**: Regimes allow polynomial, superpolynomial or unbounded sample counts via
   `logSamples : Band`, so sample-hungry attacks (Arora–Ge, Coded-BKW) apply automatically in their
-  regimes.
-* **Strength omission in `sigaba problem`**: Frozen schedule types implement `DSL.LedgerManaged`,
-  allowing `sigaba problem` blocks to omit `strength` completely (or write `strength ledger`):
+  domains.
+* **Concise `sigaba problem` syntax with optional regime constraints**: Any single-slot assumption
+  whose `Params` type implements `DSL.HasRegime` can be listed directly in `assumptions` without
+  writing a local binder `(θ : ...)` or `p := θ.params κ`, in any of three modes:
+  1. **Unrestricted (any valid regime allowed)**:
+     ```lean
+     assumptions
+       CircularRingLWE
+       RingLWE
+     ```
+     Submissions choose their regime with `assumes CircularRingLWE (regime := r) with growth(...)`.
+  2. **Predicate-restricted (`where`)** — for example, requiring a modulus polynomial in `κ`:
+     ```lean
+     assumptions
+       RingLWE where (·.PolyModulus)
+     ```
+     Submissions choose `(regime := r)` (discharging `pred r` automatically by `decide`, or via
+     `(regime := r, proof := pf)`).
+  3. **Fixed single regime (`(regime := r₀)`)**:
+     ```lean
+     assumptions
+       RingLWE (regime := standardRingRegime)
+     ```
+     Submissions write `assumes RingLWE with growth(...)` directly without repeating `(regime := ...)`.
 
-  ```lean
-  -- RingLWEEcho.lean
-  sigaba problem RingLWEEcho : Example where
-    Msg := Bool
-    implementation := ?
-    assumptions
-      RLWE (θ : RingLWESchedule) := RingLWE
-        p := θ.params κ
-  ```
-
-  Inline `strength growth(...)` remains supported for self-contained problems and unit tests.
+  Inline `strength growth(...)` and explicit slot bindings remain supported for self-contained
+  problems and unit tests.
 
 ### 2. Append-only `AssumptionLedger` package (`AssumptionLedger/`)
 
@@ -78,7 +95,7 @@ read it during eligibility verification.
 
 ### 3. Dual `min` strengths and canonical value-hash matching
 
-At any schedule `θ`, `AssumptionLedger` computes two strengths automatically as the `min` in
+At any regime `θ`, `AssumptionLedger` computes two strengths automatically as the `min` in
 `WithTop Growth` across all applicable entries:
 
 * `provedStrength`: `min` over unconditional proofs (`heuristics = []`) only.

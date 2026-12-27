@@ -21,7 +21,7 @@ drawn from `secretLaw` is `0`:
 namespace AssumptionLedger.Attacks.Unconditional
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Lattices SigabaNeo.Lattices.Schedules
+open SigabaNeo.Lattices SigabaNeo.Lattices.Regimes
 open Cslib Cslib.Probability Turing Filter Topology
 
 /-! ### Verified 1-tape constant-word IR and `IRMachine` -/
@@ -485,7 +485,7 @@ private theorem poly_le_rpow_scale_of_d_pos (C : ℝ) (a : ℝ) (t : Growth)
         have := (div_lt_div_iff₀ hsp hM).mp hrat
         nlinarith
 
-private theorem dim_cost_eventually_le (θ : ModuleLWESchedule) (t : Growth)
+private theorem dim_cost_eventually_le (θ : ModuleLWERegime) (t : Growth)
     (hd : 0 < t.d) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ κ : ℕ in atTop,
       ((constWordProg (ModuleLWE.encodeSecret
@@ -513,7 +513,7 @@ private theorem dim_cost_eventually_le (θ : ModuleLWESchedule) (t : Growth)
           ((θ.params κ).rank * (θ.params κ).N + 1) ^ 2 : ℕ) : ℝ) := by
       exact_mod_cast hcost_nat
     refine hcast.trans (le_of_eq ?_)
-    dsimp [C₀, ModuleLWESchedule.params]
+    dsimp [C₀, ModuleLWERegime.params]
     push_cast
     ring
   have hlog_le_k : Real.logb 2 κ ≤ (κ : ℝ) := by
@@ -576,7 +576,7 @@ private theorem dim_cost_eventually_le (θ : ModuleLWESchedule) (t : Growth)
     _ ≤ (2 : ℝ) ^ (ε * t.scale κ) := hpb
 
 /-- **Unconditional (`heuristics = []`) proof of `Broken` for `moduleLWESearch`.** -/
-theorem moduleLWESearch_broken (θ : ModuleLWESchedule) (t : Growth)
+theorem moduleLWESearch_broken (θ : ModuleLWERegime) (t : Growth)
     (hcost : secretGuessCost θ.secretMode θ.profile = some t) :
     Broken (moduleLWESearch.problem θ) t := by
   intro ε hε
@@ -607,7 +607,7 @@ theorem moduleLWESearch_broken (θ : ModuleLWESchedule) (t : Growth)
     have hprob_enn : ((1 / 4 : ENNReal) ^ (θ.η κ)) ^ ((θ.params κ).rank * (θ.params κ).N) ≤
         ModuleLWE.secretLaw (θ.params κ) 0 := by
       have hsec : (θ.params κ).secret = .cbd (θ.η κ) := by
-        simp [ModuleLWESchedule.params, hmode, SecretMode.toDist]
+        simp [ModuleLWERegime.params, hmode, SecretMode.toDist]
       calc ((1 / 4 : ENNReal) ^ (θ.η κ)) ^ ((θ.params κ).rank * (θ.params κ).N)
           ≤ (ModuleLWE.coeffLaw (θ.params κ).q (θ.params κ).secret 0) ^
               ((θ.params κ).rank * (θ.params κ).N) := by
@@ -629,7 +629,7 @@ theorem moduleLWESearch_broken (θ : ModuleLWESchedule) (t : Growth)
       rw [h14, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
       apply le_of_eq
       congr 1
-      dsimp [ModuleLWESchedule.params]
+      dsimp [ModuleLWERegime.params]
       push_cast
       ring
     have hgain_pos : 0 < (moduleLWESearch.problem θ κ).gain (A κ) :=
@@ -681,7 +681,7 @@ theorem moduleLWESearch_broken (θ : ModuleLWESchedule) (t : Growth)
     have hprob_enn : ((θ.q κ : ENNReal)⁻¹) ^ ((θ.params κ).rank * (θ.params κ).N) ≤
         ModuleLWE.secretLaw (θ.params κ) 0 := by
       have hsec : (θ.params κ).secret = .uniform := by
-        simp [ModuleLWESchedule.params, hmode, SecretMode.toDist]
+        simp [ModuleLWERegime.params, hmode, SecretMode.toDist]
       calc ((θ.q κ : ENNReal)⁻¹) ^ ((θ.params κ).rank * (θ.params κ).N)
           = (ModuleLWE.coeffLaw (θ.params κ).q (θ.params κ).secret 0) ^
               ((θ.params κ).rank * (θ.params κ).N) := by
@@ -707,7 +707,7 @@ theorem moduleLWESearch_broken (θ : ModuleLWESchedule) (t : Growth)
       rw [hq_inv, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
       apply le_of_eq
       congr 1
-      dsimp [ModuleLWESchedule.params]
+      dsimp [ModuleLWERegime.params]
       push_cast
       ring
     have hgain_pos : 0 < (moduleLWESearch.problem θ κ).gain (A κ) :=
@@ -741,14 +741,14 @@ theorem moduleLWESearch_broken (θ : ModuleLWESchedule) (t : Growth)
       _ ≤ t.bound ε κ * (moduleLWESearch.problem θ κ).gain (A κ) :=
           mul_le_mul_of_nonneg_left hgain_ge' (Real.rpow_nonneg (by norm_num) _)
 
-theorem lweSearch_broken (θ : LWESchedule) (t : Growth)
+theorem lweSearch_broken (θ : LWERegime) (t : Growth)
     (hcost : secretGuessCost θ.secretMode θ.profile = some t) :
     Broken (lweSearch.problem θ) t :=
-  moduleLWESearch_broken θ.toModuleSchedule t hcost
+  moduleLWESearch_broken θ.toModuleRegime t hcost
 
-theorem ringLWESearch_broken (θ : RingLWESchedule) (t : Growth)
+theorem ringLWESearch_broken (θ : RingLWERegime) (t : Growth)
     (hcost : secretGuessCost θ.secretMode θ.profile = some t) :
     Broken (ringLWESearch.problem θ) t :=
-  moduleLWESearch_broken θ.toModuleSchedule t hcost
+  moduleLWESearch_broken θ.toModuleRegime t hcost
 
 end AssumptionLedger.Attacks.Unconditional

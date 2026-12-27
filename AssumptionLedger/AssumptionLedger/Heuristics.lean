@@ -28,13 +28,13 @@ parameter domain where the underlying reduction applies:
 
 namespace AssumptionLedger
 
-open SigabaNeo SigabaNeo.Lattices SigabaNeo.Lattices.Schedules
+open SigabaNeo SigabaNeo.Lattices SigabaNeo.Lattices.Regimes
 
-/-! ### Schedule embeddings into `ModuleLWESchedule` -/
+/-! ### Regime embeddings into `ModuleLWERegime` -/
 
-/-- Plain LWE schedule viewed as a rank-`n`, ring-degree-`1` (`2^0`) Module-LWE schedule. -/
-def _root_.SigabaNeo.Lattices.Schedules.LWESchedule.toModuleSchedule
-    (θ : LWESchedule) : ModuleLWESchedule where
+/-- Plain LWE regime viewed as a rank-`n`, ring-degree-`1` (`2^0`) Module-LWE regime. -/
+def _root_.SigabaNeo.Lattices.Regimes.LWERegime.toModuleRegime
+    (θ : LWERegime) : ModuleLWERegime where
   logN _ := 0
   rank := θ.n
   rank_pos := θ.n_pos
@@ -48,15 +48,15 @@ def _root_.SigabaNeo.Lattices.Schedules.LWESchedule.toModuleSchedule
   profile := θ.profile
   fits := by simpa using θ.fits
 
-@[simp] theorem LWESchedule.toModuleSchedule_params (θ : LWESchedule) (κ : ℕ) :
-    θ.toModuleSchedule.params κ = (θ.params κ).toModule := rfl
+@[simp] theorem LWERegime.toModuleRegime_params (θ : LWERegime) (κ : ℕ) :
+    θ.toModuleRegime.params κ = (θ.params κ).toModule := rfl
 
-@[simp] theorem LWESchedule.toModuleSchedule_profile (θ : LWESchedule) :
-    θ.toModuleSchedule.profile = θ.profile := rfl
+@[simp] theorem LWERegime.toModuleRegime_profile (θ : LWERegime) :
+    θ.toModuleRegime.profile = θ.profile := rfl
 
-/-- Ring-LWE schedule viewed as a rank-`1` Module-LWE schedule. -/
-def _root_.SigabaNeo.Lattices.Schedules.RingLWESchedule.toModuleSchedule
-    (θ : RingLWESchedule) : ModuleLWESchedule where
+/-- Ring-LWE regime viewed as a rank-`1` Module-LWE regime. -/
+def _root_.SigabaNeo.Lattices.Regimes.RingLWERegime.toModuleRegime
+    (θ : RingLWERegime) : ModuleLWERegime where
   logN := θ.logN
   rank _ := 1
   rank_pos _ := le_rfl
@@ -75,11 +75,11 @@ def _root_.SigabaNeo.Lattices.Schedules.RingLWESchedule.toModuleSchedule
   profile := θ.profile
   fits := by simpa using θ.fits
 
-@[simp] theorem RingLWESchedule.toModuleSchedule_params (θ : RingLWESchedule) (κ : ℕ) :
-    θ.toModuleSchedule.params κ = (θ.params κ).toModule := rfl
+@[simp] theorem RingLWERegime.toModuleRegime_params (θ : RingLWERegime) (κ : ℕ) :
+    θ.toModuleRegime.params κ = (θ.params κ).toModule := rfl
 
-@[simp] theorem RingLWESchedule.toModuleSchedule_profile (θ : RingLWESchedule) :
-    θ.toModuleSchedule.profile = θ.profile := rfl
+@[simp] theorem RingLWERegime.toModuleRegime_profile (θ : RingLWERegime) :
+    θ.toModuleRegime.profile = θ.profile := rfl
 
 /-! ### Asymptotic cost formulas on `LatticeProfile` -/
 
@@ -492,14 +492,14 @@ def bkwCost (p : LatticeProfile) : Option Growth :=
 /-! ### Approved heuristic propositions -/
 
 /-- Proposition that a profile-indexed cost formula `costFn` breaks Module-LWE (decision and
-search) and Circular Ring-LWE (decision) on every schedule in its domain. Plain LWE and Ring-LWE
-follow automatically through `toModuleSchedule`. -/
+search) and Circular Ring-LWE (decision) on every regime in its domain. Plain LWE and Ring-LWE
+follow automatically through `toModuleRegime`. -/
 def LatticeCostHeuristic (costFn : LatticeProfile → Option Growth) : Prop :=
-  (∀ (θ : ModuleLWESchedule) (t : Growth),
+  (∀ (θ : ModuleLWERegime) (t : Growth),
     costFn θ.profile = some t → Broken (moduleLWEDecision.problem θ) t) ∧
-  (∀ (θ : ModuleLWESchedule) (t : Growth),
+  (∀ (θ : ModuleLWERegime) (t : Growth),
     costFn θ.profile = some t → Broken (moduleLWESearch.problem θ) t) ∧
-  (∀ (θ : CircularRingLWESchedule) (t : Growth),
+  (∀ (θ : CircularRingLWERegime) (t : Growth),
     costFn θ.profile = some t → Broken (circularRingLWEDecision.problem θ) t)
 
 def bkzClassicalHeuristic : HeuristicSpec where
@@ -533,27 +533,27 @@ def approvedHeuristics : HeuristicCatalog :=
 /-! ### Conditional reductions for plain LWE and Ring-LWE from `LatticeCostHeuristic` -/
 
 theorem LatticeCostHeuristic.lweDecision {costFn : LatticeProfile → Option Growth}
-    (h : LatticeCostHeuristic costFn) (θ : LWESchedule) (t : Growth)
+    (h : LatticeCostHeuristic costFn) (θ : LWERegime) (t : Growth)
     (hc : costFn θ.profile = some t) :
-    Broken (Schedules.lweDecision.problem θ) t :=
-  h.1 θ.toModuleSchedule t hc
+    Broken (Regimes.lweDecision.problem θ) t :=
+  h.1 θ.toModuleRegime t hc
 
 theorem LatticeCostHeuristic.lweSearch {costFn : LatticeProfile → Option Growth}
-    (h : LatticeCostHeuristic costFn) (θ : LWESchedule) (t : Growth)
+    (h : LatticeCostHeuristic costFn) (θ : LWERegime) (t : Growth)
     (hc : costFn θ.profile = some t) :
-    Broken (Schedules.lweSearch.problem θ) t :=
-  h.2.1 θ.toModuleSchedule t hc
+    Broken (Regimes.lweSearch.problem θ) t :=
+  h.2.1 θ.toModuleRegime t hc
 
 theorem LatticeCostHeuristic.ringLWEDecision {costFn : LatticeProfile → Option Growth}
-    (h : LatticeCostHeuristic costFn) (θ : RingLWESchedule) (t : Growth)
+    (h : LatticeCostHeuristic costFn) (θ : RingLWERegime) (t : Growth)
     (hc : costFn θ.profile = some t) :
-    Broken (Schedules.ringLWEDecision.problem θ) t :=
-  h.1 θ.toModuleSchedule t hc
+    Broken (Regimes.ringLWEDecision.problem θ) t :=
+  h.1 θ.toModuleRegime t hc
 
 theorem LatticeCostHeuristic.ringLWESearch {costFn : LatticeProfile → Option Growth}
-    (h : LatticeCostHeuristic costFn) (θ : RingLWESchedule) (t : Growth)
+    (h : LatticeCostHeuristic costFn) (θ : RingLWERegime) (t : Growth)
     (hc : costFn θ.profile = some t) :
-    Broken (Schedules.ringLWESearch.problem θ) t :=
-  h.2.1 θ.toModuleSchedule t hc
+    Broken (Regimes.ringLWESearch.problem θ) t :=
+  h.2.1 θ.toModuleRegime t hc
 
 end AssumptionLedger
