@@ -11,15 +11,16 @@ Import [`Obfuscation.IdealObfuscation`](Obfuscation/IdealObfuscation.lean) for
 black-box access to the submitted program.
 
 Import [`Obfuscation.StrongXiO`](Obfuscation/StrongXiO.lean) for
-[`SigabaNeo.Primitives.strongXiO`](Obfuscation/StrongXiO/strongXiO.lean). This plain-model
-primitive follows Definitions 3.13 and 3.14 of [Kitagawa, Nishimaki and Tanaka](https://eprint.iacr.org/2017/361).
-The problem fixes the [circuit descriptions and output decoder](Obfuscation/StrongXiO/Spec.lean)
+`SigabaNeo.Primitives.StrongXiO`. The file states all four requirements of this plain-model
+primitive, following Definitions 3.13 and 3.14 of [Kitagawa, Nishimaki and Tanaka](https://eprint.iacr.org/2017/361).
+The problem fixes the [circuit descriptions and output decoder](Obfuscation/StrongXiO/Params.lean)
 and a constant `0 ≤ γ < 1`. The randomized `Obf` takes `(1^κ, C)`. Its output must describe
 a circuit computing the same function on every input with probability one. Each polynomial-size
 Boolean distinguisher family has one negligible bound for all equivalent pairs of equal
 gate count. Both the source circuits and distinguishers use the full binary basis.
 The graph cost must be polynomial in the length of the encoded input
 and at most `2^(γ·n) · poly(κ, |C|)`, where `n` counts input bits and `|C|` counts gates.
+Import [`Obfuscation.StrongXiO.Lemmas`](Obfuscation/StrongXiO/Lemmas.lean) for proof lemmas.
 
 ## Predicate encryption
 

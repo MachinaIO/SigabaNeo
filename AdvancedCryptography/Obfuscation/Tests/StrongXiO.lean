@@ -1,4 +1,4 @@
-import Obfuscation.StrongXiO
+import Obfuscation.StrongXiO.Lemmas
 
 /-! Test the strong XiO interface on two projections and malformed outputs. -/
 
@@ -10,7 +10,7 @@ open SigabaNeo SigabaNeo.Primitives Cslib.Circuits
 private def projection (i : Fin 2) (b : Bool) : Crypto.BooleanCircuit 2 1 :=
   ⟨.gate .empty ⟨.con b, Fin.elim0⟩, fun _ ↦ .input i⟩
 
-private abbrev circuits : strongXiO.Params where
+private abbrev circuits : StrongXiO.Params where
   n := 2
   m := 1
   Desc := Fin 4
@@ -21,7 +21,8 @@ private abbrev circuits : strongXiO.Params where
   decode c := if c = 0#2 then some (projection 0 false)
     else if c = 1#2 then some (projection 1 false) else none
 
-private noncomputable def testPrimitive := strongXiO (fun _ ↦ circuits) ⟨1 / 2, by constructor <;> norm_num⟩ []
+private noncomputable def testPrimitive :=
+  StrongXiO (fun _ ↦ circuits) ⟨1 / 2, by constructor <;> norm_num⟩ []
 
 example : testPrimitive.oracles = [] := rfl
 example : (testPrimitive.sig .Obf).randomized = true := rfl
@@ -45,7 +46,7 @@ example (x) : ¬ circuits.CorrectAt 1 x 2#2 := by
   change ¬ (none : Option (Cslib.BitString 1)) = some _
   simp
 
-example (O : Oracle) (h : O.ops ≠ 0) (impl : ℕ → Impl strongXiO.sig O.ops)
+example (O : Oracle) (h : O.ops ≠ 0) (impl : ℕ → Impl StrongXiO.sig O.ops)
     (I : ℕ → OracleImpl O.ops) : ¬ testPrimitive.prop .Indistinguishability O impl I :=
   fun hs ↦ h (hs 0).choose
 
