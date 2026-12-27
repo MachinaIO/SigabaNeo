@@ -162,12 +162,12 @@ def check(files: dict[str, Path]) -> list[str]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project", type=Path, default=CORE / "AdvancedEncryption",
-                        help="Lean source root to check alongside Core (default: AdvancedEncryption)")
+    parser.add_argument("--project", type=Path, default=CORE / "AdvancedCryptography",
+                        help="Lean source root to check alongside Core (default: AdvancedCryptography)")
     args = parser.parse_args()
     try:
         project = args.project.resolve()
-        files = sources(CORE / "AdvancedEncryption" if project == CORE else project)
+        files = sources(CORE / "AdvancedCryptography" if project == CORE else project)
         errors = check(files)
     except (OSError, ValueError) as error:
         parser.error(str(error))

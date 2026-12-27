@@ -15,8 +15,8 @@ name as in the [standard library tests](../SigabaNeoStd/Tests/OracleModels/Sized
 Put each `sigaba primitive`, `assumption`, `oracle`, `problem` and `submission` in its own
 top-level file. Lean checks the simple declaration name against the file name without
 `.lean`, including case. Use a surrounding `namespace` for qualification. For example,
-[`ExpLUT.lean`](../AdvancedEncryption/PE/ExpLUT.lean) declares `sigaba submission ExpLUT`
-in `namespace AdvancedEncryption`. Supporting modules can live under `ExpLUT/`.
+[`ExpLUT.lean`](../AdvancedCryptography/PE/ExpLUT.lean) declares `sigaba submission ExpLUT`
+in `namespace AdvancedCryptography`. Supporting modules can live under `ExpLUT/`.
 
 ## 0. Goal
 
@@ -750,8 +750,8 @@ default case and tries a kernel decision for explicit requests. For a symbolic
 comparison that needs reasoning, add `valid := by …` to the proof block.
 Its goal is validity of all dependencies at the problem's initial registry.
 
-[ExpLUT](../AdvancedEncryption/PE/ExpLUT.lean) uses a shaped premise for
-weak attribute hiding. The [problem](../AdvancedEncryption/PE/GrowingBranchingPE.lean)
+[ExpLUT](../AdvancedCryptography/PE/ExpLUT.lean) uses a shaped premise for
+weak attribute hiding. The [problem](../AdvancedCryptography/PE/GrowingBranchingPE.lean)
 allows both circular Ring-LWE and Ring-LWE. The submission selects only the circular
 family, with the schedule determined by the width `Sw`.
 
@@ -1032,10 +1032,10 @@ under a revised strength schedule is a separate `Submission.Valid` check.
 * `SigabaNeoStd`: the cipher notions (`Cipher`), the UHF notions (`UHF`) and the lattice
   assumptions, with their proofs. `RandomOracle` and the `KeyAgreement` primitive
   with the `QuadraticKeyAgreement` problem.
-* [AdvancedEncryption](../AdvancedEncryption/README.md) specializes `PredicateEncryption`
-  in [GrowingBranchingPE](../AdvancedEncryption/PE/GrowingBranchingPE.lean).
+* [AdvancedCryptography](../AdvancedCryptography/README.md) specializes `PredicateEncryption`
+  in [GrowingBranchingPE](../AdvancedCryptography/PE/GrowingBranchingPE.lean).
   The primitive takes a predicate class `Pred`. The problem fixes it with
-  `Pred := BranchingPrograms width width_pos κ`. The [ExpLUT graph](../AdvancedEncryption/PE/ExpLUT/Graph.lean)
+  `Pred := BranchingPrograms width width_pos κ`. The [ExpLUT graph](../AdvancedCryptography/PE/ExpLUT/Graph.lean)
   supplies `setup`, `enc`, `keyGen`, `dec` and the simulator `Sim`.
 
 * The optional [problem-authoring reference](../plugin/skills/sigaba/references/problem-authoring.md)

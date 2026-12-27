@@ -49,10 +49,10 @@ Start with [SigabaNeoStd.lean](SigabaNeoStd.lean) or import just the module you 
 
 [Trusted](SigabaNeo/Trusted/) defines the IR contract, graph semantics, costs and acceptance
 rules. Std and individual projects supply implementations and proofs that the verifier checks.
-[ExpLUT](AdvancedEncryption/README.md) is a separate Lake project.
+[ExpLUT](AdvancedCryptography/README.md) is a separate Lake project.
 
 Run `python3 -B python/check_layout.py` before building. This checks the Core libraries
-and AdvancedEncryption for misplaced declarations and forbidden import paths. CI and
+and AdvancedCryptography for misplaced declarations and forbidden import paths. CI and
 `./tests/run.sh` run the same [source check](python/check_layout.py). For another project
 pass `--project path/to/source-root` from the Core checkout. Lean checks the declaration
 names again during elaboration. Use `sigaba verify` for the independent proof verdict.
@@ -233,11 +233,11 @@ sigaba doctor --json
 ### Check the graph submissions
 
 Run these commands from the repository root. The first checks Regev against `BitPKE`.
-The second checks [ExpLUT](AdvancedEncryption/README.md) against `GrowingBranchingPE`.
+The second checks [ExpLUT](AdvancedCryptography/README.md) against `GrowingBranchingPE`.
 
 ```sh
 ./bin/sigaba statement submission --import SigabaNeoStd.Lattices.PKE.Regev --theorem SigabaNeo.Lattices.PKE.Regev --check --json
-./bin/sigaba verify --project AdvancedEncryption --module PE.ExpLUT --theorem AdvancedEncryption.ExpLUT --jobs 4 --timeout 21600 --json
+./bin/sigaba verify --project AdvancedCryptography --module PE.ExpLUT --theorem AdvancedCryptography.ExpLUT --jobs 4 --timeout 21600 --json
 ```
 
 These checks use each submission's declared problem. A reviewed problem reference
@@ -248,8 +248,8 @@ To inspect the graph, metrics, oracles and premises of that exact declaration af
 run the [submission report](docs/GRAPH.md#reports-pages-and-diffs).
 
 ```sh
-./bin/sigaba graph report --project AdvancedEncryption --module PE.ExpLUT \
-  --submission AdvancedEncryption.ExpLUT --out out/explut
+./bin/sigaba graph report --project AdvancedCryptography --module PE.ExpLUT \
+  --submission AdvancedCryptography.ExpLUT --out out/explut
 ```
 
 ### Try a standalone project
@@ -293,7 +293,7 @@ An optional documentation skill is available at [plugin/skills/sigaba/SKILL.md](
 | DSL and problem authoring | [DSL reference](docs/DSL.md), [problem authoring](plugin/skills/sigaba/references/problem-authoring.md) |
 | Primitives, assumptions & costs | [Primitives](docs/PRIMITIVES.md), [Assumptions](docs/ASSUMPTIONS.md), [Asymptotics](docs/ASYMPTOTIC.md), [Standings](SigabaNeo/Standings.lean) |
 | Implementation graphs, programs, cost & IR diffs | [Graphs](docs/GRAPH.md), [schoolbook vs NTT](SigabaNeoStd/Graph/Examples/PolyMul.lean), `sigaba graph report` |
-| Standard library & implementations | [SigabaNeoStd](SigabaNeoStd.lean), [Regev one-bit PKE](SigabaNeoStd/Lattices/PKE/Regev.lean), [ExpLUT predicate encryption](AdvancedEncryption/README.md) |
+| Standard library & implementations | [SigabaNeoStd](SigabaNeoStd.lean), [Regev one-bit PKE](SigabaNeoStd/Lattices/PKE/Regev.lean), [ExpLUT predicate encryption](AdvancedCryptography/README.md) |
 | Verification & trust boundary | [Verification guide](docs/VERIFICATION.md), [Design](docs/DESIGN.md), [pinned dependencies](docs/M0.md), [benchmarks](docs/LEARNING.md) |
 
 ## Tests

@@ -13,7 +13,7 @@ fi
 python3 -B python/check_layout.py
 lake build > /dev/null
 (
-  cd AdvancedEncryption
+  cd AdvancedCryptography
   lake build > /dev/null
   lake env lean ../tests/VerifiedGraphs.lean
 )

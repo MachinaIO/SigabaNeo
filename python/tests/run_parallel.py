@@ -118,7 +118,7 @@ FIXTURES = {"tests/cases/": {"test_check"}, "tests/generators/": {"test_benchmar
             "tests/integration/": PROJECT, "tests/prepare_example.py": PROJECT,
             "tests/container_smoke.py": INTERFACE, "bin/": INTERFACE,
             ".github/workflows/": INTERFACE, "docker/": INTERFACE, ".dockerignore": INTERFACE}
-IGNORED = ("docs/", "AdvancedEncryption/", "README", "AGENTS.md", "CLAUDE.md", "LICENSE")
+IGNORED = ("docs/", "AdvancedCryptography/", "README", "AGENTS.md", "CLAUDE.md", "LICENSE")
 
 
 def default_jobs() -> int:

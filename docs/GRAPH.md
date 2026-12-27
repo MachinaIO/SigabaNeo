@@ -454,14 +454,14 @@ compares schoolbook and NTT graphs. Two submissions also use graphs for their se
 - [Regev](../SigabaNeoStd/Lattices/PKE/Regev.lean) implements `KeyGen`, `Enc` and
   `Dec` in [one graph](../SigabaNeoStd/Lattices/PKE/Regev/Graph.lean). Its [IND-CPA reduction](../SigabaNeoStd/Lattices/PKE/Regev/Reduction.lean)
   simulates the challenger and the shared random oracle using a decision LWE instance.
-- [ExpLUT](../AdvancedEncryption/PE/ExpLUT.lean) implements `setup`, `enc`, `keyGen`,
-  `dec` and the simulator `Sim` in [one graph](../AdvancedEncryption/PE/ExpLUT/Graph.lean).
-  Its [weak attribute-hiding reduction](../AdvancedEncryption/PE/ExpLUT/Efficient.lean)
+- [ExpLUT](../AdvancedCryptography/PE/ExpLUT.lean) implements `setup`, `enc`, `keyGen`,
+  `dec` and the simulator `Sim` in [one graph](../AdvancedCryptography/PE/ExpLUT/Graph.lean).
+  Its [weak attribute-hiding reduction](../AdvancedCryptography/PE/ExpLUT/Efficient.lean)
   simulates the experiment, including key queries, using a circular Ring-LWE instance.
 
 For sufficiently large `κ`, both reductions give a graph for each adversary of cost at
 most `2^κ`. Its cost is at most `2^(28 * κ)` times the adversary's cost. See the bounds for
-[Regev](../SigabaNeoStd/Lattices/PKE/Regev/Spec.lean) and [ExpLUT](../AdvancedEncryption/PE/ExpLUT/Hiding.lean).
+[Regev](../SigabaNeoStd/Lattices/PKE/Regev/Spec.lean) and [ExpLUT](../AdvancedCryptography/PE/ExpLUT/Hiding.lean).
 The [verification commands](../README.md#check-the-graph-submissions) use the declaring modules.
 
 Open design questions include the exact grammars of sizes and indices, approval of

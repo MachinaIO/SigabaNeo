@@ -1,4 +1,4 @@
-import AdvancedEncryption
+import AdvancedCryptography
 import SigabaNeoStd.Lattices.PKE.Regev
 
 /-! Closed graph submissions at their declared problems, including the initial premise checks. -/
@@ -7,7 +7,7 @@ namespace SigabaNeo.Tests.VerifiedGraphs
 
 open SigabaNeo.Lattices.PKE
 open SigabaNeo.DSL
-open AdvancedEncryption.PE.BranchingProgram.Growing
+open AdvancedCryptography.PE.BranchingProgram.Growing
 
 -- The first element stores the low bits of the length. The remaining elements are zero.
 #guard SigabaNeo.Graph.Ops.LenRegion.meaning [3, 2, 5] [[23]] [] == [[3, 0, 0]]
@@ -24,18 +24,18 @@ example : Regev.data.graph = Regev.regev := rfl
    ("Dec", List.replicate 3 (some ⟨6, 2⟩))]
 
 example : SigabaNeo.Submission.Goal GrowingBranchingPE GrowingBranchingPE.assumptions
-    AdvancedEncryption.ExpLUT.data := AdvancedEncryption.ExpLUT
+    AdvancedCryptography.ExpLUT.data := AdvancedCryptography.ExpLUT
 
-example : AdvancedEncryption.ExpLUT.data.graph = AdvancedEncryption.ExpLUT.Arch.explut :=
+example : AdvancedCryptography.ExpLUT.data.graph = AdvancedCryptography.ExpLUT.Arch.explut :=
   rfl
 
 -- The graph proof must cover every adversary, including algorithms that reject their input.
-example (S : ℕ) : AdvancedEncryption.ExpLUT.Red.CostGoal S :=
-  AdvancedEncryption.ExpLUT.Red.costGoal
+example (S : ℕ) : AdvancedCryptography.ExpLUT.Red.CostGoal S :=
+  AdvancedCryptography.ExpLUT.Red.costGoal
 
 -- The independent verifier also checks definitions that do not occur in a theorem's proof term.
 run_cmd do
-  let ci ← Lean.getConstInfo ``AdvancedEncryption.ExpLUT.Arch.powsIn
+  let ci ← Lean.getConstInfo ``AdvancedCryptography.ExpLUT.Arch.powsIn
   if ci.isPartial || ci.isUnsafe then
     throwError "the exponent traversal must be a total definition for kernel replay"
 
