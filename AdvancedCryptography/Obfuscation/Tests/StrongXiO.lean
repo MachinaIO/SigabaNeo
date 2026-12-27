@@ -1,6 +1,6 @@
 import Obfuscation.StrongXiO.Lemmas
 
-/-! Test the strong XiO interface on two projections and malformed outputs. -/
+/-! Test the strong XiO interface on two projections. -/
 
 namespace AdvancedCryptography.Tests.StrongXiO
 
@@ -18,11 +18,10 @@ private abbrev circuits : StrongXiO.Params where
     Circuit.wiring (fullSignature 2 Bool) (fun _ ↦ 0)]
   width := 2
   width_pos := by decide
-  decode c := if c = 0#2 then some (projection 0 false)
-    else if c = 1#2 then some (projection 1 false) else none
 
 private noncomputable def testPrimitive :=
-  StrongXiO (fun _ ↦ circuits) ⟨1 / 2, by constructor <;> norm_num⟩ []
+  StrongXiO (fun _ ↦ circuits) ⟨1 / 2, by constructor <;> norm_num⟩
+    Growth.linearExponent Growth.linearExponent []
 
 example : testPrimitive.oracles = [] := rfl
 example : (testPrimitive.sig .Obf).randomized = true := rfl
@@ -39,38 +38,17 @@ example {R : Registry} (u : Submission testPrimitive R)
   rw [missing] at existsEval
   contradiction
 
--- A correctly decoded projection cannot justify a wrong result from the Eval graph.
-example (impl : ℕ → Impl StrongXiO.sig) (h : StrongXiO.Evaluates (fun _ ↦ circuits) impl)
-    (κ : ℕ) : [DSL.bits (0#1)] ∉
-      ((impl κ).run .Eval (DSL.bits (DSL.unary κ)) [DSL.bits (0#2), DSL.bits (1#2)]).support := by
-  intro bad
-  obtain ⟨y, eq, correct⟩ := h κ 0#2 1#2 (projection 0 false) rfl _ bad
-  have hy : (0#1) = y := DSL.HasBits.bits_injective (List.cons.inj eq).1
-  subst y
-  have wrong : StrongXiO.word 0#1 0 ≠
-      (projection 0 false).eval fullInterpretation (StrongXiO.word 1#2) 0 := by decide
-  exact wrong (congrFun correct (0 : Fin 1))
+-- The circuit semantics reads bit vectors least significant bit first.
+example : circuits.run 2 (1#2) = ![false] := by decide
+example : circuits.run 0 (1#2) = ![true] := by decide
 
-example : circuits.Eligible 0 1 := ⟨rfl, fun _ ↦ rfl⟩
+example : circuits.Equivalent 0 1 := ⟨rfl, fun _ ↦ rfl⟩
 
 -- Same size, different functions.
-example : ¬ circuits.Eligible 0 2 :=
+example : ¬ circuits.Equivalent 0 2 :=
   fun h ↦ Bool.false_ne_true (congrFun (h.2 ![false, true]) 0)
 
 -- Same function, different sizes.
-example : ¬ circuits.Eligible 0 3 := fun h ↦ Nat.one_ne_zero h.1
-
-example (x) : circuits.CorrectAt 1 x 0#2 := rfl
-example : ¬ circuits.CorrectAt 1 ![false, true] 1#2 := by
-  intro h
-  exact Bool.false_ne_true (congrFun (Option.some.inj h) 0).symm
-
-example (x) : ¬ circuits.CorrectAt 1 x 2#2 := by
-  change ¬ (none : Option (Cslib.BitString 1)) = some _
-  simp
-
-example (O : Oracle) (h : O.ops ≠ 0) (impl : ℕ → Impl StrongXiO.sig O.ops)
-    (I : ℕ → OracleImpl O.ops) : ¬ testPrimitive.prop .Indistinguishability O impl I :=
-  fun hs ↦ h (hs 0).choose
+example : ¬ circuits.Equivalent 0 3 := fun h ↦ Nat.one_ne_zero h.1
 
 end AdvancedCryptography.Tests.StrongXiO

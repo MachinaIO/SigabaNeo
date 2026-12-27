@@ -11,17 +11,18 @@ Import [`Obfuscation.IdealObfuscation`](Obfuscation/IdealObfuscation.lean) for
 black-box access to the submitted program.
 
 Import [`Obfuscation.StrongXiO`](Obfuscation/StrongXiO.lean) for
-`SigabaNeo.Primitives.StrongXiO`. The file states all four requirements of this plain-model
-primitive, following Definitions 3.13 and 3.14 of [Kitagawa, Nishimaki and Tanaka](https://eprint.iacr.org/2017/361).
-The problem fixes the [circuit descriptions and output decoder](Obfuscation/StrongXiO/Params.lean)
-and a constant `0 ≤ γ < 1`. The submission supplies two algorithms in one graph.
-Randomized `Obf(1^κ, C)` produces a public circuit description `c`, and deterministic
-`Eval(1^κ, c, x)` returns its output. On every input the decoded circuit and the
-submitted evaluator must both agree with the source with probability one.
-Each polynomial-size Boolean distinguisher family has one negligible bound for all
-equivalent pairs of equal gate count. All circuits use the full binary basis.
-Each algorithm has polynomial cost in the length of its own input. The cost of `Obf` is
-also at most `2^(γ·n) · poly(κ, |C|)`, where `n` counts input bits and `|C|` counts gates.
+`SigabaNeo.Primitives.StrongXiO`. This plain-model primitive follows Definitions 3.13 and 3.14
+of [Kitagawa, Nishimaki and Tanaka](https://eprint.iacr.org/2017/361).
+The problem fixes the [circuit descriptions and the obfuscation length](Obfuscation/StrongXiO/Params.lean),
+a constant `0 ≤ γ < 1` and the targets of the two games. The submission supplies two
+algorithms in one graph. Randomized `Obf(1^κ, C)` produces a public obfuscation `c` in a
+format of its choice, and deterministic `Eval(1^κ, c, x)` returns the output.
+In `EvaluationError` the adversary chooses `x` after seeing `c`, and `Functionality` bounds the
+error probability by `1 / t`. `Indistinguishability` is `DecisionHard` for `LeftRight`, where
+the adversary submits two circuits of equal gate count and equal function and receives an
+obfuscation of one of them. All circuits use the full binary basis. The cost of `Obf` is
+at most `2^(γ·n) · poly(κ, |C|)`, where `n` counts input bits and `|C|` counts gates, and the
+cost of `Eval` is polynomial in the length of its input.
 Import [`Obfuscation.StrongXiO.Lemmas`](Obfuscation/StrongXiO/Lemmas.lean) for proof lemmas.
 
 ## Predicate encryption
