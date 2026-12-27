@@ -1,3 +1,4 @@
+import SigabaNeoStd.Crypto.BooleanCircuit
 import SigabaNeoStd.Crypto.CipherLaws
 import SigabaNeoStd.Crypto.PolyHash
 import SigabaNeoStd.Crypto.StrongPRFProblem

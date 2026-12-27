@@ -1,16 +1,37 @@
 # AdvancedCryptography
 
+This package contains obfuscation primitives and a predicate-encryption project.
+Build the core with `lake build` at the repository root, then run `lake build` in this
+directory. The packages share the core's dependencies (`packagesDir = "../.lake/packages"`).
+
+## Obfuscation
+
+Import [`Obfuscation.IdealObfuscation`](Obfuscation/IdealObfuscation.lean) for
+`SigabaNeo.Primitives.IdealObfuscation`. It uses a mediated oracle and a simulator with
+black-box access to the submitted program.
+
+Import [`Obfuscation.StrongXiO`](Obfuscation/StrongXiO.lean) for
+[`SigabaNeo.Primitives.strongXiO`](Obfuscation/StrongXiO/strongXiO.lean). This plain-model
+primitive follows Definitions 3.13 and 3.14 of [Kitagawa, Nishimaki and Tanaka](https://eprint.iacr.org/2017/361).
+The problem fixes the [circuit descriptions and output decoder](Obfuscation/StrongXiO/Spec.lean)
+and a constant `0 ≤ γ < 1`. The randomized `Obf` takes `(1^κ, C)`. Its output must describe
+a circuit computing the same function on every input with probability one. Each polynomial-size
+Boolean distinguisher family has one negligible bound for all equivalent pairs of equal
+gate count. Both the source circuits and distinguishers use the full binary basis.
+The graph cost must be polynomial in the length of the encoded input
+and at most `2^(γ·n) · poly(κ, |C|)`, where `n` counts input bits and `|C|` counts gates.
+
+## Predicate encryption
+
 This package uses the [predicate-encryption primitive](../SigabaNeoStd/Primitives/PredicateEncryption.lean)
 from Std. It contains the problem
 [`GrowingBranchingPE`](PE/GrowingBranchingPE.lean) and the [ExpLUT submission](PE/ExpLUT.lean).
-Build the core with `lake build` at the repository root, then run `lake build` in this
-directory. The packages share the core's dependencies (`packagesDir = "../.lake/packages"`).
 
 The [ExpLUT implementation](PE/ExpLUT/) includes its own [machines](PE/ExpLUT/Impl/)
 and uses the shared [graph transformations](../SigabaNeoStd/Graph/OracleXf/) and
 [operations](../SigabaNeoStd/Graph/Ops.lean) from Std.
 
-## The primitive
+### The primitive
 
 `PredicateEncryption` requires correctness and weak attribute hiding (Definition 3.3 of
 Brakerski–Tsabary–Vaikuntanathan–Wee, ePrint 2017/795) for a predicate class `Pred`.
@@ -19,7 +40,7 @@ The adversary selects `x` before receiving the public key. It can request keys o
 predicates that do not authorize `x` and make one challenge query on a message of its choice.
 The challenge is either a real encryption or the output of a simulator given the public key.
 
-## The problem
+### The problem
 
 At index `κ`, `GrowingBranchingPE` fixes a one-bit message and an attribute of `κ` bytes
 (`Growing.Attribute κ`), encoded in order, most significant bit first.
@@ -38,7 +59,7 @@ the adversary's squared distinguishing advantage relative to its cost. Both boun
 The problem allows the frozen `circularRingLWE` and `ringLWE` families with a schedule
 chosen by the submission. It sets no local hardness rate for either family.
 
-## Supporting modules
+### Supporting modules
 
 * [`PE.Universe`](PE/Universe.lean): `PE.Universe` (attributes, messages and their encodings,
   whose `HasBits` instances the problem uses through `Growing.univ κ`), the experiment channels
@@ -48,7 +69,7 @@ chosen by the submission. It sets no local hardness rate for either family.
 * [`PE.Utils.Game`](PE/Utils/Game): the attribute-hiding experiment with an abstract challenger
   secret (`Generic`), eager setup, coins, one setup and stopping at the first bad query.
 
-## ExpLUT
+### ExpLUT
 
 The [`explut` graph](PE/ExpLUT/Graph.lean) supplies `setup`, `enc`, `keyGen`, deterministic
 `dec` and the simulator `Sim`. It uses no external oracle and sets `Sw` to `Growing.width`.
@@ -68,7 +89,7 @@ The [umbrella module](AdvancedCryptography.lean) imports [`PE.ExpLUT`](PE/ExpLUT
   adversary. The exponent 12 bounds the dependence on adversary cost. The degree in
   `κ` is existential.
 
-## Verification
+### Verification
 
 From the repository root, use the module that declares the submission theorem.
 

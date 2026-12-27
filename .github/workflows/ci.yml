@@ -43,9 +43,9 @@ jobs:
           lake build SigabaNeo SigabaNeoDSL SigabaNeoStd.Encode.Enum
           lake env lean tests/Standings.lean
           ./bin/sigaba doctor --json
-      - name: Check graph costs and both graph submissions
+      - name: Check the cryptography interfaces, graph costs and both graph submissions
         run: |
-          lake build SigabaNeoStd.Tests.OracleModels.SizedPRF \
+          lake build SigabaNeoStd.Tests.DecisionLPN SigabaNeoStd.Tests.OracleModels.SizedPRF \
             SigabaNeoStd.Tests.OracleModels.AccessModes SigabaNeoStd.Oracles.PseudorandomOracle \
             SigabaNeoStd.Oracles.RandomOracle.Implementation \
             SigabaNeoStd.Lattices.PKE.Regev SigabaNeoStd.Graph.Examples.PolyMul \

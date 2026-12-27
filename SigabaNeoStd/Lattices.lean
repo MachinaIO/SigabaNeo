@@ -1,3 +1,4 @@
+import SigabaNeoStd.Lattices.LPN
 import SigabaNeoStd.Lattices.Trapdoor.Family
 import SigabaNeoStd.Lattices.Homomorphic
 import SigabaNeoStd.Lattices.FloodRing
@@ -25,4 +26,4 @@ import SigabaNeoStd.Lattices.QAry
 import SigabaNeoStd.Lattices.RingBoxes
 import SigabaNeoStd.Lattices.PKE.Regev
 
-/-! Lattice mathematics, algorithms and public-key encryption. -/
+/-! Lattice mathematics, decision LPN, algorithms and public-key encryption. -/

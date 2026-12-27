@@ -43,13 +43,15 @@ Start with [SigabaNeoStd.lean](SigabaNeoStd.lean) or import just the module you 
 | [Primitives](SigabaNeoStd/Primitives.lean) | One `sigaba primitive` declaration per file |
 | [Oracles](SigabaNeoStd/Oracles.lean) | Oracle definitions and separate implementations |
 | [Crypto](SigabaNeoStd/Crypto.lean) | Shared parameters, constructions and proofs |
-| [Lattices](SigabaNeoStd/Lattices.lean) | Lattice algorithms and [Regev PKE](SigabaNeoStd/Lattices/PKE/README.md) |
+| [Lattices](SigabaNeoStd/Lattices.lean) | Lattice algorithms, [decision LPN](SigabaNeoStd/Lattices/LPN.lean) and [Regev PKE](SigabaNeoStd/Lattices/PKE/README.md) |
 | [Graph](SigabaNeoStd/Graph.lean) | Reusable operations, graph composition, proofs and reports |
 | [Machines](SigabaNeoStd/Machines.lean) and [Encode](SigabaNeoStd/Encode/) | Tape programs and data encodings |
 
 [Trusted](SigabaNeo/Trusted/) defines the IR contract, graph semantics, costs and acceptance
 rules. Std and individual projects supply implementations and proofs that the verifier checks.
-[ExpLUT](AdvancedCryptography/README.md) is a separate Lake project.
+[AdvancedCryptography](AdvancedCryptography/README.md) is a separate Lake project for
+[ideal obfuscation and strong XiO](AdvancedCryptography/README.md#obfuscation) and the
+[ExpLUT predicate-encryption implementation](AdvancedCryptography/PE/ExpLUT.lean).
 
 Run `python3 -B python/check_layout.py` before building. This checks the Core libraries
 and AdvancedCryptography for misplaced declarations and forbidden import paths. CI and

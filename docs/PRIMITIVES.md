@@ -31,6 +31,10 @@ channel per algorithm of the oracle `O` the submission uses (the oracles it pick
 `oracles`, joined), and about a family of implementations of `O`. Primitives and problems are
 written with `sigaba primitive` and `sigaba problem` ([DSL.md](DSL.md)).
 
+The [obfuscation project](../AdvancedCryptography/README.md#obfuscation) defines
+[ideal obfuscation](../AdvancedCryptography/Obfuscation/IdealObfuscation.lean) with a mediated
+oracle and [strong XiO](../AdvancedCryptography/Obfuscation/StrongXiO.lean) in the plain model.
+
 The [predicate-encryption primitive](../SigabaNeoStd/Primitives/PredicateEncryption.lean) takes separate targets
 for correctness and weak attribute hiding. [`GrowingBranchingPE`](../AdvancedCryptography/PE/GrowingBranchingPE.lean)
 fixes both targets to `growth(2 ^ κ)` and chooses read-once branching programs with a
