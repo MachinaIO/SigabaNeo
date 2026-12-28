@@ -108,6 +108,16 @@ def _validate(response: dict, request: dict) -> dict:
                     and all(isinstance(page.get(k), list) and all(isinstance(x, str) and x
                             for x in page[k]) for k in ("arguments", "draws", "equations", "outputs", "inputs"))
                     and page["arguments"] and page["equations"] and page["outputs"], "paper page")
+        if paper.get("model") == "fixed":
+            require(paper["mode"] == "equations" and type(paper.get("index")) is int
+                    and paper["index"] >= 0 and paper["pages"], "fixed graph")
+            for page in paper["pages"]:
+                require(type(page.get("custom")) is bool and page["algorithm"].isascii()
+                        and page["algorithm"].isalpha()
+                        and all(type(page.get(k)) is int and page[k] >= 0
+                                for k in ("work", "span", "coins"))
+                        and all(isinstance(page.get(k), str) and page[k]
+                                for k in ("trace", "signature")), "fixed definition")
         result["paper"] = paper
     return result
 
@@ -130,10 +140,43 @@ def _check(runtime: Runtime, scratch: Path, library: Path, info: dict,
     return _validate(read_object(result / "result.json", "evidence"), request)
 
 
+def fixed_document(paper: dict) -> bytes:
+    """Render the kernel's fixed specialization without invoking TeX."""
+    if paper.get("model") != "fixed":
+        raise Failure("paper", "expected a fixed-graph submission")
+    lines = [r"\documentclass[11pt]{article}", r"\usepackage{amsmath,amssymb,mathtools}",
+             r"\usepackage[margin=28mm]{geometry}", r"\begin{document}",
+             r"\section*{Construction at $\kappa=" + str(paper["index"]) + "$}",
+             r"Each call uses fresh uniform bits. Static wiring is free. "
+             r"Work counts two-input NAND gates with multiplicity."]
+    for custom in (False, True):
+        pages = [p for p in paper["pages"] if p["custom"] == custom]
+        if custom and pages:
+            lines.append(r"\section*{Definitions}")
+        for page in pages:
+            call = r"\mathsf{" + page["algorithm"] + "}(" + ", ".join(page["arguments"]) + ")"
+            lines.append(r"\medskip\par\noindent $" + call + r"\colon " + page["signature"] + "$")
+            rows = page["draws"] + page["equations"]
+            rows.append(r"\text{return } " + ", ".join(page["outputs"]))
+            lines += [r"\[\begin{gathered}", " \\\\\n".join(rows), r"\end{gathered}\]",
+                      f"Work {page['work']} NAND, scheduled span {page['span']}, "
+                      f"random bits {page['coins']}." + r"\par"]
+    lines += [r"\section*{Graph definitions}", r"\small\raggedright",
+              r"Input wires are numbered from the last argument ($v_0$). "
+              r"Sequential stages restart wire numbering. "
+              r"A scan uses its first cell once, then its other cell on the remaining bits."]
+    for page in paper["pages"]:
+        trace = page["trace"].replace(",", r",\allowbreak ").replace("(", r"(\allowbreak ")
+        lines.append(r"\medskip\par\textbf{" + page["algorithm"] + r"}\quad $" + trace + "$")
+    lines.append(r"\end{document}")
+    return ("\n".join(lines) + "\n").encode()
+
+
 def run(*, project: Path | None, module: str, theorem: str = "", against: Path | None = None,
         problem: str = "", out: Path | None = None, grants: dict[str, Path] | None = None,
         timeout: float = 900, jobs: int = 1, core_example: bool = False,
-        ledger: bool = False) -> tuple[int, dict]:
+        ledger: bool = False, write_tex: Path | None = None,
+        check_tex: Path | None = None) -> tuple[int, dict]:
     """Run exactly once. No mutable consumer state is read after the source snapshot is taken."""
     scope = "problem" if out is not None else (
         "approved_problem" if against is not None else "submission")
@@ -222,6 +265,13 @@ def run(*, project: Path | None, module: str, theorem: str = "", against: Path |
                 info.update(approvalDigest=doc["approvalDigest"], snapshot=str(out))
             elif snapshot:
                 info["approvedProblemMatched"] = True
+            if write_tex is not None or check_tex is not None:
+                document = fixed_document(evidence["paper"])
+                if check_tex is not None and check_tex.read_bytes() != document:
+                    raise Failure("paper", "TeX differs from the verified graph", rejected=True)
+                if write_tex is not None:
+                    with write_tex.open("xb") as f:
+                        f.write(document)
             return 0, {**info, **evidence}
     except Failure as e:
         status, phase, diagnostic = e.status, e.phase, str(e)

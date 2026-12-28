@@ -29,6 +29,17 @@ def ir(name, h, impl="schoolbook", cost=None, more=()):
         for i, c in impls]}
 
 
+class FixedCost(unittest.TestCase):
+    def test_nand_work_at_another_index(self):
+        report = sigaba_graph.generate(REPO, "SigabaNeoStd.Graph.Examples.FixedSubmission",
+                                       "SigabaNeo.Fixed.Example.demo", 300, submission=True,
+                                       exact=True, kappa=1)
+        self.assertEqual(report["unit"], "NAND")
+        self.assertEqual(report["uniqueIR"], 1)
+        self.assertEqual(report["algorithms"], [{"name": "Mix", "work": 14 + 23}])
+        self.assertIn("Mix.work(1) = 37 NAND", sigaba_graph.cost_text(report))
+
+
 class Diff(unittest.TestCase):
     def test_classification(self):
         old = {"irs": [ir("Add", "a1"), ir("Mul", "m1"), ir("Sub", "s1"), ir("Neg", "n1"),

@@ -39,6 +39,7 @@ part of the explicit input environment, never an anonymous callback attached to 
 inductive Term : Scope → Type → Type 1 where
   | ref {Γ} (name : Symbol) (bound : name ∈ Γ.map Prod.fst) : Term Γ (slotType Γ name)
   | nat {Γ : Scope} (n : ℕ) : Term Γ ℕ
+  | intOfNat {Γ : Scope} (x : Term Γ ℕ) : Term Γ ℤ
   | clog {Γ : Scope} (x : Term Γ ℕ) : Term Γ ℕ
   | zero {Γ : Scope} {α : Type} [Zero α] : Term Γ α
   | one {Γ : Scope} {α : Type} [One α] : Term Γ α
@@ -80,6 +81,7 @@ abbrev var (name : Symbol) (h : name ∈ Γ.map Prod.fst := by exact of_decide_e
 noncomputable def eval {Γ : Scope} {α : Type} : Term Γ α → Values Γ → α
   | .ref n _, env => lookup _ env n
   | .nat n, _ => n
+  | .intOfNat x, env => Int.ofNat (x.eval env)
   | .clog x, env => Nat.clog 2 (x.eval env)
   | @Term.zero _ _ _, _ => 0
   | @Term.one _ _ _, _ => 1
@@ -144,6 +146,7 @@ decreasing_by omega
 def formula {Γ : Scope} {α : Type} : Term Γ α → Formula
   | .ref n _ => .atom n
   | .nat n => numeral n
+  | .intOfNat x => .unary .parens x.formula
   | .clog x => .unary .clog x.formula
   | @Term.zero _ _ _ => .atom .zero
   | @Term.one _ _ _ => .atom .one

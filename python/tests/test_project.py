@@ -175,6 +175,35 @@ class ProjectTest(unittest.TestCase):
         path.write_text(json.dumps(lock))
 
 
+class FixedGraph(ProjectTest):
+    def test_snapshot_arithmetic_and_document(self):
+        examples = ROOT / "SigabaNeoStd/Graph/Examples"
+        for stem in ("FixedProblem", "FixedSubmission"):
+            text = (examples / f"{stem}.lean").read_text()
+            (self.src / f"{stem}.lean").write_text(text.replace(
+                "SigabaNeoStd.Graph.Examples.FixedProblem", "ExampleProject.FixedProblem"))
+        snapshot = self.base / "problem.json"
+        document = self.base / "construction.tex"
+        invoke(self, ["statement", "snapshot", "--project", str(self.project),
+                      "--module", "ExampleProject.FixedProblem", "--problem",
+                      "SigabaNeo.Fixed.Example.addAndSample", "--out", str(snapshot)],
+               self.base, self.env)
+        args = dict(module="ExampleProject.FixedSubmission", theorem="SigabaNeo.Fixed.Example.demo")
+        data = self.verify("--against", str(snapshot), "--write-tex", str(document), **args)
+        self.assertTrue(data["approvedProblemMatched"])
+        self.assertEqual(data["paper"]["index"], 7)
+        pages = {p["algorithm"]: p for p in data["paper"]["pages"]}
+        self.assertEqual({k: (v["work"], v["coins"]) for k, v in pages.items()},
+                         {"Mix": (145, 1), "DoubleSum": (145, 0), "Add": (68, 0), "Twice": (77, 0)})
+        self.assertIn("NAND", pages["Add"]["trace"])
+        self.assertIn("DoubleSum", pages["Mix"]["trace"])
+        self.assertIn("Work 145 NAND", document.read_text())
+        self.verify("--check-tex", str(document), **args)
+        document.write_bytes(document.read_bytes() + b" ")
+        bad = self.verify("--check-tex", str(document), status=1, **args)
+        self.assertEqual(bad["phase"], "paper")
+
+
 class External(ProjectTest):
     def test_parallel_matches_serial(self):
         serial = self.verify()

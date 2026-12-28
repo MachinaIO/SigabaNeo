@@ -27,13 +27,13 @@ structure View where
   draw : Expr
   layout : Layout
 
-private def check (original value : Expr) : CoreM Unit := do
+def check (original value : Expr) : CoreM Unit := do
   match Kernel.isDefEq (← getEnv) {} original value with
   | .ok true => return
   | .ok false => throwError "the paper does not match the submission"
   | .error err => throwError "{err.toMessageData (← getOptions)}"
 
-private def head (e : Expr) : CoreM Expr := do
+def head (e : Expr) : CoreM Expr := do
   match Kernel.whnf (← getEnv) {} e with
   | .ok value => return value
   | .error err => throwError "{err.toMessageData (← getOptions)}"
@@ -77,7 +77,7 @@ private def formula (e : Expr) : CoreM Formula := do
   let [result] := stack | throwError "invalid formula"
   return result
 
-private def listOf {α} (e : Expr) (read : Expr → CoreM α) : CoreM (List α) := do
+def listOf {α} (e : Expr) (read : Expr → CoreM α) : CoreM (List α) := do
   let mut cursor := e
   let mut result := #[]
   repeat
@@ -88,7 +88,7 @@ private def listOf {α} (e : Expr) (read : Expr → CoreM α) : CoreM (List α) 
     cursor := node.getArg! 2
   return result.toList
 
-private def readLayout (e : Expr) : CoreM Layout := do
+def readLayout (e : Expr) : CoreM Layout := do
   let v ← head e
   unless v.isAppOfArity ``Layout.mk 5 do throwError "expected a paper layout"
   let sym := enumValue Symbol.all

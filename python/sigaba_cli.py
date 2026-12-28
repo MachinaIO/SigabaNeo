@@ -34,6 +34,9 @@ def _options(parser: Parser, *, theorem: bool):
     if theorem:
         parser.add_argument("--theorem", required=True, help="fully qualified closed submission")
         parser.add_argument("--against", type=Path, help="caller-approved external problem snapshot")
+        paper = parser.add_mutually_exclusive_group()
+        paper.add_argument("--write-tex", type=Path, help="write a new verified fixed-graph document")
+        paper.add_argument("--check-tex", type=Path, help="compare a fixed-graph document byte for byte")
         parser.add_argument("--ledger", action="store_true",
                             help="check assumption hashes and premise eligibility against AssumptionLedger")
     else:

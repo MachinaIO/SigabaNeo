@@ -31,6 +31,10 @@ module have different names. Three arguments fix the objective for the run.
   Include `uniqueIR` to rank the cost of distinct IR definitions as well.
 - `--kappa` gives a positive integer at which to evaluate the cost functions.
 
+For [fixed submissions](../../docs/FIXED.md), the objective uses two-input
+NAND counts. The only basic gate is NAND, so `uniqueIR` is either zero or one.
+Keep a run on one problem and one cost model.
+
 The evaluator compares exact integer vectors lexicographically, smaller first.
 An algorithm contributes its full-round work including glue. The optional
 `uniqueIR` field sums the largest single-call step count of each IR definition

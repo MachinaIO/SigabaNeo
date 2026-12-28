@@ -92,9 +92,44 @@ def exactJson (g : Implementation) (info : EnvInfo) (index : Option ℕ)
           Json.mkObj [("hash", hash), ("names", toJson names), ("steps", steps)]).toArray)
   return result.setObjVal! "algorithms" (.arr algorithms)
 
+/-- Keep the search path independent of paper size. Reduce only the requested
+specialization, using the problem's names and the expanded graphs. -/
+def fixedCosts (p : Fixed.Problem) (u : Fixed.Submission p) (k : Nat) :
+    List (String × Nat) :=
+  (List.finRange p.count).map fun i => ((p.sig k i).name, (u.graphs k i).work)
+
+private def fixedReport (c : Name) (k : Nat) (selected : Option (List String)) :
+    CoreM Json := do
+  let env ← getEnv
+  let some owner := Check.moduleOf? env c | throwError "import the submission before scoring it"
+  let (p, pm) ← ofExcept (Check.bindSubmission env owner c)
+  let rows := mkApp3 (mkConst ``fixedCosts) (mkConst p) (mkConst (c ++ `data)) (toExpr k)
+  let costs ← Paper.Inspect.listOf rows fun entry => do
+    let pair ← Paper.Inspect.head entry
+    unless pair.isAppOfArity ``Prod.mk 4 do throwError "expected an algorithm cost"
+    return (← Fixed.Inspect.identifier (pair.getArg! 2), ← Fixed.Inspect.number (pair.getArg! 3))
+  unless (costs.map Prod.fst).Nodup && !(costs.map Prod.fst).contains "uniqueIR" do
+    throwError "ambiguous fixed algorithm names"
+  let algorithms := costs.filterMap fun (name, work) =>
+    if selected.all (fun ns => ns.contains name || ns.contains "uniqueIR") then
+      some (Json.mkObj [("name", name), ("work", toJson work)])
+    else none
+  let metadata := Json.mkObj [("module", toJson owner.toString), ("theorem", toJson c.toString),
+    ("problem", toJson p.toString), ("problemModule", toJson pm.toString)]
+  return Json.mkObj [("schema", "sigaba-exact-cost/1"), ("unit", "NAND"),
+    ("submission", metadata), ("kappa", toJson k), ("errors", .arr #[]),
+    ("uniqueIR", toJson (costs.any (fun e => e.2 > 0)).toNat), ("algorithms", toJson algorithms)]
+
 private def printCost (i : Ident) (submission : Bool) (index : Option ℕ)
     (selected : Option (List String)) (deferSteps := false) : CommandElabM Unit := do
   let c ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo i
+  if submission then
+    if let some (.defnInfo data) := (← getEnv).find? (c ++ `data) then
+      if data.type.consumeMData.isAppOfArity ``Fixed.Submission 1 then
+        let some k := index | throwError "fixed submissions need a concrete index"
+        if deferSteps then throwError "NAND circuits have no deferred tape steps"
+        IO.println (← liftCoreM (fixedReport c k selected)).compress
+        return
   let (graph, metadata) ← if submission then liftTermElabM <| Declaration.submissionInfo c
     else pure (c, Json.null)
   let (g, info) ← liftTermElabM <| unsafe loadImplementation graph true

@@ -24,6 +24,8 @@ lake env lean tests/Standings.lean
 lake env lean tests/Submission.lean
 lake env lean tests/Graph.lean
 lake env lean tests/Paper.lean
+lake env lean tests/FixedGraphs.lean
+lake env lean tests/FixedRejections.lean
 if [[ "${1:-}" == "--serial" ]]; then
   shift
   if [[ "$#" -ne 0 ]]; then
