@@ -29,6 +29,29 @@ example : SigabaNeo.Submission.Goal GrowingBranchingPE GrowingBranchingPE.assump
 example : AdvancedCryptography.ExpLUT.data.graph = AdvancedCryptography.ExpLUT.Arch.explut :=
   rfl
 
+example : AdvancedCryptography.ExpLUT.data.paper = AdvancedCryptography.ExpLUT.Arch.Paper.book :=
+  rfl
+
+open AdvancedCryptography.ExpLUT.Arch.Paper in
+example : parameters.Sound := parameters.certified
+
+open AdvancedCryptography.ExpLUT.Arch.Paper in
+example : parameters.formulas.length = 12 := rfl
+
+open AdvancedCryptography.ExpLUT.Arch.Paper in
+example : SigabaNeo.Paper.Header.fixedSizes parameters = [("S", .w)] := rfl
+
+open AdvancedCryptography.ExpLUT.Arch.Paper in
+example : parameters.formulas.head? = some (.binary .member (.atom .w) (.atom .positiveNat)) := rfl
+
+open AdvancedCryptography.ExpLUT.Arch.Paper in
+example (n : ℕ) : keyPage.layout = keyPage.atIndex n ∧ keyPage.law.Sound :=
+  keyPage.certified n
+
+open AdvancedCryptography.ExpLUT.Arch.Paper in
+example : keyPage.start = .positive ∧ decPage.start = .positive ∧
+    encPage.start = .all ∧ simPage.start = .all := by exact ⟨rfl, rfl, rfl, rfl⟩
+
 -- The graph proof must cover every adversary, including algorithms that reject their input.
 example (S : ℕ) : AdvancedCryptography.ExpLUT.Red.CostGoal S :=
   AdvancedCryptography.ExpLUT.Red.costGoal

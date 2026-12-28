@@ -474,6 +474,25 @@ def EchoIdentity.target : Prop := Answer.target
                 self.assertEqual(value["phase"], "axioms", value)
                 self.assertIn(reason, value["diagnostic"])
 
+    def test_axiom_in_presentation_is_rejected_even_without_dsl(self):
+        # Supply the data by hand. The proof of the requirements never refers to the book.
+        data = BASIC.replace("noncomputable def EchoIdentity.data",
+                             "axiom inventedPaper : False\nnoncomputable def EchoIdentity.data")
+        data = data.replace("  deps _ := []", "  deps _ := []\n  paper := False.elim inventedPaper")
+        self.result.write_text(data + """
+theorem EchoIdentity : EchoIdentity.target := by
+  refine ⟨SigabaNeo.DSL.spec_of (u := EchoIdentity.data) (by decide) (by decide)
+    (by decide : Submission.Deterministic EchoIdentity.data) ?_, ?_⟩
+  · intro i
+    cases i <;> exact fun _ _ _ _ _ => trivial
+  · intro i d hd
+    exact (List.not_mem_nil hd).elim
+""")
+        self.build()
+        verdict = self.verify(status=1)
+        self.assertEqual(verdict["phase"], "axioms", verdict)
+        self.assertIn("inventedPaper", verdict["diagnostic"])
+
     def test_v04_external_local_package(self):
         helper = self.base / "helper library"
         helper.mkdir()

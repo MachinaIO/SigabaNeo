@@ -1,6 +1,7 @@
 import SigabaNeoStd.Lattices.PKE.Regev.Correct
 import SigabaNeoStd.Lattices.PKE.Regev.Security
 import SigabaNeoStd.Lattices.PKE.Regev.Reduction
+import SigabaNeoStd.Lattices.PKE.Regev.Paper
 
 /-! # The Regev submission
 
@@ -15,6 +16,7 @@ open SigabaNeo.DSL SigabaNeo.Oracles Regev
 sigaba submission Regev : BitPKE where
   PK SK CT := Bits
   implementation := regev
+  paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
   INDCPA assumes LWE (regime := Regime.regime) with growth(2 ^ (32 * κ))

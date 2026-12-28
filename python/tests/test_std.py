@@ -69,6 +69,25 @@ class StandardLibrary(unittest.TestCase):
         self.assertIn("missing library module", errors)
         self.assertIn("Std/Graph", errors)
 
+    def test_rendering_is_independent_of_the_dsl_and_schemes(self):
+        modules = {"SigabaNeo.Trusted.Paper": "",
+                   "SigabaNeoDSL.Syntax.Commands": "import SigabaNeo.Trusted.Paper",
+                   "SigabaNeoLatex": "import SigabaNeoLatex.Render",
+                   "SigabaNeoLatex.Render": "import SigabaNeo.Trusted.Paper",
+                   "SigabaNeoStd.Graph.SubmissionReport": "import SigabaNeoLatex"}
+        self.assertEqual(self.audit(modules), "")
+        renderer = "SigabaNeoLatex.Render"
+        for other in ("SigabaNeo.Trusted.Paper", "SigabaNeoDSL.Syntax.Commands"):
+            with self.subTest(layer=other):
+                errors = self.audit({**modules, other: f"import {renderer}"})
+                self.assertIn(f"{other.split('.')[0]} must not import {renderer}", errors)
+        for target in ("SigabaNeoDSL.Syntax.Commands", "SigabaNeoStd.Graph.SubmissionReport"):
+            with self.subTest(target=target):
+                errors = self.audit({**modules, renderer: f"import {target}"})
+                self.assertIn(f"SigabaNeoLatex must not import {target}", errors)
+        self.assertIn("missing library module SigabaNeoLatex.Unknown", self.audit({
+            **modules, "P.Client": "import SigabaNeoLatex.Unknown"}))
+
     def test_standalone_reusable_modules(self):
         scheme = "SigabaNeoStd.Lattices.PKE.Regev"
         files = {"SigabaNeoStd": "import SigabaNeoStd.Lattices",
@@ -102,3 +121,8 @@ class StandardLibrary(unittest.TestCase):
                                      "--project", tmp], capture_output=True, text=True)
             self.assertEqual(result.returncode, 1)
             self.assertIn("expected sigaba oracle Echo", result.stderr)
+            Path(tmp, "SigabaNeoLatex.lean").write_text("def shadow := 0\n")
+            result = subprocess.run([sys.executable, "-B", str(ROOT / "python/check_layout.py"),
+                                     "--project", tmp], capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("would shadow Core", result.stderr)

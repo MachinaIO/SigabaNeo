@@ -62,3 +62,9 @@ hiding with a uniform public key, and [Registry](Regev/Registry.lean) identifies
 exact distributions and wire format of the LWE game. The [implementation graph](Regev/Graph.lean)
 uses these parameters. The [submission](Regev.lean) proves correctness and
 derives IND-CPA from the decision premise using the [reduction](Regev/Reduction.lean).
+
+The submission selects `paper := Regev.Paper.book` from [Regev/Paper.lean](Regev/Paper.lean).
+It uses the parameters of [BitPKE](BitPKE/Parameters.lean) and the three
+[run laws](Regev/Run.lean) to relate the displayed calculations to the graph, including
+the final oracle state. [Writing and checking a construction](../../../docs/PAPER.md)
+shows how to generate the PDF and compare its TeX with the verified formulas.

@@ -126,6 +126,16 @@ at any time. `replayed` and `replayedModules` give actual replay coverage. `axio
 standard axioms used by the proof. Submission premises are terms in the problem's registry,
 separate from Lean axioms.
 
+For a successful submission, `paper.mode` is `trace` or `equations`. In the second case
+the checker extracts the parameter equations and each algorithm's domain, arguments,
+draws, bindings, calculation and outputs from the replayed book. Axiom collection starts
+at both the theorem and the submitted data. This covers presentation proofs even when
+the requirement proof does not depend on them. A local report can compare the ordered
+formulas using `--verdict`. Both paths use the same reviewed LaTeX printer. The proof
+covers the calculation and its layout. The typeset notation requires human review.
+Treat that JSON as caller-supplied evidence and check its
+provenance separately. [Paper review](PAPER.md) describes the remaining human checks.
+
 `sigaba statement submission --import M --theorem U --check` runs the same verification as
 `sigaba verify --module M --theorem U`. Supply one declaring import and use `--project` for an
 external project. With no explicit project, the statement command also recognizes installed
@@ -166,7 +176,7 @@ Build the standalone image with Docker BuildKit supporting symbolic `COPY --chmo
 Use the Core checkout as the build context. Only the toolchain, library sources, package
 pins and verifier enter it. The build fetches dependencies and then compiles with networking off.
 A missing optional cache is filled from the pinned sources.
-The image builds all Core, DSL and Std targets and the upstream modules they require.
+The image builds Core, DSL, Std and SigabaNeoLatex along with their upstream modules.
 It checks that the non-root runtime user can read the installed library artifacts.
 If your project imports other modules from a pinned dependency, add those Lake targets
 to the offline build step when preparing your image. A missing import is a setup error.

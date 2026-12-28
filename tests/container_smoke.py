@@ -18,7 +18,7 @@ def check_context():
                 "python/sigaba_release.py", "python/sigaba_runtime.py",
                 "python/sigaba_statement.py", "python/sigaba_verify.py", "python/sigaba_graph.py",
                 "python/sigaba_ledger.py"}
-    for lib in ("SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd"):
+    for lib in ("SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd", "SigabaNeoLatex"):
         expected.add(lib + ".lean")
         expected.update(str(p.relative_to(ROOT)) for p in (ROOT / lib).rglob("*.lean"))
     with tempfile.TemporaryDirectory(prefix="sigaba-context-") as tmp:

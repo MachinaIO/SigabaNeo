@@ -1,6 +1,6 @@
 name = "SigabaNeo"
 version = "0.1.0"
-defaultTargets = ["SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd"]
+defaultTargets = ["SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd", "SigabaNeoLatex"]
 
 # Keep the toolchain aligned with this exact cslib-frontier commit. Its manifest
 # also pins Mathlib and cslib. See docs/M0.md for the dependency policy.
@@ -28,3 +28,9 @@ globs = ["SigabaNeoStd", "SigabaNeoStd.+"]
 name = "SigabaNeoDSL"
 roots = ["SigabaNeoDSL"]
 globs = ["SigabaNeoDSL", "SigabaNeoDSL.+"]
+
+# Document presentation stays outside the trusted checker and the mathematical model.
+[[lean_lib]]
+name = "SigabaNeoLatex"
+roots = ["SigabaNeoLatex"]
+globs = ["SigabaNeoLatex", "SigabaNeoLatex.+"]

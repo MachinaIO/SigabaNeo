@@ -150,7 +150,7 @@ class Presence(unittest.TestCase):
                      "python/sigaba_ledger.py"):
             (core / file).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / file, core / file)
-        for lib in ("SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd"):
+        for lib in ("SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd", "SigabaNeoLatex"):
             shutil.copy2(ROOT / f"{lib}.lean", core)
             shutil.copytree(ROOT / lib, core / lib)
         shutil.copytree(ROOT / LIB, core / LIB)

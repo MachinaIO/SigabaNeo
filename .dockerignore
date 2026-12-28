@@ -6,9 +6,11 @@
 !SigabaNeo.lean
 !SigabaNeoDSL.lean
 !SigabaNeoStd.lean
+!SigabaNeoLatex.lean
 !SigabaNeo/**/*.lean
 !SigabaNeoDSL/**/*.lean
 !SigabaNeoStd/**/*.lean
+!SigabaNeoLatex/**/*.lean
 !bin/sigaba
 !python/Resolve.lean
 !python/sigaba_cli.py

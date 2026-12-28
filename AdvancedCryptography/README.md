@@ -35,6 +35,11 @@ The [ExpLUT implementation](PE/ExpLUT/) includes its own [machines](PE/ExpLUT/Im
 and uses the shared [graph transformations](../SigabaNeoStd/Graph/OracleXf/) and
 [operations](../SigabaNeoStd/Graph/Ops.lean) from Std.
 
+The [ExpLUT construction](PE/ExpLUT/Paper.lean) derives the parameter schedule and gives
+typed calculations for setup, encryption, key generation, decryption and simulation.
+The key generation and decryption pages quantify over positive sizes. See
+[Generating and checking the paper](../docs/PAPER.md) for the PDF, HTML and verifier commands.
+
 ### The primitive
 
 `PredicateEncryption` requires correctness and weak attribute hiding (Definition 3.3 of

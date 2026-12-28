@@ -1,5 +1,6 @@
 import SigabaNeoStd.Graph.Report
 import SigabaNeoDSL.Syntax.Commands
+import SigabaNeoLatex
 
 /-!
 # Metadata of a closed DSL submission
@@ -66,7 +67,7 @@ def submissionInfo (c : Name) : MetaM (Name × Json) := do
   let value := data.value.consumeMData
   unless proof.levelParams.isEmpty && proof.type == mkConst target.name &&
       ty.isAppOfArity ``SigabaNeo.Submission 2 &&
-      value.isAppOfArity ``SigabaNeo.Submission.mk 5 do
+      SigabaNeo.Check.isSubmissionCtor value do
     throwError "expected a closed submission theorem {c} for {data.name}"
   let prim := ty.appFn!.appArg!.consumeMData
   let some p := prim.getAppFn.constName? | throwError "missing problem in {data.name}"
@@ -109,7 +110,8 @@ elab "#submission_report " i:ident : command => do
   let c ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo i
   let (impl, metadata) ← liftTermElabM <| submissionInfo c
   let graph ← liftTermElabM <| unsafe implementationJson impl
-  let report := graph.setObjVal! "submission" metadata
+  let paper ← liftTermElabM <| SigabaNeoLatex.extract c sourceOf
+  let report := (graph.setObjVal! "submission" metadata).setObjVal! "paper" paper
   IO.println (report.setObjVal! "assumptions" (metadata.getObjValD "assumptions")).compress
 
 end SigabaNeo.Graph.Report.Declaration

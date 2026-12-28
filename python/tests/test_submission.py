@@ -22,6 +22,7 @@ import SigabaNeoDSL.Tests.Submission.Fixed
 open SigabaNeo SigabaNeo.DSL SigabaNeo.DSL.Tests
 
 axiom uncertified : True
+axiom inventedPaper : False
 theorem dependsOnAxiom : True := uncertified
 theorem placeholder : True := by sorry
 
@@ -75,6 +76,9 @@ class Submission(unittest.TestCase):
             ("duplicate_req", simple, "  Other assumes nothing\n", "duplicate entry"),
             ("duplicate_impl", "  implementation := idleGraph",
              "  implementation := idleGraph\n  implementation := idleGraph", "duplicate entry"),
+            ("trace_control", simple, "  paper := .trace\n" + simple, None),
+            ("duplicate_paper", simple, "  paper := .trace\n  paper := .trace\n" + simple, "duplicate entry"),
+            ("invented_paper", simple, "  paper := False.elim inventedPaper\n" + simple, "inventedpaper"),
             ("too_strong", "assumes A", "assumes A at size κ with growth(2 ^ (2 * κ))", "strength"),
             ("bad_size", "assumes A", "assumes A at size κ with growth(2 ^ (κ ^ 2))", "strength"),
             ("shaped", "assumes A", "assumes A (shape := true)", "type"),

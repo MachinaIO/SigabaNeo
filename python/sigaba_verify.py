@@ -87,8 +87,29 @@ def _validate(response: dict, request: dict) -> dict:
             and len(set(replay)) == count == len(replay) and request["module"] in replay
             and response["problemModule"] in replay
             and set(request["localModules"]).issubset(replay), "replay coverage")
-    return {key: response[key] for key in ("verdict", "problem", "problemModule", "axioms",
-                                           "replayedModules", "replayed")}
+    result = {key: response[key] for key in ("verdict", "problem", "problemModule", "axioms",
+                                              "replayedModules", "replayed")}
+    if expected == "verified":
+        paper = response.get("paper")
+        require(isinstance(paper, dict) and paper.get("mode") in ("trace", "equations")
+                and isinstance(paper.get("pages"), list), "paper")
+        if paper["mode"] == "trace":
+            require(paper == {"mode": "trace", "pages": []}, "trace")
+        else:
+            require(isinstance(paper.get("parameters"), list)
+                    and all(isinstance(f, str) and f for f in paper["parameters"]), "parameters")
+            require(isinstance(paper.get("fixedSizes"), list)
+                    and all(isinstance(p, list) and len(p) == 2
+                            and all(isinstance(x, str) and x for x in p)
+                            for p in paper["fixedSizes"]), "fixed sizes")
+        for page in paper["pages"]:
+            require(isinstance(page, dict) and isinstance(page.get("algorithm"), str)
+                    and all(isinstance(page.get(k), bool) for k in ("positive", "interactive"))
+                    and all(isinstance(page.get(k), list) and all(isinstance(x, str) and x
+                            for x in page[k]) for k in ("arguments", "draws", "equations", "outputs", "inputs"))
+                    and page["arguments"] and page["equations"] and page["outputs"], "paper page")
+        result["paper"] = paper
+    return result
 
 
 def _check(runtime: Runtime, scratch: Path, library: Path, info: dict,

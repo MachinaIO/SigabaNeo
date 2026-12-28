@@ -170,7 +170,7 @@ class Runtime:
             if not (CORE / LIB / (module + ".olean")).is_file():
                 raise Failure("environment", f"missing {module}, run lake build in Core")
         inputs = [CORE / x for x in ("lean-toolchain", "lakefile.toml", "lake-manifest.json")]
-        for lib in ("SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd"):
+        for lib in ("SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd", "SigabaNeoLatex"):
             inputs += [CORE / (lib + ".lean"), *(CORE / lib).rglob("*.lean")]
         self.core_digest = fingerprint({str(p.relative_to(CORE)): digest(p.read_bytes())
                                         for p in inputs})

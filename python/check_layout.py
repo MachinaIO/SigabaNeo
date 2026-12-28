@@ -9,7 +9,13 @@ from pathlib import Path
 
 from sigaba_release import CORE, imports_of, strip_comments
 
-LIBRARIES = ("SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd")
+# Other library roots each library may import. DSL and rendering are independent.
+LIBRARIES = {
+    "SigabaNeo": (),
+    "SigabaNeoDSL": ("SigabaNeo",),
+    "SigabaNeoLatex": ("SigabaNeo",),
+    "SigabaNeoStd": ("SigabaNeo", "SigabaNeoDSL", "SigabaNeoLatex"),
+}
 HEADER = re.compile(r"^\s*sigaba\s+(primitive|assumption|oracle|problem|submission)\s+([^\s:]+)", re.M)
 EXTRA = re.compile(r"^[ \t]*(?:@\[[^\n]*?\]\s*)?(?:(?:private|noncomputable|protected|partial|unsafe)\s+)*"
                    r"(def|abbrev|instance|theorem|lemma|example|structure|class|inductive|opaque|axiom)\b", re.M)
@@ -126,8 +132,8 @@ def check(files: dict[str, Path]) -> list[str]:
             target = dep.split(".")[0]
             if target in LIBRARIES and dep not in files:
                 errors.append(f"{files[mod]}: missing library module {dep}")
-            if top in LIBRARIES and ((target in LIBRARIES and LIBRARIES.index(target) > LIBRARIES.index(top))
-                                     or (target not in LIBRARIES and dep in files)):
+            if (top in LIBRARIES and target != top and (target in LIBRARIES or dep in files)
+                    and target not in LIBRARIES[top]):
                 errors.append(f"{files[mod]}: {top} must not import {dep}")
         if mod.startswith("SigabaNeoStd.Tests."):
             continue

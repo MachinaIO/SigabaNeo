@@ -62,7 +62,7 @@ def sandbox_prefix(workdir: Path, read_only: list[Path], visible: list[Path] = (
             args += ["--ro-bind", top, top]
     trees = [install / "bin", install / "lib", cache, CORE / "lakefile.toml", CORE / "lean-toolchain",
              CORE / "lake-manifest.json", CORE / ".lake/build", CORE / ".lake/config"]
-    for lib in ("SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd"):
+    for lib in ("SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd", "SigabaNeoLatex"):
         trees.extend([CORE / lib, CORE / (lib + ".lean")])
     manifest = json.loads((CORE / "lake-manifest.json").read_text())
     for dep in manifest["packages"]:

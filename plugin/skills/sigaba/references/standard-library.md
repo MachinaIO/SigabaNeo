@@ -28,8 +28,8 @@ example {α : Type} {n : ℕ} (e : FixedEnc α n) (xs : List α) :
 
 Check this snippet with `lake env lean --stdin` in a trusted, built project. Inspect the
 types and hypotheses before applying a library result. `#print axioms` helps inspect
-dependencies during development. The independent check replays imported Std and DSL
-modules. Make sure the selected Core checkout has built every import.
+dependencies during development. The independent check replays imported Std, DSL and
+SigabaNeoLatex modules. Make sure the selected Core checkout has built every import.
 
 Import `SigabaNeoStd.Primitives.PublicKeyEncryption` for the interface alone. For the
 one-bit problem and its implementation, see `SigabaNeoStd.Lattices.PKE.BitPKE` and
@@ -53,14 +53,16 @@ python3 -B "$CORE/python/check_layout.py" --project .
 ```
 
 For changes to the repository itself, run `python3 -B python/check_layout.py` at its root.
-This checks Core, DSL, Std and AdvancedCryptography. The script reads sources and ignores
-hidden build directories. It never runs a project's Lake configuration. A failed check
-exits nonzero. For an import violation, follow the printed chain and replace the first
-overly broad import or move the shared definition to its owner. Run the check again.
+This checks Core, DSL, SigabaNeoLatex, Std and AdvancedCryptography. The script reads
+sources and ignores hidden build directories. It never runs a project's Lake configuration.
+A failed check exits nonzero. For an import violation, follow the printed chain and
+replace the first overly broad import or move the shared definition to its owner. Run
+the check again.
 
 | Owner | Location and dependency rule |
 | --- | --- |
-| Trusted vocabulary and checker | `SigabaNeo/Trusted` owns the accepted proposition, graph semantics and cost rules. Core imports neither DSL nor Std. |
+| Trusted vocabulary and checker | `SigabaNeo/Trusted` owns the accepted proposition, graph semantics and cost rules. Core has no dependency on the other SigabaNeo libraries. |
+| Rendering | `SigabaNeoLatex` reads Core's mathematical vocabulary. Std graph reports use it to render the construction. |
 | DSL | `SigabaNeoDSL` elaborates the five declarations without importing Std. |
 | Primitive | Use `SigabaNeoStd/Primitives/<Name>.lean` for one `sigaba primitive <Name>`. Keep helpers, proofs and implementations separate. |
 | Oracle | Put the definition in `SigabaNeoStd/Oracles/<Name>.lean` and its implementation under `<Name>/`. |
