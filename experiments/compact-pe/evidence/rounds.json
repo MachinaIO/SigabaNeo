@@ -1,0 +1,215 @@
+{
+  "description": "Final worker observations for the last two-worker waves. The evaluator used a frozen Stage 24 estimate. Checkpoint files may incorporate an earlier observation, move program definitions or adapt the proof.",
+  "rounds": [
+    {
+      "wave": 21,
+      "workers": 2,
+      "mode": "isolated",
+      "historySha256": "8dea391ed78b78ba8c2486ca595af7b887154735067511a262e7640dae03109d",
+      "legs": [
+        {
+          "leg": 1,
+          "model": "gpt-6.3-astra",
+          "starting_score": 146431733291175.0,
+          "leg_best_score": 146431733291175.0,
+          "stop_reason": "completed"
+        },
+        {
+          "leg": 2,
+          "model": "gpt-6.3-astra",
+          "starting_score": 146431733291175.0,
+          "leg_best_score": 146431733291175.0,
+          "stop_reason": "completed"
+        }
+      ],
+      "fragments": [
+        {
+          "slot": 0,
+          "module": "WordShift",
+          "observedRecord": "c329a1c3fb93888b9b353375d7989cbf9dcf86aecc6bd81207ca0c39e4976b7c",
+          "fragmentSha256": "d9210bda2203cc1fecd8b2f0e7aad129307f48df89646a472cf167b83ed77957",
+          "checkpoint": "timeline",
+          "checkpointSha256": "2ca9f2ddd0441095ac55561bf55b8b8d105bb6b34f751f63ae22b14ada142c00",
+          "exactTextIgnoringOuterWhitespace": false
+        },
+        {
+          "slot": 1,
+          "module": "WordMirror",
+          "observedRecord": "c24a185b9f23e6b4670ac9f02273148cd1e2578a41084e4bf54bda845c6baf77",
+          "fragmentSha256": "78df33f16234eb46b13cc3bcdf3eca0a43eb7574bb352193f6609e1ea3a672a4",
+          "checkpoint": "timeline",
+          "checkpointSha256": "bf9f20f34d8f7b41704cf9362e73bd9e56fc2259cb684cc666b5f19cfa183c82",
+          "exactTextIgnoringOuterWhitespace": false
+        }
+      ]
+    },
+    {
+      "wave": 22,
+      "workers": 2,
+      "mode": "isolated",
+      "historySha256": "0cea3746f15366f3457bfc6292a2af78b026d7976b44128182d2db075dc18c36",
+      "legs": [
+        {
+          "leg": 1,
+          "model": "gpt-6.3-astra",
+          "starting_score": 146431733291175.0,
+          "leg_best_score": 146431733291175.0,
+          "stop_reason": "completed"
+        },
+        {
+          "leg": 2,
+          "model": "gpt-6.3-astra",
+          "starting_score": 146431733291175.0,
+          "leg_best_score": 146431733291175.0,
+          "stop_reason": "completed"
+        }
+      ],
+      "fragments": [
+        {
+          "slot": 0,
+          "module": "WordFold",
+          "observedRecord": "17bfaa233f57e128442714b52b9460291846f15c2f47f8bc613512956e49da51",
+          "fragmentSha256": "7a9d594ce3efa34b10252f1f192f9961b39daff70db0d2df02b91c8a9098b5c4",
+          "checkpoint": "timeline",
+          "checkpointSha256": "212bc7806fbcabf55b0efb12f14968288c9deecbb481bd395b75bd20f33d5cbe",
+          "exactTextIgnoringOuterWhitespace": false
+        },
+        {
+          "slot": 1,
+          "module": "WordClose",
+          "observedRecord": "2b8259b4b781d201a4fe1a3ffd527f9733cfeb3ecec029185ec216817036f56c",
+          "fragmentSha256": "5a3454656080a4a84ccacefa6d5c263dbccaae0be7a7c3890c4a4b21dfb30a9b",
+          "checkpoint": "timeline",
+          "checkpointSha256": "d24798bf187b6db49c13aa11eb7d4d0ce3065b1ffe187a34b91165977f0bf178",
+          "exactTextIgnoringOuterWhitespace": false
+        }
+      ]
+    },
+    {
+      "wave": 23,
+      "workers": 2,
+      "mode": "isolated",
+      "historySha256": "2d9c3637d3be5509c10d222d5e258d9a1c046670dbc3cfdd5af033490d2a02f5",
+      "legs": [
+        {
+          "leg": 1,
+          "model": "gpt-6.3-astra",
+          "starting_score": 146431733291175.0,
+          "leg_best_score": 146431733291175.0,
+          "stop_reason": "completed"
+        },
+        {
+          "leg": 2,
+          "model": "gpt-6.3-astra",
+          "starting_score": 146431733291175.0,
+          "leg_best_score": 146431733291175.0,
+          "stop_reason": "completed"
+        }
+      ],
+      "fragments": [
+        {
+          "slot": 0,
+          "module": "WordNegate",
+          "observedRecord": "66a5a4ddec9dceb58316c0fc2ad6d59861d3a541d69e3d9a266a3a24c33d4bd9",
+          "fragmentSha256": "3ed10ebe1e9d313719464f0cd3cae661924d865ed4ed67b0a11d98383725219c",
+          "checkpoint": "timeline",
+          "checkpointSha256": "f68927723ad1c066dfa80df64779e750534dacebc49cac4e1ed552562f8945b7",
+          "exactTextIgnoringOuterWhitespace": false
+        },
+        {
+          "slot": 1,
+          "module": "StreamRoute",
+          "observedRecord": "b583c3ca762cef6c30b5d722fc682091f6abc3f4823a5d1f6cf5c7f970144ff9",
+          "fragmentSha256": "d675c5f54ddbb97ba6fcbdea60fa199164753b271253cbb51c3f88660ec0b57c",
+          "checkpoint": "streams",
+          "checkpointSha256": "16cfed9c578aee5cf76a402cb2a0769277526050e3ce26371994c60a1841435d",
+          "exactTextIgnoringOuterWhitespace": true
+        }
+      ]
+    },
+    {
+      "wave": 24,
+      "workers": 2,
+      "mode": "isolated",
+      "historySha256": "9af8c7f1703d7cfd1c2deb67cd478d273c8c72ca98ba8e257206bdc989c78371",
+      "legs": [
+        {
+          "leg": 1,
+          "model": "gpt-6.3-astra",
+          "starting_score": 146431733291175.0,
+          "leg_best_score": 146431733291175.0,
+          "stop_reason": "completed"
+        },
+        {
+          "leg": 2,
+          "model": "gpt-6.3-astra",
+          "starting_score": 146431733291175.0,
+          "leg_best_score": 146431733291175.0,
+          "stop_reason": "completed"
+        }
+      ],
+      "fragments": [
+        {
+          "slot": 0,
+          "module": "FastPlane",
+          "observedRecord": "6d9eca11af8eb8f39bb62dc19b170ba7d3a67fce2a242bc08ae674296825a5ca",
+          "fragmentSha256": "2bf244f84e7f056275367f442efe7256e3db255d7754437b169b29a926b958e6",
+          "checkpoint": "streams",
+          "checkpointSha256": "2bf244f84e7f056275367f442efe7256e3db255d7754437b169b29a926b958e6",
+          "exactTextIgnoringOuterWhitespace": true
+        },
+        {
+          "slot": 1,
+          "module": "StreamGap",
+          "observedRecord": "e703034bb87c89be8d8dfd851fd3c8e2490057e086ff5315e6197168359d7c6e",
+          "fragmentSha256": "18a41f3d7dc7da563719831840d6f95c8653a912c17b9af3f7503a49598a27f6",
+          "checkpoint": "streams",
+          "checkpointSha256": "6617ac7657070897b4b3c1fdaead2fa4b60db5b2810677c7c361ebe7e534b26b",
+          "exactTextIgnoringOuterWhitespace": true
+        }
+      ]
+    },
+    {
+      "wave": 25,
+      "workers": 2,
+      "mode": "isolated",
+      "historySha256": "2b69caf52bcffce69970e0edcaa1a8bf45e579ed335f637db1eeefc8fbc4d2a3",
+      "legs": [
+        {
+          "leg": 1,
+          "model": "gpt-6.3-astra",
+          "starting_score": 146431733291175.0,
+          "leg_best_score": 146431733291175.0,
+          "stop_reason": "completed"
+        },
+        {
+          "leg": 2,
+          "model": "gpt-6.3-astra",
+          "starting_score": 146431733291175.0,
+          "leg_best_score": 146431733291175.0,
+          "stop_reason": "completed"
+        }
+      ],
+      "fragments": [
+        {
+          "slot": 0,
+          "module": "FastRotation",
+          "observedRecord": "d8177506b40bcadb29e7b1d5674048e325b7056d37a9b0ad2a13dc41015949a2",
+          "fragmentSha256": "3d58b5aced62c8bcce6913dd50ac0053cf7a36e66ba2a03918831b5c4df37b0d",
+          "checkpoint": "streams",
+          "checkpointSha256": "3d58b5aced62c8bcce6913dd50ac0053cf7a36e66ba2a03918831b5c4df37b0d",
+          "exactTextIgnoringOuterWhitespace": true
+        },
+        {
+          "slot": 1,
+          "module": "FastMirror",
+          "observedRecord": "39cc47a61325fbea19d6d5a522a235677527fc1fa0ac31cb98b73583101d01b9",
+          "fragmentSha256": "8591174a7ddc91f5a93a811dbdaa7dafd627dc2e1436cd6b4c395ee688cb66ee",
+          "checkpoint": "streams",
+          "checkpointSha256": "8591174a7ddc91f5a93a811dbdaa7dafd627dc2e1436cd6b4c395ee688cb66ee",
+          "exactTextIgnoringOuterWhitespace": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,143 @@
+{
+  "base": "1f13678eb9de3fbfed53cc760fbd314c52beecdff49ebf64a4aac4f610e55747",
+  "variants": {
+    "compact": {
+      "layers": [
+        "compact"
+      ],
+      "sources": "5ca499a58bd05686e0b165dd009e7cceefc4accc1f51f646b281a590eb70cefe"
+    },
+    "recursive": {
+      "layers": [
+        "compact",
+        "recursive"
+      ],
+      "sources": "4ca223065f477e0e3bbc1789a37711752b9f7934d2ba2a38fb8978baf5744022",
+      "omit": [
+        "PE/ExpLUT/Impl/PaddedFlood.lean"
+      ]
+    },
+    "striped": {
+      "layers": [
+        "compact",
+        "striped"
+      ],
+      "sources": "54a0419c0203a3a908701c6b66b04362870c71d015b105c78bbb04a67c63f2aa"
+    },
+    "wide": {
+      "layers": [
+        "compact",
+        "wide"
+      ],
+      "sources": "a425cc9cd7d545e438539327f136488398bbfb7e71f69c519b3bf6e5709e7bdb",
+      "omit": [
+        "PE/ExpLUT/Impl/PaddedFlood.lean",
+        "PE/ExpLUT/RunDecDigits.lean",
+        "PE/ExpLUT/RunEncDigitPlane.lean",
+        "PE/ExpLUT/RunKeyGenDigits.lean"
+      ]
+    },
+    "fft": {
+      "layers": [
+        "compact",
+        "striped",
+        "fft"
+      ],
+      "sources": "a72eb6ea5118766a93fccc49745746d8d631a07e31246da115dfbfb3b906887a",
+      "omit": [
+        "PE/ExpLUT/RunStripeDeposit.lean",
+        "PE/ExpLUT/RunStripeEmit.lean",
+        "PE/ExpLUT/RunStripeFeed.lean",
+        "PE/ExpLUT/RunStripeFold.lean",
+        "PE/ExpLUT/RunStripeGrid.lean",
+        "PE/ExpLUT/RunStripeInverse.lean",
+        "PE/ExpLUT/RunStripeLoad.lean",
+        "PE/ExpLUT/RunStripePass.lean",
+        "PE/ExpLUT/RunStripePoint.lean",
+        "PE/ExpLUT/RunStripeRotate.lean",
+        "PE/ExpLUT/RunStripeSetup.lean",
+        "PE/ExpLUT/RunStripeStage.lean",
+        "PE/ExpLUT/RunStripeStart.lean",
+        "PE/ExpLUT/SubGrid.lean"
+      ]
+    },
+    "adaptive": {
+      "layers": [
+        "compact",
+        "striped",
+        "fft",
+        "adaptive"
+      ],
+      "sources": "2518db6d91feda32cdad1825a3c9dcc360eaa9ac0424516f26675e4bf2f31507",
+      "omit": [
+        "PE/ExpLUT/RunStripeDeposit.lean",
+        "PE/ExpLUT/RunStripeEmit.lean",
+        "PE/ExpLUT/RunStripeFeed.lean",
+        "PE/ExpLUT/RunStripeFold.lean",
+        "PE/ExpLUT/RunStripeGrid.lean",
+        "PE/ExpLUT/RunStripeInverse.lean",
+        "PE/ExpLUT/RunStripeLoad.lean",
+        "PE/ExpLUT/RunStripePass.lean",
+        "PE/ExpLUT/RunStripePoint.lean",
+        "PE/ExpLUT/RunStripeRotate.lean",
+        "PE/ExpLUT/RunStripeSetup.lean",
+        "PE/ExpLUT/RunStripeStage.lean",
+        "PE/ExpLUT/RunStripeStart.lean",
+        "PE/ExpLUT/SubGrid.lean"
+      ]
+    },
+    "timeline": {
+      "layers": [
+        "compact",
+        "striped",
+        "fft",
+        "adaptive",
+        "timeline"
+      ],
+      "sources": "f94b1ddfa3f16cd4ba41a02a787909aa14350ab2c1080f1f85307847a33f11c6",
+      "omit": [
+        "PE/ExpLUT/RunStripeDeposit.lean",
+        "PE/ExpLUT/RunStripeEmit.lean",
+        "PE/ExpLUT/RunStripeFeed.lean",
+        "PE/ExpLUT/RunStripeFold.lean",
+        "PE/ExpLUT/RunStripeGrid.lean",
+        "PE/ExpLUT/RunStripeInverse.lean",
+        "PE/ExpLUT/RunStripeLoad.lean",
+        "PE/ExpLUT/RunStripePass.lean",
+        "PE/ExpLUT/RunStripePoint.lean",
+        "PE/ExpLUT/RunStripeRotate.lean",
+        "PE/ExpLUT/RunStripeSetup.lean",
+        "PE/ExpLUT/RunStripeStage.lean",
+        "PE/ExpLUT/RunStripeStart.lean",
+        "PE/ExpLUT/SubGrid.lean"
+      ]
+    },
+    "streams": {
+      "layers": [
+        "compact",
+        "striped",
+        "fft",
+        "adaptive",
+        "timeline",
+        "streams"
+      ],
+      "sources": "143dd448a9d6c1187b460731eadc0a62eb776c22beabc1f8fdc45f8cdca51fec",
+      "omit": [
+        "PE/ExpLUT/RunStripeDeposit.lean",
+        "PE/ExpLUT/RunStripeEmit.lean",
+        "PE/ExpLUT/RunStripeFeed.lean",
+        "PE/ExpLUT/RunStripeFold.lean",
+        "PE/ExpLUT/RunStripeGrid.lean",
+        "PE/ExpLUT/RunStripeInverse.lean",
+        "PE/ExpLUT/RunStripeLoad.lean",
+        "PE/ExpLUT/RunStripePass.lean",
+        "PE/ExpLUT/RunStripePoint.lean",
+        "PE/ExpLUT/RunStripeRotate.lean",
+        "PE/ExpLUT/RunStripeSetup.lean",
+        "PE/ExpLUT/RunStripeStage.lean",
+        "PE/ExpLUT/RunStripeStart.lean",
+        "PE/ExpLUT/SubGrid.lean"
+      ]
+    }
+  }
+}

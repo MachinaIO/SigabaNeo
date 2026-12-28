@@ -1,0 +1,412 @@
+import PE.ExpLUT.RunEncColumns
+import PE.ExpLUT.RunEncDigitPlane
+import PE.ExpLUT.RunEncDoubles
+import PE.ExpLUT.RunEncZip
+import PE.ExpLUT.RunEncAutScatter
+import PE.ExpLUT.RunEncScaleCache
+import PE.ExpLUT.RunEncRowSeed
+import PE.ExpLUT.RunBlockBridge
+import PE.ExpLUT.RunStripeEnv
+
+noncomputable section
+
+/-!
+# Running `enc`: the body and the statements of its parts
+
+The body of `enc` with its subgraphs expanded, cut into parts: the parsing of the input
+(`encHead`), the samplers (`encSamp`), `b = s B + e_b` (`encPre`), the bodies of the three loops
+(`encL1`, `encL2`, `encL3`), `c₀` and `c_m` (`encTail`) and the output (`encEnd`).
+
+The computation runs on stores that hold the key `mp`, `sv = (s, 1)`, `one = 1` and the
+ciphertext buffer `ct` (`Inv`). The statements of the runs of the parts (`*Stmt`) are proved in
+`RunEnc*` and put together in `RunEncRun`.
+-/
+
+set_option linter.overlappingInstances false
+set_option maxRecDepth 100000
+
+namespace AdvancedEncryption.ExpLUT.Arch.EncRun
+
+open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open AdvancedEncryption.PE.BranchingProgram
+
+/-! ### The body -/
+
+/-- Read the payload of a canonical frame, starting at its first data bit. -/
+def copyFrame (dst : String) (len base : Size) : Node :=
+  .loop "j" len (.copy ⟨dst, ⟨0, [("j", 1)]⟩⟩ ⟨"ein", ⟨base, [("j", 2)]⟩⟩ 1)
+
+/-- The parsing of the input and the constant `one`. -/
+def encHead : List Node := [
+  copyFrame "wM" "Lmpk" (.add (.mul 2 "Lg") 2),
+  .call ⟨Pack, Pack.tm⟩ [(.mul "P" "N"), "K"] [{ buf := "wM", idx := { base := 0, terms := [] } }] [{ buf := "mpk", idx := { base := 0, terms := [] } }],
+  copyFrame "wX" "Lx" (.add (.add (.mul 2 "Lg") (.mul 2 "Lmpk")) 3),
+  .call ⟨Pack, Pack.tm⟩ [.kappa, 8] [{ buf := "wX", idx := { base := 0, terms := [] } }] [{ buf := "xb", idx := { base := 0, terms := [] } }],
+  .copy ⟨"mu", ⟨0, []⟩⟩ ⟨"ein", ⟨.add (.add (.add (.mul 2 "Lg") (.mul 2 "Lmpk")) (.mul 2 "Lx")) 4, []⟩⟩ 1,
+  .call ⟨MonoMul, MonoMul.tm⟩ ["N", "K", 1, 0] [{ buf := "zbit", idx := { base := 0, terms := [] } }] [{ buf := "one", idx := { base := 0, terms := [] } }]]
+
+/-- Sample `CBD(η)` rings into `ct` at `base`, ring by ring, one coefficient per call. -/
+def cbdCoefTiles (sz base : Size) : Node :=
+  .loop "tile" sz (.loop "ci" "N"
+    (.call ⟨SampleCBD, SampleCBD.tm⟩ [1, 1, "K", "eta"] []
+      [⟨"ct", ⟨base, [("tile", "N"), ("ci", 1)]⟩⟩]))
+
+/-- Sample the large error vectors in place, one coefficient per call. -/
+def cbdTiles : Node := cbdCoefTiles "BC" 0
+
+/-- Write a block in ring order, drawing the coefficients of each ring in order. -/
+def floodTiles (sz : Size) (start : String) : Node :=
+  .loop "tile" sz (.loop "ci" "N"
+    (.call ⟨PaddedFlood, PaddedFlood.tm⟩ ["K", "fl"]
+      [⟨"wC", ⟨0, []⟩⟩, ⟨"wC", ⟨0, []⟩⟩]
+      [⟨"ct", ⟨.mul (.var start) "N", [("tile", "N"), ("ci", 1)]⟩⟩]))
+
+/-- The samplers: `s` and the errors. -/
+def encSamp : List Node := [
+  .call ⟨SampleCBD, SampleCBD.tm⟩ [1, "N", "K", "eta"] [] [{ buf := "sv", idx := { base := 0, terms := [] } }],
+  .copy { buf := "sv", idx := { base := "N", terms := [] } } { buf := "one", idx := { base := 0, terms := [] } } "N",
+  cbdTiles,
+  cbdCoefTiles (.mul "J2" "C2") (.mul "ch" "N"),
+  floodTiles (.mul "b" "CD") "cca",
+  floodTiles (.mul .kappa "C2") "ccb",
+  floodTiles (.mul .kappa "CD") "cci",
+  floodTiles "C2" "cc0",
+  .call ⟨SampleCBD, SampleCBD.tm⟩ [1, "N", "K", "eta"] [] [{ buf := "ct", idx := { base := (.mul "ccm" "N"), terms := [] } }]]
+
+/-- `b = s B + e_b`. -/
+def encPre : List Node := [
+  Schoolbook.columns true "BC" .sv .sB
+    ⟨0, [("col", "N")]⟩
+    ⟨.mul "BC" "N", [("col", "N")]⟩,
+  addColumns "BC" .sB zipIndex]
+
+/-- Half a round of the first loop: the helper `h_{2t + neg}`, with the two-row public
+product computed by the schoolbook columns into `big`. Subtract the gadget in place and
+accumulate the result into the helper ciphertext, one coefficient at a time. -/
+def halfL1 (nz bm bc : Size) : List Node := [
+  .call ⟨Aut, Aut.tm⟩ [1, "N", "K", "W", (.pow2 "t"), nz] [{ buf := "sv", idx := { base := 0, terms := [] } }] [{ buf := "sw", idx := { base := 0, terms := [] } }],
+  .copy { buf := "sw", idx := { base := "N", terms := [] } } { buf := "one", idx := { base := 0, terms := [] } } "N",
+  Doubling.copySeed .sw,
+  Doubling.expand,
+  Schoolbook.columns true "C2" .sv .big
+    ⟨.mul bm "N", [("t", .mul (.mul 2 "M4") "N"), ("col", "N")]⟩
+    ⟨.mul (.add bm "C2") "N", [("t", .mul (.mul 2 "M4") "N"), ("col", "N")]⟩,
+  subInto "C2" .big .g2,
+  addColumns "C2" .big ⟨bc, [("t", .mul (.mul 2 "C2") "N"), ("col", "N")]⟩]
+
+/-- The body of the first loop (the helpers). -/
+def encL1 : List Node :=
+  halfL1 0 "oH" (.mul "ch" "N") ++
+  halfL1 1 (.add "oH" "M4") (.mul (.add "ch" "C2") "N")
+
+/-- The body of the second loop (the digit encodings of `C_{g_t}`). -/
+def encL2 : List Node := [
+  .call ⟨Aut, Aut.tm⟩ [1, "N", "K", "W", (.pow2 "t"), 0] [{ buf := "sv", idx := { base := 0, terms := [] } }] [{ buf := "sw", idx := { base := 0, terms := [] } }],
+  AutScatter.autScatter "M4" .mpk .Gc .big2
+    ⟨.mul (.add "oH" "M4") "N", [("t", .mul (.mul 2 "M4") "N"), ("col", "N")]⟩,
+  AutScatter.autScatter "C2" .ct .x1 .big2
+    ⟨.mul (.add "ch" "C2") "N", [("t", .mul (.mul 2 "C2") "N"), ("col", "N")]⟩,
+  subAt "C2" .Gc .x1 .Gc ⟨.mul "C2" "N", [("col", "N")]⟩,
+  Digits.transpose .Gc,
+  Blocks.altBlockCols Blocks.logUnits "CD" .sw .big
+    ⟨.mul "oAaut" "N", [("t", .mul "AD" "N"), ("col", "N")]⟩
+    ⟨.mul (.add "oAaut" "CD") "N", [("t", .mul "AD" "N"), ("col", "N")]⟩,
+  RowSeed.rowsFrom .sw,
+  subColumns,
+  addColumns "CD" .big
+    ⟨.mul "cca" "N", [("t", .mul "CD" "N"), ("col", "N")]⟩]
+
+/-- The body of the third loop (the attribute ciphertexts). -/
+def encL3 : List Node := [
+  .call ⟨MonoMul, MonoMul.tm⟩ ["N", "K", 8, "S"] [{ buf := "xb", idx := { base := 0, terms := [("t", 1)] } }] [{ buf := "r1", idx := { base := 0, terms := [] } }],
+  Schoolbook.clear,
+  Schoolbook.grid .sv .r1 ⟨0, []⟩ ⟨0, []⟩,
+  Schoolbook.foldAt .x1 ⟨0, []⟩,
+  RowSeed.copyHigh .r1 ⟨0, []⟩,
+  Doubling.expand,
+  Schoolbook.columns false "C2" .sv .big
+    ⟨.mul "oa" "N", [("t", .mul "C2" "N"), ("col", "N")]⟩ ⟨0,[]⟩,
+  subInto "C2" .g2 .big,
+  addColumns "C2" .g2 ⟨.mul "ccb" "N", [("t", .mul "C2" "N"), ("col", "N")]⟩,
+  .copy { buf := "Cm", idx := { base := 0, terms := [] } } { buf := "mpk", idx := { base := (.mul "oa" "N"), terms := [("t", (.mul "C2" "N"))] } } (.mul "C2" "N"),
+  .copy { buf := "Cm", idx := { base := (.mul "C2" "N"), terms := [] } } { buf := "ct", idx := { base := (.mul "ccb" "N"), terms := [("t", (.mul "C2" "N"))] } } (.mul "C2" "N"),
+  DigitPlane.transpose .Cm,
+  Blocks.Stripes.columns Blocks.logUnits "CD" .sv .big
+    ⟨.mul "oAin" "N", [("t", .mul "AD" "N"), ("col", "N")]⟩
+    ⟨.mul (.add "oAin" "CD") "N", [("t", .mul "AD" "N"), ("col", "N")]⟩,
+  RowSeed.rows,
+  subColumns,
+  addColumns "CD" .big
+    ⟨.mul "cci" "N", [("t", .mul "CD" "N"), ("col", "N")]⟩]
+
+/-- `c₀` and `c_m`. -/
+def encTail : List Node := [
+  Doubling.copySeed .sv,
+  Doubling.expand,
+  Schoolbook.columns true "C2" .sv .big
+    ⟨.mul "oA0" "N", [("col", "N")]⟩
+    ⟨.mul (.add "oA0" "C2") "N", [("col", "N")]⟩,
+  subAt "C2" .big .g2 .x1 zipIndex,
+  addColumns "C2" .x1 ⟨.mul "cc0" "N", [("col", "N")]⟩,
+  .call ⟨VecMat, VecMat.tm⟩ [2, 1, "N", "K"] [{ buf := "sv", idx := { base := 0, terms := [] } }, { buf := "mpk", idx := { base := (.mul "od" "N"), terms := [] } }] [{ buf := "r1", idx := { base := 0, terms := [] } }],
+  .call ⟨RAdd, RAdd.tm⟩ [1, "N", "K"] [{ buf := "r1", idx := { base := 0, terms := [] } }, { buf := "ct", idx := { base := (.mul "ccm" "N"), terms := [] } }] [{ buf := "r1", idx := { base := 0, terms := [] } }],
+  .call ⟨EncBit, EncBit.tm⟩ ["N", "K"] [{ buf := "mu", idx := { base := 0, terms := [] } }] [{ buf := "acc", idx := { base := 0, terms := [] } }],
+  .call ⟨RAdd, RAdd.tm⟩ [1, "N", "K"] [{ buf := "r1", idx := { base := 0, terms := [] } }, { buf := "acc", idx := { base := 0, terms := [] } }] [{ buf := "ct", idx := { base := (.mul "ccm" "N"), terms := [] } }]]
+
+/-- Each call writes a tag, a bit and the zero that the next tag will replace. -/
+def frameBit : Node :=
+  .call ⟨Frame, Frame.tm⟩ [1]
+    [{buf := "wC", idx := {base := 0, terms := [("j", 1)]}}]
+    [{buf := "eout", idx := {base := 0, terms := [("j", 2)]}}]
+
+def frameLoop : Node := .loop "j" "Lct" frameBit
+
+/-- The output. -/
+def encEnd : List Node := [
+  .call ⟨Unpack, Unpack.tm⟩ [(.mul "Cc" "N"), "K"] [{ buf := "ct", idx := { base := 0, terms := [] } }] [{ buf := "wC", idx := { base := 0, terms := [] } }],
+  frameLoop]
+
+/-- The body of `enc`. -/
+def encBody : Node :=
+  .seq (encHead ++ encSamp ++ encPre ++
+    [.loop "t" "b" (.seq encL1), .loop "t" "b" (.seq encL2), .loop "t" .kappa (.seq encL3)] ++
+    encTail ++ encEnd)
+
+private theorem inline_fixed (subs : List Subgraph) (n body : Node)
+    (first : n.inline subs = body) (done : body.inline subs = body) :
+    n.expand subs = body := by
+  suffices h : ∀ k : ℕ, (List.range (k+1)).foldl (fun v _ => v.inline subs) n = body from
+    h subs.length
+  intro k
+  induction k with
+  | zero => simpa using first
+  | succ k ih => rw [List.range_succ,List.foldl_append,ih,List.foldl_cons,List.foldl_nil,done]
+
+set_option maxHeartbeats 6400000 in
+theorem algorithm?_enc (S : ℕ) : ∃ a, (explutGraph S).algorithm? "enc" = some a ∧
+    a.inputs = ["ein", "xlen"] ∧ a.outputs = ["eout"] ∧ (explutGraph S).body a = encBody :=
+  ⟨_, rfl, rfl, rfl, inline_fixed _ _ _ rfl rfl⟩
+
+/-! ### The sizes at `dims S κ` -/
+
+section Env
+
+variable (S κ : ℕ)
+
+theorem envE_N : envG S κ "N" = (dims S κ).N := envD_N S κ
+theorem envE_K : envG S κ "K" = (dims S κ).K := envD_K S κ
+theorem envE_b : envG S κ "b" = (dims S κ).b := envD_b S κ
+theorem envE_W : envG S κ "W" = 2 ^ (dims S κ).b := envD_W S κ
+theorem envE_NW : envG S κ "NW" * 2 ^ (dims S κ).b = (dims S κ).N := by
+  rw [env_NW]; exact AutScatter.nw_mul S κ
+theorem envE_S : envG S κ "S" = S := env_S S κ
+theorem envE_eta : envG S κ "eta" = Samplers.eta S κ := envD_eta S κ
+theorem envE_fl : envG S κ "fl" = floodBits S κ := envD_fl S κ
+theorem envE_C2 : envG S κ "C2" = C2 (dims S κ) := by rw [env_C2, envD_K]
+theorem envE_M4 : envG S κ "M4" = M4 (dims S κ) := by rw [env_M4, envD_K]
+theorem envE_G4 : envG S κ "G4" = G4 (dims S κ) := by rw [env_G4, envD_K]
+theorem envE_CD : envG S κ "CD" = CD (dims S κ) := by rw [env_CD, envD_K]
+theorem envE_AD : envG S κ "AD" = AD (dims S κ) := by rw [env_AD, envD_K]
+theorem envE_J2 : envG S κ "J2" = J2 (dims S κ) := by rw [env_J2, envD_b]
+theorem envE_BC : envG S κ "BC" = BC (dims S κ) := by rw [env_BC, envD_mb, envD_K]
+theorem envE_oH : envG S κ "oH" = oH (dims S κ) := by rw [env_oH, envE_BC]
+theorem envE_oa : envG S κ "oa" = oa (dims S κ) := by rw [env_oa, envE_oH, envE_J2, envE_M4]
+theorem envE_oA0 : envG S κ "oA0" = oA0 (dims S κ) κ := by rw [env_oA0, envE_oa, envE_C2]
+theorem envE_oAin : envG S κ "oAin" = oAin (dims S κ) κ := by rw [env_oAin, envE_oA0, envE_M4]
+theorem envE_oAaut : envG S κ "oAaut" = oAaut (dims S κ) κ := by
+  rw [env_oAaut, envE_oAin, envE_AD]
+theorem envE_od : envG S κ "od" = od (dims S κ) κ := by rw [env_od, envE_oAaut, envE_b, envE_AD]
+theorem envE_P : envG S κ "P" = P (dims S κ) κ := by rw [env_P, envE_od]
+theorem envE_ch : envG S κ "ch" = ch (dims S κ) := by rw [env_ch, envE_BC]
+theorem envE_cca : envG S κ "cca" = cca (dims S κ) := by rw [env_cca, envE_ch, envE_J2, envE_C2]
+theorem envE_ccb : envG S κ "ccb" = ccb (dims S κ) := by rw [env_ccb, envE_cca, envE_b, envE_CD]
+theorem envE_cci : envG S κ "cci" = cci (dims S κ) κ := by rw [env_cci, envE_ccb, envE_C2]
+theorem envE_cc0 : envG S κ "cc0" = cc0 (dims S κ) κ := by rw [env_cc0, envE_cci, envE_CD]
+theorem envE_ccm : envG S κ "ccm" = ccm (dims S κ) κ := by rw [env_ccm, envE_cc0, envE_C2]
+theorem envE_Cc : envG S κ "Cc" = Cc (dims S κ) κ := by rw [env_Cc, envE_ccm]
+theorem envE_Lct : envG S κ "Lct" = Cc (dims S κ) κ * ((dims S κ).N * (dims S κ).K) := by
+  rw [env_Lct, envE_Cc, env_RB, envE_N, envE_K]
+
+/-- The sizes of the block transform are the compact plan `Blocks.altPlan S κ`. -/
+theorem envE_ready : Blocks.Ready (Blocks.altPlan S κ) (dims S κ) (envG S κ) := by
+  have hfb : envG S κ "fb" = (Blocks.altPlan S κ).B := env_fb S κ
+  have hfd : envG S κ "fd" = (Blocks.altPlan S κ).d := by rw [env_fd, envD_b]; rfl
+  have hfm : envG S κ "fm" = (Blocks.altPlan S κ).m := by rw [env_fm, hfb, hfd]; rfl
+  have hfa : envG S κ "fa" = (Blocks.altPlan S κ).M := by rw [env_fa, hfm]; rfl
+  exact Blocks.altReady S κ _ (envE_K S κ) (envE_N S κ) hfb hfm hfa
+    (by rw [env_fp, hfa]; rfl) (by rw [env_ft, hfb]; rfl) (by rw [env_fs, hfd]; rfl) (env_flg S κ)
+
+/-- The loop variable. -/
+theorem bv_t (env : String → ℕ) (k : ℕ) : bindVar env "t" k "t" = k := by simp [bindVar]
+
+/-- The other sizes inside a loop. -/
+theorem bv_ne (env : String → ℕ) (k : ℕ) {x : String} (h : x ≠ "t") :
+    bindVar env "t" k x = env x := by simp [bindVar, h]
+
+end Env
+
+/-- Unfold the layout of the buffers. -/
+macro "eunlay" : tactic => `(tactic| simp only [RB.len, P, od, oAaut, oAin, oA0, oa, oH, Cc, ccm,
+  cc0, cci, ccb, cca, ch, BC, C2, M4, G4, CD, AD, J2] at *)
+
+/-- The bounds of the layout that are linear in the products of sizes. -/
+macro "elay" : tactic => `(tactic| ((try eunlay); omega))
+
+/-! ### The stores of the computation -/
+
+variable (D : Dims) (κ : ℕ)
+
+/-- **The store `s` holds the key `mp`, `sv = (s, 1)`, `one = 1` and the ciphertext buffer `ct`**,
+and agrees with `s0` outside the buffers of ring elements. -/
+def Inv (s0 s : Store) (mp : ℕ → Rg D) (sx : Rg D) (ct : ℕ → Rg D) : Prop :=
+  ∃ σ : RB → ℕ → Rg D, Rep D κ s σ ∧ σ .mpk = mp ∧ σ .sv = svF D sx ∧ σ .one = oneF D ∧
+    σ .ct = ct ∧ ∀ x, (∀ b : RB, b.name ≠ x) → s.lookup x = s0.lookup x
+
+/-! ### The statements of the parts -/
+
+section Stmts
+
+variable (m : Type → Type) [Monad m] [Alternative m] (S : ℕ) (H : Handler m)
+
+/-- `b = s B + e_b`. -/
+def PreStmt : Prop :=
+  ∀ (s0 s : Store) (mp : ℕ → Rg (dims S κ)) (sx : Rg (dims S κ)) (ct : ℕ → Rg (dims S κ)),
+    cnorm sx ≤ 16 →
+    Inv (dims S κ) κ s0 s mp sx ct →
+    ∃ s', (Node.runAll (explutGraph S) κ H encPre (envG S κ) s : m Store) = pure s' ∧
+      Inv (dims S κ) κ s0 s' mp sx (ctB (dims S κ) mp sx ct)
+
+/-- The first loop. -/
+def Loop1Stmt : Prop :=
+  ∀ (s0 s : Store) (mp : ℕ → Rg (dims S κ)) (sx : Rg (dims S κ)) (ct : ℕ → Rg (dims S κ)),
+    cnorm sx ≤ 16 →
+    Inv (dims S κ) κ s0 s mp sx ct →
+    ∃ s', (Node.run (explutGraph S) κ H (.loop "t" "b" (.seq encL1)) (envG S κ) s : m Store) =
+        pure s' ∧
+      Inv (dims S κ) κ s0 s' mp sx
+        ((List.range (dims S κ).b).foldl (fun ct t => step1 (dims S κ) mp sx t ct) ct)
+
+/-- The second loop. -/
+def Loop2Stmt : Prop :=
+  ∀ (s0 s : Store) (mp : ℕ → Rg (dims S κ)) (sx : Rg (dims S κ)) (ct : ℕ → Rg (dims S κ)),
+    cnorm sx ≤ 16 →
+    Inv (dims S κ) κ s0 s mp sx ct →
+    ∃ s', (Node.run (explutGraph S) κ H (.loop "t" "b" (.seq encL2)) (envG S κ) s : m Store) =
+        pure s' ∧
+      Inv (dims S κ) κ s0 s' mp sx
+        ((List.range (dims S κ).b).foldl (fun ct t => step2 (dims S κ) κ mp sx t ct) ct)
+
+/-- The scratch buffers persist across iterations of the third loop. -/
+def Inv3 (D : Dims) (κ : ℕ) (a : Blocks.Plan) (s₀ s : Store)
+    (mp : ℕ → Rg D) (sx : Rg D) (ct : ℕ → Rg D) : Prop :=
+  ∃ σ : RB → ℕ → Rg D, Rep D κ s σ ∧ σ .mpk = mp ∧ σ .sv = svF D sx ∧
+    σ .one = oneF D ∧ σ .ct = ct ∧ Blocks.Stripes.Available D a s ∧
+    Blocks.Stripes.Outside s₀ s
+
+/-- The third loop, with the attribute bytes `xv t` in the buffer `xb`. -/
+def Loop3Stmt : Prop :=
+  ∀ (s0 s : Store) (mp : ℕ → Rg (dims S κ)) (sx : Rg (dims S κ)) (ct : ℕ → Rg (dims S κ))
+    (XB : Array ℕ) (xv : ℕ → ℕ),
+    Blocks.Stripes.Available (dims S κ) (Blocks.Stripes.inner S κ) s0 →
+    s0.lookup "xb" = some XB → (∀ t < κ, (XB.toList.drop t).take 1 = [xv t]) →
+    (∀ t < κ, xv t < 2 ^ 8) →
+    cnorm sx ≤ 16 →
+    Inv (dims S κ) κ s0 s mp sx ct →
+    ∃ s', (Node.run (explutGraph S) κ H (.loop "t" .kappa (.seq encL3)) (envG S κ) s : m Store) =
+        pure s' ∧
+      Blocks.Stripes.Outside s0 s' ∧ Inv (dims S κ) κ s' s' mp sx
+        ((List.range κ).foldl (fun ct t => step3 (dims S κ) κ S mp xv sx t ct) ct)
+
+/-- `c₀` and `c_m`, with the message bit in the buffer `mu`. -/
+def TailStmt : Prop :=
+  ∀ (s0 s : Store) (mp : ℕ → Rg (dims S κ)) (sx : Rg (dims S κ)) (ct : ℕ → Rg (dims S κ))
+    (μ : Bool),
+    s0.lookup "mu" = some #[if μ then 1 else 0] →
+    cnorm sx ≤ 16 →
+    Inv (dims S κ) κ s0 s mp sx ct →
+    ∃ s', (Node.runAll (explutGraph S) κ H encTail (envG S κ) s : m Store) = pure s' ∧
+      Inv (dims S κ) κ s0 s' mp sx (tail (dims S κ) κ mp μ sx ct)
+
+/-- The output: the framed word of the ciphertext buffer. -/
+def EndStmt : Prop :=
+  ∀ (s0 s : Store) (mp : ℕ → Rg (dims S κ)) (sx : Rg (dims S κ)) (ct : ℕ → Rg (dims S κ)),
+    s0.lookup "wC" = some (Array.replicate (envG S κ "Lct") 0) →
+    s0.lookup "eout" = some (Array.replicate (2 * envG S κ "Lct" + 1) 0) →
+    Inv (dims S κ) κ s0 s mp sx ct →
+    (Node.runAll (explutGraph S) κ H encEnd (envG S κ) s >>= fun s' =>
+        ["eout"].mapM (Store.get s') : m (List (Array ℕ))) =
+      pure [(bitsToNats (frameBits
+        (ringsWord (dims S κ) ((List.range (Cc (dims S κ) κ)).map ct)))).toArray]
+
+/-- The input word of `enc`. -/
+noncomputable def encIn (S κ : ℕ) (mpk : MPKt (dims S κ) κ) (x : Growing.Attribute κ) (μ : Bool) : List Bool :=
+  encodeTuple [given κ, mpkWord (dims S κ) mpk, Growing.encAttribute κ x, [μ]]
+
+/-- The store at the start of `enc` on the word `w`. -/
+noncomputable def encInit (S κ : ℕ) (w : List Bool) : Store :=
+  (explutGraph S).initStore κ ["ein", "xlen"]
+    [(chunks (envG S κ "Ein") 1 w).toArray, #[min w.length (envG S κ "Ein" * 1) % 2 ^ envG S κ "Wl"]]
+
+/-- The attribute bytes. -/
+def attrV (x : Growing.Attribute κ) : ℕ → ℕ := fun t => if h : t < κ then (x ⟨t, h⟩).val else 0
+
+/-- The parsing of the input: the key in `mpk`, `one = 1`, the other buffers of ring elements zero;
+the attribute bytes in `xb`, the message bit in `mu`, and the output buffers still zero. -/
+def HeadStmt : Prop :=
+  ∀ (mpk : MPKt (dims S κ) κ) (x : Growing.Attribute κ) (μ : Bool),
+    ∃ s1, (Node.runAll (explutGraph S) κ H encHead (envG S κ)
+        (encInit S κ (encIn S κ mpk x μ)) : m Store) = pure s1 ∧
+      Rep (dims S κ) κ s1 (Function.update (Function.update (fun _ _ => 0) .mpk
+        (fun r => (mpkList mpk).getD r 0)) .one (oneF (dims S κ))) ∧
+      (∃ XB, s1.lookup "xb" = some XB ∧ ∀ t < κ, (XB.toList.drop t).take 1 = [attrV κ x t]) ∧
+      s1.lookup "mu" = some #[if μ then 1 else 0] ∧
+      s1.lookup "wC" = some (Array.replicate (envG S κ "Lct") 0) ∧
+      s1.lookup "eout" = some (Array.replicate (2 * envG S κ "Lct" + 1) 0) ∧
+      Blocks.Stripes.Available (dims S κ) (Blocks.Stripes.inner S κ) s1
+
+/-- **The samplers**: the run of `encSamp`, followed by any `k`, draws the coins of the eight
+samplers in order and continues with a store that holds `sv = (s, 1)` and the samples `ct0` in
+`ct`, and keeps the key, `one` and the buffers that are not of ring elements. -/
+def SampStmt : Prop :=
+  ∀ (s1 : Store) (σ : RB → ℕ → Rg (dims S κ)), Rep (dims S κ) κ s1 σ → σ .one = oneF (dims S κ) →
+    s1.lookup "wC" = some (Array.replicate (envG S κ "Lct") 0) →
+    ∃ F : List Bool → List Bool → List Bool → List Bool → List Bool → List Bool → List Bool →
+        List Bool → Store,
+      (∀ c0 c1 c2 c3 c4 c5 c6 c7, ∃ σ' : RB → ℕ → Rg (dims S κ),
+        Rep (dims S κ) κ (F c0 c1 c2 c3 c4 c5 c6 c7) σ' ∧ σ' .mpk = σ .mpk ∧
+        σ' .one = oneF (dims S κ) ∧
+        (∀ r < 2, σ' .sv r = svF (dims S κ) (Samplers.cbdRing (dims S κ) (Samplers.eta S κ)
+          (Samplers.block ((dims S κ).N * (Samplers.eta S κ + Samplers.eta S κ)) c0 0)) r) ∧
+        (∀ r < Cc (dims S κ) κ, σ' .ct r = ct0 (dims S κ) κ
+          (blocksOf (dims S κ) (BC (dims S κ)) (Samplers.eta S κ + Samplers.eta S κ)
+            (Samplers.cbdRing (dims S κ) (Samplers.eta S κ)) c1)
+          (blocksOf (dims S κ) (J2 (dims S κ) * C2 (dims S κ))
+            (Samplers.eta S κ + Samplers.eta S κ) (Samplers.cbdRing (dims S κ) (Samplers.eta S κ)) c2)
+          (blocksOf (dims S κ) ((dims S κ).b * CD (dims S κ)) (floodBits S κ)
+            (Samplers.floodRingOf (dims S κ) (floodBits S κ)) c3)
+          (blocksOf (dims S κ) (κ * C2 (dims S κ)) (floodBits S κ)
+            (Samplers.floodRingOf (dims S κ) (floodBits S κ)) c4)
+          (blocksOf (dims S κ) (κ * CD (dims S κ)) (floodBits S κ)
+            (Samplers.floodRingOf (dims S κ) (floodBits S κ)) c5)
+          (blocksOf (dims S κ) (C2 (dims S κ)) (floodBits S κ)
+            (Samplers.floodRingOf (dims S κ) (floodBits S κ)) c6)
+          (Samplers.cbdRing (dims S κ) (Samplers.eta S κ)
+            (Samplers.block ((dims S κ).N * (Samplers.eta S κ + Samplers.eta S κ)) c7 0)) r) ∧
+        ∀ x, (∀ b : RB, b.name ≠ x) → (F c0 c1 c2 c3 c4 c5 c6 c7).lookup x = s1.lookup x) ∧
+      ∀ (α : Type) (k : Store → m α),
+        ((Node.runAll (explutGraph S) κ H encSamp (envG S κ) s1 : m Store) >>= k) =
+          H.coins (1 * ((dims S κ).N * (Samplers.eta S κ + Samplers.eta S κ))) >>= fun c0 =>
+          H.coins (BC (dims S κ) * ((dims S κ).N * (Samplers.eta S κ + Samplers.eta S κ))) >>= fun c1 =>
+          H.coins (J2 (dims S κ) * C2 (dims S κ) *
+            ((dims S κ).N * (Samplers.eta S κ + Samplers.eta S κ))) >>= fun c2 =>
+          H.coins ((dims S κ).b * CD (dims S κ) * ((dims S κ).N * floodBits S κ)) >>= fun c3 =>
+          H.coins (κ * C2 (dims S κ) * ((dims S κ).N * floodBits S κ)) >>= fun c4 =>
+          H.coins (κ * CD (dims S κ) * ((dims S κ).N * floodBits S κ)) >>= fun c5 =>
+          H.coins (C2 (dims S κ) * ((dims S κ).N * floodBits S κ)) >>= fun c6 =>
+          H.coins (1 * ((dims S κ).N * (Samplers.eta S κ + Samplers.eta S κ))) >>= fun c7 =>
+            k (F c0 c1 c2 c3 c4 c5 c6 c7)
+
+end Stmts
+
+end AdvancedEncryption.ExpLUT.Arch.EncRun
+

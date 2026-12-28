@@ -1,0 +1,73 @@
+{
+  "approvalDigest": "b84f26a175c7b637d0127a5f5293af99231e079402331351379ea6c1b59f754c",
+  "approvedProblemMatched": null,
+  "coreDigest": "b98dbb2bc8cce6c4b522d3680d9bebd6eb9a1fec60e0bae1cea6c1be1815ffbe",
+  "coreRevision": "d0eb0fa83e962e64a5a1ff259d1d3d66cbba1b90",
+  "dependencyDigest": "14e41bdceefc080fc57342d931f0914348a3f14f0a8e4b336a24f606c296b949",
+  "diagnostic": "cannot decide eligibility on CircularRingLWE.Decision in requirement attributeHiding (symbolic regime constant); ineligible premise in attributeHiding on CircularRingLWE.Decision",
+  "leanToolchain": "leanprover/lean4:v4.36.0-rc2",
+  "ledgerAssumptions": [
+    {
+      "definitionHash": "a335d0caa4c3bc3b",
+      "index": 0,
+      "ledgerId": "CircularRingLWE.Decision",
+      "matched": true
+    },
+    {
+      "definitionHash": "8769c3c88a9bd55c",
+      "index": 1,
+      "ledgerId": "RingLWE.Decision",
+      "matched": true
+    }
+  ],
+  "ledgerEligible": false,
+  "ledgerPremises": [
+    {
+      "assumptionIndex": 0,
+      "definitionHash": "a335d0caa4c3bc3b",
+      "effectiveStrength": {
+        "bounded": true,
+        "growth": {
+          "c_den": null,
+          "c_num": null,
+          "c_symbolic": "min((Rat.mk' (HMul.hMul Int Int Int (instHMul Int Int.instMul) (Int.divExact (Rat.num (HDiv.hDiv Rat Rat Rat (instHDiv Rat Rat.instDiv) (OfNat.ofNat Rat 584 (Rat.instOfNat 584)) (OfNat.ofNat Rat 1000 (Rat.instOfNat 1000)))) (Nat.cast Int instNatCastInt (Nat.gcd (Int.natAbs (Rat.num (HDiv.hDiv Rat Rat Rat (instHDiv Rat Rat.instDiv) (OfNat.ofNat Rat 584 (... ...)) (OfNat.ofNat Rat 1000 (... ...))))) (Rat.den (AssumptionLedger.BkzScale.factor (AssumptionLedger.BkzScale.mk (HDiv.hDiv Rat Rat Rat (... ... ...) (... ... ... ... ... ... ...) (... ...)) (HSub.hSub Rat Rat Rat (... ... ...) (... ... ... ... ... ... ...) (... ... ... ... ... ... ...)) (HAdd.hAdd Rat Rat Rat (... ... ...) (... ... ... ... ... ... ...) (... ... ... ...)) (AssumptionLedger.bkzBetaScale._proof_1 (... ...) (... ... ...))))))) (Rat.mul._proof_1 (HDiv.hDiv Rat Rat Rat (instHDiv Rat Rat.instDiv) (OfNat.ofNat Rat 584 (Rat.instOfNat 584)) (OfNat.ofNat Rat 1000 (Rat.instOfNat 1000))) (AssumptionLedger.BkzScale.factor (AssumptionLedger.BkzScale.mk (HDiv.hDiv Rat Rat Rat (instHDiv Rat Rat.instDiv) (HMul.hMul Rat Rat Rat (instHMul Rat Rat.instMul) (HMul.hMul Rat Rat Rat (... ... ...) (... ... ... ... ... ...) (... ...)) (SigabaNeo.Lattices.Regimes.Band.hi (... ...))) (SigabaNeo.Lattices.Regimes.Band.lo (SigabaNeo.Lattices.Regimes.LatticeProfile.logRatio (... ...)))) (HSub.hSub Rat Rat Rat (instHSub Rat Rat.instSub) (HAdd.hAdd Rat Rat Rat (instHAdd Rat Rat.instAdd) (SigabaNeo.Lattices.Regimes.Band.d (... ...)) (SigabaNeo.Lattices.Regimes.Band.d (... ...))) (HMul.hMul Rat Rat Rat (instHMul Rat Rat.instMul) (OfNat.ofNat Rat 2 (... ...)) (SigabaNeo.Lattices.Regimes.Band.d (... ...)))) (HAdd.hAdd Rat Rat Rat (instHAdd Rat Rat.instAdd) (HSub.hSub Rat Rat Rat (instHSub Rat Rat.instSub) (HAdd.hAdd Rat Rat Rat (... ... ...) (... ...) (... ...)) (HMul.hMul Rat Rat Rat (... ... ...) (... ... ... ...) (... ...))) (OfNat.ofNat Rat 1 (Rat.instOfNat 1))) (AssumptionLedger.bkzBetaScale._proof_1 (SigabaNeo.Lattices.Regimes.CircularRingLWERegime.profile (AdvancedEncryption.ExpLUT.Regime.regime AdvancedEncryption.ExpLUT.Arch.Sw)) (Decidable.reflects_decide (Or (... ... ... ... ...) (... ... ...)) (instDecidableOr (... ... ... ... ...) (... ... ...) (... ... ...) (... ... ... ... ...)))))))) (Int.divExact (Rat.num (AssumptionLedger.BkzScale.factor (AssumptionLedger.BkzScale.mk (HDiv.hDiv Rat Rat Rat (instHDiv Rat Rat.instDiv) (HMul.hMul Rat Rat Rat (instHMul Rat Rat.instMul) (HMul.hMul Rat Rat Rat (... ... ...) (... ... ... ... ... ...) (... ...)) (SigabaNeo.Lattices.Regimes.Band.hi (... ...))) (SigabaNeo.Lattices.Regimes.Band.lo (SigabaNeo.Lattices.Regimes.LatticeProfile.logRatio (... ...)))) (HSub.hSub Rat Rat Rat (instHSub Rat Rat.instSub) (HAdd.hAdd Rat Rat Rat (instHAdd Rat Rat.instAdd) (SigabaNeo.Lattices.Regimes.Band.d (... ...)) (SigabaNeo.Lattices.Regimes.Band.d (... ...))) (HMul.hMul Rat Rat Rat (instHMul Rat Rat.instMul) (OfNat.ofNat Rat 2 (... ...)) (SigabaNeo.Lattices.Regimes.Band.d (... ...)))) (HAdd.hAdd Rat Rat Rat (instHAdd Rat Rat.instAdd) (HSub.hSub Rat Rat Rat (instHSub Rat Rat.instSub) (HAdd.hAdd Rat Rat Rat (... ... ...) (... ...) (... ...)) (HMul.hMul Rat Rat Rat (... ... ...) (... ... ... ...) (... ...))) (OfNat.ofNat Rat 1 (Rat.instOfNat 1))) (AssumptionLedger.bkzBetaScale._proof_1 (SigabaNeo.Lattices.Regimes.CircularRingLWERegime.profile (AdvancedEncryption.ExpLUT.Regime.regime AdvancedEncryption.ExpLUT.Arch.Sw)) (Decidable.reflects_decide (Or (... ... ... ... ...) (... ... ...)) (instDecidableOr (... ... ... ... ...) (... ... ...) (... ... ...) (... ... ... ... ...))))))) (Nat.cast Int instNatCastInt (Nat.gcd (Int.natAbs (Rat.num (AssumptionLedger.BkzScale.factor (AssumptionLedger.BkzScale.mk (... ... ... ... ... ... ...) (... ... ... ... ... ... ...) (... ... ... ... ... ... ...) (... ... ...))))) (Rat.den (HDiv.hDiv Rat Rat Rat (instHDiv Rat Rat.instDiv) (OfNat.ofNat Rat 584 (Rat.instOfNat 584)) (OfNat.ofNat Rat 1000 (Rat.instOfNat 1000)))))) (Rat.mul._proof_2 (HDiv.hDiv Rat Rat Rat (instHDiv Rat Rat.instDiv) (OfNat.ofNat Rat 584 (Rat.instOfNat 584)) (OfNa..., (Rat.mk' (HMul.hMul Int Int Int (instHMul Int Int.instMul) (Int.divExact (Rat.num (HDiv.hDiv Rat Rat Rat (instHDiv Rat Rat.instDiv) (OfNat.ofNat Rat 53 (Rat.instOfNat 53)) (OfNat.ofNat Rat 100 (Rat.instOfNat 100)))) (Nat.cast Int instNatCastInt (Nat.gcd (Int.natAbs (Rat.num (HDiv.hDiv Rat Rat Rat (instHDiv Rat Rat.instDiv) (OfNat.ofNat Rat 53 (... ...)) (OfNat.ofNat Rat 100 (... ...))))) (Rat.den (AssumptionLedger.BkzScale.factor (AssumptionLedger.BkzScale.mk (HDiv.hDiv Rat Rat Rat (... ... ...) (... ... ... ... ... ... ...) (... ...)) (HSub.hSub Rat Rat Rat (... ... ...) (... ... ... ... ... ... ...) (... ... ... ... ... ... ...)) (HAdd.hAdd Rat Rat Rat (... ... ...) (... ... ... ... ... ... ...) (... ... ... ...)) (AssumptionLedger.bkzBetaScale._proof_1 (... ...) (... ... ...))))))) (Rat.mul._proof_1 (HDiv.hDiv Rat Rat Rat (instHDiv Rat Rat.instDiv) (OfNat.ofNat Rat 53 (Rat.instOfNat 53)) (OfNat.ofNat Rat 100 (Rat.instOfNat 100))) (AssumptionLedger.BkzScale.factor (AssumptionLedger.BkzScale.mk (HDiv.hDiv Rat Rat Rat (instHDiv Rat Rat.instDiv) (HMul.hMul Rat Rat Rat (instHMul Rat Rat.instMul) (HMul.hMul Rat Rat Rat (... ... ...) (... ... ... ... ... ...) (... ...)) (SigabaNeo.Lattices.Regimes.Band.hi (... ...))) (SigabaNeo.Lattices.Regimes.Band.lo (SigabaNeo.Lattices.Regimes.LatticeProfile.logRatio (... ...)))) (HSub.hSub Rat Rat Rat (instHSub Rat Rat.instSub) (HAdd.hAdd Rat Rat Rat (instHAdd Rat Rat.instAdd) (SigabaNeo.Lattices.Regimes.Band.d (... ...)) (SigabaNeo.Lattices.Regimes.Band.d (... ...))) (HMul.hMul Rat Rat Rat (instHMul Rat Rat.instMul) (OfNat.ofNat Rat 2 (... ...)) (SigabaNeo.Lattices.Regimes.Band.d (... ...)))) (HAdd.hAdd Rat Rat Rat (instHAdd Rat Rat.instAdd) (HSub.hSub Rat Rat Rat (instHSub Rat Rat.instSub) (HAdd.hAdd Rat Rat Rat (... ... ...) (... ...) (... ...)) (HMul.hMul Rat Rat Rat (... ... ...) (... ... ... ...) (... ...))) (OfNat.ofNat Rat 1 (Rat.instOfNat 1))) (AssumptionLedger.bkzBetaScale._proof_1 (SigabaNeo.Lattices.Regimes.CircularRingLWERegime.profile (AdvancedEncryption.ExpLUT.Regime.regime AdvancedEncryption.ExpLUT.Arch.Sw)) (Decidable.reflects_decide (Or (... ... ... ... ...) (... ... ...)) (instDecidableOr (... ... ... ... ...) (... ... ...) (... ... ...) (... ... ... ... ...)))))))) (Int.divExact (Rat.num (AssumptionLedger.BkzScale.factor (AssumptionLedger.BkzScale.mk (HDiv.hDiv Rat Rat Rat (instHDiv Rat Rat.instDiv) (HMul.hMul Rat Rat Rat (instHMul Rat Rat.instMul) (HMul.hMul Rat Rat Rat (... ... ...) (... ... ... ... ... ...) (... ...)) (SigabaNeo.Lattices.Regimes.Band.hi (... ...))) (SigabaNeo.Lattices.Regimes.Band.lo (SigabaNeo.Lattices.Regimes.LatticeProfile.logRatio (... ...)))) (HSub.hSub Rat Rat Rat (instHSub Rat Rat.instSub) (HAdd.hAdd Rat Rat Rat (instHAdd Rat Rat.instAdd) (SigabaNeo.Lattices.Regimes.Band.d (... ...)) (SigabaNeo.Lattices.Regimes.Band.d (... ...))) (HMul.hMul Rat Rat Rat (instHMul Rat Rat.instMul) (OfNat.ofNat Rat 2 (... ...)) (SigabaNeo.Lattices.Regimes.Band.d (... ...)))) (HAdd.hAdd Rat Rat Rat (instHAdd Rat Rat.instAdd) (HSub.hSub Rat Rat Rat (instHSub Rat Rat.instSub) (HAdd.hAdd Rat Rat Rat (... ... ...) (... ...) (... ...)) (HMul.hMul Rat Rat Rat (... ... ...) (... ... ... ...) (... ...))) (OfNat.ofNat Rat 1 (Rat.instOfNat 1))) (AssumptionLedger.bkzBetaScale._proof_1 (SigabaNeo.Lattices.Regimes.CircularRingLWERegime.profile (AdvancedEncryption.ExpLUT.Regime.regime AdvancedEncryption.ExpLUT.Arch.Sw)) (Decidable.reflects_decide (Or (... ... ... ... ...) (... ... ...)) (instDecidableOr (... ... ... ... ...) (... ... ...) (... ... ...) (... ... ... ... ...))))))) (Nat.cast Int instNatCastInt (Nat.gcd (Int.natAbs (Rat.num (AssumptionLedger.BkzScale.factor (AssumptionLedger.BkzScale.mk (... ... ... ... ... ... ...) (... ... ... ... ... ... ...) (... ... ... ... ... ... ...) (... ... ...))))) (Rat.den (HDiv.hDiv Rat Rat Rat (instHDiv Rat Rat.instDiv) (OfNat.ofNat Rat 53 (Rat.instOfNat 53)) (OfNat.ofNat Rat 100 (Rat.instOfNat 100)))))) (Rat.mul._proof_2 (HDiv.hDiv Rat Rat Rat (instHDiv Rat Rat.instDiv) (OfNat.ofNat Rat 53 (Rat.instOfNat 53)) (OfNat.ofNat Rat 100 ...)",
+          "d_den": 1,
+          "d_num": 1,
+          "e_den": 1,
+          "e_num": 0
+        }
+      },
+      "eligible": false,
+      "ledgerId": "CircularRingLWE.Decision",
+      "provedStrength": {
+        "bounded": false,
+        "growth": null
+      },
+      "requested": {
+        "c_den": 1,
+        "c_num": 32,
+        "d_den": 1,
+        "d_num": 1,
+        "e_den": 1,
+        "e_num": 0
+      },
+      "requirement": "attributeHiding",
+      "subst": {
+        "alpha_den": 1,
+        "alpha_num": 1,
+        "k_den": 1,
+        "k_num": 1,
+        "m_den": 1,
+        "m_num": 0
+      }
+    }
+  ],
+  "module": "PE.ExpLUT",
+  "phase": "ledger",
+  "resolvedModulesDigest": "2fdb926571637992a94cbe739e2dd3678f8efb8e64371c923a5cfffb7f540216",
+  "scope": "approved_problem",
+  "sourceDigest": "3df2006c8ec34c620d4c73ffe865fdcb375ef4a77a207ac0b7876e7af8197488",
+  "theorem": "AdvancedEncryption.ExpLUT",
+  "verdict": "rejected",
+  "verifierDigest": "5a8f334b98d037901d448756cceb37fd61b5c446e4d610cc06ad93087baf99a4"
+}
