@@ -15,10 +15,10 @@ set_option linter.overlappingInstances false
 set_option linter.unusedSimpArgs false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Matrix Dim
-open AdvancedEncryption.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram
 
 section Env
 variable (S κ : ℕ)
@@ -542,4 +542,4 @@ theorem tailSpec (S κ : ℕ) : TailSpec S κ := by
   unfold decrypt
   rw [tail_decodeBit]
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

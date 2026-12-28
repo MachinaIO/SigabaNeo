@@ -15,7 +15,7 @@ a store whose buffers it touches have known contents, draws its coins and writes
 
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph Cslib Cslib.Probability Dim SigabaNeo.Lattices
 
@@ -1885,4 +1885,4 @@ theorem run_setup {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" = K) 
   rw [unchunk_one_bitsToNats, encodeTuple_cons, encodeTuple_cons, encodeTuple_nil, List.append_nil,
     unchunk_append K _ (rlist N K (envG S κ "Tn") fun r => bitVal (Samplers.bit c2 r))]
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

@@ -23,7 +23,7 @@ set_option linter.unusedSimpArgs false
 
 noncomputable section
 
-namespace AdvancedEncryption.ExpLUT.Red
+namespace AdvancedCryptography.ExpLUT.Red
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Dim Arch
 
@@ -345,6 +345,6 @@ end OwnRun
 
 end Stp
 
-end AdvancedEncryption.ExpLUT.Red
+end AdvancedCryptography.ExpLUT.Red
 
 end

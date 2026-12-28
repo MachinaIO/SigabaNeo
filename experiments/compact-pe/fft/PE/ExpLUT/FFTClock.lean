@@ -11,7 +11,7 @@ marker makes the lower bound inclusive. Each tick reads two cells.
 
 noncomputable section
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep.Router
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep.Router
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatPack.Wire
 
 variable {D : Dims} {κ R m lo i j : ℕ} {p : Plan} {e : Env} {s t : Bank D}
@@ -121,4 +121,4 @@ theorem mux_run (h : Context D p e R) (s : Bank D) :
   rw [init] at run
   exact ⟨_,run,writes_frame _ _,fun j hj => writes_before w hj⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep.Router
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep.Router

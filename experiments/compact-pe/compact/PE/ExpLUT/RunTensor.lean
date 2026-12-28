@@ -3,7 +3,7 @@ import PE.ExpLUT.RunDecRing
 
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 open SigabaNeo SigabaNeo.Graph
 
 namespace Tensor
@@ -341,4 +341,4 @@ theorem writeResult {x : Ref} {z : String} {rows : Size} {mm n ox : ℕ}
 end Bridge
 end Tensor
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

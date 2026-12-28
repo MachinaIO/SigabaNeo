@@ -9,7 +9,7 @@ end of tape must be zero. The return pass erases the source while rewinding
 both heads, then writes the validity flag at the source origin.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.FrameRead
+namespace AdvancedCryptography.ExpLUT.Arch.FrameRead
 open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.IRMachines
 
 inductive Phase where
@@ -317,9 +317,9 @@ def impl : Impl ir where
       change 4*n+5 ≤ 5*(n+1) ∧ n ≤ 5*(4*n+5)
       omega
 
-end AdvancedEncryption.ExpLUT.Arch.FrameRead
+end AdvancedCryptography.ExpLUT.Arch.FrameRead
 
-namespace AdvancedEncryption.ExpLUT.Arch.FrameRead
+namespace AdvancedCryptography.ExpLUT.Arch.FrameRead
 open SigabaNeo SigabaNeo.Graph
 
 theorem decode_frame (f : Word) : decode (frameBits f) = (true,f) := by
@@ -374,4 +374,4 @@ theorem read_iff (n : ℕ) (v f r : Word) :
     have e : (frameBits f).length = 2*n+1 := by rw [length_frameBits, hl]
     rw [← e, List.take_left, List.drop_left, decode_frame]
     simp
-end AdvancedEncryption.ExpLUT.Arch.FrameRead
+end AdvancedCryptography.ExpLUT.Arch.FrameRead

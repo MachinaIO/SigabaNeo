@@ -9,7 +9,7 @@ adjusted to the shorter gadget. Both the real and the simulated shift fit.
 -/
 noncomputable section
 
-namespace AdvancedEncryption.ExpLUT.Wide
+namespace AdvancedCryptography.ExpLUT.Wide
 open SigabaNeo.Lattices Cslib Dim Samplers Predicate Bounds
 open scoped ENNReal
 
@@ -138,4 +138,4 @@ theorem witness_shift (p : MPK (scheme S κ) (Wb (dims S κ)) (Jh (dims S κ)) (
   exact (rowBnd_simTrap_closed (N := norm S κ) (helpers S κ) h1 hD p F hR
     (decompose S κ y) i).trans (sim_shift S κ hT)
 
-end AdvancedEncryption.ExpLUT.Wide
+end AdvancedCryptography.ExpLUT.Wide

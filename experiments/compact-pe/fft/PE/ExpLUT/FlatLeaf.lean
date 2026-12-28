@@ -11,7 +11,7 @@ by retaining the accumulator or subtracting the last doubled y.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FlatLeaf
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FlatLeaf
 open SigabaNeo SigabaNeo.Lattices SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid Finset
 
 variable {D : Dims} {κ F b : ℕ} {p : Plan} {e : Env} {s : Bank D}
@@ -722,4 +722,4 @@ theorem physical_work (S κ : ℕ) :
     have : B^2 ≤ K*B := by rw [sq]; exact Nat.mul_le_mul_right _ hk
     nlinarith
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FlatLeaf
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FlatLeaf

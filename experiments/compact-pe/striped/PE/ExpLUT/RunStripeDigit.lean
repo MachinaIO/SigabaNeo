@@ -2,7 +2,7 @@ import PE.ExpLUT.RunStripeLowerSpec
 
 /-! # Executing a single binary digit extraction in the scratch bank -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph
 
 /-- Read the source before updating the destination, so the call also works in place. -/
@@ -36,4 +36,4 @@ theorem digit_bank (rd : ReadSpec) (wr1 : WriteSpec) : DigitSpec := by
   have hzero : WideDigit.randAt (pvOf κ e ["K",1,i]) = 0 := rfl
   simp only [hzero, hc, LawfulFailure.pure_eq, pure_bind]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

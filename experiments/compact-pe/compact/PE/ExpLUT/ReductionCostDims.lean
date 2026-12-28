@@ -12,7 +12,7 @@ import PE.ExpLUT.Regime
 
 noncomputable section
 
-namespace AdvancedEncryption.ExpLUT.Red.Cost
+namespace AdvancedCryptography.ExpLUT.Red.Cost
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Dim Turing.MultiTapeTM
 
@@ -331,4 +331,4 @@ theorem limits_poly (S : ℕ) :
       (buffer_eval S _ ht.2)
   exact ⟨hx, ((initial_poly S).add hbuf).add (.const _)⟩
 
-end AdvancedEncryption.ExpLUT.Red.Cost
+end AdvancedCryptography.ExpLUT.Red.Cost

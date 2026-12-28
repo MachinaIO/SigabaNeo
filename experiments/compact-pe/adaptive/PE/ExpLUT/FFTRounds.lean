@@ -9,7 +9,7 @@ shorter history needs space and the inverse visits each candidate once.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Floating
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Floating
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid FlatTree Sweep
 
 variable {D : Dims} {κ r R v z a j i : ℕ} {p : Plan} {e : Env} {s t u : Bank D}
@@ -221,4 +221,4 @@ theorem both_run {fwd rev : Node} (forward : Adapts D κ p r R v fwd (center R))
   change Sweep.result D r x y j = FlatTree.row D (2^r) (Sweep.result D r x y) 0 j
   simp [FlatTree.row,hj]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Floating
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Floating

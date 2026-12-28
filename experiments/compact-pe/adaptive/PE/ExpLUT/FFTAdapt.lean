@@ -3,7 +3,7 @@ import PE.ExpLUT.FFTChoose
 /-! # Run the central transform once, with a bypass for completed leaves. -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Floating
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Floating
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree Sweep
 
 variable {D : Dims} {κ r R v z a j i : ℕ} {p : Plan} {e : Env} {s t u : Bank D}
@@ -89,4 +89,4 @@ theorem adapt_run (pays : Adapts D κ p r R v op f) (lo : 3 ≤ σ.e) (small : �
     rw [ite_eq_left (hz.mpr (by omega)),ite_eq_right ok,lane]
     simpa using prev j hj
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Floating
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Floating

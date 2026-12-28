@@ -9,7 +9,7 @@ Each stage reads the current destination only through the active window.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 namespace SlideProof
@@ -285,4 +285,4 @@ theorem slide_grid : SlideSpec := by
   intro j hj
   rw [ht j hj, barrel_end b hbound]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

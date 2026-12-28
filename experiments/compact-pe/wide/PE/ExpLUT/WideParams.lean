@@ -7,7 +7,7 @@ Set h to the logarithmic factor already present in the modulus bit length.
 This avoids rounding and, in particular, any extra high zero columns.
 -/
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Wide
+namespace AdvancedCryptography.ExpLUT.Wide
 open SigabaNeo.Lattices Cslib Dim
 
 variable (S κ : ℕ)
@@ -62,5 +62,4 @@ theorem digit_bound (x : Rg (dims S κ)) (i : Fin (scheme S κ).τ) :
     cnorm ((scheme S κ).D.d x i) ≤ 2 ^ widthBits S κ - 1 :=
   window_small (widthBits S κ) x i.val
 
-end AdvancedEncryption.ExpLUT.Wide
-
+end AdvancedCryptography.ExpLUT.Wide

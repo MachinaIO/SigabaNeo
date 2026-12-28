@@ -2,7 +2,7 @@ import PE.ExpLUT.RunBlockLayout
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
 
 variable {R : Type*} [CommRing R]
@@ -575,11 +575,11 @@ theorem altRoute_coeff (D : Dims) (hN : D.N = p.B * p.m) (x y : Rg D) {k : ℕ} 
   rw [altCoeff _ _ _ (by omega), if_pos hk, if_neg (by omega), sub_zero] at e
   rw [e, Schoolbook.coeff, dif_pos hk]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
 
 variable {D : Dims} {κ : ℕ} {u : Units} {e : Env} {p : Plan}
@@ -1355,11 +1355,11 @@ theorem altPointwise (r : Ready p D e) (f : Mem D) (X Y : ℕ → Vec (ZMod D.q)
     ⟨fun k' h => absurd h (Nat.not_lt_zero _), Inside.refl _ _ _⟩ hstep
   exact ⟨g, by simpa [pointwise] using hs, fun k hk => h1 k hk, h2⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
 
 variable {D : Dims} {κ : ℕ} {u : Units} {e : Env} {p : Plan}
@@ -1451,11 +1451,11 @@ theorem altSchedule_ring (r : Ready p D e) (f : Mem D) (x y : Rg D)
     exact (zabs_coeffs_le_cnorm _ _).trans hshort)
   exact ⟨g, hs, fun i hi => (hg i hi).trans (altRoute_coeff p D r.size x y hi), hf⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
 
 /-! ## Lowering `Steps` to the execution of the encryption graph on `x1` -/
@@ -1561,11 +1561,11 @@ theorem altLower {D : Dims} {κ : ℕ} {u : Units} (hH0 : H.coins 0 = pure [])
     rw [repeatNode, Node.runAll_cons, e', LawfulFailure.pure_eq, pure_bind, Node.runAll_nil]
     exact LawfulFailure.pure_eq s'
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
@@ -1588,11 +1588,11 @@ theorem altSchedule_run {D : Dims} {κ : ℕ} {u : Units} {e : Env} {p : Plan}
   obtain ⟨s', e', r', l'⟩ := altLower (S := S) (H := H) hH0 hu hs s σ hr
   exact ⟨s', g, e', r', hg, hf, l'⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
@@ -1753,4 +1753,4 @@ theorem altGood_short (D : Dims) :
   ⟨_, _, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl,
     fun x y hx cs => Schoolbook.scalar_mul x y hx cs⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks

@@ -10,7 +10,7 @@ rings in the order used by the tensor products and public key products.
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch.KGA
+namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Matrix
 
@@ -99,4 +99,4 @@ theorem digitRows_full {env : String → ℕ} {s : Store} {x z : String}
     rw [Nat.div_eq_of_lt hi, Nat.add_zero, Nat.mod_eq_of_lt hi]
     exact (gvF_block A c hrow hi).symm
 
-end AdvancedEncryption.ExpLUT.Arch.KGA
+end AdvancedCryptography.ExpLUT.Arch.KGA

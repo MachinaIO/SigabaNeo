@@ -53,7 +53,7 @@ output `encodeTuple [[]]`.
 is not a table word) gives the bit `0`.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo.Graph
 
@@ -858,4 +858,4 @@ set_option maxRecDepth 100000 in
 /-- **The graph is valid.** The width is opaque: the check never needs its value. -/
 theorem explut_valid : explut.Valid := by decide +kernel
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

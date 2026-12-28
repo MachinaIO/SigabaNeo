@@ -8,9 +8,9 @@ import PE.ExpLUT.RunStripeTransform
 
 /-! # The streamed transform on the scratch bank -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 
 theorem run_transform : TransformSpec :=
   transform_runs (rotate_grid feed_grid) save_grid stage_grid
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

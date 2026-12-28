@@ -13,7 +13,7 @@ coefficient bounds and programming invariant for that change.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.PublicRow
+namespace AdvancedCryptography.ExpLUT.PublicRow
 open SigabaNeo.Lattices Matrix
 
 variable {R : Type*} [CommRing R] {S : Setting R} {Wb J Pos : Type*}
@@ -169,5 +169,4 @@ theorem correct {N : NormSpec S} (h8 : Lemma8 S) (M : HelperMap S J) {w : ℕ} (
   exact decrypt_correct_of_bounds h8 M half _ F hF hw x hx hFx m _
     hD (coins_bound hr) k hk hK decode mm hdecode
 
-end AdvancedEncryption.ExpLUT.PublicRow
-
+end AdvancedCryptography.ExpLUT.PublicRow

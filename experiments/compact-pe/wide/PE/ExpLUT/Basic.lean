@@ -31,7 +31,7 @@ Everything is stated with explicit errors, so that noise bounds are a separate, 
 (`PE.ExpLUT.Noise`).
 -/
 
-namespace AdvancedEncryption.ExpLUT
+namespace AdvancedCryptography.ExpLUT
 
 open SigabaNeo.Lattices Matrix
 
@@ -175,4 +175,4 @@ theorem encodes_maskSwitch {s s' : Fin 2 → R} {H A' : Matrix (Fin 2) (Col S.τ
   rw [hr]
   abel
 
-end AdvancedEncryption.ExpLUT
+end AdvancedCryptography.ExpLUT

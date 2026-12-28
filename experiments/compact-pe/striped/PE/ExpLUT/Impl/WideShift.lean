@@ -9,7 +9,7 @@ big-endian word by h*i positions. The meaning is the reduced product
 on all K-bit inputs. Neither the meaning nor the clock requires h*i < K.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.WideShiftTM
+namespace AdvancedCryptography.ExpLUT.Arch.WideShiftTM
 open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape
 open SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTArith
 
@@ -800,9 +800,9 @@ theorem implements :
   change IR.bitsBE K (value K h i x) = IR.bitsBE K (value K h i x) ++ []
   rw [List.append_nil]
 
-end AdvancedEncryption.ExpLUT.Arch.WideShiftTM
+end AdvancedCryptography.ExpLUT.Arch.WideShiftTM
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 open SigabaNeo.Graph SigabaNeo.IRMachines WideShiftTM
 
 def WideShift := WideShiftTM.ir
@@ -823,4 +823,4 @@ noncomputable def WideShift.tm : Impl WideShift where
     by rw [descLen_toIR]⟩
   tight := WideShiftTM.tight
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

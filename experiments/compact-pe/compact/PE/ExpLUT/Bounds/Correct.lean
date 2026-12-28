@@ -21,9 +21,9 @@ coefficient, `SigabaNeo.Lattices.decodeBit`):
 * **`correct_fail_le`**: the same averaged over `Setup` (`corrExp`).
 -/
 
-namespace AdvancedEncryption.ExpLUT.Bounds
+namespace AdvancedCryptography.ExpLUT.Bounds
 
-open SigabaNeo.Lattices Cslib Dim Samplers Predicate AdvancedEncryption.PE.BranchingProgram
+open SigabaNeo.Lattices Cslib Dim Samplers Predicate AdvancedCryptography.PE.BranchingProgram
 open scoped ENNReal
 
 variable (D : Dims)
@@ -332,4 +332,4 @@ theorem correct_fail_le (hauth : Growing.output hS (t + 1) F x = false) (μ : Bo
 
 end Correct
 
-end AdvancedEncryption.ExpLUT.Bounds
+end AdvancedCryptography.ExpLUT.Bounds

@@ -1,6 +1,6 @@
 import PE.ExpLUT.RunStripeLowerSpec
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph Cslib
 
 /-- Both operands are read from the initial store, so the destination may alias either input. -/
@@ -29,4 +29,4 @@ theorem binary_bank (rd : ReadSpec) (wr1 : WriteSpec) : BinarySpec := by
     (by intro cs; simpa [Size.eval, hk] using fits v)
   rw [hcall, hp, hrand, h0, LawfulFailure.pure_eq, pure_bind]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

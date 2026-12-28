@@ -11,7 +11,7 @@ word-valued address, even when the requested bit is outside the arena.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FloatingPair
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FloatingPair
 
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds)
@@ -409,4 +409,4 @@ theorem order (S : ℕ) (levelAt : ℕ → ℕ) (hj : ∀ κ, levelAt κ ≤ Swe
       (lo.trans (Nat.le_mul_of_pos_left _ (by decide : 0 < 47)))
 
 end Cost
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FloatingPair
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FloatingPair

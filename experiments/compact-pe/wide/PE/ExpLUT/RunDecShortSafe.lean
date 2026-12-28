@@ -10,7 +10,7 @@ short rows, and `sf_safe_short S κ`: `sf_safe` extended to the nodes of `shortR
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 open SigabaNeo SigabaNeo.Graph
 
 /-! ### Safety of the short rows -/
@@ -94,4 +94,4 @@ macro "sf_safe_short" S:term:max κ:term:max : tactic => `(tactic| (
     | (rename_i r hr c hc; (with_reducible refine ct_cell_bound hc hr ?_); clear hc hr c r; sf_arith)
     | sf_arith))
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

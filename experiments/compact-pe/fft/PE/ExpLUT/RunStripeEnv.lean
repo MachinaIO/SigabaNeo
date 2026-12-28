@@ -5,7 +5,7 @@ import PE.ExpLUT.RunStripeColumns
 noncomputable section
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 set_option maxHeartbeats 3000000 in
@@ -70,4 +70,4 @@ theorem initial_bytes (hS : 0 < S) {b : String} (hb : b ∈ scratchNames) :
   · intro i h i'
     simp [bytes]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

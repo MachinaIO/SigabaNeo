@@ -6,7 +6,7 @@ import PE.ExpLUT.WordClose
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds transfer transfer_run constant constant_run scanTo writes_before writes_frame)
 open FlatPass (rows)
@@ -48,4 +48,4 @@ theorem reverse_ok : EndSpec D κ p r R v true closeReverse := by
   have fr := (fa.chain fb).chain ft
   exact ⟨t,.cons ra (.cons rb (.cons rt .nil)),Stable.of_frame fr,fr _ (by decide),xt⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline

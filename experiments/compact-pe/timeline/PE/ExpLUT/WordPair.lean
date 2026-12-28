@@ -11,7 +11,7 @@ word-valued address, even when the requested bit is outside the arena.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordPair
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordPair
 
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds)
@@ -285,4 +285,4 @@ theorem pair_run (h : Bounds D p e r R v) (alloc : 2^R ≤ span p)
   · intro l hl
     rw [zero_add,tx,ite_eq_left ⟨hl,hit⟩]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordPair
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordPair

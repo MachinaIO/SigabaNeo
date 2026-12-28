@@ -8,7 +8,7 @@ computations below take packed inputs. In particular, the row zero summands in
 the products can be evaluated without constructing a full digit matrix.
 -/
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.PublicRow
+namespace AdvancedCryptography.ExpLUT.PublicRow
 
 open SigabaNeo.Lattices Matrix
 
@@ -145,4 +145,4 @@ theorem count_public (τ : ℕ) :
   simp only [Position, Col, Fintype.card_prod, Fintype.card_fin]
   ring
 
-end AdvancedEncryption.ExpLUT.PublicRow
+end AdvancedCryptography.ExpLUT.PublicRow

@@ -19,7 +19,7 @@ to the destination, so the whole row uses only 2N + 1 words of Ak.
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch.WideDot
+namespace AdvancedCryptography.ExpLUT.Arch.WideDot
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
 open ShortRow (wordAt slotRef bucketRef)
@@ -792,4 +792,4 @@ theorem rowWork_bounds {n N : ℕ} (hn : 0 < n) (hN : 0 < N) (K h : ℕ) :
   constructor <;> nlinarith
 
 end Work
-end AdvancedEncryption.ExpLUT.Arch.WideDot
+end AdvancedCryptography.ExpLUT.Arch.WideDot

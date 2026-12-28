@@ -9,7 +9,7 @@ at 52N. The coefficient at 60N provides a persistent zero.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
 
 variable {D : Dims}
@@ -19,4 +19,4 @@ def GridHas (p : Plan) (f : Mem D) (base : ℕ) (x : ℕ → Mem D) : Prop :=
 def Region {R : Type*} (f g : Vec R) (b n c m : ℕ) : Prop :=
   ∀ i, (i < b ∨ b+n ≤ i) → (i < c ∨ c+m ≤ i) → g i = f i
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks

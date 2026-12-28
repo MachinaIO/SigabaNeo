@@ -10,7 +10,7 @@ in the full counts.
 -/
 noncomputable section
 
-namespace AdvancedEncryption.ExpLUT.PublicRow
+namespace AdvancedCryptography.ExpLUT.PublicRow
 open SigabaNeo.Lattices Dim Wide
 
 abbrev Sent (a b m j τ : ℕ) :=
@@ -52,4 +52,4 @@ theorem combined_factor :
   simp only [Dig, Col, Fintype.card_prod, Fintype.card_fin, bit_factorization, digitsPerRow]
   ring
 
-end AdvancedEncryption.ExpLUT.PublicRow
+end AdvancedCryptography.ExpLUT.PublicRow

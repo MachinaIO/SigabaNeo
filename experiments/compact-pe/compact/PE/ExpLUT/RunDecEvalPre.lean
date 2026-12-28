@@ -14,10 +14,10 @@ set_option linter.overlappingInstances false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Matrix Dim
-open AdvancedEncryption.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram
 
 /-- The sizes of an evaluation step: the values of the named sizes at the dimensions `D`. -/
 structure eval_EnvOK (D : Dims) (κ : ℕ) (env : String → ℕ) : Prop where
@@ -317,4 +317,4 @@ theorem eval_pre {D : Dims} {env : String → ℕ} (he : eval_EnvOK D κ env) {i
 
 end Run
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

@@ -4,7 +4,7 @@ import PE.ExpLUT.FFTProduct
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds transfer transfer_run constant constant_run scanTo writes_before writes_frame)
 open FlatPass (rows)
@@ -39,4 +39,4 @@ theorem forward_ok (neg : NegationSpec D κ p r R v op) :
   exact ⟨t,.cons ra (.cons rb (.cons rt .nil)),f.trans (Stable.of_frame ft),
     by rw [ft _ (by decide),kb,fa _ (by decide)],xt⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline

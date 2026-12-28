@@ -6,4 +6,3 @@ import PE.ExpLUT.RunStripeSelect
 import PE.ExpLUT.RunStripeLower
 
 /-! # Execution rules for individual scratch-bank instructions -/
-

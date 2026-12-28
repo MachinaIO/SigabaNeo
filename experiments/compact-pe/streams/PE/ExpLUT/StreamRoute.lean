@@ -7,7 +7,7 @@ Indices are zero based. A destination reads the source with the same
 rank in its stream. Unselected destinations and missing sources use z.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.StreamRoute
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.StreamRoute
 
 variable {A : Type*} {n i j d R k w : ℕ} {f g : ℕ → Bool} {p : ℕ → ℕ} {b : Bool}
 
@@ -695,5 +695,4 @@ theorem levels_correct (z : ZMod D.q) (x y : Mem D) (c : RotatePlanes.Plane)
       List.flatMap_singleton, FlatPass.exec_append]
     exact mergeList_correct z s.1.2 s.2 s.1.1 hw (by omega)
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.StreamRoute
-
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.StreamRoute

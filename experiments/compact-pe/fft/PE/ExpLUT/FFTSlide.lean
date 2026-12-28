@@ -10,7 +10,7 @@ the inverse executes the reversed list in a single ascending loop.
 
 noncomputable section
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep.Router
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep.Router
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatPack FlatPack.Wire FlatFFT
 
 variable {D : Dims} {κ R b k m lo i j : ℕ} {p : Plan} {e : Env} {s t : Bank D}
@@ -168,4 +168,4 @@ theorem plan_run (rev : Bool) (h : Context D p e R) (hr : 3 ≤ R)
     rw [fin] at xt
     exact ⟨t,.cons ru (.cons rt .nil),fu.chain ft,xt⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep.Router
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep.Router

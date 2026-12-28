@@ -4,7 +4,7 @@ import PE.ExpLUT.RunStripeUnit
 /-! # The packed product between graph transfer banks -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid
 
 variable {D : Dims} {κ R v m : ℕ} {p : Plan} {e : Env} {s : Bank D}
@@ -63,4 +63,4 @@ theorem core_run {x y : Rg D} (h : Bounds D p e D.e R v)
   intro i hi
   exact (zt i hi).trans (by simpa [channel] using zc i hi)
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep

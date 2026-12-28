@@ -11,7 +11,7 @@ for both directions.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid Finset
 
 variable {D : Dims} {κ : ℕ} {p : Plan} {e : Env} {s t u : Bank D} {inv : Bool}
@@ -235,4 +235,4 @@ def TransformSpec : Prop :=
     ∃ t, Runs D κ p e (Slots.transform inv) s t ∧ Preserves s t (transformNames inv) ∧
       Filled p inv rows p.T t
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

@@ -6,7 +6,7 @@ import PE.ExpLUT.RunEncBody
 
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
 
@@ -204,4 +204,4 @@ theorem loop2Stmt : Loop2Stmt κ m S H := by
   rw [hb] at h2
   exact h2
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun
+end AdvancedCryptography.ExpLUT.Arch.EncRun

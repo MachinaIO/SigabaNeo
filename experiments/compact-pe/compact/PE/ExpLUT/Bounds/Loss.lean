@@ -18,7 +18,7 @@ at most `(8 · 2^κ)⁻¹`.
 * `eventually_statLoss_le`: the form of `hloss` of `PE.ExpLUT.Hiding.secure`.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Bounds
+namespace AdvancedCryptography.ExpLUT.Bounds
 
 open SigabaNeo.Lattices Dim Filter
 open scoped ENNReal
@@ -99,4 +99,4 @@ theorem eventually_statLoss_le (cS cU p : ℕ → ℕ)
   filter_upwards [h, eventually_ge_atTop 1] with κ hκ h1
   exact statLoss_le_unif S κ h1 hκ.1 hκ.2.1 hκ.2.2
 
-end AdvancedEncryption.ExpLUT.Bounds
+end AdvancedCryptography.ExpLUT.Bounds

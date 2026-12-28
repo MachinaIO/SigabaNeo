@@ -15,10 +15,10 @@ set_option linter.unusedSimpArgs false
 set_option maxRecDepth 100000
 set_option maxHeartbeats 2000000
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph Cslib
-open AdvancedEncryption.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### Sizes of words -/
 
@@ -339,4 +339,4 @@ theorem decBadSpec : DecBadSpec := by
   · exact (h hu).elim
   · exact (h hc).elim
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

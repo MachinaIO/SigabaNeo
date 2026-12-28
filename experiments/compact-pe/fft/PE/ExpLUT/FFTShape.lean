@@ -11,7 +11,7 @@ of every candidate split with no subtraction or division in Size.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
 
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
 
@@ -91,4 +91,4 @@ theorem total_order : IsTheta (total S).evalK ⟨2,2⟩ :=
 theorem memory_order : IsTheta ((total S) * (width S)).evalK ⟨3,3⟩ :=
   Size.order_sound (e := (total S) * (width S)) rfl
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep

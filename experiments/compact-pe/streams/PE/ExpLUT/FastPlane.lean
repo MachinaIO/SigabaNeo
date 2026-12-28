@@ -13,7 +13,7 @@ address in the only sweep, whose digit parameter is always lgF.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FastPlane
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FastPlane
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds)
 
@@ -400,4 +400,4 @@ theorem report (S : ℕ) :
 
 end Cost
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FastPlane
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FastPlane

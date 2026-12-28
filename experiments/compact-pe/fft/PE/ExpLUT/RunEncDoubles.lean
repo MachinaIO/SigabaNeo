@@ -11,7 +11,7 @@ x1, which is overwritten before any subsequent use.
 noncomputable section
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Doubling
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Doubling
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
 
 def seed (u x : RB) : Node :=
@@ -195,4 +195,4 @@ theorem cons {p q : Node} {ns : List Node} {Q : Store → Prop}
   simpa only [Node.runAll_cons, Node.run_seq, Node.runAll_nil, LawfulFailure.pure_eq, bind_assoc,
     pure_bind] using h
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Doubling
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Doubling

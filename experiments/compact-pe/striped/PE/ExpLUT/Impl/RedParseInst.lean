@@ -22,11 +22,11 @@ Running time: `Θ(Lc · Bc)` with
 dimensions of `dims S k` (`R` rows) and `Kp` the parameter `K`.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Red
+namespace AdvancedCryptography.ExpLUT.Red
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
 open SigabaNeo.IRMachines.ExpLUTParse SigabaNeo.IRMachines.ExpLUTRed
-open AdvancedEncryption.ExpLUT.Arch
+open AdvancedCryptography.ExpLUT.Arch
 
 namespace ParseInstTM
 
@@ -245,4 +245,4 @@ noncomputable def ParseInst.tm : Impl ParseInst :=
   progImpl ParseInst ParseInst.shaped ParseTM.prog ParseInstTM.cost ParseInstTM.implements ParseTM.charges
     ParseInstTM.tight
 
-end AdvancedEncryption.ExpLUT.Red
+end AdvancedCryptography.ExpLUT.Red

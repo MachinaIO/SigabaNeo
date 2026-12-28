@@ -10,7 +10,7 @@ of all retained coordinates of one instance.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Wide
+namespace AdvancedCryptography.ExpLUT.Wide
 
 open SigabaNeo.Lattices Dim
 
@@ -40,4 +40,4 @@ theorem instance_ideal :
   Bridge.Wide.idealLaw_decodeInst (dims S κ) (scheme S κ) (widthBits S κ) (width_pos S κ)
     (width_fit S κ)
 
-end AdvancedEncryption.ExpLUT.Wide
+end AdvancedCryptography.ExpLUT.Wide

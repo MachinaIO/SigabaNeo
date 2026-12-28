@@ -16,10 +16,10 @@ set_option linter.unusedSimpArgs false
 set_option maxRecDepth 100000
 set_option maxHeartbeats 2000000
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph Cslib
-open AdvancedEncryption.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram
 
 /-- The bit after two masks: zero if one of the masks or the bit is zero. -/
 theorem sel2_eq_zero {a b v : ℕ} (h : a = 0 ∨ b = 0 ∨ v = 0) :
@@ -312,4 +312,4 @@ theorem keyGenBadSpec : KeyGenBadSpec := by
   · exact tpOk_not_table h
   · exact (h hu).elim
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

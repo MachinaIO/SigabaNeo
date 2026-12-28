@@ -13,7 +13,7 @@ There is no sign adjustment, even for a digit with its top bit set.
 Including conversion of h from binary, the exact time is Θ((K+h+1)(h+1)).
 -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.WideMulTM
+namespace AdvancedCryptography.ExpLUT.Arch.WideMulTM
 
 open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog
 open SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.IRMachines.ExpLUTWords
@@ -538,9 +538,9 @@ noncomputable def impl : Impl ir where
   machine := ⟨_, implements, show (4 : ℕ) ≤ 7 by decide, by rw [descLen_toIR, card_state]⟩
   tight := tight
 
-end AdvancedEncryption.ExpLUT.Arch.WideMulTM
+end AdvancedCryptography.ExpLUT.Arch.WideMulTM
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 open SigabaNeo SigabaNeo.Graph
 
 def WideMul := WideMulTM.ir
@@ -567,4 +567,4 @@ theorem WideMul.radix_digit {K : ℕ} [NeZero (modQ K)] (h i : ℕ) (x y : ZMod 
   · change [[WideMulTM.value K h d y.val]] = _
     rw [WideMulTM.digit_eq h i x y]
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

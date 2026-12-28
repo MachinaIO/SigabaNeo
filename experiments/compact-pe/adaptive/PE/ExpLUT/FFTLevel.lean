@@ -19,7 +19,7 @@ shown to have a total execution.
 noncomputable section
 set_option maxHeartbeats 1200000
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes FlatTree Router
 
 variable {D : Dims} {κ R r v z a : ℕ} {p : Plan} {e : Env} {s t : Bank D}
@@ -143,4 +143,4 @@ theorem product_run {x y : Rg D} {m : ℕ} (h : Bounds D p e D.e R v)
     ite_eq_left hj,ite_eq_right (by simp),sub_zero]
   rfl
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep

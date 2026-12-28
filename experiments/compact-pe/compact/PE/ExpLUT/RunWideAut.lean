@@ -8,7 +8,7 @@ The prefix invariant records the exact array written, even for in-place applicat
 set_option linter.overlappingInstances false
 set_option maxRecDepth 10000
 
-namespace AdvancedEncryption.ExpLUT.Arch.WideAut
+namespace AdvancedCryptography.ExpLUT.Arch.WideAut
 
 open SigabaNeo SigabaNeo.Graph Cslib
 
@@ -133,4 +133,4 @@ theorem inplace (safe : Safe impl κ (tiles d y y) env) (hs : Fits impl κ env s
   · simp [h, hr, expOf]
   · rw [h, ite_eq_right (by omega)]
 
-end AdvancedEncryption.ExpLUT.Arch.WideAut
+end AdvancedCryptography.ExpLUT.Arch.WideAut

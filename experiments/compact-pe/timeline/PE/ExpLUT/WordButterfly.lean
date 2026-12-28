@@ -7,7 +7,7 @@ import PE.ExpLUT.AdaptiveMarks
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordButterfly
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordButterfly
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds transfer transfer_run constant constant_run scanTo writes_before writes_frame)
 open FlatPass (rows)
@@ -65,4 +65,4 @@ theorem runs (h : Bounds D p e r R v) (alloc : 2^R ≤ span p) (hu : s "U" 0 = 1
     fu "Y" (by decide),fm _ (by decide)]
   simpa only [zero_add] using congrArg₂ (· + ·) (even i hi) (shift i hi)
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordButterfly
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordButterfly

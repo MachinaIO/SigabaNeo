@@ -21,7 +21,7 @@ coefficient norm (`NormSpec`). It is subadditive and symmetric with `‖ab‖ �
   `Δ = W D^{b+1} (2τ D β + B_C + 4τβ + 4B_χ)` (`stepBound_iterate_le`), as in Lemma 9.
 -/
 
-namespace AdvancedEncryption.ExpLUT
+namespace AdvancedCryptography.ExpLUT
 
 open SigabaNeo.Lattices Matrix
 
@@ -297,4 +297,4 @@ theorem stepBound_iterate_le (hD : 2 ≤ S.gfac) (hW : 1 ≤ S.E.W) (β Bχ BC B
       _ ≤ gammaB S * (gammaB S ^ T * (B0 + deltaB S β Bχ BC)) := Nat.mul_le_mul_left _ ih
       _ = _ := by ring
 
-end AdvancedEncryption.ExpLUT
+end AdvancedCryptography.ExpLUT

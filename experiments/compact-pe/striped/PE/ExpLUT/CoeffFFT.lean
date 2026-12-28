@@ -9,7 +9,7 @@ pass reads frequencies in reverse cyclic order to match the block plan.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.CoeffFFT
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.CoeffFFT
 open SigabaNeo SigabaNeo.Lattices Cslib Dim Finset
 
 variable {R : Type*} [CommRing R] (p : Plan)
@@ -758,6 +758,4 @@ theorem space_le (r : ℕ) : space r ≤ 128*2^r := by
 end Accounting
 
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.CoeffFFT
-
-
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.CoeffFFT

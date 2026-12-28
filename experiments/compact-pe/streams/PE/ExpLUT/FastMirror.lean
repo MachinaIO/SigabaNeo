@@ -9,7 +9,7 @@ the same three switches on legal dummy bits and discard their output.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FastMirror
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FastMirror
 open SigabaNeo Cslib Dim CoeffFFT FlatTree FlatFFT
 open FlatPack (mu moves Legal)
 open FlatPass (rows switch)
@@ -519,4 +519,4 @@ private theorem fold_length {B : Type*} (step : List B → ℕ → List B)
 @[simp] theorem negList_nil (D : Dims) (g : Shape) : negList D g [] = [] :=
   List.eq_nil_of_length_eq_zero (negList_length D g [])
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FastMirror
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FastMirror

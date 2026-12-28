@@ -10,7 +10,7 @@ column at entry. Only the supplied coefficient of U must be one.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 variable {D : Dims} {κ : ℕ} {p a : Plan} {e : Env} {s t : Bank D}
@@ -180,4 +180,4 @@ theorem run_point (hp : Params D a e) (hn : e "n" = p.M)
   obtain ⟨t,rt,_,_,_,_,ht⟩ := all
   exact ⟨t,.cons ru (.cons rt .nil),fun j hj => by rw [zero_add]; exact ht j hj⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

@@ -17,10 +17,10 @@ the program (`run_enc`) and `EncRunLaw`.
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
-open AdvancedEncryption.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram
 
 /-- A store that holds the buffers of the computation. -/
 theorem inv_of {D : Dims} {κ : ℕ} {s : Store} {σ : RB → ℕ → Rg D} {mp : ℕ → Rg D} {sx : Rg D}
@@ -185,5 +185,4 @@ theorem run_enc (S κ : ℕ) (hS : 0 < S) (mpk : MPKt (dims S κ) κ) (x : Growi
   rw [wordOf_frame]
   rfl
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun
-
+end AdvancedCryptography.ExpLUT.Arch.EncRun

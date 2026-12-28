@@ -24,7 +24,7 @@ The ring is `ℤ_{2^K − 1}[X]/(X^N + 1)` (`Rg`), with the canonical subgroup `
 binary gadget (`setting`).
 -/
 
-namespace AdvancedEncryption.ExpLUT.Dim
+namespace AdvancedCryptography.ExpLUT.Dim
 
 open SigabaNeo.Lattices Matrix Cslib
 
@@ -199,4 +199,4 @@ abbrev CTt (κ : ℕ) := Ciphertext (setting D) (Wb D) (Jh D) (Pos κ)
 abbrev KColt := KCol (Wb D) (Jh D) D.K (2 ^ D.b)
 abbrev Keyt := KColt D → Rg D
 
-end AdvancedEncryption.ExpLUT.Dim
+end AdvancedCryptography.ExpLUT.Dim

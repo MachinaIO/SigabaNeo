@@ -11,7 +11,7 @@ second half by subtraction is postponed until the inverse transform.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset Schoolbook
 
 structure Plan where
@@ -75,5 +75,4 @@ def spread (p : Plan) (v : ℕ → Vec R) (k : ℕ) : R :=
   ∑ s ∈ range p.T, ∑ t ∈ range p.M, if s * p.m + t = k then diff p (v s) t else 0
 def fold3 (n : ℕ) (v : Vec R) (k : ℕ) := v k - v (n + k) + v (2 * n + k)
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
-
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks

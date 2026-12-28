@@ -2,7 +2,7 @@ import PE.ExpLUT.RunStripeLowerSpec
 
 /-! # Scalar reads and writes in the interleaved scratch bank -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph Dim
 
 theorem read_bank : ReadSpec := by
@@ -46,4 +46,4 @@ theorem write_bank : WriteSpec := by
   · intro b hb
     exact lookup_put_ne' _ _ _ _ (fun h => hb (h.symm ▸ hr.name))
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

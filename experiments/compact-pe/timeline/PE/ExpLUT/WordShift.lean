@@ -12,7 +12,7 @@ and the high copy aligns source bit h+j with public digit 2R+j.
 noncomputable section
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordShift
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordShift
 
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds Room scanTo writes_before writes_other writes_frame)
@@ -630,4 +630,4 @@ theorem order (S : ℕ) : IsTheta (node.work (program S)).evalK ⟨3,4⟩ := by
 
 end Cost
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordShift
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordShift

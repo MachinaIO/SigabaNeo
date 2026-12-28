@@ -10,7 +10,7 @@ Only the last live tier reaches the eight-cell base products.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes FlatTree
 
 variable {D : Dims} {κ R r v : ℕ} {p : Plan} {e : Env} {s : Bank D}
@@ -39,4 +39,4 @@ theorem product_run {x y : Rg D} {m : ℕ} (h : Bounds D p e D.e R v)
     ite_eq_left hj,ite_eq_right (by simp),sub_zero]
   rfl
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep

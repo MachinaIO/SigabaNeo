@@ -12,7 +12,7 @@ advancing to the next coefficient. The remainder of x1 is untouched.
 noncomputable section
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Digits
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Digits
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Schoolbook
 
 def decode (x : RB) : Node :=
@@ -338,4 +338,4 @@ theorem run {x : RB} (f : ℕ → Rg D) (hr : Rep D κ s σ)
   rw [Nat.succ_mul, ← Nat.add_assoc]
   exact hrb
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Digits
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Digits

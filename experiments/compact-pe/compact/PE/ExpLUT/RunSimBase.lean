@@ -5,7 +5,7 @@ import PE.ExpLUT.RunLaw
 
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph Cslib Cslib.Probability Dim
 
@@ -248,4 +248,4 @@ theorem law_digs {ι : Type} [Fintype ι] [DecidableEq ι] (E : Enum ι) (n : �
 
 end Law
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

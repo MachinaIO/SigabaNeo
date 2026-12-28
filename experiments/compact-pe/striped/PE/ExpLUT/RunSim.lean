@@ -12,7 +12,7 @@ elements into the ciphertext buffer (in the order of `ctUU`), unpacks and frames
 set_option linter.overlappingInstances false
 set_option maxRecDepth 10000
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph Cslib Cslib.Probability Dim
 
@@ -409,5 +409,4 @@ theorem sim_law (D : Dims) (hN : envG S κ "N" = D.N) (hK : envG S κ "K" = D.K)
 theorem simSpec : SimSpec := fun κ x =>
   sim_law Sw κ (Dk κ) (envD_N Sw κ) (envD_K Sw κ) (envD_b Sw κ) (envD_mb Sw κ) x
 
-end AdvancedEncryption.ExpLUT.Arch
-
+end AdvancedCryptography.ExpLUT.Arch

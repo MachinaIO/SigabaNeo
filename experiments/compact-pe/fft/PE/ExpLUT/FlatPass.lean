@@ -14,7 +14,7 @@ All data writes and all stored control planes have length F.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FlatPass
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FlatPass
 open SigabaNeo SigabaNeo.Lattices Cslib Dim CoeffFFT FlatFFT FlatTree
 open RotatePlanes (Plane bit save)
 
@@ -710,4 +710,4 @@ theorem volume_le (S κ b : ℕ) :
 theorem volume_order (S : ℕ) : IsTheta (volumeBound S).evalK ⟨3,5⟩ :=
   Size.order_sound (e := volumeBound S) rfl
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FlatPass
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FlatPass

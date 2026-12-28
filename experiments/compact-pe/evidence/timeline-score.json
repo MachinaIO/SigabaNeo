@@ -1,6 +1,6 @@
 {
-  "submission": "AdvancedEncryption.ExpLUT",
-  "problem": "AdvancedEncryption.PE.BranchingProgram.Growing.GrowingBranchingPE",
+  "submission": "AdvancedCryptography.ExpLUT",
+  "problem": "AdvancedCryptography.PE.BranchingProgram.Growing.GrowingBranchingPE",
   "score": 132138082130087,
   "order": [
     "enc",
@@ -131,6 +131,16 @@
       ]
     },
     {
+      "hash": "2351de55da50e3d3",
+      "names": [
+        "TableParse"
+      ],
+      "rate": [
+        2,
+        0
+      ]
+    },
+    {
       "hash": "326ee2f0d39bf28f",
       "names": [
         "SampleBox"
@@ -181,16 +191,6 @@
       ]
     },
     {
-      "hash": "6cd8e3dfa2c46d73",
-      "names": [
-        "WordAdd"
-      ],
-      "rate": [
-        1,
-        1
-      ]
-    },
-    {
       "hash": "72debf0db4728c0d",
       "names": [
         "VecMat"
@@ -198,6 +198,26 @@
       "rate": [
         10,
         7
+      ]
+    },
+    {
+      "hash": "7c490be49b424896",
+      "names": [
+        "WordSub"
+      ],
+      "rate": [
+        1,
+        1
+      ]
+    },
+    {
+      "hash": "81760b4990626fb9",
+      "names": [
+        "ShortMul"
+      ],
+      "rate": [
+        1,
+        1
       ]
     },
     {
@@ -248,16 +268,6 @@
       "rate": [
         6,
         4
-      ]
-    },
-    {
-      "hash": "9cfd40ed3bd67b9d",
-      "names": [
-        "ShortMul"
-      ],
-      "rate": [
-        1,
-        1
       ]
     },
     {
@@ -331,16 +341,6 @@
       ]
     },
     {
-      "hash": "cc7d065ec660cee8",
-      "names": [
-        "WordSub"
-      ],
-      "rate": [
-        1,
-        1
-      ]
-    },
-    {
       "hash": "e0715392d407dbfa",
       "names": [
         "EncBit"
@@ -354,6 +354,16 @@
       "hash": "e4c611fb2e8acfbe",
       "names": [
         "PaddedFlood"
+      ],
+      "rate": [
+        1,
+        1
+      ]
+    },
+    {
+      "hash": "f5a2d67633fd9074",
+      "names": [
+        "WordAdd"
       ],
       "rate": [
         1,
@@ -388,16 +398,6 @@
       "rate": [
         2,
         2
-      ]
-    },
-    {
-      "hash": "fdd8ba42620de76f",
-      "names": [
-        "TableParse"
-      ],
-      "rate": [
-        2,
-        0
       ]
     }
   ]

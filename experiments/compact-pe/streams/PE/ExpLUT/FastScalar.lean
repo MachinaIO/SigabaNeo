@@ -4,7 +4,7 @@ import PE.ExpLUT.FastScan
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Fast
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Fast
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds transfer transfer_run constant constant_run scanTo writes_before writes_frame)
 open FlatPass (rows)
@@ -94,5 +94,4 @@ theorem mux (κ : ℕ) (h : Bounds D p e r R v) (z c a b : String)
   obtain ⟨t,r',f',h'⟩ := Timeline.mux_run (κ := κ) h hz hc h₁ h₂ hn ha hb
   exact ⟨t,.base r',f',h'⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Fast
-
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Fast

@@ -20,7 +20,7 @@ at most `K`:
   is a decomposition.
 -/
 
-namespace AdvancedEncryption.ExpLUT
+namespace AdvancedCryptography.ExpLUT
 
 open SigabaNeo.Lattices Matrix
 
@@ -134,4 +134,4 @@ theorem decrypt_correct_of_mem_support (h8 : Lemma8 S) (M : HelperMap S J) {w : 
     rw [← hy]; exact hdecK y _
   · exact hSmall _ hs _
 
-end AdvancedEncryption.ExpLUT
+end AdvancedCryptography.ExpLUT

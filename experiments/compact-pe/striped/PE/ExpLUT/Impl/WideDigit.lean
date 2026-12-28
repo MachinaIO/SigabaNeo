@@ -10,7 +10,7 @@ while saving the word makes the all-ones input decode to zero. Its running time
 is linear in K + h + i + h*i, including the binary-to-unary conversions.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.WideDigitTM
+namespace AdvancedCryptography.ExpLUT.Arch.WideDigitTM
 open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape
 open SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTArith
 
@@ -834,9 +834,9 @@ theorem implements :
   change IR.bitsBE K (value K h i x) = IR.bitsBE K (value K h i x) ++ []
   rw [List.append_nil]
 
-end AdvancedEncryption.ExpLUT.Arch.WideDigitTM
+end AdvancedCryptography.ExpLUT.Arch.WideDigitTM
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 open SigabaNeo.Graph SigabaNeo.IRMachines WideDigitTM
 
 def WideDigit := WideDigitTM.ir
@@ -851,4 +851,4 @@ noncomputable def WideDigit.tm : Impl WideDigit where
     by rw [descLen_toIR]⟩
   tight := WideDigitTM.tight
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

@@ -10,7 +10,7 @@ No count or batch address is passed to the graph.
 
 noncomputable section
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep.Router
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep.Router
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes FlatPack FlatPack.Wire FlatFFT FlatTree
 
 variable {D : Dims} {κ R r v z a : ℕ} {p : Plan} {e : Env} {s t : Bank D}
@@ -139,4 +139,4 @@ theorem inject_run (h : Range D κ p e R g) (hu : s "U" 0 = 1)
   rw [inject,toOdd,moves_append]
   exact xt
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep.Router
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep.Router

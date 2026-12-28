@@ -5,7 +5,7 @@ import PE.ExpLUT.FastPlane
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Fast
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Fast
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds transfer transfer_run constant constant_run scanTo writes_before writes_frame)
 open FlatPass (rows)
@@ -88,5 +88,4 @@ theorem units_run (h : Sweep.Room D p e F) (hu : s "U" 0 = 1) :
   obtain ⟨t,rt,ft,vt⟩ := scan h "ones" .unit s κ
   exact ⟨t,rt,ft,has_zero fun i hi => (vt i hi).trans hu⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Fast
-
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Fast

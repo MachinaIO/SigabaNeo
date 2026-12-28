@@ -3,7 +3,7 @@ import PE.ExpLUT.RunStripePassSpec
 /-! # Fetching a padded row for either transform direction -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 namespace FeedProof
@@ -134,4 +134,4 @@ theorem feed_grid : FeedSpec := by
     intro b hb
     exact frame b (by simp at hb; simp [hb])
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

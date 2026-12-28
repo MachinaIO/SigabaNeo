@@ -10,7 +10,7 @@ division is needed in the graph. The right input retains its full width.
 -/
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes.SubGrid
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes.SubGrid
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset Grid
 
 def ht (κ : ℕ) := Nat.clog 2 (Nat.clog 2 (κ+1) + 1)
@@ -1018,5 +1018,4 @@ theorem product (hS : 0 < S) (hN : D.N = (dims S κ).N)
 
 theorem points_width : keepsWidth points = true := by decide +kernel
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes.SubGrid
-
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes.SubGrid

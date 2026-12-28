@@ -12,7 +12,7 @@ subtracts it from `d₁ δ₁` and decomposes the result into `zk` (`partC1`).
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
 
@@ -195,4 +195,4 @@ theorem partC1 (S κ : ℕ) : PartC1 S κ := by
   exact KGC1.c1_gen S κ (dims S κ) (KGC1.envOK S κ) msk F p H NF hc s hf hmpk htr hA hg0 hkey hz
     hyk hgk htg hsB hsT
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

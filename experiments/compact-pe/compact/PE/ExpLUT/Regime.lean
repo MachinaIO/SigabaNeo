@@ -20,7 +20,7 @@ For `S` states, `regime S : CircularRingLWERegime` is the frozen regime of the r
   `log₂(samples) ∈ [5, 9] log₂ κ`; and **`fits`**.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Regime
+namespace AdvancedCryptography.ExpLUT.Regime
 
 open SigabaNeo SigabaNeo.Lattices SigabaNeo.Lattices.Regimes Filter Dim Bounds
 
@@ -391,4 +391,4 @@ theorem idealLaw_eq :
         (Bridge.enc (dims S κ)) :=
   Bridge.idealLaw_circP (dims S κ)
 
-end AdvancedEncryption.ExpLUT.Regime
+end AdvancedCryptography.ExpLUT.Regime

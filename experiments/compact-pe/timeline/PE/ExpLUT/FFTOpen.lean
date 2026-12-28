@@ -4,7 +4,7 @@ import PE.ExpLUT.FFTFetch
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds transfer transfer_run constant constant_run scanTo writes_before writes_frame)
 open FlatPass (rows)
@@ -80,4 +80,4 @@ theorem chooseLast_run (h : Bounds D p e r R v) (hu : s "U" 0 = 1)
   refine ⟨t,.cons ra (.cons rt .nil),Stable.of_frame (fa.chain ft),?_⟩
   split_ifs at out ⊢ <;> assumption
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline

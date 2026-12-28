@@ -6,7 +6,7 @@ import PE.ExpLUT.RunEncScaleRows
 noncomputable section
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.ScaleRows
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.ScaleRows
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
 
@@ -118,4 +118,4 @@ theorem out_products (u v : ℕ → Rg D) (hu16 : ∀ j, cnorm (u j) ≤ 16) (hr
     exact product_eq u v j c hc')] at hr'
   exact hr'
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.ScaleRows
+end AdvancedCryptography.ExpLUT.Arch.EncRun.ScaleRows

@@ -4,7 +4,7 @@ import PE.ExpLUT.FFTRecords
 /-! # Generating the forward and reverse FFT schedules by scalar arithmetic -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds constant constant_run)
 
@@ -140,4 +140,4 @@ theorem generate_run (h : Bounds D p e r R v) (alloc : 2^R ≤ span p) (hu : s "
       exact ⟨v,rv,fu.again fv,hv,pv⟩)
   exact ⟨t,.cons rb (.cons rc (.cons rt .nil)),ft,pt⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline

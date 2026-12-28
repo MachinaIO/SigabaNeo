@@ -4,7 +4,7 @@ import PE.ExpLUT.FFTPlace
 /-! # Routing with a bit index stored in one word -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordWire
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordWire
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
 open FlatPack.Wire (scratch)
 open Sweep (Bounds transfer transfer_run constant constant_run)
@@ -92,4 +92,4 @@ theorem runs (op : Action) (h : Bounds D p e r R v) (alloc : 2^R ≤ span p)
       split_ifs at xw ⊢ <;> first | exact xw | omega)
   exact ⟨t,rt,ft,by rwa [ite_eq_left hd] at xt⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordWire
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordWire

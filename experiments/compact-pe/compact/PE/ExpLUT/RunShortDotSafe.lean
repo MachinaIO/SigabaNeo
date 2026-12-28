@@ -10,7 +10,7 @@ import PE.ExpLUT.RunStepEnv
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch.ShortDot
+namespace AdvancedCryptography.ExpLUT.Arch.ShortDot
 open SigabaNeo SigabaNeo.Graph
 
 /-! ### Safety -/
@@ -178,9 +178,9 @@ theorem safe_tensorRowsS_of {rows : Size} {x : Ref} {z : String} {env : String �
   simp [Index.eval, Size.eval, bindVar]
 
 end Safety
-end AdvancedEncryption.ExpLUT.Arch.ShortDot
+end AdvancedCryptography.ExpLUT.Arch.ShortDot
 
-namespace AdvancedEncryption.ExpLUT.Arch.ShortDot
+namespace AdvancedCryptography.ExpLUT.Arch.ShortDot
 open SigabaNeo SigabaNeo.Graph
 
 theorem noBufVar_zi (S : ℕ) : NoBufVar (explutGraph S) "zi" := by
@@ -196,4 +196,4 @@ theorem scratch_envG (S κ : ℕ) : 3 * envG S κ "N" + 1 ≤ envG S κ "M4" * e
   have h2 := (Dim.dims S κ).N_pos
   nlinarith
 
-end AdvancedEncryption.ExpLUT.Arch.ShortDot
+end AdvancedCryptography.ExpLUT.Arch.ShortDot

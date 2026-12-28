@@ -11,7 +11,7 @@ for every excess level, even when the pair supplied no broadcast values.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FloatingMerge
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FloatingMerge
 
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds transfer transfer_run writes_succ writes_current writes_other
@@ -480,4 +480,4 @@ theorem order (S : ℕ) (pair : Node) {C k : ℕ}
 
 end Cost
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FloatingMerge
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FloatingMerge

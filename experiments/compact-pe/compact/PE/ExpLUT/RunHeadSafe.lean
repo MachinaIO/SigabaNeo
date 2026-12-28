@@ -3,7 +3,7 @@ import PE.ExpLUT.RunHeadSteps
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 100000
 set_option linter.unusedSimpArgs false
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 open SigabaNeo SigabaNeo.Graph
 
 macro "read_safe" : tactic => `(tactic| (
@@ -32,4 +32,4 @@ theorem safe_decHead (S κ : ℕ) : SafeAll (explutGraph S) κ decHead (envG S �
   simp only [decHead]
   read_safe
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

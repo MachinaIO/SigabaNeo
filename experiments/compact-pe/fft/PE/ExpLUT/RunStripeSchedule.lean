@@ -15,7 +15,7 @@ output ring will be read. All work in the intervening bank is charged.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 variable {D : Dims} {κ S : ℕ} {p a : Plan} {e : Env}
@@ -82,4 +82,4 @@ theorem schedule_run (hb : BuffersOK S) (hp : Geometry D κ p a e) (hc : H.coins
   · intro b hn hs'
     rw [l₄ _ (Ne.symm (hn .x1)),lk _ hs']
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

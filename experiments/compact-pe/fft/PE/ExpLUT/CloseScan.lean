@@ -17,7 +17,7 @@ B and Dg are scalar registers throughout this loop.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.CloseScan
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.CloseScan
 
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
 open Sweep (Room)
@@ -617,4 +617,4 @@ theorem work_order (S : ℕ) (split parity : ℕ → ℕ) :
   rw [work_expanded,work_expanded]
 
 end Cost
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.CloseScan
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.CloseScan

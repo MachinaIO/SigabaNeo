@@ -11,7 +11,7 @@ particular, the first row bit seeds the carry without moving any data.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordNegate
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordNegate
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds)
 open RotatePlanes (Plane)
@@ -570,4 +570,4 @@ theorem work_order (S : ℕ) : IsTheta (node.work (program S)).evalK ⟨3,4⟩ :
   Size.order_sound (reported_order S)
 
 end Cost
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordNegate
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordNegate

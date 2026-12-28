@@ -3,7 +3,7 @@ import PE.ExpLUT.RunStripePassSpec
 /-! # Saving a forward row and folding an outer slot into the padded input -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 namespace StageProof
@@ -154,4 +154,4 @@ theorem inputs_grid : FoldInputSpec := by
   rw [ite_eq_right hn, writes.keep i (fun j hj => (show i ≠ j by omega))]
   exact zeros.done i hi
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

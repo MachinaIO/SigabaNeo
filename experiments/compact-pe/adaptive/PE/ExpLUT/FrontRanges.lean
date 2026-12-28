@@ -4,7 +4,7 @@ import PE.ExpLUT.RangeMirror
 /-! # Interval circuits for the forward FFT placement -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FrontRanges
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FrontRanges
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes FlatTree
 open Sweep (Bounds Choice candidateSize degree Kept)
 open Sweep.Router (lowBits)
@@ -61,4 +61,4 @@ theorem level (hr : R = 2*v+6) (alloc : 2^R ≤ span p) :
     Sweep.LevelSpec D κ p r R v false (GapRotate.Driver.node q) :=
   GapRotate.Driver.level hr alloc (scratch := RangeMirror.changes) (ready hr alloc)
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FrontRanges
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FrontRanges

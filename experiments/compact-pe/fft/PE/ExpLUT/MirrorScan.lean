@@ -16,7 +16,7 @@ an indexed gather. The marker in L selects the active half of each sweep.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.MirrorScan
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.MirrorScan
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatFFT
 open Sweep (Room scanTo writes_before writes_frame writes_other)
 open RotatePlanes (Plane)
@@ -651,4 +651,4 @@ theorem full_order (S : ℕ) (ha : a < 2) :
 
 end Cost
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.MirrorScan
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.MirrorScan

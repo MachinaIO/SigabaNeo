@@ -14,7 +14,7 @@ The numbers are never evaluated: every statement is generic in `S` and `κ`, and
 goes through exponents (`pmul`, `padd`, `pmono`).
 -/
 
-namespace AdvancedEncryption.ExpLUT.Bounds
+namespace AdvancedCryptography.ExpLUT.Bounds
 
 open SigabaNeo.Lattices Dim
 
@@ -220,4 +220,4 @@ theorem card_negacyclic_le {q : ℕ} [NeZero q] (n K : ℕ) (hq : q ≤ 2 ^ K) :
 theorem card_Rg_le (D : Dims) : Fintype.card (Rg D) ≤ 2 ^ (D.K * D.N) :=
   card_negacyclic_le _ _ D.q_le
 
-end AdvancedEncryption.ExpLUT.Bounds
+end AdvancedCryptography.ExpLUT.Bounds

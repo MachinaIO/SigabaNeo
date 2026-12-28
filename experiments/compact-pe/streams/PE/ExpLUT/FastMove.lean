@@ -4,7 +4,7 @@ import PE.ExpLUT.FastScan
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Fast
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Fast
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds transfer transfer_run constant constant_run scanTo writes_before writes_frame)
 open FlatPass (rows)
@@ -67,5 +67,4 @@ theorem shuffle_run (h : Sweep.Room D p e F) (nz : 0 < F) (z f u a : String)
     at_zero av hi,at_zero aw hi]
   cases hci : c i <;> simp [StreamRoute.weave,signed,StreamRoute.route,other,hci]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Fast
-
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Fast

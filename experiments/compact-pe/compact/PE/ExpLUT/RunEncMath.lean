@@ -10,10 +10,10 @@ errors in the order of the ciphertext. On the coins `r`, the output word of `enc
 `encrypt … r` (`ctFinal_ctList`).
 -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
 open SigabaNeo SigabaNeo.Lattices Dim
-open AdvancedEncryption.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram
 
 /-- **Eight independent blocks.** Mapping each block before the continuation. -/
 theorem chain8 {α₁ α₂ α₃ α₄ α₅ α₆ α₇ α₈ β₁ β₂ β₃ β₄ β₅ β₆ β₇ β₈ γ : Type}
@@ -127,4 +127,4 @@ theorem encMath : EncMath := fun S κ mpk x μ =>
 
 end Main
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun
+end AdvancedCryptography.ExpLUT.Arch.EncRun

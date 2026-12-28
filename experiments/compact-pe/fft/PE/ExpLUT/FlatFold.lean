@@ -11,7 +11,7 @@ negative sign on wraparound. No boundary correction scan is needed.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FlatFold
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FlatFold
 open SigabaNeo SigabaNeo.Lattices Cslib Dim CoeffFFT FlatTree FlatTree.Grid
 
 variable {A : Type*} [CommRing A] (p : Plan)
@@ -747,4 +747,4 @@ theorem tier_finish {R r i : ℕ} (hR : r+depth r+3 ≤ R) (b : ℕ) (hi : i ≤
     show R-(r+i)-1+1 = R-(r+i) by omega] at h
   simp only [finishOps, erase, active, h]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FlatFold
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FlatFold

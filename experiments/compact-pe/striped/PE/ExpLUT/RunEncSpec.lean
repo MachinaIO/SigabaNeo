@@ -8,15 +8,14 @@ The law of the run of `enc` (`EncRun.run_enc`, from the graph) and the same law 
 (`EncRun.encMath`, from the scheme).
 -/
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open EncRun
 
 /-- **The run of `enc`** has the law `encOutLaw`. -/
-theorem EncRun.encRunLaw : EncRunLaw := fun κ mpk x μ => run_enc Sw κ AdvancedEncryption.PE.BranchingProgram.Growing.width_pos mpk x μ
+theorem EncRun.encRunLaw : EncRunLaw := fun κ mpk x μ => run_enc Sw κ AdvancedCryptography.PE.BranchingProgram.Growing.width_pos mpk x μ
 
 /-- **`EncSpec`.** -/
 theorem encSpec : EncSpec := encSpec_of encRunLaw encMath
 
-end AdvancedEncryption.ExpLUT.Arch
-
+end AdvancedCryptography.ExpLUT.Arch

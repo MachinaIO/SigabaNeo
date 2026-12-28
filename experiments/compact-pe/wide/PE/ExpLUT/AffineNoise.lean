@@ -9,7 +9,7 @@ most γ each round. The initial potential has no additional power of D.
 This is useful for radix changes with a large digit bound.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Bounds
+namespace AdvancedCryptography.ExpLUT.Bounds
 open SigabaNeo.Lattices
 
 variable {R : Type*} [CommRing R] (S : Setting R)
@@ -58,4 +58,4 @@ theorem potential_pow {bw ed et x β χ C v T Tm : ℕ}
   exact (Nat.le_add_right _ _).trans (h.trans
     (pmul hγ (padd (pmono hv (by omega : x ≤ x + et + 4)) h16)))
 
-end AdvancedEncryption.ExpLUT.Bounds
+end AdvancedCryptography.ExpLUT.Bounds

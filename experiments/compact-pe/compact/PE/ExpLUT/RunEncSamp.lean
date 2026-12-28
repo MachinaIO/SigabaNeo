@@ -11,7 +11,7 @@ store (`chain`); the contents of `ct` after the samplers are `ct0` (`ct_regions`
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
 
@@ -749,4 +749,4 @@ theorem sampStmt (h0 : H.coins 0 = pure []) (hs : Tiles.SplitCoins H) : SampStmt
 
 end Run
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun
+end AdvancedCryptography.ExpLUT.Arch.EncRun

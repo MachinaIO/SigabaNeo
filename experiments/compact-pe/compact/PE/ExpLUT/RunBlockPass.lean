@@ -11,7 +11,7 @@ Generic single and double instruction loops over `x1`, and their instances:
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset Schoolbook
 
 namespace PassRun
@@ -486,4 +486,4 @@ theorem front_run {f : Mem D} {x y : Mem D} (r : Ready p D e)
   · rw [i4 _ (by omega) (by omega), i3 _ (Or.inr (by omega)), k2 _ hz,
       i1 _ (Or.inr (by omega)), k0 _ hz']
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks

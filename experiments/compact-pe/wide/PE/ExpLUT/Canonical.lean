@@ -10,7 +10,7 @@ with `idx j = g^j`, `g = gGen n W = 1 + 2n/W` (§3.2). The group law in exponent
 (`lemma8_canon`, from `ExpRing.lut_alpha_pow`, `ExpRing.lut_vcoef_pow`).
 -/
 
-namespace AdvancedEncryption.ExpLUT
+namespace AdvancedCryptography.ExpLUT
 
 open SigabaNeo.Lattices
 
@@ -59,4 +59,4 @@ theorem lemma8_canon (E : ExpRing R) {b : ℕ} (hb : E.W = 2 ^ b) (h2 : 2 * E.W 
     Lemma8 (canonSetting E hb h2 D hg digitBound) :=
   fun L => ⟨fun _ hu => E.lut_alpha_pow hb h2 L hu, fun _ hu => E.lut_vcoef_pow hb h2 L hu⟩
 
-end AdvancedEncryption.ExpLUT
+end AdvancedCryptography.ExpLUT

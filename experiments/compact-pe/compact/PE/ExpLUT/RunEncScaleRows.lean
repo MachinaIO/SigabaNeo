@@ -5,7 +5,7 @@ import PE.ExpLUT.RunEncSteps
 noncomputable section
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.ScaleRows
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.ScaleRows
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
 
@@ -35,4 +35,4 @@ theorem row_eq (u x : ℕ → Rg D) (j r : ℕ) (hr : r < C2 D) :
 
 theorem volume (D : Dims) : G4 D * C2 D = CD D := by unfold G4 C2 CD; ring
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.ScaleRows
+end AdvancedCryptography.ExpLUT.Arch.EncRun.ScaleRows

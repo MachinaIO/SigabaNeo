@@ -11,7 +11,7 @@ controls both a conditional pop and the commit of the staged inverse.
 
 noncomputable section
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.OrderedBack
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.OrderedBack
 open SigabaNeo SigabaNeo.Lattices SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree Sweep
 
 variable {D : Dims} {κ r R v i j n z a m : ℕ} {p : Plan} {e : Env}
@@ -691,4 +691,4 @@ theorem speedup (S κ : ℕ) (hs : 0 < S) (op : Node) :
 
 end Cost
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.OrderedBack
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.OrderedBack

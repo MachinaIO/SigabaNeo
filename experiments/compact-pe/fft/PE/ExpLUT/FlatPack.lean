@@ -15,7 +15,7 @@ in execution order, so the corresponding read addresses compose right to left.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FlatPack
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FlatPack
 open SigabaNeo SigabaNeo.Lattices Cslib Dim CoeffFFT FlatTree FlatFFT
 
 variable {D : Dims} {R d c k n t u : ℕ}
@@ -776,4 +776,4 @@ theorem physical (D : Dims) (h : Room R s) :
     · exact routes_physical D (odd_legal h).rev f hf
 
 end Wire
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FlatPack
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FlatPack

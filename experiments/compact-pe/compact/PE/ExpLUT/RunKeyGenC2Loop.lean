@@ -13,9 +13,9 @@ loop, `key` holds `assemble x z` with `x = p − T z` for the real trapdoor `T` 
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch.KGC2
+namespace AdvancedCryptography.ExpLUT.Arch.KGC2
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedEncryption.ExpLUT.Arch
+open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch
 
 /-! ### The nodes -/
 
@@ -146,4 +146,4 @@ theorem gk_last (T : Matrix (Wb D) (Fin (setting D).τ) (Rg D)) (z : Samplers.ZI
 
 end Generic
 
-end AdvancedEncryption.ExpLUT.Arch.KGC2
+end AdvancedCryptography.ExpLUT.Arch.KGC2

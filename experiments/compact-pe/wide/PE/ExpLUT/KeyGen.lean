@@ -27,13 +27,13 @@ and the key is `assemble x z`. The public map on the short part is `x ↦ M_F (x
   same `pubShort`, `gadZ`, `dec`, `Big` and `Small`.
 -/
 
-namespace AdvancedEncryption.ExpLUT
+namespace AdvancedCryptography.ExpLUT
 
 open SigabaNeo.Lattices Matrix
 open scoped ENNReal
 
 variable {R : Type*} [CommRing R] {S : Setting R} {Wb J Pos : Type*} [Fintype Wb] [Fintype J]
- 
+
 
 /-- The short coordinates of a key: the `Ā` columns of the blocks `β_i`, the blocks `η_{i,k}`
 and the last `2τ` columns. -/
@@ -219,4 +219,4 @@ theorem rowBnd_realTrap (N : NormSpec S) (T : Matrix Wb (Fin S.τ) R) (BT : ℕ)
       nrm_dotProduct_le ht (k := fun c => z (i, c)) (K := S.digitBound) (fun c => hz _)
   · simp [realTrap, N.nrm_zero]
 
-end AdvancedEncryption.ExpLUT
+end AdvancedCryptography.ExpLUT

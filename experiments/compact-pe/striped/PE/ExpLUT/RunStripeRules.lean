@@ -10,7 +10,7 @@ argument, while extraction is on the canonical representative.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 abbrev Bank (D : Dims) := String → Mem D
@@ -118,4 +118,4 @@ structure Params (D : Dims) (p : Plan) (e : Env) : Prop where
   n : e "n" = p.B * p.m
   width : span p < D.q
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

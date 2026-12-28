@@ -13,10 +13,10 @@ The stores of the run (`Base`, `Fr`), and one iteration of the loop of the table
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch.KGA
+namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Matrix
-open AdvancedEncryption.ExpLUT.Arch
+open AdvancedCryptography.ExpLUT.Arch
 
 /-! ### Stores -/
 
@@ -189,4 +189,4 @@ theorem lut_step {env : String → ℕ} (he : EnvA D κ env) {jj : ℕ} (hj : en
 
 end Run
 
-end AdvancedEncryption.ExpLUT.Arch.KGA
+end AdvancedCryptography.ExpLUT.Arch.KGA

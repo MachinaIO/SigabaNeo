@@ -11,7 +11,7 @@ The coefficient modulus, flooding width and key boxes stay fixed.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Wide
+namespace AdvancedCryptography.ExpLUT.Wide
 open SigabaNeo.Lattices Dim Bounds
 
 variable (D : Dims) {h t : ℕ}
@@ -152,4 +152,4 @@ theorem margin {T : ℕ} (hT : T ≤ κ) :
   show _ < 2 ^ modBits S κ - 1
   omega
 
-end AdvancedEncryption.ExpLUT.Wide
+end AdvancedCryptography.ExpLUT.Wide

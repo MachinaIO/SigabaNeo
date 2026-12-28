@@ -14,7 +14,7 @@ controlled flips exchanging arbitrary bits is needed.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.GapRotate
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.GapRotate
 open SigabaNeo Cslib Dim CoeffFFT FlatTree FlatFFT
 open FlatPack (Room Legal mu columns pitch toggle keep subtract moves moves_at pull_append)
 
@@ -727,4 +727,4 @@ theorem level (hr : R = 2*v+6) (alloc : 2^R ≤ span p)
   simpa only [zero_add, Sweep.changeLevel, Bool.false_eq_true, ite_false] using result i hi
 
 end Driver
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.GapRotate
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.GapRotate

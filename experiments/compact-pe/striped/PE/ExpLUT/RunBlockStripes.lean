@@ -15,7 +15,7 @@ for all frequencies together. SubGrid uses a shorter digit clock.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
 
 def slice (h i x : ℕ) := x / 2^(h*i) % 2^h
@@ -580,5 +580,4 @@ def lgF (S : ℕ) : Size := .add ell (.const (addr S + 5))
 def lgT : Size := .add (.clog2 (.add ell 8)) 1
 
 end Slots
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
-
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

@@ -34,12 +34,12 @@ The statistical distances of `advantage_le` at `dims Sw κ`:
 set_option linter.unusedSectionVars false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Hide
+namespace AdvancedCryptography.ExpLUT.Hide
 
 open SigabaNeo.Primitives
 
-open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices Cslib Cslib.Probability AdvancedEncryption.PE
-open AdvancedEncryption.PE.BranchingProgram Dim Samplers Arch Bounds
+open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices Cslib Cslib.Probability AdvancedCryptography.PE
+open AdvancedCryptography.PE.BranchingProgram Dim Samplers Arch Bounds
 open scoped ENNReal
 
 /-- The programs of an implementation are those of `explut`. -/
@@ -390,4 +390,4 @@ theorem eventually_loss_le :
 
 end Stat
 
-end AdvancedEncryption.ExpLUT.Hide
+end AdvancedCryptography.ExpLUT.Hide

@@ -4,7 +4,7 @@ import PE.ExpLUT.Impl.LogHalf
 /-! # The second transform, with interleaved digit products -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph
 
 namespace Grid
@@ -223,5 +223,4 @@ def oneSlot : Node := .seq [Slots.prepare "PX" "X", Slots.prepare "PY" "Y", kern
 def points : Node := .seq [Slots.setup, .loop "slot" Slots.count oneSlot]
 
 end SubGrid
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
-
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

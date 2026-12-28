@@ -2,7 +2,7 @@ import PE.ExpLUT.RunStripeTransfers
 
 /-! # Exporting the interleaved product to the outer transform -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 namespace StripeExport
@@ -61,4 +61,4 @@ theorem export_stripe (pk : PackSpec) : ExportSpec := by
     rw [hg]
     exact ⟨fun _ hi => upd_mid hi, upd_ge (by omega), fun _ hb => lookup_put_ne' _ _ _ _ hb⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

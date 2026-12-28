@@ -22,7 +22,7 @@ on the ciphertext.
   `c : ⟦μ s⟧^A_s`, `Aut_k(c) : ⟦σ_k(μ) s⟧^{H_k G⁻¹(A'_k)}_s`.
 -/
 
-namespace AdvancedEncryption.ExpLUT
+namespace AdvancedCryptography.ExpLUT
 
 open SigabaNeo.Lattices Matrix
 
@@ -199,4 +199,4 @@ theorem encodes_aut (k k' : ℕ) (hkk' : ∀ a, S.E.σ k (S.E.σ k' a) = a) (sb 
   have hr := encodes_mul hσ (isGC_gcAut k k' hkk' sb hh') hd
   exact encodes_maskSwitch hh hr
 
-end AdvancedEncryption.ExpLUT
+end AdvancedCryptography.ExpLUT

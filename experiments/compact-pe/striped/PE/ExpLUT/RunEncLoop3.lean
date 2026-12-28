@@ -6,7 +6,7 @@ import PE.ExpLUT.RunEncBody
 
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
 open Blocks.Stripes
@@ -307,5 +307,4 @@ theorem loop3Stmt (hS : 0 < S) : Loop3Stmt κ m S H := by
   obtain ⟨t,rt,τ,hτ,hmp,hsv,hone,hct,_,lk⟩ := this
   exact ⟨t,rt,lk,τ,hτ,hmp,hsv,hone,hct,fun _ _ => rfl⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun
-
+end AdvancedCryptography.ExpLUT.Arch.EncRun

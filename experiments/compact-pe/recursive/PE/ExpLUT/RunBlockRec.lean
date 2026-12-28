@@ -35,7 +35,7 @@ operations per slot, `O(N B')` per block product, below the outer transforms `O(
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
 
 section Algebra
@@ -1423,4 +1423,4 @@ theorem recGrid_rate (S : ℕ) :
       ((h2.mul (h2.mul hm)).pow 2)
   exact ⟨hg, hg.mul (hk.mul ((hk.clog (by decide)).add h1)), hg.mul (hB'.mul hk)⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks

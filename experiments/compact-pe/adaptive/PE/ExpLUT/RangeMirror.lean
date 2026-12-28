@@ -13,7 +13,7 @@ pairs. Only the proofs compute a difference or divide by two.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.RangeMirror
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.RangeMirror
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatFFT
 open Sweep (scanTo writes_before writes_other writes_frame)
 open Sweep.Router (At high_bound active_one)
@@ -804,4 +804,4 @@ theorem full_order (S : ℕ) (lowerBit : ℕ → ℕ) (hl : ∀ κ, lowerBit κ 
 
 end Cost
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.RangeMirror
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.RangeMirror

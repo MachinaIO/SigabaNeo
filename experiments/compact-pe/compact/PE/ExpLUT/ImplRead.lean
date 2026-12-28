@@ -1,6 +1,6 @@
 import PE.ExpLUT.Impl.WordsReadFrame
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 open SigabaNeo SigabaNeo.Graph
 
 /-- Give the reader a total shape even off the domain of its tape certificate. -/
@@ -32,4 +32,4 @@ def ReadFrame.tm : Impl ReadFrame where
     rw [readFrame_eq ha]
     exact h.correct ps xs ha
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

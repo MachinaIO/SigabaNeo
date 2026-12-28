@@ -2,7 +2,7 @@ import PE.ExpLUT.StableFlags
 
 /-! # Matching the word machine to a stable selection on ring elements -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.StableRoute
+namespace AdvancedCryptography.ExpLUT.Arch.StableRoute
 open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.IRMachines
 open FrameRead (Word Cmd changeTape readNext readEnd clearLast)
 open PaddedFlood (idle right left erase overwrite)
@@ -111,5 +111,4 @@ theorem machine_eq (D : Dims) (F : ℕ) (f g : ℕ → Bool) (x : Mem D) :
     omega
   simpa only [show (vals y (List.range F)).length = F by simp [vals]] using chunks_bits _ cap
 
-end AdvancedEncryption.ExpLUT.Arch.StableRoute
-
+end AdvancedCryptography.ExpLUT.Arch.StableRoute

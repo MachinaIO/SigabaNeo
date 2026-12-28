@@ -13,10 +13,10 @@ set_option linter.overlappingInstances false
 set_option linter.unusedSimpArgs false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
-open AdvancedEncryption.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### A call with two inputs and three outputs -/
 
@@ -725,5 +725,4 @@ theorem headStmt (hS : 0 < S) : HeadStmt κ m S H := by
 
 end Main
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun
-
+end AdvancedCryptography.ExpLUT.Arch.EncRun

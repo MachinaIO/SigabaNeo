@@ -12,7 +12,7 @@ The operational proofs use these same nodes, including array traffic.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 open SigabaNeo SigabaNeo.Graph
 
 section
@@ -514,4 +514,4 @@ def encBody : Node :=
 
 end
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun
+end AdvancedCryptography.ExpLUT.Arch.EncRun

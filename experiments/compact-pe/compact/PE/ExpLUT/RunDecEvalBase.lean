@@ -14,10 +14,10 @@ set_option linter.overlappingInstances false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Matrix Dim
-open AdvancedEncryption.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### Loops with an index-dependent invariant -/
 
@@ -191,4 +191,4 @@ theorem eval_lutCoefs {ps : List Size} {x y z : Ref} {env : String → ℕ} {s :
 
 end Run
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

@@ -6,7 +6,7 @@ set_option maxRecDepth 100000
 set_option maxHeartbeats 1200000
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
-namespace AdvancedEncryption.ExpLUT.Arch.ShortRead
+namespace AdvancedCryptography.ExpLUT.Arch.ShortRead
 open SigabaNeo SigabaNeo.Graph
 
 theorem after_given (S κ : ℕ) (u : Word) (ws : List Word) (D : ℕ) :
@@ -292,4 +292,4 @@ theorem field_step {src : String} {s : Store}
 
 end Nodes
 
-end AdvancedEncryption.ExpLUT.Arch.ShortRead
+end AdvancedCryptography.ExpLUT.Arch.ShortRead

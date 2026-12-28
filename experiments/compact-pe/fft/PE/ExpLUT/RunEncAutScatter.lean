@@ -17,7 +17,7 @@ scratch buffer are clobbered.
 noncomputable section
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.AutScatter
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.AutScatter
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
 open Schoolbook
@@ -505,4 +505,4 @@ theorem out_autScatter {src dst sc : RB} {idx : Index} {sz : Size} {n o W M j : 
   obtain ⟨w, hrt, hl⟩ := hI
   exact ⟨w, t, e, hrt, hl⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.AutScatter
+end AdvancedCryptography.ExpLUT.Arch.EncRun.AutScatter

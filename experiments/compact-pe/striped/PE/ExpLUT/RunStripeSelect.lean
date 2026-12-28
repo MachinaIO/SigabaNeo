@@ -2,7 +2,7 @@ import PE.ExpLUT.RunStripeLowerSpec
 
 /-! # Lowering a scratch-bank selection to graph execution -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph
 
 /-- Read the control and the chosen source from the original store, then write
@@ -29,4 +29,4 @@ theorem select_bank (rd : ReadSpec) (wr1 : WriteSpec) : SelectSpec := by
   · change ∀ w ∈ [v.val], w < 2 ^ e "K"
     simpa only [hk, List.mem_singleton, forall_eq] using word_bound v
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

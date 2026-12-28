@@ -18,7 +18,7 @@ write is `upd` (`wr_rlist`).
 
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
 
@@ -353,4 +353,4 @@ theorem rcopy {env : String → ℕ} {b0 bo : RB} {i0 io : Index} {c : Size} {o0
 
 end Calls
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun
+end AdvancedCryptography.ExpLUT.Arch.EncRun

@@ -10,7 +10,7 @@ and runs exactly `Nat.size K` double-and-add rounds over the low bits of the
 first operand, counted by a copy of the width tape.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.LogHalf
+namespace AdvancedCryptography.ExpLUT.Arch.LogHalf
 open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog
 open SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTArith
 
@@ -716,9 +716,9 @@ theorem mul_eq {K : ℕ} [NeZero (modQ K)] (hk : 0 < K) (x y : ZMod (modQ K))
 
 end MulField
 
-end AdvancedEncryption.ExpLUT.Arch.LogHalf
+end AdvancedCryptography.ExpLUT.Arch.LogHalf
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 open SigabaNeo.Graph
 
 def LogMul := LogHalf.mulIr
@@ -727,4 +727,4 @@ def WordHalf := LogHalf.halfIr
 noncomputable def LogMul.tm : Impl LogMul := LogHalf.mulImpl
 noncomputable def WordHalf.tm : Impl WordHalf := LogHalf.halfImpl
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

@@ -11,7 +11,7 @@ inequalities between sizes that `Safe` produces.
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph
 
@@ -259,4 +259,4 @@ macro "sf_safe" : tactic => `(tactic| (
     | (rename_i r hr c hc; (with_reducible refine ct_cell_bound hc hr ?_); clear hc hr c r; sf_arith)
     | sf_arith))
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

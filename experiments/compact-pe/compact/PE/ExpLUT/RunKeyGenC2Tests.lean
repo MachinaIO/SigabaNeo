@@ -12,9 +12,9 @@ set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 set_option maxHeartbeats 800000
 
-namespace AdvancedEncryption.ExpLUT.Arch.KGC2
+namespace AdvancedCryptography.ExpLUT.Arch.KGC2
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedEncryption.ExpLUT.Arch
+open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch
 open Classical
 
 /-- A one-element buffer written whole. -/
@@ -262,4 +262,4 @@ theorem run_loop2 (sb : Store) (hfit : Fits (explutGraph S) κ (envG S κ) sb)
 
 end Run
 
-end AdvancedEncryption.ExpLUT.Arch.KGC2
+end AdvancedCryptography.ExpLUT.Arch.KGC2

@@ -4,7 +4,7 @@ import PE.ExpLUT.RunStripeProduct
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
@@ -176,4 +176,4 @@ theorem then_columns {D : Dims} {κ : ℕ} {a : Plan} {env : Env}
     (fun _ hb hx => by rw [Function.update_of_ne hb,Function.update_of_ne hx]) ha hl
   exact ⟨t',by rw [Node.runAll_cons,rt,LawfulFailure.pure_eq,pure_bind,r'],h'⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

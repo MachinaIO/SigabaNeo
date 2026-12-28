@@ -16,7 +16,6 @@ from unittest import mock
 import prepare
 
 sys.path.insert(0, str(prepare.ROOT / "python"))
-sys.path.insert(0, str(prepare.BASE))
 
 import score_pe  # noqa: E402
 from sigaba_runtime import digest, fingerprint  # noqa: E402
@@ -47,29 +46,65 @@ class Experiment(unittest.TestCase):
                     self.assertEqual(original[path], files[path], path)
                 for entry in reference["modules"]:
                     self.assertEqual(files[entry["source"]], entry["text"].encode())
-                if not (prepare.HERE / "evidence" / (name + "-verdict.json")).exists():
+                if name != "timeline":
                     continue
                 verdict = evidence(name + "-verdict")
                 self.assertEqual(source_digest(files), verdict["sourceDigest"])
                 for key in ("approvalDigest", "coreDigest", "leanToolchain"):
                     self.assertEqual(reference[key], verdict[key])
-                if name == "compact":
-                    self.assertNotEqual(verdict["verdict"], "verified")
-                    self.assertFalse(verdict["ledgerEligible"])
-                    continue
                 self.assertEqual(verdict["problem"], reference["problem"])
+                self.assertEqual(verdict["module"], "PE.ExpLUT")
+                self.assertEqual(verdict["theorem"], "AdvancedCryptography.ExpLUT")
                 self.assertEqual(verdict["theorem"], evidence(name + "-score")["submission"])
                 self.assertEqual(verdict["verdict"], "verified")
                 self.assertTrue(verdict["approvedProblemMatched"] and verdict["ledgerEligible"])
                 self.assertEqual(verdict["replayedModules"], len(verdict["replayed"]))
                 self.assertIn(verdict["module"], verdict["replayed"])
                 self.assertLessEqual(set(verdict["axioms"]), {"propext", "Classical.choice", "Quot.sound"})
+                self.assertEqual(verdict["paper"]["mode"], "equations")
+                self.assertEqual([p["algorithm"] for p in verdict["paper"]["pages"]],
+                                 ["setup", "enc", "keyGen", "dec", "Sim"])
+
+    def test_archived_evidence(self):
+        old, current = evidence("archive/problem"), evidence("problem")
+        self.assertEqual(old["problem"].replace("AdvancedEncryption", "AdvancedCryptography"),
+                         current["problem"])
+        self.assertEqual(
+            {m["source"]: m["text"].replace("AdvancedEncryption", "AdvancedCryptography")
+             for m in old["modules"]},
+            {m["source"]: m["text"] for m in current["modules"]},
+        )
+        for name in ("compact", "recursive", "striped", "adaptive", "timeline"):
+            with self.subTest(variant=name):
+                verdict = evidence("archive/" + name + "-verdict")
+                for key in ("approvalDigest", "coreDigest", "leanToolchain"):
+                    self.assertEqual(old[key], verdict[key])
+                self.assertEqual(verdict["theorem"], evidence("archive/" + name + "-score")["submission"])
+                if name == "compact":
+                    self.assertEqual(verdict["verdict"], "rejected")
+                    self.assertFalse(verdict["ledgerEligible"])
+                else:
+                    self.assertEqual(verdict["problem"], old["problem"])
+                    self.assertEqual(verdict["verdict"], "verified")
+                    self.assertTrue(verdict["approvedProblemMatched"] and verdict["ledgerEligible"])
+        for name in ("original", "timeline"):
+            archived = evidence("archive/" + name + "-score")
+            native = evidence(name + "-score")
+            for key in ("score", "rates", "uniqueIRCount", "uniqueIRSum"):
+                self.assertEqual(archived[key], native[key], (name, key))
+            # The namespace change affects some hashes. Compare every named
+            # group and its cost in addition to the overall multiplicities.
+            self.assertCountEqual(
+                [(ir["names"], ir["rate"]) for ir in archived["uniqueIRs"]],
+                [(ir["names"], ir["rate"]) for ir in native["uniqueIRs"]],
+            )
 
     def test_scores(self):
-        for path in sorted((prepare.HERE / "evidence").glob("*-score.json")):
-            with self.subTest(file=path.name):
+        for path in sorted((prepare.HERE / "evidence").rglob("*-score.json")):
+            with self.subTest(file=path.relative_to(prepare.HERE)):
                 score = json.loads(path.read_bytes())
-                self.assertEqual(score["problem"], score_pe.PROBLEM)
+                reference = json.loads((path.parent / "problem.json").read_bytes())
+                self.assertEqual(score["problem"], reference["problem"])
                 self.assertEqual(tuple(score["order"]), score_pe.PRIORITY)
                 self.assertEqual(score_pe.pack(score["rates"]), score["score"])
                 irs = score["uniqueIRs"]
@@ -99,11 +134,13 @@ class Experiment(unittest.TestCase):
 
     def test_default_uses_best_verified_variant(self):
         verified = []
-        for path in (prepare.HERE / "evidence").glob("*-verdict.json"):
+        for path in (prepare.HERE / "evidence").rglob("*-verdict.json"):
             verdict = json.loads(path.read_bytes())
-            if verdict["verdict"] == "verified" and verdict["ledgerEligible"]:
+            if (verdict["verdict"] == "verified" and verdict["ledgerEligible"]
+                    and verdict["approvedProblemMatched"]):
                 name = path.name.removesuffix("-verdict.json")
-                verified.append((evidence(name + "-score")["score"], name))
+                score = json.loads((path.parent / (name + "-score.json")).read_bytes())
+                verified.append((score["score"], name))
         with mock.patch.object(sys, "argv", ["prepare.py", "--check"]), contextlib.redirect_stdout(io.StringIO()) as out:
             prepare.main()
         self.assertEqual(min(verified)[1], out.getvalue().split()[0])
@@ -124,6 +161,12 @@ class Experiment(unittest.TestCase):
                 prepare.main()
                 self.assertEqual(source.stat().st_mtime_ns, before.st_mtime_ns)
                 self.assertEqual(cache.read_bytes(), b"cached")
+                extra = project / "Local.lean"
+                extra.write_bytes(b"-- additional verifier input\n")
+                with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                    prepare.main()
+                self.assertEqual(extra.read_bytes(), b"-- additional verifier input\n")
+                extra.unlink()
                 source.write_bytes(b"-- local changes\n")
                 with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                     prepare.main()

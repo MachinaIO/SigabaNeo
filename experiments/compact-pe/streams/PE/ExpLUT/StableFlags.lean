@@ -3,7 +3,7 @@ import PE.ExpLUT.StreamRoute
 
 /-! # Canonical controls for whole-word routing -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.StableRoute
+namespace AdvancedCryptography.ExpLUT.Arch.StableRoute
 open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.IRMachines
 open FrameRead (Word Cmd changeTape readNext readEnd clearLast)
 open PaddedFlood (idle right left erase overwrite)
@@ -123,5 +123,4 @@ theorem scatter_false {t : List Target} (h : Uniform t false) (d : List Target) 
       ih (fun z hz => h _ (List.mem_cons_of_mem _ hz)),List.replicate_succ]
     rfl
 
-end AdvancedEncryption.ExpLUT.Arch.StableRoute
-
+end AdvancedCryptography.ExpLUT.Arch.StableRoute

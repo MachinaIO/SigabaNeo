@@ -16,7 +16,7 @@ folded in place into `x1[0]`, and a copy of `c` into `x1[1]`. Repeated doubling 
 noncomputable section
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.RowSeed
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.RowSeed
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
 
@@ -356,4 +356,4 @@ theorem out_rows (u v : ℕ → Rg D) (hu16 : ∀ j, cnorm (u j) ≤ 16) (hr : R
       (Function.update (Function.update σ .x1 w) .big2 (scaleGF D u v)) :=
   out_rowsFrom hH0 .sv u v (by simp [RB.len]) (by decide) (by decide) hu16 hr hN hK hc hg hu hv0 hv1
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.RowSeed
+end AdvancedCryptography.ExpLUT.Arch.EncRun.RowSeed

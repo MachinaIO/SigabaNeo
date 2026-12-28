@@ -11,7 +11,7 @@ one equation per size (`oenv_X`), and the basic ones in terms of the dimensions 
 
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Red.Oracle
+namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
 open SigabaNeo.Graph Arch Dim
 
@@ -208,4 +208,4 @@ theorem oenv_mb_eq : C.oenv "mb" = C.D.mb := by
 theorem oenv_W_eq : C.oenv "W" = 2 ^ C.D.b := by rw [oenv_W, oenv_b_eq]
 theorem oenv_fl_eq : C.oenv "fl" = floodBits C.S C.κ := by rw [oenv_fl, oenv_u_eq]; rfl
 
-end AdvancedEncryption.ExpLUT.Red.Oracle
+end AdvancedCryptography.ExpLUT.Red.Oracle

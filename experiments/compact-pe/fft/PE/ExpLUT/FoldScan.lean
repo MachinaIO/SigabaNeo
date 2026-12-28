@@ -14,7 +14,7 @@ the zero used to clear it.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FoldScan
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FoldScan
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds Choice scanTo)
 open CoeffFFT (tab_at)
@@ -457,4 +457,4 @@ theorem largest_order (S : ℕ) (ha : a < 2) :
 
 end Cost
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FoldScan
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FoldScan

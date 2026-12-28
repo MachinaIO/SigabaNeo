@@ -10,7 +10,7 @@ PX and PY. Only the normalized product travels back from PZ to x1.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 variable {D : Dims} {κ S : ℕ} {p a : Plan} {e : Env} {u : Units}
@@ -167,4 +167,3 @@ theorem schedule_run (move : TransferSpec) (back : InverseSpec)
   · simp only [fullSchedule,Node.runAll_append,r₁,r₂,r₃,LawfulFailure.pure_eq,pure_bind]
   · intro b hn hs
     rw [l₃ b hn,l₂ b hn hs,l₁ b hn]
-

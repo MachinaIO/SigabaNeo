@@ -10,7 +10,7 @@ The main entry point is `Sweep.core`. Its proof is in `FFTCore`.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 open SigabaNeo SigabaNeo.Graph Stripes Stripes.Grid
 
 namespace Sweep
@@ -835,4 +835,4 @@ def core : Node := .seq [
 
 end Sweep
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks

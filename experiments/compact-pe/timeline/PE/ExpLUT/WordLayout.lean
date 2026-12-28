@@ -4,7 +4,7 @@ import PE.ExpLUT.WordAxis
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordLayout
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordLayout
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds transfer transfer_run constant constant_run scanTo writes_before writes_frame)
 open FlatPass (rows)
@@ -123,4 +123,4 @@ theorem begin_run (inv : Bool) (h : Bounds D p e r R v) (alloc : 2^R ≤ span p)
   · exact front_run h alloc hg hd ms xs
   · exact inject_run h alloc hg hd ms xs
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordLayout
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordLayout

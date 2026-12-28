@@ -6,7 +6,7 @@ import PE.ExpLUT.RunEncBody
 
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
 
@@ -46,4 +46,4 @@ theorem preStmt : PreStmt κ m S H := by
       Function.update_of_ne (show RB.ct ≠ RB.x1 by decide), hct]; rfl
 
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun
+end AdvancedCryptography.ExpLUT.Arch.EncRun

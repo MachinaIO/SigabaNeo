@@ -9,7 +9,7 @@ copies, unpriced gathers, or assumptions about scratch contents are needed.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
 
 variable {D : Dims} {κ F : ℕ} {p : Plan} {e : Env} {s : Bank D} {z : String}
@@ -135,4 +135,4 @@ theorem scan_run (o : LaneOp) (h : Room D p e F) (hz : z ∈ localNames) (hu : z
     exact lane_run _ h hz ha hj
   rwa [h0] at r
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep

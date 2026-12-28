@@ -2,7 +2,7 @@ import PE.ExpLUT.Impl.PaddedFlood
 
 /-! # Stable selection and scatter with two sequential heads -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.StableRoute
+namespace AdvancedCryptography.ExpLUT.Arch.StableRoute
 open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.IRMachines
 open FrameRead (Word Cmd changeTape readNext readEnd clearLast)
 open PaddedFlood (idle right left erase overwrite)
@@ -128,5 +128,4 @@ theorem finish (u : Option Bool) (a b c d x : Word) :
   exact transition p r (u := left) (v := left) (w := left) (readEnd _) rfl (readEnd _)
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
-end AdvancedEncryption.ExpLUT.Arch.StableRoute
-
+end AdvancedCryptography.ExpLUT.Arch.StableRoute

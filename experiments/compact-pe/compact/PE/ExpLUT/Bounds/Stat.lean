@@ -20,7 +20,7 @@ Each bound is first proved generically in `D` (no instance is synthesized at a c
 and then instantiated.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Bounds
+namespace AdvancedCryptography.ExpLUT.Bounds
 
 open SigabaNeo.Lattices Cslib Dim
 open scoped ENNReal
@@ -236,4 +236,4 @@ theorem unif_room_of_le {p : ℕ} (hp : p ≤ 6 * volume S κ) :
   have := room S κ
   omega
 
-end AdvancedEncryption.ExpLUT.Bounds
+end AdvancedCryptography.ExpLUT.Bounds

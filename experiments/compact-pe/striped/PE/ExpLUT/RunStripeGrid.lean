@@ -7,10 +7,10 @@ import PE.ExpLUT.RunStripeSetup
 
 /-! # Verified execution of the interleaved convolution and setup -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 
 theorem run_grid : GridSpec := grid_of_ticks init_grid load_grid fold_grid
 
 theorem run_config : ConfigSpec := configure_grid slide_grid
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

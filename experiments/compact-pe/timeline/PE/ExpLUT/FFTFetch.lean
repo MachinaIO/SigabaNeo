@@ -5,7 +5,7 @@ import PE.ExpLUT.WordLayout
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds transfer transfer_run constant constant_run scanTo writes_before writes_frame)
 open FlatPass (rows)
@@ -89,4 +89,4 @@ theorem cast_eq {j k : ℕ} (hj : j < D.q) (hk : k < D.q) :
 theorem cast_zero {j : ℕ} (hj : j < D.q) : ((j : ZMod D.q) = 0) ↔ j = 0 := by
   simpa using cast_eq (k := 0) hj (lt_trans Nat.zero_lt_one D.one_lt_q)
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline

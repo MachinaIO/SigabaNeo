@@ -9,7 +9,7 @@ below distinguish an individual gadget from its family of digit encodings.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Wide
+namespace AdvancedCryptography.ExpLUT.Wide
 
 open SigabaNeo.Lattices Cslib Dim
 
@@ -115,5 +115,4 @@ theorem result (hc : D.K ≤ h * t) {Pos : Type} (F : BP Pos)
       ((F.eval x : Rg D) • sec sb) (evalErr F pp ct x er) (evalCT F pp ct) :=
   encodes_eval (table_law D hc) F hF pp ct hx hok
 
-end AdvancedEncryption.ExpLUT.Wide
-
+end AdvancedCryptography.ExpLUT.Wide

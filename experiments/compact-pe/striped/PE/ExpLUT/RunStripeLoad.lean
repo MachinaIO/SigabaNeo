@@ -3,7 +3,7 @@ import PE.ExpLUT.RunStripeContracts
 /-! # Loading the active words and advancing the queue in a grid tick -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
@@ -190,4 +190,4 @@ theorem load_grid : LoadSpec := by
   · intro j hj
     rw [q.pending j hj, first "Q" (by decide)]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

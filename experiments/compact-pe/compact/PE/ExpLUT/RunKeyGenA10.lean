@@ -10,10 +10,10 @@ and the table.
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch.KGA
+namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Matrix
-open AdvancedEncryption.ExpLUT.Arch
+open AdvancedCryptography.ExpLUT.Arch
 
 theorem evalPKAt_succ {D : Dims} {κ : ℕ} (mpk : MPKt D κ) (F : BP (Pos κ)) {i : ℕ} (hik : i < κ)
     (hread : (F.read i : ℕ) = i) :
@@ -125,4 +125,4 @@ theorem step_run (F : BP (Pos κ)) (hT : F.T = κ) {env : String → ℕ} (he : 
 
 end Run
 
-end AdvancedEncryption.ExpLUT.Arch.KGA
+end AdvancedCryptography.ExpLUT.Arch.KGA

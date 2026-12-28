@@ -10,7 +10,7 @@ sees the original bank. Only the final bulk copy changes R.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 namespace FoldGrid
@@ -199,4 +199,4 @@ theorem fold_grid : FoldSpec := by
   · intro i hi
     simp [writeRange, Nat.not_le_of_lt hi, h.frame "R" (by decide)]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

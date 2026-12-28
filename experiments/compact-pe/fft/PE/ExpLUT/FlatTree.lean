@@ -10,7 +10,7 @@ The two forward folds and the reverse fold use only public descriptors.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FlatTree
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FlatTree
 open SigabaNeo SigabaNeo.Lattices Cslib Dim Finset CoeffFFT
 
 structure Shape where
@@ -860,4 +860,4 @@ theorem envelope_order (S : ℕ) : IsTheta (envelope S).evalK ⟨3,4⟩ :=
   Size.order_sound (e := envelope S) rfl
 
 end Grid
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FlatTree
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FlatTree

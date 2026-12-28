@@ -12,10 +12,10 @@ in bounds; `sf_safe_trap` is `sf_safe` closing the abstracted term with `safe_tr
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch.KGC2.Words
+namespace AdvancedCryptography.ExpLUT.Arch.KGC2.Words
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedEncryption.ExpLUT.Arch Finset
-open AdvancedEncryption.ExpLUT.Arch.EncRun
+open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch Finset
+open AdvancedCryptography.ExpLUT.Arch.EncRun
 
 variable {D : Dims}
 
@@ -303,7 +303,7 @@ macro "sf_safe_trap" : tactic => `(tactic| (
     List.lookup_nil, le_refl, true_and, and_true, implies_true, Nat.mul_one, Nat.one_mul, bindVar]
   repeat' (first | apply And.intro | intro _ _)
   all_goals first
-    | (apply AdvancedEncryption.ExpLUT.Arch.KGC2.Words.safe_trapTermW_T <;>
+    | (apply AdvancedCryptography.ExpLUT.Arch.KGC2.Words.safe_trapTermW_T <;>
         first | assumption |
           (simp (config := {decide := true}) only [ite_true, ite_false, bindVar] <;> assumption))
     | (with_reducible exact tensor_scratch_bound _ _)
@@ -321,4 +321,4 @@ macro "sf_safe_trap" : tactic => `(tactic| (
     | (rename_i r hr c hc; (with_reducible refine ct_cell_bound hc hr ?_); clear hc hr c r; sf_arith)
     | sf_arith))
 
-end AdvancedEncryption.ExpLUT.Arch.KGC2.Words
+end AdvancedCryptography.ExpLUT.Arch.KGC2.Words

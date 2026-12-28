@@ -11,7 +11,7 @@ execution relation, with arbitrary contents of every other buffer.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset Schoolbook
 
 abbrev Mem (D : Dims) := Vec (ZMod D.q)
@@ -123,4 +123,4 @@ theorem Ready.of_bind (r : Ready p D e) (v : String) (i : ℕ)
     Ne.symm f, Ne.symm g, Ne.symm h, Ne.symm j, Ne.symm k, ite_false,
     r.k, r.n, r.b, r.m, r.aux, r.period, r.count, r.shift, r.power]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks

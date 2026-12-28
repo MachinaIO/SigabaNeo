@@ -9,7 +9,7 @@ key works for the transmitted payload, with the discarded coordinates set to
 zero by the receiver.
 -/
 
-namespace AdvancedEncryption.ExpLUT.PublicRow
+namespace AdvancedCryptography.ExpLUT.PublicRow
 open SigabaNeo.Lattices Matrix
 
 variable {R : Type} [CommRing R] [Fintype R] {S : Setting R} {Wb J Pos : Type}
@@ -77,4 +77,4 @@ theorem trial_le [DecidableEq R] (N : NormSpec S) (h8 : Lemma8 S) (M : HelperMap
   simp only [expand_pack, PMF.map_comp, Function.comp_def] at h ⊢
   exact h
 
-end AdvancedEncryption.ExpLUT.PublicRow
+end AdvancedCryptography.ExpLUT.PublicRow

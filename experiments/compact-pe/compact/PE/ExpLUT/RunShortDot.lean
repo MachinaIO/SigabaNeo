@@ -19,7 +19,7 @@ Runs of the nodes `ShortDot.shortProd`, `dotRowS` and `tensorRowsS` of `PE.ExpLU
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch.Short
+namespace AdvancedCryptography.ExpLUT.Arch.Short
 
 open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog
 open SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.Lattices
@@ -76,12 +76,12 @@ theorem times_raw (hk : 0 < K) {x y : ℕ} (hx : x ≤ modQ K) (hy : y ≤ modQ 
   split <;> simp
 
 end Raw
-end AdvancedEncryption.ExpLUT.Arch.Short
+end AdvancedCryptography.ExpLUT.Arch.Short
 
-namespace AdvancedEncryption.ExpLUT.Arch.ShortDot
+namespace AdvancedCryptography.ExpLUT.Arch.ShortDot
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib
-open AdvancedEncryption.ExpLUT.Arch Dim
+open AdvancedCryptography.ExpLUT.Arch Dim
 
 /-- The raw word at element `p` of buffer `b`. -/
 def wv (s : Store) (b : String) (p : ℕ) : ℕ := ((s.lookup b).getD #[]).toList.getD p 0
@@ -609,4 +609,4 @@ theorem writeResultS {x : Ref} {z : String} {rows : Size} {mm n ox : ℕ} {env :
     relems_rdRef ib (Nat.mul_le_mul_right D.N hcol), ha, hb, Nat.zero_add]
 
 end Run3
-end AdvancedEncryption.ExpLUT.Arch.ShortDot
+end AdvancedCryptography.ExpLUT.Arch.ShortDot

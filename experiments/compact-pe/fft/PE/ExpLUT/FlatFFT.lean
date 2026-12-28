@@ -9,7 +9,7 @@ order. Each butterfly reads the same old bank for both of its operands.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FlatFFT
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FlatFFT
 open CoeffFFT
 
 variable {R : Type*} [CommRing R] (p : Plan)
@@ -768,4 +768,4 @@ theorem evalPass_eq {w : ℕ} (hw : p.P = 2^w) (inv : Bool) (x : ℕ → Vec R) 
 
 end Linear
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FlatFFT
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FlatFFT

@@ -10,7 +10,7 @@ The bound allows unused high digits, including the exact fit `p.τ = h * τ`.
 
 noncomputable section
 
-namespace AdvancedEncryption.ExpLUT.Bridge.Wide
+namespace AdvancedCryptography.ExpLUT.Bridge.Wide
 
 open SigabaNeo SigabaNeo.Lattices Cslib Cslib.Probability
 open CircularRingLWE
@@ -183,6 +183,6 @@ theorem idealLaw_bind_decode {γ : Type} (F : Pair p τ → PMF γ) :
   rw [← idealLaw_decode p h τ hh fit, PMF.bind_map]
   rfl
 
-end AdvancedEncryption.ExpLUT.Bridge.Wide
+end AdvancedCryptography.ExpLUT.Bridge.Wide
 
 end

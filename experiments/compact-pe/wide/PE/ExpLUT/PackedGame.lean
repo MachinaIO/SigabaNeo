@@ -12,8 +12,8 @@ adaptive experiment, with no extra statistical loss.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.PublicRow
-open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices Cslib Cslib.Probability AdvancedEncryption.PE
+namespace AdvancedCryptography.ExpLUT.PublicRow
+open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices Cslib Cslib.Probability AdvancedCryptography.PE
 open scoped ENNReal
 
 variable {R : Type} [CommRing R] [Fintype R] [DecidableEq R] {S : Setting R} {Wb J Pos : Type}
@@ -123,4 +123,4 @@ theorem packed_advantage {impl : AImpl} {Sim : Program} {encMSK : Private S Wb J
           prob (onInst U P pw (encMPK ∘ pack) (encCT ∘ data) (keyW ∘ pack) half msgOf A (circUnif S Wb J) V') (guessOf U)| := by
   exact advantage_le (lift_laws hsim hL) hE hA hS hU hflood hR hfin
 
-end AdvancedEncryption.ExpLUT.PublicRow
+end AdvancedCryptography.ExpLUT.PublicRow

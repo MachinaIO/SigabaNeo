@@ -2,7 +2,7 @@ import PE.ExpLUT.StableStream
 
 /-! # The return sweep, tape cleanup, and exact length -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.StableRoute
+namespace AdvancedCryptography.ExpLUT.Arch.StableRoute
 open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.IRMachines
 open FrameRead (Word Cmd changeTape readNext readEnd clearLast)
 open PaddedFlood (idle right left erase overwrite)
@@ -96,5 +96,4 @@ theorem run_exact (t : List Target) (s : List Source) (ht : t.length = s.length)
     rw [← he] at h
     cases h
 
-end AdvancedEncryption.ExpLUT.Arch.StableRoute
-
+end AdvancedCryptography.ExpLUT.Arch.StableRoute

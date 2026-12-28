@@ -6,7 +6,7 @@ import PE.ExpLUT.RunEncBody
 
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
 
@@ -289,4 +289,4 @@ theorem loop3Stmt : Loop3Stmt κ m S H := by
       exact ⟨s'', h1, by rw [List.range_succ, List.foldl_append]; simpa using h2⟩)
   simpa [Size.eval] using this
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun
+end AdvancedCryptography.ExpLUT.Arch.EncRun

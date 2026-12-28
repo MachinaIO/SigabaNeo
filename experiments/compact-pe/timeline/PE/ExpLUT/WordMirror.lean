@@ -17,7 +17,7 @@ neighbor still holds its original value when read.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordMirror
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordMirror
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid FlatFFT
 open Sweep (Bounds)
 open Sweep.Router (active_one)
@@ -763,4 +763,4 @@ theorem scratch_exact (S κ : ℕ) :
 
 end Cost
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordMirror
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordMirror

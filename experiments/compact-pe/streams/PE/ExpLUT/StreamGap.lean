@@ -12,7 +12,7 @@ of a stable route. The fold uses the composition of two such enumerations.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.StreamGap
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.StreamGap
 open SigabaNeo Cslib Dim CoeffFFT FlatTree
 open StreamRoute (Matching rank route route_rank route_off)
 open FlatPack (Room mu moves moves_at)
@@ -561,5 +561,4 @@ theorem finish_eq (hd : g.e+3 ≤ R) (inv : Bool) (c : RotatePlanes.Plane) (y x 
     exact shrink_eq room (PostRanges.negate R g c y x) hi
   | true => exact closeFold_eq hd x hi
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.StreamGap
-
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.StreamGap

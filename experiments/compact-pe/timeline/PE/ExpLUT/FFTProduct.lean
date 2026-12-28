@@ -5,7 +5,7 @@ import PE.ExpLUT.FFTReverse
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline
 open SigabaNeo SigabaNeo.Lattices SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds transfer transfer_run constant constant_run scanTo writes_before writes_frame)
 open FlatPass (rows)
@@ -87,4 +87,4 @@ theorem both_run (ending : EndSpec D κ p r R v false op)
   change Sweep.result D r x y i = FlatTree.row D (2^r) (Sweep.result D r x y) 0 i
   simp [FlatTree.row,hi]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline

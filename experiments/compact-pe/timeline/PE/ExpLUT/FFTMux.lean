@@ -3,7 +3,7 @@ import PE.ExpLUT.FFTColumn
 /-! # Word-controlled moves and data selection on the entire live arena -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds writes_succ writes_current writes_other writes_before writes_frame)
 
@@ -49,4 +49,4 @@ theorem prefix_of (h : Has x 0 (2^R) y) {z : Mem D} (q : Has y 0 (2^R) z) :
   rw [h i hi]
   simpa using q i hi
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline

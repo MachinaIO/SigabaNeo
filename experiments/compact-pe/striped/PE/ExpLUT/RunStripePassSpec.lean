@@ -5,7 +5,7 @@ import PE.ExpLUT.RunStripeSlide
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 variable {D : Dims} {κ : ℕ} {p : Plan} {e : Env} {s t : Bank D}
@@ -127,4 +127,4 @@ def EmitSpec : Prop :=
         ((2 : ZMod D.q)^(D.K-1))^(p.l+1) * fold3 (e "n") (s "spread") i else 0) ∧
       (∀ i < e "slot"*(2*e "n"), t "PZ" i = s "PZ" i)
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

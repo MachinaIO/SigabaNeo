@@ -10,7 +10,7 @@ prefix of the destination. The suffix keeps its original words throughout.
 
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib
 
 namespace DecDigits
@@ -161,4 +161,4 @@ theorem ringResult {x z : String} (safe : Safe impl κ (digitRows x z) env)
   · rw [rv_of_lookup wt, relems_wr_rlist pos a 0 _ le, ite_eq_right (by omega), rv_of_lookup ha]
 
 end DecDigits
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

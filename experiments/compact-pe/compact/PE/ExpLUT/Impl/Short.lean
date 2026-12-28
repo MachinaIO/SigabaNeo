@@ -14,7 +14,7 @@ the two endpoints of the support of the centered binomial distribution.
 The IR specifies the saturation on all possible input words.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.Short
+namespace AdvancedCryptography.ExpLUT.Arch.Short
 open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog
 open SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTArith
 
@@ -481,9 +481,9 @@ theorem times_eq (hk : 0 < K) (x y : ZMod (modQ K)) (hx : zabs x ≤ 16) :
 
 end Field
 
-end AdvancedEncryption.ExpLUT.Arch.Short
+end AdvancedCryptography.ExpLUT.Arch.Short
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 open SigabaNeo.Graph
 
 def ShortMul := Short.ir .times
@@ -494,5 +494,4 @@ noncomputable def ShortMul.tm : Impl ShortMul := Short.impl .times
 noncomputable def WordAdd.tm : Impl WordAdd := Short.impl .plus
 noncomputable def WordSub.tm : Impl WordSub := Short.impl .minus
 
-end AdvancedEncryption.ExpLUT.Arch
-
+end AdvancedCryptography.ExpLUT.Arch

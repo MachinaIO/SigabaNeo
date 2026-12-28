@@ -13,10 +13,10 @@ with the exact run of `keyMidB` (`run_keyMidB`) and the law of its proposal (`la
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Cslib.Probability Dim
-open AdvancedEncryption.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram
 
 namespace KGB
 
@@ -373,4 +373,4 @@ theorem keyGenSpec_of (hH : HeadPart) (hA : ∀ S κ, PartA S κ) (hC1 : ∀ S �
   · rw [hbody, hs0, Node.run_seq, keyMid_split]
     simp only [Node.runAll_append, bind_assoc]
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

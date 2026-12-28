@@ -14,7 +14,7 @@ are still within allocated space and contain arbitrary canonical words.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.BitStage
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.BitStage
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid
 
 /-- Counter plus a round trip for every unit-stride reference. -/
@@ -377,4 +377,4 @@ theorem large_theta (op : Mode) (S d : ℕ) :
   rw [large_expanded]
   cases op <;> apply Size.order_sound <;> rfl
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.BitStage
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.BitStage

@@ -6,21 +6,32 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-BASE = ROOT / "AdvancedEncryption"
+BASE = ROOT / "AdvancedCryptography"
 BUILDS = ROOT / ".lake" / "pe-runs"
 CONFIG = ("lakefile.toml", "lake-manifest.json", "lean-toolchain")
 
 
 def sources(directory: Path) -> dict[str, bytes]:
-    files = sorted((directory / "PE").rglob("*.lean"))
-    files.extend(directory / name for name in (*CONFIG, "AdvancedEncryption.lean"))
-    return {p.relative_to(directory).as_posix(): p.read_bytes() for p in files}
+    """Include the same package inputs as Sigaba, even unimported local modules."""
+    files = {name: (directory / name).read_bytes() for name in CONFIG}
+    for parent, dirs, names in os.walk(directory):
+        dirs[:] = [d for d in dirs if d not in {".git", ".lake", "__pycache__"}]
+        modules = [n for n in names if n.endswith(".lean")]
+        for name in dirs + modules:
+            path = Path(parent) / name
+            if path.is_symlink():
+                raise ValueError(f"unexpected symlink in project sources: {path}")
+        for name in modules:
+            path = Path(parent) / name
+            files[path.relative_to(directory).as_posix()] = path.read_bytes()
+    return files
 
 
 def digest(files: dict[str, bytes]) -> str:
@@ -47,7 +58,7 @@ def materialize(variant: str) -> dict[str, bytes]:
     manifest = json.loads((HERE / "manifest.json").read_bytes())
     files = sources(BASE)
     if digest(files) != manifest["base"]:
-        raise ValueError("AdvancedEncryption differs from the recorded source tree")
+        raise ValueError("AdvancedCryptography differs from the recorded source tree")
     for name in ("lakefile.toml", "lake-manifest.json"):
         config = files[name]
         if config.count(b'".."') != 1 or config.count(b'"../.lake/packages"') != 1:

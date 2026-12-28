@@ -10,7 +10,7 @@ import PE.ExpLUT.RunStripeLower
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 variable {D : Dims} {κ S : ℕ} {p a : Plan} {e : Env} {s : Bank D}
@@ -27,4 +27,4 @@ theorem execute (hb : BuffersOK S) (hH : H.coins 0 = pure [])
   exact ⟨t,lower_runs copy_bank (binary_bank read_bank write_bank) (digit_bank read_bank write_bank)
     (select_bank read_bank write_bank) hb hH r hp.k point_width,h⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

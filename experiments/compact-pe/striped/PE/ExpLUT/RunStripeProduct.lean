@@ -7,9 +7,9 @@ import PE.ExpLUT.RunStripeSchedule
 
 /-! # Transfer all slots of a column in and out of the product loop -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 
 theorem move_stripe : TransferSpec :=
   transfers (import_stripe pack_stripe) unit_stripe (export_stripe pack_stripe)
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

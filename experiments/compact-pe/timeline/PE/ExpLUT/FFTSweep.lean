@@ -4,7 +4,7 @@ import PE.ExpLUT.FFTPath
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds transfer transfer_run constant constant_run scanTo writes_before writes_frame)
 open FlatPass (rows)
@@ -103,4 +103,4 @@ theorem sweep_reverse (ending : EndSpec D κ p r R v true op)
   obtain ⟨t,rt,qt,xt⟩ := inward ending h alloc qa le_rfl (prefix_cut xa (by omega) hx)
   exact ⟨t,(ra.append rt).run h,qt,xt⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline

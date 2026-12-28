@@ -18,7 +18,7 @@ The stage uses two snapshots, leaving the partner bank intact.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.ShiftScan
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.ShiftScan
 
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
 open Sweep (Room scanTo)
@@ -564,4 +564,4 @@ theorem full_order (S : ℕ) (height : ℕ → ℕ) (hh : ∀ κ, height κ ≤ 
 
 end Cost
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.ShiftScan
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.ShiftScan

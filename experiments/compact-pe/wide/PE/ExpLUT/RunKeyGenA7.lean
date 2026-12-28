@@ -13,10 +13,10 @@ One iteration of the rounds: slot `2^t + j` of `Ar` gets `Aut_{g_t}` of slot `j`
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch.KGA
+namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Matrix
-open AdvancedEncryption.ExpLUT.Arch
+open AdvancedCryptography.ExpLUT.Arch
 
 
 /-- Base and frame preservation when one product temporarily uses Ak. -/
@@ -149,4 +149,4 @@ theorem aut_step {env : String → ℕ} (he : EnvA D κ env) {t jj : ℕ} (ht : 
 
 end Run
 
-end AdvancedEncryption.ExpLUT.Arch.KGA
+end AdvancedCryptography.ExpLUT.Arch.KGA

@@ -1,6 +1,6 @@
 {
-  "submission": "AdvancedEncryption.ExpLUT",
-  "problem": "AdvancedEncryption.PE.BranchingProgram.Growing.GrowingBranchingPE",
+  "submission": "AdvancedCryptography.ExpLUT",
+  "problem": "AdvancedCryptography.PE.BranchingProgram.Growing.GrowingBranchingPE",
   "score": 510672148890112,
   "order": [
     "enc",
@@ -122,6 +122,16 @@
       ],
       "rate": [
         26,
+        0
+      ]
+    },
+    {
+      "hash": "2351de55da50e3d3",
+      "names": [
+        "TableParse"
+      ],
+      "rate": [
+        2,
         0
       ]
     },
@@ -343,16 +353,6 @@
       "rate": [
         0,
         2
-      ]
-    },
-    {
-      "hash": "fdd8ba42620de76f",
-      "names": [
-        "TableParse"
-      ],
-      "rate": [
-        2,
-        0
       ]
     }
   ]

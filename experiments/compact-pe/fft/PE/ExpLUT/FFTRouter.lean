@@ -12,7 +12,7 @@ expression of the enclosing public sizes stable across a cell loop.
 
 noncomputable section
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep.Router
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep.Router
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatPack FlatPack.Wire FlatFFT CoeffFFT
 
 variable {D : Dims} {κ R d c k : ℕ} {p : Plan} {e : Env} {s t : Bank D}
@@ -142,4 +142,4 @@ theorem pad_run (b : Bool) (h : Context D p e R) (hu : s "U" 0 = 1)
   cases b <;> cases hb : i.testBit d <;>
     simp [pick,LaneOp.val,fw "H" (by decide),hh,hb,BitStage.bit,hz,fx,ha]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep.Router
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep.Router

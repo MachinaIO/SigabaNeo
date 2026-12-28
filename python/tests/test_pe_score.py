@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "AdvancedEncryption"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "experiments" / "compact-pe"))
 
 import score_pe  # noqa: E402
 
@@ -18,7 +18,7 @@ def graph():
                 "implementations": [{"orderAtUse": {"d": d, "e": e}} for d, e in rates]}
 
     return {
-        "schema": "sigaba-graph-report/2", "errors": [],
+        "schema": "sigaba-graph-report/3", "errors": [],
         "submission": {"problem": score_pe.PROBLEM, "theorem": "Test.TestPE"},
         "algorithms": [algorithm("setup", 11), algorithm("enc", 7, 1), algorithm("keyGen", 10),
                        algorithm("Sim", 17), algorithm("dec", 9)],
@@ -53,6 +53,7 @@ class PEScore(unittest.TestCase):
 
     def test_rejects_invalid_or_unscored_inputs(self):
         for change in [
+            lambda g: g.update(schema="sigaba-graph-report/2"),
             lambda g: g["errors"].append("invalid graph"),
             lambda g: g["submission"].update(problem="Test.Other"),
             lambda g: g["algorithms"].pop(),

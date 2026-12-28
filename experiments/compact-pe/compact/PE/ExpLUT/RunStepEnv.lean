@@ -11,7 +11,7 @@ inequalities between sizes that `Safe` produces.
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph
 
@@ -319,4 +319,4 @@ theorem safe_digitRows_aG (S κ i j : ℕ) :
       (bindVar (bindVar (envG S κ) "i" i) "j" j) := by
   sf_safe
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

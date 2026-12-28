@@ -1,3 +1,4 @@
+import SigabaNeo.Trusted.Paper.Term
 import PE.ExpLUT.Words
 import PE.ExpLUT.RunSizes
 import PE.ExpLUT.Laws
@@ -28,10 +29,10 @@ composed with the word encoders of `PE.ExpLUT.Words`.
 * `dec_deterministic`: the decryption program calls no randomized IR (decided).
 -/
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph Cslib Cslib.Probability Dim Matrix
-open AdvancedEncryption.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### Sizes -/
 
@@ -55,6 +56,11 @@ theorem env_W : envG S κ "W" = 2 ^ envG S κ "b" :=
 
 theorem env_u : envG S κ "u" = (envG S κ "b" + 16) * (κ + 1) :=
   (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "u") rfl).trans rfl
+
+/-- The ring exponent displayed in the verified parameter header. -/
+def paperExponent {Γ : SigabaNeo.Paper.Scope} (b k : SigabaNeo.Paper.Term Γ ℕ) :
+    SigabaNeo.Paper.Term Γ ℕ :=
+  .add (.add b .one) (.mul (.nat 2) (.clog (.add k .one)))
 
 theorem env_e : envG S κ "e" = envG S κ "b" + 1 + 2 * Nat.clog 2 (κ + 1) :=
   (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "e") rfl).trans rfl
@@ -428,4 +434,4 @@ def SimSpec : Prop :=
 theorem dec_deterministic (κ : ℕ) : (prog κ "dec").Deterministic :=
   (by decide +kernel : (prog 0 "dec").Deterministic)
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

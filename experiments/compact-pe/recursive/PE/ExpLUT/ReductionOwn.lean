@@ -53,7 +53,7 @@ row-major, `nL × 2K`, its rows `LCol` in the order: `(i, w)` at `i m̄ + w`, th
 matrices `V_j = [V_j.1; V_j.2]` (`nL + 2K` rows, the order of `PIdx`).
 -/
 
-namespace AdvancedEncryption.ExpLUT.Red
+namespace AdvancedCryptography.ExpLUT.Red
 
 open SigabaNeo.Graph Arch
 
@@ -378,4 +378,4 @@ noncomputable def ownRaw : Implementation := graph "ExpLUT reduction (own code)"
     used ← tmOr(used, go)
     al ← if go then Cn else zw
 
-end AdvancedEncryption.ExpLUT.Red
+end AdvancedCryptography.ExpLUT.Red

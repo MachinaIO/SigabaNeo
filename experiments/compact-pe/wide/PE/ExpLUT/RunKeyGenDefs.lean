@@ -17,10 +17,10 @@ between the files `RunKeyGen*`.
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
-open AdvancedEncryption.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### The parts of `keyMid` -/
 
@@ -305,4 +305,4 @@ def WordPart : Prop :=
     Program.wordOf [(bitsToNats (frameBits w), 1),
       ([(2 * envG Sw κ "Lsk" + 1) % 2 ^ envG Sw κ "Wl"], envG Sw κ "Wl")] = encodeTuple [w]
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

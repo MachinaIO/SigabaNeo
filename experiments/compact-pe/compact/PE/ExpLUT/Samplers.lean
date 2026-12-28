@@ -39,7 +39,7 @@ The laws (all ring elements in `Rg D = ℤ_q[X]/(X^N + 1)`, `q = 2^K − 1`):
 `lawsAt S κ`: the laws of the scheme at `dims S κ` (`χT`, `χs = χ`, `χfl`, `Big`, `Small`).
 -/
 
-namespace AdvancedEncryption.ExpLUT.Samplers
+namespace AdvancedCryptography.ExpLUT.Samplers
 
 open SigabaNeo.Lattices Cslib Cslib.Probability Dim
 open scoped ENNReal
@@ -508,4 +508,4 @@ noncomputable def dec : (Fin (setting (dims S κ)).E.W → Rg (dims S κ)) → Z
 
 end At
 
-end AdvancedEncryption.ExpLUT.Samplers
+end AdvancedCryptography.ExpLUT.Samplers

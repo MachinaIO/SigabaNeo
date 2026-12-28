@@ -10,7 +10,7 @@ A descending sequence of swaps moves each input to its sum address.
 Reading with the opposite rotation uses the same swaps in reverse order.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.RotatePlanes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.RotatePlanes
 
 variable {A : Type*}
 
@@ -693,4 +693,4 @@ theorem stream_has (p : Plan) (hp : p.P = 2^w) {a h : ℕ} (ha : a * 2^h = p.T)
     split_ifs <;> omega
   · exact butterfly_has w p hp ha b r true hx i hi
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.RotatePlanes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.RotatePlanes

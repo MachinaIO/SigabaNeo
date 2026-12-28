@@ -3,7 +3,7 @@ import PE.ExpLUT.RunStripePassSpec
 /-! # One padded Horner step in either transform direction -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 namespace RotateProof
@@ -165,4 +165,4 @@ theorem rotate_grid (feed : FeedSpec) : RotateSpec := by
         fc "sum" (by decide), ht', ho', RotateProof.combine inv hk _ x sum hin, horner]
     · rw [ite_eq_right hin, ite_eq_right hin]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

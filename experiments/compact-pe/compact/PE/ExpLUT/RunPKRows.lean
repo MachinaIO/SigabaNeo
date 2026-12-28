@@ -5,7 +5,7 @@ set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 set_option maxHeartbeats 1000000
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 open SigabaNeo SigabaNeo.Graph
 
 namespace PKRows
@@ -235,4 +235,4 @@ theorem writeResult (safe : Safe impl κ (pkRows x y z xb zb) env) (hs : Fits im
     relems_rdRef iv (Nat.mul_le_mul_right N (by nlinarith)), Nat.zero_add]
 
 end PKRows
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

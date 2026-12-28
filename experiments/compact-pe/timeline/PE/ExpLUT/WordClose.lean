@@ -12,7 +12,7 @@ The physical scan uses only public offsets, including in its inner loop.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordClose
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordClose
 
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
 open Sweep (Room Bounds)
@@ -710,4 +710,4 @@ theorem work_budget (S κ : ℕ) :
   exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega))
 
 end Cost
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordClose
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordClose

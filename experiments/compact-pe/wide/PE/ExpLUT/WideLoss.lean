@@ -10,7 +10,7 @@ only changes the deterministic word encoders, as in PackedGame.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Wide
+namespace AdvancedCryptography.ExpLUT.Wide
 
 open SigabaNeo.Lattices Cslib Cslib.Probability Dim Samplers Bounds
 open scoped ENNReal
@@ -115,4 +115,4 @@ theorem flood_at :
   unfold lossFlood χfl
   convert h using 1
 
-end AdvancedEncryption.ExpLUT.Wide
+end AdvancedCryptography.ExpLUT.Wide

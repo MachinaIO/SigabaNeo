@@ -14,7 +14,7 @@ lookup through a data-dependent index is used.
 
 noncomputable section
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
 
 variable {D : Dims} {κ F r v R i j : ℕ} {p : Plan} {e : Env} {s t : Bank D}
@@ -187,4 +187,4 @@ theorem pop_run {b : ℕ} (h : Bounds D p e r R v)
   have hv := hs (j+1) (by omega)
   simpa [writeRange,ptr,Index.eval,Size.eval,show j < r by omega,add_comm 1 j] using hv
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep

@@ -7,7 +7,7 @@ import PE.ExpLUT.RunEncBody
 set_option linter.overlappingInstances false
 set_option maxRecDepth 10000
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
 
@@ -328,4 +328,4 @@ theorem endStmt : EndStmt κ m S H := by
   rw [hL, rlist_eq]
   rfl
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun
+end AdvancedCryptography.ExpLUT.Arch.EncRun

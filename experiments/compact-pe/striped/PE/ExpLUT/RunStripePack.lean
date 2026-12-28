@@ -2,7 +2,7 @@ import PE.ExpLUT.RunStripeTransfers
 
 /-! # Packing the eight rings of a stripe buffer -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 
 /-- The three transfer buffers store exactly the canonical words of eight rings. -/
 theorem pack_stripe : PackSpec := by
@@ -15,4 +15,4 @@ theorem pack_stripe : PackSpec := by
   intro i hi hi'
   simp [bytes, Nat.mod_eq_of_lt (word_bound (s b i))]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

@@ -11,7 +11,7 @@ U[0] holds the unit. B[0] is a private running address.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.BitPlanes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.BitPlanes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid
 
 /-- Counter plus a round trip for every unit-stride reference. -/
@@ -756,4 +756,4 @@ theorem exact_work (S d κ : ℕ) :
 
 end Stream
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.BitPlanes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.BitPlanes

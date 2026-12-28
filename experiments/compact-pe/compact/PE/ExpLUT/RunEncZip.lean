@@ -11,7 +11,7 @@ inputs for the next column, including at a nonzero ciphertext offset.
 noncomputable section
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
 
@@ -195,4 +195,4 @@ theorem big_ge_C2 (D : Dims) (κ : ℕ) : C2 D ≤ RB.big.len D κ := by
   have h : 2 * D.K * 1 ≤ 2 * D.K * (4 * D.K * D.K) := Nat.mul_le_mul_left _ (by nlinarith)
   nlinarith
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun
+end AdvancedCryptography.ExpLUT.Arch.EncRun

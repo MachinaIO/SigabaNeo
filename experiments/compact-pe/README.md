@@ -2,20 +2,23 @@
 
 The default project is **Stage 27, timeline**. Its encryption work is
 `Θ_S(κ⁷ (log₂ κ)⁸)`. The [ledger verdict](evidence/timeline-verdict.json)
-records 715 replayed modules, a matching problem, and an eligible premise.
+records 716 replayed modules, a matching problem, and an eligible premise.
 
-All variants keep the problem in [GrowingBranchingPE.lean](../../AdvancedEncryption/PE/GrowingBranchingPE.lean).
+All variants keep the problem in [GrowingBranchingPE.lean](../../AdvancedCryptography/PE/GrowingBranchingPE.lean).
 The program reads one byte per layer and has arbitrary fixed positive width
 `S`. The correctness and attribute-hiding targets are both `2^κ`.
-The checked theorem is `AdvancedEncryption.ExpLUT` in the materialized
+The checked theorem is `AdvancedCryptography.ExpLUT` in the materialized
 `PE.ExpLUT` module. The original project remains available unchanged.
 
-The [problem snapshot](evidence/problem.json) was produced locally before
-the edits. No caller-approved reference was supplied. A matching verdict
-therefore establishes agreement with this local snapshot. The construction
-uses the problem's permitted CircularRingLWE family with a different parameter
-regime. Correctness has no hardness premise. Attribute hiding is conditional
-on the declared premise with growth `2^(32κ)`. Ledger eligibility concerns
+The [problem snapshot](evidence/problem.json) comes from the unmodified
+`AdvancedCryptography` project. No caller-approved reference was supplied.
+The verifier checks agreement with this local snapshot. Its six Lean
+sources match the [original snapshot](evidence/archive/problem.json) after
+the namespace change from `AdvancedEncryption` to `AdvancedCryptography`.
+The construction uses the problem's permitted CircularRingLWE family with
+a different parameter regime. Correctness has no hardness premise.
+Attribute hiding is conditional on the declared premise with growth
+`2^(32κ)`. Ledger eligibility concerns
 the registered premise and the required growth comparison.
 
 ## Results
@@ -25,17 +28,22 @@ Each pair `(d,e)` denotes the graph's work order
 These are symbolic rates for the implementation graph, with no inference
 about wall-clock speed or crossover sizes.
 
+The Original and Stage 27 rows use current graph reports. The rows for
+Stages 19 through 26 link to archived scores and verdicts from the earlier
+project revision. Only Stage 27 has a fresh proof verdict under
+`AdvancedCryptography`.
+
 | Source | Enc | Dec | KeyGen | Setup | Distinct IR sum | IRs | Score | Evidence |
 | --- | --- | --- | --- | --- | --- | ---: | ---: | --- |
 | [Original](evidence/original-score.json) | (29,0) | (29,0) | (32,0) | (32,0) | (32,0) | 26 | 510672148890112 | Baseline report |
-| [19 recursive](evidence/recursive-score.json) | (8,6) | (11,7) | (11,7) | (9,6) | (10,7) | 31 | 147531244918951 | [Verified](evidence/recursive-verdict.json) |
-| [22 compact](evidence/compact-score.json) | (8,5) | (11,4) | (11,4) | (9,3) | (10,4) | 31 | 146428508916900 | [Rejected](evidence/compact-verdict.json) |
-| [24 striped](evidence/striped-score.json) | (8,5) | (11,7) | (11,7) | (9,6) | (10,7) | 32 | 146431733291175 | [Verified](evidence/striped-verdict.json) |
-| [25 fft](evidence/fft-score.json) | (7,10) | (11,7) | (11,7) | (9,6) | (10,7) | 32 | 134337105385639 | Lake build and graph report |
-| [26 adaptive](evidence/adaptive-score.json) | (7,9) | (11,7) | (11,7) | (9,6) | (10,7) | 32 | 133237593757863 | [Verified](evidence/adaptive-verdict.json) |
+| [19 recursive](evidence/archive/recursive-score.json) | (8,6) | (11,7) | (11,7) | (9,6) | (10,7) | 31 | 147531244918951 | [Verified](evidence/archive/recursive-verdict.json) |
+| [22 compact](evidence/archive/compact-score.json) | (8,5) | (11,4) | (11,4) | (9,3) | (10,4) | 31 | 146428508916900 | [Rejected](evidence/archive/compact-verdict.json) |
+| [24 striped](evidence/archive/striped-score.json) | (8,5) | (11,7) | (11,7) | (9,6) | (10,7) | 32 | 146431733291175 | [Verified](evidence/archive/striped-verdict.json) |
+| [25 fft](evidence/archive/fft-score.json) | (7,10) | (11,7) | (11,7) | (9,6) | (10,7) | 32 | 134337105385639 | Lake build and graph report |
+| [26 adaptive](evidence/archive/adaptive-score.json) | (7,9) | (11,7) | (11,7) | (9,6) | (10,7) | 32 | 133237593757863 | [Verified](evidence/archive/adaptive-verdict.json) |
 | [27 timeline](evidence/timeline-score.json) | (7,8) | (11,7) | (11,7) | (9,6) | (10,7) | 32 | 132138082130087 | [Verified](evidence/timeline-verdict.json) |
 
-The [scorer](../../AdvancedEncryption/score_pe.py) minimizes the five
+The [scorer](score_pe.py) minimizes the five
 columns in the order shown, comparing each pair lexicographically. Each
 field is `16*d + e`, and the five fields are packed in base 1024. Values
 outside `0 ≤ d < 64` or `0 ≤ e < 16` are rejected. The packed score
@@ -71,7 +79,7 @@ At fixed width the degree changes from `Θ(κ⁴)` to `Θ(κ² log κ)`, and
 the modulus changes from `2^Θ(κ²)` to `2^Θ(κ log κ)`. The binary digit layout
 keeps the formula `2K` while the number of columns falls from `Θ(κ²)` to
 `Θ(κ log κ)`. See [the dimensions](striped/PE/ExpLUT/Dims.lean) and the
-[original word layout](../../AdvancedEncryption/PE/ExpLUT/Words.lean).
+[original word layout](../../AdvancedCryptography/PE/ExpLUT/Words.lean).
 Stages 24 through 27 use the same dimensions, so the subsequent gains
 in Enc isolate changes to computation.
 
@@ -122,13 +130,13 @@ component algorithms to a whole submission.
 
 ## Reproduction
 
-Use the pinned checkout and toolchain at repository root. The original base
-revision is `d0eb0fa83e962e64a5a1ff259d1d3d66cbba1b90`.
-This checkpoint preserves the exact pre-rename sources. To reproduce it in
-that revision, apply the files in `experiments/compact-pe`,
-`AdvancedEncryption/score_pe.py` and `python/tests/test_pe_score.py` from
-this commit to a checkout of the original base before running the commands
-below.
+Run the commands below at the repository root with the pinned toolchain.
+The base project is from commit `835ba85e504eb8efed7478bc708e2df64055ac64`.
+The files in this directory form successive overlays that replace or add
+modules under `PE.ExpLUT`. The problem and checker are shared with the
+base project. The [paper equations](compact/PE/ExpLUT/Paper.lean) use the
+variant's proved dimension equations for the ring exponent and modulus.
+
 [prepare.py](prepare.py) checks the base and applied overlay hashes in
 [manifest.json](manifest.json). It adjusts the two relative Lake paths for
 the new location, leaves existing build artifacts in place, and refuses
@@ -140,6 +148,8 @@ python3 -B experiments/compact-pe/prepare.py --check
 p=$(python3 -B experiments/compact-pe/prepare.py) || exit 1
 python3 -B python/check_layout.py
 python3 -B python/check_layout.py --project "$p"
+lake build
+lake -d AssumptionLedger build
 (cd "$p" && lake build PE.ExpLUT)
 ```
 
@@ -149,21 +159,22 @@ ledger and replay. Sigaba manages its own isolated verification work.
 
 ```sh
 ./bin/sigaba verify --project "$p" --module PE.ExpLUT \
-  --theorem AdvancedEncryption.ExpLUT --ledger --json \
+  --theorem AdvancedCryptography.ExpLUT --ledger --json \
   --against experiments/compact-pe/evidence/problem.json \
   --jobs 12 --timeout 21600
 ```
 
-The Stage 27 graph is deep enough to exceed the Python report formatter's
-default recursion limit. Run the stock CLI with a higher limit only for
-reporting. This does not change the verifier or the cost functions.
+To score the original graph, use `p=AdvancedCryptography` in the block
+below. To score Stage 27, keep the value of `p` from the preparation
+step. The stock CLI uses a higher Python recursion limit here for the deep
+graph report. The limit applies only to report generation.
 
 ```sh
 out="$p/.lake/pe-report"
 python3 -I -B -c 'import runpy,sys; sys.setrecursionlimit(12000); sys.argv=sys.argv[1:]; runpy.run_path(sys.argv[0],run_name="__main__")' \
   ./bin/sigaba graph report --project "$p" --module PE.ExpLUT \
-  --submission AdvancedEncryption.ExpLUT --out "$out" --timeout 3600 --json
-python3 -B AdvancedEncryption/score_pe.py "$out/report.json"
+  --submission AdvancedCryptography.ExpLUT --out "$out" --timeout 3600 --json
+python3 -B experiments/compact-pe/score_pe.py "$out/report.json"
 ```
 
 The fast tests check the scores, problem modules, verifier source digests,
@@ -175,10 +186,23 @@ python3 -B experiments/compact-pe/test_experiment.py -v
 python3 -B -m unittest discover -s python/tests -p test_pe_score.py -v
 ```
 
+## Archived results
+
+The [archive](evidence/archive) keeps the original problem, scores and
+verdicts under `AdvancedEncryption`, including the
+[Stage 27 replay](evidence/archive/timeline-verdict.json).
+To reproduce those records, use a checkout of
+`d0eb0fa83e962e64a5a1ff259d1d3d66cbba1b90` and copy
+`experiments/compact-pe`, `AdvancedEncryption/score_pe.py` and
+`python/tests/test_pe_score.py` from commit
+`bddb21bfa3fdc3bd55401de1d89e6b593c230f34`. Follow that copy of the
+README. The current tests compare both sets of problem sources, the
+original and Stage 27 scores, and the multiplicities of the IR orders.
+
 ## Separate research checkpoints
 
 - `prepare.py streams` adds 18 standalone modules to the Stage 27 project.
-  These were checked against cached Stage 27 dependencies. The
+  These were checked against cached Stage 27 dependencies before the rename. The
   [stable routing machine](streams/PE/ExpLUT/StableIR.lean) uses seven
   tapes with step bound `3 F K + 2` for five input streams. The
   [word semantics](streams/PE/ExpLUT/StableWords.lean) and

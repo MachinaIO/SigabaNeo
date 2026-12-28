@@ -13,7 +13,7 @@ valid input coefficient.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.MergeScan
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.MergeScan
 
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
 open Sweep (Room scanTo)
@@ -393,4 +393,4 @@ theorem full_order (S : ℕ) :
 
 end Cost
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.MergeScan
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.MergeScan

@@ -11,7 +11,7 @@ the computation (`decMid`, `keyMid`), and the masking of the output by `vok` (`d
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph
 
@@ -535,4 +535,4 @@ theorem algorithm?_keyGen : ∃ a, (explutGraph S).algorithm? "keyGen" = some a 
     (explutGraph S).body a = .seq (keyHead ++ keyMid ++ keyEnd) :=
   ⟨_, rfl, rfl, rfl, rfl⟩
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

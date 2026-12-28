@@ -13,7 +13,7 @@ of the butterfly stages no longer carries a sweep over candidate shapes.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Floating
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Floating
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree Sweep
 
 variable {D : Dims} {κ r R v z a j i : ℕ} {p : Plan} {e : Env} {s t u : Bank D}
@@ -82,4 +82,4 @@ theorem step_run (pays : Adapts D κ p r R v op (center R)) (hr : R = 2*v+6)
     rw [yt j (hj.trans_le (hs.parent.trans cap))]
     simpa only [zero_add] using hx j hj
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Floating
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Floating

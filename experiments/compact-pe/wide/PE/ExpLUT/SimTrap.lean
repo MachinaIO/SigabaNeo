@@ -26,7 +26,7 @@ coordinates `ZIdx`, so
   `‖X‖ ≤ (D · + 1)^[b] max(B_R̂, 1)` and `‖T_sim z‖ ≤ W τ n ‖X‖ δ` for `δ = S.digitBound`.
 -/
 
-namespace AdvancedEncryption.ExpLUT
+namespace AdvancedCryptography.ExpLUT
 
 open SigabaNeo.Lattices Matrix
 
@@ -355,4 +355,4 @@ theorem rowBnd_simTrap_closed (h1 : N.nrm 1 ≤ 1) (hD : 2 ≤ S.gfac)
 
 end Bounds
 
-end AdvancedEncryption.ExpLUT
+end AdvancedCryptography.ExpLUT

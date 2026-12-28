@@ -4,7 +4,7 @@ import PE.ExpLUT.RunEncSteps
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
 
@@ -97,4 +97,4 @@ theorem out_unitCols {D : Dims} {env : String → ℕ} {s : Store} {σ : RB → 
 
 end UnitCols
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun
+end AdvancedCryptography.ExpLUT.Arch.EncRun

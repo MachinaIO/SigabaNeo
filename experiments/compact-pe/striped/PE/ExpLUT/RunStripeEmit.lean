@@ -3,7 +3,7 @@ import PE.ExpLUT.RunStripePassSpec
 /-! # Folding and emitting the inverse transform into one outer slot -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 namespace EmitProof
@@ -192,4 +192,4 @@ theorem emit_grid : EmitSpec := by
   · intro i hi
     rw [ht.earlier i hi, fv "PZ" (by decide), fu "PZ" (by decide)]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

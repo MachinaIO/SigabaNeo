@@ -12,10 +12,10 @@ The loop of the table (`lut_run`) and one step `i` of the evaluation: `Acur` goe
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch.KGA
+namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Matrix
-open AdvancedEncryption.ExpLUT.Arch
+open AdvancedCryptography.ExpLUT.Arch
 
 theorem matF_zero {D : Dims} {q : ℕ} (hq : q < 4 * D.K) :
     (0 : ℕ → Rg D) q = matF D (0 : Matrix (Fin 2) (Col (setting D).τ) (Rg D)) q := by
@@ -76,4 +76,4 @@ theorem lut_run {env : String → ℕ} (he : EnvA D κ env) {s0 s : Store}
 
 end Run
 
-end AdvancedEncryption.ExpLUT.Arch.KGA
+end AdvancedCryptography.ExpLUT.Arch.KGA

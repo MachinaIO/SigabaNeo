@@ -9,7 +9,7 @@ halves of each row before the odd rows are moved into the packed prefix.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.PostRanges
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.PostRanges
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes FlatTree
 open Sweep (Bounds Choice Kept degree)
 open Sweep.Router (lowBits wire_run wire_kept moves_append)
@@ -88,4 +88,4 @@ theorem runs (h : Bounds D p e r R v) (hc : Choice e v z a)
   rw [negate,hw,hn,Nat.add_sub_cancel]
   exact xt
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.PostRanges
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.PostRanges

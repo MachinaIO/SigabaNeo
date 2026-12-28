@@ -10,7 +10,7 @@ coefficient result is returned to its own slot.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
@@ -120,4 +120,4 @@ def ConfigSpec : Prop :=
   ∀ {D : Dims} {κ : ℕ} {p : Plan} {e : Env} {s : Bank D}, Params D p e →
     s "U" 0 = 1 → ∃ t, Runs D κ p e Slots.setup s t ∧ Configured p s t
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

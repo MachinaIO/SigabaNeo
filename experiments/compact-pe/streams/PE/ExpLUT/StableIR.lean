@@ -2,7 +2,7 @@ import PE.ExpLUT.StableRewind
 
 /-! # A linear-time IR for stable routing over arbitrary words -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.StableRoute
+namespace AdvancedCryptography.ExpLUT.Arch.StableRoute
 open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.IRMachines
 open FrameRead (Word Cmd changeTape readNext readEnd clearLast)
 open PaddedFlood (idle right left erase overwrite)
@@ -148,5 +148,4 @@ noncomputable def impl : Impl ir where
       change 3*(F*K)+2 ≤ 3*(F*K+1) ∧ F*K ≤ 3*(3*(F*K)+2)
       omega
 
-end AdvancedEncryption.ExpLUT.Arch.StableRoute
-
+end AdvancedCryptography.ExpLUT.Arch.StableRoute

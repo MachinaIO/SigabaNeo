@@ -19,10 +19,10 @@ set_option linter.unusedSectionVars false
 set_option linter.unusedSimpArgs false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Matrix Dim
-open AdvancedEncryption.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram
 
 /-- The body of the loop over `j` in `roundsLoop`. -/
 def rounds_body : Node :=
@@ -512,4 +512,4 @@ theorem roundsSpec (S κ : ℕ) : RoundsSpec S κ := by
   rintro s' ⟨hf, hk, hb⟩
   exact ⟨(fits_bindVar _ κ i (noBufVar_i S) s').mp hf, hk, hb⟩
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

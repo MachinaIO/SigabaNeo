@@ -11,7 +11,7 @@ The four leaf specifications below expose the complete graph-run equality.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 variable {D : Dims} {κ S : ℕ} {p : Plan} {e : Env} {s t : Bank D} {b : String}
@@ -99,4 +99,4 @@ def SelectSpec : Prop :=
     Realizes S κ H p e (.select z c x y) s (set s κ e z
       (if get s κ e c = 0 then get s κ e y else get s κ e x))
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

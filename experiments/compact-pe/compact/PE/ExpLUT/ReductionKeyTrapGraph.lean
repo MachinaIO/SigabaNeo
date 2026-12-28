@@ -14,7 +14,7 @@ set_option maxRecDepth 100000
 
 noncomputable section
 
-namespace AdvancedEncryption.ExpLUT.Red.Key.Trap
+namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
@@ -170,4 +170,4 @@ macro "trap_idx" : tactic => `(tactic|
     List.sum_cons, List.sum_nil, bindVar, ite_true, ite_false, oe_N, oe_K, oe_BC, oe_mb, oe_C2,
     oe_M4, oe_J2, oe_nV, oe_kE, oe_kL, oe_od, oe_oH, oe_W] <;> ring))
 
-end AdvancedEncryption.ExpLUT.Red.Key.Trap
+end AdvancedCryptography.ExpLUT.Red.Key.Trap

@@ -4,7 +4,7 @@ import PE.ExpLUT.RunStripePassSpec
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 namespace DepositProof
@@ -153,4 +153,4 @@ theorem save_grid : SaveSpec := by
       moved j hj, pos]
     simp only [slideAt, ite_true, zext, ite_eq_left sublt, row _ sublt, ite_and]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

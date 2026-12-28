@@ -18,7 +18,7 @@ for `shortRows`.
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib
 
@@ -670,4 +670,4 @@ theorem rounds_mulCds {env : String → ℕ} {s : Store} {x : Ref} {z : String} 
 
 end Run2
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

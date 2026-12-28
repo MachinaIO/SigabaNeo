@@ -21,7 +21,7 @@ binary gadget digits (`binaryDigits`), with `idx j = g^j` (`canonSetting`):
   `SigabaNeo.Lattices.cnorm_aut`).
 -/
 
-namespace AdvancedEncryption.ExpLUT
+namespace AdvancedCryptography.ExpLUT
 
 open SigabaNeo.Lattices Cslib
 
@@ -100,4 +100,4 @@ noncomputable def cnormSpec (e b : ℕ) (w : ZMod q) (hw : (2 : ZMod q) ^ b * w 
   cnormSpecOfDigits e b w hw hn hW hlt h2 (binaryDigits (2 ^ e) q τ hτ) (binaryDigits_g hτ)
     (δ := 1) (fun a i => cnorm_binaryDigit_le a i)
 
-end AdvancedEncryption.ExpLUT
+end AdvancedCryptography.ExpLUT

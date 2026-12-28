@@ -10,7 +10,7 @@ Each column of the accumulator, including the high half, is updated once.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 variable {D : Dims} {κ : ℕ} {p : Plan} {e : Env} {s t u : Bank D}
@@ -276,4 +276,4 @@ theorem grid_of_ticks (start : StartSpec) (loader : LoadSpec) (folder : FoldSpec
       h.sum f hf (p.P+i) (by omega)]
     simp only [lane, span, lane_correct]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

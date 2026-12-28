@@ -11,9 +11,9 @@ of a single key generation attempt. Only the packed data enter the receiver.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Wide
+namespace AdvancedCryptography.ExpLUT.Wide
 
-open SigabaNeo.Lattices Cslib Dim Samplers Predicate Bounds AdvancedEncryption.PE.BranchingProgram
+open SigabaNeo.Lattices Cslib Dim Samplers Predicate Bounds AdvancedCryptography.PE.BranchingProgram
 open scoped ENNReal
 
 variable (S κ : ℕ)
@@ -83,4 +83,4 @@ theorem growing {S : ℕ} (hS : 0 < S) {t : ℕ} (F : LayeredProgram (Symbol w8)
   fail S (t + 1) (bp_wf hS F) le_rfl rfl (attr x) (attr_lt_nsym hS F x)
     ((eval_bp_eq_zero_iff hS F x).mpr hauth) μ
 
-end AdvancedEncryption.ExpLUT.Wide
+end AdvancedCryptography.ExpLUT.Wide

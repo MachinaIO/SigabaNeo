@@ -12,7 +12,7 @@ directly on the original registry parameters and word format.
 
 noncomputable section
 
-namespace AdvancedEncryption.ExpLUT.Bridge.Wide
+namespace AdvancedCryptography.ExpLUT.Bridge.Wide
 
 open SigabaNeo.Lattices Cslib Cslib.Probability
 
@@ -112,6 +112,6 @@ theorem dims_fit (S κ : ℕ) :
 
 end Pinned
 
-end AdvancedEncryption.ExpLUT.Bridge.Wide
+end AdvancedCryptography.ExpLUT.Bridge.Wide
 
 end

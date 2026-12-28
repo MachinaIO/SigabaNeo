@@ -10,7 +10,7 @@ and an exact frame condition on every other coefficient of x1.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset Schoolbook
 
 section Frames
@@ -442,4 +442,4 @@ theorem steps_tail (r : Ready p D e) {v : ℕ → Mem D} {f : Mem D}
   refine ⟨g2, Steps.cons s0 (Steps.cons s1 s2), h2, fun q hq1 hq2 => ?_⟩
   rw [i2 q hq1 (by omega), i1 q hq1 hq2, i0 q hq2]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks

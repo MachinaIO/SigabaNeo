@@ -14,7 +14,7 @@ to initialize the borrow from a delayed direction plane.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordFold
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordFold
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds scanTo writes_before writes_frame writes_other)
 open Timeline (mux mux_run entire)
@@ -594,4 +594,4 @@ theorem work_bound (S κ : ℕ) :
       (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega))))
 
 end Cost
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordFold
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordFold

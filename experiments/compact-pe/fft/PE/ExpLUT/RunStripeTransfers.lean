@@ -9,7 +9,7 @@ x1[52] receives the product in its first slot. No live ring is overwritten.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 theorem rb_disjoint (b : RB) : b.name ∉ scratchNames := by cases b <;> decide
@@ -49,5 +49,4 @@ def ExportSpec : Prop :=
       Rep D κ w (storeX D σ g) ∧ Has g (52*D.N) (8*D.N) (s "PZ") ∧
       g (60*D.N) = f (60*D.N) ∧ ∀ b, b ≠ "x1" → w.lookup b = v.lookup b
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
-
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

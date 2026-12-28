@@ -14,7 +14,7 @@ import PE.ExpLUT.RunBlockLayout
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
 
 section Lift
@@ -402,4 +402,4 @@ theorem block_product_coeff {D : Dims} (p : Plan) (hN : D.N = p.B * p.m) (a b : 
 
 end Final
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks

@@ -15,10 +15,10 @@ set_option linter.unusedSimpArgs false
 set_option maxRecDepth 100000
 set_option maxHeartbeats 600000
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
-open AdvancedEncryption.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### Lengths of the fields -/
 
@@ -255,4 +255,4 @@ theorem headSpec : HeadSpec := by
       hk6 _ (by decide), hk5 _ (by decide), hk4 _ (by decide), hkb _ (by decide), hka _ (by decide), hk3 _ (by decide),
       hk2 _ (by decide), hk1 _ (by decide)]
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

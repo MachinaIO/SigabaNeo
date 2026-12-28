@@ -4,7 +4,7 @@ import PE.ExpLUT.FlatFold
 /-! # Interleaving tier boundaries with ordinary butterfly rounds -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
 open FlatPass (rows exec merge)
 open Sweep (oldCount newCount changeLevel)
@@ -104,4 +104,4 @@ theorem partial_succ (inv : Bool) (hg : 4 ≤ g.e) (hj : j < rows g) :
     rfl
   · rfl
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline

@@ -11,7 +11,7 @@ copies low bits into the K-cell word and erases both auxiliary words. Each head
 waits independently at a blank. This also covers zero lengths and B > K.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.PaddedFlood
+namespace AdvancedCryptography.ExpLUT.Arch.PaddedFlood
 open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.IRMachines
 open FrameRead (Word Cmd changeTape readNext readEnd clearLast)
 
@@ -373,9 +373,9 @@ theorem implements : (toIR machine).Implements ir steps := by
     funext i
     fin_cases i <;> rfl
 
-end AdvancedEncryption.ExpLUT.Arch.PaddedFlood
+end AdvancedCryptography.ExpLUT.Arch.PaddedFlood
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 open SigabaNeo.Graph SigabaNeo.IRMachines
 
 def PaddedFlood := PaddedFlood.ir
@@ -394,4 +394,4 @@ noncomputable def PaddedFlood.tm : Impl PaddedFlood where
       change (2*B+2 + (2*max K B+2)) ≤ 4*(K+B+1) ∧ K+B ≤ 4*(2*B+2 + (2*max K B+2))
       omega
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

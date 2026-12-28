@@ -9,7 +9,7 @@ are recovered, their canonical representatives give the three mask offsets.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
@@ -253,4 +253,4 @@ theorem configure_grid (shift : SlideSpec) : ConfigSpec := by
   · rw [ft "high" (by decide)]
     exact high
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

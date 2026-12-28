@@ -10,7 +10,7 @@ reversed while the local butterfly order stays increasing.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
 
 variable {D : Dims} {κ r R v d i k j t : ℕ} {p : Plan} {e : Env}
@@ -141,4 +141,4 @@ theorem reverse_rest (hr : 3 ≤ r) (ht : t < limit r - length r (depth r)) :
   apply at_rest hr (t := limit r-1-t)
   omega
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline

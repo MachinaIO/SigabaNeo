@@ -16,7 +16,7 @@ Lemma 9's iterate in exponents (generic, `stepBound_iterate_le_pow`), then at `d
   flooding width `2^{floodBits}` and keys within `2^{boxBits − 1}`.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Bounds
+namespace AdvancedCryptography.ExpLUT.Bounds
 
 open SigabaNeo.Lattices Dim
 
@@ -208,4 +208,4 @@ theorem decryption_margin {T : ℕ} (hT : T ≤ κ) :
   show _ < 2 ^ modBits S κ - 1
   omega
 
-end AdvancedEncryption.ExpLUT.Bounds
+end AdvancedCryptography.ExpLUT.Bounds

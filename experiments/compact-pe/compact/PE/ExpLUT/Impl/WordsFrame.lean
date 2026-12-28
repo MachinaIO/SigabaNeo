@@ -18,7 +18,7 @@ clears the rest. The input `x` stays on tape `0` through the loop, so every one 
 sweeps `Θ(n)` cells: `Θ(n²)` steps. The parameter tape is never touched.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
 
@@ -592,4 +592,4 @@ def Frame.tm : Impl Frame where
       change 4*n+3 ≤ 4*(n+1) ∧ n ≤ 4*(4*n+3)
       omega
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

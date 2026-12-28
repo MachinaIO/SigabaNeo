@@ -3,7 +3,7 @@ import PE.ExpLUT.FFTAttempt
 /-! # A full pass through the possible public shapes -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes FlatTree
 
 variable {D : Dims} {κ r R v z a j : ℕ} {p : Plan} {e : Env} {s t u : Bank D}
@@ -102,4 +102,4 @@ theorem walk_run (pays : LevelSpec D κ p r R v inv op)
   refine ⟨t,rt,st,?_⟩
   by_cases g : 4 ≤ σ.e <;> simpa only [Progress,fromCount,g,lim,and_true,ite_true,ite_false] using prog
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep

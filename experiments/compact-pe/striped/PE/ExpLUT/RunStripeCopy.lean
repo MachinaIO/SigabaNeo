@@ -7,7 +7,7 @@ The source slice comes from the original bank, including when the source
 and destination intervals overlap in the same buffer.
 -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo.Graph Dim
 
 namespace CopyLower
@@ -69,4 +69,4 @@ theorem copy_bank : CopySpec := by
   · intro b hb
     exact lookup_put_ne' _ _ _ _ (fun he => hb (he.symm ▸ hz.name))
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

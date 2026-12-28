@@ -2,7 +2,7 @@ import PE.ExpLUT.RunStripeTransfers
 
 /-! # Inverse transform after the striped pointwise products -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph
 
 /-- The outer inverse schedule works for any grid exported at offset `24N`. -/
@@ -35,4 +35,4 @@ theorem inverse_stripe : InverseSpec := by
     altNormalizeSteps (κ := κ) (u := u) ready folded _ foldedData
   exact ⟨g, passStep.cons (wipeStep.cons (scatterStep.cons (reduceStep.cons normalizeStep))), output⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

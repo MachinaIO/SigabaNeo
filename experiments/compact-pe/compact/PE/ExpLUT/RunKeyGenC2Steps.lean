@@ -15,9 +15,9 @@ import PE.ExpLUT.RunKeyGenTrapWords
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch.KGC2
+namespace AdvancedCryptography.ExpLUT.Arch.KGC2
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedEncryption.ExpLUT.Arch
+open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch
 
 section Calls
 
@@ -182,7 +182,7 @@ end Steps
 
 namespace Words
 
-open AdvancedEncryption.ExpLUT.Arch.EncRun Finset
+open AdvancedCryptography.ExpLUT.Arch.EncRun Finset
 
 variable {D : Dims}
 
@@ -512,4 +512,4 @@ theorem run_loop1 (s0 : Store) (hpre : PreC2 S κ msk F p s0) :
 
 end Loop1
 
-end AdvancedEncryption.ExpLUT.Arch.KGC2
+end AdvancedCryptography.ExpLUT.Arch.KGC2

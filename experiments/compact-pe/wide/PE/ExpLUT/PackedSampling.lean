@@ -10,7 +10,7 @@ preserve the full joint law, including the shared trapdoor in setup.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.PublicRow
+namespace AdvancedCryptography.ExpLUT.PublicRow
 open SigabaNeo.Lattices Cslib.Probability
 
 private def digitSplit (τ : ℕ) : Dig τ ≃ Position τ ⊕ Position τ where
@@ -113,4 +113,4 @@ theorem ctU_map_data : (ctU S Wb J Pos).map data = payloadU S Wb J Pos := by
   simp only [ctU, payloadU, ← uniform_lower_family, PMF.map_bind, PMF.bind_map, PMF.map_comp]
   rfl
 
-end AdvancedEncryption.ExpLUT.PublicRow
+end AdvancedCryptography.ExpLUT.PublicRow

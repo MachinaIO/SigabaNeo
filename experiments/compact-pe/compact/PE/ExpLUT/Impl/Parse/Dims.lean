@@ -4,7 +4,7 @@ import SigabaNeoStd.Machines.IRMachine.Basic
 # The dimensions of the `ParseInst` machine as formulas
 
 The dimensions of the ExpLUT instance for `S` states at the index `k`, written as plain formulas
-over `ℕ` (they agree definitionally with `AdvancedEncryption.ExpLUT.Dim.dims`):
+over `ℕ` (they agree definitionally with `AdvancedCryptography.ExpLUT.Dim.dims`):
 
 * `addrF S = ⌈log₂ (256 S)⌉`, `eF S k = addrF S + 1 + 2 ⌈log₂ (k + 1)⌉`, `NF S k = 2^(eF S k)`;
 * `unitF S k = (addrF S + 16) (k + 1)`, `KF S k = 8 unitF logUnitF`;

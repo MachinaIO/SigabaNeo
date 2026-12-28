@@ -14,10 +14,10 @@ the new word laws are separate obligations.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Wide
+namespace AdvancedCryptography.ExpLUT.Wide
 
-open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices Cslib Cslib.Probability AdvancedEncryption.PE
-open AdvancedEncryption.PE.BranchingProgram Dim Samplers Predicate Bounds
+open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices Cslib Cslib.Probability AdvancedCryptography.PE
+open AdvancedCryptography.PE.BranchingProgram Dim Samplers Predicate Bounds
 open scoped ENNReal
 
 variable (S κ : ℕ)
@@ -100,4 +100,4 @@ theorem adaptive (hκ : 1 ≤ κ) :
     simp only [statLoss, zero_add, add_zero] at h
     exact h
 
-end AdvancedEncryption.ExpLUT.Wide
+end AdvancedCryptography.ExpLUT.Wide

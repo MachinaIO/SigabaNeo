@@ -12,7 +12,7 @@ The inner loop advances both the input and output by one coefficient.
 noncomputable section
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.DigitPlane
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.DigitPlane
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Schoolbook
 
 def unpack (x : RB) : Node :=
@@ -292,4 +292,4 @@ theorem work_theta :
     IsTheta ((Node.loop "t" .kappa (transpose .Cm)).work explut).evalK ⟨6, 4⟩ :=
   Size.order_sound work_order
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.DigitPlane
+end AdvancedCryptography.ExpLUT.Arch.EncRun.DigitPlane

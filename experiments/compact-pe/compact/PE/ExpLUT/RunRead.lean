@@ -4,9 +4,9 @@ import PE.ExpLUT.RunStepHead
 set_option linter.unusedSimpArgs false
 set_option maxRecDepth 100000
 set_option maxHeartbeats 1200000
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 open SigabaNeo SigabaNeo.Graph
-open AdvancedEncryption.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram
 
 namespace ShortRead
 
@@ -170,4 +170,4 @@ theorem tp_len {S κ : ℕ} {w : Word}
   · simp [tpOk, tableParse, hp] at h
 
 end ShortRead
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

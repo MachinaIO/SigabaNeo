@@ -2,7 +2,7 @@ import PE.ExpLUT.RunStripeTransfers
 
 /-! # Loading the unit coefficient into the interleaved scratch bank -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph Cslib Dim Grid
 
 /-- Copy the constant coefficient of the outer unit ring into the local unit slot. -/
@@ -24,4 +24,4 @@ theorem unit_stripe : UnitSpec := by
   rw [hread] at run
   exact run
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

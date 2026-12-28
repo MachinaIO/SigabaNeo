@@ -5,7 +5,7 @@ import PE.ExpLUT.FlatLeaf
 
 noncomputable section
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
 open SigabaNeo SigabaNeo.Lattices SigabaNeo.Graph Finset Cslib Dim Stripes Stripes.Grid FlatTree
 
 variable {D : Dims} {κ r R v m : ℕ} {p : Plan} {e : Env} {s t : Bank D}
@@ -111,4 +111,4 @@ theorem output_column {x y : Rg D} (hx : cnorm x ≤ 16)
   unfold embed
   exact sum_congr rfl fun i hi => by rw [h i (mem_range.mp hi)]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep

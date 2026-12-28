@@ -9,7 +9,7 @@ offsets. Each entry is one word, regardless of the live parent count.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
 
 variable {D : Dims} {κ r R v j i : ℕ} {p : Plan} {e : Env} {s t : Bank D}
@@ -85,4 +85,4 @@ theorem record_run (h : Sweep.Bounds D p e r R v) (alloc : 2^R ≤ span p) (hi :
       rw [show F+j.succ-(F+1) = j by omega,old]
       rw [show i+1-1-j.succ = i-1-j by omega]
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Timeline
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline

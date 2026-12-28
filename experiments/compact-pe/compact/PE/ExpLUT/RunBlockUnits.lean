@@ -3,7 +3,7 @@ import PE.ExpLUT.RunBlockSteps
 
 /-! ### The scalar units of the block transform -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Dim
 
 /-- The two scalar units of the block convolution. -/
@@ -36,4 +36,4 @@ theorem logUnits_half (D : Dims) (x y : ZMod D.q) :
       [[(calcAt D .half x y).val]] :=
   wordHalf_meaning D x y
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks

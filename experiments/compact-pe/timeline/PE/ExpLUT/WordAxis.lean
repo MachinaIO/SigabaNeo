@@ -6,7 +6,7 @@ import PE.ExpLUT.WordMirror
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordAxis
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordAxis
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds transfer transfer_run constant constant_run scanTo writes_before writes_frame)
 open FlatPass (rows)
@@ -107,4 +107,4 @@ theorem position_run (l : Start) (u : Stop) (h : Bounds D p e r R v) (hu : s "U"
   exact ⟨t,.cons ra (.cons rb (.cons rt .nil)),((fa.chain fb).chain ft).more (by simp),
     by rw [ft _ (by decide),lo],hi⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.WordAxis
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordAxis

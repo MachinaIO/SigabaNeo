@@ -10,7 +10,7 @@ representation and its frame as a joint invariant.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 mutual
@@ -71,4 +71,4 @@ theorem lower_runs (copy : CopySpec) (binary : BinarySpec) (digit : DigitSpec)
   | half _ hz hx => exact binary buf hc hk hz hx hx (logUnits_good D).2 trivial
   | bit _ hz hx => exact digit buf hc hk hz hx
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

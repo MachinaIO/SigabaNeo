@@ -12,7 +12,7 @@ may wrap after the boundary. No address depends on its value.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.AdaptiveMarks
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.AdaptiveMarks
 
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds)
@@ -636,4 +636,4 @@ theorem scratch_exact (S κ : ℕ) :
 
 end Cost
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.AdaptiveMarks
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.AdaptiveMarks

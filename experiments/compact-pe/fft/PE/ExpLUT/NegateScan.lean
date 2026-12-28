@@ -13,7 +13,7 @@ chosen stream has to hold a copied word.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.NegateScan
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.NegateScan
 
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
 open RotatePlanes (Plane)
@@ -539,4 +539,4 @@ theorem largest_order (S : ℕ) (ha : a < 2) :
 
 end Cost
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.NegateScan
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.NegateScan

@@ -14,7 +14,7 @@ from collections import Counter
 import json
 from pathlib import Path
 
-PROBLEM = "AdvancedEncryption.PE.BranchingProgram.Growing.GrowingBranchingPE"
+PROBLEM = "AdvancedCryptography.PE.BranchingProgram.Growing.GrowingBranchingPE"
 PRIORITY = ("enc", "dec", "keyGen", "setup", "uniqueIR")
 Rate = tuple[int, int]
 
@@ -39,8 +39,8 @@ def pack(rates: list[Rate]) -> int:
 
 
 def score(report: dict) -> dict:
-    if report.get("schema") != "sigaba-graph-report/2" or report.get("errors") != []:
-        raise ValueError("expected an error-free sigaba-graph-report/2")
+    if report.get("schema") != "sigaba-graph-report/3" or report.get("errors") != []:
+        raise ValueError("expected an error-free sigaba-graph-report/3")
     declaration = report.get("submission", {})
     if declaration.get("problem") != PROBLEM or not declaration.get("theorem"):
         raise ValueError("expected a submission for GrowingBranchingPE")

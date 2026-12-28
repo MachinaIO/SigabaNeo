@@ -14,7 +14,7 @@ This avoids reading any high digit in the flat scan.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FastRotation
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FastRotation
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds)
 open StreamRoute (twiddleShift suffix prefixMask)
@@ -727,4 +727,4 @@ theorem order (S : ℕ) : IsTheta (node.work (program S)).evalK ⟨3,3⟩ :=
   Size.order_sound (reported_order S)
 
 end Cost
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.FastRotation
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FastRotation

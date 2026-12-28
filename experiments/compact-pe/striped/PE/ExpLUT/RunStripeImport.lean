@@ -2,7 +2,7 @@ import PE.ExpLUT.RunStripeTransfers
 
 /-! # Importing an eight-ring block from x1 into the stripe bank -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo.Graph Dim Grid
 
 namespace StripeImport
@@ -58,4 +58,4 @@ theorem import_stripe (pk : PackSpec) : ImportSpec := by
   · intro c hc
     exact lookup_put_ne' _ _ _ _ (fun h => hc (h.symm ▸ hscratch))
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

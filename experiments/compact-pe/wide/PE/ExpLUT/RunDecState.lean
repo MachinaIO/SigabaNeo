@@ -18,10 +18,10 @@ noncomputable section
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Matrix Dim
-open AdvancedEncryption.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### The parts of `decMid` -/
 
@@ -233,4 +233,4 @@ def HeadSpec : Prop :=
         ∀ b ∈ ["zero", "acc", "e10", "e01"], s.lookup b = s0.lookup b)
       (Node.runAll (explutGraph Sw) (t + 1) H (decHead ++ [decPack]) (envG Sw (t + 1)) s0)
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

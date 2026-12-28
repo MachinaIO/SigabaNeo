@@ -13,10 +13,10 @@ set_option maxRecDepth 100000
 
 noncomputable section
 
-namespace AdvancedEncryption.ExpLUT.Arch.KGC2.Words
+namespace AdvancedCryptography.ExpLUT.Arch.KGC2.Words
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedEncryption.ExpLUT.Arch Finset
-open AdvancedEncryption.ExpLUT.Arch.EncRun
+open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch Finset
+open AdvancedCryptography.ExpLUT.Arch.EncRun
 
 variable {D : Dims}
 
@@ -508,4 +508,4 @@ theorem sigma_eq {W V : ℕ} (hNM : V * W = D.N) (i : ℕ) (a : Rg D) :
 
 end Runs
 
-end AdvancedEncryption.ExpLUT.Arch.KGC2.Words
+end AdvancedCryptography.ExpLUT.Arch.KGC2.Words

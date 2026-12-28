@@ -16,7 +16,7 @@ noncomputable section
 set_option linter.overlappingInstances false
 set_option maxRecDepth 10000
 
-namespace AdvancedEncryption.ExpLUT.Arch.WideInverse
+namespace AdvancedCryptography.ExpLUT.Arch.WideInverse
 open SigabaNeo SigabaNeo.Graph Cslib ShortDot
 
 def src (x : String) : Ref :=
@@ -508,4 +508,4 @@ theorem work_bounds (hn : 0 < n) (ht : 0 < τ) (hN : 0 < N) (hh : 0 < h)
     omega
 
 end Work
-end AdvancedEncryption.ExpLUT.Arch.WideInverse
+end AdvancedCryptography.ExpLUT.Arch.WideInverse

@@ -4,7 +4,7 @@ import PE.ExpLUT.RunStripeContracts
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
@@ -393,4 +393,4 @@ theorem init_grid : StartSpec := by
   obtain ⟨t, rt, fa, acc⟩ := clearAcc (κ := κ) hp lo
   exact ⟨t, Runs.append ra (.cons rv (.cons rl (.cons rt .nil))), finish hv fl live fa acc⟩
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

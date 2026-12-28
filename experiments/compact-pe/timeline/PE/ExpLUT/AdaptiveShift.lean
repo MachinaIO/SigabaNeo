@@ -14,7 +14,7 @@ switches have a zero mask.
 noncomputable section
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.AdaptiveShift
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.AdaptiveShift
 
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
 open Sweep (Room scanTo writes_other writes_before writes_frame)
@@ -781,4 +781,4 @@ theorem marker_order (S : ℕ) (heightAt : ℕ → ℕ) (hh : ∀ κ, heightAt �
 
 end Cost
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.AdaptiveShift
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.AdaptiveShift

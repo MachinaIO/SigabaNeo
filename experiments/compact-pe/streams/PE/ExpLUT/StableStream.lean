@@ -2,7 +2,7 @@ import PE.ExpLUT.StableMachine
 
 /-! # In-order bit stream and exact running time of the outward sweep -/
 
-namespace AdvancedEncryption.ExpLUT.Arch.StableRoute
+namespace AdvancedCryptography.ExpLUT.Arch.StableRoute
 open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.IRMachines
 open FrameRead (Word Cmd changeTape readNext readEnd clearLast)
 open PaddedFlood (idle right left erase overwrite)
@@ -91,5 +91,4 @@ theorem advance (t : List Target) (s : List Source) (u : Option Bool) (a b c d x
           ih ((f,g,z)::s) (pending i j (some v)) (a++[takeValue i j (some v)]) (b++[j]) c d x
             (by simp [hb]) hd hx
 
-end AdvancedEncryption.ExpLUT.Arch.StableRoute
-
+end AdvancedCryptography.ExpLUT.Arch.StableRoute

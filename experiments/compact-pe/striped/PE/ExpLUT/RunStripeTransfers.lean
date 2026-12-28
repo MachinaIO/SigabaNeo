@@ -10,7 +10,7 @@ bank the only target of a transfer is x1.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
 
 theorem rb_disjoint (b : RB) : b.name ∉ scratchNames := by cases b <;> decide
@@ -70,4 +70,4 @@ def InverseSpec : Prop :=
       (fun i => ((2 : ZMod D.q) ^ (D.K - 1)) ^ (p.l + 1) *
         fold3 D.N (spread p (trans p true v)) i)
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Stripes
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes

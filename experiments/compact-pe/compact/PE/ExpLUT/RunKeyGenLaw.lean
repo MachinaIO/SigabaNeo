@@ -15,7 +15,7 @@ coordinates of the blocks `β_i`) and `c₂` (the blocks `η_{i,k}` and the last
 
 set_option linter.overlappingInstances false
 
-namespace AdvancedEncryption.ExpLUT.Arch
+namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Cslib.Probability Dim
 
@@ -308,4 +308,4 @@ theorem law_pB (B : ℕ) (hB : 2 ^ B ≤ D.q) :
 
 end KGB
 
-end AdvancedEncryption.ExpLUT.Arch
+end AdvancedCryptography.ExpLUT.Arch

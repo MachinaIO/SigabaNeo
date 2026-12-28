@@ -13,9 +13,9 @@ For every exponent `i < W`, `yk[i]` gets the blocks `β_i` and the `σ_i(H_k)` p
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch.KGC1
+namespace AdvancedCryptography.ExpLUT.Arch.KGC1
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedEncryption.ExpLUT.Arch
+open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch
 
 /-! ### The nodes -/
 
@@ -330,4 +330,4 @@ theorem loop1 (hmpk : HasR D.N D.K s0 "mpk" (envG S κ "P") (mpkF D msk.mpk))
 
 end Loop
 
-end AdvancedEncryption.ExpLUT.Arch.KGC1
+end AdvancedCryptography.ExpLUT.Arch.KGC1

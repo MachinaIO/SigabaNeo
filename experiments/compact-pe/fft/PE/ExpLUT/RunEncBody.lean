@@ -25,10 +25,10 @@ ciphertext buffer `ct` (`Inv`). The statements of the runs of the parts (`*Stmt`
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
-open AdvancedEncryption.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram
 
 
 private theorem inline_fixed (subs : List Subgraph) (n body : Node)
@@ -267,4 +267,4 @@ def SampStmt : Prop :=
 
 end Stmts
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun
+end AdvancedCryptography.ExpLUT.Arch.EncRun

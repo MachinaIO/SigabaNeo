@@ -15,7 +15,7 @@ the scratch area, and works for arbitrary input buffers and ring offsets.
 
 noncomputable section
 set_option linter.overlappingInstances false
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Schoolbook
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Schoolbook
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
 
 variable {D : Dims}
@@ -686,4 +686,4 @@ theorem ex_columns' {n : Node} {ns : List Node} {Q : Store → Prop}
   exact ex_out hw fun s' hr hl => k s' _ hr (Function.update_self ..)
     (fun _ hb hx => by rw [Function.update_of_ne hb,Function.update_of_ne hx]) hl
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Schoolbook
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Schoolbook

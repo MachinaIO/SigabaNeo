@@ -11,7 +11,7 @@ norm. All rounds, including misses, are charged by the implementation.
 -/
 
 noncomputable section
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
 open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
 
 variable {D : Dims} {κ F r v R i j z a : ℕ} {p : Plan} {e : Env} {s t u : Bank D}
@@ -174,4 +174,4 @@ theorem attempt_run (pays : LevelSpec D κ p r R v inv op)
     rw [gt j hj,ite_eq_right (mt hz.mp he)]
     exact congrFun (fk.lanes side) j
 
-end AdvancedEncryption.ExpLUT.Arch.EncRun.Blocks.Sweep
+end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep

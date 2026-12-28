@@ -14,10 +14,10 @@ set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 set_option maxHeartbeats 2200000
 
-namespace AdvancedEncryption.ExpLUT.Arch.EncRun.EncAux
+namespace AdvancedCryptography.ExpLUT.Arch.EncRun.EncAux
 
 open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Blocks RowSeed
-open AdvancedEncryption.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram
 
 section Core
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
@@ -345,4 +345,4 @@ theorem secret_correct {σ : RB → ℕ → Rg (dims S κ)} {k neg : ℕ} (hk : 
     exact rt
 
 end Core
-end AdvancedEncryption.ExpLUT.Arch.EncRun.EncAux
+end AdvancedCryptography.ExpLUT.Arch.EncRun.EncAux
