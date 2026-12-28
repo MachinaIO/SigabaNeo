@@ -319,16 +319,24 @@ unsafe def evalString (e : Expr) : MetaM String := do
   evalExpr String (mkConst ``String) v
 
 /-- The facts of the environment about an implementation. -/
-unsafe def envInfo (c : Name) : MetaM EnvInfo := do
+unsafe def envInfo (c : Name) (checkSteps := false) : MetaM EnvInfo := do
   let some (.defnInfo d) := (← getEnv).find? c | throwError "{c} is not a definition"
   let ((), (_, ops)) ← (findOps d.value).run ({}, #[])
   let mut irs : Array IRInfo := #[]
   let mut impls : Array ImplInfo := #[]
+  let mut stepFns : Std.HashMap (String × String) Expr := {}
   let mut order : Array Name := #[]
   for (ir, m) in ops.toList.eraseDups do
     let ir ← instantiateMVars ir
     let name ← evalString (mkApp (mkConst ``IR.name) ir)
     let label ← evalString (mkApp2 (mkConst ``Impl.label) ir m)
+    -- Exact reports use this pair to identify a step function in a symbolic expression.
+    if checkSteps then
+      let fn := mkApp2 (mkConst ``Impl.steps) ir m
+      if let some other := stepFns[(name, label)]? then
+        unless ← isDefEq other fn do
+          throwError "ambiguous step function for {name}.{label}"
+      stepFns := stepFns.insert (name, label) fn
     let v ← whnf ir
     let parts := if v.isAppOfArity ``IR.mk 7 then v.getAppArgs.toList.drop 1 else [v]
     let (forms, st) ← (parts.mapM canon).run {}
@@ -379,8 +387,8 @@ private def reportExpr (e : Expr) : MetaM Expr := do
 
 /-- Evaluate exactly the graph declaration whose IR sources were inspected.
 The command produces documentation and has no role in verifying a submission. -/
-unsafe def implementationJson (c : Name) : MetaM Json := do
-  let info ← envInfo c
+unsafe def loadImplementation (c : Name) (checkSteps := false) : MetaM (Implementation × EnvInfo) := do
+  let info ← envInfo c checkSteps
   let e ← reportExpr (mkConst c)
   let impl ← evalExpr Implementation (mkConst ``Implementation) e
   for op in impl.ops do
@@ -389,6 +397,10 @@ unsafe def implementationJson (c : Name) : MetaM Json := do
       throwError "missing hash or definition for IR {op.ir.name}"
     if (implInfo info op).source.trimAscii.isEmpty then
       throwError "missing definition for implementation {op.ir.name}.{op.impl.label}"
+  return (impl, info)
+
+unsafe def implementationJson (c : Name) : MetaM Json := do
+  let (impl, info) ← loadImplementation c
   return json impl info
 
 /-- `#graph_report I` prints the report of the implementation `I` as one line of JSON. -/

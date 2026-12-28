@@ -33,6 +33,8 @@ flowchart LR
 This repository provides the Lean 4 verification layer (`SigabaNeo`, `SigabaNeoDSL`,
 `SigabaNeoStd`, `SigabaNeoLatex`, and the standalone `sigaba` CLI) for ordinary Lake projects. Search,
 orchestration, and workflow management are left to your external AI harness.
+The optional [NanoClimb adapter](experiments/nanoclimb/README.md) ranks submissions by exact
+graph steps at an explicit index. The caller chooses the problem and priority order.
 
 ## Library layout
 
@@ -216,6 +218,8 @@ sigaba submission Regev : BitPKE where
 
 The graph determines each algorithm's work `W`, latency `L` and IR sum `S`. Each IR has a
 Lean meaning and a machine implementation with a proof of its exact step count.
+Use [`sigaba graph cost`](docs/GRAPH.md#exact-work-functions) to derive the work functions
+of all algorithms, or add `--kappa N` to evaluate them at a particular index.
 The [Regev construction](SigabaNeoStd/Lattices/PKE/Regev/Paper.lean) presents these algorithms
 as parameter equations, draws and calculations. Lean checks the parameter equations and
 the joint output law, including the oracle state. `sigaba graph report` produces standard LaTeX,

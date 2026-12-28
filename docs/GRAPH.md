@@ -44,9 +44,11 @@ source of new or changed IRs). A submission never declares its costs.
 | [`Std/Graph/WordImpl`](../SigabaNeoStd/Graph/WordImpl.lean) | the `columns` machine implementations of the word IRs and their proofs |
 | [`Std/Graph/Examples/PolyMul`](../SigabaNeoStd/Graph/Examples/PolyMul.lean) | the BGV polynomial product, schoolbook and NTT |
 | [`Std/Graph/Report`](../SigabaNeoStd/Graph/Report.lean) | `#graph_report` produces structured JSON and IR hashes |
+| [`Std/Graph/ExactWork`](../SigabaNeoStd/Graph/ExactWork.lean) | exact work functions, evaluation and equality to the program model |
+| [`Std/Graph/ExactReport`](../SigabaNeoStd/Graph/ExactReport.lean) | `#graph_cost` and `#submission_cost` extract functions and optional integer evaluations |
 | [`Trusted/Paper`](../SigabaNeo/Trusted/Paper.lean) | typed terms, parameter equations, run laws and the shared mathematical notation |
 | [`SigabaNeoLatex`](../SigabaNeoLatex.lean) | formula rendering, paragraph layout and the binding appendix |
-| [`python/sigaba_graph.py`](../python/sigaba_graph.py) | `sigaba graph report`, `check-tex`, `diff` and `score`, including the single document compositor |
+| [`python/sigaba_graph.py`](../python/sigaba_graph.py) | `sigaba graph cost`, `report`, `check-tex`, `diff` and `score`, including the single document compositor |
 
 ## IRs
 
@@ -255,6 +257,58 @@ Program.costWith P c = Program.cost P + Program.queryCost P c
 
 `Program.Deterministic` says the algorithm calls no randomized IR; it is decidable.
 
+## Exact work functions
+
+Run `sigaba graph cost` on a graph or a closed submission. Without an index it
+prints the named sizes and each algorithm's work and program cost as functions
+of κ. The expressions retain constants, lower-order terms and calls to the
+chosen implementation's `steps` function. The command builds the selected
+modules in the local Lake project. Use `sigaba verify` for a proof verdict.
+
+```sh
+./bin/sigaba graph cost --module SigabaNeoStd.Graph.Examples.PolyMul \
+  --implementation SigabaNeo.Graph.Examples.PolyMul.schoolbook
+./bin/sigaba graph cost --module SigabaNeoStd.Tests.Submission.Schoolbook \
+  --submission SigabaNeo.Tests.Submission.Schoolbook --kappa 4 --json
+```
+
+The second command gives 425,496 work steps at κ = 4. Program cost adds
+204 input bits, the description length and one initial step. External oracle
+charges belong to `Program.queryCost`. These counts use the full-round
+model, including the upper bound of each `until`. They do not measure elapsed
+time or predict the stopping round of a particular execution.
+
+`ExactWork.work_eq` proves equality to `Program.exactWork` for every graph,
+algorithm and κ. A round independent of its index becomes a multiplication.
+Otherwise evaluation sums over the actual indices from zero to the count
+minus one. `ExactWork.inputSize_eq` and `ExactWork.program_cost` relate
+input preparation and the full program cost to the same model.
+
+Some `steps` definitions simulate a tape. Use `--kappa N --defer-steps` to
+compute all sizes, graph overhead and IR call multiplicities without running
+those functions. At κ = 4 the same example gives the exact expression
+
+```text
+Mul.work(4) = 10136
+  + 64 * SigabaNeo.Graph.Word.MulAddMod.columns.steps([12])
+  + 8 * SigabaNeo.Graph.Word.SubMod.columns.steps([12])
+```
+
+`ExactWork.deferSteps_eq` proves that evaluating the deferred terms gives
+the original work. The report groups identical calls by IR, implementation
+and arguments. The JSON schema `sigaba-exact-cost/1` uses `workExpr` and
+`inputBitsExpr` for functions, `work`, `inputBits` and `programCost` for
+numeric evaluations, and `deferred.glue` and `deferred.calls` for unevaluated
+terms. Read counts as arbitrary-precision integers.
+
+The [NanoClimb adapter](../experiments/nanoclimb/README.md) ranks complete
+integer work evaluations at the chosen κ in the caller's `--order`. Its
+optional `uniqueIR` field sums the maximum single-call step count for each
+IR definition hash across all expanded algorithms, including any simulator.
+The numeric report lists these contributions in `uniqueIRs`. A body executed
+zero times contributes nothing. This objective is separate from the graph's
+asymptotic IR sum below.
+
 ## Asymptotic metrics
 
 The three metrics of a submission are size expressions in `κ` computed from the graph
@@ -295,14 +349,12 @@ work cannot move into it for free. It models a machine with one tape per buffer.
 The description length of IR machines is not part of `W`, `L` or `S`: one machine reads its sizes
 from its input, so its table is a constant. It is part of `Program.cost`.
 
-**Priority is the user's choice.** SigabaNeo computes the metrics; neither problems nor
-submissions rank them. Scores sort algorithms by name so a change in declaration order leaves
-the score unchanged. The standings (`SigabaNeo.Standings`, `Submission.score`) and harnesses
-that need one number (NanoClimb) compare orders lexicographically: `pack` writes each `(d, e)` in
-two decimal digits capped at `99`, in a priority order the user chooses (by default work, latency,
-IR sum); an uncertified order packs as `9999`. A weighted sum is avoided because an optimizer
-would exploit its weights. Lexicographically, a change that worsens a higher metric by a `log κ`
-factor is rejected whatever it gains in a lower one.
+**Priority is the user's choice.** The existing standings (`SigabaNeo.Standings`,
+`Submission.score`) and `sigaba graph score` compare asymptotic orders
+lexicographically. They sort algorithms by name so changes in declaration
+order leave scores unchanged. `pack` uses two digits per exponent, capped at
+`99`. An uncertified order packs as `9999`. The default priorities are work,
+latency and IR sum.
 
 ### Example: schoolbook versus NTT
 

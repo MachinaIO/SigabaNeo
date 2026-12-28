@@ -43,7 +43,7 @@ project revision. Only Stage 27 has a fresh proof verdict under
 | [26 adaptive](evidence/archive/adaptive-score.json) | (7,9) | (11,7) | (11,7) | (9,6) | (10,7) | 32 | 133237593757863 | [Verified](evidence/archive/adaptive-verdict.json) |
 | [27 timeline](evidence/timeline-score.json) | (7,8) | (11,7) | (11,7) | (9,6) | (10,7) | 32 | 132138082130087 | [Verified](evidence/timeline-verdict.json) |
 
-The [scorer](score_pe.py) minimizes the five
+The [archive scorer](score_pe.py) reproduces the five
 columns in the order shown, comparing each pair lexicographically. Each
 field is `16*d + e`, and the five fields are packed in base 1024. Values
 outside `0 ≤ d < 64` or `0 ≤ e < 16` are rejected. The packed score
@@ -174,8 +174,27 @@ out="$p/.lake/pe-report"
 python3 -I -B -c 'import runpy,sys; sys.setrecursionlimit(12000); sys.argv=sys.argv[1:]; runpy.run_path(sys.argv[0],run_name="__main__")' \
   ./bin/sigaba graph report --project "$p" --module PE.ExpLUT \
   --submission AdvancedCryptography.ExpLUT --out "$out" --timeout 3600 --json
-python3 -B experiments/compact-pe/score_pe.py "$out/report.json"
+python3 -B experiments/compact-pe/score_pe.py "$out/report.json" \
+  --problem AdvancedCryptography.PE.BranchingProgram.Growing.GrowingBranchingPE \
+  --order enc,dec,keyGen,setup,uniqueIR
 ```
+
+These scores preserve the historical order-based comparison. For exact work
+functions and a specialization at κ = 128, run the following on Stage 27.
+
+```sh
+./bin/sigaba graph cost --project "$p" --module PE.ExpLUT \
+  --submission AdvancedCryptography.ExpLUT --json > "$out/functions.json"
+./bin/sigaba graph cost --project "$p" --module PE.ExpLUT \
+  --submission AdvancedCryptography.ExpLUT --kappa 128 --defer-steps --json > "$out/calls.json"
+```
+
+The second command computes all sizes, glue and call multiplicities. It leaves
+each distinct IR step function applied to its actual integer parameters.
+For example, the final `Unpack` in `enc` has parameters
+`[1558604772863825386747505672192, 1387008]`. Direct evaluation constructs
+a tape at this scale. A complete numeric score for [NanoClimb](../nanoclimb/README.md)
+requires efficient exact step functions for the selected algorithms.
 
 The fast tests check the scores, problem modules, verifier source digests,
 default selection, safe reuse of existing directories and preservation of

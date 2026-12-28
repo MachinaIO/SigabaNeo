@@ -25,6 +25,7 @@ NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_']*(\.[A-Za-z_][A-Za-z0-9_']*)*")
 METRICS = ("work", "latency", "irSum")
 PAPER_FIELDS = ("arguments", "draws", "equations", "outputs", "inputs")
 SCHEMA = "sigaba-graph-report/3"
+EXACT_SCHEMA = "sigaba-exact-cost/1"
 METRIC_LABELS = {"work": "W (work)", "latency": "L (latency)", "irSum": "S (IR sum)"}
 
 
@@ -42,21 +43,29 @@ def _project(path: Path | None) -> Path:
 
 
 def generate(project: Path, module: str, implementation: str, timeout: float, *,
-             submission: bool = False) -> dict:
+             submission: bool = False, exact: bool = False, kappa: int | None = None,
+             defer_steps: bool = False) -> dict:
     """Ask Lean to resolve a graph directly or from a closed submission theorem."""
     kind = "submission" if submission else "implementation"
     for value, what in ((module, "module"), (implementation, kind)):
         if not NAME.fullmatch(value):
             raise Failure("usage", f"expected a Lean name for --{what}")
+    if kappa is not None and (not exact or type(kappa) is not int or kappa < 0):
+        raise Failure("usage", "graph cost expects a nonnegative integer for --kappa")
+    if defer_steps and kappa is None:
+        raise Failure("usage", "--defer-steps requires --kappa")
     if shutil.which("lake") is None:
         raise Failure("environment", "lake is not on PATH")
     with tempfile.TemporaryDirectory(prefix="sigaba-graph-") as tmp:
         script = Path(tmp) / "Report.lean"
-        support, command = (("SubmissionReport", "#submission_report") if submission else
-                            ("Report", "#graph_report"))
+        support = "ExactReport" if exact else ("SubmissionReport" if submission else "Report")
+        op = "terms" if defer_steps else "cost" if exact else "report"
+        command = ("#submission_" if submission else "#graph_") + op
+        at = "" if kappa is None else f" at {kappa}"
         # Checking the definitional equality of a large reduced graph consumes extra heartbeats.
         script.write_text(f"import {module}\nimport SigabaNeoStd.Graph.{support}\n"
-                          f"set_option maxRecDepth 8000 in\nset_option maxHeartbeats 4000000 in\n{command} {implementation}\n")
+                          f"set_option maxRecDepth 12000 in\nset_option maxHeartbeats 4000000 in\n"
+                          f"{command} {implementation}{at}\n")
         try:
             # Imports load compiled modules. A source edit must invalidate an old
             # document even if the caller omitted a separate development build.
@@ -76,14 +85,78 @@ def generate(project: Path, module: str, implementation: str, timeout: float, *,
                 report = json.loads(line)
             except ValueError:
                 continue
-            if isinstance(report, dict) and report.get("schema") == SCHEMA:
+            if isinstance(report, dict) and report.get("schema") == (EXACT_SCHEMA if exact else SCHEMA):
                 if submission:
                     decl = report.get("submission", {})
                     if decl.get("theorem") != implementation or decl.get("module") != module:
                         raise Failure("report", "select the module declaring the submission theorem")
+                if exact and not report.get("errors") and report.get("kappa") != kappa:
+                    raise Failure("report", "unexpected index in exact cost report")
                 return report
     detail = (run.stderr or run.stdout).strip()[-2000:]
     raise Failure("report", f"Lean did not produce a report:\n{detail}")
+
+
+# ---------------------------------------------------------------------- exact work
+
+
+def _formula(expr: dict) -> str | int:
+    """Pretty-print the Lean expression, folding literal additions and products."""
+    op = expr["k"]
+    if op == "const":
+        return expr["n"]
+    if op == "kappa":
+        return "κ"
+    if op == "var":
+        return expr["x"]
+    if op == "steps":
+        fn = expr["lean"] or f"{expr['ir']}.{expr['impl']}"
+        args = ", ".join(str(_formula(p)) for p in expr["params"])
+        return f"{fn}.steps([{args}])"
+    if op == "sum":
+        return f"Σ({expr['i']} < {_formula(expr['n'])}, {_formula(expr['body'])})"
+    a = _formula(expr["a"])
+    if op == "clog2":
+        return f"⌈log₂({a})⌉"
+    if op == "pow2":
+        return f"2^({a})"
+    b = _formula(expr["b"])
+    if op == "add":
+        if isinstance(a, int) and isinstance(b, int):
+            return a + b
+        return a if b == 0 else b if a == 0 else f"({a} + {b})"
+    if op == "mul":
+        if a == 0 or b == 0:
+            return 0
+        if isinstance(a, int) and isinstance(b, int):
+            return a * b
+        return a if b == 1 else b if a == 1 else f"({a} * {b})"
+    raise Failure("report", f"unknown exact cost operation {op!r}")
+
+
+def cost_text(report: dict) -> str:
+    if report["errors"]:
+        return "\n".join(report["errors"])
+    lines = [f"{s['name']} = {_formula(s['expr'])}" for s in report["sizes"]]
+    lines.append(f"descriptionLength = {report['descriptionLength']}")
+    for row in report["algorithms"]:
+        name = row["name"]
+        if "deferred" in row:
+            d = row["deferred"]
+            lines.append(f"{name}.work({report['kappa']}) = {d['glue']}")
+            for t in d["calls"]:
+                fn = t["lean"] or f"{t['ir']}.{t['impl']}"
+                lines.append(f"  + {t['count']} * {fn}.steps({t['params']})")
+            continue
+        lines.append(f"{name}.work(κ) = {_formula(row['workExpr'])}")
+        lines.append(f"{name}.programCost(κ) = 1 + descriptionLength + "
+                     f"{_formula(row['inputBitsExpr'])} + {name}.work(κ)")
+        if "kappa" in report:
+            lines.append(f"{name} at κ = {report['kappa']}    work = {row['work']}    "
+                         f"programCost = {row['programCost']}")
+    if "uniqueIR" in report:
+        lines.append(f"uniqueIR({report['kappa']}) = {report['uniqueIR']}")
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------- diff
@@ -1107,10 +1180,14 @@ def dispatch(argv: list[str]) -> tuple[int, dict]:
                     description="Reports, web pages, IR diffs and scores of implementation graphs.")
     sub = parser.add_subparsers(dest="op")
     rep = sub.add_parser("report", help="generate report.json, document.tex and index.html")
+    cost = sub.add_parser("cost", help="derive exact work functions and optionally evaluate them")
+    cost.add_argument("--kappa", type=int, help="also evaluate the exact costs at this index")
+    cost.add_argument("--defer-steps", action="store_true",
+                      help="evaluate sizes and call counts at --kappa, leaving IR steps symbolic")
     chk = sub.add_parser("check-tex", help="compare a TeX file with a fresh report from Lean")
     chk.add_argument("document", type=Path)
     chk.add_argument("--verdict", type=Path, help="also compare the independently replayed formulas")
-    for command in (rep, chk):
+    for command in (rep, chk, cost):
         command.add_argument("--project", type=Path)
         command.add_argument("--module", required=True, help="Lean module declaring the selected object")
         target = command.add_mutually_exclusive_group(required=True)
@@ -1133,6 +1210,16 @@ def dispatch(argv: list[str]) -> tuple[int, dict]:
     sco.add_argument("--algorithm", help="one algorithm (default: all, sorted by name)")
     sco.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    if args.op == "cost":
+        report = generate(_project(args.project), args.module, args.submission or args.implementation,
+                          args.timeout, submission=args.submission is not None, exact=True,
+                          kappa=args.kappa, defer_steps=args.defer_steps)
+        status = 1 if report["errors"] else 0
+        if args.json:
+            return status, report
+        output = cost_text(report)
+        print("".join(c if c.isprintable() or c == "\n" else "?" for c in output))
+        return status, {}
     if args.op in ("report", "check-tex"):
         report = generate(_project(args.project), args.module, args.submission or args.implementation,
                           args.timeout, submission=args.submission is not None)

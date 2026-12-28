@@ -1,5 +1,5 @@
 import SigabaNeoStd.Graph.Examples.PolyMul
-import SigabaNeoStd.Graph.Report
+import SigabaNeoStd.Graph.ExactReport
 import SigabaNeoStd.Machines.IRMachine.Prog
 import SigabaNeoDSL.Tests.Toy
 
@@ -68,6 +68,61 @@ private def inputOnly : Implementation where
   algorithms := [⟨"load", ["data", "len"], [], .seq []⟩]
 
 #guard (⟨inputOnly, "load", 5⟩ : Program 0).cost == 1 + Program.descLen inputOnly + 44
+
+/-! ### Exact work functions -/
+
+namespace ExactExamples
+
+-- An ordinary one-byte copy pays eight bits of glue and one step. A loop adds a counter.
+def echo : Implementation where
+  name := "copy"
+  buffers := [⟨"x", 1, 8⟩, ⟨"y", 1, 8⟩]
+  algorithms := [⟨"Echo", ["x"], ["y"],
+    .loop "i" (.add .kappa 1) (.copy {buf := "y"} {buf := "x"} 1)⟩]
+
+#guard ExactWork.work echo echo.algorithms.head! 128 == 1290
+#guard ExactWork.work echo echo.algorithms.head! (2^100) == 10 * (2^100 + 1)
+#guard (⟨echo, "Echo", 128⟩ : Program 0).cost == 1341
+
+-- The loop variable shadows a named size. The body needs the actual index, including zero.
+def varying : Implementation where
+  name := "varying"
+  sizes := [("i", 100)]
+  buffers := [⟨"x", .kappa, 8⟩, ⟨"y", .kappa, 8⟩]
+  algorithms := [⟨"F", ["x"], ["y"], .loop "i" .kappa (.copy {buf := "y"} {buf := "x"} "i")⟩]
+
+#guard ExactWork.work varying varying.algorithms.head! 0 == 0
+#guard ExactWork.work varying varying.algorithms.head! 4 == 56
+#guard (ExactWork.deferSteps varying varying.algorithms.head! 4).glue == 56
+
+def nested : Implementation where
+  name := "nested"
+  buffers := ["x", "q", "y"].map (fun b => ⟨b, 1, 8⟩)
+  subgraphs := [{
+    name := "Add"
+    body := .call ⟨Word.AddMod, Word.AddMod.columns⟩ [8]
+      [{buf := "x"}, {buf := "x"}, {buf := "q"}] [{buf := "y"}] }]
+  algorithms := [⟨"Use", ["x", "q"], ["y"], .loop "j" .kappa (.invoke "Add" [] [])⟩]
+
+#guard nested.errors == []
+#guard (ExactWork.deferSteps nested nested.algorithms.head! (2^100)).terms.map (·.count) == [2^100]
+#guard (ExactWork.deferSteps nested nested.algorithms.head! 0).terms.isEmpty
+#guard ExactWork.work nested nested.algorithms.head! 4 ==
+  4 * (Word.AddMod.columns.steps [8] + 34)
+
+-- Compare the expanded node with the reference model on a parallel loop and a full-bound
+-- stop test, including the stop head movement and a shadowed index in the inner body.
+def bounded : Node :=
+  .parallel "i" 2 (.until "i" 3 {buf := "x", idx := {terms := [("i", 1)]}}
+    (.copy {buf := "y"} {buf := "x"} "i"))
+
+#guard ((ExactWork.ofNode varying bounded).eval 4 (varying.sizeEnv 4)).work ==
+    Program.exactWork varying 4 bounded (varying.sizeEnv 4)
+
+#guard (ExactWork.deferSteps schoolbook schoolbook.algorithms.head! 4).value ==
+    Program.exactWork schoolbook 4 (schoolbook.body schoolbook.algorithms.head!) (schoolbook.sizeEnv 4)
+
+end ExactExamples
 
 /-! ### Orders of size expressions -/
 
@@ -213,6 +268,20 @@ def Plus.columns : Impl Plus :=
     m.shaped, m.tight⟩
 
 end Alt
+
+-- The graph-wide IR objective charges the largest actual instance of each definition,
+-- including aliases and repeated calls, and skips bodies that execute zero times.
+private def extraCalls : ExactWork.Formula :=
+  .add (.sum "i" 3 (.steps ⟨Word.AddMod, Word.AddMod.columns⟩ [.add "i" 1]))
+    (.add (.scale 17 (.steps ⟨Alt.Plus, Alt.Plus.columns⟩ [8]))
+      (.scale 0 (.steps ⟨Word.MulMod, Word.MulMod.columns⟩ [64])))
+
+private def exampleIRs : Report.EnvInfo where
+  irs := [{name := "AddMod", hash := "a"}, {name := "Plus", hash := "a"},
+    {name := "MulMod", hash := "b"}]
+
+#guard Report.uniqueIRs exampleIRs (extraCalls.eval 4 fun _ => 0) ==
+  [("a", ["AddMod", "Plus"], Word.AddMod.columns.steps [8])]
 
 def twoMuls : Implementation := graph "two multiplications"
   sizes

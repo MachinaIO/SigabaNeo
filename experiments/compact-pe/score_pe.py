@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Score a GrowingBranchingPE submission report in the order used by NanoClimb.
-
-Run on the JSON from `sigaba graph report --submission ...`. The report supplies
-the work of each algorithm, including its loops and glue, and the cost of each
-implementation at its largest use. Compare rates as (polynomial, logarithmic)
-exponents. This tool gives no proof verdict.
-"""
+"""Reproduce the archived five-field asymptotic scores from a legacy graph report."""
 
 from __future__ import annotations
 
@@ -14,8 +8,6 @@ from collections import Counter
 import json
 from pathlib import Path
 
-PROBLEM = "AdvancedCryptography.PE.BranchingProgram.Growing.GrowingBranchingPE"
-PRIORITY = ("enc", "dec", "keyGen", "setup", "uniqueIR")
 Rate = tuple[int, int]
 
 
@@ -28,7 +20,7 @@ def rate(obj: dict, label: str) -> Rate:
 
 def pack(rates: list[Rate]) -> int:
     """Pack five 10-bit fields exactly into a NanoClimb binary64 score."""
-    if len(rates) != len(PRIORITY):
+    if len(rates) != 5:
         raise ValueError("expected five orders")
     value = 0
     for d, e in rates:
@@ -38,20 +30,22 @@ def pack(rates: list[Rate]) -> int:
     return value
 
 
-def score(report: dict) -> dict:
+def score(report: dict, *, problem: str, order: list[str]) -> dict:
+    if len(order) != 5 or len(set(order)) != 5 or order[-1] != "uniqueIR":
+        raise ValueError("the archive uses four algorithms followed by uniqueIR")
     if report.get("schema") != "sigaba-graph-report/3" or report.get("errors") != []:
         raise ValueError("expected an error-free sigaba-graph-report/3")
     declaration = report.get("submission", {})
-    if declaration.get("problem") != PROBLEM or not declaration.get("theorem"):
-        raise ValueError("expected a submission for GrowingBranchingPE")
+    if declaration.get("problem") != problem or not declaration.get("theorem"):
+        raise ValueError(f"expected a submission for {problem}")
     work = {}
     for algorithm in report["algorithms"]:
         name = algorithm["name"]
         if name in work:
             raise ValueError(f"duplicate algorithm {name}")
         work[name] = rate(algorithm["metrics"]["work"]["order"], name)
-    if not {*PRIORITY[:-1], "Sim"} <= work.keys():
-        raise ValueError("missing a PE algorithm or the simulator")
+    if not set(order[:-1]) <= work.keys():
+        raise ValueError("missing a ranked algorithm")
 
     # A report groups by IR name. Merge aliases by the definition hash, including
     # IRs reached through subgraphs or used only by Sim. The direct 'uses' list
@@ -75,12 +69,12 @@ def score(report: dict) -> dict:
     # Keep the entire formal sum. For a fixed graph, the asymptotic order
     # of this finite sum of nonnegative costs is its leading order.
     terms = Counter(costs.values())
-    rates = [work[name] for name in PRIORITY[:-1]] + [max(terms)]
+    rates = [work[name] for name in order[:-1]] + [max(terms)]
     return {
         "submission": declaration["theorem"],
-        "problem": PROBLEM,
+        "problem": problem,
         "score": pack(rates),
-        "order": list(PRIORITY),
+        "order": order,
         "rates": [list(r) for r in rates],
         "uniqueIRCount": len(costs),
         "uniqueIRSum": [{"d": d, "e": e, "count": terms[d, e]}
@@ -93,9 +87,12 @@ def score(report: dict) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
+    parser.add_argument("--problem", required=True)
+    parser.add_argument("--order", required=True)
     args = parser.parse_args()
     try:
-        result = score(json.loads(args.report.read_bytes()))
+        result = score(json.loads(args.report.read_bytes()), problem=args.problem,
+                       order=args.order.split(","))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))

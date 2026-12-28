@@ -34,7 +34,7 @@ def source_digest(files: dict[str, bytes]) -> str:
 class Experiment(unittest.TestCase):
     def test_source_and_problem(self):
         reference = evidence("problem")
-        self.assertEqual(reference["problem"], score_pe.PROBLEM)
+        self.assertEqual(reference["problem"], evidence("original-score")["problem"])
         variants = json.loads((prepare.HERE / "manifest.json").read_bytes())["variants"]
         original = prepare.sources(prepare.BASE)
         for name in variants:
@@ -105,7 +105,7 @@ class Experiment(unittest.TestCase):
                 score = json.loads(path.read_bytes())
                 reference = json.loads((path.parent / "problem.json").read_bytes())
                 self.assertEqual(score["problem"], reference["problem"])
-                self.assertEqual(tuple(score["order"]), score_pe.PRIORITY)
+                self.assertEqual(score["order"], ["enc", "dec", "keyGen", "setup", "uniqueIR"])
                 self.assertEqual(score_pe.pack(score["rates"]), score["score"])
                 irs = score["uniqueIRs"]
                 self.assertEqual(len({v["hash"] for v in irs}), len(irs))
