@@ -19,7 +19,7 @@ import sigaba_ledger  # noqa: E402
 from sigaba_runtime import Runtime  # noqa: E402
 from prepare_example import prepare  # noqa: E402
 
-ADV_LIB = ROOT / "AdvancedEncryption/.lake/build/lib/lean"
+ADV_LIB = ROOT / "AdvancedCryptography/.lake/build/lib/lean"
 
 
 def _adv_fresh(*oleans: str) -> bool:
@@ -955,8 +955,8 @@ import AssumptionLedger.Report
 
 open Lean Meta Elab Command
 open SigabaNeo SigabaNeo.DSL
-open AdvancedEncryption.PE.BranchingProgram.Growing
-open AdvancedEncryption.ExpLUT
+open AdvancedCryptography.PE.BranchingProgram.Growing
+open AdvancedCryptography.ExpLUT
 open AssumptionLedger AssumptionLedger.Report
 
 def probeGoodTarget : Growth := growth(2 ^ (32 * κ))
@@ -998,7 +998,7 @@ elab "#probe_explut_regime" : command => do
             )
         except Exception as exc:
             if "does not exist" in str(exc) or "invalid 'import'" in str(exc):
-                self.skipTest(f"AdvancedEncryption build cache is mid-rebuild: {exc}")
+                self.skipTest(f"AdvancedCryptography build cache is mid-rebuild: {exc}")
             raise
         self.assertEqual(res["hashes"], ["a335d0caa4c3bc3b", "8769c3c88a9bd55c"])
         self.assertTrue(res["effectiveStrength"]["bounded"])
@@ -1014,26 +1014,26 @@ elab "#probe_explut_regime" : command => do
 
     @unittest.skipUnless(
         _adv_fresh("PE/ExpLUT.olean") and (ADV_LIB / "PE/ExpLUT/ReductionKeyBase.olean").is_file(),
-        "needs up-to-date full built AdvancedEncryption",
+        "needs up-to-date full built AdvancedCryptography",
     )
     def test_explut_submission_eligible_under_ledger(self):
         try:
             res = sigaba_ledger.check_compiled_submission(
                 Runtime(300),
                 "PE.ExpLUT",
-                "AdvancedEncryption.ExpLUT",
+                "AdvancedCryptography.ExpLUT",
                 library=ADV_LIB,
             )
         except Exception as exc:
             if "does not exist" in str(exc) or "invalid 'import'" in str(exc):
-                self.skipTest(f"AdvancedEncryption build cache is mid-rebuild: {exc}")
+                self.skipTest(f"AdvancedCryptography build cache is mid-rebuild: {exc}")
             raise
         self.assertTrue(res["eligible"], res)
         self.assertEqual(res["errors"], [])
-        self.assertEqual(res["submission"], "AdvancedEncryption.ExpLUT")
+        self.assertEqual(res["submission"], "AdvancedCryptography.ExpLUT")
         self.assertEqual(
             res["problem"],
-            "AdvancedEncryption.PE.BranchingProgram.Growing.GrowingBranchingPE",
+            "AdvancedCryptography.PE.BranchingProgram.Growing.GrowingBranchingPE",
         )
         self.assertEqual(
             [(a["ledgerId"], a["matched"]) for a in res["assumptions"]],

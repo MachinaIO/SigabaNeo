@@ -5,18 +5,18 @@ A complete solution uses five declarations. The
 problem declarations. The [DSL tests](../SigabaNeoDSL/Tests/)
 also show named settings and several instances of the same game or oracle.
 
-See the standard [strong PRF](../SigabaNeoStd/Primitives/StrongPRF.lean),
+The [strong PRF](../SigabaNeoStd/Primitives/StrongPRF.lean),
 [pseudorandom oracle](../SigabaNeoStd/Oracles/PseudorandomOracle.lean) and
-[ideal obfuscation](../SigabaNeoStd/Primitives/IdealObfuscation.lean) definitions for
-examples with independent input and output widths. The primitive and oracle blocks
+[ideal obfuscation](../AdvancedCryptography/Obfuscation/IdealObfuscation.lean) definitions
+illustrate independent input and output widths. The primitive and oracle blocks
 declare the reusable interfaces. A concrete `sigaba problem` supplies its settings by
 name as in the [standard library tests](../SigabaNeoStd/Tests/OracleModels/SizedPRF.lean).
 
 Put each `sigaba primitive`, `assumption`, `oracle`, `problem` and `submission` in its own
 top-level file. Lean checks the simple declaration name against the file name without
 `.lean`, including case. Use a surrounding `namespace` for qualification. For example,
-[`ExpLUT.lean`](../AdvancedEncryption/PE/ExpLUT.lean) declares `sigaba submission ExpLUT`
-in `namespace AdvancedEncryption`. Supporting modules can live under `ExpLUT/`.
+[`ExpLUT.lean`](../AdvancedCryptography/PE/ExpLUT.lean) declares `sigaba submission ExpLUT`
+in `namespace AdvancedCryptography`. Supporting modules can live under `ExpLUT/`.
 
 ## 0. Goal
 
@@ -578,7 +578,7 @@ requires this experiment to be hard to distinguish from public evaluation at tar
 `t`. Any reduction must reproduce the entire view, including auxiliary data, from
 this interface.
 
-[`IdealObfuscation`](../SigabaNeoStd/Primitives/IdealObfuscation.lean) is defined
+[`IdealObfuscation`](../AdvancedCryptography/Obfuscation/IdealObfuscation.lean) is defined
 independently of any specific oracle model (such as `RandomOracle` or
 `PseudorandomOracle`). A problem supplies any mediated oracle (`advDirect := fun _ ↦ false`,
 which preserves `isPublic` for honest algorithms and the real-world `Query` handler while
@@ -756,8 +756,8 @@ For self-contained toy problems that fix an explicit initial strength on an assu
 comparison that needs reasoning, add `valid := by …` to the proof block.
 Its goal is validity of all dependencies at the problem's initial registry.
 
-[ExpLUT](../AdvancedEncryption/PE/ExpLUT.lean) uses a regime-indexed premise for
-weak attribute hiding. The [problem](../AdvancedEncryption/PE/GrowingBranchingPE.lean)
+[ExpLUT](../AdvancedCryptography/PE/ExpLUT.lean) uses a regime-indexed premise for
+weak attribute hiding. The [problem](../AdvancedCryptography/PE/GrowingBranchingPE.lean)
 allows both `CircularRingLWE` and `RingLWE`. The submission selects only the circular
 assumption, with the regime determined by the width `Sw`.
 
@@ -1038,10 +1038,10 @@ under a revised strength schedule is a separate `Submission.Valid` check.
 * `SigabaNeoStd`: the cipher notions (`Cipher`), the UHF notions (`UHF`) and the lattice
   assumptions, with their proofs. `RandomOracle` and the `KeyAgreement` primitive
   with the `QuadraticKeyAgreement` problem.
-* [AdvancedEncryption](../AdvancedEncryption/README.md) specializes `PredicateEncryption`
-  in [GrowingBranchingPE](../AdvancedEncryption/PE/GrowingBranchingPE.lean).
+* [AdvancedCryptography](../AdvancedCryptography/README.md) specializes `PredicateEncryption`
+  in [GrowingBranchingPE](../AdvancedCryptography/PE/GrowingBranchingPE.lean).
   The primitive takes a predicate class `Pred`. The problem fixes it with
-  `Pred := BranchingPrograms width width_pos κ`. The [ExpLUT graph](../AdvancedEncryption/PE/ExpLUT/Graph.lean)
+  `Pred := BranchingPrograms width width_pos κ`. The [ExpLUT graph](../AdvancedCryptography/PE/ExpLUT/Graph.lean)
   supplies `setup`, `enc`, `keyGen`, `dec` and the simulator `Sim`.
 
 * The optional [problem-authoring reference](../plugin/skills/sigaba/references/problem-authoring.md)

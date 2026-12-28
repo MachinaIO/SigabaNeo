@@ -10,7 +10,7 @@ See the [overview](README.md) and [verification guide](docs/VERIFICATION.md).
   implementations and reports) belongs in `SigabaNeoStd/Graph`, generic tape-machine code in
   `SigabaNeoStd/Machines`. Put only `sigaba primitive` declarations in `SigabaNeoStd/Primitives`.
   Keep scheme-specific code with its implementation, such as `SigabaNeoStd/Lattices/PKE/Regev`
-  or `AdvancedEncryption/PE/ExpLUT`.
+  or `AdvancedCryptography/PE/ExpLUT`.
 - Preserve the pinned toolchain and package revisions unless the change explicitly requires an
   upgrade. Review changes to the trusted base, the accepted proposition and the axiom policy.
 - Give each DSL declaration its own file with the same case-sensitive name. Keep its helpers
