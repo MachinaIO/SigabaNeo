@@ -53,10 +53,11 @@ python3 -B "$CORE/python/check_layout.py" --project .
 ```
 
 For changes to the repository itself, run `python3 -B python/check_layout.py` at its root.
-This checks Core, DSL, SigabaNeoLatex, Std and AdvancedEncryption. The script reads sources
-and ignores hidden build directories. It never runs a project's Lake configuration. A failed check
-exits nonzero. For an import violation, follow the printed chain and replace the first
-overly broad import or move the shared definition to its owner. Run the check again.
+This checks Core, DSL, SigabaNeoLatex, Std and AdvancedCryptography. The script reads
+sources and ignores hidden build directories. It never runs a project's Lake configuration.
+A failed check exits nonzero. For an import violation, follow the printed chain and
+replace the first overly broad import or move the shared definition to its owner. Run
+the check again.
 
 | Owner | Location and dependency rule |
 | --- | --- |

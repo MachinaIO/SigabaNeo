@@ -14,7 +14,7 @@ problem reference to the verifier when that distinction matters.
 ```sh
 python3 -B python/check_layout.py
 lake build
-(cd AdvancedEncryption && lake build)
+(cd AdvancedCryptography && lake build)
 mkdir -p out
 ./bin/sigaba statement submission --check --import SigabaNeoStd.Lattices.PKE.Regev \
   --theorem SigabaNeo.Lattices.PKE.Regev --jobs 4 --timeout 5400 --json > out/regev.json
@@ -24,16 +24,16 @@ mkdir -p out
   --submission SigabaNeo.Lattices.PKE.Regev --verdict out/regev.json out/regev/document.tex --json
 ```
 
-For [ExpLUT](../AdvancedEncryption/PE/ExpLUT/Paper.lean), including the simulator, use
+For [ExpLUT](../AdvancedCryptography/PE/ExpLUT/Paper.lean), including the simulator, use
 the external project.
 
 ```sh
-./bin/sigaba verify --project AdvancedEncryption --module PE.ExpLUT \
-  --theorem AdvancedEncryption.ExpLUT --jobs 4 --timeout 21600 --json > out/explut.json
-./bin/sigaba graph report --project AdvancedEncryption --module PE.ExpLUT \
-  --submission AdvancedEncryption.ExpLUT --out out/explut --verdict out/explut.json --pdf
-./bin/sigaba graph check-tex --project AdvancedEncryption --module PE.ExpLUT \
-  --submission AdvancedEncryption.ExpLUT --verdict out/explut.json out/explut/document.tex --json
+./bin/sigaba verify --project AdvancedCryptography --module PE.ExpLUT \
+  --theorem AdvancedCryptography.ExpLUT --jobs 4 --timeout 21600 --json > out/explut.json
+./bin/sigaba graph report --project AdvancedCryptography --module PE.ExpLUT \
+  --submission AdvancedCryptography.ExpLUT --out out/explut --verdict out/explut.json --pdf
+./bin/sigaba graph check-tex --project AdvancedCryptography --module PE.ExpLUT \
+  --submission AdvancedCryptography.ExpLUT --verdict out/explut.json out/explut/document.tex --json
 ```
 
 Omit `--pdf` if you only need `document.tex`, `index.html`, `report.json` and `ir-diff.json`.

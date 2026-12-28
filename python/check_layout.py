@@ -140,9 +140,9 @@ def check(files: dict[str, Path]) -> list[str]:
         kind, owner = kinds.get(mod), owners[mod]
         area = mod.split(".")[1] if mod.startswith("SigabaNeoStd.") else ""
         shared = area in {"Graph", "Machines", "Encode"}
-        # Only the Std and Lattices entry points re-export whole schemes. Check every other
+        # Only the Std, Codes and Lattices entry points re-export whole schemes. Check every other
         # Std module, including utilities that no current submission imports.
-        if not kind and not owner and (not area or mod == "SigabaNeoStd.Lattices"):
+        if not kind and not owner and (not area or mod in {"SigabaNeoStd.Codes", "SigabaNeoStd.Lattices"}):
             continue
 
         def forbidden(dep):
@@ -168,12 +168,12 @@ def check(files: dict[str, Path]) -> list[str]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project", type=Path, default=CORE / "AdvancedEncryption",
-                        help="Lean source root to check alongside Core (default: AdvancedEncryption)")
+    parser.add_argument("--project", type=Path, default=CORE / "AdvancedCryptography",
+                        help="Lean source root to check alongside Core (default: AdvancedCryptography)")
     args = parser.parse_args()
     try:
         project = args.project.resolve()
-        files = sources(CORE / "AdvancedEncryption" if project == CORE else project)
+        files = sources(CORE / "AdvancedCryptography" if project == CORE else project)
         errors = check(files)
     except (OSError, ValueError) as error:
         parser.error(str(error))

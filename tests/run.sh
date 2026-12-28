@@ -15,13 +15,13 @@ python3 -B python/check_layout.py --project AssumptionLedger
 lake build > /dev/null
 lake -d AssumptionLedger build > /dev/null
 (
-  cd AdvancedEncryption
+  cd AdvancedCryptography
   lake build > /dev/null
   lake env lean ../tests/VerifiedGraphs.lean
+  lake env lean ../tests/OracleModels.lean
 )
 lake env lean tests/Standings.lean
 lake env lean tests/Submission.lean
-lake env lean tests/OracleModels.lean
 lake env lean tests/Graph.lean
 lake env lean tests/Paper.lean
 if [[ "${1:-}" == "--serial" ]]; then

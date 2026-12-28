@@ -46,9 +46,12 @@ jobs:
           lake build SigabaNeo SigabaNeoDSL SigabaNeoStd.Encode.Enum
           lake env lean tests/Standings.lean
           ./bin/sigaba doctor --json
-      - name: Check graph costs and both graph submissions
+      - name: Check the cryptography interfaces, graph costs and both graph submissions
         run: |
-          lake build SigabaNeoStd.Lattices.PKE.Regev SigabaNeoStd.Graph.Examples.PolyMul \
+          lake build SigabaNeoStd.Tests.DecisionLPN SigabaNeoStd.Tests.OracleModels.SizedPRF \
+            SigabaNeoStd.Tests.OracleModels.AccessModes SigabaNeoStd.Oracles.PseudorandomOracle \
+            SigabaNeoStd.Oracles.RandomOracle.Implementation \
+            SigabaNeoStd.Lattices.PKE.Regev SigabaNeoStd.Graph.Examples.PolyMul \
             SigabaNeoStd.Graph.SubmissionReport SigabaNeoDSL.Tests.Examples \
             SigabaNeoStd.Tests.Submission.Schoolbook SigabaNeoStd.Tests.Submission.Transform
           lake env lean tests/Graph.lean
@@ -56,9 +59,10 @@ jobs:
           lake env lean tests/Submission.lean
           python3 -B -m unittest -v python.tests.test_graph
           python3 -B -m unittest -v python.tests.test_submission.Submission.test_declaration_names_match_the_file
-          cd AdvancedEncryption
+          cd AdvancedCryptography
           lake build
           lake env lean ../tests/VerifiedGraphs.lean
+          lake env lean ../tests/OracleModels.lean
           cd ..
           lake -d AssumptionLedger build
           python3 -B -m unittest discover -s python/tests -p 'test_ledger.py' -v
@@ -87,7 +91,7 @@ jobs:
               --submission "$theorem" "graph-review/$name/document.tex" --json
           }
           render_graph_report regev . SigabaNeoStd.Lattices.PKE.Regev SigabaNeo.Lattices.PKE.Regev
-          render_graph_report explut AdvancedEncryption PE.ExpLUT AdvancedEncryption.ExpLUT
+          render_graph_report explut AdvancedCryptography PE.ExpLUT AdvancedCryptography.ExpLUT
           ./bin/sigaba ledger snapshot --out graph-review/assumption-ledger.json --json
           if [[ -f "graph-review-base/assumption-ledger.json" ]]; then
             ./bin/sigaba ledger check-append --base graph-review-base/assumption-ledger.json --json

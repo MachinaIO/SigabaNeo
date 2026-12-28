@@ -15,7 +15,7 @@ For a finite index type `P` and `R = ℤ_Q[X]/(X^N + 1)`, a family `v : P → R`
   inner ball of radius `2^{B−1} − 1 − 2τ` is at most `2^{−κ}` when `|P| N (4τ + 1) 2^κ ≤ 2^B`.
 
 These are the boxes of key generation by box rejection (`SigabaNeo.Lattices.boxSample`) for keys
-whose short part is a family of ring elements (as in `AdvancedEncryption.ExpLUT`).
+whose short part is a family of ring elements (as in `AdvancedCryptography.ExpLUT`).
 -/
 
 namespace SigabaNeo.Lattices
