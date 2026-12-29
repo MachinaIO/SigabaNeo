@@ -1,6 +1,6 @@
 import SigabaNeoStd.Circuit.Direct.Assemble
 import SigabaNeoStd.Circuit.Direct.Correct
-import SigabaNeoStd.Circuit.Examples.PolyMul
+import SigabaNeoStd.Circuit.Examples.PolyMulDirect
 import SigabaNeoStd.Circuit.Examples.Compose
 import SigabaNeoStd.Lattices.PKE.Regev.Circuit
 
@@ -85,5 +85,36 @@ def mixed : Implementation where
 
 -- Pattern matching the display name of a missing block cannot give a free circuit.
 #guard (Direct.library "Unknown" []).isNone
+
+-- Feed distinct words to each input of the same compiler used by the
+-- controllers. Exercise successful computations as well as early rejection.
+open SigabaNeo.Circuit.Direct.Compiler
+
+def checkProduct (g : Implementation) (args : List (Array Nat))
+    (expected : Option (List Nat)) : IO Unit := do
+  let some a := g.algorithm? "Mul" | throw (IO.userError "missing Mul")
+  let rows : List Row := args.map fun z => ⟨z.size,8,fun j => literal (z[j]?.getD 0)⟩
+  let p := start g 1 a rows (cursor 0)
+  let out := p.logic.evaluate (fun _ => false)
+  unless p.logic.work > 0 && !out.read 1 && out.read 0 == expected.isNone do
+    throw (IO.userError s!"{g.name} status")
+  if let some xs := expected then
+    let code := wordCode (Ops.unchunk 8 xs)
+    unless p.capacity == 16 do throw (IO.userError s!"{g.name} output width")
+    for i in [:17] do
+      unless out.read (2+i) == code.testBit i do
+        throw (IO.userError s!"{g.name} output bit {i}")
+
+def products : IO Unit := do
+  let a := [2,3]
+  let b := [0,4]
+  let xs := [a.toArray,b.toArray]
+  let expected := some (PolyMul.reference 5 a b)
+  checkProduct PolyMul.schoolbook (xs ++ [#[5]]) expected
+  checkProduct PolyMul.ntt (xs ++ PolyMul.tables 1 5 2) expected
+  checkProduct PolyMul.schoolbook (xs ++ [#[4]]) none
+  checkProduct PolyMul.ntt (xs ++ [#[0],#[1,2],#[3,1],#[2],#[4]]) none
+
+#eval products
 
 end SigabaNeo.Tests.DirectPrograms
