@@ -141,22 +141,36 @@ def sampleCBD (n k eta : Nat) :=
   batch n k (fun i => pins (2*eta*i))
     (binary k (minusQ k) count (seq (wire eta) count))
 
-/-- Build the selected monomial or constant once per table entry. Each
-public automorphism just supplies a signed rotation of these coefficients. -/
-def lutCoefs (n k b e : Nat) :=
+/-- The scalar value of one table word, embedded as a constant polynomial. -/
+def lutScalar (k e : Nat) :=
+  seq (seq (pair e (wire 0) (wires fun _ => .lit true)) (rem e k))
+    (wires (append k (pins 0) (literal 0)))
+
+/-- Select the table value or the monomial with that exponent. -/
+def lutBase (n k b e : Nat) :=
   let w := 2^b
   let r := n*k
-  let g := 1+2*n/w
-  let scalar := seq (seq (pair e (wire 0) (wires fun _ => .lit true)) (rem e k)) (wires (append k (pins 0) (literal 0)))
-  let base := batch w r (fun i => append 1 (pins (w*e)) (pins (i*e)))
-    (seq (pair 1 (wire 0) (seq (wire 1) (pair r scalar (monomial n k 1 e)))) (mux r))
-  seq base <| batch (w*n) k (fun z v =>
-    let j := z/n
-    let i := v/(k+1)
-    let rot := (g^j*(2*n-i))%(2*n)
-    let a := (z%n+n-rot%n)%n
-    if v%(k+1) = 0 then .lit ((rot+a)%(2*n) ≥ n)
-    else .input (i*r+a*k+v%(k+1)-1))
+  batch w r (fun i => append 1 (pins (w*e)) (pins (i*e)))
+    (seq (pair 1 (wire 0) (seq (wire 1) (pair r (lutScalar k e) (monomial n k 1 e)))) (mux r))
+
+/-- Substitute into the reduced monomial. Its sign is preserved even when
+the exponent is even and the substitution need not be multiplicative. -/
+def lutRotation (n w j i : Nat) :=
+  let p := 2*n-i
+  (1+2*n/w)^j*(p%n)+n*(p/n)
+
+def lutRoute (n k w z : Nat) : Route := fun v =>
+  let i := v/(k+1)
+  let rot := lutRotation n w (z/n) i
+  let a := (z%n+n-rot%n)%n
+  if v%(k+1) = 0 then .lit ((rot+a)%(2*n) ≥ n)
+  else .input (i*(n*k)+a*k+v%(k+1)-1)
+
+/-- Build the selected monomial or constant once per table entry. Each
+public substitution just supplies a signed rotation of these coefficients. -/
+def lutCoefs (n k b e : Nat) :=
+  let w := 2^b
+  seq (lutBase n k b e) <| batch (w*n) k (lutRoute n k w)
     (seq (fold w k (constant 0) (fun i => pins (i*(k+1)))
       (binary k (plusQ k) (wire 0) (seq (wire k) (signedQ k))))
       (wires fun i => .input ((i+k-(k-b)%k)%k)))

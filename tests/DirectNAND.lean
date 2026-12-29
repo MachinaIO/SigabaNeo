@@ -55,6 +55,11 @@ def check : IO Unit := do
     compareKernel MonoMul [4,3,2,3] [[i]]
   for i in [:2] do
     compareKernel LutCoefs [4,3,2,2] [[0,3,1,2],[i]]
+    -- The exponent is even for the second column, so the sign must be
+    -- taken from the reduced monomial. The old route returned [0,1].
+    compareKernel LutCoefs [1,3,1,1] [[0,0],[i]]
+    compareKernel LutCoefs [2,3,2,2] [[1,0,3,2],[i]]
+    compareKernel Aut [1,2,3,4,i,0] [[3,4]]
     compareKernel EncBit [4,3] [[i]]
     compareKernel Mask [4,3] [[i],a]
   let cs := [true,true,true,false,false,true]
