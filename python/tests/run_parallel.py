@@ -114,6 +114,8 @@ INNER = {"test_benchmark.Certificates", "test_benchmark.Sampling", "test_benchma
 PROJECT = {"test_consumer", "test_project", "test_submission", "test_distribution", "test_migration"}
 INTERFACE = PROJECT | {"test_cli", "test_evidence", "test_statement", "test_release"}
 FIXTURES = {"tests/cases/": {"test_check"}, "tests/generators/": {"test_benchmark"},
+            "experiments/nanoclimb/": {"test_nanoclimb", "test_exact_score"},
+            "experiments/compact-pe/score_pe.py": {"test_pe_score"},
             "plugin/": {"test_distribution"}, ".claude-plugin/": {"test_distribution"},
             ".agents/": {"test_distribution"}, ".claude/": {"test_distribution"},
             "tests/integration/": PROJECT, "tests/prepare_example.py": PROJECT,

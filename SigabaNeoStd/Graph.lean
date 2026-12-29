@@ -1,5 +1,5 @@
 import SigabaNeoStd.Graph.Compose
-import SigabaNeoStd.Graph.SubmissionReport
+import SigabaNeoStd.Graph.ExactReport
 import SigabaNeoStd.Graph.WordImpl
 import SigabaNeoStd.Graph.Ops.Compare
 import SigabaNeoStd.Graph.Ops.Frame

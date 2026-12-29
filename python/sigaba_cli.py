@@ -82,7 +82,7 @@ def _dispatch(argv: list[str]) -> tuple[int, dict]:
     verify = actions.add_parser("verify", help="independently verify a named submission",
                                 allow_abbrev=False)
     _options(verify, theorem=True)
-    actions.add_parser("graph", help="report, web page, IR diff and score of an implementation graph",
+    actions.add_parser("graph", help="reports, exact costs, web pages and IR diffs of implementation graphs",
                        allow_abbrev=False)
     actions.add_parser("ledger", help="audit AssumptionLedger, check append-only updates or check submission eligibility",
                        allow_abbrev=False)

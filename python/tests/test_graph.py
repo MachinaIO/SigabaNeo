@@ -115,6 +115,11 @@ class SourceBuild(unittest.TestCase):
         self.assertEqual(run.call_args.args[0],
                          ["lake", "build", "+Example", "+SigabaNeoStd.Graph.SubmissionReport"])
 
+    def test_exact_cost_argument_checks(self):
+        for bad in [dict(kappa=-1), dict(kappa="0\n#eval 1"), dict(defer_steps=True)]:
+            with self.subTest(bad=bad), self.assertRaises(sigaba_graph.Failure):
+                sigaba_graph.generate(REPO, "Example", "Example.entry", 12, exact=True, **bad)
+
 
 class Pdf(unittest.TestCase):
     def test_formula_tokens(self):
@@ -208,6 +213,40 @@ class Report(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
+
+    def test_exact_function_and_integer_evaluation(self):
+        result = subprocess.run(
+            [str(REPO / "bin/sigaba"), "graph", "cost", "--project", str(REPO),
+             "--module", "SigabaNeoStd.Tests.Submission.Schoolbook",
+             "--submission", "SigabaNeo.Tests.Submission.Schoolbook", "--kappa", "4", "--json"],
+            capture_output=True, text=True, timeout=900, check=True)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["schema"], "sigaba-exact-cost/1")
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(report["submission"]["problem"], "SigabaNeo.Tests.Submission.AnyProduct")
+        [a] = report["algorithms"]
+        self.assertEqual((a["work"], a["inputBits"]), (425496, 204))
+        self.assertEqual(a["programCost"], 1 + report["descriptionLength"] + 204 + a["work"])
+        self.assertEqual(report["uniqueIR"], 7050)
+        self.assertEqual(len(report["uniqueIRs"]), 2)
+        self.assertEqual(sum(t["steps"] for t in report["uniqueIRs"]), report["uniqueIR"])
+        text = sigaba_graph.cost_text(report)
+        self.assertIn("Mul.work(κ)", text)
+        self.assertIn("MulAddMod.columns.steps([w])", text)
+        self.assertIn("work = 425496", text)
+
+    def test_specialized_work_preserves_actual_calls(self):
+        report = sigaba_graph.generate(REPO, MODULE, PREFIX + "schoolbook", 900,
+                                       exact=True, kappa=4, defer_steps=True)
+        [row] = report["algorithms"]
+        self.assertNotIn("work", row)
+        self.assertNotIn("uniqueIR", report)
+        self.assertEqual(row["deferred"]["glue"], 10136)
+        calls = row["deferred"]["calls"]
+        self.assertEqual([(c["ir"], c["params"], c["count"]) for c in calls],
+                         [("MulAddMod", [12], 64), ("SubMod", [12], 8)])
+        self.assertIn("64 * SigabaNeo.Graph.Word.MulAddMod.columns.steps([12])",
+                      sigaba_graph.cost_text(report))
 
     def test_orders(self):
         self.assertEqual(self.results["schoolbook"]["orders"]["Mul"]["work"], {"d": 2, "e": 2})
