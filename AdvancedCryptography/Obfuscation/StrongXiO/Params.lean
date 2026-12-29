@@ -14,7 +14,7 @@ structure Params where
   m : ℕ
   Desc : Type
   [hasBits : DSL.HasBits Desc]
-  circuit : Desc → BooleanCircuit n m
+  «circuit» : Desc → BooleanCircuit n m
   width : ℕ
   width_pos : 0 < width
 

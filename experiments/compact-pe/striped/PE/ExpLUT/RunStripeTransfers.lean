@@ -11,7 +11,7 @@ bank the only target of a transfer is x1.
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Grid
 
 theorem rb_disjoint (b : RB) : b.name ∉ scratchNames := by cases b <;> decide
 
@@ -35,7 +35,7 @@ def ImportSpec : Prop :=
     {H : Handler m}, BuffersOK S → Ready p D e → b ∈ ["PX","PY"] → base ≤ 16 →
     Stored a s v → Rep D κ v (storeX D σ f) →
     let t := Function.update s b (fun i => f (base * D.N + i))
-    ∃ w, (Node.run (explutGraph S) κ H (toLocal b base) e v : m Store) = pure w ∧
+    ∃ w, (Node.run (explutCircuit S) κ H (toLocal b base) e v : m Store) = pure w ∧
       Stored a t w ∧ Frame v w
 
 def UnitSpec : Prop :=
@@ -44,7 +44,7 @@ def UnitSpec : Prop :=
     {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
     {H : Handler m}, BuffersOK S → e "K" = D.K → Stored a s v → Rep D κ v σ →
     σ .one 0 = 1 →
-    ∃ w, (Node.run (explutGraph S) κ H toUnit e v : m Store) = pure w ∧
+    ∃ w, (Node.run (explutCircuit S) κ H toUnit e v : m Store) = pure w ∧
       Stored a (put s "U" 0 1) w ∧ Frame v w
 
 def ExportSpec : Prop :=
@@ -52,7 +52,7 @@ def ExportSpec : Prop :=
     {σ : RB → ℕ → Rg D} {f : Mem D}
     {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
     {H : Handler m}, Ready p D e → Stored a s v → Rep D κ v (storeX D σ f) →
-    ∃ w g, (Node.run (explutGraph S) κ H toOuter e v : m Store) = pure w ∧
+    ∃ w g, (Node.run (explutCircuit S) κ H toOuter e v : m Store) = pure w ∧
       Rep D κ w (storeX D σ g) ∧ Has g (24*D.N) (8*D.N) (s "PZ") ∧
       g (60*D.N) = f (60*D.N) ∧ ∀ b, b ≠ "x1" → w.lookup b = v.lookup b
 

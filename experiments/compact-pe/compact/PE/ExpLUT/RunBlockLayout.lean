@@ -10,7 +10,7 @@ at 52N. The coefficient at 60N provides a persistent zero.
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 def ix (b : ℕ) (ts : List (String × Size) := []) : Index := ⟨.mul (.const b) "N", ts⟩
 def extra (b : ℕ) (c : Size) (ts : List (String × Size) := []) : Index :=

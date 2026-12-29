@@ -3,7 +3,7 @@ import PE.ExpLUT.RunStepSafe
 /-!
 # The bodies of `dec` and `keyGen`
 
-The algorithms `dec` and `keyGen` of `explutGraph S` with their subgraphs expanded, cut into three
+The algorithms `dec` and `keyGen` of `explutCircuit S` with their subcircuits expanded, cut into three
 parts each: the parsing of the input (`decHead`, `keyHead`, ending with the validity bit `vok`),
 the computation (`decMid`, `keyMid`), and the masking of the output by `vok` (`decEnd`, `keyEnd`).
 -/
@@ -13,7 +13,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
 /-- Accumulate one dot product in place, using only the first ring of Ak for products. -/
 noncomputable def dotRow (cols : Size) (x y : Ref) (z : String) : Node :=
@@ -160,9 +160,9 @@ namespace Words
 def plusZ (i : Index) : Index := ⟨i.base, i.terms ++ [("zi", 1)]⟩
 
 /-- `n` word operations `b[io + zi] ← F(b[i0 + zi], b[i1 + zi])` in one buffer. -/
-def zipW (o : Short.Op) (imp : Impl (Short.ir o)) (b : String) (i0 i1 io : Index) (n : Size) :
+def zipW (o : Short.Op) (imp : Impl (Short.component o)) (b : String) (i0 i1 io : Index) (n : Size) :
     Node :=
-  .loop "zi" n (.call ⟨Short.ir o, imp⟩ ["K"] [⟨b, plusZ i0⟩, ⟨b, plusZ i1⟩] [⟨b, plusZ io⟩])
+  .loop "zi" n (.call ⟨Short.component o, imp⟩ ["K"] [⟨b, plusZ i0⟩, ⟨b, plusZ i1⟩] [⟨b, plusZ io⟩])
 
 /-! ### The nodes of one term -/
 
@@ -525,14 +525,14 @@ noncomputable def keyEnd : List Node := [
 variable (S : ℕ)
 
 set_option maxHeartbeats 2000000 in
-theorem algorithm?_dec : ∃ a, (explutGraph S).algorithm? "dec" = some a ∧ a.inputs = ["din", "dlen"] ∧
-    a.outputs = ["dout"] ∧ (explutGraph S).body a = .seq (decHead ++ decMid ++ decEnd) :=
+theorem algorithm?_dec : ∃ a, (explutCircuit S).algorithm? "dec" = some a ∧ a.inputs = ["din", "dlen"] ∧
+    a.outputs = ["dout"] ∧ (explutCircuit S).body a = .seq (decHead ++ decMid ++ decEnd) :=
   ⟨_, rfl, rfl, rfl, rfl⟩
 
 set_option maxHeartbeats 2000000 in
-theorem algorithm?_keyGen : ∃ a, (explutGraph S).algorithm? "keyGen" = some a ∧
+theorem algorithm?_keyGen : ∃ a, (explutCircuit S).algorithm? "keyGen" = some a ∧
     a.inputs = ["kin", "klen"] ∧ a.outputs = ["kout", "klo"] ∧
-    (explutGraph S).body a = .seq (keyHead ++ keyMid ++ keyEnd) :=
+    (explutCircuit S).body a = .seq (keyHead ++ keyMid ++ keyEnd) :=
   ⟨_, rfl, rfl, rfl, rfl⟩
 
 end AdvancedCryptography.ExpLUT.Arch

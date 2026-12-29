@@ -2,17 +2,17 @@ import PE.ExpLUT.RunStripeTransform
 import PE.ExpLUT.RunBlockBridge
 
 /-!
-# Relating the scratch bank to the graph store
+# Relating the scratch bank to the circuit store
 
 Every coefficient in a scratch buffer is stored as its canonical word.
 A step may update any of those buffers, while preserving every other lookup.
-The four leaf specifications below expose the complete graph-run equality.
+The four leaf specifications below expose the complete circuit-run equality.
 -/
 
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Grid
 
 variable {D : Dims} {κ S : ℕ} {p : Plan} {e : Env} {s t : Bank D} {b : String}
   {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
@@ -47,13 +47,13 @@ theorem Stored.atRef {a : Store} {r : Ref} {n : ℕ} (ha : Stored p s a)
 
 def Frame (a a' : Store) := ∀ b ∉ scratchNames, a'.lookup b = a.lookup b
 
-def BuffersOK (S : ℕ) := ∀ b ∈ scratchNames, (explutGraph S).buffer? b =
+def BuffersOK (S : ℕ) := ∀ b ∈ scratchNames, (explutCircuit S).buffer? b =
   some (⟨b,scratchSize b,"K"⟩ : Buffer)
 
 def Realizes (S κ : ℕ) (H : Handler m) (p : Plan) (e : Env)
     (n : Node) (s t : Bank D) : Prop :=
   ∀ a : Store, Stored p s a → ∃ a',
-    (Node.run (explutGraph S) κ H n e a : m Store) = pure a' ∧ Stored p t a' ∧ Frame a a'
+    (Node.run (explutCircuit S) κ H n e a : m Store) = pure a' ∧ Stored p t a' ∧ Frame a a'
 
 def ReadSpec : Prop :=
   ∀ {D : Dims} {κ : ℕ} {p : Plan} {e : Env} {s : Bank D} {r : Ref}, FitsRef D κ p e r →

@@ -15,7 +15,7 @@ the zero used to clear it.
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FoldScan
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds Choice scanTo)
 open CoeffFFT (tab_at)
 open FlatFold (streamTurn sweep)
@@ -299,7 +299,7 @@ theorem runs (h : Bounds D p e r R v) (hc : Choice e v z a)
   simp only [FlatFold.folded,hm,hl,FlatFold.stages,FlatFold.joinOps,FlatFold.sweep_append]
   exact xt
 
-/-! ## Standalone layout and graph work -/
+/-! ## Standalone layout and circuit work -/
 
 namespace Cost
 
@@ -314,7 +314,7 @@ set_option maxRecDepth 30000
 set_option maxHeartbeats 2000000
 
 -- As in ShiftScan, the validity and work expansion proofs are
--- reflexivity terms. The kernel reduces the graph definitions.
+-- reflexivity terms. The kernel reduces the circuit definitions.
 theorem valid (S z a : ℕ) : (program S z a).Valid := by
   run_tac
     let pf ← Lean.Meta.mkEqRefl (Lean.toExpr ([] : List String))
@@ -388,7 +388,7 @@ theorem exact_work (S z a κ : ℕ) :
   ring
 
 /-- Uniform even at the one-past-the-end values substituted by the
-graph work model for enclosing split and parity loop indices. -/
+circuit work model for enclosing split and parity loop indices. -/
 theorem work_bounds (S κ : ℕ) (hz : z ≤ Sweep.splits S κ) (ha : a ≤ 2) :
     let n := z+2+1
     let M := Sweep.L S κ * (dims S κ).K

@@ -4,7 +4,7 @@ import PE.ExpLUT.RunBlockSteps
 /-! ### The scalar units of the block transform -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Dim
 
 theorem dims_K_pos (D : Dims) : 0 < D.K := by
   have := D.one_lt_q
@@ -25,11 +25,11 @@ theorem wordHalf_meaning (D : Dims) (x y : ZMod D.q) :
   rw [LogHalf.half_eq (dims_K_pos D) x]
 
 theorem logUnits_mul (D : Dims) (x y : ZMod D.q) (hx : zabs x ≤ D.K) :
-    (op logUnits .mul).ir.meaning [D.K] [[x.val], [y.val]] [] = [[(calcAt D .mul x y).val]] :=
+    (op logUnits .mul).component.meaning [D.K] [[x.val], [y.val]] [] = [[(calcAt D .mul x y).val]] :=
   logMul_meaning D x y hx
 
 theorem logUnits_half (D : Dims) (x y : ZMod D.q) :
-    (op logUnits .half).ir.meaning [D.K] [[x.val], [y.val]] [] =
+    (op logUnits .half).component.meaning [D.K] [[x.val], [y.val]] [] =
       [[(calcAt D .half x y).val]] :=
   wordHalf_meaning D x y
 

@@ -1,13 +1,13 @@
-import PE.ExpLUT.Graph
+import PE.ExpLUT.Circuit
 import PE.ExpLUT.Predicate
 
 /-!
-# The words of the ExpLUT graph
+# The words of the ExpLUT circuit
 
 The bit layouts of the master public key, the master secret key, ciphertexts and secret keys of
-the graph `PE.ExpLUT.Graph`, at dimensions `D : Dims` (in the graph, `D = dims S κ`). Every word is
+the circuit `PE.ExpLUT.Circuit`, at dimensions `D : Dims` (in the circuit, `D = dims S κ`). Every word is
 a list of ring elements (`mpkList`, `mskList`, `ctList`, `keyList`), each ring element `N`
-canonical coefficients of `K` bits, big-endian (`ringsWord`), exactly as the graph's buffers of
+canonical coefficients of `K` bits, big-endian (`ringsWord`), exactly as the circuit's buffers of
 ring elements are unpacked (`Unpack`) and framed.
 
 The orders of the elements (`r` a row, `(r, i) ∈ Col` the gadget column `r K + i`, `a` a row of a
@@ -29,7 +29,7 @@ Decoding facts: `relem_coefsOf` (a ring element read back from its coefficients)
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph Dim Cslib Matrix
+open SigabaNeo SigabaNeo.Circuit Dim Cslib Matrix
 
 variable (D : Dims)
 
@@ -229,10 +229,10 @@ theorem length_ringsWord (xs : List (Rg D)) : (ringsWord D xs).length = xs.lengt
   | cons a xs ih =>
     simp only [ringsWord, unchunk, List.flatMap_cons, List.flatMap_append, List.length_append] at ih ⊢
     rw [ih]
-    have : ∀ ys : List ℕ, (ys.flatMap (IR.bitsBE D.K)).length = ys.length * D.K := by
+    have : ∀ ys : List ℕ, (ys.flatMap (Component.bitsBE D.K)).length = ys.length * D.K := by
       intro ys; induction ys with
       | nil => simp
-      | cons y ys ihy => simp [List.flatMap_cons, ihy, IR.bitsBE]; ring
+      | cons y ys ihy => simp [List.flatMap_cons, ihy, Component.bitsBE]; ring
     rw [this]; simp; ring
 
 end

@@ -1,7 +1,7 @@
 import PE.ExpLUT.ReductionKeyVBody
 
 /-!
-# The matrices of the simulated trapdoor in the key graph
+# The matrices of the simulated trapdoor in the key circuit
 
 Round `t` starts with `2^t` completed blocks. Pass `j` of its inner loop reads block
 `j` and fills block `2^t + j`. The induction records the prefix of the new round and
@@ -15,7 +15,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib Matrix
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Matrix
 open Arch Dim Arch.EncRun Oracle
 
 /-- The invariant at the beginning of round `t`. -/
@@ -32,7 +32,7 @@ variable {C : Consts} {A : Implementation} {kA : ℕ} {a : Algorithm} {s : Store
 theorem vRound_run (env : String → ℕ) (h1 : σ .one 0 = 1)
     (hm : ListAt C.D (σ .mpk) (mpkList mpk)) (t : ℕ) (ht : t < C.D.b)
     (G : String → List ℕ) (h : VStage C F σ mpk AF Rh t G) :
-    ∃ H, Node.run (rgraph C A kA a) kA HB (vRound C) (bindVar env "t" t)
+    ∃ H, Node.run (rcircuit C A kA a) kA HB (vRound C) (bindVar env "t" t)
         (Eg C G ++ s.prefixed ap) = pure (Eg C H ++ s.prefixed ap) ∧
       VStage C F σ mpk AF Rh (t + 1) H := by
   let I (j : ℕ) := VDone C F σ
@@ -41,7 +41,7 @@ theorem vRound_run (env : String → ℕ) (h1 : σ .one 0 = 1)
     obtain ⟨_, τ, hr, hu, hk, hz, hv⟩ := h
     exact ⟨τ, hr, hu, hk, hz, vBlocks_start hv⟩
   have hs : ∀ j < 2 ^ t, ∀ L, I j L →
-      ∃ H, Node.run (rgraph C A kA a) kA HB (.seq (vBody C))
+      ∃ H, Node.run (rcircuit C A kA a) kA HB (.seq (vBody C))
           (bindVar (bindVar env "t" t) "j" j) (Eg C L ++ s.prefixed ap) =
             pure (Eg C H ++ s.prefixed ap) ∧ I (j + 1) H := by
     rintro j hj L ⟨τ, hr, hu, hk, hz, hv⟩

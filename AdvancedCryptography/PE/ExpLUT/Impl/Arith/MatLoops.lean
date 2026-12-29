@@ -20,9 +20,9 @@ loops of a product `Z = X Yᵀ` of an `m × n` and a `p × n` matrix of ring ele
 The swaps and loads use the template `W2` (`26`, of `L` cells) and the counter `27`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTArith.MatLoops
+namespace SigabaNeo.ComponentMachines.ExpLUTArith.MatLoops
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines.ExpLUTArith
 
 /-! ### The loops -/
 
@@ -661,4 +661,4 @@ theorem cnt_outer (M : ℕ) {K N L n m p : ℕ} (hK : 0 < K) (hN : 0 < N) (t : S
     simp only [setZero, cnt, Prim.pad]
     ring
 
-end SigabaNeo.IRMachines.ExpLUTArith.MatLoops
+end SigabaNeo.ComponentMachines.ExpLUTArith.MatLoops

@@ -4,8 +4,8 @@ An assumption fixes a type of family shapes and an indexed computational problem
 each shape. A decision problem gives two distributions on bit strings (`gain` is the squared
 difference in acceptance probabilities); a search problem gives a joint distribution on encoded
 instances and solution sets (`gain` is the solving probability). At each index `κ`, an adversary is
-a graph program (`Program`, [PRIMITIVES.md](PRIMITIVES.md)) whose cost `Program.cost` charges the
-graph and IR machine descriptions plus the exact IR step counts and glue ([GRAPH.md](GRAPH.md)).
+a circuit program (`Program`, [PRIMITIVES.md](PRIMITIVES.md)) whose cost `Program.cost` charges the
+circuit and Component machine descriptions plus the exact Component step counts and glue ([CIRCUIT.md](CIRCUIT.md)).
 
 For a growth triple `(c, d, e)`, write `S(n) = n^d (log₂ n)^e`.
 * `Hard P T` asserts that for every `ε > 0` and all sufficiently large `n`, every program `A`
@@ -32,7 +32,7 @@ For a fixed natural `C` and a real `δ ∈ (0,1)`, `LPN.inversePower C δ` event
 LPN Alone*. In a Sigaba problem, use `DLPN := LPN` with `p := LPN.inversePower C δ κ`
 and, for example, `strength growth(2 ^ (κ ^ (1/3)))`. Equivalently,
 `LPN.subexponential ε` accepts a rational exponent in `(0,1)`. This strength uses the
-core's slackened bound on **squared** advantage relative to graph program cost.
+core's slackened bound on **squared** advantage relative to circuit program cost.
 
 No hardness proof is assumed by Std. See the [registration and encoding tests](../SigabaNeoStd/Tests/DecisionLPN.lean).
 
@@ -105,7 +105,7 @@ read it during eligibility verification.
      human-approved catalog (`by decide`);
   2. `proof : HeuristicsHold catalog heuristics → ∀ θ t, cost θ = some t → Broken (problem θ) t` —
      a conditional proof of `Broken` from those approved heuristics, or an **unconditional** proof
-     when `heuristics = []` (such as the verified 1-tape `IRMachine` witness in
+     when `heuristics = []` (such as the verified 1-tape `ComponentMachine` witness in
      `AssumptionLedger.Attacks.Unconditional`).
 * **Append-only invariant**: Entries are only appended, never deleted or edited. By
   `effectiveStrength_prefix_le`, `provedStrength_prefix_le` and `EligibleAt.anti_prefix`
@@ -144,7 +144,7 @@ Build the ledger package once in Core with `lake -d AssumptionLedger build`, the
 * `sigaba verify --project DIR --module M --theorem T [-j N] --ledger [--json]`: run full
   independent kernel replay verification **and** enforce `AssumptionLedger` canonical hash matching
   and `effectiveStrength` premise eligibility in one shot. Passing the resulting JSON file to
-  `sigaba graph report --submission T --verdict verify.json` displays the `AssumptionLedger`
+  `sigaba circuit report --submission T --verdict verify.json` displays the `AssumptionLedger`
   eligibility status alongside the proof verdict on the generated submission page.
 
 See [ASYMPTOTIC.md](ASYMPTOTIC.md) for the asymptotic order and safe rounding rules.

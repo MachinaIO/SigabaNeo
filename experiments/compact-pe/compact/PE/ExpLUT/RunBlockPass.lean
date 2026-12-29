@@ -12,7 +12,7 @@ Generic single and double instruction loops over `x1`, and their instances:
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset Schoolbook
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Finset Schoolbook
 
 namespace PassRun
 variable {D : Dims} {κ : ℕ} {u : Units}

@@ -4,7 +4,7 @@ import SigabaNeoStd.Machines.Prog.WordMod
 # Blocks of modular word arithmetic
 
 Oblivious tape programs on padded words: words of `n + 1` bits, with the modulus `q < 2^n` and
-residues below `q`. Each block is parametric in its tapes, so programs for several IRs are written
+residues below `q`. Each block is parametric in its tapes, so programs for several Components are written
 as sequences of blocks.
 
 * `addModB x y q c`: `x := (x + y) mod q`.

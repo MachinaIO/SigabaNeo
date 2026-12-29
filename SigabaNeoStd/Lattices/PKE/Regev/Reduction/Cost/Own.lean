@@ -4,7 +4,7 @@ import SigabaNeoStd.Lattices.PKE.Regev.Reduction.Cost.Calls
 # The cost of the reduction: the handler
 
 The exact work of the handler `Red.handle` that replaces an oracle node of the adversary, in the
-reduction's graph `rgraph C A kA a`: at most `P · (1 + g)`, where `g` is the glue the adversary
+reduction's circuit `rcircuit C A kA a`: at most `P · (1 + g)`, where `g` is the glue the adversary
 pays for the oracle node and `P` is a polynomial in a bound `M` on the constants of the reduction
 (`Red.work_handle`). The handler's references other than the adversary's regions move with no
 loop of the adversary (`Red.refs_handle`).
@@ -14,9 +14,9 @@ set_option linter.unusedSimpArgs false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf SigabaNeo.Graph.OracleXf.Cost
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf SigabaNeo.Circuit.OracleXf.Cost
 
-open SigabaNeo.Graph SigabaNeo.Program
+open SigabaNeo.Circuit SigabaNeo.Program
 
 /-! ### The buffers of the reduction -/
 
@@ -24,227 +24,227 @@ section Own
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
 
-@[simp] theorem wB_x : (raw (rgraph C A kA a)).widthOf "r.x" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_x : (raw (rcircuit C A kA a)).widthOf "r.x" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_x : (raw (rgraph C A kA a)).lengthOf "r.x" = .const (C.Nx) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_x : (raw (rcircuit C A kA a)).lengthOf "r.x" = .const (C.Nx) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_xl : (raw (rgraph C A kA a)).widthOf "r.xl" = .const (C.W) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_xl : (raw (rcircuit C A kA a)).widthOf "r.xl" = .const (C.W) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_xl : (raw (rgraph C A kA a)).lengthOf "r.xl" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_xl : (raw (rcircuit C A kA a)).lengthOf "r.xl" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_A : (raw (rgraph C A kA a)).widthOf "r.A" = .const (C.K) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_A : (raw (rcircuit C A kA a)).widthOf "r.A" = .const (C.K) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_A : (raw (rgraph C A kA a)).lengthOf "r.A" = .const (C.m * C.n) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_A : (raw (rcircuit C A kA a)).lengthOf "r.A" = .const (C.m * C.n) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_b : (raw (rgraph C A kA a)).widthOf "r.b" = .const (C.K) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_b : (raw (rcircuit C A kA a)).widthOf "r.b" = .const (C.K) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_b : (raw (rgraph C A kA a)).lengthOf "r.b" = .const (C.m) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_b : (raw (rcircuit C A kA a)).lengthOf "r.b" = .const (C.m) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_pk : (raw (rgraph C A kA a)).widthOf "r.pk" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_pk : (raw (rcircuit C A kA a)).widthOf "r.pk" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_pk : (raw (rgraph C A kA a)).lengthOf "r.pk" = .const (C.PK) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_pk : (raw (rcircuit C A kA a)).lengthOf "r.pk" = .const (C.PK) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_bit : (raw (rgraph C A kA a)).widthOf "r.bit" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_bit : (raw (rcircuit C A kA a)).widthOf "r.bit" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_bit : (raw (rgraph C A kA a)).lengthOf "r.bit" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_bit : (raw (rcircuit C A kA a)).lengthOf "r.bit" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_used : (raw (rgraph C A kA a)).widthOf "r.used" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_used : (raw (rcircuit C A kA a)).widthOf "r.used" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_used : (raw (rgraph C A kA a)).lengthOf "r.used" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_used : (raw (rcircuit C A kA a)).lengthOf "r.used" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_keys : (raw (rgraph C A kA a)).widthOf "r.keys" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_keys : (raw (rcircuit C A kA a)).widthOf "r.keys" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_keys : (raw (rgraph C A kA a)).lengthOf "r.keys" = .const (C.Q * C.L) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_keys : (raw (rcircuit C A kA a)).lengthOf "r.keys" = .const (C.Q * C.L) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_lens : (raw (rgraph C A kA a)).widthOf "r.lens" = .const (C.W) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_lens : (raw (rcircuit C A kA a)).widthOf "r.lens" = .const (C.W) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_lens : (raw (rgraph C A kA a)).lengthOf "r.lens" = .const (C.Q) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_lens : (raw (rcircuit C A kA a)).lengthOf "r.lens" = .const (C.Q) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_vals : (raw (rgraph C A kA a)).widthOf "r.vals" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_vals : (raw (rcircuit C A kA a)).widthOf "r.vals" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_vals : (raw (rgraph C A kA a)).lengthOf "r.vals" = .const (C.Q * C.V) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_vals : (raw (rcircuit C A kA a)).lengthOf "r.vals" = .const (C.Q * C.V) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_cnt : (raw (rgraph C A kA a)).widthOf "r.cnt" = .const (C.W) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_cnt : (raw (rcircuit C A kA a)).widthOf "r.cnt" = .const (C.W) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_cnt : (raw (rgraph C A kA a)).lengthOf "r.cnt" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_cnt : (raw (rcircuit C A kA a)).lengthOf "r.cnt" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_Vn : (raw (rgraph C A kA a)).widthOf "r.Vn" = .const (C.W) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_Vn : (raw (rcircuit C A kA a)).widthOf "r.Vn" = .const (C.W) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_Vn : (raw (rgraph C A kA a)).lengthOf "r.Vn" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_Vn : (raw (rcircuit C A kA a)).lengthOf "r.Vn" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_PKn : (raw (rgraph C A kA a)).widthOf "r.PKn" = .const (C.W) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_PKn : (raw (rcircuit C A kA a)).widthOf "r.PKn" = .const (C.W) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_PKn : (raw (rgraph C A kA a)).lengthOf "r.PKn" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_PKn : (raw (rcircuit C A kA a)).lengthOf "r.PKn" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_CTn : (raw (rgraph C A kA a)).widthOf "r.CTn" = .const (C.W) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_CTn : (raw (rcircuit C A kA a)).widthOf "r.CTn" = .const (C.W) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_CTn : (raw (rgraph C A kA a)).lengthOf "r.CTn" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_CTn : (raw (rcircuit C A kA a)).lengthOf "r.CTn" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_zero : (raw (rgraph C A kA a)).widthOf "r.zero" = .const (C.W) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_zero : (raw (rcircuit C A kA a)).widthOf "r.zero" = .const (C.W) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_zero : (raw (rgraph C A kA a)).lengthOf "r.zero" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_zero : (raw (rcircuit C A kA a)).lengthOf "r.zero" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_in : (raw (rgraph C A kA a)).widthOf "r.in" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_in : (raw (rcircuit C A kA a)).widthOf "r.in" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_in : (raw (rgraph C A kA a)).lengthOf "r.in" = .const (C.κ) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_in : (raw (rcircuit C A kA a)).lengthOf "r.in" = .const (C.κ) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_inl : (raw (rgraph C A kA a)).widthOf "r.inl" = .const (C.W) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_inl : (raw (rcircuit C A kA a)).widthOf "r.inl" = .const (C.W) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_inl : (raw (rgraph C A kA a)).lengthOf "r.inl" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_inl : (raw (rcircuit C A kA a)).lengthOf "r.inl" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_il : (raw (rgraph C A kA a)).widthOf "r.il" = .const (C.W) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_il : (raw (rcircuit C A kA a)).widthOf "r.il" = .const (C.W) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_il : (raw (rgraph C A kA a)).lengthOf "r.il" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_il : (raw (rcircuit C A kA a)).lengthOf "r.il" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_Z : (raw (rgraph C A kA a)).widthOf "r.Z" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_Z : (raw (rcircuit C A kA a)).widthOf "r.Z" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_Z : (raw (rgraph C A kA a)).lengthOf "r.Z" = .const (C.Z) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_Z : (raw (rcircuit C A kA a)).lengthOf "r.Z" = .const (C.Z) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_q : (raw (rgraph C A kA a)).widthOf "r.q" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_q : (raw (rcircuit C A kA a)).widthOf "r.q" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_q : (raw (rgraph C A kA a)).lengthOf "r.q" = .const (C.L) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_q : (raw (rcircuit C A kA a)).lengthOf "r.q" = .const (C.L) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_k : (raw (rgraph C A kA a)).widthOf "r.k" = .const (C.W) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_k : (raw (rcircuit C A kA a)).widthOf "r.k" = .const (C.W) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_k : (raw (rgraph C A kA a)).lengthOf "r.k" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_k : (raw (rcircuit C A kA a)).lengthOf "r.k" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_a : (raw (rgraph C A kA a)).widthOf "r.a" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_a : (raw (rcircuit C A kA a)).widthOf "r.a" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_a : (raw (rgraph C A kA a)).lengthOf "r.a" = .const (C.Lans) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_a : (raw (rcircuit C A kA a)).lengthOf "r.a" = .const (C.Lans) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_al : (raw (rgraph C A kA a)).widthOf "r.al" = .const (C.W) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_al : (raw (rcircuit C A kA a)).widthOf "r.al" = .const (C.W) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_al : (raw (rgraph C A kA a)).lengthOf "r.al" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_al : (raw (rcircuit C A kA a)).lengthOf "r.al" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_l : (raw (rgraph C A kA a)).widthOf "r.l" = .const (C.W) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_l : (raw (rcircuit C A kA a)).widthOf "r.l" = .const (C.W) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_l : (raw (rgraph C A kA a)).lengthOf "r.l" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_l : (raw (rcircuit C A kA a)).lengthOf "r.l" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_j : (raw (rgraph C A kA a)).widthOf "r.j" = .const (C.W) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_j : (raw (rcircuit C A kA a)).widthOf "r.j" = .const (C.W) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_j : (raw (rgraph C A kA a)).lengthOf "r.j" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_j : (raw (rcircuit C A kA a)).lengthOf "r.j" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_lt : (raw (rgraph C A kA a)).widthOf "r.lt" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_lt : (raw (rcircuit C A kA a)).widthOf "r.lt" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_lt : (raw (rgraph C A kA a)).lengthOf "r.lt" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_lt : (raw (rcircuit C A kA a)).lengthOf "r.lt" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_eq : (raw (rgraph C A kA a)).widthOf "r.eq" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_eq : (raw (rcircuit C A kA a)).widthOf "r.eq" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_eq : (raw (rgraph C A kA a)).lengthOf "r.eq" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_eq : (raw (rcircuit C A kA a)).lengthOf "r.eq" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_t : (raw (rgraph C A kA a)).widthOf "r.t" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_t : (raw (rcircuit C A kA a)).widthOf "r.t" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_t : (raw (rgraph C A kA a)).lengthOf "r.t" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_t : (raw (rcircuit C A kA a)).lengthOf "r.t" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_hit : (raw (rgraph C A kA a)).widthOf "r.hit" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_hit : (raw (rcircuit C A kA a)).widthOf "r.hit" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_hit : (raw (rgraph C A kA a)).lengthOf "r.hit" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_hit : (raw (rcircuit C A kA a)).lengthOf "r.hit" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_fd : (raw (rgraph C A kA a)).widthOf "r.fd" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_fd : (raw (rcircuit C A kA a)).widthOf "r.fd" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_fd : (raw (rgraph C A kA a)).lengthOf "r.fd" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_fd : (raw (rcircuit C A kA a)).lengthOf "r.fd" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_y : (raw (rgraph C A kA a)).widthOf "r.y" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_y : (raw (rcircuit C A kA a)).widthOf "r.y" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_y : (raw (rgraph C A kA a)).lengthOf "r.y" = .const (C.V) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_y : (raw (rcircuit C A kA a)).lengthOf "r.y" = .const (C.V) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_wr : (raw (rgraph C A kA a)).widthOf "r.wr" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_wr : (raw (rcircuit C A kA a)).widthOf "r.wr" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_wr : (raw (rgraph C A kA a)).lengthOf "r.wr" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_wr : (raw (rcircuit C A kA a)).lengthOf "r.wr" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_ok : (raw (rgraph C A kA a)).widthOf "r.ok" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_ok : (raw (rcircuit C A kA a)).widthOf "r.ok" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_ok : (raw (rgraph C A kA a)).lengthOf "r.ok" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_ok : (raw (rcircuit C A kA a)).lengthOf "r.ok" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_mu : (raw (rgraph C A kA a)).widthOf "r.mu" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_mu : (raw (rcircuit C A kA a)).widthOf "r.mu" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_mu : (raw (rgraph C A kA a)).lengthOf "r.mu" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_mu : (raw (rcircuit C A kA a)).lengthOf "r.mu" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_r : (raw (rgraph C A kA a)).widthOf "r.r" = .const (1) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_r : (raw (rcircuit C A kA a)).widthOf "r.r" = .const (1) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_r : (raw (rgraph C A kA a)).lengthOf "r.r" = .const (C.m) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_r : (raw (rcircuit C A kA a)).lengthOf "r.r" = .const (C.m) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_U : (raw (rgraph C A kA a)).widthOf "r.U" = .const (C.K) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_U : (raw (rcircuit C A kA a)).widthOf "r.U" = .const (C.K) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_U : (raw (rgraph C A kA a)).lengthOf "r.U" = .const (C.n) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_U : (raw (rcircuit C A kA a)).lengthOf "r.U" = .const (C.n) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem wB_v : (raw (rgraph C A kA a)).widthOf "r.v" = .const (C.K) := by
-  simp [Implementation.widthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem wB_v : (raw (rcircuit C A kA a)).widthOf "r.v" = .const (C.K) := by
+  simp [Implementation.widthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
-@[simp] theorem lB_v : (raw (rgraph C A kA a)).lengthOf "r.v" = .const (1) := by
-  simp [Implementation.lengthOf, Implementation.buffer?, raw, rgraph, ownBuffers, scratch, cbuf, Implementation.resolve]
+@[simp] theorem lB_v : (raw (rcircuit C A kA a)).lengthOf "r.v" = .const (1) := by
+  simp [Implementation.lengthOf, Implementation.buffer?, raw, rcircuit, ownBuffers, scratch, cbuf, Implementation.resolve]
 
 end Own
 

@@ -12,7 +12,7 @@ U[0] holds the unit. B[0] is a private running address.
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.BitPlanes
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid
 
 /-- Counter plus a round trip for every unit-stride reference. -/
 private def moves (K : Size) : ℕ → Size
@@ -166,7 +166,7 @@ def layout (K L bit : Size) : Implementation where
 
 def program (S d : ℕ) := layout (width S) (length S) (.const d)
 
--- As in Grid, use kernel reduction to check the graph equations by reflexivity.
+-- As in Grid, use kernel reduction to check the circuit equations by reflexivity.
 set_option maxRecDepth 10000
 
 theorem valid (S d : ℕ) : (program S d).Valid := by
@@ -223,7 +223,7 @@ theorem budget_order (S : ℕ) :
     IsTheta (13 * length S * width S : Size).evalK ⟨3,2⟩ :=
   Size.order_sound (e := 13 * length S * width S) rfl
 
-/-- The graph has this order even for a different valid bit at each κ. -/
+/-- The circuit has this order even for a different valid bit at each κ. -/
 theorem work_order (S : ℕ) (choose : ℕ → ℕ) (hd : ∀ κ, choose κ < (exponent S).evalK κ) :
     IsTheta (fun κ => (scan.work (program S (choose κ))).evalK κ) ⟨3,2⟩ := by
   obtain ⟨c,k,hc,h⟩ := budget_order S

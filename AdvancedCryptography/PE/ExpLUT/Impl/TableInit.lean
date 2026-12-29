@@ -10,8 +10,8 @@ main phase (`c0`), the stream at position `0`, a zero table and a zero register 
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 open scoped Prog
 open AdvancedCryptography.PE.BranchingProgram
 
@@ -22,18 +22,18 @@ abbrev aw (S : ℕ) : ℕ := Growing.tableAddress S
 
 /-- The words fixed through the main phase. -/
 def c0 (S b T M Wl : ℕ) (W : List Bool) (l : ℕ) : Cs where
-  p0 := IR.bitsBE (Nat.size S) S
-  p1 := IR.bitsBE (Nat.size b) b
-  p2 := IR.bitsBE (Nat.size T) T
-  p3 := IR.bitsBE (Nat.size M) M
-  p4 := IR.bitsBE (Nat.size Wl) Wl
+  p0 := Component.bitsBE (Nat.size S) S
+  p1 := Component.bitsBE (Nat.size b) b
+  p2 := Component.bitsBE (Nat.size T) T
+  p3 := Component.bitsBE (Nat.size M) M
+  p4 := Component.bitsBE (Nat.size Wl) Wl
   w := W
-  l := IR.bitsBE Wl l
+  l := Component.bitsBE Wl l
   uA1 := List.replicate (aw S + 1) true
   uA := List.replicate (aw S) true
   zA := List.replicate (aw S + 1) false
   oneA := List.replicate (aw S) false ++ [true]
-  sq := IR.bitsBE (aw S + 1) S
+  sq := Component.bitsBE (aw S + 1) S
   uC := List.replicate (256 * S) true
   uPC := List.replicate (2 ^ aw S - 256 * S) true
   u2b := List.replicate (2 ^ b) true
@@ -46,7 +46,7 @@ def c0 (S b T M Wl : ℕ) (W : List Bool) (l : ℕ) : Cs where
 /-- The words that change, at the start of the main phase. -/
 def m0 (S b T Wl : ℕ) (W : List Bool) (l : ℕ) : MS where
   wc := W
-  lc := IR.bitsBE Wl l
+  lc := Component.bitsBE Wl l
   e := false
   sh := false
   bad := false

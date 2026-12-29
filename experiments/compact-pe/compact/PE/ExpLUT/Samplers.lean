@@ -15,7 +15,7 @@ function of a list of fair coins of a fixed length, and as the induced law
 the first `n` coins are read (missing coins read as `false`), so every function is total.
 
 **Bit order.** A block of `k` coins is read as a natural number **most significant bit first**
-(`beVal`: coin `i` has weight `2^{k−1−i}`), matching the big-endian ports of the graph. A ring
+(`beVal`: coin `i` has weight `2^{k−1−i}`), matching the big-endian ports of the circuit. A ring
 element with `N` coefficients of `k` coins each reads coefficient `j` from the coins
 `[k j, k j + k)` (`block`); a family of `n` objects of `c` coins each reads object `j` from the
 coins `[c j, c j + c)` (`coins_map_blocks`, `coins_map_blocksE`).

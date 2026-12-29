@@ -17,9 +17,9 @@ The program runs on 40 tapes; the ring block uses the tapes `10`–`25`:
 `20` `U = 1^N`, `21` `Cn`, `22` `R`, `23` `E`, `24` `A`, `25` `Bw`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTArith
+namespace SigabaNeo.ComponentMachines.ExpLUTArith
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog
 open Cslib SigabaNeo.Lattices.Algo.NegaG
 
 /-! ### Horner's rule with an accumulator -/
@@ -74,7 +74,7 @@ theorem blk_le {K e : ℕ} (l : List Bool) : blk K e l ≤ 2 ^ K - 1 := by
 
 /-- Block `i` of the elementwise result of a function of the blocks. -/
 theorem blk_range_flatMap {K N : ℕ} {F : ℕ → ℕ} (hF : ∀ i, F i < 2 ^ K) {i : ℕ} (hi : i < N) :
-    blk K i ((List.range N).flatMap fun j => IR.bitsBE K (F j)) = F i := by
+    blk K i ((List.range N).flatMap fun j => Component.bitsBE K (F j)) = F i := by
   have h := Pointwise.blk_flatMap (K := K) (x := (List.range N).map F)
     (by intro v hv; obtain ⟨j, -, rfl⟩ := List.mem_map.mp hv; exact hF j) (e := i) (by simpa)
   rw [List.flatMap_map] at h
@@ -92,7 +92,7 @@ def rmac : Prog 40 := .seq (cloop 21 20 rStep) (.prim (.carry notOp 23 23))
 
 /-- The accumulator word after one round. -/
 def rround (K N : ℕ) (A r v : List Bool) : List Bool :=
-  let u := (List.range N).flatMap fun i => IR.bitsBE K (hornerV K (blk K i A) (blk K i v) r)
+  let u := (List.range N).flatMap fun i => Component.bitsBE K (hornerV K (blk K i A) (blk K i v) r)
   u.drop K ++ (u.take K).map (!·)
 
 /-- The accumulator words. -/
@@ -279,13 +279,13 @@ theorem run_rStep {K N : ℕ} {s : Store 40} (h : RmacPre K N s) {j : ℕ} (hj :
     (by simp [t1v 10 (by decide) (by decide) (by decide) (by decide), h.h10])
     (by simp [t1v 11 (by decide) (by decide) (by decide) (by decide), h.h11, hu]; omega)]
   have e11 : (Function.update t1 23 ((List.range N).flatMap fun i =>
-      IR.bitsBE K (hornerV K (blk K i (t1 24)) (blk K i (t1 23)) (t1 22)))) 11 = s 11 := by
+      Component.bitsBE K (hornerV K (blk K i (t1 24)) (blk K i (t1 23)) (t1 22)))) 11 = s 11 := by
     simp [t1v 11 (by decide) (by decide) (by decide) (by decide)]
   rw [e11, h.h11]
   have key : (((List.range N).flatMap fun i =>
-      IR.bitsBE K (hornerV K (blk K i (t1 24)) (blk K i (t1 23)) (t1 22))).drop K ++
+      Component.bitsBE K (hornerV K (blk K i (t1 24)) (blk K i (t1 23)) (t1 22))).drop K ++
       (((List.range N).flatMap fun i =>
-        IR.bitsBE K (hornerV K (blk K i (t1 24)) (blk K i (t1 23)) (t1 22))).take K).map (!·)) =
+        Component.bitsBE K (hornerV K (blk K i (t1 24)) (blk K i (t1 23)) (t1 22))).take K).map (!·)) =
       rwords K N (s 24) (s 25) (s 23) (j + 1) := by
     rw [rwords, t1v 24 (by decide) (by decide) (by decide) (by decide), t1_23, t1_22]; rfl
   simp only [Function.update_self, key]
@@ -375,4 +375,4 @@ theorem cnt_rmac (M : ℕ) {K N : ℕ} (hK : 0 < K) (hN : 0 < N) {s : Store 40}
   rw [hc, h20, cRmac]
   ring
 
-end SigabaNeo.IRMachines.ExpLUTArith
+end SigabaNeo.ComponentMachines.ExpLUTArith

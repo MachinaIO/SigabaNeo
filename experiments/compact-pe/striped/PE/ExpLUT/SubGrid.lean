@@ -6,12 +6,12 @@ import PE.ExpLUT.RunStripeExecute
 For the degree with extra factor H, H = 2^clog2(ell+1), use 8 H²
 frequencies. Each frequency consumes 8 H bits of the left input per word.
 The tick count P * (8 H) is exactly the old span. Neither P nor a
-division is needed in the graph. The right input retains its full width.
+division is needed in the circuit. The right input retains its full width.
 -/
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes.SubGrid
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset Grid
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Finset Grid
 
 def ht (κ : ℕ) := Nat.clog 2 (Nat.clog 2 (κ+1) + 1)
 def factor (κ : ℕ) := 2 ^ ht κ

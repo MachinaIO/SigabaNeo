@@ -5,9 +5,9 @@ import PE.ExpLUT.NegacyclicNorm
 /-!
 # The dimensions of the ExpLUT instance at each index
 
-The implementation graph, the correctness bound and the security reduction all use these
+The implementation circuit, the correctness bound and the security reduction all use these
 dimensions. Every quantity is a function of the number of states `S` of the programs (the problem's
-width) and of the index `κ` (the number of attribute bytes), and is written so that the graph can
+width) and of the index `κ` (the number of attribute bytes), and is written so that the circuit can
 state it as a size expression (`+`, `*`, `⌈log₂ ·⌉`, `2^·` and constants).
 
 * `addr S = ⌈log₂ 256 S⌉`: the address bits of a table entry, `W = 2^addr` (the lookup width,

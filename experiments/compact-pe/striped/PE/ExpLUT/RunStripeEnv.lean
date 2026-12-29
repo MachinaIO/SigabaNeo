@@ -6,7 +6,7 @@ noncomputable section
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Grid
 
 set_option maxHeartbeats 3000000 in
 theorem buffers_ok (S : ℕ) : BuffersOK S := by
@@ -18,20 +18,20 @@ theorem buffers_ok (S : ℕ) : BuffersOK S := by
 variable (S κ : ℕ)
 
 theorem env_n : envG S κ "n" = envG S κ "fa" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "n") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "n") rfl).trans rfl
 theorem env_F : envG S κ "F" = 8 * envG S κ "n" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "F") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "F") rfl).trans rfl
 theorem env_T : envG S κ "T" = 2 ^ (3 + 2 * Nat.clog 2 (envG S κ "flg")) :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "T") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "T") rfl).trans rfl
 theorem env_lgF : envG S κ "lgF" = Nat.clog 2 (κ+1) + envG S κ "b" + 5 +
     Nat.clog 2 (envG S κ "flg") :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "lgF") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "lgF") rfl).trans rfl
 theorem env_lgT : envG S κ "lgT" = 3 + 2 * Nat.clog 2 (envG S κ "flg") :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "lgT") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "lgT") rfl).trans rfl
 theorem env_bits : envG S κ "bits" = 2 ^ (3 + Nat.clog 2 (envG S κ "flg")) :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "bits") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "bits") rfl).trans rfl
 theorem env_ticks : envG S κ "ticks" = 2 ^ (Nat.clog 2 (κ+1) + (envG S κ "b" + 5)) :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "ticks") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "ticks") rfl).trans rfl
 
 theorem env_n_M : envG S κ "n" = (altPlan S κ).M := by
   rw [env_n,env_fa,env_fm,env_fb,env_fd,envD_b]

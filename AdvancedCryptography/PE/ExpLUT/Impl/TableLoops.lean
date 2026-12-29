@@ -9,8 +9,8 @@ The counter idiom on the stores `G c m` (`run_forN_ms`), closed forms of iterate
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 open scoped Prog
 
 namespace TableTM
@@ -100,10 +100,10 @@ theorem bitsVal_rep_append : ∀ (n : ℕ) (l : List Bool),
 
 /-- A word cut on the left: the low bits. -/
 theorem drop_replicate_bitsBE (b n x : ℕ) :
-    (List.replicate b false ++ IR.bitsBE n x).drop n = IR.bitsBE b (x % 2 ^ n % 2 ^ b) := by
-  refine eq_bitsBE (by simp [IR.length_bitsBE]) ?_
+    (List.replicate b false ++ Component.bitsBE n x).drop n = Component.bitsBE b (x % 2 ^ n % 2 ^ b) := by
+  refine eq_bitsBE (by simp [Component.length_bitsBE]) ?_
   rw [bitsVal_drop]
-  simp only [List.length_append, List.length_replicate, IR.length_bitsBE, Nat.add_sub_cancel,
+  simp only [List.length_append, List.length_replicate, Component.length_bitsBE, Nat.add_sub_cancel,
     bitsVal_rep_append, bitsVal_bitsBE]
 
 end TableTM

@@ -1,4 +1,4 @@
-import PE.ExpLUT.IR
+import PE.ExpLUT.Component
 
 /-!
 # `TableParse` through block values

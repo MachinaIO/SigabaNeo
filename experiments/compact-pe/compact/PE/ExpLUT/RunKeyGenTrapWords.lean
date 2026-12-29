@@ -15,7 +15,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGC2.Words
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch Finset
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch Finset
 open AdvancedCryptography.ExpLUT.Arch.EncRun
 
 variable {D : Dims}
@@ -32,26 +32,26 @@ theorem read_one {s : Store} {env : String → ℕ} {r : Ref} {L p : ℕ} {f : �
 
 include hc in
 /-- **One word operation** between buffers of ring elements. -/
-theorem wcall (o : Short.Op) {imp : Impl (Short.ir o)} {r0 r1 ro : Ref} {env : String → ℕ}
-    {s : Store} (hsafe : Safe impl κ (.call ⟨Short.ir o, imp⟩ ["K"] [r0, r1] [ro]) env)
+theorem wcall (o : Short.Op) {imp : Impl (Short.component o)} {r0 r1 ro : Ref} {env : String → ℕ}
+    {s : Store} (hsafe : Safe impl κ (.call ⟨Short.component o, imp⟩ ["K"] [r0, r1] [ro]) env)
     (hs : Fits impl κ env s) (hK : env "K" = D.K)
     {L0 L1 Lo p0 p1 po : ℕ} {f0 f1 fo : ℕ → Rg D}
     (h0 : HasR D.N D.K s r0.buf L0 f0) (e0 : r0.idx.eval κ env = p0) (hp0 : p0 < L0 * D.N)
     (h1 : HasR D.N D.K s r1.buf L1 f1) (e1 : r1.idx.eval κ env = p1) (hp1 : p1 < L1 * D.N)
     (ho : HasR D.N D.K s ro.buf Lo fo) (eo : ro.idx.eval κ env = po) (hpo : po < Lo * D.N)
     {z : ZMod D.q}
-    (hz : ∀ cs, (Short.ir o).meaning [D.K] [Schoolbook.word D (Schoolbook.flat D f0 p0),
+    (hz : ∀ cs, (Short.component o).meaning [D.K] [Schoolbook.word D (Schoolbook.flat D f0 p0),
       Schoolbook.word D (Schoolbook.flat D f1 p1)] cs = [Schoolbook.word D z]) :
     Good NF (fun s' => Fits impl κ env s' ∧ (∀ c, c ≠ ro.buf → s'.lookup c = s.lookup c) ∧
       HasR D.N D.K s' ro.buf Lo (Schoolbook.pack D (Function.update (Schoolbook.flat D fo) po z)))
-      (Node.run impl κ H (.call ⟨Short.ir o, imp⟩ ["K"] [r0, r1] [ro]) env s) := by
+      (Node.run impl κ H (.call ⟨Short.component o, imp⟩ ["K"] [r0, r1] [ro]) env s) := by
   refine good_mono NF ?_ (call1_vals impl κ H NF hc hsafe hs (Y := Schoolbook.word D z)
     fun cs => ?_)
   · rintro s' ⟨hs', hk, hw⟩
     refine ⟨hs', hk, ?_⟩
     unfold HasR
     rw [hw _ ho, eo, Schoolbook.write_word fo hpo]
-  · show (Short.ir o).meaning [env "K"] [rdRef κ s env r0 1, rdRef κ s env r1 1] cs = _
+  · show (Short.component o).meaning [env "K"] [rdRef κ s env r0 1, rdRef κ s env r1 1] cs = _
     rw [hK, read_one κ h0 e0 hp0, read_one κ h1 e1 hp1]
     exact hz cs
 
@@ -97,8 +97,8 @@ theorem zipF_out (F : ZMod D.q → ZMod D.q → ZMod D.q) (u : ℕ → ZMod D.q)
 
 include hc in
 /-- **A loop of word operations** in one buffer. Reads never see an earlier write of the loop. -/
-theorem zip_run (o : Short.Op) {imp : Impl (Short.ir o)} (F : ZMod D.q → ZMod D.q → ZMod D.q)
-    (hF : ∀ x y cs, (Short.ir o).meaning [D.K] [Schoolbook.word D x, Schoolbook.word D y] cs =
+theorem zip_run (o : Short.Op) {imp : Impl (Short.component o)} (F : ZMod D.q → ZMod D.q → ZMod D.q)
+    (hF : ∀ x y cs, (Short.component o).meaning [D.K] [Schoolbook.word D x, Schoolbook.word D y] cs =
       [Schoolbook.word D (F x y)])
     {b : String} {i0 i1 io : Index} {n : Size} {env : String → ℕ} {s : Store} {L : ℕ}
     {f : ℕ → Rg D} {p0 p1 po c : ℕ}
@@ -116,7 +116,7 @@ theorem zip_run (o : Short.Op) {imp : Impl (Short.ir o)} (F : ZMod D.q → ZMod 
       HasR D.N D.K t b L (Schoolbook.pack D (zipF F (Schoolbook.flat D f) p0 p1 po c'))) 0 s := by
     refine ⟨hs, fun _ _ => rfl, ?_⟩
     rw [zipF_zero, Schoolbook.pack_flat]; exact hb
-  have h := good_loop impl κ H NF (i := "zi") (n := n) (b := .call ⟨Short.ir o, imp⟩ ["K"]
+  have h := good_loop impl κ H NF (i := "zi") (n := n) (b := .call ⟨Short.component o, imp⟩ ["K"]
       [⟨b, plusZ i0⟩, ⟨b, plusZ i1⟩] [⟨b, plusZ io⟩]) (env := env) (s := s)
     (fun c' t => Fits impl κ env t ∧ (∀ x, x ≠ b → t.lookup x = s.lookup x) ∧
       HasR D.N D.K t b L (Schoolbook.pack D (zipF F (Schoolbook.flat D f) p0 p1 po c')))
@@ -168,11 +168,11 @@ variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFa
 variable (impl : Implementation) (κ : ℕ) (H : Handler m) (NF : NoFail m) (hc : ∀ n, NF.P (H.coins n))
 
 theorem minus_mean (x y : ZMod D.q) (cs : List Bool) :
-    (Short.ir .minus).meaning [D.K] [Schoolbook.word D x, Schoolbook.word D y] cs =
+    (Short.component .minus).meaning [D.K] [Schoolbook.word D x, Schoolbook.word D y] cs =
       [Schoolbook.word D (x - y)] := Schoolbook.scalar_sub x y cs
 
 theorem plus_mean (x y : ZMod D.q) (cs : List Bool) :
-    (Short.ir .plus).meaning [D.K] [Schoolbook.word D x, Schoolbook.word D y] cs =
+    (Short.component .plus).meaning [D.K] [Schoolbook.word D x, Schoolbook.word D y] cs =
       [Schoolbook.word D (x + y)] := Schoolbook.scalar_add x y cs
 
 
@@ -373,7 +373,7 @@ theorem autR_run {env : String → ℕ} {s : Store} {M W V L i : ℕ} {f : ℕ �
   rw [a4, hg3, aut_aut (AutScatter.odd_g V), ← pow_succ']
 
 theorem times_mean (x y : ZMod D.q) (hx : zabs x ≤ 16) (cs : List Bool) :
-    (Short.ir .times).meaning [D.K] [Schoolbook.word D x, Schoolbook.word D y] cs =
+    (Short.component .times).meaning [D.K] [Schoolbook.word D x, Schoolbook.word D y] cs =
       [Schoolbook.word D (x * y)] := Schoolbook.scalar_mul x y hx cs
 
 /-- The grid invariant: the two product rings hold `A`, the words outside them and the product

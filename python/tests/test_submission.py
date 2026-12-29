@@ -29,7 +29,7 @@ theorem placeholder : True := by sorry
 """
 
 EXAMPLE = """sigaba submission Candidate : Fixed where
-  implementation := idleGraph
+  implementation := idleCircuit
   Simple assumes nothing
   Other assumes A
   proof
@@ -58,10 +58,10 @@ class Submission(unittest.TestCase):
             ("manual", "  proof", "  proof\n    valid := by\n      intro i\n      cases i\n"
              "      · exact fun _ h => (List.not_mem_nil h).elim\n"
              "      · exact List.forall_mem_cons.mpr ⟨initial_valid _, fun _ h => (List.not_mem_nil h).elim⟩", None),
-            ("explicit_graph", "  proof", "  proof\n    graph := by decide\n    deterministic := by decide", None),
+            ("explicit_circuit", "  proof", "  proof\n    circuit := by decide\n    deterministic := by decide", None),
             ("no_proof", proof, "", "needs a `proof` block"),
             ("no_requirement", "    Other := fun _ _ _ _ _ => trivial", "", "missing requirement proof"),
-            ("no_impl", "  implementation := idleGraph", "", "needs `implementation"),
+            ("no_impl", "  implementation := idleCircuit", "", "needs `implementation"),
             ("no_deps", "  Other assumes A", "", "missing premise list"),
             ("unknown", "assumes A", "assumes Mystery", "does not allow assumption"),
             ("oracle", simple, "  oracles := [Mystery]\n" + simple, "does not allow oracle"),
@@ -69,13 +69,15 @@ class Submission(unittest.TestCase):
             ("fixed", simple, "  Msg := Bits\n" + simple, "has no hole"),
             ("unfilled", "Fixed where", "SigabaNeo.DSL.Tests.Task where", "is not filled"),
             ("duplicate_proof", proof, proof * 2, "duplicate proof block"),
-            ("duplicate_graph", "  proof", "  proof\n    graph := by decide\n    graph := by decide",
-             "duplicate graph proof"),
+            ("controllers_without_proof", simple, "  controllers := ?_\n" + simple, "provide both controllers"),
+            ("proof_without_controllers", "  proof", "  proof\n    realized := ?_", "provide both controllers"),
+            ("duplicate_circuit", "  proof", "  proof\n    circuit := by decide\n    circuit := by decide",
+             "duplicate circuit proof"),
             ("duplicate_det", "  proof", "  proof\n    deterministic := by decide\n"
              "    deterministic := by decide", "duplicate determinism proof"),
             ("duplicate_req", simple, "  Other assumes nothing\n", "duplicate entry"),
-            ("duplicate_impl", "  implementation := idleGraph",
-             "  implementation := idleGraph\n  implementation := idleGraph", "duplicate entry"),
+            ("duplicate_impl", "  implementation := idleCircuit",
+             "  implementation := idleCircuit\n  implementation := idleCircuit", "duplicate entry"),
             ("trace_control", simple, "  paper := .trace\n" + simple, None),
             ("duplicate_paper", simple, "  paper := .trace\n  paper := .trace\n" + simple, "duplicate entry"),
             ("invented_paper", simple, "  paper := False.elim inventedPaper\n" + simple, "inventedpaper"),

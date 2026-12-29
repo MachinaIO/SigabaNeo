@@ -1,9 +1,9 @@
-import SigabaNeoStd.Machines.IRMachine.Prog
+import SigabaNeoStd.Machines.ComponentMachine.Prog
 
 /-!
-# Samplers: randomized IRs without inputs
+# Samplers: randomized Components without inputs
 
-A sampler is an IR without input ports whose outputs are a function of its random bits. Its
+A sampler is a Component without input ports whose outputs are a function of its random bits. Its
 machine here is a coin-free program `pre`, the coin machine drawing `m ps` coins onto a blank tape
 `r` (one per cell of the template on tape `t`), then a coin-free program `post`
 (`sampMachine`). The number `m ps` of coins drawn may be smaller than `randAt ps` when the meaning
@@ -16,25 +16,25 @@ does not depend on the remaining coins, e.g. when the output is empty: a machine
   parameter tapes on.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTSamp
+namespace SigabaNeo.ComponentMachines.ExpLUTSamp
 
-open Cslib Turing SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open Cslib Turing SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 variable {k : ℕ}
 
 /-- `a + d` uniform bits are `a` uniform bits followed by `d` uniform bits. -/
 theorem uniformBits_add (d : ℕ) : ∀ a : ℕ,
-    Graph.IR.uniformBits (a + d) =
-      (Graph.IR.uniformBits a).bind fun l => (Graph.IR.uniformBits d).map (l ++ ·)
+    Circuit.Component.uniformBits (a + d) =
+      (Circuit.Component.uniformBits a).bind fun l => (Circuit.Component.uniformBits d).map (l ++ ·)
   | 0 => by
-    simp only [Nat.zero_add, Graph.IR.uniformBits, PMF.pure_bind, List.nil_append]
+    simp only [Nat.zero_add, Circuit.Component.uniformBits, PMF.pure_bind, List.nil_append]
     exact (PMF.map_id _).symm
   | a + 1 => by
     rw [Nat.succ_add]
     show (ProbComp.eval (ProbComp.uniform Bool)).bind
-        (fun b => (Graph.IR.uniformBits (a + d)).map (b :: ·)) =
+        (fun b => (Circuit.Component.uniformBits (a + d)).map (b :: ·)) =
       ((ProbComp.eval (ProbComp.uniform Bool)).bind
-        fun b => (Graph.IR.uniformBits a).map (b :: ·)).bind _
+        fun b => (Circuit.Component.uniformBits a).map (b :: ·)).bind _
     rw [PMF.bind_bind]
     congr 1
     funext b
@@ -50,14 +50,14 @@ noncomputable def sampMachine (pre : Prog k) (r t : Fin k) (post : Prog k) :
   (progM pre).seq ((coinsM r t).seq (progM post))
 
 /-- The exact time of the machine of a sampler drawing `m ps` coins. -/
-def sampSteps (ir : Graph.IR) (pre : Prog k) (r : Fin k) (post : Prog k) (m : List ℕ → ℕ)
+def sampSteps (component : Circuit.Component) (pre : Prog k) (r : Fin k) (post : Prog k) (m : List ℕ → ℕ)
     (ps : List ℕ) : ℕ :=
-  exactTime pre (ir.inputStore k ps []) + (2 * m ps + 2) +
-    exactTime post (Function.update (run pre (ir.inputStore k ps [])) r
+  exactTime pre (component.inputStore k ps []) + (2 * m ps + 2) +
+    exactTime post (Function.update (run pre (component.inputStore k ps [])) r
       (List.replicate (m ps) false))
 
-theorem admissible_noInputs {ir : Graph.IR} (hin : ir.inputs = []) {ps : List ℕ}
-    {xs : List (List ℕ)} (h : ir.Admissible ps xs) : ps.length = ir.params.length ∧ xs = [] := by
+theorem admissible_noInputs {component : Circuit.Component} (hin : component.inputs = []) {ps : List ℕ}
+    {xs : List (List ℕ)} (h : component.Admissible ps xs) : ps.length = component.params.length ∧ xs = [] := by
   obtain ⟨hps, ⟨hxl, -⟩, -⟩ := h
   rw [hin] at hxl
   exact ⟨hps, List.eq_nil_of_length_eq_zero hxl⟩
@@ -65,29 +65,29 @@ theorem admissible_noInputs {ir : Graph.IR} (hin : ir.inputs = []) {ps : List �
 /-- **A sampler**: `pre` leaves the tape `r` blank and a template of `m ps ≤ randAt ps` cells on
 tape `t`; the coin machine draws `m ps` coins onto `r`; `post` takes the same time on every coin
 word, and maps it to the outputs of the meaning on these coins followed by any others. -/
-theorem implements_samp (ir : Graph.IR) (hin : ir.inputs = []) (pre post : Prog k) {r t : Fin k}
+theorem implements_samp (component : Circuit.Component) (hin : component.inputs = []) (pre post : Prog k) {r t : Fin k}
     (hrt : r ≠ t) (hpre : pre.WF) (hcpre : pre.CoinFree) (hpost : post.WF)
     (hcpost : post.CoinFree) (m : List ℕ → ℕ)
-    (hm : ∀ ps, ps.length = ir.params.length → m ps ≤ ir.randAt ps)
-    (hr : ∀ ps, ps.length = ir.params.length → run pre (ir.inputStore k ps []) r = [])
-    (ht : ∀ ps, ps.length = ir.params.length → (run pre (ir.inputStore k ps []) t).length = m ps)
-    (htime : ∀ ps, ps.length = ir.params.length → ∀ l : List Bool, l.length = m ps →
-      exactTime post (Function.update (run pre (ir.inputStore k ps [])) r l) =
-        exactTime post (Function.update (run pre (ir.inputStore k ps [])) r
+    (hm : ∀ ps, ps.length = component.params.length → m ps ≤ component.randAt ps)
+    (hr : ∀ ps, ps.length = component.params.length → run pre (component.inputStore k ps []) r = [])
+    (ht : ∀ ps, ps.length = component.params.length → (run pre (component.inputStore k ps []) t).length = m ps)
+    (htime : ∀ ps, ps.length = component.params.length → ∀ l : List Bool, l.length = m ps →
+      exactTime post (Function.update (run pre (component.inputStore k ps [])) r l) =
+        exactTime post (Function.update (run pre (component.inputStore k ps [])) r
           (List.replicate (m ps) false)))
-    (hrun : ∀ ps, ps.length = ir.params.length → ∀ l l' : List Bool, l.length = m ps →
-      l'.length = ir.randAt ps - m ps →
-      cut ps.length (run post (Function.update (run pre (ir.inputStore k ps [])) r l)) =
-        cut ps.length (ir.outputStore k ps (ir.meaning ps [] (l ++ l')))) :
-    (toIR (sampMachine pre r t post)).Implements ir (sampSteps ir pre r post m) := by
-  refine implements_toIR _ ir _ fun ps xs hx => ?_
+    (hrun : ∀ ps, ps.length = component.params.length → ∀ l l' : List Bool, l.length = m ps →
+      l'.length = component.randAt ps - m ps →
+      cut ps.length (run post (Function.update (run pre (component.inputStore k ps [])) r l)) =
+        cut ps.length (component.outputStore k ps (component.meaning ps [] (l ++ l')))) :
+    (toComponent (sampMachine pre r t post)).Implements component (sampSteps component pre r post m) := by
+  refine implements_toComponent _ component _ fun ps xs hx => ?_
   obtain ⟨hps, rfl⟩ := admissible_noInputs hin hx
-  set s₁ := run pre (ir.inputStore k ps [])
-  have hpre' := exact_progM pre hpre hcpre (ir.inputStore k ps [])
+  set s₁ := run pre (component.inputStore k ps [])
+  have hpre' := exact_progM pre hpre hcpre (component.inputStore k ps [])
   have hc := exact_coinsM hrt s₁ (hr ps hps)
   rw [ht ps hps] at hc
-  have hE : Exact (sampMachine pre r t post) (ir.inputStore k ps []) (sampSteps ir pre r post m ps)
-      ((PMF.pure s₁).bind fun s => ((Graph.IR.uniformBits (m ps)).map
+  have hE : Exact (sampMachine pre r t post) (component.inputStore k ps []) (sampSteps component pre r post m ps)
+      ((PMF.pure s₁).bind fun s => ((Circuit.Component.uniformBits (m ps)).map
         fun l => Function.update s r l).bind fun s => PMF.pure (run post s)) := by
     unfold sampMachine sampSteps
     rw [Nat.add_assoc]
@@ -101,7 +101,7 @@ theorem implements_samp (ir : Graph.IR) (hin : ir.inputs = []) (pre post : Prog 
     exact exact_progM post hpost hcpost _
   refine ⟨_, hE, ?_⟩
   · simp only [PMF.pure_bind, PMF.bind_map]
-    rw [PMF.map_bind, Graph.IR.law, PMF.map_comp, ← Nat.add_sub_cancel' (hm ps hps),
+    rw [PMF.map_bind, Circuit.Component.law, PMF.map_comp, ← Nat.add_sub_cancel' (hm ps hps),
       uniformBits_add, PMF.map_bind]
     refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun l hl => ?_
     have hlen := length_of_mem_uniformBits _ l hl
@@ -113,4 +113,4 @@ theorem implements_samp (ir : Graph.IR) (hin : ir.inputs = []) (pre post : Prog 
         rw [hrun ps hps l l' hlen (length_of_mem_uniformBits _ l' hl')],
       PMF.bind_const]
 
-end SigabaNeo.IRMachines.ExpLUTSamp
+end SigabaNeo.ComponentMachines.ExpLUTSamp

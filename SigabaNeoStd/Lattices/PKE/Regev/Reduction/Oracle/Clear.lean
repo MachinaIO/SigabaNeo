@@ -11,9 +11,9 @@ set_option linter.unusedSimpArgs false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph
+open SigabaNeo.Circuit
 
 variable (C : Consts)
 
@@ -28,7 +28,7 @@ def ScratchLen (F : String → List ℕ) : Prop :=
 theorem run_clear (A : Implementation) (kA : ℕ) (a : Algorithm) (F : String → List ℕ)
     (s : Store) (env : String → ℕ) (hZ : F "r.Z" = List.replicate C.Z 0)
     (hlen : ScratchLen C F) :
-    Node.run (rgraph C A kA a) kA HB (clear C) env (Eg C F ++ s.prefixed ap) =
+    Node.run (rcircuit C A kA a) kA HB (clear C) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (zeroS C F) ++ s.prefixed ap) := by
   simp only [ScratchLen, scratch, cbuf, List.mem_cons, List.not_mem_nil, or_false,
     forall_eq_or_imp, forall_eq, Size.eval] at hlen

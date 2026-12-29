@@ -13,7 +13,7 @@ word-valued address, even when the requested bit is outside the arena.
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FloatingPair
 
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds)
 open MergeScan (broadcast)
 
@@ -282,7 +282,7 @@ theorem pair_run (h : Bounds D p e r R v) (alloc : 2^R ≤ span p)
   · intro l hl
     rw [zero_add,tx,ite_eq_left ⟨hl,hit⟩]
 
-/-! ## Graph work and memory on the FFT arena -/
+/-! ## Circuit work and memory on the FFT arena -/
 
 namespace Cost
 
@@ -362,7 +362,7 @@ theorem exact_work (S j κ : ℕ) :
   rw [work_expanded,eval_expanded]
   rfl
 
-/-- The graph costs at most 47 full scans per physical bit even with
+/-- The circuit costs at most 47 full scans per physical bit even with
 the nonlinear head movement and one-time snapshot charged. -/
 theorem bounds (S j κ : ℕ) (hj : j ≤ Sweep.R S κ) :
     let volume := Sweep.R S κ * (Sweep.L S κ * (dims S κ).K)

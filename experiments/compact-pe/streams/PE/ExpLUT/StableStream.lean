@@ -3,7 +3,7 @@ import PE.ExpLUT.StableMachine
 /-! # In-order bit stream and exact running time of the outward sweep -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.StableRoute
-open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.IRMachines
+open Cslib Turing SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.ComponentMachines
 open FrameRead (Word Cmd changeTape readNext readEnd clearLast)
 open PaddedFlood (idle right left erase overwrite)
 

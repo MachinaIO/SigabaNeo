@@ -3,7 +3,7 @@ import PE.ExpLUT.Impl.PaddedFlood
 /-! # Stable selection and scatter with two sequential heads -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.StableRoute
-open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.IRMachines
+open Cslib Turing SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.ComponentMachines
 open FrameRead (Word Cmd changeTape readNext readEnd clearLast)
 open PaddedFlood (idle right left erase overwrite)
 

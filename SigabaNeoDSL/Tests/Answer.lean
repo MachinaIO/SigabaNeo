@@ -4,15 +4,15 @@ namespace SigabaNeo.DSL.Tests
 
 open SigabaNeo SigabaNeo.DSL
 
-/-- The test primitive has two trivial requirements: a graph whose algorithm does nothing. -/
-def idleGraph : Graph.Implementation where
+/-- The test primitive has two trivial requirements: a circuit whose algorithm does nothing. -/
+def idleCircuit : Circuit.Implementation where
   name := "idle"
   buffers := []
   algorithms := [{ name := "Echo", inputs := [], outputs := [], body := .seq [] }]
 
 sigaba submission Answer : Task where
   Msg := Bits
-  implementation := idleGraph
+  implementation := idleCircuit
   oracles := [Short]
   Other assumes B, A (shape := 1) at size κ with growth(2 ^ κ)
   Simple assumes nothing

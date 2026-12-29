@@ -18,7 +18,7 @@ plan `recPlan S κ` has `T' = 2^(⌈log₂(⌈log₂(κ+1)⌉+1)⌉+1)` and `32 
 `recSchedule` is `altSchedule` for an arbitrary input bound `c` with `c * T ≤ K` instead of the
 fixed `16`, as needed to run the existing scalar schedule on the inner products.
 
-Sections 6-12 lift this to the scalar schedule and the graph run. `steps_reloc` relocates any
+Sections 6-12 lift this to the scalar schedule and the circuit run. `steps_reloc` relocates any
 `Steps` derivation over an inner dimension record into `x1` at `64 N`. The map `recAddr`
 moves only scratch at logical addresses in `[36 M, 48 M)` to a strided region beginning
 at `61 M`. The shift becomes `gfa` and both input and output references stay contiguous.
@@ -36,7 +36,7 @@ operations per slot, `O(N B')` per block product, below the outer transforms `O(
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Finset
 
 section Algebra
 variable {R : Type*} [CommRing R]
@@ -324,7 +324,7 @@ def rS : Size → Size
   | .clog2 a => .clog2 (rS a)
   | .pow2 a => .pow2 (rS a)
 
-/-- The logical schedule has a step size which need never be bound in the graph. -/
+/-- The logical schedule has a step size which need never be bound in the circuit. -/
 def recEnv (e : Env) (q : Plan) : Env :=
   fun s => if s = "fs" then q.step else e (rnm s)
 
@@ -447,7 +447,7 @@ theorem stripeBase_add (b : ℕ) (a : Size) :
 def rRef (z : ℕ) (r : Ref) : Ref := ⟨r.buf, rI z r.idx⟩
 
 mutual
-/-- Structural recursion makes the compiled schedule reduce definitionally in the graph. -/
+/-- Structural recursion makes the compiled schedule reduce definitionally in the circuit. -/
 def rN (z : ℕ) : Node → Node
   | .call op ps ins outs => .call op ps (ins.map (rRef z)) (outs.map (rRef z))
   | .seq ns => .seq (rNs z ns)
@@ -1080,7 +1080,7 @@ section Run
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
 variable {S : ℕ} {H : Handler m}
 
-/-- **The recursive block product runs in the encryption graph**, the drop-in for
+/-- **The recursive block product runs in the encryption circuit**, the drop-in for
 `altSchedule_run`. -/
 theorem recSchedule_run {D : Dims} {κ : ℕ} {u : Units} {e : Env} {p : Plan}
     (hH0 : H.coins 0 = pure []) (hu : altUnitsGood D u) (r : Ready p D e) {e2 : ℕ}
@@ -1091,7 +1091,7 @@ theorem recSchedule_run {D : Dims} {κ : ℕ} {u : Units} {e : Env} {p : Plan}
     (x y : Rg D) (hx : Has f (56 * D.N) D.N (Schoolbook.coeff x))
     (hy : Has f (57 * D.N) D.N (Schoolbook.coeff y)) (hshort : cnorm x ≤ 16)
     (s : Store) (σ : RB → ℕ → Rg D) (hr : Rep D κ s (Function.update σ .x1 (Schoolbook.pack D f))) :
-    ∃ s' g, (Node.runAll (explutGraph S) κ H (recScheduleNodes u) e s : m Store) = pure s' ∧
+    ∃ s' g, (Node.runAll (explutCircuit S) κ H (recScheduleNodes u) e s : m Store) = pure s' ∧
       Rep D κ s' (Function.update σ .x1 (Schoolbook.pack D g)) ∧
       Has g (52 * D.N) D.N (Schoolbook.coeff (x * y)) ∧
       (∀ c, 56 * D.N ≤ c → c < 64 * D.N → c ≠ 60 * D.N → g c = f c) ∧
@@ -1140,7 +1140,7 @@ theorem recOut_blockCols {D : Dims} {κ : ℕ} {u : Units} {p : Plan} {env : Str
   unfold recBlockCols
   generalize he : Node.seq _ = body
   suffices step : ∀ c < sz.eval κ env, ∀ t, I c t →
-      ∃ t', (Node.run (explutGraph S) κ H body (bindVar env "col" c) t : m Store) =
+      ∃ t', (Node.run (explutCircuit S) κ H body (bindVar env "col" c) t : m Store) =
         pure t' ∧ I (c + 1) t' by
     obtain ⟨s', heq, hs⟩ := ex_loop init step
     rw [hn] at hs

@@ -11,7 +11,7 @@ The reverse loop pops precisely one descriptor before each inverse.
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes FlatTree
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes FlatTree
 
 variable {D : Dims} {κ r R v i j : ℕ} {p : Plan} {e : Env} {s t : Bank D}
   {x y z : Mem D} {op : Node} {side : Bool}

@@ -5,7 +5,7 @@ namespace ExampleProject
 open SigabaNeo.DSL.Tests
 
 sigaba submission EchoIdentity : Fixed where
-  implementation := idleGraph
+  implementation := idleCircuit
   Simple assumes nothing
   Other assumes nothing
   proof

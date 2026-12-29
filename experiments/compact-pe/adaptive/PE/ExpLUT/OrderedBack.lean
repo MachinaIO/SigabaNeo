@@ -12,7 +12,7 @@ controls both a conditional pop and the commit of the staged inverse.
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.OrderedBack
-open SigabaNeo SigabaNeo.Lattices SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree Sweep
+open SigabaNeo SigabaNeo.Lattices SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid FlatTree Sweep
 
 variable {D : Dims} {κ r R v i j n z a m : ℕ} {p : Plan} {e : Env}
   {s t : Bank D} {x y final : Mem D} {op : Node}
@@ -254,7 +254,7 @@ theorem step_run (pays : LevelSpec D κ p r R v true op)
         have lt := parent_strict (i := k) (r := r) (by omega)
         rw [show parent r (k+2) = 4+(2*z+a) from hit.trans (by unfold degree; omega)] at lt
         exact lt
-  · -- The zero-count instance justifies the full graph on arbitrary scratch.
+  · -- The zero-count instance justifies the full circuit on arbitrary scratch.
     let empty : Shape := ⟨degree z a,0,0⟩
     have zero : empty.child.cells = 0 := by rw [Shape.twice]; simp [empty,Shape.cells]
     have vac : Saved false s empty.child.cells (fun _ => 0) := by
@@ -321,7 +321,7 @@ theorem both_run {fwd rev : Node} (forward : LevelSpec D κ p r R v false fwd)
   simp [FlatTree.row,hj]
 
 /-- The wrapper writes four named banks in addition to the writes of
-the supplied level. Derive the list directly from the graph accesses. -/
+the supplied level. Derive the list directly from the circuit accesses. -/
 def changes (extra : List String) := ["spread","tmp","X","input"] ++ extra
 
 theorem local_changes {extra : List String} (h : ∀ b ∈ extra, b ∈ localNames) :
@@ -352,7 +352,7 @@ theorem writes_checked (g : Implementation) (op : Node) :
   simp only [changes,List.mem_append,List.mem_cons,List.not_mem_nil,or_false] at hb ⊢
   tauto
 
-/-! ## Graph charges and scope
+/-! ## Circuit charges and scope
 
 Compare against one old candidate sweep with the same payload. This keeps
 all payload work, including the price of moving heads at both loop levels.
@@ -375,7 +375,7 @@ theorem ready (S κ : ℕ) (hs : 0 < S) (op : Node) :
   Bounds.of_dims hs rfl rfl rfl rfl rfl
 
 /- The calling program must check the supplied inverse in the scope of
-the two candidate indices and check all IR declarations together. -/
+the two candidate indices and check all Component declarations together. -/
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 300000 in
 theorem valid (S : ℕ) (op : Node)

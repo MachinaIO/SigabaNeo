@@ -23,23 +23,23 @@ the registered premise and the required growth comparison.
 
 ## Results
 
-Each pair `(d,e)` denotes the graph's work order
+Each pair `(d,e)` denotes the circuit's work order
 `Θ_S(κ^d (log₂ κ)^e)`. The exponent of the logarithm is the second component.
-These are symbolic rates for the implementation graph, with no inference
+These are symbolic rates for the implementation circuit, with no inference
 about wall-clock speed or crossover sizes.
 
-The Original and Stage 27 rows use current graph reports. The rows for
+The Original and Stage 27 rows use current circuit reports. The rows for
 Stages 19 through 26 link to archived scores and verdicts from the earlier
 project revision. Only Stage 27 has a fresh proof verdict under
 `AdvancedCryptography`.
 
-| Source | Enc | Dec | KeyGen | Setup | Distinct IR sum | IRs | Score | Evidence |
+| Source | Enc | Dec | KeyGen | Setup | Distinct Component sum | Components | Score | Evidence |
 | --- | --- | --- | --- | --- | --- | ---: | ---: | --- |
 | [Original](evidence/original-score.json) | (29,0) | (29,0) | (32,0) | (32,0) | (32,0) | 26 | 510672148890112 | Baseline report |
 | [19 recursive](evidence/archive/recursive-score.json) | (8,6) | (11,7) | (11,7) | (9,6) | (10,7) | 31 | 147531244918951 | [Verified](evidence/archive/recursive-verdict.json) |
 | [22 compact](evidence/archive/compact-score.json) | (8,5) | (11,4) | (11,4) | (9,3) | (10,4) | 31 | 146428508916900 | [Rejected](evidence/archive/compact-verdict.json) |
 | [24 striped](evidence/archive/striped-score.json) | (8,5) | (11,7) | (11,7) | (9,6) | (10,7) | 32 | 146431733291175 | [Verified](evidence/archive/striped-verdict.json) |
-| [25 fft](evidence/archive/fft-score.json) | (7,10) | (11,7) | (11,7) | (9,6) | (10,7) | 32 | 134337105385639 | Lake build and graph report |
+| [25 fft](evidence/archive/fft-score.json) | (7,10) | (11,7) | (11,7) | (9,6) | (10,7) | 32 | 134337105385639 | Lake build and circuit report |
 | [26 adaptive](evidence/archive/adaptive-score.json) | (7,9) | (11,7) | (11,7) | (9,6) | (10,7) | 32 | 133237593757863 | [Verified](evidence/archive/adaptive-verdict.json) |
 | [27 timeline](evidence/timeline-score.json) | (7,8) | (11,7) | (11,7) | (9,6) | (10,7) | 32 | 132138082130087 | [Verified](evidence/timeline-verdict.json) |
 
@@ -49,12 +49,12 @@ field is `16*d + e`, and the five fields are packed in base 1024. Values
 outside `0 ≤ d < 64` or `0 ≤ e < 16` are rejected. The packed score
 represents an ordering. Ratios of scores have no performance meaning.
 
-For the fifth field the scorer groups IRs by definition hash across the
-whole report, including subgraphs and the simulator. Each hash contributes
+For the fifth field the scorer groups Components by definition hash across the
+whole report, including subcircuits and the simulator. Each hash contributes
 once at the largest reported `orderAtUse` across its implementations. The
 finite sum has the order of its largest term. Every score file preserves
 the complete multiset of rates in `uniqueIRSum` and the per-hash terms in
-`uniqueIRs`. The four leading terms at Stage 27 are `ScaleG`, `MatMulT`,
+`uniqueComponents`. The four leading terms at Stage 27 are `ScaleG`, `MatMulT`,
 `VecMat` and `Aut`. The simulator does not enter any of the first four fields.
 
 The Stage 22 ledger could not decide eligibility of the symbolic regime
@@ -87,9 +87,9 @@ in Enc isolate changes to computation.
 
 The third encryption loop performs `κ · 8K³` short-by-public ring
 products. [EncProgram](fft/PE/ExpLUT/EncProgram.lean) stages each input
-pair and calls [the transform graph](timeline/PE/ExpLUT/SweepProgram.lean).
+pair and calls [the transform circuit](timeline/PE/ExpLUT/SweepProgram.lean).
 [RunStripeSchedule](fft/PE/ExpLUT/RunStripeSchedule.lean) connects the
-scratch banks to the actual graph store, including the transfers and frame
+scratch banks to the actual circuit store, including the transfers and frame
 conditions.
 
 1. [CoeffFFT](striped/PE/ExpLUT/CoeffFFT.lean) and
@@ -101,7 +101,7 @@ conditions.
    by `F = 2^R = Θ_S(κ² (log κ)²)` words. With `r = log₂ N`, a tier
    of degree exponent `d` takes `⌊d/2⌋+1` butterfly rounds and progresses
    to `d-⌊d/2⌋+1`. Summing the round counts telescopes to exactly
-   `r-3 + 2⌈log₂(r-2)⌉` in each direction. The graph uses a public
+   `r-3 + 2⌈log₂(r-2)⌉` in each direction. The circuit uses a public
    padded loop of `r + 2⌈log₂ r⌉` ticks. See
    [FFTTimeline](timeline/PE/ExpLUT/FFTTimeline.lean).
 3. At Stage 27 each tick can still scan `R` address bits over all `F`
@@ -124,7 +124,7 @@ gap layout, rotation masks and mirror recurrence. The
 which checkpoint received their work.
 
 Workers submitted component proofs, so the NanoClimb evaluator retained
-the fixed Stage 24 estimate. The table reports the integrated graph scores
+the fixed Stage 24 estimate. The table reports the integrated circuit scores
 after local assembly. Achieving a lower score required connecting the
 component algorithms to a whole submission.
 
@@ -164,33 +164,33 @@ ledger and replay. Sigaba manages its own isolated verification work.
   --jobs 12 --timeout 21600
 ```
 
-To score the original graph, use `p=AdvancedCryptography` in the block
+To score the original circuit, use `p=AdvancedCryptography` in the block
 below. To score Stage 27, keep the value of `p` from the preparation
 step. The stock CLI uses a higher Python recursion limit here for the deep
-graph report. The limit applies only to report generation.
+circuit report. The limit applies only to report generation.
 
 ```sh
 out="$p/.lake/pe-report"
 python3 -I -B -c 'import runpy,sys; sys.setrecursionlimit(12000); sys.argv=sys.argv[1:]; runpy.run_path(sys.argv[0],run_name="__main__")' \
-  ./bin/sigaba graph report --project "$p" --module PE.ExpLUT \
+  ./bin/sigaba circuit report --project "$p" --module PE.ExpLUT \
   --submission AdvancedCryptography.ExpLUT --out "$out" --timeout 3600 --json
 python3 -B experiments/compact-pe/score_pe.py "$out/report.json" \
   --problem AdvancedCryptography.PE.BranchingProgram.Growing.GrowingBranchingPE \
-  --order enc,dec,keyGen,setup,uniqueIR
+  --order enc,dec,keyGen,setup,uniqueComponent
 ```
 
 These scores preserve the historical order-based comparison. For exact work
 functions and a specialization at κ = 128, run the following on Stage 27.
 
 ```sh
-./bin/sigaba graph cost --project "$p" --module PE.ExpLUT \
+./bin/sigaba circuit cost --project "$p" --module PE.ExpLUT \
   --submission AdvancedCryptography.ExpLUT --json > "$out/functions.json"
-./bin/sigaba graph cost --project "$p" --module PE.ExpLUT \
+./bin/sigaba circuit cost --project "$p" --module PE.ExpLUT \
   --submission AdvancedCryptography.ExpLUT --kappa 128 --defer-steps --json > "$out/calls.json"
 ```
 
 The second command computes all sizes, glue and call multiplicities. It leaves
-each distinct IR step function applied to its actual integer parameters.
+each distinct Component step function applied to its actual integer parameters.
 For example, the final `Unpack` in `enc` has parameters
 `[1558604772863825386747505672192, 1387008]`. Direct evaluation constructs
 a tape at this scale. A complete numeric score for [NanoClimb](../nanoclimb/README.md)
@@ -216,16 +216,16 @@ To reproduce those records, use a checkout of
 `python/tests/test_pe_score.py` from commit
 `bddb21bfa3fdc3bd55401de1d89e6b593c230f34`. Follow that copy of the
 README. The current tests compare both sets of problem sources, the
-original and Stage 27 scores, and the multiplicities of the IR orders.
+original and Stage 27 scores, and the multiplicities of the Component orders.
 
 ## Separate research checkpoints
 
 - `prepare.py streams` adds 18 standalone modules to the Stage 27 project.
   These were checked against cached Stage 27 dependencies before the rename. The
-  [stable routing machine](streams/PE/ExpLUT/StableIR.lean) uses seven
+  [stable routing machine](streams/PE/ExpLUT/StableComponent.lean) uses seven
   tapes with step bound `3 F K + 2` for five input streams. The
   [word semantics](streams/PE/ExpLUT/StableWords.lean) and
-  [graph call](streams/PE/ExpLUT/FastRoute.lean) are proved.
+  [circuit call](streams/PE/ExpLUT/FastRoute.lean) are proved.
   [FastToggle](streams/PE/ExpLUT/FastToggle.lean),
   [FastRotation](streams/PE/ExpLUT/FastRotation.lean),
   [FastScalar](streams/PE/ExpLUT/FastScalar.lean) and
@@ -233,7 +233,7 @@ original and Stage 27 scores, and the multiplicities of the IR orders.
   targets covering the dependency closure. The standalone rotation-mask
   generator has exact work `17K + R(20K+1) + F(46K+3)`. The next open step
   is to schedule the masked moves across all tiers and connect them to the
-  encryption graph. The target of `O(R F K)` per product is unverified.
+  encryption circuit. The target of `O(R F K)` per product is unverified.
 - `prepare.py wide` preserves a different experiment with
   [wider digits](wide/PE/ExpLUT/WideParams.lean) of `E` bits and
   `τ = 8u`. Its column count is `2τ = 16u`. Omitting a reconstructible
@@ -242,7 +242,7 @@ original and Stage 27 scores, and the multiplicities of the IR orders.
   counts all the other fields separately. The factor applies to a digit
   field only. [WideCorrect](wide/PE/ExpLUT/WideCorrect.lean) and
   [WideAdaptive](wide/PE/ExpLUT/WideAdaptive.lean) cover correctness and
-  the adaptive distribution argument. The word-level graph and timed
+  the adaptive distribution argument. The word-level circuit and timed
   reduction for the packed variant are still open.
 
 Neither set of standalone modules changes the submitted theorem. The scores

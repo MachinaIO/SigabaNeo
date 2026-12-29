@@ -9,8 +9,8 @@ import PE.ExpLUT.Impl.TableLoops
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 open scoped Prog
 open TableSpec
 
@@ -28,11 +28,11 @@ theorem blkv_lt : ∀ (j : ℕ) (w : List Bool) (p : ℕ), blkv j w p < 2 ^ j
     have : (TableSpec.rd w (p + j)).toNat ≤ 1 := Bool.toNat_le _
     nlinarith
 
-theorem bitsBE_zero'' (w : ℕ) : IR.bitsBE w 0 = List.replicate w false := by
-  rw [IR.bitsBE, show (Nat.testBit 0) = fun _ => false from funext Nat.zero_testBit]
+theorem bitsBE_zero'' (w : ℕ) : Component.bitsBE w 0 = List.replicate w false := by
+  rw [Component.bitsBE, show (Nat.testBit 0) = fun _ => false from funext Nat.zero_testBit]
   simp
 
-theorem bitsBE_one (A : ℕ) : IR.bitsBE (A + 1) 1 = List.replicate A false ++ [true] := by
+theorem bitsBE_one (A : ℕ) : Component.bitsBE (A + 1) 1 = List.replicate A false ++ [true] := by
   refine (eq_bitsBE (by simp) ?_).symm
   have h := bitsVal_rep_append A []
   rw [List.append_nil] at h
@@ -40,28 +40,28 @@ theorem bitsBE_one (A : ℕ) : IR.bitsBE (A + 1) 1 = List.replicate A false ++ [
 
 /-- Doubling a word whose value is below half its range. -/
 theorem shl_bitsBE {n x : ℕ} (hx : 2 * x < 2 ^ (n + 1)) :
-    (IR.bitsBE (n + 1) x ++ [false]).tail = IR.bitsBE (n + 1) (2 * x) := by
+    (Component.bitsBE (n + 1) x ++ [false]).tail = Component.bitsBE (n + 1) (2 * x) := by
   have hx' : x < 2 ^ n := by rw [pow_succ] at hx; omega
   rw [bitsBE_succ, Nat.testBit_eq_false_of_lt hx', List.cons_append, List.tail_cons]
-  refine eq_bitsBE (by simp [IR.length_bitsBE]) ?_
+  refine eq_bitsBE (by simp [Component.length_bitsBE]) ?_
   rw [bitsVal_append_one, bitsVal_bitsBE, Nat.mod_eq_of_lt hx']; rfl
 
 /-- Shifting a bit into a word whose value is below half its range. -/
 theorem push_bitsBE {n x : ℕ} (g : Bool) (hx : 2 * x + 1 < 2 ^ (n + 1)) :
-    (IR.bitsBE (n + 1) x ++ [g]).tail = IR.bitsBE (n + 1) (2 * x + g.toNat) := by
+    (Component.bitsBE (n + 1) x ++ [g]).tail = Component.bitsBE (n + 1) (2 * x + g.toNat) := by
   have hx' : x < 2 ^ n := by rw [pow_succ] at hx; omega
   rw [bitsBE_succ, Nat.testBit_eq_false_of_lt hx', List.cons_append, List.tail_cons]
-  refine eq_bitsBE (by simp [IR.length_bitsBE]) ?_
+  refine eq_bitsBE (by simp [Component.length_bitsBE]) ?_
   rw [bitsVal_append_one, bitsVal_bitsBE, Nat.mod_eq_of_lt hx']
 
 theorem add_bitsBE {n x y : ℕ} (h : x + y < 2 ^ n) :
-    (carryOp addBit (IR.bitsBE n x) (IR.bitsBE n y)).2 = IR.bitsBE n (x + y) := by
+    (carryOp addBit (Component.bitsBE n x) (Component.bitsBE n y)).2 = Component.bitsBE n (x + y) := by
   have hx : x < 2 ^ n := by omega
   have hy : y < 2 ^ n := by omega
-  refine eq_bitsBE (by simp [IR.length_bitsBE]) ?_
-  rw [bitsVal_carryOp_add (by simp [IR.length_bitsBE]) (by
+  refine eq_bitsBE (by simp [Component.length_bitsBE]) ?_
+  rw [bitsVal_carryOp_add (by simp [Component.length_bitsBE]) (by
     rw [bitsVal_bitsBE, bitsVal_bitsBE, Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy,
-      IR.length_bitsBE]; exact h), bitsVal_bitsBE, bitsVal_bitsBE, Nat.mod_eq_of_lt hx,
+      Component.length_bitsBE]; exact h), bitsVal_bitsBE, bitsVal_bitsBE, Nat.mod_eq_of_lt hx,
     Nat.mod_eq_of_lt hy]
 
 theorem length_condSubF (r q : List Bool) : (condSubF r q).length = r.length := by
@@ -69,32 +69,32 @@ theorem length_condSubF (r q : List Bool) : (condSubF r q).length = r.length := 
 
 /-- The conditional subtraction on encodings. -/
 theorem condSubF_bitsBE {n y q : ℕ} (hq : q < 2 ^ n) (hy : y < 2 * q) :
-    condSubF (IR.bitsBE (n + 1) y) (IR.bitsBE (n + 1) q) = IR.bitsBE (n + 1) (y % q) := by
+    condSubF (Component.bitsBE (n + 1) y) (Component.bitsBE (n + 1) q) = Component.bitsBE (n + 1) (y % q) := by
   have hy' : y < 2 ^ (n + 1) := by rw [pow_succ]; omega
   have hq' : q < 2 ^ (n + 1) := by rw [pow_succ]; omega
-  have hlen : (IR.bitsBE (n + 1) y).length = (IR.bitsBE (n + 1) q).length := by
-    simp [IR.length_bitsBE]
-  have vy : bitsVal (IR.bitsBE (n + 1) y) = y := by rw [bitsVal_bitsBE, Nat.mod_eq_of_lt hy']
-  have vq : bitsVal (IR.bitsBE (n + 1) q) = q := by rw [bitsVal_bitsBE, Nat.mod_eq_of_lt hq']
-  have hdl : (carryOp subBit (IR.bitsBE (n + 1) y) (IR.bitsBE (n + 1) q)).2.length = n + 1 := by
-    simp [IR.length_bitsBE]
+  have hlen : (Component.bitsBE (n + 1) y).length = (Component.bitsBE (n + 1) q).length := by
+    simp [Component.length_bitsBE]
+  have vy : bitsVal (Component.bitsBE (n + 1) y) = y := by rw [bitsVal_bitsBE, Nat.mod_eq_of_lt hy']
+  have vq : bitsVal (Component.bitsBE (n + 1) q) = q := by rw [bitsVal_bitsBE, Nat.mod_eq_of_lt hq']
+  have hdl : (carryOp subBit (Component.bitsBE (n + 1) y) (Component.bitsBE (n + 1) q)).2.length = n + 1 := by
+    simp [Component.length_bitsBE]
   unfold condSubF
   by_cases hle : q ≤ y
   · have hv := bitsVal_carryOp_sub_of_le hlen (by rw [vy, vq]; exact hle)
     rw [vy, vq] at hv
-    have hs : hd (carryOp subBit (IR.bitsBE (n + 1) y) (IR.bitsBE (n + 1) q)).2 = false := by
+    have hs : hd (carryOp subBit (Component.bitsBE (n + 1) y) (Component.bitsBE (n + 1) q)).2 = false := by
       rw [Bool.eq_false_iff, ne_eq, hd_eq_true_iff hdl]; omega
     rw [hs, if_neg (by simp)]
     refine eq_bitsBE hdl ?_
     rw [hv, Nat.mod_eq_sub_mod hle, Nat.mod_eq_of_lt (by omega)]
   · have hv := bitsVal_carryOp_sub_of_lt hlen (by rw [vy, vq]; omega)
-    rw [vy, vq, IR.length_bitsBE] at hv
-    have hs : hd (carryOp subBit (IR.bitsBE (n + 1) y) (IR.bitsBE (n + 1) q)).2 = true := by
+    rw [vy, vq, Component.length_bitsBE] at hv
+    have hs : hd (carryOp subBit (Component.bitsBE (n + 1) y) (Component.bitsBE (n + 1) q)).2 = true := by
       rw [hd_eq_true_iff hdl]; omega
     rw [hs, if_pos rfl, Nat.mod_eq_of_lt (by omega)]
 
 theorem bitsBE_inj {n x y : ℕ} (hx : x < 2 ^ n) (hy : y < 2 ^ n) :
-    IR.bitsBE n x = IR.bitsBE n y ↔ x = y := by
+    Component.bitsBE n x = Component.bitsBE n y ↔ x = y := by
   constructor
   · intro h
     have := congrArg bitsVal h
@@ -122,8 +122,8 @@ theorem bitS_atP (hl : l < 2 ^ Wl) (m : MS) (q : ℕ) :
 /-- The block reading after `j` bits. -/
 def brAt (m : MS) (p j : ℕ) : MS :=
   atP W l Wl { m with
-    v := IR.bitsBE (aw S + 1) (blkv j (W.take l) p)
-    pw := IR.bitsBE (aw S + 1) (2 ^ j) } (p + j)
+    v := Component.bitsBE (aw S + 1) (blkv j (W.take l) p)
+    pw := Component.bitsBE (aw S + 1) (2 ^ j) } (p + j)
 
 theorem bitS_brAt (hl : l < 2 ^ Wl) (m : MS) (p j : ℕ) (hj : j < aw S) :
     bitS (c0 S b T M Wl W l) (brAt S Wl W l m p j) = brAt S Wl W l m p (j + 1) := by
@@ -162,7 +162,7 @@ theorem run_blockRead (hl : l < 2 ^ Wl) (m : MS) (hm : Clean m) (hc3 : m.c3 = []
 
 /-- The long division after `j` rounds. -/
 def dvAt (m : MS) (j : ℕ) : MS :=
-  { m with r := IR.bitsBE (aw S + 1) (bitsVal (m.v.take j) % S), cv := m.v.drop j }
+  { m with r := Component.bitsBE (aw S + 1) (bitsVal (m.v.take j) % S), cv := m.v.drop j }
 
 theorem divS_dvAt (hS : 0 < S) (m : MS) (j : ℕ) (hj : j < m.v.length) :
     divS (c0 S b T M Wl W l) (dvAt S m j) = dvAt S m (j + 1) := by
@@ -180,7 +180,7 @@ theorem divS_dvAt (hS : 0 < S) (m : MS) (j : ℕ) (hj : j < m.v.length) :
 theorem run_divide (hS : 0 < S) (m : MS) (hv : m.v.length = aw S + 1) (hsc : m.sc = [])
     (hc3 : m.c3 = []) :
     run divide (G (c0 S b T M Wl W l) m) =
-      G (c0 S b T M Wl W l) { m with r := IR.bitsBE (aw S + 1) (bitsVal m.v % S), cv := [] } := by
+      G (c0 S b T M Wl W l) { m with r := Component.bitsBE (aw S + 1) (bitsVal m.v % S), cv := [] } := by
   have e1 : run (cp 39 36) (run (cp 38 9) (G (c0 S b T M Wl W l) m)) =
       G (c0 S b T M Wl W l) (dvAt S m 0) := by
     simp only [dvAt, List.take_zero, bitsVal_nil, Nat.zero_mod, bitsBE_zero'', List.drop_zero]
@@ -190,9 +190,9 @@ theorem run_divide (hS : 0 < S) (m : MS) (hv : m.v.length = aw S + 1) (hsc : m.s
     from rfl, run_seq, run_seq]
   rw [e1, run_forN44 7 _ _ (divS (c0 S b T M Wl W l))
     (fun a => a.sc = [] ∧ a.r.length = aw S + 1)
-    (fun a w ha => (run_divBody _ { a with c3 := w } ha.1 (by simp [ha.2, c0, IR.length_bitsBE])).trans rfl)
+    (fun a w ha => (run_divBody _ { a with c3 := w } ha.1 (by simp [ha.2, c0, Component.length_bitsBE])).trans rfl)
     (fun a ha => ⟨ha.1, by simp [divS, length_condSubF, ha.2]⟩) _
-    (by simpa [dvAt] using hc3) (by simp [dvAt, hsc, IR.length_bitsBE])]
+    (by simpa [dvAt] using hc3) (by simp [dvAt, hsc, Component.length_bitsBE])]
   have h7 : (G (c0 S b T M Wl W l) (dvAt S m 0) 7).length = aw S + 1 := by
     simp [G_apply, Gl, c0]
   rw [h7, ← hv, iterate_closed _ _ _ (fun j hj => divS_dvAt S b T M Wl W l hS m j hj)]
@@ -203,7 +203,7 @@ theorem run_divide (hS : 0 < S) (m : MS) (hv : m.v.length = aw S + 1) (hsc : m.s
 def canonS (m : MS) (p : ℕ) : MS :=
   atP W l Wl { m with
     bad := m.bad || !decide (blkv (aw S) (W.take l) p < S)
-    R := (m.R ++ IR.bitsBE (aw S + 1) (blkv (aw S) (W.take l) p % S)).drop (aw S + 1)
+    R := (m.R ++ Component.bitsBE (aw S + 1) (blkv (aw S) (W.take l) p % S)).drop (aw S + 1)
     v := [], pw := [], r := [], cv := [] } (p + aw S)
 
 /-- The blank scratch fields of the main phase. -/
@@ -218,15 +218,15 @@ theorem run_canonBody (hS : 0 < S) (hl : l < 2 ^ Wl) (m : MS) (hm : Idle m) (p :
   have hV' : V < 2 ^ (aw S + 1) := lt_of_lt_of_le hV (Nat.pow_le_pow_right (by norm_num) (by omega))
   simp only [canonBody, seqs, run_seq]
   rw [run_blockRead S b T M Wl W l hl m hc hc3 p,
-    run_divide S b T M Wl W l hS _ (by simp [brAt, atP, IR.length_bitsBE]) (by simpa [brAt, atP])
+    run_divide S b T M Wl W l hS _ (by simp [brAt, atP, Component.length_bitsBE]) (by simpa [brAt, atP])
       (by simpa [brAt, atP]),
     run_checkV _ _ (by simpa [brAt, atP] using hc.2.1), run_storeR _ _ (by simpa [brAt, atP]),
     run_clr36, run_clr37]
-  have e1 : bitsVal (IR.bitsBE (aw S + 1) V) = V := by rw [bitsVal_bitsBE, Nat.mod_eq_of_lt hV']
-  have e2 : decide (IR.bitsBE (aw S + 1) (V % S) = IR.bitsBE (aw S + 1) V) = decide (V < S) := by
+  have e1 : bitsVal (Component.bitsBE (aw S + 1) V) = V := by rw [bitsVal_bitsBE, Nat.mod_eq_of_lt hV']
+  have e2 : decide (Component.bitsBE (aw S + 1) (V % S) = Component.bitsBE (aw S + 1) V) = decide (V < S) := by
     rw [decide_eq_decide, bitsBE_inj (lt_of_le_of_lt (Nat.mod_le _ _) hV') hV',
       Nat.mod_eq_iff_lt (by omega)]
-  simp only [brAt, atP, canonS, hVdef, e1, e2, IR.length_bitsBE]
+  simp only [brAt, atP, canonS, hVdef, e1, e2, Component.length_bitsBE]
 
 end
 

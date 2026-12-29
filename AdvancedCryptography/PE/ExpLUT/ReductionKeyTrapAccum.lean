@@ -16,7 +16,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
 

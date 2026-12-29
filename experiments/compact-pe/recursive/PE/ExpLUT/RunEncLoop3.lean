@@ -8,7 +8,7 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
 variable (κ S : ℕ) (H : Handler m) (hH0 : H.coins 0 = pure [])
@@ -65,8 +65,8 @@ theorem ex_out' {D : Dims} {n : Node} {ns : List Node} {env : String → ℕ} {s
     (h : Out D κ S H n env s (Function.update σ bo g))
     (k : ∀ s' (τ : RB → ℕ → Rg D), Rep D κ s' τ → τ bo = g → (∀ b, b ≠ bo → τ b = σ b) →
       (∀ x, (∀ b : RB, b.name ≠ x) → s'.lookup x = s.lookup x) →
-      ∃ s'', (Node.runAll (explutGraph S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
-    ∃ s'', (Node.runAll (explutGraph S) κ H (n :: ns) env s : m Store) = pure s'' ∧ Q s'' :=
+      ∃ s'', (Node.runAll (explutCircuit S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
+    ∃ s'', (Node.runAll (explutCircuit S) κ H (n :: ns) env s : m Store) = pure s'' ∧ Q s'' :=
   ex_out h fun s' hr hl => k s' _ hr (Function.update_self ..)
     (fun _ hb => Function.update_of_ne hb _ _) hl
 
@@ -118,26 +118,26 @@ theorem ready3 (S κ k c : ℕ) : Blocks.Ready (Blocks.altPlan S κ) (dims S κ)
   ((envE_ready S κ).of_bind "t" k (by decide)).of_bind "col" c (by decide)
 
 set_option maxRecDepth 100000 in
-/-- The inner transform uses named sizes in the graph and a proof-only logical shift. -/
+/-- The inner transform uses named sizes in the circuit and a proof-only logical shift. -/
 theorem readyInner3 (S κ k c : ℕ) :
     Blocks.Ready (Blocks.recPlan S κ) (Blocks.recD S κ)
       (Blocks.recEnv (bindVar (bindVar (envG S κ) "t" k) "col" c) (Blocks.recPlan S κ)) := by
   have hK : envG S κ "gK" = envG S κ "K" :=
-    (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "gK") rfl).trans rfl
+    (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "gK") rfl).trans rfl
   have hN : envG S κ "gN" = envG S κ "fa" :=
-    (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "gN") rfl).trans rfl
+    (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "gN") rfl).trans rfl
   have hb : envG S κ "gfb" = 2 ^ Nat.clog 2 (envG S κ "flg") :=
-    (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "gfb") rfl).trans rfl
+    (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "gfb") rfl).trans rfl
   have hm : envG S κ "gfm" = envG S κ "fb" * 2 ^ (envG S κ "b" + 2) :=
-    (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "gfm") rfl).trans rfl
+    (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "gfm") rfl).trans rfl
   have ha : envG S κ "gfa" = 2 * envG S κ "gfm" :=
-    (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "gfa") rfl).trans rfl
+    (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "gfa") rfl).trans rfl
   have hp : envG S κ "gfp" = 2 * envG S κ "gfa" :=
-    (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "gfp") rfl).trans rfl
+    (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "gfp") rfl).trans rfl
   have ht : envG S κ "gft" = 2 * envG S κ "gfb" :=
-    (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "gft") rfl).trans rfl
+    (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "gft") rfl).trans rfl
   have hl : envG S κ "gflg" = Nat.clog 2 (envG S κ "flg") + 1 :=
-    (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "gflg") rfl).trans rfl
+    (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "gflg") rfl).trans rfl
   rw [env_flg] at hb hl
   have hfm : envG S κ "gfm" = (Blocks.recPlan S κ).m := by
     rw [hm, env_fb, envD_b]
@@ -164,7 +164,7 @@ theorem round3 {s0 s : Store} {mp : ℕ → Rg (dims S κ)} {sx : Rg (dims S κ)
     {ct : ℕ → Rg (dims S κ)} {XB : Array ℕ} {xv : ℕ → ℕ} {k : ℕ} (hk : k < κ)
     (hxb : s0.lookup "xb" = some XB) (hXB : (XB.toList.drop k).take 1 = [xv k])
     (hxv : xv k < 2 ^ 8) (hshort : cnorm sx ≤ 16) (hI : Inv (dims S κ) κ s0 s mp sx ct) :
-    ∃ s', (Node.run (explutGraph S) κ H (.seq encL3) (bindVar (envG S κ) "t" k) s : m Store) =
+    ∃ s', (Node.run (explutCircuit S) κ H (.seq encL3) (bindVar (envG S κ) "t" k) s : m Store) =
         pure s' ∧ Inv (dims S κ) κ s0 s' mp sx (step3 (dims S κ) κ S mp xv sx k ct) := by
   obtain ⟨σ, hrep, hmp, hsv, hone, hct, hlk⟩ := hI
   have hK : bindVar (envG S κ) "t" k "K" = (dims S κ).K := by ev3

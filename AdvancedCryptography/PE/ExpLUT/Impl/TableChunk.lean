@@ -6,8 +6,8 @@ import PE.ExpLUT.Impl.TableBlock
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 open scoped Prog
 open TableSpec
 
@@ -79,7 +79,7 @@ theorem run_rd_atP (hl : l < 2 ^ Wl) (m : MS) (hm : Clean m) (p : ℕ) :
 def padS (m : MS) (p : ℕ) : MS :=
   atP W l Wl { m with
     bad := m.bad || !decide (m.cur.take (aw S + 1) =
-      IR.bitsBE (aw S + 1) (blkv (aw S) (W.take l) p))
+      Component.bitsBE (aw S + 1) (blkv (aw S) (W.take l) p))
     cur := m.cur.drop (aw S + 1)
     v := [], pw := [], r := [] } (p + aw S)
 
@@ -120,7 +120,7 @@ theorem run_emitBody (m : MS) (hm : Idle m)
 /-- A canonical output bit: the entry `0^A x` into `R`. -/
 def outCanonS (m : MS) (p : ℕ) : MS :=
   atP W l Wl { m with
-    R := (m.R ++ IR.bitsBE (aw S + 1) (TableSpec.rd (W.take l) p).toNat).drop (aw S + 1)
+    R := (m.R ++ Component.bitsBE (aw S + 1) (TableSpec.rd (W.take l) p).toNat).drop (aw S + 1)
     r := [] } (p + 1)
 
 theorem run_outCanon (hl : l < 2 ^ Wl) (m : MS) (hm : Idle m) (p : ℕ) :
@@ -130,17 +130,17 @@ theorem run_outCanon (hl : l < 2 ^ Wl) (m : MS) (hm : Idle m) (p : ℕ) :
   simp only [outCanon, seqs, run_seq]
   rw [run_rd_atP S b T M Wl W l hl m hc p, run_cp38, run_push38, run_storeR _ _ (by simpa [atP])]
   have e : (List.replicate (aw S + 1) false ++ [TableSpec.rd (W.take l) p]).tail =
-      IR.bitsBE (aw S + 1) (TableSpec.rd (W.take l) p).toNat := by
+      Component.bitsBE (aw S + 1) (TableSpec.rd (W.take l) p).toNat := by
     rw [← bitsBE_zero'', push_bitsBE _ (by have := Nat.one_lt_two_pow_iff.mpr (Nat.succ_ne_zero (aw S)); omega)]
     simp
-  simp only [atP, outCanonS, lastBit, e, IR.length_bitsBE, List.length_tail, List.length_append,
+  simp only [atP, outCanonS, lastBit, e, Component.length_bitsBE, List.length_tail, List.length_append,
     List.length_replicate, List.length_singleton, Nat.add_sub_cancel]
 
 /-- A padded output bit against the next entry of the cursor. -/
 def outPadS (m : MS) (p : ℕ) : MS :=
   atP W l Wl { m with
     bad := m.bad || !decide (m.cur.take (aw S + 1) =
-      IR.bitsBE (aw S + 1) (TableSpec.rd (W.take l) p).toNat)
+      Component.bitsBE (aw S + 1) (TableSpec.rd (W.take l) p).toNat)
     cur := m.cur.drop (aw S + 1)
     v := [], r := [] } (p + 1)
 
@@ -154,7 +154,7 @@ theorem run_outPad (hl : l < 2 ^ Wl) (m : MS) (hm : Idle m) (p : ℕ)
     run_chunk38 S b T M Wl W l _ (by simpa [atP] using hc.1) (by simpa [atP]) (by simpa [atP]),
     run_checkV _ _ (by simpa [atP] using hc.2.1), run_clr38, run_clr36]
   have e : (List.replicate (aw S + 1) false ++ [TableSpec.rd (W.take l) p]).tail =
-      IR.bitsBE (aw S + 1) (TableSpec.rd (W.take l) p).toNat := by
+      Component.bitsBE (aw S + 1) (TableSpec.rd (W.take l) p).toNat := by
     rw [← bitsBE_zero'', push_bitsBE _ (by have := Nat.one_lt_two_pow_iff.mpr (Nat.succ_ne_zero (aw S)); omega)]
     simp
   simp only [atP, outPadS, lastBit, e,

@@ -15,7 +15,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
 
 /-! ### The samplers on ring elements -/
 
@@ -93,14 +93,14 @@ variable (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store)
 theorem samp_step {op : Op} {ps : List Size} {bo : SB} {io : Index} {oo n : ℕ}
     {g : List Bool → ℕ → Rg C.D} {env : String → ℕ} {p : (String → List ℕ) × (SB → ℕ → Rg C.D)}
     {ns : List Node} (h : SRep C p.1 p.2)
-    (hin : op.ir.inputs = []) (hout : op.ir.outputs.length = 1)
-    (hreq : op.ir.require (ps.map (·.eval kA env)) [] = true)
-    (hmean : ∀ cs, op.ir.meaning (ps.map (·.eval kA env)) [] cs = [rlist C.D.N C.D.K n (g cs)])
+    (hin : op.component.inputs = []) (hout : op.component.outputs.length = 1)
+    (hreq : op.component.require (ps.map (·.eval kA env)) [] = true)
+    (hmean : ∀ cs, op.component.meaning (ps.map (·.eval kA env)) [] cs = [rlist C.D.N C.D.K n (g cs)])
     (hio : io.eval kA env = oo * C.D.N) (hbo : oo + n ≤ bo.len C.D C.κ) :
-    Node.runAll (rgraph C A kA a) kA HB (.call op ps [] [{ buf := bo.name, idx := io }] :: ns) env
+    Node.runAll (rcircuit C A kA a) kA HB (.call op ps [] [{ buf := bo.name, idx := io }] :: ns) env
         (Eg C p.1 ++ s.prefixed ap) =
-      HB.coins (op.ir.randAt (ps.map (·.eval kA env))) >>= fun cs =>
-        Node.runAll (rgraph C A kA a) kA HB ns env (Eg C (wr1 p bo oo n (g cs)).1 ++ s.prefixed ap) := by
+      HB.coins (op.component.randAt (ps.map (·.eval kA env))) >>= fun cs =>
+        Node.runAll (rcircuit C A kA a) kA HB ns env (Eg C (wr1 p bo oo n (g cs)).1 ++ s.prefixed ap) := by
   rw [Node.runAll_cons, s_samp (A := A) (kA := kA) (a := a) (s := s) h hin hout hreq hmean hio hbo,
     bind_assoc]
   simp only [pure_bind]
@@ -119,11 +119,11 @@ theorem oe_S' : C.oenv "S" = C.S := oenv_S C
 macro "sze" : tactic => `(tactic| simp only [Size.eval, oe_BC, oe_N, oe_C2, oe_M4, oe_J2, oe_kk,
   oe_b, oe_CD, oe_AD, oe_G4])
 
-theorem randU (n N K : ℕ) : ({ ir := SampleU, impl := SampleU.tm } : Op).ir.randAt [n, N, K] =
+theorem randU (n N K : ℕ) : ({ component := SampleU, impl := SampleU.tm } : Op).component.randAt [n, N, K] =
     n * N * K := rfl
 theorem randF (n N K B : ℕ) :
-    ({ ir := SampleFlood, impl := SampleFlood.tm } : Op).ir.randAt [n, N, K, B] = n * N * B := rfl
-theorem randB (n N K : ℕ) : ({ ir := SampleBit, impl := SampleBit.tm } : Op).ir.randAt [n, N, K] =
+    ({ component := SampleFlood, impl := SampleFlood.tm } : Op).component.randAt [n, N, K, B] = n * N * B := rfl
+theorem randB (n N K : ℕ) : ({ component := SampleBit, impl := SampleBit.tm } : Op).component.randAt [n, N, K] =
     n := rfl
 
 macro "bnd" : tactic => `(tactic| (simp only [SB.len, P, od, oAaut, oAin, oA0, oa, oH, Cc, ccm,
@@ -132,7 +132,7 @@ macro "bnd" : tactic => `(tactic| (simp only [SB.len, P, od, oAaut, oAin, oA0, o
 /-- **The samplers**: eight draws of coins, then the rest of the middle. -/
 theorem samp_phase (env : String → ℕ) (p0 : (String → List ℕ) × (SB → ℕ → Rg C.D))
     (h : SRep C p0.1 p0.2) :
-    Node.runAll (rgraph C A kA a) kA HB (selMidBody C) env (Eg C p0.1 ++ s.prefixed ap) =
+    Node.runAll (rcircuit C A kA a) kA HB (selMidBody C) env (Eg C p0.1 ++ s.prefixed ap) =
       HB.coins (BC C.D * C.D.N * C.D.K) >>= fun c1 =>
       HB.coins (J2 C.D * C2 C.D * C.D.N * C.D.K) >>= fun c2 =>
       HB.coins (1 * C.D.N * C.D.K) >>= fun c3 =>
@@ -141,7 +141,7 @@ theorem samp_phase (env : String → ℕ) (p0 : (String → List ℕ) × (SB →
       HB.coins (C.κ * CD C.D * C.D.N * floodBits C.S C.κ) >>= fun c6 =>
       HB.coins (C2 C.D * C.D.N * floodBits C.S C.κ) >>= fun c7 =>
       HB.coins (nP C.D C.κ * C.D.mb) >>= fun c8 =>
-        Node.runAll (rgraph C A kA a) kA HB (detBody C) env
+        Node.runAll (rcircuit C A kA a) kA HB (detBody C) env
           (Eg C (sampP p0 c1 c2 c3 c4 c5 c6 c7 c8).1 ++ s.prefixed ap) := by
   have hK := C.D.K_pos
   rw [selMidBody_split]

@@ -12,7 +12,7 @@ noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Grid
 
 variable {D : Dims} {κ : ℕ} {p : Plan} {e : Env} {s t : Bank D}
 

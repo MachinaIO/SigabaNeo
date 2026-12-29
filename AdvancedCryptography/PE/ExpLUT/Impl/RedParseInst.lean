@@ -1,7 +1,7 @@
 import PE.ExpLUT.Impl.RedShapes
 import PE.ExpLUT.Impl.RedParseInstSpec
 import PE.ExpLUT.Impl.RedParseInstDims
-import SigabaNeoStd.Graph.Ops.Basic
+import SigabaNeoStd.Circuit.Ops.Basic
 import PE.ExpLUT.Impl.Parse.TopTime
 import PE.ExpLUT.Impl.Red.Basic
 
@@ -24,8 +24,8 @@ dimensions of `dims S k` (`R` rows) and `Kp` the parameter `K`.
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTParse SigabaNeo.IRMachines.ExpLUTRed
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTParse SigabaNeo.ComponentMachines.ExpLUTRed
 open AdvancedCryptography.ExpLUT.Arch
 
 namespace ParseInstTM
@@ -38,7 +38,7 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : ParseInst.Admissi
   obtain ⟨hps, ⟨hxl, hsh⟩, -⟩ := h
   match ps, xs, hps, hxl with
   | [S, k, Nx, W, nb, nh, Np, Kp], [x, l], _, _ =>
-    simp [ParseInst, pt, IR.env, Size.eval, List.lookup] at hsh
+    simp [ParseInst, pt, Component.env, Size.eval, List.lookup] at hsh
     obtain ⟨⟨hx, hxb⟩, ⟨hl1, hlb⟩⟩ := hsh
     match l, hl1 with
     | [l], _ =>
@@ -47,20 +47,20 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : ParseInst.Admissi
 
 theorem inputStore_eq (S k Nx W nb nh Np Kp l : ℕ) (x : List ℕ) :
     ParseInst.inputStore 56 [S, k, Nx, W, nb, nh, Np, Kp] [x, [l]] =
-      ofList [IR.bitsBE (Nat.size S) S, IR.bitsBE (Nat.size k) k,
-        IR.bitsBE (Nat.size Nx) Nx, IR.bitsBE (Nat.size W) W, IR.bitsBE (Nat.size nb) nb,
-        IR.bitsBE (Nat.size nh) nh, IR.bitsBE (Nat.size Np) Np, IR.bitsBE (Nat.size Kp) Kp,
-        x.flatMap (IR.bitsBE 1), IR.bitsBE W l] := by
+      ofList [Component.bitsBE (Nat.size S) S, Component.bitsBE (Nat.size k) k,
+        Component.bitsBE (Nat.size Nx) Nx, Component.bitsBE (Nat.size W) W, Component.bitsBE (Nat.size nb) nb,
+        Component.bitsBE (Nat.size nh) nh, Component.bitsBE (Nat.size Np) Np, Component.bitsBE (Nat.size Kp) Kp,
+        x.flatMap (Component.bitsBE 1), Component.bitsBE W l] := by
   funext i
-  fin_cases i <;> simp [IR.inputStore, IR.words, ParseInst, pt, IR.env, Size.eval, List.lookup,
+  fin_cases i <;> simp [Component.inputStore, Component.words, ParseInst, pt, Component.env, Size.eval, List.lookup,
     ofList]
 
 theorem words_outputs (S k Nx W nb nh Np Kp : ℕ) (ys : List (List ℕ)) (hys : ys.length = 6) :
     ParseInst.words [S, k, Nx, W, nb, nh, Np, Kp] ParseInst.outputs ys =
-      ys.map fun y => y.flatMap (IR.bitsBE Kp) := by
+      ys.map fun y => y.flatMap (Component.bitsBE Kp) := by
   match ys, hys with
   | [y0, y1, y2, y3, y4, y5], _ =>
-    simp [IR.words, ParseInst, pt, IR.env, Size.eval, List.lookup]
+    simp [Component.words, ParseInst, pt, Component.env, Size.eval, List.lookup]
 
 /-- **Correctness**: the program writes the outputs of `ParseInst` on the first tapes. -/
 theorem run_prog_eq {ps : List ℕ} {xs : List (List ℕ)} (hx : ParseInst.Admissible ps xs) :
@@ -68,7 +68,7 @@ theorem run_prog_eq {ps : List ℕ} {xs : List (List ℕ)} (hx : ParseInst.Admis
       ParseInst.outputStore0 56 ps (ParseInst.meaning ps xs []) := by
   obtain ⟨S, k, Nx, W, nb, nh, Np, Kp, x, l, rfl, rfl, hxl, hxb, hl⟩ := admissible hx
   rw [inputStore_eq, Ops.flatMap_bitsBE_one hxb, ParseTM.run_prog]
-  have hL : bitsVal (IR.bitsBE W l) = l := by rw [bitsVal_bitsBE, Nat.mod_eq_of_lt hl]
+  have hL : bitsVal (Component.bitsBE W l) = l := by rw [bitsVal_bitsBE, Nat.mod_eq_of_lt hl]
   rw [hL]
   have hw : qword Nx x l = (natsToBits x).take l := by simp [qword, Ops.fit_of_length hxl]
   have hm : ParseInst.meaning [S, k, Nx, W, nb, nh, Np, Kp] [x, [l]] [] =
@@ -97,7 +97,7 @@ theorem run_prog_eq {ps : List ℕ} {xs : List (List ℕ)} (hx : ParseInst.Admis
 /-! ### Time independent of the data -/
 
 theorem implements :
-    (toIR (progM (relay ParseInst ParseTM.prog))).Implements ParseInst
+    (toComponent (progM (relay ParseInst ParseTM.prog))).Implements ParseInst
       fun ps => exactTime (relay ParseInst ParseTM.prog) (canon ParseInst 56 ps) :=
   implements_progT ParseInst ParseTM.prog ParseTM.wf ParseTM.coinFree (fun _ => rfl)
     (by simp [ParseInst])
@@ -191,12 +191,12 @@ theorem cost_eval (S k Nx W nb nh Np Kp : ℕ) :
 
 theorem canon_eq (S k Nx W nb nh Np Kp : ℕ) :
     canon ParseInst 56 [S, k, Nx, W, nb, nh, Np, Kp] =
-      ofList [IR.bitsBE (Nat.size S) S, IR.bitsBE (Nat.size k) k,
-        IR.bitsBE (Nat.size Nx) Nx, IR.bitsBE (Nat.size W) W, IR.bitsBE (Nat.size nb) nb,
-        IR.bitsBE (Nat.size nh) nh, IR.bitsBE (Nat.size Np) Np, IR.bitsBE (Nat.size Kp) Kp,
-        (List.replicate Nx 0).flatMap (IR.bitsBE 1), IR.bitsBE W 0] := by
+      ofList [Component.bitsBE (Nat.size S) S, Component.bitsBE (Nat.size k) k,
+        Component.bitsBE (Nat.size Nx) Nx, Component.bitsBE (Nat.size W) W, Component.bitsBE (Nat.size nb) nb,
+        Component.bitsBE (Nat.size nh) nh, Component.bitsBE (Nat.size Np) Np, Component.bitsBE (Nat.size Kp) Kp,
+        (List.replicate Nx 0).flatMap (Component.bitsBE 1), Component.bitsBE W 0] := by
   rw [canon, show ParseInst.zeroInputs [S, k, Nx, W, nb, nh, Np, Kp] = [List.replicate Nx 0, [0]] by
-    simp [IR.zeroInputs, ParseInst, pt, IR.env, Size.eval, List.lookup], inputStore_eq]
+    simp [Component.zeroInputs, ParseInst, pt, Component.env, Size.eval, List.lookup], inputStore_eq]
 
 theorem tight : ∃ C, 0 < C ∧ ∀ ps, ps.length = ParseInst.params.length →
     exactTime ParseTM.prog (canon ParseInst 56 ps) ≤ C * (cost.eval 0 (ParseInst.env ps) + 1) ∧
@@ -206,10 +206,10 @@ theorem tight : ∃ C, 0 < C ∧ ∀ ps, ps.length = ParseInst.params.length →
   | [S, k, Nx, W, nb, nh, Np, Kp], _ =>
     rw [cost_eval, canon_eq]
     obtain ⟨h1, h2⟩ := ParseTM.time_bounds S k Nx W nb nh Np Kp
-      ((List.replicate Nx 0).flatMap (IR.bitsBE 1)) (IR.bitsBE W 0)
-    have hX : ((List.replicate Nx 0).flatMap (IR.bitsBE 1)).length = Nx := by
+      ((List.replicate Nx 0).flatMap (Component.bitsBE 1)) (Component.bitsBE W 0)
+    have hX : ((List.replicate Nx 0).flatMap (Component.bitsBE 1)).length = Nx := by
       rw [Ops.flatMap_bitsBE_one (by simp)]; simp [natsToBits]
-    have hL : (IR.bitsBE W 0).length = W := IR.length_bitsBE _ _
+    have hL : (Component.bitsBE W 0).length = W := Component.length_bitsBE _ _
     rw [hX, hL] at h1 h2
     generalize exactTime ParseTM.prog _ = T at h1 h2 ⊢
     obtain ⟨hN1, -, -, -, -, -, -, -, hK1, -, -, hR, -⟩ := dim_bounds S k

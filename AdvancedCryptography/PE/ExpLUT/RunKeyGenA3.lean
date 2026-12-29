@@ -12,7 +12,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Matrix
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 open AdvancedCryptography.ExpLUT.Arch
 
 /-! ### Environments -/
@@ -97,9 +97,9 @@ theorem call_full {op : Op} {ps : List Size} {ins : List Ref} {out : Ref} {env :
     {s : Store} (hsafe : Safe impl κ (.call op ps ins [out]) env) (hs : Fits impl κ env s)
     {N K n : ℕ} {g : ℕ → RR N K} (hsz : ∃ a, s.lookup out.buf = some a ∧ a.size = n * N)
     (hidx : out.idx.eval κ env = 0)
-    (hY : ∀ cs, op.ir.meaning (ps.map (·.eval κ env))
-          ((op.ir.inputs.zip ins).map fun q => rdRef κ s env q.2
-            (q.1.count.eval 0 (op.ir.env (ps.map (·.eval κ env))))) cs = [rlist N K n g]) :
+    (hY : ∀ cs, op.component.meaning (ps.map (·.eval κ env))
+          ((op.component.inputs.zip ins).map fun q => rdRef κ s env q.2
+            (q.1.count.eval 0 (op.component.env (ps.map (·.eval κ env))))) cs = [rlist N K n g]) :
     Good NF (fun s' => Fits impl κ env s' ∧ (∀ c, c ≠ out.buf → s'.lookup c = s.lookup c) ∧
       HasR N K s' out.buf n g) (Node.run impl κ H (.call op ps ins [out]) env s) := by
   obtain ⟨a, ha, hz⟩ := hsz
@@ -114,9 +114,9 @@ theorem call_patch {op : Op} {ps : List Size} {ins : List Ref} {out : Ref} {env 
     {s : Store} (hsafe : Safe impl κ (.call op ps ins [out]) env) (hs : Fits impl κ env s)
     {N K n o k : ℕ} {f g : ℕ → RR N K} (h0 : HasR N K s out.buf n f)
     (hidx : out.idx.eval κ env = o * N) (hok : o + k ≤ n)
-    (hY : ∀ cs, op.ir.meaning (ps.map (·.eval κ env))
-          ((op.ir.inputs.zip ins).map fun q => rdRef κ s env q.2
-            (q.1.count.eval 0 (op.ir.env (ps.map (·.eval κ env))))) cs = [rlist N K k g]) :
+    (hY : ∀ cs, op.component.meaning (ps.map (·.eval κ env))
+          ((op.component.inputs.zip ins).map fun q => rdRef κ s env q.2
+            (q.1.count.eval 0 (op.component.env (ps.map (·.eval κ env))))) cs = [rlist N K k g]) :
     Good NF (fun s' => Fits impl κ env s' ∧ (∀ c, c ≠ out.buf → s'.lookup c = s.lookup c) ∧
       HasR N K s' out.buf n (patch f o k g)) (Node.run impl κ H (.call op ps ins [out]) env s) := by
   refine good_mono NF ?_ (call1_vals impl κ H NF hc hsafe hs (Y := rlist N K k g) fun cs => hY cs)

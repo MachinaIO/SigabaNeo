@@ -14,7 +14,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGC1
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch
 
 /-! ### `RotBlocks` on ring elements -/
 
@@ -62,7 +62,7 @@ variable (S κ : ℕ) (D : Dims) (he : EnvOK S κ D) (msk : MSKt D κ) (p : Samp
 
 /-- The invariant of the loops computing `gk`. -/
 def Kinv (sb t : ℕ) (gy : ℕ → RD D) (i : ℕ) (s : Store) : Prop :=
-  Fits (explutGraph S) κ (envG S κ) s ∧ Fr s0 s ∧
+  Fits (explutCircuit S) κ (envG S κ) s ∧ Fr s0 s ∧
   (∃ g, HasR D.N D.K s "gk" (envG S κ "W") g ∧ ∀ r < i, g r = gv D p sb t r) ∧
   HasR D.N D.K s "yk" (envG S κ "W") gy ∧ (∃ g, HasR D.N D.K s "tg" (envG S κ "W") g) ∧
   (∃ g, HasR D.N D.K s "sB" (envG S κ "BC") g)
@@ -71,26 +71,26 @@ include hc he in
 /-- **A loop computing `gk`**: the gadget parts of the blocks `η_{i,(t,sb)}`. -/
 theorem gk_loop (hg0 : HasR D.N D.K s0 "g0" (envG S κ "C2") (g0F D))
     (hkey : HasR D.N D.K s0 "key" (envG S κ "KC") (keyF D (assemble p 0)))
-    (hNt : NoBufVar (explutGraph S) "t") {t : ℕ} (ht : t < D.b) {sb : ℕ} (hsb : sb < 2)
+    (hNt : NoBufVar (explutCircuit S) "t") {t : ℕ} (ht : t < D.b) {sb : ℕ} (hsb : sb < 2)
     (base : Size)
     (hidx : ∀ i, Index.eval κ (bindVar (bindVar (envG S κ) "t" t) "i" i)
       { base := base, terms := [("i", (.mul (.mul "J2" "C2") "N")), ("t", (.mul (.mul 2 "C2") "N"))] } =
       (2 ^ D.b * (D.mb + D.K) + (i * (2 * D.b) + (t * 2 + sb)) * (2 * D.K)) * D.N)
-    (hsafe : Safe (explutGraph S) κ (.loop "i" "W" (mmN base)) (bindVar (envG S κ) "t" t))
+    (hsafe : Safe (explutCircuit S) κ (.loop "i" "W" (mmN base)) (bindVar (envG S κ) "t" t))
     (gy : ℕ → RD D) (s : Store) (hs : Kinv S κ D p s0 sb t gy 0 s) :
     Good NF (Kinv S κ D p s0 sb t gy (2 ^ D.b))
-      (Node.run (explutGraph S) κ H (.loop "i" "W" (mmN base)) (bindVar (envG S κ) "t" t) s) := by
+      (Node.run (explutCircuit S) κ H (.loop "i" "W" (mmN base)) (bindVar (envG S κ) "t" t) s) := by
   obtain ⟨hNi, hb⟩ := hsafe
   have hK0 : 0 < D.K := Dims.K_pos _
   have hn : (Size.var "W").eval κ (bindVar (envG S κ) "t" t) = 2 ^ D.b := by
     simp only [Size.eval, bindVar]; rw [if_neg (by decide), he.W]
-  have := good_loop (explutGraph S) κ H NF (i := "i") (n := "W") (b := mmN base)
+  have := good_loop (explutCircuit S) κ H NF (i := "i") (n := "W") (b := mmN base)
     (env := bindVar (envG S κ) "t" t) (s := s) (fun i s => Kinv S κ D p s0 sb t gy i s)
     (fun i hi s hs => ?_) hs
   · rwa [hn] at this
   rw [hn] at hi
   obtain ⟨hf, hfr, ⟨g, hg, hg1⟩, hy, htg, hsB⟩ := hs
-  have hfit : Fits (explutGraph S) κ (bindVar (bindVar (envG S κ) "t" t) "i" i) s :=
+  have hfit : Fits (explutCircuit S) κ (bindVar (bindVar (envG S κ) "t" t) "i" i) s :=
     (fits_bindVar _ κ i hNi s).mpr ((fits_bindVar _ κ t hNt s).mpr hf)
   have hg0' := hasR_fr hfr (by decide) hg0
   have hkey' := hasR_fr hfr (by decide) hkey
@@ -123,7 +123,7 @@ theorem gk_loop (hg0 : HasR D.N D.K s0 "g0" (envG S κ "C2") (g0F D))
 
 /-- The invariant of the second loop. -/
 def I2 (t : ℕ) (s : Store) : Prop :=
-  Fits (explutGraph S) κ (envG S κ) s ∧ Fr s0 s ∧
+  Fits (explutCircuit S) κ (envG S κ) s ∧ Fr s0 s ∧
   (∃ g, HasR D.N D.K s "yk" (envG S κ "W") g ∧
     ∀ r < 2 ^ D.b, g r = Y1 κ D msk p r - ∑ t' ∈ Finset.range t, rot D p t' r) ∧
   (∃ g, HasR D.N D.K s "gk" (envG S κ "W") g) ∧ (∃ g, HasR D.N D.K s "tg" (envG S κ "W") g) ∧
@@ -132,18 +132,18 @@ def I2 (t : ℕ) (s : Store) : Prop :=
 include hc he in
 theorem outer2_step (hg0 : HasR D.N D.K s0 "g0" (envG S κ "C2") (g0F D))
     (hkey : HasR D.N D.K s0 "key" (envG S κ "KC") (keyF D (assemble p 0)))
-    (hNt : NoBufVar (explutGraph S) "t") {t : ℕ} (ht : t < D.b)
-    (hsafe : Safe (explutGraph S) κ body2 (bindVar (envG S κ) "t" t))
+    (hNt : NoBufVar (explutCircuit S) "t") {t : ℕ} (ht : t < D.b)
+    (hsafe : Safe (explutCircuit S) κ body2 (bindVar (envG S κ) "t" t))
     (s : Store) (hs : I2 S κ D msk p s0 t s) :
     Good NF (I2 S κ D msk p s0 (t + 1))
-      (Node.run (explutGraph S) κ H body2 (bindVar (envG S κ) "t" t) s) := by
+      (Node.run (explutCircuit S) κ H body2 (bindVar (envG S κ) "t" t) s) := by
   obtain ⟨hf, hfr, ⟨gy, hy, hyv⟩, ⟨ggk, hgk⟩, htg, hsB⟩ := hs
   obtain ⟨hL1, hR1, hS1, hL2, hR2, hS2, -⟩ := hsafe
   have hK0 : 0 < D.K := Dims.K_pos _
-  have hfitT : ∀ s, Fits (explutGraph S) κ (envG S κ) s →
-      Fits (explutGraph S) κ (bindVar (envG S κ) "t" t) s := fun s h => (fits_bindVar _ κ t hNt s).mpr h
-  have hfitT' : ∀ s, Fits (explutGraph S) κ (bindVar (envG S κ) "t" t) s →
-      Fits (explutGraph S) κ (envG S κ) s := fun s h => (fits_bindVar _ κ t hNt s).mp h
+  have hfitT : ∀ s, Fits (explutCircuit S) κ (envG S κ) s →
+      Fits (explutCircuit S) κ (bindVar (envG S κ) "t" t) s := fun s h => (fits_bindVar _ κ t hNt s).mpr h
+  have hfitT' : ∀ s, Fits (explutCircuit S) κ (bindVar (envG S κ) "t" t) s →
+      Fits (explutCircuit S) κ (envG S κ) s := fun s h => (fits_bindVar _ κ t hNt s).mp h
   have hWp : 0 < 2 ^ D.b := by positivity
   unfold body2
   simp only [Node.run_seq, Node.runAll_cons, Node.runAll_nil]
@@ -198,12 +198,12 @@ include hc he in
 /-- **The second loop.** -/
 theorem loop2 (hg0 : HasR D.N D.K s0 "g0" (envG S κ "C2") (g0F D))
     (hkey : HasR D.N D.K s0 "key" (envG S κ "KC") (keyF D (assemble p 0)))
-    (hsafe : Safe (explutGraph S) κ (.loop "t" "b" body2) (envG S κ))
+    (hsafe : Safe (explutCircuit S) κ (.loop "t" "b" body2) (envG S κ))
     (s : Store) (hs : I2 S κ D msk p s0 0 s) :
-    Good NF (I2 S κ D msk p s0 D.b) (Node.run (explutGraph S) κ H (.loop "t" "b" body2) (envG S κ) s) := by
+    Good NF (I2 S κ D msk p s0 D.b) (Node.run (explutCircuit S) κ H (.loop "t" "b" body2) (envG S κ) s) := by
   obtain ⟨hNt, hb⟩ := hsafe
   have hn : (Size.var "b").eval κ (envG S κ) = D.b := he.b
-  have := good_loop (explutGraph S) κ H NF (i := "t") (n := "b") (b := body2) (env := envG S κ) (s := s)
+  have := good_loop (explutCircuit S) κ H NF (i := "t") (n := "b") (b := body2) (env := envG S κ) (s := s)
     (fun t s => I2 S κ D msk p s0 t s)
     (fun t ht s hs => outer2_step S κ D he msk p H NF hc s0 hg0 hkey hNt (hn ▸ ht) (hb t ht) s hs) hs
   rwa [hn] at this

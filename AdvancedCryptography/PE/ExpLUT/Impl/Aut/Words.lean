@@ -20,9 +20,9 @@ The exponent `d` is a power `g^e` reduced modulo `2N`, by square-and-multiply ov
 (`expR`, `expR_take`).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTAut
+namespace SigabaNeo.ComponentMachines.ExpLUTAut
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines.ExpLUTArith
 open Cslib SigabaNeo.Lattices.Algo.NegaG
 
 /-! ### Multiplication by `X⁻¹` -/
@@ -55,7 +55,7 @@ theorem rotW_iter {N K : ℕ} (hN : 0 < N) : ∀ (d : ℕ) {l : List Bool}, l.le
 
 /-- The blockwise sum modulo `2^K − 1` (not canonical). -/
 def addW (N K : ℕ) (v A : List Bool) : List Bool :=
-  (List.range N).flatMap fun i => IR.bitsBE K (mfold K (blk K i v + blk K i A))
+  (List.range N).flatMap fun i => Component.bitsBE K (mfold K (blk K i v + blk K i A))
 
 theorem length_addW (N K : ℕ) (v A : List Bool) : (addW N K v A).length = N * K :=
   length_flat_bitsBE K _ N
@@ -169,7 +169,7 @@ theorem decW_autW {N K : ℕ} (hN : 0 < N) (d : ℕ) {l : List Bool} (hl : l.len
 
 /-- The canonical representatives of the blocks. -/
 def canonW (N K : ℕ) (v : List Bool) : List Bool :=
-  (List.range N).flatMap fun i => IR.bitsBE K (canonV K (blk K i v))
+  (List.range N).flatMap fun i => Component.bitsBE K (canonV K (blk K i v))
 
 theorem length_canonW (N K : ℕ) (v : List Bool) : (canonW N K v).length = N * K :=
   length_flat_bitsBE K _ N
@@ -198,4 +198,4 @@ theorem expR_take (G Q : ℕ) (E : List Bool) :
     rw [List.range_succ, List.foldl_append, expR_take G Q E j (by omega), List.foldl_cons,
       List.foldl_nil, expR_pow, bitsVal_take_succ (by omega)]
 
-end SigabaNeo.IRMachines.ExpLUTAut
+end SigabaNeo.ComponentMachines.ExpLUTAut

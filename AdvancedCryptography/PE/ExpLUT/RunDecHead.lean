@@ -16,7 +16,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### Lengths of the fields -/
@@ -121,11 +121,11 @@ theorem headSpec : HeadSpec := by
   have hN : envG Sw (t + 1) "N" = (Dk (t + 1)).N := envD_N Sw (t + 1)
   have hK : envG Sw (t + 1) "K" = (Dk (t + 1)).K := envD_K Sw (t + 1)
   -- safety
-  have hall : SafeAll (explutGraph Sw) (t + 1) decHead (envG Sw (t + 1)) := by
+  have hall : SafeAll (explutCircuit Sw) (t + 1) decHead (envG Sw (t + 1)) := by
     simp only [decHead]; sf_safe
   simp only [decHead, SafeAll] at hall
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, -⟩ := hall
-  have hP : Safe (explutGraph Sw) (t + 1) decPack (envG Sw (t + 1)) := by
+  have hP : Safe (explutCircuit Sw) (t + 1) decPack (envG Sw (t + 1)) := by
     have h := safe_decMid Sw (t + 1)
     rw [decMid_eq, List.cons_append, SafeAll] at h
     exact h.1

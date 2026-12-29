@@ -13,7 +13,7 @@ noncomputable section
 /-!
 # Running `enc`: the body and the statements of its parts
 
-The body of `enc` with its subgraphs expanded, cut into parts: the parsing of the input
+The body of `enc` with its subcircuits expanded, cut into parts: the parsing of the input
 (`encHead`), the samplers (`encSamp`), `b = s B + e_b` (`encPre`), the bodies of the three loops
 (`encL1`, `encL2`, `encL3`), `c₀` and `c_m` (`encTail`) and the output (`encEnd`).
 
@@ -27,7 +27,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### The body -/
@@ -172,7 +172,7 @@ def encBody : Node :=
     [.loop "t" "b" (.seq encL1), .loop "t" "b" (.seq encL2), .loop "t" .kappa (.seq encL3)] ++
     encTail ++ encEnd)
 
-private theorem inline_fixed (subs : List Subgraph) (n body : Node)
+private theorem inline_fixed (subs : List Subcircuit) (n body : Node)
     (first : n.inline subs = body) (done : body.inline subs = body) :
     n.expand subs = body := by
   suffices h : ∀ k : ℕ, (List.range (k+1)).foldl (fun v _ => v.inline subs) n = body from
@@ -183,8 +183,8 @@ private theorem inline_fixed (subs : List Subgraph) (n body : Node)
   | succ k ih => rw [List.range_succ,List.foldl_append,ih,List.foldl_cons,List.foldl_nil,done]
 
 set_option maxHeartbeats 6400000 in
-theorem algorithm?_enc (S : ℕ) : ∃ a, (explutGraph S).algorithm? "enc" = some a ∧
-    a.inputs = ["ein", "xlen"] ∧ a.outputs = ["eout"] ∧ (explutGraph S).body a = encBody :=
+theorem algorithm?_enc (S : ℕ) : ∃ a, (explutCircuit S).algorithm? "enc" = some a ∧
+    a.inputs = ["ein", "xlen"] ∧ a.outputs = ["eout"] ∧ (explutCircuit S).body a = encBody :=
   ⟨_, rfl, rfl, rfl, inline_fixed _ _ _ rfl rfl⟩
 
 /-! ### The sizes at `dims S κ` -/
@@ -273,7 +273,7 @@ def PreStmt : Prop :=
   ∀ (s0 s : Store) (mp : ℕ → Rg (dims S κ)) (sx : Rg (dims S κ)) (ct : ℕ → Rg (dims S κ)),
     cnorm sx ≤ 16 →
     Inv (dims S κ) κ s0 s mp sx ct →
-    ∃ s', (Node.runAll (explutGraph S) κ H encPre (envG S κ) s : m Store) = pure s' ∧
+    ∃ s', (Node.runAll (explutCircuit S) κ H encPre (envG S κ) s : m Store) = pure s' ∧
       Inv (dims S κ) κ s0 s' mp sx (ctB (dims S κ) mp sx ct)
 
 /-- The first loop. -/
@@ -281,7 +281,7 @@ def Loop1Stmt : Prop :=
   ∀ (s0 s : Store) (mp : ℕ → Rg (dims S κ)) (sx : Rg (dims S κ)) (ct : ℕ → Rg (dims S κ)),
     cnorm sx ≤ 16 →
     Inv (dims S κ) κ s0 s mp sx ct →
-    ∃ s', (Node.run (explutGraph S) κ H (.loop "t" "b" (.seq encL1)) (envG S κ) s : m Store) =
+    ∃ s', (Node.run (explutCircuit S) κ H (.loop "t" "b" (.seq encL1)) (envG S κ) s : m Store) =
         pure s' ∧
       Inv (dims S κ) κ s0 s' mp sx
         ((List.range (dims S κ).b).foldl (fun ct t => step1 (dims S κ) mp sx t ct) ct)
@@ -291,7 +291,7 @@ def Loop2Stmt : Prop :=
   ∀ (s0 s : Store) (mp : ℕ → Rg (dims S κ)) (sx : Rg (dims S κ)) (ct : ℕ → Rg (dims S κ)),
     cnorm sx ≤ 16 →
     Inv (dims S κ) κ s0 s mp sx ct →
-    ∃ s', (Node.run (explutGraph S) κ H (.loop "t" "b" (.seq encL2)) (envG S κ) s : m Store) =
+    ∃ s', (Node.run (explutCircuit S) κ H (.loop "t" "b" (.seq encL2)) (envG S κ) s : m Store) =
         pure s' ∧
       Inv (dims S κ) κ s0 s' mp sx
         ((List.range (dims S κ).b).foldl (fun ct t => step2 (dims S κ) κ mp sx t ct) ct)
@@ -312,7 +312,7 @@ def Loop3Stmt : Prop :=
     (∀ t < κ, xv t < 2 ^ 8) →
     cnorm sx ≤ 16 →
     Inv (dims S κ) κ s0 s mp sx ct →
-    ∃ s', (Node.run (explutGraph S) κ H (.loop "t" .kappa (.seq encL3)) (envG S κ) s : m Store) =
+    ∃ s', (Node.run (explutCircuit S) κ H (.loop "t" .kappa (.seq encL3)) (envG S κ) s : m Store) =
         pure s' ∧
       Blocks.Stripes.Outside s0 s' ∧ Inv (dims S κ) κ s' s' mp sx
         ((List.range κ).foldl (fun ct t => step3 (dims S κ) κ S mp xv sx t ct) ct)
@@ -324,7 +324,7 @@ def TailStmt : Prop :=
     s0.lookup "mu" = some #[if μ then 1 else 0] →
     cnorm sx ≤ 16 →
     Inv (dims S κ) κ s0 s mp sx ct →
-    ∃ s', (Node.runAll (explutGraph S) κ H encTail (envG S κ) s : m Store) = pure s' ∧
+    ∃ s', (Node.runAll (explutCircuit S) κ H encTail (envG S κ) s : m Store) = pure s' ∧
       Inv (dims S κ) κ s0 s' mp sx (tail (dims S κ) κ mp μ sx ct)
 
 /-- The output: the framed word of the ciphertext buffer. -/
@@ -333,7 +333,7 @@ def EndStmt : Prop :=
     s0.lookup "wC" = some (Array.replicate (envG S κ "Lct") 0) →
     s0.lookup "eout" = some (Array.replicate (2 * envG S κ "Lct" + 1) 0) →
     Inv (dims S κ) κ s0 s mp sx ct →
-    (Node.runAll (explutGraph S) κ H encEnd (envG S κ) s >>= fun s' =>
+    (Node.runAll (explutCircuit S) κ H encEnd (envG S κ) s >>= fun s' =>
         ["eout"].mapM (Store.get s') : m (List (Array ℕ))) =
       pure [(bitsToNats (frameBits
         (ringsWord (dims S κ) ((List.range (Cc (dims S κ) κ)).map ct)))).toArray]
@@ -344,7 +344,7 @@ noncomputable def encIn (S κ : ℕ) (mpk : MPKt (dims S κ) κ) (x : Growing.At
 
 /-- The store at the start of `enc` on the word `w`. -/
 noncomputable def encInit (S κ : ℕ) (w : List Bool) : Store :=
-  (explutGraph S).initStore κ ["ein", "xlen"]
+  (explutCircuit S).initStore κ ["ein", "xlen"]
     [(chunks (envG S κ "Ein") 1 w).toArray, #[min w.length (envG S κ "Ein" * 1) % 2 ^ envG S κ "Wl"]]
 
 /-- The attribute bytes. -/
@@ -354,7 +354,7 @@ def attrV (x : Growing.Attribute κ) : ℕ → ℕ := fun t => if h : t < κ the
 the attribute bytes in `xb`, the message bit in `mu`, and the output buffers still zero. -/
 def HeadStmt : Prop :=
   ∀ (mpk : MPKt (dims S κ) κ) (x : Growing.Attribute κ) (μ : Bool),
-    ∃ s1, (Node.runAll (explutGraph S) κ H encHead (envG S κ)
+    ∃ s1, (Node.runAll (explutCircuit S) κ H encHead (envG S κ)
         (encInit S κ (encIn S κ mpk x μ)) : m Store) = pure s1 ∧
       Rep (dims S κ) κ s1 (Function.update (Function.update (fun _ _ => 0) .mpk
         (fun r => (mpkList mpk).getD r 0)) .one (oneF (dims S κ))) ∧
@@ -394,7 +394,7 @@ def SampStmt : Prop :=
             (Samplers.block ((dims S κ).N * (Samplers.eta S κ + Samplers.eta S κ)) c7 0)) r) ∧
         ∀ x, (∀ b : RB, b.name ≠ x) → (F c0 c1 c2 c3 c4 c5 c6 c7).lookup x = s1.lookup x) ∧
       ∀ (α : Type) (k : Store → m α),
-        ((Node.runAll (explutGraph S) κ H encSamp (envG S κ) s1 : m Store) >>= k) =
+        ((Node.runAll (explutCircuit S) κ H encSamp (envG S κ) s1 : m Store) >>= k) =
           H.coins (1 * ((dims S κ).N * (Samplers.eta S κ + Samplers.eta S κ))) >>= fun c0 =>
           H.coins (BC (dims S κ) * ((dims S κ).N * (Samplers.eta S κ + Samplers.eta S κ))) >>= fun c1 =>
           H.coins (J2 (dims S κ) * C2 (dims S κ) *

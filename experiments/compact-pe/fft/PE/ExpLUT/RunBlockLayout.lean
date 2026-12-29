@@ -10,7 +10,7 @@ at 52N. The coefficient at 60N provides a persistent zero.
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 variable {D : Dims}
 def GridHas (p : Plan) (f : Mem D) (base : ℕ) (x : ℕ → Mem D) : Prop :=

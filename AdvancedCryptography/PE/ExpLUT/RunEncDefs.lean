@@ -3,7 +3,7 @@ import PE.ExpLUT.RunLaw
 /-!
 # The computation of `enc`, as functions of ring elements
 
-The algorithm `enc` of the graph (`PE.ExpLUT.Graph`) at the dimensions `D`, written as plain
+The algorithm `enc` of the circuit (`PE.ExpLUT.Circuit`) at the dimensions `D`, written as plain
 functions on the contents of its buffers of ring elements: a buffer of `n` ring elements is a
 function `ℕ → Rg D` (only its values below `n` matter), and a write of `n` elements from position
 `o` is `upd f o n g`.
@@ -12,16 +12,16 @@ function `ℕ → Rg D` (only its values below `n` matter), and a write of `n` e
   of the key word), the attribute bytes `xv`, the message bit `μ`, the secret `s` (element `0` of
   `sv`; element `1` is `1`) and the sampled errors: the lists `L1, …, L6` drawn into the seven
   blocks of the ciphertext buffer (`b`, `h`, `c^aut`, `cinBot`, `c^in`, `c₀`) and `em` (`c_m`).
-  It follows the graph node by node: `ct0` (the samples), `ctB` (`b = s B + e_b`), `step1` (the
+  It follows the circuit node by node: `ct0` (the samples), `ctB` (`b = s B + e_b`), `step1` (the
   helpers), `step2` (the digit encodings of `C_{g_t}`), `step3` (the attribute ciphertexts and
   their digit encodings), `tail` (`c₀` and `c_m`).
-* `EncRunLaw`: the law of the run of `enc` from its coins, in these terms (proved from the graph);
+* `EncRunLaw`: the law of the run of `enc` from its coins, in these terms (proved from the circuit);
   `EncMath`: the same law is `encLaw` (proved from the scheme).
 -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 /-- `f` with `g 0, …, g (n − 1)` written at `o, …, o + n − 1`. -/
@@ -30,7 +30,7 @@ def upd {α : Type*} (f : ℕ → α) (o n : ℕ) (g : ℕ → α) : ℕ → α 
 
 variable (D : Dims) (κ : ℕ)
 
-/-! ### The layout (the sizes of the graph at `D`) -/
+/-! ### The layout (the sizes of the circuit at `D`) -/
 
 abbrev C2 : ℕ := 2 * D.K
 abbrev M4 : ℕ := 4 * D.K
@@ -190,7 +190,7 @@ noncomputable def encOutLaw (S κ : ℕ) (mpk : MPKt (dims S κ) κ) (x : Growin
   (Samplers.coins (1 * (D.N * (η + η)))).map fun c7 =>
     encOut S κ mpk x μ c0 c1 c2 c3 c4 c5 c6 c7
 
-/-- **The run of `enc`** has the law `encOutLaw` (from the graph). -/
+/-- **The run of `enc`** has the law `encOutLaw` (from the circuit). -/
 def EncRunLaw : Prop :=
   ∀ (κ : ℕ) (mpk : MPKt (Dk κ) κ) (x : Growing.Attribute κ) (μ : Bool),
     (prog κ "enc").run (encodeTuple [given κ, mpkWord (Dk κ) mpk, Growing.encAttribute κ x, [μ]]) =

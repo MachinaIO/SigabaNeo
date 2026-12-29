@@ -11,9 +11,9 @@ complement (`2^K − 1 − v`). On the word it is `K` rounds of a push of the co
 (`neg_rhoG_eG`), the building block of the ring products.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTArith
+namespace SigabaNeo.ComponentMachines.ExpLUTArith
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog
 
 variable {k : ℕ}
 
@@ -75,4 +75,4 @@ theorem blk_negRot {K N : ℕ} {l : List Bool} (hl : l.length = N * K) {i : ℕ}
       List.nil_append, List.take_of_length_le (by simp), Nat.zero_mul, List.drop_zero,
       Pointwise.bitsVal_map_not, List.length_take, Nat.min_eq_left hK]
 
-end SigabaNeo.IRMachines.ExpLUTArith
+end SigabaNeo.ComponentMachines.ExpLUTArith

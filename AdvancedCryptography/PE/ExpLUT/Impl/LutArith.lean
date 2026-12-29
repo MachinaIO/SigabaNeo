@@ -6,7 +6,7 @@ import PE.ExpLUT.Impl.LutTime
 
 namespace AdvancedCryptography.ExpLUT.Arch.LutTM
 
-open SigabaNeo.IRMachines.ExpLUTArith.MatLoops
+open SigabaNeo.ComponentMachines.ExpLUTArith.MatLoops
 
 theorem cLp_le' (M w R : ℕ) : cLp M w R ≤ 5 * (M + 1) + w * (2 * M + 4 + R) := by
   have := cLp_le M w R; omega

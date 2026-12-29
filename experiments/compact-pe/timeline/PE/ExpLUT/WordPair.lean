@@ -13,7 +13,7 @@ word-valued address, even when the requested bit is outside the arena.
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordPair
 
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds)
 open MergeScan (broadcast)
 

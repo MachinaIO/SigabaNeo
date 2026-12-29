@@ -1,4 +1,4 @@
-import PE.ExpLUT.RunKeyGenIR
+import PE.ExpLUT.RunKeyGenComponent
 import PE.ExpLUT.RunDecRing
 
 /-! A scalar loop implementing the wide automorphisms in KeyGen and Dec.
@@ -10,7 +10,7 @@ set_option maxRecDepth 10000
 
 namespace AdvancedCryptography.ExpLUT.Arch.WideAut
 
-open SigabaNeo SigabaNeo.Graph Cslib
+open SigabaNeo SigabaNeo.Circuit Cslib
 
 def atK (x : String) : Ref := ⟨x, ⟨0, [("k", "N")]⟩⟩
 

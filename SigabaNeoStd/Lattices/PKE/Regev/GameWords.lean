@@ -1,9 +1,9 @@
 import SigabaNeoStd.Lattices.PKE.Regev.Spec
 import SigabaNeoStd.Encode.Laws
-import SigabaNeoStd.Graph.Ops.Words
+import SigabaNeoStd.Circuit.Ops.Words
 
 /-!
-# Words read by the IND-CPA proof of the Regev graph
+# Words read by the IND-CPA proof of the Regev circuit
 
 * `matOf_matWord`: reading a matrix back from its row-major big-endian word;
 * `roAnswer_eq`: a uniform answer of the random oracle is the word of a uniform matrix;
@@ -14,9 +14,9 @@ import SigabaNeoStd.Graph.Ops.Words
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
-open SigabaNeo.DSL SigabaNeo.Graph Cslib Matrix
+open SigabaNeo.DSL SigabaNeo.Circuit Cslib Matrix
 open Regev.Math (Zq Vec Mat unif matrixBits rows dim width)
 
 /-! ### Big-endian words -/

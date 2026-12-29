@@ -18,9 +18,9 @@ On the tapes of the ring block (`RingMac`), with words of `L = N K` cells per ri
 The swaps and loads use the template `W2` (`26`, of `L` cells) and the counter `27`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTArith
+namespace SigabaNeo.ComponentMachines.ExpLUTArith
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog
 
 /-- The ring element `c` of a word, `L` cells each. -/
 def blkW (L c : ℕ) (w : List Bool) : List Bool := (w.drop (c * L)).take L
@@ -523,4 +523,4 @@ theorem cnt_outer (M : ℕ) {K N L n m : ℕ} (hK : 0 < K) (hN : 0 < N) (hL : 0 
     (by simp [Q, Function.update_apply, h26, h11, h20, h31]) (by omega)
   rw [outer, hc, h33, cO]
 
-end SigabaNeo.IRMachines.ExpLUTArith
+end SigabaNeo.ComponentMachines.ExpLUTArith

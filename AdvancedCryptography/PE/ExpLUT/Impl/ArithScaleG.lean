@@ -24,14 +24,14 @@ Cost: `(2 m K N L + 2 m K L) (m L + 2 K L + 2 m K L) + (m + 2) N K`.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open Cslib Turing SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 open SigabaNeo.Lattices.Algo.NegaG
 
 namespace ArithScaleGTM
 
 open ArithAddTM (length_rlist coeffs_relems length_flatMap_bitsBE length_getD_le)
 open ArithVecMatTM (rlist_eq' relems_eq nil_iff bitsBE_size_zero)
-open SigabaNeo.IRMachines.ExpLUTScale (zW rotB gexpE)
+open SigabaNeo.ComponentMachines.ExpLUTScale (zW rotB gexpE)
 
 /-- The program of the main branch. -/
 abbrev SP : Prog 40 := ExpLUTScale.prog
@@ -82,11 +82,11 @@ theorem decW_blkW_zW {N K b : ℕ} {X : List Bool} (hX : X.length = 2 * (N * K))
       rw [Nat.mod_eq_sub_mod h, Nat.mod_eq_of_lt hb']
     rw [e1, e2, e3, decW_rotB hA1 hb'.le]
 
-/-! ### The shape of the IR -/
+/-! ### The shape of the Component -/
 
 theorem env_eq (m N K : ℕ) :
     ScaleG.env [m, N, K] "m" = m ∧ ScaleG.env [m, N, K] "N" = N ∧ ScaleG.env [m, N, K] "K" = K := by
-  simp [IR.env, ScaleG, List.lookup]
+  simp [Component.env, ScaleG, List.lookup]
 
 theorem inputs_eq : ScaleG.inputs = [pt "u" (.mul "m" "N") "K", pt "x" (.mul 2 "N") "K"] := rfl
 
@@ -105,20 +105,20 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : ScaleG.Admissible
 
 /-- The tapes at the start. -/
 def store0 (m N K : ℕ) (U X : List Bool) : Tape.Store 40 := fun i =>
-  [IR.bitsBE (Nat.size m) m, IR.bitsBE (Nat.size N) N, IR.bitsBE (Nat.size K) K, U, X].getD i.val []
+  [Component.bitsBE (Nat.size m) m, Component.bitsBE (Nat.size N) N, Component.bitsBE (Nat.size K) K, U, X].getD i.val []
 
 theorem inputStore_eq (m N K : ℕ) (u x : List ℕ) :
     ScaleG.inputStore 40 [m, N, K] [u, x] =
-      store0 m N K (u.flatMap (IR.bitsBE K)) (x.flatMap (IR.bitsBE K)) := by
+      store0 m N K (u.flatMap (Component.bitsBE K)) (x.flatMap (Component.bitsBE K)) := by
   obtain ⟨e1, e2, e3⟩ := env_eq m N K
   funext i
-  simp [IR.inputStore, IR.words, pt, Size.eval, e1, e2, e3, store0, inputs_eq]
+  simp [Component.inputStore, Component.words, pt, Size.eval, e1, e2, e3, store0, inputs_eq]
 
 theorem outputStore_eq (m N K : ℕ) (l : List ℕ) (i : Fin 40) (hi : 3 ≤ i.val) :
     ScaleG.outputStore 40 [m, N, K] [l] i =
-      if i.val = 3 then l.flatMap (IR.bitsBE K) else [] := by
+      if i.val = 3 then l.flatMap (Component.bitsBE K) else [] := by
   obtain ⟨e1, e2, e3⟩ := env_eq m N K
-  simp only [IR.outputStore, IR.words,
+  simp only [Component.outputStore, Component.words,
     show ScaleG.outputs = [pt "y" (.mul (.mul "m" (.mul 2 "K")) "N") "K"] from rfl,
     pt, List.zip_cons_cons, List.zip_nil_right, List.map_cons, List.map_nil, Size.eval, e3,
     List.cons_append, List.nil_append]
@@ -169,7 +169,7 @@ theorem tClr_eq {ps : List ℕ} {xs : List (List ℕ)} (hx : ScaleG.Admissible p
 
 /-- The final words of the clearing are the outputs when the outputs are empty. -/
 theorem out_clr {m N K : ℕ} {U X : List Bool} {l : List ℕ}
-    (hl : l.flatMap (IR.bitsBE K) = []) (i : Fin 40) (hi : 3 ≤ i.val) :
+    (hl : l.flatMap (Component.bitsBE K) = []) (i : Fin 40) (hi : 3 ≤ i.val) :
     place e34 (store0 m N K U X) (run clr2 (fun j => store0 m N K U X (e34 j))) i =
       ScaleG.outputStore 40 [m, N, K] [l] i := by
   rw [outputStore_eq m N K l i hi, hl, ite_self]
@@ -191,7 +191,7 @@ theorem out_clr {m N K : ℕ} {U X : List Bool} {l : List ℕ}
 theorem exactTime_SP_eq {m N K : ℕ} (hK : 0 < K) {U X U' X' : List Bool}
     (hU : U.length = U'.length) (hX : X.length = 2 * (N * K)) (hX' : X'.length = 2 * (N * K)) :
     exactTime SP (store0 m N K U X) = exactTime SP (store0 m N K U' X') := by
-  have hb : ∀ v : ℕ, bitsVal (IR.bitsBE (Nat.size v) v) = v := fun v =>
+  have hb : ∀ v : ℕ, bitsVal (Component.bitsBE (Nat.size v) v) = v := fun v =>
     ExpLUTArith.bitsVal_bitsBE_of_lt (Nat.lt_size_self v)
   have bl := blank_store0 m N K U X
   have bl' := blank_store0 m N K U' X'
@@ -223,15 +223,15 @@ theorem exactTime_SP_eq {m N K : ℕ} (hK : 0 < K) {U X U' X' : List Bool}
   rw [e1, e2, e3]
 
 theorem implements :
-    (toIR (MultiTapePTM.ofDeterministic tm : PM 40 _)).Implements ScaleG steps := by
-  have hr : ∀ ps, ScaleG.randAt ps = 0 := fun ps => by simp [IR.randAt, ScaleG, Size.eval]
+    (toComponent (MultiTapePTM.ofDeterministic tm : PM 40 _)).Implements ScaleG steps := by
+  have hr : ∀ ps, ScaleG.randAt ps = 0 := fun ps => by simp [Component.randAt, ScaleG, Size.eval]
   refine implements_det tm ScaleG steps hr fun ps xs hx => ?_
   obtain ⟨m, N, K, u, x, rfl, rfl, hu1, hx1, huv, hxv⟩ := admissible hx
   have hs := inputStore_eq m N K u x
   have ht := tClr_eq hx
   rw [hs] at ht
-  set U := u.flatMap (IR.bitsBE K) with hU
-  set X := x.flatMap (IR.bitsBE K) with hX
+  set U := u.flatMap (Component.bitsBE K) with hU
+  set X := x.flatMap (Component.bitsBE K) with hX
   set S := store0 m N K U X with hS
   have hUl : U.length = m * (N * K) := by rw [hU, length_flatMap_bitsBE, hu1]; ring
   have hXl : X.length = 2 * (N * K) := by rw [hX, length_flatMap_bitsBE, hx1]; ring
@@ -239,15 +239,15 @@ theorem implements :
     gad N K (q % K) with hf
   have hmean : ScaleG.meaning [m, N, K] [u, x] [] = [rlist N K (m * (2 * K)) f] := rfl
   set l := rlist N K (m * (2 * K)) f with hl
-  have hll : (l.flatMap (IR.bitsBE K)).length = m * (2 * K) * N * K := by
+  have hll : (l.flatMap (Component.bitsBE K)).length = m * (2 * K) * N * K := by
     rw [length_flatMap_bitsBE, hl, length_rlist]
   rw [hs, hmean]
-  have e0 : S 0 = IR.bitsBE (Nat.size m) m := rfl
-  have e1 : S 1 = IR.bitsBE (Nat.size N) N := rfl
-  have e2 : S 2 = IR.bitsBE (Nat.size K) K := rfl
+  have e0 : S 0 = Component.bitsBE (Nat.size m) m := rfl
+  have e1 : S 1 = Component.bitsBE (Nat.size N) N := rfl
+  have e2 : S 2 = Component.bitsBE (Nat.size K) K := rfl
   have run_clr := detRun_progE e34 clr2 wf_clr2 rfl S
   rw [ht] at run_clr
-  have hnil : ∀ (h : m * (2 * K) * N * K = 0), l.flatMap (IR.bitsBE K) = [] := fun h =>
+  have hnil : ∀ (h : m * (2 * K) * N * K = 0), l.flatMap (Component.bitsBE K) = [] := fun h =>
     List.eq_nil_of_length_eq_zero (by rw [hll, h])
   by_cases hm : m = 0
   · subst hm
@@ -272,12 +272,12 @@ theorem implements :
   have hN' : 0 < N := Nat.pos_of_ne_zero hN
   have hK' : 0 < K := Nat.pos_of_ne_zero hK
   have hcanon : canon ScaleG 40 [m, N, K] = store0 m N K
-      ((List.replicate (m * N) 0).flatMap (IR.bitsBE K))
-      ((List.replicate (2 * N) 0).flatMap (IR.bitsBE K)) := by
+      ((List.replicate (m * N) 0).flatMap (Component.bitsBE K))
+      ((List.replicate (2 * N) 0).flatMap (Component.bitsBE K)) := by
     obtain ⟨v1, v2, v3⟩ := env_eq m N K
     rw [canon, show ScaleG.zeroInputs [m, N, K] =
       [List.replicate (m * N) 0, List.replicate (2 * N) 0] by
-        simp [IR.zeroInputs, pt, Size.eval, v1, v2, inputs_eq], inputStore_eq]
+        simp [Component.zeroInputs, pt, Size.eval, v1, v2, inputs_eq], inputStore_eq]
   have hst : steps [m, N, K] = exactTime SP S + 1 + 1 + 1 := by
     have ha : exactTime SP S = exactTime SP (canon ScaleG 40 [m, N, K]) := by
       rw [hcanon]
@@ -287,7 +287,7 @@ theorem implements :
   refine ⟨run SP S, hst ▸ detRun_branch_ne h0 (detRun_branch_ne h1 (detRun_branch_ne h2
     (detRun_prog SP ExpLUTScale.wf_prog ExpLUTScale.coinFree_prog S))), ?_⟩
   intro i hi
-  have hb : ∀ v : ℕ, bitsVal (IR.bitsBE (Nat.size v) v) = v := fun v =>
+  have hb : ∀ v : ℕ, bitsVal (Component.bitsBE (Nat.size v) v) = v := fun v =>
     ExpLUTArith.bitsVal_bitsBE_of_lt (Nat.lt_size_self v)
   rw [ExpLUTScale.run_prog S (blank_store0 m N K U X) (hb m) (hb N) (hb K) hm' hN' hK' hUl hXl
     i hi, outputStore_eq m N K l i hi]
@@ -338,12 +338,12 @@ def costE : Size :=
 
 theorem canon_eq (m N K : ℕ) :
     canon ScaleG 40 [m, N, K] = store0 m N K
-      ((List.replicate (m * N) 0).flatMap (IR.bitsBE K))
-      ((List.replicate (2 * N) 0).flatMap (IR.bitsBE K)) := by
+      ((List.replicate (m * N) 0).flatMap (Component.bitsBE K))
+      ((List.replicate (2 * N) 0).flatMap (Component.bitsBE K)) := by
   obtain ⟨v1, v2, v3⟩ := env_eq m N K
   rw [canon, show ScaleG.zeroInputs [m, N, K] =
     [List.replicate (m * N) 0, List.replicate (2 * N) 0] by
-      simp [IR.zeroInputs, pt, Size.eval, v1, v2, inputs_eq], inputStore_eq]
+      simp [Component.zeroInputs, pt, Size.eval, v1, v2, inputs_eq], inputStore_eq]
 
 /-- **The time of the program** on the canonical inputs. -/
 theorem steps_bounds {m N K : ℕ} (hm : 0 < m) (hN : 0 < N) (hK : 0 < K) :
@@ -355,19 +355,19 @@ theorem steps_bounds {m N K : ℕ} (hm : 0 < m) (hN : 0 < N) (hK : 0 < K) :
         120 * ((N + 1) * ((K + 1) * ((K + 1) * (ExpLUTScale.sS m N K + 3)))) +
         6 * ExpLUTScale.sS m N K + 21 := by
   rw [canon_eq]
-  set U := (List.replicate (m * N) 0).flatMap (IR.bitsBE K)
-  set X := (List.replicate (2 * N) 0).flatMap (IR.bitsBE K)
+  set U := (List.replicate (m * N) 0).flatMap (Component.bitsBE K)
+  set X := (List.replicate (2 * N) 0).flatMap (Component.bitsBE K)
   have hU : U.length = m * (N * K) := by
     rw [length_flatMap_bitsBE, List.length_replicate]; ring
   have hX : X.length = 2 * (N * K) := by
     rw [length_flatMap_bitsBE, List.length_replicate]; ring
   have hblank := blank_store0 m N K U X
-  have hb : ∀ v : ℕ, bitsVal (IR.bitsBE (Nat.size v) v) = v := fun v =>
+  have hb : ∀ v : ℕ, bitsVal (Component.bitsBE (Nat.size v) v) = v := fun v =>
     ExpLUTArith.bitsVal_bitsBE_of_lt (Nat.lt_size_self v)
   refine ⟨ExpLUTScale.le_exactTime_prog _ hblank (hb m) (hb N) (hb K) hm hN hK hU hX,
     ExpLUTScale.exactTime_prog_le _ hblank (hb m) (hb N) (hb K) hm hN hK hU hX ?_ ?_ ?_⟩ <;>
     simp only [store0, List.getD_cons_zero, List.getD_cons_succ, Fin.isValue, Fin.val_zero,
-      Fin.val_one, Fin.val_two, IR.length_bitsBE] <;> exact size_le_self _
+      Fin.val_one, Fin.val_two, Component.length_bitsBE] <;> exact size_le_self _
 
 theorem tight : ∃ C, 0 < C ∧ ∀ ps, ps.length = ScaleG.params.length →
     steps ps ≤ C * (costE.eval 0 (ScaleG.env ps) + 1) ∧
@@ -487,10 +487,10 @@ theorem tight : ∃ C, 0 < C ∧ ∀ ps, ps.length = ScaleG.params.length →
 /-- The description length bound. -/
 def sizeBound : ℕ :=
   6 * (((SP.size + clr2.size + 1) + clr2.size + 1) + clr2.size + 1) * 3 ^ 40 *
-    IRMachine.entryBits 40 (((SP.size + clr2.size + 1) + clr2.size + 1) + clr2.size + 1)
+    ComponentMachine.entryBits 40 (((SP.size + clr2.size + 1) + clr2.size + 1) + clr2.size + 1)
 
-theorem descLen_le : (toIR (MultiTapePTM.ofDeterministic tm : PM 40 _)).descLen ≤ sizeBound := by
-  rw [descLen_toIR, Fintype.card_option, Fintype.card_sum, Fintype.card_option, Fintype.card_sum,
+theorem descLen_le : (toComponent (MultiTapePTM.ofDeterministic tm : PM 40 _)).descLen ≤ sizeBound := by
+  rw [descLen_toComponent, Fintype.card_option, Fintype.card_sum, Fintype.card_option, Fintype.card_sum,
     Fintype.card_option, Fintype.card_sum, card_state, card_state]
   exact le_rfl
 

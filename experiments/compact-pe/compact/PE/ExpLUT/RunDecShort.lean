@@ -20,10 +20,10 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib
 
 namespace ShortWord
-open Turing SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTArith
+open Turing SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTArith
 
 set_option linter.unusedSectionVars false
 variable {K : ℕ} [NeZero (modQ K)]
@@ -47,9 +47,9 @@ theorem minus_cast (hK : 0 < K) (x : ℕ) {y : ℕ} (hy : y ≤ modQ K) :
   rw [ZMod.natCast_mod, Nat.cast_add, cast_adjust_le hy]
   simp [Short.adjust, sub_eq_add_neg]
 
-theorem hd_top (hK : 0 < K) : hd (IR.bitsBE K (modQ K)) = true := by
+theorem hd_top (hK : 0 < K) : hd (Component.bitsBE K (modQ K)) = true := by
   have hq := Short.modulus hK
-  have hs := hd_eq_true_iff (l := IR.bitsBE K (modQ K)) (n := K-1) (by simp; omega)
+  have hs := hd_eq_true_iff (l := Component.bitsBE K (modQ K)) (n := K-1) (by simp; omega)
   rw [bitsVal_bitsBE_of_lt hq.2] at hs
   have hp : 2 ^ K = 2 ^ (K - 1) * 2 := by
     rw [← pow_succ, Nat.sub_add_cancel hK]
@@ -109,49 +109,49 @@ variable (impl : Implementation) (κ : ℕ) (H : Handler m) (NF : NoFail m)
   (hc : ∀ n, NF.P (H.coins n))
 
 include hc in
-/-- **A word IR** (`ShortMul`, `WordAdd`, `WordSub`): the single word it writes. -/
+/-- **A word Component** (`ShortMul`, `WordAdd`, `WordSub`): the single word it writes. -/
 theorem short_call {op : Short.Op} {a b out : Ref} {env : String → ℕ} {s : Store}
-    (hsafe : Safe impl κ (.call ⟨Short.ir op, Short.impl op⟩ ["K"] [a, b] [out]) env)
+    (hsafe : Safe impl κ (.call ⟨Short.component op, Short.impl op⟩ ["K"] [a, b] [out]) env)
     (hs : Fits impl κ env s) :
     Good NF (fun s' => Fits impl κ env s' ∧ (∀ c, c ≠ out.buf → s'.lookup c = s.lookup c) ∧
       ∀ arr, s.lookup out.buf = some arr → s'.lookup out.buf = some (wr arr (out.idx.eval κ env)
         [Short.value op (env "K") (wd s a.buf (a.idx.eval κ env)) (wd s b.buf (b.idx.eval κ env))]))
-      (Node.run impl κ H (.call ⟨Short.ir op, Short.impl op⟩ ["K"] [a, b] [out]) env s) := by
+      (Node.run impl κ H (.call ⟨Short.component op, Short.impl op⟩ ["K"] [a, b] [out]) env s) := by
   refine call1_vals impl κ H NF hc hsafe hs (fun cs => ?_)
   change [[Short.value op _ _ _]] = _
-  simp only [Short.ir, pt, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil,
-    Size.eval, rdRef, SigabaNeo.Graph.Ops.port, SigabaNeo.Graph.Ops.par, List.getD_cons_zero,
+  simp only [Short.component, pt, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil,
+    Size.eval, rdRef, SigabaNeo.Circuit.Ops.port, SigabaNeo.Circuit.Ops.par, List.getD_cons_zero,
     List.getD_cons_succ, getD_take_one_drop, wd]
 
-/-- The words a word IR reads fit its width. -/
+/-- The words a word Component reads fit its width. -/
 theorem short_inputs_lt {op : Short.Op} {a b out : Ref} {env : String → ℕ} {s : Store}
-    (hsafe : Safe impl κ (.call ⟨Short.ir op, Short.impl op⟩ ["K"] [a, b] [out]) env)
+    (hsafe : Safe impl κ (.call ⟨Short.component op, Short.impl op⟩ ["K"] [a, b] [out]) env)
     (hs : Fits impl κ env s) :
     wd s a.buf (a.idx.eval κ env) < 2 ^ env "K" ∧ wd s b.buf (b.idx.eval κ env) < 2 ^ env "K" := by
   obtain ⟨-, -, hin, -⟩ := hsafe
   have one : ∀ (p : Port) (r : Ref), p.width = Size.var "K" →
-      InOK impl κ env ((Short.ir op).env [env "K"]) (p, r) →
+      InOK impl κ env ((Short.component op).env [env "K"]) (p, r) →
       wd s r.buf (r.idx.eval κ env) < 2 ^ env "K" := by
     intro p r hp h
     obtain ⟨B, hB, -, hw⟩ := (bufOK_iff _ _).mp h
     obtain ⟨arr, ha, -, hlt⟩ := hs r.buf B hB
     rw [wd_of_lookup ha]
     have hw' : 2 ^ B.width.eval κ env ≤ 2 ^ env "K" := Nat.pow_le_pow_right (by norm_num)
-      (by simpa [hp, Size.eval, IR.env, Short.ir] using hw)
+      (by simpa [hp, Size.eval, Component.env, Short.component] using hw)
     rw [List.getD_eq_getElem?_getD]
     cases h : arr.toList[r.idx.eval κ env]? with
     | none => simp
     | some v => exact lt_of_lt_of_le (hlt v (List.mem_of_getElem? h)) hw'
-  exact ⟨one _ a rfl (hin (pt "x" 1 "K", a) (by simp [Short.ir])),
-    one _ b rfl (hin (pt "y" 1 "K", b) (by simp [Short.ir]))⟩
+  exact ⟨one _ a rfl (hin (pt "x" 1 "K", a) (by simp [Short.component])),
+    one _ b rfl (hin (pt "y" 1 "K", b) (by simp [Short.component]))⟩
 
-/-- The word a word IR writes is in bounds. -/
+/-- The word a word Component writes is in bounds. -/
 theorem short_out_lt {op : Short.Op} {a b out : Ref} {env : String → ℕ} {s : Store}
-    (hsafe : Safe impl κ (.call ⟨Short.ir op, Short.impl op⟩ ["K"] [a, b] [out]) env)
+    (hsafe : Safe impl κ (.call ⟨Short.component op, Short.impl op⟩ ["K"] [a, b] [out]) env)
     (hs : Fits impl κ env s) :
     ∃ arr, s.lookup out.buf = some arr ∧ out.idx.eval κ env < arr.size := by
   obtain ⟨-, -, -, -, -, hout⟩ := hsafe
-  obtain ⟨B, hB, h1, -⟩ := (bufOK_iff _ _).mp (hout (pt "z" 1 "K", out) (by simp [Short.ir]))
+  obtain ⟨B, hB, h1, -⟩ := (bufOK_iff _ _).mp (hout (pt "z" 1 "K", out) (by simp [Short.component]))
   obtain ⟨arr, ha, hsz, -⟩ := hs out.buf B hB
   exact ⟨arr, ha, by rw [hsz]; simpa [pt, Size.eval] using h1⟩
 
@@ -505,7 +505,7 @@ theorem shortRows_run {env : String → ℕ} {s : Store} {x : Ref} {z : String} 
     have hNe : Size.eval κ (bindVar env "row" r) "N" = D.N := by simp [Size.eval, bindVar, hN]
     have sfz := bodyz 0 (by rw [hNe]; exact D.N_pos)
     obtain ⟨-, -, -, -, -, hout⟩ := sfz
-    obtain ⟨B, hB, -, -⟩ := (bufOK_iff _ _).mp (hout (pt "z" 1 "K", ShortRow.outRef z) (by simp [WordSub, Short.ir]))
+    obtain ⟨B, hB, -, -⟩ := (bufOK_iff _ _).mp (hout (pt "z" 1 "K", ShortRow.outRef z) (by simp [WordSub, Short.component]))
     obtain ⟨a', ha', _⟩ := ht' z B hB
     obtain ⟨a, ha⟩ : ∃ a, s.lookup z = some a := by
       cases h : s.lookup z with

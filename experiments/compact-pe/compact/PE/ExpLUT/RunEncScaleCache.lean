@@ -8,7 +8,7 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.ScaleRows
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 def cache (x : RB) : Node :=
   .call ⟨ScaleG, ScaleG.tm⟩ [1, "N", "K"]
@@ -63,7 +63,7 @@ theorem out_products (u v : ℕ → Rg D) (hu16 : ∀ j, cnorm (u j) ≤ 16) (hr
     exact ⟨σ .x1, by simpa only [state, he, Function.update_eq_self] using hr, fun _ _ => rfl⟩
   have hG : ("G4" : Size).eval κ env = G4 D := hg
   suffices hrow : ∀ j < ("G4" : Size).eval κ env, ∀ t, I (j * C2 D) t →
-      ∃ t', Node.run (explutGraph S) κ H (.loop "col" "C2" product) (bindVar env "j" j) t =
+      ∃ t', Node.run (explutCircuit S) κ H (.loop "col" "C2" product) (bindVar env "j" j) t =
         pure t' ∧ I ((j + 1) * C2 D) t' by
     obtain ⟨t, ht, w, hrep, hl⟩ := ex_loop (I := fun j => I (j * C2 D)) hi hrow
     rw [hG, volume] at hrep
@@ -75,7 +75,7 @@ theorem out_products (u v : ℕ → Rg D) (hu16 : ∀ j, cnorm (u j) ≤ 16) (hr
   have hC : ("C2" : Size).eval κ (bindVar env "j" j) = C2 D := by simp [Size.eval, bindVar, hc]
   rw [Nat.succ_mul]
   suffices step : ∀ c < ("C2" : Size).eval κ (bindVar env "j" j), ∀ a, I (j * C2 D + c) a →
-      ∃ b, Node.run (explutGraph S) κ H product (bindVar (bindVar env "j" j) "col" c) a =
+      ∃ b, Node.run (explutCircuit S) κ H product (bindVar (bindVar env "j" j) "col" c) a =
         pure b ∧ I (j * C2 D + c + 1) b by
     obtain ⟨b, hb, hi'⟩ := ex_loop (I := fun c => I (j * C2 D + c)) (s := t) ht step
     rw [hC] at hi'

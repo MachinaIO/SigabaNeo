@@ -1,7 +1,7 @@
 import PE.ExpLUT.RunStripeLowerSpec
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo SigabaNeo.Graph Cslib
+open SigabaNeo SigabaNeo.Circuit Cslib
 
 /-- Both operands are read from the initial store, so the destination may alias either input. -/
 theorem binary_bank (rd : ReadSpec) (wr1 : WriteSpec) : BinarySpec := by
@@ -14,7 +14,7 @@ theorem binary_bank (rd : ReadSpec) (wr1 : WriteSpec) : BinarySpec := by
   have ry := rd (s := s) hy
   let v := c (get s κ e x) (get s κ e y)
   refine ⟨_, ?_, wr1 v ha hz⟩
-  have hcall := run_call_2_1 (explutGraph S) κ H (op := o) (ps := ["K"]) (env := e)
+  have hcall := run_call_2_1 (explutCircuit S) κ H (op := o) (ps := ["K"]) (env := e)
     (r0 := x) (r1 := y) (r := z) (Y := fun _ => [v.val]) hin hout
     (ha.atRef hx) (by rw [hp, hc0, bytes_size]; exact hx.1)
     (by rw [hp, hc0, hw0, rx]; exact fits _)

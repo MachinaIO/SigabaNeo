@@ -18,20 +18,20 @@ in each of the `Θ(K + B + C + 1)` primitives of each of the `n N` rounds, so it
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing
-open SigabaNeo.IRMachines.ExpLUTBox SigabaNeo.IRMachines.ExpLUTWords Cslib Turing
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.Circuit.Ops.LogicTM SigabaNeo.ComponentMachines.ExpLUTRing
+open SigabaNeo.ComponentMachines.ExpLUTBox SigabaNeo.ComponentMachines.ExpLUTWords Cslib Turing
 
 namespace InBoxTM
 
 /-! ### Inputs and outputs -/
 
 /-- The binary word of a parameter. -/
-abbrev Wb (x : ℕ) : List Bool := IR.bitsBE (Nat.size x) x
+abbrev Wb (x : ℕ) : List Bool := Component.bitsBE (Nat.size x) x
 
 /-- The words of a call. -/
 def bsOf (n N K B C : ℕ) (v : List ℕ) : Bs :=
-  ⟨Wb n, Wb N, Wb K, Wb B, Wb C, v.flatMap (IR.bitsBE K)⟩
+  ⟨Wb n, Wb N, Wb K, Wb B, Wb C, v.flatMap (Component.bitsBE K)⟩
 
 section
 variable (n N K B C : ℕ) (v : List ℕ)
@@ -40,11 +40,11 @@ theorem bsOf_N : (bsOf n N K B C v).N = N := bitsVal_bitsBE_size N
 theorem bsOf_K : (bsOf n N K B C v).K = K := bitsVal_bitsBE_size K
 theorem bsOf_B : (bsOf n N K B C v).bB = B := bitsVal_bitsBE_size B
 theorem bsOf_C : (bsOf n N K B C v).bC = C := bitsVal_bitsBE_size C
-theorem bsOf_a5 : (bsOf n N K B C v).a5 = v.flatMap (IR.bitsBE K) := rfl
+theorem bsOf_a5 : (bsOf n N K B C v).a5 = v.flatMap (Component.bitsBE K) := rfl
 theorem bsOf_len : (bsOf n N K B C v).a0.length = Nat.size n ∧
     (bsOf n N K B C v).a1.length = Nat.size N ∧ (bsOf n N K B C v).a2.length = Nat.size K ∧
     (bsOf n N K B C v).a3.length = Nat.size B ∧ (bsOf n N K B C v).a4.length = Nat.size C := by
-  simp [bsOf, IR.length_bitsBE]
+  simp [bsOf, Component.length_bitsBE]
 end
 
 theorem sz_le (n : ℕ) : Nat.size n ≤ n := Nat.size_le.mpr Nat.lt_two_pow_self
@@ -57,13 +57,13 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : InBox.Admissible 
     simp only [InBox, pt, List.zip_cons_cons, List.zip_nil_right, List.mem_cons,
       List.not_mem_nil, or_false, forall_eq, Size.eval] at hsh
     obtain ⟨hv, hv'⟩ := hsh
-    exact ⟨n, N, K, B, C, v, rfl, rfl, by simpa [IR.env, List.lookup] using hv,
-      by simpa [IR.env, List.lookup] using hv'⟩
+    exact ⟨n, N, K, B, C, v, rfl, rfl, by simpa [Component.env, List.lookup] using hv,
+      by simpa [Component.env, List.lookup] using hv'⟩
 
 theorem inputStore_eq (n N K B C : ℕ) (v : List ℕ) :
     InBox.inputStore 22 [n, N, K, B, C] [v] = S0 (bsOf n N K B C v) := by
   funext i
-  fin_cases i <;> simp [IR.inputStore, IR.words, InBox, pt, Size.eval, IR.env, List.lookup, bsOf]
+  fin_cases i <;> simp [Component.inputStore, Component.words, InBox, pt, Size.eval, Component.env, List.lookup, bsOf]
 
 theorem meaning_eq (n N K B C : ℕ) (v : List ℕ) (hv : v.length = n * N) :
     InBox.meaning [n, N, K, B, C] [v] [] =
@@ -75,12 +75,12 @@ theorem meaning_eq (n N K B C : ℕ) (v : List ℕ) (hv : v.length = n * N) :
 theorem outputStore0_eq (n N K B C : ℕ) (b : Bool) :
     InBox.outputStore0 22 [n, N, K, B, C] [[b.toNat]] = ofList [[b]] := by
   funext i
-  cases b <;> fin_cases i <;> simp [IR.outputStore0, IR.words, InBox, pt, Size.eval, IR.bitsBE]
+  cases b <;> fin_cases i <;> simp [Component.outputStore0, Component.words, InBox, pt, Size.eval, Component.bitsBE]
 
 theorem outputStore_eq (n N K B C : ℕ) (b : Bool) :
     InBox.outputStore 22 [n, N, K, B, C] [[b.toNat]] = ofList [[], [], [], [], [], [b]] := by
   funext i
-  cases b <;> fin_cases i <;> simp [IR.outputStore, IR.words, InBox, pt, Size.eval, IR.bitsBE]
+  cases b <;> fin_cases i <;> simp [Component.outputStore, Component.words, InBox, pt, Size.eval, Component.bitsBE]
 
 theorem run_out (n N K B C : ℕ) (v : List ℕ) (hv : v.length = n * N)
     (hv' : ∀ x ∈ v, x < 2 ^ K) :
@@ -101,7 +101,7 @@ theorem run_out (n N K B C : ℕ) (v : List ℕ) (hv : v.length = n * N)
 theorem canon_eq (n N K B C : ℕ) :
     canon InBox 22 [n, N, K, B, C] = S0 (bsOf n N K B C (List.replicate (n * N) 0)) := by
   rw [canon, show InBox.zeroInputs [n, N, K, B, C] = [List.replicate (n * N) 0] by
-    simp [IR.zeroInputs, InBox, pt, IR.env, Size.eval, List.lookup], inputStore_eq]
+    simp [Component.zeroInputs, InBox, pt, Component.env, Size.eval, List.lookup], inputStore_eq]
 
 theorem Rb_le (M K B C : ℕ) : Rb M K B C ≤ 40 * (K + B + C + 1) * (M + 2) := by
   simp only [Rb, loopC]
@@ -135,8 +135,8 @@ theorem prog_bounds (n N K B C : ℕ) (hn : 1 ≤ n) (hN : 1 ≤ N) :
     T ≤ 100000 * (cost + 1) ∧ cost ≤ 4 * T := by
   intro T cost
   have hnN : 1 ≤ n * N := Nat.mul_pos hn hN
-  have hl : ((List.replicate (n * N) 0).flatMap (IR.bitsBE K)).length = n * N * K := by
-    simp [List.length_flatMap, IR.length_bitsBE, List.sum_replicate]
+  have hl : ((List.replicate (n * N) 0).flatMap (Component.bitsBE K)).length = n * N * K := by
+    simp [List.length_flatMap, Component.length_bitsBE, List.sum_replicate]
   have hT : T = exactTime prog (S0 (bsOf n N K B C (List.replicate (n * N) 0))) := by
     simp only [T, canon_eq]
   have en := bsOf_n n N K B C (List.replicate (n * N) 0)
@@ -202,10 +202,10 @@ theorem exactTime_bitP (b : Bool) (s : Tape.Store 22) (h : s 5 = []) :
     Nat.le_zero.mp ((maxLen_le_iff _ _).mpr fun j => by show (s 5).length ≤ 0; simp [h])
   simp [bitP, exactTime, hm, Prim.pad]
 
-theorem exists_cons {n : ℕ} (hn : 0 < n) : ∃ u us, IR.bitsBE (Nat.size n) n = u :: us := by
-  have h : 1 ≤ (IR.bitsBE (Nat.size n) n).length := by
-    rw [IR.length_bitsBE]; exact Nat.size_pos.mpr hn
-  match IR.bitsBE (Nat.size n) n, h with
+theorem exists_cons {n : ℕ} (hn : 0 < n) : ∃ u us, Component.bitsBE (Nat.size n) n = u :: us := by
+  have h : 1 ≤ (Component.bitsBE (Nat.size n) n).length := by
+    rw [Component.length_bitsBE]; exact Nat.size_pos.mpr hn
+  match Component.bitsBE (Nat.size n) n, h with
   | u :: us, _ => exact ⟨u, us, rfl⟩
 
 theorem hP : ∀ i ∈ P, ParamOrBlank InBox i.val := by
@@ -213,7 +213,7 @@ theorem hP : ∀ i ∈ P, ParamOrBlank InBox i.val := by
   simp only [P, Finset.mem_insert, Finset.mem_singleton] at hi
   rcases hi with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [ParamOrBlank, InBox]
 
-theorem implements : (toIR (MultiTapePTM.ofDeterministic tm : PM 22 _)).Implements InBox steps := by
+theorem implements : (toComponent (MultiTapePTM.ofDeterministic tm : PM 22 _)).Implements InBox steps := by
   refine implements_det tm InBox steps (fun _ => rfl) fun ps xs hx => ?_
   obtain ⟨n, N, K, B, C, v, rfl, rfl, hv, hv'⟩ := admissible hx
   have hs := inputStore_eq n N K B C v
@@ -310,10 +310,10 @@ noncomputable def InBox.tm : Impl InBox where
   steps := InBoxTM.steps
   size := 6 * Fintype.card (Option (Option ((relay InBox InBoxTM.prog).State ⊕
       (InBoxTM.bitP true).State) ⊕ (InBoxTM.bitP true).State)) * 3 ^ 22 *
-    IRMachine.entryBits 22 (Fintype.card (Option (Option ((relay InBox InBoxTM.prog).State ⊕
+    ComponentMachine.entryBits 22 (Fintype.card (Option (Option ((relay InBox InBoxTM.prog).State ⊕
       (InBoxTM.bitP true).State) ⊕ (InBoxTM.bitP true).State)))
   shaped := InBox.shaped
-  machine := ⟨_, InBoxTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
+  machine := ⟨_, InBoxTM.implements, by decide, le_of_eq (descLen_toComponent _)⟩
   tight := InBoxTM.tight
 
 end AdvancedCryptography.ExpLUT.Arch

@@ -16,7 +16,7 @@ def check_context():
     expected = {"lean-toolchain", "lakefile.toml", "lake-manifest.json", "bin/sigaba",
                 "python/Resolve.lean", "python/sigaba_cli.py", "python/sigaba_project.py",
                 "python/sigaba_release.py", "python/sigaba_runtime.py",
-                "python/sigaba_statement.py", "python/sigaba_verify.py", "python/sigaba_graph.py",
+                "python/sigaba_statement.py", "python/sigaba_verify.py", "python/sigaba_circuit.py",
                 "python/sigaba_ledger.py"}
     for lib in ("SigabaNeo", "SigabaNeoDSL", "SigabaNeoStd", "SigabaNeoLatex"):
         expected.add(lib + ".lean")

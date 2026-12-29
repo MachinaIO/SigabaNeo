@@ -15,7 +15,7 @@ lookup through a data-dependent index is used.
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid FlatTree
 
 variable {D : Dims} {κ F r v R i j : ℕ} {p : Plan} {e : Env} {s t : Bank D}
 

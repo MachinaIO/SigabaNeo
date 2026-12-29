@@ -15,13 +15,13 @@ Including conversion of h from binary, the exact time is Θ((K+h+1)(h+1)).
 
 namespace AdvancedCryptography.ExpLUT.Arch.WideMulTM
 
-open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog
-open SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.IRMachines.ExpLUTWords
+open Cslib Turing SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog
+open SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.ComponentMachines.ExpLUTWords
 
 /-- The only K = 0 input is (0,0), for which the product is also zero. -/
 def value (K h x y : ℕ) : ℕ := x % 2 ^ h * y % modQ K
 
-def ir : IR where
+def component : Component where
   name := "WideMul"
   params := ["K", "h"]
   inputs := [pt "x" 1 "K", pt "y" 1 "K"]
@@ -29,14 +29,14 @@ def ir : IR where
   meaning ps xs _ :=
     [[value (par ps 0) (par ps 1) ((port xs 0).getD 0 0) ((port xs 1).getD 0 0)]]
 
-theorem inputs {ps : List ℕ} {xs : List (List ℕ)} (ha : ir.Admissible ps xs) :
+theorem inputs {ps : List ℕ} {xs : List (List ℕ)} (ha : component.Admissible ps xs) :
     ∃ K h x y, ps = [K,h] ∧ xs = [[x],[y]] ∧ x < 2 ^ K ∧ y < 2 ^ K := by
   obtain ⟨hps, ⟨hxs, hs⟩, -⟩ := ha
   change ps.length = 2 at hps
   change xs.length = 2 at hxs
   match ps, xs, hps, hxs with
   | [K,h], [X,Y], _, _ =>
-    simp [ir, pt, IR.env, Size.eval] at hs
+    simp [component, pt, Component.env, Size.eval] at hs
     obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp hs.1.1
     obtain ⟨y, rfl⟩ := List.length_eq_one_iff.mp hs.2.1
     exact ⟨K, h, x, y, rfl, rfl, hs.1.2 x (by simp), hs.2.2 y (by simp)⟩
@@ -48,10 +48,10 @@ theorem value_lt {K x : ℕ} (h y : ℕ) (hx : x < 2 ^ K) : value K h x y < 2 ^ 
   · have ⟨hl, hu⟩ := Short.modulus hk
     exact (Nat.mod_lt _ hl).trans hu
 
-theorem shaped : ir.OutputsShaped := by
+theorem shaped : component.OutputsShaped := by
   intro ps xs ha cs _
   obtain ⟨K, h, x, y, rfl, rfl, hx, -⟩ := inputs ha
-  simp [IR.Shaped, ir, pt, IR.env, Size.eval, par, port, value_lt h y hx]
+  simp [Component.Shaped, component, pt, Component.env, Size.eval, par, port, value_lt h y hx]
 
 theorem mul_eq {K h : ℕ} (x y : ZMod (modQ K)) (hx : x.val < 2 ^ h) :
     value K h x.val y.val = (x * y).val := by
@@ -170,20 +170,20 @@ theorem body_ob : body.Obl := by
   oblTac
 
 def init (K h x y : ℕ) : S :=
-  fun i => [IR.bitsBE (Nat.size K) K, IR.bitsBE (Nat.size h) h,
-    IR.bitsBE K x, IR.bitsBE K y].getD i.val []
+  fun i => [Component.bitsBE (Nat.size K) K, Component.bitsBE (Nat.size h) h,
+    Component.bitsBE K x, Component.bitsBE K y].getD i.val []
 
 def start (K h x y : ℕ) : S :=
   Function.update (init K h x y) 0 (List.replicate h true)
 
-theorem input_eq (K h x y : ℕ) : ir.inputStore 7 [K,h] [[x],[y]] = init K h x y := by
+theorem input_eq (K h x y : ℕ) : component.inputStore 7 [K,h] [[x],[y]] = init K h x y := by
   funext i
-  simp [init, IR.inputStore, IR.words, ir, pt, Size.eval, IR.env]
+  simp [init, Component.inputStore, Component.words, component, pt, Size.eval, Component.env]
 
 theorem output_eq (K h z : ℕ) :
-    ir.outputStore 7 [K,h] [[z]] = fun i => [[], [], IR.bitsBE K z].getD i.val [] := by
+    component.outputStore 7 [K,h] [[z]] = fun i => [[], [], Component.bitsBE K z].getD i.val [] := by
   funext i
-  simp [IR.outputStore, IR.words, ir, pt, Size.eval, IR.env]
+  simp [Component.outputStore, Component.words, component, pt, Size.eval, Component.env]
 
 theorem run_count (K h x y : ℕ) : run count (init K h x y) = start K h x y := by
   rw [count, run_seq, run_prim, Prim.apply,
@@ -213,8 +213,8 @@ theorem run_pad {K x y : ℕ} (h : ℕ) (hx : x < 2 ^ K) (hy : y < 2 ^ K) :
     simpa using he
   have hz : false :: List.replicate K false = wide K 0 := by
     rw [wide_zero, List.replicate_succ]
-  have sx : start K h x y 2 = IR.bitsBE K x := rfl
-  have sy : start K h x y 3 = IR.bitsBE K y := rfl
+  have sx : start K h x y 2 = Component.bitsBE K x := rfl
+  have sy : start K h x y 3 = Component.bitsBE K y := rfl
   constructor <;> simp only [pad, run_seqs_cons, run_seqs_nil, run_prim, Prim.apply, setZero,
     Function.update_apply, carryOp_zeroOp_snd, carryOp_notOp] <;>
     simp [sx, sy, hq, LogHalf.one_word, hz, Short.widen hx, Short.widen hy]
@@ -232,7 +232,7 @@ theorem run_prepare {K x y : ℕ} (h : ℕ) (hk : 0 < K) (hx : x < 2 ^ K) (hy : 
 
 theorem run_emit {K z : ℕ} (s : S) (h0 : s 0 = []) (ha : s 4 = wide K z)
     (hz : z < 2 ^ K) :
-    run emit s = fun i => [[], [], IR.bitsBE K z].getD i.val [] := by
+    run emit s = fun i => [[], [], Component.bitsBE K z].getD i.val [] := by
   rw [← Short.widen hz] at ha
   funext i
   fin_cases i <;> simp [emit, seqs, run_prim, Prim.apply, h0, ha]
@@ -267,7 +267,7 @@ theorem run_double (hk : 0 < K) (hy : y < modQ K) {s : S} (h : Holds K x y r s) 
 theorem run_shift (hx : x < 2 ^ K) {s : S} (h : Holds K x y r s)
     (h5 : (s 5).length = K + 1) :
     Holds K (x / 2) y r (run shift s) ∧ run shift s 5 = run shift s 2 := by
-  have h1 : s 2 = IR.bitsBE K (x / 2) ++ [x.testBit 0] := by
+  have h1 : s 2 = Component.bitsBE K (x / 2) ++ [x.testBit 0] := by
     rw [h.lhs, wide, LogHalf.bitsBE_succ]
   have ht : (carryOp takeOp' (s 5) (false :: s 2)).2 = wide K (x / 2) := by
     rw [LogHalf.carryOp_takeOp'_take _ _ (by simp [h5, h1]), h5, h1,
@@ -283,12 +283,12 @@ theorem run_step (hk : 0 < K) (hx : x < 2 ^ K) (hy : y < modQ K) (hr : r < modQ 
     Holds K (x / 2) (2 * y % modQ K) ((r + x % 2 * y) % modQ K) (run mulStep s) ∧
       run mulStep s 5 = run mulStep s 2 := by
   have hl : run lowBit s = Function.update s 5 (List.replicate (K + 1) (x.testBit 0)) := by
-    have h2 : s 5 = IR.bitsBE K (x / 2) ++ [x.testBit 0] := by
+    have h2 : s 5 = Component.bitsBE K (x / 2) ++ [x.testBit 0] := by
       rw [h5, h.lhs, wide, LogHalf.bitsBE_succ]
-    have h6 : s 6 = List.replicate (IR.bitsBE K (x / 2)).length false ++ [true] := by
-      rw [h.one, IR.length_bitsBE, LogHalf.one_word]
-    have he := LogHalf.carryOp_lowOp (x.testBit 0) (IR.bitsBE K (x / 2))
-    rw [← h2, ← h6, IR.length_bitsBE] at he
+    have h6 : s 6 = List.replicate (Component.bitsBE K (x / 2)).length false ++ [true] := by
+      rw [h.one, Component.length_bitsBE, LogHalf.one_word]
+    have he := LogHalf.carryOp_lowOp (x.testBit 0) (Component.bitsBE K (x / 2))
+    rw [← h2, ← h6, Component.length_bitsBE] at he
     simp only [lowBit, run_prim, Prim.apply, he]
   have hl' : Holds K x y r (run lowBit s) := by
     rw [hl]
@@ -354,7 +354,7 @@ theorem counter_length {k : ℕ} (i : Fin k) (p : Prog k) (hc : p.CoinFree)
     simp [tailAt, ih, Nat.sub_sub]
 
 theorem run_body {K x y : ℕ} (h : ℕ) (hx : x < 2 ^ K) (hy : y < 2 ^ K) :
-    run body (start K h x y) = fun i => [[], [], IR.bitsBE K (value K h x y)].getD i.val [] := by
+    run body (start K h x y) = fun i => [[], [], Component.bitsBE K (value K h x y)].getD i.val [] := by
   rw [body, run_seq, run_seq, run_loop_roundStep]
   rcases Nat.eq_zero_or_pos K with rfl | hk
   · simp at hx hy
@@ -377,26 +377,26 @@ theorem run_body {K x y : ℕ} (h : ℕ) (hx : x < 2 ^ K) (hy : y < 2 ^ K) :
   apply List.length_eq_zero_iff.mp
   rw [counter_length 0 mulStep step_cf step_pres0, hlen, Nat.sub_self]
 
-theorem run_prog (ps : List ℕ) (xs : List (List ℕ)) (ha : ir.Admissible ps xs) :
-    run prog (ir.inputStore 7 ps xs) = ir.outputStore 7 ps (ir.meaning ps xs []) := by
+theorem run_prog (ps : List ℕ) (xs : List (List ℕ)) (ha : component.Admissible ps xs) :
+    run prog (component.inputStore 7 ps xs) = component.outputStore 7 ps (component.meaning ps xs []) := by
   obtain ⟨K,h,x,y,rfl,rfl,hx,hy⟩ := inputs ha
-  change _ = ir.outputStore 7 [K,h] [[value K h x y]]
+  change _ = component.outputStore 7 [K,h] [[value K h x y]]
   rw [input_eq, output_eq, prog, run_seq, run_count, run_body h hx hy]
 
-theorem implements : (toIR (progM prog)).Implements ir
-    (fun ps => exactTime prog (canon ir 7 ps)) := by
-  refine implements_toIR (progM prog) ir _ fun ps xs ha => ?_
-  refine ⟨PMF.pure (run prog (ir.inputStore 7 ps xs)), ?_, ?_⟩
-  · have hp : ∀ i ∈ pub, ParamOrBlank ir i.val := by
+theorem implements : (toComponent (progM prog)).Implements component
+    (fun ps => exactTime prog (canon component 7 ps)) := by
+  refine implements_toComponent (progM prog) component _ fun ps xs ha => ?_
+  refine ⟨PMF.pure (run prog (component.inputStore 7 ps xs)), ?_, ?_⟩
+  · have hp : ∀ i ∈ pub, ParamOrBlank component i.val := by
       intro i hi
       simp only [pub, Finset.mem_insert, Finset.mem_singleton] at hi
-      rcases hi with rfl | rfl <;> simp [ParamOrBlank, ir]
+      rcases hi with rfl | rfl <;> simp [ParamOrBlank, component]
     have ht := ExpLUTRing.ObP.agree_seq count_ob
-      (ObP.of_obl body_ob rfl (P := ∅) (by simp)) (Finset.empty_subset _) (agree_canon ir hp ha)
-    change exactTime prog (ir.inputStore 7 ps xs) = exactTime prog (canon ir 7 ps) ∧ _ at ht
+      (ObP.of_obl body_ob rfl (P := ∅) (by simp)) (Finset.empty_subset _) (agree_canon component hp ha)
+    change exactTime prog (component.inputStore 7 ps xs) = exactTime prog (canon component 7 ps) ∧ _ at ht
     rw [← ht.1]
     exact exact_progM prog wf cf _
-  · rw [IRMachines.law_of_randAt_eq_zero ir (show ir.randAt ps = 0 from rfl) xs,
+  · rw [ComponentMachines.law_of_randAt_eq_zero component (show component.randAt ps = 0 from rfl) xs,
       PMF.pure_map, PMF.pure_map, run_prog ps xs ha]
     rfl
 
@@ -411,7 +411,7 @@ theorem init_bound (K h x y : ℕ) : maxLen (init K h x y) ≤ K + h := by
   have hk := ArithAddTM.size_le_self K
   have hh := ArithAddTM.size_le_self h
   simp only [List.mem_cons, List.not_mem_nil, or_false]
-  rintro w (rfl | rfl | rfl | rfl) <;> rw [IR.length_bitsBE] <;> omega
+  rintro w (rfl | rfl | rfl | rfl) <;> rw [Component.length_bitsBE] <;> omega
 
 theorem start_bound (K h x y : ℕ) : maxLen (start K h x y) ≤ K + h :=
   maxLen_update_le _ _ _ (init_bound K h x y) (by simp)
@@ -426,10 +426,10 @@ theorem count_time (K h x y : ℕ) :
     (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide)
     s rfl rfl rfl rfl hs (by rw [hv]; omega)
-  rw [hv, show (s 1).length = Nat.size h from IR.length_bitsBE _ _] at ht
+  rw [hv, show (s 1).length = Nat.size h from Component.length_bitsBE _ _] at ht
   have hk := length_le_maxLen (init K h x y) 2
-  change (IR.bitsBE K x).length ≤ _ at hk
-  rw [IR.length_bitsBE] at hk
+  change (Component.bitsBE K x).length ≤ _ at hk
+  rw [Component.length_bitsBE] at hk
   rw [count, exactTime_seq, exactTime_prim]
   change _ ≤ 2 * (maxLen (init K h x y) + 0) + 3 + exactTime (unaryB 1 4 5 0 6) s ∧
     2 * (maxLen (init K h x y) + 0) + 3 + exactTime (unaryB 1 4 5 0 6) s ≤ _
@@ -484,7 +484,7 @@ theorem body_time (K h x y : ℕ) :
     rw [show t 0 = s 0 from prep_counter s]
     exact List.length_replicate
   have hq : (t 1).length = K + 1 := by
-    exact (prep_modulus_length s).trans (congrArg (· + 1) (IR.length_bitsBE K x))
+    exact (prep_modulus_length s).trans (congrArg (· + 1) (Component.length_bitsBE K x))
   rw [body, exactTime_seq, exactTime_seq]
   constructor
   · have hm := le_exactTime_loop 0 1 mulStep step_cf (by decide) step_pres1 t
@@ -515,35 +515,35 @@ theorem bounds (K h x y : ℕ) :
   · nlinarith
   · exact (Nat.add_le_add cu bu).trans (le_of_eq (by ring))
 
-theorem tight : ∃ C, 0 < C ∧ ∀ ps, ps.length = ir.params.length →
-    exactTime prog (canon ir 7 ps) ≤ C * (cost.eval 0 (ir.env ps) + 1) ∧
-    cost.eval 0 (ir.env ps) ≤ C * exactTime prog (canon ir 7 ps) := by
+theorem tight : ∃ C, 0 < C ∧ ∀ ps, ps.length = component.params.length →
+    exactTime prog (canon component 7 ps) ≤ C * (cost.eval 0 (component.env ps) + 1) ∧
+    cost.eval 0 (component.env ps) ≤ C * exactTime prog (canon component 7 ps) := by
   refine ⟨950, by decide, fun ps hp => ?_⟩
   change ps.length = 2 at hp
   match ps, hp with
   | [K,h], _ =>
-    have hc : canon ir 7 [K,h] = init K h 0 0 := by rw [canon, ← input_eq]; rfl
-    have he : cost.eval 0 (ir.env [K,h]) = (K + h + 1) * (h + 1) := rfl
+    have hc : canon component 7 [K,h] = init K h 0 0 := by rw [canon, ← input_eq]; rfl
+    have he : cost.eval 0 (component.env [K,h]) = (K + h + 1) * (h + 1) := rfl
     rw [hc, he]
     obtain ⟨hl, hu⟩ := bounds K h 0 0
     exact ⟨hu.trans (Nat.mul_le_mul_left _ (Nat.le_succ _)),
       hl.trans (Nat.mul_le_mul_right _ (by decide))⟩
 
-noncomputable def impl : Impl ir where
+noncomputable def impl : Impl component where
   label := "tm"
   cost := cost
-  steps ps := exactTime prog (canon ir 7 ps)
-  size := 6 * prog.size * 3 ^ 7 * IRMachine.entryBits 7 prog.size
+  steps ps := exactTime prog (canon component 7 ps)
+  size := 6 * prog.size * 3 ^ 7 * ComponentMachine.entryBits 7 prog.size
   shaped := shaped
-  machine := ⟨_, implements, show (4 : ℕ) ≤ 7 by decide, by rw [descLen_toIR, card_state]⟩
+  machine := ⟨_, implements, show (4 : ℕ) ≤ 7 by decide, by rw [descLen_toComponent, card_state]⟩
   tight := tight
 
 end AdvancedCryptography.ExpLUT.Arch.WideMulTM
 
 namespace AdvancedCryptography.ExpLUT.Arch
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
-def WideMul := WideMulTM.ir
+def WideMul := WideMulTM.component
 noncomputable def WideMul.tm : Impl WideMul := WideMulTM.impl
 
 theorem WideMul.meaning_mul {K h : ℕ} (x y : ZMod (modQ K)) (hx : x.val < 2 ^ h) :
@@ -563,7 +563,7 @@ theorem WideMul.radix_digit {K : ℕ} [NeZero (modQ K)] (h i : ℕ) (x y : ZMod 
     ((Nat.mod_le _ _).trans (Nat.div_le_self _ _)) ((ZMod.val_lt x).trans_le hq)
   have hy := (ZMod.val_lt y).trans_le hq
   constructor
-  · simp [WideMul, WideMulTM.ir, IR.Admissible, IR.Shaped, pt, Size.eval, IR.env, hd, hy]
+  · simp [WideMul, WideMulTM.component, Component.Admissible, Component.Shaped, pt, Size.eval, Component.env, hd, hy]
   · change [[WideMulTM.value K h d y.val]] = _
     rw [WideMulTM.digit_eq h i x y]
 

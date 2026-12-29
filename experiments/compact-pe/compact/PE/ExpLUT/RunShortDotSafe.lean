@@ -11,7 +11,7 @@ set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.ShortDot
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
 /-! ### Safety -/
 
@@ -29,36 +29,36 @@ theorem eval_bind_buf {v : String} (hv : NoBufVar impl v) {nm : String} {b : Buf
   have h := hv b (mem_of_buffer? impl hb)
   exact ⟨key _ h.1, key _ h.2⟩
 
-theorem outShape_short (o : Short.Op) (K : ℕ) : OutShape (Short.ir o) [K] :=
+theorem outShape_short (o : Short.Op) (K : ℕ) : OutShape (Short.component o) [K] :=
   outShape_one _ _ _ rfl (fun xs _ => [Short.value o (par [K] 0) ((port xs 0).getD 0 0)
       ((port xs 1).getD 0 0)]) (fun _ _ => rfl)
-    (fun _ _ => by simp [Short.ir, IR.env, pt, Size.eval, par])
+    (fun _ _ => by simp [Short.component, Component.env, pt, Size.eval, par])
     (fun _ _ y hy => by
       simp only [List.mem_singleton] at hy
       subst hy
-      simpa [Short.ir, IR.env, pt, Size.eval, par] using Short.value_lt o K _ _)
+      simpa [Short.component, Component.env, pt, Size.eval, par] using Short.value_lt o K _ _)
 
 /-- A word operation reading and writing single `K`-bit words in bounds is safe. -/
-theorem safe_word (o : Short.Op) (imp : Impl (Short.ir o)) {env : String → ℕ} {r0 r1 ro : Ref}
+theorem safe_word (o : Short.Op) (imp : Impl (Short.component o)) {env : String → ℕ} {r0 r1 ro : Ref}
     (h0 : BufOK (fun b => r0.idx.eval κ env + 1 ≤ b.length.eval κ env ∧
       b.width.eval κ env ≤ env "K") (impl.buffer? r0.buf))
     (h1 : BufOK (fun b => r1.idx.eval κ env + 1 ≤ b.length.eval κ env ∧
       b.width.eval κ env ≤ env "K") (impl.buffer? r1.buf))
     (ho : BufOK (fun b => ro.idx.eval κ env + 1 ≤ b.length.eval κ env ∧
       env "K" ≤ b.width.eval κ env) (impl.buffer? ro.buf)) :
-    Safe impl κ (.call ⟨Short.ir o, imp⟩ ["K"] [r0, r1] [ro]) env := by
+    Safe impl κ (.call ⟨Short.component o, imp⟩ ["K"] [r0, r1] [ro]) env := by
   refine ⟨rfl, rfl, ?_, fun _ => rfl, outShape_short o _, ?_⟩
   · intro q hq
-    simp only [Short.ir, pt, List.zip_cons_cons, List.zip_nil_left, List.mem_cons,
+    simp only [Short.component, pt, List.zip_cons_cons, List.zip_nil_left, List.mem_cons,
       List.not_mem_nil, or_false] at hq
     rcases hq with rfl | rfl
-    · simpa [InOK, Short.ir, IR.env, pt, Size.eval] using h0
-    · simpa [InOK, Short.ir, IR.env, pt, Size.eval] using h1
+    · simpa [InOK, Short.component, Component.env, pt, Size.eval] using h0
+    · simpa [InOK, Short.component, Component.env, pt, Size.eval] using h1
   · intro q hq
-    simp only [Short.ir, pt, List.zip_cons_cons, List.zip_nil_left, List.mem_cons,
+    simp only [Short.component, pt, List.zip_cons_cons, List.zip_nil_left, List.mem_cons,
       List.not_mem_nil, or_false] at hq
     subst hq
-    simpa [OutOK, Short.ir, IR.env, pt, Size.eval] using ho
+    simpa [OutOK, Short.component, Component.env, pt, Size.eval] using ho
 
 theorem vecMat_ins {x y z : Ref} {e : String → ℕ}
     (hv : Safe impl κ (.call ⟨VecMat, VecMat.tm⟩ [1, 1, "N", "K"] [x, y] [z]) e) :
@@ -69,7 +69,7 @@ theorem vecMat_ins {x y z : Ref} {e : String → ℕ}
   obtain ⟨-, -, hin, -⟩ := hv
   have h1 := hin (pt "x" (.mul "m" "N") "K", x) (by simp [VecMat])
   have h2 := hin (pt "M" (.mul (.mul "m" "n") "N") "K", y) (by simp [VecMat])
-  simp (config := {decide := true}) [InOK, VecMat, IR.env, pt, Size.eval, lookup_cons_ite] at h1 h2
+  simp (config := {decide := true}) [InOK, VecMat, Component.env, pt, Size.eval, lookup_cons_ite] at h1 h2
   exact ⟨h1, h2⟩
 
 theorem eval_plusV' (κ : ℕ) (env : String → ℕ) (r : Ref) (v : String) :
@@ -181,14 +181,14 @@ end Safety
 end AdvancedCryptography.ExpLUT.Arch.ShortDot
 
 namespace AdvancedCryptography.ExpLUT.Arch.ShortDot
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
-theorem noBufVar_zi (S : ℕ) : NoBufVar (explutGraph S) "zi" := by
-  unfold NoBufVar; rw [buffers_explutGraph]; decide
-theorem noBufVar_ci (S : ℕ) : NoBufVar (explutGraph S) "ci" := by
-  unfold NoBufVar; rw [buffers_explutGraph]; decide
-theorem noBufVar_cj (S : ℕ) : NoBufVar (explutGraph S) "cj" := by
-  unfold NoBufVar; rw [buffers_explutGraph]; decide
+theorem noBufVar_zi (S : ℕ) : NoBufVar (explutCircuit S) "zi" := by
+  unfold NoBufVar; rw [buffers_explutCircuit]; decide
+theorem noBufVar_ci (S : ℕ) : NoBufVar (explutCircuit S) "ci" := by
+  unfold NoBufVar; rw [buffers_explutCircuit]; decide
+theorem noBufVar_cj (S : ℕ) : NoBufVar (explutCircuit S) "cj" := by
+  unfold NoBufVar; rw [buffers_explutCircuit]; decide
 
 theorem scratch_envG (S κ : ℕ) : 3 * envG S κ "N" + 1 ≤ envG S κ "M4" * envG S κ "N" := by
   rw [env_M4, envD_K, envD_N]

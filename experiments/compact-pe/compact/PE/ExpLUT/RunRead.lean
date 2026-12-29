@@ -5,7 +5,7 @@ set_option linter.unusedSimpArgs false
 set_option maxRecDepth 100000
 set_option maxHeartbeats 1200000
 namespace AdvancedCryptography.ExpLUT.Arch
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 open AdvancedCryptography.PE.BranchingProgram
 
 namespace ShortRead
@@ -14,11 +14,11 @@ theorem shape (n : ℕ) : OutShape ReadFrame [n] := by
   intro xs cs
   let x := fit (2*n+1) (port xs 0)
   have hd := FrameRead.decode_length n (natsToBits x) (by rw [length_natsToBits, length_fit])
-  change IR.Shaped FrameRead.ir [n] FrameRead.ir.outputs (FrameRead.ir.meaning [n] [x] cs)
-  simp only [IR.Shaped, FrameRead.ir, pt, port, List.getD_cons_zero, List.zip_cons_cons,
+  change Component.Shaped FrameRead.component [n] FrameRead.component.outputs (FrameRead.component.meaning [n] [x] cs)
+  simp only [Component.Shaped, FrameRead.component, pt, port, List.getD_cons_zero, List.zip_cons_cons,
     List.zip_nil_left, List.length_cons, List.length_nil, List.mem_cons, List.not_mem_nil,
     or_false, forall_eq_or_imp, forall_eq, Size.eval, length_bitsToNats, hd]
-  simp [IR.env]
+  simp [Component.env]
   exact ⟨Bool.toNat_le _, fun _ hx => Nat.le_of_lt_succ (lt_of_mem_bitsToNats hx)⟩
 
 abbrev Word := List Bool

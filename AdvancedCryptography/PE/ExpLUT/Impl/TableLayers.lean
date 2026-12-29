@@ -6,8 +6,8 @@ import PE.ExpLUT.Impl.TableLayer
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 open scoped Prog
 open TableSpec
 
@@ -28,11 +28,11 @@ def canFail (i : ℕ) : Bool :=
 /-- A failed padded block of layer `i`. -/
 def padFail (i : ℕ) : Bool :=
   (List.range (2 ^ aw S - 256 * S)).any (fun u => !decide (entW S W l i u =
-    IR.bitsBE (aw S + 1) (blkv (aw S) (W.take l) (aw S * (2 ^ aw S * i + 256 * S + u)))))
+    Component.bitsBE (aw S + 1) (blkv (aw S) (W.take l) (aw S * (2 ^ aw S * i + 256 * S + u)))))
 
 /-- The register after a layer. -/
 def regY (val : ℕ → ℕ) : List Bool :=
-  (List.range (256 * S)).flatMap (fun v => IR.bitsBE (aw S + 1) (val v))
+  (List.range (256 * S)).flatMap (fun v => Component.bitsBE (aw S + 1) (val v))
 
 /-- The cursor after the emitted entries of a layer. -/
 def curE (val : ℕ → ℕ) : List Bool :=
@@ -40,7 +40,7 @@ def curE (val : ℕ → ℕ) : List Bool :=
 
 /-- The emitted entries of a layer. -/
 def emitted (val : ℕ → ℕ) : List Bool :=
-  (List.range (2 ^ b)).flatMap (fun v => IR.bitsBE b (val (v % (256 * S)) % 2 ^ b))
+  (List.range (2 ^ b)).flatMap (fun v => Component.bitsBE b (val (v % (256 * S)) % 2 ^ b))
 
 /-- The entry values of the transition layer `i`. -/
 def entV (i : ℕ) : ℕ → ℕ := fun u => ent S (aw S) (W.take l) (aw S * (2 ^ aw S * i + u))
@@ -63,9 +63,9 @@ theorem run_layerBody (hS : 0 < S) (hl : l < 2 ^ Wl) (m : MS) (hm : Rest m)
   have hdrop : List.drop (256 * S * (aw S + 1)) (m.R ++ (List.range (256 * S)).flatMap (entW S W l i))
       = (List.range (256 * S)).flatMap (entW S W l i) := by rw [← hR]; exact List.drop_left
   have hdrop' : List.drop (256 * S * (aw S + 1)) (m.R ++ (List.range (256 * S)).flatMap
-      (fun v => IR.bitsBE (aw S + 1) (ent S (aw S) (W.take l) (aw S * (2 ^ aw S * i + v))))) =
+      (fun v => Component.bitsBE (aw S + 1) (ent S (aw S) (W.take l) (aw S * (2 ^ aw S * i + v))))) =
       (List.range (256 * S)).flatMap
-      (fun v => IR.bitsBE (aw S + 1) (ent S (aw S) (W.take l) (aw S * (2 ^ aw S * i + v)))) := hdrop
+      (fun v => Component.bitsBE (aw S + 1) (ent S (aw S) (W.take l) (aw S * (2 ^ aw S * i + v)))) := hdrop
   have e0 : atP W l Wl m (aw S * (2 ^ aw S * i)) = canAt S Wl W l m i 0 := by
     obtain ⟨⟩ := m
     simp only at hv hpw hr hcv
@@ -113,7 +113,7 @@ theorem lay_c1 (m : MS) : ∀ i, (lay S b W l m i).c1 = m.c1
   | i + 1 => lay_c1 m i
 
 theorem length_regY (val : ℕ → ℕ) : (regY S val).length = 256 * S * (aw S + 1) :=
-  length_flatMap_range _ _ (fun _ => IR.length_bitsBE _ _) _
+  length_flatMap_range _ _ (fun _ => Component.length_bitsBE _ _) _
 
 theorem lay_R (m : MS) (hR : m.R.length = 256 * S * (aw S + 1)) :
     ∀ i, (lay S b W l m i).R.length = 256 * S * (aw S + 1)
@@ -127,7 +127,7 @@ theorem lay_bad (m : MS) : ∀ i, (lay S b W l m i).bad =
     simp only [lay, layerOut, lay_bad m i, any_range_succ, Bool.or_assoc]
 
 theorem length_emitted (val : ℕ → ℕ) : (emitted S b val).length = 2 ^ b * b :=
-  length_flatMap_range _ _ (fun _ => IR.length_bitsBE _ _) _
+  length_flatMap_range _ _ (fun _ => Component.length_bitsBE _ _) _
 
 theorem lay_tab (m : MS) : ∀ i, (lay S b W l m i).tab =
     (m.tab ++ (List.range i).flatMap (fun i' => emitted S b (entV S W l i'))).drop (i * (2 ^ b * b))
@@ -158,7 +158,7 @@ def outV (p0 : ℕ) : ℕ → ℕ := fun u => (TableSpec.rd (W.take l) (p0 + u))
 /-- A failed padded output bit. -/
 def opFail (p0 : ℕ) : Bool :=
   (List.range (2 ^ aw S - 256 * S)).any (fun u => !decide (outW S W l p0 u =
-    IR.bitsBE (aw S + 1) (TableSpec.rd (W.take l) (p0 + 256 * S + u)).toNat))
+    Component.bitsBE (aw S + 1) (TableSpec.rd (W.take l) (p0 + 256 * S + u)).toNat))
 
 /-- The words after the output layer. -/
 def outOut (m : MS) (p0 : ℕ) : MS :=
@@ -177,9 +177,9 @@ theorem run_outLayer (hS : 0 < S) (hl : l < 2 ^ Wl) (m : MS) (hm : Rest m)
   have hdrop : List.drop (256 * S * (aw S + 1)) (m.R ++ (List.range (256 * S)).flatMap (outW S W l p0))
       = (List.range (256 * S)).flatMap (outW S W l p0) := by rw [← hR]; exact List.drop_left
   have hdrop' : List.drop (256 * S * (aw S + 1)) (m.R ++ (List.range (256 * S)).flatMap
-      (fun v => IR.bitsBE (aw S + 1) (TableSpec.rd (W.take l) (p0 + v)).toNat)) =
+      (fun v => Component.bitsBE (aw S + 1) (TableSpec.rd (W.take l) (p0 + v)).toNat)) =
       (List.range (256 * S)).flatMap
-      (fun v => IR.bitsBE (aw S + 1) (TableSpec.rd (W.take l) (p0 + v)).toNat) := hdrop
+      (fun v => Component.bitsBE (aw S + 1) (TableSpec.rd (W.take l) (p0 + v)).toNat) := hdrop
   have e0 : atP W l Wl m p0 = ocAt S Wl W l m p0 0 := by
     obtain ⟨⟩ := m
     simp only at hr

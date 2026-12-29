@@ -4,7 +4,7 @@ import PE.ExpLUT.ReductionKeyTrapShift
 /-!
 # The sampled proposal through both products and the shift
 
-This part of the graph is deterministic once the proposal has been written. Its result is the
+This part of the circuit is deterministic once the proposal has been written. Its result is the
 pair tested by `keyTryR`, before applying the small-box test and serializing the key.
 -/
 
@@ -16,7 +16,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
 
@@ -74,7 +74,7 @@ theorem middle (h : Ready C.D σ m Fb Rh) (p : PI C.D → Rg C.D)
 theorem middleRun (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store) (env : String → ℕ)
     (hF : KFits C F) (hr : KRep C F σ) (h : Ready C.D σ m Fb Rh)
     (ha : F "r.ans" = List.replicate C.Lans 0) (p : PI C.D → Rg C.D) :
-    ∃ G τ, Node.runAll (rgraph C A kA a) kA HB (decompose C ++ shift C) env
+    ∃ G τ, Node.runAll (rcircuit C A kA a) kA HB (decompose C ++ shift C) env
         (Eg C (sampled C F p) ++ s.prefixed ap) = pure (Eg C G ++ s.prefixed ap) ∧
       KFits C G ∧ KRep C G τ ∧ ListAt C.D (τ .mpk) (mpkList m) ∧
       τ .key = keyF C.D (assemble (shifted C.D m Fb Rh p) (targetZ C.D m Fb p)) ∧

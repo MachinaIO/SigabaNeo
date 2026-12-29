@@ -8,7 +8,7 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
 variable (κ S : ℕ) (H : Handler m) (hH0 : H.coins 0 = pure [])
@@ -35,7 +35,7 @@ include hH0 in
 theorem round2 {s0 s : Store} {mp : ℕ → Rg (dims S κ)} {sx : Rg (dims S κ)}
     {ct : ℕ → Rg (dims S κ)} {k : ℕ} (hk : k < (dims S κ).b)
     (hshort : cnorm sx ≤ 16) (hinv : Inv (dims S κ) κ s0 s mp sx ct) :
-    ∃ s', (Node.run (explutGraph S) κ H (.seq encL2) (bindVar (envG S κ) "t" k) s : m Store) =
+    ∃ s', (Node.run (explutCircuit S) κ H (.seq encL2) (bindVar (envG S κ) "t" k) s : m Store) =
         pure s' ∧ Inv (dims S κ) κ s0 s' mp sx (step2 (dims S κ) κ mp sx k ct) := by
   obtain ⟨σ, hrep, hmp, hsv, hone, hct, hlk⟩ := hinv
   have hK : bindVar (envG S κ) "t" k "K" = (dims S κ).K := by

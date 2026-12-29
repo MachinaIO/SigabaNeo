@@ -24,5 +24,5 @@ import PE.ExpLUT.Impl.Table
 import PE.ExpLUT.Impl.WordsPack
 import PE.ExpLUT.Impl.WordsUnpack
 import PE.ExpLUT.Impl.WordsFrame
-/-! The real Turing-machine implementations `Foo.tm : Impl Foo` of every ExpLUT scheme IR
-(`PE.ExpLUT.IR`). -/
+/-! The real Turing-machine implementations `Foo.tm : Impl Foo` of every ExpLUT scheme Component
+(`PE.ExpLUT.Component`). -/

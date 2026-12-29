@@ -8,7 +8,7 @@ NanoClimb 0.4.0. Install `nanoclimb` on PATH or set `NANOCLIMB_BIN` to its path.
 ## Initialize without model calls
 
 Run from the repository root. This example uses a teaching problem with
-trivial requirements and a graph that copies one byte repeatedly.
+trivial requirements and a circuit that copies one byte repeatedly.
 
 ```sh
 work=$(mktemp -d)
@@ -37,17 +37,17 @@ Inspect a circuit with `sigaba circuit cost --module MODULE --submission THEOREM
 Keep a run on one problem and one cost model.
 
 The evaluator compares exact integer vectors lexicographically, smaller first.
-For legacy graphs, each algorithm contributes its full-round work including glue. The optional
-`uniqueIR` field sums the largest single-call step count of each IR definition
-over the entire expanded graph. An empty set costs zero.
-For this example the seed takes 1,290 graph steps at κ = 128. Removing the
+For registry circuits, each algorithm contributes its full-round work including glue. The optional
+`uniqueComponent` field sums the largest single-call step count of each Component definition
+over the entire expanded circuit. An empty set costs zero.
+For this example the seed takes 1,290 program steps at κ = 128. Removing the
 loop leaves 9 steps. NanoClimb receives numerical labels for this ordering.
 Labels are comparable only inside the same run. Use the integer vectors
 for arithmetic and performance comparisons. Workers see them in
-`nanoclimb-eval` output. To inspect legacy graph cost functions, use
-`sigaba graph cost --module MODULE --submission THEOREM [--kappa N] [--json]`.
-An IR may implement its exact step function by simulating a large tape.
-Inspect such graphs with [`--defer-steps`](../../docs/GRAPH.md#exact-work-functions).
+`nanoclimb-eval` output. To inspect registry circuit cost functions, use
+`sigaba circuit cost --module MODULE --submission THEOREM [--kappa N] [--json]`.
+A Component may implement its exact step function by simulating a large tape.
+Inspect such circuits with [`--defer-steps`](../../docs/CIRCUIT.md#exact-work-functions).
 The judge requires complete numeric evaluation and rejects failed evaluations.
 
 By default, the submission module and its imported submodules are editable.

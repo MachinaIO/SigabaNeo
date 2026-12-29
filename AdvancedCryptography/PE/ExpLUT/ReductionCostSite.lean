@@ -1,6 +1,6 @@
 import PE.ExpLUT.ReductionCostBounds
 import PE.ExpLUT.ReductionCostCheck
-import SigabaNeoStd.Graph.OracleXf.Cost
+import SigabaNeoStd.Circuit.OracleXf.Cost
 
 /-!
 # Instantiating the checked size expressions
@@ -13,7 +13,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Cost
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Graph.OracleXf.Cost
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Circuit.OracleXf.Cost
 open SigabaNeo.Program
 
 def Shapes (H : Implementation) (Y : ℕ) : Prop :=
@@ -184,24 +184,24 @@ theorem params_eq (ps : List Size) :
   simp only [params, List.map_map, Function.comp_def, value]
 
 theorem expr_est {cls : Classes} {op : Op} {ps : List Size} {e : Size}
-    (hl : ps.length = op.ir.params.length) (he : exprOK cls op ps e = true) :
-    Est (valid cls) 8 (fun v ↦ e.eval 0 (op.ir.env (v.params ps))) := by
+    (hl : ps.length = op.component.params.length) (he : exprOK cls op ps e = true) :
+    Est (valid cls) 8 (fun v ↦ e.eval 0 (op.component.env (v.params ps))) := by
   obtain ⟨hc, h⟩ := Bool.and_eq_true_iff.mp he
   refine (atMost_eval h).le fun v _ ↦ ?_
-  rw [eval_substOf v.k 0 op.ir ps v.E hl e hc]
+  rw [eval_substOf v.k 0 op.component ps v.E hl e hc]
   exact le_rfl
 
-theorem glue_eq {op : Op} {ps : List Size} (hl : ps.length = op.ir.params.length)
-    (h : ∀ p ∈ op.ir.inputs ++ op.ir.outputs, closedIn op.ir.params (portBits p) = true) :
+theorem glue_eq {op : Op} {ps : List Size} (hl : ps.length = op.component.params.length)
+    (h : ∀ p ∈ op.component.inputs ++ op.component.outputs, closedIn op.component.params (portBits p) = true) :
     ((raw w.H).callGlue op (ps.map w.sz)).eval w.k w.env =
-    ((op.ir.inputs ++ op.ir.outputs).map fun p ↦
-      (portBits p).eval 0 (op.ir.env (w.params ps))).sum := by
+    ((op.component.inputs ++ op.component.outputs).map fun p ↦
+      (portBits p).eval 0 (op.component.env (w.params ps))).sum := by
   simp only [Implementation.callGlue, eval_sum, List.map_map, Function.comp_def,
     Program.raw_resolve, eval_times]
   congr 1
   refine List.map_congr_left fun p hp ↦ ?_
-  have hm : (ps.map w.sz).length = op.ir.params.length := by simp [hl]
-  have he := eval_substOf w.k 0 op.ir _ w.env hm (portBits p) (h p hp)
+  have hm : (ps.map w.sz).length = op.component.params.length := by simp [hl]
+  have he := eval_substOf w.k 0 op.component _ w.env hm (portBits p) (h p hp)
   rw [w.params_eq ps] at he
   exact he
 
@@ -210,8 +210,8 @@ theorem call_est {cls : Classes} {op : Op} {ps : List Size} (h : callOK cls op p
     Est (valid cls) 8 (fun v ↦ v.wk (.call op (ps.map v.sz) (ins v) (outs v))) := by
   simp only [callOK, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
   obtain ⟨⟨hl, hc⟩, hg⟩ := h
-  have hports := Est.sum (a := valid cls) (k := 8) (op.ir.inputs ++ op.ir.outputs)
-    (fun p (v : Site) ↦ (portBits p).eval 0 (op.ir.env (v.params ps)))
+  have hports := Est.sum (a := valid cls) (k := 8) (op.component.inputs ++ op.component.outputs)
+    (fun p (v : Site) ↦ (portBits p).eval 0 (op.component.env (v.params ps)))
     (fun p hp ↦ expr_est hl (hg p hp))
   obtain ⟨c, _, hs⟩ := op.impl.tight
   have ht := (Est.const (a := valid cls) (k := 0) c).mul ((expr_est hl hc).add (.const 1))

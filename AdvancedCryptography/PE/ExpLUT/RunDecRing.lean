@@ -15,7 +15,7 @@ set_option linter.unusedSimpArgs false
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib
 
 /-- Ring element `r` of buffer `b`. -/
 def rv (N K : ℕ) (s : Store) (b : String) (r : ℕ) : RR N K :=
@@ -173,9 +173,9 @@ include hc in
 theorem ring_call {op : Op} {ps : List Size} {ins : List Ref} {out : Ref} {env : String → ℕ}
     {s : Store} (hsafe : Safe impl κ (.call op ps ins [out]) env) (hs : Fits impl κ env s)
     {N K n o : ℕ} (hK : 0 < K) (g : ℕ → RR N K)
-    (hmean : ∀ cs, op.ir.meaning (ps.map (·.eval κ env))
-      ((op.ir.inputs.zip ins).map fun q => rdRef κ s env q.2
-        (q.1.count.eval 0 (op.ir.env (ps.map (·.eval κ env))))) cs = [rlist N K n g])
+    (hmean : ∀ cs, op.component.meaning (ps.map (·.eval κ env))
+      ((op.component.inputs.zip ins).map fun q => rdRef κ s env q.2
+        (q.1.count.eval 0 (op.component.env (ps.map (·.eval κ env))))) cs = [rlist N K n g])
     (hidx : out.idx.eval κ env = o * N) :
     Good NF (fun s' => Fits impl κ env s' ∧ RingOut N K s s' out.buf o n g)
       (Node.run impl κ H (.call op ps ins [out]) env s) := by
@@ -184,9 +184,9 @@ theorem ring_call {op : Op} {ps : List Size} {ins : List Ref} {out : Ref} {env :
   refine good_mono NF ?_ (good_call_vals impl κ H NF hc hsafe hs (by simp))
   rintro s' ⟨hfit, hkeep, cs, hval⟩
   rw [hmean cs] at hval
-  have hlo' : op.ir.outputs.length = 1 := by simpa using hlo.symm
-  obtain ⟨p0, hp0⟩ : ∃ p0, op.ir.outputs = [p0] := by
-    match h : op.ir.outputs, hlo' with
+  have hlo' : op.component.outputs.length = 1 := by simpa using hlo.symm
+  obtain ⟨p0, hp0⟩ : ∃ p0, op.component.outputs = [p0] := by
+    match h : op.component.outputs, hlo' with
     | [p0], _ => exact ⟨p0, rfl⟩
   have hout0 := hout (p0, out) (by rw [hp0]; simp)
   obtain ⟨B, hB, hB1, -⟩ := (bufOK_iff _ _).mp hout0
@@ -194,9 +194,9 @@ theorem ring_call {op : Op} {ps : List Size} {ins : List Ref} {out : Ref} {env :
   obtain ⟨a', ha', hs'⟩ := hval (out, rlist N K n g) (by simp)
   rw [ha] at ha'
   cases ha'
-  have hlen : (rlist N K n g).length = p0.count.eval 0 (op.ir.env (ps.map (·.eval κ env))) := by
-    have h2 := (hshape ((op.ir.inputs.zip ins).map (fun q => rdRef κ s env q.2
-      (q.1.count.eval 0 (op.ir.env (ps.map (·.eval κ env)))))) cs).2
+  have hlen : (rlist N K n g).length = p0.count.eval 0 (op.component.env (ps.map (·.eval κ env))) := by
+    have h2 := (hshape ((op.component.inputs.zip ins).map (fun q => rdRef κ s env q.2
+      (q.1.count.eval 0 (op.component.env (ps.map (·.eval κ env)))))) cs).2
     rw [hmean, hp0] at h2
     exact (h2 (p0, rlist N K n g) (by simp)).1
   have hfit' : o * N + n * N ≤ a.size := by
@@ -250,9 +250,9 @@ theorem copy_ring {d src : Ref} {c : Size} {env : String → ℕ} {s : Store}
       rv_of_lookup ha1]
   · rw [rv_of_lookup hput, hd, relems_wr a2 od _ hlen hl', if_neg (by omega), rv_of_lookup ha2]
 
-/-! ### The ring IRs -/
+/-! ### The ring Components -/
 
-section IRs
+section Components
 
 variable {env : String → ℕ} {s : Store} {N K : ℕ} (hK : 0 < K)
 
@@ -269,7 +269,7 @@ theorem radd_ring {ps : List Size} {x y z : Ref} {n ox oy oz : ℕ}
   have hrd : (RAdd.inputs.zip [x, y]).map (fun q => rdRef κ s env q.2
       (q.1.count.eval 0 (RAdd.env [n, N, K]))) = [rdRef κ s env x (n * N), rdRef κ s env y (n * N)] := by
     simp only [RAdd, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-      Size.eval, IR.env, lookup_cons_ite]
+      Size.eval, Component.env, lookup_cons_ite]
     simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some]
   change RAdd.meaning _ _ cs = _
   rw [hrd]
@@ -290,7 +290,7 @@ theorem rsub_ring {ps : List Size} {x y z : Ref} {n ox oy oz : ℕ}
   have hrd : (RSub.inputs.zip [x, y]).map (fun q => rdRef κ s env q.2
       (q.1.count.eval 0 (RSub.env [n, N, K]))) = [rdRef κ s env x (n * N), rdRef κ s env y (n * N)] := by
     simp only [RSub, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-      Size.eval, IR.env, lookup_cons_ite]
+      Size.eval, Component.env, lookup_cons_ite]
     simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some]
   change RSub.meaning _ _ cs = _
   rw [hrd]
@@ -312,7 +312,7 @@ theorem matMulT_ring {ps : List Size} {x y z : Ref} {mm n p ox oy oz : ℕ}
   have hrd : (MatMulT.inputs.zip [x, y]).map (fun q => rdRef κ s env q.2
       (q.1.count.eval 0 (MatMulT.env [mm, n, p, N, K]))) = [rdRef κ s env x (mm * n * N), rdRef κ s env y (p * n * N)] := by
     simp only [MatMulT, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-      Size.eval, IR.env, lookup_cons_ite]
+      Size.eval, Component.env, lookup_cons_ite]
     simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some]
   change MatMulT.meaning _ _ cs = _
   rw [hrd]
@@ -339,7 +339,7 @@ theorem vecMat_ring {ps : List Size} {x y z : Ref} {mm n ox oy oz : ℕ}
   have hrd : (VecMat.inputs.zip [x, y]).map (fun q => rdRef κ s env q.2
       (q.1.count.eval 0 (VecMat.env [mm, n, N, K]))) = [rdRef κ s env x (mm * N), rdRef κ s env y (mm * n * N)] := by
     simp only [VecMat, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-      Size.eval, IR.env, lookup_cons_ite]
+      Size.eval, Component.env, lookup_cons_ite]
     simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some]
   change VecMat.meaning _ _ cs = _
   rw [hrd]
@@ -362,7 +362,7 @@ theorem aut_ring {ps : List Size} {x z : Ref} {n W j neg ox oz : ℕ}
   have hrd : (Aut.inputs.zip [x]).map (fun q => rdRef κ s env q.2
       (q.1.count.eval 0 (Aut.env [n, N, K, W, j, neg]))) = [rdRef κ s env x (n * N)] := by
     simp only [Aut, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-      Size.eval, IR.env, lookup_cons_ite]
+      Size.eval, Component.env, lookup_cons_ite]
     simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some]
   change Aut.meaning _ _ cs = _
   rw [hrd]
@@ -383,7 +383,7 @@ theorem gInvT_ring {ps : List Size} {x z : Ref} {n ox oz : ℕ}
   have hrd : (GInvT.inputs.zip [x]).map (fun q => rdRef κ s env q.2
       (q.1.count.eval 0 (GInvT.env [n, N, K]))) = [rdRef κ s env x (2 * n * N)] := by
     simp only [GInvT, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-      Size.eval, IR.env, lookup_cons_ite]
+      Size.eval, Component.env, lookup_cons_ite]
     simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some]
   change GInvT.meaning _ _ cs = _
   rw [hrd]
@@ -409,7 +409,7 @@ theorem scaleG_ring {ps : List Size} {x y z : Ref} {mm ox oy oz : ℕ}
   have hrd : (ScaleG.inputs.zip [x, y]).map (fun q => rdRef κ s env q.2
       (q.1.count.eval 0 (ScaleG.env [mm, N, K]))) = [rdRef κ s env x (mm * N), rdRef κ s env y (2 * N)] := by
     simp only [ScaleG, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-      Size.eval, IR.env, lookup_cons_ite]
+      Size.eval, Component.env, lookup_cons_ite]
     simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some]
   change ScaleG.meaning _ _ cs = _
   rw [hrd]
@@ -421,7 +421,7 @@ theorem scaleG_ring {ps : List Size} {x y z : Ref} {mm ox oy oz : ℕ}
   rw [relems_rdRef hx (Nat.mul_le_mul_right _ (show q / (2 * K) + 1 ≤ mm by omega)),
     relems_rdRef hy (Nat.mul_le_mul_right _ (show q % (2 * K) / K + 1 ≤ 2 by omega))]
 
-end IRs
+end Components
 
 end Run
 

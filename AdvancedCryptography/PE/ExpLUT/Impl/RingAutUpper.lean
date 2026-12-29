@@ -8,8 +8,8 @@ namespace AdvancedCryptography.ExpLUT.Arch
 
 namespace AutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.IRMachines.ExpLUTAut
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.ComponentMachines.ExpLUTAut
 open SigabaNeo.Lattices (gGen)
 
 /-- The steps per element and unit of word length. -/

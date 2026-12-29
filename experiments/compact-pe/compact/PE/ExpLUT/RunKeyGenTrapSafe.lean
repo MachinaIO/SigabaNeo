@@ -14,7 +14,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGC2.Words
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch Finset
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch Finset
 open AdvancedCryptography.ExpLUT.Arch.EncRun
 
 variable {D : Dims}
@@ -52,27 +52,27 @@ section Safety
 
 variable (impl : Implementation) (κ : ℕ)
 
-theorem outShape_short (o : Short.Op) (K : ℕ) : OutShape (Short.ir o) [K] :=
+theorem outShape_short (o : Short.Op) (K : ℕ) : OutShape (Short.component o) [K] :=
   outShape_one _ _ _ rfl (fun xs _ => [Short.value o (par [K] 0) ((port xs 0).getD 0 0)
       ((port xs 1).getD 0 0)]) (fun _ _ => rfl)
-    (fun _ _ => by simp [Short.ir, IR.env, pt, Size.eval, par])
+    (fun _ _ => by simp [Short.component, Component.env, pt, Size.eval, par])
     (fun _ _ y hy => by
       simp only [List.mem_singleton] at hy
       subst hy
-      simpa [Short.ir, IR.env, pt, Size.eval, par] using Short.value_lt o K _ _)
+      simpa [Short.component, Component.env, pt, Size.eval, par] using Short.value_lt o K _ _)
 
 /-- A word operation reading and writing one element of `K`-bit buffers is safe. -/
-theorem safe_word (o : Short.Op) (imp : Impl (Short.ir o)) {env : String → ℕ} {r0 r1 ro : Ref}
+theorem safe_word (o : Short.Op) (imp : Impl (Short.component o)) {env : String → ℕ} {r0 r1 ro : Ref}
     {L0 L1 Lo : Size}
     (h0 : impl.buffer? r0.buf = some ⟨r0.buf, L0, "K"⟩) (l0 : r0.idx.eval κ env + 1 ≤ L0.eval κ env)
     (h1 : impl.buffer? r1.buf = some ⟨r1.buf, L1, "K"⟩) (l1 : r1.idx.eval κ env + 1 ≤ L1.eval κ env)
     (ho : impl.buffer? ro.buf = some ⟨ro.buf, Lo, "K"⟩) (lo : ro.idx.eval κ env + 1 ≤ Lo.eval κ env) :
-    Safe impl κ (.call ⟨Short.ir o, imp⟩ ["K"] [r0, r1] [ro]) env := by
-  have eK : ((Short.ir o).env ((["K"] : List Size).map (·.eval κ env))) "K" = env "K" :=
+    Safe impl κ (.call ⟨Short.component o, imp⟩ ["K"] [r0, r1] [ro]) env := by
+  have eK : ((Short.component o).env ((["K"] : List Size).map (·.eval κ env))) "K" = env "K" :=
     Short.env_K o _
   refine ⟨rfl, rfl, ?_, fun _ => rfl, outShape_short o _, ?_⟩
   · intro q hq
-    simp only [Short.ir, pt, List.zip_cons_cons, List.zip_nil_left, List.mem_cons,
+    simp only [Short.component, pt, List.zip_cons_cons, List.zip_nil_left, List.mem_cons,
       List.not_mem_nil, or_false] at hq
     rcases hq with rfl | rfl
     · simp only [InOK, h0, bufOK_some]
@@ -80,13 +80,13 @@ theorem safe_word (o : Short.Op) (imp : Impl (Short.ir o)) {env : String → ℕ
     · simp only [InOK, h1, bufOK_some]
       exact ⟨l1, by simp only [Size.eval]; rw [eK]⟩
   · intro q hq
-    simp only [Short.ir, pt, List.zip_cons_cons, List.zip_nil_left, List.mem_cons,
+    simp only [Short.component, pt, List.zip_cons_cons, List.zip_nil_left, List.mem_cons,
       List.not_mem_nil, or_false] at hq
     subst hq
     simp only [OutOK, ho, bufOK_some]
     exact ⟨lo, by simp only [Size.eval]; rw [eK]⟩
 
-theorem safe_zip (o : Short.Op) (imp : Impl (Short.ir o)) {env : String → ℕ} {i0 i1 io : Index}
+theorem safe_zip (o : Short.Op) (imp : Impl (Short.component o)) {env : String → ℕ} {i0 i1 io : Index}
     {n : Size} {p0 p1 po c Lb : ℕ}
     (hsB : impl.buffer? "sB" = some ⟨"sB", .mul "BC" "N", "K"⟩) (hv : NoBufVar impl "zi")
     (hL : ∀ z, (Size.mul "BC" "N").eval κ (bindVar env "zi" z) = Lb)
@@ -254,26 +254,26 @@ theorem trapBC (S κ : ℕ) : envG S κ "BC" = (dims S κ).mb + (dims S κ).K :=
 theorem trapTn (S κ : ℕ) : envG S κ "Tn" = (dims S κ).mb * (dims S κ).K := by
   rw [env_Tn, envD_mb, envD_K]
 
-theorem bufsOK_explut (S : ℕ) : BufsOK (explutGraph S) where
+theorem bufsOK_explut (S : ℕ) : BufsOK (explutCircuit S) where
   sB := rfl
   zk := rfl
   tr := rfl
-  it := by unfold NoBufVar; rw [buffers_explutGraph]; decide
-  zi := by unfold NoBufVar; rw [buffers_explutGraph]; decide
-  r := by unfold NoBufVar; rw [buffers_explutGraph]; decide
-  h := by unfold NoBufVar; rw [buffers_explutGraph]; decide
-  ci := by unfold NoBufVar; rw [buffers_explutGraph]; decide
-  cj := by unfold NoBufVar; rw [buffers_explutGraph]; decide
+  it := by unfold NoBufVar; rw [buffers_explutCircuit]; decide
+  zi := by unfold NoBufVar; rw [buffers_explutCircuit]; decide
+  r := by unfold NoBufVar; rw [buffers_explutCircuit]; decide
+  h := by unfold NoBufVar; rw [buffers_explutCircuit]; decide
+  ci := by unfold NoBufVar; rw [buffers_explutCircuit]; decide
+  cj := by unfold NoBufVar; rw [buffers_explutCircuit]; decide
 
 /-! ### `safe_keyMid` with the word-level term -/
 
-/-- The safety of the term at the sizes of the graph, in the form `sf_safe` leaves it. -/
+/-- The safety of the term at the sizes of the circuit, in the form `sf_safe` leaves it. -/
 theorem safe_trapTermW_G {S κ : ℕ} {E : String → ℕ} (h1 : E "K" = envG S κ "K")
     (h2 : E "N" = envG S κ "N") (h3 : E "mb" = envG S κ "mb") (h4 : E "W" = envG S κ "W")
     (h5 : E "NW" = envG S κ "NW") (h6 : E "BC" = envG S κ "BC") (h7 : E "Tn" = envG S κ "Tn")
     (h8 : E "i" < envG S κ "W") (h9 : E "j" < envG S κ "mb") (h10 : E "k" < envG S κ "K") :
-    Safe (explutGraph S) κ trapTermW E :=
-  safe_trapTermW (explutGraph S) κ (bufsOK_explut S)
+    Safe (explutCircuit S) κ trapTermW E :=
+  safe_trapTermW (explutCircuit S) κ (bufsOK_explut S)
     (D := dims S κ) (M := (dims S κ).mb) (W := 2 ^ (dims S κ).b) (V := envG S κ "NW")
     ⟨h1.trans (envD_K S κ), h2.trans (envD_N S κ), h3.trans (envD_mb S κ),
       h4.trans (envD_W S κ), h5⟩ (envE_NW S κ) (four_le_K S κ)
@@ -287,7 +287,7 @@ theorem safe_trapTermW_T {S κ : ℕ} {T : Node} {E : String → ℕ} (hT : trap
     (h2 : E "N" = envG S κ "N") (h3 : E "mb" = envG S κ "mb") (h4 : E "W" = envG S κ "W")
     (h5 : E "NW" = envG S κ "NW") (h6 : E "BC" = envG S κ "BC") (h7 : E "Tn" = envG S κ "Tn")
     (h8 : E "i" < envG S κ "W") (h9 : E "j" < envG S κ "mb") (h10 : E "k" < envG S κ "K") :
-    Safe (explutGraph S) κ T E :=
+    Safe (explutCircuit S) κ T E :=
   hT ▸ safe_trapTermW_G h1 h2 h3 h4 h5 h6 h7 h8 h9 h10
 
 /-- `sf_safe`, where a word-level trapdoor term (left folded) is closed by `safe_trapTerm_G`. -/
@@ -298,7 +298,7 @@ macro "sf_safe_trap" : tactic => `(tactic| (
   simp (config := {decide := true}) only [RAdd, RSub, MatMulT, VecMat, Aut, GInvT, GDec, ScaleG, MonoMul, EncBit, LutCoefs, Decode, InBox, Mask, SampleBox, Pack, Unpack, Frame, Const, RotBlocks, Field, TableParse,
     List.length_cons, List.length_nil, List.zip_cons_cons, List.zip_nil_left, List.mem_cons,
     List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, InOK, OutOK, MoveOK, OneOK, bufOK_some,
-    bufsf_sin, bufsf_sout, bufsf_ein, bufsf_eout, bufsf_kin, bufsf_kout, bufsf_din, bufsf_dout, bufsf_xlen, bufsf_klen, bufsf_dlen, bufsf_klo, bufsf_flen, bufsf_fok, bufsf_tok, bufsf_vok, bufsf_bok, bufsf_zbit, bufsf_mu, bufsf_wM, bufsf_wS, bufsf_wC, bufsf_wT, bufsf_wX, bufsf_wU, bufsf_xb, bufsf_tab, bufsf_mode, bufsf_mpk, bufsf_tr, bufsf_ct, bufsf_key, bufsf_one, bufsf_r1, bufsf_acc, bufsf_e10, bufsf_e01, bufsf_sv, bufsf_sw, bufsf_g0, bufsf_g1, bufsf_x1, bufsf_x2, bufsf_x3, bufsf_g2, bufsf_ck, bufsf_ccur, bufsf_Acur, bufsf_Ak, bufsf_Mid, bufsf_Gc, bufsf_Cm, bufsf_aG, bufsf_tA, bufsf_zero, bufsf_VA, bufsf_VM, bufsf_VC, bufsf_VG, bufsf_big, bufsf_big2, bufsf_Ar, bufsf_cr, bufsf_coef, bufsf_yk, bufsf_gk, bufsf_tg, bufsf_zk, bufsf_sB, bufsf_sT, IR.env, lookup_cons_ite, pt, Index.eval, List.sum_nil, List.sum_cons, Size.eval,
+    bufsf_sin, bufsf_sout, bufsf_ein, bufsf_eout, bufsf_kin, bufsf_kout, bufsf_din, bufsf_dout, bufsf_xlen, bufsf_klen, bufsf_dlen, bufsf_klo, bufsf_flen, bufsf_fok, bufsf_tok, bufsf_vok, bufsf_bok, bufsf_zbit, bufsf_mu, bufsf_wM, bufsf_wS, bufsf_wC, bufsf_wT, bufsf_wX, bufsf_wU, bufsf_xb, bufsf_tab, bufsf_mode, bufsf_mpk, bufsf_tr, bufsf_ct, bufsf_key, bufsf_one, bufsf_r1, bufsf_acc, bufsf_e10, bufsf_e01, bufsf_sv, bufsf_sw, bufsf_g0, bufsf_g1, bufsf_x1, bufsf_x2, bufsf_x3, bufsf_g2, bufsf_ck, bufsf_ccur, bufsf_Acur, bufsf_Ak, bufsf_Mid, bufsf_Gc, bufsf_Cm, bufsf_aG, bufsf_tA, bufsf_zero, bufsf_VA, bufsf_VM, bufsf_VC, bufsf_VG, bufsf_big, bufsf_big2, bufsf_Ar, bufsf_cr, bufsf_coef, bufsf_yk, bufsf_gk, bufsf_tg, bufsf_zk, bufsf_sB, bufsf_sT, Component.env, lookup_cons_ite, pt, Index.eval, List.sum_nil, List.sum_cons, Size.eval,
     List.map_nil, List.map_cons, zero_add, add_zero, ite_true, ite_false, getD_some_sf,
     List.lookup_nil, le_refl, true_and, and_true, implies_true, Nat.mul_one, Nat.one_mul, bindVar]
   repeat' (first | apply And.intro | intro _ _)

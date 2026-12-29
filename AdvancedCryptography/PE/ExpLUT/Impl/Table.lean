@@ -16,13 +16,13 @@ all words, so the time is `Θ(R · B + M + Wl + log S + log b + 1)` with
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 
 namespace TableTM
 
 theorem implements :
-    (toIR (progM (relay TableParse prog))).Implements TableParse
+    (toComponent (progM (relay TableParse prog))).Implements TableParse
       fun ps => exactTime (relay TableParse prog) (canon TableParse 48 ps) :=
   implements_prog_seq TableParse body outp wf_body wf_outp coinFree_body coinFree_outp
     paramOrBlank obp_body obl_outp (fun _ => rfl) (by simp [TableParse])

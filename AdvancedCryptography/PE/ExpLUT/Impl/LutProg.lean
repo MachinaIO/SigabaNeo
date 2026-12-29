@@ -2,7 +2,7 @@ import PE.ExpLUT.Impl.LutMath
 import PE.ExpLUT.Impl.Arith.Elem
 import PE.ExpLUT.Impl.Arith.Rep
 import PE.ExpLUT.Impl.Ring.Gate
-import SigabaNeoStd.Machines.IRMachine.Unary
+import SigabaNeoStd.Machines.ComponentMachine.Unary
 import SigabaNeoStd.Machines.Prog.RegMacros
 
 /-!
@@ -36,8 +36,8 @@ those phases are oblivious; `setup` branches only on the public words of the par
 
 namespace AdvancedCryptography.ExpLUT.Arch.LutTM
 
-open SigabaNeo SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith
 
 /-! ### Digit operations -/
 

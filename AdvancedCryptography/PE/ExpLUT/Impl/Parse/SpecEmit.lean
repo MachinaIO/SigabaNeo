@@ -9,7 +9,7 @@ prefix is no prefix of `w`, or no check failed, the emitted prefix `E` is a pref
 cursor is at cell `|E|`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
 open SigabaNeo.Tape
 
@@ -181,4 +181,4 @@ theorem okOf_emits_cellsOf (l : List (Bool × List Bool)) (w junk : List Bool) :
     (Or.inr ⟨rfl, List.nil_prefix, by simp [rotL]⟩)
   simpa using h
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

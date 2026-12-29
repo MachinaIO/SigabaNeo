@@ -18,7 +18,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib Arch
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch
 
 /-- The names of the scratch buffers. -/
 def kscrL : List String :=
@@ -88,7 +88,7 @@ theorem run_seq_key (env : String → ℕ) (F : String → List ℕ) (hF : KFits
           (decide (bpStates (C.oenv "S") (C.oenv "b")
             ((tableParse (C.oenv "S") (C.oenv "b") (C.oenv "kk") w).getD 1 []) (F "r.xb")
             (C.oenv "kk") ≠ 0)).toNat sv ≠ 0 then F "r.Kn" else F "r.zw")
-      (Node.run (rgraph C A kA a) kA HB (.seq [ownNode C "key", clear1 C]) env
+      (Node.run (rcircuit C A kA a) kA HB (.seq [ownNode C "key", clear1 C]) env
         (Eg C F ++ s.prefixed ap)) := by
   simp only [Node.run_seq, Node.runAll_cons, Node.runAll_nil]
   refine good_bind nfNB (run_key C A kA a s env F hF w hw hL hq hql sv hsel) fun s1 h1 => ?_

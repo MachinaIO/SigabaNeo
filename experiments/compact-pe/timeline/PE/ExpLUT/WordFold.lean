@@ -15,7 +15,7 @@ to initialize the borrow from a delayed direction plane.
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordFold
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds scanTo writes_before writes_frame writes_other)
 open Timeline (mux mux_run entire)
 open BitPlanes (plane mask)
@@ -483,7 +483,7 @@ def program (S : ℕ) : Implementation where
 set_option maxRecDepth 30000
 set_option maxHeartbeats 2000000
 
--- As in FoldScan, the kernel checks both graph reductions by reflexivity.
+-- As in FoldScan, the kernel checks both circuit reductions by reflexivity.
 theorem valid (S : ℕ) : (program S).Valid := by
   run_tac
     let pf ← Lean.Meta.mkEqRefl (Lean.toExpr ([] : List String))

@@ -6,7 +6,7 @@ set_option maxRecDepth 100000
 set_option maxHeartbeats 1000000
 
 namespace AdvancedCryptography.ExpLUT.Arch
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
 namespace PKRows
 

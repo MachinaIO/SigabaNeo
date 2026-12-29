@@ -95,8 +95,8 @@ class Experiment(unittest.TestCase):
             # The namespace change affects some hashes. Compare every named
             # group and its cost in addition to the overall multiplicities.
             self.assertCountEqual(
-                [(ir["names"], ir["rate"]) for ir in archived["uniqueIRs"]],
-                [(ir["names"], ir["rate"]) for ir in native["uniqueIRs"]],
+                [(component["names"], component["rate"]) for component in archived["uniqueComponents"]],
+                [(component["names"], component["rate"]) for component in native["uniqueComponents"]],
             )
 
     def test_scores(self):
@@ -105,12 +105,12 @@ class Experiment(unittest.TestCase):
                 score = json.loads(path.read_bytes())
                 reference = json.loads((path.parent / "problem.json").read_bytes())
                 self.assertEqual(score["problem"], reference["problem"])
-                self.assertEqual(score["order"], ["enc", "dec", "keyGen", "setup", "uniqueIR"])
+                self.assertEqual(score["order"], ["enc", "dec", "keyGen", "setup", "uniqueComponent"])
                 self.assertEqual(score_pe.pack(score["rates"]), score["score"])
-                irs = score["uniqueIRs"]
-                self.assertEqual(len({v["hash"] for v in irs}), len(irs))
-                self.assertEqual(len(irs), score["uniqueIRCount"])
-                counts = Counter(tuple(v["rate"]) for v in irs)
+                components = score["uniqueComponents"]
+                self.assertEqual(len({v["hash"] for v in components}), len(components))
+                self.assertEqual(len(components), score["uniqueIRCount"])
+                counts = Counter(tuple(v["rate"]) for v in components)
                 self.assertEqual(score["uniqueIRSum"], [
                     {"d": d, "e": e, "count": counts[d, e]} for d, e in sorted(counts, reverse=True)
                 ])

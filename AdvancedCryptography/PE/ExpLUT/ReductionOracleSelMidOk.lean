@@ -19,7 +19,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib Arch Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Arch Dim
   Arch.EncRun
 
 variable {C : Consts}
@@ -109,7 +109,7 @@ theorem selMid_ok' : SelMid' := by
   have hrep : SRep C F0 (sigI F0) :=
     srep_F0 inst F0 hiaB hivB hiad hivd hiaH hivH he10 he01 hg0 hg1 hz
   have hdet : ∀ c1 c2 c3 c4 c5 c6 c7 c8 : List Bool, ∃ F',
-      Node.runAll (rgraph C A kA a) kA HB (detBody C) env
+      Node.runAll (rcircuit C A kA a) kA HB (detBody C) env
           (Eg C (sampP (F0, sigI F0) c1 c2 c3 c4 c5 c6 c7 c8).1 ++ s.prefixed ap) =
         pure (Eg C F' ++ s.prefixed ap) ∧
       ∃ σ', SRep C F' σ' ∧ DetFacts C.D C.κ C.S (fun t => xb.getD t 0)

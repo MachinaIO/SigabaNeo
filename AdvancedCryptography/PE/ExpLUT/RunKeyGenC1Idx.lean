@@ -11,7 +11,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGC1
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 theorem getD_flatMap_unif {α β : Type*} (l : List α) (g : α → List β) (L : ℕ)
     (hL : ∀ x, (g x).length = L) (d : β) {i j : ℕ} (hi : i < l.length) (hj : j < L) :

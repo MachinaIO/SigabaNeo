@@ -12,7 +12,7 @@ for both directions.
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid Finset
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Grid Finset
 
 variable {D : Dims} {κ : ℕ} {p : Plan} {e : Env} {s t u : Bank D} {inv : Bool}
   {rows : Rows D} {xs ys : List String} {b : String}

@@ -1,8 +1,8 @@
-import PE.ExpLUT.ReductionIR
-import PE.ExpLUT.IR
-import SigabaNeoStd.Graph.Ops.Basic
+import PE.ExpLUT.ReductionComponent
+import PE.ExpLUT.Component
+import SigabaNeoStd.Circuit.Ops.Basic
 import PE.ExpLUT.Impl.Red.Blocks
-import SigabaNeoStd.Machines.IRMachine.Unary
+import SigabaNeoStd.Machines.ComponentMachine.Unary
 
 /-!
 # The program of the `BPRun` machine
@@ -31,8 +31,8 @@ of bit branches between programs of the same skeleton.
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTRed SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTRed SigabaNeo.ComponentMachines.ExpLUTArith
 
 namespace BPRunTM
 

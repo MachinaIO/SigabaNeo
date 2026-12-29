@@ -17,7 +17,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Matrix Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 section Env
@@ -54,7 +54,7 @@ theorem tail_safeAll_append {impl : Implementation} {κ : ℕ} {env : String →
   | _ :: a, b, h => tail_safeAll_append a b h.2
 
 theorem tail_safe (S κ : ℕ) :
-    Safe (explutGraph S) κ finalLoop (envG S κ) ∧ SafeAll (explutGraph S) κ decTail (envG S κ) := by
+    Safe (explutCircuit S) κ finalLoop (envG S κ) ∧ SafeAll (explutCircuit S) κ decTail (envG S κ) := by
   have h := safe_decMid S κ
   rw [decMid_eq] at h
   have h2 := tail_safeAll_append decConsts _ h.2
@@ -154,7 +154,7 @@ theorem tail_decode {ps : List Size} {x z : Ref} {env : String → ℕ} {s : Sto
   have hrd : (Decode.inputs.zip [x]).map (fun q => rdRef κ s env q.2
       (q.1.count.eval 0 (Decode.env [N, K]))) = [rdRef κ s env x N] := by
     simp only [Decode, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-      Size.eval, IR.env, lookup_cons_ite]
+      Size.eval, Component.env, lookup_cons_ite]
     simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some]
   rw [hps] at hval
   change ∀ q ∈ [z].zip (Decode.meaning _ _ cs), _ at hval
@@ -173,36 +173,36 @@ variable (S κ : ℕ) (H : Handler m) (NF : NoFail m) (hc : ∀ n, NF.P (H.coins
 
 include hc in
 theorem tail_inner_step (i k : ℕ) (s : Store) (cv mv kv gv : ℕ → RR (dims S κ).N (dims S κ).K)
-    (hsafe : Safe (explutGraph S) κ tail_inner (bindVar (bindVar (envG S κ) "i" i) "k" k))
-    (hs : Fits (explutGraph S) κ (bindVar (bindVar (envG S κ) "i" i) "k" k) s)
+    (hsafe : Safe (explutCircuit S) κ tail_inner (bindVar (bindVar (envG S κ) "i" i) "k" k))
+    (hs : Fits (explutCircuit S) κ (bindVar (bindVar (envG S κ) "i" i) "k" k) s)
     (hct : ∀ p, rv (dims S κ).N (dims S κ).K s "ct" p = cv p)
     (hmpk : ∀ p, rv (dims S κ).N (dims S κ).K s "mpk" p = mv p)
     (hkey : ∀ p, rv (dims S κ).N (dims S κ).K s "key" p = kv p)
     (hg1 : ∀ p, rv (dims S κ).N (dims S κ).K s "g1" p = gv p) :
-    Good NF (fun s' => Fits (explutGraph S) κ (bindVar (bindVar (envG S κ) "i" i) "k" k) s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ (bindVar (bindVar (envG S κ) "i" i) "k" k) s' ∧
         (∀ b, b ∉ writes tail_inner → s'.lookup b = s.lookup b) ∧
         rv (dims S κ).N (dims S κ).K s' "acc" 0 =
           rv (dims S κ).N (dims S κ).K s "acc" 0 + tail_tE (dims S κ) cv mv kv gv i k)
-      (Node.run (explutGraph S) κ H tail_inner (bindVar (bindVar (envG S κ) "i" i) "k" k) s) := by
+      (Node.run (explutCircuit S) κ H tail_inner (bindVar (bindVar (envG S κ) "i" i) "k" k) s) := by
   have hK := (dims S κ).K_pos
   obtain ⟨h1, h2, h3, h4, h5, -⟩ := hsafe
   rw [tail_inner, Node.run_seq]
   simp only [Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
-  refine good_bind NF (rsub_ring (explutGraph S) κ H NF hc hK h1 hs (N := (dims S κ).N) (n := nC2 (dims S κ))
+  refine good_bind NF (rsub_ring (explutCircuit S) κ H NF hc hK h1 hs (N := (dims S κ).N) (n := nC2 (dims S κ))
     (ox := ch (dims S κ) + k * nC2 (dims S κ))
     (oy := oH (dims S κ) + nC2 (dims S κ) + k * nM4 (dims S κ)) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev)) fun s1 ⟨hs1, o1⟩ => ?_
-  refine good_bind NF (aut_ring (explutGraph S) κ H NF hc hK h2 hs1 (N := (dims S κ).N) (n := nC2 (dims S κ))
+  refine good_bind NF (aut_ring (explutCircuit S) κ H NF hc hK h2 hs1 (N := (dims S κ).N) (n := nC2 (dims S κ))
     (W := 2 ^ (dims S κ).b) (j := i) (neg := 0) (ox := 0) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev)) fun s2 ⟨hs2, o2⟩ => ?_
-  refine good_bind NF (radd_ring (explutGraph S) κ H NF hc hK h3 hs2 (N := (dims S κ).N) (n := nC2 (dims S κ))
+  refine good_bind NF (radd_ring (explutCircuit S) κ H NF hc hK h3 hs2 (N := (dims S κ).N) (n := nC2 (dims S κ))
     (ox := 0) (oy := 0) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev)) fun s3 ⟨hs3, o3⟩ => ?_
-  refine good_bind NF (vecMat_ring (explutGraph S) κ H NF hc hK h4 hs3 (N := (dims S κ).N) (mm := nC2 (dims S κ))
+  refine good_bind NF (vecMat_ring (explutCircuit S) κ H NF hc hK h4 hs3 (N := (dims S κ).N) (mm := nC2 (dims S κ))
     (n := 1) (ox := 0) (oy := kE (dims S κ) + i * (nJ2 (dims S κ) * nC2 (dims S κ)) +
       k * nC2 (dims S κ)) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev)) fun s4 ⟨hs4, o4⟩ => ?_
-  refine good_mono NF ?_ (radd_ring (explutGraph S) κ H NF hc hK h5 hs4 (N := (dims S κ).N) (n := 1)
+  refine good_mono NF ?_ (radd_ring (explutCircuit S) κ H NF hc hK h5 hs4 (N := (dims S κ).N) (n := 1)
     (ox := 0) (oy := 0) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev))
   rintro s5 ⟨hs5, o5⟩
@@ -235,22 +235,22 @@ theorem tail_inner_step (i k : ℕ) (s : Store) (cv mv kv gv : ℕ → RR (dims 
 
 include hc in
 theorem tail_inner_loop (i : ℕ) (s : Store) (cv mv kv gv : ℕ → RR (dims S κ).N (dims S κ).K)
-    (hsafe : Safe (explutGraph S) κ (.loop "k" "J2" tail_inner) (bindVar (envG S κ) "i" i))
-    (hs : Fits (explutGraph S) κ (bindVar (envG S κ) "i" i) s)
+    (hsafe : Safe (explutCircuit S) κ (.loop "k" "J2" tail_inner) (bindVar (envG S κ) "i" i))
+    (hs : Fits (explutCircuit S) κ (bindVar (envG S κ) "i" i) s)
     (hct : ∀ p, rv (dims S κ).N (dims S κ).K s "ct" p = cv p)
     (hmpk : ∀ p, rv (dims S κ).N (dims S κ).K s "mpk" p = mv p)
     (hkey : ∀ p, rv (dims S κ).N (dims S κ).K s "key" p = kv p)
     (hg1 : ∀ p, rv (dims S κ).N (dims S κ).K s "g1" p = gv p) :
-    Good NF (fun s' => Fits (explutGraph S) κ (bindVar (envG S κ) "i" i) s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ (bindVar (envG S κ) "i" i) s' ∧
         (∀ b, b ∉ writes tail_inner → s'.lookup b = s.lookup b) ∧
         rv (dims S κ).N (dims S κ).K s' "acc" 0 = rv (dims S κ).N (dims S κ).K s "acc" 0 +
           ∑ k ∈ Finset.range (nJ2 (dims S κ)), tail_tE (dims S κ) cv mv kv gv i k)
-      (Node.run (explutGraph S) κ H (.loop "k" "J2" tail_inner) (bindVar (envG S κ) "i" i) s) := by
+      (Node.run (explutCircuit S) κ H (.loop "k" "J2" tail_inner) (bindVar (envG S κ) "i" i) s) := by
   obtain ⟨hnb, hb⟩ := hsafe
   have hJ : (Size.var "J2").eval κ (bindVar (envG S κ) "i" i) = nJ2 (dims S κ) := by tail_ev
-  have key := tail_good_loop (explutGraph S) κ H NF (i := "k") (n := "J2") (b := tail_inner)
+  have key := tail_good_loop (explutCircuit S) κ H NF (i := "k") (n := "J2") (b := tail_inner)
     (env := bindVar (envG S κ) "i" i) (s := s)
-    (fun k s' => Fits (explutGraph S) κ (bindVar (envG S κ) "i" i) s' ∧
+    (fun k s' => Fits (explutCircuit S) κ (bindVar (envG S κ) "i" i) s' ∧
         (∀ b, b ∉ writes tail_inner → s'.lookup b = s.lookup b) ∧
         rv (dims S κ).N (dims S κ).K s' "acc" 0 = rv (dims S κ).N (dims S κ).K s "acc" 0 +
           ∑ k' ∈ Finset.range k, tail_tE (dims S κ) cv mv kv gv i k')
@@ -278,21 +278,21 @@ include hc in
 /-- Accumulate a B block directly into the incoming sum. The empty prefix
 preserves that sum. Only the original scratch ring and accumulator can change. -/
 theorem tail_dot_loop (i : ℕ) (s : Store)
-    (hsafe : Safe (explutGraph S) κ (.loop "j" "BC" decDotBody) (bindVar (envG S κ) "i" i))
-    (hs : Fits (explutGraph S) κ (bindVar (envG S κ) "i" i) s) :
-    Good NF (fun s' => Fits (explutGraph S) κ (bindVar (envG S κ) "i" i) s' ∧
+    (hsafe : Safe (explutCircuit S) κ (.loop "j" "BC" decDotBody) (bindVar (envG S κ) "i" i))
+    (hs : Fits (explutCircuit S) κ (bindVar (envG S κ) "i" i) s) :
+    Good NF (fun s' => Fits (explutCircuit S) κ (bindVar (envG S κ) "i" i) s' ∧
         (∀ b, b ≠ "r1" → b ≠ "acc" → s'.lookup b = s.lookup b) ∧
         rv (dims S κ).N (dims S κ).K s' "acc" 0 = rv (dims S κ).N (dims S κ).K s "acc" 0 +
           ∑ a ∈ Finset.range (nBC (dims S κ)),
             rv (dims S κ).N (dims S κ).K s "sB" a *
             rv (dims S κ).N (dims S κ).K s "key" (i * nBC (dims S κ) + a))
-      (Node.run (explutGraph S) κ H (.loop "j" "BC" decDotBody) (bindVar (envG S κ) "i" i) s) := by
+      (Node.run (explutCircuit S) κ H (.loop "j" "BC" decDotBody) (bindVar (envG S κ) "i" i) s) := by
   obtain ⟨hnb, hb⟩ := hsafe
   have hK := (dims S κ).K_pos
   have hB : (Size.var "BC").eval κ (bindVar (envG S κ) "i" i) = nBC (dims S κ) := by tail_ev
-  have key := tail_good_loop (explutGraph S) κ H NF (i := "j") (n := "BC") (b := decDotBody)
+  have key := tail_good_loop (explutCircuit S) κ H NF (i := "j") (n := "BC") (b := decDotBody)
     (env := bindVar (envG S κ) "i" i) (s := s)
-    (fun j t => Fits (explutGraph S) κ (bindVar (envG S κ) "i" i) t ∧
+    (fun j t => Fits (explutCircuit S) κ (bindVar (envG S κ) "i" i) t ∧
         (∀ b, b ≠ "r1" → b ≠ "acc" → t.lookup b = s.lookup b) ∧
         rv (dims S κ).N (dims S κ).K t "acc" 0 = rv (dims S κ).N (dims S κ).K s "acc" 0 +
           ∑ a ∈ Finset.range j, rv (dims S κ).N (dims S κ).K s "sB" a *
@@ -301,11 +301,11 @@ theorem tail_dot_loop (i : ℕ) (s : Store)
       obtain ⟨hm, hadd, -⟩ := hb j hj
       rw [decDotBody, Node.run_seq]
       simp only [Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
-      refine good_bind NF (vecMat_ring (explutGraph S) κ H NF hc hK hm
+      refine good_bind NF (vecMat_ring (explutCircuit S) κ H NF hc hK hm
         ((fits_bindVar _ κ j hnb t).mpr ht) (N := (dims S κ).N)
         (mm := 1) (n := 1) (ox := j) (oy := i * nBC (dims S κ) + j) (oz := 0)
         (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev)) fun u ⟨hu, prod⟩ => ?_
-      refine good_mono NF ?_ (radd_ring (explutGraph S) κ H NF hc hK hadd hu
+      refine good_mono NF ?_ (radd_ring (explutCircuit S) κ H NF hc hK hadd hu
         (N := (dims S κ).N) (n := 1) (ox := 0) (oy := 0) (oz := 0)
         (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev))
       rintro v ⟨hv, total⟩
@@ -330,25 +330,25 @@ include hc in
 /-- The subtraction `sB_a = ct_a − mpk_{BC + a}`, one ring element per call. Only `sB` changes,
 and only its first `BC` elements. -/
 theorem tail_sub_loop (i : ℕ) (s : Store)
-    (hsafe : Safe (explutGraph S) κ tail_sub (bindVar (envG S κ) "i" i))
-    (hs : Fits (explutGraph S) κ (bindVar (envG S κ) "i" i) s) :
-    Good NF (fun s' => Fits (explutGraph S) κ (bindVar (envG S κ) "i" i) s' ∧
+    (hsafe : Safe (explutCircuit S) κ tail_sub (bindVar (envG S κ) "i" i))
+    (hs : Fits (explutCircuit S) κ (bindVar (envG S κ) "i" i) s) :
+    Good NF (fun s' => Fits (explutCircuit S) κ (bindVar (envG S κ) "i" i) s' ∧
         RingOut (dims S κ).N (dims S κ).K s s' "sB" 0 (nBC (dims S κ))
           (fun r => rv (dims S κ).N (dims S κ).K s "ct" (0 + r) -
             rv (dims S κ).N (dims S κ).K s "mpk" (nBC (dims S κ) + r)))
-      (Node.run (explutGraph S) κ H tail_sub (bindVar (envG S κ) "i" i) s) := by
+      (Node.run (explutCircuit S) κ H tail_sub (bindVar (envG S κ) "i" i) s) := by
   unfold tail_sub at hsafe ⊢
   obtain ⟨hnb, hb⟩ := hsafe
   have hK := (dims S κ).K_pos
   have hB : (Size.var "BC").eval κ (bindVar (envG S κ) "i" i) = nBC (dims S κ) := by tail_ev
-  have key := tail_good_loop (explutGraph S) κ H NF (i := "k") (n := "BC") (b := tail_subCall)
+  have key := tail_good_loop (explutCircuit S) κ H NF (i := "k") (n := "BC") (b := tail_subCall)
     (env := bindVar (envG S κ) "i" i) (s := s)
-    (fun j t => Fits (explutGraph S) κ (bindVar (envG S κ) "i" i) t ∧
+    (fun j t => Fits (explutCircuit S) κ (bindVar (envG S κ) "i" i) t ∧
       RingOut (dims S κ).N (dims S κ).K s t "sB" 0 j
         (fun r => rv (dims S κ).N (dims S κ).K s "ct" (0 + r) -
           rv (dims S κ).N (dims S κ).K s "mpk" (nBC (dims S κ) + r)))
     (fun j hj t ⟨ht, hf, hv, hout⟩ => by
-      refine good_mono NF ?_ (rsub_ring (explutGraph S) κ H NF hc hK (hb j hj)
+      refine good_mono NF ?_ (rsub_ring (explutCircuit S) κ H NF hc hK (hb j hj)
         ((fits_bindVar _ κ j hnb t).mpr ht) (N := (dims S κ).N) (n := 1) (ox := j)
         (oy := nBC (dims S κ) + j) (oz := j) (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev))
       rintro u ⟨hu, o⟩
@@ -370,19 +370,19 @@ theorem tail_sub_loop (i : ℕ) (s : Store)
 
 include hc in
 theorem tail_outer_step (i : ℕ) (s : Store) (cv mv kv gv : ℕ → RR (dims S κ).N (dims S κ).K)
-    (hsafe : Safe (explutGraph S) κ (.seq (tail_pre ++ [.loop "k" "J2" tail_inner]))
+    (hsafe : Safe (explutCircuit S) κ (.seq (tail_pre ++ [.loop "k" "J2" tail_inner]))
       (bindVar (envG S κ) "i" i))
-    (hs : Fits (explutGraph S) κ (bindVar (envG S κ) "i" i) s)
+    (hs : Fits (explutCircuit S) κ (bindVar (envG S κ) "i" i) s)
     (hct : ∀ p, rv (dims S κ).N (dims S κ).K s "ct" p = cv p)
     (hmpk : ∀ p, rv (dims S κ).N (dims S κ).K s "mpk" p = mv p)
     (hkey : ∀ p, rv (dims S κ).N (dims S κ).K s "key" p = kv p)
     (hg1 : ∀ p, rv (dims S κ).N (dims S κ).K s "g1" p = gv p) :
-    Good NF (fun s' => Fits (explutGraph S) κ (bindVar (envG S κ) "i" i) s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ (bindVar (envG S κ) "i" i) s' ∧
         (∀ b, b ∉ writes (.seq (tail_pre ++ [.loop "k" "J2" tail_inner])) →
           s'.lookup b = s.lookup b) ∧
         rv (dims S κ).N (dims S κ).K s' "acc" 0 =
           rv (dims S κ).N (dims S κ).K s "acc" 0 + tail_tI (dims S κ) cv mv kv gv i)
-      (Node.run (explutGraph S) κ H (.seq (tail_pre ++ [.loop "k" "J2" tail_inner]))
+      (Node.run (explutCircuit S) κ H (.seq (tail_pre ++ [.loop "k" "J2" tail_inner]))
         (bindVar (envG S κ) "i" i) s) := by
   have hK := (dims S κ).K_pos
   obtain ⟨h1, h2, h3, h5, -⟩ := hsafe
@@ -440,9 +440,9 @@ theorem tailSpec (S κ : ℕ) : TailSpec S κ := by
       c ∉ writes (.seq (tail_pre ++ [.loop "k" "J2" tail_inner])) := by
     simp [tail_pre, tail_sub, tail_subCall, decDotBody, tail_inner, writes, writesAll]
   -- the loop over the exponents
-  have key := tail_good_loop (explutGraph S) κ H NF (i := "i") (n := "W")
+  have key := tail_good_loop (explutCircuit S) κ H NF (i := "i") (n := "W")
     (b := .seq (tail_pre ++ [.loop "k" "J2" tail_inner])) (env := envG S κ) (s := s0)
-    (fun i s' => Fits (explutGraph S) κ (envG S κ) s' ∧
+    (fun i s' => Fits (explutCircuit S) κ (envG S κ) s' ∧
         (∀ b, b ∉ writes (.seq (tail_pre ++ [.loop "k" "J2" tail_inner])) →
           s'.lookup b = s0.lookup b) ∧
         rv (dims S κ).N (dims S κ).K s' "acc" 0 = ∑ i' ∈ Finset.range i,
@@ -468,22 +468,22 @@ theorem tailSpec (S κ : ℕ) : TailSpec S κ := by
   -- the tail
   obtain ⟨d1, d2, d3, d4, d5, d6, -⟩ := htail
   simp only [decTail, Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
-  refine good_bind NF (rsub_ring (explutGraph S) κ H NF hc hK d1 hsf (N := (dims S κ).N)
+  refine good_bind NF (rsub_ring (explutCircuit S) κ H NF hc hK d1 hsf (N := (dims S κ).N)
     (n := nC2 (dims S κ)) (ox := 0) (oy := nC2 (dims S κ)) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev)) fun s1 ⟨hs1, o1⟩ => ?_
-  refine good_bind NF (vecMat_ring (explutGraph S) κ H NF hc hK d2 hs1 (N := (dims S κ).N)
+  refine good_bind NF (vecMat_ring (explutCircuit S) κ H NF hc hK d2 hs1 (N := (dims S κ).N)
     (mm := nC2 (dims S κ)) (n := 1) (ox := 0) (oy := kL (dims S κ)) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev)) fun s2 ⟨hs2, o2⟩ => ?_
-  refine good_bind NF (radd_ring (explutGraph S) κ H NF hc hK d3 hs2 (N := (dims S κ).N)
+  refine good_bind NF (radd_ring (explutCircuit S) κ H NF hc hK d3 hs2 (N := (dims S κ).N)
     (n := 1) (ox := 0) (oy := 0) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev)) fun s3 ⟨hs3, o3⟩ => ?_
-  refine good_bind NF (rsub_ring (explutGraph S) κ H NF hc hK d4 hs3 (N := (dims S κ).N)
+  refine good_bind NF (rsub_ring (explutCircuit S) κ H NF hc hK d4 hs3 (N := (dims S κ).N)
     (n := 1) (ox := ccm (dims S κ) κ) (oy := od (dims S κ) κ + 1) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev)) fun s4 ⟨hs4, o4⟩ => ?_
-  refine good_bind NF (rsub_ring (explutGraph S) κ H NF hc hK d5 hs4 (N := (dims S κ).N)
+  refine good_bind NF (rsub_ring (explutCircuit S) κ H NF hc hK d5 hs4 (N := (dims S κ).N)
     (n := 1) (ox := 0) (oy := 0) (oz := 0)
     (by tail_ev) (by tail_ev) (by tail_ev) (by tail_ev)) fun s5 ⟨hs5, o5⟩ => ?_
-  refine good_mono NF ?_ (tail_decode (explutGraph S) κ H NF hc d6 hs5 (dims S κ).N_pos
+  refine good_mono NF ?_ (tail_decode (explutCircuit S) κ H NF hc d6 hs5 (dims S κ).N_pos
     (K := (dims S κ).K) (ox := 0) (by tail_ev) (by tail_ev))
   rintro s6 ⟨hs6, f6, a, ha, ha6⟩
   dsimp only at o1 o2 o3 o4 o5 f6 ha ha6

@@ -18,7 +18,7 @@ output layer reading `x_t`), given by its canonical table word `Growing.tableWor
 * `attr x : Pos κ → ℕ`: the byte values of the attribute;
 * `bpOfWord S t w`: the same program read off any word `w` (total), with
   **`bpOfWord_tableWord : bpOfWord S t (tableWord hS (t + 1) F) = bp hS F`**; its lookup tables are
-  read at the address directly (`table_bpOfWord_lt`, `table_bpOfWord_last`), so the graph computes
+  read at the address directly (`table_bpOfWord_lt`, `table_bpOfWord_last`), so the circuit computes
   the lookup coefficients from the word bits;
 * **`bp_wf`**: `(bp hS F).WF (2^{addr S})`, and `bpOfWord_wf` for every word;
 * **`eval_bp`**: `(bp hS F).eval (attr x) = if Growing.output hS (t+1) F x then 1 else 0`; so the

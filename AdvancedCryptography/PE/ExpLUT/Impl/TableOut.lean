@@ -9,8 +9,8 @@ The verdict is `okB` (`g2_mEnd`), the table the entries cut to `b` bits (`tab_mE
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 open scoped Prog
 open TableSpec
 
@@ -24,18 +24,18 @@ theorem mode_mEnd : (mEnd S b T M Wl W l).mode = List.replicate (T - 1) false ++
 
 theorem emitted_entV (t i : ℕ) (hi : i < t) :
     emitted S b (entV S W l i) =
-      (List.range (2 ^ b)).flatMap (fun u => IR.bitsBE b (entry S b t (W.take l) i u)) := by
+      (List.range (2 ^ b)).flatMap (fun u => Component.bitsBE b (entry S b t (W.take l) i u)) := by
   simp only [emitted, entV, entry, if_pos hi]
 
 theorem emitted_outV (t : ℕ) :
     emitted S b (outV W l (aw S * (2 ^ aw S * t))) =
-      (List.range (2 ^ b)).flatMap (fun u => IR.bitsBE b (entry S b t (W.take l) t u)) := by
+      (List.range (2 ^ b)).flatMap (fun u => Component.bitsBE b (entry S b t (W.take l) t u)) := by
   simp only [emitted, outV, entry, lt_irrefl, if_false]
   congr 1; funext u; congr 3; ring
 
 theorem tab_mEnd (hT : 1 ≤ T) : (mEnd S b T M Wl W l).tab =
     (List.range T).flatMap (fun i =>
-      (List.range (2 ^ b)).flatMap (fun u => IR.bitsBE b (entry S b (T - 1) (W.take l) i u))) := by
+      (List.range (2 ^ b)).flatMap (fun u => Component.bitsBE b (entry S b (T - 1) (W.take l) i u))) := by
   obtain ⟨t, rfl⟩ : ∃ t, T = t + 1 := ⟨T - 1, by omega⟩
   simp only [Nat.add_sub_cancel]
   have hZ := length_flatMap_range (fun i' => emitted S b (entV S W l i')) _
@@ -51,7 +51,7 @@ theorem tab_mEnd (hT : 1 ≤ T) : (mEnd S b T M Wl W l).tab =
   exact emitted_entV S b W l t i (List.mem_range.mp hi)
 
 theorem entW_eq_iff (hS : 0 < S) (i u p : ℕ) :
-    entW S W l i u = IR.bitsBE (aw S + 1) (blkv (aw S) (W.take l) p) ↔
+    entW S W l i u = Component.bitsBE (aw S + 1) (blkv (aw S) (W.take l) p) ↔
       ent S (aw S) (W.take l) (aw S * (2 ^ aw S * i + u)) = blkv (aw S) (W.take l) p := by
   have h1 : ent S (aw S) (W.take l) (aw S * (2 ^ aw S * i + u)) < S := Nat.mod_lt _ hS
   have h2 := blkv_lt (aw S) (W.take l) p
@@ -60,7 +60,7 @@ theorem entW_eq_iff (hS : 0 < S) (i u p : ℕ) :
   exact bitsBE_inj (by omega) (by omega)
 
 theorem outW_eq_iff (p0 u : ℕ) (x : Bool) :
-    outW S W l p0 u = IR.bitsBE (aw S + 1) x.toNat ↔ TableSpec.rd (W.take l) (p0 + u) = x := by
+    outW S W l p0 u = Component.bitsBE (aw S + 1) x.toNat ↔ TableSpec.rd (W.take l) (p0 + u) = x := by
   have h4 : 2 ≤ 2 ^ (aw S + 1) := Nat.le_self_pow (by omega) 2
   rw [outW, bitsBE_inj (by have := Bool.toNat_le (TableSpec.rd (W.take l) (p0 + u)); omega)
     (by have := Bool.toNat_le x; omega)]

@@ -14,7 +14,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Matrix
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 open AdvancedCryptography.ExpLUT.Arch
 
 /-! ### Stores -/
@@ -54,8 +54,8 @@ theorem fr_keep {s0 s s' : Store} {z : String} (hf : Fr s0 s) (hz : z ∈ writes
 
 end Stores
 
-theorem sz_full {S κ : ℕ} {env : String → ℕ} {s : Store} (hs : Fits (explutGraph S) κ env s)
-    {nm : String} {len w : Size} (hb : (explutGraph S).buffer? nm = some ⟨nm, len, w⟩) {k N : ℕ}
+theorem sz_full {S κ : ℕ} {env : String → ℕ} {s : Store} (hs : Fits (explutCircuit S) κ env s)
+    {nm : String} {len w : Size} (hb : (explutCircuit S).buffer? nm = some ⟨nm, len, w⟩) {k N : ℕ}
     (hl : len.eval κ env = k * N) : ∃ a, s.lookup nm = some a ∧ a.size = k * N := by
   obtain ⟨a, ha, hz⟩ := size_of_fits hs hb
   exact ⟨a, ha, hz.trans hl⟩
@@ -94,7 +94,7 @@ include hc in
 /-- **One term of the table**: `Acur ← Acur + A_j G⁻¹(α_j G)`. -/
 theorem lut_step {env : String → ℕ} (he : EnvA D κ env) {jj : ℕ} (hj : env "j" = jj)
     (hjj : jj < 2 ^ D.b) {s0 s : Store}
-    (hsafe : Safe (explutGraph S) κ lutBody env) (hs : Fits (explutGraph S) κ env s)
+    (hsafe : Safe (explutCircuit S) κ lutBody env) (hs : Fits (explutCircuit S) κ env s)
     (hb : Base mpk L s) (hfr : Fr s0 s)
     {α : ℕ → Rg D} (hcoef : HasR D.N D.K s "coef" (2 ^ D.b) α)
     {gAr : ℕ → Rg D} (hAr : HasR D.N D.K s "Ar" (2 ^ D.b * (4 * D.K)) gAr)
@@ -103,11 +103,11 @@ theorem lut_step {env : String → ℕ} (he : EnvA D κ env) {jj : ℕ} (hj : en
     {gaG : ℕ → Rg D} (haG : HasR D.N D.K s "aG" (4 * D.K) gaG)
     (Acc : Matrix (Fin 2) (Col (setting D).τ) (Rg D))
     (hA : HasR D.N D.K s "Acur" (4 * D.K) (matF D Acc)) :
-    Good NF (fun s' => Fits (explutGraph S) κ env s' ∧ Base mpk L s' ∧ Fr s0 s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ env s' ∧ Base mpk L s' ∧ Fr s0 s' ∧
         HasR D.N D.K s' "coef" (2 ^ D.b) α ∧ HasR D.N D.K s' "Ar" (2 ^ D.b * (4 * D.K)) gAr ∧
         (∃ g, HasR D.N D.K s' "aG" (4 * D.K) g) ∧
         HasR D.N D.K s' "Acur" (4 * D.K) (matF D (Acc + smulPK (setting D) (α jj) R)))
-      (Node.run (explutGraph S) κ H lutBody env s) := by
+      (Node.run (explutCircuit S) κ H lutBody env s) := by
   obtain ⟨h1, h2, h3, h4, h5, -⟩ := hsafe
   have he10 := hb.2.2.2.1
   have he01 := hb.2.2.2.2.1
@@ -145,7 +145,7 @@ theorem lut_step {env : String → ℕ} (he : EnvA D κ env) {jj : ℕ} (hj : en
   have hA4 : HasR D.N D.K s4 "Acur" (4 * D.K) (matF D Acc) :=
     hasR_of_eq hA ((hk4 _ (by decide)).trans ((hk3 _ (by decide)).trans
       ((hk2 _ (by decide)).trans (hk1 _ (by decide)))))
-  have hfin := call_full (explutGraph S) κ H NF hc h5 hs4 (size_of_hasR hA4) (r0_idx κ env "Acur")
+  have hfin := call_full (explutCircuit S) κ H NF hc h5 hs4 (size_of_hasR hA4) (r0_idx κ env "Acur")
     (Y_radd he s4 hA4 (r0_idx κ env "Acur") le_rfl htA (r0_idx κ env "tA") le_rfl Acc
       (smulPK (setting D) (α jj) R) (fun q _ => rfl) (fun q _ => rfl))
   refine good_mono NF (fun s5 h5 => ?_) hfin

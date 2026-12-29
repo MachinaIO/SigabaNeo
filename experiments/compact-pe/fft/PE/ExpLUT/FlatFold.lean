@@ -681,7 +681,7 @@ theorem product_eq {R r b : ℕ} (hR : r+depth r+3 ≤ R)
 
 /-! ### Work of the masked stages
 
-Charge each address step its standalone BitStage graph cost, including
+Charge each address step its standalone BitStage circuit cost, including
 snapshots. This subtotal excludes the public control planes and WordHalf.
 -/
 

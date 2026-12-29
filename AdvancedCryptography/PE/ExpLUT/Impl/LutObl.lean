@@ -10,8 +10,8 @@ chooses between programs of the same skeleton that write private tapes only.
 
 namespace AdvancedCryptography.ExpLUT.Arch.LutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith
 
 /-- The private tapes. -/
 def privT : Finset (Fin 68) :=

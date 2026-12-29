@@ -17,7 +17,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
 
 theorem idxOf_inst {α : Type} [DecidableEq α] {bq : BEq α} [@LawfulBEq α bq] (l : List α) (a : α) :
     @List.idxOf α instBEqOfDecidableEq a l = @List.idxOf α bq a l := by

@@ -12,8 +12,8 @@ row and `22` a swap buffer `U`. `mask` runs twice: the first row of `n` ring ele
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.Circuit.Ops.LogicTM SigabaNeo.ComponentMachines.ExpLUTRing Cslib Turing
 
 namespace GInvTTM
 
@@ -131,13 +131,13 @@ theorem run_outT (r : Rc) (K N : ℕ) (huK : r.uK = rep K) (huN : r.uN = rep N) 
 
 theorem run_prog (a0 a1 a2 : List Bool) (xs : List ℕ)
     (hxs : xs.length = 2 * (bitsVal a0 * bitsVal a1)) (hv : ∀ v ∈ xs, v < 2 ^ bitsVal a2) :
-    run prog (st (r0 a0 a1 a2 (xs.flatMap (IR.bitsBE (bitsVal a2))))) =
+    run prog (st (r0 a0 a1 a2 (xs.flatMap (Component.bitsBE (bitsVal a2))))) =
       ofList [colPlanes (bitsVal a0) (bitsVal a1) (bitsVal a2)
         ((xs.take (bitsVal a0 * bitsVal a1)).flatMap (mkw (bitsVal a2)))
         ((xs.drop (bitsVal a0 * bitsVal a1)).flatMap (mkw (bitsVal a2)))] := by
-  have hX : xs.flatMap (IR.bitsBE (bitsVal a2)) =
-      (xs.take (bitsVal a0 * bitsVal a1)).flatMap (IR.bitsBE (bitsVal a2)) ++
-        (xs.drop (bitsVal a0 * bitsVal a1)).flatMap (IR.bitsBE (bitsVal a2)) := by
+  have hX : xs.flatMap (Component.bitsBE (bitsVal a2)) =
+      (xs.take (bitsVal a0 * bitsVal a1)).flatMap (Component.bitsBE (bitsVal a2)) ++
+        (xs.drop (bitsVal a0 * bitsVal a1)).flatMap (Component.bitsBE (bitsVal a2)) := by
     rw [← List.flatMap_append, List.take_append_drop]
   have hl0 : (xs.take (bitsVal a0 * bitsVal a1)).length = bitsVal a0 * bitsVal a1 := by
     rw [List.length_take, hxs]; omega
@@ -153,7 +153,7 @@ theorem run_prog (a0 a1 a2 : List Bool) (xs : List ℕ)
     simp only [length_mkw, List.map_const', List.sum_replicate, smul_eq_mul, hl1, Nat.mul_assoc]
   rw [prog, run_seq, partA, run_seq, run_unary3, run_seq,
     run_mask _ (bitsVal a2) (bitsVal a1) (xs.take (bitsVal a0 * bitsVal a1))
-      ((xs.drop (bitsVal a0 * bitsVal a1)).flatMap (IR.bitsBE (bitsVal a2))) ?_ ?_
+      ((xs.drop (bitsVal a0 * bitsVal a1)).flatMap (Component.bitsBE (bitsVal a2))) ?_ ?_
       (fun v hv' => hv v (List.mem_of_mem_take hv')) ?_ ?_ ?_ ?_ ?_ ?_,
     run_seq, run_mvYT, run_seq,
     run_mask _ (bitsVal a2) (bitsVal a1) (xs.drop (bitsVal a0 * bitsVal a1)) [] ?_ ?_

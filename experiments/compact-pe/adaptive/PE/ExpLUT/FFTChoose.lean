@@ -9,7 +9,7 @@ Only the placement is enumerated. The butterfly circuit can be paid once.
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Floating
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree Sweep
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid FlatTree Sweep
 
 variable {D : Dims} {κ r R v z a j i : ℕ} {p : Plan} {e : Env} {s t u : Bank D}
   {side : Bool} {σ : Shape} {x : Mem D} {op : Node} {f : Shape → Mem D → Mem D}

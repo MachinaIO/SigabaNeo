@@ -6,8 +6,8 @@ See the [overview](README.md) and [verification guide](docs/VERIFICATION.md).
 - Use ordinary Lake packages and Lean modules. Projects own their sources, proofs and notes.
   Follow the project's review policy. Coordination and publication belong to the caller.
 - Keep the trusted vocabulary and checker in `SigabaNeo/Trusted`. Preserve the DSL in
-  `SigabaNeoDSL` and the standard library in `SigabaNeoStd`. Generic graph code (IRs, their
-  implementations and reports) belongs in `SigabaNeoStd/Graph`, generic tape-machine code in
+  `SigabaNeoDSL` and the standard library in `SigabaNeoStd`. Generic circuit code (Components, their
+  implementations and reports) belongs in `SigabaNeoStd/Circuit`, generic tape-machine code in
   `SigabaNeoStd/Machines`. Put only `sigaba primitive` declarations in `SigabaNeoStd/Primitives`.
   Keep scheme-specific code with its implementation, such as `SigabaNeoStd/Lattices/PKE/Regev`
   or `AdvancedCryptography/PE/ExpLUT`.

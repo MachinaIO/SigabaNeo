@@ -1,29 +1,29 @@
-import SigabaNeoStd.Graph.Ops.Uniform
+import SigabaNeoStd.Circuit.Ops.Uniform
 import SigabaNeoStd.Lattices.PKE.Regev.Impl.CBD
 import SigabaNeoStd.Lattices.PKE.Regev.Impl.MatVec
 import SigabaNeoStd.Lattices.PKE.Regev.Impl.TMatVec
 import SigabaNeoStd.Lattices.PKE.Regev.Impl.MaskDot
 import SigabaNeoStd.Lattices.PKE.Regev.Impl.Decrypt
-import SigabaNeoStd.Graph.Ops.Pack
-import SigabaNeoStd.Graph.Ops.Unpack
-import SigabaNeoStd.Graph.Ops.Frame
-import SigabaNeoStd.Graph.Ops.Const
-import SigabaNeoStd.Graph.Ops.PortRead
-import SigabaNeoStd.Graph.Ops.PortWrite
+import SigabaNeoStd.Circuit.Ops.Pack
+import SigabaNeoStd.Circuit.Ops.Unpack
+import SigabaNeoStd.Circuit.Ops.Frame
+import SigabaNeoStd.Circuit.Ops.Const
+import SigabaNeoStd.Circuit.Ops.PortRead
+import SigabaNeoStd.Circuit.Ops.PortWrite
 import SigabaNeoStd.Lattices.PKE.Regev.Impl.DecodeLR
 import SigabaNeoStd.Lattices.PKE.Regev.Impl.ParseSample
-import SigabaNeoStd.Graph.Ops.QueryRead
-import SigabaNeoStd.Graph.Ops.LenRegion
-import SigabaNeoStd.Graph.Ops.KeyEq
-import SigabaNeoStd.Graph.Ops.Logic
-import SigabaNeoStd.Graph.Ops.Compare
-import SigabaNeoStd.Graph.Ops.Mux
+import SigabaNeoStd.Circuit.Ops.QueryRead
+import SigabaNeoStd.Circuit.Ops.LenRegion
+import SigabaNeoStd.Circuit.Ops.KeyEq
+import SigabaNeoStd.Circuit.Ops.Logic
+import SigabaNeoStd.Circuit.Ops.Compare
+import SigabaNeoStd.Circuit.Ops.Mux
 
 /-!
-# Turing-machine implementations of the Regev IRs
+# Turing-machine implementations of the Regev Components
 
-One `Impl` per IR of `SigabaNeoStd.Lattices.PKE.Regev.IR` and the shared operations in `SigabaNeoStd.Graph.Ops`,
-named `<IR>.tm`: a real multi-tape machine compiled from a program of the tape language, with its
+One `Impl` per Component of `SigabaNeoStd.Lattices.PKE.Regev.Component` and the shared operations in `SigabaNeoStd.Circuit.Ops`,
+named `<Component>.tm`: a real multi-tape machine compiled from a program of the tape language, with its
 correctness (`Implements`) and two-sided time bound (`tight`) proved. Each module of
 `SigabaNeoStd.Lattices.PKE.Regev.Impl` holds one or a few of them.
 -/

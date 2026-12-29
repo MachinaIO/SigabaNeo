@@ -2,6 +2,7 @@ import SigabaNeoDSL.Syntax.StatefulOracle
 import SigabaNeoDSL.Syntax.Growth
 import SigabaNeoDSL.Vocab.Spec
 import SigabaNeo.Trusted.Submission
+import SigabaNeoDSL.Synthesis
 import SigabaNeo.Trusted.Check
 import Mathlib.Data.Fin.VecNotation
 
@@ -33,10 +34,10 @@ assumptions and oracles and declares the remaining holes of `P`. It produces
 `X`, `X.assumptions` and `X.registry`.
 
 **`sigaba submission U : X where …`** fills every remaining hole, gives the
-implementation graph and declares the submission `U.data` and the closed theorem
-`U : U.target`. The target includes the generic rules of the graph, determinism where
+implementation circuit and declares the submission `U.data` and the closed theorem
+`U : U.target`. The target includes the generic rules of the circuit, determinism where
 the primitive asks for it, every requirement and initial premise validity. Costs are
-not declared: they are computed from the graph (docs/GRAPH.md).
+not declared: they are computed from the circuit (docs/CIRCUIT.md).
 -/
 
 namespace SigabaNeo.DSL
@@ -56,9 +57,9 @@ abbrev Proves {P : Primitive} {R : Registry} (u : Submission P R) (i : P.PropInd
     P.prop i u.oracle (u.impl h) I
 
 /-- The target from its parts. -/
-theorem spec_of {P : Primitive} {R : Registry} {u : Submission P R} (hv : u.graph.Valid) (hm : u.Matches)
-    (hd : u.Deterministic) (hr : ∀ i, Proves u i) : SigabaNeo.Spec P R u :=
-  ⟨⟨hv, hm⟩, hd, fun i => hr i hd⟩
+theorem spec_of {P : Primitive} {R : Registry} {u : Submission P R} (hv : u.circuit.Valid) (hm : u.Matches)
+    (hc : u.Realized) (hd : u.Deterministic) (hr : ∀ i, Proves u i) : SigabaNeo.Spec P R u :=
+  ⟨⟨hv, hm, hc⟩, hd, fun i => hr i hd⟩
 
 /-- The short form of a premise takes a snapshot of the problem's initial strength. -/
 theorem initial_valid (t : Growth) : t.covers Subst.identity t := by
@@ -132,7 +133,7 @@ syntax (name := tSlots) ident (ppSpace colGt ident)* : sgb_type
 declare_syntax_cat sgb_item (behavior := both)
 syntax (name := iTypes) &"types" many1Indent(sgb_type) : sgb_item
 syntax (name := iGiven) &"given " term : sgb_item
-/-- `vocabulary 1`: the vocabulary version (docs/GRAPH.md). -/
+/-- `vocabulary 1`: the vocabulary version (docs/CIRCUIT.md). -/
 syntax (name := iVocab) &"vocabulary " num : sgb_item
 syntax (name := iAlgs) &"algorithms" many1Indent(sgbAlg) : sgb_item
 syntax (name := iDef) "def " ident (ppSpace Lean.Parser.Term.funBinder)* " := " term : sgb_item
@@ -1010,7 +1011,7 @@ def elabProblem (stx : Syntax) : CommandElabM Unit := do
     | ``pHole =>
       let xs := #[it[0]] ++ it[1].getArgs
       if xs[0]!.getId.eraseMacroScopes == `cost then
-        throwErrorAt it "costs are computed from the implementation graph; remove the cost hole"
+        throwErrorAt it "costs are computed from the implementation circuit; remove the cost hole"
       for x in xs do
         let n := flatName x.getId
         if settings.contains n then throwErrorAt x "the problem must fill slot `{n}`"
@@ -1160,7 +1161,8 @@ declare_syntax_cat sgb_premise (behavior := both)
 syntax (name := prem) ident (sgbPremArg)? (sgbPremRate)? : sgb_premise
 
 declare_syntax_cat sgb_proof (behavior := both)
-syntax (name := prGraph) (priority := high) &"graph" " := " term : sgb_proof
+syntax (name := prRealized) (priority := high) &"realized" " := " term : sgb_proof
+syntax (name := prCircuit) (priority := high) &"circuit" " := " term : sgb_proof
 syntax (name := prDet) (priority := high) &"deterministic" " := " term : sgb_proof
 syntax (name := prValid) (priority := high) &"valid" " := " term : sgb_proof
 syntax (name := prReq) ident " := " term : sgb_proof
@@ -1293,7 +1295,9 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
   let mut uses : Array Syntax := #[]
   let mut deps : Array (Name × Array Syntax) := #[]
   let mut reqProofs : Array (Name × Term) := #[]
-  let mut graph? : Option Term := none
+  let mut custom? : Option Term := none
+  let mut realized? : Option Term := none
+  let mut circuit? : Option Term := none
   let mut det? : Option Term := none
   let mut valid? : Option Term := none
   let mut slots : Array Name := #[]
@@ -1306,11 +1310,14 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
       if sawProof then throwErrorAt it "duplicate proof block"
       sawProof := true
       for proof in it[1].getArgs do
-        let row := unchoice #[``prValid, ``prGraph, ``prDet] proof
+        let row := unchoice #[``prValid, ``prCircuit, ``prRealized, ``prDet] proof
         match row.getKind with
-        | ``prGraph =>
-          if graph?.isSome then throwErrorAt row "duplicate graph proof"
-          graph? := some ⟨row[2]⟩
+        | ``prRealized =>
+          if realized?.isSome then throwErrorAt row "duplicate realization proof"
+          realized? := some ⟨row[2]⟩
+        | ``prCircuit =>
+          if circuit?.isSome then throwErrorAt row "duplicate circuit proof"
+          circuit? := some ⟨row[2]⟩
         | ``prDet =>
           if det?.isSome then throwErrorAt row "duplicate determinism proof"
           det? := some ⟨row[2]⟩
@@ -1324,6 +1331,7 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
         checkFresh x slots n
         slots := slots.push n
         if n == `implementation then impl? := some ⟨it[2]⟩
+        else if n == `controllers then custom? := some ⟨it[2]⟩
         else if n == `paper then paper? := some ⟨it[2]⟩
         else if n == `oracles then
           match (⟨it[2]⟩ : Term) with
@@ -1372,19 +1380,29 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
   let paper ← match paper? with
     | some term => pure term
     | none => `(SigabaNeo.Paper.Book.trace)
+  let (controllers, realized) ← match custom?, realized? with
+    | some c, some h => pure (c, h)
+    | none, none => do
+      let c ← `(fun k a => SigabaNeo.Circuit.Controller.compile
+        ⟨$impl, (SigabaNeo.Primitive.sig ($P) a).name, k⟩)
+      let h ← `(fun k a => SigabaNeo.Circuit.Controller.compile_correct
+        (SigabaNeo.Submission.program $u k a))
+      pure (c, h)
+    | _, _ => throwErrorAt U "provide both controllers and its realized proof"
   elabCommand (← `(command|
     set_option linter.unusedVariables false in
     noncomputable def $dataN:ident :
         SigabaNeo.Submission ($P) ($R) where
       uses := [$useIdx,*]
-      graph := $impl
+      circuit := $impl
       deps := $depsFn
-      paper := $paper))
+      paper := $paper
+      controllers := $controllers))
   elabCommand (← `(command|
     def $targetN:ident : Prop :=
       SigabaNeo.Submission.Goal ($P) $families $u))
   let req ← proofCases reqT reqProofs (← `(SigabaNeo.DSL.Proves $u))
-  let graphPf ← match graph? with
+  let circuitPf ← match circuit? with
     | some pf => pure pf
     | none => `(by decide)
   let detPf ← match det? with
@@ -1397,9 +1415,10 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
             SigabaNeo.Premise.Valid (SigabaNeo.Registry.initial $families) d))
   elabCommand (← `(command|
     $[$doc?:docComment]? theorem $U:ident : $targetN :=
-      ⟨SigabaNeo.DSL.spec_of ($graphPf : SigabaNeo.Graph.Implementation.Valid
-          (SigabaNeo.Submission.graph $u))
+      ⟨SigabaNeo.DSL.spec_of ($circuitPf : SigabaNeo.Circuit.Implementation.Valid
+          (SigabaNeo.Submission.circuit $u))
         (by decide : SigabaNeo.Submission.Matches $u)
+        ($realized : SigabaNeo.Submission.Realized $u)
         ($detPf : SigabaNeo.Submission.Deterministic $u) $req, $valid⟩))
   -- The gate independently checks this again. A hardness premise is an input
   -- to the corresponding requirement, never a Lean axiom.

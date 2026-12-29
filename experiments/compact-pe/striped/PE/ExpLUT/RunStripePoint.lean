@@ -11,7 +11,7 @@ column at entry. Only the supplied coefficient of U must be one.
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Grid
 
 variable {D : Dims} {κ : ℕ} {p a : Plan} {e : Env} {s t : Bank D}
   {x y : Mem D} {src dst : String} {rows : Rows D}

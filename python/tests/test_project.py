@@ -30,8 +30,9 @@ open SigabaNeo SigabaNeo.DSL.Tests
 
 noncomputable def EchoIdentity.data : Submission Fixed Fixed.registry where
   uses := []
-  «graph» := idleGraph
+  «circuit» := idleCircuit
   deps _ := []
+  controllers k a := Circuit.Controller.compile ⟨idleCircuit, (Fixed.sig a).name, k⟩
 
 def EchoIdentity.target : Prop := Submission.Goal Fixed Fixed.assumptions EchoIdentity.data
 """
@@ -315,18 +316,18 @@ run_cmd do
         path = second / "ExampleProject/EchoIdentity.lean"
         replace(path, "sigaba submission", """open SigabaNeo
 
-/-- Another graph whose `Echo` algorithm does nothing. -/
-def otherGraph : Graph.Implementation where
+/-- Another circuit whose `Echo` algorithm does nothing. -/
+def otherCircuit : Circuit.Implementation where
   name := "other"
   buffers := []
   algorithms := [{ name := "Echo", inputs := [], outputs := [], body := .seq [.seq []] }]
 
 sigaba submission""")
-        replace(path, "implementation := idleGraph", "implementation := otherGraph")
+        replace(path, "implementation := idleCircuit", "implementation := otherCircuit")
         other = self.verify(project=second)
         self.assertNotEqual(original["sourceDigest"], other["sourceDigest"])
         self.assertEqual(original["problem"], other["problem"])
-        self.assertNotIn("otherGraph", self.result.read_text())
+        self.assertNotIn("otherCircuit", self.result.read_text())
 
     def test_v07_stale_build_and_report(self):
         self.build()
@@ -514,6 +515,7 @@ def EchoIdentity.target : Prop := Answer.target
         self.result.write_text(data + """
 theorem EchoIdentity : EchoIdentity.target := by
   refine ⟨SigabaNeo.DSL.spec_of (u := EchoIdentity.data) (by decide) (by decide)
+    (fun k a => Circuit.Controller.compile_correct (EchoIdentity.data.program k a))
     (by decide : Submission.Deterministic EchoIdentity.data) ?_, ?_⟩
   · intro i
     cases i <;> exact fun _ _ _ _ _ => trivial

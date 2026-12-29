@@ -1,5 +1,6 @@
 import Lean
 import SigabaNeo.Trusted.Fixed.Inspect
+import SigabaNeo.Trusted.Paper.Inspect
 
 /-!
 Independent checks for ordinary Lake modules. This file is loaded by the pinned Lean
@@ -16,10 +17,10 @@ def standardAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 def moduleOf? (env : Environment) (n : Name) : Option Name :=
   (env.getModuleIdxFor? n).bind fun i => env.header.moduleNames[i.toNat]?
 
-/-- The two parameters and four fields of a closed submission, including its paper.
-Keep the verifier, graph reporter and independent ledger reader on the same constructor. -/
+/-- The two parameters and five fields of a closed submission, including its paper.
+Keep the verifier, circuit reporter and independent ledger reader on the same constructor. -/
 def isSubmissionCtor (value : Expr) : Bool :=
-  value.consumeMData.isAppOfArity `SigabaNeo.Submission.mk 6
+  value.consumeMData.isAppOfArity `SigabaNeo.Submission.mk 7
 
 def runCore (env : Environment) (x : CoreM α) : IO α := do
   let ctx : Core.Context := { fileName := "<sigaba-neo>", fileMap := default, maxHeartbeats := 0 }

@@ -9,9 +9,9 @@ The stores of `ParseTM.prog` at the phase boundaries, as `ofList` lists of expli
 `run_finP`), and the semantics of the whole machine (`run_prog`).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.Graph
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.Circuit
 
 namespace ParseTM
 
@@ -237,9 +237,9 @@ end Phases
 /-- **The semantics of the parsing machine.** From the parameter words, the input bits `X` and the
 length word `L`, it leaves the six port words on the tapes `0–5` and blanks everywhere else. -/
 theorem run_prog (S k Nx W nb nh Np Kp : ℕ) (X L : List Bool) :
-    run prog (ofList [IR.bitsBE (Nat.size S) S, IR.bitsBE (Nat.size k) k,
-      IR.bitsBE (Nat.size Nx) Nx, IR.bitsBE (Nat.size W) W, IR.bitsBE (Nat.size nb) nb,
-      IR.bitsBE (Nat.size nh) nh, IR.bitsBE (Nat.size Np) Np, IR.bitsBE (Nat.size Kp) Kp, X, L] :
+    run prog (ofList [Component.bitsBE (Nat.size S) S, Component.bitsBE (Nat.size k) k,
+      Component.bitsBE (Nat.size Nx) Nx, Component.bitsBE (Nat.size W) W, Component.bitsBE (Nat.size nb) nb,
+      Component.bitsBE (Nat.size nh) nh, Component.bitsBE (Nat.size Np) Np, Component.bitsBE (Nat.size Kp) Kp, X, L] :
         Store 56) =
       ofList ((List.range 6).map fun p =>
         OutTM.outW (mbF S k) (KF S k) (addrF S) (NF S k) Kp
@@ -255,4 +255,4 @@ theorem run_prog (S k Nx W nb nh Np Kp : ℕ) (X L : List Bool) :
 
 end ParseTM
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

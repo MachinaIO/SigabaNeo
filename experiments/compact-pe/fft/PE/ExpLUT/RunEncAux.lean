@@ -16,7 +16,7 @@ set_option maxHeartbeats 2200000
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.EncAux
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Blocks RowSeed
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Blocks RowSeed
 open AdvancedCryptography.PE.BranchingProgram
 
 section Core
@@ -100,7 +100,7 @@ theorem gadget_correct {p : Plan} (ready : Ready p D env) (src : RB) (u v : ℕ 
     exact ⟨σ .x1, by simpa only [stateAt, he, Function.update_eq_self] using hr, fun _ _ => rfl⟩
   have hG : ("G4" : Size).eval κ env = G4 D := hg
   suffices hrow : ∀ j < ("G4" : Size).eval κ env, ∀ t, I (j * C2 D) t →
-      ∃ t', Node.run (explutGraph S) κ H (gadgetRow src) (bindVar env "j" j) t = pure t' ∧
+      ∃ t', Node.run (explutCircuit S) κ H (gadgetRow src) (bindVar env "j" j) t = pure t' ∧
         I ((j + 1) * C2 D) t' by
     obtain ⟨t, ht, w, hrep, hl⟩ := ex_loop (I := fun j => I (j * C2 D)) hi hrow
     rw [hG, ScaleRows.volume] at hrep
@@ -166,8 +166,8 @@ theorem ex_seed_words {bx byy bc : RB} {ix iy ic : Index} {p o q : ℕ} {x y c :
     (k : ∀ s' (τ : RB → ℕ → Rg D), Rep D κ s' τ → τ .g2 = scaleGF D u v →
       (∀ b, b ≠ .g2 → b ≠ .x1 → τ b = σ b) →
       (∀ a, (∀ b : RB, b.name ≠ a) → s'.lookup a = s.lookup a) →
-      ∃ s'', (Node.runAll (explutGraph S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
-    ∃ s'', (Node.runAll (explutGraph S) κ H (Schoolbook.clear :: Schoolbook.grid bx byy ix iy ::
+      ∃ s'', (Node.runAll (explutCircuit S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
+    ∃ s'', (Node.runAll (explutCircuit S) κ H (Schoolbook.clear :: Schoolbook.grid bx byy ix iy ::
       Schoolbook.foldAt .x1 ⟨0, []⟩ :: copyHigh bc ic :: expandTo .g2 cacheIndex dblWords :: ns) env s : m Store) =
         pure s'' ∧ Q s'' := by
   refine ex_conv hH0 hr hk hn hix hiy hic hl hb hq hx hy hc hxx hyy hcc hshort ?_
@@ -252,7 +252,7 @@ theorem iter_size {sz : Size} {sc bd : RB} {x : Rg D} {c W M j : ℕ}
       · subst hs; simp [hb]
       · simp [hb]
   have step : ∀ i < sz.eval κ env, ∀ t, I i t →
-      ∃ t', (Node.run (explutGraph S) κ H (round sc bd) (bindVar env "it" i) t : m Store) =
+      ∃ t', (Node.run (explutCircuit S) κ H (round sc bd) (bindVar env "it" i) t : m Store) =
         pure t' ∧ I (i + 1) t' := by
     intro i _ t ⟨w, hrt, hl⟩
     obtain ⟨w', t', e, hr', hl'⟩ := out_round (S := S) (H := H) (env := bindVar env "it" i)
@@ -291,7 +291,7 @@ theorem secret_correct {σ : RB → ℕ → Rg (dims S κ)} {k neg : ℕ} (hk : 
   have init : I 0 s1 :=
     ⟨σ .big2, by simpa [val, aut_one] using r1, l1⟩
   have step : ∀ d < (depth neg).eval κ E, ∀ t, I d t →
-      ∃ t', Node.run (explutGraph S) κ H
+      ∃ t', Node.run (explutCircuit S) κ H
         (.loop "it" (.pow2 (.add "t" "d")) (round .big2 .sw)) (bindVar E "d" d) t =
           pure t' ∧ I (d+1) t' := by
     intro d _ t ⟨w,ht,hl⟩

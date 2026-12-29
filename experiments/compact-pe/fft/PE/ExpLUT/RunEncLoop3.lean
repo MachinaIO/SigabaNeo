@@ -8,7 +8,7 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 open Blocks.Stripes EncAux
 set_option maxRecDepth 100000
 
@@ -67,8 +67,8 @@ theorem ex_out' {D : Dims} {n : Node} {ns : List Node} {env : String → ℕ} {s
     (h : Out D κ S H n env s (Function.update σ bo g))
     (k : ∀ s' (τ : RB → ℕ → Rg D), Rep D κ s' τ → τ bo = g → (∀ b, b ≠ bo → τ b = σ b) →
       (∀ x, (∀ b : RB, b.name ≠ x) → s'.lookup x = s.lookup x) →
-      ∃ s'', (Node.runAll (explutGraph S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
-    ∃ s'', (Node.runAll (explutGraph S) κ H (n :: ns) env s : m Store) = pure s'' ∧ Q s'' :=
+      ∃ s'', (Node.runAll (explutCircuit S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
+    ∃ s'', (Node.runAll (explutCircuit S) κ H (n :: ns) env s : m Store) = pure s'' ∧ Q s'' :=
   ex_out h fun s' hr hl => k s' _ hr (Function.update_self ..)
     (fun _ hb => Function.update_of_ne hb _ _) hl
 
@@ -138,7 +138,7 @@ theorem round3 (hS : 0 < S) {s0 s : Store} {mp : ℕ → Rg (dims S κ)} {sx : R
     {ct : ℕ → Rg (dims S κ)} {XB : Array ℕ} {xv : ℕ → ℕ} {k : ℕ} (hk : k < κ)
     (hxb : s0.lookup "xb" = some XB) (hXB : (XB.toList.drop k).take 1 = [xv k])
     (hxv : xv k < 2 ^ 8) (hshort : cnorm sx ≤ 16) (hI : Inv3 (dims S κ) κ (inner S κ) s0 s mp sx ct) :
-    ∃ s', (Node.run (explutGraph S) κ H (.seq encL3) (bindVar (envG S κ) "t" k) s : m Store) =
+    ∃ s', (Node.run (explutCircuit S) κ H (.seq encL3) (bindVar (envG S κ) "t" k) s : m Store) =
         pure s' ∧ Inv3 (dims S κ) κ (inner S κ) s0 s' mp sx (step3 (dims S κ) κ S mp xv sx k ct) := by
   obtain ⟨σ, hrep, hmp, hsv, hone, hct, hav, hlk⟩ := hI
   have hK : bindVar (envG S κ) "t" k "K" = (dims S κ).K := by ev3

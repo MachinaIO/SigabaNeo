@@ -1,4 +1,4 @@
-import SigabaNeoStd.Machines.IRMachine.Unary
+import SigabaNeoStd.Machines.ComponentMachine.Unary
 import SigabaNeoStd.Machines.Prog.Macros
 
 /-!
@@ -15,12 +15,12 @@ Generic tools for the prephase of the `ParseInst` machine:
 * `powU e d c t`: tape `d` (blank) becomes `1^(2^|s e|)`.
 
 Every block is coin-free and well formed; their time is given in the style of
-`SigabaNeo.IRMachines.cnt`.
+`SigabaNeo.ComponentMachines.cnt`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 variable {k : ℕ}
 
@@ -654,4 +654,4 @@ end
 
 end RepAppend
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

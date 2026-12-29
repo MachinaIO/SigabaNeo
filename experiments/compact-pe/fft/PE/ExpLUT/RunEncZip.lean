@@ -13,7 +13,7 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 private theorem upd_succ {α : Type} (f g : ℕ → α) (o c : ℕ) :
     upd (upd f o c g) (o + c) 1 (fun _ => g c) = upd f o (c + 1) g := by
@@ -44,7 +44,7 @@ private theorem out_columns {body : Node} {b : RB} {o : ℕ} {g : ℕ → Rg D}
     have hz : upd (σ b) o 0 g = σ b := by funext r; simp [upd]
     exact ⟨by simpa only [columnPrefix, hz, Function.update_eq_self] using hr, fun _ _ => rfl⟩
   have hstep : ∀ c < sz.eval κ env, ∀ t, I c t →
-      ∃ t', Node.run (explutGraph S) κ H body (bindVar env "col" c) t =
+      ∃ t', Node.run (explutCircuit S) κ H body (bindVar env "col" c) t =
         pure t' ∧ I (c + 1) t' := by
     intro c hc t ht
     obtain ⟨u, hu, hr', hl⟩ := step c (hn ▸ hc) t ht.1

@@ -3,7 +3,7 @@ import PE.ExpLUT.ReductionKeyVDiag
 /-!
 # The initial block and one call to `VPK`
 
-The graph copies the transformed helper into only the first row of `Gt`. The second
+The circuit copies the transformed helper into only the first row of `Gt`. The second
 row remains zero. The product then occupies a new block in `Vr`, and the last loop
 subtracts the embedded identity from that block.
 -/
@@ -15,7 +15,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib Matrix
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Matrix
 open Arch Dim Arch.EncRun Oracle
 
 variable {C : Consts} {A : Implementation} {kA : ℕ} {a : Algorithm} {s : Store}
@@ -70,14 +70,14 @@ def VAdded (D : Dims) (dst : ℕ) (f : ℕ → Rg D) (V : VMat (Wb D) (Jh D) (se
     (g : ℕ → Rg D) : Prop :=
   (∀ r < dst, g r = f r) ∧ VAt D g dst V
 
-/-- One application of the subgraph `VPK⟨t,j⟩`. -/
+/-- One application of the subcircuit `VPK⟨t,j⟩`. -/
 theorem vBody_run (env : String → ℕ)
     (t : Fin (setting C.D).b) (j : Fin (setting C.D).E.W)
     (hj : 2 ^ t.val + j.val < 2 ^ C.D.b)
     {mpk : MPKt C.D C.κ} {V : VMat (Wb C.D) (Jh C.D) (setting C.D)}
     (hr : KRep C F σ) (h1 : σ .one 0 = 1) (hm : ListAt C.D (σ .mpk) (mpkList mpk))
     (hz : VZeroRow C.D (σ .Gt)) (hv : VAt C.D (σ .Vr) (j.val * nV C.D) V) :
-    ∃ G, Node.run (rgraph C A kA a) kA HB (.seq (vBody C))
+    ∃ G, Node.run (rcircuit C A kA a) kA HB (.seq (vBody C))
         (bindVar (bindVar env "t" t) "j" j) (Eg C F ++ s.prefixed ap) =
           pure (Eg C G ++ s.prefixed ap) ∧
       VDone C F σ (VAdded C.D ((2 ^ t.val + j.val) * nV C.D) (σ .Vr)

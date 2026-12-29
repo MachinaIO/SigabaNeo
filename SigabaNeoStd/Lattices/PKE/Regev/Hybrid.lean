@@ -12,7 +12,7 @@ the challenge bit (`statistical`).
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
 open SigabaNeo.DSL Cslib Cslib.Probability Matrix
 open Regev.Math (Vec Mat Public Cipher Coins unif encrypt shift mask dim width rows matrixBits

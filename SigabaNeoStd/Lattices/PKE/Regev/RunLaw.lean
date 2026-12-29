@@ -2,21 +2,21 @@ import SigabaNeoStd.Lattices.PKE.Regev.RunBase
 import SigabaNeoStd.Lattices.PKE.Regev.Noise
 
 /-!
-# Laws and words for the run lemmas of the Regev graph
+# Laws and words for the run lemmas of the Regev circuit
 
 Helpers for `SigabaNeoStd.Lattices.PKE.Regev.Run`:
 
 * uniform bit vectors as images of uniform keys and error coins (`unif_bits_vec`,
   `unif_bits_err`), from any injective encoding of the right length (`unif_bits_eq_map`);
 * the words of vectors (`chunks_vecWord`, `vecWord_eq_unchunk`);
-* the entries the IRs compute, as elements of `Z_{2^K}` (`cbdValue_cast`, `sumRange_eq`).
+* the entries the Components compute, as elements of `Z_{2^K}` (`cbdValue_cast`, `sumRange_eq`).
 -/
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
-open SigabaNeo SigabaNeo.DSL SigabaNeo.Graph SigabaNeo.Lattices Cslib Matrix
+open SigabaNeo SigabaNeo.DSL SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix
 open Regev.Math (Zq Vec Mat Cipher Coins unif errors dim width rows noise)
 
 /-! ### Uniform bit vectors -/
@@ -235,11 +235,11 @@ theorem maskDot_entry {m : ℕ} (c : Coins m) (b : Vec m K) (μ : Bool) :
 
 /-! ### Words -/
 
-theorem wordOf_single (xs : List ℕ) (w : ℕ) : Program.wordOf [(xs, w)] = xs.flatMap (IR.bitsBE w) :=
+theorem wordOf_single (xs : List ℕ) (w : ℕ) : Program.wordOf [(xs, w)] = xs.flatMap (Component.bitsBE w) :=
   rfl
 
 @[simp] theorem flatMap_bitsBE_one_bitsToNats (bs : List Bool) :
-    (bitsToNats bs).flatMap (IR.bitsBE 1) = bs :=
+    (bitsToNats bs).flatMap (Component.bitsBE 1) = bs :=
   unchunk_one_bitsToNats bs
 
 theorem chunks_one_of_length {n : ℕ} {bs : List Bool} (h : bs.length = n) :

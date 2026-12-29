@@ -17,7 +17,7 @@ set_option maxHeartbeats 600000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### Lengths of the fields -/
@@ -110,7 +110,7 @@ theorem headSpec : HeadSpec := by
   have hall := safe_decHead Sw (t + 1)
   simp only [decHead, SafeAll] at hall
   obtain ⟨h1, h2, h3, hcp, hfr, hco, h4, h5, h6, h7, h8, h9, -⟩ := hall
-  have hP : Safe (explutGraph Sw) (t + 1) decPack (envG Sw (t + 1)) := by
+  have hP : Safe (explutCircuit Sw) (t + 1) decPack (envG Sw (t + 1)) := by
     have h := safe_decMid Sw (t + 1)
     rw [decMid_eq, List.cons_append, SafeAll] at h
     exact h.1

@@ -12,9 +12,9 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Cost
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Graph.OracleXf.Cost
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Circuit.OracleXf.Cost
 open SigabaNeo.Program
-open SigabaNeo.Graph.Ports (wk_const wk_lr wk_pw wk_andnot)
+open SigabaNeo.Circuit.Ports (wk_const wk_lr wk_pw wk_andnot)
 
 variable {C : Consts} {H : Implementation} {M D : ℕ}
 

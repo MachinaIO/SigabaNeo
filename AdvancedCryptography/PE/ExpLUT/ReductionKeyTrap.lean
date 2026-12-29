@@ -16,7 +16,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
 
@@ -52,9 +52,9 @@ end AdvancedCryptography.ExpLUT.Red.Key.Trap
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Samplers Oracle Trap Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Samplers Oracle Trap Dim
 
-/-- One simulated rejection try on the key graph, including its coins and the answer buffer. -/
+/-- One simulated rejection try on the key circuit, including its coins and the answer buffer. -/
 theorem trapSpec : TrapSpec := by
   intro C A kA a s env F σ m Fb Rh hκ hF hr hm hg ha hv hk h2 ht htg h0 hans
   have h : Ready C.D σ m Fb Rh := ⟨hm, hg, ha, hv, h2, ht, htg, h0⟩

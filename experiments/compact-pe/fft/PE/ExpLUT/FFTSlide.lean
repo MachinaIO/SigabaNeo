@@ -11,7 +11,7 @@ the inverse executes the reversed list in a single ascending loop.
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep.Router
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatPack FlatPack.Wire FlatFFT
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid FlatPack FlatPack.Wire FlatFFT
 
 variable {D : Dims} {κ R b k m lo i j : ℕ} {p : Plan} {e : Env} {s t : Bank D}
   {A M B : Size} {rev : Bool} {x : Mem D}

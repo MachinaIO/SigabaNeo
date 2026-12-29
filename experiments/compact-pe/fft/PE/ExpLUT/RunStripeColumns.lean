@@ -5,14 +5,14 @@ import PE.ExpLUT.RunStripeProduct
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
   {S : ℕ} {H : Handler m}
 
 def ColumnOut (D : Dims) (κ S : ℕ) (a : Plan) (H : Handler m)
     (n : Node) (env : Env) (s : Store) (σ : RB → ℕ → Rg D) : Prop :=
-  ∃ t, (Node.run (explutGraph S) κ H n env s : m Store) = pure t ∧ Rep D κ t σ ∧
+  ∃ t, (Node.run (explutCircuit S) κ H n env s : m Store) = pure t ∧ Rep D κ t σ ∧
     Available D a t ∧ Outside s t
 set_option maxHeartbeats 1600000 in
 theorem out_columns {D : Dims} {κ : ℕ} {p : Plan} {env : String → ℕ}
@@ -45,7 +45,7 @@ theorem out_columns {D : Dims} {κ : ℕ} {p : Plan} {env : String → ℕ}
   unfold columns
   generalize he : Node.seq _ = body
   suffices step : ∀ c < sz.eval κ env, ∀ t, I c t →
-      ∃ t', (Node.run (explutGraph S) κ H body (bindVar env "col" c) t : m Store) =
+      ∃ t', (Node.run (explutCircuit S) κ H body (bindVar env "col" c) t : m Store) =
         pure t' ∧ I (c + 1) t' by
     obtain ⟨s', heq, hs⟩ := ex_loop init step
     rw [hn] at hs
@@ -160,8 +160,8 @@ theorem then_columns {D : Dims} {κ : ℕ} {a : Plan} {env : Env}
     (h : ∃ w, ColumnOut D κ S a H n env s (Function.update (Function.update σ .x1 w) bo g))
     (k : ∀ s' (τ : RB → ℕ → Rg D), Rep D κ s' τ → τ bo = g →
       (∀ b, b ≠ bo → b ≠ .x1 → τ b = σ b) → Available D a s' → Outside s s' →
-      ∃ s'', (Node.runAll (explutGraph S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
-    ∃ s'', (Node.runAll (explutGraph S) κ H (n :: ns) env s : m Store) = pure s'' ∧ Q s'' := by
+      ∃ s'', (Node.runAll (explutCircuit S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
+    ∃ s'', (Node.runAll (explutCircuit S) κ H (n :: ns) env s : m Store) = pure s'' ∧ Q s'' := by
   obtain ⟨w,t,rt,hr,ha,hl⟩ := h
   obtain ⟨t',r',h'⟩ := k t _ hr (Function.update_self ..)
     (fun _ hb hx => by rw [Function.update_of_ne hb,Function.update_of_ne hx]) ha hl

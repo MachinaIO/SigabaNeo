@@ -9,11 +9,11 @@ import PE.ExpLUT.Impl.Parse.Pass2Elem
   the reduced values).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
 namespace Pass2
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTWords
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTWords
 open scoped Prog
 
 /-- **A value**: the first register of `BV`. -/
@@ -236,4 +236,4 @@ theorem run_elems (n : ℕ) (s : Store 35) (e : ES) (r0s : List (List (List Bool
 
 end Pass2
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

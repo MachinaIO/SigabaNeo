@@ -3,7 +3,7 @@ import PE.ExpLUT.RunStripeLowerSpec
 /-! # Executing a single binary digit extraction in the scratch bank -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
 /-- Read the source before updating the destination, so the call also works in place. -/
 theorem digit_bank (rd : ReadSpec) (wr1 : WriteSpec) : DigitSpec := by
@@ -26,7 +26,7 @@ theorem digit_bank (rd : ReadSpec) (wr1 : WriteSpec) : DigitSpec := by
       rw [pow_mul]
       exact WideDigitTM.residue (K := D.K) 1 (i.eval κ e) u
     exact congrArg (fun v => [[v]]) hv
-  have run := run_call_1_1 (explutGraph S) κ H (op := ⟨WideDigit,WideDigit.tm⟩)
+  have run := run_call_1_1 (explutCircuit S) κ H (op := ⟨WideDigit,WideDigit.tm⟩)
     (ps := ["K",1,i]) (env := e) (r0 := x) (r := z)
     (p0 := pt "x" 1 "K") (Y := fun _ => [d.val])
     rfl rfl (ha.atRef hx) (by rw [bytes_size]; exact hx.1) hin rfl meaning

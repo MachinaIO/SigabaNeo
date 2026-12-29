@@ -8,7 +8,7 @@ Runs of the nodes `ShortDot.shortProd`, `dotRowS` and `tensorRowsS` of `PE.ExpLU
 `x · y` for a ring `y` with centred coefficients of size at most `16`, by a schoolbook product of
 `K`-bit words (`ShortMul`, `WordAdd`, `WordSub`) in the scratch buffer `Ak`.
 
-* `Short.plus_raw`, `minus_raw`, `times_raw`: the word IRs on raw words below `2^K` (including the
+* `Short.plus_raw`, `minus_raw`, `times_raw`: the word Components on raw words below `2^K` (including the
   second representative `2^K − 1` of zero).
 * `wordCall`: one word operation in a store.
 * `runShortProd`: `Ak[0, N) = x · y`, every other buffer unchanged (the generic lemma).
@@ -21,8 +21,8 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.Short
 
-open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog
-open SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.Lattices
+open Cslib Turing SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog
+open SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.Lattices
 
 section Raw
 variable {K : ℕ}
@@ -37,14 +37,14 @@ theorem cast_adjust_raw [NeZero (modQ K)] {y : ℕ} (hy : y ≤ modQ K) (b : Boo
 
 theorem magnitude_raw (hk : 0 < K) {x : ℕ} (hx : x ≤ modQ K) :
     haveI : NeZero (modQ K) := ⟨(modulus hk).1.ne'⟩
-    adjust K x (hd (IR.bitsBE K x)) = zabs (x : ZMod (modQ K)) := by
+    adjust K x (hd (Component.bitsBE K x)) = zabs (x : ZMod (modQ K)) := by
   have : NeZero (modQ K) := ⟨(modulus hk).1.ne'⟩
   rcases Nat.lt_or_eq_of_le hx with h | h
   · have hv : ((x : ZMod (modQ K))).val = x := ZMod.val_natCast_of_lt h
     have := magnitude hk (x : ZMod (modQ K))
     rwa [hv] at this
   · subst h
-    have hs := hd_eq_true_iff (l := IR.bitsBE K (modQ K)) (n := K-1) (by simp; omega)
+    have hs := hd_eq_true_iff (l := Component.bitsBE K (modQ K)) (n := K-1) (by simp; omega)
     rw [bitsVal_bitsBE_of_lt (modulus hk).2] at hs
     have hp : 2 ^ (K - 1) ≤ modQ K := by
       have : 2 ^ K = 2 ^ (K - 1) * 2 := by rw [← pow_succ, Nat.sub_add_cancel hk]
@@ -80,7 +80,7 @@ end AdvancedCryptography.ExpLUT.Arch.Short
 
 namespace AdvancedCryptography.ExpLUT.Arch.ShortDot
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib
 open AdvancedCryptography.ExpLUT.Arch Dim
 
 /-- The raw word at element `p` of buffer `b`. -/
@@ -123,7 +123,7 @@ theorem wv_lt {env : String → ℕ} {s : Store} (hs : Fits impl κ env s) {r : 
 include hc in
 /-- **One word operation.** The output word gets the value of the operation on the two words
 that were read; every other word of every buffer stays. -/
-theorem wordCall {op : Op} (o : Short.Op) (hop : op.ir = Short.ir o) {r0 r1 ro : Ref}
+theorem wordCall {op : Op} (o : Short.Op) (hop : op.component = Short.component o) {r0 r1 ro : Ref}
     {env : String → ℕ} {s : Store} {K : ℕ}
     (hsafe : Safe impl κ (.call op ["K"] [r0, r1] [ro]) env) (hs : Fits impl κ env s)
     (hK : env "K" = K) :
@@ -136,14 +136,14 @@ theorem wordCall {op : Op} (o : Short.Op) (hop : op.ir = Short.ir o) {r0 r1 ro :
   have hsafe' := hsafe
   obtain ⟨-, -, hin, -, -, hout⟩ := hsafe'
   rw [hop] at hin hout
-  have hE : (Short.ir o).env ((["K"] : List Size).map (·.eval κ env)) "K" = K := by
-    simp [Short.ir, IR.env, Size.eval, hK]
-  have b0 := wv_lt impl κ hs (hin (pt "x" 1 "K", r0) (by simp [Short.ir])) hE
-  have b1 := wv_lt impl κ hs (hin (pt "y" 1 "K", r1) (by simp [Short.ir])) hE
-  obtain ⟨B, hB, hb1, -⟩ := (bufOK_iff _ _).mp (hout (pt "z" 1 "K", ro) (by simp [Short.ir]))
+  have hE : (Short.component o).env ((["K"] : List Size).map (·.eval κ env)) "K" = K := by
+    simp [Short.component, Component.env, Size.eval, hK]
+  have b0 := wv_lt impl κ hs (hin (pt "x" 1 "K", r0) (by simp [Short.component])) hE
+  have b1 := wv_lt impl κ hs (hin (pt "y" 1 "K", r1) (by simp [Short.component])) hE
+  obtain ⟨B, hB, hb1, -⟩ := (bufOK_iff _ _).mp (hout (pt "z" 1 "K", ro) (by simp [Short.component]))
   obtain ⟨a, ha, hsz, -⟩ := hs ro.buf B hB
   have hb1' : ro.idx.eval κ env + 1 ≤ a.size := by
-    rw [hsz]; simpa [Short.ir, pt, Size.eval] using hb1
+    rw [hsz]; simpa [Short.component, pt, Size.eval] using hb1
   refine good_mono NF ?_ (call1_vals impl κ H NF hc hsafe hs
     (Y := [Short.value o K (wv s r0.buf (r0.idx.eval κ env)) (wv s r1.buf (r1.idx.eval κ env))])
     fun cs => ?_)
@@ -157,8 +157,8 @@ theorem wordCall {op : Op} (o : Short.Op) (hop : op.ir = Short.ir o) {r0 r1 ro :
     · subst hp; simp
     · rw [if_neg (by simp; omega), if_neg hp]
   · rw [hop]
-    show (Short.ir o).meaning [env "K"] [rdRef κ s env r0 1, rdRef κ s env r1 1] cs = _
-    simp only [Short.ir, par, port, hK, List.getD_cons_zero, List.getD_cons_succ]
+    show (Short.component o).meaning [env "K"] [rdRef κ s env r0 1, rdRef κ s env r1 1] cs = _
+    simp only [Short.component, par, port, hK, List.getD_cons_zero, List.getD_cons_succ]
     rw [rdRef_one, rdRef_one]
 
 

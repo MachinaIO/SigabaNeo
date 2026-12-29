@@ -9,18 +9,18 @@ modulo `q = 2^K − 1`: shift in a coin (`push`), then reduce (`condSub`). The r
 (`ExpLUTSamp.Box`) then subtracts the word `h` of tape `17` modulo `q`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTSamp
+namespace SigabaNeo.ComponentMachines.ExpLUTSamp
 
-open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 /-! ### Words -/
 
-theorem bitsBE_zero (w : ℕ) : Graph.IR.bitsBE w 0 = rp false w := by
-  rw [Graph.IR.bitsBE, show (Nat.testBit 0) = fun _ => false from funext Nat.zero_testBit]
+theorem bitsBE_zero (w : ℕ) : Circuit.Component.bitsBE w 0 = rp false w := by
+  rw [Circuit.Component.bitsBE, show (Nat.testBit 0) = fun _ => false from funext Nat.zero_testBit]
   simp
 
 theorem bitsBE_succ_of_lt {K v : ℕ} (hv : v < 2 ^ K) :
-    Graph.IR.bitsBE (K + 1) v = false :: Graph.IR.bitsBE K v := by
+    Circuit.Component.bitsBE (K + 1) v = false :: Circuit.Component.bitsBE K v := by
   rw [bitsBE_succ, Nat.testBit_eq_false_of_lt hv]
 
 theorem bitsVal_rp_true : ∀ K : ℕ, bitsVal (rp true K) = 2 ^ K - 1
@@ -45,7 +45,7 @@ def innerH : Prog 20 := .seq (.prim (.copy 13 6)) (.loop 13 hornerStep)
 /-- The stages of the Horner loop. -/
 def hornerG (t : Store 20) (K : ℕ) (i : ℕ) : Store 20 :=
   Function.update (Function.update t 12
-    (Graph.IR.bitsBE (K + 1) (bitsVal ((t 11).take i) % (2 ^ K - 1)))) 11 ((t 11).drop i)
+    (Circuit.Component.bitsBE (K + 1) (bitsVal ((t 11).take i) % (2 ^ K - 1)))) 11 ((t 11).drop i)
 
 theorem horner_mod (a b M : ℕ) : (2 * (a % M) + b) % M = (2 * a + b) % M := by
   rw [Nat.add_mod, Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod, ← Nat.add_mod]
@@ -62,12 +62,12 @@ theorem horner_step {K : ℕ} (hK : 1 ≤ K) (t : Store 20) (h8 : t 8 = false ::
   have ha : a < M := Nat.mod_lt _ (by omega)
   set b := hd ((t 11).drop i)
   set s := Function.update (hornerG t K i) 13 w
-  have e12 : s 12 = false :: Graph.IR.bitsBE K a := by
+  have e12 : s 12 = false :: Circuit.Component.bitsBE K a := by
     simp only [s, hornerG, ← hM, Function.update_of_ne (show (12 : Fin 20) ≠ 13 by decide),
       Function.update_of_ne (show (12 : Fin 20) ≠ 11 by decide), Function.update_self]
     exact bitsBE_succ_of_lt (show a < 2 ^ K by omega)
   have e11 : s 11 = (t 11).drop i := by simp [s, hornerG]
-  set s' := Function.update (Function.update s 12 (Graph.IR.bitsBE K a ++ [b])) 11
+  set s' := Function.update (Function.update s 12 (Circuit.Component.bitsBE K a ++ [b])) 11
     ((t 11).drop (i + 1))
   have e1 : run (.seq (push 12 11) (.prim (.tail 11))) s = s' := by
     simp only [run_seq, run_push, run_tail, e12, e11, List.cons_append, List.tail_cons]
@@ -79,7 +79,7 @@ theorem horner_step {K : ℕ} (hK : 1 ≤ K) (t : Store 20) (h8 : t 8 = false ::
   obtain ⟨r, hrl, hrv, hrun⟩ := run_condSub (t := 12) (q := 8) (c := 14) (by decide) (by decide)
     (by decide) s' (n := K) (by simp [s']) (by rw [h8']; simp) (by rw [h8', bitsVal_q]; omega)
     (by rw [hv, h8', bitsVal_q]; cases b <;> simp <;> omega)
-  have hr : r = Graph.IR.bitsBE (K + 1) (bitsVal ((t 11).take (i + 1)) % M) := by
+  have hr : r = Circuit.Component.bitsBE (K + 1) (bitsVal ((t 11).take (i + 1)) % M) := by
     refine eq_bitsBE hrl ?_
     rw [hrv, hv, h8', bitsVal_q, bitsVal_take_succ hi, ← hM, horner_mod]
   have e2 : run hornerStep s = run (condSub 12 8 14) s' := by
@@ -101,7 +101,7 @@ theorem run_innerH {K X : ℕ} (hK : 1 ≤ K) (t : Store 20) (h6 : t 6 = rp true
     (h8 : t 8 = false :: rp true K) (h12 : t 12 = rp false (K + 1)) (h13 : t 13 = [])
     (h14 : t 14 = []) (hX : X ≤ (t 11).length) :
     run innerH t = Function.update (Function.update t 11 ((t 11).drop X)) 12
-      (Graph.IR.bitsBE (K + 1) (bitsVal ((t 11).take X) % (2 ^ K - 1))) := by
+      (Circuit.Component.bitsBE (K + 1) (bitsVal ((t 11).take X) % (2 ^ K - 1))) := by
   have e0 : hornerG t K 0 = t := by
     funext x; simp only [hornerG, Function.update_apply]
     split_ifs <;> simp_all [bitsBE_zero]
@@ -151,4 +151,4 @@ theorem innerSpec_H {X K : ℕ} (hK : 1 ≤ K) (Hw : List Bool) :
   pres10 := by simp [innerH, hornerStep, push, sin, condSub, Prog.Preserves, Prim.writes]
   pres16 := by simp [innerH, hornerStep, push, sin, condSub, Prog.Preserves, Prim.writes]
 
-end SigabaNeo.IRMachines.ExpLUTSamp
+end SigabaNeo.ComponentMachines.ExpLUTSamp

@@ -17,8 +17,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Dim Arch
-open SigabaNeo.Graph.Ports (byName setAt)
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Dim Arch
+open SigabaNeo.Circuit.Ports (byName setAt)
 
 namespace Stp
 
@@ -27,21 +27,21 @@ variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
 /-- **A call without coins**, its outputs whole own buffers. -/
 theorem run_call_own (op : Op) (ps : List Size) (ins outs : List Ref) (xs : List (List ℕ))
     (f : String → Array ℕ) (Z : Store) (env : String → ℕ)
-    (hlen : ins.length = op.ir.inputs.length ∧ outs.length = op.ir.outputs.length)
-    (hread : ((op.ir.inputs.zip ins).mapM fun (p, r) =>
-        readRef kA (own C f Z) env r (p.count.eval 0 (op.ir.env (ps.map (·.eval kA env))))) =
+    (hlen : ins.length = op.component.inputs.length ∧ outs.length = op.component.outputs.length)
+    (hread : ((op.component.inputs.zip ins).mapM fun (p, r) =>
+        readRef kA (own C f Z) env r (p.count.eval 0 (op.component.env (ps.map (·.eval kA env))))) =
       (pure xs : NB (List (List ℕ))))
-    (hfit : (op.ir.inputs.zip xs).all (fun (p, x) =>
-      x.all (· < 2 ^ p.width.eval 0 (op.ir.env (ps.map (·.eval kA env)))))= true)
-    (hreq : op.ir.require (ps.map (·.eval kA env)) xs = true)
-    (hrand : op.ir.randAt (ps.map (·.eval kA env)) = 0)
-    (hys : (op.ir.meaning (ps.map (·.eval kA env)) xs []).length = outs.length)
-    (hw : ∀ p ∈ outs.zip (op.ir.meaning (ps.map (·.eval kA env)) xs []),
+    (hfit : (op.component.inputs.zip xs).all (fun (p, x) =>
+      x.all (· < 2 ^ p.width.eval 0 (op.component.env (ps.map (·.eval kA env)))))= true)
+    (hreq : op.component.require (ps.map (·.eval kA env)) xs = true)
+    (hrand : op.component.randAt (ps.map (·.eval kA env)) = 0)
+    (hys : (op.component.meaning (ps.map (·.eval kA env)) xs []).length = outs.length)
+    (hw : ∀ p ∈ outs.zip (op.component.meaning (ps.map (·.eval kA env)) xs []),
       p.1.buf ∈ ownNames ∧ p.1.idx.eval kA env = 0 ∧ p.2.length = ownLen C p.1.buf ∧
         ∀ y ∈ p.2, y < 2 ^ ownWidth C p.1.buf)
     (hf : ∀ r ∈ outs, (f r.buf).size = ownLen C r.buf) :
-    Node.run (rgraph C A kA a) kA HB (.call op ps ins outs) env (own C f Z) =
-      pure (own C (writes f (outs.zip (op.ir.meaning (ps.map (·.eval kA env)) xs []))) Z) := by
+    Node.run (rcircuit C A kA a) kA HB (.call op ps ins outs) env (own C f Z) =
+      pure (own C (writes f (outs.zip (op.component.meaning (ps.map (·.eval kA env)) xs []))) Z) := by
   rw [Node.run]
   simp only [guardM, hlen, and_self, decide_true, ite_true, LawfulFailure.pure_eq, pure_bind,
     hread, hfit, hreq, hrand, HB_coins_zero, hys]
@@ -62,7 +62,7 @@ theorem redInputs_eq (inst : Bridge.CInst C.D) (hNx : (iw C inst).length ≤ C.N
     (hW : C.Nx < 2 ^ C.W) :
     redInputs C inst = [(bitsToNats (iw C inst) ++
       List.replicate (C.Nx - (iw C inst).length) 0).toArray, #[(iw C inst).length]] := by
-  simp [redInputs, SigabaNeo.Graph.Ports.wordIn_bits C.Nx C.W _ hNx hW]
+  simp [redInputs, SigabaNeo.Circuit.Ports.wordIn_bits C.Nx C.W _ hNx hW]
 
 /-- The coefficients of the instance. -/
 abbrev ic (inst : Bridge.CInst C.D) : List (List ℕ) := instCoefs C.D inst
@@ -112,7 +112,7 @@ theorem size_f0 (inst : Bridge.CInst C.D) (hNx : (iw C inst).length ≤ C.Nx) (h
 set_option maxRecDepth 100000 in
 theorem run_parse (inst : Bridge.CInst C.D) (hNx : (iw C inst).length ≤ C.Nx)
     (hW : C.Nx < 2 ^ C.W) (Z : Store) (env : String → ℕ) :
-    Node.run (rgraph C A kA a) kA HB (.call ⟨ParseInst, ParseInst.tm⟩ [oc C "S", oc C "kk",
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨ParseInst, ParseInst.tm⟩ [oc C "S", oc C "kk",
         oc C "Nx", oc C "Wq", .mul (oc C "BC") (oc C "N"),
         .mul (.mul (oc C "J2") (oc C "C2")) (oc C "N"), oc C "N", oc C "K"]
         [fr "r.x", fr "r.xl"] [fr "r.iaB", fr "r.ivB", fr "r.iad", fr "r.ivd", fr "r.iaH", fr "r.ivH"])
@@ -134,12 +134,12 @@ theorem run_parse (inst : Bridge.CInst C.D) (hNx : (iw C inst).length ≤ C.Nx)
   · rw [meaning_parse C kA inst hNx env]
   · exact ⟨rfl, rfl⟩
   · simp only [ParseInst, List.zip_cons_cons, List.zip_nil_left, List.mapM_cons, List.mapM_nil,
-      pt, IR.env, Size.eval, List.map_cons, List.map_nil, List.lookup, List.zip_cons_cons,
+      pt, Component.env, Size.eval, List.map_cons, List.map_nil, List.lookup, List.zip_cons_cons,
       String.reduceBEq, Option.getD_some, Consts.oenv_Nx, Consts.oenv_Wq]
     rw [readRef_fr C kA _ Z env "r.x" (mem _ (by simp)) _ (by rw [fx]; simp [hX]),
       readRef_fr C kA _ Z env "r.xl" (mem _ (by simp)) _ (by rw [fxl]; simp)]
     simp [fx, fxl, hX, List.take_of_length_le (le_of_eq hX)]
-  · simp only [ParseInst, pt, IR.env, Size.eval, List.map_cons, List.map_nil, List.zip_cons_cons,
+  · simp only [ParseInst, pt, Component.env, Size.eval, List.map_cons, List.map_nil, List.zip_cons_cons,
       List.zip_nil_left, List.all_cons, List.all_nil, List.lookup, String.reduceBEq,
       Option.getD_some, Consts.oenv_Wq, Bool.and_true]
     simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, List.mem_append,
@@ -240,7 +240,7 @@ theorem pv_NK10 (env : String → ℕ) :
 
 theorem run_mono (f : String → Array ℕ) (hf : (f "r.one").size = ownLen C "r.one")
     (hz : f "r.zbit" = #[0]) :
-    Node.run (rgraph C A kA a) kA HB (.call ⟨MonoMul, MonoMul.tm⟩ [oc C "N", oc C "K", 1, 0]
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨MonoMul, MonoMul.tm⟩ [oc C "N", oc C "K", 1, 0]
         [fr "r.zbit"] [fr "r.one"]) env (own C f Z) =
       pure (own C (Function.update f "r.one" (coefsOf C.D 1).toArray) Z) := by
   have hm : MonoMul.meaning ([oc C "N", oc C "K", 1, 0].map (·.eval kA env)) [[0]] [] =
@@ -249,11 +249,11 @@ theorem run_mono (f : String → Array ℕ) (hf : (f "r.one").size = ownLen C "r
   rw [run_call_own C A kA a _ _ _ _ [[0]] f Z env ⟨rfl, rfl⟩ ?_ ?_ rfl rfl ?_ ?_
     (by intro r hr; simp only [List.mem_cons, List.not_mem_nil, or_false] at hr; subst hr; exact hf)]
   · simp only [hm]; rfl
-  · simp only [MonoMul, pt, IR.env, Size.eval, List.zip_cons_cons, List.zip_nil_left,
+  · simp only [MonoMul, pt, Component.env, Size.eval, List.zip_cons_cons, List.zip_nil_left,
       List.mapM_cons, List.mapM_nil]
     rw [readRef_fr C kA f Z env "r.zbit" (by decide) _ (by rw [hz]; decide)]
     simp [hz]
-  · simp [MonoMul, pt, IR.env, Size.eval]
+  · simp [MonoMul, pt, Component.env, Size.eval]
   · rw [hm]; rfl
   · rw [hm]
     intro p hp
@@ -276,7 +276,7 @@ theorem setAt_rep_tail (n m : ℕ) (xs : List ℕ) (h : xs.length = m) :
 
 theorem run_e10 (f : String → Array ℕ) (ho : f "r.one" = (coefsOf C.D 1).toArray)
     (he : f "r.e10" = Array.replicate (ownLen C "r.e10") 0) :
-    Node.run (rgraph C A kA a) kA HB (.copy { buf := "r.e10", idx := { base := 0 } }
+    Node.run (rcircuit C A kA a) kA HB (.copy { buf := "r.e10", idx := { base := 0 } }
         { buf := "r.one", idx := { base := 0 } } (oc C "N")) env (own C f Z) =
       pure (own C (Function.update f "r.e10" (coefsL C [1, 0]).toArray) Z) := by
   rw [run_copy_own C A kA a f Z env _ _ _ (show "r.e10" ∈ ownNames by decide)
@@ -293,7 +293,7 @@ theorem run_e10 (f : String → Array ℕ) (ho : f "r.one" = (coefsOf C.D 1).toA
 
 theorem run_e01 (f : String → Array ℕ) (ho : f "r.one" = (coefsOf C.D 1).toArray)
     (he : f "r.e01" = Array.replicate (ownLen C "r.e01") 0) :
-    Node.run (rgraph C A kA a) kA HB (.copy { buf := "r.e01", idx := { base := oc C "N" } }
+    Node.run (rcircuit C A kA a) kA HB (.copy { buf := "r.e01", idx := { base := oc C "N" } }
         { buf := "r.one", idx := { base := 0 } } (oc C "N")) env (own C f Z) =
       pure (own C (Function.update f "r.e01" (coefsL C [0, 1]).toArray) Z) := by
   rw [run_copy_own C A kA a f Z env _ _ _ (show "r.e01" ∈ ownNames by decide)
@@ -344,7 +344,7 @@ theorem run_scaleG (src dst : String) (hs : src ∈ ownNames) (hd : dst ∈ ownN
     (ho : f "r.one" = (coefsOf C.D 1).toArray)
     (he : f src = (v.flatMap (coefsOf C.D)).toArray)
     (hlen : ownLen C dst = C.oenv "C2" * C.oenv "N") (hwid : ownWidth C dst = C.oenv "K") :
-    Node.run (rgraph C A kA a) kA HB (.call ⟨ScaleG, ScaleG.tm⟩ [1, oc C "N", oc C "K"]
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨ScaleG, ScaleG.tm⟩ [1, oc C "N", oc C "K"]
         [fr "r.one", fr src] [fr dst]) env (own C f Z) =
       pure (own C (Function.update f dst (gRowD C.D ρ).toArray) Z) := by
   have hpv : [(1 : Size), oc C "N", oc C "K"].map (·.eval kA env) = [1, C.D.N, C.D.K] := by
@@ -357,22 +357,22 @@ theorem run_scaleG (src dst : String) (hs : src ∈ ownNames) (hd : dst ∈ ownN
   rw [run_call_own C A kA a _ _ _ _ [coefsOf C.D 1, v.flatMap (coefsOf C.D)] f Z env ⟨rfl, rfl⟩
     ?_ ?_ rfl rfl ?_ ?_
     (by intro r hr; simp only [List.mem_cons, List.not_mem_nil, or_false] at hr; subst hr; exact hf)]
-  · simp only [show (⟨ScaleG, ScaleG.tm⟩ : Op).ir = ScaleG from rfl, hm, List.zip_cons_cons,
+  · simp only [show (⟨ScaleG, ScaleG.tm⟩ : Op).component = ScaleG from rfl, hm, List.zip_cons_cons,
       List.zip_nil_left, writes_one]
-  · simp only [ScaleG, pt, IR.env, Size.eval, List.zip_cons_cons, List.zip_nil_left,
+  · simp only [ScaleG, pt, Component.env, Size.eval, List.zip_cons_cons, List.zip_nil_left,
       List.mapM_cons, List.mapM_nil, hpv, List.lookup, String.reduceBEq, Option.getD_some]
     rw [readRef_fr C kA f Z env "r.one" (by decide) _ (by rw [ho]; simp),
       readRef_fr C kA f Z env src hs _ (by rw [he]; simp [hvf])]
     simp only [ho, he, List.toList_toArray]
     rw [List.take_of_length_le (by simp), List.take_of_length_le (le_of_eq hvf)]
     simp only [pure_bind]
-  · simp only [ScaleG, pt, IR.env, Size.eval, List.zip_cons_cons, List.zip_nil_left, hpv,
+  · simp only [ScaleG, pt, Component.env, Size.eval, List.zip_cons_cons, List.zip_nil_left, hpv,
       List.lookup, String.reduceBEq, Option.getD_some, List.all_cons, List.all_nil,
       Bool.and_true, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq]
     exact ⟨coefsOf_lt _ _, lt_flatMap _ _ _ fun r => coefsOf_lt _ _⟩
-  · simp only [show (⟨ScaleG, ScaleG.tm⟩ : Op).ir = ScaleG from rfl, hm, List.length_cons,
+  · simp only [show (⟨ScaleG, ScaleG.tm⟩ : Op).component = ScaleG from rfl, hm, List.length_cons,
       List.length_nil]
-  · simp only [show (⟨ScaleG, ScaleG.tm⟩ : Op).ir = ScaleG from rfl, hm]
+  · simp only [show (⟨ScaleG, ScaleG.tm⟩ : Op).component = ScaleG from rfl, hm]
     intro p hp
     simp only [List.zip_cons_cons, List.zip_nil_left, List.mem_cons, List.not_mem_nil,
       or_false] at hp

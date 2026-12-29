@@ -1,12 +1,12 @@
 import PE.ExpLUT.RunStepShape
-import PE.ExpLUT.IR
+import PE.ExpLUT.Component
 import PE.ExpLUT.Impl.Arith.Pointwise
-import SigabaNeoStd.Machines.IRMachine.Branch
+import SigabaNeoStd.Machines.ComponentMachine.Branch
 
 /-!
 # `RAdd` and `RSub` on column primitives
 
-Both IRs work coefficient by coefficient: the `n N` elements of `x` and `y` (each `K` bits, read
+Both Components work coefficient by coefficient: the `n N` elements of `x` and `y` (each `K` bits, read
 modulo `2^K − 1`) give the canonical residues of `x_e + y_e` and `x_e − y_e`. The machine has 23
 tapes (`0` `n`, `1` `N`, `2` `K`, `3` `x`, `4` `y`, then work tapes) and first reads tape `3`:
 
@@ -22,8 +22,8 @@ Cost: `(n N K)²`.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.IRMachines.ExpLUTArith.Pointwise
+open Cslib Turing SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.ComponentMachines.ExpLUTArith.Pointwise
 
 namespace ArithAddTM
 
@@ -66,21 +66,21 @@ theorem val_sub {K a b : ℕ} (hK : 0 < K) (ha : a < 2 ^ K) (hb : b < 2 ^ K) :
   rw [h0, zero_sub, ← sub_eq_add_neg]
   exact Nat.mod_eq_of_lt (lt_of_lt_of_le (ZMod.val_lt _) (by simp only [modQ]; omega))
 
-/-! ### The shape of the IRs -/
+/-! ### The shape of the Components -/
 
 section Shape
 
-variable (ir : IR) (hpar : ir.params = ["n", "N", "K"])
-  (hin : ir.inputs = [pt "x" (.mul "n" "N") "K", pt "y" (.mul "n" "N") "K"])
-  (hout : ir.outputs = [pt "z" (.mul "n" "N") "K"])
+variable (component : Component) (hpar : component.params = ["n", "N", "K"])
+  (hin : component.inputs = [pt "x" (.mul "n" "N") "K", pt "y" (.mul "n" "N") "K"])
+  (hout : component.outputs = [pt "z" (.mul "n" "N") "K"])
 
 include hpar in
 theorem env_eq (n N K : ℕ) :
-    ir.env [n, N, K] "n" = n ∧ ir.env [n, N, K] "N" = N ∧ ir.env [n, N, K] "K" = K := by
-  simp [IR.env, hpar, List.lookup]
+    component.env [n, N, K] "n" = n ∧ component.env [n, N, K] "N" = N ∧ component.env [n, N, K] "K" = K := by
+  simp [Component.env, hpar, List.lookup]
 
 include hpar hin in
-theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : ir.Admissible ps xs) :
+theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : component.Admissible ps xs) :
     ∃ n N K x y, ps = [n, N, K] ∧ xs = [x, y] ∧ x.length = n * N ∧ y.length = n * N ∧
       (∀ v ∈ x, v < 2 ^ K) ∧ ∀ v ∈ y, v < 2 ^ K := by
   obtain ⟨hps, ⟨hxl, hsh⟩, -⟩ := h
@@ -88,28 +88,28 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : ir.Admissible ps 
   rw [hin] at hxl hsh
   match ps, xs, hps, hxl with
   | [n, N, K], [x, y], _, _ =>
-    obtain ⟨e1, e2, e3⟩ := env_eq ir hpar n N K
+    obtain ⟨e1, e2, e3⟩ := env_eq component hpar n N K
     simp only [pt, List.zip_cons_cons, List.zip_nil_right, List.mem_cons, List.not_mem_nil,
       or_false, forall_eq_or_imp, forall_eq, Size.eval, e1, e2, e3] at hsh
     exact ⟨n, N, K, x, y, rfl, rfl, hsh.1.1, hsh.2.1, hsh.1.2, hsh.2.2⟩
 
 /-- The tapes at the start. -/
 def store0 (n N K : ℕ) (X Y : List Bool) : Tape.Store 23 := fun i =>
-  [IR.bitsBE (Nat.size n) n, IR.bitsBE (Nat.size N) N, IR.bitsBE (Nat.size K) K, X, Y].getD i.val []
+  [Component.bitsBE (Nat.size n) n, Component.bitsBE (Nat.size N) N, Component.bitsBE (Nat.size K) K, X, Y].getD i.val []
 
 include hpar hin in
 theorem inputStore_eq (n N K : ℕ) (x y : List ℕ) :
-    ir.inputStore 23 [n, N, K] [x, y] =
-      store0 n N K (x.flatMap (IR.bitsBE K)) (y.flatMap (IR.bitsBE K)) := by
-  obtain ⟨e1, e2, e3⟩ := env_eq ir hpar n N K
+    component.inputStore 23 [n, N, K] [x, y] =
+      store0 n N K (x.flatMap (Component.bitsBE K)) (y.flatMap (Component.bitsBE K)) := by
+  obtain ⟨e1, e2, e3⟩ := env_eq component hpar n N K
   funext i
-  simp [IR.inputStore, IR.words, hin, pt, Size.eval, e3, store0]
+  simp [Component.inputStore, Component.words, hin, pt, Size.eval, e3, store0]
 
 include hpar hout in
 theorem outputStore_eq (n N K : ℕ) (l : List ℕ) (i : Fin 23) (hi : 3 ≤ i.val) :
-    ir.outputStore 23 [n, N, K] [l] i = if i.val = 3 then l.flatMap (IR.bitsBE K) else [] := by
-  obtain ⟨e1, e2, e3⟩ := env_eq ir hpar n N K
-  simp only [IR.outputStore, IR.words, hout, pt, List.zip_cons_cons, List.zip_nil_right,
+    component.outputStore 23 [n, N, K] [l] i = if i.val = 3 then l.flatMap (Component.bitsBE K) else [] := by
+  obtain ⟨e1, e2, e3⟩ := env_eq component hpar n N K
+  simp only [Component.outputStore, Component.words, hout, pt, List.zip_cons_cons, List.zip_nil_right,
     List.map_cons, List.map_nil, Size.eval, e3, List.cons_append, List.nil_append]
   split_ifs with h3
   · rw [show i.val = 3 from h3]; rfl
@@ -120,8 +120,8 @@ theorem blank_store0 (n N K : ℕ) (X Y : List Bool) (i : Fin 23) (hi : 5 ≤ i.
   List.getD_eq_default _ _ (by simp; omega)
 
 theorem length_flatMap_bitsBE (K : ℕ) (x : List ℕ) :
-    (x.flatMap (IR.bitsBE K)).length = x.length * K := by
-  simp [List.length_flatMap, IR.length_bitsBE, List.sum_replicate]
+    (x.flatMap (Component.bitsBE K)).length = x.length * K := by
+  simp [List.length_flatMap, Component.length_bitsBE, List.sum_replicate]
 
 end Shape
 
@@ -138,8 +138,8 @@ noncomputable def tm (g : DigitOp) : MultiTapeTM 23 Bool (Option ((prog g).State
   MultiTapeTM.branch 3 (Exact.detOf (compile (prog g))) ((Exact.detOf (compile triv)).extendTapes e3)
 
 /-- The exact number of steps. -/
-noncomputable def steps (ir : IR) (g : DigitOp) (ps : List ℕ) : ℕ :=
-  if par ps 0 * par ps 1 * par ps 2 = 0 then 4 else exactTime (prog g) (canon ir 23 ps) + 1
+noncomputable def steps (component : Component) (g : DigitOp) (ps : List ℕ) : ℕ :=
+  if par ps 0 * par ps 1 * par ps 2 = 0 then 4 else exactTime (prog g) (canon component 23 ps) + 1
 
 theorem exactTime_triv (s : Tape.Store 23) (h : s 3 = []) :
     exactTime triv (fun j => s (e3 j)) = 3 := by
@@ -149,43 +149,43 @@ theorem exactTime_triv (s : Tape.Store 23) (h : s 3 = []) :
 
 section Impl
 
-variable (ir : IR) (hpar : ir.params = ["n", "N", "K"])
-  (hin : ir.inputs = [pt "x" (.mul "n" "N") "K", pt "y" (.mul "n" "N") "K"])
-  (hout : ir.outputs = [pt "z" (.mul "n" "N") "K"]) (hrand : ir.rand = 0)
+variable (component : Component) (hpar : component.params = ["n", "N", "K"])
+  (hin : component.inputs = [pt "x" (.mul "n" "N") "K", pt "y" (.mul "n" "N") "K"])
+  (hout : component.outputs = [pt "z" (.mul "n" "N") "K"]) (hrand : component.rand = 0)
 
 include hpar hin hout hrand in
-/-- **The machine implements a pointwise IR** whose meaning is `addF` of the elements of `x` and
+/-- **The machine implements a pointwise Component** whose meaning is `addF` of the elements of `x` and
 `Gv` of the elements of `y`, where `g` maps the word of `y` to the word of the `Gv` values. -/
 theorem implements (g : DigitOp) (Gv : ℕ → ℕ → ℕ)
-    (hlen : ∀ n N K x y, ∃ l, ir.meaning [n, N, K] [x, y] [] = [l] ∧ l.length = n * N)
+    (hlen : ∀ n N K x y, ∃ l, component.meaning [n, N, K] [x, y] [] = [l] ∧ l.length = n * N)
     (hmean : ∀ n N K x y, 0 < K → x.length = n * N → y.length = n * N →
       (∀ v ∈ x, v < 2 ^ K) → (∀ v ∈ y, v < 2 ^ K) →
-      ir.meaning [n, N, K] [x, y] [] =
+      component.meaning [n, N, K] [x, y] [] =
         [(List.range (n * N)).map fun e => addF K (x.getD e 0) (Gv K (y.getD e 0))])
     (hg : ∀ K (y : List ℕ), (∀ v ∈ y, v < 2 ^ K) → ∀ e < y.length,
-      blk K e (carryOp g (y.flatMap (IR.bitsBE K)) (y.flatMap (IR.bitsBE K))).2 =
+      blk K e (carryOp g (y.flatMap (Component.bitsBE K)) (y.flatMap (Component.bitsBE K))).2 =
         Gv K (y.getD e 0)) :
-    (toIR (MultiTapePTM.ofDeterministic (tm g) : PM 23 _)).Implements ir (steps ir g) := by
-  have hr : ∀ ps, ir.randAt ps = 0 := fun ps => by simp [IR.randAt, hrand, Size.eval]
-  refine implements_det (tm g) ir (steps ir g) hr fun ps xs hx => ?_
-  obtain ⟨n, N, K, x, y, rfl, rfl, hx1, hy1, hxv, hyv⟩ := admissible ir hpar hin hx
-  have hs := inputStore_eq ir hpar hin n N K x y
-  set X := x.flatMap (IR.bitsBE K) with hX
-  set Y := y.flatMap (IR.bitsBE K) with hY
+    (toComponent (MultiTapePTM.ofDeterministic (tm g) : PM 23 _)).Implements component (steps component g) := by
+  have hr : ∀ ps, component.randAt ps = 0 := fun ps => by simp [Component.randAt, hrand, Size.eval]
+  refine implements_det (tm g) component (steps component g) hr fun ps xs hx => ?_
+  obtain ⟨n, N, K, x, y, rfl, rfl, hx1, hy1, hxv, hyv⟩ := admissible component hpar hin hx
+  have hs := inputStore_eq component hpar hin n N K x y
+  set X := x.flatMap (Component.bitsBE K) with hX
+  set Y := y.flatMap (Component.bitsBE K) with hY
   have hXl : X.length = n * N * K := by rw [hX, length_flatMap_bitsBE, hx1]
   have hYl : Y.length = n * N * K := by rw [hY, length_flatMap_bitsBE, hy1]
   obtain ⟨l, hl, hll⟩ := hlen n N K x y
   rw [hs, hl]
   by_cases h0 : n * N * K = 0
-  · have hst : steps ir g [n, N, K] = 3 + 1 := by simp [steps, par, h0]
+  · have hst : steps component g [n, N, K] = 3 + 1 := by simp [steps, par, h0]
     have h3 : store0 n N K X Y 3 = [] := by
       simp only [store0]; exact List.eq_nil_of_length_eq_zero (by simpa [hXl] using h0)
     refine ⟨place e3 (store0 n N K X Y) (run triv (fun j => store0 n N K X Y (e3 j))), ?_, ?_⟩
     · rw [hst, ← exactTime_triv _ h3]
       exact detRun_branch_eq h3 (detRun_progE e3 triv trivial rfl _)
     · intro i hi
-      rw [outputStore_eq ir hpar hout n N K l i hi]
-      have hz : l.flatMap (IR.bitsBE K) = [] :=
+      rw [outputStore_eq component hpar hout n N K l i hi]
+      have hz : l.flatMap (Component.bitsBE K) = [] :=
         List.eq_nil_of_length_eq_zero (by rw [length_flatMap_bitsBE, hll, h0])
       by_cases hi3 : i = 3
       · subst hi3
@@ -210,14 +210,14 @@ theorem implements (g : DigitOp) (Gv : ℕ → ℕ → ℕ)
       rcases Nat.eq_zero_or_pos (n * N) with h | h
       · simp [h] at h0
       · exact h
-    have hst : steps ir g [n, N, K] = exactTime (prog g) (store0 n N K X Y) + 1 := by
-      have hP : ∀ i ∈ pubP, ParamOrBlank ir i.val := by
+    have hst : steps component g [n, N, K] = exactTime (prog g) (store0 n N K X Y) + 1 := by
+      have hP : ∀ i ∈ pubP, ParamOrBlank component i.val := by
         intro i hi
         simp only [pubP, Finset.mem_insert, Finset.mem_singleton] at hi
         rcases hi with rfl | rfl
         · left; simp [hpar]
         · right; simp [hpar, hin]
-      have ha := ((obp_prog g).agree (agree_canon ir hP hx)).1
+      have ha := ((obp_prog g).agree (agree_canon component hP hx)).1
       rw [hs] at ha
       simp [steps, par, h0, ha]
     have h3 : store0 n N K X Y 3 ≠ [] := by
@@ -242,7 +242,7 @@ theorem implements (g : DigitOp) (Gv : ℕ → ℕ → ℕ)
         have := hmean n N K x y hK hx1 hy1 hxv hyv
         rw [hl] at this
         exact (List.cons.inj this).1
-      rw [run_prog g hK hE _ hblank h2 hs3 hgl i hi, outputStore_eq ir hpar hout n N K l i hi, hlm]
+      rw [run_prog g hK hE _ hblank h2 hs3 hgl i hi, outputStore_eq component hpar hout n N K l i hi, hlm]
       split_ifs
       · rw [List.flatMap_map]
         refine List.flatMap_congr fun e he => ?_
@@ -265,27 +265,27 @@ theorem size_le_self (n : ℕ) : Nat.size n ≤ n := Nat.size_le.mpr Nat.lt_two_
 
 section Time
 
-variable (ir : IR) (hpar : ir.params = ["n", "N", "K"])
-  (hin : ir.inputs = [pt "x" (.mul "n" "N") "K", pt "y" (.mul "n" "N") "K"])
+variable (component : Component) (hpar : component.params = ["n", "N", "K"])
+  (hin : component.inputs = [pt "x" (.mul "n" "N") "K", pt "y" (.mul "n" "N") "K"])
 
 include hpar hin in
 theorem canon_eq (n N K : ℕ) :
-    canon ir 23 [n, N, K] = store0 n N K ((List.replicate (n * N) 0).flatMap (IR.bitsBE K))
-      ((List.replicate (n * N) 0).flatMap (IR.bitsBE K)) := by
-  obtain ⟨e1, e2, e3⟩ := env_eq ir hpar n N K
-  rw [canon, show ir.zeroInputs [n, N, K] = [List.replicate (n * N) 0, List.replicate (n * N) 0] by
-    simp [IR.zeroInputs, hin, pt, Size.eval, e1, e2], inputStore_eq ir hpar hin]
+    canon component 23 [n, N, K] = store0 n N K ((List.replicate (n * N) 0).flatMap (Component.bitsBE K))
+      ((List.replicate (n * N) 0).flatMap (Component.bitsBE K)) := by
+  obtain ⟨e1, e2, e3⟩ := env_eq component hpar n N K
+  rw [canon, show component.zeroInputs [n, N, K] = [List.replicate (n * N) 0, List.replicate (n * N) 0] by
+    simp [Component.zeroInputs, hin, pt, Size.eval, e1, e2], inputStore_eq component hpar hin]
 
 include hpar hin in
 /-- **The time of the program** on the canonical inputs is `Θ((n N K)²)`. -/
 theorem steps_bounds (g : DigitOp) {n N K : ℕ} (h0 : n * N * K ≠ 0) :
-    n * N * K * (n * N * K) ≤ exactTime (prog g) (canon ir 23 [n, N, K]) ∧
-      exactTime (prog g) (canon ir 23 [n, N, K]) ≤ 400 * (n * N * K + 1) * (n * N * K + 1) := by
+    n * N * K * (n * N * K) ≤ exactTime (prog g) (canon component 23 [n, N, K]) ∧
+      exactTime (prog g) (canon component 23 [n, N, K]) ≤ 400 * (n * N * K + 1) * (n * N * K + 1) := by
   have hn : 0 < n := Nat.pos_of_ne_zero fun h => h0 (by simp [h])
   have hN : 0 < N := Nat.pos_of_ne_zero fun h => h0 (by simp [h])
   have hK : 0 < K := Nat.pos_of_ne_zero fun h => h0 (by simp [h])
-  rw [canon_eq ir hpar hin]
-  set Z := (List.replicate (n * N) 0).flatMap (IR.bitsBE K)
+  rw [canon_eq component hpar hin]
+  set Z := (List.replicate (n * N) 0).flatMap (Component.bitsBE K)
   have hZ : Z.length = n * N * K := by rw [length_flatMap_bitsBE, List.length_replicate]
   have hblank := blank_store0 n N K Z Z
   have h2 : bitsVal (store0 n N K Z Z 2) = K := bitsVal_bitsBE_of_lt (Nat.lt_size_self K)
@@ -301,31 +301,31 @@ theorem steps_bounds (g : DigitOp) {n N K : ℕ} (h0 : n * N * K ≠ 0) :
     refine (maxLen_le_iff _ _).mpr fun i => length_getD_le (fun w hw => ?_) _
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
     have := size_le_self n; have := size_le_self N; have := size_le_self K
-    rcases hw with rfl | rfl | rfl | rfl | rfl <;> simp [IR.length_bitsBE, hZ] <;> omega
+    rcases hw with rfl | rfl | rfl | rfl | rfl <;> simp [Component.length_bitsBE, hZ] <;> omega
   refine ⟨le_exactTime_prog g hK hE _ hblank h2 hZ, ?_⟩
   refine (exactTime_prog_le g hK hE _ hblank h2 hZ hgl).trans ?_
   exact Nat.mul_le_mul (Nat.mul_le_mul_left _ (by omega)) (by omega)
 
 end Time
 
-theorem tight_of (ir : IR) (hpar : ir.params = ["n", "N", "K"])
-    (hin : ir.inputs = [pt "x" (.mul "n" "N") "K", pt "y" (.mul "n" "N") "K"]) (g : DigitOp) :
-    ∃ C, 0 < C ∧ ∀ ps, ps.length = ir.params.length →
-      steps ir g ps ≤ C * ((Size.mul (.mul (.mul "n" "N") "K") (.mul (.mul "n" "N") "K")).eval 0
-        (ir.env ps) + 1) ∧
-      (Size.mul (.mul (.mul "n" "N") "K") (.mul (.mul "n" "N") "K")).eval 0 (ir.env ps) ≤
-        C * steps ir g ps := by
+theorem tight_of (component : Component) (hpar : component.params = ["n", "N", "K"])
+    (hin : component.inputs = [pt "x" (.mul "n" "N") "K", pt "y" (.mul "n" "N") "K"]) (g : DigitOp) :
+    ∃ C, 0 < C ∧ ∀ ps, ps.length = component.params.length →
+      steps component g ps ≤ C * ((Size.mul (.mul (.mul "n" "N") "K") (.mul (.mul "n" "N") "K")).eval 0
+        (component.env ps) + 1) ∧
+      (Size.mul (.mul (.mul "n" "N") "K") (.mul (.mul "n" "N") "K")).eval 0 (component.env ps) ≤
+        C * steps component g ps := by
   refine ⟨1601, by norm_num, fun ps hps => ?_⟩
   rw [hpar] at hps
   match ps, hps with
   | [n, N, K], _ =>
-    obtain ⟨e1, e2, e3⟩ := env_eq ir hpar n N K
+    obtain ⟨e1, e2, e3⟩ := env_eq component hpar n N K
     simp only [Size.eval, e1, e2, e3]
     by_cases h0 : n * N * K = 0
     · simp [steps, par, h0]
-    · have hst : steps ir g [n, N, K] = exactTime (prog g) (canon ir 23 [n, N, K]) + 1 := by
+    · have hst : steps component g [n, N, K] = exactTime (prog g) (canon component 23 [n, N, K]) + 1 := by
         simp [steps, par, h0]
-      obtain ⟨hl, hu⟩ := steps_bounds ir hpar hin g h0
+      obtain ⟨hl, hu⟩ := steps_bounds component hpar hin g h0
       rw [hst]
       set c := n * N * K
       have hc : 1 ≤ c := Nat.pos_of_ne_zero h0
@@ -339,7 +339,7 @@ theorem getD_lt {K : ℕ} {x : List ℕ} (hx : ∀ v ∈ x, v < 2 ^ K) (j : ℕ)
   · rw [List.getD_eq_default _ _ hj]; exact Nat.two_pow_pos K
 
 theorem implements_add :
-    (toIR (MultiTapePTM.ofDeterministic (tm keepOp) : PM 23 _)).Implements RAdd
+    (toComponent (MultiTapePTM.ofDeterministic (tm keepOp) : PM 23 _)).Implements RAdd
       (steps RAdd keepOp) :=
   implements RAdd rfl rfl rfl rfl keepOp (fun _ b => b)
     (fun n N K x y => ⟨_, rfl, length_rlist _ _ _ _⟩)
@@ -352,7 +352,7 @@ theorem implements_add :
     (fun K y hy e he => by rw [carryOp_keepOp, blk_flatMap hy he])
 
 theorem implements_sub :
-    (toIR (MultiTapePTM.ofDeterministic (tm notOp) : PM 23 _)).Implements RSub
+    (toComponent (MultiTapePTM.ofDeterministic (tm notOp) : PM 23 _)).Implements RSub
       (steps RSub notOp) :=
   implements RSub rfl rfl rfl rfl notOp (fun K b => 2 ^ K - 1 - b)
     (fun n N K x y => ⟨_, rfl, length_rlist _ _ _ _⟩)
@@ -369,11 +369,11 @@ theorem implements_sub :
 /-- The description length bound. -/
 def sizeBound (g : DigitOp) : ℕ :=
   6 * ((prog g).size + triv.size + 1) * 3 ^ 23 *
-    IRMachine.entryBits 23 ((prog g).size + triv.size + 1)
+    ComponentMachine.entryBits 23 ((prog g).size + triv.size + 1)
 
 theorem descLen_le (g : DigitOp) :
-    (toIR (MultiTapePTM.ofDeterministic (tm g) : PM 23 _)).descLen ≤ sizeBound g := by
-  rw [descLen_toIR, Fintype.card_option, Fintype.card_sum, card_state, card_state, sizeBound]
+    (toComponent (MultiTapePTM.ofDeterministic (tm g) : PM 23 _)).descLen ≤ sizeBound g := by
+  rw [descLen_toComponent, Fintype.card_option, Fintype.card_sum, card_state, card_state, sizeBound]
 
 end ArithAddTM
 

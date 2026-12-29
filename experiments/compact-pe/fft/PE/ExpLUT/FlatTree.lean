@@ -387,14 +387,14 @@ three bits or fewer. Each iteration uses the existing loaded tape kernel.
 namespace Scan
 
 def mulWord (b : ℕ) (x y : ZMod D.q) : ZMod D.q :=
-  (Graph.Ops.ofBits (Tape.Prog.run LogHalf.mulMain
+  (Circuit.Ops.ofBits (Tape.Prog.run LogHalf.mulMain
     (Kernel.loaded D.K b x.val y.val) 1) : ℕ)
 
 theorem mulWord_eq (b : ℕ) (x y : ZMod D.q) (hx : zabs x < 2^b) :
     mulWord D b x y = scalar D b x y := by
   rw [mulWord, Kernel.run_scalar D b x y hx]
-  change (Graph.Ops.ofBits (Graph.IR.bitsBE D.K (scalar D b x y).val) : ZMod D.q) = _
-  rw [Graph.Ops.ofBits_bitsBE_of_lt ((ZMod.val_lt _).trans_le D.q_le),
+  change (Circuit.Ops.ofBits (Circuit.Component.bitsBE D.K (scalar D b x y).val) : ZMod D.q) = _
+  rw [Circuit.Ops.ofBits_bitsBE_of_lt ((ZMod.val_lt _).trans_le D.q_le),
     ZMod.natCast_zmod_val]
 
 def rhs (n k i : ℕ) := if i ≤ k then k-i else n+k-i
@@ -832,7 +832,7 @@ theorem model_bound (r b : ℕ) (x y : Mem D) :
     _ ≤ 2^r*(r+1)*(4096*(b+5*r+1)) := Nat.mul_le_mul_left _ (by omega)
     _ = _ := by ring
 
-open SigabaNeo.Graph
+open SigabaNeo.Circuit
 
 /-- Upper envelope in the larger application, without changing Dims. -/
 def envelope (S : ℕ) : Size := 2 * Budget.larger S

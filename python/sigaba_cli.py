@@ -68,9 +68,9 @@ def _dispatch(argv: list[str]) -> tuple[int, dict]:
                  or any(a.split("=")[0] in {"--dag", "--new", "--reverify"} for a in argv)):
         raise Failure("usage", "removed command or DAG option, use sigaba verify --module M "
                       "--theorem N in a Lake project. See docs/MIGRATION.md")
-    if argv and argv[0] == "graph":
-        import sigaba_graph
-        return sigaba_graph.dispatch(argv[1:])
+    if argv and argv[0] == "circuit":
+        import sigaba_circuit
+        return sigaba_circuit.dispatch(argv[1:])
     if argv and argv[0] == "ledger":
         import sigaba_ledger
         return sigaba_ledger.dispatch(argv[1:])
@@ -85,18 +85,7 @@ def _dispatch(argv: list[str]) -> tuple[int, dict]:
     verify = actions.add_parser("verify", help="independently verify a named submission",
                                 allow_abbrev=False)
     _options(verify, theorem=True)
-    circuit = actions.add_parser("circuit", help="exact NAND counts for circuit submissions",
-                                 allow_abbrev=False)
-    cost = circuit.add_subparsers(dest="operation").add_parser(
-        "cost", help="count NAND gates at a concrete index", allow_abbrev=False)
-    cost.set_defaults(implementation=None, defer_steps=False)
-    cost.add_argument("--project", type=Path)
-    cost.add_argument("--module", required=True, help="Lean module declaring the submission")
-    cost.add_argument("--submission", required=True, help="closed circuit submission theorem")
-    cost.add_argument("--kappa", required=True, type=int)
-    cost.add_argument("--timeout", type=float, default=900)
-    cost.add_argument("--json", action="store_true")
-    actions.add_parser("graph", help="reports, exact costs, web pages and IR diffs of implementation graphs",
+    actions.add_parser("circuit", help="reports, exact costs, web pages and Component diffs of implementation circuits",
                        allow_abbrev=False)
     actions.add_parser("ledger", help="audit AssumptionLedger, check append-only updates or check submission eligibility",
                        allow_abbrev=False)
@@ -136,12 +125,6 @@ def _dispatch(argv: list[str]) -> tuple[int, dict]:
     if argv == ["--version", "--json"]:
         argv = ["version", "--json"]
     args = parser.parse_args(argv)
-    if args.command == "circuit":
-        if args.operation is None:
-            circuit.print_help()
-            return 0, {}
-        import sigaba_graph
-        return sigaba_graph.run_cost(args, circuit=True)
     if args.command == "verify":
         del args.version
         return sigaba_verify.run(**_arguments(args))

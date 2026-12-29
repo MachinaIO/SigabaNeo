@@ -526,11 +526,11 @@ The counter tape is supplied by the caller and is public. The number of
 digits may exceed Nat.size K. Capping at K suffices for canonical words.
 -/
 namespace Kernel
-open Cslib Turing SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog
-open SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTArith Short LogHalf
+open Cslib Turing SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog
+open SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTArith Short LogHalf
 
 def loaded (K b x y : ℕ) : Short.S := fun i =>
-  [[], IR.bitsBE K x, IR.bitsBE K y, [], [], [], [], [],
+  [[], Component.bitsBE K x, Component.bitsBE K y, [], [], [], [], [],
     List.replicate (min b K) false].getD i.val []
 
 theorem width (K b x y : ℕ) : maxLen (loaded K b x y) ≤ K := by
@@ -540,13 +540,13 @@ theorem width (K b x y : ℕ) : maxLen (loaded K b x y) ≤ K := by
   simp
 
 theorem prep {K x y : ℕ} (b : ℕ) (hk : 0 < K) (hx : x < 2 ^ K) (hy : y < 2 ^ K) :
-    Holds K (adjust K x (hd (IR.bitsBE K x))) (adjust K y (hd (IR.bitsBE K x)) % modQ K) 0
+    Holds K (adjust K x (hd (Component.bitsBE K x))) (adjust K y (hd (Component.bitsBE K x)) % modQ K) 0
       (run pre (loaded K b x y)) ∧ (run pre (loaded K b x y) 8).length = min b K := by
   obtain ⟨h0, h1, h2⟩ := run_orient .times (loaded K b x y) rfl rfl hx hy
   have hp := run_pad _ (h0.trans rfl) h1 h2 (adjust_lt hx _) (adjust_lt hy _)
   simp only [flipX, flipY] at hp
-  have hya : adjust K y (hd (IR.bitsBE K x)) < 2 * modQ K := by
-    have := adjust_lt hy (hd (IR.bitsBE K x))
+  have hya : adjust K y (hd (Component.bitsBE K x)) < 2 * modQ K := by
+    have := adjust_lt hy (hd (Component.bitsBE K x))
     change _ < 2 * (2^K-1)
     have := Nat.one_lt_two_pow (show K ≠ 0 by omega)
     omega
@@ -559,12 +559,12 @@ theorem prep {K x y : ℕ} (b : ℕ) (hk : 0 < K) (hx : x < 2 ^ K) (hy : y < 2 ^
 
 theorem run_scalar (b : ℕ) (x y : ZMod D.q) (hx : zabs x < 2^b) :
     run mulMain (loaded D.K b x.val y.val) =
-      fun i => [[], IR.bitsBE D.K (scalar D b x y).val].getD i.val [] := by
+      fun i => [[], Component.bitsBE D.K (scalar D b x y).val].getD i.val [] := by
   have ⟨hl, hu⟩ := Short.modulus D.K_pos
   have hxl := (ZMod.val_lt x).trans hu
   have hyl := (ZMod.val_lt y).trans hu
   obtain ⟨hp, h8⟩ := prep b D.K_pos hxl hyl
-  let s := hd (IR.bitsBE D.K x.val)
+  let s := hd (Component.bitsBE D.K x.val)
   let a := adjust D.K x.val s
   let v := adjust D.K y.val s
   have ha : a < 2^min b D.K := by
@@ -622,9 +622,9 @@ theorem odd_cost (c : ℕ) :
   simp [sum_range_succ, Nat.add_mod]
 
 /-! The next orders are for upper bounds on the algorithmic model only.
-They are not reports for a graph. No additional parameter is installed. -/
+They are not reports for a circuit. No additional parameter is installed. -/
 namespace Budget
-open SigabaNeo.Graph Stripes.Grid
+open SigabaNeo.Circuit Stripes.Grid
 
 def bitWork (K r b : ℕ) := 10000*(K+1)*work r b
 

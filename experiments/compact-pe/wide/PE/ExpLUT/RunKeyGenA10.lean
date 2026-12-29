@@ -12,7 +12,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Matrix
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 open AdvancedCryptography.ExpLUT.Arch
 
 theorem evalPKAt_succ {D : Dims} {κ : ℕ} (mpk : MPKt D κ) (F : BP (Pos κ)) {i : ℕ} (hik : i < κ)
@@ -38,16 +38,16 @@ include hc in
 theorem step_run (F : BP (Pos κ)) (hT : F.T = κ) {env : String → ℕ} (he : EnvA D κ env) {i : ℕ}
     (hi : env "i" = i) (hik : i < κ) (hread : (F.read i : ℕ) = i)
     (hL : ∀ u < 2 ^ D.b, L.getD (i * 2 ^ D.b + u) 0 = F.table i u) {s0 s : Store}
-    (hsafe : Safe (explutGraph S) κ stepBody env) (hs : Fits (explutGraph S) κ env s)
+    (hsafe : Safe (explutCircuit S) κ stepBody env) (hs : Fits (explutCircuit S) κ env s)
     (hb : Base mpk L s) (hfr : Fr s0 s)
     (hA : HasR D.N D.K s "Acur" (4 * D.K) (matF D (evalPKAt F (evalPub (helperMap D) mpk) i)))
     (hAr : ∃ g, HasR D.N D.K s "Ar" (2 ^ D.b * (4 * D.K)) g)
     (haG : ∃ g, HasR D.N D.K s "aG" (4 * D.K) g) :
-    Good NF (fun s' => Fits (explutGraph S) κ env s' ∧ Base mpk L s' ∧ Fr s0 s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ env s' ∧ Base mpk L s' ∧ Fr s0 s' ∧
         HasR D.N D.K s' "Acur" (4 * D.K) (matF D (evalPKAt F (evalPub (helperMap D) mpk) (i + 1))) ∧
         (∃ g, HasR D.N D.K s' "Ar" (2 ^ D.b * (4 * D.K)) g) ∧
         (∃ g, HasR D.N D.K s' "aG" (4 * D.K) g))
-      (Node.run (explutGraph S) κ H stepBody env s) := by
+      (Node.run (explutCircuit S) κ H stepBody env s) := by
   obtain ⟨h1, h2, h3, h4, h5, h6, -⟩ := hsafe
   obtain ⟨gAr, hAr⟩ := hAr
   have hK := D.K_pos

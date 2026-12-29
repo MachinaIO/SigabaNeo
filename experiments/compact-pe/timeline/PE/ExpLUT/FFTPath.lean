@@ -5,7 +5,7 @@ import PE.ExpLUT.FFTRelease
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds transfer transfer_run constant constant_run scanTo writes_before writes_frame)
 open FlatPass (rows)
 open RotatePlanes (Plane)

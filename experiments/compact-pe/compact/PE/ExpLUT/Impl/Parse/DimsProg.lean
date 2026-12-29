@@ -5,7 +5,7 @@ import PE.ExpLUT.Impl.Parse.Dims
 # The dimension block of the `ParseInst` machine
 
 `dimsP : Prog 16` computes, from the binary parameter words `S`, `k`, `Kp`
-(`IR.bitsBE (Nat.size x) x`), the unary words `1^N`, `1^K`, `1^R`, `1^(mb + K)`, `1^(2 b)` and
+(`Component.bitsBE (Nat.size x) x`), the unary words `1^N`, `1^K`, `1^R`, `1^(mb + K)`, `1^(2 b)` and
 `1^Kp` of the dimensions (`ExpLUTParse.Dims`). Tapes:
 
 * `0`, `1`, `2`: the parameter words of `S`, `k`, `Kp` (unchanged);
@@ -27,9 +27,9 @@ Every tape of the block holds a word computed from the parameter words only, so 
 public its time depends on the parameters only (`obp_dimsP`, `P = Finset.univ`).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.Graph
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.Circuit
 
 namespace DimsTM
 
@@ -385,7 +385,7 @@ theorem cnt_phF (Sw kw Kpw oN A U : List Bool) (K m b2 : ℕ) {M Q : ℕ} (h1 : 
 /-! ### The block on the parameter words -/
 
 /-- The parameter word of `x`. -/
-abbrev pw (x : ℕ) : List Bool := IR.bitsBE (Nat.size x) x
+abbrev pw (x : ℕ) : List Bool := Component.bitsBE (Nat.size x) x
 
 theorem ofList_params (Sw kw Kpw : List Bool) :
     (ofList [Sw, kw, Kpw] : St) = base Sw kw Kpw [] [] [] [] [] [] [] [] := by
@@ -416,7 +416,7 @@ theorem run_phA_pw (S : ℕ) (kw Kpw : List Bool) :
   · rw [h, run_phA_nil, ha]; rfl
   · rw [h, run_phA_cons, ha]
 
-theorem length_pw (x : ℕ) : (pw x).length = Nat.size x := IR.length_bitsBE _ _
+theorem length_pw (x : ℕ) : (pw x).length = Nat.size x := Component.length_bitsBE _ _
 
 theorem eF_pw (S k : ℕ) : addrF S + 1 + 2 * (pw k).length = eF S k := by
   rw [length_pw, eF, clog_succ_eq_size]
@@ -539,4 +539,4 @@ theorem obp_dimsP : ObP Finset.univ dimsP := obp_univ _ coinFree_dimsP
 
 end DimsTM
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

@@ -12,8 +12,8 @@ namespace AdvancedCryptography.ExpLUT.Arch
 
 namespace AutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.IRMachines.ExpLUTAut
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.ComponentMachines.ExpLUTAut
 
 theorem zipWith_mask {K m : ℕ} {l : List Bool} (hl : l.length = K + m) :
     List.zipWith (· && ·) l (rep K ++ rep m false) = maskW K l := by

@@ -19,7 +19,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib Arch Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Dim
 
 @[simp] theorem sev0 (κ : ℕ) (env : String → ℕ) : Size.eval κ env 0 = 0 := rfl
 
@@ -89,7 +89,7 @@ theorem run_clears (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String
       (∀ b ∈ bs, b.name ∈ ownNames C ∧ b.length.eval kA env = ownL C b.name ∧
         ownL C b.name ≤ Zlen C ∧ (F b.name).length = ownL C b.name ∧ b.name ≠ "r.Z") →
       F "r.Z" = List.replicate (Zlen C) 0 →
-      Node.run (rgraph C A kA a) kA HB
+      Node.run (rcircuit C A kA a) kA HB
           (.seq (bs.map fun b => .copy (fr b.name) (fr "r.Z") b.length)) env
           (Eg C F ++ s.prefixed ap) =
         pure (Eg C (fun x => if x ∈ bs.map (·.name) then List.replicate (ownL C x) 0 else F x) ++
@@ -148,7 +148,7 @@ def ScratchLen (F : String → List ℕ) : Prop :=
 /-- **`clear1`** zeroes the scratch buffers other than the answer buffers. -/
 theorem run_clear1 (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String → ℕ) (s : Store)
     (F : String → List ℕ) (hL : ScratchLen C F) (hZ : F "r.Z" = List.replicate (Zlen C) 0) :
-    Node.run (rgraph C A kA a) kA HB (clear1 C) env (Eg C F ++ s.prefixed ap) =
+    Node.run (rcircuit C A kA a) kA HB (clear1 C) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (zero1 C F) ++ s.prefixed ap) := by
   have := run_clears C A kA a env s (clr1 C) F (fun b hb => by
     have hb' : b ∈ scratch C := (List.mem_filter.mp hb).1
@@ -180,7 +180,7 @@ def ChanOK (S : ℕ) (hS : 0 < S)
     (w : List Bool),
     1 ≤ C.κ → WideEnough C → Good C st → KeyLaw S hS keyW → w.length ≤ C.L →
     ∃ X : List Bool × St C.κ → PMF (Option Store),
-      (Node.run (rgraph C A kA a) kA HB (.seq [ownNode C (chanAlg i.val), clear1 C]) env
+      (Node.run (rcircuit C A kA a) kA HB (.seq [ownNode C (chanAlg i.val), clear1 C]) env
           (Eg C (qk C (fE C inst il st) w) ++ s.prefixed ap)).run =
         (oracleR (specC S C.κ hS (keyW C.κ) (hC ▸ inst)) (i, w) st).bind X ∧
       ∀ q ∈ (oracleR (specC S C.κ hS (keyW C.κ) (hC ▸ inst)) (i, w) st).support,

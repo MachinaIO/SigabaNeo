@@ -5,7 +5,7 @@ import SigabaNeoStd.Lattices.PKE.Regev.Game
 # Correctness of the Regev submission
 
 `correct` proves the requirement `Correct` of the problem (`Pr[DecryptionError] ≤ 0`) for any
-submission whose graph is the Regev graph and which uses the random oracle, in the form the proof
+submission whose circuit is the Regev circuit and which uses the random oracle, in the form the proof
 field of `sigaba submission` takes (`Proves u .Correct`).
 
 Whatever the adversary does, the challenger stays in a safe state (`Safe`): waiting for the
@@ -17,7 +17,7 @@ oracle as key generation, so decryption returns `μ` (`Regev.Math.decrypt_encryp
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
 open SigabaNeo.Primitives
 
@@ -266,18 +266,18 @@ end
 
 /-! ### The requirement -/
 
-/-- The requirement `Correct` (`Pr[DecryptionError] ≤ 0`) of a submission whose graph is the
-Regev graph and which uses the random oracle, as the proof field of `sigaba submission` takes it:
+/-- The requirement `Correct` (`Pr[DecryptionError] ≤ 0`) of a submission whose circuit is the
+Regev circuit and which uses the random oracle, as the proof field of `sigaba submission` takes it:
 `Correct := correct _ rfl rfl`. -/
-theorem correct {R : Registry} (u : Submission Regev.Math.problem R) (hg : u.graph = regev)
+theorem correct {R : Registry} (u : Submission Regev.Math.problem R) (hg : u.circuit = regev)
     (hu : u.uses = [⟨0, by decide⟩]) : Proves u .Correct := by
-  obtain ⟨us, gr, dp, paper⟩ := u
+  obtain ⟨us, gr, dp, paper, controllers⟩ := u
   simp only at hg hu
   subst hg hu
   intro h _ I hI
   obtain ⟨K, hK⟩ := holds_eq hI
   intro κ
-  exact prLe_correct (impl := Submission.impl ⟨[⟨0, by decide⟩], regev, dp, paper⟩ h)
+  exact prLe_correct (impl := Submission.impl ⟨[⟨0, by decide⟩], regev, dp, paper, controllers⟩ h)
     (fun _ _ => rfl) hK _ κ
 
 end SigabaNeo.Lattices.PKE.Regev

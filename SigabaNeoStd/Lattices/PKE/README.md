@@ -5,7 +5,7 @@ fixes the security target and names the allowed assumption and oracle. The other
 declarations, [decision LWE](../LWE.lean) and the
 [random oracle](../../Oracles/RandomOracle.lean), are reusable library definitions. The
 fifth, [a submission](Regev.lean) that fills the holes with a Regev scheme and proves
-its own target, is an implementation graph ([docs/GRAPH.md](../../../docs/GRAPH.md)) in
+its own target, is an implementation circuit ([docs/CIRCUIT.md](../../../docs/CIRCUIT.md)) in
 [`Regev`](Regev), with its [algebra](Regev/Scheme.lean).
 
 Build the problem with `lake build SigabaNeoStd.Lattices.PKE.BitPKE`. To inspect the
@@ -37,11 +37,11 @@ The declarations have no external arguments. `LWE` declares a slot
 `strength`, and `RO` sets `ℓ := matrixBits`.
 
 Read a `?` in the problem as a slot for the submission to fill. `PK SK CT := ?` leaves
-the three wire types open, and `implementation := ?` asks for one implementation graph
+the three wire types open, and `implementation := ?` asks for one implementation circuit
 with an algorithm for each of `KeyGen`, `Enc` and `Dec`. A submission chooses its oracles
-among the allowed ones, for example `oracles := [RO]`, so its graph can query `Hash`
-through `oracle` nodes. Its costs are not declared: the work, latency and IR sum of each
-algorithm are computed from the graph.
+among the allowed ones, for example `oracles := [RO]`, so its circuit can query `Hash`
+through `oracle` nodes. Its costs are not declared: the work, latency and Component sum of each
+algorithm are computed from the circuit.
 
 **What is assumed?** The problem declares no assumption strength; instead, the submission
 supplies [`Regev.Regime.regime`](Regev/Regime.lean) and requests the premise needed by its
@@ -59,12 +59,12 @@ and publishes the seed with a noisy product; Enc returns a random binary combina
 rows with the message in the high bit; Dec reads that bit. [Noise](Regev/Noise.lean)
 samples centered binomial errors, [Leftover](Regev/Leftover.lean) proves statistical
 hiding with a uniform public key, and [Registry](Regev/Registry.lean) identifies the
-exact distributions and wire format of the LWE game. The [implementation graph](Regev/Graph.lean)
+exact distributions and wire format of the LWE game. The [implementation circuit](Regev/Circuit.lean)
 uses these parameters. The [submission](Regev.lean) proves correctness and
 derives IND-CPA from the decision premise using the [reduction](Regev/Reduction.lean).
 
 The submission selects `paper := Regev.Paper.book` from [Regev/Paper.lean](Regev/Paper.lean).
 It uses the parameters of [BitPKE](BitPKE/Parameters.lean) and the three
-[run laws](Regev/Run.lean) to relate the displayed calculations to the graph, including
+[run laws](Regev/Run.lean) to relate the displayed calculations to the circuit, including
 the final oracle state. [Writing and checking a construction](../../../docs/PAPER.md)
 shows how to generate the PDF and compare its TeX with the verified formulas.

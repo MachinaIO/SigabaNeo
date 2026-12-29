@@ -3,16 +3,16 @@ import PE.ExpLUT.RunBlockPlan
 /-!
 # Execution rules for the scalar scratch array
 
-The observable graph operations in a transform use individual coefficients of
+The observable circuit operations in a transform use individual coefficients of
 the existing x1 scratch buffer. The local rules record the concrete indices
-and their bounds. The semantics in this file is lowered to the ordinary graph
+and their bounds. The semantics in this file is lowered to the ordinary circuit
 execution relation, with arbitrary contents of every other buffer.
 -/
 
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset Schoolbook
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Finset Schoolbook
 
 abbrev Mem (D : Dims) := Vec (ZMod D.q)
 abbrev Env := String → ℕ

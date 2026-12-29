@@ -1,5 +1,5 @@
 import PE.ExpLUT.RunEncDigits
-import SigabaNeo.Trusted.Graph.Cost
+import SigabaNeo.Trusted.Circuit.Cost
 
 /-!
 # Streaming the attribute digit matrix in output order
@@ -13,7 +13,7 @@ noncomputable section
 set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.DigitPlane
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Schoolbook
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Schoolbook
 
 def unpack (x : RB) : Node :=
   .call ⟨Unpack, Unpack.tm⟩ [1,"K"]
@@ -42,7 +42,7 @@ theorem meaning (v : Rg D) {c : ℕ} (hc : c < D.N) (cs : List Bool) :
   refine List.ext_getElem (by simp) ?_
   intro t ht ht'
   have : Fact (1 < D.q) := ⟨D.one_lt_q⟩
-  simp only [IR.bitsBE, List.getElem_map, List.getElem_reverse, List.getElem_range,
+  simp only [Component.bitsBE, List.getElem_map, List.getElem_reverse, List.getElem_range,
     List.length_map, List.length_range, bits, Digits.slice, coeff, dite_eq_left hc,
     coeffs_binaryDigit]
   split <;> simp_all [ZMod.val_one, Nat.mod_eq_of_lt (D.one_lt_q.trans_le D.q_le)]
@@ -102,7 +102,7 @@ theorem out_unpack {x : RB} {r j c i : ℕ} (v : Rg D) (hr : Rep D κ s σ)
     by rw [hp]; rfl
   have hwidth : (pt "y" "n" "w").width.eval 0 (Unpack.env (pvOf κ env [1,"K"])) = D.K :=
     by rw [hp]; rfl
-  have h := run_call_1_1 (explutGraph S) κ H (op := ⟨Unpack, Unpack.tm⟩) (ps := [1,"K"])
+  have h := run_call_1_1 (explutCircuit S) κ H (op := ⟨Unpack, Unpack.tm⟩) (ps := [1,"K"])
     (s := s) (env := env) (r0 := ⟨x.name,a⟩) (r := ⟨RB.x1.name,b⟩)
     (p0 := pt "y" "n" "w") (Y := fun _ => rlist 1 D.K D.K (fun t => scalar D (bits v c t)))
     rfl rfl (hr x) (by simp only [ha, hcount, size_rb]; exact hb)
@@ -128,7 +128,7 @@ theorem out_scatter {q : ℕ} (hr : Rep D κ s σ) (hk : env "K" = D.K)
   have hs : (⟨"K", []⟩ : Index).eval κ env = D.K := by simp [Index.eval, Size.eval, hk]
   unfold scatter
   apply out_of_put hr
-  rw [run_copy (explutGraph S) κ H (hr .x1) (by simp only [hs,Size.eval,size_rb]; exact hb)
+  rw [run_copy (explutCircuit S) κ H (hr .x1) (by simp only [hs,Size.eval,size_rb]; exact hb)
     (hr .VA) (RB.buffer S .VA) (by simp only [hd,Size.eval,size_rb]; exact hq)
     (by simp only [hs,Size.eval,read_word _ hb,hk]; exact word_lt _)]
   simp only [hs,hd,Size.eval,read_word _ hb,write_word _ hq]
@@ -190,7 +190,7 @@ theorem advance_loop {name : String} {sz : Size} {body : Node} {n a b : ℕ}
     ∀ x, (∀ b : RB, b.name ≠ x) → t.lookup x = s.lookup x
   have init : I 0 s := ⟨w, hr, fun _ _ => rfl⟩
   have next : ∀ i < sz.eval κ env, ∀ t, I i t →
-      ∃ t', Node.run (explutGraph S) κ H body (bindVar env name i) t = pure t' ∧ I (i+1) t' := by
+      ∃ t', Node.run (explutCircuit S) κ H body (bindVar env name i) t = pure t' ∧ I (i+1) t' := by
     intro i hi t ht
     obtain ⟨w, hr, hl⟩ := ht
     obtain ⟨w', t', he, hr', hl'⟩ := step i (hlen ▸ hi) t w hr

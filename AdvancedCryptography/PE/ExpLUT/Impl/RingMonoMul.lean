@@ -18,9 +18,9 @@ sweeping words of total length `Θ(N K + N + K + E + |m|)`. With `|m| = Θ(log m
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing
-open SigabaNeo.IRMachines.ExpLUTBox SigabaNeo.IRMachines.ExpLUTWords Cslib Turing
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.Circuit.Ops.LogicTM SigabaNeo.ComponentMachines.ExpLUTRing
+open SigabaNeo.ComponentMachines.ExpLUTBox SigabaNeo.ComponentMachines.ExpLUTWords Cslib Turing
 open SigabaNeo.Lattices AdvancedCryptography.PE.BranchingProgram
 
 namespace MonoMulTM
@@ -28,10 +28,10 @@ namespace MonoMulTM
 /-! ### Inputs and outputs -/
 
 /-- The binary word of a parameter. -/
-abbrev Wb (x : ℕ) : List Bool := IR.bitsBE (Nat.size x) x
+abbrev Wb (x : ℕ) : List Bool := Component.bitsBE (Nat.size x) x
 
 /-- The words of a call. -/
-def bsOf (N K E m x : ℕ) : Bs := ⟨Wb N, Wb K, Wb E, Wb m, IR.bitsBE E x⟩
+def bsOf (N K E m x : ℕ) : Bs := ⟨Wb N, Wb K, Wb E, Wb m, Component.bitsBE E x⟩
 
 section
 variable (N K E m x : ℕ)
@@ -39,12 +39,12 @@ theorem bsOf_N : (bsOf N K E m x).N = N := bitsVal_bitsBE_size N
 theorem bsOf_K : (bsOf N K E m x).K = K := bitsVal_bitsBE_size K
 theorem bsOf_m : (bsOf N K E m x).mv = m := bitsVal_bitsBE_size m
 theorem bsOf_x (hx : x < 2 ^ E) : (bsOf N K E m x).xv = x := by
-  show bitsVal (IR.bitsBE E x) = x
+  show bitsVal (Component.bitsBE E x) = x
   rw [bitsVal_bitsBE, Nat.mod_eq_of_lt hx]
 theorem bsOf_len : (bsOf N K E m x).a0.length = Nat.size N ∧
     (bsOf N K E m x).a1.length = Nat.size K ∧ (bsOf N K E m x).a2.length = Nat.size E ∧
     (bsOf N K E m x).a3.length = Nat.size m ∧ (bsOf N K E m x).a4.length = E := by
-  simp [bsOf, IR.length_bitsBE]
+  simp [bsOf, Component.length_bitsBE]
 end
 
 theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : MonoMul.Admissible ps xs) :
@@ -55,27 +55,27 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : MonoMul.Admissibl
     simp only [MonoMul, pt, List.zip_cons_cons, List.zip_nil_right, List.mem_cons,
       List.not_mem_nil, or_false, forall_eq, Size.eval] at hsh
     obtain ⟨hv, hv'⟩ := hsh
-    have hv1 : v.length = 1 := by simpa [IR.env, List.lookup] using hv
+    have hv1 : v.length = 1 := by simpa [Component.env, List.lookup] using hv
     match v, hv1 with
-    | [x], _ => exact ⟨N, K, E, m, x, rfl, rfl, by simpa [IR.env, List.lookup] using hv'⟩
+    | [x], _ => exact ⟨N, K, E, m, x, rfl, rfl, by simpa [Component.env, List.lookup] using hv'⟩
 
 theorem inputStore_eq (N K E m x : ℕ) :
     MonoMul.inputStore 28 [N, K, E, m] [[x]] = S0 (bsOf N K E m x) := by
   funext i
-  fin_cases i <;> simp [IR.inputStore, IR.words, MonoMul, pt, Size.eval, IR.env, List.lookup, bsOf]
+  fin_cases i <;> simp [Component.inputStore, Component.words, MonoMul, pt, Size.eval, Component.env, List.lookup, bsOf]
 
 theorem meaning_eq (N K E m x : ℕ) :
     MonoMul.meaning [N, K, E, m] [[x]] [] = [rcoefs N K (monoX N ^ (m * x))] := rfl
 
 theorem outputStore0_eq (N K E m : ℕ) (W : List ℕ) :
-    MonoMul.outputStore0 28 [N, K, E, m] [W] = ofList [W.flatMap (IR.bitsBE K)] := by
+    MonoMul.outputStore0 28 [N, K, E, m] [W] = ofList [W.flatMap (Component.bitsBE K)] := by
   funext i
-  fin_cases i <;> simp [IR.outputStore0, IR.words, MonoMul, pt, Size.eval, IR.env, List.lookup]
+  fin_cases i <;> simp [Component.outputStore0, Component.words, MonoMul, pt, Size.eval, Component.env, List.lookup]
 
 theorem outputStore_eq (N K E m : ℕ) (W : List ℕ) :
-    MonoMul.outputStore 28 [N, K, E, m] [W] = ofList [[], [], [], [], W.flatMap (IR.bitsBE K)] := by
+    MonoMul.outputStore 28 [N, K, E, m] [W] = ofList [[], [], [], [], W.flatMap (Component.bitsBE K)] := by
   funext i
-  fin_cases i <;> simp [IR.outputStore, IR.words, MonoMul, pt, Size.eval, IR.env, List.lookup]
+  fin_cases i <;> simp [Component.outputStore, Component.words, MonoMul, pt, Size.eval, Component.env, List.lookup]
 
 theorem Y_eq (N K E m x : ℕ) (hx : x < 2 ^ E) :
     Y (bsOf N K E m x) (bsOf N K E m x).N =
@@ -95,7 +95,7 @@ theorem run_out (N K E m x : ℕ) (hN : 1 ≤ N) (hx : x < 2 ^ E) :
 theorem canon_eq (N K E m : ℕ) :
     canon MonoMul 28 [N, K, E, m] = S0 (bsOf N K E m 0) := by
   rw [canon, show MonoMul.zeroInputs [N, K, E, m] = [[0]] by
-    simp [IR.zeroInputs, MonoMul, pt, Size.eval], inputStore_eq]
+    simp [Component.zeroInputs, MonoMul, pt, Size.eval], inputStore_eq]
 
 theorem Rr_le (M sa sx K : ℕ) : Rr M sa sx K ≤ 50 * (sa + sx + K + 1) * (M + 2) := by
   obtain _ | k := K
@@ -223,10 +223,10 @@ theorem exactTime_clrP (s : Tape.Store 28) :
       (length_le_maxLen (fun j => s (e4 j)) 0)
   simp [clrP, exactTime, hm, Prim.pad]
 
-theorem exists_cons {n : ℕ} (hn : 0 < n) : ∃ u us, IR.bitsBE (Nat.size n) n = u :: us := by
-  have h : 1 ≤ (IR.bitsBE (Nat.size n) n).length := by
-    rw [IR.length_bitsBE]; exact Nat.size_pos.mpr hn
-  match IR.bitsBE (Nat.size n) n, h with
+theorem exists_cons {n : ℕ} (hn : 0 < n) : ∃ u us, Component.bitsBE (Nat.size n) n = u :: us := by
+  have h : 1 ≤ (Component.bitsBE (Nat.size n) n).length := by
+    rw [Component.length_bitsBE]; exact Nat.size_pos.mpr hn
+  match Component.bitsBE (Nat.size n) n, h with
   | u :: us, _ => exact ⟨u, us, rfl⟩
 
 theorem hP : ∀ i ∈ P, ParamOrBlank MonoMul i.val := by
@@ -235,7 +235,7 @@ theorem hP : ∀ i ∈ P, ParamOrBlank MonoMul i.val := by
   rcases hi with rfl | rfl | rfl | rfl | rfl <;> simp [ParamOrBlank, MonoMul]
 
 theorem implements :
-    (toIR (MultiTapePTM.ofDeterministic tm : PM 28 _)).Implements MonoMul steps := by
+    (toComponent (MultiTapePTM.ofDeterministic tm : PM 28 _)).Implements MonoMul steps := by
   refine implements_det tm MonoMul steps (fun _ => rfl) fun ps xs hx => ?_
   obtain ⟨N, K, E, m, x, rfl, rfl, hx'⟩ := admissible hx
   have hs := inputStore_eq N K E m x
@@ -243,7 +243,7 @@ theorem implements :
   · subst hN
     have h0 : MonoMul.inputStore 28 [0, K, E, m] [[x]] 0 = [] := by rw [hs]; rfl
     have h4 : (MonoMul.inputStore 28 [0, K, E, m] [[x]] 4).length = E := by
-      rw [hs]; simp [bsOf, IR.length_bitsBE]
+      rw [hs]; simp [bsOf, Component.length_bitsBE]
     have hb : ∀ i : Fin 28, 5 ≤ i.val → MonoMul.inputStore 28 [0, K, E, m] [[x]] i = [] := by
       intro i hi
       rw [hs]
@@ -320,10 +320,10 @@ noncomputable def MonoMul.tm : Impl MonoMul where
   steps := MonoMulTM.steps
   size := 6 * Fintype.card (Option ((relay MonoMul MonoMulTM.prog).State ⊕
       MonoMulTM.clrP.State)) * 3 ^ 28 *
-    IRMachine.entryBits 28 (Fintype.card (Option ((relay MonoMul MonoMulTM.prog).State ⊕
+    ComponentMachine.entryBits 28 (Fintype.card (Option ((relay MonoMul MonoMulTM.prog).State ⊕
       MonoMulTM.clrP.State)))
   shaped := MonoMul.shaped
-  machine := ⟨_, MonoMulTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
+  machine := ⟨_, MonoMulTM.implements, by decide, le_of_eq (descLen_toComponent _)⟩
   tight := MonoMulTM.tight
 
 end AdvancedCryptography.ExpLUT.Arch

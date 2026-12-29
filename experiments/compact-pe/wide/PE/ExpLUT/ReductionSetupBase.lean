@@ -1,7 +1,7 @@
 import PE.ExpLUT.ReductionGoals
 import PE.ExpLUT.RunSizes
 import PE.ExpLUT.RunCall
-import SigabaNeoStd.Graph.Ports.Run
+import SigabaNeoStd.Circuit.Ports.Run
 
 /-!
 # The setup of the attribute-hiding reduction: stores and single nodes
@@ -14,7 +14,7 @@ Tools for `PE.ExpLUT.ReductionSetup`:
 * single nodes run on such a store (`Stp.run_const_own`, `Stp.run_copy_own`, …).
 
 The handler `Red.HB` is the shared port handler (`HB_eq`), so the generic run lemmas of
-`SigabaNeoStd.Graph.Ports.Run` apply.
+`SigabaNeoStd.Circuit.Ports.Run` apply.
 -/
 
 set_option linter.overlappingInstances false
@@ -25,17 +25,17 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Dim Arch
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Dim Arch
 
 /-- The reduction uses the standard port handler. -/
-theorem HB_eq : (HB : Handler NB) = SigabaNeo.Graph.Ports.HB := rfl
+theorem HB_eq : (HB : Handler NB) = SigabaNeo.Circuit.Ports.HB := rfl
 
 theorem HB_coins_zero : (HB : Handler NB).coins 0 = (pure [] : NB (List Bool)) := by
-  rw [HB_eq]; exact SigabaNeo.Graph.Ports.HB_coins_zero
+  rw [HB_eq]; exact SigabaNeo.Circuit.Ports.HB_coins_zero
 
-theorem oConst_eq : oConst = SigabaNeo.Graph.Ports.oConst := rfl
-theorem oPW_eq : oPW = SigabaNeo.Graph.Ports.oPW := rfl
-theorem oLR_eq : oLR = SigabaNeo.Graph.Ports.oLR := rfl
+theorem oConst_eq : oConst = SigabaNeo.Circuit.Ports.oConst := rfl
+theorem oPW_eq : oPW = SigabaNeo.Circuit.Ports.oPW := rfl
+theorem oLR_eq : oLR = SigabaNeo.Circuit.Ports.oLR := rfl
 
 /-! ### The named sizes of the own code -/
 
@@ -106,7 +106,7 @@ end Consts
 
 namespace Stp
 
-open SigabaNeo.Graph.Ports (byName lookup_byName put_byName put_append setAt)
+open SigabaNeo.Circuit.Ports (byName lookup_byName put_byName put_append setAt)
 
 theorem put_prefixed_fresh (s : Store) (b : String) (hb : Fresh ap b) (v : Array ℕ) :
     (s.prefixed ap).put b v = s.prefixed ap := by
@@ -194,8 +194,8 @@ theorem put_own_pre (f : String → Array ℕ) (Z : Store) (x : String) (v : Arr
   simp only [own, put_append, Store.prefixed_put]
   rw [put_byName_fresh _ (fresh_own C) f x v]
 
-theorem buffer?_rgraph_pre (x : String) :
-    (rgraph C A kA a).buffer? (ap ++ x) = (A.buffer? x).map (Buffer.prefixed ap) := by
+theorem buffer?_rcircuit_pre (x : String) :
+    (rcircuit C A kA a).buffer? (ap ++ x) = (A.buffer? x).map (Buffer.prefixed ap) := by
   have h1 : (ownBuffers C).find? (fun y => y.name == ap ++ x) = none := by
     rw [List.find?_eq_none]
     intro y hy
@@ -207,15 +207,15 @@ theorem buffer?_rgraph_pre (x : String) :
     congr 1
     funext y
     simp [Buffer.prefixed, Function.comp]
-  simp only [Implementation.buffer?, rgraph, List.find?_append, h1, h2, Option.none_or]
+  simp only [Implementation.buffer?, rcircuit, List.find?_append, h1, h2, Option.none_or]
 
-theorem buffer?_rgraph_own (x : String) (hx : x ∈ ownNames) :
-    (rgraph C A kA a).buffer? x = (ownBuffers C).find? (fun y => y.name == x) := by
+theorem buffer?_rcircuit_own (x : String) (hx : x ∈ ownNames) :
+    (rcircuit C A kA a).buffer? x = (ownBuffers C).find? (fun y => y.name == x) := by
   rw [← names_ownBuffers C] at hx
   have : ((ownBuffers C).find? (fun y => y.name == x)).isSome := by
     obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hx
     exact List.find?_isSome.mpr ⟨b, hb, by simp⟩
-  simp only [Implementation.buffer?, rgraph, List.find?_append]
+  simp only [Implementation.buffer?, rcircuit, List.find?_append]
   cases h : (ownBuffers C).find? (fun y => y.name == x) with
   | none => simp [h] at this
   | some b => rfl
@@ -254,8 +254,8 @@ theorem ownLen_mem (b : Buffer) (hb : b ∈ ownBuffers C) :
   simp [ownLen, find?_own C b hb]
 
 theorem buffer?_own_width (x : String) (hx : x ∈ ownNames) (env : String → ℕ) :
-    ∃ b, (rgraph C A kA a).buffer? x = some b ∧ b.width.eval kA env = ownWidth C x := by
-  rw [buffer?_rgraph_own C A kA a x hx]
+    ∃ b, (rcircuit C A kA a).buffer? x = some b ∧ b.width.eval kA env = ownWidth C x := by
+  rw [buffer?_rcircuit_own C A kA a x hx]
   rw [← names_ownBuffers C] at hx
   obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hx
   refine ⟨b, find?_own C b hb, ?_⟩
@@ -277,18 +277,18 @@ variable (f : String → Array ℕ) (Z : Store) (env : String → ℕ)
 theorem writeRef_own (r : Ref) (xs : List ℕ) (hx : r.buf ∈ ownNames)
     (hsz : r.idx.eval kA env + xs.length ≤ (f r.buf).size)
     (hw : ∀ y ∈ xs, y < 2 ^ ownWidth C r.buf) :
-    (writeRef (rgraph C A kA a) kA (own C f Z) env r xs : NB Store) =
+    (writeRef (rcircuit C A kA a) kA (own C f Z) env r xs : NB Store) =
       pure (own C (Function.update f r.buf (setAt (f r.buf) (r.idx.eval kA env) xs)) Z) := by
   obtain ⟨b, hb, hbw⟩ := buffer?_own_width C A kA a r.buf hx env
-  rw [SigabaNeo.Graph.Ports.writeRef_eq _ _ _ _ r xs (f r.buf) b
+  rw [SigabaNeo.Circuit.Ports.writeRef_eq _ _ _ _ r xs (f r.buf) b
     (lookup_own C f Z _ hx) hb hsz (by rw [hbw]; exact hw), put_own C f Z _ hx]
 
 theorem run_const_own (w c : ℕ) (r : Ref) (hx : r.buf ∈ ownNames)
     (hsz : r.idx.eval kA env + 1 ≤ (f r.buf).size) (hw : c % 2 ^ w < 2 ^ ownWidth C r.buf) :
-    Node.run (rgraph C A kA a) kA HB (.call oConst [cs w, cs c] [] [r]) env (own C f Z) =
+    Node.run (rcircuit C A kA a) kA HB (.call oConst [cs w, cs c] [] [r]) env (own C f Z) =
       pure (own C (Function.update f r.buf (setAt (f r.buf) (r.idx.eval kA env) [c % 2 ^ w])) Z) := by
   obtain ⟨b, hb, hbw⟩ := buffer?_own_width C A kA a r.buf hx env
-  rw [HB_eq, oConst_eq, SigabaNeo.Graph.Ports.run_const _ _ _ _ w c r (f r.buf) b
+  rw [HB_eq, oConst_eq, SigabaNeo.Circuit.Ports.run_const _ _ _ _ w c r (f r.buf) b
     (lookup_own C f Z _ hx) hb hsz (by rw [hbw]; exact hw), put_own C f Z _ hx]
 
 theorem run_copy_own (d src : Ref) (c : Size) (hxd : d.buf ∈ ownNames)
@@ -297,11 +297,11 @@ theorem run_copy_own (d src : Ref) (c : Size) (hxd : d.buf ∈ ownNames)
     (hszd : d.idx.eval kA env + c.eval kA env ≤ (f d.buf).size)
     (hw : ∀ y ∈ ((f src.buf).toList.drop (src.idx.eval kA env)).take (c.eval kA env),
       y < 2 ^ ownWidth C d.buf) :
-    Node.run (rgraph C A kA a) kA HB (.copy d src c) env (own C f Z) =
+    Node.run (rcircuit C A kA a) kA HB (.copy d src c) env (own C f Z) =
       pure (own C (Function.update f d.buf (setAt (f d.buf) (d.idx.eval kA env)
         (((f src.buf).toList.drop (src.idx.eval kA env)).take (c.eval kA env)))) Z) := by
   rw [Node.run_copy,
-    SigabaNeo.Graph.Ports.readRef_eq kA _ env src _ (f src.buf) (lookup_own C f Z _ hxs) hszs,
+    SigabaNeo.Circuit.Ports.readRef_eq kA _ env src _ (f src.buf) (lookup_own C f Z _ hxs) hszs,
     pure_bind, writeRef_own C A kA a f Z env d _ hxd (by
       have : (((f src.buf).toList.drop (src.idx.eval kA env)).take (c.eval kA env)).length =
           c.eval kA env := by simp; omega
@@ -309,7 +309,7 @@ theorem run_copy_own (d src : Ref) (c : Size) (hxd : d.buf ∈ ownNames)
 
 theorem readRef_fr (x : String) (hx : x ∈ ownNames) (c : ℕ) (hc : c ≤ (f x).size) :
     (readRef kA (own C f Z) env (fr x) c : NB (List ℕ)) = pure ((f x).toList.take c) := by
-  rw [SigabaNeo.Graph.Ports.readRef_eq kA _ env (fr x) c (f x) (lookup_own C f Z _ hx)
+  rw [SigabaNeo.Circuit.Ports.readRef_eq kA _ env (fr x) c (f x) (lookup_own C f Z _ hx)
     (by simpa [fr, Index.eval, Size.eval] using hc)]
   simp [fr, Index.eval, Size.eval]
 
@@ -321,7 +321,7 @@ theorem foldlM_write_own (l : List (Ref × List ℕ))
     (hl : ∀ p ∈ l, p.1.buf ∈ ownNames ∧ p.1.idx.eval kA env = 0 ∧
       p.2.length = ownLen C p.1.buf ∧ ∀ y ∈ p.2, y < 2 ^ ownWidth C p.1.buf) :
     ∀ f : String → Array ℕ, (∀ p ∈ l, (f p.1.buf).size = ownLen C p.1.buf) →
-    (l.foldlM (fun s (p : Ref × List ℕ) => writeRef (rgraph C A kA a) kA s env p.1 p.2)
+    (l.foldlM (fun s (p : Ref × List ℕ) => writeRef (rcircuit C A kA a) kA s env p.1 p.2)
         (own C f Z) : NB Store) = pure (own C (writes f l) Z) := by
   induction l with
   | nil => intro f _; rfl

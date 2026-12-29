@@ -12,7 +12,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Matrix
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 
 variable {D : Dims}
 

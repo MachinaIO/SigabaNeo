@@ -18,10 +18,10 @@ The time of `pre` is `O((M + 1)² + N K² (M + 1))` for words of at most `M` cel
 (`exactTime_pre_le`), within that of the product.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTScale
+namespace SigabaNeo.ComponentMachines.ExpLUTScale
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith
 
 /-! ### The program -/
 
@@ -328,7 +328,7 @@ theorem run_prog (s : Store 40) (hblank : ∀ i : Fin 40, 5 ≤ i.val → s i = 
     (hN : 0 < N) (hK : 0 < K) (h3 : (s 3).length = m * (N * K))
     (h4 : (s 4).length = 2 * (N * K)) (i : Fin 40) (hi : 3 ≤ i.val) :
     run prog s i = if i.val = 3 then (List.range (m * (2 * K) * N)).flatMap (fun e =>
-      IR.bitsBE K (canonV K (blk K e (MatMul.zF m 1 (2 * K) N K (s 3) (zW K N (s 4))))))
+      Component.bitsBE K (canonV K (blk K e (MatMul.zF m 1 (2 * K) N K (s 3) (zW K N (s 4))))))
       else [] := by
   have hp := run_pre s hblank h1 h2 hK h4
   have hb : ∀ j : Fin 40, 7 ≤ j.val → storeP s N K j = [] := fun j hj =>
@@ -442,4 +442,4 @@ theorem le_exactTime_prog (s : Store 40) (hblank : ∀ i : Fin 40, 5 ≤ i.val �
   unfold sS
   omega
 
-end SigabaNeo.IRMachines.ExpLUTScale
+end SigabaNeo.ComponentMachines.ExpLUTScale

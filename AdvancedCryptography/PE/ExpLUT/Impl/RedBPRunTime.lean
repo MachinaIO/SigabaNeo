@@ -1,4 +1,4 @@
-import PE.ExpLUT.Impl.RedBPRunIR
+import PE.ExpLUT.Impl.RedBPRunComponent
 
 /-!
 # The running time of the `BPRun` machine
@@ -11,8 +11,8 @@ so a phase of `r` rounds costs `Θ(r B)` for the bound `B` on the words.
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTRed SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTRed SigabaNeo.ComponentMachines.ExpLUTArith
 open AdvancedCryptography.ExpLUT.Arch
 
 namespace BPRunTM

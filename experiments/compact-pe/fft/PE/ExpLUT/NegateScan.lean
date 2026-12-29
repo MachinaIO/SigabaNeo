@@ -15,7 +15,7 @@ chosen stream has to hold a copied word.
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.NegateScan
 
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid
 open RotatePlanes (Plane)
 open CoeffFFT (tab_at)
 

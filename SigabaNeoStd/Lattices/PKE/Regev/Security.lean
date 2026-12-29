@@ -5,12 +5,12 @@ import SigabaNeoStd.Lattices.PKE.Regev.Regime
 /-!
 # IND-CPA security of the Regev submission
 
-The requirement `INDCPA` of the problem (`indcpa_iff`) for the Regev graph, from the laws of its
-programs (`KeyGenSpec`, `EncSpec`), the reduction graphs (`Efficient`) and the premise
+The requirement `INDCPA` of the problem (`indcpa_iff`) for the Regev circuit, from the laws of its
+programs (`KeyGenSpec`, `EncSpec`), the reduction circuits (`Efficient`) and the premise
 `Regime.lwePremise` (decision LWE on `Regime.regime` at `growth(2 ^ (32 κ))`).
 
 For an adversary within the budget `2^κ`, the simulation is run once for each challenge bit. The
-game is the simulation on a genuine pair (`guessProb_eq`); a reduction graph realizing it turns the
+game is the simulation on a genuine pair (`guessProb_eq`); a reduction circuit realizing it turns the
 gap between a genuine and a uniform pair into an LWE gain (`gain_of_realizes`), which the premise at
 slack `1` prices at `2^{31 κ}` per unit of squared gain (`decision_budget`). On a uniform pair the
 simulation is statistically close to a law independent of the bit (`statistical`). The four gaps
@@ -25,7 +25,7 @@ its squared advantage is at most `1`.
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
 open SigabaNeo.Primitives
 
@@ -44,7 +44,7 @@ theorem acceptance (h : Realizes κ A b B) (D : PMF (Public (rows κ) (dim κ) (
   rw [he, PMF.toOuterMeasure_apply_singleton, PMF.bind_map]
   exact congrArg (fun d : PMF Bits => (d [true]).toReal) (congrArg (PMF.bind D) (funext h))
 
-/-- A graph realizing the simulation gains the squared gap between a genuine and a uniform pair. -/
+/-- A circuit realizing the simulation gains the squared gap between a genuine and a uniform pair. -/
 theorem gain_of_realizes (h : Realizes κ A b B) :
     (LWE (parameters κ)).problem.gain B =
       (prob ((samples (rows κ) (dim κ) (width κ) (noise κ)).bind (simulate κ A b)) accepts -
@@ -53,7 +53,7 @@ theorem gain_of_realizes (h : Realizes κ A b B) :
     B.acceptProb (ModuleLWE.idealLaw (parameters κ).toModule)) ^ 2 = _
   rw [registry_real, registry_ideal, acceptance h, acceptance h]
 
-/-- The premise at slack `1`: every graph pays `2^{31 κ}` per unit of gain. -/
+/-- The premise at slack `1`: every circuit pays `2^{31 κ}` per unit of gain. -/
 theorem decision_budget (hp : Regime.lwePremise.Holds) :
     ∀ᶠ κ in atTop, ∀ B : Program,
       ((2 : ℝ) ^ κ) ^ 31 * (LWE (parameters κ)).problem.gain B ≤ B.cost := by
@@ -139,7 +139,7 @@ private theorem large (h : budget κ ≤ advCost κ A) (impl : RImpl) (E : Ext) 
   exact (mul_le_of_le_one_right (by positivity) hs).trans
     (by unfold budget at h; exact_mod_cast h)
 
-/-- **IND-CPA security of the Regev graph**: the requirement `INDCPA` of the problem, for every
+/-- **IND-CPA security of the Regev circuit**: the requirement `INDCPA` of the problem, for every
 implementation of the random oracle satisfying its properties. -/
 theorem secure (hk : KeyGenSpec) (he : EncSpec) (hE : Efficient) (hp : Regime.lwePremise.Holds)
     {impl : RImpl} (himpl : IsRegev impl) (I : ℕ → OracleImpl Regev.Math.oracle.ops)
@@ -164,7 +164,7 @@ theorem secure (hk : KeyGenSpec) (he : EncSpec) (hE : Efficient) (hp : Regime.lw
     · exact large hc impl _
   · simp
 
-/-- `secure` in the form of the proof field of `INDCPA` in a submission of the Regev graph whose
+/-- `secure` in the form of the proof field of `INDCPA` in a submission of the Regev circuit whose
 premises of `INDCPA` are `[Regime.lwePremise]`. -/
 theorem indcpa (hk : KeyGenSpec) (he : EncSpec) (hE : Efficient) (impl : RImpl)
     (himpl : IsRegev impl) (hd : ∀ d ∈ [Regime.lwePremise], d.Holds)

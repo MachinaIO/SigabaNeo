@@ -3,7 +3,7 @@ import PE.ExpLUT.FFTRouter
 /-!
 # A bounded reversal clock
 
-The graph language iterates in increasing order. Store a single one
+The circuit language iterates in increasing order. Store a single one
 at the public limit M in an otherwise zero prefix. In the inner loop
 only position i with i+t+1=M commits the candidate. A second public
 marker makes the lower bound inclusive. Each tick reads two cells.
@@ -12,7 +12,7 @@ marker makes the lower bound inclusive. Each tick reads two cells.
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep.Router
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatPack.Wire
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid FlatPack.Wire
 
 variable {D : Dims} {κ R m lo i j : ℕ} {p : Plan} {e : Env} {s t : Bank D}
   {M A : Size} {rev : Bool} {x y : Mem D}

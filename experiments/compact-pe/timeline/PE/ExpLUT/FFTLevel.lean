@@ -11,7 +11,7 @@ Only the last live tier reaches the eight-cell base products.
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes FlatTree
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Stripes FlatTree
 
 variable {D : Dims} {κ R r v : ℕ} {p : Plan} {e : Env} {s : Bank D}
 

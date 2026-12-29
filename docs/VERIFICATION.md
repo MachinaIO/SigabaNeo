@@ -50,7 +50,7 @@ if you want to reproduce the package selection. A project's cache is never a ver
 ## Try both scopes
 
 The example uses the DSL's teaching primitive with two trivial requirements, one proved by a
-lemma from another module. The result makes no claim that the implementation graph implements an
+lemma from another module. The result makes no claim that the implementation circuit implements an
 echo service. Run these commands after the setup above.
 
 ```sh

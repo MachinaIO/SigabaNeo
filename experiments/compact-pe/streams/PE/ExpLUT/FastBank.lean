@@ -1,12 +1,12 @@
 import PE.ExpLUT.StableWords
 import PE.ExpLUT.FastFlow
 
-/-! # Reading and writing streams through the graph store -/
+/-! # Reading and writing streams through the circuit store -/
 
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Fast
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid FlatTree
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds transfer transfer_run constant constant_run scanTo writes_before writes_frame)
 open FlatPass (rows)
 open RotatePlanes (Plane)
@@ -67,10 +67,10 @@ theorem write_values (x : Mem D) (h : F ≤ cap D p b) :
 
 theorem write (x : Mem D) (buf : BuffersOK S) (ha : Stored p s a)
     (h : FitsRef D κ p e (ptr b) F) (hk : e "K" = D.K) :
-    (writeRef (explutGraph S) κ a e (ptr b) (vals x (List.range F)) : m Store) =
+    (writeRef (explutCircuit S) κ a e (ptr b) (vals x (List.range F)) : m Store) =
       pure (a.put b (bytes p (Sweep.writes s b F x) b)) := by
   have hc : F ≤ cap D p b := by simpa using (show 0 + F ≤ cap D p b from h.1)
-  rw [writeRef_eq (explutGraph S) κ (ha.atRef h) (buf _ h.name)
+  rw [writeRef_eq (explutCircuit S) κ (ha.atRef h) (buf _ h.name)
     (by rw [bytes_size,show (vals x (List.range F)).length = F by simp [vals]]; exact h.1)
     (by simpa only [Size.eval,hk] using vals_lt x F)]
   change pure (a.put b (wr (bytes p s b) 0 (vals x (List.range F)))) = _

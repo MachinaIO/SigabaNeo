@@ -13,9 +13,9 @@ instance `[]` whose solutions are the words other than `avoided w`, the zero wor
 `code w = encode w + 1` (`avoidProblem`). Every attack bound is degree one and every refutation
 target is degree two.
 
-* `haltProgram`: the graph program with no algorithm. Its run fails at once and outputs the empty
+* `haltProgram`: the circuit program with no algorithm. Its run fails at once and outputs the empty
   word (`haltProgram_run`); its cost is `1` (`haltProgram_cost`).
-* `zerosProgram n`: the graph with one output buffer of `κ` one-bit elements and an empty body, at
+* `zerosProgram n`: the circuit with one output buffer of `κ` one-bit elements and an empty body, at
   `κ = n`. It outputs the zero word of length `n` (`zerosProgram_run`).
 * `avoidAttack_solvable`: every task is solved by `haltProgram` (gain `1`, cost `1`).
 * `avoidAttack_sameProblem`: two tasks are the same problem only if their words are equal (probe:
@@ -24,7 +24,7 @@ target is degree two.
 
 namespace BenchFamilies
 
-open SigabaNeo SigabaNeo.Benchmark SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Benchmark SigabaNeo.Circuit
 
 /-! ### Words -/
 
@@ -55,38 +55,38 @@ theorem decode_encode (x : Word) : decode (encode x) = some x := by
 
 end Word
 
-/-! ### Two graph programs -/
+/-! ### Two circuit programs -/
 
-/-- The graph with no algorithm. -/
-def haltGraph : Implementation := { name := "halt", buffers := [], algorithms := [] }
+/-- The circuit with no algorithm. -/
+def haltCircuit : Implementation := { name := "halt", buffers := [], algorithms := [] }
 
 /-- The program whose run fails at once. -/
-def haltProgram : Program := ⟨haltGraph, "halt", 0⟩
+def haltProgram : Program := ⟨haltCircuit, "halt", 0⟩
 
 /-- It outputs the empty word. -/
 theorem haltProgram_run (x : List Bool) : haltProgram.run x = PMF.pure [] := by
-  simp [Program.run, Program.runWith, Program.runOracle, haltProgram, haltGraph,
+  simp [Program.run, Program.runWith, Program.runOracle, haltProgram, haltCircuit,
     Implementation.algorithm?]
 
 /-- Its cost: no work and an empty description. -/
 theorem haltProgram_cost : haltProgram.cost = 1 := by decide
 
-/-- The graph that outputs its zero-initialized buffer of `κ` one-bit elements. -/
-def zerosGraph : Implementation :=
+/-- The circuit that outputs its zero-initialized buffer of `κ` one-bit elements. -/
+def zerosCircuit : Implementation :=
   { name := "zeros", buffers := [⟨"out", .kappa, .const 1⟩],
     algorithms := [⟨"zeros", [], ["out"], .seq []⟩] }
 
 /-- The program that outputs the zero word of length `n`. -/
-def zerosProgram (n : ℕ) : Program := ⟨zerosGraph, "zeros", n⟩
+def zerosProgram (n : ℕ) : Program := ⟨zerosCircuit, "zeros", n⟩
 
 theorem zerosProgram_run (n : ℕ) (x : List Bool) :
     (zerosProgram n).run x = PMF.pure (List.replicate n false) := by
-  simp [Program.run, Program.runWith, Program.runOracle, zerosProgram, zerosGraph,
+  simp [Program.run, Program.runWith, Program.runOracle, zerosProgram, zerosCircuit,
     Implementation.algorithm?, Implementation.run, Program.shapes, Program.wordIn, guardM,
     Implementation.body, Node.expand, Node.inline, Node.inlineAll, Node.run, Node.runAll,
     Implementation.sizeEnv, Size.eval, Store.get, Implementation.widthOf,
     Implementation.resolve, Implementation.buffer?, Program.wordOf, Program.raw]
-  have h0 : IR.bitsBE 1 0 = [false] := rfl
+  have h0 : Component.bitsBE 1 0 = [false] := rfl
   congr 1
   induction n with
   | zero => rfl

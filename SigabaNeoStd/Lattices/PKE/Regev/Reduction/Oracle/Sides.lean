@@ -15,9 +15,9 @@ set_option linter.deprecated false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph Cslib
+open SigabaNeo.Circuit Cslib
 open Regev.Math (Public rows dim width matrixBits)
 
 variable (C : Consts)
@@ -79,7 +79,7 @@ theorem run_fin (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String �
     (F : String → List ℕ) (st : SimState) (s : Store) (outs : List (Ref × Size)) (ans : List Bool)
     (hS : ScratchLen C F) (hZ : F "r.Z" = List.replicate C.Z 0) (hag : Agree C p ρ il F st) :
     ((WR A kA env outs s ans >>= fun s' => pure (Eg C (lUpd C A kA env F outs ans) ++
-      s'.prefixed ap)) >>= fun s1 => Node.run (rgraph C A kA a) kA HB (clear C) env s1) =
+      s'.prefixed ap)) >>= fun s1 => Node.run (rcircuit C A kA a) kA HB (clear C) env s1) =
       WR A kA env outs s ans >>= fun s' => pure (E C p ρ il st ++ s'.prefixed ap) := by
   rw [bind_assoc]
   congr 1; funext s'
@@ -134,13 +134,13 @@ theorem run_B_ch (A : Implementation) (kA : ℕ) (a : Algorithm)
     (p : Public (rows C.κ) (dim C.κ) (width C.κ)) (ρ : List Bool) (il : ℕ) (st : SimState)
     (o : String) (i : ℕ) (hi : i < 5) (ho : o.toNat? = some i)
     (ins outs : List (Ref × Size)) (env : String → ℕ) (s : Store) :
-    Node.run (rgraph C A kA a) kA HB (top A (handle C (jv A)) (.oracle o ins outs)) env
+    Node.run (rcircuit C A kA a) kA HB (top A (handle C (jv A)) (.oracle o ins outs)) env
       (encS (E C p ρ il) st s) =
       ins.mapM (rdA A kA env s) >>= fun xs =>
-        Node.run (rgraph C A kA a) kA HB (answer C (jv A) i (preOuts A outs)) env
+        Node.run (rcircuit C A kA a) kA HB (answer C (jv A) i (preOuts A outs)) env
           (Eg C (qk C (fE C p ρ il st) (Program.wordOf xs)) ++ s.prefixed ap) >>= fun s1 =>
-            Node.run (rgraph C A kA a) kA HB (clear C) env s1 := by
-  show Node.run (rgraph C A kA a) kA HB (handle C (jv A) o (preOuts A ins) (preOuts A outs)) env
+            Node.run (rcircuit C A kA a) kA HB (clear C) env s1 := by
+  show Node.run (rcircuit C A kA a) kA HB (handle C (jv A) o (preOuts A ins) (preOuts A outs)) env
     (E C p ρ il st ++ s.prefixed ap) = _
   simp only [handle, ho, if_pos hi, Node.run_seq, Node.runAll_cons, Node.runAll_nil, bind_pure]
   rw [E_eq, run_readQuery C A kA a _ s env ins (by simp [fE, ownVal, ownL, ownBuffers, scratch,
@@ -151,9 +151,9 @@ theorem run_B_ch (A : Implementation) (kA : ℕ) (a : Algorithm)
 theorem run_B_bad (A : Implementation) (kA : ℕ) (a : Algorithm)
     (o : String) (ho : ∀ i, o.toNat? = some i → 5 ≤ i)
     (ins outs : List (Ref × Size)) (env : String → ℕ) (s : Store) :
-    Node.run (rgraph C A kA a) kA HB (top A (handle C (jv A)) (.oracle o ins outs)) env s =
+    Node.run (rcircuit C A kA a) kA HB (top A (handle C (jv A)) (.oracle o ins outs)) env s =
       failure := by
-  show Node.run (rgraph C A kA a) kA HB (handle C (jv A) o (preOuts A ins) (preOuts A outs)) env
+  show Node.run (rcircuit C A kA a) kA HB (handle C (jv A) o (preOuts A ins) (preOuts A outs)) env
     s = _
   have : handle C (jv A) o (preOuts A ins) (preOuts A outs) = .oracle o [] [] := by
     simp only [handle]

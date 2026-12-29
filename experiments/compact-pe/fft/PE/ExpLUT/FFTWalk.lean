@@ -4,7 +4,7 @@ import PE.ExpLUT.FFTAttempt
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes FlatTree
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes FlatTree
 
 variable {D : Dims} {κ r R v z a j : ℕ} {p : Plan} {e : Env} {s t u : Bank D}
   {inv side : Bool} {σ : Shape} {x : Mem D} {op : Node}

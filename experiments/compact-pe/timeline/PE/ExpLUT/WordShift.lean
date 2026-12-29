@@ -14,7 +14,7 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordShift
 
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds Room scanTo writes_before writes_other writes_frame)
 open RotatePlanes (Plane stream)
 open ShiftScan (state)

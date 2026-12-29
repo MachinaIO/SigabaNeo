@@ -146,7 +146,7 @@ class Native(unittest.TestCase):
 
             init = cli(sys.executable, "-I", "-B", INIT, run, "--project", project, "--problem",
                        "ExampleProject.Fixed", "--submission", "ExampleProject.EchoCopy",
-                       "--order", "Echo,uniqueIR", "--kappa", "128")
+                       "--order", "Echo,uniqueComponent", "--kappa", "128")
             plan = json.loads(init.stdout)
             self.assertIn("--no-apply", init.stderr)
             self.assertEqual(plan["keep"], [source])

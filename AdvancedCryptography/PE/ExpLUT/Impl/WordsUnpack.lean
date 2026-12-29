@@ -1,6 +1,6 @@
 import PE.ExpLUT.RunStepShape
-import SigabaNeoStd.Graph.Ops.Basic
-import SigabaNeoStd.Machines.IRMachine.Branch
+import SigabaNeoStd.Circuit.Ops.Basic
+import SigabaNeoStd.Machines.ComponentMachine.Branch
 
 /-!
 # `Unpack` on column primitives
@@ -13,7 +13,7 @@ parameter tapes hold.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 namespace UnpackTM
 
@@ -36,10 +36,10 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : Unpack.Admissible
   | [n, w], [y], _, _ =>
     simp only [Unpack, pt, List.zip_cons_cons, List.zip_nil_right, List.mem_cons, List.not_mem_nil,
       or_false, forall_eq] at hsh
-    exact ⟨n, w, y, rfl, rfl, by simpa [IR.env, Size.eval, List.lookup] using hsh.1⟩
+    exact ⟨n, w, y, rfl, rfl, by simpa [Component.env, Size.eval, List.lookup] using hsh.1⟩
 
 theorem implements :
-    (toIR (Turing.MultiTapePTM.ofDeterministic ((Exact.detOf (compile prog)).extendTapes e) :
+    (toComponent (Turing.MultiTapePTM.ofDeterministic ((Exact.detOf (compile prog)).extendTapes e) :
       PM 3 prog.State)).Implements Unpack
       (fun ps => exactTime prog (fun j => canon Unpack 3 ps (e j))) :=
   implements_extend Unpack e prog wf coinFree obl (fun _ => rfl) fun ps xs hx i hi => by
@@ -49,9 +49,9 @@ theorem implements :
     rw [place_apply_embed]
     have e1 : Unpack.meaning [n, w] [y] [] = [fit (n * w) (bitsToNats (unchunk w y))] := rfl
     simp only [prog, run_prim, Prim.apply, Function.update_self, e1]
-    simp only [IR.outputStore, IR.inputStore, IR.words, Unpack, pt, e_apply, List.map_cons,
+    simp only [Component.outputStore, Component.inputStore, Component.words, Unpack, pt, e_apply, List.map_cons,
       List.map_nil, List.zip_cons_cons, List.zip_nil_right, List.cons_append, List.nil_append,
-      Size.eval, IR.env, List.lookup, Fin.isValue, Option.getD_some, beq_self_eq_true,
+      Size.eval, Component.env, List.lookup, Fin.isValue, Option.getD_some, beq_self_eq_true,
       show ("w" == "n") = false from rfl]
     rw [Ops.fit_of_length (by simp [bitsToNats, Ops.length_unchunk, hl]), Ops.flatMap_bitsToNats]
     rfl
@@ -60,12 +60,12 @@ theorem implements :
 
 theorem steps_eq (n w : ℕ) :
     exactTime prog (fun j => canon Unpack 3 [n, w] (e j)) = 2 * (n * w) + 3 := by
-  have hc : ∀ j, canon Unpack 3 [n, w] (e j) = (List.replicate n 0).flatMap (IR.bitsBE w) := by
+  have hc : ∀ j, canon Unpack 3 [n, w] (e j) = (List.replicate n 0).flatMap (Component.bitsBE w) := by
     intro j
-    simp [canon, IR.inputStore, IR.words, IR.zeroInputs, Unpack, pt, IR.env, Size.eval,
+    simp [canon, Component.inputStore, Component.words, Component.zeroInputs, Unpack, pt, Component.env, Size.eval,
       List.lookup]
-  have hl : ((List.replicate n 0).flatMap (IR.bitsBE w)).length = n * w := by
-    simp [List.length_flatMap, IR.length_bitsBE, List.sum_replicate]
+  have hl : ((List.replicate n 0).flatMap (Component.bitsBE w)).length = n * w := by
+    simp [List.length_flatMap, Component.length_bitsBE, List.sum_replicate]
   have : maxLen (fun j => canon Unpack 3 [n, w] (e j)) = n * w := by
     refine le_antisymm ((maxLen_le_iff _ _).mpr fun j => by rw [hc, hl]) ?_
     have := length_le_maxLen (fun j => canon Unpack 3 [n, w] (e j)) 0
@@ -80,9 +80,9 @@ def Unpack.tm : Impl Unpack where
   label := "tm"
   cost := .mul "n" "w"
   steps ps := exactTime UnpackTM.prog (fun j => canon Unpack 3 ps (UnpackTM.e j))
-  size := 6 * UnpackTM.prog.size * 3 ^ 3 * IRMachine.entryBits 3 UnpackTM.prog.size
+  size := 6 * UnpackTM.prog.size * 3 ^ 3 * ComponentMachine.entryBits 3 UnpackTM.prog.size
   shaped := Unpack.shaped
-  machine := ⟨_, UnpackTM.implements, by decide, by rw [descLen_toIR, card_state]⟩
+  machine := ⟨_, UnpackTM.implements, by decide, by rw [descLen_toComponent, card_state]⟩
   tight := ⟨5, by norm_num, fun ps hps => by
     match ps, hps with
     | [n, w], _ =>

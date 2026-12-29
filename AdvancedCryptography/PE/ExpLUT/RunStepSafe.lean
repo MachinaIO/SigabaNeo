@@ -5,8 +5,8 @@ import PE.ExpLUT.RunSizes
 /-!
 # Runs that cannot fail
 
-A run of a graph fails when a reference is out of bounds, an element does not fit its buffer, or
-an IR's output has the wrong shape. `Safe n env` collects these conditions for every node of `n`
+A run of a circuit fails when a reference is out of bounds, an element does not fit its buffer, or
+a Component's output has the wrong shape. `Safe n env` collects these conditions for every node of `n`
 (calls, sequences, loops, copies and selections), evaluated in the environment of the node; they
 mention only sizes, never the values in the buffers. `safe_run`: a safe node, run on a store whose
 buffers have their lengths and fit their widths (`Fits`), never fails, keeps `Fits` and changes
@@ -21,7 +21,7 @@ set_option linter.unusedSectionVars false
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
 /-! ### Computations without failure -/
 
@@ -84,7 +84,7 @@ section Fits
 
 variable (impl : Implementation) (κ : ℕ)
 
-/-- Every buffer of the graph is in the store, with its length and elements fitting its width. -/
+/-- Every buffer of the circuit is in the store, with its length and elements fitting its width. -/
 def Fits (env : String → ℕ) (s : Store) : Prop :=
   ∀ nm b, impl.buffer? nm = some b → ∃ a, s.lookup nm = some a ∧
     a.size = b.length.eval κ env ∧ ∀ x ∈ a.toList, x < 2 ^ b.width.eval κ env
@@ -181,11 +181,11 @@ mutual
 /-- The conditions under which a node cannot fail, in the environment of the node. -/
 def Safe : Node → (String → ℕ) → Prop
   | .call op ps ins outs, env =>
-    ins.length = op.ir.inputs.length ∧ outs.length = op.ir.outputs.length ∧
-    (∀ q ∈ op.ir.inputs.zip ins, InOK impl κ env (op.ir.env (ps.map (·.eval κ env))) q) ∧
-    (∀ xs, op.ir.require (ps.map (·.eval κ env)) xs = true) ∧
-    OutShape op.ir (ps.map (·.eval κ env)) ∧
-    (∀ q ∈ op.ir.outputs.zip outs, OutOK impl κ env (op.ir.env (ps.map (·.eval κ env))) q)
+    ins.length = op.component.inputs.length ∧ outs.length = op.component.outputs.length ∧
+    (∀ q ∈ op.component.inputs.zip ins, InOK impl κ env (op.component.env (ps.map (·.eval κ env))) q) ∧
+    (∀ xs, op.component.require (ps.map (·.eval κ env)) xs = true) ∧
+    OutShape op.component (ps.map (·.eval κ env)) ∧
+    (∀ q ∈ op.component.outputs.zip outs, OutOK impl κ env (op.component.env (ps.map (·.eval κ env))) q)
   | .seq ns, env => SafeAll ns env
   | .loop i n b, env => NoBufVar impl i ∧ ∀ k < n.eval κ env, Safe b (bindVar env i k)
   | .copy d src c, env => MoveOK impl κ env src d (c.eval κ env)
@@ -303,15 +303,15 @@ theorem good_call {op : Op} {ps : List Size} {ins outs : List Ref} {env : String
     Good NF (fun s' => Fits impl κ env s' ∧ ∀ c, c ∉ outs.map (·.buf) → s'.lookup c = s.lookup c)
       (Node.run impl κ H (.call op ps ins outs) env s) := by
   obtain ⟨hli, hlo, hin, hreq, hshape, hout⟩ := hsafe
-  obtain ⟨xs, hxs, hall, hlen, -⟩ := reads_ok impl κ (m := m) hs _ op.ir.inputs ins hli hin
+  obtain ⟨xs, hxs, hall, hlen, -⟩ := reads_ok impl κ (m := m) hs _ op.component.inputs ins hli hin
   rw [Node.run]
   simp only [hli, hlo, and_self, decide_true, guardM, ite_true, LawfulFailure.pure_eq, pure_bind]
   rw [hxs]
   simp only [LawfulFailure.pure_eq, pure_bind, hall, hreq, ite_true]
   refine good_bind NF (good_of_P NF (hc _)) fun cs _ => ?_
   obtain ⟨hyl, hyw⟩ := hshape xs cs
-  obtain ⟨s', hs', hfit, hkeep⟩ := writes_ok impl κ (m := m) (env := env) _ op.ir.outputs outs
-    (op.ir.meaning (ps.map (·.eval κ env)) xs cs) s hs hlo hyl hout hyw
+  obtain ⟨s', hs', hfit, hkeep⟩ := writes_ok impl κ (m := m) (env := env) _ op.component.outputs outs
+    (op.component.meaning (ps.map (·.eval κ env)) xs cs) s hs hlo hyl hout hyw
   simp only [hyl, decide_true, ite_true, LawfulFailure.pure_eq, pure_bind, hs']
   exact good_pure NF ⟨hfit, hkeep⟩
 
@@ -481,21 +481,21 @@ theorem good_call_vals {op : Op} {ps : List Size} {ins outs : List Ref} {env : S
     {s : Store} (hsafe : Safe impl κ (.call op ps ins outs) env) (hs : Fits impl κ env s)
     (hnd : (outs.map (·.buf)).Nodup) :
     Good NF (fun s' => Fits impl κ env s' ∧ (∀ c, c ∉ outs.map (·.buf) → s'.lookup c = s.lookup c) ∧
-      ∃ cs, ∀ q ∈ outs.zip (op.ir.meaning (ps.map (·.eval κ env))
-          ((op.ir.inputs.zip ins).map fun q => rdRef κ s env q.2
-            (q.1.count.eval 0 (op.ir.env (ps.map (·.eval κ env))))) cs),
+      ∃ cs, ∀ q ∈ outs.zip (op.component.meaning (ps.map (·.eval κ env))
+          ((op.component.inputs.zip ins).map fun q => rdRef κ s env q.2
+            (q.1.count.eval 0 (op.component.env (ps.map (·.eval κ env))))) cs),
         ∃ a, s.lookup q.1.buf = some a ∧ s'.lookup q.1.buf = some (wr a (q.1.idx.eval κ env) q.2))
       (Node.run impl κ H (.call op ps ins outs) env s) := by
   obtain ⟨hli, hlo, hin, hreq, hshape, hout⟩ := hsafe
-  obtain ⟨xs, hxs, hall, hlen, hxv⟩ := reads_ok impl κ (m := m) hs _ op.ir.inputs ins hli hin
+  obtain ⟨xs, hxs, hall, hlen, hxv⟩ := reads_ok impl κ (m := m) hs _ op.component.inputs ins hli hin
   rw [Node.run]
   simp only [hli, hlo, and_self, decide_true, guardM, ite_true, LawfulFailure.pure_eq, pure_bind]
   rw [hxs]
   simp only [LawfulFailure.pure_eq, pure_bind, hall, hreq, ite_true]
   refine good_bind NF (good_of_P NF (hc _)) fun cs _ => ?_
   obtain ⟨hyl, hyw⟩ := hshape xs cs
-  obtain ⟨s', hs', hfit, hkeep, hval⟩ := writes_vals impl κ (m := m) (env := env) _ op.ir.outputs
-    outs (op.ir.meaning (ps.map (·.eval κ env)) xs cs) s hs hlo hyl hout hyw hnd
+  obtain ⟨s', hs', hfit, hkeep, hval⟩ := writes_vals impl κ (m := m) (env := env) _ op.component.outputs
+    outs (op.component.meaning (ps.map (·.eval κ env)) xs cs) s hs hlo hyl hout hyw hnd
   simp only [hyl, decide_true, ite_true, LawfulFailure.pure_eq, pure_bind, hs']
   exact good_pure NF ⟨hfit, hkeep, cs, by rw [← hxv]; exact hval⟩
 

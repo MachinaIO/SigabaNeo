@@ -1,9 +1,9 @@
 import PE.ExpLUT.RunStripeLowerSpec
 
-/-! # Lowering a scratch-bank selection to graph execution -/
+/-! # Lowering a scratch-bank selection to circuit execution -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
 /-- Read the control and the chosen source from the original store, then write
 the selected word. The destination may alias either read. -/
@@ -23,7 +23,7 @@ theorem select_bank (rd : ReadSpec) (wr1 : WriteSpec) : SelectSpec := by
     · exact read hx
   refine ⟨_, ?_, wr1 v ha hz⟩
   simp only [Node.run, read hc, LawfulFailure.pure_eq, pure_bind, selected]
-  rw [writeRef_eq (explutGraph S) κ (ha.atRef hz) (hb z.buf hz.name), LawfulFailure.pure_eq]
+  rw [writeRef_eq (explutCircuit S) κ (ha.atRef hz) (hb z.buf hz.name), LawfulFailure.pure_eq]
   · rw [bytes_size, List.length_singleton]
     exact hz.1
   · change ∀ w ∈ [v.val], w < 2 ^ e "K"

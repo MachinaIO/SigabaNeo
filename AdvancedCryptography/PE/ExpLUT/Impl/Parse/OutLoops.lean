@@ -1,4 +1,4 @@
-import SigabaNeoStd.Machines.IRMachine.Time
+import SigabaNeoStd.Machines.ComponentMachine.Time
 import PE.ExpLUT.Impl.Words.Cond
 import PE.ExpLUT.Impl.Parse.Spec
 
@@ -21,9 +21,9 @@ Generic tools for the output phase of the `ParseInst` machine (`ExpLUTParse.Out`
   over a copy of a unary word.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 variable {k : ℕ}
 
@@ -560,4 +560,4 @@ theorem maxLe_cpLoop (cp : Bool) (hCO : C ≠ O) (hCY : C ≠ Y) (hOY : O ≠ Y)
 
 end MaxLeBit
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

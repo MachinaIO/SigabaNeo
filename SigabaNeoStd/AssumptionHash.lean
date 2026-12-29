@@ -11,7 +11,7 @@ a premise in a project (which may pin an older revision of `SigabaNeo` and never
 `AssumptionLedger`) to the latest `AssumptionLedger`, each assumption family `(Shape, problem)` is
 identified by a canonical value hash rather than by its declaration name.
 
-Following `SigabaNeo.Graph.Report`:
+Following `SigabaNeo.Circuit.Report`:
 * constants from Lean, Mathlib, Cslib and `SigabaNeo.Trusted` stand for themselves;
 * every other constant is hashed by its normalized definition body (for `Prop`-valued constants and
   theorems, by their normalized proposition type, respecting proof irrelevance; for inductive types

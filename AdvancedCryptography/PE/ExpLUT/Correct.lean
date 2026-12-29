@@ -6,14 +6,14 @@ import PE.GrowingBranchingPE
 # Correctness of the ExpLUT submission
 
 `correct` proves the requirement `correctness` of the problem `GrowingBranchingPE`
-(`Pr[DecryptionError] ≤ 1 / growth(2^κ)`) for any submission whose graph is `explut` and which uses
+(`Pr[DecryptionError] ≤ 1 / growth(2^κ)`) for any submission whose circuit is `explut` and which uses
 no oracle, in the form the proof field of `sigaba submission` takes (`Proves u .correctness`), from
-the run laws of the graph (`PE.ExpLUT.Spec`): `SetupSpec`, `KeyGenSpec`, `EncSpec` and `DecSpec`.
+the run laws of the circuit (`PE.ExpLUT.Spec`): `SetupSpec`, `KeyGenSpec`, `EncSpec` and `DecSpec`.
 The other specifications are not needed: the inputs of `keyGen`, `enc` and `dec` in the game are
 always well formed (words of outputs of `setup` and `enc`, table words), and at `κ = 0` the bound
 `1` holds for any implementation.
 
-* `setupLawU_supp`: every output of the graph's `setup` (uniform-ish ring elements) is an output of
+* `setupLawU_supp`: every output of the circuit's `setup` (uniform-ish ring elements) is an output of
   the scheme's `Setup` (`setupLaw`), which is all `fail_le_of_supp` needs;
 * `claws_of_specs`: the specifications give the laws `CLaws` at every positive index;
 * `correctness`: the requirement for every family of implementations whose programs are those of
@@ -31,7 +31,7 @@ open SigabaNeo.Primitives
 open SigabaNeo SigabaNeo.DSL Cslib Cslib.Probability AdvancedCryptography.PE
 open AdvancedCryptography.PE.BranchingProgram AdvancedCryptography.PE.BranchingProgram.Growing Dim Samplers Predicate Bounds Arch
 
-/-- **The graph's `setup` outputs outputs of the scheme's `Setup`**, whatever law `U` its "uniform"
+/-- **The circuit's `setup` outputs outputs of the scheme's `Setup`**, whatever law `U` its "uniform"
 ring elements have. -/
 theorem setupLawU_supp (D : Dims) (κ : ℕ) (U χT : PMF (Rg D)) :
     ∀ v ∈ (setupLawU D κ U χT).support,
@@ -107,16 +107,16 @@ theorem correctness {impl : ℕ → AImpl} (himpl : IsExplut impl) (hs : SetupSp
   correctness_of_laws Growing.width_pos impl
     (fun t => ⟨_, claws_of_specs himpl hs hk he hd t⟩) _ I
 
-/-- **The requirement `correctness`** of a submission whose graph is `explut` and which uses no
+/-- **The requirement `correctness`** of a submission whose circuit is `explut` and which uses no
 oracle, as the proof field of `sigaba submission` takes it:
 `correctness := correct _ rfl rfl setupSpec keyGenSpec encSpec decSpec`. -/
-theorem correct {R : Registry} (u : Submission GrowingBranchingPE R) (hg : u.graph = explut)
+theorem correct {R : Registry} (u : Submission GrowingBranchingPE R) (hg : u.circuit = explut)
     (hu : u.uses = []) (hs : SetupSpec) (hk : KeyGenSpec) (he : EncSpec) (hd : DecSpec) :
     Proves u PredicateEncryption.Req.correctness := by
-  obtain ⟨us, gr, dp, paper⟩ := u
+  obtain ⟨us, gr, dp, paper, controllers⟩ := u
   simp only at hg hu
   subst hg hu
   intro h _ I _
-  exact correctness (impl := Submission.impl ⟨[], explut, dp, paper⟩ h) (fun _ _ => rfl) hs hk he hd I
+  exact correctness (impl := Submission.impl ⟨[], explut, dp, paper, controllers⟩ h) (fun _ _ => rfl) hs hk he hd I
 
 end AdvancedCryptography.ExpLUT.Correct

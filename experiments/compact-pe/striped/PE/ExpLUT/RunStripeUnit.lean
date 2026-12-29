@@ -3,7 +3,7 @@ import PE.ExpLUT.RunStripeTransfers
 /-! # Loading the unit coefficient into the interleaved scratch bank -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo SigabaNeo.Graph Cslib Dim Grid
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Grid
 
 /-- Copy the constant coefficient of the outer unit ring into the local unit slot. -/
 theorem unit_stripe : UnitSpec := by
@@ -17,7 +17,7 @@ theorem unit_stripe : UnitSpec := by
     simpa only [List.toList_toArray, hflat, Schoolbook.word_eq] using!
       Schoolbook.read_word (σ .one) hp
   refine ⟨_, ?_, write_bank 1 hs hu⟩
-  have run := run_copy (explutGraph S) κ H (d := ptr "U") (src := ptr RB.one.name)
+  have run := run_copy (explutCircuit S) κ H (d := ptr "U") (src := ptr RB.one.name)
     (c := 1) (env := e) (hr .one) (by rw [size_rb]; exact hp)
     (hs.atRef hu) (hb _ hu.name) (by rw [bytes_size]; exact hu.1)
     (by rw [hread]; simpa [Size.eval, hk] using word_bound (1 : ZMod D.q))

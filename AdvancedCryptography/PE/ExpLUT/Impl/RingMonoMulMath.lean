@@ -1,4 +1,4 @@
-import PE.ExpLUT.IR
+import PE.ExpLUT.Component
 import SigabaNeoStd.Machines.Prog.WordModBlocks
 
 /-!
@@ -13,7 +13,7 @@ of the bit of `−1`, then the bit of `1` when `K ≥ 2` (`coef_word`).
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Lattices Cslib
 
 namespace MonoMulTM
 
@@ -55,7 +55,7 @@ theorem val_one' (K : ℕ) (hK : 2 ≤ K) : (1 : ZMod (modQ K)).val = 1 := by
 
 /-- **The word of coefficient `i` of `X^p`.** -/
 theorem coef_word (N K p i : ℕ) (hi : i < N) :
-    IR.bitsBE K ((((monoX N : RR N K) ^ p).coeffs ⟨i, hi⟩).val % 2 ^ K) =
+    Component.bitsBE K ((((monoX N : RR N K) ^ p).coeffs ⟨i, hi⟩).val % 2 ^ K) =
       cw K (decide (p % (2 * N) = i)) (decide (p % (2 * N) = i + N)) := by
   rw [coeffs_monoX_pow]
   have key : p % (2 * N) = p % N + N * (p / N % 2) := by rw [mul_comm 2 N, Nat.mod_mul]
@@ -66,14 +66,14 @@ theorem coef_word (N K p i : ℕ) (hi : i < N) :
   generalize p % N = r at hr ⊢
   generalize p / N % 2 = s at hs ⊢
   rcases (by omega : K = 0 ∨ K = 1 ∨ 2 ≤ K) with rfl | rfl | hK
-  · simp [cw, IR.bitsBE]
+  · simp [cw, Component.bitsBE]
   · have hv : ∀ z : ZMod (modQ 1), z.val = 0 := fun z => by
       have : NeZero (modQ 1) := ⟨by simp [modQ]⟩
       have := ZMod.val_lt z
       simp only [modQ] at this
       omega
     rw [hv]
-    simp [cw, IR.bitsBE]
+    simp [cw, Component.bitsBE]
   · have hK1 : K - 1 + 1 = K := by omega
     have h4 : 4 ≤ 2 ^ K := by
       calc 4 = 2 ^ 2 := rfl
@@ -114,7 +114,7 @@ theorem coef_word (N K p i : ℕ) (hi : i < N) :
 
 /-- **The word of a monomial**: the coefficient words of `X^p`, in order. -/
 theorem rcoefs_monoX (N K p : ℕ) :
-    (rcoefs N K ((monoX N : RR N K) ^ p)).flatMap (IR.bitsBE K) =
+    (rcoefs N K ((monoX N : RR N K) ^ p)).flatMap (Component.bitsBE K) =
       (List.range N).flatMap fun i => cw K (decide (p % (2 * N) = i)) (decide (p % (2 * N) = i + N)) := by
   rw [rcoefs, List.ofFn_eq_map, List.flatMap_map]
   rw [← List.map_coe_finRange_eq_range, List.flatMap_map]

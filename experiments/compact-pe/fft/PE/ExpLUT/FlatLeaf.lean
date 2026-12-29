@@ -12,7 +12,7 @@ by retaining the accumulator or subtracting the last doubled y.
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FlatLeaf
-open SigabaNeo SigabaNeo.Lattices SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid Finset
+open SigabaNeo SigabaNeo.Lattices SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid Finset
 
 variable {D : Dims} {κ F b : ℕ} {p : Plan} {e : Env} {s : Bank D}
 
@@ -627,7 +627,7 @@ theorem leaves_run (S κ : ℕ) (hS : 0 < S) {s : Bank (dims S κ)}
   rw [same,rowCount_eq] at t
   exact t
 
-/-- No clipping or zeroing is necessary between the leaf graph and
+/-- No clipping or zeroing is necessary between the leaf circuit and
 the mathematical inverse schedule. Only complete active rows matter. -/
 theorem back_of_leaves (r b : ℕ) (x y z : Mem D)
     (short : ∀ i < 2^r, zabs (x i) < 2^b)

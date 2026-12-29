@@ -1,6 +1,6 @@
 import SigabaNeoStd.Lattices.PKE.Regev.Reduction.State
 import SigabaNeoStd.Lattices.PKE.Regev.RunLoop
-import SigabaNeoStd.Graph.Ports.Query
+import SigabaNeoStd.Circuit.Ports.Query
 
 /-!
 # The replaced oracle nodes: stores and single steps
@@ -18,9 +18,9 @@ set_option linter.unusedSectionVars false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph Cslib
+open SigabaNeo.Circuit Cslib
 open Regev.Math (Public rows dim width matrixBits)
 
 /-! ### Sizes -/
@@ -174,9 +174,9 @@ end SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph Cslib
+open SigabaNeo.Circuit Cslib
 
 variable (C : Consts)
 
@@ -192,8 +192,8 @@ theorem own_width_const : ∀ x ∈ ownBuffers C C.κ, ∃ w, x.width = .const w
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨_, rfl⟩
 
-theorem buffer?_rgraph_own (A : Implementation) (kA : ℕ) (a : Algorithm) {b : String}
-    (hb : b ∈ ownNames C) : ∃ bf, (rgraph C A kA a).buffer? b = some bf ∧
+theorem buffer?_rcircuit_own (A : Implementation) (kA : ℕ) (a : Algorithm) {b : String}
+    (hb : b ∈ ownNames C) : ∃ bf, (rcircuit C A kA a).buffer? b = some bf ∧
       ∀ κ env, bf.width.eval κ env = ownW C b := by
   have hs : ((ownBuffers C C.κ).find? (·.name == b)).isSome := by
     rw [List.find?_isSome]
@@ -202,7 +202,7 @@ theorem buffer?_rgraph_own (A : Implementation) (kA : ℕ) (a : Algorithm) {b : 
     exact ⟨x, hx, by simp⟩
   obtain ⟨bf, hbf⟩ := Option.isSome_iff_exists.mp hs
   refine ⟨bf, ?_, fun κ env => ?_⟩
-  · simp only [Implementation.buffer?, rgraph, List.find?_append, hbf, Option.some_or]
+  · simp only [Implementation.buffer?, rcircuit, List.find?_append, hbf, Option.some_or]
   · obtain ⟨w, hw⟩ := own_width_const C bf (List.mem_of_find?_eq_some hbf)
     simp [ownW, hbf, hw, Size.eval]
 
@@ -211,10 +211,10 @@ theorem writeRef_rg {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m
     (env : String → ℕ) (r : Ref) (ys : List ℕ) (hb : r.buf ∈ ownNames C)
     (hbd : r.idx.eval κ env + ys.length ≤ (F r.buf).length)
     (hw : ∀ y ∈ ys, y < 2 ^ ownW C r.buf) :
-    (writeRef (rgraph C A kA a) κ (Eg C F ++ s.prefixed ap) env r ys : m Store) =
+    (writeRef (rcircuit C A kA a) κ (Eg C F ++ s.prefixed ap) env r ys : m Store) =
       pure (Eg C (Function.update F r.buf ((F r.buf).take (r.idx.eval κ env) ++ ys ++
         (F r.buf).drop (r.idx.eval κ env + ys.length))) ++ s.prefixed ap) := by
-  obtain ⟨bf, h1, h2⟩ := buffer?_rgraph_own C A kA a hb
+  obtain ⟨bf, h1, h2⟩ := buffer?_rcircuit_own C A kA a hb
   exact writeRef_Eg C _ κ F s env r ys bf hb h1 hbd (by rw [h2]; exact hw)
 
 theorem HB_coins_zero : (HB.coins 0 : NB (List Bool)) = pure [] := by
@@ -225,9 +225,9 @@ end SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph Cslib
+open SigabaNeo.Circuit Cslib
 
 /-- A loop whose rounds each succeed deterministically, with an invariant. -/
 theorem foldlM_inv {σ : Type} (f : σ → ℕ → NB σ) (Inv : ℕ → σ → Prop) (s₀ : σ) (h₀ : Inv 0 s₀)
@@ -246,16 +246,16 @@ end SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph Cslib
+open SigabaNeo.Circuit Cslib
 open Regev.Math (Public rows dim width matrixBits)
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
 
 /-! ### The adversary's regions -/
 
-theorem hosts_rg : HostsBuffers (rgraph C A kA a) A ap := by
+theorem hosts_rg : HostsBuffers (rcircuit C A kA a) A ap := by
   intro b
   have h1 : (ownBuffers C C.κ).find? (fun x => x.name == ap ++ b) = none := by
     rw [List.find?_eq_none]
@@ -268,7 +268,7 @@ theorem hosts_rg : HostsBuffers (rgraph C A kA a) A ap := by
     congr 1
     funext x
     simp [Buffer.prefixed, Function.comp, append_left_inj']
-  simp only [Implementation.buffer?, rgraph, List.find?_append, h1, h2, Option.none_or]
+  simp only [Implementation.buffer?, rcircuit, List.find?_append, h1, h2, Option.none_or]
 
 private theorem put_fresh' {sW : Store} (hW : ∀ e ∈ sW, Fresh ap e.1) (b : String)
     (x : Array ℕ) : sW.put (ap ++ b) x = sW := by
@@ -289,7 +289,7 @@ theorem put_Eg_prefixed (F : String → List ℕ) (s : Store) (b : String) (x : 
 /-- Writing a region of the adversary. -/
 theorem writeRef_pre {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
     (κ : ℕ) (F : String → List ℕ) (s : Store) (env : String → ℕ) (r : Ref) (ys : List ℕ) :
-    (writeRef (rgraph C A kA a) κ (Eg C F ++ s.prefixed ap) env (r.prefixed ap) ys : m Store) =
+    (writeRef (rcircuit C A kA a) κ (Eg C F ++ s.prefixed ap) env (r.prefixed ap) ys : m Store) =
       writeRef A κ s env r ys >>= fun s' => pure (Eg C F ++ s'.prefixed ap) := by
   simp only [writeRef, Ref.prefixed, get_prefixed' (fresh_Eg C F), hosts_rg C A kA a r.buf,
     bind_assoc]
@@ -356,7 +356,7 @@ end SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
 /-! ### Bits -/
 
@@ -375,7 +375,7 @@ end SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
 theorem forall_take {l : List ℕ} {p : ℕ → Prop} (h : ∀ x ∈ l, p x) (n : ℕ) :
     (∀ x ∈ l.take n, p x) = True :=
@@ -392,7 +392,7 @@ end SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
 theorem ite_fit (c : Prop) [Decidable c] (n : ℕ) (x y : List ℕ) :
     (if c then fit n x else fit n y) = fit n (if c then x else y) := by

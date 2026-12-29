@@ -15,7 +15,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGC2
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch
 
 /-! ### The nodes -/
 
@@ -50,7 +50,7 @@ theorem safeAll_append_right {impl : Implementation} {κ : ℕ} {env : String �
   | [], _, h => h
   | _ :: l1, l2, h => safeAll_append_right l1 l2 h.2
 
-theorem safe_C2 (S κ : ℕ) : SafeAll (explutGraph S) κ keyMidC2 (envG S κ) := by
+theorem safe_C2 (S κ : ℕ) : SafeAll (explutCircuit S) κ keyMidC2 (envG S κ) := by
   have h := safe_keyMid S κ
   rw [keyMid_split] at h
   exact safeAll_append_right _ _ h

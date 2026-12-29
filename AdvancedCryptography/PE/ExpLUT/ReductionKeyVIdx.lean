@@ -18,7 +18,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Matrix
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix
 open Arch Dim Arch.EncRun Oracle
 
 variable {D : Dims}
@@ -94,7 +94,7 @@ theorem ginvF_at {f : ℕ → Rg D} {M : Matrix (Fin 2) (Col D.K) (Rg D)}
   exact (congrArg (fun y ↦ binaryDigit y x.2) hm).trans
     (ginv_eq_binaryDigit D M x.1 x.2 c).symm
 
-/-- A row product from the graph's left matrix and its transposed right matrix. -/
+/-- A row product from the circuit's left matrix and its transposed right matrix. -/
 theorem mm_row {ι : Type*} {M : Matrix ι (Col D.K) (Rg D)}
     {G : Matrix (Col D.K) (Col D.K) (Rg D)} {f g : ℕ → Rg D} {r : ι} {u : ℕ}
     (hf : ∀ x, f (u * C2 D + cIdx x) = M r x)

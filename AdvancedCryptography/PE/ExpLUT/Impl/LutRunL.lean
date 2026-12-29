@@ -10,8 +10,8 @@ and the accumulators `pS` defined by recursion on the entry.
 
 namespace AdvancedCryptography.ExpLUT.Arch.LutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith
 
 section
 
@@ -43,7 +43,7 @@ def iG (n N K t nk o0 p0 : ℕ) (es as : ℕ → ℕ) (B : Tape.Store 68) (i : �
   Function.update (Function.update (Function.update (Function.update
     (Function.update (Function.update B
       tTE (rot (i * (n + 1)) (B tTE))) tTA (rot (i * (K + 1)) (B tTA)))
-      tO (IR.bitsBE (n + 1) (oS N nk o0 (B tC2) i)))
+      tO (Component.bitsBE (n + 1) (oS N nk o0 (B tC2) i)))
       tC2 ((B tC2).drop i)) tZ ((B tZ).drop i))
       tP (wide K (pS N K t nk o0 p0 (B tC2) (B tZ) es as i))
 
@@ -52,17 +52,17 @@ theorem run_iLoop (B : Tape.Store 68) {K W t nk o0 p0 : ℕ} {es as : ℕ → �
     (ho0 : o0 < 2 * N) (hp0 : p0 < 2 ^ K) (ht : t < N) (hnk : nk < 2 * N)
     (hUW : (B tUW).length = W) (hCi : B tCi = []) (hCl : B tCl = [])
     (hTw : (B tTw).length = n + 1) (hTa : (B tTa).length = K + 1)
-    (hTE : B tTE = (List.range W).flatMap fun i => IR.bitsBE (n + 1) (es i))
+    (hTE : B tTE = (List.range W).flatMap fun i => Component.bitsBE (n + 1) (es i))
     (hTA : B tTA = (List.range W).flatMap fun i => wide K (as i))
     (hEw : B tEw = List.replicate (n + 1) false) (hAw : B tAw = List.replicate (K + 1) false)
     (hV : B tV = List.replicate (n + 1) false) (hD1 : B tD1 = List.replicate (n + 1) false)
     (hD2 : B tD2 = List.replicate (n + 1) false) (hNKs : B tNKs = List.replicate (n + 1) false)
     (hAn : B tAn = List.replicate (K + 1) false) (hDk : B tDk = List.replicate (K + 1) false)
     (hDs : B tDs = []) (hDp : B tDp = [])
-    (hO : B tO = IR.bitsBE (n + 1) o0) (hM2 : B tM2 = IR.bitsBE (n + 1) (2 * N))
-    (hNw : B tNw = IR.bitsBE (n + 1) N) (hT : B tTt = IR.bitsBE (n + 1) t)
-    (hTN : B tTN = IR.bitsBE (n + 1) (t + N)) (hZw : B tZw = IR.bitsBE (n + 1) 0)
-    (hNK : B tNK = IR.bitsBE (n + 1) nk) (hP : B tP = wide K p0)
+    (hO : B tO = Component.bitsBE (n + 1) o0) (hM2 : B tM2 = Component.bitsBE (n + 1) (2 * N))
+    (hNw : B tNw = Component.bitsBE (n + 1) N) (hT : B tTt = Component.bitsBE (n + 1) t)
+    (hTN : B tTN = Component.bitsBE (n + 1) (t + N)) (hZw : B tZw = Component.bitsBE (n + 1) 0)
+    (hNK : B tNK = Component.bitsBE (n + 1) nk) (hP : B tP = wide K p0)
     (hTOP : B tTOP = topM K) (hLOW : B tLOW = lowM K) :
     run (cloop tCi tUW iBody) B = iG n N K t nk o0 p0 es as B W := by
   have lTE : (B tTE).length = W * (n + 1) := by
@@ -78,9 +78,9 @@ theorem run_iLoop (B : Tape.Store 68) {K W t nk o0 p0 : ℕ} {es as : ℕ → �
     rw [hUW] at hi
     have hiw : (i + 1) * (n + 1) ≤ W * (n + 1) := Nat.mul_le_mul_right _ (by omega)
     have hia : (i + 1) * (K + 1) ≤ W * (K + 1) := Nat.mul_le_mul_right _ (by omega)
-    have eTE : ((rot (i * (n + 1)) (B tTE))).take (n + 1) = IR.bitsBE (n + 1) (es i) := by
+    have eTE : ((rot (i * (n + 1)) (B tTE))).take (n + 1) = Component.bitsBE (n + 1) (es i) := by
       rw [take_rot (by rw [lTE]; simpa [Nat.succ_mul] using hiw)]
-      have := blkW_flatMap (L := n + 1) (f := fun i => IR.bitsBE (n + 1) (es i))
+      have := blkW_flatMap (L := n + 1) (f := fun i => Component.bitsBE (n + 1) (es i))
         (fun j _ => by simp) hi
       rw [blkW] at this; rw [hTE]; exact this
     have eTA : ((rot (i * (K + 1)) (B tTA))).take (K + 1) = wide K (as i) := by

@@ -17,7 +17,7 @@ an indexed gather. The marker in L selects the active half of each sweep.
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.MirrorScan
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatFFT
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid FlatFFT
 open Sweep (Room scanTo writes_before writes_frame writes_other)
 open RotatePlanes (Plane)
 

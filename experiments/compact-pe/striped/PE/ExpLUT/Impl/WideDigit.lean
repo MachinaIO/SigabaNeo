@@ -3,7 +3,7 @@ import PE.ExpLUT.Impl.Short
 /-!
 # Extracting one wide radix digit
 
-The IR receives binary parameters K, h and i. A deterministic six-tape machine
+The Component receives binary parameters K, h and i. A deterministic six-tape machine
 expands h and i to unary once. It scans past i blocks of h digits, copies one
 block from the low end of a saved word, and pads with zeros. A flag computed
 while saving the word makes the all-ones input decode to zero. Its running time
@@ -11,12 +11,12 @@ is linear in K + h + i + h*i, including the binary-to-unary conversions.
 -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.WideDigitTM
-open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape
-open SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTArith
+open Cslib Turing SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape
+open SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTArith
 
 def value (K h i x : ℕ) := (x % (2^K - 1)) / 2 ^ (h * i) % 2 ^ h
 
-def ir : IR where
+def component : Component where
   name := "WideDigit"
   params := ["K", "h", "i"]
   inputs := [pt "x" 1 "K"]
@@ -42,22 +42,22 @@ theorem residue {K : ℕ} [NeZero (modQ K)] (h i : ℕ) (x : ZMod (modQ K)) :
   have hl := (value_le K h i x.val).trans_lt (ZMod.val_lt x)
   rw [ZMod.val_natCast, ← radix h i (ZMod.val_lt x), Nat.mod_eq_of_lt hl]
 
-theorem inputs {ps : List ℕ} {xs : List (List ℕ)} (a : ir.Admissible ps xs) :
+theorem inputs {ps : List ℕ} {xs : List (List ℕ)} (a : component.Admissible ps xs) :
     ∃ K h i x, ps = [K,h,i] ∧ xs = [[x]] ∧ x < 2^K := by
   obtain ⟨hp, ⟨hl, hs⟩, -⟩ := a
   change ps.length = 3 at hp
   change xs.length = 1 at hl
   match ps, xs, hp, hl with
   | [K,h,i], [X], _, _ =>
-    simp [ir, pt, IR.env, Size.eval] at hs
+    simp [component, pt, Component.env, Size.eval] at hs
     obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp hs.1
     exact ⟨K,h,i,x,rfl,rfl,hs.2 x (by simp)⟩
 
-theorem shaped : ir.OutputsShaped := by
+theorem shaped : component.OutputsShaped := by
   intro ps xs a cs _
   obtain ⟨K,h,i,x,rfl,rfl,hx⟩ := inputs a
   have hv := (value_le K h i x).trans_lt hx
-  simp [IR.Shaped, ir, pt, IR.env, Size.eval, par, port, hv]
+  simp [Component.Shaped, component, pt, Component.env, Size.eval, par, port, hv]
 
 /-! ## Control and elementary motions -/
 
@@ -416,7 +416,7 @@ theorem countdown (w : List Bool) (n : ℕ) :
         show n + (bitsVal (l ++ false :: ones t) + 1) =
           n + 1 + bitsVal (l ++ false :: ones t) by omega]
 
-def bin (n : ℕ) := IR.bitsBE (Nat.size n) n
+def bin (n : ℕ) := Component.bitsBE (Nat.size n) n
 def ticks (n : ℕ) := 4*n + 2*(bin n).count false + 2
 
 theorem expand (n : ℕ) :
@@ -424,7 +424,7 @@ theorem expand (n : ℕ) :
       B (after b) (fwd (ones (Nat.size n)) 0) n := by
   obtain ⟨T,ht,hr⟩ := countdown b s j d v (bin n) 0
   have hv : bitsVal (bin n) = n := bitsVal_bitsBE_of_lt (Nat.lt_size_self n)
-  have hl : (bin n).length = Nat.size n := IR.length_bitsBE ..
+  have hl : (bin n).length = Nat.size n := Component.length_bitsBE ..
   rw [show ticks n = ((bin n).length - 0 + 1) + T by unfold ticks; omega,
     execute_add, seek _ _ _ _ _ _ _ _ (Nat.zero_le _), hr, hv, hl, Nat.zero_add]
 
@@ -454,9 +454,9 @@ theorem ones_value (K : ℕ) : bitsVal (ones K) = 2^K - 1 := by
     omega
 
 theorem masked_bit (K x a : ℕ) (hx : x < 2^K) :
-    masked (full (IR.bitsBE K x)) (x.testBit a) = (x % (2^K - 1)).testBit a := by
-  have hf : full (IR.bitsBE K x) = true ↔ x = 2^K - 1 := by
-    rw [full_iff, IR.length_bitsBE]
+    masked (full (Component.bitsBE K x)) (x.testBit a) = (x % (2^K - 1)).testBit a := by
+  have hf : full (Component.bitsBE K x) = true ↔ x = 2^K - 1 := by
+    rw [full_iff, Component.length_bitsBE]
     constructor
     · intro e
       simpa [bitsVal_bitsBE_of_lt hx, ones_value] using congrArg bitsVal e
@@ -570,17 +570,17 @@ The low a positions of the destination have been replaced with the desired
 bits. Both heads stop at the blank just to the left of their words. -/
 
 def mix (K x y a : ℕ) : Cursor :=
-  rev ((IR.bitsBE K x).take (K-a) ++ (IR.bitsBE K y).drop (K-a)) (K-a)
+  rev ((Component.bitsBE K x).take (K-a) ++ (Component.bitsBE K y).drop (K-a)) (K-a)
 
 theorem digit_at (K x a : ℕ) (ha : a < K) :
-    (IR.bitsBE K x)[K-a-1]? = some (x.testBit a) := by
-  unfold IR.bitsBE
+    (Component.bitsBE K x)[K-a-1]? = some (x.testBit a) := by
+  unfold Component.bitsBE
   rw [List.getElem?_reverse (by simp; omega), List.length_map, List.length_range,
     show K-1-(K-a-1) = a by omega, List.getElem?_map, List.getElem?_range ha]
   rfl
 
 theorem source_bit (K x a : ℕ) (hx : x < 2^K) :
-    (read (rev (IR.bitsBE K x) (K-a))).getD false = x.testBit a := by
+    (read (rev (Component.bitsBE K x) (K-a))).getD false = x.testBit a := by
   by_cases ha : a < K
   · have e := digit_at K x a ha
     obtain ⟨n,hn⟩ : ∃ n, K-a = n+1 := ⟨K-a-1, by omega⟩
@@ -597,19 +597,19 @@ theorem mix_step (K x y a : ℕ) (ha : a < K) :
   have hn : K-a = n+1 := by unfold n; omega
   have hx := digit_at K x a ha
   have hy := digit_at K y a ha
-  have ex : (IR.bitsBE K x).take (n+1) = (IR.bitsBE K x).take n ++ [x.testBit a] := by
+  have ex : (Component.bitsBE K x).take (n+1) = (Component.bitsBE K x).take n ++ [x.testBit a] := by
     rw [List.take_succ_eq_append_getElem (by simp; omega)]
-    have : (IR.bitsBE K x)[n]'(by simp; omega) = x.testBit a :=
+    have : (Component.bitsBE K x)[n]'(by simp; omega) = x.testBit a :=
       Option.some.inj ((List.getElem?_eq_getElem (by simp; omega)).symm.trans hx)
     rw [this]
-  have ey : (IR.bitsBE K y).drop n = y.testBit a :: (IR.bitsBE K y).drop (n+1) := by
-    have h : n < (IR.bitsBE K y).length := by simp; omega
+  have ey : (Component.bitsBE K y).drop n = y.testBit a :: (Component.bitsBE K y).drop (n+1) := by
+    have h : n < (Component.bitsBE K y).length := by simp; omega
     rw [List.drop_eq_getElem_cons h]
     rw [Option.some.inj ((List.getElem?_eq_getElem h).symm.trans hy)]
-  have el : ((IR.bitsBE K x).take n).length = n := by simp; omega
+  have el : ((Component.bitsBE K x).take n).length = n := by simp; omega
   unfold mix
   rw [hn, show K-(a+1) = n by omega, ex, ey, List.append_assoc, List.singleton_append]
-  have e := writeL ((IR.bitsBE K x).take n) ((IR.bitsBE K y).drop (n+1))
+  have e := writeL ((Component.bitsBE K x).take n) ((Component.bitsBE K y).drop (n+1))
     (x.testBit a) (y.testBit a)
   rw [el] at e
   refine ⟨?_,e⟩
@@ -617,7 +617,7 @@ theorem mix_step (K x y a : ℕ) (ha : a < K) :
   rfl
 
 theorem mix_end (K x y a : ℕ) (ha : K ≤ a) :
-    mix K x y a = rev (IR.bitsBE K y) 0 := by simp [mix, Nat.sub_eq_zero_of_le ha]
+    mix K x y a = rev (Component.bitsBE K y) 0 := by simp [mix, Nat.sub_eq_zero_of_le ha]
 
 theorem emit_write (K x y a : ℕ) :
     move (mix K x y a)
@@ -632,9 +632,9 @@ section Output
 variable (w j : Cursor) (K x h i : ℕ)
 
 theorem emit (hx : x < 2^K) (k a : ℕ) (ha : a+k = h) :
-    execute (cfg (some (.emit (full (IR.bitsBE K x)))) ⟨rev (IR.bitsBE K x) (K-h*i-a),w,j,
+    execute (cfg (some (.emit (full (Component.bitsBE K x)))) ⟨rev (Component.bitsBE K x) (K-h*i-a),w,j,
       mix K x (value K h i x) a,uL k,empty⟩) (k+1) =
-    cfg (some .pad) ⟨rev (IR.bitsBE K x) (K-h*i-h),w,j,
+    cfg (some .pad) ⟨rev (Component.bitsBE K x) (K-h*i-h),w,j,
       mix K x (value K h i x) h,empty,empty⟩ := by
   induction k generalizing a with
   | zero =>
@@ -644,12 +644,12 @@ theorem emit (hx : x < 2^K) (k a : ℕ) (ha : a+k = h) :
     simp [trans, Regs.get, advance, uL, ones, empty]
   | succ k ih =>
     have e := ih (a+1) (by omega)
-    have hb : masked (full (IR.bitsBE K x))
-        ((read (rev (IR.bitsBE K x) (K-h*i-a))).getD false) = (value K h i x).testBit a := by
+    have hb : masked (full (Component.bitsBE K x))
+        ((read (rev (Component.bitsBE K x) (K-h*i-a))).getD false) = (value K h i x).testBit a := by
       rw [Nat.sub_sub, source_bit _ _ _ hx, masked_bit _ _ _ hx, value, Nat.testBit_mod_two_pow,
         Nat.testBit_div_two_pow, Nat.add_comm a, decide_eq_true (by omega : a < h)]
       rfl
-    have hm := prev_move (IR.bitsBE K x) (K-h*i-a) (by simp; omega)
+    have hm := prev_move (Component.bitsBE K x) (K-h*i-a) (by simp; omega)
     rw [show k+1+1 = 1+(k+1) by omega, execute_add, step]
     simp [trans, Regs.get, advance, hm, hb, emit_write]
     simpa [Nat.sub_sub, Nat.add_assoc] using e
@@ -657,9 +657,9 @@ theorem emit (hx : x < 2^K) (k a : ℕ) (ha : a+k = h) :
 /-- The source has at most as many digits left as the output. Rewind
 it while writing the padding. Both heads end at the left blank. -/
 theorem pad (a n : ℕ) (ha : h ≤ a) (hn : n ≤ K-a) :
-    execute (cfg (some .pad) ⟨rev (IR.bitsBE K x) n,w,j,mix K x (value K h i x) a,empty,empty⟩)
+    execute (cfg (some .pad) ⟨rev (Component.bitsBE K x) n,w,j,mix K x (value K h i x) a,empty,empty⟩)
       (K-a) =
-    cfg (some .pad) ⟨rev (IR.bitsBE K x) 0,w,j,rev (IR.bitsBE K (value K h i x)) 0,empty,empty⟩ := by
+    cfg (some .pad) ⟨rev (Component.bitsBE K x) 0,w,j,rev (Component.bitsBE K (value K h i x)) 0,empty,empty⟩ := by
   generalize hm : K-a = m at hn ⊢
   induction m generalizing a n with
   | zero =>
@@ -669,7 +669,7 @@ theorem pad (a n : ℕ) (ha : h ≤ a) (hn : n ≤ K-a) :
     have ⟨hr,hw⟩ := mix_step K x (value K h i x) a (by omega)
     have hv := (value_lt K h i x).trans_le (Nat.pow_le_pow_right (by decide) ha)
     rw [Nat.testBit_lt_two_pow hv] at hw
-    have hs := prev_move (IR.bitsBE K x) n (by simp; omega)
+    have hs := prev_move (Component.bitsBE K x) n (by simp; omega)
     rw [show m+1 = 1+m by omega, execute_add, step]
     simpa [trans, Regs.get, advance, hs, hr, hw] using
       ih (a+1) (n-1) (by omega) (by omega) (by omega)
@@ -679,15 +679,15 @@ end Output
 /-! ## Complete run and exact cost -/
 
 def start (K h i x : ℕ) : R :=
-  ⟨fwd (bin K) 0, fwd (bin h) 0, fwd (bin i) 0, fwd (IR.bitsBE K x) 0, empty, empty⟩
+  ⟨fwd (bin K) 0, fwd (bin h) 0, fwd (bin i) 0, fwd (Component.bitsBE K x) 0, empty, empty⟩
 
 def finish (K h i x : ℕ) : R :=
-  ⟨fwd (IR.bitsBE K x) 0, fwd (ones (Nat.size h)) 0, fwd (ones (Nat.size i)) 0,
-    fwd (IR.bitsBE K (value K h i x)) 0, empty, empty⟩
+  ⟨fwd (Component.bitsBE K x) 0, fwd (ones (Nat.size h)) 0, fwd (ones (Nat.size i)) 0,
+    fwd (Component.bitsBE K (value K h i x)) 0, empty, empty⟩
 
 def last (K h i x : ℕ) : R :=
-  ⟨rev (IR.bitsBE K x) 0, fwd (ones (Nat.size h)) 0, fwd (ones (Nat.size i)) 0,
-    rev (IR.bitsBE K (value K h i x)) 0, empty, empty⟩
+  ⟨rev (Component.bitsBE K x) 0, fwd (ones (Nat.size h)) 0, fwd (ones (Nat.size i)) 0,
+    rev (Component.bitsBE K (value K h i x)) 0, empty, empty⟩
 
 /-- All steps up to the final simultaneous return to position zero. -/
 def duration (K h i : ℕ) :=
@@ -696,7 +696,7 @@ def duration (K h i : ℕ) :=
 theorem run (K h i x : ℕ) (hx : x < 2^K) :
     execute (cfg (some (.seek false)) (start K h i x)) (duration K h i) =
       cfg (some .pad) (last K h i x) := by
-  let X := IR.bitsBE K x
+  let X := Component.bitsBE K x
   let S := fwd (bin K) 0
   let D := fwd X 0
   let W := fwd (ones (Nat.size h)) 0
@@ -707,7 +707,7 @@ theorem run (K h i x : ℕ) (hx : x < 2^K) :
   have ei : execute (cfg (some (.seek true)) ⟨S,W,fwd (bin i) 0,D,uR h,empty⟩) (ticks i) =
       cfg (some (.save true)) ⟨S,W,J,D,uR h,uR i⟩ :=
     expand true S W D (uR h) i
-  have hl : X.length = K := IR.length_bitsBE ..
+  have hl : X.length = K := Component.length_bitsBE ..
   have es := save W J [] X (bin K) h i (by rw [hl]; simp [bin, ArithAddTM.size_le_self])
   simp only [List.nil_append, List.length_nil, hl, show full [] = true from rfl] at es
   have eb := blocks W J (full X) X (rev X K) h i K hl.ge
@@ -763,9 +763,9 @@ theorem scheduled (h τ i : ℕ) (hh : 0 < h) (hi : i < τ) :
   omega
 
 theorem tight :
-    ∃ C, 0 < C ∧ ∀ ps, ps.length = ir.params.length →
-      steps ps ≤ C * (cost.eval 0 (ir.env ps) + 1) ∧
-      cost.eval 0 (ir.env ps) ≤ C * steps ps := by
+    ∃ C, 0 < C ∧ ∀ ps, ps.length = component.params.length →
+      steps ps ≤ C * (cost.eval 0 (component.env ps) + 1) ∧
+      cost.eval 0 (component.env ps) ≤ C * steps ps := by
   refine ⟨12, by decide, ?_⟩
   intro ps hp
   change ps.length = 3 at hp
@@ -776,19 +776,19 @@ theorem tight :
       K+h+(i+h*i) ≤ 12 * (duration K h i + 1)
     omega
 
-def result (K h i x : ℕ) : IRMachines.Store 6 :=
-  ![IR.bitsBE K x, ones (Nat.size h), ones (Nat.size i),
-    IR.bitsBE K (value K h i x), [], []]
+def result (K h i x : ℕ) : ComponentMachines.Store 6 :=
+  ![Component.bitsBE K x, ones (Nat.size h), ones (Nat.size i),
+    Component.bitsBE K (value K h i x), [], []]
 
 theorem initial (K h i x : ℕ) :
-    wordsCfg [] (some tm.q₀) (ir.inputStore 6 [K,h,i] [[x]]) [] =
+    wordsCfg [] (some tm.q₀) (component.inputStore 6 [K,h,i] [[x]]) [] =
       cfg (some (.seek false)) (start K h i x) := by
   apply Cfg.ext
   · rfl
   · rfl
   · funext k
     fin_cases k <;> try rfl
-    change tapeOfList (IR.bitsBE K x ++ []) = tapeOfList (IR.bitsBE K x)
+    change tapeOfList (Component.bitsBE K x ++ []) = tapeOfList (Component.bitsBE K x)
     rw [List.append_nil]
   · funext k
     fin_cases k <;> rfl
@@ -806,7 +806,7 @@ theorem final_cfg (K h i x : ℕ) :
   · rfl
 
 theorem det (K h i x : ℕ) (hx : x < 2^K) :
-    DetRun tm (ir.inputStore 6 [K,h,i] [[x]]) (steps [K,h,i]) (result K h i x) := by
+    DetRun tm (component.inputStore 6 [K,h,i] [[x]]) (steps [K,h,i]) (result K h i x) := by
   let c := cfg (some (.seek false)) (start K h i x)
   have he : execute c (duration K h i + 1) = wordsCfg [] none (result K h i x) [] := by
     rw [execute_add, show execute c (duration K h i) = _ from run K h i x hx, step]
@@ -824,31 +824,31 @@ theorem det (K h i x : ℕ) (hx : x < 2^K) :
     contradiction
 
 theorem implements :
-    (toIR (MultiTapePTM.ofDeterministic tm : PM 6 _)).Implements ir steps := by
-  refine implements_det tm ir steps (fun _ => rfl) ?_
+    (toComponent (MultiTapePTM.ofDeterministic tm : PM 6 _)).Implements component steps := by
+  refine implements_det tm component steps (fun _ => rfl) ?_
   intro ps xs a
   obtain ⟨K,h,i,x,rfl,rfl,hx⟩ := inputs a
   refine ⟨_, det K h i x hx, ?_⟩
   intro k hk
   fin_cases k <;> first | rfl | simp at hk
-  change IR.bitsBE K (value K h i x) = IR.bitsBE K (value K h i x) ++ []
+  change Component.bitsBE K (value K h i x) = Component.bitsBE K (value K h i x) ++ []
   rw [List.append_nil]
 
 end AdvancedCryptography.ExpLUT.Arch.WideDigitTM
 
 namespace AdvancedCryptography.ExpLUT.Arch
-open SigabaNeo.Graph SigabaNeo.IRMachines WideDigitTM
+open SigabaNeo.Circuit SigabaNeo.ComponentMachines WideDigitTM
 
-def WideDigit := WideDigitTM.ir
+def WideDigit := WideDigitTM.component
 
 noncomputable def WideDigit.tm : Impl WideDigit where
   label := "tm"
   cost := WideDigitTM.cost
   steps := WideDigitTM.steps
-  size := 6 * Fintype.card Q * 3 ^ 6 * IRMachine.entryBits 6 (Fintype.card Q)
+  size := 6 * Fintype.card Q * 3 ^ 6 * ComponentMachine.entryBits 6 (Fintype.card Q)
   shaped := WideDigitTM.shaped
   machine := ⟨_, WideDigitTM.implements, show (4 : ℕ) ≤ 6 by decide,
-    by rw [descLen_toIR]⟩
+    by rw [descLen_toComponent]⟩
   tight := WideDigitTM.tight
 
 end AdvancedCryptography.ExpLUT.Arch

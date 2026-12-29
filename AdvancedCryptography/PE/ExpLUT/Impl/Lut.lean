@@ -19,8 +19,8 @@ The time is `Θ((W E)² + W³ N² K (clog2 N + K + 3))` (`PE.ExpLUT.Impl.LutBoun
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Lattices SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.Lattices SigabaNeo.ComponentMachines.ExpLUTRing Cslib Turing
 
 namespace LutTM
 
@@ -104,39 +104,39 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : LutCoefs.Admissib
     simp only [LutCoefs, pt, List.zip_cons_cons, List.zip_nil_right, List.mem_cons,
       List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, Size.eval] at hsh
     obtain ⟨⟨hL, hL'⟩, hm, hm'⟩ := hsh
-    have hm1 : m.length = 1 := by simpa [IR.env, List.lookup] using hm
+    have hm1 : m.length = 1 := by simpa [Component.env, List.lookup] using hm
     match m, hm1 with
     | [md], _ =>
-      refine ⟨N, K, b, E, L, md, rfl, rfl, by simpa [IR.env, List.lookup] using hL,
-        by simpa [IR.env, List.lookup] using hL', ?_⟩
-      simpa [IR.env, List.lookup] using hm'
+      refine ⟨N, K, b, E, L, md, rfl, rfl, by simpa [Component.env, List.lookup] using hL,
+        by simpa [Component.env, List.lookup] using hL', ?_⟩
+      simpa [Component.env, List.lookup] using hm'
 
 theorem input_facts (N K b E : ℕ) (L : List ℕ) (md : ℕ) :
     let s := LutCoefs.inputStore 68 [N, K, b, E] [L, [md]]
-    s pN = IR.bitsBE (Nat.size N) N ∧ s pK = IR.bitsBE (Nat.size K) K ∧
-    s pb = IR.bitsBE (Nat.size b) b ∧ s pE = IR.bitsBE (Nat.size E) E ∧
-    s tL = L.flatMap (IR.bitsBE E) ∧ s tMd = IR.bitsBE 1 md ∧
+    s pN = Component.bitsBE (Nat.size N) N ∧ s pK = Component.bitsBE (Nat.size K) K ∧
+    s pb = Component.bitsBE (Nat.size b) b ∧ s pE = Component.bitsBE (Nat.size E) E ∧
+    s tL = L.flatMap (Component.bitsBE E) ∧ s tMd = Component.bitsBE 1 md ∧
     ∀ i : Fin 68, 6 ≤ i.val → s i = [] := by
   refine ⟨rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
-  · simp [IR.inputStore, IR.words, LutCoefs, pt, Size.eval, IR.env, List.lookup]
-  · simp [IR.inputStore, IR.words, LutCoefs, pt, Size.eval, IR.env, List.lookup]
+  · simp [Component.inputStore, Component.words, LutCoefs, pt, Size.eval, Component.env, List.lookup]
+  · simp [Component.inputStore, Component.words, LutCoefs, pt, Size.eval, Component.env, List.lookup]
   · intro i hi
-    simp only [IR.inputStore]
+    simp only [Component.inputStore]
     rw [List.getD_eq_default]
-    simp [IR.words, LutCoefs, pt]
+    simp [Component.words, LutCoefs, pt]
     omega
 
 theorem outputStore_eq (N K b E : ℕ) (c : List ℕ) (i : Fin 68) :
     LutCoefs.outputStore 68 [N, K, b, E] [c] i =
-      if i.val = 4 then c.flatMap (IR.bitsBE K) else [] := by
+      if i.val = 4 then c.flatMap (Component.bitsBE K) else [] := by
   rcases i with ⟨i, hi⟩
   by_cases h5 : i < 5
   · interval_cases i <;>
-      simp [IR.outputStore, IR.words, LutCoefs, pt, Size.eval, IR.env, List.lookup]
-  · simp only [IR.outputStore]
+      simp [Component.outputStore, Component.words, LutCoefs, pt, Size.eval, Component.env, List.lookup]
+  · simp only [Component.outputStore]
     rw [List.getD_eq_default]
     · simp; omega
-    · simp [IR.words, LutCoefs, pt]; omega
+    · simp [Component.words, LutCoefs, pt]; omega
 
 theorem meaning_eq (N K b E : ℕ) (L : List ℕ) (md : ℕ) :
     LutCoefs.meaning [N, K, b, E] [L, [md]] [] =
@@ -144,10 +144,10 @@ theorem meaning_eq (N K b E : ℕ) (L : List ℕ) (md : ℕ) :
         else lutc N K b (fun i => ((L.getD i 0 : ℕ) : RR N K)) j] := rfl
 
 theorem word_zero (N K b : ℕ) (f : ℕ → RR N K) (h : N * K = 0) :
-    (rlist N K (2 ^ b) f).flatMap (IR.bitsBE K) = [] := by
+    (rlist N K (2 ^ b) f).flatMap (Component.bitsBE K) = [] := by
   rcases Nat.mul_eq_zero.mp h with h | h
   · subst h; simp [rlist, rcoefs]
-  · subst h; simp [IR.bitsBE]
+  · subst h; simp [Component.bitsBE]
 
 /-! ### The gated machine -/
 
@@ -163,10 +163,10 @@ noncomputable def steps (ps : List ℕ) : ℕ :=
   else if par ps 1 = 0 then exactTime zprog (fun j => canon LutCoefs 68 ps (e3 j)) + 1 + 1
   else exactTime prog (canon LutCoefs 68 ps) + 1 + 1
 
-theorem exists_cons {n : ℕ} (hn : 0 < n) : ∃ u us, IR.bitsBE (Nat.size n) n = u :: us := by
-  have h : 1 ≤ (IR.bitsBE (Nat.size n) n).length := by
-    rw [IR.length_bitsBE]; exact Nat.size_pos.mpr hn
-  match IR.bitsBE (Nat.size n) n, h with
+theorem exists_cons {n : ℕ} (hn : 0 < n) : ∃ u us, Component.bitsBE (Nat.size n) n = u :: us := by
+  have h : 1 ≤ (Component.bitsBE (Nat.size n) n).length := by
+    rw [Component.length_bitsBE]; exact Nat.size_pos.mpr hn
+  match Component.bitsBE (Nat.size n) n, h with
   | u :: us, _ => exact ⟨u, us, rfl⟩
 
 theorem hP : ∀ i ∈ pubP, ParamOrBlank LutCoefs i.val := by
@@ -179,7 +179,7 @@ theorem hP : ∀ i ∈ pubP, ParamOrBlank LutCoefs i.val := by
   omega
 
 theorem implements :
-    (toIR (MultiTapePTM.ofDeterministic tm : PM 68 _)).Implements LutCoefs steps := by
+    (toComponent (MultiTapePTM.ofDeterministic tm : PM 68 _)).Implements LutCoefs steps := by
   refine implements_det tm LutCoefs steps (fun _ => rfl) fun ps xs hx => ?_
   obtain ⟨N, K, b, E, L, md, rfl, rfl, hLl, hLv, hmd⟩ := admissible hx
   obtain ⟨h0, h1, h2, h3, hL, hMd, hz⟩ := input_facts N K b E L md
@@ -246,7 +246,7 @@ theorem canon_zero (N K b E : ℕ) :
   · show ((canon LutCoefs 68 [N, K, b, E]) tL).length = _
     rw [hL]; simp [List.length_flatMap, Nat.mul_comm]
   · show ((canon LutCoefs 68 [N, K, b, E]) tMd).length = _
-    rw [hMd]; simp [IR.length_bitsBE]
+    rw [hMd]; simp [Component.length_bitsBE]
 
 theorem tight : ∃ C, 0 < C ∧ ∀ ps, ps.length = LutCoefs.params.length →
     steps ps ≤ C * (cost.eval 0 (LutCoefs.env ps) + 1) ∧
@@ -288,10 +288,10 @@ noncomputable def LutCoefs.tm : Impl LutCoefs where
   steps := LutTM.steps
   size := 6 * Fintype.card (Option (Option (LutTM.prog.State ⊕ LutTM.zprog.State) ⊕
       LutTM.zprog.State)) * 3 ^ 68 *
-    IRMachine.entryBits 68 (Fintype.card (Option (Option (LutTM.prog.State ⊕ LutTM.zprog.State) ⊕
+    ComponentMachine.entryBits 68 (Fintype.card (Option (Option (LutTM.prog.State ⊕ LutTM.zprog.State) ⊕
       LutTM.zprog.State)))
   shaped := LutCoefs.shaped
-  machine := ⟨_, LutTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
+  machine := ⟨_, LutTM.implements, by decide, le_of_eq (descLen_toComponent _)⟩
   tight := LutTM.tight
 
 end AdvancedCryptography.ExpLUT.Arch

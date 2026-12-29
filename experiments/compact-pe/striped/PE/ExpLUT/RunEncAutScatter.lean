@@ -7,7 +7,7 @@ For `g = 1 + 2N/W` and `N = M W`, the coefficient `i = h W + r` (`h < M`, `r < W
 `σ_g(x)` at `g i mod 2N`, and `g i = (h W + r + 2 M r) + 2N h`. So accumulating `x_i` at the
 scratch position `pos = h W + r (1 + 2M) < 3N` and folding the three scratch rings with the signs
 `+, −, +` gives `σ_g(x)` exactly (`fold_scat`). Every index is affine in the loop variables, so
-this is a plain graph pass of `WordAdd`/`WordSub` calls. `2^t` such rounds in place give
+this is a plain circuit pass of `WordAdd`/`WordSub` calls. `2^t` such rounds in place give
 `σ_{g^{2^t}}`; `2^t < W` does not depend on `κ`.
 
 `out_autScatter` has the contract of `out_autColumns`, except that the first three rings of a
@@ -19,7 +19,7 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.AutScatter
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Finset
 open Schoolbook
 
 variable {D : Dims}
@@ -150,7 +150,7 @@ theorem gGen_eq {N W M : ℕ} (hW : 0 < W) (hNM : M * W = N) : gGen N W = 1 + 2 
 
 theorem odd_g (M : ℕ) : Odd (1 + 2 * M) := ⟨M, by ring⟩
 
-/-- `N / W` as the size `NW` of the graph. -/
+/-- `N / W` as the size `NW` of the circuit. -/
 theorem nw_mul (S κ : ℕ) :
     2 ^ (1 + 2 * Nat.clog 2 (κ + 1) + Nat.clog 2 (Nat.clog 2 (κ + 1) + 1)) * 2 ^ (dims S κ).b =
       (dims S κ).N := by
@@ -210,7 +210,7 @@ theorem run_clear3 {sc : RB} (hH0 : H.coins 0 = pure []) (hr : Rep D κ s σ)
   have h0 : I 0 s := ⟨σ sc, by simpa using hr, by simp, fun _ _ => rfl⟩
   unfold clear3
   suffices step : ∀ k < (3 : Size).eval κ env, ∀ t, I k t →
-      ∃ t', (Node.run (explutGraph S) κ H
+      ∃ t', (Node.run (explutCircuit S) κ H
         (CoeffZip.ringNode true sc sc sc clearIdx clearIdx clearIdx)
         (bindVar env "half" k) t : m Store) = pure t' ∧ I (k+1) t' by
     obtain ⟨t,he,w,hr',hz,hl⟩ := ex_loop (I := I) h0 step
@@ -271,7 +271,7 @@ theorem run_cell {sc bd : RB} {x : Rg D} {c W M r h : ℕ} {t : Store}
     (hcol : env "col" = c) (hNM : M * W = D.N)
     (h3 : 3 ≤ sc.len D κ) (hc : c < bd.len D κ) (hne : sc ≠ bd) (hx : σ bd c = x)
     (hh : h < M) (hr : r < W) :
-    ∃ t', (Node.run (explutGraph S) κ H
+    ∃ t', (Node.run (explutCircuit S) κ H
       (.call ⟨WordAdd, WordAdd.tm⟩ ["K"] [⟨sc.name, sIdx⟩, ⟨bd.name, dIdx⟩] [⟨sc.name, sIdx⟩])
       (bindVar (bindVar env "r" r) "h" h) t : m Store) = pure t' ∧
       SInv D κ s σ sc (part x W M r (h + 1)) t' := by
@@ -324,7 +324,7 @@ theorem run_scatter {sc bd : RB} {x : Rg D} {c W M : ℕ}
       fun _ _ => rfl⟩
   unfold scatter
   suffices step : ∀ r < ("W" : Size).eval κ env, ∀ t, SInv D κ s σ sc (part x W M r 0) t →
-      ∃ t', (Node.run (explutGraph S) κ H (.loop "h" "NW"
+      ∃ t', (Node.run (explutCircuit S) κ H (.loop "h" "NW"
         (.call ⟨WordAdd, WordAdd.tm⟩ ["K"] [⟨sc.name, sIdx⟩, ⟨bd.name, dIdx⟩] [⟨sc.name, sIdx⟩]))
         (bindVar env "r" r) t : m Store) = pure t' ∧ SInv D κ s σ sc (part x W M (r + 1) 0) t' by
     obtain ⟨t, he, f, hrf, hf, hl⟩ :=
@@ -354,7 +354,7 @@ theorem run_fold {sc bd : RB} {c : ℕ} (hH0 : H.coins 0 = pure []) (hr : Rep D 
     (hk : env "K" = D.K) (hn : env "N" = D.N) (hcol : env "col" = c)
     (h3 : 3 ≤ sc.len D κ) (hc : c < bd.len D κ) (hne : sc ≠ bd) (y0 y1 y2 : Rg D)
     (h0 : σ sc 0 = y0) (h1 : σ sc 1 = y1) (h2 : σ sc 2 = y2) :
-    ∃ s', (Node.runAll (explutGraph S) κ H [fold1 sc bd, fold2 sc bd] env s : m Store) = pure s' ∧
+    ∃ s', (Node.runAll (explutCircuit S) κ H [fold1 sc bd, fold2 sc bd] env s : m Store) = pure s' ∧
       Rep D κ s' (Function.update σ bd (upd (σ bd) c 1 (fun _ => y0 - y1 + y2))) ∧
       ∀ a, (∀ b : RB, b.name ≠ a) → s'.lookup a = s.lookup a := by
   have hz : ∀ u, zipIndex.eval κ (bindVar env "zi" u) = c * D.N := by
@@ -435,7 +435,7 @@ theorem out_iter {sc bd : RB} {x : Rg D} {c W M j : ℕ}
       · subst hs; simp [hb]
       · simp [hb, hs]
   have step : ∀ i < (Size.pow2 "t").eval κ env, ∀ t, I i t →
-      ∃ t', (Node.run (explutGraph S) κ H (round sc bd) (bindVar env "it" i) t : m Store) =
+      ∃ t', (Node.run (explutCircuit S) κ H (round sc bd) (bindVar env "it" i) t : m Store) =
         pure t' ∧ I (i + 1) t' := by
     intro i _ t ⟨w, hrt, hl⟩
     obtain ⟨w', t', e, hr', hl'⟩ := out_round (S := S) (H := H) (env := bindVar env "it" i)
@@ -524,7 +524,7 @@ theorem out_autScatter {src dst sc : RB} {idx : Index} {sz : Size} {n o W M j : 
       · subst hs'; simp [hb]
       · simp [hb, hs']
   have step : ∀ c < sz.eval κ env, ∀ t, I c t →
-      ∃ t', (Node.run (explutGraph S) κ H (.seq [.copy ⟨dst.name, zipIndex⟩ ⟨src.name, idx⟩ "N",
+      ∃ t', (Node.run (explutCircuit S) κ H (.seq [.copy ⟨dst.name, zipIndex⟩ ⟨src.name, idx⟩ "N",
         .loop "it" (.pow2 "t") (round sc dst)]) (bindVar env "col" c) t : m Store) =
         pure t' ∧ I (c + 1) t' := by
     intro c hc t ⟨w, hrt, hl⟩

@@ -10,7 +10,7 @@ copies, unpriced gathers, or assumptions about scratch contents are needed.
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid
 
 variable {D : Dims} {κ F : ℕ} {p : Plan} {e : Env} {s : Bank D} {z : String}
 

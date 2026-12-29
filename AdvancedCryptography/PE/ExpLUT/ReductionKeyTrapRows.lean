@@ -3,7 +3,7 @@ import PE.ExpLUT.ReductionKeyTrapMath
 /-!
 # The row loop of the two public products
 
-For each row, the graph first dots the rotated public row with the entire key block. Each
+For each row, the circuit first dots the rotated public row with the entire key block. Each
 iteration of the inner loop adds one rotated helper dot product to the same entry.
 -/
 
@@ -15,7 +15,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
 variable {D : Dims} {C : Consts} {env : String → ℕ}

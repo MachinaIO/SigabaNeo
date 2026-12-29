@@ -28,7 +28,7 @@ ballast, the cells (`CellsTM.cellsP`), the read pass (`pass1`), the check pass (
 output phase (`OutTM.blk`), and the final moves of the ports onto tapes `0–5`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
 open SigabaNeo.Tape SigabaNeo.Tape.Prog
 
@@ -163,4 +163,4 @@ theorem obp_dimsPh : ObP PP dimsPh := obp_map_sub uD_inj uD_mem _ coinFree_dimsP
 
 end ParseTM
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

@@ -1,6 +1,6 @@
-import PE.ExpLUT.ReductionIR
-import PE.ExpLUT.IR
-import SigabaNeoStd.Graph.Ops.Basic
+import PE.ExpLUT.ReductionComponent
+import PE.ExpLUT.Component
+import SigabaNeoStd.Circuit.Ops.Basic
 import PE.ExpLUT.Impl.Red.Basic
 
 /-!
@@ -30,8 +30,8 @@ a straight line of primitives and of bit branches between programs of the same s
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTRed
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTRed
 
 namespace DecodeAttrTM
 

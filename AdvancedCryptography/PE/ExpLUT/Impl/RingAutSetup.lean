@@ -12,8 +12,8 @@ namespace AdvancedCryptography.ExpLUT.Arch
 
 namespace AutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.IRMachines.ExpLUTAut
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.ComponentMachines.ExpLUTAut
 open SigabaNeo.Lattices (gGen)
 
 theorem run_setG (t : Tape.Store 59) {N W : ℕ} (hN : 1 ≤ N) (h1 : t 1 = pw N) (h3 : t 3 = pw W)

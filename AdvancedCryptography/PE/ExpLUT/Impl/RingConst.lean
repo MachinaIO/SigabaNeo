@@ -1,7 +1,7 @@
 import PE.ExpLUT.RunStepShape
-import PE.ExpLUT.IR
-import SigabaNeoStd.Graph.Ops.Const
-import SigabaNeoStd.Graph.Ops.Logic
+import PE.ExpLUT.Component
+import SigabaNeoStd.Circuit.Ops.Const
+import SigabaNeoStd.Circuit.Ops.Logic
 import SigabaNeoStd.Machines.Prog.RegMacros
 import PE.ExpLUT.Impl.Ring.Gate
 
@@ -23,9 +23,9 @@ writing `w` bits (a word grows by at most one bit per primitive).
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Graph.Ops.ConstTM SigabaNeo.Graph.Ops.LogicTM
-open SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.Circuit.Ops.ConstTM SigabaNeo.Circuit.Ops.LogicTM
+open SigabaNeo.ComponentMachines.ExpLUTRing Cslib Turing
 
 namespace ConstRingTM
 
@@ -153,7 +153,7 @@ theorem run_ext (hw : 0 < w) : run ext (T3 w c) = T4 w c := by
 theorem run_fin : run phase4 (T4 w c) = ofList [Yf w c] := by
   funext i; fin_cases i <;> simp [phase4, T4, run_prim, Prim.apply]
 
-theorem run_prog (hw : 0 < w) : run prog (S0 w c) = ofList [IR.bitsBE w (c % 2 ^ w)] := by
+theorem run_prog (hw : 0 < w) : run prog (S0 w c) = ofList [Component.bitsBE w (c % 2 ^ w)] := by
   rw [prog, run_seq, run1, run_seq, run_padP, run_seq, run_mk, run_seq, run_ext w c hw, run_fin,
     Yf_eq]
 
@@ -196,10 +196,10 @@ theorem maxLen_G (n : ℕ) (y : List Bool) (hn : n ≤ w + Nat.size c) (hy : y.l
     maxLen (G w c (n, y)) ≤ L w c := by
   rw [maxLen_le_iff]; intro i; fin_cases i <;> simp [G, X, length_Wb, L] <;> omega
 
-theorem cnt_padP (M : ℕ) : IRMachines.cnt M padP (S1 w c) =
+theorem cnt_padP (M : ℕ) : ComponentMachines.cnt M padP (S1 w c) =
     (2 * M + 3) + ((2 * M + 3) + (1 + if w = 0 then 1 else w * (2 * M + 4 + (2 * (M + 1) + 3)))) := by
   show (2 * (M + 0) + 3) + ((2 * (M + 0) + 3) +
-    IRMachines.cnt M (.loop 3 _) (run (.prim _) (run (.prim _) (S1 w c)))) = _
+    ComponentMachines.cnt M (.loop 3 _) (run (.prim _) (run (.prim _) (S1 w c)))) = _
   rw [cnt_loop_const M 3 _ _ (R := 2 * (M + 1) + 3) (fun _ _ => rfl)]
   simp [run_prim, Prim.apply, S1]
 
@@ -217,8 +217,8 @@ theorem maxLe_padP : MaxLe (Mb w c) padP (S1 w c) := by
     have hw : w ≤ L w c := by simp only [L]; omega
     simp only [Mb]; omega
 
-theorem cnt_rnd (M : ℕ) (Y : Tape.Store 7) : IRMachines.cnt M rnd Y = 10 * M + 17 := by
-  simp only [rnd, IRMachines.cnt, Prim.pad]; ring
+theorem cnt_rnd (M : ℕ) (Y : Tape.Store 7) : ComponentMachines.cnt M rnd Y = 10 * M + 17 := by
+  simp only [rnd, ComponentMachines.cnt, Prim.pad]; ring
 
 theorem maxLe_rnd (M : ℕ) (Y : Tape.Store 7) (h : maxLen Y ≤ M) : MaxLe (M + 1) rnd Y := by
   have h1 := Prim.maxLen_apply (.tail 3) Y h
@@ -251,7 +251,7 @@ theorem maxLe_ext (hw : 0 < w) : MaxLe (Mb w c) ext (T3 w c) := by
   · simp [length_X]; omega
   · simp [L]; omega
 
-theorem cnt_ext (M : ℕ) : IRMachines.cnt M ext (T3 w c) =
+theorem cnt_ext (M : ℕ) : ComponentMachines.cnt M ext (T3 w c) =
     1 + if w = 0 then 1 else w * (2 * M + 4 + (10 * M + 17)) := by
   rw [ext, cnt_loop_const M 5 _ _ (fun _ _ => cnt_rnd M _)]
   simp [T3]
@@ -281,15 +281,15 @@ theorem prog_bounds (hw : 0 < w) :
   rw [cnt_padP, if_neg (by omega)] at t2
   have t3 : exactTime mk (T2 w c) ≤ 2 * (2 * Mb w c + 3) := by
     have := exactTime_le_cnt _ _ (maxLe_of_noGrow mk rfl _ ((maxLen_T2 w c).trans hL))
-    have hc : IRMachines.cnt (Mb w c) mk (T2 w c) = 2 * (2 * Mb w c + 3) := by
-      simp only [mk, IRMachines.cnt, Prim.pad]; ring
+    have hc : ComponentMachines.cnt (Mb w c) mk (T2 w c) = 2 * (2 * Mb w c + 3) := by
+      simp only [mk, ComponentMachines.cnt, Prim.pad]; ring
     omega
   have t4 := exactTime_le_cnt _ _ (maxLe_ext w c hw)
   rw [cnt_ext, if_neg (by omega)] at t4
   have t5 : exactTime phase4 (T4 w c) ≤ 7 * (2 * Mb w c + 3) := by
     have := exactTime_le_cnt _ _ (maxLe_of_noGrow phase4 rfl _ ((maxLen_T4 w c).trans hL))
-    have hc : IRMachines.cnt (Mb w c) phase4 (T4 w c) = 7 * (2 * Mb w c + 3) := by
-      simp only [phase4, IRMachines.cnt, Prim.pad]; ring
+    have hc : ComponentMachines.cnt (Mb w c) phase4 (T4 w c) = 7 * (2 * Mb w c + 3) := by
+      simp only [phase4, ComponentMachines.cnt, Prim.pad]; ring
     omega
   have hsw : Nat.size w ≤ w := size_le_self w
   have e1 : 20 * (Nat.size w + w + 1) * (L w c + 2) ≤ 60 * (w * (L w c + 2)) := by
@@ -337,14 +337,14 @@ theorem exactTime_triv (s : Tape.Store 7) (h : s 2 = []) :
 
 theorem outputStore_eq' (w c : ℕ) :
     Const.outputStore 7 [w, c] (Const.meaning [w, c] [] []) =
-      ofList [[], [], IR.bitsBE w (c % 2 ^ w)] := by
+      ofList [[], [], Component.bitsBE w (c % 2 ^ w)] := by
   funext i
-  fin_cases i <;> simp [IR.outputStore, IR.words, Const, pt, IR.env, Size.eval, par]
+  fin_cases i <;> simp [Component.outputStore, Component.words, Const, pt, Component.env, Size.eval, par]
 
-theorem implements : (toIR (MultiTapePTM.ofDeterministic tm : PM 7 _)).Implements Const steps := by
+theorem implements : (toComponent (MultiTapePTM.ofDeterministic tm : PM 7 _)).Implements Const steps := by
   refine implements_det tm Const steps (fun _ => rfl) fun ps xs hx => ?_
   obtain ⟨w, c, rfl, rfl⟩ := admissible hx
-  have hs : Const.inputStore 7 [w, c] [] = S0 w c := SigabaNeo.Graph.Ops.ConstTM.inputStore_eq w c
+  have hs : Const.inputStore 7 [w, c] [] = S0 w c := SigabaNeo.Circuit.Ops.ConstTM.inputStore_eq w c
   rcases Nat.eq_zero_or_pos w with hw | hw
   · subst hw
     have h0 : Const.inputStore 7 [0, c] [] 0 = [] := by rw [hs]; rfl
@@ -357,7 +357,7 @@ theorem implements : (toIR (MultiTapePTM.ofDeterministic tm : PM 7 _)).Implement
       by_cases hi2 : i = 2
       · subst hi2
         rw [← e2_0, place_apply_embed]
-        simp [triv, run_prim, Prim.apply, ofList, e2_0, IR.bitsBE]
+        simp [triv, run_prim, Prim.apply, ofList, e2_0, Component.bitsBE]
       · have hn : i ∉ Set.range e2 := by rintro ⟨j, rfl⟩; exact hi2 rfl
         rw [place_apply_of_not_mem _ _ _ hn, hs]
         rcases i with ⟨i, hi7⟩
@@ -380,7 +380,7 @@ theorem implements : (toIR (MultiTapePTM.ofDeterministic tm : PM 7 _)).Implement
       (obP_univ prog coinFree) hx)
   · refine run_relay_agree Const (by decide) prog rfl _ _ ?_ i hi
     rw [hs, run_prog w c hw]
-    exact (SigabaNeo.Graph.Ops.ConstTM.outputStore_eq w c).symm
+    exact (SigabaNeo.Circuit.Ops.ConstTM.outputStore_eq w c).symm
 
 /-- The cost: `w (w + ⌈log₂ c⌉)`. -/
 def cost : Size := .mul "w" (.add "w" (.clog2 "c"))
@@ -406,9 +406,9 @@ theorem tight : ∃ C, 0 < C ∧ ∀ ps, ps.length = Const.params.length →
       simp only [cost, Size.eval, e1, e2, hst]
       have hr := relay_bounds Const (p := prog) rfl (canon Const 7 [w, c])
       rw [show Const.outputs.length = 1 from rfl,
-        show canon Const 7 [w, c] = S0 w c from SigabaNeo.Graph.Ops.ConstTM.inputStore_eq w c]
+        show canon Const 7 [w, c] = S0 w c from SigabaNeo.Circuit.Ops.ConstTM.inputStore_eq w c]
         at hr
-      rw [show canon Const 7 [w, c] = S0 w c from SigabaNeo.Graph.Ops.ConstTM.inputStore_eq w c]
+      rw [show canon Const 7 [w, c] = S0 w c from SigabaNeo.Circuit.Ops.ConstTM.inputStore_eq w c]
       obtain ⟨hl, hu⟩ := prog_bounds w c hw
       have hs1 := clog_le_size c
       have hs2 := size_le_clog c
@@ -431,10 +431,10 @@ noncomputable def Const.tm : Impl Const where
   steps := ConstRingTM.steps
   size := 6 * Fintype.card (Option ((relay Const ConstRingTM.prog).State ⊕
       ConstRingTM.triv.State)) * 3 ^ 7 *
-    IRMachine.entryBits 7 (Fintype.card (Option ((relay Const ConstRingTM.prog).State ⊕
+    ComponentMachine.entryBits 7 (Fintype.card (Option ((relay Const ConstRingTM.prog).State ⊕
       ConstRingTM.triv.State)))
   shaped := Const.shaped
-  machine := ⟨_, ConstRingTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
+  machine := ⟨_, ConstRingTM.implements, by decide, le_of_eq (descLen_toComponent _)⟩
   tight := ConstRingTM.tight
 
 end AdvancedCryptography.ExpLUT.Arch

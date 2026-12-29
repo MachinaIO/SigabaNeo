@@ -5,7 +5,7 @@ import SigabaNeoStd.Lattices.PKE.Regev.Reduction.Cost.Len
 
 `Node.xf` grows the description of a node of the adversary by at most a factor
 `Red.Fx M D H` (`Red.len_xf`), when every width it introduces has a description of at most `H`
-and the adversary's subgraphs have at most `D` buffer names (`GN`) and buffer parameters: each
+and the adversary's subcircuits have at most `D` buffer names (`GN`) and buffer parameters: each
 oracle node becomes a handler, each `invoke` gains the width arguments, and every buffer name
 gains the prefix `ap`.
 -/
@@ -14,9 +14,9 @@ set_option linter.unusedSimpArgs false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf SigabaNeo.Graph.OracleXf.Cost
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf SigabaNeo.Circuit.OracleXf.Cost
 
-open SigabaNeo.Graph SigabaNeo.Program
+open SigabaNeo.Circuit SigabaNeo.Program
 
 /-- The growth factor of the description under `Node.xf`. -/
 def Fx (M : ℕ) (j : String) (D H : ℕ) : ℕ := 6 * Kh M j + Kq M + 2 * H + 2 * D * H + 4

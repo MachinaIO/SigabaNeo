@@ -15,7 +15,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Matrix
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 open AdvancedCryptography.ExpLUT.Arch
 
 
@@ -56,16 +56,16 @@ include hc in
 /-- **One automorphism**: slot `2^t + j` of `Ar` gets `Aut_{g_t}(A)`, for `A` in slot `j`. -/
 theorem aut_step {env : String → ℕ} (he : EnvA D κ env) {t jj : ℕ} (ht : env "t" = t)
     (hj : env "j" = jj) (htb : t < D.b) (hjj : jj < 2 ^ t) {s0 s : Store}
-    (hsafe : Safe (explutGraph S) κ autBody env) (hs : Fits (explutGraph S) κ env s)
+    (hsafe : Safe (explutCircuit S) κ autBody env) (hs : Fits (explutCircuit S) κ env s)
     (hb : Base mpk L s) (hfr : Fr s0 s)
     {gAr : ℕ → Rg D} (hAr : HasR D.N D.K s "Ar" (2 ^ D.b * (4 * D.K)) gAr)
     (A : Matrix (Fin 2) (Col (setting D).τ) (Rg D))
     (hA : ∀ q < 4 * D.K, gAr (jj * (4 * D.K) + q) = matF D A q) :
-    Good NF (fun s' => Fits (explutGraph S) κ env s' ∧ Base mpk L s' ∧ Fr s0 s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ env s' ∧ Base mpk L s' ∧ Fr s0 s' ∧
         (∀ c, c ∉ ["Ak", "VA", "Mid", "VM", "Ar"] → s'.lookup c = s.lookup c) ∧
         HasR D.N D.K s' "Ar" (2 ^ D.b * (4 * D.K)) (patch gAr ((2 ^ t + jj) * (4 * D.K)) (4 * D.K)
           (matF D (autPK (setting D) ((setting D).kf t) (mpk.H (⟨t, htb⟩, 0)) (mpk.Aaut ⟨t, htb⟩) A))))
-      (Node.run (explutGraph S) κ H autBody env s) := by
+      (Node.run (explutCircuit S) κ H autBody env s) := by
   obtain ⟨h1, h2, h3, h4, h5, -⟩ := hsafe
   have hmpk := hb.1
   have hK := D.K_pos
@@ -118,7 +118,7 @@ theorem aut_step {env : String → ℕ} (he : EnvA D κ env) {t jj : ℕ} (ht : 
     hasR_of_eq hAr ((hk4 _ (by decide)).trans ((hk3 _ (by decide)).trans
       ((hk2 _ (by decide)).trans (hk1 _ (by decide)))))
   have hmpk4 := hasR_of_eq hmpk2 ((hk4 _ (by decide)).trans (hk3 _ (by decide)))
-  have hfin := PKRows.writeResult (explutGraph S) κ H NF hc h5 hs4 he.N he.K hK he.C2
+  have hfin := PKRows.writeResult (explutCircuit S) κ H NF hc h5 hs4 he.N he.K hK he.C2
     (ox := oH' D + 2 * t * (4 * D.K)) (oz := (2 ^ t + jj) * (4 * D.K))
     (by omega) (by constructor <;> decide)
     (by constructor <;> intros <;> simp [Size.eval, bindVar, ht, hj, he.oH, he.M4, he.N])

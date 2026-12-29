@@ -4,7 +4,7 @@ import PE.ExpLUT.FFTColumn
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds writes_succ writes_current writes_other writes_before writes_frame)
 
 variable {D : Dims} {κ r R v : ℕ} {p : Plan} {e : Env} {s t : Bank D} {x y : Mem D}

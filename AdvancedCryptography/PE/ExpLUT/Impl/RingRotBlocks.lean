@@ -1,7 +1,7 @@
 import PE.ExpLUT.RunStepShape
-import PE.ExpLUT.IR
-import SigabaNeoStd.Graph.Ops.Const
-import SigabaNeoStd.Graph.Ops.Logic
+import PE.ExpLUT.Component
+import SigabaNeoStd.Circuit.Ops.Const
+import SigabaNeoStd.Circuit.Ops.Logic
 import SigabaNeoStd.Machines.Prog.RegMacros
 import PE.ExpLUT.Impl.Ring.Gate
 
@@ -30,9 +30,9 @@ All branches are on tapes determined by the parameters. Every primitive sweeps e
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Graph.Ops.LogicTM
-open SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.Circuit.Ops.LogicTM
+open SigabaNeo.ComponentMachines.ExpLUTRing Cslib Turing
 
 namespace RotBlocksTM
 
@@ -299,7 +299,7 @@ theorem run_negP (B : Bs) (r : ℕ) (f : List Bool) (hf : f = [] ∨ f = [true])
     · funext t
       fin_cases t <;> simp [H, b9, Prim.apply, eRes, h4, run_prim, skip]
 
-theorem bitsBE_eq_true (n : ℕ) : IR.bitsBE (Nat.size n) n = [true] ↔ n = 1 := by
+theorem bitsBE_eq_true (n : ℕ) : Component.bitsBE (Nat.size n) n = [true] ↔ n = 1 := by
   constructor
   · intro h
     have := bitsVal_bitsBE_size n
@@ -308,7 +308,7 @@ theorem bitsBE_eq_true (n : ℕ) : IR.bitsBE (Nat.size n) n = [true] ↔ n = 1 :
   · rintro rfl; rfl
 
 theorem eRes_eq (W s neg : ℕ) (hW : 0 < W) :
-    eRes W (s % W) (flag W s) (IR.bitsBE (Nat.size neg) neg) = expOf W s neg % W := by
+    eRes W (s % W) (flag W s) (Component.bitsBE (Nat.size neg) neg) = expOf W s neg % W := by
   simp only [eRes, expOf, bitsBE_eq_true]
   by_cases hn : neg = 1
   · simp only [hn, if_true]
@@ -484,26 +484,26 @@ theorem run_prog (a0 a1 a2 a3 a4 a5 : List Bool) (hW : 0 < bitsVal a0) :
 /-! ### Inputs, outputs and the meaning -/
 
 theorem flatMap_drop (w : ℕ) : ∀ (x : List ℕ) (k : ℕ),
-    (x.drop k).flatMap (IR.bitsBE w) = (x.flatMap (IR.bitsBE w)).drop (k * w)
+    (x.drop k).flatMap (Component.bitsBE w) = (x.flatMap (Component.bitsBE w)).drop (k * w)
   | [], k => by simp
   | a :: x, 0 => by simp
   | a :: x, k + 1 => by
     rw [List.drop_succ_cons, flatMap_drop w x k, List.flatMap_cons, List.drop_append]
-    have h1 : List.drop ((k + 1) * w) (IR.bitsBE w a) = [] :=
-      List.drop_eq_nil_of_le (by rw [IR.length_bitsBE]; nlinarith)
-    rw [h1, List.nil_append, IR.length_bitsBE,
+    have h1 : List.drop ((k + 1) * w) (Component.bitsBE w a) = [] :=
+      List.drop_eq_nil_of_le (by rw [Component.length_bitsBE]; nlinarith)
+    rw [h1, List.nil_append, Component.length_bitsBE,
       show (k + 1) * w - w = k * w by rw [Nat.add_mul, Nat.one_mul, Nat.add_sub_cancel]]
 
 theorem flatMap_take (w : ℕ) : ∀ (x : List ℕ) (k : ℕ),
-    (x.take k).flatMap (IR.bitsBE w) = (x.flatMap (IR.bitsBE w)).take (k * w)
+    (x.take k).flatMap (Component.bitsBE w) = (x.flatMap (Component.bitsBE w)).take (k * w)
   | [], k => by simp
   | a :: x, 0 => by simp
   | a :: x, k + 1 => by
     rw [List.take_succ_cons, List.flatMap_cons, flatMap_take w x k, List.flatMap_cons,
       List.take_append]
-    have h1 : List.take ((k + 1) * w) (IR.bitsBE w a) = IR.bitsBE w a :=
-      List.take_of_length_le (by rw [IR.length_bitsBE]; nlinarith)
-    rw [h1, IR.length_bitsBE,
+    have h1 : List.take ((k + 1) * w) (Component.bitsBE w a) = Component.bitsBE w a :=
+      List.take_of_length_le (by rw [Component.length_bitsBE]; nlinarith)
+    rw [h1, Component.length_bitsBE,
       show (k + 1) * w - w = k * w by rw [Nat.add_mul, Nat.one_mul, Nat.add_sub_cancel]]
 
 theorem blocks (x : List ℕ) (m a : ℕ) : ∀ n,
@@ -547,34 +547,34 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : RotBlocks.Admissi
     simp only [RotBlocks, pt, List.zip_cons_cons, List.zip_nil_right, List.mem_cons,
       List.not_mem_nil, or_false, forall_eq, Size.eval] at hsh
     obtain ⟨ha, ha'⟩ := hsh
-    exact ⟨W, m, w, s, neg, x, rfl, rfl, by simpa [IR.env, List.lookup] using ha,
-      by simpa [IR.env, List.lookup] using ha'⟩
+    exact ⟨W, m, w, s, neg, x, rfl, rfl, by simpa [Component.env, List.lookup] using ha,
+      by simpa [Component.env, List.lookup] using ha'⟩
 
 theorem inputStore_eq (W m w s neg : ℕ) (x : List ℕ) :
     RotBlocks.inputStore 26 [W, m, w, s, neg] [x] =
-      S0 (IR.bitsBE (Nat.size W) W) (IR.bitsBE (Nat.size m) m) (IR.bitsBE (Nat.size w) w)
-        (IR.bitsBE (Nat.size s) s) (IR.bitsBE (Nat.size neg) neg) (x.flatMap (IR.bitsBE w)) := by
+      S0 (Component.bitsBE (Nat.size W) W) (Component.bitsBE (Nat.size m) m) (Component.bitsBE (Nat.size w) w)
+        (Component.bitsBE (Nat.size s) s) (Component.bitsBE (Nat.size neg) neg) (x.flatMap (Component.bitsBE w)) := by
   funext i
-  fin_cases i <;> simp [IR.inputStore, IR.words, RotBlocks, pt, Size.eval, IR.env, List.lookup]
+  fin_cases i <;> simp [Component.inputStore, Component.words, RotBlocks, pt, Size.eval, Component.env, List.lookup]
 
 theorem outputStore0_eq (W m w s neg : ℕ) (y : List ℕ) :
-    RotBlocks.outputStore0 26 [W, m, w, s, neg] [y] = ofList [y.flatMap (IR.bitsBE w)] := by
+    RotBlocks.outputStore0 26 [W, m, w, s, neg] [y] = ofList [y.flatMap (Component.bitsBE w)] := by
   funext i
-  fin_cases i <;> simp [IR.outputStore0, IR.words, RotBlocks, pt, Size.eval, IR.env, List.lookup]
+  fin_cases i <;> simp [Component.outputStore0, Component.words, RotBlocks, pt, Size.eval, Component.env, List.lookup]
 
 theorem outputStore_eq (W m w s neg : ℕ) (y : List ℕ) :
     RotBlocks.outputStore 26 [W, m, w, s, neg] [y] =
-      ofList [[], [], [], [], [], y.flatMap (IR.bitsBE w)] := by
+      ofList [[], [], [], [], [], y.flatMap (Component.bitsBE w)] := by
   funext i
-  fin_cases i <;> simp [IR.outputStore, IR.words, RotBlocks, pt, Size.eval, IR.env, List.lookup]
+  fin_cases i <;> simp [Component.outputStore, Component.words, RotBlocks, pt, Size.eval, Component.env, List.lookup]
 
-theorem bitsVal_param (n : ℕ) : bitsVal (IR.bitsBE (Nat.size n) n) = n := bitsVal_bitsBE_size n
+theorem bitsVal_param (n : ℕ) : bitsVal (Component.bitsBE (Nat.size n) n) = n := bitsVal_bitsBE_size n
 
 theorem meaning_bits (W m w s neg : ℕ) (x : List ℕ) (hx : x.length = W * m)
     (hx' : ∀ v ∈ x, v < 2 ^ w) (hW : 0 < W) :
-    ((RotBlocks.meaning [W, m, w, s, neg] [x] []).headD []).flatMap (IR.bitsBE w) =
-      (x.flatMap (IR.bitsBE w)).drop ((W - expOf W s neg % W) * (m * w)) ++
-        (x.flatMap (IR.bitsBE w)).take ((W - expOf W s neg % W) * (m * w)) := by
+    ((RotBlocks.meaning [W, m, w, s, neg] [x] []).headD []).flatMap (Component.bitsBE w) =
+      (x.flatMap (Component.bitsBE w)).drop ((W - expOf W s neg % W) * (m * w)) ++
+        (x.flatMap (Component.bitsBE w)).take ((W - expOf W s neg % W) * (m * w)) := by
   have hm : ∀ k, ((x.drop k).take m).map (· % 2 ^ w) = (x.drop k).take m := fun k =>
     map_mod_of_lt fun v hv => hx' v (List.mem_of_mem_drop (List.mem_of_mem_take hv))
   simp only [RotBlocks, par, port, List.getD_cons_zero, List.getD_cons_succ, List.headD_cons,
@@ -615,7 +615,7 @@ theorem tP {k : ℕ} (p : Prim k) (s : Tape.Store k) {M : ℕ} (h : maxLen s ≤
 theorem tL {k : ℕ} (i : Fin k) (p : Prim k) (s : Tape.Store k) {M : ℕ}
     (h : maxLen s + (s i).length ≤ M) :
     exactTime (.loop i (.prim p)) s ≤ 2 + (s i).length * (4 * M + 9) := by
-  have hle := exactTime_le_cnt _ _ (SigabaNeo.Graph.Ops.ConstTM.maxLe_mono h
+  have hle := exactTime_le_cnt _ _ (SigabaNeo.Circuit.Ops.ConstTM.maxLe_mono h
     (maxLe_loop_prim i p s))
   rw [cnt_loop_const M i _ s (R := 2 * (M + p.pad) + 3) (fun _ _ => rfl)] at hle
   have := pad_le p
@@ -786,7 +786,7 @@ theorem horner_start (B : Bs) (hW : 0 < B.W) :
 theorem horner_round (B : Bs) (hW : 0 < B.W) (j : ℕ) :
     (roundStep 14 hb)^[j] (Function.update (G B (0, B.a3)) 14 B.a3) =
       Function.update (G B (stepH^[j] (0, B.a3))) 14 (B.a3.drop j) :=
-  (SigabaNeo.Graph.Ops.ConstTM.iter_loop 14 hb (G B) stepH (fun _ => True)
+  (SigabaNeo.Circuit.Ops.ConstTM.iter_loop 14 hb (G B) stepH (fun _ => True)
     (fun a v _ => hstepH B hW a v) (fun _ _ => trivial) B.a3 (0, B.a3) trivial j).2
 
 def Mh (B : Bs) : ℕ := Kb B + 2 * B.a3.length + 10 * B.W + 5
@@ -808,7 +808,7 @@ theorem time_horner (B : Bs) (hW : 0 < B.W) :
     simp at this; simp [Mh]; omega)
   have t3 := tLoop 14 hb (Function.update (G B (0, B.a3)) 14 B.a3) (Mh B)
     (30 * (B.W + 1) * (Mh B + 3)) fun j hj => by
-      rw [horner_round B hW j, SigabaNeo.Graph.Ops.ConstTM.tailAt_update]
+      rw [horner_round B hW j, SigabaNeo.Circuit.Ops.ConstTM.tailAt_update]
       simp only [G, H_update]
       have hr := Nat.mod_lt (stepH^[j] (0, B.a3)).1 hW
       have hs := snd_iterH j (0, B.a3)
@@ -825,17 +825,17 @@ theorem time_horner (B : Bs) (hW : 0 < B.W) :
   omega
 
 theorem cnt_seq_left {k : ℕ} (M : ℕ) (p q : Prog k) (s : Tape.Store k) :
-    IRMachines.cnt M p s ≤ IRMachines.cnt M (.seq p q) s := Nat.le_add_right _ _
+    ComponentMachines.cnt M p s ≤ ComponentMachines.cnt M (.seq p q) s := Nat.le_add_right _ _
 
 theorem cnt_seq_right {k : ℕ} (M : ℕ) (p q : Prog k) (s : Tape.Store k) :
-    IRMachines.cnt M q (run p s) ≤ IRMachines.cnt M (.seq p q) s := Nat.le_add_left _ _
+    ComponentMachines.cnt M q (run p s) ≤ ComponentMachines.cnt M (.seq p q) s := Nat.le_add_left _ _
 
 theorem cnt_hb_ge (B : Bs) (m0 : ℕ) (v rest f : List Bool) (r : ℕ) :
-    B.W * (2 * m0 + 4) ≤ IRMachines.cnt m0 hb (H B v (rep r) rest [] [] [] f) := by
+    B.W * (2 * m0 + 4) ≤ ComponentMachines.cnt m0 hb (H B v (rep r) rest [] [] [] f) := by
   have e : run (.prim (.copy 15 6)) (run (.prim (.copy 16 12)) (H B v (rep (2 * r + (hd rest).toNat)) rest.tail [] [] [] f)) =
       H B v (rep (2 * r + (hd rest).toNat)) rest.tail (rep B.W) (rep (2 * r + (hd rest).toNat)) [] f := by
     funext t; fin_cases t <;> simp [H, b9, run_prim, Prim.apply]
-  have hl : B.W * (2 * m0 + 4) ≤ IRMachines.cnt m0 (.loop 15 (.prim (.tail 16)))
+  have hl : B.W * (2 * m0 + 4) ≤ ComponentMachines.cnt m0 (.loop 15 (.prim (.tail 16)))
       (H B v (rep (2 * r + (hd rest).toNat)) rest.tail (rep B.W) (rep (2 * r + (hd rest).toNat)) [] f) := by
     rw [cnt_loop_const m0 15 _ _ (R := 2 * (m0 + 0) + 3) (fun _ _ => rfl), H_15]
     split_ifs with h
@@ -848,7 +848,7 @@ theorem cnt_hb_ge (B : Bs) (m0 : ℕ) (v rest f : List Bool) (r : ℕ) :
   have h2 := cnt_seq_right m0 (.prim (.copy 15 6)) (.seq (.loop 15 (.prim (.tail 16)))
     (.seq (.prim (.copy 17 6)) (.seq (.prim (.copy 15 12)) (.loop 15 (.prim (.tail 17))))))
     (run (.prim (.copy 16 12)) (H B v (rep (2 * r + (hd rest).toNat)) rest.tail [] [] [] f))
-  have h3 : _ ≤ IRMachines.cnt m0 subs (H B v (rep (2 * r + (hd rest).toNat)) rest.tail [] [] [] f) :=
+  have h3 : _ ≤ ComponentMachines.cnt m0 subs (H B v (rep (2 * r + (hd rest).toNat)) rest.tail [] [] [] f) :=
     cnt_seq_right m0 (.prim (.copy 16 12)) (.seq (.prim (.copy 15 6))
     (.seq (.loop 15 (.prim (.tail 16))) (.seq (.prim (.copy 17 6)) (.seq (.prim (.copy 15 12))
       (.loop 15 (.prim (.tail 17))))))) (H B v (rep (2 * r + (hd rest).toNat)) rest.tail [] [] [] f)
@@ -875,15 +875,15 @@ theorem horner_lower (B : Bs) (hW : 0 < B.W) (c : Fin 26) (hc : c = 3 ∨ c = 4 
     (H B [] [] [] [] [] [] [])
   rw [horner_start B hW] at h1
   have h3 : B.a3.length * (B.W * (2 * m0 + 4)) ≤
-      IRMachines.cnt m0 (.loop 14 hb) (Function.update (G B (0, B.a3)) 14 B.a3) := by
-    simp only [IRMachines.cnt, Function.update_self]
+      ComponentMachines.cnt m0 (.loop 14 hb) (Function.update (G B (0, B.a3)) 14 B.a3) := by
+    simp only [ComponentMachines.cnt, Function.update_self]
     split_ifs with h
     · simp [h]
     · have : ∑ _j ∈ Finset.range B.a3.length, B.W * (2 * m0 + 4) ≤
-          ∑ j ∈ Finset.range B.a3.length, ((2 * m0 + 3 + IRMachines.cnt m0 hb (tailAt 14
+          ∑ j ∈ Finset.range B.a3.length, ((2 * m0 + 3 + ComponentMachines.cnt m0 hb (tailAt 14
             ((roundStep 14 hb)^[j] (Function.update (G B (0, B.a3)) 14 B.a3)))) + 1) :=
         Finset.sum_le_sum fun j _ => by
-          rw [horner_round B hW j, SigabaNeo.Graph.Ops.ConstTM.tailAt_update]
+          rw [horner_round B hW j, SigabaNeo.Circuit.Ops.ConstTM.tailAt_update]
           simp only [G, H_update]
           have := cnt_hb_ge B m0 (B.a3.drop j).tail (stepH^[j] (0, B.a3)).2
             (flag B.W (stepH^[j] (0, B.a3)).1) ((stepH^[j] (0, B.a3)).1 % B.W)
@@ -905,13 +905,13 @@ theorem time_negP (B : Bs) (r : ℕ) (hr : r ≤ B.W) (f : List Bool) (hf : f.le
   have h2 := Prim.maxLen_apply (.eq 4 19 20) _ h1
   simp only [Prim.grow] at h1 h2
   have hml : MaxLe M negP (H B [] (rep r) [] [] [] [] f) :=
-    ⟨SigabaNeo.Graph.Ops.ConstTM.maxLe_prim _ _ (by omega),
-      SigabaNeo.Graph.Ops.ConstTM.maxLe_prim _ _ (by rw [run_prim]; omega),
+    ⟨SigabaNeo.Circuit.Ops.ConstTM.maxLe_prim _ _ (by omega),
+      SigabaNeo.Circuit.Ops.ConstTM.maxLe_prim _ _ (by rw [run_prim]; omega),
       maxLe_of_noGrow (.seq (.ifBit 20 (.ifBlank 18 sub (.prim (.clear 12))) skip)
         (.seq (.prim (.clear 18)) (.seq (.prim (.clear 19)) (.prim (.clear 20))))) rfl _
         (by rw [run_prim, run_prim]; omega)⟩
   refine (exactTime_le_cnt _ _ hml).trans ?_
-  have hc : IRMachines.cnt M (.loop 15 (.prim (.tail 16))) (run (.prim (.copy 15 12))
+  have hc : ComponentMachines.cnt M (.loop 15 (.prim (.tail 16))) (run (.prim (.copy 15 12))
       (run (.prim (.copy 16 6)) (run (.prim (.eq 4 19 20)) (run (.prim (.cons 19 true))
         (H B [] (rep r) [] [] [] [] f))))) ≤ 2 + r * (4 * M + 7) := by
     rw [cnt_loop_const M 15 _ _ (R := 2 * (M + 0) + 3) (fun _ _ => rfl)]
@@ -925,8 +925,8 @@ theorem time_negP (B : Bs) (r : ℕ) (hr : r ≤ B.W) (f : List Bool) (hf : f.le
   have hW : r * (4 * M + 7) ≤ B.W * (4 * M + 7) := Nat.mul_le_mul_right _ hr
   have e2 : 20 * (B.W + 1) * (M + 3) = 20 * (B.W * M) + 60 * B.W + 20 * M + 60 := by ring
   have e3 : B.W * (4 * M + 7) = 4 * (B.W * M) + 7 * B.W := by ring
-  simp only [negP, sub, skip, IRMachines.cnt.eq_1, IRMachines.cnt.eq_3, IRMachines.cnt.eq_4,
-    IRMachines.cnt.eq_5, Prim.pad]
+  simp only [negP, sub, skip, ComponentMachines.cnt.eq_1, ComponentMachines.cnt.eq_3, ComponentMachines.cnt.eq_4,
+    ComponentMachines.cnt.eq_5, Prim.pad]
   split_ifs <;> omega
 
 /-! ### Time of the unary phase -/
@@ -1011,7 +1011,7 @@ theorem time_mulU (a b d : Fin 26) (ha : a ≠ 15) (hb : b ≠ 15) (hd : d ≠ 1
       = Function.update (G (0 + j * (s b).length)) a ((s a).drop j) := by
     intro j
     conv_lhs => rw [hs]
-    rw [(SigabaNeo.Graph.Ops.ConstTM.iter_loop a _ G (· + (s b).length) (fun _ => True)
+    rw [(SigabaNeo.Circuit.Ops.ConstTM.iter_loop a _ G (· + (s b).length) (fun _ => True)
       (fun n v _ => hstep n v) (fun _ _ => trivial) (s a) 0 trivial j).2, iterate_add]
   have hG : ∀ n v, n ≤ (s a).length * (s b).length → v.length ≤ (s a).length →
       maxLen (Function.update (G n) a v) ≤ maxLen s + (s a).length * (s b).length := by
@@ -1022,7 +1022,7 @@ theorem time_mulU (a b d : Fin 26) (ha : a ≠ 15) (hb : b ≠ 15) (hd : d ≠ 1
   refine tLoop a _ s M _ fun j hj => ?_
   have hjb : (0 + j * (s b).length) ≤ (s a).length * (s b).length := by
     rw [zero_add]; exact Nat.mul_le_mul_right _ hj.le
-  rw [hround j, SigabaNeo.Graph.Ops.ConstTM.tailAt_update]
+  rw [hround j, SigabaNeo.Circuit.Ops.ConstTM.tailAt_update]
   refine ⟨(hG _ _ hjb (by simp)).trans (by omega), ?_⟩
   set X := Function.update (G (0 + j * (s b).length)) a ((s a).drop j).tail
   have hX : maxLen X ≤ maxLen s + (s a).length * (s b).length := hG _ _ hjb (by simp)
@@ -1159,15 +1159,15 @@ theorem maxLen_Rt (B : Bs) (a12 a21 a22 a25 a15 a23 a24 : List Bool) :
     Rt B a12 a21 a22 a25 a15 a23 a24 25 = a25 := by simp [Rt, b9]
 
 theorem cnt_seq {k : ℕ} (M : ℕ) (p q : Prog k) (s : Tape.Store k) :
-    IRMachines.cnt M (.seq p q) s = IRMachines.cnt M p s + IRMachines.cnt M q (run p s) := rfl
+    ComponentMachines.cnt M (.seq p q) s = ComponentMachines.cnt M p s + ComponentMachines.cnt M q (run p s) := rfl
 
 theorem cnt_loop_ge {k : ℕ} (M : ℕ) (i : Fin k) (body : Prog k) (s : Tape.Store k) :
-    (s i).length * (2 * M + 4) ≤ IRMachines.cnt M (.loop i body) s := by
-  simp only [IRMachines.cnt]
+    (s i).length * (2 * M + 4) ≤ ComponentMachines.cnt M (.loop i body) s := by
+  simp only [ComponentMachines.cnt]
   split_ifs with h
   · simp [h]
   · have : ∑ _j ∈ Finset.range (s i).length, (2 * M + 4) ≤
-        ∑ j ∈ Finset.range (s i).length, ((2 * M + 3 + IRMachines.cnt M body
+        ∑ j ∈ Finset.range (s i).length, ((2 * M + 3 + ComponentMachines.cnt M body
           (tailAt i ((roundStep i body)^[j] s))) + 1) :=
       Finset.sum_le_sum fun j _ => by omega
     rw [Finset.sum_const, Finset.card_range, smul_eq_mul] at this
@@ -1256,13 +1256,13 @@ theorem time_rot (B : Bs) (e c : ℕ) (hc : c ≤ B.a5.length) (M : ℕ)
     (Function.update (Rt B (rep e) (rep (B.m * B.w)) (rep c) (rep (e * (B.m * B.w))) [] (B.a5.drop c) B.a5) 15 (rep c)) M
     (2 * (2 * M + 5)) fun j hj => by
       simp only [Function.update_self, List.length_replicate] at hj
-      have hit := (SigabaNeo.Graph.Ops.ConstTM.iter_loop 15 _
+      have hit := (SigabaNeo.Circuit.Ops.ConstTM.iter_loop 15 _
         (fun a : List Bool × List Bool => Rt B (rep e) (rep (B.m * B.w)) (rep c) (rep (e * (B.m * B.w))) [] a.1 a.2)
         (fun a => (a.1 ++ a.2.take 1, a.2.tail)) (fun _ => True)
         (fun a v _ => rot_step B (rep e) (rep (B.m * B.w)) (rep (e * (B.m * B.w))) c a v) (fun _ _ => trivial) (rep c)
         (B.a5.drop c, B.a5) trivial j).2
       simp only at hit
-      rw [hit, iter_move, SigabaNeo.Graph.Ops.ConstTM.tailAt_update]
+      rw [hit, iter_move, SigabaNeo.Circuit.Ops.ConstTM.tailAt_update]
       dsimp only
       have mj := maxLen_Rt B (rep e) (rep (B.m * B.w)) (rep c) (rep (e * (B.m * B.w))) [] (B.a5.drop c ++ B.a5.take j) (B.a5.drop j)
       simp only [List.length_replicate, List.length_nil, List.length_drop,
@@ -1537,25 +1537,25 @@ theorem hP : ∀ i ∈ P, ParamOrBlank RotBlocks i.val := by
   omega
 
 theorem length_bits (W m w : ℕ) (x : List ℕ) (hx : x.length = W * m) :
-    (x.flatMap (IR.bitsBE w)).length = W * m * w := by
-  simp [List.length_flatMap, IR.length_bitsBE, hx, List.sum_replicate]
+    (x.flatMap (Component.bitsBE w)).length = W * m * w := by
+  simp [List.length_flatMap, Component.length_bitsBE, hx, List.sum_replicate]
 
 theorem meaning_nil (W m w s neg : ℕ) (x : List ℕ) (hx : x.length = W * m)
     (hx' : ∀ v ∈ x, v < 2 ^ w) (h0 : W * m * w = 0) :
-    ((RotBlocks.meaning [W, m, w, s, neg] [x] []).headD []).flatMap (IR.bitsBE w) = [] := by
+    ((RotBlocks.meaning [W, m, w, s, neg] [x] []).headD []).flatMap (Component.bitsBE w) = [] := by
   rcases Nat.eq_zero_or_pos W with hW | hW
   · subst hW; simp [RotBlocks, par]
   · rw [meaning_bits W m w s neg x hx hx' hW,
       List.eq_nil_of_length_eq_zero (by rw [length_bits W m w x hx, h0] :
-        (x.flatMap (IR.bitsBE w)).length = 0)]
+        (x.flatMap (Component.bitsBE w)).length = 0)]
     simp
 
 theorem implements :
-    (toIR (MultiTapePTM.ofDeterministic tm : PM 26 _)).Implements RotBlocks steps := by
+    (toComponent (MultiTapePTM.ofDeterministic tm : PM 26 _)).Implements RotBlocks steps := by
   refine implements_det tm RotBlocks steps (fun _ => rfl) fun ps xs hx => ?_
   obtain ⟨W, m, w, s, neg, x, rfl, rfl, hx1, hx2⟩ := admissible hx
   have hl := length_bits W m w x hx1
-  have h5 : RotBlocks.inputStore 26 [W, m, w, s, neg] [x] 5 = x.flatMap (IR.bitsBE w) := by
+  have h5 : RotBlocks.inputStore 26 [W, m, w, s, neg] [x] 5 = x.flatMap (Component.bitsBE w) := by
     rw [inputStore_eq]; rfl
   have hm : RotBlocks.meaning [W, m, w, s, neg] [x] [] =
       [(RotBlocks.meaning [W, m, w, s, neg] [x] []).headD []] := rfl
@@ -1607,11 +1607,11 @@ theorem implements :
 
 theorem canon_eq (W m w s neg : ℕ) :
     canon RotBlocks 26 [W, m, w, s, neg] =
-      S0 (IR.bitsBE (Nat.size W) W) (IR.bitsBE (Nat.size m) m) (IR.bitsBE (Nat.size w) w)
-        (IR.bitsBE (Nat.size s) s) (IR.bitsBE (Nat.size neg) neg)
-        ((List.replicate (W * m) 0).flatMap (IR.bitsBE w)) := by
+      S0 (Component.bitsBE (Nat.size W) W) (Component.bitsBE (Nat.size m) m) (Component.bitsBE (Nat.size w) w)
+        (Component.bitsBE (Nat.size s) s) (Component.bitsBE (Nat.size neg) neg)
+        ((List.replicate (W * m) 0).flatMap (Component.bitsBE w)) := by
   rw [canon, show RotBlocks.zeroInputs [W, m, w, s, neg] = [List.replicate (W * m) 0] by
-    simp [IR.zeroInputs, RotBlocks, pt, IR.env, Size.eval, List.lookup], inputStore_eq]
+    simp [Component.zeroInputs, RotBlocks, pt, Component.env, Size.eval, List.lookup], inputStore_eq]
 
 theorem steps_bounds (W m w s neg : ℕ) (hW : 1 ≤ W) (hm : 1 ≤ m) (hw : 1 ≤ w) :
     (W * (m * w) + W * Nat.size s) * (W * (m * w) + Nat.size s + Nat.size neg) ≤
@@ -1619,17 +1619,17 @@ theorem steps_bounds (W m w s neg : ℕ) (hW : 1 ≤ W) (hm : 1 ≤ m) (hw : 1 �
     exactTime prog (canon RotBlocks 26 [W, m, w, s, neg]) ≤
       20000 * ((W * (m * w) + W * Nat.size s) * (W * (m * w) + Nat.size s + Nat.size neg + 1)) := by
   rw [canon_eq]
-  have h := prog_bounds (IR.bitsBE (Nat.size W) W) (IR.bitsBE (Nat.size m) m)
-    (IR.bitsBE (Nat.size w) w) (IR.bitsBE (Nat.size s) s) (IR.bitsBE (Nat.size neg) neg)
-    ((List.replicate (W * m) 0).flatMap (IR.bitsBE w))
+  have h := prog_bounds (Component.bitsBE (Nat.size W) W) (Component.bitsBE (Nat.size m) m)
+    (Component.bitsBE (Nat.size w) w) (Component.bitsBE (Nat.size s) s) (Component.bitsBE (Nat.size neg) neg)
+    ((List.replicate (W * m) 0).flatMap (Component.bitsBE w))
     (by rw [bitsVal_param]; exact hW) (by rw [bitsVal_param]; exact hm)
     (by rw [bitsVal_param]; exact hw)
-    (by rw [bitsVal_param, IR.length_bitsBE]; exact size_le_self W)
-    (by rw [bitsVal_param, IR.length_bitsBE]; exact size_le_self m)
-    (by rw [bitsVal_param, IR.length_bitsBE]; exact size_le_self w)
+    (by rw [bitsVal_param, Component.length_bitsBE]; exact size_le_self W)
+    (by rw [bitsVal_param, Component.length_bitsBE]; exact size_le_self m)
+    (by rw [bitsVal_param, Component.length_bitsBE]; exact size_le_self w)
     (by rw [length_bits W m w _ (List.length_replicate ..), bitsVal_param, bitsVal_param,
       bitsVal_param, Nat.mul_assoc])
-  simp only [bitsVal_param, IR.length_bitsBE] at h
+  simp only [bitsVal_param, Component.length_bitsBE] at h
   exact h
 
 /-- `⌈log₂ (A (s + 1))⌉ ≤ A + |s|`. -/
@@ -1659,7 +1659,7 @@ theorem maxLen_view (W m w s neg : ℕ) (h0 : W * m * w = 0) :
     maxLen (fun j => canon RotBlocks 26 [W, m, w, s, neg] (eT j)) ≤ 0 := by
   refine (maxLen_le_iff _ _).mpr fun j => ?_
   rw [canon_eq, Subsingleton.elim j 0, eT0]
-  show ((List.replicate (W * m) 0).flatMap (IR.bitsBE w)).length ≤ 0
+  show ((List.replicate (W * m) 0).flatMap (Component.bitsBE w)).length ≤ 0
   rw [length_bits W m w _ (List.length_replicate ..), h0]
 
 theorem tight : ∃ C, 0 < C ∧ ∀ ps, ps.length = RotBlocks.params.length →
@@ -1748,10 +1748,10 @@ noncomputable def RotBlocks.tm : Impl RotBlocks where
   steps := RotBlocksTM.steps
   size := 6 * Fintype.card (Option ((relay RotBlocks RotBlocksTM.prog).State ⊕
       RotBlocksTM.triv.State)) * 3 ^ 26 *
-    IRMachine.entryBits 26 (Fintype.card (Option ((relay RotBlocks RotBlocksTM.prog).State ⊕
+    ComponentMachine.entryBits 26 (Fintype.card (Option ((relay RotBlocks RotBlocksTM.prog).State ⊕
       RotBlocksTM.triv.State)))
   shaped := RotBlocks.shaped
-  machine := ⟨_, RotBlocksTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
+  machine := ⟨_, RotBlocksTM.implements, by decide, le_of_eq (descLen_toComponent _)⟩
   tight := RotBlocksTM.tight
 
 end AdvancedCryptography.ExpLUT.Arch

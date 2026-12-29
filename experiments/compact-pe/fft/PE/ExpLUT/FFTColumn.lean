@@ -6,7 +6,7 @@ import PE.ExpLUT.FlatLeaf
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
-open SigabaNeo SigabaNeo.Lattices SigabaNeo.Graph Finset Cslib Dim Stripes Stripes.Grid FlatTree
+open SigabaNeo SigabaNeo.Lattices SigabaNeo.Circuit Finset Cslib Dim Stripes Stripes.Grid FlatTree
 
 variable {D : Dims} {κ r R v m : ℕ} {p : Plan} {e : Env} {s t : Bank D}
   {x y z : Mem D} {fwd rev : Node}

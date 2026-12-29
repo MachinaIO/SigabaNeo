@@ -4,7 +4,7 @@ import PE.ExpLUT.RunEncMath
 /-!
 # `EncSpec`
 
-The law of the run of `enc` (`EncRun.run_enc`, from the graph) and the same law as `encLaw`
+The law of the run of `enc` (`EncRun.run_enc`, from the circuit) and the same law as `encLaw`
 (`EncRun.encMath`, from the scheme).
 -/
 

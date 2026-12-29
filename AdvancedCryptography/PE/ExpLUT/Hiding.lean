@@ -14,16 +14,16 @@ implementations whose programs are those of `explut` (`IsExplut`), from
   `SimSpec` of `PE.ExpLUT.Spec`), which give the laws `Laws` of the game at every `κ ≥ 1`
   (`Hide.laws_of_specs`), with the ideal key law `keyWI` for every public key;
 * the efficiency of the reduction in the form of the conclusion of `Red.heffC_of`: for every charge
-  of the adversary's queries, at every `κ ≥ 1`, every adversary within the budget `2^κ` has a graph
+  of the adversary's queries, at every `κ ≥ 1`, every adversary within the budget `2^κ` has a circuit
   realizing the simulated experiment `Red.simInstC` (oracle `Red.oracleR`, view `Red.redView`) on the
   instance words `Bridge.enc` and costing at most `F κ ≤ 2^{28 κ}` times as much;
 * the premise: circular Ring-LWE at the regime `Regime.regime Sw` hard at `2^{32 κ}`
   (`powTarget 28`).
 
 For an adversary admissible in both worlds and within the budget, the advantage is at most the
-statistical loss plus the gap of the graph (`advantage_le` of `PE.ExpLUT.GameHybrid`, run on `redU`,
+statistical loss plus the gap of the circuit (`advantage_le` of `PE.ExpLUT.GameHybrid`, run on `redU`,
 `simInstC_eq`; the reduction's view from its coins is within `εunif (redCount κ)` of `red`,
-`redClose` from `PE.ExpLUT.HidingCoins`), so its square is at most twice the squared loss plus twice the gain of the graph
+`redClose` from `PE.ExpLUT.HidingCoins`), so its square is at most twice the squared loss plus twice the gain of the circuit
 (`Hide.split_at`); the loss is eventually at most `2^{-κ}` (`Hide.eventually_loss_le`). The premise
 prices the gain at `T.bound (-η) κ / F κ ≥ 4 · 2^κ` per unit of cost of the adversary. An adversary
 over the budget pays the full target, since its squared advantage is at most `1`; an inadmissible
@@ -34,7 +34,7 @@ one gains nothing (`decisionHard_of_split`).
 * `Hide.attributeHiding`: the same for `GrowingBranchingPE`, in the form of the proof field of a
   submission whose premises of `attributeHiding` are
   `[premise.CircularRingLWE (Regime.regime Sw) Subst.identity (powTarget 28)]`;
-* `Hide.attributeHidingField`: the proof field itself, for a submission whose graph is `explut`.
+* `Hide.attributeHidingField`: the proof field itself, for a submission whose circuit is `explut`.
 -/
 
 set_option linter.unusedSectionVars false
@@ -52,7 +52,7 @@ noncomputable section
 /-! ### From a reduction at each index to `DecisionHard` -/
 
 /-- At the index `κ`: every adversary admissible in both worlds (the only ones `advGain` counts)
-and within the budget `2^κ` has a graph `B` costing at most `F` times as much whose gain on `Q`
+and within the budget `2^κ` has a circuit `B` costing at most `F` times as much whose gain on `Q`
 bounds its squared advantage, up to twice the squared loss `stat`. -/
 def Split (g : Bool → SigabaNeo.DSL.Prog Unit) (input : Bits) (E : Ext) (c : Fin 3 × Bits → ℕ)
     (κ : ℕ) (stat : ℝ) (F : ℕ) (Q : Problem) : Prop :=
@@ -348,7 +348,7 @@ noncomputable abbrev lossK (κ : ℕ) : ℝ≥0∞ :=
     (εunif Sw κ (setupCount κ) + εunif Sw κ (redCount κ)) (εunif Sw κ (simCount κ)) (εflD Sw κ)
 
 /-- **The reduction at one index**: with the laws of the game at `κ`, every adversary admissible in
-both worlds with a graph realizing `simInstC` on the instance words splits. -/
+both worlds with a circuit realizing `simInstC` on the instance words splits. -/
 theorem split_at (κ : ℕ) {impl : AImpl} {E : Ext} (hE : E.advOps = 0)
     (hL : Laws (UK κ) (PK κ) impl (simG κ) (pwOf κ) (mpkWord (Dk κ)) (mskWord (Dk κ))
       (ctWord (Dk κ)) (setupWG κ) (keyWI κ) (encWG κ) (simWG κ))
@@ -437,22 +437,22 @@ theorem attributeHiding {impl : ℕ → AImpl} (himpl : IsExplut impl) (hs : Set
     PredicateEncryption.Req.attributeHiding (Oracle.join []) impl I
   exact secure himpl hs hk he hsim heff hp I
 
-/-- **The requirement `attributeHiding`** of a submission whose graph is `explut`, which uses no
+/-- **The requirement `attributeHiding`** of a submission whose circuit is `explut`, which uses no
 oracle and whose premises of `attributeHiding` are
 `[premise.CircularRingLWE (Regime.regime Sw) Subst.identity (powTarget 28)]`, as the proof field
 of `sigaba submission` takes it. -/
 theorem attributeHidingField (u : Submission GrowingBranchingPE GrowingBranchingPE.registry)
-    (hg : u.graph = explut) (hu : u.uses = [])
+    (hg : u.circuit = explut) (hu : u.uses = [])
     (hdeps : u.deps PredicateEncryption.Req.attributeHiding =
       [GrowingBranchingPE.premise.CircularRingLWE (Regime.regime Sw) Subst.identity
         (powTarget 28)])
     (hs : SetupSpec) (hk : KeyGenSpec) (he : EncSpec) (hsim : SimSpec)
     (heff : Efficient) : Proves u PredicateEncryption.Req.attributeHiding := by
-  obtain ⟨us, gr, dp, paper⟩ := u
+  obtain ⟨us, gr, dp, paper, controllers⟩ := u
   simp only at hg hu hdeps
   subst hg hu
   intro h hd I _
-  exact attributeHiding (impl := Submission.impl ⟨[], explut, dp, paper⟩ h) (fun _ _ => rfl) hs hk he hsim
+  exact attributeHiding (impl := Submission.impl ⟨[], explut, dp, paper, controllers⟩ h) (fun _ _ => rfl) hs hk he hsim
     heff (fun d hdm => hd d (show d ∈ dp PredicateEncryption.Req.attributeHiding from
       hdeps ▸ hdm)) I
 

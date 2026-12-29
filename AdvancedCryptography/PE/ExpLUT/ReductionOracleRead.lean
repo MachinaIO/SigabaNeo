@@ -1,5 +1,5 @@
 import PE.ExpLUT.ReductionOracleLens
-import SigabaNeoStd.Graph.Ports.Query
+import SigabaNeoStd.Circuit.Ports.Query
 
 /-!
 # The replaced oracle nodes: reading the query
@@ -7,7 +7,7 @@ import SigabaNeoStd.Graph.Ports.Query
 `run_readQuery`: the node `Red.readQuery` reads the adversary's input regions, with the checks of
 the adversary's oracle node (`rdA`), and leaves the query word `Program.wordOf` of the regions in
 `r.q` (its bits) and `r.ql` (its length) (`qk`). See the shared port lemmas
-(`SigabaNeoStd.Graph.Ports.Query`).
+(`SigabaNeoStd.Circuit.Ports.Query`).
 -/
 
 set_option linter.unusedSimpArgs false
@@ -17,16 +17,16 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib
-open SigabaNeo.Graph.Ops (QueryRead portWord fit_of_length)
-open SigabaNeo.Graph.Ports (nb_bind_comm nb_guard_and readRef_bind_congr
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib
+open SigabaNeo.Circuit.Ops (QueryRead portWord fit_of_length)
+open SigabaNeo.Circuit.Ports (nb_bind_comm nb_guard_and readRef_bind_congr
   wordOf_cons_cons tail_of_length_one)
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
 
 theorem HB_coins_zero : (HB.coins 0 : NB (List Bool)) = pure [] := by
   apply OptionT.ext
-  simp [HB, SigabaNeo.Graph.Ops.coins_zero, ProbComp.eval_pure, OptionT.lift]
+  simp [HB, SigabaNeo.Circuit.Ops.coins_zero, ProbComp.eval_pure, OptionT.lift]
 
 /-- Reading one input region of the adversary's oracle node, with its width check. -/
 noncomputable def rdA (env : String → ℕ) (s : Store) (rc : Ref × Size) : NB (List ℕ × ℕ) := do
@@ -38,7 +38,7 @@ theorem readRef_pre {m : Type → Type} [Monad m] [Alternative m] (κ : ℕ) (F 
     (s : Store) (env : String → ℕ) (r : Ref) (c : ℕ) :
     (readRef κ (Eg C F ++ s.prefixed ap) env (r.prefixed ap) c : m (List ℕ)) =
       readRef κ s env r c :=
-  SigabaNeo.Graph.Ports.readRef_prefixed' (fresh_Eg C F) κ s env r c
+  SigabaNeo.Circuit.Ports.readRef_prefixed' (fresh_Eg C F) κ s env r c
 
 theorem eval_wexp (κ : ℕ) (env : String → ℕ) (r : Ref) :
     (wexp A r.buf).eval κ env = widthAt A κ env r := by
@@ -78,16 +78,16 @@ theorem updR_full (κ : ℕ) (env : String → ℕ) (F : String → List ℕ) (b
 
 theorem run_qr1 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r : Ref) (c : Size)
     (hq : (F "r.q").length = C.L) (hk : (F "r.ql").length = 1) :
-    Node.run (rgraph C A kA a) kA HB
+    Node.run (rcircuit C A kA a) kA HB
         (.call oQR [c, wexp A r.buf, cs 0, cs 0, cs C.L, cs C.W] [r.prefixed ap, fr "r.ql"]
           [fr "r.q", fr "r.ql"]) env (Eg C F ++ s.prefixed ap) =
       rdA A kA env s (r, c) >>= fun p =>
         pure (Eg C (qk C F (Arch.unchunk p.2 p.1)) ++ s.prefixed ap) := by
   have hko := mem_ql C
   have hqo := mem_q C
-  simp [rdA, Node.run, oQR, QueryRead, Arch.pt, IR.env, IR.randAt,
-    fr, Size.eval, cs, readRef_Eg, Index.eval, SigabaNeo.Graph.Ops.elem,
-    SigabaNeo.Graph.Ops.port, SigabaNeo.Graph.Ops.par, List.getD, HB_coins_zero,
+  simp [rdA, Node.run, oQR, QueryRead, Arch.pt, Component.env, Component.randAt,
+    fr, Size.eval, cs, readRef_Eg, Index.eval, SigabaNeo.Circuit.Ops.elem,
+    SigabaNeo.Circuit.Ops.port, SigabaNeo.Circuit.Ops.par, List.getD, HB_coins_zero,
     List.lookup, hko, hqo, hk, readRef_pre, eval_wexp]
   refine readRef_bind_congr _ _ _ _ _ fun v hv => ?_
   rw [fit_of_length hv]
@@ -99,7 +99,7 @@ theorem run_qr1 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r 
       (by
         rw [show ({ buf := "r.q" } : Ref).buf = "r.q" from rfl, ownW_q]
         intro y hy
-        exact SigabaNeo.Graph.Ops.all_fit (by norm_num) (fun x hx => by
+        exact SigabaNeo.Circuit.Ops.all_fit (by norm_num) (fun x hx => by
           simp only [Arch.bitsToNats, List.mem_map] at hx
           obtain ⟨b, -, rfl⟩ := hx; cases b <;> simp) y hy), pure_bind]
     rw [writeRef_rg C A kA a kA _ s env { buf := "r.ql" } _ hko
@@ -122,7 +122,7 @@ def pre (ins : List (Ref × Size)) : List (Ref × Size × Size) :=
 
 theorem run_qr2 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r r' : Ref) (c c' : Size)
     (hq : (F "r.q").length = C.L) (hk : (F "r.ql").length = 1) :
-    Node.run (rgraph C A kA a) kA HB
+    Node.run (rcircuit C A kA a) kA HB
         (.call oQR [c, wexp A r.buf, c', wexp A r'.buf, cs C.L, cs C.W] [r.prefixed ap, r'.prefixed ap]
           [fr "r.q", fr "r.ql"]) env (Eg C F ++ s.prefixed ap) =
       rdA A kA env s (r, c) >>= fun p => rdA A kA env s (r', c') >>= fun p' =>
@@ -130,9 +130,9 @@ theorem run_qr2 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r 
   have hko := mem_ql C
   have hqo := mem_q C
   simp only [rdA, bind_assoc, LawfulFailure.pure_eq, pure_bind]
-  simp [Node.run, oQR, QueryRead, Arch.pt, IR.env, IR.randAt,
-    fr, Size.eval, cs, Index.eval, SigabaNeo.Graph.Ops.elem,
-    SigabaNeo.Graph.Ops.port, SigabaNeo.Graph.Ops.par, List.getD, HB_coins_zero,
+  simp [Node.run, oQR, QueryRead, Arch.pt, Component.env, Component.randAt,
+    fr, Size.eval, cs, Index.eval, SigabaNeo.Circuit.Ops.elem,
+    SigabaNeo.Circuit.Ops.port, SigabaNeo.Circuit.Ops.par, List.getD, HB_coins_zero,
     List.lookup, readRef_pre, eval_wexp]
   refine readRef_bind_congr _ _ _ _ _ fun v hv => ?_
   conv_rhs => rw [nb_bind_comm]
@@ -140,21 +140,21 @@ theorem run_qr2 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r 
   rw [nb_guard_and, bind_assoc]
   congr 1; funext u
   have e : portWord (widthAt A kA env r) (Size.eval kA env c')
-      (SigabaNeo.Graph.Ops.fit (Size.eval kA env c) v)
+      (SigabaNeo.Circuit.Ops.fit (Size.eval kA env c) v)
       (v'.head?.getD 0) = Program.wordOf [(v, widthAt A kA env r), (v', widthAt A kA env r')] := by
     rw [fit_of_length hv]
     cases v' with
-    | nil => simp at hv'; simp [portWord, ← hv', Program.wordOf, SigabaNeo.Graph.Ops.unchunk]
+    | nil => simp at hv'; simp [portWord, ← hv', Program.wordOf, SigabaNeo.Circuit.Ops.unchunk]
     | cons x t =>
       have : Size.eval kA env c' ≠ 0 := by simp at hv'; omega
-      simp [portWord, this, Program.wordOf, SigabaNeo.Graph.Ops.unchunk]
+      simp [portWord, this, Program.wordOf, SigabaNeo.Circuit.Ops.unchunk]
   rw [e]
   rw [writeRef_rg C A kA a kA F s env { buf := "r.q" } _ hqo
     (by simp [Index.eval, hq, Arch.fit])
     (by
       rw [show ({ buf := "r.q" } : Ref).buf = "r.q" from rfl, ownW_q]
       intro y hy
-      exact SigabaNeo.Graph.Ops.all_fit (by norm_num) (fun x hx => by
+      exact SigabaNeo.Circuit.Ops.all_fit (by norm_num) (fun x hx => by
         simp only [Arch.bitsToNats, List.mem_map] at hx
         obtain ⟨b, -, rfl⟩ := hx; cases b <;> simp) y hy), pure_bind]
   rw [writeRef_rg C A kA a kA _ s env { buf := "r.ql" } _ hko
@@ -175,7 +175,7 @@ theorem run_qr2 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r 
 theorem run_extras (env : String → ℕ) (s : Store) :
     ∀ (rest : List (Ref × Size)) (F : String → List ℕ), (F "r.q").length = C.L →
       (F "r.ql").length = 1 →
-      Node.runAll (rgraph C A kA a) kA HB ((pre A rest).map fun (r, c, w) =>
+      Node.runAll (rcircuit C A kA a) kA HB ((pre A rest).map fun (r, c, w) =>
           .call oQR [c, w, cs 0, cs 0, cs C.L, cs C.W] [r, fr "r.ql"] [fr "r.q", fr "r.ql"]) env
           (Eg C F ++ s.prefixed ap) =
         rest.mapM (rdA A kA env s) >>= fun ps =>
@@ -195,7 +195,7 @@ theorem run_extras (env : String → ℕ) (s : Store) :
 /-- Reading the query. -/
 theorem run_readQuery (F : String → List ℕ) (s : Store) (env : String → ℕ)
     (ins : List (Ref × Size)) (hq : F "r.q" = List.replicate C.L 0) (hk : F "r.ql" = [0]) :
-    Node.run (rgraph C A kA a) kA HB (readQuery C (pre A ins)) env (Eg C F ++ s.prefixed ap) =
+    Node.run (rcircuit C A kA a) kA HB (readQuery C (pre A ins)) env (Eg C F ++ s.prefixed ap) =
       ins.mapM (rdA A kA env s) >>= fun xs =>
         pure (Eg C (qk C F (Program.wordOf xs)) ++ s.prefixed ap) := by
   have hq' : (F "r.q").length = C.L := by simp [hq]
@@ -215,7 +215,7 @@ theorem run_readQuery (F : String → List ℕ) (s : Store) (env : String → �
       List.drop_nil, List.nil_append, Node.run_seq, Node.runAll_cons, Node.runAll_nil,
       List.mapM_cons, List.mapM_nil, bind_assoc]
     rw [run_qr1 C A kA a F s env r c hq' hk']
-    simp [Program.wordOf, Arch.unchunk, SigabaNeo.Graph.Ops.unchunk, bind_assoc]
+    simp [Program.wordOf, Arch.unchunk, SigabaNeo.Circuit.Ops.unchunk, bind_assoc]
   | (r, c) :: (r', c') :: rest =>
     simp only [readQuery, pre, List.map_cons, List.drop_succ_cons, List.drop_zero,
       Node.run_seq]
@@ -224,7 +224,7 @@ theorem run_readQuery (F : String → List ℕ) (s : Store) (env : String → �
     simp only [pre] at this
     rw [this, bind_assoc]
     simp only [Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, pure_bind, bind_pure]
-    have h2 : ∀ ps : List (List ℕ × ℕ), Node.run (rgraph C A kA a) kA HB
+    have h2 : ∀ ps : List (List ℕ × ℕ), Node.run (rcircuit C A kA a) kA HB
         (Node.call oQR [c, wexp A r.buf, c', wexp A r'.buf, cs C.L, cs C.W]
           [Ref.prefixed ap r, Ref.prefixed ap r'] [fr "r.q", fr "r.ql"]) env
         (Eg C (List.foldl (fun G p => qk C G (Arch.unchunk p.2 p.1)) F ps) ++ Store.prefixed ap s) =

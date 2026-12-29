@@ -1,6 +1,6 @@
-import SigabaNeoStd.Lattices.PKE.Regev.IR
-import SigabaNeoStd.Graph.Ops.Basic
-import SigabaNeoStd.Machines.IRMachine.Unary
+import SigabaNeoStd.Lattices.PKE.Regev.Component
+import SigabaNeoStd.Circuit.Ops.Basic
+import SigabaNeoStd.Machines.ComponentMachine.Unary
 
 /-!
 # Blocks for the matrix machines
@@ -19,9 +19,9 @@ tape. All blocks are oblivious: bit branches choose between primitives with the 
 
 namespace SigabaNeo.Lattices.PKE.Regev.MatTM
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 variable {k : ℕ}
 
@@ -56,7 +56,7 @@ theorem take_drop_rot {J d w : ℕ} {l : List Bool} (h : J + d + w ≤ l.length)
 
 /-- The words of a list of `w`-bit numbers. -/
 theorem chunk_flatMap {w : ℕ} : ∀ (V : List ℕ), (∀ x ∈ V, x < 2 ^ w) → ∀ q < V.length,
-    bitsVal (((V.flatMap (IR.bitsBE w)).drop (q * w)).take w) = V.getD q 0
+    bitsVal (((V.flatMap (Component.bitsBE w)).drop (q * w)).take w) = V.getD q 0
   | [], _, q, hq => absurd hq (by simp)
   | v :: V, hV, q, hq => by
     rw [List.flatMap_cons]
@@ -71,7 +71,7 @@ theorem chunk_flatMap {w : ℕ} : ∀ (V : List ℕ), (∀ x ∈ V, x < 2 ^ w) �
       rfl
 
 theorem length_flatMap_bitsBE (w : ℕ) (V : List ℕ) :
-    (V.flatMap (IR.bitsBE w)).length = V.length * w := by
+    (V.flatMap (Component.bitsBE w)).length = V.length * w := by
   induction V with
   | nil => simp
   | cons v V ih => simp [ih]; ring
@@ -221,7 +221,7 @@ def hornerStep (P S x : Fin k) : Prog k :=
 theorem run_hornerStep {P S x : Fin k} (hPS : P ≠ S) (hPx : P ≠ x) {w : ℕ}
     (s : Tape.Store k) (hP : (s P).length = w) (hS : (s S).length = w) :
     run (hornerStep P S x) s = Function.update (Function.update s
-      P (IR.bitsBE w ((2 * bitsVal (s P) + (hd (s x)).toNat * bitsVal (s S)) % 2 ^ w)))
+      P (Component.bitsBE w ((2 * bitsVal (s P) + (hd (s x)).toNat * bitsVal (s S)) % 2 ^ w)))
       x ((s x ++ [hd (s x)]).tail) := by
   have hl1 : (carryOp addBit (s P) (s P)).2.length = w := by simp [hP]
   have hv1 : bitsVal (carryOp addBit (s P) (s P)).2 = (2 * bitsVal (s P)) % 2 ^ w := by
@@ -252,21 +252,21 @@ def hornerB (C W P S x : Fin k) : Prog k := cloop C W (hornerStep P S x)
 
 theorem run_hornerB {C W P S x : Fin k} (hCP : C ≠ P) (hCS : C ≠ S) (hCx : C ≠ x) (hPS : P ≠ S)
     (hPx : P ≠ x) (hSx : S ≠ x)
-    (s : Tape.Store k) (hC : s C = []) (hP : s P = IR.bitsBE (s W).length 0)
+    (s : Tape.Store k) (hC : s C = []) (hP : s P = Component.bitsBE (s W).length 0)
     (hS : (s S).length = (s W).length) (hx : (s W).length ≤ (s x).length) :
     run (hornerB C W P S x) s = Function.update (Function.update s
-      P (IR.bitsBE (s W).length (bitsVal (s S) * bitsVal ((s x).take (s W).length) %
+      P (Component.bitsBE (s W).length (bitsVal (s S) * bitsVal ((s x).take (s W).length) %
         2 ^ (s W).length))) x (rot (s W).length (s x)) := by
   set w := (s W).length with hw
   let G : ℕ → Tape.Store k := fun j => Function.update (Function.update s
-    P (IR.bitsBE w (bitsVal (s S) * bitsVal ((s x).take j) % 2 ^ w))) x (rot j (s x))
+    P (Component.bitsBE w (bitsVal (s S) * bitsVal ((s x).take j) % 2 ^ w))) x (rot j (s x))
   change run (cloop C W (hornerStep P S x)) s = G w
   refine run_cloop C W _ G s (by simp [G, rot_zero, ← hP]) (by simp [G, hCP, hCx, hC])
     fun j hj v => ?_
   rw [run_hornerStep hPS hPx (w := w) _ (by simp [G, hCP.symm, hPx])
     (by simp [G, hCS.symm, hPS.symm, hSx, hS])]
   have e1 : (Function.update (G j) C v) P =
-      IR.bitsBE w (bitsVal (s S) * bitsVal ((s x).take j) % 2 ^ w) := by simp [G, hCP.symm, hPx]
+      Component.bitsBE w (bitsVal (s S) * bitsVal ((s x).take j) % 2 ^ w) := by simp [G, hCP.symm, hPx]
   have e2 : (Function.update (G j) C v) x = rot j (s x) := by simp [G, hCx.symm]
   have e3 : (Function.update (G j) C v) S = s S := by simp [G, hCS.symm, hPS.symm, hSx]
   have e4 : hd (rot j (s x)) = hd ((s x).drop j) := hd_drop_append (by omega)
@@ -463,33 +463,33 @@ end Tmpl
 
 /-! ### Implementations with an oblivious tail -/
 
-/-- **A program implementing a deterministic IR**, as `implements_prog`, for a program `p₁` whose
+/-- **A program implementing a deterministic Component**, as `implements_prog`, for a program `p₁` whose
 time depends on public words, followed by an oblivious program `p₂` that may write the public
 tapes (e.g. moving the output to tape `0`). -/
-theorem implements_prog_seq (ir : IR) (p₁ p₂ : Prog k) (hp : (Prog.seq p₁ p₂).WF)
-    (hc : (Prog.seq p₁ p₂).CoinFree) {P : Finset (Fin k)} (hP : ∀ i ∈ P, ParamOrBlank ir i.val)
-    (ho : ObP P p₁) (ho₂ : Obl p₂) (hrand : ∀ ps, ir.randAt ps = 0)
-    (hk : ir.params.length + ir.outputs.length ≤ k)
-    (hrun : ∀ ps xs, ir.Admissible ps xs →
-      run (Prog.seq p₁ p₂) (ir.inputStore k ps xs) = ir.outputStore0 k ps (ir.meaning ps xs [])) :
-    (toIR (progM (relay ir (Prog.seq p₁ p₂)))).Implements ir
-      fun ps => exactTime (relay ir (Prog.seq p₁ p₂)) (canon ir k ps) := by
-  refine implements_toIR _ ir _ fun ps xs hx =>
-    ⟨PMF.pure (run (relay ir (Prog.seq p₁ p₂)) (ir.inputStore k ps xs)), ?_, ?_⟩
-  · have ha := ho.agree (agree_canon ir hP hx (k := k))
-    have e : exactTime (Prog.seq p₁ p₂) (ir.inputStore k ps xs) =
-        exactTime (Prog.seq p₁ p₂) (canon ir k ps) := by
+theorem implements_prog_seq (component : Component) (p₁ p₂ : Prog k) (hp : (Prog.seq p₁ p₂).WF)
+    (hc : (Prog.seq p₁ p₂).CoinFree) {P : Finset (Fin k)} (hP : ∀ i ∈ P, ParamOrBlank component i.val)
+    (ho : ObP P p₁) (ho₂ : Obl p₂) (hrand : ∀ ps, component.randAt ps = 0)
+    (hk : component.params.length + component.outputs.length ≤ k)
+    (hrun : ∀ ps xs, component.Admissible ps xs →
+      run (Prog.seq p₁ p₂) (component.inputStore k ps xs) = component.outputStore0 k ps (component.meaning ps xs [])) :
+    (toComponent (progM (relay component (Prog.seq p₁ p₂)))).Implements component
+      fun ps => exactTime (relay component (Prog.seq p₁ p₂)) (canon component k ps) := by
+  refine implements_toComponent _ component _ fun ps xs hx =>
+    ⟨PMF.pure (run (relay component (Prog.seq p₁ p₂)) (component.inputStore k ps xs)), ?_, ?_⟩
+  · have ha := ho.agree (agree_canon component hP hx (k := k))
+    have e : exactTime (Prog.seq p₁ p₂) (component.inputStore k ps xs) =
+        exactTime (Prog.seq p₁ p₂) (canon component k ps) := by
       rw [exactTime_seq, exactTime_seq, ha.1, ho₂.exactTime_eq ha.2.1]
-    have hl : SameLens (run (Prog.seq p₁ p₂) (ir.inputStore k ps xs))
-        (run (Prog.seq p₁ p₂) (canon ir k ps)) := ho₂.run_sameLens ha.2.1
-    rw [← exactTime_relay_congr ir _ e hl]
-    exact exact_progM _ (wf_relay ir hp) (coinFree_relay ir hc) _
-  · rw [IRMachines.law_of_randAt_eq_zero ir (hrand ps), PMF.pure_map, PMF.pure_map]
+    have hl : SameLens (run (Prog.seq p₁ p₂) (component.inputStore k ps xs))
+        (run (Prog.seq p₁ p₂) (canon component k ps)) := ho₂.run_sameLens ha.2.1
+    rw [← exactTime_relay_congr component _ e hl]
+    exact exact_progM _ (wf_relay component hp) (coinFree_relay component hc) _
+  · rw [ComponentMachines.law_of_randAt_eq_zero component (hrand ps), PMF.pure_map, PMF.pure_map]
     congr 1
     funext i
     simp only [cut, Function.comp]
     split_ifs with hi
-    · exact run_relay_agree ir hk _ hx.1 _ _ (hrun ps xs hx) i hi
+    · exact run_relay_agree component hk _ hx.1 _ _ (hrun ps xs hx) i hi
     · rfl
 
 end SigabaNeo.Lattices.PKE.Regev.MatTM

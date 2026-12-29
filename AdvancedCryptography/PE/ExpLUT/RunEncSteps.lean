@@ -1,9 +1,9 @@
 import PE.ExpLUT.RunEncNodes
 
 /-!
-# Running `enc`: one lemma per IR
+# Running `enc`: one lemma per Component
 
-The meanings of the IRs of `enc` on buffers of ring elements (`meaning_*`), and the run of each
+The meanings of the Components of `enc` on buffers of ring elements (`meaning_*`), and the run of each
 node in the form `Out` (`out_*`): the run is `pure s'` for a store `s'` whose buffers of ring
 elements hold the updated contents and whose other buffers are unchanged. `ex_out` chains a node
 before the rest of a sequence, `ex_loop` runs a loop with an invariant.
@@ -13,7 +13,7 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 variable (D : Dims)
 
@@ -101,14 +101,14 @@ variable (κ S : ℕ) (H : Handler m) (hH0 : H.coins 0 = pure [])
 /-- **The run of a node** is `pure s'`, `s'` holds `σ'` in its buffers of ring elements and keeps
 the other buffers. -/
 def Out (n : Node) (env : String → ℕ) (s : Store) (σ' : RB → ℕ → Rg D) : Prop :=
-  ∃ s', (Node.run (explutGraph S) κ H n env s : m Store) = pure s' ∧ Rep D κ s' σ' ∧
+  ∃ s', (Node.run (explutCircuit S) κ H n env s : m Store) = pure s' ∧ Rep D κ s' σ' ∧
     ∀ x, (∀ b : RB, b.name ≠ x) → s'.lookup x = s.lookup x
 
 variable {D κ S H}
 
 theorem out_of_put {n : Node} {env : String → ℕ} {s : Store} {σ : RB → ℕ → Rg D} {bo : RB}
     {f : ℕ → Rg D} (hrep : Rep D κ s σ)
-    (h : (Node.run (explutGraph S) κ H n env s : m Store) =
+    (h : (Node.run (explutCircuit S) κ H n env s : m Store) =
       pure (s.put bo.name (rlist D.N D.K (bo.len D κ) f).toArray)) :
     Out D κ S H n env s (Function.update σ bo f) :=
   ⟨_, h, rep_put hrep bo f, fun _ hx => lookup_put_ring bo _ hx⟩
@@ -117,23 +117,23 @@ theorem out_of_put {n : Node} {env : String → ℕ} {s : Store} {σ : RB → �
 theorem ex_out {n : Node} {ns : List Node} {env : String → ℕ} {s : Store}
     {σ' : RB → ℕ → Rg D} {Q : Store → Prop} (h : Out D κ S H n env s σ')
     (k : ∀ s', Rep D κ s' σ' → (∀ x, (∀ b : RB, b.name ≠ x) → s'.lookup x = s.lookup x) →
-      ∃ s'', (Node.runAll (explutGraph S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
-    ∃ s'', (Node.runAll (explutGraph S) κ H (n :: ns) env s : m Store) = pure s'' ∧ Q s'' := by
+      ∃ s'', (Node.runAll (explutCircuit S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
+    ∃ s'', (Node.runAll (explutCircuit S) κ H (n :: ns) env s : m Store) = pure s'' ∧ Q s'' := by
   obtain ⟨s', h1, h2, h3⟩ := h
   obtain ⟨s'', h4, h5⟩ := k s' h2 h3
   exact ⟨s'', by simp only [Node.runAll_cons, h1, LawfulFailure.pure_eq, pure_bind, h4], h5⟩
 
 /-- The end of a sequence. -/
 theorem ex_nil {env : String → ℕ} {s : Store} {Q : Store → Prop} (h : Q s) :
-    ∃ s'', (Node.runAll (explutGraph S) κ H [] env s : m Store) = pure s'' ∧ Q s'' :=
+    ∃ s'', (Node.runAll (explutCircuit S) κ H [] env s : m Store) = pure s'' ∧ Q s'' :=
   ⟨s, by simp only [Node.runAll_nil, LawfulFailure.pure_eq], h⟩
 
 /-- **A loop** with an invariant. -/
 theorem ex_loop {i : String} {sz : Size} {body : Node} {env : String → ℕ} {I : ℕ → Store → Prop}
     {s : Store} (h0 : I 0 s)
     (hstep : ∀ k < sz.eval κ env, ∀ s, I k s →
-      ∃ s', (Node.run (explutGraph S) κ H body (bindVar env i k) s : m Store) = pure s' ∧ I (k + 1) s') :
-    ∃ s', (Node.run (explutGraph S) κ H (.loop i sz body) env s : m Store) = pure s' ∧
+      ∃ s', (Node.run (explutCircuit S) κ H body (bindVar env i k) s : m Store) = pure s' ∧ I (k + 1) s') :
+    ∃ s', (Node.run (explutCircuit S) κ H (.loop i sz body) env s : m Store) = pure s' ∧
       I (sz.eval κ env) s' := by
   rw [Node.run_loop]
   generalize sz.eval κ env = n at hstep ⊢
@@ -148,8 +148,8 @@ theorem ex_loop {i : String} {sz : Size} {body : Node} {env : String → ℕ} {I
 
 /-- A sequence node runs its list. -/
 theorem ex_seq {ns : List Node} {env : String → ℕ} {s : Store} {Q : Store → Prop}
-    (h : ∃ s', (Node.runAll (explutGraph S) κ H ns env s : m Store) = pure s' ∧ Q s') :
-    ∃ s', (Node.run (explutGraph S) κ H (.seq ns) env s : m Store) = pure s' ∧ Q s' := by
+    (h : ∃ s', (Node.runAll (explutCircuit S) κ H ns env s : m Store) = pure s' ∧ Q s') :
+    ∃ s', (Node.run (explutCircuit S) κ H (.seq ns) env s : m Store) = pure s' ∧ Q s' := by
   rw [Node.run_seq]; exact h
 
 variable {env : String → ℕ} {ps : List Size} {b0 b1 bo : RB} {i0 i1 io : Index}

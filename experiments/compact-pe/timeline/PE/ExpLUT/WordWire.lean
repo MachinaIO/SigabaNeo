@@ -5,7 +5,7 @@ import PE.ExpLUT.FFTPlace
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordWire
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid FlatTree
 open FlatPack.Wire (scratch)
 open Sweep (Bounds transfer transfer_run constant constant_run)
 open Sweep.Router (At Context)

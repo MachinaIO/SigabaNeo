@@ -8,8 +8,8 @@ namespace AdvancedCryptography.ExpLUT.Arch
 
 namespace AutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.IRMachines.ExpLUTAut
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.ComponentMachines.ExpLUTAut
 open SigabaNeo.Lattices (gGen)
 
 section Stages
@@ -128,7 +128,7 @@ theorem maxLen_store0 (n N K W j neg : ℕ) (X : List Bool) :
       Nat.size j + Nat.size neg + X.length := by
   refine (maxLen_le_iff _ _).mpr fun i => getD_len_le (fun v hv => ?_) _
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
-  rcases hv with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [IR.length_bitsBE] <;> omega
+  rcases hv with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [Component.length_bitsBE] <;> omega
 
 section Lens
 
@@ -161,7 +161,7 @@ theorem maxLen_sT (hN : 1 ≤ N) (hK : 1 ≤ K) (hn : 1 ≤ n) (hX : X.length = 
     repeat' (with_reducible apply maxLen_update_le)
     all_goals first
       | (with_reducible exact h0)
-      | (simp [lowM, topM, oneM, wide, IR.length_bitsBE, hl, hX]; unfold Lb; omega)
+      | (simp [lowM, topM, oneM, wide, Component.length_bitsBE, hl, hX]; unfold Lb; omega)
 
 end Lens
 

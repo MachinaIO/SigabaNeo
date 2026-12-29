@@ -12,9 +12,9 @@ set_option linter.unusedSimpArgs false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf SigabaNeo.Graph.OracleXf.Cost
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf SigabaNeo.Circuit.OracleXf.Cost
 
-open SigabaNeo.Graph SigabaNeo.Program
+open SigabaNeo.Circuit SigabaNeo.Program
 
 /-- The description bounds of the machines of the reduction's operations. -/
 def Smax : ℕ :=

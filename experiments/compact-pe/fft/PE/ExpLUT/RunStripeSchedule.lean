@@ -16,7 +16,7 @@ output ring will be read. All work in the intervening bank is charged.
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Grid
 
 variable {D : Dims} {κ S : ℕ} {p a : Plan} {e : Env}
   {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
@@ -49,7 +49,7 @@ theorem schedule_run (hb : BuffersOK S) (hp : Geometry D κ p a e) (hc : H.coins
     (hy : Has f (57 * D.N) D.N (Schoolbook.coeff y)) (hshort : cnorm x ≤ 16)
     (v : Store) (σ : RB → ℕ → Rg D) (hr : Rep D κ v (storeX D σ f))
     (hav : Available D a v) (ho : σ .one 0 = 1) :
-    ∃ w g, (Node.runAll (explutGraph S) κ H fullSchedule e v : m Store) = pure w ∧
+    ∃ w g, (Node.runAll (explutCircuit S) κ H fullSchedule e v : m Store) = pure w ∧
       Rep D κ w (storeX D σ g) ∧ Has g (52 * D.N) D.N (Schoolbook.coeff (x*y)) ∧
       Available D a w ∧ Outside v w := by
   obtain ⟨R,v0,n,h,he,leaf⟩ := hp.layout

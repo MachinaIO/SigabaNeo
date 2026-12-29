@@ -7,37 +7,37 @@ import PE.ExpLUT.Samplers
 import PE.ExpLUT.Predicate
 
 /-!
-# The specifications of the ExpLUT graph
+# The specifications of the ExpLUT circuit
 
-The law of each algorithm of `explut` (`PE.ExpLUT.Graph`), run as a program without oracles
+The law of each algorithm of `explut` (`PE.ExpLUT.Circuit`), run as a program without oracles
 (`Program.run`), in terms of the scheme at the dimensions `D = dims S κ` (`S` the problem's width)
 composed with the word encoders of `PE.ExpLUT.Words`.
 
-* **Sizes.** `env_X`: the defining equation of every named size of the graph; `envD_*`: the sizes
+* **Sizes.** `env_X`: the defining equation of every named size of the circuit; `envD_*`: the sizes
   are the dimensions of `PE.ExpLUT.Dims` (`N`, `K`, `b`, `m̄`, `eta`, the flooding, shift and box
   bits) and the word lengths are those of `Words` (`envD_Lmpk`, `envD_Lmsk`, `envD_Lct`,
   `envD_Lsk`).
-* **Laws used by the graph.** The graph draws its "uniform" ring elements with `unifRing`
+* **Laws used by the circuit.** The circuit draws its "uniform" ring elements with `unifRing`
   (`Samplers`, `N K` coins, within `N / 2^K` of uniform, `closeTo_unifRingLaw`), not exactly
   uniform ones; so `setupLawU` and `ctUU` are `setupLaw` and the simulator's `ctU` with every
   uniform ring element drawn from a law `U`. At `U = uniformOfFintype` they are exactly the
-  scheme's laws; the graph's specs use `U = unifRingLaw`. The other laws are the scheme's exactly:
+  scheme's laws; the circuit's specs use `U = unifRingLaw`. The other laws are the scheme's exactly:
   `χT`, `χs`, `χe`, `χfl`, `Big`, `Small`, `dec` of `Samplers`.
 * **Specs.** `SetupSpec`, `EncSpec`, `KeyGenSpec` (table words, `κ = t + 1`), `KeyGenBadSpec`
   (any other input: the empty key word), `DecSpec` (well-formed input), `DecBadSpec` (malformed
   input: the bit `false`), `SimSpec` (any input: a `U`-uniform ciphertext).
-* `dec_deterministic`: the decryption program calls no randomized IR (decided).
+* `dec_deterministic`: the decryption program calls no randomized Component (decided).
 -/
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph Cslib Cslib.Probability Dim Matrix
+open SigabaNeo SigabaNeo.Circuit Cslib Cslib.Probability Dim Matrix
 open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### Sizes -/
 
-/-- The sizes of the graph at the width `S`. -/
-noncomputable abbrev envG (S κ : ℕ) : String → ℕ := (explutGraph S).sizeEnv κ
+/-- The sizes of the circuit at the width `S`. -/
+noncomputable abbrev envG (S κ : ℕ) : String → ℕ := (explutCircuit S).sizeEnv κ
 
 section Env
 
@@ -46,16 +46,16 @@ variable (S κ : ℕ)
 set_option maxRecDepth 100000
 
 theorem env_S : envG S κ "S" = S :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "S") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "S") rfl).trans rfl
 
 theorem env_b : envG S κ "b" = Nat.clog 2 (envG S κ "S" * 256) :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "b") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "b") rfl).trans rfl
 
 theorem env_W : envG S κ "W" = 2 ^ envG S κ "b" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "W") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "W") rfl).trans rfl
 
 theorem env_u : envG S κ "u" = (envG S κ "b" + 16) * (κ + 1) :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "u") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "u") rfl).trans rfl
 
 /-- The ring exponent displayed in the verified parameter header. -/
 def paperExponent {Γ : SigabaNeo.Paper.Scope} (b k : SigabaNeo.Paper.Term Γ ℕ) :
@@ -64,176 +64,176 @@ def paperExponent {Γ : SigabaNeo.Paper.Scope} (b k : SigabaNeo.Paper.Term Γ �
     (.clog (.add (.clog (.add k .one)) .one))
 
 theorem env_e : envG S κ "e" = envG S κ "b" + 1 + 2 * Nat.clog 2 (κ + 1) + Nat.clog 2 (Nat.clog 2 (κ + 1) + 1) :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "e") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "e") rfl).trans rfl
 
 theorem env_N : envG S κ "N" = 2 ^ envG S κ "e" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "N") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "N") rfl).trans rfl
 
 theorem env_NW : envG S κ "NW" =
     2 ^ (1 + 2 * Nat.clog 2 (κ + 1) + Nat.clog 2 (Nat.clog 2 (κ + 1) + 1)) :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "NW") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "NW") rfl).trans rfl
 
 theorem env_K : envG S κ "K" = 8 * (envG S κ "u" * (envG S κ "b" + 16 + 4 * Nat.clog 2 (κ + 1))) :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "K") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "K") rfl).trans rfl
 
 theorem env_mb : envG S κ "mb" = 3 * (envG S κ "N" * envG S κ "K") + 408 * envG S κ "u" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "mb") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "mb") rfl).trans rfl
 
 theorem env_fl : envG S κ "fl" = 16 * envG S κ "u" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "fl") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "fl") rfl).trans rfl
 
 theorem env_shB : envG S κ "shB" = 3 * (envG S κ "u" * (envG S κ "b" + 16 + 4 * Nat.clog 2 (κ + 1))) :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "shB") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "shB") rfl).trans rfl
 
 theorem env_bxB : envG S κ "bxB" = 4 * (envG S κ "u" * (envG S κ "b" + 16 + 4 * Nat.clog 2 (κ + 1))) :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "bxB") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "bxB") rfl).trans rfl
 
 theorem env_eta : envG S κ "eta" = 16 :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "eta") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "eta") rfl).trans rfl
 
 theorem env_C2 : envG S κ "C2" = 2 * envG S κ "K" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "C2") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "C2") rfl).trans rfl
 
 theorem env_M4 : envG S κ "M4" = 4 * envG S κ "K" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "M4") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "M4") rfl).trans rfl
 
 theorem env_G4 : envG S κ "G4" = 4 * envG S κ "K" * envG S κ "K" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "G4") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "G4") rfl).trans rfl
 
 theorem env_AD : envG S κ "AD" = 16 * envG S κ "K" * envG S κ "K" * envG S κ "K" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "AD") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "AD") rfl).trans rfl
 
 theorem env_CD : envG S κ "CD" = 8 * envG S κ "K" * envG S κ "K" * envG S κ "K" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "CD") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "CD") rfl).trans rfl
 
 theorem env_J2 : envG S κ "J2" = 2 * envG S κ "b" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "J2") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "J2") rfl).trans rfl
 
 theorem env_BC : envG S κ "BC" = envG S κ "mb" + envG S κ "K" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "BC") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "BC") rfl).trans rfl
 
 theorem env_oH : envG S κ "oH" = 2 * envG S κ "BC" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "oH") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "oH") rfl).trans rfl
 
 theorem env_oa : envG S κ "oa" = envG S κ "oH" + envG S κ "J2" * envG S κ "M4" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "oa") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "oa") rfl).trans rfl
 
 theorem env_oA0 : envG S κ "oA0" = envG S κ "oa" + κ * envG S κ "C2" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "oA0") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "oA0") rfl).trans rfl
 
 theorem env_oAin : envG S κ "oAin" = envG S κ "oA0" + envG S κ "M4" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "oAin") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "oAin") rfl).trans rfl
 
 theorem env_oAaut : envG S κ "oAaut" = envG S κ "oAin" + κ * envG S κ "AD" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "oAaut") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "oAaut") rfl).trans rfl
 
 theorem env_od : envG S κ "od" = envG S κ "oAaut" + envG S κ "b" * envG S κ "AD" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "od") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "od") rfl).trans rfl
 
 theorem env_P : envG S κ "P" = envG S κ "od" + 2 :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "P") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "P") rfl).trans rfl
 
 theorem env_Tn : envG S κ "Tn" = envG S κ "mb" * envG S κ "K" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "Tn") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "Tn") rfl).trans rfl
 
 theorem env_ch : envG S κ "ch" = envG S κ "BC" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "ch") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "ch") rfl).trans rfl
 
 theorem env_cca : envG S κ "cca" = envG S κ "ch" + envG S κ "J2" * envG S κ "C2" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "cca") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "cca") rfl).trans rfl
 
 theorem env_ccb : envG S κ "ccb" = envG S κ "cca" + envG S κ "b" * envG S κ "CD" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "ccb") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "ccb") rfl).trans rfl
 
 theorem env_cci : envG S κ "cci" = envG S κ "ccb" + κ * envG S κ "C2" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "cci") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "cci") rfl).trans rfl
 
 theorem env_cc0 : envG S κ "cc0" = envG S κ "cci" + κ * envG S κ "CD" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "cc0") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "cc0") rfl).trans rfl
 
 theorem env_ccm : envG S κ "ccm" = envG S κ "cc0" + envG S κ "C2" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "ccm") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "ccm") rfl).trans rfl
 
 theorem env_Cc : envG S κ "Cc" = envG S κ "ccm" + 1 :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "Cc") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "Cc") rfl).trans rfl
 
 theorem env_kE : envG S κ "kE" = envG S κ "W" * envG S κ "BC" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "kE") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "kE") rfl).trans rfl
 
 theorem env_kL : envG S κ "kL" = envG S κ "kE" + envG S κ "W" * envG S κ "J2" * envG S κ "C2" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "kL") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "kL") rfl).trans rfl
 
 theorem env_KC : envG S κ "KC" = envG S κ "kL" + envG S κ "C2" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "KC") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "KC") rfl).trans rfl
 
 theorem env_RB : envG S κ "RB" = envG S κ "N" * envG S κ "K" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "RB") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "RB") rfl).trans rfl
 
 theorem env_Lmpk : envG S κ "Lmpk" = envG S κ "P" * envG S κ "RB" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "Lmpk") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "Lmpk") rfl).trans rfl
 
 theorem env_LT : envG S κ "LT" = envG S κ "Tn" * envG S κ "RB" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "LT") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "LT") rfl).trans rfl
 
 theorem env_Lmsk : envG S κ "Lmsk" = envG S κ "Lmpk" + envG S κ "LT" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "Lmsk") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "Lmsk") rfl).trans rfl
 
 theorem env_Lct : envG S κ "Lct" = envG S κ "Cc" * envG S κ "RB" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "Lct") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "Lct") rfl).trans rfl
 
 theorem env_Lkey : envG S κ "Lkey" = envG S κ "KC" * envG S κ "RB" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "Lkey") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "Lkey") rfl).trans rfl
 
 theorem env_Lsk : envG S κ "Lsk" = envG S κ "Lmpk" + envG S κ "Lkey" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "Lsk") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "Lsk") rfl).trans rfl
 
 theorem env_Lg : envG S κ "Lg" = 4 * κ + 3 :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "Lg") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "Lg") rfl).trans rfl
 
 theorem env_Lx : envG S κ "Lx" = 8 * κ :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "Lx") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "Lx") rfl).trans rfl
 
 theorem env_Lt : envG S κ "Lt" = κ * envG S κ "W" * envG S κ "b" + envG S κ "W" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "Lt") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "Lt") rfl).trans rfl
 
 theorem env_Ein : envG S κ "Ein" = 2 * envG S κ "Lg" + 2 * envG S κ "Lmpk" + 2 * envG S κ "Lx" + 7 :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "Ein") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "Ein") rfl).trans rfl
 
 theorem env_Kin : envG S κ "Kin" = 2 * envG S κ "Lg" + 2 * envG S κ "Lmsk" + 2 * envG S κ "Lt" + 4 :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "Kin") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "Kin") rfl).trans rfl
 
 theorem env_Din : envG S κ "Din" = 2 * envG S κ "Lg" + 2 * envG S κ "Lsk" + 2 * envG S κ "Lt" + 2 * envG S κ "Lct" + 5 :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "Din") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "Din") rfl).trans rfl
 
 theorem env_Wl : envG S κ "Wl" = Nat.clog 2 (envG S κ "Ein" + envG S κ "Kin" + envG S κ "Din") + 1 :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "Wl") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "Wl") rfl).trans rfl
 
 theorem env_fb : envG S κ "fb" = 2 ^ Nat.clog 2 (κ + 1) :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "fb") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "fb") rfl).trans rfl
 
 theorem env_fd : envG S κ "fd" = 2 ^ (envG S κ "b" + 1 + Nat.clog 2 (Nat.clog 2 (κ + 1) + 1)) :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "fd") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "fd") rfl).trans rfl
 
 theorem env_fm : envG S κ "fm" = envG S κ "fb" * envG S κ "fd" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "fm") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "fm") rfl).trans rfl
 
 theorem env_fa : envG S κ "fa" = 2 * envG S κ "fm" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "fa") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "fa") rfl).trans rfl
 
 theorem env_fp : envG S κ "fp" = 2 * envG S κ "fa" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "fp") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "fp") rfl).trans rfl
 
 theorem env_ft : envG S κ "ft" = 2 * envG S κ "fb" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "ft") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "ft") rfl).trans rfl
 
 theorem env_fs : envG S κ "fs" = 2 * envG S κ "fd" :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "fs") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "fs") rfl).trans rfl
 
 theorem env_flg : envG S κ "flg" = Nat.clog 2 (κ + 1) + 1 :=
-  (sizeEnv_of_lookup (envOK_explutGraph S) κ (x := "flg") rfl).trans rfl
+  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "flg") rfl).trans rfl
 
 
-/-- The sizes of `explut` are those of `explutGraph` at the problem's width. -/
+/-- The sizes of `explut` are those of `explutCircuit` at the problem's width. -/
 theorem explut_sizeEnv : explut.sizeEnv κ = envG Growing.width κ := rfl
 
 theorem envD_b : envG S κ "b" = (dims S κ).b := by rw [env_b, env_S]; rfl
@@ -260,7 +260,7 @@ theorem envD_shB : envG S κ "shB" = shiftBits S κ := by
 theorem envD_bxB : envG S κ "bxB" = boxBits S κ := by
   rw [env_bxB, envD_u, envD_b]; rfl
 
-/-- Every size of the graph in terms of `b`, `N`, `K`, `m̄`. -/
+/-- Every size of the circuit in terms of `b`, `N`, `K`, `m̄`. -/
 theorem envD_RB : envG S κ "RB" = (dims S κ).N * (dims S κ).K := by
   rw [env_RB, envD_N, envD_K]
 
@@ -291,7 +291,7 @@ theorem envD_Lsk : envG S κ "Lsk" =
 
 end Env
 
-/-! ### The words have the lengths of the graph's buffers -/
+/-! ### The words have the lengths of the circuit's buffers -/
 
 section WordLengths
 
@@ -312,7 +312,7 @@ theorem length_skWord (m : MPKt (dims S κ) κ) (k : Keyt (dims S κ)) :
 
 end WordLengths
 
-/-! ### The laws of the graph's random choices -/
+/-! ### The laws of the circuit's random choices -/
 
 section Laws
 
@@ -323,7 +323,7 @@ noncomputable abbrev fam {α : Type} [Finite α] (P : PMF α) (ι : Type) [Finty
   PMF.pi fun _ : ι => P
 
 /-- The coins of `Setup` with every uniform ring element drawn from `U` (in the order of
-`setupCoinsLaw`, which is also the order of the graph's samplers). -/
+`setupCoinsLaw`, which is also the order of the circuit's samplers). -/
 noncomputable def setupCoinsLawU (U χT : PMF (Rg D)) :
     PMF (SetupCoins (setting D) (Wb D) (Jh D) (Pos κ)) :=
   (fam U (Wb D)).bind fun Abar =>
@@ -360,7 +360,7 @@ end Laws
 /-- The parameters every algorithm receives first: `(1^κ, 1^κ, [])`. -/
 def given (κ : ℕ) : List Bool := encodeTuple [List.replicate κ true, List.replicate κ true, []]
 
-/-- Algorithm `alg` of the graph at `κ`. -/
+/-- Algorithm `alg` of the circuit at `κ`. -/
 noncomputable def prog (κ : ℕ) (alg : String) : Program := ⟨explut, alg, κ⟩
 
 /-- The problem's width. -/

@@ -3,7 +3,7 @@ import PE.ExpLUT.RunStripeLowerSpec
 /-! # Scalar reads and writes in the interleaved scratch bank -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo SigabaNeo.Graph Dim
+open SigabaNeo SigabaNeo.Circuit Dim
 
 theorem read_bank : ReadSpec := by
   intro D κ p e s r hr

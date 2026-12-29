@@ -11,7 +11,7 @@ reversed while the local butterfly order stays increasing.
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid FlatTree
 
 variable {D : Dims} {κ r R v d i k j t : ℕ} {p : Plan} {e : Env}
 

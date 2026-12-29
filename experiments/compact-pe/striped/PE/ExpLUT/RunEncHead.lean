@@ -15,7 +15,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### A call with two inputs and three outputs -/
@@ -29,24 +29,24 @@ variable (impl : Implementation) (κ : ℕ) (H : Handler m)
 theorem run_call_2_3 {op : Op} {ps : List Size} {r0 r1 q1 q2 q3 : Ref} {s : Store}
     {env : String → ℕ} {p0 p1 : Port} {Y1 Y2 Y3 : List ℕ} {a0 a1 b1 b2 b3 : Array ℕ}
     {B1 B2 B3 : Buffer}
-    (hin : op.ir.inputs = [p0, p1]) (hout : op.ir.outputs.length = 3)
+    (hin : op.component.inputs = [p0, p1]) (hout : op.component.outputs.length = 3)
     (ha0 : s.lookup r0.buf = some a0)
-    (hi0 : r0.idx.eval κ env + p0.count.eval 0 (op.ir.env (pvOf κ env ps)) ≤ a0.size)
+    (hi0 : r0.idx.eval κ env + p0.count.eval 0 (op.component.env (pvOf κ env ps)) ≤ a0.size)
     (hw0 : ∀ x ∈ (a0.toList.drop (r0.idx.eval κ env)).take
-        (p0.count.eval 0 (op.ir.env (pvOf κ env ps))),
-      x < 2 ^ p0.width.eval 0 (op.ir.env (pvOf κ env ps)))
+        (p0.count.eval 0 (op.component.env (pvOf κ env ps))),
+      x < 2 ^ p0.width.eval 0 (op.component.env (pvOf κ env ps)))
     (ha1 : s.lookup r1.buf = some a1)
-    (hi1 : r1.idx.eval κ env + p1.count.eval 0 (op.ir.env (pvOf κ env ps)) ≤ a1.size)
+    (hi1 : r1.idx.eval κ env + p1.count.eval 0 (op.component.env (pvOf κ env ps)) ≤ a1.size)
     (hw1 : ∀ x ∈ (a1.toList.drop (r1.idx.eval κ env)).take
-        (p1.count.eval 0 (op.ir.env (pvOf κ env ps))),
-      x < 2 ^ p1.width.eval 0 (op.ir.env (pvOf κ env ps)))
-    (hreq : op.ir.require (pvOf κ env ps)
-        [(a0.toList.drop (r0.idx.eval κ env)).take (p0.count.eval 0 (op.ir.env (pvOf κ env ps))),
-         (a1.toList.drop (r1.idx.eval κ env)).take (p1.count.eval 0 (op.ir.env (pvOf κ env ps)))]
+        (p1.count.eval 0 (op.component.env (pvOf κ env ps))),
+      x < 2 ^ p1.width.eval 0 (op.component.env (pvOf κ env ps)))
+    (hreq : op.component.require (pvOf κ env ps)
+        [(a0.toList.drop (r0.idx.eval κ env)).take (p0.count.eval 0 (op.component.env (pvOf κ env ps))),
+         (a1.toList.drop (r1.idx.eval κ env)).take (p1.count.eval 0 (op.component.env (pvOf κ env ps)))]
         = true)
-    (hY : ∀ cs, op.ir.meaning (pvOf κ env ps)
-        [(a0.toList.drop (r0.idx.eval κ env)).take (p0.count.eval 0 (op.ir.env (pvOf κ env ps))),
-         (a1.toList.drop (r1.idx.eval κ env)).take (p1.count.eval 0 (op.ir.env (pvOf κ env ps)))]
+    (hY : ∀ cs, op.component.meaning (pvOf κ env ps)
+        [(a0.toList.drop (r0.idx.eval κ env)).take (p0.count.eval 0 (op.component.env (pvOf κ env ps))),
+         (a1.toList.drop (r1.idx.eval κ env)).take (p1.count.eval 0 (op.component.env (pvOf κ env ps)))]
         cs = [Y1, Y2, Y3])
     (h12 : q2.buf ≠ q1.buf) (h13 : q3.buf ≠ q1.buf) (h23 : q3.buf ≠ q2.buf)
     (hb1 : s.lookup q1.buf = some b1) (hB1 : impl.buffer? q1.buf = some B1)
@@ -56,18 +56,18 @@ theorem run_call_2_3 {op : Op} {ps : List Size} {r0 r1 q1 q2 q3 : Ref} {s : Stor
     (hb3 : s.lookup q3.buf = some b3) (hB3 : impl.buffer? q3.buf = some B3)
     (hj3 : q3.idx.eval κ env + Y3.length ≤ b3.size) (hv3 : ∀ y ∈ Y3, y < 2 ^ B3.width.eval κ env) :
     Node.run impl κ H (.call op ps [r0, r1] [q1, q2, q3]) env s =
-      H.coins (op.ir.randAt (pvOf κ env ps)) >>= fun _ =>
+      H.coins (op.component.randAt (pvOf κ env ps)) >>= fun _ =>
         pure (((s.put q1.buf (wr b1 (q1.idx.eval κ env) Y1)).put q2.buf
           (wr b2 (q2.idx.eval κ env) Y2)).put q3.buf (wr b3 (q3.idx.eval κ env) Y3)) := by
   rw [Node.run]
   simp only [pvOf] at hreq hY hi0 hw0 hi1 hw1
   have hall0 : ((a0.toList.drop (r0.idx.eval κ env)).take
-      (p0.count.eval 0 (op.ir.env (ps.map fun e => e.eval κ env)))).all
-      (fun x => decide (x < 2 ^ p0.width.eval 0 (op.ir.env (ps.map fun e => e.eval κ env))))
+      (p0.count.eval 0 (op.component.env (ps.map fun e => e.eval κ env)))).all
+      (fun x => decide (x < 2 ^ p0.width.eval 0 (op.component.env (ps.map fun e => e.eval κ env))))
       = true := by simpa using hw0
   have hall1 : ((a1.toList.drop (r1.idx.eval κ env)).take
-      (p1.count.eval 0 (op.ir.env (ps.map fun e => e.eval κ env)))).all
-      (fun x => decide (x < 2 ^ p1.width.eval 0 (op.ir.env (ps.map fun e => e.eval κ env))))
+      (p1.count.eval 0 (op.component.env (ps.map fun e => e.eval κ env)))).all
+      (fun x => decide (x < 2 ^ p1.width.eval 0 (op.component.env (ps.map fun e => e.eval κ env))))
       = true := by simpa using hw1
   simp only [hin, hout, pvOf, List.length_cons, List.length_nil, List.length_singleton, and_self,
     guardM, decide_true, ite_true, LawfulFailure.pure_eq, pure_bind, List.zip_cons_cons,
@@ -104,11 +104,11 @@ theorem run_field {ps : List Size} {n j M : ℕ} {L1 : Size} {b1 : String} {s : 
     (hl : s.lookup "xlen" = some #[min w.length (envG S κ "Ein" * 1) % 2 ^ envG S κ "Wl"])
     (hwl : w.length ≤ envG S κ "Ein")
     (hf : field? n j M 1 w = some f) (hfl : f.length = M)
-    (hb1 : s.lookup b1 = some a1) (hB1 : (explutGraph S).buffer? b1 = some ⟨b1, L1, 1⟩)
+    (hb1 : s.lookup b1 = some a1) (hB1 : (explutCircuit S).buffer? b1 = some ⟨b1, L1, 1⟩)
     (hz1 : M ≤ a1.size) (h1f : b1 ≠ "flen") (h1o : b1 ≠ "fok")
     (ha2 : s.lookup "flen" = some a2) (hz2 : a2.size = 1)
     (ha3 : s.lookup "fok" = some a3) (hz3 : a3.size = 1) :
-    Node.run (explutGraph S) κ H (.call ⟨Field, Field.tm⟩ ps
+    Node.run (explutCircuit S) κ H (.call ⟨Field, Field.tm⟩ ps
         [{ buf := "ein", idx := { base := 0, terms := [] } },
           { buf := "xlen", idx := { base := 0, terms := [] } }]
         [{ buf := b1, idx := { base := 0, terms := [] } },
@@ -142,7 +142,7 @@ theorem run_field {ps : List Size} {n j M : ℕ} {L1 : Size} {b1 : String} {s : 
       List.take_of_length_le hwl, hf]
     simp only [fieldOut]
     rw [fit_of_length (by rw [length_bitsToNats, hfl])]
-  have := run_call_2_3 (explutGraph S) κ H (op := ⟨Field, Field.tm⟩) (ps := ps)
+  have := run_call_2_3 (explutCircuit S) κ H (op := ⟨Field, Field.tm⟩) (ps := ps)
     (r0 := { buf := "ein", idx := { base := 0, terms := [] } })
     (r1 := { buf := "xlen", idx := { base := 0, terms := [] } })
     (q1 := { buf := b1, idx := { base := 0, terms := [] } })
@@ -175,9 +175,9 @@ include hH0 in
 theorem run_pack {ps : List Size} {n w : ℕ} {b0 bo : String} {B : Buffer} {s : Store}
     {a0 a : Array ℕ} (hps : pvOf κ (envG S κ) ps = [n, w])
     (ha0 : s.lookup b0 = some a0) (hz0 : n * w ≤ a0.size) (hlt0 : ∀ x ∈ a0.toList, x < 2)
-    (ha : s.lookup bo = some a) (hB : (explutGraph S).buffer? bo = some B)
+    (ha : s.lookup bo = some a) (hB : (explutCircuit S).buffer? bo = some B)
     (hBw : B.width.eval κ (envG S κ) = w) (hz : n ≤ a.size) :
-    Node.run (explutGraph S) κ H (.call ⟨Pack, Pack.tm⟩ ps
+    Node.run (explutCircuit S) κ H (.call ⟨Pack, Pack.tm⟩ ps
         [{ buf := b0, idx := { base := 0, terms := [] } }]
         [{ buf := bo, idx := { base := 0, terms := [] } }]) (envG S κ) s =
       pure (s.put bo (wr a 0 (chunks n w (natsToBits (a0.toList.take (n * w)))))) := by
@@ -188,7 +188,7 @@ theorem run_pack {ps : List Size} {n w : ℕ} {b0 bo : String} {B : Buffer} {s :
       ((pt "x" (.mul "n" "w") 1).count.eval 0 (Pack.env (pvOf κ (envG S κ) ps))) =
       a0.toList.take (n * w) := by
     rw [hc0]; simp [idx00]
-  have := run_call_1_1 (explutGraph S) κ H (op := ⟨Pack, Pack.tm⟩) (ps := ps)
+  have := run_call_1_1 (explutCircuit S) κ H (op := ⟨Pack, Pack.tm⟩) (ps := ps)
     (r0 := { buf := b0, idx := { base := 0, terms := [] } })
     (r := { buf := bo, idx := { base := 0, terms := [] } }) (s := s) (env := envG S κ)
     (p0 := pt "x" (.mul "n" "w") 1)
@@ -229,16 +229,16 @@ theorem lookup_put_map (s : Store) (b c : String) (a : Array ℕ) :
 
 /-! ### The words of the input -/
 
-theorem symbolBits_w8 (a : Symbol w8) : symbolBits w8 a = IR.bitsBE 8 a.val := by
-  apply List.ext_getElem (by simp [symbolBits, IR.bitsBE, w8])
+theorem symbolBits_w8 (a : Symbol w8) : symbolBits w8 a = Component.bitsBE 8 a.val := by
+  apply List.ext_getElem (by simp [symbolBits, Component.bitsBE, w8])
   intro i h1 h2
-  simp only [symbolBits, IR.bitsBE, List.getElem_ofFn, List.getElem_reverse, List.getElem_map,
+  simp only [symbolBits, Component.bitsBE, List.getElem_ofFn, List.getElem_reverse, List.getElem_map,
     List.getElem_range, List.length_map, List.length_range]
   rfl
 
 theorem encAttribute_eq {κ : ℕ} (x : Growing.Attribute κ) :
     Growing.encAttribute κ x = unchunk 8 ((List.ofFn x).map Fin.val) := by
-  show (List.ofFn x).flatMap (symbolBits w8) = ((List.ofFn x).map Fin.val).flatMap (IR.bitsBE 8)
+  show (List.ofFn x).flatMap (symbolBits w8) = ((List.ofFn x).map Fin.val).flatMap (Component.bitsBE 8)
   rw [List.flatMap_map]
   congr 1
 
@@ -300,11 +300,11 @@ theorem run_field' {ps : List Size} {n j M : ℕ} {L1 : Size} {b1 : String} {s :
     (hl : s.lookup "xlen" = some #[min w.length (envG S κ "Ein" * 1) % 2 ^ envG S κ "Wl"])
     (hwl : w.length ≤ envG S κ "Ein")
     (hf : field? n j M 1 w = some f) (hfl : f.length = M)
-    (hb1 : s.lookup b1 = some a1) (hB1 : (explutGraph S).buffer? b1 = some ⟨b1, L1, 1⟩)
+    (hb1 : s.lookup b1 = some a1) (hB1 : (explutCircuit S).buffer? b1 = some ⟨b1, L1, 1⟩)
     (hz1 : M ≤ a1.size) (h1f : b1 ≠ "flen") (h1o : b1 ≠ "fok")
     (ha2 : ∃ a2, s.lookup "flen" = some a2 ∧ a2.size = 1)
     (ha3 : ∃ a3, s.lookup "fok" = some a3 ∧ a3.size = 1) :
-    Node.run (explutGraph S) κ H (.call ⟨Field, Field.tm⟩ ps
+    Node.run (explutCircuit S) κ H (.call ⟨Field, Field.tm⟩ ps
         [{ buf := "ein", idx := { base := 0, terms := [] } },
           { buf := "xlen", idx := { base := 0, terms := [] } }]
         [{ buf := b1, idx := { base := 0, terms := [] } },
@@ -322,9 +322,9 @@ include hH0 in
 theorem run_pack' {ps : List Size} {n w : ℕ} {b0 bo : String} {B : Buffer} {s : Store}
     (a0 : Array ℕ) (hps : pvOf κ (envG S κ) ps = [n, w])
     (ha0 : s.lookup b0 = some a0) (hz0 : n * w ≤ a0.size) (hlt0 : ∀ x ∈ a0.toList, x < 2)
-    (ha : ∃ a, s.lookup bo = some a ∧ a.size = n) (hB : (explutGraph S).buffer? bo = some B)
+    (ha : ∃ a, s.lookup bo = some a ∧ a.size = n) (hB : (explutCircuit S).buffer? bo = some B)
     (hBw : B.width.eval κ (envG S κ) = w) :
-    Node.run (explutGraph S) κ H (.call ⟨Pack, Pack.tm⟩ ps
+    Node.run (explutCircuit S) κ H (.call ⟨Pack, Pack.tm⟩ ps
         [{ buf := b0, idx := { base := 0, terms := [] } }]
         [{ buf := bo, idx := { base := 0, terms := [] } }]) (envG S κ) s =
       pure (s.put bo (chunks n w (natsToBits (a0.toList.take (n * w)))).toArray) := by
@@ -335,7 +335,7 @@ include hH0 in
 /-- `MonoMul` of the zero bit: the ring element `1`. -/
 theorem run_monoMul1 {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" = K)
     {s : Store} (hz : s.lookup "zbit" = some #[0]) (ha : ∃ a, s.lookup "one" = some a ∧ a.size = N) :
-    Node.run (explutGraph S) κ H (.call ⟨MonoMul, MonoMul.tm⟩ ["N", "K", 1, 0]
+    Node.run (explutCircuit S) κ H (.call ⟨MonoMul, MonoMul.tm⟩ ["N", "K", 1, 0]
         [{ buf := "zbit", idx := { base := 0, terms := [] } }]
         [{ buf := "one", idx := { base := 0, terms := [] } }]) (envG S κ) s =
       pure (s.put "one" (rcoefs N K 1).toArray) := by
@@ -346,7 +346,7 @@ theorem run_monoMul1 {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" = 
       (({ buf := "zbit", idx := { base := 0, terms := [] } } : Ref).idx.eval κ (envG S κ))).take
       ((pt "x" 1 "E").count.eval 0 (MonoMul.env (pvOf κ (envG S κ) ["N", "K", 1, 0]))) = [0] := by
     rw [hpv]; rfl
-  have := run_call_1_1 (explutGraph S) κ H (op := ⟨MonoMul, MonoMul.tm⟩) (ps := ["N", "K", 1, 0])
+  have := run_call_1_1 (explutCircuit S) κ H (op := ⟨MonoMul, MonoMul.tm⟩) (ps := ["N", "K", 1, 0])
     (r0 := { buf := "zbit", idx := { base := 0, terms := [] } })
     (r := { buf := "one", idx := { base := 0, terms := [] } }) (s := s) (env := envG S κ)
     (p0 := pt "x" 1 "E") (Y := fun _ => rcoefs N K 1) (a0 := #[0]) (a := a)
@@ -368,12 +368,12 @@ theorem run_monoMul1 {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" = 
 /-- The copy of the message bit. -/
 theorem run_copyMu {s : Store} {y : ℕ} (hy : y < 2) (h0 : s.lookup "wU" = some #[y])
     (ha : ∃ a, s.lookup "mu" = some a ∧ a.size = 1) :
-    (Node.run (explutGraph S) κ H
+    (Node.run (explutCircuit S) κ H
         (.copy { buf := "mu", idx := { base := 0, terms := [] } }
           { buf := "wU", idx := { base := 0, terms := [] } } 1) (envG S κ) s : m Store) =
       pure (s.put "mu" #[y]) := by
   obtain ⟨a, ha, hb⟩ := ha
-  have := run_copy (explutGraph S) κ H (d := { buf := "mu", idx := { base := 0, terms := [] } })
+  have := run_copy (explutCircuit S) κ H (d := { buf := "mu", idx := { base := 0, terms := [] } })
     (src := { buf := "wU", idx := { base := 0, terms := [] } }) (c := 1) (s := s) (env := envG S κ)
     (a0 := #[y]) (a := a) (b := ⟨"mu", 1, 1⟩) h0 (by simp [idx00]) ha (bufsf_mu S)
     (by simp [idx00, hb]) (by simp [idx00, Size.eval]; omega)
@@ -460,16 +460,16 @@ theorem run_copyFrame {dst : String} {len base cap : Size} {s : Store} {a : Arra
     (hoff : ∀ j, base.eval κ (bindVar (envG S κ) "j" j) = pre.length + 1)
     (hin : s.lookup "ein" = some (chunks (envG S κ "Ein") 1 w).toArray)
     (ha : s.lookup dst = some a) (hinit : s.put dst a = s)
-    (hb : (explutGraph S).buffer? dst = some ⟨dst, cap, 1⟩)
+    (hb : (explutCircuit S).buffer? dst = some ⟨dst, cap, 1⟩)
     (hsize : f.length ≤ a.size) (hne : "ein" ≠ dst) :
-    Node.run (explutGraph S) κ H (copyFrame dst len base) (envG S κ) s =
+    Node.run (explutCircuit S) κ H (copyFrame dst len base) (envG S κ) s =
       pure (s.put dst (wr a 0 (bitsToNats f))) := by
   let I := fun j (t : Store) => t = s.put dst (wr a 0 ((bitsToNats f).take j))
   have init : I 0 s := by simp [I, wr, hinit]
   unfold copyFrame
   generalize he : Node.copy _ _ _ = body
   suffices step : ∀ j < len.eval κ (envG S κ), ∀ t, I j t →
-      ∃ t', Node.run (explutGraph S) κ H body (bindVar (envG S κ) "j" j) t =
+      ∃ t', Node.run (explutCircuit S) κ H body (bindVar (envG S κ) "j" j) t =
         pure t' ∧ I (j + 1) t' by
     obtain ⟨t, ht, hI⟩ := ex_loop init step
     rw [ht]
@@ -494,7 +494,7 @@ theorem run_copyFrame {dst : String} {len base cap : Size} {s : Store} {a : Arra
     (lookup_put_ne' _ _ _ _ hne).trans hin
   have hdst : (s.put dst old).lookup d.buf = some old :=
     lookup_put_self' s dst old (by rw [ha]; rfl)
-  have hcopy := run_copy (explutGraph S) κ H (env := e) (c := 1) (d := d) (src := src)
+  have hcopy := run_copy (explutCircuit S) κ H (env := e) (c := 1) (d := d) (src := src)
     hread (by simp only [hs, size_eval_lit, List.size_toArray, length_chunks]; exact hbound)
     hdst hb (by rw [hd, hsiz]; exact Nat.le_trans hj hsize)
     (fun y hy => lt_of_mem_chunks (List.mem_of_mem_drop (List.mem_of_mem_take hy)))
@@ -517,11 +517,11 @@ theorem run_payloadMu {base : Size} {s : Store} {w pre : List Bool} {μ : Bool}
     (hoff : base.eval κ (envG S κ) = pre.length + 1)
     (hin : s.lookup "ein" = some (chunks (envG S κ "Ein") 1 w).toArray)
     (ha : s.lookup "mu" = some (Array.replicate 1 0)) :
-    Node.run (explutGraph S) κ H (.copy ⟨"mu", ⟨0, []⟩⟩ ⟨"ein", ⟨base, []⟩⟩ 1) (envG S κ) s =
+    Node.run (explutCircuit S) κ H (.copy ⟨"mu", ⟨0, []⟩⟩ ⟨"ein", ⟨base, []⟩⟩ 1) (envG S κ) s =
       pure (s.put "mu" #[if μ then 1 else 0]) := by
   obtain ⟨hbound, hbit⟩ := payload_chunk hw hn 0 (by simp)
   simp only [Nat.mul_zero, Nat.add_zero, List.getElem_cons_zero] at hbound hbit
-  have hcopy := run_copy (explutGraph S) κ H (env := envG S κ) (c := 1)
+  have hcopy := run_copy (explutCircuit S) κ H (env := envG S κ) (c := 1)
     (d := ⟨"mu", ⟨0, []⟩⟩) (src := ⟨"ein", ⟨base, []⟩⟩) hin
     (by simpa [Index.eval, Size.eval, hoff] using hbound) ha (bufsf_mu S)
     (by simp [Index.eval, Size.eval])
@@ -571,7 +571,7 @@ private theorem initial_names (S κ : ℕ) (w : List Bool) :
   unfold encInit Implementation.initStore
   simp only [List.zip_cons_cons, List.zip_nil_right, List.foldl_cons, List.foldl_nil, names_put,
     List.map_map, Function.comp_def]
-  change ((explutGraph 0).buffers.map Buffer.name).Nodup
+  change ((explutCircuit 0).buffers.map Buffer.name).Nodup
   decide
 
 /-! ### The parsing -/
@@ -602,7 +602,7 @@ theorem headStmt (hS : 0 < S) : HeadStmt κ m S H := by
   have hein : (encInit S κ (encIn S κ mpk x μ)).lookup "ein" =
       some (chunks (envG S κ "Ein") 1 (encIn S κ mpk x μ)).toArray :=
     initStore_two_fst S κ _ _ (by decide) (by rw [bufsf_ein]; rfl)
-  have hini : ∀ c B, (explutGraph S).buffer? c = some B → c ≠ "ein" → c ≠ "xlen" →
+  have hini : ∀ c B, (explutCircuit S).buffer? c = some B → c ≠ "ein" → c ≠ "xlen" →
       (encInit S κ (encIn S κ mpk x μ)).lookup c =
         some (Array.replicate (B.length.eval κ (envG S κ)) 0) := by
     intro c B hB h1 h2

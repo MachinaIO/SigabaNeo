@@ -3,7 +3,7 @@ import PE.ExpLUT.RunStripeTransfers
 /-! # Exporting the packed product -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Grid
 
 namespace StripeExport
 open Schoolbook
@@ -46,7 +46,7 @@ theorem export_stripe (pk : PackSpec) : ExportSpec := by
       ((rlist D.N D.K 8 result).toArray.toList.drop ((ptr "PZ").idx.eval κ e)).take
         ((Size.mul 8 "N").eval κ e) = rlist D.N D.K 8 result := by
     rw [List.toList_toArray, start, List.drop_zero, len, List.take_of_length_le (by simp)]
-  have run := run_copy (explutGraph S) κ H (d := ⟨RB.x1.name, ix 52⟩)
+  have run := run_copy (explutCircuit S) κ H (d := ⟨RB.x1.name, ix 52⟩)
     (src := ptr "PZ") (c := .mul 8 "N") (env := e)
     src (by rw [start, len]; simp) dst (RB.buffer S .x1)
     (by rw [len]; exact le_size _ off space)

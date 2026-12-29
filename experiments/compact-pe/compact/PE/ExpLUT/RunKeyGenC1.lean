@@ -14,7 +14,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 namespace KGC1
 
@@ -69,7 +69,7 @@ variable (S κ : ℕ) (D : Dims) (he : EnvOK S κ D) (msk : MSKt D κ) (F : BP (
 
 include hc he in
 /-- **Part C1 over abstract dimensions.** -/
-theorem c1_gen (s : Store) (hfits : Fits (explutGraph S) κ (envG S κ) s)
+theorem c1_gen (s : Store) (hfits : Fits (explutCircuit S) κ (envG S κ) s)
     (hmpk : HasR D.N D.K s "mpk" (envG S κ "P") (mpkF D msk.mpk))
     (htr : HasR D.N D.K s "tr" (envG S κ "Tn") (trF D msk.T))
     (hA : HasR D.N D.K s "Acur" (envG S κ "M4") (matF D (keyPK (helperMap D) msk.mpk F)))
@@ -81,7 +81,7 @@ theorem c1_gen (s : Store) (hfits : Fits (explutGraph S) κ (envG S κ) s)
     (htg : ∃ g, HasR D.N D.K s "tg" (envG S κ "W") g)
     (hsB : ∃ g, HasR D.N D.K s "sB" (envG S κ "BC") g)
     (hsT : ∃ g, HasR D.N D.K s "sT" (envG S κ "Tn") g) :
-    Good NF (fun s' => (Fits (explutGraph S) κ (envG S κ) s' ∧
+    Good NF (fun s' => (Fits (explutCircuit S) κ (envG S κ) s' ∧
       HasR D.N D.K s' "mpk" (envG S κ "P") (mpkF D msk.mpk) ∧
       HasR D.N D.K s' "tr" (envG S κ "Tn") (trF D msk.T) ∧
       HasR D.N D.K s' "key" (envG S κ "KC") (keyF D (assemble p 0)) ∧
@@ -89,7 +89,7 @@ theorem c1_gen (s : Store) (hfits : Fits (explutGraph S) κ (envG S κ) s)
         (zF D (Samplers.decK D (keyTarget msk.mpk - pubShort (helperMap D) msk.mpk F p))) ∧
       (∃ g, HasR D.N D.K s' "sB" (envG S κ "BC") g) ∧
       (∃ g, HasR D.N D.K s' "sT" (envG S κ "Tn") g)) ∧ s'.lookup "vok" = s.lookup "vok")
-      (Node.runAll (explutGraph S) κ H keyMidC1 (envG S κ) s) := by
+      (Node.runAll (explutCircuit S) κ H keyMidC1 (envG S κ) s) := by
   have hsafe := safe_C1 S κ
   rw [keyMidC1_eq] at hsafe
   obtain ⟨hL1, hL2, h1, h2, h3, h4, h5, h6, -⟩ := hsafe

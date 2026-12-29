@@ -769,7 +769,7 @@ private def runMetaInEnv (env : Environment) (x : MetaM α) : IO α := do
 
 /-- Replay only the transitive local constant closure of the submission's data/target and the
 problem's assumptions/registry (closing inductive blocks `all` / `ctors` / `rec`). This kernel-checks
-every schedule, `fits` proof, graph, problem and premise in seconds without re-replaying a 50k-line
+every schedule, `fits` proof, circuit, problem and premise in seconds without re-replaying a 50k-line
 submission proof that `sigaba verify` already replays in `SigabaNeo.Trusted.Check`. -/
 private def replayDataClosure (env : Environment) (localMods : Array Name)
     (roots : List Name) : IO Environment := do
@@ -874,7 +874,7 @@ private unsafe def handleSubmissionRequest (request : Json) : IO Json := do
       return failClosed probName.toString probOwner.toString
         #[s!"{subName} depends on the axiom {ax}"]
   -- Step 2: Load `MetaM` projection/reducibility extensions. `/modules` contains `.olean` files
-  -- only (no `.ir` bytecode), zero `[init]` blocks exist in `checkSet`, and `checkSubmissionAgainstLedger`
+  -- only (no `.component` bytecode), zero `[init]` blocks exist in `checkSet`, and `checkSubmissionAgainstLedger`
   -- formats all terms structurally (`formatExprRaw`, never `ppExpr` or `DelabM`).
   try
     enableInitializersExecution

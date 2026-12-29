@@ -25,7 +25,7 @@ private def rootName (value : Expr) (kind : String) : MetaM Name := do
   return c
 
 /-- The source appendix includes the mathematical interface, its helper declarations and
-the draw. These bindings and the input domain are subject to the same review as IR meanings. -/
+the draw. These bindings and the input domain are subject to the same review as Component meanings. -/
 private def definitions (roots : Array Name) (source : Name → MetaM String) :
     MetaM (Array Json) := do
   let env ← getEnv

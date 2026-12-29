@@ -3,7 +3,7 @@ import SigabaNeoStd.Lattices.PKE.Regev.Reduction.State
 /-!
 # The trusted handler, interpreted
 
-`Program.runOracle` runs a graph in the monad `OptionT (ProbOracleComp (Program.Spec n))` with the
+`Program.runOracle` runs a circuit in the monad `OptionT (ProbOracleComp (Program.Spec n))` with the
 trusted handler `Program.handler`. Interpreting the oracle computation against a stateful oracle
 `O` (`ProbOracleComp.runWith O`) is a map of monads that can fail:
 
@@ -17,9 +17,9 @@ set_option linter.overlappingInstances false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph Cslib
+open SigabaNeo.Circuit Cslib
 
 /-- `runWith` of the computation underlying an `OptionT` bind. -/
 theorem runWith_optionT_bind {n : ℕ} {σ α β : Type}

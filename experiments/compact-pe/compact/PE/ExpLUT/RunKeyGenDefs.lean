@@ -1,4 +1,4 @@
-import PE.ExpLUT.RunKeyGenIR
+import PE.ExpLUT.RunKeyGenComponent
 
 noncomputable section
 
@@ -19,7 +19,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### The parts of `keyMid` -/
@@ -176,7 +176,7 @@ variable (S κ : ℕ)
 
 /-- The store before `keyMidA`. -/
 def PreA (mpk : MPKt (dims S κ) κ) (F : BP (Pos κ)) (s : Store) : Prop :=
-  Fits (explutGraph S) κ (envG S κ) s ∧
+  Fits (explutCircuit S) κ (envG S κ) s ∧
   HasR (dims S κ).N (dims S κ).K s "mpk" (envG S κ "P") (mpkF (dims S κ) mpk) ∧
   s.lookup "tab" = some (tabL S κ F).toArray ∧
   s.lookup "mode" = some (modeL κ).toArray ∧
@@ -194,7 +194,7 @@ def writesA : List String :=
 /-- The store after `keyMidA`: `Acur` holds `A_F = EvalPK(F, mpk)` after the `κ` steps, `g0` the
 first row of the gadget. -/
 def PostA (mpk : MPKt (dims S κ) κ) (F : BP (Pos κ)) (s s' : Store) : Prop :=
-  Fits (explutGraph S) κ (envG S κ) s' ∧
+  Fits (explutCircuit S) κ (envG S κ) s' ∧
   HasR (dims S κ).N (dims S κ).K s' "Acur" (envG S κ "M4")
     (matF (dims S κ) (evalPKAt F (evalPub (helperMap (dims S κ)) mpk) κ)) ∧
   HasR (dims S κ).N (dims S κ).K s' "g0" (envG S κ "C2") (g0F (dims S κ)) ∧
@@ -207,12 +207,12 @@ def PartA : Prop :=
     ∀ {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
       (H : Handler m) (NF : NoFail m), (∀ n, NF.P (H.coins n)) →
     ∀ s, PreA S κ mpk F s →
-      Good NF (PostA S κ mpk F s) (Node.runAll (explutGraph S) κ H keyMidA (envG S κ) s)
+      Good NF (PostA S κ mpk F s) (Node.runAll (explutCircuit S) κ H keyMidA (envG S κ) s)
 
 /-- The store before `keyMidC1`: the proposal `p` in the short coordinates of `key`. -/
 def PreC (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Samplers.PI (dims S κ) → Rg (dims S κ))
     (s : Store) : Prop :=
-  Fits (explutGraph S) κ (envG S κ) s ∧
+  Fits (explutCircuit S) κ (envG S κ) s ∧
   HasR (dims S κ).N (dims S κ).K s "mpk" (envG S κ "P") (mpkF (dims S κ) msk.mpk) ∧
   HasR (dims S κ).N (dims S κ).K s "tr" (envG S κ "Tn") (trF (dims S κ) msk.T) ∧
   HasR (dims S κ).N (dims S κ).K s "Acur" (envG S κ "M4")
@@ -229,7 +229,7 @@ def PreC (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Samplers.PI (dims S 
 /-- The store after `keyMidC1` (and before `keyMidC2`): `zk` holds `dec (d₁ δ₁ − M_F (p, 0))`. -/
 def PreC2 (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Samplers.PI (dims S κ) → Rg (dims S κ))
     (s : Store) : Prop :=
-  Fits (explutGraph S) κ (envG S κ) s ∧
+  Fits (explutCircuit S) κ (envG S κ) s ∧
   HasR (dims S κ).N (dims S κ).K s "mpk" (envG S κ "P") (mpkF (dims S κ) msk.mpk) ∧
   HasR (dims S κ).N (dims S κ).K s "tr" (envG S κ "Tn") (trF (dims S κ) msk.T) ∧
   HasR (dims S κ).N (dims S κ).K s "key" (envG S κ "KC") (keyF (dims S κ) (assemble p 0)) ∧
@@ -245,7 +245,7 @@ def PartC1 : Prop :=
       (H : Handler m) (NF : NoFail m), (∀ n, NF.P (H.coins n)) →
     ∀ s, PreC S κ msk F p s →
       Good NF (fun s' => PreC2 S κ msk F p s' ∧ s'.lookup "vok" = s.lookup "vok")
-        (Node.runAll (explutGraph S) κ H keyMidC1 (envG S κ) s)
+        (Node.runAll (explutCircuit S) κ H keyMidC1 (envG S κ) s)
 
 /-- The framed secret key word of the outcome of box rejection. -/
 noncomputable def koutOf (msk : MSKt (dims S κ) κ) (F : BP (Pos κ))
@@ -258,20 +258,20 @@ def PartC2 : Prop :=
     ∀ {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
       (H : Handler m) (NF : NoFail m), (∀ n, NF.P (H.coins n)) →
     ∀ s, PreC2 S κ msk F p s →
-      Good NF (fun s' => Fits (explutGraph S) κ (envG S κ) s' ∧ s'.lookup "vok" = s.lookup "vok" ∧
+      Good NF (fun s' => Fits (explutCircuit S) κ (envG S κ) s' ∧ s'.lookup "vok" = s.lookup "vok" ∧
           s'.lookup "kout" = some (koutOf S κ msk F p).toArray)
-        (Node.runAll (explutGraph S) κ H keyMidC2 (envG S κ) s)
+        (Node.runAll (explutCircuit S) κ H keyMidC2 (envG S κ) s)
 
 /-- **The end**: with `vok = 1`, `keyEnd` keeps the framed word `kout` and sets its length. -/
 def EndPart : Prop :=
   ∀ {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
       (H : Handler m) (NF : NoFail m), (∀ n, NF.P (H.coins n)) →
     ∀ (w : List Bool), w.length = envG S κ "Lsk" →
-    ∀ s, Fits (explutGraph S) κ (envG S κ) s → s.lookup "vok" = some #[1] →
+    ∀ s, Fits (explutCircuit S) κ (envG S κ) s → s.lookup "vok" = some #[1] →
       s.lookup "kout" = some (bitsToNats (frameBits w)).toArray →
       Good NF (fun s' => s'.lookup "kout" = some (bitsToNats (frameBits w)).toArray ∧
           s'.lookup "klo" = some #[(2 * envG S κ "Lsk" + 1) % 2 ^ envG S κ "Wl"])
-        (Node.runAll (explutGraph S) κ H keyEnd (envG S κ) s)
+        (Node.runAll (explutCircuit S) κ H keyEnd (envG S κ) s)
 
 end Parts
 
@@ -282,14 +282,14 @@ def HeadPart : Prop :=
   ∀ (t : ℕ) (msk : MSKt (Dk (t + 1)) (t + 1)) (F : Growing.Program Sw (t + 1)),
     ∀ {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
       (H : Handler m) (NF : NoFail m), (∀ n, NF.P (H.coins n)) →
-    ∀ s0, Fits (explutGraph Sw) (t + 1) (envG Sw (t + 1)) s0 →
+    ∀ s0, Fits (explutCircuit Sw) (t + 1) (envG Sw (t + 1)) s0 →
       s0.lookup "kin" = some (chunks (envG Sw (t + 1) "Kin") 1
         (encodeTuple [given (t + 1), mskWord (Dk (t + 1)) msk,
           Growing.tableWord Growing.width_pos (t + 1) F])).toArray →
       s0.lookup "klen" = some #[min (encodeTuple [given (t + 1), mskWord (Dk (t + 1)) msk,
           Growing.tableWord Growing.width_pos (t + 1) F]).length (envG Sw (t + 1) "Kin" * 1) %
             2 ^ envG Sw (t + 1) "Wl"] →
-      Good NF (fun s => Fits (explutGraph Sw) (t + 1) (envG Sw (t + 1)) s ∧
+      Good NF (fun s => Fits (explutCircuit Sw) (t + 1) (envG Sw (t + 1)) s ∧
           s.lookup "vok" = some #[1] ∧
           HasR (Dk (t + 1)).N (Dk (t + 1)).K s "mpk" (envG Sw (t + 1) "P") (mpkF (Dk (t + 1)) msk.mpk) ∧
           HasR (Dk (t + 1)).N (Dk (t + 1)).K s "tr" (envG Sw (t + 1) "Tn") (trF (Dk (t + 1)) msk.T) ∧
@@ -297,7 +297,7 @@ def HeadPart : Prop :=
             (Predicate.bp Growing.width_pos (F : LayeredProgram (Symbol w8) Sw t))).toArray ∧
           s.lookup "mode" = some (modeL (t + 1)).toArray ∧
           ∀ b, b ∉ writesAll keyHead → s.lookup b = s0.lookup b)
-        (Node.runAll (explutGraph Sw) (t + 1) H keyHead (envG Sw (t + 1)) s0)
+        (Node.runAll (explutCircuit Sw) (t + 1) H keyHead (envG Sw (t + 1)) s0)
 
 /-- The output word of `keyGen` with `vok = 1`: the framed word and its length. -/
 def WordPart : Prop :=

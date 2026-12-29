@@ -11,9 +11,9 @@ set_option linter.unusedSimpArgs false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf SigabaNeo.Graph.OracleXf.Cost
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf SigabaNeo.Circuit.OracleXf.Cost
 
-open SigabaNeo.Graph SigabaNeo.Program
+open SigabaNeo.Circuit SigabaNeo.Program
 
 section Setup
 
@@ -26,7 +26,7 @@ theorem fillInputs_length (ins : List String) :
 theorem work_setup (hM : Bnd C M) (κ : ℕ) (env : String → ℕ) (ins : List String)
     (hins : ins.length ≤ M)
     (hbits : ∀ b ∈ ins, (lexp A b).eval κ env * (wexp A b).eval κ env ≤ M) :
-    exactWork (rgraph C A kA a) κ (setup C A j ins) env ≤
+    exactWork (rcircuit C A kA a) κ (setup C A j ins) env ≤
       (2 * M + 14) * (2 * (M + 1) * (Cs * (16 * (M + 1) ^ 8))) := by
   obtain ⟨hκ, hL, hQ, hW, hV, hm, hn, hK, hmn, hPK, hCT, hLans, hNx, hZ, h1⟩ := hM
   have hU := U_ge M
@@ -38,7 +38,7 @@ theorem work_setup (hM : Bnd C M) (κ : ℕ) (env : String → ℕ) (ins : List 
     rcases hn with (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) | hn
     any_goals (refine le_trans ?_ hU1; wk)
     · refine le_trans (loop_le _ _ _ _ _ _ (2 * (Cs * (16 * (M + 1) ^ 8))) fun k hk => ?_) ?_
-      · have := (wk_const hc_Const) (rgraph C A kA a) κ (bindVar env j k) [] [frj "r.in" j 1] M (cs 1) (cs 1)
+      · have := (wk_const hc_Const) (rcircuit C A kA a) κ (bindVar env j k) [] [frj "r.in" j 1] M (cs 1) (cs 1)
           (by simp [Size.eval]; omega) (by simp [Size.eval]; omega)
         rw [roundGlue_eval]
         simp [Node.refs, Node.refsAll, termE, frj, Index.linearIn, Index.coef, Size.mentions,

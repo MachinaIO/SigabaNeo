@@ -21,10 +21,10 @@ the flag is set; the decrement is a choice between two `carry`s of the same skel
 is oblivious (`obl_cellsP`): its time and word lengths depend only on `|X|` and `|L|`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTWords
-open SigabaNeo.Graph
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTWords
+open SigabaNeo.Circuit
 
 namespace CellsTM
 
@@ -93,7 +93,7 @@ theorem cw_cellsOf (X : List Bool) (m : ℕ) :
   rw [cw_eq, cellsOf]
 
 /-- The countdown at round `j`. -/
-def cntW (W xl j : ℕ) : List Bool := IR.bitsBE W (xl - j)
+def cntW (W xl j : ℕ) : List Bool := Component.bitsBE W (xl - j)
 
 /-- The zero word of width `W`. -/
 def zW (W : ℕ) : List Bool := List.replicate W false
@@ -105,7 +105,7 @@ theorem cntW_eq_zero_iff {W xl : ℕ} (hxl : xl < 2 ^ W) (j : ℕ) :
     decide (cntW W xl j = zW W) = !decide (j < xl) := by
   have hlt : xl - j < 2 ^ W := by omega
   have key : cntW W xl j = zW W ↔ ¬ j < xl := by
-    rw [cntW, zW, eq_zeroW_iff (IR.length_bitsBE _ _), bitsVal_bitsBE, Nat.mod_eq_of_lt hlt]
+    rw [cntW, zW, eq_zeroW_iff (Component.length_bitsBE _ _), bitsVal_bitsBE, Nat.mod_eq_of_lt hlt]
     omega
   simp only [key, decide_not]
 
@@ -241,4 +241,4 @@ end Time
 
 end CellsTM
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

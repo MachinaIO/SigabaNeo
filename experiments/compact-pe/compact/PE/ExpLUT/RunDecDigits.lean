@@ -1,4 +1,4 @@
-import PE.ExpLUT.RunKeyGenIR
+import PE.ExpLUT.RunKeyGenComponent
 import PE.ExpLUT.RunDecRing
 
 /-!
@@ -11,7 +11,7 @@ prefix of the destination. The suffix keeps its original words throughout.
 set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib
 
 namespace DecDigits
 

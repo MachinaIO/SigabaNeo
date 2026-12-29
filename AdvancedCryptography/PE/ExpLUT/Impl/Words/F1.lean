@@ -1,5 +1,5 @@
-import SigabaNeoStd.Machines.IRMachine.Basic
-import SigabaNeoStd.Machines.IRMachine.Unary
+import SigabaNeoStd.Machines.ComponentMachine.Basic
+import SigabaNeoStd.Machines.ComponentMachine.Unary
 
 /-!
 # Length and time bounds for word machines
@@ -15,9 +15,9 @@ Bounds for the word-port machines
 * `exactTime_unaryB_le`: the time of `unaryB`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTWords
+namespace SigabaNeo.ComponentMachines.ExpLUTWords
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 variable {k : ℕ}
 
@@ -196,4 +196,4 @@ theorem exactTime_unaryB_le {src rem cnt' dst tmp : Fin k} (h1 : src ≠ rem) (h
     hrem hcnt hdst htmp hM hv)).trans
     (cnt_unaryB_le h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 s hrem hcnt hdst htmp M)
 
-end SigabaNeo.IRMachines.ExpLUTWords
+end SigabaNeo.ComponentMachines.ExpLUTWords

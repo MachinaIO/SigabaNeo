@@ -13,7 +13,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 /-! ### Writes as pairs -/
 
@@ -130,7 +130,7 @@ theorem run_cbd {ps : List Size} {env : String → ℕ} {bo : RB} {io : Index} {
     (hc : n * (dims S κ).N * (2 * Samplers.eta S κ) = c)
     (hio : io.eval κ env = oo * (dims S κ).N) (hbo : oo + n ≤ bo.len (dims S κ) κ)
     (hK : env "K" = (dims S κ).K) :
-    Node.run (explutGraph S) κ H (.call ⟨SampleCBD, SampleCBD.tm⟩ ps [] [{ buf := bo.name, idx := io }])
+    Node.run (explutCircuit S) κ H (.call ⟨SampleCBD, SampleCBD.tm⟩ ps [] [{ buf := bo.name, idx := io }])
         env p.2 =
       H.coins c >>= fun cs => pure (chain (dims S κ) κ p bo oo n (fun r =>
         Samplers.cbdRing (dims S κ) (Samplers.eta S κ)
@@ -154,7 +154,7 @@ theorem run_flood {ps : List Size} {env : String → ℕ} {bo : RB} {io : Index}
     (hc : n * (dims S κ).N * floodBits S κ = c)
     (hio : io.eval κ env = oo * (dims S κ).N) (hbo : oo + n ≤ bo.len (dims S κ) κ)
     (hK : env "K" = (dims S κ).K) :
-    Node.run (explutGraph S) κ H (.call ⟨SampleFlood, SampleFlood.tm⟩ ps [] [{ buf := bo.name, idx := io }])
+    Node.run (explutCircuit S) κ H (.call ⟨SampleFlood, SampleFlood.tm⟩ ps [] [{ buf := bo.name, idx := io }])
         env p.2 =
       H.coins c >>= fun cs => pure (chain (dims S κ) κ p bo oo n (fun r =>
         Samplers.floodRingOf (dims S κ) (floodBits S κ)
@@ -174,34 +174,34 @@ theorem run_flood {ps : List Size} {env : String → ℕ} {bo : RB} {io : Index}
 /-- A sampler, then the rest of a sequence. -/
 theorem step_coins {α : Type} {node : Node} {ns : List Node} {env : String → ℕ} {s : Store} {c : ℕ}
     {F : List Bool → Store}
-    (h : Node.run (explutGraph S) κ H node env s = H.coins c >>= fun cs => pure (F cs))
+    (h : Node.run (explutCircuit S) κ H node env s = H.coins c >>= fun cs => pure (F cs))
     (k : Store → m α) :
-    (Node.runAll (explutGraph S) κ H (node :: ns) env s >>= k) =
-      H.coins c >>= fun cs => Node.runAll (explutGraph S) κ H ns env (F cs) >>= k := by
+    (Node.runAll (explutCircuit S) κ H (node :: ns) env s >>= k) =
+      H.coins c >>= fun cs => Node.runAll (explutCircuit S) κ H ns env (F cs) >>= k := by
   simp only [Node.runAll_cons, h, bind_assoc, LawfulFailure.pure_eq, pure_bind]
 
 /-- A deterministic node, then the rest of a sequence. -/
 theorem step_pure {α : Type} {node : Node} {ns : List Node} {env : String → ℕ} {s s' : Store}
-    (h : (Node.run (explutGraph S) κ H node env s : m Store) = pure s') (k : Store → m α) :
-    (Node.runAll (explutGraph S) κ H (node :: ns) env s >>= k) =
-      Node.runAll (explutGraph S) κ H ns env s' >>= k := by
+    (h : (Node.run (explutCircuit S) κ H node env s : m Store) = pure s') (k : Store → m α) :
+    (Node.runAll (explutCircuit S) κ H (node :: ns) env s >>= k) =
+      Node.runAll (explutCircuit S) κ H ns env s' >>= k := by
   simp only [Node.runAll_cons, h, bind_assoc, LawfulFailure.pure_eq, pure_bind]
 
 /-- A sampler, then the rest of a sequence, with the continuation. -/
 theorem step_coins' {α : Type} {node : Node} {ns : List Node} {env : String → ℕ} {s : Store} {c : ℕ}
     {F : List Bool → Store} {k : Store → m α} {G : List Bool → m α}
-    (h : Node.run (explutGraph S) κ H node env s = H.coins c >>= fun cs => pure (F cs))
-    (hk : ∀ cs, (Node.runAll (explutGraph S) κ H ns env (F cs) >>= k) = G cs) :
-    (Node.runAll (explutGraph S) κ H (node :: ns) env s >>= k) = H.coins c >>= G := by
+    (h : Node.run (explutCircuit S) κ H node env s = H.coins c >>= fun cs => pure (F cs))
+    (hk : ∀ cs, (Node.runAll (explutCircuit S) κ H ns env (F cs) >>= k) = G cs) :
+    (Node.runAll (explutCircuit S) κ H (node :: ns) env s >>= k) = H.coins c >>= G := by
   rw [step_coins κ S H h k]
   exact congrArg (H.coins c >>= ·) (funext hk)
 
 /-- A deterministic node, then the rest of a sequence, with the continuation. -/
 theorem step_pure' {α : Type} {node : Node} {ns : List Node} {env : String → ℕ} {s s' : Store}
     {k : Store → m α} {G : m α}
-    (h : (Node.run (explutGraph S) κ H node env s : m Store) = pure s')
-    (hk : (Node.runAll (explutGraph S) κ H ns env s' >>= k) = G) :
-    (Node.runAll (explutGraph S) κ H (node :: ns) env s >>= k) = G := by
+    (h : (Node.run (explutCircuit S) κ H node env s : m Store) = pure s')
+    (hk : (Node.runAll (explutCircuit S) κ H ns env s' >>= k) = G) :
+    (Node.runAll (explutCircuit S) κ H (node :: ns) env s >>= k) = G := by
   rw [step_pure κ S H h k]; exact hk
 
 /-- The contents and the store after the samplers. -/
@@ -339,9 +339,9 @@ theorem run_tiles {p : (RB → ℕ → Rg D) × Store} {o w n : ℕ}
     (hr : Rep D κ p.2 p.1) (hn : sz.eval κ env = n)
     (hz : n = 0 → ∀ g, (chain D κ p .ct o 0 g).2 = p.2)
     (step : ∀ k < n, ∀ q : (RB → ℕ → Rg D) × Store, Rep D κ q.2 q.1 →
-      Node.run (explutGraph S) κ H body (bindVar env "tile" k) q.2 =
+      Node.run (explutCircuit S) κ H body (bindVar env "tile" k) q.2 =
         H.coins w >>= fun y => pure (chain D κ q .ct (o + k) 1 (fun j => f (block w y j))).2) :
-    Node.run (explutGraph S) κ H (.loop "tile" sz body) env p.2 =
+    Node.run (explutCircuit S) κ H (.loop "tile" sz body) env p.2 =
       H.coins (n * w) >>= fun x => pure (chain D κ p .ct o n (fun j => f (block w x j))).2 := by
   let state := fun k x => partialWrite D κ p o k (fun j => f (block w x j))
   have rep : ∀ k x, Rep D κ (state k x).2 (state k x).1 := by
@@ -352,7 +352,7 @@ theorem run_tiles {p : (RB → ℕ → Rg D) × Store} {o w n : ℕ}
     · exact chain_rep hr _ _ _ _
   rw [Node.run_loop, hn]
   suffices h : ∀ k ≤ n,
-      (List.range k).foldlM (fun s i => Node.run (explutGraph S) κ H body (bindVar env "tile" i) s)
+      (List.range k).foldlM (fun s i => Node.run (explutCircuit S) κ H body (bindVar env "tile" i) s)
         p.2 = H.coins (k * w) >>= fun x => pure (state k x).2 by
     rw [h n le_rfl]
     refine congrArg (H.coins (n * w) >>= ·) (funext fun x => ?_)
@@ -407,10 +407,10 @@ theorem run_coefficients {impl : Implementation} {env : String → ℕ} {s : Sto
     (hfit : o + n ≤ a.size)
     (hi : ∀ j < n, r.idx.eval κ (bindVar env i j) = o + j)
     (hw : ∀ j < n, b.width.eval κ (bindVar env i j) = K)
-    (hin : op.ir.inputs = []) (hout : op.ir.outputs.length = 1)
-    (hreq : ∀ j < n, op.ir.require (pvOf κ (bindVar env i j) ps) [] = true)
-    (hrand : ∀ j < n, op.ir.randAt (pvOf κ (bindVar env i j) ps) = w)
-    (hmean : ∀ j < n, ∀ cs, op.ir.meaning (pvOf κ (bindVar env i j) ps) [] cs =
+    (hin : op.component.inputs = []) (hout : op.component.outputs.length = 1)
+    (hreq : ∀ j < n, op.component.require (pvOf κ (bindVar env i j) ps) [] = true)
+    (hrand : ∀ j < n, op.component.randAt (pvOf κ (bindVar env i j) ps) = w)
+    (hmean : ∀ j < n, ∀ cs, op.component.meaning (pvOf κ (bindVar env i j) ps) [] cs =
       [sampleCoefs 1 K 1 w f cs]) :
     Node.run impl κ H (.loop i sz (.call op ps [] [r])) env s =
       H.coins (n * w) >>= fun x => pure (s.put r.buf (wr a o (sampleCoefs n K 1 w f x))) := by
@@ -471,7 +471,7 @@ theorem run_cbdCoefTiles (h0 : H.coins 0 = pure []) (hs : Tiles.SplitCoins H)
     (hbase : ∀ k j, base.eval κ (bindVar (bindVar (envG S κ) "tile" k) "ci" j) = o * (dims S κ).N)
     (hb : o + n ≤ RB.ct.len (dims S κ) κ)
     (hz : n = 0 → ∀ g, (chain (dims S κ) κ p .ct o 0 g).2 = p.2) :
-    Node.run (explutGraph S) κ H (cbdCoefTiles sz base) (envG S κ) p.2 =
+    Node.run (explutCircuit S) κ H (cbdCoefTiles sz base) (envG S κ) p.2 =
       H.coins (n * ((dims S κ).N * (Samplers.eta S κ + Samplers.eta S κ))) >>= fun x =>
         pure (chain (dims S κ) κ p .ct o n (fun j =>
           Samplers.cbdRing (dims S κ) (Samplers.eta S κ)
@@ -520,7 +520,7 @@ theorem run_cbdCoefTiles (h0 : H.coins 0 = pure []) (hs : Tiles.SplitCoins H)
 /-- Site 4: the error rings `ct[0, BC)`, one coefficient per call. -/
 theorem run_cbdTiles (h0 : H.coins 0 = pure []) (hs : Tiles.SplitCoins H)
     {p : (RB → ℕ → Rg (dims S κ)) × Store} (hr : Rep (dims S κ) κ p.2 p.1) :
-    Node.run (explutGraph S) κ H cbdTiles (envG S κ) p.2 =
+    Node.run (explutCircuit S) κ H cbdTiles (envG S κ) p.2 =
       H.coins (BC (dims S κ) * ((dims S κ).N * (Samplers.eta S κ + Samplers.eta S κ))) >>=
         fun x => pure (chain (dims S κ) κ p .ct 0 (BC (dims S κ)) (fun j =>
           Samplers.cbdRing (dims S κ) (Samplers.eta S κ)
@@ -541,7 +541,7 @@ theorem run_floodTiles (h0 : H.coins 0 = pure []) (hs : Tiles.SplitCoins H)
     (hci : start ≠ "ci")
     (hb : o + n ≤ RB.ct.len (dims S κ) κ)
     (hz : ∀ g, (chain (dims S κ) κ p .ct o 0 g).2 = p.2) :
-    Node.run (explutGraph S) κ H (floodTiles sz start) (envG S κ) p.2 =
+    Node.run (explutCircuit S) κ H (floodTiles sz start) (envG S κ) p.2 =
       H.coins (n * ((dims S κ).N * floodBits S κ)) >>= fun x =>
         pure (chain (dims S κ) κ p .ct o n (fun j =>
           Samplers.floodRingOf (dims S κ) (floodBits S κ)
@@ -612,7 +612,7 @@ theorem sampStmt (h0 : H.coins 0 = pure []) (hs : Tiles.SplitCoins H) : SampStmt
         envG S κ B = w → pvOf κ (envG S κ) [n, "N", "K", .var B] = [v, (dims S κ).N, (dims S κ).K, w] :=
       fun n v B w h1 h2 => by simp [pvOf, Size.eval, h1, h2, hN, hK]
     have he := envE_eta S κ
-    show (Node.runAll (explutGraph S) κ H [_, _, _, _, _, _, _, _, _] (envG S κ) s1 >>= k) = _
+    show (Node.runAll (explutCircuit S) κ H [_, _, _, _, _, _, _, _, _] (envG S κ) s1 >>= k) = _
     refine step_coins' κ S H (run_cbd κ S H (p := (σ, s1)) (bo := .sv) (oo := 0) (n := 1) hrep
       (pv 1 1 "eta" _ rfl he) (by ring) (idxZ κ _ _) (by elay) hK) (fun c0 => ?_)
     let v := fun r => Samplers.cbdRing (dims S κ) (Samplers.eta S κ)

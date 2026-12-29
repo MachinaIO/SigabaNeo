@@ -23,9 +23,9 @@ The result (`run_prog`) holds for `m, p, N, K > 0` and any `n`. With
 (`exactTime_prog_le`, `le_exactTime_prog`).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTArith.MatMul
+namespace SigabaNeo.ComponentMachines.ExpLUTArith.MatMul
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines.ExpLUTArith
 
 /-! ### The program -/
 
@@ -200,7 +200,7 @@ theorem run_canP (s : Store 40) (hblank : ∀ i : Fin 40, 7 ≤ i.val → s i = 
     {m n p N K : ℕ} (hm : 0 < m) (hp : 0 < p) (hN : 0 < N) (hK : 0 < K)
     (h5 : (s 5).length = m * (n * (N * K))) (h6 : (s 6).length = p * (n * (N * K))) :
     run canP (storeL s m n p N K) 28 = (List.range (m * p * N)).flatMap fun e =>
-      IR.bitsBE K (canonV K (blk K e (zF m n p N K (s 5) (s 6)))) := by
+      Component.bitsBE K (canonV K (blk K e (zF m n p N K (s 5) (s 6)))) := by
   have hzl := length_zF hp hN hK h5 h6
   set t := Function.update (storeL s m n p N K) 37 (storeL s m n p N K 38)
   have tv : ∀ i : Fin 40, i ≠ 28 → i ≠ 37 → t i = storeS s m n p N K i := fun i a b => by
@@ -244,7 +244,7 @@ theorem run_prog (s : Store 40) (hblank : ∀ i : Fin 40, 7 ≤ i.val → s i = 
     (hK : 0 < K) (h5 : (s 5).length = m * (n * (N * K))) (h6 : (s 6).length = p * (n * (N * K)))
     (i : Fin 40) (hi : 5 ≤ i.val) :
     run prog s i = if i.val = 5 then (List.range (m * p * N)).flatMap (fun e =>
-      IR.bitsBE K (canonV K (blk K e (zF m n p N K (s 5) (s 6))))) else [] := by
+      Component.bitsBE K (canonV K (blk K e (zF m n p N K (s 5) (s 6))))) else [] := by
   have hs := run_setup s hblank h0 h1 h2 h3 h4
   simp only [run_seqs_cons, run_seqs_nil] at hs
   simp only [prog, run_seqs_cons, run_seqs_nil, hs, run_outer_S s hblank hm hp hN hK h5 h6,
@@ -807,4 +807,4 @@ theorem obp_prog : ObP pubP prog := by
     rcases ht with rfl | rfl | rfl | rfl | rfl | rfl <;> exact preserves_of_preservesB rfl
   · simp only [finP, seqs]; obp_tac
 
-end SigabaNeo.IRMachines.ExpLUTArith.MatMul
+end SigabaNeo.ComponentMachines.ExpLUTArith.MatMul

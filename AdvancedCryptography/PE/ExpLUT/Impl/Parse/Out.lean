@@ -16,7 +16,7 @@ import PE.ExpLUT.Impl.Parse.OutPass
 | `15 … 26` | blank (scratch) | blank |
 
 with `R = mb + K + 1 + K · 2b + K · 2b`. Port `p` gets
-`((portRegs mb K b N a v).getD p []).flatMap (fun x => IR.bitsBE Kp (if ok then lsbVal x else 0))`
+`((portRegs mb K b N a v).getD p []).flatMap (fun x => Component.bitsBE Kp (if ok then lsbVal x else 0))`
 (`run_blk`).
 
 The block runs `onePass` on `a`, then on `v` (format every register: reverse it, shift it into a
@@ -34,9 +34,9 @@ Time: `L · M ≤ cnt M blk s ≤ 15 · (L + 1) · (M + 1)` with the explicit st
 `Θ(b)` times.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 namespace OutTM
 
@@ -94,11 +94,11 @@ structure BlkIn (mb K b N Kp : ℕ) (a v : List (List Bool)) (ok : Bool) (s : St
 
 /-- The word of a list of registers in a port, masked with `ok`. -/
 def maskW (Kp : ℕ) (ok : Bool) (l : List (List Bool)) : List Bool :=
-  l.flatMap fun x => Graph.IR.bitsBE Kp (if ok then lsbVal x else 0)
+  l.flatMap fun x => Circuit.Component.bitsBE Kp (if ok then lsbVal x else 0)
 
-theorem bitsBE_zero (w : ℕ) : Graph.IR.bitsBE w 0 = List.replicate w false := by
+theorem bitsBE_zero (w : ℕ) : Circuit.Component.bitsBE w 0 = List.replicate w false := by
   have : (Nat.testBit 0) = fun _ => false := funext Nat.zero_testBit
-  simp only [Graph.IR.bitsBE, this]
+  simp only [Circuit.Component.bitsBE, this]
   rw [List.map_const', List.length_range, List.reverse_replicate]
 
 theorem maskW_eq (Kp : ℕ) (ok : Bool) (l : List (List Bool)) :
@@ -515,4 +515,4 @@ theorem oe₁_le (mb K b N Kp : ℕ) (hK : 1 ≤ K) (hN : 1 ≤ N) :
 
 end OutTM
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

@@ -1,6 +1,7 @@
 import SigabaNeo.Trusted.Assumption
 import SigabaNeo.Trusted.Primitive
 import SigabaNeo.Trusted.Paper
+import SigabaNeo.Trusted.Circuit.Controller
 
 /-!
 # Submissions and the statement they prove
@@ -9,17 +10,17 @@ A problem is a `Primitive` (its slots filled, its allowed oracles) with a `Regis
 assumptions). A submission fills the remaining holes (docs/DSL.md, §9):
 
 * `uses`: the oracles it uses, among those the problem allows (`Submission.oracle` is their join);
-* `graph`: one implementation graph, with an algorithm named after each algorithm of the
+* `circuit`: one implementation circuit, with an algorithm named after each algorithm of the
   primitive; its oracle node `"i"` queries algorithm `i` of the oracles used;
 * `deps`: the premises of each requirement,
-* `paper`: the mathematical presentation, indexed by this graph and its actual oracle channels.
+* `paper`: the mathematical presentation, indexed by this circuit and its actual oracle channels.
 
-At each index `κ`, algorithm `a` is the program `⟨graph, (sig a).name, κ⟩` (`Submission.impl`).
-A submission declares no cost: the costs of its algorithms are the metrics of its graph
-(`SigabaNeo.Trusted.Graph.Cost`), computed and compared outside the statement.
+At each index `κ`, algorithm `a` is the program `⟨circuit, (sig a).name, κ⟩` (`Submission.impl`).
+A submission declares no cost: the costs of its algorithms are the metrics of its circuit
+(`SigabaNeo.Trusted.Circuit.Cost`), computed and compared outside the statement.
 
-`Spec P R u` requires a valid graph with the problem's vocabulary and each required algorithm.
-Algorithms that take no randomness call no randomized IR. Every requirement holds when its premises do, for
+`Spec P R u` requires a valid circuit with the problem's vocabulary and each required algorithm.
+Algorithms that take no randomness call no randomized Component. Every requirement holds when its premises do, for
 every family of implementations of the oracles used that satisfies their properties. Lean never
 compares submissions; the standings order eligible submissions outside the trusted core
 (`SigabaNeo.Standings`).
@@ -27,19 +28,21 @@ compares submissions; the standings order eligible submissions outside the trust
 
 namespace SigabaNeo
 
-open Graph
+open Circuit
 
-/-- What Design AI hands over: the oracles used, an implementation graph and the premises of each
+/-- What Design AI hands over: the oracles used, an implementation circuit and the premises of each
 requirement. -/
 structure Submission (P : Primitive) (R : Registry) where
   /-- The oracles used, among those the problem allows. -/
   uses : List (Fin P.oracles.length) := []
-  /-- The implementation graph, with one algorithm per algorithm of the primitive. -/
-  graph : Implementation
+  /-- The implementation circuit, with one algorithm per algorithm of the primitive. -/
+  circuit : Implementation
   /-- The premises of each requirement. -/
   deps : P.PropIndex → List (Premise R)
-  /-- The optional mathematical view must carry a law for this exact graph. -/
-  paper : Paper.Book graph (Oracle.join (uses.map P.oracles.get)).ops := .trace
+  /-- The optional mathematical view must carry a law for this exact circuit. -/
+  paper : Paper.Book circuit (Oracle.join (uses.map P.oracles.get)).ops := .trace
+  /-- Physical NAND controller for each public index and algorithm. -/
+  controllers : ℕ → P.Alg → Controller (Oracle.join (uses.map P.oracles.get)).ops
 
 variable {P : Primitive} {R : Registry}
 
@@ -48,14 +51,19 @@ def Submission.oracle (u : Submission P R) : Oracle := Oracle.join (u.uses.map P
 
 /-- The program of algorithm `a` at index `κ`. -/
 def Submission.program (u : Submission P R) (κ : ℕ) (a : P.Alg) : Program u.oracle.ops :=
-  ⟨u.graph, (P.sig a).name, κ⟩
+  ⟨u.circuit, (P.sig a).name, κ⟩
+
+/-- Check every interaction against the circuit specification, including all
+continuations after sampling and external queries. -/
+def Submission.Realized (u : Submission P R) : Prop :=
+  ∀ κ a, (u.controllers κ a).Implements (u.program κ a)
 
 /-- All primitive algorithms must exist. Helpers such as a simulator are also allowed. -/
 abbrev Submission.Matches (u : Submission P R) : Prop :=
-  u.graph.vocabulary = P.vocabulary ∧
-    ∀ a : P.Alg, (u.graph.algorithm? (P.sig a).name).isSome = true
+  u.circuit.vocabulary = P.vocabulary ∧
+    ∀ a : P.Alg, (u.circuit.algorithm? (P.sig a).name).isSome = true
 
-/-- The algorithms that take no randomness call no randomized IR (at any index: the IRs called do
+/-- The algorithms that take no randomness call no randomized Component (at any index: the Components called do
 not depend on it). -/
 def Submission.Deterministic (u : Submission P R) : Prop :=
   ∀ a, (P.sig a).randomized = false → (u.program 0 a).Deterministic
@@ -67,16 +75,16 @@ theorem Submission.program_deterministic (u : Submission P R) (κ : ℕ) (a : P.
     (u.program 0 a).Deterministic → (u.program κ a).Deterministic := id
 
 /-- The implementation at each index, defined when the submission is deterministic where it must
-be; otherwise an empty graph. -/
+be; otherwise an empty circuit. -/
 def Submission.impl (u : Submission P R) (h : u.Deterministic) (κ : ℕ) : Impl P.sig u.oracle.ops where
   program := u.program κ
   deterministic a ha := u.program_deterministic κ a (h a ha)
 
-/-- The final statement: the graph satisfies the generic rules, its deterministic algorithms call
-no randomized IR, and each requirement holds when its premises do, for every family of
+/-- The final statement: the circuit satisfies the generic rules, its deterministic algorithms call
+no randomized Component, and each requirement holds when its premises do, for every family of
 implementations of the oracles used that satisfies their properties. -/
 def Spec (P : Primitive) (R : Registry) (u : Submission P R) : Prop :=
-  (u.graph.Valid ∧ u.Matches) ∧ ∃ h : u.Deterministic,
+  (u.circuit.Valid ∧ u.Matches ∧ u.Realized) ∧ ∃ h : u.Deterministic,
     ∀ i, (∀ d ∈ u.deps i, d.Holds) →
       ∀ I : ℕ → OracleImpl u.oracle.ops, u.oracle.Holds I →
         P.prop i u.oracle (u.impl h) I

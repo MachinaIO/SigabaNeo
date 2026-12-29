@@ -1,23 +1,23 @@
 import PE.ExpLUT.Impl
 import PE.ExpLUT.ReductionImpl
-import SigabaNeoDSL.Syntax.Graph
+import SigabaNeoDSL.Syntax.Circuit
 
 /-!
 # The reduction's own code
 
-The attribute-hiding reduction (`PE.ExpLUT.ReductionGraph`) answers the adversary's three channels
-itself. This file writes that code as an ordinary graph over the IRs of the scheme
-(`PE.ExpLUT.IR`), a few reduction IRs (`PE.ExpLUT.ReductionIR`: `DecodeAttr`, `ParseInst`,
+The attribute-hiding reduction (`PE.ExpLUT.ReductionCircuit`) answers the adversary's three channels
+itself. This file writes that code as an ordinary circuit over the Components of the scheme
+(`PE.ExpLUT.Component`), a few reduction Components (`PE.ExpLUT.ReductionComponent`: `DecodeAttr`, `ParseInst`,
 `BPRun`) and the shared logic operations (`Mux`, `And`, `Or`, `AndNot`, `EqW`,
-`Const`). The reduction's graph embeds the four algorithm bodies of `ownRaw`, with every
-subgraph expanded, every named size replaced by its value and every buffer renamed with the
+`Const`). The reduction's circuit embeds the four algorithm bodies of `ownRaw`, with every
+subcircuit expanded, every named size replaced by its value and every buffer renamed with the
 prefix `r.` (`Red.ownNode`, `Red.ownBuffers'`).
 
-**Sizes.** Those of `PE.ExpLUT.Graph` (the dimensions `dims S κ`), plus `kk = κ`, the
+**Sizes.** Those of `PE.ExpLUT.Circuit` (the dimensions `dims S κ`), plus `kk = κ`, the
 programming rows `nP` and the shapes of the simulation matrices. The placeholders `S`, `L`
 (bits of a query), `Wq` (width of lengths) and `Nx` (bits of an instance word) are replaced by
 the reduction's constants. The bodies never mention `κ` directly (only `kk`), so they do not
-depend on the index at which the reduction's graph runs.
+depend on the index at which the reduction's circuit runs.
 
 **Algorithms.**
 
@@ -45,7 +45,7 @@ depend on the index at which the reduction's graph runs.
 
 Every answer is the first `al` bits of `ans`.
 
-**Layouts.** `mpk`, `ct`, keys: as in `PE.ExpLUT.Graph` (`mpkList`, `ctList`, `keyList`).
+**Layouts.** `mpk`, `ct`, keys: as in `PE.ExpLUT.Circuit` (`mpkList`, `ctList`, `keyList`).
 `Zm`: `nP` rows of `m̄` ring elements, row `i` the bits `zr i` of the programming index `i` in
 the order `prL` (`Z_t`, `R₀`, `R^in_t`, `R^aut_t`). A simulation matrix (`SimMat`) is stored
 row-major, `nL × 2K`, its rows `LCol` in the order: `(i, w)` at `i m̄ + w`, then `(i, k, c)` at
@@ -55,10 +55,10 @@ matrices `V_j = [V_j.1; V_j.2]` (`nL + 2K` rows, the order of `PIdx`).
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo.Graph Arch
+open SigabaNeo.Circuit Arch
 
 /-- The reduction's own code, with the placeholders `S`, `L`, `Wq`, `Nx`. -/
-noncomputable def ownRaw : Implementation := graph "ExpLUT reduction (own code)"
+noncomputable def ownRaw : Implementation := circuit "ExpLUT reduction (own code)"
   sizes
     S := 1
     L := 1
@@ -159,19 +159,19 @@ noncomputable def ownRaw : Implementation := graph "ExpLUT reduction (own code)"
     Vr : W * nV * N × K
     Tx tT : nLp * N × K
     key key2 : KC * N × K
-  subgraph AutPK⟨t j⟩()
+  subcircuit AutPK⟨t j⟩()
     Ak ← Aut.tm⟨M4, N, K, W, 2 ^ t, 0⟩(Ar[j * M4 * N])
     VA ← GInvT.tm⟨C2, N, K⟩(Ak)
     Mid ← MatMulT.tm⟨M4, G4, 1, N, K⟩(mpk[(oAaut + t * AD) * N], VA)
     VM ← GInvT.tm⟨C2, N, K⟩(Mid)
     Ar[(2 ^ t + j) * M4 * N] ← MatMulT.tm⟨2, C2, C2, N, K⟩(mpk[(oH + 2 * t * M4) * N], VM)
-  subgraph LutPK⟨j⟩()
+  subcircuit LutPK⟨j⟩()
     aG ← ScaleG.tm⟨1, N, K⟩(coef[j * N], e10)
     aG[C2 * N] ← ScaleG.tm⟨1, N, K⟩(coef[j * N], e01)
     VG ← GInvT.tm⟨C2, N, K⟩(aG)
     tA ← MatMulT.tm⟨2, C2, C2, N, K⟩(Ar[j * M4 * N], VG)
     Acur ← RAdd.tm⟨M4, N, K⟩(Acur, tA)
-  subgraph SimAut⟨t j⟩()
+  subcircuit SimAut⟨t j⟩()
     Rp ← RotBlocks.tm⟨W, mb * C2 * N, K, 2 ^ t, 0⟩(Rr[j * nR * N])
     Rp[W * mb * C2 * N] ← RotBlocks.tm⟨W, J2 * C2 * C2 * N, K, 2 ^ t, 0⟩(Rr[(j * nR + W * mb * C2) * N])
     Rp ← Aut.tm⟨nR, N, K, W, 2 ^ t, 0⟩(Rp)
@@ -191,10 +191,10 @@ noncomputable def ownRaw : Implementation := graph "ExpLUT reduction (own code)"
     loop c < C2
       loop d < C2
         Rr[((2 ^ t + j) * nR + (W * mb + 2 * t * C2 + c) * C2 + d) * N] ← RAdd.tm⟨1, N, K⟩(Rr[((2 ^ t + j) * nR + (W * mb + 2 * t * C2 + c) * C2 + d) * N], VM[(d * C2 + c) * N])
-  subgraph SimLut⟨j⟩()
+  subcircuit SimLut⟨j⟩()
     tR ← MatMulT.tm⟨nL, C2, C2, N, K⟩(Rr[j * nR * N], VG)
     R ← RAdd.tm⟨nR, N, K⟩(R, tR)
-  subgraph SimStep⟨i⟩()
+  subcircuit SimStep⟨i⟩()
     VA ← GInvT.tm⟨C2, N, K⟩(Acur)
     Ar ← MatMulT.tm⟨M4, G4, 1, N, K⟩(mpk[(oAin + i * AD) * N], VA)
     Cm[0 +: C2 * N] ← mpk[(oa + i * C2) * N +: C2 * N]
@@ -221,14 +221,14 @@ noncomputable def ownRaw : Implementation := graph "ExpLUT reduction (own code)"
     loop j < W
       LutPK⟨j⟩()
       SimLut⟨j⟩()
-  subgraph VPK⟨t j⟩()
+  subcircuit VPK⟨t j⟩()
     ck ← Aut.tm⟨C2, N, K, W, j, 0⟩(mpk[(oH + 2 * t * M4) * N])
     Gt[0 +: C2 * N] ← ck[0 +: C2 * N]
     VY ← GInvT.tm⟨C2, N, K⟩(Gt)
     Vr[(2 ^ t + j) * nV * N] ← MatMulT.tm⟨nLp, C2, C2, N, K⟩(Vr[j * nV * N], VY)
     loop c < C2
       Vr[((2 ^ t + j) * nV + (W * mb + (j * J2 + 2 * t) * C2 + c) * C2 + c) * N] ← RSub.tm⟨1, N, K⟩(Vr[((2 ^ t + j) * nV + (W * mb + (j * J2 + 2 * t) * C2 + c) * C2 + c) * N], one)
-  subgraph KMul(kb yb)
+  subcircuit KMul(kb yb)
     loop i < W
       sB ← Aut.tm⟨BC, N, K, W, i, 0⟩(mpk)
       yb[i * N] ← VecMat.tm⟨BC, 1, N, K⟩(sB, kb[i * BC * N])

@@ -1,5 +1,5 @@
 import SigabaNeo.Trusted.Fixed.Machine
-import SigabaNeo.Trusted.Paper
+import SigabaNeo.Trusted.Paper.Layout
 
 /-! # Fixed circuit submissions
 

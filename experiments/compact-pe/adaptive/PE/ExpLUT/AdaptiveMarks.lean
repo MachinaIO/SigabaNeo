@@ -14,7 +14,7 @@ may wrap after the boundary. No address depends on its value.
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.AdaptiveMarks
 
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds)
 open FlatTree (Shape)
 

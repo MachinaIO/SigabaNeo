@@ -3,7 +3,7 @@ import SigabaNeoStd.Machines.Prog.WordMod
 /-!
 # Conditional blocks and one-bit logic for oblivious word machines
 
-Small generic blocks for the word machines of the ExpLUT IRs, independent of the IR tape layout:
+Small generic blocks for the word machines of the ExpLUT Components, independent of the Component tape layout:
 
 * one-bit digit operations (`orOp`, `andOp`, `andNotOp`, `notAndOp`, `norOp`, `orNotOp`,
   `oneOp`) and their action on one-bit words (`carryOp_one`);
@@ -13,7 +13,7 @@ Small generic blocks for the word machines of the ExpLUT IRs, independent of the
   skeleton.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTWords
+namespace SigabaNeo.ComponentMachines.ExpLUTWords
 
 open SigabaNeo.Tape SigabaNeo.Tape.Prog
 
@@ -116,4 +116,4 @@ macro "oblTac" : tactic => `(tactic| (repeat' first
   | apply Obl.ifBlank
   | (refine Obl.ifBit _ ?_ ?_ rfl)))
 
-end SigabaNeo.IRMachines.ExpLUTWords
+end SigabaNeo.ComponentMachines.ExpLUTWords

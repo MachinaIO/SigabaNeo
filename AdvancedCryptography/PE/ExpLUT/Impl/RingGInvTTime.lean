@@ -10,8 +10,8 @@ Upper bounds on the exact time of the phases of `PE.ExpLUT.Impl.RingGInvTRun`, f
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.Circuit.Ops.LogicTM SigabaNeo.ComponentMachines.ExpLUTRing Cslib Turing
 
 namespace GInvTTM
 
@@ -164,8 +164,8 @@ theorem prog_bounds (a0 a1 a2 : List Bool) (xs : List ℕ)
     (hn : 1 ≤ bitsVal a0) (hN : 1 ≤ bitsVal a1) (hK : 1 ≤ bitsVal a2) :
     bitsVal a0 * (bitsVal a2 * (bitsVal a1 * bitsVal a2)) *
         (bitsVal a0 * (bitsVal a2 * (bitsVal a1 * bitsVal a2))) ≤
-      exactTime prog (st (r0 a0 a1 a2 (xs.flatMap (IR.bitsBE (bitsVal a2))))) ∧
-    exactTime prog (st (r0 a0 a1 a2 (xs.flatMap (IR.bitsBE (bitsVal a2))))) ≤
+      exactTime prog (st (r0 a0 a1 a2 (xs.flatMap (Component.bitsBE (bitsVal a2))))) ∧
+    exactTime prog (st (r0 a0 a1 a2 (xs.flatMap (Component.bitsBE (bitsVal a2))))) ≤
       500 * (a0.length + a1.length + a2.length +
         40 * (bitsVal a0 * (bitsVal a2 * (bitsVal a1 * bitsVal a2))) + 3) *
       (a0.length + a1.length + a2.length +
@@ -177,20 +177,20 @@ theorem prog_bounds (a0 a1 a2 : List Bool) (xs : List ℕ)
   set M := a0.length + a1.length + a2.length + 40 * Q with hMdef
   set Y0 := (xs.take (n * N)).flatMap (mkw K)
   set Y1 := (xs.drop (n * N)).flatMap (mkw K)
-  set X1 := (xs.drop (n * N)).flatMap (IR.bitsBE K)
+  set X1 := (xs.drop (n * N)).flatMap (Component.bitsBE K)
   have hl0 : (xs.take (n * N)).length = n * N := by rw [List.length_take, hxs]; omega
   have hl1 : (xs.drop (n * N)).length = n * N := by rw [List.length_drop, hxs]; omega
-  have hX : (xs.flatMap (IR.bitsBE K)).length = 2 * (n * (N * K)) := by
-    rw [length_flatMap_const _ K (fun _ => IR.length_bitsBE _ _), hxs]; ring
+  have hX : (xs.flatMap (Component.bitsBE K)).length = 2 * (n * (N * K)) := by
+    rw [length_flatMap_const _ K (fun _ => Component.length_bitsBE _ _), hxs]; ring
   have hX1 : X1.length = n * (N * K) := by
-    rw [length_flatMap_const _ K (fun _ => IR.length_bitsBE _ _), hl1, Nat.mul_assoc]
+    rw [length_flatMap_const _ K (fun _ => Component.length_bitsBE _ _), hl1, Nat.mul_assoc]
   have hY0 : Y0.length = n * (N * K) := by
     rw [length_flatMap_const _ K (fun _ => length_mkw _ _), hl0, Nat.mul_assoc]
   have hY1 : Y1.length = n * (N * K) := by
     rw [length_flatMap_const _ K (fun _ => length_mkw _ _), hl1, Nat.mul_assoc]
   have hO : (colPlanes n N K Y0 Y1).length = 2 * Q := by
     rw [colPlanes_eq n N K xs hxs, length_digitsT n N K xs hK]
-  have hsplitX : xs.flatMap (IR.bitsBE K) = (xs.take (n * N)).flatMap (IR.bitsBE K) ++ X1 := by
+  have hsplitX : xs.flatMap (Component.bitsBE K) = (xs.take (n * N)).flatMap (Component.bitsBE K) ++ X1 := by
     rw [← List.flatMap_append, List.take_append_drop]
   have hNK : 1 ≤ N * K := Nat.mul_le_mul hN hK
   have hKNK : 1 ≤ K * (N * K) := Nat.mul_le_mul hK hNK
@@ -201,7 +201,7 @@ theorem prog_bounds (a0 a1 a2 : List Bool) (xs : List ℕ)
   have qK : K ≤ Q := (Nat.le_mul_of_pos_left K hN).trans qNK
   have qnNK : n * (N * K) ≤ Q := Nat.mul_le_mul_left n (Nat.le_mul_of_pos_left _ hK)
   have q1 : 1 ≤ Q := hn.trans qn
-  have e2 : run mask (st (r1 a0 a1 a2 (xs.flatMap (IR.bitsBE K)))) =
+  have e2 : run mask (st (r1 a0 a1 a2 (xs.flatMap (Component.bitsBE K)))) =
       st { r0 a0 a1 a2 X1 with un := rep n, uN := rep N, uK := rep K, Y := Y0 } := by
     rw [run_mask _ K N (xs.take (n * N)) X1 ?_ ?_ (fun v hv' => hv v (List.mem_of_mem_take hv'))
       ?_ ?_ ?_ ?_ ?_ ?_]
@@ -238,9 +238,9 @@ theorem prog_bounds (a0 a1 a2 : List Bool) (xs : List ℕ)
                                O := colPlanes n N K Y0 Y1 } := by
     rw [run_idle _ rfl]
     rfl
-  have hsplit := congrArg id (show exactTime prog (st (r0 a0 a1 a2 (xs.flatMap (IR.bitsBE K)))) =
-      exactTime unary3 (st (r0 a0 a1 a2 (xs.flatMap (IR.bitsBE K)))) +
-      (exactTime mask (st (r1 a0 a1 a2 (xs.flatMap (IR.bitsBE K)))) +
+  have hsplit := congrArg id (show exactTime prog (st (r0 a0 a1 a2 (xs.flatMap (Component.bitsBE K)))) =
+      exactTime unary3 (st (r0 a0 a1 a2 (xs.flatMap (Component.bitsBE K)))) +
+      (exactTime mask (st (r1 a0 a1 a2 (xs.flatMap (Component.bitsBE K)))) +
       (exactTime mvYT (st { r0 a0 a1 a2 X1 with un := rep n, uN := rep N, uK := rep K,
                                                 Y := Y0 }) +
       (exactTime mask (st { r0 a0 a1 a2 X1 with un := rep n, uN := rep N, uK := rep K,
@@ -262,10 +262,10 @@ theorem prog_bounds (a0 a1 a2 : List Bool) (xs : List ℕ)
                                               O := colPlanes n N K Y0 Y1 }
   simp only [hO] at l1
   refine ⟨by nlinarith [l1], ?_⟩
-  have t1 := (time_unary3 a0 a1 a2 (xs.flatMap (IR.bitsBE K))).trans
+  have t1 := (time_unary3 a0 a1 a2 (xs.flatMap (Component.bitsBE K))).trans
     (le_of_eq (by rw [hX]) : _ ≤ 20 * (a0.length + a1.length + a2.length + n + N + K + 3) *
       (a0.length + a1.length + a2.length + 2 * (n * (N * K)) + n + N + K + 1))
-  have t2 := (time_mask (r1 a0 a1 a2 (xs.flatMap (IR.bitsBE K))) K N M (xs.take (n * N)) X1
+  have t2 := (time_mask (r1 a0 a1 a2 (xs.flatMap (Component.bitsBE K))) K N M (xs.take (n * N)) X1
     (by simp [r1, r0, hl0, n]) (by simp [r1, N]) (fun v hv' => hv v (List.mem_of_mem_take hv'))
     (by simp [r1, r0, hsplitX]) (by simp [r1, K])
     (by simp [r1, r0]) (by simp [r1, r0]) (by simp [r1, r0]) (by simp [r1, r0]) (by simp [r1, r0])

@@ -9,11 +9,11 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle.Chal
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Arch Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Arch Cslib
 
 theorem HB_coins_zero' : (HB.coins 0 : NB (List Bool)) = pure [] := by
   apply OptionT.ext
-  simp [HB, SigabaNeo.Graph.Ops.coins_zero, ProbComp.eval_pure, OptionT.lift]
+  simp [HB, SigabaNeo.Circuit.Ops.coins_zero, ProbComp.eval_pure, OptionT.lift]
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String → ℕ) (s : Store)
 
@@ -30,46 +30,46 @@ theorem toNat_lt_two (b : Bool) : b.toNat < 2 := by cases b <;> simp
 
 theorem st_eqw (F : String → List ℕ) (v u : ℕ) (hql : F "r.ql" = [v]) (hon : F "r.oneW" = [u])
     (hv : v < 2 ^ C.W) (hu : u < 2 ^ C.W) (hok : (F "r.ok").length = 1) :
-    Node.run (rgraph C A kA a) kA HB (.call ⟨SigabaNeo.Graph.Ops.EqW, tmEqW⟩
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨SigabaNeo.Circuit.Ops.EqW, tmEqW⟩
         [.const (C.oenv "Wq")] [fr "r.ql", fr "r.oneW"] [fr "r.ok"]) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.ok" [(decide (v = u)).toNat]) ++ s.prefixed ap) := by
   rw [run_call_own C A kA a _ _ _ _ env F s rfl rfl ?_ ?_ ?_ ?_]
-  · simp [rdIns, SigabaNeo.Graph.Ops.EqW, pt, IR.randAt, IR.env, HB_coins_zero', updAll, updR, hql, hon,
-      fr, Index.eval, Size.eval, elem, port, hok, SigabaNeo.Graph.Ops.elem, SigabaNeo.Graph.Ops.pt,
-      SigabaNeo.Graph.Ops.port, SigabaNeo.Graph.Ops.par,
-      SigabaNeo.Graph.Ports.tail_of_length_one hok]
-  all_goals simp [rdIns, SigabaNeo.Graph.Ops.EqW, pt, IR.randAt, IR.env, hql, hon,
-      fr, Index.eval, Size.eval, hok, SigabaNeo.Graph.Ops.elem, SigabaNeo.Graph.Ops.pt,
-      SigabaNeo.Graph.Ops.port, SigabaNeo.Graph.Ops.par, mem_ql, mem_oneW, mem_ok, ownW_ok,
+  · simp [rdIns, SigabaNeo.Circuit.Ops.EqW, pt, Component.randAt, Component.env, HB_coins_zero', updAll, updR, hql, hon,
+      fr, Index.eval, Size.eval, elem, port, hok, SigabaNeo.Circuit.Ops.elem, SigabaNeo.Circuit.Ops.pt,
+      SigabaNeo.Circuit.Ops.port, SigabaNeo.Circuit.Ops.par,
+      SigabaNeo.Circuit.Ports.tail_of_length_one hok]
+  all_goals simp [rdIns, SigabaNeo.Circuit.Ops.EqW, pt, Component.randAt, Component.env, hql, hon,
+      fr, Index.eval, Size.eval, hok, SigabaNeo.Circuit.Ops.elem, SigabaNeo.Circuit.Ops.pt,
+      SigabaNeo.Circuit.Ops.port, SigabaNeo.Circuit.Ops.par, mem_ql, mem_oneW, mem_ok, ownW_ok,
       oenv_Wq, hv, hu, toNat_le_one]
 
 /-- A bit gate of `PE.ExpLUT.ReductionOwn` (`And`, `AndNot`, `Or`) on own buffers. -/
-theorem st_gate (ir : IR) (tm : Impl ir) (f : ℕ → ℕ → Bool) (x y z : String)
-    (hin : ir.inputs = [SigabaNeo.Graph.Ops.pt "a" 1 1, SigabaNeo.Graph.Ops.pt "b" 1 1])
-    (hout : ir.outputs = [SigabaNeo.Graph.Ops.pt "c" 1 1])
-    (hreq : ∀ ps xs, ir.require ps xs = true) (hrand : ir.randAt [] = 0)
-    (hm : ∀ p q cs, ir.meaning [] [[p], [q]] cs = [[(f p q).toNat]])
+theorem st_gate (component : Component) (tm : Impl component) (f : ℕ → ℕ → Bool) (x y z : String)
+    (hin : component.inputs = [SigabaNeo.Circuit.Ops.pt "a" 1 1, SigabaNeo.Circuit.Ops.pt "b" 1 1])
+    (hout : component.outputs = [SigabaNeo.Circuit.Ops.pt "c" 1 1])
+    (hreq : ∀ ps xs, component.require ps xs = true) (hrand : component.randAt [] = 0)
+    (hm : ∀ p q cs, component.meaning [] [[p], [q]] cs = [[(f p q).toNat]])
     (F : String → List ℕ) (p q : ℕ) (hx : F x = [p]) (hy : F y = [q]) (hp : p < 2) (hq : q < 2)
     (hz : (F z).length = 1) (mx : x ∈ ownNames C) (my : y ∈ ownNames C) (mz : z ∈ ownNames C)
     (wz : ownW C z = 1) :
-    Node.run (rgraph C A kA a) kA HB (.call ⟨ir, tm⟩ [] [fr x, fr y] [fr z]) env
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨component, tm⟩ [] [fr x, fr y] [fr z]) env
         (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F z [(f p q).toNat]) ++ s.prefixed ap) := by
-  have hrd : rdIns kA env F ⟨ir, tm⟩ [] [fr x, fr y] = [[p], [q]] := by
-    simp [rdIns, hin, SigabaNeo.Graph.Ops.pt, fr, Index.eval, Size.eval, hx, hy]
+  have hrd : rdIns kA env F ⟨component, tm⟩ [] [fr x, fr y] = [[p], [q]] := by
+    simp [rdIns, hin, SigabaNeo.Circuit.Ops.pt, fr, Index.eval, Size.eval, hx, hy]
   rw [run_call_own C A kA a _ _ _ _ env F s (by simp [hin]) (by simp [hout]) ?_ ?_ ?_ ?_]
   · simp only [List.map_nil, hrand, HB_coins_zero', pure_bind, hrd, hm, List.zip_cons_cons,
       List.zip_nil_right, updAll_one]
     rw [updR_fr kA env F z _ (by simp [hz])]
-  · simp [hin, SigabaNeo.Graph.Ops.pt, fr, Index.eval, Size.eval, hx, hy, mx, my]
-  · rw [hrd]; simp [hin, SigabaNeo.Graph.Ops.pt, Size.eval]; omega
+  · simp [hin, SigabaNeo.Circuit.Ops.pt, fr, Index.eval, Size.eval, hx, hy, mx, my]
+  · rw [hrd]; simp [hin, SigabaNeo.Circuit.Ops.pt, Size.eval]; omega
   · exact hreq _ _
   · intro cs; rw [hrd]; simp only [List.map_nil]; rw [hm]
     simp [fr, Index.eval, hz, mz, wz, toNat_lt_two, toNat_le_one]
 
 theorem st_and (F : String → List ℕ) (p q : ℕ) (hx : F "r.ok" = [p]) (hy : F "r.sel" = [q])
     (hp : p < 2) (hq : q < 2) (hz : (F "r.tt").length = 1) :
-    Node.run (rgraph C A kA a) kA HB (.call ⟨SigabaNeo.Graph.Ops.And, tmAnd⟩ [] [fr "r.ok", fr "r.sel"]
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨SigabaNeo.Circuit.Ops.And, tmAnd⟩ [] [fr "r.ok", fr "r.sel"]
         [fr "r.tt"]) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.tt" [(p != 0 && q != 0).toNat]) ++ s.prefixed ap) :=
   st_gate C A kA a env s _ _ (fun p q => (p != 0 && q != 0)) _ _ _ rfl rfl (fun _ _ => rfl) rfl
@@ -77,7 +77,7 @@ theorem st_and (F : String → List ℕ) (p q : ℕ) (hx : F "r.ok" = [p]) (hy :
 
 theorem st_andNot (F : String → List ℕ) (p q : ℕ) (hx : F "r.tt" = [p]) (hy : F "r.used" = [q])
     (hp : p < 2) (hq : q < 2) (hz : (F "r.go").length = 1) :
-    Node.run (rgraph C A kA a) kA HB (.call ⟨SigabaNeo.Graph.Ops.AndNot, tmAndNot⟩ []
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨SigabaNeo.Circuit.Ops.AndNot, tmAndNot⟩ []
         [fr "r.tt", fr "r.used"] [fr "r.go"]) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.go" [(p != 0 && !(q != 0)).toNat]) ++ s.prefixed ap) :=
   st_gate C A kA a env s _ _ (fun p q => (p != 0 && !(q != 0))) _ _ _ rfl rfl (fun _ _ => rfl) rfl
@@ -85,7 +85,7 @@ theorem st_andNot (F : String → List ℕ) (p q : ℕ) (hx : F "r.tt" = [p]) (h
 
 theorem st_or (F : String → List ℕ) (p q : ℕ) (hx : F "r.used" = [p]) (hy : F "r.go" = [q])
     (hp : p < 2) (hq : q < 2) :
-    Node.run (rgraph C A kA a) kA HB (.call ⟨SigabaNeo.Graph.Ops.Or, tmOr⟩ []
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨SigabaNeo.Circuit.Ops.Or, tmOr⟩ []
         [fr "r.used", fr "r.go"] [fr "r.used"]) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.used" [(p != 0 || q != 0).toNat]) ++ s.prefixed ap) :=
   st_gate C A kA a env s _ _ (fun p q => (p != 0 || q != 0)) _ _ _ rfl rfl (fun _ _ => rfl) rfl
@@ -109,7 +109,7 @@ theorem encbit_meaning (ps : List ℕ) (b0 : ℕ) (cs : List Bool) :
 
 theorem st_mu1 (F : String → List ℕ) (b0 : ℕ) (rest : List ℕ) (hq : F "r.q" = b0 :: rest)
     (hb : b0 < 2) (hmu : (F "r.mu1").length = 1) :
-    Node.run (rgraph C A kA a) kA HB (.copy (fr "r.mu1") (frc "r.q" 0) (.const 1)) env
+    Node.run (rcircuit C A kA a) kA HB (.copy (fr "r.mu1") (frc "r.q" 0) (.const 1)) env
         (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.mu1" [b0]) ++ s.prefixed ap) := by
   rw [run_copy_own C A kA a _ _ _ env F s (mem_q C) (by simp [frc, Index.eval, Size.eval, hq])
@@ -120,7 +120,7 @@ theorem st_mu1 (F : String → List ℕ) (b0 : ℕ) (rest : List ℕ) (hq : F "r
 
 theorem st_encbit (F : String → List ℕ) (b0 : ℕ) (hmu : F "r.mu1" = [b0]) (hb : b0 < 2)
     (hacc : (F "r.acc").length = C.oenv "N") :
-    Node.run (rgraph C A kA a) kA HB (.call ⟨EncBit, EncBit.tm⟩ [.const (C.oenv "N"), .const (C.oenv "K")]
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨EncBit, EncBit.tm⟩ [.const (C.oenv "N"), .const (C.oenv "K")]
         [fr "r.mu1"] [fr "r.acc"]) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.acc" (encAcc (C.oenv "N") (C.oenv "K") b0)) ++
         s.prefixed ap) := by
@@ -189,7 +189,7 @@ theorem unpack_meaning (ps : List ℕ) (x : List ℕ) (cs : List Bool) :
 theorem st_copyct (F : String → List ℕ) (hct : (F "r.ct").length = C.oenv "Cc" * C.oenv "N")
     (hct2 : (F "r.ct2").length = C.oenv "Cc" * C.oenv "N")
     (hw : ∀ y ∈ F "r.ct", y < 2 ^ C.oenv "K") :
-    Node.run (rgraph C A kA a) kA HB (.copy (frc "r.ct2" 0) (frc "r.ct" 0)
+    Node.run (rcircuit C A kA a) kA HB (.copy (frc "r.ct2" 0) (frc "r.ct" 0)
         (.mul (.const (C.oenv "Cc")) (.const (C.oenv "N")))) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.ct2" (F "r.ct")) ++ s.prefixed ap) := by
   rw [run_copy_own C A kA a _ _ _ env F s (mem_ct C) (by simp [frc, Index.eval, Size.eval, hct])
@@ -207,7 +207,7 @@ theorem st_copyct (F : String → List ℕ) (hct : (F "r.ct").length = C.oenv "C
 theorem st_radd (F : String → List ℕ) (hct2 : (F "r.ct2").length = C.oenv "Cc" * C.oenv "N")
     (hacc : (F "r.acc").length = C.oenv "N")
     (hw2 : ∀ y ∈ F "r.ct2", y < 2 ^ C.oenv "K") (hwa : ∀ y ∈ F "r.acc", y < 2 ^ C.oenv "K") :
-    Node.run (rgraph C A kA a) kA HB (.call ⟨RAdd, RAdd.tm⟩ [.const 1, .const (C.oenv "N"), .const (C.oenv "K")]
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨RAdd, RAdd.tm⟩ [.const 1, .const (C.oenv "N"), .const (C.oenv "K")]
         [{ buf := "r.ct2", idx := { base := .mul (.const (C.oenv "ccm")) (.const (C.oenv "N")) } }, fr "r.acc"]
         [{ buf := "r.ct2", idx := { base := .mul (.const (C.oenv "ccm")) (.const (C.oenv "N")) } }]) env
         (Eg C F ++ s.prefixed ap) =
@@ -220,7 +220,7 @@ theorem st_radd (F : String → List ℕ) (hct2 : (F "r.ct2").length = C.oenv "C
   have hrd : rdIns kA env F ⟨RAdd, RAdd.tm⟩ [.const 1, .const (C.oenv "N"), .const (C.oenv "K")]
       [{ buf := "r.ct2", idx := { base := .mul (.const (C.oenv "ccm")) (.const (C.oenv "N")) } }, fr "r.acc"] =
       [((F "r.ct2").drop (C.oenv "ccm" * C.oenv "N")).take (C.oenv "N"), F "r.acc"] := by
-    simp [rdIns, RAdd, pt, fr, Index.eval, Size.eval, IR.env, List.lookup,
+    simp [rdIns, RAdd, pt, fr, Index.eval, Size.eval, Component.env, List.lookup,
       List.take_of_length_le (le_of_eq hacc)]
   have hm : ∀ cs, RAdd.meaning ([.const 1, .const (C.oenv "N"), .const (C.oenv "K")].map (Size.eval kA env))
       [((F "r.ct2").drop (C.oenv "ccm" * C.oenv "N")).take (C.oenv "N"), F "r.acc"] cs =
@@ -232,13 +232,13 @@ theorem st_radd (F : String → List ℕ) (hct2 : (F "r.ct2").length = C.oenv "C
     simp only [show (RAdd.randAt _ ) = 0 from rfl, HB_coins_zero', pure_bind]
     simp only [hm, List.zip_cons_cons, List.zip_nil_right, updAll_one]
     simp [updR, spliceAt, Index.eval, Size.eval]
-  · simp [RAdd, pt, fr, Index.eval, Size.eval, IR.env, List.lookup, mem_ct2, mem_acc, hacc, hle]
+  · simp [RAdd, pt, fr, Index.eval, Size.eval, Component.env, List.lookup, mem_ct2, mem_acc, hacc, hle]
   · rw [hrd]
     simp only [RAdd, pt, List.zip_cons_cons, List.zip_nil_right, List.mem_cons, List.not_mem_nil,
-      or_false, forall_eq_or_imp, forall_eq, Size.eval, IR.env, List.lookup]
+      or_false, forall_eq_or_imp, forall_eq, Size.eval, Component.env, List.lookup]
     refine ⟨fun x hx => ?_, fun x hx => ?_⟩
-    · simpa [Size.eval, IR.env, List.lookup] using hw2 x (List.mem_of_mem_drop (List.mem_of_mem_take hx))
-    · simpa [Size.eval, IR.env, List.lookup] using hwa x hx
+    · simpa [Size.eval, Component.env, List.lookup] using hw2 x (List.mem_of_mem_drop (List.mem_of_mem_take hx))
+    · simpa [Size.eval, Component.env, List.lookup] using hwa x hx
   · rfl
   · intro cs; rw [hrd, hm]
     simp only [List.zip_cons_cons, List.zip_nil_right, List.length_singleton, true_and,
@@ -249,7 +249,7 @@ theorem st_radd (F : String → List ℕ) (hct2 : (F "r.ct2").length = C.oenv "C
 theorem st_unpack (F : String → List ℕ) (hct2 : (F "r.ct2").length = C.oenv "Cc" * C.oenv "N")
     (hw2 : ∀ y ∈ F "r.ct2", y < 2 ^ C.oenv "K")
     (hans : C.oenv "Cc" * C.oenv "N" * C.oenv "K" ≤ (F "r.ans").length) :
-    Node.run (rgraph C A kA a) kA HB (.call ⟨Unpack, Unpack.tm⟩
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨Unpack, Unpack.tm⟩
         [.mul (.const (C.oenv "Cc")) (.const (C.oenv "N")), .const (C.oenv "K")] [fr "r.ct2"] [fr "r.ans"]) env
         (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.ans" (spliceAt (F "r.ans") 0
@@ -257,7 +257,7 @@ theorem st_unpack (F : String → List ℕ) (hct2 : (F "r.ct2").length = C.oenv 
   have hrd : rdIns kA env F ⟨Unpack, Unpack.tm⟩
       [.mul (.const (C.oenv "Cc")) (.const (C.oenv "N")), .const (C.oenv "K")] [fr "r.ct2"] =
       [F "r.ct2"] := by
-    simp [rdIns, Unpack, pt, fr, Index.eval, Size.eval, IR.env, List.lookup,
+    simp [rdIns, Unpack, pt, fr, Index.eval, Size.eval, Component.env, List.lookup,
       List.take_of_length_le (le_of_eq hct2)]
   have hm : ∀ cs, Unpack.meaning ([.mul (.const (C.oenv "Cc")) (.const (C.oenv "N")), .const (C.oenv "K")].map
       (Size.eval kA env)) [F "r.ct2"] cs =
@@ -268,12 +268,12 @@ theorem st_unpack (F : String → List ℕ) (hct2 : (F "r.ct2").length = C.oenv 
     simp only [show (Unpack.randAt _ ) = 0 from rfl, HB_coins_zero', pure_bind]
     simp only [hm, List.zip_cons_cons, List.zip_nil_right, updAll_one]
     rw [updR_zero]
-  · simp [Unpack, pt, fr, Index.eval, Size.eval, IR.env, List.lookup, mem_ct2, hct2]
+  · simp [Unpack, pt, fr, Index.eval, Size.eval, Component.env, List.lookup, mem_ct2, hct2]
   · rw [hrd]
     simp only [Unpack, pt, List.zip_cons_cons, List.zip_nil_right, List.mem_singleton, forall_eq,
-      Size.eval, IR.env, List.lookup]
+      Size.eval, Component.env, List.lookup]
     intro x hx
-    simpa [Size.eval, IR.env, List.lookup] using hw2 x hx
+    simpa [Size.eval, Component.env, List.lookup] using hw2 x hx
   · rfl
   · intro cs; rw [hrd, hm]
     simp only [List.zip_cons_cons, List.zip_nil_right, List.length_singleton, true_and,
@@ -283,7 +283,7 @@ theorem st_unpack (F : String → List ℕ) (hct2 : (F "r.ct2").length = C.oenv 
 
 theorem st_select (F : String → List ℕ) (g c z : ℕ) (hg : F "r.go" = [g]) (hc : F "r.Cn" = [c])
     (hz : F "r.zw" = [z]) (hcw : c < 2 ^ C.W) (hzw : z < 2 ^ C.W) (hal : (F "r.al").length = 1) :
-    Node.run (rgraph C A kA a) kA HB (.select (fr "r.al") (fr "r.go") (fr "r.Cn") (fr "r.zw")) env
+    Node.run (rcircuit C A kA a) kA HB (.select (fr "r.al") (fr "r.go") (fr "r.Cn") (fr "r.zw")) env
         (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.al" [if g ≠ 0 then c else z]) ++ s.prefixed ap) := by
   obtain ⟨x0, hx0⟩ := List.length_eq_one_iff.mp hal

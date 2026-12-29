@@ -12,7 +12,7 @@ norm. All rounds, including misses, are charged by the implementation.
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid FlatTree
 
 variable {D : Dims} {κ F r v R i j z a : ℕ} {p : Plan} {e : Env} {s t u : Bank D}
   {inv side : Bool} {σ : Shape} {x : Mem D} {op : Node}

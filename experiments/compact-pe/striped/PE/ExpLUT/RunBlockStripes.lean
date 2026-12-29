@@ -1,4 +1,4 @@
-import PE.ExpLUT.StripeGraph
+import PE.ExpLUT.StripeCircuit
 import PE.ExpLUT.RunBlockAlt
 import PE.ExpLUT.WideDigits
 import PE.ExpLUT.Impl.WideDigit
@@ -16,7 +16,7 @@ for all frequencies together. SubGrid uses a shorter digit clock.
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Finset
 
 def slice (h i x : ℕ) := x / 2^(h*i) % 2^h
 

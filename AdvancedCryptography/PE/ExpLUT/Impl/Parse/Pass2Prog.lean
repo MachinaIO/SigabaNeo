@@ -10,11 +10,11 @@ The program first writes its constant words (`templates`, the only part that len
 (`fin`). Every bit branch chooses between programs of the same shape (`oblB_pass2`).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
 namespace Pass2
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTWords
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTWords
 open scoped Prog
 
 /-- A digit operation as a primitive. -/
@@ -93,7 +93,7 @@ def pass2 : SigabaNeo.Tape.Prog 35 := .seq templates main
 
 namespace Pass2
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTWords
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTWords
 
 theorem wf_pass2 : pass2.WF := wf_of_wfB (by decide)
 
@@ -107,4 +107,4 @@ theorem f1_main : F1 main := by decide
 
 end Pass2
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

@@ -10,8 +10,8 @@ on all K-bit inputs. Neither the meaning nor the clock requires h*i < K.
 -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.WideShiftTM
-open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape
-open SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTArith
+open Cslib Turing SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape
+open SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTArith
 
 def offset (K w : ℕ) := if K = 0 then 0 else w % K
 
@@ -23,7 +23,7 @@ theorem offset_le (K w : ℕ) : offset K w ≤ K := by
 
 def value (K h i x : ℕ) := (2^(h*i) * x) % modQ K
 
-def ir : IR where
+def component : Component where
   name := "WideShift"
   params := ["K", "h", "i"]
   inputs := [pt "x" 1 "K"]
@@ -31,13 +31,13 @@ def ir : IR where
   meaning ps xs _ :=
     [[value (par ps 0) (par ps 1) (par ps 2) ((port xs 0).getD 0 0)]]
 
-theorem inputs {ps : List ℕ} {xs : List (List ℕ)} (a : ir.Admissible ps xs) :
+theorem inputs {ps : List ℕ} {xs : List (List ℕ)} (a : component.Admissible ps xs) :
     ∃ K h i x, ps = [K,h,i] ∧ xs = [[x]] ∧ x < 2^K :=
   WideDigitTM.inputs a
 
 theorem word_length (K h i x : ℕ) :
-    (rot (offset K (h*i)) (IR.bitsBE K x)).length = K := by
-  rw [length_rot _ _ (by simp only [IR.length_bitsBE]; exact offset_le ..), IR.length_bitsBE]
+    (rot (offset K (h*i)) (Component.bitsBE K x)).length = K := by
+  rw [length_rot _ _ (by simp only [Component.length_bitsBE]; exact offset_le ..), Component.length_bitsBE]
 
 theorem value_lt {K x : ℕ} (h i : ℕ) (hx : x < 2^K) : value K h i x < 2^K := by
   rcases Nat.eq_zero_or_pos K with rfl | hk
@@ -46,10 +46,10 @@ theorem value_lt {K x : ℕ} (h i : ℕ) (hx : x < 2^K) : value K h i x < 2^K :=
   · have ⟨hl,hu⟩ := Short.modulus hk
     exact (Nat.mod_lt _ hl).trans hu
 
-theorem shaped : ir.OutputsShaped := by
+theorem shaped : component.OutputsShaped := by
   intro ps xs a cs _
   obtain ⟨K,h,i,x,rfl,rfl,hx⟩ := inputs a
-  simp [IR.Shaped, ir, pt, IR.env, Size.eval, par, port, value_lt h i hx]
+  simp [Component.Shaped, component, pt, Component.env, Size.eval, par, port, value_lt h i hx]
 
 theorem cast_value (K h i x : ℕ) :
     (value K h i x : ZMod (modQ K)) = (2 ^ h)^i * (x : ZMod (modQ K)) := by
@@ -60,10 +60,10 @@ theorem value_eq (K h i x : ℕ) :
   rw [value, ← ZMod.val_natCast, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, pow_mul]
 
 theorem cast_rot {K x : ℕ} (h i : ℕ) (hx : x < 2^K) :
-    (bitsVal (rot (offset K (h*i)) (IR.bitsBE K x)) : ZMod (modQ K)) =
+    (bitsVal (rot (offset K (h*i)) (Component.bitsBE K x)) : ZMod (modQ K)) =
       (2 ^ h)^i * (x : ZMod (modQ K)) := by
   unfold modQ
-  rw [ExpLUTScale.cast_bitsVal_rot (IR.length_bitsBE K x) (offset_le ..),
+  rw [ExpLUTScale.cast_bitsVal_rot (Component.length_bitsBE K x) (offset_le ..),
     bitsVal_bitsBE_of_lt hx, mul_comm, ← pow_mul]
   by_cases hk : K = 0
   · subst K
@@ -131,14 +131,14 @@ theorem rot_prepare (X : List Bool) (a : ℕ) (ha : a ≤ X.length) :
   · rfl
 
 theorem rotated {K x : ℕ} (h i : ℕ) (hx : x < 2^K) :
-    rot (offset K (h*i)) (prepare (IR.bitsBE K x)) = IR.bitsBE K (value K h i x) := by
-  rw [rot_prepare _ _ (by rw [IR.length_bitsBE]; exact offset_le ..)]
+    rot (offset K (h*i)) (prepare (Component.bitsBE K x)) = Component.bitsBE K (value K h i x) := by
+  rw [rot_prepare _ _ (by rw [Component.length_bitsBE]; exact offset_le ..)]
   apply eq_bitsBE (by rw [length_prepare, word_length])
   rw [val_prepare, word_length]
   rcases Nat.eq_zero_or_pos K with rfl | hk
   · simp at hx
     subst x
-    simp [offset, rot, IR.bitsBE, canonV, value]
+    simp [offset, rot, Component.bitsBE, canonV, value]
   rw [canonV_eq_val hk ((bitsVal_lt _).trans_le (by rw [word_length])), value_eq]
   exact congrArg ZMod.val (cast_rot h i hx)
 
@@ -317,9 +317,9 @@ theorem translate (q : Option WideDigitTM.Q) (r r' : R) (n : ℕ)
 theorem prefixRun (K h i x : ℕ) :
     execute (cfg (some (.seek false)) (start K h i x)) (ticks h + ticks i) =
     cfg (some (.save true)) ⟨fwd (bin K) 0, fwd (ones (Nat.size h)) 0,
-      fwd (ones (Nat.size i)) 0, fwd (IR.bitsBE K x) 0, uR h, uR i⟩ := by
+      fwd (ones (Nat.size i)) 0, fwd (Component.bitsBE K x) 0, uR h, uR i⟩ := by
   let S := fwd (bin K) 0
-  let D := fwd (IR.bitsBE K x) 0
+  let D := fwd (Component.bitsBE K x) 0
   let W := fwd (ones (Nat.size h)) 0
   have eh : WideDigitTM.execute (WideDigitTM.cfg (some (.seek false)) (start K h i x))
       (ticks h) = WideDigitTM.cfg (some (.seek true)) ⟨S,W,fwd (bin i) 0,D,uR h,empty⟩ :=
@@ -645,8 +645,8 @@ end Copy
 /-! ## Complete run, including empty words and zero parameters -/
 
 def finish (K h i x : ℕ) : R :=
-  ⟨fwd (prepare (IR.bitsBE K x)) 0, fwd (ones (Nat.size h)) 0, fwd (ones (Nat.size i)) 0,
-    fwd (IR.bitsBE K (value K h i x)) 0, empty, empty⟩
+  ⟨fwd (prepare (Component.bitsBE K x)) 0, fwd (ones (Nat.size h)) 0, fwd (ones (Nat.size i)) 0,
+    fwd (Component.bitsBE K (value K h i x)) 0, empty, empty⟩
 
 def duration (K h i : ℕ) :=
   (ticks h + ticks i) + ((K+1) + ((K+1) +
@@ -655,19 +655,19 @@ def duration (K h i : ℕ) :=
 theorem run (K h i x : ℕ) (hx : x < 2^K) :
     execute (cfg (some (.seek false)) (start K h i x)) (duration K h i) =
       cfg (some .done) (finish K h i x) := by
-  let X := prepare (IR.bitsBE K x)
+  let X := prepare (Component.bitsBE K x)
   let W := fwd (ones (Nat.size h)) 0
   let J := fwd (ones (Nat.size i)) 0
   have hl : X.length = K := by simp [X]
-  have es := save W J [] (IR.bitsBE K x) (bin K) h i (by simp [bin, ArithAddTM.size_le_self])
-  simp only [List.nil_append, List.length_nil, List.all_nil, IR.length_bitsBE] at es
-  have eh := prepareRun W J (IR.bitsBE K x) (uL h) (uL i)
-  rw [IR.length_bitsBE] at eh
+  have es := save W J [] (Component.bitsBE K x) (bin K) h i (by simp [bin, ArithAddTM.size_le_self])
+  simp only [List.nil_append, List.length_nil, List.all_nil, Component.length_bitsBE] at es
+  have eh := prepareRun W J (Component.bitsBE K x) (uL h) (uL i)
+  rw [Component.length_bitsBE] at eh
   have eb := blocks W J X h i 0
   have eo : offset K 0 = 0 := by simp [offset]
   simp only [hl, eo, Nat.zero_add, travel, Nat.sub_zero] at eb
   have ey := output W J X (offset K (h*i)) (by rw [hl]; exact offset_le ..)
-  have ev : rot (offset K (h*i)) X = IR.bitsBE K (value K h i x) :=
+  have ev : rot (offset K (h*i)) X = Component.bitsBE K (value K h i x) :=
     rotated h i hx
   rw [hl, ev] at ey
   rw [duration, execute_add, prefixRun, execute_add, es, execute_add, eh]
@@ -729,9 +729,9 @@ theorem columns (h τ : ℕ) (hh : 0 < h) :
       (fun i hi => (scheduled h τ i hh (Finset.mem_range.mp hi)).2)
 
 theorem tight :
-    ∃ C, 0 < C ∧ ∀ ps, ps.length = ir.params.length →
-      steps ps ≤ C * (cost.eval 0 (ir.env ps) + 1) ∧
-      cost.eval 0 (ir.env ps) ≤ C * steps ps := by
+    ∃ C, 0 < C ∧ ∀ ps, ps.length = component.params.length →
+      steps ps ≤ C * (cost.eval 0 (component.env ps) + 1) ∧
+      cost.eval 0 (component.env ps) ≤ C * steps ps := by
   refine ⟨13, by decide, ?_⟩
   intro ps hp
   change ps.length = 3 at hp
@@ -742,19 +742,19 @@ theorem tight :
       K+h+(i+h*i) ≤ 13 * (duration K h i + 1)
     omega
 
-def result (K h i x : ℕ) : IRMachines.Store 6 :=
-  ![prepare (IR.bitsBE K x), ones (Nat.size h), ones (Nat.size i),
-    IR.bitsBE K (value K h i x), [], []]
+def result (K h i x : ℕ) : ComponentMachines.Store 6 :=
+  ![prepare (Component.bitsBE K x), ones (Nat.size h), ones (Nat.size i),
+    Component.bitsBE K (value K h i x), [], []]
 
 theorem initial (K h i x : ℕ) :
-    wordsCfg [] (some tm.q₀) (ir.inputStore 6 [K,h,i] [[x]]) [] =
+    wordsCfg [] (some tm.q₀) (component.inputStore 6 [K,h,i] [[x]]) [] =
       cfg (some (.seek false)) (start K h i x) := by
   apply Cfg.ext
   · rfl
   · rfl
   · funext k
     fin_cases k <;> try rfl
-    change tapeOfList (IR.bitsBE K x ++ []) = tapeOfList (IR.bitsBE K x)
+    change tapeOfList (Component.bitsBE K x ++ []) = tapeOfList (Component.bitsBE K x)
     rw [List.append_nil]
   · funext k
     fin_cases k <;> rfl
@@ -772,7 +772,7 @@ theorem final_cfg (K h i x : ℕ) :
   · rfl
 
 theorem det (K h i x : ℕ) (hx : x < 2^K) :
-    DetRun tm (ir.inputStore 6 [K,h,i] [[x]]) (steps [K,h,i]) (result K h i x) := by
+    DetRun tm (component.inputStore 6 [K,h,i] [[x]]) (steps [K,h,i]) (result K h i x) := by
   let c := cfg (some (.seek false)) (start K h i x)
   have he : execute c (duration K h i + 1) = wordsCfg [] none (result K h i x) [] := by
     rw [execute_add, show execute c (duration K h i) = _ from run K h i x hx, step]
@@ -790,22 +790,22 @@ theorem det (K h i x : ℕ) (hx : x < 2^K) :
     contradiction
 
 theorem implements :
-    (toIR (MultiTapePTM.ofDeterministic tm : PM 6 _)).Implements ir steps := by
-  refine implements_det tm ir steps (fun _ => rfl) ?_
+    (toComponent (MultiTapePTM.ofDeterministic tm : PM 6 _)).Implements component steps := by
+  refine implements_det tm component steps (fun _ => rfl) ?_
   intro ps xs a
   obtain ⟨K,h,i,x,rfl,rfl,hx⟩ := inputs a
   refine ⟨_, det K h i x hx, ?_⟩
   intro k hk
   fin_cases k <;> first | rfl | simp at hk
-  change IR.bitsBE K (value K h i x) = IR.bitsBE K (value K h i x) ++ []
+  change Component.bitsBE K (value K h i x) = Component.bitsBE K (value K h i x) ++ []
   rw [List.append_nil]
 
 end AdvancedCryptography.ExpLUT.Arch.WideShiftTM
 
 namespace AdvancedCryptography.ExpLUT.Arch
-open SigabaNeo.Graph SigabaNeo.IRMachines WideShiftTM
+open SigabaNeo.Circuit SigabaNeo.ComponentMachines WideShiftTM
 
-def WideShift := WideShiftTM.ir
+def WideShift := WideShiftTM.component
 
 /-- The output port contains the canonical coefficient of the scaled ring element. -/
 theorem WideShift.meaning_coeff (K h i : ℕ) [NeZero (modQ K)] (x : ZMod (modQ K)) :
@@ -817,10 +817,10 @@ noncomputable def WideShift.tm : Impl WideShift where
   label := "tm"
   cost := WideShiftTM.cost
   steps := WideShiftTM.steps
-  size := 6 * Fintype.card Q * 3 ^ 6 * IRMachine.entryBits 6 (Fintype.card Q)
+  size := 6 * Fintype.card Q * 3 ^ 6 * ComponentMachine.entryBits 6 (Fintype.card Q)
   shaped := WideShiftTM.shaped
   machine := ⟨_, WideShiftTM.implements, show (4 : ℕ) ≤ 6 by decide,
-    by rw [descLen_toIR]⟩
+    by rw [descLen_toComponent]⟩
   tight := WideShiftTM.tight
 
 end AdvancedCryptography.ExpLUT.Arch

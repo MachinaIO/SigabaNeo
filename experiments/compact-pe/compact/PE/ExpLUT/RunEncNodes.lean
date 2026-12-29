@@ -11,8 +11,8 @@ Here a buffer is followed as a function `ℕ → Rg D` (`Rep`: every buffer `b :
 write is `upd` (`wr_rlist`).
 
 * `rcall0`, `rcall1`, `rcall2`, `rcopy`: a sampler, a call with one or two ring inputs, a copy;
-* `meaning_*`: the meanings of the IRs of `enc` on such inputs;
-* `run_*`: one lemma per IR, in the form `Out` (the run is `pure s'` with `Rep s' σ'`, and the
+* `meaning_*`: the meanings of the Components of `enc` on such inputs;
+* `run_*`: one lemma per Component, in the form `Out` (the run is `pure s'` with `Rep s' σ'`, and the
   other buffers are kept); `ex_out` chains them, `ex_loop` runs a loop with an invariant.
 -/
 
@@ -20,7 +20,7 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 /-! ### Lists of ring elements -/
 
@@ -127,14 +127,14 @@ def RB.len (D : Dims) (κ : ℕ) : RB → ℕ
   | .g2 => C2 D | .x1 => C2 D | .Gc => M4 D | .VA => G4 D | .big => CD D | .big2 => CD D
   | .Cm => M4 D | .r1 => 1 | .acc => 1
 
-/-- The length of a buffer in the graph. -/
+/-- The length of a buffer in the circuit. -/
 def RB.sz : RB → Size
   | .mpk => .mul "P" "N" | .one => "N" | .sv => .mul 2 "N" | .ct => .mul "Cc" "N"
   | .sB => .mul "BC" "N" | .sw => .mul 2 "N" | .g2 => .mul "C2" "N" | .x1 => .mul "C2" "N"
   | .Gc => .mul "M4" "N" | .VA => .mul "G4" "N" | .big => .mul "CD" "N" | .big2 => .mul "CD" "N"
   | .Cm => .mul "M4" "N" | .r1 => "N" | .acc => "N"
 
-theorem RB.buffer (S : ℕ) (b : RB) : (explutGraph S).buffer? b.name = some ⟨b.name, b.sz, "K"⟩ := by
+theorem RB.buffer (S : ℕ) (b : RB) : (explutCircuit S).buffer? b.name = some ⟨b.name, b.sz, "K"⟩ := by
   cases b <;> rfl
 
 theorem RB.name_inj {a b : RB} (h : a.name = b.name) : a = b := by
@@ -196,35 +196,35 @@ include hH0 in
 theorem rcall2 {op : Op} {ps : List Size} {env : String → ℕ} {b0 b1 bo : RB} {i0 i1 io : Index}
     {p0 p1 : Port} {o0 o1 oo c0 c1 n : ℕ} {g : ℕ → Rg D} {s : Store} {σ : RB → ℕ → Rg D}
     (hrep : Rep D κ s σ)
-    (hin : op.ir.inputs = [p0, p1]) (hout : op.ir.outputs.length = 1)
-    (hc0 : p0.count.eval 0 (op.ir.env (pvOf κ env ps)) = c0 * D.N)
-    (hw0 : p0.width.eval 0 (op.ir.env (pvOf κ env ps)) = D.K)
-    (hc1 : p1.count.eval 0 (op.ir.env (pvOf κ env ps)) = c1 * D.N)
-    (hw1 : p1.width.eval 0 (op.ir.env (pvOf κ env ps)) = D.K)
-    (hreq : ∀ xs, op.ir.require (pvOf κ env ps) xs = true)
-    (hrand : op.ir.randAt (pvOf κ env ps) = 0)
-    (hmean : ∀ cs, op.ir.meaning (pvOf κ env ps)
+    (hin : op.component.inputs = [p0, p1]) (hout : op.component.outputs.length = 1)
+    (hc0 : p0.count.eval 0 (op.component.env (pvOf κ env ps)) = c0 * D.N)
+    (hw0 : p0.width.eval 0 (op.component.env (pvOf κ env ps)) = D.K)
+    (hc1 : p1.count.eval 0 (op.component.env (pvOf κ env ps)) = c1 * D.N)
+    (hw1 : p1.width.eval 0 (op.component.env (pvOf κ env ps)) = D.K)
+    (hreq : ∀ xs, op.component.require (pvOf κ env ps) xs = true)
+    (hrand : op.component.randAt (pvOf κ env ps) = 0)
+    (hmean : ∀ cs, op.component.meaning (pvOf κ env ps)
       [rlist D.N D.K c0 (fun r => σ b0 (o0 + r)), rlist D.N D.K c1 (fun r => σ b1 (o1 + r))] cs =
         [rlist D.N D.K n g])
     (hi0 : i0.eval κ env = o0 * D.N) (hb0 : o0 + c0 ≤ b0.len D κ)
     (hi1 : i1.eval κ env = o1 * D.N) (hb1 : o1 + c1 ≤ b1.len D κ)
     (hio : io.eval κ env = oo * D.N) (hbo : oo + n ≤ bo.len D κ) (hK : env "K" = D.K) :
-    Node.run (explutGraph S) κ H (.call op ps [{ buf := b0.name, idx := i0 }, { buf := b1.name, idx := i1 }]
+    Node.run (explutCircuit S) κ H (.call op ps [{ buf := b0.name, idx := i0 }, { buf := b1.name, idx := i1 }]
         [{ buf := bo.name, idx := io }]) env s =
       pure (s.put bo.name (rlist D.N D.K (bo.len D κ) (upd (σ bo) oo n g)).toArray) := by
   have hr0 : ((rlist D.N D.K (b0.len D κ) (σ b0)).toArray.toList.drop
       (({ buf := b0.name, idx := i0 } : Ref).idx.eval κ env)).take
-      (p0.count.eval 0 (op.ir.env (pvOf κ env ps))) = rlist D.N D.K c0 (fun r => σ b0 (o0 + r)) := by
+      (p0.count.eval 0 (op.component.env (pvOf κ env ps))) = rlist D.N D.K c0 (fun r => σ b0 (o0 + r)) := by
     simp only [List.toList_toArray]
     rw [show (({ buf := b0.name, idx := i0 } : Ref).idx.eval κ env) = o0 * D.N from hi0, hc0]
     exact take_drop_rlist _ hb0
   have hr1 : ((rlist D.N D.K (b1.len D κ) (σ b1)).toArray.toList.drop
       (({ buf := b1.name, idx := i1 } : Ref).idx.eval κ env)).take
-      (p1.count.eval 0 (op.ir.env (pvOf κ env ps))) = rlist D.N D.K c1 (fun r => σ b1 (o1 + r)) := by
+      (p1.count.eval 0 (op.component.env (pvOf κ env ps))) = rlist D.N D.K c1 (fun r => σ b1 (o1 + r)) := by
     simp only [List.toList_toArray]
     rw [show (({ buf := b1.name, idx := i1 } : Ref).idx.eval κ env) = o1 * D.N from hi1, hc1]
     exact take_drop_rlist _ hb1
-  have := run_call_2_1 (explutGraph S) κ H (op := op) (ps := ps) (r0 := { buf := b0.name, idx := i0 })
+  have := run_call_2_1 (explutCircuit S) κ H (op := op) (ps := ps) (r0 := { buf := b0.name, idx := i0 })
     (r1 := { buf := b1.name, idx := i1 }) (r := { buf := bo.name, idx := io }) (s := s) (env := env)
     (p0 := p0) (p1 := p1) (Y := fun _ => rlist D.N D.K n g)
     (a0 := (rlist D.N D.K (b0.len D κ) (σ b0)).toArray) (a1 := (rlist D.N D.K (b1.len D κ) (σ b1)).toArray)
@@ -246,25 +246,25 @@ include hH0 in
 theorem rcall1 {op : Op} {ps : List Size} {env : String → ℕ} {b0 bo : RB} {i0 io : Index}
     {p0 : Port} {o0 oo c0 n : ℕ} {g : ℕ → Rg D} {s : Store} {σ : RB → ℕ → Rg D}
     (hrep : Rep D κ s σ)
-    (hin : op.ir.inputs = [p0]) (hout : op.ir.outputs.length = 1)
-    (hc0 : p0.count.eval 0 (op.ir.env (pvOf κ env ps)) = c0 * D.N)
-    (hw0 : p0.width.eval 0 (op.ir.env (pvOf κ env ps)) = D.K)
-    (hreq : ∀ xs, op.ir.require (pvOf κ env ps) xs = true)
-    (hrand : op.ir.randAt (pvOf κ env ps) = 0)
-    (hmean : ∀ cs, op.ir.meaning (pvOf κ env ps) [rlist D.N D.K c0 (fun r => σ b0 (o0 + r))] cs =
+    (hin : op.component.inputs = [p0]) (hout : op.component.outputs.length = 1)
+    (hc0 : p0.count.eval 0 (op.component.env (pvOf κ env ps)) = c0 * D.N)
+    (hw0 : p0.width.eval 0 (op.component.env (pvOf κ env ps)) = D.K)
+    (hreq : ∀ xs, op.component.require (pvOf κ env ps) xs = true)
+    (hrand : op.component.randAt (pvOf κ env ps) = 0)
+    (hmean : ∀ cs, op.component.meaning (pvOf κ env ps) [rlist D.N D.K c0 (fun r => σ b0 (o0 + r))] cs =
         [rlist D.N D.K n g])
     (hi0 : i0.eval κ env = o0 * D.N) (hb0 : o0 + c0 ≤ b0.len D κ)
     (hio : io.eval κ env = oo * D.N) (hbo : oo + n ≤ bo.len D κ) (hK : env "K" = D.K) :
-    Node.run (explutGraph S) κ H (.call op ps [{ buf := b0.name, idx := i0 }]
+    Node.run (explutCircuit S) κ H (.call op ps [{ buf := b0.name, idx := i0 }]
         [{ buf := bo.name, idx := io }]) env s =
       pure (s.put bo.name (rlist D.N D.K (bo.len D κ) (upd (σ bo) oo n g)).toArray) := by
   have hr0 : ((rlist D.N D.K (b0.len D κ) (σ b0)).toArray.toList.drop
       (({ buf := b0.name, idx := i0 } : Ref).idx.eval κ env)).take
-      (p0.count.eval 0 (op.ir.env (pvOf κ env ps))) = rlist D.N D.K c0 (fun r => σ b0 (o0 + r)) := by
+      (p0.count.eval 0 (op.component.env (pvOf κ env ps))) = rlist D.N D.K c0 (fun r => σ b0 (o0 + r)) := by
     simp only [List.toList_toArray]
     rw [show (({ buf := b0.name, idx := i0 } : Ref).idx.eval κ env) = o0 * D.N from hi0, hc0]
     exact take_drop_rlist _ hb0
-  have := run_call_1_1 (explutGraph S) κ H (op := op) (ps := ps) (r0 := { buf := b0.name, idx := i0 })
+  have := run_call_1_1 (explutCircuit S) κ H (op := op) (ps := ps) (r0 := { buf := b0.name, idx := i0 })
     (r := { buf := bo.name, idx := io }) (s := s) (env := env)
     (p0 := p0) (Y := fun _ => rlist D.N D.K n g)
     (a0 := (rlist D.N D.K (b0.len D κ) (σ b0)).toArray)
@@ -284,20 +284,20 @@ include hH0 in
 theorem rcall1x {op : Op} {ps : List Size} {env : String → ℕ} {bo : RB} {nm : String} {i0 io : Index}
     {p0 : Port} {oo n : ℕ} {g : ℕ → Rg D} {s : Store} {σ : RB → ℕ → Rg D} {a0 : Array ℕ}
     (hrep : Rep D κ s σ) (ha0 : s.lookup nm = some a0)
-    (hin : op.ir.inputs = [p0]) (hout : op.ir.outputs.length = 1)
-    (hi0 : i0.eval κ env + p0.count.eval 0 (op.ir.env (pvOf κ env ps)) ≤ a0.size)
-    (hw0 : ∀ x ∈ (a0.toList.drop (i0.eval κ env)).take (p0.count.eval 0 (op.ir.env (pvOf κ env ps))),
-      x < 2 ^ p0.width.eval 0 (op.ir.env (pvOf κ env ps)))
-    (hreq : ∀ xs, op.ir.require (pvOf κ env ps) xs = true)
-    (hrand : op.ir.randAt (pvOf κ env ps) = 0)
-    (hmean : ∀ cs, op.ir.meaning (pvOf κ env ps)
-      [(a0.toList.drop (i0.eval κ env)).take (p0.count.eval 0 (op.ir.env (pvOf κ env ps)))] cs =
+    (hin : op.component.inputs = [p0]) (hout : op.component.outputs.length = 1)
+    (hi0 : i0.eval κ env + p0.count.eval 0 (op.component.env (pvOf κ env ps)) ≤ a0.size)
+    (hw0 : ∀ x ∈ (a0.toList.drop (i0.eval κ env)).take (p0.count.eval 0 (op.component.env (pvOf κ env ps))),
+      x < 2 ^ p0.width.eval 0 (op.component.env (pvOf κ env ps)))
+    (hreq : ∀ xs, op.component.require (pvOf κ env ps) xs = true)
+    (hrand : op.component.randAt (pvOf κ env ps) = 0)
+    (hmean : ∀ cs, op.component.meaning (pvOf κ env ps)
+      [(a0.toList.drop (i0.eval κ env)).take (p0.count.eval 0 (op.component.env (pvOf κ env ps)))] cs =
         [rlist D.N D.K n g])
     (hio : io.eval κ env = oo * D.N) (hbo : oo + n ≤ bo.len D κ) (hK : env "K" = D.K) :
-    Node.run (explutGraph S) κ H (.call op ps [{ buf := nm, idx := i0 }]
+    Node.run (explutCircuit S) κ H (.call op ps [{ buf := nm, idx := i0 }]
         [{ buf := bo.name, idx := io }]) env s =
       pure (s.put bo.name (rlist D.N D.K (bo.len D κ) (upd (σ bo) oo n g)).toArray) := by
-  have := run_call_1_1 (explutGraph S) κ H (op := op) (ps := ps) (r0 := { buf := nm, idx := i0 })
+  have := run_call_1_1 (explutCircuit S) κ H (op := op) (ps := ps) (r0 := { buf := nm, idx := i0 })
     (r := { buf := bo.name, idx := io }) (s := s) (env := env)
     (p0 := p0) (Y := fun _ => rlist D.N D.K n g) (a0 := a0)
     (a := (rlist D.N D.K (bo.len D κ) (σ bo)).toArray) (b := ⟨bo.name, bo.sz, "K"⟩) hin hout ha0
@@ -312,14 +312,14 @@ theorem rcall1x {op : Op} {ps : List Size} {env : String → ℕ} {bo : RB} {nm 
 /-- **A call without inputs (a sampler) and one ring output.** -/
 theorem rcall0 {op : Op} {ps : List Size} {env : String → ℕ} {bo : RB} {io : Index}
     {oo n : ℕ} {g : List Bool → ℕ → Rg D} {s : Store} {σ : RB → ℕ → Rg D}
-    (hrep : Rep D κ s σ) (hin : op.ir.inputs = []) (hout : op.ir.outputs.length = 1)
-    (hreq : op.ir.require (pvOf κ env ps) [] = true)
-    (hmean : ∀ cs, op.ir.meaning (pvOf κ env ps) [] cs = [rlist D.N D.K n (g cs)])
+    (hrep : Rep D κ s σ) (hin : op.component.inputs = []) (hout : op.component.outputs.length = 1)
+    (hreq : op.component.require (pvOf κ env ps) [] = true)
+    (hmean : ∀ cs, op.component.meaning (pvOf κ env ps) [] cs = [rlist D.N D.K n (g cs)])
     (hio : io.eval κ env = oo * D.N) (hbo : oo + n ≤ bo.len D κ) (hK : env "K" = D.K) :
-    Node.run (explutGraph S) κ H (.call op ps [] [{ buf := bo.name, idx := io }]) env s =
-      H.coins (op.ir.randAt (pvOf κ env ps)) >>= fun cs =>
+    Node.run (explutCircuit S) κ H (.call op ps [] [{ buf := bo.name, idx := io }]) env s =
+      H.coins (op.component.randAt (pvOf κ env ps)) >>= fun cs =>
         pure (s.put bo.name (rlist D.N D.K (bo.len D κ) (upd (σ bo) oo n (g cs))).toArray) := by
-  have := run_call_0_1 (explutGraph S) κ H (op := op) (ps := ps) (r := { buf := bo.name, idx := io })
+  have := run_call_0_1 (explutCircuit S) κ H (op := op) (ps := ps) (r := { buf := bo.name, idx := io })
     (s := s) (env := env) (Y := fun cs => rlist D.N D.K n (g cs))
     (a := (rlist D.N D.K (bo.len D κ) (σ bo)).toArray) (b := ⟨bo.name, bo.sz, "K"⟩) hin hout hreq
     hmean (hrep bo) (RB.buffer S bo)
@@ -337,7 +337,7 @@ theorem rcopy {env : String → ℕ} {b0 bo : RB} {i0 io : Index} {c : Size} {o0
     {s : Store} {σ : RB → ℕ → Rg D} (hrep : Rep D κ s σ) (hc : c.eval κ env = n * D.N)
     (hi0 : i0.eval κ env = o0 * D.N) (hb0 : o0 + n ≤ b0.len D κ)
     (hio : io.eval κ env = oo * D.N) (hbo : oo + n ≤ bo.len D κ) (hK : env "K" = D.K) :
-    (Node.run (explutGraph S) κ H (.copy { buf := bo.name, idx := io } { buf := b0.name, idx := i0 } c)
+    (Node.run (explutCircuit S) κ H (.copy { buf := bo.name, idx := io } { buf := b0.name, idx := i0 } c)
         env s : m Store) =
       pure (s.put bo.name (rlist D.N D.K (bo.len D κ) (upd (σ bo) oo n fun r => σ b0 (o0 + r))).toArray) := by
   have hr0 : ((rlist D.N D.K (b0.len D κ) (σ b0)).toArray.toList.drop
@@ -346,7 +346,7 @@ theorem rcopy {env : String → ℕ} {b0 bo : RB} {i0 io : Index} {c : Size} {o0
     simp only [List.toList_toArray]
     rw [show (({ buf := b0.name, idx := i0 } : Ref).idx.eval κ env) = o0 * D.N from hi0, hc]
     exact take_drop_rlist _ hb0
-  have := run_copy (explutGraph S) κ H (d := { buf := bo.name, idx := io })
+  have := run_copy (explutCircuit S) κ H (d := { buf := bo.name, idx := io })
     (src := { buf := b0.name, idx := i0 }) (c := c) (s := s) (env := env)
     (a0 := (rlist D.N D.K (b0.len D κ) (σ b0)).toArray)
     (a := (rlist D.N D.K (bo.len D κ) (σ bo)).toArray) (b := ⟨bo.name, bo.sz, "K"⟩) (hrep b0)

@@ -1,6 +1,6 @@
 import SigabaNeoStd.Lattices.PKE.Regev.Reduction.State
-import SigabaNeoStd.Graph.OracleXf.CostBase
-import SigabaNeoStd.Graph.Ports.Cost
+import SigabaNeoStd.Circuit.OracleXf.CostBase
+import SigabaNeoStd.Circuit.Ports.Cost
 
 /-!
 # The cost of the reduction: one call
@@ -43,9 +43,9 @@ set_option linter.unusedSimpArgs false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf SigabaNeo.Graph.OracleXf.Cost
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf SigabaNeo.Circuit.OracleXf.Cost
 
-open SigabaNeo.Graph SigabaNeo.Program
+open SigabaNeo.Circuit SigabaNeo.Program
 
 theorem ob_oLt : OpBound oLt List.sum := ob_poly _ (by decide) (by decide)
 theorem ob_oEqW : OpBound oEqW List.sum := ob_poly _ (by decide) (by decide)

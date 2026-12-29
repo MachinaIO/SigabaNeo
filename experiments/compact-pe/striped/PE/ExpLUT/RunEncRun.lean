@@ -19,7 +19,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 /-- A store that holds the buffers of the computation. -/
@@ -54,7 +54,7 @@ theorem attrV_lt (x : Growing.Attribute κ) : ∀ t < κ, attrV κ x t < 2 ^ 8 :
 include hH0 in
 /-- **The body of `enc`** on the input store. -/
 theorem run_encBody (hS : 0 < S) (hs : Tiles.SplitCoins H) (mpk : MPKt (dims S κ) κ) (x : Growing.Attribute κ) (μ : Bool) :
-    ((Node.run (explutGraph S) κ H encBody (envG S κ) (encInit S κ (encIn S κ mpk x μ)) : m Store) >>=
+    ((Node.run (explutCircuit S) κ H encBody (envG S κ) (encInit S κ (encIn S κ mpk x μ)) : m Store) >>=
         fun s' => ["eout"].mapM (Store.get s')) =
       H.coins (1 * ((dims S κ).N * (Samplers.eta S κ + Samplers.eta S κ))) >>= fun c0 =>
       H.coins (BC (dims S κ) * ((dims S κ).N * (Samplers.eta S κ + Samplers.eta S κ))) >>= fun c1 =>
@@ -130,7 +130,7 @@ end Body
 
 /-! ### The program -/
 
-theorem shapes_enc (S κ : ℕ) : Program.shapes (explutGraph S) κ ["ein", "xlen"] =
+theorem shapes_enc (S κ : ℕ) : Program.shapes (explutCircuit S) κ ["ein", "xlen"] =
     [(envG S κ "Ein", 1), (1, envG S κ "Wl")] := by
   rw [Program.shapes_eq, List.map_cons, List.map_cons, List.map_nil, bufsf_ein, bufsf_xlen]; rfl
 
@@ -142,14 +142,14 @@ theorem wordOf_frame (W : List Bool) (n : ℕ) :
 
 /-- **The law of `enc`**, at any positive width `S`. -/
 theorem run_enc (S κ : ℕ) (hS : 0 < S) (mpk : MPKt (dims S κ) κ) (x : Growing.Attribute κ) (μ : Bool) :
-    (⟨explutGraph S, "enc", κ⟩ : Program).run (encIn S κ mpk x μ) = encOutLaw S κ mpk x μ := by
+    (⟨explutCircuit S, "enc", κ⟩ : Program).run (encIn S κ mpk x μ) = encOutLaw S κ mpk x μ := by
   obtain ⟨a, halg, hin, hout, hbody⟩ := algorithm?_enc S
-  have hw : Program.wordIn (Program.shapes (explutGraph S) κ a.inputs) (encIn S κ mpk x μ) =
+  have hw : Program.wordIn (Program.shapes (explutCircuit S) κ a.inputs) (encIn S κ mpk x μ) =
       [chunks (envG S κ "Ein") 1 (encIn S κ mpk x μ),
         [min (encIn S κ mpk x μ).length (envG S κ "Ein" * 1) % 2 ^ envG S κ "Wl"]] := by
     rw [hin, shapes_enc, wordIn_two]
-  have hfit : (explutGraph S).inputsFit κ a.inputs
-      ((Program.wordIn (Program.shapes (explutGraph S) κ a.inputs) (encIn S κ mpk x μ)).map
+  have hfit : (explutCircuit S).inputsFit κ a.inputs
+      ((Program.wordIn (Program.shapes (explutCircuit S) κ a.inputs) (encIn S κ mpk x μ)).map
         List.toArray) = true := by
     rw [hw, hin]
     simp only [Implementation.inputsFit, List.map_cons, List.map_nil, List.zip_cons_cons,
@@ -162,8 +162,8 @@ theorem run_enc (S κ : ℕ) (hS : 0 < S) (mpk : MPKt (dims S κ) κ) (x : Growi
   simp only [Program.run, Program.runWith, Program.runOracle, halg]
   rw [Implementation.run_of_algorithm? _ _ _ halg]
   simp only [List.length_map, guardM, hfit, ite_true, pure_bind]
-  rw [show (explutGraph S).sizeEnv κ = envG S κ from rfl, hbody, hout, hw, hin]
-  have hinit : (explutGraph S).initStore κ ["ein", "xlen"]
+  rw [show (explutCircuit S).sizeEnv κ = envG S κ from rfl, hbody, hout, hw, hin]
+  have hinit : (explutCircuit S).initStore κ ["ein", "xlen"]
       (List.map List.toArray [chunks (envG S κ "Ein") 1 (encIn S κ mpk x μ),
         [min (encIn S κ mpk x μ).length (envG S κ "Ein" * 1) % 2 ^ envG S κ "Wl"]]) =
       encInit S κ (encIn S κ mpk x μ) := rfl

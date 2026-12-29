@@ -19,7 +19,7 @@ for every unauthorized predicate:
   `keyCoinLaw_eq_keyWI`: it is `keyWI` on the view, for every unauthorized predicate
   (`redKeyLaw_eq_ideal`: Lemma 8, `F.WF`, coverage).
 
-The remaining part of `KeyLaw` is the run of the graph (`KeyRun`): the own code `key`, then
+The remaining part of `KeyLaw` is the run of the circuit (`KeyRun`): the own code `key`, then
 `clear1`, outputs the answer `keyCoinLaw` describes. `keyLaw_of_keyRun` gives
 `KeyLaw Sw Growing.width_pos keyWI` from it.
 -/
@@ -28,7 +28,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Cslib.Probability Dim Samplers Arch Bounds
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Cslib.Probability Dim Samplers Arch Bounds
 open AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
 
 /-! ### The shifts of the simulated trapdoor -/
@@ -244,7 +244,7 @@ theorem keyCoinLaw_eq_keyWI (t : ℕ) (inst : Bridge.CInst (Dk (t + 1)))
 
 end Law
 
-/-! ### The run of the graph -/
+/-! ### The run of the circuit -/
 
 /-- **The run of the own code `key`** (the remaining part of `KeyLaw`): for a selected secret
 `σ = (x, cs)` and the word of a predicate `C` that does not authorize `x`, the own algorithm `key`
@@ -257,7 +257,7 @@ def KeyRun (S : ℕ) (hS : 0 < S) : Prop :=
     (σ : Growing.Attribute C.κ × List Bool) (Cd : (PC S C.κ hS).Desc),
     1 ≤ C.κ → WideEnough C → Good C st → st.sec = some σ →
     (PC S C.κ hS).eval Cd σ.1 = false → (SigabaNeo.DSL.bits Cd).length ≤ C.L →
-    (Node.run (rgraph C A kA a) kA HB (.seq [ownNode C "key", clear1 C]) env
+    (Node.run (rcircuit C A kA a) kA HB (.seq [ownNode C "key", clear1 C]) env
         (withQuery C (SigabaNeo.DSL.bits Cd) (encS C inst il st s))).run =
       (keyCoinLaw S hS C.κ (view S C.κ (hC ▸ inst) σ).1 (view S C.κ (hC ▸ inst) σ).2
           (Predicate.attr σ.1) (zrOf S C.κ σ.2) Cd).map fun ans =>

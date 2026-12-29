@@ -11,7 +11,7 @@ query of `Hash` is the lazy table's step, and the posterior after the answer is 
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
 open SigabaNeo.DSL Cslib
 open Regev.Math (unif matrixBits)

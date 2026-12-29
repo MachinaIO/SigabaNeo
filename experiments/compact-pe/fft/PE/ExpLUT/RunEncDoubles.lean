@@ -12,7 +12,7 @@ noncomputable section
 set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Doubling
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 def seed (u x : RB) : Node :=
   .call ⟨VecMat, VecMat.tm⟩ [1,2,"N","K"]
@@ -79,7 +79,7 @@ theorem step (u x : ℕ → Rg D) (r i : ℕ) (hr : r < 2) (hi : i < D.K)
     (hw : w r = value u x r i)
     (hn : env "N" = D.N) (hk : env "K" = D.K)
     (her : env "r" = r) (hei : env "i" = i) :
-    ∃ t', Node.run (explutGraph S) κ H emit env t = pure t' ∧
+    ∃ t', Node.run (explutCircuit S) κ H emit env t = pure t' ∧
       Rep D κ t' (state σ (scaleGF D u x) (r*D.K+i+1)
         (upd w r 1 fun _ => value u x r (i+1))) ∧ Keep t t' := by
   have hs := space D κ
@@ -126,21 +126,21 @@ theorem run_from {first : Node} (u x : ℕ → Rg D)
       rw [he, ← Function.update_of_ne (show RB.g2 ≠ RB.x1 by decide) w σ, Function.update_eq_self]
     exact ⟨w, by rw [hd]; exact ht, hl, hw _, fun l h _ => hw l h⟩
   suffices row : ∀ r < (2 : Size).eval κ env, ∀ a, I r 0 a →
-      ∃ b, Node.run (explutGraph S) κ H (.loop "i" "K" emit) (bindVar env "r" r) a =
+      ∃ b, Node.run (explutCircuit S) κ H (.loop "i" "K" emit) (bindVar env "r" r) a =
         pure b ∧ I (r+1) 0 b by
     obtain ⟨z,hz,w',hzr,hzl,_⟩ := ex_loop (I := fun r => I r 0) hi row
     have hh : (Function.update σ .x1 w') RB.g2 = σ .g2 := by simp
     change Rep D κ z (state σ f (2 * D.K + 0) w') at hzr
     simp only [state, Nat.add_zero, ← hh] at hzr
     refine ⟨w', z, ?_, rep_full (b := .g2) hzr, hzl⟩
-    change Node.run (explutGraph S) κ H expand env t = pure z at hz
+    change Node.run (explutCircuit S) κ H expand env t = pure z at hz
     simp only [Node.run_seq, Node.runAll_cons, he, hz, LawfulFailure.pure_eq, pure_bind,
       Node.runAll_nil]
   intro r hr' t ht'
   change r < 2 at hr'
   have hsize : ("K" : Size).eval κ (bindVar env "r" r) = D.K := by simp [Size.eval, bindVar, hk]
   suffices column : ∀ i < ("K" : Size).eval κ (bindVar env "r" r), ∀ a, I r i a →
-      ∃ b, Node.run (explutGraph S) κ H emit (bindVar (bindVar env "r" r) "i" i) a =
+      ∃ b, Node.run (explutCircuit S) κ H emit (bindVar (bindVar env "r" r) "i" i) a =
         pure b ∧ I r (i+1) b by
     obtain ⟨b,hb,hs⟩ := ex_loop (I := I r) ht' column
     rw [hsize] at hs
@@ -186,11 +186,11 @@ theorem run_one {b : RB} (x : ℕ → Rg D) (hr : Rep D κ s σ)
 
 /-- Replace two consecutive calls by a single sequence when consuming a run proof. -/
 theorem cons {p q : Node} {ns : List Node} {Q : Store → Prop}
-    (h : ∃ s', (Node.runAll (explutGraph S) κ H (.seq [p,q] :: ns) env s : m Store) =
+    (h : ∃ s', (Node.runAll (explutCircuit S) κ H (.seq [p,q] :: ns) env s : m Store) =
       pure s' ∧ Q s') :
-    ∃ s', (Node.runAll (explutGraph S) κ H (p :: q :: ns) env s : m Store) =
+    ∃ s', (Node.runAll (explutCircuit S) κ H (p :: q :: ns) env s : m Store) =
       pure s' ∧ Q s' := by
-  change ∃ s', (Node.runAll (explutGraph S) κ H ([p,q] ++ ns) env s : m Store) = pure s' ∧ Q s'
+  change ∃ s', (Node.runAll (explutCircuit S) κ H ([p,q] ++ ns) env s : m Store) = pure s' ∧ Q s'
   rw [Node.runAll_append]
   simpa only [Node.runAll_cons, Node.run_seq, Node.runAll_nil, LawfulFailure.pure_eq, bind_assoc,
     pure_bind] using h

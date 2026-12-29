@@ -1,4 +1,4 @@
-import PE.ExpLUT.IR
+import PE.ExpLUT.Component
 
 /-!
 # A streaming decoder for `Field`

@@ -51,7 +51,7 @@ The old generic claim format remains private to regression fixtures.
 ## Port one result
 
 1. Identify the selected theorem and the exact definitions, complete proofs, assumptions,
-   parameters and implementation graph it needs. Retain the original revision and review record.
+   parameters and implementation circuit it needs. Retain the original revision and review record.
 2. Create a separate Lake project. Align the toolchain and add the matching Core
    dependency as in [Installation](VERIFICATION.md#install-the-library-and-cli).
    Transfer only that closure. Keep specification modules independent of the solution.
@@ -62,7 +62,7 @@ The old generic claim format remains private to regression fixtures.
    is historical information. It supplies no Lean term and no new verdict.
 5. Build and independently check each closed submission. Compare the approved
    problem identity, actual theorem type, oracle choices, premise schedule and the
-   costs computed from the implementation graph ([GRAPH.md](GRAPH.md)) with the original. Record unresolved differences. Do not weaken a requirement
+   costs computed from the implementation circuit ([CIRCUIT.md](CIRCUIT.md)) with the original. Record unresolved differences. Do not weaken a requirement
    to make the port compile.
 6. If several projects need one stable definition, consider a separate reviewed
    library change in Std or another Lake dependency. Keep imports acyclic and keep

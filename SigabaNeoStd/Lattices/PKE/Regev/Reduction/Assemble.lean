@@ -14,9 +14,9 @@ set_option linter.unusedSectionVars false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph Cslib
+open SigabaNeo.Circuit Cslib
 open Regev.Math (rows dim width)
 
 section Hom
@@ -52,11 +52,11 @@ theorem runWith_eq_of_hom {n : ℕ} {σ : Type} (O : Fin n × List Bool → Stat
     (φ : FailHom (OptionT (ProbOracleComp (Program.Spec n))) (OptionT (StateT σ PMF)))
     (hφ : ∀ {α : Type} (x : OptionT (ProbOracleComp (Program.Spec n)) α) (st : σ),
       (φ.f x).run.run st = ProbOracleComp.runWith O x.run st)
-    (P : Program n) {a : Algorithm} (ha : P.graph.algorithm? P.alg = some a) (x : List Bool)
+    (P : Program n) {a : Algorithm} (ha : P.circuit.algorithm? P.alg = some a) (x : List Bool)
     (s : σ) :
     P.runWith O x s =
-      ((P.graph.run P.κ (Program.handler.hom φ) P.alg (inArrays P.graph P.κ a x)).run.run s).map
-        fun q => (outWord P.graph P.κ a q.1, q.2) := by
+      ((P.circuit.run P.κ (Program.handler.hom φ) P.alg (inArrays P.circuit P.κ a x)).run.run s).map
+        fun q => (outWord P.circuit P.κ a q.1, q.2) := by
   unfold Program.runWith Program.runOracle
   simp only [ha]
   rw [ProbOracleComp.runWith_bind, ← Implementation.run_hom', hφ]
@@ -70,9 +70,9 @@ theorem runWith_eq_of_hom {n : ℕ} {σ : Type} (O : Fin n × List Bool → Stat
 theorem run_eq_of_hom (φ : FailHom (OptionT (ProbOracleComp (Program.Spec 0))) NB)
     (hφ : ∀ {α : Type} (x : OptionT (ProbOracleComp (Program.Spec 0)) α),
       (φ.f x).run = (ProbOracleComp.runWith (fun q => q.1.elim0) x.run ()).map Prod.fst)
-    (P : Program) {a : Algorithm} (ha : P.graph.algorithm? P.alg = some a) (x : List Bool) :
-    P.run x = ((P.graph.run P.κ (Program.handler.hom φ) P.alg (inArrays P.graph P.κ a x)).run).map
-      (outWord P.graph P.κ a) := by
+    (P : Program) {a : Algorithm} (ha : P.circuit.algorithm? P.alg = some a) (x : List Bool) :
+    P.run x = ((P.circuit.run P.κ (Program.handler.hom φ) P.alg (inArrays P.circuit P.κ a x)).run).map
+      (outWord P.circuit P.κ a) := by
   unfold Program.run Program.runWith Program.runOracle
   simp only [ha]
   rw [ProbOracleComp.runWith_bind, ← Implementation.run_hom', hφ, PMF.map_comp, PMF.map,
@@ -82,9 +82,9 @@ theorem run_eq_of_hom (φ : FailHom (OptionT (ProbOracleComp (Program.Spec 0))) 
   obtain ⟨r, u⟩ := q
   cases r <;> simp [outWord, inArrays, ProbOracleComp.runWith_pure]
 
-/-! ### The graph of the reduction -/
+/-! ### The circuit of the reduction -/
 
-section Graph
+section Circuit
 
 variable (C : Consts) (G : Implementation) (kA : ℕ) (a : Algorithm)
 
@@ -103,7 +103,7 @@ theorem fresh_E (p : Regev.Math.Public (rows C.κ) (dim C.κ) (width C.κ)) (ρ 
   obtain ⟨b, hb, rfl⟩ := he
   exact fresh_own C b hb
 
-theorem hosts_rgraph : HostsBuffers (rgraph C G kA a) G ap := by
+theorem hosts_rcircuit : HostsBuffers (rcircuit C G kA a) G ap := by
   intro b
   have h1 : (ownBuffers C C.κ).find? (fun x => x.name == ap ++ b) = none := by
     rw [List.find?_eq_none]
@@ -116,22 +116,22 @@ theorem hosts_rgraph : HostsBuffers (rgraph C G kA a) G ap := by
     congr 1
     funext x
     simp [Buffer.prefixed, Function.comp, append_left_inj']
-  simp only [Implementation.buffer?, rgraph, List.find?_append, h1, h2, Option.none_or]
+  simp only [Implementation.buffer?, rcircuit, List.find?_append, h1, h2, Option.none_or]
 
-theorem algorithm?_rgraph : (rgraph C G kA a).algorithm? "main" = some (mainAlg C G kA a) := by
-  simp [Implementation.algorithm?, rgraph, mainAlg]
+theorem algorithm?_rcircuit : (rcircuit C G kA a).algorithm? "main" = some (mainAlg C G kA a) := by
+  simp [Implementation.algorithm?, rcircuit, mainAlg]
 
-theorem sizeEnv_rgraph : (rgraph C G kA a).sizeEnv kA = G.sizeEnv kA := rfl
+theorem sizeEnv_rcircuit : (rcircuit C G kA a).sizeEnv kA = G.sizeEnv kA := rfl
 
-theorem shapes_rgraph_prefixed (bs : List String) :
-    Program.shapes (rgraph C G kA a) kA (bs.map (ap ++ ·)) = Program.shapes G kA bs := by
-  simp only [Program.shapes_eq, List.map_map, Function.comp_def, sizeEnv_rgraph]
+theorem shapes_rcircuit_prefixed (bs : List String) :
+    Program.shapes (rcircuit C G kA a) kA (bs.map (ap ++ ·)) = Program.shapes G kA bs := by
+  simp only [Program.shapes_eq, List.map_map, Function.comp_def, sizeEnv_rcircuit]
   congr 1
   funext b
-  rw [hosts_rgraph C G kA a b]
+  rw [hosts_rcircuit C G kA a b]
   cases G.buffer? b <;> rfl
 
-end Graph
+end Circuit
 
 /-! ### Reading the outputs -/
 
@@ -168,17 +168,17 @@ theorem core (hO : OracleGoal) (hW : WideEnough C) (hρ : ρ.length = C.κ)
     (hL : Program.exactWork G kA (G.body a) (G.sizeEnv kA) ≤ C.L)
     (hQ : 1 + Program.exactWork G kA (G.body a) (G.sizeEnv kA) ≤ C.Q)
     (st₀ : SimState) (hst : Good C st₀) (hμ : tableLen st₀ = 1) (s₀ : Store) :
-    ((Node.run (rgraph C G kA a) kA HB (top G (handle C (jv G)) (G.body a)) (G.sizeEnv kA)
+    ((Node.run (rcircuit C G kA a) kA HB (top G (handle C (jv G)) (G.body a)) (G.sizeEnv kA)
         (encS (E C p ρ il) st₀ s₀) >>= fun s =>
           (mainAlg C G kA a).outputs.mapM (Store.get s) : NB _)).run.map
-        (outWord (rgraph C G kA a) kA (mainAlg C G kA a)) =
+        (outWord (rcircuit C G kA a) kA (mainAlg C G kA a)) =
       PMF.map (fun q => outWord G kA a q.1)
         (((Node.run G kA (HA (simHandler C.κ C.bit p ρ)) (G.body a) (G.sizeEnv kA) s₀ >>= fun s =>
           a.outputs.mapM (Store.get s) : NA _)).run.run st₀) := by
-  have hsim := sim_node (A := G) (B := rgraph C G kA a) (κA := kA) (R := handle C (jv G))
+  have hsim := sim_node (A := G) (B := rcircuit C G kA a) (κA := kA) (R := handle C (jv G))
     (E := E C p ρ il) (HA := HA (simHandler C.κ C.bit p ρ)) (HB := HB) (G := Good C)
     (μ := tableLen) (Q := C.Q) (L := Program.exactWork G kA (G.body a) (G.sizeEnv kA))
-    (fresh_E C p ρ il) (hosts_rgraph C G kA a) (HA_coins _)
+    (fresh_E C p ρ il) (hosts_rcircuit C G kA a) (HA_coins _)
     (hO C G kA a p ρ il _ hW hL hρ) (G.body a) (G.sizeEnv kA) le_rfl
   obtain ⟨e1, -⟩ := hsim s₀ st₀ hst (by omega)
   rw [runB_bind, e1, runA_bind, PMF.bind_map, PMF.map_bind, PMF.map_bind]
@@ -198,7 +198,7 @@ theorem core (hO : OracleGoal) (hW : WideEnough C) (hρ : ρ.length = C.κ)
     | none => rfl
     | some ys =>
       simp only [outWord, Function.comp]
-      rw [shapes_rgraph_prefixed]
+      rw [shapes_rcircuit_prefixed]
 
 end Core
 
@@ -238,17 +238,17 @@ section Red
 variable (C : Consts) (G : Implementation) (kA : ℕ) (a : Algorithm)
   (p : Regev.Math.Public (rows C.κ) (dim C.κ) (width C.κ))
 
-theorem inArrays_rgraph (x : List Bool) :
-    inArrays (rgraph C G kA a) kA (mainAlg C G kA a) x =
+theorem inArrays_rcircuit (x : List Bool) :
+    inArrays (rcircuit C G kA a) kA (mainAlg C G kA a) x =
       (Program.wordIn [(C.Nx, 1), (1, C.W)] x).map List.toArray := by
-  simp [inArrays, mainAlg, Program.shapes_eq, Implementation.buffer?, rgraph, ownBuffers, cbuf,
+  simp [inArrays, mainAlg, Program.shapes_eq, Implementation.buffer?, rcircuit, ownBuffers, cbuf,
     Size.eval]
 
 theorem fit_redInputs :
-    (rgraph C G kA a).inputsFit kA ["r.x", "r.xl"] (redInputs C p) = true := by
+    (rcircuit C G kA a).inputsFit kA ["r.x", "r.xl"] (redInputs C p) = true := by
   simp only [Implementation.inputsFit, redInputs, Program.wordIn, List.map_cons, List.map_nil,
     List.zip_cons_cons, List.zip_nil_right, List.all_cons, List.all_nil, Bool.and_true]
-  simp only [Implementation.buffer?, rgraph, ownBuffers, cbuf, List.cons_append,
+  simp only [Implementation.buffer?, rcircuit, ownBuffers, cbuf, List.cons_append,
     List.find?_cons, beq_self_eq_true, Size.eval]
   simp only [Bool.and_eq_true, beq_iff_eq, List.size_toArray, List.length_map, List.length_range,
     List.all_eq_true, decide_eq_true_eq, List.mem_map, List.mem_range]
@@ -290,7 +290,7 @@ theorem run_empty (x : List Bool) :
     ProbOracleComp.runWith_pure]
 
 theorem simulate_of_none (κ : ℕ) (A : Program 5) (b : Bool)
-    (p : Regev.Math.Public (rows κ) (dim κ) (width κ)) (ha : A.graph.algorithm? A.alg = none) :
+    (p : Regev.Math.Public (rows κ) (dim κ) (width κ)) (ha : A.circuit.algorithm? A.alg = none) :
     simulate κ A b p = PMF.pure [] := by
   unfold simulate
   simp [Program.runWith, Program.runOracle, ha, ProbOracleComp.runWith_pure]
@@ -298,24 +298,24 @@ theorem simulate_of_none (κ : ℕ) (A : Program 5) (b : Bool)
 include hφA hHA in
 theorem runWith_A (κ : ℕ) (A : Program 5) (b : Bool)
     (p : Regev.Math.Public (rows κ) (dim κ) (width κ)) (ρ : List Bool) {a : Algorithm}
-    (ha : A.graph.algorithm? A.alg = some a) (st : SimState) :
+    (ha : A.circuit.algorithm? A.alg = some a) (st : SimState) :
     A.runWith (simHandler κ b p ρ) (input κ) st =
-      ((A.graph.run A.κ (HA (simHandler κ b p ρ)) A.alg (inArrays A.graph A.κ a (input κ))).run.run
-        st).map fun q => (outWord A.graph A.κ a q.1, q.2) := by
+      ((A.circuit.run A.κ (HA (simHandler κ b p ρ)) A.alg (inArrays A.circuit A.κ a (input κ))).run.run
+        st).map fun q => (outWord A.circuit A.κ a q.1, q.2) := by
   rw [runWith_eq_of_hom _ (φA _) (hφA _) A ha, hHA]
 
 include hφA hHA in
 theorem simulate_of_unfit (κ : ℕ) (A : Program 5) (b : Bool)
     (p : Regev.Math.Public (rows κ) (dim κ) (width κ)) {a : Algorithm}
-    (ha : A.graph.algorithm? A.alg = some a)
-    (hfit : A.graph.inputsFit A.κ a.inputs (inArrays A.graph A.κ a (input κ)) = false) :
+    (ha : A.circuit.algorithm? A.alg = some a)
+    (hfit : A.circuit.inputsFit A.κ a.inputs (inArrays A.circuit A.κ a (input κ)) = false) :
     simulate κ A b p = PMF.pure [] := by
   unfold simulate
   have : ∀ ρ, (A.runWith (simHandler κ b p ρ) (input κ) { table := [(ρ, matWord p.1)] }).map
       Prod.fst = PMF.pure [] := by
     intro ρ
     rw [runWith_A φA hφA hHA κ A b p ρ ha, Implementation.run_of_algorithm? _ _ _ ha, hfit]
-    have hlen : (inArrays A.graph A.κ a (input κ)).length = a.inputs.length := by
+    have hlen : (inArrays A.circuit A.κ a (input κ)).length = a.inputs.length := by
       simp [inArrays, length_wordIn, Program.shapes]
     simp [guardM, hlen, Option.elimM, runA_failure, outWord]
   simp only [this, PMF.bind_const]
@@ -323,12 +323,12 @@ theorem simulate_of_unfit (κ : ℕ) (A : Program 5) (b : Bool)
 include hφA hHA in
 theorem simulate_main (κ : ℕ) (A : Program 5) (b : Bool)
     (p : Regev.Math.Public (rows κ) (dim κ) (width κ)) {a : Algorithm}
-    (ha : A.graph.algorithm? A.alg = some a)
-    (hfit : A.graph.inputsFit A.κ a.inputs (inArrays A.graph A.κ a (input κ)) = true) :
+    (ha : A.circuit.algorithm? A.alg = some a)
+    (hfit : A.circuit.inputsFit A.κ a.inputs (inArrays A.circuit A.κ a (input κ)) = true) :
     simulate κ A b p = (seedLaw κ).bind fun ρ =>
-      PMF.map (fun q => outWord A.graph A.κ a q.1)
-        (((Node.run A.graph A.κ (HA (simHandler κ b p ρ)) (A.graph.body a) (A.graph.sizeEnv A.κ)
-          (A.graph.initStore A.κ a.inputs (inArrays A.graph A.κ a (input κ))) >>= fun s =>
+      PMF.map (fun q => outWord A.circuit A.κ a q.1)
+        (((Node.run A.circuit A.κ (HA (simHandler κ b p ρ)) (A.circuit.body a) (A.circuit.sizeEnv A.κ)
+          (A.circuit.initStore A.κ a.inputs (inArrays A.circuit A.κ a (input κ))) >>= fun s =>
             a.outputs.mapM (Store.get s) : NA _)).run.run { table := [(ρ, matWord p.1)] }) := by
   unfold simulate
   congr 1
@@ -341,41 +341,41 @@ theorem simulate_main (κ : ℕ) (A : Program 5) (b : Bool)
 include hφB hHB in
 theorem reduction_main (hS : SetupGoal) (κ : ℕ) (A : Program 5) (b : Bool)
     (p : Regev.Math.Public (rows κ) (dim κ) (width κ)) {a : Algorithm}
-    (ha : A.graph.algorithm? A.alg = some a)
-    (hfit : A.graph.inputsFit A.κ a.inputs (inArrays A.graph A.κ a (input κ)) = true) :
+    (ha : A.circuit.algorithm? A.alg = some a)
+    (hfit : A.circuit.inputsFit A.κ a.inputs (inArrays A.circuit A.κ a (input κ)) = true) :
     (reduction κ A b).run (Regev.Math.instanceWord p) = (seedLaw κ).bind fun ρ =>
-      ((Node.run (rgraph (consts κ A b) A.graph A.κ a) A.κ HB
-          (top A.graph (handle (consts κ A b) (jv A.graph)) (A.graph.body a))
-          (A.graph.sizeEnv A.κ)
-          (encS (E (consts κ A b) p ρ (ilOf a.inputs (Program.shapes A.graph A.κ a.inputs) κ))
+      ((Node.run (rcircuit (consts κ A b) A.circuit A.κ a) A.κ HB
+          (top A.circuit (handle (consts κ A b) (jv A.circuit)) (A.circuit.body a))
+          (A.circuit.sizeEnv A.κ)
+          (encS (E (consts κ A b) p ρ (ilOf a.inputs (Program.shapes A.circuit A.κ a.inputs) κ))
             { table := [(ρ, matWord p.1)] }
-            (A.graph.initStore A.κ a.inputs (inArrays A.graph A.κ a (input κ)))) >>= fun s =>
-          (mainAlg (consts κ A b) A.graph A.κ a).outputs.mapM (Store.get s) : NB _)).run.map
-        (outWord (rgraph (consts κ A b) A.graph A.κ a) A.κ
-          (mainAlg (consts κ A b) A.graph A.κ a)) := by
-  have hred : reduction κ A b = ⟨rgraph (consts κ A b) A.graph A.κ a, "main", A.κ⟩ := by
+            (A.circuit.initStore A.κ a.inputs (inArrays A.circuit A.κ a (input κ)))) >>= fun s =>
+          (mainAlg (consts κ A b) A.circuit A.κ a).outputs.mapM (Store.get s) : NB _)).run.map
+        (outWord (rcircuit (consts κ A b) A.circuit A.κ a) A.κ
+          (mainAlg (consts κ A b) A.circuit A.κ a)) := by
+  have hred : reduction κ A b = ⟨rcircuit (consts κ A b) A.circuit A.κ a, "main", A.κ⟩ := by
     unfold reduction
     simp only [ha]
-    have : A.graph.inputsFit A.κ a.inputs
-        ((Program.wordIn (Program.shapes A.graph A.κ a.inputs) (input κ)).map List.toArray) =
+    have : A.circuit.inputsFit A.κ a.inputs
+        ((Program.wordIn (Program.shapes A.circuit A.κ a.inputs) (input κ)).map List.toArray) =
           true := hfit
     simp only [this, ite_true]
-  have hmem : a ∈ A.graph.algorithms := List.mem_of_find?_eq_some ha
-  rw [hred, run_eq_of_hom φB hφB _ (algorithm?_rgraph _ _ _ _), hHB, inArrays_rgraph,
-    Implementation.run_of_algorithm? _ _ _ (algorithm?_rgraph _ _ _ _)]
-  have hfitB : (rgraph (consts κ A b) A.graph A.κ a).inputsFit A.κ ["r.x", "r.xl"]
+  have hmem : a ∈ A.circuit.algorithms := List.mem_of_find?_eq_some ha
+  rw [hred, run_eq_of_hom φB hφB _ (algorithm?_rcircuit _ _ _ _), hHB, inArrays_rcircuit,
+    Implementation.run_of_algorithm? _ _ _ (algorithm?_rcircuit _ _ _ _)]
+  have hfitB : (rcircuit (consts κ A b) A.circuit A.κ a).inputsFit A.κ ["r.x", "r.xl"]
       (List.map List.toArray (Program.wordIn [((consts κ A b).Nx, 1), (1, (consts κ A b).W)]
-        (Regev.Math.instanceWord p))) = true := fit_redInputs (consts κ A b) A.graph A.κ a p
-  have hset := hS (consts κ A b) A.graph A.κ a p (consts_wide κ A b) (by simp [consts])
+        (Regev.Math.instanceWord p))) = true := fit_redInputs (consts κ A b) A.circuit A.κ a p
+  have hset := hS (consts κ A b) A.circuit A.κ a p (consts_wide κ A b) (by simp [consts])
     (by simp [consts]) hfit
-  rw [body_rgraph _ _ _ _ hmem]
+  rw [body_rcircuit _ _ _ _ hmem]
   simp only [redInputs, advInputs] at hset
   simp only [inArrays] at hset ⊢
   simp only [Node.run_seq, Node.runAll_cons, Node.runAll_nil]
-  rw [show (mainAlg (consts κ A b) A.graph A.κ a).inputs = ["r.x", "r.xl"] from rfl, hfitB]
+  rw [show (mainAlg (consts κ A b) A.circuit A.κ a).inputs = ["r.x", "r.xl"] from rfl, hfitB]
   erw [hset]
   simp only [length_wordIn, List.length_map, List.length_cons, List.length_nil, guardM,
-    decide_true, ite_true, pure_bind, bind_assoc, bind_pure, sizeEnv_rgraph]
+    decide_true, ite_true, pure_bind, bind_assoc, bind_pure, sizeEnv_rcircuit]
   rw [runB_bind, OptionT.run_lift]
   show PMF.map _ ((seedLaw κ).bind _ |>.bind _) = _
   rw [PMF.bind_bind, PMF.map_bind]
@@ -394,18 +394,18 @@ include hφA hHA hφB hHB in
 theorem realizes_of (hO : OracleGoal) (hS : SetupGoal) (κ : ℕ) (A : Program 5) (b : Bool) :
     Realizes κ A b (reduction κ A b) := by
   intro p
-  rcases ha : A.graph.algorithm? A.alg with _ | a
+  rcases ha : A.circuit.algorithm? A.alg with _ | a
   · have : reduction κ A b = ⟨{ name := "empty", buffers := [], algorithms := [] }, "main", 0⟩ := by
       unfold reduction; simp only [ha]
     rw [this, run_empty, simulate_of_none κ A b p ha]
-  · by_cases hfit : A.graph.inputsFit A.κ a.inputs (inArrays A.graph A.κ a (input κ)) = true
+  · by_cases hfit : A.circuit.inputsFit A.κ a.inputs (inArrays A.circuit A.κ a (input κ)) = true
     · rw [reduction_main φB hφB hHB hS κ A b p ha hfit,
         simulate_main φA hφA hHA κ A b p ha hfit]
       apply pmf_bind_congr
       intro ρ hρ
       have hlen := length_of_seedLaw hρ
       have hc := A.exactWork_le_cost ha
-      refine core (consts κ A b) A.graph A.κ a p ρ _ hO (consts_wide κ A b) hlen
+      refine core (consts κ A b) A.circuit A.κ a p ρ _ hO (consts_wide κ A b) hlen
         (by simp only [consts]; omega) (by simp only [consts]; omega) _ ?_ rfl _
       intro e he
       simp only [List.mem_singleton] at he
@@ -415,8 +415,8 @@ theorem realizes_of (hO : OracleGoal) (hS : SetupGoal) (κ : ℕ) (A : Program 5
     · have : reduction κ A b = ⟨{ name := "empty", buffers := [], algorithms := [] }, "main", 0⟩ := by
         unfold reduction
         simp only [ha]
-        have h' : A.graph.inputsFit A.κ a.inputs
-            ((Program.wordIn (Program.shapes A.graph A.κ a.inputs) (input κ)).map List.toArray) =
+        have h' : A.circuit.inputsFit A.κ a.inputs
+            ((Program.wordIn (Program.shapes A.circuit A.κ a.inputs) (input κ)).map List.toArray) =
               false := by simpa [inArrays] using hfit
         simp only [h']
         rfl

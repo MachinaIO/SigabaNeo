@@ -1,11 +1,11 @@
 import PE.ExpLUT.FastBank
 
-/-! # Linear-work stable selection in an arbitrary graph frame -/
+/-! # Linear-work stable selection in an arbitrary circuit frame -/
 
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Fast
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid FlatTree
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid FlatTree
 open Sweep (Bounds transfer transfer_run constant constant_run scanTo writes_before writes_frame)
 open FlatPass (rows)
 open RotatePlanes (Plane)
@@ -20,7 +20,7 @@ variable {F S : ℕ} {src dst a z : String} {f u : ℕ → Bool}
   {H : Handler m}
 
 def route (z src dst a : String) : Node :=
-  .call ⟨StableRoute.ir,StableRoute.impl⟩ ["F","K"]
+  .call ⟨StableRoute.component,StableRoute.impl⟩ ["F","K"]
     [ptr dst,ptr "ones",ptr src,ptr "ones",ptr a] [ptr z]
 
 def Flags (x : Mem D) (F : ℕ) (f : ℕ → Bool) :=
@@ -44,17 +44,17 @@ theorem route_run (room : Sweep.Room D p e F) (nz : 0 < F)
   have wrt := write (m := m) (StreamRoute.route 0 F f u x) hb hst hout hk
   have par : (["F","K"] : List Size).map (fun sz => sz.eval κ e) = [F,D.K] := by
     simp [Size.eval,room.f,hk]
-  have count : ("F" : Size).eval 0 (StableRoute.ir.env [F,D.K]) = F := rfl
-  have width : ("K" : Size).eval 0 (StableRoute.ir.env [F,D.K]) = D.K := rfl
-  have req : ∀ xs, StableRoute.ir.require [F,D.K] xs = true := fun _ => rfl
-  have rand : StableRoute.ir.randAt [F,D.K] = 0 := rfl
-  have val : ∀ l₁ l₂ l₃ l₄ l₅ cs, StableRoute.ir.meaning [F,D.K] [l₁,l₂,l₃,l₄,l₅] cs =
+  have count : ("F" : Size).eval 0 (StableRoute.component.env [F,D.K]) = F := rfl
+  have width : ("K" : Size).eval 0 (StableRoute.component.env [F,D.K]) = D.K := rfl
+  have req : ∀ xs, StableRoute.component.require [F,D.K] xs = true := fun _ => rfl
+  have rand : StableRoute.component.randAt [F,D.K] = 0 := rfl
+  have val : ∀ l₁ l₂ l₃ l₄ l₅ cs, StableRoute.component.meaning [F,D.K] [l₁,l₂,l₃,l₄,l₅] cs =
       [StableRoute.routeWords F D.K l₁ l₂ l₃ l₄ l₅] := by intros; rfl
-  have ports : StableRoute.ir.inputs =
+  have ports : StableRoute.component.inputs =
       [Ops.pt "dst" "F" "K",Ops.pt "dstBase" "F" "K",
        Ops.pt "src" "F" "K",Ops.pt "srcBase" "F" "K",
        Ops.pt "data" "F" "K"] := rfl
-  have out : StableRoute.ir.outputs.length = 1 := rfl
+  have out : StableRoute.component.outputs.length = 1 := rfl
   rw [route,Node.run]
   simp only [ports,out,par,Ops.pt,count,width,List.length_cons,List.length_nil,
     and_self,guardM,decide_true,ite_true,LawfulFailure.pure_eq,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproduce the archived five-field asymptotic scores from a legacy graph report."""
+"""Reproduce the archived five-field asymptotic scores from a legacy circuit report."""
 
 from __future__ import annotations
 
@@ -31,10 +31,10 @@ def pack(rates: list[Rate]) -> int:
 
 
 def score(report: dict, *, problem: str, order: list[str]) -> dict:
-    if len(order) != 5 or len(set(order)) != 5 or order[-1] != "uniqueIR":
-        raise ValueError("the archive uses four algorithms followed by uniqueIR")
-    if report.get("schema") != "sigaba-graph-report/3" or report.get("errors") != []:
-        raise ValueError("expected an error-free sigaba-graph-report/3")
+    if len(order) != 5 or len(set(order)) != 5 or order[-1] != "uniqueComponent":
+        raise ValueError("the archive uses four algorithms followed by uniqueComponent")
+    if report.get("schema") != "sigaba-circuit-report/3" or report.get("errors") != []:
+        raise ValueError("expected an error-free sigaba-circuit-report/3")
     declaration = report.get("submission", {})
     if declaration.get("problem") != problem or not declaration.get("theorem"):
         raise ValueError(f"expected a submission for {problem}")
@@ -47,26 +47,26 @@ def score(report: dict, *, problem: str, order: list[str]) -> dict:
     if not set(order[:-1]) <= work.keys():
         raise ValueError("missing a ranked algorithm")
 
-    # A report groups by IR name. Merge aliases by the definition hash, including
-    # IRs reached through subgraphs or used only by Sim. The direct 'uses' list
-    # omits calls inside subgraphs. The orderAtUse field includes those calls.
+    # A report groups by Component name. Merge aliases by the definition hash, including
+    # Components reached through subcircuits or used only by Sim. The direct 'uses' list
+    # omits calls inside subcircuits. The orderAtUse field includes those calls.
     names: dict[str, set[str]] = {}
     hashes: dict[str, str] = {}
     costs: dict[str, Rate] = {}
-    for ir in report["irs"]:
-        name, key = ir["name"], ir["hash"]
+    for component in report["components"]:
+        name, key = component["name"], component["hash"]
         if not key or hashes.setdefault(name, key) != key:
-            raise ValueError(f"missing or inconsistent IR identity for {name}")
+            raise ValueError(f"missing or inconsistent Component identity for {name}")
         names.setdefault(key, set()).add(name)
-        if not ir["implementations"]:
+        if not component["implementations"]:
             raise ValueError(f"no implementation of {name}")
-        for impl in ir["implementations"]:
+        for impl in component["implementations"]:
             cost = rate(impl["orderAtUse"], name)
             costs[key] = max(costs.get(key, cost), cost)
     if not costs:
-        raise ValueError("no IR costs in the report")
+        raise ValueError("no Component costs in the report")
 
-    # Keep the entire formal sum. For a fixed graph, the asymptotic order
+    # Keep the entire formal sum. For a fixed circuit, the asymptotic order
     # of this finite sum of nonnegative costs is its leading order.
     terms = Counter(costs.values())
     rates = [work[name] for name in order[:-1]] + [max(terms)]
@@ -79,7 +79,7 @@ def score(report: dict, *, problem: str, order: list[str]) -> dict:
         "uniqueIRCount": len(costs),
         "uniqueIRSum": [{"d": d, "e": e, "count": terms[d, e]}
                         for d, e in sorted(terms, reverse=True)],
-        "uniqueIRs": [{"hash": key, "names": sorted(names[key]), "rate": list(costs[key])}
+        "uniqueComponents": [{"hash": key, "names": sorted(names[key]), "rate": list(costs[key])}
                       for key in sorted(costs)],
     }
 

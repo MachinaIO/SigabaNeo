@@ -1,9 +1,9 @@
-import PE.ExpLUT.StripeGraph
+import PE.ExpLUT.StripeCircuit
 
 /-!
 # The packed transform program
 
-The definitions in this module are shared by the submitted graph and the
+The definitions in this module are shared by the submitted circuit and the
 operational proofs. A cell is a canonical ring coefficient. Every dynamic
 address in the transform is implemented with sequential scans and copies.
 The main entry point is `Sweep.core`. Its proof is in `FFTCore`.
@@ -11,7 +11,7 @@ The main entry point is `Sweep.core`. Its proof is in `FFTCore`.
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
-open SigabaNeo SigabaNeo.Graph Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit Stripes Stripes.Grid
 
 namespace Sweep
 
@@ -682,7 +682,7 @@ def round (H : Size) : Node := .seq [
 def node (H : Size) : Node := .seq [setup H, .loop "moveBit" "lgF" (round H)]
 
 /-- The FFT level counter supplies the height. The exponent, width and
-parity are absent from the graph's size parameters. -/
+parity are absent from the circuit's size parameters. -/
 def height : Size := .add "level" 1
 
 /-- Finish a butterfly after its even and odd broadcasts. The marker

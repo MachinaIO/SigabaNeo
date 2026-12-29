@@ -13,7 +13,7 @@ expression of the enclosing public sizes stable across a cell loop.
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep.Router
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatPack FlatPack.Wire FlatFFT CoeffFFT
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid FlatPack FlatPack.Wire FlatFFT CoeffFFT
 
 variable {D : Dims} {κ R d c k : ℕ} {p : Plan} {e : Env} {s t : Bank D}
   {x : Mem D} {δ γ : Size}

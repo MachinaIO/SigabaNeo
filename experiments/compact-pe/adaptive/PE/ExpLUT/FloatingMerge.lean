@@ -13,7 +13,7 @@ for every excess level, even when the pair supplied no broadcast values.
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FloatingMerge
 
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds transfer transfer_run writes_succ writes_current writes_other
   writes_before writes_frame)
 open RotatePlanes (Plane)
@@ -79,7 +79,7 @@ private theorem shorten (mark : ShiftScan.Marker s w (2^R)) : Prefix s w R := by
   have hr : R < 2^R := Nat.lt_two_pow_self
   exact fun i hi => mark i (by omega)
 
-/-- Execute the same finish graph on all levels. On a miss the actual
+/-- Execute the same finish circuit on all levels. On a miss the actual
 X bank is a valid input for the shift regardless of the pair's output. -/
 private theorem finish_run (h : Bounds D p e r R v) (alloc : 2^R ≤ span p)
     (hu : s "U" 0 = 1) (pref : Prefix s w R) (level : e "level" = j) (hj : j < R)
@@ -212,14 +212,14 @@ theorem runs_grid (spec : PairSpec D κ p r R v pair) (g : FlatTree.Shape)
   rw [width]
   exact ⟨t,rt,fr,kept fr,out⟩
 
-/-! ## Static writes and graph checks -/
+/-! ## Static writes and circuit checks -/
 
 def writesOf (g : Implementation) (indices : List (String × Size)) (b : Node) :=
   (b.accesses g indices).filterMap fun a => if a.write then some a.ref.buf else none
 
 def indices : List (String × Size) := [("level","lgF")]
 
-/-- Check the declared frame against the destinations in the graph itself.
+/-- Check the declared frame against the destinations in the circuit itself.
 The abstract pair needs its own static write check in addition to PairSpec. -/
 theorem writes_checked (g : Implementation) (pair : Node)
     (hp : ∀ b ∈ writesOf g indices pair, b ∈ ["X","Y","B","H","Q","tmp","A","V","J"]) :
@@ -271,7 +271,7 @@ set_option maxRecDepth 20000
 set_option maxHeartbeats 1000000
 
 /-- Check the wrapper with the supplied body scoped under level. The
-caller must also check IR uniqueness and ports jointly with the pair. -/
+caller must also check Component uniqueness and ports jointly with the pair. -/
 theorem valid (S : ℕ) (pair : Node)
     (body : pair.errors (program S pair) [] [] ["level","K","F","lgF","e","choices"] = [])
     (unique : (program S pair).implErrors = [])

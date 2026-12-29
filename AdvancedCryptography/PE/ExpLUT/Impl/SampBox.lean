@@ -15,8 +15,8 @@ Horner's rule (`extraB`), and one modular subtraction of `h` per coefficient (`i
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTSamp
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTSamp
 
 theorem hB_lt (K X : ℕ) (hK : K ≠ 0) : hB K X < 2 ^ K - 1 := by
   have := Nat.one_lt_two_pow hK
@@ -41,7 +41,7 @@ theorem box_value (K X : ℕ) (c : List Bool) (hK : K ≠ 0) (hc : c.length = X)
 `Θ((n N (B + K))²)` steps. -/
 noncomputable def SampleBox.tm : Impl SampleBox :=
   sampImpl4 SampleBox SampleBox.shaped rfl rfl rfl (fun _ _ _ _ => rfl) innerB extraB (fun X => X)
-    (fun K X => Graph.IR.bitsBE (K + 1) (hB K X))
+    (fun K X => Circuit.Component.bitsBE (K + 1) (hB K X))
     (fun K X c => (bitsVal c % (2 ^ K - 1) + (2 ^ K - 1) - hB K X) % (2 ^ K - 1))
     (fun _ X M => RinH X M + RB M) (fun K X => boxCoef K X) 400 floodCost
     (innerSpec_B (X := 0) (K := 1) (h := 0) le_rfl (by norm_num)).noGrow
@@ -51,7 +51,7 @@ noncomputable def SampleBox.tm : Impl SampleBox :=
     wf_extraB coinFree_extraB
     (fun K X hK => innerSpec_B (Nat.one_le_iff_ne_zero.mpr hK) (hB_lt K X hK))
     (fun n N K X _ _ hK => run_extraB n N K X hK) (fun X => ⟨le_rfl, by omega⟩)
-    (fun _ _ => by simp [Graph.IR.bitsBE]) (fun n N K X _ _ hK => time_extraB n N K X hK)
+    (fun _ _ => by simp [Circuit.Component.bitsBE]) (fun n N K X _ _ hK => time_extraB n N K X hK)
     (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl)
     (fun K X c hK hc => box_value K X c hK hc)
 

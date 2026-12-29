@@ -10,7 +10,7 @@ offsets. Each entry is one word, regardless of the live parent count.
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid FlatTree
 
 variable {D : Dims} {κ r R v j i : ℕ} {p : Plan} {e : Env} {s t : Bank D}
   {z a b : String} {field : Slot → ℕ}

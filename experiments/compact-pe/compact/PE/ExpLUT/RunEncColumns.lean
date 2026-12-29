@@ -6,7 +6,7 @@ noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 /-- A row-major two-row product with second multiplier one. Both row
 indices include the inner column variable, in coefficient units. -/
@@ -61,7 +61,7 @@ theorem out_unitCols {D : Dims} {env : String → ℕ} {s : Store} {σ : RB → 
   unfold unitCols
   generalize he : Node.seq _ = body
   suffices step : ∀ c < sz.eval κ env, ∀ t, I c t →
-      ∃ t', (Node.run (explutGraph S) κ H body (bindVar env "col" c) t : m Store) =
+      ∃ t', (Node.run (explutCircuit S) κ H body (bindVar env "col" c) t : m Store) =
         pure t' ∧ I (c + 1) t' by
     obtain ⟨s', heq, hs⟩ := ex_loop init step
     rw [hn] at hs

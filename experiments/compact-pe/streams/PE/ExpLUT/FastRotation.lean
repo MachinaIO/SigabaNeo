@@ -15,10 +15,10 @@ This avoids reading any high digit in the flat scan.
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FastRotation
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds)
 open StreamRoute (twiddleShift suffix prefixMask)
-open SigabaNeo.IRMachines.ExpLUTRed (div_mod_succ)
+open SigabaNeo.ComponentMachines.ExpLUTRed (div_mod_succ)
 
 variable {D : Dims} {κ r R v w h i j : ℕ} {p : Plan} {e : Env} {s t : Bank D}
 

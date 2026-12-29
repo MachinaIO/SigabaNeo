@@ -9,7 +9,7 @@ import PE.ExpLUT.RunBlockUnits
 -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Dim
 
 /-- **The unit bridge**: `LogMul` and `WordHalf` meet the interface of `altLower`, for every `D`. -/
 theorem logUnits_good (D : Dims) : altUnitsGood D logUnits := by

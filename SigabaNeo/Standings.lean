@@ -4,8 +4,8 @@ import SigabaNeo.Trusted.Submission
 # Standings
 
 Not trusted. Lean checks that a submission's claims are true; it never compares submissions. The
-local harness orders eligible submissions by the orders of the metrics of their graphs
-(`docs/GRAPH.md`), compared lexicographically in a priority the user chooses (`Submission.score`,
+local harness orders eligible submissions by the orders of the metrics of their circuits
+(`docs/CIRCUIT.md`), compared lexicographically in a priority the user chooses (`Submission.score`,
 `pack`); equal ones keep submission order. Nothing prevents a slower submission from being valid
 (docs/DSL.md, §10.4).
 -/
@@ -15,15 +15,15 @@ namespace SigabaNeo
 variable {P : Primitive} {R : Registry}
 
 /-- Pack algorithms by name so rearranging declarations cannot improve the score. -/
-def Graph.Implementation.score (g : Graph.Implementation)
-    (prio : Graph.Orders → List (Option Graph.Rate)) : ℕ :=
+def Circuit.Implementation.score (g : Circuit.Implementation)
+    (prio : Circuit.Orders → List (Option Circuit.Rate)) : ℕ :=
   let rows := g.report.mergeSort (fun a b => decide (a.1 ≤ b.1))
-  Graph.pack (rows.flatMap fun (_, _, o) => prio o)
+  Circuit.pack (rows.flatMap fun (_, _, o) => prio o)
 
-/-- Within each algorithm use `prio` (by default work, latency, IR sum). Smaller is better. -/
+/-- Within each algorithm use `prio` (by default work, latency, Component sum). Smaller is better. -/
 def Submission.score (u : Submission P R)
-    (prio : Graph.Orders → List (Option Graph.Rate) := fun o => [o.work, o.latency, o.irSum]) : ℕ :=
-  u.graph.score prio
+    (prio : Circuit.Orders → List (Option Circuit.Rate) := fun o => [o.work, o.latency, o.componentSum]) : ℕ :=
+  u.circuit.score prio
 
 /-- Recompute eligibility from the current schedule before ordering by score. -/
 def rankSubmissions [Fintype P.PropIndex] (H : R.Strength) (entries : List (CheckedSubmission P R)) :

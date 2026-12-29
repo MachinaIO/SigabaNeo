@@ -18,21 +18,21 @@ The output phase of the `ParseInst` machine (`ExpLUTParse.Out`) runs on 27 tapes
 | `22 … 26` | loop counters `C1 … C5` |
 
 This file: `fmtReg O` formats the first register of `X` (`K` bits, least significant first) as
-`IR.bitsBE Kp` of its value (`fmtW`) and appends it to `O`: reverse the register onto `T`, shift
+`Component.bitsBE Kp` of its value (`fmtW`) and appends it to `O`: reverse the register onto `T`, shift
 it into the zero register `Z` of `Kp` bits, move `Z` to `O` (`run_fmtReg`), `O(K + Kp)`
 primitives. `fS` is the family of stores after formatting `m` registers of a list `r`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 namespace OutTM
 
 /-! ### Formatting one register -/
 
 /-- The word of a register in a port: its value, `Kp` bits, most significant first. -/
-def fmtW (Kp : ℕ) (x : List Bool) : List Bool := Graph.IR.bitsBE Kp (lsbVal x)
+def fmtW (Kp : ℕ) (x : List Bool) : List Bool := Circuit.Component.bitsBE Kp (lsbVal x)
 
 theorem testBit_lsbVal : ∀ (x : List Bool) (i : ℕ), (lsbVal x).testBit i = x.getD i false
   | [], i => by simp [lsbVal]
@@ -49,7 +49,7 @@ theorem testBit_lsbVal : ∀ (x : List Bool) (i : ℕ), (lsbVal x).testBit i = x
 theorem fmt_eq (Kp : ℕ) (x : List Bool) :
     (List.replicate Kp false ++ x.reverse).drop x.length = fmtW Kp x := by
   rw [show List.replicate Kp false ++ x.reverse = (x ++ List.replicate Kp false).reverse by simp,
-    List.drop_reverse, fmtW, Graph.IR.bitsBE]
+    List.drop_reverse, fmtW, Circuit.Component.bitsBE]
   congr 1
   apply List.ext_getElem
   · simp
@@ -63,7 +63,7 @@ theorem fmt_eq (Kp : ℕ) (x : List Bool) :
       rw [List.getD_eq_default _ _ (by omega)]
 
 @[simp] theorem length_fmtW (Kp : ℕ) (x : List Bool) : (fmtW Kp x).length = Kp := by
-  simp [fmtW, Graph.IR.bitsBE]
+  simp [fmtW, Circuit.Component.bitsBE]
 
 /-- **Format the first register of `X`** (tape `15`) onto `O`. -/
 def fmtReg (O : Fin 27) : Prog 27 :=
@@ -570,4 +570,4 @@ theorem bnd_fmtY (M : ℕ) {N K Kp mk b2 : ℕ} (s : Store 27) (hs : UQ N K Kp m
 
 end OutTM
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

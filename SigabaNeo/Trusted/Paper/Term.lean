@@ -6,7 +6,7 @@ import Mathlib.Data.Fin.VecNotation
 /-!
 # Typed expressions over named, typed slots
 
-Slot values are supplied once by the model of a graph algorithm. A term cannot supply its own
+Slot values are supplied once by the model of a circuit algorithm. A term cannot supply its own
 value, evaluator, spelling or TeX. The same slot cannot denote two values in a calculation.
 Matrices use their actual row and column types, including non-numeric index types.
 -/

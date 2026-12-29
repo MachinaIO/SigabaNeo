@@ -21,7 +21,7 @@ private def heading : String → String
   | "Sim" => "Simulation"
   | _ => "Algorithm"
 
-/-- A name in a margin or a paragraph is a reading aid. The graph name remains exact. -/
+/-- A name in a margin or a paragraph is a reading aid. The circuit name remains exact. -/
 private def drawCue : Draws → String
   | [(.rho, .unary .uniform (.atom .seedSpace)),
       (.A, .binary .app (.atom .matrixHash) (.atom .rho)),

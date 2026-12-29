@@ -23,11 +23,11 @@ scratch: `9` C (cursor), `10` BAD, `11` `1^K`, `12` `1^|CL|`, `13`–`16` `1^2`,
 `27` `28` flags, `29` Y (register to shift out), `30`–`33` counters, `34` TNK (a word of `N K` bits).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
 namespace Pass2
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTWords
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTWords
 open scoped Prog
 
 variable {k : ℕ}
@@ -273,4 +273,4 @@ theorem cnt_takeW (M : ℕ) (d o src : Fin k) (s : Store k) :
 
 end Pass2
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

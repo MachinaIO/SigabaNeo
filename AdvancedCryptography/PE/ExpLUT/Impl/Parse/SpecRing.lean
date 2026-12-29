@@ -22,7 +22,7 @@ with `red` and `negF` the reduction and negation modulo `q`), and the generic sl
 `rdG_read` for the read pass.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
 open SigabaNeo.Tape Turing.MultiTapeTM
 
@@ -1018,4 +1018,4 @@ theorem encodeRing_pairOf_of_checkOk (w junk : List Bool)
 
 end Verdict
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

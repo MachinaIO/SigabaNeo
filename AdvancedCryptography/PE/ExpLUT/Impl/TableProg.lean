@@ -1,5 +1,5 @@
 import PE.ExpLUT.Impl.TableSpec
-import SigabaNeoStd.Graph.Ops.Basic
+import SigabaNeoStd.Circuit.Ops.Basic
 import PE.ExpLUT.Impl.Table.Basic
 import PE.ExpLUT.Impl.Words.Cond
 
@@ -45,8 +45,8 @@ The public tapes (`PP`) are `0`, `1`, `2`, `18`, `19`: only they are branched on
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 open scoped Prog
 
 namespace TableTM

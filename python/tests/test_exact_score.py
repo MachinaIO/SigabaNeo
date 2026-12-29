@@ -12,7 +12,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "experiments/nanoclimb"), str(ROOT / "python")]
 
-import score_graph  # noqa: E402
+import score_circuit  # noqa: E402
 from sigaba_runtime import Failure  # noqa: E402
 
 
@@ -20,10 +20,10 @@ def report():
     return dict(schema="sigaba-exact-cost/1", errors=[], kappa=128,
                 submission=dict(theorem="Demo.Candidate", problem="Demo.Task"),
                 algorithms=[dict(name="Other", work=105), dict(name="Run", work=2**100)],
-                uniqueIR=21)
+                uniqueComponent=21)
 
 
-POLICY = dict(problem="Demo.Task", order=["Run", "Other", "uniqueIR"], kappa=128)
+POLICY = dict(problem="Demo.Task", order=["Run", "Other", "uniqueComponent"], kappa=128)
 
 
 class ExactScore(unittest.TestCase):
@@ -34,41 +34,41 @@ class ExactScore(unittest.TestCase):
 
     def test_fixed_objective(self):
         parser = argparse.ArgumentParser(allow_abbrev=False)
-        score_graph.add_objective(parser)
-        args = ["--problem", "Demo.Task", "--order", "Run, Other,uniqueIR", "--kappa", "128"]
-        self.assertEqual(score_graph.objective(parser.parse_args(args)), POLICY)
+        score_circuit.add_objective(parser)
+        args = ["--problem", "Demo.Task", "--order", "Run, Other,uniqueComponent", "--kappa", "128"]
+        self.assertEqual(score_circuit.objective(parser.parse_args(args)), POLICY)
         for flag, value in zip(args[::2], args[1::2]):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 parser.parse_args([*args, flag, value])
-        for bad in ["", ",Other", "Run,Run", "Run:irSum", "Other:latency", "Run, "]:
+        for bad in ["", ",Other", "Run,Run", "Run:componentSum", "Other:latency", "Run, "]:
             with self.subTest(order=bad), self.assertRaises(ValueError):
-                score_graph.objective(parser.parse_args([*args[:3], bad, *args[4:]]))
+                score_circuit.objective(parser.parse_args([*args[:3], bad, *args[4:]]))
         with self.assertRaises(ValueError):
-            score_graph.objective(parser.parse_args([*args[:-1], "0"]))
+            score_circuit.objective(parser.parse_args([*args[:-1], "0"]))
         with self.assertRaises(Failure):
-            score_graph.probe("Bad\n#eval 1", "Demo.Candidate", POLICY)
-        self.assertIn('at 128 only ["Run", "Other", "uniqueIR"]',
-                      score_graph.probe("Demo", "Demo.Candidate", POLICY))
+            score_circuit.probe("Bad\n#eval 1", "Demo.Candidate", POLICY)
+        self.assertIn('at 128 only ["Run", "Other", "uniqueComponent"]',
+                      score_circuit.probe("Demo", "Demo.Candidate", POLICY))
 
     def test_nand_objective(self):
         data = report()
-        del data["uniqueIR"]
+        del data["uniqueComponent"]
         data.update(unit="NAND", gateKinds=1)
         policy = dict(POLICY, order=["Run", "gateKinds"])
-        result = score_graph.score(data, cache=self.cache, **policy)
+        result = score_circuit.score(data, cache=self.cache, **policy)
         self.assertEqual(result["values"], [2**100, 1])
         with self.assertRaisesRegex(ValueError, "missing algorithms"):
-            score_graph.score(data, cache=self.cache, **POLICY)
+            score_circuit.score(data, cache=self.cache, **POLICY)
 
     def test_lexicographic_exact_integers(self):
         def score(r):
-            return score_graph.score(r, cache=self.cache, **POLICY)
+            return score_circuit.score(r, cache=self.cache, **POLICY)
         r = report()
         baseline = score(r)
         self.assertEqual(baseline["values"], [2**100, 105, 21])
         r["algorithms"].reverse()
         self.assertEqual(score(r), baseline)
-        r["uniqueIR"] = 0
+        r["uniqueComponent"] = 0
         self.assertLess(score(r)["score"], baseline["score"])
         r["algorithms"][0]["work"] += 1
         r["algorithms"][1]["work"] = 0
@@ -80,26 +80,26 @@ class ExactScore(unittest.TestCase):
 
     def test_invalid_report_never_enters_registry(self):
         for invalidate in [
-            lambda r: r.update(schema="sigaba-graph-report/3"),
+            lambda r: r.update(schema="sigaba-circuit-report/3"),
             lambda r: r.update(kappa=64),
-            lambda r: r["errors"].append("invalid graph"),
+            lambda r: r["errors"].append("invalid circuit"),
             lambda r: r["submission"].update(problem="Other.Task"),
             lambda r: r["algorithms"].pop(),
             lambda r: r["algorithms"].append(r["algorithms"][0]),
             lambda r: r["algorithms"][0].update(work=-1),
-            lambda r: r.update(uniqueIR=True),
+            lambda r: r.update(uniqueComponent=True),
             lambda r: r["algorithms"][0].update(work=1.5),
-            lambda r: r["algorithms"][0].update(name="uniqueIR"),
+            lambda r: r["algorithms"][0].update(name="uniqueComponent"),
             lambda r: r["algorithms"][0].pop("work"),
         ]:
             r = report()
             invalidate(r)
             with self.assertRaises((ValueError, KeyError)):
-                score_graph.score(r, cache=self.cache, **POLICY)
+                score_circuit.score(r, cache=self.cache, **POLICY)
         self.assertFalse(list(self.cache.iterdir()))
 
     def test_concurrent_submissions_have_stable_labels(self):
-        rank = lambda x: score_graph.rank(self.cache, x)
+        rank = lambda x: score_circuit.rank(self.cache, x)
         rank([65535, 0])
         (self.cache / "task.json").write_text("{}")
         points = [(p, q) for p in [0, 1, 255, 256, 65535, 65536, 2**300] for q in [0, 2**200]]
@@ -113,8 +113,8 @@ class ExactScore(unittest.TestCase):
             rank([65535, 0])
 
     def test_no_silent_rounding_at_narrow_intervals(self):
-        score_graph.rank(self.cache, [0])
+        score_circuit.rank(self.cache, [0])
         with self.assertRaisesRegex(ValueError, "precision exhausted"):
             for point in range(150, 0, -1):
-                score_graph.rank(self.cache, [point])
-        self.assertEqual(score_graph.rank(self.cache, [0]), 0)
+                score_circuit.rank(self.cache, [point])
+        self.assertEqual(score_circuit.rank(self.cache, [0]), 0)

@@ -11,8 +11,8 @@ first operand, counted by a copy of the width tape.
 -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.LogHalf
-open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog
-open SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTArith
+open Cslib Turing SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog
+open SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTArith
 
 /-! ### Shared bit facts -/
 
@@ -29,8 +29,8 @@ theorem carryOp_lowOp (b : Bool) : ∀ a : List Bool,
       List.headD_cons, List.tail_cons, ih, lowOp, Bool.false_eq_true, ite_false]
 
 theorem bitsBE_succ (n x : ℕ) :
-    IR.bitsBE (n + 1) x = IR.bitsBE n (x / 2) ++ [x.testBit 0] := by
-  unfold IR.bitsBE
+    Component.bitsBE (n + 1) x = Component.bitsBE n (x / 2) ++ [x.testBit 0] := by
+  unfold Component.bitsBE
   rw [List.range_succ_eq_map, List.map_cons, List.reverse_cons, List.map_map]
   congr 2
   apply List.map_congr_left
@@ -55,7 +55,7 @@ theorem toNat_testBit_zero (x : ℕ) : (x.testBit 0).toNat = x % 2 := by
 /-- Rotation of a `K`-bit word by one bit to the right. -/
 def half (K x : ℕ) : ℕ := if K = 0 then 0 else x % 2 * 2 ^ (K - 1) + x / 2
 
-def halfIr : IR where
+def halfIr : Component where
   name := "WordHalf"
   params := ["K"]
   inputs := [pt "x" 1 "K", pt "y" 1 "K"]
@@ -72,7 +72,7 @@ theorem half_lt (K x : ℕ) (hx : x < 2 ^ K) : half K x < 2 ^ K := by
     have : x / 2 < 2 ^ n := by omega
     rcases Nat.mod_two_eq_zero_or_one x with h2 | h2 <;> rw [h2] <;> omega
 
-theorem halfIr_env (K : ℕ) : halfIr.env [K] "K" = K := by simp [halfIr, IR.env]
+theorem halfIr_env (K : ℕ) : halfIr.env [K] "K" = K := by simp [halfIr, Component.env]
 
 theorem half_inputs {ps : List ℕ} {xs : List (List ℕ)} (h : halfIr.Admissible ps xs) :
     ∃ K x y, ps = [K] ∧ xs = [[x], [y]] ∧ x < 2 ^ K ∧ y < 2 ^ K := by
@@ -81,7 +81,7 @@ theorem half_inputs {ps : List ℕ} {xs : List (List ℕ)} (h : halfIr.Admissibl
   change xs.length = 2 at hxs
   match ps, xs, hps, hxs with
   | [K], [X, Y], _, _ =>
-    simp [halfIr, pt, IR.env, Size.eval] at hs
+    simp [halfIr, pt, Component.env, Size.eval] at hs
     obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp hs.1.1
     obtain ⟨y, rfl⟩ := List.length_eq_one_iff.mp hs.2.1
     exact ⟨K, x, y, rfl, rfl, hs.1.2 x (by simp), hs.2.2 y (by simp)⟩
@@ -89,7 +89,7 @@ theorem half_inputs {ps : List ℕ} {xs : List (List ℕ)} (h : halfIr.Admissibl
 theorem half_shaped : halfIr.OutputsShaped := by
   intro ps xs h cs _
   obtain ⟨K, x, y, rfl, rfl, hx, -⟩ := half_inputs h
-  simp [IR.Shaped, halfIr, pt, IR.env, Size.eval, par, port, half_lt K x hx]
+  simp [Component.Shaped, halfIr, pt, Component.env, Size.eval, par, port, half_lt K x hx]
 
 /-- Tape 0 holds the width, tapes 1 and 2 the operands, tape 3 is scratch. -/
 abbrev HP := Prog 4
@@ -118,22 +118,22 @@ theorem half_ob : halfProg.Obl := by
   exact .seq (.prim _) (.ifBlank _ (.prim _) hb)
 
 def halfInit (K x y : ℕ) : HS :=
-  fun i => [IR.bitsBE (Nat.size K) K, IR.bitsBE K x, IR.bitsBE K y].getD i.val []
+  fun i => [Component.bitsBE (Nat.size K) K, Component.bitsBE K x, Component.bitsBE K y].getD i.val []
 
 theorem half_input_eq (K x y : ℕ) : halfIr.inputStore 4 [K] [[x],[y]] = halfInit K x y := by
   funext i
-  simp [halfInit, IR.inputStore, IR.words, halfIr, pt, Size.eval, IR.env]
+  simp [halfInit, Component.inputStore, Component.words, halfIr, pt, Size.eval, Component.env]
 
 theorem half_output_eq (K v : ℕ) :
-    halfIr.outputStore 4 [K] [[v]] = fun i => [[], IR.bitsBE K v].getD i.val [] := by
+    halfIr.outputStore 4 [K] [[v]] = fun i => [[], Component.bitsBE K v].getD i.val [] := by
   funext i
-  simp [IR.outputStore, IR.words, halfIr, pt, Size.eval, IR.env]
+  simp [Component.outputStore, Component.words, halfIr, pt, Size.eval, Component.env]
 
 theorem rotate_word (n x : ℕ) (hx : x < 2 ^ (n + 1)) :
-    x.testBit 0 :: IR.bitsBE n (x / 2) = IR.bitsBE (n + 1) (half (n + 1) x) := by
+    x.testBit 0 :: Component.bitsBE n (x / 2) = Component.bitsBE (n + 1) (half (n + 1) x) := by
   apply eq_bitsBE (by simp)
   have hx2 : x / 2 < 2 ^ n := by rw [pow_succ] at hx; omega
-  rw [bitsVal, IR.length_bitsBE, bitsVal_bitsBE_of_lt hx2, toNat_testBit_zero]
+  rw [bitsVal, Component.length_bitsBE, bitsVal_bitsBE_of_lt hx2, toNat_testBit_zero]
   simp [half]
 
 theorem half_run (ps : List ℕ) (xs : List (List ℕ)) (h : halfIr.Admissible ps xs) :
@@ -148,19 +148,19 @@ theorem half_run (ps : List ℕ) (xs : List (List ℕ)) (h : halfIr.Admissible p
     fin_cases i <;> rfl
   obtain ⟨n, rfl⟩ : ∃ n, K = n + 1 := ⟨K - 1, by omega⟩
   have hn : (Function.update (halfInit (n+1) x y) 0 []) 1 ≠ [] := by
-    simp [halfInit, IR.bitsBE]
+    simp [halfInit, Component.bitsBE]
   rw [ite_eq_right hn]
-  have h1 : (halfInit (n+1) x y) 1 = IR.bitsBE n (x / 2) ++ [x.testBit 0] := by
+  have h1 : (halfInit (n+1) x y) 1 = Component.bitsBE n (x / 2) ++ [x.testBit 0] := by
     rw [← bitsBE_succ]; rfl
-  have h2 : (halfInit (n+1) x y) 2 = IR.bitsBE (n+1) y := rfl
+  have h2 : (halfInit (n+1) x y) 2 = Component.bitsBE (n+1) y := rfl
   have h3 : (halfInit (n+1) x y) 3 = [] := rfl
-  have hz : (carryOp zeroOp (IR.bitsBE (n+1) y) (IR.bitsBE (n+1) y)).2 =
+  have hz : (carryOp zeroOp (Component.bitsBE (n+1) y) (Component.bitsBE (n+1) y)).2 =
       List.replicate (n+1) false := by
-    rw [carryOp_zeroOp_snd, IR.length_bitsBE]
+    rw [carryOp_zeroOp_snd, Component.length_bitsBE]
   rw [← rotate_word n x hx]
   generalize x.testBit 0 = b at h1 ⊢
-  have hlA : (IR.bitsBE n (x / 2)).length = n := IR.length_bitsBE _ _
-  generalize IR.bitsBE n (x / 2) = a at h1 hlA ⊢
+  have hlA : (Component.bitsBE n (x / 2)).length = n := Component.length_bitsBE _ _
+  generalize Component.bitsBE n (x / 2) = a at h1 hlA ⊢
   subst hlA
   have hm : (List.replicate (a.length+1) false ++ [true]).tail =
       List.replicate a.length false ++ [true] := by
@@ -184,8 +184,8 @@ theorem half_width (K : ℕ) : maxLen (halfInit K 0 0) = K := by
     apply ArithAddTM.length_getD_le
     simp [ArithAddTM.size_le_self]
   · have h := length_le_maxLen (halfInit K 0 0) 1
-    change (IR.bitsBE K 0).length ≤ _ at h
-    rwa [IR.length_bitsBE] at h
+    change (Component.bitsBE K 0).length ≤ _ at h
+    rwa [Component.length_bitsBE] at h
 
 theorem half_time :
     ∃ C, 0 < C ∧ ∀ ps, ps.length = halfIr.params.length →
@@ -212,11 +212,11 @@ noncomputable def halfImpl : Impl halfIr where
   label := "tm"
   cost := "K"
   steps ps := exactTime halfProg (canon halfIr 4 ps)
-  size := 6 * halfProg.size * 3 ^ 4 * IRMachine.entryBits 4 halfProg.size
+  size := 6 * halfProg.size * 3 ^ 4 * ComponentMachine.entryBits 4 halfProg.size
   shaped := half_shaped
   machine := ⟨_, implements_prog_direct _ _ half_wf half_cf (P := ∅) (by simp)
     (ObP.of_obl half_ob half_cf (by simp)) (fun _ => rfl) half_run,
-    show (3 : ℕ) ≤ 4 by decide, by rw [descLen_toIR, card_state]⟩
+    show (3 : ℕ) ≤ 4 by decide, by rw [descLen_toComponent, card_state]⟩
   tight := half_time
 
 section HalfField
@@ -253,11 +253,11 @@ end HalfField
 
 /-- The oriented magnitude of `x`, truncated to `Nat.size K` bits, times the oriented `y`. -/
 def mulValue (K x y : ℕ) : ℕ :=
-  let b := hd (IR.bitsBE K x)
+  let b := hd (Component.bitsBE K x)
   if K = 0 then 0 else
     Short.adjust K x b % 2 ^ Nat.size K * Short.adjust K y b % modQ K
 
-def mulIr : IR where
+def mulIr : Component where
   name := "LogMul"
   params := ["K"]
   inputs := [pt "x" 1 "K", pt "y" 1 "K"]
@@ -272,13 +272,13 @@ theorem mulValue_lt (K x y : ℕ) : mulValue K x y < 2 ^ K := by
   simp only [mulValue, h, ite_false]
   exact (Nat.mod_lt _ hl).trans hu
 
-theorem mulIr_env (K : ℕ) : mulIr.env [K] "K" = K := by simp [mulIr, IR.env]
+theorem mulIr_env (K : ℕ) : mulIr.env [K] "K" = K := by simp [mulIr, Component.env]
 
 theorem mul_shaped : mulIr.OutputsShaped := by
   intro ps xs h cs _
   have hps : ps.length = 1 := h.1
   obtain ⟨K, rfl⟩ := List.length_eq_one_iff.mp hps
-  simp [IR.Shaped, mulIr, pt, IR.env, Size.eval, par, mulValue_lt]
+  simp [Component.Shaped, mulIr, pt, Component.env, Size.eval, par, mulValue_lt]
 
 theorem mul_inputs {ps : List ℕ} {xs : List (List ℕ)} (h : mulIr.Admissible ps xs) :
     ∃ K x y, ps = [K] ∧ xs = [[x], [y]] ∧ x < 2 ^ K ∧ y < 2 ^ K := by
@@ -287,7 +287,7 @@ theorem mul_inputs {ps : List ℕ} {xs : List (List ℕ)} (h : mulIr.Admissible 
   change xs.length = 2 at hxs
   match ps, xs, hps, hxs with
   | [K], [X, Y], _, _ =>
-    simp [mulIr, pt, IR.env, Size.eval] at hs
+    simp [mulIr, pt, Component.env, Size.eval] at hs
     obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp hs.1.1
     obtain ⟨y, rfl⟩ := List.length_eq_one_iff.mp hs.2.1
     exact ⟨K, x, y, rfl, rfl, hs.1.2 x (by simp), hs.2.2 y (by simp)⟩
@@ -364,11 +364,11 @@ theorem one_word (K : ℕ) : List.replicate K false ++ [true] = wide K 1 :=
 
 theorem run_lowBit {s : S} (h : Holds K x y r s) :
     run lowBit s = Function.update s 7 (List.replicate (K + 1) (x.testBit 0)) := by
-  have h1 : s 1 = IR.bitsBE K (x / 2) ++ [x.testBit 0] := by rw [h.lhs, wide, bitsBE_succ]
-  have h6 : s 6 = List.replicate (IR.bitsBE K (x / 2)).length false ++ [true] := by
-    rw [h.one, IR.length_bitsBE, one_word]
-  have hl := carryOp_lowOp (x.testBit 0) (IR.bitsBE K (x / 2))
-  rw [← h1, ← h6, IR.length_bitsBE] at hl
+  have h1 : s 1 = Component.bitsBE K (x / 2) ++ [x.testBit 0] := by rw [h.lhs, wide, bitsBE_succ]
+  have h6 : s 6 = List.replicate (Component.bitsBE K (x / 2)).length false ++ [true] := by
+    rw [h.one, Component.length_bitsBE, one_word]
+  have hl := carryOp_lowOp (x.testBit 0) (Component.bitsBE K (x / 2))
+  rw [← h1, ← h6, Component.length_bitsBE] at hl
   simp only [lowBit, run_seqs_cons, run_seqs_nil, run_prim, Prim.apply, Function.update_self,
     Function.update_of_ne (show (6 : Fin 9) ≠ 7 by decide), hl, Function.update_idem]
 
@@ -400,7 +400,7 @@ theorem run_dbl (hk : 0 < K) (hy : y < modQ K) {s : S} (h : Holds K x y r s) :
 
 theorem run_shift (hx : x < 2 ^ K) {s : S} (h : Holds K x y r s) :
     Holds K (x / 2) y r (run shift s) := by
-  have h1 : s 1 = IR.bitsBE K (x / 2) ++ [x.testBit 0] := by rw [h.lhs, wide, bitsBE_succ]
+  have h1 : s 1 = Component.bitsBE K (x / 2) ++ [x.testBit 0] := by rw [h.lhs, wide, bitsBE_succ]
   have hx2 : x / 2 < 2 ^ K := by omega
   have ht : (carryOp takeOp' (s 1) (false :: s 1)).2 = wide K (x / 2) := by
     rw [carryOp_takeOp'_take _ _ (by simp), h1, ← widen hx2]
@@ -464,19 +464,19 @@ theorem run_rounds (hk : 0 < K) (a y0 : ℕ) (ha : a < 2 ^ K) (_hy0 : y0 < modQ 
 
 /-- The store before the loop. -/
 def start (K x y : ℕ) : S :=
-  Function.update (Function.update (initial K x y) 8 (IR.bitsBE (Nat.size K) K)) 0 []
+  Function.update (Function.update (initial K x y) 8 (Component.bitsBE (Nat.size K) K)) 0 []
 
 theorem run_pre (hk : 0 < K) (hx : x < 2 ^ K) (hy : y < 2 ^ K) :
-    Holds K (adjust K x (hd (IR.bitsBE K x))) (adjust K y (hd (IR.bitsBE K x)) % modQ K) 0
-      (run pre (start K x y)) ∧ run pre (start K x y) 8 = IR.bitsBE (Nat.size K) K := by
+    Holds K (adjust K x (hd (Component.bitsBE K x))) (adjust K y (hd (Component.bitsBE K x)) % modQ K) 0
+      (run pre (start K x y)) ∧ run pre (start K x y) 8 = Component.bitsBE (Nat.size K) K := by
   have ⟨hl, hu⟩ := modulus hk
-  have sx : start K x y 1 = IR.bitsBE K x := rfl
-  have sy : start K x y 2 = IR.bitsBE K y := rfl
+  have sx : start K x y 1 = Component.bitsBE K x := rfl
+  have sy : start K x y 2 = Component.bitsBE K y := rfl
   obtain ⟨h0, h1, h2⟩ := run_orient .times (start K x y) sx sy hx hy
   have hp := run_pad _ (h0.trans rfl) h1 h2 (adjust_lt hx _) (adjust_lt hy _)
   simp only [flipX, flipY] at hp
-  have hya : adjust K y (hd (IR.bitsBE K x)) < 2 * modQ K := by
-    have := adjust_lt hy (hd (IR.bitsBE K x))
+  have hya : adjust K y (hd (Component.bitsBE K x)) < 2 * modQ K := by
+    have := adjust_lt hy (hd (Component.bitsBE K x))
     have e : modQ K = 2 ^ K - 1 := rfl
     omega
   refine ⟨?_, ?_⟩
@@ -486,18 +486,18 @@ theorem run_pre (hk : 0 < K) (hx : x < 2 ^ K) (hy : y < 2 ^ K) :
   · rw [run_eq_of_preserves _ pre_cf pre_pres8]; rfl
 
 theorem run_main (hk : 0 < K) (hx : x < 2 ^ K) (hy : y < 2 ^ K) :
-    run mulMain (start K x y) = fun i => [[], IR.bitsBE K (mulValue K x y)].getD i.val [] := by
+    run mulMain (start K x y) = fun i => [[], Component.bitsBE K (mulValue K x y)].getD i.val [] := by
   obtain ⟨hp, h8⟩ := run_pre hk hx hy
-  set b := hd (IR.bitsBE K x)
+  set b := hd (Component.bitsBE K x)
   have ⟨hl, hu⟩ := modulus hk
   have h0 : Holds K (adjust K x b / 2 ^ 0) (2 ^ 0 * (adjust K y b % modQ K) % modQ K)
       (adjust K x b % 2 ^ 0 * (adjust K y b % modQ K) % modQ K) (run pre (start K x y)) := by
     simpa [Nat.mod_mod, Nat.mod_one] using hp
   have hr := run_rounds hk (adjust K x b) (adjust K y b % modQ K) (adjust_lt hx _)
-    (Nat.mod_lt _ hl) (Nat.size K) 0 _ h0 (by rw [h8, IR.length_bitsBE])
+    (Nat.mod_lt _ hl) (Nat.size K) 0 _ h0 (by rw [h8, Component.length_bitsBE])
   simp only [zero_add] at hr
   rw [mulMain, run_seqs_cons, run_seqs_cons, run_seqs_nil, run_loop_roundStep, h8,
-    IR.length_bitsBE, post, run_seq]
+    Component.length_bitsBE, post, run_seq]
   have hv : adjust K x b % 2 ^ Nat.size K * (adjust K y b % modQ K) % modQ K =
       mulValue K x y := by
     simp only [mulValue, Nat.ne_of_gt hk, ite_false, Nat.mul_mod_mod, b]
@@ -509,12 +509,12 @@ def mulInit (K x y : ℕ) : S := initial K x y
 
 theorem mul_input_eq (K x y : ℕ) : mulIr.inputStore 9 [K] [[x],[y]] = initial K x y := by
   funext i
-  simp [initial, IR.inputStore, IR.words, mulIr, pt, Size.eval, IR.env]
+  simp [initial, Component.inputStore, Component.words, mulIr, pt, Size.eval, Component.env]
 
 theorem mul_output_eq (K v : ℕ) :
-    mulIr.outputStore 9 [K] [[v]] = fun i => [[], IR.bitsBE K v].getD i.val [] := by
+    mulIr.outputStore 9 [K] [[v]] = fun i => [[], Component.bitsBE K v].getD i.val [] := by
   funext i
-  simp [IR.outputStore, IR.words, mulIr, pt, Size.eval, IR.env]
+  simp [Component.outputStore, Component.words, mulIr, pt, Size.eval, Component.env]
 
 theorem start_eq (K x y : ℕ) :
     run (.seq (.prim (.copy 8 0)) (.prim (.clear 0)) : P) (initial K x y) = start K x y := rfl
@@ -651,12 +651,12 @@ theorem mul_time :
   have h4' := loop_len 8 mulStep step_cf step_free h3.2
   have h5 := lf_bound post post_cf post_free h4'
   obtain ⟨hp, h8⟩ := run_pre hkp (show 0 < 2 ^ K by positivity) (show 0 < 2 ^ K by positivity)
-  rw [h8, IR.length_bitsBE] at h4 h4' h5
+  rw [h8, Component.length_bitsBE] at h4 h4' h5
   rw [pcount_pre] at h3 h4 h4' h5
   rw [pcount_step] at h4 h4' h5
   rw [pcount_post] at h5
   have hlow := le_exactTime_loop 8 3 mulStep step_cf (by decide) step_pres3 (run pre (start K 0 0))
-  rw [h8, IR.length_bitsBE, hp.modulus, length_wide] at hlow
+  rw [h8, Component.length_bitsBE, hp.modulus, length_wide] at hlow
   set n := Nat.size K
   set c := Nat.clog 2 K
   have hn1 : n ≤ c + 1 := size_le_clog K
@@ -693,17 +693,17 @@ noncomputable def mulImpl : Impl mulIr where
   label := "tm"
   cost := mulCost
   steps ps := exactTime mulProg (canon mulIr 9 ps)
-  size := 6 * mulProg.size * 3 ^ 9 * IRMachine.entryBits 9 mulProg.size
+  size := 6 * mulProg.size * 3 ^ 9 * ComponentMachine.entryBits 9 mulProg.size
   shaped := mul_shaped
   machine := ⟨_, implements_prog_direct _ _ mul_wf mul_cf (P := ∅) (by simp)
     (ObP.of_obl mul_ob mul_cf (by simp)) (fun _ => rfl) mul_run,
-    show (3 : ℕ) ≤ 9 by decide, by rw [descLen_toIR, card_state]⟩
+    show (3 : ℕ) ≤ 9 by decide, by rw [descLen_toComponent, card_state]⟩
   tight := mul_time
 
 section MulField
 open SigabaNeo.Lattices
 
-/-- On signed operands with `zabs x ≤ K` the IR multiplies in `ZMod (2^K - 1)`. -/
+/-- On signed operands with `zabs x ≤ K` the Component multiplies in `ZMod (2^K - 1)`. -/
 theorem mul_eq {K : ℕ} [NeZero (modQ K)] (hk : 0 < K) (x y : ZMod (modQ K))
     (hx : zabs x ≤ K) : mulValue K x.val y.val = (x * y).val := by
   have hmag := Short.magnitude hk x
@@ -719,7 +719,7 @@ end MulField
 end AdvancedCryptography.ExpLUT.Arch.LogHalf
 
 namespace AdvancedCryptography.ExpLUT.Arch
-open SigabaNeo.Graph
+open SigabaNeo.Circuit
 
 def LogMul := LogHalf.mulIr
 def WordHalf := LogHalf.halfIr

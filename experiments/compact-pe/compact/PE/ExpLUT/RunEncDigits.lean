@@ -13,7 +13,7 @@ noncomputable section
 set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Digits
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Schoolbook
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Schoolbook
 
 def decode (x : RB) : Node :=
   .call ⟨GDec, GDec.tm⟩ [1,1,"K"]
@@ -165,7 +165,7 @@ theorem out_decode {x : RB} {r j c : ℕ} (v : Rg D) (hr : Rep D κ s σ)
     by rw [hp]; rfl
   have hwidth : (pt "y" (.mul "n" "N") "K").width.eval 0 (GDec.env (pvOf κ env [1,1,"K"])) = D.K :=
     by rw [hp]; rfl
-  have h := run_call_1_1 (explutGraph S) κ H (op := ⟨GDec, GDec.tm⟩) (ps := [1,1,"K"])
+  have h := run_call_1_1 (explutCircuit S) κ H (op := ⟨GDec, GDec.tm⟩) (ps := [1,1,"K"])
     (s := s) (env := env) (r0 := ⟨x.name,a⟩) (r := ⟨RB.x1.name,⟨0,[]⟩⟩)
     (p0 := pt "y" (.mul "n" "N") "K") (Y := fun _ => rlist 1 D.K D.K (fun i => scalar D (slice v c i)))
     rfl rfl (hr x) (by simp only [ha, hcount, size_rb]; exact hb)
@@ -185,7 +185,7 @@ theorem out_scatter {src dst : Index} {i q : ℕ} (hr : Rep D κ s σ)
       (Function.update σ .VA (pack D (Function.update (flat D (σ .VA)) q
         (flat D (σ .x1) i)))) := by
   have hb := hi.trans_le (space D κ)
-  have h := run_copy (explutGraph S) κ H (s := s) (env := env)
+  have h := run_copy (explutCircuit S) κ H (s := s) (env := env)
     (d := ⟨RB.VA.name,dst⟩) (src := ⟨RB.x1.name,src⟩) (c := 1)
     (hr .x1) (by simp only [hs,Size.eval,size_rb]; exact hb)
     (hr .VA) (RB.buffer S .VA) (by simp only [hd,Size.eval,size_rb]; exact hq)
@@ -209,7 +209,7 @@ theorem scatter_loop {r j c : ℕ} (old : ℕ → Rg D) (v : Rg D)
   have init : I 0 s := ⟨hr, fun _ _ => rfl⟩
   have hK : ("K" : Size).eval κ env = D.K := hk
   suffices step : ∀ i < ("K" : Size).eval κ env, ∀ t, I i t →
-      ∃ b, Node.run (explutGraph S) κ H scatter (bindVar env "i" i) t =
+      ∃ b, Node.run (explutCircuit S) κ H scatter (bindVar env "i" i) t =
         pure b ∧ I (i+1) b by
     obtain ⟨t,ht,hr',hl⟩ := ex_loop init step
     rw [hK, panel_next] at hr'
@@ -249,7 +249,7 @@ theorem emit {x : RB} (v : Rg D) (hr : Rep D κ s σ)
       fun _ _ => rfl⟩
   have hN : ("N" : Size).eval κ env = D.N := hn
   suffices step : ∀ c < ("N" : Size).eval κ env, ∀ t, I c t →
-      ∃ b, Node.run (explutGraph S) κ H (.seq [decode x, .loop "i" "K" scatter])
+      ∃ b, Node.run (explutCircuit S) κ H (.seq [decode x, .loop "i" "K" scatter])
         (bindVar env "ci" c) t = pure b ∧ I (c+1) b by
     obtain ⟨t,ht,w,hr',hl⟩ := ex_loop init step
     unfold state at hr'
@@ -295,7 +295,7 @@ theorem run {x : RB} (f : ℕ → Rg D) (hr : Rep D κ s σ)
     exact ⟨σ .x1, by simpa only [state, he, Function.update_eq_self] using hr, fun _ _ => rfl⟩
   have hC : ("C2" : Size).eval κ env = C2 D := hc
   suffices hrow : ∀ j < ("C2" : Size).eval κ env, ∀ t, I (j * C2 D) t →
-      ∃ t', Node.run (explutGraph S) κ H (.loop "r" 2 (one x)) (bindVar env "j" j) t =
+      ∃ t', Node.run (explutCircuit S) κ H (.loop "r" 2 (one x)) (bindVar env "j" j) t =
         pure t' ∧ I ((j + 1) * C2 D) t' by
     obtain ⟨t, ht, w, hrep, hl⟩ := ex_loop (I := fun j => I (j * C2 D)) hi hrow
     rw [hC] at hrep
@@ -304,7 +304,7 @@ theorem run {x : RB} (f : ℕ → Rg D) (hr : Rep D κ s σ)
   rw [hC] at hj
   let e := bindVar env "j" j
   suffices step : ∀ r < (2 : Size).eval κ e, ∀ a, I (j * C2 D + r * D.K) a →
-      ∃ b, Node.run (explutGraph S) κ H (one x) (bindVar e "r" r) a =
+      ∃ b, Node.run (explutCircuit S) κ H (one x) (bindVar e "r" r) a =
         pure b ∧ I (j * C2 D + (r+1)*D.K) b by
     have hz : I (j * C2 D + 0 * D.K) t := by simpa
     obtain ⟨b, hb, hi'⟩ := ex_loop (I := fun r => I (j * C2 D + r * D.K)) hz step

@@ -480,7 +480,7 @@ def simPage : Page explut 0 where
   stable κ := simStable (Dk κ) (Dk 0) κ 0 ((simModel 0).arguments.formulas)
   valid := by decide +kernel
 
-/-- Size reductions in the construction, checked against the same graph and ring as the pages. -/
+/-- Size reductions in the construction, checked against the same circuit and ring as the pages. -/
 def parameters : Header explut :=
   .fixed .w "S" (by decide +kernel) (by
     intro κ

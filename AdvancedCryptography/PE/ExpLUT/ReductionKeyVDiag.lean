@@ -1,7 +1,7 @@
 import PE.ExpLUT.ReductionKeyVMath
 
 /-!
-# Diagonal loops of the key graph
+# Diagonal loops of the key circuit
 
 The same invariant applies to the copies that initialize the last rows of the first
 block and to the subtractions in each subsequent block. Both loops leave all other
@@ -15,7 +15,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib Matrix
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Matrix
 open Arch Dim Arch.EncRun Oracle
 
 /-! ### Names for the nodes of `vSeg` -/
@@ -86,9 +86,9 @@ theorem VOther.trans {F G H : String → List ℕ} (h : VOther F G) (k : VOther 
 theorem v_loop {v : String} {sz : Size} {n : ℕ} {body : Node}
     {I : ℕ → (String → List ℕ) → Prop} (hn : sz.eval kA env = n) (h0 : I 0 F)
     (hs : ∀ k < n, ∀ G, I k G →
-      ∃ H, Node.run (rgraph C A kA a) kA HB body (bindVar env v k) (Eg C G ++ s.prefixed ap) =
+      ∃ H, Node.run (rcircuit C A kA a) kA HB body (bindVar env v k) (Eg C G ++ s.prefixed ap) =
         pure (Eg C H ++ s.prefixed ap) ∧ I (k + 1) H) :
-    ∃ G, Node.run (rgraph C A kA a) kA HB (.loop v sz body) env (Eg C F ++ s.prefixed ap) =
+    ∃ G, Node.run (rcircuit C A kA a) kA HB (.loop v sz body) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C G ++ s.prefixed ap) ∧ I n G := by
   have h := kx_loop (C := C) (A := A) (kA := kA) (a := a) (s := s) (i := v)
     (sz := sz) (body := body) (env := env) (I := I) h0 (by rw [hn]; exact hs)
@@ -115,7 +115,7 @@ theorem vDiag_loop {body : Node} {o : ℕ} {φ : Rg C.D → Rg C.D}
     (hr : KRep C F σ) (h1 : σ .one 0 = 1)
     (hs : ∀ i < C2 C.D, ∀ G τ, KRep C G τ → τ .one 0 = 1 →
       VDiagAction C A kA a s body (bindVar env "c" i) G τ (o + i * (C2 C.D + 1)) φ) :
-    ∃ G, Node.run (rgraph C A kA a) kA HB (.loop "c" (oc C "C2") body) env
+    ∃ G, Node.run (rcircuit C A kA a) kA HB (.loop "c" (oc C "C2") body) env
         (Eg C F ++ s.prefixed ap) = pure (Eg C G ++ s.prefixed ap) ∧
       VDiagDone C F σ o φ (C2 C.D) G := by
   refine v_loop (I := VDiagDone C F σ o φ) (by sze)
@@ -132,7 +132,7 @@ theorem vDiag_loop {body : Node} {o : ℕ} {φ : Rg C.D → Rg C.D}
 /-! ### The two instances -/
 
 theorem vDiag_init (hr : KRep C F σ) (h1 : σ .one 0 = 1) :
-    ∃ G, Node.run (rgraph C A kA a) kA HB (.loop "c" (oc C "C2") (vInitCopy C)) env
+    ∃ G, Node.run (rcircuit C A kA a) kA HB (.loop "c" (oc C "C2") (vInitCopy C)) env
         (Eg C F ++ s.prefixed ap) = pure (Eg C G ++ s.prefixed ap) ∧
       VDiagDone C F σ (nR C.D) (fun _ ↦ 1) (C2 C.D) G := by
   refine vDiag_loop hr h1 ?_
@@ -162,7 +162,7 @@ theorem vDiag_sub_index (C : Consts) (env : String → ℕ) (kA : ℕ)
 theorem vDiag_sub (env : String → ℕ)
     (t : Fin (setting C.D).b) (j : Fin (setting C.D).E.W)
     (hj : 2 ^ t.val + j.val < 2 ^ C.D.b) (hr : KRep C F σ) (h1 : σ .one 0 = 1) :
-    ∃ G, Node.run (rgraph C A kA a) kA HB (.loop "c" (oc C "C2") (vSub C))
+    ∃ G, Node.run (rcircuit C A kA a) kA HB (.loop "c" (oc C "C2") (vSub C))
         (bindVar (bindVar env "t" t) "j" j) (Eg C F ++ s.prefixed ap) =
           pure (Eg C G ++ s.prefixed ap) ∧
       VDiagDone C F σ ((2 ^ t.val + j.val) * nV C.D + ηRow C.D j ((helperMap C.D).fwd t) * C2 C.D)

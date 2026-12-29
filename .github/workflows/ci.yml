@@ -47,22 +47,28 @@ jobs:
           lake build SigabaNeo SigabaNeoDSL SigabaNeoStd.Encode.Enum
           lake env lean tests/Standings.lean
           ./bin/sigaba doctor --json
-      - name: Check the cryptography interfaces, graph costs and both graph submissions
+      - name: Check the cryptography interfaces, circuit costs and both circuit submissions
         run: |
           lake build SigabaNeoStd.Tests.DecisionLPN SigabaNeoStd.Tests.OracleModels.SizedPRF \
             SigabaNeoStd.Tests.OracleModels.AccessModes SigabaNeoStd.Oracles.PseudorandomOracle \
             SigabaNeoStd.Oracles.RandomOracle.Implementation \
-            SigabaNeoStd.Lattices.PKE.Regev SigabaNeoStd.Graph.Examples.PolyMul \
-            SigabaNeoStd.Graph.ExactReport SigabaNeoDSL.Tests.Examples \
+            SigabaNeoStd.Lattices.PKE.Regev SigabaNeoStd.Circuit.Examples.PolyMul \
+            SigabaNeoStd.Circuit.ExactReport SigabaNeoDSL.Tests.Examples \
             SigabaNeoStd.Tests.Submission.Schoolbook SigabaNeoStd.Tests.Submission.Transform
-          lake env lean tests/Graph.lean
+          lake build SigabaNeoStd.Circuit.Interaction SigabaNeoDSL.Tests.Submission.Immediate SigabaNeoStd.Circuit.Examples.Compose \
+            SigabaNeoStd.Circuit.Examples.FixedSubmission SigabaNeoStd.Circuit.Examples.Fixed \
+            SigabaNeoStd.Circuit.Bridge
+          lake env lean tests/Circuit.lean
+          lake env lean tests/Quiet.lean
+          lake env lean tests/FixedCircuits.lean
+          lake env lean tests/FixedRejections.lean
           lake env lean tests/Paper.lean
           lake env lean tests/Submission.lean
-          python3 -B -m unittest -v python.tests.test_graph
+          python3 -B -m unittest -v python.tests.test_circuit
           python3 -B -m unittest -v python.tests.test_submission.Submission.test_declaration_names_match_the_file
           cd AdvancedCryptography
           lake build
-          lake env lean ../tests/VerifiedGraphs.lean
+          lake env lean ../tests/VerifiedCircuits.lean
           lake env lean ../tests/OracleModels.lean
           cd ..
           lake -d AssumptionLedger build
@@ -72,28 +78,28 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: graph-review-base
-          # Keep the existing cache namespace so the base ledger snapshot remains available.
+          # Keep the ledger snapshot in the original cache. Circuit reports use separate filenames.
           key: graph-reports-v2-${{ github.event.pull_request.base.sha }}
-      - name: Generate and check the construction PDFs, graph pages and IR changes
+      - name: Generate and check the construction PDFs, circuit pages and Component changes
         shell: bash
         run: |
           set -euo pipefail
-          render_graph_report() {
+          render_circuit_report() {
             local name="$1" project="$2" module="$3" theorem="$4"
             local -a previous=()
-            if [[ -f "graph-review-base/$name.json" ]]; then
-              previous=(--previous "graph-review-base/$name.json")
+            if [[ -f "graph-review-base/$name-circuit.json" ]]; then
+              previous=(--previous "graph-review-base/$name-circuit.json")
             else
-              echo "No base report for $name. All IRs are listed as new." >> "$GITHUB_STEP_SUMMARY"
+              echo "No base report for $name. All Components are listed as new." >> "$GITHUB_STEP_SUMMARY"
             fi
-            ./bin/sigaba graph report --project "$project" --module "$module" \
-              --submission "$theorem" --out "graph-review/$name" "${previous[@]}" --pdf --json
-            ./bin/sigaba graph check-tex --project "$project" --module "$module" \
-              --submission "$theorem" "graph-review/$name/document.tex" --json
+            ./bin/sigaba circuit report --project "$project" --module "$module" \
+              --submission "$theorem" --out "circuit-review/$name" "${previous[@]}" --pdf --json
+            ./bin/sigaba circuit check-tex --project "$project" --module "$module" \
+              --submission "$theorem" "circuit-review/$name/document.tex" --json
           }
-          render_graph_report regev . SigabaNeoStd.Lattices.PKE.Regev SigabaNeo.Lattices.PKE.Regev
-          render_graph_report explut AdvancedCryptography PE.ExpLUT AdvancedCryptography.ExpLUT
-          ./bin/sigaba ledger snapshot --out graph-review/assumption-ledger.json --json
+          render_circuit_report regev . SigabaNeoStd.Lattices.PKE.Regev SigabaNeo.Lattices.PKE.Regev
+          render_circuit_report explut AdvancedCryptography PE.ExpLUT AdvancedCryptography.ExpLUT
+          ./bin/sigaba ledger snapshot --out circuit-review/assumption-ledger.json --json
           if [[ -f "graph-review-base/assumption-ledger.json" ]]; then
             ./bin/sigaba ledger check-append --base graph-review-base/assumption-ledger.json --json
           else
@@ -102,9 +108,9 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             mkdir -p graph-review-base
             for name in regev explut; do
-              cp "graph-review/$name/report.json" "graph-review-base/$name.json"
+              cp "circuit-review/$name/report.json" "graph-review-base/$name-circuit.json"
             done
-            cp "graph-review/assumption-ledger.json" "graph-review-base/assumption-ledger.json"
+            cp "circuit-review/assumption-ledger.json" "graph-review-base/assumption-ledger.json"
           fi
       - name: Cache main branch reports for subsequent reviews
         if: github.event_name == 'push'
@@ -112,11 +118,11 @@ jobs:
         with:
           path: graph-review-base
           key: graph-reports-v2-${{ github.sha }}
-      - name: Upload graph pages, PDFs, LaTeX and IR changes
+      - name: Upload circuit pages, PDFs, LaTeX and Component changes
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: graph-review
-          path: graph-review/
+          name: circuit-review
+          path: circuit-review/
           if-no-files-found: error
       - name: Build independent projects and verify positive and negative submissions
         run: |

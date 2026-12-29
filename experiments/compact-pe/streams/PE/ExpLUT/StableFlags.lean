@@ -1,10 +1,10 @@
-import PE.ExpLUT.StableIR
+import PE.ExpLUT.StableComponent
 import PE.ExpLUT.StreamRoute
 
 /-! # Canonical controls for whole-word routing -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.StableRoute
-open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.IRMachines
+open Cslib Turing SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.ComponentMachines
 open FrameRead (Word Cmd changeTape readNext readEnd clearLast)
 open PaddedFlood (idle right left erase overwrite)
 
@@ -46,16 +46,16 @@ theorem rail (D : Dims) (u : Bool) {i : ℕ} (hi : i < D.K) :
       simp
 
 def tag (D : Dims) (u : Bool) : List Target :=
-  (IR.bitsBE D.K (flag D u).val).zip (IR.bitsBE D.K 1)
+  (Component.bitsBE D.K (flag D u).val).zip (Component.bitsBE D.K 1)
 
 def Uniform (t : List Target) (u : Bool) :=
   ∀ a ∈ t, (a.1 ^^ a.2) = u
 
 theorem tag_length (D : Dims) (u : Bool) : (tag D u).length = D.K := by
-  simp [tag,IR.length_bitsBE]
+  simp [tag,Component.length_bitsBE]
 
 theorem tag_uniform (D : Dims) (u : Bool) : Uniform (tag D u) u := by
-  unfold tag IR.bitsBE
+  unfold tag Component.bitsBE
   rw [← List.map_reverse,← List.map_reverse,List.zip_map']
   intro a ha
   obtain ⟨i,hi,rfl⟩ := List.mem_map.mp ha

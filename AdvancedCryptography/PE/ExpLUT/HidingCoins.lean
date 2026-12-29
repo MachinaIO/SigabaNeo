@@ -1,4 +1,4 @@
-import PE.ExpLUT.ReductionIR
+import PE.ExpLUT.ReductionComponent
 
 /-!
 # The reduction's own coins

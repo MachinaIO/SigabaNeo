@@ -3,7 +3,7 @@ import PE.ExpLUT.StableFlags
 /-! # Matching the word machine to a stable selection on ring elements -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.StableRoute
-open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.IRMachines
+open Cslib Turing SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.ComponentMachines
 open FrameRead (Word Cmd changeTape readNext readEnd clearLast)
 open PaddedFlood (idle right left erase overwrite)
 
@@ -23,9 +23,9 @@ theorem masks_bits (D : Dims) (f : ℕ → Bool) (l : List ℕ) :
   induction l with
   | nil => rfl
   | cons i l ih =>
-    change (IR.bitsBE D.K (flag D (f i)).val ++ bits D.K (vals (fun k => flag D (f k)) l)).zip
-      (IR.bitsBE D.K (1 : ZMod D.q).val ++ bits D.K (vals (D := D) (fun _ => 1) l)) = _
-    rw [List.zip_append (by simp [IR.length_bitsBE]),ZMod.val_one,ih]
+    change (Component.bitsBE D.K (flag D (f i)).val ++ bits D.K (vals (fun k => flag D (f k)) l)).zip
+      (Component.bitsBE D.K (1 : ZMod D.q).val ++ bits D.K (vals (D := D) (fun _ => 1) l)) = _
+    rw [List.zip_append (by simp [Component.length_bitsBE]),ZMod.val_one,ih]
     rfl
 
 theorem gather_bits (D : Dims) (f : ℕ → Bool) (l : List ℕ) (x : Mem D) :
@@ -33,10 +33,10 @@ theorem gather_bits (D : Dims) (f : ℕ → Bool) (l : List ℕ) (x : Mem D) :
   induction l with
   | nil => rfl
   | cons i l ih =>
-    have len : (tag D (f i)).length = (IR.bitsBE D.K (x i).val).length := by
-      rw [tag_length,IR.length_bitsBE]
+    have len : (tag D (f i)).length = (Component.bitsBE D.K (x i).val).length := by
+      rw [tag_length,Component.length_bitsBE]
     change gather (attach (tag D (f i) ++ masks D f l)
-      (IR.bitsBE D.K (x i).val ++ bits D.K (vals x l))) = _
+      (Component.bitsBE D.K (x i).val ++ bits D.K (vals x l))) = _
     have append {a b : List Target} {c d : Word} (hn : a.length = c.length) :
         attach (a++b) (c++d) = attach a c ++ attach b d := List.zipWith_append hn
     rw [append len,gather_append,gather_uniform (tag_uniform _ _) len,ih,List.filter_cons]
@@ -45,23 +45,23 @@ theorem gather_bits (D : Dims) (f : ℕ → Bool) (l : List ℕ) (x : Mem D) :
 def encode (D : Dims) (xs : List (ZMod D.q)) := bits D.K (xs.map ZMod.val)
 
 theorem encode_cons (D : Dims) (a : ZMod D.q) (xs : List (ZMod D.q)) :
-    encode D (a::xs) = IR.bitsBE D.K a.val ++ encode D xs := rfl
+    encode D (a::xs) = Component.bitsBE D.K a.val ++ encode D xs := rfl
 
-theorem zeroes (D : Dims) : IR.bitsBE D.K (0 : ZMod D.q).val = List.replicate D.K false := by
-  rw [ZMod.val_zero,IR.bitsBE,← List.map_reverse]
+theorem zeroes (D : Dims) : Component.bitsBE D.K (0 : ZMod D.q).val = List.replicate D.K false := by
+  rw [ZMod.val_zero,Component.bitsBE,← List.map_reverse]
   have h : ((List.range D.K).reverse.map (0 : ℕ).testBit) =
       List.replicate (List.range D.K).reverse.length false :=
     List.map_eq_replicate_iff.mpr (by intro i _; simp)
   simpa using h
 
 theorem take_encode (D : Dims) (xs : List (ZMod D.q)) :
-    takeD D.K (encode D xs) = IR.bitsBE D.K (xs.head?.getD 0).val := by
+    takeD D.K (encode D xs) = Component.bitsBE D.K (xs.head?.getD 0).val := by
   cases xs with
   | nil => exact (takeD_nil _).trans (zeroes D).symm
   | cons a l =>
-    rw [encode_cons,takeD_eq_take (by simp [IR.length_bitsBE]),
-      List.take_append_of_le_length (by simp [IR.length_bitsBE]),
-      List.take_of_length_le (by simp [IR.length_bitsBE])]
+    rw [encode_cons,takeD_eq_take (by simp [Component.length_bitsBE]),
+      List.take_append_of_le_length (by simp [Component.length_bitsBE]),
+      List.take_of_length_le (by simp [Component.length_bitsBE])]
     rfl
 
 theorem drop_encode (D : Dims) (xs : List (ZMod D.q)) :
@@ -69,8 +69,8 @@ theorem drop_encode (D : Dims) (xs : List (ZMod D.q)) :
   cases xs with
   | nil => simp [encode,bits]
   | cons a l =>
-    rw [encode_cons,List.drop_append_of_le_length (by simp [IR.length_bitsBE]),
-      List.drop_eq_nil_of_le (by simp [IR.length_bitsBE]),List.nil_append]
+    rw [encode_cons,List.drop_append_of_le_length (by simp [Component.length_bitsBE]),
+      List.drop_eq_nil_of_le (by simp [Component.length_bitsBE]),List.nil_append]
     rfl
 
 theorem scatter_bits (D : Dims) (g : ℕ → Bool) (l : List ℕ) (xs : List (ZMod D.q)) :

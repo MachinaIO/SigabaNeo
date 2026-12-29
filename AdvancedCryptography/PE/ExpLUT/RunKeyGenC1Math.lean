@@ -13,13 +13,13 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGC1
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 noncomputable section
 
 variable (D : Dims) {κ : ℕ} (mpk : MPKt D κ) (F : BP (Pos κ)) (p : Samplers.PI D → Rg D)
 
-/-- The ring elements, as the IRs compute with them. -/
+/-- The ring elements, as the Components compute with them. -/
 abbrev RD := RR D.N D.K
 
 /-- The automorphism of exponent `r`. -/

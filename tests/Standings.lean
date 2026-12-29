@@ -4,7 +4,7 @@ open SigabaNeo
 
 variable {P : Primitive} {R : Registry} [Fintype P.PropIndex]
 
-/-- The eligible implementation with the better graph score ranks first even when submitted last. -/
+/-- The eligible implementation with the better circuit score ranks first even when submitted last. -/
 example (H : R.Strength) (a b : CheckedSubmission P R)
     (ha : a.submission.Valid H) (hb : b.submission.Valid H)
     (h : b.submission.score < a.submission.score) :

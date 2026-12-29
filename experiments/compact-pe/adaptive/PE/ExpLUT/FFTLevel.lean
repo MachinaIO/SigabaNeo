@@ -20,7 +20,7 @@ noncomputable section
 set_option maxHeartbeats 1200000
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes FlatTree Router
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Stripes FlatTree Router
 
 variable {D : Dims} {κ R r v z a : ℕ} {p : Plan} {e : Env} {s t : Bank D}
   {x : Mem D} {g : Shape}

@@ -1,5 +1,5 @@
 import PE.ExpLUT.RunStepShape
-import PE.ExpLUT.Impl.WordsFieldIR
+import PE.ExpLUT.Impl.WordsFieldComponent
 
 /-!
 # `Field` on column primitives
@@ -12,8 +12,8 @@ all words, among them `w` (`L` bits), `1^M`, the cut and the counters, so the ti
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords FieldSpec
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords FieldSpec
 
 namespace FieldTM
 
@@ -47,7 +47,7 @@ theorem obp : ObP PP prog := by
 /-! ### Running time -/
 
 theorem implements :
-    (toIR (progM (relay Field prog))).Implements Field
+    (toComponent (progM (relay Field prog))).Implements Field
       fun ps => exactTime (relay Field prog) (canon Field 34 ps) :=
   implements_prog Field prog wf coinFree (P := PP)
     (fun i hi => by
@@ -60,11 +60,11 @@ def B (L Wl n j M x : ℕ) : ℕ := L + M + Wl + Nat.size n + Nat.size j + Nat.s
 
 theorem canon_eq (L Wl n j M x : ℕ) :
     canon Field 34 [L, Wl, n, j, M, x] =
-      ofList (l0 (IR.bitsBE (Nat.size L) L) (IR.bitsBE (Nat.size Wl) Wl) (IR.bitsBE (Nat.size n) n)
-        (IR.bitsBE (Nat.size j) j) (IR.bitsBE (Nat.size M) M) (IR.bitsBE (Nat.size x) x)
-        (natsToBits (List.replicate L 0)) (IR.bitsBE Wl 0)) := by
+      ofList (l0 (Component.bitsBE (Nat.size L) L) (Component.bitsBE (Nat.size Wl) Wl) (Component.bitsBE (Nat.size n) n)
+        (Component.bitsBE (Nat.size j) j) (Component.bitsBE (Nat.size M) M) (Component.bitsBE (Nat.size x) x)
+        (natsToBits (List.replicate L 0)) (Component.bitsBE Wl 0)) := by
   rw [canon, show Field.zeroInputs [L, Wl, n, j, M, x] = [List.replicate L 0, [0]] by
-    simp [IR.zeroInputs, Field, pt, IR.env, Size.eval, List.lookup], inputStore_eq,
+    simp [Component.zeroInputs, Field, pt, Component.env, Size.eval, List.lookup], inputStore_eq,
     Ops.flatMap_bitsBE_one (by simp)]
 
 theorem cntU_body (b : ℕ) : cntU b body ≤ 100 * b + 300 := by
@@ -215,21 +215,21 @@ theorem steps_bounds (L Wl n j M x : ℕ) :
   have hMs := size_le_self M
   have hM := bitsVal_bitsBE_size M
   have hW : (natsToBits (List.replicate L 0)).length = L := by simp [natsToBits]
-  set a0 := IR.bitsBE (Nat.size L) L
-  set a1 := IR.bitsBE (Nat.size Wl) Wl
-  set a2 := IR.bitsBE (Nat.size n) n
-  set a3 := IR.bitsBE (Nat.size j) j
-  set a4 := IR.bitsBE (Nat.size M) M
-  set a5 := IR.bitsBE (Nat.size x) x
+  set a0 := Component.bitsBE (Nat.size L) L
+  set a1 := Component.bitsBE (Nat.size Wl) Wl
+  set a2 := Component.bitsBE (Nat.size n) n
+  set a3 := Component.bitsBE (Nat.size j) j
+  set a4 := Component.bitsBE (Nat.size M) M
+  set a5 := Component.bitsBE (Nat.size x) x
   set W := natsToBits (List.replicate L 0)
-  set Lb := IR.bitsBE Wl 0
-  have l0' : a0.length ≤ L := by simp [a0, IR.length_bitsBE, hL]
-  have l1' : a1.length ≤ Wl := by simp [a1, IR.length_bitsBE, hWl]
-  have l2' : a2.length = Nat.size n := IR.length_bitsBE _ _
-  have l3' : a3.length = Nat.size j := IR.length_bitsBE _ _
-  have l4' : a4.length ≤ M := by simp [a4, IR.length_bitsBE, hMs]
-  have l5' : a5.length = Nat.size x := IR.length_bitsBE _ _
-  have lb' : Lb.length = Wl := IR.length_bitsBE _ _
+  set Lb := Component.bitsBE Wl 0
+  have l0' : a0.length ≤ L := by simp [a0, Component.length_bitsBE, hL]
+  have l1' : a1.length ≤ Wl := by simp [a1, Component.length_bitsBE, hWl]
+  have l2' : a2.length = Nat.size n := Component.length_bitsBE _ _
+  have l3' : a3.length = Nat.size j := Component.length_bitsBE _ _
+  have l4' : a4.length ≤ M := by simp [a4, Component.length_bitsBE, hMs]
+  have l5' : a5.length = Nat.size x := Component.length_bitsBE _ _
+  have lb' : Lb.length = Wl := Component.length_bitsBE _ _
   set b := B L Wl n j M x with hb
   simp only [B] at hb
   have hs0 : maxLen (ofList (l0 a0 a1 a2 a3 a4 a5 W Lb) : Tape.Store 34) ≤ b := by

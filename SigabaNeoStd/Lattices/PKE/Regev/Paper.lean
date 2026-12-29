@@ -4,7 +4,7 @@ import SigabaNeo.Trusted.Paper
 /-! # The one-bit Regev construction as three typed calculations
 
 Each draw includes the state returned by the shared oracle. The book quantifies over
-arbitrary state types and implementations, just as the graph's run theorems do.
+arbitrary state types and implementations, just as the circuit's run theorems do.
 -/
 
 namespace SigabaNeo.Lattices.PKE.Regev.Paper
@@ -161,7 +161,7 @@ def decPage : Page regev 2 where
   stable _ := rfl
   valid := by decide +kernel
 
-/-- Derive each displayed size from the graph and the coefficient modulus from the game. -/
+/-- Derive each displayed size from the circuit and the coefficient modulus from the game. -/
 def parameters : Header regev :=
   .bind .dimension (.size "d" (by decide +kernel)) (.pow (.add (.var .kappa) .one) (.nat 3))
     (by intro κ; exact env_d κ) <|

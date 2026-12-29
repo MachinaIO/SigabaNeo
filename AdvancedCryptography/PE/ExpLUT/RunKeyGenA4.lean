@@ -3,7 +3,7 @@ import PE.ExpLUT.RunKeyGenA3
 /-!
 # Part A of `keyGen`: the values the calls write
 
-For each call of `keyMidA`, the value its IR computes from buffers holding matrices
+For each call of `keyMidA`, the value its Component computes from buffers holding matrices
 (`Y_*`), and the copies between buffers of ring elements.
 -/
 
@@ -12,7 +12,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Matrix
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 open AdvancedCryptography.ExpLUT.Arch
 
 /-- A reference at element `0`. -/

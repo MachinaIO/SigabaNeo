@@ -11,7 +11,7 @@ PX and PY. Only the normalized product travels back from PZ to x1.
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Grid
 
 variable {D : Dims} {κ S : ℕ} {p a : Plan} {e : Env} {u : Units}
   {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
@@ -108,7 +108,7 @@ def TransferSpec : Prop :=
     Rep D κ v (storeX D σ f) → σ .one 0 = 1 → cnorm x ≤ 16 →
     GridHas p f (8*D.N) (forward p (Schoolbook.coeff x)) →
     GridHas p f (16*D.N) (forward p (Schoolbook.coeff y)) →
-    ∃ w g, (Node.runAll (explutGraph S) κ H streamedProduct e v : m Store) = pure w ∧
+    ∃ w g, (Node.runAll (explutCircuit S) κ H streamedProduct e v : m Store) = pure w ∧
       Rep D κ w (storeX D σ g) ∧ GridHas p g (24*D.N) (nested D p a (Schoolbook.coeff x) (Schoolbook.coeff y)) ∧
       g (60*D.N) = f (60*D.N) ∧ Available D a w ∧ Outside v w
 
@@ -154,7 +154,7 @@ theorem schedule_run (move : TransferSpec) (back : InverseSpec)
     (hy : Has f (57 * D.N) D.N (Schoolbook.coeff y)) (hshort : cnorm x ≤ 16)
     (v : Store) (σ : RB → ℕ → Rg D) (hr : Rep D κ v (storeX D σ f))
     (hav : Available D a v) (ho : σ .one 0 = 1) :
-    ∃ w g, (Node.runAll (explutGraph S) κ H (fullSchedule u) e v : m Store) = pure w ∧
+    ∃ w g, (Node.runAll (explutCircuit S) κ H (fullSchedule u) e v : m Store) = pure w ∧
       Rep D κ w (storeX D σ g) ∧ Has g (52 * D.N) D.N (Schoolbook.coeff (x*y)) ∧
       Available D a w ∧ Outside v w := by
   obtain ⟨g₁,k₁,fx,fy,z₁⟩ := front (κ := κ) (u := u) hp.outer f _ _ hx hy

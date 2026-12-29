@@ -3,7 +3,7 @@ import PE.ExpLUT.RunBlockLayout
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Finset
 
 variable {R : Type*} [CommRing R]
 
@@ -584,7 +584,7 @@ end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Finset
 
 variable {D : Dims} {κ : ℕ} {u : Units} {e : Env} {p : Plan}
 
@@ -1372,7 +1372,7 @@ end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Finset
 
 variable {D : Dims} {κ : ℕ} {u : Units} {e : Env} {p : Plan}
 
@@ -1470,18 +1470,18 @@ end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Finset
 
-/-! ## Lowering `Steps` to the execution of the encryption graph on `x1` -/
+/-! ## Lowering `Steps` to the execution of the encryption circuit on `x1` -/
 
 /-- A scalar operation on two `K`-bit words computing `c` whenever `ok` holds of its first input. -/
 def altGood (D : Dims) (o : Op) (c : ZMod D.q → ZMod D.q → ZMod D.q) (ok : ZMod D.q → Prop) :
     Prop :=
-  ∃ p0 p1 : Port, o.ir.inputs = [p0, p1] ∧ o.ir.outputs.length = 1 ∧
-    p0.count.eval 0 (o.ir.env [D.K]) = 1 ∧ p0.width.eval 0 (o.ir.env [D.K]) = D.K ∧
-    p1.count.eval 0 (o.ir.env [D.K]) = 1 ∧ p1.width.eval 0 (o.ir.env [D.K]) = D.K ∧
-    (∀ xs, o.ir.require [D.K] xs = true) ∧ o.ir.randAt [D.K] = 0 ∧
-    ∀ x y, ok x → ∀ cs, o.ir.meaning [D.K] [Schoolbook.word D x, Schoolbook.word D y] cs =
+  ∃ p0 p1 : Port, o.component.inputs = [p0, p1] ∧ o.component.outputs.length = 1 ∧
+    p0.count.eval 0 (o.component.env [D.K]) = 1 ∧ p0.width.eval 0 (o.component.env [D.K]) = D.K ∧
+    p1.count.eval 0 (o.component.env [D.K]) = 1 ∧ p1.width.eval 0 (o.component.env [D.K]) = D.K ∧
+    (∀ xs, o.component.require [D.K] xs = true) ∧ o.component.randAt [D.K] = 0 ∧
+    ∀ x y, ok x → ∀ cs, o.component.meaning [D.K] [Schoolbook.word D x, Schoolbook.word D y] cs =
       [Schoolbook.word D (c x y)]
 
 theorem altGood_add (D : Dims) :
@@ -1519,8 +1519,8 @@ variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFa
 variable {S : ℕ} {H : Handler m}
 
 theorem altRunBody (κ : ℕ) (ns : List Node) (env : String → ℕ) (s : Store) :
-    (Node.run (explutGraph S) κ H (bodyNode ns) env s : m Store) =
-      Node.runAll (explutGraph S) κ H ns env s := by
+    (Node.run (explutCircuit S) κ H (bodyNode ns) env s : m Store) =
+      Node.runAll (explutCircuit S) κ H ns env s := by
   match ns with
   | [] => simp [bodyNode, Node.run_seq]
   | [n] => simp [bodyNode, Node.runAll_cons, Node.runAll_nil]
@@ -1529,13 +1529,13 @@ theorem altRunBody (κ : ℕ) (ns : List Node) (env : String → ℕ) (s : Store
 theorem altLimit (D : Dims) (κ : ℕ) : limit D = RB.x1.len D κ * D.N := by
   simp only [limit, RB.len, C2]
 
-/-- **Lowering.** Every `Steps` derivation runs in the encryption graph. It changes only `x1`,
+/-- **Lowering.** Every `Steps` derivation runs in the encryption circuit. It changes only `x1`,
 as described, and every buffer that is not a ring buffer is unchanged. -/
 theorem altLower {D : Dims} {κ : ℕ} {u : Units} (hH0 : H.coins 0 = pure [])
     (hu : altUnitsGood D u) {env : Env} {ns : List Node} {f g : Mem D}
     (h : Steps D κ u env ns f g) :
     ∀ (s : Store) (σ : RB → ℕ → Rg D), Rep D κ s (Function.update σ .x1 (Schoolbook.pack D f)) →
-      ∃ s', (Node.runAll (explutGraph S) κ H ns env s : m Store) = pure s' ∧
+      ∃ s', (Node.runAll (explutCircuit S) κ H ns env s : m Store) = pure s' ∧
         Rep D κ s' (Function.update σ .x1 (Schoolbook.pack D g)) ∧
         ∀ x, (∀ b : RB, b.name ≠ x) → s'.lookup x = s.lookup x := by
   induction h with
@@ -1581,12 +1581,12 @@ end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Finset
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
 variable {S : ℕ} {H : Handler m}
 
-/-- **The block product runs in the encryption graph.** Given multiplication and halving units, the
+/-- **The block product runs in the encryption circuit.** Given multiplication and halving units, the
 schedule leaves the coefficients of `x * y` at `52N` of `x1`. All other ring buffers are unchanged,
 as are the inputs at `56N` and `57N` and every non-ring buffer. -/
 theorem altSchedule_run {D : Dims} {κ : ℕ} {u : Units} {e : Env} {p : Plan}
@@ -1594,7 +1594,7 @@ theorem altSchedule_run {D : Dims} {κ : ℕ} {u : Units} {e : Env} {p : Plan}
     (x y : Rg D) (hx : Has f (56 * D.N) D.N (Schoolbook.coeff x))
     (hy : Has f (57 * D.N) D.N (Schoolbook.coeff y)) (hshort : cnorm x ≤ 16)
     (s : Store) (σ : RB → ℕ → Rg D) (hr : Rep D κ s (Function.update σ .x1 (Schoolbook.pack D f))) :
-    ∃ s' g, (Node.runAll (explutGraph S) κ H (schedule u) e s : m Store) = pure s' ∧
+    ∃ s' g, (Node.runAll (explutCircuit S) κ H (schedule u) e s : m Store) = pure s' ∧
       Rep D κ s' (Function.update σ .x1 (Schoolbook.pack D g)) ∧
       Has g (52 * D.N) D.N (Schoolbook.coeff (x * y)) ∧
       (∀ c, 56 * D.N ≤ c → c ≠ 60 * D.N → g c = f c) ∧
@@ -1609,7 +1609,7 @@ end AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Finset
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
 variable {S : ℕ} {H : Handler m}
@@ -1659,7 +1659,7 @@ theorem altOut_blockCols {D : Dims} {κ : ℕ} {u : Units} {p : Plan} {env : Str
   unfold altBlockCols
   generalize he : Node.seq _ = body
   suffices step : ∀ c < sz.eval κ env, ∀ t, I c t →
-      ∃ t', (Node.run (explutGraph S) κ H body (bindVar env "col" c) t : m Store) =
+      ∃ t', (Node.run (explutCircuit S) κ H body (bindVar env "col" c) t : m Store) =
         pure t' ∧ I (c + 1) t' by
     obtain ⟨s', heq, hs⟩ := ex_loop init step
     rw [hn] at hs
@@ -1764,7 +1764,7 @@ theorem altOut_blockCols {D : Dims} {κ : ℕ} {u : Units} {p : Plan} {env : Str
     · rw [l5 a ha, l4 a ha, l3 a ha, l2 a ha, l1 a ha, hlk a ha]
 
 
-/-- `Ready` for the compact plan, given the graph sizes `fb fm fa fp ft fs flg` in the environment. -/
+/-- `Ready` for the compact plan, given the circuit sizes `fb fm fa fp ft fs flg` in the environment. -/
 theorem altReady (S κ : ℕ) (e : Env) (hk : e "K" = (dims S κ).K) (hn : e "N" = (dims S κ).N)
     (hb : e "fb" = (altPlan S κ).B) (hm : e "fm" = (altPlan S κ).m)
     (ha : e "fa" = (altPlan S κ).M) (hp : e "fp" = (altPlan S κ).P)

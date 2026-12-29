@@ -638,7 +638,7 @@ assumed initialized, apart from the unit at U[0].
 -/
 
 namespace Wire
-open SigabaNeo.Graph Stripes
+open SigabaNeo.Circuit Stripes
 
 variable {κ : ℕ} {p : Plan} {e : Env} {a : Bank D}
 

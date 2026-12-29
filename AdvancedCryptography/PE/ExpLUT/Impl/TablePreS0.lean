@@ -9,8 +9,8 @@ long words: its time is `Θ(Rm 0 b T · Bm 0 b T M Wl)` (`time_degS0_le`, `time_
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 open scoped Prog
 
 namespace TableTM
@@ -101,7 +101,7 @@ theorem maxLen_I0_le (S b T M Wl : ℕ) (W : List Bool) (l : ℕ) (hW : W.length
   refine maxLen_ofList_le ?_
   have := size_le_self T; have := size_le_self M; have := size_le_self Wl
   simp only [I0, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
-    IR.length_bitsBE, hW, Bm]
+    Component.length_bitsBE, hW, Bm]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> nlinarith [Nat.zero_le (T * 2 ^ b * b),
     Nat.zero_le (2 ^ aw S * aw S), Nat.zero_le (2 ^ b)]
 
@@ -307,7 +307,7 @@ theorem time_degS0_ge (b T M Wl : ℕ) (W : List Bool) (l : ℕ) (hW : W.length 
         (X7 b T M Wl W l) 42 a) 43 b') 44 c) 1
       simp only [Function.update_self, ne_eq, Fin.reduceEq, not_false_eq_true, Function.update_of_ne, Function.update_idem] at l5 l6 l15 l33 l14 l1
       simp only [ofList_apply, I0, Fin.coe_ofNat_eq_mod, Nat.reduceMod, List.getD_cons_succ, List.getD_cons_zero, List.length_replicate,
-        IR.length_bitsBE, hW] at l5 l6 l15 l33 l14 l1
+        Component.length_bitsBE, hW] at l5 l6 l15 l33 l14 l1
       simp only [hm, max_le_iff]
       omega
     · rw [(degS0_split b T M Wl W l).1]

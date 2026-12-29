@@ -20,7 +20,7 @@ noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.ShiftScan
 
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid
 open Sweep (Room scanTo)
 open RotatePlanes (Plane stream)
 open CoeffFFT (tab_at)
@@ -400,7 +400,7 @@ theorem tier_runs (room : Room D p e (2^R)) (alloc : 2^R ≤ span p)
   apply runs_grid (k := e "level") _ hu g hp (by omega) fit
   exact ⟨room,alloc,small,rfl,fun _ _ _ _ => rfl,by omega,by omega⟩
 
-/-! ## Standalone graph on the FFTShape arena -/
+/-! ## Standalone circuit on the FFTShape arena -/
 
 namespace Cost
 

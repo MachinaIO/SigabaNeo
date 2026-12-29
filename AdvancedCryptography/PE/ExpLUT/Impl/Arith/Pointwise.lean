@@ -1,5 +1,5 @@
 import PE.ExpLUT.Impl.Arith.Elem
-import SigabaNeoStd.Machines.IRMachine.Unary
+import SigabaNeoStd.Machines.ComponentMachine.Unary
 
 /-!
 # Elementwise addition modulo `2^K − 1`
@@ -23,9 +23,9 @@ every tape from `4` on is blank. Its time is `Θ(E K M)` for words of length at 
 (`exactTime_prog_le`, `le_exactTime_prog`).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTArith.Pointwise
+namespace SigabaNeo.ComponentMachines.ExpLUTArith.Pointwise
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog
 
 /-- `W := 1^K`. -/
 def setW : Prog 23 := unaryB 2 18 19 5 20
@@ -189,7 +189,7 @@ theorem run_main (g : DigitOp) {K E : ℕ} (hK : 0 < K) (hE : 0 < E) (s : Store 
     (hg : (carryOp g (s 4) (s 4)).2.length = E * K) :
     run main (storeU g K E s) = Function.update (storeU g K E s) 7
       ((List.range E).flatMap fun i =>
-        IR.bitsBE K (addF K (blk K i (s 3)) (blk K i (carryOp g (s 4) (s 4)).2))) := by
+        Component.bitsBE K (addF K (blk K i (s 3)) (blk K i (carryOp g (s 4) (s 4)).2))) := by
   have e7 : storeU g K E s 7 = s 3 := by simp [storeU, storeM]
   have e8 : storeU g K E s 8 = (carryOp g (s 4) (s 4)).2 := by simp [storeU, storeM]
   rw [← e7, ← e8]
@@ -226,7 +226,7 @@ theorem run_prog (g : DigitOp) {K E : ℕ} (hK : 0 < K) (hE : 0 < E) (s : Store 
     (h3 : (s 3).length = E * K) (hg : (carryOp g (s 4) (s 4)).2.length = E * K)
     (i : Fin 23) (hi : 3 ≤ i.val) :
     run (prog g) s i = if i.val = 3 then (List.range E).flatMap (fun e =>
-      IR.bitsBE K (addF K (blk K e (s 3)) (blk K e (carryOp g (s 4) (s 4)).2))) else [] := by
+      Component.bitsBE K (addF K (blk K e (s 3)) (blk K e (carryOp g (s 4) (s 4)).2))) else [] := by
   have h := run_setup g hK s hblank h2 h3
   simp only [run_seqs_cons, run_seqs_nil] at h
   simp only [prog, run_seqs_cons, run_seqs_nil, h, run_main g hK hE s hblank h3 hg,
@@ -419,16 +419,16 @@ theorem bitsVal_map_not : ∀ l : List Bool, bitsVal (l.map (!·)) = 2 ^ l.lengt
     cases x <;> simp <;> omega
 
 theorem drop_take_flatMap (K : ℕ) : ∀ (x : List ℕ) (e : ℕ), e < x.length →
-    ((x.flatMap (IR.bitsBE K)).drop (e * K)).take K = IR.bitsBE K (x.getD e 0)
+    ((x.flatMap (Component.bitsBE K)).drop (e * K)).take K = Component.bitsBE K (x.getD e 0)
   | [], _, h => absurd h (by simp)
-  | v :: x, 0, _ => by simp [List.take_left' (IR.length_bitsBE K v)]
+  | v :: x, 0, _ => by simp [List.take_left' (Component.length_bitsBE K v)]
   | v :: x, e + 1, h => by
     rw [List.flatMap_cons, Nat.succ_mul, Nat.add_comm, ← List.drop_drop,
-      List.drop_left' (IR.length_bitsBE K v)]
+      List.drop_left' (Component.length_bitsBE K v)]
     simpa using drop_take_flatMap K x e (by simpa using h)
 
 theorem blk_flatMap {K : ℕ} {x : List ℕ} (hx : ∀ v ∈ x, v < 2 ^ K) {e : ℕ} (he : e < x.length) :
-    blk K e (x.flatMap (IR.bitsBE K)) = x.getD e 0 := by
+    blk K e (x.flatMap (Component.bitsBE K)) = x.getD e 0 := by
   rw [blk, drop_take_flatMap K x e he]
   refine bitsVal_bitsBE_of_lt (hx _ ?_)
   rw [List.getD_eq_getElem _ _ he]; exact List.getElem_mem he
@@ -453,4 +453,4 @@ theorem flatMap_range_ofFn {α : Type} (N : ℕ) (h : ℕ → α) : ∀ n : ℕ,
     rw [← List.map_coe_finRange_eq_range, List.map_map]
     rfl
 
-end SigabaNeo.IRMachines.ExpLUTArith.Pointwise
+end SigabaNeo.ComponentMachines.ExpLUTArith.Pointwise

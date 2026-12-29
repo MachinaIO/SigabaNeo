@@ -17,7 +17,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGC2
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch
 
 section Calls
 
@@ -30,9 +30,9 @@ theorem call_full {op : Op} {ps : List Size} {ins : List Ref} {out : Ref} {env :
     {s : Store} (hsafe : Safe impl κ (.call op ps ins [out]) env) (hs : Fits impl κ env s)
     {N K n : ℕ} {g : ℕ → RR N K} (hsz : ∃ a, s.lookup out.buf = some a ∧ a.size = n * N)
     (hidx : out.idx.eval κ env = 0)
-    (hY : ∀ cs, op.ir.meaning (ps.map (·.eval κ env))
-          ((op.ir.inputs.zip ins).map fun q => rdRef κ s env q.2
-            (q.1.count.eval 0 (op.ir.env (ps.map (·.eval κ env))))) cs = [rlist N K n g]) :
+    (hY : ∀ cs, op.component.meaning (ps.map (·.eval κ env))
+          ((op.component.inputs.zip ins).map fun q => rdRef κ s env q.2
+            (q.1.count.eval 0 (op.component.env (ps.map (·.eval κ env))))) cs = [rlist N K n g]) :
     Good NF (fun s' => Fits impl κ env s' ∧ (∀ c, c ≠ out.buf → s'.lookup c = s.lookup c) ∧
       HasR N K s' out.buf n g) (Node.run impl κ H (.call op ps ins [out]) env s) := by
   obtain ⟨a, ha, hz⟩ := hsz
@@ -47,9 +47,9 @@ theorem call_patch {op : Op} {ps : List Size} {ins : List Ref} {out : Ref} {env 
     {s : Store} (hsafe : Safe impl κ (.call op ps ins [out]) env) (hs : Fits impl κ env s)
     {N K n o k : ℕ} {f g : ℕ → RR N K} (h0 : HasR N K s out.buf n f)
     (hidx : out.idx.eval κ env = o * N) (hok : o + k ≤ n)
-    (hY : ∀ cs, op.ir.meaning (ps.map (·.eval κ env))
-          ((op.ir.inputs.zip ins).map fun q => rdRef κ s env q.2
-            (q.1.count.eval 0 (op.ir.env (ps.map (·.eval κ env))))) cs = [rlist N K k g]) :
+    (hY : ∀ cs, op.component.meaning (ps.map (·.eval κ env))
+          ((op.component.inputs.zip ins).map fun q => rdRef κ s env q.2
+            (q.1.count.eval 0 (op.component.env (ps.map (·.eval κ env))))) cs = [rlist N K k g]) :
     Good NF (fun s' => Fits impl κ env s' ∧ (∀ c, c ≠ out.buf → s'.lookup c = s.lookup c) ∧
       HasR N K s' out.buf n (patch f o k g)) (Node.run impl κ H (.call op ps ins [out]) env s) := by
   refine good_mono NF ?_ (call1_vals impl κ H NF hc hsafe hs (Y := rlist N K k g) fun cs => hY cs)
@@ -411,7 +411,7 @@ variable (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Samplers.PI (dims S 
 
 /-- The invariant of the first loop after `k` rounds, from the store `s0`. -/
 def I1 (s0 : Store) (k : ℕ) (s : Store) : Prop :=
-  Fits (explutGraph S) κ (envG S κ) s ∧
+  Fits (explutCircuit S) κ (envG S κ) s ∧
   (∀ c, c ≠ "key" → c ≠ "sT" → c ≠ "sB" → s.lookup c = s0.lookup c) ∧
   HasR (dims S κ).N (dims S κ).K s "key" (envG S κ "KC")
     (Gk (dims S κ) (assemble (p - realTrap msk.T (zOf S κ msk F p)) (zOf S κ msk F p))
@@ -425,12 +425,12 @@ theorem body1_step (s0 : Store)
     (htr : HasR (dims S κ).N (dims S κ).K s0 "tr" (envG S κ "Tn") (trF (dims S κ) msk.T))
     (hzk : HasR (dims S κ).N (dims S κ).K s0 "zk" (envG S κ "W" * envG S κ "K")
       (zF (dims S κ) (zOf S κ msk F p)))
-    (hsafe : Safe (explutGraph S) κ (.loop "i" "W" body1) (envG S κ))
+    (hsafe : Safe (explutCircuit S) κ (.loop "i" "W" body1) (envG S κ))
     (k : ℕ) (hk : k < envG S κ "W") (s : Store) (hI : I1 S κ msk F p s0 k s) :
     Good NF (I1 S κ msk F p s0 (k + 1))
-      (Node.run (explutGraph S) κ H body1 (bindVar (envG S κ) "i" k) s) := by
+      (Node.run (explutCircuit S) κ H body1 (bindVar (envG S κ) "i" k) s) := by
   obtain ⟨hfit, hfr, hkey, ⟨gB, hB⟩, ⟨gT, hT⟩⟩ := hI
-  have hsb : Safe (explutGraph S) κ body1 (bindVar (envG S κ) "i" k) := hsafe.2 k hk
+  have hsb : Safe (explutCircuit S) κ body1 (bindVar (envG S κ) "i" k) := hsafe.2 k hk
   obtain ⟨hs1, hs2, hs4, -⟩ := hsb
   have hN := envD_N S κ
   have hK := envD_K S κ
@@ -448,7 +448,7 @@ theorem body1_step (s0 : Store)
   rw [hKC] at hkey
   have hbk := blk_le hk ((dims S κ).mb + (dims S κ).K)
   have hbz := blk_le hk (dims S κ).K
-  have hfit' := (fits_bindVar (explutGraph S) κ k (noBufVar_i S) s).mpr hfit
+  have hfit' := (fits_bindVar (explutCircuit S) κ k (noBufVar_i S) s).mpr hfit
   have e1 : ({ base := (.mul "mb" "N"), terms := [("i", (.mul "BC" "N"))] } : Index).eval κ
       (bindVar (envG S κ) "i" k) = (k * ((dims S κ).mb + (dims S κ).K) + (dims S κ).mb) * (dims S κ).N := by
     simp only [Index.eval, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Size.eval, bindVar]
@@ -464,23 +464,23 @@ theorem body1_step (s0 : Store)
     simp (config := {decide := true}) only [ite_false, hN, hK]
   rw [body1, Node.run_seq]
   simp only [Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
-  refine good_bind NF (copy_vals (explutGraph S) κ H NF hc hs1 hfit') fun s1 ⟨hf1, hk1, hw1⟩ => ?_
+  refine good_bind NF (copy_vals (explutCircuit S) κ H NF hc hs1 hfit') fun s1 ⟨hf1, hk1, hw1⟩ => ?_
   have hkey1 := hasR_wr (m := (dims S κ).K) hkey (fun a ha => by
     rw [hw1 a ha, e1, e3, rdRef_hasR hzk' e2 hbz]) (by omega)
   have hK0 := (dims S κ).K_pos
   have htr1 := hasR_frame htr' (hk1 "tr" (by decide))
   have hzk1 := hasR_frame hzk' (hk1 "zk" (by decide))
   have hB1 := hasR_frame hB (hk1 "sB" (by decide))
-  refine good_bind NF (applyTrap_run (explutGraph S) κ H NF hc
+  refine good_bind NF (applyTrap_run (explutCircuit S) κ H NF hc
     (E := bindVar (envG S κ) "i" k) (Words.envOK_G S κ k) (EncRun.envE_NW S κ)
     (Words.four_le_K S κ) rfl hk htr1 hzk1 (fun c _ => Words.zF_short _ _) hB1 hs2 hf1)
     fun s3 h3 => ?_
   obtain ⟨hf3, hk3, b3, hsB3, hb3, -⟩ := h3
   have hkey3 := hasR_frame hkey1 (hk3 "key" (by decide))
-  refine good_mono NF ?_ (addRows_run (explutGraph S) κ H NF hc
+  refine good_mono NF ?_ (addRows_run (explutCircuit S) κ H NF hc
     (E := bindVar (envG S κ) "i" k) (i := k) hN hK hmb hBC rfl hK0 (by omega) hkey3 hsB3 hs4 hf3)
   rintro s4 ⟨hf4, hk4, hkey4⟩
-  refine ⟨(fits_bindVar (explutGraph S) κ k (noBufVar_i S) s4).mp hf4, fun c h1 h2 h3 => ?_, ?_,
+  refine ⟨(fits_bindVar (explutCircuit S) κ k (noBufVar_i S) s4).mp hf4, fun c h1 h2 h3 => ?_, ?_,
     ⟨_, by rw [hBC]; exact hasR_frame hsB3 (hk4 "sB" (by decide))⟩,
     ⟨_, by rw [hTn]; exact hasR_frame hT ((hk4 "sT" (by decide)).trans
       ((hk3 "sT" (by decide)).trans (hk1 "sT" (by decide))))⟩⟩
@@ -491,17 +491,17 @@ theorem body1_step (s0 : Store)
 include hc in
 /-- **The first loop**: `key` holds `assemble x z`, with `x = p − T z`. -/
 theorem run_loop1 (s0 : Store) (hpre : PreC2 S κ msk F p s0) :
-    Good NF (fun s => Fits (explutGraph S) κ (envG S κ) s ∧
+    Good NF (fun s => Fits (explutCircuit S) κ (envG S κ) s ∧
         (∀ c, c ≠ "key" → c ≠ "sT" → c ≠ "sB" → s.lookup c = s0.lookup c) ∧
         HasR (dims S κ).N (dims S κ).K s "key" (envG S κ "KC")
           (keyF (dims S κ) (assemble (p - realTrap msk.T (zOf S κ msk F p)) (zOf S κ msk F p))))
-      (Node.run (explutGraph S) κ H (.loop "i" "W" body1) (envG S κ) s0) := by
+      (Node.run (explutCircuit S) κ H (.loop "i" "W" body1) (envG S κ) s0) := by
   obtain ⟨hfit, -, htr, hkey, hzk, hsB, hsT⟩ := hpre
-  have hsafe : Safe (explutGraph S) κ (.loop "i" "W" body1) (envG S κ) := by
+  have hsafe : Safe (explutCircuit S) κ (.loop "i" "W" body1) (envG S κ) := by
     have := safe_C2 S κ
     rw [keyMidC2_eq] at this
     exact this.1
-  refine good_mono NF ?_ (good_loop (explutGraph S) κ H NF (I1 S κ msk F p s0)
+  refine good_mono NF ?_ (good_loop (explutCircuit S) κ H NF (I1 S κ msk F p s0)
     (fun k hk s hs => body1_step S κ H NF hc msk F p s0 htr hzk hsafe k hk s hs)
     ⟨hfit, fun _ _ _ _ => rfl, hasR_gk_zero (dims S κ) hkey, hsB, hsT⟩)
   rintro s ⟨h1, h2, h3, -, -⟩

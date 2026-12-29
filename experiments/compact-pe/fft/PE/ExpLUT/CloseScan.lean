@@ -19,7 +19,7 @@ noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.CloseScan
 
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid
 open Sweep (Room)
 open BitPlanes (plane mask)
 open FlatFold (compact sweep wire place)
@@ -499,7 +499,7 @@ theorem runs_packed (h : Sweep.Bounds D p e r R v) (hc : Sweep.Choice e v z a)
   intro L hf hL i hi
   rw [out i (by omega),FlatFold.packed_at D hr hf hL x hi]
 
-/-! ## Standalone graph on the shared arena -/
+/-! ## Standalone circuit on the shared arena -/
 namespace Cost
 
 def program (S z a : ℕ) : Implementation where

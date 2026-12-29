@@ -6,7 +6,7 @@ import PE.ExpLUT.Bounds.Loss
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
-# The laws of the ExpLUT graph in the attribute-hiding game
+# The laws of the ExpLUT circuit in the attribute-hiding game
 
 At `κ = t + 1`, the specifications of `PE.ExpLUT.Spec` (`SetupSpec`, `KeyGenSpec`, `EncSpec`,
 `SimSpec`) give the laws `Laws` of `PE.ExpLUT.Game` for an implementation of `explut` and the
@@ -74,7 +74,7 @@ theorem setup_mem_support {R : Type} [CommRing R] [Fintype R] {St : Setting R}
   exact (Cslib.Probability.PMF.mem_support_pi_iff _ _).mpr fun w =>
     (Cslib.Probability.PMF.mem_support_pi_iff _ _).mpr fun c => hT w c
 
-/-- **The graph's `setup` outputs outputs of the scheme's `Setup`**, whatever law `U` its "uniform"
+/-- **The circuit's `setup` outputs outputs of the scheme's `Setup`**, whatever law `U` its "uniform"
 ring elements have. -/
 theorem setupLawU_supp (D : Dims) (κ : ℕ) (U χT : PMF (Rg D)) :
     ∀ v ∈ (setupLawU D κ U χT).support,
@@ -107,11 +107,11 @@ noncomputable def keyWI : ∀ κ : ℕ, MPKt (Dk κ) κ → (PK κ).Desc → PMF
         (Predicate.bp Growing.width_pos (F : LayeredProgram (Symbol w8) Sw t))).map
       keyOfOutput).map (skWord (Dk (t + 1)) mpk)
 
-/-- The setup law of the graph. -/
+/-- The setup law of the circuit. -/
 noncomputable abbrev setupWG (κ : ℕ) : PMF (MPKt (Dk κ) κ × MSKt (Dk κ) κ) :=
   setupLawU (Dk κ) κ (unifRingLaw (Dk κ)) (χT Sw κ)
 
-/-- The simulator's law of the graph. -/
+/-- The simulator's law of the circuit. -/
 noncomputable abbrev simWG (κ : ℕ) (_ : MPKt (Dk κ) κ) : PMF (CTt (Dk κ) κ) :=
   ctUU (Dk κ) κ (unifRingLaw (Dk κ))
 
@@ -222,7 +222,7 @@ noncomputable def simCount : ℕ :=
 /-- The number of uniform ring elements the reduction `red` draws (`B⁽²⁾`, `H⁽²⁾`, `d₂`). -/
 noncomputable def redCount : ℕ := cB κ + (cJ κ * cC κ + 1)
 
-/-- **The graph's setup law is close to the scheme's** with binary trapdoors. -/
+/-- **The circuit's setup law is close to the scheme's** with binary trapdoors. -/
 theorem close_setup :
     CloseTo (setupWG κ) (setup0 (S := setting (Dk κ)) (Wb := Wb (Dk κ)) (J := Jh (Dk κ))
       (Pos := Pos κ)) (εunif Sw κ (setupCount κ)) := by
@@ -255,7 +255,7 @@ theorem close_setup :
   push_cast
   ring
 
-/-- **The graph's simulator law is close to the uniform ciphertext.** -/
+/-- **The circuit's simulator law is close to the uniform ciphertext.** -/
 theorem close_sim :
     CloseTo (ctUU (Dk κ) κ (unifRingLaw (Dk κ)))
       (ctU (setting (Dk κ)) (Wb (Dk κ)) (Jh (Dk κ)) (Pos κ)) (εunif Sw κ (simCount κ)) := by

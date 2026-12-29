@@ -13,7 +13,7 @@ The operational proofs use these same nodes, including array traffic.
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
 section
 

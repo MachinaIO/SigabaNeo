@@ -1,8 +1,8 @@
 import PE.ExpLUT.RunStepShape
-import PE.ExpLUT.IR
-import SigabaNeoStd.Graph.Ops.ArithBlocks
-import SigabaNeoStd.Graph.Ops.Const
-import SigabaNeoStd.Graph.Ops.Logic
+import PE.ExpLUT.Component
+import SigabaNeoStd.Circuit.Ops.ArithBlocks
+import SigabaNeoStd.Circuit.Ops.Const
+import SigabaNeoStd.Circuit.Ops.Logic
 import SigabaNeoStd.Machines.Prog.RegMacros
 import PE.ExpLUT.Impl.Ring.Gate
 
@@ -25,9 +25,9 @@ by `μ` (a balanced branch), moves the word to tape `0` and clears the rest.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Lattices SigabaNeo.Graph.Ops.LogicTM SigabaNeo.Graph.Ops.ArithTM
-open SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.Lattices SigabaNeo.Circuit.Ops.LogicTM SigabaNeo.Circuit.Ops.ArithTM
+open SigabaNeo.ComponentMachines.ExpLUTRing Cslib Turing
 
 namespace EncBitTM
 
@@ -212,13 +212,13 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : EncBit.Admissible
 
 theorem inputStore_eq (N K c : ℕ) :
     EncBit.inputStore 11 [N, K] [[c]] =
-      S11 (IR.bitsBE (Nat.size N) N) (IR.bitsBE (Nat.size K) K) (IR.bitsBE 1 c) [] [] [] [] [] [] []
+      S11 (Component.bitsBE (Nat.size N) N) (Component.bitsBE (Nat.size K) K) (Component.bitsBE 1 c) [] [] [] [] [] [] []
         [] := by
   funext i
-  fin_cases i <;> simp [IR.inputStore, IR.words, EncBit, pt, Size.eval, IR.env, List.lookup]
+  fin_cases i <;> simp [Component.inputStore, Component.words, EncBit, pt, Size.eval, Component.env, List.lookup]
 
 theorem flatMap_zeros (n w : ℕ) :
-    (List.replicate n 0).flatMap (IR.bitsBE w) = List.replicate (n * w) false := by
+    (List.replicate n 0).flatMap (Component.bitsBE w) = List.replicate (n * w) false := by
   induction n with
   | zero => simp
   | succ n ih =>
@@ -226,7 +226,7 @@ theorem flatMap_zeros (n w : ℕ) :
       List.replicate_add]
     congr 1
     have : (Nat.testBit 0) = fun _ => false := funext Nat.zero_testBit
-    simp [IR.bitsBE, this, List.map_const']
+    simp [Component.bitsBE, this, List.map_const']
 
 /-- The coefficients of a constant. -/
 theorem rcoefs_const (n K : ℕ) (r : ZMod (modQ K)) :
@@ -245,20 +245,20 @@ theorem meaning_eq (N K c : ℕ) :
   split_ifs <;> simp
 
 theorem outputStore0_eq (N K : ℕ) (W : List ℕ) :
-    EncBit.outputStore0 11 [N, K] [W] = ofList [W.flatMap (IR.bitsBE K)] := by
+    EncBit.outputStore0 11 [N, K] [W] = ofList [W.flatMap (Component.bitsBE K)] := by
   funext i
-  fin_cases i <;> simp [IR.outputStore0, IR.words, EncBit, pt, Size.eval, IR.env, List.lookup]
+  fin_cases i <;> simp [Component.outputStore0, Component.words, EncBit, pt, Size.eval, Component.env, List.lookup]
 
 theorem outputStore_eq (N K : ℕ) (W : List ℕ) :
-    EncBit.outputStore 11 [N, K] [W] = ofList [[], [], W.flatMap (IR.bitsBE K)] := by
+    EncBit.outputStore 11 [N, K] [W] = ofList [[], [], W.flatMap (Component.bitsBE K)] := by
   funext i
-  fin_cases i <;> simp [IR.outputStore, IR.words, EncBit, pt, Size.eval, IR.env, List.lookup]
+  fin_cases i <;> simp [Component.outputStore, Component.words, EncBit, pt, Size.eval, Component.env, List.lookup]
 
 theorem bitsVal_replicate_false (n : ℕ) : bitsVal (List.replicate n false) = 0 := by
-  simpa using SigabaNeo.Graph.Ops.ConstTM.bitsVal_replicate_false_append n []
+  simpa using SigabaNeo.Circuit.Ops.ConstTM.bitsVal_replicate_false_append n []
 
 theorem bitsBE_top (k : ℕ) (m : Bool) :
-    IR.bitsBE (k + 2) (if m then 2 ^ (k + 1) else 0) = m :: List.replicate (k + 1) false := by
+    Component.bitsBE (k + 2) (if m then 2 ^ (k + 1) else 0) = m :: List.replicate (k + 1) false := by
   refine (eq_bitsBE (by simp) ?_).symm
   rw [bitsVal, bitsVal_replicate_false, List.length_replicate]
   cases m <;> simp
@@ -271,14 +271,14 @@ theorem val_top (k : ℕ) : ((2 : ZMod (modQ (k + 2))) ^ (k + 1)).val = 2 ^ (k +
   simp only [modQ, pow_succ] at this ⊢
   omega
 
-theorem exists_cons {n : ℕ} (hn : 0 < n) : ∃ u us, IR.bitsBE (Nat.size n) n = u :: us := by
-  have h : 1 ≤ (IR.bitsBE (Nat.size n) n).length := by
-    rw [IR.length_bitsBE]; exact Nat.size_pos.mpr hn
-  match IR.bitsBE (Nat.size n) n, h with
+theorem exists_cons {n : ℕ} (hn : 0 < n) : ∃ u us, Component.bitsBE (Nat.size n) n = u :: us := by
+  have h : 1 ≤ (Component.bitsBE (Nat.size n) n).length := by
+    rw [Component.length_bitsBE]; exact Nat.size_pos.mpr hn
+  match Component.bitsBE (Nat.size n) n, h with
   | u :: us, _ => exact ⟨u, us, rfl⟩
 
-theorem flatMap_bitsBE_zero (l : List ℕ) : l.flatMap (IR.bitsBE 0) = [] := by
-  induction l <;> simp_all [IR.bitsBE]
+theorem flatMap_bitsBE_zero (l : List ℕ) : l.flatMap (Component.bitsBE 0) = [] := by
+  induction l <;> simp_all [Component.bitsBE]
 
 theorem val_modQ_one (r : ZMod (modQ 1)) : r.val = 0 := by
   have : NeZero (modQ 1) := ⟨by simp [modQ]⟩
@@ -286,7 +286,7 @@ theorem val_modQ_one (r : ZMod (modQ 1)) : r.val = 0 := by
   simp only [modQ] at this
   omega
 
-theorem bitsVal_param (n : ℕ) : bitsVal (IR.bitsBE (Nat.size n) n) = n := bitsVal_bitsBE_size n
+theorem bitsVal_param (n : ℕ) : bitsVal (Component.bitsBE (Nat.size n) n) = n := bitsVal_bitsBE_size n
 
 theorem run_prog (N K c : ℕ) (hc : c < 2) :
     run prog (EncBit.inputStore 11 [N, K] [[c]]) =
@@ -294,11 +294,11 @@ theorem run_prog (N K c : ℕ) (hc : c < 2) :
   rw [inputStore_eq, meaning_eq, outputStore0_eq, prog, run_seq]
   rcases Nat.eq_zero_or_pos N with hN | hN
   · subst hN
-    rw [show IR.bitsBE (Nat.size 0) 0 = [] from rfl, run_partA_N0, run_finB_nil]
+    rw [show Component.bitsBE (Nat.size 0) 0 = [] from rfl, run_partA_N0, run_finB_nil]
     simp [rcoefs]
   rcases Nat.eq_zero_or_pos K with hK | hK
   · subst hK
-    rw [show IR.bitsBE (Nat.size 0) 0 = [] from rfl, run_partA_K0, run_finB_nil,
+    rw [show Component.bitsBE (Nat.size 0) 0 = [] from rfl, run_partA_K0, run_finB_nil,
       flatMap_bitsBE_zero]
   obtain ⟨n, rfl⟩ : ∃ n, N = n + 1 := ⟨N - 1, by omega⟩
   obtain ⟨u, us, hu⟩ := exists_cons hN
@@ -315,16 +315,16 @@ theorem run_prog (N K c : ℕ) (hc : c < 2) :
   rcases Nat.lt_or_ge K 2 with hK2 | hK2
   · obtain rfl : K = 1 := by omega
     have hxs : xs = [] := by
-      rw [show IR.bitsBE (Nat.size 1) 1 = [true] from rfl] at hx
+      rw [show Component.bitsBE (Nat.size 1) 1 = [true] from rfl] at hx
       injection hx with _ h; exact h.symm
     subst hxs
     rw [hz, run_finB_one, ← hz, val_modQ_one, Nat.zero_mod]
-    simp [IR.bitsBE]
+    simp [Component.bitsBE]
     rw [List.replicate_succ]
   · obtain ⟨k, rfl⟩ : ∃ k, K = k + 2 := ⟨K - 2, by omega⟩
     obtain ⟨y, ys, rfl⟩ : ∃ y ys, xs = y :: ys := by
       have h2 : 2 ≤ (x :: xs).length := by
-        rw [← hx, IR.length_bitsBE]; exact Nat.lt_size.mpr (by omega)
+        rw [← hx, Component.length_bitsBE]; exact Nat.lt_size.mpr (by omega)
       match xs, h2 with
       | y :: ys, _ => exact ⟨y, ys, rfl⟩
     rw [hz, run_finB_two]
@@ -347,7 +347,7 @@ theorem run_prog (N K c : ℕ) (hc : c < 2) :
 
 /-! ### Running time -/
 
-open SigabaNeo.Graph.Ops.ConstTM in
+open SigabaNeo.Circuit.Ops.ConstTM in
 /-- A loop of one primitive lengthens the words by at most one bit per round. -/
 theorem maxLe_loop_prim {k : ℕ} (i : Fin k) (p : Prim k) (s : Tape.Store k) :
     MaxLe (maxLen s + (s i).length) (.loop i (.prim p)) s := by
@@ -363,7 +363,7 @@ theorem maxLe_loop_prim {k : ℕ} (i : Fin k) (p : Prim k) (s : Tape.Store k) :
   intro j hj
   exact ⟨(hit j).trans (by omega), ((maxLen_tailAt i _).trans (hit j)).trans (by omega)⟩
 
-open SigabaNeo.Graph.Ops.ConstTM in
+open SigabaNeo.Circuit.Ops.ConstTM in
 theorem maxLe_outerBody (X : Tape.Store 11) {B : ℕ} (hX : maxLen X ≤ B) :
     MaxLe (2 * B) outerBody X := by
   have hY : maxLen (Prim.apply (.copy 8 7) X) ≤ B := Prim.maxLen_apply _ X hX
@@ -386,8 +386,8 @@ section Time
 
 variable (N K : ℕ) (m : Bool)
 
-abbrev Nb : List Bool := IR.bitsBE (Nat.size N) N
-abbrev Kb : List Bool := IR.bitsBE (Nat.size K) K
+abbrev Nb : List Bool := Component.bitsBE (Nat.size N) N
+abbrev Kb : List Bool := Component.bitsBE (Nat.size K) K
 
 def S0 : Tape.Store 11 := S11 (Nb N) (Kb K) [m] [] [] [] [] [] [] [] []
 def S1 : Tape.Store 11 := S11 (Nb N) (Kb K) [m] [] [] [] (List.replicate N true) [] [] [] []
@@ -412,20 +412,20 @@ theorem len_le : Nat.size N ≤ L N K ∧ Nat.size K ≤ L N K ∧ N ≤ L N K �
 
 theorem maxLen_S0 : maxLen (S0 N K m) ≤ L N K := by
   obtain ⟨h1, h2, -, -, -, h6⟩ := len_le N K
-  exact maxLen_S11_le (by simp [IR.length_bitsBE]; omega)
+  exact maxLen_S11_le (by simp [Component.length_bitsBE]; omega)
 
 theorem maxLen_S1 : maxLen (S1 N K m) ≤ L N K := by
   obtain ⟨h1, h2, h3, -, -, h6⟩ := len_le N K
-  exact maxLen_S11_le (by simp [IR.length_bitsBE]; omega)
+  exact maxLen_S11_le (by simp [Component.length_bitsBE]; omega)
 
 theorem maxLen_S2 : maxLen (S2 N K m) ≤ L N K := by
   obtain ⟨h1, h2, h3, h4, -, h6⟩ := len_le N K
-  exact maxLen_S11_le (by simp [IR.length_bitsBE]; omega)
+  exact maxLen_S11_le (by simp [Component.length_bitsBE]; omega)
 
 theorem maxLen_G (d : ℕ) (hd : d ≤ N * K) (w : List Bool) (hw : w.length ≤ N) :
     maxLen (Function.update (G (Nb N) (Kb K) [m] K d) 6 w) ≤ L N K := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := len_le N K
-  refine maxLen_update_le _ _ _ (maxLen_S11_le (by simp [IR.length_bitsBE]; omega)) (by omega)
+  refine maxLen_update_le _ _ _ (maxLen_S11_le (by simp [Component.length_bitsBE]; omega)) (by omega)
 
 theorem maxLen_S3 : maxLen (S3 N K m) ≤ L N K := by
   have := maxLen_G N K m (N * K) le_rfl [] (by simp)
@@ -435,7 +435,7 @@ theorem maxLen_S3 : maxLen (S3 N K m) ≤ L N K := by
 theorem S2_eq : S2 N K m = Function.update (G (Nb N) (Kb K) [m] K 0) 6 (List.replicate N true) := by
   funext t; fin_cases t <;> simp [S2, G, ofList]
 
-open SigabaNeo.Graph.Ops.ConstTM in
+open SigabaNeo.Circuit.Ops.ConstTM in
 theorem iter_build (j : ℕ) :
     (roundStep 6 outerBody)^[j] (S2 N K m) =
       Function.update (G (Nb N) (Kb K) [m] K (j * K)) 6 ((List.replicate N true).drop j) := by
@@ -444,7 +444,7 @@ theorem iter_build (j : ℕ) :
     (fun a w _ => step_build _ _ _ K a w) (fun _ _ => trivial) (List.replicate N true) 0 trivial j
   rw [h, iterate_add]; simp
 
-open SigabaNeo.Graph.Ops.ConstTM in
+open SigabaNeo.Circuit.Ops.ConstTM in
 theorem maxLe_build : MaxLe (Mb N K) build (S2 N K m) := by
   refine maxLe_mono (show 2 * L N K ≤ Mb N K by simp only [Mb]; omega)
     (maxLe_loop (M := L N K) 6 outerBody _ (fun X hX => maxLe_outerBody X hX) (by omega)
@@ -455,24 +455,24 @@ theorem maxLe_build : MaxLe (Mb N K) build (S2 N K m) := by
   exact maxLen_G N K m _ (Nat.mul_le_mul_right K hj.le) _ (by simp)
 
 theorem cnt_outerBody (M : ℕ) (X : Tape.Store 11) (h7 : X 7 = List.replicate K true) (hK : 0 < K) :
-    IRMachines.cnt M outerBody X = (2 * M + 3) + (1 + K * (2 * M + 4 + (2 * (M + 1) + 3))) := by
+    ComponentMachines.cnt M outerBody X = (2 * M + 3) + (1 + K * (2 * M + 4 + (2 * (M + 1) + 3))) := by
   have e : (Prim.apply (.copy 8 7) X) 8 = List.replicate K true := by simp [Prim.apply, h7]
-  show (2 * (M + 0) + 3) + IRMachines.cnt M (.loop 8 _) (run (.prim _) X) = _
+  show (2 * (M + 0) + 3) + ComponentMachines.cnt M (.loop 8 _) (run (.prim _) X) = _
   rw [cnt_loop_const M 8 _ _ (R := 2 * (M + 1) + 3) (fun _ _ => rfl), run_prim, e]
   have : List.replicate K true ≠ [] := by simp; omega
   simp [this]
 
 theorem cnt_build (M : ℕ) (hK : 0 < K) :
-    IRMachines.cnt M build (S2 N K m) = 1 + (if N = 0 then 1 else
+    ComponentMachines.cnt M build (S2 N K m) = 1 + (if N = 0 then 1 else
       N * (2 * M + 4 + ((2 * M + 3) + (1 + K * (2 * M + 4 + (2 * (M + 1) + 3)))))) := by
   rw [build, cnt_loop_const M 6 _ _ (fun j _ => cnt_outerBody K M _ (by
     rw [iter_build]; simp [tailAt, G, ofList]) hK)]
   simp [S2, ofList]
 
 theorem cnt_waste (M : ℕ) :
-    IRMachines.cnt M waste (S3 N K m) = (2 * M + 3) +
+    ComponentMachines.cnt M waste (S3 N K m) = (2 * M + 3) +
       (1 + if N * K = 0 then 1 else N * K * (2 * M + 4 + (2 * M + 3))) := by
-  show (2 * (M + 0) + 3) + IRMachines.cnt M (.loop 8 _) (run (.prim _) _) = _
+  show (2 * (M + 0) + 3) + ComponentMachines.cnt M (.loop 8 _) (run (.prim _) _) = _
   rw [cnt_loop_const M 8 _ _ (R := 2 * M + 3) (fun _ _ => rfl), run_prim]
   have e : (Prim.apply (.copy 8 9) (S3 N K m)) 8 = List.replicate (N * K) false := by
     simp [Prim.apply, S3, G, ofList]
@@ -507,7 +507,7 @@ theorem time_work (hN : 0 < N) (hK : 0 < K) :
     have h' := cnt_unaryB_le (src := 0) (rem := 3) (cnt := 4) (dst := 6) (tmp := 5) (by decide)
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) (S0 N K m) rfl rfl rfl rfl (Mb N K)
-    simp only [S0, ofList, Fin.val_zero, List.getD_cons_zero, IR.length_bitsBE,
+    simp only [S0, ofList, Fin.val_zero, List.getD_cons_zero, Component.length_bitsBE,
       bitsVal_param] at h'
     exact h.trans h'
   have t2 : exactTime uK (S1 N K m) ≤ 20 * (Nat.size K + K + 1) * (Mb N K + 1) := by
@@ -519,7 +519,7 @@ theorem time_work (hN : 0 < N) (hK : 0 < K) :
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) (S1 N K m) rfl rfl rfl rfl (Mb N K)
     simp only [S1, ofList, Fin.val_one, List.getD_cons_succ, List.getD_cons_zero,
-      IR.length_bitsBE, bitsVal_param] at h'
+      Component.length_bitsBE, bitsVal_param] at h'
     exact h.trans h'
   have t3 : exactTime build (S2 N K m) ≤ 1 + N * (2 * Mb N K + 4 + ((2 * Mb N K + 3) +
       (1 + K * (2 * Mb N K + 4 + (2 * (Mb N K + 1) + 3))))) := by
@@ -533,8 +533,8 @@ theorem time_work (hN : 0 < N) (hK : 0 < K) :
     split_ifs at this <;> omega
   have t5 : exactTime cleanA (S3 N K m) ≤ 2 * (2 * Mb N K + 3) := by
     have := exactTime_le_cnt _ _ (maxLe_of_noGrow cleanA rfl _ ((maxLen_S3 N K m).trans hM))
-    have hc : IRMachines.cnt (Mb N K) cleanA (S3 N K m) = 2 * (2 * Mb N K + 3) := by
-      simp only [cleanA, line, IRMachines.cnt, Prim.pad]; ring
+    have hc : ComponentMachines.cnt (Mb N K) cleanA (S3 N K m) = 2 * (2 * Mb N K + 3) := by
+      simp only [cleanA, line, ComponentMachines.cnt, Prim.pad]; ring
     omega
   rw [eW]
   have a1 : Nat.size N + N + 1 ≤ Mb N K + 1 := by simp only [Mb]; omega
@@ -577,7 +577,7 @@ theorem prog_bounds (hN : 0 < N) (hK : 0 < K) :
   have hR : maxLen (run work (S0 N K m)) ≤ Mb N K := by
     obtain ⟨h1, h2, h3, h4, h5, h6⟩ := len_le N K
     rw [S0, run_work, bitsVal_param, bitsVal_param]
-    exact maxLen_S11_le (by simp [IR.length_bitsBE, Mb]; omega)
+    exact maxLen_S11_le (by simp [Component.length_bitsBE, Mb]; omega)
   have tB : exactTime finB (run work (S0 N K m)) ≤ 40 * Mb N K + 100 := by
     refine (exactTime_le_timeBound finB rfl _ _ hR).trans ?_
     simp [finB, skip', setBit, line, timeBound, lenBound, Prim.pad, Prim.grow]
@@ -596,7 +596,7 @@ theorem prog_bounds (hN : 0 < N) (hK : 0 < K) :
 
 theorem canon_eq : canon EncBit 11 [N, K] = S0 N K false := by
   rw [canon, show EncBit.zeroInputs [N, K] = [[0]] by
-    simp [IR.zeroInputs, EncBit, pt, IR.env, Size.eval], inputStore_eq]
+    simp [Component.zeroInputs, EncBit, pt, Component.env, Size.eval], inputStore_eq]
   rfl
 
 end Time
@@ -630,7 +630,7 @@ theorem exactTime_triv (s : Tape.Store 11) (h : (s 2).length = 1) :
     exact this
   simp [triv, exactTime, hm, Prim.pad]
 
-theorem implements : (toIR (MultiTapePTM.ofDeterministic tm : PM 11 _)).Implements EncBit steps := by
+theorem implements : (toComponent (MultiTapePTM.ofDeterministic tm : PM 11 _)).Implements EncBit steps := by
   refine implements_det tm EncBit steps (fun _ => rfl) fun ps xs hx => ?_
   obtain ⟨N, K, c, rfl, rfl, hc⟩ := admissible hx
   have hs := inputStore_eq N K c
@@ -642,7 +642,7 @@ theorem implements : (toIR (MultiTapePTM.ofDeterministic tm : PM 11 _)).Implemen
     intro h0 i hi
     rw [meaning_eq, outputStore_eq]
     have hW : (rcoefs N K (algebraMap (ZMod (modQ K)) (RR N K)
-        (if c = 0 then 0 else (2 : ZMod (modQ K)) ^ (K - 1)))).flatMap (IR.bitsBE K) = [] := by
+        (if c = 0 then 0 else (2 : ZMod (modQ K)) ^ (K - 1)))).flatMap (Component.bitsBE K) = [] := by
       rcases Nat.mul_eq_zero.mp h0 with h | h
       · subst h; simp [rcoefs]
       · subst h; exact flatMap_bitsBE_zero _
@@ -734,10 +734,10 @@ noncomputable def EncBit.tm : Impl EncBit where
   steps := EncBitTM.steps
   size := 6 * Fintype.card (Option (Option ((relay EncBit EncBitTM.prog).State ⊕
       EncBitTM.triv.State) ⊕ EncBitTM.triv.State)) * 3 ^ 11 *
-    IRMachine.entryBits 11 (Fintype.card (Option (Option ((relay EncBit EncBitTM.prog).State ⊕
+    ComponentMachine.entryBits 11 (Fintype.card (Option (Option ((relay EncBit EncBitTM.prog).State ⊕
       EncBitTM.triv.State) ⊕ EncBitTM.triv.State)))
   shaped := EncBit.shaped
-  machine := ⟨_, EncBitTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
+  machine := ⟨_, EncBitTM.implements, by decide, le_of_eq (descLen_toComponent _)⟩
   tight := EncBitTM.tight
 
 end AdvancedCryptography.ExpLUT.Arch

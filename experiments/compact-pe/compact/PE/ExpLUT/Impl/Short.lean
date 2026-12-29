@@ -11,12 +11,12 @@ These tape programs use balanced bit branches and a constant number of column
 sweeps. A short signed multiplier is complemented along with its multiplicand
 when its top digit is set. Sixteen saturating decrements then suffice, even for
 the two endpoints of the support of the centered binomial distribution.
-The IR specifies the saturation on all possible input words.
+The Component specifies the saturation on all possible input words.
 -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.Short
-open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog
-open SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTArith
+open Cslib Turing SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog
+open SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTArith
 
 inductive Op where
   | plus | minus | times
@@ -42,11 +42,11 @@ def combine : Op → ℕ → ℕ → ℕ → ℕ
   | _, K, x, y => (x + y) % modQ K
 
 def value (op : Op) (K x y : ℕ) : ℕ :=
-  let b := hd (IR.bitsBE K x)
+  let b := hd (Component.bitsBE K x)
   if K = 0 then 0 else
     combine op K (adjust K x (flipX op b)) (adjust K y (flipY op b))
 
-def ir (op : Op) : IR where
+def component (op : Op) : Component where
   name := name op
   params := ["K"]
   inputs := [pt "x" 1 "K", pt "y" 1 "K"]
@@ -66,22 +66,22 @@ theorem value_lt (op : Op) (K x y : ℕ) : value op K x y < 2 ^ K := by
   cases op <;> simp only [value, h, ite_false, combine] <;>
     exact (Nat.mod_lt _ hl).trans hu
 
-theorem env_K (op : Op) (K : ℕ) : (ir op).env [K] "K" = K := by simp [ir, IR.env]
+theorem env_K (op : Op) (K : ℕ) : (component op).env [K] "K" = K := by simp [component, Component.env]
 
-theorem shaped (op : Op) : (ir op).OutputsShaped := by
+theorem shaped (op : Op) : (component op).OutputsShaped := by
   intro ps xs h cs _
   have hps : ps.length = 1 := h.1
   obtain ⟨K, rfl⟩ := List.length_eq_one_iff.mp hps
-  simp [IR.Shaped, ir, pt, IR.env, Size.eval, par, value_lt]
+  simp [Component.Shaped, component, pt, Component.env, Size.eval, par, value_lt]
 
-theorem inputs (op : Op) {ps : List ℕ} {xs : List (List ℕ)} (h : (ir op).Admissible ps xs) :
+theorem inputs (op : Op) {ps : List ℕ} {xs : List (List ℕ)} (h : (component op).Admissible ps xs) :
     ∃ K x y, ps = [K] ∧ xs = [[x], [y]] ∧ x < 2 ^ K ∧ y < 2 ^ K := by
   obtain ⟨hps, ⟨hxs, hs⟩, -⟩ := h
   change ps.length = 1 at hps
   change xs.length = 2 at hxs
   match ps, xs, hps, hxs with
   | [K], [X, Y], _, _ =>
-    simp [ir, pt, IR.env, Size.eval] at hs
+    simp [component, pt, Component.env, Size.eval] at hs
     obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp hs.1.1
     obtain ⟨y, rfl⟩ := List.length_eq_one_iff.mp hs.2.1
     exact ⟨K, x, y, rfl, rfl, hs.1.2 x (by simp), hs.2.2 y (by simp)⟩
@@ -189,24 +189,24 @@ theorem extend {v : ℕ} (h : v < 2 ^ K) : v < 2 ^ (K + 1) := by
   rw [pow_succ]; omega
 
 theorem orient_word (b : Bool) (hx : x < 2 ^ K) :
-    (carryOp (if b then notOp else keepOp) (IR.bitsBE K x) (IR.bitsBE K x)).2 =
-      IR.bitsBE K (adjust K x b) := by
+    (carryOp (if b then notOp else keepOp) (Component.bitsBE K x) (Component.bitsBE K x)).2 =
+      Component.bitsBE K (adjust K x b) := by
   cases b
   · exact carryOp_keepOp _ _
   · rw [ite_eq_left rfl, carryOp_notOp]
     apply eq_bitsBE
     · simp
-    · rw [Pointwise.bitsVal_map_not, IR.length_bitsBE, bitsVal_bitsBE_of_lt hx]
+    · rw [Pointwise.bitsVal_map_not, Component.length_bitsBE, bitsVal_bitsBE_of_lt hx]
       rfl
 
-theorem run_orient (op : Op) (s : S) (sx : s 1 = IR.bitsBE K x) (sy : s 2 = IR.bitsBE K y)
+theorem run_orient (op : Op) (s : S) (sx : s 1 = Component.bitsBE K x) (sy : s 2 = Component.bitsBE K y)
     (hx : x < 2 ^ K) (hy : y < 2 ^ K) :
     let t := run (orient op) s
-    let b := hd (IR.bitsBE K x)
-    t 0 = s 0 ∧ t 1 = IR.bitsBE K (adjust K x (flipX op b)) ∧
-      t 2 = IR.bitsBE K (adjust K y (flipY op b)) := by
+    let b := hd (Component.bitsBE K x)
+    t 0 = s 0 ∧ t 1 = Component.bitsBE K (adjust K x (flipX op b)) ∧
+      t 2 = Component.bitsBE K (adjust K y (flipY op b)) := by
   simp only [orient, run_ifBit, sx]
-  cases h : hd (IR.bitsBE K x) <;>
+  cases h : hd (Component.bitsBE K x) <;>
     simp [changeSigns, run_prim, Prim.apply, sx, sy,
       orient_word _ hx, orient_word _ hy]
 
@@ -219,11 +219,11 @@ structure Holds (K x y r : ℕ) (s : S) : Prop where
   zero : s 5 = wide K 0
   one : s 6 = wide K 1
 
-theorem widen (hx : x < 2 ^ K) : false :: IR.bitsBE K x = wide K x :=
+theorem widen (hx : x < 2 ^ K) : false :: Component.bitsBE K x = wide K x :=
   wide_eq (by simp) (by rw [bitsVal_cons_false, bitsVal_bitsBE_of_lt hx])
 
-theorem run_pad (s : S) (h0 : s 0 = []) (sx : s 1 = IR.bitsBE K x)
-    (sy : s 2 = IR.bitsBE K y) (hx : x < 2^K) (hy : y < 2^K) :
+theorem run_pad (s : S) (h0 : s 0 = []) (sx : s 1 = Component.bitsBE K x)
+    (sy : s 2 = Component.bitsBE K y) (hx : x < 2^K) (hy : y < 2^K) :
     Holds K x y 0 (run pad s) := by
   have hq : false :: (List.replicate K false).map (!·) = wide K (modQ K) := by
     apply wide_eq
@@ -343,29 +343,29 @@ theorem run_compute (op : Op) (hk : 0 < K) (hx : x < 2^K) (hy : y < 2^K)
     simp [compute, combine, run_prim, Prim.apply, a.blank, a.acc]
 
 theorem finish_run (s : S) (h0 : s 0 = []) (hx : s 1 = wide K x) (hx' : x < 2^K) :
-    run finish s = fun i => [[], IR.bitsBE K x].getD i.val [] := by
+    run finish s = fun i => [[], Component.bitsBE K x].getD i.val [] := by
   rw [← widen hx'] at hx
   funext i
   fin_cases i <;> simp [finish, seqs, run_prim, Prim.apply, h0, hx]
 
 def initial (K x y : ℕ) : S :=
-  fun i => [IR.bitsBE (Nat.size K) K, IR.bitsBE K x, IR.bitsBE K y].getD i.val []
+  fun i => [Component.bitsBE (Nat.size K) K, Component.bitsBE K x, Component.bitsBE K y].getD i.val []
 
 theorem input_eq (op : Op) (K x y : ℕ) :
-    (ir op).inputStore 9 [K] [[x],[y]] = initial K x y := by
+    (component op).inputStore 9 [K] [[x],[y]] = initial K x y := by
   funext i
-  simp [initial, IR.inputStore, IR.words, ir, pt, Size.eval, IR.env]
+  simp [initial, Component.inputStore, Component.words, component, pt, Size.eval, Component.env]
 
 theorem output_eq (op : Op) (K v : ℕ) :
-    (ir op).outputStore 9 [K] [[v]] = fun i => [[], IR.bitsBE K v].getD i.val [] := by
+    (component op).outputStore 9 [K] [[v]] = fun i => [[], Component.bitsBE K v].getD i.val [] := by
   funext i
-  simp [IR.outputStore, IR.words, ir, pt, Size.eval, IR.env]
+  simp [Component.outputStore, Component.words, component, pt, Size.eval, Component.env]
 
-theorem run_prog (op : Op) (ps : List ℕ) (xs : List (List ℕ)) (h : (ir op).Admissible ps xs) :
-    run (prog op) ((ir op).inputStore 9 ps xs) =
-      (ir op).outputStore 9 ps ((ir op).meaning ps xs []) := by
+theorem run_prog (op : Op) (ps : List ℕ) (xs : List (List ℕ)) (h : (component op).Admissible ps xs) :
+    run (prog op) ((component op).inputStore 9 ps xs) =
+      (component op).outputStore 9 ps ((component op).meaning ps xs []) := by
   obtain ⟨K, x, y, rfl, rfl, hx, hy⟩ := inputs op h
-  change _ = (ir op).outputStore 9 [K] [[value op K x y]]
+  change _ = (component op).outputStore 9 [K] [[value op K x y]]
   rw [input_eq, output_eq, prog, run_seq, run_prim, Prim.apply, run_ifBlank]
   by_cases hk : K = 0
   · subst K
@@ -373,8 +373,8 @@ theorem run_prog (op : Op) (ps : List ℕ) (xs : List (List ℕ)) (h : (ir op).A
     funext i
     fin_cases i <;> rfl
   let s := Function.update (initial K x y) 0 []
-  have sx : s 1 = IR.bitsBE K x := by simp [s]; rfl
-  have sy : s 2 = IR.bitsBE K y := by simp [s]; rfl
+  have sx : s 1 = Component.bitsBE K x := by simp [s]; rfl
+  have sy : s 2 = Component.bitsBE K y := by simp [s]; rfl
   have hn : s 1 ≠ [] := by intro he; have := congrArg List.length he; simp [sx, hk] at this
   rw [ite_eq_right hn, run_seqs_cons, run_seqs_cons, run_seqs_cons, run_seqs_nil]
   obtain ⟨h0, h1, h2⟩ := run_orient op s sx sy hx hy
@@ -386,7 +386,7 @@ theorem run_prog (op : Op) (ps : List ℕ) (xs : List (List ℕ)) (h : (ir op).A
 
 end Run
 
-theorem canon_eq (op : Op) (K : ℕ) : canon (ir op) 9 [K] = initial K 0 0 := by
+theorem canon_eq (op : Op) (K : ℕ) : canon (component op) 9 [K] = initial K 0 0 := by
   rw [canon, ← input_eq]
   rfl
 
@@ -397,13 +397,13 @@ theorem initial_width (K : ℕ) : maxLen (initial K 0 0) = K := by
     apply ArithAddTM.length_getD_le
     simp [ArithAddTM.size_le_self]
   · have h := length_le_maxLen (initial K 0 0) 1
-    change (IR.bitsBE K 0).length ≤ _ at h
-    rwa [IR.length_bitsBE] at h
+    change (Component.bitsBE K 0).length ≤ _ at h
+    rwa [Component.length_bitsBE] at h
 
 theorem time (op : Op) :
-    ∃ C, 0 < C ∧ ∀ ps, ps.length = (ir op).params.length →
-      exactTime (prog op) (canon (ir op) 9 ps) ≤ C * ((Size.var "K").eval 0 ((ir op).env ps) + 1) ∧
-      (Size.var "K").eval 0 ((ir op).env ps) ≤ C * exactTime (prog op) (canon (ir op) 9 ps) := by
+    ∃ C, 0 < C ∧ ∀ ps, ps.length = (component op).params.length →
+      exactTime (prog op) (canon (component op) 9 ps) ≤ C * ((Size.var "K").eval 0 ((component op).env ps) + 1) ∧
+      (Size.var "K").eval 0 ((component op).env ps) ≤ C * exactTime (prog op) (canon (component op) 9 ps) := by
   let n := pcount (prog op)
   let C := n * (2 * n + 7) + 1
   have hc : 0 < C := Nat.succ_pos _
@@ -421,15 +421,15 @@ theorem time (op : Op) :
     rw [prog, exactTime_seq, exactTime_prim, initial_width]
     omega
 
-noncomputable def impl (op : Op) : Impl (ir op) where
+noncomputable def impl (op : Op) : Impl (component op) where
   label := "tm"
   cost := "K"
-  steps ps := exactTime (prog op) (canon (ir op) 9 ps)
-  size := 6 * (prog op).size * 3 ^ 9 * IRMachine.entryBits 9 (prog op).size
+  steps ps := exactTime (prog op) (canon (component op) 9 ps)
+  size := 6 * (prog op).size * 3 ^ 9 * ComponentMachine.entryBits 9 (prog op).size
   shaped := shaped op
   machine := ⟨_, implements_prog_direct _ _ (wf op) (cf op) (P := ∅) (by simp)
     (ObP.of_obl (ob op) (cf op) (by simp)) (fun _ => rfl) (run_prog op),
-    show (3 : ℕ) ≤ 9 by decide, by rw [descLen_toIR, card_state]⟩
+    show (3 : ℕ) ≤ 9 by decide, by rw [descLen_toComponent, card_state]⟩
   tight := time op
 
 section Field
@@ -445,8 +445,8 @@ theorem cast_adjust (x : ZMod (modQ K)) (b : Bool) :
     rw [Nat.cast_sub (ZMod.val_lt _).le, ZMod.natCast_self, ZMod.natCast_zmod_val, zero_sub]
 
 theorem magnitude (hk : 0 < K) (x : ZMod (modQ K)) :
-    adjust K x.val (hd (IR.bitsBE K x.val)) = zabs x := by
-  have hs := hd_eq_true_iff (l := IR.bitsBE K x.val) (n := K-1) (by simp; omega)
+    adjust K x.val (hd (Component.bitsBE K x.val)) = zabs x := by
+  have hs := hd_eq_true_iff (l := Component.bitsBE K x.val) (n := K-1) (by simp; omega)
   rw [bitsVal_bitsBE_of_lt ((ZMod.val_lt x).trans (modulus hk).2)] at hs
   have hp : modQ K + 1 = 2 ^ (K - 1) * 2 := by
     rw [← pow_succ, Nat.sub_add_cancel hk]
@@ -484,11 +484,11 @@ end Field
 end AdvancedCryptography.ExpLUT.Arch.Short
 
 namespace AdvancedCryptography.ExpLUT.Arch
-open SigabaNeo.Graph
+open SigabaNeo.Circuit
 
-def ShortMul := Short.ir .times
-def WordAdd := Short.ir .plus
-def WordSub := Short.ir .minus
+def ShortMul := Short.component .times
+def WordAdd := Short.component .plus
+def WordSub := Short.component .minus
 
 noncomputable def ShortMul.tm : Impl ShortMul := Short.impl .times
 noncomputable def WordAdd.tm : Impl WordAdd := Short.impl .plus

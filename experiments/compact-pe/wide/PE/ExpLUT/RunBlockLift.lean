@@ -15,7 +15,7 @@ import PE.ExpLUT.RunBlockLayout
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Finset
 
 section Lift
 variable {R : Type*} [CommRing R]

@@ -19,7 +19,7 @@ Old slots 15-25. All statements are about the definitions in `RunBlockPlan`.
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset Schoolbook
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Finset Schoolbook
 
 /-! ## Orthogonality in a general commutative ring -/
 

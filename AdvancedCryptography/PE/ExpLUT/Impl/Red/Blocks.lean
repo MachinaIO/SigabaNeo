@@ -2,7 +2,7 @@ import PE.ExpLUT.Impl.Red.Basic
 import PE.ExpLUT.Impl.Arith.Rep
 
 /-!
-# Word facts and small blocks for the machines of the ExpLUT reduction IRs
+# Word facts and small blocks for the machines of the ExpLUT reduction Components
 
 * `shiftIter`: shifting the bits of a register `x` into a register `d` while rotating `x`
   (`d := (d ++ [hd x]).tail`, `x := (x ++ [hd x]).tail`), `|x|` times, appends `x` to `d` and
@@ -14,10 +14,10 @@ import PE.ExpLUT.Impl.Arith.Rep
 * Words of numbers: `bitsVal_sin_false`, `take_drop_flatMap_bitsBE`, `bitsBE_eq_bitsBE_iff`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTRed
+namespace SigabaNeo.ComponentMachines.ExpLUTRed
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTWords
-open SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTWords
+open SigabaNeo.ComponentMachines.ExpLUTArith
 
 variable {k : ℕ}
 
@@ -133,18 +133,18 @@ theorem bitsVal_sin_false (a : List Bool) :
         Nat.add_mod_right, Nat.mod_eq_of_lt (by rw [pow_succ]; omega)]
 
 theorem take_drop_flatMap_bitsBE (w : ℕ) : ∀ (xs : List ℕ) (n : ℕ), n < xs.length →
-    ((xs.flatMap (Graph.IR.bitsBE w)).drop (n * w)).take w = Graph.IR.bitsBE w (xs.getD n 0)
+    ((xs.flatMap (Circuit.Component.bitsBE w)).drop (n * w)).take w = Circuit.Component.bitsBE w (xs.getD n 0)
   | [], _, h => by simp at h
   | x :: xs, 0, _ => by
-    simp [Graph.IR.length_bitsBE]
+    simp [Circuit.Component.length_bitsBE]
   | x :: xs, n + 1, h => by
     rw [List.flatMap_cons, show (n + 1) * w = w + n * w by ring, ← List.drop_drop,
-      List.drop_left' (Graph.IR.length_bitsBE _ _),
+      List.drop_left' (Circuit.Component.length_bitsBE _ _),
       take_drop_flatMap_bitsBE w xs n (by simp at h; omega)]
     simp
 
 theorem bitsBE_eq_bitsBE_iff {w a c : ℕ} (ha : a < 2 ^ w) (hc : c < 2 ^ w) :
-    Graph.IR.bitsBE w a = Graph.IR.bitsBE w c ↔ a = c := by
+    Circuit.Component.bitsBE w a = Circuit.Component.bitsBE w c ↔ a = c := by
   constructor
   · intro h
     have := congrArg bitsVal h
@@ -175,4 +175,4 @@ theorem cnt_copyLoop (M : ℕ) (C X : Fin k) (body : Prog k) (hb : loopFreeB bod
   show cnt M (.prim (.copy C X)) s + cnt M (.loop C body) (run (.prim (.copy C X)) s) ≤ _
   omega
 
-end SigabaNeo.IRMachines.ExpLUTRed
+end SigabaNeo.ComponentMachines.ExpLUTRed

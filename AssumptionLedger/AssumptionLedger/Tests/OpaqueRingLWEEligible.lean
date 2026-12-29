@@ -1,13 +1,13 @@
 import AssumptionLedger.Tests.RingLWEEcho
 import AssumptionLedger.Tests.Regimes
-import AssumptionLedger.Tests.EchoGraph
+import AssumptionLedger.Tests.EchoCircuit
 
 namespace AssumptionLedger.Tests
 
 open SigabaNeo SigabaNeo.DSL
 
 sigaba submission OpaqueRingLWEEligible : RingLWEEcho where
-  implementation := ledgerEchoGraph
+  implementation := ledgerEchoCircuit
   Simple assumes nothing
   Other assumes RingLWE (regime := opaqueScaleRegime) with growth(2 ^ (κ ^ (1 / 3)))
   proof

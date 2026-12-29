@@ -10,15 +10,15 @@ first tapes and blanks elsewhere.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 open scoped Prog
 open TableSpec
 
 namespace TableTM
 
 theorem modes_bits (t : ℕ) :
-    ((List.range (t + 1)).map (fun i => if i = t then 1 else 0)).flatMap (IR.bitsBE 1) =
+    ((List.range (t + 1)).map (fun i => if i = t then 1 else 0)).flatMap (Component.bitsBE 1) =
       List.replicate t false ++ [true] := by
   rw [List.range_succ, List.map_append, List.flatMap_append]
   have e : (List.range t).map (fun i => if i = t then 1 else 0) = List.replicate t 0 := by
@@ -27,7 +27,7 @@ theorem modes_bits (t : ℕ) :
     rintro _ ⟨i, hi, rfl⟩
     simp [Nat.ne_of_lt hi]
   rw [e]
-  have e2 : ∀ n, (List.replicate n 0).flatMap (IR.bitsBE 1) = List.replicate n false := by
+  have e2 : ∀ n, (List.replicate n 0).flatMap (Component.bitsBE 1) = List.replicate n false := by
     intro n; induction n with
     | zero => rfl
     | succ n ih => rw [List.replicate_succ, List.flatMap_cons, ih]; rfl

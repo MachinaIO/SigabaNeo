@@ -4,9 +4,9 @@ import PE.ExpLUT.ReductionAssembleClosed
 # The own part of the replacement, with prefixed variables
 
 `handle C q` runs the own algorithm of a channel and `clear1` with their variables prefixed by `q`
-(`Node.pfx`). In the reduction's graph this runs as the unprefixed node in the environment read
+(`Node.pfx`). In the reduction's circuit this runs as the unprefixed node in the environment read
 through `q` (`run_ownPart`): every buffer the own code writes is one of the reduction's own buffers,
-whose widths are constants (`widthFixed_rgraph`).
+whose widths are constants (`widthFixed_rcircuit`).
 -/
 
 set_option linter.overlappingInstances false
@@ -16,7 +16,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf
 
 namespace Body
 
@@ -68,11 +68,11 @@ theorem ownBuffers_width (C : Consts) : ∀ b ∈ ownBuffers C, ∃ w, b.width =
     List.not_mem_nil, or_false] at hb
   rcases hb with ⟨b0, -, rfl⟩ | h <;> [exact ⟨_, rfl⟩; (rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨_, rfl⟩)]
 
-/-- The buffers of the reduction's graph with names fresh for `ap` have constant widths. -/
-theorem widthFixed_rgraph (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) :
-    WidthFixed (rgraph C A kA a) kA freshB := by
+/-- The buffers of the reduction's circuit with names fresh for `ap` have constant widths. -/
+theorem widthFixed_rcircuit (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) :
+    WidthFixed (rcircuit C A kA a) kA freshB := by
   intro x b hb hx e1 e2
-  simp only [Implementation.buffer?, rgraph, List.find?_append] at hb
+  simp only [Implementation.buffer?, rcircuit, List.find?_append] at hb
   cases h : (ownBuffers C).find? (·.name == x) with
   | some b' =>
     rw [h, Option.some_or] at hb
@@ -93,9 +93,9 @@ prefix. -/
 theorem run_ownPart {m : Type → Type} [Monad m] [LawfulMonad m] [Alternative m] (H : Handler m)
     (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (q : String) (i : ℕ)
     (env : String → ℕ) (s : Store) :
-    Node.run (rgraph C A kA a) kA H (Node.pfx q (.seq [ownNode C (chanAlg i), clear1 C])) env s =
-      Node.run (rgraph C A kA a) kA H (.seq [ownNode C (chanAlg i), clear1 C]) (penv q env) s := by
-  refine Node.run_pfx q H (widthFixed_rgraph C A kA a) _ env s ?_
+    Node.run (rcircuit C A kA a) kA H (Node.pfx q (.seq [ownNode C (chanAlg i), clear1 C])) env s =
+      Node.run (rcircuit C A kA a) kA H (.seq [ownNode C (chanAlg i), clear1 C]) (penv q env) s := by
+  refine Node.run_pfx q H (widthFixed_rcircuit C A kA a) _ env s ?_
   refine writesIn_of_nOK freshB _ (fun _ => false) ?_
   have := ownPart_ok C q i
   rwa [nOK_pfx] at this

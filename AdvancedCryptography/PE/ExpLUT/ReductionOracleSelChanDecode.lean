@@ -14,11 +14,11 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph Cslib Arch Dim AdvancedCryptography.PE
+open SigabaNeo SigabaNeo.Circuit Cslib Arch Dim AdvancedCryptography.PE
 open AdvancedCryptography.PE.BranchingProgram
 
-theorem symbolBits_w8 (a : Symbol w8) : symbolBits w8 a = IR.bitsBE 8 a.val := by
-  simp [symbolBits, IR.bitsBE, List.ofFn_succ, List.range_succ, w8]
+theorem symbolBits_w8 (a : Symbol w8) : symbolBits w8 a = Component.bitsBE 8 a.val := by
+  simp [symbolBits, Component.bitsBE, List.ofFn_succ, List.range_succ, w8]
 
 theorem ofBits_symbolBits (a : Symbol w8) : ofBits (symbolBits w8 a) = a.val := by
   rw [symbolBits_w8]; exact ofBits_bitsBE_of_lt (w := 8) a.isLt

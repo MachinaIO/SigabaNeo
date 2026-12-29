@@ -1,10 +1,10 @@
-import PE.ExpLUT.RunKeyGenIR
+import PE.ExpLUT.RunKeyGenComponent
 import PE.ExpLUT.RunDecRing
 
 set_option linter.overlappingInstances false
 set_option maxRecDepth 100000
 namespace AdvancedCryptography.ExpLUT.Arch
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
 namespace Tensor
 

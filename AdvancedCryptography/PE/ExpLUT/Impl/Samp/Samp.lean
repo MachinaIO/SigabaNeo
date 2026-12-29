@@ -3,7 +3,7 @@ import PE.ExpLUT.Impl.Samp.Post
 /-!
 # Sampler machines with four parameters
 
-The machine of a sampler IR with parameters `n N K X` (in this order) and no inputs, whose output
+The machine of a sampler Component with parameters `n N K X` (in this order) and no inputs, whose output
 is `n N` coefficients of `K` bits, each computed from `Y` coins:
 
 * when `n N = 0`, or `K = X = 0`, it halts in `O(1)` steps without drawing coins;
@@ -17,9 +17,9 @@ is `n N` coefficients of `K` bits, each computed from `Y` coins:
 `steps_samp4_*` bound its exact time in each case.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTSamp
+namespace SigabaNeo.ComponentMachines.ExpLUTSamp
 
-open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 /-! ### The programs -/
 
@@ -213,9 +213,9 @@ theorem postS_props (hng : inner.NoGrow) (hobl : inner.Obl) (hwf : inner.WF)
       | (refine Obl.ifBit _ ?_ ?_ rfl)
 
 /-- The input store of a sampler with four parameters. -/
-theorem inputStore_samp4 (ir : Graph.IR) (hin : ir.inputs = []) (n N K X : ℕ) :
-    ir.inputStore 20 [n, N, K, X] [] = T0 n N K X := by
-  funext i; fin_cases i <;> simp [Graph.IR.inputStore, Graph.IR.words, hin, T0, Wb]
+theorem inputStore_samp4 (component : Circuit.Component) (hin : component.inputs = []) (n N K X : ℕ) :
+    component.inputStore 20 [n, N, K, X] [] = T0 n N K X := by
+  funext i; fin_cases i <;> simp [Circuit.Component.inputStore, Circuit.Component.words, hin, T0, Wb]
 
 /-- The number of coins drawn. -/
 noncomputable def mS (extra : Prog 20) (ps : List ℕ) : ℕ :=
@@ -227,25 +227,25 @@ theorem ps4 {ps : List ℕ} (h : ps.length = 4) :
   | [a, b, c, d], _ => rfl
 
 /-- **The machine of a sampler with four parameters implements it.** -/
-theorem implements_samp4 (ir : Graph.IR) (hin : ir.inputs = []) (hp : ir.params.length = 4)
+theorem implements_samp4 (component : Circuit.Component) (hin : component.inputs = []) (hp : component.params.length = 4)
     (hng : inner.NoGrow) (hobl : inner.Obl) (hwf : inner.WF) (hp5 : inner.Preserves 5)
     (hewf : extra.WF) (hecf : extra.CoinFree)
     (hspec : ∀ K X, K ≠ 0 → InnerSpec inner X (Y X) K (Hw K X) (f K X) (Rin K X))
     (hextra : ∀ n N K X, n ≠ 0 → N ≠ 0 → K ≠ 0 →
       run extra (Sp n N K X) = SpH n N K X (Y X) (Hw K X))
     (hrand : ∀ n N K X, n ≠ 0 → N ≠ 0 →
-      (K ≠ 0 → n * N * Y X ≤ ir.randAt [n, N, K, X]) ∧
-      (K = 0 → n * N * X ≤ ir.randAt [n, N, K, X]))
+      (K ≠ 0 → n * N * Y X ≤ component.randAt [n, N, K, X]) ∧
+      (K = 0 → n * N * X ≤ component.randAt [n, N, K, X]))
     (hmain : ∀ n N K X (l l' : List Bool), n ≠ 0 → N ≠ 0 → K ≠ 0 → l.length = n * N * Y X →
       cut 4 (ofList [Wb n, Wb N, Wb K, Wb X, outs K (Y X) l (f K X) (n * N)] : Store 20) =
-        cut 4 (ir.outputStore 20 [n, N, K, X] (ir.meaning [n, N, K, X] [] (l ++ l'))))
+        cut 4 (component.outputStore 20 [n, N, K, X] (component.meaning [n, N, K, X] [] (l ++ l'))))
     (hempty : ∀ n N K X (cs : List Bool), (n * N = 0 ∨ K = 0) →
-      cut 4 (ir.outputStore 20 [n, N, K, X] (ir.meaning [n, N, K, X] [] cs)) =
+      cut 4 (component.outputStore 20 [n, N, K, X] (component.meaning [n, N, K, X] [] cs)) =
         cut 4 (T0 n N K X)) :
-    (toIR (sampMachine (preS extra) 11 10 (postS inner))).Implements ir
-      (sampSteps ir (preS extra) 11 (postS inner) (mS extra)) := by
+    (toComponent (sampMachine (preS extra) 11 10 (postS inner))).Implements component
+      (sampSteps component (preS extra) 11 (postS inner) (mS extra)) := by
   obtain ⟨pwf, pcf, pobl⟩ := postS_props hng hobl hwf hp5
-  refine implements_samp ir hin _ _ (by decide) (wf_preS hewf) (coinFree_preS hecf) pwf pcf _
+  refine implements_samp component hin _ _ (by decide) (wf_preS hewf) (coinFree_preS hecf) pwf pcf _
     ?_ ?_ ?_ ?_ ?_
   · intro ps hps
     rw [hp] at hps
@@ -263,7 +263,7 @@ theorem implements_samp4 (ir : Graph.IR) (hin : ir.inputs = []) (hp : ir.params.
         simpa [SpH, Sp] using (hrand n N K X hn hN).1 hK
   · intro ps hps
     rw [hp] at hps
-    rw [ps4 hps, inputStore_samp4 ir hin]
+    rw [ps4 hps, inputStore_samp4 component hin]
     set n := ps.getD 0 0; set N := ps.getD 1 0; set K := ps.getD 2 0; set X := ps.getD 3 0
     by_cases hz : n = 0 ∨ N = 0 ∨ (K = 0 ∧ X = 0)
     · rw [(preS_zero extra hz).1]; rfl
@@ -274,18 +274,18 @@ theorem implements_samp4 (ir : Graph.IR) (hin : ir.inputs = []) (hp : ir.params.
       · rw [(preS_main (X := X) extra hn hN hK).1, hextra n N K X hn hN hK]; rfl
   · intro ps hps
     rw [hp] at hps
-    rw [ps4 hps, inputStore_samp4 ir hin]
+    rw [ps4 hps, inputStore_samp4 component hin]
     rfl
   · intro ps hps l hl
     rw [hp] at hps
-    rw [ps4 hps, inputStore_samp4 ir hin] at *
+    rw [ps4 hps, inputStore_samp4 component hin] at *
     exact pobl.exactTime_eq (fun i => by
       by_cases hi : i = 11
       · subst hi; simp [hl]
       · simp [hi])
   · intro ps hps l l' hl hl'
     rw [hp] at hps
-    rw [ps4 hps, inputStore_samp4 ir hin] at *
+    rw [ps4 hps, inputStore_samp4 component hin] at *
     simp only [List.length_cons, List.length_nil] at *
     set n := ps.getD 0 0; set N := ps.getD 1 0; set K := ps.getD 2 0; set X := ps.getD 3 0
     simp only [mS, List.getD_cons_zero, List.getD_cons_succ] at hl
@@ -356,10 +356,10 @@ noncomputable def stepsS (extra inner : Prog 20) (n N K X : ℕ) : ℕ :=
     exactTime (postS inner) (Function.update (run (preS extra) (T0 n N K X)) 11
       (List.replicate (run (preS extra) (T0 n N K X) 10).length false))
 
-theorem sampSteps_eq (ir : Graph.IR) (hin : ir.inputs = []) (n N K X : ℕ) :
-    sampSteps ir (preS extra) 11 (postS inner) (mS extra) [n, N, K, X] =
+theorem sampSteps_eq (component : Circuit.Component) (hin : component.inputs = []) (n N K X : ℕ) :
+    sampSteps component (preS extra) 11 (postS inner) (mS extra) [n, N, K, X] =
       stepsS extra inner n N K X := by
-  simp only [sampSteps, mS, inputStore_samp4 ir hin, stepsS, List.getD_cons_zero,
+  simp only [sampSteps, mS, inputStore_samp4 component hin, stepsS, List.getD_cons_zero,
     List.getD_cons_succ]
 
 theorem stepsS_zero (h : n = 0 ∨ N = 0 ∨ (K = 0 ∧ X = 0)) :
@@ -445,8 +445,8 @@ theorem stepsS_main {Y : ℕ} {Hw : List Bool} {f : List Bool → ℕ} {Rin : �
   constructor <;> omega
 
 /-- **The exact time is `Θ(cost)`** for `cost = (n N (Y + K))²`. -/
-theorem tight_samp4 (ir : Graph.IR) (hin : ir.inputs = []) (hp : ir.params.length = 4)
-    (cost : Graph.Size) (Ce : ℕ)
+theorem tight_samp4 (component : Circuit.Component) (hin : component.inputs = []) (hp : component.params.length = 4)
+    (cost : Circuit.Size) (Ce : ℕ)
     (hspec : ∀ K X, K ≠ 0 → InnerSpec inner X (Y X) K (Hw K X) (f K X) (Rin K X))
     (hextra : ∀ n N K X, n ≠ 0 → N ≠ 0 → K ≠ 0 →
       run extra (Sp n N K X) = SpH n N K X (Y X) (Hw K X))
@@ -454,16 +454,16 @@ theorem tight_samp4 (ir : Graph.IR) (hin : ir.inputs = []) (hp : ir.params.lengt
     (hext : ∀ n N K X, n ≠ 0 → N ≠ 0 → K ≠ 0 →
       exactTime extra (Sp n N K X) ≤ Ce * (Lp n N K X + 1) * (Lp n N K X + 1))
     (hcost : ∀ n N K X,
-      cost.eval 0 (ir.env [n, N, K, X]) = n * N * (Y X + K) * (n * N * (Y X + K))) :
-    ∃ C, 0 < C ∧ ∀ ps, ps.length = ir.params.length →
-      sampSteps ir (preS extra) 11 (postS inner) (mS extra) ps ≤
-          C * (cost.eval 0 (ir.env ps) + 1) ∧
-        cost.eval 0 (ir.env ps) ≤ C * sampSteps ir (preS extra) 11 (postS inner) (mS extra) ps := by
+      cost.eval 0 (component.env [n, N, K, X]) = n * N * (Y X + K) * (n * N * (Y X + K))) :
+    ∃ C, 0 < C ∧ ∀ ps, ps.length = component.params.length →
+      sampSteps component (preS extra) 11 (postS inner) (mS extra) ps ≤
+          C * (cost.eval 0 (component.env ps) + 1) ∧
+        cost.eval 0 (component.env ps) ≤ C * sampSteps component (preS extra) 11 (postS inner) (mS extra) ps := by
   refine ⟨60000 + 200 * Ce, by omega, fun ps hps => ?_⟩
   rw [hp] at hps
   match ps, hps with
   | [n, N, K, X], _ =>
-  rw [hcost, sampSteps_eq ir hin]
+  rw [hcost, sampSteps_eq component hin]
   by_cases hz : n = 0 ∨ N = 0 ∨ (K = 0 ∧ X = 0)
   · have h := stepsS_zero (extra := extra) (inner := inner) hz
     have hc : n * N * (Y X + K) = 0 := by

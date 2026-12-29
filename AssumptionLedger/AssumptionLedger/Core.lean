@@ -602,7 +602,7 @@ instance {P : Primitive} {R : Registry} [Fintype P.PropIndex] (u : Submission P 
     Decidable (SubmissionEligible u bound) := by
   unfold SubmissionEligible; infer_instance
 
-/-- Filter and rank checked submissions by graph score using ledger-computed `WithTop Growth`
+/-- Filter and rank checked submissions by circuit score using ledger-computed `WithTop Growth`
 strengths. -/
 def rankLedgerSubmissions {P : Primitive} {R : Registry} [Fintype P.PropIndex]
     (bound : (n : R.Name) → R.Shape n → WithTop Growth)

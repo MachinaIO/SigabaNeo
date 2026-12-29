@@ -1,4 +1,4 @@
-import SigabaNeoStd.Machines.IRMachine.Time
+import SigabaNeoStd.Machines.ComponentMachine.Time
 import PE.ExpLUT.Impl.Words.Cond
 
 /-!
@@ -16,9 +16,9 @@ import PE.ExpLUT.Impl.Words.Cond
   every round).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTBox
+namespace SigabaNeo.ComponentMachines.ExpLUTBox
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 variable {k : ℕ}
 
@@ -195,4 +195,4 @@ theorem iterate_preserves (i c : Fin k) (body : Prog k) (hb : body.CoinFree)
     rw [Function.iterate_succ_apply', roundStep, run_eq_of_preserves body hb hp, tailAt,
       Function.update_of_ne (Ne.symm hic), iterate_preserves i c body hb hp hic s j]
 
-end SigabaNeo.IRMachines.ExpLUTBox
+end SigabaNeo.ComponentMachines.ExpLUTBox

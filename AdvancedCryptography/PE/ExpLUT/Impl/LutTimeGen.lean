@@ -1,4 +1,4 @@
-import SigabaNeoStd.Machines.IRMachine.Time
+import SigabaNeoStd.Machines.ComponentMachine.Time
 import PE.ExpLUT.Impl.Arith.MatLoops
 
 /-!
@@ -14,8 +14,8 @@ import PE.ExpLUT.Impl.Arith.MatLoops
 
 namespace AdvancedCryptography.ExpLUT.Arch.LutTM
 
-open SigabaNeo SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.IRMachines.ExpLUTArith.MatLoops
+open SigabaNeo SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.ComponentMachines.ExpLUTArith.MatLoops
 
 variable {k : ℕ}
 

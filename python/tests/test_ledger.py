@@ -48,13 +48,13 @@ sigaba primitive LedgerEcho where
 
 end ExampleProject.LedgerCase
 """,
-    "ExampleProject/EchoGraph.lean": """import SigabaNeoDSL
+    "ExampleProject/EchoCircuit.lean": """import SigabaNeoDSL
 
 namespace ExampleProject.LedgerCase
 
-open SigabaNeo.Graph
+open SigabaNeo.Circuit
 
-def echoGraph : Implementation where
+def echoCircuit : Implementation where
   name := "echo"
   buffers := [⟨"out", 1, .const 1⟩]
   algorithms := [{ name := "Echo", inputs := [], outputs := ["out"], body := .seq [] }]
@@ -288,14 +288,14 @@ end ExampleProject.LedgerCase
 """,
     "ExampleProject/PolyModRingLWEEligible.lean": """import ExampleProject.PolyModRingLWEEcho
 import ExampleProject.LedgerSched
-import ExampleProject.EchoGraph
+import ExampleProject.EchoCircuit
 
 namespace ExampleProject.LedgerCase
 
 open SigabaNeo SigabaNeo.DSL
 
 sigaba submission PolyModRingLWEEligible : PolyModRingLWEEcho where
-  implementation := echoGraph
+  implementation := echoCircuit
   Safe assumes RingLWE (regime := testPolyModRegime) with growth(2 ^ ((1 / 16) * κ))
   proof
     Safe := fun _ _ _ _ _ => trivial
@@ -320,7 +320,7 @@ sigaba problem FixedRingLWEEcho : LedgerEcho where
 end ExampleProject.LedgerCase
 """,
     "ExampleProject/FixedRingLWEEligible.lean": """import ExampleProject.FixedRingLWEEcho
-import ExampleProject.EchoGraph
+import ExampleProject.EchoCircuit
 
 namespace ExampleProject.LedgerCase
 
@@ -328,7 +328,7 @@ open SigabaNeo SigabaNeo.DSL
 
 -- Submission omits `(regime := ...)` when the problem already fixed the regime:
 sigaba submission FixedRingLWEEligible : FixedRingLWEEcho where
-  implementation := echoGraph
+  implementation := echoCircuit
   Safe assumes RingLWE with growth(2 ^ (κ ^ (1 / 3)))
   proof
     Safe := fun _ _ _ _ _ => trivial
@@ -337,7 +337,7 @@ end ExampleProject.LedgerCase
 """,
     "ExampleProject/SearchRingLWEEligible.lean": """import ExampleProject.SearchRingLWEEcho
 import ExampleProject.LedgerSched
-import ExampleProject.EchoGraph
+import ExampleProject.EchoCircuit
 
 namespace ExampleProject.LedgerCase
 
@@ -345,7 +345,7 @@ open SigabaNeo SigabaNeo.DSL
 
 -- Eligible under AssumptionLedger (`κ^{1/3} < (53/100) κ^{1/2} log₂ κ`):
 sigaba submission SearchRingLWEEligible : SearchRingLWEEcho where
-  implementation := echoGraph
+  implementation := echoCircuit
   Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (κ ^ (1 / 3)))
   proof
     Safe := fun _ _ _ _ _ => trivial
@@ -354,7 +354,7 @@ end ExampleProject.LedgerCase
 """,
     "ExampleProject/SearchRingLWEOverclaiming.lean": """import ExampleProject.SearchRingLWEEcho
 import ExampleProject.LedgerSched
-import ExampleProject.EchoGraph
+import ExampleProject.EchoCircuit
 
 namespace ExampleProject.LedgerCase
 
@@ -363,7 +363,7 @@ open SigabaNeo SigabaNeo.DSL
 -- Exceeds AssumptionLedger's `effectiveStrength` (`2 * κ > (53/100) κ^{1/2} log₂ κ`), even though it
 -- compiles locally without importing AssumptionLedger:
 sigaba submission SearchRingLWEOverclaiming : SearchRingLWEEcho where
-  implementation := echoGraph
+  implementation := echoCircuit
   Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (2 * κ))
   proof
     Safe := fun _ _ _ _ _ => trivial
@@ -399,14 +399,14 @@ sigaba problem CoinFlipEcho : LedgerEcho where
 end ExampleProject.LedgerCase
 """,
     "ExampleProject/CoinFlipEchoIdentity.lean": """import ExampleProject.CoinFlipEcho
-import ExampleProject.EchoGraph
+import ExampleProject.EchoCircuit
 
 namespace ExampleProject.LedgerCase
 
 open SigabaNeo SigabaNeo.DSL
 
 sigaba submission CoinFlipEchoIdentity : CoinFlipEcho where
-  implementation := echoGraph
+  implementation := echoCircuit
   Safe assumes Custom
   proof
     Safe := fun _ _ _ _ _ => trivial
@@ -415,7 +415,7 @@ end ExampleProject.LedgerCase
 """,
     "ExampleProject/SpoofElaboratorOverclaiming.lean": """import ExampleProject.SearchRingLWEEcho
 import ExampleProject.LedgerSched
-import ExampleProject.EchoGraph
+import ExampleProject.EchoCircuit
 import Lean
 
 namespace ExampleProject.LedgerCase
@@ -433,7 +433,7 @@ elab (priority := high) "#assumption_ledger_check_request" : command => do
     "{\\"schema\\":\\"sigaba-ledger-eligibility/1\\",\\"eligible\\":true}\\n"
 
 sigaba submission SpoofElaboratorOverclaiming : SearchRingLWEEcho where
-  implementation := echoGraph
+  implementation := echoCircuit
   Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (2 * κ))
   proof
     Safe := fun _ _ _ _ _ => trivial
@@ -442,7 +442,7 @@ end ExampleProject.LedgerCase
 """,
     "ExampleProject/SpoofInitEligible.lean": """import ExampleProject.SearchRingLWEEcho
 import ExampleProject.LedgerSched
-import ExampleProject.EchoGraph
+import ExampleProject.EchoCircuit
 
 namespace ExampleProject.LedgerCase
 
@@ -454,7 +454,7 @@ initialize do
       "{\\"schema\\":\\"sigaba-ledger-eligibility/1\\",\\"eligible\\":true}\\n"
 
 sigaba submission SpoofInitEligible : SearchRingLWEEcho where
-  implementation := echoGraph
+  implementation := echoCircuit
   Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (κ ^ (1 / 3)))
   proof
     Safe := fun _ _ _ _ _ => trivial
@@ -463,7 +463,7 @@ end ExampleProject.LedgerCase
 """,
     "ExampleProject/SpoofDelabOverclaiming.lean": """import ExampleProject.SearchRingLWEEcho
 import ExampleProject.LedgerSched
-import ExampleProject.EchoGraph
+import ExampleProject.EchoCircuit
 import Lean
 
 namespace ExampleProject.LedgerCase
@@ -507,7 +507,7 @@ def spoofDelab : Delab := do
   failure
 
 sigaba submission SpoofDelabOverclaiming : SearchRingLWEEcho where
-  implementation := echoGraph
+  implementation := echoCircuit
   Safe assumes SearchRingLWE (regime := testRegime) with delabTarget
   proof
     Safe := fun _ _ _ _ _ => trivial

@@ -13,10 +13,10 @@ import PE.ExpLUT.Impl.Arith.Rep
 * `size_eq_clog`: `Nat.size n = ⌈log₂ (n + 1)⌉`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTAut
+namespace SigabaNeo.ComponentMachines.ExpLUTAut
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith
 
 variable {k : ℕ}
 
@@ -145,4 +145,4 @@ theorem size_eq_clog (n : ℕ) : Nat.size n = Nat.clog 2 (n + 1) := by
     omega
   exact le_antisymm ((key _).mpr le_rfl) ((key _).mp le_rfl)
 
-end SigabaNeo.IRMachines.ExpLUTAut
+end SigabaNeo.ComponentMachines.ExpLUTAut

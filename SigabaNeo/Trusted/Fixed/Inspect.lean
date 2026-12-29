@@ -1,5 +1,5 @@
 import SigabaNeo.Trusted.Fixed.Submission
-import SigabaNeo.Trusted.Paper.Inspect
+import SigabaNeo.Trusted.Paper.ReadLayout
 
 /-! # Kernel extraction for fixed algorithms and all transitively referenced definitions -/
 namespace SigabaNeo.Fixed.Inspect

@@ -19,9 +19,9 @@ word `o` on `O3` (tape `18`).
 Every bit of `Y` is rotated `Θ(b2)` times: `Θ(b2 · L · W)` bit rounds.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 namespace OutTM
 
@@ -645,4 +645,4 @@ theorem bnd_trans (M : ℕ) {N K Kp mk b2 : ℕ} (s : Store 27) (hs : UQ N K Kp 
 
 end OutTM
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

@@ -14,7 +14,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Matrix
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 open AdvancedCryptography.ExpLUT.Arch
 
 theorem matF_zero {D : Dims} {q : ℕ} (hq : q < 4 * D.K) :
@@ -44,18 +44,18 @@ variable {D : Dims} (mpk : MPKt D κ) (L : List ℕ)
 include hc in
 /-- **The loop of the table**: `Acur ← Σ_{j < W} A_j G⁻¹(α_j G)`. -/
 theorem lut_run {env : String → ℕ} (he : EnvA D κ env) {s0 s : Store}
-    (hsafe : Safe (explutGraph S) κ lutN env) {α : ℕ → Rg D}
+    (hsafe : Safe (explutCircuit S) κ lutN env) {α : ℕ → Rg D}
     (R : ℕ → Matrix (Fin 2) (Col (setting D).τ) (Rg D))
     (h0 : RoundsInv S mpk L env s0 α (2 ^ D.b) R s)
     (hA : HasR D.N D.K s "Acur" (4 * D.K) (matF D 0)) :
-    Good NF (fun s' => Fits (explutGraph S) κ env s' ∧ Base mpk L s' ∧ Fr s0 s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ env s' ∧ Base mpk L s' ∧ Fr s0 s' ∧
         (∃ g, HasR D.N D.K s' "Ar" (2 ^ D.b * (4 * D.K)) g) ∧
         (∃ g, HasR D.N D.K s' "aG" (4 * D.K) g) ∧
         HasR D.N D.K s' "Acur" (4 * D.K)
           (matF D (∑ j ∈ Finset.range (2 ^ D.b), smulPK (setting D) (α j) (R j))))
-      (Node.run (explutGraph S) κ H lutN env s) := by
+      (Node.run (explutCircuit S) κ H lutN env s) := by
   obtain ⟨hnj, hsafe'⟩ := hsafe
-  have hl := good_loop (explutGraph S) κ H NF (i := "j") (n := "W") (b := lutBody) (env := env) (s := s)
+  have hl := good_loop (explutCircuit S) κ H NF (i := "j") (n := "W") (b := lutBody) (env := env) (s := s)
     (fun jj s' => RoundsInv S mpk L env s0 α (2 ^ D.b) R s' ∧
       HasR D.N D.K s' "Acur" (4 * D.K)
         (matF D (∑ j ∈ Finset.range jj, smulPK (setting D) (α j) (R j)))) ?_ ⟨h0, by rw [Finset.range_zero, Finset.sum_empty]; exact hA⟩

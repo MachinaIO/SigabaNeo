@@ -13,7 +13,7 @@ of every candidate split with no subtraction or division in Size.
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
 
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid
 
 def bound (S : ℕ) : Size := .add (.add (.add (.const (addr S)) ell) (.clog2 (.add ell 1))) 1
 def addrBits (S : ℕ) : Size := 2 * bound S + 6

@@ -14,7 +14,7 @@ pairs. Only the proofs compute a difference or divide by two.
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.RangeMirror
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatFFT
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid FlatFFT
 open Sweep (scanTo writes_before writes_other writes_frame)
 open Sweep.Router (At high_bound active_one)
 open MirrorScan (shifted Marked scratch)
@@ -419,7 +419,7 @@ theorem runs_rows {n : ℕ} (b : Sweep.Bounds D p e r R v) (alloc : 2^R ≤ span
   simpa only [zero_add,address_block j hk hi] using out _ hf
 
 /-- Reversing the reference list has exactly the same effect on the arena.
-This lets the inverse relocation reuse the graph without reversing any loop. -/
+This lets the inverse relocation reuse the circuit without reversing any loop. -/
 theorem moves_reverse (hr : h ≤ R) (x : Mem D) (hi : i < 2^R) :
     FlatPack.moves R (gates l h).reverse x i = FlatPack.moves R (gates l h) x i := by
   have legal : FlatPack.Legal R (gates l h) := gates_legal hr
@@ -621,7 +621,7 @@ end Cost
 
 end Short
 
-/-! ## Graph validity and resource bounds on the FFT arena -/
+/-! ## Circuit validity and resource bounds on the FFT arena -/
 
 namespace Cost
 

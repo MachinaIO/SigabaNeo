@@ -15,32 +15,32 @@ Lemmas on words `bitsBE (n + 1) a` of a fixed width:
 
 namespace AdvancedCryptography.ExpLUT.Arch.LutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith
 
 variable {k : ℕ}
 
 /-! ### Words -/
 
-theorem bitsBE_zero (n : ℕ) : IR.bitsBE n 0 = List.replicate n false :=
+theorem bitsBE_zero (n : ℕ) : Component.bitsBE n 0 = List.replicate n false :=
   (eq_bitsBE (by simp) (bitsVal_replicate_false n)).symm
 
-theorem bitsVal_bitsBE_of_lt' {n a : ℕ} (ha : a < 2 ^ n) : bitsVal (IR.bitsBE n a) = a := by
+theorem bitsVal_bitsBE_of_lt' {n a : ℕ} (ha : a < 2 ^ n) : bitsVal (Component.bitsBE n a) = a := by
   rw [bitsVal_bitsBE, Nat.mod_eq_of_lt ha]
 
 theorem bitsBE_eq_of {l : List Bool} {n a : ℕ} (hl : l.length = n) (hv : bitsVal l = a) :
-    l = IR.bitsBE n a := eq_bitsBE hl hv
+    l = Component.bitsBE n a := eq_bitsBE hl hv
 
-theorem replicate_eq_bitsBE (n : ℕ) : List.replicate n false = IR.bitsBE n 0 :=
+theorem replicate_eq_bitsBE (n : ℕ) : List.replicate n false = Component.bitsBE n 0 :=
   (bitsBE_zero n).symm
 
 /-! ### Modular blocks with values -/
 
 theorem run_addModB' {x y q c : Fin k} (hxq : x ≠ q) (hxc : x ≠ c) (hqc : q ≠ c) (s : Tape.Store k)
-    {n a b m : ℕ} (hx : s x = IR.bitsBE (n + 1) a) (hy : s y = IR.bitsBE (n + 1) b)
-    (hq : s q = IR.bitsBE (n + 1) m) (hm : m < 2 ^ n) (ha : a < m) (hb : b < m) :
+    {n a b m : ℕ} (hx : s x = Component.bitsBE (n + 1) a) (hy : s y = Component.bitsBE (n + 1) b)
+    (hq : s q = Component.bitsBE (n + 1) m) (hm : m < 2 ^ n) (ha : a < m) (hb : b < m) :
     run (addModB x y q c) s =
-      Function.update (Function.update s c []) x (IR.bitsBE (n + 1) ((a + b) % m)) := by
+      Function.update (Function.update s c []) x (Component.bitsBE (n + 1) ((a + b) % m)) := by
   have hp : 2 ^ (n + 1) = 2 * 2 ^ n := by ring
   have va : bitsVal (s x) = a := by rw [hx]; exact bitsVal_bitsBE_of_lt' (by omega)
   have vb : bitsVal (s y) = b := by rw [hy]; exact bitsVal_bitsBE_of_lt' (by omega)
@@ -50,10 +50,10 @@ theorem run_addModB' {x y q c : Fin k} (hxq : x ≠ q) (hxc : x ≠ c) (hqc : q 
   rw [hrun, bitsBE_eq_of hrl (by rw [hrv, va, vb, vm])]
 
 theorem run_condSub' {t q c : Fin k} (htq : t ≠ q) (htc : t ≠ c) (hqc : q ≠ c) (s : Tape.Store k)
-    {n a m : ℕ} (hx : s t = IR.bitsBE (n + 1) a) (hq : s q = IR.bitsBE (n + 1) m)
+    {n a m : ℕ} (hx : s t = Component.bitsBE (n + 1) a) (hq : s q = Component.bitsBE (n + 1) m)
     (hm : m < 2 ^ n) (ha : a < 2 * m) :
     run (condSub t q c) s =
-      Function.update (Function.update s c []) t (IR.bitsBE (n + 1) (a % m)) := by
+      Function.update (Function.update s c []) t (Component.bitsBE (n + 1) (a % m)) := by
   have hp : 2 ^ (n + 1) = 2 * 2 ^ n := by ring
   have va : bitsVal (s t) = a := by rw [hx]; exact bitsVal_bitsBE_of_lt' (by omega)
   have vm : bitsVal (s q) = m := by rw [hq]; exact bitsVal_bitsBE_of_lt' (by omega)
@@ -62,27 +62,27 @@ theorem run_condSub' {t q c : Fin k} (htq : t ≠ q) (htc : t ≠ c) (hqc : q �
   rw [hrun, bitsBE_eq_of hrl (by rw [hrv, va, vm])]
 
 theorem carryOp_add_bitsBE {n a b : ℕ} (h : a + b < 2 ^ n) :
-    (carryOp addBit (IR.bitsBE n a) (IR.bitsBE n b)).2 = IR.bitsBE n (a + b) := by
+    (carryOp addBit (Component.bitsBE n a) (Component.bitsBE n b)).2 = Component.bitsBE n (a + b) := by
   refine bitsBE_eq_of (by simp) ?_
   rw [bitsVal_add _ _ (by simp), bitsVal_bitsBE_of_lt' (by omega), bitsVal_bitsBE_of_lt' (by omega),
-    IR.length_bitsBE, Nat.mod_eq_of_lt h]
+    Component.length_bitsBE, Nat.mod_eq_of_lt h]
 
 /-- The first digit of a difference of words of `n + 1` bits holding values below `2^n` is the
 borrow. -/
 theorem hd_sub_bitsBE {n a b : ℕ} (ha : a < 2 ^ n) (hb : b < 2 ^ n) :
-    hd (carryOp subBit (IR.bitsBE (n + 1) a) (IR.bitsBE (n + 1) b)).2 = decide (a < b) := by
+    hd (carryOp subBit (Component.bitsBE (n + 1) a) (Component.bitsBE (n + 1) b)).2 = decide (a < b) := by
   have hp : 2 ^ (n + 1) = 2 * 2 ^ n := by ring
-  have va : bitsVal (IR.bitsBE (n + 1) a) = a := bitsVal_bitsBE_of_lt' (by omega)
-  have vb : bitsVal (IR.bitsBE (n + 1) b) = b := bitsVal_bitsBE_of_lt' (by omega)
-  have hl : (carryOp subBit (IR.bitsBE (n + 1) a) (IR.bitsBE (n + 1) b)).2.length = n + 1 := by
+  have va : bitsVal (Component.bitsBE (n + 1) a) = a := bitsVal_bitsBE_of_lt' (by omega)
+  have vb : bitsVal (Component.bitsBE (n + 1) b) = b := bitsVal_bitsBE_of_lt' (by omega)
+  have hl : (carryOp subBit (Component.bitsBE (n + 1) a) (Component.bitsBE (n + 1) b)).2.length = n + 1 := by
     simp
   by_cases h : a < b
-  · have := bitsVal_carryOp_sub_of_lt (a := IR.bitsBE (n + 1) a) (b := IR.bitsBE (n + 1) b)
+  · have := bitsVal_carryOp_sub_of_lt (a := Component.bitsBE (n + 1) a) (b := Component.bitsBE (n + 1) b)
       (by simp) (by rw [va, vb]; exact h)
-    rw [va, vb, IR.length_bitsBE] at this
+    rw [va, vb, Component.length_bitsBE] at this
     rw [decide_eq_true h, hd_eq_true_iff hl]
     omega
-  · have := bitsVal_carryOp_sub_of_le (a := IR.bitsBE (n + 1) a) (b := IR.bitsBE (n + 1) b)
+  · have := bitsVal_carryOp_sub_of_le (a := Component.bitsBE (n + 1) a) (b := Component.bitsBE (n + 1) b)
       (by simp) (by rw [va, vb]; omega)
     rw [va, vb] at this
     rw [decide_eq_false h, Bool.eq_false_iff, ne_eq, hd_eq_true_iff hl]
@@ -98,8 +98,8 @@ theorem run_condAdd (D1 D2 P A : Fin 68) (s : Tape.Store 68) :
 
 /-- The test `v = t` from the two borrows. -/
 theorem condAdd_test {n v t : ℕ} (hv : v < 2 ^ n) (ht : t < 2 ^ n) :
-    (hd (carryOp subBit (IR.bitsBE (n + 1) v) (IR.bitsBE (n + 1) t)).2 = false ∧
-      hd (carryOp subBit (IR.bitsBE (n + 1) t) (IR.bitsBE (n + 1) v)).2 = false) ↔ v = t := by
+    (hd (carryOp subBit (Component.bitsBE (n + 1) v) (Component.bitsBE (n + 1) t)).2 = false ∧
+      hd (carryOp subBit (Component.bitsBE (n + 1) t) (Component.bitsBE (n + 1) v)).2 = false) ↔ v = t := by
   rw [hd_sub_bitsBE hv ht, hd_sub_bitsBE ht hv]
   simp only [decide_eq_false_iff_not, not_lt]
   omega
@@ -140,14 +140,14 @@ theorem carryOp_xorOp_low {K a : ℕ} (ha : a < 2 ^ K) :
   have hb : a.testBit K = false := Nat.testBit_eq_false_of_lt ha
   rw [hb]
   refine bitsBE_eq_of (by simp) ?_
-  have := bitsVal_map_not (IR.bitsBE K a)
-  rw [IR.length_bitsBE, bitsVal_bitsBE_of_lt' ha] at this
+  have := bitsVal_map_not (Component.bitsBE K a)
+  rw [Component.length_bitsBE, bitsVal_bitsBE_of_lt' ha] at this
   simp only [bitsVal, Bool.toNat_false, zero_mul, zero_add]
   omega
 
 theorem bitsBE_succ_last (n a : ℕ) :
-    IR.bitsBE (n + 1) a = IR.bitsBE n (a / 2) ++ [a.testBit 0] := by
-  simp only [IR.bitsBE, List.range_succ_eq_map, List.map_cons, List.map_map, List.reverse_cons]
+    Component.bitsBE (n + 1) a = Component.bitsBE n (a / 2) ++ [a.testBit 0] := by
+  simp only [Component.bitsBE, List.range_succ_eq_map, List.map_cons, List.map_map, List.reverse_cons]
   congr 2
   exact List.map_congr_left fun i _ => by simp [Nat.testBit_div_two]
 
@@ -163,11 +163,11 @@ theorem carryOp_parOp : ∀ (l : List Bool) (x : Bool),
 
 /-- The parity digit: `hd` of the result is the last digit of the first word. -/
 theorem hd_carryOp_parOp {n a : ℕ} :
-    hd (carryOp parOp (IR.bitsBE (n + 1) a) (IR.bitsBE (n + 1) 1)).2 = decide (a % 2 = 1) := by
-  have e2 : IR.bitsBE (n + 1) 1 = List.replicate n false ++ [true] := by
+    hd (carryOp parOp (Component.bitsBE (n + 1) a) (Component.bitsBE (n + 1) 1)).2 = decide (a % 2 = 1) := by
+  have e2 : Component.bitsBE (n + 1) 1 = List.replicate n false ++ [true] := by
     rw [bitsBE_succ_last]; simp [bitsBE_zero]
-  have h := carryOp_parOp (IR.bitsBE n (a / 2)) (a.testBit 0)
-  rw [IR.length_bitsBE] at h
+  have h := carryOp_parOp (Component.bitsBE n (a / 2)) (a.testBit 0)
+  rw [Component.length_bitsBE] at h
   rw [bitsBE_succ_last, e2, h]
   simp only [List.replicate_succ, hd_cons]
   rw [Nat.testBit_zero]

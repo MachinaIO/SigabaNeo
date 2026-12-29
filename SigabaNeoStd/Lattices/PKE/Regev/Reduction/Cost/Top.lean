@@ -4,7 +4,7 @@ import SigabaNeoStd.Lattices.PKE.Regev.Reduction.Cost.Handle
 # The cost of the reduction: the transformed body
 
 The transformed body `top A (handle C (jv A)) n` of the adversary's expanded body `n` costs at
-most `P M` times the cost of `n` in the adversary's graph, when the cost of `n` is at most `M`
+most `P M` times the cost of `n` in the adversary's circuit, when the cost of `n` is at most `M`
 (`Red.work_top`): calls, copies,
 selects, gathers and invokes cost the same; each oracle node becomes a handler of at most `P M`
 times its cost (`Red.work_handle`); and the round glue of every loop of `A` is not larger, since
@@ -16,15 +16,15 @@ set_option linter.unusedSimpArgs false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf SigabaNeo.Graph.OracleXf.Cost
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf SigabaNeo.Circuit.OracleXf.Cost
 
-open SigabaNeo.Graph SigabaNeo.Program
+open SigabaNeo.Circuit SigabaNeo.Program
 
 theorem own_fresh (C : Consts) (k : ℕ) : ∀ b ∈ ownBuffers C k, Fresh ap b.name := by
   simp [ownBuffers, scratch, cbuf, Fresh, ap]
 
-theorem hosts_rgraph (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) :
-    HostsBuffers (rgraph C A kA a) A ap := by
+theorem hosts_rcircuit (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) :
+    HostsBuffers (rcircuit C A kA a) A ap := by
   intro b
   have h1 : (ownBuffers C C.κ).find? (fun x => x.name == ap ++ b) = none := by
     rw [List.find?_eq_none]
@@ -37,10 +37,10 @@ theorem hosts_rgraph (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm
     congr 1
     funext x
     simp [Buffer.prefixed, Function.comp, append_left_inj']
-  simp only [Implementation.buffer?, rgraph, List.find?_append, h1, h2, Option.none_or]
+  simp only [Implementation.buffer?, rcircuit, List.find?_append, h1, h2, Option.none_or]
 
 theorem hosts_raw (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) :
-    HostsBuffers (raw (rgraph C A kA a)) (raw A) ap := hosts_rgraph C A kA a
+    HostsBuffers (raw (rcircuit C A kA a)) (raw A) ap := hosts_rcircuit C A kA a
 
 /-! ### Round glue -/
 
@@ -49,7 +49,7 @@ section Refs
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (j : String)
 
 theorem termE_prefixed (i : String) (κ : ℕ) (env : String → ℕ) (r : Ref) :
-    termE (rgraph C A kA a) i κ env (r.prefixed ap) = termE A i κ env r := by
+    termE (rcircuit C A kA a) i κ env (r.prefixed ap) = termE A i κ env r := by
   simp only [termE, Ref.prefixed, widthOf_prefixed (hosts_raw C A kA a) rfl,
     lengthOf_prefixed (hosts_raw C A kA a) rfl]
 
@@ -159,13 +159,13 @@ theorem oracle_regs (l : List (Ref × Size)) :
   rfl
 
 theorem sum_map_prefixed (i : String) (κ : ℕ) (env : String → ℕ) (l : List Ref) :
-    ((l.map (Ref.prefixed ap)).map (termE (rgraph C A kA a) i κ env)).sum =
+    ((l.map (Ref.prefixed ap)).map (termE (rcircuit C A kA a) i κ env)).sum =
       (l.map (termE A i κ env)).sum := by
   simp [Function.comp_def, termE_prefixed]
 
 mutual
 theorem refs_top (i : String) (hi : i ≠ jv A) (κ : ℕ) (env : String → ℕ) :
-    ∀ n : Node, ((xt C A n).refs.map (termE (rgraph C A kA a) i κ env)).sum ≤
+    ∀ n : Node, ((xt C A n).refs.map (termE (rcircuit C A kA a) i κ env)).sum ≤
       (n.refs.map (termE A i κ env)).sum
   | .call op ps ins outs => by
     simp only [xt, Node.xf, Node.refs, ← List.map_append, sum_map_prefixed]; exact le_rfl
@@ -186,7 +186,7 @@ theorem refs_top (i : String) (hi : i ≠ jv A) (κ : ℕ) (env : String → ℕ
   | .invoke s sz bufs => by simp [xt, Node.xf, Node.refs]
   | .oracle o ins outs => by
     simp only [xt, Node.xf, oracle_regs]
-    refine le_trans (refs_handle (termE (rgraph C A kA a) i κ env)
+    refine le_trans (refs_handle (termE (rcircuit C A kA a) i κ env)
       (fun b => termE_own _ _ _ _ _ rfl (by simp [fr]))
       (fun b k => termE_own _ _ _ _ _ (by simp [frc, Size.vars]) (by simp [frc]))
       (fun b c => termE_own _ _ _ _ _ rfl (by simp [frj, Size.vars, Ne.symm hi]))
@@ -195,7 +195,7 @@ theorem refs_top (i : String) (hi : i ≠ jv A) (κ : ℕ) (env : String → ℕ
 theorem refsAll_top (i : String) (hi : i ≠ jv A) (κ : ℕ) (env : String → ℕ) :
     ∀ ns : List Node,
       ((Node.refsAll (Node.xfAll A (handle C (jv A)) (wexp A) (wexp A) ns)).map
-        (termE (rgraph C A kA a) i κ env)).sum ≤ ((Node.refsAll ns).map (termE A i κ env)).sum
+        (termE (rcircuit C A kA a) i κ env)).sum ≤ ((Node.refsAll ns).map (termE A i κ env)).sum
   | [] => by simp [Node.xfAll, Node.refsAll]
   | n :: ns => by
     have h1 := refs_top i hi κ env n
@@ -206,7 +206,7 @@ end
 
 theorem roundGlue_top (i : String) (hi : i ≠ jv A) (n : Size) (b : Node) (κ : ℕ)
     (env : String → ℕ) :
-    (roundGlue (raw (rgraph C A kA a)) i n (xt C A b)).eval κ env ≤
+    (roundGlue (raw (rcircuit C A kA a)) i n (xt C A b)).eval κ env ≤
       (roundGlue (raw A) i n b).eval κ env := by
   rw [roundGlue_eval, roundGlue_eval]
   have := refs_top C A kA a i hi κ env b
@@ -222,8 +222,8 @@ theorem work_oracleA (κ : ℕ) (env : String → ℕ) (o : String) (ins outs : 
   rfl
 
 theorem work_prefixed_leaf (κ : ℕ) (env : String → ℕ) (n : Node) :
-    exactWork (rgraph C A kA a) κ (n.prefixed ap id) env = exactWork A κ n env :=
-  exactWork_prefixed id (hosts_rgraph C A kA a) rfl κ n env
+    exactWork (rcircuit C A kA a) κ (n.prefixed ap id) env = exactWork A κ n env :=
+  exactWork_prefixed id (hosts_rcircuit C A kA a) rfl κ n env
 
 theorem le_of_sum {α : Type} {f : α → ℕ} {l : List α} {x : α} {M : ℕ} (hx : x ∈ l)
     (h : (l.map f).sum ≤ M) : f x ≤ M :=
@@ -234,9 +234,9 @@ mutual
 body costs at most `M`. -/
 theorem work_top (M D : ℕ) (hM : Bnd C M) (hD : D ≤ M) (κ : ℕ) :
     ∀ (n : Node) (env : String → ℕ), OracleXf.Cost.Inv (Short A) D n → exactWork A κ n env ≤ M →
-      exactWork (rgraph C A kA a) κ (xt C A n) env ≤ P M * exactWork A κ n env
+      exactWork (rcircuit C A kA a) κ (xt C A n) env ≤ P M * exactWork A κ n env
   | .call op ps ins outs, env, _, _ => by
-    have h : exactWork (rgraph C A kA a) κ (xt C A (.call op ps ins outs)) env =
+    have h : exactWork (rcircuit C A kA a) κ (xt C A (.call op ps ins outs)) env =
         exactWork A κ (.call op ps ins outs) env := by
       simp only [xt, Node.xf, work_call, callGlue_eval]
     rw [h]; exact self_le_mul (one_le_P M)
@@ -283,7 +283,7 @@ theorem work_top (M D : ℕ) (hM : Bnd C M) (hD : D ≤ M) (κ : ℕ) :
       work_prefixed_leaf]
     exact self_le_mul (one_le_P M)
   | .invoke s sz bufs, env, _, _ => by
-    have h : exactWork (rgraph C A kA a) κ (xt C A (.invoke s sz bufs)) env =
+    have h : exactWork (rcircuit C A kA a) κ (xt C A (.invoke s sz bufs)) env =
         exactWork A κ (.invoke s sz bufs) env := by
       simp [xt, Node.xf, exactWork, leafGlue]
     rw [h]; exact self_le_mul (one_le_P M)
@@ -294,7 +294,7 @@ theorem work_top (M D : ℕ) (hM : Bnd C M) (hD : D ≤ M) (κ : ℕ) :
     exact work_handle C A kA a M (jv A) hM κ env o ins outs (by omega) (by omega)
 theorem workAll_top (M D : ℕ) (hM : Bnd C M) (hD : D ≤ M) (κ : ℕ) :
     ∀ (ns : List Node) (env : String → ℕ), InvAll (Short A) D ns → exactWorkAll A κ ns env ≤ M →
-      exactWorkAll (rgraph C A kA a) κ (Node.xfAll A (handle C (jv A)) (wexp A) (wexp A) ns) env ≤
+      exactWorkAll (rcircuit C A kA a) κ (Node.xfAll A (handle C (jv A)) (wexp A) (wexp A) ns) env ≤
         P M * exactWorkAll A κ ns env
   | [], _, _, _ => by simp [Node.xfAll, exactWorkAll]
   | n :: ns, env, h, hT => by

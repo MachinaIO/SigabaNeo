@@ -5,13 +5,13 @@ import PE.ExpLUT.FFTSlide
 
 A forward tier opens the parent grid and extracts the odd frequencies.
 The reverse tier scatters the reduced coefficients back to the odd rows.
-No count or batch address is passed to the graph.
+No count or batch address is passed to the circuit.
 -/
 
 noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep.Router
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes FlatPack FlatPack.Wire FlatFFT FlatTree
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes FlatPack FlatPack.Wire FlatFFT FlatTree
 
 variable {D : Dims} {κ R r v z a : ℕ} {p : Plan} {e : Env} {s t : Bank D}
   {x : Mem D} {g : Shape}

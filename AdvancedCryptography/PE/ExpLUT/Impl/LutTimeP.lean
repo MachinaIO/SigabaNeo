@@ -7,8 +7,8 @@ import PE.ExpLUT.Impl.LutCorrect
 
 namespace AdvancedCryptography.ExpLUT.Arch.LutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.IRMachines.ExpLUTArith.MatLoops
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.ComponentMachines.ExpLUTArith.MatLoops
 
 /-- The store after `setU`. -/
 def SU (s : Tape.Store 68) (N K b E : ℕ) : Tape.Store 68 :=
@@ -16,16 +16,16 @@ def SU (s : Tape.Store 68) (N K b E : ℕ) : Tape.Store 68 :=
       (Function.update (Function.update (Function.update (Function.update
       (Function.update (Function.update (Function.update s
       tUN (List.replicate N true)) tUK (List.replicate K true)) tUb (List.replicate b true))
-      tUE (List.replicate E true)) tM2 (IR.bitsBE (Nat.size N + 2) (2 * N)))
+      tUE (List.replicate E true)) tM2 (Component.bitsBE (Nat.size N + 2) (2 * N)))
       tWb (true :: List.replicate b false)) tUW (List.replicate (2 ^ b) true))
       tU2N (List.replicate (2 * N) true))
-      tYd ((IR.bitsBE (Nat.size N + 2) (2 * N)).drop b))
-      tDw ((IR.bitsBE (Nat.size N + 2) (2 * N)).take (Nat.size N + 2 - b)))
+      tYd ((Component.bitsBE (Nat.size N + 2) (2 * N)).drop b))
+      tDw ((Component.bitsBE (Nat.size N + 2) (2 * N)).take (Nat.size N + 2 - b)))
       tUD (List.replicate (2 * N / 2 ^ b) true)
 
 /-- The store after `setW`. -/
 def SW (X : Tape.Store 68) (N K b : ℕ) : Tape.Store 68 :=
-  Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update X tCl []) tUKb (List.replicate (K - b) true)) tTw (List.replicate (Nat.size N + 2) true)) tTa (List.replicate (K + 1) true)) tZw (IR.bitsBE (Nat.size N + 2) 0)) tONEw (IR.bitsBE (Nat.size N + 2) 1)) tNw (IR.bitsBE (Nat.size N + 2) N)) tKw (IR.bitsBE (Nat.size N + 2) 1)) tTOP (topM K)) tLOW (lowM K)) tONEK (oneM K)) tZf (false :: List.replicate N true)) tZT (List.replicate (N + 1) false)) tNK (IR.bitsBE (Nat.size N + 2) 0)) tTt (IR.bitsBE (Nat.size N + 2) 0)) tTN (List.replicate (Nat.size N + 2) false)) tO (List.replicate (Nat.size N + 2) false)) tPar (List.replicate (Nat.size N + 2) false)) tKa (List.replicate (Nat.size N + 2) false)) tNKs (List.replicate (Nat.size N + 2) false)) tEw (List.replicate (Nat.size N + 2) false)) tV (List.replicate (Nat.size N + 2) false)) tD1 (List.replicate (Nat.size N + 2) false)) tD2 (List.replicate (Nat.size N + 2) false)) tEH (IR.bitsBE (Nat.size N + 2) 0)) tAw (List.replicate (K + 1) false)) tAn (List.replicate (K + 1) false)) tDk (List.replicate (K + 1) false)) tP (List.replicate (K + 1) false)) tAH (wide K 0)
+  Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update (Function.update X tCl []) tUKb (List.replicate (K - b) true)) tTw (List.replicate (Nat.size N + 2) true)) tTa (List.replicate (K + 1) true)) tZw (Component.bitsBE (Nat.size N + 2) 0)) tONEw (Component.bitsBE (Nat.size N + 2) 1)) tNw (Component.bitsBE (Nat.size N + 2) N)) tKw (Component.bitsBE (Nat.size N + 2) 1)) tTOP (topM K)) tLOW (lowM K)) tONEK (oneM K)) tZf (false :: List.replicate N true)) tZT (List.replicate (N + 1) false)) tNK (Component.bitsBE (Nat.size N + 2) 0)) tTt (Component.bitsBE (Nat.size N + 2) 0)) tTN (List.replicate (Nat.size N + 2) false)) tO (List.replicate (Nat.size N + 2) false)) tPar (List.replicate (Nat.size N + 2) false)) tKa (List.replicate (Nat.size N + 2) false)) tNKs (List.replicate (Nat.size N + 2) false)) tEw (List.replicate (Nat.size N + 2) false)) tV (List.replicate (Nat.size N + 2) false)) tD1 (List.replicate (Nat.size N + 2) false)) tD2 (List.replicate (Nat.size N + 2) false)) tEH (Component.bitsBE (Nat.size N + 2) 0)) tAw (List.replicate (K + 1) false)) tAn (List.replicate (K + 1) false)) tDk (List.replicate (K + 1) false)) tP (List.replicate (K + 1) false)) tAH (wide K 0)
 
 /-- The store after `setZ`. -/
 def SZ (X : Tape.Store 68) (N K W w : ℕ) : Tape.Store 68 :=
@@ -56,10 +56,10 @@ def Bm (N K b E : ℕ) : ℕ :=
 
 section
 variable (s : Tape.Store 68) {N K b E md : ℕ} {L : List ℕ}
-  (h0 : s pN = IR.bitsBE (Nat.size N) N) (h1 : s pK = IR.bitsBE (Nat.size K) K)
-  (h2 : s pb = IR.bitsBE (Nat.size b) b) (h3 : s pE = IR.bitsBE (Nat.size E) E)
-  (hL : s tL = L.flatMap (IR.bitsBE E)) (hLl : L.length = 2 ^ b)
-  (hMd : s tMd = IR.bitsBE 1 md) (hz : ∀ i : Fin 68, 6 ≤ i.val → s i = [])
+  (h0 : s pN = Component.bitsBE (Nat.size N) N) (h1 : s pK = Component.bitsBE (Nat.size K) K)
+  (h2 : s pb = Component.bitsBE (Nat.size b) b) (h3 : s pE = Component.bitsBE (Nat.size E) E)
+  (hL : s tL = L.flatMap (Component.bitsBE E)) (hLl : L.length = 2 ^ b)
+  (hMd : s tMd = Component.bitsBE 1 md) (hz : ∀ i : Fin 68, 6 ≤ i.val → s i = [])
 include h0 h1 h2 h3 hz
 
 theorem run_setup :
@@ -88,11 +88,11 @@ theorem cnt_setup_le :
       (Function.update (Function.update (Function.update (Function.update
       (Function.update (Function.update (Function.update s
       tUN (List.replicate N true)) tUK (List.replicate K true)) tUb (List.replicate b true))
-      tUE (List.replicate E true)) tM2 (IR.bitsBE (Nat.size N + 2) (2 * N)))
+      tUE (List.replicate E true)) tM2 (Component.bitsBE (Nat.size N + 2) (2 * N)))
       tWb (true :: List.replicate b false)) tUW (List.replicate (2 ^ b) true))
       tU2N (List.replicate (2 * N) true))
-      tYd ((IR.bitsBE (Nat.size N + 2) (2 * N)).drop b))
-      tDw ((IR.bitsBE (Nat.size N + 2) (2 * N)).take (Nat.size N + 2 - b)))
+      tYd ((Component.bitsBE (Nat.size N + 2) (2 * N)).drop b))
+      tDw ((Component.bitsBE (Nat.size N + 2) (2 * N)).take (Nat.size N + 2 - b)))
       tUD (List.replicate (2 * N / 2 ^ b) true)) (b := b) (by simp)
   rw [run_setW _ (N := N) (K := K) (b := b) (by simp [h0]) (by simp) (by simp) (by simp) (by simp)]
   have hZ := cnt_setZ_le (SW (SU s N K b E) N K b) (N := N) (K := K) (W := 2 ^ b)
@@ -108,8 +108,8 @@ end
 theorem noGrow_fin : fin.NoGrow := by decide
 
 theorem len_flat_bitsBE (w j : ℕ) (f : ℕ → ℕ) :
-    ((List.range j).flatMap fun i => IR.bitsBE w (f i)).length = j * w :=
-  flatMap_range_len fun _ _ => IR.length_bitsBE _ _
+    ((List.range j).flatMap fun i => Component.bitsBE w (f i)).length = j * w :=
+  flatMap_range_len fun _ _ => Component.length_bitsBE _ _
 
 theorem len_flat_wide (K j : ℕ) (f : ℕ → ℕ) :
     ((List.range j).flatMap fun i => wide K (f i)).length = j * (K + 1) :=
@@ -117,10 +117,10 @@ theorem len_flat_wide (K j : ℕ) (f : ℕ → ℕ) :
 
 section
 variable (s : Tape.Store 68) {N K b E md : ℕ} {L : List ℕ}
-  (h0 : s pN = IR.bitsBE (Nat.size N) N) (h1 : s pK = IR.bitsBE (Nat.size K) K)
-  (h2 : s pb = IR.bitsBE (Nat.size b) b) (h3 : s pE = IR.bitsBE (Nat.size E) E)
-  (hL : s tL = L.flatMap (IR.bitsBE E)) (hLl : L.length = 2 ^ b)
-  (hMd : s tMd = IR.bitsBE 1 md) (hz : ∀ i : Fin 68, 6 ≤ i.val → s i = [])
+  (h0 : s pN = Component.bitsBE (Nat.size N) N) (h1 : s pK = Component.bitsBE (Nat.size K) K)
+  (h2 : s pb = Component.bitsBE (Nat.size b) b) (h3 : s pE = Component.bitsBE (Nat.size E) E)
+  (hL : s tL = L.flatMap (Component.bitsBE E)) (hLl : L.length = 2 ^ b)
+  (hMd : s tMd = Component.bitsBE 1 md) (hz : ∀ i : Fin 68, 6 ≤ i.val → s i = [])
 include h0 h1 h2 h3 hL hLl hMd hz
 
 theorem len_L : (s tL).length = 2 ^ b * E := by
@@ -134,12 +134,12 @@ theorem maxLen_s : maxLen s ≤ 2 ^ b * E + Nat.size N + Nat.size K + Nat.size b
   by_cases h6 : 6 ≤ t
   · rw [hz ⟨t, ht⟩ h6]; simp
   · interval_cases t
-    · show (s pN).length ≤ _; rw [h0]; simp [IR.length_bitsBE]; omega
-    · show (s pK).length ≤ _; rw [h1]; simp [IR.length_bitsBE]; omega
-    · show (s pb).length ≤ _; rw [h2]; simp [IR.length_bitsBE]; omega
-    · show (s pE).length ≤ _; rw [h3]; simp [IR.length_bitsBE]; omega
+    · show (s pN).length ≤ _; rw [h0]; simp [Component.length_bitsBE]; omega
+    · show (s pK).length ≤ _; rw [h1]; simp [Component.length_bitsBE]; omega
+    · show (s pb).length ≤ _; rw [h2]; simp [Component.length_bitsBE]; omega
+    · show (s pE).length ≤ _; rw [h3]; simp [Component.length_bitsBE]; omega
     · show (s tL).length ≤ _; omega
-    · show (s tMd).length ≤ _; rw [hMd]; simp [IR.length_bitsBE]
+    · show (s tMd).length ≤ _; rw [hMd]; simp [Component.length_bitsBE]
 
 
 set_option maxHeartbeats 4000000 in
@@ -151,7 +151,7 @@ theorem maxLen_S3 :
   intro t
   fin_cases t <;>
     simp (disch := decide) [SZ, SW, SU, Function.update_apply, h0, h1, h2, h3, hMd, hl,
-      IR.length_bitsBE, topM, lowM, oneM, hz, Bt] <;>
+      Component.length_bitsBE, topM, lowM, oneM, hz, Bt] <;>
     first | omega | (ring_nf; omega) | nlinarith [hd]
 
 
@@ -184,7 +184,7 @@ theorem maxLen_S3' :
   intro t
   fin_cases t <;>
     simp (disch := decide) [SZ, SW, SU, Function.update_apply, h0, h1, h2, h3, hMd,
-      IR.length_bitsBE, topM, lowM, oneM, hz, Bm] <;>
+      Component.length_bitsBE, topM, lowM, oneM, hz, Bm] <;>
     first | omega | (ring_nf; omega) | nlinarith [hd]
 
 theorem maxLen_S6 :

@@ -15,7 +15,7 @@ roots = [
   "SigabaNeo", "SigabaNeo.Standings", "SigabaNeo.Trusted.Assumption",
   "SigabaNeo.Trusted.Oracle", "SigabaNeo.Trusted.Primitive", "SigabaNeo.Trusted.Submission",
   "SigabaNeo.Trusted.Benchmark", "SigabaNeo.Trusted.GeneratorCheck", "SigabaNeo.Trusted.Claim",
-  "SigabaNeo.Trusted.Graph"]
+  "SigabaNeo.Trusted.Circuit"]
 
 # Provision every library module, including those outside the umbrella imports.
 # The verifier replays imported standard library and DSL modules.

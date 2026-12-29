@@ -15,8 +15,8 @@ still draws the `n N B` coins and takes `Θ((n N B)²)` steps.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTSamp
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTSamp
 
 /-- The cost `(n N (B + K))²`. -/
 def floodCost : Size := .mul (.mul (.mul "n" "N") (.add "B" "K")) (.mul (.mul "n" "N") (.add "B" "K"))

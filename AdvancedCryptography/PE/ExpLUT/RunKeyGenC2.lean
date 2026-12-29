@@ -13,7 +13,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 open Classical
 
 namespace KGC2
@@ -39,23 +39,23 @@ theorem qk_iff :
 
 include hc in
 /-- **The mask**: `key` holds the key of the outcome of box rejection. -/
-theorem run_mask {s : Store} (hfit : Fits (explutGraph S) κ (envG S κ) s)
+theorem run_mask {s : Store} (hfit : Fits (explutCircuit S) κ (envG S κ) s)
     (hkey : HasR (dims S κ).N (dims S κ).K s "key" (envG S κ "KC")
       (keyF (dims S κ) (assemble (p - realTrap msk.T (zOf S κ msk F p)) (zOf S κ msk F p))))
     (hbok : s.lookup "bok" = some #[if Qk S κ msk F p (2 ^ (dims S κ).b) then 1 else 0]) :
-    Good NF (fun s' => Fits (explutGraph S) κ (envG S κ) s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ (envG S κ) s' ∧
         (∀ c, c ≠ "key" → s'.lookup c = s.lookup c) ∧
         HasR (dims S κ).N (dims S κ).K s' "key" (envG S κ "KC")
           (keyF (dims S κ) (keyOfOutput (boxOut S κ msk F p))))
-      (Node.run (explutGraph S) κ H maskN (envG S κ) s) := by
-  have hsafe : Safe (explutGraph S) κ maskN (envG S κ) := by
+      (Node.run (explutCircuit S) κ H maskN (envG S κ) s) := by
+  have hsafe : Safe (explutCircuit S) κ maskN (envG S κ) := by
     have := safe_C2 S κ
     rw [keyMidC2_eq] at this
     exact this.2.2.2.1
   have hN := envD_N S κ
   have hK := envD_K S κ
   have hK0 := (dims S κ).K_pos
-  refine good_mono NF ?_ (call_full (explutGraph S) κ H NF hc hsafe hfit (size_of_hasR hkey)
+  refine good_mono NF ?_ (call_full (explutCircuit S) κ H NF hc hsafe hfit (size_of_hasR hkey)
     (by simp [Index.eval]) (g := fun r => if (if Qk S κ msk F p (2 ^ (dims S κ).b) then 1 else 0) = 0
       then 0 else keyF (dims S κ) (assemble (p - realTrap msk.T (zOf S κ msk F p)) (zOf S κ msk F p)) r)
     fun cs => ?_)
@@ -79,15 +79,15 @@ theorem run_mask {s : Store} (hfit : Fits (explutGraph S) κ (envG S κ) s)
 
 include hc in
 /-- **The output**: the two unpacked words, framed into `kout`. -/
-theorem run_out (k : Keyt (dims S κ)) {s : Store} (hfit : Fits (explutGraph S) κ (envG S κ) s)
+theorem run_out (k : Keyt (dims S κ)) {s : Store} (hfit : Fits (explutCircuit S) κ (envG S κ) s)
     (hmpk : HasR (dims S κ).N (dims S κ).K s "mpk" (envG S κ "P") (mpkF (dims S κ) msk.mpk))
     (hkey : HasR (dims S κ).N (dims S κ).K s "key" (envG S κ "KC") (keyF (dims S κ) k)) :
-    Good NF (fun s' => Fits (explutGraph S) κ (envG S κ) s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ (envG S κ) s' ∧
         (∀ c, c ≠ "wS" → c ≠ "kout" → s'.lookup c = s.lookup c) ∧
         s'.lookup "kout" = some (bitsToNats (frameBits (skWord (dims S κ) msk.mpk k))).toArray)
-      (Node.run (explutGraph S) κ H unp1 (envG S κ) s >>= fun s5 =>
-        Node.run (explutGraph S) κ H unp2 (envG S κ) s5 >>= fun s6 =>
-          Node.run (explutGraph S) κ H frameN (envG S κ) s6) := by
+      (Node.run (explutCircuit S) κ H unp1 (envG S κ) s >>= fun s5 =>
+        Node.run (explutCircuit S) κ H unp2 (envG S κ) s5 >>= fun s6 =>
+          Node.run (explutCircuit S) κ H frameN (envG S κ) s6) := by
   have hsafe := safe_C2 S κ
   rw [keyMidC2_eq] at hsafe
   obtain ⟨-, -, -, -, hs1, hs2, hs3, -⟩ := hsafe
@@ -99,7 +99,7 @@ theorem run_out (k : Keyt (dims S κ)) {s : Store} (hfit : Fits (explutGraph S) 
   have hLs := envD_Lsk S κ
   rw [hP] at hmpk
   rw [hKC] at hkey
-  refine good_bind NF (call1_vals (explutGraph S) κ H NF hc hs1 hfit
+  refine good_bind NF (call1_vals (explutCircuit S) κ H NF hc hs1 hfit
     (Y := bitsToNats (unchunk (dims S κ).K
       (rlist (dims S κ).N (dims S κ).K (nMPK (dims S κ) κ) (mpkF (dims S κ) msk.mpk))))
     fun cs => ?_) fun s5 ⟨hf5, hk5, hw5⟩ => ?_
@@ -109,7 +109,7 @@ theorem run_out (k : Keyt (dims S κ)) {s : Store} (hfit : Fits (explutGraph S) 
       meaning_Unpack _ _ _ (length_rlist_sf _ _ _ _)]
     simp only [Nat.zero_add]
   have hkey5 := hasR_frame hkey (hk5 "key" (by decide))
-  refine good_bind NF (call1_vals (explutGraph S) κ H NF hc hs2 hf5
+  refine good_bind NF (call1_vals (explutCircuit S) κ H NF hc hs2 hf5
     (Y := bitsToNats (unchunk (dims S κ).K
       (rlist (dims S κ).N (dims S κ).K (nKey (dims S κ)) (keyF (dims S κ) k))))
     fun cs => ?_) fun s6 ⟨hf6, hk6, hw6⟩ => ?_
@@ -141,7 +141,7 @@ theorem run_out (k : Keyt (dims S κ)) {s : Store} (hfit : Fits (explutGraph S) 
     rw [← words_eq, hLs]
     simp only [List.length_append, length_unchunk, length_rlist_sf]
     ring
-  refine good_mono NF ?_ (call1_vals (explutGraph S) κ H NF hc hs3 hf6
+  refine good_mono NF ?_ (call1_vals (explutCircuit S) κ H NF hc hs3 hf6
     (Y := bitsToNats (frameBits (skWord (dims S κ) msk.mpk k))) fun cs => ?_)
   · rintro s7 ⟨hf7, hk7, hw7⟩
     refine ⟨hf7, fun c h1 h2 => by rw [hk7 c h2, hk6 c h1, hk5 c h1], ?_⟩

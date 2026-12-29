@@ -599,7 +599,7 @@ theorem fused_forward (h : Room R s) {L : ℕ} (hL : s.child.cells ≤ L)
   rw [butterflies_eq h]
   exact forward h hL (FlatPass.implements D (by rw [← mul_assoc]; exact h.capacity) c y false) hx
 
-/-! ## Forward graph composition
+/-! ## Forward circuit composition
 
 This adapter accepts three interval circuits. The return to packed memory
 can reuse the existing ascending inverse loop. No descending clock occurs
@@ -608,7 +608,7 @@ alternative for drivers using only mirrors.
 -/
 
 namespace Driver
-open SigabaNeo.Graph Stripes
+open SigabaNeo.Circuit Stripes
 open Sweep (Bounds Choice Kept degree)
 open Sweep.Router (Range pad pad_run lowBits wire_kept)
 

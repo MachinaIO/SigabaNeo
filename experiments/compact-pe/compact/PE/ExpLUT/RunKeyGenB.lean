@@ -21,7 +21,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 namespace KGB
 
@@ -181,7 +181,7 @@ theorem run_box {ps : List Size} {idx : Index} {env : String → ℕ} {N K n B o
     (hpv : pvOf κ env ps = [n, N, K, B]) (hidx : idx.eval κ env = o * N)
     (hKw : (Size.var "K").eval κ env = K) (ho : o + n ≤ KC) {s : Store} {f : ℕ → RR N K}
     (hs : HasR N K s "key" KC f) :
-    Node.run (explutGraph S) κ H (.call ⟨SampleBox, SampleBox.tm⟩ ps [] [{ buf := "key", idx := idx }])
+    Node.run (explutCircuit S) κ H (.call ⟨SampleBox, SampleBox.tm⟩ ps [] [{ buf := "key", idx := idx }])
         env s =
       H.coins (n * N * B) >>= fun cs =>
         pure (s.put "key" (rlist N K KC (patch f o n (bxr N K B cs))).toArray) := by
@@ -189,7 +189,7 @@ theorem run_box {ps : List Size} {idx : Index} {env : String → ℕ} {N K n B o
     intro cs; rw [hpv]; exact congrArg (· :: []) (sampleCoefs_box N K n B cs)
   have hr : SampleBox.randAt (pvOf κ env ps) = n * N * B := by rw [hpv]; rfl
   have hreq : SampleBox.require (pvOf κ env ps) [] = true := by rw [hpv]; rfl
-  rw [run_call_0_1 (explutGraph S) κ H (op := ⟨SampleBox, SampleBox.tm⟩) (ps := ps)
+  rw [run_call_0_1 (explutCircuit S) κ H (op := ⟨SampleBox, SampleBox.tm⟩) (ps := ps)
     (r := { buf := "key", idx := idx }) (b := ⟨"key", .mul "KC" "N", "K"⟩) rfl rfl hreq hY hs
     (bufsf_key S)
     (fun cs => by
@@ -202,9 +202,9 @@ theorem run_box {ps : List Size} {idx : Index} {env : String → ℕ} {N K n B o
 
 /-- `Fits` after a write of ring elements over all of `key`. -/
 theorem fits_key {N K KC : ℕ} (hK : envG S κ "K" = K) {s : Store} {f : ℕ → RR N K}
-    (hfit : Fits (explutGraph S) κ (envG S κ) s) (hs : HasR N K s "key" KC f) (g : ℕ → RR N K) :
-    Fits (explutGraph S) κ (envG S κ) (s.put "key" (rlist N K KC g).toArray) := by
-  have h := fits_put (explutGraph S) κ hfit (bufsf_key S) hs (i := 0) (ys := rlist N K KC g)
+    (hfit : Fits (explutCircuit S) κ (envG S κ) s) (hs : HasR N K s "key" KC f) (g : ℕ → RR N K) :
+    Fits (explutCircuit S) κ (envG S κ) (s.put "key" (rlist N K KC g).toArray) := by
+  have h := fits_put (explutCircuit S) κ hfit (bufsf_key S) hs (i := 0) (ys := rlist N K KC g)
     (by simp) (fun y hy => by
       rw [show (Size.var "K").eval κ (envG S κ) = K by simp only [Size.eval, hK]]
       exact rlist_lt_sf N K _ _ y hy)
@@ -213,7 +213,7 @@ theorem fits_key {N K KC : ℕ} (hK : envG S κ "K" = K) {s : Store} {f : ℕ �
 /-- The invariant of the first sampling loop after `k` blocks. -/
 def LoopInv (N K B BC mb KC : ℕ) (f : ℕ → RR N K) (s : Store) (k : ℕ)
     (σ : (ℕ → List Bool) → Store) : Prop :=
-  (∀ g, Fits (explutGraph S) κ (envG S κ) (σ g) ∧
+  (∀ g, Fits (explutCircuit S) κ (envG S κ) (σ g) ∧
     HasR N K (σ g) "key" KC (fill B BC mb k g f) ∧ ∀ c, c ≠ "key" → (σ g).lookup c = s.lookup c) ∧
   ∀ g g', (∀ i < k, g i = g' i) → σ g = σ g'
 
@@ -223,7 +223,7 @@ theorem run_tiles {env : String → ℕ} {N K B mb o KC : ℕ}
     (hN : env "N" = N) (hK : env "K" = K) (hB : env "bxB" = B) (hmb : env "mb" = mb)
     (ho : env "i" * env "BC" = o) (hmb0 : 0 < mb) (hle : o + mb ≤ KC)
     {s : Store} {f : ℕ → RR N K} (hs : HasR N K s "key" KC f) :
-    Node.run (explutGraph S) κ H (.loop "k" "mb" tileNode) env s =
+    Node.run (explutCircuit S) κ H (.loop "k" "mb" tileNode) env s =
       blkM H N B mb >>= fun cs =>
         pure (s.put "key" (rlist N K KC (patch f o mb (bxr N K B cs))).toArray) := by
   have hpv : ∀ k, pvOf κ (bindVar env "k" k) [1, "N", "K", "bxB"] = [1, N, K, B] := by
@@ -244,7 +244,7 @@ theorem run_tiles {env : String → ℕ} {N K B mb o KC : ℕ}
   have hsome : (s.lookup "key").isSome := by rw [hs]; rfl
   -- the first `k + 1` calls
   have key : ∀ k, k + 1 ≤ mb →
-      (List.range (k + 1)).foldlM (fun s j => Node.run (explutGraph S) κ H tileNode
+      (List.range (k + 1)).foldlM (fun s j => Node.run (explutCircuit S) κ H tileNode
         (bindVar env "k" j) s) s =
       drawsM (H.coins (1 * N * B)) (k + 1) >>= fun h =>
         pure (s.put "key" (rlist N K KC (patch f o (k + 1) fun j => bxr N K B (h j) 0)).toArray) := by
@@ -283,8 +283,8 @@ theorem run_tiles {env : String → ℕ} {N K B mb o KC : ℕ}
       simp only [LawfulFailure.pure_eq]
   rw [Node.run_loop, show (Size.var "mb").eval κ env = mb from hmb]
   obtain ⟨k, rfl⟩ : ∃ k, mb = k + 1 := ⟨mb - 1, by omega⟩
-  rw [show (fun s j => Node.run (explutGraph S) κ H tileNode (bindVar env "k" j) s) =
-    (fun s j => Node.run (explutGraph S) κ H tileNode (bindVar env "k" j) s) from rfl,
+  rw [show (fun s j => Node.run (explutCircuit S) κ H tileNode (bindVar env "k" j) s) =
+    (fun s j => Node.run (explutCircuit S) κ H tileNode (bindVar env "k" j) s) from rfl,
     key k le_rfl, blkM, bind_assoc]
   refine congrArg (_ >>= ·) (funext fun h => ?_)
   simp only [pure_bind]
@@ -300,11 +300,11 @@ def sampleNode : Node := .loop "k" "mb" tileNode
 
 /-- **The first sampling loop**: `k` blocks of short coordinates, one ring per call. -/
 theorem run_sampleLoop {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" = K)
-    {s : Store} {f : ℕ → RR N K} (hfit : Fits (explutGraph S) κ (envG S κ) s)
+    {s : Store} {f : ℕ → RR N K} (hfit : Fits (explutCircuit S) κ (envG S κ) s)
     (hs : HasR N K s "key" (envG S κ "KC") f) :
     ∀ k, k * envG S κ "BC" ≤ envG S κ "KC" → ∃ σ,
       LoopInv S κ N K (envG S κ "bxB") (envG S κ "BC") (envG S κ "mb") (envG S κ "KC") f s k σ ∧
-      (List.range k).foldlM (fun s i => Node.run (explutGraph S) κ H sampleNode
+      (List.range k).foldlM (fun s i => Node.run (explutCircuit S) κ H sampleNode
         (bindVar (envG S κ) "i" i) s) s =
       drawsM (blkM H N (envG S κ "bxB") (envG S κ "mb")) k >>= fun g => pure (σ g) := by
   have hmb : envG S κ "mb" ≤ envG S κ "BC" := by rw [env_BC]; omega
@@ -363,15 +363,15 @@ def keyB {N K : ℕ} (B BC mb W kE n2 : ℕ) (f : ℕ → RR N K) (g : ℕ → L
 /-- **The run of `keyMidB`**: a function of `W` blocks of `m̄` draws of `N B` coins (each
 block joined) and one draw of `(W J₂ C₂ + C₂) N B` coins, writing only `key`. -/
 theorem run_keyMidB {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" = K)
-    {s : Store} {f : ℕ → RR N K} (hfit : Fits (explutGraph S) κ (envG S κ) s)
+    {s : Store} {f : ℕ → RR N K} (hfit : Fits (explutCircuit S) κ (envG S κ) s)
     (hs : HasR N K s "key" (envG S κ "KC") f) :
     ∃ σ : (ℕ → List Bool) → List Bool → Store,
-      (∀ g c2, Fits (explutGraph S) κ (envG S κ) (σ g c2) ∧
+      (∀ g c2, Fits (explutCircuit S) κ (envG S κ) (σ g c2) ∧
         HasR N K (σ g c2) "key" (envG S κ "KC")
           (keyB (envG S κ "bxB") (envG S κ "BC") (envG S κ "mb") (envG S κ "W") (envG S κ "kE")
             (envG S κ "W" * envG S κ "J2" * envG S κ "C2" + envG S κ "C2") f g c2) ∧
         ∀ c, c ≠ "key" → (σ g c2).lookup c = s.lookup c) ∧
-      Node.runAll (explutGraph S) κ H keyMidB (envG S κ) s =
+      Node.runAll (explutCircuit S) κ H keyMidB (envG S κ) s =
         drawsM (blkM H N (envG S κ "bxB") (envG S κ "mb")) (envG S κ "W") >>= fun g =>
           H.coins ((envG S κ "W" * envG S κ "J2" * envG S κ "C2" + envG S κ "C2") * N *
             envG S κ "bxB") >>= fun c2 => pure (σ g c2) := by
@@ -387,10 +387,10 @@ theorem run_keyMidB {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" = K
     rw [lookup_put_ne' _ _ _ _ hc, h3 c hc]
   · simp only [keyMidB, Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
     rw [Node.run_loop, show (Size.var "W").eval κ (envG S κ) = envG S κ "W" from rfl]
-    rw [show (fun s k => Node.run (explutGraph S) κ H (.loop "k" "mb"
+    rw [show (fun s k => Node.run (explutCircuit S) κ H (.loop "k" "mb"
         (.call ⟨SampleBox, SampleBox.tm⟩ [1, "N", "K", "bxB"] []
           [{ buf := "key", idx := { base := 0, terms := [("i", (.mul "BC" "N")), ("k", "N")] } }]))
-        (bindVar (envG S κ) "i" k) s) = (fun s i => Node.run (explutGraph S) κ H sampleNode
+        (bindVar (envG S κ) "i" k) s) = (fun s i => Node.run (explutCircuit S) κ H sampleNode
         (bindVar (envG S κ) "i" i) s) from rfl, hrun, bind_assoc]
     refine congrArg (_ >>= ·) (funext fun g => ?_)
     simp only [LawfulFailure.pure_eq, pure_bind]

@@ -1,13 +1,13 @@
-import PE.ExpLUT.ReductionGraph
-import SigabaNeoStd.Graph.OracleXf.Sim
+import PE.ExpLUT.ReductionCircuit
+import SigabaNeoStd.Circuit.OracleXf.Sim
 
 /-!
 # The body of the reduction
 
 The replacement `handle C q` of the reduction commutes with substitution and renaming
 (`handle_commutes`) and has no `invoke` (`handle_inline`), so the body of `main` in the reduction's
-graph is the setup, the transformed expanded body of the adversary's algorithm and the selection
-check (`body_rgraph`).
+circuit is the setup, the transformed expanded body of the adversary's algorithm and the selection
+check (`body_rcircuit`).
 
 The own algorithms (`ownNode C alg`) are closed: every size variable is bound by a loop and every
 buffer is fresh for the adversary's prefix. This is checked once on the own code `ownRaw`, before
@@ -23,7 +23,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf
 
 namespace Body
 
@@ -576,7 +576,7 @@ theorem handle_hasInvoke (q o : String) (ins outs : List (Ref × Size × Size)) 
         nOK_hasInvoke _ _ _ (ownPart_ok C q i), nOK_hasInvoke _ _ _ (clear2_ok C)]
     · rfl
 
-theorem handle_inline (q o : String) (ins outs : List (Ref × Size × Size)) (subs : List Subgraph) :
+theorem handle_inline (q o : String) (ins outs : List (Ref × Size × Size)) (subs : List Subcircuit) :
     (handle C q o ins outs).inline subs = handle C q o ins outs :=
   inline_of_hasInvoke' subs _ (handle_hasInvoke C q o ins outs)
 
@@ -605,11 +605,11 @@ theorem selCheck_hasInvoke : selCheck.hasInvoke = false := rfl
 
 /-- **The body of the reduction**: the setup, the transformed expanded body of the adversary's
 algorithm, and the selection check. -/
-theorem body_rgraph (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) :
-    (rgraph C A kA a).body (mainAlg C A kA a) =
+theorem body_rcircuit (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) :
+    (rcircuit C A kA a).body (mainAlg C A kA a) =
       .seq [setup C A a.inputs, top A (handle C (opre A)) (A.body a),
         selCheck] :=
-  body_host A (rgraph C A kA a) (handle C (opre A)) (handle_commutes C (opre A))
+  body_host A (rcircuit C A kA a) (handle C (opre A)) (handle_commutes C (opre A))
     (handle_inline C (opre A)) rfl
     (mainAlg C A kA a) [setup C A a.inputs] [selCheck] a.body rfl
     (by simp [setup_hasInvoke]) (by simp [selCheck_hasInvoke])

@@ -5,7 +5,7 @@ import PE.ExpLUT.FlatFold
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Timeline
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid FlatTree
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid FlatTree
 open FlatPass (rows exec merge)
 open Sweep (oldCount newCount changeLevel)
 

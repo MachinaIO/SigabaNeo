@@ -15,12 +15,12 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Sim
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
 variable (C : Consts)
 
-/-- Named sizes that have already been closed in the reduction graph. -/
+/-- Named sizes that have already been closed in the reduction circuit. -/
 def z (x : String) : Size := .const (C.oenv x)
 
 def origin : Index := ⟨.const 0, []⟩

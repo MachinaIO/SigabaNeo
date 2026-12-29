@@ -6,12 +6,12 @@ import PE.ExpLUT.RunStripeSelect
 import PE.ExpLUT.RunStripePoint
 import PE.ExpLUT.RunStripeLower
 
-/-! # Graph execution of all the pointwise products -/
+/-! # Circuit execution of all the pointwise products -/
 
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Grid
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Grid
 
 variable {D : Dims} {κ S : ℕ} {p a : Plan} {e : Env} {s : Bank D}
   {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]

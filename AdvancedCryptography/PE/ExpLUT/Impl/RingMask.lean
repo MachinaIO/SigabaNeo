@@ -1,6 +1,6 @@
 import PE.ExpLUT.RunStepShape
-import PE.ExpLUT.IR
-import SigabaNeoStd.Graph.Ops.Mux
+import PE.ExpLUT.Component
+import SigabaNeoStd.Circuit.Ops.Mux
 import PE.ExpLUT.Impl.Ring.Gate
 
 /-!
@@ -17,8 +17,8 @@ shorter than `n w`, so the time is `Θ(n w)`.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.Circuit.Ops.LogicTM SigabaNeo.ComponentMachines.ExpLUTRing Cslib Turing
 
 namespace MaskTM
 
@@ -70,18 +70,18 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : Mask.Admissible p
     match cc, hc with
     | [c], _ =>
       refine ⟨n, w, c, a, rfl, rfl, by simpa using hc', ?_, ?_⟩
-      · simpa [IR.env, List.lookup] using ha
-      · simpa [IR.env, List.lookup] using ha'
+      · simpa [Component.env, List.lookup] using ha
+      · simpa [Component.env, List.lookup] using ha'
 
 theorem inputStore_eq (n w c : ℕ) (a : List ℕ) :
     Mask.inputStore 4 [n, w] [[c], a] =
-      ofList [IR.bitsBE (Nat.size n) n, IR.bitsBE (Nat.size w) w, IR.bitsBE 1 c,
-        a.flatMap (IR.bitsBE w)] := by
+      ofList [Component.bitsBE (Nat.size n) n, Component.bitsBE (Nat.size w) w, Component.bitsBE 1 c,
+        a.flatMap (Component.bitsBE w)] := by
   funext i
-  fin_cases i <;> simp [IR.inputStore, IR.words, Mask, pt, Size.eval, IR.env, List.lookup]
+  fin_cases i <;> simp [Component.inputStore, Component.words, Mask, pt, Size.eval, Component.env, List.lookup]
 
 theorem flatMap_zeros (n w : ℕ) :
-    (List.replicate n 0).flatMap (IR.bitsBE w) = List.replicate (n * w) false := by
+    (List.replicate n 0).flatMap (Component.bitsBE w) = List.replicate (n * w) false := by
   induction n with
   | zero => simp
   | succ n ih =>
@@ -89,24 +89,24 @@ theorem flatMap_zeros (n w : ℕ) :
       List.replicate_add]
     congr 1
     have : (Nat.testBit 0) = fun _ => false := funext Nat.zero_testBit
-    simp [IR.bitsBE, this, List.map_const']
+    simp [Component.bitsBE, this, List.map_const']
 
 theorem map_mod_of_lt {w : ℕ} {a : List ℕ} (h : ∀ x ∈ a, x < 2 ^ w) : a.map (· % 2 ^ w) = a := by
   conv_rhs => rw [← List.map_id a]
   exact List.map_congr_left fun x hx => Nat.mod_eq_of_lt (h x hx)
 
 theorem outputStore_eq (n w : ℕ) (y : List ℕ) :
-    Mask.outputStore 4 [n, w] [y] = ofList [[], [], y.flatMap (IR.bitsBE w)] := by
+    Mask.outputStore 4 [n, w] [y] = ofList [[], [], y.flatMap (Component.bitsBE w)] := by
   funext i
-  fin_cases i <;> simp [IR.outputStore, IR.words, Mask, pt, Size.eval, IR.env, List.lookup]
+  fin_cases i <;> simp [Component.outputStore, Component.words, Mask, pt, Size.eval, Component.env, List.lookup]
 
 theorem run_prog_out (n w c : ℕ) (a : List ℕ) (hc : c < 2) (ha : a.length = n)
     (ha' : ∀ x ∈ a, x < 2 ^ w) :
     run prog (Mask.inputStore 4 [n, w] [[c], a]) =
       Mask.outputStore0 4 [n, w] (Mask.meaning [n, w] [[c], a] []) := by
   rw [inputStore_eq, bitsBE_one hc, run_prog]
-  have hl : (a.flatMap (IR.bitsBE w)).length = n * w := by
-    simp [List.length_flatMap, IR.length_bitsBE, ha, List.sum_replicate]
+  have hl : (a.flatMap (Component.bitsBE w)).length = n * w := by
+    simp [List.length_flatMap, Component.length_bitsBE, ha, List.sum_replicate]
   have e : Mask.meaning [n, w] [[c], a] [] = [if c = 0 then zeros n else a] := by
     simp only [Mask, elem, port, par, List.getD_cons_zero, List.getD_cons_succ, List.headD_cons,
       fit_of_length ha, map_mod_of_lt ha']
@@ -114,10 +114,10 @@ theorem run_prog_out (n w c : ℕ) (a : List ℕ) (hc : c < 2) (ha : a.length = 
   funext i
   by_cases hc0 : c = 0
   · subst hc0
-    fin_cases i <;> simp [IR.outputStore0, IR.words, Mask, pt, Size.eval, IR.env, List.lookup,
+    fin_cases i <;> simp [Component.outputStore0, Component.words, Mask, pt, Size.eval, Component.env, List.lookup,
       zeros, flatMap_zeros]
   · have : (c != 0) = true := by simpa using hc0
-    fin_cases i <;> simp [IR.outputStore0, IR.words, Mask, pt, Size.eval, IR.env, List.lookup,
+    fin_cases i <;> simp [Component.outputStore0, Component.words, Mask, pt, Size.eval, Component.env, List.lookup,
       hc0, this]
 
 /-! ### The gated machine -/
@@ -138,12 +138,12 @@ noncomputable def steps (ps : List ℕ) : ℕ :=
   if par ps 0 * par ps 1 = 0 then exactTime triv (fun j => canon Mask 4 ps (eT j)) + 1
   else exactTime (relay Mask prog) (canon Mask 4 ps) + 1
 
-theorem implements : (toIR (MultiTapePTM.ofDeterministic tm : PM 4 _)).Implements Mask steps := by
+theorem implements : (toComponent (MultiTapePTM.ofDeterministic tm : PM 4 _)).Implements Mask steps := by
   refine implements_det tm Mask steps (fun _ => rfl) fun ps xs hx => ?_
   obtain ⟨n, w, c, a, rfl, rfl, hc, ha, ha'⟩ := admissible hx
-  have hl : (a.flatMap (IR.bitsBE w)).length = n * w := by
-    simp [List.length_flatMap, IR.length_bitsBE, ha, List.sum_replicate]
-  have h3 : Mask.inputStore 4 [n, w] [[c], a] 3 = a.flatMap (IR.bitsBE w) := by
+  have hl : (a.flatMap (Component.bitsBE w)).length = n * w := by
+    simp [List.length_flatMap, Component.length_bitsBE, ha, List.sum_replicate]
+  have h3 : Mask.inputStore 4 [n, w] [[c], a] 3 = a.flatMap (Component.bitsBE w) := by
     rw [inputStore_eq]; rfl
   by_cases h0 : n * w = 0
   · have hb : Mask.inputStore 4 [n, w] [[c], a] 3 = [] := by
@@ -159,7 +159,7 @@ theorem implements : (toIR (MultiTapePTM.ofDeterministic tm : PM 4 _)).Implement
       have hy : Mask.meaning [n, w] [[c], a] [] = [if c = 0 then zeros n else a] := by
         simp only [Mask, elem, port, par, List.getD_cons_zero, List.getD_cons_succ,
           List.headD_cons, fit_of_length ha, map_mod_of_lt ha']
-      have hz : (if c = 0 then zeros n else a).flatMap (IR.bitsBE w) = [] := by
+      have hz : (if c = 0 then zeros n else a).flatMap (Component.bitsBE w) = [] := by
         split_ifs
         · simp only [zeros, flatMap_zeros, h0, List.replicate_zero]
         · exact List.eq_nil_of_length_eq_zero (by rw [hl, h0])
@@ -188,10 +188,10 @@ def M (n w : ℕ) : ℕ := max (max (Nat.size n) (Nat.size w)) (max (n * w) 1)
 
 theorem canon_eq (n w : ℕ) :
     canon Mask 4 [n, w] =
-      ofList [IR.bitsBE (Nat.size n) n, IR.bitsBE (Nat.size w) w, IR.bitsBE 1 0,
-        (List.replicate n 0).flatMap (IR.bitsBE w)] := by
+      ofList [Component.bitsBE (Nat.size n) n, Component.bitsBE (Nat.size w) w, Component.bitsBE 1 0,
+        (List.replicate n 0).flatMap (Component.bitsBE w)] := by
   rw [canon, show Mask.zeroInputs [n, w] = [[0], List.replicate n 0] by
-    simp [IR.zeroInputs, Mask, pt, IR.env, Size.eval], inputStore_eq]
+    simp [Component.zeroInputs, Mask, pt, Component.env, Size.eval], inputStore_eq]
 
 theorem maxLen4 (A0 A1 A2 A3 : List Bool) :
     maxLen (ofList [A0, A1, A2, A3] : Tape.Store 4) =
@@ -210,7 +210,7 @@ theorem maxLen4 (A0 A1 A2 A3 : List Bool) :
 
 theorem maxLen_canon (n w : ℕ) : maxLen (canon Mask 4 [n, w]) = M n w := by
   rw [canon_eq, maxLen4, flatMap_zeros]
-  rw [List.length_replicate, IR.length_bitsBE, IR.length_bitsBE, IR.length_bitsBE, M]
+  rw [List.length_replicate, Component.length_bitsBE, Component.length_bitsBE, Component.length_bitsBE, M]
   omega
 
 theorem steps_bounds (n w : ℕ) :
@@ -234,7 +234,7 @@ theorem maxLen_view (n w : ℕ) (h0 : n * w = 0) :
   refine (maxLen_le_iff _ _).mpr fun j => ?_
   rw [canon_eq]
   fin_cases j
-  · simp [eT0, ofList, IR.length_bitsBE]
+  · simp [eT0, ofList, Component.length_bitsBE]
   · simp [eT1, ofList, flatMap_zeros, h0]
 
 theorem tight : ∃ C, 0 < C ∧ ∀ ps, ps.length = Mask.params.length →
@@ -278,10 +278,10 @@ noncomputable def Mask.tm : Impl Mask where
   cost := .mul "n" "w"
   steps := MaskTM.steps
   size := 6 * Fintype.card (Option ((relay Mask MaskTM.prog).State ⊕ MaskTM.triv.State)) * 3 ^ 4 *
-    IRMachine.entryBits 4 (Fintype.card (Option ((relay Mask MaskTM.prog).State ⊕
+    ComponentMachine.entryBits 4 (Fintype.card (Option ((relay Mask MaskTM.prog).State ⊕
       MaskTM.triv.State)))
   shaped := Mask.shaped
-  machine := ⟨_, MaskTM.implements, by decide, le_of_eq (descLen_toIR _)⟩
+  machine := ⟨_, MaskTM.implements, by decide, le_of_eq (descLen_toComponent _)⟩
   tight := MaskTM.tight
 
 end AdvancedCryptography.ExpLUT.Arch

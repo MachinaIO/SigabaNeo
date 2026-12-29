@@ -1,5 +1,5 @@
 import PE.ExpLUT.RunShortDotSafe
-import SigabaNeo.Trusted.Graph.Cost
+import SigabaNeo.Trusted.Circuit.Cost
 import PE.ExpLUT.Impl.WideDigit
 import PE.ExpLUT.Impl.WideMul
 import PE.ExpLUT.WideDigits
@@ -21,7 +21,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.WideDot
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 open ShortRow (wordAt slotRef bucketRef)
 open EncRun.Schoolbook (coeff rows)
 
@@ -99,7 +99,7 @@ theorem mulCall {a b out : Ref} {e : String → ℕ} {s : Store}
       (Node.run impl κ H (.call ⟨WideMul, WideMul.tm⟩ ["K", "E"] [a,b] [out]) e s) := by
   have hout := safe.2.2.2.2.2
   obtain ⟨B, hB, hl, -⟩ := (bufOK_iff _ _).mp
-    (hout (pt "z" 1 "K", out) (by simp [WideMul, WideMulTM.ir]))
+    (hout (pt "z" 1 "K", out) (by simp [WideMul, WideMulTM.component]))
   obtain ⟨arr, ha, hsz, -⟩ := hs out.buf B hB
   have bound : out.idx.eval κ e < arr.size := by rw [hsz]; simpa [pt, Size.eval] using hl
   refine good_mono NF ?_ (call1_vals impl κ H NF hc safe hs
@@ -108,7 +108,7 @@ theorem mulCall {a b out : Ref} {e : String → ℕ} {s : Store}
   · rintro t ⟨ht, kt, wt⟩
     exact ⟨ht, kt, wd_wr_one ha bound (wt arr ha)⟩
   · change WideMul.meaning [e "K", e "E"] [rdRef κ s e a 1, rdRef κ s e b 1] cs = _
-    simp only [WideMul, WideMulTM.ir, par, port, List.getD_cons_zero, List.getD_cons_succ]
+    simp only [WideMul, WideMulTM.component, par, port, List.getD_cons_zero, List.getD_cons_succ]
     rw [ShortDot.rdRef_one, ShortDot.rdRef_one]
     rfl
 
@@ -282,7 +282,7 @@ theorem runDotsW {x y : Ref} {cols : Size} {z : String} {rows : Size} {mm n o oy
     have hNe : Size.eval κ (bindVar env "row" r) "N" = D.N := by simp [Size.eval, bindVar, hN]
     obtain ⟨-, -, -, -, -, hout⟩ := foldBody 0 (by rw [hNe]; exact D.N_pos)
     obtain ⟨B, hB, -, -⟩ := (bufOK_iff _ _).mp
-      (hout (pt "z" 1 "K", ShortRow.outRef z) (by simp [WordSub, Short.ir]))
+      (hout (pt "z" 1 "K", ShortRow.outRef z) (by simp [WordSub, Short.component]))
     obtain ⟨a', ha', _⟩ := ht' z B hB
     obtain ⟨a, ha⟩ : ∃ a, s.lookup z = some a := by
       cases h : s.lookup z with
@@ -600,7 +600,7 @@ private theorem Room.word {b : String} {len : ℕ} (a : Room I κ e K b len)
   exact ⟨⟨hi.trans_le hl, le_rfl⟩, ⟨hi.trans_le hl, le_rfl⟩⟩
 
 /-- Sufficient capacities for every iteration, with no hypothesis about
-a previous graph. The address contract uses the same stride as runMulPK
+a previous circuit. The address contract uses the same stride as runMulPK
 and runMulCd. -/
 theorem safe_layout {m : Size} {x : Ref} {z : String} {ox τ M : ℕ}
     (hr : NoBufVar I "row") (hc : NoBufVar I "col") (hi : NoBufVar I "ci")
@@ -655,7 +655,7 @@ theorem safe_layout {m : Size} {x : Ref} {z : String} {ox τ M : ℕ}
 
 end Layout
 
-/-! ### Work charged by the graph, including head moves -/
+/-! ### Work charged by the circuit, including head moves -/
 
 namespace Work
 
@@ -726,14 +726,14 @@ private theorem mul_cost :
       I.resolve (.mul (.add (.add "K" "E") 1) (.add "E" 1)) := rfl
 
 private theorem short_cost (o : Short.Op) :
-    I.callCost ⟨Short.ir o, Short.impl o⟩ ["K"] = I.resolve "K" := rfl
+    I.callCost ⟨Short.component o, Short.impl o⟩ ["K"] = I.resolve "K" := rfl
 
 private theorem mul_glue :
     I.callGlue ⟨WideMul, WideMul.tm⟩ ["K","E"] =
       Size.sum [I.resolve "K", I.resolve "K", I.resolve "K"] := rfl
 
 private theorem short_glue (o : Short.Op) :
-    I.callGlue ⟨Short.ir o, Short.impl o⟩ ["K"] =
+    I.callGlue ⟨Short.component o, Short.impl o⟩ ["K"] =
       Size.sum [I.resolve "K", I.resolve "K", I.resolve "K"] := rfl
 
 /-- Work per row with n input rings. The terms in order are clear and fold,

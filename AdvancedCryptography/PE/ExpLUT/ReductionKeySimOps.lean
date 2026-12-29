@@ -4,7 +4,7 @@ import PE.ExpLUT.ReductionKeySimBase
 # The ring operations of the simulated evaluation
 
 One `Step` per instruction, with offsets measured in ring elements. The postconditions expose
-the same updates as the individual IR lemmas. `GAt` describes a transposed gadget inverse.
+the same updates as the individual Component lemmas. `GAt` describes a transposed gadget inverse.
 -/
 
 set_option linter.overlappingInstances false
@@ -15,7 +15,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Sim
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
 variable {D : Dims} {C : Consts} {F₀ : String → List ℕ} {env : String → ℕ} {σ : Mem C.D}

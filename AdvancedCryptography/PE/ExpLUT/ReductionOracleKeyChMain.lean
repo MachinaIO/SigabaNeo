@@ -20,7 +20,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.DSL SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib Arch Dim
+open SigabaNeo SigabaNeo.DSL SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 /-- The validity bit of the run of `key`. -/
@@ -65,7 +65,7 @@ theorem seq_key_init (env : String → ℕ) (hG : Good C st) (hW : WideEnough C)
         (∀ c, c ∉ kW C → G c = qk C (fE C inst il st) w c) ∧
         G "r.al" = if kVok C w (fE C inst il st "r.xb") st.attr.isSome.toNat ≠ 0 then
           [C.Lsk % 2 ^ C.W] else [0])
-      (Node.run (rgraph C A kA a) kA HB (.seq [ownNode C "key", clear1 C]) env
+      (Node.run (rcircuit C A kA a) kA HB (.seq [ownNode C "key", clear1 C]) env
         (Eg C (qk C (fE C inst il st) w) ++ s.prefixed ap)) := by
   have hL : C.L < 2 ^ C.W := by unfold WideEnough at hW; omega
   have e := fun (x : String) (h1 : x ≠ "r.ql") (h2 : x ≠ "r.q") =>
@@ -87,11 +87,11 @@ theorem chan_zero (env : String → ℕ) (hG : Good C st) (hW : WideEnough C) (w
     (hv : kVok C w (fE C inst il st "r.xb") st.attr.isSome.toNat = 0)
     (p : PMF (List Bool × St C.κ)) (hp : p = PMF.pure ([], st')) :
     ∃ X : List Bool × St C.κ → PMF (Option Store),
-      (Node.run (rgraph C A kA a) kA HB (.seq [ownNode C "key", clear1 C]) env
+      (Node.run (rcircuit C A kA a) kA HB (.seq [ownNode C "key", clear1 C]) env
           (Eg C (qk C (fE C inst il st) w) ++ s.prefixed ap)).run = p.bind X ∧
       ∀ q ∈ p.support, ∀ o ∈ (X q).support,
         ∃ F, o = some (Eg C F ++ s.prefixed ap) ∧ Post C inst il q.1 q.2 F := by
-  refine ⟨fun _ => (Node.run (rgraph C A kA a) kA HB (.seq [ownNode C "key", clear1 C]) env
+  refine ⟨fun _ => (Node.run (rcircuit C A kA a) kA HB (.seq [ownNode C "key", clear1 C]) env
     (Eg C (qk C (fE C inst il st) w) ++ s.prefixed ap)).run, by rw [hp, PMF.pure_bind], ?_⟩
   intro q hq o ho
   rw [hp, PMF.support_pure, Set.mem_singleton_iff] at hq
@@ -158,7 +158,7 @@ theorem ans_len (S : ℕ) (hS : 0 < S)
     rw [withW_L, withW_Lans, withW_Nx, withW_inpLen, withW_κ, withW_W]; omega
   have e := hK (withW C W') rfl A kA a inst il env st s σ Cd hκ hWE hG hsec he hlen
   have hmem : some (withAns (withW C W') ans (encS (withW C W') inst il st s)) ∈
-      (Node.run (rgraph (withW C W') A kA a) kA HB
+      (Node.run (rcircuit (withW C W') A kA a) kA HB
         (.seq [ownNode (withW C W') "key", clear1 (withW C W')]) env
         (withQuery (withW C W') (bits Cd) (encS (withW C W') inst il st s))).run.support := by
     rw [e]

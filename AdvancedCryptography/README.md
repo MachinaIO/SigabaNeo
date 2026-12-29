@@ -15,7 +15,7 @@ Import [`Obfuscation.StrongXiO`](Obfuscation/StrongXiO.lean) for
 of [Kitagawa, Nishimaki and Tanaka](https://eprint.iacr.org/2017/361).
 The problem fixes the [circuit descriptions and the obfuscation length](Obfuscation/StrongXiO/Params.lean),
 a constant `0 ≤ γ < 1` and the targets of the two games. The submission supplies two
-algorithms in one graph. Randomized `Obf(1^κ, C)` produces a public obfuscation `c` in a
+algorithms in one circuit. Randomized `Obf(1^κ, C)` produces a public obfuscation `c` in a
 format of its choice, and deterministic `Eval(1^κ, c, x)` returns the output.
 In `EvaluationError` the adversary chooses `x` after seeing `c`, and `Functionality` bounds the
 error probability by `1 / t`. `Indistinguishability` is `DecisionHard` for `LeftRight`, where
@@ -32,8 +32,8 @@ from Std. It contains the problem
 [`GrowingBranchingPE`](PE/GrowingBranchingPE.lean) and the [ExpLUT submission](PE/ExpLUT.lean).
 
 The [ExpLUT implementation](PE/ExpLUT/) includes its own [machines](PE/ExpLUT/Impl/)
-and uses the shared [graph transformations](../SigabaNeoStd/Graph/OracleXf/) and
-[operations](../SigabaNeoStd/Graph/Ops.lean) from Std.
+and uses the shared [circuit transformations](../SigabaNeoStd/Circuit/OracleXf/) and
+[operations](../SigabaNeoStd/Circuit/Ops.lean) from Std.
 
 The [ExpLUT construction](PE/ExpLUT/Paper.lean) derives the parameter schedule and gives
 typed calculations for setup, encryption, key generation, decryption and simulation.
@@ -80,18 +80,18 @@ chosen by the submission. It sets no local hardness rate for either assumption.
 
 ### ExpLUT
 
-The [`explut` graph](PE/ExpLUT/Graph.lean) supplies `setup`, `enc`, `keyGen`, deterministic
+The [`explut` circuit](PE/ExpLUT/Circuit.lean) supplies `setup`, `enc`, `keyGen`, deterministic
 `dec` and the simulator `Sim`. It uses no external oracle and sets `Sw` to `Growing.width`.
 The [run specifications](PE/ExpLUT/Spec.lean) describe the samplers and the single
 attempt at box rejection during key generation. The simulator samples a ciphertext
-independently of its input using the graph's ring sampler.
+independently of its input using the circuit's ring sampler.
 The [umbrella module](AdvancedCryptography.lean) imports [`PE.ExpLUT`](PE/ExpLUT.lean).
 
 - [Correctness](PE/ExpLUT/Correct.lean) has no hardness premise. The error analysis counts
   a rejected key proposal as a failure.
 - [Weak attribute hiding](PE/ExpLUT/Hiding.lean) uses only circular Ring-LWE at
   [`Regime.regime Sw`](PE/ExpLUT/Regime.lean), size `κ` and strength
-  `growth(2 ^ (32 * κ))`. The [reduction graph](PE/ExpLUT/Efficient.lean) simulates
+  `growth(2 ^ (32 * κ))`. The [reduction circuit](PE/ExpLUT/Efficient.lean) simulates
   the experiment with the adversary's key and challenge queries.
   Its [cost bound](PE/ExpLUT/ReductionCost.lean) is
   `c (κ + 1)^d (A.cost + 1)^12` for constants `c` and `d` independent of the index and
@@ -112,12 +112,12 @@ This checks the submission against its declared problem. The command supplies no
 [ledger eligibility](../docs/ASSUMPTIONS.md) unchecked. The hardness rate is a premise.
 The theorem gives no concrete security estimate.
 
-To display this result together with the implementation graph and the requirements it satisfies,
+To display this result together with the implementation circuit and the requirements it satisfies,
 run the following from the same checkout. The report command checks the declaration names.
 Keep the verdict with its original sources, as generating a report does not repeat verification.
 
 ```sh
-./bin/sigaba graph report --project AdvancedCryptography --module PE.ExpLUT \
+./bin/sigaba circuit report --project AdvancedCryptography --module PE.ExpLUT \
   --submission AdvancedCryptography.ExpLUT --verdict explut-verdict.json --out out/explut
 ```
 
@@ -126,4 +126,4 @@ The proofs use `Growing.width` and its positivity. They do not assume an equalit
 
 ## Standings
 
-[Standings](../SigabaNeo/Standings.lean) compare graph metrics separately from the submission theorem.
+[Standings](../SigabaNeo/Standings.lean) compare circuit metrics separately from the submission theorem.

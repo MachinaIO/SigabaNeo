@@ -10,8 +10,8 @@ tables; `run_table`: the loop over the `W` entries.
 
 namespace AdvancedCryptography.ExpLUT.Arch.LutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith
 
 section
 
@@ -37,24 +37,24 @@ theorem aStep_lt {K a : ℕ} (hK : 0 < K) (ha : a < 2 ^ K) (b : Bool) : aStep K 
 
 theorem run_bitStep (X : Tape.Store 68) {K e a : ℕ} {b : Bool} {rest : List Bool} (hN : 0 < N)
     (hK : 0 < K) (h2N : 2 * N < 2 ^ n) (he : e < 2 * N) (ha : a < 2 ^ K)
-    (hL : X tL = b :: rest) (hEH : X tEH = IR.bitsBE (n + 1) e) (hAH : X tAH = wide K a)
+    (hL : X tL = b :: rest) (hEH : X tEH = Component.bitsBE (n + 1) e) (hAH : X tAH = wide K a)
     (hBt : X tBt = []) (hDk : X tDk = List.replicate (K + 1) false) (hDs : X tDs = [])
-    (hM2 : X tM2 = IR.bitsBE (n + 1) (2 * N)) (hONEw : X tONEw = IR.bitsBE (n + 1) 1)
+    (hM2 : X tM2 = Component.bitsBE (n + 1) (2 * N)) (hONEw : X tONEw = Component.bitsBE (n + 1) 1)
     (hONEK : X tONEK = oneM K) (hTOP : X tTOP = topM K) (hLOW : X tLOW = lowM K) :
     run bitStep X = Function.update (Function.update (Function.update X tL rest)
-      tEH (IR.bitsBE (n + 1) (eStep N e b))) tAH (wide K (aStep K a b)) := by
+      tEH (Component.bitsBE (n + 1) (eStep N e b))) tAH (wide K (aStep K a b)) := by
   have hp : 2 ^ (n + 1) = 2 * 2 ^ n := by ring
   have hpK := two_pow_succ_eq K
   have h1K : 1 < 2 ^ K := Nat.one_lt_two_pow (by omega)
   simp only [bitStep, run_seqs_cons, run_seqs_nil, run_pop]
-  have e1 : ∀ Y : Tape.Store 68, Y tEH = IR.bitsBE (n + 1) e →
-      run (add tEH tEH) Y = Function.update Y tEH (IR.bitsBE (n + 1) (e + e)) := by
+  have e1 : ∀ Y : Tape.Store 68, Y tEH = Component.bitsBE (n + 1) e →
+      run (add tEH tEH) Y = Function.update Y tEH (Component.bitsBE (n + 1) (e + e)) := by
     intro Y h; simp only [add, run_prim, Prim.apply, h]; rw [carryOp_add_bitsBE (by omega)]
   rw [e1 _ (by simp [hEH])]
-  have e2 : ∀ Y : Tape.Store 68, Y tEH = IR.bitsBE (n + 1) (e + e) →
-      Y tONEw = IR.bitsBE (n + 1) 1 →
+  have e2 : ∀ Y : Tape.Store 68, Y tEH = Component.bitsBE (n + 1) (e + e) →
+      Y tONEw = Component.bitsBE (n + 1) 1 →
       run (.ifBit tBt (add tEH tONEw) (.prim (.carry keepOp tEH tONEw))) Y =
-        Function.update Y tEH (IR.bitsBE (n + 1) (e + e + (hd (Y tBt)).toNat)) := by
+        Function.update Y tEH (Component.bitsBE (n + 1) (e + e + (hd (Y tBt)).toNat)) := by
     intro Y h h'
     rw [run_ifBit]
     cases hd (Y tBt)
@@ -97,13 +97,13 @@ theorem aV_lt {K : ℕ} (hK : 0 < K) (l : List Bool) : aV K l < 2 ^ K := by
 /-- The stage store of the loop over the bits of one entry. -/
 def bG (N K : ℕ) (X : Tape.Store 68) (m : ℕ) : Tape.Store 68 :=
   Function.update (Function.update (Function.update X tL ((X tL).drop m))
-    tEH (IR.bitsBE (n + 1) (eV N ((X tL).take m)))) tAH (wide K (aV K ((X tL).take m)))
+    tEH (Component.bitsBE (n + 1) (eV N ((X tL).take m)))) tAH (wide K (aV K ((X tL).take m)))
 
 theorem run_bitLoop (X : Tape.Store 68) {K E : ℕ} (hN : 0 < N) (hK : 0 < K) (h2N : 2 * N < 2 ^ n)
     (hUE : (X tUE).length = E) (hLl : E ≤ (X tL).length) (hCb : X tCb = [])
-    (hEH : X tEH = IR.bitsBE (n + 1) 0) (hAH : X tAH = wide K 0)
+    (hEH : X tEH = Component.bitsBE (n + 1) 0) (hAH : X tAH = wide K 0)
     (hBt : X tBt = []) (hDk : X tDk = List.replicate (K + 1) false) (hDs : X tDs = [])
-    (hM2 : X tM2 = IR.bitsBE (n + 1) (2 * N)) (hONEw : X tONEw = IR.bitsBE (n + 1) 1)
+    (hM2 : X tM2 = Component.bitsBE (n + 1) (2 * N)) (hONEw : X tONEw = Component.bitsBE (n + 1) 1)
     (hONEK : X tONEK = oneM K) (hTOP : X tTOP = topM K) (hLOW : X tLOW = lowM K) :
     run (cloop tCb tUE bitStep) X = bG (n := n) N K X E := by
   refine (run_cloop tCb tUE bitStep (bG (n := n) N K X) X ?_ ?_ ?_).trans (by rw [hUE])
@@ -180,15 +180,15 @@ theorem aE_lt {K r : ℕ} (hK : 0 < K) (md : Bool) (x : List Bool) : aE K r md x
 
 theorem run_eBody (X : Tape.Store 68) {K E r : ℕ} (hN : 0 < N) (hK : 0 < K) (h2N : 2 * N < 2 ^ n)
     (hUE : (X tUE).length = E) (hLl : E ≤ (X tL).length) (hCb : X tCb = []) (hCl : X tCl = [])
-    (hEH : X tEH = IR.bitsBE (n + 1) 0) (hAH : X tAH = wide K 0)
+    (hEH : X tEH = Component.bitsBE (n + 1) 0) (hAH : X tAH = wide K 0)
     (hBt : X tBt = []) (hDk : X tDk = List.replicate (K + 1) false) (hDs : X tDs = [])
-    (hM2 : X tM2 = IR.bitsBE (n + 1) (2 * N)) (hONEw : X tONEw = IR.bitsBE (n + 1) 1)
+    (hM2 : X tM2 = Component.bitsBE (n + 1) (2 * N)) (hONEw : X tONEw = Component.bitsBE (n + 1) 1)
     (hONEK : X tONEK = oneM K) (hTOP : X tTOP = topM K) (hLOW : X tLOW = lowM K)
     (hU : (X tUKb).length = r) (hTw : (X tTw).length = n + 1) (hTa : (X tTa).length = K + 1)
     (hFx : X tFx = []) (hTE : n + 1 ≤ (X tTE).length) (hTA : K + 1 ≤ (X tTA).length) :
     run eBody X = Function.update (Function.update (Function.update (Function.update
       (Function.update X tL ((X tL).drop E))
-      tTE ((X tTE).drop (n + 1) ++ IR.bitsBE (n + 1) (eE N (hd (X tMd)) ((X tL).take E))))
+      tTE ((X tTE).drop (n + 1) ++ Component.bitsBE (n + 1) (eE N (hd (X tMd)) ((X tL).take E))))
       tEH ((X tTE).take (n + 1)))
       tTA ((X tTA).drop (K + 1) ++ wide K (aE K r (hd (X tMd)) ((X tL).take E))))
       tAH ((X tTA).take (K + 1)) := by
@@ -238,16 +238,16 @@ def chunk (E : ℕ) (l : List Bool) (i : ℕ) : List Bool := (l.drop (i * E)).ta
 def tabG (N K E r W : ℕ) (X : Tape.Store 68) (i : ℕ) : Tape.Store 68 :=
   Function.update (Function.update (Function.update X tL ((X tL).drop (i * E)))
     tTE (List.replicate ((W - i) * (n + 1)) false ++ (List.range i).flatMap fun i' =>
-      IR.bitsBE (n + 1) (eE N (hd (X tMd)) (chunk E (X tL) i'))))
+      Component.bitsBE (n + 1) (eE N (hd (X tMd)) (chunk E (X tL) i'))))
     tTA (List.replicate ((W - i) * (K + 1)) false ++ (List.range i).flatMap fun i' =>
       wide K (aE K r (hd (X tMd)) (chunk E (X tL) i')))
 
 theorem run_table (X : Tape.Store 68) {K E r W : ℕ} (hN : 0 < N) (hK : 0 < K)
     (h2N : 2 * N < 2 ^ n) (hUW : (X tUW).length = W) (hCe : X tCe = [])
     (hUE : (X tUE).length = E) (hLl : (X tL).length = W * E) (hCb : X tCb = []) (hCl : X tCl = [])
-    (hEH : X tEH = IR.bitsBE (n + 1) 0) (hAH : X tAH = wide K 0)
+    (hEH : X tEH = Component.bitsBE (n + 1) 0) (hAH : X tAH = wide K 0)
     (hBt : X tBt = []) (hDk : X tDk = List.replicate (K + 1) false) (hDs : X tDs = [])
-    (hM2 : X tM2 = IR.bitsBE (n + 1) (2 * N)) (hONEw : X tONEw = IR.bitsBE (n + 1) 1)
+    (hM2 : X tM2 = Component.bitsBE (n + 1) (2 * N)) (hONEw : X tONEw = Component.bitsBE (n + 1) 1)
     (hONEK : X tONEK = oneM K) (hTOP : X tTOP = topM K) (hLOW : X tLOW = lowM K)
     (hU : (X tUKb).length = r) (hTw : (X tTw).length = n + 1) (hTa : (X tTa).length = K + 1)
     (hFx : X tFx = []) (hTE : X tTE = List.replicate (W * (n + 1)) false)
@@ -277,10 +277,10 @@ theorem run_table (X : Tape.Store 68) {K E r W : ℕ} (hN : 0 < N) (hK : 0 < K)
     have d : ((X tL).drop (i * E)).drop E = (X tL).drop ((i + 1) * E) := by
       rw [List.drop_drop, Nat.succ_mul, Nat.add_comm]
     have e1 : (List.replicate ((W - i) * (n + 1)) false ++ (List.range i).flatMap fun i' =>
-          IR.bitsBE (n + 1) (eE N (hd (X tMd)) (chunk E (X tL) i'))).drop (n + 1) ++
-        IR.bitsBE (n + 1) (eE N (hd (X tMd)) (chunk E (X tL) i)) =
+          Component.bitsBE (n + 1) (eE N (hd (X tMd)) (chunk E (X tL) i'))).drop (n + 1) ++
+        Component.bitsBE (n + 1) (eE N (hd (X tMd)) (chunk E (X tL) i)) =
         List.replicate ((W - (i + 1)) * (n + 1)) false ++ (List.range (i + 1)).flatMap fun i' =>
-          IR.bitsBE (n + 1) (eE N (hd (X tMd)) (chunk E (X tL) i')) := by
+          Component.bitsBE (n + 1) (eE N (hd (X tMd)) (chunk E (X tL) i')) := by
       rw [List.drop_append_of_le_length lTE, List.drop_replicate, List.range_succ,
         List.flatMap_append, hW1, Nat.succ_mul]
       simp
@@ -293,8 +293,8 @@ theorem run_table (X : Tape.Store 68) {K E r W : ℕ} (hN : 0 < N) (hK : 0 < K)
         List.flatMap_append, hW1, Nat.succ_mul]
       simp
     have e3 : (List.replicate ((W - i) * (n + 1)) false ++ (List.range i).flatMap fun i' =>
-          IR.bitsBE (n + 1) (eE N (hd (X tMd)) (chunk E (X tL) i'))).take (n + 1) =
-        IR.bitsBE (n + 1) 0 := by
+          Component.bitsBE (n + 1) (eE N (hd (X tMd)) (chunk E (X tL) i'))).take (n + 1) =
+        Component.bitsBE (n + 1) 0 := by
       rw [List.take_append_of_le_length lTE, List.take_replicate, bitsBE_zero]
       congr 1; simp [hW1, Nat.succ_mul]
     have e4 : (List.replicate ((W - i) * (K + 1)) false ++ (List.range i).flatMap fun i' =>
@@ -327,13 +327,13 @@ theorem cast_dblN {K : ℕ} : ∀ r a, ((dblN K r a : ℕ) : ZMod (2 ^ K - 1)) =
     rw [dblN_succ, cast_mfold, Nat.cast_add, cast_dblN r a, pow_succ]; ring
 
 theorem eE_bitsBE {N E md v : ℕ} (hv : v < 2 ^ E) :
-    eE N (decide (md ≠ 0)) (IR.bitsBE E v) = LutMath.lutE md v % (2 * N) := by
+    eE N (decide (md ≠ 0)) (Component.bitsBE E v) = LutMath.lutE md v % (2 * N) := by
   unfold eE LutMath.lutE
   rw [eV_eq, bitsVal_bitsBE_of_lt' hv]
   by_cases h : md = 0 <;> simp [h]
 
 theorem cast_aE_bitsBE {K E r md v : ℕ} (hv : v < 2 ^ E) :
-    ((aE K r (decide (md ≠ 0)) (IR.bitsBE E v) : ℕ) : ZMod (2 ^ K - 1)) =
+    ((aE K r (decide (md ≠ 0)) (Component.bitsBE E v) : ℕ) : ZMod (2 ^ K - 1)) =
       2 ^ r * LutMath.lutA K md v := by
   unfold aE LutMath.lutA
   rw [cast_dblN]

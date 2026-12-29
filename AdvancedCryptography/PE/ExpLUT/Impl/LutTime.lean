@@ -11,8 +11,8 @@ every bit branch chooses between programs of the same cost.
 
 namespace AdvancedCryptography.ExpLUT.Arch.LutTM
 
-open SigabaNeo SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.IRMachines.ExpLUTArith.MatLoops
+open SigabaNeo SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.ComponentMachines.ExpLUTArith.MatLoops
 
 /-- The loop words of the tables. -/
 def Pt : Finset (Fin 68) := {tUW, tUE, tUKb, tTw, tTa}

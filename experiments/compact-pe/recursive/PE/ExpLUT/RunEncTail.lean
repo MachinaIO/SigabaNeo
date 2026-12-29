@@ -9,7 +9,7 @@ set_option maxRecDepth 10000
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
 variable (κ S : ℕ) (H : Handler m) (hH0 : H.coins 0 = pure [])
@@ -194,7 +194,7 @@ theorem step {env : String → ℕ} {s : Store} {bs : List Bool}
     (hw : s.lookup "wC" = some (bitsToNats bs).toArray)
     (he : s.lookup "eout" = some (Array.replicate (2 * bs.length + 1) 0))
     {j : ℕ} (hj : j < bs.length) :
-    Node.run (explutGraph S) κ H frameBit (bindVar env "j" j) (state s bs j) =
+    Node.run (explutCircuit S) κ H frameBit (bindVar env "j" j) (state s bs j) =
       pure (state s bs (j + 1)) := by
   have hw' : (state s bs j).lookup "wC" = some (bitsToNats bs).toArray := by
     unfold state
@@ -218,7 +218,7 @@ theorem step {env : String → ℕ} {s : Store} {bs : List Bool}
   have out : 2 * j + 3 ≤ (buf bs j).size := by
     simp [buf, FrameTM.length_fr, Nat.min_eq_left hj.le]
     omega
-  have h := run_call_1_1 (explutGraph S) κ H (op := ⟨Frame, Frame.tm⟩) (ps := [1])
+  have h := run_call_1_1 (explutCircuit S) κ H (op := ⟨Frame, Frame.tm⟩) (ps := [1])
     (r0 := src) (r := dst) (s := state s bs j) (env := e) (p0 := pt "x" "n" 1)
     (Y := fun _ => [1, bs[j].toNat, 0]) (a0 := (bitsToNats bs).toArray) (a := buf bs j)
     (b := ⟨"eout", .add (.mul 2 "Lct") 1, 1⟩) rfl rfl hw'
@@ -248,11 +248,11 @@ theorem run {env : String → ℕ} {s : Store} {bs : List Bool}
     (hw : s.lookup "wC" = some (bitsToNats bs).toArray)
     (he : s.lookup "eout" = some (Array.replicate (2 * bs.length + 1) 0))
     (hl : bs.length = env "Lct") :
-    Node.run (explutGraph S) κ H frameLoop env s =
+    Node.run (explutCircuit S) κ H frameLoop env s =
       pure (if bs.length = 0 then s else s.put "eout" (bitsToNats (frameBits bs)).toArray) := by
   have hlen : ("Lct" : Size).eval κ env = bs.length := hl.symm
   have hstep : ∀ j < ("Lct" : Size).eval κ env, ∀ t : Store, t = state s bs j →
-      ∃ u, Node.run (explutGraph S) κ H frameBit (bindVar env "j" j) t =
+      ∃ u, Node.run (explutCircuit S) κ H frameBit (bindVar env "j" j) t =
         pure u ∧ u = state s bs (j + 1) := by
     intro j hj t ht
     subst t
@@ -268,8 +268,8 @@ theorem run_eq {s : Store} {bs : List Bool}
     (hw : s.lookup "wC" = some (bitsToNats bs).toArray)
     (he : s.lookup "eout" = some (Array.replicate (2 * envG S κ "Lct" + 1) 0))
     (hl : bs.length = envG S κ "Lct") :
-    Node.run (explutGraph S) κ H frameLoop (envG S κ) s =
-      Node.run (explutGraph S) κ H (.call ⟨Frame, Frame.tm⟩ ["Lct"] [{buf := "wC"}]
+    Node.run (explutCircuit S) κ H frameLoop (envG S κ) s =
+      Node.run (explutCircuit S) κ H (.call ⟨Frame, Frame.tm⟩ ["Lct"] [{buf := "wC"}]
         [{buf := "eout"}]) (envG S κ) s := by
   have hp : 0 < bs.length := by
     rw [hl, envE_Lct]

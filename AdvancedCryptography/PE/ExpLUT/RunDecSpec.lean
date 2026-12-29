@@ -12,7 +12,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Matrix Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### Zero buffers -/
@@ -40,21 +40,21 @@ variable (S κ : ℕ) (H : Handler m) (NF : NoFail m) (hc : ∀ n, NF.P (H.coins
 
 include hc in
 /-- **The masking of `dec`** with `vok = 1`: the framed bit `mu`. -/
-theorem spec_dec_end_good {s : Store} (hs : Fits (explutGraph S) κ (envG S κ) s) (v : Bool)
+theorem spec_dec_end_good {s : Store} (hs : Fits (explutCircuit S) κ (envG S κ) s) (v : Bool)
     (hv : s.lookup "vok" = some #[1]) (hmu : s.lookup "mu" = some #[v.toNat]) :
     Good NF (fun s' => s'.lookup "dout" = some #[1, v.toNat, 0])
-      (Node.runAll (explutGraph S) κ H decEnd (envG S κ) s) := by
-  have hall : SafeAll (explutGraph S) κ decEnd (envG S κ) := by simp only [decEnd]; sf_safe
+      (Node.runAll (explutCircuit S) κ H decEnd (envG S κ) s) := by
+  have hall : SafeAll (explutCircuit S) κ decEnd (envG S κ) := by simp only [decEnd]; sf_safe
   simp only [decEnd, SafeAll] at hall
   obtain ⟨h1, h2, -⟩ := hall
   simp only [decEnd, Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
-  refine good_bind NF (good_call_vals (explutGraph S) κ H NF hc h1 hs (by decide))
+  refine good_bind NF (good_call_vals (explutCircuit S) κ H NF hc h1 hs (by decide))
     fun s1 ⟨hs1, _, cs, hval⟩ => ?_
   have hm : s1.lookup "mu" = some #[v.toNat] := by
     have hxs : (Mask.inputs.zip [({ buf := "vok" } : Ref), { buf := "mu" }]).map (fun q =>
         rdRef κ s (envG S κ) q.2 (q.1.count.eval 0 (Mask.env [1, 1]))) = [[1], [v.toNat]] := by
       simp only [Mask, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-        Size.eval, IR.env, lookup_cons_ite]
+        Size.eval, Component.env, lookup_cons_ite]
       simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some,
         rdRef_full (c := 1) hv rfl, rdRef_full (c := 1) hmu rfl]
     have hpv : ([1, 1] : List Size).map (·.eval κ (envG S κ)) = [1, 1] := rfl
@@ -66,12 +66,12 @@ theorem spec_dec_end_good {s : Store} (hs : Fits (explutGraph S) κ (envG S κ) 
       forall_eq, Index.eval, List.map_nil, List.sum_nil, size_eval_lit, Nat.add_zero] at hval
     exact lookup_full hval hmu rfl
   obtain ⟨aD, haD, hzD⟩ := size_of_fits S κ hs1 (bufsf_dout S)
-  refine good_mono NF ?_ (good_call_vals (explutGraph S) κ H NF hc h2 hs1 (by decide))
+  refine good_mono NF ?_ (good_call_vals (explutCircuit S) κ H NF hc h2 hs1 (by decide))
   rintro s2 ⟨-, -, cs', hval'⟩
   have hxs : (Frame.inputs.zip [({ buf := "mu" } : Ref)]).map (fun q =>
       rdRef κ s1 (envG S κ) q.2 (q.1.count.eval 0 (Frame.env [1]))) = [[v.toNat]] := by
     simp only [Frame, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-      Size.eval, IR.env, lookup_cons_ite]
+      Size.eval, Component.env, lookup_cons_ite]
     simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some,
       rdRef_full (c := 1) hm rfl]
   have hpv : ([1] : List Size).map (·.eval κ (envG S κ)) = [1] := rfl
@@ -175,34 +175,34 @@ variable (S κ : ℕ) (H : Handler m) (NF : NoFail m) (hc : ∀ n, NF.P (H.coins
 
 include hc in
 /-- **The constants of `decMid`**: `e10`, `e01`, `g1`, and `Acur = A₀`, `ccur = c₀`. -/
-theorem spec_consts {s : Store} (hs : Fits (explutGraph S) κ (envG S κ) s)
+theorem spec_consts {s : Store} (hs : Fits (explutCircuit S) κ (envG S κ) s)
     (mpk : MPKt (dims S κ) κ) (k : Keyt (dims S κ)) (ct : CTt (dims S κ) κ)
     (hw : WordsAt (dims S κ) κ mpk k ct s)
     (hzero : ∀ r, rv (dims S κ).N (dims S κ).K s "zero" r = 0)
     (he10 : ∀ r, rv (dims S κ).N (dims S κ).K s "e10" r = 0)
     (he01 : ∀ r, rv (dims S κ).N (dims S κ).K s "e01" r = 0) :
-    Good NF (fun s' => Fits (explutGraph S) κ (envG S κ) s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ (envG S κ) s' ∧
         (∀ b, b ∉ writesAll decConsts → s'.lookup b = s.lookup b) ∧
         ConstAt (dims S κ) s' ∧ MatAt (dims S κ) s' "Acur" 0 mpk.A0 ∧
         ColAt (dims S κ) s' "ccur" 0 ct.c0)
-      (Node.runAll (explutGraph S) κ H decConsts (envG S κ) s) := by
-  have hall : SafeAll (explutGraph S) κ decConsts (envG S κ) := by simp only [decConsts]; sf_safe
+      (Node.runAll (explutCircuit S) κ H decConsts (envG S κ) s) := by
+  have hall : SafeAll (explutCircuit S) κ decConsts (envG S κ) := by simp only [decConsts]; sf_safe
   simp only [decConsts, SafeAll] at hall
   obtain ⟨h1, h2, h3, h4, h5, h6, -⟩ := hall
   have hK := (dims S κ).K_pos
   simp only [decConsts, Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
   -- `one = 1`
-  refine good_bind NF (spec_monoMul_ring (explutGraph S) κ H NF hc (N := (dims S κ).N) (K := (dims S κ).K) hK h1 hs
+  refine good_bind NF (spec_monoMul_ring (explutCircuit S) κ H NF hc (N := (dims S κ).N) (K := (dims S κ).K) hK h1 hs
     (by simp only [List.map_cons, List.map_nil, spec_size_var, spec_size_one, spec_size_zero,
       envD_N, envD_K]) (oz := 0) (by rw [spec_index_zero, envD_N]))
     fun s1 ⟨hs1, hk1, hv1, _⟩ => ?_
   have hone1 : rv (dims S κ).N (dims S κ).K s1 "one" 0 = 1 := hv1 0 Nat.one_pos
   -- `e10`
-  refine good_bind NF (copy_ring (explutGraph S) κ H NF hc h2 hs1 (N := (dims S κ).N) (K := (dims S κ).K) (n := 1) (os := 0) (od := 0)
+  refine good_bind NF (copy_ring (explutCircuit S) κ H NF hc h2 hs1 (N := (dims S κ).N) (K := (dims S κ).K) (n := 1) (os := 0) (od := 0)
     (by rw [spec_size_var, envD_N, Nat.one_mul]) (by rw [spec_index_zero, envD_N])
     (by rw [spec_index_zero, envD_N])) fun s2 ⟨hs2, hk2, hv2, ho2⟩ => ?_
   -- `e01`
-  refine good_bind NF (copy_ring (explutGraph S) κ H NF hc h3 hs2 (N := (dims S κ).N) (K := (dims S κ).K) (n := 1) (os := 0) (od := 1)
+  refine good_bind NF (copy_ring (explutCircuit S) κ H NF hc h3 hs2 (N := (dims S κ).N) (K := (dims S κ).K) (n := 1) (os := 0) (od := 1)
     (by rw [spec_size_var, envD_N, Nat.one_mul]) (by rw [spec_index_zero, envD_N])
     (by rw [spec_index_var, envD_N, Nat.one_mul])) fun s3 ⟨hs3, hk3, hv3, ho3⟩ => ?_
   have hone3 : rv (dims S κ).N (dims S κ).K s3 "one" 0 = 1 := by
@@ -219,7 +219,7 @@ theorem spec_consts {s : Store} (hs : Fits (explutGraph S) κ (envG S κ) s)
     · subst hr; rw [hv3 0 Nat.one_pos, rv_congr (hk2 _ (by decide)), hone1]
     · rw [ho3 r (by omega), rv_congr (hk2 _ (by decide)), rv_congr (hk1 _ (by decide)), he01]
   -- `g1`
-  refine good_bind NF (scaleG_ring (explutGraph S) κ H NF hc (N := (dims S κ).N) (K := (dims S κ).K) hK h4 hs3 (mm := 1) (ox := 0) (oy := 0)
+  refine good_bind NF (scaleG_ring (explutCircuit S) κ H NF hc (N := (dims S κ).N) (K := (dims S κ).K) hK h4 hs3 (mm := 1) (ox := 0) (oy := 0)
     (oz := 0)
     (by simp only [List.map_cons, List.map_nil, spec_size_var, spec_size_one, envD_N, envD_K])
     (by rw [spec_index_zero, envD_N]) (by rw [spec_index_zero, envD_N])
@@ -231,12 +231,12 @@ theorem spec_consts {s : Store} (hs : Fits (explutGraph S) κ (envG S κ) s)
     rcases c with ⟨r, i⟩
     fin_cases r <;> simp
   -- `Acur`
-  refine good_bind NF (copy_ring (explutGraph S) κ H NF hc h5 hs4 (N := (dims S κ).N) (K := (dims S κ).K) (n := 4 * (dims S κ).K)
+  refine good_bind NF (copy_ring (explutCircuit S) κ H NF hc h5 hs4 (N := (dims S κ).N) (K := (dims S κ).K) (n := 4 * (dims S κ).K)
     (os := oA0 (dims S κ) κ) (od := 0)
     (by rw [spec_size_mul_var, env_M4, envD_K, envD_N]) (by rw [spec_index_mul, spec_envD_oA0, envD_N])
     (by rw [spec_index_zero, envD_N])) fun s5 ⟨hs5, hk5, hv5, _⟩ => ?_
   -- `ccur`
-  refine good_mono NF ?_ (copy_ring (explutGraph S) κ H NF hc h6 hs5 (N := (dims S κ).N) (K := (dims S κ).K) (n := 2 * (dims S κ).K)
+  refine good_mono NF ?_ (copy_ring (explutCircuit S) κ H NF hc h6 hs5 (N := (dims S κ).N) (K := (dims S κ).K) (n := 2 * (dims S κ).K)
     (os := cc0 (dims S κ) κ) (od := 0)
     (by rw [spec_size_mul_var, env_C2, envD_K, envD_N]) (by rw [spec_index_mul, spec_envD_cc0, envD_N])
     (by rw [spec_index_zero, envD_N]))
@@ -320,7 +320,7 @@ include hc in
 theorem spec_dec_body_good (hH : HeadSpec) (hE : ∀ κ, EvalLoopSpec Sw κ)
     (hT : ∀ κ, TailSpec Sw κ) (t : ℕ) (mpk : MPKt (Dk (t + 1)) (t + 1)) (k : Keyt (Dk (t + 1)))
     (F : Growing.Program Sw (t + 1)) (ct : CTt (Dk (t + 1)) (t + 1)) {s0 : Store}
-    (hs0 : Fits (explutGraph Sw) (t + 1) (envG Sw (t + 1)) s0)
+    (hs0 : Fits (explutCircuit Sw) (t + 1) (envG Sw (t + 1)) s0)
     (hdin : s0.lookup "din" = some (chunks (envG Sw (t + 1) "Din") 1
       (encodeTuple [given (t + 1), skWord (Dk (t + 1)) mpk k,
         Growing.tableWord Growing.width_pos (t + 1) F, ctWord (Dk (t + 1)) ct])).toArray)
@@ -332,7 +332,7 @@ theorem spec_dec_body_good (hH : HeadSpec) (hE : ∀ κ, EvalLoopSpec Sw κ)
     Good NF (fun s' => s'.lookup "dout" = some #[1, (decrypt (decodeBit (Dk (t + 1)).N_pos)
         (helperMap (Dk (t + 1))) mpk
         (Predicate.bp Growing.width_pos (F : LayeredProgram (Symbol w8) Sw t)) k ct).toNat, 0])
-      (Node.run (explutGraph Sw) (t + 1) H (.seq (decHead ++ decMid ++ decEnd))
+      (Node.run (explutCircuit Sw) (t + 1) H (.seq (decHead ++ decMid ++ decEnd))
         (envG Sw (t + 1)) s0) := by
   rw [Node.run_seq, spec_dec_list, Node.runAll_append _ _ _ (decHead ++ [decPack])]
   -- the head
@@ -385,13 +385,13 @@ end Body
 /-! ### The program -/
 
 theorem spec_init_rv (S κ : ℕ) (x1 x2 : Array ℕ) (N K : ℕ) {b : String} (hb1 : b ≠ "din")
-    (hb2 : b ≠ "dlen") {bf : Buffer} (hbf : (explutGraph S).buffer? b = some bf) (r : ℕ) :
-    rv N K ((explutGraph S).initStore κ ["din", "dlen"] [x1, x2]) b r = 0 :=
+    (hb2 : b ≠ "dlen") {bf : Buffer} (hbf : (explutCircuit S).buffer? b = some bf) (r : ℕ) :
+    rv N K ((explutCircuit S).initStore κ ["din", "dlen"] [x1, x2]) b r = 0 :=
   spec_rv_replicate ((initStore_two_lookup S κ x1 x2 hb1 hb2).trans (by rw [hbf]; rfl)) r
 
 theorem spec_init_zero (S κ : ℕ) (x1 x2 : Array ℕ) (N K : ℕ) :
     ∀ b ∈ ["zero", "acc", "e10", "e01"], ∀ r,
-      rv N K ((explutGraph S).initStore κ ["din", "dlen"] [x1, x2]) b r = 0 := by
+      rv N K ((explutCircuit S).initStore κ ["din", "dlen"] [x1, x2]) b r = 0 := by
   intro b hb r
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hb
   rcases hb with rfl | rfl | rfl | rfl
@@ -409,12 +409,12 @@ theorem spec_decSpec_of (hH : HeadSpec) (hE : ∀ κ, EvalLoopSpec Sw κ) (hT : 
   generalize hv : decrypt (decodeBit (Dk (t + 1)).N_pos) (helperMap (Dk (t + 1))) mpk
     (Predicate.bp Growing.width_pos (F : LayeredProgram (Symbol w8) Sw t)) k ct = v
   obtain ⟨a, halg, hin, hout, hbody⟩ := algorithm?_dec Sw
-  have hw : Program.wordIn (Program.shapes (explutGraph Sw) (t + 1) a.inputs) x =
+  have hw : Program.wordIn (Program.shapes (explutCircuit Sw) (t + 1) a.inputs) x =
       [chunks (envG Sw (t + 1) "Din") 1 x,
         [min x.length (envG Sw (t + 1) "Din" * 1) % 2 ^ envG Sw (t + 1) "Wl"]] := by
     rw [hin, shapes_dec, wordIn_two]
-  have hfit : (explutGraph Sw).inputsFit (t + 1) a.inputs
-      ((Program.wordIn (Program.shapes (explutGraph Sw) (t + 1) a.inputs) x).map
+  have hfit : (explutCircuit Sw).inputsFit (t + 1) a.inputs
+      ((Program.wordIn (Program.shapes (explutCircuit Sw) (t + 1) a.inputs) x).map
         List.toArray) = true := by
     rw [hw, hin]
     simp only [Implementation.inputsFit, List.map_cons, List.map_nil, List.zip_cons_cons,
@@ -424,12 +424,12 @@ theorem spec_decSpec_of (hH : HeadSpec) (hE : ∀ κ, EvalLoopSpec Sw κ) (hT : 
       decide_eq_true_eq]
     rw [Bool.and_eq_true]
     exact ⟨all_chunks _ _ _, decide_eq_true (Nat.mod_lt _ (Nat.two_pow_pos _))⟩
-  change (⟨explutGraph Sw, "dec", t + 1⟩ : Program).run x = _
+  change (⟨explutCircuit Sw, "dec", t + 1⟩ : Program).run x = _
   rw [program_run_eq_pure halg x (by rw [hw, hin]; rfl) hfit [#[1, v.toNat, 0]]]
   · rw [hout]; cases v <;> rfl
   rw [hbody, hw, hin]
   simp only [List.map_cons, List.map_nil]
-  have hs0 := fits_initStore (explutGraph Sw) (t + 1) _ _ hfit
+  have hs0 := fits_initStore (explutCircuit Sw) (t + 1) _ _ hfit
   rw [hw, hin] at hs0
   simp only [List.map_cons, List.map_nil] at hs0
   subst hx

@@ -15,7 +15,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### Lists -/
@@ -122,15 +122,15 @@ variable (S κ : ℕ) (H : Handler m) (NF : NoFail m) (hc : ∀ n, NF.P (H.coins
 include hc in
 /-- **A `TableParse` call**: its three outputs. -/
 theorem head_table_step {s : Store}
-    (hsafe : Safe (explutGraph S) κ (.call ⟨TableParse, TableParse.tm⟩ ["S", "b", .kappa, "Lt", "Wl"]
+    (hsafe : Safe (explutCircuit S) κ (.call ⟨TableParse, TableParse.tm⟩ ["S", "b", .kappa, "Lt", "Wl"]
       [{ buf := "wT" }, { buf := "flen" }] [{ buf := "vok" }, { buf := "tab" }, { buf := "mode" }])
       (envG S κ))
-    (hs : Fits (explutGraph S) κ (envG S κ) s)
+    (hs : Fits (explutCircuit S) κ (envG S κ) s)
     {w : Array ℕ} (hw : s.lookup "wT" = some w) (hwz : w.size = envG S κ "Lt")
     {l : Array ℕ} (hl : s.lookup "flen" = some l) (hlz : l.size = 1)
     {a ta mo : Array ℕ} (ha : s.lookup "vok" = some a) (hta : s.lookup "tab" = some ta)
     (hmo : s.lookup "mode" = some mo) :
-    Good NF (fun s' => Fits (explutGraph S) κ (envG S κ) s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ (envG S κ) s' ∧
       (∀ c, c ∉ ["vok", "tab", "mode"] → s'.lookup c = s.lookup c) ∧
       s'.lookup "vok" = some (wr a 0 ((tableParse (envG S κ "S") (envG S κ "b") κ
         ((natsToBits (fit (envG S κ "Lt") w.toList)).take (l.toList.headD 0))).getD 0 [])) ∧
@@ -138,17 +138,17 @@ theorem head_table_step {s : Store}
         ((natsToBits (fit (envG S κ "Lt") w.toList)).take (l.toList.headD 0))).getD 1 [])) ∧
       s'.lookup "mode" = some (wr mo 0 ((tableParse (envG S κ "S") (envG S κ "b") κ
         ((natsToBits (fit (envG S κ "Lt") w.toList)).take (l.toList.headD 0))).getD 2 [])))
-      (Node.run (explutGraph S) κ H (.call ⟨TableParse, TableParse.tm⟩ ["S", "b", .kappa, "Lt", "Wl"]
+      (Node.run (explutCircuit S) κ H (.call ⟨TableParse, TableParse.tm⟩ ["S", "b", .kappa, "Lt", "Wl"]
         [{ buf := "wT" }, { buf := "flen" }] [{ buf := "vok" }, { buf := "tab" }, { buf := "mode" }])
         (envG S κ) s) := by
-  refine good_mono NF ?_ (good_call_vals (explutGraph S) κ H NF hc hsafe hs (by decide))
+  refine good_mono NF ?_ (good_call_vals (explutCircuit S) κ H NF hc hsafe hs (by decide))
   rintro s' ⟨hfit, hkeep, cs, hval⟩
   refine ⟨hfit, fun c hc' => hkeep c (by simpa using hc'), ?_⟩
   have hxs : (TableParse.inputs.zip [({ buf := "wT" } : Ref), { buf := "flen" }]).map (fun q =>
       rdRef κ s (envG S κ) q.2 (q.1.count.eval 0 (TableParse.env
         [envG S κ "S", envG S κ "b", κ, envG S κ "Lt", envG S κ "Wl"]))) = [w.toList, l.toList] := by
     simp only [TableParse, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-      Size.eval, IR.env, lookup_cons_ite]
+      Size.eval, Component.env, lookup_cons_ite]
     simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some,
       rdRef_full hw hwz, rdRef_full hl hlz]
   have hpv : (["S", "b", .kappa, "Lt", "Wl"] : List Size).map (·.eval κ (envG S κ)) =
@@ -174,22 +174,22 @@ include hc in
 /-- **A `Pack` call** on a bit buffer holding `pre ++ unchunk K xs ++ post`, read at
 `|pre|`: the output buffer holds `xs`. -/
 theorem head_pack_step {n o : Size} {src dst : String} {s : Store}
-    (hsafe : Safe (explutGraph S) κ (.call ⟨Pack, Pack.tm⟩ [n, "K"]
+    (hsafe : Safe (explutCircuit S) κ (.call ⟨Pack, Pack.tm⟩ [n, "K"]
       [{ buf := src, idx := { base := o, terms := [] } }]
       [{ buf := dst, idx := { base := 0, terms := [] } }]) (envG S κ))
-    (hs : Fits (explutGraph S) κ (envG S κ) s) {pre post : List Bool} {xs : List ℕ} {K : ℕ}
+    (hs : Fits (explutCircuit S) κ (envG S κ) s) {pre post : List Bool} {xs : List ℕ} {K : ℕ}
     (hK : envG S κ "K" = K) (hn : n.eval κ (envG S κ) = xs.length)
     (ho : o.eval κ (envG S κ) = pre.length) (hx : ∀ x ∈ xs, x < 2 ^ K)
     {w : List Bool} (hsrc : s.lookup src = some (bitsToNats w).toArray)
     (hw : w = pre ++ unchunk K xs ++ post)
     {a : Array ℕ} (ha : s.lookup dst = some a) (hz : a.size = xs.length) :
-    Good NF (fun s' => Fits (explutGraph S) κ (envG S κ) s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ (envG S κ) s' ∧
       (∀ c, c ≠ dst → s'.lookup c = s.lookup c) ∧ s'.lookup dst = some xs.toArray)
-      (Node.run (explutGraph S) κ H (.call ⟨Pack, Pack.tm⟩ [n, "K"]
+      (Node.run (explutCircuit S) κ H (.call ⟨Pack, Pack.tm⟩ [n, "K"]
         [{ buf := src, idx := { base := o, terms := [] } }]
         [{ buf := dst, idx := { base := 0, terms := [] } }]) (envG S κ) s) := by
   subst hw
-  refine good_mono NF ?_ (good_call_vals (explutGraph S) κ H NF hc hsafe hs (by simp))
+  refine good_mono NF ?_ (good_call_vals (explutCircuit S) κ H NF hc hsafe hs (by simp))
   rintro s' ⟨hfit, hkeep, cs, hval⟩
   refine ⟨hfit, fun c hc' => hkeep c (by simpa using hc'), ?_⟩
   have hpv : ([n, "K"] : List Size).map (·.eval κ (envG S κ)) = [xs.length, K] := by
@@ -199,7 +199,7 @@ theorem head_pack_step {n o : Size} {src dst : String} {s : Store}
       (fun q => rdRef κ s (envG S κ) q.2 (q.1.count.eval 0 (Pack.env [xs.length, K]))) =
       [rdRef κ s (envG S κ) { buf := src, idx := { base := o, terms := [] } } (xs.length * K)] := by
     simp only [Pack, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-      Size.eval, IR.env, lookup_cons_ite]
+      Size.eval, Component.env, lookup_cons_ite]
     simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some]
   rw [hpv, hxs] at hval
   have hrd : natsToBits (rdRef κ s (envG S κ) { buf := src, idx := { base := o, terms := [] } }

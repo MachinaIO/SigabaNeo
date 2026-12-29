@@ -21,8 +21,8 @@ read from `Y` shifted by `K − 1 − i` bits. `dropRow` drops the element from 
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.Circuit.Ops.LogicTM SigabaNeo.ComponentMachines.ExpLUTRing Cslib Turing
 
 namespace GDecTM
 
@@ -293,29 +293,29 @@ theorem run_mv {c a b : Fin 23} (hca : c ≠ a) (hcb : c ≠ b) (hab : a ≠ b) 
 /-! ### Coefficient words -/
 
 /-- The word of the canonical representative of `x` modulo `2^K − 1`. -/
-def mkw (K x : ℕ) : List Bool := IR.bitsBE K (x % (2 ^ K - 1))
+def mkw (K x : ℕ) : List Bool := Component.bitsBE K (x % (2 ^ K - 1))
 
-theorem length_mkw (K x : ℕ) : (mkw K x).length = K := IR.length_bitsBE _ _
+theorem length_mkw (K x : ℕ) : (mkw K x).length = K := Component.length_bitsBE _ _
 
-theorem bitsBE_ones (K : ℕ) : IR.bitsBE K (2 ^ K - 1) = rep K := by
-  unfold IR.bitsBE
+theorem bitsBE_ones (K : ℕ) : Component.bitsBE K (2 ^ K - 1) = rep K := by
+  unfold Component.bitsBE
   rw [List.map_congr_left (g := fun _ => true) fun i hi => by
     rw [List.mem_range] at hi; simp [Nat.testBit_two_pow_sub_one, hi]]
   simp [rep]
 
-theorem bitsBE_zero' (K : ℕ) : IR.bitsBE K 0 = List.replicate K false := by
+theorem bitsBE_zero' (K : ℕ) : Component.bitsBE K 0 = List.replicate K false := by
   have : (Nat.testBit 0) = fun _ => false := funext Nat.zero_testBit
-  simp [IR.bitsBE, this, List.map_const']
+  simp [Component.bitsBE, this, List.map_const']
 
-theorem testBit_eq_of_bitsBE {K x y : ℕ} (h : IR.bitsBE K x = IR.bitsBE K y) (i : ℕ) (hi : i < K) :
+theorem testBit_eq_of_bitsBE {K x y : ℕ} (h : Component.bitsBE K x = Component.bitsBE K y) (i : ℕ) (hi : i < K) :
     x.testBit i = y.testBit i := by
   have := congrArg (fun l => l.reverse[i]?) h
-  simp only [IR.bitsBE, List.reverse_reverse, List.getElem?_map, List.getElem?_range hi,
+  simp only [Component.bitsBE, List.reverse_reverse, List.getElem?_map, List.getElem?_range hi,
     Option.map_some] at this
   exact Option.some.inj this
 
 theorem bitsBE_inj' {K x y : ℕ} (hx : x < 2 ^ K) (hy : y < 2 ^ K)
-    (h : IR.bitsBE K x = IR.bitsBE K y) : x = y := by
+    (h : Component.bitsBE K x = Component.bitsBE K y) : x = y := by
   refine Nat.eq_of_testBit_eq fun i => ?_
   rcases Nat.lt_or_ge i K with hi | hi
   · exact testBit_eq_of_bitsBE h i hi
@@ -323,7 +323,7 @@ theorem bitsBE_inj' {K x y : ℕ} (hx : x < 2 ^ K) (hy : y < 2 ^ K)
       Nat.testBit_eq_false_of_lt (lt_of_lt_of_le hy (Nat.pow_le_pow_right (by norm_num) hi))]
 
 theorem mask_word {K x : ℕ} (hx : x < 2 ^ K) :
-    (if decide (IR.bitsBE K x = rep K) = true then List.replicate K false else IR.bitsBE K x) =
+    (if decide (Component.bitsBE K x = rep K) = true then List.replicate K false else Component.bitsBE K x) =
       mkw K x := by
   unfold mkw
   have hp : 1 ≤ 2 ^ K := Nat.one_le_two_pow
@@ -331,7 +331,7 @@ theorem mask_word {K x : ℕ} (hx : x < 2 ^ K) :
   · subst h
     rw [bitsBE_ones, Nat.mod_self, bitsBE_zero']
     simp
-  · have hne : IR.bitsBE K x ≠ rep K := by
+  · have hne : Component.bitsBE K x ≠ rep K := by
       rw [← bitsBE_ones]; intro e; exact h (bitsBE_inj' hx (by omega) e)
     rw [Nat.mod_eq_of_lt (by omega)]
     simp [hne]
@@ -351,27 +351,27 @@ theorem run_mvK_18_16 (r : Rc) :
   simp
 
 theorem run_maskBody (r : Rc) (K v : ℕ) (rest : List Bool) (hv : v < 2 ^ K)
-    (hx : r.x = IR.bitsBE K v ++ rest) (huK : r.uK = rep K) (hWd : r.Wd = []) (hR : r.R = []) :
+    (hx : r.x = Component.bitsBE K v ++ rest) (huK : r.uK = rep K) (hWd : r.Wd = []) (hR : r.R = []) :
     run maskBody (st r) = st { r with x := rest, Y := r.Y ++ mkw K v, cD := [] } := by
   rw [maskBody, run_seq, run_mvK_16_3, run_seq, run_prim, Prim.apply, st_16, st_6, upd_17,
     run_seq, run_ifBit, st_17]
   simp only [hx, hWd, huK, List.nil_append, List.length_replicate,
-    List.take_left' (IR.length_bitsBE K v),
-    List.drop_left' (IR.length_bitsBE K v), hd, List.headD_cons]
+    List.take_left' (Component.length_bitsBE K v),
+    List.drop_left' (Component.length_bitsBE K v), hd, List.headD_cons]
   rw [← mask_word hv]
   split_ifs with hb <;>
   · rw [run_prim, Prim.apply, st_16, st_6, upd_16, run_seq, run_mvK_18_16, run_prim,
       Prim.apply, upd_17]
     simp [MaskTM.carryOp_zeroOp, MaskTM.carryOp_keepA, hR, hWd, List.take_of_length_le,
-      List.drop_eq_nil_of_le, IR.length_bitsBE]
+      List.drop_eq_nil_of_le, Component.length_bitsBE]
 
 theorem run_maskRow (r : Rc) (K : ℕ) (ys : List ℕ) (rest : List Bool)
     (hys : ys.length = r.uN.length) (hv : ∀ v ∈ ys, v < 2 ^ K)
-    (hx : r.x = ys.flatMap (IR.bitsBE K) ++ rest) (huK : r.uK = rep K) (hWd : r.Wd = [])
+    (hx : r.x = ys.flatMap (Component.bitsBE K) ++ rest) (huK : r.uK = rep K) (hWd : r.Wd = [])
     (hR : r.R = []) (hcD : r.cD = []) :
     run maskRow (st r) = st { r with x := rest, Y := r.Y ++ ys.flatMap (mkw K), cC := [] } := by
   let G : ℕ → Tape.Store 23 := fun j =>
-    st { r with x := (ys.drop j).flatMap (IR.bitsBE K) ++ rest,
+    st { r with x := (ys.drop j).flatMap (Component.bitsBE K) ++ rest,
                 Y := r.Y ++ (ys.take j).flatMap (mkw K), cC := [] }
   have e0 : st { r with cC := r.uN } = Function.update (G 0) 12 r.uN := by
     simp only [G, upd_12, List.drop_zero, List.take_zero, List.flatMap_nil, List.append_nil, ← hx]
@@ -381,7 +381,7 @@ theorem run_maskRow (r : Rc) (K : ℕ) (ys : List ℕ) (rest : List Bool)
   · intro j hj w
     simp only [G, upd_12]
     rw [← hys] at hj
-    rw [run_maskBody _ K ys[j] ((ys.drop (j + 1)).flatMap (IR.bitsBE K) ++ rest)
+    rw [run_maskBody _ K ys[j] ((ys.drop (j + 1)).flatMap (Component.bitsBE K) ++ rest)
       (hv _ (List.getElem_mem hj)) ?_ ?_ ?_ ?_]
     · simp only [hcD, List.take_succ_eq_append_getElem hj, List.flatMap_append,
         List.flatMap_singleton, List.append_assoc]
@@ -393,11 +393,11 @@ theorem run_maskRow (r : Rc) (K : ℕ) (ys : List ℕ) (rest : List Bool)
 
 theorem run_mask (r : Rc) (K N : ℕ) (xs : List ℕ) (rest : List Bool)
     (hxs : xs.length = r.un.length * N) (huN : r.uN = rep N) (hv : ∀ v ∈ xs, v < 2 ^ K)
-    (hx : r.x = xs.flatMap (IR.bitsBE K) ++ rest) (huK : r.uK = rep K) (hWd : r.Wd = [])
+    (hx : r.x = xs.flatMap (Component.bitsBE K) ++ rest) (huK : r.uK = rep K) (hWd : r.Wd = [])
     (hR : r.R = []) (hcD : r.cD = []) (hcC : r.cC = []) :
     run mask (st r) = st { r with x := rest, Y := r.Y ++ xs.flatMap (mkw K), cB := [] } := by
   let G : ℕ → Tape.Store 23 := fun e =>
-    st { r with x := (xs.drop (e * N)).flatMap (IR.bitsBE K) ++ rest,
+    st { r with x := (xs.drop (e * N)).flatMap (Component.bitsBE K) ++ rest,
                 Y := r.Y ++ (xs.take (e * N)).flatMap (mkw K), cB := [] }
   have e0 : st { r with cB := r.un } = Function.update (G 0) 11 r.un := by
     simp only [G, upd_11, Nat.zero_mul, List.drop_zero, List.take_zero, List.flatMap_nil,
@@ -413,7 +413,7 @@ theorem run_mask (r : Rc) (K N : ℕ) (xs : List ℕ) (rest : List Bool)
       rw [Nat.succ_mul] at this
       omega
     rw [run_maskRow _ K ((xs.drop (e * N)).take N)
-      ((xs.drop ((e + 1) * N)).flatMap (IR.bitsBE K) ++ rest)
+      ((xs.drop ((e + 1) * N)).flatMap (Component.bitsBE K) ++ rest)
       ?_ (fun v hv' => hv v (List.mem_of_mem_drop (List.mem_of_mem_take hv'))) ?_ ?_ ?_ ?_ ?_]
     · simp [Nat.succ_mul, List.take_add, hcC]
     · simp [hl, huN]
@@ -583,7 +583,7 @@ theorem run_finB (r : Rc) (hx : r.x = []) (h7 : r.t7 = []) (h8 : r.t8 = []) (h9 
 
 theorem run_prog (a0 a1 a2 : List Bool) (xs : List ℕ) (hxs : xs.length = bitsVal a0 * bitsVal a1)
     (hv : ∀ v ∈ xs, v < 2 ^ bitsVal a2) :
-    run prog (st (r0 a0 a1 a2 (xs.flatMap (IR.bitsBE (bitsVal a2))))) =
+    run prog (st (r0 a0 a1 a2 (xs.flatMap (Component.bitsBE (bitsVal a2))))) =
       ofList [allPlanes (bitsVal a0) (bitsVal a1) (bitsVal a2)
         (xs.flatMap (mkw (bitsVal a2)))] := by
   have hY : (xs.flatMap (mkw (bitsVal a2))).length = bitsVal a0 * (bitsVal a1 * bitsVal a2) := by
@@ -605,10 +605,10 @@ theorem drop_flatMap_const (f : ℕ → List Bool) (K : ℕ) (hf : ∀ x, (f x).
       show (c + 1) * K - K = c * K by rw [Nat.add_mul, Nat.one_mul, Nat.add_sub_cancel]]
 
 theorem take1_bitsBE (K v i : ℕ) (hi : i < K) :
-    ((IR.bitsBE K v).drop (K - 1 - i)).take 1 = [v.testBit i] := by
-  rw [List.drop_eq_getElem_cons (by rw [IR.length_bitsBE]; omega)]
+    ((Component.bitsBE K v).drop (K - 1 - i)).take 1 = [v.testBit i] := by
+  rw [List.drop_eq_getElem_cons (by rw [Component.length_bitsBE]; omega)]
   simp only [List.take_succ_cons, List.take_zero, List.cons.injEq, and_true]
-  simp only [IR.bitsBE, List.getElem_reverse, List.getElem_map, List.getElem_range,
+  simp only [Component.bitsBE, List.getElem_reverse, List.getElem_map, List.getElem_range,
     List.length_map, List.length_range]
   congr 1
   omega

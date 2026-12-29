@@ -3,7 +3,7 @@ import PE.ExpLUT.RunStripeTransfers
 /-! # Importing an eight-ring block from x1 into the stripe bank -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo.Graph Dim Grid
+open SigabaNeo.Circuit Dim Grid
 
 namespace StripeImport
 
@@ -39,7 +39,7 @@ theorem import_stripe (pk : PackSpec) : ImportSpec := by
     rw [List.toList_toArray, hi, hn, take_drop_rlist _ hbound, StripeImport.pack_shift]
     simp only [t, Function.update_self]
 
-  have run := run_copy (explutGraph S) κ H (env := e) (d := ptr b)
+  have run := run_copy (explutCircuit S) κ H (env := e) (d := ptr b)
     (src := ⟨RB.x1.name, ix base⟩) (c := .mul 8 "N") hx
     (by rw [hn]; exact le_size _ hi hbound) (hs b hscratch) (hbuf b hscratch)
     (by rw [hz, hn, zero_add, hlen])

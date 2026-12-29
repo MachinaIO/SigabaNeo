@@ -14,7 +14,7 @@ address in the only sweep, whose digit parameter is always lgF.
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FastPlane
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid
 open Sweep (Bounds)
 
 variable {D : Dims} {κ r R v d i j : ℕ} {p : Plan} {e : Env} {s t : Bank D}
@@ -263,7 +263,7 @@ def program (S : ℕ) : Implementation where
 set_option maxRecDepth 10000
 set_option maxHeartbeats 1000000
 
--- The kernel checks the graph reductions by reflexivity, as in WordShift.
+-- The kernel checks the circuit reductions by reflexivity, as in WordShift.
 theorem valid (S : ℕ) : (program S).Valid := by
   run_tac
     let pf ← Lean.Meta.mkEqRefl (Lean.toExpr ([] : List String))

@@ -11,7 +11,7 @@ block `2^t + j` of `Ar` and `cr` as `Aut_{g_t}` of block `j` (`rounds_body_spec`
 other blocks; the loop over `j < 2^t` turns the blocks of round `t` into those of round `t + 1`,
 and the loop over `t < b` gives `roundsPK`, `roundsCT` after `b` rounds (`rounds_loop_spec`).
 The proofs are generic in the environment (`rounds_Env`, `rounds_EnvI`) and instantiated at the
-graph's sizes at the end.
+circuit's sizes at the end.
 -/
 
 set_option linter.overlappingInstances false
@@ -21,7 +21,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Matrix Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 /-- The body of the loop over `j` in `roundsLoop`. -/
@@ -460,7 +460,7 @@ theorem rounds_helpers_of_words (mpk : MPKt D κ) (k : Keyt D) (ct : CTt D κ) {
 
 end Words
 
-/-! ### The graph's sizes and safety -/
+/-! ### The circuit's sizes and safety -/
 
 theorem rounds_safeAll_append (impl : Implementation) (κ : ℕ) (env : String → ℕ) :
     ∀ (l1 l2 : List Node), SafeAll impl κ (l1 ++ l2) env → SafeAll impl κ l2 env
@@ -469,16 +469,16 @@ theorem rounds_safeAll_append (impl : Implementation) (κ : ℕ) (env : String �
 
 /-- `roundsLoop` is safe at every step `i < κ`. -/
 theorem rounds_safe (S κ i : ℕ) (hi : i < κ) :
-    Safe (explutGraph S) κ roundsLoop (bindVar (envG S κ) "i" i) := by
+    Safe (explutCircuit S) κ roundsLoop (bindVar (envG S κ) "i" i) := by
   have h0 := safe_decMid S κ
   rw [decMid_eq] at h0
   obtain ⟨-, h1⟩ := h0
   obtain ⟨hloop, -⟩ := rounds_safeAll_append _ _ _ decConsts _ h1
   obtain ⟨-, hI⟩ := hloop
-  have hb : Safe (explutGraph S) κ evalBody (bindVar (envG S κ) "i" i) := hI i hi
+  have hb : Safe (explutCircuit S) κ evalBody (bindVar (envG S κ) "i" i) := hI i hi
   exact (rounds_safeAll_append _ _ _ evalPre _ hb).1
 
-/-- The sizes of the graph inside step `i`. -/
+/-- The sizes of the circuit inside step `i`. -/
 theorem rounds_envI (S κ i : ℕ) : rounds_EnvI (dims S κ) κ (bindVar (envG S κ) "i" i) where
   N := (rounds_bv _ (by decide) i).trans (envD_N S κ)
   K := (rounds_bv _ (by decide) i).trans (envD_K S κ)
@@ -506,8 +506,8 @@ theorem rounds_envI (S κ i : ℕ) : rounds_EnvI (dims S κ) κ (bindVar (envG S
 /-- **The rounds of step `i`** (`RoundsSpec`). -/
 theorem roundsSpec (S κ : ℕ) : RoundsSpec S κ := by
   intro m _ _ _ _ H NF hc i hi mpk k ct s A cv hs hW hA hcv
-  have hs' := (fits_bindVar (explutGraph S) κ i (noBufVar_i S) s).mpr hs
-  refine good_mono NF ?_ (rounds_loop_spec (explutGraph S) κ H NF hc (rounds_envI S κ i)
+  have hs' := (fits_bindVar (explutCircuit S) κ i (noBufVar_i S) s).mpr hs
+  refine good_mono NF ?_ (rounds_loop_spec (explutCircuit S) κ H NF hc (rounds_envI S κ i)
     (rounds_safe S κ i hi) hs' _ _ hA hcv (rounds_helpers_of_words mpk k ct hW))
   rintro s' ⟨hf, hk, hb⟩
   exact ⟨(fits_bindVar _ κ i (noBufVar_i S) s').mp hf, hk, hb⟩

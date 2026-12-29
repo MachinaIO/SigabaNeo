@@ -1,5 +1,5 @@
 import PE.ExpLUT.Impl.WordsFieldSpec
-import SigabaNeoStd.Graph.Ops.Basic
+import SigabaNeoStd.Circuit.Ops.Basic
 import PE.ExpLUT.Impl.Words.Cond
 import PE.ExpLUT.Impl.Words.F1
 
@@ -28,8 +28,8 @@ time depends only on the word lengths. `run_body` is its action on the abstract 
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords
 
 namespace FieldTM
 

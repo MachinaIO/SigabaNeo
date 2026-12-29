@@ -1,11 +1,11 @@
 import PE.ExpLUT.FFTLevel
 import PE.ExpLUT.RunStripeUnit
 
-/-! # The packed product between graph transfer banks -/
+/-! # The packed product between circuit transfer banks -/
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Sweep
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid
 
 variable {D : Dims} {κ R v m : ℕ} {p : Plan} {e : Env} {s : Bank D}
 

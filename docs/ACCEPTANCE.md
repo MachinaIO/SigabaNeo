@@ -4,7 +4,7 @@ Local checks on Linux with `leanprover/lean4:v4.36.0-rc2`. The starting worktree
 at `c32094d436c6f1732a038742c345eed6bc314eac`. The five changes are on the same branch.
 All 27 acceptance criteria passed. No public revision or release was created.
 
-This record predates the move to implementation graphs ([GRAPH.md](GRAPH.md)). It covers the
+This record predates the move to implementation circuits ([CIRCUIT.md](CIRCUIT.md)). It covers the
 verifier, the CLI and the distribution; the model of computation and the standard-library
 examples have changed since, and the module counts below are those of that revision.
 

@@ -4,7 +4,7 @@ import PE.ExpLUT.Impl.WordsReadFrame
 /-!
 # A single flooding coefficient
 
-The two read-only graph inputs supply only word lengths. On the machine their
+The two read-only circuit inputs supply only word lengths. On the machine their
 copies have K and B cells. The standard coin machine writes B independent bits
 on a fresh tape. A two-state sweep positions the heads at the right ends, then
 copies low bits into the K-cell word and erases both auxiliary words. Each head
@@ -12,7 +12,7 @@ waits independently at a blank. This also covers zero lengths and B > K.
 -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.PaddedFlood
-open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.IRMachines
+open Cslib Turing SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.ComponentMachines
 open FrameRead (Word Cmd changeTape readNext readEnd clearLast)
 
 def pad (K : ℕ) (l : Word) : Word :=
@@ -38,7 +38,7 @@ theorem value_pad (K : ℕ) (l : Word) (h : l.length ≤ K) : bitsVal (pad K l) 
   | zero => rfl
   | succ n ih => rw [List.replicate_succ, List.cons_append, bitsVal_cons_false, ih]
 
-def ir : IR where
+def component : Component where
   name := "PaddedFlood"
   params := ["K", "B"]
   inputs := [pt "dst" "K" 1, pt "src" "B" 1]
@@ -47,7 +47,7 @@ def ir : IR where
   meaning ps _ cs := [[bitsVal (pad (par ps 0) (Samplers.block (par ps 1) cs 0))]]
 
 theorem meaning {K B : ℕ} (h : B < K) (xs : List (List ℕ)) (cs : Word) :
-    ir.meaning [K,B] xs cs = [sampleCoefs 1 K 1 B (floodCoef K B) cs] := by
+    component.meaning [K,B] xs cs = [sampleCoefs 1 K 1 B (floodCoef K B) cs] := by
   let l := Samplers.block B cs 0
   have hl : l.length = B := by simp [l, Samplers.block]
   have hv := bitsVal_lt l
@@ -60,14 +60,14 @@ theorem meaning {K B : ℕ} (h : B < K) (xs : List (List ℕ)) (cs : Word) :
   rw [value_pad _ _ (by omega), floodCoef, he, ZMod.val_natCast, Nat.mod_eq_of_lt hq,
     Nat.mod_eq_of_lt (by omega)]
 
-theorem shaped : ir.OutputsShaped := by
+theorem shaped : component.OutputsShaped := by
   intro ps xs ha cs _
   have h := ha.1
   match ps, h with
   | [K,B], _ =>
     have hv := bitsVal_lt (pad K (Samplers.block B cs 0))
     rw [length_pad] at hv
-    simp [IR.Shaped, ir, pt, IR.env, Size.eval, par, hv]
+    simp [Component.Shaped, component, pt, Component.env, Size.eval, par, hv]
 
 /-! ### The right-aligned copy -/
 
@@ -305,7 +305,7 @@ theorem run_exact (x y z : Word) (hy : y.length = z.length) :
 
 /-! ### The exact sampling law and cost -/
 
-noncomputable def machine : IRMachines.PM 5 (Bool ⊕ Bool) :=
+noncomputable def machine : ComponentMachines.PM 5 (Bool ⊕ Bool) :=
   (coinsM 4 3).seq (MultiTapePTM.ofDeterministic copyTM)
 
 def steps (ps : List ℕ) : ℕ :=
@@ -313,12 +313,12 @@ def steps (ps : List ℕ) : ℕ :=
 
 theorem sample (x y : Word) :
     Exact machine (ofList [p,r,x,y]) (2*y.length+2 + (2*max x.length y.length+2))
-      ((IR.uniformBits y.length).map fun l => ofList [p,r,pad x.length l]) := by
+      ((Component.uniformBits y.length).map fun l => ofList [p,r,pad x.length l]) := by
   let s : Tape.Store 5 := ofList [p,r,x,y]
   let ν := fun t : Tape.Store 5 => PMF.pure (ofList [p,r,pad x.length (t 4)] : Tape.Store 5)
   have hc := exact_coinsM (r := 4) (t := 3) (by decide) s rfl
   have h : Exact machine s (2*y.length+2 + (2*max x.length y.length+2))
-      (((IR.uniformBits y.length).map fun l => Function.update s 4 l).bind ν) := by
+      (((Component.uniformBits y.length).map fun l => Function.update s 4 l).bind ν) := by
     refine hc.seq (ν := ν) ?_
     intro t ht
     obtain ⟨l,hl,rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
@@ -333,26 +333,26 @@ theorem sample (x y : Word) :
   rw [← PMF.bind_pure_comp]
   simpa only [ν, Function.comp_def, Function.update_self] using h
 
-theorem implements : (toIR machine).Implements ir steps := by
-  refine implements_toIR machine ir steps fun ps xs ha => ?_
+theorem implements : (toComponent machine).Implements component steps := by
+  refine implements_toComponent machine component steps fun ps xs ha => ?_
   obtain ⟨hp, ⟨hx, hshape⟩, -⟩ := ha
   match ps, xs, hp, hx with
   | [K,B], [x,y], _, _ =>
     have hxl : x.length = K := (hshape _ (List.mem_cons_self ..)).1
     have hyl : y.length = B := (hshape _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))).1
-    let f := fun l : List ℕ => l.flatMap (IR.bitsBE 1)
+    let f := fun l : List ℕ => l.flatMap (Component.bitsBE 1)
     have hf (l : List ℕ) : (f l).length = l.length := by
       unfold f
       induction l with
       | nil => rfl
       | cons a l ih =>
-        rw [List.flatMap_cons, List.length_append, IR.length_bitsBE, ih, List.length_cons,
+        rw [List.flatMap_cons, List.length_append, Component.length_bitsBE, ih, List.length_cons,
           Nat.add_comm]
-    let w := fun a => IR.bitsBE (Nat.size a) a
+    let w := fun a => Component.bitsBE (Nat.size a) a
     have h := sample (w K) (w B) (f x) (f y)
     rw [hf, hf, hxl, hyl] at h
     refine ⟨_, h, ?_⟩
-    rw [IR.law, PMF.map_comp, PMF.map_comp, show ir.randAt [K,B] = B from rfl]
+    rw [Component.law, PMF.map_comp, PMF.map_comp, show component.randAt [K,B] = B from rfl]
     simp only [← PMF.bind_pure_comp]
     apply Cslib.Probability.PMF.bind_congr_on_support
     intro l hl
@@ -360,14 +360,14 @@ theorem implements : (toIR machine).Implements ir steps := by
     have hb : Samplers.block B l 0 = l := by
       have := block_append B 0 l [] (by simp [he])
       simpa [← he] using this
-    have hm : ir.meaning [K,B] [x,y] l = [[bitsVal (pad K l)]] := by
+    have hm : component.meaning [K,B] [x,y] l = [[bitsVal (pad K l)]] := by
       change [[bitsVal (pad K (Samplers.block B l 0))]] = _
       rw [hb]
-    have hout : ir.outputStore 5 [K,B] [[bitsVal (pad K l)]] =
+    have hout : component.outputStore 5 [K,B] [[bitsVal (pad K l)]] =
         ofList [[],[],pad K l] := by
       have hw := eq_bitsBE (length_pad K l) (x := bitsVal (pad K l)) rfl
       funext i
-      simp [IR.outputStore, ir, IR.words, pt, IR.env, Size.eval, ← hw, ofList]
+      simp [Component.outputStore, component, Component.words, pt, Component.env, Size.eval, ← hw, ofList]
     simp only [Function.comp_apply, hm, hout]
     congr 1
     funext i
@@ -376,15 +376,15 @@ theorem implements : (toIR machine).Implements ir steps := by
 end AdvancedCryptography.ExpLUT.Arch.PaddedFlood
 
 namespace AdvancedCryptography.ExpLUT.Arch
-open SigabaNeo.Graph SigabaNeo.IRMachines
+open SigabaNeo.Circuit SigabaNeo.ComponentMachines
 
-def PaddedFlood := PaddedFlood.ir
+def PaddedFlood := PaddedFlood.component
 
 noncomputable def PaddedFlood.tm : Impl PaddedFlood where
   label := "tm"
   cost := .add "K" "B"
   steps := PaddedFlood.steps
-  size := (toIR PaddedFlood.machine).descLen
+  size := (toComponent PaddedFlood.machine).descLen
   machine := ⟨_, PaddedFlood.implements, show 4 ≤ (5 : ℕ) by decide, le_rfl⟩
   shaped := PaddedFlood.shaped
   tight := by

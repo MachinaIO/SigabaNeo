@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import judge  # noqa: E402
-import score_graph  # noqa: E402
+import score_circuit  # noqa: E402
 from sigaba_runtime import Failure  # noqa: E402
 
 
@@ -30,7 +30,7 @@ def main():
     parser.add_argument("--project", type=Path, required=True, help="local Lake project")
     parser.add_argument("--submission", required=True, help="qualified submission theorem")
     parser.add_argument("--module", help="declaring module, defaults to the theorem name")
-    score_graph.add_objective(parser)
+    score_circuit.add_objective(parser)
     parser.add_argument("--keep", action="append", metavar="FILE",
                         help="editable project-relative Lean file (repeatable). Defaults to the "
                              "submission module and its imported submodules")
@@ -40,7 +40,7 @@ def main():
     args = parser.parse_args()
     sys.setrecursionlimit(12000)
     try:
-        obj = score_graph.objective(args)
+        obj = score_circuit.objective(args)
         binary = os.getenv("NANOCLIMB_BIN", "nanoclimb")
         if not shutil.which(binary):
             parser.error(f"executable not found: {binary}")

@@ -14,7 +14,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
 variable {C : Consts}
@@ -30,7 +30,7 @@ private theorem runUnpackWord (A : Implementation) (kA : ℕ) (a : Algorithm) (s
     (hn : C.oenv x = n) (hr : F src.name = rlist C.D.N C.D.K n f) :
     let ys := bitsToNats (unchunk C.D.K (rlist C.D.N C.D.K n f))
     let G := updR kA env F ⟨"r.ans", ⟨o, []⟩⟩ ys
-    Node.run (rgraph C A kA a) kA HB (unpackWord C x src o) env (Eg C F ++ s.prefixed ap) =
+    Node.run (rcircuit C A kA a) kA HB (unpackWord C x src o) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C G ++ s.prefixed ap) ∧ KFits C G := by
   refine Oracle.call_det C A kA a s hs hF
     [bitsToNats (unchunk C.D.K (rlist C.D.N C.D.K n f))] rfl ?_

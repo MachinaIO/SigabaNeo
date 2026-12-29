@@ -16,7 +16,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib Arch Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Dim
 
 variable (C : Consts) (inst : Bridge.CInst C.D) (il : ℕ) (st : St C.κ)
 
@@ -125,7 +125,7 @@ theorem selF1_go : selF1 C inst il st w "r.go" = [goV C.κ w (svOf C st)] := by
 theorem selMid_at (hM : SelMid') (A : Implementation) (kA : ℕ) (a : Algorithm)
     (env : String → ℕ) (s : Store) (hκ : 1 ≤ C.κ) (hW : WideEnough C) (hG : Good C st) :
     ∃ G : List Bool → String → List ℕ,
-      (Node.run (rgraph C A kA a) kA HB (.seq (selMid C)) env
+      (Node.run (rcircuit C A kA a) kA HB (.seq (selMid C)) env
           (Eg C (selF1 C inst il st w) ++ s.prefixed ap)).run =
         (BitString.uniformList (selN C.D C.κ (floodBits C.S C.κ))).map
           (fun cs => some (Eg C (G cs) ++ s.prefixed ap)) ∧

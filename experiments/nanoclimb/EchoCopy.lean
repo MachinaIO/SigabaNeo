@@ -5,7 +5,7 @@ namespace ExampleProject
 open SigabaNeo
 
 /-- The extra copies give the search a measurable baseline on a one-byte input. -/
-def echoCopy : Graph.Implementation where
+def echoCopy : Circuit.Implementation where
   name := "Repeated copy"
   buffers := [⟨"x", 1, 8⟩, ⟨"y", 1, 8⟩]
   algorithms := [

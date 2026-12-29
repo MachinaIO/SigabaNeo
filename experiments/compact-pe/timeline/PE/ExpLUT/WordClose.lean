@@ -14,7 +14,7 @@ noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordClose
 
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid
 open Sweep (Room Bounds)
 open BitPlanes (plane mask)
 open FlatFold (compact sweep wire place)
@@ -113,8 +113,8 @@ private theorem tick_run (h : Room D p e (2^R)) (alloc : 2^R ≤ span p)
   obtain ⟨fl,il⟩ := atMark "L" (by decide) 0 (by decide)
   obtain ⟨fl₁,il₁⟩ := atMark "L" (by decide) 1 (by decide)
   obtain ⟨fl₂,il₂⟩ := atMark "L" (by decide) 2 (by decide)
-  obtain ⟨fr,ir⟩ := atMark "R" (by decide) 0 (by decide)
-  obtain ⟨fr₁,ir₁⟩ := atMark "R" (by decide) 1 (by decide)
+  obtain ⟨fr,component⟩ := atMark "R" (by decide) 0 (by decide)
+  obtain ⟨fr₁,component₁⟩ := atMark "R" (by decide) 1 (by decide)
   obtain ⟨fk,ik⟩ := keep_ref (κ := κ) h move hd
   have col : t "B" 0 = 0 ↔ μ = d := by rw [prev.col]; exact test small (by omega) hd
   have row : t "Dg" 0 = 0 ↔ μ+l+2 = d := by rw [prev.row]; exact test small (by omega) hd
@@ -133,8 +133,8 @@ private theorem tick_run (h : Room D p e (2^R)) (alloc : 2^R ≤ span p)
   have rc : Runs D κ p e (.select (mark "R" 1) (ptr "Dg") (mark "R") (ptr "U")) a c := by
     have r := Runs.sel (s := a) fr₁ dg fr un
     have val : Stripes.get a κ e (mark "R") = if μ+l+3 ≤ d then 1 else 0 := by
-      rw [Stripes.get,ir]; exact prev.flags.hi _ le_rfl
-    rw [Stripes.set,ir₁,val,show Stripes.get a κ e (ptr "U") = 1 from unit,
+      rw [Stripes.get,component]; exact prev.flags.hi _ le_rfl
+    rw [Stripes.set,component₁,val,show Stripes.get a κ e (ptr "U") = 1 from unit,
       show Stripes.get a κ e (ptr "Dg") = t "Dg" 0 from rfl,if_congr row rfl rfl] at r
     have eq : (if μ+l+2 = d then 1 else if μ+l+3 ≤ d then 1 else 0 : ZMod D.q) =
         if μ+l+3 ≤ d+1 then 1 else 0 := by split_ifs <;> first | rfl | omega
@@ -322,9 +322,9 @@ private theorem choose_run (room : Room D p e (2^R)) (alloc : 2^R ≤ span p)
   let v := if μ+2 ≤ d then u else s "H" i
   let c := put b "Dg" 0 v
   let t := put c "Dg" 0 (if s "R" d = 0 then 0 else v)
-  obtain ⟨fr,ir⟩ := mark_ref (κ := κ) (z := "R") (n := 0) safe alloc bit (by decide) hd (by decide)
+  obtain ⟨fr,component⟩ := mark_ref (κ := κ) (z := "R") (n := 0) safe alloc bit (by decide) hd (by decide)
   have vr : Stripes.get s κ env (mark "R") = if μ+l+3 ≤ d then 1 else 0 := by
-    rw [Stripes.get,ir]; exact flags.hi d hd.le
+    rw [Stripes.get,component]; exact flags.hi d hd.le
   have rb : Runs D κ p env (.select (ptr "Dg") (mark "R") (cell "A") (cell "J")) s b := by
     have sel := Runs.sel (s := s) dg fr (fits (b := "A") room hi (by decide))
       (fits (b := "J") room hi (by decide))
@@ -576,7 +576,7 @@ theorem runs_packed (g : FlatTree.Shape) (lo : 3 ≤ g.e) (hR : g.e+3 ≤ R)
   change Has (t "X") 0 (2^R) (FlatFold.packed D R g x) at out
   rw [out i (by omega),FlatFold.packed_at D hR hf hL x hi]
 
-/-! ## Graph and work on the shared arena -/
+/-! ## Circuit and work on the shared arena -/
 namespace Cost
 
 def program (S : ℕ) : Implementation where

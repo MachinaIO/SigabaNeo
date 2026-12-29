@@ -35,8 +35,7 @@ Use an independently approved problem snapshot with `--against` to bind the
 problem. Check the problem's port types, correctness predicate, challenge
 distributions, source assumption, cost factor and budget. The theorem ranges over
 all natural indices. The document and JSON specialize the family at the problem's
-`preview` index. Their scope is that one instance. Legacy graph reports and the
-registry ledger have separate input formats.
+`preview` index. Their scope is that one instance. Registry submissions use [interactive circuits](CIRCUIT.md) and the assumption ledger.
 
 ## Score a different index
 

@@ -7,21 +7,21 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph Cslib Cslib.Probability Dim
+open SigabaNeo SigabaNeo.Circuit Cslib Cslib.Probability Dim
 
 variable (S κ : ℕ)
 
-theorem buffer?_ct : (explutGraph S).buffer? "ct" = some ⟨"ct", .mul "Cc" "N", "K"⟩ := rfl
-theorem buffer?_wC : (explutGraph S).buffer? "wC" = some ⟨"wC", "Lct", 1⟩ := rfl
+theorem buffer?_ct : (explutCircuit S).buffer? "ct" = some ⟨"ct", .mul "Cc" "N", "K"⟩ := rfl
+theorem buffer?_wC : (explutCircuit S).buffer? "wC" = some ⟨"wC", "Lct", 1⟩ := rfl
 theorem buffer?_eout :
-    (explutGraph S).buffer? "eout" = some ⟨"eout", .add (.mul 2 "Lct") 1, 1⟩ := rfl
-theorem buffer?_sin : (explutGraph S).buffer? "sin" = some ⟨"sin", 1, 1⟩ := rfl
+    (explutCircuit S).buffer? "eout" = some ⟨"eout", .add (.mul 2 "Lct") 1, 1⟩ := rfl
+theorem buffer?_sin : (explutCircuit S).buffer? "sin" = some ⟨"sin", 1, 1⟩ := rfl
 
 theorem lookup_buffers (b : String) :
-    ((explutGraph S).buffers.map fun x => (x.name, Array.replicate (x.length.eval κ (envG S κ)) 0)).lookup b =
-      ((explutGraph S).buffer? b).map fun x => Array.replicate (x.length.eval κ (envG S κ)) 0 := by
+    ((explutCircuit S).buffers.map fun x => (x.name, Array.replicate (x.length.eval κ (envG S κ)) 0)).lookup b =
+      ((explutCircuit S).buffer? b).map fun x => Array.replicate (x.length.eval κ (envG S κ)) 0 := by
   simp only [Implementation.buffer?]
-  induction (explutGraph S).buffers with
+  induction (explutCircuit S).buffers with
   | nil => rfl
   | cons x xs ih =>
     simp only [List.map_cons, List.lookup, List.find?_cons]
@@ -60,14 +60,14 @@ variable (H : Handler m) (hH0 : H.coins 0 = pure [])
 theorem run_sampleU (n off : Size) {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" = K)
     {s : Store} {a : Array ℕ} (ha : s.lookup "ct" = some a)
     (hb : off.eval κ (envG S κ) + n.eval κ (envG S κ) * N ≤ a.size) :
-    Node.run (explutGraph S) κ H (.call ⟨SampleU, SampleU.tm⟩ [n, "N", "K"] []
+    Node.run (explutCircuit S) κ H (.call ⟨SampleU, SampleU.tm⟩ [n, "N", "K"] []
         [{ buf := "ct", idx := { base := off } }]) (envG S κ) s =
       H.coins (n.eval κ (envG S κ) * N * K) >>= fun cs =>
         pure (s.put "ct" (wr a (off.eval κ (envG S κ))
           (sampleCoefs N K (n.eval κ (envG S κ)) K (uCoef K) cs))) := by
   have hpv : pvOf κ (envG S κ) [n, "N", "K"] = [n.eval κ (envG S κ), N, K] := by
     simp [pvOf, Size.eval, hN, hK]
-  have := run_call_0_1 (explutGraph S) κ H (op := ⟨SampleU, SampleU.tm⟩) (ps := [n, "N", "K"])
+  have := run_call_0_1 (explutCircuit S) κ H (op := ⟨SampleU, SampleU.tm⟩) (ps := [n, "N", "K"])
     (r := { buf := "ct", idx := { base := off } }) (s := s) (env := envG S κ)
     (Y := fun cs => sampleCoefs N K (n.eval κ (envG S κ)) K (uCoef K) cs) (a := a)
     (b := ⟨"ct", .mul "Cc" "N", "K"⟩) rfl rfl rfl
@@ -87,7 +87,7 @@ theorem run_unpackCt {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" = 
     {s : Store} {a w : Array ℕ} (ha : s.lookup "ct" = some a) (hw : s.lookup "wC" = some w)
     (hsa : a.size = envG S κ "Cc" * N) (hlt : ∀ x ∈ a.toList, x < 2 ^ K)
     (hsw : envG S κ "Cc" * N * K ≤ w.size) :
-    Node.run (explutGraph S) κ H (.call ⟨Unpack, Unpack.tm⟩ [.mul "Cc" "N", "K"] [{ buf := "ct" }]
+    Node.run (explutCircuit S) κ H (.call ⟨Unpack, Unpack.tm⟩ [.mul "Cc" "N", "K"] [{ buf := "ct" }]
         [{ buf := "wC" }]) (envG S κ) s =
       pure (s.put "wC" (wr w 0 (fit (envG S κ "Cc" * N * K) (bitsToNats (unchunk K a.toList))))) := by
   have hpv : pvOf κ (envG S κ) [.mul "Cc" "N", "K"] = [envG S κ "Cc" * N, K] := by
@@ -100,7 +100,7 @@ theorem run_unpackCt {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" = 
       ((pt "y" "n" "w").count.eval 0 (Unpack.env (pvOf κ (envG S κ) [.mul "Cc" "N", "K"]))) =
       a.toList := by
     rw [hcnt]; simp [Index.eval, Size.eval, ← hsa]
-  have := run_call_1_1 (explutGraph S) κ H (op := ⟨Unpack, Unpack.tm⟩) (ps := [.mul "Cc" "N", "K"])
+  have := run_call_1_1 (explutCircuit S) κ H (op := ⟨Unpack, Unpack.tm⟩) (ps := [.mul "Cc" "N", "K"])
     (r0 := { buf := "ct" }) (r := { buf := "wC" }) (s := s) (env := envG S κ) (p0 := pt "y" "n" "w")
     (Y := fun _ => fit (envG S κ "Cc" * N * K) (bitsToNats (unchunk K a.toList))) (a0 := a) (a := w)
     (b := ⟨"wC", "Lct", 1⟩) rfl rfl ha
@@ -122,7 +122,7 @@ include hH0 in
 theorem run_frameCt {s : Store} {w e : Array ℕ} (hw : s.lookup "wC" = some w)
     (he : s.lookup "eout" = some e) (hsw : w.size = envG S κ "Lct") (hlt : ∀ x ∈ w.toList, x < 2)
     (hse : 2 * envG S κ "Lct" + 1 ≤ e.size) :
-    Node.run (explutGraph S) κ H (.call ⟨Frame, Frame.tm⟩ ["Lct"] [{ buf := "wC" }]
+    Node.run (explutCircuit S) κ H (.call ⟨Frame, Frame.tm⟩ ["Lct"] [{ buf := "wC" }]
         [{ buf := "eout" }]) (envG S κ) s =
       pure (s.put "eout" (wr e 0 (bitsToNats (frameBits (natsToBits (fit (envG S κ "Lct")
         w.toList)))))) := by
@@ -134,7 +134,7 @@ theorem run_frameCt {s : Store} {w e : Array ℕ} (hw : s.lookup "wC" = some w)
   have hread : (w.toList.drop (({ buf := "wC" } : Ref).idx.eval κ (envG S κ))).take
       ((pt "x" "n" 1).count.eval 0 (Frame.env (pvOf κ (envG S κ) ["Lct"]))) = w.toList := by
     rw [hcnt]; simp [Index.eval, Size.eval, ← hsw]
-  have := run_call_1_1 (explutGraph S) κ H (op := ⟨Frame, Frame.tm⟩) (ps := ["Lct"])
+  have := run_call_1_1 (explutCircuit S) κ H (op := ⟨Frame, Frame.tm⟩) (ps := ["Lct"])
     (r0 := { buf := "wC" }) (r := { buf := "eout" }) (s := s) (env := envG S κ) (p0 := pt "x" "n" 1)
     (Y := fun _ => bitsToNats (frameBits (natsToBits (fit (envG S κ "Lct") w.toList)))) (a0 := w)
     (a := e) (b := ⟨"eout", .add (.mul 2 "Lct") 1, 1⟩) rfl rfl hw
@@ -177,18 +177,18 @@ theorem handler_coins_zero {ops : ℕ} :
   simp [Program.handler, coins_zero, ProbOracleComp.sample_pure]
 
 theorem initStore_lookup (x : Array ℕ) (b : String) (hb : b ≠ "sin") :
-    ((explutGraph S).initStore κ ["sin"] [x]).lookup b =
-      ((explutGraph S).buffer? b).map fun bf => Array.replicate (bf.length.eval κ (envG S κ)) 0 := by
+    ((explutCircuit S).initStore κ ["sin"] [x]).lookup b =
+      ((explutCircuit S).buffer? b).map fun bf => Array.replicate (bf.length.eval κ (envG S κ)) 0 := by
   simp only [Implementation.initStore, List.zip_cons_cons, List.zip_nil_left, List.foldl_cons,
     List.foldl_nil]
   rw [lookup_put_ne' _ _ _ _ hb]
   exact lookup_buffers S κ b
 
-theorem shapes_sin : Program.shapes (explutGraph S) κ ["sin"] = [(1, 1)] := by
+theorem shapes_sin : Program.shapes (explutCircuit S) κ ["sin"] = [(1, 1)] := by
   rw [Program.shapes_eq, List.map_cons, List.map_nil, buffer?_sin]; rfl
 
 theorem shapes_eoutSim :
-    Program.shapes (explutGraph S) κ ["eout"] = [(2 * envG S κ "Lct" + 1, 1)] := by
+    Program.shapes (explutCircuit S) κ ["eout"] = [(2 * envG S κ "Lct" + 1, 1)] := by
   rw [Program.shapes_eq, List.map_cons, List.map_nil, buffer?_eout]; rfl
 
 /-! ### The law of a ciphertext word -/

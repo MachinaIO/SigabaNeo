@@ -8,8 +8,8 @@ import PE.ExpLUT.Impl.TableObl
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 open scoped Prog
 
 namespace TableTM
@@ -17,7 +17,7 @@ namespace TableTM
 theorem canon_eq (S b T M Wl : ℕ) :
     canon TableParse 48 [S, b, T, M, Wl] = ofList (I0 S b T M Wl (List.replicate M false) 0) := by
   rw [canon, show TableParse.zeroInputs [S, b, T, M, Wl] = [List.replicate M 0, [0]] by
-    simp [IR.zeroInputs, TableParse, pt, IR.env, Size.eval, List.lookup], inputStore_eq]
+    simp [Component.zeroInputs, TableParse, pt, Component.env, Size.eval, List.lookup], inputStore_eq]
   congr 3
   induction M with
   | zero => rfl
@@ -47,7 +47,7 @@ theorem time_ge_inputs (S b T M Wl : ℕ) :
   have m1 := le_maxLen_ofList (k := 48) (I0 S b T M Wl (List.replicate M false) 0) 1
   rw [← hX] at m5 m6 m0 m1
   simp only [I0, Fin.isValue, Fin.coe_ofNat_eq_mod, Nat.reduceMod, List.getD_cons_succ,
-    List.getD_cons_zero, List.length_replicate, IR.length_bitsBE] at m5 m6 m0 m1
+    List.getD_cons_zero, List.length_replicate, Component.length_bitsBE] at m5 m6 m0 m1
   omega
 
 /-! ### The cost -/
@@ -93,7 +93,7 @@ theorem maxLen_canon_le (S b T M Wl : ℕ) :
   have := size_le_self M; have := size_le_self Wl
   refine maxLen_ofList_le ?_
   simp only [I0, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
-    IR.length_bitsBE, List.length_replicate]
+    Component.length_bitsBE, List.length_replicate]
   omega
 
 theorem time_T0 (S b M Wl : ℕ) :
@@ -103,7 +103,7 @@ theorem time_T0 (S b M Wl : ℕ) :
   set s : Tape.Store 48 := ofList (I0 S b 0 M Wl (List.replicate M false) 0) with hs
   have hm := maxLen_canon_le S b 0 M Wl
   rw [← hs, Nat.size_zero, Nat.add_zero] at hm
-  have h2 : s 2 = [] := by simp [hs, I0, IR.bitsBE]
+  have h2 : s 2 = [] := by simp [hs, I0, Component.bitsBE]
   have hb : exactTime body s = 1 + (2 * (maxLen s + 1) + 3) := by
     rw [body, exactTime_ifBlank, if_pos h2]; rfl
   have hr : run body s = Function.update s 32 (false :: s 32) := by

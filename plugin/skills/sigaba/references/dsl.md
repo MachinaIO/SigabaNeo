@@ -13,13 +13,13 @@ namespace supplies qualification. Follow the [layout check](standard-library.md)
 | `sigaba assumption` | An assumption family with its settings and game |
 | `sigaba oracle` | Public and private algorithms, query costs and required properties |
 | `sigaba problem` | Fixed settings, explicit holes, allowed oracles and assumptions with initial strengths |
-| `sigaba submission` | A choice for each hole, an implementation graph, per-requirement premises and a closed proof |
+| `sigaba submission` | A choice for each hole, an implementation circuit, per-requirement premises and a closed proof |
 
-Implementations, adversaries and reductions are graph programs. A submission's
-`implementation := G` is one `Graph.Implementation`, usually written with the
-`graph "title"` term, with one algorithm named after each algorithm of the primitive.
+Implementations, adversaries and reductions are circuit programs. A submission's
+`implementation := G` is one `Circuit.Implementation`, usually written with the
+`circuit "title"` term, with one algorithm named after each algorithm of the primitive.
 Costs are never declared: the metrics `W`, `L` and `S` and their orders are computed from
-the graph. See the Core checkout's `docs/GRAPH.md` and `docs/DSL.md`.
+the circuit. See the Core checkout's `docs/CIRCUIT.md` and `docs/DSL.md`.
 
 ## A problem and its result
 
@@ -44,7 +44,7 @@ sigaba problem Fixed : Example where
 end ExampleProject
 ```
 
-In `ExampleProject.EchoIdentity` the submission uses the graph `idleGraph`, whose `Echo`
+In `ExampleProject.EchoIdentity` the submission uses the circuit `idleCircuit`, whose `Echo`
 algorithm does nothing, and a named result from another file.
 
 ```lean
@@ -55,7 +55,7 @@ namespace ExampleProject
 open SigabaNeo.DSL.Tests
 
 sigaba submission EchoIdentity : Fixed where
-  implementation := idleGraph
+  implementation := idleCircuit
   Simple assumes nothing
   Other assumes nothing
   proof
@@ -67,9 +67,9 @@ end ExampleProject
 
 The generated `ExampleProject.EchoIdentity.data` supplies the typed choices. The target is
 `Submission.Goal Fixed Fixed.assumptions EchoIdentity.data` in the appropriate namespace. It
-requires `Spec` (the generic rules of the graph, determinism of the algorithms that are not
+requires `Spec` (the generic rules of the circuit, determinism of the algorithms that are not
 `randomized`, and every requirement) and initial validity of the declared premises. The proof
-block may prove the first two with `graph :=` and `deterministic :=`; both default to
+block may prove the first two with `circuit :=` and `deterministic :=`; both default to
 `by decide`. A theorem of type
 
 `A → B → Goal` is a conditional lemma. To use it for a closed result, supply proofs of

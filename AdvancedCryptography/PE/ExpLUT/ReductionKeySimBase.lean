@@ -4,7 +4,7 @@ import PE.ExpLUT.ReductionKeyVIdx
 /-!
 # Chaining the simulated evaluation on the key buffers
 
-`Run` quantifies over the host graph and all stores representing the given ring buffers.
+`Run` quantifies over the host circuit and all stores representing the given ring buffers.
 The contents outside these buffers agree with the initial contents `F₀`. These are the
 read-only bits used by `MonoMul`, `LutCoefs` and `Mask`.
 -/
@@ -17,7 +17,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Sim
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
 /-- The contents of the key buffers, in ring elements. -/
@@ -126,7 +126,7 @@ theorem Run.loop {i : String} {sz : Size} {m : ℕ} (I : ℕ → Mem C.D → Pro
 theorem Seq.result {ws : List KB} {A : Implementation} {kA : ℕ} {a : Algorithm} {s : Store}
     (h : Seq C F₀ env ns σ (fun τ ↦ Frame σ τ ws ∧ Q τ))
     (hf : KFits C F₀) (hr : KRep C F₀ σ) :
-    ∃ F' τ, Node.runAll (rgraph C A kA a) kA HB ns env (Eg C F₀ ++ s.prefixed ap) =
+    ∃ F' τ, Node.runAll (rcircuit C A kA a) kA HB ns env (Eg C F₀ ++ s.prefixed ap) =
       pure (Eg C F' ++ s.prefixed ap) ∧ KFits C F' ∧ KRep C F' τ ∧
       (∀ x ∉ ws.map KB.name, F' x = F₀ x) ∧ Q τ := by
   obtain ⟨τ, ⟨G, hrun, hrG, hu⟩, hframe, hτ⟩ := h A kA a s F₀ hr fun _ _ ↦ rfl

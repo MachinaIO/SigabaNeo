@@ -10,11 +10,11 @@ import PE.ExpLUT.Impl.Parse.Pass2Chunk
 * `run_redFirst`: the first register of the buffer is reduced modulo `2^K - 1`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
 namespace Pass2
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTWords
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTWords
 open scoped Prog
 
 theorem setES_ext {s s' : Store 35} (h : ∀ t, t ≠ 9 → t ≠ 10 → s t = s' t) (e : ES) :
@@ -171,4 +171,4 @@ theorem run_redFirst (s : Store 35) (e : ES) (y r : List Bool) (h19 : s 19 = y +
 
 end Pass2
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

@@ -3,7 +3,7 @@ import PE.ExpLUT.RunStripeTransfers
 /-! # Inverse transform after the striped pointwise products -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
 /-- The outer inverse schedule works for any grid exported at offset `24N`. -/
 theorem inverse_stripe : InverseSpec := by

@@ -6,7 +6,7 @@ import PE.ExpLUT.ReductionKeySimLiterals
 # Fresh input step in simulated evaluation
 
 The first two copy nodes assemble the two rows of the input ciphertext. The product with
-its gadget inverse is the first term accumulated by the graph. The digit and scaled fresh
+its gadget inverse is the first term accumulated by the circuit. The digit and scaled fresh
 programming blocks provide the two remaining terms of `simMul`.
 -/
 
@@ -18,7 +18,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Sim
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
 

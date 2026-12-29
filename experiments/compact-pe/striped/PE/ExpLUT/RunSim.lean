@@ -5,7 +5,7 @@ import PE.ExpLUT.RunEncTail
 /-!
 # The run of the simulator
 
-`simSpec : SimSpec`: the algorithm `Sim` of the graph draws seven blocks of `unifRing` ring
+`simSpec : SimSpec`: the algorithm `Sim` of the circuit draws seven blocks of `unifRing` ring
 elements into the ciphertext buffer (in the order of `ctUU`), unpacks and frames it.
 -/
 
@@ -14,7 +14,7 @@ set_option maxRecDepth 10000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph Cslib Cslib.Probability Dim
+open SigabaNeo SigabaNeo.Circuit Cslib Cslib.Probability Dim
 
 /-- One coefficient from K bits. The block offset is in coefficient cells. -/
 noncomputable def simCell (off : Size) : Node :=
@@ -40,9 +40,9 @@ noncomputable def simAlg : Algorithm := ⟨"Sim", ["sin"], ["eout"], simBody⟩
 
 variable (S κ : ℕ)
 
-theorem algorithm?_sim : (explutGraph S).algorithm? "Sim" = some simAlg := rfl
+theorem algorithm?_sim : (explutCircuit S).algorithm? "Sim" = some simAlg := rfl
 set_option maxHeartbeats 1000000 in
-theorem body_sim : (explutGraph S).body simAlg = simBody := rfl
+theorem body_sim : (explutCircuit S).body simAlg = simBody := rfl
 
 namespace SimTiles
 
@@ -99,7 +99,7 @@ variable (S κ : ℕ) (H : Handler m)
 theorem run_cell (off : Size) {o K i : ℕ} {s : Store} {a : Array ℕ}
     (ha : s.lookup "ct" = some a) (hb : o + i + 1 ≤ a.size)
     (hK : envG S κ "K" = K) (ho : off.eval κ (bindVar (envG S κ) "tile" i) = o) :
-    Node.run (explutGraph S) κ H (simCell off) (bindVar (envG S κ) "tile" i) s =
+    Node.run (explutCircuit S) κ H (simCell off) (bindVar (envG S κ) "tile" i) s =
       H.coins K >>= fun cs => pure (s.put "ct" (wr a (o + i) (cells K 1 cs))) := by
   let env := bindVar (envG S κ) "tile" i
   let r : Ref := ⟨"ct", ⟨off, [("tile", 1)]⟩⟩
@@ -108,7 +108,7 @@ theorem run_cell (off : Size) {o K i : ℕ} {s : Store} {a : Array ℕ}
       List.sum_nil, Size.eval, Nat.one_mul, Nat.add_zero]
     simp [bindVar]
   have hpv : pvOf κ env [1, 1, "K"] = [1, 1, K] := by simp [env, pvOf, Size.eval, bindVar, hK]
-  have h := run_call_0_1 (explutGraph S) κ H (op := ⟨SampleU, SampleU.tm⟩) (ps := [1, 1, "K"])
+  have h := run_call_0_1 (explutCircuit S) κ H (op := ⟨SampleU, SampleU.tm⟩) (ps := [1, 1, "K"])
     (r := r) (s := s) (env := env) (Y := cells K 1) (a := a)
     (b := ⟨"ct", .mul "Cc" "N", "K"⟩) rfl rfl rfl
     (fun cs => by rw [hpv]; rfl) ha (buffer?_ct S)
@@ -128,7 +128,7 @@ theorem run (h0 : H.coins 0 = pure []) (hs : SplitCoins H) (n off : Size)
     (ho : ∀ i, off.eval κ (bindVar (envG S κ) "tile" i) = off.eval κ (envG S κ))
     (hz : n.eval κ (envG S κ) * N = 0 → s.put "ct" a = s)
     (hb : off.eval κ (envG S κ) + n.eval κ (envG S κ) * N ≤ a.size) :
-    Node.run (explutGraph S) κ H (simTiles n off) (envG S κ) s =
+    Node.run (explutCircuit S) κ H (simTiles n off) (envG S κ) s =
       H.coins (n.eval κ (envG S κ) * N * K) >>= fun cs =>
         pure (s.put "ct" (wr a (off.eval κ (envG S κ))
           (sampleCoefs N K (n.eval κ (envG S κ)) K (uCoef K) cs))) := by
@@ -138,7 +138,7 @@ theorem run (h0 : H.coins 0 = pure []) (hs : SplitCoins H) (n off : Size)
   have he : (Size.mul n "N").eval κ (envG S κ) = t := by simp [t, Size.eval, hN]
   rw [simTiles, Node.run_loop, he]
   suffices loop : ∀ k ≤ t, (List.range k).foldlM
-      (fun q i => Node.run (explutGraph S) κ H (simCell off) (bindVar (envG S κ) "tile" i) q) s =
+      (fun q i => Node.run (explutCircuit S) κ H (simCell off) (bindVar (envG S κ) "tile" i) q) s =
       H.coins (k * K) >>= fun x => pure (state s a o K k x) by
     rw [loop t le_rfl]
     refine congrArg (H.coins (t * K) >>= ·) (funext fun x => ?_)
@@ -179,7 +179,7 @@ theorem run_simBody (hs : EncRun.Tiles.SplitCoins H) {N K : ℕ} (hN : envG S κ
     (hct : s.lookup "ct" = some (List.replicate (envG S κ "Cc" * N) 0).toArray)
     (hw : s.lookup "wC" = some w) (he : s.lookup "eout" = some e)
     (hsw : w.size = envG S κ "Lct") (hzeroE : e = Array.replicate (2 * envG S κ "Lct" + 1) 0) :
-    (Node.run (explutGraph S) κ H simBody (envG S κ) s >>= fun s' =>
+    (Node.run (explutCircuit S) κ H simBody (envG S κ) s >>= fun s' =>
         ["eout"].mapM (Store.get s')) =
       H.coins (envG S κ "BC" * N * K) >>= fun c1 =>
       H.coins (envG S κ "J2" * envG S κ "C2" * N * K) >>= fun c2 =>
@@ -323,7 +323,7 @@ end Run
 
 /-- **The law of `Sim`**, from its coins. -/
 theorem run_sim {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" = K) (x : List Bool) :
-    (⟨explutGraph S, "Sim", κ⟩ : Program).run x =
+    (⟨explutCircuit S, "Sim", κ⟩ : Program).run x =
       (Samplers.coins (envG S κ "BC" * N * K)).bind fun c1 =>
       (Samplers.coins (envG S κ "J2" * envG S κ "C2" * N * K)).bind fun c2 =>
       (Samplers.coins (1 * N * K)).bind fun c3 =>
@@ -355,15 +355,15 @@ theorem run_sim {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" = K) (x
   simp only [Program.run, Program.runWith, Program.runOracle, algorithm?_sim, simAlg, shapes_sin,
     shapes_eoutSim, wordIn_single, List.map_cons, List.map_nil]
   rw [Implementation.run_of_algorithm? _ _ _ (algorithm?_sim S)]
-  have hfit : (explutGraph S).inputsFit κ ["sin"] [(chunks 1 1 x).toArray] = true := by
+  have hfit : (explutCircuit S).inputsFit κ ["sin"] [(chunks 1 1 x).toArray] = true := by
     simp only [Implementation.inputsFit, List.zip_cons_cons, List.zip_nil_left, List.all_cons,
       List.all_nil, buffer?_sin, Bool.and_true]
     simp only [List.size_toArray, length_chunks, Size.eval, beq_self_eq_true,
       Bool.true_and]
     exact all_chunks 1 1 x
-  have hbody : (explutGraph S).body ⟨"Sim", ["sin"], ["eout"], simBody⟩ = simBody := body_sim S
+  have hbody : (explutCircuit S).body ⟨"Sim", ["sin"], ["eout"], simBody⟩ = simBody := body_sim S
   simp only [simAlg, guardM, List.length_singleton, decide_true, ite_true, hfit, hbody, pure_bind]
-  rw [show (explutGraph S).sizeEnv κ = envG S κ from rfl, hrun]
+  rw [show (explutCircuit S).sizeEnv κ = envG S κ from rfl, hrun]
   simp only [Program.handler, OptionT.run_bind_lift, OptionT.run_pure, bind_assoc, pure_bind,
     ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_pure, eval_coins', PMF.map_bind,
     PMF.pure_map]
@@ -383,7 +383,7 @@ theorem run_sim {N K : ℕ} (hN : envG S κ "N" = N) (hK : envG S κ "K" = K) (x
 /-- **The law of `Sim`.** -/
 theorem sim_law (D : Dims) (hN : envG S κ "N" = D.N) (hK : envG S κ "K" = D.K)
     (hb : envG S κ "b" = D.b) (hmb : envG S κ "mb" = D.mb) (x : List Bool) :
-    (⟨explutGraph S, "Sim", κ⟩ : Program).run x =
+    (⟨explutCircuit S, "Sim", κ⟩ : Program).run x =
       (ctUU D κ (Samplers.unifRingLaw D)).map fun c => encodeTuple [ctWord D c] := by
   rw [run_sim S κ hN hK x]
   simp only [sampleCoefs_unif, ← List.flatMap_append]

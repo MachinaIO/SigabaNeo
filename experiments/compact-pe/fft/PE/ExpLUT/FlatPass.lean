@@ -686,10 +686,10 @@ theorem scans_le (r b : ℕ) : totalScans r b ≤ 14*r^2 := by
       exact (Nat.add_le_add_left (three_le _ he) _).trans (ih (by omega))
   exact (Nat.le_add_right _ _).trans (bound _ le_rfl)
 
-open SigabaNeo.Graph
+open SigabaNeo.Circuit
 
 /-- Bit volume of the materialized outputs, charging a full K-bit word
-even for a Boolean. Graph ports and address generation are separate. -/
+even for a Boolean. Circuit ports and address generation are separate. -/
 def volumeBound (S : ℕ) : Size :=
   let r := Budget.logLength S + (Stripes.Grid.ell + 1)
   14 * (r * r) * Sweep.total S * Stripes.Grid.width S

@@ -7,7 +7,7 @@ set_option maxHeartbeats 1200000
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
 namespace AdvancedCryptography.ExpLUT.Arch.ShortRead
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
 theorem after_given (S κ : ℕ) (u : Word) (ws : List Word) (D : ℕ) :
     (padded D (encodeTuple (given κ :: u :: ws))).drop (2 * envG S κ "Lg" + 1) =
@@ -73,9 +73,9 @@ include hc in
 theorem call1_vals {op : Op} {ps : List Size} {ins : List Ref} {out : Ref} {env : String → ℕ}
     {s : Store} (hsafe : Safe impl κ (.call op ps ins [out]) env) (hs : Fits impl κ env s)
     {Y : List ℕ}
-    (hY : ∀ cs, op.ir.meaning (ps.map (·.eval κ env))
-          ((op.ir.inputs.zip ins).map fun q => rdRef κ s env q.2
-            (q.1.count.eval 0 (op.ir.env (ps.map (·.eval κ env))))) cs = [Y]) :
+    (hY : ∀ cs, op.component.meaning (ps.map (·.eval κ env))
+          ((op.component.inputs.zip ins).map fun q => rdRef κ s env q.2
+            (q.1.count.eval 0 (op.component.env (ps.map (·.eval κ env))))) cs = [Y]) :
     Good NF (fun s' => Fits impl κ env s' ∧ (∀ c, c ≠ out.buf → s'.lookup c = s.lookup c) ∧
       ∀ a, s.lookup out.buf = some a → s'.lookup out.buf = some (wr a (out.idx.eval κ env) Y))
       (Node.run impl κ H (.call op ps ins [out]) env s) := by
@@ -122,21 +122,21 @@ variable (S κ : ℕ) (H : Handler m) (NF : NoFail m) (hc : ∀ n, NF.P (H.coins
 
 include hc in
 theorem read_step {o : Size} {src flag dst n : String} {s : Store}
-    (safe : Safe (explutGraph S) κ (.call ⟨ReadFrame,ReadFrame.tm⟩ [n]
+    (safe : Safe (explutCircuit S) κ (.call ⟨ReadFrame,ReadFrame.tm⟩ [n]
       [⟨src, ⟨o,[]⟩⟩] [{buf := flag},{buf := dst}]) (envG S κ))
-    (hs : Fits (explutGraph S) κ (envG S κ) s) (hne : flag ≠ dst)
+    (hs : Fits (explutCircuit S) κ (envG S κ) s) (hne : flag ≠ dst)
     {a : Array ℕ} (ha : s.lookup src = some a)
     {v : Word} {D i : ℕ} (hv : Window a D v) (hD : D ≤ a.size)
     (hi : o.eval κ (envG S κ) = i) (hb : i + (2 * envG S κ n + 1) ≤ D)
     {y z : Array ℕ} (hy : s.lookup flag = some y) (hyl : y.size = 1)
     (hz : s.lookup dst = some z) (hzl : z.size = envG S κ n) :
-    Good NF (fun s' => Fits (explutGraph S) κ (envG S κ) s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ (envG S κ) s' ∧
       (∀ c, c ∉ [flag,dst] → s'.lookup c = s.lookup c) ∧
       s'.lookup dst = some (bitsToNats (cut (envG S κ n) (v.drop i)).2).toArray ∧
       s'.lookup flag = some #[(cut (envG S κ n) (v.drop i)).1.toNat])
-      (Node.run (explutGraph S) κ H (.call ⟨ReadFrame,ReadFrame.tm⟩ [n]
+      (Node.run (explutCircuit S) κ H (.call ⟨ReadFrame,ReadFrame.tm⟩ [n]
         [⟨src, ⟨o,[]⟩⟩] [{buf := flag},{buf := dst}]) (envG S κ) s) := by
-  refine good_mono NF ?_ (good_call_vals (explutGraph S) κ H NF hc safe hs (by simp [hne]))
+  refine good_mono NF ?_ (good_call_vals (explutCircuit S) κ H NF hc safe hs (by simp [hne]))
   rintro s' ⟨hf,hk,cs,hw⟩
   refine ⟨hf,hk,?_⟩
   let k := 2 * envG S κ n + 1
@@ -147,9 +147,9 @@ theorem read_step {o : Size} {src flag dst n : String} {s : Store}
   have hm : ReadFrame.meaning [envG S κ n] [rdRef κ s (envG S κ) ⟨src,⟨o,[]⟩⟩ k] cs =
       [[(cut (envG S κ n) (v.drop i)).1.toNat],bitsToNats (cut (envG S κ n) (v.drop i)).2] := by
     rw [he]
-    change FrameRead.ir.meaning [envG S κ n] [fit k u] cs = _
+    change FrameRead.component.meaning [envG S κ n] [fit k u] cs = _
     rw [fit_of_length hu]
-    simp only [FrameRead.ir,port,List.getD_cons_zero]
+    simp only [FrameRead.component,port,List.getD_cons_zero]
     rw [show natsToBits u = _ from window_bits hv hb]
     rfl
   have hl : (cut (envG S κ n) (v.drop i)).2.length = envG S κ n := by
@@ -168,26 +168,26 @@ include hc in
 /-- The copy uses the old source even when the ranges overlap. The dummy frame is
 written afterwards, reading its payload from the same buffer. -/
 theorem shift_step {o cnt : Size} {src : String} {s : Store}
-    (sc : Safe (explutGraph S) κ (.copy ⟨src,⟨.add (.mul 2 (.mul "W" "b")) 1,[]⟩⟩
+    (sc : Safe (explutCircuit S) κ (.copy ⟨src,⟨.add (.mul 2 (.mul "W" "b")) 1,[]⟩⟩
       ⟨src,⟨o,[]⟩⟩ cnt) (envG S κ))
-    (sf : Safe (explutGraph S) κ (.call ⟨Frame,Frame.tm⟩ [.mul "W" "b"]
+    (sf : Safe (explutCircuit S) κ (.call ⟨Frame,Frame.tm⟩ [.mul "W" "b"]
       [{buf := src}] [{buf := src}]) (envG S κ))
-    (hs : Fits (explutGraph S) κ (envG S κ) s)
+    (hs : Fits (explutCircuit S) κ (envG S κ) s)
     {a : Array ℕ} (ha : s.lookup src = some a)
     {v : Word} {D i k : ℕ} (hv : Window a D v) (hD : D = a.size)
     (hi : o.eval κ (envG S κ) = i) (hk : cnt.eval κ (envG S κ) = k)
     (hb : i + k ≤ D) (hcap : 2 * (envG S κ "W" * envG S κ "b") + 1 + k ≤ D)
     {α : Type} {Q : α → Prop} {f : Store → m α}
-    (next : ∀ s', Fits (explutGraph S) κ (envG S κ) s' →
+    (next : ∀ s', Fits (explutCircuit S) κ (envG S κ) s' →
       (∀ c, c ≠ src → s'.lookup c = s.lookup c) →
       ∀ p : Word, p.length = envG S κ "W" * envG S κ "b" →
       ∀ y, s'.lookup src = some y → y.size = D →
       Window y (2*p.length+1+k) (frameBits p ++ v.drop i) → Good NF Q (f s')) :
-    Good NF Q (Node.run (explutGraph S) κ H (.copy ⟨src,⟨.add (.mul 2 (.mul "W" "b")) 1,[]⟩⟩
+    Good NF Q (Node.run (explutCircuit S) κ H (.copy ⟨src,⟨.add (.mul 2 (.mul "W" "b")) 1,[]⟩⟩
       ⟨src,⟨o,[]⟩⟩ cnt) (envG S κ) s >>= fun t =>
-      Node.run (explutGraph S) κ H (.call ⟨Frame,Frame.tm⟩ [.mul "W" "b"]
+      Node.run (explutCircuit S) κ H (.call ⟨Frame,Frame.tm⟩ [.mul "W" "b"]
         [{buf := src}] [{buf := src}]) (envG S κ) t >>= f) := by
-  refine good_bind NF (copy_vals (explutGraph S) κ H NF hc sc hs) fun t ⟨ht,kt,wt⟩ => ?_
+  refine good_bind NF (copy_vals (explutCircuit S) κ H NF hc sc hs) fun t ⟨ht,kt,wt⟩ => ?_
   have hw := wt a ha
   simp only [rdRef, ha, getD_some_sf, Index.eval, List.map_nil, List.sum_nil, Nat.add_zero,
     hi, hk, Size.eval, size_eval_lit] at hw
@@ -198,7 +198,7 @@ theorem shift_step {o cnt : Size} {src : String} {s : Store}
   let p := natsToBits (fit n (y.toList.take n))
   have hp : p.length = n := by unfold p; rw [length_natsToBits, length_fit]
   have hl : (frameBits p).length = 2*n+1 := by rw [length_frameBits,hp]
-  refine good_bind NF (call1_vals (explutGraph S) κ H NF hc sf ht (Y := bitsToNats (frameBits p))
+  refine good_bind NF (call1_vals (explutCircuit S) κ H NF hc sf ht (Y := bitsToNats (frameBits p))
     ?_) fun s' ⟨hs',ks',ws'⟩ => ?_
   · intro cs
     change Frame.meaning [n] [rdRef κ t (envG S κ) {buf := src} n] cs = _
@@ -220,16 +220,16 @@ theorem shift_step {o cnt : Size} {src : String} {s : Store}
 
 include hc in
 theorem set_length {s : Store}
-    (sc : Safe (explutGraph S) κ (.call ⟨Const,Const.tm⟩ ["Wl",.add (.mul 2 "Lt") 2]
+    (sc : Safe (explutCircuit S) κ (.call ⟨Const,Const.tm⟩ ["Wl",.add (.mul 2 "Lt") 2]
       [] [{buf := "flen"}]) (envG S κ))
-    (hs : Fits (explutGraph S) κ (envG S κ) s) (hb : 2*envG S κ "Lt"+2 < 2^envG S κ "Wl") :
-    Good NF (fun s' => Fits (explutGraph S) κ (envG S κ) s' ∧
+    (hs : Fits (explutCircuit S) κ (envG S κ) s) (hb : 2*envG S κ "Lt"+2 < 2^envG S κ "Wl") :
+    Good NF (fun s' => Fits (explutCircuit S) κ (envG S κ) s' ∧
       (∀ c, c ≠ "flen" → s'.lookup c = s.lookup c) ∧
       s'.lookup "flen" = some #[2*envG S κ "Lt"+2])
-      (Node.run (explutGraph S) κ H (.call ⟨Const,Const.tm⟩ ["Wl",.add (.mul 2 "Lt") 2]
+      (Node.run (explutCircuit S) κ H (.call ⟨Const,Const.tm⟩ ["Wl",.add (.mul 2 "Lt") 2]
         [] [{buf := "flen"}]) (envG S κ) s) := by
   obtain ⟨a,ha,hz⟩ := size_of_fits S κ hs (bufsf_flen S)
-  refine good_mono NF ?_ (call1_vals (explutGraph S) κ H NF hc sc hs
+  refine good_mono NF ?_ (call1_vals (explutCircuit S) κ H NF hc sc hs
     (Y := [(2*envG S κ "Lt"+2) % 2^envG S κ "Wl"]) (fun _ => rfl))
   rintro s' ⟨hf,hk,hw⟩
   refine ⟨hf,hk,?_⟩
@@ -240,23 +240,23 @@ theorem set_length {s : Store}
 
 include hc in
 theorem field_step {src : String} {s : Store}
-    (sf : Safe (explutGraph S) κ (.call ⟨Field, Field.tm⟩ [.add (.mul 2 "Lt") 2, "Wl", 2, 1, "Lt", 0]
+    (sf : Safe (explutCircuit S) κ (.call ⟨Field, Field.tm⟩ [.add (.mul 2 "Lt") 2, "Wl", 2, 1, "Lt", 0]
       [{buf := src}, {buf := "flen"}] [{buf := "wT"}, {buf := "flen"}, {buf := "tok"}]) (envG S κ))
-    (hs : Fits (explutGraph S) κ (envG S κ) s)
+    (hs : Fits (explutCircuit S) κ (envG S κ) s)
     {a : Array ℕ} (ha : s.lookup src = some a)
     {v : Word} {D : ℕ} (hv : Window a D v) (hb : 2*envG S κ "Lt"+2 ≤ D) (hd : D ≤ a.size)
     (hl : s.lookup "flen" = some #[2*envG S κ "Lt"+2]) :
     let q := extract (envG S κ "Lt") v
-    Good NF (fun s' => Fits (explutGraph S) κ (envG S κ) s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ (envG S κ) s' ∧
       (∀ c, c ∉ ["wT","flen","tok"] → s'.lookup c = s.lookup c) ∧
       s'.lookup "wT" = some ((fieldOut q (envG S κ "Lt") (envG S κ "Wl")).getD 0 []).toArray ∧
       s'.lookup "flen" = some ((fieldOut q (envG S κ "Lt") (envG S κ "Wl")).getD 1 []).toArray ∧
       s'.lookup "tok" = some #[okv q])
-      (Node.run (explutGraph S) κ H (.call ⟨Field, Field.tm⟩ [.add (.mul 2 "Lt") 2, "Wl", 2, 1, "Lt", 0]
+      (Node.run (explutCircuit S) κ H (.call ⟨Field, Field.tm⟩ [.add (.mul 2 "Lt") 2, "Wl", 2, 1, "Lt", 0]
         [{buf := src}, {buf := "flen"}] [{buf := "wT"}, {buf := "flen"}, {buf := "tok"}]) (envG S κ) s) := by
   obtain ⟨a1,ha1,hz1⟩ := size_of_fits S κ hs (bufsf_wT S)
   obtain ⟨a3,ha3,hz3⟩ := size_of_fits S κ hs (bufsf_tok S)
-  refine good_mono NF ?_ (good_call_vals (explutGraph S) κ H NF hc sf hs (by decide))
+  refine good_mono NF ?_ (good_call_vals (explutCircuit S) κ H NF hc sf hs (by decide))
   rintro s' ⟨hf,hk,cs,hw⟩
   refine ⟨hf,hk,?_⟩
   let M := envG S κ "Lt"

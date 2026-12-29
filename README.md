@@ -5,9 +5,9 @@ autonomously, from cryptanalysis to optimization ([concept](https://hackmd.io/@M
 
 - A **problem author** defines a cryptographic primitive in Lean: its parameters, algorithms,
   propositions (correctness, security, or anything else).
-- A **Design AI** implements the algorithms as an implementation graph of IR calls and chooses
+- A **Design AI** implements the algorithms with NAND circuits and chooses
   parameters. It proves in Lean that the implementation satisfies every proposition; the costs are
-  computed from the graph. It may introduce new hardness assumptions, registering each with the
+  computed from the circuit. It may introduce new hardness assumptions, registering each with the
   strength it claims.
 - A **Cryptanalysis AI** finds attacks against assumptions whose claimed strength is too high,
   proves them in Lean, and so cuts that strength back.
@@ -34,7 +34,7 @@ This repository provides the Lean 4 verification layer (`SigabaNeo`, `SigabaNeoD
 `SigabaNeoStd`, `SigabaNeoLatex`, and the standalone `sigaba` CLI) for ordinary Lake projects. Search,
 orchestration, and workflow management are left to your external AI harness.
 The optional [NanoClimb adapter](experiments/nanoclimb/README.md) ranks submissions by exact
-graph steps at an explicit index. The caller chooses the problem and priority order.
+circuit steps at an explicit index. The caller chooses the problem and priority order.
 
 ## Library layout
 
@@ -47,11 +47,11 @@ Start with [SigabaNeoStd.lean](SigabaNeoStd.lean) or import just the module you 
 | [Crypto](SigabaNeoStd/Crypto.lean) | Shared parameters, constructions and proofs |
 | [Lattices](SigabaNeoStd/Lattices.lean) | Lattice algorithms and [Regev PKE](SigabaNeoStd/Lattices/PKE/README.md) |
 | [Codes](SigabaNeoStd/Codes.lean) | Code-based assumptions such as [decision LPN](SigabaNeoStd/Codes/LPN.lean) |
-| [Graph](SigabaNeoStd/Graph.lean) | Reusable operations, graph composition, proofs and reports |
+| [Circuit](SigabaNeoStd/Circuit.lean) | Reusable operations, circuit composition, proofs and reports |
 | [SigabaNeoLatex](SigabaNeoLatex.lean) | TeX and MathML for the [checked formula language](SigabaNeo/Trusted/Paper.lean) |
 | [Machines](SigabaNeoStd/Machines.lean) and [Encode](SigabaNeoStd/Encode/) | Tape programs and data encodings |
 
-[Trusted](SigabaNeo/Trusted/) defines the IR contract, graph semantics, costs and acceptance
+[Trusted](SigabaNeo/Trusted/) defines the Component contract, circuit semantics, costs and acceptance
 rules. Std and individual projects supply implementations and proofs that the verifier checks.
 [AdvancedCryptography](AdvancedCryptography/README.md) is a separate Lake project for
 [ideal obfuscation and strong XiO](AdvancedCryptography/README.md#obfuscation) and the
@@ -66,8 +66,8 @@ names again during elaboration. Use `sigaba verify` for the independent proof ve
 ## What humans review
 
 Review the primitive, assumptions, oracles, problem, and each submission's types, oracles
-and premises. The [graph report](docs/GRAPH.md) shows the implementation, costs and the
-source of new or changed IR meanings. For a [mathematical presentation](docs/PAPER.md)
+and premises. The [circuit report](docs/CIRCUIT.md) shows the implementation, costs and the
+source of new or changed Component meanings. For a [mathematical presentation](docs/PAPER.md)
 also review the notation, parameter definitions, input domain, sampling laws, bindings
 and output encoding. These choices determine what the formulas mean.
 
@@ -199,7 +199,7 @@ sigaba problem BitPKE : PublicKeyEncryption where
 ### 5. Submission
 
 The [Regev submission](SigabaNeoStd/Lattices/PKE/Regev.lean) fills the wire types
-and selects the [graph](SigabaNeoStd/Lattices/PKE/Regev/Graph.lean) for `KeyGen`, `Enc` and `Dec`.
+and selects the [circuit](SigabaNeoStd/Lattices/PKE/Regev/Circuit.lean) for `KeyGen`, `Enc` and `Dec`.
 The first two algorithms expand a seed into a public matrix using the shared random oracle.
 Only IND-CPA requires the problem's decision LWE premise.
 
@@ -216,16 +216,22 @@ sigaba submission Regev : BitPKE where
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
 ```
 
-The graph determines each algorithm's work `W`, latency `L` and IR sum `S`. Each IR has a
+Every registry submission supplies [NAND controllers](docs/CIRCUIT.md) and
+proves agreement on all inputs, sampling requests and oracle replies. The
+reference synthesis can be exponential. Custom implementations can supply a
+smaller verified controller. The [fixed interface](docs/FIXED.md) directly
+counts the gates of a composed circuit.
+
+The registry source program determines work `W`, latency `L` and component sum `S`. Each component has a
 Lean meaning and a machine implementation with a proof of its exact step count.
-Use [`sigaba graph cost`](docs/GRAPH.md#exact-work-functions) to derive the work functions
+Use [`sigaba circuit cost`](docs/CIRCUIT.md#exact-work-functions) to derive the work functions
 of all algorithms, or add `--kappa N` to evaluate them at a particular index.
 The [Regev construction](SigabaNeoStd/Lattices/PKE/Regev/Paper.lean) presents these algorithms
 as parameter equations, draws and calculations. Lean checks the parameter equations and
-the joint output law, including the oracle state. `sigaba graph report` produces standard LaTeX,
-a web page and a review diff. `sigaba graph check-tex` compares a saved document with a
+the joint output law, including the oracle state. `sigaba circuit report` produces standard LaTeX,
+a web page and a review diff. `sigaba circuit check-tex` compares a saved document with a
 fresh generation. See [Writing and checking a construction](docs/PAPER.md).
-For a small graph, see the [schoolbook versus NTT polynomial product](SigabaNeoStd/Graph/Examples/PolyMul.lean).
+For a small circuit, see the [schoolbook versus NTT polynomial product](SigabaNeoStd/Circuit/Examples/PolyMul.lean).
 
 ## Quick start
 
@@ -239,7 +245,7 @@ export PATH="$CORE/bin:$PATH"
 sigaba doctor --json
 ```
 
-### Check the graph submissions
+### Check the circuit submissions
 
 Run these commands from the repository root. The first checks Regev against `BitPKE`.
 The second checks [ExpLUT](AdvancedCryptography/README.md) against `GrowingBranchingPE`.
@@ -253,11 +259,11 @@ These checks use each submission's declared problem. A reviewed problem referenc
 (`--against`) and a [ledger check](docs/ASSUMPTIONS.md) are separate. The security
 claims are asymptotic and conditional on the stated hardness premises.
 
-To inspect the graph, metrics, oracles and premises of that exact declaration after building it,
-run the [submission report](docs/GRAPH.md#reports-pages-and-diffs).
+To inspect the circuit, metrics, oracles and premises of that exact declaration after building it,
+run the [submission report](docs/CIRCUIT.md#reports-pages-and-diffs).
 
 ```sh
-./bin/sigaba graph report --project AdvancedCryptography --module PE.ExpLUT \
+./bin/sigaba circuit report --project AdvancedCryptography --module PE.ExpLUT \
   --submission AdvancedCryptography.ExpLUT --out out/explut
 ```
 
@@ -301,7 +307,7 @@ An optional documentation skill is available at [plugin/skills/sigaba/SKILL.md](
 | Concept | [Sigaba Neo concept](https://hackmd.io/@MachinaIO/HJVC8FqRze) |
 | DSL and problem authoring | [DSL reference](docs/DSL.md), [problem authoring](plugin/skills/sigaba/references/problem-authoring.md) |
 | Primitives, assumptions & costs | [Primitives](docs/PRIMITIVES.md), [Assumptions](docs/ASSUMPTIONS.md), [Asymptotics](docs/ASYMPTOTIC.md), [Standings](SigabaNeo/Standings.lean) |
-| Implementation graphs, programs, cost & IR diffs | [Graphs](docs/GRAPH.md), [schoolbook vs NTT](SigabaNeoStd/Graph/Examples/PolyMul.lean), `sigaba graph report` |
+| Implementation circuits, programs, cost & Component diffs | [Circuits](docs/CIRCUIT.md), [schoolbook vs NTT](SigabaNeoStd/Circuit/Examples/PolyMul.lean), `sigaba circuit report` |
 | NAND circuits, subcircuits and machine games | [Fixed circuits](docs/FIXED.md) |
 | Mathematical presentations | [Author and check a paper](docs/PAPER.md), [SigabaNeoLatex](SigabaNeoLatex.lean), [checked formula language](SigabaNeo/Trusted/Paper.lean) |
 | Standard library & implementations | [SigabaNeoStd](SigabaNeoStd.lean), [Regev one-bit PKE](SigabaNeoStd/Lattices/PKE/Regev.lean), [ExpLUT predicate encryption](AdvancedCryptography/README.md) |

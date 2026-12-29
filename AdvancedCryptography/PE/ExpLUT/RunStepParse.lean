@@ -3,7 +3,7 @@ import PE.ExpLUT.RunBits
 /-!
 # Parsing input tuples
 
-The words `Field` reads (`PE.ExpLUT.IR`): an input `x` arrives in a buffer of `D` elements of one
+The words `Field` reads (`PE.ExpLUT.Component`): an input `x` arrives in a buffer of `D` elements of one
 bit with its length (`Program.wordIn`), so the word `Field` parses is `x.take D`.
 
 * `parseTuple_encodeTuple`: a tuple parses back;
@@ -15,7 +15,7 @@ bit with its length (`Program.wordIn`), so the word `Field` parses is `x.take D`
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
 theorem frameBits_cons (b : Bool) (w : List Bool) :
     frameBits (b :: w) = true :: b :: frameBits w := rfl

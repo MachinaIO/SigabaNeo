@@ -7,7 +7,7 @@ import PE.ExpLUT.RunKeyGenC2
 /-!
 # `KeyGenSpec`
 
-One try of box rejection, with the abort key `0`: the run of `keyGen` in `explutGraph` has the
+One try of box rejection, with the abort key `0`: the run of `keyGen` in `explutCircuit` has the
 law of `keyGenLaw`. The proof puts together the parts proved in the `RunKeyGen*` modules.
 -/
 

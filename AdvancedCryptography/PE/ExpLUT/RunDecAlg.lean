@@ -1,11 +1,11 @@
-import PE.ExpLUT.IR
+import PE.ExpLUT.Component
 import PE.ExpLUT.Scheme
 import PE.ExpLUT.Canonical
 
 /-!
-# Algebraic bridges between the IR ring functions and the setting
+# Algebraic bridges between the Component ring functions and the setting
 
-For generic dimensions `D : Dims`, the ring functions of the IRs (`PE.ExpLUT.IR`: `gad`,
+For generic dimensions `D : Dims`, the ring functions of the Components (`PE.ExpLUT.Component`: `gad`,
 `binaryDigit`, `sigmaE`, `lutc`, `rcoefs`, `decodeZMod`) agree with the abstract operations of the
 setting `setting D` (`PE.ExpLUT.Dims`): the gadget `G` and its decomposition `G⁻¹`, the digits of
 a matrix, the automorphisms `σ_{g^j}` (in particular the basis automorphisms `kf`, `ki`), the table
@@ -23,7 +23,7 @@ variable (D : Dims)
 /-- `Rg D` is `RR D.N D.K`. -/
 theorem Rg_eq_RR : Rg D = RR D.N D.K := rfl
 
-/-- The gadget entry of the IRs is the gadget entry of the setting. -/
+/-- The gadget entry of the Components is the gadget entry of the setting. -/
 theorem gad_eq (i : Fin D.K) : gad D.N D.K i = (setting D).D.g i := rfl
 
 /-- `G⁻¹` of the setting is the binary decomposition of the entries. -/

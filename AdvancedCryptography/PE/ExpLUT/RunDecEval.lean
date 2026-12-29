@@ -16,7 +16,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Matrix Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 theorem eval_safeAll_append (impl : Implementation) (κ : ℕ) (env : String → ℕ) :
@@ -163,24 +163,24 @@ theorem eval_step (hR : RoundsSpec S κ) {mpk : MPKt (dims S κ) κ} {k : Keyt (
     (hread : ∀ i (h : i < κ), F.read i = ⟨i, h⟩) {s0 : Store}
     (hw : WordsAt (dims S κ) κ mpk k ct s0) (htab : TabAt κ (2 ^ (dims S κ).b) F.table s0)
     (hC : ConstAt (dims S κ) s0) {i : ℕ} (hi : i < κ)
-    (hsafe : Safe (explutGraph S) κ evalBody (bindVar (envG S κ) "i" i)) {s : Store}
-    (hs : Fits (explutGraph S) κ (envG S κ) s)
+    (hsafe : Safe (explutCircuit S) κ evalBody (bindVar (envG S κ) "i" i)) {s : Store}
+    (hs : Fits (explutCircuit S) κ (envG S κ) s)
     (hk : ∀ b, b ∉ writes (.loop "i" .kappa evalBody) → s.lookup b = s0.lookup b)
     (hA : MatAt (dims S κ) s "Acur" 0 (evalPKAt F (evalPub (helperMap (dims S κ)) mpk) i))
     (hcv : ColAt (dims S κ) s "ccur" 0
       (evalCTAt F (evalPub (helperMap (dims S κ)) mpk) (evalData (helperMap (dims S κ)) mpk ct) i)) :
-    Good NF (fun s' => Fits (explutGraph S) κ (envG S κ) s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ (envG S κ) s' ∧
         (∀ b, b ∉ writes (.loop "i" .kappa evalBody) → s'.lookup b = s0.lookup b) ∧
         MatAt (dims S κ) s' "Acur" 0 (evalPKAt F (evalPub (helperMap (dims S κ)) mpk) (i + 1)) ∧
         ColAt (dims S κ) s' "ccur" 0 (evalCTAt F (evalPub (helperMap (dims S κ)) mpk)
           (evalData (helperMap (dims S κ)) mpk ct) (i + 1)))
-      (Node.run (explutGraph S) κ H evalBody (bindVar (envG S κ) "i" i) s) := by
+      (Node.run (explutCircuit S) κ H evalBody (bindVar (envG S κ) "i" i) s) := by
   have he := eval_envOK S κ
   have hei := eval_EnvOK_bindVar he "i" i (by decide)
   have hienv : bindVar (envG S κ) "i" i "i" = i := by simp [bindVar]
-  have hfi := fits_bindVar (explutGraph S) κ (env := envG S κ) i (noBufVar_i S)
+  have hfi := fits_bindVar (explutCircuit S) κ (env := envG S κ) i (noBufVar_i S)
   -- the safety of the parts
-  have hsafe' : SafeAll (explutGraph S) κ (evalPre ++ roundsLoop :: evalReset ++ [lutLoop])
+  have hsafe' : SafeAll (explutCircuit S) κ (evalPre ++ roundsLoop :: evalReset ++ [lutLoop])
       (bindVar (envG S κ) "i" i) := hsafe
   rw [eval_safeAll_append, eval_safeAll_append] at hsafe'
   obtain ⟨⟨hpre, -, hreset⟩, hlut, -⟩ := hsafe'
@@ -199,7 +199,7 @@ theorem eval_step (hR : RoundsSpec S κ) {mpk : MPKt (dims S κ) κ} {k : Keyt (
   simp only [evalBody, Node.run_seq, Node.runAll_append, Node.runAll_cons, Node.runAll_nil,
     bind_assoc, LawfulFailure.pure_eq, bind_pure]
   -- `evalPre`
-  refine good_bind NF (eval_pre (explutGraph S) κ H NF hc hei hienv hi hpre ((hfi s).mpr hs) hw1
+  refine good_bind NF (eval_pre (explutCircuit S) κ H NF hc hei hienv hi hpre ((hfi s).mpr hs) hw1
     hA hcv) fun s2 ⟨hs2, hk2, hAr2, hcr2, hcoef2⟩ => ?_
   -- the rounds
   have hw2 := eval_wordsAt_congr (hk2 "mpk" (by decide)) (hk2 "key" (by decide))
@@ -207,7 +207,7 @@ theorem eval_step (hR : RoundsSpec S κ) {mpk : MPKt (dims S κ) κ} {k : Keyt (
   refine good_bind NF (hR H NF hc i hi mpk k ct s2 _ _ ((hfi s2).mp hs2) hw2 hAr2 hcr2)
     fun s3 ⟨hs3, hk3, hrd3⟩ => ?_
   -- the reset
-  refine good_bind NF (eval_reset (explutGraph S) κ H NF hc hei hreset ((hfi s3).mpr hs3)
+  refine good_bind NF (eval_reset (explutCircuit S) κ H NF hc hei hreset ((hfi s3).mpr hs3)
     (fun p hp => by
       rw [rv_congr (hk3 "zero" (by decide)), rv_congr (hk2 "zero" (by decide))]
       exact hC1.2.2.2.2.2 p hp)) fun s5 ⟨hs5, hk5, hA5, hc5⟩ => ?_
@@ -230,7 +230,7 @@ theorem eval_step (hR : RoundsSpec S κ) {mpk : MPKt (dims S κ) κ} {k : Keyt (
       (eval_constAt_congr (hk2 "e10" (by decide)) (hk2 "e01" (by decide))
         (hk2 "g1" (by decide)) (hk2 "zero" (by decide)) hC1))
   -- `lutLoop`
-  refine good_mono NF ?_ (eval_lut (explutGraph S) κ H NF hc hei hlut hs5 hcoef5 hC5.1 hC5.2.1
+  refine good_mono NF ?_ (eval_lut (explutCircuit S) κ H NF hc hei hlut hs5 hcoef5 hC5.1 hC5.2.1
     hC5.2.2.1 hC5.2.2.2.1
     (fun j hj a c => (rv_congr (hk5 "Ar" (by decide)) _).trans ((hrd3 j hj).1 a c))
     (fun j hj c => (rv_congr (hk5 "cr" (by decide)) _).trans ((hrd3 j hj).2 c)) hA5 hc5)
@@ -253,7 +253,7 @@ theorem evalLoopSpec (S κ : ℕ) (hR : RoundsSpec S κ) : EvalLoopSpec S κ := 
   obtain ⟨-, ⟨hnb, hbody⟩, -⟩ := hsafe
   rw [Node.run_loop, show Size.eval κ (envG S κ) Size.kappa = κ from rfl]
   refine good_mono NF ?_ (eval_good_range NF (fun i s' =>
-      Fits (explutGraph S) κ (envG S κ) s' ∧
+      Fits (explutCircuit S) κ (envG S κ) s' ∧
       (∀ b, b ∉ writes (.loop "i" .kappa evalBody) → s'.lookup b = s.lookup b) ∧
       MatAt (dims S κ) s' "Acur" 0 (evalPKAt F (evalPub (helperMap (dims S κ)) mpk) i) ∧
       ColAt (dims S κ) s' "ccur" 0 (evalCTAt F (evalPub (helperMap (dims S κ)) mpk)

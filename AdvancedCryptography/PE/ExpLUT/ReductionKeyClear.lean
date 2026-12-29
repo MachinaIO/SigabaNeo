@@ -18,7 +18,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib
 open Arch Oracle
 
 theorem kn_not_clr : "r.Kn" ∉ kclrL := by decide +kernel

@@ -5,7 +5,7 @@ import SigabaNeoStd.Lattices.PKE.Regev.GameOracle
 
 `lrGame impl κ b` is the left-or-right game of `PublicKeyEncryption` as the problem's requirement
 `INDCPA` states it (`indcpa_iff`), for an implementation whose algorithms are the programs of a
-graph. For the Regev graph (`IsRegev`), with the laws `KeyGenSpec` and `EncSpec` of its programs
+circuit. For the Regev circuit (`IsRegev`), with the laws `KeyGenSpec` and `EncSpec` of its programs
 and any implementation of the random oracle satisfying its properties, the adversary's output has
 exactly the law of the simulation on a genuine LWE pair (`guessProb_eq`):
 
@@ -19,7 +19,7 @@ exactly the law of the simulation on a genuine LWE pair (`guessProb_eq`):
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
 open SigabaNeo.Primitives
 
@@ -33,7 +33,7 @@ noncomputable section
 oracle. -/
 abbrev RImpl := ℕ → Impl Regev.Math.problem.sig Regev.Math.oracle.ops
 
-/-- The algorithms of `impl` are the programs of the Regev graph. -/
+/-- The algorithms of `impl` are the programs of the Regev circuit. -/
 def IsRegev (impl : RImpl) : Prop :=
   ∀ κ a, (impl κ).program a = ⟨regev, (Regev.Math.problem.sig a).name, κ⟩
 

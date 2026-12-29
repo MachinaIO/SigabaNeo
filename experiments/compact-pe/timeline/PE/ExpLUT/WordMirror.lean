@@ -18,7 +18,7 @@ neighbor still holds its original value when read.
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.WordMirror
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid FlatFFT
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid FlatFFT
 open Sweep (Bounds)
 open Sweep.Router (active_one)
 open RangeMirror (middle edge edges active)

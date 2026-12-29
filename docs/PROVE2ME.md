@@ -37,5 +37,5 @@ These examples came from public theorem pages and were open statements at the ti
   infinitely often, and replaces exact sampling with a sampler within `2^(-l)` in total variation.
 
 No two missions share a machine model; each mission defines its own. Sigaba Neo differs in that
-every algorithm, attacker and reduction is a graph program with one fixed cost
-(`SigabaNeo.Trusted.Program`, [GRAPH.md](GRAPH.md)), not a notion written for the claim.
+every algorithm, attacker and reduction is a circuit program with one fixed cost
+(`SigabaNeo.Trusted.Program`, [CIRCUIT.md](CIRCUIT.md)), not a notion written for the claim.

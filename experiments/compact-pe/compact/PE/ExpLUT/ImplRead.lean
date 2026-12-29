@@ -1,17 +1,17 @@
 import PE.ExpLUT.Impl.WordsReadFrame
 
 namespace AdvancedCryptography.ExpLUT.Arch
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
 /-- Give the reader a total shape even off the domain of its tape certificate. -/
-def ReadFrame : IR := { FrameRead.ir with
+def ReadFrame : Component := { FrameRead.component with
   meaning := fun ps xs cs =>
-    FrameRead.ir.meaning ps [fit (2 * par ps 0 + 1) (port xs 0)] cs }
+    FrameRead.component.meaning ps [fit (2 * par ps 0 + 1) (port xs 0)] cs }
 
 theorem readFrame_eq {ps : List ℕ} {xs : List (List ℕ)} (h : ReadFrame.Admissible ps xs) :
-    ReadFrame.meaning ps xs = FrameRead.ir.meaning ps xs := by
+    ReadFrame.meaning ps xs = FrameRead.component.meaning ps xs := by
   obtain ⟨n,x,rfl,rfl,hl,-⟩ := FrameRead.admissible h
-  change FrameRead.ir.meaning [n] [fit (2*n+1) x] = _
+  change FrameRead.component.meaning [n] [fit (2*n+1) x] = _
   rw [fit_of_length hl]
 
 def ReadFrame.tm : Impl ReadFrame where
@@ -28,7 +28,7 @@ def ReadFrame.tm : Impl ReadFrame where
     obtain ⟨A,h,ht,hs⟩ := FrameRead.impl.machine
     refine ⟨A, ⟨h.halts, ?_⟩, ht, hs⟩
     intro ps xs ha
-    unfold IR.law
+    unfold Component.law
     rw [readFrame_eq ha]
     exact h.correct ps xs ha
 

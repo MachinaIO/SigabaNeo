@@ -9,7 +9,7 @@ transcript contains the output, selected attribute and message, and bad flag.
 The proof compares both laws to one and the same oracle program on a single
 registered instance. The word encoders see only the retained coordinates.
 
-This is a distribution theorem. A timed reduction and a graph realizing
+This is a distribution theorem. A timed reduction and a circuit realizing
 the new word laws are separate obligations.
 -/
 

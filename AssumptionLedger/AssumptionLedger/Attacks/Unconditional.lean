@@ -1,7 +1,7 @@
 import AssumptionLedger.Heuristics
-import SigabaNeoStd.Machines.IRMachine.Basic
-import SigabaNeoStd.Machines.IRMachine.Time
-import SigabaNeoStd.Graph.Run
+import SigabaNeoStd.Machines.ComponentMachine.Basic
+import SigabaNeoStd.Machines.ComponentMachine.Time
+import SigabaNeoStd.Circuit.Run
 
 /-!
 # Unconditional zero-heuristic search-LWE attack (`heuristics = []`)
@@ -10,8 +10,8 @@ A complete, kernel-checked, unconditional (`heuristics = []`) proof of `Broken` 
 Ring-LWE and plain LWE search problems (`moduleLWESearch`, `ringLWESearch`, `lweSearch`), ensuring
 that `provedStrength` is concretely inhabited alongside `effectiveStrength`.
 
-At each security parameter `κ`, the non-uniform graph program `constWordProg (encodeSecret 0)`
-calls a single verified 1-tape `IRMachine` (`constBitsIR`) that emits the bit string
+At each security parameter `κ`, the non-uniform circuit program `constWordProg (encodeSecret 0)`
+calls a single verified 1-tape `ComponentMachine` (`constBitsComponent`) that emits the bit string
 `encodeSecret 0` in polynomial steps and polynomial description length, and wins whenever the secret
 drawn from `secretLaw` is `0`:
 * for `CBD(η)` secrets, `Pr[s = 0] ≥ 4^{- η · dim} = 2^{- 2 · η · dim}`;
@@ -20,11 +20,11 @@ drawn from `secretLaw` is `0`:
 
 namespace AssumptionLedger.Attacks.Unconditional
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 open SigabaNeo.Lattices SigabaNeo.Lattices.Regimes
 open Cslib Cslib.Probability Turing Filter Topology
 
-/-! ### Verified 1-tape constant-word IR and `IRMachine` -/
+/-! ### Verified 1-tape constant-word Component and `ComponentMachine` -/
 
 /-- Deterministic 1-tape program writing the fixed bit string `w` onto tape `0`. -/
 def writeBitsProg : List Bool → Prog 1
@@ -74,8 +74,8 @@ theorem exactTime_writeBitsProg_le :
     have ih := exactTime_writeBitsProg_le bs s hs
     nlinarith
 
-/-- Deterministic 0-parameter, 0-input IR outputting `w` as one `w.length`-bit element. -/
-def constBitsIR (w : List Bool) : IR where
+/-- Deterministic 0-parameter, 0-input Component outputting `w` as one `w.length`-bit element. -/
+def constBitsComponent (w : List Bool) : Component where
   name := "ConstBits"
   params := []
   inputs := []
@@ -96,45 +96,45 @@ theorem ofBitsBE_lt_two_pow (w : List Bool) : Program.ofBitsBE w < 2 ^ w.length 
   exact bitsVal_lt_two_pow w
 
 theorem constBits_implements (w : List Bool) :
-    (toIR (progM (writeBitsProg w))).Implements (constBitsIR w)
-      (fun ps => exactTime (writeBitsProg w) (canon (constBitsIR w) 1 ps)) := by
-  refine implements_prog_direct (constBitsIR w) (writeBitsProg w)
+    (toComponent (progM (writeBitsProg w))).Implements (constBitsComponent w)
+      (fun ps => exactTime (writeBitsProg w) (canon (constBitsComponent w) 1 ps)) := by
+  refine implements_prog_direct (constBitsComponent w) (writeBitsProg w)
     (writeBitsProg_wf w) (writeBitsProg_coinFree w)
     (P := ∅) (fun _ hi => nomatch hi) (writeBitsProg_obp w) (fun _ => rfl) ?_
   intro ps xs hx
   cases List.eq_nil_of_length_eq_zero hx.1
   funext i
   fin_cases i
-  change Prog.run (writeBitsProg w) ((constBitsIR w).inputStore 1 [] xs) 0 =
-    (constBitsIR w).outputStore 1 [] ((constBitsIR w).meaning [] xs []) 0
+  change Prog.run (writeBitsProg w) ((constBitsComponent w).inputStore 1 [] xs) 0 =
+    (constBitsComponent w).outputStore 1 [] ((constBitsComponent w).meaning [] xs []) 0
   rw [run_writeBitsProg_zero]
-  simp only [IR.outputStore, constBitsIR, IR.words, Size.eval, List.zip_cons_cons,
+  simp only [Component.outputStore, constBitsComponent, Component.words, Size.eval, List.zip_cons_cons,
     List.zip_nil_right, List.map_cons, List.map_nil, List.flatMap_cons, List.flatMap_nil,
     List.nil_append, List.append_nil, Fin.val_zero, List.getD_cons_zero, ofBitsBE_eq_bitsVal,
     bitsBE_bitsVal rfl]
 
-theorem constBits_outputsShaped (w : List Bool) : (constBitsIR w).OutputsShaped := by
+theorem constBits_outputsShaped (w : List Bool) : (constBitsComponent w).OutputsShaped := by
   intro ps xs _ cs _
   refine ⟨rfl, ?_⟩
-  simp only [constBitsIR, List.zip_cons_cons, List.zip_nil_right, List.mem_singleton, forall_eq,
+  simp only [constBitsComponent, List.zip_cons_cons, List.zip_nil_right, List.mem_singleton, forall_eq,
     List.length_singleton, Size.eval, true_and, ofBitsBE_lt_two_pow]
 
-/-- Kernel-checked `IRMachine` implementation of `constBitsIR w`. -/
-def constBitsImpl (w : List Bool) : Impl (constBitsIR w) where
+/-- Kernel-checked `ComponentMachine` implementation of `constBitsComponent w`. -/
+def constBitsImpl (w : List Bool) : Impl (constBitsComponent w) where
   label := "tm"
-  cost := .const (exactTime (writeBitsProg w) (canon (constBitsIR w) 1 []))
-  steps ps := exactTime (writeBitsProg w) (canon (constBitsIR w) 1 ps)
-  size := 6 * (writeBitsProg w).size * 3 ^ 1 * IRMachine.entryBits 1 (writeBitsProg w).size
-  machine := ⟨_, constBits_implements w, le_rfl, by rw [descLen_toIR, card_state]⟩
+  cost := .const (exactTime (writeBitsProg w) (canon (constBitsComponent w) 1 []))
+  steps ps := exactTime (writeBitsProg w) (canon (constBitsComponent w) 1 ps)
+  size := 6 * (writeBitsProg w).size * 3 ^ 1 * ComponentMachine.entryBits 1 (writeBitsProg w).size
+  machine := ⟨_, constBits_implements w, le_rfl, by rw [descLen_toComponent, card_state]⟩
   shaped := constBits_outputsShaped w
   tight := ⟨1, Nat.one_pos, fun ps hps => by
     cases List.eq_nil_of_length_eq_zero hps
     simp [Size.eval]⟩
 
-def constBitsOp (w : List Bool) : Op := ⟨constBitsIR w, constBitsImpl w⟩
+def constBitsOp (w : List Bool) : Op := ⟨constBitsComponent w, constBitsImpl w⟩
 
-/-- One-node graph emitting the fixed bit string `w`. -/
-def constWordGraph (w : List Bool) : Implementation where
+/-- One-node circuit emitting the fixed bit string `w`. -/
+def constWordCircuit (w : List Bool) : Implementation where
   name := "constWord"
   buffers := [⟨"out", 1, .const w.length⟩]
   algorithms := [{
@@ -145,7 +145,7 @@ def constWordGraph (w : List Bool) : Implementation where
   }]
 
 /-- Program emitting `w` regardless of its input word. -/
-def constWordProg (w : List Bool) : Program := ⟨constWordGraph w, "emit", 0⟩
+def constWordProg (w : List Bool) : Program := ⟨constWordCircuit w, "emit", 0⟩
 
 /-- Running `constWordProg w` on any input `x` deterministically produces `w`. -/
 theorem constWordProg_run (w : List Bool) (x : List Bool) :
@@ -153,29 +153,29 @@ theorem constWordProg_run (w : List Bool) (x : List Bool) :
   let alg : Algorithm :=
     { name := "emit", inputs := [], outputs := ["out"],
       body := .call (constBitsOp w) [] [] [⟨"out", {}⟩] }
-  have halg : (constWordGraph w).algorithm? "emit" = some alg := rfl
-  have hshapes_in : Program.shapes (constWordGraph w) 0 alg.inputs = [] := rfl
-  have hshapes_out : (Program.shapes (constWordGraph w) 0 alg.outputs).map Prod.snd = [w.length] := rfl
-  have hfit_in : (constWordGraph w).inputsFit 0 alg.inputs [] = true := rfl
-  have hbody : (constWordGraph w).body alg = .call (constBitsOp w) [] [] [⟨"out", {}⟩] := rfl
-  have hinit : (constWordGraph w).initStore 0 alg.inputs [] = [("out", #[0])] := rfl
+  have halg : (constWordCircuit w).algorithm? "emit" = some alg := rfl
+  have hshapes_in : Program.shapes (constWordCircuit w) 0 alg.inputs = [] := rfl
+  have hshapes_out : (Program.shapes (constWordCircuit w) 0 alg.outputs).map Prod.snd = [w.length] := rfl
+  have hfit_in : (constWordCircuit w).inputsFit 0 alg.inputs [] = true := rfl
+  have hbody : (constWordCircuit w).body alg = .call (constBitsOp w) [] [] [⟨"out", {}⟩] := rfl
+  have hinit : (constWordCircuit w).initStore 0 alg.inputs [] = [("out", #[0])] := rfl
   have hcoins : Program.coins 0 = (pure [] : ProbComp (List Bool)) := rfl
   have hlt : Program.ofBitsBE w < 2 ^ w.length := ofBitsBE_lt_two_pow w
-  have hwrite : writeRef (m := OptionT (ProbOracleComp (Program.Spec 0))) (constWordGraph w) 0
-      [("out", #[0])] ((constWordGraph w).sizeEnv 0) ⟨"out", {}⟩ [Program.ofBitsBE w] =
+  have hwrite : writeRef (m := OptionT (ProbOracleComp (Program.Spec 0))) (constWordCircuit w) 0
+      [("out", #[0])] ((constWordCircuit w).sizeEnv 0) ⟨"out", {}⟩ [Program.ofBitsBE w] =
       pure [("out", #[Program.ofBitsBE w])] := by
-    have hbuf : (constWordGraph w).buffer? "out" = some ⟨"out", 1, .const w.length⟩ := rfl
+    have hbuf : (constWordCircuit w).buffer? "out" = some ⟨"out", 1, .const w.length⟩ := rfl
     simp [writeRef, Store.get, Store.put, guardM, LawfulFailure.pure_eq, hbuf, Index.eval,
       Size.eval, hlt]
-  have hnode : Node.run (m := OptionT (ProbOracleComp (Program.Spec 0))) (constWordGraph w) 0
+  have hnode : Node.run (m := OptionT (ProbOracleComp (Program.Spec 0))) (constWordCircuit w) 0
       Program.handler (.call (constBitsOp w) [] [] [⟨"out", {}⟩])
-      ((constWordGraph w).sizeEnv 0) [("out", #[0])] =
+      ((constWordCircuit w).sizeEnv 0) [("out", #[0])] =
       (OptionT.lift (ProbOracleComp.sample (pure [] : ProbComp (List Bool))) >>= fun _ =>
         pure [("out", #[Program.ofBitsBE w])]) := by
     rw [Node.run]
-    simp [constBitsOp, constBitsIR, guardM, IR.randAt, Size.eval, Program.handler, hcoins,
+    simp [constBitsOp, constBitsComponent, guardM, Component.randAt, Size.eval, Program.handler, hcoins,
       LawfulFailure.pure_eq, hwrite]
-  have himpl : ((constWordGraph w).run 0 (Program.handler (ops := 0)) "emit" []).run =
+  have himpl : ((constWordCircuit w).run 0 (Program.handler (ops := 0)) "emit" []).run =
       (ProbOracleComp.sample (pure [] : ProbComp (List Bool)) >>= fun _ =>
         pure (some [#[Program.ofBitsBE w]])) := by
     rw [Implementation.run_of_algorithm? _ _ _ halg []]
@@ -191,28 +191,28 @@ theorem constWordProg_run (w : List Bool) (x : List Bool) :
 /-- Explicit polynomial upper bound on `(constWordProg w).cost` in terms of `w.length`. -/
 theorem constWordProg_cost_le (w : List Bool) :
     (constWordProg w).cost ≤ 100000 * (w.length + 2) ^ 2 := by
-  have hc0 : (canon (constBitsIR w) 1 [] 0).length = 0 := rfl
-  have hsteps := exactTime_writeBitsProg_le w (canon (constBitsIR w) 1 []) hc0
+  have hc0 : (canon (constBitsComponent w) 1 [] 0).length = 0 := rfl
+  have hsteps := exactTime_writeBitsProg_le w (canon (constBitsComponent w) 1 []) hc0
   have hsize_nat : ∀ n : ℕ, Nat.size n ≤ n := fun n => Nat.size_le.mpr Nat.lt_two_pow_self
   have hsz_w := hsize_nat w.length
   have hsz_p := hsize_nat (60 * w.length + 36)
-  have hglue : (leafGlue (Program.raw (constWordGraph w))
+  have hglue : (leafGlue (Program.raw (constWordCircuit w))
       (.call (constBitsOp w) [] [] [⟨"out", {}⟩])).eval 0
-      ((constWordGraph w).sizeEnv 0) ≤ w.length := by
+      ((constWordCircuit w).sizeEnv 0) ≤ w.length := by
     have hc00 : (Size.const 0 == Size.const 0) = true := rfl
     have hc10 : (Size.const 1 == Size.const 0) = false := rfl
     have hc11 : (Size.const 1 == Size.const 1) = true := rfl
-    simp only [Program.raw, leafGlue, Implementation.callGlue, constBitsOp, constBitsIR,
+    simp only [Program.raw, leafGlue, Implementation.callGlue, constBitsOp, constBitsComponent,
       List.nil_append, List.map_cons, List.map_nil, Size.subst, Implementation.resolve,
-      constWordGraph, List.reverse_nil, List.foldl_nil, Size.sum, List.foldl_cons, Size.plus,
+      constWordCircuit, List.reverse_nil, List.foldl_nil, Size.sum, List.foldl_cons, Size.plus,
       Size.times, hc00, hc10, hc11, Bool.false_or, ↓reduceIte]
     split_ifs <;> simp [Size.eval]
   unfold Program.cost constWordProg
   dsimp only
-  have halg : (constWordGraph w).algorithm? "emit" = some
+  have halg : (constWordCircuit w).algorithm? "emit" = some
       { name := "emit", inputs := [], outputs := ["out"],
         body := .call (constBitsOp w) [] [] [⟨"out", {}⟩] } := rfl
-  have hbody : (constWordGraph w).body
+  have hbody : (constWordCircuit w).body
       { name := "emit", inputs := [], outputs := ["out"],
         body := .call (constBitsOp w) [] [] [⟨"out", {}⟩] } =
       .call (constBitsOp w) [] [] [⟨"out", {}⟩] := rfl
@@ -220,14 +220,14 @@ theorem constWordProg_cost_le (w : List Bool) :
   dsimp only
   rw [hbody]
   dsimp only [Program.exactWork, List.map]
-  have hdesc : Program.descLen (constWordGraph w) ≤ 70000 * (w.length + 2) ^ 2 := by
-    unfold Program.descLen constWordGraph Program.nodeLen Program.refLen Program.indexLen
-      Program.sizeLen constBitsOp constBitsImpl IRMachine.entryBits
+  have hdesc : Program.descLen (constWordCircuit w) ≤ 70000 * (w.length + 2) ^ 2 := by
+    unfold Program.descLen constWordCircuit Program.nodeLen Program.refLen Program.indexLen
+      Program.sizeLen constBitsOp constBitsImpl ComponentMachine.entryBits
     simp only [List.nil_append, List.map, List.sum_cons, List.sum_nil,
       show "out".length = 3 from rfl, show "emit".length = 4 from rfl,
       show Nat.size 0 = 0 from rfl, show Nat.size 1 = 1 from rfl, writeBitsProg_size]
     nlinarith
-  have hin : Program.inputBits (constWordGraph w) 0 [] = 0 := rfl
+  have hin : Program.inputBits (constWordCircuit w) 0 [] = 0 := rfl
   have hcall_steps : (constBitsOp w).impl.steps [] ≤ 6 * (w.length + 1) ^ 2 := hsteps
   nlinarith
 

@@ -15,7 +15,7 @@ set_option linter.unusedSectionVars false
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Matrix Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### Loops with an index-dependent invariant -/
@@ -148,7 +148,7 @@ theorem eval_lutCoefs {ps : List Size} {x y z : Ref} {env : String → ℕ} {s :
       (q.1.count.eval 0 (LutCoefs.env [N, K, b, b]))) =
         [rdRef κ s env x (2 ^ b), rdRef κ s env y 1] := by
     simp only [LutCoefs, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-      Size.eval, IR.env, lookup_cons_ite]
+      Size.eval, Component.env, lookup_cons_ite]
     simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some]
   change LutCoefs.meaning _ _ cs = _
   rw [hrd]

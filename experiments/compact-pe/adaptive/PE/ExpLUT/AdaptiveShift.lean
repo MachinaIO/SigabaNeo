@@ -16,7 +16,7 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.AdaptiveShift
 
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes Stripes.Grid
 open Sweep (Room scanTo writes_other writes_before writes_frame)
 open RotatePlanes (Plane stream)
 open ShiftScan (Marker)
@@ -324,7 +324,7 @@ private theorem advance (a : Ready D κ p e H R w h) (hu : s "U" 0 = 1)
       rw [carry i hi,BitPlanes.mask,BitPlanes.mask,(ShiftScan.transition (j := j) hit.1 x i hi).1]
     · exact ⟨_,carry,fun h' => (hit h').elim⟩
 
-/-- One graph handles both active levels and heights past the runtime width. -/
+/-- One circuit handles both active levels and heights past the runtime width. -/
 theorem runs_prefix (a : Ready D κ p e H R w h) (hu : s "U" 0 = 1)
     (pref : Prefix s w R) (input : Has (s "X") 0 (2^R) x) :
     ∃ t, Runs D κ p e (node H) s t ∧
@@ -471,7 +471,7 @@ theorem level_ready (b : Sweep.Bounds D p e r R v) (alloc : 2^R ≤ span p)
 /-! ## Interfaces for the adaptive forward pass -/
 
 /-- A single run rotates all parents, including an empty grid. Only the
-level and the arena dimensions need to be present as graph sizes. -/
+level and the arena dimensions need to be present as circuit sizes. -/
 theorem runs_grid (b : Sweep.Bounds D p e r R v) (alloc : 2^R ≤ span p)
     (hu : s "U" 0 = 1) (g : FlatTree.Shape)
     (pref : Prefix s (FlatPass.cols g) R)
@@ -735,7 +735,7 @@ theorem marker_valid (S h : ℕ) : (markerProgram S h).Valid := by
     let pf ← Lean.Meta.mkEqRefl (Lean.toExpr ([] : List String))
     (← Lean.Elab.Tactic.getMainGoal).assign pf
 
-/-- Exact cost avoided when a preceding graph already supplied the marker. -/
+/-- Exact cost avoided when a preceding circuit already supplied the marker. -/
 theorem marker_saving (S h κ : ℕ) :
     let K := (dims S κ).K
     let R := Sweep.R S κ

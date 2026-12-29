@@ -10,7 +10,7 @@ halves of each row before the odd rows are moved into the packed prefix.
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.PostRanges
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes FlatTree
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes FlatTree
 open Sweep (Bounds Choice Kept degree)
 open Sweep.Router (lowBits wire_run wire_kept moves_append)
 open FlatPack (mu moves toggle)

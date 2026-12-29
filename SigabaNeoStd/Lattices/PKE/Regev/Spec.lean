@@ -1,28 +1,28 @@
-import SigabaNeoStd.Lattices.PKE.Regev.Graph
+import SigabaNeoStd.Lattices.PKE.Regev.Circuit
 import SigabaNeoStd.Lattices.PKE.BitPKE
 import SigabaNeoStd.Lattices.PKE.Regev.Registry
 import SigabaNeoStd.Lattices.PKE.Regev.Leftover
 
 /-!
-# The statements that connect the Regev graph to the scheme
+# The statements that connect the Regev circuit to the scheme
 
 Definitions shared by the proofs of the Regev submission:
 
 * the words of keys and ciphertexts (`pkWord`, `skWord`, `ctWord`) and the matrix read from an
   answer of the random oracle (`matOf`);
-* `KeyGenSpec`, `EncSpec`, `DecSpec`: the law of each algorithm of the graph, run as a program
+* `KeyGenSpec`, `EncSpec`, `DecSpec`: the law of each algorithm of the circuit, run as a program
   against any stateful oracle (`SigabaNeoStd.Lattices.PKE.Regev.Run` proves them);
 * the IND-CPA reduction: `simHandler` and `simulate`, the adversary run against a simulated
-  challenger and random oracle on an LWE pair; `Realizes κ A b B`, a graph program `B` whose run on
+  challenger and random oracle on an LWE pair; `Realizes κ A b B`, a circuit program `B` whose run on
   the encoded pair is that simulation; and `Efficient`, such programs exist with a cost at most a
   fixed factor of the adversary's (`SigabaNeoStd.Lattices.PKE.Regev.Reduction`).
 -/
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
-open SigabaNeo.DSL SigabaNeo.Graph Cslib Filter Matrix
+open SigabaNeo.DSL SigabaNeo.Circuit Cslib Filter Matrix
 open Regev.Math (Zq Vec Mat Public Cipher Coins unif errors samples encrypt decrypt dim width rows
   noise matrixBits)
 
@@ -39,7 +39,7 @@ end Math
 /-! ### Words -/
 
 /-- An element of `Z_{2^K}` as `K` bits, most significant first. -/
-def zword (K : ℕ) (x : Zq K) : Bits := IR.bitsBE K x.val
+def zword (K : ℕ) (x : Zq K) : Bits := Component.bitsBE K x.val
 
 /-- A vector, entry after entry. -/
 def vecWord {n K : ℕ} (v : Vec n K) : Bits := (List.ofFn v).flatMap (zword K)
@@ -48,7 +48,7 @@ def vecWord {n K : ℕ} (v : Vec n K) : Bits := (List.ofFn v).flatMap (zword K)
 def matWord {m n K : ℕ} (A : Mat m n K) : Bits := (List.ofFn fun i => vecWord (A i)).flatten
 
 /-- The `m × n` matrix read from a word: entry `(i, j)` is the `K`-bit chunk `i n + j`, as
-`Program.wordIn` reads the answer of the random oracle into the graph's buffer `A`. -/
+`Program.wordIn` reads the answer of the random oracle into the circuit's buffer `A`. -/
 def matOf (m n K : ℕ) (a : Bits) : Mat m n K :=
   Matrix.of fun i j => (((chunks (m * n) K a).getD (i.val * n + j.val) 0 : ℕ) : Zq K)
 
@@ -67,7 +67,7 @@ def input (κ : ℕ) : Bits := bits (unary κ)
 /-- The law of a seed: `κ` uniform bits. -/
 noncomputable def seedLaw (κ : ℕ) : PMF Bits := (unif (Fin κ → Bool)).map List.ofFn
 
-/-- Algorithm `alg` of the graph at `κ`, with the random oracle's two algorithms as channels. -/
+/-- Algorithm `alg` of the circuit at `κ`, with the random oracle's two algorithms as channels. -/
 def prog (κ : ℕ) (alg : String) : Program 2 := ⟨regev, alg, κ⟩
 
 /-! ### The laws of the algorithms -/
@@ -148,7 +148,7 @@ def budget (κ : ℕ) : ℕ := 2 ^ κ
 /-- The cost of an adversary of the left-or-right game, its queries to the random oracle charged. -/
 noncomputable def advCost (κ : ℕ) (A : Program 5) : ℕ := A.costWith (Ext.advCost Regev.Math.oracle κ)
 
-/-- For every adversary within the budget, both simulations are graph programs costing at most a
+/-- For every adversary within the budget, both simulations are circuit programs costing at most a
 factor `F κ ≤ 2^{28 κ}` more. -/
 def Efficient : Prop :=
   ∃ F : ℕ → ℕ, (∀ᶠ κ in atTop, F κ ≤ 2 ^ (28 * κ)) ∧

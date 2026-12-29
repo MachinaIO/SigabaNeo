@@ -9,7 +9,7 @@ block `k` gives `f k` (`block_read`); writing block `k` replaces `f k` (`block_w
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
 theorem length_flatMap_range (f : ℕ → List ℕ) (B : ℕ) (hf : ∀ i, (f i).length = B) (Q : ℕ) :
     ((List.range Q).flatMap f).length = Q * B := by

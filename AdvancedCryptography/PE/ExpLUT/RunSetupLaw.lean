@@ -12,7 +12,7 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph Cslib Cslib.Probability Dim SigabaNeo.Lattices
+open SigabaNeo SigabaNeo.Circuit Cslib Cslib.Probability Dim SigabaNeo.Lattices
 
 /-! ### Reading ring elements back -/
 
@@ -279,7 +279,7 @@ theorem setup_words (κ : ℕ) (Abar : Wb D → Rg D) (T : Wb D → Fin (setting
 /-- **The law of `setup`.** -/
 theorem setup_law (S κ : ℕ) (hN : envG S κ "N" = D.N) (hK : envG S κ "K" = D.K)
     (hb : envG S κ "b" = D.b) (hmb : envG S κ "mb" = D.mb) (x : List Bool) :
-    (⟨explutGraph S, "setup", κ⟩ : Program).run x =
+    (⟨explutCircuit S, "setup", κ⟩ : Program).run x =
       (setupLawU D κ (Samplers.unifRingLaw D) bitLaw).map fun v =>
         encodeTuple [mpkWord D v.1, mskWord D v.2] := by
   rw [run_setup S κ hN hK x, hmb]

@@ -5,7 +5,7 @@ import PE.ExpLUT.RangeMirror
 
 noncomputable section
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.FrontRanges
-open SigabaNeo SigabaNeo.Graph Cslib Dim Stripes FlatTree
+open SigabaNeo SigabaNeo.Circuit Cslib Dim Stripes FlatTree
 open Sweep (Bounds Choice candidateSize degree Kept)
 open Sweep.Router (lowBits)
 open GapRotate.Driver (Intervals intervals Reflects)

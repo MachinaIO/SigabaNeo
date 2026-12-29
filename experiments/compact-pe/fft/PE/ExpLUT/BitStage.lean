@@ -15,7 +15,7 @@ are still within allocated space and contain arbitrary canonical words.
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.BitStage
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Stripes Stripes.Grid
 
 /-- Counter plus a round trip for every unit-stride reference. -/
 private def moves (K : Size) : ℕ → Size
@@ -290,11 +290,11 @@ theorem runs (op : Mode) (h : Ready D p e R d)
   runsAt (δ := "moveBit") op ⟨h.width,h.length,h.shift,fun _ => h.shift,h.lt,h.room⟩
     input dir mask
 
-/-! ## Standalone graph and work
+/-! ## Standalone circuit and work
 
 The component can be embedded in a larger algorithm with moveBit bound
 by an outer loop. Here it is a named size so the component itself can
-also be checked as a complete graph.
+also be checked as a complete circuit.
 -/
 
 def names := ["X", "H", "Dg", "direct", "wrap", "digitBit"]
@@ -318,7 +318,7 @@ def large (op : Mode) (S d : ℕ) :=
 set_option maxRecDepth 20000
 
 -- As in Grid.valid and Grid.work_expanded, build reflexivity proofs
--- directly so that the kernel reduces the closed graph structure.
+-- directly so that the kernel reduces the closed circuit structure.
 theorem fixed_valid (op : Mode) (K R d : ℕ) (p : Plan) : (fixed op K R d p).Valid := by
   cases op <;> run_tac
     let pf ← Lean.Meta.mkEqRefl (Lean.toExpr ([] : List String))
@@ -329,7 +329,7 @@ theorem large_valid (op : Mode) (S d : ℕ) : (large op S d).Valid := by
     let pf ← Lean.Meta.mkEqRefl (Lean.toExpr ([] : List String))
     (← Lean.Elab.Tactic.getMainGoal).assign pf
 
-/-- Each binary operation costs K for its IR and 3K for ports.
+/-- Each binary operation costs K for its Component and 3K for ports.
 There are eight moving references for routing and seven for addition
 or subtraction. The two leading terms charge both snapshots. -/
 def expanded (op : Mode) (F K : Size) : Size :=

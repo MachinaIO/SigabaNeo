@@ -10,7 +10,7 @@ both heads, then writes the validity flag at the source origin.
 -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.FrameRead
-open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.IRMachines
+open Cslib Turing SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.ComponentMachines
 
 inductive Phase where
   | mark (ok : Bool)
@@ -258,7 +258,7 @@ theorem decode_length (n : ℕ) (w : Word) (hw : w.length = 2*n+1) : (decode w).
     simp only [List.length_cons] at hw
     simp [decode, ih r (by omega)]
 
-def ir : IR where
+def component : Component where
   name := "ReadFrame"
   params := ["n"]
   inputs := [pt "src" (.add (.mul 2 "n") 1) 1]
@@ -267,7 +267,7 @@ def ir : IR where
     let a := decode (natsToBits (port xs 0))
     [[a.1.toNat], bitsToNats a.2]
 
-theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (ha : ir.Admissible ps xs) :
+theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (ha : component.Admissible ps xs) :
     ∃ n x, ps = [n] ∧ xs = [x] ∧ x.length = 2*n+1 ∧ ∀ y ∈ x, y < 2 := by
   obtain ⟨hps, ⟨hxl, hsh⟩, -⟩ := ha
   match ps, xs, hps, hxl with
@@ -275,41 +275,41 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (ha : ir.Admissible ps
     have h := hsh _ (List.mem_cons_self ..)
     exact ⟨n, x, rfl, rfl, h⟩
 
-theorem shaped : ir.OutputsShaped := by
+theorem shaped : component.OutputsShaped := by
   intro ps xs ha cs _
   obtain ⟨n,x,rfl,rfl,hl,-⟩ := admissible ha
   have hd := decode_length n (natsToBits x) (by rw [Ops.length_natsToBits, hl])
-  simp only [IR.Shaped, ir, pt, port, List.getD_cons_zero, List.zip_cons_cons, List.zip_nil_left,
+  simp only [Component.Shaped, component, pt, port, List.getD_cons_zero, List.zip_cons_cons, List.zip_nil_left,
     List.length_cons, List.length_nil, List.mem_cons, List.not_mem_nil, or_false,
     forall_eq_or_imp, forall_eq, Size.eval, Ops.length_bitsToNats, hd]
-  simp [IR.env]
+  simp [Component.env]
   exact ⟨Bool.toNat_le _, fun _ hx => Nat.le_of_lt_succ (lt_of_mem_bitsToNats hx)⟩
 
 def steps (ps : List ℕ) : ℕ := 4 * par ps 0 + 5
 
 theorem implements :
-    (toIR (MultiTapePTM.ofDeterministic tm : PM 3 _)).Implements ir steps := by
-  refine implements_det tm ir steps (fun _ => rfl) fun ps xs ha => ?_
+    (toComponent (MultiTapePTM.ofDeterministic tm : PM 3 _)).Implements component steps := by
+  refine implements_det tm component steps (fun _ => rfl) fun ps xs ha => ?_
   obtain ⟨n,x,rfl,rfl,hl,hb⟩ := admissible ha
-  have ini : ir.inputStore 3 [n] [x] =
-      ofList [IR.bitsBE (Nat.size n) n, natsToBits x] := by
+  have ini : component.inputStore 3 [n] [x] =
+      ofList [Component.bitsBE (Nat.size n) n, natsToBits x] := by
     funext i
-    fin_cases i <;> simp [IR.inputStore, IR.words, ir, pt, Size.eval, Ops.flatMap_bitsBE_one hb]
+    fin_cases i <;> simp [Component.inputStore, Component.words, component, pt, Size.eval, Ops.flatMap_bitsBE_one hb]
   rw [ini]
   refine ⟨_, run_exact _ _ n (by rw [Ops.length_natsToBits, hl]), fun i hi => ?_⟩
-  have e : ∀ b : Bool, IR.bitsBE 1 b.toNat = [b] := by intro b; cases b <;> rfl
+  have e : ∀ b : Bool, Component.bitsBE 1 b.toNat = [b] := by intro b; cases b <;> rfl
   fin_cases i
   · exact absurd hi (by simp)
-  · simp [IR.outputStore, IR.words, ir, pt, Size.eval, port, e]
-  · simp [IR.outputStore, IR.words, ir, pt, Size.eval, port, Ops.flatMap_bitsToNats]
+  · simp [Component.outputStore, Component.words, component, pt, Size.eval, port, e]
+  · simp [Component.outputStore, Component.words, component, pt, Size.eval, port, Ops.flatMap_bitsToNats]
 
-def impl : Impl ir where
+def impl : Impl component where
   label := "tm"
   cost := "n"
   steps := steps
-  size := 6 * Fintype.card Phase * 3 ^ 3 * IRMachine.entryBits 3 (Fintype.card Phase)
+  size := 6 * Fintype.card Phase * 3 ^ 3 * ComponentMachine.entryBits 3 (Fintype.card Phase)
   shaped := shaped
-  machine := ⟨_, implements, by decide, le_of_eq (descLen_toIR _)⟩
+  machine := ⟨_, implements, by decide, le_of_eq (descLen_toComponent _)⟩
   tight := by
     refine ⟨5, by decide, fun ps hp => ?_⟩
     match ps, hp with
@@ -320,7 +320,7 @@ def impl : Impl ir where
 end AdvancedCryptography.ExpLUT.Arch.FrameRead
 
 namespace AdvancedCryptography.ExpLUT.Arch.FrameRead
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
 theorem decode_frame (f : Word) : decode (frameBits f) = (true,f) := by
   induction f with
@@ -346,11 +346,11 @@ theorem decode_iff (v f : Word) : decode v = (true,f) ↔ v = frameBits f := by
 
 /-- The flag and payload on the actual ports, without an assumption about marker bits. -/
 theorem meaning_iff (v f : Word) (n : ℕ) (cs : List Bool) :
-    ir.meaning [n] [bitsToNats v] cs = [[1], bitsToNats f] ↔ v = frameBits f := by
+    component.meaning [n] [bitsToNats v] cs = [[1], bitsToNats f] ↔ v = frameBits f := by
   rw [← decode_iff]
   have inj : Function.Injective bitsToNats :=
     Function.LeftInverse.injective natsToBits_bitsToNats
-  simp only [ir, port, List.getD_cons_zero, natsToBits_bitsToNats]
+  simp only [component, port, List.getD_cons_zero, natsToBits_bitsToNats]
   rcases decode v with ⟨_ | _, bs⟩ <;> simp [inj.eq_iff]
 
 /-- One fixed-width slice with a check for truncation. -/

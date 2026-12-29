@@ -18,8 +18,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Dim Arch
-open SigabaNeo.Graph.Ports (byName setAt)
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Dim Arch
+open SigabaNeo.Circuit.Ports (byName setAt)
 
 namespace Stp
 
@@ -28,7 +28,7 @@ variable (C : Consts)
 /-- A named size of the own code, as `ownNode` writes it. -/
 abbrev oc (x : String) : Size := .const (C.oenv x)
 
-/-- The body of `init` in the reduction's graph. -/
+/-- The body of `init` in the reduction's circuit. -/
 def initNode : Node := .seq [
   .call ⟨ParseInst, ParseInst.tm⟩ [oc C "S", oc C "kk", oc C "Nx", oc C "Wq",
     .mul (oc C "BC") (oc C "N"), .mul (.mul (oc C "J2") (oc C "C2")) (oc C "N"), oc C "N", oc C "K"]

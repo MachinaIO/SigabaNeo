@@ -9,9 +9,9 @@ import PE.ExpLUT.Impl.Parse.OutTrans
 and of the helper rows in the order `hOrder` (`run_onePass`). `X` ends blank.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 namespace OutTM
 
@@ -423,4 +423,4 @@ theorem bnd_onePass (M : ℕ) {mb K b N Kp : ℕ} (s : Store 27)
 
 end OutTM
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

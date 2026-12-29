@@ -17,7 +17,7 @@ set_option linter.overlappingInstances false
 set_option maxRecDepth 10000
 
 namespace AdvancedCryptography.ExpLUT.Arch.WideInverse
-open SigabaNeo SigabaNeo.Graph Cslib ShortDot
+open SigabaNeo SigabaNeo.Circuit Cslib ShortDot
 
 def src (x : String) : Ref :=
   ⟨x, ⟨0, [("wr", .mul "C2" "N"), ("wj", "N"), ("wc", 1)]⟩⟩
@@ -443,9 +443,9 @@ theorem ginv {D : Dims} (hcover : D.K ≤ h*τ)
   exact (ginv_apply (S := Wide.instanceOf D hcover) A d b).symm
 
 section Work
-/-- A local instantiation of the subgraph for computing Node.work.
+/-- A local instantiation of the subcircuit for computing Node.work.
 The dimensions are the stage-16 expressions with the wide column count. -/
-def localGraph (S : ℕ) : Implementation where
+def localCircuit (S : ℕ) : Implementation where
   name := "WideInverse"
   sizes := [("b", .clog2 (.mul (.const S) 256)),
     ("u", .mul (.add "b" 16) (.add .kappa 1)),
@@ -457,7 +457,7 @@ def localGraph (S : ℕ) : Implementation where
     ⟨"V", .mul (.mul "C2" (.mul 2 "tau")) "N", "K"⟩]
   algorithms := [⟨"inverse",["M"],["V"],inverse "M" "V"⟩]
 
-theorem valid (S : ℕ) : (localGraph S).Valid := by rfl
+theorem valid (S : ℕ) : (localCircuit S).Valid := by rfl
 
 /-- One counter and twice the stride of each reference per loop round.
 The cost expression substitutes tau for the upper bound on wi. -/
@@ -470,7 +470,7 @@ def work (n τ N K h : ℕ) : ℕ :=
 
 /-- Keep the five named dimensions symbolic when extracting the work polynomial.
 Both buffers have width K. Their lengths never enter the linear movement rule. -/
-def symbolic : Implementation := { localGraph 1 with sizes := [] }
+def symbolic : Implementation := { localCircuit 1 with sizes := [] }
 
 theorem symbolic_work (κ : ℕ) (e : String → ℕ) :
     ((inverse "M" "V").work symbolic).eval κ e =

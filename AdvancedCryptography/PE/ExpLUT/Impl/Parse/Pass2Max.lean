@@ -7,11 +7,11 @@ import PE.ExpLUT.Impl.Parse.Pass2Prog
 Only `templates` lengthens words (by at most `16` bits, on its own tapes); `main` is `F1`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
 namespace Pass2
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTWords
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTWords
 open scoped Prog
 
 theorem maxLe_repP_snoc {M : ℕ} (d : Fin 35) :
@@ -48,4 +48,4 @@ theorem maxLe_pass2' {M : ℕ} (s : Store 35) (hM : maxLen s + 16 ≤ M) : MaxLe
 
 end Pass2
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

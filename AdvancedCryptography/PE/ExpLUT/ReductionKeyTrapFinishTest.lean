@@ -14,7 +14,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle Samplers
 open scoped Classical
 
@@ -43,10 +43,10 @@ theorem passed_small (x : PI C.D → Rg C.D) (z : ZI C.D → Rg C.D) :
 /-- A deterministic call replacing the complete output buffer. -/
 theorem replaceBuffer {op : Op} {ps : List Size} {ins : List Ref} {b : String} {ys : List ℕ}
     (hs : Safe (oimp C) kA (.call op ps ins [atZero b]) env) (hf : KFits C F)
-    (hr : op.ir.randAt (ps.map (·.eval kA env)) = 0)
-    (hy : op.ir.meaning (ps.map (·.eval kA env)) (rdIns kA env F op ps ins) [] = [ys])
+    (hr : op.component.randAt (ps.map (·.eval kA env)) = 0)
+    (hy : op.component.meaning (ps.map (·.eval kA env)) (rdIns kA env F op ps ins) [] = [ys])
     (hl : (F b).length = ys.length) :
-    Node.run (rgraph C A kA a) kA HB (.call op ps ins [atZero b]) env
+    Node.run (rcircuit C A kA a) kA HB (.call op ps ins [atZero b]) env
         (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F b ys) ++ s.prefixed ap) ∧
     KFits C (Function.update F b ys) := by
@@ -72,7 +72,7 @@ private theorem testRun {sz : Size} {ix : Index} {o n : ℕ} {b : String}
     (hn : sz.eval kA env = n) (hi : ix.eval kA env = o * C.D.N) (hb : o + n ≤ KC C.D)
     (hl : (F b).length = 1) :
     let G := Function.update F b [guardBit (inRange C (σ .key) n o)]
-    Node.run (rgraph C A kA a) kA HB (test C sz ⟨KB.key.name, ix⟩ b) env
+    Node.run (rcircuit C A kA a) kA HB (test C sz ⟨KB.key.name, ix⟩ b) env
       (Eg C F ++ s.prefixed ap) = pure (Eg C G ++ s.prefixed ap) ∧ KFits C G := by
   let ps := [sz, oc C "N", oc C "K", oc C "bxB", oc C "shB"]
   have hp : ps.map (·.eval kA env) = [n, C.D.N, C.D.K, boxBits C.S C.κ, shiftBits C.S C.κ] := by
@@ -90,7 +90,7 @@ private theorem andRun {P Q R : Prop} (hf : KFits C F)
       (atZero "r.bok") (atZero "r.tok")) env)
     (hp : F "r.bok" = [guardBit P]) (hq : F "r.tok" = [guardBit Q]) (hr : R ↔ P ∧ Q) :
     let G := Function.update F "r.bok" [guardBit R]
-    Node.run (rgraph C A kA a) kA HB (.select (atZero "r.bok") (atZero "r.tok")
+    Node.run (rcircuit C A kA a) kA HB (.select (atZero "r.bok") (atZero "r.tok")
       (atZero "r.bok") (atZero "r.tok")) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C G ++ s.prefixed ap) ∧ KFits C G := by
   have h := select_own_eq C A kA a s hs hf
@@ -116,7 +116,7 @@ theorem keepRegisters {G : String → List ℕ} (hr : KRep C F σ)
 private theorem testStep {k : ℕ} {G : String → List ℕ}
     (hrep : KRep C F σ) (hk : k < 2 ^ C.D.b) (hi : TestInv C F σ k G)
     (hs : Safe (oimp C) kA (.seq (testBody C)) (bindVar env "i" k)) :
-    ∃ H, Node.run (rgraph C A kA a) kA HB (.seq (testBody C)) (bindVar env "i" k)
+    ∃ H, Node.run (rcircuit C A kA a) kA HB (.seq (testBody C)) (bindVar env "i" k)
         (Eg C G ++ s.prefixed ap) = pure (Eg C H ++ s.prefixed ap) ∧
       TestInv C F σ (k + 1) H := by
   obtain ⟨hf, hu, hbit⟩ := hi

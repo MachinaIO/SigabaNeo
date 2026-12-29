@@ -5,7 +5,7 @@ import PE.ExpLUT.Impl.LutMath
 import PE.ExpLUT.Impl.ArithVecMat
 
 /-!
-# Negacyclic multiplication in the encryption graph
+# Negacyclic multiplication in the encryption circuit
 
 The first two rings of x1 hold the ordinary convolution. Its next coefficient
 holds a product. After the two coefficient loops, subtract the high half from
@@ -16,7 +16,7 @@ the scratch area, and works for arbitrary input buffers and ring offsets.
 noncomputable section
 set_option linter.overlappingInstances false
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Schoolbook
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Finset
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Finset
 
 variable {D : Dims}
 
@@ -193,19 +193,19 @@ theorem out_scalar {op : Op} {ps : List Size} {a b dst : RB} {i j k : Index}
     (hi : i.eval κ env = p) (hp : p < a.len D κ * D.N)
     (hj : j.eval κ env = q) (hq : q < b.len D κ * D.N)
     (ho : k.eval κ env = r) (hb : r < dst.len D κ * D.N)
-    (hin : op.ir.inputs = [p0,p1]) (hout : op.ir.outputs.length = 1)
-    (hc0 : p0.count.eval 0 (op.ir.env (pvOf κ env ps)) = 1)
-    (hw0 : p0.width.eval 0 (op.ir.env (pvOf κ env ps)) = D.K)
-    (hc1 : p1.count.eval 0 (op.ir.env (pvOf κ env ps)) = 1)
-    (hw1 : p1.width.eval 0 (op.ir.env (pvOf κ env ps)) = D.K)
-    (hreq : ∀ xs, op.ir.require (pvOf κ env ps) xs = true)
-    (hrand : op.ir.randAt (pvOf κ env ps) = 0)
-    (hmean : ∀ cs, op.ir.meaning (pvOf κ env ps)
+    (hin : op.component.inputs = [p0,p1]) (hout : op.component.outputs.length = 1)
+    (hc0 : p0.count.eval 0 (op.component.env (pvOf κ env ps)) = 1)
+    (hw0 : p0.width.eval 0 (op.component.env (pvOf κ env ps)) = D.K)
+    (hc1 : p1.count.eval 0 (op.component.env (pvOf κ env ps)) = 1)
+    (hw1 : p1.width.eval 0 (op.component.env (pvOf κ env ps)) = D.K)
+    (hreq : ∀ xs, op.component.require (pvOf κ env ps) xs = true)
+    (hrand : op.component.randAt (pvOf κ env ps) = 0)
+    (hmean : ∀ cs, op.component.meaning (pvOf κ env ps)
       [word D (flat D (σ a) p), word D (flat D (σ b) q)] cs = [word D z]) :
     Out D κ S H (.call op ps [⟨a.name,i⟩,⟨b.name,j⟩] [⟨dst.name,k⟩]) env s
       (Function.update σ dst (pack D (Function.update (flat D (σ dst)) r z))) := by
   apply out_of_put hr
-  have h := run_call_2_1 (explutGraph S) κ H (op := op) (ps := ps) (s := s) (env := env)
+  have h := run_call_2_1 (explutCircuit S) κ H (op := op) (ps := ps) (s := s) (env := env)
     (r0 := ⟨a.name,i⟩) (r1 := ⟨b.name,j⟩) (r := ⟨dst.name,k⟩) (Y := fun _ => word D z)
     hin hout (hr a) (by simp only [hi, hc0, size_rb]; exact hp)
     (by simp only [hi, hc0, hw0, read_word _ hp]; exact word_lt _)
@@ -240,7 +240,7 @@ theorem run_cell {bx byy : RB} {ix iy : Index} {p o i j : ℕ} {x y : Rg D} {u :
     (hb : o + 1 ≤ byy.len D κ) (hl : p + 1 ≤ bx.len D κ)
     (hx : bx ≠ .x1) (hsy : byy ≠ .x1)
     (hxx : σ bx p = x) (hyy : σ byy o = y) (hshort : cnorm x ≤ 16) :
-    ∃ t', (Node.run (explutGraph S) κ H (cell bx byy ix iy) (ijEnv env i j) t : m Store) = pure t' ∧
+    ∃ t', (Node.run (explutCircuit S) κ H (cell bx byy ix iy) (ijEnv env i j) t : m Store) = pure t' ∧
       Inv D κ s σ (fun k => u k + if i + j = k then coeff x i * coeff y j else 0) t' := by
   obtain ⟨f, hr, hf, hlk⟩ := ht
   let e := ijEnv env i j
@@ -303,13 +303,13 @@ theorem run_grid {bx byy : RB} {ix iy : Index} {p o : ℕ} {x y : Rg D}
     (hb : o + 1 ≤ byy.len D κ) (hl : p + 1 ≤ bx.len D κ)
     (hx : bx ≠ .x1) (hsy : byy ≠ .x1)
     (hxx : σ bx p = x) (hyy : σ byy o = y) (hshort : cnorm x ≤ 16) :
-    ∃ t', (Node.run (explutGraph S) κ H (grid bx byy ix iy) env t : m Store) = pure t' ∧
+    ∃ t', (Node.run (explutCircuit S) κ H (grid bx byy ix iy) env t : m Store) = pure t' ∧
       Inv D κ s σ (rows x y D.N) t' := by
   have h0 : rows x y 0 = fun _ => 0 := by funext k; simp [rows]
   have hz : ("N" : Size).eval κ env = D.N := hn
   unfold grid
   suffices step : ∀ i < ("N" : Size).eval κ env, ∀ a, Inv D κ s σ (rows x y i) a →
-      ∃ b, (Node.run (explutGraph S) κ H (.loop "cj" "N" (cell bx byy ix iy))
+      ∃ b, (Node.run (explutCircuit S) κ H (.loop "cj" "N" (cell bx byy ix iy))
         (bindVar env "ci" i) a : m Store) = pure b ∧ Inv D κ s σ (rows x y (i+1)) b by
     have h := ex_loop (I := fun i => Inv D κ s σ (rows x y i)) (s := t) (by rw [h0]; exact ht) step
     rw [hz] at h
@@ -337,7 +337,7 @@ def combine (subtract : Bool) (x y : Rg D) : Rg D :=
 
 private theorem meaning (subtract : Bool) (x y : Rg D) {u : ℕ} (hu : u < D.N)
     (cs : List Bool) :
-    (op subtract).ir.meaning [D.K] [word D (coeff x u), word D (coeff y u)] cs =
+    (op subtract).component.meaning [D.K] [word D (coeff x u), word D (coeff y u)] cs =
       [word D (coeff (combine subtract x y) u)] := by
   cases subtract
   · simp only [combine, Bool.false_eq_true, ite_false, coeff, dite_eq_left hu,
@@ -433,7 +433,7 @@ theorem out_ring (subtract : Bool) {a b dst : RB} {i j k : Index} {p q r : ℕ}
   unfold ringNode
   generalize he : Node.call _ _ _ _ = body
   suffices step : ∀ u < ("N" : Size).eval κ env, ∀ t, I u t →
-      ∃ t', Node.run (explutGraph S) κ H body (bindVar env "zi" u) t = pure t' ∧ I (u+1) t' by
+      ∃ t', Node.run (explutCircuit S) κ H body (bindVar env "zi" u) t = pure t' ∧ I (u+1) t' by
     obtain ⟨t, ht, hrep, hl⟩ := ex_loop init step
     rw [hn', finish] at hrep
     exact ⟨t, ht, hrep, hl⟩
@@ -467,14 +467,14 @@ theorem two_le (D : Dims) (κ : ℕ) : 2 ≤ RB.x1.len D κ := by
 
 theorem run_clear (hH0 : H.coins 0 = pure []) (hr : Rep D κ s σ)
     (hk : env "K" = D.K) (hn : env "N" = D.N) :
-    ∃ t, (Node.run (explutGraph S) κ H clear env s : m Store) = pure t ∧
+    ∃ t, (Node.run (explutCircuit S) κ H clear env s : m Store) = pure t ∧
       Inv D κ s σ (fun _ => 0) t := by
   let I := fun k t => ∃ w, Rep D κ t (Function.update σ .x1 w) ∧
     (∀ r < k, w r = 0) ∧ ∀ a, (∀ b : RB, b.name ≠ a) → t.lookup a = s.lookup a
   have h0 : I 0 s := ⟨σ .x1, by simpa using hr, by simp, fun _ _ => rfl⟩
   unfold clear
   suffices step : ∀ k < (2 : Size).eval κ env, ∀ t, I k t →
-      ∃ t', (Node.run (explutGraph S) κ H
+      ∃ t', (Node.run (explutCircuit S) κ H
         (CoeffZip.ringNode true .x1 .x1 .x1 clearIndex clearIndex clearIndex)
         (bindVar env "half" k) t : m Store) = pure t' ∧ I (k+1) t' by
     obtain ⟨t,he,w,hr',hz,hl⟩ := ex_loop (I := I) h0 step
@@ -569,7 +569,7 @@ theorem out_columns (pair : Bool) {sz : Size} {n o : ℕ} {bx bo : RB} {i j : In
   simp only [List.cons_append, List.nil_append]
   generalize he : Node.seq _ = body
   suffices step : ∀ c < sz.eval κ env, ∀ t, I c t →
-      ∃ t', (Node.run (explutGraph S) κ H body (bindVar env "col" c) t : m Store) =
+      ∃ t', (Node.run (explutCircuit S) κ H body (bindVar env "col" c) t : m Store) =
         pure t' ∧ I (c + 1) t' by
     obtain ⟨s', heq, hs⟩ := ex_loop init step
     rw [hn] at hs
@@ -629,8 +629,8 @@ theorem ex_columns {n : Node} {ns : List Node} {Q : Store → Prop}
     {τ : (ℕ → Rg D) → RB → ℕ → Rg D}
     (h : ∃ w, Out D κ S H n env s (τ w))
     (k : ∀ w s', Rep D κ s' (τ w) → (∀ x, (∀ b : RB, b.name ≠ x) → s'.lookup x = s.lookup x) →
-      ∃ s'', (Node.runAll (explutGraph S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
-    ∃ s'', (Node.runAll (explutGraph S) κ H (n :: ns) env s : m Store) = pure s'' ∧ Q s'' := by
+      ∃ s'', (Node.runAll (explutCircuit S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
+    ∃ s'', (Node.runAll (explutCircuit S) κ H (n :: ns) env s : m Store) = pure s'' ∧ Q s'' := by
   obtain ⟨w,hw⟩ := h
   exact ex_out hw (k w)
 
@@ -640,8 +640,8 @@ theorem ex_columns' {n : Node} {ns : List Node} {Q : Store → Prop}
     (k : ∀ s' (τ : RB → ℕ → Rg D), Rep D κ s' τ → τ bo = g →
       (∀ b, b ≠ bo → b ≠ .x1 → τ b = σ b) →
       (∀ x, (∀ b : RB, b.name ≠ x) → s'.lookup x = s.lookup x) →
-      ∃ s'', (Node.runAll (explutGraph S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
-    ∃ s'', (Node.runAll (explutGraph S) κ H (n :: ns) env s : m Store) = pure s'' ∧ Q s'' := by
+      ∃ s'', (Node.runAll (explutCircuit S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
+    ∃ s'', (Node.runAll (explutCircuit S) κ H (n :: ns) env s : m Store) = pure s'' ∧ Q s'' := by
   obtain ⟨w,hw⟩ := h
   exact ex_out hw fun s' hr hl => k s' _ hr (Function.update_self ..)
     (fun _ hb hx => by rw [Function.update_of_ne hb,Function.update_of_ne hx]) hl

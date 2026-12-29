@@ -13,7 +13,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
 
 variable {C : Consts}
 
@@ -32,7 +32,7 @@ variable (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store)
 theorem det_run (env : String → ℕ) {F : String → List ℕ} {σ : SB → ℕ → Rg C.D}
     (hrep : SRep C F σ) {xbl : List ℕ} (hxb : F "r.xb2" = xbl) (hlen : xbl.length = C.κ)
     (h256 : ∀ v ∈ xbl, v < 256) :
-    ∃ F', Node.runAll (rgraph C A kA a) kA HB (detBody C) env (Eg C F ++ s.prefixed ap) =
+    ∃ F', Node.runAll (rcircuit C A kA a) kA HB (detBody C) env (Eg C F ++ s.prefixed ap) =
         pure (Eg C F' ++ s.prefixed ap) ∧
       ∃ σ', SRep C F' σ' ∧ DetFacts C.D C.κ C.S (fun t => xbl.getD t 0) σ σ' ∧
         ∀ x, (∀ b : SB, b.name ≠ x) → F' x = F x := by

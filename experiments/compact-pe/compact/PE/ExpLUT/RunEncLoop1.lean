@@ -11,7 +11,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
 variable (κ S : ℕ) (H : Handler m) (hH0 : H.coins 0 = pure [])
@@ -36,9 +36,9 @@ theorem ex_halfL1 {k : ℕ} (hk : k < (dims S κ).b) {neg : ℕ} (hneg : neg < 2
     (hshort : cnorm sx ≤ 16)
     (hinv : Inv (dims S κ) κ s0 s mp sx ct) {ns : List Node} {Q : Store → Prop}
     (hcont : ∀ s', Inv (dims S κ) κ s0 s' mp sx (helperRow (dims S κ) mp sx k neg ct) →
-      ∃ s'', (Node.runAll (explutGraph S) κ H ns (bindVar (envG S κ) "t" k) s' : m Store) =
+      ∃ s'', (Node.runAll (explutCircuit S) κ H ns (bindVar (envG S κ) "t" k) s' : m Store) =
         pure s'' ∧ Q s'') :
-    ∃ s'', (Node.runAll (explutGraph S) κ H (halfL1 nz bm bc ++ ns) (bindVar (envG S κ) "t" k) s :
+    ∃ s'', (Node.runAll (explutCircuit S) κ H (halfL1 nz bm bc ++ ns) (bindVar (envG S κ) "t" k) s :
       m Store) = pure s'' ∧ Q s'' := by
   obtain ⟨σ, hrep, hmp, hsv, hone, hct, hlk⟩ := hinv
   have hK : bindVar (envG S κ) "t" k "K" = (dims S κ).K := by rw [bv_ne _ _ (by decide)]; exact envE_K S κ
@@ -153,7 +153,7 @@ include hH0 in
 theorem ex_roundL1 {k : ℕ} (hk : k < (dims S κ).b)
     {s0 s : Store} {mp : ℕ → Rg (dims S κ)} {sx : Rg (dims S κ)} {ct : ℕ → Rg (dims S κ)}
     (hshort : cnorm sx ≤ 16) (hinv : Inv (dims S κ) κ s0 s mp sx ct) :
-    ∃ s', (Node.run (explutGraph S) κ H (.seq encL1) (bindVar (envG S κ) "t" k) s : m Store) =
+    ∃ s', (Node.run (explutCircuit S) κ H (.seq encL1) (bindVar (envG S κ) "t" k) s : m Store) =
       pure s' ∧ Inv (dims S κ) κ s0 s' mp sx (step1 (dims S κ) mp sx k ct) := by
   refine ex_seq ?_
   rw [encL1_eq, ← List.append_nil (halfL1 1 _ _)]

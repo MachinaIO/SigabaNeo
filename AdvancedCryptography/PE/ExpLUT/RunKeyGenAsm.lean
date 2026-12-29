@@ -15,7 +15,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Cslib.Probability Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Cslib.Probability Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 namespace KGB
@@ -26,8 +26,8 @@ variable (S κ : ℕ)
 
 /-- A zero buffer of the initial store holds the zero ring elements. -/
 theorem hasR_init {s : Store} {b : String} {X w : Size}
-    (hb : (explutGraph S).buffer? b = some ⟨b, .mul X "N", w⟩)
-    (hs : s.lookup b = ((explutGraph S).buffer? b).map fun bf =>
+    (hb : (explutCircuit S).buffer? b = some ⟨b, .mul X "N", w⟩)
+    (hs : s.lookup b = ((explutCircuit S).buffer? b).map fun bf =>
       Array.replicate (bf.length.eval κ (envG S κ)) 0) :
     HasR (dims S κ).N (dims S κ).K s b (X.eval κ (envG S κ)) 0 := by
   apply hasR_zeros
@@ -76,7 +76,7 @@ theorem not_head {c : String}
 
 /-- The store after `keyMidA` on a well-formed input. -/
 def QA (t : ℕ) (msk : MSKt (Dk (t + 1)) (t + 1)) (Fb : BP (Pos (t + 1))) (s : Store) : Prop :=
-  Fits (explutGraph Sw) (t + 1) (envG Sw (t + 1)) s ∧ s.lookup "vok" = some #[1] ∧
+  Fits (explutCircuit Sw) (t + 1) (envG Sw (t + 1)) s ∧ s.lookup "vok" = some #[1] ∧
   HasR (dims Sw (t + 1)).N (dims Sw (t + 1)).K s "mpk" (envG Sw (t + 1) "P") (mpkF (dims Sw (t + 1)) msk.mpk) ∧
   HasR (dims Sw (t + 1)).N (dims Sw (t + 1)).K s "tr" (envG Sw (t + 1) "Tn") (trF (dims Sw (t + 1)) msk.T) ∧
   HasR (dims Sw (t + 1)).N (dims Sw (t + 1)).K s "Acur" (envG Sw (t + 1) "M4")
@@ -92,7 +92,7 @@ def QA (t : ℕ) (msk : MSKt (Dk (t + 1)) (t + 1)) (Fb : BP (Pos (t + 1))) (s : 
 
 /-- The inputs of `keyGen` in the initial store. -/
 abbrev initK (t : ℕ) (x : List Bool) : Store :=
-  (explutGraph Sw).initStore (t + 1) ["kin", "klen"]
+  (explutCircuit Sw).initStore (t + 1) ["kin", "klen"]
     [(chunks (envG Sw (t + 1) "Kin") 1 x).toArray,
       #[min x.length (envG Sw (t + 1) "Kin" * 1) % 2 ^ envG Sw (t + 1) "Wl"]]
 
@@ -101,25 +101,25 @@ theorem good_headA (hH : HeadPart) (t : ℕ) (hA : PartA Sw (t + 1)) (msk : MSKt
     (F : Growing.Program Sw (t + 1))
     {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
     (H : Handler m) (NF : NoFail m) (hc : ∀ n, NF.P (H.coins n))
-    (hfit : Fits (explutGraph Sw) (t + 1) (envG Sw (t + 1))
+    (hfit : Fits (explutCircuit Sw) (t + 1) (envG Sw (t + 1))
       (initK t (encodeTuple [given (t + 1), mskWord (Dk (t + 1)) msk,
         Growing.tableWord Growing.width_pos (t + 1) F]))) :
     Good NF (QA t msk (Predicate.bp Growing.width_pos (F : LayeredProgram (Symbol w8) Sw t)))
-      (Node.runAll (explutGraph Sw) (t + 1) H keyHead (envG Sw (t + 1))
+      (Node.runAll (explutCircuit Sw) (t + 1) H keyHead (envG Sw (t + 1))
         (initK t (encodeTuple [given (t + 1), mskWord (Dk (t + 1)) msk,
           Growing.tableWord Growing.width_pos (t + 1) F])) >>= fun s =>
-        Node.runAll (explutGraph Sw) (t + 1) H keyMidA (envG Sw (t + 1)) s) := by
+        Node.runAll (explutCircuit Sw) (t + 1) H keyMidA (envG Sw (t + 1)) s) := by
   have h0 : ∀ (x : List Bool) c, c ≠ "kin" → c ≠ "klen" → (initK t x).lookup c =
-      ((explutGraph Sw).buffer? c).map fun bf => Array.replicate (bf.length.eval (t + 1)
+      ((explutCircuit Sw).buffer? c).map fun bf => Array.replicate (bf.length.eval (t + 1)
         (envG Sw (t + 1))) 0 := fun _ c h1 h2 => initStore_two_lookup Sw (t + 1) _ _ h1 h2
   refine good_bind NF (hH t msk F H NF hc _ hfit
     (initStore_two_fst Sw (t + 1) _ _ (by decide) (by rw [bufsf_kin]; rfl))
     (initStore_two_snd Sw (t + 1) _ _ (by rw [bufsf_klen]; rfl)))
     fun s1 ⟨hf1, hv1, hm1, ht1, htab1, hmode1, hk1⟩ => ?_
   have z1 : ∀ c, c ∉ writesAll keyHead → c ≠ "kin" → c ≠ "klen" → s1.lookup c =
-      ((explutGraph Sw).buffer? c).map fun bf => Array.replicate (bf.length.eval (t + 1)
+      ((explutCircuit Sw).buffer? c).map fun bf => Array.replicate (bf.length.eval (t + 1)
         (envG Sw (t + 1))) 0 := fun c hc1 h1 h2 => (hk1 c hc1).trans (h0 _ c h1 h2)
-  have hz : ∀ {b : String} {X w : Size} {n : ℕ}, (explutGraph Sw).buffer? b = some ⟨b, .mul X "N", w⟩ →
+  have hz : ∀ {b : String} {X w : Size} {n : ℕ}, (explutCircuit Sw).buffer? b = some ⟨b, .mul X "N", w⟩ →
       X.eval (t + 1) (envG Sw (t + 1)) = n →
       b ∉ writesAll keyHead → b ≠ "kin" → b ≠ "klen" →
       HasR (dims Sw (t + 1)).N (dims Sw (t + 1)).K s1 b n 0 := by
@@ -140,7 +140,7 @@ theorem good_headA (hH : HeadPart) (t : ℕ) (hA : PartA Sw (t + 1)) (msk : MSKt
     (bp_read t F) (fun i hi u _ => bp_table t F i hi u) H NF hc s1 hpre
   refine good_mono NF (fun s2 h2 => ?_) hgA
   obtain ⟨hf2, hA2, hg2, hk2⟩ := h2
-  have u2 : ∀ {b : String} {X w : Size} {n : ℕ}, (explutGraph Sw).buffer? b = some ⟨b, .mul X "N", w⟩ →
+  have u2 : ∀ {b : String} {X w : Size} {n : ℕ}, (explutCircuit Sw).buffer? b = some ⟨b, .mul X "N", w⟩ →
       X.eval (t + 1) (envG Sw (t + 1)) = n →
       b ∉ writesA → b ∉ writesAll keyHead → b ≠ "kin" → b ≠ "klen" →
       HasR (dims Sw (t + 1)).N (dims Sw (t + 1)).K s2 b n 0 := by
@@ -165,9 +165,9 @@ theorem good_rest (t : ℕ) (hC1 : PartC1 Sw (t + 1)) (hC2 : PartC2 Sw (t + 1)) 
     (hP : PreC Sw (t + 1) msk Fb p s) (hv : s.lookup "vok" = some #[1]) :
     Good NF (fun s' => s'.lookup "kout" = some (koutOf Sw (t + 1) msk Fb p).toArray ∧
         s'.lookup "klo" = some #[(2 * envG Sw (t + 1) "Lsk" + 1) % 2 ^ envG Sw (t + 1) "Wl"])
-      (Node.runAll (explutGraph Sw) (t + 1) H keyMidC1 (envG Sw (t + 1)) s >>= fun s =>
-        Node.runAll (explutGraph Sw) (t + 1) H keyMidC2 (envG Sw (t + 1)) s >>= fun s =>
-          Node.runAll (explutGraph Sw) (t + 1) H keyEnd (envG Sw (t + 1)) s) := by
+      (Node.runAll (explutCircuit Sw) (t + 1) H keyMidC1 (envG Sw (t + 1)) s >>= fun s =>
+        Node.runAll (explutCircuit Sw) (t + 1) H keyMidC2 (envG Sw (t + 1)) s >>= fun s =>
+          Node.runAll (explutCircuit Sw) (t + 1) H keyEnd (envG Sw (t + 1)) s) := by
   refine good_bind NF (hC1 msk Fb p H NF hc s hP) fun s1 h1 => ?_
   obtain ⟨h1, hv1⟩ := h1
   refine good_bind NF (hC2 msk Fb p H NF hc s1 h1) fun s2 h2 => ?_
@@ -186,7 +186,7 @@ noncomputable def Gk (t : ℕ) : ProbComp ((ℕ → List Bool) × List Bool) :=
 theorem stageB (t : ℕ) (msk : MSKt (dims Sw (t + 1)) (t + 1)) (Fb : BP (Pos (t + 1))) (s : Store)
     (hQ : QA t msk Fb s) :
     ∃ σ : ((ℕ → List Bool) × List Bool) → Store,
-      Node.runAll (explutGraph Sw) (t + 1) (Program.handler (ops := 0)) keyMidB (envG Sw (t + 1)) s =
+      Node.runAll (explutCircuit Sw) (t + 1) (Program.handler (ops := 0)) keyMidB (envG Sw (t + 1)) s =
         (OptionT.lift (ProbOracleComp.sample (Gk t)) >>= fun b => pure (σ b) : PM 0 Store) ∧
       ∀ b, PreC Sw (t + 1) msk Fb (pB (dims Sw (t + 1)) (envG Sw (t + 1) "bxB") b.1 b.2) (σ b) ∧
         (σ b).lookup "vok" = some #[1] := by
@@ -306,12 +306,12 @@ theorem keyGenSpec_of (hH : HeadPart) (hA : ∀ S κ, PartA S κ) (hC1 : ∀ S �
   obtain ⟨a, halg, hin, hout, hbody⟩ := algorithm?_keyGen Sw
   generalize hx : encodeTuple [given (t + 1), mskWord (Dk (t + 1)) msk,
     Growing.tableWord Growing.width_pos (t + 1) F] = x
-  have hw : Program.wordIn (Program.shapes (explutGraph Sw) (t + 1) a.inputs) x =
+  have hw : Program.wordIn (Program.shapes (explutCircuit Sw) (t + 1) a.inputs) x =
       [chunks (envG Sw (t + 1) "Kin") 1 x,
         [min x.length (envG Sw (t + 1) "Kin" * 1) % 2 ^ envG Sw (t + 1) "Wl"]] := by
     rw [hin, shapes_keyIn, wordIn_two]
-  have hfit : (explutGraph Sw).inputsFit (t + 1) a.inputs
-      ((Program.wordIn (Program.shapes (explutGraph Sw) (t + 1) a.inputs) x).map List.toArray) =
+  have hfit : (explutCircuit Sw).inputsFit (t + 1) a.inputs
+      ((Program.wordIn (Program.shapes (explutCircuit Sw) (t + 1) a.inputs) x).map List.toArray) =
         true := by
     rw [hw, hin]
     simp only [Implementation.inputsFit, List.map_cons, List.map_nil, List.zip_cons_cons,
@@ -321,23 +321,23 @@ theorem keyGenSpec_of (hH : HeadPart) (hA : ∀ S κ, PartA S κ) (hC1 : ∀ S �
       decide_eq_true_eq]
     rw [Bool.and_eq_true]
     exact ⟨all_chunks _ _ _, decide_eq_true (Nat.mod_lt _ (Nat.two_pow_pos _))⟩
-  have hs0 : (explutGraph Sw).initStore (t + 1) a.inputs
-      ((Program.wordIn (Program.shapes (explutGraph Sw) (t + 1) a.inputs) x).map List.toArray) =
+  have hs0 : (explutCircuit Sw).initStore (t + 1) a.inputs
+      ((Program.wordIn (Program.shapes (explutCircuit Sw) (t + 1) a.inputs) x).map List.toArray) =
         initK t x := by
     rw [hw, hin]; rfl
-  have hfit0 : Fits (explutGraph Sw) (t + 1) (envG Sw (t + 1)) (initK t x) := by
-    rw [← hs0]; exact fits_initStore (explutGraph Sw) (t + 1) _ _ hfit
+  have hfit0 : Fits (explutCircuit Sw) (t + 1) (envG Sw (t + 1)) (initK t x) := by
+    rw [← hs0]; exact fits_initStore (explutCircuit Sw) (t + 1) _ _ hfit
   set Fb := Predicate.bp Growing.width_pos (F : LayeredProgram (Symbol w8) Sw t) with hFb
-  show (⟨explutGraph Sw, "keyGen", t + 1⟩ : Program).run x = _
+  show (⟨explutCircuit Sw, "keyGen", t + 1⟩ : Program).run x = _
   rw [program_run_eq_law halg x (by rw [hw, hin]; rfl) hfit (Gk t)
     (fun b => [(koutOf Sw (t + 1) msk Fb (pB (dims Sw (t + 1)) (envG Sw (t + 1) "bxB") b.1 b.2)).toArray,
       #[(2 * envG Sw (t + 1) "Lsk" + 1) % 2 ^ envG Sw (t + 1) "Wl"]])
-    (Node.runAll (explutGraph Sw) (t + 1) Program.handler keyHead (envG Sw (t + 1)) (initK t x) >>=
-      fun s => Node.runAll (explutGraph Sw) (t + 1) Program.handler keyMidA (envG Sw (t + 1)) s)
-    (Node.runAll (explutGraph Sw) (t + 1) Program.handler keyMidB (envG Sw (t + 1)))
-    (fun s => Node.runAll (explutGraph Sw) (t + 1) Program.handler keyMidC1 (envG Sw (t + 1)) s >>=
-      fun s => Node.runAll (explutGraph Sw) (t + 1) Program.handler keyMidC2 (envG Sw (t + 1)) s >>=
-        fun s => Node.runAll (explutGraph Sw) (t + 1) Program.handler keyEnd (envG Sw (t + 1)) s)
+    (Node.runAll (explutCircuit Sw) (t + 1) Program.handler keyHead (envG Sw (t + 1)) (initK t x) >>=
+      fun s => Node.runAll (explutCircuit Sw) (t + 1) Program.handler keyMidA (envG Sw (t + 1)) s)
+    (Node.runAll (explutCircuit Sw) (t + 1) Program.handler keyMidB (envG Sw (t + 1)))
+    (fun s => Node.runAll (explutCircuit Sw) (t + 1) Program.handler keyMidC1 (envG Sw (t + 1)) s >>=
+      fun s => Node.runAll (explutCircuit Sw) (t + 1) Program.handler keyMidC2 (envG Sw (t + 1)) s >>=
+        fun s => Node.runAll (explutCircuit Sw) (t + 1) Program.handler keyEnd (envG Sw (t + 1)) s)
     ?_ (hx ▸ good_headA hH t (hA Sw (t + 1)) msk F Program.handler (nfOpt 0) nfOpt_coins
       (hx ▸ hfit0))
     (fun b s => PreC Sw (t + 1) msk Fb (pB (dims Sw (t + 1)) (envG Sw (t + 1) "bxB") b.1 b.2) s ∧

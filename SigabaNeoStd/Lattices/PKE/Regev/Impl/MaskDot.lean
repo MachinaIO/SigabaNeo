@@ -1,5 +1,5 @@
 import SigabaNeoStd.Lattices.PKE.Regev.Impl.Shapes
-import SigabaNeoStd.Graph.Ops.ArithBlocks
+import SigabaNeoStd.Circuit.Ops.ArithBlocks
 
 /-!
 # `MaskDot` on column primitives
@@ -24,10 +24,10 @@ blank scratch tape) are public, so the time depends only on `m` and `w`: `Θ(S²
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Graph.Ops.ArithTM
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.Circuit.Ops.ArithTM
 
 namespace MaskDotTM
 
@@ -206,10 +206,10 @@ theorem run_prog (A B bb rr mb : List Bool) :
 
 theorem inputStore_eq (m w : ℕ) (b r mus : List ℕ) :
     MaskDot.inputStore 15 [m, w] [b, r, mus] =
-      S15 (IR.bitsBE (Nat.size m) m) (IR.bitsBE (Nat.size w) w) (b.flatMap (IR.bitsBE w))
-        (r.flatMap (IR.bitsBE 1)) (mus.flatMap (IR.bitsBE 1)) [] [] [] [] [] [] [] [] [] [] := by
+      S15 (Component.bitsBE (Nat.size m) m) (Component.bitsBE (Nat.size w) w) (b.flatMap (Component.bitsBE w))
+        (r.flatMap (Component.bitsBE 1)) (mus.flatMap (Component.bitsBE 1)) [] [] [] [] [] [] [] [] [] [] := by
   funext i
-  fin_cases i <;> simp [IR.inputStore, IR.words, MaskDot, pt, IR.env, Size.eval, List.lookup]
+  fin_cases i <;> simp [Component.inputStore, Component.words, MaskDot, pt, Component.env, Size.eval, List.lookup]
 
 theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : MaskDot.Admissible ps xs) :
     ∃ m w b r mu, ps = [m, w] ∧ xs = [b, r, [mu]] ∧ b.length = m ∧ r.length = m ∧
@@ -220,7 +220,7 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : MaskDot.Admissibl
     simp only [MaskDot, pt, List.zip_cons_cons, List.zip_nil_right, List.mem_cons,
       List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hsh
     obtain ⟨⟨hb, -⟩, ⟨hr, hr'⟩, ⟨hmu, hmu'⟩⟩ := hsh
-    simp only [IR.env, Size.eval, List.lookup, List.zip_cons_cons, List.zip_nil_right] at hb hr hmu
+    simp only [Component.env, Size.eval, List.lookup, List.zip_cons_cons, List.zip_nil_right] at hb hr hmu
     simp only [Size.eval, pow_one] at hr' hmu'
     match mus, hmu with
     | [mu], _ => exact ⟨m, w, b, r, mu, rfl, rfl, by simpa using hb, by simpa using hr, hr',
@@ -230,7 +230,7 @@ theorem sumRange_succ (a : ℕ) (f : ℕ → ℕ) : sumRange (a + 1) f = sumRang
   simp [sumRange, List.range_succ]
 
 theorem accW_val {w : ℕ} {b r : List ℕ} (hr : ∀ y ∈ r, y < 2) (hb : b.length = r.length) :
-    ∀ a ≤ r.length, bitsVal (accW w (b.flatMap (IR.bitsBE w)) (natsToBits r) a) =
+    ∀ a ≤ r.length, bitsVal (accW w (b.flatMap (Component.bitsBE w)) (natsToBits r) a) =
       sumRange a (fun i => r.getD i 0 * b.getD i 0) % 2 ^ w
   | 0, _ => by simp [accW, bitsVal_replicate_false, sumRange]
   | a + 1, ha => by
@@ -243,14 +243,14 @@ theorem accW_val {w : ℕ} {b r : List ℕ} (hr : ∀ y ∈ r, y < 2) (hb : b.le
       rw [this]; simp [ih]
     · have : r.getD a 0 = 1 := by omega
       simp only [this, one_ne_zero, bne_iff_ne, ne_eq, not_false_eq_true, ↓reduceIte, one_mul]
-      rw [bitsVal_add _ _ (by rw [length_accW, IR.length_bitsBE]), length_accW, ih,
+      rw [bitsVal_add _ _ (by rw [length_accW, Component.length_bitsBE]), length_accW, ih,
         bitsVal_bitsBE, ← Nat.add_mod]
 
 theorem res_eq {m w : ℕ} {b r : List ℕ} {mu : ℕ} (hb : b.length = m) (hr : r.length = m)
     (hr' : ∀ y ∈ r, y < 2) (hmu : mu < 2) :
-    res (IR.bitsBE (Nat.size w) w) (b.flatMap (IR.bitsBE w)) (r.flatMap (IR.bitsBE 1))
-        ([mu].flatMap (IR.bitsBE 1)) =
-      IR.bitsBE w ((sumRange m (fun i => r.getD i 0 * b.getD i 0) + mu * (2 ^ w / 2)) % 2 ^ w) := by
+    res (Component.bitsBE (Nat.size w) w) (b.flatMap (Component.bitsBE w)) (r.flatMap (Component.bitsBE 1))
+        ([mu].flatMap (Component.bitsBE 1)) =
+      Component.bitsBE w ((sumRange m (fun i => r.getD i 0 * b.getD i 0) + mu * (2 ^ w / 2)) % 2 ^ w) := by
   rw [res, bitsVal_bitsBE_size, flatMap_bitsBE_one hr', List.flatMap_singleton, bitsBE_one hmu,
     length_natsToBits]
   refine eq_bitsBE (by simp [length_accW]) ?_
@@ -264,7 +264,7 @@ theorem res_eq {m w : ℕ} {b r : List ℕ} {mu : ℕ} (hb : b.length = m) (hr :
     interval_cases mu <;> simp
 
 theorem implements :
-    (toIR (progM (relay MaskDot prog))).Implements MaskDot
+    (toComponent (progM (relay MaskDot prog))).Implements MaskDot
       fun ps => exactTime (relay MaskDot prog) (canon MaskDot 15 ps) :=
   implements_prog MaskDot prog wf coinFree (P := P)
     (by intro i hi; simp [P] at hi; rcases hi with rfl | rfl <;> simp [ParamOrBlank, MaskDot])
@@ -272,7 +272,7 @@ theorem implements :
     obtain ⟨m, w, b, r, mu, rfl, rfl, hb, hr, hr', hmu⟩ := admissible h
     rw [inputStore_eq, run_prog, res_eq hb hr hr' hmu]
     funext i
-    fin_cases i <;> simp [IR.outputStore0, IR.words, MaskDot, pt, IR.env, Size.eval, List.lookup,
+    fin_cases i <;> simp [Component.outputStore0, Component.words, MaskDot, pt, Component.env, Size.eval, List.lookup,
       par, port, elem]
 
 /-! ### Running time -/
@@ -442,11 +442,11 @@ theorem arith_lower (S m0 w m T : ℕ) (h1 : S ≤ 2 * (m * w + m + w + 1)) (h2 
 
 theorem canon_eq (m w : ℕ) :
     canon MaskDot 15 [m, w] =
-      S15 (IR.bitsBE (Nat.size m) m) (IR.bitsBE (Nat.size w) w)
-        ((List.replicate m 0).flatMap (IR.bitsBE w)) ((List.replicate m 0).flatMap (IR.bitsBE 1))
-        ([0].flatMap (IR.bitsBE 1)) [] [] [] [] [] [] [] [] [] [] := by
+      S15 (Component.bitsBE (Nat.size m) m) (Component.bitsBE (Nat.size w) w)
+        ((List.replicate m 0).flatMap (Component.bitsBE w)) ((List.replicate m 0).flatMap (Component.bitsBE 1))
+        ([0].flatMap (Component.bitsBE 1)) [] [] [] [] [] [] [] [] [] [] := by
   rw [canon, show MaskDot.zeroInputs [m, w] = [List.replicate m 0, List.replicate m 0, [0]] by
-    simp [IR.zeroInputs, MaskDot, pt, IR.env, Size.eval], inputStore_eq]
+    simp [Component.zeroInputs, MaskDot, pt, Component.env, Size.eval], inputStore_eq]
 
 /-- The size of the problem: `m w + m + w + ⌈log₂ m⌉ + ⌈log₂ w⌉ + 1`. -/
 def S (m w : ℕ) : ℕ := m * w + m + w + Nat.clog 2 m + Nat.clog 2 w + 1
@@ -462,29 +462,29 @@ theorem steps_bounds (m w : ℕ) :
   have hcm : Nat.clog 2 m ≤ m := hca.trans (size_le_self m)
   have hcw : Nat.clog 2 w ≤ w := hcb.trans (size_le_self w)
   have hw := bitsVal_bitsBE_size w
-  have hlb : ((List.replicate m 0).flatMap (IR.bitsBE w)).length = m * w := by simp
-  have hlr : ((List.replicate m 0).flatMap (IR.bitsBE 1)).length = m := by simp
-  have hlmu : ([0].flatMap (IR.bitsBE 1)).length = 1 := by simp
+  have hlb : ((List.replicate m 0).flatMap (Component.bitsBE w)).length = m * w := by simp
+  have hlr : ((List.replicate m 0).flatMap (Component.bitsBE 1)).length = m := by simp
+  have hlmu : ([0].flatMap (Component.bitsBE 1)).length = 1 := by simp
   have hmwS : m * w ≤ S m w := by simp only [S]; omega
   constructor
-  · have hu := steps_le (IR.bitsBE (Nat.size m) m) (IR.bitsBE (Nat.size w) w)
-      ((List.replicate m 0).flatMap (IR.bitsBE w)) ((List.replicate m 0).flatMap (IR.bitsBE 1))
-      ([0].flatMap (IR.bitsBE 1)) hlmu
-    have hr := cnt_rest_le (IR.bitsBE (Nat.size m) m) (IR.bitsBE (Nat.size w) w)
-      ((List.replicate m 0).flatMap (IR.bitsBE w)) ((List.replicate m 0).flatMap (IR.bitsBE 1))
-      ([0].flatMap (IR.bitsBE 1))
-      ((IR.bitsBE (Nat.size m) m).length + (IR.bitsBE (Nat.size w) w).length +
-        ((List.replicate m 0).flatMap (IR.bitsBE w)).length +
-        ((List.replicate m 0).flatMap (IR.bitsBE 1)).length + 1 + bitsVal (IR.bitsBE (Nat.size w) w))
-    simp only [IR.length_bitsBE, hlb, hlr, hw] at hu hr
+  · have hu := steps_le (Component.bitsBE (Nat.size m) m) (Component.bitsBE (Nat.size w) w)
+      ((List.replicate m 0).flatMap (Component.bitsBE w)) ((List.replicate m 0).flatMap (Component.bitsBE 1))
+      ([0].flatMap (Component.bitsBE 1)) hlmu
+    have hr := cnt_rest_le (Component.bitsBE (Nat.size m) m) (Component.bitsBE (Nat.size w) w)
+      ((List.replicate m 0).flatMap (Component.bitsBE w)) ((List.replicate m 0).flatMap (Component.bitsBE 1))
+      ([0].flatMap (Component.bitsBE 1))
+      ((Component.bitsBE (Nat.size m) m).length + (Component.bitsBE (Nat.size w) w).length +
+        ((List.replicate m 0).flatMap (Component.bitsBE w)).length +
+        ((List.replicate m 0).flatMap (Component.bitsBE 1)).length + 1 + bitsVal (Component.bitsBE (Nat.size w) w))
+    simp only [Component.length_bitsBE, hlb, hlr, hw] at hu hr
     refine arith_upper (S m w) (Nat.size m + Nat.size w + m * w + m + 1 + w) w (Nat.size w) m _
       (by simp only [S]; omega) (by simp only [S]; omega) (by simp only [S]; omega)
       (by simp only [S]; omega) hmwS (by simp only [S]; omega) (hu.trans ?_)
     omega
-  · have hl := steps_ge (IR.bitsBE (Nat.size m) m) (IR.bitsBE (Nat.size w) w)
-      ((List.replicate m 0).flatMap (IR.bitsBE w)) ((List.replicate m 0).flatMap (IR.bitsBE 1))
-      ([0].flatMap (IR.bitsBE 1)) hlmu
-    simp only [IR.length_bitsBE, hlb, hlr, hw] at hl
+  · have hl := steps_ge (Component.bitsBE (Nat.size m) m) (Component.bitsBE (Nat.size w) w)
+      ((List.replicate m 0).flatMap (Component.bitsBE w)) ((List.replicate m 0).flatMap (Component.bitsBE 1))
+      ([0].flatMap (Component.bitsBE 1)) hlmu
+    simp only [Component.length_bitsBE, hlb, hlr, hw] at hl
     refine arith_lower (S m w) _ w m _ (by simp only [S]; omega) ?_ hl
     simp only [S]
     omega
@@ -493,7 +493,7 @@ end MaskDotTM
 
 /-- **`MaskDot` on column primitives**, `Θ(S²)` steps for
 `S = m w + m + w + ⌈log₂ m⌉ + ⌈log₂ w⌉ + 1`. -/
-def MaskDot.tm : Graph.Impl MaskDot :=
+def MaskDot.tm : Circuit.Impl MaskDot :=
   progImpl MaskDot MaskDot.shaped MaskDotTM.prog
     (.mul (.add (.mul "m" "w") (.add "m" (.add "w" (.add (.clog2 "m") (.add (.clog2 "w") 1)))))
     (.add (.mul "m" "w") (.add "m" (.add "w" (.add (.clog2 "m") (.add (.clog2 "w") 1))))))

@@ -10,9 +10,9 @@ two `p`, the smallest power strictly greater than `i`. Tape 11 counts down from
 loop. The bounds below include the work of doubling the power.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.Graph
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.Circuit
 
 namespace DimsTM
 
@@ -208,4 +208,4 @@ theorem cnt_count (M : ℕ) :
 end LengthBits
 
 end DimsTM
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

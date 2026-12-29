@@ -10,9 +10,9 @@ every other tape blank.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing
-open SigabaNeo.IRMachines.ExpLUTBox SigabaNeo.IRMachines.ExpLUTWords Cslib Turing
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.Circuit.Ops.LogicTM SigabaNeo.ComponentMachines.ExpLUTRing
+open SigabaNeo.ComponentMachines.ExpLUTBox SigabaNeo.ComponentMachines.ExpLUTWords Cslib Turing
 
 namespace InBoxTM
 
@@ -147,43 +147,43 @@ theorem run_partA (B : Bs) :
 
 /-- The test of one coefficient. -/
 def okF (B : Bs) (x : ℕ) : Bool :=
-  !decide (bitsVal (tw B.bB B.bC B.K) < bitsVal (absW (IR.bitsBE B.K x)))
+  !decide (bitsVal (tw B.bB B.bC B.K) < bitsVal (absW (Component.bitsBE B.K x)))
 
 /-- The stages of the rounds. -/
 def Gb (B : Bs) (xs : List ℕ) (j : ℕ) : Tape.Store 22 :=
   SA B [] [] [] [] [] (tw B.bB B.bC B.K) (B.a5.drop (j * B.K)) (ones B.K) [(xs.take j).all (okF B)]
 
 theorem flatMap_drop (w : ℕ) : ∀ (x : List ℕ) (k : ℕ),
-    (x.drop k).flatMap (IR.bitsBE w) = (x.flatMap (IR.bitsBE w)).drop (k * w)
+    (x.drop k).flatMap (Component.bitsBE w) = (x.flatMap (Component.bitsBE w)).drop (k * w)
   | [], k => by simp
   | a :: x, 0 => by simp
   | a :: x, k + 1 => by
     rw [List.drop_succ_cons, flatMap_drop w x k, List.flatMap_cons, List.drop_append]
-    have h1 : List.drop ((k + 1) * w) (IR.bitsBE w a) = [] :=
-      List.drop_eq_nil_of_le (by rw [IR.length_bitsBE]; nlinarith)
-    rw [h1, List.nil_append, IR.length_bitsBE,
+    have h1 : List.drop ((k + 1) * w) (Component.bitsBE w a) = [] :=
+      List.drop_eq_nil_of_le (by rw [Component.length_bitsBE]; nlinarith)
+    rw [h1, List.nil_append, Component.length_bitsBE,
       show (k + 1) * w - w = k * w by rw [Nat.add_mul, Nat.one_mul, Nat.add_sub_cancel]]
 
 theorem drop_split (K : ℕ) (xs : List ℕ) (j : ℕ) (hj : j < xs.length) :
-    (xs.flatMap (IR.bitsBE K)).drop (j * K) =
-      IR.bitsBE K xs[j] ++ (xs.flatMap (IR.bitsBE K)).drop ((j + 1) * K) := by
+    (xs.flatMap (Component.bitsBE K)).drop (j * K) =
+      Component.bitsBE K xs[j] ++ (xs.flatMap (Component.bitsBE K)).drop ((j + 1) * K) := by
   rw [← flatMap_drop, ← flatMap_drop, List.drop_eq_getElem_cons hj, List.flatMap_cons]
 
 theorem acc_step (B : Bs) (b : Bool) (x : ℕ) :
     (carryOp ExpLUTWords.andNotOp [b]
-      (carryOp ltOp (tw B.bB B.bC B.K) (absW (IR.bitsBE B.K x))).2).2 = [b && okF B x] := by
+      (carryOp ltOp (tw B.bB B.bC B.K) (absW (Component.bitsBE B.K x))).2).2 = [b && okF B x] := by
   rcases Nat.eq_zero_or_pos B.K with h0 | hK
-  · have e1 : IR.bitsBE B.K x = [] :=
-      List.eq_nil_of_length_eq_zero (by rw [IR.length_bitsBE, h0])
+  · have e1 : Component.bitsBE B.K x = [] :=
+      List.eq_nil_of_length_eq_zero (by rw [Component.length_bitsBE, h0])
     have e2 : tw B.bB B.bC B.K = [] := by rw [h0]; rfl
     simp [okF, e1, e2, absW, carryOp, ExpLUTWords.andNotOp, hd]
   rw [carryOp_one]
-  have h := hd_carryOp_ltOp (a := tw B.bB B.bC B.K) (b := absW (IR.bitsBE B.K x))
+  have h := hd_carryOp_ltOp (a := tw B.bB B.bC B.K) (b := absW (Component.bitsBE B.K x))
     (by simp) (by intro h; have := congrArg List.length h; simp at this; omega)
   simp only [hd, List.headD_eq_head?_getD] at h
   simp [ExpLUTWords.andNotOp, okF, h]
 
-theorem cbody_step (B : Bs) (xs : List ℕ) (hX : B.a5 = xs.flatMap (IR.bitsBE B.K))
+theorem cbody_step (B : Bs) (xs : List ℕ) (hX : B.a5 = xs.flatMap (Component.bitsBE B.K))
     (j : ℕ) (hj : j < xs.length) (w : List Bool) :
     run cbody (Function.update (Gb B xs j) 17 w) = Function.update (Gb B xs (j + 1)) 17 w := by
   have hd := drop_split B.K xs j hj
@@ -201,7 +201,7 @@ theorem cbody_step (B : Bs) (xs : List ℕ) (hX : B.a5 = xs.flatMap (IR.bitsBE B
   funext t; fin_cases t <;> simp [Prim.apply, Gb, SA, hd, carryOp_takeOp'_take, carryOp_notOp,
     carryOp_keepOp, htake, hacc]
 
-theorem run_partB (B : Bs) (xs : List ℕ) (hX : B.a5 = xs.flatMap (IR.bitsBE B.K))
+theorem run_partB (B : Bs) (xs : List ℕ) (hX : B.a5 = xs.flatMap (Component.bitsBE B.K))
     (hxs : xs.length = B.n * B.N) :
     run partB (SA B [] [] [] [] [] (tw B.bB B.bC B.K) B.a5 (ones B.K) [true]) =
       SA B [] [] [] [] [] (tw B.bB B.bC B.K) [] (ones B.K) [xs.all (okF B)] := by
@@ -212,7 +212,7 @@ theorem run_partB (B : Bs) (xs : List ℕ) (hX : B.a5 = xs.flatMap (IR.bitsBE B.
     fun j hj w => cbody_step B xs hX j (by simp at hj; omega) w
   rw [partB, run_seq, e, h, List.length_replicate]
   have hl : B.a5.length = B.n * B.N * B.K := by
-    rw [hX, List.length_flatMap]; simp [IR.length_bitsBE, List.sum_replicate, hxs]
+    rw [hX, List.length_flatMap]; simp [Component.length_bitsBE, List.sum_replicate, hxs]
   funext t; fin_cases t <;> simp [Gb, SA, ← hxs]
   rw [hl, hxs]
 
@@ -221,7 +221,7 @@ theorem run_finC (B : Bs) (y : List Bool) :
   funext t; fin_cases t <;> simp [finC, line, run_seq, run_prim, Prim.apply, SA]
 
 /-- **The run of the program.** -/
-theorem run_prog (B : Bs) (xs : List ℕ) (hX : B.a5 = xs.flatMap (IR.bitsBE B.K))
+theorem run_prog (B : Bs) (xs : List ℕ) (hX : B.a5 = xs.flatMap (Component.bitsBE B.K))
     (hxs : xs.length = B.n * B.N) :
     run prog (S0 B) = ofList [[xs.all (okF B)]] := by
   rw [prog, run_seq, pAB, run_seq, run_partA, run_partB B xs hX hxs, run_finC]

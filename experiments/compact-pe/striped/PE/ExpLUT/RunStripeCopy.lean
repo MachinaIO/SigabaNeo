@@ -8,7 +8,7 @@ and destination intervals overlap in the same buffer.
 -/
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.Blocks.Stripes
-open SigabaNeo.Graph Dim
+open SigabaNeo.Circuit Dim
 
 namespace CopyLower
 
@@ -50,11 +50,11 @@ private theorem copy_bytes (hb : i + n ≤ cap D p b) (hx : k + n ≤ cap D p x)
 
 end CopyLower
 
-/-- A graph copy realizes a bank range write and preserves the non-scratch store. -/
+/-- A circuit copy realizes a bank range write and preserves the non-scratch store. -/
 theorem copy_bank : CopySpec := by
   intro D κ S p e s z x sz n m _ _ _ _ H hbuf hk hsz hz hx a ha
   subst n
-  have run := run_copy (explutGraph S) κ H (d := z) (src := x) (c := sz) (env := e)
+  have run := run_copy (explutCircuit S) κ H (d := z) (src := x) (c := sz) (env := e)
     (ha.atRef hx) (by rw [bytes_size]; exact hx.1)
     (ha.atRef hz) (hbuf z.buf hz.name) (by rw [bytes_size]; exact hz.1)
     (fun y hy => by simpa only [Size.eval, hk] using CopyLower.slice_bound y hy)

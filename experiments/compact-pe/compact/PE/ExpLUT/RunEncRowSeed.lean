@@ -18,7 +18,7 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch.EncRun.RowSeed
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
 
 /-- Copy one ring into the second seed slot `x1[N]`. -/
 def copyHigh (bc : RB) (ic : Index) : Node :=
@@ -89,8 +89,8 @@ theorem ex_conv {bx byy bc : RB} {ix iy ic : Index} {p o q : ℕ} {x y c : Rg D}
     (hxx : σ bx p = x) (hyy : σ byy o = y) (hcc : σ bc q = c) (hshort : cnorm x ≤ 16)
     (k : ∀ w s', Rep D κ s' (Function.update σ .x1 w) → w 0 = x * y → w 1 = c →
       (∀ a, (∀ b : RB, b.name ≠ a) → s'.lookup a = s.lookup a) →
-      ∃ s'', (Node.runAll (explutGraph S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
-    ∃ s'', (Node.runAll (explutGraph S) κ H (Schoolbook.clear :: Schoolbook.grid bx byy ix iy ::
+      ∃ s'', (Node.runAll (explutCircuit S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
+    ∃ s'', (Node.runAll (explutCircuit S) κ H (Schoolbook.clear :: Schoolbook.grid bx byy ix iy ::
       Schoolbook.foldAt .x1 ⟨0, []⟩ :: copyHigh bc ic :: ns) env s : m Store) = pure s'' ∧
         Q s'' := by
   obtain ⟨a, ha, hia⟩ := Schoolbook.run_clear (S := S) hH0 hr hk hn
@@ -149,7 +149,7 @@ theorem stepTo {bo : RB} {d : Index} {dbl : Node} (u x f : ℕ → Rg D) (p r i 
     (her : env "r" = r) (hd : d.eval κ env = (p + r * D.K + i) * D.N)
     (hdbl : ∀ t (τ : RB → ℕ → Rg D) a, Rep D κ t τ → τ .x1 r = a →
       Out D κ S H dbl env t (Function.update τ .x1 (upd (τ .x1) r 1 fun _ => a + a))) :
-    ∃ t', Node.run (explutGraph S) κ H (emitTo bo d dbl) env t = pure t' ∧
+    ∃ t', Node.run (explutCircuit S) κ H (emitTo bo d dbl) env t = pure t' ∧
       Rep D κ t' (stateAt σ bo f (p + r * D.K + i + 1)
         (upd w r 1 fun _ => Doubling.value u x r (i + 1))) ∧ Doubling.Keep t t' := by
   have hs := Doubling.space D κ
@@ -186,7 +186,7 @@ theorem run_expandTo {bo : RB} {d : Index} {dbl : Node} (u x f : ℕ → Rg D) (
         (Function.update τ .x1 (upd (τ .x1) r 1 fun _ => a + a)))
     {t : Store} {w : ℕ → Rg D} (ht : Rep D κ t (stateAt σ bo f p w))
     (hw : ∀ r < 2, w r = Doubling.value u x r 0) :
-    ∃ t', Node.run (explutGraph S) κ H (expandTo bo d dbl) env t = pure t' ∧
+    ∃ t', Node.run (explutCircuit S) κ H (expandTo bo d dbl) env t = pure t' ∧
       ∃ w', Rep D κ t' (stateAt σ bo f (p + 2 * D.K) w') ∧ Doubling.Keep t t' := by
   let I := fun r i t' => ∃ w, Rep D κ t' (stateAt σ bo f (p + r * D.K + i) w) ∧
     Doubling.Keep t t' ∧
@@ -195,7 +195,7 @@ theorem run_expandTo {bo : RB} {d : Index} {dbl : Node} (u x f : ℕ → Rg D) (
     refine ⟨w, by simp only [Nat.zero_mul, Nat.add_zero]; exact ht, fun _ _ => rfl,
       hw 0, fun l h _ => hw l h⟩
   suffices row : ∀ r < (2 : Size).eval κ env, ∀ a, I r 0 a →
-      ∃ b, Node.run (explutGraph S) κ H (.loop "i" "K" (emitTo bo d dbl)) (bindVar env "r" r) a =
+      ∃ b, Node.run (explutCircuit S) κ H (.loop "i" "K" (emitTo bo d dbl)) (bindVar env "r" r) a =
         pure b ∧ I (r + 1) 0 b by
     obtain ⟨z, hz, w', hzr, hzl, _⟩ := ex_loop (I := fun r => I r 0) hi row
     refine ⟨z, hz, w', ?_, hzl⟩
@@ -205,7 +205,7 @@ theorem run_expandTo {bo : RB} {d : Index} {dbl : Node} (u x f : ℕ → Rg D) (
   change r < 2 at hr'
   have hsize : ("K" : Size).eval κ (bindVar env "r" r) = D.K := by simp [Size.eval, bindVar, hk]
   suffices column : ∀ i < ("K" : Size).eval κ (bindVar env "r" r), ∀ a, I r i a →
-      ∃ b, Node.run (explutGraph S) κ H (emitTo bo d dbl) (bindVar (bindVar env "r" r) "i" i) a =
+      ∃ b, Node.run (explutCircuit S) κ H (emitTo bo d dbl) (bindVar (bindVar env "r" r) "i" i) a =
         pure b ∧ I r (i + 1) b by
     obtain ⟨b, hb, hs⟩ := ex_loop (I := I r) ht' column
     rw [hsize] at hs
@@ -242,8 +242,8 @@ theorem ex_seed {bx byy bc : RB} {ix iy ic : Index} {p o q : ℕ} {x y c : Rg D}
     (k : ∀ s' (τ : RB → ℕ → Rg D), Rep D κ s' τ → τ .g2 = scaleGF D u v →
       (∀ b, b ≠ .g2 → b ≠ .x1 → τ b = σ b) →
       (∀ a, (∀ b : RB, b.name ≠ a) → s'.lookup a = s.lookup a) →
-      ∃ s'', (Node.runAll (explutGraph S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
-    ∃ s'', (Node.runAll (explutGraph S) κ H (Schoolbook.clear :: Schoolbook.grid bx byy ix iy ::
+      ∃ s'', (Node.runAll (explutCircuit S) κ H ns env s' : m Store) = pure s'' ∧ Q s'') :
+    ∃ s'', (Node.runAll (explutCircuit S) κ H (Schoolbook.clear :: Schoolbook.grid bx byy ix iy ::
       Schoolbook.foldAt .x1 ⟨0, []⟩ :: copyHigh bc ic :: Doubling.expand :: ns) env s : m Store) =
         pure s'' ∧ Q s'' := by
   refine ex_conv hH0 hr hk hn hix hiy hic hl hb hq hx hy hc hxx hyy hcc hshort ?_
@@ -292,7 +292,7 @@ theorem out_rowsFrom (src : RB) (u v : ℕ → Rg D)
     exact ⟨σ .x1, by simpa only [stateAt, he, Function.update_eq_self] using hr, fun _ _ => rfl⟩
   have hG : ("G4" : Size).eval κ env = G4 D := hg
   suffices hrow : ∀ j < ("G4" : Size).eval κ env, ∀ t, I (j * C2 D) t →
-      ∃ t', Node.run (explutGraph S) κ H (rowFrom src) (bindVar env "j" j) t = pure t' ∧
+      ∃ t', Node.run (explutCircuit S) κ H (rowFrom src) (bindVar env "j" j) t = pure t' ∧
         I ((j + 1) * C2 D) t' by
     obtain ⟨t, ht, w, hrep, hl⟩ := ex_loop (I := fun j => I (j * C2 D)) hi hrow
     rw [hG, ScaleRows.volume] at hrep

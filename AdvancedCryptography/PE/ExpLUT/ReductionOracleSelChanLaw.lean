@@ -15,7 +15,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib Arch Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Dim
 
 variable (C : Consts) (inst : Bridge.CInst C.D) (il : ℕ) (st : St C.κ) (w : List Bool)
 
@@ -43,8 +43,8 @@ theorem goV_lt (sv : ℕ) : goV C.κ w sv < 2 := by
 theorem run_after (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String → ℕ) (s : Store)
     (hW : WideEnough C) (G : List Bool → String → List ℕ) (cs : List Bool)
     (hG : MidOK C inst il st w G cs) :
-    Node.run (rgraph C A kA a) kA HB (.seq (selTail C)) env (Eg C (G cs) ++ s.prefixed ap) >>=
-        (fun s' => Node.run (rgraph C A kA a) kA HB (clear1 C) env s') =
+    Node.run (rcircuit C A kA a) kA HB (.seq (selTail C)) env (Eg C (G cs) ++ s.prefixed ap) >>=
+        (fun s' => Node.run (rcircuit C A kA a) kA HB (clear1 C) env s') =
       pure (Eg C (selFin C st w G cs) ++ s.prefixed ap) := by
   obtain ⟨h1, h2, h3, h4, h5⟩ := hG
   have m := mem_own_s C
@@ -85,7 +85,7 @@ theorem run_sel (hM : SelMid') (A : Implementation) (kA : ℕ) (a : Algorithm)
     (env : String → ℕ) (s : Store) (hκ : 1 ≤ C.κ) (hW : WideEnough C) (hG : Good C st)
     (hw : w.length ≤ C.L) :
     ∃ G : List Bool → String → List ℕ,
-      (Node.run (rgraph C A kA a) kA HB (.seq [ownNode C "sel", clear1 C]) env
+      (Node.run (rcircuit C A kA a) kA HB (.seq [ownNode C "sel", clear1 C]) env
           (Eg C (qk C (fE C inst il st) w) ++ s.prefixed ap)).run =
         (BitString.uniformList (selN C.D C.κ (floodBits C.S C.κ))).map
           (fun cs => some (Eg C (selFin C st w G cs) ++ s.prefixed ap)) ∧

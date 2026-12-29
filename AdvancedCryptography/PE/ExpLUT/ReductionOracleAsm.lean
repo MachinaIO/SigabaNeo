@@ -20,12 +20,12 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib Dim
-open SigabaNeo.Graph.Ports (WR shOut mem_support_mapM_rdA wordOf_le qBound)
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Dim
+open SigabaNeo.Circuit.Ports (WR shOut mem_support_mapM_rdA wordOf_le qBound)
 
 theorem run_bind_pure' {α β : Type} (x : NB α) (g : α → β) :
     (x >>= fun a => pure (g a)).run = x.run.map (Option.map g) := by
-  rw [SigabaNeo.Graph.Ports.runB_bind, PMF.map]
+  rw [SigabaNeo.Circuit.Ports.runB_bind, PMF.map]
   congr 1; funext o; cases o <;> rfl
 
 theorem fE_q (C : Consts) (inst : Bridge.CInst C.D) (il : ℕ) (st : St C.κ) :
@@ -41,14 +41,14 @@ theorem fE_ql (C : Consts) (inst : Bridge.CInst C.D) (il : ℕ) (st : St C.κ) :
 theorem run_B_ch (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
     (inst : Bridge.CInst C.D) (il : ℕ) (st : St C.κ) (o : String) (i : ℕ) (hi : i < 3)
     (ho : o.toNat? = some i) (ins outs : List (Ref × Size)) (env : String → ℕ) (s : Store) :
-    Node.run (rgraph C A kA a) kA HB (handle C (opre A) o (pre A ins) (pre A outs)) env
+    Node.run (rcircuit C A kA a) kA HB (handle C (opre A) o (pre A ins) (pre A outs)) env
         (encS C inst il st s) =
       ins.mapM (rdA A kA env s) >>= fun xs =>
-        Node.run (rgraph C A kA a) kA HB (.seq [ownNode C (chanAlg i), clear1 C])
+        Node.run (rcircuit C A kA a) kA HB (.seq [ownNode C (chanAlg i), clear1 C])
           (penv (opre A) env) (Eg C (qk C (fE C inst il st) (Program.wordOf xs)) ++ s.prefixed ap) >>= fun s3 =>
-            (Node.run (rgraph C A kA a) kA HB
+            (Node.run (rcircuit C A kA a) kA HB
               (writeAnswer C (pre A outs) (fr "r.ans") C.Lans (fr "r.al")) env s3 >>= fun s4 =>
-              Node.run (rgraph C A kA a) kA HB (clear2 C) env s4) := by
+              Node.run (rcircuit C A kA a) kA HB (clear2 C) env s4) := by
   simp only [handle, ho, if_pos hi, Node.run_seq, Node.runAll_cons, Node.runAll_nil, bind_pure,
     Body.run_ownPart HB C A kA a (opre A) i]
   rw [encS_eq, run_readQuery C A kA a _ s env ins (fE_q C inst il st) (fE_ql C inst il st),
@@ -58,7 +58,7 @@ theorem run_B_ch (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
 theorem run_B_bad (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (o : String)
     (ho : ∀ i, o.toNat? = some i → 3 ≤ i) (ins outs : List (Ref × Size)) (env : String → ℕ)
     (σ : Store) :
-    Node.run (rgraph C A kA a) kA HB (handle C (opre A) o (pre A ins) (pre A outs)) env σ = failure := by
+    Node.run (rcircuit C A kA a) kA HB (handle C (opre A) o (pre A ins) (pre A outs)) env σ = failure := by
   have : handle C (opre A) o (pre A ins) (pre A outs) = .oracle o [] [] := by
     simp only [handle]
     split
@@ -90,7 +90,7 @@ def ChanAt (S : ℕ) (hS : 0 < S)
     (w : List Bool),
     1 ≤ C.κ → WideEnough C → Good C st → KeyLaw S hS keyW → w.length ≤ C.L →
     ∃ X : List Bool × St C.κ → PMF (Option Store),
-      (Node.run (rgraph C A kA a) kA HB (.seq [ownNode C (chanAlg i.val), clear1 C]) env
+      (Node.run (rcircuit C A kA a) kA HB (.seq [ownNode C (chanAlg i.val), clear1 C]) env
           (Eg C (qk C (fE C inst il st) w) ++ s.prefixed ap)).run =
         (oracleR (specC S C.κ hS (keyW C.κ) (hC ▸ inst)) (i, w) st).bind X ∧
       ∀ q ∈ (oracleR (specC S C.κ hS (keyW C.κ) (hC ▸ inst)) (i, w) st).support,
@@ -105,20 +105,20 @@ theorem oracle_step {S : ℕ} {hS : 0 < S}
     (env : String → ℕ) (st : St C.κ) (s : Store)
     (hκ : 1 ≤ C.κ) (hw : WideEnough C) (hG : Good C st) (hK : KeyLaw S hS keyW)
     (hL : ∀ rc ∈ ins.take 2, rc.2.eval kA env * widthAt A kA env rc.1 ≤ C.L) :
-    (Node.run (rgraph C A kA a) kA HB
+    (Node.run (rcircuit C A kA a) kA HB
         (handle C (opre A) o (ins.map fun (r, c) => (r.prefixed ap, c, wexp A r.buf))
           (outs.map fun (r, c) => (r.prefixed ap, c, wexp A r.buf))) env (encS C inst il st s)).run =
       ((Node.run A kA (HA (oracleR (specC S C.κ hS (keyW C.κ) (hC ▸ inst)))) (.oracle o ins outs)
           env s).run.run st).map fun q => q.1.map (encS C inst il q.2) := by
-  change (Node.run (rgraph C A kA a) kA HB (handle C (opre A) o (pre A ins) (pre A outs)) env
+  change (Node.run (rcircuit C A kA a) kA HB (handle C (opre A) o (pre A ins) (pre A outs)) env
     (encS C inst il st s)).run = _
   by_cases hgood : ∃ i, o.toNat? = some i ∧ i < 3
   · obtain ⟨i, ho, hi⟩ := hgood
     have hch := hchs ⟨i, hi⟩
     rw [run_B_ch C A kA a inst il st o i hi ho ins outs env s,
       run_A_ch A kA _ o i hi ho ins outs env s, runA_bind, run_liftA, PMF.bind_map,
-      PMF.map_bind, SigabaNeo.Graph.Ports.runB_bind]
-    apply SigabaNeo.Graph.Ports.pmf_bind_congr
+      PMF.map_bind, SigabaNeo.Circuit.Ports.runB_bind]
+    apply SigabaNeo.Circuit.Ports.pmf_bind_congr
     intro o' ho'
     cases o' with
     | none => simp
@@ -126,13 +126,13 @@ theorem oracle_step {S : ℕ} {hS : 0 < S}
       simp only [Function.comp_apply]
       obtain ⟨X, hX, hXs⟩ := hch A kA a inst il (penv (opre A) env) st s (Program.wordOf xs) hκ hw hG hK
         (wordOf_le_L A kA env s C.L ins hL xs ho')
-      rw [SigabaNeo.Graph.Ports.runB_bind, hX, PMF.bind_bind, runA_lift_bind, PMF.map_bind]
-      apply SigabaNeo.Graph.Ports.pmf_bind_congr
+      rw [SigabaNeo.Circuit.Ports.runB_bind, hX, PMF.bind_bind, runA_lift_bind, PMF.map_bind]
+      apply SigabaNeo.Circuit.Ports.pmf_bind_congr
       intro q hq
       rw [run_liftA, PMF.map_comp]
       calc _ = (X q).bind (fun _ =>
             (WR A kA env outs s q.1).run.map (Option.map (encS C inst il q.2))) :=
-            SigabaNeo.Graph.Ports.pmf_bind_congr _ (fun o ho => by
+            SigabaNeo.Circuit.Ports.pmf_bind_congr _ (fun o ho => by
               obtain ⟨F, rfl, hP⟩ := hXs q hq o ho
               simp only
               rw [run_ansTail C A kA a inst il q.1 q.2 F s env outs hP hw, run_bind_pure'])

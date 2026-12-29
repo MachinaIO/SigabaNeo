@@ -1,22 +1,22 @@
 import SigabaNeoStd.Lattices.PKE.Regev.RunLoop
 
 /-!
-# The laws of the algorithms of the Regev graph
+# The laws of the algorithms of the Regev circuit
 
 `keyGenSpec`, `encSpec` and `decSpec` prove the statements `KeyGenSpec`, `EncSpec` and `DecSpec`
-of `SigabaNeoStd.Lattices.PKE.Regev.Spec`: each algorithm of the graph, run as a program against any
+of `SigabaNeoStd.Lattices.PKE.Regev.Spec`: each algorithm of the circuit, run as a program against any
 stateful oracle, has the law of the scheme's algorithm on the words of keys and ciphertexts.
 
-The proofs run the graph symbolically (`regev_run`), push the run through the oracle
+The proofs run the circuit symbolically (`regev_run`), push the run through the oracle
 interpretation, read the coins as uniform keys, coins and errors (`unif_bits_vec`,
 `unif_bits_err`) and compare the words.
 -/
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
-open SigabaNeo SigabaNeo.DSL SigabaNeo.Graph SigabaNeo.Lattices Cslib Matrix
+open SigabaNeo SigabaNeo.DSL SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix
 open Regev.Math (Zq Vec Mat Cipher Coins unif errors dim width rows noise)
 
 private theorem eval_coins_unif (n : ℕ) :
@@ -143,7 +143,7 @@ theorem encSpec : EncSpec := by
   simp only [Function.comp_def, ← PMF.bind_pure_comp]
   refine congrArg _ (funext fun r => ?_)
   refine congrArg _ (funext fun c => ?_)
-  have hu : ∀ (K v : ℕ), unchunk K [v] = IR.bitsBE K v := fun K v => by simp [unchunk]
+  have hu : ∀ (K v : ℕ), unchunk K [v] = Component.bitsBE K v := fun K v => by simp [unchunk]
   simp only [tmatVec_entries, maskDot_entry, ← vecWord_eq_unchunk, hu, ctWord, zword,
     Regev.Math.encrypt, Regev.Math.shift, Regev.Math.mask, fit_bitsToNats (length_vecWord _),
     fit_bitsToNats (length_bitsBE _ _), bitsToNats_append, List.map_cons, List.map_nil,
