@@ -1,0 +1,404 @@
+{
+  "submission": "AdvancedCryptography.ExpLUT",
+  "problem": "AdvancedCryptography.PE.BranchingProgram.Growing.GrowingBranchingPE",
+  "score": 132138082130087,
+  "order": [
+    "enc",
+    "dec",
+    "keyGen",
+    "setup",
+    "uniqueIR"
+  ],
+  "rates": [
+    [
+      7,
+      8
+    ],
+    [
+      11,
+      7
+    ],
+    [
+      11,
+      7
+    ],
+    [
+      9,
+      6
+    ],
+    [
+      10,
+      7
+    ]
+  ],
+  "uniqueIRCount": 32,
+  "uniqueIRSum": [
+    {
+      "d": 10,
+      "e": 7,
+      "count": 4
+    },
+    {
+      "d": 8,
+      "e": 6,
+      "count": 5
+    },
+    {
+      "d": 7,
+      "e": 5,
+      "count": 5
+    },
+    {
+      "d": 6,
+      "e": 4,
+      "count": 5
+    },
+    {
+      "d": 3,
+      "e": 2,
+      "count": 1
+    },
+    {
+      "d": 2,
+      "e": 2,
+      "count": 3
+    },
+    {
+      "d": 2,
+      "e": 0,
+      "count": 2
+    },
+    {
+      "d": 1,
+      "e": 2,
+      "count": 1
+    },
+    {
+      "d": 1,
+      "e": 1,
+      "count": 6
+    }
+  ],
+  "uniqueIRs": [
+    {
+      "hash": "01ed9a87e97c7c78",
+      "names": [
+        "ScaleG"
+      ],
+      "rate": [
+        10,
+        7
+      ]
+    },
+    {
+      "hash": "11671a4f32b6a594",
+      "names": [
+        "LogMul"
+      ],
+      "rate": [
+        1,
+        2
+      ]
+    },
+    {
+      "hash": "1668718f36432306",
+      "names": [
+        "LutCoefs"
+      ],
+      "rate": [
+        6,
+        4
+      ]
+    },
+    {
+      "hash": "1b2ccdd45f8538fa",
+      "names": [
+        "WordHalf"
+      ],
+      "rate": [
+        1,
+        1
+      ]
+    },
+    {
+      "hash": "2210138918e83396",
+      "names": [
+        "SampleU"
+      ],
+      "rate": [
+        2,
+        2
+      ]
+    },
+    {
+      "hash": "2351de55da50e3d3",
+      "names": [
+        "TableParse"
+      ],
+      "rate": [
+        2,
+        0
+      ]
+    },
+    {
+      "hash": "326ee2f0d39bf28f",
+      "names": [
+        "SampleBox"
+      ],
+      "rate": [
+        8,
+        6
+      ]
+    },
+    {
+      "hash": "53a18905faa742ae",
+      "names": [
+        "Frame"
+      ],
+      "rate": [
+        7,
+        5
+      ]
+    },
+    {
+      "hash": "57b27be5f15686a0",
+      "names": [
+        "MatMulT"
+      ],
+      "rate": [
+        10,
+        7
+      ]
+    },
+    {
+      "hash": "5af3f16d482f8866",
+      "names": [
+        "SampleBit"
+      ],
+      "rate": [
+        2,
+        2
+      ]
+    },
+    {
+      "hash": "628d5a8b7f06bbfe",
+      "names": [
+        "RAdd"
+      ],
+      "rate": [
+        8,
+        6
+      ]
+    },
+    {
+      "hash": "72debf0db4728c0d",
+      "names": [
+        "VecMat"
+      ],
+      "rate": [
+        10,
+        7
+      ]
+    },
+    {
+      "hash": "7c490be49b424896",
+      "names": [
+        "WordSub"
+      ],
+      "rate": [
+        1,
+        1
+      ]
+    },
+    {
+      "hash": "81760b4990626fb9",
+      "names": [
+        "ShortMul"
+      ],
+      "rate": [
+        1,
+        1
+      ]
+    },
+    {
+      "hash": "8652c4f996bcc2ff",
+      "names": [
+        "Aut"
+      ],
+      "rate": [
+        10,
+        7
+      ]
+    },
+    {
+      "hash": "8ac47908c484194d",
+      "names": [
+        "WideDigit"
+      ],
+      "rate": [
+        1,
+        1
+      ]
+    },
+    {
+      "hash": "93a3873aa28c706b",
+      "names": [
+        "ReadFrame"
+      ],
+      "rate": [
+        7,
+        5
+      ]
+    },
+    {
+      "hash": "940f49df88da2f17",
+      "names": [
+        "Unpack"
+      ],
+      "rate": [
+        7,
+        5
+      ]
+    },
+    {
+      "hash": "95b88a533e7ab62a",
+      "names": [
+        "RotBlocks"
+      ],
+      "rate": [
+        6,
+        4
+      ]
+    },
+    {
+      "hash": "9e8c7d238e92eeed",
+      "names": [
+        "Mask"
+      ],
+      "rate": [
+        7,
+        5
+      ]
+    },
+    {
+      "hash": "9fb7aae1a79370ed",
+      "names": [
+        "Decode"
+      ],
+      "rate": [
+        3,
+        2
+      ]
+    },
+    {
+      "hash": "a51fb91df5523918",
+      "names": [
+        "Field"
+      ],
+      "rate": [
+        2,
+        0
+      ]
+    },
+    {
+      "hash": "b90201e2a98c63cf",
+      "names": [
+        "SampleCBD"
+      ],
+      "rate": [
+        6,
+        4
+      ]
+    },
+    {
+      "hash": "bd8115ee5308b99c",
+      "names": [
+        "MonoMul"
+      ],
+      "rate": [
+        6,
+        4
+      ]
+    },
+    {
+      "hash": "bf388e3e1a37a41c",
+      "names": [
+        "Pack"
+      ],
+      "rate": [
+        7,
+        5
+      ]
+    },
+    {
+      "hash": "c8441a52bc9a8212",
+      "names": [
+        "GDec"
+      ],
+      "rate": [
+        8,
+        6
+      ]
+    },
+    {
+      "hash": "e0715392d407dbfa",
+      "names": [
+        "EncBit"
+      ],
+      "rate": [
+        6,
+        4
+      ]
+    },
+    {
+      "hash": "e4c611fb2e8acfbe",
+      "names": [
+        "PaddedFlood"
+      ],
+      "rate": [
+        1,
+        1
+      ]
+    },
+    {
+      "hash": "f5a2d67633fd9074",
+      "names": [
+        "WordAdd"
+      ],
+      "rate": [
+        1,
+        1
+      ]
+    },
+    {
+      "hash": "f9ce69a86e1a4a37",
+      "names": [
+        "InBox"
+      ],
+      "rate": [
+        8,
+        6
+      ]
+    },
+    {
+      "hash": "fbe973b0b7ae547e",
+      "names": [
+        "RSub"
+      ],
+      "rate": [
+        8,
+        6
+      ]
+    },
+    {
+      "hash": "fd5d2495f5b0ddcc",
+      "names": [
+        "Const"
+      ],
+      "rate": [
+        2,
+        2
+      ]
+    }
+  ]
+}

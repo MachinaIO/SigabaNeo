@@ -1,0 +1,359 @@
+{
+  "submission": "AdvancedCryptography.ExpLUT",
+  "problem": "AdvancedCryptography.PE.BranchingProgram.Growing.GrowingBranchingPE",
+  "score": 510672148890112,
+  "order": [
+    "enc",
+    "dec",
+    "keyGen",
+    "setup",
+    "uniqueIR"
+  ],
+  "rates": [
+    [
+      29,
+      0
+    ],
+    [
+      29,
+      0
+    ],
+    [
+      32,
+      0
+    ],
+    [
+      32,
+      0
+    ],
+    [
+      32,
+      0
+    ]
+  ],
+  "uniqueIRCount": 26,
+  "uniqueIRSum": [
+    {
+      "d": 32,
+      "e": 0,
+      "count": 3
+    },
+    {
+      "d": 28,
+      "e": 0,
+      "count": 4
+    },
+    {
+      "d": 26,
+      "e": 0,
+      "count": 2
+    },
+    {
+      "d": 24,
+      "e": 0,
+      "count": 5
+    },
+    {
+      "d": 20,
+      "e": 0,
+      "count": 1
+    },
+    {
+      "d": 16,
+      "e": 0,
+      "count": 1
+    },
+    {
+      "d": 14,
+      "e": 0,
+      "count": 2
+    },
+    {
+      "d": 13,
+      "e": 0,
+      "count": 1
+    },
+    {
+      "d": 12,
+      "e": 0,
+      "count": 4
+    },
+    {
+      "d": 6,
+      "e": 0,
+      "count": 1
+    },
+    {
+      "d": 2,
+      "e": 0,
+      "count": 1
+    },
+    {
+      "d": 0,
+      "e": 2,
+      "count": 1
+    }
+  ],
+  "uniqueIRs": [
+    {
+      "hash": "01ed9a87e97c7c78",
+      "names": [
+        "ScaleG"
+      ],
+      "rate": [
+        28,
+        0
+      ]
+    },
+    {
+      "hash": "1668718f36432306",
+      "names": [
+        "LutCoefs"
+      ],
+      "rate": [
+        12,
+        0
+      ]
+    },
+    {
+      "hash": "2210138918e83396",
+      "names": [
+        "SampleU"
+      ],
+      "rate": [
+        26,
+        0
+      ]
+    },
+    {
+      "hash": "2351de55da50e3d3",
+      "names": [
+        "TableParse"
+      ],
+      "rate": [
+        2,
+        0
+      ]
+    },
+    {
+      "hash": "326ee2f0d39bf28f",
+      "names": [
+        "SampleBox"
+      ],
+      "rate": [
+        24,
+        0
+      ]
+    },
+    {
+      "hash": "53a18905faa742ae",
+      "names": [
+        "Frame"
+      ],
+      "rate": [
+        28,
+        0
+      ]
+    },
+    {
+      "hash": "57b27be5f15686a0",
+      "names": [
+        "MatMulT"
+      ],
+      "rate": [
+        32,
+        0
+      ]
+    },
+    {
+      "hash": "5af3f16d482f8866",
+      "names": [
+        "SampleBit"
+      ],
+      "rate": [
+        28,
+        0
+      ]
+    },
+    {
+      "hash": "628d5a8b7f06bbfe",
+      "names": [
+        "RAdd"
+      ],
+      "rate": [
+        24,
+        0
+      ]
+    },
+    {
+      "hash": "72debf0db4728c0d",
+      "names": [
+        "VecMat"
+      ],
+      "rate": [
+        32,
+        0
+      ]
+    },
+    {
+      "hash": "8652c4f996bcc2ff",
+      "names": [
+        "Aut"
+      ],
+      "rate": [
+        32,
+        0
+      ]
+    },
+    {
+      "hash": "8bfec39235b6099a",
+      "names": [
+        "GInvT"
+      ],
+      "rate": [
+        20,
+        0
+      ]
+    },
+    {
+      "hash": "940f49df88da2f17",
+      "names": [
+        "Unpack"
+      ],
+      "rate": [
+        14,
+        0
+      ]
+    },
+    {
+      "hash": "95b88a533e7ab62a",
+      "names": [
+        "RotBlocks"
+      ],
+      "rate": [
+        12,
+        0
+      ]
+    },
+    {
+      "hash": "9e8c7d238e92eeed",
+      "names": [
+        "Mask"
+      ],
+      "rate": [
+        13,
+        0
+      ]
+    },
+    {
+      "hash": "9fb7aae1a79370ed",
+      "names": [
+        "Decode"
+      ],
+      "rate": [
+        6,
+        0
+      ]
+    },
+    {
+      "hash": "a51fb91df5523918",
+      "names": [
+        "Field"
+      ],
+      "rate": [
+        28,
+        0
+      ]
+    },
+    {
+      "hash": "b90201e2a98c63cf",
+      "names": [
+        "SampleCBD"
+      ],
+      "rate": [
+        24,
+        0
+      ]
+    },
+    {
+      "hash": "bd8115ee5308b99c",
+      "names": [
+        "MonoMul"
+      ],
+      "rate": [
+        12,
+        0
+      ]
+    },
+    {
+      "hash": "bf388e3e1a37a41c",
+      "names": [
+        "Pack"
+      ],
+      "rate": [
+        14,
+        0
+      ]
+    },
+    {
+      "hash": "c8441a52bc9a8212",
+      "names": [
+        "GDec"
+      ],
+      "rate": [
+        16,
+        0
+      ]
+    },
+    {
+      "hash": "cea8d0434671d1db",
+      "names": [
+        "SampleFlood"
+      ],
+      "rate": [
+        26,
+        0
+      ]
+    },
+    {
+      "hash": "e0715392d407dbfa",
+      "names": [
+        "EncBit"
+      ],
+      "rate": [
+        12,
+        0
+      ]
+    },
+    {
+      "hash": "f9ce69a86e1a4a37",
+      "names": [
+        "InBox"
+      ],
+      "rate": [
+        24,
+        0
+      ]
+    },
+    {
+      "hash": "fbe973b0b7ae547e",
+      "names": [
+        "RSub"
+      ],
+      "rate": [
+        24,
+        0
+      ]
+    },
+    {
+      "hash": "fd5d2495f5b0ddcc",
+      "names": [
+        "Const"
+      ],
+      "rate": [
+        0,
+        2
+      ]
+    }
+  ]
+}
