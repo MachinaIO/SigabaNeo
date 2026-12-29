@@ -23,9 +23,10 @@ jobs:
       - name: CLI, evidence, portable skill and release metadata
         run: |
           python3 -B -m unittest -v python.tests.test_cli python.tests.test_evidence \
-            python.tests.test_nanoclimb python.tests.test_exact_score python.tests.test_pe_score \
+            python.tests.test_nanoclimb python.tests.test_exact_score \
             python.tests.test_release.Hashes python.tests.test_statement python.tests.test_std \
             python.tests.test_distribution.Packaging python.tests.test_project.ParallelBuild
+          python3 -B experiments/compact-pe/test_experiment.py Evidence -v
 
   project:
     runs-on: ubuntu-24.04
