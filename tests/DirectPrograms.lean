@@ -77,7 +77,7 @@ def mixed : Implementation where
 #guard ((mul 3 6).toNet 6 6).eval 63 = 49
 #guard ((mux 4).toNet 9 4).eval 27 = 13
 #guard ((mulMod 3).toNet 9 3).eval (7*64+4*8+6) = 3
-#guard ((field 8 4 2 1 2 1).toNet 12 7).schedule.count = 3073
+#guard ((field 8 4 2 1 2 1).toNet 12 7).schedule.count = 2044
 
 -- Dynamic stopping cannot be billed as if all rounds ran.
 #guard (Direct.count ⟨adv,0,adv.sizeEnv 0,Direct.library⟩

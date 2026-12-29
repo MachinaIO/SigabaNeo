@@ -76,6 +76,20 @@ example : AdvancedCryptography.ExpLUT.data.circuit = AdvancedCryptography.ExpLUT
 
 example : AdvancedCryptography.ExpLUT.data.Realized := AdvancedCryptography.ExpLUT.1.1.2.2
 
+-- The registered controllers charge the actual compiled packet for every history length.
+open Circuit.Direct AdvancedCryptography.ExpLUT.Arch in
+example (k n : Nat) (a : GrowingBranchingPE.Alg) :
+    (AdvancedCryptography.ExpLUT.data.controllers k a).gates n =
+      (Compiler.generate (coinValue 0) explut k (GrowingBranchingPE.sig a).name n).render.work :=
+  Compiler.driver_gates _ _ _ _ _
+
+-- Check the simulator as well as the algorithms exposed by the problem.
+open Circuit.Direct AdvancedCryptography.ExpLUT.Arch in
+example (s k : Nat) :
+    ((Compiler.driver (coinValue 0) (explutCircuit s) k "Sim").controller (ops := 0)).Implements
+      ⟨explutCircuit s,"Sim",k⟩ :=
+  Compiler.driver_correct _ (NAND.supported s) _ _
+
 example : AdvancedCryptography.ExpLUT.data.paper = AdvancedCryptography.ExpLUT.Arch.Paper.book :=
   rfl
 

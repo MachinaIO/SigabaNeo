@@ -85,9 +85,26 @@ def check : IO Unit := do
       compareKernel Field [8,4,2,j,3,0] [frameData,[l]]
       compareKernel Field [8,4,2,j,2,1] [frameData,[l]]
   compareKernel Field [3,2,1,0,3,0] [[1,0,1],[3]]
+  -- An empty first field followed by an unterminated second field.
+  compareKernel Field [3,2,1,0,1,0] [[0,1,0],[3]]
+  compareKernel Field [4,3,1,0,1,0] [[0,1,0,0],[3]]
+  for l in [:8] do
+    for x in [:16] do
+      let word := (List.range 4).map fun j => ((x : Nat).testBit j).toNat
+      compareKernel Field [4,3,1,0,2,0] [word,[l]]
+      compareKernel Field [4,3,2,1,1,1] [word,[l]]
+  compareKernel TableParse [0,2,2,8,4] [frameData,[8]]
+  compareKernel TableParse [1,2,0,8,4] [frameData,[0]]
+  compareKernel TableParse [1,0,1,0,0] [[],[0]]
   compareKernel TableParse [1,2,1,8,4] [frameData,[8]]
   compareKernel TableParse [1,2,1,256,9] [List.replicate 256 1,[256]]
   compareKernel TableParse [3,2,2,8,4] [frameData,[5]]
+  -- Three states need ten address bits. The last 256 addresses repeat
+  -- the first 256, including their output bits.
+  let valid := (List.range 1024).map fun i => (i%768)%5%2
+  compareKernel TableParse [3,3,1,1024,11] [valid,[1024]]
+  compareKernel TableParse [3,3,1,1024,11] [valid.set 768 1,[1024]]
+  compareKernel TableParse [3,3,1,1024,11] [valid,[1023]]
 
 #eval check
 end SigabaNeo.Tests.DirectNAND

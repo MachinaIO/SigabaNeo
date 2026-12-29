@@ -53,7 +53,7 @@ bits is `4 * w * floor(n / 2)`. The theorems `query_return` and
 
 ## Direct NAND circuits
 
-To count the gates installed for each algorithm at a concrete index, run
+To count the gates of an open assembly at a concrete index, run
 
 ```sh
 bin/sigaba circuit cost --module SigabaNeoStd.Lattices.PKE.Regev \
@@ -88,6 +88,26 @@ stopping times produce errors. The `evaluatedSizes` field records the
 actual sizes used, including any fixed parameters.
 
 ### Verification boundary
+
+ExpLUT, Schoolbook and Transform register controllers from the
+[structural compiler](../SigabaNeoStd/Circuit/Direct/Compiler/Program.lean).
+`Compiler.driver_correct` covers every input word and every prefix of
+random replies. The compiler expands subcircuits and public loop bounds.
+It routes the buffers and builds NAND blocks for calls, conditions, length
+checks and output framing. A missing kernel leaves an unsolved
+`HasKernel` goal. Unsupported node forms cannot obtain a
+`SupportedProgram` proof. The compiler never enumerates input words.
+`Compiler.driver_gates` equates the controller count to the generated
+packet's exact NAND count for each transcript length.
+
+[ExpLUT's coverage theorem](../AdvancedCryptography/PE/ExpLUT/Direct/Program.lean)
+checks all six subcircuits, the four public algorithms and the simulator
+at every state width. Field parsing scans the input once to record the
+selected field's endpoints, then shifts and masks its data. Table parsing
+reconstructs the canonical transition and output tables, checks the length
+and all padding, and routes the entries to the requested output width.
+[Schoolbook and Transform](../SigabaNeoStd/Circuit/Examples/PolyMulDirect.lean)
+use the same compiler with certified scalar arithmetic kernels.
 
 All three Regev algorithms use direct NAND controllers in the submission.
 [`keyDriver_correct`](../SigabaNeoStd/Lattices/PKE/Regev/DirectKey.lean),
@@ -143,7 +163,8 @@ one after each reply. Its equality to the flattened gate list is
 | --- | --- |
 | [Controller](../SigabaNeo/Trusted/Circuit/Controller.lean) | controller interface, traces and the joint law |
 | [Constant](../SigabaNeoDSL/Constant.lean) | zero-gate controller and constancy proof obligation |
-| [Synthesis](../SigabaNeoDSL/Synthesis.lean) | explicit reference witnesses for existing registry proofs |
+| [Compiler](../SigabaNeoStd/Circuit/Direct/Compiler/Program.lean) | structural compilation to NAND controllers and correctness for every reply prefix |
+| [ExpLUT](../AdvancedCryptography/PE/ExpLUT/Direct/Program.lean) | direct kernels for every call in all six subcircuits and all five algorithms |
 | [Direct blocks](../SigabaNeoStd/Circuit/Direct/Basic.lean) | primitive operations, evaluation and gate schedules |
 | [Arithmetic](../SigabaNeoStd/Circuit/Direct/Arithmetic.lean) | arbitrary widths, extended subtraction, multiplication and restoring remainder |
 | [Products](../SigabaNeoStd/Circuit/Direct/Products.lean) | dot product and decryption data path |

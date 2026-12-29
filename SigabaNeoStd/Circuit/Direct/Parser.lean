@@ -17,71 +17,97 @@ def padded (n w : Nat) :=
   let d := max w (n.log2+1)
   via (append (n+w) (pins 0) (literal 0)) (pad n d)
 
-/-- The scan state is a pending data bit, completed word count, start
-offset and end offset. A terminator advances the count. -/
-def fieldStep (w j : Nat) :=
-  let p := 1+3*w
-  let input := wire p
-  let index := wire (p+1)
-  let len := wire (p+1+w)
-  let active := binary w (lt w) index len
-  let atTag := band active (inv (wire 0))
-  let close := band atTag (inv input)
-  let cnt := wire 1
-  let count := binary w (add w) cnt (pair 1 close (constant 0))
+/-- The input layout is close, tag, active, pending, open, word count,
+start, stop, input bit, index, length. All uses share the three flags. -/
+def fieldAdvance (w j : Nat) :=
+  let cnt := wire 5
+  let index := wire (5+3*w+1)
+  let bit := wire (5+3*w)
+  let count := binary w (add w) cnt (pair 1 (wire 0) (constant 0))
   let update := fun (target : Nat) (val old : Block) =>
-    seq (pair 1 (band close (seq cnt (isValue w target))) (pair w val old)) (mux w)
+    seq (pair 1 (band (wire 0) (seq cnt (isValue w target))) (pair w val old)) (mux w)
   let start := if j = 0 then constant 0 else
-    update (j-1) (binary w (add w) index (constant 1)) (wire (1+w))
-  let stop := update j index (wire (1+2*w))
-  pair 1 (band atTag input) (pair w count (pair w start stop))
+    update (j-1) (binary w (add w) index (constant 1)) (wire (5+w))
+  let stop := update j index (wire (5+2*w))
+  let pending := choose (wire 2) (band (inv (wire 3)) bit) (wire 3)
+  let opened := choose (wire 1) bit (wire 4)
+  pair 1 pending (pair 1 opened (pair w count (pair w start stop)))
+
+/-- A pending bit waits for the data after a tag. An open field still
+needs a terminator, even if its last data bit has already been read. -/
+def fieldStep (w j : Nat) :=
+  let s := 2+3*w
+  bind 1 (binary w (lt w) (wire (s+1)) (wire (s+1+w))) <|
+    bind 1 (band (wire 0) (inv (wire 1))) <|
+      bind 1 (band (wire 0) (inv (wire (2+s)))) (fieldAdvance w j)
+
+def fieldScan (n v w j : Nat) :=
+  fold n (2+3*w) (constant 0)
+    (fun i => append 1 (pins i) (append w (literal i) (append v (pins n) (literal 0))))
+    (fieldStep w j)
+
+def fieldOutput (n v w m exact : Nat) :=
+  let sizeOK := if exact = 1 then isValue w m else
+    if m ≥ 2^w-1 then constant 1 else inv (before w m)
+  let ok := band (wire 0) (seq (wire 1) sizeOK)
+  let data := via (append m (fun i =>
+    if 2*i+1 < n then .input (1+w+2*i+1) else .lit false) (pins 1)) (padded m w)
+  seq (pair 1 ok (pair m data (pair v (wire 1) (constant 1)))) (mask (m+v+1))
+
+def fieldParse (n v w count m exact : Nat) :=
+  let s := 2+3*w
+  let valid := band (inv (bor (wire 0) (wire 1))) (seq (wire 2) (isValue w count))
+  let len := seq (binary w (sub w) (wire (2+2*w)) (wire (2+w))) (wire 1)
+  let off := seq (pair n (wire s) (wire (2+w))) (shiftRight n w)
+  seq (pair 1 valid (pair w (pair (w-1) len (constant 0)) off)) (fieldOutput n v w m exact)
 
 def field (n v count j m exact : Nat) :=
   if j ≥ count ∨ count > n then constant 0 else
   let w := max v (n.log2+1)
-  let s := 1+3*w
-  let scan := fold n s (constant 0)
-    (fun i => append 1 (pins i) (append w (literal i) (append v (pins n) (literal 0))))
-    (fieldStep w j)
-  let valid := band (inv (wire 0)) (seq (wire 1) (isValue w count))
-  let len := seq (binary w (sub w) (wire (1+2*w)) (wire (1+w))) (wire 1)
-  let off := seq (pair n (wire s) (wire (1+w))) (shiftRight n w)
-  let parse := seq (pair 1 valid (pair w (pair (w-1) len (constant 0)) off)) <|
-    let sizeOK := if exact = 1 then isValue w m else
-      if m ≥ 2^w-1 then constant 1 else inv (before w m)
-    let ok := band (wire 0) (seq (wire 1) sizeOK)
-    let data := via (append m (fun i =>
-      if 2*i+1 < n then .input (1+w+2*i+1) else .lit false) (pins 1)) (padded m w)
-    seq (pair 1 ok (pair m data (pair v (wire 1) (constant 1)))) (mask (m+v+1))
-  bind s scan parse
+  bind (2+3*w) (fieldScan n v w j) (fieldParse n v w count m exact)
 
 /-- Low bits of a canonical address select the state. The quotient
 selects the symbol, reduced modulo 256. These are public indices. -/
 def address (s i : Nat) := s * (i/s%256) + i%s
 
+def tableInput (n v : Nat) :=
+  pair n (padded n v) (seq (wire n) (limit v n))
+
+/-- Reconstruct the canonical table from a zero-extended input. The final
+layer stores one bit per address, not a state index. -/
+def tableCanonical (s a t n : Nat) :=
+  let r := 2^a
+  let d := t*r*a
+  let raw := wires fun i => if i < n then .input i else .lit false
+  seq raw <| pair d
+    (batch (t*r) a (fun i => pins ((i/r*r + address s (i%r))*a))
+      (reduceBy a a s))
+    (wires fun i => .input (d+address s i))
+
+def tableCheck (l n v : Nat) :=
+  if l > n then constant 0 else
+  band (seq (wire (l+n)) (isValue v l))
+    (via (append l (pins 0) (pins l)) (eq l))
+
+/-- Project the requested entry width, including truncation or zero extension. -/
+def tableEntries (s a b t : Nat) :=
+  let r := 2^a
+  let w := 2^b
+  let d := t*r*a
+  wires fun i =>
+    let layer := i/b/w
+    let u := address s (i/b%w)
+    if layer = t then if i%b = 0 then .input (d+u) else .lit false
+    else if i%b < a then .input ((layer*r+u)*a+i%b) else .lit false
+
 def table (s b t n v : Nat) :=
   if s = 0 ∨ t = 0 then constant 0 else
   let a := (s*256-1).log2+1
   let r := 2^a
-  let w := 2^b
-  let d := (t-1)*r*a
-  let l := d+r
-  let prepare := pair n (padded n v) (seq (wire n) (limit v n))
-  let raw := wires fun i => if i < n then .input i else .lit false
-  let canonical := seq raw <| pair d
-    (batch ((t-1)*r) a (fun i => pins ((i/r*r + address s (i%r))*a))
-      (reduceBy a a s))
-    (wires fun i => .input (d+address s i))
-  let check := if l > n then constant 0 else
-    band (seq (wire (l+n)) (isValue v l))
-      (via (append l (pins 0) (pins l)) (eq l))
-  let entries := wires fun i =>
-    let layer := i/b/w
-    let u := address s (i/b%w)
-    if layer = t-1 then if i%b = 0 then .input (d+u) else .lit false
-    else if i%b < a then .input ((layer*r+u)*a+i%b) else .lit false
+  let l := (t-1)*r*a+r
   let mode := wires fun i => .lit (i+1 = t)
-  seq prepare (bind l canonical (pair 1 check (pair (t*w*b) entries mode)))
+  seq (tableInput n v) (bind l (tableCanonical s a (t-1) n)
+    (pair 1 (tableCheck l n v) (pair (t*2^b*b) (tableEntries s a b (t-1)) mode)))
 
 /-- Read a region and retain the original logical length even when
 the destination data bus is shorter. -/
