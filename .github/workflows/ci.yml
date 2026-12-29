@@ -57,7 +57,7 @@ jobs:
             SigabaNeoStd.Tests.Submission.Schoolbook SigabaNeoStd.Tests.Submission.Transform
           lake build SigabaNeoStd.Circuit.Interaction SigabaNeoDSL.Tests.Submission.Immediate SigabaNeoStd.Circuit.Examples.Compose \
             SigabaNeoStd.Circuit.Examples.FixedSubmission SigabaNeoStd.Circuit.Examples.Fixed \
-            SigabaNeoStd.Circuit.Bridge SigabaNeoStd.Circuit.Direct.Assemble \
+            SigabaNeoStd.Circuit.Bridge SigabaNeoStd.Circuit.Direct.Assemble SigabaNeoStd.Circuit.Direct.Codec \
             SigabaNeoStd.Circuit.Direct.Copy SigabaNeoStd.Lattices.PKE.Regev.Direct \
             SigabaNeoStd.Lattices.PKE.Regev.DirectDrivers SigabaNeoStd.Lattices.PKE.Regev.DirectNoise
           lake env lean tests/Circuit.lean

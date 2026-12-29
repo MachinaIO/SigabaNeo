@@ -98,7 +98,11 @@ checks and output framing. A missing kernel leaves an unsolved
 `HasKernel` goal. Unsupported node forms cannot obtain a
 `SupportedProgram` proof. The compiler never enumerates input words.
 `Compiler.driver_gates` equates the controller count to the generated
-packet's exact NAND count for each transcript length.
+packet's exact NAND count for each transcript length. The
+[two-sample regression](../tests/DirectPrograms.lean) checks the controller
+before every one-bit reply and after the last reply, for both orientations
+of the random-bit encoding. It also checks that the generated circuit for a
+255-bit transcript has 74,938 NAND gates.
 
 [ExpLUT's coverage theorem](../AdvancedCryptography/PE/ExpLUT/Direct/Program.lean)
 checks all six subcircuits, the four public algorithms and the simulator

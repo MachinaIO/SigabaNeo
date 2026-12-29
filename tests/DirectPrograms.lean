@@ -1,3 +1,6 @@
+import SigabaNeoStd.Circuit.Direct.Codec
+import SigabaNeoStd.Tests.Submission.Schoolbook
+import SigabaNeoStd.Tests.Submission.Transform
 import SigabaNeoStd.Circuit.Direct.Assemble
 import SigabaNeoStd.Circuit.Direct.Correct
 import SigabaNeoStd.Circuit.Examples.PolyMulDirect
@@ -86,10 +89,62 @@ def mixed : Implementation where
 -- Pattern matching the display name of a missing block cannot give a free circuit.
 #guard (Direct.library "Unknown" []).isNone
 
--- Feed distinct words to each input of the same compiler used by the
--- controllers. Exercise successful computations as well as early rejection.
 open SigabaNeo.Circuit.Direct.Compiler
 
+-- Check the actual installed circuits for every framed length.
+open SigabaNeo.DSL.Tests SigabaNeo.Tests.Submission in
+example (k n : Nat) (a : AnyProduct.Alg) :
+    (Schoolbook.data.controllers k a).gates n =
+      (generate (coinValue 0) PolyMul.schoolbook k (AnyProduct.sig a).name n).render.work :=
+  driver_gates _ _ _ _ _
+
+open SigabaNeo.DSL.Tests SigabaNeo.Tests.Submission in
+example (k n : Nat) (a : AnyProduct.Alg) :
+    (Transform.data.controllers k a).gates n =
+      (generate (coinValue 0) PolyMul.ntt k (AnyProduct.sig a).name n).render.work :=
+  driver_gates _ _ _ _ _
+
+-- Sample two independent words. The selector reads the original input
+-- after the draws, so the input and both segments of the reply tape matter.
+def chooseSample : Implementation where
+  name := "two draws"
+  buffers := [⟨"s",1,1⟩,⟨"a",1,2⟩,⟨"b",1,2⟩,⟨"y",1,2⟩]
+  algorithms := [{
+    name := "pick", inputs := ["s"], outputs := ["y"],
+    body := .seq [
+      .call ⟨Ops.Uniform,Ops.Uniform.tm⟩ [1,2] [] [{buf := "a"}],
+      .call ⟨Ops.Uniform,Ops.Uniform.tm⟩ [1,2] [] [{buf := "b"}],
+      .select {buf := "y"} {buf := "s"} {buf := "a"} {buf := "b"}]}]
+
+theorem choose_supported : SupportedProgram chooseSample := by
+  simp only [SupportedProgram,Subprograms,chooseSample,List.mem_cons,List.not_mem_nil,
+    or_false,forall_eq,IsEmpty.forall_iff,Supported,SupportedList,and_true]
+  exact ⟨fun _ => trivial,kernel_uniform,kernel_uniform⟩
+
+example : ((driver (coinValue 0) chooseSample 0 "pick").controller (ops:=0)).Implements
+    ⟨chooseSample,"pick",0⟩ :=
+  driver_correct _ choose_supported _ _
+
+def samplePrefixes : IO Unit := do
+  let answers := [false,true,true,false]
+  for flip in [false,true] do
+    let d := driver flip chooseSample 0 "pick"
+    for selectFirst in [true,false] do
+      for n in [:5] do
+        let history := [selectFirst] :: (answers.take n).map fun b => [b ^^ flip]
+        let out := if selectFirst then answers.take 2 else answers.drop 2
+        let e : Event 0 := if n < 4 then .inr (.inl 1) else .inl out
+        let actual := (d.controller (ops:=0)).read history
+        unless actual == eventCode e do
+          throw <| IO.userError s!"Unexpected sample event at prefix {n}, got {actual}"
+
+#eval samplePrefixes
+
+-- Fix the gate count at a transcript length too large for input enumeration.
+#guard (generate false chooseSample 0 "pick" 255).render.work == 74938
+
+-- Feed distinct words to each input of the same compiler used by the
+-- controllers. Exercise successful computations as well as early rejection.
 def checkProduct (g : Implementation) (args : List (Array Nat))
     (expected : Option (List Nat)) : IO Unit := do
   let some a := g.algorithm? "Mul" | throw (IO.userError "missing Mul")

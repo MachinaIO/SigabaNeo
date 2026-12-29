@@ -49,7 +49,7 @@ theorem eval_bits {R : Type*} [CommRing R] (x : ι → Bool) (c : Circuit ι) :
     rcases Bool.eq_false_or_eq_true (a.evalBool x) with ha | ha <;>
       rcases Bool.eq_false_or_eq_true (b.evalBool x) with hb | hb <;> simp [ha, hb]
 
-/-! ### Every Boolean function is a circuit -/
+/-! ### NAND operations and structural substitution -/
 
 /-- The constant `0`. -/
 def zero : Circuit ι := nand one one
