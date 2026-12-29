@@ -93,10 +93,10 @@ def exactJson (g : Implementation) (info : EnvInfo) (index : Option ℕ)
   return result.setObjVal! "algorithms" (.arr algorithms)
 
 /-- Keep the search path independent of paper size. Reduce only the requested
-specialization, using the problem's names and the expanded graphs. -/
+specialization, using the problem's names and the expanded circuits. -/
 def fixedCosts (p : Fixed.Problem) (u : Fixed.Submission p) (k : Nat) :
     List (String × Nat) :=
-  (List.finRange p.count).map fun i => ((p.sig k i).name, (u.graphs k i).work)
+  (List.finRange p.count).map fun i => ((p.sig k i).name, (u.circuits k i).work)
 
 private def fixedReport (c : Name) (k : Nat) (selected : Option (List String)) :
     CoreM Json := do

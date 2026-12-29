@@ -110,9 +110,9 @@ def _validate(response: dict, request: dict) -> dict:
                     and page["arguments"] and page["equations"] and page["outputs"], "paper page")
         if paper.get("model") == "fixed":
             require(paper["mode"] == "equations" and type(paper.get("index")) is int
-                    and paper["index"] >= 0 and paper["pages"], "fixed graph")
+                    and paper["index"] >= 0 and paper["pages"], "fixed circuit")
             for page in paper["pages"]:
-                require(type(page.get("subgraph")) is bool and page["algorithm"].isascii()
+                require(type(page.get("subcircuit")) is bool and page["algorithm"].isascii()
                         and page["algorithm"].isalpha()
                         and all(type(page.get(k)) is int and page[k] >= 0
                                 for k in ("work", "span", "coins"))
@@ -143,16 +143,16 @@ def _check(runtime: Runtime, scratch: Path, library: Path, info: dict,
 def fixed_document(paper: dict) -> bytes:
     """Render the kernel's fixed specialization without invoking TeX."""
     if paper.get("model") != "fixed":
-        raise Failure("paper", "expected a fixed-graph submission")
+        raise Failure("paper", "expected a fixed-circuit submission")
     lines = [r"\documentclass[11pt]{article}", r"\usepackage{amsmath,amssymb,mathtools}",
              r"\usepackage[margin=28mm]{geometry}", r"\begin{document}",
              r"\section*{Construction at $\kappa=" + str(paper["index"]) + "$}",
              r"Each call uses fresh uniform bits. Static wiring is free. "
              r"Work counts two-input NAND gates with multiplicity."]
-    for is_subgraph in (False, True):
-        pages = [p for p in paper["pages"] if p["subgraph"] == is_subgraph]
-        if is_subgraph and pages:
-            lines.append(r"\section*{Subgraphs}")
+    for is_subcircuit in (False, True):
+        pages = [p for p in paper["pages"] if p["subcircuit"] == is_subcircuit]
+        if is_subcircuit and pages:
+            lines.append(r"\section*{Subcircuits}")
         for page in pages:
             call = r"\mathsf{" + page["algorithm"] + "}(" + ", ".join(page["arguments"]) + ")"
             lines.append(r"\medskip\par\noindent $" + call + r"\colon " + page["signature"] + "$")
@@ -161,7 +161,7 @@ def fixed_document(paper: dict) -> bytes:
             lines += [r"\[\begin{gathered}", " \\\\\n".join(rows), r"\end{gathered}\]",
                       f"Work {page['work']} NAND, scheduled span {page['span']}, "
                       f"random bits {page['coins']}." + r"\par"]
-    lines += [r"\section*{Graph definitions}", r"\small\raggedright",
+    lines += [r"\section*{Circuit definitions}", r"\small\raggedright",
               r"Input wires are numbered from the last argument ($v_0$). "
               r"Sequential stages restart wire numbering. "
               r"A scan uses its first cell once, then its other cell on the remaining bits."]
@@ -268,7 +268,7 @@ def run(*, project: Path | None, module: str, theorem: str = "", against: Path |
             if write_tex is not None or check_tex is not None:
                 document = fixed_document(evidence["paper"])
                 if check_tex is not None and check_tex.read_bytes() != document:
-                    raise Failure("paper", "TeX differs from the verified graph", rejected=True)
+                    raise Failure("paper", "TeX differs from the verified circuit", rejected=True)
                 if write_tex is not None:
                     with write_tex.open("xb") as f:
                         f.write(document)

@@ -35,8 +35,8 @@ def _options(parser: Parser, *, theorem: bool):
         parser.add_argument("--theorem", required=True, help="fully qualified closed submission")
         parser.add_argument("--against", type=Path, help="caller-approved external problem snapshot")
         paper = parser.add_mutually_exclusive_group()
-        paper.add_argument("--write-tex", type=Path, help="write a new verified fixed-graph document")
-        paper.add_argument("--check-tex", type=Path, help="compare a fixed-graph document byte for byte")
+        paper.add_argument("--write-tex", type=Path, help="write a new verified circuit document")
+        paper.add_argument("--check-tex", type=Path, help="compare a circuit document byte for byte")
         parser.add_argument("--ledger", action="store_true",
                             help="check assumption hashes and premise eligibility against AssumptionLedger")
     else:
@@ -85,6 +85,17 @@ def _dispatch(argv: list[str]) -> tuple[int, dict]:
     verify = actions.add_parser("verify", help="independently verify a named submission",
                                 allow_abbrev=False)
     _options(verify, theorem=True)
+    circuit = actions.add_parser("circuit", help="exact NAND counts for circuit submissions",
+                                 allow_abbrev=False)
+    cost = circuit.add_subparsers(dest="operation").add_parser(
+        "cost", help="count NAND gates at a concrete index", allow_abbrev=False)
+    cost.set_defaults(implementation=None, defer_steps=False)
+    cost.add_argument("--project", type=Path)
+    cost.add_argument("--module", required=True, help="Lean module declaring the submission")
+    cost.add_argument("--submission", required=True, help="closed circuit submission theorem")
+    cost.add_argument("--kappa", required=True, type=int)
+    cost.add_argument("--timeout", type=float, default=900)
+    cost.add_argument("--json", action="store_true")
     actions.add_parser("graph", help="reports, exact costs, web pages and IR diffs of implementation graphs",
                        allow_abbrev=False)
     actions.add_parser("ledger", help="audit AssumptionLedger, check append-only updates or check submission eligibility",
@@ -125,6 +136,12 @@ def _dispatch(argv: list[str]) -> tuple[int, dict]:
     if argv == ["--version", "--json"]:
         argv = ["version", "--json"]
     args = parser.parse_args(argv)
+    if args.command == "circuit":
+        if args.operation is None:
+            circuit.print_help()
+            return 0, {}
+        import sigaba_graph
+        return sigaba_graph.run_cost(args, circuit=True)
     if args.command == "verify":
         del args.version
         return sigaba_verify.run(**_arguments(args))

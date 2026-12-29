@@ -1,4 +1,4 @@
-import SigabaNeo.Trusted.Fixed.Graph
+import SigabaNeo.Trusted.Fixed.Circuit
 
 /-! # Word operations derived from two-input NAND and static wiring -/
 namespace SigabaNeo.Fixed

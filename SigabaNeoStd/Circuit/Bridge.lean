@@ -1,4 +1,4 @@
-import SigabaNeoStd.Graph.FixedWords
+import SigabaNeoStd.Circuit.Words
 import SigabaNeo.Trusted.Fixed.Machine
 
 /-!
@@ -32,7 +32,7 @@ private theorem finiteEnv (Γ : List Ty) : Finite (Env Γ) := by
     cases ρ with
     | cons x xs => exact ⟨(x, xs), rfl⟩
 
-theorem Graph.toMachine (g : Graph Γ Δ) :
+theorem Circuit.toMachine (g : Circuit Γ Δ) :
     ∃ m : Machine Γ Δ, m.law = g.law ∧
       ∃ h : m.coins = g.coins, ∀ x r, m.output x r = g.run x ((BitVec.ofFin r).cast h) := by
   let _ := finiteEnv Γ
@@ -42,18 +42,18 @@ theorem Graph.toMachine (g : Graph Γ Δ) :
 
 namespace Synthesis
 
-/-- A deterministic single-output graph. -/
+/-- A deterministic single-output circuit. -/
 def Realizes (f : Env Γ → Val t) : Prop :=
-  ∃ g : Graph Γ [t], g.coins = 0 ∧ ∀ x r, g.run x r = .cons (f x) .nil
+  ∃ g : Circuit Γ [t], g.coins = 0 ∧ ∀ x r, g.run x r = .cons (f x) .nil
 
 theorem constant (v : Val t) : Realizes (fun _ : Env Γ ↦ v) :=
   ⟨.bind (.const v) (.ret (.cons (.wire .here) .nil)), rfl, fun _ _ ↦ rfl⟩
 
-def test (i : Ref Γ u) (v : Val u) : Graph Γ [.bit] :=
+def test (i : Ref Γ u) (v : Val u) : Circuit Γ [.bit] :=
   .bind (.const v) (.bind (.equal (.wire (.prev i)) (.wire .here))
     (.ret (.cons (.wire .here) .nil)))
 
-def mux (t : Ty) : Graph [.bit, t, t] [t] :=
+def mux (t : Ty) : Circuit [.bit, t, t] [t] :=
   .bind (.select (.wire .here) (.wire (.prev .here)) (.wire (.prev (.prev .here))))
     (.ret (.cons (.wire .here) .nil))
 
@@ -66,8 +66,8 @@ theorem choose (i : Ref Γ u) (v : Val u) {a b : Env Γ → Val t}
   · change 0 + ((gb.coins + ga.coins) + 0) = 0
     rw [ca, cb]
   intro x r
-  rw [Graph.run.eq_3, Graph.run.eq_4, Graph.run.eq_4, ha, hb]
-  simp only [test, mux, Graph.run, Op.eval_equal, Op.eval_select, Bundle.append, Bundle.map,
+  rw [Circuit.run.eq_3, Circuit.run.eq_4, Circuit.run.eq_4, ha, hb]
+  simp only [test, mux, Circuit.run, Op.eval_equal, Op.eval_select, Bundle.append, Bundle.map,
     View.eval, Bundle.get, Op.eval.eq_1, Val.test_flag, decide_eq_true_eq]
   have he : (x.get i).data = v.data ↔ x.get i = v :=
     ⟨fun h ↦ congrArg Val.mk h, fun h ↦ congrArg Val.data h⟩
@@ -118,7 +118,7 @@ theorem scalar (f : Env Δ → Val t) (read : Env Γ → Env Δ)
     exact he ▸ hb
 
 theorem deterministic (f : Env Γ → Env Δ) :
-    ∃ g : Graph Γ Δ, g.coins = 0 ∧ ∀ x r, g.run x r = f x := by
+    ∃ g : Circuit Γ Δ, g.coins = 0 ∧ ∀ x r, g.run x r = f x := by
   induction Δ with
   | nil =>
     refine ⟨.ret .nil, rfl, fun x _ ↦ ?_⟩
@@ -133,17 +133,17 @@ theorem deterministic (f : Env Γ → Env Δ) :
     · change b.coins + a.coins = 0
       rw [ca, cb]
     intro x r
-    rw [Graph.run.eq_4, ha, hb]
+    rw [Circuit.run.eq_4, ha, hb]
     simp only [id_eq]
     cases f x
     rfl
 
 end Synthesis
 
-theorem Machine.toGraph (m : Machine Γ Δ) :
-    ∃ g : Graph Γ Δ, g.law = m.law ∧
+theorem Machine.toCircuit (m : Machine Γ Δ) :
+    ∃ g : Circuit Γ Δ, g.law = m.law ∧
       ∃ h : g.coins = m.coins, ∀ x r, g.run x r = m.output x (r.cast h).toFin := by
-  suffices ∃ g : Graph Γ Δ, ∃ h : g.coins = m.coins,
+  suffices ∃ g : Circuit Γ Δ, ∃ h : g.coins = m.coins,
       ∀ x r, g.run x r = m.output x (r.cast h).toFin by
     obtain ⟨g, h, hr⟩ := this
     refine ⟨g, ?_, h, hr⟩
@@ -166,12 +166,12 @@ theorem Machine.toGraph (m : Machine Γ Δ) :
   · let w : Width := ⟨m.coins, Nat.pos_of_ne_zero h⟩
     let f : Env (.bits w :: Γ) → Env Δ := fun | .cons r x => m.output x r.data.toFin
     obtain ⟨g, c, hg⟩ := Synthesis.deterministic f
-    have hc : (Graph.bind (.uniformBits w) g).coins = m.coins := by
+    have hc : (Circuit.bind (.uniformBits w) g).coins = m.coins := by
       change g.coins + m.coins = m.coins
       rw [c, Nat.zero_add]
     refine ⟨.bind (.uniformBits w) g, hc, ?_⟩
     intro x r
-    rw [Graph.run.eq_2, hg]
+    rw [Circuit.run.eq_2, hg]
     change m.output x (r.extractLsb' 0 m.coins).toFin = _
     have he : ∀ {a b : Nat} (eq : a = b) (v : BitVec a),
         v.extractLsb' 0 b = v.cast eq := by

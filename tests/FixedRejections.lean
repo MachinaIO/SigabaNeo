@@ -1,4 +1,4 @@
-import SigabaNeoStd.Graph.FixedWords
+import SigabaNeoStd.Circuit.Words
 
 /-! These expressions must be rejected by the type checker. -/
 namespace SigabaNeo.Fixed.Test

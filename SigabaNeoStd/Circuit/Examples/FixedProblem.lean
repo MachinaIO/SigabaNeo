@@ -10,7 +10,7 @@ def w (k : Nat) : Width := ⟨k+1, Nat.succ_pos k⟩
 def signature (v : Width) : Signature :=
   ⟨"Mix", [.uint v, .uint v], [.uint v.next.next, .bits one], true⟩
 
-def goal (v : Width) (g : Graph (signature v).inputs (signature v).outputs) : Prop :=
+def goal (v : Width) (g : Circuit (signature v).inputs (signature v).outputs) : Prop :=
   g.coins = 1 ∧ ∀ (x y : Val (.uint v)) r,
     result (g.output (.cons x (.cons y .nil)) r) =
       (2 * (x.data.toNat + y.data.toNat), r.val)

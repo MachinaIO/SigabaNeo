@@ -61,11 +61,13 @@ class StandardLibrary(unittest.TestCase):
         errors = self.audit({
             "SigabaNeo.Trusted.Check": "import SigabaNeoStd.Graph.Run",
             "SigabaNeoStd.Graph.Run": "import SigabaNeoStd.Crypto.Util",
+            "SigabaNeoStd.Circuit.Run": "import SigabaNeoStd.Crypto.Util",
             "SigabaNeoStd.Crypto.Util": "import SigabaNeoStd.Lattices.PKE.Demo",
             "SigabaNeoStd.Lattices.PKE.Demo": "sigaba submission Demo : Id where",
             "SigabaNeoStd.Machines.Graph.Old": "import SigabaNeoStd.Foundations.Gone"})
         self.assertIn("SigabaNeo must not import SigabaNeoStd.Graph.Run", errors)
         self.assertIn("Graph.Run -> SigabaNeoStd.Crypto.Util -> SigabaNeoStd.Lattices.PKE.Demo", errors)
+        self.assertIn("Circuit.Run -> SigabaNeoStd.Crypto.Util -> SigabaNeoStd.Lattices.PKE.Demo", errors)
         self.assertIn("missing library module", errors)
         self.assertIn("Std/Graph", errors)
 

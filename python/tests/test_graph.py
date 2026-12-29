@@ -31,9 +31,13 @@ def ir(name, h, impl="schoolbook", cost=None, more=()):
 
 class FixedCost(unittest.TestCase):
     def test_nand_work_at_another_index(self):
-        report = sigaba_graph.generate(REPO, "SigabaNeoStd.Graph.Examples.FixedSubmission",
-                                       "SigabaNeo.Fixed.Example.demo", 300, submission=True,
-                                       exact=True, kappa=1)
+        run = subprocess.run(
+            [str(REPO / "bin/sigaba"), "circuit", "cost", "--module",
+             "SigabaNeoStd.Circuit.Examples.FixedSubmission", "--submission",
+             "SigabaNeo.Fixed.Example.demo", "--kappa", "1", "--json"],
+            cwd=REPO, capture_output=True, text=True, timeout=300)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        report = json.loads(run.stdout)
         self.assertEqual(report["unit"], "NAND")
         self.assertEqual(report["gateKinds"], 1)
         self.assertNotIn("uniqueIR", report)

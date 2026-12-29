@@ -1,16 +1,16 @@
 import SigabaNeo.Trusted.Fixed.Machine
 import SigabaNeo.Trusted.Paper
 
-/-! # Fixed graph submissions
+/-! # Fixed circuit submissions
 
-Algorithms and named subgraphs use the same typed calculations. A name annotates
-a finite subgraph. It cannot change its implementation, random tape or charge.
+Algorithms and named subcircuits use the same typed calculations. A name annotates
+a finite subcircuit. It cannot change its implementation, random tape or charge.
 -/
 
 namespace SigabaNeo.Fixed
 open Paper
 
-variable {Γ Δ Θ : List Ty} {g : Graph Γ Δ}
+variable {Γ Δ Θ : List Ty} {g : Circuit Γ Δ}
 
 /-- The mathematical interface is derived from the ports, including signedness. -/
 def Denote : Ty → Type
@@ -63,7 +63,7 @@ def layout (names : List Symbol) (n : Nat) {ctx : Scope} {α : Type}
 
 /-- The equation is interpreted on the actual inputs and coins. Neither input
 binding nor output interpretation can be replaced by a submission callback. -/
-structure Page (g : Graph Γ Δ) where
+structure Page (g : Circuit Γ Δ) where
   name : String
   identifier : name.toList ≠ [] ∧ ∀ c ∈ name.toList, c.isAlpha = true
   args : List Symbol
@@ -78,29 +78,29 @@ any independence assumption between output ports. -/
 theorem Page.distribution (p : Page g) (x : Env Γ) :
     Fixed.law g.coins (fun r ↦ p.body.eval (bindings x p.args g.coins r)) =
       (g.law x).map result := by
-  simp only [p.exact, Graph.law, Fixed.law, PMF.map_comp, Function.comp_def]
+  simp only [p.exact, Circuit.law, Fixed.law, PMF.map_comp, Function.comp_def]
 
-/-- A proof-carrying call tree indexed by its fully expanded graph. There are no
+/-- A proof-carrying call tree indexed by its fully expanded circuit. There are no
 string lookups, forward declarations, or cycles. -/
-inductive Plan : {Γ Δ : List Ty} → Graph Γ Δ → Type 1 where
-  | basic {Γ Δ : List Ty} (g : Graph Γ Δ) : Plan g
-  | call {Γ Δ : List Ty} {g : Graph Γ Δ} (body : Plan g) (page : Page g) : Plan g
-  | seq {Γ Δ Θ : List Ty} {a : Graph Γ Δ} {b : Graph Δ Θ} (x : Plan a) (y : Plan b) : Plan (.seq a b)
-  | parallel {Γ Δ Θ : List Ty} {a : Graph Γ Δ} {b : Graph Γ Θ} (x : Plan a) (y : Plan b) :
+inductive Plan : {Γ Δ : List Ty} → Circuit Γ Δ → Type 1 where
+  | basic {Γ Δ : List Ty} (g : Circuit Γ Δ) : Plan g
+  | call {Γ Δ : List Ty} {g : Circuit Γ Δ} (body : Plan g) (page : Page g) : Plan g
+  | seq {Γ Δ Θ : List Ty} {a : Circuit Γ Δ} {b : Circuit Δ Θ} (x : Plan a) (y : Plan b) : Plan (.seq a b)
+  | parallel {Γ Δ Θ : List Ty} {a : Circuit Γ Δ} {b : Circuit Γ Θ} (x : Plan a) (y : Plan b) :
       Plan (.parallel a b)
-  | loop {Γ : List Ty} {a : Graph Γ Γ} (n : Nat) (body : Plan a) : Plan (.loop n a)
+  | loop {Γ : List Ty} {a : Circuit Γ Γ} (n : Nat) (body : Plan a) : Plan (.loop n a)
 
-/-- A reusable named subgraph. A kernel implementation must refine this very graph. -/
-structure Subgraph (Γ Δ : List Ty) where
-  graph : Graph Γ Δ
-  body : Plan graph
-  page : Page graph
+/-- A reusable named subcircuit. A kernel implementation must refine this very circuit. -/
+structure Subcircuit (Γ Δ : List Ty) where
+  circuit : Circuit Γ Δ
+  body : Plan circuit
+  page : Page circuit
 
-def Subgraph.call (s : Subgraph Γ Δ) : Plan s.graph := .call s.body s.page
+def Subcircuit.call (s : Subcircuit Γ Δ) : Plan s.circuit := .call s.body s.page
 
-def Subgraph.work (s : Subgraph Γ Δ) := s.graph.work
+def Subcircuit.work (s : Subcircuit Γ Δ) := s.circuit.work
 
-def Subgraph.Refines (s : Subgraph Γ Δ) := s.graph.Refines
+def Subcircuit.Refines (s : Subcircuit Γ Δ) := s.circuit.Refines
 
 structure Signature where
   name : String
@@ -108,12 +108,12 @@ structure Signature where
   outputs : List Ty
   randomized : Bool
 
-structure Algorithm (s : Signature) extends Subgraph s.inputs s.outputs where
+structure Algorithm (s : Signature) extends Subcircuit s.inputs s.outputs where
   named : page.name = s.name
-  deterministic : s.randomized = false → graph.coins = 0
+  deterministic : s.randomized = false → circuit.coins = 0
 
 abbrev Family {n : Nat} (sig : Nat → Fin n → Signature) :=
-  ∀ k i, Graph (sig k i).inputs (sig k i).outputs
+  ∀ k i, Circuit (sig k i).inputs (sig k i).outputs
 
 /-- Problems own the interface, correctness requirement, TM games, and budgets.
 The printed specialization does not limit the indices covered by the theorem. -/
@@ -135,16 +135,16 @@ structure Problem where
 structure Submission (p : Problem) where
   algorithm : ∀ k i, Algorithm (p.sig k i)
 
-def Submission.graphs {p : Problem} (u : Submission p) : Family p.sig :=
-  fun k i ↦ (u.algorithm k i).graph
+def Submission.circuits {p : Problem} (u : Submission p) : Family p.sig :=
+  fun k i ↦ (u.algorithm k i).circuit
 
 def Submission.Goal (p : Problem) (u : Submission p) : Prop :=
-  p.correct u.graphs ∧ ∀ k,
-    Nonempty (Reduction (p.assumption k) (p.challenge u.graphs k) (p.loss k))
+  p.correct u.circuits ∧ ∀ k,
+    Nonempty (Reduction (p.assumption k) (p.challenge u.circuits k) (p.loss k))
 
 theorem Submission.secure {p : Problem} {u : Submission p} (h : Submission.Goal p u)
     (k : Nat) (assumption : (p.assumption k).Hard (p.loss k * p.budget k)) :
-    (p.challenge u.graphs k).Hard (p.budget k) := by
+    (p.challenge u.circuits k).Hard (p.budget k) := by
   obtain ⟨r⟩ := h.2 k
   exact r.transfer (p.budget_nonneg k) (p.loss_pos k) assumption
 
@@ -220,7 +220,7 @@ def outputs {Δ : List Ty} : Bundle (View Γ) Δ → List Trace
   | .nil => []
   | .cons x xs => x.trace Γ.length :: outputs xs
 
-def Graph.trace {Γ Δ : List Ty} : Graph Γ Δ → Trace
+def Circuit.trace {Γ Δ : List Ty} : Circuit Γ Δ → Trace
   | .ret ys => application "Return" (outputs ys)
   | .bind op g => [.text "v_{", .number Γ.length, .text "} := "] ++ op.trace ++
       [.text ",\\quad "] ++ g.trace
@@ -229,7 +229,7 @@ def Graph.trace {Γ Δ : List Ty} : Graph Γ Δ → Trace
   | .loop n a => application "Loop" [[.number n], a.trace]
 
 /-- Named calls are shown in place, with their definitions printed separately. -/
-def Plan.trace {Γ Δ : List Ty} {g : Graph Γ Δ} : Plan g → Trace
+def Plan.trace {Γ Δ : List Ty} {g : Circuit Γ Δ} : Plan g → Trace
   | .basic a => a.trace
   | .call (Γ := ins) (Δ := outs) _ p =>
     [.name p.name, .text "_{"] ++ ports ins ++ [.text "\\to "] ++ ports outs ++ [.text "}"]
@@ -247,11 +247,11 @@ structure Row where
   span : Nat
   coins : Nat
 
-def row {g : Graph Γ Δ} (main : Bool) (p : Page g) (b : Plan g) : Row :=
+def row {g : Circuit Γ Δ} (main : Bool) (p : Page g) (b : Plan g) : Row :=
   ⟨p.name, main, layout p.args g.coins p.body, ports Γ ++ [.text "\\to "] ++ ports Δ,
     b.trace, g.work, g.span, g.coins⟩
 
-def Plan.definitions {Γ Δ : List Ty} {g : Graph Γ Δ} : Plan g → List Row
+def Plan.definitions {Γ Δ : List Ty} {g : Circuit Γ Δ} : Plan g → List Row
   | .basic _ => []
   | .call body p => row false p body :: body.definitions
   | .seq a b | .parallel a b => a.definitions ++ b.definitions

@@ -175,13 +175,13 @@ class ProjectTest(unittest.TestCase):
         path.write_text(json.dumps(lock))
 
 
-class FixedGraph(ProjectTest):
+class FixedCircuit(ProjectTest):
     def test_snapshot_arithmetic_and_document(self):
-        examples = ROOT / "SigabaNeoStd/Graph/Examples"
+        examples = ROOT / "SigabaNeoStd/Circuit/Examples"
         for stem in ("FixedProblem", "FixedSubmission"):
             text = (examples / f"{stem}.lean").read_text()
             (self.src / f"{stem}.lean").write_text(text.replace(
-                "SigabaNeoStd.Graph.Examples.FixedProblem", "ExampleProject.FixedProblem"))
+                "SigabaNeoStd.Circuit.Examples.FixedProblem", "ExampleProject.FixedProblem"))
         snapshot = self.base / "problem.json"
         document = self.base / "construction.tex"
         invoke(self, ["statement", "snapshot", "--project", str(self.project),
@@ -195,9 +195,9 @@ class FixedGraph(ProjectTest):
         pages = {p["algorithm"]: p for p in data["paper"]["pages"]}
         self.assertEqual({k: (v["work"], v["coins"]) for k, v in pages.items()},
                          {"Mix": (145, 1), "DoubleSum": (145, 0), "Add": (68, 0), "Twice": (77, 0)})
-        self.assertEqual({name for name, page in pages.items() if page["subgraph"]},
+        self.assertEqual({name for name, page in pages.items() if page["subcircuit"]},
                          {"DoubleSum", "Add", "Twice"})
-        self.assertIn(r"\section*{Subgraphs}", document.read_text())
+        self.assertIn(r"\section*{Subcircuits}", document.read_text())
         self.assertIn("NAND", pages["Add"]["trace"])
         self.assertIn("DoubleSum", pages["Mix"]["trace"])
         self.assertIn("Work 145 NAND", document.read_text())

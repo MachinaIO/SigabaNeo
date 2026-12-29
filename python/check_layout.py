@@ -87,8 +87,8 @@ def check(files: dict[str, Path]) -> list[str]:
         std = parts[0] == "SigabaNeoStd"
         area = parts[1] if std and len(parts) > 1 else ""
         if std and ("Trusted" in parts or area in {"Examples", "Foundations", "Foundation"}
-                    or parts[1:3] == ["Machines", "Graph"]):
-            errors.append(f"{path}: use SigabaNeo/Trusted, Std/Primitives, Std/Graph or the scheme's directory")
+                    or parts[1:3] in (["Machines", "Graph"], ["Machines", "Circuit"])):
+            errors.append(f"{path}: use SigabaNeo/Trusted, Std/Primitives, Std/Graph, Std/Circuit or the scheme's directory")
         text = strip_comments(source) if "sigaba" in source or area == "Primitives" else ""
         headers = HEADER.findall(text)
         if len(headers) > 1:
@@ -106,7 +106,7 @@ def check(files: dict[str, Path]) -> list[str]:
                 section = "Primitives" if kind == "primitive" else "Oracles"
                 if parts[1:] != [section, name]:
                     errors.append(f"{path}: move this {kind} to SigabaNeoStd/{section}/{name}.lean")
-            if area in {"Graph", "Machines", "Encode"}:
+            if area in {"Graph", "Circuit", "Machines", "Encode"}:
                 errors.append(f"{path}: keep declarations with the scheme or specification, outside {area}")
         if area == "Primitives" and len(parts) > 2 and kinds.get(mod) != "primitive":
             errors.append(f"{path}: Primitives contains only sigaba primitive declarations")
@@ -139,7 +139,7 @@ def check(files: dict[str, Path]) -> list[str]:
             continue
         kind, owner = kinds.get(mod), owners[mod]
         area = mod.split(".")[1] if mod.startswith("SigabaNeoStd.") else ""
-        shared = area in {"Graph", "Machines", "Encode"}
+        shared = area in {"Graph", "Circuit", "Machines", "Encode"}
         # Only the Std, Codes and Lattices entry points re-export whole schemes. Check every other
         # Std module, including utilities that no current submission imports.
         if not kind and not owner and (not area or mod in {"SigabaNeoStd.Codes", "SigabaNeoStd.Lattices"}):
@@ -151,13 +151,13 @@ def check(files: dict[str, Path]) -> list[str]:
                 return True
             if shared and dep.startswith("SigabaNeoStd.Lattices.PKE."):
                 return True
-            if area == "Machines" and dest == "Graph":
+            if area == "Machines" and dest in {"Graph", "Circuit"}:
                 return True
             if kind == "primitive" and (kinds.get(dep) in {"problem", "oracle", "assumption"}
                                         or dest == "Lattices"):
                 return True
             if kind in {"primitive", "assumption", "oracle", "problem"}:
-                return dest in {"Machines", "Graph"} or bool(
+                return dest in {"Machines", "Graph", "Circuit"} or bool(
                     {"Impl", "Implementation"} & set(dep.split(".")))
             return False
 

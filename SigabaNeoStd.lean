@@ -7,6 +7,7 @@ import SigabaNeoStd.Crypto
 import SigabaNeoStd.Benchmarks.Entropy
 import SigabaNeoStd.Machines
 import SigabaNeoStd.Graph
+import SigabaNeoStd.Circuit
 import SigabaNeoStd.Codes
 import SigabaNeoStd.Lattices
 
@@ -14,5 +15,5 @@ import SigabaNeoStd.Lattices
 # SigabaNeo standard library
 
 Import a single module or one of the areas above when possible. The independent checker
-replays imported definitions and proofs. The trusted graph rules live in SigabaNeo.Trusted.
+replays imported definitions and proofs. The trusted circuit and graph rules live in SigabaNeo.Trusted.
 -/

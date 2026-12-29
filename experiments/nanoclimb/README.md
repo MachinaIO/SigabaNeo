@@ -30,9 +30,10 @@ module have different names. Three arguments fix the objective for the run.
 - `--order` lists algorithm names in decreasing priority, separated by commas.
 - `--kappa` gives a positive integer at which to evaluate the cost functions.
 
-For [fixed submissions](../../docs/FIXED.md), the objective uses two-input
-NAND counts. Each call to a named subgraph counts its expanded work.
+For [fixed circuits](../../docs/FIXED.md), the objective uses two-input
+NAND counts. Each call to a named subcircuit counts its expanded work.
 The optional `gateKinds` metric is one if any algorithm uses NAND and zero otherwise.
+Inspect a circuit with `sigaba circuit cost --module MODULE --submission THEOREM --kappa N`.
 Keep a run on one problem and one cost model.
 
 The evaluator compares exact integer vectors lexicographically, smaller first.
@@ -43,7 +44,7 @@ For this example the seed takes 1,290 graph steps at κ = 128. Removing the
 loop leaves 9 steps. NanoClimb receives numerical labels for this ordering.
 Labels are comparable only inside the same run. Use the integer vectors
 for arithmetic and performance comparisons. Workers see them in
-`nanoclimb-eval` output. To inspect cost functions directly, use
+`nanoclimb-eval` output. To inspect legacy graph cost functions, use
 `sigaba graph cost --module MODULE --submission THEOREM [--kappa N] [--json]`.
 An IR may implement its exact step function by simulating a large tape.
 Inspect such graphs with [`--defer-steps`](../../docs/GRAPH.md#exact-work-functions).

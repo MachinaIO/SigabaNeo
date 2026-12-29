@@ -1,12 +1,17 @@
-# Fixed graphs and NAND accounting
+# Fixed circuits and NAND accounting
+
+A `Circuit` describes the whole computation for a fixed input shape. A
+`Subcircuit` names a reusable circuit and supplies its equations and proof.
+The arithmetic library and the machine bridge are available together through
+`import SigabaNeoStd.Circuit`.
 
 This is a second submission type. A problem author chooses it by declaring a
 `SigabaNeo.Fixed.Problem`. Existing registry problems and their tape clocks keep
 their own checker target. A theorem for one type cannot discharge the other.
 
 For a small complete example start with
-[FixedProblem](../SigabaNeoStd/Graph/Examples/FixedProblem.lean) and
-[FixedSubmission](../SigabaNeoStd/Graph/Examples/FixedSubmission.lean).
+[FixedProblem](../SigabaNeoStd/Circuit/Examples/FixedProblem.lean) and
+[FixedSubmission](../SigabaNeoStd/Circuit/Examples/FixedSubmission.lean).
 Its source and target games are identical. It tests composition and makes no
 claim about a cryptographic scheme.
 
@@ -18,10 +23,10 @@ declarations and compares every byte. Neither option invokes a TeX engine.
 
 ```sh
 bin/sigaba statement submission --check \
-  --import SigabaNeoStd.Graph.Examples.FixedSubmission \
+  --import SigabaNeoStd.Circuit.Examples.FixedSubmission \
   --theorem SigabaNeo.Fixed.Example.demo --write-tex construction.tex --json
 bin/sigaba statement submission --check \
-  --import SigabaNeoStd.Graph.Examples.FixedSubmission \
+  --import SigabaNeoStd.Circuit.Examples.FixedSubmission \
   --theorem SigabaNeo.Fixed.Example.demo --check-tex construction.tex
 ```
 
@@ -36,7 +41,7 @@ registry ledger have separate input formats.
 ## Score a different index
 
 ```sh
-bin/sigaba graph cost --module SigabaNeoStd.Graph.Examples.FixedSubmission \
+bin/sigaba circuit cost --module SigabaNeoStd.Circuit.Examples.FixedSubmission \
   --submission SigabaNeo.Fixed.Example.demo --kappa 1
 ```
 
@@ -45,12 +50,12 @@ command serves the [NanoClimb judge](../experiments/nanoclimb/README.md).
 The problem signature fixes the algorithm names. Use a concrete index and
 an explicit algorithm order. The optional `gateKinds` metric counts
 distinct gate types across all algorithms. It is one if any NAND is used and
-zero for wiring and random inputs alone. Naming a subgraph leaves both metrics
+zero for wiring and random inputs alone. Naming a subcircuit leaves both metrics
 unchanged. Use the verifier for independent replay and final acceptance.
 
 ## Execution and exact work
 
-The [trusted grammar](../SigabaNeo/Trusted/Fixed/Graph.lean) has one logical gate,
+The [trusted grammar](../SigabaNeo/Trusted/Fixed/Circuit.lean) has one logical gate,
 two-input NAND. A net is typed wiring, pairing, composition and scans of other
 nets. A scan passes one state bit from low to high across equally wide words. An
 empty scan returns its initial state. Each nonempty scan uses one first cell and
@@ -59,7 +64,7 @@ Fixed shifts, resize, bit access, slicing, concatenation, reinterpretation and
 literal rails are static wiring. The input values cannot choose a connection.
 Unsigned and signed numbers, packed bits and flags have distinct port tags.
 
-| Graph form | Evaluation | NAND work | Scheduled span | Fresh bits |
+| Circuit form | Evaluation | NAND work | Scheduled span | Fresh bits |
 | --- | --- | --- | --- | --- |
 | Return | Route prior wires | 0 | 0 | 0 |
 | Bind | Evaluate once and extend the context | Sum | Sum | Sum |
@@ -75,9 +80,9 @@ chosen schedule and does not predict GPU latency. The gate tally excludes the
 cost of random sources, circuit generation, I/O and memory. Zero gate count
 alone gives no bound on these resources.
 
-`Graph.work_exact` proves agreement with the expanded NAND list. Normal scoring
-uses structural counts. The [standard networks](../SigabaNeoStd/Graph/FixedWords.lean)
-and [standard subgraphs](../SigabaNeoStd/Graph/FixedArithmetic.lean) live outside
+`Circuit.work_exact` proves agreement with the expanded NAND list. Normal scoring
+uses structural counts. The [standard networks](../SigabaNeoStd/Circuit/Words.lean)
+and [standard subcircuits](../SigabaNeoStd/Circuit/Arithmetic.lean) live outside
 the trusted grammar. For two unsigned w-bit inputs with w positive, their exact
 costs are as follows.
 
@@ -94,12 +99,12 @@ adds them with w−1 ripple chains, dropping the high carry of each addition.
 The code proves the resulting integer equalities. The counts describe these
 specific networks, with no global constant folding or minimality claim.
 
-## Subgraphs and equations
+## Subcircuits and equations
 
-Place reusable subgraphs in `SigabaNeoStd/Graph`. A `Subgraph` packages an
-expanded graph, a `Plan` indexed by that graph and a `Page`. Use `s.call` in
-a plan to print a named subgraph and include its definition. Sequencing,
-parallel composition and iteration preserve the graph index. Nested calls
+Place reusable subcircuits in `SigabaNeoStd/Circuit`. A `Subcircuit` packages an
+expanded circuit, a `Plan` indexed by that circuit and a `Page`. Use `s.call` in
+a plan to print a named subcircuit and include its definition. Sequencing,
+parallel composition and iteration preserve the circuit index. Nested calls
 are finite by construction. There is no user-supplied cost field.
 
 Use the mathematical language from [the paper guide](PAPER.md). Choose the
@@ -110,7 +115,7 @@ natural number encoded by the joint coin tape as r. The `exact` field proves
 agreement for every input and tape. `Page.distribution` then proves equality
 of joint output laws. Review mathematical conventions and Lean instances used
 by overloaded symbols along with the displayed equations. TeX layout itself is
-outside the Lean kernel. `Subgraph.Refines` states the future kernel contract on
+outside the Lean kernel. `Subcircuit.Refines` states the future kernel contract on
 all inputs and tapes. There is no PTX checker in this change.
 
 ## Machine boundary
@@ -124,7 +129,7 @@ maps target tests to source tests and supplies gain and cost inequalities.
 The transformation between tests is a Lean function. The tests themselves
 must have machine witnesses.
 
-[The bridge](../SigabaNeoStd/Graph/FixedBridge.lean) proves both directions at
+[The bridge](../SigabaNeoStd/Circuit/Bridge.lean) proves both directions at
 each fixed finite interface. It preserves every coin tape and therefore the
 output distribution. One direction uses a finite-control lookup machine. The
 other synthesizes a finite table with NAND equality and selection networks.

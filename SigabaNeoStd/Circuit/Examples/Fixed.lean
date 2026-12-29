@@ -1,6 +1,6 @@
-import SigabaNeoStd.Graph.FixedWords
+import SigabaNeoStd.Circuit.Words
 
-/-! Two uses of graph structure. One three-node reduction, and random sharing. -/
+/-! Two uses of circuit structure. One three-node reduction, and random sharing. -/
 namespace SigabaNeo.Fixed.Examples
 
 set_option autoImplicit false
@@ -30,7 +30,7 @@ def inputs (a b q : Val (.uint w)) : Env [.uint w, .uint w, .uint w] :=
 The three context prefixes are [a,b,q], [s,a,b,q], [d,s,a,b,q].
 The last selection uses s again without recomputing a+b.
 -/
-def addMod (w : Width) : Graph [.uint w, .uint w, .uint w] [.uint w] :=
+def addMod (w : Width) : Circuit [.uint w, .uint w, .uint w] [.uint w] :=
   .bind (.add first second)
   (.bind (.sub first (.zext fourth w.next (Nat.le_succ _)))
   (.bind (.select (sign first)
@@ -70,7 +70,7 @@ private theorem result_eq (a b q : Val (.uint w)) :
       if d.data.msb then lo w s else lo w d := by
   let s := Val.add a b
   let d := Val.sub s (zq q)
-  simp only [result, addMod, Graph.run, Bundle.map, View.eval, Bundle.get, Op.eval_add,
+  simp only [result, addMod, Circuit.run, Bundle.map, View.eval, Bundle.get, Op.eval_add,
     Op.eval_sub, Op.eval_select]
   change (if (d.data.extractLsb' w.next.n 1).msb then lo w s else lo w d) = _
   have hs : (d.data.extractLsb' w.next.n 1).msb = d.data.msb := sign_eq d.data
@@ -99,11 +99,11 @@ theorem addMod_correct (a b q : Val (.uint w))
       Nat.mod_eq_of_lt hsmall]
 
 /-- Two references to one fresh sample. -/
-def shared : Graph [] [.bits one, .bits one] :=
+def shared : Circuit [] [.bits one, .bits one] :=
   .bind (.uniformBits one) (.ret (.cons first (.cons first .nil)))
 
 /-- Two separate samples, each consumed once. -/
-def fresh : Graph [] [.bits one, .bits one] :=
+def fresh : Circuit [] [.bits one, .bits one] :=
   .bind (.uniformBits one) (.bind (.uniformBits one)
     (.ret (.cons second (.cons first .nil))))
 

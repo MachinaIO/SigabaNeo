@@ -1,5 +1,5 @@
-import SigabaNeoStd.Graph.FixedArithmetic
-import SigabaNeoStd.Graph.Examples.FixedProblem
+import SigabaNeoStd.Circuit.Arithmetic
+import SigabaNeoStd.Circuit.Examples.FixedProblem
 
 /-! Nested definitions with an independently sampled output. -/
 namespace SigabaNeo.Fixed.Example
@@ -7,8 +7,8 @@ open Paper
 
 def sum := Standard.add
 
-def twice (v : Width) : Subgraph [.uint v] [.uint v.next] where
-  graph := .bind (.add (.wire .here) (.wire .here)) (.ret (.cons (.wire .here) .nil))
+def twice (v : Width) : Subcircuit [.uint v] [.uint v.next] where
+  circuit := .bind (.add (.wire .here) (.wire .here)) (.ret (.cons (.wire .here) .nil))
   body := .basic _
   page := {
     name := "Twice"
@@ -21,11 +21,11 @@ def twice (v : Width) : Subgraph [.uint v] [.uint v.next] where
       intro x r
       match x with
       | .cons a .nil =>
-        simp only [Graph.output, Graph.run, Bundle.map, View.eval, Bundle.get, Op.eval_add]
+        simp only [Circuit.output, Circuit.run, Bundle.map, View.eval, Bundle.get, Op.eval_add]
         exact (Val.add_exact a a).symm }
 
-def doubled (v : Width) : Subgraph [.uint v, .uint v] [.uint v.next.next] where
-  graph := .seq (sum v).graph (twice v.next).graph
+def doubled (v : Width) : Subcircuit [.uint v, .uint v] [.uint v.next.next] where
+  circuit := .seq (sum v).circuit (twice v.next).circuit
   body := .seq (sum v).call (twice v.next).call
   page := {
     name := "DoubleSum"
@@ -38,31 +38,31 @@ def doubled (v : Width) : Subgraph [.uint v, .uint v] [.uint v.next.next] where
       intro x r
       match x with
       | .cons a (.cons b .nil) =>
-        simp only [Graph.output, Graph.run, sum, Standard.add, twice,
+        simp only [Circuit.output, Circuit.run, sum, Standard.add, twice,
           Bundle.map, View.eval, Bundle.get, Op.eval_add]
         exact two_mul (a.data.toNat + b.data.toNat) }
 
 theorem doubled_run (v : Width) (a b : Val (.uint v)) (r) :
-    (doubled v).graph.run (.cons a (.cons b .nil)) r =
+    (doubled v).circuit.run (.cons a (.cons b .nil)) r =
       .cons (Val.add (Val.add a b) (Val.add a b)) .nil := by
-  simp only [doubled, sum, Standard.add, twice, Graph.run, Bundle.map,
+  simp only [doubled, sum, Standard.add, twice, Circuit.run, Bundle.map,
     View.eval, Bundle.get, Op.eval_add]
 
-def draw (v : Width) : Graph [.uint v, .uint v] [.bits one] :=
+def draw (v : Width) : Circuit [.uint v, .uint v] [.bits one] :=
   .bind (.uniformBits one) (.ret (.cons (.wire .here) .nil))
 
 theorem mix_spec (v : Width) (a b : Val (.uint v))
-    (r : Tape ((doubled v).graph.parallel (draw v)).coins) :
+    (r : Tape ((doubled v).circuit.parallel (draw v)).coins) :
     (2 * (a.data.toNat + b.data.toNat), r.val) =
-      result (((doubled v).graph.parallel (draw v)).output (.cons a (.cons b .nil)) r) := by
-  rw [Graph.output, Graph.run.eq_4, doubled_run]
+      result (((doubled v).circuit.parallel (draw v)).output (.cons a (.cons b .nil)) r) := by
+  rw [Circuit.output, Circuit.run.eq_4, doubled_run]
   apply Prod.ext
   · exact two_mul (a.data.toNat + b.data.toNat)
   · change r.val = (((BitVec.ofFin (w := 1) r).extractLsb' 0 1).extractLsb' 0 1).toNat
     rw [BitVec.extractLsb'_eq_self, BitVec.extractLsb'_eq_self]; rfl
 
 def mix (v : Width) : Algorithm (signature v) where
-  graph := .parallel (doubled v).graph (draw v)
+  circuit := .parallel (doubled v).circuit (draw v)
   body := .parallel (doubled v).call (.basic _)
   page := {
     name := "Mix"

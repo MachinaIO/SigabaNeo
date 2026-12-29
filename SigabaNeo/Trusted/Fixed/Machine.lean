@@ -1,4 +1,4 @@
-import SigabaNeo.Trusted.Fixed.Graph
+import SigabaNeo.Trusted.Fixed.Circuit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import Cslib.Probability.PMF
 import Mathlib.Probability.ProbabilityMassFunction.Constructions
@@ -60,10 +60,10 @@ def outputCode (Δ : List Ty) : Env Δ ↪ List Bool := ⟨encode, encode_inj⟩
 noncomputable def law {α : Type} (n : Nat) (f : Tape n → α) : PMF α :=
   (Cslib.Probability.PMF.uniformOfFintype (Tape n)).map f
 
-def Graph.output (g : Graph Γ Δ) (x : Env Γ) (r : Tape g.coins) : Env Δ :=
+def Circuit.output (g : Circuit Γ Δ) (x : Env Γ) (r : Tape g.coins) : Env Δ :=
   g.run x (BitVec.ofFin r)
 
-noncomputable def Graph.law (g : Graph Γ Δ) (x : Env Γ) : PMF (Env Δ) :=
+noncomputable def Circuit.law (g : Circuit Γ Δ) (x : Env Γ) : PMF (Env Δ) :=
   Fixed.law g.coins (g.output x)
 
 /-- A finite-control TM with a strict budget on every input and random tape. -/

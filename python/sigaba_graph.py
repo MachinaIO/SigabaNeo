@@ -1179,6 +1179,20 @@ def _load(path: Path) -> dict:
         raise Failure("usage", f"cannot read {path}: {e}") from e
 
 
+def run_cost(args, *, circuit=False) -> tuple[int, dict]:
+    report = generate(_project(args.project), args.module, args.submission or args.implementation,
+                      args.timeout, submission=args.submission is not None, exact=True,
+                      kappa=args.kappa, defer_steps=args.defer_steps)
+    if circuit and report.get("unit") != "NAND":
+        raise Failure("report", "expected a NAND circuit submission")
+    status = 1 if report["errors"] else 0
+    if args.json:
+        return status, report
+    output = cost_text(report)
+    print("".join(c if c.isprintable() or c == "\n" else "?" for c in output))
+    return status, {}
+
+
 def dispatch(argv: list[str]) -> tuple[int, dict]:
     parser = Parser(prog="sigaba graph", allow_abbrev=False,
                     description="Reports, web pages, IR diffs and scores of implementation graphs.")
@@ -1215,15 +1229,7 @@ def dispatch(argv: list[str]) -> tuple[int, dict]:
     sco.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     if args.op == "cost":
-        report = generate(_project(args.project), args.module, args.submission or args.implementation,
-                          args.timeout, submission=args.submission is not None, exact=True,
-                          kappa=args.kappa, defer_steps=args.defer_steps)
-        status = 1 if report["errors"] else 0
-        if args.json:
-            return status, report
-        output = cost_text(report)
-        print("".join(c if c.isprintable() or c == "\n" else "?" for c in output))
-        return status, {}
+        return run_cost(args)
     if args.op in ("report", "check-tex"):
         report = generate(_project(args.project), args.module, args.submission or args.implementation,
                           args.timeout, submission=args.submission is not None)

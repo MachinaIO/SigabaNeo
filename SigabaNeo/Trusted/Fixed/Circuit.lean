@@ -1,7 +1,7 @@
 import Std
 
 /-!
-# A fixed typed graph language for NAND circuits
+# A typed language for fixed NAND circuits
 
 A program is a finite, first-order
 term for a fixed public shape. There are no Lean callbacks in the syntax.
@@ -162,7 +162,7 @@ theorem count_eq (a : Schedule) : a.count = a.expand.length := by
 end Schedule
 
 /-- Static wiring and two-input NAND. A scan threads one bit from low to high.
-Both cell graphs are closed. There is no callback on a secret index. -/
+Both cell circuits are closed. There is no callback on a secret index. -/
 inductive Net : Type → Type → Type 1 where
   | id {A : Type} : Net A A
   | fst {A B : Type} : Net (A × B) A
@@ -236,56 +236,56 @@ def Op.schedule : Op Γ t → Schedule
   | _ => .cells []
 
 /-- A topologically ordered DAG. A bind adds one typed wire. A return adds no node. -/
-inductive Graph : List Ty → List Ty → Type 1 where
-  | ret {Γ Δ : List Ty} (ys : Bundle (View Γ) Δ) : Graph Γ Δ
-  | bind {Γ Δ : List Ty} {t : Ty} (op : Op Γ t) (rest : Graph (t :: Γ) Δ) : Graph Γ Δ
-  | seq {Γ Δ Θ : List Ty} (a : Graph Γ Δ) (b : Graph Δ Θ) : Graph Γ Θ
-  | parallel {Γ Δ Θ : List Ty} (a : Graph Γ Δ) (b : Graph Γ Θ) : Graph Γ (Δ ++ Θ)
-  | loop {Γ : List Ty} (count : Nat) (body : Graph Γ Γ) : Graph Γ Γ
+inductive Circuit : List Ty → List Ty → Type 1 where
+  | ret {Γ Δ : List Ty} (ys : Bundle (View Γ) Δ) : Circuit Γ Δ
+  | bind {Γ Δ : List Ty} {t : Ty} (op : Op Γ t) (rest : Circuit (t :: Γ) Δ) : Circuit Γ Δ
+  | seq {Γ Δ Θ : List Ty} (a : Circuit Γ Δ) (b : Circuit Δ Θ) : Circuit Γ Θ
+  | parallel {Γ Δ Θ : List Ty} (a : Circuit Γ Δ) (b : Circuit Γ Θ) : Circuit Γ (Δ ++ Θ)
+  | loop {Γ : List Ty} (count : Nat) (body : Circuit Γ Γ) : Circuit Γ Γ
 
 def Op.work (op : Op Γ t) := op.schedule.count
 
-namespace Graph
+namespace Circuit
 
-def work {Γ Δ : List Ty} : Graph Γ Δ → Nat
+def work {Γ Δ : List Ty} : Circuit Γ Δ → Nat
   | .ret _ => 0
   | .bind op g => op.work + g.work
   | .seq a b | .parallel a b => a.work + b.work
   | .loop n g => n * g.work
 
-def schedule {Γ Δ : List Ty} : Graph Γ Δ → Schedule
+def schedule {Γ Δ : List Ty} : Circuit Γ Δ → Schedule
   | .ret _ => .cells []
   | .bind op g => .plus op.schedule g.schedule
   | .seq a b | .parallel a b => .plus a.schedule b.schedule
   | .loop n g => .copies n g.schedule
 
-theorem work_eq_count (g : Graph Γ Δ) : g.work = g.schedule.count := by
+theorem work_eq_count (g : Circuit Γ Δ) : g.work = g.schedule.count := by
   induction g <;> simp_all [work, schedule, Schedule.count, Op.work]
 
-theorem work_exact (g : Graph Γ Δ) : g.work = g.schedule.expand.length :=
+theorem work_exact (g : Circuit Γ Δ) : g.work = g.schedule.expand.length :=
   g.work_eq_count.trans g.schedule.count_eq
 
-def span {Γ Δ : List Ty} : Graph Γ Δ → Nat
+def span {Γ Δ : List Ty} : Circuit Γ Δ → Nat
   | .ret _ => 0
   | .bind op g => op.work + g.span
   | .seq a b => a.span + b.span
   | .parallel a b => max a.span b.span
   | .loop n g => n * g.span
 
-def nodes {Γ Δ : List Ty} : Graph Γ Δ → Nat
+def nodes {Γ Δ : List Ty} : Circuit Γ Δ → Nat
   | .ret _ => 0
   | .bind _ g => 1 + g.nodes
   | .seq a b | .parallel a b => a.nodes + b.nodes
   | .loop n g => n * g.nodes
 
 /-- The first node consumes the least significant part of the tape. -/
-def coins {Γ Δ : List Ty} : Graph Γ Δ → Nat
+def coins {Γ Δ : List Ty} : Circuit Γ Δ → Nat
   | .ret _ => 0
   | .bind op g => g.coins + op.coins
   | .seq a b | .parallel a b => b.coins + a.coins
   | .loop n g => n * g.coins
 
-def run {Γ Δ : List Ty} : (g : Graph Γ Δ) → Env Γ → BitVec g.coins → Env Δ
+def run {Γ Δ : List Ty} : (g : Circuit Γ Δ) → Env Γ → BitVec g.coins → Env Δ
   | .ret ys, ρ, _ => ys.map (fun _ x ↦ x.eval ρ)
   | .bind op g, ρ, r =>
     let v := op.eval ρ (r.extractLsb' 0 op.coins)
@@ -297,7 +297,7 @@ def run {Γ Δ : List Ty} : (g : Graph Γ Δ) → Env Γ → BitVec g.coins → 
   | .loop n g, ρ, r =>
     (List.range n).foldl (fun acc i ↦ g.run acc (r.extractLsb' (i * g.coins) g.coins)) ρ
 
-theorem run_bind (op : Op Γ t) (g : Graph (t :: Γ) Δ) (ρ : Env Γ)
+theorem run_bind (op : Op Γ t) (g : Circuit (t :: Γ) Δ) (ρ : Env Γ)
     (head : BitVec op.coins) (tail : BitVec g.coins) :
     (bind op g).run ρ (tail ++ head) = g.run (.cons (op.eval ρ head) ρ) tail := by
   change g.run (.cons (op.eval ρ ((tail ++ head).extractLsb' 0 op.coins)) ρ)
@@ -309,8 +309,8 @@ theorem tape_recombine (m n : Nat) (r : BitVec (m + n)) :
 
 /-- A fused implementation may use any internal representation, under this contract.
 Its input and output adapters must agree on the types and on the random tape order. -/
-def Refines (g : Graph Γ Δ) (kernel : Env Γ → BitVec g.coins → Env Δ) : Prop :=
+def Refines (g : Circuit Γ Δ) (kernel : Env Γ → BitVec g.coins → Env Δ) : Prop :=
   ∀ ρ r, kernel ρ r = g.run ρ r
 
-end Graph
+end Circuit
 end SigabaNeo.Fixed

@@ -23,7 +23,7 @@ def number (e : Expr) : CoreM Nat := do
 
 def identifier (e : Expr) : CoreM String := do
   let s ← string e
-  unless !s.isEmpty && s.toList.all Char.isAlpha do throwError "invalid algorithm or subgraph identifier"
+  unless !s.isEmpty && s.toList.all Char.isAlpha do throwError "invalid algorithm or subcircuit identifier"
   return s
 
 private def trace (e : Expr) : CoreM String := do
@@ -52,7 +52,7 @@ private def page (e : Expr) : CoreM (String × Bool × Json) := do
     [Symbol.r.latex ++ " \\xleftarrow{\\$} \\{0,\\ldots,2^{" ++ toString coins ++ "}-1\\}"]
   let key := if main then name else name ++ ":" ++ signature
   return (key, main, Json.mkObj [
-    ("algorithm", toJson name), ("subgraph", toJson (!main)), ("positive", toJson false),
+    ("algorithm", toJson name), ("subcircuit", toJson (!main)), ("positive", toJson false),
     ("interactive", toJson false), ("signature", toJson signature), ("trace", toJson body),
     ("work", toJson work), ("span", toJson span), ("coins", toJson coins),
     ("arguments", toJson (l.arguments.map Formula.latex)), ("draws", toJson draws),
@@ -66,7 +66,7 @@ def evidence (p data : Name) : CoreM Json := do
   let mut seen : List (String × Json) := []
   for (key, main, item) in ← listOf rows page do
     if let some prev := seen.lookup key then
-      unless !main && prev == item do throwError "ambiguous algorithm or subgraph name {key}"
+      unless !main && prev == item do throwError "ambiguous algorithm or subcircuit name {key}"
     else
       pages := pages.push item
       seen := (key, item) :: seen
