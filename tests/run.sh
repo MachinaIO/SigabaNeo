@@ -27,6 +27,7 @@ lake env lean tests/Circuit.lean
 lake env lean tests/Quiet.lean
 lake env lean tests/FirstBit.lean
 lake env lean tests/DirectPrograms.lean
+lake env lean tests/DirectDrivers.lean
 lake env lean tests/Paper.lean
 lake env lean tests/FixedCircuits.lean
 lake env lean tests/FixedRejections.lean

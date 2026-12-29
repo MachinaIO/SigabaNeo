@@ -100,10 +100,24 @@ Schoolbook and Transform still use explicit Shannon witnesses for
 
 [Regev protocols](../SigabaNeoStd/Lattices/PKE/Regev/DirectProtocol.lean)
 proves the complete request order and output formulas of KeyGen and Enc
-on arbitrary input words. The encryption seed request has a direct
-wiring proof. [Draws](../SigabaNeoStd/Circuit/Direct/Draws.lean) accounts
-for every possible reply to each individual coin request. The phase
-theorems still require a physical driver that satisfies all their hypotheses.
+on arbitrary input words. [Draws](../SigabaNeoStd/Circuit/Direct/Draws.lean)
+accounts for every possible reply to each individual coin request.
+[Frames](../SigabaNeoStd/Circuit/Direct/Frames.lean) counts the words in
+a transcript of length n with one scan. With a positive counter width w,
+the cost of this block is exactly `n * (12 + 9 * (w - 1))` NAND gates.
+The selector uses `w = floor(log2 n) + 1` when n is positive.
+
+[DirectPhases](../SigabaNeoStd/Lattices/PKE/Regev/DirectPhases.lean)
+proves the dispatch and query payloads for both randomized algorithms.
+The proofs use the enumeration in the probability library. The physical
+circuit takes its orientation as a public Boolean. [Matrix](../SigabaNeoStd/Circuit/Direct/Matrix.lean)
+proves the individual output bits of the row and column products and
+the message mask for all dimensions and word widths. The remaining
+hypothesis in each phase theorem is the final word for every input, oracle
+reply and sequence of random bits. The two
+[terminal circuits](../SigabaNeoStd/Lattices/PKE/Regev/DirectDrivers.lean)
+are implemented. Run `lake env lean --run tests/DirectDrivers.lean` for
+the longer gate-level comparisons, including both orientations.
 
 The direct compiler and counter do not invoke the reference witnesses. A proof of
 `Direct.Implements` for each such program remains necessary to transfer the
