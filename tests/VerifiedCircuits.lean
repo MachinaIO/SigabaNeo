@@ -1,4 +1,5 @@
 import SigabaNeoStd.Lattices.PKE.Regev.DirectProtocol
+import SigabaNeoStd.Lattices.PKE.Regev.DirectNoise
 import SigabaNeoStd.Lattices.PKE.Regev.Direct
 import SigabaNeoStd.Circuit.Direct.Count
 import AdvancedCryptography
@@ -34,6 +35,10 @@ example (k n : Nat) :
 
 -- Returning eleven bits requires fourteen code bits, including the tag and delimiter.
 #guard (Circuit.eventCode (.inl (List.replicate 11 true) : Circuit.Event 0)).log2 + 1 = 14
+
+-- Overflow of either population count is allowed, including at width one.
+example (n w eta : Nat) : Circuit.Direct.Certified Regev.CBD [n,w,eta] :=
+  Regev.certified_cbd n w eta
 
 -- The public seed request uses only wires at every input length.
 example (k n : Nat) : ((Regev.encRequest k).controller (ops := 2)).gates n = 0 :=

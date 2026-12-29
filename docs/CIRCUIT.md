@@ -112,7 +112,10 @@ proves the dispatch and query payloads for both randomized algorithms.
 The proofs use the enumeration in the probability library. The physical
 circuit takes its orientation as a public Boolean. [Matrix](../SigabaNeoStd/Circuit/Direct/Matrix.lean)
 proves the individual output bits of the row and column products and
-the message mask for all dimensions and word widths. The remaining
+the message mask for all dimensions and word widths.
+[DirectNoise](../SigabaNeoStd/Lattices/PKE/Regev/DirectNoise.lean) certifies
+the centered binomial sampler against the component definition, including
+overflow of either population count. The remaining
 hypothesis in each phase theorem is the final word for every input, oracle
 reply and sequence of random bits. The two
 [terminal circuits](../SigabaNeoStd/Lattices/PKE/Regev/DirectDrivers.lean)
