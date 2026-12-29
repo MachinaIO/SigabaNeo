@@ -32,7 +32,7 @@ noncomputable def EchoIdentity.data : Submission Fixed Fixed.registry where
   uses := []
   «circuit» := idleCircuit
   deps _ := []
-  controllers k a := Circuit.Controller.compile ⟨idleCircuit, (Fixed.sig a).name, k⟩
+  controllers _ _ := Circuit.Controller.constant []
 
 def EchoIdentity.target : Prop := Submission.Goal Fixed Fixed.assumptions EchoIdentity.data
 """
@@ -515,7 +515,7 @@ def EchoIdentity.target : Prop := Answer.target
         self.result.write_text(data + """
 theorem EchoIdentity : EchoIdentity.target := by
   refine ⟨SigabaNeo.DSL.spec_of (u := EchoIdentity.data) (by decide) (by decide)
-    (fun k a => Circuit.Controller.compile_correct (EchoIdentity.data.program k a))
+    (by intro k a; cases a; apply Circuit.Controller.constant_correct; intro x; rfl)
     (by decide : Submission.Deterministic EchoIdentity.data) ?_, ?_⟩
   · intro i
     cases i <;> exact fun _ _ _ _ _ => trivial

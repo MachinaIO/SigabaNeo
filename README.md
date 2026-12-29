@@ -207,20 +207,24 @@ Only IND-CPA requires the problem's decision LWE premise.
 sigaba submission Regev : BitPKE where
   PK SK CT := Bits
   implementation := regev
+  controllers := SigabaNeo.Circuit.Controller.proofWitness
+    (BitPKE (fun _ => Bits) (fun _ => Bits) (fun _ => Bits)) regev
   paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
   INDCPA assumes LWE (regime := Regime.regime) with growth(2 ^ (32 * κ))
   proof
+    realized := fun _ _ => SigabaNeo.Circuit.Controller.compile_correct _
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
 ```
 
-Every registry submission supplies [NAND controllers](docs/CIRCUIT.md) and
-proves agreement on all inputs, sampling requests and oracle replies. The
-reference synthesis can be exponential. Custom implementations can supply a
-smaller verified controller. The [fixed interface](docs/FIXED.md) directly
-counts the gates of a composed circuit.
+Every registry submission proves agreement with its [NAND controllers](docs/CIRCUIT.md)
+on every input, sampling request and oracle reply. The direct NAND implementation
+can be evaluated and counted with `sigaba circuit cost --nand`. Regev and
+ExpLUT still use separate reference controllers for their proofs. Their direct
+implementations require an additional equivalence proof. The
+[fixed interface](docs/FIXED.md) counts a submitted circuit directly.
 
 The registry source program determines work `W`, latency `L` and component sum `S`. Each component has a
 Lean meaning and a machine implementation with a proof of its exact step count.

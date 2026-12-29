@@ -200,6 +200,11 @@ theorem compile_correct (p : Program ops) : (compile p).Implements p := by
     intro rs
     rw [List.append_assoc, e, List.singleton_append, observe, recover_reply]
 
+/-- Temporary proof witness for existing nonconstant submissions.
+No report or executable lowering uses this witness. -/
+def proofWitness (P : Primitive) (g : Implementation) (k : Nat) (a : P.Alg) : Controller ops :=
+  compile ⟨g, (P.sig a).name, k⟩
+
 end
 end Controller
 end SigabaNeo.Circuit

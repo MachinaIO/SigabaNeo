@@ -1,3 +1,4 @@
+import SigabaNeoDSL.Synthesis
 import PE.ExpLUT.Correct
 import PE.ExpLUT.Paper
 import PE.ExpLUT.Efficient
@@ -27,11 +28,13 @@ private theorem hiding_growth : powTarget 28 = growth(2 ^ (32 * κ)) := by
 
 sigaba submission ExpLUT : GrowingBranchingPE where
   implementation := explut
+  controllers := SigabaNeo.Circuit.Controller.proofWitness GrowingBranchingPE explut
   paper := ExpLUT.Arch.Paper.book
   correctness assumes nothing
   attributeHiding assumes CircularRingLWE (regime := Regime.regime Sw)
     with growth(2 ^ (32 * κ))
   proof
+    realized := fun _ _ => SigabaNeo.Circuit.Controller.compile_correct _
     circuit := explut_valid
     correctness := Correct.correct _ rfl rfl setupSpec keyGenSpec encSpec decSpec
     attributeHiding := Hide.attributeHidingField _ rfl rfl (by rw [hiding_growth]; rfl)

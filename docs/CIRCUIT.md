@@ -25,56 +25,82 @@ the same certificate cannot describe two different interactions
 (`Executes.unique`). The theorem `Controller.joint` gives equality of the
 joint output and final state distributions for any stateful handler.
 
-The DSL derives a reference controller by Shannon expansion. Each output
-bit uses a binary selection tree with four NAND gates per internal node.
-For a framed history of length `n` and a payload of `m` bits the exact
-gate count for one evaluation is `4 * m * (2^n - 1)`. The two padding wires
-support empty interfaces. This construction uses classical inverses and
-finite maxima. It proves existence and gives a formal cost for every shape.
-Enumerating the table is impractical for large histories. It gives no
-polynomial bound or uniform compiler. Supply `controllers` and prove
-`realized` to use a smaller circuit. See [the zero-gate example](../tests/Quiet.lean).
+The DSL only infers a zero-gate controller when Lean can prove that the
+program returns the same word on every input without making any requests.
+Other programs must provide both `controllers` and `realized`. See the
+[constant example](../tests/Quiet.lean). The [first-bit example](../tests/FirstBit.lean)
+proves a nonconstant submission directly from the wiring of a block. For
+interactive algorithms, `Driver.ask` also requires a proof for every reply.
 
-There are two different measurements. `(u.controllers k a).gates n` counts
-NAND gates for one controller invocation, including all logic in the chosen
-implementation. Sum over the successive framed lengths for an interaction.
-The registry report measures the source program's machine steps, description
-length and oracle charges used in reduction proofs. These measures have
-different units. The [fixed-shape report](FIXED.md) counts NAND gates directly.
+## Direct NAND circuits
 
-The framed history contains the initial input and reply words only. The
-caller can reconstruct requests by replaying earlier prefixes. Each word
-of `b` bits contributes `2*b + 1` framed bits. The framing writes a one
-before each data bit and a zero at the end of the word. For a three-bit
-input followed by one sampled bit and a two-bit reply, the successive
-lengths are 7, 10 and 15. The three evaluations together cost
-`c.gates 7 + c.gates 10 + c.gates 15`.
-
-For example, inspect one evaluation at a hypothetical framed length of
-32 bits. The command does not test reachability of that length.
+To count the gates installed for each algorithm at a concrete index, run
 
 ```sh
 bin/sigaba circuit cost --module SigabaNeoStd.Lattices.PKE.Regev \
-  --submission SigabaNeo.Lattices.PKE.Regev --kappa 128 --history-bits 32 --json
+  --submission SigabaNeo.Lattices.PKE.Regev --kappa 128 --nand --json
 ```
 
-The result uses `unit = NAND`. For a synthesized controller it prints the
-selection tree factor and the exact Lean expression for the width. For a
-custom controller it reduces the submitted circuit's gate count. Without
-`--history-bits` the same registry command reports `unit = programSteps`.
+The input to this command is the implementation bound to the submission.
+It expands named subcircuits and maps leaves to direct blocks. Each block
+uses only NAND, public constants and wiring. A bit permutation, fanout or
+view uses zero gates. An addition with a carry output costs five gates in
+the first column and nine in each subsequent column, hence 68 gates for
+eight bits. The empty adder costs zero. Operand checks in modular arithmetic
+are separate circuits and count toward the total.
 
-For a sequence of replies `rs`, use `c.traceWork x rs` from
-[Interaction](../SigabaNeoStd/Circuit/Interaction.lean). The theorem
-`traceWork_exact` proves equality to the length of the flattened NAND list.
-It counts the initial evaluation and one per reply. Use replies from the
-actual interaction, since the cost function alone does not validate replies.
+`Direct.run` executes the blocks with a handler for random bits and external
+calls. `Direct.assemble` wires a static algorithm into a single open net.
+Its input word contains the arguments followed by fresh bits and oracle
+replies in execution order. Its output starts with the result, followed by
+individual validity bits and query payloads. `PortMap` gives their locations.
+The caller must respect the validity bits and supply the matching replies.
+The cost excludes the external handler, serialization of events and any
+external aggregation of validity flags. It includes all installed gates,
+even when an invalid input would stop a run early.
+
+`Block.toNet_correct` and `Block.toCircuit_correct` prove preservation of every
+output bit. The corresponding `_exact` theorems prove preservation of the
+NAND count. `Assembly.exact` ties each successful assembly to the compact
+counter. The report can also run alone, multiplying the count of an
+index-independent loop body by the public iteration count. This avoids
+allocating all gates or wires. Unsupported components and data-dependent
+stopping times produce errors. The `evaluatedSizes` field records the
+actual sizes used, including any fixed parameters.
+
+### Verification boundary
+
+The registry proof and the direct implementation are currently separate.
+Regev, ExpLUT, Schoolbook, Transform and the NanoClimb copy example still
+use a Shannon controller as an explicit witness for `Submission.Realized`.
+The direct compiler and counter do not invoke it. A proof of
+`Direct.Implements` for each such program remains necessary to transfer the
+interaction guarantee to the direct implementation. The JSON report marks
+this with `backend = direct` and `equivalence = unchecked`. Component tests
+and whole-program comparisons provide regression coverage only.
+
+Without `--nand`, registry costs use `programSteps` for the machine model
+in reduction proofs. The [fixed interface](FIXED.md) counts its submitted
+NAND circuit directly. For the separate controller certificate,
+`Controller.traceWork` counts one invocation before the first reply and
+one after each reply. Its equality to the flattened gate list is
+`traceWork_exact` in [Interaction](../SigabaNeoStd/Circuit/Interaction.lean).
 
 ## Modules
 
 | module | content |
 | --- | --- |
 | [Controller](../SigabaNeo/Trusted/Circuit/Controller.lean) | controller interface, traces and the joint law |
-| [Synthesis](../SigabaNeoDSL/Synthesis.lean) | NAND compiler, per-bit semantics and exact gate theorem |
+| [Constant](../SigabaNeoDSL/Constant.lean) | zero-gate controller and constancy proof obligation |
+| [Synthesis](../SigabaNeoDSL/Synthesis.lean) | explicit reference witnesses for existing registry proofs |
+| [Direct blocks](../SigabaNeoStd/Circuit/Direct/Basic.lean) | primitive operations, evaluation and gate schedules |
+| [Lowering](../SigabaNeoStd/Circuit/Direct/Lower.lean) | bit and gate preservation for typed nets and circuits |
+| [Block library](../SigabaNeoStd/Circuit/Direct/Library.lean) | arithmetic, ring operations, logic, framing and parsing |
+| [Direct controllers](../SigabaNeoStd/Circuit/Direct/Controller.lean) | physical controller, exact work and next-event proofs |
+| [Component proofs](../SigabaNeoStd/Circuit/Direct/Correct.lean) | correctness of constants, bit logic and increment, including the port encoding |
+| [Program](../SigabaNeoStd/Circuit/Direct/Program.lean) | wiring, calls, effects and the interaction equality to prove |
+| [Assembly](../SigabaNeoStd/Circuit/Direct/Assemble.lean) | whole-algorithm net and external port locations |
+| [Count](../SigabaNeoStd/Circuit/Direct/Count.lean) | compact static NAND counts |
 | [`Trusted/Circuit/Size`](../SigabaNeo/Trusted/Circuit/Size.lean) | size expressions, `Rate = (d, e)` for `Θ(κ^d log^e κ)`, `Size.order` and its soundness proof `Size.order_sound` |
 | [`Trusted/Circuit/Component`](../SigabaNeo/Trusted/Circuit/Component.lean) | `Component`, `ComponentMachine`, `ComponentMachine.Implements`, `Impl` |
 | [`Trusted/Circuit/Circuit`](../SigabaNeo/Trusted/Circuit/Circuit.lean) | nodes, subcircuit expansion, the meaning over a `Handler` and the computable `Implementation.runWith` |

@@ -134,7 +134,7 @@ class SourceBuild(unittest.TestCase):
 
     def test_exact_cost_argument_checks(self):
         for bad in [dict(kappa=-1), dict(kappa="0\n#eval 1"), dict(defer_steps=True),
-                    dict(history_bits=-1), dict(history_bits=2, kappa=2)]:
+                    dict(nand=True), dict(nand=True, kappa=2)]:
             with self.subTest(bad=bad), self.assertRaises(sigaba_circuit.Failure):
                 sigaba_circuit.generate(REPO, "Example", "Example.entry", 12, exact=True, **bad)
 
@@ -255,18 +255,23 @@ class Report(unittest.TestCase):
         self.assertIn("MulAddMod.columns.steps([w])", text)
         self.assertIn("work = 425496", text)
 
-    def test_controller_exposes_exact_factor_without_enumerating_histories(self):
+    def test_direct_circuit_includes_residue_checks(self):
         report = sigaba_circuit.generate(
             REPO, "SigabaNeoStd.Tests.Submission.Schoolbook",
             "SigabaNeo.Tests.Submission.Schoolbook", 300, submission=True,
-            exact=True, kappa=4, history_bits=128)
-        self.assertEqual((report["unit"], report["historyBits"]), ("NAND", 128))
+            exact=True, kappa=4, nand=True)
+        self.assertEqual((report["unit"], report["backend"]), ("NAND", "direct"))
+        self.assertEqual(report["equivalence"], "unchecked")
         [row] = report["algorithms"]
         self.assertEqual(row["name"], "Mul")
-        self.assertEqual(row["factor"], "4 * (2^128 - 1)")
-        self.assertIn("Controller.bits", row["width"])
-        self.assertNotIn("work", row)
-        self.assertIn("width(Mul) * (4 * (2^128 - 1)) NAND", sigaba_circuit.cost_text(report))
+        # Eight by eight multiply-adds, then eight subtractions.
+        w = 12
+        valid = lambda n: n * (10 * w + 1 + 2)
+        mul = w * (2 * (2*w) + 5 + 9 * (2*w-1)) + 2*w * 14 * (w+1)
+        add = 5 + 9 * (w-1) + 14 * (w+1)
+        sub = 10*w + 1 + 2*w + 5 + 9*(w-1)
+        self.assertEqual(row["work"], 64*(mul + add + valid(3)) + 8*(sub + valid(2)))
+        self.assertIn("NAND", sigaba_circuit.cost_text(report))
 
     def test_specialized_work_preserves_actual_calls(self):
         report = sigaba_circuit.generate(REPO, MODULE, PREFIX + "schoolbook", 900,

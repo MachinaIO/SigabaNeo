@@ -18,12 +18,15 @@ lake -d AssumptionLedger build > /dev/null
   cd AdvancedCryptography
   lake build > /dev/null
   lake env lean ../tests/VerifiedCircuits.lean
+  lake env lean ../tests/DirectNAND.lean
   lake env lean ../tests/OracleModels.lean
 )
 lake env lean tests/Standings.lean
 lake env lean tests/Submission.lean
 lake env lean tests/Circuit.lean
 lake env lean tests/Quiet.lean
+lake env lean tests/FirstBit.lean
+lake env lean tests/DirectPrograms.lean
 lake env lean tests/Paper.lean
 lake env lean tests/FixedCircuits.lean
 lake env lean tests/FixedRejections.lean

@@ -2,7 +2,7 @@ import SigabaNeoDSL.Syntax.StatefulOracle
 import SigabaNeoDSL.Syntax.Growth
 import SigabaNeoDSL.Vocab.Spec
 import SigabaNeo.Trusted.Submission
-import SigabaNeoDSL.Synthesis
+import SigabaNeoDSL.Constant
 import SigabaNeo.Trusted.Check
 import Mathlib.Data.Fin.VecNotation
 
@@ -1383,10 +1383,15 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
   let (controllers, realized) ← match custom?, realized? with
     | some c, some h => pure (c, h)
     | none, none => do
-      let c ← `(fun k a => SigabaNeo.Circuit.Controller.compile
-        ⟨$impl, (SigabaNeo.Primitive.sig ($P) a).name, k⟩)
-      let h ← `(fun k a => SigabaNeo.Circuit.Controller.compile_correct
-        (SigabaNeo.Submission.program $u k a))
+      let c ← `(fun k a => SigabaNeo.Circuit.Controller.constant
+        (SigabaNeo.Circuit.Controller.candidate (ops := (SigabaNeo.Oracle.join
+          ([$useIdx,*].map (SigabaNeo.Primitive.oracles ($P)).get)).ops)
+          ⟨$impl, (SigabaNeo.Primitive.sig ($P) a).name, k⟩))
+      let h ← `(by
+        intro k a
+        apply SigabaNeo.Circuit.Controller.constant_correct
+        intro x
+        cases a <;> rfl)
       pure (c, h)
     | _, _ => throwErrorAt U "provide both controllers and its realized proof"
   elabCommand (← `(command|

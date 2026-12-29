@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.Direct.Count
 import SigabaNeoStd.Circuit.ExactWork
 import SigabaNeoStd.Circuit.SubmissionReport
 
@@ -120,39 +121,32 @@ private def fixedReport (c : Name) (k : Nat) (selected : Option (List String)) :
     ("submission", metadata), ("kappa", toJson k), ("errors", .arr #[]),
     ("gateKinds", toJson (costs.any (fun e => e.2 > 0)).toNat), ("algorithms", toJson algorithms)]
 
-/-- Exact gates for one interaction at the given public history length.
-The reference compiler has a closed factor and a finite maximum for the output width.
-Keep this maximum symbolic instead of executing the entire interaction tree. -/
-private def controllerReport (c : Name) (k n : Nat) : MetaM Json := do
-  let (_, metadata) ← Declaration.submissionInfo c
-  let env ← getEnv
-  let .defnInfo data ← getConstInfo (c ++ `data) | throwError "expected submission data"
-  let problem := data.type.consumeMData.appFn!.appArg!.consumeMData
-  let some p := problem.getAppFn.constName? | throwError "missing problem"
-  let some info := (DSL.Surface.problemExt.getState env).find? p | throwError "unknown problem"
-  let .inductInfo alg ← getConstInfo (info.prim ++ `Alg) | throwError "missing algorithms"
-  let mut rows := #[]
-  for a in alg.ctors do
-    let actual := mkApp2 (data.value.consumeMData.getArg! 6) (toExpr k) (mkConst a)
-    let body := actual.headBeta.consumeMData
-    let mut row := Json.mkObj [("name", toJson a.getString!)]
-    if body.isAppOfArity ``Controller.compile 2 then
-      let width := mkApp3 (mkConst ``Controller.bits) (body.getArg! 0) (body.getArg! 1) (toExpr n)
-      let factor := s!"4 * (2^{n} - 1)"
-      row := row.setObjVal! "factor" (toJson factor)
-      row := row.setObjVal! "width" (toJson (← ppExpr width).pretty)
-      if n == 0 then row := row.setObjVal! "work" (toJson 0)
-    else
-      let cost ← mkAppM ``Controller.gates #[actual, toExpr n]
-      row := row.setObjVal! "work" (toJson (← Fixed.Inspect.number cost))
-    rows := rows.push row
-  return Json.mkObj [("schema", "sigaba-exact-cost/1"), ("unit", "NAND"),
-    ("historyBits", toJson n), ("submission", metadata), ("kappa", toJson k),
-    ("errors", .arr #[]), ("algorithms", .arr rows)]
+/-- Only known declarations may use built-in circuits. A user-defined
+component that happens to share a display name must not inherit a price. -/
+private def directName (d : ComponentInfo) : Bool :=
+  ["SigabaNeo.Circuit.Ops.", "SigabaNeo.Circuit.Word.",
+   "SigabaNeo.Lattices.PKE.Regev.", "AdvancedCryptography.ExpLUT.Arch."].any
+     (fun ns => d.const == ns ++ d.name)
 
-elab "#controller_cost " i:ident " at " k:num " history_bits " n:num : command => do
+private def directReport (c : Name) (k : Nat) : MetaM Json := do
+  let (decl,metadata) ← Declaration.submissionInfo c
+  let (g,info) ← unsafe loadImplementation decl true
+  let errors := g.errors ++ hashErrors info
+  unless errors.isEmpty do throwError "{errors}"
+  for d in info.components do
+    unless directName d do throwError "missing direct NAND lowering for {d.const} ({d.name})"
+  let costs ← ofExcept (Direct.costs g k)
+  let sizes := Json.mkObj (g.sizes.map fun (name,_) => (name,toJson (g.sizeEnv k name)))
+  let rows := costs.map fun (a,w) => Json.mkObj [("name",toJson a),("work",toJson w)]
+  return Json.mkObj [("schema", "sigaba-exact-cost/1"), ("unit", "NAND"),
+    ("backend", "direct"), ("equivalence", "unchecked"), ("submission", metadata),
+    ("evaluatedSizes",sizes),
+    ("kappa", toJson k), ("errors", .arr #[]), ("algorithms", toJson rows),
+    ("gateKinds",toJson (costs.any (fun e => e.2 > 0)).toNat)]
+
+elab "#nand_cost " i:ident " at " k:num : command => do
   let c ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo i
-  let r ← liftTermElabM <| controllerReport c k.getNat n.getNat
+  let r ← liftTermElabM <| directReport c k.getNat
   IO.println r.compress
 
 private def printCost (i : Ident) (submission : Bool) (index : Option ℕ)

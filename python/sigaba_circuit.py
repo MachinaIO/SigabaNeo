@@ -44,7 +44,7 @@ def _project(path: Path | None) -> Path:
 
 def generate(project: Path, module: str, implementation: str, timeout: float, *,
              submission: bool = False, exact: bool = False, kappa: int | None = None,
-             defer_steps: bool = False, history_bits: int | None = None) -> dict:
+             defer_steps: bool = False, nand: bool = False) -> dict:
     """Ask Lean to resolve a circuit directly or from a closed submission theorem."""
     kind = "submission" if submission else "implementation"
     for value, what in ((module, "module"), (implementation, kind)):
@@ -52,9 +52,8 @@ def generate(project: Path, module: str, implementation: str, timeout: float, *,
             raise Failure("usage", f"expected a Lean name for --{what}")
     if kappa is not None and (not exact or type(kappa) is not int or kappa < 0):
         raise Failure("usage", "circuit cost expects a nonnegative integer for --kappa")
-    if history_bits is not None and (not submission or kappa is None or defer_steps or
-                                     type(history_bits) is not int or history_bits < 0):
-        raise Failure("usage", "--history-bits needs --submission, --kappa and no --defer-steps")
+    if nand and (not submission or kappa is None or defer_steps):
+        raise Failure("usage", "--nand needs --submission, --kappa and no --defer-steps")
     if defer_steps and kappa is None:
         raise Failure("usage", "--defer-steps requires --kappa")
     if shutil.which("lake") is None:
@@ -65,9 +64,8 @@ def generate(project: Path, module: str, implementation: str, timeout: float, *,
         op = "terms" if defer_steps else "cost" if exact else "report"
         command = ("#submission_" if submission else "#circuit_") + op
         at = "" if kappa is None else f" at {kappa}"
-        if history_bits is not None:
-            command = "#controller_cost"
-            at += f" history_bits {history_bits}"
+        if nand:
+            command = "#nand_cost"
         # Checking the definitional equality of a large reduced circuit consumes extra heartbeats.
         script.write_text(f"import {module}\nimport SigabaNeoStd.Circuit.{support}\n"
                           f"set_option maxRecDepth 12000 in\nset_option maxHeartbeats 4000000 in\n"
@@ -98,8 +96,8 @@ def generate(project: Path, module: str, implementation: str, timeout: float, *,
                         raise Failure("report", "select the module declaring the submission theorem")
                 if exact and not report.get("errors") and report.get("kappa") != kappa:
                     raise Failure("report", "unexpected index in exact cost report")
-                if report.get("historyBits") != history_bits:
-                    raise Failure("report", "unexpected history length in cost report")
+                if nand and report.get("unit") != "NAND":
+                    raise Failure("report", "unexpected unit for direct circuit")
                 return report
     detail = (run.stderr or run.stdout).strip()[-2000:]
     raise Failure("report", f"Lean did not produce a report:\n{detail}")
@@ -145,17 +143,11 @@ def _formula(expr: dict) -> str | int:
 def cost_text(report: dict) -> str:
     if report["errors"]:
         return "\n".join(report["errors"])
-    if "historyBits" in report:
-        rows = [f"One controller evaluation at κ = {report['kappa']}, {report['historyBits']} framed bits"]
-        for a in report["algorithms"]:
-            work = a["work"] if "work" in a else f"width({a['name']}) * ({a['factor']})"
-            rows.append(f"{a['name']} = {work} NAND")
-        if any("work" not in a for a in report["algorithms"]):
-            rows.append("width is the maximum event code width. Use --json for the exact Lean expression.")
-        return "\n".join(rows)
     if report.get("unit") == "NAND":
         rows = [f"{a['name']}.work({report['kappa']}) = {a['work']} NAND"
                 for a in report["algorithms"]]
+        if report.get("equivalence") == "unchecked":
+            rows.append("Direct circuit. Equivalence to the submission has not been proved.")
         return "\n".join(rows + [f"gateKinds = {report['gateKinds']}"])
     lines = ["unit = programSteps"] + [f"{s['name']} = {_formula(s['expr'])}" for s in report["sizes"]]
     lines.append(f"descriptionLength = {report['descriptionLength']}")
@@ -1198,7 +1190,7 @@ def _load(path: Path) -> dict:
 def run_cost(args) -> tuple[int, dict]:
     report = generate(_project(args.project), args.module, args.submission or args.implementation,
                       args.timeout, submission=args.submission is not None, exact=True,
-                      kappa=args.kappa, defer_steps=args.defer_steps, history_bits=args.history_bits)
+                      kappa=args.kappa, defer_steps=args.defer_steps, nand=args.nand)
     status = 1 if report["errors"] else 0
     if args.json:
         return status, report
@@ -1214,8 +1206,8 @@ def dispatch(argv: list[str]) -> tuple[int, dict]:
     rep = sub.add_parser("report", help="generate report.json, document.tex and index.html")
     cost = sub.add_parser("cost", help="derive exact work functions and optionally evaluate them")
     cost.add_argument("--kappa", type=int, help="also evaluate the exact costs at this index")
-    cost.add_argument("--history-bits", type=int,
-                      help="NAND cost of one registry controller evaluation on a framed history")
+    cost.add_argument("--nand", action="store_true",
+                      help="count direct NAND blocks for a registry submission")
     cost.add_argument("--defer-steps", action="store_true",
                       help="evaluate sizes and call counts at --kappa, leaving Component steps symbolic")
     chk = sub.add_parser("check-tex", help="compare a TeX file with a fresh report from Lean")

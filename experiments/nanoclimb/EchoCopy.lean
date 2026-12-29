@@ -1,3 +1,4 @@
+import SigabaNeoDSL.Synthesis
 import ExampleProject.Fixed
 
 namespace ExampleProject
@@ -14,9 +15,11 @@ def echoCopy : Circuit.Implementation where
 
 sigaba submission EchoCopy : Fixed where
   implementation := echoCopy
+  controllers := SigabaNeo.Circuit.Controller.proofWitness Fixed echoCopy
   Simple assumes nothing
   Other assumes nothing
   proof
+    realized := fun _ _ => SigabaNeo.Circuit.Controller.compile_correct _
     Simple := fun _ _ _ _ _ ↦ trivial
     Other := fun _ _ _ _ _ ↦ trivial
 

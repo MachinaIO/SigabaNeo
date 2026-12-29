@@ -1,5 +1,4 @@
 import SigabaNeo.Trusted.Submission
-import SigabaNeoDSL.Synthesis
 
 /-!
 # Execution and exact NAND cost of a controller
@@ -48,13 +47,6 @@ theorem traceWork_exact (c : Controller ops) (x : List Bool) (rs : List (List Bo
   | cons i is ih =>
     simp only [List.map_cons, List.sum_cons, List.flatMap_cons, List.length_append, ih]
     rw [gates_exact]
-
-theorem reference_work (p : Program ops) (x : List Bool) (rs : List (List Bool)) :
-    (compile p).traceWork x rs =
-      ((List.range (rs.length + 1)).map fun i =>
-        let n := (encodeTuple (x :: rs.take i)).length
-        bits p n * (4 * (2 ^ n - 1))).sum := by
-  simp only [traceWork, compile_gates]
 
 end SigabaNeo.Circuit.Controller
 

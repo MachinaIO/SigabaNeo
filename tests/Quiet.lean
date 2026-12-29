@@ -2,6 +2,7 @@ import SigabaNeoStd.Circuit.Interaction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import SigabaNeoDSL.Tests.Submission.Immediate
 import SigabaNeoStd.Circuit.Examples.Compose
+import SigabaNeoStd.Circuit.Direct.Count
 
 namespace SigabaNeo.Tests.Submission
 open SigabaNeo.DSL.Tests Circuit
@@ -62,18 +63,22 @@ example (c : Controller 1) :
   change c.gates 7 + (c.gates 10 + (c.gates 15 + 0)) = _
   rfl
 
--- One circuit covers every possible reply, including changes to private state.
+-- A concrete controller, independent of the source, is required in the premise.
 example (σ : Type) (o : Fin 1 × List Bool → StateT σ PMF (List Bool))
-    (x : List Bool) (s : σ) (a : Process 1)
-    (ha : (Controller.compile Examples.advP).Executes [x] a) :
+    (x : List Bool) (s : σ) (a : Process 1) (c : Controller 1)
+    (hc : c.Implements Examples.advP) (ha : c.Executes [x] a) :
     ProbOracleComp.runWith o a s = Examples.advP.runWith o x s :=
-  Controller.joint (Controller.compile_correct _) o x s a ha
+  Controller.joint hc o x s a ha
 
-example (f : BitVec 3 → BitVec 2) : (Fixed.lower f).work = 56 :=
-  Fixed.lower_work f
+example (k n : Nat) (a : Fast.Alg) : (Immediate.data.controllers k a).gates n = 0 := rfl
 
-example (x : BitVec 3) :
-    (Fixed.lower (fun y : BitVec 3 => ~~~y)).run (Fixed.framed x) 0 = Fixed.framed (~~~x) :=
-  Fixed.lower_run _ _ _
+example (k : Nat) (a : Fast.Alg) : Direct.Implements (Immediate.data.program k a) := by
+  cases a
+  rfl
+
+example : (Direct.Block.add 8).work = 68 := rfl
+example : (Direct.Block.add (10^50)).work = 5 + (10^50-1)*9 := by
+  rw [Direct.Block.add_work]
+  decide
 
 end SigabaNeo.Tests.Submission
