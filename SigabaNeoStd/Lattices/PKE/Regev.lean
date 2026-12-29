@@ -1,5 +1,4 @@
-import SigabaNeoStd.Lattices.PKE.Regev.DirectKey
-import SigabaNeoStd.Lattices.PKE.Regev.DirectDec
+import SigabaNeoStd.Lattices.PKE.Regev.DirectProgram
 import SigabaNeoStd.Lattices.PKE.Regev.Correct
 import SigabaNeoStd.Lattices.PKE.Regev.Security
 import SigabaNeoStd.Lattices.PKE.Regev.Reduction
@@ -18,22 +17,13 @@ open SigabaNeo.DSL SigabaNeo.Oracles Regev
 sigaba submission Regev : BitPKE where
   PK SK CT := Bits
   implementation := regev
-  controllers := fun k (a : SigabaNeo.Primitives.PublicKeyEncryption.Alg) =>
-    match a with
-    | .Dec => (decDriver k).controller
-    | .KeyGen => (keyDriver (SigabaNeo.Circuit.Direct.coinValue 0) k).controller
-    | .Enc => (encDriver (SigabaNeo.Circuit.Direct.coinValue 0) k).controller
+  circuits := SigabaNeo.Circuit.Direct.Compiler.standard
   paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
   INDCPA assumes LWE (regime := Regime.regime) with growth(2 ^ (32 * κ))
   proof
-    realized := by
-      intro k a
-      cases a with
-      | Dec => exact decDriver_correct k
-      | KeyGen => exact keyDriver_correct k
-      | Enc => exact encDriver_correct k
+    realized := SigabaNeo.Circuit.Direct.Compiler.standard_correct regev Regev.supported Regev.wired
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
 

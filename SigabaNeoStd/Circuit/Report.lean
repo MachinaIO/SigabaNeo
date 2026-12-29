@@ -369,7 +369,7 @@ unsafe def envInfo (c : Name) (checkSteps := false) : MetaM EnvInfo := do
 /-- Expose executable definitions behind `noncomputable` circuit declarations. In particular,
 project the number of tapes and states before evaluating a machine's description length.
 The transition function may depend on a classical choice of state numbering. -/
-private def reportExpr (e : Expr) : MetaM Expr := do
+def reportExpr (e : Expr) : MetaM Expr := do
   let env ← getEnv
   let v ← Meta.transform e (pre := fun t => do
     if t.isAppOfArity ``ComponentMachine.descLen 1 then

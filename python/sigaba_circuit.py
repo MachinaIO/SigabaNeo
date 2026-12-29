@@ -44,7 +44,7 @@ def _project(path: Path | None) -> Path:
 
 def generate(project: Path, module: str, implementation: str, timeout: float, *,
              submission: bool = False, exact: bool = False, kappa: int | None = None,
-             defer_steps: bool = False, nand: bool = False) -> dict:
+             defer_steps: bool = False, nand: bool = False, steps: bool = False) -> dict:
     """Ask Lean to resolve a circuit directly or from a closed submission theorem."""
     kind = "submission" if submission else "implementation"
     for value, what in ((module, "module"), (implementation, kind)):
@@ -52,8 +52,15 @@ def generate(project: Path, module: str, implementation: str, timeout: float, *,
             raise Failure("usage", f"expected a Lean name for --{what}")
     if kappa is not None and (not exact or type(kappa) is not int or kappa < 0):
         raise Failure("usage", "circuit cost expects a nonnegative integer for --kappa")
-    if nand and (not submission or kappa is None or defer_steps):
-        raise Failure("usage", "--nand needs --submission, --kappa and no --defer-steps")
+    if sum((nand, steps, defer_steps)) > 1:
+        raise Failure("usage", "choose only one of --nand, --steps and --defer-steps")
+    if (nand or steps or defer_steps) and not exact:
+        raise Failure("usage", "cost modes require a cost report")
+    if nand and not submission:
+        raise Failure("usage", "--nand requires --submission")
+    submitted = exact and submission and not (steps or defer_steps)
+    if submitted and kappa is None:
+        raise Failure("usage", "submitted NAND costs need --kappa, use --steps for source functions")
     if defer_steps and kappa is None:
         raise Failure("usage", "--defer-steps requires --kappa")
     if shutil.which("lake") is None:
@@ -64,6 +71,8 @@ def generate(project: Path, module: str, implementation: str, timeout: float, *,
         op = "terms" if defer_steps else "cost" if exact else "report"
         command = ("#submission_" if submission else "#circuit_") + op
         at = "" if kappa is None else f" at {kappa}"
+        if submission and steps:
+            command = "#submission_steps"
         if nand:
             command = "#nand_cost"
         # Checking the definitional equality of a large reduced circuit consumes extra heartbeats.
@@ -96,8 +105,10 @@ def generate(project: Path, module: str, implementation: str, timeout: float, *,
                         raise Failure("report", "select the module declaring the submission theorem")
                 if exact and not report.get("errors") and report.get("kappa") != kappa:
                     raise Failure("report", "unexpected index in exact cost report")
-                if nand and report.get("unit") != "NAND":
-                    raise Failure("report", "unexpected unit for direct circuit")
+                if submitted and (report.get("unit") != "NAND" or report.get("backend") != "submitted"):
+                    raise Failure("report", "expected the submitted NAND circuits")
+                if exact and not submitted and report.get("unit") != "programSteps":
+                    raise Failure("report", "expected source program steps")
                 return report
     detail = (run.stderr or run.stdout).strip()[-2000:]
     raise Failure("report", f"Lean did not produce a report:\n{detail}")
@@ -146,8 +157,6 @@ def cost_text(report: dict) -> str:
     if report.get("unit") == "NAND":
         rows = [f"{a['name']}.work({report['kappa']}) = {a['work']} NAND"
                 for a in report["algorithms"]]
-        if report.get("equivalence") == "unchecked":
-            rows.append("Direct circuit. Equivalence to the submission has not been proved.")
         return "\n".join(rows + [f"gateKinds = {report['gateKinds']}"])
     lines = ["unit = programSteps"] + [f"{s['name']} = {_formula(s['expr'])}" for s in report["sizes"]]
     lines.append(f"descriptionLength = {report['descriptionLength']}")
@@ -289,28 +298,47 @@ def diff(old: dict | None, new: dict) -> dict:
 # ---------------------------------------------------------------------------- score
 
 
-def pack(rates: list[dict | None]) -> int:
-    """Each (d, e) in two decimal digits each, capped at 99; uncertified packs as 9999."""
-    acc = 0
-    for r in rates:
-        if r is None or "d" not in r:
-            acc = acc * 10000 + 9999
-        else:
-            acc = acc * 10000 + min(int(r["d"]), 99) * 100 + min(int(r["e"]), 99)
-    return acc
+def parse_order(order: str) -> list[str]:
+    names = [name.strip() for name in order.split(",")]
+    if len(names) != len(set(names)) or any(not x or ":" in x or not x.isprintable() for x in names):
+        raise ValueError("--order expects distinct algorithm names or gateKinds")
+    return names
 
 
-def score(report: dict, order: list[str], algorithm: str | None = None) -> dict:
-    for m in order:
-        if m not in METRICS:
-            raise Failure("usage", f"unknown metric {m}, expected some of {', '.join(METRICS)}")
-    algs = [a for a in report["algorithms"] if algorithm in (None, a["name"])]
-    if not algs:
-        raise Failure("usage", f"no algorithm {algorithm}")
-    algs.sort(key=lambda a: a["name"])  # Same order as Submission.score.
-    rates = [a["metrics"][m]["order"] for a in algs for m in order]
-    return {"score": pack(rates), "order": order, "algorithms": [a["name"] for a in algs],
-            "rates": [{k: r[k] for k in ("d", "e")} if "d" in r else None for r in rates]}
+def score(report: dict, order: list[str]) -> dict:
+    """A lexicographic vector of exact counts. The CLI and NanoClimb share this projection."""
+    if (not isinstance(report, dict) or report.get("schema") != EXACT_SCHEMA
+            or report.get("unit") != "NAND" or report.get("backend") != "submitted"
+            or report.get("errors") != []):
+        raise ValueError("expected a valid submitted NAND cost report")
+    if type(report.get("kappa")) is not int or report["kappa"] < 0:
+        raise ValueError("missing or invalid public index")
+    decl = report.get("submission")
+    if not isinstance(decl, dict) or not decl.get("theorem") or not decl.get("problem"):
+        raise ValueError("missing submission identity")
+    if not order or len(order) != len(set(order)):
+        raise ValueError("expected a nonempty order without duplicates")
+    if not isinstance(report.get("algorithms"), list):
+        raise ValueError("missing algorithm rows")
+    costs = {}
+    for row in report["algorithms"]:
+        if not isinstance(row, dict):
+            raise ValueError("malformed algorithm row")
+        name, work = row.get("name"), row.get("work")
+        if not isinstance(name, str) or not name or name == "gateKinds" or name in costs:
+            raise ValueError(f"ambiguous algorithm name: {name!r}")
+        if type(work) is not int or work < 0:
+            raise ValueError(f"invalid NAND count for {name!r}")
+        costs[name] = work
+    if "gateKinds" in order:
+        kinds = report.get("gateKinds")
+        if type(kinds) is not int or kinds != int(any(costs.values())):
+            raise ValueError("gateKinds must agree with the full list of NAND counts")
+        costs["gateKinds"] = kinds
+    if missing := set(order) - costs.keys():
+        raise ValueError(f"missing algorithms: {sorted(missing)}")
+    return dict(submission=decl["theorem"], problem=decl["problem"], order=order,
+                kappa=report["kappa"], values=[costs[name] for name in order])
 
 
 # ---------------------------------------------------------------------------- page
@@ -1190,7 +1218,7 @@ def _load(path: Path) -> dict:
 def run_cost(args) -> tuple[int, dict]:
     report = generate(_project(args.project), args.module, args.submission or args.implementation,
                       args.timeout, submission=args.submission is not None, exact=True,
-                      kappa=args.kappa, defer_steps=args.defer_steps, nand=args.nand)
+                      kappa=args.kappa, defer_steps=args.defer_steps, nand=args.nand, steps=args.steps)
     status = 1 if report["errors"] else 0
     if args.json:
         return status, report
@@ -1205,10 +1233,13 @@ def dispatch(argv: list[str]) -> tuple[int, dict]:
     sub = parser.add_subparsers(dest="op")
     rep = sub.add_parser("report", help="generate report.json, document.tex and index.html")
     cost = sub.add_parser("cost", help="derive exact work functions and optionally evaluate them")
-    cost.add_argument("--kappa", type=int, help="also evaluate the exact costs at this index")
-    cost.add_argument("--nand", action="store_true",
-                      help="count direct NAND blocks for a registry submission")
-    cost.add_argument("--defer-steps", action="store_true",
+    cost.add_argument("--kappa", type=int, help="public index for NAND counts or source step evaluation")
+    unit = cost.add_mutually_exclusive_group()
+    unit.add_argument("--nand", action="store_true",
+                      help="count the submitted NAND gates (default for --submission, needs --kappa)")
+    unit.add_argument("--steps", action="store_true",
+                      help="inspect source program steps (default for --implementation)")
+    unit.add_argument("--defer-steps", action="store_true",
                       help="evaluate sizes and call counts at --kappa, leaving Component steps symbolic")
     chk = sub.add_parser("check-tex", help="compare a TeX file with a fresh report from Lean")
     chk.add_argument("document", type=Path)
@@ -1229,11 +1260,9 @@ def dispatch(argv: list[str]) -> tuple[int, dict]:
     dif.add_argument("old", type=Path)
     dif.add_argument("new", type=Path)
     dif.add_argument("--json", action="store_true")
-    sco = sub.add_parser("score", help="pack the orders of a report into one number")
-    sco.add_argument("report", type=Path)
-    sco.add_argument("--order", default="work,latency,componentSum",
-                     help="metrics in priority order, e.g. latency,work")
-    sco.add_argument("--algorithm", help="one algorithm (default: all, sorted by name)")
+    sco = sub.add_parser("score", help="select a lexicographic vector from submitted NAND costs")
+    sco.add_argument("report", type=Path, help="JSON from circuit cost --submission ... --kappa N")
+    sco.add_argument("--order", required=True, help="algorithm names in priority order, optionally gateKinds")
     sco.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     if args.op == "cost":
@@ -1278,6 +1307,9 @@ def dispatch(argv: list[str]) -> tuple[int, dict]:
     if args.op == "diff":
         return 0, diff(_load(args.old), _load(args.new))
     if args.op == "score":
-        return 0, score(_load(args.report), [m for m in args.order.split(",") if m], args.algorithm)
+        try:
+            return 0, score(_load(args.report), parse_order(args.order))
+        except ValueError as e:
+            raise Failure("usage", str(e)) from e
     parser.print_help()
     return 0, {}

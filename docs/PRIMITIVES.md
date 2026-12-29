@@ -67,9 +67,11 @@ structure Submission (P : Primitive) (R : Registry) where
   uses  : List (Fin P.oracles.length) := []   -- the oracles used
   circuit : Implementation                      -- one algorithm per algorithm of the primitive
   deps  : P.PropIndex → List (Premise R)      -- names, shapes, size schedules and required strengths
+  paper : Paper.Book circuit (Oracle.join (uses.map P.oracles.get)).ops
+  circuits : Circuit.Direct.Family
 
 def Spec (P : Primitive) (R : Registry) (u : Submission P R) : Prop :=
-  (u.circuit.Valid ∧ u.Matches) ∧ ∃ h : u.Deterministic,
+  (u.circuit.Valid ∧ u.Matches ∧ u.Realized) ∧ ∃ h : u.Deterministic,
     ∀ i, (∀ d ∈ u.deps i, d.Holds) →
       ∀ I : ℕ → OracleImpl u.oracle.ops, u.oracle.Holds I → P.prop i u.oracle (u.impl h) I
 
@@ -78,15 +80,16 @@ def Submission.Valid (u : Submission P R) (H : R.Strength) : Prop :=
 ```
 
 At index `κ`, algorithm `a` is the program `⟨u.circuit, (P.sig a).name, κ⟩` (`Submission.program`).
+`u.Realized` equates each submitted NAND network's free interaction with
+its named source program on every input, including helper algorithms.
 `u.Matches` checks the vocabulary version and the presence of every primitive algorithm.
 `u.circuit.Valid` is the decidable check of the generic circuit rules, and `u.Deterministic` says that
 the algorithms whose signatures take no randomness call no randomized Component; both default to
 `by decide` in the DSL.
 
-**A submission declares no cost.** The work `W`, latency `L` and Component sum `S` of each algorithm are
-size expressions in `κ` computed from the circuit (the `cost` of every implementation it calls plus
-glue), and their orders `Θ(κ^d (log₂ κ)^e)` are computed by `Size.order`, which is proved sound
-([CIRCUIT.md](CIRCUIT.md#asymptotic-metrics)). They are compared outside the statement.
+**A submission declares no cost.** Its score counts the NAND gates of the
+submitted networks. The source circuit also determines symbolic work,
+latency and Component sum. See [CIRCUIT.md](CIRCUIT.md).
 
 A [`sigaba problem`](DSL.md#8-problems) declaration names the allowed assumptions and
 oracles. An assumption may have an explicit strength or a [ledger-managed schedule](ASSUMPTIONS.md).
@@ -107,11 +110,10 @@ The two conditions of validity in Section 3.3 are separate:
 assumptions its premises name (`R.Holds H n` quantifies over the registered shapes), for every
 family of oracle implementations satisfying the oracles' properties.
 
-The trusted core never compares submissions. `SigabaNeo/Standings.lean` (outside it) ranks eligible
-`CheckedSubmission`s of one primitive by `Submission.score`: the orders of the metrics of every
-algorithm of the circuit, in a priority the user chooses (by default work, latency, Component sum), packed
-by `Circuit.pack` and compared lexicographically. `Standings.rankedTogether` combines boards of
-several registries. Equal scores tie.
+[Standings](../SigabaNeo/Standings.lean) ranks eligible checked submissions
+for one primitive by their exact NAND counts at a given index, compared
+lexicographically in an explicit priority order. `Standings.rankedTogether`
+combines boards across registries. Equal scores retain their input order.
 
 ## Attackers with oracles
 

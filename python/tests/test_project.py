@@ -32,7 +32,7 @@ noncomputable def EchoIdentity.data : Submission Fixed Fixed.registry where
   uses := []
   «circuit» := idleCircuit
   deps _ := []
-  controllers _ _ := Circuit.Controller.constant []
+  circuits := Circuit.Direct.Family.empty
 
 def EchoIdentity.target : Prop := Submission.Goal Fixed Fixed.assumptions EchoIdentity.data
 """
@@ -314,7 +314,9 @@ run_cmd do
         original = self.verify()
         second = prepare(self.base / "another")
         path = second / "ExampleProject/EchoIdentity.lean"
-        replace(path, "sigaba submission", """open SigabaNeo
+        replace(path, "import ExampleProject.Fixed", "import ExampleProject.Fixed\n"
+                "import SigabaNeoStd.Circuit.Direct.Compiler.Program")
+        replace(path, "sigaba submission", """open SigabaNeo SigabaNeo.Circuit.Direct
 
 /-- Another circuit whose `Echo` algorithm does nothing. -/
 def otherCircuit : Circuit.Implementation where
@@ -323,7 +325,12 @@ def otherCircuit : Circuit.Implementation where
   algorithms := [{ name := "Echo", inputs := [], outputs := [], body := .seq [.seq []] }]
 
 sigaba submission""")
-        replace(path, "implementation := idleCircuit", "implementation := otherCircuit")
+        replace(path, "implementation := idleCircuit", """implementation := otherCircuit
+  circuits := Compiler.standard""")
+        replace(path, "  proof", """  proof
+    realized := Compiler.standard_correct otherCircuit (by
+      simp [Compiler.SupportedProgram, Compiler.Subprograms, otherCircuit,
+        Compiler.Supported, Compiler.SupportedList]) (by decide)""")
         other = self.verify(project=second)
         self.assertNotEqual(original["sourceDigest"], other["sourceDigest"])
         self.assertEqual(original["problem"], other["problem"])
@@ -515,7 +522,7 @@ def EchoIdentity.target : Prop := Answer.target
         self.result.write_text(data + """
 theorem EchoIdentity : EchoIdentity.target := by
   refine ⟨SigabaNeo.DSL.spec_of (u := EchoIdentity.data) (by decide) (by decide)
-    (by intro k a; cases a; apply Circuit.Controller.constant_correct; intro x; rfl)
+    (Circuit.Direct.Family.empty_correct idleCircuit (by decide))
     (by decide : Submission.Deterministic EchoIdentity.data) ?_, ?_⟩
   · intro i
     cases i <;> exact fun _ _ _ _ _ => trivial

@@ -1,4 +1,4 @@
-import SigabaNeoStd.Circuit.Direct.Count
+import SigabaNeoStd.Circuit.Direct.Program
 
 /-!
 # Wiring an expanded algorithm into one NAND circuit
@@ -8,7 +8,7 @@ each draw and each oracle reply. It exposes the query payloads and the
 individual validity bits alongside the result. The caller supplies replies
 in protocol order. This is an open circuit, with no oracle implemented by
 the net. Materializing it is optional, and proportional to the unrolled
-program. The compact cost interpreter works independently of materialization.
+program. The net preserves the exact gate count of the submitted plan.
 -/
 namespace SigabaNeo.Circuit.Direct
 open Block
@@ -97,36 +97,22 @@ theorem connect_work (os : List Slice) (s : Layout) (as : List Stage) :
       a.work + (as.map Stage.work).sum
     rw [s.step_work, ih]
 
-mutual
-def unroll (c : Context) : Node → Except String (List Stage)
-  | .seq ns => unrollAll c ns
-  | .parallel i n b | .loop i n b => do
-    return (← (List.range (n.eval c.κ c.env)).mapM fun j =>
-      unroll {c with env := bindVar c.env i j} b).flatten
-  | .until .. => throw "data-dependent stop requires a concrete run"
-  | a => do return [← c.lower a]
-
-def unrollAll (c : Context) : List Node → Except String (List Stage)
-  | [] => return []
-  | a :: as => do return (← unroll c a) ++ (← unrollAll c as)
-end
-
-structure Assembly (c : Context) (body : Node) where
+structure Assembly (plan : Plan) where
   n : Nat
   m : Nat
   ports : List PortMap
   block : Block
-  billed : count c body = .ok block.work
+  billed : plan.work = block.work
 
 namespace Assembly
-variable {c : Context} {body : Node}
+variable {plan : Plan}
 
-def net (a : Assembly c body) := a.block.toNet a.n a.m
+def net (a : Assembly plan) := a.block.toNet a.n a.m
 
-theorem exact (a : Assembly c body) : count c body = .ok a.net.schedule.count := by
+theorem exact (a : Assembly plan) : plan.work = a.net.schedule.count := by
   rw [net, toNet_exact, a.billed]
 
-theorem output (a : Assembly c body) (x : BitVec a.n) (i : Nat) (hi : i < a.m) :
+theorem output (a : Assembly plan) (x : BitVec a.n) (i : Nat) (hi : i < a.m) :
     (a.net.eval x).getLsbD i = a.block.run x.getLsbD i :=
   a.block.toNet_correct _ _ x i hi
 end Assembly
@@ -136,21 +122,18 @@ def regions (c : Context) (names : List String) : Except String (List Slice) :=
     let some a := c.g.buffer? b | throw s!"missing buffer {b}"
     c.slice {buf := b} (a.length.eval c.κ c.env)
 
-/-- Refuse a discrepancy between compact counting and unrolled wiring.
-The comparison is on stage costs, with no expansion of the gate list. -/
-def assemble (c : Context) (a : Algorithm) : Except String (Assembly c (c.g.body a)) := do
+/-- Connect the phases of this network. Its header supplies only buffer shapes. -/
+def assemble (g : Implementation) (κ : Nat) (a : Algorithm) (plan : Plan) :
+    Except String (Assembly plan) := do
+  let c : Context := ⟨g,κ,g.sizeEnv κ⟩
   let ins ← regions c a.inputs
   let outs ← regions c a.outputs
-  let stages ← unroll c (c.g.body a)
+  let ⟨stages,h⟩ ← c.routeAll plan.phases
   let n := extent ins + (stages.map Stage.fresh).sum
   let start : Layout := ⟨savePins (fun _ _ _ => .lit false) ins 0,
     n,extent ins,extent outs,literal 0,[]⟩
   let p := connect outs start stages
-  match h : count c (c.g.body a) with
-  | .error e => throw e
-  | .ok w =>
-    if hw : w = (stages.map Stage.work).sum then
-      return ⟨n,p.1.extra,p.1.ports,p.2,by rw [h,hw,← connect_work outs start]⟩
-    else throw "compact count differs from assembled stages"
+  return ⟨n,p.1.extra,p.1.ports,p.2,plan.work_exact.trans
+    (h.symm.trans (connect_work outs start stages).symm)⟩
 
 end SigabaNeo.Circuit.Direct

@@ -127,9 +127,8 @@ costWith c = cost + query charges
 * `costWith c` adds, for every oracle node executed, the largest charge `c` of a query of at most
   its number of bits (`Program.queryCost`, §7.2).
 
-There is no other model of computation: the circuit cost is the definition. A
-submission states no costs for its algorithms; the metrics `W`, `L` and `S` are computed from its
-circuit (§9.2, [CIRCUIT.md](CIRCUIT.md)).
+The reduction bounds use this program cost. Ranking uses the physical NAND
+gates in the certified submission at a chosen index (§9.2, [CIRCUIT.md](CIRCUIT.md)).
 
 ## 3. Primitives
 
@@ -703,22 +702,13 @@ lemmas imported in `SigabaNeo.Lattices.PKE.Regev`.
 sigaba submission Regev : BitPKE where
   PK SK CT := Bits
   implementation := regev
-  controllers := fun k (a : SigabaNeo.Primitives.PublicKeyEncryption.Alg) =>
-    match a with
-    | .Dec => (decDriver k).controller
-    | .KeyGen => (keyDriver (SigabaNeo.Circuit.Direct.coinValue 0) k).controller
-    | .Enc => (encDriver (SigabaNeo.Circuit.Direct.coinValue 0) k).controller
+  circuits := SigabaNeo.Circuit.Direct.Compiler.standard
   paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
   INDCPA assumes LWE (regime := Regime.regime) with growth(2 ^ (32 * κ))
   proof
-    realized := by
-      intro k a
-      cases a with
-      | Dec => exact decDriver_correct k
-      | KeyGen => exact keyDriver_correct k
-      | Enc => exact encDriver_correct k
+    realized := SigabaNeo.Circuit.Direct.Compiler.standard_correct regev Regev.supported Regev.wired
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
 ```
@@ -738,17 +728,18 @@ and the [submission tests](../SigabaNeoStd/Tests/Submission/).
   joined oracle channels. A book of equations needs a parameter schedule and a page for
   every algorithm, in order, including auxiliary algorithms. Omitting the field selects
   `.trace` and yields a circuit trace with no mathematical presentation.
-* Supply `controllers := f` and `realized := h` together. Omitting both
-  asks Lean to prove that the program is a constant, immediate answer at
-  each index and algorithm. All three Regev controllers use direct NAND
-  blocks. Their correctness theorems are `keyDriver_correct`,
-  `encDriver_correct` and `decDriver_correct`. The proof covers every next event and
-  every continuation, including all oracle replies. See [Quiet](../tests/Quiet.lean) and [circuits](CIRCUIT.md).
+* Supply `circuits := f` and `realized := h` together. The first is a family of
+  NAND networks, the second a proof that each network has exactly the source
+  program's free interaction on every input. It covers every index, name,
+  random draw and external reply, including auxiliary algorithms. See
+  [the compiler theorem](../SigabaNeoStd/Circuit/Direct/Compiler/Program.lean)
+  and [the wiring-only case](../tests/FirstBit.lean). Omitting both fields
+  requires every expanded body to be an empty sequence.
 * Choose oracle instances by their local names, as in `oracles := [RO]`.
   The default is the empty list. Unknown and repeated names are errors.
-* State **no costs**. The metrics `W` (work), `L` (latency) and `S` (Component sum) of every
-  algorithm and their orders are computed from the circuit (`Implementation.report`); ranking
-  is outside the statement (§10.4).
+* State **no costs**. The submission score counts the NANDs of
+  `U.data.network κ name`. The source metrics in `Implementation.report`
+  remain available for program analysis.
 * List the premises of each requirement using `assumes` (§9.3).
 * Supply a `proof` block with one entry per requirement, plus optional entries:
   `circuit :=` proves `G.Valid`, the generic rules of the circuit (default `by decide`);
@@ -945,11 +936,11 @@ Without a binder, the row uses the unique shape `()`.
 
 ### 10.4 Ranking
 
-Lean never compares submissions. [Standings](../SigabaNeo/Standings.lean), outside the
-trusted core, orders eligible entries by `Submission.score`: the certified orders of `W`, `L`
-and `S` of every algorithm of the circuit, sorted by algorithm name and compared in a priority the user
-chooses (by default work, latency, Component sum) and packed into one number by `pack`
-([CIRCUIT.md](CIRCUIT.md)). A slower submission can still be a correct proof.
+[Standings](../SigabaNeo/Standings.lean) operates outside the trusted core.
+`Submission.score κ order` gives the exact vector of submitted NAND counts
+at the chosen index, in the given algorithm order. The optional `gateKinds`
+entry counts the gate kinds used across all algorithms. Missing or ambiguous
+objectives give no rank. A slower submission can still be a correct proof.
 
 ## 11. What is not expressible
 

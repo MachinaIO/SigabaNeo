@@ -1019,7 +1019,8 @@ elab "#probe_explut_regime" : command => do
     def test_explut_submission_eligible_under_ledger(self):
         try:
             res = sigaba_ledger.check_compiled_submission(
-                Runtime(300),
+                # Full proof inspection can exceed five minutes on a two-core runner.
+                Runtime(1800),
                 "PE.ExpLUT",
                 "AdvancedCryptography.ExpLUT",
                 library=ADV_LIB,

@@ -146,14 +146,14 @@ class Native(unittest.TestCase):
 
             init = cli(sys.executable, "-I", "-B", INIT, run, "--project", project, "--problem",
                        "ExampleProject.Fixed", "--submission", "ExampleProject.EchoCopy",
-                       "--order", "Echo,uniqueComponent", "--kappa", "128")
+                       "--order", "Echo,gateKinds", "--kappa", "128")
             plan = json.loads(init.stdout)
             self.assertIn("--no-apply", init.stderr)
             self.assertEqual(plan["keep"], [source])
             state = run / ".nanoclimb"
             self.assertFalse((state / "base/.nanoclimb").exists())
             task = json.loads((state / "sigaba/task.json").read_text())
-            self.assertEqual(task["baseline"]["values"], [1290, 0])
+            self.assertEqual(task["baseline"]["values"], [4128, 1])
             self.assertEqual(task["baseline"]["score"], plan["baseline_score"])
             native("run", "--no-apply", "--nc", worker, "--model", "gpt-6.3-astra",
                    "--legs", "1", "--leg-timeout", "90")
@@ -185,7 +185,7 @@ if "--resume" not in sys.argv:
     emit("tool.call", tool="Edit", call_id="edit", arguments={"file_path":str(path)})
     output = subprocess.check_output(["nanoclimb-eval"], text=True)
     rows = (json.loads(line) for line in output.splitlines() if line.startswith("{"))
-    assert any(row["values"] == [9, 0] for row in rows), output
+    assert any(row["values"] == [32, 1] for row in rows), output
 else:
     assert sys.argv[sys.argv.index("--resume") + 1] == "demo"
     assert ".loop" not in path.read_text()

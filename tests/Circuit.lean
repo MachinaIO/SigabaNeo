@@ -151,10 +151,6 @@ example {e : Size} {r : Rate} (h : e.order = some r) : IsTheta e.evalK r := Size
 
 #guard orders schoolbook == [some ⟨2, 2⟩, some ⟨1, 2⟩, some ⟨0, 2⟩]
 #guard orders ntt == [some ⟨1, 3⟩, some ⟨0, 3⟩, some ⟨0, 2⟩]
--- With `W` first, the NTT ranks better; the packed score is lexicographic.
-#guard pack (orders ntt) < pack (orders schoolbook)
-#guard pack [some ⟨1, 3⟩] == 103 ∧ pack [some ⟨2, 0⟩, some ⟨0, 1⟩] == 2000001
-
 /-! ### Both circuits compute the negacyclic product -/
 
 /-- Deterministic pseudo-random coefficients. -/

@@ -602,12 +602,13 @@ instance {P : Primitive} {R : Registry} [Fintype P.PropIndex] (u : Submission P 
     Decidable (SubmissionEligible u bound) := by
   unfold SubmissionEligible; infer_instance
 
-/-- Filter and rank checked submissions by circuit score using ledger-computed `WithTop Growth`
-strengths. -/
+/-- Apply the ledger's eligibility test before ranking the submitted
+NAND counts at the same public index and in the same algorithm order. -/
 def rankLedgerSubmissions {P : Primitive} {R : Registry} [Fintype P.PropIndex]
     (bound : (n : R.Name) → R.Shape n → WithTop Growth)
-    (entries : List (CheckedSubmission P R)) : List (CheckedSubmission P R) :=
-  (entries.filter fun e => decide (SubmissionEligible e.submission bound)).mergeSort
-    (fun x y => decide (x.submission.score ≤ y.submission.score))
+    (entries : List (CheckedSubmission P R)) (κ : Nat) (order : List String) :
+    List (CheckedSubmission P R) :=
+  byScore (fun e => e.submission.score κ order)
+    (entries.filter fun e => decide (SubmissionEligible e.submission bound))
 
 end AssumptionLedger

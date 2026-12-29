@@ -250,20 +250,4 @@ def report : List (String × Metrics × Orders) :=
 
 end Implementation
 
-/-! ### Packing orders into one number
-
-The library computes the metrics and leaves their priority to the user. A harness that needs a
-single number, such as NanoClimb, should compare the orders lexicographically in the order of
-its priorities. `pack` places each component in its own two decimal digits, capped at `99` so a
-lower component never overflows into a higher one. It is not a weighted sum, which an optimizer
-could exploit. Lexicographic comparison rejects any change that worsens a higher metric, even by
-a `log κ` factor, for a large gain in a lower one. -/
-
-/-- Each `(d, e)` in two digits each, in the order given; smaller is better. An uncertified order
-packs as `99` in every digit. -/
-def pack (rs : List (Option Rate)) : ℕ :=
-  rs.foldl (fun acc r => match r with
-    | some r => acc * 10000 + min r.d 99 * 100 + min r.e 99
-    | none => acc * 10000 + 9999) 0
-
 end SigabaNeo.Circuit

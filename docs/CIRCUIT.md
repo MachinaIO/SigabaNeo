@@ -1,195 +1,161 @@
 # Circuits and cost
 
-Every submitted algorithm must have a NAND circuit. Fixed interfaces use
-[`Fixed.Circuit`](FIXED.md) directly. Registry problems, including Regev and
-ExpLUT, also need named buffers and a protocol for interactions. Their
-`Circuit.Implementation` describes the algorithm and its ports. Its components
-supply the machine witnesses used by the existing reduction cost bounds.
-The submission supplies physical circuits through `Submission.controllers`.
-`Spec` checks both parts for every algorithm and index.
-
-## Interactive NAND circuits
-
-A controller takes the tuple encoding of the input followed by every reply so
-far. Its output encodes the next event, one of the following.
-
-- Finish with a word.
-- Request a fresh uniform sample from a specified range.
-- Send a word on a specified oracle channel.
-
-The environment supplies the reply. The next evaluation sees the extended
-history. For each public history length the controller is a deterministic
-`Fixed.Circuit`. Its only logic gate is two-input NAND. The certificate
-`Controller.Executes` checks the event and every continuation. In particular,
-the same certificate cannot describe two different interactions
-(`Executes.unique`). The theorem `Controller.joint` gives equality of the
-joint output and final state distributions for any stateful handler.
-
-The output port uses a two-bit tag. A word stores its bits in list order,
-least significant first, and a high delimiter bit. An n-bit return value
-therefore needs exactly n + 3 bits. A draw carries the range parameter.
-A query places its channel number in a fixed field before the word.
-`eventCode_injective` proves that the event is uniquely determined and
-`output_width` gives both width bounds. The encoding is independent of the
-registry's input framing.
-
-The DSL only infers a zero-gate controller when Lean can prove that the
-program returns the same word on every input without making any requests.
-Other programs must provide both `controllers` and `realized`. See the
-[constant example](../tests/Quiet.lean). The [first-bit example](../tests/FirstBit.lean)
-proves a nonconstant submission directly from the wiring of a block. For
-interactive algorithms, `Driver.ask` also requires a proof for every reply.
-
-[Requests](../SigabaNeoStd/Circuit/Direct/Requests.lean) supplies direct
-sample and query circuits. Adding a query channel and event tag to a
-payload costs zero gates. For a single request the length of the framed
-input is odd and the length with the reply is even. The circuit can
-specialize on this public parity. To extract a reply of width w, the
-second circuit scans candidate delimiters in reverse order. At each
-candidate it selects a new word or retains the previous word. The first
-delimiter wins, including for an empty reply. The exact cost for n input
-bits is `4 * w * floor(n / 2)`. The theorems `query_return` and
-`draw_return` cover all replies of their respective protocols.
-
-## Direct NAND circuits
-
-To count the gates of an open assembly at a concrete index, run
+A submission is scored by the **two-input NAND gates in its submitted circuits**.
+Use a public index and an explicit priority order. Smaller vectors win
+lexicographically. The commands below read the same circuit family as the proof.
 
 ```sh
 bin/sigaba circuit cost --module SigabaNeoStd.Lattices.PKE.Regev \
-  --submission SigabaNeo.Lattices.PKE.Regev --kappa 128 --nand --json
+  --submission SigabaNeo.Lattices.PKE.Regev --kappa 128 --json > regev-cost.json
+bin/sigaba circuit score regev-cost.json --order Enc,Dec,KeyGen,gateKinds --json
 ```
 
-The input to this command is the implementation bound to the submission.
-It expands named subcircuits and maps leaves to direct blocks. Each block
-uses only NAND, public constants and wiring. A bit permutation, fanout or
-view uses zero gates. An addition with a carry output costs five gates in
-the first column and nine in each subsequent column, hence 68 gates for
-eight bits. The empty adder costs zero. Operand checks in modular arithmetic
-are separate circuits and count toward the total.
+The first command produces `unit = NAND`, `backend = submitted`, an integer
+`work` for each named algorithm and the submission identity. The optional
+`--nand` flag requests the same report. The second command returns the ordered
+integer vector in `values`. Compare vectors only for the same problem, index
+and order. `gateKinds` is an optional whole-submission metric. It is one if
+any algorithm uses a NAND gate and zero for a wiring-only submission.
 
-`Direct.run` executes the blocks with a handler for random bits and external
-calls. `Direct.assemble` wires a static algorithm into a single open net.
-Its input word contains the arguments followed by fresh bits and oracle
-replies in execution order. Its output starts with the result, followed by
-individual validity bits and query payloads. `PortMap` gives their locations.
-The caller must respect the validity bits and supply the matching replies.
-The cost excludes the external handler, serialization of events and any
-external aggregation of validity flags. It includes all installed gates,
-even when an invalid input would stop a run early.
+[Fixed problems](FIXED.md) store typed `Fixed.Circuit` values. Registry problems
+such as Regev and ExpLUT have named buffers, randomness and external oracles.
+The registry report also includes `evaluatedSizes`, the actual sizes used at
+this index. Check those before comparing a report to a published example.
+A fixed parameter can have a different value in a particular executable.
 
-`Block.toNet_correct` and `Block.toCircuit_correct` prove preservation of every
-output bit. The corresponding `_exact` theorems prove preservation of the
-NAND count. `Assembly.exact` ties each successful assembly to the compact
-counter. The report can also run alone, multiplying the count of an
-index-independent loop body by the public iteration count. This avoids
-allocating all gates or wires. Unsupported components and data-dependent
-stopping times produce errors. The `evaluatedSizes` field records the
-actual sizes used, including any fixed parameters.
+## Interactive NAND circuits
+
+A registry submission supplies the source program with `implementation := g`
+and the physical circuit family with `circuits := f`. The source program
+specifies the algorithm and its interactions. The family receives only the
+public implementation, index and algorithm name. For every index `k` and
+name `a`, the following three expressions use the same plan.
+
+```lean
+u.network k a                 -- f g k a
+(u.network k a).interact v    -- run with the header and oracle interface of v
+(u.network k a).work          -- exact installed NAND count
+```
+
+The submission theorem includes `u.Realized`. For each `v = ⟨g,a,k⟩` it
+requires equality of the free interactions of the plan and `v.runOracle`
+as functions of the entire input word. This covers sampling, the order and
+payload of every query, every possible reply and the output. The input and
+reply parsers have specified behavior even on short or extra words.
+`Submission.Realized.runWith` gives the joint law of the output and final
+oracle state for every stateful handler. Helpers such as ExpLUT's `Sim`
+also require the interaction equality.
+
+A phase can run a NAND block, route a copy, select data using a test and a
+multiplexer, issue an external request or reject. A computation reads the
+addressed wires, runs its acceptance circuit, then receives its fresh bits
+and runs its data circuit. A failing acceptance test stops the computation
+before that draw. A query exposes its payload and waits for the reply at
+the designated ports. All addresses depend on public sizes and indices.
+The host handles input framing, routing, failure and the protocol. It never
+evaluates a Component's mathematical meaning or precondition to execute a
+submitted block.
+
+## Direct NAND circuits
+
+The schedule records every physical gate, including all copies of a repeated
+block and gates installed after a potential rejection. Wiring, bit views,
+public constants, fanout, fresh random inputs, and the external oracle's own
+computation contribute zero NAND gates. Arithmetic, secret tests, data selection
+and validity circuits count in full. A carry-producing eight-bit adder costs
+`5 + 7 × 9 = 68` gates. In the [two-draw example](../tests/DirectPrograms.lean),
+two independent two-bit draws feed a two-bit selector. Four NANDs per bit give
+eight gates, regardless of the input, samples or transcript length.
+
+`Plan` pairs a schedule with a delayed `Network` indexed by that schedule.
+Every constructor fixes the schedule it can build. `Plan.work_exact` proves
+
+```lean
+p.work = (p.phases.map Phase.work).sum
+```
+
+A loop can multiply a single schedule by the public repetition count when
+the compiler proves schedule independence from the index. Its wire addresses
+may still vary. Otherwise the compiler sums the individual schedules. The
+score needs no gate list, input buffers, random transcript or machine tape.
+
+### Supplying a family
+
+The [standard compiler](../SigabaNeoStd/Circuit/Direct/Compiler/Program.lean)
+inlines named subcircuits and composes blocks through sequences, public
+loops, parallel nodes, copies, selects and oracle calls.
+`Compiler.standard_correct g supported wired` needs two facts.
+
+1. `SupportedProgram g` supplies correctness for every component and arity.
+   The block must implement that particular component on all shaped inputs,
+   including rejection. Sharing a display name with a library entry is
+   insufficient.
+2. `wiredProgram g = true` checks the port widths of the inlined program and
+   verifies that loop variables preserve buffer widths.
+
+See [Regev](../SigabaNeoStd/Lattices/PKE/Regev/DirectProgram.lean) and
+[ExpLUT](../AdvancedCryptography/PE/ExpLUT/Direct/Program.lean). The standard
+theorem excludes `until` and `gather`. A custom family can provide its own
+proof of `Realized`. Only programs whose expanded bodies are all empty
+sequences can omit both fields. They route their inputs and initialized
+buffers directly to their outputs.
 
 ### Verification boundary
 
-ExpLUT, Schoolbook and Transform register controllers from the
-[structural compiler](../SigabaNeoStd/Circuit/Direct/Compiler/Program.lean).
-`Compiler.driver_correct` covers every input word and every prefix of
-random replies. The compiler expands subcircuits and public loop bounds.
-It routes the buffers and builds NAND blocks for calls, conditions, length
-checks and output framing. A missing kernel leaves an unsolved
-`HasKernel` goal. Unsupported node forms cannot obtain a
-`SupportedProgram` proof. The compiler never enumerates input words.
-`Compiler.driver_gates` equates the controller count to the generated
-packet's exact NAND count for each transcript length. The
-[two-sample regression](../tests/DirectPrograms.lean) checks the controller
-before every one-bit reply and after the last reply, for both orientations
-of the random-bit encoding. It also checks that the generated circuit for a
-255-bit transcript has 74,938 NAND gates.
+The scorer resolves a closed theorem, checks its binding to the problem and
+data, and checks the axiom dependencies of the theorem and its data.
+For registry submissions it checks definitional equality with the actual
+`Submission.network` projection before evaluating the executable schedule
+in Lean. It never chooses a block from a component name during reporting.
+[Immediate](../SigabaNeoDSL/Tests/Submission/Immediate.lean) and
+[CheckedIdle](../SigabaNeoStd/Tests/Submission/CheckedIdle.lean) have the same
+source program. One uses pure wiring and the other adds a one-gate acceptance
+check. Their scores are zero and one.
 
-[ExpLUT's coverage theorem](../AdvancedCryptography/PE/ExpLUT/Direct/Program.lean)
-checks all six subcircuits, the four public algorithms and the simulator
-at every state width. Field parsing scans the input once to record the
-selected field's endpoints, then shifts and masks its data. Table parsing
-reconstructs the canonical transition and output tables, checks the length
-and all padding, and routes the entries to the requested output width.
-[Schoolbook and Transform](../SigabaNeoStd/Circuit/Examples/PolyMulDirect.lean)
-use the same compiler with certified scalar arithmetic kernels.
+The command runs in the local Lake environment. Its JSON is a measurement,
+not a kernel certificate for the printed numerals. Use
+[`sigaba verify`](VERIFICATION.md) for independent proof replay.
+The [NanoClimb adapter](../experiments/nanoclimb/README.md) generates a fresh
+report in its sandbox and uses the same vector function as the CLI. An
+absent objective, duplicate name or different unit makes scoring fail.
 
-All three Regev algorithms use direct NAND controllers in the submission.
-[`keyDriver_correct`](../SigabaNeoStd/Lattices/PKE/Regev/DirectKey.lean),
-[`encDriver_correct`](../SigabaNeoStd/Lattices/PKE/Regev/DirectEnc.lean) and
-[`decDriver_correct`](../SigabaNeoStd/Lattices/PKE/Regev/DirectDec.lean)
-prove the event and answer laws at every index, for arbitrary inputs and
-oracle replies. The word decoder counts tag bits up to the first terminator,
-masks the unused payload and barrel shifts the remainder. No transcript
-values enter the generator. `Driver.gates` gives the exact installed gate
-count for each transcript length. The
-[copy example](../experiments/nanoclimb/EchoCopy.lean) also has a direct
-certificate.
-
-[Regev protocols](../SigabaNeoStd/Lattices/PKE/Regev/DirectProtocol.lean)
-proves the complete request order and output formulas of KeyGen and Enc
-on arbitrary input words. [Draws](../SigabaNeoStd/Circuit/Direct/Draws.lean)
-accounts for every possible reply to each individual coin request.
-[Frames](../SigabaNeoStd/Circuit/Direct/Frames.lean) counts the words in
-a transcript of length n with one scan. With a positive counter width w,
-the cost of this block is exactly `n * (12 + 9 * (w - 1))` NAND gates.
-The selector uses `w = floor(log2 n) + 1` when n is positive.
-
-[DirectPhases](../SigabaNeoStd/Lattices/PKE/Regev/DirectPhases.lean)
-proves the dispatch and query payloads for both randomized algorithms.
-The proofs use the enumeration in the probability library. The physical
-circuit takes its orientation as a public Boolean. [Matrix](../SigabaNeoStd/Circuit/Direct/Matrix.lean)
-proves the individual output bits of the row and column products and
-the message mask for all dimensions and word widths.
-[DirectNoise](../SigabaNeoStd/Lattices/PKE/Regev/DirectNoise.lean) certifies
-the centered binomial sampler against the component definition, including
-overflow of either population count. The input and output proofs for both
-[terminal circuits](../SigabaNeoStd/Lattices/PKE/Regev/DirectDrivers.lean)
-discharge the phase hypotheses. Run `lake env lean --run tests/DirectDrivers.lean`
-for the longer gate-level comparisons, including both orientations.
-
-The open circuit used by the separate counter has its own interface and
-proof obligation. A proof of
-`Direct.Implements` for each such program remains necessary to transfer the
-interaction guarantee to the direct implementation. The JSON report marks
-this with `backend = direct` and `equivalence = unchecked`. Component tests
-and whole-program comparisons provide regression coverage only.
-
-Without `--nand`, registry costs use `programSteps` for the machine model
-in reduction proofs. The [fixed interface](FIXED.md) counts its submitted
-NAND circuit directly. For the separate controller certificate,
-`Controller.traceWork` counts one invocation before the first reply and
-one after each reply. Its equality to the flattened gate list is
-`traceWork_exact` in [Interaction](../SigabaNeoStd/Circuit/Interaction.lean).
+For a small fixed layout, `Direct.assemble` connects the submitted phases
+into one open net. It requires all addressed ports to fit. The input carries
+the arguments, fresh bits and replies. The output carries the result,
+validity bits and query payloads. `PortMap` records their locations.
+`Assembly.exact` proves that every successful assembly has the plan's gate
+count. `Block.toNet_correct` and `Block.toCircuit_correct` cover individual
+output bits. This optional expansion plays no part in scoring.
 
 ## Modules
 
 | module | content |
 | --- | --- |
-| [Controller](../SigabaNeo/Trusted/Circuit/Controller.lean) | controller interface, traces and the joint law |
-| [Constant](../SigabaNeoDSL/Constant.lean) | zero-gate controller and constancy proof obligation |
-| [Compiler](../SigabaNeoStd/Circuit/Direct/Compiler/Program.lean) | structural compilation to NAND controllers and correctness for every reply prefix |
+| [Block](../SigabaNeo/Trusted/Circuit/Block.lean) | NAND blocks and their schedules |
+| [Plan](../SigabaNeo/Trusted/Circuit/Plan.lean) | submitted network, execution, work and interaction equality |
+| [Wiring](../SigabaNeoDSL/Wiring.lean) | proof for empty bodies |
+| [Compiler](../SigabaNeoStd/Circuit/Direct/Compiler/Program.lean) | structural compilation and interaction preservation |
+| [Schedule](../SigabaNeoStd/Circuit/Direct/Compiler/Schedule.lean) | public loop specialization and schedule independence |
+| [Interaction](../SigabaNeoStd/Circuit/Interaction.lean) | preservation of the joint law with an external handler |
+| [Standings](../SigabaNeo/Standings.lean) | exact NAND vectors for eligible entries |
 | [ExpLUT](../AdvancedCryptography/PE/ExpLUT/Direct/Program.lean) | direct kernels for every call in all six subcircuits and all five algorithms |
 | [Direct blocks](../SigabaNeoStd/Circuit/Direct/Basic.lean) | primitive operations, evaluation and gate schedules |
 | [Arithmetic](../SigabaNeoStd/Circuit/Direct/Arithmetic.lean) | arbitrary widths, extended subtraction, multiplication and restoring remainder |
 | [Products](../SigabaNeoStd/Circuit/Direct/Products.lean) | dot product and decryption data path |
-| [Regev decryption](../SigabaNeoStd/Lattices/PKE/Regev/DirectDec.lean) | closed certificate for every input word |
+| [Regev](../SigabaNeoStd/Lattices/PKE/Regev/DirectProgram.lean) | certified blocks for all three algorithms |
 | [Lowering](../SigabaNeoStd/Circuit/Direct/Lower.lean) | bit and gate preservation for typed nets and circuits |
 | [Block library](../SigabaNeoStd/Circuit/Direct/Library.lean) | arithmetic, ring operations, logic, framing and parsing |
-| [Terminal ports](../SigabaNeoStd/Circuit/Direct/Terminal.lean) | wire a fixed-width output into an event with no extra gates |
-| [Copy](../SigabaNeoStd/Circuit/Direct/Copy.lean) | certify the direct implementation of repeated copies at any width |
-| [Direct controllers](../SigabaNeoStd/Circuit/Direct/Controller.lean) | physical controller, exact work and next-event proofs |
 | [Component proofs](../SigabaNeoStd/Circuit/Direct/Correct.lean) | correctness of constants, bit logic and increment, including the port encoding |
-| [Program](../SigabaNeoStd/Circuit/Direct/Program.lean) | wiring, calls, effects and the interaction equality to prove |
+| [Program](../SigabaNeoStd/Circuit/Direct/Program.lean) | layout of the submitted phases and preservation of their count |
 | [Assembly](../SigabaNeoStd/Circuit/Direct/Assemble.lean) | whole-algorithm net and external port locations |
-| [Count](../SigabaNeoStd/Circuit/Direct/Count.lean) | compact static NAND counts |
 | [`Trusted/Circuit/Size`](../SigabaNeo/Trusted/Circuit/Size.lean) | size expressions, `Rate = (d, e)` for `Θ(κ^d log^e κ)`, `Size.order` and its soundness proof `Size.order_sound` |
 | [`Trusted/Circuit/Component`](../SigabaNeo/Trusted/Circuit/Component.lean) | `Component`, `ComponentMachine`, `ComponentMachine.Implements`, `Impl` |
 | [`Trusted/Circuit/Circuit`](../SigabaNeo/Trusted/Circuit/Circuit.lean) | nodes, subcircuit expansion, the meaning over a `Handler` and the computable `Implementation.runWith` |
-| [`Trusted/Circuit/Cost`](../SigabaNeo/Trusted/Circuit/Cost.lean) | glue, `W`, `L`, `S`, `Implementation.report`, and `pack` for single-number harnesses |
+| [`Trusted/Circuit/Cost`](../SigabaNeo/Trusted/Circuit/Cost.lean) | glue, `W`, `L`, `S`, `Implementation.report`, and source metrics |
 | [`Trusted/Circuit/Check`](../SigabaNeo/Trusted/Circuit/Check.lean) | the generic rules, `Implementation.Valid`, decided by `decide` |
 | [`Trusted/Circuit/Print`](../SigabaNeo/Trusted/Circuit/Print.lean) | one printed form of circuits, rendered as LaTeX and MathML |
 | [`Trusted/Program`](../SigabaNeo/Trusted/Program.lean) | `Program ops`: one algorithm of a circuit at one `κ`; its law, `cost`, `costWith`, `Deterministic` |
-| [`Trusted/Submission`](../SigabaNeo/Trusted/Submission.lean) | `Submission {uses, circuit, deps, paper, controllers}` and the statement `Spec` |
+| [`Trusted/Submission`](../SigabaNeo/Trusted/Submission.lean) | `Submission {uses, circuit, deps, paper, circuits}` and the statement `Spec` |
 | [`DSL/Syntax/Circuit`](../SigabaNeoDSL/Syntax/Circuit.lean) | the readable `circuit` term (not trusted) |
 | [Std/Circuit/Ops](../SigabaNeoStd/Circuit/Ops.lean) | Sampling, bit strings, logic and port operations shared by Regev and ExpLUT |
 | [Std/Circuit/Ports](../SigabaNeoStd/Circuit/Ports.lean) | Certified operations and proofs for reading and writing circuit regions |
@@ -199,7 +165,7 @@ one after each reply. Its equality to the flattened gate list is
 | [`Std/Circuit/Examples/PolyMul`](../SigabaNeoStd/Circuit/Examples/PolyMul.lean) | the BGV polynomial product, schoolbook and NTT |
 | [`Std/Circuit/Report`](../SigabaNeoStd/Circuit/Report.lean) | `#circuit_report` produces structured JSON and Component hashes |
 | [`Std/Circuit/ExactWork`](../SigabaNeoStd/Circuit/ExactWork.lean) | exact work functions, evaluation and equality to the program model |
-| [`Std/Circuit/ExactReport`](../SigabaNeoStd/Circuit/ExactReport.lean) | `#circuit_cost` and `#submission_cost` extract functions and optional integer evaluations |
+| [`Std/Circuit/ExactReport`](../SigabaNeoStd/Circuit/ExactReport.lean) | `#submission_cost` and `#nand_cost` count submitted gates, `#submission_steps` examines the source |
 | [`Trusted/Paper`](../SigabaNeo/Trusted/Paper.lean) | typed terms, parameter equations, run laws and the shared mathematical notation |
 | [`SigabaNeoLatex`](../SigabaNeoLatex.lean) | formula rendering, paragraph layout and the binding appendix |
 | [`python/sigaba_circuit.py`](../python/sigaba_circuit.py) | `sigaba circuit cost`, `report`, `check-tex`, `diff` and `score`, including the single document compositor |
@@ -413,7 +379,8 @@ Program.costWith P c = Program.cost P + Program.queryCost P c
 
 ## Exact work functions
 
-Run `sigaba circuit cost` on a circuit or a closed submission. Without an index it
+Use `sigaba circuit cost --steps` for source program costs in reductions.
+For `--implementation` this is the default. Without an index it
 prints the named sizes and each algorithm's work and program cost as functions
 of κ. The expressions retain constants, lower-order terms and calls to the
 chosen implementation's `steps` function. The command builds the selected
@@ -423,7 +390,7 @@ modules in the local Lake project. Use `sigaba verify` for a proof verdict.
 ./bin/sigaba circuit cost --module SigabaNeoStd.Circuit.Examples.PolyMul \
   --implementation SigabaNeo.Circuit.Examples.PolyMul.schoolbook
 ./bin/sigaba circuit cost --module SigabaNeoStd.Tests.Submission.Schoolbook \
-  --submission SigabaNeo.Tests.Submission.Schoolbook --kappa 4 --json
+  --submission SigabaNeo.Tests.Submission.Schoolbook --kappa 4 --steps --json
 ```
 
 The second command gives 425,496 work steps at κ = 4. Program cost adds
@@ -455,17 +422,14 @@ and arguments. The JSON schema `sigaba-exact-cost/1` uses `workExpr` and
 numeric evaluations, and `deferred.glue` and `deferred.calls` for unevaluated
 terms. Read counts as arbitrary-precision integers.
 
-The [NanoClimb adapter](../experiments/nanoclimb/README.md) ranks complete
-integer work evaluations at the chosen κ in the caller's `--order`. Its
-optional `uniqueComponent` field sums the maximum single-call step count for each
-Component definition hash across all expanded algorithms, including any simulator.
-The numeric report lists these contributions in `uniqueComponents`. A body executed
-zero times contributes nothing. This objective is separate from the circuit's
-asymptotic Component sum below.
+The numeric `--steps` report also retains `uniqueComponent`, the sum of
+the largest single-call step count for each Component definition hash across
+all algorithms. Its breakdown is in `uniqueComponents`. These fields belong
+to source analysis. The submission objective uses the installed NAND counts.
 
 ## Asymptotic metrics
 
-The three metrics of a submission are size expressions in `κ` computed from the circuit
+The three metrics of a source program are size expressions in `κ` computed from the circuit
 (`Implementation.report`); their orders `Θ(κ^d (log κ)^e)` are computed by `Size.order`, which is
 proved sound. Keeping the `log` exponent separates `N²` from `N log N`. The metrics use the `cost`
 of each implementation; `Program.cost` uses the exact `steps`, which `tight` bounds by the same
@@ -503,12 +467,10 @@ work cannot move into it for free. It models a machine with one tape per buffer.
 The description length of Component machines is not part of `W`, `L` or `S`: one machine reads its sizes
 from its input, so its table is a constant. It is part of `Program.cost`.
 
-**Priority is the user's choice.** The existing standings (`SigabaNeo.Standings`,
-`Submission.score`) and `sigaba circuit score` compare asymptotic orders
-lexicographically. They sort algorithms by name so changes in declaration
-order leave scores unchanged. `pack` uses two digits per exponent, capped at
-`99`. An uncertified order packs as `9999`. The default priorities are work,
-latency and Component sum.
+These asymptotic orders describe source complexity. At a particular index
+the exact gate counts can give a different order. At κ = 4 the submitted
+schoolbook circuit uses 525,112 gates and the transform circuit uses
+549,600. Both numbers are [checked in Lean](../tests/Submission.lean).
 
 ### Example: schoolbook versus NTT
 
@@ -546,15 +508,16 @@ algorithm named after each algorithm of the primitive, and the premises of each 
 index `κ`, algorithm `a` is the program `⟨circuit, a, κ⟩`. Its statement is
 
 ```lean
-Spec P R u := (u.circuit.Valid ∧ u.Matches) ∧ ∃ h : u.Deterministic, ∀ i, premises → ∀ I, oracle properties →
+Spec P R u := (u.circuit.Valid ∧ u.Matches ∧ u.Realized) ∧ ∃ h : u.Deterministic, ∀ i, premises → ∀ I, oracle properties →
   P.prop i u.oracle (u.impl h) I
 ```
 
 The DSL checks `u.Matches` automatically. The circuit must use the problem's vocabulary version
 and contain every required algorithm by name. It may include additional algorithms such as a simulator.
-In the DSL, `implementation := G` gives the circuit, and the proof block may give `circuit :=` and
-`deterministic :=` (both `by decide` by default). The costs are not part of the statement and are
-never declared: they are the metrics of the circuit, compared outside Lean (docs/DSL.md, §9).
+In the DSL, `implementation := G` names the source and `circuits := f`
+supplies the physical family. The proof block includes `realized := h`.
+The circuit validity and determinism proofs default to `by decide`. The
+submission cannot declare a cost. See [the DSL](DSL.md#9-submissions).
 
 ## Reports, pages and diffs
 
@@ -568,7 +531,9 @@ sigaba circuit report --module SigabaNeoStd.Lattices.PKE.Regev \
 sigaba circuit check-tex --module SigabaNeoStd.Lattices.PKE.Regev \
   --submission SigabaNeo.Lattices.PKE.Regev out/regev/document.tex [--verdict verify.json]
 sigaba circuit diff out/schoolbook/report.json out/ntt/report.json
-sigaba circuit score out/ntt/report.json --order work,latency
+sigaba circuit cost --module SigabaNeoStd.Lattices.PKE.Regev \
+  --submission SigabaNeo.Lattices.PKE.Regev --kappa 128 --json > out/regev/nand.json
+sigaba circuit score out/regev/nand.json --order Enc,Dec,KeyGen
 ```
 
 `report` runs `#circuit_report I` or `#submission_report U` in the caller's Lake project without the isolation of
@@ -618,7 +583,7 @@ the same UTF-8 source as `document.tex`. See `document.log` for typesetting diag
   in `report.json`. Only the `κ` calculator needs JavaScript. It evaluates those subtrees in order
   with exact integers and shows a dash for invalid inputs or an exponent above 4096.
 - **Component table**: the `components` of `report.json`, one entry per Component with its hash and implementations.
-- **Score**: `score` packs the orders of the chosen metrics, in the given priority, with `pack`.
+- **Score** uses the submitted NAND cost JSON and the algorithm order given by `--order`.
 
 **Component meanings are shown as Lean code.** The report takes the source of each Component's declaration and
 of every definition of the submission it uses from the Lean environment; definitions of Lean, its
@@ -652,6 +617,8 @@ code get different hashes; a proof of equivalence lets the new one replace the o
 
 | claim | status | basis |
 | --- | --- | --- |
+| registry network matches its source program | proved for every name and index | `Submission.Realized` |
+| count of the submitted network | proved equal to the sum over its physical phases | `Plan.work_exact` |
 | correctness and security | proved, under assumptions | Lean theorems on the run of the circuit |
 | each Component implementation computes its meaning in exactly `steps = Θ(cost)` steps | proved per implementation | `Impl` |
 | the cost of a program | by definition | `Program.cost` includes input preparation, exact steps, glue and description lengths |

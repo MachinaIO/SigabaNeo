@@ -7,12 +7,6 @@ import SigabaNeo.Trusted.Program
 namespace SigabaNeo.Circuit.Direct
 open Block
 
-structure Kernel where
-  data : Block
-  valid : Option Block := none
-
-def Kernel.work (k : Kernel) := k.data.work + (k.valid.map Block.work).getD 0
-
 /-- One output bus for a component, starting with its acceptance flag.
 The data block and optional predicate retain separate wires. -/
 def Kernel.block (k : Kernel) : Block := .pair 1 (k.valid.getD (constant 1)) k.data
@@ -85,19 +79,6 @@ def library : Library := fun name ps => do
     | "MulAddMod", [w] | "ButterflyCT", [w] | "ButterflyGS", [w] => some (residuesValid w 3)
     | _, _ => none
   return ⟨op,valid⟩
-
-def inputs (env : String → Nat) (ps : List Port) (xs : List (List Nat)) (cs : List Bool) : Bus :=
-  (ps.zip xs).foldr (fun (p,ys) tail =>
-    let w := p.width.eval 0 env
-    append (p.count.eval 0 env*w) (values w ys) tail) (fun i => cs.getD i false)
-
-def outputs (env : String → Nat) (y : Bus) (offset : Nat) : List Port → List (List Nat)
-  | [] => []
-  | p :: ps =>
-    let w := p.width.eval 0 env
-    let n := p.count.eval 0 env
-    ((List.range n).map fun i => bits w (fun j => y (offset+i*w+j))) ::
-      outputs env y (offset+n*w) ps
 
 def Kernel.eval (k : Kernel) (d : Component) (ps : List Nat) (xs : List (List Nat)) (cs : List Bool) :
     Option (List (List Nat)) :=

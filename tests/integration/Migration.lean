@@ -22,7 +22,7 @@ noncomputable def pending.data : Submission Fixed Fixed.registry where
   uses := []
   «circuit» := SigabaNeo.DSL.Tests.idleCircuit
   deps := EchoIdentity.data.deps
-  controllers := EchoIdentity.data.controllers
+  circuits := EchoIdentity.data.circuits
 
 def pending.target : Prop := Submission.Goal Fixed Fixed.assumptions pending.data
 
@@ -32,7 +32,7 @@ noncomputable def complete.data : Submission Fixed Fixed.registry where
   uses := []
   «circuit» := SigabaNeo.DSL.Tests.idleCircuit
   deps := EchoIdentity.data.deps
-  controllers := EchoIdentity.data.controllers
+  circuits := EchoIdentity.data.circuits
 
 def complete.target : Prop := Submission.Goal Fixed Fixed.assumptions complete.data
 

@@ -6,6 +6,7 @@ import json
 import sqlite3
 from pathlib import Path
 
+from sigaba_circuit import parse_order, score as submitted_score
 from sigaba_project import lean_name, module_name
 
 
@@ -20,15 +21,13 @@ def add_objective(parser):
     parser.add_argument("--problem", required=True, action=Once, help="fully qualified DSL problem")
     parser.add_argument("--order", required=True, action=Once,
                         help="comma-separated algorithm names in priority order, optionally including "
-                             "gateKinds (NAND) or uniqueComponent (registry steps)")
+                             "gateKinds (NAND)")
     parser.add_argument("--kappa", required=True, action=Once, type=int,
                         help="positive index for comparing exact cost functions")
 
 
 def objective(args):
-    order = [x.strip() for x in args.order.split(",")]
-    if len(order) != len(set(order)) or any(not x or ":" in x or not x.isprintable() for x in order):
-        raise ValueError("--order expects distinct algorithm names or metrics")
+    order = parse_order(args.order)
     if args.kappa <= 0:
         raise ValueError("--kappa must be positive")
     return dict(problem=lean_name(args.problem), order=order, kappa=args.kappa)
@@ -38,7 +37,7 @@ def probe(module, submission, objective):
     names = json.dumps(objective["order"], ensure_ascii=False)
     return (f"import {module_name(module)}\nimport SigabaNeoStd.Circuit.ExactReport\n"
             "set_option maxRecDepth 12000 in\nset_option maxHeartbeats 4000000 in\n"
-            f"#submission_cost {lean_name(submission)} at {int(objective['kappa'])} only {names}\n")
+            f"#nand_cost {lean_name(submission)} at {int(objective['kappa'])} only {names}\n")
 
 
 def rank(cache: Path, values: list[int]) -> float:
@@ -47,7 +46,7 @@ def rank(cache: Path, values: list[int]) -> float:
     key = bytearray()
     for x in values:
         if type(x) is not int or x < 0:
-            raise ValueError("expected nonnegative integer step counts")
+            raise ValueError("expected nonnegative integer NAND counts")
         n = (x.bit_length() + 7) // 8
         key.extend(n.to_bytes(4, "big"))
         key.extend(x.to_bytes(n, "big"))
@@ -84,24 +83,9 @@ def rank(cache: Path, values: list[int]) -> float:
 
 
 def score(report, *, problem, order, kappa, cache):
-    if report.get("schema") != "sigaba-exact-cost/1" or report.get("errors") != []:
-        raise ValueError(f"expected a valid exact cost report, errors: {report.get('errors')}")
-    if type(report.get("kappa")) is not int or report["kappa"] != kappa:
+    result = submitted_score(report, order)
+    if result["kappa"] != kappa:
         raise ValueError(f"expected costs at kappa={kappa}")
-    decl = report["submission"]
-    if decl["problem"] != problem or not decl["theorem"]:
+    if result["problem"] != problem:
         raise ValueError(f"expected a submission for {problem}")
-    metric = "gateKinds" if report.get("unit") == "NAND" else "uniqueComponent"
-    costs = {}
-    for row in report["algorithms"]:
-        name = row["name"]
-        if not name or name == metric or name in costs:
-            raise ValueError(f"ambiguous algorithm name: {name!r}")
-        costs[name] = row["work"]
-    if metric in order:
-        costs[metric] = report[metric]
-    if missing := set(order) - costs.keys():
-        raise ValueError(f"missing algorithms: {sorted(missing)}")
-    values = [costs[name] for name in order]
-    return dict(submission=decl["theorem"], problem=problem, order=order, kappa=kappa,
-                values=values, score=rank(cache, values))
+    return dict(result, score=rank(cache, result["values"]))

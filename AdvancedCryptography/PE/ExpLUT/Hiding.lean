@@ -448,11 +448,11 @@ theorem attributeHidingField (u : Submission GrowingBranchingPE GrowingBranching
         (powTarget 28)])
     (hs : SetupSpec) (hk : KeyGenSpec) (he : EncSpec) (hsim : SimSpec)
     (heff : Efficient) : Proves u PredicateEncryption.Req.attributeHiding := by
-  obtain ⟨us, gr, dp, paper, controllers⟩ := u
+  obtain ⟨us, gr, dp, paper, circuits⟩ := u
   simp only at hg hu hdeps
   subst hg hu
   intro h hd I _
-  exact attributeHiding (impl := Submission.impl ⟨[], explut, dp, paper, controllers⟩ h) (fun _ _ => rfl) hs hk he hsim
+  exact attributeHiding (impl := Submission.impl ⟨[], explut, dp, paper, circuits⟩ h) (fun _ _ => rfl) hs hk he hsim
     heff (fun d hdm => hd d (show d ∈ dp PredicateEncryption.Req.attributeHiding from
       hdeps ▸ hdm)) I
 

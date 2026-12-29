@@ -271,13 +271,13 @@ Regev circuit and which uses the random oracle, as the proof field of `sigaba su
 `Correct := correct _ rfl rfl`. -/
 theorem correct {R : Registry} (u : Submission Regev.Math.problem R) (hg : u.circuit = regev)
     (hu : u.uses = [⟨0, by decide⟩]) : Proves u .Correct := by
-  obtain ⟨us, gr, dp, paper, controllers⟩ := u
+  obtain ⟨us, gr, dp, paper, circuits⟩ := u
   simp only at hg hu
   subst hg hu
   intro h _ I hI
   obtain ⟨K, hK⟩ := holds_eq hI
   intro κ
-  exact prLe_correct (impl := Submission.impl ⟨[⟨0, by decide⟩], regev, dp, paper, controllers⟩ h)
+  exact prLe_correct (impl := Submission.impl ⟨[⟨0, by decide⟩], regev, dp, paper, circuits⟩ h)
     (fun _ _ => rfl) hK _ κ
 
 end SigabaNeo.Lattices.PKE.Regev

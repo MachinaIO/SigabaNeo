@@ -9,10 +9,10 @@ open SigabaNeo.Circuit.Direct
 
 sigaba submission Schoolbook : AnyProduct where
   implementation := schoolbook
-  controllers := fun k a => (Compiler.driver (coinValue 0) schoolbook k (AnyProduct.sig a).name).controller
+  circuits := Compiler.standard
   Trivial assumes nothing
   proof
-    realized := fun k a => Compiler.driver_correct schoolbook schoolbook_supported k (AnyProduct.sig a).name
+    realized := Compiler.standard_correct schoolbook schoolbook_supported (by decide)
     Trivial := fun _ _ _ _ _ => trivial
 
 end SigabaNeo.Tests.Submission

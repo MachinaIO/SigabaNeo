@@ -63,7 +63,7 @@ def mentions (x : String) : Formula → Bool
   | .scale n b => n.mentions x || b.mentions x
   | .sum i n b => n.mentions x || (i != x && b.mentions x)
 
-private theorem size_congr {x : String} (κ : ℕ) {env env' : String → ℕ}
+theorem size_congr {x : String} (κ : ℕ) {env env' : String → ℕ}
     (agree : ∀ y, y ≠ x → env y = env' y) (e : Size) (h : e.mentions x = false) :
     e.eval κ env = e.eval κ env' := by
   simp [Size.mentions] at h

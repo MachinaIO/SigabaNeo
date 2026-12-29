@@ -84,9 +84,9 @@ supported subset. Treat compiler diagnostics as untrusted text.
 
 `lake build` supports development. Independent verification covers the named closed goal
 including initial validity. To evaluate results later, use `SigabaNeo.rankSubmissions`
-with explicit entries and the current strength schedule. It filters for eligibility and
-orders by `Submission.score`, the certified orders of the circuit metrics packed in a chosen
-priority. The proof alone gives no ranking or comparison with other projects. For a
+with explicit entries, current strengths, a public index and an algorithm order.
+It filters for eligibility and compares exact submitted NAND vectors lexicographically.
+Use `sigaba circuit cost --module M --submission U --kappa N --json` to inspect the counts. The proof alone gives no ranking or comparison with other projects. For a
 reviewer's report use `sigaba circuit report --module M --submission U --out out`.
 A submission can include `paper := B`, a typed book of equations for that circuit.
 `sigaba circuit check-tex --module M --submission U out/document.tex --verdict verdict.json`

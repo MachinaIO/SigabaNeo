@@ -151,3 +151,22 @@ theorem isValue_bit {w a : Nat} (x : Bus) (ha : a < 2^w)
 
 end Block
 end SigabaNeo.Circuit.Direct
+
+namespace SigabaNeo.Circuit.Direct.Compiler
+open Block
+set_option autoImplicit false
+
+theorem limit_at {w l : Nat} (x : Bus) (a : l < 2^w)
+    (h : ∀ i < w, x i = l.testBit i) (n i : Nat) (hi : i < w) :
+    (limit w n).run x i = (min l n).testBit i := by
+  rw [limit]
+  split
+  · rw [wire_id,h i hi,min_eq_left (by omega)]
+  rw [seq_run,mux_bit _ _ hi,pair_run,pair_run,append_left (by decide : 0<1),
+    before_bit _ a h,Nat.add_assoc,append_right,append_right,append_left hi,append_right,
+    wire_id,constant_run,h _ hi]
+  by_cases e : n < l
+  · rw [decide_eq_true e,ite_eq_left rfl,min_eq_right (by omega)]
+  · rw [decide_eq_false e,ite_eq_right (by decide),min_eq_left (by omega)]
+
+end SigabaNeo.Circuit.Direct.Compiler

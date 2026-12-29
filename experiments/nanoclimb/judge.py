@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[1] / "python")]
 
 import score_circuit  # noqa: E402
+import sigaba_circuit  # noqa: E402
 from sigaba_project import (Project, compile_modules, lean_name, module_file, module_name,
                             source_text)  # noqa: E402
 from sigaba_runtime import Failure, Runtime, digest, fingerprint, read_object, read_regular  # noqa: E402
@@ -124,7 +125,8 @@ def changes(task, candidate: Path):
 def task_id(task: dict) -> str:
     """Bind the plan to one task, cached baseline and evaluator version."""
     return fingerprint([task, digest(Path(__file__).read_bytes()),
-                        digest(Path(score_circuit.__file__).read_bytes())])
+                        digest(Path(score_circuit.__file__).read_bytes()),
+                        digest(Path(sigaba_circuit.__file__).read_bytes())])
 
 
 def evaluate(cache: Path, expected: str, candidate: Path) -> dict:

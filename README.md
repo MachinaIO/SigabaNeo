@@ -34,7 +34,7 @@ This repository provides the Lean 4 verification layer (`SigabaNeo`, `SigabaNeoD
 `SigabaNeoStd`, `SigabaNeoLatex`, and the standalone `sigaba` CLI) for ordinary Lake projects. Search,
 orchestration, and workflow management are left to your external AI harness.
 The optional [NanoClimb adapter](experiments/nanoclimb/README.md) ranks submissions by exact
-circuit steps at an explicit index. The caller chooses the problem and priority order.
+NAND counts at an explicit index. The caller chooses the problem and priority order.
 
 ## Library layout
 
@@ -207,37 +207,30 @@ Only IND-CPA requires the problem's decision LWE premise.
 sigaba submission Regev : BitPKE where
   PK SK CT := Bits
   implementation := regev
-  controllers := fun k (a : SigabaNeo.Primitives.PublicKeyEncryption.Alg) =>
-    match a with
-    | .Dec => (decDriver k).controller
-    | .KeyGen => (keyDriver (SigabaNeo.Circuit.Direct.coinValue 0) k).controller
-    | .Enc => (encDriver (SigabaNeo.Circuit.Direct.coinValue 0) k).controller
+  circuits := SigabaNeo.Circuit.Direct.Compiler.standard
   paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
   INDCPA assumes LWE (regime := Regime.regime) with growth(2 ^ (32 * κ))
   proof
-    realized := by
-      intro k a
-      cases a with
-      | Dec => exact decDriver_correct k
-      | KeyGen => exact keyDriver_correct k
-      | Enc => exact encDriver_correct k
+    realized := SigabaNeo.Circuit.Direct.Compiler.standard_correct regev Regev.supported Regev.wired
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
 ```
 
-Every registry submission proves agreement with its [NAND controllers](docs/CIRCUIT.md)
-on every input, sampling request and oracle reply. The direct NAND implementation
-can be evaluated and counted with `sigaba circuit cost --nand`. Regev and
-ExpLUT still use separate reference controllers for their proofs. Their direct
-implementations require an additional equivalence proof. The
-[fixed interface](docs/FIXED.md) counts a submitted circuit directly.
+Every registry submission proves that its [submitted NAND circuits](docs/CIRCUIT.md)
+match the source program for every input, random draw and external reply. This includes
+auxiliary algorithms. The same circuits determine the exact score.
 
-The registry source program determines work `W`, latency `L` and component sum `S`. Each component has a
-Lean meaning and a machine implementation with a proof of its exact step count.
-Use [`sigaba circuit cost`](docs/CIRCUIT.md#exact-work-functions) to derive the work functions
-of all algorithms, or add `--kappa N` to evaluate them at a particular index.
+```sh
+bin/sigaba circuit cost --module SigabaNeoStd.Lattices.PKE.Regev \
+  --submission SigabaNeo.Lattices.PKE.Regev --kappa 128 --json > regev-cost.json
+bin/sigaba circuit score regev-cost.json --order Enc,Dec,KeyGen
+```
+
+The [fixed interface](docs/FIXED.md) uses the same scoring unit. The source
+program also determines the work, latency and Component sum used in analysis.
+Use [`--steps`](docs/CIRCUIT.md#exact-work-functions) for its exact machine step functions.
 The [Regev construction](SigabaNeoStd/Lattices/PKE/Regev/Paper.lean) presents these algorithms
 as parameter equations, draws and calculations. Lean checks the parameter equations and
 the joint output law, including the oracle state. `sigaba circuit report` produces standard LaTeX,

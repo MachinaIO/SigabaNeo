@@ -1,147 +1,109 @@
-import SigabaNeoStd.Circuit.Direct.Compiler.Call
+import SigabaNeoStd.Circuit.Direct.Compiler.Store
+import SigabaNeoStd.Circuit.Direct.Compiler.Nodes
 
-/-! Public copies are pure routing. A secret choice uses a multiplexer
-and propagates the validity of the selected reference only. -/
+/-! Copies are static wiring. Each selected bit comes from a NAND mux.
+Only a missing selected source rejects, even on ill-addressed programs. -/
 namespace SigabaNeo.Circuit.Direct.Compiler
 open Block
 set_option autoImplicit false
-variable {ops : Nat}
+variable {g : Implementation} {κ ops : Nat} {e : WiringEnv} {s : Store}
 
-def copy (l : Location) (dst src : Ref) (n : Nat) : Builder := fun cont c s =>
-  match s.load l.k l.env src n with
-  | none => .reject
-  | some a => Heap.write l.g l.k l.env s dst a (cont c)
+theorem copy_ok (hs : Bounded g κ e s) (dst src : Ref) (n : Size)
+    (hw : wired g (.copy dst src n) = true) :
+    Related (ops := ops) (Bounded g κ e)
+      (Phase.run g κ Program.handler s (.copy e dst src (n.eval κ e)))
+      ((Node.copy dst src n).run g κ Program.handler e s) := by
+  simp only [wired,decide_eq_true_eq] at hw
+  rw [Phase.run,Node.run]
+  refine (read_ok hs src (n.eval κ e)).bind (fun xs hx => write_ok hs dst ?_)
+  rw [← width_eq,hw,width_eq]
+  exact hx.2
 
-theorem copy_ok (l : Location) (dst src : Ref) (n : Size) :
-    Realizes (ops := ops) (copy l dst src (n.eval l.k l.env))
-      ((Node.copy dst src n).run l.g l.k Program.handler l.env) := by
-  intro cont next h c s x rs hc
-  dsimp only [copy]
-  rw [Node.run,Heap.load_ok]
-  cases s.load l.k l.env src (n.eval l.k l.env) with
-  | none =>
-    simp only [Option.map_none,fromOption,failure_bind,finish_failure]
-    exact Packet.reject_ok _ _
-  | some a =>
-    simp only [Option.map_some,fromOption,pure_bind]
-    exact Heap.write_ok _ _ _ _ _ _ _ _ _ _ (fun s' => h c s' x rs hc)
-
-private def width (a : Option Row) := (a.map Row.width).getD 0
-
-private def lane : Option Row → Route
-  | none => literal 0
-  | some a => append 1 (literal 1) (a.atBit 0)
-
-private def condition (r : Row) :=
-  if r.width = 1 then wires (r.source 0) else via (r.source 0) (any r.width)
-
-private theorem condition_bit (r : Row) (x : Bus) (hr : r.size = 1) :
-    (condition r).run x 0 = decide ((r.read x).headD 0 ≠ 0) := by
-  rw [List.headD_eq_getD,r.get x (by omega)]
-  have hv := any_bit (Pin.read x ∘ r.source 0) (r.word_lt x 0)
-    (fun i hi => (bits_at _ hi).symm)
-  rw [condition,← hv]
+theorem probe_bit {w a : Nat} (ha : a < 2^w) :
+    (probe w).run a.testBit 0 = decide (a ≠ 0) := by
+  rw [probe]
   split
-  · rename_i h
-    rw [h,wires_run]
-    apply Bool.eq_iff_iff.mpr
-    rw [any_iff]
-    simp
-  · rfl
+  · subst w
+    rw [wire_id]
+    change a < 2 at ha
+    interval_cases a <;> rfl
+  · exact any_bit _ ha (fun _ _ => rfl)
 
-private def chooseRow (w : Nat) (r : Row) (a b : Option Row) :=
-  seq (pair 1 (condition r) (wires (append (1+w) (lane a) (lane b)))) (mux (1+w))
-
-private theorem choose_at (w : Nat) (r : Row) (a b : Option Row)
-    (x : Bus) (hr : r.size = 1) (i : Nat) (hi : i < 1+w) :
-    (chooseRow w r a b).run x i =
-      Pin.read x (lane (if (r.read x).headD 0 ≠ 0 then a else b) i) := by
-  rw [chooseRow,seq_run,pair_run,mux_bit _ _ hi,append_left (by decide : 0 < 1),
-    condition_bit r x hr,Nat.add_assoc,append_right,append_right,wires_run]
-  simp only [Function.comp_apply,append_left hi,append_right,decide_eq_true_eq]
-  split <;> rfl
-
-private def chosen (w : Nat) : Row := ⟨1,w,fun _ => pins 1⟩
-
-private def selectFrom (l : Location) (dst : Ref) (s : Heap) (r : Row) (a b : Option Row)
-    (cont : Cont) (c : Cursor) : Packet :=
-  let w := max (width a) (width b)
-  let next := Heap.write l.g l.k l.env (s.shift (1+w)) dst (chosen w) (cont (c.shift (1+w)))
-  (next.check (wire 0) false).feed (pair (1+w) (chooseRow w r a b) (wire 0))
-
-private theorem selectFrom_ok (l : Location) (dst : Ref) (s : Heap) (r : Row)
-    (a b : Option Row) (hr : r.size = 1)
-    (ha : ∀ y, a = some y → y.size = 1) (hb : ∀ y, b = some y → y.size = 1)
-    (cont : Cont) (next : Store → Process ops) (h : Agrees cont next)
-    (c : Cursor) (x : Bus) (rs : Replies) (hc : c.Live x rs) :
-    let y := if (r.read x).headD 0 ≠ 0 then a else b
-    (selectFrom l dst s r a b cont c).Realizes x rs (finish
-      (fromOption (y.map (fun z => z.read x)) >>= writeRef l.g l.k (s.read x) l.env dst) next) := by
-  let w := max (width a) (width b)
-  let y := if (r.read x).headD 0 ≠ 0 then a else b
-  let z := (chooseRow w r a b).run x
-  let t := append (1+w) z x
-  have e (i : Nat) (hi : i < 1+w) : t i = Pin.read x (lane y i) :=
-    (append_left hi).trans (choose_at w r a b x hr i hi)
-  have hw : width y ≤ w := by unfold y w; split <;> simp
-  have hs : ∀ d, y = some d → d.size = 1 := by unfold y; split <;> assumption
-  dsimp only
-  apply Packet.feed_ok
-  rw [pair_run,wire_id]
-  change Packet.Realizes _ t _ (finish (fromOption (y.map (fun z => z.read x)) >>= _) next)
-  cases hy : y with
-  | none =>
-    simp only [Option.map_none,fromOption,failure_bind,finish_failure]
-    have h0 := e 0 (by omega)
-    rw [hy] at h0
-    exact .done (Packet.stopped _ false (by rw [wire_id];exact h0))
-  | some d =>
-    have hd := hs d hy
-    rw [hy] at hw
-    change d.width ≤ w at hw
-    have hx : (chosen w).read t = d.read x := by
-      apply Row.ext_read (by rw [Row.length,hd];rfl)
-      intro j hj
-      have hj0 : j = 0 := by change j < 1 at hj;omega
-      subst j
-      rw [d.get x (by omega)]
-      apply bits_nat (Nat.lt_of_lt_of_le (d.word_lt x 0) (Nat.pow_le_pow_right (by decide) hw))
+theorem selected_ok (t : Bool) (w : Nat) (a b : Option (List Nat))
+    (h : ∀ y, (if t then a else b) = some y → y.length = 1 ∧ Fits w y) :
+    selected t w (mux w) a b = (if t then a else b) := by
+  cases t
+  · cases b with
+    | none => rfl
+    | some y =>
+      obtain ⟨hl,hf⟩ := h y rfl
+      obtain ⟨u,rfl⟩ := List.length_eq_one_iff.mp hl
+      simp only [selected,Bool.false_eq_true,↓reduceIte,Option.isSome_some,
+        Option.some.injEq,List.cons.injEq,and_true]
+      apply bits_nat (hf u List.mem_cons_self)
       intro i hi
-      change t (1+i) = _
-      rw [e _ (by omega),hy,lane,append_right,d.bit]
-    have h0 := e 0 (by omega)
-    rw [hy] at h0
-    simp only [Option.map_some,fromOption,pure_bind]
-    apply Packet.proceed false (by rw [wire_id];exact h0)
-    have ht := Heap.write_ok l.g l.k l.env (s.shift (1+w)) dst (chosen w)
-      (cont (c.shift (1+w))) t rs next (fun s' => h _ s' _ _ (hc.shift _ z))
-    rw [hx,show (s.shift (1+w)).read t = s.read x from Heap.read_shift _ _ _ _] at ht
-    exact ht
+      rw [mux_bit _ _ hi,append_left (by decide : 0 < 1), Nat.add_assoc,
+        append_right,append_right,append_right]
+      rfl
+  · cases a with
+    | none => rfl
+    | some y =>
+      obtain ⟨hl,hf⟩ := h y rfl
+      obtain ⟨u,rfl⟩ := List.length_eq_one_iff.mp hl
+      simp only [selected,↓reduceIte,Option.isSome_some,Option.some.injEq,List.cons.injEq,and_true]
+      apply bits_nat (hf u List.mem_cons_self)
+      intro i hi
+      rw [mux_bit _ _ hi,append_left (by decide : 0 < 1),append_right,append_left hi]
+      rfl
 
-def select (l : Location) (dst cond a b : Ref) : Builder := fun cont c s =>
-  let get := fun r => s.load l.k l.env r 1
-  match get cond with
-  | none => .reject
-  | some r => selectFrom l dst s r (get a) (get b) cont c
-
-theorem select_ok (l : Location) (dst cond a b : Ref) :
-    Realizes (ops := ops) (select l dst cond a b)
-      ((Node.select dst cond a b).run l.g l.k Program.handler l.env) := by
-  intro cont next h c s x rs hc
-  dsimp only [select]
-  rw [Node.run,Heap.load_ok]
-  cases hr : s.load l.k l.env cond 1 with
+theorem select_ok (hs : Bounded g κ e s) (dst c a b : Ref)
+    (hw : wired g (.select dst c a b) = true) :
+    let w := (width g dst).eval κ e
+    Related (ops := ops) (Bounded g κ e)
+      (Phase.run g κ Program.handler s
+        (.select e dst c a b w (probe ((width g c).eval κ e)) (mux w)))
+      ((Node.select dst c a b).run g κ Program.handler e s) := by
+  simp only [wired,decide_eq_true_eq] at hw
+  intro w
+  rw [Phase.run,Node.run]
+  refine (read_ok hs c 1).bind (fun v hv => ?_)
+  have hl := hv.1
+  obtain ⟨u,rfl⟩ := List.length_eq_one_iff.mp hl
+  have hu := hv.2 u List.mem_cons_self
+  dsimp only [List.headD]
+  rw [width_eq,probe_bit hu]
+  let t := decide (u ≠ 0)
+  let r := if t then a else b
+  have hr : (if u ≠ 0 then a else b) = r := by simp [r,t]
+  change Related (ops := ops) (Bounded g κ e) _ (readRef κ s e (if u ≠ 0 then a else b) 1 >>=
+    writeRef g κ s e dst)
+  rw [hr]
+  have hw' : widthAt g κ e r = w := by
+    rw [← width_eq]
+    unfold r w
+    split
+    · rw [hw.1]
+    · rw [hw.2]
+  have read := read_option (ops := ops) hs r 1
+  have hport : (if t then readRef (m := Option) κ s e a 1 else readRef κ s e b 1) =
+      readRef κ s e r 1 := by unfold r; split <;> rfl
+  have shape : ∀ y, (if t then readRef (m := Option) κ s e a 1 else readRef κ s e b 1) =
+      some y → y.length = 1 ∧ Fits w y := by
+    intro y hy
+    rw [hport] at hy
+    rw [hy] at read
+    rw [← hw']
+    exact read.2
+  rw [selected_ok t w _ _ shape,hport]
+  cases ho : readRef (m := Option) κ s e r 1 with
   | none =>
-    simp only [Option.map_none,fromOption,failure_bind,finish_failure]
-    exact Packet.reject_ok _ _
-  | some r =>
-    simp only [Option.map_some,fromOption,pure_bind,Heap.load_ok]
-    have ht := selectFrom_ok l dst s r (s.load l.k l.env a 1) (s.load l.k l.env b 1)
-      (Heap.load_size hr) (fun _ => Heap.load_size) (fun _ => Heap.load_size) cont next h c x rs hc
-    have e : s.load l.k l.env (if (r.read x).headD 0 ≠ 0 then a else b) 1 =
-        if (r.read x).headD 0 ≠ 0 then s.load l.k l.env a 1 else s.load l.k l.env b 1 := by
-      split <;> rfl
-    rw [e]
-    exact ht
+    rw [ho] at read
+    rw [show readRef (m := Exec ops) κ s e r 1 = failure from read,failure_bind]
+    exact .fail
+  | some y =>
+    rw [ho] at read
+    obtain ⟨he,hf⟩ := read
+    rw [he,pure_bind]
+    exact write_ok hs dst (by rw [← width_eq,← show widthAt g κ e r = (width g dst).eval κ e from hw']; exact hf.2)
 
 end SigabaNeo.Circuit.Direct.Compiler

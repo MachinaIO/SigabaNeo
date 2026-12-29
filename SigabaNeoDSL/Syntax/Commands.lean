@@ -2,7 +2,7 @@ import SigabaNeoDSL.Syntax.StatefulOracle
 import SigabaNeoDSL.Syntax.Growth
 import SigabaNeoDSL.Vocab.Spec
 import SigabaNeo.Trusted.Submission
-import SigabaNeoDSL.Constant
+import SigabaNeoDSL.Wiring
 import SigabaNeo.Trusted.Check
 import Mathlib.Data.Fin.VecNotation
 
@@ -1331,7 +1331,7 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
         checkFresh x slots n
         slots := slots.push n
         if n == `implementation then impl? := some ⟨it[2]⟩
-        else if n == `controllers then custom? := some ⟨it[2]⟩
+        else if n == `circuits then custom? := some ⟨it[2]⟩
         else if n == `paper then paper? := some ⟨it[2]⟩
         else if n == `oracles then
           match (⟨it[2]⟩ : Term) with
@@ -1380,20 +1380,13 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
   let paper ← match paper? with
     | some term => pure term
     | none => `(SigabaNeo.Paper.Book.trace)
-  let (controllers, realized) ← match custom?, realized? with
+  let (circuits, realized) ← match custom?, realized? with
     | some c, some h => pure (c, h)
     | none, none => do
-      let c ← `(fun k a => SigabaNeo.Circuit.Controller.constant
-        (SigabaNeo.Circuit.Controller.candidate (ops := (SigabaNeo.Oracle.join
-          ([$useIdx,*].map (SigabaNeo.Primitive.oracles ($P)).get)).ops)
-          ⟨$impl, (SigabaNeo.Primitive.sig ($P) a).name, k⟩))
-      let h ← `(by
-        intro k a
-        apply SigabaNeo.Circuit.Controller.constant_correct
-        intro x
-        cases a <;> rfl)
+      let c ← `(SigabaNeo.Circuit.Direct.Family.empty)
+      let h ← `(SigabaNeo.Circuit.Direct.Family.empty_correct $impl (by decide))
       pure (c, h)
-    | _, _ => throwErrorAt U "provide both controllers and its realized proof"
+    | _, _ => throwErrorAt U "provide both circuits and the corresponding realized proof"
   elabCommand (← `(command|
     set_option linter.unusedVariables false in
     noncomputable def $dataN:ident :
@@ -1402,7 +1395,7 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
       circuit := $impl
       deps := $depsFn
       paper := $paper
-      controllers := $controllers))
+      circuits := $circuits))
   elabCommand (← `(command|
     def $targetN:ident : Prop :=
       SigabaNeo.Submission.Goal ($P) $families $u))

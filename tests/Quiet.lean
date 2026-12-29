@@ -2,7 +2,8 @@ import SigabaNeoStd.Circuit.Interaction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import SigabaNeoDSL.Tests.Submission.Immediate
 import SigabaNeoStd.Circuit.Examples.Compose
-import SigabaNeoStd.Circuit.Direct.Count
+import SigabaNeoStd.Tests.Submission.CheckedIdle
+import SigabaNeoStd.Circuit.Direct.Basic
 
 namespace SigabaNeo.Tests.Submission
 open SigabaNeo.DSL.Tests Circuit
@@ -26,24 +27,11 @@ theorem silent_ok (k : Nat) (a : Fast.Alg) :
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt]
   exact Nat.lt_of_lt_of_le Nat.lt_log2_self (Nat.pow_le_pow_right (by decide) (Nat.le_succ _))
 
-sigaba submission Quiet : Fast where
-  implementation := idleCircuit
-  controllers := fun _ _ => silent
-  Simple assumes nothing
-  Other assumes nothing
-  proof
-    realized := silent_ok
-    Simple := fun _ _ _ _ _ => trivial
-    Other := fun _ _ _ _ _ => trivial
-
-example : Quiet.data.Realized := Quiet.1.1.2.2
-example (k n : Nat) (a : Fast.Alg) : (Quiet.data.controllers k a).gates n = 0 := rfl
-
-example (k : Nat) (a : Fast.Alg) (x : List Bool) (rs : List (List Bool)) :
-    (Quiet.data.controllers k a).traceWork x rs = 0 := by
-  change silent.traceWork _ _ = 0
-  have zero (n : Nat) : silent.gates n = 0 := rfl
-  simp [Controller.traceWork, zero]
+-- Two implementations of the very same program have different physical costs.
+example : CheckedIdle.data.circuit = Immediate.data.circuit := rfl
+example : CheckedIdle.data.Realized := CheckedIdle.1.1.2.2
+example (κ : Nat) : (CheckedIdle.data.network κ "Echo").work = 1 := rfl
+example (κ : Nat) : (Immediate.data.network κ "Echo").work = 0 := rfl
 
 -- No alternate terminal output can share the same interaction certificate.
 example (h : List (List Bool)) (x y : List Bool)
@@ -69,12 +57,6 @@ example (σ : Type) (o : Fin 1 × List Bool → StateT σ PMF (List Bool))
     (hc : c.Implements Examples.advP) (ha : c.Executes [x] a) :
     ProbOracleComp.runWith o a s = Examples.advP.runWith o x s :=
   Controller.joint hc o x s a ha
-
-example (k n : Nat) (a : Fast.Alg) : (Immediate.data.controllers k a).gates n = 0 := rfl
-
-example (k : Nat) (a : Fast.Alg) : Direct.Implements (Immediate.data.program k a) := by
-  cases a
-  rfl
 
 example : (Direct.Block.add 8).work = 68 := rfl
 example : (Direct.Block.add (10^50)).work = 5 + (10^50-1)*9 := by

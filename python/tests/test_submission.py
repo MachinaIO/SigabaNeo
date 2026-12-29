@@ -26,6 +26,11 @@ def inputEcho : Circuit.Implementation where
   buffers := [⟨"x",1,8⟩]
   algorithms := [{name := "Echo", inputs := ["x"], outputs := ["x"], body := .seq []}]
 
+def copies : Circuit.Implementation where
+  name := "copy"
+  buffers := [⟨"x",1,8⟩,⟨"y",1,8⟩]
+  algorithms := [⟨"Echo",["x"],["y"],.copy {buf := "y"} {buf := "x"} 1⟩]
+
 axiom uncertified : True
 axiom inventedPaper : False
 theorem dependsOnAxiom : True := uncertified
@@ -74,10 +79,12 @@ class Submission(unittest.TestCase):
             ("fixed", simple, "  Msg := Bits\n" + simple, "has no hole"),
             ("unfilled", "Fixed where", "SigabaNeo.DSL.Tests.Task where", "is not filled"),
             ("duplicate_proof", proof, proof * 2, "duplicate proof block"),
-            ("no_synthesis_of_input", "implementation := idleCircuit",
-             "implementation := inputEcho", "rfl"),
-            ("controllers_without_proof", simple, "  controllers := ?_\n" + simple, "provide both controllers"),
-            ("proof_without_controllers", "  proof", "  proof\n    realized := ?_", "provide both controllers"),
+            ("empty_body_routes_input", "implementation := idleCircuit",
+             "implementation := inputEcho", None),
+            ("nonempty_body_needs_proof", "implementation := idleCircuit",
+             "implementation := copies", "decide"),
+            ("circuits_without_proof", simple, "  circuits := ?_\n" + simple, "provide both circuits"),
+            ("proof_without_circuits", "  proof", "  proof\n    realized := ?_", "provide both circuits"),
             ("duplicate_circuit", "  proof", "  proof\n    circuit := by decide\n    circuit := by decide",
              "duplicate circuit proof"),
             ("duplicate_det", "  proof", "  proof\n    deterministic := by decide\n"

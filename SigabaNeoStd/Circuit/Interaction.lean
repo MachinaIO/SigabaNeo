@@ -1,3 +1,4 @@
+import SigabaNeo.Trusted.Circuit.Controller
 import SigabaNeo.Trusted.Submission
 
 /-!
@@ -54,14 +55,15 @@ namespace SigabaNeo.Submission
 open Cslib
 variable {P : Primitive} {R : Registry} {u : Submission P R}
 
-/-- The joint law of the physical controller and its oracle state is the
-law used in the requirements, for the same oracle and starting state. -/
+/-- The same open network whose schedule is scored realizes the full joint
+law used in the requirements, including the oracle's final state. -/
 theorem Realized.runWith (h : u.Realized) (κ : Nat) (a : P.Alg)
     {σ : Type} (o : Fin u.oracle.ops × List Bool → StateT σ PMF (List Bool))
     (x : List Bool) (s : σ) :
-    ProbOracleComp.runWith o ((u.controllers κ a).interact (h κ a).total x) s =
+    ProbOracleComp.runWith o ((u.network κ (P.sig a).name).interact (u.program κ a) x) s =
       (u.program κ a).runWith o x s := by
-  rw [(h κ a).interact_eq]
+  rw [show (u.network κ (P.sig a).name).interact (u.program κ a) =
+      (u.program κ a).runOracle from h κ (P.sig a).name]
   rfl
 
 end SigabaNeo.Submission

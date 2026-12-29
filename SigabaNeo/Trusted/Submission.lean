@@ -1,7 +1,7 @@
 import SigabaNeo.Trusted.Assumption
 import SigabaNeo.Trusted.Primitive
 import SigabaNeo.Trusted.Paper
-import SigabaNeo.Trusted.Circuit.Controller
+import SigabaNeo.Trusted.Circuit.Plan
 
 /-!
 # Submissions and the statement they prove
@@ -13,11 +13,12 @@ assumptions). A submission fills the remaining holes (docs/DSL.md, §9):
 * `circuit`: one implementation circuit, with an algorithm named after each algorithm of the
   primitive; its oracle node `"i"` queries algorithm `i` of the oracles used;
 * `deps`: the premises of each requirement,
-* `paper`: the mathematical presentation, indexed by this circuit and its actual oracle channels.
+* `paper`: the mathematical presentation, indexed by this circuit and its actual oracle channels,
+* `circuits`: the submitted open NAND networks, including those of any auxiliary algorithms.
 
 At each index `κ`, algorithm `a` is the program `⟨circuit, (sig a).name, κ⟩` (`Submission.impl`).
-A submission declares no cost: the costs of its algorithms are the metrics of its circuit
-(`SigabaNeo.Trusted.Circuit.Cost`), computed and compared outside the statement.
+The physical cost is the number of NAND gates in the submitted network.
+Program costs in reductions remain separate. Lean does not rank submissions.
 
 `Spec P R u` requires a valid circuit with the problem's vocabulary and each required algorithm.
 Algorithms that take no randomness call no randomized Component. Every requirement holds when its premises do, for
@@ -41,8 +42,8 @@ structure Submission (P : Primitive) (R : Registry) where
   deps : P.PropIndex → List (Premise R)
   /-- The optional mathematical view must carry a law for this exact circuit. -/
   paper : Paper.Book circuit (Oracle.join (uses.map P.oracles.get)).ops := .trace
-  /-- Physical NAND controller for each public index and algorithm. -/
-  controllers : ℕ → P.Alg → Controller (Oracle.join (uses.map P.oracles.get)).ops
+  /-- Physical NAND circuits, specialized only on the public description, index and name. -/
+  circuits : Direct.Family
 
 variable {P : Primitive} {R : Registry}
 
@@ -53,10 +54,13 @@ def Submission.oracle (u : Submission P R) : Oracle := Oracle.join (u.uses.map P
 def Submission.program (u : Submission P R) (κ : ℕ) (a : P.Alg) : Program u.oracle.ops :=
   ⟨u.circuit, (P.sig a).name, κ⟩
 
-/-- Check every interaction against the circuit specification, including all
-continuations after sampling and external queries. -/
+def Submission.network (u : Submission P R) (κ : ℕ) (name : String) : Direct.Plan :=
+  u.circuits u.circuit κ name
+
+/-- Require exact free interactions for every named algorithm, including helpers.
+This covers the timing and payload of every query and every possible reply. -/
 def Submission.Realized (u : Submission P R) : Prop :=
-  ∀ κ a, (u.controllers κ a).Implements (u.program κ a)
+  ∀ κ name, (u.network κ name).Implements (ops := u.oracle.ops) ⟨u.circuit, name, κ⟩
 
 /-- All primitive algorithms must exist. Helpers such as a simulator are also allowed. -/
 abbrev Submission.Matches (u : Submission P R) : Prop :=

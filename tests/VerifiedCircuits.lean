@@ -1,6 +1,5 @@
-import SigabaNeoStd.Lattices.PKE.Regev.DirectKey
 import SigabaNeoStd.Lattices.PKE.Regev.Direct
-import SigabaNeoStd.Circuit.Direct.Count
+import SigabaNeoStd.Circuit.Interaction
 import AdvancedCryptography
 import SigabaNeoStd.Lattices.PKE.Regev
 
@@ -22,46 +21,36 @@ example : Submission.Goal (BitPKE (fun _ => Bits) (fun _ => Bits) (fun _ => Bits
 example : Regev.data.circuit = Regev.regev := rfl
 example : Regev.data.Realized := Regev.1.1.2.2
 
--- The registered controller itself uses the direct block at every input length.
-example (k n : Nat) :
-    (Regev.data.controllers k Primitives.PublicKeyEncryption.Alg.Dec).gates n =
-      (Circuit.Direct.Block.decrypt (Regev.Math.dim k) (Regev.Math.width k)).work :=
-  Regev.decDriver_gates k n
+-- Check the schedule installed in the theorem, including the full gate
+-- count of every phase. No input or transcript length is part of this API.
+open Circuit.Direct in
+example (k : Nat) (name : String) :
+    (Regev.data.network k name).work =
+      ((Compiler.standard Regev.regev k name).phases.map Phase.work).sum :=
+  Plan.work_exact _
 
-example (k n : Nat) : (Regev.data.controllers k Primitives.PublicKeyEncryption.Alg.KeyGen).gates n =
-    ((Regev.keyDriver (Circuit.Direct.coinValue 0) k).logic n).work :=
-  Circuit.Direct.Driver.gates _ _
-example (k n : Nat) : (Regev.data.controllers k Primitives.PublicKeyEncryption.Alg.Enc).gates n =
-    ((Regev.encDriver (Circuit.Direct.coinValue 0) k).logic n).work :=
-  Circuit.Direct.Driver.gates _ _
+open Circuit.Direct in
+example (k : Nat) :
+    (Regev.data.network k "Enc").Implements (ops := Regev.data.oracle.ops)
+      ⟨Regev.regev,"Enc",k⟩ :=
+  Regev.1.1.2.2 k "Enc"
 
-#guard (Regev.decBlock 128).work = 109910478088
-#guard ((Circuit.Direct.costs Regev.regev 128).toOption.bind (·.lookup "Dec")) ==
-  some (Regev.decBlock 128).work
+-- The result includes the final state of any external oracle.
+example {σ : Type} (o : Fin Regev.data.oracle.ops × List Bool → StateT σ PMF (List Bool))
+    (k : Nat) (a : Primitives.PublicKeyEncryption.Alg) (x : List Bool) (s : σ) :
+    Cslib.ProbOracleComp.runWith o
+      ((Regev.data.network k (Regev.data.program k a).alg).interact (Regev.data.program k a) x) s =
+        (Regev.data.program k a).runWith o x s :=
+  Submission.Realized.runWith Regev.1.1.2.2 k a o x s
 
--- Returning eleven bits requires fourteen code bits, including the tag and delimiter.
-#guard (Circuit.eventCode (.inl (List.replicate 11 true) : Circuit.Event 0)).log2 + 1 = 14
+set_option maxHeartbeats 2000000 in
+example : (Regev.data.network 128 "Dec").work = 109910478088 := by decide +kernel
+#guard (Circuit.Direct.Compiler.standard Regev.regev 128 "Enc").work == 233142215565692768
+#guard (Circuit.Direct.Compiler.standard Regev.regev 128 "KeyGen").work == 16044211092113757312
 
 -- Overflow of either population count is allowed, including at width one.
 example (n w eta : Nat) : Circuit.Direct.Certified Regev.CBD [n,w,eta] :=
   Regev.certified_cbd n w eta
-
--- The public seed request uses only wires at every input length.
-example (k n : Nat) : ((Regev.encRequest k).controller (ops := 2)).gates n = 0 :=
-  Circuit.Direct.request_gates _ _ _ _
-
--- Check the physical output port of both phases.
-open Circuit.Direct in
-example (n w : Nat) : (replyPrefix n w).work = n/2 * (w*4) := replyPrefix_work n w
-
-open Circuit.Direct in
-#guard ((once (request (1 : Fin 2) 2 (fun _ => .wires fun i => .input (2*i+1)))
-  (receive 4)).controller (ops := 2)).read [[true,false]] ==
-    Circuit.eventCode (.inr (.inr (1,[true,false])) : Circuit.Event 2)
-
-open Circuit.Direct in
-#guard ((once (draw 3) (receive 2)).controller (ops := 0)).read [[true,false],[false,true]] ==
-  Circuit.eventCode (.inl [false,true] : Circuit.Event 0)
 
 -- A logarithm of a word length must not obscure the leading term of the actual program.
 #guard (Regev.regev.report.map fun (n, _, o) => (n, [o.work, o.latency, o.componentSum])) ==
@@ -76,19 +65,18 @@ example : AdvancedCryptography.ExpLUT.data.circuit = AdvancedCryptography.ExpLUT
 
 example : AdvancedCryptography.ExpLUT.data.Realized := AdvancedCryptography.ExpLUT.1.1.2.2
 
--- The registered controllers charge the actual compiled packet for every history length.
+-- The simulator belongs to the same submitted family as the four algorithms.
 open Circuit.Direct AdvancedCryptography.ExpLUT.Arch in
-example (k n : Nat) (a : GrowingBranchingPE.Alg) :
-    (AdvancedCryptography.ExpLUT.data.controllers k a).gates n =
-      (Compiler.generate (coinValue 0) explut k (GrowingBranchingPE.sig a).name n).render.work :=
-  Compiler.driver_gates _ _ _ _ _
+example (k : Nat) (name : String) :
+    (AdvancedCryptography.ExpLUT.data.network k name).work =
+      ((Compiler.standard explut k name).phases.map Phase.work).sum :=
+  Plan.work_exact _
 
--- Check the simulator as well as the algorithms exposed by the problem.
 open Circuit.Direct AdvancedCryptography.ExpLUT.Arch in
-example (s k : Nat) :
-    ((Compiler.driver (coinValue 0) (explutCircuit s) k "Sim").controller (ops := 0)).Implements
-      ⟨explutCircuit s,"Sim",k⟩ :=
-  Compiler.driver_correct _ (NAND.supported s) _ _
+example (k : Nat) :
+    (AdvancedCryptography.ExpLUT.data.network k "Sim").Implements
+      (ops := AdvancedCryptography.ExpLUT.data.oracle.ops) ⟨explut,"Sim",k⟩ :=
+  AdvancedCryptography.ExpLUT.1.1.2.2 k "Sim"
 
 example : AdvancedCryptography.ExpLUT.data.paper = AdvancedCryptography.ExpLUT.Arch.Paper.book :=
   rfl

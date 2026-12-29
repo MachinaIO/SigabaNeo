@@ -9,9 +9,10 @@ import SigabaNeoStd.Lattices.PKE.Regev.Circuit
 
 namespace SigabaNeo.Tests.DirectPrograms
 open SigabaNeo.Circuit Examples SigabaNeo.Lattices.PKE.Regev
+open Direct Direct.Block Direct.Compiler
 
 def compareProgram (g : Implementation) (k : Nat) (alg : String) (args : List (Array Nat))
-    (coins : List Bool) (allowFailure := false) : IO Unit := do
+    (coins : List Bool) (allowFailure := false) (family : Family := standard) : IO Unit := do
   let oracle : Handler Run := {
     coins := Run.coins
     oracle := fun name ins outs => do
@@ -20,11 +21,10 @@ def compareProgram (g : Implementation) (k : Nat) (alg : String) (args : List (A
       return outs.map fun (n,w) =>
         (List.range n).map fun i => (i+v.length+Program.ofBitsBE v+3)%2^w
   }
-  let actual := Direct.run oracle g k alg args Direct.library coins
+  let actual := (family g k alg).run g k oracle alg args coins
   let expected := g.run k oracle alg args coins
   unless actual == expected && (allowFailure || actual.isSome) do
     throw (IO.userError s!"{g.name}.{alg} mismatch or failed on valid input")
-  if let .error msg := Direct.costs g k then throw (IO.userError msg)
 
 def compareAll : IO Unit := do
   compareProgram advQ 1 "f" [#[5]] []
@@ -39,17 +39,15 @@ def compareAll : IO Unit := do
 
 #eval compareAll
 
-open Direct Direct.Block
-
 def checkNet (g : Implementation) (k : Nat) (alg : String) (n m input expected : Nat)
-    (ports : List PortMap) : IO Unit := do
+    (ports : List PortMap) (family : Family := standard) : IO Unit := do
   let some a := g.algorithm? alg | throw (IO.userError "missing test algorithm")
-  let .ok p := assemble ⟨g,k,g.sizeEnv k,library⟩ a | throw (IO.userError "assembly failed")
+  let .ok p := assemble g k a (family g k alg) | throw (IO.userError "assembly failed")
   unless p.n == n && p.m == m && p.ports == ports do
     throw (IO.userError s!"{g.name}: bad interface {p.n} {p.m} {repr p.ports}")
   let x := BitVec.ofNat p.n input
   let y := (p.net.eval x).toNat
-  unless y == expected && p.net.schedule.count == p.block.work do
+  unless y == expected && p.net.schedule.count == (family g k alg).work do
     throw (IO.userError s!"{g.name}: got {y}, expected {expected}")
 
 def mixed : Implementation where
@@ -62,12 +60,21 @@ def mixed : Implementation where
       .gather {buf := "v"} "a" {buf := "i"},
       .select {buf := "y"} {buf := "i"} {buf := "v"} {buf := "r"}]}]
 
+-- The standard compiler deliberately has no generic gather theorem.
+-- Exercise the physical gather block explicitly, including its rejection wire.
+def mixedFamily : Family := fun g k _ =>
+  let e := g.sizeEnv k
+  .seq (.one (.logic e e [] [⟨"sample",1,3⟩] [] [{buf := "r"}] 3 ⟨reverseWords 3,none⟩))
+    (.seq (.one (.logic e e [⟨"index",1,2⟩,⟨"data",3,3⟩] [⟨"word",1,3⟩]
+      [{buf := "i"},{buf := "a"}] [{buf := "v"}] 0 (Direct.gather 3 3 2)))
+      (.one (.select e {buf := "y"} {buf := "i"} {buf := "v"} {buf := "r"} 3 (probe 2) (mux 3))))
+
 -- A nonzero high index bit must suffice. Invalid index 3 suppresses the validity flag.
-#eval checkNet mixed 0 "mix" 14 4 (1+2*8+3*64+2*512+2048) 11 [.coins 11 3,.valid 3]
-#eval checkNet mixed 0 "mix" 14 4 (1+2*8+3*64+2048) 12 [.coins 11 3,.valid 3]
-#eval checkNet mixed 0 "mix" 14 4 (1+2*8+3*64+3*512+2048) 0 [.coins 11 3,.valid 3]
-#eval compareProgram mixed 0 "mix" [#[1,2,3],#[2]] [true,false,false,true]
-#eval compareProgram mixed 0 "mix" [#[1,2,3],#[3]] [true,false,false,true] true
+#eval checkNet mixed 0 "mix" 14 4 (1+2*8+3*64+2*512+2048) 11 [.coins 11 3,.valid 3] mixedFamily
+#eval checkNet mixed 0 "mix" 14 4 (1+2*8+3*64+2048) 12 [.coins 11 3,.valid 3] mixedFamily
+#eval checkNet mixed 0 "mix" 14 4 (1+2*8+3*64+3*512+2048) 0 [.coins 11 3,.valid 3] mixedFamily
+#eval compareProgram mixed 0 "mix" [#[1,2,3],#[2]] [true,false,false,true] false mixedFamily
+#eval compareProgram mixed 0 "mix" [#[1,2,3],#[3]] [true,false,false,true] true mixedFamily
 
 #eval checkNet adv 1 "f" 8 8 197 197 []
 -- The request is the original byte. The first output is the supplied reply.
@@ -82,30 +89,24 @@ def mixed : Implementation where
 #guard ((mulMod 3).toNet 9 3).eval (7*64+4*8+6) = 3
 #guard ((field 8 4 2 1 2 1).toNet 12 7).schedule.count = 2044
 
--- Dynamic stopping cannot be billed as if all rounds ran.
-#guard (Direct.count ⟨adv,0,adv.sizeEnv 0,Direct.library⟩
-  (.until "i" 2 {buf := "x"} (.seq []))).toOption.isNone
-
--- Pattern matching the display name of a missing block cannot give a free circuit.
+-- No circuit can be certified by the standard theorem for unsupported syntax.
+#guard !(wired adv (.until "i" 2 {buf := "x"} (.seq [])))
+#guard !wiredProgram mixed
 #guard (Direct.library "Unknown" []).isNone
 
-open SigabaNeo.Circuit.Direct.Compiler
+open SigabaNeo.Tests.Submission in
+example (k : Nat) :
+    (Schoolbook.data.network k "Mul").work =
+      ((standard PolyMul.schoolbook k "Mul").phases.map Phase.work).sum :=
+  Plan.work_exact _
 
--- Check the actual installed circuits for every framed length.
-open SigabaNeo.DSL.Tests SigabaNeo.Tests.Submission in
-example (k n : Nat) (a : AnyProduct.Alg) :
-    (Schoolbook.data.controllers k a).gates n =
-      (generate (coinValue 0) PolyMul.schoolbook k (AnyProduct.sig a).name n).render.work :=
-  driver_gates _ _ _ _ _
+open SigabaNeo.Tests.Submission in
+example (k : Nat) :
+    (Transform.data.network k "Mul").work =
+      ((standard PolyMul.ntt k "Mul").phases.map Phase.work).sum :=
+  Plan.work_exact _
 
-open SigabaNeo.DSL.Tests SigabaNeo.Tests.Submission in
-example (k n : Nat) (a : AnyProduct.Alg) :
-    (Transform.data.controllers k a).gates n =
-      (generate (coinValue 0) PolyMul.ntt k (AnyProduct.sig a).name n).render.work :=
-  driver_gates _ _ _ _ _
-
--- Sample two independent words. The selector reads the original input
--- after the draws, so the input and both segments of the reply tape matter.
+-- Two independent draws followed by one two-bit selector.
 def chooseSample : Implementation where
   name := "two draws"
   buffers := [⟨"s",1,1⟩,⟨"a",1,2⟩,⟨"b",1,2⟩,⟨"y",1,2⟩]
@@ -121,44 +122,87 @@ theorem choose_supported : SupportedProgram chooseSample := by
     or_false,forall_eq,IsEmpty.forall_iff,Supported,SupportedList,and_true]
   exact ⟨fun _ => trivial,kernel_uniform,kernel_uniform⟩
 
-example : ((driver (coinValue 0) chooseSample 0 "pick").controller (ops:=0)).Implements
-    ⟨chooseSample,"pick",0⟩ :=
-  driver_correct _ choose_supported _ _
+example (k : Nat) :
+    (standard chooseSample k "pick").Implements (ops := 0) ⟨chooseSample,"pick",k⟩ :=
+  standard_correct _ choose_supported (by decide) _ _
 
-def samplePrefixes : IO Unit := do
-  let answers := [false,true,true,false]
-  for flip in [false,true] do
-    let d := driver flip chooseSample 0 "pick"
-    for selectFirst in [true,false] do
-      for n in [:5] do
-        let history := [selectFirst] :: (answers.take n).map fun b => [b ^^ flip]
-        let out := if selectFirst then answers.take 2 else answers.drop 2
-        let e : Event 0 := if n < 4 then .inr (.inl 1) else .inl out
-        let actual := (d.controller (ops:=0)).read history
-        unless actual == eventCode e do
-          throw <| IO.userError s!"Unexpected sample event at prefix {n}, got {actual}"
+def localOnly : Handler Run := ⟨Run.coins,fun _ _ _ => failure⟩
 
-#eval samplePrefixes
+def pick (s : Nat) (cs : List Bool) :=
+  (standard chooseSample 0 "pick").run chooseSample 0 localOnly "pick" [#[s]] cs
 
--- Fix the gate count at a transcript length too large for input enumeration.
-#guard (generate false chooseSample 0 "pick" 255).render.work == 74938
+#guard pick 1 [false,true,true,false,true] == some ([#[1]],[true])
+#guard pick 0 [false,true,true,false,true] == some ([#[2]],[true])
+#guard (pick 1 [true,false,true]).isNone
+#guard (pick 2 [false,true,true,false]).isNone
+#guard (standard chooseSample 0 "pick").work == 8
+#guard (standard chooseSample 128 "pick").work == 8
+#eval checkNet chooseSample 0 "pick" 5 2 13 1 [.coins 1 2,.coins 3 2]
+#eval checkNet chooseSample 0 "pick" 5 2 12 2 [.coins 1 2,.coins 3 2]
 
--- Feed distinct words to each input of the same compiler used by the
--- controllers. Exercise successful computations as well as early rejection.
+-- Record the sizes of the draws even if the computation later rejects.
+abbrev Audit := OptionT (StateM (List Nat))
+def recordDraws : Handler Audit where
+  coins n := do
+    modify (· ++ [n])
+    return List.replicate n true
+  oracle _ _ _ := failure
+
+def audit (p : Plan) : Option (List (Array Nat)) × List Nat :=
+  (p.run chooseSample 0 recordDraws "pick" [#[1]]).run []
+
+def rejectBeforeDraw : Plan :=
+  .seq (.one (.logic (fun _ => 0) (fun _ => 0) [] [] [] [] 3
+    ⟨wire 0,some (constant 0)⟩)) (standard chooseSample 0 "pick")
+
+#guard audit (standard chooseSample 0 "pick") == (some [#[3]],[2,2])
+#guard audit rejectBeforeDraw == (none,[])
+#guard rejectBeforeDraw.work == 8
+
+-- A public repetition count need not fit in memory as a list of phases.
+def many : Implementation := {chooseSample with
+  algorithms := [⟨"many",["s"],["y"],.loop "i" .kappa
+    (.select {buf := "y"} {buf := "s"} {buf := "a"} {buf := "b"})⟩]}
+
+#guard (standard many 0 "many").work == 0
+#guard (standard many (10^50) "many").work == 8*10^50
+
+-- A missing unchosen port is harmless. A missing chosen port rejects.
+def partialSelect : Implementation where
+  name := "one missing address"
+  buffers := [⟨"s",1,1⟩,⟨"x",1,2⟩,⟨"y",1,2⟩]
+  algorithms := [⟨"pick",["s","x"],["y"],
+    .select {buf := "y"} {buf := "s"} {buf := "x"} {buf := "x",idx := {base := 2}}⟩]
+
+def partialRun (s : Nat) :=
+  (standard partialSelect 1 "pick").run partialSelect 1 localOnly "pick" [#[s],#[2]] []
+
+#guard partialRun 1 == some ([#[2]],[])
+#guard (partialRun 0).isNone
+
+example (k : Nat) :
+    (standard advQ k "f").Implements (ops := 1) ⟨advQ,"f",k⟩ :=
+  standard_correct _ (by simp [SupportedProgram,Subprograms,advQ,Supported]) (by decide) _ _
+#guard (standard advQ 1 "f").work == 0
+
+-- A loop whose block widths depend on its index must sum the individual
+-- schedules. A loop using the index only for routing can keep one body.
+def indexed : Implementation where
+  name := "public loop"
+  buffers := [⟨"x",1,"i"⟩]
+  algorithms := [⟨"vary",[],[],.loop "i" 4
+    (.select {buf := "x"} {buf := "x"} {buf := "x"} {buf := "x"})⟩]
+
+#guard !(wiredProgram indexed)
+#guard (standard indexed 0 "vary").work ==
+  ((standard indexed 0 "vary").phases.map Phase.work).sum
+
 def checkProduct (g : Implementation) (args : List (Array Nat))
     (expected : Option (List Nat)) : IO Unit := do
-  let some a := g.algorithm? "Mul" | throw (IO.userError "missing Mul")
-  let rows : List Row := args.map fun z => ⟨z.size,8,fun j => literal (z[j]?.getD 0)⟩
-  let p := start g 1 a rows (cursor 0)
-  let out := p.logic.evaluate (fun _ => false)
-  unless p.logic.work > 0 && !out.read 1 && out.read 0 == expected.isNone do
-    throw (IO.userError s!"{g.name} status")
-  if let some xs := expected then
-    let code := wordCode (Ops.unchunk 8 xs)
-    unless p.capacity == 16 do throw (IO.userError s!"{g.name} output width")
-    for i in [:17] do
-      unless out.read (2+i) == code.testBit i do
-        throw (IO.userError s!"{g.name} output bit {i}")
+  let p := standard g 1 "Mul"
+  let out := p.run g 1 localOnly "Mul" args []
+  unless p.work > 0 && out == expected.map (fun xs => ([xs.toArray],[])) do
+    throw (IO.userError s!"{g.name} returned an unexpected result")
 
 def products : IO Unit := do
   let a := [2,3]

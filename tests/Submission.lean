@@ -27,23 +27,22 @@ example : ¬ SigabaNeo.Spec Fast Fast.registry (withCircuit {idleCircuit with al
 
 example : ¬ (withCircuit {idleCircuit with vocabulary := 2}).Matches := by decide
 
--- The score must depend on algorithm names and costs, independent of the order in the file.
-private def rounds (name : String) (n : Circuit.Size) : Circuit.Algorithm :=
-  ⟨name, [], [], .loop "i" n (.seq [])⟩
+-- Names select rows independently of the declaration order. Omission,
+-- duplication and reserved names leave the submission outside the ranking.
+#guard Circuit.scoreVector [("Echo",3),("Sim",1)] ["Sim","Echo"] == some [1,3]
+#guard Circuit.scoreVector [("Sim",1),("Echo",3)] ["Sim","Echo"] == some [1,3]
+#guard Circuit.scoreVector [("Echo",0),("Sim",1)] ["Echo","gateKinds"] == some [0,1]
+#guard Circuit.scoreVector [("Echo",0)] ["Echo","gateKinds"] == some [0,0]
+#guard (Circuit.scoreVector [("Echo",0)] ["Sim"]).isNone
+#guard (Circuit.scoreVector [("Echo",0)] ["Echo","Echo"]).isNone
+#guard (Circuit.scoreVector [("gateKinds",0)] ["gateKinds"]).isNone
 
-private def workScore (algs : List Circuit.Algorithm) : ℕ :=
-  ({idleCircuit with algorithms := algs} : Circuit.Implementation).score fun o => [o.work]
-
-#guard workScore [rounds "Echo" .kappa, rounds "Sim" 1] ==
-  workScore [rounds "Sim" 1, rounds "Echo" .kappa]
-#guard workScore [rounds "Echo" .kappa, rounds "Sim" 1] !=
-  workScore [rounds "Echo" 1, rounds "Sim" .kappa]
-
-/-! ### Circuit scores order submissions -/
-
--- The DSL checks the full dependency closure of word implementations in both circuits.
--- The test problem has a trivial requirement and exercises only admission and ranking.
-example : Transform.data.score < Schoolbook.data.score := by decide +kernel
+-- At this index the schoolbook circuit uses fewer NANDs, even though
+-- Transform has a better asymptotic source bound.
+set_option maxHeartbeats 4000000 in
+example : Schoolbook.data.score 4 ["Mul"] = some [525112] := by decide +kernel
+set_option maxHeartbeats 4000000 in
+example : Transform.data.score 4 ["Mul"] = some [549600] := by decide +kernel
 
 -- The deterministic algorithm `Mul` calls no randomized Component.
 example : Transform.data.Deterministic := Transform.1.2.choose

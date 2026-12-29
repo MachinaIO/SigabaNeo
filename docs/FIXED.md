@@ -44,7 +44,7 @@ bin/sigaba circuit cost --module SigabaNeoStd.Circuit.Examples.FixedSubmission \
   --submission SigabaNeo.Fixed.Example.demo --kappa 1
 ```
 
-This reports 37 NAND gates for Mix at index 1. The same `#submission_cost`
+This reports 37 NAND gates for Mix at index 1. The equivalent `#nand_cost`
 command serves the [NanoClimb judge](../experiments/nanoclimb/README.md).
 The problem signature fixes the algorithm names. Use a concrete index and
 an explicit algorithm order. The optional `gateKinds` metric counts

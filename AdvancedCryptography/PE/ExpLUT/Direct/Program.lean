@@ -27,4 +27,8 @@ theorem supported (s : Nat) : SupportedProgram (explutCircuit s) := by
     kernel_EncBit,kernel_GDec,kernel_Decode,kernel_InBox,kernel_Mask,kernel_MonoMul,
     kernel_RotBlocks,kernel_VecMat]
 
+set_option maxRecDepth 100000 in
+/-- No truncation or width comparison is hidden in the public wiring. -/
+theorem wired : Compiler.wiredProgram explut = true := by decide +kernel
+
 end AdvancedCryptography.ExpLUT.Arch.NAND

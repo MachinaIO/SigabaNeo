@@ -184,7 +184,7 @@ functions and a specialization at κ = 128, run the following on Stage 27.
 
 ```sh
 ./bin/sigaba circuit cost --project "$p" --module PE.ExpLUT \
-  --submission AdvancedCryptography.ExpLUT --json > "$out/functions.json"
+  --submission AdvancedCryptography.ExpLUT --steps --json > "$out/functions.json"
 ./bin/sigaba circuit cost --project "$p" --module PE.ExpLUT \
   --submission AdvancedCryptography.ExpLUT --kappa 128 --defer-steps --json > "$out/calls.json"
 ```

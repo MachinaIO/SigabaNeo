@@ -3,33 +3,46 @@ import SigabaNeo.Trusted.Submission
 /-!
 # Standings
 
-Not trusted. Lean checks that a submission's claims are true; it never compares submissions. The
-local harness orders eligible submissions by the orders of the metrics of their circuits
-(`docs/CIRCUIT.md`), compared lexicographically in a priority the user chooses (`Submission.score`,
-`pack`); equal ones keep submission order. Nothing prevents a slower submission from being valid
-(docs/DSL.md, §10.4).
+Ranking is separate from acceptance. Compare exact counts of submitted NAND
+gates at a common public index in the caller's algorithm order. Keep ties
+stable. An absent objective cannot make a submission cheaper.
 -/
 
 namespace SigabaNeo
 
 variable {P : Primitive} {R : Registry}
 
-/-- Pack algorithms by name so rearranging declarations cannot improve the score. -/
-def Circuit.Implementation.score (g : Circuit.Implementation)
-    (prio : Circuit.Orders → List (Option Circuit.Rate)) : ℕ :=
-  let rows := g.report.mergeSort (fun a b => decide (a.1 ≤ b.1))
-  Circuit.pack (rows.flatMap fun (_, _, o) => prio o)
+/-- This is also the projection used by the CLI and the NanoClimb probe. -/
+def Circuit.networkCosts (g : Circuit.Implementation)
+    (network : Nat → String → Circuit.Direct.Plan) (κ : Nat) : List (String × Nat) :=
+  g.algorithms.map fun a => (a.name, (network κ a.name).work)
 
-/-- Within each algorithm use `prio` (by default work, latency, Component sum). Smaller is better. -/
-def Submission.score (u : Submission P R)
-    (prio : Circuit.Orders → List (Option Circuit.Rate) := fun o => [o.work, o.latency, o.componentSum]) : ℕ :=
-  u.circuit.score prio
+def Circuit.gateKinds (costs : List (String × Nat)) : Nat :=
+  (costs.any fun e => e.2 > 0).toNat
 
-/-- Recompute eligibility from the current schedule before ordering by score. -/
-def rankSubmissions [Fintype P.PropIndex] (H : R.Strength) (entries : List (CheckedSubmission P R)) :
-    List (CheckedSubmission P R) :=
-  (eligibleSubmissions H entries).mergeSort
-    (fun x y => decide (x.submission.score ≤ y.submission.score))
+def Circuit.unambiguous (costs : List (String × Nat)) : Bool :=
+  let names := costs.map Prod.fst
+  names.Nodup && !names.contains "gateKinds" && !names.contains ""
+
+/-- An invalid order or a missing algorithm yields no rank. -/
+def Circuit.scoreVector (costs : List (String × Nat)) (order : List String) :
+    Option (List Nat) := do
+  guard (unambiguous costs && !order.isEmpty && order.Nodup)
+  order.mapM fun name =>
+    if name == "gateKinds" then some (gateKinds costs) else costs.lookup name
+
+def Submission.score (u : Submission P R) (κ : Nat) (order : List String) :
+    Option (List Nat) :=
+  Circuit.scoreVector (Circuit.networkCosts u.circuit u.network κ) order
+
+/-- Evaluate each eligible entry once, then use lexicographic order on unbounded numbers. -/
+def byScore {α : Type*} (score : α → Option (List Nat)) (entries : List α) : List α :=
+  let rows := entries.filterMap fun e => (score e).map fun s => (s,e)
+  (rows.mergeSort fun x y => decide (x.1 ≤ y.1)).map Prod.snd
+
+def rankSubmissions [Fintype P.PropIndex] (H : R.Strength) (entries : List (CheckedSubmission P R))
+    (κ : Nat) (order : List String) : List (CheckedSubmission P R) :=
+  byScore (fun x => x.submission.score κ order) (eligibleSubmissions H entries)
 
 /-- The local harness keeps the proof of each submission even when a revision makes
 its premises ineligible. The standings are computed from the current schedule. -/
@@ -51,17 +64,19 @@ def recordAttack [DecidableEq R.Name] [∀ n, DecidableEq (R.Shape n)] (s : Stan
     { s with strength := R.lower s.strength n θ t proof h }
   else s
 
-def ranked [Fintype P.PropIndex] (s : Standings P R) : List (CheckedSubmission P R) :=
-  rankSubmissions s.strength s.entries
+def ranked [Fintype P.PropIndex] (s : Standings P R) (κ : Nat) (order : List String) :
+    List (CheckedSubmission P R) :=
+  rankSubmissions s.strength s.entries κ order
 
 /-- Compare submissions for one problem across registry standings. Each entry retains its
 registry and proof. Equal scores preserve board order, then submission order. -/
-def rankedTogether [Fintype P.PropIndex] (boards : List ((R : Registry) × Standings P R)) :
+def rankedTogether [Fintype P.PropIndex] (boards : List ((R : Registry) × Standings P R))
+    (κ : Nat) (order : List String) :
     List ((R : Registry) × CheckedSubmission P R) :=
   let eligible := boards.flatMap fun ⟨R, board⟩ =>
     (eligibleSubmissions board.strength board.entries).map fun e =>
       (⟨R, e⟩ : (R : Registry) × CheckedSubmission P R)
-  eligible.mergeSort (fun x y => decide (x.2.submission.score ≤ y.2.submission.score))
+  byScore (fun x => x.2.submission.score κ order) eligible
 
 theorem strength_recordAttack [DecidableEq R.Name] [∀ n, DecidableEq (R.Shape n)]
     (s : Standings P R) (n : R.Name) (θ : R.Shape n) (t : Growth)

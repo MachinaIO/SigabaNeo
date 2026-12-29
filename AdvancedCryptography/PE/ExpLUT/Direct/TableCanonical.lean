@@ -1,4 +1,3 @@
-import SigabaNeoStd.Circuit.Direct.Compiler.Output
 import PE.ExpLUT.Direct.TableWords
 
 /-! The table check compares a reconstructed canonical encoding to the bounded input. -/

@@ -189,14 +189,14 @@ No cost is declared.
 
 ```lean
 def Spec (P : Primitive) (R : Registry) (u : Submission P R) : Prop :=
-  (u.circuit.Valid ∧ u.Matches) ∧ ∃ h : u.Deterministic,
+  (u.circuit.Valid ∧ u.Matches ∧ u.Realized) ∧ ∃ h : u.Deterministic,
     ∀ i, (∀ d ∈ u.deps i, d.Holds) →
       ∀ I, u.oracle.Holds I → P.prop i u.oracle (u.impl h) I
 ```
 
-`Spec` never mentions the current strengths, so it stays proven when they are lowered. Submissions
-for the same primitive are ranked outside the trusted core by the orders of the metrics of their
-circuits, compared lexicographically in a priority the user chooses (`Submission.score`, `Circuit.pack`).
+`Spec` never mentions the current strengths, so it stays proven when they are lowered. The
+standings compare exact NAND counts at the chosen index in the user's
+algorithm order (`Submission.score`).
 Assumption strengths use `Growth`.
 
 The DSL theorem `U : U.target` also proves initial premise validity. Its target is
