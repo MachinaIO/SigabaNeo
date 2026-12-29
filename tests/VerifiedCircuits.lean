@@ -1,5 +1,4 @@
-import SigabaNeoStd.Lattices.PKE.Regev.DirectProtocol
-import SigabaNeoStd.Lattices.PKE.Regev.DirectNoise
+import SigabaNeoStd.Lattices.PKE.Regev.DirectKey
 import SigabaNeoStd.Lattices.PKE.Regev.Direct
 import SigabaNeoStd.Circuit.Direct.Count
 import AdvancedCryptography
@@ -28,6 +27,13 @@ example (k n : Nat) :
     (Regev.data.controllers k Primitives.PublicKeyEncryption.Alg.Dec).gates n =
       (Circuit.Direct.Block.decrypt (Regev.Math.dim k) (Regev.Math.width k)).work :=
   Regev.decDriver_gates k n
+
+example (k n : Nat) : (Regev.data.controllers k Primitives.PublicKeyEncryption.Alg.KeyGen).gates n =
+    ((Regev.keyDriver (Circuit.Direct.coinValue 0) k).logic n).work :=
+  Circuit.Direct.Driver.gates _ _
+example (k n : Nat) : (Regev.data.controllers k Primitives.PublicKeyEncryption.Alg.Enc).gates n =
+    ((Regev.encDriver (Circuit.Direct.coinValue 0) k).logic n).work :=
+  Circuit.Direct.Driver.gates _ _
 
 #guard (Regev.decBlock 128).work = 109910478088
 #guard ((Circuit.Direct.costs Regev.regev 128).toOption.bind (·.lookup "Dec")) ==

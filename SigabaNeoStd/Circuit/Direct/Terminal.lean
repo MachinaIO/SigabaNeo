@@ -30,12 +30,11 @@ theorem terminal_gates (w : Nat) (b : Nat → Block) (n : Nat) :
     ((terminal w b).controller (ops := ops)).gates n = (b n).work :=
   Driver.gates _ _
 
-theorem terminal_done (w : Nat) (b : Nat → Block) (h : List (List Bool)) (x : List Bool)
+theorem terminal_emits (w : Nat) (b : Nat → Block) (h : List (List Bool)) (x : List Bool)
     (len : x.length = w)
     (correct : ∀ i < w, (b (encodeTuple h).length).run (fun j => (encodeTuple h).getD j false) i =
       x.getD i false) :
-    ((terminal w b).controller (ops := ops)).Executes h (.pure x) := by
-  apply Driver.done
+    (terminal w b).Emits h (.inl x : Event ops) := by
   constructor
   · subst w
     exact (output_width (ops := ops) x).2
@@ -52,6 +51,13 @@ theorem terminal_done (w : Nat) (b : Nat → Block) (h : List (List Bool)) (x : 
   · simp only [terminal,run,evaluate,h0,h1,↓reduceIte,Pin.read,Function.comp_apply,
       show i-2 ≠ w by omega]
     exact correct _ (by omega)
+
+theorem terminal_done (w : Nat) (b : Nat → Block) (h : List (List Bool)) (x : List Bool)
+    (len : x.length = w)
+    (correct : ∀ i < w, (b (encodeTuple h).length).run (fun j => (encodeTuple h).getD j false) i =
+      x.getD i false) :
+    ((terminal w b).controller (ops := ops)).Executes h (.pure x) :=
+  Driver.done (terminal_emits w b h x len correct)
 
 /-- Public truncation and zero extension of a single framed input. -/
 def copyWord (w : Nat) := terminal w fun _ => wires fun i => .input (2*i+1)

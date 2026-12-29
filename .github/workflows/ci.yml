@@ -57,9 +57,14 @@ jobs:
             SigabaNeoStd.Tests.Submission.Schoolbook SigabaNeoStd.Tests.Submission.Transform
           lake build SigabaNeoStd.Circuit.Interaction SigabaNeoDSL.Tests.Submission.Immediate SigabaNeoStd.Circuit.Examples.Compose \
             SigabaNeoStd.Circuit.Examples.FixedSubmission SigabaNeoStd.Circuit.Examples.Fixed \
-            SigabaNeoStd.Circuit.Bridge
+            SigabaNeoStd.Circuit.Bridge SigabaNeoStd.Circuit.Direct.Assemble \
+            SigabaNeoStd.Circuit.Direct.Copy SigabaNeoStd.Lattices.PKE.Regev.Direct \
+            SigabaNeoStd.Lattices.PKE.Regev.DirectDrivers SigabaNeoStd.Lattices.PKE.Regev.DirectNoise
           lake env lean tests/Circuit.lean
           lake env lean tests/Quiet.lean
+          lake env lean tests/FirstBit.lean
+          lake env lean tests/DirectPrograms.lean
+          lake env lean tests/DirectDrivers.lean
           lake env lean tests/FixedCircuits.lean
           lake env lean tests/FixedRejections.lean
           lake env lean tests/Paper.lean
@@ -69,6 +74,7 @@ jobs:
           cd AdvancedCryptography
           lake build
           lake env lean ../tests/VerifiedCircuits.lean
+          lake env lean ../tests/DirectNAND.lean
           lake env lean ../tests/OracleModels.lean
           cd ..
           lake -d AssumptionLedger build

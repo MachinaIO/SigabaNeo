@@ -706,8 +706,8 @@ sigaba submission Regev : BitPKE where
   controllers := fun k (a : SigabaNeo.Primitives.PublicKeyEncryption.Alg) =>
     match a with
     | .Dec => (decDriver k).controller
-    | .KeyGen => SigabaNeo.Circuit.Controller.compile ⟨regev,"KeyGen",k⟩
-    | .Enc => SigabaNeo.Circuit.Controller.compile ⟨regev,"Enc",k⟩
+    | .KeyGen => (keyDriver (SigabaNeo.Circuit.Direct.coinValue 0) k).controller
+    | .Enc => (encDriver (SigabaNeo.Circuit.Direct.coinValue 0) k).controller
   paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
@@ -717,8 +717,8 @@ sigaba submission Regev : BitPKE where
       intro k a
       cases a with
       | Dec => exact decDriver_correct k
-      | KeyGen => exact SigabaNeo.Circuit.Controller.compile_correct (prog k "KeyGen")
-      | Enc => exact SigabaNeo.Circuit.Controller.compile_correct (prog k "Enc")
+      | KeyGen => exact keyDriver_correct k
+      | Enc => exact encDriver_correct k
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
 ```
@@ -740,9 +740,9 @@ and the [submission tests](../SigabaNeoStd/Tests/Submission/).
   `.trace` and yields a circuit trace with no mathematical presentation.
 * Supply `controllers := f` and `realized := h` together. Omitting both
   asks Lean to prove that the program is a constant, immediate answer at
-  each index and algorithm. The Regev example imports `SigabaNeoDSL.Synthesis`
-  for the KeyGen and Enc reference controllers. Its Dec controller
-  comes from a direct NAND block. The proof covers every next event and
+  each index and algorithm. All three Regev controllers use direct NAND
+  blocks. Their correctness theorems are `keyDriver_correct`,
+  `encDriver_correct` and `decDriver_correct`. The proof covers every next event and
   every continuation, including all oracle replies. See [Quiet](../tests/Quiet.lean) and [circuits](CIRCUIT.md).
 * Choose oracle instances by their local names, as in `oracles := [RO]`.
   The default is the empty list. Unknown and repeated names are errors.

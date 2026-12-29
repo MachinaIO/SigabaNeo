@@ -24,7 +24,7 @@ own. Its proofs are checked by Lean when the core is built.
 | `Prob`, `Stat` | expectations (`ev`, `ind`) and statistical distance (`CloseTo`) lemmas |
 | `Homomorphic/Gadget` | `GadgetDigits`, `GadgetMatrix` (`G · G⁻¹(A) = A`), `gadgetOf`, the Ring-GSW gadget `gswGadget` and its top row `topRowGadget` |
 | `Homomorphic/BinaryDigits` | `binaryDigits`: the gadget digits of `ℤ_q[X]/(X^N + 1)` (cslib-frontier's `Cslib.Negacyclic`): binary digits of the coefficients, `∑ᵢ 2^i dᵢ(a) = a`; `coeffBits`: a matrix as the bits of the coefficients of its entries (`MatrixBits`) |
-| `Homomorphic/Circuit` | NAND circuits `Circuit ι`, evaluated in a ring (`eval`) and on bits (`evalBool`, `eval_bits`); every Boolean function is a circuit (`ofFun`, `evalBool_ofFun`) |
+| `Homomorphic/Circuit` | NAND circuits `Circuit ι`, evaluated in a ring (`eval`) and on bits (`evalBool`, `eval_bits`) with structural composition (`substitute`, `eval_substitute`, `evalBool_substitute`) |
 | `Homomorphic/GTrapdoor` | the gadget trapdoor over a ring: `gTrapdoorMatrix` (`B = [A₀ \| g − A₀ T]`), `gTrapdoorSolve`, `gTrapdoorMatrix_mul_solve` (exact preimages; not the Gaussian sampler) |
 | `Homomorphic/RingGauss` | `rowRot` (coefficient matrix of `z ↦ ∑_c L_c z_c`, `rowRot_mulVec`), `gaussPreimage` (the discrete Gaussian on the solutions over `ℤ_q[X]/(X^N + 1)`), `gaussPreimage_mem`, `gaussPreimage_isSome`, `gaussPreimage_tail` (coefficients at most `K ≥ τ√m` except with probability `3 · 2^{−m}`) |
 | `Homomorphic/Norm` | `zabs` (centered absolute value in `ℤ_q`), `cnorm` (coefficient norm of `ℤ_q[X]/(X^N + 1)`): `cnorm_add_le`, `cnorm_neg`, `cnorm_sum_le`, `cnorm_mul_le` (`≤ N · cnorm a · cnorm b`) |

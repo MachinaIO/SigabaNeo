@@ -210,8 +210,8 @@ sigaba submission Regev : BitPKE where
   controllers := fun k (a : SigabaNeo.Primitives.PublicKeyEncryption.Alg) =>
     match a with
     | .Dec => (decDriver k).controller
-    | .KeyGen => SigabaNeo.Circuit.Controller.compile ⟨regev,"KeyGen",k⟩
-    | .Enc => SigabaNeo.Circuit.Controller.compile ⟨regev,"Enc",k⟩
+    | .KeyGen => (keyDriver (SigabaNeo.Circuit.Direct.coinValue 0) k).controller
+    | .Enc => (encDriver (SigabaNeo.Circuit.Direct.coinValue 0) k).controller
   paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
@@ -221,8 +221,8 @@ sigaba submission Regev : BitPKE where
       intro k a
       cases a with
       | Dec => exact decDriver_correct k
-      | KeyGen => exact SigabaNeo.Circuit.Controller.compile_correct (prog k "KeyGen")
-      | Enc => exact SigabaNeo.Circuit.Controller.compile_correct (prog k "Enc")
+      | KeyGen => exact keyDriver_correct k
+      | Enc => exact encDriver_correct k
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
 ```

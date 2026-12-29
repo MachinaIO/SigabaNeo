@@ -89,14 +89,17 @@ actual sizes used, including any fixed parameters.
 
 ### Verification boundary
 
-The registry proof and the direct implementation are currently separate.
-Regev decryption uses the physical direct controller in its submission.
-`decDriver_correct` proves its behavior on arbitrary input words at every
-index. `decDriver_gates` proves its exact gate count for every framed input
-length. The [copy example](../experiments/nanoclimb/EchoCopy.lean) also has
-a direct certificate. Regev key generation and encryption, ExpLUT,
-Schoolbook and Transform still use explicit Shannon witnesses for
-`Submission.Realized`.
+All three Regev algorithms use direct NAND controllers in the submission.
+[`keyDriver_correct`](../SigabaNeoStd/Lattices/PKE/Regev/DirectKey.lean),
+[`encDriver_correct`](../SigabaNeoStd/Lattices/PKE/Regev/DirectEnc.lean) and
+[`decDriver_correct`](../SigabaNeoStd/Lattices/PKE/Regev/DirectDec.lean)
+prove the event and answer laws at every index, for arbitrary inputs and
+oracle replies. The word decoder counts tag bits up to the first terminator,
+masks the unused payload and barrel shifts the remainder. No transcript
+values enter the generator. `Driver.gates` gives the exact installed gate
+count for each transcript length. The
+[copy example](../experiments/nanoclimb/EchoCopy.lean) also has a direct
+certificate.
 
 [Regev protocols](../SigabaNeoStd/Lattices/PKE/Regev/DirectProtocol.lean)
 proves the complete request order and output formulas of KeyGen and Enc
@@ -115,14 +118,13 @@ proves the individual output bits of the row and column products and
 the message mask for all dimensions and word widths.
 [DirectNoise](../SigabaNeoStd/Lattices/PKE/Regev/DirectNoise.lean) certifies
 the centered binomial sampler against the component definition, including
-overflow of either population count. The remaining
-hypothesis in each phase theorem is the final word for every input, oracle
-reply and sequence of random bits. The two
+overflow of either population count. The input and output proofs for both
 [terminal circuits](../SigabaNeoStd/Lattices/PKE/Regev/DirectDrivers.lean)
-are implemented. Run `lake env lean --run tests/DirectDrivers.lean` for
-the longer gate-level comparisons, including both orientations.
+discharge the phase hypotheses. Run `lake env lean --run tests/DirectDrivers.lean`
+for the longer gate-level comparisons, including both orientations.
 
-The direct compiler and counter do not invoke the reference witnesses. A proof of
+The open circuit used by the separate counter has its own interface and
+proof obligation. A proof of
 `Direct.Implements` for each such program remains necessary to transfer the
 interaction guarantee to the direct implementation. The JSON report marks
 this with `backend = direct` and `equivalence = unchecked`. Component tests
