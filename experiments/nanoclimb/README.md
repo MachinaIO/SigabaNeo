@@ -28,15 +28,15 @@ module have different names. Three arguments fix the objective for the run.
 
 - `--problem` names the fully qualified DSL problem.
 - `--order` lists algorithm names in decreasing priority, separated by commas.
-  Include `uniqueIR` to rank the cost of distinct IR definitions as well.
 - `--kappa` gives a positive integer at which to evaluate the cost functions.
 
 For [fixed submissions](../../docs/FIXED.md), the objective uses two-input
-NAND counts. The only basic gate is NAND, so `uniqueIR` is either zero or one.
+NAND counts. Each call to a named subgraph counts its expanded work.
+The optional `gateKinds` metric is one if any algorithm uses NAND and zero otherwise.
 Keep a run on one problem and one cost model.
 
 The evaluator compares exact integer vectors lexicographically, smaller first.
-An algorithm contributes its full-round work including glue. The optional
+For legacy graphs, each algorithm contributes its full-round work including glue. The optional
 `uniqueIR` field sums the largest single-call step count of each IR definition
 over the entire expanded graph. An empty set costs zero.
 For this example the seed takes 1,290 graph steps at κ = 128. Removing the

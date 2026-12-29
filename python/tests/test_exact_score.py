@@ -50,6 +50,16 @@ class ExactScore(unittest.TestCase):
         self.assertIn('at 128 only ["Run", "Other", "uniqueIR"]',
                       score_graph.probe("Demo", "Demo.Candidate", POLICY))
 
+    def test_nand_objective(self):
+        data = report()
+        del data["uniqueIR"]
+        data.update(unit="NAND", gateKinds=1)
+        policy = dict(POLICY, order=["Run", "gateKinds"])
+        result = score_graph.score(data, cache=self.cache, **policy)
+        self.assertEqual(result["values"], [2**100, 1])
+        with self.assertRaisesRegex(ValueError, "missing algorithms"):
+            score_graph.score(data, cache=self.cache, **POLICY)
+
     def test_lexicographic_exact_integers(self):
         def score(r):
             return score_graph.score(r, cache=self.cache, **POLICY)

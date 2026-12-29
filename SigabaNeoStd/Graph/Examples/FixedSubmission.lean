@@ -7,7 +7,7 @@ open Paper
 
 def sum := Standard.add
 
-def twice (v : Width) : Custom [.uint v] [.uint v.next] where
+def twice (v : Width) : Subgraph [.uint v] [.uint v.next] where
   graph := .bind (.add (.wire .here) (.wire .here)) (.ret (.cons (.wire .here) .nil))
   body := .basic _
   page := {
@@ -24,7 +24,7 @@ def twice (v : Width) : Custom [.uint v] [.uint v.next] where
         simp only [Graph.output, Graph.run, Bundle.map, View.eval, Bundle.get, Op.eval_add]
         exact (Val.add_exact a a).symm }
 
-def doubled (v : Width) : Custom [.uint v, .uint v] [.uint v.next.next] where
+def doubled (v : Width) : Subgraph [.uint v, .uint v] [.uint v.next.next] where
   graph := .seq (sum v).graph (twice v.next).graph
   body := .seq (sum v).call (twice v.next).call
   page := {

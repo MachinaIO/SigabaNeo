@@ -140,7 +140,7 @@ def cost_text(report: dict) -> str:
     if report.get("unit") == "NAND":
         rows = [f"{a['name']}.work({report['kappa']}) = {a['work']} NAND"
                 for a in report["algorithms"]]
-        return "\n".join(rows + [f"uniqueIR = {report['uniqueIR']}"])
+        return "\n".join(rows + [f"gateKinds = {report['gateKinds']}"])
     lines = [f"{s['name']} = {_formula(s['expr'])}" for s in report["sizes"]]
     lines.append(f"descriptionLength = {report['descriptionLength']}")
     for row in report["algorithms"]:

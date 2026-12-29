@@ -7,6 +7,7 @@ open SigabaNeo.Fixed
 
 def byte : Width := ⟨8, by decide⟩
 
+example : Subgraph [.uint byte, .uint byte] [.uint byte.next] := Standard.add byte
 example : (Standard.add one).work = 5 := rfl
 example : (Standard.add byte).work = 68 := rfl
 example : (Standard.sub byte).work = 90 := rfl

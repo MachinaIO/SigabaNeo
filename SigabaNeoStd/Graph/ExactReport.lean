@@ -108,17 +108,17 @@ private def fixedReport (c : Name) (k : Nat) (selected : Option (List String)) :
     let pair ← Paper.Inspect.head entry
     unless pair.isAppOfArity ``Prod.mk 4 do throwError "expected an algorithm cost"
     return (← Fixed.Inspect.identifier (pair.getArg! 2), ← Fixed.Inspect.number (pair.getArg! 3))
-  unless (costs.map Prod.fst).Nodup && !(costs.map Prod.fst).contains "uniqueIR" do
+  unless (costs.map Prod.fst).Nodup && !(costs.map Prod.fst).contains "gateKinds" do
     throwError "ambiguous fixed algorithm names"
   let algorithms := costs.filterMap fun (name, work) =>
-    if selected.all (fun ns => ns.contains name || ns.contains "uniqueIR") then
+    if selected.all (fun ns => ns.contains name || ns.contains "gateKinds") then
       some (Json.mkObj [("name", name), ("work", toJson work)])
     else none
   let metadata := Json.mkObj [("module", toJson owner.toString), ("theorem", toJson c.toString),
     ("problem", toJson p.toString), ("problemModule", toJson pm.toString)]
   return Json.mkObj [("schema", "sigaba-exact-cost/1"), ("unit", "NAND"),
     ("submission", metadata), ("kappa", toJson k), ("errors", .arr #[]),
-    ("uniqueIR", toJson (costs.any (fun e => e.2 > 0)).toNat), ("algorithms", toJson algorithms)]
+    ("gateKinds", toJson (costs.any (fun e => e.2 > 0)).toNat), ("algorithms", toJson algorithms)]
 
 private def printCost (i : Ident) (submission : Bool) (index : Option ℕ)
     (selected : Option (List String)) (deferSteps := false) : CommandElabM Unit := do

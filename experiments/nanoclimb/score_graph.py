@@ -19,7 +19,8 @@ class Once(argparse.Action):
 def add_objective(parser):
     parser.add_argument("--problem", required=True, action=Once, help="fully qualified DSL problem")
     parser.add_argument("--order", required=True, action=Once,
-                        help="comma-separated algorithm names or uniqueIR, highest priority first")
+                        help="comma-separated algorithm names in priority order, optionally including "
+                             "gateKinds (NAND) or uniqueIR (legacy)")
     parser.add_argument("--kappa", required=True, action=Once, type=int,
                         help="positive index for comparing exact cost functions")
 
@@ -27,7 +28,7 @@ def add_objective(parser):
 def objective(args):
     order = [x.strip() for x in args.order.split(",")]
     if len(order) != len(set(order)) or any(not x or ":" in x or not x.isprintable() for x in order):
-        raise ValueError("--order expects distinct algorithm names or uniqueIR")
+        raise ValueError("--order expects distinct algorithm names or metrics")
     if args.kappa <= 0:
         raise ValueError("--kappa must be positive")
     return dict(problem=lean_name(args.problem), order=order, kappa=args.kappa)
@@ -90,14 +91,15 @@ def score(report, *, problem, order, kappa, cache):
     decl = report["submission"]
     if decl["problem"] != problem or not decl["theorem"]:
         raise ValueError(f"expected a submission for {problem}")
+    metric = "gateKinds" if report.get("unit") == "NAND" else "uniqueIR"
     costs = {}
     for row in report["algorithms"]:
         name = row["name"]
-        if not name or name == "uniqueIR" or name in costs:
+        if not name or name == metric or name in costs:
             raise ValueError(f"ambiguous algorithm name: {name!r}")
         costs[name] = row["work"]
-    if "uniqueIR" in order:
-        costs["uniqueIR"] = report["uniqueIR"]
+    if metric in order:
+        costs[metric] = report[metric]
     if missing := set(order) - costs.keys():
         raise ValueError(f"missing algorithms: {sorted(missing)}")
     values = [costs[name] for name in order]

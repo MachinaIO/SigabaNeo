@@ -112,7 +112,7 @@ def _validate(response: dict, request: dict) -> dict:
             require(paper["mode"] == "equations" and type(paper.get("index")) is int
                     and paper["index"] >= 0 and paper["pages"], "fixed graph")
             for page in paper["pages"]:
-                require(type(page.get("custom")) is bool and page["algorithm"].isascii()
+                require(type(page.get("subgraph")) is bool and page["algorithm"].isascii()
                         and page["algorithm"].isalpha()
                         and all(type(page.get(k)) is int and page[k] >= 0
                                 for k in ("work", "span", "coins"))
@@ -149,10 +149,10 @@ def fixed_document(paper: dict) -> bytes:
              r"\section*{Construction at $\kappa=" + str(paper["index"]) + "$}",
              r"Each call uses fresh uniform bits. Static wiring is free. "
              r"Work counts two-input NAND gates with multiplicity."]
-    for custom in (False, True):
-        pages = [p for p in paper["pages"] if p["custom"] == custom]
-        if custom and pages:
-            lines.append(r"\section*{Definitions}")
+    for is_subgraph in (False, True):
+        pages = [p for p in paper["pages"] if p["subgraph"] == is_subgraph]
+        if is_subgraph and pages:
+            lines.append(r"\section*{Subgraphs}")
         for page in pages:
             call = r"\mathsf{" + page["algorithm"] + "}(" + ", ".join(page["arguments"]) + ")"
             lines.append(r"\medskip\par\noindent $" + call + r"\colon " + page["signature"] + "$")

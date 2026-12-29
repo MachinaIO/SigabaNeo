@@ -43,9 +43,10 @@ bin/sigaba graph cost --module SigabaNeoStd.Graph.Examples.FixedSubmission \
 This reports 37 NAND gates for Mix at index 1. The same `#submission_cost`
 command serves the [NanoClimb judge](../experiments/nanoclimb/README.md).
 The problem signature fixes the algorithm names. Use a concrete index and
-an explicit algorithm order. The unit is NAND, so `uniqueIR` is one if some
-algorithm uses a NAND and zero otherwise. This search report does not
-perform independent replay. Use the verifier for final acceptance.
+an explicit algorithm order. The optional `gateKinds` metric counts
+distinct gate types across all algorithms. It is one if any NAND is used and
+zero for wiring and random inputs alone. Naming a subgraph leaves both metrics
+unchanged. Use the verifier for independent replay and final acceptance.
 
 ## Execution and exact work
 
@@ -76,7 +77,7 @@ alone gives no bound on these resources.
 
 `Graph.work_exact` proves agreement with the expanded NAND list. Normal scoring
 uses structural counts. The [standard networks](../SigabaNeoStd/Graph/FixedWords.lean)
-and [standard custom IRs](../SigabaNeoStd/Graph/FixedArithmetic.lean) live outside
+and [standard subgraphs](../SigabaNeoStd/Graph/FixedArithmetic.lean) live outside
 the trusted grammar. For two unsigned w-bit inputs with w positive, their exact
 costs are as follows.
 
@@ -93,11 +94,11 @@ adds them with w−1 ripple chains, dropping the high carry of each addition.
 The code proves the resulting integer equalities. The counts describe these
 specific networks, with no global constant folding or minimality claim.
 
-## Custom operations and equations
+## Subgraphs and equations
 
-Place reusable operations in `SigabaNeoStd/Graph`. A `Custom` packages an
-expanded graph, a `Plan` indexed by that graph and a `Page`. Use `op.call` in
-a plan to print a named operation and include its definition. Sequencing,
+Place reusable subgraphs in `SigabaNeoStd/Graph`. A `Subgraph` packages an
+expanded graph, a `Plan` indexed by that graph and a `Page`. Use `s.call` in
+a plan to print a named subgraph and include its definition. Sequencing,
 parallel composition and iteration preserve the graph index. Nested calls
 are finite by construction. There is no user-supplied cost field.
 
@@ -109,7 +110,7 @@ natural number encoded by the joint coin tape as r. The `exact` field proves
 agreement for every input and tape. `Page.distribution` then proves equality
 of joint output laws. Review mathematical conventions and Lean instances used
 by overloaded symbols along with the displayed equations. TeX layout itself is
-outside the Lean kernel. `Custom.Refines` states the future kernel contract on
+outside the Lean kernel. `Subgraph.Refines` states the future kernel contract on
 all inputs and tapes. There is no PTX checker in this change.
 
 ## Machine boundary

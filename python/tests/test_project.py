@@ -195,6 +195,9 @@ class FixedGraph(ProjectTest):
         pages = {p["algorithm"]: p for p in data["paper"]["pages"]}
         self.assertEqual({k: (v["work"], v["coins"]) for k, v in pages.items()},
                          {"Mix": (145, 1), "DoubleSum": (145, 0), "Add": (68, 0), "Twice": (77, 0)})
+        self.assertEqual({name for name, page in pages.items() if page["subgraph"]},
+                         {"DoubleSum", "Add", "Twice"})
+        self.assertIn(r"\section*{Subgraphs}", document.read_text())
         self.assertIn("NAND", pages["Add"]["trace"])
         self.assertIn("DoubleSum", pages["Mix"]["trace"])
         self.assertIn("Work 145 NAND", document.read_text())

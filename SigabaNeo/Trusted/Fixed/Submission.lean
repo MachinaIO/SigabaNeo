@@ -1,9 +1,9 @@
 import SigabaNeo.Trusted.Fixed.Machine
 import SigabaNeo.Trusted.Paper
 
-/-! # Fixed-IR submissions
+/-! # Fixed graph submissions
 
-Algorithms and named operations use the same typed calculations. A name annotates
+Algorithms and named subgraphs use the same typed calculations. A name annotates
 a finite subgraph. It cannot change its implementation, random tape or charge.
 -/
 
@@ -90,17 +90,17 @@ inductive Plan : {Γ Δ : List Ty} → Graph Γ Δ → Type 1 where
       Plan (.parallel a b)
   | loop {Γ : List Ty} {a : Graph Γ Γ} (n : Nat) (body : Plan a) : Plan (.loop n a)
 
-/-- A reusable named operation. A kernel implementation must refine this very graph. -/
-structure Custom (Γ Δ : List Ty) where
+/-- A reusable named subgraph. A kernel implementation must refine this very graph. -/
+structure Subgraph (Γ Δ : List Ty) where
   graph : Graph Γ Δ
   body : Plan graph
   page : Page graph
 
-def Custom.call (op : Custom Γ Δ) : Plan op.graph := .call op.body op.page
+def Subgraph.call (s : Subgraph Γ Δ) : Plan s.graph := .call s.body s.page
 
-def Custom.work (op : Custom Γ Δ) := op.graph.work
+def Subgraph.work (s : Subgraph Γ Δ) := s.graph.work
 
-def Custom.Refines (op : Custom Γ Δ) := op.graph.Refines
+def Subgraph.Refines (s : Subgraph Γ Δ) := s.graph.Refines
 
 structure Signature where
   name : String
@@ -108,7 +108,7 @@ structure Signature where
   outputs : List Ty
   randomized : Bool
 
-structure Algorithm (s : Signature) extends Custom s.inputs s.outputs where
+structure Algorithm (s : Signature) extends Subgraph s.inputs s.outputs where
   named : page.name = s.name
   deterministic : s.randomized = false → graph.coins = 0
 

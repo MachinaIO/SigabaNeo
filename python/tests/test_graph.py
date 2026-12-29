@@ -35,7 +35,9 @@ class FixedCost(unittest.TestCase):
                                        "SigabaNeo.Fixed.Example.demo", 300, submission=True,
                                        exact=True, kappa=1)
         self.assertEqual(report["unit"], "NAND")
-        self.assertEqual(report["uniqueIR"], 1)
+        self.assertEqual(report["gateKinds"], 1)
+        self.assertNotIn("uniqueIR", report)
+        self.assertIn("gateKinds = 1", sigaba_graph.cost_text(report))
         self.assertEqual(report["algorithms"], [{"name": "Mix", "work": 14 + 23}])
         self.assertIn("Mix.work(1) = 37 NAND", sigaba_graph.cost_text(report))
 
