@@ -17,9 +17,9 @@ import PE.ExpLUT.Impl.Arith.Loops
   `D`, which is cleared after it.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTArith
+namespace SigabaNeo.ComponentMachines.ExpLUTArith
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog
 
 variable {k : ℕ}
 
@@ -145,17 +145,17 @@ end Mac
 
 /-! ### Wide registers and blocks -/
 
-theorem wide_of_lt {K v : ℕ} (hv : v < 2 ^ K) : wide K v = false :: IR.bitsBE K v := by
+theorem wide_of_lt {K v : ℕ} (hv : v < 2 ^ K) : wide K v = false :: Component.bitsBE K v := by
   rw [wide, bitsBE_succ, Nat.testBit_eq_false_of_lt hv]
 
 theorem push_wide {K v : ℕ} (hv : v < 2 ^ K) :
-    (wide K v ++ [hd (wide K v)]).tail = IR.bitsBE K v ++ [false] := by
+    (wide K v ++ [hd (wide K v)]).tail = Component.bitsBE K v ++ [false] := by
   rw [wide_of_lt hv]; rfl
 
 theorem cons_false_eq_wide {K : ℕ} {l : List Bool} (hl : l.length = K) :
     false :: l = wide K (bitsVal l) := wide_eq (by simp [hl]) (by simp)
 
-theorem bitsVal_bitsBE_of_lt {K v : ℕ} (hv : v < 2 ^ K) : bitsVal (IR.bitsBE K v) = v := by
+theorem bitsVal_bitsBE_of_lt {K v : ℕ} (hv : v < 2 ^ K) : bitsVal (Component.bitsBE K v) = v := by
   rw [bitsVal_bitsBE, Nat.mod_eq_of_lt hv]
 
 /-- The value of block `e` of `K` bits of a word. -/
@@ -188,7 +188,7 @@ theorem rres_lt {F : ℕ → ℕ → ℕ} {K : ℕ} (hF : ∀ v b, v < 2 ^ K →
   | i + 1 => hF _ _ (blk_lt _ _ _) (blk_lt _ _ _)
 
 theorem length_flat_bitsBE (K : ℕ) (g : ℕ → ℕ) (j : ℕ) :
-    ((List.range j).flatMap fun i => IR.bitsBE K (g i)).length = j * K := by
+    ((List.range j).flatMap fun i => Component.bitsBE K (g i)).length = j * K := by
   induction j with
   | zero => simp
   | succ j ih => rw [List.range_succ, List.flatMap_append, List.length_append, ih]; simp; ring
@@ -210,13 +210,13 @@ theorem run_elemLoop (hnd : [Ce, U, Cw, W, Q, S, P, B, D, f].Nodup)
     (hU : (s U).length = E) (hQ : (s Q).length = E * K) (hS : (s S).length = E * K)
     (hP : s P = wide K 0) (hB : s B = wide K 0) (hD : s D = wide K 0) :
     run (elemLoop Ce U Cw W Q S P B D f op) s = Function.update s Q
-      ((List.range E).flatMap fun i => IR.bitsBE K (F (blk K i (s Q)) (blk K i (s S)))) := by
+      ((List.range E).flatMap fun i => Component.bitsBE K (F (blk K i (s Q)) (blk K i (s S)))) := by
   simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnd
   obtain ⟨⟨hCeU, hCeCw, hCeW, hCeQ, hCeS, hCeP, hCeB, hCeD, hCef⟩, ⟨hUCw, hUW, hUQ, hUS, hUP, hUB, hUD, hUf⟩, ⟨hCwW, hCwQ, hCwS, hCwP, hCwB, hCwD, hCwf⟩, ⟨hWQ, hWS, hWP, hWB, hWD, hWf⟩, ⟨hQS, hQP, hQB, hQD, hQf⟩, ⟨hSP, hSB, hSD, hSf⟩, ⟨hPB, hPD, hPf⟩, ⟨hBD, hBf⟩, hDf, -⟩ := hnd
   have hUCe := Ne.symm hCeU; have hCwCe := Ne.symm hCeCw; have hWCe := Ne.symm hCeW; have hQCe := Ne.symm hCeQ; have hSCe := Ne.symm hCeS; have hPCe := Ne.symm hCeP; have hBCe := Ne.symm hCeB; have hDCe := Ne.symm hCeD; have hfCe := Ne.symm hCef; have hCwU := Ne.symm hUCw; have hWU := Ne.symm hUW; have hQU := Ne.symm hUQ; have hSU := Ne.symm hUS; have hPU := Ne.symm hUP; have hBU := Ne.symm hUB; have hDU := Ne.symm hUD; have hfU := Ne.symm hUf; have hWCw := Ne.symm hCwW; have hQCw := Ne.symm hCwQ; have hSCw := Ne.symm hCwS; have hPCw := Ne.symm hCwP; have hBCw := Ne.symm hCwB; have hDCw := Ne.symm hCwD; have hfCw := Ne.symm hCwf; have hQW := Ne.symm hWQ; have hSW := Ne.symm hWS; have hPW := Ne.symm hWP; have hBW := Ne.symm hWB; have hDW := Ne.symm hWD; have hfW := Ne.symm hWf; have hSQ := Ne.symm hQS; have hPQ := Ne.symm hQP; have hBQ := Ne.symm hQB; have hDQ := Ne.symm hQD; have hfQ := Ne.symm hQf; have hPS := Ne.symm hSP; have hBS := Ne.symm hSB; have hDS := Ne.symm hSD; have hfS := Ne.symm hSf; have hBP := Ne.symm hPB; have hDP := Ne.symm hPD; have hfP := Ne.symm hPf; have hDB := Ne.symm hBD; have hfB := Ne.symm hBf; have hfD := Ne.symm hDf
   have hrl := rres_lt hF (s Q) (s S)
   let fl : ℕ → List Bool := fun j => (List.range j).flatMap fun i =>
-    IR.bitsBE K (rres F K (s Q) (s S) i)
+    Component.bitsBE K (rres F K (s Q) (s S) i)
   let G : ℕ → Store k := fun j => Function.update (Function.update (Function.update s
     Q ((s Q).drop (j * K) ++ fl j)) S (rot (j * K) (s S))) P
       (wide K (rres F K (s Q) (s S) j))
@@ -252,13 +252,13 @@ theorem run_elemLoop (hnd : [Ce, U, Cw, W, Q, S, P, B, D, f].Nodup)
         (by simp [G, hW, hSQ, hSP, hSCe, hWQ, hWP, hWCe, hWS, hS, rot]; omega)]
       simp only [G, Function.update_apply, hW, hPCe, hQCe, hSCe, hBCe, hQP, hPQ, hSP, hPS, hQS,
         hSQ, hBQ, hBP, hBS, hWQ, hWP, hWS, hWCe, if_true, if_false, push_wide (hrl j), hB]
-      have eQ : ((s Q).drop (j * K) ++ fl j).drop K ++ (IR.bitsBE K rj ++ [false]).take K =
+      have eQ : ((s Q).drop (j * K) ++ fl j).drop K ++ (Component.bitsBE K rj ++ [false]).take K =
           (s Q).drop ((j + 1) * K) ++ fl (j + 1) := by
         rw [List.drop_append_of_le_length hQd, List.drop_drop, List.take_left' (by simp)]
         simp only [fl, List.range_succ, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
           List.append_nil, List.append_assoc, Nat.succ_mul]
         rfl
-      have eP : (IR.bitsBE K rj ++ [false]).drop K ++ ((s Q).drop (j * K) ++ fl j).take K =
+      have eP : (Component.bitsBE K rj ++ [false]).drop K ++ ((s Q).drop (j * K) ++ fl j).take K =
           wide K (bitsVal bq) := by
         rw [List.drop_left' (by simp), List.take_append_of_le_length hQd]
         exact cons_false_eq_wide hbql
@@ -288,8 +288,8 @@ theorem run_elemLoop (hnd : [Ce, U, Cw, W, Q, S, P, B, D, f].Nodup)
   clear hop
   simp only [elemLoop, run_seq, hloop]
   obtain ⟨E', rfl⟩ : ∃ E', E = E' + 1 := ⟨E - 1, by omega⟩
-  have hfl : fl (E' + 1) = IR.bitsBE K 0 ++ (List.range E').flatMap fun i =>
-      IR.bitsBE K (rres F K (s Q) (s S) (i + 1)) := by
+  have hfl : fl (E' + 1) = Component.bitsBE K 0 ++ (List.range E').flatMap fun i =>
+      Component.bitsBE K (rres F K (s Q) (s S) (i + 1)) := by
     simp only [fl, List.range_succ_eq_map, List.flatMap_cons, List.flatMap_map]; rfl
   rw [run_push]
   rw [run_swapG hCwQ hCwP hCwf hQP hQf hPf _ (by simp [G, hCwQ, hCwS, hCwP, hCw])
@@ -298,15 +298,15 @@ theorem run_elemLoop (hnd : [Ce, U, Cw, W, Q, S, P, B, D, f].Nodup)
   simp only [G, Function.update_apply, hW, hQP, hPQ, hSP, hPS, hQS, hSQ, hWQ, hWP, hWS, ite_true,
     ite_false, push_wide (hrl _), hQ, List.drop_length, List.nil_append, List.drop_eq_nil_of_le,
     le_refl, hfl]
-  simp only [List.drop_left' (IR.length_bitsBE K 0),
-    List.drop_left' (IR.length_bitsBE K (rres F K (s Q) (s S) (E' + 1))),
-    List.take_left' (IR.length_bitsBE K 0),
-    List.take_left' (IR.length_bitsBE K (rres F K (s Q) (s S) (E' + 1))), List.singleton_append, List.cons_append,
+  simp only [List.drop_left' (Component.length_bitsBE K 0),
+    List.drop_left' (Component.length_bitsBE K (rres F K (s Q) (s S) (E' + 1))),
+    List.take_left' (Component.length_bitsBE K 0),
+    List.take_left' (Component.length_bitsBE K (rres F K (s Q) (s S) (E' + 1))), List.singleton_append, List.cons_append,
     List.nil_append]
   rw [← wide_of_lt (Nat.two_pow_pos K), ← hP]
-  have eL : ((List.range E').flatMap fun i => IR.bitsBE K (rres F K (s Q) (s S) (i + 1))) ++
-      IR.bitsBE K (rres F K (s Q) (s S) (E' + 1)) =
-      (List.range (E' + 1)).flatMap fun i => IR.bitsBE K (F (blk K i (s Q)) (blk K i (s S))) := by
+  have eL : ((List.range E').flatMap fun i => Component.bitsBE K (rres F K (s Q) (s S) (i + 1))) ++
+      Component.bitsBE K (rres F K (s Q) (s S) (E' + 1)) =
+      (List.range (E' + 1)).flatMap fun i => Component.bitsBE K (F (blk K i (s Q)) (blk K i (s S))) := by
     rw [List.range_succ, List.flatMap_append]; simp; rfl
   rw [eL, show (E' + 1) * K = (s S).length from hS.symm, rot_length]
   funext u; simp only [Function.update_apply]
@@ -379,4 +379,4 @@ theorem cnt_elemLoop (M : ℕ) (hCeW : Ce ≠ W) (hCwW : Cw ≠ W) (hPW : P ≠ 
 
 end Loop
 
-end SigabaNeo.IRMachines.ExpLUTArith
+end SigabaNeo.ComponentMachines.ExpLUTArith

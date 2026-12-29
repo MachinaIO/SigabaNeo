@@ -1,13 +1,13 @@
-import SigabaNeoStd.Machines.Prog.ExactIR
+import SigabaNeoStd.Machines.Prog.ExactComponent
 
 /-!
 # Data-oblivious modular word arithmetic in the tape language
 
-Words are big-endian (`bitsVal`), as the IR tape convention (`SigabaNeo.Graph.IR.bitsBE`). Every
+Words are big-endian (`bitsVal`), as the Component tape convention (`SigabaNeo.Circuit.Component.bitsBE`). Every
 program here is a fixed sequence of column primitives with at most balanced bit branches, so it is
 oblivious (`Prog.Obl`): its exact running time depends only on the word lengths.
 
-* `bitsVal_bitsBE`, `eq_bitsBE`: the IR encoding and its value.
+* `bitsVal_bitsBE`, `eq_bitsBE`: the Component encoding and its value.
 * `keepOp`, `takeOp'`: the digit operations keeping the first word, or taking the second.
 * `condSub t q c`: the conditional subtraction `t := t mod q` for `t < 2 q`, through the sign of
   `t - q` in one more bit than `q` needs; it branches on that sign between two primitives with the
@@ -28,14 +28,14 @@ variable {k : ℕ}
   simp [bitsVal]
 
 theorem bitsBE_succ (w x : ℕ) :
-    Graph.IR.bitsBE (w + 1) x = x.testBit w :: Graph.IR.bitsBE w x := by
-  simp [Graph.IR.bitsBE, List.range_succ]
+    Circuit.Component.bitsBE (w + 1) x = x.testBit w :: Circuit.Component.bitsBE w x := by
+  simp [Circuit.Component.bitsBE, List.range_succ]
 
-theorem bitsVal_bitsBE (w x : ℕ) : bitsVal (Graph.IR.bitsBE w x) = x % 2 ^ w := by
+theorem bitsVal_bitsBE (w x : ℕ) : bitsVal (Circuit.Component.bitsBE w x) = x % 2 ^ w := by
   induction w with
-  | zero => simp [Graph.IR.bitsBE, Nat.mod_one]
+  | zero => simp [Circuit.Component.bitsBE, Nat.mod_one]
   | succ w ih =>
-    rw [bitsBE_succ, bitsVal, Graph.IR.length_bitsBE, ih, Nat.toNat_testBit, Nat.mod_pow_succ]
+    rw [bitsBE_succ, bitsVal, Circuit.Component.length_bitsBE, ih, Nat.toNat_testBit, Nat.mod_pow_succ]
     rw [Nat.mul_comm]; exact Nat.add_comm _ _
 
 /-- Words of equal length with equal values are equal. -/
@@ -57,7 +57,7 @@ theorem eq_of_bitsVal_eq : ∀ {a b : List Bool}, a.length = b.length → bitsVa
 
 /-- A word of length `w` and value `x` is the encoding of `x`. -/
 theorem eq_bitsBE {l : List Bool} {w x : ℕ} (hl : l.length = w) (hv : bitsVal l = x) :
-    l = Graph.IR.bitsBE w x := by
+    l = Circuit.Component.bitsBE w x := by
   have hx : x < 2 ^ w := hv ▸ hl ▸ bitsVal_lt l
   refine eq_of_bitsVal_eq (by simp [hl]) ?_
   rw [bitsVal_bitsBE, Nat.mod_eq_of_lt hx, hv]

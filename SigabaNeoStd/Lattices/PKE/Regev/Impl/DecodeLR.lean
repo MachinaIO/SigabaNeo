@@ -1,11 +1,11 @@
 import SigabaNeoStd.Lattices.PKE.Regev.Impl.Shapes
-import SigabaNeoStd.Graph.Ops.Basic
+import SigabaNeoStd.Circuit.Ops.Basic
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 namespace DecodeLRTM
 
@@ -176,7 +176,7 @@ theorem ltK_eq {K : List Bool} : ltK K = decide (bitsVal K < 6) := by
   rw [carryOp, subC_borrow _ _ (by simp)]
   simp [subBit, hv]
 
-theorem isL6_eq (L : ℕ) : isL6 (IR.bitsBE (Nat.size L) L) = decide (L = 6) := by
+theorem isL6_eq (L : ℕ) : isL6 (Component.bitsBE (Nat.size L) L) = decide (L = 6) := by
   unfold isL6
   refine Bool.eq_iff_iff.mpr ?_
   simp only [decide_eq_true_eq]
@@ -188,14 +188,14 @@ theorem isL6_eq (L : ℕ) : isL6 (IR.bitsBE (Nat.size L) L) = decide (L = 6) := 
   · rintro rfl
     decide
 
-/-! ### The IR -/
+/-! ### The Component -/
 
 theorem inputStore_eq (L W : ℕ) (q : List ℕ) (k u b : ℕ) :
     DecodeLR.inputStore 13 [L, W] [q, [k], [u], [b]] =
-      ofList [IR.bitsBE (Nat.size L) L, IR.bitsBE (Nat.size W) W, q.flatMap (IR.bitsBE 1),
-        IR.bitsBE W k, IR.bitsBE 1 u, IR.bitsBE 1 b] := by
+      ofList [Component.bitsBE (Nat.size L) L, Component.bitsBE (Nat.size W) W, q.flatMap (Component.bitsBE 1),
+        Component.bitsBE W k, Component.bitsBE 1 u, Component.bitsBE 1 b] := by
   funext i
-  fin_cases i <;> simp [IR.inputStore, IR.words, DecodeLR, pt, IR.env, Size.eval, List.lookup]
+  fin_cases i <;> simp [Component.inputStore, Component.words, DecodeLR, pt, Component.env, Size.eval, List.lookup]
 
 theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : DecodeLR.Admissible ps xs) :
     ∃ L W q k u b, ps = [L, W] ∧ xs = [q, [k], [u], [b]] ∧ q.length = L ∧ (∀ y ∈ q, y < 2) ∧
@@ -206,7 +206,7 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : DecodeLR.Admissib
     simp only [DecodeLR, pt, List.zip_cons_cons, List.zip_nil_right, List.mem_cons,
       List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hsh
     obtain ⟨⟨hq, hq'⟩, ⟨hk, hk'⟩, ⟨hu, hu'⟩, ⟨hb, hb'⟩⟩ := hsh
-    simp only [Size.eval, IR.env] at hq hk hu hb hq' hk' hu' hb'
+    simp only [Size.eval, Component.env] at hq hk hu hb hq' hk' hu' hb'
     match kk, uu, bb, hk, hu, hb with
     | [k], [u], [b], _, _, _ =>
       refine ⟨L, W, q, k, u, b, rfl, rfl, by simpa using hq, by simpa using hq', ?_, ?_, ?_⟩
@@ -214,7 +214,7 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : DecodeLR.Admissib
       · simpa using hu'
       · simpa using hb'
 
-theorem bitsBE_toNat (x : Bool) : IR.bitsBE 1 x.toNat = [x] := by cases x <;> rfl
+theorem bitsBE_toNat (x : Bool) : Component.bitsBE 1 x.toNat = [x] := by cases x <;> rfl
 
 theorem obp : ObP ∅ prog := by
   unfold prog prims blockT blockP blockK blockC blockO
@@ -224,13 +224,13 @@ theorem obp : ObP ∅ prog := by
 /-- **The tests decide the query.** -/
 theorem spec (L W k : ℕ) (q : List ℕ) (hl : q.length = L) (hk : k < 2 ^ W) (u b : ℕ) :
     DecodeLR.meaning [L, W] [q, [k], [u], [b]] [] =
-    [[(okB (IR.bitsBE (Nat.size L) L) ((natsToBits q).take 6) (IR.bitsBE W k) (u != 0)).toNat],
-      [(muB (IR.bitsBE (Nat.size L) L) ((natsToBits q).take 6) (IR.bitsBE W k) (u != 0)
+    [[(okB (Component.bitsBE (Nat.size L) L) ((natsToBits q).take 6) (Component.bitsBE W k) (u != 0)).toNat],
+      [(muB (Component.bitsBE (Nat.size L) L) ((natsToBits q).take 6) (Component.bitsBE W k) (u != 0)
         (b != 0)).toNat],
-      [(okB (IR.bitsBE (Nat.size L) L) ((natsToBits q).take 6) (IR.bitsBE W k) (u != 0) ||
+      [(okB (Component.bitsBE (Nat.size L) L) ((natsToBits q).take 6) (Component.bitsBE W k) (u != 0) ||
         (u != 0)).toNat]] := by
   have hQ : (natsToBits q).length = L := by rw [length_natsToBits, hl]
-  have hK : bitsVal (IR.bitsBE W k) = k := by rw [bitsVal_bitsBE, Nat.mod_eq_of_lt hk]
+  have hK : bitsVal (Component.bitsBE W k) = k := by rw [bitsVal_bitsBE, Nat.mod_eq_of_lt hk]
   obtain ⟨hp, hxy⟩ := pat_spec (natsToBits q)
   simp only [DecodeLR, queryWord, elem, port, par, List.getD_cons_zero, List.getD_cons_succ,
     List.headD_cons]
@@ -260,7 +260,7 @@ theorem spec (L W k : ℕ) (q : List ℕ) (hl : q.length = L) (hk : k < 2 ^ W) (
     cases u' <;> simp
 
 theorem implements :
-    (toIR (progM (relay DecodeLR prog))).Implements DecodeLR
+    (toComponent (progM (relay DecodeLR prog))).Implements DecodeLR
       fun ps => exactTime (relay DecodeLR prog) (canon DecodeLR 13 ps) :=
   implements_prog DecodeLR prog wf coinFree (P := ∅) (by simp) obp (fun _ => rfl) (by decide)
     fun ps xs h => by
@@ -268,7 +268,7 @@ theorem implements :
     rw [inputStore_eq, bitsBE_one hu, bitsBE_one hb, flatMap_bitsBE_one hq, run_prog,
       spec L W k q hl hk u b]
     funext i
-    fin_cases i <;> simp [IR.outputStore0, IR.words, DecodeLR, pt, Size.eval, bitsBE_toNat]
+    fin_cases i <;> simp [Component.outputStore0, Component.words, DecodeLR, pt, Size.eval, bitsBE_toNat]
 
 /-! ### Running time -/
 
@@ -294,30 +294,30 @@ def M (L W : ℕ) : ℕ := max (max L W) 1
 
 theorem canon_eq (L W : ℕ) :
     canon DecodeLR 13 [L, W] =
-      ofList [IR.bitsBE (Nat.size L) L, IR.bitsBE (Nat.size W) W,
-        (List.replicate L 0).flatMap (IR.bitsBE 1), IR.bitsBE W 0, IR.bitsBE 1 0,
-        IR.bitsBE 1 0] := by
+      ofList [Component.bitsBE (Nat.size L) L, Component.bitsBE (Nat.size W) W,
+        (List.replicate L 0).flatMap (Component.bitsBE 1), Component.bitsBE W 0, Component.bitsBE 1 0,
+        Component.bitsBE 1 0] := by
   rw [canon, show DecodeLR.zeroInputs [L, W] = [List.replicate L 0, [0], [0], [0]] by
-    simp [IR.zeroInputs, DecodeLR, pt, IR.env, Size.eval], inputStore_eq]
+    simp [Component.zeroInputs, DecodeLR, pt, Component.env, Size.eval], inputStore_eq]
 
 theorem maxLen_canon (L W : ℕ) : maxLen (canon DecodeLR 13 [L, W]) = M L W := by
   rw [canon_eq]
-  have hq : ((List.replicate L 0).flatMap (IR.bitsBE 1)).length = L := by
-    simp [List.length_flatMap, IR.length_bitsBE, List.sum_replicate]
+  have hq : ((List.replicate L 0).flatMap (Component.bitsBE 1)).length = L := by
+    simp [List.length_flatMap, Component.length_bitsBE, List.sum_replicate]
   have hL := size_le_self L
   have hW := size_le_self W
-  set l := [IR.bitsBE (Nat.size L) L, IR.bitsBE (Nat.size W) W,
-        (List.replicate L 0).flatMap (IR.bitsBE 1), IR.bitsBE W 0, IR.bitsBE 1 0, IR.bitsBE 1 0]
+  set l := [Component.bitsBE (Nat.size L) L, Component.bitsBE (Nat.size W) W,
+        (List.replicate L 0).flatMap (Component.bitsBE 1), Component.bitsBE W 0, Component.bitsBE 1 0, Component.bitsBE 1 0]
   refine le_antisymm (maxLen_ofList_le ?_) ?_
   · simp only [l, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
-      IR.length_bitsBE, hq, M]
+      Component.length_bitsBE, hq, M]
     omega
   · have h2 := le_maxLen_ofList (k := 13) l 2
     have h3 := le_maxLen_ofList (k := 13) l 3
     have h4 := le_maxLen_ofList (k := 13) l 4
     have e2 : (l.getD (2 : Fin 13).val []).length = L := hq
-    have e3 : (l.getD (3 : Fin 13).val []).length = W := IR.length_bitsBE W 0
-    have e4 : (l.getD (4 : Fin 13).val []).length = 1 := IR.length_bitsBE 1 0
+    have e3 : (l.getD (3 : Fin 13).val []).length = W := Component.length_bitsBE W 0
+    have e4 : (l.getD (4 : Fin 13).val []).length = 1 := Component.length_bitsBE 1 0
     rw [e2] at h2; rw [e3] at h3; rw [e4] at h4
     simp only [M]
     omega
@@ -337,7 +337,7 @@ theorem steps_bounds (L W : ℕ) :
 end DecodeLRTM
 
 /-- **`DecodeLR` on column primitives**: 88 primitives, `Θ(L + W)` steps. -/
-def DecodeLR.tm : Graph.Impl DecodeLR :=
+def DecodeLR.tm : Circuit.Impl DecodeLR :=
   progImpl DecodeLR DecodeLR.shaped DecodeLRTM.prog (.add "L" "W")
     DecodeLRTM.implements rfl
     ⟨20000, by norm_num, fun ps hps => by

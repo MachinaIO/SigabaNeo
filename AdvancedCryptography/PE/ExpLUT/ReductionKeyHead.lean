@@ -16,7 +16,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
 
-open SigabaNeo SigabaNeo.DSL SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib Arch Dim Oracle
+open SigabaNeo SigabaNeo.DSL SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Dim Oracle
 open AdvancedCryptography.PE.BranchingProgram
 
 private theorem head_keeps_ring (b : KB) : b.name ∉ headNames := by cases b <;> decide

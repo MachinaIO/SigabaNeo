@@ -56,7 +56,7 @@ are local to their respective blocks. They remain available in the DSL.
 | Assumption | `sigaba assumption` | a parameterized game without algorithms or oracles | hardness is a hypothesis |
 | Oracle | `sigaba oracle` | public and private algorithms, query prices, properties | properties specify the model |
 | Problem | `sigaba problem` | fixed slots, holes, named assumptions with strengths, allowed oracles | reviewed by humans |
-| Submission | `sigaba submission` | implementation graph, oracle choice, dependencies and all proofs | checked by Lean |
+| Submission | `sigaba submission` | implementation circuit, oracle choice, dependencies and all proofs | checked by Lean |
 
 A primitive never mentions oracles or assumptions. A problem lists which assumptions and oracles
 submissions may use. A submission chooses among them. Only implementations depend on oracles:
@@ -66,7 +66,7 @@ assumptions never do (§10.2).
 
 ### 2.1 Bits
 
-Algorithms and adversaries are graph programs (§2.5) that exchange words, so everything exchanged
+Algorithms and adversaries are circuit programs (§2.5) that exchange words, so everything exchanged
 is a bit string, of type
 `Bits` (`List Bool`). A type `α` with an instance `HasBits α` has an injective `bits : α → Bits`
 and its partial inverse `fromBits : Bits → Option α`. Authors write typed values; the DSL inserts
@@ -105,31 +105,30 @@ problem as types.
 
 ### 2.5 Programs and their cost
 
-Submitted algorithms, adversaries, reductions and simulators are all graph programs
-([`Program`](../SigabaNeo/Trusted/Program.lean)): one algorithm of an implementation graph
-([GRAPH.md](GRAPH.md)) at one index `κ`. A family of programs, one per index, is non-uniform.
+Submitted algorithms, adversaries, reductions and simulators are all circuit programs
+([`Program`](../SigabaNeo/Trusted/Program.lean)): one algorithm of an implementation circuit
+([CIRCUIT.md](CIRCUIT.md)) at one index `κ`. A family of programs, one per index, is non-uniform.
 A program reads its input word from the input buffers of its algorithm and writes its output
-word to the output buffers; an `oracle` node named `"i"` queries channel `i`. IR calls draw fair
+word to the output buffers; an `oracle` node named `"i"` queries channel `i`. Component calls draw fair
 coins; there is no other source of randomness.
 
 The cost of a program at `κ` is exact:
 
 ```text
-cost       = 1 + descLen graph + exact work
+cost       = 1 + descLen circuit + exact work
 costWith c = cost + query charges
 ```
 
-* `descLen` is the description length of the graph, including the bound `Impl.size` on the
-  description length of the machine of every IR implementation it calls, so a hard-wired table
+* `descLen` is the description length of the circuit, including the bound `Impl.size` on the
+  description length of the machine of every Component implementation it calls, so a hard-wired table
   is not free.
-* The exact work is the exact number of steps of every IR call (`Impl.steps` at the sizes
-  evaluated at `κ`) plus the glue of the graph, with every loop at its full count.
+* The exact work is the exact number of steps of every Component call (`Impl.steps` at the sizes
+  evaluated at `κ`) plus the glue of the circuit, with every loop at its full count.
 * `costWith c` adds, for every oracle node executed, the largest charge `c` of a query of at most
   its number of bits (`Program.queryCost`, §7.2).
 
-There is no other model of computation: the graph cost is the definition. A
-submission states no costs for its algorithms; the metrics `W`, `L` and `S` are computed from its
-graph (§9.2, [GRAPH.md](GRAPH.md)).
+The reduction bounds use this program cost. Ranking uses the physical NAND
+gates in the certified submission at a chosen index (§9.2, [CIRCUIT.md](CIRCUIT.md)).
 
 ## 3. Primitives
 
@@ -246,10 +245,10 @@ algorithm must be deterministic (when it queries oracles: deterministic given th
 In scripts, `Name a b …` is a call whose output is read as the tuple of the declared output types.
 
 There is **no cost line**: the costs of the algorithms are computed from the submission's
-implementation graph (§9.2).
+implementation circuit (§9.2).
 
-`vocabulary n` (default `1`) declares the version of the graph language in which submissions
-write their implementations ([GRAPH.md](GRAPH.md)).
+`vocabulary n` (default `1`) declares the version of the circuit language in which submissions
+write their implementations ([CIRCUIT.md](CIRCUIT.md)).
 
 ### 3.6 `def`
 
@@ -663,10 +662,10 @@ once and cannot change a fixed value.
 | Type | `Msg := Bool` | `PK SK CT := ?` |
 | Function class | `Pred := BranchingPrograms S hS κ` | `Pred := ?` |
 | Requirement argument | `INDCPA.t := growth(2 ^ κ)` | `INDCPA.t := ?` |
-| Implementation graph | | `implementation := ?` (always) |
+| Implementation circuit | | `implementation := ?` (always) |
 
 Every problem leaves `implementation := ?` to the submission. A problem has no cost holes: the
-elaborator rejects `cost … := ?`, since costs are computed from the implementation graph.
+elaborator rejects `cost … := ?`, since costs are computed from the implementation circuit.
 
 The `assumptions` and `oracles` blocks declare allowed choices. Omit a block
 to allow none. Each name is local to the problem. Two rows can use the same game
@@ -696,18 +695,20 @@ are left open.
 ### 9.1 A complete submission
 
 The [Regev submission](../SigabaNeoStd/Lattices/PKE/Regev.lean) for `BitPKE`
-uses the [`regev` graph](../SigabaNeoStd/Lattices/PKE/Regev/Graph.lean) and the proof
+uses the [`regev` circuit](../SigabaNeoStd/Lattices/PKE/Regev/Circuit.lean) and the proof
 lemmas imported in `SigabaNeo.Lattices.PKE.Regev`.
 
 ```lean
 sigaba submission Regev : BitPKE where
   PK SK CT := Bits
   implementation := regev
+  circuits := SigabaNeo.Circuit.Direct.Compiler.standard
   paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
   INDCPA assumes LWE (regime := Regime.regime) with growth(2 ^ (32 * κ))
   proof
+    realized := SigabaNeo.Circuit.Direct.Compiler.standard_correct regev Regev.supported Regev.wired
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
 ```
@@ -717,26 +718,33 @@ and the [submission tests](../SigabaNeoStd/Tests/Submission/).
 
 ### 9.2 Items
 
-* Fill the open slots and give `implementation := G`, one implementation graph
-  (`Graph.Implementation`), usually written with the `graph "title"` term
-  ([GRAPH.md](GRAPH.md)). It has one algorithm named after each algorithm of the
+* Fill the open slots and give `implementation := G`, one implementation circuit
+  (`Circuit.Implementation`), usually written with the `circuit "title"` term
+  ([CIRCUIT.md](CIRCUIT.md)). It has one algorithm named after each algorithm of the
   primitive; at index `κ`, algorithm `a` runs as the program `⟨G, a, κ⟩`
   (`Submission.program`). Its `oracle` node `"i"` queries algorithm `i` of the oracles used.
 * Add `paper := B` to include a [mathematical construction](PAPER.md). The type of
   `B : SigabaNeo.Paper.Book G ops` uses this implementation and the actual number of
   joined oracle channels. A book of equations needs a parameter schedule and a page for
   every algorithm, in order, including auxiliary algorithms. Omitting the field selects
-  `.trace` and yields a graph trace with no mathematical presentation.
+  `.trace` and yields a circuit trace with no mathematical presentation.
+* Supply `circuits := f` and `realized := h` together. The first is a family of
+  NAND networks, the second a proof that each network has exactly the source
+  program's free interaction on every input. It covers every index, name,
+  random draw and external reply, including auxiliary algorithms. See
+  [the compiler theorem](../SigabaNeoStd/Circuit/Direct/Compiler/Program.lean)
+  and [the wiring-only case](../tests/FirstBit.lean). Omitting both fields
+  requires every expanded body to be an empty sequence.
 * Choose oracle instances by their local names, as in `oracles := [RO]`.
   The default is the empty list. Unknown and repeated names are errors.
-* State **no costs**. The metrics `W` (work), `L` (latency) and `S` (IR sum) of every
-  algorithm and their orders are computed from the graph (`Implementation.report`); ranking
-  is outside the statement (§10.4).
+* State **no costs**. The submission score counts the NANDs of
+  `U.data.network κ name`. The source metrics in `Implementation.report`
+  remain available for program analysis.
 * List the premises of each requirement using `assumes` (§9.3).
 * Supply a `proof` block with one entry per requirement, plus optional entries:
-  `graph :=` proves `G.Valid`, the generic rules of the graph (default `by decide`);
+  `circuit :=` proves `G.Valid`, the generic rules of the circuit (default `by decide`);
   `deterministic :=` proves `U.data.Deterministic`, that the algorithms without
-  `randomized` call no randomized IR (default `by decide`); `valid :=` proves premise
+  `randomized` call no randomized Component (default `by decide`); `valid :=` proves premise
   validity (§9.3). The order of proof entries is immaterial. Missing,
   duplicate and unknown entries are errors. A proof may call previously established
   Lean lemmas or use an inline `by` block. A submission depending on `sorry` or
@@ -783,7 +791,7 @@ holes filled. The elaborator produces the following declarations.
 
 | Name | Meaning |
 | --- | --- |
-| `U.data` | the `Submission P X.registry` with the graph, the selected oracles and the dependencies |
+| `U.data` | the `Submission P X.registry` with the circuit, the selected oracles and the dependencies |
 | `U.target` | `Submission.Goal P X.assumptions U.data` |
 | `U` | the theorem with type `U.target` |
 | `U.1` | the full `Spec P X.registry U.data` |
@@ -792,8 +800,8 @@ holes filled. The elaborator produces the following declarations.
 Each requirement proof receives a proof of `U.data.Deterministic`, a function giving
 `d.Holds` for each of its own premises, an oracle implementation family and a proof of
 its properties. Its goal is the requirement on that implementation. `Spec` also contains
-`U.data.graph.Valid`, `U.data.Matches` and `U.data.Deterministic`. The DSL checks that the
-graph has the problem's vocabulary version and every required algorithm. The theorem includes every
+`U.data.circuit.Valid`, `U.data.Matches` and `U.data.Deterministic`. The DSL checks that the
+circuit has the problem's vocabulary version and every required algorithm. The theorem includes every
 one of these obligations. No separately written goal, validity or solution declaration
 is needed. All three generated names are closed, including the theorem itself.
 
@@ -803,13 +811,14 @@ Inspect the complete block with `#sigaba_show U`. The CLI reconstructs the trust
 target from the submission data. For Regev, run this from a built Core checkout.
 
 ```sh
-./bin/sigaba statement submission --import SigabaNeoStd.Lattices.PKE.Regev --theorem SigabaNeo.Lattices.PKE.Regev --check --json
+./bin/sigaba verify --module SigabaNeoStd.Lattices.PKE.Regev --theorem SigabaNeo.Lattices.PKE.Regev --json
 ```
 
 The checker requires the actual declaring module of `U`, `U.data` and `U.target`.
 It checks the closed type and the application of `Submission.Goal` to those data.
 The kernel replays the submission, local imports and any imported Std, DSL and
-SigabaNeoLatex modules. Without `--check` the command prints source for a type check.
+SigabaNeoLatex modules. Use `sigaba statement submission --import M --theorem U` to
+print source for a type check.
 
 For an external package, use `sigaba verify --project DIR --module M --theorem U --json`.
 By default this checks the submission for its own declared problem. Supply
@@ -904,7 +913,7 @@ reduces to oracle-free assumptions:
 * Merkle's puzzles are a key-agreement submission using `RandomOracle`, proved from its shared
   table with no assumption (§9.6).
 
-A reduction to an assumption is an adversary (a graph program) against an oracle-free game: it has no oracle
+A reduction to an assumption is an adversary (a circuit program) against an oracle-free game: it has no oracle
 channels and simulates the oracle itself (for example by lazy sampling), paying for that
 simulation in its own cost.
 
@@ -928,11 +937,12 @@ Without a binder, the row uses the unique shape `()`.
 
 ### 10.4 Ranking
 
-Lean never compares submissions. [Standings](../SigabaNeo/Standings.lean), outside the
-trusted core, orders eligible entries by `Submission.score`: the certified orders of `W`, `L`
-and `S` of every algorithm of the graph, sorted by algorithm name and compared in a priority the user
-chooses (by default work, latency, IR sum) and packed into one number by `pack`
-([GRAPH.md](GRAPH.md)). A slower submission can still be a correct proof.
+[Standings](../SigabaNeo/Standings.lean) operates outside the trusted core.
+`Submission.score κ order` gives the exact vector of submitted NAND counts
+at the chosen index, one integer per algorithm in the given order.
+An empty order, duplicate names or a missing requested algorithm give no
+rank. Ties preserve submission order. A slower submission can still be a
+correct proof.
 
 ## 11. What is not expressible
 
@@ -983,14 +993,14 @@ under a revised strength schedule is a separate `Submission.Valid` check.
 | Part | Where |
 | --- | --- |
 | Core: oracles, oracle implementations, `Oracle.join` | `SigabaNeo/Trusted/Oracle.lean` |
-| Graph programs: runs, exact cost `cost` and `costWith`, `Deterministic` | `SigabaNeo/Trusted/Program.lean` |
-| Implementation graphs, IRs and implementations, metrics, checks, printed forms | `SigabaNeo/Trusted/Graph/` |
-| The `graph "title"` term | `SigabaNeoDSL/Syntax/Graph.lean` |
+| Circuit programs: runs, exact cost `cost` and `costWith`, `Deterministic` | `SigabaNeo/Trusted/Program.lean` |
+| Implementation circuits, Components and implementations, metrics, checks, printed forms | `SigabaNeo/Trusted/Circuit/` |
+| The `circuit "title"` term | `SigabaNeoDSL/Syntax/Circuit.lean` |
 | Core: `Primitive` (no cost; `oracles`; requirements over an oracle and its implementations) | `SigabaNeo/Trusted/Primitive.lean` |
 | `Submission`, `Spec`, `Submission.Valid` and the joint target `Submission.Goal` | `SigabaNeo/Trusted/Submission.lean` |
 | Core: `HardGameWith` (adversary cost with queries charged) | `SigabaNeo/Trusted/Assumption.lean` |
 | Closed submission checks and library replay | `SigabaNeo/Trusted/Check.lean`, `python/sigaba_verify.py` |
-| Standings by packed graph metrics (outside the trusted core) | `SigabaNeo/Standings.lean` |
+| Standings by packed circuit metrics (outside the trusted core) | `SigabaNeo/Standings.lean` |
 | `Bits`, `HasBits`, `Unary`, partial maps, `FunctionClass` | `SigabaNeoDSL/Vocab/Bits.lean` |
 | Scripts, the run against an adversary, oracle channels (`Ext`) | `SigabaNeoDSL/Vocab/Script.lean` |
 | Calls (`Call`) | `SigabaNeoDSL/Vocab/Call.lean` |
@@ -1008,7 +1018,7 @@ under a revised strength schedule is a separate `Submission.Valid` check.
 | implicit `real` | a game of type `Bool → game`; `Adv` and `DecisionHard` supply the `Bool` |
 | `requirement N : form := script` | `game N (args) := script` + `requirement N (args) := claim` |
 | `simulator Sim …` statement | program argument of a game + `∃ Sim` in the claim |
-| `random × k`, primitive cost | `randomized`; costs computed from the submission's graph |
+| `random × k`, primitive cost | `randomized`; costs computed from the submission's circuit |
 | `wins if P`, `Prog.winsIf` | `return P`, `Prog.ret` |
 | `PrWinsLe`, `IndistAt`, `winProb`, `Result.wins` | `PrLe`, `DecisionHard`, `eventProb`, `Result.event` |
 | assumption kinds `wins`, `indistinguishable` | `search`, `decision` (the `Bool` is the last binder) |
@@ -1037,7 +1047,7 @@ under a revised strength schedule is a separate `Submission.Valid` check.
 4. Move the proofs into the submission's `proof` block. Use `U.data` wherever
    the implementation was needed, `U.1` for its specification and `U.2` for
    initial validity. Remove the separate goal and solution declarations.
-5. Give the implementation as one graph (`implementation := G`, [GRAPH.md](GRAPH.md)).
+5. Give the implementation as one circuit (`implementation := G`, [CIRCUIT.md](CIRCUIT.md)).
 
 #### Library examples
 
@@ -1047,7 +1057,7 @@ under a revised strength schedule is a separate `Submission.Valid` check.
 * [AdvancedCryptography](../AdvancedCryptography/README.md) specializes `PredicateEncryption`
   in [GrowingBranchingPE](../AdvancedCryptography/PE/GrowingBranchingPE.lean).
   The primitive takes a predicate class `Pred`. The problem fixes it with
-  `Pred := BranchingPrograms width width_pos κ`. The [ExpLUT graph](../AdvancedCryptography/PE/ExpLUT/Graph.lean)
+  `Pred := BranchingPrograms width width_pos κ`. The [ExpLUT circuit](../AdvancedCryptography/PE/ExpLUT/Circuit.lean)
   supplies `setup`, `enc`, `keyGen`, `dec` and the simulator `Sim`.
 
 * The optional [problem-authoring reference](../plugin/skills/sigaba/references/problem-authoring.md)

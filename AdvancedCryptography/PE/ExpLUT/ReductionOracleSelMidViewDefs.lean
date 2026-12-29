@@ -16,7 +16,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
 
 /-- **The meaning after the samplers**, in terms of the view's ingredients. -/
 structure ViewHyp (D : Dims) (κ : ℕ) (inst : CircInst (setting D) (Wb D) (Jh D))

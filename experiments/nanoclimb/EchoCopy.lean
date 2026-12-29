@@ -1,22 +1,28 @@
+import SigabaNeoStd.Circuit.Direct.Compiler.Program
 import ExampleProject.Fixed
 
 namespace ExampleProject
 
-open SigabaNeo
+open SigabaNeo SigabaNeo.Circuit.Direct
 
-/-- The extra copies give the search a measurable baseline on a one-byte input. -/
-def echoCopy : Graph.Implementation where
-  name := "Repeated copy"
-  buffers := [⟨"x", 1, 8⟩, ⟨"y", 1, 8⟩]
-  algorithms := [
-    { name := "Echo", inputs := ["x"], outputs := ["y"],
-      body := .loop "i" (.add .kappa 1) (.copy { buf := "y" } { buf := "x" } 1) }]
+/-- Both inputs of this eight-bit selector carry the same value. Each repeat uses 32 NANDs. -/
+def echoBody : Circuit.Node :=
+  .loop "i" (.add .kappa 1) (.select { buf := "y" } { buf := "s" } { buf := "x" } { buf := "x" })
+
+def echoCopy : Circuit.Implementation where
+  name := "Repeated selection"
+  buffers := [⟨"x",1,8⟩,⟨"y",1,8⟩,⟨"s",1,1⟩]
+  algorithms := [⟨"Echo",["x"],["y"],echoBody⟩]
 
 sigaba submission EchoCopy : Fixed where
   implementation := echoCopy
+  circuits := Compiler.standard
   Simple assumes nothing
   Other assumes nothing
   proof
+    realized := Compiler.standard_correct echoCopy (by
+      simp [Compiler.SupportedProgram, Compiler.Subprograms, echoCopy, echoBody, Compiler.Supported])
+      (by decide)
     Simple := fun _ _ _ _ _ ↦ trivial
     Other := fun _ _ _ _ _ ↦ trivial
 

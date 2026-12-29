@@ -3,7 +3,7 @@ import PE.ExpLUT.ReductionKeyTrapRows
 /-!
 # The signed rotations and the final columns
 
-The graph runs the forward and inverse rotations for each basis index. The last dot product
+The circuit runs the forward and inverse rotations for each basis index. The last dot product
 contributes only at row zero. The result represents multiplication by `keyMat` for both passes.
 -/
 
@@ -15,7 +15,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
 open Samplers Matrix

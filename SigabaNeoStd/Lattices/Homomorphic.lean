@@ -26,8 +26,8 @@ import SigabaNeoStd.Lattices.Homomorphic.GSWGates
   `G · G⁻¹(A) = A`, the Ring-GSW gadget and its top row.
 * `Homomorphic/BinaryDigits`: the binary gadget digits of `ℤ_q[X]/(X^N + 1)`, cslib-frontier's
   `Cslib.Negacyclic (ZMod q) N`, and the bits of the coefficients of a matrix (`coeffBits`).
-* `Homomorphic/Circuit`: NAND circuits, evaluated in a ring; every Boolean function is one
-  (`Circuit.ofFun`).
+* `Homomorphic/Circuit`: NAND circuits with structural substitution and evaluation on bits
+  and in a commutative ring.
 * `Homomorphic/GTrapdoor`: the gadget trapdoor `B = [A₀ | g − A₀ T]` over a ring and its exact
   preimages.
 * `Homomorphic/RingGauss`: Gaussian preimages of a row over `ℤ_q[X]/(X^N + 1)`: the discrete

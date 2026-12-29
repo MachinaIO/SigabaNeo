@@ -10,9 +10,9 @@ It runs as `mulModB` (`run_mulModX`), it is oblivious (`obl_mulModX`), and it is
 `Θ(|b| M)` on words at most `M` long (`cnt_mulModX`).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTBox
+namespace SigabaNeo.ComponentMachines.ExpLUTBox
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 variable {k : ℕ}
 
@@ -42,7 +42,7 @@ theorem run_mulModX_eq {r a b q c n : Fin k} (hra : r ≠ a) (hrb : r ≠ b) (hr
     (hq : bitsVal (s q) < 2 ^ m) (ha : bitsVal (s a) < bitsVal (s q)) (hc : s c = [])
     (hn : s n = []) :
     run (mulModX r a b q c n) s = Function.update (Function.update s r
-      (Graph.IR.bitsBE (m + 1) (bitsVal (s a) * bitsVal (s b) % bitsVal (s q)))) b [] := by
+      (Circuit.Component.bitsBE (m + 1) (bitsVal (s a) * bitsVal (s b) % bitsVal (s q)))) b [] := by
   obtain ⟨R, hRl, hRv, h⟩ := run_mulModB hra hrb hrq hrc hrn hab hac han hbq hbc hbn hqc hqn hcn
     s hla hlq hq ha hc hn
   rw [run_mulModX, h, eq_bitsBE hRl hRv]
@@ -90,4 +90,4 @@ theorem cnt_mulModX (M : ℕ) {r a b q c n : Fin k} (hrb : r ≠ b) (s : Store k
   · simp [h]
   · ring
 
-end SigabaNeo.IRMachines.ExpLUTBox
+end SigabaNeo.ComponentMachines.ExpLUTBox

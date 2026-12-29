@@ -1,5 +1,5 @@
 import PE.ExpLUT.Impl.RedShapes
-import PE.ExpLUT.Impl.RedDecodeAttrIR
+import PE.ExpLUT.Impl.RedDecodeAttrComponent
 
 /-!
 # `DecodeAttr` on column primitives: running time and implementation
@@ -12,8 +12,8 @@ all words, among them `q` (`L` bits), `ql` (`W` bits) and `1^(8k)`, so the time 
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTRed
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTRed
 open AdvancedCryptography.ExpLUT.Arch
 
 namespace DecodeAttrTM
@@ -26,10 +26,10 @@ theorem pcount_pre : pre.pcount = 20 := rfl
 
 theorem canon_eq (k L W : ℕ) :
     canon DecodeAttr 24 [k, L, W] =
-      ofList (l0 (IR.bitsBE (Nat.size k) k) (IR.bitsBE (Nat.size L) L) (IR.bitsBE (Nat.size W) W)
-        (natsToBits (List.replicate L 0)) (IR.bitsBE W 0)) := by
+      ofList (l0 (Component.bitsBE (Nat.size k) k) (Component.bitsBE (Nat.size L) L) (Component.bitsBE (Nat.size W) W)
+        (natsToBits (List.replicate L 0)) (Component.bitsBE W 0)) := by
   rw [canon, show DecodeAttr.zeroInputs [k, L, W] = [List.replicate L 0, [0]] by
-    simp [IR.zeroInputs, DecodeAttr, pt, IR.env, Size.eval, List.lookup], inputStore_eq,
+    simp [Component.zeroInputs, DecodeAttr, pt, Component.env, Size.eval, List.lookup], inputStore_eq,
     Ops.flatMap_bitsBE_one (by simp)]
 
 theorem cntU_posStep (M : ℕ) : cntU M posStep ≤ 30 * M + 100 := by
@@ -161,15 +161,15 @@ theorem steps_bounds (k L W : ℕ) :
   have hWs := size_le_self W
   have hk := bitsVal_bitsBE_size k
   have hQ : (natsToBits (List.replicate L 0)).length = L := by simp [natsToBits]
-  set a0 := IR.bitsBE (Nat.size k) k
-  set a1 := IR.bitsBE (Nat.size L) L
-  set a2 := IR.bitsBE (Nat.size W) W
+  set a0 := Component.bitsBE (Nat.size k) k
+  set a1 := Component.bitsBE (Nat.size L) L
+  set a2 := Component.bitsBE (Nat.size W) W
   set Q := natsToBits (List.replicate L 0)
-  set Lb := IR.bitsBE W 0
-  have l0' : a0.length = Nat.size k := IR.length_bitsBE _ _
-  have l1' : a1.length = Nat.size L := IR.length_bitsBE _ _
-  have l2' : a2.length = Nat.size W := IR.length_bitsBE _ _
-  have lb' : Lb.length = W := IR.length_bitsBE _ _
+  set Lb := Component.bitsBE W 0
+  have l0' : a0.length = Nat.size k := Component.length_bitsBE _ _
+  have l1' : a1.length = Nat.size L := Component.length_bitsBE _ _
+  have l2' : a2.length = Nat.size W := Component.length_bitsBE _ _
+  have lb' : Lb.length = W := Component.length_bitsBE _ _
   have hk8 : bitsVal (a0 ++ [false, false, false]) = 8 * k := by rw [bitsVal_k8, hk]
   set b := B k L W with hb
   simp only [B] at hb

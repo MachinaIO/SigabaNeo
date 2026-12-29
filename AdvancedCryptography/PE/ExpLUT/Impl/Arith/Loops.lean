@@ -14,9 +14,9 @@ and two blocks on registers of any length `L ≥ w = |W|`:
 `cnt_cloop_pos` counts the steps of a loop whose rounds all cost the same.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTArith
+namespace SigabaNeo.ComponentMachines.ExpLUTArith
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog
 
 variable {k : ℕ}
 
@@ -212,4 +212,4 @@ theorem cnt_loadG (M : ℕ) (C W S x : Fin k) (s : Store k) (hw : 0 < (s W).leng
     cnt M (loadG C W S x) s = 2 * M + 4 + (s W).length * (6 * M + 12) := by
   rw [loadG, cnt_cloop_const M C W _ _ (cnt_loadStep M S x) s hw]; ring
 
-end SigabaNeo.IRMachines.ExpLUTArith
+end SigabaNeo.ComponentMachines.ExpLUTArith

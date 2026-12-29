@@ -1,4 +1,5 @@
 import Lean
+import SigabaNeo.Trusted.Fixed.Inspect
 import SigabaNeo.Trusted.Paper.Inspect
 
 /-!
@@ -16,10 +17,10 @@ def standardAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 def moduleOf? (env : Environment) (n : Name) : Option Name :=
   (env.getModuleIdxFor? n).bind fun i => env.header.moduleNames[i.toNat]?
 
-/-- The two parameters and four fields of a closed submission, including its paper.
-Keep the verifier, graph reporter and independent ledger reader on the same constructor. -/
+/-- The two parameters and five fields of a closed submission, including its paper.
+Keep the verifier, circuit reporter and independent ledger reader on the same constructor. -/
 def isSubmissionCtor (value : Expr) : Bool :=
-  value.consumeMData.isAppOfArity `SigabaNeo.Submission.mk 6
+  value.consumeMData.isAppOfArity `SigabaNeo.Submission.mk 7
 
 def runCore (env : Environment) (x : CoreM α) : IO α := do
   let ctx : Core.Context := { fileName := "<sigaba-neo>", fileMap := default, maxHeartbeats := 0 }
@@ -48,9 +49,19 @@ private def problemIndex (env : Environment) (owner p : Name) : Except String Ex
     throw s!"invalid primitive or registry of {p}"
   return index
 
+/-- The new target has its own problem type. The core owns both constructors
+and the goal. A fixed submission can never discharge a legacy problem. -/
+private def fixedProblem (env : Environment) (owner p : Name) : Bool := Id.run do
+  let some (.defnInfo d) := env.find? p | return false
+  return moduleOf? env p == some owner && d.levelParams.isEmpty && d.safety == .safe &&
+    d.type.consumeMData.isConstOf ``SigabaNeo.Fixed.Problem &&
+    [``SigabaNeo.Fixed.Submission, ``SigabaNeo.Fixed.Submission.Goal,
+      ``SigabaNeo.Fixed.Problem].all fun name ↦
+        moduleOf? env name == some `SigabaNeo.Trusted.Fixed.Submission
+
 /-- Get the problem from the type of the actual data. Build the expected target with trusted
 constants. Neither the theorem's pretty-printed statement nor its target alias defines it. -/
-private def bindSubmission (env : Environment) (owner u : Name) : Except String (Name × Name) := do
+def bindSubmission (env : Environment) (owner u : Name) : Except String (Name × Name) := do
   let some (.thmInfo proof) := env.find? u | throw s!"there is no theorem {u}"
   for n in [u, u ++ `data, u ++ `target] do
     unless moduleOf? env n == some owner do throw s!"{n} is not declared by {owner}"
@@ -60,8 +71,17 @@ private def bindSubmission (env : Environment) (owner u : Name) : Except String 
   let ty := data.type.consumeMData
   unless proof.levelParams.isEmpty && proof.type == mkConst (u ++ `target) &&
       target.levelParams.isEmpty && data.levelParams.isEmpty &&
-      target.safety == .safe && data.safety == .safe &&
-      ty.isAppOfArity `SigabaNeo.Submission 2 &&
+      target.safety == .safe && data.safety == .safe do throw bad
+  if ty.isAppOfArity ``SigabaNeo.Fixed.Submission 1 then
+    let some p := ty.appArg!.consumeMData.constName? | throw bad
+    let some problemOwner := moduleOf? env p | throw bad
+    let goal := mkApp2 (mkConst ``SigabaNeo.Fixed.Submission.Goal) (mkConst p)
+      (mkConst (u ++ `data))
+    unless fixedProblem env problemOwner p &&
+        data.value.consumeMData.isAppOfArity ``SigabaNeo.Fixed.Submission.mk 2 &&
+        target.value.consumeMData == goal do throw bad
+    return (p, problemOwner)
+  unless ty.isAppOfArity `SigabaNeo.Submission 2 &&
       isSubmissionCtor data.value do
     throw bad
   let primitive := ty.appFn!.appArg!.consumeMData
@@ -176,17 +196,19 @@ private def projectCheck (request : Json) : IO Json := do
   let locals := NameSet.ofList loaded.toList
   let issues := forbiddenCode env locals
   unless issues.isEmpty do return reject "replay" (String.intercalate "\n" (issues.take 10).toList)
-  unless moduleOf? env `SigabaNeo.Submission.Goal == some `SigabaNeo.Trusted.Submission &&
+  let legacy := moduleOf? env `SigabaNeo.Submission.Goal == some `SigabaNeo.Trusted.Submission &&
       moduleOf? env `SigabaNeo.Submission == some `SigabaNeo.Trusted.Submission &&
-      moduleOf? env `SigabaNeo.Registry.of == some `SigabaNeo.Trusted.Assumption do
-    return reject "binding" "missing trusted submission vocabulary"
+      moduleOf? env `SigabaNeo.Registry.of == some `SigabaNeo.Trusted.Assumption
   let (p, owner) ← if scope == "problem" then do
-      if let .error err := problemIndex env module expected then return reject "binding" err
+      unless fixedProblem env module expected do
+        if let .error err := problemIndex env module expected then return reject "binding" err
       pure (expected, module)
     else do
       match bindSubmission env module u with
       | .ok pair => pure pair
       | .error msg => return reject "binding" msg
+  let fixed := fixedProblem env owner p
+  unless legacy || fixed do return reject "binding" "missing trusted submission vocabulary"
   if scope == "approved_problem" && (p != expected || owner != expectedOwner) then
     return reject "approval" s!"expected {expected} in {expectedOwner}, found {p} in {owner}"
   if scope == "approved_problem" then
@@ -198,7 +220,9 @@ private def projectCheck (request : Json) : IO Json := do
     catch e => return reject "replay" s!"kernel replay failed: {e}"
   let mut axioms : NameSet := {}
   -- Include the data explicitly. Mathematical run laws are fields of the submitted book.
-  let roots := if scope == "problem" then [p, p ++ `registry] else [u, u ++ `data]
+  let roots := if scope == "problem" then
+      (if fixed then [p] else [p, p ++ `registry])
+    else [u, u ++ `data]
   for n in roots do
     unless checked.contains n do return reject "replay" s!"missing replayed declaration {n}"
     for ax in ← proofAxioms checked n do
@@ -206,7 +230,8 @@ private def projectCheck (request : Json) : IO Json := do
       axioms := axioms.insert ax
   let paper ← if scope == "problem" then pure Json.null else do
     try
-      runCore checked (SigabaNeo.Paper.Inspect.evidence (u ++ `data))
+      if fixed then runCore checked (SigabaNeo.Fixed.Inspect.evidence p (u ++ `data))
+      else runCore checked (SigabaNeo.Paper.Inspect.evidence (u ++ `data))
     catch e => return reject "binding" s!"could not read the replayed paper: {e}"
   return Json.mkObj <| identity ++ [
     ("paper", paper),

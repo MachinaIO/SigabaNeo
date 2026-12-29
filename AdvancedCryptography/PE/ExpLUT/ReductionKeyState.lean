@@ -38,7 +38,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib Cslib.Probability
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Cslib.Probability
 open Arch Dim Samplers Bounds Arch.EncRun Oracle
 open AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
 
@@ -258,7 +258,7 @@ def HeadSpec (S : ℕ) (hS : 0 < S) : Prop :=
     WideEnough (Cst S t L W) → Good (Cst S t L W) st → st.sec = some σ →
     (PC S (t + 1) hS).eval Cd σ.1 = false → (SigabaNeo.DSL.bits Cd).length ≤ L →
     ∃ (G : String → List ℕ) (σ0 : KB → ℕ → Rg (Cst S t L W).D),
-      Node.runAll (rgraph (Cst S t L W) A kA a) kA HB (keyHead (Cst S t L W)) env
+      Node.runAll (rcircuit (Cst S t L W) A kA a) kA HB (keyHead (Cst S t L W)) env
           (Eg (Cst S t L W) (qk (Cst S t L W) (fE (Cst S t L W) inst il st)
             (SigabaNeo.DSL.bits Cd)) ++ s.prefixed ap) =
         pure (Eg (Cst S t L W) G ++ s.prefixed ap) ∧
@@ -276,7 +276,7 @@ def SimLoopSpec : Prop :=
     (x : Pos C.κ → ℕ) (zr : PrI (setting C.D) (Pos C.κ) → Wb C.D → Bool) (Fb : BP (Pos C.κ)),
     1 ≤ C.κ → HeadOut C F σ mpk ct x zr Fb →
     ∃ (F' : String → List ℕ) (σ' : KB → ℕ → Rg C.D),
-      Node.runAll (rgraph C A kA a) kA HB (simSeg C) env (Eg C F ++ s.prefixed ap) =
+      Node.runAll (rcircuit C A kA a) kA HB (simSeg C) env (Eg C F ++ s.prefixed ap) =
         pure (Eg C F' ++ s.prefixed ap) ∧
       KFits C F' ∧ KRep C F' σ' ∧ (∀ x', x' ∉ simW.map KB.name → F' x' = F x') ∧
       MatAtK C.D (σ' .Acur) 0 (keyPK (helperMap C.D) mpk Fb) ∧
@@ -293,7 +293,7 @@ def VLoopSpec : Prop :=
     SimAt C.D (σ .R) 0 Rh → ZeroAt C.D (σ .Vr) (KB.Vr.len C.D C.κ) →
     ZeroAt C.D (σ .Gt) (KB.Gt.len C.D C.κ) →
     ∃ (F' : String → List ℕ) (σ' : KB → ℕ → Rg C.D),
-      Node.runAll (rgraph C A kA a) kA HB (vSeg C) env (Eg C F ++ s.prefixed ap) =
+      Node.runAll (rcircuit C A kA a) kA HB (vSeg C) env (Eg C F ++ s.prefixed ap) =
         pure (Eg C F' ++ s.prefixed ap) ∧
       KFits C F' ∧ KRep C F' σ' ∧ (∀ x', x' ∉ vW.map KB.name → F' x' = F x') ∧
       ∀ j < 2 ^ C.D.b, VAt C.D (σ' .Vr) (j * nV C.D)
@@ -316,7 +316,7 @@ def TrapSpec : Prop :=
     ZeroAt C.D (σ .tg) (2 ^ C.D.b) → ZeroAt C.D (σ .up) (C2 C.D) →
     F "r.ans" = List.replicate C.Lans 0 →
     ∃ G : List Bool → String → List ℕ,
-      (Node.runAll (rgraph C A kA a) kA HB (trapSeg C) env (Eg C F ++ s.prefixed ap)).run =
+      (Node.runAll (rcircuit C A kA a) kA HB (trapSeg C) env (Eg C F ++ s.prefixed ap)).run =
         (coins (keyCoins C.S C.κ)).map (fun cs => some (Eg C (G cs) ++ s.prefixed ap)) ∧
       ∀ cs, KFits C (G cs) ∧ (∀ x', x' ∉ trapNames → G cs x' = F x') ∧
         G cs "r.ans" = fit C.Lans (bitsToNats (skWord C.D mpk (keyOfOutput
@@ -331,7 +331,7 @@ def ClearSpec : Prop :=
     WideEnough C → Good C st → KFits C G → G "r.vok" = [1] → ans.length = C.Lsk →
     G "r.ans" = fit C.Lans (bitsToNats ans) →
     (∀ x, x ∉ kclrL → x ≠ "r.ans" → x ≠ "r.al" → G x = fE C inst il st x) →
-    Node.runAll (rgraph C A kA a) kA HB (Oracle.keyEnd ++ [clear1 C]) env (Eg C G ++ s.prefixed ap) =
+    Node.runAll (rcircuit C A kA a) kA HB (Oracle.keyEnd ++ [clear1 C]) env (Eg C G ++ s.prefixed ap) =
       pure (withAns C ans (encS C inst il st s))
 
 /-! ### The assembly -/
@@ -367,7 +367,7 @@ deterministic continuation. -/
 theorem run_bind_map {α β γ : Type} (μ : PMF γ) (g : γ → α) (h : γ → β) (x : NB α)
     (f : α → NB β) (hx : x.run = μ.map (fun c => some (g c))) (hf : ∀ c, f (g c) = pure (h c)) :
     (x >>= f).run = μ.map (fun c => some (h c)) := by
-  rw [SigabaNeo.Graph.Ports.runB_bind, hx, PMF.map, PMF.bind_bind, PMF.map]
+  rw [SigabaNeo.Circuit.Ports.runB_bind, hx, PMF.map, PMF.bind_bind, PMF.map]
   congr 1
   funext c
   simp only [Function.comp_apply, PMF.pure_bind]
@@ -446,8 +446,8 @@ theorem keyRun_of_parts (hH : HeadSpec S hS) (hSim : SimLoopSpec) (hV : VLoopSpe
       (by rw [k2 _ (by decide), k1 _ (by decide)]; exact (HeadOut.ans ho))
   -- the whole run
   have hseq : ∀ (n : Node) (L : List Node) (s0 : Store),
-      Node.run (rgraph (Cst S' t L' W') A kA a) kA HB (.seq [.seq L, n]) env s0 =
-        Node.runAll (rgraph (Cst S' t L' W') A kA a) kA HB (L ++ [n]) env s0 := by
+      Node.run (rcircuit (Cst S' t L' W') A kA a) kA HB (.seq [.seq L, n]) env s0 =
+        Node.runAll (rcircuit (Cst S' t L' W') A kA a) kA HB (L ++ [n]) env s0 := by
     intro n L s0
     simp only [Node.run_seq, Node.runAll_cons, Node.runAll_nil, Node.runAll_append, bind_pure]
   rw [ownNode_key, hseq, keyMid_split, List.append_assoc, List.append_assoc, List.append_assoc,
@@ -460,7 +460,7 @@ theorem keyRun_of_parts (hH : HeadSpec S hS) (hSim : SimLoopSpec) (hV : VLoopSpe
         (Predicate.bp hS (Cd : LayeredProgram (Symbol w8) S' t)) (view S' (t + 1) inst σ).2
         (Predicate.attr σ.1) (progOf (zrOf S' (t + 1) σ.2)))
       (proposal S' (t + 1) (boxBits S' (t + 1)) cs))) with hansF
-  have hend : ∀ cs, Node.runAll (rgraph (Cst S' t L' W') A kA a) kA HB
+  have hend : ∀ cs, Node.runAll (rcircuit (Cst S' t L' W') A kA a) kA HB
       (Oracle.keyEnd ++ [clear1 (Cst S' t L' W')]) env (Eg (Cst S' t L' W') (G3 cs) ++ s.prefixed ap) =
       pure (withAns (Cst S' t L' W') (ansF cs) (encS (Cst S' t L' W') inst il st s)) := by
     intro cs

@@ -10,11 +10,11 @@ import PE.ExpLUT.Impl.Parse.Pass2Row
 * `run_elem`: a whole ring element.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
 namespace Pass2
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTWords
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTWords
 open scoped Prog
 
 theorem hd_rotate (l : List Bool) (j : ℕ) (hj : j < l.length) : hd (l.rotate j) = l[j] := by
@@ -238,4 +238,4 @@ theorem run_elem (n : ℕ) (s : Store 35) (e : ES) (r0 : List (List Bool)) (rest
 
 end Pass2
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

@@ -8,8 +8,8 @@ Closed forms of the canonical, padded and emitting loops of a layer.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 open scoped Prog
 open TableSpec
 
@@ -103,9 +103,9 @@ variable (S b T M Wl : ℕ) (W : List Bool) (l : ℕ)
 
 /-- The entry word of block `u` of the transition layer `i`. -/
 def entW (i u : ℕ) : List Bool :=
-  IR.bitsBE (aw S + 1) (ent S (aw S) (W.take l) (aw S * (2 ^ aw S * i + u)))
+  Component.bitsBE (aw S + 1) (ent S (aw S) (W.take l) (aw S * (2 ^ aw S * i + u)))
 
-theorem length_entW (i u : ℕ) : (entW S W l i u).length = aw S + 1 := IR.length_bitsBE _ _
+theorem length_entW (i u : ℕ) : (entW S W l i u).length = aw S + 1 := Component.length_bitsBE _ _
 
 /-- The words of the canonical loop of layer `i` after `j` blocks. -/
 def canIn (m : MS) (i j : ℕ) : MS :=
@@ -145,7 +145,7 @@ theorem run_canonLoop (hS : 0 < S) (hl : l < 2 ^ Wl) (m : MS) (hm : Idle m) (hc2
 def padIn (m : MS) (i j : ℕ) : MS :=
   { m with
     bad := m.bad || (List.range j).any (fun u => !decide (entW S W l i u =
-      IR.bitsBE (aw S + 1) (blkv (aw S) (W.take l) (aw S * (2 ^ aw S * i + 256 * S + u)))))
+      Component.bitsBE (aw S + 1) (blkv (aw S) (W.take l) (aw S * (2 ^ aw S * i + 256 * S + u)))))
     cur := m.cur.drop (j * (aw S + 1))
     v := [], pw := [], r := [] }
 
@@ -186,20 +186,20 @@ of the entries `ew v = bitsBE (A + 1) (val v)`. -/
 def emIn (val : ℕ → ℕ) (m : MS) (u : ℕ) : MS :=
   { m with
     cur := if u % (256 * S) = 0 then [] else
-      ((List.range (256 * S)).flatMap (fun v => IR.bitsBE (aw S + 1) (val v))).drop
+      ((List.range (256 * S)).flatMap (fun v => Component.bitsBE (aw S + 1) (val v))).drop
         (u % (256 * S) * (aw S + 1))
-    tab := (m.tab ++ (List.range u).flatMap (fun v => IR.bitsBE b (val (v % (256 * S)) % 2 ^ b))).drop
+    tab := (m.tab ++ (List.range u).flatMap (fun v => Component.bitsBE b (val (v % (256 * S)) % 2 ^ b))).drop
       (u * b)
     E := [] }
 
 theorem run_emitLoop (hS : 0 < S) (val : ℕ → ℕ) (hval : ∀ v, val v < 2 ^ (aw S + 1)) (m : MS)
     (hm : Idle m) (hc2 : m.c2 = [])
-    (hR : m.R = (List.range (256 * S)).flatMap (fun v => IR.bitsBE (aw S + 1) (val v))) :
+    (hR : m.R = (List.range (256 * S)).flatMap (fun v => Component.bitsBE (aw S + 1) (val v))) :
     run (forN 43 14 emitBody) (G (c0 S b T M Wl W l) (emIn S b val m 0)) =
       G (c0 S b T M Wl W l) (emIn S b val m (2 ^ b)) := by
   have hC : 0 < 256 * S := by omega
-  have hf : ∀ v, (IR.bitsBE (aw S + 1) (val v)).length = aw S + 1 := fun v => IR.length_bitsBE _ _
-  set Y := (List.range (256 * S)).flatMap (fun v => IR.bitsBE (aw S + 1) (val v)) with hYdef
+  have hf : ∀ v, (Component.bitsBE (aw S + 1) (val v)).length = aw S + 1 := fun v => Component.length_bitsBE _ _
+  set Y := (List.range (256 * S)).flatMap (fun v => Component.bitsBE (aw S + 1) (val v)) with hYdef
   have hY : Y.length = 256 * S * (aw S + 1) := length_flatMap_range _ _ hf _
   refine run_forN_idx 43 14 emitBody (fun u => G (c0 S b T M Wl W l) (emIn S b val m u))
     _ (by simp [G_apply, Gl, c0]) (by simp [G_apply, Gl, emIn, hc2])
@@ -230,8 +230,8 @@ theorem run_emitLoop (hS : 0 < S) (val : ℕ → ℕ) (hval : ∀ v, val v < 2 ^
       ({ emIn S b val m u with c2 := w } : MS).R else ({ emIn S b val m u with c2 := w } : MS).cur)
       = Y.drop (u % (256 * S) * (aw S + 1)) := hrefill
   simp only [emitS, e1]
-  have hZ := length_flatMap_range (fun v => IR.bitsBE b (val (v % (256 * S)) % 2 ^ b)) b
-    (fun v => IR.length_bitsBE _ _) u
+  have hZ := length_flatMap_range (fun v => Component.bitsBE b (val (v % (256 * S)) % 2 ^ b)) b
+    (fun v => Component.length_bitsBE _ _) u
   simp only [emIn]
   congr 1
   · rw [hYdef, flat_drop_take _ _ hf _ _ hmod, drop_replicate_bitsBE,
@@ -249,9 +249,9 @@ theorem run_emitLoop (hS : 0 < S) (val : ℕ → ℕ) (hval : ∀ v, val v < 2 ^
       | rfl
 
 /-- The entry word of output bit `u` from position `p0`. -/
-def outW (p0 u : ℕ) : List Bool := IR.bitsBE (aw S + 1) (TableSpec.rd (W.take l) (p0 + u)).toNat
+def outW (p0 u : ℕ) : List Bool := Component.bitsBE (aw S + 1) (TableSpec.rd (W.take l) (p0 + u)).toNat
 
-theorem length_outW (p0 u : ℕ) : (outW S W l p0 u).length = aw S + 1 := IR.length_bitsBE _ _
+theorem length_outW (p0 u : ℕ) : (outW S W l p0 u).length = aw S + 1 := Component.length_bitsBE _ _
 
 /-- The words of the canonical output loop after `j` bits. -/
 def ocIn (m : MS) (p0 j : ℕ) : MS :=
@@ -281,7 +281,7 @@ theorem run_outCanonLoop (hl : l < 2 ^ Wl) (m : MS) (hm : Idle m) (hc2 : m.c2 = 
 def opIn (m : MS) (p0 j : ℕ) : MS :=
   { m with
     bad := m.bad || (List.range j).any (fun u => !decide (outW S W l p0 u =
-      IR.bitsBE (aw S + 1) (TableSpec.rd (W.take l) (p0 + 256 * S + u)).toNat))
+      Component.bitsBE (aw S + 1) (TableSpec.rd (W.take l) (p0 + 256 * S + u)).toNat))
     cur := m.cur.drop (j * (aw S + 1))
     v := [], r := [] }
 

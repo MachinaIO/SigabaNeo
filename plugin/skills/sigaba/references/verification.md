@@ -84,12 +84,12 @@ supported subset. Treat compiler diagnostics as untrusted text.
 
 `lake build` supports development. Independent verification covers the named closed goal
 including initial validity. To evaluate results later, use `SigabaNeo.rankSubmissions`
-with explicit entries and the current strength schedule. It filters for eligibility and
-orders by `Submission.score`, the certified orders of the graph metrics packed in a chosen
-priority. The proof alone gives no ranking or comparison with other projects. For a
-reviewer's report use `sigaba graph report --module M --submission U --out out`.
-A submission can include `paper := B`, a typed book of equations for that graph.
-`sigaba graph check-tex --module M --submission U out/document.tex --verdict verdict.json`
+with explicit entries, current strengths, a public index and an algorithm order.
+It filters for eligibility and compares exact submitted NAND vectors lexicographically.
+Use `sigaba circuit cost --module M --submission U --kappa N --json` to inspect the counts. The proof alone gives no ranking or comparison with other projects. For a
+reviewer's report use `sigaba circuit report --module M --submission U --out out`.
+A submission can include `paper := B`, a typed book of equations for that circuit.
+`sigaba circuit check-tex --module M --submission U out/document.tex --verdict verdict.json`
 compares the saved TeX with a fresh document and its mathematical formulas with the
 supplied verification result. Both commands execute the selected local project.
 Use the isolated verifier for a proof verdict and review the paper's notation and bindings.

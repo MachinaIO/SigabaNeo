@@ -6,8 +6,8 @@ import PE.ExpLUT.Impl.LutBlocks
 
 namespace AdvancedCryptography.ExpLUT.Arch.LutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith
 
 /-- Equality of stores given by updates on concrete tapes. -/
 macro "store_eq" : tactic =>
@@ -17,10 +17,10 @@ section
 
 variable {n N : ℕ}
 
-theorem run_addN (X : Tape.Store 68) {x : ℕ} (hV : X tV = IR.bitsBE (n + 1) x)
-    (hN : X tNw = IR.bitsBE (n + 1) N) (hlt : x + N < 2 ^ (n + 1)) :
+theorem run_addN (X : Tape.Store 68) {x : ℕ} (hV : X tV = Component.bitsBE (n + 1) x)
+    (hN : X tNw = Component.bitsBE (n + 1) N) (hlt : x + N < 2 ^ (n + 1)) :
     run (.ifBit tZ (add tV tNw) (.prim (.carry keepOp tV tNw))) X =
-      Function.update X tV (IR.bitsBE (n + 1) (x + if hd (X tZ) then N else 0)) := by
+      Function.update X tV (Component.bitsBE (n + 1) (x + if hd (X tZ) then N else 0)) := by
   rw [run_ifBit]
   cases hd (X tZ)
   · simp [run_prim, Prim.apply, hV, carryOp_keepOp]
@@ -28,10 +28,10 @@ theorem run_addN (X : Tape.Store 68) {x : ℕ} (hV : X tV = IR.bitsBE (n + 1) x)
     rw [carryOp_add_bitsBE hlt]
 
 theorem run_iV (s : Tape.Store 68) {e o : ℕ} (h2N : 2 * N < 2 ^ n) (he : e < 2 * N)
-    (ho : o < 2 * N) (hEw : s tEw = IR.bitsBE (n + 1) e) (hO : s tO = IR.bitsBE (n + 1) o)
-    (hM2 : s tM2 = IR.bitsBE (n + 1) (2 * N)) (hNw : s tNw = IR.bitsBE (n + 1) N) :
+    (ho : o < 2 * N) (hEw : s tEw = Component.bitsBE (n + 1) e) (hO : s tO = Component.bitsBE (n + 1) o)
+    (hM2 : s tM2 = Component.bitsBE (n + 1) (2 * N)) (hNw : s tNw = Component.bitsBE (n + 1) N) :
     run iV s = Function.update (Function.update (Function.update s tDs []) tV
-      (IR.bitsBE (n + 1) (((e + o) % (2 * N) + (if hd (s tZ) then N else 0)) % (2 * N))))
+      (Component.bitsBE (n + 1) (((e + o) % (2 * N) + (if hd (s tZ) then N else 0)) % (2 * N))))
         tZ (s tZ).tail := by
   have hp : 2 ^ (n + 1) = 2 * 2 ^ n := by ring
   simp only [iV, run_seqs_cons, run_seqs_nil]
@@ -48,7 +48,7 @@ theorem run_iV (s : Tape.Store 68) {e o : ℕ} (h2N : 2 * N < 2 ^ n) (he : e < 2
   store_eq
 
 /-- The difference word of two values on `n + 1` bits. -/
-def subW (n a b : ℕ) : List Bool := (carryOp subBit (IR.bitsBE (n + 1) a) (IR.bitsBE (n + 1) b)).2
+def subW (n a b : ℕ) : List Bool := (carryOp subBit (Component.bitsBE (n + 1) a) (Component.bitsBE (n + 1) b)).2
 
 @[simp] theorem length_subW (n a b : ℕ) : (subW n a b).length = n + 1 := by simp [subW]
 
@@ -76,8 +76,8 @@ theorem run_condAddW (X : Tape.Store 68) {K a p : ℕ} (A : Fin 68) (ha : a < 2 
 theorem run_iHalf (s : Tape.Store 68) (T A : Fin 68) {K v t a p : ℕ} (hv : v < 2 ^ n)
     (ht : t < 2 ^ n) (ha : a < 2 ^ K) (hp : p < 2 ^ K)
     (hT1 : T ≠ tD1) (hT2 : T ≠ tD2) (hA1 : A ≠ tD1) (hA2 : A ≠ tD2) (hAP : A ≠ tP)
-    (hV : s tV = IR.bitsBE (n + 1) v)
-    (hT : s T = IR.bitsBE (n + 1) t) (hA : s A = wide K a) (hP : s tP = wide K p)
+    (hV : s tV = Component.bitsBE (n + 1) v)
+    (hT : s T = Component.bitsBE (n + 1) t) (hA : s A = wide K a) (hP : s tP = wide K p)
     (hTOP : s tTOP = topM K) (hLOW : s tLOW = lowM K) :
     run (iHalf T A) s = Function.update (Function.update (Function.update
       (Function.update s tD1 (subW n v t)) tD2 (subW n t v)) tDk
@@ -107,8 +107,8 @@ theorem run_iHalf (s : Tape.Store 68) (T A : Fin 68) {K v t a p : ℕ} (hv : v <
   simp only [hV, hT, subW]
 
 theorem run_iAdd (s : Tape.Store 68) {K v t a p : ℕ} (hN2 : 2 * N < 2 ^ n) (hv : v < 2 * N)
-    (ht : t < N) (ha : a < 2 ^ K) (hp : p < 2 ^ K) (hV : s tV = IR.bitsBE (n + 1) v)
-    (hT : s tTt = IR.bitsBE (n + 1) t) (hTN : s tTN = IR.bitsBE (n + 1) (t + N))
+    (ht : t < N) (ha : a < 2 ^ K) (hp : p < 2 ^ K) (hV : s tV = Component.bitsBE (n + 1) v)
+    (hT : s tTt = Component.bitsBE (n + 1) t) (hTN : s tTN = Component.bitsBE (n + 1) (t + N))
     (hA : s tAw = wide K a) (hP : s tP = wide K p) (hTOP : s tTOP = topM K)
     (hLOW : s tLOW = lowM K) :
     run iAdd s = Function.update (Function.update (Function.update (Function.update
@@ -151,14 +151,14 @@ theorem run_iAdd (s : Tape.Store 68) {K v t a p : ℕ} (hN2 : 2 * N < 2 ^ n) (hv
   store_eq
 
 theorem run_iOff (X : Tape.Store 68) {nk o : ℕ} (h2N : 2 * N < 2 ^ n) (hnk : nk < 2 * N)
-    (ho : o < 2 * N) (hZw : X tZw = IR.bitsBE (n + 1) 0) (hNK : X tNK = IR.bitsBE (n + 1) nk)
-    (hO : X tO = IR.bitsBE (n + 1) o) (hM2 : X tM2 = IR.bitsBE (n + 1) (2 * N)) :
+    (ho : o < 2 * N) (hZw : X tZw = Component.bitsBE (n + 1) 0) (hNK : X tNK = Component.bitsBE (n + 1) nk)
+    (hO : X tO = Component.bitsBE (n + 1) o) (hM2 : X tM2 = Component.bitsBE (n + 1) (2 * N)) :
     run iOff X = Function.update (Function.update (Function.update (Function.update X
-      tNKs (IR.bitsBE (n + 1) (if X tC2 = [] then 0 else nk))) tDp [])
-        tO (IR.bitsBE (n + 1) ((o + if X tC2 = [] then 0 else nk) % (2 * N)))) tC2 (X tC2).tail := by
+      tNKs (Component.bitsBE (n + 1) (if X tC2 = [] then 0 else nk))) tDp [])
+        tO (Component.bitsBE (n + 1) ((o + if X tC2 = [] then 0 else nk) % (2 * N)))) tC2 (X tC2).tail := by
   simp only [iOff, run_seqs_cons, run_seqs_nil, run_ifBlank]
   have key : (if X tC2 = [] then run (.prim (.copy tNKs tZw)) X else run (.prim (.copy tNKs tNK)) X) =
-      Function.update X tNKs (IR.bitsBE (n + 1) (if X tC2 = [] then 0 else nk)) := by
+      Function.update X tNKs (Component.bitsBE (n + 1) (if X tC2 = [] then 0 else nk)) := by
     split_ifs <;> simp [hZw, hNK]
   rw [key]
   rw [run_addModB' (by decide) (by decide) (by decide) _ (n := n) (a := o)
@@ -211,22 +211,22 @@ theorem run_iBody (X : Tape.Store 68) {K e a o p t nk : ℕ} (hN : 0 < N) (h2N :
     (he : e < 2 * N) (ha : a < 2 ^ K) (ho : o < 2 * N) (hp : p < 2 ^ K) (ht : t < N)
     (hnk : nk < 2 * N) (hCl : X tCl = [])
     (hTw : (X tTw).length = n + 1) (hTa : (X tTa).length = K + 1)
-    (hTEl : n + 1 ≤ (X tTE).length) (hTE : (X tTE).take (n + 1) = IR.bitsBE (n + 1) e)
+    (hTEl : n + 1 ≤ (X tTE).length) (hTE : (X tTE).take (n + 1) = Component.bitsBE (n + 1) e)
     (hTAl : K + 1 ≤ (X tTA).length) (hTA : (X tTA).take (K + 1) = wide K a)
     (hEw : X tEw = List.replicate (n + 1) false) (hAw : X tAw = List.replicate (K + 1) false)
     (hV : X tV = List.replicate (n + 1) false) (hD1 : X tD1 = List.replicate (n + 1) false)
     (hD2 : X tD2 = List.replicate (n + 1) false) (hNKs : X tNKs = List.replicate (n + 1) false)
     (hAn : X tAn = List.replicate (K + 1) false) (hDk : X tDk = List.replicate (K + 1) false)
     (hDs : X tDs = []) (hDp : X tDp = [])
-    (hO : X tO = IR.bitsBE (n + 1) o) (hM2 : X tM2 = IR.bitsBE (n + 1) (2 * N))
-    (hNw : X tNw = IR.bitsBE (n + 1) N) (hT : X tTt = IR.bitsBE (n + 1) t)
-    (hTN : X tTN = IR.bitsBE (n + 1) (t + N)) (hZw : X tZw = IR.bitsBE (n + 1) 0)
-    (hNK : X tNK = IR.bitsBE (n + 1) nk) (hP : X tP = wide K p)
+    (hO : X tO = Component.bitsBE (n + 1) o) (hM2 : X tM2 = Component.bitsBE (n + 1) (2 * N))
+    (hNw : X tNw = Component.bitsBE (n + 1) N) (hT : X tTt = Component.bitsBE (n + 1) t)
+    (hTN : X tTN = Component.bitsBE (n + 1) (t + N)) (hZw : X tZw = Component.bitsBE (n + 1) 0)
+    (hNK : X tNK = Component.bitsBE (n + 1) nk) (hP : X tP = wide K p)
     (hTOP : X tTOP = topM K) (hLOW : X tLOW = lowM K) :
     run iBody X = Function.update (Function.update (Function.update (Function.update
       (Function.update (Function.update X
         tTE (rot (n + 1) (X tTE))) tTA (rot (K + 1) (X tTA)))
-        tO (IR.bitsBE (n + 1) ((o + if X tC2 = [] then 0 else nk) % (2 * N))))
+        tO (Component.bitsBE (n + 1) ((o + if X tC2 = [] then 0 else nk) % (2 * N))))
         tC2 (X tC2).tail) tZ (X tZ).tail)
         tP (wide K (pI K a p (vI N e o (hd (X tZ))) t N)) := by
   simp only [iBody, run_seqs_cons, run_seqs_nil]

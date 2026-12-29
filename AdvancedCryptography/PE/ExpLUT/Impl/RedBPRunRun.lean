@@ -15,29 +15,29 @@ The state before step `i` (`mi`): the table and attribute bits from block `i` on
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTRed SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTRed SigabaNeo.ComponentMachines.ExpLUTArith
 
 namespace BPRunTM
 
 /-! ### Words -/
 
-theorem bitsBE_zero' (w : ℕ) : IR.bitsBE w 0 = Z w :=
+theorem bitsBE_zero' (w : ℕ) : Component.bitsBE w 0 = Z w :=
   (eq_bitsBE (by simp) (ExpLUTWords.bitsVal_replicate_false w)).symm
 
 theorem length_O (b : ℕ) : (O b).length = b := by simp
 
 theorem drop_flatMap_bitsBE (w : ℕ) : ∀ (xs : List ℕ) (n : ℕ),
-    (xs.flatMap (IR.bitsBE w)).drop (n * w) = (xs.drop n).flatMap (IR.bitsBE w)
+    (xs.flatMap (Component.bitsBE w)).drop (n * w) = (xs.drop n).flatMap (Component.bitsBE w)
   | [], n => by simp
   | x :: xs, 0 => by simp
   | x :: xs, n + 1 => by
     rw [List.flatMap_cons, show (n + 1) * w = w + n * w by ring, ← List.drop_drop,
-      List.drop_left' (IR.length_bitsBE _ _), drop_flatMap_bitsBE w xs n]
+      List.drop_left' (Component.length_bitsBE _ _), drop_flatMap_bitsBE w xs n]
     simp
 
 theorem length_flatMap_bitsBE (w : ℕ) (xs : List ℕ) :
-    (xs.flatMap (IR.bitsBE w)).length = xs.length * w := by
+    (xs.flatMap (Component.bitsBE w)).length = xs.length * w := by
   induction xs with
   | nil => simp
   | cons x xs ih => simp [ih]; ring
@@ -47,14 +47,14 @@ theorem mod_add_mod' (a c M : ℕ) : (a % M + c) % M = (a + c) % M := by
   rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
 
 /-- A register of width `b` holding `v`, as the word of `v`. -/
-theorem eq_bitsBE' {l : List Bool} {b : ℕ} (hl : l.length = b) : l = IR.bitsBE b (bitsVal l) :=
+theorem eq_bitsBE' {l : List Bool} {b : ℕ} (hl : l.length = b) : l = Component.bitsBE b (bitsVal l) :=
   (bitsBE_bitsVal hl).symm
 
 /-- The sum of two registers of width `b`. -/
 theorem add_bitsBE (b x y : ℕ) :
-    (carryOp addBit (IR.bitsBE b x) (IR.bitsBE b y)).2 = IR.bitsBE b (x + y) := by
+    (carryOp addBit (Component.bitsBE b x) (Component.bitsBE b y)).2 = Component.bitsBE b (x + y) := by
   rw [eq_bitsBE' (l := (carryOp addBit _ _).2) (b := b) (by simp), bitsVal_add _ _ (by simp),
-    bitsVal_bitsBE, bitsVal_bitsBE, IR.length_bitsBE, ← Nat.add_mod, bitsBE_mod']
+    bitsVal_bitsBE, bitsVal_bitsBE, Component.length_bitsBE, ← Nat.add_mod, bitsBE_mod']
 
 theorem bitsVal_O {b : ℕ} (hb : 0 < b) : bitsVal (O b) = 1 := by
   obtain ⟨c, rfl⟩ : ∃ c, b = c + 1 := ⟨b - 1, by omega⟩
@@ -63,7 +63,7 @@ theorem bitsVal_O {b : ℕ} (hb : 0 < b) : bitsVal (O b) = 1 := by
     ExpLUTWords.bitsVal_replicate_false]
   rfl
 
-theorem O_eq {b : ℕ} (hb : 0 < b) : O b = IR.bitsBE b 1 := eq_bitsBE (by simp) (bitsVal_O hb)
+theorem O_eq {b : ℕ} (hb : 0 < b) : O b = Component.bitsBE b 1 := eq_bitsBE (by simp) (bitsVal_O hb)
 
 /-! ### Horner rounds -/
 
@@ -71,7 +71,7 @@ variable (c : Cs)
 
 /-- The state after `j` Horner rounds over the bits `Y`, with `sb = S mod 2^b`. -/
 def hornerS (b s' : ℕ) (Y : List Bool) (m : MS) (j : ℕ) : MS :=
-  { m with xbc := Y.drop j, acc := IR.bitsBE b (s' * bitsVal ((Y ++ Z 8).take j) % 2 ^ b) }
+  { m with xbc := Y.drop j, acc := Component.bitsBE b (s' * bitsVal ((Y ++ Z 8).take j) % 2 ^ b) }
 
 theorem hd_take_one (l : List Bool) : hd (l.take 1) = hd l := by cases l <;> rfl
 
@@ -87,7 +87,7 @@ theorem hd_drop_pad {Y : List Bool} {j : ℕ} (hj : j < 8) :
     obtain ⟨c, hc⟩ : ∃ c, 8 - (j - Y.length) = c + 1 := ⟨8 - (j - Y.length) - 1, by omega⟩
     rw [hc]; rfl
 
-theorem horner_step {b s' : ℕ} (_hs : s' < 2 ^ b) (hsb : c.sb = IR.bitsBE b s') (Y : List Bool)
+theorem horner_step {b s' : ℕ} (_hs : s' < 2 ^ b) (hsb : c.sb = Component.bitsBE b s') (Y : List Bool)
     (m : MS) {j : ℕ} (hj : j < 8) :
     hstep c (hornerS b s' Y m j) = hornerS b s' Y m (j + 1) := by
   have hl : j < (Y ++ Z 8).length := by simp; omega
@@ -96,9 +96,9 @@ theorem horner_step {b s' : ℕ} (_hs : s' < 2 ^ b) (hsb : c.sb = IR.bitsBE b s'
   rw [take_succ_hd hl, bitsVal_append_one, ← hd_drop_pad hj]
   set v := bitsVal ((Y ++ Z 8).take j)
   set x := hd (Y.drop j)
-  have e1 : (IR.bitsBE b (s' * v % 2 ^ b) ++ [false]).tail = IR.bitsBE b (2 * (s' * v)) := by
+  have e1 : (Component.bitsBE b (s' * v % 2 ^ b) ++ [false]).tail = Component.bitsBE b (2 * (s' * v)) := by
     rw [eq_bitsBE' (l := (_ ++ [false]).tail) (b := b) (by simp), bitsVal_sin_false,
-      bitsVal_bitsBE, IR.length_bitsBE, Nat.mod_mod, Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod,
+      bitsVal_bitsBE, Component.length_bitsBE, Nat.mod_mod, Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod,
       bitsBE_mod']
   rw [e1]
   have e2 : s' * (2 * v + x.toNat) = 2 * (s' * v) + s' * x.toNat := by ring
@@ -107,7 +107,7 @@ theorem horner_step {b s' : ℕ} (_hs : s' < 2 ^ b) (hsb : c.sb = IR.bitsBE b s'
   · simp
   · rw [add_bitsBE]; simp
 
-theorem horner_iter {b s' : ℕ} (hs : s' < 2 ^ b) (hsb : c.sb = IR.bitsBE b s') (Y : List Bool)
+theorem horner_iter {b s' : ℕ} (hs : s' < 2 ^ b) (hsb : c.sb = Component.bitsBE b s') (Y : List Bool)
     (m : MS) (hY : m.xbc = Y) (ha : m.acc = Z b) :
     ∀ j ≤ 8, (hstep c)^[j] m = hornerS b s' Y m j
   | 0, _ => by
@@ -151,12 +151,12 @@ def selc (b uv j : ℕ) : ℕ := min (j - uv * b) b
 def scanS (b uv : ℕ) (blk : List Bool) (m : MS) (j : ℕ) : MS :=
   { m with
     tabc := blk.drop j
-    c := IR.bitsBE b (j / b)
+    c := Component.bitsBE b (j / b)
     r := rot (j % b) (O b)
     z := (m.z ++ (blk.drop (uv * b)).take (selc b uv j)).drop (selc b uv j) }
 
 theorem scan_step {b uv : ℕ} (hob : c.ob = O b) (blk : List Bool) (m : MS)
-    (hu : m.u = IR.bitsBE b uv) (huv : uv < 2 ^ b) (hblk : b * 2 ^ b ≤ blk.length) {j : ℕ}
+    (hu : m.u = Component.bitsBE b uv) (huv : uv < 2 ^ b) (hblk : b * 2 ^ b ≤ blk.length) {j : ℕ}
     (hj : j < b * 2 ^ b) :
     sstep c (scanS b uv blk m j) = scanS b uv blk m (j + 1) := by
   have hb : 0 < b := by
@@ -184,7 +184,7 @@ theorem scan_step {b uv : ℕ} (hob : c.ob = O b) (blk : List Bool) (m : MS)
       simp only [decide_eq_true ((bitsBE_eq_bitsBE_iff hjb huv).mpr hsel), ↓reduceIte]
       rw [hs1, hs2,
         ← shift_take_succ _ _ hx, List.drop_drop, show uv * b + (j - uv * b) = j by omega]
-    · have hne : decide (IR.bitsBE b (j / b) = IR.bitsBE b uv) = false := by
+    · have hne : decide (Component.bitsBE b (j / b) = Component.bitsBE b uv) = false := by
         simpa using fun h => hsel ((bitsBE_eq_bitsBE_iff hjb huv).mp h)
       simp only [hne, Bool.false_eq_true, ↓reduceIte]
       have : selc b uv (j + 1) = selc b uv j := by
@@ -211,7 +211,7 @@ theorem scan_step {b uv : ℕ} (hob : c.ob = O b) (blk : List Bool) (m : MS)
     · rw [(d2 h).2]
 
 theorem scan_iter {b uv : ℕ} (hob : c.ob = O b) (blk : List Bool) (m : MS)
-    (hu : m.u = IR.bitsBE b uv) (huv : uv < 2 ^ b) (hblk : b * 2 ^ b ≤ blk.length) :
+    (hu : m.u = Component.bitsBE b uv) (huv : uv < 2 ^ b) (hblk : b * 2 ^ b ≤ blk.length) :
     ∀ j ≤ b * 2 ^ b, (sstep c)^[j] (scanS b uv blk m 0) = scanS b uv blk m j
   | 0, _ => rfl
   | j + 1, hj => by
@@ -238,19 +238,19 @@ theorem scanS_end {b uv : ℕ} (blk : List Bool) (m : MS) (hz : m.z.length = b)
     omega
   rw [e1, List.drop_left' hz]
   rcases Nat.eq_zero_or_pos b with hb | hb
-  · subst hb; simp [rot_zero, IR.bitsBE]
+  · subst hb; simp [rot_zero, Component.bitsBE]
   · rw [Nat.mul_div_cancel_left _ hb, Nat.mul_mod_right, rot_zero, ← bitsBE_mod', Nat.mod_self,
       bitsBE_zero']
 
 /-! ### One step -/
 
-theorem bitsBE_congr {b A B : ℕ} (h : A % 2 ^ b = B % 2 ^ b) : IR.bitsBE b A = IR.bitsBE b B := by
+theorem bitsBE_congr {b A B : ℕ} (h : A % 2 ^ b = B % 2 ^ b) : Component.bitsBE b A = Component.bitsBE b B := by
   rw [← bitsBE_mod', h, bitsBE_mod']
 
 theorem xb_take (xb : List ℕ) (hxb : ∀ y ∈ xb, y < 2 ^ 8) (i : ℕ) :
-    bitsVal (((xb.flatMap (IR.bitsBE 8)).drop (8 * i) ++ Z 8).take 8) = xb.getD i 0 := by
+    bitsVal (((xb.flatMap (Component.bitsBE 8)).drop (8 * i) ++ Z 8).take 8) = xb.getD i 0 := by
   by_cases hi : i < xb.length
-  · have hl : 8 ≤ ((xb.flatMap (IR.bitsBE 8)).drop (8 * i)).length := by
+  · have hl : 8 ≤ ((xb.flatMap (Component.bitsBE 8)).drop (8 * i)).length := by
       rw [List.length_drop, length_flatMap_bitsBE]; omega
     rw [List.take_append_of_le_length hl, mul_comm, take_drop_flatMap_bitsBE 8 xb i hi,
       bitsVal_bitsBE, Nat.mod_eq_of_lt (by rw [List.getD_eq_getElem _ _ hi]; exact hxb _ (List.getElem_mem hi))]
@@ -259,7 +259,7 @@ theorem xb_take (xb : List ℕ) (hxb : ∀ y ∈ xb, y < 2 ^ 8) (i : ℕ) :
 
 /-- The fixed words of the steps. -/
 structure CsOk (c : Cs) (S b : ℕ) : Prop where
-  sb : c.sb = IR.bitsBE b (S % 2 ^ b)
+  sb : c.sb = Component.bitsBE b (S % 2 ^ b)
   ub : c.ub.length = b
   zb : c.zb = Z b
   ob : c.ob = O b
@@ -277,17 +277,17 @@ abbrev uf (i : ℕ) : ℕ := (zf S b tab xb i + S * xb.getD i 0) % 2 ^ b
 
 /-- The output `u` before step `i`. -/
 def uoF (i : ℕ) : List Bool :=
-  Z ((T - i) * b) ++ ((List.range i).map (uf S b tab xb)).flatMap (IR.bitsBE b)
+  Z ((T - i) * b) ++ ((List.range i).map (uf S b tab xb)).flatMap (Component.bitsBE b)
 
 /-- The output `z` before step `i`. -/
 def zoF (i : ℕ) : List Bool :=
   Z ((T - i) * b) ++ Z b ++
-    ((List.range i).map fun j => zf S b tab xb (j + 1)).flatMap (IR.bitsBE b)
+    ((List.range i).map fun j => zf S b tab xb (j + 1)).flatMap (Component.bitsBE b)
 
 /-- The state before step `i`. -/
 def mi (i : ℕ) : MS :=
-  ⟨(tab.flatMap (IR.bitsBE b)).drop (i * (b * 2 ^ b)), (xb.flatMap (IR.bitsBE 8)).drop (8 * i),
-    IR.bitsBE b (zf S b tab xb i), Z b, [], Z b, O b, uoF S b T tab xb i, zoF S b T tab xb i⟩
+  ⟨(tab.flatMap (Component.bitsBE b)).drop (i * (b * 2 ^ b)), (xb.flatMap (Component.bitsBE 8)).drop (8 * i),
+    Component.bitsBE b (zf S b tab xb i), Z b, [], Z b, O b, uoF S b T tab xb i, zoF S b T tab xb i⟩
 
 theorem zf_lt (i : ℕ) : zf S b tab xb i < 2 ^ b := by
   cases i with
@@ -304,12 +304,12 @@ theorem shift_out {T i : ℕ} (hi : i < T) (F B : List Bool) :
     List.drop_left' (by simp)]
 
 theorem uoF_succ {i : ℕ} (hi : i < T) :
-    (uoF S b T tab xb i ++ IR.bitsBE b (uf S b tab xb i)).drop b = uoF S b T tab xb (i + 1) := by
+    (uoF S b T tab xb i ++ Component.bitsBE b (uf S b tab xb i)).drop b = uoF S b T tab xb (i + 1) := by
   rw [uoF, uoF, shift_out b hi, List.range_succ, List.map_append, List.flatMap_append]
   simp
 
 theorem zoF_succ {i : ℕ} (hi : i < T) :
-    (zoF S b T tab xb i ++ IR.bitsBE b (zf S b tab xb (i + 1))).drop b =
+    (zoF S b T tab xb i ++ Component.bitsBE b (zf S b tab xb (i + 1))).drop b =
       zoF S b T tab xb (i + 1) := by
   rw [zoF, zoF, List.append_assoc (Z ((T - i) * b)), shift_out b hi, List.range_succ,
     List.map_append, List.flatMap_append]
@@ -324,14 +324,14 @@ theorem step_mi (hc : CsOk c S b) (htl : tab.length = T * 2 ^ b)
     stepF c (mi S b T tab xb i) = mi S b T tab xb (i + 1) := by
   have hpos : 0 < 2 ^ b := by positivity
   have hs : S % 2 ^ b < 2 ^ b := Nat.mod_lt _ hpos
-  set XB := xb.flatMap (IR.bitsBE 8)
-  set TB := tab.flatMap (IR.bitsBE b)
+  set XB := xb.flatMap (Component.bitsBE 8)
+  set TB := tab.flatMap (Component.bitsBE b)
   set N := b * 2 ^ b
   -- the Horner rounds
   have h1 := horner_iter c hs hc.sb (XB.drop (8 * i)) (mi S b T tab xb i) rfl rfl 8 le_rfl
   -- the address
   set m1 := ustep (hornerS b (S % 2 ^ b) (XB.drop (8 * i)) (mi S b T tab xb i) 8)
-  have hu1 : m1.u = IR.bitsBE b (uf S b tab xb i) := by
+  have hu1 : m1.u = Component.bitsBE b (uf S b tab xb i) := by
     simp only [m1, ustep, hornerS, mi, XB, xb_take xb hxb i]
     rw [add_bitsBE, bitsBE_congr]
     rw [Nat.add_mod, Nat.mod_mod, Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod, ← Nat.add_mod]
@@ -349,14 +349,14 @@ theorem step_mi (hc : CsOk c S b) (htl : tab.length = T * 2 ^ b)
       exact Nat.mul_le_mul_right _ hi
     rw [Nat.add_mul, one_mul] at this
     omega
-  have hu2 : m2.u = IR.bitsBE b (uf S b tab xb i) := hu1
+  have hu2 : m2.u = Component.bitsBE b (uf S b tab xb i) := hu1
   have h4 : (sstep c)^[c.nb.length] m2 = scanS b (uf S b tab xb i) blk m2 N := by
     rw [hc.nb, ← scan_iter c hc.ob blk m2 hu2 huv hblk N le_rfl,
       scanS_zero blk m2 (by simp [m2, m1, ustep, hornerS, mi, blk, TB, N])
         (by simp [m2, m1, ustep, hornerS, mi]) (by simp [m2, m1, ustep, hornerS, mi])]
   have hz2 : m2.z.length = b := by simp [m2, m1, ustep, hornerS, mi]
   -- the entry
-  have hent : (blk.drop (uf S b tab xb i * b)).take b = IR.bitsBE b (zf S b tab xb (i + 1)) := by
+  have hent : (blk.drop (uf S b tab xb i * b)).take b = Component.bitsBE b (zf S b tab xb (i + 1)) := by
     have hl : uf S b tab xb i < (tab.drop (i * 2 ^ b)).length := by
       rw [List.length_drop, htl]
       have : (i + 1) * 2 ^ b ≤ T * 2 ^ b := Nat.mul_le_mul_right _ hi

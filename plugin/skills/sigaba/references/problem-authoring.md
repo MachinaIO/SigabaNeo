@@ -14,8 +14,8 @@ their effect on the statement to the author. Keep unresolved choices visible.
   allowed queries, repeated calls and abort conditions.
 - State each correctness and security requirement in words with its quantifier order.
   Include the resource model, probability bounds, asymptotic targets and the role of each
-  premise. Algorithms and adversaries are graph programs whose cost is computed from the
-  graph, so a problem never states algorithm costs; fix the input sizes, the encoding and
+  premise. Algorithms and adversaries are circuit programs whose cost is computed from the
+  circuit, so a problem never states algorithm costs; fix the input sizes, the encoding and
   the query charges of every allowed oracle (its `cost` block).
 - Check existing declarations for an exact match. Use `sigaba primitive` for the interface
   and requirements, then `sigaba problem` for the selected parameters, allowed oracles,

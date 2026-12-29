@@ -15,7 +15,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
 
 section Vals
 
@@ -172,7 +172,7 @@ macro "pst" : tactic => `(tactic| simp only [List.map_cons, List.map_nil, Size.e
 /-- **One pass** `t` of the automorphism loop. -/
 theorem bodyD_run (env : String → ℕ) {t : ℕ} (ht : t < C.D.b) {F : String → List ℕ}
     {σ : SB → ℕ → Rg C.D} (hrep : SRep C F σ) :
-    ∃ F', Node.run (rgraph C A kA a) kA HB (.seq (bodyDn C)) (bindVar env "t" t)
+    ∃ F', Node.run (rcircuit C A kA a) kA HB (.seq (bodyDn C)) (bindVar env "t" t)
         (Eg C F ++ s.prefixed ap) = pure (Eg C F' ++ s.prefixed ap) ∧
       ∃ σ', SRep C F' σ' ∧ DF C.D C.κ t σ σ' ∧
         ∀ x, (∀ b : SB, b.name ≠ x) → F' x = F x := by

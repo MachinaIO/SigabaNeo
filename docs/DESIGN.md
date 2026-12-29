@@ -15,17 +15,19 @@ Spec X (Registry.of X.assumptions) U.data ∧
   U.data.Valid (Registry.initial X.assumptions)
 ```
 
-`Spec` requires the generic rules of the implementation graph (`Implementation.Valid`),
-determinism of the algorithms whose signatures take no randomness, and every property
+`Spec` requires the generic rules of the implementation circuit (`Implementation.Valid`),
+agreement of each submitted NAND network with its source program for every
+index, input and reply, determinism of the algorithms whose signatures take
+no randomness, and every property
 under its own declared premises and for every allowed oracle implementation satisfying
-the oracle properties. It contains no cost claim: the cost metrics of the graph are
-computed from it ([GRAPH.md](GRAPH.md)) and compared outside the theorem. Initial validity checks the requested strengths against
+the oracle properties. It contains no cost claim: the cost metrics of the circuit are
+computed from it ([CIRCUIT.md](CIRCUIT.md)) and compared outside the theorem. Initial validity checks the requested strengths against
 the initial registry. It does not prove those premises. A conditional lemma can support
 this theorem, but the submission itself must be closed.
 
 [Standings](../SigabaNeo/Standings.lean) takes entries and a strength schedule explicitly.
-It orders eligible entries by the orders of their graph metrics, in a priority the user
-chooses. A later change can affect eligibility and order without changing the theorem of
+It orders eligible entries by exact submitted NAND counts at the chosen
+public index in the caller's priority order. A later change can affect eligibility and order without changing the theorem of
 `Spec`. Verification supplies neither a global ranking nor a claim about unrelated modules.
 
 ## Inputs and trust

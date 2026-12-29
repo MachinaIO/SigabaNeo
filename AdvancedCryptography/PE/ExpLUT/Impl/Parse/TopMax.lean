@@ -8,9 +8,9 @@ With `B = R N (K + Kp)` (the ballast) and
 `2 Bt + 20` (`maxLe_prog`).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.Graph
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.Circuit
 
 namespace ParseTM
 
@@ -71,7 +71,7 @@ theorem length_vR : (vR S k X L).flatten.length = RF S k * NF S k * KF S k := by
 
 theorem length_maskW_le (Kp : ℕ) (ok : Bool) (l : List (List Bool)) :
     (OutTM.maskW Kp ok l).length ≤ l.length * Kp :=
-  OutTM.length_flatMap_le Kp l _ fun x _ => by rw [IR.length_bitsBE]
+  OutTM.length_flatMap_le Kp l _ fun x _ => by rw [Component.length_bitsBE]
 
 theorem length_portRegs_le {mb K b N : ℕ} {a v : List (List Bool)}
     (ha : a.length = (mb + K + 1 + K * (2 * b) + K * (2 * b)) * N)
@@ -331,4 +331,4 @@ end MaxLeProg
 
 end ParseTM
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

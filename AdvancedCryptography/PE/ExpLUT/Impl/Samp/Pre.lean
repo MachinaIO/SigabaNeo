@@ -21,14 +21,14 @@ and leaves every other tape blank (`run_preBase`), in at most `100 (L + 1)²` st
 `L` on its word lengths (`time_preBase`).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTSamp
+namespace SigabaNeo.ComponentMachines.ExpLUTSamp
 
-open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 /-- A parameter in binary. -/
-def Wb (x : ℕ) : List Bool := Graph.IR.bitsBE (Nat.size x) x
+def Wb (x : ℕ) : List Bool := Circuit.Component.bitsBE (Nat.size x) x
 
-theorem length_Wb (x : ℕ) : (Wb x).length = Nat.size x := Graph.IR.length_bitsBE _ _
+theorem length_Wb (x : ℕ) : (Wb x).length = Nat.size x := Circuit.Component.length_bitsBE _ _
 
 theorem bitsVal_Wb (x : ℕ) : bitsVal (Wb x) = x := bitsVal_bitsBE_size x
 
@@ -264,4 +264,4 @@ theorem time_preBase :
 
 end Time
 
-end SigabaNeo.IRMachines.ExpLUTSamp
+end SigabaNeo.ComponentMachines.ExpLUTSamp

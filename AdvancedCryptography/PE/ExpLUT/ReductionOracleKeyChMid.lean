@@ -4,7 +4,7 @@ import PE.ExpLUT.RunStepEnv
 /-!
 # The key channel: the middle of `key` cannot fail
 
-`safe_keyMid`: the conditions `Arch.Safe` hold for every node of `keyMid C` on the virtual graph
+`safe_keyMid`: the conditions `Arch.Safe` hold for every node of `keyMid C` on the virtual circuit
 `oimp C`, in every environment (the sizes are constants, the loop variables are bound by the
 loops). The size inequalities are proved by `kc_arith`, the analogue of `Arch.sf_arith` with the
 equations `oenv_*` of the named sizes.
@@ -16,7 +16,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph Arch
+open SigabaNeo SigabaNeo.Circuit Arch
 
 theorem bpStates_lt (S b : ℕ) (tab xb : List ℕ) : ∀ i, bpStates S b tab xb i < 2 ^ b
   | 0 => Nat.two_pow_pos _
@@ -27,18 +27,18 @@ theorem outShape_BPRun (S b T k : ℕ) : OutShape BPRun [S, b, T, k] := by
   refine ⟨rfl, ?_⟩
   simp only [BPRun, List.zip_cons_cons, List.zip_nil_left, List.mem_cons, List.not_mem_nil,
     or_false, forall_eq_or_imp, forall_eq]
-  refine ⟨⟨by simp [IR.env, Arch.pt, Size.eval, par, List.lookup_cons], ?_⟩,
-    ⟨by simp [IR.env, Arch.pt, Size.eval, par, List.lookup_cons], ?_⟩,
+  refine ⟨⟨by simp [Component.env, Arch.pt, Size.eval, par, List.lookup_cons], ?_⟩,
+    ⟨by simp [Component.env, Arch.pt, Size.eval, par, List.lookup_cons], ?_⟩,
     ⟨rfl, ?_⟩⟩
   · intro y hy
     simp only [List.mem_map] at hy
     obtain ⟨i, -, rfl⟩ := hy
-    simpa [IR.env, Arch.pt, Size.eval, par, List.lookup_cons] using bpStates_lt _ _ _ _ i
+    simpa [Component.env, Arch.pt, Size.eval, par, List.lookup_cons] using bpStates_lt _ _ _ _ i
   · intro y hy
     simp only [List.mem_map] at hy
     obtain ⟨i, -, rfl⟩ := hy
-    simpa [IR.env, Arch.pt, Size.eval, par, List.lookup_cons] using Nat.mod_lt _ (Nat.two_pow_pos _)
-  · simpa [IR.env, Arch.pt, Size.eval] using Bool.toNat_lt _
+    simpa [Component.env, Arch.pt, Size.eval, par, List.lookup_cons] using Nat.mod_lt _ (Nat.two_pow_pos _)
+  · simpa [Component.env, Arch.pt, Size.eval] using Bool.toNat_lt _
 
 /-- The equations of the named sizes of the own code, down to `b`, `N`, `K`, `mb`, `kk`. -/
 macro "kc_env" : tactic => `(tactic| simp only [oenv_C2, oenv_M4, oenv_G4, oenv_AD, oenv_CD,
@@ -115,7 +115,7 @@ macro "kc_safe" : tactic => `(tactic| (
     List.length_cons, List.length_nil, List.zip_cons_cons, List.zip_nil_left, List.mem_cons,
     List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, InOK, OutOK, MoveOK, OneOK, bufOK_some,
     ob_Acur, ob_Ak, ob_Ar, ob_Cm, ob_Gc, ob_Gt, ob_Kn, ob_Mid, ob_R, ob_Rp, ob_Rr, ob_Tx, ob_VA, ob_VC, ob_VG, ob_VM, ob_VY, ob_Vr, ob_Zm, ob_aG, ob_al, ob_ans, ob_bok, ob_ck, ob_coef, ob_ct, ob_dz, ob_e01, ob_e10, ob_g0, ob_g2, ob_gk, ob_key, ob_key2, ob_mj, ob_mode, ob_mpk, ob_mu, ob_mu2, ob_one, ob_out, ob_q, ob_ql, ob_r1, ob_sB, ob_sel, ob_sv, ob_tA, ob_tR, ob_tT, ob_tab, ob_tg, ob_tg2, ob_tok, ob_up, ob_ust, ob_uu, ob_vok, ob_xb, ob_yk, ob_yk2, ob_zbit, ob_zero, ob_zk, ob_zst, ob_zw,
-    IR.env, Arch.lookup_cons_ite, Arch.pt, Index.eval, List.sum_nil, List.sum_cons, Size.eval,
+    Component.env, Arch.lookup_cons_ite, Arch.pt, Index.eval, List.sum_nil, List.sum_cons, Size.eval,
     List.map_nil, List.map_cons, zero_add, add_zero, ite_true, ite_false, Arch.getD_some_sf,
     List.lookup_nil, le_refl, true_and, and_true, implies_true, Nat.mul_one, Nat.one_mul, bindVar]
   repeat' (first | apply And.intro | intro _ _)

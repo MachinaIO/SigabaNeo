@@ -16,9 +16,9 @@ shifts its bit into the output tape (`OA` for row `0` of a ring element, `OB` fo
 blank dummy for the other rows) and rotates `W` iff the slot is alive, both data-obliviously.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTWords
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTWords
 
 namespace Pass1
 
@@ -862,11 +862,11 @@ end PrefillLen
 
 end Pass1
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTWords
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTWords
 open Pass1
 
 theorem pass1_store (s : Store 16) (hs : ∀ i : Fin 16, 4 ≤ i.val → s i = []) :
@@ -946,4 +946,4 @@ theorem cnt_pass1_le {m N K : ℕ} (M : ℕ) (s : Store 16) (hm : (s 1).length =
     (hN1 : 1 ≤ N) (hK1 : 1 ≤ K) : cnt M pass1 s ≤ 1000 * (m * N * N * K + 1) * (M + 1) := by
   rw [cnt_pass1 M s hm hN hK hs]; exact cT_le M hN1 hK1
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import judge  # noqa: E402
-import score_graph  # noqa: E402
+import score_circuit  # noqa: E402
 from sigaba_runtime import Failure  # noqa: E402
 
 
@@ -30,7 +30,7 @@ def main():
     parser.add_argument("--project", type=Path, required=True, help="local Lake project")
     parser.add_argument("--submission", required=True, help="qualified submission theorem")
     parser.add_argument("--module", help="declaring module, defaults to the theorem name")
-    score_graph.add_objective(parser)
+    score_circuit.add_objective(parser)
     parser.add_argument("--keep", action="append", metavar="FILE",
                         help="editable project-relative Lean file (repeatable). Defaults to the "
                              "submission module and its imported submodules")
@@ -40,12 +40,12 @@ def main():
     args = parser.parse_args()
     sys.setrecursionlimit(12000)
     try:
-        obj = score_graph.objective(args)
+        obj = score_circuit.objective(args)
         binary = os.getenv("NANOCLIMB_BIN", "nanoclimb")
         if not shutil.which(binary):
             parser.error(f"executable not found: {binary}")
         goal = (f"Improve {args.submission} for the fixed problem {obj['problem']}. "
-                f"Minimize graph costs at kappa={obj['kappa']} in priority order "
+                f"Minimize submitted NAND counts at kappa={obj['kappa']} in priority order "
                 f"{', '.join(obj['order'])}. Preserve proofs and the trust boundary. "
                 "Use nanoclimb-eval to checkpoint candidates. Final acceptance requires sigaba verify.")
         if args.brief:
@@ -62,7 +62,7 @@ def main():
                                     str(cache), judge.task_id(task)])
             keep = [arg for path in task["keep"] for arg in ("--keep", path)]
             subprocess.run([binary, "init", "--cd", run, *keep, "--eval", evaluator, "--min",
-                            "--unit", "graph-score", "--eval-timeout", str(args.eval_timeout),
+                            "--unit", "algorithm-score", "--eval-timeout", str(args.eval_timeout),
                             "--", goal], check=True)
             cleanup.pop_all()
         print(shlex.join([binary, "run", "--cd", str(run), "--no-apply"]) +

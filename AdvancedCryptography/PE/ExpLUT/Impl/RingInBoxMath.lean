@@ -1,5 +1,5 @@
-import PE.ExpLUT.IR
-import SigabaNeoStd.Graph.Ops.Mux
+import PE.ExpLUT.Component
+import SigabaNeoStd.Circuit.Ops.Mux
 import PE.ExpLUT.Impl.Box.Basic
 
 /-!
@@ -16,7 +16,7 @@ bit `p` (from the least significant) is `C < B − 1 ∧ p < B − 1 ∧ p ≠ C
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.Lattices
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.Lattices
 
 namespace InBoxTM
 
@@ -115,18 +115,18 @@ theorem bitsVal_map_not : ∀ l : List Bool, bitsVal (l.map not) + bitsVal l = 2
   unfold absW; split_ifs <;> simp
 
 theorem bitsBE_cons (K x : ℕ) (hx : x < 2 ^ (K + 1)) :
-    IR.bitsBE (K + 1) x = decide (2 ^ K ≤ x) :: IR.bitsBE K x := by
+    Component.bitsBE (K + 1) x = decide (2 ^ K ≤ x) :: Component.bitsBE K x := by
   rw [bitsBE_succ]
   congr 1
   have h := bitsVal_bitsBE (K + 1) x
-  rw [bitsBE_succ, bitsVal, IR.length_bitsBE, bitsVal_bitsBE, Nat.mod_eq_of_lt hx] at h
+  rw [bitsBE_succ, bitsVal, Component.length_bitsBE, bitsVal_bitsBE, Nat.mod_eq_of_lt hx] at h
   have hlt := Nat.mod_lt x (Nat.two_pow_pos K)
   cases hb : x.testBit K <;> simp [hb] at h ⊢ <;> omega
 
 /-- **The centered absolute value** of a coefficient read modulo `2^K − 1`, and its bound. -/
 theorem zabs_eq (K x : ℕ) (hK : 1 ≤ K) (hx : x < 2 ^ K) :
-    zabs ((x : ℕ) : ZMod (modQ K)) = bitsVal (absW (IR.bitsBE K x)) ∧
-      bitsVal (absW (IR.bitsBE K x)) < 2 ^ (K - 1) := by
+    zabs ((x : ℕ) : ZMod (modQ K)) = bitsVal (absW (Component.bitsBE K x)) ∧
+      bitsVal (absW (Component.bitsBE K x)) < 2 ^ (K - 1) := by
   obtain ⟨K, rfl⟩ : ∃ K', K = K' + 1 := ⟨K - 1, by omega⟩
   simp only [Nat.add_sub_cancel]
   have hq : modQ (K + 1) = 2 * 2 ^ K - 1 := by simp only [modQ, pow_succ]; ring_nf
@@ -134,8 +134,8 @@ theorem zabs_eq (K x : ℕ) (hK : 1 ≤ K) (hx : x < 2 ^ K) :
   have : NeZero (modQ (K + 1)) := ⟨by rw [hq]; omega⟩
   rw [bitsBE_cons K x hx]
   have hv := bitsVal_bitsBE K x
-  have hl := bitsVal_map_not (IR.bitsBE K x)
-  rw [IR.length_bitsBE] at hl
+  have hl := bitsVal_map_not (Component.bitsBE K x)
+  rw [Component.length_bitsBE] at hl
   have hlt := Nat.mod_lt x (Nat.two_pow_pos K)
   by_cases hb : 2 ^ K ≤ x
   · have hxm : x % 2 ^ K = x - 2 ^ K := by
@@ -167,7 +167,7 @@ theorem zabs_eq (K x : ℕ) (hK : 1 ≤ K) (hx : x < 2 ^ K) :
 /-- **The box test on words.** -/
 theorem inBoxCoef_eq (K B C x : ℕ) (hK : 1 ≤ K) (hx : x < 2 ^ K) :
     inBoxCoef K B C ((x : ℕ) : ZMod (modQ K)) =
-      !decide (bitsVal (tw B C K) < bitsVal (absW (IR.bitsBE K x))) := by
+      !decide (bitsVal (tw B C K) < bitsVal (absW (Component.bitsBE K x))) := by
   obtain ⟨h1, h2⟩ := zabs_eq K x hK hx
   rw [inBoxCoef, h1]
   exact le_T_iff B C K _ h2 hK
@@ -175,12 +175,12 @@ theorem inBoxCoef_eq (K B C x : ℕ) (hK : 1 ≤ K) (hx : x < 2 ^ K) :
 /-- The box test on words, for every `K` (at `K = 0` the only coefficient is `0`). -/
 theorem inBoxCoef_eq' (K B C x : ℕ) (hx : x < 2 ^ K) :
     inBoxCoef K B C ((x : ℕ) : ZMod (modQ K)) =
-      !decide (bitsVal (tw B C K) < bitsVal (absW (IR.bitsBE K x))) := by
+      !decide (bitsVal (tw B C K) < bitsVal (absW (Component.bitsBE K x))) := by
   rcases Nat.eq_zero_or_pos K with h0 | hK
   · subst h0
     have : x = 0 := by simpa using hx
     subst this
-    have e : IR.bitsBE 0 0 = [] := List.eq_nil_of_length_eq_zero (IR.length_bitsBE 0 0)
+    have e : Component.bitsBE 0 0 = [] := List.eq_nil_of_length_eq_zero (Component.length_bitsBE 0 0)
     simp [inBoxCoef, zabs, e, tw, absW, hd]
   · exact inBoxCoef_eq K B C x hK hx
 

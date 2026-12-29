@@ -30,8 +30,9 @@ open SigabaNeo SigabaNeo.DSL.Tests
 
 noncomputable def EchoIdentity.data : Submission Fixed Fixed.registry where
   uses := []
-  «graph» := idleGraph
+  «circuit» := idleCircuit
   deps _ := []
+  circuits := Circuit.Direct.Family.empty
 
 def EchoIdentity.target : Prop := Submission.Goal Fixed Fixed.assumptions EchoIdentity.data
 """
@@ -175,7 +176,53 @@ class ProjectTest(unittest.TestCase):
         path.write_text(json.dumps(lock))
 
 
+class FixedCircuit(ProjectTest):
+    def test_snapshot_arithmetic_and_document(self):
+        examples = ROOT / "SigabaNeoStd/Circuit/Examples"
+        for stem in ("FixedProblem", "FixedSubmission"):
+            text = (examples / f"{stem}.lean").read_text()
+            (self.src / f"{stem}.lean").write_text(text.replace(
+                "SigabaNeoStd.Circuit.Examples.FixedProblem", "ExampleProject.FixedProblem"))
+        snapshot = self.base / "problem.json"
+        document = self.base / "construction.tex"
+        invoke(self, ["statement", "snapshot", "--project", str(self.project),
+                      "--module", "ExampleProject.FixedProblem", "--problem",
+                      "SigabaNeo.Fixed.Example.addAndSample", "--out", str(snapshot)],
+               self.base, self.env)
+        args = dict(module="ExampleProject.FixedSubmission", theorem="SigabaNeo.Fixed.Example.demo")
+        data = self.verify("--against", str(snapshot), "--write-tex", str(document), **args)
+        self.assertTrue(data["approvedProblemMatched"])
+        self.assertEqual(data["paper"]["index"], 7)
+        pages = {p["algorithm"]: p for p in data["paper"]["pages"]}
+        self.assertEqual({k: (v["work"], v["coins"]) for k, v in pages.items()},
+                         {"Mix": (145, 1), "DoubleSum": (145, 0), "Add": (68, 0), "Twice": (77, 0)})
+        self.assertEqual({name for name, page in pages.items() if page["subcircuit"]},
+                         {"DoubleSum", "Add", "Twice"})
+        self.assertIn(r"\section*{Subcircuits}", document.read_text())
+        self.assertIn("NAND", pages["Add"]["trace"])
+        self.assertIn("DoubleSum", pages["Mix"]["trace"])
+        self.assertIn("Work 145 NAND", document.read_text())
+        self.verify("--check-tex", str(document), **args)
+        document.write_bytes(document.read_bytes() + b" ")
+        bad = self.verify("--check-tex", str(document), status=1, **args)
+        self.assertEqual(bad["phase"], "paper")
+
+
 class External(ProjectTest):
+    def test_installed_submission_selection(self):
+        module = "SigabaNeoDSL.Tests.Answer"
+        theorem = "SigabaNeo.DSL.Tests.Answer"
+        args = ["verify", "--module", module, "--theorem", theorem]
+        implicit = invoke(self, args, self.base, self.env, 0)
+        self.assertEqual(implicit["verdict"], "verified")
+        self.assertIn(module, implicit["replayed"])
+        self.assertEqual(implicit, self.verify(project=ROOT, module=module, theorem=theorem))
+        self.assertEqual(implicit, self.verify(cwd=self.base, module=module, theorem=theorem,
+                                               statement=True))
+        # Explicit external packages may never fall back to an installed declaration.
+        rejected = self.verify(module=module, theorem=theorem, status=2)
+        self.assertEqual(rejected["phase"], "resolution")
+
     def test_parallel_matches_serial(self):
         serial = self.verify()
         parallel = self.verify("--jobs", "2")
@@ -281,20 +328,27 @@ run_cmd do
         original = self.verify()
         second = prepare(self.base / "another")
         path = second / "ExampleProject/EchoIdentity.lean"
-        replace(path, "sigaba submission", """open SigabaNeo
+        replace(path, "import ExampleProject.Fixed", "import ExampleProject.Fixed\n"
+                "import SigabaNeoStd.Circuit.Direct.Compiler.Program")
+        replace(path, "sigaba submission", """open SigabaNeo SigabaNeo.Circuit.Direct
 
-/-- Another graph whose `Echo` algorithm does nothing. -/
-def otherGraph : Graph.Implementation where
+/-- Another circuit whose `Echo` algorithm does nothing. -/
+def otherCircuit : Circuit.Implementation where
   name := "other"
   buffers := []
   algorithms := [{ name := "Echo", inputs := [], outputs := [], body := .seq [.seq []] }]
 
 sigaba submission""")
-        replace(path, "implementation := idleGraph", "implementation := otherGraph")
+        replace(path, "implementation := idleCircuit", """implementation := otherCircuit
+  circuits := Compiler.standard""")
+        replace(path, "  proof", """  proof
+    realized := Compiler.standard_correct otherCircuit (by
+      simp [Compiler.SupportedProgram, Compiler.Subprograms, otherCircuit,
+        Compiler.Supported, Compiler.SupportedList]) (by decide)""")
         other = self.verify(project=second)
         self.assertNotEqual(original["sourceDigest"], other["sourceDigest"])
         self.assertEqual(original["problem"], other["problem"])
-        self.assertNotIn("otherGraph", self.result.read_text())
+        self.assertNotIn("otherCircuit", self.result.read_text())
 
     def test_v07_stale_build_and_report(self):
         self.build()
@@ -338,6 +392,15 @@ class Approved(ProjectTest):
         cls.reference = invoke(unittest.TestCase(), args, base, environment(base))
         # The original workspace and all of its artifacts can disappear.
         shutil.rmtree(source)
+
+    def test_installed_example_rejects_external_options(self):
+        for options in (self.options, ["--dependency", f"Other={self.base}"]):
+            with self.subTest(option=options[0]):
+                bad = self.verify(*options, cwd=self.base, status=2,
+                                  module="SigabaNeoStd.Lattices.PKE.Regev",
+                                  theorem="SigabaNeo.Lattices.PKE.Regev")
+                self.assertEqual(bad["phase"], "selection")
+                self.assertIn("require an external project", bad["diagnostic"])
 
     def test_v01_v05_p03_ordinary_edits(self):
         approved = self.verify(*self.options)
@@ -482,6 +545,7 @@ def EchoIdentity.target : Prop := Answer.target
         self.result.write_text(data + """
 theorem EchoIdentity : EchoIdentity.target := by
   refine ⟨SigabaNeo.DSL.spec_of (u := EchoIdentity.data) (by decide) (by decide)
+    (Circuit.Direct.Family.empty_correct idleCircuit (by decide))
     (by decide : Submission.Deterministic EchoIdentity.data) ?_, ?_⟩
   · intro i
     cases i <;> exact fun _ _ _ _ _ => trivial

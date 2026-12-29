@@ -4,8 +4,8 @@ import PE.ExpLUT.RunStepSafe
 /-!
 # The key channel: runs on own buffers that cannot fail
 
-`Arch.safe_run` asks every buffer of the graph to fit, which the adversary's part of the
-reduction's store need not do. Here the conditions `Arch.Safe` are taken for the virtual graph
+`Arch.safe_run` asks every buffer of the circuit to fit, which the adversary's part of the
+reduction's store need not do. Here the conditions `Arch.Safe` are taken for the virtual circuit
 `oimp C` whose buffers are the own buffers the key channel touches (`kBufs`), and a safe node,
 run on `Eg C F ++ s.prefixed ap` with `F` fitting these buffers (`KFits`), never fails, ends with
 a store of the same form, keeps `KFits` and changes only the buffers it writes (`safe_run_own`).
@@ -18,7 +18,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib Arch
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch
 
 variable (C : Consts)
 
@@ -30,7 +30,7 @@ def keyExcl : List String :=
 /-- The own buffers the key channel may touch. -/
 def kBufs : List Buffer := (ownBuffers C).filter fun b => b.name ∉ keyExcl
 
-/-- The virtual graph of these buffers. -/
+/-- The virtual circuit of these buffers. -/
 def oimp : Implementation := { name := "own", buffers := kBufs C, algorithms := [] }
 
 /-- The contents `F` fit the buffers of `oimp C`. -/
@@ -39,7 +39,7 @@ def KFits (F : String → List ℕ) : Prop :=
 
 theorem oimp_buf (A : Implementation) (kA : ℕ) (a : Algorithm) {nm : String} {bf : Buffer}
     (h : (oimp C).buffer? nm = some bf) :
-    nm ∈ ownNames C ∧ bf ∈ kBufs C ∧ bf.name = nm ∧ (rgraph C A kA a).buffer? nm = some bf ∧
+    nm ∈ ownNames C ∧ bf ∈ kBufs C ∧ bf.name = nm ∧ (rcircuit C A kA a).buffer? nm = some bf ∧
       (∀ κ env, bf.length.eval κ env = ownL C nm) ∧ ∀ κ env, bf.width.eval κ env = ownW C nm := by
   have hmem : bf ∈ kBufs C := List.mem_of_find?_eq_some h
   have hname : bf.name = nm := by
@@ -50,7 +50,7 @@ theorem oimp_buf (A : Implementation) (kA : ℕ) (a : Algorithm) {nm : String} {
   rw [hname] at hf
   obtain ⟨⟨l, hl⟩, ⟨w, hw⟩⟩ := own_const C bf hown
   refine ⟨hname ▸ List.mem_map_of_mem hown, hmem, hname, ?_, fun κ env => ?_, fun κ env => ?_⟩
-  · simp only [Implementation.buffer?, rgraph, List.find?_append, hf, Option.some_or]
+  · simp only [Implementation.buffer?, rcircuit, List.find?_append, hf, Option.some_or]
   · simp [ownL, hf, hl, Size.eval]
   · simp [ownW, hf, hw, Size.eval]
 
@@ -140,11 +140,11 @@ include hc in
 theorem good_call_own {op : Op} {ps : List Size} {ins outs : List Ref} {env : String → ℕ}
     {F : String → List ℕ} (hsafe : Safe (oimp C) kA (.call op ps ins outs) env) (hF : KFits C F) :
     Arch.Good NF (OwnRes C s F (outs.map (·.buf)))
-      (Node.run (rgraph C A kA a) kA HB (.call op ps ins outs) env (Eg C F ++ s.prefixed ap)) := by
+      (Node.run (rcircuit C A kA a) kA HB (.call op ps ins outs) env (Eg C F ++ s.prefixed ap)) := by
   obtain ⟨hli, hlo, hin, hreq, hshape, hout⟩ := hsafe
-  have hin' : ∀ q ∈ op.ir.inputs.zip ins, q.2.buf ∈ ownNames C ∧
-      q.2.idx.eval kA env + q.1.count.eval 0 (op.ir.env (ps.map (·.eval kA env))) ≤
-        (F q.2.buf).length ∧ ownW C q.2.buf ≤ q.1.width.eval 0 (op.ir.env (ps.map (·.eval kA env))) := by
+  have hin' : ∀ q ∈ op.component.inputs.zip ins, q.2.buf ∈ ownNames C ∧
+      q.2.idx.eval kA env + q.1.count.eval 0 (op.component.env (ps.map (·.eval kA env))) ≤
+        (F q.2.buf).length ∧ ownW C q.2.buf ≤ q.1.width.eval 0 (op.component.env (ps.map (·.eval kA env))) := by
     intro q hq
     obtain ⟨bf, hbf, hi, hw⟩ := (bufOK_iff _ _).mp (hin q hq)
     obtain ⟨g1, g2, g3, -, g5, g6⟩ := oimp_buf C A kA a hbf
@@ -153,12 +153,12 @@ theorem good_call_own {op : Op} {ps : List Size} {ins outs : List Ref} {env : St
     have := (hF bf g2).1
     rw [g3] at this
     rw [this]; exact hi
-  have hout' : ∀ cs, ∀ w ∈ outs.zip (op.ir.meaning (ps.map (·.eval kA env))
+  have hout' : ∀ cs, ∀ w ∈ outs.zip (op.component.meaning (ps.map (·.eval kA env))
       (rdIns kA env F op ps ins) cs), w.1.buf ∈ ownNames C ∧
         w.1.idx.eval kA env + w.2.length ≤ (F w.1.buf).length ∧ ∀ y ∈ w.2, y < 2 ^ ownW C w.1.buf := by
     intro cs w hw
     obtain ⟨hyl, hyw⟩ := hshape (rdIns kA env F op ps ins) cs
-    obtain ⟨p, hp1, hp2⟩ := mem_zip3 op.ir.outputs outs _ hlo hyl w hw
+    obtain ⟨p, hp1, hp2⟩ := mem_zip3 op.component.outputs outs _ hlo hyl w hw
     obtain ⟨bf, hbf, hi, hwd⟩ := (bufOK_iff _ _).mp (hout _ hp1)
     obtain ⟨g1, g2, g3, -, g5, g6⟩ := oimp_buf C A kA a hbf
     obtain ⟨k1, k2⟩ := hyw _ hp2
@@ -191,7 +191,7 @@ theorem good_call_own {op : Op} {ps : List Size} {ins outs : List Ref} {env : St
 theorem good_copy_own {d src : Ref} {c : Size} {env : String → ℕ} {F : String → List ℕ}
     (hsafe : Safe (oimp C) kA (.copy d src c) env) (hF : KFits C F) :
     Arch.Good NF (OwnRes C s F [d.buf])
-      (Node.run (rgraph C A kA a) kA HB (.copy d src c) env (Eg C F ++ s.prefixed ap)) := by
+      (Node.run (rcircuit C A kA a) kA HB (.copy d src c) env (Eg C F ++ s.prefixed ap)) := by
   obtain ⟨b1, hb1, h1⟩ := (bufOK_iff _ _).mp hsafe
   obtain ⟨b2, hb2, hi1, hi2, hw⟩ := (bufOK_iff _ _).mp h1
   obtain ⟨s1, s2, s3, -, s5, s6⟩ := oimp_buf C A kA a hb1
@@ -214,7 +214,7 @@ theorem good_copy_own {d src : Ref} {c : Size} {env : String → ℕ} {F : Strin
 theorem good_select_own {d c x y : Ref} {env : String → ℕ} {F : String → List ℕ}
     (hsafe : Safe (oimp C) kA (.select d c x y) env) (hF : KFits C F) :
     Arch.Good NF (OwnRes C s F [d.buf])
-      (Node.run (rgraph C A kA a) kA HB (.select d c x y) env (Eg C F ++ s.prefixed ap)) := by
+      (Node.run (rcircuit C A kA a) kA HB (.select d c x y) env (Eg C F ++ s.prefixed ap)) := by
   obtain ⟨hc1, ha1, hb1⟩ := hsafe
   obtain ⟨bc, hbc, hic⟩ := (bufOK_iff _ _).mp hc1
   obtain ⟨c1, c2, c3, -, c5, -⟩ := oimp_buf C A kA a hbc
@@ -223,7 +223,7 @@ theorem good_select_own {d c x y : Ref} {env : String → ℕ} {F : String → L
   have key : ∀ r : Ref, MoveOK (oimp C) kA env r d 1 →
       Arch.Good NF (OwnRes C s F [d.buf])
         ((readRef kA (Eg C F ++ s.prefixed ap) env r 1 : NB (List ℕ)) >>= fun ys =>
-          writeRef (rgraph C A kA a) kA (Eg C F ++ s.prefixed ap) env d ys) := by
+          writeRef (rcircuit C A kA a) kA (Eg C F ++ s.prefixed ap) env d ys) := by
     intro r hr
     obtain ⟨b1, hb1, h1⟩ := (bufOK_iff _ _).mp hr
     obtain ⟨b2, hb2, hi1, hi2, hw⟩ := (bufOK_iff _ _).mp h1
@@ -255,7 +255,7 @@ fit, and every buffer it does not write. -/
 theorem safe_run_own : ∀ (n : Node) (env : String → ℕ) (F : String → List ℕ),
     Safe (oimp C) kA n env → KFits C F →
     Arch.Good NF (OwnRes C s F (writes n))
-      (Node.run (rgraph C A kA a) kA HB n env (Eg C F ++ s.prefixed ap))
+      (Node.run (rcircuit C A kA a) kA HB n env (Eg C F ++ s.prefixed ap))
   | .call op ps ins outs, env, F, h, hF => by
     simpa [writes] using good_call_own C A kA a s NF hc h hF
   | .seq ns, env, F, h, hF => by
@@ -285,7 +285,7 @@ theorem safe_run_own : ∀ (n : Node) (env : String → ℕ) (F : String → Lis
 theorem safe_runAll_own : ∀ (ns : List Node) (env : String → ℕ) (F : String → List ℕ),
     SafeAll (oimp C) kA ns env → KFits C F →
     Arch.Good NF (OwnRes C s F (writesAll ns))
-      (Node.runAll (rgraph C A kA a) kA HB ns env (Eg C F ++ s.prefixed ap))
+      (Node.runAll (rcircuit C A kA a) kA HB ns env (Eg C F ++ s.prefixed ap))
   | [], env, F, _, hF => by
     rw [Node.runAll_nil]
     exact good_pure NF ⟨F, rfl, hF, fun _ _ => rfl⟩

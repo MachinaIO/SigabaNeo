@@ -15,7 +15,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
 
 variable {D : Dims} {κ Sw : ℕ} {xb : ℕ → ℕ} {inst : CircInst (setting D) (Wb D) (Jh D)}
   {B2 : BCol (Wb D) (setting D).τ → Rg D} {H2 : Jh D → Col (setting D).τ → Rg D} {d2 : Rg D}

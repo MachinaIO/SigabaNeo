@@ -1,12 +1,12 @@
 import PE.ExpLUT.ReductionAssembleClosed
 import PE.ExpLUT.ReductionSetupInit
 import PE.ExpLUT.ReductionSetupRun
-import SigabaNeoStd.Graph.OracleXf.SimInterp
+import SigabaNeoStd.Circuit.OracleXf.SimInterp
 
 /-!
 # The assembly of the reduction: the pieces
 
-* the reduction's graph hosts the adversary's buffers (`hosts_rgraph`) and its own part of the
+* the reduction's circuit hosts the adversary's buffers (`hosts_rcircuit`) and its own part of the
   store is fresh for the adversary's prefix (`fresh_E`);
 * the experiment's oracle `oracleR` keeps the states `Good` (`oracleR_good`), and so does an
   oracle node of the adversary (`pres_oracle`), which with `OracleGoal` gives the hypothesis
@@ -24,7 +24,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib Dim Arch
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Dim Arch
 open AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
 
 namespace Asm
@@ -36,9 +36,9 @@ theorem HA_eq {κ : ℕ} (O : Fin 3 × List Bool → StateT (St κ) PMF (List Bo
 
 theorem HB_eq' : (HB : Handler Red.NB) = HBof := rfl
 
-/-! ### The graph -/
+/-! ### The circuit -/
 
-section Graph
+section Circuit
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
 
@@ -49,7 +49,7 @@ theorem fresh_E (inst : Bridge.CInst C.D) (il : ℕ) :
   obtain ⟨b, hb, rfl⟩ := he
   exact Stp.fresh_own C b hb
 
-theorem hosts_rgraph : HostsBuffers (rgraph C A kA a) A ap := by
+theorem hosts_rcircuit : HostsBuffers (rcircuit C A kA a) A ap := by
   intro b
   have h1 : (ownBuffers C).find? (fun x => x.name == ap ++ b) = none := by
     rw [List.find?_eq_none]
@@ -62,22 +62,22 @@ theorem hosts_rgraph : HostsBuffers (rgraph C A kA a) A ap := by
     congr 1
     funext x
     simp [Buffer.prefixed, Function.comp, append_left_inj']
-  simp only [Implementation.buffer?, rgraph, List.find?_append, h1, h2, Option.none_or]
+  simp only [Implementation.buffer?, rcircuit, List.find?_append, h1, h2, Option.none_or]
 
-theorem algorithm?_rgraph : (rgraph C A kA a).algorithm? "main" = some (mainAlg C A kA a) := by
-  simp [Implementation.algorithm?, rgraph, mainAlg]
+theorem algorithm?_rcircuit : (rcircuit C A kA a).algorithm? "main" = some (mainAlg C A kA a) := by
+  simp [Implementation.algorithm?, rcircuit, mainAlg]
 
-theorem sizeEnv_rgraph : (rgraph C A kA a).sizeEnv kA = A.sizeEnv kA := rfl
+theorem sizeEnv_rcircuit : (rcircuit C A kA a).sizeEnv kA = A.sizeEnv kA := rfl
 
-theorem shapes_rgraph_prefixed (bs : List String) :
-    Program.shapes (rgraph C A kA a) kA (bs.map (ap ++ ·)) = Program.shapes A kA bs := by
-  simp only [Program.shapes_eq, List.map_map, Function.comp_def, sizeEnv_rgraph]
+theorem shapes_rcircuit_prefixed (bs : List String) :
+    Program.shapes (rcircuit C A kA a) kA (bs.map (ap ++ ·)) = Program.shapes A kA bs := by
+  simp only [Program.shapes_eq, List.map_map, Function.comp_def, sizeEnv_rcircuit]
   congr 1
   funext b
-  rw [hosts_rgraph C A kA a b]
+  rw [hosts_rcircuit C A kA a b]
   cases A.buffer? b <;> rfl
 
-end Graph
+end Circuit
 
 /-! ### States kept good -/
 
@@ -133,15 +133,15 @@ theorem Pres.lift {α : Type} (p : StateT St PMF α)
   exact hp st hst r h1
 
 theorem Pres.readRef (κ : ℕ) (s : Store) (env : String → ℕ) (r : Ref) (c : ℕ) :
-    Pres G (SigabaNeo.Graph.readRef κ s env r c : OracleXf.NA St (List ℕ)) := by
+    Pres G (SigabaNeo.Circuit.readRef κ s env r c : OracleXf.NA St (List ℕ)) := by
   rw [← (ψ (St := St)).map_readRef]; exact Pres.liftB _
 
 theorem Pres.writeRef (impl : Implementation) (κ : ℕ) (s : Store) (env : String → ℕ) (r : Ref)
     (xs : List ℕ) :
-    Pres G (SigabaNeo.Graph.writeRef impl κ s env r xs : OracleXf.NA St Store) := by
+    Pres G (SigabaNeo.Circuit.writeRef impl κ s env r xs : OracleXf.NA St Store) := by
   rw [← (ψ (St := St)).map_writeRef]; exact Pres.liftB _
 
-theorem Pres.guardM (b : Bool) : Pres G (SigabaNeo.Graph.guardM b : OracleXf.NA St Unit) := by
+theorem Pres.guardM (b : Bool) : Pres G (SigabaNeo.Circuit.guardM b : OracleXf.NA St Unit) := by
   rw [← (ψ (St := St)).map_guardM]; exact Pres.liftB _
 
 theorem Pres.mapM {α β : Type} (f : α → OracleXf.NA St β) (hf : ∀ a, Pres G (f a)) :
@@ -256,9 +256,9 @@ otherwise only writes the scratch buffers `r.t`, `r.t2`. -/
 theorem run_selCheck (f : String → Array ℕ) (Z : Store) (env : String → ℕ) (b : ℕ) (hb : b ≤ 1)
     (h1 : f "r.one1" = #[1]) (hs : f "r.sel" = #[b]) (ht : (f "r.t").size = 1)
     (ht2 : (f "r.t2").size = 1) :
-    (b = 1 → ∃ f', Node.run (rgraph C A kA a) kA HB selCheck env (Stp.own C f Z) =
+    (b = 1 → ∃ f', Node.run (rcircuit C A kA a) kA HB selCheck env (Stp.own C f Z) =
       pure (Stp.own C f' Z)) ∧
-    (b = 0 → Node.run (rgraph C A kA a) kA HB selCheck env (Stp.own C f Z) = failure) := by
+    (b = 0 → Node.run (rcircuit C A kA a) kA HB selCheck env (Stp.own C f Z) = failure) := by
   have r1 : (readRef kA (Stp.own C f Z) env (fr "r.one1") 1 : NB (List ℕ)) = pure [1] := by
     rw [Stp.readRef_fr (C := C) (kA := kA) (f := f) (Z := Z) (env := env) "r.one1" (mem_one1)
       1 (by simp [h1])]
@@ -271,16 +271,16 @@ theorem run_selCheck (f : String → Array ℕ) (Z : Store) (env : String → �
   have hcall := Stp.run_call_own C A kA a oAndNot [] [fr "r.one1", fr "r.sel"] [fr "r.t"]
     [[1], [b]] f Z env ⟨rfl, rfl⟩
     (by
-      simp only [oAndNot, SigabaNeo.Graph.Ops.AndNot, SigabaNeo.Graph.Ops.pt,
+      simp only [oAndNot, SigabaNeo.Circuit.Ops.AndNot, SigabaNeo.Circuit.Ops.pt,
         List.zip_cons_cons, List.zip_nil_right, List.mapM_cons, List.mapM_nil, Size.eval]
       rw [r1, r2]; simp only [pure_bind])
     (by
-      simp only [oAndNot, SigabaNeo.Graph.Ops.AndNot, SigabaNeo.Graph.Ops.pt,
+      simp only [oAndNot, SigabaNeo.Circuit.Ops.AndNot, SigabaNeo.Circuit.Ops.pt,
         List.zip_cons_cons, List.zip_nil_right, List.all_cons, List.all_nil, Size.eval]
       simp; omega) rfl rfl rfl
     (by
       intro p hp
-      simp only [oAndNot, SigabaNeo.Graph.Ops.AndNot, List.zip_cons_cons, List.zip_nil_right,
+      simp only [oAndNot, SigabaNeo.Circuit.Ops.AndNot, List.zip_cons_cons, List.zip_nil_right,
         List.mem_singleton] at hp
       subst hp
       dsimp only [fr]
@@ -291,18 +291,18 @@ theorem run_selCheck (f : String → Array ℕ) (Z : Store) (env : String → �
       rw [wid_t]
       simpa using Bool.toNat_lt _)
     (by intro r hr; simp only [List.mem_singleton] at hr; subst hr; dsimp only [fr]; rw [len_t]; exact ht)
-  have hcall' : Node.run (rgraph C A kA a) kA HB (.call oAndNot [] [fr "r.one1", fr "r.sel"] [fr "r.t"])
+  have hcall' : Node.run (rcircuit C A kA a) kA HB (.call oAndNot [] [fr "r.one1", fr "r.sel"] [fr "r.t"])
       env (Stp.own C f Z) = pure (Stp.own C (Stp.writes f [(fr "r.t", [t])]) Z) := hcall
   rw [show selCheck = Node.seq [.call oAndNot [] [fr "r.one1", fr "r.sel"] [fr "r.t"],
     .gather (fr "r.t2") "r.one1" (fr "r.t")] from rfl, Node.run]
   simp only [Node.runAll, hcall', pure_bind]
   set f1 := Stp.writes f [(fr "r.t", [t])] with hf1
   have hf1t : f1 "r.t" = #[t] := by
-    simp [hf1, Stp.writes, oAndNot, SigabaNeo.Graph.Ops.AndNot, fr, SigabaNeo.Graph.Ops.elem, htdef]
+    simp [hf1, Stp.writes, oAndNot, SigabaNeo.Circuit.Ops.AndNot, fr, SigabaNeo.Circuit.Ops.elem, htdef]
   have hf1one : f1 "r.one1" = #[1] := by
-    simp [hf1, Stp.writes, oAndNot, SigabaNeo.Graph.Ops.AndNot, fr, h1]
+    simp [hf1, Stp.writes, oAndNot, SigabaNeo.Circuit.Ops.AndNot, fr, h1]
   have hf1t2 : (f1 "r.t2").size = 1 := by
-    simp [hf1, Stp.writes, oAndNot, SigabaNeo.Graph.Ops.AndNot, fr, ht2]
+    simp [hf1, Stp.writes, oAndNot, SigabaNeo.Circuit.Ops.AndNot, fr, ht2]
   have r3 : (readRef kA (Stp.own C f1 Z) env (fr "r.t") 1 : NB (List ℕ)) = pure [t] := by
     rw [Stp.readRef_fr (C := C) (kA := kA) (f := f1) (Z := Z) (env := env) "r.t" mem_t 1
       (by simp [hf1t])]

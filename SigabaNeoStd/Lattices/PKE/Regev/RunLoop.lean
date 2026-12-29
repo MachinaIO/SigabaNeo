@@ -1,21 +1,21 @@
 import SigabaNeoStd.Lattices.PKE.Regev.RunLaw
 
 /-!
-# Copy loops of the Regev graph
+# Copy loops of the Regev circuit
 
 Encryption and decryption first copy the framed bits of their input into buffers, one element per
 round of a parallel loop (`.parallel i n (.copy dst[i] src[B + 2 i] 1)`). `run_parallel_copy`
 gives the store such a loop leaves.
 
-The tactic `regev_run [facts]` runs the straight-line part of a graph on an explicit store by
+The tactic `regev_run [facts]` runs the straight-line part of a circuit on an explicit store by
 `simp`, using the given arithmetic facts to discharge the bounds checks.
 -/
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
-open SigabaNeo SigabaNeo.DSL SigabaNeo.Graph Cslib
+open SigabaNeo SigabaNeo.DSL SigabaNeo.Circuit Cslib
 open Regev.Math (Zq Vec Mat Cipher Coins unif errors dim width rows noise)
 
 /-! ### Stores -/
@@ -212,7 +212,7 @@ macro "regev_disch" : tactic => `(tactic| first
       List.toList_toArray, Array.toList_replicate, List.length_cons,
       List.length_nil]; omega))
 
-/-- Run the straight-line part of a graph on an explicit store. -/
+/-- Run the straight-line part of a circuit on an explicit store. -/
 syntax "regev_run" ("[" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
 macro_rules
   | `(tactic| regev_run) => `(tactic| regev_run [])
@@ -220,7 +220,7 @@ macro_rules
   bindVar, List.toList_toArray, allLt_chunks, beq_self_eq_true, Store.put,
   List.foldl_cons, List.foldl_nil, not_false_eq_true, Option.isSome_some, chunks_one_getElem!_lt, chunks_one_getElem!_lt', readRef, writeRef,
   Store.get, Store.put, guardM, Program.handler, buffer?_eq, regev_buffers, Size.eval, Index.eval,
-  IR.env, IR.randAt, Uniform, CBD, MatVec, TMatVec, MaskDot, Decrypt, Pack, Unpack, Frame, pt,
+  Component.env, Component.randAt, Uniform, CBD, MatVec, TMatVec, MaskDot, Decrypt, Pack, Unpack, Frame, pt,
   List.lookup, List.find?_cons, List.find?_nil, List.zip, List.zipWith, List.map, List.mapM_nil,
   List.mapM_cons, List.foldlM_cons, List.foldlM_nil, toNat?_zero, widthAt, env_d, env_K, env_m,
   env_eta, env_P, env_S, env_C, par, port, elem, List.getD_cons_zero, List.getD_cons_succ,

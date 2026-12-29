@@ -8,7 +8,7 @@ import PE.ExpLUT.RunStepTop
 The values the parsing nodes write: `field_step` (a `Field` call: the field of the input tuple, its
 length and the bit `ok`), `table_step` (`TableParse`: the bit `ok` of the table word read) and
 `select_step` (a selection between one-element buffers). Each is stated with the safety of its
-node as a hypothesis (`sf_safe` proves it for the nodes of the graph).
+node as a hypothesis (`sf_safe` proves it for the nodes of the circuit).
 -/
 
 set_option linter.overlappingInstances false
@@ -17,7 +17,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
 @[simp] theorem size_eval_lit (κ : ℕ) (env : String → ℕ) (n : ℕ) :
     Size.eval κ env (no_index (OfNat.ofNat n : Size)) = n := rfl
@@ -78,8 +78,8 @@ variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFa
 variable (S κ : ℕ) (H : Handler m) (NF : NoFail m) (hc : ∀ n, NF.P (H.coins n))
 
 /-- The size of a buffer in a fitting store. -/
-theorem size_of_fits {s : Store} (hs : Fits (explutGraph S) κ (envG S κ) s) {b : String}
-    {B : Buffer} (hB : (explutGraph S).buffer? b = some B) :
+theorem size_of_fits {s : Store} (hs : Fits (explutCircuit S) κ (envG S κ) s) {b : String}
+    {B : Buffer} (hB : (explutCircuit S).buffer? b = some B) :
     ∃ a, s.lookup b = some a ∧ a.size = B.length.eval κ (envG S κ) := by
   obtain ⟨a, ha, hsz, -⟩ := hs b B hB
   exact ⟨a, ha, hsz⟩
@@ -87,16 +87,16 @@ theorem size_of_fits {s : Store} (hs : Fits (explutGraph S) κ (envG S κ) s) {b
 include hc in
 /-- **A `Field` call** into three buffers of `M`, `1` and `1` elements. -/
 theorem field_step {Ln Mn : String} {n j xf : ℕ} {bin bl b1 b2 b3 : String} {s : Store}
-    (hsafe : Safe (explutGraph S) κ (.call ⟨Field, Field.tm⟩ [Ln, "Wl", (.const n), (.const j), Mn,
+    (hsafe : Safe (explutCircuit S) κ (.call ⟨Field, Field.tm⟩ [Ln, "Wl", (.const n), (.const j), Mn,
       (.const xf)] [{ buf := bin }, { buf := bl }] [{ buf := b1 }, { buf := b2 }, { buf := b3 }])
       (envG S κ))
-    (hs : Fits (explutGraph S) κ (envG S κ) s) (hnd : [b1, b2, b3].Nodup)
+    (hs : Fits (explutCircuit S) κ (envG S κ) s) (hnd : [b1, b2, b3].Nodup)
     {w : Array ℕ} (hw : s.lookup bin = some w) (hwz : w.size = envG S κ Ln)
     {l : Array ℕ} (hl : s.lookup bl = some l) (hlz : l.size = 1)
     {a1 a2 a3 : Array ℕ} (ha1 : s.lookup b1 = some a1) (hz1 : a1.size = envG S κ Mn)
     (ha2 : s.lookup b2 = some a2) (hz2 : a2.size = 1)
     (ha3 : s.lookup b3 = some a3) (hz3 : a3.size = 1) :
-    Good NF (fun s' => Fits (explutGraph S) κ (envG S κ) s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ (envG S κ) s' ∧
       (∀ c, c ∉ [b1, b2, b3] → s'.lookup c = s.lookup c) ∧
       s'.lookup b1 = some ((fieldOut (field? n j (envG S κ Mn) xf
           ((natsToBits (fit (envG S κ Ln) w.toList)).take (l.toList.headD 0))) (envG S κ Mn)
@@ -106,10 +106,10 @@ theorem field_step {Ln Mn : String} {n j xf : ℕ} {bin bl b1 b2 b3 : String} {s
           (envG S κ "Wl")).getD 1 []).toArray ∧
       s'.lookup b3 = some #[okv (field? n j (envG S κ Mn) xf
           ((natsToBits (fit (envG S κ Ln) w.toList)).take (l.toList.headD 0)))])
-      (Node.run (explutGraph S) κ H (.call ⟨Field, Field.tm⟩ [Ln, "Wl", (.const n), (.const j), Mn,
+      (Node.run (explutCircuit S) κ H (.call ⟨Field, Field.tm⟩ [Ln, "Wl", (.const n), (.const j), Mn,
         (.const xf)] [{ buf := bin }, { buf := bl }] [{ buf := b1 }, { buf := b2 }, { buf := b3 }])
         (envG S κ) s) := by
-  refine good_mono NF ?_ (good_call_vals (explutGraph S) κ H NF hc hsafe hs (by simpa using hnd))
+  refine good_mono NF ?_ (good_call_vals (explutCircuit S) κ H NF hc hsafe hs (by simpa using hnd))
   rintro s' ⟨hfit, hkeep, cs, hval⟩
   refine ⟨hfit, fun c hc' => hkeep c (by simpa using hc'), ?_⟩
   have hpv : ([Ln, "Wl", .const n, .const j, Mn, .const xf] : List Size).map
@@ -119,7 +119,7 @@ theorem field_step {Ln Mn : String} {n j xf : ℕ} {bin bl b1 b2 b3 : String} {s
       (envG S κ) q.2 (q.1.count.eval 0 (Field.env [envG S κ Ln, envG S κ "Wl", n, j, envG S κ Mn, xf])))
       = [w.toList, l.toList] := by
     simp only [Field, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-      Size.eval, IR.env, lookup_cons_ite]
+      Size.eval, Component.env, lookup_cons_ite]
     simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some,
       rdRef_full hw hwz, rdRef_full hl hlz]
   rw [hpv, hxs, field_meaning] at hval
@@ -150,28 +150,28 @@ theorem field_step {Ln Mn : String} {n j xf : ℕ} {bin bl b1 b2 b3 : String} {s
 include hc in
 /-- **A `TableParse` call**: the bit `ok` of the word read. -/
 theorem table_step {s : Store}
-    (hsafe : Safe (explutGraph S) κ (.call ⟨TableParse, TableParse.tm⟩ ["S", "b", .kappa, "Lt", "Wl"]
+    (hsafe : Safe (explutCircuit S) κ (.call ⟨TableParse, TableParse.tm⟩ ["S", "b", .kappa, "Lt", "Wl"]
       [{ buf := "wT" }, { buf := "flen" }] [{ buf := "vok" }, { buf := "tab" }, { buf := "mode" }])
       (envG S κ))
-    (hs : Fits (explutGraph S) κ (envG S κ) s)
+    (hs : Fits (explutCircuit S) κ (envG S κ) s)
     {w : Array ℕ} (hw : s.lookup "wT" = some w) (hwz : w.size = envG S κ "Lt")
     {l : Array ℕ} (hl : s.lookup "flen" = some l) (hlz : l.size = 1)
     {a : Array ℕ} (ha : s.lookup "vok" = some a) (hz : a.size = 1) :
-    Good NF (fun s' => Fits (explutGraph S) κ (envG S κ) s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ (envG S κ) s' ∧
       (∀ c, c ∉ ["vok", "tab", "mode"] → s'.lookup c = s.lookup c) ∧
       s'.lookup "vok" = some #[tpOk (envG S κ "S") (envG S κ "b") κ
         ((natsToBits (fit (envG S κ "Lt") w.toList)).take (l.toList.headD 0))])
-      (Node.run (explutGraph S) κ H (.call ⟨TableParse, TableParse.tm⟩ ["S", "b", .kappa, "Lt", "Wl"]
+      (Node.run (explutCircuit S) κ H (.call ⟨TableParse, TableParse.tm⟩ ["S", "b", .kappa, "Lt", "Wl"]
         [{ buf := "wT" }, { buf := "flen" }] [{ buf := "vok" }, { buf := "tab" }, { buf := "mode" }])
         (envG S κ) s) := by
-  refine good_mono NF ?_ (good_call_vals (explutGraph S) κ H NF hc hsafe hs (by decide))
+  refine good_mono NF ?_ (good_call_vals (explutCircuit S) κ H NF hc hsafe hs (by decide))
   rintro s' ⟨hfit, hkeep, cs, hval⟩
   refine ⟨hfit, fun c hc' => hkeep c (by simpa using hc'), ?_⟩
   have hxs : (TableParse.inputs.zip [({ buf := "wT" } : Ref), { buf := "flen" }]).map (fun q =>
       rdRef κ s (envG S κ) q.2 (q.1.count.eval 0 (TableParse.env
         [envG S κ "S", envG S κ "b", κ, envG S κ "Lt", envG S κ "Wl"]))) = [w.toList, l.toList] := by
     simp only [TableParse, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-      Size.eval, IR.env, lookup_cons_ite]
+      Size.eval, Component.env, lookup_cons_ite]
     simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some,
       rdRef_full hw hwz, rdRef_full hl hlz]
   have hpv : (["S", "b", .kappa, "Lt", "Wl"] : List Size).map (·.eval κ (envG S κ)) =
@@ -193,16 +193,16 @@ theorem table_step {s : Store}
 include hc in
 /-- **A selection between one-element buffers.** -/
 theorem select_step {d c a b : String} {s : Store}
-    (hsafe : Safe (explutGraph S) κ (.select { buf := d } { buf := c } { buf := a } { buf := b })
+    (hsafe : Safe (explutCircuit S) κ (.select { buf := d } { buf := c } { buf := a } { buf := b })
       (envG S κ))
-    (hs : Fits (explutGraph S) κ (envG S κ) s)
+    (hs : Fits (explutCircuit S) κ (envG S κ) s)
     {vd vc va vb : ℕ} (hd : s.lookup d = some #[vd]) (hcv : s.lookup c = some #[vc])
     (hav : s.lookup a = some #[va]) (hbv : s.lookup b = some #[vb]) :
-    Good NF (fun s' => Fits (explutGraph S) κ (envG S κ) s' ∧ (∀ x, x ≠ d → s'.lookup x = s.lookup x) ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ (envG S κ) s' ∧ (∀ x, x ≠ d → s'.lookup x = s.lookup x) ∧
       s'.lookup d = some #[if vc ≠ 0 then va else vb])
-      (Node.run (explutGraph S) κ H (.select { buf := d } { buf := c } { buf := a } { buf := b })
+      (Node.run (explutCircuit S) κ H (.select { buf := d } { buf := c } { buf := a } { buf := b })
         (envG S κ) s) := by
-  refine good_mono NF ?_ (good_select_val (explutGraph S) κ H NF hc hsafe hs)
+  refine good_mono NF ?_ (good_select_val (explutCircuit S) κ H NF hc hsafe hs)
   rintro s' ⟨hfit, hkeep, ad, had, hval⟩
   refine ⟨hfit, hkeep, ?_⟩
   rw [hd] at had

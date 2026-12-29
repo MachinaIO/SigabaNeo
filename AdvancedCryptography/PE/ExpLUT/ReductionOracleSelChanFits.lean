@@ -17,7 +17,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib Arch Dim AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Dim AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
 
 variable (C : Consts)
 

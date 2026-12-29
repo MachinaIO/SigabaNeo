@@ -11,8 +11,8 @@ namespace AdvancedCryptography.ExpLUT.Arch
 
 namespace AutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.IRMachines.ExpLUTAut
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.ComponentMachines.ExpLUTAut
 open SigabaNeo.Lattices (gGen)
 
 /-- The results of the first `r` elements. -/
@@ -176,10 +176,10 @@ theorem run_setUn (n N K W j neg : ℕ) (X : List Bool) :
 theorem pw_ne_nil {v : ℕ} (h : 1 ≤ v) : pw v ≠ [] := by
   intro e
   have := congrArg List.length e
-  rw [IR.length_bitsBE, List.length_nil, Nat.size_eq_zero] at this
+  rw [Component.length_bitsBE, List.length_nil, Nat.size_eq_zero] at this
   omega
 
-theorem pw_zero : pw 0 = [] := by simp [IR.bitsBE]
+theorem pw_zero : pw 0 = [] := by simp [Component.bitsBE]
 
 theorem run_pre {n N K W j neg : ℕ} {X : List Bool} (hN : 1 ≤ N) :
     run (seq setQ setE) (Function.update (store0 n N K W j neg X) 10 (rep n)) =

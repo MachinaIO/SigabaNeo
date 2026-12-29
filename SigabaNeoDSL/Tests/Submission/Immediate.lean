@@ -4,9 +4,9 @@ namespace SigabaNeo.Tests.Submission
 
 open SigabaNeo SigabaNeo.DSL SigabaNeo.DSL.Tests
 
-/-- A submission is a graph; it declares no cost. -/
+/-- A submission is a circuit; it declares no cost. -/
 sigaba submission Immediate : Fast where
-  implementation := idleGraph
+  implementation := idleCircuit
   Simple assumes nothing
   Other assumes nothing
   proof

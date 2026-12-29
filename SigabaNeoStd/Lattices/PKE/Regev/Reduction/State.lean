@@ -21,9 +21,9 @@ The definitions every part of the proof of `Efficient` builds on:
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph Cslib
+open SigabaNeo.Circuit Cslib
 open Regev.Math (Public rows dim width matrixBits)
 
 /-! ### Handlers -/
@@ -136,7 +136,7 @@ def OracleGoal : Prop :=
   ∀ (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
     (p : Public (rows C.κ) (dim C.κ) (width C.κ)) (ρ : List Bool) (il Lq : ℕ),
     WideEnough C → Lq ≤ C.L → ρ.length = C.κ →
-    OracleSim A (rgraph C A kA a) kA (handle C (jv A)) (E C p ρ il)
+    OracleSim A (rcircuit C A kA a) kA (handle C (jv A)) (E C p ρ il)
       (HA (simHandler C.κ C.bit p ρ)) HB (Good C) tableLen C.Q Lq
 
 /-- Part 2 (`SigabaNeoStd.Lattices.PKE.Regev.Reduction.Setup`): the setup decodes the instance, draws
@@ -147,9 +147,9 @@ def SetupGoal : Prop :=
     (p : Public (rows C.κ) (dim C.κ) (width C.κ)),
     WideEnough C → C.κ ≤ C.L → 1 ≤ C.Q →
     A.inputsFit kA a.inputs (advInputs A kA C.κ a) = true →
-    Node.run (rgraph C A kA a) kA HB (setup C A (jv A) a.inputs)
-        ((rgraph C A kA a).sizeEnv kA)
-        ((rgraph C A kA a).initStore kA ["r.x", "r.xl"] (redInputs C p)) =
+    Node.run (rcircuit C A kA a) kA HB (setup C A (jv A) a.inputs)
+        ((rcircuit C A kA a).sizeEnv kA)
+        ((rcircuit C A kA a).initStore kA ["r.x", "r.xl"] (redInputs C p)) =
       (OptionT.lift (seedLaw C.κ) : NB (List Bool)) >>= fun ρ =>
         pure (encS (E C p ρ (ilOf a.inputs (Program.shapes A kA a.inputs) C.κ))
           { table := [(ρ, matWord p.1)] } (A.initStore kA a.inputs (advInputs A kA C.κ a)))

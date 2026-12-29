@@ -5,19 +5,19 @@ import SigabaNeoStd.Machines.Prog.RegMacros
 /-!
 # Generic blocks for the table machine
 
-Blocks of the machine of the ExpLUT IR `TableParse`, independent of its tape layout:
+Blocks of the machine of the ExpLUT Component `TableParse`, independent of its tape layout:
 
 * `oneAllOp`: the digit operation writing `true` everywhere (`carryOp_oneAllOp_snd`);
 * `dbl d c`: `d := d ++ 1^|d|` for a unary word `d`, through the blank counter `c` (`run_dbl`);
 * `run_forN_G`: the counter idiom on stores given by an abstract state;
 * `implements_prog_seq`: a program `p ⨾ q` with `ObP P p` and `q` oblivious implements a
-  deterministic IR, so that `q` may write the public tapes (the outputs go to the first tapes);
+  deterministic Component, so that `q` may write the public tapes (the outputs go to the first tapes);
 * `cnt_loop_ge'`: a lower bound on the charged time of a loop from one on its rounds.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTTable
+namespace SigabaNeo.ComponentMachines.ExpLUTTable
 
-open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 open scoped Prog
 
 variable {k : ℕ}
@@ -85,42 +85,42 @@ theorem iterate_inv {σ : Type} (step : σ → σ) (I : σ → Prop) (hI : ∀ a
 
 /-! ### Implementations: a public part, then an oblivious part -/
 
-section IR
+section Component
 
-variable (ir : Graph.IR)
+variable (component : Circuit.Component)
 
 /-- **A program `p ⨾ q`**, `p` with time depending only on the lengths and the public words and
-`q` oblivious, implements a deterministic IR when it maps the inputs to the outputs. -/
+`q` oblivious, implements a deterministic Component when it maps the inputs to the outputs. -/
 theorem implements_prog_seq (p q : Prog k) (hp : p.WF) (hq : q.WF) (hcp : p.CoinFree)
-    (hcq : q.CoinFree) {P : Finset (Fin k)} (hP : ∀ i ∈ P, ParamOrBlank ir i.val)
-    (ho : ObP P p) (hoq : q.Obl) (hrand : ∀ ps, ir.randAt ps = 0)
-    (hk : ir.params.length + ir.outputs.length ≤ k)
-    (hrun : ∀ ps xs, ir.Admissible ps xs →
-      run (p ⨾ q) (ir.inputStore k ps xs) = ir.outputStore0 k ps (ir.meaning ps xs [])) :
-    (toIR (progM (relay ir (p ⨾ q)))).Implements ir
-      fun ps => exactTime (relay ir (p ⨾ q)) (canon ir k ps) := by
-  refine implements_toIR _ ir _ fun ps xs hx =>
-    ⟨PMF.pure (run (relay ir (p ⨾ q)) (ir.inputStore k ps xs)), ?_, ?_⟩
-  · have hA := ho.agree (agree_canon ir hP hx)
+    (hcq : q.CoinFree) {P : Finset (Fin k)} (hP : ∀ i ∈ P, ParamOrBlank component i.val)
+    (ho : ObP P p) (hoq : q.Obl) (hrand : ∀ ps, component.randAt ps = 0)
+    (hk : component.params.length + component.outputs.length ≤ k)
+    (hrun : ∀ ps xs, component.Admissible ps xs →
+      run (p ⨾ q) (component.inputStore k ps xs) = component.outputStore0 k ps (component.meaning ps xs [])) :
+    (toComponent (progM (relay component (p ⨾ q)))).Implements component
+      fun ps => exactTime (relay component (p ⨾ q)) (canon component k ps) := by
+  refine implements_toComponent _ component _ fun ps xs hx =>
+    ⟨PMF.pure (run (relay component (p ⨾ q)) (component.inputStore k ps xs)), ?_, ?_⟩
+  · have hA := ho.agree (agree_canon component hP hx)
     obtain ⟨hl, he⟩ := hoq.sameLens hoq rfl hA.2.1
-    have hE : exactTime (p ⨾ q) (ir.inputStore k ps xs) = exactTime (p ⨾ q) (canon ir k ps) := by
+    have hE : exactTime (p ⨾ q) (component.inputStore k ps xs) = exactTime (p ⨾ q) (canon component k ps) := by
       rw [exactTime_seq, exactTime_seq, hA.1, he]
-    rw [← exactTime_relay_congr ir (p ⨾ q) (s := ir.inputStore k ps xs) (s' := canon ir k ps)
+    rw [← exactTime_relay_congr component (p ⨾ q) (s := component.inputStore k ps xs) (s' := canon component k ps)
       hE (by simpa only [run_seq] using hl)]
     have hw : (p ⨾ q).WF := ⟨hp, hq⟩
     have hc : (p ⨾ q).CoinFree := by
       show (p.coinFreeB && q.coinFreeB) = true
       rw [Bool.and_eq_true]; exact ⟨hcp, hcq⟩
-    exact exact_progM _ (wf_relay ir hw) (coinFree_relay ir hc) _
-  · rw [law_of_randAt_eq_zero ir (hrand ps), PMF.pure_map, PMF.pure_map]
+    exact exact_progM _ (wf_relay component hw) (coinFree_relay component hc) _
+  · rw [law_of_randAt_eq_zero component (hrand ps), PMF.pure_map, PMF.pure_map]
     congr 1
     funext i
     simp only [cut, Function.comp]
     split_ifs with hi
-    · exact run_relay_agree ir hk (p ⨾ q) hx.1 _ _ (hrun ps xs hx) i hi
+    · exact run_relay_agree component hk (p ⨾ q) hx.1 _ _ (hrun ps xs hx) i hi
     · rfl
 
-end IR
+end Component
 
 /-! ### Lower bounds on charged time -/
 
@@ -138,4 +138,4 @@ theorem cnt_loop_ge' (M : ℕ) (i : Fin k) (body : Prog k) (s : Store k) {R : �
     rw [Finset.sum_const, Finset.card_range, smul_eq_mul] at this
     omega
 
-end SigabaNeo.IRMachines.ExpLUTTable
+end SigabaNeo.ComponentMachines.ExpLUTTable

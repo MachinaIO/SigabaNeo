@@ -1,5 +1,5 @@
 import PE.ExpLUT.Impl.Arith.Loops
-import SigabaNeoStd.Machines.IRMachine.Time
+import SigabaNeoStd.Machines.ComponentMachine.Time
 
 /-!
 # Products of unary numbers
@@ -11,9 +11,9 @@ sampler machines, `ExpLUTSamp.Blocks`; they are restated here to keep the arithm
 independent of them.)
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTArith
+namespace SigabaNeo.ComponentMachines.ExpLUTArith
 
-open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 variable {k : ℕ}
 
@@ -217,4 +217,4 @@ theorem maxLe_rep (hAB : A ≠ B) (hAC : A ≠ C) (hAD : A ≠ D) (hBC : B ≠ C
 
 end Rep
 
-end SigabaNeo.IRMachines.ExpLUTArith
+end SigabaNeo.ComponentMachines.ExpLUTArith

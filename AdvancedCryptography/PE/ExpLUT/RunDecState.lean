@@ -20,7 +20,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Matrix Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### The parts of `decMid` -/
@@ -168,9 +168,9 @@ def RoundsSpec (S κ : ℕ) : Prop :=
   ∀ (i : ℕ), i < κ → ∀ (mpk : MPKt (dims S κ) κ) (k : Keyt (dims S κ)) (ct : CTt (dims S κ) κ)
     (s : Store) (A : Matrix (Fin 2) (Col (dims S κ).K) (Rg (dims S κ)))
     (cv : Col (dims S κ).K → Rg (dims S κ)),
-    Fits (explutGraph S) κ (envG S κ) s → WordsAt (dims S κ) κ mpk k ct s →
+    Fits (explutCircuit S) κ (envG S κ) s → WordsAt (dims S κ) κ mpk k ct s →
     MatAt (dims S κ) s "Ar" 0 A → ColAt (dims S κ) s "cr" 0 cv →
-    Good NF (fun s' => Fits (explutGraph S) κ (envG S κ) s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ (envG S κ) s' ∧
         (∀ b, b ∉ writes roundsLoop → s'.lookup b = s.lookup b) ∧
         ∀ j < 2 ^ (dims S κ).b,
           MatAt (dims S κ) s' "Ar" (j * nM4 (dims S κ))
@@ -178,7 +178,7 @@ def RoundsSpec (S κ : ℕ) : Prop :=
           ColAt (dims S κ) s' "cr" (j * nC2 (dims S κ))
             (roundsCT (evalPub (helperMap (dims S κ)) mpk).aut A
               (evalData (helperMap (dims S κ)) mpk ct).aut cv (dims S κ).b j))
-      (Node.run (explutGraph S) κ H roundsLoop (bindVar (envG S κ) "i" i) s)
+      (Node.run (explutCircuit S) κ H roundsLoop (bindVar (envG S κ) "i" i) s)
 
 /-- **The evaluation loop**: from `Acur = A₀` and `ccur = c₀`, `Acur = EvalPK(F)` and
 `ccur = EvalCT(F)`, for a program `F` of `κ` steps reading position `i` at step `i` whose
@@ -188,14 +188,14 @@ def EvalLoopSpec (S κ : ℕ) : Prop :=
     (H : Handler m) (NF : NoFail m), (∀ n, NF.P (H.coins n)) →
   ∀ (mpk : MPKt (dims S κ) κ) (k : Keyt (dims S κ)) (ct : CTt (dims S κ) κ) (F : BP (Pos κ)),
     F.T = κ → (∀ i (h : i < κ), F.read i = ⟨i, h⟩) →
-  ∀ s : Store, Fits (explutGraph S) κ (envG S κ) s → WordsAt (dims S κ) κ mpk k ct s →
+  ∀ s : Store, Fits (explutCircuit S) κ (envG S κ) s → WordsAt (dims S κ) κ mpk k ct s →
     TabAt κ (2 ^ (dims S κ).b) F.table s → ConstAt (dims S κ) s →
     MatAt (dims S κ) s "Acur" 0 mpk.A0 → ColAt (dims S κ) s "ccur" 0 ct.c0 →
-    Good NF (fun s' => Fits (explutGraph S) κ (envG S κ) s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ (envG S κ) s' ∧
         (∀ b, b ∉ writes (.loop "i" .kappa evalBody) → s'.lookup b = s.lookup b) ∧
         MatAt (dims S κ) s' "Acur" 0 (keyPK (helperMap (dims S κ)) mpk F) ∧
         ColAt (dims S κ) s' "ccur" 0 (evalCiphertext (helperMap (dims S κ)) mpk F ct))
-      (Node.run (explutGraph S) κ H (.loop "i" .kappa evalBody) (envG S κ) s)
+      (Node.run (explutCircuit S) κ H (.loop "i" .kappa evalBody) (envG S κ) s)
 
 /-- **The dot product with the key and the decoding**: from `Acur = A_F`, `ccur = c_F` and
 `acc = 0`, the bit `mu` is the decryption. -/
@@ -203,15 +203,15 @@ def TailSpec (S κ : ℕ) : Prop :=
   ∀ {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
     (H : Handler m) (NF : NoFail m), (∀ n, NF.P (H.coins n)) →
   ∀ (mpk : MPKt (dims S κ) κ) (k : Keyt (dims S κ)) (ct : CTt (dims S κ) κ) (F : BP (Pos κ))
-    (s : Store), Fits (explutGraph S) κ (envG S κ) s → WordsAt (dims S κ) κ mpk k ct s →
+    (s : Store), Fits (explutCircuit S) κ (envG S κ) s → WordsAt (dims S κ) κ mpk k ct s →
     ConstAt (dims S κ) s → rv (dims S κ).N (dims S κ).K s "acc" 0 = 0 →
     MatAt (dims S κ) s "Acur" 0 (keyPK (helperMap (dims S κ)) mpk F) →
     ColAt (dims S κ) s "ccur" 0 (evalCiphertext (helperMap (dims S κ)) mpk F ct) →
-    Good NF (fun s' => Fits (explutGraph S) κ (envG S κ) s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ (envG S κ) s' ∧
         (∀ b, b ∉ writesAll (finalLoop :: decTail) → s'.lookup b = s.lookup b) ∧
         s'.lookup "mu" = some #[(decrypt (decodeBit (dims S κ).N_pos) (helperMap (dims S κ)) mpk F k
           ct).toNat])
-      (Node.runAll (explutGraph S) κ H (finalLoop :: decTail) (envG S κ) s)
+      (Node.runAll (explutCircuit S) κ H (finalLoop :: decTail) (envG S κ) s)
 
 /-- **The parsing of a well-formed input** and the unpacking of the ciphertext: `vok = 1`, the
 words and the tables in the store, and the buffers `zero`, `acc`, `e10`, `e01` untouched. -/
@@ -220,18 +220,18 @@ def HeadSpec : Prop :=
     (H : Handler m) (NF : NoFail m), (∀ n, NF.P (H.coins n)) →
   ∀ (t : ℕ) (mpk : MPKt (Dk (t + 1)) (t + 1)) (k : Keyt (Dk (t + 1)))
     (F : Growing.Program Sw (t + 1)) (ct : CTt (Dk (t + 1)) (t + 1)) (s0 : Store),
-    Fits (explutGraph Sw) (t + 1) (envG Sw (t + 1)) s0 →
+    Fits (explutCircuit Sw) (t + 1) (envG Sw (t + 1)) s0 →
     s0.lookup "din" = some (chunks (envG Sw (t + 1) "Din") 1
       (encodeTuple [given (t + 1), skWord (Dk (t + 1)) mpk k,
         Growing.tableWord Growing.width_pos (t + 1) F, ctWord (Dk (t + 1)) ct])).toArray →
     s0.lookup "dlen" = some #[min (encodeTuple [given (t + 1), skWord (Dk (t + 1)) mpk k,
         Growing.tableWord Growing.width_pos (t + 1) F, ctWord (Dk (t + 1)) ct]).length
         (envG Sw (t + 1) "Din" * 1) % 2 ^ envG Sw (t + 1) "Wl"] →
-    Good NF (fun s => Fits (explutGraph Sw) (t + 1) (envG Sw (t + 1)) s ∧
+    Good NF (fun s => Fits (explutCircuit Sw) (t + 1) (envG Sw (t + 1)) s ∧
         s.lookup "vok" = some #[1] ∧ WordsAt (Dk (t + 1)) (t + 1) mpk k ct s ∧
         TabAt (t + 1) (2 ^ (Dk (t + 1)).b)
           (Predicate.bp Growing.width_pos (F : LayeredProgram (Symbol w8) Sw t)).table s ∧
         ∀ b ∈ ["zero", "acc", "e10", "e01"], s.lookup b = s0.lookup b)
-      (Node.runAll (explutGraph Sw) (t + 1) H (decHead ++ [decPack]) (envG Sw (t + 1)) s0)
+      (Node.runAll (explutCircuit Sw) (t + 1) H (decHead ++ [decPack]) (envG Sw (t + 1)) s0)
 
 end AdvancedCryptography.ExpLUT.Arch

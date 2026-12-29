@@ -13,7 +13,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Cost
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Graph.OracleXf.Cost
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Circuit.OracleXf.Cost
 open SigabaNeo.Program
 
 structure Small (M : ℕ) (b : Buffer) : Prop where
@@ -75,11 +75,11 @@ theorem own_small (C : Consts) (b : Buffer) (hb : b ∈ ownBuffers C) : Small (l
   · exact small_cbuf (le_trans (by decide) h16) hz h1
 
 theorem host_shapes (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) :
-    Shapes (rgraph C A kA a) (limit C) := by
+    Shapes (rcircuit C A kA a) (limit C) := by
   intro x hx k env
-  change ((rgraph C A kA a).buffer? x |>.map Buffer.length |>.getD 0).eval k env ≤ limit C ∧
-    ((rgraph C A kA a).buffer? x |>.map Buffer.width |>.getD 0).eval k env ≤ limit C
-  cases hb : (rgraph C A kA a).buffer? x with
+  change ((rcircuit C A kA a).buffer? x |>.map Buffer.length |>.getD 0).eval k env ≤ limit C ∧
+    ((rcircuit C A kA a).buffer? x |>.map Buffer.width |>.getD 0).eval k env ≤ limit C
+  cases hb : (rcircuit C A kA a).buffer? x with
   | none => exact ⟨Nat.zero_le _, Nat.zero_le _⟩
   | some b =>
     have hname := List.find?_some hb
@@ -111,7 +111,7 @@ structure Resources (C : Consts) (H : Implementation) (M D : ℕ) : Prop where
 
 theorem resources :
     ∃ F, Poly 8 F ∧ ∀ (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm),
-      Resources C (rgraph C A kA a) (limit C) (F (base C, limit C)) := by
+      Resources C (rcircuit C A kA a) (limit C) (F (base C, limit C)) := by
   obtain ⟨F, hF, h⟩ := Site.own_bound
   refine ⟨F, hF, fun C A kA a ↦ ?_⟩
   obtain ⟨hi, h16, hb, hw, hl, hin, ha, hx⟩ := aux_bounds C

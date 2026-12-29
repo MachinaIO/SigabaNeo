@@ -1,14 +1,14 @@
-import PE.ExpLUT.ReductionKeyTrapGraph
+import PE.ExpLUT.ReductionKeyTrapCircuit
 import PE.ExpLUT.ReductionKeyVIdx
 import PE.ExpLUT.RunKeyGenC1
 import PE.ExpLUT.RunKeyGenC2Math
 
 /-!
-# Executing the ring part of the box-rejection graph
+# Executing the ring part of the box-rejection circuit
 
 The ring computations are deterministic. We track their action on functions of ring elements
 and retain the unchanged non-ring buffers. The semantics quantifies over every store represented
-by the input functions and every adversary graph.
+by the input functions and every adversary circuit.
 -/
 
 set_option linter.overlappingInstances false
@@ -19,7 +19,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
 abbrev Registers (D : Dims) := KB → ℕ → Rg D
@@ -98,7 +98,7 @@ theorem stepLoop {i : String} {sz : Size} {body : Node} {m : ℕ}
     (hstep : ∀ j < m, ∀ τ, I j τ → ∃ υ, Step C body (bindVar env i j) τ υ ∧ I (j + 1) υ) :
     ∃ τ, Step C (.loop i sz body) env σ τ ∧ I m τ := by
   let R (j : ℕ) (τ : Registers C.D) : Prop := ∀ A kA a (s : Store) F, KRep C F σ → ∃ F',
-    (List.range j).foldlM (fun s l ↦ Node.run (rgraph C A kA a) kA HB body (bindVar env i l) s)
+    (List.range j).foldlM (fun s l ↦ Node.run (rcircuit C A kA a) kA HB body (bindVar env i l) s)
       (Eg C F ++ s.prefixed ap) = pure (Eg C F' ++ s.prefixed ap) ∧
     KRep C F' τ ∧ ∀ x, (∀ b : KB, b.name ≠ x) → F' x = F x
   have aux : ∀ j ≤ m, ∃ τ, R j τ ∧ I j τ := by

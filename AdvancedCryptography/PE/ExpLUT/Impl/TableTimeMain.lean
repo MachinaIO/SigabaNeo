@@ -12,8 +12,8 @@ charged between `2 maxLen + 4` and a constant times `maxLen`, and the longest wo
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 open scoped Prog
 
 namespace TableTM
@@ -477,7 +477,7 @@ theorem maxLen_G0 (hS : 0 < S) (hW : W.length = M) :
   refine maxLen_ofList_le ?_
   simp only [Gl, c0, m0, List.forall_mem_cons, List.length_nil, List.not_mem_nil,
     IsEmpty.forall_iff, implies_true, and_true, List.length_replicate, List.length_tail,
-    List.length_append, List.length_singleton, List.length_cons, IR.length_bitsBE, hW]
+    List.length_append, List.length_singleton, List.length_cons, Component.length_bitsBE, hW]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_⟩ <;> omega
@@ -536,7 +536,7 @@ theorem time_mainRest_ge (hS : 0 < S) (hT : 1 ≤ T) (hW : W.length = M) :
   generalize exactTime mainRest (G (c0 S b T M Wl W l) (m0 S b T Wl W l)) = E at *
   simp only [G_apply, Gl, c0, m0, Fin.isValue, Fin.coe_ofNat_eq_mod, Nat.reduceMod,
     List.getD_cons_succ, List.getD_cons_zero,
-    List.length_replicate, IR.length_bitsBE, hW] at p5 p6 p14 p15 p0 p1 p33 p34
+    List.length_replicate, Component.length_bitsBE, hW] at p5 p6 p14 p15 p0 p1 p33 p34
   have hP : 2 ^ aw S < 2 * (256 * S) := TableSpec.pow_tableAddress_lt S hS
   have hPA : 2 ^ aw S * aw S ≤ 2 * (256 * S * (aw S + 1)) := by
     have : 2 ^ aw S * aw S ≤ 2 * (256 * S) * aw S := Nat.mul_le_mul_right _ hP.le

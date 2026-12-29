@@ -1,6 +1,6 @@
 import PE.ExpLUT.Impl.Samp.Coins
-import SigabaNeoStd.Machines.IRMachine.Time
-import SigabaNeoStd.Machines.IRMachine.Unary
+import SigabaNeoStd.Machines.ComponentMachine.Time
+import SigabaNeoStd.Machines.ComponentMachine.Unary
 
 /-!
 # Loops over stage stores, and blocks that build templates
@@ -15,9 +15,9 @@ Generic tools for the sampler machines:
 * `skipP z`: a program of two steps that does nothing when the tape `z` is blank.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTSamp
+namespace SigabaNeo.ComponentMachines.ExpLUTSamp
 
-open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 variable {k : ℕ}
 
@@ -296,4 +296,4 @@ theorem cnt_shiftL (M : ℕ) (C O Y : Fin k) (s : Store k) :
 
 end Shift
 
-end SigabaNeo.IRMachines.ExpLUTSamp
+end SigabaNeo.ComponentMachines.ExpLUTSamp

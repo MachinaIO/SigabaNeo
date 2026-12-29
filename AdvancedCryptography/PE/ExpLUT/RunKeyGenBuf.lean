@@ -4,7 +4,7 @@ import PE.ExpLUT.RunKeyBad
 # Buffers of ring elements, for the run of `keyGen`
 
 A buffer of `n` ring elements holds `rlist N K n f` (the canonical coefficients of `f 0, …,
-f (n − 1)`). Reads at ring boundaries give `rlist` of a shifted function (`slice_rlist`), the IRs
+f (n − 1)`). Reads at ring boundaries give `rlist` of a shifted function (`slice_rlist`), the Components
 read the ring elements back (`relems_rlist_RunKeyGenBuf`), and writes at ring boundaries patch the function
 (`wr_rlist`).
 
@@ -17,7 +17,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph Cslib
+open SigabaNeo SigabaNeo.Circuit Cslib
 
 /-! ### Lists of ring elements -/
 
@@ -70,7 +70,7 @@ theorem relem_rcoefs_append (hK : 0 < K) (a : RR N K) (ys : List ℕ) :
     List.getElem?_append_left (show (i : ℕ) < (rcoefs N K a).length by simp)]
   simp [rcoefs, Nat.mod_eq_of_lt hq]
 
-/-- **The IRs read back the ring elements.** -/
+/-- **The Components read back the ring elements.** -/
 theorem relems_rlist_RunKeyGenBuf (hK : 0 < K) {n r : ℕ} (f : ℕ → RR N K) (hr : r < n) :
     relems N K (rlist N K n f) r = f r := by
   unfold relems
@@ -174,9 +174,9 @@ include hc in
 theorem call1_vals {op : Op} {ps : List Size} {ins : List Ref} {out : Ref} {env : String → ℕ}
     {s : Store} (hsafe : Safe impl κ (.call op ps ins [out]) env) (hs : Fits impl κ env s)
     {Y : List ℕ}
-    (hY : ∀ cs, op.ir.meaning (ps.map (·.eval κ env))
-          ((op.ir.inputs.zip ins).map fun q => rdRef κ s env q.2
-            (q.1.count.eval 0 (op.ir.env (ps.map (·.eval κ env))))) cs = [Y]) :
+    (hY : ∀ cs, op.component.meaning (ps.map (·.eval κ env))
+          ((op.component.inputs.zip ins).map fun q => rdRef κ s env q.2
+            (q.1.count.eval 0 (op.component.env (ps.map (·.eval κ env))))) cs = [Y]) :
     Good NF (fun s' => Fits impl κ env s' ∧ (∀ c, c ≠ out.buf → s'.lookup c = s.lookup c) ∧
       ∀ a, s.lookup out.buf = some a → s'.lookup out.buf = some (wr a (out.idx.eval κ env) Y))
       (Node.run impl κ H (.call op ps ins [out]) env s) := by

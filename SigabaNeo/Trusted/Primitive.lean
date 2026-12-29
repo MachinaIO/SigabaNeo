@@ -7,8 +7,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 The form of primitives of the Sigaba Neo concept (Section 3.1), described in `docs/PRIMITIVES.md`.
 Submissions and the final statement `Spec` are in `SigabaNeo.Trusted.Submission`.
 
-**Vocabulary.** Algorithms and attackers are graph programs (`Program ops`,
-`SigabaNeo.Trusted.Program`): one algorithm of an implementation graph at one index.
+**Vocabulary.** Algorithms and attackers are circuit programs (`Program ops`,
+`SigabaNeo.Trusted.Program`): one algorithm of an implementation circuit at one index.
 `encodeTuple`, `decodeTuple`: the fixed encoding of the tuple of variables in the input and
 output words, cslib-frontier's `encList encBits` (each variable framed, then concatenated).
 
@@ -27,8 +27,8 @@ output words, cslib-frontier's `encList encBits` (each variable framed, then con
   encoding given to every algorithm, the algorithms, the requirements, and the oracles that
   submissions may use. A requirement speaks about an implementation using the oracle `O` (the join
   of the oracles a submission uses) together with a family of implementations of `O`. A primitive
-  has no cost function: the costs of a submission are computed from its graph
-  (`SigabaNeo.Trusted.Graph.Cost`).
+  has no cost function: the costs of a submission are computed from its circuit
+  (`SigabaNeo.Trusted.Circuit.Cost`).
 -/
 
 namespace SigabaNeo
@@ -108,8 +108,8 @@ structure Primitive where
   oracle `O`, and a family of implementations of `O`. Each requirement fixes its own parameters,
   including any security target. -/
   prop : PropIndex → (O : Oracle) → (ℕ → Impl sig O.ops) → (ℕ → OracleImpl O.ops) → Prop
-  /-- The version of the graph language in which implementations of this problem are written
-  (`docs/GRAPH.md`). -/
+  /-- The version of the circuit language in which implementations of this problem are written
+  (`docs/CIRCUIT.md`). -/
   vocabulary : ℕ := 1
 
 attribute [instance] Primitive.fintypeAlg

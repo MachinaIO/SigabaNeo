@@ -15,9 +15,9 @@ the start; the tapes `10` and `16` (`n N X` and `n N K` bits) are kept during th
 sweep costs at least their length (`time_postMain`).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTSamp
+namespace SigabaNeo.ComponentMachines.ExpLUTSamp
 
-open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 /-! ### The program -/
 
@@ -49,7 +49,7 @@ structure InnerSpec (inner : Prog 20) (X Y K : ℕ) (Hw : List Bool) (f : List B
     t 12 = rp false (K + 1) → t 13 = [] → t 14 = [] → t 15 = [] → t 17 = Hw →
     Y ≤ (t 11).length →
     run inner t = Function.update (Function.update t 11 ((t 11).drop Y)) 12
-      (Graph.IR.bitsBE (K + 1) (f ((t 11).take Y)))
+      (Circuit.Component.bitsBE (K + 1) (f ((t 11).take Y)))
   hcnt : ∀ (M : ℕ) (t : Store 20), t 6 = rp true X → cnt M inner t = Rin M
   lo : ∀ M, Y * (2 * M) ≤ Rin M
   hi : ∀ M, Rin M ≤ 40 * (Y + 1) * (M + 1)
@@ -100,7 +100,7 @@ def SpH : Store 20 := Function.update (Function.update (Sp n N K X) 10 (rp true 
 
 /-- The bits written for the first `j` coefficients. -/
 def outs (j : ℕ) : List Bool :=
-  (List.range j).flatMap fun i => Graph.IR.bitsBE K (f ((l.drop (i * Y)).take Y))
+  (List.range j).flatMap fun i => Circuit.Component.bitsBE K (f ((l.drop (i * Y)).take Y))
 
 /-- The round stores (the counter `5` excepted). -/
 def Gs (j : ℕ) : Store 20 := ofList [Wb n, Wb N, Wb K, Wb X,
@@ -109,7 +109,7 @@ def Gs (j : ℕ) : Store 20 := ofList [Wb n, Wb N, Wb K, Wb X,
   rp false (n * N * K), Hw]
 
 theorem outs_succ (j : ℕ) : outs K Y l f (j + 1) =
-    outs K Y l f j ++ Graph.IR.bitsBE K (f ((l.drop (j * Y)).take Y)) := by
+    outs K Y l f j ++ Circuit.Component.bitsBE K (f ((l.drop (j * Y)).take Y)) := by
   simp [outs, List.range_succ, List.flatMap_append]
 
 theorem out_step {j : ℕ} (hj : j < n * N) (b : List Bool) (hb : b.length = K) :
@@ -142,22 +142,22 @@ theorem coef_step {inner : Prog 20} {Rin : ℕ → ℕ} (hs : InnerSpec inner X 
   rw [e11] at h2
   set v := f ((l.drop (j * Y)).take Y)
   set t1 := Function.update (Function.update (Function.update t0 12 (rp false (K + 1))) 11
-    ((l.drop (j * Y)).drop Y)) 12 (Graph.IR.bitsBE (K + 1) v)
+    ((l.drop (j * Y)).drop Y)) 12 (Circuit.Component.bitsBE (K + 1) v)
   have e2 : run (.seq (.prim (.copy 15 12)) (.seq (.prim (.tail 15)) (.seq (.prim (.clear 12))
       (.prim (.copy 13 7))))) t1 =
-      Function.update (Function.update (Function.update t1 15 (Graph.IR.bitsBE K v)) 12 [])
+      Function.update (Function.update (Function.update t1 15 (Circuit.Component.bitsBE K v)) 12 [])
         13 (rp true K) := by
     simp only [run_seq, run_copy, run_tail, run_clear]
     funext i
     simp only [Function.update_apply]
     split_ifs <;> simp_all [t1, t0, Gs, bitsBE_succ]
-  set t2 := Function.update (Function.update t1 15 (Graph.IR.bitsBE K v)) 12 []
+  set t2 := Function.update (Function.update t1 15 (Circuit.Component.bitsBE K v)) 12 []
   have e3 : run (coefBody inner) t0 = run (shiftL 13 4 15) (Function.update t2 13 (rp true K)) := by
     rw [← e2]; simp only [coefBody, emit, run_seq, h1, h2]
   rw [e3, run_shiftL (by decide) (by decide) (by decide) _ _ (by simp [t2])]
   have e4 : t2 4 = (rp false (n * N * K)).drop (j * K) ++ outs K Y l f j := by simp [t2, t1, t0, Gs]
-  have e5 : t2 15 = Graph.IR.bitsBE K v := by simp [t2]
-  rw [e4, e5, Graph.IR.length_bitsBE, out_step n N K Y l f hj _ (Graph.IR.length_bitsBE _ _), ← outs_succ]
+  have e5 : t2 15 = Circuit.Component.bitsBE K v := by simp [t2]
+  rw [e4, e5, Circuit.Component.length_bitsBE, out_step n N K Y l f hj _ (Circuit.Component.length_bitsBE _ _), ← outs_succ]
   funext i
   fin_cases i <;> simp [t2, t1, t0, Gs, List.drop_drop, Nat.add_mul, Nat.add_comm]
 
@@ -308,4 +308,4 @@ theorem time_postMain {inner : Prog 20} {Rin : ℕ → ℕ} (hs : InnerSpec inne
         K * (2 * (P * K))) = 2 * (P * (Y + K) * (P * (Y + K))) := by ring
     omega
 
-end SigabaNeo.IRMachines.ExpLUTSamp
+end SigabaNeo.ComponentMachines.ExpLUTSamp

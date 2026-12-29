@@ -16,8 +16,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Dim Arch
-open SigabaNeo.Graph.Ports (byName setAt)
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Dim Arch
+open SigabaNeo.Circuit.Ports (byName setAt)
 
 namespace Stp
 
@@ -35,7 +35,7 @@ set_option maxRecDepth 100000
 
 theorem run_const1 (x : String) (hx : x ∈ ownNames) (w c : ℕ) (f : String → Array ℕ)
     (h1 : (f x).size = 1) (hw : c % 2 ^ w < 2 ^ ownWidth C x) :
-    Node.run (rgraph C A kA a) kA HB (.call oConst [.const w, .const c] [] [fr x]) env (own C f Z) =
+    Node.run (rcircuit C A kA a) kA HB (.call oConst [.const w, .const c] [] [fr x]) env (own C f Z) =
       pure (own C (Function.update f x #[c % 2 ^ w]) Z) := by
   rw [run_const_own C A kA a f Z env w c (fr x) hx (by simp [fr, Index.eval, Size.eval, h1]) hw]
   obtain ⟨y, hy⟩ : ∃ y, (f x).toList = [y] :=
@@ -53,7 +53,7 @@ theorem setAt_mid (P R Q : List ℕ) (v : ℕ) :
 
 theorem run_bits (l : List Bool) : ∀ (k : ℕ) (P Q : List ℕ) (f : String → Array ℕ),
     P.length = k → f "r.in" = (P ++ List.replicate l.length 0 ++ Q).toArray →
-    Node.runAll (rgraph C A kA a) kA HB ((l.zipIdx k).filterMap fun (b, i) =>
+    Node.runAll (rcircuit C A kA a) kA HB ((l.zipIdx k).filterMap fun (b, i) =>
         if b then some (.call oConst [cs 1, cs 1] [] [frc "r.in" i]) else none) env (own C f Z) =
       pure (own C (Function.update f "r.in" (P ++ bitsToNats l ++ Q).toArray) Z) := by
   induction l with
@@ -88,7 +88,7 @@ theorem run_bits (l : List Bool) : ∀ (k : ℕ) (P Q : List ℕ) (f : String �
 
 theorem run_inputBits (f : String → Array ℕ)
     (hf : f "r.in" = Array.replicate C.inpLen 0) :
-    Node.runAll (rgraph C A kA a) kA HB (inputBits C) env (own C f Z) =
+    Node.runAll (rcircuit C A kA a) kA HB (inputBits C) env (own C f Z) =
       pure (own C (Function.update f "r.in" (bitsToNats C.inp).toArray) Z) := by
   have := run_bits C A kA a env Z C.inp 0 [] [] f rfl (by rw [hf]; simp [Consts.inpLen])
   simpa [inputBits] using this
@@ -117,7 +117,7 @@ def fH (inst : Bridge.CInst C.D) : String → Array ℕ :=
 
 theorem run_headH (inst : Bridge.CInst C.D) (hNx : (iw C inst).length ≤ C.Nx)
     (hW : C.Nx < 2 ^ C.W) :
-    Node.runAll (rgraph C A kA a) kA HB ([ownNode C "init",
+    Node.runAll (rcircuit C A kA a) kA HB ([ownNode C "init",
         .call oConst [cs 1, cs 1] [] [fr "r.one1"],
         .call oConst [cs C.W, cs C.inpLen] [] [fr "r.inl"]] ++ inputBits C) env
         (own C (f0 C inst) Z) = pure (own C (fH C inst) Z) := by

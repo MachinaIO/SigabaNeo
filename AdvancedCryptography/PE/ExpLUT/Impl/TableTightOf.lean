@@ -6,8 +6,8 @@ import PE.ExpLUT.Impl.TableTight
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 open scoped Prog
 
 namespace TableTM
@@ -24,7 +24,7 @@ theorem time_S0 {b T M Wl : ℕ} (hT : 0 < T) {Ku Kl Km : ℕ}
       Rm 0 b T * Bm 0 b T M Wl ≤ Kl * exactTime prog (canon TableParse 48 [0, b, T, M, Wl]) := by
   rw [canon_eq]
   have h2 : (s0 0 b T M Wl) 2 ≠ [] := by simpa [I0] using bitsBE_size_ne_nil hT
-  have h0 : (s0 0 b T M Wl) 0 = [] := by simp [I0, IR.bitsBE]
+  have h0 : (s0 0 b T M Wl) 0 = [] := by simp [I0, Component.bitsBE]
   have eb : exactTime body (s0 0 b T M Wl) = 1 + (1 + exactTime degS0 (s0 0 b T M Wl)) := by
     rw [body, exactTime_ifBlank, if_neg h2, exactTime_ifBlank, if_pos h0]
   have er : run body (s0 0 b T M Wl) = run degS0 (s0 0 b T M Wl) := by

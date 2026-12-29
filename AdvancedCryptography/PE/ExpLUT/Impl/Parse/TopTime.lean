@@ -14,9 +14,9 @@ phase) and `Bt` the global word bound of `TopMax`, the exact running time of `Pa
   phases from below, tape by tape.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.Graph
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.Circuit
 
 namespace ParseTM
 
@@ -278,9 +278,9 @@ end Time
 `Lt = |X| + 1 + R N² K + oe₁ mb K b N Kp` and
 `Bt = |X| + |L| + R N (K + Kp) + Σ |param words| + 1`. -/
 theorem time_bounds (S k Nx W nb nh Np Kp : ℕ) (X L : List Bool) :
-    exactTime prog (ofList [IR.bitsBE (Nat.size S) S, IR.bitsBE (Nat.size k) k,
-        IR.bitsBE (Nat.size Nx) Nx, IR.bitsBE (Nat.size W) W, IR.bitsBE (Nat.size nb) nb,
-        IR.bitsBE (Nat.size nh) nh, IR.bitsBE (Nat.size Np) Np, IR.bitsBE (Nat.size Kp) Kp, X, L] :
+    exactTime prog (ofList [Component.bitsBE (Nat.size S) S, Component.bitsBE (Nat.size k) k,
+        Component.bitsBE (Nat.size Nx) Nx, Component.bitsBE (Nat.size W) W, Component.bitsBE (Nat.size nb) nb,
+        Component.bitsBE (Nat.size nh) nh, Component.bitsBE (Nat.size Np) Np, Component.bitsBE (Nat.size Kp) Kp, X, L] :
           Store 56) ≤
         2600000 * ((X.length + 1 + RF S k * NF S k * NF S k * KF S k +
             OutTM.oe₁ (mbF S k) (KF S k) (addrF S) (NF S k) Kp) *
@@ -290,12 +290,12 @@ theorem time_bounds (S k Nx W nb nh Np Kp : ℕ) (X L : List Bool) :
             OutTM.oe₁ (mbF S k) (KF S k) (addrF S) (NF S k) Kp) *
           (X.length + L.length + RF S k * NF S k * (KF S k + Kp) + Nat.size S + Nat.size k +
             Nat.size Nx + Nat.size W + Nat.size nb + Nat.size nh + Nat.size Np + Nat.size Kp + 1) ≤
-        2600000 * exactTime prog (ofList [IR.bitsBE (Nat.size S) S, IR.bitsBE (Nat.size k) k,
-          IR.bitsBE (Nat.size Nx) Nx, IR.bitsBE (Nat.size W) W, IR.bitsBE (Nat.size nb) nb,
-          IR.bitsBE (Nat.size nh) nh, IR.bitsBE (Nat.size Np) Np, IR.bitsBE (Nat.size Kp) Kp, X,
+        2600000 * exactTime prog (ofList [Component.bitsBE (Nat.size S) S, Component.bitsBE (Nat.size k) k,
+          Component.bitsBE (Nat.size Nx) Nx, Component.bitsBE (Nat.size W) W, Component.bitsBE (Nat.size nb) nb,
+          Component.bitsBE (Nat.size nh) nh, Component.bitsBE (Nat.size Np) Np, Component.bitsBE (Nat.size Kp) Kp, X,
           L] : Store 56) :=
   time_bounds' S k Nx W nb nh Np Kp X L
 
 end ParseTM
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

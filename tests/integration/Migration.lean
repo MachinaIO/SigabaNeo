@@ -20,8 +20,9 @@ theorem Eligibility.initial : B := EchoIdentity.2
 -- of projections to an alias, which is not a fresh submission constructor.
 noncomputable def pending.data : Submission Fixed Fixed.registry where
   uses := []
-  «graph» := SigabaNeo.DSL.Tests.idleGraph
+  «circuit» := SigabaNeo.DSL.Tests.idleCircuit
   deps := EchoIdentity.data.deps
+  circuits := EchoIdentity.data.circuits
 
 def pending.target : Prop := Submission.Goal Fixed Fixed.assumptions pending.data
 
@@ -29,8 +30,9 @@ theorem pending : A → B → pending.target := fun a b ↦ ⟨a, b⟩
 
 noncomputable def complete.data : Submission Fixed Fixed.registry where
   uses := []
-  «graph» := SigabaNeo.DSL.Tests.idleGraph
+  «circuit» := SigabaNeo.DSL.Tests.idleCircuit
   deps := EchoIdentity.data.deps
+  circuits := EchoIdentity.data.circuits
 
 def complete.target : Prop := Submission.Goal Fixed Fixed.assumptions complete.data
 

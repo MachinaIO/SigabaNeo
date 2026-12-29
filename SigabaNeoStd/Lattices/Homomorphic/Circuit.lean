@@ -1,14 +1,12 @@
 import Mathlib.Algebra.Ring.Basic
-import Mathlib.Data.Fintype.Basic
-import Mathlib.Data.Finset.Dedup
 
 /-!
 # Boolean circuits
 
 Circuits of NAND gates over input bits indexed by `ι` and the constant `1`. `Circuit.eval` evaluates a circuit
 in any commutative ring with `NAND(a, b) = 1 − a·b`, which on `0/1` values is the Boolean NAND
-(`Circuit.evalBool`, `Circuit.eval_bits`). Every Boolean function of finitely many bits is a circuit
-(`Circuit.ofFun`, `Circuit.evalBool_ofFun`, by Shannon expansion; its size is exponential).
+(`Circuit.evalBool`, `Circuit.eval_bits`). Compose circuits by replacing their
+input nodes with explicit NAND subcircuits (`Circuit.substitute`).
 Homomorphic evaluation (`SigabaNeoStd.Lattices.Homomorphic.Eval`) evaluates them on
 BGG+ encodings and Ring-GSW ciphertexts.
 -/
@@ -51,7 +49,7 @@ theorem eval_bits {R : Type*} [CommRing R] (x : ι → Bool) (c : Circuit ι) :
     rcases Bool.eq_false_or_eq_true (a.evalBool x) with ha | ha <;>
       rcases Bool.eq_false_or_eq_true (b.evalBool x) with hb | hb <;> simp [ha, hb]
 
-/-! ### Every Boolean function is a circuit -/
+/-! ### NAND operations and structural substitution -/
 
 /-- The constant `0`. -/
 def zero : Circuit ι := nand one one
@@ -69,46 +67,22 @@ def mux (s a b : Circuit ι) : Circuit ι := nand (nand s a) (nand (not s) b)
   simp only [mux, not, evalBool]
   cases s.evalBool x <;> cases a.evalBool x <;> cases b.evalBool x <;> rfl
 
-variable [DecidableEq ι]
+/-- Replace every input node by its specified circuit. The shape of
+the result depends only on the circuits supplied by the author. -/
+def substitute {κ : Type*} (f : ι → Circuit κ) : Circuit ι → Circuit κ
+  | input i => f i
+  | one => one
+  | nand a b => nand (a.substitute f) (b.substitute f)
 
-/-- The Shannon expansion of `F` along the variables `l`. -/
-def shannon : List ι → ((ι → Bool) → Bool) → Circuit ι
-  | [], F => if F (fun _ => false) then one else zero
-  | i :: l, F => mux (input i) (shannon l fun x => F (Function.update x i true))
-      (shannon l fun x => F (Function.update x i false))
+@[simp] theorem evalBool_substitute {κ : Type*} (f : ι → Circuit κ) (x : κ → Bool)
+    (c : Circuit ι) :
+    (c.substitute f).evalBool x = c.evalBool (fun i => (f i).evalBool x) := by
+  induction c <;> simp_all [substitute,evalBool]
 
-/-- The Shannon expansion computes `F` when `F` reads only the variables in `l`. -/
-theorem evalBool_shannon (l : List ι) (F : (ι → Bool) → Bool)
-    (hF : ∀ x y, (∀ i ∈ l, x i = y i) → F x = F y) (x : ι → Bool) :
-    (shannon l F).evalBool x = F x := by
-  induction l generalizing F with
-  | nil =>
-    have h := hF (fun _ => false) x (by simp)
-    simp only [shannon]
-    split_ifs with hc <;> simp_all [evalBool]
-  | cons i l ih =>
-    simp only [shannon, evalBool_mux, evalBool]
-    have hb : ∀ b, (shannon l fun x => F (Function.update x i b)).evalBool x =
-        F (Function.update x i b) := fun b =>
-      ih _ (fun y z hyz => hF _ _ fun j hj => by
-        by_cases hji : j = i
-        · subst hji; simp
-        · simp only [Function.update_of_ne hji]
-          exact hyz j ((List.mem_cons.mp hj).resolve_left hji))
-    rw [hb, hb]
-    have hx : Function.update x i (x i) = x := Function.update_eq_self i x
-    rcases Bool.eq_false_or_eq_true (x i) with hxi | hxi <;>
-      simp only [hxi, Bool.false_eq_true, ite_false, ite_true] <;> conv_rhs => rw [← hx, hxi]
-
-variable [Fintype ι]
-
-/-- A circuit computing `F` (its truth table, by Shannon expansion). -/
-noncomputable def ofFun (F : (ι → Bool) → Bool) : Circuit ι := shannon Finset.univ.toList F
-
-/-- **Every Boolean function is a circuit.** -/
-theorem evalBool_ofFun (F : (ι → Bool) → Bool) (x : ι → Bool) : (ofFun F).evalBool x = F x :=
-  evalBool_shannon _ F (fun _y _z h => congrArg F (funext fun i => h i (Finset.mem_toList.mpr
-    (Finset.mem_univ i)))) x
+@[simp] theorem eval_substitute {κ R : Type*} [CommRing R] (f : ι → Circuit κ)
+    (x : κ → R) (c : Circuit ι) :
+    (c.substitute f).eval x = c.eval (fun i => (f i).eval x) := by
+  induction c <;> simp_all [substitute,eval]
 
 end Circuit
 

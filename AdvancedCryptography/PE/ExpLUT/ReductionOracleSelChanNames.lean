@@ -24,7 +24,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib Arch Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Dim
 
 /-- The buffers the middle of `sel` writes. -/
 def selMidWrites : List String :=
@@ -51,7 +51,7 @@ def SelMid' : Prop :=
       F0 b = List.replicate (ownL C b) 0) →
     F0 "r.xb2" = xb → xb.length = C.κ → (∀ v ∈ xb, v < 256) →
     ∃ G : List Bool → String → List ℕ,
-      (Node.run (rgraph C A kA a) kA HB (.seq (selMid C)) env (Eg C F0 ++ s.prefixed ap)).run =
+      (Node.run (rcircuit C A kA a) kA HB (.seq (selMid C)) env (Eg C F0 ++ s.prefixed ap)).run =
         (BitString.uniformList (selN C.D C.κ (floodBits C.S C.κ))).map
           (fun cs => some (Eg C (G cs) ++ s.prefixed ap)) ∧
       ∀ cs, cs.length = selN C.D C.κ (floodBits C.S C.κ) →

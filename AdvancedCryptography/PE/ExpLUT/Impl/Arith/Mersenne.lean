@@ -1,4 +1,4 @@
-import SigabaNeoStd.Machines.IRMachine.Time
+import SigabaNeoStd.Machines.ComponentMachine.Time
 import SigabaNeoStd.Machines.Prog.WordModBlocks
 
 /-!
@@ -21,16 +21,16 @@ The values: `mfold K x = x mod 2^K + ⌊x / 2^K⌋` is below `2^K` for `x ≤ 2^
 to `x` modulo `2^K − 1` (`mfold_lt`, `cast_mfold`).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTArith
+namespace SigabaNeo.ComponentMachines.ExpLUTArith
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog
 
 variable {k : ℕ}
 
 /-! ### Values -/
 
 /-- A wide register: `K + 1` bits holding `v`. -/
-def wide (K v : ℕ) : List Bool := IR.bitsBE (K + 1) v
+def wide (K v : ℕ) : List Bool := Component.bitsBE (K + 1) v
 
 @[simp] theorem length_wide (K v : ℕ) : (wide K v).length = K + 1 := by simp [wide]
 
@@ -182,8 +182,8 @@ theorem run_maddRest (hAD : A ≠ D) (hAT : A ≠ TOP) (hAL : A ≠ LOW) (hDT : 
     (hT : s TOP = topM K) (hL : s LOW = lowM K) :
     run (maddRest A D TOP LOW) s =
       Function.update (Function.update s D (wide K (x / 2 ^ K))) A (wide K (mfold K x)) := by
-  have hw : wide K x = x.testBit K :: IR.bitsBE K x := by rw [wide, bitsBE_succ]
-  have hlK : (IR.bitsBE K x).length = K := by simp
+  have hw : wide K x = x.testBit K :: Component.bitsBE K x := by rw [wide, bitsBE_succ]
+  have hlK : (Component.bitsBE K x).length = K := by simp
   -- the carry word
   have hD1 : (carryOp andOp (wide K x) (topM K)).2 = x.testBit K :: List.replicate K false := by
     rw [carryOp_andOp _ _ (by simp [topM]), hw, topM, List.zipWith_cons_cons, Bool.and_true,
@@ -192,7 +192,7 @@ theorem run_maddRest (hAD : A ≠ D) (hAT : A ≠ TOP) (hAL : A ≠ LOW) (hDT : 
       [hd (x.testBit K :: List.replicate K false)]).tail = wide K (x / 2 ^ K) := by
     rw [hd_cons, List.cons_append, List.tail_cons]
     exact wide_eq (by simp) (by rw [bitsVal_rep_append, toNat_testBit_of_lt hx])
-  have hA1 : (carryOp andOp (wide K x) (lowM K)).2 = false :: IR.bitsBE K x := by
+  have hA1 : (carryOp andOp (wide K x) (lowM K)).2 = false :: Component.bitsBE K x := by
     rw [carryOp_andOp _ _ (by simp [lowM]), hw, lowM, List.zipWith_cons_cons, Bool.and_false,
       zipWith_and_replicate_true _ _ hlK]
   have hlt : x % 2 ^ K + x / 2 ^ K < 2 ^ (K + 1) := by
@@ -200,7 +200,7 @@ theorem run_maddRest (hAD : A ≠ D) (hAT : A ≠ TOP) (hAL : A ≠ LOW) (hDT : 
     have h2 : x / 2 ^ K < 2 := (Nat.div_lt_iff_lt_mul (by positivity)).mpr (by rw [pow_succ] at hx; omega)
     have : 2 ^ (K + 1) = 2 * 2 ^ K := by ring
     omega
-  have hA2 : (carryOp addBit (false :: IR.bitsBE K x) (wide K (x / 2 ^ K))).2 =
+  have hA2 : (carryOp addBit (false :: Component.bitsBE K x) (wide K (x / 2 ^ K))).2 =
       wide K (mfold K x) := by
     refine wide_eq (by simp) ?_
     rw [bitsVal_add _ _ (by simp), bitsVal_cons_false, bitsVal_bitsBE,
@@ -210,7 +210,7 @@ theorem run_maddRest (hAD : A ≠ D) (hAT : A ≠ TOP) (hAL : A ≠ LOW) (hDT : 
           calc 2 = 2 ^ 1 := rfl
             _ ≤ 2 ^ (K + 1) := Nat.pow_le_pow_right (by omega) (by omega)
         omega)]
-    simp only [List.length_cons, IR.length_bitsBE]
+    simp only [List.length_cons, Component.length_bitsBE]
     rw [Nat.mod_eq_of_lt hlt]; rfl
   simp only [maddRest, run_seq, run_copy, run_push, run_prim, Prim.apply, add]
   simp only [Function.update_self, Function.update_of_ne hDT.symm, Function.update_of_ne hAD,
@@ -335,4 +335,4 @@ theorem run_canonB {A D ONE : Fin k} (hAD : A ≠ D) (hAO : A ≠ ONE) (hDO : D 
       hv', ite_false]
     funext t; simp only [Function.update_apply]; split_ifs <;> simp_all
 
-end SigabaNeo.IRMachines.ExpLUTArith
+end SigabaNeo.ComponentMachines.ExpLUTArith

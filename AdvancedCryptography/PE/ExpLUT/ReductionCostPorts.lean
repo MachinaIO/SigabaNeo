@@ -1,5 +1,5 @@
 import PE.ExpLUT.ReductionCostBuffers
-import SigabaNeoStd.Graph.Ports.Cost
+import SigabaNeoStd.Circuit.Ports.Cost
 
 /-!
 # Query and answer port costs
@@ -13,9 +13,9 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Cost
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Graph.OracleXf.Cost
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Circuit.OracleXf.Cost
 open SigabaNeo.Program
-open SigabaNeo.Graph.Ports (wk_qr wk_lr wk_pw Cd)
+open SigabaNeo.Circuit.Ports (wk_qr wk_lr wk_pw Cd)
 
 def machines : ℕ :=
   oQR.impl.size + oLR.impl.size + oPW.impl.size + oConst.impl.size + oAndNot.impl.size

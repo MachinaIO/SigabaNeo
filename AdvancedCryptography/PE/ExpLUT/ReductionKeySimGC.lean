@@ -3,7 +3,7 @@ import PE.ExpLUT.ReductionKeySimWords
 /-!
 # The helper matrix for one simulated automorphism
 
-The two helper blocks have the same index. The graph applies the automorphism to both
+The two helper blocks have the same index. The circuit applies the automorphism to both
 and subtracts the ciphertext row from the second row of the public matrix. Its gadget
 inverse multiplies the permuted simulation matrix into the next free round block.
 -/
@@ -15,7 +15,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Sim
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
 variable {D : Dims} {κ : ℕ} {C : Consts} {F₀ : String → List ℕ}

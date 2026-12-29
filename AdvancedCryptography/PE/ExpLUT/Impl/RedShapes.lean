@@ -1,11 +1,11 @@
-import PE.ExpLUT.ReductionIR
+import PE.ExpLUT.ReductionComponent
 import PE.ExpLUT.RunBits
 
-/-! # Output counts and bit widths of the reduction IRs -/
+/-! # Output counts and bit widths of the reduction Components -/
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Dim Arch
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Dim Arch
 open AdvancedCryptography.PE.BranchingProgram
 
 private theorem bitFits (x : Bool) : x.toNat ≤ 1 := by cases x <;> decide
@@ -16,7 +16,7 @@ theorem DecodeAttr.shaped : DecodeAttr.OutputsShaped := by
   | [k, L, W], _ =>
     have byte (bs : List Bool) (i : ℕ) : ofBits (blk bs i 8) < 256 :=
       (ofBits_lt _).trans_le (Nat.pow_le_pow_right (by decide) (List.length_take_le _ _))
-    simp [IR.Shaped, DecodeAttr, IR.env, pt, par, Size.eval, bytesOf,
+    simp [Component.Shaped, DecodeAttr, Component.env, pt, par, Size.eval, bytesOf,
       bitFits, byte]
 
 theorem BPRun.shaped : BPRun.OutputsShaped := by
@@ -28,7 +28,7 @@ theorem BPRun.shaped : BPRun.OutputsShaped := by
       | zero => exact Nat.two_pow_pos _
       | succ _ => exact Nat.mod_lt _ (Nat.two_pow_pos _)
     have addr (x : ℕ) : x % 2 ^ b < 2 ^ b := Nat.mod_lt _ (Nat.two_pow_pos _)
-    simp [IR.Shaped, BPRun, IR.env, pt, par, Size.eval, List.lookup, bitFits, st, addr]
+    simp [Component.Shaped, BPRun, Component.env, pt, par, Size.eval, List.lookup, bitFits, st, addr]
 
 theorem length_flatMap_const {α : Type} (l : List α) (g : α → List ℕ) (L : ℕ)
     (h : ∀ x, (g x).length = L) : (l.flatMap g).length = l.length * L := by

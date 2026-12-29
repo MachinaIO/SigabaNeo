@@ -1,7 +1,7 @@
 import PE.ExpLUT.RunDecState
 
 /-!
-# The dot product of decryption, as computed by the graph
+# The dot product of decryption, as computed by the circuit
 
 The sum that `finalLoop` and `decTail` accumulate, written over positions in the words
 (`tail_tB`, `tail_tE`, `tail_tI`), equals the dot product `(y_F − κ_F) ⬝ᵥ k_F` of `decryptRaw`
@@ -13,7 +13,7 @@ set_option linter.unusedSimpArgs false
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Matrix Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix Dim
 
 noncomputable section
 

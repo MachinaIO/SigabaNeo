@@ -22,9 +22,9 @@ Main results:
 * `cnt_pass2_ge`, `cnt_pass2_le`: the charged time is `Θ(m N² K M)`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 /-- **The semantics of the check pass.** -/
 theorem run_pass2 (s : Store 35) (m N K : ℕ) (r0s : List (List (List Bool)))
@@ -62,4 +62,4 @@ theorem cnt_pass2_le (M : ℕ) (s : Store 35) (m N K : ℕ) (h1 : (s 1).length =
     cnt M pass2 s ≤ 10000 * (m * N * N * K + 1) * (M + 1) := by
   subst h1 h2 h3; exact Pass2.cnt_pass2_le M s hN hK
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

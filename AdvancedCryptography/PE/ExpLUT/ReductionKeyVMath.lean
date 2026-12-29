@@ -21,7 +21,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Matrix
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix
 open Arch Dim Arch.EncRun Oracle
 
 variable {D : Dims}

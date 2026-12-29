@@ -10,9 +10,9 @@ A `CBD(η)` coefficient of `2 η` coins `c` is `#{i < η : c_i} − #{i < η : c
 doubles the coin template of tape `10` (`2 η` coins per coefficient).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTSamp
+namespace SigabaNeo.ComponentMachines.ExpLUTSamp
 
-open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 /-! ### Modular addition and subtraction of a small word -/
 
@@ -87,10 +87,10 @@ theorem cntB_succ (c : List Bool) (i : ℕ) :
 
 /-- The stages of a loop of `cbdStep`: the register holds `(z i).val`, `i` coins consumed. -/
 def cbdG (K : ℕ) (t : Store 20) (z : ℕ → ZMod (2 ^ K - 1)) (i : ℕ) : Store 20 :=
-  Function.update (Function.update t 12 (Graph.IR.bitsBE (K + 1) (z i).val)) 11 ((t 11).drop i)
+  Function.update (Function.update t 12 (Circuit.Component.bitsBE (K + 1) (z i).val)) 11 ((t 11).drop i)
 
 theorem bitsVal_small {K : ℕ} (hK : 1 ≤ K) (v : ℕ) (hv : v < 2 ^ K - 1) :
-    bitsVal (Graph.IR.bitsBE (K + 1) v) = v := by
+    bitsVal (Circuit.Component.bitsBE (K + 1) v) = v := by
   rw [bitsVal_bitsBE, Nat.mod_eq_of_lt]
   rw [Nat.pow_succ]; omega
 
@@ -113,10 +113,10 @@ theorem hd_drop : ∀ (l : List Bool) (i : ℕ), hd (l.drop i) = l.getD i false
 theorem cbd_step {K : ℕ} (hK : 1 ≤ K) (op : Prog 20) (t : Store 20)
     (z : ℕ → ZMod (2 ^ K - 1)) (h8 : t 8 = false :: rp true K) (h9 : t 9 = rp false (K + 1))
     (h14 : t 14 = []) (h15 : t 15 = []) {i : ℕ} (hi : i < (t 11).length)
-    (hop : ∀ s : Store 20, s 12 = Graph.IR.bitsBE (K + 1) (z i).val →
+    (hop : ∀ s : Store 20, s 12 = Circuit.Component.bitsBE (K + 1) (z i).val →
       s 15 = rp false K ++ [((t 11).getD i false)] → s 8 = false :: rp true K →
       run op s = Function.update (Function.update s 14 []) 12
-        (Graph.IR.bitsBE (K + 1) (z (i + 1)).val))
+        (Circuit.Component.bitsBE (K + 1) (z (i + 1)).val))
     (w : List Bool) :
     run (cbdStep op) (Function.update (cbdG K t z i) 13 w) =
       Function.update (cbdG K t z (i + 1)) 13 w := by
@@ -151,10 +151,10 @@ theorem cbd_step {K : ℕ} (hK : 1 ≤ K) (op : Prog 20) (t : Store 20)
 
 theorem hop_inc {K : ℕ} (hK : 1 ≤ K) (a b : ZMod (2 ^ K - 1)) (cb : Bool)
     (hab : b = a + (cb.toNat : ZMod (2 ^ K - 1))) (s : Store 20)
-    (h12 : s 12 = Graph.IR.bitsBE (K + 1) a.val) (h15 : s 15 = rp false K ++ [cb])
+    (h12 : s 12 = Circuit.Component.bitsBE (K + 1) a.val) (h15 : s 15 = rp false K ++ [cb])
     (h8 : s 8 = false :: rp true K) :
     run (addModB 12 15 8 14) s = Function.update (Function.update s 14 [])
-      12 (Graph.IR.bitsBE (K + 1) b.val) := by
+      12 (Circuit.Component.bitsBE (K + 1) b.val) := by
   have h2 : 2 ≤ 2 ^ K := by
     calc 2 = 2 ^ 1 := rfl
       _ ≤ 2 ^ K := Nat.pow_le_pow_right (by omega) hK
@@ -171,10 +171,10 @@ theorem hop_inc {K : ℕ} (hK : 1 ≤ K) (a b : ZMod (2 ^ K - 1)) (cb : Bool)
 
 theorem hop_dec {K : ℕ} (hK : 1 ≤ K) (a b : ZMod (2 ^ K - 1)) (cb : Bool)
     (hab : b = a - (cb.toNat : ZMod (2 ^ K - 1))) (s : Store 20)
-    (h12 : s 12 = Graph.IR.bitsBE (K + 1) a.val) (h15 : s 15 = rp false K ++ [cb])
+    (h12 : s 12 = Circuit.Component.bitsBE (K + 1) a.val) (h15 : s 15 = rp false K ++ [cb])
     (h8 : s 8 = false :: rp true K) :
     run (subModB 12 15 8 14) s = Function.update (Function.update s 14 [])
-      12 (Graph.IR.bitsBE (K + 1) b.val) := by
+      12 (Circuit.Component.bitsBE (K + 1) b.val) := by
   have h2 : 2 ≤ 2 ^ K := by
     calc 2 = 2 ^ 1 := rfl
       _ ≤ 2 ^ K := Nat.pow_le_pow_right (by omega) hK
@@ -204,7 +204,7 @@ def cbdVal (K X : ℕ) (c : List Bool) : ℕ :=
   ((cntB c X : ZMod (2 ^ K - 1)) - (cntB (c.drop X) X : ZMod (2 ^ K - 1))).val
 
 theorem cbdG_zero {K : ℕ} (t : Store 20) (z : ℕ → ZMod (2 ^ K - 1))
-    (h12 : t 12 = Graph.IR.bitsBE (K + 1) (z 0).val) : cbdG K t z 0 = t := by
+    (h12 : t 12 = Circuit.Component.bitsBE (K + 1) (z 0).val) : cbdG K t z 0 = t := by
   rw [cbdG, ← h12, Function.update_eq_self, List.drop_zero, Function.update_eq_self]
 
 theorem run_loopInc {K X : ℕ} (hK : 1 ≤ K) (t : Store 20) (h8 : t 8 = false :: rp true K)
@@ -234,7 +234,7 @@ theorem run_innerC {K X : ℕ} (hK : 1 ≤ K) (t : Store 20) (h6 : t 6 = rp true
     (h12 : t 12 = rp false (K + 1)) (h13 : t 13 = []) (h14 : t 14 = []) (h15 : t 15 = [])
     (hX : 2 * X ≤ (t 11).length) :
     run innerC t = Function.update (Function.update t 11 ((t 11).drop (2 * X))) 12
-      (Graph.IR.bitsBE (K + 1) (cbdVal K X ((t 11).take (2 * X)))) := by
+      (Circuit.Component.bitsBE (K + 1) (cbdVal K X ((t 11).take (2 * X)))) := by
   set z1 : ℕ → ZMod (2 ^ K - 1) := fun i => (cntB (t 11) i : ZMod (2 ^ K - 1))
   have e0 : cbdG K t z1 0 = t := cbdG_zero t z1 (by simp [z1, cntB_zero, h12, bitsBE_zero])
   have hz1 : ∀ i, z1 (i + 1) = z1 i + (((t 11).getD i false).toNat : ZMod (2 ^ K - 1)) := fun i => by
@@ -368,4 +368,4 @@ theorem time_extraC (n N K X : ℕ) :
   have hLL : L + 1 ≤ (L + 1) * (L + 1) := Nat.le_mul_self _
   omega
 
-end SigabaNeo.IRMachines.ExpLUTSamp
+end SigabaNeo.ComponentMachines.ExpLUTSamp

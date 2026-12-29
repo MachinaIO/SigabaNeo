@@ -37,10 +37,10 @@ one-bit problem and its implementation, see `SigabaNeoStd.Lattices.PKE.BitPKE` a
 declarations. Look in `Oracles` for oracle definitions and `Crypto` for shared constructions
 and proofs.
 
-`SigabaNeo.Trusted` defines the IR contract, graph language and cost rules. `SigabaNeoDSL`
-provides the elaborators. `SigabaNeoStd.Graph` supplies reusable operations, composition
-lemmas and `#graph_report`. `SigabaNeoStd.Machines` supplies tape programs. Keep a
-project-specific machine or graph with the submission that uses it.
+`SigabaNeo.Trusted` defines the Component contract, circuit language and cost rules. `SigabaNeoDSL`
+provides the elaborators. `SigabaNeoStd.Circuit` supplies reusable operations, composition
+lemmas and `#circuit_report`. `SigabaNeoStd.Machines` supplies tape programs. Keep a
+project-specific machine or circuit with the submission that uses it.
 
 ## Check the module layout before building
 
@@ -61,14 +61,14 @@ the check again.
 
 | Owner | Location and dependency rule |
 | --- | --- |
-| Trusted vocabulary and checker | `SigabaNeo/Trusted` owns the accepted proposition, graph semantics and cost rules. Core has no dependency on the other SigabaNeo libraries. |
-| Rendering | `SigabaNeoLatex` reads Core's mathematical vocabulary. Std graph reports use it to render the construction. |
+| Trusted vocabulary and checker | `SigabaNeo/Trusted` owns the accepted proposition, circuit semantics and cost rules. Core has no dependency on the other SigabaNeo libraries. |
+| Rendering | `SigabaNeoLatex` reads Core's mathematical vocabulary. Std circuit reports use it to render the construction. |
 | DSL | `SigabaNeoDSL` elaborates the five declarations without importing Std. |
 | Primitive | Use `SigabaNeoStd/Primitives/<Name>.lean` for one `sigaba primitive <Name>`. Keep helpers, proofs and implementations separate. |
 | Oracle | Put the definition in `SigabaNeoStd/Oracles/<Name>.lean` and its implementation under `<Name>/`. |
 | Assumption or problem | Use its own named module. Import the definitions and parameters it needs. Keep submission-specific helpers out of its imports. |
 | Submission | Put `sigaba submission Regev` in `Lattices/PKE/Regev.lean` and implementation modules under `Regev/`. Another submission must not import that tree. |
-| Shared code | Use `Graph` for general operations and graph proofs and `Machines` for tape programs. Neither may import a scheme implementation. |
+| Shared code | Use `Circuit` for general operations and circuit proofs and `Machines` for tape programs. Neither may import a scheme implementation. |
 
 Name each declaration after its case-sensitive file stem. Keep `Primitives.lean` and
 `Oracles.lean` synchronized with their public modules. Use narrow imports in a submission,

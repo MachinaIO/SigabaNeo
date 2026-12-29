@@ -9,13 +9,13 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle.Chal
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Arch Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Arch Cslib
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String → ℕ) (s : Store)
 
 /-- The body of the own algorithm `chal`. -/
 def chalBody : Node := .seq [
-  .call ⟨SigabaNeo.Graph.Ops.EqW, tmEqW⟩ [.const (C.oenv "Wq")] [fr "r.ql", fr "r.oneW"] [fr "r.ok"],
+  .call ⟨SigabaNeo.Circuit.Ops.EqW, tmEqW⟩ [.const (C.oenv "Wq")] [fr "r.ql", fr "r.oneW"] [fr "r.ok"],
   .copy (fr "r.mu1") (frc "r.q" 0) (.const 1),
   .call ⟨EncBit, EncBit.tm⟩ [.const (C.oenv "N"), .const (C.oenv "K")] [fr "r.mu1"] [fr "r.acc"],
   .copy (frc "r.ct2" 0) (frc "r.ct" 0) (.mul (.const (C.oenv "Cc")) (.const (C.oenv "N"))),
@@ -24,9 +24,9 @@ def chalBody : Node := .seq [
     [{ buf := "r.ct2", idx := { base := .mul (.const (C.oenv "ccm")) (.const (C.oenv "N")) } }],
   .call ⟨Unpack, Unpack.tm⟩ [.mul (.const (C.oenv "Cc")) (.const (C.oenv "N")), .const (C.oenv "K")]
     [fr "r.ct2"] [fr "r.ans"],
-  .call ⟨SigabaNeo.Graph.Ops.And, tmAnd⟩ [] [fr "r.ok", fr "r.sel"] [fr "r.tt"],
-  .call ⟨SigabaNeo.Graph.Ops.AndNot, tmAndNot⟩ [] [fr "r.tt", fr "r.used"] [fr "r.go"],
-  .call ⟨SigabaNeo.Graph.Ops.Or, tmOr⟩ [] [fr "r.used", fr "r.go"] [fr "r.used"],
+  .call ⟨SigabaNeo.Circuit.Ops.And, tmAnd⟩ [] [fr "r.ok", fr "r.sel"] [fr "r.tt"],
+  .call ⟨SigabaNeo.Circuit.Ops.AndNot, tmAndNot⟩ [] [fr "r.tt", fr "r.used"] [fr "r.go"],
+  .call ⟨SigabaNeo.Circuit.Ops.Or, tmOr⟩ [] [fr "r.used", fr "r.go"] [fr "r.used"],
   .select (fr "r.al") (fr "r.go") (fr "r.Cn") (fr "r.zw")]
 
 theorem ownNode_chal : ownNode C (chanAlg (2 : Fin 3).val) = chalBody C := rfl
@@ -60,7 +60,7 @@ theorem st_copyct' (F : String → List ℕ) (X : List ℕ) (hX : F "r.ct" = X)
     (hct : X.length = C.oenv "Cc" * C.oenv "N")
     (hct2 : (F "r.ct2").length = C.oenv "Cc" * C.oenv "N")
     (hw : ∀ y ∈ X, y < 2 ^ C.oenv "K") :
-    Node.run (rgraph C A kA a) kA HB (.copy (frc "r.ct2" 0) (frc "r.ct" 0)
+    Node.run (rcircuit C A kA a) kA HB (.copy (frc "r.ct2" 0) (frc "r.ct" 0)
         (.mul (.const (C.oenv "Cc")) (.const (C.oenv "N")))) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.ct2" X) ++ s.prefixed ap) := by
   subst hX; exact st_copyct C A kA a env s F hct hct2 hw
@@ -68,7 +68,7 @@ theorem st_copyct' (F : String → List ℕ) (X : List ℕ) (hX : F "r.ct" = X)
 theorem st_radd' (F : String → List ℕ) (X Y : List ℕ) (hX : F "r.ct2" = X) (hY : F "r.acc" = Y)
     (hct2 : X.length = C.oenv "Cc" * C.oenv "N") (hacc : Y.length = C.oenv "N")
     (hw2 : ∀ y ∈ X, y < 2 ^ C.oenv "K") (hwa : ∀ y ∈ Y, y < 2 ^ C.oenv "K") :
-    Node.run (rgraph C A kA a) kA HB (.call ⟨RAdd, RAdd.tm⟩ [.const 1, .const (C.oenv "N"), .const (C.oenv "K")]
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨RAdd, RAdd.tm⟩ [.const 1, .const (C.oenv "N"), .const (C.oenv "K")]
         [{ buf := "r.ct2", idx := { base := .mul (.const (C.oenv "ccm")) (.const (C.oenv "N")) } }, fr "r.acc"]
         [{ buf := "r.ct2", idx := { base := .mul (.const (C.oenv "ccm")) (.const (C.oenv "N")) } }]) env
         (Eg C F ++ s.prefixed ap) =
@@ -81,7 +81,7 @@ theorem st_unpack' (F : String → List ℕ) (X A0 : List ℕ) (hX : F "r.ct2" =
     (hct2 : X.length = C.oenv "Cc" * C.oenv "N")
     (hw2 : ∀ y ∈ X, y < 2 ^ C.oenv "K")
     (hans : C.oenv "Cc" * C.oenv "N" * C.oenv "K" ≤ A0.length) :
-    Node.run (rgraph C A kA a) kA HB (.call ⟨Unpack, Unpack.tm⟩
+    Node.run (rcircuit C A kA a) kA HB (.call ⟨Unpack, Unpack.tm⟩
         [.mul (.const (C.oenv "Cc")) (.const (C.oenv "N")), .const (C.oenv "K")] [fr "r.ct2"] [fr "r.ans"]) env
         (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.ans" (spliceAt A0 0
@@ -121,7 +121,7 @@ theorem run_chal (F : String → List ℕ) (b0 : ℕ) (rest : List ℕ) (v u s0 
     (hsel : F "r.sel" = [s0]) (hs0 : s0 < 2) (htt : (F "r.tt").length = 1)
     (hused : F "r.used" = [u0]) (hu0 : u0 < 2) (hgo : (F "r.go").length = 1)
     (hCn : F "r.Cn" = [c]) (hc : c < 2 ^ C.W) (hzw : F "r.zw" = [0]) (hal : (F "r.al").length = 1) :
-    Node.run (rgraph C A kA a) kA HB (chalBody C) env (Eg C F ++ s.prefixed ap) =
+    Node.run (rcircuit C A kA a) kA HB (chalBody C) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (chalF C F b0 v u s0 u0 c) ++ s.prefixed ap) := by
   simp only [chalBody, Node.run_seq, Node.runAll_cons, Node.runAll_nil]
   rw [st_eqw C A kA a env s F v u hql hon hv hu hok, pure_bind]

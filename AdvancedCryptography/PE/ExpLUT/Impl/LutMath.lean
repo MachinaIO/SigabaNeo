@@ -1,4 +1,4 @@
-import PE.ExpLUT.IR
+import PE.ExpLUT.Component
 
 /-!
 # A closed form of the LUT coefficients
@@ -71,7 +71,7 @@ theorem term_eq (N K md x : ℕ) :
   · simp
   · rw [pow_zero, ← Algebra.algebraMap_eq_smul_one, map_natCast]
 
-/-- **The coefficients of the IR `LutCoefs`.** -/
+/-- **The coefficients of the Component `LutCoefs`.** -/
 theorem coeffs_lutCoefs (N K b md : ℕ) (L : List ℕ) (j : ℕ) (t : Fin N) :
     (if md = 0 then Arch.lutc N K b (fun i => (monoX N : Arch.RR N K) ^ L.getD i 0) j
       else Arch.lutc N K b (fun i => ((L.getD i 0 : ℕ) : Arch.RR N K)) j).coeffs t =

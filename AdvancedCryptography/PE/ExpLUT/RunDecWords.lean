@@ -1,7 +1,7 @@
 import PE.ExpLUT.Words
 
 /-!
-# Positions in the words of the ExpLUT graph
+# Positions in the words of the ExpLUT circuit
 
 Index lemmas for the lists of ring elements `mpkList`, `ctList` and `keyList`
 (`PE.ExpLUT.Words`): which entry of a master public key, a ciphertext or a key sits at which
@@ -29,7 +29,7 @@ index map; the general form is `sum_eq_range_of_equiv`.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph Dim Cslib Matrix
+open SigabaNeo SigabaNeo.Circuit Dim Cslib Matrix
 
 noncomputable section
 

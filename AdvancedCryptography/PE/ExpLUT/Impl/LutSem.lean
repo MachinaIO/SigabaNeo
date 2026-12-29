@@ -12,8 +12,8 @@ queue is the word of the meaning.
 
 namespace AdvancedCryptography.ExpLUT.Arch.LutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.Lattices Finset LutMath
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.Lattices Finset LutMath
 
 theorem kS_eq {N W : ℕ} (hN : 0 < N) : ∀ j, kS N (2 * N / W) j = gGen N W ^ j % (2 * N)
   | 0 => by simp [kS]; rw [Nat.mod_eq_of_lt (by omega)]
@@ -122,7 +122,7 @@ theorem allOuts_eq {N K b md : ℕ} {L : List ℕ} {as : ℕ → ℕ} (hN : 0 < 
     allOuts N K (2 ^ b) (2 * N / 2 ^ b) (List.replicate (2 * N) true)
       (fun i => lutE md (L.getD i 0) % (2 * N)) as (2 ^ b) =
       (rlist N K (2 ^ b) fun j => if md = 0 then lutc N K b (fun i => (monoX N : RR N K) ^ L.getD i 0) j
-        else lutc N K b (fun i => ((L.getD i 0 : ℕ) : RR N K)) j).flatMap (IR.bitsBE K) := by
+        else lutc N K b (fun i => ((L.getD i 0 : ℕ) : RR N K)) j).flatMap (Component.bitsBE K) := by
   unfold allOuts rlist
   rw [List.flatMap_assoc]
   refine List.flatMap_congr fun j _ => ?_

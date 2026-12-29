@@ -1,5 +1,5 @@
 import PE.ExpLUT.ReductionOracleRead
-import SigabaNeoStd.Graph.Hom
+import SigabaNeoStd.Circuit.Hom
 
 /-!
 # The replaced oracle nodes: the adversary's side of an oracle node
@@ -15,8 +15,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib
-open SigabaNeo.Graph.Ports (WR shOut reads_eq length_wordIn')
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib
+open SigabaNeo.Circuit.Ports (WR shOut reads_eq length_wordIn')
 
 /-- A computation of the reduction, seen in the adversary's monad: the state is untouched. -/
 def liftA {κ : ℕ} {α : Type} (y : NB α) : NA κ α :=
@@ -68,7 +68,7 @@ theorem runA_lift_bind {κ : ℕ} {α β : Type} (u : StateT (St κ) PMF α) (g 
   simp [PMF.pure_bind]
 
 theorem rdA_eq (A : Implementation) (kA : ℕ) :
-    rdA A kA = SigabaNeo.Graph.Ports.rdA A kA := rfl
+    rdA A kA = SigabaNeo.Circuit.Ports.rdA A kA := rfl
 
 theorem run_oracle_A (A : Implementation) (kA : ℕ) {κ : ℕ} (H : Handler (NA κ)) (o : String)
     (ins outs : List (Ref × Size)) (env : String → ℕ) (s : Store) :

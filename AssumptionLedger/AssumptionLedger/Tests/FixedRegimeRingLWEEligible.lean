@@ -1,12 +1,12 @@
 import AssumptionLedger.Tests.FixedRegimeRingLWEEcho
-import AssumptionLedger.Tests.EchoGraph
+import AssumptionLedger.Tests.EchoCircuit
 
 namespace AssumptionLedger.Tests
 
 open SigabaNeo SigabaNeo.DSL
 
 sigaba submission FixedRegimeRingLWEEligible : FixedRegimeRingLWEEcho where
-  implementation := ledgerEchoGraph
+  implementation := ledgerEchoCircuit
   Simple assumes nothing
   Other assumes RingLWE with growth(2 ^ (κ ^ (1 / 3)))
   proof

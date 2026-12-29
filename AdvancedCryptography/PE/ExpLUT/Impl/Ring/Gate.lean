@@ -1,48 +1,48 @@
-import SigabaNeoStd.Machines.IRMachine.Branch
+import SigabaNeoStd.Machines.ComponentMachine.Branch
 
 /-!
-# Gated machines for the ExpLUT ring IRs
+# Gated machines for the ExpLUT ring Components
 
-A machine that tests, by `MultiTapeTM.branch`, whether the elements of an IR call are zero in
+A machine that tests, by `MultiTapeTM.branch`, whether the elements of a Component call are zero in
 number (a blank tape), and then either runs a tape program on all tapes followed by `relay` (the
 outputs moved past the parameter tapes), or a small oblivious program on a few selected tapes
 (`extendTapes`), which never touches the parameter tapes. The first case pays for the parameter
 words, the second does not, so a call on zero elements takes a constant number of steps.
 
-* `detRun_relay`: the exact run of `relay ir p` on an admissible input, in the time on the zero
+* `detRun_relay`: the exact run of `relay component p` on an admissible input, in the time on the zero
   inputs, when the time of `p` depends only on public words (`ObP`).
 * `detRun_obl`: the exact run of an oblivious program on selected tapes.
-* `relay_bounds`: the time of `relay ir p` within a constant factor of that of `p`.
+* `relay_bounds`: the time of `relay component p` within a constant factor of that of `p`.
 * `tight_split`: a two-sided bound from one for the calls on elements and a constant bound for
   the others.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTRing
+namespace SigabaNeo.ComponentMachines.ExpLUTRing
 
-open Cslib Turing SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open Cslib Turing SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 variable {k m : ℕ}
 
 /-- The deterministic machine of a program. -/
 noncomputable abbrev detP (p : Prog k) := Exact.detOf (compile p)
 
-/-- **The run of `relay ir p`** on an admissible input takes the time it takes on the zero
+/-- **The run of `relay component p`** on an admissible input takes the time it takes on the zero
 inputs. -/
-theorem detRun_relay (ir : Graph.IR) (p : Prog k) (hp : p.WF) (hc : p.CoinFree)
-    {P : Finset (Fin k)} (hP : ∀ i ∈ P, ParamOrBlank ir i.val) (ho : ObP P p) {ps : List ℕ}
-    {xs : List (List ℕ)} (hx : ir.Admissible ps xs) :
-    DetRun (detP (relay ir p)) (ir.inputStore k ps xs) (exactTime (relay ir p) (canon ir k ps))
-      (run (relay ir p) (ir.inputStore k ps xs)) := by
-  have hA := ho.agree (agree_canon ir hP hx)
-  rw [← exactTime_relay_congr ir p hA.1 hA.2.1]
-  exact detRun_prog _ (wf_relay ir hp) (coinFree_relay ir hc) _
+theorem detRun_relay (component : Circuit.Component) (p : Prog k) (hp : p.WF) (hc : p.CoinFree)
+    {P : Finset (Fin k)} (hP : ∀ i ∈ P, ParamOrBlank component i.val) (ho : ObP P p) {ps : List ℕ}
+    {xs : List (List ℕ)} (hx : component.Admissible ps xs) :
+    DetRun (detP (relay component p)) (component.inputStore k ps xs) (exactTime (relay component p) (canon component k ps))
+      (run (relay component p) (component.inputStore k ps xs)) := by
+  have hA := ho.agree (agree_canon component hP hx)
+  rw [← exactTime_relay_congr component p hA.1 hA.2.1]
+  exact detRun_prog _ (wf_relay component hp) (coinFree_relay component hc) _
 
-/-- The run of `relay ir p` from the time and the final word lengths of `p`. -/
-theorem detRun_relay' (ir : Graph.IR) (p : Prog k) (hp : p.WF) (hc : p.CoinFree) {s s' : Store k}
+/-- The run of `relay component p` from the time and the final word lengths of `p`. -/
+theorem detRun_relay' (component : Circuit.Component) (p : Prog k) (hp : p.WF) (hc : p.CoinFree) {s s' : Store k}
     (ht : exactTime p s = exactTime p s') (hl : SameLens (run p s) (run p s')) :
-    DetRun (detP (relay ir p)) s (exactTime (relay ir p) s') (run (relay ir p) s) := by
-  rw [← exactTime_relay_congr ir p ht hl]
-  exact detRun_prog _ (wf_relay ir hp) (coinFree_relay ir hc) _
+    DetRun (detP (relay component p)) s (exactTime (relay component p) s') (run (relay component p) s) := by
+  rw [← exactTime_relay_congr component p ht hl]
+  exact detRun_prog _ (wf_relay component hp) (coinFree_relay component hc) _
 
 /-- Two parts with public tapes `P` in the first and `P' ⊆ P` in the second. -/
 theorem ObP.agree_seq {P P' : Finset (Fin k)} {p q : Prog k} (hp : ObP P p) (hq : ObP P' q)
@@ -63,21 +63,21 @@ theorem detRun_obl (e : Fin m ↪ Fin k) (q : Prog m) (hq : q.WF) (hc : q.CoinFr
   rw [← ho.exactTime_eq (fun j => hs (e j))]
   exact detRun_progE e q hq hc s
 
-/-- The time of `relay ir p` is that of `p` up to a constant factor. -/
-theorem relay_bounds (ir : Graph.IR) {p : Prog k} (hch : p.charges = true) (s : Store k) :
-    exactTime p s ≤ exactTime (relay ir p) s ∧
-      exactTime (relay ir p) s ≤ (5 * ir.outputs.length + 1) * exactTime p s :=
-  ⟨le_exactTime_relay ir p s, exactTime_relay_le_mul ir hch s⟩
+/-- The time of `relay component p` is that of `p` up to a constant factor. -/
+theorem relay_bounds (component : Circuit.Component) {p : Prog k} (hch : p.charges = true) (s : Store k) :
+    exactTime p s ≤ exactTime (relay component p) s ∧
+      exactTime (relay component p) s ≤ (5 * component.outputs.length + 1) * exactTime p s :=
+  ⟨le_exactTime_relay component p s, exactTime_relay_le_mul component hch s⟩
 
 /-- **Two-sided bounds by cases**: a constant bound where the cost is `0`, and two-sided bounds
 elsewhere. -/
-theorem tight_split (ir : Graph.IR) (cost : Graph.Size) (T : List ℕ → ℕ) (Z : List ℕ → Prop)
-    (C0 : ℕ) (hz : ∀ ps, ps.length = ir.params.length → Z ps →
-      T ps ≤ C0 ∧ cost.eval 0 (ir.env ps) = 0)
-    (hnz : ∃ C, 0 < C ∧ ∀ ps, ps.length = ir.params.length → ¬ Z ps →
-      T ps ≤ C * (cost.eval 0 (ir.env ps) + 1) ∧ cost.eval 0 (ir.env ps) ≤ C * T ps) :
-    ∃ C, 0 < C ∧ ∀ ps, ps.length = ir.params.length →
-      T ps ≤ C * (cost.eval 0 (ir.env ps) + 1) ∧ cost.eval 0 (ir.env ps) ≤ C * T ps := by
+theorem tight_split (component : Circuit.Component) (cost : Circuit.Size) (T : List ℕ → ℕ) (Z : List ℕ → Prop)
+    (C0 : ℕ) (hz : ∀ ps, ps.length = component.params.length → Z ps →
+      T ps ≤ C0 ∧ cost.eval 0 (component.env ps) = 0)
+    (hnz : ∃ C, 0 < C ∧ ∀ ps, ps.length = component.params.length → ¬ Z ps →
+      T ps ≤ C * (cost.eval 0 (component.env ps) + 1) ∧ cost.eval 0 (component.env ps) ≤ C * T ps) :
+    ∃ C, 0 < C ∧ ∀ ps, ps.length = component.params.length →
+      T ps ≤ C * (cost.eval 0 (component.env ps) + 1) ∧ cost.eval 0 (component.env ps) ≤ C * T ps := by
   obtain ⟨C, hC, h⟩ := hnz
   refine ⟨C + C0, by omega, fun ps hps => ?_⟩
   by_cases hZ : Z ps
@@ -86,4 +86,4 @@ theorem tight_split (ir : Graph.IR) (cost : Graph.Size) (T : List ℕ → ℕ) (
   · obtain ⟨h1, h2⟩ := h ps hps hZ
     constructor <;> nlinarith
 
-end SigabaNeo.IRMachines.ExpLUTRing
+end SigabaNeo.ComponentMachines.ExpLUTRing

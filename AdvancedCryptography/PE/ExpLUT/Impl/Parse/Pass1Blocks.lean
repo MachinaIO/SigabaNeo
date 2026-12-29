@@ -1,4 +1,4 @@
-import SigabaNeoStd.Machines.IRMachine.Basic
+import SigabaNeoStd.Machines.ComponentMachine.Basic
 import PE.ExpLUT.Impl.Words.Cond
 import PE.ExpLUT.Impl.Parse.Spec
 
@@ -17,9 +17,9 @@ import PE.ExpLUT.Impl.Parse.Spec
   (`cnt_loopS`) and length bound (`maxLe_loopS`).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 namespace Pass1
 
@@ -231,4 +231,4 @@ end Loop
 
 end Pass1
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

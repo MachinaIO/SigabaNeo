@@ -9,9 +9,9 @@ followed by `0^{(N−1) K}` (or `0^{N K}` when `K = 1`). The output register, fi
 `0^{n N K}` first, takes the bits by shifts (`push`): `O := (O ++ u).drop |u|` for each word `u`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTSamp
+namespace SigabaNeo.ComponentMachines.ExpLUTSamp
 
-open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open Cslib SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 /-! ### Shifts -/
 
@@ -536,4 +536,4 @@ theorem time_postMainB {n N K : ℕ} (hn : n ≠ 0) (hN : N ≠ 0) (hK : K ≠ 0
     have h2 : n * (N * K * (2 * (n * N * K))) = 2 * ((n * N * K) * (n * N * K)) := by ring
     omega
 
-end SigabaNeo.IRMachines.ExpLUTSamp
+end SigabaNeo.ComponentMachines.ExpLUTSamp

@@ -14,7 +14,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Cost
 
-open SigabaNeo.Graph
+open SigabaNeo.Circuit
 
 abbrev Classes := String → Option Cls
 
@@ -34,13 +34,13 @@ def termOK (t : String × Size) : Bool :=
 def refOK (r : Ref) : Bool := r.idx.terms.all termOK
 
 def exprOK (cls : Classes) (op : Op) (ps : List Size) (e : Size) : Bool :=
-  closedIn op.ir.params e && atMost cls 8 (e.subst (substOf (op.ir.params.zip ps)))
+  closedIn op.component.params e && atMost cls 8 (e.subst (substOf (op.component.params.zip ps)))
 
 def portBits (p : Port) : Size := .mul p.count p.width
 
 def callOK (cls : Classes) (op : Op) (ps : List Size) : Bool :=
-  ps.length == op.ir.params.length && exprOK cls op ps op.impl.cost &&
-    (op.ir.inputs ++ op.ir.outputs).all fun p ↦ exprOK cls op ps (portBits p)
+  ps.length == op.component.params.length && exprOK cls op ps op.impl.cost &&
+    (op.component.inputs ++ op.component.outputs).all fun p ↦ exprOK cls op ps (portBits p)
 
 def iterClass (cls : Classes) : Size → Option Cls
   | .var x => if cls x = some .a then none else cls x

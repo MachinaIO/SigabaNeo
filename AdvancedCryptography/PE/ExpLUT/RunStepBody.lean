@@ -3,7 +3,7 @@ import PE.ExpLUT.RunStepSafe
 /-!
 # The bodies of `dec` and `keyGen`
 
-The algorithms `dec` and `keyGen` of `explutGraph S` with their subgraphs expanded, cut into three
+The algorithms `dec` and `keyGen` of `explutCircuit S` with their subcircuits expanded, cut into three
 parts each: the parsing of the input (`decHead`, `keyHead`, ending with the validity bit `vok`),
 the computation (`decMid`, `keyMid`), and the masking of the output by `vok` (`decEnd`, `keyEnd`).
 -/
@@ -13,7 +13,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
 /-- The parsing of the input of `dec`. -/
 def decHead : List Node := [
@@ -196,13 +196,13 @@ noncomputable def keyEnd : List Node := [
 
 variable (S : ℕ)
 
-theorem algorithm?_dec : ∃ a, (explutGraph S).algorithm? "dec" = some a ∧ a.inputs = ["din", "dlen"] ∧
-    a.outputs = ["dout"] ∧ (explutGraph S).body a = .seq (decHead ++ decMid ++ decEnd) :=
+theorem algorithm?_dec : ∃ a, (explutCircuit S).algorithm? "dec" = some a ∧ a.inputs = ["din", "dlen"] ∧
+    a.outputs = ["dout"] ∧ (explutCircuit S).body a = .seq (decHead ++ decMid ++ decEnd) :=
   ⟨_, rfl, rfl, rfl, rfl⟩
 
-theorem algorithm?_keyGen : ∃ a, (explutGraph S).algorithm? "keyGen" = some a ∧
+theorem algorithm?_keyGen : ∃ a, (explutCircuit S).algorithm? "keyGen" = some a ∧
     a.inputs = ["kin", "klen"] ∧ a.outputs = ["kout", "klo"] ∧
-    (explutGraph S).body a = .seq (keyHead ++ keyMid ++ keyEnd) :=
+    (explutCircuit S).body a = .seq (keyHead ++ keyMid ++ keyEnd) :=
   ⟨_, rfl, rfl, rfl, rfl⟩
 
 end AdvancedCryptography.ExpLUT.Arch

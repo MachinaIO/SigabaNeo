@@ -1,13 +1,13 @@
-import SigabaNeoStd.Graph.Hom
-import SigabaNeoStd.Lattices.PKE.Regev.Reduction.Graph
-import SigabaNeoStd.Graph.RenameRun
-import SigabaNeoStd.Graph.Ports.Run
+import SigabaNeoStd.Circuit.Hom
+import SigabaNeoStd.Lattices.PKE.Regev.Reduction.Circuit
+import SigabaNeoStd.Circuit.RenameRun
+import SigabaNeoStd.Circuit.Ports.Run
 
 /-!
 # The reduction runs the adversary: the simulation of a node
 
 The run of the adversary's expanded body, against the simulated game, is compared with the run of
-its transformation (`OracleXf.top`) in the reduction's graph. Both are taken in monads of laws:
+its transformation (`OracleXf.top`) in the reduction's circuit. Both are taken in monads of laws:
 
 * the adversary in `NA = OptionT (StateT SimState PMF)`: failure, coins and the state of the
   simulated game;
@@ -25,9 +25,9 @@ set_option linter.unusedSectionVars false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph Cslib
+open SigabaNeo.Circuit Cslib
 
 /-- The monad of the adversary's run against the simulated game. -/
 abbrev NA := OptionT (StateT SimState PMF)
@@ -194,9 +194,9 @@ end SigabaNeo.Lattices.PKE.Regev.Red
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph Cslib
+open SigabaNeo.Circuit Cslib
 
 /-! ### Nodes -/
 

@@ -4,7 +4,7 @@ import SigabaNeoStd.Lattices.PKE.Regev.Reduction.Oracle.Channels
 # Part 1 of the reduction: the replaced oracle nodes
 
 `Red.oracleGoal : Red.OracleGoal`. Every oracle node of the adversary, replaced in the reduction's
-graph by `Red.handle`, simulates the adversary's query against the simulated game
+circuit by `Red.handle`, simulates the adversary's query against the simulated game
 `simHandler`: from every encoded state whose table has room, the law of the reduction's run is the
 image of the law of the adversary's query, and every reached state is good with at most the work
 of the node more entries.
@@ -26,9 +26,9 @@ set_option linter.deprecated false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph Cslib
+open SigabaNeo.Circuit Cslib
 open Regev.Math (Public rows dim width matrixBits unif)
 
 variable (C : Consts)
@@ -62,9 +62,9 @@ theorem core (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String → �
     (st : SimState) (s : Store) (outs : List (Ref × Size)) (w : List Bool) (i : ℕ) (hi : i < 5)
     (hwL : w.length ≤ C.L) (htQ : st.table.length < C.Q) (hG : Good C st) (hw : WideEnough C)
     (hρ : ρ.length = C.κ) :
-    (Node.run (rgraph C A kA a) kA HB (answer C (jv A) i (preOuts A outs)) env
+    (Node.run (rcircuit C A kA a) kA HB (answer C (jv A) i (preOuts A outs)) env
         (Eg C (qk C (fE C p ρ il st) w) ++ s.prefixed ap) >>= fun s1 =>
-          Node.run (rgraph C A kA a) kA HB (clear C) env s1).run =
+          Node.run (rcircuit C A kA a) kA HB (clear C) env s1).run =
       (simHandler C.κ C.bit p ρ (⟨i, hi⟩, w) st).bind fun q =>
         (WR A kA env outs s q.1).run.map (Option.map (encS (E C p ρ il) q.2)) := by
   obtain _ | _ | _ | _ | _ | i := i
@@ -141,7 +141,7 @@ theorem runA_lift_bind {α β : Type} (u : StateT SimState PMF α) (g : α → N
 theorem oracle_sim (A : Implementation) (kA : ℕ) (a : Algorithm)
     (p : Public (rows C.κ) (dim C.κ) (width C.κ)) (ρ : List Bool) (il Lq : ℕ)
     (hw : WideEnough C) (hLq : Lq ≤ C.L) (hρ : ρ.length = C.κ) :
-    OracleSim A (rgraph C A kA a) kA (handle C (jv A)) (E C p ρ il)
+    OracleSim A (rcircuit C A kA a) kA (handle C (jv A)) (E C p ρ il)
       (HA (simHandler C.κ C.bit p ρ)) HB (Good C) tableLen C.Q Lq := by
   intro o ins outs env hW s st hG hμ
   beta_reduce
@@ -203,7 +203,7 @@ end SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
 /-- Part 1: the replaced oracle nodes simulate the adversary's queries against the simulated game. -/
 theorem Red.oracleGoal : Red.OracleGoal :=

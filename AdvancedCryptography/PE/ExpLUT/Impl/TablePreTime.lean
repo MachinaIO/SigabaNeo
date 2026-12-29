@@ -9,8 +9,8 @@ has words at most `M` long and that the charged time is at most `R`, so `exactTi
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 open scoped Prog
 open AdvancedCryptography.PE.BranchingProgram
 
@@ -21,7 +21,7 @@ variable {k : ℕ}
 
 /-- Words at most `M` long and a charged time at most `R`. -/
 def TB (M : ℕ) (p : Prog k) (s : Tape.Store k) (R : ℕ) : Prop :=
-  MaxLe M p s ∧ IRMachines.cnt M p s ≤ R
+  MaxLe M p s ∧ ComponentMachines.cnt M p s ≤ R
 
 theorem TB.time {M : ℕ} {p : Prog k} {s : Tape.Store k} {R : ℕ} (h : TB M p s R) :
     exactTime p s ≤ R := (exactTime_le_cnt p s h.1).trans h.2
@@ -35,14 +35,14 @@ theorem TB.seq {M : ℕ} {p q : Prog k} {s : Tape.Store k} {R1 R2 : ℕ} (h1 : T
 
 theorem TB.prim {M : ℕ} (p : Prim k) {s : Tape.Store k} (h : maxLen s ≤ M) :
     TB M (Prog.prim p) s (2 * M + 5) :=
-  ⟨h, by simp only [IRMachines.cnt]; have : p.pad ≤ 1 := by cases p <;> simp [Prim.pad]
+  ⟨h, by simp only [ComponentMachines.cnt]; have : p.pad ≤ 1 := by cases p <;> simp [Prim.pad]
          omega⟩
 
 theorem TB.assoc {M : ℕ} {p q r : Prog k} {s : Tape.Store k} {R : ℕ}
     (h : TB M ((p ⨾ q) ⨾ r) s R) : TB M (p ⨾ (q ⨾ r)) s R := by
   obtain ⟨⟨⟨h1, h2⟩, h3⟩, hc⟩ := h
   refine ⟨⟨h1, h2, h3⟩, ?_⟩
-  simp only [IRMachines.cnt, run_seq] at hc ⊢
+  simp only [ComponentMachines.cnt, run_seq] at hc ⊢
   omega
 
 theorem TB.noGrow {M : ℕ} {p : Prog k} (hp : p.NoGrow) (hl : loopFreeB p = true)
@@ -229,15 +229,15 @@ macro "mlen" : tactic =>
     (with_reducible assumption)))
 
 theorem subOne_eq' {S : ℕ} (hS : 0 < S) :
-    (carryOp subBit (IR.bitsBE (Nat.size S) S)
-      (List.replicate (Nat.size S) false ++ [true]).tail).2 = IR.bitsBE (Nat.size S) (S - 1) := by
+    (carryOp subBit (Component.bitsBE (Nat.size S) S)
+      (List.replicate (Nat.size S) false ++ [true]).tail).2 = Component.bitsBE (Nat.size S) (S - 1) := by
   have := subOne_eq hS
-  rwa [IR.length_bitsBE] at this
+  rwa [Component.length_bitsBE] at this
 
-theorem TB_preA {S L : ℕ} (hS : 0 < S) (s : Tape.Store 48) (h0 : s 0 = IR.bitsBE (Nat.size S) S)
+theorem TB_preA {S L : ℕ} (hS : 0 < S) (s : Tape.Store 48) (h0 : s 0 = Component.bitsBE (Nat.size S) S)
     (hL : maxLen s ≤ L) (hA : aw S ≤ L) :
     TB L preA s (30 * (2 * L + 5) + (2 + Nat.size S * (4 * L + 8))) := by
-  have hsz : Nat.size S ≤ L := by rw [← IR.length_bitsBE (Nat.size S) S, ← h0]; exact (length_le_maxLen s 0).trans hL
+  have hsz : Nat.size S ≤ L := by rw [← Component.length_bitsBE (Nat.size S) S, ← h0]; exact (length_le_maxLen s 0).trans hL
   have hlS : (s 0).length ≤ L := (length_le_maxLen s 0).trans hL
   have hlt : S - 1 < 2 ^ Nat.size S := by have := Nat.lt_size_self S; omega
   have hA' : aw S = Nat.size (S - 1) + 8 := TableSpec.tableAddress_eq S hS
@@ -251,15 +251,15 @@ theorem TB_preA {S L : ℕ} (hS : 0 < S) (s : Tape.Store 48) (h0 : s 0 = IR.bits
     all_goals try usimp
     all_goals try simp only [MaxLe]
     all_goals mlen
-    all_goals try simp only [h0, carryOp_oneOp_snd, IR.length_bitsBE, subOne_eq' hS,
+    all_goals try simp only [h0, carryOp_oneOp_snd, Component.length_bitsBE, subOne_eq' hS,
       drop_lead_bitsBE hlt, carryOp_oneAllOp_snd]
-    all_goals try simp only [length_carryOp, IR.length_bitsBE, List.length_tail, List.length_nil, List.length_append, List.length_drop,
+    all_goals try simp only [length_carryOp, Component.length_bitsBE, List.length_tail, List.length_nil, List.length_append, List.length_drop,
       List.length_cons, List.length_replicate, List.length_singleton, zero_le]
     all_goals try omega
     all_goals done
   · generalize hz : skipZ (k := 48) 18 0 20 = z
-    simp only [IRMachines.cnt.eq_1, IRMachines.cnt.eq_3, Pm, cp, clr, Prim.pad]
-    have hc : IRMachines.cnt L z (run (cp 18 0 ⨾ cp 19 0 ⨾ Pm (Prim.carry oneOp 19 19) ⨾
+    simp only [ComponentMachines.cnt.eq_1, ComponentMachines.cnt.eq_3, Pm, cp, clr, Prim.pad]
+    have hc : ComponentMachines.cnt L z (run (cp 18 0 ⨾ cp 19 0 ⨾ Pm (Prim.carry oneOp 19 19) ⨾
         Pm (Prim.carry subBit 18 19) ⨾ clr 19) s) ≤ 2 * L + 5 + (2 + Nat.size S * (4 * L + 8)) := by
       rw [← hz]
       refine (TB.skipZ (M := L) 18 0 20 (s := run (cp 18 0 ⨾ cp 19 0 ⨾ Pm (Prim.carry oneOp 19 19) ⨾
@@ -267,15 +267,15 @@ theorem TB_preA {S L : ℕ} (hS : 0 < S) (s : Tape.Store 48) (h0 : s 0 = IR.bits
       · simp only [run_seq, cp, clr, Pm, run_copy, run_clear, run_prim, Prim.apply]
         usimp
         mlen
-        all_goals simp only [h0, carryOp_oneOp_snd, IR.length_bitsBE, subOne_eq' hS,
+        all_goals simp only [h0, carryOp_oneOp_snd, Component.length_bitsBE, subOne_eq' hS,
           length_carryOp, List.length_tail, List.length_append, List.length_replicate,
           List.length_singleton, List.length_nil]
         all_goals omega
       · simp only [run_seq, cp, clr, Pm, run_copy, run_clear, run_prim, Prim.apply]
         usimp
-        rw [h0, IR.length_bitsBE]
+        rw [h0, Component.length_bitsBE]
     simp only [run_seq, Pm, cp, clr] at hc
-    generalize IRMachines.cnt L z (run (Prog.prim (Prim.clear 19)) (run (Prog.prim
+    generalize ComponentMachines.cnt L z (run (Prog.prim (Prim.clear 19)) (run (Prog.prim
       (Prim.carry subBit 18 19)) (run (Prog.prim (Prim.carry oneOp 19 19)) (run (Prog.prim
       (Prim.copy 19 0)) (run (Prog.prim (Prim.copy 18 0)) s))))) = X at hc ⊢
     clear * - hc
@@ -293,14 +293,14 @@ theorem TB_preB {A L : ℕ} (s : Tape.Store 48) (h8 : s 8 = List.replicate A tru
     all_goals simp only [h8, carryOp_zeroOp_snd, carryOp_oneOp_snd, length_carryOp,
       List.length_tail, List.length_append, List.length_replicate, List.length_singleton]
     all_goals omega
-  · simp only [IRMachines.cnt.eq_1, IRMachines.cnt.eq_3, Pm, cp, Prim.pad]
+  · simp only [ComponentMachines.cnt.eq_1, ComponentMachines.cnt.eq_3, Pm, cp, Prim.pad]
     omega
 
-theorem TB_preS {S L : ℕ} (hS : 0 < S) (s : Tape.Store 48) (h0 : s 0 = IR.bitsBE (Nat.size S) S)
+theorem TB_preS {S L : ℕ} (hS : 0 < S) (s : Tape.Store 48) (h0 : s 0 = Component.bitsBE (Nat.size S) S)
     (h7 : s 7 = List.replicate (aw S + 1) true) (hL : maxLen s ≤ L) (hA : aw S + 1 ≤ L) :
     TB L preS s (4 * (2 * L + 5) + 2 * (2 + (aw S + 1) * (6 * L + 12))) := by
   have hsz := size_le_aw hS
-  have hl0 : (s 0).length = Nat.size S := by rw [h0, IR.length_bitsBE]
+  have hl0 : (s 0).length = Nat.size S := by rw [h0, Component.length_bitsBE]
   simp only [preS, seqs]
   set G : ℕ → Tape.Store 48 := fun j =>
     Function.update (Function.update s 11 (List.replicate j false ++ s 0)) 21 [] with hG
@@ -346,7 +346,7 @@ macro "rsimp" : tactic => `(tactic| (simp only [run_seq, cp, clr, Pm, run_copy, 
   Prim.apply] <;> try usimp))
 
 set_option maxHeartbeats 1000000 in
-theorem TB_preC {S L : ℕ} (hS : 0 < S) (s : Tape.Store 48) (h0 : s 0 = IR.bitsBE (Nat.size S) S)
+theorem TB_preC {S L : ℕ} (hS : 0 < S) (s : Tape.Store 48) (h0 : s 0 = Component.bitsBE (Nat.size S) S)
     (h19 : s 19 = []) (h20 : s 20 = []) (h12 : s 12 = []) (h21 : s 21 = [])
     (hL : maxLen s ≤ L) (hA : aw S + 1 ≤ L) (hC : 256 * S ≤ L) :
     TB L preC s (10 * (2 * L + 5) + 20 * (aw S + 256 * S + 2) * (L + 1)) := by
@@ -357,11 +357,11 @@ theorem TB_preC {S L : ℕ} (hS : 0 < S) (s : Tape.Store 48) (h0 : s 0 = IR.bits
       have h1 := Nat.lt_size_self (S - 1)
       exact Nat.size_le.mpr (by rw [pow_succ]; omega)
     omega
-  set w8 := IR.bitsBE (Nat.size S) S ++ [false] ++ [false] ++ [false] ++ [false] ++ [false] ++
+  set w8 := Component.bitsBE (Nat.size S) S ++ [false] ++ [false] ++ [false] ++ [false] ++ [false] ++
     [false] ++ [false] ++ [false] with hw8
   have hv : bitsVal w8 = 256 * S := by
     simp only [hw8, bitsVal_append_one, bitsVal_bitsBE_size, Bool.toNat_false, Nat.add_zero]; ring
-  have hl8 : w8.length = Nat.size S + 8 := by simp [hw8, IR.length_bitsBE]
+  have hl8 : w8.length = Nat.size S + 8 := by simp [hw8, Component.length_bitsBE]
   have hu : run (unaryB 18 19 20 12 21) (Function.update s 18 w8) =
       Function.update (Function.update s 18 w8) 12 (List.replicate (256 * S) true) := by
     rw [run_unaryB (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
@@ -380,7 +380,7 @@ theorem TB_preC {S L : ℕ} (hS : 0 < S) (s : Tape.Store 48) (h0 : s 0 = IR.bits
   all_goals try rw [hu]
   all_goals try usimp
   all_goals try mlen
-  all_goals try simp only [hv, hl8, h0, IR.length_bitsBE, List.length_append, List.length_singleton,
+  all_goals try simp only [hv, hl8, h0, Component.length_bitsBE, List.length_append, List.length_singleton,
     List.length_replicate, List.length_nil, zero_le]
   all_goals try (clear * - h8 hC; omega)
   have h8' : Nat.size S + 8 ≤ aw S + 1 := by
@@ -417,7 +417,7 @@ theorem TB_preP {A C L : ℕ} (s : Tape.Store 48) (h8 : s 8 = List.replicate A t
   · rw [hf]; mlen; simp; exact hP
   · rw [hf]; usimp; rw [h12, List.length_replicate]
 
-theorem TB_preU {b L : ℕ} (s : Tape.Store 48) (h1 : s 1 = IR.bitsBE (Nat.size b) b)
+theorem TB_preU {b L : ℕ} (s : Tape.Store 48) (h1 : s 1 = Component.bitsBE (Nat.size b) b)
     (h19 : s 19 = []) (h20 : s 20 = []) (h17 : s 17 = []) (h21 : s 21 = []) (h14 : s 14 = [])
     (hL : maxLen s ≤ L) (hb : 2 ^ b ≤ L) :
     TB L preU s (20 * (Nat.size b + b + 1) * (L + 1) + (2 * L + 5 + (2 * L + 5 +
@@ -432,7 +432,7 @@ theorem TB_preU {b L : ℕ} (s : Tape.Store 48) (h1 : s 1 = IR.bitsBE (Nat.size 
     (TB.seq (TB.prim _ ?_) ((TB.forNDbl 20 17 14 21 (by decide) (by decide) (by decide) _ ?_ ?_ 1
       ?_ ?_ ?_).mono ?_))
   · rw [h1, bitsVal_bitsBE_size]; exact hbl
-  · rw [h1, bitsVal_bitsBE_size, IR.length_bitsBE]
+  · rw [h1, bitsVal_bitsBE_size, Component.length_bitsBE]
   · rw [hu]; mlen; simp; exact hbl
   all_goals try rw [hu]
   all_goals try rsimp
@@ -450,14 +450,14 @@ theorem TB_preZ {b L : ℕ} (s : Tape.Store 48) (h17 : s 17 = List.replicate b t
   refine TB.seq (TB.prim _ hL) (TB.prim _ ?_)
   rsimp; mlen; rw [h17]; exact (length_le_maxLen s 17).trans hL |>.trans' (by rw [h17])
 
-theorem TB_preT {T L : ℕ} (s : Tape.Store 48) (h2 : s 2 = IR.bitsBE (Nat.size T) T)
+theorem TB_preT {T L : ℕ} (s : Tape.Store 48) (h2 : s 2 = Component.bitsBE (Nat.size T) T)
     (h19 : s 19 = []) (h20 : s 20 = []) (h15 : s 15 = []) (h21 : s 21 = [])
     (hL : maxLen s ≤ L) (hT : T ≤ L) :
     TB L preT s (20 * (Nat.size T + T + 1) * (L + 1)) := by
   refine (TB.unaryB (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) s h19 h20 h15 h21 hL ?_).mono ?_
   · rw [h2, bitsVal_bitsBE_size]; exact hT
-  · rw [h2, bitsVal_bitsBE_size, IR.length_bitsBE]
+  · rw [h2, bitsVal_bitsBE_size, Component.length_bitsBE]
 
 /-- The charged time of `forN c t (snoc d x)`. -/
 abbrev rIn (L n : ℕ) : ℕ := 2 * L + 5 + (2 + n * (2 * L + 4 + (2 * L + 5)))
@@ -560,7 +560,7 @@ theorem TB_preD {L : ℕ} (s : Tape.Store 48) (h26 : s 26 = []) (h27 : s 27 = []
       List.length_singleton, List.length_cons, List.length_nil]
     all_goals try exact (length_le_maxLen s _).trans hL
     all_goals omega
-  · simp only [IRMachines.cnt.eq_1, IRMachines.cnt.eq_3, Pm, cp, Prim.pad]
+  · simp only [ComponentMachines.cnt.eq_1, ComponentMachines.cnt.eq_3, Pm, cp, Prim.pad]
     omega
 
 /-! ### The prelude -/
@@ -631,7 +631,7 @@ theorem time_pre_L {S : ℕ} (hS : 0 < S) (b T M Wl : ℕ) (W : List Bool) (l : 
   all_goals mlen
   all_goals try usimp
   all_goals try simp only [List.length_replicate, List.length_append, List.length_singleton,
-    List.length_nil, List.length_tail, zero_le, IR.length_bitsBE]
+    List.length_nil, List.length_tail, zero_le, Component.length_bitsBE]
   all_goals have hTab' : T * 2 ^ b * b ≤ L := by rw [Nat.mul_assoc]; exact hTab
   all_goals try (clear * - hAL hCL hPL hbL hTL hTab' hR hb2 hP1 hWl; omega)
   all_goals done

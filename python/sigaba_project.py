@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from graphlib import TopologicalSorter
 from pathlib import Path
 
-from sigaba_runtime import (CORE, Failure, Runtime, _git, digest, fingerprint, package_name,
+from sigaba_runtime import (CORE, LIB, Failure, Runtime, _git, digest, fingerprint, package_name,
                             read_object, read_regular)
 
 MAX_SOURCE = 8 << 20
@@ -69,6 +69,16 @@ def select_project(directory: Path | None) -> Path:
             configuration(root)
             return root
     raise Failure("project", "no enclosing Lake package, specify --project DIR")
+
+
+def submission_project(project: Path | None, module: str) -> Path | None:
+    """Use installed examples only when no other project was explicitly selected."""
+    if module.startswith(("SigabaNeoStd.", "SigabaNeoDSL.")) and (
+            project is None or project.resolve() == CORE):
+        if not (CORE / LIB / module_file(module).with_suffix(".olean")).is_file():
+            raise Failure("selection", f"build the Core example first: lake build {module}")
+        return None
+    return select_project(project)
 
 
 def source_text(path: Path) -> str:

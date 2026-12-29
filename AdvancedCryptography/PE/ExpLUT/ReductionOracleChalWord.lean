@@ -11,7 +11,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle.Chal
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Arch Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Arch Cslib Dim
 
 variable (C : Consts)
 

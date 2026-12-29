@@ -1,16 +1,16 @@
-import SigabaNeo.Trusted.Graph
+import SigabaNeo.Trusted.Circuit
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
-# Graph programs
+# Circuit programs
 
 The model of computation of Sigaba Neo, shared by the algorithms of primitives
 (`SigabaNeo.Trusted.Primitive`), by attackers (`SigabaNeo.Trusted.Assumption`) and by reductions:
-everything runs as an implementation graph (`docs/GRAPH.md`). There is no other machine model.
+everything runs as an implementation circuit (`docs/CIRCUIT.md`). There is no other machine model.
 
-`Program ops` is one algorithm of an implementation graph at one index `κ`, with `ops` oracle
+`Program ops` is one algorithm of an implementation circuit at one index `κ`, with `ops` oracle
 channels: an `oracle` node named `"i"` queries channel `i`. A family of programs, one at each
-index, is non-uniform: an attacker may choose a different graph at every index.
+index, is non-uniform: an attacker may choose a different circuit at every index.
 
 **Words.** A program, like an oracle node, exchanges words (bit strings) through *word ports*: a
 port is one buffer region of `n` elements of `w` bits, optionally followed by a one-element region
@@ -20,33 +20,33 @@ kept, modulo `2 ^ w'` for its width `w'` (its other elements are zero). A port i
 algorithm run by a program has its input word port as its input buffers and its output word port
 as its output buffers.
 
-* `Program.runOracle`: the run as an interactive program: fair coins for the randomized IRs and one
+* `Program.runOracle`: the run as an interactive program: fair coins for the randomized Components and one
   query per oracle node. A run that fails (a wrong algorithm name or a violated precondition)
   outputs the empty word.
 * `Program.runWith`, `Program.run`: the joint law of the output and an oracle state, and the
   output law without oracles.
 * `Program.cost`: the exact cost at `κ`: the exact number of steps of every implementation call
-  (`Impl.steps`, proved), input preparation, the glue of the graph (`SigabaNeo.Trusted.Graph.Cost`), every
-  loop at its full count, plus the description length of the graph and of the machine of every call
+  (`Impl.steps`, proved), input preparation, the glue of the circuit (`SigabaNeo.Trusted.Circuit.Cost`), every
+  loop at its full count, plus the description length of the circuit and of the machine of every call
   (`Impl.size`). Counting descriptions excludes the attackers with a hard-wired table that exist
   non-constructively at fixed parameters (Bernstein–Lange, De–Trevisan–Tulsiani).
 * `Program.costWith c`: the cost plus the charges of the queries (`Program.queryCost`): each
   oracle node pays the largest charge `c` of a query of at most its number of bits.
-* `Program.Deterministic`: the algorithm calls no randomized IR.
+* `Program.Deterministic`: the algorithm calls no randomized Component.
 * `Program.acceptProb`, `Program.solveProb`: success probabilities on a decision and a search
   problem.
 -/
 
 namespace SigabaNeo
 
-open Cslib Graph
+open Cslib Circuit
 
-/-- One algorithm of an implementation graph at one index, with `ops` oracle channels. -/
+/-- One algorithm of an implementation circuit at one index, with `ops` oracle channels. -/
 structure Program (ops : ℕ := 0) where
-  graph : Implementation
+  circuit : Implementation
   /-- The algorithm run. -/
   alg : String
-  /-- The index at which the sizes of the graph are evaluated. -/
+  /-- The index at which the sizes of the circuit are evaluated. -/
   κ : ℕ
 
 namespace Program
@@ -74,7 +74,7 @@ def wordOf (vals : List (List ℕ × ℕ)) : List Bool :=
   match vals with
   | [] => []
   | (xs, w) :: rest =>
-    let bits := xs.flatMap (IR.bitsBE w)
+    let bits := xs.flatMap (Component.bitsBE w)
     match rest with
     | (l :: _, _) :: _ => bits.take l
     | _ => bits
@@ -100,7 +100,7 @@ noncomputable def handler : Handler (OptionT (ProbOracleComp (Spec ops))) where
       pure (wordIn outs a)
     else failure
 
-/-- The graph with its named sizes left unresolved: its glue reads every size expression as a run
+/-- The circuit with its named sizes left unresolved: its glue reads every size expression as a run
 evaluates it, in the environment of the node (`Node.run` never resolves). -/
 def raw (impl : Implementation) : Implementation := { impl with sizes := [] }
 
@@ -124,11 +124,11 @@ theorem inputBits_bound (impl : Implementation) (κ : ℕ) {ins : List String} {
 /-- The run on the input word `x`, as an interactive program. -/
 noncomputable def runOracle (P : Program ops) (x : List Bool) :
     ProbOracleComp (Spec ops) (List Bool) := do
-  let some a := P.graph.algorithm? P.alg | pure []
-  let ins := wordIn (shapes P.graph P.κ a.inputs) x
-  let r ← (P.graph.run P.κ handler P.alg (ins.map List.toArray)).run
+  let some a := P.circuit.algorithm? P.alg | pure []
+  let ins := wordIn (shapes P.circuit P.κ a.inputs) x
+  let r ← (P.circuit.run P.κ handler P.alg (ins.map List.toArray)).run
   match r with
-  | some ys => pure (wordOf (ys.map Array.toList |>.zip ((shapes P.graph P.κ a.outputs).map (·.2))))
+  | some ys => pure (wordOf (ys.map Array.toList |>.zip ((shapes P.circuit P.κ a.outputs).map (·.2))))
   | none => pure []
 
 /-- The joint law of the output and the final oracle state, on input `x`, against the stateful
@@ -165,7 +165,7 @@ section Exact
 variable (impl : Implementation) (κ : ℕ)
 
 mutual
-/-- The exact cost of a node of an expanded graph: the steps of the implementations called and the
+/-- The exact cost of a node of an expanded circuit: the steps of the implementations called and the
 glue, every loop at its full count. Every executed node that is not a loop or a sequence costs at
 least one step, as in the compiled machine. The glue is read on `raw impl`, so that every size
 expression is evaluated in `env` exactly as the run evaluates it. -/
@@ -190,7 +190,7 @@ end
 variable (ch : String → ℕ → ℕ)
 
 mutual
-/-- The charges of the queries of a node of an expanded graph, every loop at its full count: each
+/-- The charges of the queries of a node of an expanded circuit, every loop at its full count: each
 oracle node pays `ch o n` for its channel `o` and its number `n` of query bits. -/
 def charges : Node → (String → ℕ) → ℕ
   | .seq ns, env => chargesAll ns env
@@ -240,37 +240,37 @@ def nodeLenAll : List Node → ℕ
   | n :: ns => nodeLen n + nodeLenAll ns
 end
 
-/-- The description length of a graph. -/
+/-- The description length of a circuit. -/
 def descLen (impl : Implementation) : ℕ :=
   (impl.sizes.map fun (x, e) => 1 + x.length + sizeLen e).sum +
   (impl.buffers.map fun b => 1 + b.name.length + sizeLen b.length + sizeLen b.width).sum +
-  (impl.subgraphs.map fun g => 1 + g.name.length + nodeLen g.body +
+  (impl.subcircuits.map fun g => 1 + g.name.length + nodeLen g.body +
     ((g.sizeParams ++ g.bufParams).map (1 + ·.length)).sum).sum +
   (impl.algorithms.map fun a => 1 + a.name.length + nodeLen a.body +
     ((a.inputs ++ a.outputs).map (1 + ·.length)).sum).sum
 
 /-- Program cost includes the description, input preparation and the work of the algorithm. -/
 def cost (P : Program ops) : ℕ :=
-  1 + descLen P.graph + match P.graph.algorithm? P.alg with
-    | some a => inputBits P.graph P.κ a.inputs +
-        exactWork P.graph P.κ (P.graph.body a) (P.graph.sizeEnv P.κ)
+  1 + descLen P.circuit + match P.circuit.algorithm? P.alg with
+    | some a => inputBits P.circuit P.κ a.inputs +
+        exactWork P.circuit P.κ (P.circuit.body a) (P.circuit.sizeEnv P.κ)
     | none => 0
 
-theorem cost_eq (P : Program ops) {a : Algorithm} (ha : P.graph.algorithm? P.alg = some a) :
-    P.cost = 1 + descLen P.graph +
-      (inputBits P.graph P.κ a.inputs + exactWork P.graph P.κ (P.graph.body a) (P.graph.sizeEnv P.κ)) := by
+theorem cost_eq (P : Program ops) {a : Algorithm} (ha : P.circuit.algorithm? P.alg = some a) :
+    P.cost = 1 + descLen P.circuit +
+      (inputBits P.circuit P.κ a.inputs + exactWork P.circuit P.κ (P.circuit.body a) (P.circuit.sizeEnv P.κ)) := by
   unfold cost
   rw [ha]
 
-theorem exactWork_le_cost (P : Program ops) {a : Algorithm} (ha : P.graph.algorithm? P.alg = some a) :
-    exactWork P.graph P.κ (P.graph.body a) (P.graph.sizeEnv P.κ) + 1 ≤ P.cost := by
+theorem exactWork_le_cost (P : Program ops) {a : Algorithm} (ha : P.circuit.algorithm? P.alg = some a) :
+    exactWork P.circuit P.κ (P.circuit.body a) (P.circuit.sizeEnv P.κ) + 1 ≤ P.cost := by
   rw [P.cost_eq ha]
   omega
 
 /-- The charges of the queries of a program, when a query is charged by `c`. -/
 def queryCost (P : Program ops) (c : Fin ops × List Bool → ℕ) : ℕ :=
-  match P.graph.algorithm? P.alg with
-  | some a => charges P.graph P.κ (charge c) (P.graph.body a) (P.graph.sizeEnv P.κ)
+  match P.circuit.algorithm? P.alg with
+  | some a => charges P.circuit P.κ (charge c) (P.circuit.body a) (P.circuit.sizeEnv P.κ)
   | none => 0
 
 /-- The cost of a program when its queries are charged by `c`. -/
@@ -325,9 +325,9 @@ theorem queryCost_of_ops_eq_zero (P : Program ops) (h : ops = 0) (c : Fin ops ×
 
 /-! ### Determinism and success -/
 
-/-- The algorithm calls no randomized IR. -/
+/-- The algorithm calls no randomized Component. -/
 def Deterministic (P : Program ops) : Prop :=
-  ∀ o ∈ ((P.graph.algorithm? P.alg).map fun a => (P.graph.body a).ops).getD [], o.ir.rand = 0
+  ∀ o ∈ ((P.circuit.algorithm? P.alg).map fun a => (P.circuit.body a).ops).getD [], o.component.rand = 0
 
 instance (P : Program ops) : Decidable P.Deterministic := by
   unfold Deterministic; infer_instance

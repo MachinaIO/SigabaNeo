@@ -1,17 +1,17 @@
 import SigabaNeo.Trusted.Paper.Term
-import SigabaNeo.Trusted.Graph.Graph
+import SigabaNeo.Trusted.Circuit.Circuit
 
 /-!
 # Equations for the parameters of a construction
 
 Each right-hand side is a typed term over κ and previously introduced quantities.
-A size refers to the selected graph. A derived quantity, such as the modulus of the
+A size refers to the selected circuit. A derived quantity, such as the modulus of the
 coefficient ring, names the actual Lean function in the reviewed parameter declaration.
 -/
 
 namespace SigabaNeo.Paper
 
-open Graph
+open Circuit
 
 inductive Quantity (g : Implementation) where
   | size (label : String) (present : label ∈ g.sizes.map Prod.fst)
@@ -28,7 +28,7 @@ set_option genSizeOf false in
 previous lines, and must prove its own equality at every security parameter. -/
 inductive Parameters (g : Implementation) : (Γ : Scope) → (ℕ → Values Γ) → Type 1 where
   | done {Γ : Scope} {env : ℕ → Values Γ} : Parameters g Γ env
-  /-- A fixed positive graph size can be opaque to proofs. A value observed by running
+  /-- A fixed positive circuit size can be opaque to proofs. A value observed by running
   the reporter is not a premise of the construction. -/
   | fixed {Γ : Scope} {env : ℕ → Values Γ} (key : Symbol) (label : String)
       (present : label ∈ g.sizes.map Prod.fst)

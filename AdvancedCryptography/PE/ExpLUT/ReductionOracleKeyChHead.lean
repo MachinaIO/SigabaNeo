@@ -23,27 +23,27 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib Arch
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store)
 
 theorem HB_coins_zero_k : (HB.coins 0 : NB (List Bool)) = pure [] := by
   apply OptionT.ext
-  simp [HB, SigabaNeo.Graph.Ops.coins_zero, ProbComp.eval_pure, OptionT.lift]
+  simp [HB, SigabaNeo.Circuit.Ops.coins_zero, ProbComp.eval_pure, OptionT.lift]
 
 /-- **A safe call on own buffers, with its values.** -/
 theorem call_own_eq {op : Op} {ps : List Size} {ins outs : List Ref} {env : String → ℕ}
     {F : String → List ℕ} (hsafe : Safe (oimp C) kA (.call op ps ins outs) env) (hF : KFits C F) :
-    Node.run (rgraph C A kA a) kA HB (.call op ps ins outs) env (Eg C F ++ s.prefixed ap) =
-      (HB.coins (op.ir.randAt (ps.map (·.eval kA env))) >>= fun cs =>
-        pure (Eg C (updAll kA env F (outs.zip (op.ir.meaning (ps.map (·.eval kA env))
+    Node.run (rcircuit C A kA a) kA HB (.call op ps ins outs) env (Eg C F ++ s.prefixed ap) =
+      (HB.coins (op.component.randAt (ps.map (·.eval kA env))) >>= fun cs =>
+        pure (Eg C (updAll kA env F (outs.zip (op.component.meaning (ps.map (·.eval kA env))
           (rdIns kA env F op ps ins) cs))) ++ s.prefixed ap)) ∧
-    ∀ cs, KFits C (updAll kA env F (outs.zip (op.ir.meaning (ps.map (·.eval kA env))
+    ∀ cs, KFits C (updAll kA env F (outs.zip (op.component.meaning (ps.map (·.eval kA env))
           (rdIns kA env F op ps ins) cs))) := by
   obtain ⟨hli, hlo, hin, hreq, hshape, hout⟩ := hsafe
-  have hin' : ∀ q ∈ op.ir.inputs.zip ins, q.2.buf ∈ ownNames C ∧
-      q.2.idx.eval kA env + q.1.count.eval 0 (op.ir.env (ps.map (·.eval kA env))) ≤
-        (F q.2.buf).length ∧ ownW C q.2.buf ≤ q.1.width.eval 0 (op.ir.env (ps.map (·.eval kA env))) := by
+  have hin' : ∀ q ∈ op.component.inputs.zip ins, q.2.buf ∈ ownNames C ∧
+      q.2.idx.eval kA env + q.1.count.eval 0 (op.component.env (ps.map (·.eval kA env))) ≤
+        (F q.2.buf).length ∧ ownW C q.2.buf ≤ q.1.width.eval 0 (op.component.env (ps.map (·.eval kA env))) := by
     intro q hq
     obtain ⟨bf, hbf, hi, hw⟩ := (bufOK_iff _ _).mp (hin q hq)
     obtain ⟨g1, g2, g3, -, g5, g6⟩ := oimp_buf C A kA a hbf
@@ -52,12 +52,12 @@ theorem call_own_eq {op : Op} {ps : List Size} {ins outs : List Ref} {env : Stri
     have := (hF bf g2).1
     rw [g3] at this
     rw [this]; exact hi
-  have hout' : ∀ cs, ∀ w ∈ outs.zip (op.ir.meaning (ps.map (·.eval kA env))
+  have hout' : ∀ cs, ∀ w ∈ outs.zip (op.component.meaning (ps.map (·.eval kA env))
       (rdIns kA env F op ps ins) cs), w.1.buf ∈ ownNames C ∧
         w.1.idx.eval kA env + w.2.length ≤ (F w.1.buf).length ∧ ∀ y ∈ w.2, y < 2 ^ ownW C w.1.buf := by
     intro cs w hw
     obtain ⟨hyl, hyw⟩ := hshape (rdIns kA env F op ps ins) cs
-    obtain ⟨p, hp1, hp2⟩ := mem_zip3 op.ir.outputs outs _ hlo hyl w hw
+    obtain ⟨p, hp1, hp2⟩ := mem_zip3 op.component.outputs outs _ hlo hyl w hw
     obtain ⟨bf, hbf, hi, hwd⟩ := (bufOK_iff _ _).mp (hout _ hp1)
     obtain ⟨g1, g2, g3, -, g5, g6⟩ := oimp_buf C A kA a hbf
     obtain ⟨k1, k2⟩ := hyw _ hp2
@@ -90,7 +90,7 @@ def selR (F : String → List ℕ) (kA : ℕ) (env : String → ℕ) (c x y : Re
 /-- **A safe selection on own buffers, with its value.** -/
 theorem select_own_eq {d c x y : Ref} {env : String → ℕ} {F : String → List ℕ}
     (hsafe : Safe (oimp C) kA (.select d c x y) env) (hF : KFits C F) :
-    Node.run (rgraph C A kA a) kA HB (.select d c x y) env (Eg C F ++ s.prefixed ap) =
+    Node.run (rcircuit C A kA a) kA HB (.select d c x y) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (updR kA env F d (((F (selR F kA env c x y).buf).drop
         ((selR F kA env c x y).idx.eval kA env)).take 1)) ++ s.prefixed ap) ∧
     KFits C (updR kA env F d (((F (selR F kA env c x y).buf).drop
@@ -102,7 +102,7 @@ theorem select_own_eq {d c x y : Ref} {env : String → ℕ} {F : String → Lis
   rw [c5] at hic
   have key : ∀ r : Ref, MoveOK (oimp C) kA env r d 1 →
       ((readRef kA (Eg C F ++ s.prefixed ap) env r 1 : NB (List ℕ)) >>= fun ys =>
-          writeRef (rgraph C A kA a) kA (Eg C F ++ s.prefixed ap) env d ys) =
+          writeRef (rcircuit C A kA a) kA (Eg C F ++ s.prefixed ap) env d ys) =
         pure (Eg C (updR kA env F d (((F r.buf).drop (r.idx.eval kA env)).take 1)) ++
           s.prefixed ap) ∧
       KFits C (updR kA env F d (((F r.buf).drop (r.idx.eval kA env)).take 1)) := by
@@ -133,9 +133,9 @@ theorem select_own_eq {d c x y : Ref} {env : String → ℕ} {F : String → Lis
 
 theorem call_det {op : Op} {ps : List Size} {ins outs : List Ref} {env : String → ℕ}
     {F : String → List ℕ} (hsafe : Safe (oimp C) kA (.call op ps ins outs) env) (hF : KFits C F)
-    (ys : List (List ℕ)) (hr : op.ir.randAt (ps.map (·.eval kA env)) = 0)
-    (hy : op.ir.meaning (ps.map (·.eval kA env)) (rdIns kA env F op ps ins) [] = ys) :
-    Node.run (rgraph C A kA a) kA HB (.call op ps ins outs) env (Eg C F ++ s.prefixed ap) =
+    (ys : List (List ℕ)) (hr : op.component.randAt (ps.map (·.eval kA env)) = 0)
+    (hy : op.component.meaning (ps.map (·.eval kA env)) (rdIns kA env F op ps ins) [] = ys) :
+    Node.run (rcircuit C A kA a) kA HB (.call op ps ins outs) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (updAll kA env F (outs.zip ys)) ++ s.prefixed ap) ∧
     KFits C (updAll kA env F (outs.zip ys)) := by
   obtain ⟨e, f⟩ := call_own_eq C A kA a s hsafe hF
@@ -176,7 +176,7 @@ def vokV (tp o sv : ℕ) : ℕ := if sv ≠ 0 then (if o ≠ 0 then tp else o) e
 theorem run_keyHead (env : String → ℕ) (F : String → List ℕ) (hF : KFits C F) (w : List Bool)
     (hw : w.length ≤ C.L) (hL : C.L < 2 ^ C.W) (hq : F "r.q" = fit C.L (bitsToNats w))
     (hql : F "r.ql" = [w.length % 2 ^ C.W]) (sv : ℕ) (hsel : F "r.sel" = [sv]) :
-    ∃ G, Node.runAll (rgraph C A kA a) kA HB (keyHead C) env (Eg C F ++ s.prefixed ap) =
+    ∃ G, Node.runAll (rcircuit C A kA a) kA HB (keyHead C) env (Eg C F ++ s.prefixed ap) =
         pure (Eg C G ++ s.prefixed ap) ∧ KFits C G ∧
       (∀ c, c ∉ ["r.vok", "r.tab", "r.mode", "r.zst", "r.ust", "r.out"] → G c = F c) ∧
       G "r.vok" = [vokV (tpOk (C.oenv "S") (C.oenv "b") (C.oenv "kk") w)
@@ -196,10 +196,10 @@ theorem run_keyHead (env : String → ℕ) (F : String → List ℕ) (hF : KFits
     rw [hq, hql, oenv_L, List.take_of_length_le (l := fit C.L (bitsToNats w)) (by simp)]
     exact tableWordRead C.L C.W w hw hL
   obtain ⟨e1, f1⟩ := call_det C A kA a s h1 hF [[tpOk (C.oenv "S") (C.oenv "b") (C.oenv "kk") w], T, M]
-    (by simp [IR.randAt, Arch.TableParse, Size.eval])
+    (by simp [Component.randAt, Arch.TableParse, Size.eval])
     (by
       simp (config := {decide := true}) only [Arch.TableParse, Size.eval, rdIns, List.map_cons,
-        List.map_nil, List.zip_cons_cons, List.zip_nil_left, IR.env, Arch.pt, Index.eval,
+        List.map_nil, List.zip_cons_cons, List.zip_nil_left, Component.env, Arch.pt, Index.eval,
         List.sum_nil, add_zero, List.drop_zero, List.lookup_cons, par, port, elem,
         List.getD_cons_zero, List.getD_cons_succ, Option.getD_some, List.lookup_nil,
         String.reduceBEq]
@@ -224,10 +224,10 @@ theorem run_keyHead (env : String → ℕ) (F : String → List ℕ) (hF : KFits
     [(List.range (C.oenv "kk" + 1)).map bp,
      (List.range (C.oenv "kk")).map (fun i => (bp i + C.oenv "S" * (F "r.xb").getD i 0) % 2 ^ C.oenv "b"),
      [o]]
-    (by simp [IR.randAt, BPRun, Size.eval])
+    (by simp [Component.randAt, BPRun, Size.eval])
     (by
       simp (config := {decide := true}) only [BPRun, Size.eval, rdIns, List.map_cons,
-        List.map_nil, List.zip_cons_cons, List.zip_nil_left, IR.env, Arch.pt, Index.eval,
+        List.map_nil, List.zip_cons_cons, List.zip_nil_left, Component.env, Arch.pt, Index.eval,
         List.sum_nil, add_zero, List.drop_zero, List.lookup_cons, par, port, elem,
         List.getD_cons_zero, List.getD_cons_succ, Option.getD_some, List.lookup_nil,
         String.reduceBEq]
@@ -259,7 +259,7 @@ theorem run_keyHead (env : String → ℕ) (F : String → List ℕ) (hF : KFits
 /-- **The end of `key`**: `al` gets `Kn` or `zw` by `vok`. -/
 theorem run_keyEnd (env : String → ℕ) (F : String → List ℕ) (hF : KFits C F) (v : ℕ)
     (hv : F "r.vok" = [v]) :
-    ∃ G, Node.runAll (rgraph C A kA a) kA HB keyEnd env (Eg C F ++ s.prefixed ap) =
+    ∃ G, Node.runAll (rcircuit C A kA a) kA HB keyEnd env (Eg C F ++ s.prefixed ap) =
         pure (Eg C G ++ s.prefixed ap) ∧ KFits C G ∧ (∀ c, c ≠ "r.al" → G c = F c) ∧
       G "r.al" = if v ≠ 0 then F "r.Kn" else F "r.zw" := by
   have hs := safe_keyEnd C kA env

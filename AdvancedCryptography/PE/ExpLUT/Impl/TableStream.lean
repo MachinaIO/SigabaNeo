@@ -10,14 +10,14 @@ the last bit read. One read moves the stream from `p` to `p + 1` (`rdS_atP`).
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 open scoped Prog
 
 namespace TableTM
 
 /-- The countdown at position `p`: `l - p` modulo `2^Wl`. -/
-def lcAt (Wl l p : ℕ) : List Bool := IR.bitsBE Wl ((l + (2 ^ Wl - p % 2 ^ Wl)) % 2 ^ Wl)
+def lcAt (Wl l p : ℕ) : List Bool := Component.bitsBE Wl ((l + (2 ^ Wl - p % 2 ^ Wl)) % 2 ^ Wl)
 
 /-- The last bit read before position `p`. -/
 def lastBit (w : List Bool) : ℕ → Bool
@@ -33,7 +33,7 @@ def atP (W : List Bool) (l Wl : ℕ) (m : MS) (p : ℕ) : MS :=
     sh := decide (min l W.length < p)
     x1 := lastBit (W.take l) p }
 
-theorem length_lcAt (Wl l p : ℕ) : (lcAt Wl l p).length = Wl := IR.length_bitsBE _ _
+theorem length_lcAt (Wl l p : ℕ) : (lcAt Wl l p).length = Wl := Component.length_bitsBE _ _
 
 theorem bitsVal_lcAt (Wl l p : ℕ) :
     bitsVal (lcAt Wl l p) = (l + (2 ^ Wl - p % 2 ^ Wl)) % 2 ^ Wl := by

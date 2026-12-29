@@ -1,24 +1,24 @@
-import PE.ExpLUT.ReductionGraph
+import PE.ExpLUT.ReductionCircuit
 import PE.ExpLUT.GameHybrid
 
 /-!
 # The attribute-hiding reduction and its simulated experiment
 
-`RealizesC` requires the graph `reduction S κ A` to produce exactly the law `simInstC`
+`RealizesC` requires the circuit `reduction S κ A` to produce exactly the law `simInstC`
 for every instance and every adversary. `heffC_of` combines the setup, oracle, key, assembly
 and cost proofs. The resulting factor is eventually bounded by `2^(28 κ)`.
 
-## Connecting the graph to the security game
+## Connecting the circuit to the security game
 
 * `oracleR` returns the empty word for an authorized key query and raises `bad`. This specifies
   the response even on views outside the real game's support. `Hide.runWith_oracleR` identifies
   the run with the masked experiment. The real game agrees with its masked version for
   admissible adversaries.
-* The graph uses bounded fair coins to sample ring elements with `unifRing`. Its secret consists
+* The circuit uses bounded fair coins to sample ring elements with `unifRing`. Its secret consists
   of the attribute and selection coins `(x, cs)`. `Hide.simInstC_eq` rewrites the resulting
   experiment as the game at `redU`. `Hide.redClose` bounds the distance to the uniform view
   `red`, and `Hide.split_at` accounts for this sampling error in the security bound.
-* For an unauthorized key query the graph runs one box rejection trial with the simulated
+* For an unauthorized key query the circuit runs one box rejection trial with the simulated
   trapdoor. `KeyLaw` equates the resulting distribution with the experiment's key law on the
   support of the simulated view. `PE.ExpLUT.ReductionKey` proves this for `Hide.keyWI`.
 -/
@@ -27,7 +27,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Dim Arch Cslib Filter
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Dim Arch Cslib Filter
 open AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
 
 /-! ### The experiment with authorized key queries answered by the empty word -/
@@ -250,13 +250,13 @@ def KeyLaw (S : ℕ) (hS : 0 < S)
     (σ : Growing.Attribute C.κ × List Bool) (Cd : (PC S C.κ hS).Desc),
     1 ≤ C.κ → WideEnough C → Good C st → st.sec = some σ →
     (PC S C.κ hS).eval Cd σ.1 = false → (SigabaNeo.DSL.bits Cd).length ≤ C.L →
-    (Node.run (rgraph C A kA a) kA HB (.seq [ownNode C "key", clear1 C]) env
+    (Node.run (rcircuit C A kA a) kA HB (.seq [ownNode C "key", clear1 C]) env
         (withQuery C (SigabaNeo.DSL.bits Cd) (encS C inst il st s))).run =
       (keyW C.κ (view S C.κ (hC ▸ inst) σ).1 Cd).map fun ans =>
         some (withAns C ans (encS C inst il st s))
 
 /-- **Part 1, one oracle node** (proved in `PE.ExpLUT.ReductionOracle*`): at the top level
-of the reduction's graph, the replacement of an oracle node of the adversary, run on the encoding
+of the reduction's circuit, the replacement of an oracle node of the adversary, run on the encoding
 of a good state, has the law of the adversary's oracle node against the simulated experiment, read
 through the encoding; the queries fit `L` bits (the adversary pays the glue of its first region,
 which bounds `L`), and `1 ≤ L` (`consts` sets `L := A.cost + 1`; `chal` reads the first query bit). The channels: the own algorithms `sel`, `key` (with `KeyLaw` for the keys of
@@ -270,7 +270,7 @@ def OracleGoal (S : ℕ) (hS : 0 < S) (keyW : ∀ κ, MPKt (dims S κ) κ → (P
     (env : String → ℕ) (st : St C.κ) (s : Store),
     1 ≤ C.L → 1 ≤ C.κ → WideEnough C → Good C st → KeyLaw S hS keyW →
     (∀ rc ∈ ins.take 2, rc.2.eval kA env * widthAt A kA env rc.1 ≤ C.L) →
-    (Node.run (rgraph C A kA a) kA HB
+    (Node.run (rcircuit C A kA a) kA HB
         (handle C (opre A) o (ins.map fun (r, c) => (r.prefixed ap, c, wexp A r.buf))
           (outs.map fun (r, c) => (r.prefixed ap, c, wexp A r.buf))) env (encS C inst il st s)).run =
       ((Node.run A kA (HA (oracleR (specC S C.κ hS (keyW C.κ) (hC ▸ inst)))) (.oracle o ins outs)
@@ -283,9 +283,9 @@ def SetupGoal : Prop :=
   ∀ (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (inst : Bridge.CInst C.D),
     WideEnough C →
     A.inputsFit kA a.inputs (advInputs A kA C.κ a) = true →
-    Node.run (rgraph C A kA a) kA HB (setup C A a.inputs)
-        ((rgraph C A kA a).sizeEnv kA)
-        ((rgraph C A kA a).initStore kA ["r.x", "r.xl"] (redInputs C inst)) =
+    Node.run (rcircuit C A kA a) kA HB (setup C A a.inputs)
+        ((rcircuit C A kA a).sizeEnv kA)
+        ((rcircuit C A kA a).initStore kA ["r.x", "r.xl"] (redInputs C inst)) =
       pure (encS C inst (ilOf C a.inputs (Program.shapes A kA a.inputs)) {}
         (A.initStore kA a.inputs (advInputs A kA C.κ a)))
 
@@ -302,7 +302,7 @@ polynomial in `κ` and the adversary's cost, of degree at most `20` in the latte
 the own code (`ownNode`) has parameters that are constants of the reduction (the dimensions
 `dims S κ`, polynomial in `κ`, and `L`, `W`, linear in the adversary's cost); the query reading
 and answer writing use the shared port bounds
-(`SigabaNeoStd.Graph.Ports.Cost`). -/
+(`SigabaNeoStd.Circuit.Ports.Cost`). -/
 def CostGoal (S : ℕ) : Prop :=
   ∃ c d e : ℕ, e ≤ 20 ∧ ∀ (κ : ℕ) (A : Program 3),
     (reduction S κ A).cost ≤ c * (κ + 1) ^ d * (A.cost + 1) ^ e
@@ -330,7 +330,7 @@ theorem poly_le_exp (c d e : ℕ) : ∀ᶠ κ in atTop, c * (κ + 1) ^ d * 2 ^ e
     _ ≤ 2 ^ (8 * κ) := hlt'.le
 
 /-- **Efficiency of the reduction**: from the realization and the cost bound, for every charge of
-the adversary's queries not below its cost, at every index `κ ≥ 1` every adversary within the budget `2^κ` has a graph
+the adversary's queries not below its cost, at every index `κ ≥ 1` every adversary within the budget `2^κ` has a circuit
 realizing the simulated experiment and costing at most `F κ ≤ 2^{28 κ}` times as much. -/
 theorem efficient_of {S : ℕ} {hS : 0 < S}
     {keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)}

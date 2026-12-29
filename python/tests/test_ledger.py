@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import copy
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -14,9 +16,11 @@ ROOT = Path(__file__).resolve().parents[2]
 CLI = [str(ROOT / "bin/sigaba")]
 sys.path.insert(0, str(ROOT / "python"))
 sys.path.insert(0, str(ROOT / "tests"))
+sys.path.insert(0, str(ROOT / ".github/scripts"))
+import audit_ledger  # noqa: E402
 import check_layout  # noqa: E402
 import sigaba_ledger  # noqa: E402
-from sigaba_runtime import Runtime  # noqa: E402
+from sigaba_runtime import Failure, Runtime, fingerprint  # noqa: E402
 from prepare_example import prepare  # noqa: E402
 
 ADV_LIB = ROOT / "AdvancedCryptography/.lake/build/lib/lean"
@@ -48,13 +52,13 @@ sigaba primitive LedgerEcho where
 
 end ExampleProject.LedgerCase
 """,
-    "ExampleProject/EchoGraph.lean": """import SigabaNeoDSL
+    "ExampleProject/EchoCircuit.lean": """import SigabaNeoDSL
 
 namespace ExampleProject.LedgerCase
 
-open SigabaNeo.Graph
+open SigabaNeo.Circuit
 
-def echoGraph : Implementation where
+def echoCircuit : Implementation where
   name := "echo"
   buffers := [⟨"out", 1, .const 1⟩]
   algorithms := [{ name := "Echo", inputs := [], outputs := ["out"], body := .seq [] }]
@@ -288,14 +292,14 @@ end ExampleProject.LedgerCase
 """,
     "ExampleProject/PolyModRingLWEEligible.lean": """import ExampleProject.PolyModRingLWEEcho
 import ExampleProject.LedgerSched
-import ExampleProject.EchoGraph
+import ExampleProject.EchoCircuit
 
 namespace ExampleProject.LedgerCase
 
 open SigabaNeo SigabaNeo.DSL
 
 sigaba submission PolyModRingLWEEligible : PolyModRingLWEEcho where
-  implementation := echoGraph
+  implementation := echoCircuit
   Safe assumes RingLWE (regime := testPolyModRegime) with growth(2 ^ ((1 / 16) * κ))
   proof
     Safe := fun _ _ _ _ _ => trivial
@@ -320,7 +324,7 @@ sigaba problem FixedRingLWEEcho : LedgerEcho where
 end ExampleProject.LedgerCase
 """,
     "ExampleProject/FixedRingLWEEligible.lean": """import ExampleProject.FixedRingLWEEcho
-import ExampleProject.EchoGraph
+import ExampleProject.EchoCircuit
 
 namespace ExampleProject.LedgerCase
 
@@ -328,7 +332,7 @@ open SigabaNeo SigabaNeo.DSL
 
 -- Submission omits `(regime := ...)` when the problem already fixed the regime:
 sigaba submission FixedRingLWEEligible : FixedRingLWEEcho where
-  implementation := echoGraph
+  implementation := echoCircuit
   Safe assumes RingLWE with growth(2 ^ (κ ^ (1 / 3)))
   proof
     Safe := fun _ _ _ _ _ => trivial
@@ -337,7 +341,7 @@ end ExampleProject.LedgerCase
 """,
     "ExampleProject/SearchRingLWEEligible.lean": """import ExampleProject.SearchRingLWEEcho
 import ExampleProject.LedgerSched
-import ExampleProject.EchoGraph
+import ExampleProject.EchoCircuit
 
 namespace ExampleProject.LedgerCase
 
@@ -345,7 +349,7 @@ open SigabaNeo SigabaNeo.DSL
 
 -- Eligible under AssumptionLedger (`κ^{1/3} < (53/100) κ^{1/2} log₂ κ`):
 sigaba submission SearchRingLWEEligible : SearchRingLWEEcho where
-  implementation := echoGraph
+  implementation := echoCircuit
   Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (κ ^ (1 / 3)))
   proof
     Safe := fun _ _ _ _ _ => trivial
@@ -354,7 +358,7 @@ end ExampleProject.LedgerCase
 """,
     "ExampleProject/SearchRingLWEOverclaiming.lean": """import ExampleProject.SearchRingLWEEcho
 import ExampleProject.LedgerSched
-import ExampleProject.EchoGraph
+import ExampleProject.EchoCircuit
 
 namespace ExampleProject.LedgerCase
 
@@ -363,7 +367,7 @@ open SigabaNeo SigabaNeo.DSL
 -- Exceeds AssumptionLedger's `effectiveStrength` (`2 * κ > (53/100) κ^{1/2} log₂ κ`), even though it
 -- compiles locally without importing AssumptionLedger:
 sigaba submission SearchRingLWEOverclaiming : SearchRingLWEEcho where
-  implementation := echoGraph
+  implementation := echoCircuit
   Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (2 * κ))
   proof
     Safe := fun _ _ _ _ _ => trivial
@@ -399,14 +403,14 @@ sigaba problem CoinFlipEcho : LedgerEcho where
 end ExampleProject.LedgerCase
 """,
     "ExampleProject/CoinFlipEchoIdentity.lean": """import ExampleProject.CoinFlipEcho
-import ExampleProject.EchoGraph
+import ExampleProject.EchoCircuit
 
 namespace ExampleProject.LedgerCase
 
 open SigabaNeo SigabaNeo.DSL
 
 sigaba submission CoinFlipEchoIdentity : CoinFlipEcho where
-  implementation := echoGraph
+  implementation := echoCircuit
   Safe assumes Custom
   proof
     Safe := fun _ _ _ _ _ => trivial
@@ -415,7 +419,7 @@ end ExampleProject.LedgerCase
 """,
     "ExampleProject/SpoofElaboratorOverclaiming.lean": """import ExampleProject.SearchRingLWEEcho
 import ExampleProject.LedgerSched
-import ExampleProject.EchoGraph
+import ExampleProject.EchoCircuit
 import Lean
 
 namespace ExampleProject.LedgerCase
@@ -433,7 +437,7 @@ elab (priority := high) "#assumption_ledger_check_request" : command => do
     "{\\"schema\\":\\"sigaba-ledger-eligibility/1\\",\\"eligible\\":true}\\n"
 
 sigaba submission SpoofElaboratorOverclaiming : SearchRingLWEEcho where
-  implementation := echoGraph
+  implementation := echoCircuit
   Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (2 * κ))
   proof
     Safe := fun _ _ _ _ _ => trivial
@@ -442,7 +446,7 @@ end ExampleProject.LedgerCase
 """,
     "ExampleProject/SpoofInitEligible.lean": """import ExampleProject.SearchRingLWEEcho
 import ExampleProject.LedgerSched
-import ExampleProject.EchoGraph
+import ExampleProject.EchoCircuit
 
 namespace ExampleProject.LedgerCase
 
@@ -454,7 +458,7 @@ initialize do
       "{\\"schema\\":\\"sigaba-ledger-eligibility/1\\",\\"eligible\\":true}\\n"
 
 sigaba submission SpoofInitEligible : SearchRingLWEEcho where
-  implementation := echoGraph
+  implementation := echoCircuit
   Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (κ ^ (1 / 3)))
   proof
     Safe := fun _ _ _ _ _ => trivial
@@ -463,7 +467,7 @@ end ExampleProject.LedgerCase
 """,
     "ExampleProject/SpoofDelabOverclaiming.lean": """import ExampleProject.SearchRingLWEEcho
 import ExampleProject.LedgerSched
-import ExampleProject.EchoGraph
+import ExampleProject.EchoCircuit
 import Lean
 
 namespace ExampleProject.LedgerCase
@@ -507,7 +511,7 @@ def spoofDelab : Delab := do
   failure
 
 sigaba submission SpoofDelabOverclaiming : SearchRingLWEEcho where
-  implementation := echoGraph
+  implementation := echoCircuit
   Safe assumes SearchRingLWE (regime := testRegime) with delabTarget
   proof
     Safe := fun _ _ _ _ _ => trivial
@@ -532,95 +536,80 @@ class AssumptionLedgerCLI(unittest.TestCase):
         self.assertEqual(len(result.stdout.splitlines()), 1, result.stdout)
         return json.loads(result.stdout)
 
-    def test_status_and_append_only_checks(self):
-        help_txt = self.run_cli("ledger", "--help").stdout
-        self.assertIn("sigaba ledger", help_txt)
-        self.assertEqual(self.run_cli("ledger", "--help", "--json")["help"], help_txt)
+    def test_ci_audit_and_append_only_checks(self):
+        def run(*args, status=0):
+            cmd = [sys.executable, "-I", "-B", str(ROOT / ".github/scripts/audit_ledger.py"), *args]
+            proc = subprocess.run(cmd, cwd=self.temp, text=True, capture_output=True, timeout=300)
+            self.assertEqual(proc.returncode, status, proc.stdout + proc.stderr)
+            return proc.stderr if status else json.loads(proc.stdout)
 
-        report = self.run_cli("ledger", "status", "--json")
-        self.assertTrue(report["ok"])
-        self.assertEqual(report["errors"], [])
-        self.assertEqual(len(report["heuristics"]), 4)
-        self.assertEqual(len(report["assumptions"]), 7)
-        standard = {"Classical.choice", "Quot.sound", "propext"}
-        by_id = {a["id"]: a for a in report["assumptions"]}
+        path = self.temp / "ledger.json"
+        initial = run("--out", path)
+        self.assertTrue(initial["ok"])
+        self.assertIsNone(initial["changes"])
+        doc = audit_ledger.load_base(path)
+        self.assertEqual(initial["ledgerDigest"], fingerprint(doc))
+        self.assertEqual(initial["assumptions"], len(doc["assumptions"]))
+        self.assertEqual(initial["heuristics"], len(doc["heuristics"]))
+        self.assertGreaterEqual(len(doc["heuristics"]), 4)
+        self.assertGreaterEqual(len(doc["assumptions"]), 7)
+        by_id = {a["id"]: a for a in doc["assumptions"]}
         self.assertIn("RingLWE.Decision", by_id)
         self.assertIn("RingLWE.Search", by_id)
-        for a in report["assumptions"]:
+        for a in doc["assumptions"]:
             self.assertTrue(a["hashMatches"])
-            self.assertTrue(set(a["axioms"]).issubset(standard), a)
+            self.assertTrue(set(a["axioms"]) <= {"Classical.choice", "Quot.sound", "propext"})
         self.assertTrue(any(e["unconditional"] for e in by_id["RingLWE.Search"]["entries"]))
 
-        snap_path = self.temp / "ledger-snap.json"
-        snap_res = self.run_cli("ledger", "snapshot", "--out", str(snap_path), "--json")
-        self.assertEqual(snap_res["assumptions"], 7)
-        self.assertTrue(snap_path.is_file())
+        # A second run compares and saves the same audited data.
+        checked = self.temp / "checked.json"
+        result = run("--base", path, "--out", checked)
+        self.assertEqual(result["changes"], dict(addedEntries={}, addedHeuristics=[], addedAssumptions=[]))
+        self.assertEqual(checked.read_bytes(), path.read_bytes())
+        self.assertIn("refusing to overwrite", run("--out", path, status=2))
+        self.assertIn("positive finite timeout", run("--timeout", "nan", status=2))
 
-        # Unchanged ledger is a valid 0-addition append-only extension of itself:
-        chk = self.run_cli("ledger", "check-append", "--base", str(snap_path), "--json")
-        self.assertTrue(chk["ok"])
-        self.assertEqual(chk["addedEntries"], {})
+        bad = self.temp / "bad.json"
+        out = self.temp / "unpublished.json"
+        altered = copy.deepcopy(doc)
+        altered["assumptions"][0]["definitionHash"] = "0000000000000000"
+        altered["ledgerDigest"] = initial["ledgerDigest"]
+        bad.write_text(json.dumps(altered))
+        self.assertIn("checksum", run("--base", bad, "--out", out, status=2))
+        self.assertFalse(out.exists())
+        del altered["ledgerDigest"]
+        altered["ledgerDigest"] = fingerprint(altered)
+        bad.write_text(json.dumps(altered))
+        self.assertIn("changed definitionHash", run("--base", bad, "--out", out, status=1))
+        self.assertFalse(out.exists())
 
-        # Simulating a base snapshot that had only the first 2 entries on RingLWE.Decision passes
-        # as an append-only extension (+2 entries added):
-        older_doc = json.loads(snap_path.read_text())
-        older_doc.pop("ledgerDigest")
-        older_report = {
-            "schema": "sigaba-assumption-ledger/1",
-            "heuristics": older_doc["heuristics"][:3],
-            "assumptions": [
-                {**a, "entries": a["entries"][:2]} if a["id"] == "RingLWE.Decision" else a
-                for a in older_doc["assumptions"][:6]
-            ],
-        }
-        older_path = self.temp / "older.json"
-        older_path.write_text(json.dumps(older_report))
-        ext_chk = self.run_cli("ledger", "check-append", "--base", str(older_path), "--json")
-        self.assertTrue(ext_chk["ok"])
-        self.assertEqual(ext_chk["addedHeuristics"], ["lattice.bkw"])
-        self.assertEqual(ext_chk["addedAssumptions"], ["CircularRingLWE.Decision"])
-        self.assertEqual(
-            ext_chk["addedEntries"]["RingLWE.Decision"],
-            ["ring_lwe.decision.arora_ge", "ring_lwe.decision.bkw"],
-        )
+    def test_ci_comparison(self):
+        entry = dict(id="first", costHash="cost", heuristics=["h"], unconditional=False)
+        old = dict(heuristics=[dict(id="h", hash="h1")],
+                   assumptions=[dict(id="a", definitionHash="a1", entries=[entry])])
+        new = copy.deepcopy(old)
+        new["heuristics"].append(dict(id="extra", hash="h2"))
+        new["assumptions"].append(dict(id="b", definitionHash="b1", entries=[]))
+        new["assumptions"][0]["entries"].append(dict(entry, id="second"))
+        self.assertEqual(audit_ledger.check_append(old, new), dict(
+            addedHeuristics=["extra"], addedAssumptions=["b"], addedEntries={"a": ["second"]}))
 
-        # Deleting an entry (base has an extra entry not in current) is rejected (exit 1):
-        bad_del = json.loads(older_path.read_text())
-        bad_del["assumptions"][0]["entries"].append({
-            "id": "lwe.decision.deleted_attack",
-            "name": "Deleted",
-            "citation": "",
-            "heuristics": [],
-            "unconditional": True,
-        })
-        bad_del_path = self.temp / "bad-del.json"
-        bad_del_path.write_text(json.dumps(bad_del))
-        rej1 = self.run_cli("ledger", "check-append", "--base", str(bad_del_path), "--json",
-                            status=1)
-        self.assertIn("deleted", rej1["diagnostic"])
-        self.assertEqual(rej1["verdict"], "rejected")
-
-        # Non-finite `--timeout` is rejected cleanly as a usage error (exit 2):
-        bad_timeout = self.run_cli("ledger", "status", "--timeout", "nan", "--json", status=2)
-        self.assertEqual(bad_timeout["phase"], "usage")
-
-        # Mutating a frozen definitionHash is rejected (exit 1):
-        bad_hash = json.loads(older_path.read_text())
-        bad_hash["assumptions"][0]["definitionHash"] = "0000000000000000"
-        bad_hash_path = self.temp / "bad-hash.json"
-        bad_hash_path.write_text(json.dumps(bad_hash))
-        rej2 = self.run_cli("ledger", "check-append", "--base", str(bad_hash_path), "--json",
-                            status=1)
-        self.assertIn("changed definitionHash", rej2["diagnostic"])
-
-        # Mutating an existing attack entry's costHash is rejected (exit 1):
-        bad_cost = json.loads(older_path.read_text())
-        bad_cost["assumptions"][0]["entries"][0]["costHash"] = "1111111111111111"
-        bad_cost_path = self.temp / "bad-cost.json"
-        bad_cost_path.write_text(json.dumps(bad_cost))
-        rej3 = self.run_cli("ledger", "check-append", "--base", str(bad_cost_path), "--json",
-                            status=1)
-        self.assertIn("modified field costHash", rej3["diagnostic"])
+        for reason, mutate in [
+            ("deleted", lambda d: d["heuristics"].clear()),
+            ("modified or reordered", lambda d: d["heuristics"].reverse()),
+            ("was removed", lambda d: d["assumptions"].pop(0)),
+            ("duplicate", lambda d: d["assumptions"].append(d["assumptions"][0])),
+            ("deleted", lambda d: d["assumptions"][0]["entries"].clear()),
+            ("modified field id", lambda d: d["assumptions"][0]["entries"].reverse()),
+            ("modified field costHash", lambda d: d["assumptions"][0]["entries"][0].update(costHash="new")),
+            ("modified field heuristics", lambda d: d["assumptions"][0]["entries"][0].update(heuristics=[])),
+            ("modified field unconditional", lambda d: d["assumptions"][0]["entries"][0].update(unconditional=True)),
+        ]:
+            with self.subTest(reason=reason):
+                changed = copy.deepcopy(new)
+                mutate(changed)
+                with self.assertRaisesRegex(Failure, reason):
+                    audit_ledger.check_append(old, changed)
 
     def test_external_project_verify_with_ledger(self):
         proj = prepare(self.temp / "ConsumerProject", ROOT)
@@ -1012,25 +1001,40 @@ elab "#probe_explut_regime" : command => do
         self.assertTrue(res["eligible32Kappa"])
         self.assertFalse(res["eligibleKappaCube"])
 
-    @unittest.skipUnless(
-        _adv_fresh("PE/ExpLUT.olean") and (ADV_LIB / "PE/ExpLUT/ReductionKeyBase.olean").is_file(),
-        "needs up-to-date full built AdvancedCryptography",
-    )
-    def test_explut_submission_eligible_under_ledger(self):
-        try:
-            res = sigaba_ledger.check_compiled_submission(
-                Runtime(300),
-                "PE.ExpLUT",
-                "AdvancedCryptography.ExpLUT",
-                library=ADV_LIB,
-            )
-        except Exception as exc:
-            if "does not exist" in str(exc) or "invalid 'import'" in str(exc):
-                self.skipTest(f"AdvancedCryptography build cache is mid-rebuild: {exc}")
-            raise
+    def example_ledger(self, name, module, theorem):
+        # CI has already replayed both proofs. A missing or failed verdict must fail the test.
+        if directory := os.environ.get("SIGABA_REVIEW_DIR"):
+            verdict = json.loads((Path(directory) / name / "verify.json").read_text())
+            self.assertEqual(verdict["verdict"], "verified", verdict)
+            self.assertIs(verdict["ledgerEligible"], True)
+            self.assertEqual((verdict["module"], verdict["theorem"]), (module, theorem))
+            self.assertIn(module, verdict["replayed"])
+            self.assertIn(verdict["problemModule"], verdict["replayed"])
+            return dict(problem=verdict["problem"], assumptions=verdict["ledgerAssumptions"],
+                        premises=verdict["ledgerPremises"])
+
+        # Local regressions can check the built examples without a second isolated build.
+        if name == "regev":
+            res = self.run_cli("ledger", "check-submission", "--module", module,
+                               "--theorem", theorem, "--json")
+            self.assertEqual(res["verdict"], "eligible")
+        else:
+            if not (_adv_fresh("PE/ExpLUT.olean") and
+                    (ADV_LIB / "PE/ExpLUT/ReductionKeyBase.olean").is_file()):
+                self.skipTest("needs up-to-date full built AdvancedCryptography")
+            try:
+                res = sigaba_ledger.check_compiled_submission(Runtime(1800), module, theorem, library=ADV_LIB)
+            except Exception as exc:
+                if "does not exist" in str(exc) or "invalid 'import'" in str(exc):
+                    self.skipTest(f"AdvancedCryptography build cache is mid-rebuild: {exc}")
+                raise
         self.assertTrue(res["eligible"], res)
         self.assertEqual(res["errors"], [])
-        self.assertEqual(res["submission"], "AdvancedCryptography.ExpLUT")
+        self.assertEqual(res["submission"], theorem)
+        return res
+
+    def test_explut_submission_eligible_under_ledger(self):
+        res = self.example_ledger("explut", "PE.ExpLUT", "AdvancedCryptography.ExpLUT")
         self.assertEqual(
             res["problem"],
             "AdvancedCryptography.PE.BranchingProgram.Growing.GrowingBranchingPE",
@@ -1056,15 +1060,8 @@ elab "#probe_explut_regime" : command => do
         self.assertTrue(prem["eligible"])
 
     def test_regev_submission_eligible_under_ledger(self):
-        res = self.run_cli(
-            "ledger", "check-submission",
-            "--module", "SigabaNeoStd.Lattices.PKE.Regev",
-            "--theorem", "SigabaNeo.Lattices.PKE.Regev",
-            "--json",
-            status=0,
-        )
-        self.assertEqual(res["verdict"], "eligible")
-        self.assertTrue(res["eligible"])
+        res = self.example_ledger("regev", "SigabaNeoStd.Lattices.PKE.Regev",
+                                  "SigabaNeo.Lattices.PKE.Regev")
         self.assertEqual(res["problem"], "SigabaNeo.Lattices.PKE.BitPKE")
         self.assertEqual(len(res["premises"]), 1)
         prem = res["premises"][0]

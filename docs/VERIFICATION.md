@@ -50,7 +50,7 @@ if you want to reproduce the package selection. A project's cache is never a ver
 ## Try both scopes
 
 The example uses the DSL's teaching primitive with two trivial requirements, one proved by a
-lemma from another module. The result makes no claim that the implementation graph implements an
+lemma from another module. The result makes no claim that the implementation circuit implements an
 echo service. Run these commands after the setup above.
 
 ```sh
@@ -136,15 +136,20 @@ covers the calculation and its layout. The typeset notation requires human revie
 Treat that JSON as caller-supplied evidence and check its
 provenance separately. [Paper review](PAPER.md) describes the remaining human checks.
 
-`sigaba statement submission --import M --theorem U --check` runs the same verification as
-`sigaba verify --module M --theorem U`. Supply one declaring import and use `--project` for an
-external project. With no explicit project, the statement command also recognizes installed
-`SigabaNeoStd.*` and `SigabaNeoDSL.*` examples. Without `--check`, the command emits source.
+`sigaba verify --module M --theorem U` recognizes installed `SigabaNeoStd.*` and
+`SigabaNeoDSL.*` submissions when you omit `--project` or select the Core installation
+itself. Build the module first. The checker replays the installed declarations. It does
+not rebuild them from the current source files. An explicit external `--project DIR`
+always selects that project. Only external projects support `--against` and `--dependency`.
+See [the Regev and ExpLUT commands](PAPER.md#read-an-example) for both paths.
+
+`sigaba statement submission --import M --theorem U --check` invokes the same verifier
+with one declaring import. Without `--check`, the command emits source.
 `--name`, repeated imports, and `--out` for a generated target belong to source generation.
 
 ## Supported inputs and limits
 
-- The selected package must require the chosen Core (directly or through a local dependency). Use one `lakefile.toml` or
+- An external package must require the chosen Core (directly or through a local dependency). Use one `lakefile.toml` or
   `lakefile.lean`, a matching `lean-toolchain` and an up-to-date standard Lake manifest. Use
   ordinary `lean_lib` modules and dotted identifiers. Both package and library source directories
   may be non-default. Avoid overlapping library roots, escaped names, symlinks and modules that

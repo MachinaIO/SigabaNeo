@@ -1,14 +1,14 @@
-import SigabaNeoStd.Lattices.PKE.Regev.Reduction.Graph
-import SigabaNeoStd.Graph.OracleXf.Expand
+import SigabaNeoStd.Lattices.PKE.Regev.Reduction.Circuit
+import SigabaNeoStd.Circuit.OracleXf.Expand
 
 /-!
-# Expanding the reduction's graph
+# Expanding the reduction's circuit
 
-The body of the reduction's algorithm, with the transformed subgraphs expanded, is `setup`
+The body of the reduction's algorithm, with the transformed subcircuits expanded, is `setup`
 followed by the transformation of the expanded body of the adversary's algorithm
-(`Red.body_rgraph`): expanding commutes with `Node.xf`.
+(`Red.body_rcircuit`): expanding commutes with `Node.xf`.
 
-* `xf_map`: substituting the arguments of a transformed subgraph into its transformed body is
+* `xf_map`: substituting the arguments of a transformed subcircuit into its transformed body is
   transforming the instantiated body. The width parameters `wb`, `wl` and the buffer prefix `ap`
   never meet a name of `A`, which is shorter than `pre A`.
 * `inline_top`, `expand_top`: inlining, and so expanding, commutes with `top`.
@@ -16,9 +16,9 @@ followed by the transformation of the expanded body of the adversary's algorithm
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph
+open SigabaNeo.Circuit
 
 /-! ### The handler commutes with substitution and has no `invoke` -/
 
@@ -143,7 +143,7 @@ theorem handle_commutes : RCommutes (handle C j) := by
         answer_map C j hρF, clear_map C hρF]
     · simp [Node.map]
 
-theorem handle_inline (o : String) (ins outs : List (Ref × Size × Size)) (subs : List Subgraph) :
+theorem handle_inline (o : String) (ins outs : List (Ref × Size × Size)) (subs : List Subcircuit) :
     (handle C j o ins outs).inline subs = handle C j o ins outs :=
   inline_of_hasInvoke' subs _ (handle_hasInvoke C j o ins outs)
 
@@ -157,12 +157,12 @@ theorem setup_hasInvoke (C : Consts) (A : Implementation) (j : String) (ins : Li
 
 /-! ### The body of the reduction -/
 
-theorem body_rgraph (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
+theorem body_rcircuit (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
     (_ha : a ∈ A.algorithms) :
-    (rgraph C A kA a).body (mainAlg C A kA a) =
+    (rcircuit C A kA a).body (mainAlg C A kA a) =
       .seq [setup C A (jv A) a.inputs,
         top A (handle C (jv A)) (A.body a)] := by
-  simp only [Implementation.body, rgraph, mainAlg, Node.expand_seq, List.map_cons, List.map_nil,
+  simp only [Implementation.body, rcircuit, mainAlg, Node.expand_seq, List.map_cons, List.map_nil,
     Node.expand_of_hasInvoke (setup_hasInvoke ..),
     expand_top A _ (handle_commutes C (jv A)) (handle_inline C (jv A))]
 

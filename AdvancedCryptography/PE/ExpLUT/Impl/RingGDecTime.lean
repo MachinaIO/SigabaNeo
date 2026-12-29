@@ -10,8 +10,8 @@ phase.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing Cslib Turing
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.Circuit.Ops.LogicTM SigabaNeo.ComponentMachines.ExpLUTRing Cslib Turing
 
 namespace GDecTM
 
@@ -455,7 +455,7 @@ theorem iter_mv {a b : Fin 23} (hca : (13 : Fin 23) ≠ a) (hcb : (13 : Fin 23) 
     (roundStep 13 (.seq (.prim (.snocHead a b)) (.prim (.tail b))))^[j] s =
       Function.update (Function.update (Function.update s a (s a ++ (s b).take j)) b
         ((s b).drop j)) 13 ((s 13).drop j) := by
-  have h := (SigabaNeo.Graph.Ops.ConstTM.iter_loop 13
+  have h := (SigabaNeo.Circuit.Ops.ConstTM.iter_loop 13
     (.seq (.prim (.snocHead a b)) (.prim (.tail b)))
     (fun p : List Bool × List Bool => Function.update (Function.update s a p.1) b p.2)
     (fun p => (p.1 ++ p.2.take 1, p.2.tail)) (fun _ => True)
@@ -481,7 +481,7 @@ theorem time_mvK {a b : Fin 23} (hca : (13 : Fin 23) ≠ a) (hcb : (13 : Fin 23)
   · rw [h6] at t2
     omega
   rw [h6] at hj
-  rw [iter_mv hca hcb hab, SigabaNeo.Graph.Ops.ConstTM.tailAt_update]
+  rw [iter_mv hca hcb hab, SigabaNeo.Circuit.Ops.ConstTM.tailAt_update]
   set s' := run (.prim (.copy 13 6)) s
   have ha : s' a = s a := by simp [s', run_prim, Prim.apply, Function.update_apply, hca.symm]
   have hb : s' b = s b := by simp [s', run_prim, Prim.apply, Function.update_apply, hcb.symm]
@@ -608,7 +608,7 @@ theorem arith_row (N K M : ℕ) (hN : 1 ≤ N) (hK : 1 ≤ K) :
 
 theorem time_maskRow (r : Rc) (K N M : ℕ) (ys : List ℕ) (rest : List Bool)
     (hys : ys.length = r.uN.length) (hv : ∀ v ∈ ys, v < 2 ^ K)
-    (hx : r.x = ys.flatMap (IR.bitsBE K) ++ rest) (huK : r.uK = rep K) (huN : r.uN = rep N)
+    (hx : r.x = ys.flatMap (Component.bitsBE K) ++ rest) (huK : r.uK = rep K) (huN : r.uN = rep N)
     (hWd : r.Wd = []) (hR : r.R = []) (hcD : r.cD = []) (hcC : r.cC = []) (hK : 1 ≤ K) (hN : 1 ≤ N)
     (hM : tot r + N * K + N + 2 * K + 4 ≤ M) :
     exactTime maskRow (st r) ≤ 26 * N * K * (M + 3) := by
@@ -616,20 +616,20 @@ theorem time_maskRow (r : Rc) (K N M : ℕ) (ys : List ℕ) (rest : List Bool)
   have hM' := hM
   simp only [tot, hWd, hR, hcD, hcC, huK, huN, List.length_nil, List.length_replicate] at hM'
   have hxl : r.x.length = ys.length * K + rest.length := by
-    rw [hx, List.length_append, length_flatMap_const _ K (fun _ => IR.length_bitsBE _ _)]
+    rw [hx, List.length_append, length_flatMap_const _ K (fun _ => Component.length_bitsBE _ _)]
   rw [hys, hN'] at hxl
   let G : ℕ → Tape.Store 23 := fun j =>
-    st { r with x := (ys.drop j).flatMap (IR.bitsBE K) ++ rest,
+    st { r with x := (ys.drop j).flatMap (Component.bitsBE K) ++ rest,
                 Y := r.Y ++ (ys.take j).flatMap (mkw K), cC := [] }
   have e0 : st { r with cC := r.uN } = Function.update (G 0) 12 r.uN := by
     simp only [G, upd_12, List.drop_zero, List.take_zero, List.flatMap_nil, List.append_nil, ← hx]
   simp only [maskRow, exactTime_seq, run_prim, Prim.apply, st_5, upd_12]
   rw [e0]
-  have hlen : ∀ j, ((ys.drop j).flatMap (IR.bitsBE K) ++ rest).length ≤ r.x.length ∧
+  have hlen : ∀ j, ((ys.drop j).flatMap (Component.bitsBE K) ++ rest).length ≤ r.x.length ∧
       (r.Y ++ (ys.take j).flatMap (mkw K)).length ≤ r.Y.length + N * K := by
     intro j
     rw [List.length_append, List.length_append,
-      length_flatMap_const _ K (fun _ => IR.length_bitsBE _ _),
+      length_flatMap_const _ K (fun _ => Component.length_bitsBE _ _),
       length_flatMap_const _ K (fun _ => length_mkw _ _)]
     have h1 := Nat.mul_le_mul_right K (length_drop_le'' ys j)
     have h2 := Nat.mul_le_mul_right K (((List.take_sublist j ys).length_le).trans
@@ -642,7 +642,7 @@ theorem time_maskRow (r : Rc) (K N M : ℕ) (ys : List ℕ) (rest : List Bool)
     linarith only [hM', Nat.zero_le (N * K)]
   · simp only [G, upd_12]
     rw [← hys] at hj
-    rw [run_maskBody _ K ys[j] ((ys.drop (j + 1)).flatMap (IR.bitsBE K) ++ rest)
+    rw [run_maskBody _ K ys[j] ((ys.drop (j + 1)).flatMap (Component.bitsBE K) ++ rest)
       (hv _ (List.getElem_mem hj)) ?_ ?_ ?_ ?_]
     · simp only [hcD, List.take_succ_eq_append_getElem hj, List.flatMap_append,
         List.flatMap_singleton, List.append_assoc]
@@ -658,7 +658,7 @@ theorem time_maskRow (r : Rc) (K N M : ℕ) (ys : List ℕ) (rest : List Bool)
     simp only [tot, hWd, hR, hcD, huK, huN, List.length_nil, List.length_replicate] at h3 ⊢
     linarith only [hM', h1, h2, h3]
   · simp only [G, upd_12]
-    have := time_maskBody (st { r with x := (ys.drop j).flatMap (IR.bitsBE K) ++ rest,
+    have := time_maskBody (st { r with x := (ys.drop j).flatMap (Component.bitsBE K) ++ rest,
                                        Y := r.Y ++ (ys.take j).flatMap (mkw K),
                                        cC := r.uN.drop (j + 1) }) M ?_
     · simpa [huK] using this
@@ -680,7 +680,7 @@ theorem arith_mask (n N K M : ℕ) (hn : 1 ≤ n) (hN : 1 ≤ N) (hK : 1 ≤ K) 
 
 theorem time_mask (r : Rc) (K N M : ℕ) (xs : List ℕ) (rest : List Bool)
     (hxs : xs.length = r.un.length * N) (huN : r.uN = rep N) (hv : ∀ v ∈ xs, v < 2 ^ K)
-    (hx : r.x = xs.flatMap (IR.bitsBE K) ++ rest)
+    (hx : r.x = xs.flatMap (Component.bitsBE K) ++ rest)
     (huK : r.uK = rep K) (hWd : r.Wd = []) (hR : r.R = []) (hcD : r.cD = []) (hcC : r.cC = [])
     (hcB : r.cB = []) (hK : 1 ≤ K) (hN : 1 ≤ N) (hn : 1 ≤ r.un.length)
     (hM : tot r + r.un.length * (N * K) + r.un.length + N + 2 * K + 4 ≤ M) :
@@ -688,20 +688,20 @@ theorem time_mask (r : Rc) (K N M : ℕ) (xs : List ℕ) (rest : List Bool)
   have hM' := hM
   simp only [tot, hWd, hR, hcD, hcC, hcB, huK, huN, List.length_nil, List.length_replicate] at hM'
   have hxl : r.x.length = xs.length * K + rest.length := by
-    rw [hx, List.length_append, length_flatMap_const _ K (fun _ => IR.length_bitsBE _ _)]
+    rw [hx, List.length_append, length_flatMap_const _ K (fun _ => Component.length_bitsBE _ _)]
   let G : ℕ → Tape.Store 23 := fun e =>
-    st { r with x := (xs.drop (e * N)).flatMap (IR.bitsBE K) ++ rest,
+    st { r with x := (xs.drop (e * N)).flatMap (Component.bitsBE K) ++ rest,
                 Y := r.Y ++ (xs.take (e * N)).flatMap (mkw K), cB := [] }
   have e0 : st { r with cB := r.un } = Function.update (G 0) 11 r.un := by
     simp only [G, upd_11, Nat.zero_mul, List.drop_zero, List.take_zero, List.flatMap_nil,
       List.append_nil, ← hx]
   simp only [mask, exactTime_seq, run_prim, Prim.apply, st_4, upd_11]
   rw [e0]
-  have hlen : ∀ e, ((xs.drop (e * N)).flatMap (IR.bitsBE K) ++ rest).length ≤ r.x.length ∧
+  have hlen : ∀ e, ((xs.drop (e * N)).flatMap (Component.bitsBE K) ++ rest).length ≤ r.x.length ∧
       (r.Y ++ (xs.take (e * N)).flatMap (mkw K)).length ≤ r.Y.length + e * N * K := by
     intro e
     rw [List.length_append, List.length_append,
-      length_flatMap_const _ K (fun _ => IR.length_bitsBE _ _),
+      length_flatMap_const _ K (fun _ => Component.length_bitsBE _ _),
       length_flatMap_const _ K (fun _ => length_mkw _ _), hxl]
     have h1 := Nat.mul_le_mul_right K (length_drop_le'' xs (e * N))
     have h2 := Nat.mul_le_mul_right K (List.length_take_le (e * N) xs)
@@ -717,7 +717,7 @@ theorem time_mask (r : Rc) (K N M : ℕ) (xs : List ℕ) (rest : List Bool)
       rw [Nat.succ_mul] at this
       omega
     rw [run_maskRow _ K ((xs.drop (e * N)).take N)
-      ((xs.drop ((e + 1) * N)).flatMap (IR.bitsBE K) ++ rest)
+      ((xs.drop ((e + 1) * N)).flatMap (Component.bitsBE K) ++ rest)
       ?_ (fun v hv' => hv v (List.mem_of_mem_drop (List.mem_of_mem_take hv'))) ?_ ?_ ?_ ?_ ?_]
     · simp [Nat.succ_mul, List.take_add, hcC]
     · simp [hl, huN]
@@ -746,7 +746,7 @@ theorem time_mask (r : Rc) (K N M : ℕ) (xs : List ℕ) (rest : List Bool)
     have h3 := length_drop_le' r.un (e + 1)
     have h4 := Nat.mul_le_mul_right (N * K) (show e + 1 ≤ r.un.length by omega)
     refine time_maskRow _ K N M ((xs.drop (e * N)).take N)
-      ((xs.drop ((e + 1) * N)).flatMap (IR.bitsBE K) ++ rest) (by simp [hl, huN])
+      ((xs.drop ((e + 1) * N)).flatMap (Component.bitsBE K) ++ rest) (by simp [hl, huN])
       (fun v hv' => hv v (List.mem_of_mem_drop (List.mem_of_mem_take hv'))) ?_
       (by simpa using huK) (by simpa using huN) (by simpa using hWd) (by simpa using hR)
       (by simpa using hcD) (by simpa using hcC) hK hN ?_
@@ -850,8 +850,8 @@ theorem prog_bounds (a0 a1 a2 : List Bool) (xs : List ℕ)
     (hn : 1 ≤ bitsVal a0) (hN : 1 ≤ bitsVal a1) (hK : 1 ≤ bitsVal a2) :
     bitsVal a0 * (bitsVal a2 * (bitsVal a1 * bitsVal a2)) *
         (2 * (bitsVal a0 * (bitsVal a2 * (bitsVal a1 * bitsVal a2))) + 4) ≤
-      exactTime prog (st (r0 a0 a1 a2 (xs.flatMap (IR.bitsBE (bitsVal a2))))) ∧
-    exactTime prog (st (r0 a0 a1 a2 (xs.flatMap (IR.bitsBE (bitsVal a2))))) ≤
+      exactTime prog (st (r0 a0 a1 a2 (xs.flatMap (Component.bitsBE (bitsVal a2))))) ∧
+    exactTime prog (st (r0 a0 a1 a2 (xs.flatMap (Component.bitsBE (bitsVal a2))))) ≤
       200 * (a0.length + a1.length + a2.length +
         20 * (bitsVal a0 * (bitsVal a2 * (bitsVal a1 * bitsVal a2))) + 3) *
       (a0.length + a1.length + a2.length +
@@ -861,8 +861,8 @@ theorem prog_bounds (a0 a1 a2 : List Bool) (xs : List ℕ)
   set K := bitsVal a2
   set Q := n * (K * (N * K)) with hQ
   set M := a0.length + a1.length + a2.length + 20 * Q with hMdef
-  have hX : (xs.flatMap (IR.bitsBE K)).length = n * (N * K) := by
-    rw [length_flatMap_const _ K (fun _ => IR.length_bitsBE _ _), hxs, Nat.mul_assoc]
+  have hX : (xs.flatMap (Component.bitsBE K)).length = n * (N * K) := by
+    rw [length_flatMap_const _ K (fun _ => Component.length_bitsBE _ _), hxs, Nat.mul_assoc]
   have hY : (xs.flatMap (mkw K)).length = n * (N * K) := by
     rw [length_flatMap_const _ K (fun _ => length_mkw _ _), hxs, Nat.mul_assoc]
   have hO : (allPlanes n N K (xs.flatMap (mkw K))).length = Q := by
@@ -876,7 +876,7 @@ theorem prog_bounds (a0 a1 a2 : List Bool) (xs : List ℕ)
   have qK : K ≤ Q := (Nat.le_mul_of_pos_left K hN).trans qNK
   have qnNK : n * (N * K) ≤ Q := Nat.mul_le_mul_left n (Nat.le_mul_of_pos_left _ hK)
   have q1 : 1 ≤ Q := hn.trans qn
-  have e2 : run mask (st (r1 a0 a1 a2 (xs.flatMap (IR.bitsBE K)))) =
+  have e2 : run mask (st (r1 a0 a1 a2 (xs.flatMap (Component.bitsBE K)))) =
       st { r0 a0 a1 a2 [] with un := rep n, uN := rep N, uK := rep K,
                                Y := xs.flatMap (mkw K) } := by
     rw [run_mask _ K N xs [] ?_ ?_ hv ?_ ?_ ?_ ?_ ?_ ?_]
@@ -896,9 +896,9 @@ theorem prog_bounds (a0 a1 a2 : List Bool) (xs : List ℕ)
                                O := allPlanes n N K (xs.flatMap (mkw K)) } := by
     rw [run_idle _ rfl]
     rfl
-  have hsplit := congrArg id (show exactTime prog (st (r0 a0 a1 a2 (xs.flatMap (IR.bitsBE K)))) =
-      exactTime unary3 (st (r0 a0 a1 a2 (xs.flatMap (IR.bitsBE K)))) +
-      (exactTime mask (st (r1 a0 a1 a2 (xs.flatMap (IR.bitsBE K)))) +
+  have hsplit := congrArg id (show exactTime prog (st (r0 a0 a1 a2 (xs.flatMap (Component.bitsBE K)))) =
+      exactTime unary3 (st (r0 a0 a1 a2 (xs.flatMap (Component.bitsBE K)))) +
+      (exactTime mask (st (r1 a0 a1 a2 (xs.flatMap (Component.bitsBE K)))) +
       (exactTime out (st { r0 a0 a1 a2 [] with un := rep n, uN := rep N, uK := rep K,
                                                Y := xs.flatMap (mkw K) }) +
       (exactTime idle (st { r0 a0 a1 a2 [] with un := rep n, uN := rep N, uK := rep K,
@@ -914,10 +914,10 @@ theorem prog_bounds (a0 a1 a2 : List Bool) (xs : List ℕ)
                                               O := allPlanes n N K (xs.flatMap (mkw K)) }
   simp only [hO] at l1
   refine ⟨by omega, ?_⟩
-  have t1 := (time_unary3 a0 a1 a2 (xs.flatMap (IR.bitsBE K))).trans
+  have t1 := (time_unary3 a0 a1 a2 (xs.flatMap (Component.bitsBE K))).trans
     (le_of_eq (by rw [hX]) : _ ≤ 20 * (a0.length + a1.length + a2.length + n + N + K + 3) *
       (a0.length + a1.length + a2.length + n * (N * K) + n + N + K + 1))
-  have t2 := (time_mask (r1 a0 a1 a2 (xs.flatMap (IR.bitsBE K))) K N M xs []
+  have t2 := (time_mask (r1 a0 a1 a2 (xs.flatMap (Component.bitsBE K))) K N M xs []
     (by simp [r1, r0, hxs, n]) (by simp [r1, N]) hv (by simp [r1, r0]) (by simp [r1, K])
     (by simp [r1, r0]) (by simp [r1, r0]) (by simp [r1, r0]) (by simp [r1, r0]) (by simp [r1, r0])
     hK hN (by simp [r1, r0, n]; exact hn) (by

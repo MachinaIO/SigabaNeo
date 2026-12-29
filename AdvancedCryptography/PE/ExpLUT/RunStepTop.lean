@@ -1,5 +1,5 @@
 import PE.ExpLUT.RunStepSafe
-import SigabaNeoStd.Graph.Run
+import SigabaNeoStd.Circuit.Run
 
 /-!
 # Programs whose run cannot fail
@@ -15,7 +15,7 @@ set_option linter.unusedSimpArgs false
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph Cslib
+open SigabaNeo SigabaNeo.Circuit Cslib
 
 /-- The monad of the runs of programs with `ops` oracle channels. -/
 abbrev PM (ops : ℕ) := OptionT (ProbOracleComp (Program.Spec ops))

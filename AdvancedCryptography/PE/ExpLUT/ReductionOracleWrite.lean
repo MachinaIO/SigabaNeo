@@ -1,5 +1,5 @@
 import PE.ExpLUT.ReductionOracleRead
-import SigabaNeoStd.Graph.Ports.Query
+import SigabaNeoStd.Circuit.Ports.Query
 
 /-!
 # The replaced oracle nodes: writing the answer
@@ -7,7 +7,7 @@ import SigabaNeoStd.Graph.Ports.Query
 `run_writeAnswer`: the node `Red.writeAnswer` writes the answer word held in `r.ans` (its bits) and
 `r.al` (its length) into the adversary's output regions exactly as the adversary's oracle node
 writes `Program.wordIn` of the answer (`WR`). See the shared port lemmas
-(`SigabaNeoStd.Graph.Ports.Query`).
+(`SigabaNeoStd.Circuit.Ports.Query`).
 -/
 
 set_option linter.unusedSimpArgs false
@@ -17,15 +17,15 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib
-open SigabaNeo.Graph.Ops (PortWrite LenRegion)
-open SigabaNeo.Graph.Ports (WR shOut tail_of_length_one guardM_true')
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib
+open SigabaNeo.Circuit.Ops (PortWrite LenRegion)
+open SigabaNeo.Circuit.Ports (WR shOut tail_of_length_one guardM_true')
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
 
 /-! ### The adversary's regions -/
 
-theorem hosts_rg : HostsBuffers (rgraph C A kA a) A ap := by
+theorem hosts_rg : HostsBuffers (rcircuit C A kA a) A ap := by
   intro b
   have h1 : (ownBuffers C).find? (fun x => x.name == ap ++ b) = none := by
     rw [List.find?_eq_none]
@@ -38,7 +38,7 @@ theorem hosts_rg : HostsBuffers (rgraph C A kA a) A ap := by
     congr 1
     funext x
     simp [Buffer.prefixed, Function.comp, append_left_inj']
-  simp only [Implementation.buffer?, rgraph, List.find?_append, h1, h2, Option.none_or]
+  simp only [Implementation.buffer?, rcircuit, List.find?_append, h1, h2, Option.none_or]
 
 private theorem put_fresh' {sW : Store} (hW : ∀ e ∈ sW, Fresh ap e.1) (b : String)
     (x : Array ℕ) : sW.put (ap ++ b) x = sW := by
@@ -59,10 +59,10 @@ theorem put_Eg_prefixed (F : String → List ℕ) (s : Store) (b : String) (x : 
 /-- Writing a region of the adversary. -/
 theorem writeRef_pre {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
     (κ : ℕ) (F : String → List ℕ) (s : Store) (env : String → ℕ) (r : Ref) (ys : List ℕ) :
-    (writeRef (rgraph C A kA a) κ (Eg C F ++ s.prefixed ap) env (r.prefixed ap) ys : m Store) =
+    (writeRef (rcircuit C A kA a) κ (Eg C F ++ s.prefixed ap) env (r.prefixed ap) ys : m Store) =
       writeRef A κ s env r ys >>= fun s' => pure (Eg C F ++ s'.prefixed ap) := by
   simp only [writeRef, Ref.prefixed,
-    SigabaNeo.Graph.Ports.get_prefixed' (fresh_Eg C F), hosts_rg C A kA a r.buf,
+    SigabaNeo.Circuit.Ports.get_prefixed' (fresh_Eg C F), hosts_rg C A kA a r.buf,
     bind_assoc]
   congr 1; funext x
   cases A.buffer? r.buf with
@@ -82,23 +82,23 @@ def lUpd (env : String → ℕ) (F : String → List ℕ) (outs : List (Ref × S
 
 theorem run_lenRegion (F : String → List ℕ) (s : Store) (env : String → ℕ) (r : Ref) (c : Size)
     (lv : ℕ) (hl : F "r.l" = [lv]) (hlv : lv < 2 ^ C.W) :
-    Node.run (rgraph C A kA a) kA HB
+    Node.run (rcircuit C A kA a) kA HB
         (.call oLR [c, wexp A r.buf, cs C.W] [fr "r.l"] [r.prefixed ap]) env
         (Eg C F ++ s.prefixed ap) =
       writeRef A kA s env r ((List.range (c.eval kA env)).map fun i =>
         if i = 0 then lv % 2 ^ widthAt A kA env r else 0) >>= fun s' =>
         pure (Eg C F ++ s'.prefixed ap) := by
   have hlo := mem_l C
-  simp [Node.run, oLR, LenRegion, Arch.pt, SigabaNeo.Graph.Ops.pt, IR.env, IR.randAt, fr,
-    guardM, Size.eval, cs, readRef_Eg, Index.eval, SigabaNeo.Graph.Ops.elem,
-    SigabaNeo.Graph.Ops.port, SigabaNeo.Graph.Ops.par, List.getD, HB_coins_zero,
+  simp [Node.run, oLR, LenRegion, Arch.pt, SigabaNeo.Circuit.Ops.pt, Component.env, Component.randAt, fr,
+    guardM, Size.eval, cs, readRef_Eg, Index.eval, SigabaNeo.Circuit.Ops.elem,
+    SigabaNeo.Circuit.Ops.port, SigabaNeo.Circuit.Ops.par, List.getD, HB_coins_zero,
     hl, hlv, hlo, writeRef_pre, eval_wexp, List.lookup, ownW_l]
 
 theorem run_lenRegions (F : String → List ℕ) (env : String → ℕ) (lv : ℕ) (hl : F "r.l" = [lv])
     (hlv : lv < 2 ^ C.W) (n w : ℕ) (ans : List Bool) (hlv' : lv = min ans.length (n * w) % 2 ^ C.W)
     (hW : min ans.length (n * w) < 2 ^ C.W) :
     ∀ (rest : List (Ref × Size)) (s : Store),
-      Node.runAll (rgraph C A kA a) kA HB
+      Node.runAll (rcircuit C A kA a) kA HB
           ((pre A rest).map fun (r, c, w) => .call oLR [c, w, cs C.W] [fr "r.l"] [r]) env
           (Eg C F ++ s.prefixed ap) =
         (rest.zip ((shOut A kA env rest).map fun (m, w') => (List.range m).map fun k =>
@@ -126,17 +126,17 @@ theorem pw_outputs : PortWrite.outputs =
     [Arch.pt "x" (.var "c") (.var "w"), Arch.pt "l" 1 (.var "W")] := rfl
 theorem pw_rand : PortWrite.rand = 0 := rfl
 theorem pw_require : PortWrite.require = fun _ _ => true := rfl
-theorem pw_c : PortWrite.env [x, y, z, w] "c" = x := by simp only [IR.env, pw_params]; rfl
-theorem pw_w : PortWrite.env [x, y, z, w] "w" = y := by simp only [IR.env, pw_params]; rfl
-theorem pw_L : PortWrite.env [x, y, z, w] "L" = z := by simp only [IR.env, pw_params]; rfl
-theorem pw_W : PortWrite.env [x, y, z, w] "W" = w := by simp only [IR.env, pw_params]; rfl
+theorem pw_c : PortWrite.env [x, y, z, w] "c" = x := by simp only [Component.env, pw_params]; rfl
+theorem pw_w : PortWrite.env [x, y, z, w] "w" = y := by simp only [Component.env, pw_params]; rfl
+theorem pw_L : PortWrite.env [x, y, z, w] "L" = z := by simp only [Component.env, pw_params]; rfl
+theorem pw_W : PortWrite.env [x, y, z, w] "W" = w := by simp only [Component.env, pw_params]; rfl
 theorem pw_meaning (ps : List ℕ) (xs : List (List ℕ)) (r : List Bool) :
     PortWrite.meaning ps xs r =
-      [SigabaNeo.Graph.Ops.chunks (ps.getD 0 0) (ps.getD 1 0)
-        ((SigabaNeo.Graph.Ops.natsToBits
-          (SigabaNeo.Graph.Ops.fit (ps.getD 2 0) (xs.getD 0 []))).take ((xs.getD 1 []).headD 0)),
-       [min ((SigabaNeo.Graph.Ops.natsToBits
-          (SigabaNeo.Graph.Ops.fit (ps.getD 2 0) (xs.getD 0 []))).take
+      [SigabaNeo.Circuit.Ops.chunks (ps.getD 0 0) (ps.getD 1 0)
+        ((SigabaNeo.Circuit.Ops.natsToBits
+          (SigabaNeo.Circuit.Ops.fit (ps.getD 2 0) (xs.getD 0 []))).take ((xs.getD 1 []).headD 0)),
+       [min ((SigabaNeo.Circuit.Ops.natsToBits
+          (SigabaNeo.Circuit.Ops.fit (ps.getD 2 0) (xs.getD 0 []))).take
             ((xs.getD 1 []).headD 0)).length (ps.getD 0 0 * ps.getD 1 0) % 2 ^ ps.getD 3 0]] := rfl
 end PW
 
@@ -145,7 +145,7 @@ theorem run_portWrite (F : String → List ℕ) (s : Store) (env : String → �
     (hylen : (F "r.ans").length = C.Lans) (hyb : ∀ x ∈ F "r.ans", x < 2) (hkv : F "r.al" = [kv])
     (hkv2 : kv < 2 ^ C.W) (hans : (Arch.natsToBits (F "r.ans")).take kv = ans)
     (hl : (F "r.l").length = 1) :
-    Node.run (rgraph C A kA a) kA HB
+    Node.run (rcircuit C A kA a) kA HB
         (.call oPW [c, wexp A r.buf, cs C.Lans, cs C.W] [fr "r.ans", fr "r.al"]
           [r.prefixed ap, fr "r.l"]) env
         (Eg C F ++ s.prefixed ap) =
@@ -155,7 +155,7 @@ theorem run_portWrite (F : String → List ℕ) (s : Store) (env : String → �
   have hyo := mem_ans C
   have hko := mem_al C
   have hlo := mem_l C
-  simp only [Node.run, oPW, pw_inputs, pw_outputs, pw_rand, pw_meaning, Arch.pt, IR.randAt, fr,
+  simp only [Node.run, oPW, pw_inputs, pw_outputs, pw_rand, pw_meaning, Arch.pt, Component.randAt, fr,
     cs, HB_coins_zero, List.zipWith_cons_cons, List.zipWith_nil_right, List.mapM_cons, List.mapM_nil,
     List.length_cons, List.length_nil, and_self, decide_true, guardM_true', pure_bind, bind_assoc,
     LawfulFailure.pure_eq, Size.eval, List.map_cons, List.map_nil, List.zip_cons_cons,
@@ -175,7 +175,7 @@ theorem run_portWrite (F : String → List ℕ) (s : Store) (env : String → �
   simp only [hi1, List.drop_zero, List.take_of_length_le (le_of_eq hylen), List.take_succ_cons,
     List.take_zero, List.all_cons, List.all_nil, hkv2, decide_true, Bool.and_true, hall,
     guardM_true', pure_bind, List.headD_cons, eval_wexp, LawfulFailure.pure_eq,
-    SigabaNeo.Graph.Ops.fit_of_length hylen, hans]
+    SigabaNeo.Circuit.Ops.fit_of_length hylen, hans]
   rw [writeRef_pre, bind_assoc]
   have gk : ∀ (q : Bool) (k : Unit → NB Store), q = true → (guardM q >>= k) = k () := by
     rintro q k rfl; simp [guardM]
@@ -197,7 +197,7 @@ theorem run_writeAnswer (F : String → List ℕ) (s : Store) (env : String → 
     (hylen : (F "r.ans").length = C.Lans) (hyb : ∀ x ∈ F "r.ans", x < 2) (hkv : F "r.al" = [kv])
     (hkv2 : kv < 2 ^ C.W) (hans : (Arch.natsToBits (F "r.ans")).take kv = ans)
     (hlen : ans.length < 2 ^ C.W) (hl : (F "r.l").length = 1) :
-    Node.run (rgraph C A kA a) kA HB (writeAnswer C (pre A outs) (fr "r.ans") C.Lans (fr "r.al"))
+    Node.run (rcircuit C A kA a) kA HB (writeAnswer C (pre A outs) (fr "r.ans") C.Lans (fr "r.al"))
         env (Eg C F ++ s.prefixed ap) =
       WR A kA env outs s ans >>= fun s' => pure (Eg C (lUpd C A kA env F outs ans) ++ s'.prefixed ap) := by
   cases outs with

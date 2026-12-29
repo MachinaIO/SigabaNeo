@@ -2,7 +2,7 @@ import PE.ExpLUT.Impl.Words.F1
 import PE.ExpLUT.Impl.Words.Counters
 
 /-!
-# Generic blocks for the machines of the ExpLUT reduction IRs
+# Generic blocks for the machines of the ExpLUT reduction Components
 
 * `repS p n`: `n + 1` copies of `p` in sequence (an unrolled loop of constant length), with its
   action on an abstract state (`run_repS`), obliviousness and its charged time.
@@ -14,9 +14,9 @@ import PE.ExpLUT.Impl.Words.Counters
 * `bitsBE_bitsVal_le`: a short word as a padded word of `w` bits.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTRed
+namespace SigabaNeo.ComponentMachines.ExpLUTRed
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTWords
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTWords
 
 variable {k : ℕ}
 
@@ -53,27 +53,27 @@ theorem obP_seq_obl {P : Finset (Fin k)} {p q : Prog k} (hp : ObP P p) (hq : q.O
   obtain ⟨l, e2⟩ := hq.sameLens hq rfl a.1
   exact ⟨by rw [exactTime_seq, exactTime_seq, e, e2], l⟩
 
-/-- **A program implementing a deterministic IR**, from equal times and word lengths on every
+/-- **A program implementing a deterministic Component**, from equal times and word lengths on every
 admissible input and the zero inputs. -/
-theorem implements_progT (ir : Graph.IR) (p : Prog k) (hp : p.WF) (hc : p.CoinFree)
-    (hrand : ∀ ps, ir.randAt ps = 0) (hk : ir.params.length + ir.outputs.length ≤ k)
-    (hT : ∀ ps xs, ir.Admissible ps xs →
-      exactTime p (ir.inputStore k ps xs) = exactTime p (canon ir k ps) ∧
-        SameLens (run p (ir.inputStore k ps xs)) (run p (canon ir k ps)))
-    (hrun : ∀ ps xs, ir.Admissible ps xs →
-      run p (ir.inputStore k ps xs) = ir.outputStore0 k ps (ir.meaning ps xs [])) :
-    (toIR (progM (relay ir p))).Implements ir fun ps => exactTime (relay ir p) (canon ir k ps) := by
-  refine implements_toIR _ ir _ fun ps xs hx =>
-    ⟨PMF.pure (run (relay ir p) (ir.inputStore k ps xs)), ?_, ?_⟩
+theorem implements_progT (component : Circuit.Component) (p : Prog k) (hp : p.WF) (hc : p.CoinFree)
+    (hrand : ∀ ps, component.randAt ps = 0) (hk : component.params.length + component.outputs.length ≤ k)
+    (hT : ∀ ps xs, component.Admissible ps xs →
+      exactTime p (component.inputStore k ps xs) = exactTime p (canon component k ps) ∧
+        SameLens (run p (component.inputStore k ps xs)) (run p (canon component k ps)))
+    (hrun : ∀ ps xs, component.Admissible ps xs →
+      run p (component.inputStore k ps xs) = component.outputStore0 k ps (component.meaning ps xs [])) :
+    (toComponent (progM (relay component p))).Implements component fun ps => exactTime (relay component p) (canon component k ps) := by
+  refine implements_toComponent _ component _ fun ps xs hx =>
+    ⟨PMF.pure (run (relay component p) (component.inputStore k ps xs)), ?_, ?_⟩
   · have hA := hT ps xs hx
-    rw [← exactTime_relay_congr ir p hA.1 hA.2]
-    exact exact_progM _ (wf_relay ir hp) (coinFree_relay ir hc) _
-  · rw [law_of_randAt_eq_zero ir (hrand ps), PMF.pure_map, PMF.pure_map]
+    rw [← exactTime_relay_congr component p hA.1 hA.2]
+    exact exact_progM _ (wf_relay component hp) (coinFree_relay component hc) _
+  · rw [law_of_randAt_eq_zero component (hrand ps), PMF.pure_map, PMF.pure_map]
     congr 1
     funext i
     simp only [cut, Function.comp]
     split_ifs with hi
-    · exact run_relay_agree ir hk p hx.1 _ _ (hrun ps xs hx) i hi
+    · exact run_relay_agree component hk p hx.1 _ _ (hrun ps xs hx) i hi
     · rfl
 
 /-! ### Lower bounds -/
@@ -94,8 +94,8 @@ theorem bitsVal_replicate_false_append (n : ℕ) (l : List Bool) :
 
 /-- A word of at most `w` bits, as a word of `w` bits. -/
 theorem bitsBE_bitsVal_le {l : List Bool} {w : ℕ} (hl : l.length ≤ w) :
-    Graph.IR.bitsBE w (bitsVal l) = List.replicate (w - l.length) false ++ l := by
+    Circuit.Component.bitsBE w (bitsVal l) = List.replicate (w - l.length) false ++ l := by
   rw [← bitsVal_replicate_false_append (w - l.length) l]
   exact bitsBE_bitsVal (by simp; omega)
 
-end SigabaNeo.IRMachines.ExpLUTRed
+end SigabaNeo.ComponentMachines.ExpLUTRed

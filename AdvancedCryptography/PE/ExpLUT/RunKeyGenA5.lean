@@ -12,7 +12,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Matrix
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 open AdvancedCryptography.ExpLUT.Arch
 
 theorem getD_tabL (S κ : ℕ) (F : BP (Pos κ)) {i u : ℕ} (hi : i < κ) (hu : u < 2 ^ (dims S κ).b) :

@@ -16,8 +16,8 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib
-open SigabaNeo.Graph.Ports (WR shOut)
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib
+open SigabaNeo.Circuit.Ports (WR shOut)
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
 
@@ -55,7 +55,7 @@ theorem l_clr2 : "r.l" ∈ (clr2 C).map (·.name) :=
 theorem run_clear2 (env : String → ℕ) (s : Store) (F : String → List ℕ)
     (hans : (F "r.ans").length = C.Lans) (hal : (F "r.al").length = 1) (hl : (F "r.l").length = 1)
     (hZ : F "r.Z" = List.replicate (Zlen C) 0) :
-    Node.run (rgraph C A kA a) kA HB (clear2 C) env (Eg C F ++ s.prefixed ap) =
+    Node.run (rcircuit C A kA a) kA HB (clear2 C) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (fun x => if x ∈ (clr2 C).map (·.name) then List.replicate (ownL C x) 0 else F x) ++
         s.prefixed ap) := by
   have := run_clears C A kA a env s (clr2 C) F (fun b hb => by
@@ -91,9 +91,9 @@ theorem ans_length_le {ans : List Bool} {xs : List ℕ} (h : (Arch.natsToBits xs
 theorem run_ansTail (inst : Bridge.CInst C.D) (il : ℕ) (ans : List Bool) (st' : St C.κ)
     (F : String → List ℕ) (s : Store) (env : String → ℕ) (outs : List (Ref × Size))
     (hP : Post C inst il ans st' F) (hw : WideEnough C) :
-    (Node.run (rgraph C A kA a) kA HB (writeAnswer C (pre A outs) (fr "r.ans") C.Lans (fr "r.al"))
+    (Node.run (rcircuit C A kA a) kA HB (writeAnswer C (pre A outs) (fr "r.ans") C.Lans (fr "r.al"))
         env (Eg C F ++ s.prefixed ap) >>= fun s4 =>
-      Node.run (rgraph C A kA a) kA HB (clear2 C) env s4) =
+      Node.run (rcircuit C A kA a) kA HB (clear2 C) env s4) =
       WR A kA env outs s ans >>= fun s' => pure (encS C inst il st' s') := by
   obtain ⟨hF, hal, hlen, hbits, hans⟩ := hP
   have hle : ans.length ≤ C.Lans := hlen ▸ ans_length_le hans

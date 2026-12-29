@@ -14,7 +14,7 @@ set_option linter.unusedSectionVars false
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Matrix Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Matrix Dim
 open AdvancedCryptography.PE.BranchingProgram
 
 /-- The sizes of an evaluation step: the values of the named sizes at the dimensions `D`. -/

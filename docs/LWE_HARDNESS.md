@@ -26,11 +26,11 @@ Outside this domain (`N` not a power of two, `q < 2`, `s ≤ 0`, `B = 0`, …) t
 
 ## Cost model
 
-All costs are in bits of operations. The attackers of `HardAt` are classical graph programs
-(`Program`, [GRAPH.md](GRAPH.md)), whose cost counts the exact steps of the multi-tape machines
-implementing their IRs, the glue between them and their description length. A RAM simulates each
+All costs are in bits of operations. The attackers of `HardAt` are classical circuit programs
+(`Program`, [CIRCUIT.md](CIRCUIT.md)), whose cost counts the exact steps of the multi-tape machines
+implementing their Components, the glue between them and their description length. A RAM simulates each
 unit of that cost with a constant number of operations, so a lower bound on RAM operations is also
-a lower bound on the cost of a graph program, up to a constant. Quantum attacks are not in the
+a lower bound on the cost of a circuit program, up to a constant. Quantum attacks are not in the
 model.
 
 `H = max(0, min(lattice, algebraic, guessing, bitsCap) − log₂ N − safetyBits)`. Each term is the

@@ -15,7 +15,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph Cslib
+open SigabaNeo SigabaNeo.Circuit Cslib
 open AdvancedCryptography.PE.BranchingProgram
 
 /-! ### Sizes of words -/
@@ -72,7 +72,7 @@ variable (S κ : ℕ) (H : Handler m) (NF : NoFail m) (hc : ∀ n, NF.P (H.coins
 
 include hc in
 /-- **The parsing of a malformed input ends with `vok = 0`.** -/
-theorem dec_head_bad (x : List Bool) {s0 : Store} (hs0 : Fits (explutGraph S) κ (envG S κ) s0)
+theorem dec_head_bad (x : List Bool) {s0 : Store} (hs0 : Fits (explutCircuit S) κ (envG S κ) s0)
     (hdin : s0.lookup "din" = some (chunks (envG S κ "Din") 1 x).toArray)
     (hdlen : s0.lookup "dlen" =
       some #[min x.length (envG S κ "Din" * 1) % 2 ^ envG S κ "Wl"])
@@ -81,9 +81,9 @@ theorem dec_head_bad (x : List Bool) {s0 : Store} (hs0 : Fits (explutGraph S) κ
       field? 4 3 (envG S κ "Lct") 1 (x.take (envG S κ "Din")) = none ∨
       ∀ f, field? 4 2 (envG S κ "Lt") 0 (x.take (envG S κ "Din")) = some f →
         tpOk (envG S κ "S") (envG S κ "b") κ f = 0) :
-    Good NF (fun s => Fits (explutGraph S) κ (envG S κ) s ∧ s.lookup "vok" = some #[0])
-      (Node.runAll (explutGraph S) κ H decHead (envG S κ) s0) := by
-  have hall : SafeAll (explutGraph S) κ decHead (envG S κ) := by simp only [decHead]; sf_safe
+    Good NF (fun s => Fits (explutCircuit S) κ (envG S κ) s ∧ s.lookup "vok" = some #[0])
+      (Node.runAll (explutCircuit S) κ H decHead (envG S κ) s0) := by
+  have hall : SafeAll (explutCircuit S) κ decHead (envG S κ) := by simp only [decHead]; sf_safe
   simp only [decHead, SafeAll] at hall
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, -⟩ := hall
   have hword : (natsToBits (fit (envG S κ "Din") (chunks (envG S κ "Din") 1 x).toArray.toList)).take
@@ -100,8 +100,8 @@ theorem dec_head_bad (x : List Bool) {s0 : Store} (hs0 : Fits (explutGraph S) κ
     haS hzS haF hzF haO hzO) fun s1 ⟨hs1, hk1, _, _, hfok1⟩ => ?_
   rw [hword] at hfok1
   -- `Pack`, `Pack`
-  refine good_bind NF (good_call (explutGraph S) κ H NF hc h2 hs1) fun s2 ⟨hs2, hk2⟩ => ?_
-  refine good_bind NF (good_call (explutGraph S) κ H NF hc h3 hs2) fun s3 ⟨hs3, hk3⟩ => ?_
+  refine good_bind NF (good_call (explutCircuit S) κ H NF hc h2 hs1) fun s2 ⟨hs2, hk2⟩ => ?_
+  refine good_bind NF (good_call (explutCircuit S) κ H NF hc h3 hs2) fun s3 ⟨hs3, hk3⟩ => ?_
   -- `Field` 2
   have hdin3 : s3.lookup "din" = some (chunks (envG S κ "Din") 1 x).toArray := by
     rw [hk3 _ (by decide), hk2 _ (by decide), hk1 _ (by decide), hdin]
@@ -154,23 +154,23 @@ theorem dec_head_bad (x : List Bool) {s0 : Store} (hs0 : Fits (explutGraph S) κ
 
 include hc in
 /-- **The masking of `dec`** with `vok = 0`: the framed bit `0`. -/
-theorem dec_end_bad {s : Store} (hs : Fits (explutGraph S) κ (envG S κ) s)
+theorem dec_end_bad {s : Store} (hs : Fits (explutCircuit S) κ (envG S κ) s)
     (hv : s.lookup "vok" = some #[0]) :
     Good NF (fun s' => s'.lookup "dout" = some #[1, 0, 0])
-      (Node.runAll (explutGraph S) κ H decEnd (envG S κ) s) := by
-  have hall : SafeAll (explutGraph S) κ decEnd (envG S κ) := by simp only [decEnd]; sf_safe
+      (Node.runAll (explutCircuit S) κ H decEnd (envG S κ) s) := by
+  have hall : SafeAll (explutCircuit S) κ decEnd (envG S κ) := by simp only [decEnd]; sf_safe
   simp only [decEnd, SafeAll] at hall
   obtain ⟨h1, h2, -⟩ := hall
   simp only [decEnd, Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
   obtain ⟨aM, haM, hzM⟩ := size_of_fits S κ hs (bufsf_mu S)
   have hzM1 : aM.size = 1 := by simpa [Size.eval] using hzM
-  refine good_bind NF (good_call_vals (explutGraph S) κ H NF hc h1 hs (by decide))
+  refine good_bind NF (good_call_vals (explutCircuit S) κ H NF hc h1 hs (by decide))
     fun s1 ⟨hs1, _, cs, hval⟩ => ?_
   have hm : s1.lookup "mu" = some #[0] := by
     have hxs : (Mask.inputs.zip [({ buf := "vok" } : Ref), { buf := "mu" }]).map (fun q =>
         rdRef κ s (envG S κ) q.2 (q.1.count.eval 0 (Mask.env [1, 1]))) = [[0], aM.toList] := by
       simp only [Mask, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-        Size.eval, IR.env, lookup_cons_ite]
+        Size.eval, Component.env, lookup_cons_ite]
       simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some,
         rdRef_full (c := 1) hv rfl, rdRef_full (c := 1) haM hzM1]
     have hpv : ([1, 1] : List Size).map (·.eval κ (envG S κ)) = [1, 1] := rfl
@@ -181,12 +181,12 @@ theorem dec_end_bad {s : Store} (hs : Fits (explutGraph S) κ (envG S κ) s)
       forall_eq, Index.eval, List.map_nil, List.sum_nil, size_eval_lit, Nat.add_zero] at hval
     exact lookup_full hval haM (by simpa using hzM)
   obtain ⟨aD, haD, hzD⟩ := size_of_fits S κ hs1 (bufsf_dout S)
-  refine good_mono NF ?_ (good_call_vals (explutGraph S) κ H NF hc h2 hs1 (by decide))
+  refine good_mono NF ?_ (good_call_vals (explutCircuit S) κ H NF hc h2 hs1 (by decide))
   rintro s2 ⟨-, -, cs', hval'⟩
   have hxs : (Frame.inputs.zip [({ buf := "mu" } : Ref)]).map (fun q =>
       rdRef κ s1 (envG S κ) q.2 (q.1.count.eval 0 (Frame.env [1]))) = [[0]] := by
     simp only [Frame, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-      Size.eval, IR.env, lookup_cons_ite]
+      Size.eval, Component.env, lookup_cons_ite]
     simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some,
       rdRef_full (c := 1) hm rfl]
   have hpv : ([1] : List Size).map (·.eval κ (envG S κ)) = [1] := rfl
@@ -200,12 +200,12 @@ theorem dec_end_bad {s : Store} (hs : Fits (explutGraph S) κ (envG S κ) s)
 omit [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m] in
 set_option maxHeartbeats 4000000 in
 /-- The computation of `dec` is safe. -/
-theorem safe_decMid : SafeAll (explutGraph S) κ decMid (envG S κ) := by
+theorem safe_decMid : SafeAll (explutCircuit S) κ decMid (envG S κ) := by
   simp only [decMid]; sf_safe
 
 include hc in
 /-- **The body of `dec` on a malformed input** ends with `dout` the framed bit `0`. -/
-theorem dec_body_bad (x : List Bool) {s0 : Store} (hs0 : Fits (explutGraph S) κ (envG S κ) s0)
+theorem dec_body_bad (x : List Bool) {s0 : Store} (hs0 : Fits (explutCircuit S) κ (envG S κ) s0)
     (hdin : s0.lookup "din" = some (chunks (envG S κ "Din") 1 x).toArray)
     (hdlen : s0.lookup "dlen" =
       some #[min x.length (envG S κ "Din" * 1) % 2 ^ envG S κ "Wl"])
@@ -215,10 +215,10 @@ theorem dec_body_bad (x : List Bool) {s0 : Store} (hs0 : Fits (explutGraph S) κ
       ∀ f, field? 4 2 (envG S κ "Lt") 0 (x.take (envG S κ "Din")) = some f →
         tpOk (envG S κ "S") (envG S κ "b") κ f = 0) :
     Good NF (fun s' => s'.lookup "dout" = some #[1, 0, 0])
-      (Node.run (explutGraph S) κ H (.seq (decHead ++ decMid ++ decEnd)) (envG S κ) s0) := by
+      (Node.run (explutCircuit S) κ H (.seq (decHead ++ decMid ++ decEnd)) (envG S κ) s0) := by
   rw [Node.run_seq, Node.runAll_append, Node.runAll_append, bind_assoc]
   refine good_bind NF (dec_head_bad S κ H NF hc x hs0 hdin hdlen hbad) fun s1 ⟨hs1, hv1⟩ => ?_
-  refine good_bind NF (safe_runAll (explutGraph S) κ H NF hc decMid _ s1 (safe_decMid S κ) hs1)
+  refine good_bind NF (safe_runAll (explutCircuit S) κ H NF hc decMid _ s1 (safe_decMid S κ) hs1)
     fun s2 ⟨hs2, hk2⟩ => ?_
   exact dec_end_bad S κ H NF hc hs2 ((hk2 "vok" (by decide)).trans hv1)
 
@@ -226,7 +226,7 @@ end Run
 
 /-! ### The program -/
 
-theorem shapes_dec (S κ : ℕ) : Program.shapes (explutGraph S) κ ["din", "dlen"] =
+theorem shapes_dec (S κ : ℕ) : Program.shapes (explutCircuit S) κ ["din", "dlen"] =
     [(envG S κ "Din", 1), (1, envG S κ "Wl")] := by
   rw [Program.shapes_eq, List.map_cons, List.map_cons, List.map_nil, bufsf_din, bufsf_dlen]; rfl
 
@@ -234,16 +234,16 @@ theorem wordIn_two (n w l : ℕ) (x : List Bool) :
     Program.wordIn [(n, w), (1, l)] x = [chunks n w x, [min x.length (n * w) % 2 ^ l]] := rfl
 
 theorem initStore_two_lookup (S κ : ℕ) {b1 b2 c : String} (x1 x2 : Array ℕ) (h1 : c ≠ b1) (h2 : c ≠ b2) :
-    ((explutGraph S).initStore κ [b1, b2] [x1, x2]).lookup c =
-      ((explutGraph S).buffer? c).map fun bf => Array.replicate (bf.length.eval κ (envG S κ)) 0 := by
+    ((explutCircuit S).initStore κ [b1, b2] [x1, x2]).lookup c =
+      ((explutCircuit S).buffer? c).map fun bf => Array.replicate (bf.length.eval κ (envG S κ)) 0 := by
   simp only [Implementation.initStore, List.zip_cons_cons, List.zip_nil_left, List.foldl_cons,
     List.foldl_nil]
   rw [lookup_put_ne' _ _ _ _ h2, lookup_put_ne' _ _ _ _ h1]
   exact lookup_initBuffers _ _ c
 
 theorem initStore_two_fst (S κ : ℕ) {b1 b2 : String} (x1 x2 : Array ℕ) (h : b1 ≠ b2)
-    (hb : ((explutGraph S).buffer? b1).isSome) :
-    ((explutGraph S).initStore κ [b1, b2] [x1, x2]).lookup b1 = some x1 := by
+    (hb : ((explutCircuit S).buffer? b1).isSome) :
+    ((explutCircuit S).initStore κ [b1, b2] [x1, x2]).lookup b1 = some x1 := by
   simp only [Implementation.initStore, List.zip_cons_cons, List.zip_nil_left, List.foldl_cons,
     List.foldl_nil]
   rw [lookup_put_ne' _ _ _ _ h]
@@ -252,8 +252,8 @@ theorem initStore_two_fst (S κ : ℕ) {b1 b2 : String} (x1 x2 : Array ℕ) (h :
   simpa using hb
 
 theorem initStore_two_snd (S κ : ℕ) {b1 b2 : String} (x1 x2 : Array ℕ)
-    (hb : ((explutGraph S).buffer? b2).isSome) :
-    ((explutGraph S).initStore κ [b1, b2] [x1, x2]).lookup b2 = some x2 := by
+    (hb : ((explutCircuit S).buffer? b2).isSome) :
+    ((explutCircuit S).initStore κ [b1, b2] [x1, x2]).lookup b2 = some x2 := by
   simp only [Implementation.initStore, List.zip_cons_cons, List.zip_nil_left, List.foldl_cons,
     List.foldl_nil]
   refine lookup_put_self' _ _ _ (isSome_lookup_put _ _ _ _ ?_)
@@ -267,13 +267,13 @@ theorem dec_run_bad (S κ : ℕ) (x : List Bool)
       field? 4 3 (envG S κ "Lct") 1 (x.take (envG S κ "Din")) = none ∨
       ∀ f, field? 4 2 (envG S κ "Lt") 0 (x.take (envG S κ "Din")) = some f →
         tpOk (envG S κ "S") (envG S κ "b") κ f = 0) :
-    (⟨explutGraph S, "dec", κ⟩ : Program).run x = PMF.pure (encodeTuple [[false]]) := by
+    (⟨explutCircuit S, "dec", κ⟩ : Program).run x = PMF.pure (encodeTuple [[false]]) := by
   obtain ⟨a, halg, hin, hout, hbody⟩ := algorithm?_dec S
-  have hw : Program.wordIn (Program.shapes (explutGraph S) κ a.inputs) x =
+  have hw : Program.wordIn (Program.shapes (explutCircuit S) κ a.inputs) x =
       [chunks (envG S κ "Din") 1 x, [min x.length (envG S κ "Din" * 1) % 2 ^ envG S κ "Wl"]] := by
     rw [hin, shapes_dec, wordIn_two]
-  have hfit : (explutGraph S).inputsFit κ a.inputs
-      ((Program.wordIn (Program.shapes (explutGraph S) κ a.inputs) x).map List.toArray) = true := by
+  have hfit : (explutCircuit S).inputsFit κ a.inputs
+      ((Program.wordIn (Program.shapes (explutCircuit S) κ a.inputs) x).map List.toArray) = true := by
     rw [hw, hin]
     simp only [Implementation.inputsFit, List.map_cons, List.map_nil, List.zip_cons_cons,
       List.zip_nil_left, List.all_cons, List.all_nil, bufsf_din, bufsf_dlen, Bool.and_true]
@@ -286,7 +286,7 @@ theorem dec_run_bad (S κ : ℕ) (x : List Bool)
   · rw [hout]; rfl
   rw [hbody, hw, hin]
   simp only [List.map_cons, List.map_nil]
-  have hs0 := fits_initStore (explutGraph S) κ _ _ hfit
+  have hs0 := fits_initStore (explutCircuit S) κ _ _ hfit
   rw [hw, hin] at hs0
   simp only [List.map_cons, List.map_nil] at hs0
   refine good_mono _ (fun s h => ?_) (dec_body_bad S κ Program.handler (nfOpt 0) nfOpt_coins x hs0

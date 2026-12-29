@@ -11,8 +11,8 @@ namespace AdvancedCryptography.ExpLUT.Arch
 
 namespace AutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.IRMachines.ExpLUTAut
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.ComponentMachines.ExpLUTAut
 open SigabaNeo.Lattices (gGen)
 
 theorem cnt_seq' (M : ℕ) (p q : Prog 59) (s : Tape.Store 59) :
@@ -120,8 +120,8 @@ theorem time_setU (t : Tape.Store 59) {N K L : ℕ} (h1 : t 1 = pw N) (h2 : t 2 
     (by decide) (by decide) (by decide) (by simp [t2, t1, h7]) (by simp [t2, t1, h8])
     (by simp [t2, t1, h32]) (by simp [t2, t1, h9]) m2
     (by simp [t2, t1, h12, bitsVal_bw hQ']; omega)
-  rw [h2, bitsVal_pw, IR.length_bitsBE] at a1
-  rw [show t1 1 = pw N by simp [t1, h1], bitsVal_pw, IR.length_bitsBE] at a2
+  rw [h2, bitsVal_pw, Component.length_bitsBE] at a1
+  rw [show t1 1 = pw N by simp [t1, h1], bitsVal_pw, Component.length_bitsBE] at a2
   rw [show t2 12 = bw (Nat.size N + 3) (2 * N) by simp [t2, t1, h12], bitsVal_bw hQ',
     length_bw] at a3
   omega
@@ -150,7 +150,7 @@ theorem time_divG (u : Tape.Store 59) {N W L : ℕ} (h3 : u 3 = pw W) (h7 : u 7 
       (by decide) (by decide) (by decide) (by decide) u h7 h8 h33 h9, h3, bitsVal_pw]
   have a1 := time_unary u (src := 3) (dst := 33) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) h7 h8 h33 h9 hM (by rw [h3, bitsVal_pw]; exact hW)
-  rw [h3, bitsVal_pw, IR.length_bitsBE] at a1
+  rw [h3, bitsVal_pw, Component.length_bitsBE] at a1
   have m1 : maxLen (Function.update u 33 (rep W)) ≤ L := maxLen_update_le _ _ _ hM (by simpa)
   have e : exactTime divG u = exactTime (unaryB 3 7 8 33 9) u +
       exactTime (seqs (.prim (.copy 34 33)) [cloop 35 32 divBody, .prim (.clear 33),
@@ -181,7 +181,7 @@ theorem time_setG (t : Tape.Store 59) {N W L : ℕ} (hN : 1 ≤ N) (h1 : t 1 = p
     exactTime setG t ≤ 1000 * (N + Nat.size N + 1) * (L + 1) := by
   have hsN : Nat.size N ≤ N := Nat.size_le.mpr Nat.lt_two_pow_self
   have hsW : Nat.size W ≤ L := by
-    have := length_le_maxLen t 3; rw [h3, IR.length_bitsBE] at this; omega
+    have := length_le_maxLen t 3; rw [h3, Component.length_bitsBE] at this; omega
   have h4N := pow_size_le hN
   have hr := run_setG1 t hN h1 h3 h13 h32 h7 h8 h9 h26 h28 h29 h33 h34 h35
   set t2 := Function.update t 14 (bw (Nat.size N + 3) (gGen N W)) with ht2
@@ -248,7 +248,7 @@ theorem time_setG (t : Tape.Store 59) {N W L : ℕ} (hN : 1 ≤ N) (h1 : t 1 = p
         split_ifs with h28'
         · have hs : Nat.size W ≤ Nat.size N + 1 := by
             have := congrArg List.length h28'
-            simp [u3, IR.length_bitsBE] at this; omega
+            simp [u3, Component.length_bitsBE] at this; omega
           rw [run_divG _ (w := Nat.size N + 2) (W := W) (N := N) (by omega)
             (by have := two_mul_lt_size N; have : 2 ^ (Nat.size N + 1) ≤ 2 ^ (Nat.size N + 2 + 1) :=
               Nat.pow_le_pow_right (by norm_num) (by omega); omega)
@@ -265,7 +265,7 @@ theorem time_setG (t : Tape.Store 59) {N W L : ℕ} (hN : 1 ≤ N) (h1 : t 1 = p
         split_ifs with h28'
         · have hs : Nat.size W ≤ Nat.size N + 1 := by
             have := congrArg List.length h28'
-            simp [u3, IR.length_bitsBE] at this; omega
+            simp [u3, Component.length_bitsBE] at this; omega
           have hWl : W ≤ L := by
             have := Nat.lt_size_self W
             have : 2 ^ Nat.size W ≤ 2 ^ (Nat.size N + 1) := Nat.pow_le_pow_right (by norm_num) hs

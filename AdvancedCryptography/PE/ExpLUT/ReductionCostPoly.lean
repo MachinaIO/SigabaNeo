@@ -25,7 +25,7 @@ degrees of the concrete expressions of the own code are found by `decide`.
 
 namespace AdvancedCryptography.ExpLUT.Red.Cost
 
-open SigabaNeo.Graph
+open SigabaNeo.Circuit
 
 /-- The class of a variable. -/
 inductive Cls where
@@ -368,27 +368,27 @@ def closedIn (ps : List String) : Size → Bool
   | .clog2 a | .pow2 a => closedIn ps a
 
 /-- **A parameterized expression at a call site**: substituting the arguments and evaluating is
-evaluating at the parameter values, as the IR does. -/
-theorem eval_substOf (κ κ' : ℕ) (ir : IR) (ps : List Size) (env : String → ℕ)
-    (hl : ps.length = ir.params.length) :
-    ∀ e : Size, closedIn ir.params e = true →
-      (e.subst (substOf (ir.params.zip ps))).eval κ env =
-        e.eval κ' (ir.env (ps.map (·.eval κ env)))
+evaluating at the parameter values, as the Component does. -/
+theorem eval_substOf (κ κ' : ℕ) (component : Component) (ps : List Size) (env : String → ℕ)
+    (hl : ps.length = component.params.length) :
+    ∀ e : Size, closedIn component.params e = true →
+      (e.subst (substOf (component.params.zip ps))).eval κ env =
+        e.eval κ' (component.env (ps.map (·.eval κ env)))
   | .const _, _ => rfl
   | .kappa, h => by simp [closedIn] at h
   | .var x, h => by
     simp only [closedIn, List.contains_iff_mem] at h
-    simp only [Size.subst, Size.eval, IR.env, substOf, lookup_zip_map]
-    have hs := lookup_zip_isSome x ir.params ps hl.symm h
-    cases hq : (ir.params.zip ps).lookup x with
+    simp only [Size.subst, Size.eval, Component.env, substOf, lookup_zip_map]
+    have hs := lookup_zip_isSome x component.params ps hl.symm h
+    cases hq : (component.params.zip ps).lookup x with
     | none => simp [hq] at hs
     | some s => rfl
   | .add a b, h | .mul a b, h => by
     simp only [closedIn, Bool.and_eq_true] at h
-    simp only [Size.subst, Size.eval, eval_substOf κ κ' ir ps env hl a h.1,
-      eval_substOf κ κ' ir ps env hl b h.2]
+    simp only [Size.subst, Size.eval, eval_substOf κ κ' component ps env hl a h.1,
+      eval_substOf κ κ' component ps env hl b h.2]
   | .clog2 a, h | .pow2 a, h => by
     simp only [closedIn] at h
-    simp only [Size.subst, Size.eval, eval_substOf κ κ' ir ps env hl a h]
+    simp only [Size.subst, Size.eval, eval_substOf κ κ' component ps env hl a h]
 
 end AdvancedCryptography.ExpLUT.Red.Cost

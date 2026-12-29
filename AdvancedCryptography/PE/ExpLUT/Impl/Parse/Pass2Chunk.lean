@@ -8,11 +8,11 @@ import PE.ExpLUT.Impl.Parse.Pass2Prog
 `templates` and of the bit step `bitB`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
 namespace Pass2
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTWords
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTWords
 open scoped Prog
 
 /-- The store with the cursor state `e` written on tapes `9` (cursor) and `10` (`BAD`). -/
@@ -58,4 +58,4 @@ theorem run_chunk {g b O : Fin 35} {L : ℕ} (hm : (g, b, O, L) ∈ chunkInst) (
 
 end Pass2
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

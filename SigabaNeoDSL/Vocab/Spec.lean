@@ -33,7 +33,7 @@ structure PrimitiveSpec where
   /-- The requirements, on an implementation using the oracle `O` with a family of
   implementations of `O`. -/
   req : Req → (O : Oracle) → (ℕ → Impl sig O.ops) → (ℕ → OracleImpl O.ops) → Prop
-  /-- The vocabulary version (docs/GRAPH.md). -/
+  /-- The vocabulary version (docs/CIRCUIT.md). -/
   vocabulary : ℕ := 1
 
 namespace PrimitiveSpec

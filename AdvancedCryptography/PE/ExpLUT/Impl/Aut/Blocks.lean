@@ -16,9 +16,9 @@ Column blocks, parametric in their tapes:
 * the masks built by one bitwise `or` (`carryOp_orA_rep`).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTAut
+namespace SigabaNeo.ComponentMachines.ExpLUTAut
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines.ExpLUTArith
 open Cslib
 
 variable {k : ℕ}
@@ -219,4 +219,4 @@ theorem carryOp_orA_rep : ∀ (n m : ℕ),
     simp only [List.replicate_succ, carryOp, orA, List.headD_cons, List.tail_cons,
       Bool.or_true, h, Nat.succ_sub_succ, Nat.succ_min_succ, List.cons_append]
 
-end SigabaNeo.IRMachines.ExpLUTAut
+end SigabaNeo.ComponentMachines.ExpLUTAut

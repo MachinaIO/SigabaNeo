@@ -8,8 +8,8 @@ namespace AdvancedCryptography.ExpLUT.Arch
 
 namespace AutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.IRMachines.ExpLUTAut
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.ComponentMachines.ExpLUTAut
 open SigabaNeo.Lattices (gGen)
 
 theorem Rx_ge (M w e : ℕ) : e * (w + 1) * M ≤ Rx M w e := by
@@ -146,7 +146,7 @@ theorem maxLen_stT0 :
   repeat' (with_reducible apply maxLen_update_le)
   all_goals first
     | (unfold L0; omega)
-    | (simp [IR.length_bitsBE]; unfold L0; omega)
+    | (simp [Component.length_bitsBE]; unfold L0; omega)
 
 theorem maxLen_store0K0 : maxLen (store0 n N 0 W j neg []) ≤ L0 n N W j neg := by
   have h0 := maxLen_store0 n N 0 W j neg []

@@ -59,29 +59,29 @@ class StandardLibrary(unittest.TestCase):
 
     def test_core_and_reusable_modules(self):
         errors = self.audit({
-            "SigabaNeo.Trusted.Check": "import SigabaNeoStd.Graph.Run",
-            "SigabaNeoStd.Graph.Run": "import SigabaNeoStd.Crypto.Util",
+            "SigabaNeo.Trusted.Check": "import SigabaNeoStd.Circuit.Run",
+            "SigabaNeoStd.Circuit.Run": "import SigabaNeoStd.Crypto.Util",
             "SigabaNeoStd.Crypto.Util": "import SigabaNeoStd.Lattices.PKE.Demo",
             "SigabaNeoStd.Lattices.PKE.Demo": "sigaba submission Demo : Id where",
-            "SigabaNeoStd.Machines.Graph.Old": "import SigabaNeoStd.Foundations.Gone"})
-        self.assertIn("SigabaNeo must not import SigabaNeoStd.Graph.Run", errors)
-        self.assertIn("Graph.Run -> SigabaNeoStd.Crypto.Util -> SigabaNeoStd.Lattices.PKE.Demo", errors)
+            "SigabaNeoStd.Machines.Circuit.Old": "import SigabaNeoStd.Foundations.Gone"})
+        self.assertIn("SigabaNeo must not import SigabaNeoStd.Circuit.Run", errors)
+        self.assertIn("Circuit.Run -> SigabaNeoStd.Crypto.Util -> SigabaNeoStd.Lattices.PKE.Demo", errors)
         self.assertIn("missing library module", errors)
-        self.assertIn("Std/Graph", errors)
+        self.assertIn("Std/Circuit", errors)
 
     def test_rendering_is_independent_of_the_dsl_and_schemes(self):
         modules = {"SigabaNeo.Trusted.Paper": "",
                    "SigabaNeoDSL.Syntax.Commands": "import SigabaNeo.Trusted.Paper",
                    "SigabaNeoLatex": "import SigabaNeoLatex.Render",
                    "SigabaNeoLatex.Render": "import SigabaNeo.Trusted.Paper",
-                   "SigabaNeoStd.Graph.SubmissionReport": "import SigabaNeoLatex"}
+                   "SigabaNeoStd.Circuit.SubmissionReport": "import SigabaNeoLatex"}
         self.assertEqual(self.audit(modules), "")
         renderer = "SigabaNeoLatex.Render"
         for other in ("SigabaNeo.Trusted.Paper", "SigabaNeoDSL.Syntax.Commands"):
             with self.subTest(layer=other):
                 errors = self.audit({**modules, other: f"import {renderer}"})
                 self.assertIn(f"{other.split('.')[0]} must not import {renderer}", errors)
-        for target in ("SigabaNeoDSL.Syntax.Commands", "SigabaNeoStd.Graph.SubmissionReport"):
+        for target in ("SigabaNeoDSL.Syntax.Commands", "SigabaNeoStd.Circuit.SubmissionReport"):
             with self.subTest(target=target):
                 errors = self.audit({**modules, renderer: f"import {target}"})
                 self.assertIn(f"SigabaNeoLatex must not import {target}", errors)
@@ -92,10 +92,10 @@ class StandardLibrary(unittest.TestCase):
         scheme = "SigabaNeoStd.Lattices.PKE.Regev"
         files = {"SigabaNeoStd": "import SigabaNeoStd.Lattices",
                  "SigabaNeoStd.Lattices": f"import {scheme}",
-                 scheme: f"import {scheme}.Graph\nsigaba submission Regev : BitPKE where",
-                 scheme + ".Graph": ""}
+                 scheme: f"import {scheme}.Circuit\nsigaba submission Regev : BitPKE where",
+                 scheme + ".Circuit": ""}
         self.assertEqual(self.audit(files), "")
-        for helper, dependency in (("Crypto.Util", scheme), ("Lattices.Other", scheme + ".Graph"),
+        for helper, dependency in (("Crypto.Util", scheme), ("Lattices.Other", scheme + ".Circuit"),
                                    ("Crypto.More", "SigabaNeoStd.Lattices")):
             with self.subTest(module=helper):
                 errors = self.audit({**files, "SigabaNeoStd." + helper: "import " + dependency})

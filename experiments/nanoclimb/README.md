@@ -8,7 +8,7 @@ NanoClimb 0.4.0. Install `nanoclimb` on PATH or set `NANOCLIMB_BIN` to its path.
 ## Initialize without model calls
 
 Run from the repository root. This example uses a teaching problem with
-trivial requirements and a graph that copies one byte repeatedly.
+trivial requirements and a circuit that repeatedly selects between two copies of the same byte.
 
 ```sh
 work=$(mktemp -d)
@@ -28,22 +28,31 @@ module have different names. Three arguments fix the objective for the run.
 
 - `--problem` names the fully qualified DSL problem.
 - `--order` lists algorithm names in decreasing priority, separated by commas.
-  Include `uniqueIR` to rank the cost of distinct IR definitions as well.
 - `--kappa` gives a positive integer at which to evaluate the cost functions.
 
-The evaluator compares exact integer vectors lexicographically, smaller first.
-An algorithm contributes its full-round work including glue. The optional
-`uniqueIR` field sums the largest single-call step count of each IR definition
-over the entire expanded graph. An empty set costs zero.
-For this example the seed takes 1,290 graph steps at κ = 128. Removing the
-loop leaves 9 steps. NanoClimb receives numerical labels for this ordering.
-Labels are comparable only inside the same run. Use the integer vectors
-for arithmetic and performance comparisons. Workers see them in
-`nanoclimb-eval` output. To inspect cost functions directly, use
-`sigaba graph cost --module MODULE --submission THEOREM [--kappa N] [--json]`.
-An IR may implement its exact step function by simulating a large tape.
-Inspect such graphs with [`--defer-steps`](../../docs/GRAPH.md#exact-work-functions).
-The judge requires complete numeric evaluation and rejects failed evaluations.
+Both [fixed circuits](../../docs/FIXED.md) and
+[registry submissions](../../docs/CIRCUIT.md) use the physical NAND counts
+of the submitted circuits. Each call to a named subcircuit contributes its
+expanded work. Each entry in `--order` must name a declared algorithm.
+Only those algorithms are evaluated for the search objective.
+
+```sh
+bin/sigaba circuit cost --module MODULE --submission THEOREM --kappa N --json > nand.json
+bin/sigaba circuit score nand.json --order Echo
+```
+
+At κ = 128 the example has 129 selectors at 32 NAND gates each.
+Removing the loop changes the vector from `[4128]` to `[32]`.
+Replacing the redundant selector by wiring gives `[0]`.
+
+The CLI and the judge select the same integer vector. The evaluator compares
+it lexicographically, smaller first. NanoClimb receives numerical labels for
+this ordering. Labels are comparable only within one run. Use the exact
+vectors in `nanoclimb-eval` output for arithmetic. Start a new run after a
+change of problem, index, order or evaluator. The judge rejects failed
+evaluations and reports in a different unit. The separate
+[`--steps` analysis](../../docs/CIRCUIT.md#exact-work-functions) is available
+for studying source programs and reductions.
 
 By default, the submission module and its imported submodules are editable.
 Repeat `--keep path/to/File.lean` to select specific project-relative files in

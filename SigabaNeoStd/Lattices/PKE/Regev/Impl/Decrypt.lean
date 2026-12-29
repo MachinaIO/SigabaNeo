@@ -1,5 +1,5 @@
 import SigabaNeoStd.Lattices.PKE.Regev.Impl.Shapes
-import SigabaNeoStd.Graph.Ops.ArithBlocks
+import SigabaNeoStd.Circuit.Ops.ArithBlocks
 
 /-!
 # `Decrypt` on column primitives
@@ -26,10 +26,10 @@ time depends only on `n` and `w`: `Θ((n w + n + 1) S)` steps for
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Graph.Ops.ArithTM
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.Circuit.Ops.ArithTM
 
 namespace DecryptTM
 
@@ -291,10 +291,10 @@ theorem run_prog (A B ss uu vv : List Bool) :
 
 theorem inputStore_eq (n w : ℕ) (s u vs : List ℕ) :
     Decrypt.inputStore 16 [n, w] [s, u, vs] =
-      S16 (IR.bitsBE (Nat.size n) n) (IR.bitsBE (Nat.size w) w) (s.flatMap (IR.bitsBE w))
-        (u.flatMap (IR.bitsBE w)) (vs.flatMap (IR.bitsBE w)) [] [] [] [] [] [] [] [] [] [] [] := by
+      S16 (Component.bitsBE (Nat.size n) n) (Component.bitsBE (Nat.size w) w) (s.flatMap (Component.bitsBE w))
+        (u.flatMap (Component.bitsBE w)) (vs.flatMap (Component.bitsBE w)) [] [] [] [] [] [] [] [] [] [] [] := by
   funext i
-  fin_cases i <;> simp [IR.inputStore, IR.words, Decrypt, pt, IR.env, Size.eval, List.lookup]
+  fin_cases i <;> simp [Component.inputStore, Component.words, Decrypt, pt, Component.env, Size.eval, List.lookup]
 
 theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : Decrypt.Admissible ps xs) :
     ∃ n w s u v, ps = [n, w] ∧ xs = [s, u, [v]] ∧ s.length = n ∧ u.length = n := by
@@ -304,7 +304,7 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : Decrypt.Admissibl
     simp only [Decrypt, pt, List.zip_cons_cons, List.zip_nil_right, List.mem_cons,
       List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hsh
     obtain ⟨⟨hs, -⟩, ⟨hu, -⟩, ⟨hv, -⟩⟩ := hsh
-    simp only [IR.env, Size.eval, List.lookup, List.zip_cons_cons, List.zip_nil_right] at hs hu hv
+    simp only [Component.env, Size.eval, List.lookup, List.zip_cons_cons, List.zip_nil_right] at hs hu hv
     match vs, hv with
     | [v], _ => exact ⟨n, w, s, u, v, rfl, rfl, by simpa using hs, by simpa using hu⟩
 
@@ -345,21 +345,21 @@ theorem sumRange_succ (a : ℕ) (f : ℕ → ℕ) : sumRange (a + 1) f = sumRang
   simp [sumRange, List.range_succ]
 
 theorem accD_val {n w : ℕ} {s u : List ℕ} (hs : s.length = n) (hu : u.length = n) (v : ℕ) :
-    ∀ j ≤ n, (bitsVal (accD w (s.flatMap (IR.bitsBE w)) (u.flatMap (IR.bitsBE w))
-        (IR.bitsBE w v) j) : ℤ) = (((v % 2 ^ w : ℕ) : ℤ) - (dot j s u : ℤ)) % 2 ^ w
+    ∀ j ≤ n, (bitsVal (accD w (s.flatMap (Component.bitsBE w)) (u.flatMap (Component.bitsBE w))
+        (Component.bitsBE w v) j) : ℤ) = (((v % 2 ^ w : ℕ) : ℤ) - (dot j s u : ℤ)) % 2 ^ w
   | 0, _ => by
     simp only [accD, bitsVal_bitsBE, dot, sumRange, List.range_zero, List.map_nil,
       List.sum_nil, Nat.cast_zero, sub_zero]
     rw [Int.emod_eq_of_lt (by positivity) (by exact_mod_cast Nat.mod_lt _ (by positivity))]
   | j + 1, hj => by
     have ih := accD_val (w := w) hs hu v j (by omega)
-    have hw : (IR.bitsBE w v).length = w := IR.length_bitsBE w v
+    have hw : (Component.bitsBE w v).length = w := Component.length_bitsBE w v
     simp only [accD]
     rw [ext_drop_flatMap (by omega), ext_drop_flatMap (by omega)]
-    obtain ⟨hl, hv⟩ := hor_spec (IR.length_bitsBE w (u.getD j 0)) (IR.bitsBE w (s.getD j 0))
+    obtain ⟨hl, hv⟩ := hor_spec (Component.length_bitsBE w (u.getD j 0)) (Component.bitsBE w (s.getD j 0))
       (List.replicate w false) (by simp)
     rw [bitsVal_sub _ _ (by rw [hl, length_accD, hw]), length_accD, hw, ih, hv]
-    simp only [bitsVal_replicate_false, zero_mul, zero_add, bitsVal_bitsBE, IR.length_bitsBE,
+    simp only [bitsVal_replicate_false, zero_mul, zero_add, bitsVal_bitsBE, Component.length_bitsBE,
       ← Nat.mul_mod, dot, sumRange_succ]
     push_cast
     rw [Int.sub_emod, Int.emod_emod_of_dvd _ (dvd_refl _), ← Int.sub_emod, sub_sub]
@@ -390,27 +390,27 @@ theorem bitsVal_ext_K (w : ℕ) : bitsVal (ext w K) = 2 ^ w / 4 := by
     simp
 
 theorem res_eq {n w : ℕ} {s u : List ℕ} (hs : s.length = n) (hu : u.length = n) (v : ℕ) :
-    res (IR.bitsBE (Nat.size n) n) (s.flatMap (IR.bitsBE w)) (u.flatMap (IR.bitsBE w))
-        ([v].flatMap (IR.bitsBE w)) =
-      IR.bitsBE 1 (((v + (2 ^ w - dot n s u % 2 ^ w) + 2 ^ w / 4) % 2 ^ w).testBit (w - 1)).toNat := by
-  rw [res, List.flatMap_singleton, bitsVal_bitsBE_size, IR.length_bitsBE]
-  set acc := (carryOp addBit (accD w (s.flatMap (IR.bitsBE w)) (u.flatMap (IR.bitsBE w))
-    (IR.bitsBE w v) n) (ext w K)).2
+    res (Component.bitsBE (Nat.size n) n) (s.flatMap (Component.bitsBE w)) (u.flatMap (Component.bitsBE w))
+        ([v].flatMap (Component.bitsBE w)) =
+      Component.bitsBE 1 (((v + (2 ^ w - dot n s u % 2 ^ w) + 2 ^ w / 4) % 2 ^ w).testBit (w - 1)).toNat := by
+  rw [res, List.flatMap_singleton, bitsVal_bitsBE_size, Component.length_bitsBE]
+  set acc := (carryOp addBit (accD w (s.flatMap (Component.bitsBE w)) (u.flatMap (Component.bitsBE w))
+    (Component.bitsBE w v) n) (ext w K)).2
   have hl : acc.length = w := by simp [acc, length_accD]
   have hv : bitsVal acc = (v + (2 ^ w - dot n s u % 2 ^ w) + 2 ^ w / 4) % 2 ^ w := by
     simp only [acc]
-    rw [bitsVal_add _ _ (by simp [length_accD, length_ext]), length_accD, IR.length_bitsBE,
+    rw [bitsVal_add _ _ (by simp [length_accD, length_ext]), length_accD, Component.length_bitsBE,
       bitsVal_ext_K]
     exact final_val _ _ _ _ _ (by positivity) (accD_val hs hu v n le_rfl)
   rw [eq_bitsBE hl hv]
   rcases w with _ | k
-  · simp [IR.bitsBE, ext, Nat.mod_one]
+  · simp [Component.bitsBE, ext, Nat.mod_one]
   · rw [Tape.bitsBE_succ, ext_cons_succ, show k + 1 - 1 = k by omega]
     cases (((v + (2 ^ (k + 1) - dot n s u % 2 ^ (k + 1)) + 2 ^ (k + 1) / 4) % 2 ^ (k + 1)).testBit k) <;>
       rfl
 
 theorem implements :
-    (toIR (progM (relay Decrypt prog))).Implements Decrypt
+    (toComponent (progM (relay Decrypt prog))).Implements Decrypt
       fun ps => exactTime (relay Decrypt prog) (canon Decrypt 16 ps) :=
   implements_of_time Decrypt prog wf coinFree (fun ps xs h =>
     time_lens_seq_of_obp obp_partA obp_finB (Finset.empty_subset _)
@@ -421,7 +421,7 @@ theorem implements :
     obtain ⟨n, w, s, u, v, rfl, rfl, hs, hu⟩ := admissible h
     rw [inputStore_eq, run_prog, res_eq hs hu v]
     funext i
-    fin_cases i <;> simp [IR.outputStore0, IR.words, Decrypt, pt, Size.eval, par, port, elem, dot]
+    fin_cases i <;> simp [Component.outputStore0, Component.words, Decrypt, pt, Size.eval, par, port, elem, dot]
 
 /-! ### Running time -/
 
@@ -622,11 +622,11 @@ theorem arith_lower (F S m0 n w T : ℕ) (hFd : F = n * w + n + 1) (h2 : S ≤ 6
 
 theorem canon_eq (n w : ℕ) :
     canon Decrypt 16 [n, w] =
-      S16 (IR.bitsBE (Nat.size n) n) (IR.bitsBE (Nat.size w) w)
-        ((List.replicate n 0).flatMap (IR.bitsBE w)) ((List.replicate n 0).flatMap (IR.bitsBE w))
-        ([0].flatMap (IR.bitsBE w)) [] [] [] [] [] [] [] [] [] [] [] := by
+      S16 (Component.bitsBE (Nat.size n) n) (Component.bitsBE (Nat.size w) w)
+        ((List.replicate n 0).flatMap (Component.bitsBE w)) ((List.replicate n 0).flatMap (Component.bitsBE w))
+        ([0].flatMap (Component.bitsBE w)) [] [] [] [] [] [] [] [] [] [] [] := by
   rw [canon, show Decrypt.zeroInputs [n, w] = [List.replicate n 0, List.replicate n 0, [0]] by
-    simp [IR.zeroInputs, Decrypt, pt, IR.env, Size.eval], inputStore_eq]
+    simp [Component.zeroInputs, Decrypt, pt, Component.env, Size.eval], inputStore_eq]
 
 /-- The size of the problem: `n w + n + w + ⌈log₂ n⌉ + ⌈log₂ w⌉ + 1`. -/
 def S (n w : ℕ) : ℕ := n * w + n + w + Nat.clog 2 n + Nat.clog 2 w + 1
@@ -644,27 +644,27 @@ theorem steps_bounds (n w : ℕ) :
   have hsb := size_le_clog w
   have hsn := size_le_self n
   have hn := bitsVal_bitsBE_size n
-  have hls : ((List.replicate n 0).flatMap (IR.bitsBE w)).length = n * w := by simp
-  have hlv : ([0].flatMap (IR.bitsBE w)).length = w := by simp
+  have hls : ((List.replicate n 0).flatMap (Component.bitsBE w)).length = n * w := by simp
+  have hlv : ([0].flatMap (Component.bitsBE w)).length = w := by simp
   constructor
-  · have hu := steps_le (IR.bitsBE (Nat.size n) n) (IR.bitsBE (Nat.size w) w)
-      ((List.replicate n 0).flatMap (IR.bitsBE w)) ((List.replicate n 0).flatMap (IR.bitsBE w))
-      ([0].flatMap (IR.bitsBE w))
-    simp only [IR.length_bitsBE, hls, hlv, hn] at hu
+  · have hu := steps_le (Component.bitsBE (Nat.size n) n) (Component.bitsBE (Nat.size w) w)
+      ((List.replicate n 0).flatMap (Component.bitsBE w)) ((List.replicate n 0).flatMap (Component.bitsBE w))
+      ([0].flatMap (Component.bitsBE w))
+    simp only [Component.length_bitsBE, hls, hlv, hn] at hu
     exact arith_upper (F n w) (S n w) _ (Nat.size n) n w _ (by simp only [S]; omega)
       (by simp only [F]; omega) (by simp only [F]; omega) (by simp only [F]; omega)
       (by simp only [F]; omega) hu
-  · have hl := steps_ge (IR.bitsBE (Nat.size n) n) (IR.bitsBE (Nat.size w) w)
-      ((List.replicate n 0).flatMap (IR.bitsBE w)) ((List.replicate n 0).flatMap (IR.bitsBE w))
-      ([0].flatMap (IR.bitsBE w))
-    simp only [IR.length_bitsBE, hls, hlv, hn] at hl
+  · have hl := steps_ge (Component.bitsBE (Nat.size n) n) (Component.bitsBE (Nat.size w) w)
+      ((List.replicate n 0).flatMap (Component.bitsBE w)) ((List.replicate n 0).flatMap (Component.bitsBE w))
+      ([0].flatMap (Component.bitsBE w))
+    simp only [Component.length_bitsBE, hls, hlv, hn] at hl
     exact arith_lower (F n w) (S n w) _ n w _ rfl (by simp only [S]; omega) hl
 
 end DecryptTM
 
 /-- **`Decrypt` on column primitives**, `Θ((n w + n + 1) S)` steps for
 `S = n w + n + w + ⌈log₂ n⌉ + ⌈log₂ w⌉ + 1`. -/
-def Decrypt.tm : Graph.Impl Decrypt :=
+def Decrypt.tm : Circuit.Impl Decrypt :=
   progImpl Decrypt Decrypt.shaped DecryptTM.prog
     (.mul (.add (.mul "n" "w") (.add "n" 1))
     (.add (.mul "n" "w") (.add "n" (.add "w" (.add (.clog2 "n") (.add (.clog2 "w") 1))))))

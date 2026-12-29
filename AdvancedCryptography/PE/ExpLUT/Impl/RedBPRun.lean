@@ -12,19 +12,19 @@ the outputs. Every round sweeps all words, so the time is `Θ(Mc²)` for
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTRed SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTRed SigabaNeo.ComponentMachines.ExpLUTArith
 open AdvancedCryptography.ExpLUT.Arch
 
 namespace BPRunTM
 
 theorem canon_eq (S b T k : ℕ) :
     canon BPRun 31 [S, b, T, k] =
-      ofList (l0 (IR.bitsBE (Nat.size S) S) (IR.bitsBE (Nat.size b) b) (IR.bitsBE (Nat.size T) T)
-        (IR.bitsBE (Nat.size k) k) ((List.replicate (T * 2 ^ b) 0).flatMap (IR.bitsBE b))
-        ((List.replicate k 0).flatMap (IR.bitsBE 8))) := by
+      ofList (l0 (Component.bitsBE (Nat.size S) S) (Component.bitsBE (Nat.size b) b) (Component.bitsBE (Nat.size T) T)
+        (Component.bitsBE (Nat.size k) k) ((List.replicate (T * 2 ^ b) 0).flatMap (Component.bitsBE b))
+        ((List.replicate k 0).flatMap (Component.bitsBE 8))) := by
   rw [canon, show BPRun.zeroInputs [S, b, T, k] = [List.replicate (T * 2 ^ b) 0,
-    List.replicate k 0] by simp [IR.zeroInputs, BPRun, pt, IR.env, Size.eval, List.lookup],
+    List.replicate k 0] by simp [Component.zeroInputs, BPRun, pt, Component.env, Size.eval, List.lookup],
     inputStore_eq]
 
 theorem bitsVal_pw (a1 : List Bool) (b : ℕ) : bitsVal (pw a1 b) = bitsVal a1 * 2 ^ b := by
@@ -116,18 +116,18 @@ theorem steps_bounds (S b T k : ℕ) :
     exactTime prog (canon BPRun 31 [S, b, T, k]) ≤ 5000 * ((B S b T k + 1) * (B S b T k + 1)) ∧
       Mc S b T k * Mc S b T k ≤ 7 * exactTime prog (canon BPRun 31 [S, b, T, k]) := by
   rw [canon_eq]
-  set a0 := IR.bitsBE (Nat.size S) S
-  set a1 := IR.bitsBE (Nat.size b) b
-  set a2 := IR.bitsBE (Nat.size T) T
-  set a3 := IR.bitsBE (Nat.size k) k
-  set TB := (List.replicate (T * 2 ^ b) 0).flatMap (IR.bitsBE b)
-  set XB := (List.replicate k 0).flatMap (IR.bitsBE 8)
+  set a0 := Component.bitsBE (Nat.size S) S
+  set a1 := Component.bitsBE (Nat.size b) b
+  set a2 := Component.bitsBE (Nat.size T) T
+  set a3 := Component.bitsBE (Nat.size k) k
+  set TB := (List.replicate (T * 2 ^ b) 0).flatMap (Component.bitsBE b)
+  set XB := (List.replicate k 0).flatMap (Component.bitsBE 8)
   have hb : bitsVal a1 = b := bitsVal_bitsBE_size b
   have hT : bitsVal a2 = T := bitsVal_bitsBE_size T
-  have la0 : a0.length = Nat.size S := IR.length_bitsBE _ _
-  have la1 : a1.length = Nat.size b := IR.length_bitsBE _ _
-  have la2 : a2.length = Nat.size T := IR.length_bitsBE _ _
-  have la3 : a3.length = Nat.size k := IR.length_bitsBE _ _
+  have la0 : a0.length = Nat.size S := Component.length_bitsBE _ _
+  have la1 : a1.length = Nat.size b := Component.length_bitsBE _ _
+  have la2 : a2.length = Nat.size T := Component.length_bitsBE _ _
+  have la3 : a3.length = Nat.size k := Component.length_bitsBE _ _
   have lTB : TB.length = T * 2 ^ b * b := by simp [TB]
   have lXB : XB.length = 8 * k := by simp [XB]; ring
   have hN : bitsVal (pw a1 b) = b * 2 ^ b := by rw [bitsVal_pw, hb]

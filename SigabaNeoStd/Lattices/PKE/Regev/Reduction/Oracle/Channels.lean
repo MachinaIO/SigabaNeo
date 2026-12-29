@@ -14,9 +14,9 @@ set_option linter.deprecated false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph Cslib
+open SigabaNeo.Circuit Cslib
 open Regev.Math (Public rows dim width matrixBits unif)
 
 variable (C : Consts)
@@ -63,8 +63,8 @@ theorem run_wa_fin (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String
     (hylen : len ≤ (F y).length) (hyb : ∀ x ∈ F y, x < 2) (hkv : F k = [kv]) (hkv2 : kv < 2 ^ C.W)
     (hans : (natsToBits (fit len ((F y).take len))).take kv = ans) (hlen : ans.length < 2 ^ C.W)
     (hS : ScratchLen C F) (hZ : F "r.Z" = List.replicate C.Z 0) (hag : Agree C p ρ il F st) :
-    (Node.run (rgraph C A kA a) kA HB (writeAnswer C (preOuts A outs) (fr y) len (fr k)) env
-        (Eg C F ++ s.prefixed ap) >>= fun s1 => Node.run (rgraph C A kA a) kA HB (clear C) env s1) =
+    (Node.run (rcircuit C A kA a) kA HB (writeAnswer C (preOuts A outs) (fr y) len (fr k)) env
+        (Eg C F ++ s.prefixed ap) >>= fun s1 => Node.run (rcircuit C A kA a) kA HB (clear C) env s1) =
       WR A kA env outs s ans >>= fun s' => pure (E C p ρ il st ++ s'.prefixed ap) := by
   have hl : (F "r.l").length = 1 := hS ⟨"r.l", .const 1, .const C.W⟩ (by simp [scratch, cbuf])
   rw [run_writeAnswer C A kA a F s env outs y k len kv ans hyo hko hylen hyb hkv hkv2 hans hlen hl,
@@ -74,9 +74,9 @@ theorem ch_zero (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String �
     (p : Public (rows C.κ) (dim C.κ) (width C.κ)) (ρ : List Bool) (il : ℕ)
     (st : SimState) (s : Store) (outs : List (Ref × Size)) (w : List Bool) (i : ℕ)
     (hi : i = 0 ∨ i = 2) (hw : WideEnough C) :
-    (Node.run (rgraph C A kA a) kA HB (answer C (jv A) i (preOuts A outs)) env
+    (Node.run (rcircuit C A kA a) kA HB (answer C (jv A) i (preOuts A outs)) env
         (Eg C (qk C (fE C p ρ il st) w) ++ s.prefixed ap) >>= fun s1 =>
-          Node.run (rgraph C A kA a) kA HB (clear C) env s1) =
+          Node.run (rcircuit C A kA a) kA HB (clear C) env s1) =
       WR A kA env outs s [] >>= fun s' => pure (E C p ρ il st ++ s'.prefixed ap) := by
   have hW0 : 0 < 2 ^ C.W := Nat.two_pow_pos _
   have key := run_wa_fin C A kA a env p ρ il (qk C (fE C p ρ il st) w) st s outs "r.a" "r.zero" 0 0
@@ -93,9 +93,9 @@ theorem ch_pk (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String → 
     (p : Public (rows C.κ) (dim C.κ) (width C.κ)) (ρ : List Bool) (il : ℕ)
     (st : SimState) (s : Store) (outs : List (Ref × Size)) (w : List Bool)
     (hρ : ρ.length = C.κ) (hw : WideEnough C) :
-    (Node.run (rgraph C A kA a) kA HB (answer C (jv A) 3 (preOuts A outs)) env
+    (Node.run (rcircuit C A kA a) kA HB (answer C (jv A) 3 (preOuts A outs)) env
         (Eg C (qk C (fE C p ρ il st) w) ++ s.prefixed ap) >>= fun s1 =>
-          Node.run (rgraph C A kA a) kA HB (clear C) env s1) =
+          Node.run (rcircuit C A kA a) kA HB (clear C) env s1) =
       WR A kA env outs s (pkWord ρ p.2) >>= fun s' => pure (E C p ρ il st ++ s'.prefixed ap) := by
   unfold WideEnough at hw
   have hpkl : (pkWord ρ p.2).length = C.PK := by
@@ -152,9 +152,9 @@ theorem ch_ro (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String → 
     (p : Public (rows C.κ) (dim C.κ) (width C.κ)) (ρ : List Bool) (il : ℕ)
     (st : SimState) (s : Store) (outs : List (Ref × Size)) (w : List Bool)
     (hwL : w.length ≤ C.L) (htQ : st.table.length < C.Q) (hG : Good C st) (hw : WideEnough C) :
-    (Node.run (rgraph C A kA a) kA HB (answer C (jv A) 1 (preOuts A outs)) env
+    (Node.run (rcircuit C A kA a) kA HB (answer C (jv A) 1 (preOuts A outs)) env
         (Eg C (qk C (fE C p ρ il st) w) ++ s.prefixed ap) >>= fun s1 =>
-          Node.run (rgraph C A kA a) kA HB (clear C) env s1) =
+          Node.run (rcircuit C A kA a) kA HB (clear C) env s1) =
       (OptionT.lift (unif (Fin C.V → Bool)) : NB _) >>= fun v =>
         WR A kA env outs s (ansV st.table w (List.ofFn v)) >>= fun s' =>
           pure (E C p ρ il { st with table := tab2 st.table w (List.ofFn v) } ++ s'.prefixed ap) := by
@@ -233,9 +233,9 @@ theorem ch_ch (A : Implementation) (kA : ℕ) (a : Algorithm) (env : String → 
     (p : Public (rows C.κ) (dim C.κ) (width C.κ)) (ρ : List Bool) (il : ℕ)
     (st : SimState) (s : Store) (outs : List (Ref × Size)) (w : List Bool)
     (hwL : w.length ≤ C.L) (hw : WideEnough C) :
-    (Node.run (rgraph C A kA a) kA HB (answer C (jv A) 4 (preOuts A outs)) env
+    (Node.run (rcircuit C A kA a) kA HB (answer C (jv A) 4 (preOuts A outs)) env
         (Eg C (qk C (fE C p ρ il st) w) ++ s.prefixed ap) >>= fun s1 =>
-          Node.run (rgraph C A kA a) kA HB (clear C) env s1) =
+          Node.run (rcircuit C A kA a) kA HB (clear C) env s1) =
       (OptionT.lift (unif (Fin (rows C.κ) → Bool)) : NB _) >>= fun cc =>
         WR A kA env outs s (chAns C p w st.used cc) >>= fun s' =>
           pure (E C p ρ il { st with used := chUsed w st.used } ++ s'.prefixed ap) := by

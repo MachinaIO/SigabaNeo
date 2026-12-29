@@ -1,0 +1,90 @@
+"""Choose exact Sigaba costs and give each observed vector a stable NanoClimb label."""
+
+import argparse
+from contextlib import closing
+import json
+import sqlite3
+from pathlib import Path
+
+from sigaba_circuit import parse_order, score as submitted_score
+from sigaba_project import lean_name, module_name
+
+
+class Once(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            raise argparse.ArgumentError(self, "specify this option only once")
+        setattr(namespace, self.dest, values)
+
+
+def add_objective(parser):
+    parser.add_argument("--problem", required=True, action=Once, help="fully qualified DSL problem")
+    parser.add_argument("--order", required=True, action=Once,
+                        help="comma-separated algorithm names in priority order")
+    parser.add_argument("--kappa", required=True, action=Once, type=int,
+                        help="positive index for comparing exact cost functions")
+
+
+def objective(args):
+    order = parse_order(args.order)
+    if args.kappa <= 0:
+        raise ValueError("--kappa must be positive")
+    return dict(problem=lean_name(args.problem), order=order, kappa=args.kappa)
+
+
+def probe(module, submission, objective):
+    names = json.dumps(objective["order"], ensure_ascii=False)
+    return (f"import {module_name(module)}\nimport SigabaNeoStd.Circuit.ExactReport\n"
+            "set_option maxRecDepth 12000 in\nset_option maxHeartbeats 4000000 in\n"
+            f"#nand_cost {lean_name(submission)} at {int(objective['kappa'])} only {names}\n")
+
+
+def rank(cache: Path, values: list[int]) -> float:
+    """Assign immutable ordered labels. A binary64 cannot pack arbitrary integer tuples."""
+    # Length-prefixed big-endian integers sort numerically, even beyond binary64 precision.
+    key = bytearray()
+    for x in values:
+        if type(x) is not int or x < 0:
+            raise ValueError("expected nonnegative integer NAND counts")
+        n = (x.bit_length() + 7) // 8
+        key.extend(n.to_bytes(4, "big"))
+        key.extend(x.to_bytes(n, "big"))
+    path = cache / "ranks.sqlite3"
+    initial = not (cache / "task.json").exists()
+    try:
+        uri = path.resolve().as_uri() + ("?mode=rwc" if initial else "?mode=rw")
+        with closing(sqlite3.connect(uri, uri=True, timeout=30)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if initial:
+                db.execute("CREATE TABLE IF NOT EXISTS ranks (key BLOB PRIMARY KEY, label REAL UNIQUE)")
+            row = db.execute("SELECT label FROM ranks WHERE key=?", (key,)).fetchone()
+            if row:
+                return row[0]
+            lo = db.execute("SELECT label FROM ranks WHERE key<? ORDER BY key DESC LIMIT 1", (key,)).fetchone()
+            hi = db.execute("SELECT label FROM ranks WHERE key>? ORDER BY key LIMIT 1", (key,)).fetchone()
+            if not lo and not hi and not initial:
+                raise ValueError("empty score registry")
+            if lo and hi:
+                label = (lo[0] + hi[0]) / 2
+            elif lo:
+                label = lo[0] + 2**20
+            elif hi:
+                label = hi[0] - 2**20
+            else:
+                label = 0.0
+            # NanoClimb 0.4 requires an absolute improvement greater than 1e-9.
+            if (lo and label <= lo[0] + 1e-9) or (hi and label >= hi[0] - 1e-9):
+                raise ValueError("NanoClimb score precision exhausted between two labels")
+            db.execute("INSERT INTO ranks VALUES (?,?)", (key, label))
+            return label
+    except sqlite3.Error as exc:
+        raise ValueError(f"cannot access score registry: {exc}") from exc
+
+
+def score(report, *, problem, order, kappa, cache):
+    result = submitted_score(report, order)
+    if result["kappa"] != kappa:
+        raise ValueError(f"expected costs at kappa={kappa}")
+    if result["problem"] != problem:
+        raise ValueError(f"expected a submission for {problem}")
+    return dict(result, score=rank(cache, result["values"]))

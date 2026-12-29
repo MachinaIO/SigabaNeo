@@ -22,7 +22,7 @@ Cost: `(m n N K)² N + (n N K)² + m N K`.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open Cslib Turing SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open Cslib Turing SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 open SigabaNeo.Lattices.Algo.NegaG
 
 namespace ArithVecMatTM
@@ -46,18 +46,18 @@ theorem rlist_eq' (N K n : ℕ) (f : ℕ → RR N K) (h : ℕ → ℕ)
 
 theorem relems_eq {N K : ℕ} {x : List ℕ} (hx : ∀ v ∈ x, v < 2 ^ K) {a : ℕ}
     (ha : (a + 1) * N ≤ x.length) :
-    relems N K x a = ExpLUTArith.decW N K (ExpLUTArith.blkW (N * K) a (x.flatMap (IR.bitsBE K))) := by
+    relems N K x a = ExpLUTArith.decW N K (ExpLUTArith.blkW (N * K) a (x.flatMap (Component.bitsBE K))) := by
   refine ext_coefG fun i hi => ?_
   have hlt : a * N + i < x.length := by rw [Nat.succ_mul] at ha; omega
   rw [coefG_of_lt _ hi, coeffs_relems, ExpLUTArith.coefG_decW _ hi,
     ExpLUTArith.VecMat.blk_blkW _ hi, ExpLUTArith.Pointwise.blk_flatMap hx hlt]
 
-/-! ### The shape of the IR -/
+/-! ### The shape of the Component -/
 
 theorem env_eq (m n N K : ℕ) :
     VecMat.env [m, n, N, K] "m" = m ∧ VecMat.env [m, n, N, K] "n" = n ∧
       VecMat.env [m, n, N, K] "N" = N ∧ VecMat.env [m, n, N, K] "K" = K := by
-  simp [IR.env, VecMat, List.lookup]
+  simp [Component.env, VecMat, List.lookup]
 
 theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : VecMat.Admissible ps xs) :
     ∃ m n N K x y, ps = [m, n, N, K] ∧ xs = [x, y] ∧ x.length = m * N ∧
@@ -75,22 +75,22 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : VecMat.Admissible
 
 /-- The tapes at the start. -/
 def store0 (m n N K : ℕ) (X Y : List Bool) : Tape.Store 40 := fun i =>
-  [IR.bitsBE (Nat.size m) m, IR.bitsBE (Nat.size n) n, IR.bitsBE (Nat.size N) N,
-    IR.bitsBE (Nat.size K) K, X, Y].getD i.val []
+  [Component.bitsBE (Nat.size m) m, Component.bitsBE (Nat.size n) n, Component.bitsBE (Nat.size N) N,
+    Component.bitsBE (Nat.size K) K, X, Y].getD i.val []
 
 theorem inputStore_eq (m n N K : ℕ) (x y : List ℕ) :
     VecMat.inputStore 40 [m, n, N, K] [x, y] =
-      store0 m n N K (x.flatMap (IR.bitsBE K)) (y.flatMap (IR.bitsBE K)) := by
+      store0 m n N K (x.flatMap (Component.bitsBE K)) (y.flatMap (Component.bitsBE K)) := by
   obtain ⟨e1, e2, e3, e4⟩ := env_eq m n N K
   funext i
-  simp [IR.inputStore, IR.words, pt, Size.eval, e1, e2, e3, e4, store0,
+  simp [Component.inputStore, Component.words, pt, Size.eval, e1, e2, e3, e4, store0,
     show VecMat.inputs = [pt "x" (.mul "m" "N") "K", pt "M" (.mul (.mul "m" "n") "N") "K"]
       from rfl]
 
 theorem outputStore_eq (m n N K : ℕ) (l : List ℕ) (i : Fin 40) (hi : 4 ≤ i.val) :
-    VecMat.outputStore 40 [m, n, N, K] [l] i = if i.val = 4 then l.flatMap (IR.bitsBE K) else [] := by
+    VecMat.outputStore 40 [m, n, N, K] [l] i = if i.val = 4 then l.flatMap (Component.bitsBE K) else [] := by
   obtain ⟨e1, e2, e3, e4⟩ := env_eq m n N K
-  simp only [IR.outputStore, IR.words, show VecMat.outputs = [pt "y" (.mul "n" "N") "K"] from rfl,
+  simp only [Component.outputStore, Component.words, show VecMat.outputs = [pt "y" (.mul "n" "N") "K"] from rfl,
     pt, List.zip_cons_cons, List.zip_nil_right, List.map_cons, List.map_nil, Size.eval, e4,
     List.cons_append, List.nil_append]
   split_ifs with h4
@@ -131,11 +131,11 @@ theorem exactTime_triv_nil (s : Tape.Store 40) (h : s 4 = []) :
     Nat.le_zero.mp ((maxLen_le_iff _ _).mpr fun j => by show (s 4).length ≤ 0; simp [h])
   simp [triv, exactTime, hm, Prim.pad]
 
-theorem bitsBE_size_zero : IR.bitsBE (Nat.size 0) 0 = [] := by simp [IR.bitsBE]
+theorem bitsBE_size_zero : Component.bitsBE (Nat.size 0) 0 = [] := by simp [Component.bitsBE]
 
 /-- The final words of the clearing of `x` are the outputs when the outputs and `M` are empty. -/
 theorem out_clr {m n N K : ℕ} {X Y : List Bool} (hY : Y = []) {l : List ℕ}
-    (hl : l.flatMap (IR.bitsBE K) = []) (i : Fin 40) (hi : 4 ≤ i.val) :
+    (hl : l.flatMap (Component.bitsBE K) = []) (i : Fin 40) (hi : 4 ≤ i.val) :
     place e4 (store0 m n N K X Y) (run triv (fun j => store0 m n N K X Y (e4 j))) i =
       VecMat.outputStore 40 [m, n, N, K] [l] i := by
   rw [outputStore_eq m n N K l i hi, hl]
@@ -153,22 +153,22 @@ theorem out_clr {m n N K : ℕ} {X Y : List Bool} (hY : Y = []) {l : List ℕ}
       simp [store0, hY]
     · exact blank_store0 m n N K X Y i (by have : i.val ≠ 4 := fun h => hi4 (Fin.ext h); omega)
 
-theorem nil_iff (v : ℕ) : IR.bitsBE (Nat.size v) v = [] ↔ v = 0 := by
+theorem nil_iff (v : ℕ) : Component.bitsBE (Nat.size v) v = [] ↔ v = 0 := by
   constructor
   · intro h
     have := congrArg List.length h
-    rw [IR.length_bitsBE, List.length_nil, Nat.size_eq_zero] at this
+    rw [Component.length_bitsBE, List.length_nil, Nat.size_eq_zero] at this
     exact this
   · rintro rfl; exact bitsBE_size_zero
 
 theorem implements :
-    (toIR (MultiTapePTM.ofDeterministic tm : PM 40 _)).Implements VecMat steps := by
-  have hr : ∀ ps, VecMat.randAt ps = 0 := fun ps => by simp [IR.randAt, VecMat, Size.eval]
+    (toComponent (MultiTapePTM.ofDeterministic tm : PM 40 _)).Implements VecMat steps := by
+  have hr : ∀ ps, VecMat.randAt ps = 0 := fun ps => by simp [Component.randAt, VecMat, Size.eval]
   refine implements_det tm VecMat steps hr fun ps xs hx => ?_
   obtain ⟨m, n, N, K, x, y, rfl, rfl, hx1, hy1, hxv, hyv⟩ := admissible hx
   have hs := inputStore_eq m n N K x y
-  set X := x.flatMap (IR.bitsBE K) with hX
-  set Y := y.flatMap (IR.bitsBE K) with hY
+  set X := x.flatMap (Component.bitsBE K) with hX
+  set Y := y.flatMap (Component.bitsBE K) with hY
   set S := store0 m n N K X Y with hS
   have hXl : X.length = m * N * K := by rw [hX, length_flatMap_bitsBE, hx1]
   have hYl : Y.length = m * n * N * K := by rw [hY, length_flatMap_bitsBE, hy1]
@@ -176,12 +176,12 @@ theorem implements :
     relems N K x a * relems N K y (a * n + c) with hf
   have hmean : VecMat.meaning [m, n, N, K] [x, y] [] = [rlist N K n f] := rfl
   set l := rlist N K n f with hl
-  have hll : (l.flatMap (IR.bitsBE K)).length = n * N * K := by
+  have hll : (l.flatMap (Component.bitsBE K)).length = n * N * K := by
     rw [length_flatMap_bitsBE, hl, length_rlist]
   rw [hs, hmean]
-  have e1 : S 1 = IR.bitsBE (Nat.size n) n := rfl
-  have e2 : S 2 = IR.bitsBE (Nat.size N) N := rfl
-  have e3 : S 3 = IR.bitsBE (Nat.size K) K := rfl
+  have e1 : S 1 = Component.bitsBE (Nat.size n) n := rfl
+  have e2 : S 2 = Component.bitsBE (Nat.size N) N := rfl
+  have e3 : S 3 = Component.bitsBE (Nat.size K) K := rfl
   by_cases hn : n = 0
   · subst hn
     have h1 : S 1 = [] := by rw [e1]; exact bitsBE_size_zero
@@ -239,7 +239,7 @@ theorem implements :
     (detRun_prog VP ExpLUTArith.VecMat.wf_prog ExpLUTArith.VecMat.coinFree_prog S))), ?_⟩
   intro i hi
   have hblank := blank_store0 m n N K X Y
-  have hb : ∀ v : ℕ, bitsVal (IR.bitsBE (Nat.size v) v) = v := fun v =>
+  have hb : ∀ v : ℕ, bitsVal (Component.bitsBE (Nat.size v) v) = v := fun v =>
     ExpLUTArith.bitsVal_bitsBE_of_lt (Nat.lt_size_self v)
   have hX4 : (S 4).length = m * (N * K) := by show X.length = _; rw [hXl]; ring
   have hY5 : (S 5).length = m * (n * (N * K)) := by show Y.length = _; rw [hYl]; ring
@@ -278,12 +278,12 @@ def costE : Size :=
 
 theorem canon_eq (m n N K : ℕ) :
     canon VecMat 40 [m, n, N, K] = store0 m n N K
-      ((List.replicate (m * N) 0).flatMap (IR.bitsBE K))
-      ((List.replicate (m * n * N) 0).flatMap (IR.bitsBE K)) := by
+      ((List.replicate (m * N) 0).flatMap (Component.bitsBE K))
+      ((List.replicate (m * n * N) 0).flatMap (Component.bitsBE K)) := by
   obtain ⟨e1, e2, e3, e4⟩ := env_eq m n N K
   rw [canon, show VecMat.zeroInputs [m, n, N, K] =
     [List.replicate (m * N) 0, List.replicate (m * n * N) 0] by
-      simp [IR.zeroInputs, pt, Size.eval, e1, e2, e3,
+      simp [Component.zeroInputs, pt, Size.eval, e1, e2, e3,
         show VecMat.inputs = [pt "x" (.mul "m" "N") "K", pt "M" (.mul (.mul "m" "n") "N") "K"]
           from rfl], inputStore_eq]
 
@@ -295,13 +295,13 @@ theorem steps_bounds {m n N K : ℕ} (hn : 0 < n) (hN : 0 < N) (hK : 0 < K) :
         1000 * (m * (n * (N * K)) + n * (N * K) + 1 + 1) * (m * (n * (N * K)) + n * (N * K) + 1 + 1) +
           300 * (m * (n * (N * (N * K)))) * (m * (n * (N * K)) + n * (N * K) + 1 + 1) := by
   rw [canon_eq]
-  set X := (List.replicate (m * N) 0).flatMap (IR.bitsBE K)
-  set Y := (List.replicate (m * n * N) 0).flatMap (IR.bitsBE K)
+  set X := (List.replicate (m * N) 0).flatMap (Component.bitsBE K)
+  set Y := (List.replicate (m * n * N) 0).flatMap (Component.bitsBE K)
   have hX : X.length = m * (N * K) := by rw [length_flatMap_bitsBE, List.length_replicate]; ring
   have hY : Y.length = m * (n * (N * K)) := by
     rw [length_flatMap_bitsBE, List.length_replicate]; ring
   have hblank := blank_store0 m n N K X Y
-  have hb : ∀ v : ℕ, bitsVal (IR.bitsBE (Nat.size v) v) = v := fun v =>
+  have hb : ∀ v : ℕ, bitsVal (Component.bitsBE (Nat.size v) v) = v := fun v =>
     ExpLUTArith.bitsVal_bitsBE_of_lt (Nat.lt_size_self v)
   refine ⟨ExpLUTArith.VecMat.le_exactTime_prog _ hblank (hb m) (hb n) (hb N) (hb K) hn hN hK hX hY,
     ?_⟩
@@ -319,7 +319,7 @@ theorem steps_bounds {m n N K : ℕ} (hn : 0 < n) (hN : 0 < N) (hK : 0 < K) :
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
     have := size_le_self m; have := size_le_self n; have := size_le_self N
     have := size_le_self K
-    rcases hw with rfl | rfl | rfl | rfl | rfl | rfl <;> simp only [IR.length_bitsBE, hX, hY] <;>
+    rcases hw with rfl | rfl | rfl | rfl | rfl | rfl <;> simp only [Component.length_bitsBE, hX, hY] <;>
       omega
   exact ExpLUTArith.VecMat.exactTime_prog_le _ hblank (hb m) (hb n) (hb N) (hb K) hn hN hK hX hY
     hm (by omega) (by omega)
@@ -403,10 +403,10 @@ theorem tight : ∃ C, 0 < C ∧ ∀ ps, ps.length = VecMat.params.length →
 /-- The description length bound. -/
 def sizeBound : ℕ :=
   6 * (((VP.size + triv.size + 1) + triv.size + 1) + triv.size + 1) * 3 ^ 40 *
-    IRMachine.entryBits 40 (((VP.size + triv.size + 1) + triv.size + 1) + triv.size + 1)
+    ComponentMachine.entryBits 40 (((VP.size + triv.size + 1) + triv.size + 1) + triv.size + 1)
 
-theorem descLen_le : (toIR (MultiTapePTM.ofDeterministic tm : PM 40 _)).descLen ≤ sizeBound := by
-  rw [descLen_toIR, Fintype.card_option, Fintype.card_sum, Fintype.card_option, Fintype.card_sum,
+theorem descLen_le : (toComponent (MultiTapePTM.ofDeterministic tm : PM 40 _)).descLen ≤ sizeBound := by
+  rw [descLen_toComponent, Fintype.card_option, Fintype.card_sum, Fintype.card_option, Fintype.card_sum,
     Fintype.card_option, Fintype.card_sum, card_state, card_state]
   exact le_rfl
 

@@ -4,13 +4,13 @@ import PE.ExpLUT.Impl.Parse.Dims
 /-!
 # The dimensions of the `ParseInst` machine
 
-The formulas of `SigabaNeo.IRMachines.ExpLUTParse` (`NF`, `KF`, `mbF`, `addrF`, `RF`) are the
+The formulas of `SigabaNeo.ComponentMachines.ExpLUTParse` (`NF`, `KF`, `mbF`, `addrF`, `RF`) are the
 dimensions `Dim.dims S k` of the ExpLUT instance; every identity below holds by unfolding.
 -/
 
 namespace AdvancedCryptography.ExpLUT.Red.ParseInstTM
 
-open SigabaNeo.IRMachines.ExpLUTParse
+open SigabaNeo.ComponentMachines.ExpLUTParse
 
 theorem dims_N (S k : ℕ) : (Dim.dims S k).N = NF S k := rfl
 

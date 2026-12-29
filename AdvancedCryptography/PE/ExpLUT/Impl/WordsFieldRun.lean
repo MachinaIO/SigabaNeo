@@ -1,5 +1,5 @@
 import PE.ExpLUT.Impl.WordsFieldInv
-import SigabaNeoStd.Machines.IRMachine.Unary
+import SigabaNeoStd.Machines.ComponentMachine.Unary
 
 /-!
 # The program of the `Field` machine and its run
@@ -12,8 +12,8 @@ on the first tapes, the rest cleared (`outP`).
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords FieldSpec
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords FieldSpec
 
 namespace FieldTM
 

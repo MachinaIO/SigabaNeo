@@ -4,7 +4,7 @@ import PE.ExpLUT.ReductionKeyTrapFinishWord
 /-!
 # Completing one box-rejection attempt
 
-The graph always executes the mask and both unpackings. On rejection the same buffers
+The circuit always executes the mask and both unpackings. On rejection the same buffers
 encode the zero key, with the public key and the padding unchanged.
 -/
 
@@ -15,7 +15,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle Samplers
 
 variable {C : Consts} {A : Implementation} {kA : ℕ} {a : Algorithm} {s : Store}
@@ -44,7 +44,7 @@ private theorem maskRun (hf : KFits C F) (hr : KRep C F σ)
     (hb : F "r.bok" = [guardBit (passed C (σ .key) (2 ^ C.D.b))]) :
     let f := keyF C.D (resultKey C x z)
     let G := Function.update F KB.key.name (rlist C.D.N C.D.K (KC C.D) f)
-    Node.run (rgraph C A kA a) kA HB (maskKey C) env (Eg C F ++ s.prefixed ap) =
+    Node.run (rcircuit C A kA a) kA HB (maskKey C) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C G ++ s.prefixed ap) ∧ KFits C G := by
   have hs := safe_finish C kA env
   simp only [finish, SafeAll] at hs

@@ -1,26 +1,27 @@
 # Writing and checking a construction
 
 A reader should be able to follow an algorithm before looking at buffers and loops.
-A submission can attach a mathematical construction to its graph. It opens the PDF and
-the static page. Each algorithm links to its graph trace and to the Lean definitions
-that interpret its symbols. The graph remains the source of all costs.
+A submission can attach a mathematical construction to its circuit. It opens the PDF and
+the static page. Each algorithm links to its circuit trace and to the Lean definitions
+that interpret its symbols. The circuit remains the source of all costs.
 
 ## Read an example
 
-Run these commands at the root of a trusted checkout. The two Lake packages share their
-dependencies. The examples use the declared problems. Supply a separately reviewed
-problem reference to the verifier when that distinction matters.
+Run these commands at the root of a trusted checkout. They check both submissions against
+their declared problems and the assumption ledger. For an external project, supply a
+separately reviewed problem reference with `--against` when that distinction matters.
 
 ```sh
 python3 -B python/check_layout.py
 lake build
+lake -d AssumptionLedger build
 (cd AdvancedCryptography && lake build)
 mkdir -p out
-./bin/sigaba statement submission --check --import SigabaNeoStd.Lattices.PKE.Regev \
-  --theorem SigabaNeo.Lattices.PKE.Regev --jobs 4 --timeout 5400 --json > out/regev.json
-./bin/sigaba graph report --project . --module SigabaNeoStd.Lattices.PKE.Regev \
+./bin/sigaba verify --project . --module SigabaNeoStd.Lattices.PKE.Regev \
+  --theorem SigabaNeo.Lattices.PKE.Regev --ledger --timeout 5400 --json > out/regev.json
+./bin/sigaba circuit report --project . --module SigabaNeoStd.Lattices.PKE.Regev \
   --submission SigabaNeo.Lattices.PKE.Regev --out out/regev --verdict out/regev.json --pdf
-./bin/sigaba graph check-tex --project . --module SigabaNeoStd.Lattices.PKE.Regev \
+./bin/sigaba circuit check-tex --project . --module SigabaNeoStd.Lattices.PKE.Regev \
   --submission SigabaNeo.Lattices.PKE.Regev --verdict out/regev.json out/regev/document.tex --json
 ```
 
@@ -29,18 +30,18 @@ the external project.
 
 ```sh
 ./bin/sigaba verify --project AdvancedCryptography --module PE.ExpLUT \
-  --theorem AdvancedCryptography.ExpLUT --jobs 4 --timeout 21600 --json > out/explut.json
-./bin/sigaba graph report --project AdvancedCryptography --module PE.ExpLUT \
+  --theorem AdvancedCryptography.ExpLUT --ledger --jobs 4 --timeout 21600 --json > out/explut.json
+./bin/sigaba circuit report --project AdvancedCryptography --module PE.ExpLUT \
   --submission AdvancedCryptography.ExpLUT --out out/explut --verdict out/explut.json --pdf
-./bin/sigaba graph check-tex --project AdvancedCryptography --module PE.ExpLUT \
+./bin/sigaba circuit check-tex --project AdvancedCryptography --module PE.ExpLUT \
   --submission AdvancedCryptography.ExpLUT --verdict out/explut.json out/explut/document.tex --json
 ```
 
-Omit `--pdf` if you only need `document.tex`, `index.html`, `report.json` and `ir-diff.json`.
+Omit `--pdf` if you only need `document.tex`, `index.html`, `report.json` and `component-diff.json`.
 A TeX distribution with XeLaTeX or LuaLaTeX is required for the PDF. See the
-[graph guide](GRAPH.md#reports-pages-and-diffs) for packages and diffs. Only the optional
+[circuit guide](CIRCUIT.md#reports-pages-and-diffs) for packages and diffs. Only the optional
 cost calculator requires JavaScript. Compare versions by passing `--previous old/report.json`.
-Review changes to the parameter schedule, formulas and bindings alongside the graph and IRs.
+Review changes to the parameter schedule, formulas and bindings alongside the circuit and Components.
 
 ## Author a book
 
@@ -48,14 +49,14 @@ The [Regev submission](../SigabaNeoStd/Lattices/PKE/Regev.lean) imports its
 [construction](../SigabaNeoStd/Lattices/PKE/Regev/Paper.lean) and selects it with
 `paper := Regev.Paper.book`. Use the following layers.
 
-1. A `Header G` begins with the security parameter. Introduce a graph size with
-   `.size` and a proof of membership in the graph's size list. Use `.derived` for a
+1. A `Header G` begins with the security parameter. Introduce a circuit size with
+   `.size` and a proof of membership in the circuit's size list. Use `.derived` for a
    named quantity such as the modulus of the actual ring. Use `.fixed` with proofs of
-   positivity and constancy for an opaque graph size. ExpLUT uses this for the program
-   width `w`, called `S` in the graph. The size appendix separately shows the value
+   positivity and constancy for an opaque circuit size. ExpLUT uses this for the program
+   width `w`, called `S` in the circuit. The size appendix separately shows the value
    used by the evaluator. Each defining equation proves that its
    right-hand side evaluates to the declared value for every size. Later lines can refer
-   to earlier values. For example, the Regev graph multiplies three copies of
+   to earlier values. For example, the Regev circuit multiplies three copies of
    `κ + 1`, while the construction writes a cube. A proof connects the two.
 2. For each algorithm, provide a named `Model` indexed by size. Declare the input type,
    the draw type, the typed context, the result type, the framed or bare arguments, one
@@ -78,7 +79,7 @@ The [Regev submission](../SigabaNeoStd/Lattices/PKE/Regev.lean) imports its
 5. Assemble `Book.equations` with the named header, its validity proof, the pages and
    an equality of ordered algorithm names. This includes auxiliary algorithms.
    The checker rejects a missing or reordered algorithm. Omitting `paper` selects
-   `Book.trace`. The report then identifies itself as a graph trace.
+   `Book.trace`. The report then identifies itself as a circuit trace.
 
 Keep the parameter declaration, models and samplers in named, closed, safe definitions.
 The appendix includes the header, the models, the samplers and their local helpers.
@@ -124,14 +125,14 @@ symbols. To change how a term looks, review both renderings and their examples i
 | Question | Evidence |
 | --- | --- |
 | Are the parameter equations true? | [`Parameters.certified`](../SigabaNeo/Trusted/Paper/Parameters.lean) proves the equalities and fixed size conditions for the declared sources at every index. |
-| Does the calculation agree with the graph? | [`Page.certified`](../SigabaNeo/Trusted/Paper.lean) establishes the same layout at every declared index and the page's joint execution law. |
+| Does the calculation agree with the circuit? | [`Page.certified`](../SigabaNeo/Trusted/Paper.lean) establishes the same layout at every declared index and the page's joint execution law. |
 | Are the formulas from the selected submission? | The [checker](../SigabaNeo/Trusted/Check.lean) replays the theorem and data, checks their axiom dependencies and [reads the book](../SigabaNeo/Trusted/Paper/Inspect.lean) by kernel conversion. The successful verdict carries the ordered parameter formulas, arguments, draws, equations, outputs, slots and domains. |
-| Was the TeX edited after generation? | `graph check-tex` regenerates the complete UTF-8 document and compares every byte, including the preamble and appendix. With `--verdict` it also checks the declaration identifiers and ordered mathematical evidence. |
+| Was the TeX edited after generation? | `circuit check-tex` regenerates the complete UTF-8 document and compares every byte, including the preamble and appendix. With `--verdict` it also checks the declaration identifiers and ordered mathematical evidence. |
 | Which parts need review? | The intended domain, input and output representations, binding functions, type class instances, names of laws, dimensions and axes, mathematical glyphs, legend, paragraph cues and the actual rendered result. |
 
 Lean checks the typed calculation, the layout and the stated execution law. The mapping
 from a formula to its printed notation is a human-reviewed convention. The
-[rendering library](../SigabaNeoLatex.lean) and [CLI](../python/sigaba_graph.py) produce
+[rendering library](../SigabaNeoLatex.lean) and [CLI](../python/sigaba_circuit.py) produce
 the article from the layout. The checker never parses TeX. Even a change in whitespace
 fails the byte comparison. Regenerate the verdict and document together after changing
 the notation.

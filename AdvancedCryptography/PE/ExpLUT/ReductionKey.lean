@@ -7,7 +7,7 @@ import PE.ExpLUT.ReductionKeyClear
 /-!
 # The reduction's key-query law
 
-The graph decodes the predicate, evaluates it in simulation form, constructs the
+The circuit decodes the predicate, evaluates it in simulation form, constructs the
 auxiliary matrices and performs one box-rejection attempt. Clearing the scratch
 buffers restores the representation used for the next oracle call.
 -/

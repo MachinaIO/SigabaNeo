@@ -1,13 +1,13 @@
 import SigabaNeoStd.Lattices.PKE.Regev.Spec
-import SigabaNeoStd.Graph.Ops.Words
+import SigabaNeoStd.Circuit.Ops.Words
 
-/-! # Sizes, buffers and sample bounds of the Regev graph -/
+/-! # Sizes, buffers and sample bounds of the Regev circuit -/
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
-open SigabaNeo SigabaNeo.DSL SigabaNeo.Graph Cslib
+open SigabaNeo SigabaNeo.DSL SigabaNeo.Circuit Cslib
 open Regev.Math (Zq Vec Mat Cipher Coins unif errors dim width rows noise)
 
 /-! ### Sizes -/
@@ -22,9 +22,9 @@ theorem size_eq_clog (n : ℕ) : Nat.size n = Nat.clog 2 (n + 1) := by
 theorem width_eq (κ : ℕ) : width κ = 20 + 6 * Nat.clog 2 (κ + 2) := by
   rw [BitPKE.width, size_eq_clog]
 
-/-! ### The graph -/
+/-! ### The circuit -/
 
-section Graph
+section Circuit
 
 variable (κ : ℕ)
 
@@ -43,7 +43,7 @@ variable (κ : ℕ)
 @[simp] theorem env_C : regev.sizeEnv κ "C" = dim κ * width κ + width κ := by
   simp [Implementation.sizeEnv, regev, regevRaw, Size.eval, width_eq, dim]; ring
 
-/-- The buffers of the graph. -/
+/-- The buffers of the circuit. -/
 theorem regev_buffers : regev.buffers =
     [⟨"gin", .add (.mul 2 .kappa) 1, 1⟩,
      ⟨"ein", .add (.add (.mul 2 .kappa) (.mul 2 "P")) 5, 1⟩,
@@ -151,7 +151,7 @@ def decAlg : Algorithm := ⟨"Dec", ["din"], ["dout"], decBody⟩
 @[simp] theorem body_enc : regev.body encAlg = encBody := rfl
 @[simp] theorem body_dec : regev.body decAlg = decBody := rfl
 
-end Graph
+end Circuit
 
 /-! ### Bounds on samples -/
 

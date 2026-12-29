@@ -11,9 +11,9 @@ for `N ≥ 1` it leaves the words `cw K [t = i] [t = i + N]`, `i < N`, `t = m x 
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing
-open SigabaNeo.IRMachines.ExpLUTBox SigabaNeo.IRMachines.ExpLUTWords Cslib Turing
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.Circuit.Ops.LogicTM SigabaNeo.ComponentMachines.ExpLUTRing
+open SigabaNeo.ComponentMachines.ExpLUTBox SigabaNeo.ComponentMachines.ExpLUTWords Cslib Turing
 
 namespace MonoMulTM
 
@@ -38,7 +38,7 @@ end Bs
 abbrev S0 (B : Bs) : Tape.Store 28 := ofList [B.a0, B.a1, B.a2, B.a3, B.a4]
 
 /-- A residue word. -/
-abbrev Wd (B : Bs) (v : ℕ) : List Bool := IR.bitsBE B.W v
+abbrev Wd (B : Bs) (v : ℕ) : List Bool := Component.bitsBE B.W v
 
 /-- The output after `j` rounds. -/
 def Y (B : Bs) (j : ℕ) : List Bool :=
@@ -109,7 +109,7 @@ def SG (B : Bs) : Tape.Store 28 :=
 
 theorem run_rQ (B : Bs) : run rQ (SU B) = SQ B := by
   have h1 : (carryOp oneOp (Wd B (2 * B.N)) (Wd B (2 * B.N))).2 = Wd B 1 := by
-    rw [carryOp_oneOp_snd, IR.length_bitsBE]; simpa using one_eq B
+    rw [carryOp_oneOp_snd, Component.length_bitsBE]; simpa using one_eq B
   funext t; fin_cases t <;> simp [rQ, seqs, run_seq, run_prim, Prim.apply, SU, SQ, h1, Q_eq]
 
 theorem run_rG (B : Bs) : run rG (SQ B) = SG B := by
@@ -125,7 +125,7 @@ theorem run_rG (B : Bs) : run rG (SQ B) = SG B := by
     funext t; fin_cases t <;> simp [SQ, SG, hK]
 
 theorem run_rC (B : Bs) : run rC (SG B) = G B 0 := by
-  have hW : (Wd B 1).length = B.W := IR.length_bitsBE _ _
+  have hW : (Wd B 1).length = B.W := Component.length_bitsBE _ _
   funext t; fin_cases t <;> simp [rC, seqs, run_seq, run_prim, Prim.apply, SG, G, Y,
     zero_eq B _ hW, N_eq]
 
@@ -172,7 +172,7 @@ theorem run_mulP (B : Bs) (hN : 1 ≤ B.N) (s : Tape.Store 28) (h3 : s 3 = B.a3)
     (by decide) (by decide) _ (by simp) (by simp [h11]) (by simp [h11, hQ, hlt])
     (by simp [h11, hQ]; rw [h12, h3, h1, one_mul]; exact (bitsVal_Wd B hT.le).trans_lt hT)
     (by simp [h20]) (by simp [h21])]
-  have e1 : IR.bitsBE (B.a0.length + 1 + 1) (bitsVal (Wd B 1) * bitsVal B.a3 % bitsVal
+  have e1 : Component.bitsBE (B.a0.length + 1 + 1) (bitsVal (Wd B 1) * bitsVal B.a3 % bitsVal
       (Wd B (2 * B.N))) = Wd B (B.mv % (2 * B.N)) := by
     rw [h1, hQ, one_mul]
   funext i
@@ -233,7 +233,7 @@ theorem add_one_Wd (B : Bs) {v : ℕ} (hv : v + 1 ≤ 2 * B.N) :
   have h1 : bitsVal (Wd B 1) = 1 := bitsVal_Wd B (by omega)
   have h2 : bitsVal (Wd B v) = v := bitsVal_Wd B (by omega)
   refine eq_bitsBE (by simp) ?_
-  rw [bitsVal_carryOp_add (by simp) (by rw [h1, h2, IR.length_bitsBE]; exact lt_two_pow_W' B hv),
+  rw [bitsVal_carryOp_add (by simp) (by rw [h1, h2, Component.length_bitsBE]; exact lt_two_pow_W' B hv),
     h1, h2]
 
 theorem run_incP (B : Bs) (j : ℕ) (hj : j < B.N) (s : Tape.Store 28) (h12 : s 12 = Wd B 1)

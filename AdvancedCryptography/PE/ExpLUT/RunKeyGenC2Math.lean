@@ -17,7 +17,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGC2
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch
 
 /-- The `n` ring elements of `f` from `o` have all coefficients within `R` (the test `InBox`). -/
 def BoxOK {N K : ℕ} (R n o : ℕ) (f : ℕ → RR N K) : Prop :=

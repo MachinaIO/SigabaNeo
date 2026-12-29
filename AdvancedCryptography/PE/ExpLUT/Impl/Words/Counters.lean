@@ -7,10 +7,10 @@ import SigabaNeoStd.Machines.Prog.WordModBlocks
 Binary registers of width `W` used as countdowns and counters: the zero word
 `List.replicate W false`, the one word `(List.replicate W false ++ [true]).tail`, a countdown `a`
 with `(bitsVal a + i) % 2^W = l` after `i` decrements from `l < 2^W` (`countdown_dec`,
-`countdown_zero`), and a counter `IR.bitsBE W x` (`carryOp_add_succ`).
+`countdown_zero`), and a counter `Component.bitsBE W x` (`carryOp_add_succ`).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTWords
+namespace SigabaNeo.ComponentMachines.ExpLUTWords
 
 open SigabaNeo.Tape SigabaNeo.Tape.Prog
 
@@ -37,8 +37,8 @@ theorem eq_zeroW_iff {a : List Bool} {W : ℕ} (h : a.length = W) :
   · intro hv
     exact eq_of_bitsVal_eq (by simp [h]) (by rw [hv, bitsVal_replicate_false])
 
-theorem bitsBE_mod' (W x : ℕ) : Graph.IR.bitsBE W (x % 2 ^ W) = Graph.IR.bitsBE W x := by
-  simp only [Graph.IR.bitsBE]
+theorem bitsBE_mod' (W x : ℕ) : Circuit.Component.bitsBE W (x % 2 ^ W) = Circuit.Component.bitsBE W x := by
+  simp only [Circuit.Component.bitsBE]
   congr 1
   refine List.map_congr_left fun i hi => ?_
   rw [List.mem_range] at hi
@@ -46,11 +46,11 @@ theorem bitsBE_mod' (W x : ℕ) : Graph.IR.bitsBE W (x % 2 ^ W) = Graph.IR.bitsB
 
 /-- Incrementing a counter. -/
 theorem carryOp_add_succ {W : ℕ} (x : ℕ) :
-    (carryOp addBit (Graph.IR.bitsBE W x) (List.replicate W false ++ [true]).tail).2 =
-      Graph.IR.bitsBE W (x + 1) := by
+    (carryOp addBit (Circuit.Component.bitsBE W x) (List.replicate W false ++ [true]).tail).2 =
+      Circuit.Component.bitsBE W (x + 1) := by
   rw [← bitsBE_mod' W (x + 1)]
   refine eq_bitsBE (by simp) ?_
-  rw [bitsVal_add _ _ (by simp), bitsVal_bitsBE, bitsVal_oneW, Graph.IR.length_bitsBE]
+  rw [bitsVal_add _ _ (by simp), bitsVal_bitsBE, bitsVal_oneW, Circuit.Component.length_bitsBE]
   exact (Nat.add_mod _ _ _).symm
 
 /-- A countdown decremented once more. -/
@@ -106,4 +106,4 @@ theorem countdown_zero {W l i : ℕ} {a : List Bool} (ha : a.length = W) (hl : l
     · simp only [decide_eq_decide, e, this]; omega
     · simp only [e, this]
 
-end SigabaNeo.IRMachines.ExpLUTWords
+end SigabaNeo.ComponentMachines.ExpLUTWords

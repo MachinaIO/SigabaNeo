@@ -29,7 +29,7 @@ parameters both the security parameter `κ` and an empty description of the univ
 
 The targets `t` of `correctness` and `attributeHiding` are fixed by a problem.
 
-The implementation graph supplies the costs of the algorithms.
+The implementation circuit supplies the costs of the algorithms.
 -/
 
 namespace SigabaNeo.Primitives

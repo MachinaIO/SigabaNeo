@@ -18,7 +18,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib Arch
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch
 
 theorem optionT_lift_pure_pmf {α : Type} (a : α) :
     (OptionT.lift (PMF.pure a) : NB α) = pure a := by
@@ -75,7 +75,7 @@ theorem run_key (env : String → ℕ) (F : String → List ℕ) (hF : KFits C F
           (decide (bpStates (C.oenv "S") (C.oenv "b")
             ((tableParse (C.oenv "S") (C.oenv "b") (C.oenv "kk") w).getD 1 []) (F "r.xb")
             (C.oenv "kk") ≠ 0)).toNat sv ≠ 0 then F "r.Kn" else F "r.zw")
-      (Node.run (rgraph C A kA a) kA HB (ownNode C "key") env (Eg C F ++ s.prefixed ap)) := by
+      (Node.run (rcircuit C A kA a) kA HB (ownNode C "key") env (Eg C F ++ s.prefixed ap)) := by
   obtain ⟨G1, e1, f1, k1, v1⟩ := run_keyHead C A kA a s env F hF w hw hL hq hql sv hsel
   rw [ownNode_key, Node.run_seq, Node.runAll_append, Node.runAll_append, e1, pure_bind]
   have hm := keyMid_not_written C

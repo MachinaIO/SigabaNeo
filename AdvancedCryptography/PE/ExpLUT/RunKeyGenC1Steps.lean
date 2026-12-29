@@ -13,7 +13,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGC1
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim AdvancedCryptography.ExpLUT.Arch
 
 /-- The buffers `keyMidC1` writes. -/
 def wl : List String := ["sB", "yk", "ck", "r1", "gk", "tg", "zk"]
@@ -43,9 +43,9 @@ theorem call_hasR {op : Op} {ps : List Size} {ins : List Ref} {out : Ref} {env :
     {s : Store} (hsafe : Safe impl κ (.call op ps ins [out]) env) (hs : Fits impl κ env s)
     {N K n o mm : ℕ} {f g : ℕ → RR N K} (hb : HasR N K s out.buf n f)
     (hidx : out.idx.eval κ env = o * N) (hom : o + mm ≤ n)
-    (hY : ∀ cs, op.ir.meaning (ps.map (·.eval κ env))
-          ((op.ir.inputs.zip ins).map fun q => rdRef κ s env q.2
-            (q.1.count.eval 0 (op.ir.env (ps.map (·.eval κ env))))) cs = [rlist N K mm g]) :
+    (hY : ∀ cs, op.component.meaning (ps.map (·.eval κ env))
+          ((op.component.inputs.zip ins).map fun q => rdRef κ s env q.2
+            (q.1.count.eval 0 (op.component.env (ps.map (·.eval κ env))))) cs = [rlist N K mm g]) :
     Good NF (fun s' => Fits impl κ env s' ∧ (∀ c, c ≠ out.buf → s'.lookup c = s.lookup c) ∧
       HasR N K s' out.buf n (patch f o mm g)) (Node.run impl κ H (.call op ps ins [out]) env s) :=
   good_mono NF (fun _ ⟨h1, h2, h3⟩ => ⟨h1, h2, hasR_wr hb (fun a ha => by rw [← hidx]; exact h3 a ha) hom⟩)
@@ -57,9 +57,9 @@ theorem call_full {op : Op} {ps : List Size} {ins : List Ref} {out : Ref} {env :
     {s : Store} (hsafe : Safe impl κ (.call op ps ins [out]) env) (hs : Fits impl κ env s)
     {N K mm : ℕ} {g : ℕ → RR N K} {a : Array ℕ} (ha : s.lookup out.buf = some a)
     (hz : a.size = mm * N) (hidx : out.idx.eval κ env = 0)
-    (hY : ∀ cs, op.ir.meaning (ps.map (·.eval κ env))
-          ((op.ir.inputs.zip ins).map fun q => rdRef κ s env q.2
-            (q.1.count.eval 0 (op.ir.env (ps.map (·.eval κ env))))) cs = [rlist N K mm g]) :
+    (hY : ∀ cs, op.component.meaning (ps.map (·.eval κ env))
+          ((op.component.inputs.zip ins).map fun q => rdRef κ s env q.2
+            (q.1.count.eval 0 (op.component.env (ps.map (·.eval κ env))))) cs = [rlist N K mm g]) :
     Good NF (fun s' => Fits impl κ env s' ∧ (∀ c, c ≠ out.buf → s'.lookup c = s.lookup c) ∧
       HasR N K s' out.buf mm g) (Node.run impl κ H (.call op ps ins [out]) env s) :=
   good_mono NF (fun _ ⟨h1, h2, h3⟩ => ⟨h1, h2, hasR_full ha hz (fun a' ha' => by
@@ -87,9 +87,9 @@ theorem call_hasR' {op : Op} {ps : List Size} {ins : List Ref} {out : Ref} {env 
     {N K n o mm : ℕ} {f g : ℕ → RR N K} (hb : HasR N K s out.buf n f)
     (hidx : out.idx.eval κ env = o * N) (hom : o + mm ≤ n) (pv : List ℕ)
     (hpv : ps.map (·.eval κ env) = pv)
-    (hY : ∀ cs, op.ir.meaning pv
-          ((op.ir.inputs.zip ins).map fun q => rdRef κ s env q.2
-            (q.1.count.eval 0 (op.ir.env pv))) cs = [rlist N K mm g]) :
+    (hY : ∀ cs, op.component.meaning pv
+          ((op.component.inputs.zip ins).map fun q => rdRef κ s env q.2
+            (q.1.count.eval 0 (op.component.env pv))) cs = [rlist N K mm g]) :
     Good NF (fun s' => Fits impl κ env s' ∧ (∀ c, c ≠ out.buf → s'.lookup c = s.lookup c) ∧
       HasR N K s' out.buf n (patch f o mm g)) (Node.run impl κ H (.call op ps ins [out]) env s) :=
   call_hasR impl κ H NF hc hsafe hs hb hidx hom (by rw [hpv]; exact hY)
@@ -101,9 +101,9 @@ theorem call_full' {op : Op} {ps : List Size} {ins : List Ref} {out : Ref} {env 
     {N K mm : ℕ} {g : ℕ → RR N K} {a : Array ℕ} (ha : s.lookup out.buf = some a)
     (hz : a.size = mm * N) (hidx : out.idx.eval κ env = 0) (pv : List ℕ)
     (hpv : ps.map (·.eval κ env) = pv)
-    (hY : ∀ cs, op.ir.meaning pv
-          ((op.ir.inputs.zip ins).map fun q => rdRef κ s env q.2
-            (q.1.count.eval 0 (op.ir.env pv))) cs = [rlist N K mm g]) :
+    (hY : ∀ cs, op.component.meaning pv
+          ((op.component.inputs.zip ins).map fun q => rdRef κ s env q.2
+            (q.1.count.eval 0 (op.component.env pv))) cs = [rlist N K mm g]) :
     Good NF (fun s' => Fits impl κ env s' ∧ (∀ c, c ≠ out.buf → s'.lookup c = s.lookup c) ∧
       HasR N K s' out.buf mm g) (Node.run impl κ H (.call op ps ins [out]) env s) :=
   call_full impl κ H NF hc hsafe hs ha hz hidx (by rw [hpv]; exact hY)
@@ -123,7 +123,7 @@ theorem safeAll_append {impl : Implementation} {κ : ℕ} {env : String → ℕ}
   | [], _, h => ⟨trivial, h⟩
   | _ :: l1, l2, h => ⟨⟨h.1, (safeAll_append l1 l2 h.2).1⟩, (safeAll_append l1 l2 h.2).2⟩
 
-theorem safe_C1 (S κ : ℕ) : SafeAll (explutGraph S) κ keyMidC1 (envG S κ) := by
+theorem safe_C1 (S κ : ℕ) : SafeAll (explutCircuit S) κ keyMidC1 (envG S κ) := by
   have h := safe_keyMid S κ
   rw [keyMid_split] at h
   exact (safeAll_append _ _ (safeAll_append _ _ h).1).2
@@ -147,7 +147,7 @@ theorem hkL : envG S κ "kL" = 2 ^ (dims S κ).b * ((dims S κ).mb + (dims S κ)
 theorem hod : envG S κ "od" = nMPK (dims S κ) κ - 2 := by
   have := envD_P S κ; rw [env_P] at this; omega
 
-/-- The sizes of the graph in terms of abstract dimensions `D`. -/
+/-- The sizes of the circuit in terms of abstract dimensions `D`. -/
 structure EnvOK (D : Dims) : Prop where
   N : envG S κ "N" = D.N
   K : envG S κ "K" = D.K

@@ -1,10 +1,10 @@
-import PE.ExpLUT.Graph
+import PE.ExpLUT.Circuit
 
 /-!
-# The named sizes of a graph, one definition at a time
+# The named sizes of a circuit, one definition at a time
 
 `Implementation.sizeEnv` folds the definitions of the named sizes into nested closures, so
-unfolding it on a graph with many sizes re-evaluates shared sizes exponentially often. Here
+unfolding it on a circuit with many sizes re-evaluates shared sizes exponentially often. Here
 `sizeEnv_of_lookup`: when every definition only mentions sizes defined before it and no name is
 defined twice (`envOK`, decidable), the value of a size is its definition evaluated in the whole
 environment. Every equation `env_X` of `PE.ExpLUT.Spec` is one rewrite with it.
@@ -12,7 +12,7 @@ environment. Every equation `env_X` of `PE.ExpLUT.Spec` is one rewrite with it.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo.Graph
+open SigabaNeo.Circuit
 
 /-- One step of `Implementation.sizeEnv`. -/
 def envStep (κ : ℕ) (env : String → ℕ) (p : String × Size) : String → ℕ :=
@@ -92,8 +92,8 @@ theorem sizeEnv_of_lookup {impl : Implementation} (hok : envOK [] impl.sizes = t
     impl.sizeEnv κ x = d.eval κ (impl.sizeEnv κ) :=
   foldl_envStep_lookup κ [] impl.sizes _ x d hok hl
 
-/-- The sizes of the ExpLUT graph are defined in order, each once. -/
-theorem envOK_explutGraph (S : ℕ) : envOK [] (explutGraph S).sizes = true := by
+/-- The sizes of the ExpLUT circuit are defined in order, each once. -/
+theorem envOK_explutCircuit (S : ℕ) : envOK [] (explutCircuit S).sizes = true := by
   have key : ∀ (seen : List String) (l : List (String × Size)),
       envOK seen (l.map fun d => if d.1 = "S" then (d.1, .const S) else d) =
         envOK seen (l.map fun d => if d.1 = "S" then (d.1, .const 0) else d) := by
@@ -105,7 +105,7 @@ theorem envOK_explutGraph (S : ℕ) : envOK [] (explutGraph S).sizes = true := b
       by_cases hx : x = "S"
       · simp only [List.map_cons, if_pos hx, envOK, Size.vars, ih]
       · simp only [List.map_cons, if_neg hx, envOK, ih]
-  unfold explutGraph
+  unfold explutCircuit
   rw [key]
   decide +kernel
 

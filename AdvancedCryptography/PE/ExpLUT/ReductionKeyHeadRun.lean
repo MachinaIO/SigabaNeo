@@ -16,7 +16,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib Arch Oracle
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch Oracle
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store)
 
@@ -25,7 +25,7 @@ theorem run_keyHead_full (env : String → ℕ) (F : String → List ℕ) (hF : 
     (w : List Bool) (hw : w.length ≤ C.L) (hL : C.L < 2 ^ C.W)
     (hq : F "r.q" = fit C.L (bitsToNats w)) (hql : F "r.ql" = [w.length % 2 ^ C.W]) (sv : ℕ)
     (hsel : F "r.sel" = [sv]) :
-    ∃ G, Node.runAll (rgraph C A kA a) kA HB (keyHead C) env (Eg C F ++ s.prefixed ap) =
+    ∃ G, Node.runAll (rcircuit C A kA a) kA HB (keyHead C) env (Eg C F ++ s.prefixed ap) =
         pure (Eg C G ++ s.prefixed ap) ∧ KFits C G ∧
       (∀ c, c ∉ ["r.vok", "r.tab", "r.mode", "r.zst", "r.ust", "r.out"] → G c = F c) ∧
       G "r.vok" = [vokV (tpOk (C.oenv "S") (C.oenv "b") (C.oenv "kk") w)
@@ -56,10 +56,10 @@ theorem run_keyHead_full (env : String → ℕ) (F : String → List ℕ) (hF : 
     rw [hq, hql, oenv_L, List.take_of_length_le (l := fit C.L (bitsToNats w)) (by simp)]
     exact tableWordRead C.L C.W w hw hL
   obtain ⟨e1, f1⟩ := call_det C A kA a s h1 hF [[tpOk (C.oenv "S") (C.oenv "b") (C.oenv "kk") w], T, M]
-    (by simp [IR.randAt, Arch.TableParse, Size.eval])
+    (by simp [Component.randAt, Arch.TableParse, Size.eval])
     (by
       simp (config := {decide := true}) only [Arch.TableParse, Size.eval, rdIns, List.map_cons,
-        List.map_nil, List.zip_cons_cons, List.zip_nil_left, IR.env, Arch.pt, Index.eval,
+        List.map_nil, List.zip_cons_cons, List.zip_nil_left, Component.env, Arch.pt, Index.eval,
         List.sum_nil, add_zero, List.drop_zero, List.lookup_cons, par, port, elem,
         List.getD_cons_zero, List.getD_cons_succ, Option.getD_some, List.lookup_nil,
         String.reduceBEq]
@@ -85,10 +85,10 @@ theorem run_keyHead_full (env : String → ℕ) (F : String → List ℕ) (hF : 
     [(List.range (C.oenv "kk" + 1)).map bp,
      (List.range (C.oenv "kk")).map (fun i => (bp i + C.oenv "S" * (F "r.xb").getD i 0) % 2 ^ C.oenv "b"),
      [o]]
-    (by simp [IR.randAt, BPRun, Size.eval])
+    (by simp [Component.randAt, BPRun, Size.eval])
     (by
       simp (config := {decide := true}) only [BPRun, Size.eval, rdIns, List.map_cons,
-        List.map_nil, List.zip_cons_cons, List.zip_nil_left, IR.env, Arch.pt, Index.eval,
+        List.map_nil, List.zip_cons_cons, List.zip_nil_left, Component.env, Arch.pt, Index.eval,
         List.sum_nil, add_zero, List.drop_zero, List.lookup_cons, par, port, elem,
         List.getD_cons_zero, List.getD_cons_succ, Option.getD_some, List.lookup_nil,
         String.reduceBEq]

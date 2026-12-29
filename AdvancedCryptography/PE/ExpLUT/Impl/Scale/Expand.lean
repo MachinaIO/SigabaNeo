@@ -22,10 +22,10 @@ A program on 40 tapes computes it without lengthening any word (`noGrow_expand`)
 * `expand`: `elemB` twice.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTScale
+namespace SigabaNeo.ComponentMachines.ExpLUTScale
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith
 
 /-! ### Words -/
 
@@ -534,4 +534,4 @@ theorem obl_expand : expand.Obl := by
     | apply Obl.loop
     | exact Obl.ifBit _ (Obl.prim _) (Obl.prim _) rfl
 
-end SigabaNeo.IRMachines.ExpLUTScale
+end SigabaNeo.ComponentMachines.ExpLUTScale

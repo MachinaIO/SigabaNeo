@@ -12,21 +12,21 @@ namespace AdvancedCryptography.ExpLUT.Arch
 
 namespace AutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.IRMachines.ExpLUTAut
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.ComponentMachines.ExpLUTAut
 open SigabaNeo.Lattices (gGen)
 
 /-- The binary word of `v` in `w` bits. -/
-abbrev bw (w v : ℕ) : List Bool := IR.bitsBE w v
+abbrev bw (w v : ℕ) : List Bool := Component.bitsBE w v
 
 /-- The parameter word of `v`. -/
-abbrev pw (v : ℕ) : List Bool := IR.bitsBE (Nat.size v) v
+abbrev pw (v : ℕ) : List Bool := Component.bitsBE (Nat.size v) v
 
 abbrev rep (n : ℕ) (b : Bool := true) : List Bool := List.replicate n b
 
 theorem bitsVal_pw (v : ℕ) : bitsVal (pw v) = v := bitsVal_bitsBE_size v
 
-theorem length_bw (w v : ℕ) : (bw w v).length = w := IR.length_bitsBE w v
+theorem length_bw (w v : ℕ) : (bw w v).length = w := Component.length_bitsBE w v
 
 theorem bitsVal_bw {w v : ℕ} (h : v < 2 ^ w) : bitsVal (bw w v) = v := by
   rw [bitsVal_bitsBE, Nat.mod_eq_of_lt h]
@@ -39,7 +39,7 @@ theorem run_setQ (t : Tape.Store 59) {N : ℕ} (h1 : t 1 = pw N) :
     run setQ t = Function.update (Function.update t 12 (bw (Nat.size N + 3) (2 * N))) 13
       (bw (Nat.size N + 3) 1) := by
   have e1 : (false :: false :: (pw N ++ [false])) = bw (Nat.size N + 3) (2 * N) :=
-    eq_bitsBE (by simp [IR.length_bitsBE]) (by
+    eq_bitsBE (by simp [Component.length_bitsBE]) (by
       rw [bitsVal_cons_false, bitsVal_cons_false, bitsVal_append_one, bitsVal_pw]; simp)
   have e2 : List.replicate (Nat.size N + 2) false ++ [true] = bw (Nat.size N + 3) 1 :=
     eq_bitsBE (by simp) (by rw [bitsVal_rep_append]; rfl)
@@ -47,7 +47,7 @@ theorem run_setQ (t : Tape.Store 59) {N : ℕ} (h1 : t 1 = pw N) :
     Function.update_self, Function.update_idem, h1, Function.update_of_ne (show (13 : Fin 59) ≠ 12 by decide)]
   rw [← e1, ← e2]
   have hl : (false :: false :: (pw N ++ [false])).length = Nat.size N + 3 := by
-    simp [IR.length_bitsBE]
+    simp [Component.length_bitsBE]
   rw [hl, List.tail_replicate]
   rfl
 
@@ -179,10 +179,10 @@ theorem run_cloop_tail {k : ℕ} {C S x : Fin k} (hCx : C ≠ x) (s : Tape.Store
 /-! ### The exponent bits -/
 
 theorem pw_eq_nil {v : ℕ} : pw v = [] ↔ v = 0 := by
-  rw [← List.length_eq_zero_iff, IR.length_bitsBE, Nat.size_eq_zero]
+  rw [← List.length_eq_zero_iff, Component.length_bitsBE, Nat.size_eq_zero]
 
 theorem tail_pw_eq_nil {v : ℕ} (hv : v ≠ 0) : (pw v).tail = [] ↔ v = 1 := by
-  rw [← List.length_eq_zero_iff, List.length_tail, IR.length_bitsBE]
+  rw [← List.length_eq_zero_iff, List.length_tail, Component.length_bitsBE]
   constructor
   · intro h
     have h1 : Nat.size v ≤ 1 := by omega
@@ -193,7 +193,7 @@ theorem tail_pw_eq_nil {v : ℕ} (hv : v ≠ 0) : (pw v).tail = [] ↔ v = 1 := 
 
 theorem pad_eq_bw {W j : ℕ} :
     false :: (List.replicate (Nat.size j) false ++ pw W) = bw (Nat.size W + Nat.size j + 1) W :=
-  eq_bitsBE (by simp [IR.length_bitsBE]; omega) (by
+  eq_bitsBE (by simp [Component.length_bitsBE]; omega) (by
     rw [bitsVal_cons_false]
     induction Nat.size j with
     | zero => simp [bitsVal_pw]
@@ -394,9 +394,9 @@ theorem run_setG1 (t : Tape.Store 59) {N W : ℕ} (hN : 1 ≤ N) (h1 : t 1 = pw 
     simp only [seqs, run_seq, run_copy]
     rw [run_cloop_tail (by decide) _ (by simp [h29])]
     simp only [run_tail, run_ifBlank, Function.update_self, Function.update_apply, Fin.reduceEq,
-      ite_false, ite_true, h1, h3, IR.length_bitsBE, List.tail_drop]
+      ite_false, ite_true, h1, h3, Component.length_bitsBE, List.tail_drop]
     by_cases hs : Nat.size W ≤ Nat.size N + 1
-    · rw [if_pos (List.drop_eq_nil_of_le (by rw [IR.length_bitsBE]; exact hs))]
+    · rw [if_pos (List.drop_eq_nil_of_le (by rw [Component.length_bitsBE]; exact hs))]
       rw [run_divG _ (w := Nat.size N + 2) (W := W) (N := N) (by omega)
         (by have := two_mul_lt_size N; have : 2 ^ (Nat.size N + 1) ≤ 2 ^ (Nat.size N + 2 + 1) :=
           Nat.pow_le_pow_right (by norm_num) (by omega); omega)
@@ -404,7 +404,7 @@ theorem run_setG1 (t : Tape.Store 59) {N W : ℕ} (hN : 1 ≤ N) (h1 : t 1 = pw 
         (by simp [h13]) (by simp [h26]) (by simp [h33]) (by simp [h34]) (by simp [h35])]
       simp only [run_clear, gGen]
       funext i; simp only [Function.update_apply]; split_ifs <;> simp_all
-    · rw [if_neg (by rw [List.drop_eq_nil_iff, IR.length_bitsBE]; exact hs)]
+    · rw [if_neg (by rw [List.drop_eq_nil_iff, Component.length_bitsBE]; exact hs)]
       have hbig : 2 * N < W := lt_of_lt_of_le (two_mul_lt_size N)
         (Nat.lt_size.mp (by omega))
       have : gGen N W = 1 := by simp [gGen, Nat.div_eq_of_lt hbig]

@@ -1,6 +1,6 @@
 import PE.ExpLUT.Impl.Arith.RingLoops
 import PE.ExpLUT.Impl.Arith.Rep
-import SigabaNeoStd.Machines.IRMachine.Unary
+import SigabaNeoStd.Machines.ComponentMachine.Unary
 
 /-!
 # A vector-matrix product of ring elements
@@ -22,9 +22,9 @@ The result (`run_prog`) holds for `n, N, K > 0` and any `m`. The time is
 `Θ((m n N K)² N + (n N K)²)` (`exactTime_prog_le`, `le_exactTime_prog`).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTArith.VecMat
+namespace SigabaNeo.ComponentMachines.ExpLUTArith.VecMat
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines.ExpLUTArith
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines.ExpLUTArith
 
 /-! ### The program -/
 
@@ -233,7 +233,7 @@ theorem run_canP (s : Store 40) (hblank : ∀ i : Fin 40, 6 ≤ i.val → s i = 
     (hn : 0 < n) (hN : 0 < N) (hK : 0 < K) (h4 : (s 4).length = m * (N * K))
     (h5 : (s 5).length = m * (n * (N * K))) :
     run canP (storeL s m n N K) 28 = (List.range (n * N)).flatMap fun e =>
-      IR.bitsBE K (canonV K (blk K e (yF m n N K (s 4) (s 5)))) := by
+      Component.bitsBE K (canonV K (blk K e (yF m n N K (s 4) (s 5)))) := by
   have hyl := length_yF hn hN hK h4 h5
   set t := Function.update (storeL s m n N K) 37 (storeL s m n N K 6)
   have tv : ∀ i : Fin 40, i ≠ 28 → i ≠ 37 → t i = storeS s m n N K i := fun i a b => by
@@ -275,7 +275,7 @@ theorem run_prog (s : Store 40) (hblank : ∀ i : Fin 40, 6 ≤ i.val → s i = 
     (h4 : (s 4).length = m * (N * K)) (h5 : (s 5).length = m * (n * (N * K)))
     (i : Fin 40) (hi : 4 ≤ i.val) :
     run prog s i = if i.val = 4 then (List.range (n * N)).flatMap (fun e =>
-      IR.bitsBE K (canonV K (blk K e (yF m n N K (s 4) (s 5))))) else [] := by
+      Component.bitsBE K (canonV K (blk K e (yF m n N K (s 4) (s 5))))) else [] := by
   have hs := run_setup s hblank h0 h1 h2 h3
   simp only [run_seqs_cons, run_seqs_nil] at hs
   simp only [prog, run_seqs_cons, run_seqs_nil, hs, run_outer_S s hblank hn hN hK h4 h5,
@@ -798,4 +798,4 @@ theorem obp_prog : ObP pubP prog := by
     rcases ht with rfl | rfl | rfl | rfl | rfl <;> exact preserves_of_preservesB rfl
   · simp only [finP, seqs]; obp_tac
 
-end SigabaNeo.IRMachines.ExpLUTArith.VecMat
+end SigabaNeo.ComponentMachines.ExpLUTArith.VecMat

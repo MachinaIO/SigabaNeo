@@ -11,7 +11,7 @@ positive index `κ = t + 1` and dimensions `D = dims S κ`, have the laws `CLaws
 `PE.ExpLUT.Words`:
 
 * `setup` outputs the words of `(mpk, msk) ← ν` for some law `ν` whose support lies in the support
-  of the scheme's `setupLaw` with the trapdoor law `χT` (the graph draws its uniform ring elements
+  of the scheme's `setupLaw` with the trapdoor law `χT` (the circuit draws its uniform ring elements
   from `unifRingLaw`, so `ν` is not `setupLaw` itself);
 * `keyGen` on a master secret key word and a table word: `keyGenLaw` (one try of box rejection,
   the zero key on an abort), output `skWord msk.mpk k`;

@@ -1,4 +1,4 @@
-import SigabaNeoStd.Machines.IRMachine.Basic
+import SigabaNeoStd.Machines.ComponentMachine.Basic
 
 /-!
 # The dimensions of the `ParseInst` machine as formulas
@@ -16,13 +16,13 @@ Facts for the machine computing them in unary (`ExpLUTParse.DimsProg`):
 * `clog_succ_eq_size`: `⌈log₂ (k + 1)⌉` is the bit length of `k`;
 * `addrF_cons`: on a word `true :: t` of value `S`,
   `addrF S = 8 + |t| + (if bitsVal t = 0 then 0 else 1)`; `addrF_zero`;
-* `bitsBE_size_shape`: the word `IR.bitsBE (Nat.size S) S` is `[]` or starts with `true`;
+* `bitsBE_size_shape`: the word `Component.bitsBE (Nat.size S) S` is `[]` or starts with `true`;
 * `DimBounds`: every quantity the machine builds is at most `RF S k`.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
-open SigabaNeo.Tape SigabaNeo.Graph
+open SigabaNeo.Tape SigabaNeo.Circuit
 
 /-- `⌈log₂ (256 S)⌉`: the address bits. -/
 def addrF (S : ℕ) : ℕ := Nat.clog 2 (S * 256)
@@ -79,17 +79,17 @@ theorem addrF_cons (t : List Bool) :
 
 /-- The binary word of `S` (no leading zeros) is empty or starts with `true`. -/
 theorem bitsBE_size_shape (S : ℕ) :
-    (S = 0 ∧ IR.bitsBE (Nat.size S) S = []) ∨
-      (0 < S ∧ ∃ t, IR.bitsBE (Nat.size S) S = true :: t) := by
+    (S = 0 ∧ Component.bitsBE (Nat.size S) S = []) ∨
+      (0 < S ∧ ∃ t, Component.bitsBE (Nat.size S) S = true :: t) := by
   rcases Nat.eq_zero_or_pos S with rfl | hS
-  · left; simp [IR.bitsBE]
+  · left; simp [Component.bitsBE]
   · right
     refine ⟨hS, ?_⟩
     have hv := bitsVal_bitsBE_size S
-    have hl : (IR.bitsBE (Nat.size S) S).length = Nat.size S := IR.length_bitsBE _ _
+    have hl : (Component.bitsBE (Nat.size S) S).length = Nat.size S := Component.length_bitsBE _ _
     have hpos : 0 < Nat.size S := Nat.size_pos.mpr hS
     have hlow : 2 ^ (Nat.size S - 1) ≤ S := Nat.lt_size.mp (by omega)
-    generalize IR.bitsBE (Nat.size S) S = w at hv hl
+    generalize Component.bitsBE (Nat.size S) S = w at hv hl
     match w, hl with
     | [], hl => simp at hl; omega
     | true :: t, _ => exact ⟨t, rfl⟩
@@ -140,4 +140,4 @@ theorem dim_bounds (S k : ℕ) :
   · unfold mbF; omega
   · exact Nat.le_mul_of_pos_left _ hK1
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

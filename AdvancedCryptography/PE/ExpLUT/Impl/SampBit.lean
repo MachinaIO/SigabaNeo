@@ -13,20 +13,20 @@ tape and shifts in, per element, `0^{K−1}` and the coin (or `0` when `K = 1`),
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTSamp
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTSamp
 
 /-! ### The words of the elements -/
 
 theorem bitsBE_one_bool (A : ℕ) (b : Bool) :
-    IR.bitsBE (A + 1) b.toNat = rp false A ++ [b] := by
+    Component.bitsBE (A + 1) b.toNat = rp false A ++ [b] := by
   induction A with
   | zero => cases b <;> rfl
   | succ A ih =>
     rw [bitsBE_succ_of_lt (by cases b <;> simp <;> exact Nat.one_lt_two_pow (by omega)), ih]
     rfl
 
-theorem flatMap_zeros (B K : ℕ) : (List.replicate B 0).flatMap (IR.bitsBE K) = rp false (B * K) := by
+theorem flatMap_zeros (B K : ℕ) : (List.replicate B 0).flatMap (Component.bitsBE K) = rp false (B * K) := by
   induction B with
   | zero => simp
   | succ B ih =>
@@ -34,7 +34,7 @@ theorem flatMap_zeros (B K : ℕ) : (List.replicate B 0).flatMap (IR.bitsBE K) =
     simp only [rp, List.replicate_append_replicate]
 
 theorem elem_word (N K : ℕ) (hN : 1 ≤ N) (hK : 1 ≤ K) (b : Bool) :
-    (rcoefs N K (SigabaNeo.Lattices.bitVal b)).flatMap (IR.bitsBE K) = elemW N K b := by
+    (rcoefs N K (SigabaNeo.Lattices.bitVal b)).flatMap (Component.bitsBE K) = elemW N K b := by
   obtain ⟨B, rfl⟩ := Nat.exists_eq_add_of_le' hN
   have hc : ∀ i : Fin (B + 1), ((SigabaNeo.Lattices.bitVal b : RR (B + 1) K).coeffs i) =
       if (i : ℕ) = 0 then (if b then 1 else 0) else 0 := by
@@ -78,7 +78,7 @@ theorem elem_word (N K : ℕ) (hN : 1 ≤ N) (hK : 1 ≤ K) (b : Bool) :
 theorem words_eq (n N K : ℕ) (hN : 1 ≤ N) (hK : 1 ≤ K) (l l' : List Bool) (hl : l.length = n) :
     wordsW N K l n =
       (rlist N K n fun r => SigabaNeo.Lattices.bitVal (Samplers.bit (l ++ l') r)).flatMap
-        (IR.bitsBE K) := by
+        (Component.bitsBE K) := by
   rw [rlist, List.flatMap_assoc, wordsW]
   apply List.flatMap_congr
   intro r hr
@@ -93,13 +93,13 @@ theorem inputStore_Bit (n N K : ℕ) : SampleBit.inputStore 20 [n, N, K] [] = T0
   funext i; fin_cases i <;> rfl
 
 theorem cut3_outputStore_Bit (n N K : ℕ) (y : List ℕ) (a b c : List Bool) :
-    IRMachines.cut 3 (SampleBit.outputStore 20 [n, N, K] [y]) =
-      IRMachines.cut 3 (ofList [a, b, c, y.flatMap (IR.bitsBE K)] : Tape.Store 20) := by
+    ComponentMachines.cut 3 (SampleBit.outputStore 20 [n, N, K] [y]) =
+      ComponentMachines.cut 3 (ofList [a, b, c, y.flatMap (Component.bitsBE K)] : Tape.Store 20) := by
   funext i
-  simp only [IRMachines.cut]
+  simp only [ComponentMachines.cut]
   split_ifs with h
-  · have : ∀ j : ℕ, 3 ≤ j → ([[], [], [], y.flatMap (IR.bitsBE K)] : List (List Bool)).getD j [] =
-        ([a, b, c, y.flatMap (IR.bitsBE K)] : List (List Bool)).getD j [] := by
+  · have : ∀ j : ℕ, 3 ≤ j → ([[], [], [], y.flatMap (Component.bitsBE K)] : List (List Bool)).getD j [] =
+        ([a, b, c, y.flatMap (Component.bitsBE K)] : List (List Bool)).getD j [] := by
       intro j hj
       match j, hj with
       | 3, _ => rfl
@@ -131,7 +131,7 @@ theorem postB_props : postB.WF ∧ postB.CoinFree ∧ postB.Obl := by
       | (refine Obl.ifBit _ ?_ ?_ rfl)
 
 theorem implements_Bit :
-    (toIR (sampMachine preB 11 10 postB)).Implements SampleBit
+    (toComponent (sampMachine preB 11 10 postB)).Implements SampleBit
       (sampSteps SampleBit preB 11 postB mBit) := by
   obtain ⟨pwf, pcf, pobl⟩ := postB_props
   refine implements_samp SampleBit rfl preB postB (by decide) wf_preB coinFree_preB pwf pcf mBit
@@ -168,7 +168,7 @@ theorem implements_Bit :
     simp only [List.length_cons, List.length_nil] at *
     set n := ps.getD 0 0; set N := ps.getD 1 0; set K := ps.getD 2 0
     simp only [mBit, List.getD_cons_zero, List.getD_cons_succ] at hl
-    show IRMachines.cut 3 _ = IRMachines.cut 3 _
+    show ComponentMachines.cut 3 _ = ComponentMachines.cut 3 _
     rw [show SampleBit.meaning [n, N, K] [] (l ++ l') =
       [rlist N K n fun r => SigabaNeo.Lattices.bitVal (Samplers.bit (l ++ l') r)] from rfl,
       cut3_outputStore_Bit n N K _ (Wb n) (Wb N) (Wb K)]
@@ -182,13 +182,13 @@ theorem implements_Bit :
         · subst hi; rfl
         · simp [hi], (postB_zero hz).1]
       have : (rlist N K n fun r => SigabaNeo.Lattices.bitVal (Samplers.bit ([] ++ l') r)).flatMap
-          (IR.bitsBE K) = [] := by
+          (Component.bitsBE K) = [] := by
         rcases hz with h | h | h
         · simp [rlist, h]
         · simp [rlist, rcoefs, h]
-        · simp [h, IR.bitsBE]
+        · simp [h, Component.bitsBE]
       rw [this]
-      funext i; simp only [IRMachines.cut]; split_ifs with h
+      funext i; simp only [ComponentMachines.cut]; split_ifs with h
       · simp only [T0, ofList_apply]
         match i, h with
         | ⟨3, _⟩, _ => rfl
@@ -274,7 +274,7 @@ noncomputable def SampleBit.tm : Impl SampleBit where
   label := "tm"
   cost := bitCost
   steps := sampSteps SampleBit preB 11 postB mBit
-  size := (toIR (sampMachine preB 11 10 postB)).descLen
+  size := (toComponent (sampMachine preB 11 10 postB)).descLen
   shaped := SampleBit.shaped
   machine := ⟨_, implements_Bit, by decide, le_rfl⟩
   tight := tight_Bit

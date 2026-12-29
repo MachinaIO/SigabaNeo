@@ -13,9 +13,9 @@ their time from below.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.Graph.Ops.LogicTM SigabaNeo.IRMachines.ExpLUTRing
-open SigabaNeo.IRMachines.ExpLUTBox SigabaNeo.IRMachines.ExpLUTWords Cslib Turing
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.Circuit.Ops.LogicTM SigabaNeo.ComponentMachines.ExpLUTRing
+open SigabaNeo.ComponentMachines.ExpLUTBox SigabaNeo.ComponentMachines.ExpLUTWords Cslib Turing
 
 namespace MonoMulTM
 
@@ -105,7 +105,7 @@ theorem maxLen_G (B : Bs) (j : ℕ) (hj : j ≤ B.N) : maxLen (G B j) ≤ Mu B :
   simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hx
   rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  all_goals simp only [Mu, List.length_replicate, IR.length_bitsBE, List.length_cons,
+  all_goals simp only [Mu, List.length_replicate, Component.length_bitsBE, List.length_cons,
     List.length_nil, Bs.W] <;> omega
 
 theorem lenBound_rbody (L : ℕ) : lenBound rbody L ≤ 2 * L + 10 := by

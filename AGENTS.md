@@ -6,8 +6,8 @@ See the [overview](README.md) and [verification guide](docs/VERIFICATION.md).
 - Use ordinary Lake packages and Lean modules. Projects own their sources, proofs and notes.
   Follow the project's review policy. Coordination and publication belong to the caller.
 - Keep the trusted vocabulary and checker in `SigabaNeo/Trusted`. Preserve the DSL in
-  `SigabaNeoDSL` and the standard library in `SigabaNeoStd`. Generic graph code (IRs, their
-  implementations and reports) belongs in `SigabaNeoStd/Graph`, generic tape-machine code in
+  `SigabaNeoDSL` and the standard library in `SigabaNeoStd`. Generic circuit code (Components, their
+  implementations and reports) belongs in `SigabaNeoStd/Circuit`, generic tape-machine code in
   `SigabaNeoStd/Machines`. Put only `sigaba primitive` declarations in `SigabaNeoStd/Primitives`.
   Keep scheme-specific code with its implementation, such as `SigabaNeoStd/Lattices/PKE/Regev`
   or `AdvancedCryptography/PE/ExpLUT`.
@@ -24,3 +24,15 @@ See the [overview](README.md) and [verification guide](docs/VERIFICATION.md).
   commit messages, branch names and review material.
 - The optional documentation skill has one source under `plugin/skills/sigaba/`. Edit it directly.
   Core and the CLI must work without that directory or a client installation.
+
+## NanoClimb
+
+1. Follow the [adapter guide](experiments/nanoclimb/README.md). Initialize a fresh run with
+   `experiments/nanoclimb/init.py` and fix the project, submission, problem, algorithm order
+   and positive κ. Run `nanoclimb eval --cd "$run"` to record the baseline before starting workers.
+2. Review the staged sources and brief before sending them to the chosen provider. Use
+   `run --no-apply` with the requested worker and budget limits. Keep the run directory for
+   its build cache and history. Inspect `status` and `eval --best` with the same `--cd "$run"`.
+3. Compare exact NAND vectors in priority order. Review the winning diff, apply the selected
+   files from `.nanoclimb/best/` to a copy of the project and run the layout check and
+   `sigaba verify` there. Report the proof verdict separately from the search score.

@@ -15,7 +15,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
 
 /-! ### The values -/
 
@@ -241,7 +241,7 @@ variable (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store)
 theorem bodyC_run (env : String → ℕ) {t xv : ℕ} (ht : t < C.κ) {F : String → List ℕ}
     {σ : SB → ℕ → Rg C.D} (hrep : SRep C F σ) (hx : ((F "r.xb2").drop t).take 1 = [xv])
     (hxv : xv < 256) :
-    ∃ F', Node.run (rgraph C A kA a) kA HB (.seq (bodyCn C)) (bindVar env "t" t)
+    ∃ F', Node.run (rcircuit C A kA a) kA HB (.seq (bodyCn C)) (bindVar env "t" t)
         (Eg C F ++ s.prefixed ap) = pure (Eg C F' ++ s.prefixed ap) ∧
       ∃ σ', SRep C F' σ' ∧ CF C.D C.κ C.S xv t σ σ' ∧
         ∀ x, (∀ b : SB, b.name ≠ x) → F' x = F x := by

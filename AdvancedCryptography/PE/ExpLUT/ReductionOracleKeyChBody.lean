@@ -16,7 +16,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph Arch
+open SigabaNeo SigabaNeo.Circuit Arch
 
 variable (C : Consts)
 

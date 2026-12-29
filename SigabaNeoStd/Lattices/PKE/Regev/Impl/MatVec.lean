@@ -27,9 +27,9 @@ last row at the end of `e`, which then holds `b`. Every step sweeps all tapes, s
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines MatTM
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines MatTM
 
 namespace MatVecTM
 
@@ -68,33 +68,33 @@ theorem bitsVal_replicate_false (w : ℕ) : bitsVal (List.replicate w false) = 0
   | zero => rfl
   | succ w ih => simp [List.replicate_succ, ih]
 
-theorem bitsBE_zero (w : ℕ) : IR.bitsBE w 0 = List.replicate w false :=
+theorem bitsBE_zero (w : ℕ) : Component.bitsBE w 0 = List.replicate w false :=
   (eq_bitsBE (by simp) (bitsVal_replicate_false w)).symm
 
 /-! ### One column -/
 
-theorem run_colBody (s : Tape.Store 18) (hC : s 16 = []) (hP : s 11 = IR.bitsBE (s 6).length 0)
-    (hS : s 12 = IR.bitsBE (s 6).length 0) (hA : (s 10).length = (s 6).length)
+theorem run_colBody (s : Tape.Store 18) (hC : s 16 = []) (hP : s 11 = Component.bitsBE (s 6).length 0)
+    (hS : s 12 = Component.bitsBE (s 6).length 0) (hA : (s 10).length = (s 6).length)
     (h4 : (s 6).length ≤ (s 4).length) (h9 : (s 6).length ≤ (s 9).length) :
     run colBody s = Function.update (Function.update (Function.update s
-      10 (IR.bitsBE (s 6).length ((bitsVal (s 10) + bitsVal ((s 4).take (s 6).length) *
+      10 (Component.bitsBE (s 6).length ((bitsVal (s 10) + bitsVal ((s 4).take (s 6).length) *
         bitsVal ((s 9).take (s 6).length)) % 2 ^ (s 6).length)))
       9 (rot (s 6).length (s 9))) 4 (rot (s 6).length (s 4)) := by
   set w := (s 6).length with hw
   simp only [colBody, run_seq]
-  rw [run_loadB (by decide) (by decide) (by decide) s hC (by rw [hS, IR.length_bitsBE]) h4]
+  rw [run_loadB (by decide) (by decide) (by decide) s hC (by rw [hS, Component.length_bitsBE]) h4]
   rw [run_hornerB (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) _
     (by simp [hC]) (by simp [hP, ← hw]) (by simp [← hw, h4]) (by simp [← hw, h9])]
   simp only [add, run_prim, Prim.apply, run_setZero, Function.update_apply, Fin.reduceEq,
     ite_false, ite_true, ← hw]
-  have hv : bitsVal (carryOp addBit (s 10) (IR.bitsBE w (bitsVal ((s 4).take w) *
+  have hv : bitsVal (carryOp addBit (s 10) (Component.bitsBE w (bitsVal ((s 4).take w) *
       bitsVal ((s 9).take w) % 2 ^ w))).2 = (bitsVal (s 10) + bitsVal ((s 4).take w) *
         bitsVal ((s 9).take w)) % 2 ^ w := by
     rw [bitsVal_add _ _ (by simp [hA]), bitsVal_bitsBE, Nat.mod_mod, hA, Nat.add_mod_mod]
-  have hl2 : (carryOp addBit (s 10) (IR.bitsBE w (bitsVal ((s 4).take w) *
+  have hl2 : (carryOp addBit (s 10) (Component.bitsBE w (bitsVal ((s 4).take w) *
       bitsVal ((s 9).take w) % 2 ^ w))).2.length = w := by simp [hA]
   have h4' : ((s 4).take w).length = w := by simp; omega
-  rw [eq_bitsBE hl2 hv, IR.length_bitsBE, h4', ← bitsBE_zero, ← hP]
+  rw [eq_bitsBE hl2 hv, Component.length_bitsBE, h4', ← bitsBE_zero, ← hP]
   clear hv hl2 h4'
   funext t
   simp only [Function.update_apply]
@@ -107,24 +107,24 @@ def dot (w : ℕ) (x y : List Bool) (n : ℕ) : ℕ :=
   ∑ j ∈ Finset.range n, bitsVal ((x.drop (j * w)).take w) * bitsVal ((y.drop (j * w)).take w)
 
 theorem run_cols (t : Tape.Store 18) (h15 : t 15 = []) (h16 : t 16 = [])
-    (hP : t 11 = IR.bitsBE (t 6).length 0) (hS : t 12 = IR.bitsBE (t 6).length 0)
+    (hP : t 11 = Component.bitsBE (t 6).length 0) (hS : t 12 = Component.bitsBE (t 6).length 0)
     (hA : (t 10).length = (t 6).length) (h4 : (t 4).length = (t 7).length * (t 6).length)
     (h9 : (t 7).length * (t 6).length ≤ (t 9).length) :
     run (cloop 15 7 colBody) t = Function.update (Function.update (Function.update t
-      10 (IR.bitsBE (t 6).length ((bitsVal (t 10) + dot (t 6).length (t 4) (t 9) (t 7).length) %
+      10 (Component.bitsBE (t 6).length ((bitsVal (t 10) + dot (t 6).length (t 4) (t 9) (t 7).length) %
         2 ^ (t 6).length))) 9 (rot ((t 7).length * (t 6).length) (t 9))) 4 (t 4) := by
   set w := (t 6).length with hw
   set n := (t 7).length with hn
   let H : ℕ → Tape.Store 18 := fun j => Function.update (Function.update (Function.update t
-    10 (IR.bitsBE w ((bitsVal (t 10) + dot w (t 4) (t 9) j) % 2 ^ w))) 9 (rot (j * w) (t 9)))
+    10 (Component.bitsBE w ((bitsVal (t 10) + dot w (t 4) (t 9) j) % 2 ^ w))) 9 (rot (j * w) (t 9)))
     4 (rot (j * w) (t 4))
   have hH : H n = Function.update (Function.update (Function.update t
-      10 (IR.bitsBE w ((bitsVal (t 10) + dot w (t 4) (t 9) n) % 2 ^ w))) 9
+      10 (Component.bitsBE w ((bitsVal (t 10) + dot w (t 4) (t 9) n) % 2 ^ w))) 9
       (rot (n * w) (t 9))) 4 (t 4) := by
     simp only [H, ← h4, rot_length]
   rw [← hH]
   refine run_cloop 15 7 _ H t ?_ (by simp [H, h15]) fun j hj v => ?_
-  · have : IR.bitsBE w ((bitsVal (t 10) + dot w (t 4) (t 9) 0) % 2 ^ w) = t 10 := by
+  · have : Component.bitsBE w ((bitsVal (t 10) + dot w (t 4) (t 9) 0) % 2 ^ w) = t 10 := by
       rw [dot, Finset.sum_range_zero, Nat.add_zero, Nat.mod_eq_of_lt (hA ▸ bitsVal_lt _),
         bitsBE_bitsVal hA]
     simp [H, this, rot_zero]
@@ -136,7 +136,7 @@ theorem run_cols (t : Tape.Store 18) (h15 : t 15 = []) (h16 : t 16 = [])
     (by simp [H, ← hw]) (by simp [H, ← hw, l4]; omega) (by simp [H, ← hw, l9]; omega)]
   have e6 : (Function.update (H j) 15 v) 6 = t 6 := by simp [H]
   have e10 : (Function.update (H j) 15 v) 10 =
-      IR.bitsBE w ((bitsVal (t 10) + dot w (t 4) (t 9) j) % 2 ^ w) := by simp [H]
+      Component.bitsBE w ((bitsVal (t 10) + dot w (t 4) (t 9) j) % 2 ^ w) := by simp [H]
   have e9 : (Function.update (H j) 15 v) 9 = rot (j * w) (t 9) := by simp [H]
   have e4 : (Function.update (H j) 15 v) 4 = rot (j * w) (t 4) := by simp [H]
   rw [e6, ← hw, e10, e9, e4, take_rot (by omega), take_rot (by omega), rot_rot (by omega),
@@ -152,13 +152,13 @@ theorem run_cols (t : Tape.Store 18) (h15 : t 15 = []) (h16 : t 16 = [])
 /-! ### The rows -/
 
 theorem run_rowBody (u : Tape.Store 18) (h13 : u 13 = []) (h15 : u 15 = []) (h16 : u 16 = [])
-    (hP : u 11 = IR.bitsBE (u 6).length 0) (hS : u 12 = IR.bitsBE (u 6).length 0)
+    (hP : u 11 = Component.bitsBE (u 6).length 0) (hS : u 12 = Component.bitsBE (u 6).length 0)
     (hA : (u 10).length = (u 6).length) (h5 : (u 6).length ≤ (u 5).length)
     (h4 : (u 4).length = (u 7).length * (u 6).length)
     (h9 : (u 7).length * (u 6).length ≤ (u 9).length) :
     run rowBody u = Function.update (Function.update (Function.update u
       5 ((u 5).drop (u 6).length ++ u 10))
-      10 (IR.bitsBE (u 6).length ((bitsVal ((u 5).take (u 6).length) +
+      10 (Component.bitsBE (u 6).length ((bitsVal ((u 5).take (u 6).length) +
         dot (u 6).length (u 4) (u 9) (u 7).length) % 2 ^ (u 6).length)))
       9 (rot ((u 7).length * (u 6).length) (u 9)) := by
   simp only [rowBody, run_seq]
@@ -175,7 +175,7 @@ theorem run_rowBody (u : Tape.Store 18) (h13 : u 13 = []) (h15 : u 15 = []) (h16
 `i`. -/
 def cw (s : Tape.Store 18) : ℕ → List Bool
   | 0 => s 10
-  | i + 1 => IR.bitsBE (s 6).length ((bitsVal (((s 5).drop (i * (s 6).length)).take (s 6).length) +
+  | i + 1 => Component.bitsBE (s 6).length ((bitsVal (((s 5).drop (i * (s 6).length)).take (s 6).length) +
       dot (s 6).length (s 4) (rot (i * ((s 7).length * (s 6).length)) (s 9)) (s 7).length) %
         2 ^ (s 6).length)
 
@@ -189,8 +189,8 @@ def eRow (s : Tape.Store 18) (i : ℕ) : List Bool :=
   (s 5).drop (i * (s 6).length) ++ (List.range i).flatMap (cw s)
 
 theorem run_rowLoop (s : Tape.Store 18) (h13 : s 13 = []) (h14 : s 14 = []) (h15 : s 15 = [])
-    (h16 : s 16 = []) (hP : s 11 = IR.bitsBE (s 6).length 0)
-    (hS : s 12 = IR.bitsBE (s 6).length 0) (hA : (s 10).length = (s 6).length)
+    (h16 : s 16 = []) (hP : s 11 = Component.bitsBE (s 6).length 0)
+    (hS : s 12 = Component.bitsBE (s 6).length 0) (hA : (s 10).length = (s 6).length)
     (h5 : (s 5).length = (s 8).length * (s 6).length)
     (h4 : (s 4).length = (s 7).length * (s 6).length)
     (h9 : (s 9).length = (s 8).length * ((s 7).length * (s 6).length)) :
@@ -235,7 +235,7 @@ theorem run_rowLoop (s : Tape.Store 18) (h13 : s 13 = []) (h14 : s 14 = []) (h15
     rw [show i * w + w = (i + 1) * w by ring, Nat.add_comm]
   have eT : (eRow s i).take w = ((s 5).drop (i * w)).take w := by
     simp only [eRow, ← hw, List.take_append_of_le_length hw5]
-  have eC : IR.bitsBE w ((bitsVal ((eRow s i).take w) + dot w (s 4) (rot (i * (n * w)) (s 9)) n) %
+  have eC : Component.bitsBE w ((bitsVal ((eRow s i).take w) + dot w (s 4) (rot (i * (n * w)) (s 9)) n) %
       2 ^ w) = cw s (i + 1) := by
     rw [eT]; rfl
   rw [eD, eC, show i * (n * w) + n * w = (i + 1) * (n * w) by ring]
@@ -244,8 +244,8 @@ theorem run_rowLoop (s : Tape.Store 18) (h13 : s 13 = []) (h14 : s 14 = []) (h15
   split_ifs <;> simp_all
 
 theorem run_rows (s : Tape.Store 18) (h13 : s 13 = []) (h14 : s 14 = []) (h15 : s 15 = [])
-    (h16 : s 16 = []) (hP : s 11 = IR.bitsBE (s 6).length 0)
-    (hS : s 12 = IR.bitsBE (s 6).length 0) (hA : (s 10).length = (s 6).length)
+    (h16 : s 16 = []) (hP : s 11 = Component.bitsBE (s 6).length 0)
+    (hS : s 12 = Component.bitsBE (s 6).length 0) (hA : (s 10).length = (s 6).length)
     (h5 : (s 5).length = (s 8).length * (s 6).length)
     (h4 : (s 4).length = (s 7).length * (s 6).length)
     (h9 : (s 9).length = (s 8).length * ((s 7).length * (s 6).length)) (hm : 0 < (s 8).length) :
@@ -282,13 +282,13 @@ theorem run_rows (s : Tape.Store 18) (h13 : s 13 = []) (h14 : s 14 = []) (h15 : 
 
 /-- The parameter words and the input words. -/
 def inWords (m n w : ℕ) (A S E : List ℕ) : List (List Bool) :=
-  [IR.bitsBE (Nat.size m) m, IR.bitsBE (Nat.size n) n, IR.bitsBE (Nat.size w) w,
-    A.flatMap (IR.bitsBE w), S.flatMap (IR.bitsBE w), E.flatMap (IR.bitsBE w)]
+  [Component.bitsBE (Nat.size m) m, Component.bitsBE (Nat.size n) n, Component.bitsBE (Nat.size w) w,
+    A.flatMap (Component.bitsBE w), S.flatMap (Component.bitsBE w), E.flatMap (Component.bitsBE w)]
 
 theorem inputStore_eq (m n w : ℕ) (A S E : List ℕ) :
     MatVec.inputStore 18 [m, n, w] [A, S, E] = ofList (inWords m n w A S E) := by
   funext i
-  fin_cases i <;> simp [IR.inputStore, IR.words, MatVec, pt, IR.env, Size.eval, List.lookup, inWords]
+  fin_cases i <;> simp [Component.inputStore, Component.words, MatVec, pt, Component.env, Size.eval, List.lookup, inWords]
 
 theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : MatVec.Admissible ps xs) :
     ∃ m n w A S E, ps = [m, n, w] ∧ xs = [A, S, E] ∧ A.length = m * n ∧ S.length = n ∧
@@ -300,12 +300,12 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : MatVec.Admissible
       List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hsh
     obtain ⟨⟨hA, hA'⟩, ⟨hS, hS'⟩, ⟨hE, hE'⟩⟩ := hsh
     refine ⟨m, n, w, A, S, E, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-      simp_all [IR.env, Size.eval, List.lookup]
+      simp_all [Component.env, Size.eval, List.lookup]
 
 /-- The store after the unary words and the registers. -/
 def setupStore (m n w : ℕ) (A S E : List ℕ) : Tape.Store 18 :=
   ofList (inWords m n w A S E ++ [List.replicate w true, List.replicate n true,
-    List.replicate m true, A.flatMap (IR.bitsBE w), List.replicate w false,
+    List.replicate m true, A.flatMap (Component.bitsBE w), List.replicate w false,
     List.replicate w false, List.replicate w false])
 
 theorem run_unaries (m n w : ℕ) (A S E : List ℕ) :
@@ -342,15 +342,15 @@ theorem map_getD_range (E : List ℕ) : (List.range E.length).map (fun i => E.ge
 theorem row_value {m n w : ℕ} {A S E : List ℕ} (hA : A.length = m * n) (hS : S.length = n)
     (hE : E.length = m) (hA' : ∀ x ∈ A, x < 2 ^ w) (hS' : ∀ x ∈ S, x < 2 ^ w)
     (hE' : ∀ x ∈ E, x < 2 ^ w) {i : ℕ} (hi : i < m) :
-    (bitsVal (((E.flatMap (IR.bitsBE w)).drop (i * w)).take w) + dot w (S.flatMap (IR.bitsBE w))
-      (rot (i * (n * w)) (A.flatMap (IR.bitsBE w))) n) % 2 ^ w =
+    (bitsVal (((E.flatMap (Component.bitsBE w)).drop (i * w)).take w) + dot w (S.flatMap (Component.bitsBE w))
+      (rot (i * (n * w)) (A.flatMap (Component.bitsBE w))) n) % 2 ^ w =
     (E.getD i 0 + sumRange n fun j => A.getD (i * n + j) 0 * S.getD j 0) % 2 ^ w := by
   rw [chunk_flatMap E hE' i (by omega), sumRange_eq, dot]
   congr 2
   refine Finset.sum_congr rfl fun j hj => ?_
   have hj' := Finset.mem_range.mp hj
   have h1 : i * n + j + 1 ≤ m * n := by nlinarith
-  have h2 : i * (n * w) + j * w + w ≤ (A.flatMap (IR.bitsBE w)).length := by
+  have h2 : i * (n * w) + j * w + w ≤ (A.flatMap (Component.bitsBE w)).length := by
     rw [length_flatMap_bitsBE, hA]
     have := Nat.mul_le_mul_right w h1
     nlinarith
@@ -358,9 +358,9 @@ theorem row_value {m n w : ℕ} {A S E : List ℕ} (hA : A.length = m * n) (hS :
     chunk_flatMap S hS' j (by omega), chunk_flatMap A hA' _ (by omega), Nat.mul_comm]
 
 theorem outputStore_eq (m n w : ℕ) (b : List ℕ) :
-    MatVec.outputStore0 18 [m, n, w] [b] = ofList [b.flatMap (IR.bitsBE w)] := by
+    MatVec.outputStore0 18 [m, n, w] [b] = ofList [b.flatMap (Component.bitsBE w)] := by
   funext i
-  fin_cases i <;> simp [IR.outputStore0, IR.words, MatVec, pt, IR.env, Size.eval, List.lookup]
+  fin_cases i <;> simp [Component.outputStore0, Component.words, MatVec, pt, Component.env, Size.eval, List.lookup]
 
 theorem run_prog {ps : List ℕ} {xs : List (List ℕ)} (h : MatVec.Admissible ps xs) :
     run prog (MatVec.inputStore 18 ps xs) = MatVec.outputStore0 18 ps (MatVec.meaning ps xs []) := by
@@ -371,7 +371,7 @@ theorem run_prog {ps : List ℕ} {xs : List (List ℕ)} (h : MatVec.Admissible p
   congr 2
   split_ifs with hb
   · -- blank `A`: the output is `e`
-    have hb' : A.flatMap (IR.bitsBE w) = [] := by simpa [inWords] using hb
+    have hb' : A.flatMap (Component.bitsBE w) = [] := by simpa [inWords] using hb
     have h0 : m * n * w = 0 := by
       have := congrArg List.length hb'
       rwa [length_flatMap_bitsBE, hA, List.length_nil] at this
@@ -394,7 +394,7 @@ theorem run_prog {ps : List ℕ} {xs : List (List ℕ)} (h : MatVec.Admissible p
     rw [List.map_congr_left hv, ← hE, map_getD_range]
     simp [inWords, run_nop]
   · -- nonblank `A`
-    have hb' : A.flatMap (IR.bitsBE w) ≠ [] := by simpa [inWords] using hb
+    have hb' : A.flatMap (Component.bitsBE w) ≠ [] := by simpa [inWords] using hb
     have hpos : 0 < m * n * w := by
       rcases Nat.eq_zero_or_pos (m * n * w) with h0 | h0
       · exact absurd (List.eq_nil_of_length_eq_zero (by rw [length_flatMap_bitsBE, hA, h0])) hb'
@@ -414,11 +414,11 @@ theorem run_prog {ps : List ℕ} {xs : List (List ℕ)} (h : MatVec.Admissible p
     simp only [Function.update_self, List.flatMap_map, h8]
     refine List.flatMap_congr fun i hi => ?_
     have hi' := List.mem_range.mp hi
-    have e4 : setupStore m n w A S E 4 = S.flatMap (IR.bitsBE w) := rfl
-    have e5 : setupStore m n w A S E 5 = E.flatMap (IR.bitsBE w) := rfl
+    have e4 : setupStore m n w A S E 4 = S.flatMap (Component.bitsBE w) := rfl
+    have e5 : setupStore m n w A S E 5 = E.flatMap (Component.bitsBE w) := rfl
     have e6 : (setupStore m n w A S E 6).length = w := by simp [setupStore, inWords]
     have e7 : (setupStore m n w A S E 7).length = n := by simp [setupStore, inWords]
-    have e9 : setupStore m n w A S E 9 = A.flatMap (IR.bitsBE w) := rfl
+    have e9 : setupStore m n w A S E 9 = A.flatMap (Component.bitsBE w) := rfl
     simp only [cw, e4, e5, e6, e7, e9]
     rw [row_value hA hS hE hA' hS' hE' hi']
 
@@ -458,7 +458,7 @@ theorem obp_first : ObP pub (.ifBlank 3 (nop 0) main) :=
 theorem obl_finish : Obl finish := obl_of_noBitB rfl
 
 theorem implements :
-    (toIR (progM (relay MatVec prog))).Implements MatVec
+    (toComponent (progM (relay MatVec prog))).Implements MatVec
       fun ps => exactTime (relay MatVec prog) (canon MatVec 18 ps) :=
   implements_prog_seq MatVec _ _ wf coinFree (P := pub)
     (fun i hi => by
@@ -664,12 +664,12 @@ theorem cnt_unaries_le (m n w : ℕ) (A S E : List ℕ) (M : ℕ) :
     (uStore m n w A S E [List.replicate w true, List.replicate n true])
     (by simp [uStore, inWords]) (by simp [uStore, inWords]) (by simp [uStore, inWords])
     (by simp [uStore, inWords]) M
-  have p0 : ∀ us, uStore m n w A S E us 0 = IR.bitsBE (Nat.size m) m := fun _ => rfl
-  have p1 : ∀ us, uStore m n w A S E us 1 = IR.bitsBE (Nat.size n) n := fun _ => rfl
-  have p2 : ∀ us, uStore m n w A S E us 2 = IR.bitsBE (Nat.size w) w := fun _ => rfl
-  rw [p0, IR.length_bitsBE, bitsVal_bitsBE_size] at h0
-  rw [p1, IR.length_bitsBE, bitsVal_bitsBE_size] at h1
-  rw [p2, IR.length_bitsBE, bitsVal_bitsBE_size] at h2
+  have p0 : ∀ us, uStore m n w A S E us 0 = Component.bitsBE (Nat.size m) m := fun _ => rfl
+  have p1 : ∀ us, uStore m n w A S E us 1 = Component.bitsBE (Nat.size n) n := fun _ => rfl
+  have p2 : ∀ us, uStore m n w A S E us 2 = Component.bitsBE (Nat.size w) w := fun _ => rfl
+  rw [p0, Component.length_bitsBE, bitsVal_bitsBE_size] at h0
+  rw [p1, Component.length_bitsBE, bitsVal_bitsBE_size] at h1
+  rw [p2, Component.length_bitsBE, bitsVal_bitsBE_size] at h2
   rw [e]
   omega
 
@@ -817,7 +817,7 @@ end MatVecTM
 
 /-- **`MatVec` on column primitives**: `Θ((m n w)²)` steps, and `Θ(n w + m w + log m + log n +
 log w)` steps when `m n w = 0`. -/
-def MatVec.tm : Graph.Impl MatVec :=
+def MatVec.tm : Circuit.Impl MatVec :=
   progImpl MatVec MatVec.shaped MatVecTM.prog
     (.add (.mul (.mul (.mul "m" "n") "w") (.mul (.mul "m" "n") "w"))
     (.add (.mul "n" "w") (.add (.mul "m" "w") (.add (.clog2 "m") (.add (.clog2 "n") (.clog2 "w"))))))

@@ -13,7 +13,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Matrix
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 open AdvancedCryptography.ExpLUT.Arch
 
 theorem keyMidA_eq : keyMidA = [
@@ -29,7 +29,7 @@ theorem safeAll_append_left {impl : Implementation} {κ : ℕ} {env : String →
   | [], _, _ => trivial
   | _ :: l1, l2, h => ⟨h.1, safeAll_append_left l1 l2 h.2⟩
 
-theorem safe_A (S κ : ℕ) : SafeAll (explutGraph S) κ keyMidA (envG S κ) := by
+theorem safe_A (S κ : ℕ) : SafeAll (explutCircuit S) κ keyMidA (envG S κ) := by
   have h := safe_keyMid S κ
   rw [keyMid_split] at h
   exact safeAll_append_left _ _ (safeAll_append_left _ _ (safeAll_append_left _ _ h))
@@ -45,7 +45,7 @@ include hc in
 theorem partA_gen (F : BP (Pos κ)) (hT : F.T = κ) (hread : ∀ i < κ, (F.read i : ℕ) = i)
     (hL : ∀ i < κ, ∀ u < 2 ^ D.b, L.getD (i * 2 ^ D.b + u) 0 = F.table i u)
     {env : String → ℕ} (he : EnvA D κ env) {s : Store}
-    (hsafe : SafeAll (explutGraph S) κ keyMidA env) (hs : Fits (explutGraph S) κ env s)
+    (hsafe : SafeAll (explutCircuit S) κ keyMidA env) (hs : Fits (explutCircuit S) κ env s)
     (hmpk : HasR D.N D.K s "mpk" (oAaut' D κ + D.b * (16 * D.K ^ 3) + 2) (mpkF D mpk))
     (htab : s.lookup "tab" = some L.toArray) (hmode : s.lookup "mode" = some (modeL κ).toArray)
     (hzbit : s.lookup "zbit" = some #[0])
@@ -53,10 +53,10 @@ theorem partA_gen (F : BP (Pos κ)) (hT : F.T = κ) (hread : ∀ i < κ, (F.read
     (hzero : HasR D.N D.K s "zero" (4 * D.K + 2 ^ D.b) 0)
     (hAr : ∃ g, HasR D.N D.K s "Ar" (2 ^ D.b * (4 * D.K)) g)
     (haG : ∃ g, HasR D.N D.K s "aG" (4 * D.K) g) :
-    Good NF (fun s' => Fits (explutGraph S) κ env s' ∧
+    Good NF (fun s' => Fits (explutCircuit S) κ env s' ∧
         HasR D.N D.K s' "Acur" (4 * D.K) (matF D (evalPKAt F (evalPub (helperMap D) mpk) κ)) ∧
         HasR D.N D.K s' "g0" (2 * D.K) (g0F D) ∧ Fr s s')
-      (Node.runAll (explutGraph S) κ H keyMidA env s) := by
+      (Node.runAll (explutCircuit S) κ H keyMidA env s) := by
   rw [keyMidA_eq]
   obtain ⟨h0, h1, h2, h3, h4, h5, -⟩ := hsafe
   have hK := D.K_pos
@@ -121,9 +121,9 @@ theorem partA_gen (F : BP (Pos κ)) (hT : F.T = κ) (hread : ∀ i < κ, (F.read
   have hA5' : HasR D.N D.K s5 "Acur" (4 * D.K) (matF D (evalPKAt F (evalPub (helperMap D) mpk) 0)) :=
     hasR_congr hA5 fun q hq => mpkF_A0 mpk hq
   obtain ⟨hni, hsafe5⟩ := h5
-  have hl := good_loop (explutGraph S) κ H NF (i := "i") (n := .kappa) (b := stepBody) (env := env)
+  have hl := good_loop (explutCircuit S) κ H NF (i := "i") (n := .kappa) (b := stepBody) (env := env)
     (s := s5)
-    (fun i s' => Fits (explutGraph S) κ env s' ∧ Base mpk L s' ∧ Fr s s' ∧
+    (fun i s' => Fits (explutCircuit S) κ env s' ∧ Base mpk L s' ∧ Fr s s' ∧
       HasR D.N D.K s' "Acur" (4 * D.K) (matF D (evalPKAt F (evalPub (helperMap D) mpk) i)) ∧
       (∃ g, HasR D.N D.K s' "Ar" (2 ^ D.b * (4 * D.K)) g) ∧
       (∃ g, HasR D.N D.K s' "aG" (4 * D.K) g)) ?_
@@ -147,7 +147,7 @@ end AdvancedCryptography.ExpLUT.Arch.KGA
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim KGA
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim KGA
 
 /-- **Part A**: `keyMidA` evaluates `A_F`. -/
 theorem partA (S κ : ℕ) : PartA S κ := by

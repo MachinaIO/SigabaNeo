@@ -10,7 +10,7 @@ are the readers `readEs`, `readBs`, `readBlocks` of `Spec.lean` with the registe
 output (`qd`).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
 namespace Pass1
 
@@ -135,4 +135,4 @@ theorem p1_eq (m N K : ℕ) (cl : List Bool) :
 
 end Pass1
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

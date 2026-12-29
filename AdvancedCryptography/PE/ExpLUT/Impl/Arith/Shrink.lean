@@ -9,9 +9,9 @@ but every `K`-th one (`run_shrink`). It never lengthens a word, so a counter of 
 `Θ(E K M)` steps instead of a multiplication of unary numbers.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTArith
+namespace SigabaNeo.ComponentMachines.ExpLUTArith
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog
 
 variable {k : ℕ}
 
@@ -85,4 +85,4 @@ theorem cnt_shrink (M : ℕ) (s : Store k) (h8 : T ≠ X) (h6 : Wc ≠ X) (h0 : 
 
 end Shrink
 
-end SigabaNeo.IRMachines.ExpLUTArith
+end SigabaNeo.ComponentMachines.ExpLUTArith

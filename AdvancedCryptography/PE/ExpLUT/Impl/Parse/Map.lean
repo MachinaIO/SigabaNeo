@@ -1,5 +1,5 @@
-import SigabaNeoStd.Machines.IRMachine.Time
-import SigabaNeoStd.Machines.IRMachine.Prog
+import SigabaNeoStd.Machines.ComponentMachine.Time
+import SigabaNeoStd.Machines.ComponentMachine.Prog
 import SigabaNeoStd.Machines.Prog.Det
 import SigabaNeoStd.Machines.Prog.ExactOblivious
 
@@ -16,7 +16,7 @@ an injective relabelling `u`. This file transports the facts used for running ti
 * `coinFree_map`, `obl_map`: coin-freeness and length-obliviousness survive relabelling.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
 open SigabaNeo.Tape SigabaNeo.Tape.Prog
 
@@ -174,4 +174,4 @@ theorem obp_map_sub (hu : Function.Injective u) {P : Finset (Fin k)} (hP : ∀ m
     exact .ifBitP _ (hP i) (obp_map_sub hu hP p h.1) (obp_map_sub hu hP q h.2)
   | .loop i body, h => .loop _ (obp_map_sub hu hP body h)
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

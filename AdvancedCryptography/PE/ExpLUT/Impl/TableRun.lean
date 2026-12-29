@@ -8,8 +8,8 @@ import PE.ExpLUT.Impl.TableLayers
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 open scoped Prog
 open TableSpec
 
@@ -31,7 +31,7 @@ section
 variable (S b T M Wl : ℕ) (W : List Bool) (l : ℕ)
 
 theorem m0_atP (hl : l < 2 ^ Wl) : m0 S b T Wl W l = atP W l Wl (m0 S b T Wl W l) 0 := by
-  have : lcAt Wl l 0 = IR.bitsBE Wl l := by
+  have : lcAt Wl l 0 = Component.bitsBE Wl l := by
     rw [lcAt, Nat.zero_mod, Nat.sub_zero, Nat.add_mod_right, Nat.mod_eq_of_lt hl]
   simp [atP, m0, this, lastBit]
 

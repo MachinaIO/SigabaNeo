@@ -1,5 +1,5 @@
 import SigabaNeoStd.Lattices.PKE.Regev.Reduction.Cost.Top
-import SigabaNeoStd.Lattices.PKE.Regev.Reduction.Cost.Graph
+import SigabaNeoStd.Lattices.PKE.Regev.Reduction.Cost.Circuit
 
 /-!
 # The cost of the reduction
@@ -11,7 +11,7 @@ The proof bounds every constant of the reduction by one number `M`, linear in th
 cost `T` with a coefficient polynomial in `κ` (`Red.bnd_consts`, `Red.M_le`). The work of the
 reduction is the work of its setup, polynomial in `M` (`Red.work_setup`), and the work of the
 transformed body of `A`, at most `P M` times the work of `A` (`Red.work_top`). Its description
-is polynomial in `M` (`Red.descLen_rgraph`).
+is polynomial in `M` (`Red.descLen_rcircuit`).
 
 The bounds read the machine of every operation only through `Impl.tight` and the requirement
 `Ports.OpBound` on its declared cost expression (`Ports.ob_oConst` and the like, in
@@ -22,9 +22,9 @@ set_option linter.unusedSimpArgs false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf SigabaNeo.Graph.OracleXf.Cost
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf SigabaNeo.Circuit.OracleXf.Cost
 
-open SigabaNeo.Graph SigabaNeo.Program
+open SigabaNeo.Circuit SigabaNeo.Program
 open Regev.Math (rows dim width matrixBits)
 
 section Kappa
@@ -97,9 +97,9 @@ variable (κ : ℕ) (A : Program 5) (b : Bool)
 /-- The bound on the constants of the reduction against `A`. -/
 def Mb : ℕ :=
   let C := Red.consts κ A b
-  C.W + C.Z + C.m * C.n + C.Nx + 2 * descLen A.graph + 2
+  C.W + C.Z + C.m * C.n + C.Nx + 2 * descLen A.circuit + 2
 
-theorem descLen_le_cost : descLen A.graph ≤ A.cost := by
+theorem descLen_le_cost : descLen A.circuit ≤ A.cost := by
   unfold Program.cost; omega
 
 theorem bnd_consts : Bnd (Red.consts κ A b) (Mb κ A b) := by
@@ -134,56 +134,56 @@ noncomputable def Kfin : ℕ := 300 * (Smax + 200) + 2048 * Cs + 1
 
 theorem Kfin_eq : Kfin = 300 * (Smax + 200) + 2048 * Cs + 1 := rfl
 
-theorem cost_rgraph (κ : ℕ) (A : Program 5) (b : Bool) (a : Algorithm)
-    (hA : A.graph.algorithm? A.alg = some a) :
-    (⟨rgraph (Red.consts κ A b) A.graph A.κ a, "main", A.κ⟩ : Program).cost ≤
+theorem cost_rcircuit (κ : ℕ) (A : Program 5) (b : Bool) (a : Algorithm)
+    (hA : A.circuit.algorithm? A.alg = some a) :
+    (⟨rcircuit (Red.consts κ A b) A.circuit A.κ a, "main", A.κ⟩ : Program).cost ≤
       Kfin * ((Mb κ A b + 1) ^ 10 * (A.cost + 1)) := by
-  have ha : a ∈ A.graph.algorithms := List.mem_of_find?_eq_some hA
+  have ha : a ∈ A.circuit.algorithms := List.mem_of_find?_eq_some hA
   have hcA := A.cost_eq hA
   have hwT := A.exactWork_le_cost hA
   have hM := bnd_consts κ A b
   have hDT := descLen_le_cost A
-  have hD2 : 2 * descLen A.graph + 2 ≤ Mb κ A b := by simp only [Mb]; omega
+  have hD2 : 2 * descLen A.circuit + 2 ≤ Mb κ A b := by simp only [Mb]; omega
   have hTM : A.cost ≤ Mb κ A b := by
     simp only [Mb, Red.consts]; omega
-  have hwM : exactWork A.graph A.κ (A.graph.body a) (A.graph.sizeEnv A.κ) ≤ Mb κ A b := by
+  have hwM : exactWork A.circuit A.κ (A.circuit.body a) (A.circuit.sizeEnv A.κ) ≤ Mb κ A b := by
     omega
   have hins : a.inputs.length ≤ Mb κ A b := by
-    have h1 := alT_le A.graph a ha
+    have h1 := alT_le A.circuit a ha
     have h2 := strs_count (a.inputs ++ a.outputs)
     simp only [alT, List.length_append] at h1 h2; omega
-  have halg : (rgraph (Red.consts κ A b) A.graph A.κ a).algorithm? "main" =
-      some (mainAlg (Red.consts κ A b) A.graph A.κ a) := by
-    simp [Implementation.algorithm?, rgraph, mainAlg]
-  have hs : (rgraph (Red.consts κ A b) A.graph A.κ a).sizeEnv A.κ = A.graph.sizeEnv A.κ := rfl
-  have hS := work_setup (Red.consts κ A b) A.graph A.κ a (Mb κ A b) (jv A.graph) hM A.κ
-    (A.graph.sizeEnv A.κ) a.inputs hins
-    (fun b' hb' => (Program.inputBits_bound A.graph A.κ hb').trans (by omega))
-  have hW := work_top (Red.consts κ A b) A.graph A.κ a (Mb κ A b) (descLen A.graph) hM
-    (by omega) A.κ (A.graph.body a) (A.graph.sizeEnv A.κ) (inv_body A.graph ha) hwM
-  have hR := descLen_rgraph (Red.consts κ A b) A.graph A.κ a (Mb κ A b) hM hD2 ha
-  have hIn : Program.inputBits (rgraph (Red.consts κ A b) A.graph A.κ a) A.κ
-      (mainAlg (Red.consts κ A b) A.graph A.κ a).inputs + 1 ≤ Mb κ A b := by
+  have halg : (rcircuit (Red.consts κ A b) A.circuit A.κ a).algorithm? "main" =
+      some (mainAlg (Red.consts κ A b) A.circuit A.κ a) := by
+    simp [Implementation.algorithm?, rcircuit, mainAlg]
+  have hs : (rcircuit (Red.consts κ A b) A.circuit A.κ a).sizeEnv A.κ = A.circuit.sizeEnv A.κ := rfl
+  have hS := work_setup (Red.consts κ A b) A.circuit A.κ a (Mb κ A b) (jv A.circuit) hM A.κ
+    (A.circuit.sizeEnv A.κ) a.inputs hins
+    (fun b' hb' => (Program.inputBits_bound A.circuit A.κ hb').trans (by omega))
+  have hW := work_top (Red.consts κ A b) A.circuit A.κ a (Mb κ A b) (descLen A.circuit) hM
+    (by omega) A.κ (A.circuit.body a) (A.circuit.sizeEnv A.κ) (inv_body A.circuit ha) hwM
+  have hR := descLen_rcircuit (Red.consts κ A b) A.circuit A.κ a (Mb κ A b) hM hD2 ha
+  have hIn : Program.inputBits (rcircuit (Red.consts κ A b) A.circuit A.κ a) A.κ
+      (mainAlg (Red.consts κ A b) A.circuit A.κ a).inputs + 1 ≤ Mb κ A b := by
     let C := Red.consts κ A b
     change C.Nx * 1 + (1 * C.W + 0) + 1 ≤ Mb κ A b
     simp only [C, Mb, Nat.one_mul, Nat.mul_one]
     omega
   rw [Program.cost_eq _ halg]
   simp only [hs]
-  rw [body_rgraph _ _ _ _ ha, work_seq]
+  rw [body_rcircuit _ _ _ _ ha, work_seq]
   simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
-  replace hW : exactWork (rgraph (Red.consts κ A b) A.graph A.κ a) A.κ
-      (top A.graph (handle (Red.consts κ A b) (jv A.graph)) (A.graph.body a))
-      (A.graph.sizeEnv A.κ) ≤ P (Mb κ A b) *
-        exactWork A.graph A.κ (A.graph.body a) (A.graph.sizeEnv A.κ) := hW
-  generalize Program.inputBits (rgraph _ _ _ _) _ _ = inBits at hIn ⊢
-  generalize exactWork A.graph A.κ (A.graph.body a) (A.graph.sizeEnv A.κ) = w at *
+  replace hW : exactWork (rcircuit (Red.consts κ A b) A.circuit A.κ a) A.κ
+      (top A.circuit (handle (Red.consts κ A b) (jv A.circuit)) (A.circuit.body a))
+      (A.circuit.sizeEnv A.κ) ≤ P (Mb κ A b) *
+        exactWork A.circuit A.κ (A.circuit.body a) (A.circuit.sizeEnv A.κ) := hW
+  generalize Program.inputBits (rcircuit _ _ _ _) _ _ = inBits at hIn ⊢
+  generalize exactWork A.circuit A.κ (A.circuit.body a) (A.circuit.sizeEnv A.κ) = w at *
   generalize A.cost = T at *
   generalize Mb κ A b = M at *
   simp only [P] at hW
-  generalize descLen (rgraph _ _ _ _) = dR at hR ⊢
-  generalize exactWork (rgraph _ _ _ _) _ (setup _ _ _ _) _ = ws at hS ⊢
-  generalize exactWork (rgraph _ _ _ _) _ (top _ _ _) _ = wt at hW ⊢
+  generalize descLen (rcircuit _ _ _ _) = dR at hR ⊢
+  generalize exactWork (rcircuit _ _ _ _) _ (setup _ _ _ _) _ = ws at hS ⊢
+  generalize exactWork (rcircuit _ _ _ _) _ (top _ _ _) _ = wt at hW ⊢
   clear hM hA ha halg hs hcA hDT hD2 hins
   have hKe := Kfin_eq
   generalize Smax = S at hR hKe
@@ -232,11 +232,11 @@ theorem costGoal : CostGoal := by
     calc 1 = 1 * 1 * 1 := rfl
       _ ≤ _ := Nat.mul_le_mul (Nat.mul_le_mul hc h40) h6
   unfold reduction
-  rcases hA : A.graph.algorithm? A.alg with _ | a
+  rcases hA : A.circuit.algorithm? A.alg with _ | a
   · simp only; rw [cost_empty]; exact hpos
   · simp only
     split_ifs
-    · refine le_trans (cost_rgraph κ A b a hA) ?_
+    · refine le_trans (cost_rcircuit κ A b a hA) ?_
       have hM := M_le κ A b
       have h5 : (Mb κ A b + 1) ^ 10 ≤ (100000 * Y8 κ * (A.cost + 1)) ^ 10 := Nat.pow_le_pow_left hM 10
       have e : (100000 * Y8 κ * (A.cost + 1)) ^ 10 * (A.cost + 1) =

@@ -18,11 +18,11 @@ the shape the machine computes it and proves the two equal.
   lemmas on buffers of registers (`takeD_flatten`, `rotate_flatten`, …).
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
 namespace Pass2
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines.ExpLUTWords
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines.ExpLUTWords
 
 /-! ### Words -/
 
@@ -436,4 +436,4 @@ theorem checkOk_eq (N : ℕ) (r0s : List (List (List Bool))) (bvs : List (List B
 
 end Pass2
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

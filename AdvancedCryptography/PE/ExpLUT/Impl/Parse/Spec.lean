@@ -30,7 +30,7 @@ cursor, without checking anything (`p1`); it is correct on encoded words, which 
 needs.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
 open SigabaNeo.Tape
 
@@ -229,4 +229,4 @@ def portRegs (mb K b N : ℕ) (a v : List (List Bool)) : List (List (List Bool))
   [a.take ((mb + K) * N), v.take ((mb + K) * N), rowAt N a (mb + K), rowAt N v (mb + K),
     hOrder mb K b N a, hOrder mb K b N v]
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

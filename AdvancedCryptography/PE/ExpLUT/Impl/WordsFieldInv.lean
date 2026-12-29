@@ -13,8 +13,8 @@ one round keeps it.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords FieldSpec
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords FieldSpec
 
 namespace FieldTM
 
@@ -45,7 +45,7 @@ structure Inv (Wl wj wn M l j n : ℕ) (w0 : List Bool) (i : ℕ) (m : MS) : Pro
   nl : m.n.length = wn
   nv : (bitsVal m.n + (pAt j l w0 i).t) % 2 ^ wn = n
   un : m.un = decide (n < (pAt j l w0 i).t)
-  kc : m.kc = IR.bitsBE Wl (pAt j l w0 i).f.length
+  kc : m.kc = Component.bitsBE Wl (pAt j l w0 i).f.length
   tl : m.tl = decide (M < (pAt j l w0 i).f.length)
   y : m.y = (List.replicate M false ++ (pAt j l w0 i).f).drop (pAt j l w0 i).f.length
   q : m.q = List.replicate (M - (pAt j l w0 i).f.length) true ++
@@ -138,7 +138,7 @@ theorem inv_step {Wl wj wn M l j n : ℕ} {w0 : List Bool} {i : ℕ} {c : Cs} {m
     rw [hJ.1]; simp
   have hN1 : (decide (n < t0) || decide (m.n = c.zn)) = decide (n ≤ t0) := by
     rw [hN.1]; simp
-  have hadd : ∀ x, (carryOp addBit (IR.bitsBE Wl x) c.ow).2 = IR.bitsBE Wl (x + 1) := by
+  have hadd : ∀ x, (carryOp addBit (Component.bitsBE Wl x) c.ow).2 = Component.bitsBE Wl (x + 1) := by
     intro x; rw [hc.ow]; exact carryOp_add_succ x
   have hqh : m.q.headD false = decide (f0.length < M) := by rw [hq]; exact headD_q M _
   have hqh' : m.q.head?.getD false = decide (f0.length < M) := by

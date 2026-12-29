@@ -1,6 +1,6 @@
 import SigabaNeo.Trusted.Primitive
 import SigabaNeo.Trusted.Paper.Parameters
-import SigabaNeo.Trusted.Paper.Sampling
+import SigabaNeo.Trusted.Paper.Layout
 
 /-!
 # Mathematical presentations indexed by the implementation
@@ -14,41 +14,7 @@ arguments are explicit. No claim is made about other encodings.
 
 namespace SigabaNeo.Paper
 
-open Cslib Graph
-
-/-- This is the entire data used in the mathematical body. No free-form text is accepted. -/
-structure Layout where
-  inputs : List Symbol
-  rows : List (Symbol × Formula)
-  outputs : List Symbol
-  draws : Draws := []
-  arguments : List Formula := []
-  deriving Inhabited, Repr, DecidableEq
-
-def Layout.samples (v : Layout) : List Formula :=
-  v.draws.map fun (key, rhs) ↦
-    match rhs with
-    | .unary .uniform space => .binary .uniformDraw (.atom key) space
-    | .binary .app (.atom .matrixHash) _ => .binary .assign (.atom key) rhs
-    | dist => .binary .draw (.atom key) dist
-
-/-- A pointwise equation introduces the indices on its left, as in a construction. -/
-def Layout.equations (v : Layout) : List Formula :=
-  v.rows.map fun (key, rhs) ↦
-    match rhs with
-    | .binary .family indices body => .binary .assign (.binary .index (.atom key) indices) body
-    | body => .binary .assign (.atom key) body
-
-/-- The machine-readable part of the document. Slot declarations appear in the appendix. -/
-def Layout.formulas (v : Layout) : List Formula :=
-  v.arguments ++ v.samples ++ v.equations ++ v.outputs.map Formula.atom ++ v.inputs.map Formula.atom
-
-def Layout.valid (v : Layout) : Bool :=
-  let names := v.inputs ++ v.rows.map Prod.fst
-  let drawn := v.draws.map Prod.fst
-  !v.arguments.isEmpty && !v.outputs.isEmpty && names.Nodup && drawn.Nodup &&
-    (v.rows.map Prod.fst).all (fun key ↦ !drawn.contains key) &&
-    !(names ++ drawn).any Symbol.numeral
+open Cslib Circuit
 
 /-- A port may introduce a component or name the fields of a key or ciphertext. -/
 inductive Argument where
@@ -106,7 +72,7 @@ def Start.index : Start → ℕ → ℕ
   | .positive, n => n + 1
 
 /-- The two forms of the equality are fixed by the framework. A presentation cannot
-select a different graph, hide a conditional theorem, or substitute its own proposition. -/
+select a different circuit, hide a conditional theorem, or substitute its own proposition. -/
 inductive Law (g : Implementation) (name : String) (start : Start) (m : ℕ → Model) :
     ℕ → Type 1 where
   | closed {steps : Draws} (draw : ∀ n, (m n).Input → Sampler steps (m n).Draw)
@@ -120,23 +86,23 @@ inductive Law (g : Implementation) (name : String) (start : Start) (m : ℕ → 
           (draw n arg oracle state).run.map fun v ↦ ((m n).output arg v.1, v.2)) :
       Law g name start m ops
 
-variable {graph : Implementation} {name : String} {start : Start} {model : ℕ → Model}
+variable {circuit : Implementation} {name : String} {start : Start} {model : ℕ → Model}
   {channels : ℕ}
 
-def Law.steps : Law graph name start model channels → Draws
+def Law.steps : Law circuit name start model channels → Draws
   | .closed (steps := steps) _ _ => steps
   | .interactive (steps := steps) _ _ => steps
 
 /-- The full execution statement retained by an arbitrary page. -/
-def Law.Sound : Law graph name start model channels → Prop
+def Law.Sound : Law circuit name start model channels → Prop
   | .closed draw _ => ∀ n arg,
-      (⟨graph, name, start.index n⟩ : Program).run ((model n).input arg) =
+      (⟨circuit, name, start.index n⟩ : Program).run ((model n).input arg) =
         (draw n arg).run.map ((model n).output arg)
   | .interactive (ops := ops) draw _ => ∀ n arg {σ : Type} (oracle : OracleAt ops σ) (state : σ),
-      (⟨graph, name, start.index n⟩ : Program ops).runWith oracle ((model n).input arg) state =
+      (⟨circuit, name, start.index n⟩ : Program ops).runWith oracle ((model n).input arg) state =
         (draw n arg oracle state).run.map fun v ↦ ((model n).output arg v.1, v.2)
 
-theorem Law.sound (proof : Law graph name start model channels) : proof.Sound := by
+theorem Law.sound (proof : Law circuit name start model channels) : proof.Sound := by
   cases proof with
   | closed _ h => exact h
   | interactive _ h => exact h
@@ -159,7 +125,7 @@ def Page.atIndex (p : Page g ops) (n : ℕ) : Layout :=
 
 def Page.layout (p : Page g ops) : Layout := p.atIndex 0
 
-/-- The layout is stable across sizes and the calculation has the graph's execution law. -/
+/-- The layout is stable across sizes and the calculation has the circuit's execution law. -/
 theorem Page.certified (p : Page g ops) (n : ℕ) :
     p.layout = p.atIndex n ∧ p.law.Sound := by
   refine ⟨?_, p.law.sound⟩

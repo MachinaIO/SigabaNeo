@@ -13,9 +13,9 @@ set_option linter.deprecated false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph
+open SigabaNeo.Circuit
 
 variable (C : Consts)
 
@@ -31,7 +31,7 @@ theorem stepDec (A : Implementation) (kA : ℕ) (a : Algorithm) (F : String → 
     (hkk : kk < 2 ^ C.W) (hu : F "r.used" = [u.toNat]) (hb : F "r.bit" = [b.toNat])
     (hd : decodeLR (queryWord C.L (F "r.q") kk) = d)
     (hok : (F "r.ok").length = 1) (hmu : (F "r.mu").length = 1) :
-    Node.run (rgraph C A kA a) kA HB (.call oDec [cs C.L, cs C.W]
+    Node.run (rcircuit C A kA a) kA HB (.call oDec [cs C.L, cs C.W]
       [fr "r.q", fr "r.k", fr "r.used", fr "r.bit"] [fr "r.ok", fr "r.mu", fr "r.used"]) env
       (Eg C F ++ s.prefixed ap) = pure (Eg C (Function.update (Function.update
         (Function.update F "r.ok" [(decOut d u b).1]) "r.mu" [(decOut d u b).2.1]) "r.used"
@@ -44,7 +44,7 @@ theorem stepDec (A : Implementation) (kA : ℕ) (a : Algorithm) (F : String → 
     match h : F "r.mu", hmu with | [_], _ => rfl
   rcases d with _ | ⟨x, y⟩ <;> cases u <;> cases b <;>
     simp (maxDischargeDepth := 6) [Node.run, oDec, DecodeLR, forall_fit_lt, decOut, hqt,
-      pt, IR.env, IR.randAt, fr, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
+      pt, Component.env, Component.randAt, fr, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
       Index.eval, elem, port, par, List.getD, HB_coins_zero, writeRef_rg, ownW, bindVar, Function.update_apply,
         Bool.toNat_le, Nat.mod_eq_of_lt, List.lookup, guardM, forall_take, forall_drop, ite_fit, forall_mem_ite, forall_fit_le, *]
 
@@ -63,7 +63,7 @@ theorem stepEnc (A : Implementation) (kA : ℕ) (a : Algorithm) (F : String → 
     (hmu : F "r.mu" = [mu]) (hmu1 : mu ≤ 1)
     (hr : (F "r.r").length = C.m) (hU : (F "r.U").length = C.n) (hv : (F "r.v").length = 1)
     (ha : (F "r.a").length = C.Lans) :
-    Node.run (rgraph C A kA a) kA HB (.seq [
+    Node.run (rcircuit C A kA a) kA HB (.seq [
       .call oUnif [cs C.m, cs 1] [] [fr "r.r"],
       .call oTMV [cs C.m, cs C.n, cs C.K] [fr "r.A", fr "r.r"] [fr "r.U"],
       .call oMD [cs C.m, cs C.K] [fr "r.b", fr "r.r", fr "r.mu"] [fr "r.v"],
@@ -88,7 +88,7 @@ theorem stepEnc (A : Implementation) (kA : ℕ) (a : Algorithm) (F : String → 
   have hUd : (F "r.U").drop C.n = [] := List.drop_eq_nil_of_le (by omega)
   simp (maxDischargeDepth := 6) [Node.run, oUnif, Uniform, oTMV, TMatVec, oMD, MaskDot, oUnpack,
       Unpack, forall_fit_lt, forall_lt_chunks, forall_le_one_chunks, forall_lt_two_chunks, Nat.mod_lt,
-      pt, IR.env, IR.randAt, fr, frc, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
+      pt, Component.env, Component.randAt, fr, frc, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
       Index.eval, elem, port, par, List.getD, HB_coins_zero, writeRef_rg, ownW, bindVar, Function.update_apply,
         Bool.toNat_le, Nat.mod_eq_of_lt, List.lookup, guardM, forall_take, forall_drop, ite_fit, forall_mem_ite, forall_fit_le, *]
   have e1 : ∀ c, (chunks C.m 1 c).take C.m = chunks C.m 1 c :=
@@ -103,14 +103,14 @@ theorem stepEnc (A : Implementation) (kA : ℕ) (a : Algorithm) (F : String → 
 theorem stepSel (A : Implementation) (kA : ℕ) (a : Algorithm) (F : String → List ℕ) (s : Store)
     (env : String → ℕ) (o : ℕ) (hok : F "r.ok" = [o]) (hct : F "r.CTn" = [C.CT])
     (hz : F "r.zero" = [0]) (hal : (F "r.al").length = 1) (hCTW : C.CT < 2 ^ C.W) :
-    Node.run (rgraph C A kA a) kA HB (.select (fr "r.al") (fr "r.ok") (fr "r.CTn") (fr "r.zero"))
+    Node.run (rcircuit C A kA a) kA HB (.select (fr "r.al") (fr "r.ok") (fr "r.CTn") (fr "r.zero"))
       env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (Function.update F "r.al" [if o = 0 then 0 else C.CT]) ++ s.prefixed ap) := by
   have hal' : (F "r.al").tail = [] := tail_of_length_one hal
   have hW0 : 0 < 2 ^ C.W := Nat.two_pow_pos _
   by_cases ho : o = 0 <;>
   simp (maxDischargeDepth := 6) [Node.run, ho,
-      pt, IR.env, IR.randAt, fr, frc, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
+      pt, Component.env, Component.randAt, fr, frc, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
       Index.eval, elem, port, par, List.getD, HB_coins_zero, writeRef_rg, ownW, bindVar, Function.update_apply,
         Bool.toNat_le, Nat.mod_eq_of_lt, List.lookup, guardM, forall_take, forall_drop, ite_fit, forall_mem_ite, forall_fit_le, *]
 
@@ -158,7 +158,7 @@ theorem ct_eq {m n K : ℕ} (p : Regev.Math.Public m n K) (μ : Bool) (c : Regev
   have h2 := maskDot_entry (K := K) c p.2 μ
   rw [chunks_matWord, matOf_matWord] at h1
   simp only [List.getD_eq_getElem?_getD] at h1 h2
-  have hu : ∀ (K v : ℕ), unchunk K [v] = IR.bitsBE K v := fun K v => by simp [unchunk]
+  have hu : ∀ (K v : ℕ), unchunk K [v] = Component.bitsBE K v := fun K v => by simp [unchunk]
   simp only [tmv, mdot, h1, h2, ← vecWord_eq_unchunk, hu, ctWord, zword,
     Regev.Math.encrypt, Regev.Math.shift, Regev.Math.mask, fit_bitsToNats (length_vecWord _),
     fit_bitsToNats (length_bitsBE _ _), bitsToNats_append]
@@ -189,7 +189,7 @@ theorem run_challenge (A : Implementation) (kA : ℕ) (a : Algorithm) (F : Strin
     (hU : (F "r.U").length = C.n) (hv : (F "r.v").length = 1) (ha : (F "r.a").length = C.Lans)
     (hab : ∀ x ∈ F "r.a", x < 2) (hal : (F "r.al").length = 1) (hw : WideEnough C) :
     ∃ FC : List Bool → String → List ℕ,
-      Node.run (rgraph C A kA a) kA HB (challenge C) env (Eg C F ++ s.prefixed ap) =
+      Node.run (rcircuit C A kA a) kA HB (challenge C) env (Eg C F ++ s.prefixed ap) =
         (HB.coins C.m >>= fun c => pure (Eg C (FC c) ++ s.prefixed ap)) ∧
       ∀ c, (∀ n, n ∉ chNames → FC c n = F n) ∧
         FC c "r.used" = [(decOut (decodeLR w) u C.bit).2.2] ∧
@@ -220,8 +220,8 @@ theorem run_challenge (A : Implementation) (kA : ℕ) (a : Algorithm) (F : Strin
   refine ⟨fun c => Function.update (FE c) "r.al"
     [if (decOut d u C.bit).1 = 0 then 0 else C.CT], ?_, ?_⟩
   · rw [challenge_eq]
-    have single : ∀ (n : Node) (s : Store), Node.runAll (rgraph C A kA a) kA HB [n] env s =
-        Node.run (rgraph C A kA a) kA HB n env s := by
+    have single : ∀ (n : Node) (s : Store), Node.runAll (rcircuit C A kA a) kA HB [n] env s =
+        Node.run (rcircuit C A kA a) kA HB n env s := by
       intro n s; simp
     simp only [Node.run_seq, Node.runAll_append, single]
     have qt : queryWord C.L (F "r.q") w.length = w := by rw [hq]; exact queryWord_fit hwL

@@ -13,9 +13,9 @@ set_option linter.overlappingInstances false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph
+open SigabaNeo.Circuit
 
 variable (C : Consts)
 
@@ -159,7 +159,7 @@ theorem step1 (A : Implementation) (kA : ℕ) (a : Algorithm) (F : String → Li
     (hcnt2 : cnt < 2 ^ C.W)
     (hkk : kk < 2 ^ C.W) (hkQ : k < C.Q) (hQW : C.Q < 2 ^ C.W) (hVA : C.V ≤ C.Lans)
     (hkL : C.L * k + C.L ≤ C.Q * C.L) (hkV : C.V * k + C.V ≤ C.Q * C.V) :
-    ∃ G, Node.run (rgraph C A kA a) kA HB (.seq [
+    ∃ G, Node.run (rcircuit C A kA a) kA HB (.seq [
       .call oConst [cs C.W, .var j] [] [fr "r.j"],
       .call oLt [cs C.W] [fr "r.j", fr "r.cnt"] [fr "r.lt"],
       .call oKeyEq [cs C.L, cs C.W] [fr "r.q", fr "r.k", frj "r.keys" j C.L, frj "r.lens" j 1]
@@ -191,7 +191,7 @@ theorem step1 (A : Implementation) (kA : ℕ) (a : Algorithm) (F : String → Li
   refine ⟨?G, ?h1, ?h2, ?h3, ?h4, ?h5, ?h6, ?h7, ?h8⟩
   case h1 =>
     simp (maxDischargeDepth := 6) [Node.run, oLt, Ops.Lt, oConst, Const, oKeyEq, KeyEq, oAnd, Ops.And, oAndNot, AndNot, oMux, Mux, oOr, Ops.Or,
-      pt, IR.env, IR.randAt, fr, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
+      pt, Component.env, Component.randAt, fr, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
       Index.eval, elem, port, par, List.getD, HB_coins_zero, writeRef_rg, ownW, bindVar, Function.update_apply,
         Bool.toNat_le, Nat.mod_eq_of_lt, List.lookup, guardM, forall_take, forall_drop, ite_fit, forall_mem_ite, forall_fit_le, *]
     rfl
@@ -250,7 +250,7 @@ theorem inv1_step (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store) (e
     (j : String) {F : String → List ℕ} {t : List (List Bool × List Bool)} {q : List Bool}
     (hP : LkPre C F t q) (hG : LkGlob C t q) (k : ℕ) (hk : k < C.Q) (G : String → List ℕ)
     (hI : Inv1 C F t q k G) :
-    ∃ G', Node.run (rgraph C A kA a) kA HB (body1 C j) (bindVar env j k) (Eg C G ++ s.prefixed ap) =
+    ∃ G', Node.run (rcircuit C A kA a) kA HB (body1 C j) (bindVar env j k) (Eg C G ++ s.prefixed ap) =
       pure (Eg C G' ++ s.prefixed ap) ∧ Inv1 C F t q (k + 1) G' := by
   obtain ⟨hrest, ⟨z1, h1, hz1⟩, ⟨z2, h2, hz2⟩, ⟨z3, h3, hz3⟩, ⟨z4, h4, hz4⟩, ⟨z5, h5, hz5⟩,
     hfd, ha⟩ := hI
@@ -335,10 +335,10 @@ theorem inv1_zero {F : String → List ℕ} {t : List (List Bool × List Bool)} 
 theorem run_loop1 (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store) (env : String → ℕ)
     (j : String) {F : String → List ℕ} {t : List (List Bool × List Bool)} {q : List Bool}
     (hP : LkPre C F t q) (hG : LkGlob C t q) :
-    ∃ G, Node.run (rgraph C A kA a) kA HB (.loop j (cs C.Q) (body1 C j)) env
+    ∃ G, Node.run (rcircuit C A kA a) kA HB (.loop j (cs C.Q) (body1 C j)) env
       (Eg C F ++ s.prefixed ap) = pure (Eg C G ++ s.prefixed ap) ∧ Inv1 C F t q C.Q G := by
   rw [Node.run_loop, show (cs C.Q).eval kA env = C.Q from rfl]
-  obtain ⟨s', hs', G, rfl, hI⟩ := foldlM_inv (fun s k => Node.run (rgraph C A kA a) kA HB
+  obtain ⟨s', hs', G, rfl, hI⟩ := foldlM_inv (fun s k => Node.run (rcircuit C A kA a) kA HB
       (body1 C j) (bindVar env j k) s)
     (fun k s' => ∃ G, s' = Eg C G ++ s.prefixed ap ∧ Inv1 C F t q k G) _
     ⟨F, rfl, inv1_zero C hP hG⟩ C.Q (by
@@ -355,12 +355,12 @@ theorem forall_lt_two_chunks (n : ℕ) (bs : List Bool) : (∀ x ∈ chunks n 1 
 
 theorem stepU (A : Implementation) (kA : ℕ) (a : Algorithm) (G : String → List ℕ) (s : Store)
     (env : String → ℕ) (hy : (G "r.y").length = C.V) :
-    Node.run (rgraph C A kA a) kA HB (.call oUnif [cs C.V, cs 1] [] [fr "r.y"]) env
+    Node.run (rcircuit C A kA a) kA HB (.call oUnif [cs C.V, cs 1] [] [fr "r.y"]) env
       (Eg C G ++ s.prefixed ap) = HB.coins C.V >>= fun c =>
         pure (Eg C (Function.update G "r.y" (chunks C.V 1 c)) ++ s.prefixed ap) := by
   have hd : (G "r.y").drop C.V = [] := List.drop_eq_nil_of_le (by omega)
   simp (maxDischargeDepth := 6) [Node.run, oUnif, Uniform, List.lookup, forall_lt_chunks, forall_le_one_chunks, forall_lt_two_chunks,
-      pt, IR.env, IR.randAt, fr, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
+      pt, Component.env, Component.randAt, fr, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
       Index.eval, elem, port, par, List.getD, HB_coins_zero, writeRef_rg, ownW, bindVar, Function.update_apply,
         Bool.toNat_le, Nat.mod_eq_of_lt, guardM, forall_take, forall_drop, ite_fit, forall_mem_ite, forall_fit_le, *]
 
@@ -368,7 +368,7 @@ theorem stepM1 (A : Implementation) (kA : ℕ) (a : Algorithm) (G : String → L
     (env : String → ℕ) (fd : ℕ) (hfd : G "r.fd" = [fd]) (hfd1 : fd ≤ 1)
     (ha : (G "r.a").length = C.Lans) (hab : ∀ x ∈ G "r.a", x ≤ 1)
     (hy : (G "r.y").length = C.V) (hyb : ∀ x ∈ G "r.y", x ≤ 1) (hVA : C.V ≤ C.Lans) :
-    Node.run (rgraph C A kA a) kA HB (.call oMux [cs C.V, cs 1] [fr "r.fd", fr "r.a", fr "r.y"]
+    Node.run (rcircuit C A kA a) kA HB (.call oMux [cs C.V, cs 1] [fr "r.fd", fr "r.a", fr "r.y"]
       [fr "r.a"]) env (Eg C G ++ s.prefixed ap) =
       pure (Eg C (Function.update G "r.a"
         (if fd = 0 then G "r.y" ++ (G "r.a").drop C.V else G "r.a")) ++ s.prefixed ap) := by
@@ -376,7 +376,7 @@ theorem stepM1 (A : Implementation) (kA : ℕ) (a : Algorithm) (G : String → L
   have hyb' := eq_true hyb
   have la : ((G "r.a").take C.V).length = C.V := by simp; omega
   simp (maxDischargeDepth := 6) [Node.run, oMux, Mux, List.lookup,
-      pt, IR.env, IR.randAt, fr, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
+      pt, Component.env, Component.randAt, fr, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
       Index.eval, elem, port, par, List.getD, HB_coins_zero, writeRef_rg, ownW, bindVar, Function.update_apply,
         Bool.toNat_le, Nat.mod_eq_of_lt, guardM, forall_take, forall_drop, ite_fit, forall_mem_ite, forall_fit_le, *]
   have ty : (G "r.y").take C.V = G "r.y" := List.take_of_length_le (by omega)
@@ -412,7 +412,7 @@ theorem step2 (A : Implementation) (kA : ℕ) (a : Algorithm) (F : String → Li
     (hcnt2 : cnt < 2 ^ C.W)
     (hkk : kk < 2 ^ C.W) (hkQ : k < C.Q) (hQW : C.Q < 2 ^ C.W)
     (hkL : C.L * k + C.L ≤ C.Q * C.L) (hkV : C.V * k + C.V ≤ C.Q * C.V) :
-    ∃ G, Node.run (rgraph C A kA a) kA HB (body2 C j) (bindVar env j k)
+    ∃ G, Node.run (rcircuit C A kA a) kA HB (body2 C j) (bindVar env j k)
       (Eg C F ++ s.prefixed ap) = pure (Eg C G ++ s.prefixed ap) ∧
     (∀ n, n ≠ "r.j" → n ≠ "r.eq" → n ≠ "r.wr" → n ≠ "r.keys" → n ≠ "r.lens" → n ≠ "r.vals" →
       G n = F n) ∧
@@ -440,7 +440,7 @@ theorem step2 (A : Implementation) (kA : ℕ) (a : Algorithm) (F : String → Li
   case h1 =>
     simp (maxDischargeDepth := 6) [body2, Node.run, oEqW, EqW, oConst, Const, oAndNot, AndNot, oMux, Mux,
       forall_fit_lt,
-      pt, IR.env, IR.randAt, fr, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
+      pt, Component.env, Component.randAt, fr, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
       Index.eval, elem, port, par, List.getD, HB_coins_zero, writeRef_rg, ownW, bindVar, Function.update_apply,
         Bool.toNat_le, Nat.mod_eq_of_lt, List.lookup, guardM, forall_take, forall_drop, ite_fit, forall_mem_ite, forall_fit_le, *]
     rfl
@@ -525,7 +525,7 @@ theorem run_loop2 (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store) (e
     (gy : G "r.y" = Y) (hY : Y.length = C.V) (hYb : ∀ x ∈ Y, x ≤ 1)
     (gj : ∃ z, G "r.j" = [z] ∧ z < 2 ^ C.W) (geq : ∃ z, G "r.eq" = [z] ∧ z ≤ 1)
     (gwr : ∃ z, G "r.wr" = [z] ∧ z ≤ 1) :
-    ∃ H, Node.run (rgraph C A kA a) kA HB (.loop j (cs C.Q) (body2 C j)) env
+    ∃ H, Node.run (rcircuit C A kA a) kA HB (.loop j (cs C.Q) (body2 C j)) env
       (Eg C G ++ s.prefixed ap) = pure (Eg C H ++ s.prefixed ap) ∧ Inv2 C G t q b Y C.Q H := by
   obtain ⟨hL, hQ, hLans, hVA, -⟩ := wide_facts C hG.wide
   have good1 : ∀ e ∈ t, e.1.length ≤ C.L := fun e he => (hG.good e he).1
@@ -540,7 +540,7 @@ theorem run_loop2 (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store) (e
     · rw [gkeys]; apply List.flatMap_congr; intro i _; simp [upd]
     · rw [glens, map_eq_flatMap]; apply List.flatMap_congr; intro i _; simp [upd]
     · rw [gvals]; apply List.flatMap_congr; intro i _; simp [upd]
-  obtain ⟨s', hs', H, rfl, hI⟩ := foldlM_inv (fun s k => Node.run (rgraph C A kA a) kA HB
+  obtain ⟨s', hs', H, rfl, hI⟩ := foldlM_inv (fun s k => Node.run (rcircuit C A kA a) kA HB
       (body2 C j) (bindVar env j k) s)
     (fun k s' => ∃ H, s' = Eg C H ++ s.prefixed ap ∧ Inv2 C G t q b Y k H) _
     ⟨G, rfl, i0⟩ C.Q (by
@@ -595,24 +595,24 @@ theorem run_loop2 (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store) (e
 theorem stepInc (A : Implementation) (kA : ℕ) (a : Algorithm) (G : String → List ℕ) (s : Store)
     (env : String → ℕ) (c z : ℕ) (hc : G "r.cnt" = [c]) (hc2 : c < 2 ^ C.W)
     (hz : G "r.j" = [z]) :
-    Node.run (rgraph C A kA a) kA HB (.call oInc [cs C.W] [fr "r.cnt"] [fr "r.j"]) env
+    Node.run (rcircuit C A kA a) kA HB (.call oInc [cs C.W] [fr "r.cnt"] [fr "r.j"]) env
       (Eg C G ++ s.prefixed ap) =
       pure (Eg C (Function.update G "r.j" [(c + 1) % 2 ^ C.W]) ++ s.prefixed ap) := by
   have hW0 : 0 < 2 ^ C.W := Nat.two_pow_pos _
   simp (maxDischargeDepth := 6) [Node.run, oInc, Inc, List.lookup, Nat.mod_lt,
-      pt, IR.env, IR.randAt, fr, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
+      pt, Component.env, Component.randAt, fr, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
       Index.eval, elem, port, par, List.getD, HB_coins_zero, writeRef_rg, ownW, bindVar, Function.update_apply,
         Bool.toNat_le, Nat.mod_eq_of_lt, guardM, forall_take, forall_drop, ite_fit, forall_mem_ite, forall_fit_le, *]
 
 theorem stepMux2 (A : Implementation) (kA : ℕ) (a : Algorithm) (G : String → List ℕ) (s : Store)
     (env : String → ℕ) (c z f : ℕ) (hc : G "r.cnt" = [c]) (hc2 : c < 2 ^ C.W)
     (hz : G "r.j" = [z]) (hz2 : z < 2 ^ C.W) (hf : G "r.fd" = [f]) (hf1 : f ≤ 1) :
-    Node.run (rgraph C A kA a) kA HB (.call oMux [cs 1, cs C.W] [fr "r.fd", fr "r.cnt", fr "r.j"]
+    Node.run (rcircuit C A kA a) kA HB (.call oMux [cs 1, cs C.W] [fr "r.fd", fr "r.cnt", fr "r.j"]
       [fr "r.cnt"]) env (Eg C G ++ s.prefixed ap) =
       pure (Eg C (Function.update G "r.cnt" [if f = 0 then z else c]) ++ s.prefixed ap) := by
   have hW0 : 0 < 2 ^ C.W := Nat.two_pow_pos _
   simp (maxDischargeDepth := 6) [Node.run, oMux, Mux, List.lookup, forall_fit_lt,
-      pt, IR.env, IR.randAt, fr, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
+      pt, Component.env, Component.randAt, fr, frj, Size.eval, cs, readRef_Eg, ownNames, ownBuffers, scratch, cbuf,
       Index.eval, elem, port, par, List.getD, HB_coins_zero, writeRef_rg, ownW, bindVar, Function.update_apply,
         Bool.toNat_le, Nat.mod_eq_of_lt, guardM, forall_take, forall_drop, ite_fit, forall_mem_ite, forall_fit_le, *]
   split_ifs <;> rfl
@@ -652,7 +652,7 @@ theorem run_lookup (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store) (
     (j : String) {F : String → List ℕ} {t : List (List Bool × List Bool)} {q : List Bool}
     (hP : LkPre C F t q) (hG : LkGlob C t q) :
     ∃ FL : List Bool → String → List ℕ,
-      Node.run (rgraph C A kA a) kA HB (lookup C j) env (Eg C F ++ s.prefixed ap) =
+      Node.run (rcircuit C A kA a) kA HB (lookup C j) env (Eg C F ++ s.prefixed ap) =
         (HB.coins C.V >>= fun c => pure (Eg C (FL c) ++ s.prefixed ap)) ∧
       ∀ c, c.length = C.V →
         (∀ n, n ∉ lkNames → FL c n = F n) ∧
@@ -686,7 +686,7 @@ theorem run_lookup (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store) (
   let G2 : List Bool → String → List ℕ := fun c =>
     Function.update (Function.update G1 "r.y" (chunks C.V 1 c)) "r.a"
       (if fb.toNat = 0 then chunks C.V 1 c ++ (G1 "r.a").drop C.V else G1 "r.a")
-  have hl2 : ∀ c, ∃ H, Node.run (rgraph C A kA a) kA HB (.loop j (cs C.Q) (body2 C j)) env
+  have hl2 : ∀ c, ∃ H, Node.run (rcircuit C A kA a) kA HB (.loop j (cs C.Q) (body2 C j)) env
       (Eg C (G2 c) ++ s.prefixed ap) = pure (Eg C H ++ s.prefixed ap) ∧
       Inv2 C (G2 c) t q fb (chunks C.V 1 c) C.Q H := by
     intro c

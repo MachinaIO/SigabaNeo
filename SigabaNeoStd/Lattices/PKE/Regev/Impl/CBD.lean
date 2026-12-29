@@ -1,6 +1,6 @@
 import SigabaNeoStd.Lattices.PKE.Regev.Impl.Shapes
-import SigabaNeoStd.Graph.Ops.Basic
-import SigabaNeoStd.Machines.IRMachine.Unary
+import SigabaNeoStd.Circuit.Ops.Basic
+import SigabaNeoStd.Machines.ComponentMachine.Unary
 
 /-!
 # `CBD` on column primitives
@@ -23,15 +23,15 @@ tapes; after the coins every word is at most `μ = max (2 η n, n w, n, w, η)` 
 these lengths stay on their tapes, so every primitive takes exactly `2 μ + 3` steps
 (`time_post`). The time is `Θ((n η + n w + n)(n η + n w + n + w + η) + log n + log w + log η)`.
 
-`implements_coins₀` is `implements_coins` for an IR without inputs: `pre` starts from the same
+`implements_coins₀` is `implements_coins` for a Component without inputs: `pre` starts from the same
 store on every admissible input, so only `post` needs public tapes.
 -/
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
-open SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 namespace CBDTM
 
@@ -279,14 +279,14 @@ def preOut (n w η : ℕ) : Tape.Store 14 :=
     [], List.replicate (n * (η + η)) true, [], List.replicate (n * w) false, one w, []]
 
 theorem canon_eq (n w η : ℕ) :
-    canon CBD 14 [n, w, η] = ofList [IR.bitsBE (Nat.size n) n, IR.bitsBE (Nat.size w) w,
-      IR.bitsBE (Nat.size η) η, [], [], [], [], [], [], [], [], [], [], []] := by
+    canon CBD 14 [n, w, η] = ofList [Component.bitsBE (Nat.size n) n, Component.bitsBE (Nat.size w) w,
+      Component.bitsBE (Nat.size η) η, [], [], [], [], [], [], [], [], [], [], []] := by
   funext i
-  fin_cases i <;> simp [canon, IR.inputStore, IR.zeroInputs, IR.words, CBD]
+  fin_cases i <;> simp [canon, Component.inputStore, Component.zeroInputs, Component.words, CBD]
 
 theorem run_pre {n : ℕ} (hn : n ≠ 0) (w η : ℕ) :
     run pre (canon CBD 14 [n, w, η]) = preOut n w η := by
-  have hb : IR.bitsBE (Nat.size n) n ≠ [] := by
+  have hb : Component.bitsBE (Nat.size n) n ≠ [] := by
     have := Nat.size_pos.mpr (Nat.pos_of_ne_zero hn)
     intro h
     have := congrArg List.length h
@@ -304,7 +304,7 @@ theorem run_pre {n : ℕ} (hn : n ≠ 0) (w η : ℕ) :
 
 theorem run_pre_zero (w η : ℕ) :
     run pre (canon CBD 14 [0, w, η]) = ofList [] := by
-  have h0 : IR.bitsBE 0 0 = [] := rfl
+  have h0 : Component.bitsBE 0 0 = [] := rfl
   rw [canon_eq, pre, run_ifBlank]
   simp [h0, run_prim, Prim.apply]
   funext i
@@ -430,22 +430,22 @@ def coinsOf (η : ℕ) (l : List Bool) (j : ℕ) : List Bool := (l.drop (j * (η
 
 /-- The bits of the first `j` samples. -/
 def samples (w η : ℕ) (l : List Bool) (j : ℕ) : List Bool :=
-  ((List.range j).map fun k => cbdValue w η (coinsOf η l k)).flatMap (IR.bitsBE w)
+  ((List.range j).map fun k => cbdValue w η (coinsOf η l k)).flatMap (Component.bitsBE w)
 
 theorem samples_succ (w η : ℕ) (l : List Bool) (j : ℕ) :
-    samples w η l (j + 1) = samples w η l j ++ IR.bitsBE w (cbdValue w η (coinsOf η l j)) := by
+    samples w η l (j + 1) = samples w η l j ++ Component.bitsBE w (cbdValue w η (coinsOf η l j)) := by
   simp [samples, List.range_succ]
 
 theorem length_samples (w η : ℕ) (l : List Bool) (j : ℕ) : (samples w η l j).length = j * w := by
   induction j with
   | zero => simp [samples]
-  | succ j ih => rw [samples_succ, List.length_append, ih, IR.length_bitsBE]; ring
+  | succ j ih => rw [samples_succ, List.length_append, ih, Component.length_bitsBE]; ring
 
 /-- The accumulator after the coins of a sample is the word of the sample. -/
 theorem acc_sample (w η : ℕ) (r : List Bool) :
     accIter subBit (one w) (r.drop η)
         (accIter addBit (one w) r (List.replicate w false) η) η =
-      IR.bitsBE w (cbdValue w η (r.take (η + η))) := by
+      Component.bitsBE w (cbdValue w η (r.take (η + η))) := by
   set A := accIter subBit (one w) (r.drop η)
     (accIter addBit (one w) r (List.replicate w false) η) η
   have hl : A.length = w := by simp [A, length_accIter]
@@ -460,7 +460,7 @@ theorem acc_sample (w η : ℕ) (r : List Bool) :
 theorem acc_sample' (w η m : ℕ) (l : List Bool) :
     accIter subBit (one w) (l.drop (m + η))
         (accIter addBit (one w) (l.drop m) (List.replicate w false) η) η =
-      IR.bitsBE w (cbdValue w η ((l.drop m).take (η + η))) := by
+      Component.bitsBE w (cbdValue w η ((l.drop m).take (η + η))) := by
   rw [← acc_sample, List.drop_drop]
 
 /-- The stores of the sample rounds. -/
@@ -488,7 +488,7 @@ theorem run_sampleBody (n w η : ℕ) (l : List Bool) (j : ℕ) (v : List Bool) 
       (List.replicate n true) (List.replicate w true) (List.replicate η true) v
       (List.replicate (n * (η + η)) true) (l.drop (j * (η + η) + η + η))
       (List.replicate (n * w) false) (one w)
-      (IR.bitsBE w (cbdValue w η ((l.drop (j * (η + η))).take (η + η)))) i
+      (Component.bitsBE w (cbdValue w η ((l.drop (j * (η + η))).take (η + η)))) i
       (by simpa using hi) u
   simp only [sampleBody, run_seq, run_copy, run_setZero, sampleG]
   simp
@@ -504,7 +504,7 @@ theorem run_sampleBody (n w η : ℕ) (l : List Bool) (j : ℕ) (v : List Bool) 
   swap
   · simp [shiftG]
   simp only [shiftG, List.length_replicate]
-  have hB := IR.length_bitsBE w (cbdValue w η (List.take (η + η) (List.drop (j * (η + η)) l)))
+  have hB := Component.length_bitsBE w (cbdValue w η (List.take (η + η) (List.drop (j * (η + η)) l)))
   have hZ : j * w ≤ (List.replicate (n * w) false ++ samples w η l j).length := by
     simp [length_samples]
   rw [List.take_of_length_le hB.le, List.drop_of_length_le hB.le]
@@ -534,7 +534,7 @@ theorem run_post_zero :
 theorem outputStore_eq (n w η : ℕ) (l : List Bool) :
     CBD.outputStore0 14 [n, w, η] (CBD.meaning [n, w, η] [] l) = ofList [samples w η l n] := by
   funext i
-  fin_cases i <;> simp [IR.outputStore0, IR.words, CBD, pt, IR.env, Size.eval, List.lookup, samples,
+  fin_cases i <;> simp [Component.outputStore0, Component.words, CBD, pt, Component.env, Size.eval, List.lookup, samples,
     coinsOf, par]
 
 /-! ### The time after the coins
@@ -639,7 +639,7 @@ theorem time_sampleBody (n w η : ℕ) (l : List Bool) (hl : l.length = n * (η 
       (List.replicate n true) (List.replicate w true) (List.replicate η true) v
       (List.replicate (n * (η + η)) true) (l.drop (j * (η + η) + η + η))
       (List.replicate (n * w) false) (one w)
-      (IR.bitsBE w (cbdValue w η ((l.drop (j * (η + η))).take (η + η)))) i
+      (Component.bitsBE w (cbdValue w η ((l.drop (j * (η + η))).take (η + η)))) i
       (by simpa using hi) u
   simp only [sampleBody, exactTime_seq, run_copy, run_setZero, exactTime_setZero,
     exactTime_prim, sampleG]
@@ -662,7 +662,7 @@ theorem time_sampleBody (n w η : ℕ) (l : List Bool) (hl : l.length = n * (η 
   rw [timeL_eq' 13 _ _ _ hstep3 (mu n w η) (6 * mu n w η + 10) (fun i u _ hu =>
       ⟨by simp only [shiftG]; simp at hu ⊢; rw [maxLen_post] <;> (try simp [length_samples, length_one]) <;> omega,
       time_shiftBody (n := n) (w := w) (η := η) _ v (l.drop (j * (η + η) + η + η))
-        (IR.bitsBE w (cbdValue w η ((l.drop (j * (η + η))).take (η + η)))) u i hO hv
+        (Component.bitsBE w (cbdValue w η ((l.drop (j * (η + η))).take (η + η)))) u i hO hv
         (hr _) (by simp) (by simp at hu; omega)⟩)
       _ (by simp [shiftG])]
   simp only [Prim.pad]
@@ -674,7 +674,7 @@ theorem time_sampleBody (n w η : ℕ) (l : List Bool) (hl : l.length = n * (η 
 theorem time_cleanup (s : Tape.Store 14) {M : ℕ} (hs : maxLen s ≤ M) :
     exactTime cleanup s ≤ 7 * (2 * M + 3) := by
   refine (exactTime_le_cnt cleanup s (maxLe_of_noGrow cleanup (by decide) s hs)).trans ?_
-  simp [cleanup, IRMachines.cnt, Prim.pad]
+  simp [cleanup, ComponentMachines.cnt, Prim.pad]
   omega
 
 theorem time_post {n : ℕ} (hn : n ≠ 0) (w η : ℕ) (l : List Bool) (hl : l.length = n * (η + η)) :
@@ -788,7 +788,7 @@ theorem time_tmplBody {n w η j : ℕ} (hj : j < n) (v : List Bool) (hv : v.leng
   omega
 
 theorem time_noGrow (p : Prog 14) (hp : p.NoGrow) (s : Tape.Store 14) {M : ℕ}
-    (hs : maxLen s ≤ M) : exactTime p s ≤ IRMachines.cnt M p s :=
+    (hs : maxLen s ≤ M) : exactTime p s ≤ ComponentMachines.cnt M p s :=
   exactTime_le_cnt p s (maxLe_of_noGrow p hp s hs)
 
 /-- A bound on the time before the coins, for `n ≠ 0`. -/
@@ -799,7 +799,7 @@ def preTime (n w η : ℕ) : ℕ :=
 
 theorem time_pre {n : ℕ} (hn : n ≠ 0) (w η : ℕ) :
     exactTime pre (canon CBD 14 [n, w, η]) ≤ preTime n w η := by
-  have hb : IR.bitsBE (Nat.size n) n ≠ [] := by
+  have hb : Component.bitsBE (Nat.size n) n ≠ [] := by
     have := Nat.size_pos.mpr (Nat.pos_of_ne_zero hn)
     intro h
     have := congrArg List.length h
@@ -818,7 +818,7 @@ theorem time_pre {n : ℕ} (hn : n ≠ 0) (w η : ℕ) :
     have := size_le_self x
     have : Nat.size x + x + 1 ≤ L := by omega
     exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ this)
-  have hU : exactTime unaries (ofList [IR.bitsBE n.size n, IR.bitsBE w.size w, IR.bitsBE η.size η,
+  have hU : exactTime unaries (ofList [Component.bitsBE n.size n, Component.bitsBE w.size w, Component.bitsBE η.size η,
       [], [], [], [], [], [], [], [], [], [], []]) ≤ 3 * (20 * L * (L + 1)) := by
     simp only [unaries, exactTime_seq]
     rw [run_unaryB' 0 3 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
@@ -826,29 +826,29 @@ theorem time_pre {n : ℕ} (hn : n ≠ 0) (w η : ℕ) :
     rw [run_unaryB' 1 4 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) _ rfl rfl rfl rfl rfl]
     have t0 := time_unaryB' 0 3 (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide) [IR.bitsBE n.size n, IR.bitsBE w.size w, IR.bitsBE η.size η,
+      (by decide) (by decide) [Component.bitsBE n.size n, Component.bitsBE w.size w, Component.bitsBE η.size η,
       [], [], [], [], [], [], [], [], [], [], []] rfl rfl rfl rfl (M := L)
       (maxLen_ofList_le (by simp; omega)) (by simp [bitsVal_bitsBE_size]; omega)
     have t1 := time_unaryB' 1 4 (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide) [IR.bitsBE n.size n, IR.bitsBE w.size w, IR.bitsBE η.size η,
+      (by decide) (by decide) [Component.bitsBE n.size n, Component.bitsBE w.size w, Component.bitsBE η.size η,
       List.replicate n true, [], [], [], [], [], [], [], [], [], []] rfl rfl rfl rfl (M := L)
       (maxLen_ofList_le (by simp; omega)) (by simp [bitsVal_bitsBE_size]; omega)
     have t2 := time_unaryB' 2 5 (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide) [IR.bitsBE n.size n, IR.bitsBE w.size w, IR.bitsBE η.size η,
+      (by decide) (by decide) [Component.bitsBE n.size n, Component.bitsBE w.size w, Component.bitsBE η.size η,
       List.replicate n true, List.replicate w true, [], [], [], [], [], [], [], [], []] rfl rfl rfl
       rfl (M := L) (maxLen_ofList_le (by simp; omega)) (by simp [bitsVal_bitsBE_size]; omega)
     simp [bitsVal_bitsBE_size] at t0 t1 t2 ⊢
     have k0 := key n (by omega); have k1 := key w (by omega); have k2 := key η (by omega)
     omega
-  have eC : run clearPar (ofList [IR.bitsBE n.size n, IR.bitsBE w.size w, IR.bitsBE η.size η,
+  have eC : run clearPar (ofList [Component.bitsBE n.size n, Component.bitsBE w.size w, Component.bitsBE η.size η,
       List.replicate n true, List.replicate w true, List.replicate η true, [], [], [], [], [], [],
       [], []]) = tmplG n w η 0 := by
     simp [clearPar, tmplG]
-  have hC : exactTime clearPar (ofList [IR.bitsBE n.size n, IR.bitsBE w.size w,
-      IR.bitsBE η.size η, List.replicate n true, List.replicate w true, List.replicate η true, [],
+  have hC : exactTime clearPar (ofList [Component.bitsBE n.size n, Component.bitsBE w.size w,
+      Component.bitsBE η.size η, List.replicate n true, List.replicate w true, List.replicate η true, [],
       [], [], [], [], [], [], []]) ≤ 3 * (2 * L + 3) := by
     refine (time_noGrow clearPar (by decide) _ (M := L) (maxLen_ofList_le (by simp; omega))).trans ?_
-    simp [clearPar, IRMachines.cnt, Prim.pad]
+    simp [clearPar, ComponentMachines.cnt, Prim.pad]
     omega
   have eT : run tmpl (tmplG n w η 0) = Function.update (tmplG n w η n) 8 [] := by
     simp only [tmpl, run_seq, run_copy]
@@ -875,7 +875,7 @@ theorem time_pre {n : ℕ} (hn : n ≠ 0) (w η : ℕ) :
     have hj2 : n * w ≤ n * w := le_rfl
     refine (time_noGrow mkOne (by decide) _ (M := L) (by
       simp only [tmplG]; simp; exact maxLen_ofList_le (by simp; omega))).trans ?_
-    simp [mkOne, IRMachines.cnt, Prim.pad, setZero, sin]
+    simp [mkOne, ComponentMachines.cnt, Prim.pad, setZero, sin]
     omega
   rw [eC, eT]
   simp only [preTime, ← hLdef]
@@ -914,27 +914,27 @@ theorem obp_post : ObP pub post :=
 
 /-! ### The implementation -/
 
-/-- **A randomized IR without inputs**: `implements_coins` with no condition on `pre`, whose
+/-- **A randomized Component without inputs**: `implements_coins` with no condition on `pre`, whose
 start is the same for all admissible inputs. -/
-theorem implements_coins₀ {k : ℕ} (ir : IR) (pre post : Prog k) {r t : Fin k} (hrt : r ≠ t)
+theorem implements_coins₀ {k : ℕ} (component : Component) (pre post : Prog k) {r t : Fin k} (hrt : r ≠ t)
     (hpre : pre.WF) (hcpre : pre.CoinFree) (hpost : post.WF) (hcpost : post.CoinFree)
     {P : Finset (Fin k)} (hrP : r ∉ P) (hopost : ObP P post)
-    (hk : ir.params.length + ir.outputs.length ≤ k)
-    (hin : ∀ ps xs, ir.Admissible ps xs → ir.inputStore k ps xs = canon ir k ps)
-    (hr : ∀ ps, ps.length = ir.params.length → run pre (canon ir k ps) r = [])
-    (ht : ∀ ps, ps.length = ir.params.length →
-      (run pre (canon ir k ps) t).length = ir.randAt ps)
-    (hrun : ∀ ps xs, ir.Admissible ps xs → ∀ l : List Bool, l.length = ir.randAt ps →
-      run post (Function.update (run pre (canon ir k ps)) r l) =
-        ir.outputStore0 k ps (ir.meaning ps xs l)) :
-    (toIR (coinsMachine pre r t (relay ir post))).Implements ir
-      (coinsSteps ir pre r t (relay ir post)) := by
-  refine implements_toIR _ ir _ fun ps xs hx => ?_
+    (hk : component.params.length + component.outputs.length ≤ k)
+    (hin : ∀ ps xs, component.Admissible ps xs → component.inputStore k ps xs = canon component k ps)
+    (hr : ∀ ps, ps.length = component.params.length → run pre (canon component k ps) r = [])
+    (ht : ∀ ps, ps.length = component.params.length →
+      (run pre (canon component k ps) t).length = component.randAt ps)
+    (hrun : ∀ ps xs, component.Admissible ps xs → ∀ l : List Bool, l.length = component.randAt ps →
+      run post (Function.update (run pre (canon component k ps)) r l) =
+        component.outputStore0 k ps (component.meaning ps xs l)) :
+    (toComponent (coinsMachine pre r t (relay component post))).Implements component
+      (coinsSteps component pre r t (relay component post)) := by
+  refine implements_toComponent _ component _ fun ps xs hx => ?_
   rw [hin ps xs hx]
-  set s₁ := run pre (canon ir k ps)
-  have hpre' := exact_progM pre hpre hcpre (canon ir k ps)
-  refine ⟨(PMF.pure s₁).bind fun s => ((Graph.IR.uniformBits (ir.randAt ps)).map
-    fun l => Function.update s r l).bind fun s => PMF.pure (run (relay ir post) s), ?_, ?_⟩
+  set s₁ := run pre (canon component k ps)
+  have hpre' := exact_progM pre hpre hcpre (canon component k ps)
+  refine ⟨(PMF.pure s₁).bind fun s => ((Circuit.Component.uniformBits (component.randAt ps)).map
+    fun l => Function.update s r l).bind fun s => PMF.pure (run (relay component post) s), ?_, ?_⟩
   · unfold coinsSteps coinsMachine
     rw [Nat.add_assoc]
     refine hpre'.seq fun s hs => ?_
@@ -946,12 +946,12 @@ theorem implements_coins₀ {k : ℕ} (ir : IR) (pre post : Prog k) {r t : Fin k
     obtain ⟨l, hl, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hs
     have hlen := length_of_mem_uniformBits _ l hl
     have hag : Agree P (Function.update s₁ r l) (Function.update s₁ r
-        (List.replicate (ir.randAt ps) false)) := (Agree.refl P s₁).update hrP (by simp [hlen])
+        (List.replicate (component.randAt ps) false)) := (Agree.refl P s₁).update hrP (by simp [hlen])
     have hA := hopost.agree hag
-    rw [← exactTime_relay_congr ir post hA.1 hA.2.1]
-    exact exact_progM _ (wf_relay ir hpost) (coinFree_relay ir hcpost) _
+    rw [← exactTime_relay_congr component post hA.1 hA.2.1]
+    exact exact_progM _ (wf_relay component hpost) (coinFree_relay component hcpost) _
   · rw [PMF.pure_bind, PMF.bind_map, PMF.map_bind,
-      show ir.law ps xs = (Graph.IR.uniformBits (ir.randAt ps)).map (ir.meaning ps xs) from rfl,
+      show component.law ps xs = (Circuit.Component.uniformBits (component.randAt ps)).map (component.meaning ps xs) from rfl,
       PMF.map_comp, ← PMF.bind_pure_comp]
     refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun l hl => ?_
     simp only [Function.comp_apply, PMF.pure_map]
@@ -959,7 +959,7 @@ theorem implements_coins₀ {k : ℕ} (ir : IR) (pre post : Prog k) {r t : Fin k
     funext i
     simp only [cut]
     split_ifs with hi
-    · exact run_relay_agree ir hk post hx.1 _ _
+    · exact run_relay_agree component hk post hx.1 _ _
         (hrun ps xs hx l (length_of_mem_uniformBits _ l hl)) i hi
     · rfl
 
@@ -971,7 +971,7 @@ theorem params_eq {ps : List ℕ} (h : ps.length = CBD.params.length) :
 theorem randAt_eq (n w η : ℕ) : CBD.randAt [n, w, η] = n * (η + η) := rfl
 
 theorem implements :
-    (toIR (coinsMachine pre 10 9 (relay CBD post))).Implements CBD
+    (toComponent (coinsMachine pre 10 9 (relay CBD post))).Implements CBD
       (coinsSteps CBD pre 10 9 (relay CBD post)) := by
   refine implements_coins₀ CBD pre post (by decide) wf_pre coinFree_pre wf_post coinFree_post
     (P := pub) (by decide) obp_post (by decide) ?_ ?_ ?_ ?_
@@ -1017,22 +1017,22 @@ theorem steps_pos {n : ℕ} (hn : n ≠ 0) (w η : ℕ) :
 theorem steps_zero (w η : ℕ) :
     2 * Nat.size w + 2 * Nat.size η ≤ coinsSteps CBD pre 10 9 post [0, w, η] ∧
       coinsSteps CBD pre 10 9 post [0, w, η] ≤ 4 * (Nat.size w + Nat.size η) + 20 := by
-  have h0 : IR.bitsBE 0 0 = [] := rfl
-  have e1 : maxLen (ofList [[], IR.bitsBE (Nat.size w) w, IR.bitsBE (Nat.size η) η] :
+  have h0 : Component.bitsBE 0 0 = [] := rfl
+  have e1 : maxLen (ofList [[], Component.bitsBE (Nat.size w) w, Component.bitsBE (Nat.size η) η] :
       Tape.Store 14) ≤ Nat.size w + Nat.size η := maxLen_ofList_le (by simp)
-  have e2 : maxLen (ofList [[], [], IR.bitsBE (Nat.size η) η] : Tape.Store 14) ≤ Nat.size η :=
+  have e2 : maxLen (ofList [[], [], Component.bitsBE (Nat.size η) η] : Tape.Store 14) ≤ Nat.size η :=
     maxLen_ofList_le (by simp)
-  have e3 := le_maxLen_ofList (k := 14) [[], IR.bitsBE (Nat.size w) w, IR.bitsBE (Nat.size η) η] 1
-  have e4 := le_maxLen_ofList (k := 14) [[], IR.bitsBE (Nat.size w) w, IR.bitsBE (Nat.size η) η] 2
-  have e5 := le_maxLen_ofList (k := 14) [[], [], IR.bitsBE (Nat.size η) η] 2
+  have e3 := le_maxLen_ofList (k := 14) [[], Component.bitsBE (Nat.size w) w, Component.bitsBE (Nat.size η) η] 1
+  have e4 := le_maxLen_ofList (k := 14) [[], Component.bitsBE (Nat.size w) w, Component.bitsBE (Nat.size η) η] 2
+  have e5 := le_maxLen_ofList (k := 14) [[], [], Component.bitsBE (Nat.size η) η] 2
   simp at e3 e4 e5
   have hu : Function.update (ofList [] : Tape.Store 14) 10 [] = ofList [] :=
     Function.update_eq_self_iff.mpr rfl
   have hpost : exactTime post (ofList [] : Tape.Store 14) = 4 := by
     have : maxLen (ofList [] : Tape.Store 14) = 0 := Nat.le_zero.mp (maxLen_ofList_le (by simp))
     simp [post, exactTime_ifBlank, exactTime_prim, Prim.pad, this]
-  have hc : canon CBD 14 [0, w, η] = ofList [[], IR.bitsBE (Nat.size w) w,
-      IR.bitsBE (Nat.size η) η] := by
+  have hc : canon CBD 14 [0, w, η] = ofList [[], Component.bitsBE (Nat.size w) w,
+      Component.bitsBE (Nat.size η) η] := by
     rw [canon_eq]; simp only [Nat.size_zero, h0]; funext i; fin_cases i <;> rfl
   unfold coinsSteps
   rw [randAt_eq, zero_mul, List.replicate_zero, run_pre_zero, hu, hpost, hc]
@@ -1158,7 +1158,7 @@ end CBDTM
 
 /-- **`CBD` on column primitives**, `Θ((n η + n w + n)(n η + n w + n + w + η) + log n + log w +
 log η)` steps. -/
-def CBD.tm : Graph.Impl CBD :=
+def CBD.tm : Circuit.Impl CBD :=
   coinsImpl CBD CBD.shaped CBDTM.pre 10 9 CBDTM.post
     (.add (.mul (.add (.add (.mul "n" "eta") (.mul "n" "w")) "n")
       (.add (.add (.add (.add (.mul "n" "eta") (.mul "n" "w")) "n") "w") "eta"))

@@ -21,7 +21,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle.Chal
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Arch Cslib Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Arch Cslib Dim
 open AdvancedCryptography.PE AdvancedCryptography.PE.BranchingProgram
 
 /-- `ChanOK` with the query bound `1 ≤ C.L`. -/
@@ -32,7 +32,7 @@ def ChanOKL (S : ℕ) (hS : 0 < S)
     (w : List Bool),
     1 ≤ C.L → 1 ≤ C.κ → WideEnough C → Good C st → KeyLaw S hS keyW → w.length ≤ C.L →
     ∃ X : List Bool × St C.κ → PMF (Option Store),
-      (Node.run (rgraph C A kA a) kA HB (.seq [ownNode C (chanAlg i.val), clear1 C]) env
+      (Node.run (rcircuit C A kA a) kA HB (.seq [ownNode C (chanAlg i.val), clear1 C]) env
           (Eg C (qk C (fE C inst il st) w) ++ s.prefixed ap)).run =
         (oracleR (specC S C.κ hS (keyW C.κ) (hC ▸ inst)) (i, w) st).bind X ∧
       ∀ q ∈ (oracleR (specC S C.κ hS (keyW C.κ) (hC ▸ inst)) (i, w) st).support,
@@ -222,7 +222,7 @@ theorem chanOKL_chal (S : ℕ) (hS : 0 < S)
   have hZ : Fc "r.Z" = List.replicate (Zlen C) 0 := by
     simp only [hFc, chalF, Function.update_apply, String.reduceEq, if_false]
     rw [hz _ (by decide) (by decide) (by decide), ownL_Z]
-  have hrun2 : (Node.run (rgraph C A kA a) kA HB (.seq [ownNode C (chanAlg (2 : Fin 3).val), clear1 C])
+  have hrun2 : (Node.run (rcircuit C A kA a) kA HB (.seq [ownNode C (chanAlg (2 : Fin 3).val), clear1 C])
       env (Eg C F0 ++ s.prefixed ap)).run = PMF.pure (some (Eg C (zero1 C Fc) ++ s.prefixed ap)) := by
     rw [ownNode_chal]
     simp only [Node.run_seq, Node.runAll_cons, Node.runAll_nil]

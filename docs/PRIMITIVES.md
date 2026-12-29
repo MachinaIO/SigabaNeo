@@ -22,11 +22,11 @@ structure Primitive where
   oracles      : List Oracle := []    -- the oracles submissions may use
   prop         : PropIndex → (O : Oracle) → (ℕ → Impl sig O.ops) →
                    (ℕ → OracleImpl O.ops) → Prop
-  vocabulary   : ℕ := 1               -- the version of the graph language
+  vocabulary   : ℕ := 1               -- the version of the circuit language
 ```
 
 A primitive has no cost function: the costs of a submission are computed from its implementation
-graph ([GRAPH.md](GRAPH.md)). A requirement speaks about an implementation whose programs have one
+circuit ([CIRCUIT.md](CIRCUIT.md)). A requirement speaks about an implementation whose programs have one
 channel per algorithm of the oracle `O` the submission uses (the oracles it picked among
 `oracles`, joined), and about a family of implementations of `O`. Primitives and problems are
 written with `sigaba primitive` and `sigaba problem` ([DSL.md](DSL.md)).
@@ -45,18 +45,18 @@ encoding only for the variables its propositions read (for PE: attributes, predi
 and the implementation chooses the others (keys, ciphertexts).
 
 **Implementations.** `Impl sig ops` gives a `Program ops` for each algorithm, and a proof that each
-algorithm whose signature takes no randomness is `Deterministic` (it calls no randomized IR). A
+algorithm whose signature takes no randomness is `Deterministic` (it calls no randomized Component). A
 `Program ops` ([`Program.lean`](../SigabaNeo/Trusted/Program.lean)) is one algorithm of an
-implementation graph at one index `κ`, with `ops` oracle channels: an `oracle` node named `"i"`
+implementation circuit at one index `κ`, with `ops` oracle channels: an `oracle` node named `"i"`
 queries channel `i`. It is the only model of computation: algorithms of primitives, attackers
-([ASSUMPTIONS.md](ASSUMPTIONS.md)) and reductions are all graph programs. Internal parameters
-chosen by the implementation (a lattice dimension, say) are named sizes of the graph, functions
+([ASSUMPTIONS.md](ASSUMPTIONS.md)) and reductions are all circuit programs. Internal parameters
+chosen by the implementation (a lattice dimension, say) are named sizes of the circuit, functions
 of `κ`.
 
 **Running an algorithm.** `Impl.run impl a pw xs` runs the program on the word
 `encodeTuple (pw :: xs)`, where `encodeTuple` is cslib-frontier's `encList encBits` (each variable
 framed, then concatenated), and decodes the output word with `decodeTuple (sig a).outputs.length`.
-The word enters and leaves the graph through word ports (buffers of fixed-width elements,
+The word enters and leaves the circuit through word ports (buffers of fixed-width elements,
 optionally followed by a length element; see `Program.lean`). A run that fails, or a malformed
 output word, decodes to empty variables. Use `pw = P.encodeParams n` at index `n`.
 
@@ -65,11 +65,13 @@ output word, decodes to empty variables. Use `pw = P.encodeParams n` at index `n
 ```lean
 structure Submission (P : Primitive) (R : Registry) where
   uses  : List (Fin P.oracles.length) := []   -- the oracles used
-  graph : Implementation                      -- one algorithm per algorithm of the primitive
+  circuit : Implementation                      -- one algorithm per algorithm of the primitive
   deps  : P.PropIndex → List (Premise R)      -- names, shapes, size schedules and required strengths
+  paper : Paper.Book circuit (Oracle.join (uses.map P.oracles.get)).ops
+  circuits : Circuit.Direct.Family
 
 def Spec (P : Primitive) (R : Registry) (u : Submission P R) : Prop :=
-  (u.graph.Valid ∧ u.Matches) ∧ ∃ h : u.Deterministic,
+  (u.circuit.Valid ∧ u.Matches ∧ u.Realized) ∧ ∃ h : u.Deterministic,
     ∀ i, (∀ d ∈ u.deps i, d.Holds) →
       ∀ I : ℕ → OracleImpl u.oracle.ops, u.oracle.Holds I → P.prop i u.oracle (u.impl h) I
 
@@ -77,16 +79,17 @@ def Submission.Valid (u : Submission P R) (H : R.Strength) : Prop :=
   ∀ i, ∀ d ∈ u.deps i, d.Valid H
 ```
 
-At index `κ`, algorithm `a` is the program `⟨u.graph, (P.sig a).name, κ⟩` (`Submission.program`).
+At index `κ`, algorithm `a` is the program `⟨u.circuit, (P.sig a).name, κ⟩` (`Submission.program`).
+`u.Realized` equates each submitted NAND network's free interaction with
+its named source program on every input, including helper algorithms.
 `u.Matches` checks the vocabulary version and the presence of every primitive algorithm.
-`u.graph.Valid` is the decidable check of the generic graph rules, and `u.Deterministic` says that
-the algorithms whose signatures take no randomness call no randomized IR; both default to
+`u.circuit.Valid` is the decidable check of the generic circuit rules, and `u.Deterministic` says that
+the algorithms whose signatures take no randomness call no randomized Component; both default to
 `by decide` in the DSL.
 
-**A submission declares no cost.** The work `W`, latency `L` and IR sum `S` of each algorithm are
-size expressions in `κ` computed from the graph (the `cost` of every implementation it calls plus
-glue), and their orders `Θ(κ^d (log₂ κ)^e)` are computed by `Size.order`, which is proved sound
-([GRAPH.md](GRAPH.md#asymptotic-metrics)). They are compared outside the statement.
+**A submission declares no cost.** Its score counts the NAND gates of the
+submitted networks. The source circuit also determines symbolic work,
+latency and Component sum. See [CIRCUIT.md](CIRCUIT.md).
 
 A [`sigaba problem`](DSL.md#8-problems) declaration names the allowed assumptions and
 oracles. An assumption may have an explicit strength or a [ledger-managed schedule](ASSUMPTIONS.md).
@@ -107,15 +110,14 @@ The two conditions of validity in Section 3.3 are separate:
 assumptions its premises name (`R.Holds H n` quantifies over the registered shapes), for every
 family of oracle implementations satisfying the oracles' properties.
 
-The trusted core never compares submissions. `SigabaNeo/Standings.lean` (outside it) ranks eligible
-`CheckedSubmission`s of one primitive by `Submission.score`: the orders of the metrics of every
-algorithm of the graph, in a priority the user chooses (by default work, latency, IR sum), packed
-by `Graph.pack` and compared lexicographically. `Standings.rankedTogether` combines boards of
-several registries. Equal scores tie.
+[Standings](../SigabaNeo/Standings.lean) ranks eligible checked submissions
+for one primitive by their exact NAND counts at a given index, compared
+lexicographically in an explicit priority order. `Standings.rankedTogether`
+combines boards across registries. Equal scores retain their input order.
 
 ## Attackers with oracles
 
-Propositions about games quantify over `Program ops`, a graph program with `ops` query channels,
+Propositions about games quantify over `Program ops`, a circuit program with `ops` query channels,
 run against a stateful oracle handler `Fin ops × List Bool → StateT σ PMF (List Bool)`
 (`Program.runWith`). Its cost is `Program.costWith c`: `Program.cost` (as for attackers on
 assumptions, [ASSUMPTIONS.md](ASSUMPTIONS.md)) plus the charges of its queries to the submission's
@@ -131,7 +133,7 @@ its number of bits, every loop at its full count; game oracles are free).
 
 Both security requirements use `DecisionHard` at `growth(2 ^ κ)`, which relates adversary
 cost to squared distinguishing advantage. Each submission requests `growth(2 ^ (32 * κ))` at size `κ`
-for its own hardness premise. See the [verification commands](../README.md#check-the-graph-submissions).
+for its own hardness premise. See the [verification commands](../README.md#check-the-circuit-submissions).
 
-[`PolyMul`](../SigabaNeoStd/Graph/Examples/PolyMul.lean) shows two implementation graphs of one
+[`PolyMul`](../SigabaNeoStd/Circuit/Examples/PolyMul.lean) shows two implementation circuits of one
 product and the metrics that separate them.

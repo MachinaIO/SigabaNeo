@@ -1,6 +1,6 @@
 import PE.ExpLUT.RunStepShape
-import SigabaNeoStd.Graph.Ops.Basic
-import SigabaNeoStd.Machines.IRMachine.Branch
+import SigabaNeoStd.Circuit.Ops.Basic
+import SigabaNeoStd.Machines.ComponentMachine.Branch
 
 /-!
 # `Frame` on column primitives
@@ -15,7 +15,7 @@ sweeps `Θ(n)` cells: `Θ(n²)` steps. The parameter tape is never touched.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 
 namespace FrameTM
 
@@ -96,7 +96,7 @@ theorem run_prog (X : List Bool) :
     run prog (ofList [X] : Tape.Store 4) = ofList [frameBits X] := by
   simp only [prog, run_seq, run_pre, run_main, run_post, frameBits_eq]
 
-/-! ### The IR -/
+/-! ### The Component -/
 
 theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : Frame.Admissible ps xs) :
     ∃ n x, ps = [n] ∧ xs = [x] ∧ x.length = n ∧ ∀ y ∈ x, y < 2 := by
@@ -106,19 +106,19 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : Frame.Admissible 
     simp only [Frame, pt, List.zip_cons_cons, List.zip_nil_right, List.mem_cons, List.not_mem_nil,
       or_false, forall_eq] at hsh
     refine ⟨n, x, rfl, rfl, ?_, ?_⟩
-    · simpa [IR.env, Size.eval, List.lookup] using hsh.1
+    · simpa [Component.env, Size.eval, List.lookup] using hsh.1
     · simpa [Size.eval] using hsh.2
 
 theorem view_eq (n : ℕ) (xs : List (List ℕ)) :
     (fun j => Frame.inputStore 5 [n] xs (e j)) =
-      (ofList [(xs.getD 0 []).flatMap (IR.bitsBE 1)] : Tape.Store 4) := by
+      (ofList [(xs.getD 0 []).flatMap (Component.bitsBE 1)] : Tape.Store 4) := by
   funext j
   match xs with
-  | [] => fin_cases j <;> simp [e, IR.inputStore, IR.words, Frame, pt, ofList]
-  | x :: xs => fin_cases j <;> simp [e, IR.inputStore, IR.words, Frame, pt, Size.eval, ofList]
+  | [] => fin_cases j <;> simp [e, Component.inputStore, Component.words, Frame, pt, ofList]
+  | x :: xs => fin_cases j <;> simp [e, Component.inputStore, Component.words, Frame, pt, Size.eval, ofList]
 
 theorem implements :
-    (toIR (Turing.MultiTapePTM.ofDeterministic ((Exact.detOf (compile prog)).extendTapes e) :
+    (toComponent (Turing.MultiTapePTM.ofDeterministic ((Exact.detOf (compile prog)).extendTapes e) :
       PM 5 prog.State)).Implements Frame
       (fun ps => exactTime prog (fun j => canon Frame 5 ps (e j))) :=
   implements_extend Frame e prog wf coinFree obl (fun _ => rfl) fun ps xs hx i hi => by
@@ -129,8 +129,8 @@ theorem implements :
     have e1 : Frame.meaning [n] [x] [] = [bitsToNats (frameBits (natsToBits (fit n x)))] := rfl
     rw [e1, Ops.fit_of_length hl]
     fin_cases j
-    · simp [e, ofList, IR.outputStore, IR.words, Frame, pt, Size.eval, Ops.flatMap_bitsToNats]
-    all_goals simp [e, ofList, IR.outputStore, IR.words, Frame, pt]
+    · simp [e, ofList, Component.outputStore, Component.words, Frame, pt, Size.eval, Ops.flatMap_bitsToNats]
+    all_goals simp [e, ofList, Component.outputStore, Component.words, Frame, pt]
 
 /-! ### Running time -/
 
@@ -187,17 +187,17 @@ theorem cnt_prog (X : List Bool) (M : ℕ) :
 
 theorem canon_view (n : ℕ) :
     (fun j => canon Frame 5 [n] (e j)) =
-      (ofList [(List.replicate n 0).flatMap (IR.bitsBE 1)] : Tape.Store 4) := by
+      (ofList [(List.replicate n 0).flatMap (Component.bitsBE 1)] : Tape.Store 4) := by
   rw [show (fun j => canon Frame 5 [n] (e j)) = fun j => Frame.inputStore 5 [n]
     (Frame.zeroInputs [n]) (e j) from rfl, view_eq]
-  simp [IR.zeroInputs, Frame, pt, IR.env, Size.eval]
+  simp [Component.zeroInputs, Frame, pt, Component.env, Size.eval]
 
 theorem steps_bounds (n : ℕ) :
     n * n ≤ exactTime prog (fun j => canon Frame 5 [n] (e j)) ∧
       exactTime prog (fun j => canon Frame 5 [n] (e j)) ≤ 16 * (n * n) + 50 * n + 40 := by
   rw [canon_view]
-  set X := (List.replicate n 0).flatMap (IR.bitsBE 1)
-  have hX : X.length = n := by simp [X, List.length_flatMap, IR.length_bitsBE, List.sum_replicate]
+  set X := (List.replicate n 0).flatMap (Component.bitsBE 1)
+  have hX : X.length = n := by simp [X, List.length_flatMap, Component.length_bitsBE, List.sum_replicate]
   constructor
   · have hg := maxGe_of_preserves (c := 0) (.seq pre main) rfl (preserves_of_preservesB rfl)
       (ofList [X] : Tape.Store 4)
@@ -221,9 +221,9 @@ def Frame.tm : Impl Frame where
   label := "tm"
   cost := .mul "n" "n"
   steps ps := exactTime FrameTM.prog (fun j => canon Frame 5 ps (FrameTM.e j))
-  size := 6 * FrameTM.prog.size * 3 ^ 5 * IRMachine.entryBits 5 FrameTM.prog.size
+  size := 6 * FrameTM.prog.size * 3 ^ 5 * ComponentMachine.entryBits 5 FrameTM.prog.size
   shaped := Frame.shaped
-  machine := ⟨_, FrameTM.implements, by decide, by rw [descLen_toIR, card_state]⟩
+  machine := ⟨_, FrameTM.implements, by decide, by rw [descLen_toComponent, card_state]⟩
   tight := ⟨100, by norm_num, fun ps hps => by
     match ps, hps with
     | [n], _ =>

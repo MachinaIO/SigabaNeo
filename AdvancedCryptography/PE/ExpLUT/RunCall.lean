@@ -1,5 +1,5 @@
 import PE.ExpLUT.RunBits
-import SigabaNeoStd.Graph.Run
+import SigabaNeoStd.Circuit.Run
 
 /-!
 # One node at a time
@@ -17,7 +17,7 @@ set_option linter.overlappingInstances false
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph
+open SigabaNeo SigabaNeo.Circuit
 
 /-- The array `a` with `ys` written from `i`. -/
 def wr (a : Array ℕ) (i : ℕ) (ys : List ℕ) : Array ℕ :=
@@ -112,14 +112,14 @@ def pvOf (κ : ℕ) (env : String → ℕ) (ps : List Size) : List ℕ := ps.map
 /-- **A call without inputs and with one output**, written in bounds. -/
 theorem run_call_0_1 {op : Op} {ps : List Size} {r : Ref} {s : Store}
     {env : String → ℕ} {Y : List Bool → List ℕ} {a : Array ℕ} {b : Buffer}
-    (hin : op.ir.inputs = []) (hout : op.ir.outputs.length = 1)
-    (hreq : op.ir.require (pvOf κ env ps) [] = true)
-    (hY : ∀ cs, op.ir.meaning (pvOf κ env ps) [] cs = [Y cs])
+    (hin : op.component.inputs = []) (hout : op.component.outputs.length = 1)
+    (hreq : op.component.require (pvOf κ env ps) [] = true)
+    (hY : ∀ cs, op.component.meaning (pvOf κ env ps) [] cs = [Y cs])
     (ha : s.lookup r.buf = some a) (hb : impl.buffer? r.buf = some b)
     (hi : ∀ cs, r.idx.eval κ env + (Y cs).length ≤ a.size)
     (hwy : ∀ cs, ∀ y ∈ Y cs, y < 2 ^ b.width.eval κ env) :
     Node.run impl κ H (.call op ps [] [r]) env s =
-      H.coins (op.ir.randAt (pvOf κ env ps)) >>= fun cs =>
+      H.coins (op.component.randAt (pvOf κ env ps)) >>= fun cs =>
         pure (s.put r.buf (wr a (r.idx.eval κ env) (Y cs))) := by
   rw [Node.run]
   simp only [pvOf] at hreq hY
@@ -134,27 +134,27 @@ theorem run_call_0_1 {op : Op} {ps : List Size} {r : Ref} {s : Store}
 /-- **A call with one input and one output**, read and written in bounds. -/
 theorem run_call_1_1 {op : Op} {ps : List Size} {r0 r : Ref} {s : Store}
     {env : String → ℕ} {p0 : Port} {Y : List Bool → List ℕ} {a0 a : Array ℕ} {b : Buffer}
-    (hin : op.ir.inputs = [p0]) (hout : op.ir.outputs.length = 1)
+    (hin : op.component.inputs = [p0]) (hout : op.component.outputs.length = 1)
     (ha0 : s.lookup r0.buf = some a0)
-    (hi0 : r0.idx.eval κ env + p0.count.eval 0 (op.ir.env (pvOf κ env ps)) ≤ a0.size)
+    (hi0 : r0.idx.eval κ env + p0.count.eval 0 (op.component.env (pvOf κ env ps)) ≤ a0.size)
     (hw0 : ∀ x ∈ (a0.toList.drop (r0.idx.eval κ env)).take
-        (p0.count.eval 0 (op.ir.env (pvOf κ env ps))),
-      x < 2 ^ p0.width.eval 0 (op.ir.env (pvOf κ env ps)))
-    (hreq : op.ir.require (pvOf κ env ps) [(a0.toList.drop (r0.idx.eval κ env)).take
-        (p0.count.eval 0 (op.ir.env (pvOf κ env ps)))] = true)
-    (hY : ∀ cs, op.ir.meaning (pvOf κ env ps) [(a0.toList.drop (r0.idx.eval κ env)).take
-        (p0.count.eval 0 (op.ir.env (pvOf κ env ps)))] cs = [Y cs])
+        (p0.count.eval 0 (op.component.env (pvOf κ env ps))),
+      x < 2 ^ p0.width.eval 0 (op.component.env (pvOf κ env ps)))
+    (hreq : op.component.require (pvOf κ env ps) [(a0.toList.drop (r0.idx.eval κ env)).take
+        (p0.count.eval 0 (op.component.env (pvOf κ env ps)))] = true)
+    (hY : ∀ cs, op.component.meaning (pvOf κ env ps) [(a0.toList.drop (r0.idx.eval κ env)).take
+        (p0.count.eval 0 (op.component.env (pvOf κ env ps)))] cs = [Y cs])
     (ha : s.lookup r.buf = some a) (hb : impl.buffer? r.buf = some b)
     (hi : ∀ cs, r.idx.eval κ env + (Y cs).length ≤ a.size)
     (hwy : ∀ cs, ∀ y ∈ Y cs, y < 2 ^ b.width.eval κ env) :
     Node.run impl κ H (.call op ps [r0] [r]) env s =
-      H.coins (op.ir.randAt (pvOf κ env ps)) >>= fun cs =>
+      H.coins (op.component.randAt (pvOf κ env ps)) >>= fun cs =>
         pure (s.put r.buf (wr a (r.idx.eval κ env) (Y cs))) := by
   rw [Node.run]
   simp only [pvOf] at hreq hY hi0 hw0
   have hall : ((a0.toList.drop (r0.idx.eval κ env)).take
-      (p0.count.eval 0 (op.ir.env (ps.map fun e => e.eval κ env)))).all
-      (fun x => decide (x < 2 ^ p0.width.eval 0 (op.ir.env (ps.map fun e => e.eval κ env))))
+      (p0.count.eval 0 (op.component.env (ps.map fun e => e.eval κ env)))).all
+      (fun x => decide (x < 2 ^ p0.width.eval 0 (op.component.env (ps.map fun e => e.eval κ env))))
       = true := by simpa using hw0
   simp only [hin, hout, pvOf, List.length_singleton, and_self, guardM,
     decide_true, ite_true, LawfulFailure.pure_eq, pure_bind, List.zip_cons_cons, List.zip_nil_left,
@@ -168,40 +168,40 @@ theorem run_call_1_1 {op : Op} {ps : List Size} {r0 r : Ref} {s : Store}
 /-- **A call with two inputs and one output**, read and written in bounds. -/
 theorem run_call_2_1 {op : Op} {ps : List Size} {r0 r1 r : Ref} {s : Store}
     {env : String → ℕ} {p0 p1 : Port} {Y : List Bool → List ℕ} {a0 a1 a : Array ℕ} {b : Buffer}
-    (hin : op.ir.inputs = [p0, p1]) (hout : op.ir.outputs.length = 1)
+    (hin : op.component.inputs = [p0, p1]) (hout : op.component.outputs.length = 1)
     (ha0 : s.lookup r0.buf = some a0)
-    (hi0 : r0.idx.eval κ env + p0.count.eval 0 (op.ir.env (pvOf κ env ps)) ≤ a0.size)
+    (hi0 : r0.idx.eval κ env + p0.count.eval 0 (op.component.env (pvOf κ env ps)) ≤ a0.size)
     (hw0 : ∀ x ∈ (a0.toList.drop (r0.idx.eval κ env)).take
-        (p0.count.eval 0 (op.ir.env (pvOf κ env ps))),
-      x < 2 ^ p0.width.eval 0 (op.ir.env (pvOf κ env ps)))
+        (p0.count.eval 0 (op.component.env (pvOf κ env ps))),
+      x < 2 ^ p0.width.eval 0 (op.component.env (pvOf κ env ps)))
     (ha1 : s.lookup r1.buf = some a1)
-    (hi1 : r1.idx.eval κ env + p1.count.eval 0 (op.ir.env (pvOf κ env ps)) ≤ a1.size)
+    (hi1 : r1.idx.eval κ env + p1.count.eval 0 (op.component.env (pvOf κ env ps)) ≤ a1.size)
     (hw1 : ∀ x ∈ (a1.toList.drop (r1.idx.eval κ env)).take
-        (p1.count.eval 0 (op.ir.env (pvOf κ env ps))),
-      x < 2 ^ p1.width.eval 0 (op.ir.env (pvOf κ env ps)))
-    (hreq : op.ir.require (pvOf κ env ps)
-        [(a0.toList.drop (r0.idx.eval κ env)).take (p0.count.eval 0 (op.ir.env (pvOf κ env ps))),
-         (a1.toList.drop (r1.idx.eval κ env)).take (p1.count.eval 0 (op.ir.env (pvOf κ env ps)))]
+        (p1.count.eval 0 (op.component.env (pvOf κ env ps))),
+      x < 2 ^ p1.width.eval 0 (op.component.env (pvOf κ env ps)))
+    (hreq : op.component.require (pvOf κ env ps)
+        [(a0.toList.drop (r0.idx.eval κ env)).take (p0.count.eval 0 (op.component.env (pvOf κ env ps))),
+         (a1.toList.drop (r1.idx.eval κ env)).take (p1.count.eval 0 (op.component.env (pvOf κ env ps)))]
         = true)
-    (hY : ∀ cs, op.ir.meaning (pvOf κ env ps)
-        [(a0.toList.drop (r0.idx.eval κ env)).take (p0.count.eval 0 (op.ir.env (pvOf κ env ps))),
-         (a1.toList.drop (r1.idx.eval κ env)).take (p1.count.eval 0 (op.ir.env (pvOf κ env ps)))]
+    (hY : ∀ cs, op.component.meaning (pvOf κ env ps)
+        [(a0.toList.drop (r0.idx.eval κ env)).take (p0.count.eval 0 (op.component.env (pvOf κ env ps))),
+         (a1.toList.drop (r1.idx.eval κ env)).take (p1.count.eval 0 (op.component.env (pvOf κ env ps)))]
         cs = [Y cs])
     (ha : s.lookup r.buf = some a) (hb : impl.buffer? r.buf = some b)
     (hi : ∀ cs, r.idx.eval κ env + (Y cs).length ≤ a.size)
     (hwy : ∀ cs, ∀ y ∈ Y cs, y < 2 ^ b.width.eval κ env) :
     Node.run impl κ H (.call op ps [r0, r1] [r]) env s =
-      H.coins (op.ir.randAt (pvOf κ env ps)) >>= fun cs =>
+      H.coins (op.component.randAt (pvOf κ env ps)) >>= fun cs =>
         pure (s.put r.buf (wr a (r.idx.eval κ env) (Y cs))) := by
   rw [Node.run]
   simp only [pvOf] at hreq hY hi0 hw0 hi1 hw1
   have hall0 : ((a0.toList.drop (r0.idx.eval κ env)).take
-      (p0.count.eval 0 (op.ir.env (ps.map fun e => e.eval κ env)))).all
-      (fun x => decide (x < 2 ^ p0.width.eval 0 (op.ir.env (ps.map fun e => e.eval κ env))))
+      (p0.count.eval 0 (op.component.env (ps.map fun e => e.eval κ env)))).all
+      (fun x => decide (x < 2 ^ p0.width.eval 0 (op.component.env (ps.map fun e => e.eval κ env))))
       = true := by simpa using hw0
   have hall1 : ((a1.toList.drop (r1.idx.eval κ env)).take
-      (p1.count.eval 0 (op.ir.env (ps.map fun e => e.eval κ env)))).all
-      (fun x => decide (x < 2 ^ p1.width.eval 0 (op.ir.env (ps.map fun e => e.eval κ env))))
+      (p1.count.eval 0 (op.component.env (ps.map fun e => e.eval κ env)))).all
+      (fun x => decide (x < 2 ^ p1.width.eval 0 (op.component.env (ps.map fun e => e.eval κ env))))
       = true := by simpa using hw1
   simp only [hin, hout, pvOf, List.length_cons, List.length_nil, List.length_singleton, and_self,
     guardM, decide_true, ite_true, LawfulFailure.pure_eq, pure_bind, List.zip_cons_cons,

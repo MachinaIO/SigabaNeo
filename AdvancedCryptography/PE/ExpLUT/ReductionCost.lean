@@ -1,10 +1,10 @@
-import PE.ExpLUT.ReductionCostGraph
+import PE.ExpLUT.ReductionCostCircuit
 import PE.ExpLUT.ReductionGoals
 
 /-!
 # Uniform cost of the attribute-hiding reduction
 
-The description and exact work of the transformed graph have a common polynomial
+The description and exact work of the transformed circuit have a common polynomial
 majorant. Its degree in the adversary's cost is at most twelve for every index, including
 calls for which the source algorithm is missing or rejects its input.
 -/
@@ -39,7 +39,7 @@ theorem reduction_cost (S : ℕ) :
   split
   · next a ha =>
       split
-      · exact graph_bound (hR C A.graph A.κ a) (query_limit C) ha
+      · exact circuit_bound (hR C A.circuit A.κ a) (query_limit C) ha
       · exact empty_le_overhead _ _
   · exact empty_le_overhead _ _
 

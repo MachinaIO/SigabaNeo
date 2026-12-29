@@ -15,8 +15,8 @@ without coins; with `K = 0 < eta`, `Θ((n N eta)²)` steps.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTSamp
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTSamp
 
 /-- The cost `(n N (2 eta + K))²`. -/
 def cbdCost : Size :=

@@ -12,8 +12,8 @@ word (`enc`). `run_main`: the loop of `k` rounds.
 
 namespace AdvancedCryptography.ExpLUT.Red
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTRed
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTRed
 open AdvancedCryptography.ExpLUT.Arch
 
 namespace DecodeAttrTM
@@ -146,7 +146,7 @@ theorem fiter (m : MS) : ∀ n ≤ m.bt.length,
 
 /-- The encodings of the first `i` bytes. -/
 def enc (ql : ℕ) (Q : List Bool) (i : ℕ) : List Bool :=
-  (List.range i).flatMap fun j => IR.bitsBE 8 (ofBits (blk (wd ql Q) (8 * j) 8))
+  (List.range i).flatMap fun j => Component.bitsBE 8 (ofBits (blk (wd ql Q) (8 * j) 8))
 
 /-- The state after `i` rounds, for `k` rounds. -/
 structure BInv (W ql : ℕ) (Q : List Bool) (k i : ℕ) (m : MS) : Prop where
@@ -156,7 +156,7 @@ structure BInv (W ql : ℕ) (Q : List Bool) (k i : ℕ) (m : MS) : Prop where
 
 theorem byte_eq (ql : ℕ) (Q : List Bool) (i : ℕ) :
     List.replicate (8 - (tk ql Q i 8).length) false ++ tk ql Q i 8 =
-      IR.bitsBE 8 (ofBits (blk (wd ql Q) (8 * i) 8)) := by
+      Component.bitsBE 8 (ofBits (blk (wd ql Q) (8 * i) 8)) := by
   have hl : (tk ql Q i 8).length ≤ 8 := by rw [length_tk]; omega
   rw [Ops.ofBits_eq_bitsVal, show blk (wd ql Q) (8 * i) 8 = tk ql Q i 8 from rfl,
     bitsBE_bitsVal_le hl]
@@ -168,7 +168,7 @@ theorem bstep_inv {c : Cs} {W ql k : ℕ} {Q : List Bool} (hc : CsOk c W) (hl : 
   obtain ⟨p1, b1, y1⟩ := piter hc hl i h.p h.bt 8 le_rfl
   rw [byte_eq] at b1
   set m' := (pstep c)^[8] m
-  have hbl : m'.bt.length = 8 := by rw [b1, IR.length_bitsBE]
+  have hbl : m'.bt.length = 8 := by rw [b1, Component.length_bitsBE]
   obtain ⟨f1, f2⟩ := fiter m' 8 (by omega)
   refine ⟨?_, ?_, ?_⟩
   · have : (fstep^[8] m').qs = m'.qs ∧ (fstep^[8] m').lc = m'.lc ∧ (fstep^[8] m').e = m'.e ∧

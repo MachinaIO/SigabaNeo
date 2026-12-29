@@ -16,7 +16,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Arch Dim Arch.EncRun
 
 macro "lom" : tactic => `(tactic| (simp only [M4, C2, CD, AD, G4, oH, oa, oA0, oAin, oAaut, od,
   BC, J2, ch, cca, ccb, cci, cc0, ccm, oR0, oIn, oAu, nP, Nat.add_mul, Nat.one_mul] at *; omega))

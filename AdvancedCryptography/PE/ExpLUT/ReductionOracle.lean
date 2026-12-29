@@ -20,7 +20,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Dim
 
 /-- `OracleGoal` for the constants with `1 ≤ C.L`. -/
 def OracleGoalL (S : ℕ) (hS : 0 < S)
@@ -30,7 +30,7 @@ def OracleGoalL (S : ℕ) (hS : 0 < S)
     (env : String → ℕ) (st : St C.κ) (s : Store),
     1 ≤ C.L → 1 ≤ C.κ → WideEnough C → Good C st → KeyLaw S hS keyW →
     (∀ rc ∈ ins.take 2, rc.2.eval kA env * widthAt A kA env rc.1 ≤ C.L) →
-    (Node.run (rgraph C A kA a) kA HB
+    (Node.run (rcircuit C A kA a) kA HB
         (handle C (opre A) o (ins.map fun (r, c) => (r.prefixed ap, c, wexp A r.buf))
           (outs.map fun (r, c) => (r.prefixed ap, c, wexp A r.buf))) env (encS C inst il st s)).run =
       ((Node.run A kA (HA (oracleR (specC S C.κ hS (keyW C.κ) (hC ▸ inst)))) (.oracle o ins outs)

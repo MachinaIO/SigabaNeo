@@ -12,8 +12,8 @@ flooding machine's phases, then moves the output word from tape `4` to tape `3`:
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTSamp
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTSamp
 
 /-! ### The machine -/
 
@@ -92,7 +92,7 @@ theorem length_outs (K Y : ℕ) (l : List Bool) (f : List Bool → ℕ) (j : ℕ
   | zero => simp [outs]
   | succ j ih =>
     rw [outs, List.range_succ, List.flatMap_append, List.length_append, ← outs, ih]
-    simp [Graph.IR.bitsBE]; ring
+    simp [Circuit.Component.bitsBE]; ring
 
 theorem run_finU (n N K : ℕ) (w : List Bool) :
     run finU (ofList [Wb n, Wb N, Wb K, Wb K, w]) = ofList [Wb n, Wb N, Wb K, w] := by
@@ -136,13 +136,13 @@ theorem postU_main {n N K : ℕ} (hn : n ≠ 0) (hN : N ≠ 0) (hK : K ≠ 0) (l
 /-! ### Correctness -/
 
 theorem cut3_outputStore (n N K : ℕ) (y : List ℕ) (a b c : List Bool) :
-    IRMachines.cut 3 (SampleU.outputStore 20 [n, N, K] [y]) =
-      IRMachines.cut 3 (ofList [a, b, c, y.flatMap (IR.bitsBE K)] : Tape.Store 20) := by
+    ComponentMachines.cut 3 (SampleU.outputStore 20 [n, N, K] [y]) =
+      ComponentMachines.cut 3 (ofList [a, b, c, y.flatMap (Component.bitsBE K)] : Tape.Store 20) := by
   funext i
-  simp only [IRMachines.cut]
+  simp only [ComponentMachines.cut]
   split_ifs with h
-  · have : ∀ j : ℕ, 3 ≤ j → ([[], [], [], y.flatMap (IR.bitsBE K)] : List (List Bool)).getD j [] =
-        ([a, b, c, y.flatMap (IR.bitsBE K)] : List (List Bool)).getD j [] := by
+  · have : ∀ j : ℕ, 3 ≤ j → ([[], [], [], y.flatMap (Component.bitsBE K)] : List (List Bool)).getD j [] =
+        ([a, b, c, y.flatMap (Component.bitsBE K)] : List (List Bool)).getD j [] := by
       intro j hj
       match j, hj with
       | 3, _ => rfl
@@ -180,7 +180,7 @@ theorem ps3 {ps : List ℕ} (h : ps.length = 3) : ps = [ps.getD 0 0, ps.getD 1 0
   | [a, b, c], _ => rfl
 
 theorem implements_U :
-    (toIR (sampMachine preU 11 10 postU)).Implements SampleU (sampSteps SampleU preU 11 postU mU) := by
+    (toComponent (sampMachine preU 11 10 postU)).Implements SampleU (sampSteps SampleU preU 11 postU mU) := by
   obtain ⟨pwf, pcf, pobl⟩ := postU_props
   refine implements_samp SampleU rfl preU postU (by decide) wf_preU coinFree_preU pwf pcf mU
     ?_ ?_ ?_ ?_ ?_
@@ -216,7 +216,7 @@ theorem implements_U :
     simp only [List.length_cons, List.length_nil] at *
     set n := ps.getD 0 0; set N := ps.getD 1 0; set K := ps.getD 2 0
     simp only [mU, List.getD_cons_zero, List.getD_cons_succ] at hl
-    show IRMachines.cut 3 _ = IRMachines.cut 3 _
+    show ComponentMachines.cut 3 _ = ComponentMachines.cut 3 _
     rw [show SampleU.meaning [n, N, K] [] (l ++ l') = [sampleCoefs N K n K (uCoef K) (l ++ l')]
       from rfl, cut3_outputStore n N K _ (Wb n) (Wb N) (Wb K)]
     by_cases hz : n = 0 ∨ N = 0 ∨ K = 0
@@ -228,16 +228,16 @@ theorem implements_U :
         funext i; by_cases hi : i = 11
         · subst hi; rfl
         · simp [hi], (postU_zero hz).1]
-      have : (sampleCoefs N K n K (uCoef K) ([] ++ l')).flatMap (IR.bitsBE K) = [] := by
+      have : (sampleCoefs N K n K (uCoef K) ([] ++ l')).flatMap (Component.bitsBE K) = [] := by
         apply sampleCoefs_nil
         rcases hz with h | h | h
         · left; simp [h]
         · left; simp [h]
         · right; exact h
-      show _ = IRMachines.cut 3 (ofList [Wb n, Wb N, Wb K,
-        (sampleCoefs N K n K (uCoef K) ([] ++ l')).flatMap (IR.bitsBE K)])
+      show _ = ComponentMachines.cut 3 (ofList [Wb n, Wb N, Wb K,
+        (sampleCoefs N K n K (uCoef K) ([] ++ l')).flatMap (Component.bitsBE K)])
       rw [this]
-      funext i; simp only [IRMachines.cut]; split_ifs with h
+      funext i; simp only [ComponentMachines.cut]; split_ifs with h
       · simp only [U0, ofList_apply]
         match i, h with
         | ⟨3, _⟩, _ => rfl
@@ -249,8 +249,8 @@ theorem implements_U :
       rw [h1] at hl ⊢
       have hl2 : l.length = n * N * K := by simpa [SpH, Sp] using hl
       rw [(postU_main hn hN hK l hl2).1]
-      show _ = IRMachines.cut 3 (ofList [Wb n, Wb N, Wb K,
-        (sampleCoefs N K n K (uCoef K) (l ++ l')).flatMap (IR.bitsBE K)])
+      show _ = ComponentMachines.cut 3 (ofList [Wb n, Wb N, Wb K,
+        (sampleCoefs N K n K (uCoef K) (l ++ l')).flatMap (Component.bitsBE K)])
       rw [← outs_eq_sampleCoefs n N K K (uCoef K) _ l l' hl2
         (fun c hc => flood_value K K c hK hc)]
 
@@ -326,7 +326,7 @@ noncomputable def SampleU.tm : Impl SampleU where
   label := "tm"
   cost := uCost
   steps := sampSteps SampleU preU 11 postU mU
-  size := (toIR (sampMachine preU 11 10 postU)).descLen
+  size := (toComponent (sampMachine preU 11 10 postU)).descLen
   shaped := SampleU.shaped
   machine := ⟨_, implements_U, by decide, le_rfl⟩
   tight := tight_U

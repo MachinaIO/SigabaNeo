@@ -10,11 +10,11 @@ branch chooses between programs of equal cost. `cost_pass2` gives the exact time
 `cnt_pass2_ge`, `cnt_pass2_le` the two-sided bounds.
 -/
 
-namespace SigabaNeo.IRMachines.ExpLUTParse
+namespace SigabaNeo.ComponentMachines.ExpLUTParse
 
 namespace Pass2
 
-open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines SigabaNeo.IRMachines.ExpLUTWords
+open SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines SigabaNeo.ComponentMachines.ExpLUTWords
 open scoped Prog
 
 /-- The lengths of the unary parameter tapes. -/
@@ -395,4 +395,4 @@ theorem cnt_pass2_le (s : Store 35) (hN : 1 ≤ (s 2).length) (hK : 1 ≤ (s 3).
 
 end Pass2
 
-end SigabaNeo.IRMachines.ExpLUTParse
+end SigabaNeo.ComponentMachines.ExpLUTParse

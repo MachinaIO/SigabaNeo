@@ -15,7 +15,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key.Trap
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib
 open Arch Dim Arch.EncRun Oracle
 
 
@@ -48,7 +48,7 @@ theorem putKey_congr {f g : ℕ → Rg C.D} (h : ∀ r < KC C.D, f r = g r) :
   rw [EncRun.rlist_congr h]
 
 theorem randBox (n N K B : ℕ) :
-    ({ ir := SampleBox, impl := SampleBox.tm } : Op).ir.randAt [n, N, K, B] = n * N * B := rfl
+    ({ component := SampleBox, impl := SampleBox.tm } : Op).component.randAt [n, N, K, B] = n * N * B := rfl
 
 theorem meaning_box (n N K B : ℕ) (cs : List Bool) :
     SampleBox.meaning [n, N, K, B] [] cs = [rlist N K n (KGB.bxr N K B cs)] :=
@@ -61,7 +61,7 @@ variable (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store)
 theorem runBox {n o : ℕ} {io : Index} {size : Size} (hr : KRep C F σ)
     (hs : size.eval kA env = n) (ho : io.eval kA env = o * C.D.N)
     (hb : o + n ≤ KC C.D) :
-    Node.run (rgraph C A kA a) kA HB (box C size ⟨KB.key.name, io⟩) env
+    Node.run (rcircuit C A kA a) kA HB (box C size ⟨KB.key.name, io⟩) env
       (Eg C F ++ s.prefixed ap) =
     HB.coins (n * C.D.N * bits C) >>= fun cs ↦
       pure (Eg C (putKey C F (upd (σ .key) o n (KGB.bxr C.D.N C.D.K (bits C) cs))) ++
@@ -93,7 +93,7 @@ theorem tail_sample_eq (D : Dims) (B : ℕ) (g : ℕ → List Bool) (cs : List B
 
 theorem drawLoop (env : String → ℕ) (hr : KRep C F σ) (hz : ZeroAt C.D (σ .key) (KC C.D)) :
     ∀ k ≤ 2 ^ C.D.b,
-    (List.range k).foldlM (fun s i ↦ Node.run (rgraph C A kA a) kA HB
+    (List.range k).foldlM (fun s i ↦ Node.run (rcircuit C A kA a) kA HB
         (box C (oc C "mb") (blockI C .key "BC")) (bindVar env "i" i) s)
         (Eg C F ++ s.prefixed ap) =
       KGB.drawsM (HB.coins (blockBits C.D (bits C))) k >>= fun g ↦
@@ -120,7 +120,7 @@ theorem drawLoop (env : String → ℕ) (hr : KRep C F σ) (hz : ZeroAt C.D (σ 
 
 theorem drawSamples (env : String → ℕ) (hr : KRep C F σ)
     (hz : ZeroAt C.D (σ .key) (KC C.D)) :
-    Node.runAll (rgraph C A kA a) kA HB (draws C) env (Eg C F ++ s.prefixed ap) =
+    Node.runAll (rcircuit C A kA a) kA HB (draws C) env (Eg C F ++ s.prefixed ap) =
       KGB.drawsM (HB.coins (blockBits C.D (bits C))) (2 ^ C.D.b) >>= fun g ↦
         HB.coins (tailLen C.D * C.D.N * bits C) >>= fun t ↦
           pure (Eg C (putKey C F (keyF C.D (assemble (KGB.pB C.D (bits C) g t) 0))) ++
@@ -150,7 +150,7 @@ theorem run_draws_proposal (D : Dims) (B : ℕ) {α : Type} (R : (PI D → Rg D)
 
 theorem drawsRun (env : String → ℕ) (hr : KRep C F σ)
     (hz : ZeroAt C.D (σ .key) (KC C.D)) :
-    (Node.runAll (rgraph C A kA a) kA HB (draws C) env (Eg C F ++ s.prefixed ap)).run =
+    (Node.runAll (rcircuit C A kA a) kA HB (draws C) env (Eg C F ++ s.prefixed ap)).run =
       (coins (keyCoins C.S C.κ)).map fun cs ↦
         some (Eg C (sampled C F (proposal C.S C.κ (boxBits C.S C.κ) cs)) ++ s.prefixed ap) := by
   rw [drawSamples A kA a s env hr hz]

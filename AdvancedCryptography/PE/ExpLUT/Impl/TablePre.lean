@@ -9,8 +9,8 @@ parameters.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTWords SigabaNeo.IRMachines.ExpLUTTable
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTWords SigabaNeo.ComponentMachines.ExpLUTTable
 open scoped Prog
 open AdvancedCryptography.PE.BranchingProgram
 
@@ -22,7 +22,7 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : TableParse.Admiss
   obtain ⟨hps, ⟨hxl, hsh⟩, -⟩ := h
   match ps, xs, hps, hxl with
   | [S, b, T, M, Wl], [w, l], _, _ =>
-    simp [TableParse, pt, IR.env, Size.eval, List.lookup] at hsh
+    simp [TableParse, pt, Component.env, Size.eval, List.lookup] at hsh
     obtain ⟨⟨hw, hwb⟩, ⟨hl1, hlb⟩⟩ := hsh
     match l, hl1 with
     | [l], _ =>
@@ -31,22 +31,22 @@ theorem admissible {ps : List ℕ} {xs : List (List ℕ)} (h : TableParse.Admiss
 
 /-- The input store. -/
 def I0 (S b T M Wl : ℕ) (W : List Bool) (l : ℕ) : List (List Bool) :=
-  [IR.bitsBE (Nat.size S) S, IR.bitsBE (Nat.size b) b, IR.bitsBE (Nat.size T) T,
-    IR.bitsBE (Nat.size M) M, IR.bitsBE (Nat.size Wl) Wl, W, IR.bitsBE Wl l]
+  [Component.bitsBE (Nat.size S) S, Component.bitsBE (Nat.size b) b, Component.bitsBE (Nat.size T) T,
+    Component.bitsBE (Nat.size M) M, Component.bitsBE (Nat.size Wl) Wl, W, Component.bitsBE Wl l]
 
 theorem inputStore_eq (S b T M Wl l : ℕ) (w : List ℕ) :
     TableParse.inputStore 48 [S, b, T, M, Wl] [w, [l]] =
-      ofList (I0 S b T M Wl (w.flatMap (IR.bitsBE 1)) l) := by
+      ofList (I0 S b T M Wl (w.flatMap (Component.bitsBE 1)) l) := by
   funext i
-  simp only [IR.inputStore, IR.words, I0, ofList_apply]
+  simp only [Component.inputStore, Component.words, I0, ofList_apply]
   congr 1
-  simp [TableParse, pt, IR.env, Size.eval, List.lookup]
+  simp [TableParse, pt, Component.env, Size.eval, List.lookup]
 
 
 /-! ### Helpers -/
 
-theorem lead_bitsBE : ∀ (n x : ℕ), x < 2 ^ n → lead false (IR.bitsBE n x) = n - Nat.size x
-  | 0, x, h => by simp [IR.bitsBE]
+theorem lead_bitsBE : ∀ (n x : ℕ), x < 2 ^ n → lead false (Component.bitsBE n x) = n - Nat.size x
+  | 0, x, h => by simp [Component.bitsBE]
   | n + 1, x, h => by
     rw [bitsBE_succ]
     by_cases hx : x < 2 ^ n
@@ -73,8 +73,8 @@ theorem bitsVal_replicate_false_append (k : ℕ) (l : List Bool) :
   | succ k ih => rw [List.replicate_succ, List.cons_append, bitsVal_cons_false, ih]
 
 theorem replicate_append_bitsBE {n x : ℕ} (k : ℕ) (hx : x < 2 ^ n) :
-    List.replicate k false ++ IR.bitsBE n x = IR.bitsBE (k + n) x := by
-  refine eq_bitsBE (by simp [IR.length_bitsBE]) ?_
+    List.replicate k false ++ Component.bitsBE n x = Component.bitsBE (k + n) x := by
+  refine eq_bitsBE (by simp [Component.length_bitsBE]) ?_
   rw [bitsVal_replicate_false_append, bitsVal_bitsBE, Nat.mod_eq_of_lt hx]
 
 theorem succ_iterate_zero : ∀ n : ℕ, Nat.succ^[n] 0 = n
@@ -129,15 +129,15 @@ end
 /-! ### The prelude blocks -/
 
 theorem subOne_eq {S : ℕ} (hS : 0 < S) :
-    (carryOp subBit (IR.bitsBE (Nat.size S) S)
-      (List.replicate (IR.bitsBE (Nat.size S) S).length false ++ [true]).tail).2 =
-      IR.bitsBE (Nat.size S) (S - 1) := by
+    (carryOp subBit (Component.bitsBE (Nat.size S) S)
+      (List.replicate (Component.bitsBE (Nat.size S) S).length false ++ [true]).tail).2 =
+      Component.bitsBE (Nat.size S) (S - 1) := by
   have hn : 0 < Nat.size S := Nat.size_pos.mpr hS
-  have hl : (IR.bitsBE (Nat.size S) S).length =
-      ((List.replicate (IR.bitsBE (Nat.size S) S).length false ++ [true]).tail).length := by simp
-  refine eq_bitsBE (by simp [IR.length_bitsBE]) ?_
+  have hl : (Component.bitsBE (Nat.size S) S).length =
+      ((List.replicate (Component.bitsBE (Nat.size S) S).length false ++ [true]).tail).length := by simp
+  refine eq_bitsBE (by simp [Component.length_bitsBE]) ?_
   have h := bitsVal_sub _ _ hl
-  rw [bitsVal_oneW, bitsVal_bitsBE_size, IR.length_bitsBE,
+  rw [bitsVal_oneW, bitsVal_bitsBE_size, Component.length_bitsBE,
     Nat.mod_eq_of_lt (Nat.one_lt_two_pow (by omega))] at h
   have hlt : S < 2 ^ Nat.size S := Nat.lt_size_self S
   have : ((S : ℤ) - 1) % 2 ^ Nat.size S = ((S - 1 : ℕ) : ℤ) := by
@@ -146,18 +146,18 @@ theorem subOne_eq {S : ℕ} (hS : 0 < S) :
       omega)]
     omega
   rw [Nat.cast_one, this] at h
-  simp only [IR.length_bitsBE]
+  simp only [Component.length_bitsBE]
   exact_mod_cast h
 
 theorem drop_lead_bitsBE {n x : ℕ} (hx : x < 2 ^ n) :
-    (IR.bitsBE n x).drop (min n (lead false (IR.bitsBE n x))) = IR.bitsBE (Nat.size x) x := by
+    (Component.bitsBE n x).drop (min n (lead false (Component.bitsBE n x))) = Component.bitsBE (Nat.size x) x := by
   have hs := Nat.size_le.mpr hx
   rw [lead_bitsBE _ _ hx, min_eq_right (by omega)]
   conv_lhs => rw [show n = (n - Nat.size x) + Nat.size x by omega,
     ← replicate_append_bitsBE _ (Nat.lt_size_self x)]
   rw [List.drop_left' (by simp)]
 
-theorem run_preA {S : ℕ} (hS : 0 < S) (s : Tape.Store 48) (h0 : s 0 = IR.bitsBE (Nat.size S) S) :
+theorem run_preA {S : ℕ} (hS : 0 < S) (s : Tape.Store 48) (h0 : s 0 = Component.bitsBE (Nat.size S) S) :
     run preA s = Function.update (Function.update (Function.update (Function.update s 19 [])
       20 []) 8 (List.replicate (aw S) true)) 18 [] := by
   simp only [preA, seqs, run_seq, cp, clr, run_prim, Prim.apply,
@@ -167,7 +167,7 @@ theorem run_preA {S : ℕ} (hS : 0 < S) (s : Tape.Store 48) (h0 : s 0 = IR.bitsB
   simp only [Function.update_self, ne_eq, Fin.reduceEq, not_false_eq_true, Function.update_of_ne,
     Function.update_idem, h0, subOne_eq hS, carryOp_oneAllOp_snd]
   have hlt : S - 1 < 2 ^ Nat.size S := by have := Nat.lt_size_self S; omega
-  rw [IR.length_bitsBE, drop_lead_bitsBE hlt, IR.length_bitsBE,
+  rw [Component.length_bitsBE, drop_lead_bitsBE hlt, Component.length_bitsBE,
     show aw S = Nat.size (S - 1) + 8 from TableSpec.tableAddress_eq S hS]
   simp only [List.replicate_add, List.append_assoc]
   funext i
@@ -204,21 +204,21 @@ theorem run_preB (A : ℕ) (s : Tape.Store 48) (h8 : s 8 = List.replicate A true
   simp only [h8, carryOp_zeroOp_snd, carryOp_oneOp_snd, ← List.replicate_succ',
     List.length_replicate, List.replicate_succ, List.cons_append, List.tail_cons, List.length_cons]
 
-theorem run_preS {S : ℕ} (hS : 0 < S) (s : Tape.Store 48) (h0 : s 0 = IR.bitsBE (Nat.size S) S)
+theorem run_preS {S : ℕ} (hS : 0 < S) (s : Tape.Store 48) (h0 : s 0 = Component.bitsBE (Nat.size S) S)
     (h7 : s 7 = List.replicate (aw S + 1) true) :
     run preS s = Function.update (Function.update (Function.update s 11
-      (IR.bitsBE (aw S + 1) S)) 20 []) 21 [] := by
+      (Component.bitsBE (aw S + 1) S)) 20 []) 21 [] := by
   simp only [preS, seqs, run_seq, cp, run_prim, Prim.apply]
   rw [run_dropBy _ _ _ (by decide)]
   usimp
   rw [run_loop_one 20 11 _ (List.cons false) (by decide) (fun s => by rw [run_prim]; rfl)]
   usimp
-  rw [iterate_cons, h0, h7, List.length_drop, List.length_replicate, IR.length_bitsBE,
+  rw [iterate_cons, h0, h7, List.length_drop, List.length_replicate, Component.length_bitsBE,
     replicate_append_bitsBE _ (Nat.lt_size_self S),
     show aw S + 1 - Nat.size S + Nat.size S = aw S + 1 by have := size_le_aw hS; omega]
   ufin
 
-theorem run_preC {S : ℕ} (s : Tape.Store 48) (h0 : s 0 = IR.bitsBE (Nat.size S) S)
+theorem run_preC {S : ℕ} (s : Tape.Store 48) (h0 : s 0 = Component.bitsBE (Nat.size S) S)
     (h19 : s 19 = []) (h20 : s 20 = []) (h12 : s 12 = []) (h21 : s 21 = []) :
     run preC s = Function.update (Function.update s 12 (List.replicate (256 * S) true)) 18 [] := by
   simp only [preC, seqs, run_seq, cp, clr, run_prim, Prim.apply]
@@ -242,7 +242,7 @@ theorem run_preP {A C : ℕ} (s : Tape.Store 48) (h8 : s 8 = List.replicate A tr
   rw [h8, h12, List.length_replicate, List.length_replicate, Nat.mul_one, List.drop_replicate]
   ufin
 
-theorem run_preU {b : ℕ} (s : Tape.Store 48) (h1 : s 1 = IR.bitsBE (Nat.size b) b)
+theorem run_preU {b : ℕ} (s : Tape.Store 48) (h1 : s 1 = Component.bitsBE (Nat.size b) b)
     (h19 : s 19 = []) (h20 : s 20 = []) (h17 : s 17 = []) (h21 : s 21 = []) (h14 : s 14 = []) :
     run preU s = Function.update (Function.update s 17 (List.replicate b true)) 14
       (List.replicate (2 ^ b) true) := by
@@ -260,7 +260,7 @@ theorem run_preZ {b : ℕ} (s : Tape.Store 48) (h17 : s 17 = List.replicate b tr
   usimp
   rw [h17, carryOp_zeroOp_snd, List.length_replicate]
 
-theorem run_preT {T : ℕ} (s : Tape.Store 48) (h2 : s 2 = IR.bitsBE (Nat.size T) T)
+theorem run_preT {T : ℕ} (s : Tape.Store 48) (h2 : s 2 = Component.bitsBE (Nat.size T) T)
     (h19 : s 19 = []) (h20 : s 20 = []) (h15 : s 15 = []) (h21 : s 21 = []) :
     run preT s = Function.update s 15 (List.replicate T true) := by
   rw [preT, run_unaryB (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
@@ -320,7 +320,7 @@ theorem run_pre {S : ℕ} (hS : 0 < S) (b T M Wl : ℕ) (W : List Bool) (l : ℕ
     (by usimp <;> rfl)]
   rw [run_tail]
   rw [run_preR _ (by usimp <;> rfl) (by usimp <;> rfl) (by usimp <;> rfl) (by usimp <;> rfl) (by usimp <;> rfl)]
-  rw [run_preD (Wl := Wl) _ (by usimp; simp [I0, IR.length_bitsBE]) (by usimp <;> rfl) (by usimp <;> rfl)
+  rw [run_preD (Wl := Wl) _ (by usimp; simp [I0, Component.length_bitsBE]) (by usimp <;> rfl) (by usimp <;> rfl)
     (by usimp <;> rfl) (by usimp <;> rfl)]
   funext i
   fin_cases i <;> simp [G, Gl, c0, m0, I0, Function.update_apply]
@@ -335,17 +335,17 @@ theorem run_outp (s : Tape.Store 48) : run outp s = ofList [s 32, s 33, s 47] :=
 
 theorem outputStore0_eq (S b T M Wl : ℕ) (o tab mode : List ℕ) :
     TableParse.outputStore0 48 [S, b, T, M, Wl] [o, tab, mode] =
-      ofList [o.flatMap (IR.bitsBE 1), tab.flatMap (IR.bitsBE b), mode.flatMap (IR.bitsBE 1)] := by
+      ofList [o.flatMap (Component.bitsBE 1), tab.flatMap (Component.bitsBE b), mode.flatMap (Component.bitsBE 1)] := by
   funext i
-  simp only [IR.outputStore0, IR.words, ofList_apply]
+  simp only [Component.outputStore0, Component.words, ofList_apply]
   congr 1
 
-theorem bitsBE_zero_rep (w : ℕ) : IR.bitsBE w 0 = List.replicate w false := by
-  rw [IR.bitsBE, show (Nat.testBit 0) = fun _ => false from funext Nat.zero_testBit]
+theorem bitsBE_zero_rep (w : ℕ) : Component.bitsBE w 0 = List.replicate w false := by
+  rw [Component.bitsBE, show (Nat.testBit 0) = fun _ => false from funext Nat.zero_testBit]
   simp
 
 theorem flatMap_zeros_bitsBE (n w : ℕ) :
-    (zeros n).flatMap (IR.bitsBE w) = List.replicate (n * w) false := by
+    (zeros n).flatMap (Component.bitsBE w) = List.replicate (n * w) false := by
   induction n with
   | zero => simp [zeros]
   | succ n ih =>
@@ -359,16 +359,16 @@ theorem run_forN_id {k : ℕ} (c t : Fin k) (body : Prog k) (s : Tape.Store k) (
   rw [run_forN c t body (fun _ : Unit => s) id (fun _ w => hb w) () s rfl]
   rw [← hc, Function.update_eq_self]
 
-theorem bitsBE_size_zero' : IR.bitsBE (Nat.size 0) 0 = [] := by simp [IR.bitsBE]
+theorem bitsBE_size_zero' : Component.bitsBE (Nat.size 0) 0 = [] := by simp [Component.bitsBE]
 
-theorem bitsBE_size_ne_nil {T : ℕ} (hT : 0 < T) : IR.bitsBE (Nat.size T) T ≠ [] := by
+theorem bitsBE_size_ne_nil {T : ℕ} (hT : 0 < T) : Component.bitsBE (Nat.size T) T ≠ [] := by
   intro h
   have := congrArg List.length h
-  rw [IR.length_bitsBE] at this
+  rw [Component.length_bitsBE] at this
   exact (Nat.size_pos.mpr hT).ne' this
 
-theorem run_degS0 (b T : ℕ) (s : Tape.Store 48) (h1 : s 1 = IR.bitsBE (Nat.size b) b)
-    (h2 : s 2 = IR.bitsBE (Nat.size T) T) (hz : ∀ i : Fin 48, 7 ≤ i.val → s i = []) :
+theorem run_degS0 (b T : ℕ) (s : Tape.Store 48) (h1 : s 1 = Component.bitsBE (Nat.size b) b)
+    (h2 : s 2 = Component.bitsBE (Nat.size T) T) (hz : ∀ i : Fin 48, 7 ≤ i.val → s i = []) :
     run degS0 s 32 = [false] ∧ run degS0 s 33 = List.replicate (T * 2 ^ b * b) false ∧
       run degS0 s 47 = List.replicate T false := by
   have z : ∀ i : ℕ, (h : i < 48) → 7 ≤ i → s ⟨i, h⟩ = [] := fun i h hi => hz ⟨i, h⟩ hi
@@ -415,7 +415,7 @@ theorem run_prog_eq_S0 (b T M Wl l : ℕ) (hT : 0 < T) (w : List ℕ) :
     rfl
   rw [hm, outputStore0_eq, prog, run_seq, run_outp, body, run_ifBlank,
     if_neg (by simpa [I0] using bitsBE_size_ne_nil hT), run_ifBlank, if_pos (by simp [I0]; rfl)]
-  obtain ⟨e1, e2, e3⟩ := run_degS0 b T (ofList (I0 0 b T M Wl (w.flatMap (IR.bitsBE 1)) l)) rfl rfl
+  obtain ⟨e1, e2, e3⟩ := run_degS0 b T (ofList (I0 0 b T M Wl (w.flatMap (Component.bitsBE 1)) l)) rfl rfl
     (fun i hi => by
       simp only [ofList_apply, I0]
       rw [List.getD_eq_default _ _ (by simp; omega)])

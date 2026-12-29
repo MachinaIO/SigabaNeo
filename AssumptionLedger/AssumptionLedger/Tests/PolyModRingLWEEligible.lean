@@ -1,13 +1,13 @@
 import AssumptionLedger.Tests.PolyModRingLWEEcho
 import AssumptionLedger.Tests.Regimes
-import AssumptionLedger.Tests.EchoGraph
+import AssumptionLedger.Tests.EchoCircuit
 
 namespace AssumptionLedger.Tests
 
 open SigabaNeo SigabaNeo.DSL
 
 sigaba submission PolyModRingLWEEligible : PolyModRingLWEEcho where
-  implementation := ledgerEchoGraph
+  implementation := ledgerEchoCircuit
   Simple assumes nothing
   Other assumes RingLWE (regime := polyModRingRegime) with growth(2 ^ ((1 / 16) * κ))
   proof

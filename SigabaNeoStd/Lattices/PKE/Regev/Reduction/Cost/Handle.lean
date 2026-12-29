@@ -4,7 +4,7 @@ import SigabaNeoStd.Lattices.PKE.Regev.Reduction.Cost.Own
 # The cost of the reduction: the handler
 
 The exact work of the handler `Red.handle` that replaces an oracle node of the adversary, in the
-reduction's graph `rgraph C A kA a`: at most `P M`, a polynomial in a bound `M` on the constants
+reduction's circuit `rcircuit C A kA a`: at most `P M`, a polynomial in a bound `M` on the constants
 of the reduction, when the glue the adversary pays for the oracle node is at most `M`
 (`Red.work_handle`).
 -/
@@ -13,9 +13,9 @@ set_option linter.unusedSimpArgs false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf SigabaNeo.Graph.OracleXf.Cost
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf SigabaNeo.Circuit.OracleXf.Cost
 
-open SigabaNeo.Graph SigabaNeo.Program
+open SigabaNeo.Circuit SigabaNeo.Program
 
 /-- `M` bounds every constant of the reduction. -/
 structure Bnd (C : Consts) (M : ℕ) : Prop where
@@ -91,7 +91,7 @@ section Handler
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (M : ℕ) (j : String)
 
 theorem work_lookup (hM : Bnd C M) (κ : ℕ) (env : String → ℕ) :
-    exactWork (rgraph C A kA a) κ (lookup C j) env ≤
+    exactWork (rcircuit C A kA a) κ (lookup C j) env ≤
       6 * (M * (8 * (Cs * (16 * (M + 1) ^ 8)))) := by
   obtain ⟨hκ, hL, hQ, hW, hV, hm, hn, hK, hmn, hPK, hCT, hLans, hNx, hZ, h1⟩ := hM
   have hU := U_ge M
@@ -128,7 +128,7 @@ theorem work_lookup (hM : Bnd C M) (κ : ℕ) (env : String → ℕ) :
   · exact le_trans (by wk) hU2
 
 theorem work_challenge (hM : Bnd C M) (κ : ℕ) (env : String → ℕ) :
-    exactWork (rgraph C A kA a) κ (challenge C) env ≤ 7 * (Cs * (16 * (M + 1) ^ 8)) := by
+    exactWork (rcircuit C A kA a) κ (challenge C) env ≤ 7 * (Cs * (16 * (M + 1) ^ 8)) := by
   obtain ⟨hκ, hL, hQ, hW, hV, hm, hn, hK, hmn, hPK, hCT, hLans, hNx, hZ, h1⟩ := hM
   have hU := U_ge M
   apply seq_le
@@ -140,7 +140,7 @@ theorem work_challenge (hM : Bnd C M) (κ : ℕ) (env : String → ℕ) :
   omega
 
 theorem work_clear (hM : Bnd C M) (κ : ℕ) (env : String → ℕ) :
-    exactWork (rgraph C A kA a) κ (clear C) env ≤ 18 * (Cs * (16 * (M + 1) ^ 8)) := by
+    exactWork (rcircuit C A kA a) κ (clear C) env ≤ 18 * (Cs * (16 * (M + 1) ^ 8)) := by
   obtain ⟨hκ, hL, hQ, hW, hV, hm, hn, hK, hmn, hPK, hCT, hLans, hNx, hZ, h1⟩ := hM
   have hU := U_ge M
   have hMM : M * M ≤ (M + 1) ^ 8 := c2 (le_refl M) (le_refl M)
@@ -163,24 +163,24 @@ def gq (κ : ℕ) (env : String → ℕ) (t : Ref × Size × Size) : ℕ :=
 /-- The exact work of reading the query from the regions `ins`, whose bits are at most `M`. -/
 theorem work_readQuery (hM : Bnd C M) (κ : ℕ) (env : String → ℕ)
     (ins : List (Ref × Size × Size)) (hG : (ins.map (gq κ env)).sum ≤ M) :
-    exactWork (rgraph C A kA a) κ (readQuery C ins) env ≤ ins.length * (Cs * (16 * (M + 1) ^ 8)) := by
+    exactWork (rcircuit C A kA a) κ (readQuery C ins) env ≤ ins.length * (Cs * (16 * (M + 1) ^ 8)) := by
   have hL := hM.hL; have hW := hM.hW
   have hrest : ∀ rest : List (Ref × Size × Size), (∀ t ∈ rest, gq κ env t ≤ M) →
       ((rest.map fun (t : Ref × Size × Size) => Node.call oQR [t.2.1, t.2.2, cs 0, cs 0, cs C.L,
         cs C.W] [t.1, fr "r.k"] [fr "r.q", fr "r.k"]).map fun n =>
-          exactWork (rgraph C A kA a) κ n env).sum ≤ rest.length * (Cs * (16 * (M + 1) ^ 8)) := by
+          exactWork (rcircuit C A kA a) κ n env).sum ≤ rest.length * (Cs * (16 * (M + 1) ^ 8)) := by
     intro rest hr
     rw [List.map_map]
     refine sum_le_len_mul _ _ rest fun t ht => ?_
     have := hr t ht
-    exact (wk_qr hc_QR) (rgraph C A kA a) κ env _ _ t.2.1 t.2.2 (cs 0) (cs 0) (cs C.L) (cs C.W) M
+    exact (wk_qr hc_QR) (rcircuit C A kA a) κ env _ _ t.2.1 t.2.2 (cs 0) (cs 0) (cs C.L) (cs C.W) M
       (by simp only [gq] at this; simp only [Size.eval]; omega) (by simp only [Size.eval]; omega)
       (by simp only [Size.eval]; omega)
   match ins, hG with
   | [], _ => simp [readQuery, work_seq]
   | [t], hG =>
     simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, gq] at hG
-    have h := (wk_qr hc_QR) (rgraph C A kA a) κ env [t.1, fr "r.k"] [fr "r.q", fr "r.k"] t.2.1 t.2.2
+    have h := (wk_qr hc_QR) (rcircuit C A kA a) κ env [t.1, fr "r.k"] [fr "r.q", fr "r.k"] t.2.1 t.2.2
       (cs 0) (cs 0) (cs C.L) (cs C.W) M (by simp only [Size.eval]; omega)
       (by simp only [Size.eval]; omega) (by simp only [Size.eval]; omega)
     simp only [readQuery, work_seq, List.drop, List.map_nil, List.nil_append, List.map_cons,
@@ -188,7 +188,7 @@ theorem work_readQuery (hM : Bnd C M) (κ : ℕ) (env : String → ℕ)
     exact le_trans h (by simp)
   | t :: t' :: rest, hG =>
     simp only [List.map_cons, List.sum_cons] at hG
-    have h := (wk_qr hc_QR) (rgraph C A kA a) κ env [t.1, t'.1] [fr "r.q", fr "r.k"] t.2.1 t.2.2
+    have h := (wk_qr hc_QR) (rcircuit C A kA a) κ env [t.1, t'.1] [fr "r.q", fr "r.k"] t.2.1 t.2.2
       t'.2.1 t'.2.2 (cs C.L) (cs C.W) M (by simp only [gq] at hG; omega)
       (by simp only [Size.eval]; omega) (by simp only [Size.eval]; omega)
     have hr := hrest rest fun t ht =>
@@ -205,16 +205,16 @@ theorem work_readQuery (hM : Bnd C M) (κ : ℕ) (env : String → ℕ)
 theorem work_writeAnswer (hM : Bnd C M) (κ : ℕ) (env : String → ℕ)
     (outs : List (Ref × Size × Size)) (hG : ∀ t ∈ outs, gq κ env t ≤ M) (y : Ref) (len : ℕ)
     (hlen : len ≤ M) (k : Ref) :
-    exactWork (rgraph C A kA a) κ (writeAnswer C outs y len k) env ≤
+    exactWork (rcircuit C A kA a) κ (writeAnswer C outs y len k) env ≤
       outs.length * (Cs * (16 * (M + 1) ^ 8)) := by
   have hW := hM.hW
   match outs, hG with
   | [], _ => simp [writeAnswer, work_seq]
   | t :: rest, hG =>
-    have h := (wk_pw hc_PW) (rgraph C A kA a) κ env [y, k] [t.1, fr "r.l"] t.2.1 t.2.2 (cs len) (cs C.W)
+    have h := (wk_pw hc_PW) (rcircuit C A kA a) κ env [y, k] [t.1, fr "r.l"] t.2.1 t.2.2 (cs len) (cs C.W)
       M (hG t (by simp)) (by simp only [Size.eval]; omega) (by simp only [Size.eval]; omega)
     have hr : ((rest.map fun (t : Ref × Size × Size) => Node.call oLR [t.2.1, t.2.2, cs C.W]
-        [fr "r.l"] [t.1]).map fun n => exactWork (rgraph C A kA a) κ n env).sum ≤
+        [fr "r.l"] [t.1]).map fun n => exactWork (rcircuit C A kA a) κ n env).sum ≤
         rest.length * (Cs * (16 * (M + 1) ^ 8)) := by
       rw [List.map_map]
       refine le_trans (sum_le_len_mul _ (Cs * (16 * (M + 1) ^ 8)) rest fun t ht => ?_) le_rfl
@@ -228,7 +228,7 @@ theorem work_writeAnswer (hM : Bnd C M) (κ : ℕ) (env : String → ℕ)
 
 theorem work_answer (hM : Bnd C M) (κ : ℕ) (env : String → ℕ) (i : ℕ)
     (outs : List (Ref × Size × Size)) (hG : ∀ t ∈ outs, gq κ env t ≤ M) :
-    exactWork (rgraph C A kA a) κ (answer C j i outs) env ≤
+    exactWork (rcircuit C A kA a) κ (answer C j i outs) env ≤
       6 * (M * (8 * (Cs * (16 * (M + 1) ^ 8)))) + 7 * (Cs * (16 * (M + 1) ^ 8)) +
         outs.length * (Cs * (16 * (M + 1) ^ 8)) := by
   unfold answer
@@ -274,7 +274,7 @@ the cost of the oracle node. -/
 theorem work_handle (hM : Bnd C M) (κ : ℕ) (env : String → ℕ) (o : String)
     (ins outs : List (Ref × Size)) (hR : ins.length + outs.length ≤ M)
     (hG : ((ins ++ outs).map (gA A κ env)).sum ≤ M) :
-    exactWork (rgraph C A kA a) κ (handle C j o (ins.map (topReg A)) (outs.map (topReg A))) env ≤
+    exactWork (rcircuit C A kA a) κ (handle C j o (ins.map (topReg A)) (outs.map (topReg A))) env ≤
       P M * (1 + ((ins ++ outs).map (gA A κ env)).sum) := by
   have hP := one_le_P M
   have hle : P M ≤ P M * (1 + ((ins ++ outs).map (gA A κ env)).sum) :=
@@ -302,10 +302,10 @@ theorem work_handle (hM : Bnd C M) (κ : ℕ) (env : String → ℕ) (o : String
       have e6 : 6 * (M * (8 * U)) = 48 * (M * U) := by ring
       have e7 : (M + 1) * U = M * U + U := by ring
       omega
-    · have h0 : exactWork (rgraph C A kA a) κ (.oracle o [] []) env = 1 := by
+    · have h0 : exactWork (rcircuit C A kA a) κ (.oracle o [] []) env = 1 := by
         simp [exactWork, leafGlue, Size.sum, Size.eval]
       rw [h0]; omega
-  · have h0 : exactWork (rgraph C A kA a) κ (.oracle o [] []) env = 1 := by
+  · have h0 : exactWork (rcircuit C A kA a) κ (.oracle o [] []) env = 1 := by
       simp [exactWork, leafGlue, Size.sum, Size.eval]
     rw [h0]; omega
 

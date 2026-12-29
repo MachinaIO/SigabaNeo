@@ -1,4 +1,4 @@
-import PE.ExpLUT.ReductionIR
+import PE.ExpLUT.ReductionComponent
 import PE.ExpLUT.Impl.Parse.SpecRing
 
 /-!
@@ -19,7 +19,7 @@ For dimensions `D` (arbitrary, kept abstract), with `R = m̄ + K + 1 + K · 2b +
 
 namespace AdvancedCryptography.ExpLUT.Red.ParseInstTM
 
-open SigabaNeo SigabaNeo.Lattices SigabaNeo.IRMachines.ExpLUTParse Dim Arch Bridge
+open SigabaNeo SigabaNeo.Lattices SigabaNeo.ComponentMachines.ExpLUTParse Dim Arch Bridge
 
 variable (D : Dims)
 

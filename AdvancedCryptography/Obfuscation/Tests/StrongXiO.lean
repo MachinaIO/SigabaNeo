@@ -14,7 +14,7 @@ private abbrev circuits : StrongXiO.Params where
   n := 2
   m := 1
   Desc := Fin 4
-  circuit := ![projection 0 false, projection 0 true, projection 1 false,
+  «circuit» := ![projection 0 false, projection 0 true, projection 1 false,
     Circuit.wiring (fullSignature 2 Bool) (fun _ ↦ 0)]
   width := 2
   width_pos := by decide
@@ -30,11 +30,11 @@ example : (testPrimitive.sig .Eval).inputs = ["c", "x"] := rfl
 example : (testPrimitive.sig .Eval).outputs = ["y"] := rfl
 example (κ : ℕ) : testPrimitive.encodeParams κ = List.replicate κ true := rfl
 
--- A graph containing only Obf no longer matches the primitive.
+-- A circuit containing only Obf no longer matches the primitive.
 example {R : Registry} (u : Submission testPrimitive R)
-    (missing : u.graph.algorithm? "Eval" = none) : ¬ u.Matches := by
+    (missing : u.circuit.algorithm? "Eval" = none) : ¬ u.Matches := by
   intro h
-  have existsEval : (u.graph.algorithm? "Eval").isSome = true := h.2 .Eval
+  have existsEval : (u.circuit.algorithm? "Eval").isSome = true := h.2 .Eval
   rw [missing] at existsEval
   contradiction
 

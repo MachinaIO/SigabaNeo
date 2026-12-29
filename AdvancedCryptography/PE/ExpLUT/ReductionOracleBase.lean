@@ -1,5 +1,5 @@
 import PE.ExpLUT.ReductionGoals
-import SigabaNeoStd.Graph.Ports.Query
+import SigabaNeoStd.Circuit.Ports.Query
 
 /-!
 # The replaced oracle nodes of the attribute-hiding reduction: stores and single steps
@@ -20,7 +20,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Cslib Arch
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Cslib Arch
 
 variable (C : Consts)
 
@@ -121,8 +121,8 @@ theorem own_const : ∀ x ∈ ownBuffers C, (∃ l, x.length = .const l) ∧ ∃
   · exact ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩
   · rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩
 
-theorem buffer?_rgraph_own (A : Implementation) (kA : ℕ) (a : Algorithm) {b : String}
-    (hb : b ∈ ownNames C) : ∃ bf, (rgraph C A kA a).buffer? b = some bf ∧
+theorem buffer?_rcircuit_own (A : Implementation) (kA : ℕ) (a : Algorithm) {b : String}
+    (hb : b ∈ ownNames C) : ∃ bf, (rcircuit C A kA a).buffer? b = some bf ∧
       (∀ κ env, bf.width.eval κ env = ownW C b) ∧ ∀ κ env, bf.length.eval κ env = ownL C b := by
   have hs : ((ownBuffers C).find? (·.name == b)).isSome := by
     rw [List.find?_isSome]
@@ -132,7 +132,7 @@ theorem buffer?_rgraph_own (A : Implementation) (kA : ℕ) (a : Algorithm) {b : 
   obtain ⟨bf, hbf⟩ := Option.isSome_iff_exists.mp hs
   obtain ⟨⟨l, hl⟩, ⟨w, hw⟩⟩ := own_const C bf (List.mem_of_find?_eq_some hbf)
   refine ⟨bf, ?_, fun κ env => ?_, fun κ env => ?_⟩
-  · simp only [Implementation.buffer?, rgraph, List.find?_append, hbf, Option.some_or]
+  · simp only [Implementation.buffer?, rcircuit, List.find?_append, hbf, Option.some_or]
   · simp [ownW, hbf, hw, Size.eval]
   · simp [ownL, hbf, hl, Size.eval]
 
@@ -165,9 +165,9 @@ theorem writeRef_rg (A : Implementation) (kA : ℕ) (a : Algorithm) (κ : ℕ) (
     (s : Store) (env : String → ℕ) (r : Ref) (ys : List ℕ) (hb : r.buf ∈ ownNames C)
     (hbd : r.idx.eval κ env + ys.length ≤ (F r.buf).length)
     (hw : ∀ y ∈ ys, y < 2 ^ ownW C r.buf) :
-    (writeRef (rgraph C A kA a) κ (Eg C F ++ s.prefixed ap) env r ys : m Store) =
+    (writeRef (rcircuit C A kA a) κ (Eg C F ++ s.prefixed ap) env r ys : m Store) =
       pure (Eg C (updR κ env F r ys) ++ s.prefixed ap) := by
-  obtain ⟨bf, h1, h2, -⟩ := buffer?_rgraph_own C A kA a hb
+  obtain ⟨bf, h1, h2, -⟩ := buffer?_rcircuit_own C A kA a hb
   unfold writeRef
   rw [get_Eg C F _ hb]
   have hw' : (ys.all fun x => decide (x < 2 ^ bf.width.eval κ env)) = true := by
@@ -270,7 +270,7 @@ theorem foldlM_writes (A : Implementation) (kA : ℕ) (a : Algorithm) (κ : ℕ)
     (s : Store) : ∀ (ws : List (Ref × List ℕ)) (F : String → List ℕ),
     (∀ w ∈ ws, w.1.buf ∈ ownNames C ∧ w.1.idx.eval κ env + w.2.length ≤ (F w.1.buf).length ∧
       ∀ y ∈ w.2, y < 2 ^ ownW C w.1.buf) →
-    (ws.foldlM (fun s (w : Ref × List ℕ) => writeRef (rgraph C A kA a) κ s env w.1 w.2)
+    (ws.foldlM (fun s (w : Ref × List ℕ) => writeRef (rcircuit C A kA a) κ s env w.1 w.2)
         (Eg C F ++ s.prefixed ap) : NB Store) =
       pure (Eg C (updAll κ env F ws) ++ s.prefixed ap)
   | [], F, _ => rfl
@@ -293,43 +293,43 @@ theorem mapM_eq_pure_of {α β : Type} {m : Type → Type} [Monad m] [LawfulMona
 /-- The inputs a call reads from own buffers with contents `F`. -/
 def rdIns (kA : ℕ) (env : String → ℕ) (F : String → List ℕ) (op : Op) (ps : List Size)
     (ins : List Ref) : List (List ℕ) :=
-  (op.ir.inputs.zip ins).map fun q => ((F q.2.buf).drop (q.2.idx.eval kA env)).take
-    (q.1.count.eval 0 (op.ir.env (ps.map (·.eval kA env))))
+  (op.component.inputs.zip ins).map fun q => ((F q.2.buf).drop (q.2.idx.eval kA env)).take
+    (q.1.count.eval 0 (op.component.env (ps.map (·.eval kA env))))
 
 /-- **A call on own buffers**: the inputs are read in bounds and fit their ports, the requirement
 holds, and every output is written in bounds and fits its buffer. -/
 theorem run_call_own (A : Implementation) (kA : ℕ) (a : Algorithm) (op : Op) (ps : List Size)
     (ins outs : List Ref) (env : String → ℕ) (F : String → List ℕ) (s : Store)
-    (hl1 : ins.length = op.ir.inputs.length) (hl2 : outs.length = op.ir.outputs.length)
-    (hin : ∀ q ∈ op.ir.inputs.zip ins, q.2.buf ∈ ownNames C ∧
-      q.2.idx.eval kA env + q.1.count.eval 0 (op.ir.env (ps.map (·.eval kA env))) ≤
+    (hl1 : ins.length = op.component.inputs.length) (hl2 : outs.length = op.component.outputs.length)
+    (hin : ∀ q ∈ op.component.inputs.zip ins, q.2.buf ∈ ownNames C ∧
+      q.2.idx.eval kA env + q.1.count.eval 0 (op.component.env (ps.map (·.eval kA env))) ≤
         (F q.2.buf).length)
-    (hfit : ∀ q ∈ op.ir.inputs.zip (rdIns kA env F op ps ins), ∀ x ∈ q.2,
-      x < 2 ^ q.1.width.eval 0 (op.ir.env (ps.map (·.eval kA env))))
-    (hreq : op.ir.require (ps.map (·.eval kA env)) (rdIns kA env F op ps ins) = true)
-    (hout : ∀ cs, (op.ir.meaning (ps.map (·.eval kA env)) (rdIns kA env F op ps ins) cs).length =
+    (hfit : ∀ q ∈ op.component.inputs.zip (rdIns kA env F op ps ins), ∀ x ∈ q.2,
+      x < 2 ^ q.1.width.eval 0 (op.component.env (ps.map (·.eval kA env))))
+    (hreq : op.component.require (ps.map (·.eval kA env)) (rdIns kA env F op ps ins) = true)
+    (hout : ∀ cs, (op.component.meaning (ps.map (·.eval kA env)) (rdIns kA env F op ps ins) cs).length =
         outs.length ∧
-      ∀ w ∈ outs.zip (op.ir.meaning (ps.map (·.eval kA env)) (rdIns kA env F op ps ins) cs),
+      ∀ w ∈ outs.zip (op.component.meaning (ps.map (·.eval kA env)) (rdIns kA env F op ps ins) cs),
         w.1.buf ∈ ownNames C ∧ w.1.idx.eval kA env + w.2.length ≤ (F w.1.buf).length ∧
           ∀ y ∈ w.2, y < 2 ^ ownW C w.1.buf) :
-    Node.run (rgraph C A kA a) kA HB (.call op ps ins outs) env (Eg C F ++ s.prefixed ap) =
-      HB.coins (op.ir.randAt (ps.map (·.eval kA env))) >>= fun cs =>
-        pure (Eg C (updAll kA env F (outs.zip (op.ir.meaning (ps.map (·.eval kA env))
+    Node.run (rcircuit C A kA a) kA HB (.call op ps ins outs) env (Eg C F ++ s.prefixed ap) =
+      HB.coins (op.component.randAt (ps.map (·.eval kA env))) >>= fun cs =>
+        pure (Eg C (updAll kA env F (outs.zip (op.component.meaning (ps.map (·.eval kA env))
           (rdIns kA env F op ps ins) cs))) ++ s.prefixed ap) := by
-  have hreads : ((op.ir.inputs.zip ins).mapM fun (q : Port × Ref) =>
+  have hreads : ((op.component.inputs.zip ins).mapM fun (q : Port × Ref) =>
       (readRef kA (Eg C F ++ s.prefixed ap) env q.2
-        (q.1.count.eval 0 (op.ir.env (ps.map (·.eval kA env)))) : NB (List ℕ))) =
+        (q.1.count.eval 0 (op.component.env (ps.map (·.eval kA env)))) : NB (List ℕ))) =
       pure (rdIns kA env F op ps ins) := by
     refine mapM_eq_pure_of _ _ _ fun q hq => ?_
     exact readRef_Eg C kA F _ env q.2 _ (hin q hq).1 (hin q hq).2
-  have hfit' : ((op.ir.inputs.zip (rdIns kA env F op ps ins)).all fun q =>
-      q.2.all fun x => decide (x < 2 ^ q.1.width.eval 0 (op.ir.env (ps.map (·.eval kA env)))))
+  have hfit' : ((op.component.inputs.zip (rdIns kA env F op ps ins)).all fun q =>
+      q.2.all fun x => decide (x < 2 ^ q.1.width.eval 0 (op.component.env (ps.map (·.eval kA env)))))
         = true := by
     simp only [List.all_eq_true, decide_eq_true_eq]
     exact hfit
   simp only [Node.run]
-  rw [show (guardM (decide (ins.length = op.ir.inputs.length ∧
-      outs.length = op.ir.outputs.length)) : NB Unit) = pure () by simp [guardM, hl1, hl2],
+  rw [show (guardM (decide (ins.length = op.component.inputs.length ∧
+      outs.length = op.component.outputs.length)) : NB Unit) = pure () by simp [guardM, hl1, hl2],
     pure_bind, hreads, pure_bind]
   simp only [guardM, hfit', hreq, if_true, pure_bind]
   congr 1; funext cs
@@ -342,7 +342,7 @@ theorem run_copy_own (A : Implementation) (kA : ℕ) (a : Algorithm) (d src : Re
     (hs : src.buf ∈ ownNames C) (hsb : src.idx.eval kA env + c.eval kA env ≤ (F src.buf).length)
     (hd : d.buf ∈ ownNames C) (hdb : d.idx.eval kA env + c.eval kA env ≤ (F d.buf).length)
     (hw : ∀ y ∈ ((F src.buf).drop (src.idx.eval kA env)).take (c.eval kA env), y < 2 ^ ownW C d.buf) :
-    Node.run (rgraph C A kA a) kA HB (.copy d src c) env (Eg C F ++ s.prefixed ap) =
+    Node.run (rcircuit C A kA a) kA HB (.copy d src c) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C (updR kA env F d (((F src.buf).drop (src.idx.eval kA env)).take
         (c.eval kA env))) ++ s.prefixed ap) := by
   simp only [Node.run]

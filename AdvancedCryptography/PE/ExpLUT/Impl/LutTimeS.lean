@@ -9,8 +9,8 @@ The setup is charged at `M = 0` (`cnt 0`), which with `exactTime_le_grow` bounds
 
 namespace AdvancedCryptography.ExpLUT.Arch.LutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.IRMachines.ExpLUTArith.MatLoops
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.ComponentMachines.ExpLUTArith.MatLoops
 
 theorem cnt_cloop_cst {k : ℕ} (M : ℕ) (C W : Fin k) (body : Prog k) (hc : body.CoinFree) {R : ℕ}
     (hR : ∀ t, cnt M body t = R) (s : Tape.Store k) :
@@ -28,8 +28,8 @@ theorem bitsVal_true_rep (b : ℕ) : bitsVal (true :: List.replicate b false) = 
 set_option maxHeartbeats 2000000 in
 /-- The charged time of the unary words. -/
 theorem cnt_setU_le (s : Tape.Store 68) {N K b E : ℕ}
-    (h0 : s pN = IR.bitsBE (Nat.size N) N) (h1 : s pK = IR.bitsBE (Nat.size K) K)
-    (h2 : s pb = IR.bitsBE (Nat.size b) b) (h3 : s pE = IR.bitsBE (Nat.size E) E)
+    (h0 : s pN = Component.bitsBE (Nat.size N) N) (h1 : s pK = Component.bitsBE (Nat.size K) K)
+    (h2 : s pb = Component.bitsBE (Nat.size b) b) (h3 : s pE = Component.bitsBE (Nat.size E) E)
     (h6 : s tRem = []) (h7 : s tUc = []) (h8 : s tUt = []) (h9 : s tUN = []) (h10 : s tUK = [])
     (h11 : s tUb = []) (h12 : s tUE = []) (h13 : s tUW = []) (h14 : s tU2N = [])
     (h15 : s tUD = []) (h19 : s tM2 = []) (h36 : s tCl = []) (h63 : s tYd = [])
@@ -54,13 +54,13 @@ theorem cnt_setU_le (s : Tape.Store 68) {N K b E : ℕ}
   rw [run_unaryB (src := tM2) (rem := tRem) (cnt := tUc) (dst := tU2N) (tmp := tUt) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) _
     (by simp [h6]) (by simp [h7]) (by simp [h14]) (by simp [h8])]
   rw [run_dropBy tYd tUb tCl (by decide)]
-  have em' : false :: (IR.bitsBE (Nat.size N) N ++ [false]) = IR.bitsBE (Nat.size N + 2) (2 * N) := by
+  have em' : false :: (Component.bitsBE (Nat.size N) N ++ [false]) = Component.bitsBE (Nat.size N + 2) (2 * N) := by
     rw [← List.cons_append]; exact m2w_eq N
   have hlt : 2 * N < 2 ^ (Nat.size N + 2) := by
     have := Nat.lt_size_self N
     have e : 2 ^ (Nat.size N + 2) = 4 * 2 ^ Nat.size N := by ring
     omega
-  have hD : ∀ m, bitsVal ((IR.bitsBE (Nat.size N + 2) (2 * N)).take m) ≤ 2 * N := by
+  have hD : ∀ m, bitsVal ((Component.bitsBE (Nat.size N + 2) (2 * N)).take m) ≤ 2 * N := by
     intro m
     by_cases hm : m ≤ Nat.size N + 2
     · rw [bitsVal_take_bitsBE hlt hm]; exact Nat.div_le_self _ _
@@ -68,19 +68,19 @@ theorem cnt_setU_le (s : Tape.Store 68) {N K b E : ℕ}
   gcongr
   · exact (cnt_unaryB_le (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide) (by decide) _ h6 h7 h9 h8 0).trans
-      (by simp [h0, IR.length_bitsBE, bitsVal_bitsBE_size])
+      (by simp [h0, Component.length_bitsBE, bitsVal_bitsBE_size])
   · exact (cnt_unaryB_le (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide) (by decide) _ (by simp [h6]) (by simp [h7])
       (by simp [h10]) (by simp [h8]) 0).trans
-      (by simp [h1, IR.length_bitsBE, bitsVal_bitsBE_size])
+      (by simp [h1, Component.length_bitsBE, bitsVal_bitsBE_size])
   · exact (cnt_unaryB_le (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide) (by decide) _ (by simp [h6]) (by simp [h7])
       (by simp [h11]) (by simp [h8]) 0).trans
-      (by simp [h2, IR.length_bitsBE, bitsVal_bitsBE_size])
+      (by simp [h2, Component.length_bitsBE, bitsVal_bitsBE_size])
   · exact (cnt_unaryB_le (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide) (by decide) _ (by simp [h6]) (by simp [h7])
       (by simp [h12]) (by simp [h8]) 0).trans
-      (by simp [h3, IR.length_bitsBE, bitsVal_bitsBE_size])
+      (by simp [h3, Component.length_bitsBE, bitsVal_bitsBE_size])
   · simp [cnt]
   · simp [cnt]
   · simp [cnt]
@@ -94,7 +94,7 @@ theorem cnt_setU_le (s : Tape.Store 68) {N K b E : ℕ}
   · exact (cnt_unaryB_le (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide) (by decide) _ (by simp [h6]) (by simp [h7])
       (by simp [h14]) (by simp [h8]) 0).trans
-      (by simp [h19, h0, em', bitsVal_bitsBE_of_lt' hlt, IR.length_bitsBE])
+      (by simp [h19, h0, em', bitsVal_bitsBE_of_lt' hlt, Component.length_bitsBE])
   · simp [cnt]
   · rw [cnt_dropBy]
     simp [Function.update_apply, h2, bitsVal_bitsBE_size]
@@ -103,7 +103,7 @@ theorem cnt_setU_le (s : Tape.Store 68) {N K b E : ℕ}
   · refine (cnt_unaryB_le (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide) (by decide) (by decide) _ (by simp [h6]) (by simp [h7])
       (by simp [h15]) (by simp [h8]) 0).trans ?_
-    simp [h19, h0, h2, h63, h64, em', IR.length_bitsBE, carryOp_takeOp'_take', bitsVal_bitsBE_size]
+    simp [h19, h0, h2, h63, h64, em', Component.length_bitsBE, carryOp_takeOp'_take', bitsVal_bitsBE_size]
     have := hD (Nat.size N + 2 - b)
     omega
 

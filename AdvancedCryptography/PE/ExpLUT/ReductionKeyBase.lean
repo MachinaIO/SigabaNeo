@@ -13,7 +13,7 @@ The tools of the proof of `KeyRun` (`PE.ExpLUT.ReductionKeyState`), after those 
   lengths in ring elements (`KB.len`, `ownL_kb`) and widths (`ownW_kb`);
 * `KRep F σ`: these buffers hold `σ`; `KOut`, `KEx`: runs ending in `pure` of a store of the same
   form; the chaining of sequences (`kx_out`, `kx_node`), loops with an invariant (`kx_loop`), and
-  one lemma per ring IR (`ko_*`) and for samplers (`k_samp`).
+  one lemma per ring Component (`ko_*`) and for samplers (`k_samp`).
 -/
 
 set_option linter.overlappingInstances false
@@ -24,7 +24,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Key
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf SigabaNeo.Lattices Cslib Arch Dim
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf SigabaNeo.Lattices Cslib Arch Dim
 open Arch.EncRun Oracle
 
 /-! ### The layout of the key code at the dimensions -/
@@ -172,13 +172,13 @@ variable (C) (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store)
 /-- **The run of a node**: `pure` of a store whose key buffers of ring elements hold `σ'`, the other
 buffers unchanged. -/
 def KOut (n : Node) (env : String → ℕ) (F : String → List ℕ) (σ' : KB → ℕ → Rg C.D) : Prop :=
-  ∃ F', Node.run (rgraph C A kA a) kA HB n env (Eg C F ++ s.prefixed ap) =
+  ∃ F', Node.run (rcircuit C A kA a) kA HB n env (Eg C F ++ s.prefixed ap) =
       pure (Eg C F' ++ s.prefixed ap) ∧ KRep C F' σ' ∧ ∀ x, (∀ b : KB, b.name ≠ x) → F' x = F x
 
 /-- A run of a list of nodes ending in a store with the property `Q`. -/
 def KEx (ns : List Node) (env : String → ℕ) (F : String → List ℕ)
     (Q : (String → List ℕ) → Prop) : Prop :=
-  ∃ F', Node.runAll (rgraph C A kA a) kA HB ns env (Eg C F ++ s.prefixed ap) =
+  ∃ F', Node.runAll (rcircuit C A kA a) kA HB ns env (Eg C F ++ s.prefixed ap) =
       pure (Eg C F' ++ s.prefixed ap) ∧ Q F'
 
 variable {C A kA a s}
@@ -199,7 +199,7 @@ theorem kx_nil {env : String → ℕ} {F : String → List ℕ} {Q : (String →
 /-- A node given by its run and a store property, then the rest. -/
 theorem kx_node {n : Node} {ns : List Node} {env : String → ℕ} {F : String → List ℕ}
     {Q : (String → List ℕ) → Prop} {I : (String → List ℕ) → Prop}
-    (h : ∃ F', Node.run (rgraph C A kA a) kA HB n env (Eg C F ++ s.prefixed ap) =
+    (h : ∃ F', Node.run (rcircuit C A kA a) kA HB n env (Eg C F ++ s.prefixed ap) =
       pure (Eg C F' ++ s.prefixed ap) ∧ I F')
     (k : ∀ F', I F' → KEx C A kA a s ns env F' Q) : KEx C A kA a s (n :: ns) env F Q := by
   obtain ⟨F', h1, h2⟩ := h
@@ -210,9 +210,9 @@ theorem kx_node {n : Node} {ns : List Node} {env : String → ℕ} {F : String �
 theorem kx_loop {i : String} {sz : Size} {body : Node} {env : String → ℕ}
     {I : ℕ → (String → List ℕ) → Prop} {F : String → List ℕ} (h0 : I 0 F)
     (hstep : ∀ k < sz.eval kA env, ∀ F, I k F →
-      ∃ F', Node.run (rgraph C A kA a) kA HB body (bindVar env i k) (Eg C F ++ s.prefixed ap) =
+      ∃ F', Node.run (rcircuit C A kA a) kA HB body (bindVar env i k) (Eg C F ++ s.prefixed ap) =
         pure (Eg C F' ++ s.prefixed ap) ∧ I (k + 1) F') :
-    ∃ F', Node.run (rgraph C A kA a) kA HB (.loop i sz body) env (Eg C F ++ s.prefixed ap) =
+    ∃ F', Node.run (rcircuit C A kA a) kA HB (.loop i sz body) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C F' ++ s.prefixed ap) ∧ I (sz.eval kA env) F' := by
   rw [Node.run_loop]
   generalize sz.eval kA env = n at hstep ⊢
@@ -228,7 +228,7 @@ theorem kx_loop {i : String} {sz : Size} {body : Node} {env : String → ℕ}
 /-- A sequence node. -/
 theorem kx_seq {ns : List Node} {env : String → ℕ} {F : String → List ℕ}
     {Q : (String → List ℕ) → Prop} (h : KEx C A kA a s ns env F Q) :
-    ∃ F', Node.run (rgraph C A kA a) kA HB (.seq ns) env (Eg C F ++ s.prefixed ap) =
+    ∃ F', Node.run (rcircuit C A kA a) kA HB (.seq ns) env (Eg C F ++ s.prefixed ap) =
       pure (Eg C F' ++ s.prefixed ap) ∧ Q F' := by
   rw [Node.run_seq]; exact h
 
@@ -238,15 +238,15 @@ theorem kx_seq {ns : List Node} {env : String → ℕ} {F : String → List ℕ}
 theorem k_call {op : Op} {ps : List Size} {ins : List Ref} {bo : KB} {io : Index} {oo n : ℕ}
     {g : ℕ → Rg C.D} {env : String → ℕ} {F : String → List ℕ} {σ : KB → ℕ → Rg C.D}
     (hrep : KRep C F σ)
-    (hl1 : ins.length = op.ir.inputs.length) (hout : op.ir.outputs.length = 1)
-    (hin : ∀ q ∈ op.ir.inputs.zip ins, q.2.buf ∈ ownNames C ∧
-      q.2.idx.eval kA env + q.1.count.eval 0 (op.ir.env (ps.map (·.eval kA env))) ≤
+    (hl1 : ins.length = op.component.inputs.length) (hout : op.component.outputs.length = 1)
+    (hin : ∀ q ∈ op.component.inputs.zip ins, q.2.buf ∈ ownNames C ∧
+      q.2.idx.eval kA env + q.1.count.eval 0 (op.component.env (ps.map (·.eval kA env))) ≤
         (F q.2.buf).length)
-    (hfit : ∀ q ∈ op.ir.inputs.zip (rdIns kA env F op ps ins), ∀ x ∈ q.2,
-      x < 2 ^ q.1.width.eval 0 (op.ir.env (ps.map (·.eval kA env))))
-    (hreq : op.ir.require (ps.map (·.eval kA env)) (rdIns kA env F op ps ins) = true)
-    (hrand : op.ir.randAt (ps.map (·.eval kA env)) = 0)
-    (hmean : ∀ cs, op.ir.meaning (ps.map (·.eval kA env)) (rdIns kA env F op ps ins) cs =
+    (hfit : ∀ q ∈ op.component.inputs.zip (rdIns kA env F op ps ins), ∀ x ∈ q.2,
+      x < 2 ^ q.1.width.eval 0 (op.component.env (ps.map (·.eval kA env))))
+    (hreq : op.component.require (ps.map (·.eval kA env)) (rdIns kA env F op ps ins) = true)
+    (hrand : op.component.randAt (ps.map (·.eval kA env)) = 0)
+    (hmean : ∀ cs, op.component.meaning (ps.map (·.eval kA env)) (rdIns kA env F op ps ins) cs =
       [rlist C.D.N C.D.K n g])
     (hio : io.eval kA env = oo * C.D.N) (hbo : oo + n ≤ bo.len C.D C.κ) :
     KOut C A kA a s (.call op ps ins [{ buf := bo.name, idx := io }]) env F
@@ -273,9 +273,9 @@ theorem k_call {op : Op} {ps : List Size} {ins : List Ref} {bo : KB} {io : Index
 /-- The reads of a call with two ring inputs. -/
 theorem krd2 {op : Op} {ps : List Size} {b0 b1 : KB} {i0 i1 : Index} {p0 p1 : Port}
     {env : String → ℕ} {F : String → List ℕ} {σ : KB → ℕ → Rg C.D} (hrep : KRep C F σ)
-    {o0 o1 c0 c1 : ℕ} (hin : op.ir.inputs = [p0, p1])
-    (hc0 : p0.count.eval 0 (op.ir.env (ps.map (·.eval kA env))) = c0 * C.D.N)
-    (hc1 : p1.count.eval 0 (op.ir.env (ps.map (·.eval kA env))) = c1 * C.D.N)
+    {o0 o1 c0 c1 : ℕ} (hin : op.component.inputs = [p0, p1])
+    (hc0 : p0.count.eval 0 (op.component.env (ps.map (·.eval kA env))) = c0 * C.D.N)
+    (hc1 : p1.count.eval 0 (op.component.env (ps.map (·.eval kA env))) = c1 * C.D.N)
     (hi0 : i0.eval kA env = o0 * C.D.N) (hb0 : o0 + c0 ≤ b0.len C.D C.κ)
     (hi1 : i1.eval kA env = o1 * C.D.N) (hb1 : o1 + c1 ≤ b1.len C.D C.κ) :
     rdIns kA env F op ps [{ buf := b0.name, idx := i0 }, { buf := b1.name, idx := i1 }] =
@@ -285,8 +285,8 @@ theorem krd2 {op : Op} {ps : List Size} {b0 b1 : KB} {i0 i1 : Index} {p0 p1 : Po
 
 theorem krd1 {op : Op} {ps : List Size} {b0 : KB} {i0 : Index} {p0 : Port}
     {env : String → ℕ} {F : String → List ℕ} {σ : KB → ℕ → Rg C.D} (hrep : KRep C F σ)
-    {o0 c0 : ℕ} (hin : op.ir.inputs = [p0])
-    (hc0 : p0.count.eval 0 (op.ir.env (ps.map (·.eval kA env))) = c0 * C.D.N)
+    {o0 c0 : ℕ} (hin : op.component.inputs = [p0])
+    (hc0 : p0.count.eval 0 (op.component.env (ps.map (·.eval kA env))) = c0 * C.D.N)
     (hi0 : i0.eval kA env = o0 * C.D.N) (hb0 : o0 + c0 ≤ b0.len C.D C.κ) :
     rdIns kA env F op ps [{ buf := b0.name, idx := i0 }] =
       [rlist C.D.N C.D.K c0 (fun r => σ b0 (o0 + r))] := by
@@ -297,14 +297,14 @@ theorem krd1 {op : Op} {ps : List Size} {b0 : KB} {i0 : Index} {p0 : Port}
 theorem k_call2 {op : Op} {ps : List Size} {b0 b1 bo : KB} {i0 i1 io : Index} {p0 p1 : Port}
     {o0 o1 oo c0 c1 n : ℕ} {g : ℕ → Rg C.D} {env : String → ℕ} {F : String → List ℕ}
     {σ : KB → ℕ → Rg C.D} (hrep : KRep C F σ)
-    (hin : op.ir.inputs = [p0, p1]) (hout : op.ir.outputs.length = 1)
-    (hc0 : p0.count.eval 0 (op.ir.env (ps.map (·.eval kA env))) = c0 * C.D.N)
-    (hw0 : p0.width.eval 0 (op.ir.env (ps.map (·.eval kA env))) = C.D.K)
-    (hc1 : p1.count.eval 0 (op.ir.env (ps.map (·.eval kA env))) = c1 * C.D.N)
-    (hw1 : p1.width.eval 0 (op.ir.env (ps.map (·.eval kA env))) = C.D.K)
-    (hreq : ∀ xs, op.ir.require (ps.map (·.eval kA env)) xs = true)
-    (hrand : op.ir.randAt (ps.map (·.eval kA env)) = 0)
-    (hmean : ∀ cs, op.ir.meaning (ps.map (·.eval kA env))
+    (hin : op.component.inputs = [p0, p1]) (hout : op.component.outputs.length = 1)
+    (hc0 : p0.count.eval 0 (op.component.env (ps.map (·.eval kA env))) = c0 * C.D.N)
+    (hw0 : p0.width.eval 0 (op.component.env (ps.map (·.eval kA env))) = C.D.K)
+    (hc1 : p1.count.eval 0 (op.component.env (ps.map (·.eval kA env))) = c1 * C.D.N)
+    (hw1 : p1.width.eval 0 (op.component.env (ps.map (·.eval kA env))) = C.D.K)
+    (hreq : ∀ xs, op.component.require (ps.map (·.eval kA env)) xs = true)
+    (hrand : op.component.randAt (ps.map (·.eval kA env)) = 0)
+    (hmean : ∀ cs, op.component.meaning (ps.map (·.eval kA env))
       [rlist C.D.N C.D.K c0 (fun r => σ b0 (o0 + r)), rlist C.D.N C.D.K c1 (fun r => σ b1 (o1 + r))] cs =
         [rlist C.D.N C.D.K n g])
     (hi0 : i0.eval kA env = o0 * C.D.N) (hb0 : o0 + c0 ≤ b0.len C.D C.κ)
@@ -331,12 +331,12 @@ theorem k_call2 {op : Op} {ps : List Size} {b0 b1 bo : KB} {i0 i1 io : Index} {p
 theorem k_call1 {op : Op} {ps : List Size} {b0 bo : KB} {i0 io : Index} {p0 : Port}
     {o0 oo c0 n : ℕ} {g : ℕ → Rg C.D} {env : String → ℕ} {F : String → List ℕ}
     {σ : KB → ℕ → Rg C.D} (hrep : KRep C F σ)
-    (hin : op.ir.inputs = [p0]) (hout : op.ir.outputs.length = 1)
-    (hc0 : p0.count.eval 0 (op.ir.env (ps.map (·.eval kA env))) = c0 * C.D.N)
-    (hw0 : p0.width.eval 0 (op.ir.env (ps.map (·.eval kA env))) = C.D.K)
-    (hreq : ∀ xs, op.ir.require (ps.map (·.eval kA env)) xs = true)
-    (hrand : op.ir.randAt (ps.map (·.eval kA env)) = 0)
-    (hmean : ∀ cs, op.ir.meaning (ps.map (·.eval kA env))
+    (hin : op.component.inputs = [p0]) (hout : op.component.outputs.length = 1)
+    (hc0 : p0.count.eval 0 (op.component.env (ps.map (·.eval kA env))) = c0 * C.D.N)
+    (hw0 : p0.width.eval 0 (op.component.env (ps.map (·.eval kA env))) = C.D.K)
+    (hreq : ∀ xs, op.component.require (ps.map (·.eval kA env)) xs = true)
+    (hrand : op.component.randAt (ps.map (·.eval kA env)) = 0)
+    (hmean : ∀ cs, op.component.meaning (ps.map (·.eval kA env))
       [rlist C.D.N C.D.K c0 (fun r => σ b0 (o0 + r))] cs = [rlist C.D.N C.D.K n g])
     (hi0 : i0.eval kA env = o0 * C.D.N) (hb0 : o0 + c0 ≤ b0.len C.D C.κ)
     (hio : io.eval kA env = oo * C.D.N) (hbo : oo + n ≤ bo.len C.D C.κ) :
@@ -375,7 +375,7 @@ theorem ko_copy {b0 bo : KB} {i0 io : Index} {c : Size} {o0 oo n : ℕ} {env : S
   simp only [updR]
   rw [hrd, hrep bo, show io.eval kA env = oo * C.D.N from hio, rlist_write _ _ hbo]
 
-/-! ### The IRs -/
+/-! ### The Components -/
 
 variable {env : String → ℕ} {ps : List Size} {b0 b1 bo : KB} {i0 i1 io : Index}
   {o0 o1 oo : ℕ} {F : String → List ℕ} {σ : KB → ℕ → Rg C.D}
@@ -466,13 +466,13 @@ theorem ko_GInvT {n : ℕ} (f0 : ℕ → Rg C.D) (hrep : KRep C F σ)
 
 /-- **A sampler** writing ring elements. -/
 theorem k_samp {op : Op} {n : ℕ} {g : List Bool → ℕ → Rg C.D} (hrep : KRep C F σ)
-    (hin : op.ir.inputs = []) (hout : op.ir.outputs.length = 1)
-    (hreq : op.ir.require (ps.map (·.eval kA env)) [] = true)
-    (hmean : ∀ cs, op.ir.meaning (ps.map (·.eval kA env)) [] cs = [rlist C.D.N C.D.K n (g cs)])
+    (hin : op.component.inputs = []) (hout : op.component.outputs.length = 1)
+    (hreq : op.component.require (ps.map (·.eval kA env)) [] = true)
+    (hmean : ∀ cs, op.component.meaning (ps.map (·.eval kA env)) [] cs = [rlist C.D.N C.D.K n (g cs)])
     (hio : io.eval kA env = oo * C.D.N) (hbo : oo + n ≤ bo.len C.D C.κ) :
-    Node.run (rgraph C A kA a) kA HB (.call op ps [] [{ buf := bo.name, idx := io }]) env
+    Node.run (rcircuit C A kA a) kA HB (.call op ps [] [{ buf := bo.name, idx := io }]) env
         (Eg C F ++ s.prefixed ap) =
-      HB.coins (op.ir.randAt (ps.map (·.eval kA env))) >>= fun cs =>
+      HB.coins (op.component.randAt (ps.map (·.eval kA env))) >>= fun cs =>
         pure (Eg C (Function.update F bo.name
           (rlist C.D.N C.D.K (bo.len C.D C.κ) (upd (σ bo) oo n (g cs)))) ++ s.prefixed ap) := by
   have hrd : rdIns kA env F op ps [] = [] := by simp [rdIns, hin]

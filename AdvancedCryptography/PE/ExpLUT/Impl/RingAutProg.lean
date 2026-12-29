@@ -1,7 +1,7 @@
-import PE.ExpLUT.IR
+import PE.ExpLUT.Component
 import PE.ExpLUT.Impl.Aut.Blocks
 import PE.ExpLUT.Impl.Arith.Rep
-import SigabaNeoStd.Machines.IRMachine.Unary
+import SigabaNeoStd.Machines.ComponentMachine.Unary
 
 /-!
 # `Aut` on column primitives: the program
@@ -40,8 +40,8 @@ namespace AdvancedCryptography.ExpLUT.Arch
 
 namespace AutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.IRMachines.ExpLUTAut
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.ComponentMachines.ExpLUTAut
 
 /-! ### The blocks -/
 

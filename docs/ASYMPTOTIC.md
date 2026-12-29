@@ -47,29 +47,29 @@ factor `1 + o(1)`. So:
 
 Ignoring powers of `log λ` in the polynomial regime costs little: they mostly reflect the model of
 computation (see [Model of computation](#model-of-computation)). Submission metrics are finer:
-their orders keep the power of `log κ` ([GRAPH.md](GRAPH.md#costs)).
+their orders keep the power of `log κ` ([CIRCUIT.md](CIRCUIT.md#costs)).
 
 **Rationals.** Exponents are rational, so comparisons are decidable. An irrational constant is
 rounded to the safe side: down in a strength, up in an attack or a cost.
 
 ## Costs
 
-Algorithms, attackers and reductions are all graph programs (`Program ops`,
-[Program.lean](../SigabaNeo/Trusted/Program.lean)): one algorithm of an implementation graph at one
-index ([GRAPH.md](GRAPH.md)). The cost of a program is defined on the graph; there is no separate
+Algorithms, attackers and reductions are all circuit programs (`Program ops`,
+[Program.lean](../SigabaNeo/Trusted/Program.lean)): one algorithm of an implementation circuit at one
+index ([CIRCUIT.md](CIRCUIT.md)). The cost of a program is defined on the circuit; there is no separate
 machine model and no compiler theorem to relate to it.
 
-* `Program.cost` is `1` plus the description length of the graph, including the bound `Impl.size`
-  on the machine of every IR implementation it calls, plus the exact work: the exact number of
-  steps of every IR call (`Impl.steps`, proved per implementation) at the sizes evaluated at `κ`,
-  plus the glue of the graph, every loop at its full count.
+* `Program.cost` is `1` plus the description length of the circuit, including the bound `Impl.size`
+  on the machine of every Component implementation it calls, plus the exact work: the exact number of
+  steps of every Component call (`Impl.steps`, proved per implementation) at the sizes evaluated at `κ`,
+  plus the glue of the circuit, every loop at its full count.
 * `Program.costWith c` adds the charges of the oracle queries (`Program.queryCost`): each oracle
   node pays the largest charge `c` of a query of at most its number of bits.
 
 Submitted algorithms are not measured by `Program.cost`. Their metrics `W`, `L` and `S` are size
-expressions in `κ` computed from the graph, the `cost` expression of each implementation plus glue,
+expressions in `κ` computed from the circuit, the `cost` expression of each implementation plus glue,
 and their orders `Θ(κ^d (log₂ κ)^e)` come from `Size.order`, proved sound
-([GRAPH.md](GRAPH.md#costs)). A submission declares none of them.
+([CIRCUIT.md](CIRCUIT.md#costs)). A submission declares none of them.
 
 Asymptotic objects have **one program per `λ`**:
 
@@ -84,8 +84,8 @@ def CostLe (f : ℕ → ℕ) (T : Growth) : Prop :=
   ∀ ε > 0, ∀ᶠ λ in atTop, (f λ : ℝ) ≤ 2 ^ ((T.c + ε) * T.scale λ)
 ```
 
-**Non-uniformity.** The programs `A λ` need not come from one graph. A table hard-wired into
-`A λ` is paid for in the description length of its graph, but the work that built it is not. Against a fixed public function,
+**Non-uniformity.** The programs `A λ` need not come from one circuit. A table hard-wired into
+`A λ` is paid for in the description length of its circuit, but the work that built it is not. Against a fixed public function,
 time-space trade-offs therefore apply, and they can shrink a polynomial gap. The standard
 countermeasure is a salt drawn by the game as part of the instance.
 
@@ -184,19 +184,19 @@ at strength `T` in `λ`. It holds when `Hard (fun λ => problem n θ (σ.eval λ
 at the current strengths when `(H n θ).covers σ T`. For equal scale exponents this check raises both positive coefficients to the product of the exponent denominators, leaving an exact rational comparison. `Growth.covers_iff` proves equivalence with the existence of a sufficient certified rational rounding. The harness rechecks validity whenever it
 lowers a strength.
 
-**Submission.** The oracles used, an implementation graph and the premises of each proposition.
+**Submission.** The oracles used, an implementation circuit and the premises of each proposition.
 No cost is declared.
 
 ```lean
 def Spec (P : Primitive) (R : Registry) (u : Submission P R) : Prop :=
-  (u.graph.Valid ∧ u.Matches) ∧ ∃ h : u.Deterministic,
+  (u.circuit.Valid ∧ u.Matches ∧ u.Realized) ∧ ∃ h : u.Deterministic,
     ∀ i, (∀ d ∈ u.deps i, d.Holds) →
       ∀ I, u.oracle.Holds I → P.prop i u.oracle (u.impl h) I
 ```
 
-`Spec` never mentions the current strengths, so it stays proven when they are lowered. Submissions
-for the same primitive are ranked outside the trusted core by the orders of the metrics of their
-graphs, compared lexicographically in a priority the user chooses (`Submission.score`, `Graph.pack`).
+`Spec` never mentions the current strengths, so it stays proven when they are lowered. The
+standings compare exact NAND counts at the chosen index in the user's
+algorithm order (`Submission.score`).
 Assumption strengths use `Growth`.
 
 The DSL theorem `U : U.target` also proves initial premise validity. Its target is
@@ -219,8 +219,8 @@ heuristic lowers nothing until its cost bound is proven.
 
 ## Model of computation
 
-The reported degrees and exponent coefficients refer to graph programs: IR implementations are
-multi-tape machines with proved exact step counts, and the graph adds its glue.
+The reported degrees and exponent coefficients refer to circuit programs: Component implementations are
+multi-tape machines with proved exact step counts, and the circuit adds its glue.
 A simulation with polynomial overhead can change either number. For example, a simulation taking
 time `T²` doubles a polynomial degree and also doubles the leading coefficient of an exponential
 cost. Transferring a ranking to another model requires bounds for the simulations of the algorithms
@@ -229,7 +229,7 @@ being compared. An oracle-query bound counts calls under the access rules of tha
 ## Implementation
 
 The trusted modules `Growth`, `Assumption`, `Oracle`, `Program`, `Primitive`, `Submission` and
-`Benchmark` implement these definitions, with the graph language under `Trusted/Graph`.
+`Benchmark` implement these definitions, with the circuit language under `Trusted/Circuit`.
 `Growth.covers` decides premise comparisons, `Registry.lower` takes a proof of a strictly cheaper
 attack, and `Spec.prop_of_valid` discharges each valid premise using the updated registry claims.
 In the local harness, `Standings.recordAttack` lowers the entry when the certificate improves it,

@@ -13,9 +13,9 @@ set_option linter.overlappingInstances false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red.OracleProof
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph
+open SigabaNeo.Circuit
 
 variable (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm)
 
@@ -50,13 +50,13 @@ theorem foldl_qk_lengths (F : String → List ℕ) (hq : (F "r.q").length = C.L)
 
 theorem run_qr1 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r : Ref) (c : Size)
     (hq : (F "r.q").length = C.L) (hk : (F "r.k").length = 1) :
-    Node.run (rgraph C A kA a) kA HB
+    Node.run (rcircuit C A kA a) kA HB
         (.call oQR [c, wexp A r.buf, cs 0, cs 0, cs C.L, cs C.W] [r.prefixed ap, fr "r.k"]
           [fr "r.q", fr "r.k"]) env (Eg C F ++ s.prefixed ap) =
       rdA A kA env s (r, c) >>= fun p => pure (Eg C (qk C F (unchunk p.2 p.1)) ++ s.prefixed ap) := by
   have hko : "r.k" ∈ ownNames C := by simp [ownNames, ownBuffers, scratch, cbuf]
   have hqo : "r.q" ∈ ownNames C := by simp [ownNames, ownBuffers, scratch, cbuf]
-  simp [rdA, Node.run, oQR, QueryRead, pt, IR.env, IR.randAt, fr, Size.eval, cs, readRef_Eg,
+  simp [rdA, Node.run, oQR, QueryRead, pt, Component.env, Component.randAt, fr, Size.eval, cs, readRef_Eg,
     Index.eval, elem, port, par, List.getD, HB_coins_zero, List.lookup, hko, hqo, hk,
     readRef_pre, eval_wexp]
   refine readRef_bind_congr _ _ _ _ _ fun v hv => ?_
@@ -66,7 +66,7 @@ theorem run_qr1 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r 
 
 theorem run_qr2 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r r' : Ref) (c c' : Size)
     (hq : (F "r.q").length = C.L) (hk : (F "r.k").length = 1) :
-    Node.run (rgraph C A kA a) kA HB
+    Node.run (rcircuit C A kA a) kA HB
         (.call oQR [c, wexp A r.buf, c', wexp A r'.buf, cs C.L, cs C.W] [r.prefixed ap, r'.prefixed ap]
           [fr "r.q", fr "r.k"]) env (Eg C F ++ s.prefixed ap) =
       rdA A kA env s (r, c) >>= fun p => rdA A kA env s (r', c') >>= fun p' =>
@@ -74,7 +74,7 @@ theorem run_qr2 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r 
   have hko : "r.k" ∈ ownNames C := by simp [ownNames, ownBuffers, scratch, cbuf]
   have hqo : "r.q" ∈ ownNames C := by simp [ownNames, ownBuffers, scratch, cbuf]
   simp only [rdA, bind_assoc, LawfulFailure.pure_eq, pure_bind]
-  simp [Node.run, oQR, QueryRead, pt, IR.env, IR.randAt, fr, Size.eval, cs,
+  simp [Node.run, oQR, QueryRead, pt, Component.env, Component.randAt, fr, Size.eval, cs,
     Index.eval, elem, port, par, List.getD, HB_coins_zero, List.lookup,
     readRef_pre, eval_wexp]
   refine readRef_bind_congr _ _ _ _ _ fun v hv => ?_
@@ -98,7 +98,7 @@ theorem run_qr2 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r 
 theorem run_extras (env : String → ℕ) (s : Store) :
     ∀ (rest : List (Ref × Size)) (F : String → List ℕ), (F "r.q").length = C.L →
       (F "r.k").length = 1 →
-      Node.runAll (rgraph C A kA a) kA HB ((preOuts A rest).map fun (r, c, w) =>
+      Node.runAll (rcircuit C A kA a) kA HB ((preOuts A rest).map fun (r, c, w) =>
           .call oQR [c, w, cs 0, cs 0, cs C.L, cs C.W] [r, fr "r.k"] [fr "r.q", fr "r.k"]) env
           (Eg C F ++ s.prefixed ap) =
         rest.mapM (rdA A kA env s) >>= fun ps =>
@@ -118,7 +118,7 @@ theorem run_extras (env : String → ℕ) (s : Store) :
 /-- Reading the query. -/
 theorem run_readQuery (F : String → List ℕ) (s : Store) (env : String → ℕ)
     (ins : List (Ref × Size)) (hq : F "r.q" = List.replicate C.L 0) (hk : F "r.k" = [0]) :
-    Node.run (rgraph C A kA a) kA HB (readQuery C (preOuts A ins)) env (Eg C F ++ s.prefixed ap) =
+    Node.run (rcircuit C A kA a) kA HB (readQuery C (preOuts A ins)) env (Eg C F ++ s.prefixed ap) =
       ins.mapM (rdA A kA env s) >>= fun xs =>
         pure (Eg C (qk C F (Program.wordOf xs)) ++ s.prefixed ap) := by
   have hq' : (F "r.q").length = C.L := by simp [hq]
@@ -147,7 +147,7 @@ theorem run_readQuery (F : String → List ℕ) (s : Store) (env : String → �
     simp only [preOuts] at this
     rw [this, bind_assoc]
     simp only [Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, pure_bind, bind_pure]
-    have h2 : ∀ ps : List (List ℕ × ℕ), Node.run (rgraph C A kA a) kA HB
+    have h2 : ∀ ps : List (List ℕ × ℕ), Node.run (rcircuit C A kA a) kA HB
         (Node.call oQR [c, wexp A r.buf, c', wexp A r'.buf, cs C.L, cs C.W]
           [Ref.prefixed ap r, Ref.prefixed ap r'] [fr "r.q", fr "r.k"]) env
         (Eg C (List.foldl (fun G p => qk C G (unchunk p.2 p.1)) F ps) ++ Store.prefixed ap s) =

@@ -7,9 +7,9 @@ set_option linter.unusedSimpArgs false
 
 namespace SigabaNeo.Lattices.PKE.Regev.Red
 
-open SigabaNeo.Graph.Ops SigabaNeo.Graph.Ports SigabaNeo.Graph.OracleXf
+open SigabaNeo.Circuit.Ops SigabaNeo.Circuit.Ports SigabaNeo.Circuit.OracleXf
 
-open SigabaNeo.Graph Cslib
+open SigabaNeo.Circuit Cslib
 open Regev.Math (Public rows dim width matrixBits)
 
 theorem input_eq (κ : ℕ) : input κ = List.replicate κ true := by
@@ -29,7 +29,7 @@ theorem run_unif (n w : ℕ) (r : Ref) (arr : Array ℕ) (buf : Buffer)
     Node.run impl κ HB (.call oUnif [cs n, cs w] [] [r]) env s =
       HB.coins (n * w) >>= fun c =>
         pure (s.put r.buf (setAt arr (r.idx.eval κ env) (chunks n w c))) := by
-  simp only [Node.run.eq_1, oUnif, Uniform, IR.env, IR.randAt, pt, par, List.map_cons,
+  simp only [Node.run.eq_1, oUnif, Uniform, Component.env, Component.randAt, pt, par, List.map_cons,
     List.map_nil, List.zip_nil_left, List.mapM_nil, List.length_nil, List.length_cons,
     guardM, Size.eval, cs, List.zip_cons_cons, List.lookup, String.reduceBEq, decide_true,
     ite_true, pure_bind, List.all_nil, and_self, List.getD_cons_zero,
@@ -46,14 +46,14 @@ theorem run_unpack (n w : ℕ) (ri ro : Ref) (ai ao : Array ℕ) (bo : Buffer)
     Node.run impl κ HB (.call oUnpack [cs n, cs w] [ri] [ro]) env s =
       pure (s.put ro.buf (setAt ao (ro.idx.eval κ env)
         (fit (n * w) (bitsToNats (unchunk w ((ai.toList.drop (ri.idx.eval κ env)).take n)))))) := by
-  simp only [Node.run.eq_1, oUnpack, Unpack, IR.env, IR.randAt, pt, par, port, List.map_cons,
+  simp only [Node.run.eq_1, oUnpack, Unpack, Component.env, Component.randAt, pt, par, port, List.map_cons,
     List.map_nil, List.zip_nil_left, List.mapM_nil, List.length_nil, List.length_cons,
     guardM, Size.eval, cs, List.zip_cons_cons, List.lookup, String.reduceBEq, decide_true,
     ite_true, pure_bind, List.all_nil, and_self, List.getD_cons_zero,
     List.getD_cons_succ, List.foldlM_cons, List.foldlM_nil, bind_pure, Option.getD_some,
     List.mapM_cons, readRef_eq κ s env ri n ai hli hszi, List.zip_nil_right, HB_coins_zero,
     List.all_cons, List.all_eq_true, decide_eq_true_eq, Bool.and_true, hin, implies_true]
-  simp only [List.forall_mem_cons, List.forall_mem_nil, and_true, IR.env, List.zip_cons_cons,
+  simp only [List.forall_mem_cons, List.forall_mem_nil, and_true, Component.env, List.zip_cons_cons,
     List.zip_nil_left, List.zip_nil_right, Size.eval, List.lookup, String.reduceBEq,
     Option.getD_some, Bool.cond_false, Bool.cond_true, hin, implies_true, ite_true,
     List.not_mem_nil, false_implies, forall_const, true_and, and_true]
@@ -93,7 +93,7 @@ theorem run_parse (m n K N W : ℕ) (ax axl aA ab : Array ℕ) (bA bb : Buffer)
   have rxl := readRef_eq κ s env (fr "r.xl") 1 axl hxl (by rw [e0]; simpa using hxls)
   rw [e0] at rx rxl
   simp only [List.drop_zero] at rx rxl
-  simp only [Node.run.eq_1, oParse, ParseSample, IR.env, IR.randAt, pt, par, port, elem,
+  simp only [Node.run.eq_1, oParse, ParseSample, Component.env, Component.randAt, pt, par, port, elem,
     List.map_cons, List.map_nil, List.mapM_nil, List.length_nil, List.length_cons,
     guardM, Size.eval, cs, List.zip_cons_cons, List.lookup, String.reduceBEq, decide_true,
     ite_true, pure_bind, List.all_nil, and_self, List.getD_cons_zero,
@@ -275,8 +275,8 @@ theorem put_own_pre (f : String → Array ℕ) (Z : Store) (x : String) (v : Arr
     (own C f Z).put (ap ++ x) v = own C f (Z.put x v) := by
   simp only [own, put_append, put_byName_fresh _ (fresh_own' C) f x v, Store.prefixed_put]
 
-theorem buffer?_rgraph_pre (x : String) :
-    (rgraph C A kA a).buffer? (ap ++ x) = (A.buffer? x).map (Buffer.prefixed ap) := by
+theorem buffer?_rcircuit_pre (x : String) :
+    (rcircuit C A kA a).buffer? (ap ++ x) = (A.buffer? x).map (Buffer.prefixed ap) := by
   have h1 : (ownBuffers C C.κ).find? (fun y => y.name == ap ++ x) = none := by
     rw [List.find?_eq_none]
     intro y hy
@@ -288,14 +288,14 @@ theorem buffer?_rgraph_pre (x : String) :
     congr 1
     funext y
     simp [Buffer.prefixed, Function.comp]
-  simp only [Implementation.buffer?, rgraph, List.find?_append, h1, h2, Option.none_or]
+  simp only [Implementation.buffer?, rcircuit, List.find?_append, h1, h2, Option.none_or]
 
-theorem buffer?_rgraph_own (x : String) (hx : x ∈ (ownBuffers C C.κ).map Buffer.name) :
-    (rgraph C A kA a).buffer? x = (ownBuffers C C.κ).find? (fun y => y.name == x) := by
+theorem buffer?_rcircuit_own (x : String) (hx : x ∈ (ownBuffers C C.κ).map Buffer.name) :
+    (rcircuit C A kA a).buffer? x = (ownBuffers C C.κ).find? (fun y => y.name == x) := by
   have : ((ownBuffers C C.κ).find? (fun y => y.name == x)).isSome := by
     obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hx
     exact List.find?_isSome.mpr ⟨b, hb, by simp⟩
-  simp only [Implementation.buffer?, rgraph, List.find?_append]
+  simp only [Implementation.buffer?, rcircuit, List.find?_append]
   cases h : (ownBuffers C C.κ).find? (fun y => y.name == x) with
   | none => simp [h] at this
   | some b => rfl
@@ -313,8 +313,8 @@ theorem own_width_const : ∀ b ∈ ownBuffers C C.κ, ∀ k e, b.width.eval k e
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
 theorem buffer?_own_width (x : String) (hx : x ∈ (ownBuffers C C.κ).map Buffer.name) (env : String → ℕ) :
-    ∃ b, (rgraph C A kA a).buffer? x = some b ∧ b.width.eval kA env = ownWidth C x := by
-  rw [buffer?_rgraph_own C A kA a x hx]
+    ∃ b, (rcircuit C A kA a).buffer? x = some b ∧ b.width.eval kA env = ownWidth C x := by
+  rw [buffer?_rcircuit_own C A kA a x hx]
   obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hx
   obtain ⟨b', hb'⟩ : ∃ b', (ownBuffers C C.κ).find? (fun y => y.name == b.name) = some b' := by
     cases h : (ownBuffers C C.κ).find? (fun y => y.name == b.name) with
@@ -350,7 +350,7 @@ variable (f : String → Array ℕ) (Z : Store) (env : String → ℕ)
 theorem writeRef_own (r : Ref) (xs : List ℕ) (hx : r.buf ∈ (ownBuffers C C.κ).map Buffer.name)
     (hsz : r.idx.eval kA env + xs.length ≤ (f r.buf).size)
     (hw : ∀ y ∈ xs, y < 2 ^ ownWidth C r.buf) :
-    (writeRef (rgraph C A kA a) kA (own C f Z) env r xs : NB Store) =
+    (writeRef (rcircuit C A kA a) kA (own C f Z) env r xs : NB Store) =
       pure (own C (Function.update f r.buf (setAt (f r.buf) (r.idx.eval kA env) xs)) Z) := by
   obtain ⟨b, hb, hbw⟩ := buffer?_own_width C A kA a r.buf hx env
   rw [writeRef_eq _ _ _ _ r xs (f r.buf) b (lookup_own C f Z _ hx) hb hsz (by rw [hbw]; exact hw),
@@ -358,7 +358,7 @@ theorem writeRef_own (r : Ref) (xs : List ℕ) (hx : r.buf ∈ (ownBuffers C C.�
 
 theorem run_const_own (w c : ℕ) (r : Ref) (hx : r.buf ∈ (ownBuffers C C.κ).map Buffer.name)
     (hsz : r.idx.eval kA env + 1 ≤ (f r.buf).size) (hw : c % 2 ^ w < 2 ^ ownWidth C r.buf) :
-    Node.run (rgraph C A kA a) kA HB (.call oConst [cs w, cs c] [] [r]) env (own C f Z) =
+    Node.run (rcircuit C A kA a) kA HB (.call oConst [cs w, cs c] [] [r]) env (own C f Z) =
       pure (own C (Function.update f r.buf (setAt (f r.buf) (r.idx.eval kA env) [c % 2 ^ w])) Z) := by
   obtain ⟨b, hb, hbw⟩ := buffer?_own_width C A kA a r.buf hx env
   rw [run_const _ _ _ _ w c r (f r.buf) b (lookup_own C f Z _ hx) hb hsz (by rw [hbw]; exact hw),
@@ -366,7 +366,7 @@ theorem run_const_own (w c : ℕ) (r : Ref) (hx : r.buf ∈ (ownBuffers C C.κ).
 
 theorem run_unif_own (n w : ℕ) (r : Ref) (hx : r.buf ∈ (ownBuffers C C.κ).map Buffer.name)
     (hsz : r.idx.eval kA env + n ≤ (f r.buf).size) (hbw : ownWidth C r.buf = w) :
-    Node.run (rgraph C A kA a) kA HB (.call oUnif [cs n, cs w] [] [r]) env (own C f Z) =
+    Node.run (rcircuit C A kA a) kA HB (.call oUnif [cs n, cs w] [] [r]) env (own C f Z) =
       HB.coins (n * w) >>= fun c =>
         pure (own C (Function.update f r.buf (setAt (f r.buf) (r.idx.eval kA env) (chunks n w c))) Z) := by
   obtain ⟨b, hb, hbw'⟩ := buffer?_own_width C A kA a r.buf hx env
@@ -379,7 +379,7 @@ theorem run_unpack_own (n w : ℕ) (ri ro : Ref)
     (hszi : ri.idx.eval kA env + n ≤ (f ri.buf).size)
     (hin : ∀ x ∈ ((f ri.buf).toList.drop (ri.idx.eval kA env)).take n, x < 2 ^ w)
     (hszo : ro.idx.eval kA env + n * w ≤ (f ro.buf).size) (hbw : ownWidth C ro.buf = 1) :
-    Node.run (rgraph C A kA a) kA HB (.call oUnpack [cs n, cs w] [ri] [ro]) env (own C f Z) =
+    Node.run (rcircuit C A kA a) kA HB (.call oUnpack [cs n, cs w] [ri] [ro]) env (own C f Z) =
       pure (own C (Function.update f ro.buf (setAt (f ro.buf) (ro.idx.eval kA env)
         (fit (n * w) (bitsToNats (unchunk w (((f ri.buf).toList.drop (ri.idx.eval kA env)).take n))))))
         Z) := by
@@ -392,7 +392,7 @@ theorem run_copy_own (d src : Ref) (c : ℕ) (hxd : d.buf ∈ (ownBuffers C C.κ
     (hszs : src.idx.eval kA env + c ≤ (f src.buf).size)
     (hszd : d.idx.eval kA env + c ≤ (f d.buf).size)
     (hw : ∀ y ∈ ((f src.buf).toList.drop (src.idx.eval kA env)).take c, y < 2 ^ ownWidth C d.buf) :
-    Node.run (rgraph C A kA a) kA HB (.copy d src (cs c)) env (own C f Z) =
+    Node.run (rcircuit C A kA a) kA HB (.copy d src (cs c)) env (own C f Z) =
       pure (own C (Function.update f d.buf (setAt (f d.buf) (d.idx.eval kA env)
         (((f src.buf).toList.drop (src.idx.eval kA env)).take c))) Z) := by
   rw [Node.run_copy, show (cs c).eval kA env = c from rfl,
@@ -414,7 +414,7 @@ theorem run_parse_own (W : ℕ)
       ((f "r.xl").toList.take 1)).2.length ≤ (f "r.b").size)
     (hwb : ∀ x ∈ (parseRes C.m C.n C.K C.Nx ((f "r.x").toList.take C.Nx)
       ((f "r.xl").toList.take 1)).2, x < 2 ^ C.K) :
-    Node.run (rgraph C A kA a) kA HB (.call oParse [cs C.m, cs C.n, cs C.K, cs C.Nx, cs W]
+    Node.run (rcircuit C A kA a) kA HB (.call oParse [cs C.m, cs C.n, cs C.K, cs C.Nx, cs W]
         [fr "r.x", fr "r.xl"] [fr "r.A", fr "r.b"]) env (own C f Z) =
       pure (own C (Function.update (Function.update f "r.A" (setAt (f "r.A") 0
         (parseRes C.m C.n C.K C.Nx ((f "r.x").toList.take C.Nx) ((f "r.xl").toList.take 1)).1))
@@ -440,9 +440,9 @@ theorem run_fill_pre (b : String) (L W : ℕ) (ao : Array ℕ) (bA : Buffer)
     (hwo : ∀ x ∈ chunks ((lexp A b).eval kA env) ((wexp A b).eval kA env)
       ((natsToBits (fit L ((f "r.in").toList.take L))).take (((f "r.inl").toList.take 1).headD 0)),
       x < 2 ^ bA.width.eval kA env) :
-    Node.run (rgraph C A kA a) kA HB (.call oPW [lexp A b, wexp A b, cs L, cs W]
+    Node.run (rcircuit C A kA a) kA HB (.call oPW [lexp A b, wexp A b, cs L, cs W]
         [fr "r.in", fr "r.inl"] [fr (ap ++ b), fr "r.il"]) env (own C f Z) =
-      (writeRef (rgraph C A kA a) kA (own C f (Z.put b (setAt ao 0 (chunks ((lexp A b).eval kA env) ((wexp A b).eval kA env)
+      (writeRef (rcircuit C A kA a) kA (own C f (Z.put b (setAt ao 0 (chunks ((lexp A b).eval kA env) ((wexp A b).eval kA env)
       ((natsToBits (fit L ((f "r.in").toList.take L))).take
         (((f "r.inl").toList.take 1).headD 0)))))) env (fr "r.il")
         [min (min (((f "r.inl").toList.take 1).headD 0) L)
@@ -452,13 +452,13 @@ theorem run_fill_pre (b : String) (L W : ℕ) (ao : Array ℕ) (bA : Buffer)
   have ecs : ∀ n, (cs n).eval kA env = n := fun _ => rfl
   have mem : ∀ x ∈ ["r.in", "r.inl"], x ∈ (ownBuffers C C.κ).map Buffer.name := by
     simp [ownBuffers, scratch, cbuf]
-  have := run_fill (rgraph C A kA a) kA (own C f Z) env (lexp A b) (wexp A b) (cs L) (cs W)
+  have := run_fill (rcircuit C A kA a) kA (own C f Z) env (lexp A b) (wexp A b) (cs L) (cs W)
     (fr "r.in") (fr "r.inl") (fr (ap ++ b)) (fr "r.il") (f "r.in") (f "r.inl") ao (bA.prefixed ap)
     (lookup_own C f Z _ (mem _ (by simp [fr]))) (by rw [e0]; simpa [ecs] using hszy)
     (by rw [e0]; simpa [ecs] using hyb) (lookup_own C f Z _ (mem _ (by simp [fr])))
     (by rw [e0]; simpa [ecs] using hszk) (by rw [e0]; simpa [ecs] using hkb)
     (by rw [show (fr (ap ++ b)).buf = ap ++ b from rfl, lookup_own_pre]; exact hlo)
-    (by rw [show (fr (ap ++ b)).buf = ap ++ b from rfl, buffer?_rgraph_pre, hbA]; rfl)
+    (by rw [show (fr (ap ++ b)).buf = ap ++ b from rfl, buffer?_rcircuit_pre, hbA]; rfl)
     (by rw [e0]; simpa [ecs] using hszo)
     (by simp only [e0, ecs, List.drop_zero]; exact hwo)
   rw [this]
@@ -471,7 +471,7 @@ theorem run_len_pre (b : String) (W : ℕ) (ao : Array ℕ) (bA : Buffer)
     (hwo : ∀ x ∈ (List.range ((lexp A b).eval kA env)).map (fun i => if i = 0 then
       ((f "r.il").toList.take 1).headD 0 % 2 ^ (wexp A b).eval kA env else 0),
       x < 2 ^ bA.width.eval kA env) :
-    Node.run (rgraph C A kA a) kA HB (.call oLR [lexp A b, wexp A b, cs W]
+    Node.run (rcircuit C A kA a) kA HB (.call oLR [lexp A b, wexp A b, cs W]
         [fr "r.il"] [fr (ap ++ b)]) env (own C f Z) =
       pure (own C f (Z.put b (setAt ao 0 ((List.range ((lexp A b).eval kA env)).map (fun i =>
         if i = 0 then ((f "r.il").toList.take 1).headD 0 % 2 ^ (wexp A b).eval kA env
@@ -481,11 +481,11 @@ theorem run_len_pre (b : String) (W : ℕ) (ao : Array ℕ) (bA : Buffer)
   have ecs : ∀ n, (cs n).eval kA env = n := fun _ => rfl
   have mem : "r.il" ∈ (ownBuffers C C.κ).map Buffer.name := by
     simp [ownBuffers, scratch, cbuf]
-  have := run_len (rgraph C A kA a) kA (own C f Z) env (lexp A b) (wexp A b) (cs W)
+  have := run_len (rcircuit C A kA a) kA (own C f Z) env (lexp A b) (wexp A b) (cs W)
     (fr "r.il") (fr (ap ++ b)) (f "r.il") ao (bA.prefixed ap)
     (lookup_own C f Z _ mem) (by rw [e0]; simpa [ecs] using hszk) (by rw [e0]; simpa [ecs] using hkb)
     (by rw [show (fr (ap ++ b)).buf = ap ++ b from rfl, lookup_own_pre]; exact hlo)
-    (by rw [show (fr (ap ++ b)).buf = ap ++ b from rfl, buffer?_rgraph_pre, hbA]; rfl)
+    (by rw [show (fr (ap ++ b)).buf = ap ++ b from rfl, buffer?_rcircuit_pre, hbA]; rfl)
     (by rw [e0]; simpa [ecs] using hszo)
     (by simp only [e0, ecs, List.drop_zero]; exact hwo)
   rw [this]
@@ -503,12 +503,12 @@ theorem setAt_replicate_succ (arr : Array ℕ) (k : ℕ) (_h : k + 1 ≤ arr.siz
   congr 1
   simp
 theorem run_loop_in (j : String) (hsz : C.κ ≤ (f "r.in").size) :
-    Node.run (rgraph C A kA a) kA HB (.loop j (cs C.κ) (.call oConst [cs 1, cs 1] []
+    Node.run (rcircuit C A kA a) kA HB (.loop j (cs C.κ) (.call oConst [cs 1, cs 1] []
       [frj "r.in" j 1])) env (own C f Z) =
       pure (own C (Function.update f "r.in" (setAt (f "r.in") 0 (List.replicate C.κ 1))) Z) := by
   have mem : "r.in" ∈ (ownBuffers C C.κ).map Buffer.name := by simp [ownBuffers, scratch, cbuf]
   have wi : ownWidth C "r.in" = 1 := by simp [ownWidth, ownBuffers, scratch, cbuf, Size.eval]
-  have hk : ∀ k ≤ C.κ, (List.range k).foldlM (fun s k => Node.run (rgraph C A kA a) kA HB
+  have hk : ∀ k ≤ C.κ, (List.range k).foldlM (fun s k => Node.run (rcircuit C A kA a) kA HB
       (.call oConst [cs 1, cs 1] [] [frj "r.in" j 1]) (bindVar env j k) s) (own C f Z) =
       pure (own C (Function.update f "r.in" (setAt (f "r.in") 0 (List.replicate k 1))) Z) := by
     intro k hk
@@ -609,7 +609,7 @@ theorem run_own13 (f : String → Array ℕ) (Z : Store) (env : String → ℕ) 
     (hxl : f "r.xl" = ((Program.wordIn [(C.Nx, 1), (1, C.W)] (Regev.Math.instanceWord p)).getD 1
       []).toArray)
     (hz : ∀ x, x ≠ "r.x" → x ≠ "r.xl" → f x = Array.replicate (ownLen C x) 0) :
-    Node.runAll (rgraph C A kA a) kA HB (own13 C j) env (own C f Z) =
+    Node.runAll (rcircuit C A kA a) kA HB (own13 C j) env (own C f Z) =
       OptionT.lift (seedLaw C.κ) >>= fun ρ => pure (own C (fE C p ρ 0) Z) := by
   have hlen : (Regev.Math.instanceWord p).length ≤ C.Nx := instanceWord_length_le p
   have hW' := hW
@@ -815,27 +815,27 @@ theorem fE_il (ρ : List Bool) (il : ℕ) :
   · rw [Function.update_of_ne h]
     simp only [fE, ownVal, h, ite_false]
 
-theorem initStore_rgraph :
-    (rgraph C A kA a).initStore kA ["r.x", "r.xl"] (redInputs C p) =
+theorem initStore_rcircuit :
+    (rcircuit C A kA a).initStore kA ["r.x", "r.xl"] (redInputs C p) =
       ((ownZero C kA (A.sizeEnv kA)).put "r.x" ((redInputs C p).getD 0 #[])).put "r.xl"
         ((redInputs C p).getD 1 #[]) ++ (zeroStore A kA).prefixed ap := by
   have h1 : Fresh ap "r.x" := by decide
   have h2 : Fresh ap "r.xl" := by decide
   have hz : (A.buffers.map (Buffer.prefixed ap)).map (fun b => (b.name,
-      Array.replicate (b.length.eval kA ((rgraph C A kA a).sizeEnv kA)) 0)) =
+      Array.replicate (b.length.eval kA ((rcircuit C A kA a).sizeEnv kA)) 0)) =
       (zeroStore A kA).prefixed ap := by
     simp only [zeroStore, Store.prefixed, List.map_map]
     rfl
   unfold Implementation.initStore
-  rw [show (rgraph C A kA a).buffers = ownBuffers C C.κ ++ A.buffers.map (Buffer.prefixed ap)
+  rw [show (rcircuit C A kA a).buffers = ownBuffers C C.κ ++ A.buffers.map (Buffer.prefixed ap)
     from rfl, List.map_append, hz]
   simp only [redInputs, Program.wordIn, List.map_cons, List.map_nil, List.zip_cons_cons,
     List.zip_nil_right, List.foldl_cons, List.foldl_nil, List.getD_cons_zero,
     List.getD_cons_succ, put_append, put_prefixed_fresh _ _ h1, put_prefixed_fresh _ _ h2]
   rfl
 
-theorem rgraph_buffers :
-    (rgraph C A kA a).buffers = ownBuffers C C.κ ++ A.buffers.map (Buffer.prefixed ap) := rfl
+theorem rcircuit_buffers :
+    (rcircuit C A kA a).buffers = ownBuffers C C.κ ++ A.buffers.map (Buffer.prefixed ap) := rfl
 
 /-! ### The adversary's inputs -/
 
@@ -886,7 +886,7 @@ theorem run_lens (f : String → Array ℕ) (il : ℕ) (hil : f "r.il" = #[il]) 
     (hfit : ∀ b ∈ bs, ∃ bA, A.buffer? b = some bA ∧
       ∀ y ∈ lenVal A kA il b, y < 2 ^ bA.width.eval kA (A.sizeEnv kA)) :
     ∀ Z : Store, (∀ b ∈ bs, SizeOK A kA Z b) →
-    Node.runAll (rgraph C A kA a) kA HB
+    Node.runAll (rcircuit C A kA a) kA HB
         (bs.map fun b => .call oLR [lexp A b, wexp A b, cs C.W] [fr "r.il"] [fr (ap ++ b)])
         (A.sizeEnv kA) (own C f Z) =
       pure (own C f (bs.foldl (fun s b => s.put b (lenVal A kA il b).toArray) Z)) := by
@@ -930,7 +930,7 @@ theorem fE_r_inl (ρ : List Bool) (il : ℕ) : fE C p ρ il "r.inl" = #[C.κ] :=
 theorem run_fillInputs (ρ : List Bool) (hW : WideEnough C) (ins : List String)
     (hfit : A.inputsFit kA ins
       ((Program.wordIn (Program.shapes A kA ins) (input C.κ)).map List.toArray) = true) :
-    Node.runAll (rgraph C A kA a) kA HB (fillInputs C A ins)
+    Node.runAll (rcircuit C A kA a) kA HB (fillInputs C A ins)
         (A.sizeEnv kA) (own C (fE C p ρ 0) (zeroStore A kA)) =
       pure (own C (fE C p ρ (ilOf ins (Program.shapes A kA ins) C.κ))
         (A.initStore kA ins ((Program.wordIn (Program.shapes A kA ins) (input C.κ)).map
@@ -1004,8 +1004,8 @@ end
 game state followed by the adversary's initial store. -/
 theorem setupGoal : SetupGoal := by
   intro C A kA a p hW hL hQ hfit
-  have henv : (rgraph C A kA a).sizeEnv kA = A.sizeEnv kA := rfl
-  rw [henv, initStore_rgraph, ownZero_eq, put_byName, put_byName, setup_eq, Node.run_seq,
+  have henv : (rcircuit C A kA a).sizeEnv kA = A.sizeEnv kA := rfl
+  rw [henv, initStore_rcircuit, ownZero_eq, put_byName, put_byName, setup_eq, Node.run_seq,
     Node.runAll_append]
   rw [run_own13 C A kA a p _ _ _ (jv A) hW hL hQ (by simp [redInputs, Program.wordIn])
     (by simp [redInputs, Program.wordIn])

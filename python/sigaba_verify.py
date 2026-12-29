@@ -7,9 +7,9 @@ import secrets
 import tempfile
 from pathlib import Path
 
-from sigaba_project import (Project, compile_modules, lean_name, module_file, module_name,
-                            select_project)
-from sigaba_runtime import AXIOMS, CORE, LIB, Failure, Runtime, fingerprint, read_object
+from sigaba_project import (Project, compile_modules, lean_name, module_name, select_project,
+                            submission_project)
+from sigaba_runtime import AXIOMS, Failure, Runtime, fingerprint, read_object
 
 SNAPSHOT = "sigaba-problem-v1"
 LIMIT = 128 << 20
@@ -108,6 +108,16 @@ def _validate(response: dict, request: dict) -> dict:
                     and all(isinstance(page.get(k), list) and all(isinstance(x, str) and x
                             for x in page[k]) for k in ("arguments", "draws", "equations", "outputs", "inputs"))
                     and page["arguments"] and page["equations"] and page["outputs"], "paper page")
+        if paper.get("model") == "fixed":
+            require(paper["mode"] == "equations" and type(paper.get("index")) is int
+                    and paper["index"] >= 0 and paper["pages"], "fixed circuit")
+            for page in paper["pages"]:
+                require(type(page.get("subcircuit")) is bool and page["algorithm"].isascii()
+                        and page["algorithm"].isalpha()
+                        and all(type(page.get(k)) is int and page[k] >= 0
+                                for k in ("work", "span", "coins"))
+                        and all(isinstance(page.get(k), str) and page[k]
+                                for k in ("trace", "signature")), "fixed definition")
         result["paper"] = paper
     return result
 
@@ -130,10 +140,43 @@ def _check(runtime: Runtime, scratch: Path, library: Path, info: dict,
     return _validate(read_object(result / "result.json", "evidence"), request)
 
 
+def fixed_document(paper: dict) -> bytes:
+    """Render the kernel's fixed specialization without invoking TeX."""
+    if paper.get("model") != "fixed":
+        raise Failure("paper", "expected a fixed-circuit submission")
+    lines = [r"\documentclass[11pt]{article}", r"\usepackage{amsmath,amssymb,mathtools}",
+             r"\usepackage[margin=28mm]{geometry}", r"\begin{document}",
+             r"\section*{Construction at $\kappa=" + str(paper["index"]) + "$}",
+             r"Each call uses fresh uniform bits. Static wiring is free. "
+             r"Work counts two-input NAND gates with multiplicity."]
+    for is_subcircuit in (False, True):
+        pages = [p for p in paper["pages"] if p["subcircuit"] == is_subcircuit]
+        if is_subcircuit and pages:
+            lines.append(r"\section*{Subcircuits}")
+        for page in pages:
+            call = r"\mathsf{" + page["algorithm"] + "}(" + ", ".join(page["arguments"]) + ")"
+            lines.append(r"\medskip\par\noindent $" + call + r"\colon " + page["signature"] + "$")
+            rows = page["draws"] + page["equations"]
+            rows.append(r"\text{return } " + ", ".join(page["outputs"]))
+            lines += [r"\[\begin{gathered}", " \\\\\n".join(rows), r"\end{gathered}\]",
+                      f"Work {page['work']} NAND, scheduled span {page['span']}, "
+                      f"random bits {page['coins']}." + r"\par"]
+    lines += [r"\section*{Circuit definitions}", r"\small\raggedright",
+              r"Input wires are numbered from the last argument ($v_0$). "
+              r"Sequential stages restart wire numbering. "
+              r"A scan uses its first cell once, then its other cell on the remaining bits."]
+    for page in paper["pages"]:
+        trace = page["trace"].replace(",", r",\allowbreak ").replace("(", r"(\allowbreak ")
+        lines.append(r"\medskip\par\textbf{" + page["algorithm"] + r"}\quad $" + trace + "$")
+    lines.append(r"\end{document}")
+    return ("\n".join(lines) + "\n").encode()
+
+
 def run(*, project: Path | None, module: str, theorem: str = "", against: Path | None = None,
         problem: str = "", out: Path | None = None, grants: dict[str, Path] | None = None,
-        timeout: float = 900, jobs: int = 1, core_example: bool = False,
-        ledger: bool = False) -> tuple[int, dict]:
+        timeout: float = 900, jobs: int = 1,
+        ledger: bool = False, write_tex: Path | None = None,
+        check_tex: Path | None = None) -> tuple[int, dict]:
     """Run exactly once. No mutable consumer state is read after the source snapshot is taken."""
     scope = "problem" if out is not None else (
         "approved_problem" if against is not None else "submission")
@@ -151,8 +194,11 @@ def run(*, project: Path | None, module: str, theorem: str = "", against: Path |
             snapshot = _snapshot(against)
             info["approvalDigest"] = snapshot["approvalDigest"]
             problem = snapshot["problem"]
-        root = None if core_example else select_project(project)
-        if root is not None:
+        root = select_project(project) if out is not None else submission_project(project, module)
+        if root is None:
+            if against is not None or grants:
+                raise Failure("selection", "--against and --dependency require an external project")
+        else:
             for path in (against, out):
                 if path is not None and path.resolve().is_relative_to(root):
                     raise Failure("approval", "use an independent reference outside the project")
@@ -164,9 +210,6 @@ def run(*, project: Path | None, module: str, theorem: str = "", against: Path |
             library.mkdir()
             modules, approved = [], []
             if root is None:
-                if (snapshot or out or not module.startswith(("SigabaNeoDSL.", "SigabaNeoStd."))
-                        or not (CORE / LIB / module_file(module).with_suffix(".olean")).is_file()):
-                    raise Failure("selection", "expected a provisioned Core example or --project DIR")
                 info.update(sourceDigest=runtime.core_digest, dependencyDigest=fingerprint(runtime.pins))
             else:
                 source = Project(runtime, scratch, root, module, grants or {})
@@ -222,6 +265,13 @@ def run(*, project: Path | None, module: str, theorem: str = "", against: Path |
                 info.update(approvalDigest=doc["approvalDigest"], snapshot=str(out))
             elif snapshot:
                 info["approvedProblemMatched"] = True
+            if write_tex is not None or check_tex is not None:
+                document = fixed_document(evidence["paper"])
+                if check_tex is not None and check_tex.read_bytes() != document:
+                    raise Failure("paper", "TeX differs from the verified circuit", rejected=True)
+                if write_tex is not None:
+                    with write_tex.open("xb") as f:
+                        f.write(document)
             return 0, {**info, **evidence}
     except Failure as e:
         status, phase, diagnostic = e.status, e.phase, str(e)

@@ -1,17 +1,17 @@
-import SigabaNeoStd.Lattices.PKE.Regev.IR
+import SigabaNeoStd.Lattices.PKE.Regev.Component
 import SigabaNeoStd.Lattices.PKE.Regev.Registry
 
 /-!
 # Parsing the Regev instance word
 
-`parseSample` (`SigabaNeoStd.Lattices.PKE.Regev.IR`) recovers the public pair from the LWE instance
+`parseSample` (`SigabaNeoStd.Lattices.PKE.Regev.Component`) recovers the public pair from the LWE instance
 word `Regev.Math.instanceWord` (`parseSample_instanceWord`), and the instance word has an explicit
 polynomial length bound (`instanceWord_length_le`).
 -/
 
 namespace SigabaNeo.Lattices.PKE.Regev
 
-open SigabaNeo.Graph.Ops
+open SigabaNeo.Circuit.Ops
 
 open Cslib Cslib.Crypto Turing.MultiTapeTM
 

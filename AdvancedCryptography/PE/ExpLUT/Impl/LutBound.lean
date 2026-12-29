@@ -1,6 +1,6 @@
 import PE.ExpLUT.Impl.LutTimeP
 import PE.ExpLUT.Impl.LutArith
-import PE.ExpLUT.IR
+import PE.ExpLUT.Component
 
 /-!
 # The time of the program of `LutCoefs` on the canonical inputs
@@ -11,8 +11,8 @@ For `N, K ≥ 1` the time is within constant factors of
 
 namespace AdvancedCryptography.ExpLUT.Arch.LutTM
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.IRMachines
-open SigabaNeo.IRMachines.ExpLUTArith SigabaNeo.IRMachines.ExpLUTArith.MatLoops
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
+open SigabaNeo.ComponentMachines.ExpLUTArith SigabaNeo.ComponentMachines.ExpLUTArith.MatLoops
 
 /-- The order of the cost. -/
 def Fv (N K b E : ℕ) : ℕ :=
@@ -67,19 +67,19 @@ theorem Bm_le (N K b E : ℕ) (hK : 1 ≤ K) :
 /-- The canonical store satisfies the hypotheses of the timing lemmas. -/
 theorem canon_facts (N K b E : ℕ) :
     let s := canon LutCoefs 68 [N, K, b, E]
-    s pN = IR.bitsBE (Nat.size N) N ∧ s pK = IR.bitsBE (Nat.size K) K ∧
-    s pb = IR.bitsBE (Nat.size b) b ∧ s pE = IR.bitsBE (Nat.size E) E ∧
-    s tL = (List.replicate (2 ^ b) 0).flatMap (IR.bitsBE E) ∧
-    s tMd = IR.bitsBE 1 0 ∧ ∀ i : Fin 68, 6 ≤ i.val → s i = [] := by
+    s pN = Component.bitsBE (Nat.size N) N ∧ s pK = Component.bitsBE (Nat.size K) K ∧
+    s pb = Component.bitsBE (Nat.size b) b ∧ s pE = Component.bitsBE (Nat.size E) E ∧
+    s tL = (List.replicate (2 ^ b) 0).flatMap (Component.bitsBE E) ∧
+    s tMd = Component.bitsBE 1 0 ∧ ∀ i : Fin 68, 6 ≤ i.val → s i = [] := by
   refine ⟨rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
-  · simp [canon, IR.inputStore, IR.words, IR.zeroInputs, LutCoefs, pt, Size.eval, IR.env,
+  · simp [canon, Component.inputStore, Component.words, Component.zeroInputs, LutCoefs, pt, Size.eval, Component.env,
       List.lookup]
-  · simp [canon, IR.inputStore, IR.words, IR.zeroInputs, LutCoefs, pt, Size.eval, IR.env,
+  · simp [canon, Component.inputStore, Component.words, Component.zeroInputs, LutCoefs, pt, Size.eval, Component.env,
       List.lookup]
   · intro i hi
-    simp only [canon, IR.inputStore]
+    simp only [canon, Component.inputStore]
     rw [List.getD_eq_default]
-    simp [IR.words, IR.zeroInputs, LutCoefs, pt]
+    simp [Component.words, Component.zeroInputs, LutCoefs, pt]
     omega
 
 set_option maxHeartbeats 1000000 in

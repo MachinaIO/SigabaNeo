@@ -4,7 +4,7 @@ import PE.ExpLUT.RunDecAlg
 /-!
 # Part A of `keyGen`: the values of the nodes
 
-The functions the IRs of `keyMidA` produce on matrices in buffers are matrices again:
+The functions the Components of `keyMidA` produce on matrices in buffers are matrices again:
 `G⁻¹(A)` (`gvF`), the products `A G⁻¹(·)` of `mulPK`, `autPK` and `smulPK`, the scaled gadget
 `α G`, and the table coefficients.
 -/
@@ -14,7 +14,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Arch.KGA
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Lattices Cslib Dim Matrix
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim Matrix
 open AdvancedCryptography.ExpLUT.Arch
 
 variable {D : Dims}

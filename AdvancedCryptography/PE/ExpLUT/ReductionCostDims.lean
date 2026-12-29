@@ -14,7 +14,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Cost
 
-open SigabaNeo SigabaNeo.Graph SigabaNeo.Graph.OracleXf Dim Turing.MultiTapeTM
+open SigabaNeo SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf Dim Turing.MultiTapeTM
 
 def fixedNames : List String :=
   Body.ownSizeNames.filter fun x ↦ x != "L" && x != "Wq"
