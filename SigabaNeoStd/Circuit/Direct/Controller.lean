@@ -28,11 +28,11 @@ def Emits (d : Driver) (h : List (List Bool)) (e : Event ops) : Prop :=
   let xs := encodeTuple h
   let n := xs.length
   let w := d.width n + 1
-  let code := Encodable.encode e
+  let code := eventCode e
   code < 2^w ∧ ∀ i < w, (d.logic n).run (fun j => xs.getD j false) i = code.testBit i
 
 theorem Emits.read {d : Driver} {h : List (List Bool)} {e : Event ops} (cert : d.Emits h e) :
-    (d.controller (ops := ops)).read h = Encodable.encode e := by
+    (d.controller (ops := ops)).read h = eventCode e := by
   let xs := encodeTuple h
   let n := xs.length
   let m := d.width n+1

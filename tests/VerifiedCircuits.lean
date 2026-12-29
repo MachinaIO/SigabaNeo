@@ -1,3 +1,6 @@
+import SigabaNeoStd.Lattices.PKE.Regev.DirectProtocol
+import SigabaNeoStd.Lattices.PKE.Regev.Direct
+import SigabaNeoStd.Circuit.Direct.Count
 import AdvancedCryptography
 import SigabaNeoStd.Lattices.PKE.Regev
 
@@ -18,6 +21,36 @@ example : Submission.Goal (BitPKE (fun _ => Bits) (fun _ => Bits) (fun _ => Bits
     BitPKE.assumptions Regev.data := Regev
 example : Regev.data.circuit = Regev.regev := rfl
 example : Regev.data.Realized := Regev.1.1.2.2
+
+-- The registered controller itself uses the direct block at every input length.
+example (k n : Nat) :
+    (Regev.data.controllers k Primitives.PublicKeyEncryption.Alg.Dec).gates n =
+      (Circuit.Direct.Block.decrypt (Regev.Math.dim k) (Regev.Math.width k)).work :=
+  Regev.decDriver_gates k n
+
+#guard (Regev.decBlock 128).work = 109910478088
+#guard ((Circuit.Direct.costs Regev.regev 128).toOption.bind (·.lookup "Dec")) ==
+  some (Regev.decBlock 128).work
+
+-- Returning eleven bits requires fourteen code bits, including the tag and delimiter.
+#guard (Circuit.eventCode (.inl (List.replicate 11 true) : Circuit.Event 0)).log2 + 1 = 14
+
+-- The public seed request uses only wires at every input length.
+example (k n : Nat) : ((Regev.encRequest k).controller (ops := 2)).gates n = 0 :=
+  Circuit.Direct.request_gates _ _ _ _
+
+-- Check the physical output port of both phases.
+open Circuit.Direct in
+example (n w : Nat) : (replyPrefix n w).work = n/2 * (w*4) := replyPrefix_work n w
+
+open Circuit.Direct in
+#guard ((once (request (1 : Fin 2) 2 (fun _ => .wires fun i => .input (2*i+1)))
+  (receive 4)).controller (ops := 2)).read [[true,false]] ==
+    Circuit.eventCode (.inr (.inr (1,[true,false])) : Circuit.Event 2)
+
+open Circuit.Direct in
+#guard ((once (draw 3) (receive 2)).controller (ops := 0)).read [[true,false],[false,true]] ==
+  Circuit.eventCode (.inl [false,true] : Circuit.Event 0)
 
 -- A logarithm of a word length must not obscure the leading term of the actual program.
 #guard (Regev.regev.report.map fun (n, _, o) => (n, [o.work, o.latency, o.componentSum])) ==

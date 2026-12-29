@@ -10,8 +10,8 @@ open Cslib
 
 -- A custom, gate-free implementation of the empty answer. No table is needed.
 def silent : Controller 0 where
-  width _ := (Encodable.encode (Sum.inl [] : Event 0)).log2 + 1
-  logic _ := .bind (.const ⟨BitVec.ofNat _ (Encodable.encode (Sum.inl [] : Event 0))⟩)
+  width _ := (eventCode (Sum.inl [] : Event 0)).log2 + 1
+  logic _ := .bind (.const ⟨BitVec.ofNat _ (eventCode (Sum.inl [] : Event 0))⟩)
     (.ret (.cons (.wire .here) .nil))
   deterministic _ := rfl
 
@@ -21,7 +21,7 @@ theorem silent_ok (k : Nat) (a : Fast.Alg) :
   cases a
   change silent.Executes [x] (.pure [])
   apply Controller.Executes.done
-  let u := Encodable.encode (Sum.inl [] : Event 0)
+  let u := eventCode (Sum.inl [] : Event 0)
   change (BitVec.ofNat (u.log2 + 1 + 1) u).toNat = u
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt]
   exact Nat.lt_of_lt_of_le Nat.lt_log2_self (Nat.pow_le_pow_right (by decide) (Nat.le_succ _))

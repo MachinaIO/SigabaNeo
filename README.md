@@ -207,14 +207,22 @@ Only IND-CPA requires the problem's decision LWE premise.
 sigaba submission Regev : BitPKE where
   PK SK CT := Bits
   implementation := regev
-  controllers := SigabaNeo.Circuit.Controller.proofWitness
-    (BitPKE (fun _ => Bits) (fun _ => Bits) (fun _ => Bits)) regev
+  controllers := fun k (a : SigabaNeo.Primitives.PublicKeyEncryption.Alg) =>
+    match a with
+    | .Dec => (decDriver k).controller
+    | .KeyGen => SigabaNeo.Circuit.Controller.compile ⟨regev,"KeyGen",k⟩
+    | .Enc => SigabaNeo.Circuit.Controller.compile ⟨regev,"Enc",k⟩
   paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
   INDCPA assumes LWE (regime := Regime.regime) with growth(2 ^ (32 * κ))
   proof
-    realized := fun _ _ => SigabaNeo.Circuit.Controller.compile_correct _
+    realized := by
+      intro k a
+      cases a with
+      | Dec => exact decDriver_correct k
+      | KeyGen => exact SigabaNeo.Circuit.Controller.compile_correct (prog k "KeyGen")
+      | Enc => exact SigabaNeo.Circuit.Controller.compile_correct (prog k "Enc")
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
 ```

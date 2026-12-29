@@ -9,11 +9,11 @@ def echoFirst : Implementation where
   buffers := [⟨"x",1,1⟩]
   algorithms := [{name := "Echo", inputs := ["x"], outputs := ["x"], body := .seq []}]
 
--- A one-bit output has event code 2 or 6. The only varying bit is bit 2.
+-- A one-bit output has event code 8 or 12. The only varying bit is bit 2.
 -- The first data bit sits after the tag in the framed input.
 def echoDriver : Driver where
   width _ := 3
-  logic _ := .wires fun i => if i = 2 then .input 1 else .lit (i = 1)
+  logic _ := .wires fun i => if i = 2 then .input 1 else .lit (i = 3)
 
 theorem echo_ok (k : Nat) (a : Fast.Alg) :
     (echoDriver.controller (ops := 0)).Implements ⟨echoFirst,(Fast.sig a).name,k⟩ := by

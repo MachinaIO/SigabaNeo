@@ -25,12 +25,31 @@ the same certificate cannot describe two different interactions
 (`Executes.unique`). The theorem `Controller.joint` gives equality of the
 joint output and final state distributions for any stateful handler.
 
+The output port uses a two-bit tag. A word stores its bits in list order,
+least significant first, and a high delimiter bit. An n-bit return value
+therefore needs exactly n + 3 bits. A draw carries the range parameter.
+A query places its channel number in a fixed field before the word.
+`eventCode_injective` proves that the event is uniquely determined and
+`output_width` gives both width bounds. The encoding is independent of the
+registry's input framing.
+
 The DSL only infers a zero-gate controller when Lean can prove that the
 program returns the same word on every input without making any requests.
 Other programs must provide both `controllers` and `realized`. See the
 [constant example](../tests/Quiet.lean). The [first-bit example](../tests/FirstBit.lean)
 proves a nonconstant submission directly from the wiring of a block. For
 interactive algorithms, `Driver.ask` also requires a proof for every reply.
+
+[Requests](../SigabaNeoStd/Circuit/Direct/Requests.lean) supplies direct
+sample and query circuits. Adding a query channel and event tag to a
+payload costs zero gates. For a single request the length of the framed
+input is odd and the length with the reply is even. The circuit can
+specialize on this public parity. To extract a reply of width w, the
+second circuit scans candidate delimiters in reverse order. At each
+candidate it selects a new word or retains the previous word. The first
+delimiter wins, including for an empty reply. The exact cost for n input
+bits is `4 * w * floor(n / 2)`. The theorems `query_return` and
+`draw_return` cover all replies of their respective protocols.
 
 ## Direct NAND circuits
 
@@ -71,9 +90,22 @@ actual sizes used, including any fixed parameters.
 ### Verification boundary
 
 The registry proof and the direct implementation are currently separate.
-Regev, ExpLUT, Schoolbook, Transform and the NanoClimb copy example still
-use a Shannon controller as an explicit witness for `Submission.Realized`.
-The direct compiler and counter do not invoke it. A proof of
+Regev decryption uses the physical direct controller in its submission.
+`decDriver_correct` proves its behavior on arbitrary input words at every
+index. `decDriver_gates` proves its exact gate count for every framed input
+length. The [copy example](../experiments/nanoclimb/EchoCopy.lean) also has
+a direct certificate. Regev key generation and encryption, ExpLUT,
+Schoolbook and Transform still use explicit Shannon witnesses for
+`Submission.Realized`.
+
+[Regev protocols](../SigabaNeoStd/Lattices/PKE/Regev/DirectProtocol.lean)
+proves the complete request order and output formulas of KeyGen and Enc
+on arbitrary input words. The encryption seed request has a direct
+wiring proof. [Draws](../SigabaNeoStd/Circuit/Direct/Draws.lean) accounts
+for every possible reply to each individual coin request. The phase
+theorems still require a physical driver that satisfies all their hypotheses.
+
+The direct compiler and counter do not invoke the reference witnesses. A proof of
 `Direct.Implements` for each such program remains necessary to transfer the
 interaction guarantee to the direct implementation. The JSON report marks
 this with `backend = direct` and `equivalence = unchecked`. Component tests
@@ -94,8 +126,13 @@ one after each reply. Its equality to the flattened gate list is
 | [Constant](../SigabaNeoDSL/Constant.lean) | zero-gate controller and constancy proof obligation |
 | [Synthesis](../SigabaNeoDSL/Synthesis.lean) | explicit reference witnesses for existing registry proofs |
 | [Direct blocks](../SigabaNeoStd/Circuit/Direct/Basic.lean) | primitive operations, evaluation and gate schedules |
+| [Arithmetic](../SigabaNeoStd/Circuit/Direct/Arithmetic.lean) | arbitrary widths, extended subtraction, multiplication and restoring remainder |
+| [Products](../SigabaNeoStd/Circuit/Direct/Products.lean) | dot product and decryption data path |
+| [Regev decryption](../SigabaNeoStd/Lattices/PKE/Regev/DirectDec.lean) | closed certificate for every input word |
 | [Lowering](../SigabaNeoStd/Circuit/Direct/Lower.lean) | bit and gate preservation for typed nets and circuits |
 | [Block library](../SigabaNeoStd/Circuit/Direct/Library.lean) | arithmetic, ring operations, logic, framing and parsing |
+| [Terminal ports](../SigabaNeoStd/Circuit/Direct/Terminal.lean) | wire a fixed-width output into an event with no extra gates |
+| [Copy](../SigabaNeoStd/Circuit/Direct/Copy.lean) | certify the direct implementation of repeated copies at any width |
 | [Direct controllers](../SigabaNeoStd/Circuit/Direct/Controller.lean) | physical controller, exact work and next-event proofs |
 | [Component proofs](../SigabaNeoStd/Circuit/Direct/Correct.lean) | correctness of constants, bit logic and increment, including the port encoding |
 | [Program](../SigabaNeoStd/Circuit/Direct/Program.lean) | wiring, calls, effects and the interaction equality to prove |

@@ -144,7 +144,7 @@ private theorem unpack (bs : List Bool) : Fixed.word (BitVec.ofBoolListLE bs) = 
   simp [Fixed.word, ← BitVec.getLsbD_eq_getElem, List.getD]
 
 def signal (p : Program ops) (n : Nat) (x : BitVec n) : Nat :=
-  Encodable.encode (event p (Function.invFun encodeTuple (Fixed.word x)))
+  eventCode (event p (Function.invFun encodeTuple (Fixed.word x)))
 
 /-- Pick one output width for all input words of the same public length. -/
 def bits (p : Program ops) (n : Nat) : Nat :=
@@ -165,7 +165,7 @@ theorem compile_gates (p : Program ops) (n : Nat) :
   Fixed.lower_work (fun x : BitVec n => BitVec.ofNat (bits p n) (signal p n x))
 
 theorem compile_read (p : Program ops) (h : List (List Bool)) :
-    (compile p).read h = Encodable.encode (event p h) := by
+    (compile p).read h = eventCode (event p h) := by
   simp only [read, compile]
   let n := (encodeTuple h).length
   let x := BitVec.ofBoolListLE (encodeTuple h)
