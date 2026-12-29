@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import shutil
 import subprocess
@@ -14,9 +15,11 @@ ROOT = Path(__file__).resolve().parents[2]
 CLI = [str(ROOT / "bin/sigaba")]
 sys.path.insert(0, str(ROOT / "python"))
 sys.path.insert(0, str(ROOT / "tests"))
+sys.path.insert(0, str(ROOT / ".github/scripts"))
+import audit_ledger  # noqa: E402
 import check_layout  # noqa: E402
 import sigaba_ledger  # noqa: E402
-from sigaba_runtime import Runtime  # noqa: E402
+from sigaba_runtime import Failure, Runtime, fingerprint  # noqa: E402
 from prepare_example import prepare  # noqa: E402
 
 ADV_LIB = ROOT / "AdvancedCryptography/.lake/build/lib/lean"
@@ -532,95 +535,80 @@ class AssumptionLedgerCLI(unittest.TestCase):
         self.assertEqual(len(result.stdout.splitlines()), 1, result.stdout)
         return json.loads(result.stdout)
 
-    def test_status_and_append_only_checks(self):
-        help_txt = self.run_cli("ledger", "--help").stdout
-        self.assertIn("sigaba ledger", help_txt)
-        self.assertEqual(self.run_cli("ledger", "--help", "--json")["help"], help_txt)
+    def test_ci_audit_and_append_only_checks(self):
+        def run(*args, status=0):
+            cmd = [sys.executable, "-I", "-B", str(ROOT / ".github/scripts/audit_ledger.py"), *args]
+            proc = subprocess.run(cmd, cwd=self.temp, text=True, capture_output=True, timeout=300)
+            self.assertEqual(proc.returncode, status, proc.stdout + proc.stderr)
+            return proc.stderr if status else json.loads(proc.stdout)
 
-        report = self.run_cli("ledger", "status", "--json")
-        self.assertTrue(report["ok"])
-        self.assertEqual(report["errors"], [])
-        self.assertEqual(len(report["heuristics"]), 4)
-        self.assertEqual(len(report["assumptions"]), 7)
-        standard = {"Classical.choice", "Quot.sound", "propext"}
-        by_id = {a["id"]: a for a in report["assumptions"]}
+        path = self.temp / "ledger.json"
+        initial = run("--out", path)
+        self.assertTrue(initial["ok"])
+        self.assertIsNone(initial["changes"])
+        doc = audit_ledger.load_base(path)
+        self.assertEqual(initial["ledgerDigest"], fingerprint(doc))
+        self.assertEqual(initial["assumptions"], len(doc["assumptions"]))
+        self.assertEqual(initial["heuristics"], len(doc["heuristics"]))
+        self.assertGreaterEqual(len(doc["heuristics"]), 4)
+        self.assertGreaterEqual(len(doc["assumptions"]), 7)
+        by_id = {a["id"]: a for a in doc["assumptions"]}
         self.assertIn("RingLWE.Decision", by_id)
         self.assertIn("RingLWE.Search", by_id)
-        for a in report["assumptions"]:
+        for a in doc["assumptions"]:
             self.assertTrue(a["hashMatches"])
-            self.assertTrue(set(a["axioms"]).issubset(standard), a)
+            self.assertTrue(set(a["axioms"]) <= {"Classical.choice", "Quot.sound", "propext"})
         self.assertTrue(any(e["unconditional"] for e in by_id["RingLWE.Search"]["entries"]))
 
-        snap_path = self.temp / "ledger-snap.json"
-        snap_res = self.run_cli("ledger", "snapshot", "--out", str(snap_path), "--json")
-        self.assertEqual(snap_res["assumptions"], 7)
-        self.assertTrue(snap_path.is_file())
+        # A second run compares and saves the same audited data.
+        checked = self.temp / "checked.json"
+        result = run("--base", path, "--out", checked)
+        self.assertEqual(result["changes"], dict(addedEntries={}, addedHeuristics=[], addedAssumptions=[]))
+        self.assertEqual(checked.read_bytes(), path.read_bytes())
+        self.assertIn("refusing to overwrite", run("--out", path, status=2))
+        self.assertIn("positive finite timeout", run("--timeout", "nan", status=2))
 
-        # Unchanged ledger is a valid 0-addition append-only extension of itself:
-        chk = self.run_cli("ledger", "check-append", "--base", str(snap_path), "--json")
-        self.assertTrue(chk["ok"])
-        self.assertEqual(chk["addedEntries"], {})
+        bad = self.temp / "bad.json"
+        out = self.temp / "unpublished.json"
+        altered = copy.deepcopy(doc)
+        altered["assumptions"][0]["definitionHash"] = "0000000000000000"
+        altered["ledgerDigest"] = initial["ledgerDigest"]
+        bad.write_text(json.dumps(altered))
+        self.assertIn("checksum", run("--base", bad, "--out", out, status=2))
+        self.assertFalse(out.exists())
+        del altered["ledgerDigest"]
+        altered["ledgerDigest"] = fingerprint(altered)
+        bad.write_text(json.dumps(altered))
+        self.assertIn("changed definitionHash", run("--base", bad, "--out", out, status=1))
+        self.assertFalse(out.exists())
 
-        # Simulating a base snapshot that had only the first 2 entries on RingLWE.Decision passes
-        # as an append-only extension (+2 entries added):
-        older_doc = json.loads(snap_path.read_text())
-        older_doc.pop("ledgerDigest")
-        older_report = {
-            "schema": "sigaba-assumption-ledger/1",
-            "heuristics": older_doc["heuristics"][:3],
-            "assumptions": [
-                {**a, "entries": a["entries"][:2]} if a["id"] == "RingLWE.Decision" else a
-                for a in older_doc["assumptions"][:6]
-            ],
-        }
-        older_path = self.temp / "older.json"
-        older_path.write_text(json.dumps(older_report))
-        ext_chk = self.run_cli("ledger", "check-append", "--base", str(older_path), "--json")
-        self.assertTrue(ext_chk["ok"])
-        self.assertEqual(ext_chk["addedHeuristics"], ["lattice.bkw"])
-        self.assertEqual(ext_chk["addedAssumptions"], ["CircularRingLWE.Decision"])
-        self.assertEqual(
-            ext_chk["addedEntries"]["RingLWE.Decision"],
-            ["ring_lwe.decision.arora_ge", "ring_lwe.decision.bkw"],
-        )
+    def test_ci_comparison(self):
+        entry = dict(id="first", costHash="cost", heuristics=["h"], unconditional=False)
+        old = dict(heuristics=[dict(id="h", hash="h1")],
+                   assumptions=[dict(id="a", definitionHash="a1", entries=[entry])])
+        new = copy.deepcopy(old)
+        new["heuristics"].append(dict(id="extra", hash="h2"))
+        new["assumptions"].append(dict(id="b", definitionHash="b1", entries=[]))
+        new["assumptions"][0]["entries"].append(dict(entry, id="second"))
+        self.assertEqual(audit_ledger.check_append(old, new), dict(
+            addedHeuristics=["extra"], addedAssumptions=["b"], addedEntries={"a": ["second"]}))
 
-        # Deleting an entry (base has an extra entry not in current) is rejected (exit 1):
-        bad_del = json.loads(older_path.read_text())
-        bad_del["assumptions"][0]["entries"].append({
-            "id": "lwe.decision.deleted_attack",
-            "name": "Deleted",
-            "citation": "",
-            "heuristics": [],
-            "unconditional": True,
-        })
-        bad_del_path = self.temp / "bad-del.json"
-        bad_del_path.write_text(json.dumps(bad_del))
-        rej1 = self.run_cli("ledger", "check-append", "--base", str(bad_del_path), "--json",
-                            status=1)
-        self.assertIn("deleted", rej1["diagnostic"])
-        self.assertEqual(rej1["verdict"], "rejected")
-
-        # Non-finite `--timeout` is rejected cleanly as a usage error (exit 2):
-        bad_timeout = self.run_cli("ledger", "status", "--timeout", "nan", "--json", status=2)
-        self.assertEqual(bad_timeout["phase"], "usage")
-
-        # Mutating a frozen definitionHash is rejected (exit 1):
-        bad_hash = json.loads(older_path.read_text())
-        bad_hash["assumptions"][0]["definitionHash"] = "0000000000000000"
-        bad_hash_path = self.temp / "bad-hash.json"
-        bad_hash_path.write_text(json.dumps(bad_hash))
-        rej2 = self.run_cli("ledger", "check-append", "--base", str(bad_hash_path), "--json",
-                            status=1)
-        self.assertIn("changed definitionHash", rej2["diagnostic"])
-
-        # Mutating an existing attack entry's costHash is rejected (exit 1):
-        bad_cost = json.loads(older_path.read_text())
-        bad_cost["assumptions"][0]["entries"][0]["costHash"] = "1111111111111111"
-        bad_cost_path = self.temp / "bad-cost.json"
-        bad_cost_path.write_text(json.dumps(bad_cost))
-        rej3 = self.run_cli("ledger", "check-append", "--base", str(bad_cost_path), "--json",
-                            status=1)
-        self.assertIn("modified field costHash", rej3["diagnostic"])
+        for reason, mutate in [
+            ("deleted", lambda d: d["heuristics"].clear()),
+            ("modified or reordered", lambda d: d["heuristics"].reverse()),
+            ("was removed", lambda d: d["assumptions"].pop(0)),
+            ("duplicate", lambda d: d["assumptions"].append(d["assumptions"][0])),
+            ("deleted", lambda d: d["assumptions"][0]["entries"].clear()),
+            ("modified field id", lambda d: d["assumptions"][0]["entries"].reverse()),
+            ("modified field costHash", lambda d: d["assumptions"][0]["entries"][0].update(costHash="new")),
+            ("modified field heuristics", lambda d: d["assumptions"][0]["entries"][0].update(heuristics=[])),
+            ("modified field unconditional", lambda d: d["assumptions"][0]["entries"][0].update(unconditional=True)),
+        ]:
+            with self.subTest(reason=reason):
+                changed = copy.deepcopy(new)
+                mutate(changed)
+                with self.assertRaisesRegex(Failure, reason):
+                    audit_ledger.check_append(old, changed)
 
     def test_external_project_verify_with_ledger(self):
         proj = prepare(self.temp / "ConsumerProject", ROOT)

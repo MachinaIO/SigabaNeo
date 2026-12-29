@@ -31,7 +31,8 @@ class CommandLine(unittest.TestCase):
 
     def test_help_and_version(self):
         for command in ([], ["verify"], ["statement"], ["statement", "snapshot"],
-                        ["statement", "submission"], ["doctor"]):
+                        ["statement", "submission"], ["doctor"], ["ledger"],
+                        ["ledger", "check-submission"]):
             with self.subTest(command=command):
                 text = self.run_cli(*command, "--help").stdout
                 self.assertIn("usage:", text)
@@ -40,11 +41,22 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(actual, self.run_cli("version", "--json"))
         self.assertEqual(actual["leanToolchain"], (ROOT / "lean-toolchain").read_text().strip())
 
+    def test_ledger_maintenance_is_ci_only(self):
+        help_txt = self.run_cli("ledger", "--help").stdout
+        self.assertIn("check-submission", help_txt)
+        for name in ("audit", "status", "snapshot", "check-append"):
+            with self.subTest(name=name):
+                self.assertNotIn(name, help_txt)
+                error = self.run_cli("ledger", name, "--json", status=2)
+                self.assertEqual(error["phase"], "usage")
+
     def test_usage(self):
         for args in (["verify"], ["verify", "--project", "."], ["unknown"],
                      ["verify", "--module", "A", "--theorem", "n", "--timeout", "nan"],
                      ["verify", "--module", "A", "--theorem", "n", "--jobs", "0"],
                      ["verify", "--module", "A", "--theorem", "n", "-j", "-1"],
+                     ["ledger", "check-submission", "--module", "A", "--theorem", "A.x", "--timeout", "nan"],
+                     ["ledger", "check-submission", "--module", "A", "--theorem", "A.x", "-j", "0"],
                      ["statement", "submission", "--check", "--theorem", "A.x"],
                      ["statement", "submission", "--check", "--theorem", "A.x",
                       "--module", "A", "--import", "B"]):

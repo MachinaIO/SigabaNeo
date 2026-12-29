@@ -133,11 +133,6 @@ problem-local `Assumption.H` fields. `AssumptionLedger.Lattices` pins each froze
 
 Build the ledger package once in Core with `lake -d AssumptionLedger build`, then use:
 
-* `sigaba ledger status [--json]`: audit all `AssumptionLedger` definition hashes, approved
-  heuristics and standard-only axiom dependencies inside Bubblewrap.
-* `sigaba ledger snapshot --out ledger.json [--json]`: write a checksummed ledger snapshot for CI.
-* `sigaba ledger check-append --base ledger.json [--json]`: verify in CI that the current
-  `AssumptionLedger` is a pure append-only extension of `ledger.json`.
 * `sigaba ledger check-submission --project DIR --module M --theorem T [-j N] [--json]`: check a
   submission's assumptions and premises against `AssumptionLedger` in Bubblewrap without requiring
   `DIR` to depend on `AssumptionLedger`.
@@ -146,5 +141,20 @@ Build the ledger package once in Core with `lake -d AssumptionLedger build`, the
   and `effectiveStrength` premise eligibility in one shot. Passing the resulting JSON file to
   `sigaba circuit report --submission T --verdict verify.json` displays the `AssumptionLedger`
   eligibility status alongside the proof verdict on the generated submission page.
+
+### CI audit
+
+[The CI script](../.github/scripts/audit_ledger.py) runs the built ledger report in
+Bubblewrap. It checks the frozen definition hashes, uniqueness of the identifiers,
+approved heuristic references and standard axiom policy. CI writes a checksummed
+snapshot to the circuit review artifact after the checks pass.
+
+Pull requests use the snapshot cached for the exact base commit when available.
+The script checks its checksum, preserves each existing assumption ID and definition
+hash, and checks that the heuristic list and each assumption's entries only grow
+at the end. Existing entries retain their IDs, heuristic dependencies, unconditional
+flags and cost hashes. Display names and citations of entries may change. If the
+base snapshot is missing, CI records that it skipped the comparison and still
+audits the current ledger. Main branch pushes populate the cache for future reviews.
 
 See [ASYMPTOTIC.md](ASYMPTOTIC.md) for the asymptotic order and safe rounding rules.

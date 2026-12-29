@@ -107,12 +107,17 @@ jobs:
           }
           render_circuit_report regev . SigabaNeoStd.Lattices.PKE.Regev SigabaNeo.Lattices.PKE.Regev
           render_circuit_report explut AdvancedCryptography PE.ExpLUT AdvancedCryptography.ExpLUT
-          ./bin/sigaba ledger snapshot --out circuit-review/assumption-ledger.json --json
+      - name: Audit AssumptionLedger and check for append-only changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=()
           if [[ -f "graph-review-base/assumption-ledger.json" ]]; then
-            ./bin/sigaba ledger check-append --base graph-review-base/assumption-ledger.json --json
+            base=(--base graph-review-base/assumption-ledger.json)
           else
             echo "No base AssumptionLedger snapshot. Skipping append-only diff." >> "$GITHUB_STEP_SUMMARY"
           fi
+          python3 -I -B .github/scripts/audit_ledger.py "${base[@]}" --out circuit-review/assumption-ledger.json
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             mkdir -p graph-review-base
             for name in regev explut; do

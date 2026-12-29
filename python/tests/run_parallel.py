@@ -119,7 +119,7 @@ FIXTURES = {"tests/cases/": {"test_check"}, "tests/generators/": {"test_benchmar
             ".agents/": {"test_distribution"}, ".claude/": {"test_distribution"},
             "tests/integration/": PROJECT, "tests/prepare_example.py": PROJECT,
             "tests/container_smoke.py": INTERFACE, "bin/": INTERFACE,
-            "AssumptionLedger/": {"test_ledger"},
+            "AssumptionLedger/": {"test_ledger"}, ".github/scripts/audit_ledger.py": {"test_ledger"},
             ".github/workflows/": INTERFACE, "docker/": INTERFACE, ".dockerignore": INTERFACE}
 IGNORED = ("docs/", "AdvancedCryptography/", "README", "AGENTS.md", "CLAUDE.md", "LICENSE")
 
