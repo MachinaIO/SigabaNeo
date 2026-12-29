@@ -83,7 +83,7 @@ score needs no gate list, input buffers, random transcript or machine tape.
 
 The [standard compiler](../SigabaNeoStd/Circuit/Direct/Compiler/Program.lean)
 inlines named subcircuits and composes blocks through sequences, public
-loops, parallel nodes, copies, selects and oracle calls.
+loops, bounded early exit, parallel nodes, copies, selects, gathers and oracle calls.
 `Compiler.standard_correct g supported wired` needs two facts.
 
 1. `SupportedProgram g` supplies correctness for every component and arity.
@@ -91,14 +91,57 @@ loops, parallel nodes, copies, selects and oracle calls.
    including rejection. Sharing a display name with a library entry is
    insufficient.
 2. `wiredProgram g = true` checks the port widths of the inlined program and
-   verifies that loop variables preserve buffer widths.
+   verifies that loop variables preserve buffer widths. A bounded loop
+   also checks that buffer names are distinct, as required by circuit validity.
 
-See [Regev](../SigabaNeoStd/Lattices/PKE/Regev/DirectProgram.lean) and
-[ExpLUT](../AdvancedCryptography/PE/ExpLUT/Direct/Program.lean). The standard
-theorem excludes `until` and `gather`. A custom family can provide its own
-proof of `Realized`. Only programs whose expanded bodies are all empty
-sequences can omit both fields. They route their inputs and initialized
-buffers directly to their outputs.
+See [Regev](../SigabaNeoStd/Lattices/PKE/Regev/DirectProgram.lean),
+[ExpLUT](../AdvancedCryptography/PE/ExpLUT/Direct/Program.lean) and
+[FirstNonzero](../SigabaNeoStd/Tests/Submission/FirstNonzero.lean).
+A custom family can provide its own proof of `Realized`. Only programs
+whose expanded bodies are all empty sequences can omit both fields. They
+route their inputs and initialized buffers directly to their outputs.
+
+### Secret indexing and bounded early exit
+
+For `gather dst table idx`, the [read circuit](../SigabaNeoStd/Circuit/Direct/Gather.lean)
+takes the index and table as input wires. Let `n` be the row count, `w` the
+row width, `d` the address width and `v` the destination width. The address
+never determines the host's memory accesses.
+
+- The read path costs `R = min(n, 2^d) × (7d + 4w)` NANDs. Each reachable
+  row has a comparator and a word multiplexer.
+- When `n < 2^d`, a further `10d + 1` gates check that the address is in
+  range. A failed check rejects the run before any write.
+- Widening uses zero padding. When `v < w`, the acceptance circuit checks
+  the high bits of the selected value. This costs another `R + 3(w − v) + 1`
+  gates, plus two gates to combine the tests when there is also a range check.
+  The two paths of the kernel are charged separately. `gatherTo_work`
+  proves the count.
+
+For `until i m stop body`, the [compiler](../SigabaNeoStd/Circuit/Direct/Compiler/Until.lean)
+installs all `m` rounds. Each live round runs the body, reads `stop` in the
+updated store with `i` bound to that round, and commits the body's writes.
+A nonzero stop word disables the remaining rounds. Their writes, failures,
+draws and oracle queries have no effect. Nested loops restore the enclosing
+enable on exit. A zero bound skips the body and the stop read.
+
+In addition to each round's body, `advance_work` charges three gates for
+the enable update, a nonzero test (zero gates for a one-bit stop word,
+otherwise three gates per bit), and four gates per bit of retained mutable
+storage. Each buffer written anywhere in the expanded body has one bank per
+round, including its untouched elements. Read-only buffers use wiring only.
+The installed count is independent of the first successful round.
+
+In `FirstNonzero`, each iteration reads one of three two-bit rows at a
+two-bit index. The first nonzero result stops the scan. One round costs
+`3 × (14 + 8) + 21 = 87` NANDs for the gather, nine for the stop and
+enable, and eight for retaining the result. The score at index 128 is
+`128 × 104 = 13,312` even if the first row stops the scan.
+
+```sh
+bin/sigaba circuit cost --module SigabaNeoStd.Tests.Submission.FirstNonzero \
+  --submission SigabaNeo.Tests.Submission.FirstNonzero --kappa 128 --json
+```
 
 ### Verification boundary
 
@@ -120,9 +163,14 @@ report in its sandbox and uses the same vector function as the CLI. An
 absent objective, duplicate name or different unit makes scoring fail.
 
 For a small fixed layout, `Direct.assemble` connects the submitted phases
-into one open net. It requires all addressed ports to fit. The input carries
-the arguments, fresh bits and replies. The output carries the result,
-validity bits and query payloads. `PortMap` records their locations.
+into one open net. Ordinary data ports must fit their public slices. A
+missing stop port emits a failure flag guarded by the round enable. The
+input reserves slots for the arguments, fresh bits and replies. The output
+carries the result, validity bits, enable bits and query payloads.
+`PortMap.gated i event` processes an event only when output bit `i` is set.
+For a disabled slot the driver ignores checks and payloads, consumes no
+coins or replies and may fill the reserved input bits arbitrarily. Enable
+bits are internal protocol metadata. They do not enter a query payload.
 `Assembly.exact` proves that every successful assembly has the plan's gate
 count. `Block.toNet_correct` and `Block.toCircuit_correct` cover individual
 output bits. This optional expansion plays no part in scoring.
@@ -136,6 +184,9 @@ output bits. This optional expansion plays no part in scoring.
 | [Wiring](../SigabaNeoDSL/Wiring.lean) | proof for empty bodies |
 | [Compiler](../SigabaNeoStd/Circuit/Direct/Compiler/Program.lean) | structural compilation and interaction preservation |
 | [Schedule](../SigabaNeoStd/Circuit/Direct/Compiler/Schedule.lean) | public loop specialization and schedule independence |
+| [Gather](../SigabaNeoStd/Circuit/Direct/Compiler/Gather.lean) | secret addressing, range checks and destination widths |
+| [Banks](../SigabaNeoStd/Circuit/Direct/Compiler/Banks.lean) | retention of written buffers and read-only wiring |
+| [Until](../SigabaNeoStd/Circuit/Direct/Compiler/Until.lean) | bounded early exit, nested interaction simulation and gate counts |
 | [Interaction](../SigabaNeoStd/Circuit/Interaction.lean) | preservation of the joint law with an external handler |
 | [Standings](../SigabaNeo/Standings.lean) | exact NAND vectors for eligible entries |
 | [ExpLUT](../AdvancedCryptography/PE/ExpLUT/Direct/Program.lean) | direct kernels for every call in all six subcircuits and all five algorithms |
@@ -653,4 +704,5 @@ most `2^κ`. Its cost is at most `2^(28 * κ)` times the adversary's cost. See t
 The [verification commands](../README.md#check-the-circuit-submissions) use the declaring modules.
 
 Open design questions include the exact grammars of sizes and indices, approval of
-notations and finer glue costs for `gather`.
+notations and finer source-machine glue costs for `gather`. The submitted
+NAND count for `gather` is exact.

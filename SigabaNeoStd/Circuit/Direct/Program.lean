@@ -1,5 +1,5 @@
 import SigabaNeo.Trusted.Circuit.Plan
-import SigabaNeoStd.Circuit.Direct.Library
+import SigabaNeoStd.Circuit.Direct.Gather
 
 /-! Optional physical layout of the phases of a submitted network.
 The component library is never queried to reconstruct a submitted block. -/
@@ -17,18 +17,14 @@ def Slice.size (s : Slice) := s.count * s.width
 inductive Stage where
   | logic (ins outs : List Slice) (coins : Nat) (body : Kernel)
   | query (name : String) (ins outs : List Slice)
+  | enter
+  | advance (stop : Option Slice) (next : Enable) (banks : Banks)
+  | leave
 
 def Stage.work : Stage → Nat
   | .logic _ _ _ k => k.work
-  | .query .. => 0
-
-/-- A secret index selects by equality gates. The valid output also
-rejects out-of-range indices. -/
-def gather (n w d : Nat) : Kernel :=
-  let read := fold (if n.log2 < d then n else min n (2^d)) w (constant 0) (fun i =>
-    append d (pins 0) (append d (literal i) (pins (d+i*w))))
-    (seq (pair 1 (seq (wire w) (Block.eq d)) (pair w (wire (w+2*d)) (wire 0))) (mux w))
-  ⟨read, if n ≠ 0 ∧ n.log2 ≥ d then none else some (binary d (lt d) (wire 0) (constant n))⟩
+  | .advance _ next bs => next.block.work + (bankSchedule bs).count
+  | .enter | .leave | .query .. => 0
 
 structure Context where
   g : Implementation
@@ -38,7 +34,7 @@ structure Context where
 def Context.slice (c : Context) (r : Ref) (n : Nat) : Except String Slice := do
   let some b := c.g.buffer? r.buf | throw s!"missing buffer {r.buf}"
   let start := r.idx.eval c.κ c.env
-  unless start+n ≤ b.length.eval c.κ c.env do throw s!"overrun in {r.buf}"
+  unless start+n ≤ b.length.eval c.κ (c.g.sizeEnv c.κ) do throw s!"overrun in {r.buf}"
   return ⟨r.buf,start,n,b.width.eval c.κ c.env⟩
 
 def Context.port (c : Context) (e : String → Nat) (p : Port) (r : Ref) :
@@ -80,6 +76,18 @@ def Context.route (c : Context) : (phase : Phase) →
     let xs ← ins.mapM fun (r,n) => c.slice r (n.eval c.κ e)
     let ys ← outs.mapM fun (r,n) => c.slice r (n.eval c.κ e)
     return ⟨.query name xs ys,rfl⟩
+  | .enter => return ⟨.enter,rfl⟩
+  | .advance e stop next bs => do
+    unless (bs.map Prod.fst).Nodup do throw "duplicate control bank"
+    for (name,b) in bs do
+      let target ← c.slice {buf := name} b.count
+      let some decl := c.g.buffer? name | throw s!"missing bank {name}"
+      unless b.width = target.width && b.count = decl.length.eval c.κ c.env do
+        throw s!"bank shape mismatch in {name}"
+    -- A stop port that is publicly out of bounds rejects only a live round.
+    let port := ({c with env := e}.slice stop 1).toOption
+    return ⟨.advance port next bs,rfl⟩
+  | .leave => return ⟨.leave,rfl⟩
   | .reject => throw "no wire layout for rejection"
 
 def Context.routeAll (c : Context) : (ps : List Phase) →

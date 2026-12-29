@@ -1,5 +1,5 @@
 import SigabaNeo.Trusted.Circuit.Plan
-import SigabaNeoStd.Circuit.Direct.Library
+import SigabaNeoStd.Circuit.Direct.Gather
 import SigabaNeoStd.Circuit.ExactWork
 
 /-! Compile public loops to scheduled NAND networks. A loop may multiply
@@ -18,7 +18,49 @@ theorem width_eq (g : Implementation) (κ : Nat) (e : WiringEnv) (r : Ref) :
   unfold width widthAt
   cases g.buffer? r.buf <;> rfl
 
+/-- The whole source is a statically addressed input port. Its length
+is the one allocated at algorithm entry, independently of loop bindings. -/
+def tableLength (g : Implementation) (κ : Nat) (buf : String) :=
+  ((g.buffer? buf).map fun b => b.length.eval κ (g.sizeEnv κ)).getD 0
+
+mutual
+/-- A buffer needs just one bank per round, even when written repeatedly.
+Compute this set on expanded syntax without walking the iteration space. -/
+def writes : Node → List String
+  | .call _ _ _ dst => dst.map Ref.buf
+  | .seq ns => writesAll ns
+  | .loop _ _ b | .parallel _ _ b | .until _ _ _ b => writes b
+  | .copy d .. | .select d .. | .gather d .. => [d.buf]
+  | .oracle _ _ dst => dst.map (fun p => p.1.buf)
+  | .invoke .. => []
+
+def writesAll : List Node → List String
+  | [] => []
+  | n :: ns => writes n ++ writesAll ns
+end
+
 def probe (n : Nat) : Block := if n = 1 then wire 0 else any n
+
+def nextEnable (w : Nat) : Enable where
+  block := band (wire 0) (inv (seq (wire 1) (probe w)))
+  dormant x h := by rw [band_bit,wire_id,h,Bool.false_and]
+
+def bank (n w : Nat) : Bank where
+  count := n
+  width := w
+  block := mux (n*w)
+  retain := by
+    intro x h i hi
+    rw [mux_bit x i hi,h]
+    rfl
+
+def banks (g : Implementation) (κ : Nat) (names : List String) : Banks :=
+  names.eraseDups.map fun b =>
+    (b,bank (tableLength g κ b) ((width g {buf := b}).eval κ (g.sizeEnv κ)))
+
+def advance (g : Implementation) (κ : Nat) (stop : Ref) (names : List String)
+    (e : WiringEnv) : Phase :=
+  .advance e stop (nextEnable ((width g stop).eval κ (g.sizeEnv κ))) (banks g κ names)
 
 /-- A piece of public syntax together with the variables its gate schedule reads. -/
 structure Template where
@@ -60,6 +102,21 @@ def select (g : Implementation) (κ : Nat) (d c a b : Ref) : Template where
     intro i e e' h agree
     rw [Bool.or_eq_false_iff] at h
     rw [size_congr κ agree _ h.1,size_congr κ agree _ h.2]
+    rfl
+
+def lookup (e : WiringEnv) (dst : Ref) (buf : String) (idx : Ref) (n w d v : Nat) : Phase :=
+  .logic e e [⟨"index",1,.const d⟩,⟨"rows",.const n,.const w⟩] [⟨"out",1,.const v⟩]
+    [idx,{buf}] [dst] 0 (gatherTo n w d v)
+
+def gather (g : Implementation) (κ : Nat) (dst : Ref) (buf : String) (idx : Ref) :
+    Template where
+  make e := .one (lookup e dst buf idx (tableLength g κ buf)
+    ((width g {buf}).eval κ e) ((width g idx).eval κ e) ((width g dst).eval κ e))
+  uses i := (width g {buf}).mentions i || (width g idx).mentions i || (width g dst).mentions i
+  independent := by
+    intro i e e' h agree
+    simp only [Bool.or_eq_false_iff] at h
+    rw [size_congr κ agree _ h.1.1,size_congr κ agree _ h.1.2,size_congr κ agree _ h.2]
     rfl
 
 def seq (a b : Template) : Template where
@@ -125,6 +182,14 @@ def loop (κ : Nat) (i : String) (n : Size) (a : Template) : Template where
       rw [he]
     · exact a.independent (by simpa [hi] using h.2) fun y hy => by simp [bindVar,agree y hy]
 
+/-- Guard interaction ports with a scoped enable wire. Commit the
+candidate of the stopping round before disabling subsequent rounds. -/
+def bounded (g : Implementation) (κ : Nat) (i : String) (n : Size)
+    (stop : Ref) (names : List String) (a : Template) : Template :=
+  .seq (.fixed (fun _ => .enter) (fun _ _ => rfl))
+    (.seq (.loop κ i n (.seq a (.fixed (advance g κ stop names) (fun _ _ => rfl))))
+      (.fixed (fun _ => .leave) (fun _ _ => rfl)))
+
 end Template
 
 variable (g : Implementation) (κ : Nat) (lib : Library)
@@ -137,7 +202,9 @@ def emit : Node → Template
   | .copy d s n => .fixed (fun e => .copy e d s (n.eval κ e)) (fun _ _ => rfl)
   | .select d c a b => .select g κ d c a b
   | .oracle channel ins outs => .fixed (fun e => .query e channel ins outs) (fun _ _ => rfl)
-  | .gather .. | .until .. | .invoke .. => .fixed (fun _ => .reject) (fun _ _ => rfl)
+  | .gather d buf idx => .gather g κ d buf idx
+  | .until i n stop b => .bounded g κ i n stop (writes b) (emit b)
+  | .invoke .. => .fixed (fun _ => .reject) (fun _ _ => rfl)
 
 def emitAll : List Node → Template
   | [] => ⟨fun _ => .skip,fun _ => false,fun _ _ => rfl⟩

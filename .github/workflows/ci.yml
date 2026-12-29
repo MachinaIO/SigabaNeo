@@ -54,6 +54,7 @@ jobs:
             SigabaNeoStd.Oracles.RandomOracle.Implementation \
             SigabaNeoStd.Lattices.PKE.Regev SigabaNeoStd.Circuit.Examples.PolyMul \
             SigabaNeoStd.Circuit.ExactReport SigabaNeoDSL.Tests.Examples \
+            SigabaNeoStd.Tests.Submission.CheckedIdle SigabaNeoStd.Tests.Submission.FirstNonzero \
             SigabaNeoStd.Tests.Submission.Schoolbook SigabaNeoStd.Tests.Submission.Transform
           lake build SigabaNeoStd.Circuit.Interaction SigabaNeoDSL.Tests.Submission.Immediate SigabaNeoStd.Circuit.Examples.Compose \
             SigabaNeoStd.Circuit.Examples.FixedSubmission SigabaNeoStd.Circuit.Examples.Fixed \

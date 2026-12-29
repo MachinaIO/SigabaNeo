@@ -17,6 +17,48 @@ set_option linter.overlappingInstances false
 /-- Public wiring addresses can depend on sizes and loop indices only. -/
 abbrev WiringEnv := String → Nat
 
+/-- Enable is a wire. Only an enclosing scope can restart a disabled
+computation. The block receives the previous enable followed by the stop word. -/
+structure Enable where
+  block : Block
+  dormant : ∀ x, x 0 = false → block.run x 0 = false
+
+/-- A bank receives enable, candidate data, then the previous data.
+A disabled bank must retain its previous wires regardless of the candidate. -/
+structure Bank where
+  count : Nat
+  width : Nat
+  block : Block
+  retain : ∀ x, x 0 = false → ∀ i < count * width, block.run x i = x (1 + count * width + i)
+
+abbrev Banks := List (String × Bank)
+
+def bankSchedule (bs : Banks) : Schedule :=
+  bs.foldr (fun p s => .plus p.2.block.schedule s) (.cells [])
+
+def Bank.run (b : Bank) (on_ : Bool) (candidate previous : Array Nat) : Array Nat :=
+  let bus := append 1 (fun _ => on_) (append (b.count*b.width)
+    (values b.width candidate.toList) (values b.width previous.toList))
+  let out := b.block.run bus
+  ((List.range b.count).map fun j => bits b.width (fun i => out (j*b.width+i))).toArray
+
+/-- Only listed, charged banks can commit speculative writes. Everything
+else is wired directly from the saved state. The shape is public. -/
+def commit (bs : Banks) (on_ : Bool) (candidate previous : Store) : Store :=
+  previous.map fun (b,a) => (b, match bs.lookup b with
+    | none => a
+    | some bank => bank.run on_ ((candidate.lookup b).getD #[]) a)
+
+structure LoopFrame where
+  enabled : Bool
+  saved : Store
+
+abbrev Stack := List LoopFrame
+
+def enabled : Stack → Bool
+  | [] => true
+  | f :: _ => f.enabled
+
 /-- A conditional has two public data ports. Even for a missing port the
 test must be computed. Only the chosen missing port causes a rejection. -/
 inductive Phase where
@@ -25,13 +67,17 @@ inductive Phase where
   | copy (env : WiringEnv) (dst src : Ref) (count : Nat)
   | select (env : WiringEnv) (dst cond a b : Ref) (width : Nat) (test choice : Block)
   | query (env : WiringEnv) (channel : String) (ins outs : List (Ref × Size))
+  | enter
+  | advance (env : WiringEnv) (stop : Ref) (next : Enable) (banks : Banks)
+  | leave
   | reject
 
 def Phase.schedule : Phase → Schedule
   | .logic _ _ _ _ _ _ _ k => .plus k.data.schedule
       ((k.valid.map Block.schedule).getD (.cells []))
   | .select _ _ _ _ _ _ t b => .plus t.schedule b.schedule
-  | .query .. | .copy .. | .reject => .cells []
+  | .advance _ _ next bs => .plus next.block.schedule (bankSchedule bs)
+  | .enter | .leave | .query .. | .copy .. | .reject => .cells []
 
 def Phase.work (p : Phase) := p.schedule.count
 
@@ -55,13 +101,18 @@ def selected (t : Bool) (w : Nat) (choice : Block) (a b : Option (List Nat)) :
     (append w ((a.getD []).headD 0).testBit ((b.getD []).headD 0).testBit)
   if (if t then a.isSome else b.isSome) then some [bits w (choice.run x)] else none
 
+/-- A deterministic block has no random port, even a zero-length one. -/
+def freshBits {M : Type → Type} [Monad M] (h : Handler M) (n : Nat) : M (List Bool) :=
+  if n = 0 then pure [] else h.coins n
+
+/-- A single ordinary phase. Control phases require the stack in `tick`. -/
 def Phase.run {M : Type → Type} [Monad M] [Alternative M]
     (g : Implementation) (κ : Nat) (h : Handler M) (s : Store) : Phase → M Store
   | .logic env e ins outs src dst n k => do
     guardM (src.length = ins.length ∧ dst.length = outs.length)
     let xs ← (ins.zip src).mapM fun (p,r) => readRef κ s env r (p.count.eval 0 e)
     guardM (k.valid.all fun b => b.run (inputs e ins xs []) 0)
-    let cs ← h.coins n
+    let cs ← freshBits h n
     let ys := outputs e (k.data.run (inputs e ins xs cs)) 0 outs
     (dst.zip ys).foldlM (fun a (r,y) => storeWires κ a env r y) s
   | .copy env d r n => do
@@ -79,7 +130,27 @@ def Phase.run {M : Type → Type} [Monad M] [Alternative M]
     (outs.zip ys).foldlM (fun a ((r,n),y) => do
       guardM (y.length = n.eval κ env)
       storeWires κ a env r y) s
-  | .reject => failure
+  | .enter | .advance .. | .leave | .reject => failure
+
+/-- A scope saves the previous bank values. An inactive round issues no
+requests and raises no failures, even at an invalid stop address. Leaving
+a scope exposes only the last committed values and restores the outer wire. -/
+def Phase.tick {M : Type → Type} [Monad M] [Alternative M]
+    (g : Implementation) (κ : Nat) (h : Handler M) (st : Store × Stack) :
+    Phase → M (Store × Stack)
+  | .enter => pure (st.1, ⟨enabled st.2,st.1⟩ :: st.2)
+  | .advance e r next bs => do
+    let f :: fs := st.2 | failure
+    let c ← if f.enabled then readRef κ st.1 e r 1 else pure []
+    let on_ := next.block.run (append 1 (fun _ => f.enabled) (c.headD 0).testBit) 0
+    let out := commit bs f.enabled st.1 f.saved
+    return (out, ⟨on_,out⟩ :: fs)
+  | .leave => do
+    let f :: fs := st.2 | failure
+    return (f.saved, fs)
+  | p => do
+    if enabled st.2 then return (← p.run g κ h st.1,st.2)
+    else return st
 
 /-- The expanded list can be exponentially larger than its public schedule.
 An indexed constructor makes it impossible to install an unrelated schedule. -/
@@ -161,7 +232,8 @@ def run {M : Type → Type} [Monad M] [Alternative M]
     | none => false)
   let s₀ : Store := g.buffers.map fun b => (b.name, Array.replicate (b.length.eval κ env) 0)
   let s₀ := (a.inputs.zip args).foldl (fun s (b,x) => s.put b x) s₀
-  let s ← p.phases.foldlM (Phase.run g κ h) s₀
+  let (s,fs) ← p.phases.foldlM (Phase.tick g κ h) (s₀,[])
+  guardM fs.isEmpty
   a.outputs.mapM (Store.get s)
 
 variable {ops : Nat}

@@ -6,16 +6,16 @@ Only a missing selected source rejects, even on ill-addressed programs. -/
 namespace SigabaNeo.Circuit.Direct.Compiler
 open Block
 set_option autoImplicit false
-variable {g : Implementation} {κ ops : Nat} {e : WiringEnv} {s : Store}
+variable {g : Implementation} {κ ops : Nat} {e : WiringEnv} {s : Store} {R : Locks}
 
-theorem copy_ok (hs : Bounded g κ e s) (dst src : Ref) (n : Size)
-    (hw : wired g (.copy dst src n) = true) :
-    Related (ops := ops) (Bounded g κ e)
+theorem copy_ok (hs : Bounded g κ e R s) (dst src : Ref) (n : Size)
+    (hr : ∀ v, R dst.buf v) (hw : wired g (.copy dst src n) = true) :
+    Related (ops := ops) (Bounded g κ e R)
       (Phase.run g κ Program.handler s (.copy e dst src (n.eval κ e)))
       ((Node.copy dst src n).run g κ Program.handler e s) := by
   simp only [wired,decide_eq_true_eq] at hw
   rw [Phase.run,Node.run]
-  refine (read_ok hs src (n.eval κ e)).bind (fun xs hx => write_ok hs dst ?_)
+  refine (read_ok hs src (n.eval κ e)).bind (fun xs hx => write_ok hs dst hr ?_)
   rw [← width_eq,hw,width_eq]
   exact hx.2
 
@@ -56,10 +56,10 @@ theorem selected_ok (t : Bool) (w : Nat) (a b : Option (List Nat))
       rw [mux_bit _ _ hi,append_left (by decide : 0 < 1),append_right,append_left hi]
       rfl
 
-theorem select_ok (hs : Bounded g κ e s) (dst c a b : Ref)
-    (hw : wired g (.select dst c a b) = true) :
+theorem select_ok (hs : Bounded g κ e R s) (dst c a b : Ref)
+    (free : ∀ v, R dst.buf v) (hw : wired g (.select dst c a b) = true) :
     let w := (width g dst).eval κ e
-    Related (ops := ops) (Bounded g κ e)
+    Related (ops := ops) (Bounded g κ e R)
       (Phase.run g κ Program.handler s
         (.select e dst c a b w (probe ((width g c).eval κ e)) (mux w)))
       ((Node.select dst c a b).run g κ Program.handler e s) := by
@@ -75,7 +75,7 @@ theorem select_ok (hs : Bounded g κ e s) (dst c a b : Ref)
   let t := decide (u ≠ 0)
   let r := if t then a else b
   have hr : (if u ≠ 0 then a else b) = r := by simp [r,t]
-  change Related (ops := ops) (Bounded g κ e) _ (readRef κ s e (if u ≠ 0 then a else b) 1 >>=
+  change Related (ops := ops) (Bounded g κ e R) _ (readRef κ s e (if u ≠ 0 then a else b) 1 >>=
     writeRef g κ s e dst)
   rw [hr]
   have hw' : widthAt g κ e r = w := by
@@ -104,6 +104,6 @@ theorem select_ok (hs : Bounded g κ e s) (dst c a b : Ref)
     rw [ho] at read
     obtain ⟨he,hf⟩ := read
     rw [he,pure_bind]
-    exact write_ok hs dst (by rw [← width_eq,← show widthAt g κ e r = (width g dst).eval κ e from hw']; exact hf.2)
+    exact write_ok hs dst free (by rw [← width_eq,← show widthAt g κ e r = (width g dst).eval κ e from hw']; exact hf.2)
 
 end SigabaNeo.Circuit.Direct.Compiler

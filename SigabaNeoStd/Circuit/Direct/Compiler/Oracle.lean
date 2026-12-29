@@ -6,7 +6,7 @@ long and empty replies. The next phase receives the updated store. -/
 namespace SigabaNeo.Circuit.Direct.Compiler
 open Ops Cslib
 set_option autoImplicit false
-variable {g : Implementation} {κ ops : Nat} {e : WiringEnv} {s : Store}
+variable {g : Implementation} {κ ops : Nat} {e : WiringEnv} {s : Store} {R : Locks}
 
 def AnswerFits (shape : Nat × Nat) (xs : List Nat) : Prop :=
   xs.length = shape.1 ∧ Fits shape.2 xs
@@ -46,7 +46,7 @@ theorem reply_ok (o : String) (ins : List (List Nat × Nat)) (outs : List (Nat �
     · exact .fail
   · exact .fail
 
-theorem request_ok (hs : Bounded g κ e s) (ins : List (Ref × Size)) :
+theorem request_ok (hs : Bounded g κ e R s) (ins : List (Ref × Size)) :
     let fetch := fun p : Ref × Size => (do
       return (← readRef κ s e p.1 (p.2.eval κ e),widthAt g κ e p.1) : Exec ops (List Nat × Nat))
     Related (fun xs : List (List Nat × Nat) =>
@@ -67,8 +67,9 @@ theorem request_ok (hs : Bounded g κ e s) (ins : List (Ref × Size)) :
     rw [List.all_cons,Bool.and_eq_true]
     exact ⟨List.all_eq_true.mpr fun y hy => decide_eq_true (h y hy),ih⟩
 
-theorem oracle_ok (hs : Bounded g κ e s) (o : String) (ins outs : List (Ref × Size)) :
-    Related (ops := ops) (Bounded g κ e)
+theorem oracle_ok (hs : Bounded g κ e R s) (o : String) (ins outs : List (Ref × Size))
+    (free : Free R (outs.map fun p => p.1.buf)) :
+    Related (ops := ops) (Bounded g κ e R)
       (Phase.run g κ Program.handler s (.query e o ins outs))
       ((Node.oracle o ins outs).run g κ Program.handler e s) := by
   rw [Phase.run,Node.run]
@@ -82,6 +83,6 @@ theorem oracle_ok (hs : Bounded g κ e s) (o : String) (ins outs : List (Ref × 
   rintro ⟨⟨r,n⟩,y⟩ hr t ht
   have ha : y.length = n.eval κ e ∧ Fits (widthAt g κ e r) y := List.forall₂_zip hz hr
   simp only [decide_eq_true ha.1,↓reduceIte,pure_bind]
-  exact write_ok ht r ha.2
+  exact write_ok ht r (free r.buf (List.mem_map_of_mem (List.of_mem_zip hr).1)) ha.2
 
 end SigabaNeo.Circuit.Direct.Compiler

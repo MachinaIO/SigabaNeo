@@ -15,9 +15,8 @@ mutual
 def Supported : Node → Prop
   | .call a ps _ _ => HasKernel a.component ps.length
   | .seq ns => SupportedList ns
-  | .loop _ _ b | .parallel _ _ b => Supported b
-  | .copy .. | .select .. | .invoke .. | .oracle .. => True
-  | .until .. | .gather .. => False
+  | .loop _ _ b | .parallel _ _ b | .until _ _ _ b => Supported b
+  | .copy .. | .select .. | .invoke .. | .oracle .. | .gather .. => True
 
 def SupportedList : List Node → Prop
   | [] => True
@@ -31,11 +30,10 @@ theorem supported_map (σ : String → Option Size) (ρ : String → String) :
   | .seq ns, h => by
     rw [Node.map,Supported]
     exact supported_map_list σ ρ ns (by simpa only [Supported] using h)
-  | .parallel i _ b, h | .loop i _ b, h => by
+  | .parallel i _ b, h | .loop i _ b, h | .until i _ _ b, h => by
     rw [Node.map,Supported]
     exact supported_map (fun j => if j = i then none else σ j) ρ b (by simpa only [Supported] using h)
-  | .copy .., _ | .select .., _ | .invoke .., _ | .oracle .., _ => by simp only [Node.map,Supported]
-  | .until .., h | .gather .., h => by simp only [Supported] at h
+  | .copy .., _ | .select .., _ | .invoke .., _ | .oracle .., _ | .gather .., _ => by simp only [Node.map,Supported]
 
 theorem supported_map_list (σ : String → Option Size) (ρ : String → String) :
     ∀ ns, SupportedList ns → SupportedList (Node.mapAll σ ρ ns)
@@ -51,14 +49,13 @@ def Subprograms (subs : List Subcircuit) : Prop := ∀ s ∈ subs, Supported s.b
 mutual
 theorem supported_inline (subs : List Subcircuit) (hs : Subprograms subs) :
     ∀ b : Node, Supported b → Supported (b.inline subs)
-  | .call .., h | .copy .., h | .select .., h | .oracle .., h => by simpa only [Node.inline] using h
+  | .call .., h | .copy .., h | .select .., h | .oracle .., h | .gather .., h => by simpa only [Node.inline] using h
   | .seq ns, h => by
     rw [Node.inline,Supported]
     exact supported_inline_list subs hs ns (by simpa only [Supported] using h)
-  | .parallel _ _ b, h | .loop _ _ b, h => by
+  | .parallel _ _ b, h | .loop _ _ b, h | .until _ _ _ b, h => by
     rw [Node.inline,Supported]
     exact supported_inline subs hs b (by simpa only [Supported] using h)
-  | .until .., h | .gather .., h => by simp only [Supported] at h
   | .invoke .., _ => by
     rw [Node.inline]
     split

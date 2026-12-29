@@ -54,8 +54,10 @@ def wired (g : Implementation) : Node → Bool
   | .loop i _ b | .parallel i _ b => stable g i && wired g b
   | .copy d s _ => decide (width g d = width g s)
   | .select d _ a b => decide (width g d = width g a ∧ width g d = width g b)
-  | .oracle .. => true
-  | .until .. | .gather .. | .invoke .. => false
+  | .oracle .. | .gather .. => true
+  | .until i _ _ b =>
+    decide (g.buffers.map Buffer.name).Nodup && (stable g i && wired g b)
+  | .invoke .. => false
 
 def wiredAll (g : Implementation) : List Node → Bool
   | [] => true

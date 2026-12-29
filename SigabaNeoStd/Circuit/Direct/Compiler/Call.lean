@@ -8,13 +8,13 @@ namespace SigabaNeo.Circuit.Direct.Compiler
 open Block
 set_option autoImplicit false
 
-variable {g : Implementation} {κ ops : Nat} {e : WiringEnv} {s : Store}
+variable {g : Implementation} {κ ops : Nat} {e : WiringEnv} {s : Store} {R : Locks}
 variable {d : Component} {args : List Nat} {k : Kernel}
 
 def PortOK (env : WiringEnv) (p : Port) (xs : List Nat) : Prop :=
   xs.length = p.count.eval 0 env ∧ Fits (p.width.eval 0 env) xs
 
-theorem ports_in (hs : Bounded g κ e s) (d : Component) (ps : List Size) (rs : List Ref)
+theorem ports_in (hs : Bounded g κ e R s) (d : Component) (ps : List Size) (rs : List Ref)
     (hl : rs.length = d.inputs.length)
     (hw : (d.inputs.zip rs).all (aligned g d ps) = true) :
     let pv := ps.map (·.eval κ e)
@@ -76,18 +76,27 @@ theorem data_eq (h : k.Correct d args) {xs : List (List Nat)} (hx : d.Shaped arg
       d.meaning args xs cs := by
   simpa only [Kernel.eval,valid_eq h hx,ok,↓reduceIte,Option.some.injEq] using h xs cs hx hc
 
-theorem call_ok (hs : Bounded g κ e s) (op : Op) (ps : List Size) (src dst : List Ref)
+private theorem freshBits_eq (n : Nat) :
+    freshBits (Program.handler (ops := ops)) n = Program.handler.coins n := by
+  by_cases h : n = 0
+  · subst n
+    simp [freshBits,Program.handler,Program.coins,Cslib.ProbOracleComp.sample_pure,OptionT.lift]
+    rfl
+  · simp [freshBits,h]
+
+theorem call_ok (hs : Bounded g κ e R s) (op : Op) (ps : List Size) (src dst : List Ref)
+    (free : Free R (dst.map Ref.buf))
     (hw : wired g (.call op ps src dst) = true)
     (h : k.Correct op.component (ps.map (·.eval κ e))) :
     let d := op.component
     let pv := ps.map (·.eval κ e)
-    Related (ops := ops) (Bounded g κ e)
+    Related (ops := ops) (Bounded g κ e R)
       (Phase.run g κ Program.handler s
         (.logic e (d.env pv) d.inputs d.outputs src dst (d.randAt pv) k))
       ((Node.call op ps src dst).run g κ Program.handler e s) := by
   dsimp only
   rw [wired,Bool.and_eq_true] at hw
-  rw [Phase.run,Node.run]
+  rw [Phase.run,Node.run,freshBits_eq]
   dsimp only
   set d := op.component
   set pv := ps.map (·.eval κ e)
@@ -111,7 +120,8 @@ theorem call_ok (hs : Bounded g κ e s) (op : Op) (ps : List Size) (src dst : Li
       simp only [decide_eq_true hl,↓reduceIte,pure_bind]
       apply Related.foldlM s hs
       rintro ⟨r,y⟩ hr t ht
-      exact write_ok ht r (List.forall₂_zip hm hr)
+      exact write_ok ht r (free r.buf (List.mem_map_of_mem (List.of_mem_zip hr).1))
+        (List.forall₂_zip hm hr)
     · simp only [hfits,ok,↓reduceIte,pure_bind]
       exact .fail
   · simp only [guardM,decide_eq_false ha,Bool.false_eq_true,↓reduceIte,failure_bind]

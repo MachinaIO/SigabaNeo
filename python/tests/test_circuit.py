@@ -44,6 +44,14 @@ class FixedCost(unittest.TestCase):
             self.assertEqual(report["algorithms"], [{"name": "Echo", "work": gates}])
             self.assertEqual(report["gateKinds"], gates)
 
+    def test_bounded_gather_from_submitted_network(self):
+        report = sigaba_circuit.generate(
+            REPO, "SigabaNeoStd.Tests.Submission.FirstNonzero",
+            "SigabaNeo.Tests.Submission.FirstNonzero", 300, submission=True, exact=True, kappa=128)
+        self.assertEqual(report["backend"], "submitted")
+        self.assertEqual(report["unit"], "NAND")
+        self.assertEqual(report["algorithms"], [{"name": "Echo", "work": 128 * (87 + 9 + 8)}])
+
     def test_nand_work_at_another_index(self):
         run = subprocess.run(
             [str(REPO / "bin/sigaba"), "circuit", "cost", "--module",
