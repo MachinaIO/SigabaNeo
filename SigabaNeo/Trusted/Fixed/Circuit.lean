@@ -161,27 +161,40 @@ theorem count_eq (a : Schedule) : a.count = a.expand.length := by
 
 end Schedule
 
+/-- Closed shapes of wires inside a net. Their interpretations can be
+evaluated as Lean values or compiled to ordered sets of tape locations. -/
+inductive WireTy where
+  | bit
+  | vec (width : Nat)
+  | pair (left right : WireTy)
+  deriving DecidableEq
+
+abbrev WireTy.Value : WireTy → Type
+  | .bit => Bool
+  | .vec w => BitVec w
+  | .pair a b => a.Value × b.Value
+
 /-- Static wiring and two-input NAND. A scan threads one bit from low to high.
 Both cell circuits are closed. There is no callback on a secret index. -/
-inductive Net : Type → Type → Type 1 where
-  | id {A : Type} : Net A A
-  | fst {A B : Type} : Net (A × B) A
-  | snd {A B : Type} : Net (A × B) B
-  | pair {A B C : Type} (a : Net A B) (b : Net A C) : Net A (B × C)
-  | seq {A B C : Type} (a : Net A B) (b : Net B C) : Net A C
-  | nand : Net (Bool × Bool) Bool
-  | lit {A : Type} (b : Bool) : Net A Bool
-  | word : Net Bool (BitVec 1)
-  | cons {w : Nat} : Net (Bool × BitVec w) (BitVec (w+1))
-  | get {w : Nat} (i : Nat) : Net (BitVec w) Bool
-  | resize {w : Nat} (v : Nat) : Net (BitVec w) (BitVec v)
-  | shl {w : Nat} (k : Nat) : Net (BitVec w) (BitVec w)
-  | scan {w : Nat} (first rest : Net (Bool × Bool × Bool) (Bool × Bool)) :
-      Net ((BitVec w × BitVec w) × Bool) (Bool × BitVec w)
+inductive Net : WireTy → WireTy → Type 1 where
+  | id {A : WireTy} : Net A A
+  | fst {A B : WireTy} : Net (.pair A B) A
+  | snd {A B : WireTy} : Net (.pair A B) B
+  | pair {A B C : WireTy} (a : Net A B) (b : Net A C) : Net A (.pair B C)
+  | seq {A B C : WireTy} (a : Net A B) (b : Net B C) : Net A C
+  | nand : Net (.pair .bit .bit) .bit
+  | lit {A : WireTy} (b : Bool) : Net A .bit
+  | word : Net .bit (.vec 1)
+  | cons {w : Nat} : Net (.pair .bit (.vec w)) (.vec (w+1))
+  | get {w : Nat} (i : Nat) : Net (.vec w) .bit
+  | resize {w : Nat} (v : Nat) : Net (.vec w) (.vec v)
+  | shl {w : Nat} (k : Nat) : Net (.vec w) (.vec w)
+  | scan {w : Nat} (first rest : Net (.pair .bit (.pair .bit .bit)) (.pair .bit .bit)) :
+      Net (.pair (.pair (.vec w) (.vec w)) .bit) (.pair .bit (.vec w))
 
 namespace Net
 
-def eval {A B : Type} : Net A B → A → B
+def eval {A B : WireTy} : Net A B → A.Value → B.Value
   | .id, x => x
   | .fst, x => x.1
   | .snd, x => x.2
@@ -198,7 +211,7 @@ def eval {A B : Type} : Net A B → A → B
     BitVec.iunfoldr (fun (i : Fin w) z =>
       (if i.val = 0 then f.eval else r.eval) (x.getLsbD i, y.getLsbD i, z)) c
 
-def schedule {A B : Type} : Net A B → Schedule
+def schedule {A B : WireTy} : Net A B → Schedule
   | .nand => .cells [.nand]
   | .pair a b | .seq a b => .plus a.schedule b.schedule
   | .scan (w := w) f r =>
@@ -207,19 +220,19 @@ def schedule {A B : Type} : Net A B → Schedule
 
 end Net
 
-inductive Sources (Γ : List Ty) : Type → Type 1 where
-  | word {t : Ty} (v : View Γ t) : Sources Γ (BitVec t.width)
-  | bit (v : View Γ .bit) : Sources Γ Bool
-  | pair {A B : Type} (a : Sources Γ A) (b : Sources Γ B) : Sources Γ (A × B)
+inductive Sources (Γ : List Ty) : WireTy → Type 1 where
+  | word {t : Ty} (v : View Γ t) : Sources Γ (.vec t.width)
+  | bit (v : View Γ .bit) : Sources Γ .bit
+  | pair {A B : WireTy} (a : Sources Γ A) (b : Sources Γ B) : Sources Γ (.pair A B)
 
-def Sources.eval (ρ : Env Γ) {A : Type} : Sources Γ A → A
+def Sources.eval (ρ : Env Γ) {A : WireTy} : Sources Γ A → A.Value
   | .word v => (v.eval ρ).data
   | .bit v => (v.eval ρ).test
   | .pair a b => (a.eval ρ, b.eval ρ)
 
 inductive Op (Γ : List Ty) : Ty → Type 1 where
   | const {t : Ty} (v : Val t) : Op Γ t
-  | circuit {A : Type} {t : Ty} (inputs : Sources Γ A) (net : Net A (BitVec t.width)) : Op Γ t
+  | circuit {A : WireTy} {t : Ty} (inputs : Sources Γ A) (net : Net A (.vec t.width)) : Op Γ t
   | uniformBits (w : Width) : Op Γ (.bits w)
 
 def Op.coins : Op Γ t → Nat

@@ -29,6 +29,6 @@ example : ((Circuit.loop 3 bitNot).run (.cons (Val.flag true) .nil) 0).get .here
 -- A certificate cannot silently change the computed value or its cost.
 #check_failure (rfl : (Standard.add byte).work = 67)
 #check_failure (rfl : (Net.add 1).eval (1#1, 1#1) = 0#2)
-#check_failure (fun (x : Bool → Bool) ↦ (x : Net Bool Bool))
+#check_failure (fun (x : Bool → Bool) ↦ (x : Net .bit .bit))
 
 end SigabaNeo.Fixed.Test

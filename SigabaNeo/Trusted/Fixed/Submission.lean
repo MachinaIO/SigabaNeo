@@ -190,12 +190,12 @@ def View.trace (n : Nat) {t : Ty} : View Γ t → Trace
   | .zext x v _ => application "zext" [x.trace n, [.number v.n]]
   | .sext x v _ => application "sext" [x.trace n, [.number v.n]]
 
-def Sources.trace (n : Nat) {A : Type} : Sources Γ A → Trace
+def Sources.trace (n : Nat) {A : WireTy} : Sources Γ A → Trace
   | .word v => v.trace n
   | .bit v => v.trace n
   | .pair a b => application "Pair" [a.trace n, b.trace n]
 
-def Net.trace {A B : Type} : Net A B → Trace
+def Net.trace {A B : WireTy} : Net A B → Trace
   | .id => application "Id" []
   | .fst => application "First" []
   | .snd => application "Second" []

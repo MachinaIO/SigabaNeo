@@ -5,13 +5,13 @@ namespace SigabaNeo.Fixed
 set_option autoImplicit false
 namespace Net
 
-abbrev Cell := Net (Bool × Bool × Bool) (Bool × Bool)
+abbrev Cell := Net (.pair .bit (.pair .bit .bit)) (.pair .bit .bit)
 
-def inv : Net Bool Bool := .seq (.pair .id .id) .nand
-def band : Net (Bool × Bool) Bool := .seq .nand inv
+def inv : Net .bit .bit := .seq (.pair .id .id) .nand
+def band : Net (.pair .bit .bit) .bit := .seq .nand inv
 
 /-- Share the first NAND between the carry path and the two XOR branches. -/
-def partialSum : Net (Bool × Bool) (Bool × Bool) :=
+def partialSum : Net (.pair .bit .bit) (.pair .bit .bit) :=
   .seq (.pair .nand .id)
     (.pair .fst (.seq (.pair
       (.seq (.pair .fst (.seq .snd .fst)) .nand)
@@ -34,9 +34,9 @@ theorem full_spec (a b c : Bool) : full.eval (a,b,c) = BitVec.adcb a b c := by
 
 variable {n : Nat}
 
-abbrev Binary (n : Nat) := BitVec n × BitVec n
+abbrev Binary (n : Nat) := WireTy.pair (.vec n) (.vec n)
 
-def ripple (n : Nat) : Net (Binary n) (Bool × BitVec n) :=
+def ripple (n : Nat) : Net (Binary n) (.pair .bit (.vec n)) :=
   .seq (.pair .id (.lit false)) (.scan half full)
 
 theorem ripple_spec (x y : BitVec n) :
@@ -55,7 +55,7 @@ theorem ripple_spec (x y : BitVec n) :
   · rw [full_spec, BitVec.carry_succ, BitVec.getElem_add i.isLt]
     rfl
 
-def add (n : Nat) : Net (Binary n) (BitVec (n+1)) := .seq (ripple n) .cons
+def add (n : Nat) : Net (Binary n) (.vec (n+1)) := .seq (ripple n) .cons
 
 theorem add_spec (x y : BitVec n) :
     ((add n).eval (x,y)).toNat = x.toNat + y.toNat := by
@@ -82,14 +82,14 @@ theorem selectCell_spec (a b c : Bool) :
     selectCell.eval (a,b,c) = (c, if c then a else b) := by
   cases a <;> cases b <;> cases c <;> rfl
 
-def mux (n : Nat) : Net (Binary n × Bool) (BitVec n) := .seq (.scan selectCell selectCell) .snd
+def mux (n : Nat) : Net (.pair (Binary n) .bit) (.vec n) := .seq (.scan selectCell selectCell) .snd
 
 theorem mux_spec (x y : BitVec n) (c : Bool) :
     (mux n).eval ((x,y),c) = if c then x else y := by
   rw [mux, eval, eval, eval]
   apply BitVec.iunfoldr_replace_snd (fun _ => c) _ c rfl
   intro i
-  simp only [ite_self, selectCell_spec]
+  rw [ite_self,selectCell_spec]
   cases c <;> simp
 
 def eqCell : Cell :=
@@ -100,7 +100,7 @@ theorem eqCell_spec (a b c : Bool) :
     eqCell.eval (a,b,c) = (decide (a = b) && c, false) := by
   cases a <;> cases b <;> cases c <;> rfl
 
-def equal (n : Nat) : Net (Binary n) Bool :=
+def equal (n : Nat) : Net (Binary n) .bit :=
   .seq (.pair .id (.lit true)) (.seq (.scan eqCell eqCell) .fst)
 
 theorem equal_spec (x y : BitVec n) : (equal n).eval (x,y) = decide (x = y) := by
@@ -117,11 +117,12 @@ theorem equal_spec (x y : BitVec n) : (equal n).eval (x,y) = decide (x = y) := b
         fun ⟨a,b⟩ j hj => by rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with h|h
                              · exact b j h
                              · exact h.symm ▸ a⟩
-    simp [eqCell_spec, hs]
+    rw [ite_self,eqCell_spec]
+    simp [hs]
 
 def invCell : Cell := .pair (.lit false) (.seq .fst inv)
 
-def complement (n : Nat) : Net (BitVec n) (BitVec n) :=
+def complement (n : Nat) : Net (.vec n) (.vec n) :=
   .seq (.pair (.pair .id .id) (.lit false)) (.seq (.scan invCell invCell) .snd)
 
 theorem complement_spec (x : BitVec n) : (complement n).eval x = ~~~x := by
@@ -130,12 +131,15 @@ theorem complement_spec (x : BitVec n) : (complement n).eval x = ~~~x := by
   intro i
   simp [invCell, inv, eval]
 
-def subCore (n : Nat) : Net (Binary n) (BitVec n) :=
+def subCore (n : Nat) : Net (Binary n) (.vec n) :=
   .seq (.pair (.pair .fst (.seq .snd (complement n))) (.lit true))
     (.seq (.scan full full) .snd)
 
 theorem subCore_spec (x y : BitVec n) : (subCore n).eval (x,y) = x - y := by
-  simp only [subCore, eval, complement_spec, ite_self, full_spec]
+  simp only [subCore, eval, complement_spec, ite_self]
+  have h : full.eval = fun p => BitVec.adcb p.1 p.2.1 p.2.2 := by
+    funext ⟨a,b,c⟩;exact full_spec a b c
+  rw [h]
   change (BitVec.adc x (~~~y) true).2 = _
   have hone : (BitVec.ofBool true).setWidth n = 1#n := by
     apply BitVec.eq_of_toNat_eq
@@ -145,16 +149,18 @@ theorem subCore_spec (x y : BitVec n) : (subCore n).eval (x,y) = x - y := by
 def widen (n m : Nat) : Net (Binary n) (Binary m) :=
   .pair (.seq .fst (.resize m)) (.seq .snd (.resize m))
 
-def sub (n : Nat) : Net (Binary n) (BitVec (n+1)) := .seq (widen n (n+1)) (subCore (n+1))
+def sub (n : Nat) : Net (Binary n) (.vec (n+1)) := .seq (widen n (n+1)) (subCore (n+1))
 
 theorem sub_spec (x y : BitVec n) :
     (sub n).eval (x,y) = BitVec.ofInt (n+1) ((x.toNat : Int) - y.toNat) := by
-  simp only [sub, widen, eval, subCore_spec, Int.sub_eq_add_neg, BitVec.ofInt_add,
+  simp only [sub, widen, eval]
+  rw [subCore_spec]
+  simp only [Int.sub_eq_add_neg, BitVec.ofInt_add,
     BitVec.ofInt_neg, BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.sub_eq_add_neg]
 
 def maskCell : Cell := .pair (.seq .snd .snd) (.seq (.pair .fst (.seq .snd .snd)) band)
 
-def row (n i : Nat) : Net (Binary n) (BitVec n) :=
+def row (n i : Nat) : Net (Binary n) (.vec n) :=
   .seq (.pair (.pair (.seq .fst (.shl i)) .fst) (.seq .snd (.get i)))
     (.seq (.scan maskCell maskCell) .snd)
 
@@ -165,23 +171,26 @@ theorem row_spec (i : Nat) (x y : BitVec n) :
   intro j
   cases h : y.getLsbD i <;> simp [maskCell, band, inv, eval]
 
-def rows (n : Nat) : Nat → Net (Binary n) (BitVec n)
+def rows (n : Nat) : Nat → Net (Binary n) (.vec n)
   | 0 => row n 0
   | i+1 => .seq (.pair (rows n i) (row n (i+1))) (.seq (ripple n) .snd)
 
 theorem rows_spec (i : Nat) (x y : BitVec n) :
     (rows n i).eval (x,y) = BitVec.mulRec x y i := by
   induction i with
-  | zero => simp [rows, row_spec, BitVec.mulRec_zero_eq]
-  | succ i ih => simp only [rows, eval, ih, row_spec, ripple_spec, BitVec.mulRec_succ_eq]
+  | zero => rw [rows,row_spec,BitVec.mulRec_zero_eq];simp
+  | succ i ih =>
+    simp only [rows,eval,ih,BitVec.mulRec_succ_eq]
+    rw [row_spec,ripple_spec]
 
-def mul (n : Nat) : Net (Binary n) (BitVec (n+n)) :=
+def mul (n : Nat) : Net (Binary n) (.vec (n+n)) :=
   .seq (widen n (n+n)) (rows (n+n) (n-1))
 
 theorem mul_spec (w : Width) (x y : BitVec w.n) :
     ((mul w.n).eval (x,y)).toNat = x.toNat * y.toNat := by
   have hw : w.n - 1 + 1 = w.n := by have := w.pos; omega
-  simp only [mul, widen, eval, rows_spec, BitVec.mulRec_eq_mul_signExtend_setWidth]
+  simp only [mul,widen,eval]
+  rw [rows_spec,BitVec.mulRec_eq_mul_signExtend_setWidth]
   rw [hw, BitVec.setWidth_setWidth_of_le y (Nat.le_add_right _ _), BitVec.setWidth_eq,
     BitVec.toNat_mul, BitVec.toNat_setWidth_of_le (Nat.le_add_right _ _),
     BitVec.toNat_setWidth_of_le (Nat.le_add_right _ _)]

@@ -11,14 +11,14 @@ namespace SigabaNeo.Circuit.Direct
 open SigabaNeo.Fixed
 set_option autoImplicit false
 
-structure Lines (A : Type) where
-  pin : Nat → Net A Bool
+structure Lines (A : WireTy) where
+  pin : Nat → Net A .bit
   free : ∀ i, (pin i).schedule.count = 0
 
-variable {A B : Type}
+variable {A B : WireTy}
 
 namespace Lines
-def read (p : Lines A) (a : A) : Bus := fun i => (p.pin i).eval a
+def read (p : Lines A) (a : A.Value) : Bus := fun i => (p.pin i).eval a
 
 def route (p : Lines A) (r : Route) : Lines A where
   pin i := match r i with
@@ -26,24 +26,24 @@ def route (p : Lines A) (r : Route) : Lines A where
     | .input j => p.pin j
   free i := by cases r i <;> simp [Net.schedule,Schedule.count,p.free]
 
-theorem read_route (p : Lines A) (r : Route) (x : A) :
+theorem read_route (p : Lines A) (r : Route) (x : A.Value) :
     (p.route r).read x = Pin.read (p.read x) ∘ r := by
   funext i
   cases h : r i <;> simp [read,route,h,Net.eval,Pin.read]
 
-def both (w : Nat) (p : Lines A) (q : Lines B) : Lines (A × B) where
+def both (w : Nat) (p : Lines A) (q : Lines B) : Lines (.pair A B) where
   pin i := if i < w then .seq .fst (p.pin i) else .seq .snd (q.pin (i-w))
   free i := by split <;> simp [Net.schedule,Schedule.count,p.free,q.free]
 
-theorem read_both (w : Nat) (p : Lines A) (q : Lines B) (a : A) (b : B) :
+theorem read_both (w : Nat) (p : Lines A) (q : Lines B) (a : A.Value) (b : B.Value) :
     (both w p q).read (a,b) = append w (p.read a) (q.read b) := by
   funext i
   simp only [read,both,append]
   split <;> rfl
 
-def word (n : Nat) : Lines (BitVec n) := ⟨fun i => .get i, fun _ => rfl⟩
+def word (n : Nat) : Lines (.vec n) := ⟨fun i => .get i, fun _ => rfl⟩
 
-def pack (p : Lines A) (start : Nat) : (w : Nat) → Net A (BitVec w)
+def pack (p : Lines A) (start : Nat) : (w : Nat) → Net A (.vec w)
   | 0 => .seq (.lit false) (.seq .word (.resize 0))
   | w+1 => .seq (.pair (p.pin (start+w)) (pack p start w)) .cons
 
@@ -52,7 +52,7 @@ theorem pack_free (p : Lines A) (s w : Nat) : (p.pack s w).schedule.count = 0 :=
   | zero => rfl
   | succ w ih => simp [pack,Net.schedule,Schedule.count,p.free,ih]
 
-theorem pack_read (p : Lines A) (x : A) (s w i : Nat) (hi : i < w) :
+theorem pack_read (p : Lines A) (x : A.Value) (s w i : Nat) (hi : i < w) :
     ((p.pack s w).eval x).getLsbD i = p.read x (s+i) := by
   induction w with
   | zero => omega
@@ -62,7 +62,7 @@ theorem pack_read (p : Lines A) (x : A) (s w i : Nat) (hi : i < w) :
     · next h => subst i; rfl
     · exact ih (by omega)
 
-def cell : Lines (Bool × Bool × Bool) where
+def cell : Lines (.pair .bit (.pair .bit .bit)) where
   pin i := if i = 0 then .fst else if i = 1 then .seq .snd .fst else .seq .snd .snd
   free i := by split <;> first | rfl | split <;> rfl
 
@@ -73,15 +73,15 @@ theorem cell_read (a b c : Bool) : cell.read (a,b,c) = Block.triple a b c := by
 end Lines
 
 /-- Both the data path and the exact count are checked when constructing the result. -/
-structure Built (A : Type) (f : A → Bus) (cost : Nat) where
-  Out : Type
+structure Built (A : WireTy) (f : A.Value → Bus) (cost : Nat) where
+  Out : WireTy
   net : Net A Out
   lines : Lines Out
   correct : ∀ x, lines.read (net.eval x) = f x
   exact : net.schedule.count = cost
 
 namespace Built
-variable {f g : A → Bus} {m n : Nat}
+variable {f g : A.Value → Bus} {m n : Nat}
 
 def route (p : Lines A) : Built A p.read 0 :=
   ⟨A,.id,p,fun _ => rfl,rfl⟩
@@ -105,32 +105,32 @@ def keep (w : Nat) (a : Built A f m) (p : Lines A) :
     Built A (fun x => append w (f x) (p.read x)) m :=
   both w a (route p)
 
-def asWord (w : Nat) (a : Built A f m) : Net A (BitVec w) :=
+def asWord (w : Nat) (a : Built A f m) : Net A (.vec w) :=
   .seq a.net (a.lines.pack 0 w)
 
 theorem asWord_exact (w : Nat) (a : Built A f m) : (a.asWord w).schedule.count = m := by
   simp [asWord,Net.schedule,Schedule.count,a.exact,Lines.pack_free]
 
-theorem asWord_read (w : Nat) (a : Built A f m) (x : A) (i : Nat) (h : i < w) :
+theorem asWord_read (w : Nat) (a : Built A f m) (x : A.Value) (i : Nat) (h : i < w) :
     ((a.asWord w).eval x).getLsbD i = f x i := by
   rw [asWord,Net.eval,Lines.pack_read _ _ _ _ _ h,a.correct,Nat.zero_add]
 
-def asCell {f : (Bool × Bool × Bool) → Bus} (a : Built (Bool × Bool × Bool) f m) : Net.Cell :=
+def asCell {f : (Bool × Bool × Bool) → Bus} (a : Built (.pair .bit (.pair .bit .bit)) f m) : Net.Cell :=
   .seq a.net (.pair (a.lines.pin 1) (a.lines.pin 0))
 
-theorem asCell_eval {f : (Bool × Bool × Bool) → Bus} (a : Built (Bool × Bool × Bool) f m)
+theorem asCell_eval {f : (Bool × Bool × Bool) → Bus} (a : Built (.pair .bit (.pair .bit .bit)) f m)
     (x : Bool × Bool × Bool) : a.asCell.eval x = (f x 1,f x 0) := by
   rw [← a.correct x]
   rfl
 
-theorem asCell_exact {f : (Bool × Bool × Bool) → Bus} (a : Built (Bool × Bool × Bool) f m) :
+theorem asCell_exact {f : (Bool × Bool × Bool) → Bus} (a : Built (.pair .bit (.pair .bit .bit)) f m) :
     a.asCell.schedule.count = m := by
   simp [asCell,Net.schedule,Schedule.count,a.exact,a.lines.free]
 end Built
 
 namespace Block
 
-abbrev Lowerable (b : Block) := ∀ {A : Type} (p : Lines A),
+abbrev Lowerable (b : Block) := ∀ {A : WireTy} (p : Lines A),
   Built A (fun x => b.run (p.read x)) b.work
 
 def lowerScan (w : Nat) (cin : Bool) (a b : Block)
@@ -138,7 +138,7 @@ def lowerScan (w : Nat) (cin : Bool) (a b : Block)
   intro A p
   let first := fa Lines.cell
   let rest := fb Lines.cell
-  refine ⟨BitVec (w+1), .seq (.pair (.pair (p.pack 0 w) (p.pack w w)) (.lit cin))
+  refine ⟨.vec (w+1), .seq (.pair (.pair (p.pack 0 w) (p.pack w w)) (.lit cin))
     (.seq (.scan first.asCell rest.asCell) .cons), Lines.word _, ?_, ?_⟩
   · intro x
     simp only [Lines.word,Net.eval]
@@ -154,7 +154,7 @@ def lowerScan (w : Nat) (cin : Bool) (a b : Block)
       rfl
     funext i c
     rw [Lines.pack_read _ _ _ _ _ i.isLt, Lines.pack_read _ _ _ _ _ i.isLt,Nat.zero_add]
-    split <;> rw [Built.asCell_eval] <;> simp only [Lines.cell_read,run]
+    split <;> rw [Built.asCell_eval,Lines.cell_read] <;> rfl
   · simp only [Net.schedule,Schedule.count,Lines.pack_free,Built.asCell_exact,List.length_nil,
       Nat.zero_add,Nat.add_zero]
     rfl
@@ -162,7 +162,7 @@ def lowerScan (w : Nat) (cin : Bool) (a b : Block)
 def lowerBatch (n w : Nat) (r : Nat → Route) (a : Block)
     (fa : a.Lowerable) : (batch n w r a).Lowerable := by
   intro A p
-  let f := fun (t : Nat) (x : A) (i : Nat) =>
+  let f := fun (t : Nat) (x : A.Value) (i : Nat) =>
     if w ≠ 0 ∧ i/w < t then a.run (Pin.read (p.read x) ∘ r (i/w)) (i%w) else false
   have build (t : Nat) : Built A (f t) (t*a.work) := by
     induction t with
@@ -226,7 +226,7 @@ def lowerFold (n w : Nat) (init : Block) (r : Nat → Route) (a : Block)
 def lower : (a : Block) → a.Lowerable
   | .wires r => fun p => ⟨_,.id,p.route r,fun x => Lines.read_route p r x,rfl⟩
   | .nand => fun p =>
-    ⟨Bool,.seq (.pair (p.pin 0) (p.pin 1)) .nand,⟨fun _ => .id,fun _ => rfl⟩,fun _ => rfl,
+    ⟨.bit,.seq (.pair (p.pin 0) (p.pin 1)) .nand,⟨fun _ => .id,fun _ => rfl⟩,fun _ => rfl,
       by simp [Net.schedule,Schedule.count,p.free,work,schedule]⟩
   | .pair w a b => fun p => Built.both w (a.lower p) (b.lower p)
   | .seq a b => fun p => Built.chain (a.lower p) b.run (b.lower (a.lower p).lines)
@@ -234,7 +234,7 @@ def lower : (a : Block) → a.Lowerable
   | .batch n w r a => lowerBatch n w r a a.lower
   | .fold n w i r a => lowerFold n w i r a i.lower a.lower
 
-def toNet (a : Block) (n m : Nat) : Net (BitVec n) (BitVec m) :=
+def toNet (a : Block) (n m : Nat) : Net (.vec n) (.vec m) :=
   (a.lower (Lines.word n)).asWord m
 
 theorem toNet_exact (a : Block) (n m : Nat) : (a.toNet n m).schedule.count = a.work :=
@@ -242,7 +242,7 @@ theorem toNet_exact (a : Block) (n m : Nat) : (a.toNet n m).schedule.count = a.w
 
 theorem toNet_correct (a : Block) (n m : Nat) (x : BitVec n) (i : Nat) (hi : i < m) :
     ((a.toNet n m).eval x).getLsbD i = a.run x.getLsbD i :=
-  Built.asWord_read _ _ x i hi
+  Built.asWord_read m (a.lower (Lines.word n)) x i hi
 
 /-- A deterministic fixed interface. Random inputs, when present, occupy
 explicit pins. A block does not sample or call the oracle internally. -/
