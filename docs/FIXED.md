@@ -55,7 +55,8 @@ unchanged. Use the verifier for independent replay and final acceptance.
 ## Execution and exact work
 
 The [trusted grammar](../SigabaNeo/Trusted/Fixed/Circuit.lean) has one logical gate,
-two-input NAND. A net is typed wiring, pairing, composition and scans of other
+two-input NAND. The internal wire types are bits, fixed-width bit vectors and
+pairs of these types. A net uses wiring, pairing, composition and scans of other
 nets. A scan passes one state bit from low to high across equally wide words. An
 empty scan returns its initial state. Each nonempty scan uses one first cell and
 one remaining cell per further position. Both cells contain only net syntax.
@@ -130,8 +131,57 @@ must have machine witnesses.
 
 [The bridge](../SigabaNeoStd/Circuit/Bridge.lean) proves both directions at
 each fixed finite interface. It preserves every coin tape and therefore the
-output distribution. One direction uses a finite-control lookup machine. The
-other synthesizes a finite table with NAND equality and selection networks.
-Both tables can grow exponentially. These existence theorems give neither a
-uniform polynomial-time compiler nor a conversion factor between NAND count
-and machine time. A reduction must prove its own cost inequality.
+output distribution. Neither compiler needs the list of possible inputs.
+
+### Circuit to machine
+
+[Compilation](../SigabaNeoStd/Circuit/Bridge/ToMachine.lean) assigns consecutive
+cells to inputs, random bits and NAND results. A reference to an earlier result
+reuses its cell. Constants reside in the instruction stream. The compiler
+preserves all output wires, including repeated references and empty returns.
+`Circuit.program_gates` proves that there is exactly one NAND write per gate.
+
+The deterministic machine uses one work tape, a program counter and two bits
+of control for the operands. Every visit starts and ends at cell zero. Number
+cells from zero and write `R(i) = 2i+1` for the cost of loading cell i.
+A literal loads in one step. Let n count input and random bits together.
+
+| Phase | Exact steps |
+| --- | --- |
+| Copy the input and return home | 2n |
+| Write the NAND of a and b to cell i | R(a) + R(b) + 2i + 1 |
+| Emit a result pin a | R(a) + 1 |
+| Halt | 1 |
+
+[The clock](../SigabaNeoStd/Circuit/Bridge/Clock.lean) sums these costs
+directly from pin addresses. `Circuit.compiled_halts_iff` proves that this
+is the first halting time. For g gates, o output bits and M = n + g,
+`compiled_time_le` bounds it by `2n + g(6M+3) + o(2M+2) + 1`.
+A clock of t steps gives exactly 4t control states. The space certificate
+uses the general t+1 upper bound for one tape.
+
+For example, [the regression](../tests/FixedCircuits.lean) adds two 128-bit
+integers, verifies all 129 result bits and checks the 1,148 NAND writes
+and 5,209,787 machine steps. The same circuit can be scored without building
+the list of tape instructions.
+
+### Machine to circuit
+
+[Simulation](../SigabaNeoStd/Circuit/Bridge/ToCircuit.lean) unrolls the
+declared clock T. Boolean registers record the control state, head positions,
+work cells within distance T, and output bits. A step tests the symbols under
+the heads, computes enabled transitions once and routes the results to the
+registers. Halted configurations retain their outputs.
+
+`Machine.compiled_work` gives the exact gate count `T * m.stepWork`.
+[The size proof](../SigabaNeoStd/Circuit/Bridge/Size.lean) bounds the gates
+per step by an explicit polynomial in the interface lengths, T, the number k
+of work tapes and the dense transition table size. With S states, the table
+has `S * 3^(k+1)` rows, one for each state and combination of visible head
+symbols. This factor can grow exponentially in the number of tapes. It is
+independent of the input bits and the coin string. The general construction
+is noncomputable in Lean because the machine supplies a finiteness proof and
+a deterministic transition relation.
+
+These are fixed-interface results. A family still needs a uniformity argument.
+A reduction must prove its own cost inequality.
