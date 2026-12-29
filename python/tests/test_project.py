@@ -209,6 +209,20 @@ class FixedCircuit(ProjectTest):
 
 
 class External(ProjectTest):
+    def test_installed_submission_selection(self):
+        module = "SigabaNeoDSL.Tests.Answer"
+        theorem = "SigabaNeo.DSL.Tests.Answer"
+        args = ["verify", "--module", module, "--theorem", theorem]
+        implicit = invoke(self, args, self.base, self.env, 0)
+        self.assertEqual(implicit["verdict"], "verified")
+        self.assertIn(module, implicit["replayed"])
+        self.assertEqual(implicit, self.verify(project=ROOT, module=module, theorem=theorem))
+        self.assertEqual(implicit, self.verify(cwd=self.base, module=module, theorem=theorem,
+                                               statement=True))
+        # Explicit external packages may never fall back to an installed declaration.
+        rejected = self.verify(module=module, theorem=theorem, status=2)
+        self.assertEqual(rejected["phase"], "resolution")
+
     def test_parallel_matches_serial(self):
         serial = self.verify()
         parallel = self.verify("--jobs", "2")
@@ -378,6 +392,15 @@ class Approved(ProjectTest):
         cls.reference = invoke(unittest.TestCase(), args, base, environment(base))
         # The original workspace and all of its artifacts can disappear.
         shutil.rmtree(source)
+
+    def test_installed_example_rejects_external_options(self):
+        for options in (self.options, ["--dependency", f"Other={self.base}"]):
+            with self.subTest(option=options[0]):
+                bad = self.verify(*options, cwd=self.base, status=2,
+                                  module="SigabaNeoStd.Lattices.PKE.Regev",
+                                  theorem="SigabaNeo.Lattices.PKE.Regev")
+                self.assertEqual(bad["phase"], "selection")
+                self.assertIn("require an external project", bad["diagnostic"])
 
     def test_v01_v05_p03_ordinary_edits(self):
         approved = self.verify(*self.options)

@@ -8,12 +8,11 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from sigaba_project import (Project, compile_modules, lean_name, module_file, module_name,
-                            select_project)
+from sigaba_project import Project, compile_modules, lean_name, module_name, submission_project
 from sigaba_runtime import CORE, LIB, Failure, Runtime, fingerprint, read_object
 
 LEDGER_DIR = CORE / "AssumptionLedger"
-LEDGER_LIB = LEDGER_DIR / ".lake/build/lib/lean"
+LEDGER_LIB = LEDGER_DIR / LIB
 ELIGIBILITY_SCHEMA = "sigaba-ledger-eligibility/1"
 
 
@@ -148,30 +147,22 @@ def check_submission(*, project: Path | None, module: str, theorem: str,
     lean_name(theorem)
     runtime = Runtime(timeout)
     _ensure_ledger_built(runtime)
-    builtin = (
-        project is None
-        and module.startswith(("SigabaNeoDSL.", "SigabaNeoStd."))
-        and (CORE / LIB / module_file(module).with_suffix(".olean")).is_file()
-    )
-    if builtin:
+    root = submission_project(project, module)
+    if root is None or root == LEDGER_DIR.resolve():
+        if grants:
+            raise Failure("selection", "--dependency requires an external project")
         elig = check_compiled_submission(runtime, module, theorem, library=None)
     else:
-        root = select_project(project)
         with tempfile.TemporaryDirectory(prefix="sigaba-ledger-sub-") as tmp:
             scratch = Path(tmp)
             library = scratch / "modules"
             library.mkdir()
-            if root == LEDGER_DIR.resolve():
-                elig = check_compiled_submission(runtime, module, theorem, library=None)
-            else:
-                source = Project(runtime, scratch, root, module, grants or {})
-                compile_modules(runtime, scratch, library, source.modules,
-                                approved=False, jobs=jobs)
-                elig = check_compiled_submission(
-                    runtime, module, theorem,
-                    library=library,
-                    local_modules=[m["module"] for m in source.modules],
-                )
+            source = Project(runtime, scratch, root, module, grants or {})
+            compile_modules(runtime, scratch, library, source.modules, approved=False, jobs=jobs)
+            elig = check_compiled_submission(
+                runtime, module, theorem, library=library,
+                local_modules=[m["module"] for m in source.modules],
+            )
     if not elig.get("eligible"):
         reasons = list(elig.get("errors") or [])
         for p in elig.get("premises", []):

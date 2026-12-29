@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -1000,26 +1001,40 @@ elab "#probe_explut_regime" : command => do
         self.assertTrue(res["eligible32Kappa"])
         self.assertFalse(res["eligibleKappaCube"])
 
-    @unittest.skipUnless(
-        _adv_fresh("PE/ExpLUT.olean") and (ADV_LIB / "PE/ExpLUT/ReductionKeyBase.olean").is_file(),
-        "needs up-to-date full built AdvancedCryptography",
-    )
-    def test_explut_submission_eligible_under_ledger(self):
-        try:
-            res = sigaba_ledger.check_compiled_submission(
-                # Full proof inspection can exceed five minutes on a two-core runner.
-                Runtime(1800),
-                "PE.ExpLUT",
-                "AdvancedCryptography.ExpLUT",
-                library=ADV_LIB,
-            )
-        except Exception as exc:
-            if "does not exist" in str(exc) or "invalid 'import'" in str(exc):
-                self.skipTest(f"AdvancedCryptography build cache is mid-rebuild: {exc}")
-            raise
+    def example_ledger(self, name, module, theorem):
+        # CI has already replayed both proofs. A missing or failed verdict must fail the test.
+        if directory := os.environ.get("SIGABA_REVIEW_DIR"):
+            verdict = json.loads((Path(directory) / name / "verify.json").read_text())
+            self.assertEqual(verdict["verdict"], "verified", verdict)
+            self.assertIs(verdict["ledgerEligible"], True)
+            self.assertEqual((verdict["module"], verdict["theorem"]), (module, theorem))
+            self.assertIn(module, verdict["replayed"])
+            self.assertIn(verdict["problemModule"], verdict["replayed"])
+            return dict(problem=verdict["problem"], assumptions=verdict["ledgerAssumptions"],
+                        premises=verdict["ledgerPremises"])
+
+        # Local regressions can check the built examples without a second isolated build.
+        if name == "regev":
+            res = self.run_cli("ledger", "check-submission", "--module", module,
+                               "--theorem", theorem, "--json")
+            self.assertEqual(res["verdict"], "eligible")
+        else:
+            if not (_adv_fresh("PE/ExpLUT.olean") and
+                    (ADV_LIB / "PE/ExpLUT/ReductionKeyBase.olean").is_file()):
+                self.skipTest("needs up-to-date full built AdvancedCryptography")
+            try:
+                res = sigaba_ledger.check_compiled_submission(Runtime(1800), module, theorem, library=ADV_LIB)
+            except Exception as exc:
+                if "does not exist" in str(exc) or "invalid 'import'" in str(exc):
+                    self.skipTest(f"AdvancedCryptography build cache is mid-rebuild: {exc}")
+                raise
         self.assertTrue(res["eligible"], res)
         self.assertEqual(res["errors"], [])
-        self.assertEqual(res["submission"], "AdvancedCryptography.ExpLUT")
+        self.assertEqual(res["submission"], theorem)
+        return res
+
+    def test_explut_submission_eligible_under_ledger(self):
+        res = self.example_ledger("explut", "PE.ExpLUT", "AdvancedCryptography.ExpLUT")
         self.assertEqual(
             res["problem"],
             "AdvancedCryptography.PE.BranchingProgram.Growing.GrowingBranchingPE",
@@ -1045,15 +1060,8 @@ elab "#probe_explut_regime" : command => do
         self.assertTrue(prem["eligible"])
 
     def test_regev_submission_eligible_under_ledger(self):
-        res = self.run_cli(
-            "ledger", "check-submission",
-            "--module", "SigabaNeoStd.Lattices.PKE.Regev",
-            "--theorem", "SigabaNeo.Lattices.PKE.Regev",
-            "--json",
-            status=0,
-        )
-        self.assertEqual(res["verdict"], "eligible")
-        self.assertTrue(res["eligible"])
+        res = self.example_ledger("regev", "SigabaNeoStd.Lattices.PKE.Regev",
+                                  "SigabaNeo.Lattices.PKE.Regev")
         self.assertEqual(res["problem"], "SigabaNeo.Lattices.PKE.BitPKE")
         self.assertEqual(len(res["premises"]), 1)
         prem = res["premises"][0]

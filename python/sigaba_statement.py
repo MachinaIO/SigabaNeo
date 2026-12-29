@@ -135,10 +135,8 @@ def check_dsl_submission(
         raise ValueError("supply exactly one declaring module to check")
     if name is not None:
         raise ValueError("a target name is only used when generating Lean source")
-    module = imports[0]
-    installed = project is None and module.startswith(("SigabaNeoStd.", "SigabaNeoDSL."))
-    status, result = run(project=project, module=module, theorem=theorem, against=against,
-                         timeout=timeout, core_example=installed)
+    status, result = run(project=project, module=imports[0], theorem=theorem, against=against,
+                         timeout=timeout)
     if status == 0:
         result.update(outcome="proved", submissionTheorem=theorem,
                       hypothesisAxioms=[], referencedHypotheses=[])

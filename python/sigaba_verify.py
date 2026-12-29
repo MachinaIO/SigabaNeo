@@ -7,9 +7,9 @@ import secrets
 import tempfile
 from pathlib import Path
 
-from sigaba_project import (Project, compile_modules, lean_name, module_file, module_name,
-                            select_project)
-from sigaba_runtime import AXIOMS, CORE, LIB, Failure, Runtime, fingerprint, read_object
+from sigaba_project import (Project, compile_modules, lean_name, module_name, select_project,
+                            submission_project)
+from sigaba_runtime import AXIOMS, Failure, Runtime, fingerprint, read_object
 
 SNAPSHOT = "sigaba-problem-v1"
 LIMIT = 128 << 20
@@ -174,7 +174,7 @@ def fixed_document(paper: dict) -> bytes:
 
 def run(*, project: Path | None, module: str, theorem: str = "", against: Path | None = None,
         problem: str = "", out: Path | None = None, grants: dict[str, Path] | None = None,
-        timeout: float = 900, jobs: int = 1, core_example: bool = False,
+        timeout: float = 900, jobs: int = 1,
         ledger: bool = False, write_tex: Path | None = None,
         check_tex: Path | None = None) -> tuple[int, dict]:
     """Run exactly once. No mutable consumer state is read after the source snapshot is taken."""
@@ -194,8 +194,11 @@ def run(*, project: Path | None, module: str, theorem: str = "", against: Path |
             snapshot = _snapshot(against)
             info["approvalDigest"] = snapshot["approvalDigest"]
             problem = snapshot["problem"]
-        root = None if core_example else select_project(project)
-        if root is not None:
+        root = select_project(project) if out is not None else submission_project(project, module)
+        if root is None:
+            if against is not None or grants:
+                raise Failure("selection", "--against and --dependency require an external project")
+        else:
             for path in (against, out):
                 if path is not None and path.resolve().is_relative_to(root):
                     raise Failure("approval", "use an independent reference outside the project")
@@ -207,9 +210,6 @@ def run(*, project: Path | None, module: str, theorem: str = "", against: Path |
             library.mkdir()
             modules, approved = [], []
             if root is None:
-                if (snapshot or out or not module.startswith(("SigabaNeoDSL.", "SigabaNeoStd."))
-                        or not (CORE / LIB / module_file(module).with_suffix(".olean")).is_file()):
-                    raise Failure("selection", "expected a provisioned Core example or --project DIR")
                 info.update(sourceDigest=runtime.core_digest, dependencyDigest=fingerprint(runtime.pins))
             else:
                 source = Project(runtime, scratch, root, module, grants or {})

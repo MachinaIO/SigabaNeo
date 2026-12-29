@@ -133,16 +133,21 @@ problem-local `Assumption.H` fields. `AssumptionLedger.Lattices` pins each froze
 
 Build the ledger package once in Core with `lake -d AssumptionLedger build`, then use:
 
-* `sigaba ledger check-submission --project DIR --module M --theorem T [-j N] [--json]`: check a
+* `sigaba ledger check-submission [--project DIR] --module M --theorem T [-j N] [--json]`: check a
   submission's assumptions and premises against `AssumptionLedger` in Bubblewrap without requiring
   `DIR` to depend on `AssumptionLedger`.
-* `sigaba verify --project DIR --module M --theorem T [-j N] --ledger [--json]`: run full
+* `sigaba verify [--project DIR] --module M --theorem T [-j N] --ledger [--json]`: run full
   independent kernel replay verification **and** enforce `AssumptionLedger` canonical hash matching
   and `effectiveStrength` premise eligibility in one shot. Passing the resulting JSON file to
   `sigaba circuit report --submission T --verdict verify.json` displays the `AssumptionLedger`
   eligibility status alongside the proof verdict on the generated submission page.
 
 ### CI audit
+
+CI requires [independent verification](PAPER.md#read-an-example) with `--ledger` for
+both Regev and ExpLUT. The premise tests read the two fresh verdicts. They run even
+when no base snapshot is cached. The snapshot comparison below concerns the ledger
+itself.
 
 [The CI script](../.github/scripts/audit_ledger.py) runs the built ledger report in
 Bubblewrap. It checks the frozen definition hashes, uniqueness of the identifiers,

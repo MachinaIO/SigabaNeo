@@ -22,18 +22,16 @@ The writer creates a new file. The checker regenerates it from the replayed
 declarations and compares every byte. Neither option invokes a TeX engine.
 
 ```sh
-bin/sigaba statement submission --check \
-  --import SigabaNeoStd.Circuit.Examples.FixedSubmission \
+bin/sigaba verify --module SigabaNeoStd.Circuit.Examples.FixedSubmission \
   --theorem SigabaNeo.Fixed.Example.demo --write-tex construction.tex --json
-bin/sigaba statement submission --check \
-  --import SigabaNeoStd.Circuit.Examples.FixedSubmission \
+bin/sigaba verify --module SigabaNeoStd.Circuit.Examples.FixedSubmission \
   --theorem SigabaNeo.Fixed.Example.demo --check-tex construction.tex
 ```
 
-For external projects use the same flags on [sigaba verify](VERIFICATION.md).
-Use an independently approved problem snapshot with `--against` to bind the
-problem. Check the problem's port types, correctness predicate, challenge
-distributions, source assumption, cost factor and budget. The theorem ranges over
+For [external projects](VERIFICATION.md), use an independently approved problem
+snapshot with `--against` to bind the problem. Check the problem's port types,
+correctness predicate, challenge distributions, source assumption, cost factor
+and budget. The theorem ranges over
 all natural indices. The document and JSON specialize the family at the problem's
 `preview` index. Their scope is that one instance. Registry submissions use [interactive circuits](CIRCUIT.md) and the assumption ledger.
 

@@ -7,17 +7,18 @@ that interpret its symbols. The circuit remains the source of all costs.
 
 ## Read an example
 
-Run these commands at the root of a trusted checkout. The two Lake packages share their
-dependencies. The examples use the declared problems. Supply a separately reviewed
-problem reference to the verifier when that distinction matters.
+Run these commands at the root of a trusted checkout. They check both submissions against
+their declared problems and the assumption ledger. For an external project, supply a
+separately reviewed problem reference with `--against` when that distinction matters.
 
 ```sh
 python3 -B python/check_layout.py
 lake build
+lake -d AssumptionLedger build
 (cd AdvancedCryptography && lake build)
 mkdir -p out
-./bin/sigaba statement submission --check --import SigabaNeoStd.Lattices.PKE.Regev \
-  --theorem SigabaNeo.Lattices.PKE.Regev --jobs 4 --timeout 5400 --json > out/regev.json
+./bin/sigaba verify --project . --module SigabaNeoStd.Lattices.PKE.Regev \
+  --theorem SigabaNeo.Lattices.PKE.Regev --ledger --timeout 5400 --json > out/regev.json
 ./bin/sigaba circuit report --project . --module SigabaNeoStd.Lattices.PKE.Regev \
   --submission SigabaNeo.Lattices.PKE.Regev --out out/regev --verdict out/regev.json --pdf
 ./bin/sigaba circuit check-tex --project . --module SigabaNeoStd.Lattices.PKE.Regev \
@@ -29,7 +30,7 @@ the external project.
 
 ```sh
 ./bin/sigaba verify --project AdvancedCryptography --module PE.ExpLUT \
-  --theorem AdvancedCryptography.ExpLUT --jobs 4 --timeout 21600 --json > out/explut.json
+  --theorem AdvancedCryptography.ExpLUT --ledger --jobs 4 --timeout 21600 --json > out/explut.json
 ./bin/sigaba circuit report --project AdvancedCryptography --module PE.ExpLUT \
   --submission AdvancedCryptography.ExpLUT --out out/explut --verdict out/explut.json --pdf
 ./bin/sigaba circuit check-tex --project AdvancedCryptography --module PE.ExpLUT \

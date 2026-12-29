@@ -609,8 +609,12 @@ formulas and domains must also match. The displayed
 source digest identifies the checked version. Report generation does not authenticate the file
 or establish that the current source tree still has that digest.
 
-The CI artifact `circuit-review` contains the Regev and ExpLUT pages, PDFs, LaTeX sources,
-JSON reports and Component diffs. CI runs `check-tex` on both documents. Pull requests compare
+CI runs `sigaba verify --ledger` for Regev and ExpLUT in parallel. Both checks must pass.
+Each result is saved as `verify.json` beside its page, PDF, LaTeX source, JSON report
+and Component diff in the `circuit-review` artifact. CI passes that result to both
+`circuit report` and `circuit check-tex` to compare the declarations and the ordered
+formulas with the independent replay. Both checks use the declared problems without
+an external approval snapshot. Pull requests compare
 against the report cached by the main-branch build for the exact base commit. If that report is unavailable, the job
 summary says so and lists all Components as new.
 

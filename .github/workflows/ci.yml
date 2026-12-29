@@ -30,7 +30,7 @@ jobs:
 
   project:
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 360
     env:
       LEAN_NUM_THREADS: "2"
     steps:
@@ -43,6 +43,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends bubblewrap elan zstd \
             texlive-xetex texlive-science texlive-latex-extra lmodern fonts-dejavu-core
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          # The full ExpLUT replay can exceed the runner's physical memory.
+          swap_dir=/
+          if [[ -d /mnt && $(df --output=avail /mnt | tail -1) -gt $(df --output=avail / | tail -1) ]]; then
+            swap_dir=/mnt
+          fi
+          swap=$(sudo mktemp -p "$swap_dir" sigaba-swap.XXXXXXXX)
+          sudo fallocate -l 16G "$swap"
+          sudo mkswap "$swap"
+          sudo swapon "$swap"
           elan toolchain install "$(cat lean-toolchain)"
           lake exe cache get
           lake build SigabaNeo SigabaNeoDSL SigabaNeoStd.Encode.Enum
@@ -80,7 +89,27 @@ jobs:
           lake env lean ../tests/OracleModels.lean
           cd ..
           lake -d AssumptionLedger build
-          python3 -B -m unittest discover -s python/tests -p 'test_ledger.py' -v
+      - name: Independently verify Regev and ExpLUT with AssumptionLedger
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir circuit-review circuit-review/{regev,explut}
+          ./bin/sigaba verify --project . --module SigabaNeoStd.Lattices.PKE.Regev \
+            --theorem SigabaNeo.Lattices.PKE.Regev --ledger --timeout 5400 --json \
+            > circuit-review/regev/verify.json &
+          regev=$!
+          ./bin/sigaba verify --project AdvancedCryptography --module PE.ExpLUT \
+            --theorem AdvancedCryptography.ExpLUT --ledger --jobs 2 --timeout 18000 --json \
+            > circuit-review/explut/verify.json &
+          explut=$!
+          status=0
+          wait "$regev" || { cat circuit-review/regev/verify.json; status=1; }
+          wait "$explut" || { cat circuit-review/explut/verify.json; status=1; }
+          exit "$status"
+      - name: Check ledger rules and the premises in both verification results
+        env:
+          SIGABA_REVIEW_DIR: circuit-review
+        run: python3 -B -m unittest discover -s python/tests -p 'test_ledger.py' -v
       - name: Restore reports for the exact base commit
         if: github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -94,6 +123,7 @@ jobs:
           set -euo pipefail
           render_circuit_report() {
             local name="$1" project="$2" module="$3" theorem="$4"
+            local verdict="circuit-review/$name/verify.json"
             local -a previous=()
             if [[ -f "graph-review-base/$name-circuit.json" ]]; then
               previous=(--previous "graph-review-base/$name-circuit.json")
@@ -101,9 +131,9 @@ jobs:
               echo "No base report for $name. All Components are listed as new." >> "$GITHUB_STEP_SUMMARY"
             fi
             ./bin/sigaba circuit report --project "$project" --module "$module" \
-              --submission "$theorem" --out "circuit-review/$name" "${previous[@]}" --pdf --json
+              --submission "$theorem" --verdict "$verdict" --out "circuit-review/$name" "${previous[@]}" --pdf --json
             ./bin/sigaba circuit check-tex --project "$project" --module "$module" \
-              --submission "$theorem" "circuit-review/$name/document.tex" --json
+              --submission "$theorem" --verdict "$verdict" "circuit-review/$name/document.tex" --json
           }
           render_circuit_report regev . SigabaNeoStd.Lattices.PKE.Regev SigabaNeo.Lattices.PKE.Regev
           render_circuit_report explut AdvancedCryptography PE.ExpLUT AdvancedCryptography.ExpLUT
@@ -131,7 +161,7 @@ jobs:
         with:
           path: graph-review-base
           key: graph-reports-v2-${{ github.sha }}
-      - name: Upload circuit pages, PDFs, LaTeX and Component changes
+      - name: Upload verification results, circuit pages, PDFs, LaTeX and Component changes
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: circuit-review

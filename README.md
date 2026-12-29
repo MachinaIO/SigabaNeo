@@ -256,13 +256,16 @@ Run these commands from the repository root. The first checks Regev against `Bit
 The second checks [ExpLUT](AdvancedCryptography/README.md) against `GrowingBranchingPE`.
 
 ```sh
-./bin/sigaba statement submission --import SigabaNeoStd.Lattices.PKE.Regev --theorem SigabaNeo.Lattices.PKE.Regev --check --json
+./bin/sigaba verify --module SigabaNeoStd.Lattices.PKE.Regev --theorem SigabaNeo.Lattices.PKE.Regev --json
 ./bin/sigaba verify --project AdvancedCryptography --module PE.ExpLUT --theorem AdvancedCryptography.ExpLUT --jobs 4 --timeout 21600 --json
 ```
 
-These checks use each submission's declared problem. A reviewed problem reference
-(`--against`) and a [ledger check](docs/ASSUMPTIONS.md) are separate. The security
-claims are asymptotic and conditional on the stated hardness premises.
+These checks use each submission's declared problem. The verifier replays Regev from
+the built standard library and rebuilds the local ExpLUT modules in isolation before
+replay. For an external project, use `--against` to require a reviewed problem reference.
+CI builds the [ledger](docs/ASSUMPTIONS.md) with `lake -d AssumptionLedger build` and
+adds `--ledger` to both checks. The security claims are asymptotic and conditional on
+the stated hardness premises.
 
 To inspect the circuit, metrics, oracles and premises of that exact declaration after building it,
 run the [submission report](docs/CIRCUIT.md#reports-pages-and-diffs).

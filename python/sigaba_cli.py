@@ -68,8 +68,10 @@ def _dispatch(argv: list[str]) -> tuple[int, dict]:
                            ("version", "show CLI and Lean versions")):
         action = actions.add_parser(cmd, help=help_text, allow_abbrev=False)
         action.add_argument("--json", action="store_true")
-    verify = actions.add_parser("verify", help="independently verify a named submission",
-                                allow_abbrev=False)
+    verify = actions.add_parser(
+        "verify", help="independently verify a named submission", allow_abbrev=False,
+        description="Verify a submission in a Lake project. SigabaNeoStd and SigabaNeoDSL "
+                    "examples use the built Core installation unless another project is specified.")
     ledger = actions.add_parser("ledger", help="check submission eligibility against AssumptionLedger",
                                 allow_abbrev=False)
     check = ledger.add_subparsers(required=True).add_parser(
@@ -111,10 +113,7 @@ def _dispatch(argv: list[str]) -> tuple[int, dict]:
         if ("--help" not in rest and "-h" not in rest
                 and sum(a.split("=")[0] == "--module" for a in rest) != 1):
             raise Failure("usage", "--check needs exactly one declaring --import or --module")
-        opts = _arguments(verify.parse_args(rest))
-        builtin = (opts["project"] is None and
-                   opts["module"].startswith(("SigabaNeoDSL.", "SigabaNeoStd.")))
-        return sigaba_verify.run(**opts, core_example=builtin)
+        return sigaba_verify.run(**_arguments(verify.parse_args(rest)))
     if argv[:1] == ["statement"] and argv[1] not in {"--help", "-h"}:
         if "--json" in argv:
             raise Failure("usage", "--json requires a check or snapshot, not source generation")

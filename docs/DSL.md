@@ -811,13 +811,14 @@ Inspect the complete block with `#sigaba_show U`. The CLI reconstructs the trust
 target from the submission data. For Regev, run this from a built Core checkout.
 
 ```sh
-./bin/sigaba statement submission --import SigabaNeoStd.Lattices.PKE.Regev --theorem SigabaNeo.Lattices.PKE.Regev --check --json
+./bin/sigaba verify --module SigabaNeoStd.Lattices.PKE.Regev --theorem SigabaNeo.Lattices.PKE.Regev --json
 ```
 
 The checker requires the actual declaring module of `U`, `U.data` and `U.target`.
 It checks the closed type and the application of `Submission.Goal` to those data.
 The kernel replays the submission, local imports and any imported Std, DSL and
-SigabaNeoLatex modules. Without `--check` the command prints source for a type check.
+SigabaNeoLatex modules. Use `sigaba statement submission --import M --theorem U` to
+print source for a type check.
 
 For an external package, use `sigaba verify --project DIR --module M --theorem U --json`.
 By default this checks the submission for its own declared problem. Supply
