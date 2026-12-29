@@ -1,6 +1,6 @@
 ---
 name: sigaba
-description: Use SigabaNeo in Lean 4 to name DSL declarations, organize modules, check import boundaries, define problems and verify submissions.
+description: Use SigabaNeo in Lean 4 to name DSL declarations, organize modules, check import boundaries, define problems, optimize circuits with NanoClimb and verify submissions.
 ---
 
 # SigabaNeo
@@ -43,3 +43,37 @@ Expect `verified` with scope `submission`. This establishes the theorem for its 
 | Read the five declarations and a closed submission | [DSL](references/dsl.md) |
 | Find modules, import results and check their types | [Standard library](references/standard-library.md) |
 | Check an approved problem, diagnose failures or evaluate a result | [Verification](references/verification.md) |
+
+## Optimize a submission with NanoClimb
+
+Use the adapter in `$CORE/experiments/nanoclimb/` with a provisioned Core and a local Lake
+project. Its README includes a runnable example. Install NanoClimb on PATH or set
+`NANOCLIMB_BIN`. From the project root, set `MODULE` and `THEOREM` to the declaring module and
+submission name, `PROBLEM` to the qualified problem, `ORDER` to comma-separated algorithm
+names in priority order and `KAPPA` to a positive integer. Measure the seed without model calls.
+
+```bash
+run=$(mktemp -d)/run
+ncbin=${NANOCLIMB_BIN:-nanoclimb}
+python3 -B "$CORE/experiments/nanoclimb/init.py" "$run" --project . \
+  --module "$MODULE" --submission "$THEOREM" --problem "$PROBLEM" \
+  --order "$ORDER" --kappa "$KAPPA"
+"$ncbin" eval --cd "$run"
+```
+
+Review the staged sources and brief before sharing them. Set `WORKER` and `MODEL` to the
+chosen executable and model. Adapt the example limits to the requested budget. For multiple
+turns use a worker supporting `--resume` and keep refereeing enabled.
+
+```bash
+"$ncbin" run --cd "$run" --no-apply --nc "$WORKER" --model "$MODEL" --workers 2 --legs 2
+"$ncbin" status --cd "$run"
+"$ncbin" eval --cd "$run" --best
+```
+
+Compare the exact NAND counts in `values` lexicographically, smaller first. Numeric labels
+are local to one run. Start a fresh run if the objective or import graph changes.
+Review the diff and copy the winning source changes from `$run/.nanoclimb/best/` into a
+copy of the original project. Repeat the layout check and [verification](references/verification.md)
+there using the same module and theorem. Supply `--against` for an approved problem snapshot
+and `--ledger` when required. Report the verdict separately from the score.
