@@ -24,14 +24,6 @@ private def formulaJson (info : EnvInfo) : ExactWork.Formula → Json
   | .scale n b => Json.mkObj [("k", "mul"), ("a", n.json), ("b", formulaJson info b)]
   | .sum i n b => Json.mkObj [("k", "sum"), ("i", i), ("n", n.json), ("body", formulaJson info b)]
 
-/-- Calls of different implementations or sizes contribute their maximum, once per meaning.
-An unexecuted body (zero rounds) contributes no calls. -/
-def uniqueComponents (info : EnvInfo) (counts : ExactWork.Counts) : List (String × List String × ℕ) :=
-  (info.components.map (·.hash)).eraseDups.filterMap fun hash =>
-    let names := (info.components.filter fun component => component.hash == hash && counts.peaks.contains component.name).map (·.name)
-    if names.isEmpty then none else
-      some (hash, names, names.foldl (fun m s => max m (counts.peaks.getD s 0)) 0)
-
 /-- Combine only calls with the same step function and parameter list. Each pair of Component name
 and implementation label is checked for a unique step function when the circuit is loaded. -/
 private def deferredJson (info : EnvInfo) (d : ExactWork.Deferred) : Json := Id.run do
@@ -60,7 +52,6 @@ def exactJson (g : Implementation) (info : EnvInfo) (index : Option ℕ)
   result := result.setObjVal! "sizes" (.arr (g.sizes.map fun (name, size) =>
     Json.mkObj [("name", name), ("expr", size.json)]).toArray)
   let mut algorithms := #[]
-  let mut total : ExactWork.Counts := {}
   for a in g.algorithms do
     let f := ExactWork.ofAlgorithm g a
     let mut row := Json.mkObj [("name", a.name)]
@@ -73,18 +64,12 @@ def exactJson (g : Implementation) (info : EnvInfo) (index : Option ℕ)
       if deferSteps then
         row := row.setObjVal! "deferred" (deferredJson info (f.specialize κ (g.sizeEnv κ) 1 {}))
       else
-        let c := f.eval κ (g.sizeEnv κ)
-        row := row.setObjVal! "work" (toJson c.work)
-        total := total.plus c
-        row := row.setObjVal! "programCost" (toJson (1 + desc + (bits + c.work)))
+        let work := f.eval κ (g.sizeEnv κ)
+        row := row.setObjVal! "work" (toJson work)
+        row := row.setObjVal! "programCost" (toJson (1 + desc + (bits + work)))
     algorithms := algorithms.push row
   if let some κ := index then
     result := result.setObjVal! "kappa" (toJson κ)
-    if !deferSteps then
-      let terms := uniqueComponents info total
-      result := result.setObjVal! "uniqueComponent" (toJson (terms.map (·.2.2)).sum)
-      result := result.setObjVal! "uniqueComponents" (.arr (terms.map fun (hash, names, steps) =>
-          Json.mkObj [("hash", hash), ("names", toJson names), ("steps", steps)]).toArray)
   return result.setObjVal! "algorithms" (.arr algorithms)
 
 /-- Keep the search path independent of paper size. Reduce only the requested
@@ -93,29 +78,27 @@ def fixedCosts (p : Fixed.Problem) (u : Fixed.Submission p) (k : Nat) :
     List (String × Nat) :=
   (List.finRange p.count).map fun i => ((p.sig k i).name, (u.circuits k i).work)
 
-private def nandJson (metadata : Json) (k : Nat) (selected : Option (List String))
-    (costs : List (String × Nat)) : CoreM Json := do
-  unless unambiguous costs do
-    throwError "ambiguous algorithm names"
-  let algorithms := costs.filterMap fun (name, work) =>
-    if selected.all (fun ns => ns.contains name || ns.contains "gateKinds") then
-      some (Json.mkObj [("name", name), ("work", toJson work)])
-    else none
-  return Json.mkObj [("schema", "sigaba-exact-cost/1"), ("unit", "NAND"),
+private def nandJson (metadata : Json) (k : Nat) (costs : List (String × Nat)) : Json :=
+  let algorithms := costs.map fun (name, work) =>
+    Json.mkObj [("name", name), ("work", toJson work)]
+  Json.mkObj [("schema", "sigaba-exact-cost/1"), ("unit", "NAND"),
     ("backend", "submitted"), ("submission", metadata), ("kappa", toJson k),
-    ("errors", .arr #[]), ("gateKinds", toJson (gateKinds costs)),
-    ("algorithms", toJson algorithms)]
+    ("errors", .arr #[]), ("algorithms", toJson algorithms)]
 
 private def fixedReport (c p owner pm : Name) (k : Nat) (selected : Option (List String)) :
     CoreM Json := do
   let rows := mkApp3 (mkConst ``fixedCosts) (mkConst p) (mkConst (c ++ `data)) (toExpr k)
-  let costs ← Paper.Inspect.listOf rows fun entry => do
+  let entries ← Paper.Inspect.listOf rows fun entry => do
     let pair ← Paper.Inspect.head entry
     unless pair.isAppOfArity ``Prod.mk 4 do throwError "expected an algorithm cost"
-    return (← Fixed.Inspect.identifier (pair.getArg! 2), ← Fixed.Inspect.number (pair.getArg! 3))
+    return (← Fixed.Inspect.identifier (pair.getArg! 2), pair.getArg! 3)
+  let some requested := selectAlgorithms Prod.fst entries selected
+    | throwError "missing, empty or duplicate algorithm name or order"
+  let costs ← requested.mapM fun (name, value) => do
+    return (name, ← Fixed.Inspect.number value)
   let metadata := Json.mkObj [("module", toJson owner.toString), ("theorem", toJson c.toString),
     ("problem", toJson p.toString), ("problemModule", toJson pm.toString)]
-  nandJson metadata k selected costs
+  return nandJson metadata k costs
 
 /-- Only evaluate the two projections used for costing. A submission may use a
 noncomputable paper or proof, and its family may differ from the standard one. -/
@@ -132,9 +115,10 @@ private def registryReport (c : Name) (data : DefinitionVal) (k : Nat)
   let e ← reportExpr (← mkAppM ``Prod.mk #[impl, projected])
   let (g, network) ← unsafe evalExpr (Implementation × (Nat → String → Direct.Plan)) (← inferType e) e
   unless g.errors.isEmpty do throwError "{g.errors}"
-  let costs := networkCosts g network k
+  let some costs := networkCosts g network k selected
+    | throwError "missing, empty or duplicate algorithm name or order"
   let sizes := Json.mkObj (g.sizes.map fun (name,_) => (name, toJson (g.sizeEnv k name)))
-  return (← nandJson metadata k selected costs).setObjVal! "evaluatedSizes" sizes
+  return (nandJson metadata k costs).setObjVal! "evaluatedSizes" sizes
 
 private def printNand (i : Ident) (k : Nat) (selected : Option (List String)) :
     CommandElabM Unit := do

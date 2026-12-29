@@ -19,41 +19,28 @@ inductive Formula where
   | scale (count : Size) (body : Formula)
   | sum (i : String) (count : Size) (body : Formula)
 
-/-- Track the maximum single call per Component name alongside the sum of all work. The report
-merges names with the same definition hash across all algorithms. -/
-structure Counts where
-  work : ℕ := 0
-  peaks : Std.HashMap String ℕ := {}
-
-def Counts.plus (a b : Counts) : Counts :=
-  ⟨a.work + b.work, b.peaks.fold (fun m k v => m.insert k (max v (m.getD k 0))) a.peaks⟩
-
 /-- Fold in constant stack space, without materializing the range of round indices. -/
-def rounds (n : ℕ) (f : ℕ → Counts) : Counts :=
-  n.fold (fun i _ acc => acc.plus (f i)) ({} : Counts)
+def rounds (n : ℕ) (f : ℕ → ℕ) : ℕ :=
+  n.fold (fun i _ acc => acc + f i) 0
 
-theorem rounds_work (n : ℕ) (f : ℕ → Counts) :
-    (rounds n f).work = ((List.range n).map fun i => (f i).work).sum := by
+theorem rounds_work (n : ℕ) (f : ℕ → ℕ) :
+    rounds n f = ((List.range n).map f).sum := by
   induction n with
   | zero => rfl
   | succ n ih =>
-    simp only [rounds, Nat.fold_succ, Counts.plus, List.range_succ, List.map_append,
+    simp only [rounds, Nat.fold_succ, List.range_succ, List.map_append,
       List.sum_append, List.map_singleton, List.sum_singleton] at ih ⊢
     rw [ih]
 
 namespace Formula
 
-def eval (κ : ℕ) (env : String → ℕ) : Formula → Counts
-  | .size e => { work := e.eval κ env }
-  | .steps op ps =>
-    let w := op.impl.steps (ps.map (·.eval κ env))
-    ⟨w, ({} : Std.HashMap String ℕ).insert op.component.name w⟩
-  | .add a b => (a.eval κ env).plus (b.eval κ env)
+def eval (κ : ℕ) (env : String → ℕ) : Formula → ℕ
+  | .size e => e.eval κ env
+  | .steps op ps => op.impl.steps (ps.map (·.eval κ env))
+  | .add a b => a.eval κ env + b.eval κ env
   | .scale n b =>
     let m := n.eval κ env
-    if m = 0 then {} else
-      let c := b.eval κ env
-      { c with work := m * c.work }
+    if m = 0 then 0 else m * b.eval κ env
   | .sum i n b => rounds (n.eval κ env) fun j => b.eval κ (bindVar env i j)
 
 def mentions (x : String) : Formula → Bool
@@ -113,8 +100,8 @@ def loop (i : String) (n : Size) (b : Formula) : Formula :=
   if b.mentions i then .sum i n b else .scale n b
 
 theorem eval_loop (κ : ℕ) (env : String → ℕ) (i : String) (n : Size) (b : Formula) :
-    ((loop i n b).eval κ env).work =
-      ((List.range (n.eval κ env)).map fun j => (b.eval κ (bindVar env i j)).work).sum := by
+    (loop i n b).eval κ env =
+      ((List.range (n.eval κ env)).map fun j => b.eval κ (bindVar env i j)).sum := by
   unfold loop
   split
   · exact rounds_work _ _
@@ -154,13 +141,13 @@ def Formula.specialize (κ : ℕ) (env : String → ℕ) (w : ℕ) (acc : Deferr
   | .sum i n b => (n.eval κ env).fold (fun j _ d => b.specialize κ (bindVar env i j) w d) acc
 
 theorem Formula.specialize_value (f : Formula) (κ : ℕ) (env : String → ℕ) (w : ℕ) (acc : Deferred) :
-    (f.specialize κ env w acc).value = acc.value + w * (f.eval κ env).work := by
+    (f.specialize κ env w acc).value = acc.value + w * f.eval κ env := by
   induction f generalizing env w acc with
   | size s | steps =>
     simp only [specialize, Deferred.value, eval, List.map_cons, List.sum_cons]
     omega
   | add a b ha hb =>
-    simp only [specialize, hb, ha, eval, Counts.plus, Nat.mul_add, Nat.add_assoc]
+    simp only [specialize, hb, ha, eval, Nat.mul_add, Nat.add_assoc]
   | scale n b hb =>
     simp only [specialize, eval]
     split
@@ -199,21 +186,21 @@ end
 variable (κ : ℕ)
 mutual
 theorem ofNode_work : ∀ (n : Node) (env : String → ℕ),
-    ((ofNode g n).eval κ env).work = Program.exactWork g κ n env
+    (ofNode g n).eval κ env = Program.exactWork g κ n env
   | .seq ns, env => by rw [ofNode, Program.exactWork, ofList_work ns]
   | .parallel i n b, env | .loop i n b, env | .until i n _ b, env => by
-    simp only [ofNode, Formula.eval_loop, Formula.eval, Counts.plus, ofNode_work b,
+    simp only [ofNode, Formula.eval_loop, Formula.eval, ofNode_work b,
       Program.exactWork]
   | .call .., _ => by
-    simp only [ofNode, Formula.eval, Counts.plus, Size.eval, Program.exactWork, Nat.add_assoc]
+    simp only [ofNode, Formula.eval, Size.eval, Program.exactWork, Nat.add_assoc]
   | .copy .., _ | .select .., _ | .gather .., _ | .oracle .., _ | .invoke .., _ => by
     simp only [ofNode, Formula.eval, Size.eval, Program.exactWork]
 
 theorem ofList_work : ∀ (ns : List Node) (env : String → ℕ),
-    ((ofList g ns).eval κ env).work = Program.exactWorkAll g κ ns env
+    (ofList g ns).eval κ env = Program.exactWorkAll g κ ns env
   | [], _ => rfl
   | n :: ns, env => by
-    simp only [ofList, Formula.eval, Counts.plus, ofNode_work n, ofList_work ns,
+    simp only [ofList, Formula.eval, ofNode_work n, ofList_work ns,
       Program.exactWorkAll]
 end
 end
@@ -222,7 +209,7 @@ def ofAlgorithm (g : Implementation) (a : Algorithm) : Formula := ofNode g (g.bo
 
 /-- The exact work function of the algorithm in the full-round model. -/
 def work (g : Implementation) (a : Algorithm) (κ : ℕ) : ℕ :=
-  ((ofAlgorithm g a).eval κ (g.sizeEnv κ)).work
+  (ofAlgorithm g a).eval κ (g.sizeEnv κ)
 
 theorem work_eq (g : Implementation) (a : Algorithm) (κ : ℕ) :
     work g a κ = Program.exactWork g κ (g.body a) (g.sizeEnv κ) :=

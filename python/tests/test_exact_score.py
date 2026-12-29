@@ -20,10 +20,10 @@ def report():
     return dict(schema="sigaba-exact-cost/1", errors=[], kappa=128,
                 submission=dict(theorem="Demo.Candidate", problem="Demo.Task"),
                 algorithms=[dict(name="Other", work=105), dict(name="Run", work=2**100)],
-                unit="NAND", backend="submitted", gateKinds=1)
+                unit="NAND", backend="submitted")
 
 
-POLICY = dict(problem="Demo.Task", order=["Run", "Other", "gateKinds"], kappa=128)
+POLICY = dict(problem="Demo.Task", order=["Run", "Other"], kappa=128)
 
 
 class ExactScore(unittest.TestCase):
@@ -35,7 +35,7 @@ class ExactScore(unittest.TestCase):
     def test_fixed_objective(self):
         parser = argparse.ArgumentParser(allow_abbrev=False)
         score_circuit.add_objective(parser)
-        args = ["--problem", "Demo.Task", "--order", "Run, Other,gateKinds", "--kappa", "128"]
+        args = ["--problem", "Demo.Task", "--order", "Run, Other", "--kappa", "128"]
         self.assertEqual(score_circuit.objective(parser.parse_args(args)), POLICY)
         for flag, value in zip(args[::2], args[1::2]):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
@@ -47,24 +47,31 @@ class ExactScore(unittest.TestCase):
             score_circuit.objective(parser.parse_args([*args[:-1], "0"]))
         with self.assertRaises(Failure):
             score_circuit.probe("Bad\n#eval 1", "Demo.Candidate", POLICY)
-        self.assertIn('#nand_cost Demo.Candidate at 128 only ["Run", "Other", "gateKinds"]',
+        self.assertIn('#nand_cost Demo.Candidate at 128 only ["Run", "Other"]',
                       score_circuit.probe("Demo", "Demo.Candidate", POLICY))
 
     def test_nand_objective(self):
         data = report()
-        policy = dict(POLICY, order=["Run", "gateKinds"])
+        policy = dict(POLICY, order=["Run"])
         result = score_circuit.score(data, cache=self.cache, **policy)
-        self.assertEqual(result["values"], [2**100, 1])
+        self.assertEqual(result["values"], [2**100])
         data["algorithms"].pop(0)
         with self.assertRaisesRegex(ValueError, "missing algorithms"):
             score_circuit.score(data, cache=self.cache, **POLICY)
+
+    def test_no_aggregate_objectives(self):
+        data = dict(report(), gateKinds=1, uniqueComponent=42)
+        for key in ("gateKinds", "uniqueComponent", "irSum"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "missing algorithms"):
+                score_circuit.score(data, cache=self.cache, **dict(POLICY, order=["Run", key]))
+        self.assertFalse(list(self.cache.iterdir()))
 
     def test_lexicographic_exact_integers(self):
         def score(r):
             return score_circuit.score(r, cache=self.cache, **POLICY)
         r = report()
         baseline = score(r)
-        self.assertEqual(baseline["values"], [2**100, 105, 1])
+        self.assertEqual(baseline["values"], [2**100, 105])
         r["algorithms"].reverse()
         self.assertEqual(score(r), baseline)
         r["algorithms"][1]["work"] -= 1
@@ -86,13 +93,10 @@ class ExactScore(unittest.TestCase):
             lambda r: r["algorithms"].pop(),
             lambda r: r["algorithms"].append(r["algorithms"][0]),
             lambda r: r["algorithms"][0].update(work=-1),
-            lambda r: r.update(gateKinds=True),
-            lambda r: r.update(gateKinds=2),
-            lambda r: r.update(gateKinds=0),
             lambda r: r.update(unit="programSteps"),
             lambda r: r.update(backend="direct"),
             lambda r: r["algorithms"][0].update(work=1.5),
-            lambda r: r["algorithms"][0].update(name="gateKinds"),
+            lambda r: r["algorithms"][0].update(name=""),
             lambda r: r["algorithms"][0].pop("work"),
         ]:
             r = report()

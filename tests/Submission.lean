@@ -27,15 +27,18 @@ example : ¬ SigabaNeo.Spec Fast Fast.registry (withCircuit {idleCircuit with al
 
 example : ¬ (withCircuit {idleCircuit with vocabulary := 2}).Matches := by decide
 
--- Names select rows independently of the declaration order. Omission,
--- duplication and reserved names leave the submission outside the ranking.
+-- Order contains only declared algorithms, even on a wiring-only submission.
 #guard Circuit.scoreVector [("Echo",3),("Sim",1)] ["Sim","Echo"] == some [1,3]
 #guard Circuit.scoreVector [("Sim",1),("Echo",3)] ["Sim","Echo"] == some [1,3]
-#guard Circuit.scoreVector [("Echo",0),("Sim",1)] ["Echo","gateKinds"] == some [0,1]
-#guard Circuit.scoreVector [("Echo",0)] ["Echo","gateKinds"] == some [0,0]
+#guard Circuit.scoreVector [("Echo",0),("Sim",1)] ["Echo"] == some [0]
+#guard (Circuit.scoreVector [("Echo",0)] ["Echo","gateKinds"]).isNone
+#guard (Circuit.scoreVector [("Echo",0)] ["Echo","uniqueComponent"]).isNone
 #guard (Circuit.scoreVector [("Echo",0)] ["Sim"]).isNone
 #guard (Circuit.scoreVector [("Echo",0)] ["Echo","Echo"]).isNone
-#guard (Circuit.scoreVector [("gateKinds",0)] ["gateKinds"]).isNone
+#guard (Circuit.scoreVector [("Echo",0),("Echo",1)] ["Echo"]).isNone
+#guard (Circuit.scoreVector [("Echo",0)] []).isNone
+#guard (Circuit.scoreVector [("",0)] [""]).isNone
+#guard Circuit.scoreVector [("gateKinds",37)] ["gateKinds"] == some [37]
 
 -- At this index the schoolbook circuit uses fewer NANDs, even though
 -- Transform has a better asymptotic source bound.

@@ -938,9 +938,10 @@ Without a binder, the row uses the unique shape `()`.
 
 [Standings](../SigabaNeo/Standings.lean) operates outside the trusted core.
 `Submission.score κ order` gives the exact vector of submitted NAND counts
-at the chosen index, in the given algorithm order. The optional `gateKinds`
-entry counts the gate kinds used across all algorithms. Missing or ambiguous
-objectives give no rank. A slower submission can still be a correct proof.
+at the chosen index, one integer per algorithm in the given order.
+An empty order, duplicate names or a missing requested algorithm give no
+rank. Ties preserve submission order. A slower submission can still be a
+correct proof.
 
 ## 11. What is not expressible
 

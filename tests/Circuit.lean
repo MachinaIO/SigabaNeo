@@ -116,7 +116,7 @@ def bounded : Node :=
   .parallel "i" 2 (.until "i" 3 {buf := "x", idx := {terms := [("i", 1)]}}
     (.copy {buf := "y"} {buf := "x"} "i"))
 
-#guard ((ExactWork.ofNode varying bounded).eval 4 (varying.sizeEnv 4)).work ==
+#guard (ExactWork.ofNode varying bounded).eval 4 (varying.sizeEnv 4) ==
     Program.exactWork varying 4 bounded (varying.sizeEnv 4)
 
 #guard (ExactWork.deferSteps schoolbook schoolbook.algorithms.head! 4).value ==
@@ -265,19 +265,15 @@ def Plus.columns : Impl Plus :=
 
 end Alt
 
--- The circuit-wide Component objective charges the largest actual instance of each definition,
--- including aliases and repeated calls, and skips bodies that execute zero times.
+-- Count every call at its actual arguments, including repeated uses of an alias.
+-- The zero-multiplicity term contributes no work.
 private def extraCalls : ExactWork.Formula :=
   .add (.sum "i" 3 (.steps ⟨Word.AddMod, Word.AddMod.columns⟩ [.add "i" 1]))
     (.add (.scale 17 (.steps ⟨Alt.Plus, Alt.Plus.columns⟩ [8]))
       (.scale 0 (.steps ⟨Word.MulMod, Word.MulMod.columns⟩ [64])))
 
-private def exampleComponents : Report.EnvInfo where
-  components := [{name := "AddMod", hash := "a"}, {name := "Plus", hash := "a"},
-    {name := "MulMod", hash := "b"}]
-
-#guard Report.uniqueComponents exampleComponents (extraCalls.eval 4 fun _ => 0) ==
-  [("a", ["AddMod", "Plus"], Word.AddMod.columns.steps [8])]
+#guard extraCalls.eval 4 (fun _ => 0) ==
+  ([1,2,3].map fun w => Word.AddMod.columns.steps [w]).sum + 17 * Word.AddMod.columns.steps [8]
 
 def twoMuls : Implementation := circuit "two multiplications"
   sizes

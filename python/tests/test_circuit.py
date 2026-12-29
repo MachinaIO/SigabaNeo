@@ -42,7 +42,7 @@ class FixedCost(unittest.TestCase):
         self.assertEqual(idle["submission"]["implementation"], checked["submission"]["implementation"])
         for report, gates in ((idle, 0), (checked, 1)):
             self.assertEqual(report["algorithms"], [{"name": "Echo", "work": gates}])
-            self.assertEqual(report["gateKinds"], gates)
+            self.assertNotIn("gateKinds", report)
 
     def test_bounded_gather_from_submitted_network(self):
         report = sigaba_circuit.generate(
@@ -61,11 +61,10 @@ class FixedCost(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         report = json.loads(run.stdout)
         self.assertEqual(report["unit"], "NAND")
-        self.assertEqual(report["gateKinds"], 1)
+        self.assertNotIn("gateKinds", report)
         self.assertNotIn("uniqueComponent", report)
-        self.assertIn("gateKinds = 1", sigaba_circuit.cost_text(report))
+        self.assertEqual(sigaba_circuit.cost_text(report), "Mix.work(1) = 37 NAND")
         self.assertEqual(report["algorithms"], [{"name": "Mix", "work": 14 + 23}])
-        self.assertIn("Mix.work(1) = 37 NAND", sigaba_circuit.cost_text(report))
 
 
 class Diff(unittest.TestCase):
@@ -117,12 +116,12 @@ class Diff(unittest.TestCase):
 class Score(unittest.TestCase):
     report = dict(schema="sigaba-exact-cost/1", errors=[], unit="NAND", backend="submitted",
                   submission=dict(theorem="Demo.Submission", problem="Demo.Task"), kappa=11,
-                  gateKinds=1, algorithms=[dict(name="Mul", work=2**300), dict(name="Add", work=3)])
+                  algorithms=[dict(name="Mul", work=2**300), dict(name="Add", work=3)])
 
     def test_large_integers_and_declaration_order(self):
-        order = ["Add", "Mul", "gateKinds"]
+        order = ["Add", "Mul"]
         result = sigaba_circuit.score(self.report, order)
-        self.assertEqual(result["values"], [3, 2**300, 1])
+        self.assertEqual(result["values"], [3, 2**300])
         other = dict(self.report, algorithms=self.report["algorithms"][::-1])
         self.assertEqual(result, sigaba_circuit.score(other, order))
         self.assertEqual(sigaba_circuit.score(other, ["Mul", "Add"])["values"], [2**300, 3])
@@ -133,17 +132,26 @@ class Score(unittest.TestCase):
             path.write_text(json.dumps(self.report))
             cmd = [str(REPO / "bin/sigaba"), "circuit", "score", str(path), "--json"]
             self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
-            result = subprocess.run([*cmd, "--order", "Mul, Add, gateKinds"], capture_output=True,
+            result = subprocess.run([*cmd, "--order", "Mul, Add"], capture_output=True,
                                     text=True, check=True)
-            self.assertEqual(json.loads(result.stdout)["values"], [2**300, 3, 1])
+            self.assertEqual(json.loads(result.stdout)["values"], [2**300, 3])
+
+    def test_only_algorithm_rows_can_contribute_to_the_score(self):
+        old = dict(self.report, gateKinds=1, uniqueComponent=17)
+        self.assertEqual(sigaba_circuit.score(old, ["Add"])["values"], [3])
+        for name in ("gateKinds", "uniqueComponent", "irSum"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "missing algorithms"):
+                sigaba_circuit.score(old, ["Add", name])
+        named = dict(self.report, algorithms=[dict(name="gateKinds", work=37)])
+        self.assertEqual(sigaba_circuit.score(named, ["gateKinds"])["values"], [37])
 
     def test_invalid_objectives_and_reports(self):
         for order in ([], ["Mul", "Mul"], ["Add", "Missing"]):
             with self.assertRaises(ValueError):
                 sigaba_circuit.score(self.report, order)
-        for change in (dict(unit="programSteps"), dict(backend="direct"), dict(gateKinds=0)):
+        for change in (dict(unit="programSteps"), dict(backend="direct")):
             with self.assertRaises(ValueError):
-                sigaba_circuit.score(dict(self.report, **change), ["Add", "gateKinds"])
+                sigaba_circuit.score(dict(self.report, **change), ["Add"])
 
 
 class SourceBuild(unittest.TestCase):
@@ -273,9 +281,8 @@ class Report(unittest.TestCase):
         [a] = report["algorithms"]
         self.assertEqual((a["work"], a["inputBits"]), (425496, 204))
         self.assertEqual(a["programCost"], 1 + report["descriptionLength"] + 204 + a["work"])
-        self.assertEqual(report["uniqueComponent"], 7050)
-        self.assertEqual(len(report["uniqueComponents"]), 2)
-        self.assertEqual(sum(t["steps"] for t in report["uniqueComponents"]), report["uniqueComponent"])
+        self.assertNotIn("uniqueComponent", report)
+        self.assertNotIn("uniqueComponents", report)
         text = sigaba_circuit.cost_text(report)
         self.assertIn("Mul.work(κ)", text)
         self.assertIn("MulAddMod.columns.steps([w])", text)

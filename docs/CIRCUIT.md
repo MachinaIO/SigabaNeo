@@ -7,15 +7,16 @@ lexicographically. The commands below read the same circuit family as the proof.
 ```sh
 bin/sigaba circuit cost --module SigabaNeoStd.Lattices.PKE.Regev \
   --submission SigabaNeo.Lattices.PKE.Regev --kappa 128 --json > regev-cost.json
-bin/sigaba circuit score regev-cost.json --order Enc,Dec,KeyGen,gateKinds --json
+bin/sigaba circuit score regev-cost.json --order Enc,Dec,KeyGen --json
 ```
 
 The first command produces `unit = NAND`, `backend = submitted`, an integer
 `work` for each named algorithm and the submission identity. The optional
 `--nand` flag requests the same report. The second command returns the ordered
 integer vector in `values`. Compare vectors only for the same problem, index
-and order. `gateKinds` is an optional whole-submission metric. It is one if
-any algorithm uses a NAND gate and zero for a wiring-only submission.
+and order. Each position names one algorithm and counts every installed
+NAND in that algorithm. A wiring-only algorithm scores zero. Only requested
+algorithms contribute to the vector. Unknown or repeated names are rejected.
 
 [Fixed problems](FIXED.md) store typed `Fixed.Circuit` values. Registry problems
 such as Regev and ExpLUT have named buffers, randomness and external oracles.
@@ -473,10 +474,9 @@ and arguments. The JSON schema `sigaba-exact-cost/1` uses `workExpr` and
 numeric evaluations, and `deferred.glue` and `deferred.calls` for unevaluated
 terms. Read counts as arbitrary-precision integers.
 
-The numeric `--steps` report also retains `uniqueComponent`, the sum of
-the largest single-call step count for each Component definition hash across
-all algorithms. Its breakdown is in `uniqueComponents`. These fields belong
-to source analysis. The submission objective uses the installed NAND counts.
+Every invocation contributes to the corresponding algorithm's work.
+The step functions are available for source analysis. Ranking uses only
+the NAND counts of the submitted algorithms.
 
 ## Asymptotic metrics
 

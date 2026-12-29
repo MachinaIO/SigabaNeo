@@ -20,8 +20,7 @@ class Once(argparse.Action):
 def add_objective(parser):
     parser.add_argument("--problem", required=True, action=Once, help="fully qualified DSL problem")
     parser.add_argument("--order", required=True, action=Once,
-                        help="comma-separated algorithm names in priority order, optionally including "
-                             "gateKinds (NAND)")
+                        help="comma-separated algorithm names in priority order")
     parser.add_argument("--kappa", required=True, action=Once, type=int,
                         help="positive index for comparing exact cost functions")
 

@@ -12,28 +12,32 @@ namespace SigabaNeo
 
 variable {P : Primitive} {R : Registry}
 
+/-- Resolve the requested names before evaluating any circuits. Every
+position is an algorithm, and the order is explicit when ranking. -/
+def Circuit.selectAlgorithms {α : Type} (name : α → String) (rows : List α)
+    (order : Option (List String)) : Option (List α) := do
+  let names := rows.map name
+  guard (names.Nodup && !names.contains "")
+  let some wanted := order | return rows
+  guard (!wanted.isEmpty && wanted.Nodup)
+  wanted.mapM fun n => rows.find? fun row => name row == n
+
+/-- Rank a report that already contains the per-algorithm counts. -/
+def Circuit.scoreVector (costs : List (String × Nat)) (order : List String) :
+    Option (List Nat) :=
+  (selectAlgorithms Prod.fst costs (some order)).map (List.map Prod.snd)
+
 /-- This is also the projection used by the CLI and the NanoClimb probe. -/
 def Circuit.networkCosts (g : Circuit.Implementation)
-    (network : Nat → String → Circuit.Direct.Plan) (κ : Nat) : List (String × Nat) :=
-  g.algorithms.map fun a => (a.name, (network κ a.name).work)
-
-def Circuit.gateKinds (costs : List (String × Nat)) : Nat :=
-  (costs.any fun e => e.2 > 0).toNat
-
-def Circuit.unambiguous (costs : List (String × Nat)) : Bool :=
-  let names := costs.map Prod.fst
-  names.Nodup && !names.contains "gateKinds" && !names.contains ""
-
-/-- An invalid order or a missing algorithm yields no rank. -/
-def Circuit.scoreVector (costs : List (String × Nat)) (order : List String) :
-    Option (List Nat) := do
-  guard (unambiguous costs && !order.isEmpty && order.Nodup)
-  order.mapM fun name =>
-    if name == "gateKinds" then some (gateKinds costs) else costs.lookup name
+    (network : Nat → String → Circuit.Direct.Plan) (κ : Nat) (order : Option (List String)) :
+    Option (List (String × Nat)) := do
+  let algorithms ← selectAlgorithms Algorithm.name g.algorithms order
+  return algorithms.map fun a => (a.name, (network κ a.name).work)
 
 def Submission.score (u : Submission P R) (κ : Nat) (order : List String) :
-    Option (List Nat) :=
-  Circuit.scoreVector (Circuit.networkCosts u.circuit u.network κ) order
+    Option (List Nat) := do
+  let costs ← Circuit.networkCosts u.circuit u.network κ (some order)
+  return costs.map Prod.snd
 
 /-- Evaluate each eligible entry once, then use lexicographic order on unbounded numbers. -/
 def byScore {α : Type*} (score : α → Option (List Nat)) (entries : List α) : List α :=

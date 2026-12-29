@@ -155,9 +155,8 @@ def cost_text(report: dict) -> str:
     if report["errors"]:
         return "\n".join(report["errors"])
     if report.get("unit") == "NAND":
-        rows = [f"{a['name']}.work({report['kappa']}) = {a['work']} NAND"
-                for a in report["algorithms"]]
-        return "\n".join(rows + [f"gateKinds = {report['gateKinds']}"])
+        return "\n".join(f"{a['name']}.work({report['kappa']}) = {a['work']} NAND"
+                         for a in report["algorithms"])
     lines = ["unit = programSteps"] + [f"{s['name']} = {_formula(s['expr'])}" for s in report["sizes"]]
     lines.append(f"descriptionLength = {report['descriptionLength']}")
     for row in report["algorithms"]:
@@ -175,8 +174,6 @@ def cost_text(report: dict) -> str:
         if "kappa" in report:
             lines.append(f"{name} at κ = {report['kappa']}    work = {row['work']}    "
                          f"programCost = {row['programCost']}")
-    if "uniqueComponent" in report:
-        lines.append(f"uniqueComponent({report['kappa']}) = {report['uniqueComponent']}")
     return "\n".join(lines)
 
 
@@ -301,7 +298,7 @@ def diff(old: dict | None, new: dict) -> dict:
 def parse_order(order: str) -> list[str]:
     names = [name.strip() for name in order.split(",")]
     if len(names) != len(set(names)) or any(not x or ":" in x or not x.isprintable() for x in names):
-        raise ValueError("--order expects distinct algorithm names or gateKinds")
+        raise ValueError("--order expects distinct algorithm names")
     return names
 
 
@@ -325,16 +322,11 @@ def score(report: dict, order: list[str]) -> dict:
         if not isinstance(row, dict):
             raise ValueError("malformed algorithm row")
         name, work = row.get("name"), row.get("work")
-        if not isinstance(name, str) or not name or name == "gateKinds" or name in costs:
+        if not isinstance(name, str) or not name or name in costs:
             raise ValueError(f"ambiguous algorithm name: {name!r}")
         if type(work) is not int or work < 0:
             raise ValueError(f"invalid NAND count for {name!r}")
         costs[name] = work
-    if "gateKinds" in order:
-        kinds = report.get("gateKinds")
-        if type(kinds) is not int or kinds != int(any(costs.values())):
-            raise ValueError("gateKinds must agree with the full list of NAND counts")
-        costs["gateKinds"] = kinds
     if missing := set(order) - costs.keys():
         raise ValueError(f"missing algorithms: {sorted(missing)}")
     return dict(submission=decl["theorem"], problem=decl["problem"], order=order,
@@ -1262,7 +1254,7 @@ def dispatch(argv: list[str]) -> tuple[int, dict]:
     dif.add_argument("--json", action="store_true")
     sco = sub.add_parser("score", help="select a lexicographic vector from submitted NAND costs")
     sco.add_argument("report", type=Path, help="JSON from circuit cost --submission ... --kappa N")
-    sco.add_argument("--order", required=True, help="algorithm names in priority order, optionally gateKinds")
+    sco.add_argument("--order", required=True, help="algorithm names in priority order")
     sco.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     if args.op == "cost":

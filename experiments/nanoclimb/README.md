@@ -18,7 +18,7 @@ python3 -B python/check_layout.py --project "$work/project"
 run="$work/run"
 python3 -B experiments/nanoclimb/init.py "$run" --project "$work/project" \
   --submission ExampleProject.EchoCopy --problem ExampleProject.Fixed \
-  --order Echo,gateKinds --kappa 128
+  --order Echo --kappa 128
 ncbin=${NANOCLIMB_BIN:-nanoclimb}
 "$ncbin" eval --cd "$run"
 ```
@@ -33,17 +33,17 @@ module have different names. Three arguments fix the objective for the run.
 Both [fixed circuits](../../docs/FIXED.md) and
 [registry submissions](../../docs/CIRCUIT.md) use the physical NAND counts
 of the submitted circuits. Each call to a named subcircuit contributes its
-expanded work. The optional `gateKinds` metric is one if any algorithm
-uses NAND and zero otherwise. Specify it last if desired.
+expanded work. Each entry in `--order` must name a declared algorithm.
+Only those algorithms are evaluated for the search objective.
 
 ```sh
 bin/sigaba circuit cost --module MODULE --submission THEOREM --kappa N --json > nand.json
-bin/sigaba circuit score nand.json --order Echo,gateKinds
+bin/sigaba circuit score nand.json --order Echo
 ```
 
 At κ = 128 the example has 129 selectors at 32 NAND gates each.
-Removing the loop changes the vector from `[4128, 1]` to `[32, 1]`.
-Replacing the redundant selector by wiring gives `[0, 0]`.
+Removing the loop changes the vector from `[4128]` to `[32]`.
+Replacing the redundant selector by wiring gives `[0]`.
 
 The CLI and the judge select the same integer vector. The evaluator compares
 it lexicographically, smaller first. NanoClimb receives numerical labels for
