@@ -11,7 +11,7 @@ packagesDir = "../.lake/packages"
 name = "SigabaNeo"
 path = ".."
 
-# PE contains the predicate-encryption project. Obfuscation contains its own primitives.
+# FE and Obfuscation contain primitives. PE contains the predicate-encryption project.
 [[lean_lib]]
 name = "AdvancedCryptography"
-globs = ["AdvancedCryptography", "PE.+", "Obfuscation.+"]
+globs = ["AdvancedCryptography", "FE", "FE.+", "PE.+", "Obfuscation.+"]

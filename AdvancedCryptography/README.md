@@ -1,8 +1,58 @@
 # AdvancedCryptography
 
-This package contains obfuscation primitives and a predicate-encryption project.
+This package contains functional encryption, obfuscation primitives and a predicate-encryption
+project.
 Build the core with `lake build` at the repository root, then run `lake build` in this
 directory. The packages share the core's dependencies (`packagesDir = "../.lake/packages"`).
+
+## Functional encryption
+
+Import [`FE`](FE.lean) for `SigabaNeo.Primitives.FE`. A problem specifies `Msg`, `Out`
+and a function class `Func ⊆ Msg → Out` at each security index κ. Randomized `setup`
+returns an encryption key `ek` and a master secret `msk`. Randomized `enc(ek, x)` and
+`keyGen(msk, f)` produce a ciphertext `ct` and a functional key `fsk`. Keys and ciphertexts
+are bit strings. Deterministic `dec(fsk, f, ct)` should return `f x`.
+
+The `publicKey : Bool` slot selects the adversary's initial input. In public-key mode
+(`true`) the adversary receives `encodeTuple [pw, ek]` and can encrypt locally. In
+secret-key mode (`false`) it receives `encodeTuple [pw, []]`. In both modes the challenger
+encrypts with `ek` once. There is no separate encryption oracle.
+
+Two [`FE.QueryBound`](FE/Params.lean) slots, `pre` and `post`, independently limit key
+requests before and after the challenge. Repeated requests count. Every algorithm
+receives the public word `pw` encoding the unary tuple `(κ, Qpre, Qpost)`.
+
+| Policy | Maximum queries in this phase | Public unary value Q |
+|---|---|---|
+| `.zero` | 0 | 0 |
+| `.apriori q` or `.aprioriConst n` | `q κ` or the constant `n` | The same limit |
+| `.growth t` | `⌊t.bound 0 κ⌋` | 0 |
+
+Use `.growth` for collusion resistance without giving the scheme an a priori limit.
+The game can enforce a polynomial limit such as `growth(κ ^ 3)` or a security target
+such as `growth(2 ^ κ)`.
+
+* **Correctness** bounds the decryption error on any chosen pair `(x, f)` by
+  `1 / correctness.t` in the [asymptotic DSL sense](../docs/DSL.md#51-forms).
+* **Adaptive indistinguishability** requires every function queried before or after the
+  challenge to agree on both challenge messages. A disagreement or excess request makes
+  the adversary inadmissible. `DecisionHard` compares cost with squared distinguishing
+  advantage at `indistinguishability.t`. Choose fixed-width messages if encryption reveals
+  message length.
+* **Sublinear compactness** bounds encryption cost including oracle charges and every
+  ciphertext length supported by setup followed by encryption with shared oracle history.
+  A single constant `c` bounds both by
+  `c · (κ + Qpre + Qpost + |bits x| + 1)^d · (S(κ) + 1)^γ`, where `0 ≤ γ < 1`.
+
+Encryption takes no function input, so `S(κ)` is the maximum description length
+`bitWidth (Func κ).Desc`. Use a bounded description space at each κ. The natural-number
+supremum returns zero for unbounded lengths. For polynomial-size classes, fix `γ` and
+`d` so the entire bound grows more slowly than `S`.
+
+The [regression tests](FE/Tests/FE.lean) check both key modes, adaptive queries and
+compactness. With one-bit messages, no a priori limits, `S(κ) = (κ + 2)^4 − 1`, `γ = 1/2`
+and `d = 1`, the bound is exactly `c · (κ + 2)^3`. Choosing `d = 2` would allow linear
+cost in `S`.
 
 ## Obfuscation
 
