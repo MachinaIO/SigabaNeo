@@ -279,6 +279,12 @@ are registered. The row product uses 256 lanes and 8,192 slots per limb.
 the modular sum for reduced operands, `2⁵¹ ≤ q < 2⁵⁷` and reciprocal
 `⌊2¹¹⁴/q⌋`. The word-level certificate itself does not need these restrictions.
 
+The `WordOps` rows and the coefficient operations `Rns.matrixScale` and
+`Rns.select` retain the single-thread ABI registered by mxx. In particular,
+`matrix_mul` computes the strided sum or gadget column described above.
+The native dense matrix kernels in mxx have different interfaces and
+are outside these profiles.
+
 The table conversions operate on 8,192 slots with 49,168 words per table,
 256 lanes per block and 16,896 bytes of dynamic shared memory. For the runtime
 port, a zero divisor is encoded as one. [`RuntimeTable.raw`](../SigabaNeoStd/Lattices/GPU/Circuit/RuntimeTable.lean)
@@ -298,6 +304,17 @@ Gaussian would have a different law. The preimage controller combines the
 original coin and digit tiles with host packing, CRT reconstruction and
 arithmetic in the negacyclic ring modulo `2^k - 1`. A rejected proposal maps
 to the implementation's zero key. The distribution includes that outcome.
+
+The [preimage controller](../SigabaNeoStd/Lattices/GPU/Circuit/Tiles/Controller.lean)
+batches all residual dot products together and all corrections together.
+For a stage with `P` polynomial products of degree `N` and `w = ⌈k/16⌉`
+digits per coefficient, the [layout](../SigabaNeoStd/Lattices/GPU/Circuit/Tiles/Ring.lean)
+fills consecutive lanes with digit pairs and invokes the unchanged CUDA
+entry `⌈P N² w² / 256⌉` times. Only the final block of each stage needs
+padding. Zero factors take the same lanes as other inputs.
+`preimageSample_count` proves the count including one coin call per tape
+byte. This is the mxx ExpLUT uniform-box profile.
+
 [The ExpLUT bridge](../AdvancedCryptography/PE/ExpLUT/GPU.lean) proves the
 encoded `keyGenLaw` equality and the independent `χT` matrix law for that
 project's dimensions. It makes no claim about other stages of the scheme.
@@ -374,21 +391,32 @@ done
 
 `--rebuild` regenerates every module and assembles each certified entry with
 `ptxas` in a temporary directory. `--export` writes a `kernels.json` and the
-actual single-entry bytes for the ABI-v1 bindings. Native kernels require
-their own descriptor layouts. [The device tests](../SigabaNeoStd/Lattices/GPU/cuda/test_gpu.py)
+actual single-entry bytes for the ABI-v1 bindings. In this export,
+`mxx.extract_coefficient` and `mxx.slice` select the two-limb `tfhe_extract`
+profiles. The native gather entries in the table use their own descriptors
+and are excluded from the ABI-v1 export.
+
+[The device tests](../SigabaNeoStd/Lattices/GPU/cuda/test_gpu.py)
 compare output bytes, status, guards and read-only data. They exercise
 both the complete nvcc module and the certified entry for multi-entry modules.
 The [test driver](../SigabaNeoStd/Lattices/GPU/cuda/gpu_driver.py) reuses
 pinned staging memory and a stream-ordered device allocation. It submits
 asynchronous transfers on a nonblocking stream and waits for an event at
-the readback boundary. The two ExpLUT tiles use only block-local indices,
-so increasing their grid size would make blocks overwrite each other.
-The [sampler tests](../SigabaNeoStd/Lattices/GPU/cuda/gpu_tiles.py) batch
-up to 128 independent tile calls in a CUDA graph with disjoint buffers.
-The graph owns its allocation and copies. Its download depends on every
-tile, and the graph releases the allocation after that download.
-The tests report kernel invocations and host submissions separately.
-On hosts whose CUDA driver cannot JIT PTX 9.1 the driver uses `ptxas`.
+the readback boundary. The transfer includes guards and read-only views
+to check for stray writes. Independent calls can share immutable inputs
+and have separate output and status views. Each split RNS phase reads
+the preceding output on the same stream. All four outputs are checked
+after one download.
+
+The two ExpLUT tiles use only block-local indices, so increasing their
+grid size would make blocks overwrite each other. The [sampler tests](../SigabaNeoStd/Lattices/GPU/cuda/gpu_tiles.py)
+stream up to 128 independent calls per CUDA graph. The graph owns its
+allocation and copies. Each kernel depends on the upload, the download
+depends on every writer, and the free follows the download. The driver
+retains only the most recent graph and releases it before resizing pinned
+memory. Tests report kernel invocations, host submissions and readbacks
+separately. The driver uses `ptxas` for all PTX 9.1 images so that drivers
+limited to PTX 9.0 can load them as cubins.
 The GPU must support the recorded targets, memory pools and cooperative launch.
 
 ### Provenance

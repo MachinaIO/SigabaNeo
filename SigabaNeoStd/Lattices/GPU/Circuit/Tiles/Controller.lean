@@ -46,27 +46,24 @@ def attempt (m : p.MSK) (f : p.Public) (v : p.Proposal) : p.Secret :=
   p.finish (p.shifted m v y) y
 
 def attemptPlan (m : p.MSK) (f : p.Public) (v : p.Proposal) : LaunchPlan p.Secret :=
-  (p.d.matVec (p.matrix p.host m f) v).bind fun u =>
+  (p.d.dots (p.matrix p.host m f) (fun _ => v)).bind fun u =>
     let y := p.target p.host m - u
-    (LaunchPlan.batch fun i : p.Row =>
-      p.d.matVec (p.trap p.host m i) (fun j => p.decompose y (i,j))).map fun c =>
-        p.finish (p.correctShort v c) y
+    (p.d.dots (fun iw : p.Row × p.Small => p.trap p.host m iw.1 iw.2)
+      (fun iw j => p.decompose y (iw.1,j))).map fun c =>
+        p.finish (p.correctShort v (fun i w => c (i,w))) y
 
 theorem attempt_exact (m : p.MSK) (f : p.Public) (v : p.Proposal) :
     (p.attemptPlan m f v).eval = p.attempt m f v := by
-  rw [attemptPlan,LaunchPlan.eval,p.d.matVec_exact]
-  simp only [LaunchPlan.eval_map,LaunchPlan.eval,p.d.matVec_exact]
+  rw [attemptPlan,LaunchPlan.eval,p.d.dots_exact,LaunchPlan.eval_map,p.d.dots_exact]
   rfl
 
-def products := Fintype.card p.Row * Fintype.card p.Short +
-  Fintype.card p.Row * p.mb * p.d.k
+def digitCalls := p.d.calls (Fintype.card p.Row * Fintype.card p.Short) +
+  p.d.calls (Fintype.card p.Row * p.mb * p.d.k)
 
 theorem attempt_count (m : p.MSK) (f : p.Public) (v : p.Proposal) (w : Artifact → ℕ) :
-    (p.attemptPlan m f v).count w = p.products*p.d.calls*w explutDigitArt := by
-  rw [attemptPlan,LaunchPlan.count,p.d.matVec_count]
-  simp only [LaunchPlan.count_map,LaunchPlan.count,p.d.matVec_count,Finset.sum_const,Finset.card_univ,
-    smul_eq_mul,products,Small,Digit,Fintype.card_fin]
-  ring
+    (p.attemptPlan m f v).count w = p.digitCalls*w explutDigitArt := by
+  rw [attemptPlan,LaunchPlan.count,p.d.dots_count,LaunchPlan.count_map,p.d.dots_count]
+  simp only [digitCalls,Small,Digit,Fintype.card_prod,Fintype.card_fin,Nat.add_mul]
 
 def secret (e : Env p.ports) : p.MSK :=
   p.d.unpack (ι := p.Master) (e.get .here).data
@@ -96,7 +93,7 @@ def preimageSampleGPU : Controller p.ports p.results where
 
 theorem preimageSample_count (e : Env p.ports) (b : ByteArray) (w : Artifact → ℕ) :
     (p.preimageSampleGPU.program e b).count w = bytesFor p.bits*w explutCoinArt +
-      p.products*p.d.calls*w explutDigitArt := by
+      p.digitCalls*w explutDigitArt := by
   simp only [preimageSampleGPU,LaunchPlan.count,LaunchPlan.count_map,drawBits,readCoins_count,
     attempt_count]
 

@@ -30,16 +30,12 @@ abbrev Scalar := ZMod d.q
 abbrev Poly := Negacyclic d.Scalar d.degree
 
 def width := (d.k+15)/16
-def tiles := (d.width+255)/256
-def calls := d.degree * (d.degree * (d.width * d.tiles))
 
 theorem width_bound (x : d.Scalar) : x.val < 65536^d.width := by
   change x.val < (2^16)^d.width
   rw [← pow_mul]
   exact (x.val_lt.trans d.upper).trans_le
     (Nat.pow_le_pow_right (by decide) (by unfold width; omega))
-
-theorem locate (j : Fin d.width) : j.val/256 < d.tiles := by unfold tiles; omega
 
 end RingSpec
 end SigabaNeo.Lattices.GPU.Tiles

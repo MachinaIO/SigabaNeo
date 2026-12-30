@@ -1,16 +1,50 @@
 import SigabaNeoStd.Lattices.GPU.Circuit.Tiles.RingSpec
 import SigabaNeoStd.Lattices.GPU.Circuit.Tiles.Multiply
+import SigabaNeoStd.Encode.Positions
 
 namespace SigabaNeo.Lattices.GPU.Tiles
-open Fixed Hardware Cslib
+open Fixed Hardware Cslib Encode
 open Fixed.Unsigned (Word Context Flag)
 
 set_option maxHeartbeats 1400000
 set_option maxRecDepth 16384
 
-/-! The fixed-width digit schedule from mxx. Each row broadcasts a
-single digit. The right operand is split into groups of 256 digits and
-zero padded. The controller combines both output planes before shifting. -/
+/-! Independent products occupy consecutive lanes in the 256-thread
+mxx digit kernel. Only the last tile in a batch can have unused lanes.
+The layout and number of invocations depend only on the public shape. -/
+
+section Batch
+variable {ι : Type} {n : ℕ} (slot : ι ≃ Fin n)
+
+private def tilePlane (f : ι → UInt16) (b : ℕ) : Plane := fun l =>
+  if h : 256*b + l < n then
+    f (slot.symm ⟨_,h⟩)
+  else 0
+
+private theorem tilePlane_at (f : ι → UInt16) (i : ι) :
+    tilePlane slot f ((slot i).val / 256)
+      ((slot i).val % 256) = f i := by
+  have h := (slot i).isLt
+  simp [tilePlane,Nat.div_add_mod,h]
+
+def packedProducts (f : ι → UInt16 × UInt16) : LaunchPlan (ι → ℕ) :=
+  (LaunchPlan.batch fun b : Fin ((n+255)/256) =>
+    multiply (tilePlane slot (fun i => (f i).1) b) (tilePlane slot (fun i => (f i).2) b)).map fun z i =>
+      let t := slot i
+      z ⟨t.val/256,by omega⟩ ⟨t.val%256,by omega⟩
+
+theorem packedProducts_exact (f : ι → UInt16 × UInt16) (i : ι) :
+    (packedProducts slot f).eval i = (f i).1.toNat * (f i).2.toNat := by
+  rw [packedProducts,LaunchPlan.eval_map,LaunchPlan.eval]
+  dsimp only
+  rw [multiply_exact,tilePlane_at,tilePlane_at]
+
+theorem packedProducts_count (f : ι → UInt16 × UInt16) (w : Artifact → ℕ) :
+    (packedProducts slot f).count w = ((n+255)/256) * w explutDigitArt := by
+  rw [packedProducts,LaunchPlan.count_map,LaunchPlan.count]
+  simp [multiply_count]
+
+end Batch
 
 def digit (x i : ℕ) := UInt16.ofNat (x / 65536^i)
 
@@ -31,85 +65,71 @@ theorem expand (n x : ℕ) (hx : x < 65536^n) :
 namespace RingSpec
 variable (d : RingSpec)
 
-def leftPlane (x : d.Scalar) (i : Fin d.width) : Plane := fun _ => digit x.val i
-def rightPlane (y : d.Scalar) (t : Fin d.tiles) : Plane := fun j => digit y.val (256*t.val+j)
-
-theorem padding (y : d.Scalar) (t : Fin d.tiles) (j : Fin 256) (h : d.width ≤ 256*t.val+j.val) :
-    d.rightPlane y t j = 0 := by
-  have hl := (d.width_bound y).trans_le (Nat.pow_le_pow_right (by decide) h)
-  rw [rightPlane,digit,Nat.div_eq_of_lt hl]
-  rfl
-
-abbrev Row := Fin d.width × Fin d.tiles
-abbrev Results := d.Row → Fin 256 → ℕ
-
-def collect (out : d.Results) : d.Scalar :=
-  ∑ i : Fin d.width, ∑ j : Fin d.width,
-    (out (i,⟨j.val/256,d.locate j⟩) ⟨j.val%256,by omega⟩ : d.Scalar) * 65536^(i.val+j.val)
-
-def scalarProduct (x y : d.Scalar) : LaunchPlan d.Scalar :=
-  (LaunchPlan.batch (fun it : d.Row => multiply (d.leftPlane x it.1) (d.rightPlane y it.2))).map
-    d.collect
-
 theorem expand_scalar (x : d.Scalar) :
     (∑ i : Fin d.width, ((digit x.val i).toNat : d.Scalar) * 65536^i.val) = x := by
   have h := congrArg (fun a : ℕ => (a : d.Scalar)) (expand _ _ (d.width_bound x))
   push_cast at h
   rwa [ZMod.natCast_zmod_val] at h
 
-theorem scalarProduct_exact (x y : d.Scalar) : (d.scalarProduct x y).eval = x*y := by
+def collectScalar (z : Fin d.width → Fin d.width → ℕ) : d.Scalar :=
+  ∑ i, ∑ j, (z i j : d.Scalar) * 65536^(i.val+j.val)
+
+theorem collectScalar_exact (x y : d.Scalar) :
+    d.collectScalar (fun i j => (digit x.val i).toNat * (digit y.val j).toNat) = x*y := by
   calc
     _ = (∑ i : Fin d.width, ((digit x.val i).toNat : d.Scalar) * 65536^i.val) *
         (∑ i : Fin d.width, ((digit y.val i).toNat : d.Scalar) * 65536^i.val) := by
-      rw [scalarProduct,LaunchPlan.eval_map,LaunchPlan.eval,collect,Finset.sum_mul]
+      rw [collectScalar,Finset.sum_mul]
       refine Finset.sum_congr rfl (fun i _ => ?_)
       rw [Finset.mul_sum]
       refine Finset.sum_congr rfl (fun j _ => ?_)
-      dsimp only
-      rw [multiply_exact,leftPlane,rightPlane,Nat.div_add_mod,Nat.cast_mul,pow_add]
+      rw [Nat.cast_mul,pow_add]
       ring
     _ = _ := by rw [d.expand_scalar,d.expand_scalar]
 
-theorem scalarProduct_count (x y : d.Scalar) (w : Artifact → ℕ) :
-    (d.scalarProduct x y).count w = d.width*d.tiles*w explutDigitArt := by
-  rw [scalarProduct,LaunchPlan.count_map,LaunchPlan.count]
-  simp [multiply_count,Row]
+abbrev Lane := Fin d.degree × Fin d.degree × Fin d.width × Fin d.width
 
-def ringProduct (x y : d.Poly) : LaunchPlan d.Poly :=
-  (LaunchPlan.batch fun ij : Fin d.degree × Fin d.degree =>
-    d.scalarProduct (rotMatrix x.coeffs ij.1 ij.2) (y.coeffs ij.2)).map fun terms =>
-      Negacyclic.ofCoeffs fun i => ∑ j, terms (i,j)
+def factors (x y : d.Poly) : d.Lane → UInt16 × UInt16
+  | (i,j,a,b) => (digit (rotMatrix x.coeffs i j).val a, digit (y.coeffs j).val b)
 
-theorem ringProduct_exact (x y : d.Poly) : (d.ringProduct x y).eval = x*y := by
+def collectPoly (z : d.Lane → ℕ) : d.Poly :=
+  Negacyclic.ofCoeffs fun i => ∑ j, d.collectScalar fun a b => z (i,j,a,b)
+
+theorem collectPoly_exact (x y : d.Poly) :
+    d.collectPoly (fun t => (d.factors x y t).1.toNat * (d.factors x y t).2.toNat) = x*y := by
   apply Negacyclic.coeffs_injective
   funext i
-  rw [ringProduct,LaunchPlan.eval_map,LaunchPlan.eval]
-  simp only [scalarProduct_exact,Negacyclic.coeffs_mul,
+  simp only [collectPoly,factors,collectScalar_exact,Negacyclic.coeffs_mul,
     negacyclicMul,Matrix.mulVec,dotProduct]
 
-theorem ringProduct_count (x y : d.Poly) (w : Artifact → ℕ) :
-    (d.ringProduct x y).count w = d.calls*w explutDigitArt := by
-  rw [ringProduct,LaunchPlan.count_map,LaunchPlan.count]
-  simp [scalarProduct_count,calls,mul_assoc]
+variable {ι κ : Type} [Enum ι] [Enum κ] [DecidableEq ι] [DecidableEq κ] [Fintype κ]
 
-def matVec {ι κ : Type} [Fintype ι] [Fintype κ] (A : ι → κ → d.Poly) (v : κ → d.Poly) :
-    LaunchPlan (ι → d.Poly) :=
-  (LaunchPlan.batch fun ik : ι × κ => d.ringProduct (A ik.1 ik.2) (v ik.2)).map
-    fun terms i => ∑ j, terms (i,j)
+private def pairIndex {α β : Type} {m n : ℕ} (a : α ≃ Fin m) (b : β ≃ Fin n) :
+    α × β ≃ Fin (m*n) :=
+  (Equiv.prodCongr a b).trans finProdFinEquiv
 
-variable {ι κ : Type} [Fintype ι] [Fintype κ]
+/-- A batch of independent dot products. Combine the row and column indices
+arithmetically so the layout never enumerates the Cartesian product of lanes. -/
+def dots (A B : ι → κ → d.Poly) : LaunchPlan (ι → d.Poly) :=
+  let coeff := Equiv.refl (Fin d.degree)
+  let digits : Fin d.width × Fin d.width ≃ Fin (d.width*d.width) := finProdFinEquiv
+  let slot := pairIndex (Enum.positions ι) (pairIndex (Enum.positions κ)
+    (pairIndex coeff (pairIndex coeff digits)))
+  (packedProducts slot fun t => d.factors (A t.1 t.2.1) (B t.1 t.2.1) t.2.2).map
+    fun z i => ∑ j, d.collectPoly fun t => z (i,j,t)
 
-theorem matVec_exact (A : ι → κ → d.Poly) (v : κ → d.Poly) :
-    (d.matVec A v).eval = fun i => ∑ j, A i j * v j := by
-  rw [matVec,LaunchPlan.eval_map,LaunchPlan.eval]
-  simp only [ringProduct_exact]
+theorem dots_exact (A B : ι → κ → d.Poly) :
+    (d.dots A B).eval = fun i => ∑ j, A i j * B i j := by
+  rw [dots,LaunchPlan.eval_map]
+  simp only [packedProducts_exact,collectPoly_exact]
 
-theorem matVec_count (A : ι → κ → d.Poly) (v : κ → d.Poly) (w : Artifact → ℕ) :
-    (d.matVec A v).count w =
-      Fintype.card ι * Fintype.card κ * d.calls * w explutDigitArt := by
-  rw [matVec,LaunchPlan.count_map,LaunchPlan.count]
-  simp [ringProduct_count,mul_assoc]
+def calls (products : ℕ) := (products*d.degree*d.degree*d.width*d.width + 255)/256
+
+theorem dots_count [Fintype ι] (A B : ι → κ → d.Poly) (w : Artifact → ℕ) :
+    (d.dots A B).count w =
+      d.calls (Fintype.card ι * Fintype.card κ) * w explutDigitArt := by
+  rw [dots,LaunchPlan.count_map,packedProducts_count]
+  simp [calls,Enum.length_eq_card,Nat.mul_assoc]
 
 end RingSpec
-
 end SigabaNeo.Lattices.GPU.Tiles

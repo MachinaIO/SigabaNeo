@@ -67,8 +67,9 @@ class Buffers:
         return at
 
     def append(self, inputs, sizes, coins, *, params=(), clear=False, scratch=0,
-               initial_status=0, status=0, native=None):
+               initial_status=0, status=0, native=None, shared=()):
         src = self.views(inputs)
+        src.extend(shared)
         dst = self.views(((b"\0" if clear else b"\x5b") * n for n in sizes), True)
         self.results.append(dst)
         if native:
@@ -82,7 +83,7 @@ class Buffers:
         for start, views in self.fixups:
             for i, (offset, size) in enumerate(views):
                 struct.pack_into("<QQ", self.data, start + 16*i, base + offset, size)
-        return bytes(self.data)
+        return self.data
 
     def verify(self, name, raw):
         for at, status in self.statuses:
@@ -92,7 +93,8 @@ class Buffers:
         if self.data != raw:
             i = next(i for i, (x, y) in enumerate(zip(raw, self.data, strict=True)) if x != y)
             raise AssertionError(f"{name}, byte {i} of guarded batch, got {raw[i]}, expected {self.data[i]}")
-        return [tuple(raw[at:at+size] for at, size in outputs) for outputs in self.results]
+        # Results outlive this submission and must not alias the pinned slab.
+        return [tuple(bytes(raw[at:at+size]) for at, size in outputs) for outputs in self.results]
 
 
 def argv(args):
@@ -119,7 +121,7 @@ class Driver:
         self.modules = {}
         self.functions = {}
         self.symbols = {}
-        self.count = self.submissions = 0
+        self.count = self.submissions = self.readbacks = 0
         for mod in MANIFEST["modules"]:
             ptx = lean_module(mod)
             for item in mod["entries"]:
@@ -165,10 +167,12 @@ class Driver:
         capacity = 1 << (size - 1).bit_length()
         self.call("cuMemAllocHost_v2", ct.byref(self.host), SIZE(capacity))
         self.buffers.callback(self.call, "cuMemFreeHost", self.host)
+        self.staging = memoryview((ct.c_uint8 * capacity).from_address(self.host.value)).cast("B")
+        self.buffers.callback(self.staging.release)
         self.base = None
         self.capacity = capacity
 
-    def function(self, name, standalone):
+    def function(self, name, standalone=False):
         key = (name, standalone)
         if key in self.functions:
             return self.functions[key]
@@ -200,10 +204,10 @@ class Driver:
             self.call("cuGraphExecDestroy", self.graph)
             self.graph_key = None
 
-    def _tile_graph(self, func, block, offsets, n):
+    def _batch_graph(self, calls, shape, block, shared, n):
         # Stream capture owns the whole device lifetime. All nodes depend
         # on the upload. The download in turn depends on every writer.
-        key = (func.value, block, offsets, n)
+        key = (tuple((func.value, row) for func, row in calls), shape, block, shared, n)
         if self.graph_key == key:
             return self.graph_base
         self._discard_graph()
@@ -217,10 +221,10 @@ class Driver:
                       ct.byref(graph), ct.byref(deps), ct.byref(count))
             if status.value != 1 or count.value == 0:
                 raise RuntimeError("no captured upload")
-            leaves = (PTR * len(offsets))()
-            for i, row in enumerate(offsets):
+            leaves = (PTR * len(calls))()
+            for i, (func, row) in enumerate(calls):
                 args = [U64(base.value + at) for at in row]
-                node = KernelNode(func, (1, 1, 1), (block, 1, 1), 0, argv(args), None)
+                node = KernelNode(func, shape, (block, 1, 1), shared, argv(args), None)
                 self.call("cuGraphAddKernelNode", ct.byref(leaves, i*ct.sizeof(PTR)),
                           graph, deps, count, ct.byref(node))
             self.call("cuStreamUpdateCaptureDependencies", self.stream, leaves, SIZE(len(leaves)), 1)
@@ -243,22 +247,28 @@ class Driver:
     def _readback(self):
         self.call("cuEventRecord", self.ready, self.stream)
         self.call("cuEventSynchronize", self.ready)
+        self.readbacks += 1
 
-    def _run(self, name, buffers, offsets, *, block, grid=1, standalone=False, shared=0,
-             cooperative=False, native=None):
-        func = self.function(name, standalone)
+    def submit(self, name, buffers, calls, *, block, grid=1, shared=0,
+               cooperative=False, native=None, ordered=False):
+        """Submit one guarded transfer round trip. Keep dependencies on the stream."""
         if cooperative:
-            blocks = ct.c_int()
-            self.call("cuOccupancyMaxActiveBlocksPerMultiprocessor", ct.byref(blocks), func,
-                      block, SIZE(shared))
-            if grid > self.sms.value * blocks.value:
-                raise RuntimeError(f"{name} requires {grid} concurrently resident CTAs")
+            for func, _ in calls:
+                blocks = ct.c_int()
+                self.call("cuOccupancyMaxActiveBlocksPerMultiprocessor", ct.byref(blocks), func,
+                          block, SIZE(shared))
+                if grid > self.sms.value * blocks.value:
+                    raise RuntimeError(f"{name} requires {grid} concurrently resident CTAs")
         n = len(buffers.data)
         self.reserve(n)
-        if len(offsets) > 1:
-            base = self._tile_graph(func, block, offsets, n)
-            ct.memmove(self.host, buffers.encode(base), n)
+        shape = (grid, 1, 1) if isinstance(grid, int) else grid
+        # Graph nodes are independent ABI calls. Cooperative grids need
+        # concurrent residency, and dependent phases need stream ordering.
+        if len(calls) > 1 and not (ordered or cooperative or native):
+            base = self._batch_graph(calls, shape, block, shared, n)
+            self.staging[:n] = buffers.encode(base)
             self.call("cuGraphLaunch", self.graph, self.stream)
+            self.submissions += 1
         else:
             if self.base is None:
                 ptr = U64()
@@ -266,40 +276,43 @@ class Driver:
                 self.buffers.callback(self.call, "cuMemFreeAsync", ptr, self.stream)
                 self.base = ptr
             base = self.base.value
-            if native:
-                args = native(*([base + at for at in row] for row in offsets[0]))
-            else:
-                args = [U64(base + at) for at in offsets[0]]
-            ct.memmove(self.host, buffers.encode(base), n)
-            shape = (grid, 1, 1) if isinstance(grid, int) else grid
-            launch = (func, *shape, block, 1, 1, shared, self.stream, argv(args))
+            self.staging[:n] = buffers.encode(base)
             self.call("cuMemcpyHtoDAsync_v2", self.base, self.host, SIZE(n), self.stream)
             try:
-                if cooperative:
-                    self.call("cuLaunchCooperativeKernel", *launch)
-                else:
-                    self.call("cuLaunchKernel", *launch, None)
+                for func, row in calls:
+                    if native:
+                        args = native(*([base + at for at in group] for group in row))
+                    else:
+                        args = [U64(base + at) for at in row]
+                    launch = (func, *shape, block, 1, 1, shared, self.stream, argv(args))
+                    if cooperative:
+                        self.call("cuLaunchCooperativeKernel", *launch)
+                    else:
+                        self.call("cuLaunchKernel", *launch, None)
                 self.call("cuMemcpyDtoHAsync_v2", self.host, self.base, SIZE(n), self.stream)
             except BaseException:
                 self._readback()
                 raise
+            self.submissions += len(calls)
         self._readback()
-        self.count += len(offsets)
-        self.submissions += 1
-        return buffers.verify(name, ct.string_at(self.host, n))
+        self.count += len(calls)
+        return buffers.verify(name, self.staging[:n])
 
     def launch(self, name, params, inputs, sizes, *, coins=b"", status=0, block=1, grid=1,
-               standalone=False, initial_status=0, shared=0, scratch=0, cooperative=False,
-               native=None, clear=False):
+               initial_status=0, shared=0, scratch=0, cooperative=False, native=None, clear=False):
         buffers = Buffers()
         args = buffers.append(inputs, sizes, coins, params=params, status=status, clear=clear,
                               initial_status=initial_status, scratch=scratch, native=native)
-        return self._run(name, buffers, (args,), block=block, grid=grid, standalone=standalone,
-                         shared=shared, cooperative=cooperative, native=native)[0]
+        return self.submit(name, buffers, [(self.function(name), args)], block=block, grid=grid,
+                           shared=shared, cooperative=cooperative, native=native)[0]
 
-    def tiles(self, name, requests, sizes, block):
+    def batch(self, name, requests, sizes, *, block=1, grid=1, shared_inputs=()):
+        """Share read-only trailing views across independent calls."""
         requests = iter(requests)
+        func = self.function(name)
         while chunk := tuple(islice(requests, 128)):
             buffers = Buffers()
-            offsets = tuple(buffers.append(inputs, sizes, coins) for inputs, coins in chunk)
-            yield from self._run(name, buffers, offsets, block=block)
+            shared = buffers.views(shared_inputs)
+            calls = [(func, buffers.append(inputs, sizes, coins, params=params, shared=shared))
+                     for params, inputs, coins in chunk]
+            yield from self.submit(name, buffers, calls, block=block, grid=grid)

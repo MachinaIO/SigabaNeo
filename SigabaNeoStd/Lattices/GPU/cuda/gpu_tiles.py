@@ -7,13 +7,14 @@ including zero factors and the padding of the last group of 256 lanes.
 
 import struct
 from dataclasses import dataclass
+from itertools import islice, product
 
 
 def _draw(gpu, bits, tape):
     if len(tape) != (bits + 7) // 8:
         raise ValueError("wrong number of coin bytes")
-    requests = (((), bytes([b])) for b in tape)
-    buf = b"".join(out for (out,) in gpu.tiles("explut_coin_tile", requests, [1], block=1))
+    requests = (((), (), bytes([b])) for b in tape)
+    buf = bytes(out[0] for (out,) in gpu.batch("explut_coin_tile", requests, [1]))
     return int.from_bytes(buf, "little") % (1 << bits)
 
 
@@ -29,34 +30,40 @@ _Q0, _Q1 = 65537, 786433
 _INV = pow(_Q0, -1, _Q1)
 
 
-def _scalar_products(gpu, k, pairs):
+def _scalar_products(gpu, k, pairs, count):
+    """Stream digit pairs in row-major order, padding only the final CTA."""
     n = (k + 15) // 16
-    blocks = (n + 255) // 256
+    digits = struct.Struct(f"<{n}H")
+    q = (1 << k) - 1
+
+    def digit_pairs():
+        for _, (x, y) in zip(range(count), pairs, strict=True):
+            xs = digits.unpack(x.to_bytes(digits.size, "little"))
+            ys = digits.unpack(y.to_bytes(digits.size, "little"))
+            yield from product(xs, ys)
 
     def requests():
-        for x, y in pairs:
-            padded = y.to_bytes(blocks * 512, "little")
-            for i in range(n):
-                left = struct.pack("<H", (x >> (16*i)) & 65535) * 256
-                for j in range(0, n, 256):
-                    yield (left, padded[2*j:2*j+512]), b""
+        lanes = digit_pairs()
+        while tile := tuple(islice(lanes, 256)):
+            plane = struct.Struct(f"<{len(tile)}H")
+            inputs = tuple(plane.pack(*values).ljust(512, b"\0") for values in zip(*tile))
+            yield (), inputs, b""
 
-    total = 0
-    for idx, (a, b) in enumerate(gpu.tiles("explut_digit_mul", requests(), [1024, 1024], block=256)):
-        i, tile = divmod(idx % (n*blocks), blocks)
-        j = tile * 256
-        for lane in range(min(256, n - j)):
-            u = struct.unpack_from("<I", a, 4*lane)[0]
-            v = struct.unpack_from("<I", b, 4*lane)[0]
+    pos = total = 0
+    for a, b in gpu.batch("explut_digit_mul", requests(), [1024, 1024], block=256):
+        lanes = min(256, count*n*n - pos)
+        for u, v in zip(struct.unpack_from(f"<{lanes}I", a), struct.unpack_from(f"<{lanes}I", b)):
+            i, j = divmod(pos % (n*n), n)
             digit = u + _Q0 * (((v - u) * _INV) % _Q1)
-            total += digit << (16 * (i + j + lane))
-        if i == n-1 and tile == blocks-1:
-            yield total % ((1 << k) - 1)
-            total = 0
+            total += digit << (16 * (i + j))
+            pos += 1
+            if pos % (n*n) == 0:
+                yield total % q
+                total = 0
 
 
 def scalar_product(gpu, k, x, y):
-    (value,) = _scalar_products(gpu, k, [(x, y)])
+    (value,) = _scalar_products(gpu, k, [(x, y)], 1)
     return value
 
 
@@ -87,10 +94,14 @@ class Preimage:
         return self.rows * (self.mb + 2*self.address*self.cols) + self.cols
 
     @property
+    def _master_prefix(self):
+        return 2*(self.mb + self.k) + 2*self.address*2*self.cols
+
+    @property
     def master_size(self):
         # B, H, a, A0, Ain, Aaut, d, T
         tensor = 2*self.cols*self.k
-        return (2*(self.mb + self.k) + 2*self.address*2*self.cols +
+        return (self._master_prefix +
                 self.layers*self.cols + 2*self.cols +
                 (self.layers + self.address)*tensor*2*self.cols + 2 + self.mb*self.k)
 
@@ -110,15 +121,17 @@ class Preimage:
 
         return [tuple(coeff(width*(self.degree*i+j)) for j in range(self.degree)) for i in range(count)]
 
-    def _dot(self, gpu, pairs):
+    def _dots(self, gpu, rows, count, width):
         q, n = self.q, self.degree
         coeffs = ((a[i-j] if i >= j else (-a[i-j]) % q, b[j])
-                  for a, b in pairs for i in range(n) for j in range(n))
-        result = [0] * n
-        for t, value in enumerate(_scalar_products(gpu, self.k, coeffs)):
-            i = t // n % n
-            result[i] = (result[i] + value) % q
-        return result
+                  for pairs in rows for a, b in pairs for i in range(n) for j in range(n))
+        products = _scalar_products(gpu, self.k, coeffs, count*width*n*n)
+        for _ in range(count):
+            result = [0] * n
+            for _ in range(width):
+                for i in range(n):
+                    result[i] = (result[i] + sum(next(products) for _ in range(n))) % q
+            yield result
 
     def _sigma(self, i, x):
         n, q = self.degree, self.q
@@ -148,22 +161,37 @@ class Preimage:
             yield evaluated[c] if i == 0 else zero
 
     def sample(self, gpu, master, evaluated, tape):
-        m = self._unpack(master, self.master_size, self.k)
+        # Skip the a, A0, Ain and Aaut fields entirely. In particular, the
+        # two unused tensors can be much larger than the active rows.
+        width = self.k*self.degree
+        if master < 0 or master.bit_length() > width*self.master_size:
+            raise ValueError("input exceeds port width")
+        prefix = self._master_prefix
+        suffix = 2 + self.mb*self.k
+        m = self._unpack(master & ((1 << (width*prefix)) - 1), prefix, self.k)
+        m.extend(self._unpack(master >> (width*(self.master_size-suffix)), suffix, self.k))
         f = self._unpack(evaluated, 2*self.cols, self.k)
         bits = _draw(gpu, self.box*self.degree*self.short, tape)
         v = self._unpack(bits, self.short, self.box, 1 << (self.box - 1))
         z = []
-        for i in range(self.rows):
+        rows = (zip(self._row(i, m, f), v, strict=True) for i in range(self.rows))
+        for i, row in enumerate(self._dots(gpu, rows, self.rows, self.short)):
             y = m[-self.mb*self.k-2] if i == 0 else (0,)*self.degree
-            row = self._dot(gpu, zip(self._row(i, m, f), v, strict=True))
             y = tuple((u-t) % self.q for u, t in zip(y, row, strict=True))
             z.append([tuple((u >> j) & 1 for u in y) for j in range(self.k)])
+
+        def corrections():
+            for i in range(self.rows):
+                for w in range(self.mb):
+                    ts = (self._sigma(i, m[(w-self.mb)*self.k+c]) for c in range(self.k))
+                    yield zip(ts, z[i], strict=True)
+
+        updates = self._dots(gpu, corrections(), self.rows*self.mb, self.k)
         key = []
         for i in range(self.rows):
             for w in range(self.mb):
                 index = i*self.mb + w
-                ts = (self._sigma(i, m[(w-self.mb)*self.k+c]) for c in range(self.k))
-                row = self._dot(gpu, zip(ts, z[i], strict=True))
+                row = next(updates)
                 v[index] = tuple((u+t) % self.q for u, t in zip(v[index], row, strict=True))
                 key.extend(v[index])
             for a in z[i]:

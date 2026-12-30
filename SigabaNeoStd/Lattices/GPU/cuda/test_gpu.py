@@ -10,7 +10,7 @@ import sys
 import traceback
 
 from check_gpu import ROOT, digest
-from gpu_driver import Driver, MASK, U64, words
+from gpu_driver import Buffers, Driver, MASK, U64, words
 from gpu_tiles import Preimage, scalar_product, trapdoor
 
 
@@ -31,6 +31,27 @@ class TestDriver(Driver):
                 raise AssertionError(f"{name}, output {slot}, byte {i}, "
                                      f"got {actual[i]}, expected {ref[i]}")
 
+    def check_images(self, params, inputs, cases, *, grid=1, block=1, shared=0,
+                     cooperative=False, scratch=0, initial_status=0xFFFFFFFF):
+        """Test full modules and isolated entries with the same read-only inputs."""
+        buffers = Buffers()
+        src = buffers.views(inputs)
+        calls, expected = [], []
+        for name, indices, values in cases:
+            args = [src[i] for i in indices]
+            ref = values if isinstance(values, bytes) else words(values)
+            for standalone in (False, True):
+                row = buffers.append((), [len(ref)], b"", params=params, shared=args,
+                                     initial_status=initial_status, scratch=scratch)
+                calls.append((self.function(name, standalone), row))
+                expected.append((ref,))
+        before = self.readbacks
+        results = self.submit(cases[0][0], buffers, calls, block=block, grid=grid,
+                              shared=shared, cooperative=cooperative)
+        assert self.readbacks - before == 1
+        for i, (actual, ref) in enumerate(zip(results, expected, strict=True)):
+            assert actual == ref, (cases[i//2][0], "standalone" if i % 2 else "full")
+
 
 def matrices(gpu, rng):
     # Include an incomplete final CTA, an exact boundary, and multiple polynomials and limbs.
@@ -43,13 +64,12 @@ def matrices(gpu, rng):
         qs = [moduli[i // degree % limbs] for i in range(n)]
         a = [rng.randrange(q) if i % 4 else 0 for i, q in enumerate(qs)]
         b = [rng.randrange(q) if i % 4 else q - 1 for i, q in enumerate(qs)]
+        cases = []
         for op, vals in [("add", [x + y for x, y in zip(a, b)]),
                          ("sub", [x - y for x, y in zip(a, b)]), ("neg", [-x for x in a])]:
-            inputs = [a, table] if op == "neg" else [a, b, table]
-            for standalone in [False, True]:
-                gpu.check(f"mxx_matrix_{op}_rns64", [limbs, degree, polys], inputs,
-                          [v % q for v, q in zip(vals, qs)], block=256, grid=(n+255)//256,
-                          standalone=standalone, initial_status=0xFFFFFFFF)
+            indices = (0, 2) if op == "neg" else (0, 1, 2)
+            cases.append((f"mxx_matrix_{op}_rns64", indices, [v % q for v, q in zip(vals, qs)]))
+        gpu.check_images([limbs, degree, polys], [a, b, table], cases, block=256, grid=(n+255)//256)
 
 
 def automorphism(gpu, rng):
@@ -58,11 +78,14 @@ def automorphism(gpu, rng):
         n = 1 << d
         rev = [int(f"{i:0{d}b}"[::-1], 2) for i in range(n)]
         xs = [rng.getrandbits(64) for _ in range(rows*n)]
-        for k in [0, 1, 3, 2*n-1, MASK, rng.getrandbits(64)]:
+        exponents = [0, 1, 3, 2*n-1, MASK, rng.getrandbits(64)]
+        requests = (([rows*n, n], [[k]], b"") for k in exponents)
+        outputs = gpu.batch("mxx_ring_automorphism", requests, [8*rows*n],
+                            block=256, grid=(rows*n+255)//256, shared_inputs=[xs])
+        for k, (out,) in zip(exponents, outputs, strict=True):
             gather = [rev[((2*j+1)*k % (2*n))//2] for j in rev]
             expected = [xs[r*n+i] for r in range(rows) for i in gather]
-            gpu.check("mxx_ring_automorphism", [rows*n, n], [[k], xs], expected,
-                      block=256, grid=(rows*n+255)//256)
+            assert out == words(expected)
 
 
 def row_dot_product(gpu, rng):
@@ -79,17 +102,13 @@ def row_dot_product(gpu, rng):
     def sample(count):
         return [rng.randrange(q) if i % 4 else q - 1 for i, q in enumerate(mod * count)]
 
-    def launch(name, params, inputs, result):
-        for standalone in [False, True]:
-            gpu.check(name, params, inputs, result, block=256, grid=n // 256,
-                      standalone=standalone, initial_status=0xFFFFFFFF)
-
     # One odd tail, one full pass, pass + tail, and several unrolled passes.
     for d in [1, 2, 3, 4, 7]:
         digits, weights = sample(d), sample(2*d)
         result = [sum(digits[k*n+i] * weights[(j*d+k)*n+i] for k in range(d)) % q
                   for j in range(2) for i, q in enumerate(mod)]
-        launch("mxx_bgv_ks_mul_rns64", [d, limbs, degree], [digits, weights, table], result)
+        gpu.check_images([d, limbs, degree], [digits, weights, table],
+                         [("mxx_bgv_ks_mul_rns64", (0, 1, 2), result)], block=256, grid=n//256)
 
 
 def rns(gpu, rng):
@@ -135,20 +154,29 @@ def basis(gpu, rng):
     for n in (1, 257, 8192):
         d = [rng.randrange(moduli[0]) for _ in range(n)]
         d[:3] = [0, 1, moduli[0]-1][:n]
-        for q in moduli:
-            gpu.check("bgv_rns_base_lift", [n, *norm(q)], [d], [x % q for x in d])
+        requests = (([n, *norm(q)], (), b"") for q in moduli)
+        before = gpu.submissions
+        lifted = gpu.batch("bgv_rns_base_lift", requests, [8*n], shared_inputs=[d])
+        for (out,), q in zip(lifted, moduli, strict=True):
+            assert out == words([x % q for x in d])
+        assert gpu.submissions - before == 1
         for count in (4, 3):
             m = moduli[count-1]
             y = [rng.randrange(m) for _ in range(n)]
             y[:4] = [m-1, 0, m//2, m//2+1][:n]
             ti = pow(t, -1, m)
             correction = [((v*ti + m//2) % m - m//2)*t for v in y]
+            requests, expected = [], []
             for q in moduli[:count-1]:
                 a = [rng.randrange(q) for _ in range(n)]
                 mi = pow(m, -1, q)
-                gpu.check("bgv_rns_mod_down_limb",
-                          [n, q, m, t, ti, mi, m//2, *norm(m), *norm(q)], [a, y],
-                          [(x-c)*mi % q for x, c in zip(a, correction)])
+                params = [n, q, m, t, ti, mi, m//2, *norm(m), *norm(q)]
+                requests.append((params, [a], b""))
+                expected.append((words([(x-c)*mi % q for x, c in zip(a, correction)]),))
+            before = gpu.submissions
+            outputs = gpu.batch("bgv_rns_mod_down_limb", requests, [8*n], shared_inputs=[y])
+            assert list(outputs) == expected
+            assert gpu.submissions - before == 1
 
 
 def word_ops(gpu, rng):
@@ -214,10 +242,8 @@ def byte_views(gpu, rng):
         gpu.check("tfhe_coin_tile", [], [], coin, coins=coin)
     for src in (b"\0", b"\1", b"\2", b"\1\2", b"\0\1", b"\1\1", rng.randbytes(257)):
         flag = src[0] == 0 or src[-1] == 2
-        for standalone in (False, True):
-            gpu.check("tfhe_threshold", [], [src], bytes([flag]), standalone=standalone,
-                      initial_status=1)
-            gpu.check("tfhe_lift", [], [src], src, standalone=standalone, initial_status=1)
+        gpu.check_images([], [src], [("tfhe_threshold", (0,), bytes([flag])),
+                                     ("tfhe_lift", (0,), src)], initial_status=1)
     q = 65537 * 79873
     for reject, val in [(0, 0), (0, q-1), (1, 65537), (127, 79873), (128, 0)]:
         draws = [q] * reject + [val | (1234 << 33)] + [0] * 127
@@ -251,10 +277,12 @@ def samplers(gpu, rng):
         assert trapdoor(gpu, k, degree, rows, tape) == expected
         assert gpu.submissions - before == (len(tape) + 127) // 128
 
-    # Exercise an entire second digit tile, including 255 padding lanes.
+    # 257 squared products cross two graph boundaries, with one valid lane in the last tile.
     k = 4097
     x, y = rng.getrandbits(k), rng.getrandbits(k)
+    before = gpu.count
     assert scalar_product(gpu, k, x, y) == (x*y) % ((1 << k) - 1)
+    assert gpu.count - before == (257*257 + 255)//256
 
     def run(p, m, f, proposal, expected):
         def pack(xs):
@@ -267,7 +295,8 @@ def samplers(gpu, rng):
         coins = tape.to_bytes((count*p.box + 7)//8, "little")
         got = p.sample(gpu, pack(m), pack(f), coins)
         n = (p.k+15)//16
-        calls = p.rows * (p.short+p.mb*p.k) * p.degree**2 * n * ((n+255)//256)
+        lanes = p.rows * p.degree**2 * n**2
+        calls = (p.short*lanes + 255)//256 + (p.mb*p.k*lanes + 255)//256
         assert gpu.count - before == len(coins) + calls
         assert got == pack(expected)
 
@@ -294,6 +323,13 @@ def samplers(gpu, rng):
     m = {2*(1+p.k): (0, 1), p.master_size-p.k: (0, 1)}
     j = 2 + 2*p.cols
     run(p, m, {}, {4*j: 1}, {0: (0, 1), 1: (1,), 6: (0, 0, -1), 7: (0, 1), j+2*p.k: (1,)})
+
+    # A 3-by-3 digit product straddles the first tile boundary. No short
+    # correction rows exist, and the large unused master tensors are zero.
+    p = Preimage(33, 1, 0, 0, 1, 5, 9)
+    want = {j: (((p.q - 6) >> j) & 1,) for j in range(p.k)}
+    want[p.k + 28] = (-3,)
+    run(p, {}, {28: (-2,)}, {28: -3}, want)
 
 
 def root(q, n):
@@ -346,14 +382,27 @@ def table_switch(gpu, rng):
         return (x + q//2) % q - q//2
 
     def phases(kind, params, grid, inputs, first, second, third, result):
-        for standalone in (False, True):
-            gpu.check(f"mxx_rns_mod_{kind}_64", params, inputs, result, grid=grid, block=256,
-                      shared=16896, scratch=8*len(second), cooperative=True, standalone=standalone)
-        previous = []
+        name = f"mxx_rns_mod_{kind}_64"
+        gpu.check_images(params, inputs, [(name, range(len(inputs)), result)],
+                         grid=grid, block=256, shared=16896, scratch=8*len(second),
+                         cooperative=True, initial_status=0)
+
+        # The actual previous output is an input to the next kernel. Inspect
+        # every intermediate, status and guard after the four launches.
+        buffers = Buffers()
+        src = buffers.views(inputs)
+        previous, calls, expected = [], [], []
         for i, values in enumerate([first, second, third, result], 1):
-            gpu.check(f"mxx_rns_mod_{kind}_p{i}_64", params, inputs+previous, values,
-                      grid=grid, block=256, shared=16896, initial_status=1)
-            previous = [values]
+            row = buffers.append((), [8*len(values)], b"", params=params,
+                                 shared=src+previous, initial_status=1)
+            calls.append((gpu.function(f"mxx_rns_mod_{kind}_p{i}_64"), row))
+            previous = buffers.results[-1]
+            expected.append((words(values),))
+        before = gpu.readbacks
+        outputs = gpu.submit(name, buffers, calls, grid=grid, block=256, shared=16896, ordered=True)
+        assert gpu.readbacks - before == 1
+        for i, (out, ref) in enumerate(zip(outputs, expected, strict=True), 1):
+            assert out == ref, (name, i)
 
     for limbs in (1, 3):
         qs = moduli[:limbs] + [moduli[-1]]
@@ -476,10 +525,18 @@ def gather(gpu, rng):
                 return [wide_arg(a), wide_arg(b), U64(ins[0]), U64(0), U64(1), U64(n),
                         U64(n), U64(1), U64(1), U64(k)]
 
+            name = "raw_matrix_column_gather_kernel"
+            buffers = Buffers()
+            src = buffers.views([data])
+            calls, expected = [], []
             for i in sorted({0, 1, n-1, n, MASK}):
                 out = data[i*k*width:(i+1)*k*width] if i < n else bytes(k*width)
-                gpu.check("raw_matrix_column_gather_kernel", [], [[i], data], out,
-                          native=args, block=256, grid=(k+255)//256, clear=n != 1 or i != 0)
+                row = buffers.append([[i]], [len(out)], b"", shared=src, native=args,
+                                     clear=n != 1 or i != 0)
+                calls.append((gpu.function(name), row))
+                expected.append((out,))
+            outputs = gpu.submit(name, buffers, calls, native=args, block=256, grid=(k+255)//256)
+            assert outputs == expected
 
 
 def project(gpu, rng):
@@ -542,7 +599,7 @@ def main():
             rng = random.Random(181)
             failed = False
             for test in tests:
-                before, submits = gpu.count, gpu.submissions
+                before, submits, reads = gpu.count, gpu.submissions, gpu.readbacks
                 try:
                     test(gpu, rng)
                 except Exception:
@@ -551,11 +608,12 @@ def main():
                     failed = True
                 else:
                     print(f"round {repeat} {test.__name__} passed {gpu.count - before} kernels "
-                          f"in {gpu.submissions - submits} submissions")
+                          f"in {gpu.submissions - submits} submissions, {gpu.readbacks - reads} readbacks")
             failures += int(failed)
     finally:
         gpu.close()
-    print(f"{args.repeat} repetitions, {failures} failed, {gpu.count} kernels, {gpu.submissions} submissions")
+    print(f"{args.repeat} repetitions, {failures} failed, {gpu.count} kernels, "
+          f"{gpu.submissions} submissions, {gpu.readbacks} readbacks")
     return int(failures > 0)
 
 
