@@ -50,14 +50,22 @@ Use the adapter in `$CORE/experiments/nanoclimb/` with a provisioned Core and a 
 project. Its README includes a runnable example. Install NanoClimb on PATH or set
 `NANOCLIMB_BIN`. From the project root, set `MODULE` and `THEOREM` to the declaring module and
 submission name, `PROBLEM` to the qualified problem, `ORDER` to comma-separated algorithm
-names in priority order and `KAPPA` to a positive integer. Measure the seed without model calls.
+names in priority order. Every `sigaba submission U` has a `costs` block with one
+`algorithm := expression` per algorithm, including helpers. Write each expression as a
+`SigabaNeo.Size` term using `κ` for the index. In `proof`, give another `costs` block with
+one `algorithm := proof` per name. This generates `U.costs`. Prove equality to the actual
+installed gates for all sufficiently large indices. For shared rounded dimensions,
+use `nandParameters := params` and keep the named `params` declaration and its imports
+fixed. The ExpLUT example in `$CORE/experiments/nanoclimb/README.md` covers all five algorithms.
+See `$CORE/docs/CIRCUIT.md` for the comparison rules.
+Measure the seed without model calls.
 
 ```bash
 run=$(mktemp -d)/run
 ncbin=${NANOCLIMB_BIN:-nanoclimb}
 python3 -B "$CORE/experiments/nanoclimb/init.py" "$run" --project . \
   --module "$MODULE" --submission "$THEOREM" --problem "$PROBLEM" \
-  --order "$ORDER" --kappa "$KAPPA"
+  --order "$ORDER"
 "$ncbin" eval --cd "$run"
 ```
 
@@ -71,8 +79,8 @@ turns use a worker supporting `--resume` and keep refereeing enabled.
 "$ncbin" eval --cd "$run" --best
 ```
 
-Compare the exact NAND counts in `values` lexicographically, smaller first. Numeric labels
-are local to one run. Start a fresh run if the objective or import graph changes.
+Compare the certified NAND formulas in priority order, smaller first.
+Finite changes tie in the family comparison. Numeric labels are local to one run. Start a fresh run if the objective or import graph changes.
 Review the diff and copy the winning source changes from `$run/.nanoclimb/best/` into a
 copy of the original project. Repeat the layout check and [verification](references/verification.md)
 there using the same module and theorem. Supply `--against` for an approved problem snapshot

@@ -835,7 +835,7 @@ theorem advantage_eq_zero {g : Bool → Prog Unit} {input : Bits} {A : Program o
 
 /-- Advantage `0` for every admissible adversary gives `DecisionHard` at every growth. -/
 theorem DecisionHard.of_advantage_eq_zero {c : ℕ → Fin ops × Bits → ℕ}
-    {g : ℕ → Bool → Prog Unit} {input : ℕ → Bits} {E : ℕ → Ext} (t : Growth)
+    {g : ℕ → Bool → Prog Unit} {input : ℕ → Bits} {E : ℕ → Ext} (t : Size .bound)
     (h : ∀ κ (A : Program ops), DistAdmissible (g κ) (input κ) A (E κ) →
       advantage (g κ) (input κ) A (E κ) = 0) :
     DecisionHard ops c g input E t := by
@@ -852,12 +852,12 @@ theorem DecisionHard.of_advantage_eq_zero {c : ℕ → Fin ops × Bits → ℕ}
 
 /-- `Adv[G'] = 0` at every index gives `DecisionHard` at every growth. -/
 theorem DecisionHard.of_advLe_zero {c : ℕ → Fin ops × Bits → ℕ} {g : ℕ → Bool → Prog Unit}
-    {input : ℕ → Bits} {E : ℕ → Ext} (t : Growth) (h : ∀ κ, AdvLe ops (g κ) (input κ) (E κ) 0) :
+    {input : ℕ → Bits} {E : ℕ → Ext} (t : Size .bound) (h : ∀ κ, AdvLe ops (g κ) (input κ) (E κ) 0) :
     DecisionHard ops c g input E t :=
   DecisionHard.of_advantage_eq_zero t fun κ A hA => abs_nonpos_iff.mp (h κ A hA)
 
 /-- An exact bound at every index that is eventually below `1 / t` gives `Pr[G] ≤ 1 / t`. -/
-theorem PrLeInv.of_prLe {g : ℕ → Prog Bool} {input : ℕ → Bits} {E : ℕ → Ext} {t : Growth}
+theorem PrLeInv.of_prLe {g : ℕ → Prog Bool} {input : ℕ → Bits} {E : ℕ → Ext} {t : Size .bound}
     {δ : ℕ → ℝ} (h : ∀ κ, PrLe ops (g κ) (input κ) (E κ) (δ κ))
     (hδ : ∀ ε : ℝ, 0 < ε → ∀ᶠ κ in Filter.atTop, δ κ ≤ 1 / t.bound (-ε) κ) :
     PrLeInv ops g input E t := by

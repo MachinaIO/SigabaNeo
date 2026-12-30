@@ -86,6 +86,6 @@ sigaba primitive UHF where
     return t₀ = t₁
 
   requirement DigestWellFormed := Pr[WellFormed] ≤ 0
-  requirement Secure := SearchHard Collision at Growth.linearExponent
+  requirement Secure := SearchHard Collision at Size.linearExponent
 
 end SigabaNeo.Primitives

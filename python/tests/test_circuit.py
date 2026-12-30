@@ -17,6 +17,8 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "python"))
 
 import sigaba_circuit  # noqa: E402
+from check_layout import dependency_path  # noqa: E402
+from sigaba_release import imports_of  # noqa: E402
 
 MODULE = "SigabaNeoStd.Circuit.Examples.PolyMul"
 PREFIX = "SigabaNeo.Circuit.Examples.PolyMul."
@@ -29,42 +31,85 @@ def component(name, h, impl="schoolbook", cost=None, more=()):
         for i, c in impls]}
 
 
-class FixedCost(unittest.TestCase):
-    def test_same_source_different_submitted_networks(self):
-        def load(module, name):
-            report = sigaba_circuit.generate(
-                REPO, module + ".Tests.Submission." + name,
-                "SigabaNeo.Tests.Submission." + name, 300, submission=True, exact=True, kappa=128)
-            self.assertEqual(report["backend"], "submitted")
-            return report
-        idle = load("SigabaNeoDSL", "Immediate")
-        checked = load("SigabaNeoStd", "CheckedIdle")
-        self.assertEqual(idle["submission"]["implementation"], checked["submission"]["implementation"])
-        for report, gates in ((idle, 0), (checked, 1)):
-            self.assertEqual(report["algorithms"], [{"name": "Echo", "work": gates}])
-            self.assertNotIn("gateKinds", report)
+class CertifiedCost(unittest.TestCase):
+    def test_fixed_index_cannot_be_scored(self):
+        args = ["cost", "--module", "SigabaNeoStd.Circuit.Examples.FixedSubmission",
+                "--submission", "SigabaNeo.Fixed.Example.demo", "--json"]
+        with self.assertRaisesRegex(sigaba_circuit.Failure, "unrecognized arguments"):
+            sigaba_circuit.dispatch([*args, "--kappa", "128"])
+        with self.assertRaisesRegex(sigaba_circuit.Failure, "certified cost function"):
+            sigaba_circuit.generate(REPO, "Demo", "Demo.Candidate", 10,
+                                    submission=True, exact=True, step_index=128)
 
     def test_bounded_gather_from_submitted_network(self):
         report = sigaba_circuit.generate(
             REPO, "SigabaNeoStd.Tests.Submission.FirstNonzero",
-            "SigabaNeo.Tests.Submission.FirstNonzero", 300, submission=True, exact=True, kappa=128)
+            "SigabaNeo.Tests.Submission.FirstNonzero", 300, submission=True, exact=True)
         self.assertEqual(report["backend"], "submitted")
         self.assertEqual(report["unit"], "NAND")
-        self.assertEqual(report["algorithms"], [{"name": "Echo", "work": 128 * (87 + 9 + 8)}])
+        self.assertIn("Echo.work(κ) = 104·κ", sigaba_circuit.cost_text(report))
 
-    def test_nand_work_at_another_index(self):
-        run = subprocess.run(
-            [str(REPO / "bin/sigaba"), "circuit", "cost", "--module",
-             "SigabaNeoStd.Circuit.Examples.FixedSubmission", "--submission",
-             "SigabaNeo.Fixed.Example.demo", "--kappa", "1", "--json"],
-            cwd=REPO, capture_output=True, text=True, timeout=300)
-        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-        report = json.loads(run.stdout)
-        self.assertEqual(report["unit"], "NAND")
-        self.assertNotIn("gateKinds", report)
-        self.assertNotIn("uniqueComponent", report)
-        self.assertEqual(sigaba_circuit.cost_text(report), "Mix.work(1) = 37 NAND")
-        self.assertEqual(report["algorithms"], [{"name": "Mix", "work": 14 + 23}])
+    def test_fixed_submission_certificate(self):
+        status, report = sigaba_circuit.dispatch([
+            "cost", "--project", str(REPO), "--module", "SigabaNeoStd.Circuit.Examples.FixedSubmission",
+            "--submission", "SigabaNeo.Fixed.Example.demo", "--json"])
+        self.assertEqual(status, 0)
+        self.assertEqual(report["schema"], sigaba_circuit.ASYMPTOTIC_SCHEMA)
+        self.assertEqual(report["submission"]["certificate"], "SigabaNeo.Fixed.Example.demo.costs")
+        self.assertIn("Mix.work(κ) = 18·κ + 19", sigaba_circuit.cost_text(report))
+        result = sigaba_circuit.score(report, ["Mix"])
+        self.assertNotIn("kappa", result)
+        self.assertEqual([t["coefficient"] for t in result["values"][0]], [18, 19])
+
+    def test_regev_certified_formulas(self):
+        formulas = sigaba_circuit.generate(
+            REPO, "SigabaNeoStd.Lattices.PKE.Regev", "SigabaNeo.Lattices.PKE.Regev",
+            300, submission=True, exact=True)
+        rows = sigaba_circuit.score(formulas, ["Enc", "Dec", "KeyGen"])["values"]
+        self.assertEqual([len(row) for row in rows], [21, 12, 28])
+        self.assertEqual([(r[0]["kappa"], r[0]["log"]) for r in rows],
+                         [(6, 2), (3, 2), (6, 3)])
+
+    def test_explut_certified_formulas(self):
+        formulas = sigaba_circuit.generate(
+            REPO / "AdvancedCryptography", "PE.ExpLUT", "AdvancedCryptography.ExpLUT",
+            300, submission=True, exact=True)
+        self.assertEqual(formulas["submission"]["certificate"], "AdvancedCryptography.ExpLUT.costs")
+        result = sigaba_circuit.score(formulas, ["setup", "enc", "keyGen", "dec", "Sim"])
+        params = result["parameters"]
+        self.assertEqual(params["module"], "PE.ExpLUT.NandCosts.Parameters")
+        # The optimizer must be able to change the algorithms without changing
+        # the meaning of the shared size variables.
+        project = REPO / "AdvancedCryptography"
+        imports = {".".join(p.relative_to(project).with_suffix("").parts): imports_of(p.read_text())
+                   for p in (project / "PE").rglob("*.lean")}
+        algorithms = {"PE.ExpLUT." + name for name in
+                      ("Scheme", "Eval", "KeyGen", "Circuit", "NandCosts.Formula")}
+        self.assertIsNone(dependency_path(imports, params["module"], algorithms.__contains__))
+        self.assertNotIn("kappa", result)
+        keys = [sigaba_circuit.asymptotic_key(row, params) for row in result["values"]]
+        self.assertEqual([len(key) for key in keys], [37, 83, 207, 120, 18])
+        self.assertEqual([key[0][0][0] for key in keys],
+                         [((), 0, d, 0) for d in (20, 19, 20, 19, 13)])
+        self.assertIn("setup.work(κ) = 66·N^3·Kpred^4", sigaba_circuit.cost_text(formulas))
+
+    def test_zero_cost_dsl_certificate(self):
+        report = sigaba_circuit.generate(
+            REPO, "SigabaNeoDSL.Tests.Submission.Immediate", "SigabaNeo.Tests.Submission.Immediate",
+            300, submission=True, exact=True)
+        self.assertEqual(sigaba_circuit.score(report, ["Echo"])["values"], [[]])
+
+    def test_product_costs_share_parameters(self):
+        def formula(name):
+            result = sigaba_circuit.generate(
+                REPO, f"SigabaNeoStd.Tests.Submission.{name}", f"SigabaNeo.Tests.Submission.{name}",
+                300, submission=True, exact=True)
+            return sigaba_circuit.score(result, ["Mul"])
+        schoolbook, transform = formula("Schoolbook"), formula("Transform")
+        self.assertEqual(schoolbook["parameters"], transform["parameters"])
+        keys = [sigaba_circuit.asymptotic_key(s["values"][0], s["parameters"])
+                for s in (schoolbook, transform)]
+        self.assertEqual([k[0][0][0] for k in keys], [((), 0, 2, 2), ((), 0, 1, 3)])
 
 
 class Diff(unittest.TestCase):
@@ -113,18 +158,24 @@ class Diff(unittest.TestCase):
         self.assertEqual([e["status"] for e in changes["components"]], ["new"])
 
 
+def constant_terms(n):
+    return [dict(roots=[], logSquared=0, kappa=0, log=0, coefficient=n)] if n else []
+
+
 class Score(unittest.TestCase):
-    report = dict(schema="sigaba-exact-cost/1", errors=[], unit="NAND", backend="submitted",
-                  submission=dict(theorem="Demo.Submission", problem="Demo.Task"), kappa=11,
-                  algorithms=[dict(name="Mul", work=2**300), dict(name="Add", work=3)])
+    report = dict(schema="sigaba-asymptotic-cost/1", errors=[], unit="NAND", backend="submitted",
+                  submission=dict(theorem="Demo.Submission", problem="Demo.Task",
+                                  certificate="Demo.Submission.costs"),
+                  algorithms=[dict(name="Mul", terms=constant_terms(2**300)),
+                              dict(name="Add", terms=constant_terms(3))])
 
     def test_large_integers_and_declaration_order(self):
         order = ["Add", "Mul"]
         result = sigaba_circuit.score(self.report, order)
-        self.assertEqual(result["values"], [3, 2**300])
+        self.assertEqual(result["values"], [constant_terms(3), constant_terms(2**300)])
         other = dict(self.report, algorithms=self.report["algorithms"][::-1])
         self.assertEqual(result, sigaba_circuit.score(other, order))
-        self.assertEqual(sigaba_circuit.score(other, ["Mul", "Add"])["values"], [2**300, 3])
+        self.assertEqual(sigaba_circuit.score(other, ["Mul", "Add"])["values"], [constant_terms(2**300), constant_terms(3)])
 
     def test_cli_requires_an_order_and_preserves_exact_values(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -134,22 +185,24 @@ class Score(unittest.TestCase):
             self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
             result = subprocess.run([*cmd, "--order", "Mul, Add"], capture_output=True,
                                     text=True, check=True)
-            self.assertEqual(json.loads(result.stdout)["values"], [2**300, 3])
+            self.assertEqual(json.loads(result.stdout)["values"], [constant_terms(2**300), constant_terms(3)])
 
     def test_only_algorithm_rows_can_contribute_to_the_score(self):
         old = dict(self.report, gateKinds=1, uniqueComponent=17)
-        self.assertEqual(sigaba_circuit.score(old, ["Add"])["values"], [3])
+        self.assertEqual(sigaba_circuit.score(old, ["Add"])["values"], [constant_terms(3)])
         for name in ("gateKinds", "uniqueComponent", "irSum"):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "missing algorithms"):
                 sigaba_circuit.score(old, ["Add", name])
-        named = dict(self.report, algorithms=[dict(name="gateKinds", work=37)])
-        self.assertEqual(sigaba_circuit.score(named, ["gateKinds"])["values"], [37])
+        named = dict(self.report, algorithms=[dict(name="gateKinds", terms=constant_terms(37))])
+        self.assertEqual(sigaba_circuit.score(named, ["gateKinds"])["values"], [constant_terms(37)])
 
     def test_invalid_objectives_and_reports(self):
         for order in ([], ["Mul", "Mul"], ["Add", "Missing"]):
             with self.assertRaises(ValueError):
                 sigaba_circuit.score(self.report, order)
-        for change in (dict(unit="programSteps"), dict(backend="direct")):
+        for change in (dict(unit="programSteps"), dict(backend="direct"), dict(kappa=None),
+                       dict(schema="sigaba-exact-cost/1", kappa=128),
+                       dict(algorithms=[dict(name="Add", work=3)])):
             with self.assertRaises(ValueError):
                 sigaba_circuit.score(dict(self.report, **change), ["Add"])
 
@@ -166,9 +219,10 @@ class SourceBuild(unittest.TestCase):
                          ["lake", "build", "+Example", "+SigabaNeoStd.Circuit.SubmissionReport"])
 
     def test_exact_cost_argument_checks(self):
-        for bad in [dict(kappa=-1), dict(kappa="0\n#eval 1"), dict(defer_steps=True),
-                    dict(nand=True), dict(nand=True, kappa=2), dict(submission=True),
-                    dict(submission=True, kappa=4, nand=True, steps=True)]:
+        for bad in [dict(step_index=-1), dict(step_index="0\n#eval 1"), dict(defer_steps=True),
+                    dict(nand=True), dict(nand=True, step_index=2),
+                    dict(steps=True, step_index=128, defer_steps=True),
+                    dict(submission=True, step_index=4, nand=True, steps=True)]:
             with self.subTest(bad=bad), self.assertRaises(sigaba_circuit.Failure):
                 sigaba_circuit.generate(REPO, "Example", "Example.entry", 12, exact=True, **bad)
 
@@ -270,7 +324,7 @@ class Report(unittest.TestCase):
         result = subprocess.run(
             [str(REPO / "bin/sigaba"), "circuit", "cost", "--project", str(REPO),
              "--module", "SigabaNeoStd.Tests.Submission.Schoolbook",
-             "--submission", "SigabaNeo.Tests.Submission.Schoolbook", "--kappa", "4", "--steps", "--json"],
+             "--submission", "SigabaNeo.Tests.Submission.Schoolbook", "--steps", "4", "--json"],
             capture_output=True, text=True, timeout=900, check=True)
         report = json.loads(result.stdout)
         self.assertEqual(report["schema"], "sigaba-exact-cost/1")
@@ -287,31 +341,12 @@ class Report(unittest.TestCase):
         self.assertIn("Mul.work(κ)", text)
         self.assertIn("MulAddMod.columns.steps([w])", text)
         self.assertIn("work = 425496", text)
-
-    def test_submitted_circuit_includes_residue_checks(self):
-        report = sigaba_circuit.generate(
-            REPO, "SigabaNeoStd.Tests.Submission.Schoolbook",
-            "SigabaNeo.Tests.Submission.Schoolbook", 300, submission=True,
-            exact=True, kappa=4, nand=True)
-        self.assertEqual((report["unit"], report["backend"]), ("NAND", "submitted"))
-        self.assertNotIn("equivalence", report)
-        self.assertEqual(report, sigaba_circuit.generate(
-            REPO, "SigabaNeoStd.Tests.Submission.Schoolbook",
-            "SigabaNeo.Tests.Submission.Schoolbook", 300, submission=True, exact=True, kappa=4))
-        [row] = report["algorithms"]
-        self.assertEqual(row["name"], "Mul")
-        # Eight by eight multiply-adds, then eight subtractions.
-        w = 12
-        valid = lambda n: n * (10 * w + 1 + 2)
-        mul = w * (2 * (2*w) + 5 + 9 * (2*w-1)) + 2*w * 14 * (w+1)
-        add = 5 + 9 * (w-1) + 14 * (w+1)
-        sub = 10*w + 1 + 2*w + 5 + 9*(w-1)
-        self.assertEqual(row["work"], 64*(mul + add + valid(3)) + 8*(sub + valid(2)))
-        self.assertIn("NAND", sigaba_circuit.cost_text(report))
+        with self.assertRaises(ValueError):
+            sigaba_circuit.score(report, ["Mul"])
 
     def test_specialized_work_preserves_actual_calls(self):
         report = sigaba_circuit.generate(REPO, MODULE, PREFIX + "schoolbook", 900,
-                                       exact=True, kappa=4, defer_steps=True)
+                                       exact=True, step_index=4, defer_steps=True)
         [row] = report["algorithms"]
         self.assertNotIn("work", row)
         self.assertNotIn("uniqueComponent", report)
@@ -396,7 +431,10 @@ class Calculator(unittest.TestCase):
                 "b": {"k": "add", "a": part, "b": part}}
         cells = [sigaba_circuit._cost_nodes(e) for e in (
             expr, {"k": "clog2", "a": {"k": "var", "x": "n"}},
-            {"k": "pow2", "a": {"k": "const", "n": 4097}})]
+            {"k": "pow2", "a": {"k": "const", "n": 4097}},
+            {"k": "nthRoot", "q": 2, "a": {"k": "kappa"}},
+            {"k": "nthRoot", "q": 3, "a": {"k": "const", "n": 2**300 - 1}},
+            {"k": "nthRoot", "q": 0, "a": {"k": "const", "n": 0}})]
         script = """
 const cells = JSON.parse(process.argv[1]).map(nodes => ({dataset:{expr:JSON.stringify(nodes)}}));
 const input = {value:"1", addEventListener:(_, fn) => input.update=fn};
@@ -410,7 +448,8 @@ for (const k of ["1","128","129","0"]) {
 """
         out = subprocess.check_output(["node", "-e", script, json.dumps(cells)], text=True, timeout=10)
         self.assertEqual([json.loads(line) for line in out.splitlines()],
-                         [[f"{big * n:,}", "0", "—"] for n in (2, 256, 512)] + [["—"] * 3])
+                         [[f"{big * n:,}", "0", "—", root, f"{2**100 - 1:,}", "1"]
+                          for n, root in [(2, "1"), (256, "11"), (512, "11")]] + [["—"] * 6])
 
 
 class PaperReport(unittest.TestCase):

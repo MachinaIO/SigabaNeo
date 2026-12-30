@@ -24,15 +24,15 @@ class TestStatementGenerator(unittest.TestCase):
         with self.assertRaises(ValueError):
             ST.generate_dsl_submission(["Example"], "Example.Solution\n#check True")
 
-        da, sa = ST.generate_attack(["Tutorial.A"], "A", "shape0", "SigabaNeo.Growth.poly 2")
+        da, sa = ST.generate_attack(["Tutorial.A"], "A", "shape0", "SigabaNeo.Size.polynomial 2 (by decide)")
         self.assertTrue(da.startswith("Target_Attack_"))
-        self.assertIn("(A).Attack (shape0) ((SigabaNeo.Growth.poly 2) : SigabaNeo.Growth)", sa)
+        self.assertIn("(A).Attack (shape0) ((SigabaNeo.Size.polynomial 2 (by decide)) : SigabaNeo.Size .bound)", sa)
 
-        dr, sr = ST.generate_refute_premise(["Tutorial.A"], "A", "shape0", "SigabaNeo.Growth.exp 1")
+        dr, sr = ST.generate_refute_premise(["Tutorial.A"], "A", "shape0", "SigabaNeo.Size.linearExponent")
         self.assertTrue(dr.startswith("Target_Refute_"))
-        self.assertIn("¬ (A).HardAt (shape0) ((SigabaNeo.Growth.exp 1) : SigabaNeo.Growth)", sr)
+        self.assertIn("¬ (A).HardAt (shape0) ((SigabaNeo.Size.linearExponent) : SigabaNeo.Size .bound)", sr)
 
-        bc = ST.generate_bind_check(["Tutorial.T"], da, ST.attack_expr("A", "shape0", "SigabaNeo.Growth.poly 2"), "SigabaNeo.Trusted.Assumption")
+        bc = ST.generate_bind_check(["Tutorial.T"], da, ST.attack_expr("A", "shape0", "SigabaNeo.Size.polynomial 2 (by decide)"), "SigabaNeo.Trusted.Assumption")
         self.assertIn(f"example : ({da} : Prop) =", bc)
         self.assertIn(":= rfl", bc)
 

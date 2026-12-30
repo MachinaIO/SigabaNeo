@@ -7,7 +7,7 @@ namespace SigabaNeo.Primitives.StrongXiO
 open SigabaNeo.DSL
 
 variable (p : ℕ → Params) (γ : Set.Ico (0 : ℝ) 1) (impl : ℕ → Impl StrongXiO.sig)
-  (I : ℕ → OracleImpl 0) (t₁ t₂ : Growth)
+  (I : ℕ → OracleImpl 0) (t₁ t₂ : Size .bound)
 
 /-- Perfect correctness of the submitted programs: every obfuscation is a well-formed word,
 and on it `Eval` returns the output of the source circuit on every input. -/
@@ -33,7 +33,7 @@ the input after seeing the obfuscation. -/
 theorem functionality_of_correct (h : Correct p impl) :
     (StrongXiO p γ t₁ t₂ []).prop .Functionality .none impl I := by
   refine PrLeInv.of_prLe (δ := fun _ => 0) (fun κ => ?_) fun ε _ =>
-    Filter.Eventually.of_forall fun κ => by unfold Growth.bound; positivity
+    Filter.Eventually.of_forall fun κ => by unfold Size.bound; positivity
   let obf (C : (p κ).Desc) : AlgCall (BitVec (p κ).width) :=
     AlgCall.ofImpl (impl κ) .Obf (bits (DSL.unary κ)) [bits C]
   let eval (c : BitVec (p κ).width) (x : BitVec (p κ).n) : AlgCall (BitVec (p κ).m) :=

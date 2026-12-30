@@ -92,6 +92,7 @@ theorem size_len : ∀ e : Size, Est axes 1 fun v ↦ sizeLen (v.sz e)
   | .add s t | .mul s t => by
     exact ((Est.const 1).add (size_len s)).add (size_len t)
   | .clog2 s | .pow2 s => by exact (Est.const 1).add (size_len s)
+  | .nthRoot q s => by exact (Est.const (1 + Nat.size q)).add (size_len s)
 
 theorem var_len (x : String) : Est axes 1 fun v ↦ (v.q ++ x).length := by
   refine ((Est.y (a := axes)).add (.const x.length)).le fun v _ ↦ ?_

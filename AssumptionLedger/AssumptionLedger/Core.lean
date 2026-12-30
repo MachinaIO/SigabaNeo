@@ -1,6 +1,6 @@
 import SigabaNeo.Trusted.Assumption
 import SigabaNeo.Trusted.Submission
-import SigabaNeo.Standings
+import SigabaNeoStd.Circuit.Asymptotic
 import SigabaNeoStd.Lattices.Regimes
 import Mathlib.Order.WithBot
 
@@ -22,11 +22,11 @@ assumptions and determine submission eligibility.
 3. **Dual strengths via `min` (`provedStrength` and `effectiveStrength`)**:
    * `provedStrength`: minimum across unconditional (`heuristics = []`) entries only;
    * `effectiveStrength`: minimum across all entries (conservative; used for eligibility).
-   Both take values in `WithTop Growth` (`⊤` when no attack in the ledger covers `θ`) and satisfy
+   Both take values in `WithTop (Size .bound)` (`⊤` when no attack in the ledger covers `θ`) and satisfy
    `effectiveStrength ≤ provedStrength` as well as append-only monotonicity (`entries₁ <+: entries₂`
    implies `strength₂ θ ≤ strength₁ θ`).
 4. **Fail-closed, monotone eligibility (`EligibleAt`)**: a premise `(θ, σ, T)` is eligible when
-   `effectiveStrength θ = ↑g` for a concrete bound `g : Growth` and `g.covers σ T`. Once `θ` is
+   `effectiveStrength θ = ↑g` for a concrete bound `g : Size .bound` and `g.covers σ T`. Once `θ` is
    bounded in the ledger (`effectiveStrength θ ≠ ⊤`), appending new attacks can only shrink the
    eligible set.
 -/
@@ -35,14 +35,14 @@ namespace AssumptionLedger
 
 open SigabaNeo Filter Topology
 
-/-! ### Order and coverage monotonicity on `Growth` -/
+/-! ### Order and coverage monotonicity on `Size .bound` -/
 
-/-- Explicit lexicographic strict order characterization of `Growth` (`(d, e, c)`), proved from
-the public `Growth.separates` interface without touching internal `Growth` details. -/
-def GrowthLexLt (t u : Growth) : Prop :=
+/-- Explicit lexicographic strict order characterization of `Size .bound` (`(d, e, c)`), proved from
+the public `Size.separates` interface without touching internal `Size .bound` details. -/
+def BoundLexLt (t u : Size .bound) : Prop :=
   t.d < u.d ∨ t.d = u.d ∧ (t.e < u.e ∨ t.e = u.e ∧ t.c < u.c)
 
-private theorem scale_ratio_zero {t u : Growth}
+private theorem scale_ratio_zero {t u : Size .bound}
     (h : t.d < u.d ∨ t.d = u.d ∧ t.e < u.e) :
     Tendsto (fun n => t.scale n / u.scale n) atTop (𝓝 0) := by
   have hlarge : ∀ᶠ n : ℕ in atTop, 1 < (n : ℝ) :=
@@ -58,7 +58,7 @@ private theorem scale_ratio_zero {t u : Growth}
     have hpos : 0 < (n : ℝ) := by linarith
     have hl := Real.log_pos hn
     have hl2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
-    dsimp [Function.comp_def, Growth.scale, Real.logb, r]
+    dsimp [Function.comp_def, Size.scale, Real.logb, r]
     rw [Real.rpow_sub hpos, Real.rpow_sub hl, Real.rpow_sub hl2,
       Real.div_rpow hl.le hl2.le, Real.div_rpow hl.le hl2.le]
     field_simp
@@ -68,18 +68,18 @@ private theorem scale_ratio_zero {t u : Growth}
     apply hlim.congr'
     filter_upwards [hlarge] with n hn
     have hl := Real.logb_pos (by norm_num : (1 : ℝ) < 2) hn
-    simp only [Function.comp_apply, neg_sub, Real.rpow_sub hl, Growth.scale, hd]
+    simp only [Function.comp_apply, neg_sub, Real.rpow_sub hl, Size.scale, hd]
     field_simp
 
-private theorem not_gt_of_lexLt {t u : Growth} (hlex : GrowthLexLt t u) : ¬ (u < t) := by
+private theorem not_gt_of_lexLt {t u : Size .bound} (hlex : BoundLexLt t u) : ¬ (u < t) := by
   intro hgt
-  obtain ⟨δ, η, hδ, hη, _, hsep⟩ := Growth.separates hgt zero_lt_one
+  obtain ⟨δ, η, hδ, hη, _, hsep⟩ := Size.separates hgt zero_lt_one
   have hexp : ∀ᶠ n in atTop,
       ((u.c : ℝ) + δ) * u.scale n < ((t.c : ℝ) - η) * t.scale n := by
     filter_upwards [hsep] with n hn
     have h2 : (1 : ℝ) < 2 := by norm_num
     have := (Real.rpow_lt_rpow_left_iff h2).mp hn
-    simpa [Growth.bound, sub_eq_add_neg] using this
+    simpa [Size.bound, sub_eq_add_neg] using this
   rcases hlex with hd | ⟨hd, he | ⟨he, hc⟩⟩
   · have huc : 0 < (u.c : ℝ) + δ := by
       have : 0 < (u.c : ℝ) := by exact_mod_cast u.c_pos
@@ -104,14 +104,14 @@ private theorem not_gt_of_lexLt {t u : Growth} (hlex : GrowthLexLt t u) : ¬ (u 
       exact h1
     linarith
   · obtain ⟨n, h1, htp⟩ := (hexp.and t.scale_pos).exists
-    have hsc : u.scale n = t.scale n := by simp [Growth.scale, hd, he]
+    have hsc : u.scale n = t.scale n := by simp [Size.scale, hd, he]
     rw [hsc] at h1
     have hcoef : (u.c : ℝ) + δ < (t.c : ℝ) - η :=
       lt_of_mul_lt_mul_right h1 htp.le
     have hc' : (t.c : ℝ) < u.c := by exact_mod_cast hc
     linarith
 
-theorem growth_lt_iff_lex (t u : Growth) : t < u ↔ GrowthLexLt t u := by
+theorem growth_lt_iff_lex (t u : Size .bound) : t < u ↔ BoundLexLt t u := by
   constructor
   · intro hlt
     rcases lt_trichotomy t.d u.d with hd | hd | hd
@@ -120,7 +120,7 @@ theorem growth_lt_iff_lex (t u : Growth) : t < u ↔ GrowthLexLt t u := by
       · exact Or.inr ⟨hd, Or.inl he⟩
       · rcases lt_trichotomy t.c u.c with hc | hc | hc
         · exact Or.inr ⟨hd, Or.inr ⟨he, hc⟩⟩
-        · exfalso; exact hlt.ne (Growth.ext hc hd he)
+        · exfalso; exact hlt.ne (Size.ext hc hd he)
         · exfalso; exact not_gt_of_lexLt (Or.inr ⟨hd.symm, Or.inr ⟨he.symm, hc⟩⟩) hlt
       · exfalso; exact not_gt_of_lexLt (Or.inr ⟨hd.symm, Or.inl he⟩) hlt
     · exfalso; exact not_gt_of_lexLt (Or.inl hd) hlt
@@ -132,11 +132,11 @@ theorem growth_lt_iff_lex (t u : Growth) : t < u ↔ GrowthLexLt t u := by
     · exfalso; exact not_gt_of_lexLt hlex hgt
 
 /-- Lowering an assumption's strength can only shrink the set of premises it covers. -/
-theorem covers_mono_left {t₁ t₂ : Growth} {s : Subst} {u : Growth}
+theorem covers_mono_left {t₁ t₂ : Size .bound} {s : Subst} {u : Size .bound}
     (hle : t₁ ≤ t₂) (hc : t₁.covers s u) : t₂.covers s u := by
   rcases hle.lt_or_eq with hlt | rfl
   · have hlex := (growth_lt_iff_lex t₁ t₂).mp hlt
-    unfold Growth.covers at hc ⊢
+    unfold Size.covers at hc ⊢
     dsimp only at hc ⊢
     rcases hlex with hd | ⟨hd, he | ⟨he, hcc⟩⟩
     · have hk : s.k * t₁.d < s.k * t₂.d := mul_lt_mul_of_pos_left hd s.k_pos
@@ -153,9 +153,9 @@ theorem covers_mono_left {t₁ t₂ : Growth} {s : Subst} {u : Growth}
       · exact Or.inl (hd ▸ h1)
       · exact Or.inr ⟨hd ▸ h1, Or.inl (by rw [← hd, ← he]; exact h2)⟩
       · refine Or.inr ⟨hd ▸ h1, Or.inr ⟨by rw [← hd, ← he]; exact h2, ?_⟩⟩
-        rw [Growth.coeffLe_iff _ _ _ u.c_pos] at hcoef ⊢
+        rw [Size.coeffLe_iff _ _ _ u.c_pos] at hcoef ⊢
         refine hcoef.trans ?_
-        unfold Growth.substCoeff
+        unfold Size.substCoeff
         rw [← hd, ← he]
         have ha : 0 < (s.α : ℝ) := by exact_mod_cast s.α_pos
         have hk : 0 < (s.k : ℝ) := by exact_mod_cast s.k_pos
@@ -226,17 +226,17 @@ theorem CatalogHolds.heuristicsHold {catalog : HeuristicCatalog} (hc : CatalogHo
 
 /-! ### Attack entries and dual `min` strengths -/
 
-/-- Explicit conversion from `Option Growth` (`none` = outside attack domain) to `WithTop Growth`
+/-- Explicit conversion from `Option (Size .bound)` (`none` = outside attack domain) to `WithTop (Size .bound)`
 (`⊤` = no bound). -/
-def optToWithTop : Option Growth → WithTop Growth
-  | some g => (g : WithTop Growth)
+def optToWithTop : Option (Size .bound) → WithTop (Size .bound)
+  | some g => (g : WithTop (Size .bound))
   | none => ⊤
 
-@[simp] theorem optToWithTop_some (g : Growth) : optToWithTop (some g) = (g : WithTop Growth) := rfl
-@[simp] theorem optToWithTop_none : optToWithTop none = (⊤ : WithTop Growth) := rfl
+@[simp] theorem optToWithTop_some (g : Size .bound) : optToWithTop (some g) = (g : WithTop (Size .bound)) := rfl
+@[simp] theorem optToWithTop_none : optToWithTop none = (⊤ : WithTop (Size .bound)) := rfl
 
-theorem optToWithTop_eq_coe {o : Option Growth} {t : Growth} :
-    optToWithTop o = (t : WithTop Growth) ↔ o = some t := by
+theorem optToWithTop_eq_coe {o : Option (Size .bound)} {t : Size .bound} :
+    optToWithTop o = (t : WithTop (Size .bound)) ↔ o = some t := by
   cases o with
   | none => simp [optToWithTop]
   | some g => simp [optToWithTop]
@@ -251,24 +251,24 @@ structure AttackEntry (catalog : HeuristicCatalog) (Shape : Type)
   citation : String := ""
   heuristics : List String := []
   approved : ApprovedOnly catalog heuristics := by decide
-  cost : Shape → Option Growth
+  cost : Shape → Option (Size .bound)
   proof : HeuristicsHold catalog heuristics →
-    ∀ (θ : Shape) (t : Growth), cost θ = some t → Broken (problem θ) t
+    ∀ (θ : Shape) (t : Size .bound), cost θ = some t → Broken (problem θ) t
 
-/-- Fold a list of entries at `θ` via `min` in `WithTop Growth` (`⊤` when empty). -/
+/-- Fold a list of entries at `θ` via `min` in `WithTop (Size .bound)` (`⊤` when empty). -/
 def minCostAt {catalog : HeuristicCatalog} {Shape : Type} {problem : Shape → ℕ → Problem}
-    (entries : List (AttackEntry catalog Shape problem)) (θ : Shape) : WithTop Growth :=
+    (entries : List (AttackEntry catalog Shape problem)) (θ : Shape) : WithTop (Size .bound) :=
   entries.foldr (fun e acc => min (optToWithTop (e.cost θ)) acc) ⊤
 
 /-- Unconditionally proved strength: minimum over entries with `heuristics = []`. -/
 def provedStrength {catalog : HeuristicCatalog} {Shape : Type} {problem : Shape → ℕ → Problem}
-    (entries : List (AttackEntry catalog Shape problem)) (θ : Shape) : WithTop Growth :=
+    (entries : List (AttackEntry catalog Shape problem)) (θ : Shape) : WithTop (Size .bound) :=
   minCostAt (entries.filter (fun e => e.heuristics.isEmpty)) θ
 
 /-- Effective (conservative) strength: minimum over all entries, including conditional proofs under
 approved heuristics. -/
 def effectiveStrength {catalog : HeuristicCatalog} {Shape : Type} {problem : Shape → ℕ → Problem}
-    (entries : List (AttackEntry catalog Shape problem)) (θ : Shape) : WithTop Growth :=
+    (entries : List (AttackEntry catalog Shape problem)) (θ : Shape) : WithTop (Size .bound) :=
   minCostAt entries θ
 
 theorem minCostAt_append {catalog : HeuristicCatalog} {Shape : Type}
@@ -335,14 +335,14 @@ theorem effectiveStrength_le_provedStrength {catalog : HeuristicCatalog} {Shape 
 /-- Any concrete value `↑t` produced by `minCostAt` is witnessed by some entry in `entries`. -/
 theorem exists_entry_of_minCostAt_eq_coe {catalog : HeuristicCatalog} {Shape : Type}
     {problem : Shape → ℕ → Problem}
-    {entries : List (AttackEntry catalog Shape problem)} {θ : Shape} {t : Growth}
-    (h : minCostAt entries θ = (t : WithTop Growth)) :
+    {entries : List (AttackEntry catalog Shape problem)} {θ : Shape} {t : Size .bound}
+    (h : minCostAt entries θ = (t : WithTop (Size .bound))) :
     ∃ e ∈ entries, e.cost θ = some t := by
   induction entries with
   | nil =>
     simp [minCostAt] at h
   | cons e rest ih =>
-    change min (optToWithTop (e.cost θ)) (minCostAt rest θ) = (t : WithTop Growth) at h
+    change min (optToWithTop (e.cost θ)) (minCostAt rest θ) = (t : WithTop (Size .bound)) at h
     rcases min_choice (optToWithTop (e.cost θ)) (minCostAt rest θ) with hmin | hmin
     · rw [hmin, optToWithTop_eq_coe] at h
       exact ⟨e, List.mem_cons_self, h⟩
@@ -368,8 +368,8 @@ theorem effectiveStrength_le_entry {catalog : HeuristicCatalog} {Shape : Type}
 `Broken (problem θ) t` with no heuristic hypotheses. -/
 theorem provedStrength_broken {catalog : HeuristicCatalog} {Shape : Type}
     {problem : Shape → ℕ → Problem}
-    {entries : List (AttackEntry catalog Shape problem)} {θ : Shape} {t : Growth}
-    (h : provedStrength entries θ = (t : WithTop Growth)) :
+    {entries : List (AttackEntry catalog Shape problem)} {θ : Shape} {t : Size .bound}
+    (h : provedStrength entries θ = (t : WithTop (Size .bound))) :
     Broken (problem θ) t := by
   obtain ⟨e, hmem, hcost⟩ := exists_entry_of_minCostAt_eq_coe h
   have hnil : e.heuristics = [] := List.isEmpty_iff.mp (List.mem_filter.mp hmem).2
@@ -379,8 +379,8 @@ theorem provedStrength_broken {catalog : HeuristicCatalog} {Shape : Type}
 /-- Unconditional refutation of any hardness claim strictly above `provedStrength`. -/
 theorem provedStrength_not_hard {catalog : HeuristicCatalog} {Shape : Type}
     {problem : Shape → ℕ → Problem}
-    {entries : List (AttackEntry catalog Shape problem)} {θ : Shape} {t u : Growth}
-    (h : provedStrength entries θ = (t : WithTop Growth)) (hlt : t < u) :
+    {entries : List (AttackEntry catalog Shape problem)} {θ : Shape} {t u : Size .bound}
+    (h : provedStrength entries θ = (t : WithTop (Size .bound))) (hlt : t < u) :
     ¬ Hard (problem θ) u :=
   (provedStrength_broken h).not_hard hlt
 
@@ -388,9 +388,9 @@ theorem provedStrength_not_hard {catalog : HeuristicCatalog} {Shape : Type}
 `Broken (problem θ) t`. -/
 theorem effectiveStrength_broken {catalog : HeuristicCatalog} {Shape : Type}
     {problem : Shape → ℕ → Problem}
-    {entries : List (AttackEntry catalog Shape problem)} {θ : Shape} {t : Growth}
+    {entries : List (AttackEntry catalog Shape problem)} {θ : Shape} {t : Size .bound}
     (hc : CatalogHolds catalog)
-    (h : effectiveStrength entries θ = (t : WithTop Growth)) :
+    (h : effectiveStrength entries θ = (t : WithTop (Size .bound))) :
     Broken (problem θ) t := by
   obtain ⟨e, hmem, hcost⟩ := exists_entry_of_minCostAt_eq_coe h
   exact e.proof (hc.heuristicsHold e.approved) θ t hcost
@@ -398,9 +398,9 @@ theorem effectiveStrength_broken {catalog : HeuristicCatalog} {Shape : Type}
 /-- Conditional refutation of any hardness claim strictly above `effectiveStrength`. -/
 theorem effectiveStrength_not_hard {catalog : HeuristicCatalog} {Shape : Type}
     {problem : Shape → ℕ → Problem}
-    {entries : List (AttackEntry catalog Shape problem)} {θ : Shape} {t u : Growth}
+    {entries : List (AttackEntry catalog Shape problem)} {θ : Shape} {t u : Size .bound}
     (hc : CatalogHolds catalog)
-    (h : effectiveStrength entries θ = (t : WithTop Growth)) (hlt : t < u) :
+    (h : effectiveStrength entries θ = (t : WithTop (Size .bound))) (hlt : t < u) :
     ¬ Hard (problem θ) u :=
   (effectiveStrength_broken hc h).not_hard hlt
 
@@ -415,21 +415,21 @@ structure LedgerAssumption (catalog : HeuristicCatalog) where
   entries : List (AttackEntry catalog family.Shape family.problem)
 
 def LedgerAssumption.proved {catalog : HeuristicCatalog} (L : LedgerAssumption catalog)
-    (θ : L.family.Shape) : WithTop Growth :=
+    (θ : L.family.Shape) : WithTop (Size .bound) :=
   provedStrength L.entries θ
 
 def LedgerAssumption.effective {catalog : HeuristicCatalog} (L : LedgerAssumption catalog)
-    (θ : L.family.Shape) : WithTop Growth :=
+    (θ : L.family.Shape) : WithTop (Size .bound) :=
   effectiveStrength L.entries θ
 
-/-- Fail-closed eligibility against a `WithTop Growth` strength bound: requires a concrete bound
+/-- Fail-closed eligibility against a `WithTop (Size .bound)` strength bound: requires a concrete bound
 `b = ↑g` from the ledger (unanalyzed regimes `b = ⊤` are not eligible) and `g.covers σ T`. -/
-def EligibleAt (b : WithTop Growth) (σ : Subst) (T : Growth) : Prop :=
+def EligibleAt (b : WithTop (Size .bound)) (σ : Subst) (T : Size .bound) : Prop :=
   match b with
-  | (g : Growth) => g.covers σ T
+  | (g : Size .bound) => g.covers σ T
   | ⊤ => False
 
-instance (b : WithTop Growth) (σ : Subst) (T : Growth) : Decidable (EligibleAt b σ T) := by
+instance (b : WithTop (Size .bound)) (σ : Subst) (T : Size .bound) : Decidable (EligibleAt b σ T) := by
   cases b using WithTop.recTopCoe <;> unfold EligibleAt <;> infer_instance
 
 /-- Every entry's cost at `θ` bounds `minCostAt` from above. -/
@@ -442,13 +442,13 @@ theorem minCostAt_le_entry {catalog : HeuristicCatalog} {Shape : Type}
 
 /-- Pointwise check that one attack entry's cost at `θ` (if defined) covers `(σ, T)`. -/
 def EntryCovers {catalog : HeuristicCatalog} {Shape : Type} {problem : Shape → ℕ → Problem}
-    (e : AttackEntry catalog Shape problem) (θ : Shape) (σ : Subst) (T : Growth) : Prop :=
+    (e : AttackEntry catalog Shape problem) (θ : Shape) (σ : Subst) (T : Size .bound) : Prop :=
   match e.cost θ with
   | none => True
   | some g => g.covers σ T
 
 instance {catalog : HeuristicCatalog} {Shape : Type} {problem : Shape → ℕ → Problem}
-    (e : AttackEntry catalog Shape problem) (θ : Shape) (σ : Subst) (T : Growth) :
+    (e : AttackEntry catalog Shape problem) (θ : Shape) (σ : Subst) (T : Size .bound) :
     Decidable (EntryCovers e θ σ T) := by
   unfold EntryCovers
   cases e.cost θ with
@@ -461,13 +461,13 @@ dominate `T` in exponent `(d, e)`, allowing WHNF decision even when `θ` carries
 constant parameter (such as `GrowingBranchingProgram.positiveWidth` in `ExpLUT`). -/
 def EntriesCover {catalog : HeuristicCatalog} {Shape : Type} {problem : Shape → ℕ → Problem}
     (entries : List (AttackEntry catalog Shape problem))
-    (θ : Shape) (σ : Subst) (T : Growth) : Prop :=
+    (θ : Shape) (σ : Subst) (T : Size .bound) : Prop :=
   (entries.any fun e => (e.cost θ).isSome) = true ∧
   ∀ e ∈ entries, EntryCovers e θ σ T
 
 instance {catalog : HeuristicCatalog} {Shape : Type} {problem : Shape → ℕ → Problem}
     (entries : List (AttackEntry catalog Shape problem))
-    (θ : Shape) (σ : Subst) (T : Growth) :
+    (θ : Shape) (σ : Subst) (T : Size .bound) :
     Decidable (EntriesCover entries θ σ T) := by
   unfold EntriesCover
   infer_instance
@@ -492,7 +492,7 @@ theorem minCostAt_ne_top_iff {catalog : HeuristicCatalog} {Shape : Type}
 theorem eligibleAt_minCostAt_iff {catalog : HeuristicCatalog} {Shape : Type}
     {problem : Shape → ℕ → Problem}
     (entries : List (AttackEntry catalog Shape problem))
-    (θ : Shape) (σ : Subst) (T : Growth) :
+    (θ : Shape) (σ : Subst) (T : Size .bound) :
     EligibleAt (minCostAt entries θ) σ T ↔ EntriesCover entries θ σ T := by
   constructor
   · intro hel
@@ -523,20 +523,20 @@ theorem eligibleAt_minCostAt_iff {catalog : HeuristicCatalog} {Shape : Type}
       exact hcov
 
 theorem LedgerAssumption.eligibleAt_effective_iff {catalog : HeuristicCatalog}
-    (L : LedgerAssumption catalog) (θ : L.family.Shape) (σ : Subst) (T : Growth) :
+    (L : LedgerAssumption catalog) (θ : L.family.Shape) (σ : Subst) (T : Size .bound) :
     EligibleAt (L.effective θ) σ T ↔ EntriesCover L.entries θ σ T :=
   eligibleAt_minCostAt_iff L.entries θ σ T
 
 /-- Executable `Bool` counterpart of `EntryCovers` avoiding runtime `Decidable` synthesis. -/
 def entryCoversB {catalog : HeuristicCatalog} {Shape : Type} {problem : Shape → ℕ → Problem}
-    (e : AttackEntry catalog Shape problem) (θ : Shape) (σ : Subst) (T : Growth) : Bool :=
+    (e : AttackEntry catalog Shape problem) (θ : Shape) (σ : Subst) (T : Size .bound) : Bool :=
   match e.cost θ with
   | none => true
   | some g => decide (g.covers σ T)
 
 theorem entryCoversB_eq_true_iff {catalog : HeuristicCatalog} {Shape : Type}
     {problem : Shape → ℕ → Problem}
-    (e : AttackEntry catalog Shape problem) (θ : Shape) (σ : Subst) (T : Growth) :
+    (e : AttackEntry catalog Shape problem) (θ : Shape) (σ : Subst) (T : Size .bound) :
     entryCoversB e θ σ T = true ↔ EntryCovers e θ σ T := by
   unfold entryCoversB EntryCovers
   cases e.cost θ <;> simp
@@ -544,31 +544,31 @@ theorem entryCoversB_eq_true_iff {catalog : HeuristicCatalog} {Shape : Type}
 /-- Executable `Bool` counterpart of `EntriesCover`. -/
 def entriesCoverB {catalog : HeuristicCatalog} {Shape : Type} {problem : Shape → ℕ → Problem}
     (entries : List (AttackEntry catalog Shape problem))
-    (θ : Shape) (σ : Subst) (T : Growth) : Bool :=
+    (θ : Shape) (σ : Subst) (T : Size .bound) : Bool :=
   entries.any (fun e => (e.cost θ).isSome) &&
   entries.all (fun e => entryCoversB e θ σ T)
 
 theorem entriesCoverB_eq_true_iff {catalog : HeuristicCatalog} {Shape : Type}
     {problem : Shape → ℕ → Problem}
     (entries : List (AttackEntry catalog Shape problem))
-    (θ : Shape) (σ : Subst) (T : Growth) :
+    (θ : Shape) (σ : Subst) (T : Size .bound) :
     entriesCoverB entries θ σ T = true ↔ EntriesCover entries θ σ T := by
   unfold entriesCoverB EntriesCover
   simp [Bool.and_eq_true, List.all_eq_true, entryCoversB_eq_true_iff]
 
 /-- Executable `Bool` decision procedure for `EligibleAt (L.effective θ) σ T`. -/
 def LedgerAssumption.effectiveCoversB {catalog : HeuristicCatalog}
-    (L : LedgerAssumption catalog) (θ : L.family.Shape) (σ : Subst) (T : Growth) : Bool :=
+    (L : LedgerAssumption catalog) (θ : L.family.Shape) (σ : Subst) (T : Size .bound) : Bool :=
   entriesCoverB L.entries θ σ T
 
 theorem LedgerAssumption.eligibleAt_effective_iff_bool {catalog : HeuristicCatalog}
-    (L : LedgerAssumption catalog) (θ : L.family.Shape) (σ : Subst) (T : Growth) :
+    (L : LedgerAssumption catalog) (θ : L.family.Shape) (σ : Subst) (T : Size .bound) :
     EligibleAt (L.effective θ) σ T ↔ L.effectiveCoversB θ σ T = true :=
   (L.eligibleAt_effective_iff θ σ T).trans (entriesCoverB_eq_true_iff L.entries θ σ T).symm
 
 /-- Once a shape has a concrete bound in the ledger (`b₂ ≠ ⊤`), lowering the bound (`b₁ ≤ b₂`)
 can only disqualify premises, never make an ineligible premise eligible. -/
-theorem EligibleAt.mono_of_ne_top {b₁ b₂ : WithTop Growth} {σ : Subst} {T : Growth}
+theorem EligibleAt.mono_of_ne_top {b₁ b₂ : WithTop (Size .bound)} {σ : Subst} {T : Size .bound}
     (hle : b₁ ≤ b₂) (hb₂ : b₂ ≠ ⊤) (hel : EligibleAt b₁ σ T) :
     EligibleAt b₂ σ T := by
   cases b₂ using WithTop.recTopCoe with
@@ -586,29 +586,28 @@ theorem EligibleAt.anti_prefix {catalog : HeuristicCatalog} {Shape : Type}
     {problem : Shape → ℕ → Problem}
     {xs zs : List (AttackEntry catalog Shape problem)}
     (hpref : xs <+: zs) {θ : Shape} (hdom : effectiveStrength xs θ ≠ ⊤)
-    {σ : Subst} {T : Growth}
+    {σ : Subst} {T : Size .bound}
     (hel : EligibleAt (effectiveStrength zs θ) σ T) :
     EligibleAt (effectiveStrength xs θ) σ T :=
   EligibleAt.mono_of_ne_top (effectiveStrength_prefix_le hpref θ) hdom hel
 
 /-- Ledger-backed eligibility of a submission `u : Submission P R` given a mapping `bound` from
-problem registry entries `(n, θ)` to `WithTop Growth` (computed from `AssumptionLedger`). -/
+problem registry entries `(n, θ)` to `WithTop (Size .bound)` (computed from `AssumptionLedger`). -/
 def SubmissionEligible {P : Primitive} {R : Registry} (u : Submission P R)
-    (bound : (n : R.Name) → R.Shape n → WithTop Growth) : Prop :=
+    (bound : (n : R.Name) → R.Shape n → WithTop (Size .bound)) : Prop :=
   ∀ i, ∀ d ∈ u.deps i, EligibleAt (bound d.n d.θ) d.σ d.T
 
 instance {P : Primitive} {R : Registry} [Fintype P.PropIndex] (u : Submission P R)
-    (bound : (n : R.Name) → R.Shape n → WithTop Growth) :
+    (bound : (n : R.Name) → R.Shape n → WithTop (Size .bound)) :
     Decidable (SubmissionEligible u bound) := by
   unfold SubmissionEligible; infer_instance
 
-/-- Apply the ledger's eligibility test before ranking the submitted
-NAND counts at the same public index and in the same algorithm order. -/
-def rankLedgerSubmissions {P : Primitive} {R : Registry} [Fintype P.PropIndex]
-    (bound : (n : R.Name) → R.Shape n → WithTop Growth)
-    (entries : List (CheckedSubmission P R)) (κ : Nat) (order : List String) :
-    List (CheckedSubmission P R) :=
-  byScore (fun e => e.submission.score κ order)
-    (entries.filter fun e => decide (SubmissionEligible e.submission bound))
+/-- Apply ledger eligibility before ranking certified NAND cost functions. -/
+def rankLedgerSubmissions {P : Primitive} {R : Registry} {params : Circuit.NandParameters} [Fintype P.PropIndex]
+    (bound : (n : R.Name) → R.Shape n → WithTop (Size .bound))
+    (entries : List (CheckedSubmission P R)) (order : List String)
+    (evidence : ∀ e ∈ entries, Option (e.submission.NandCosts params)) :
+    Option (List (CheckedSubmission P R)) :=
+  rankSubmissions entries order (fun e ↦ decide (SubmissionEligible e.submission bound)) evidence
 
 end AssumptionLedger

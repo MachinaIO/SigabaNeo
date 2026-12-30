@@ -1,4 +1,5 @@
 import SigabaNeoStd.Circuit.Direct.Compiler.Program
+import SigabaNeoStd.Circuit.Asymptotic
 import ExampleProject.Fixed
 
 namespace ExampleProject
@@ -17,9 +18,13 @@ def echoCopy : Circuit.Implementation where
 sigaba submission EchoCopy : Fixed where
   implementation := echoCopy
   circuits := Compiler.standard
+  costs
+    Echo := (κ + 1) * 32
   Simple assumes nothing
   Other assumes nothing
   proof
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     realized := Compiler.standard_correct echoCopy (by
       simp [Compiler.SupportedProgram, Compiler.Subprograms, echoCopy, echoBody, Compiler.Supported])
       (by decide)

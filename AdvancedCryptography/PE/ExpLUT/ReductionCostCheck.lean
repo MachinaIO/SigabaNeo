@@ -14,6 +14,7 @@ noncomputable section
 
 namespace AdvancedCryptography.ExpLUT.Red.Cost
 
+open SigabaNeo (Size)
 open SigabaNeo.Circuit
 
 abbrev Classes := String → Option Cls

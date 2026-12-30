@@ -131,7 +131,7 @@ theorem exactTime_relay_le_mul (component : Circuit.Component) {p : Prog k} (hch
   nlinarith
 
 /-- `tight` for `relay component p`, from that for `p`. -/
-theorem tight_relay (component : Circuit.Component) {T T' : List ℕ → ℕ} (cost : Circuit.Size) (c : ℕ)
+theorem tight_relay (component : Circuit.Component) {T T' : List ℕ → ℕ} (cost : Size) (c : ℕ)
     (hle : ∀ ps, T ps ≤ T' ps) (hge : ∀ ps, T' ps ≤ c * T ps)
     (h : ∃ C, 0 < C ∧ ∀ ps, ps.length = component.params.length →
       T ps ≤ C * (cost.eval 0 (component.env ps) + 1) ∧ cost.eval 0 (component.env ps) ≤ C * T ps) :
@@ -151,7 +151,7 @@ theorem tight_relay (component : Circuit.Component) {T T' : List ℕ → ℕ} (c
 
 /-- **An implementation from a program** `p` writing the outputs on the first tapes, given the
 two-sided bound for `p`. -/
-def progImpl (component : Circuit.Component) (hshape : component.OutputsShaped) {k : ℕ} (p : Prog k) (cost : Circuit.Size)
+def progImpl (component : Circuit.Component) (hshape : component.OutputsShaped) {k : ℕ} (p : Prog k) (cost : Size)
     (himpl : (toComponent (progM (relay component p))).Implements component
       fun ps => exactTime (relay component p) (canon component k ps))
     (hch : p.charges = true)
@@ -171,7 +171,7 @@ def progImpl (component : Circuit.Component) (hshape : component.OutputsShaped) 
 /-- **An implementation of a randomized Component** from `pre`, the coins and `post`, given the two-sided
 bound for `post` writing the outputs on the first tapes. -/
 def coinsImpl (component : Circuit.Component) (hshape : component.OutputsShaped) {k : ℕ} (pre : Prog k) (r t : Fin k) (post : Prog k)
-    (cost : Circuit.Size)
+    (cost : Size)
     (himpl : (toComponent (coinsMachine pre r t (relay component post))).Implements component
       (coinsSteps component pre r t (relay component post)))
     (hch : post.charges = true)

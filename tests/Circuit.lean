@@ -50,12 +50,12 @@ private def oneBit (out : List ℕ) : Circuit.Component where
 example : IsEmpty (Circuit.Impl (oneBit [2])) := by
   refine ⟨fun m => ?_⟩
   have h := m.shaped [] [] ⟨rfl, ⟨rfl, by simp [oneBit]⟩, rfl⟩ [] rfl
-  simp [Circuit.Component.Shaped, oneBit, Circuit.Size.eval] at h
+  simp [Circuit.Component.Shaped, oneBit, Size.eval] at h
 
 example : IsEmpty (Circuit.Impl (oneBit [0, 1])) := by
   refine ⟨fun m => ?_⟩
   have h := m.shaped [] [] ⟨rfl, ⟨rfl, by simp [oneBit]⟩, rfl⟩ [] rfl
-  simp [Circuit.Component.Shaped, oneBit, Circuit.Size.eval] at h
+  simp [Circuit.Component.Shaped, oneBit, Size.eval] at h
 
 end SigabaNeo.Tests.Direct
 
@@ -125,6 +125,20 @@ def bounded : Node :=
 end ExactExamples
 
 /-! ### Orders of size expressions -/
+
+private def roots : Implementation := circuit "integer roots"
+  sizes
+    r := nthRoot(3, κ * κ)
+    n := 2 ^ nthRoot(2, κ)
+
+#guard roots.sizeEnv 27 "r" == 9
+#guard roots.sizeEnv 15 "n" == 8
+#guard roots.sizeEnv 16 "n" == 16
+#guard Size.order (.nthRoot 2 .kappa) == none
+#guard Size.order (.nthRoot 3 8) == some 0
+#guard (Size.nthRoot 2 (.var "x")).mentions "x"
+#guard (Size.nthRoot 2 (.var "x") |>.subst1 "x" .kappa).evalK 15 == 3
+#guard (Size.nthRoot 0 .kappa).evalK 0 == 1
 
 #guard Size.order (.mul .kappa (.clog2 .kappa)) == some ⟨1, 1⟩
 #guard Size.order (.pow2 (.add (.clog2 .kappa) 1)) == some ⟨1, 0⟩

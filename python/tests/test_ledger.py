@@ -48,7 +48,7 @@ sigaba primitive LedgerEcho where
   given (unary κ)
   algorithms
     Echo () → (out : Bits)
-  requirement Safe (t : Growth) := True
+  requirement Safe (t : Size .bound) := True
 
 end ExampleProject.LedgerCase
 """,
@@ -300,8 +300,12 @@ open SigabaNeo SigabaNeo.DSL
 
 sigaba submission PolyModRingLWEEligible : PolyModRingLWEEcho where
   implementation := echoCircuit
+  costs
+    Echo := 0
   Safe assumes RingLWE (regime := testPolyModRegime) with growth(2 ^ ((1 / 16) * κ))
   proof
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
@@ -333,8 +337,12 @@ open SigabaNeo SigabaNeo.DSL
 -- Submission omits `(regime := ...)` when the problem already fixed the regime:
 sigaba submission FixedRingLWEEligible : FixedRingLWEEcho where
   implementation := echoCircuit
+  costs
+    Echo := 0
   Safe assumes RingLWE with growth(2 ^ (κ ^ (1 / 3)))
   proof
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
@@ -350,8 +358,12 @@ open SigabaNeo SigabaNeo.DSL
 -- Eligible under AssumptionLedger (`κ^{1/3} < (53/100) κ^{1/2} log₂ κ`):
 sigaba submission SearchRingLWEEligible : SearchRingLWEEcho where
   implementation := echoCircuit
+  costs
+    Echo := 0
   Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (κ ^ (1 / 3)))
   proof
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
@@ -368,8 +380,12 @@ open SigabaNeo SigabaNeo.DSL
 -- compiles locally without importing AssumptionLedger:
 sigaba submission SearchRingLWEOverclaiming : SearchRingLWEEcho where
   implementation := echoCircuit
+  costs
+    Echo := 0
   Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (2 * κ))
   proof
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
@@ -411,8 +427,12 @@ open SigabaNeo SigabaNeo.DSL
 
 sigaba submission CoinFlipEchoIdentity : CoinFlipEcho where
   implementation := echoCircuit
+  costs
+    Echo := 0
   Safe assumes Custom
   proof
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
@@ -438,8 +458,12 @@ elab (priority := high) "#assumption_ledger_check_request" : command => do
 
 sigaba submission SpoofElaboratorOverclaiming : SearchRingLWEEcho where
   implementation := echoCircuit
+  costs
+    Echo := 0
   Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (2 * κ))
   proof
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
@@ -459,8 +483,12 @@ initialize do
 
 sigaba submission SpoofInitEligible : SearchRingLWEEcho where
   implementation := echoCircuit
+  costs
+    Echo := 0
   Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (κ ^ (1 / 3)))
   proof
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
@@ -477,12 +505,8 @@ open SigabaNeo SigabaNeo.DSL
 
 opaque delabBonus : ℕ
 
-noncomputable def delabTarget : Growth where
-  c := ((delabBonus + 2 : ℕ) : ℚ)
-  d := 1
-  e := 0
-  c_pos := by positivity
-  growing := Or.inl (by norm_num)
+noncomputable def delabTarget : Size .bound :=
+  .exponential ((delabBonus + 2 : ℕ) : ℚ) 1 0 (by positivity) (Or.inl (by norm_num))
 
 -- Safe, zero-axiom, initializer-free `@[delab app]` trying to hijack `/out/result.json` via `ppExpr`:
 @[delab app]
@@ -512,8 +536,12 @@ def spoofDelab : Delab := do
 
 sigaba submission SpoofDelabOverclaiming : SearchRingLWEEcho where
   implementation := echoCircuit
+  costs
+    Echo := 0
   Safe assumes SearchRingLWE (regime := testRegime) with delabTarget
   proof
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
@@ -554,6 +582,10 @@ class AssumptionLedgerCLI(unittest.TestCase):
         self.assertGreaterEqual(len(doc["heuristics"]), 4)
         self.assertGreaterEqual(len(doc["assumptions"]), 7)
         by_id = {a["id"]: a for a in doc["assumptions"]}
+        # The base snapshot at 0e8f7d15 predates the indexed Size API. Exercise both
+        # report call sites even on a runner with no cached main branch snapshot.
+        self.assertEqual(doc["heuristics"][0]["hash"], "22c1bd68feb13445")
+        self.assertEqual(by_id["LWE.Decision"]["entries"][0]["costHash"], "24c423afaeacc7f5")
         self.assertIn("RingLWE.Decision", by_id)
         self.assertIn("RingLWE.Search", by_id)
         for a in doc["assumptions"]:
@@ -882,7 +914,7 @@ noncomputable def opaqueAroraRegime : RingLWERegime where
   profile := opaqueAroraProfile
   fits := opaqueAroraFits
 
-def overExpTarget : Growth := growth(2 ^ κ)
+def overExpTarget : Size .bound := growth(2 ^ κ)
 
 elab "#probe_opaque_arora" : command => do
   let j ← liftTermElabM <| withTheReader Core.Context ({ · with maxHeartbeats := 0 }) do
@@ -948,8 +980,8 @@ open AdvancedCryptography.PE.BranchingProgram.Growing
 open AdvancedCryptography.ExpLUT
 open AssumptionLedger AssumptionLedger.Report
 
-def probeGoodTarget : Growth := growth(2 ^ (32 * κ))
-def probeOverTarget : Growth := growth(2 ^ (κ ^ 3))
+def probeGoodTarget : Size .bound := growth(2 ^ (32 * κ))
+def probeOverTarget : Size .bound := growth(2 ^ (κ ^ 3))
 
 elab "#probe_explut_regime" : command => do
   let j ← liftTermElabM <| withTheReader Core.Context ({ · with maxHeartbeats := 0 }) do

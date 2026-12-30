@@ -87,8 +87,9 @@ its named source program on every input, including helper algorithms.
 the algorithms whose signatures take no randomness call no randomized Component; both default to
 `by decide` in the DSL.
 
-**A submission declares no cost.** Its score counts the NAND gates of the
-submitted networks. The source circuit also determines symbolic work,
+Each `sigaba submission` includes two `costs` blocks with a formula and a proof
+of the exact NAND count for every submitted network. The DSL emits `U.costs`.
+The source circuit also determines symbolic work,
 latency and Component sum. See [CIRCUIT.md](CIRCUIT.md).
 
 A [`sigaba problem`](DSL.md#8-problems) declaration names the allowed assumptions and
@@ -110,10 +111,12 @@ The two conditions of validity in Section 3.3 are separate:
 assumptions its premises name (`R.Holds H n` quantifies over the registered shapes), for every
 family of oracle implementations satisfying the oracles' properties.
 
-[Standings](../SigabaNeo/Standings.lean) ranks eligible checked submissions
-for one primitive by their exact NAND counts at a given index, compared
+[Standings](../SigabaNeoStd/Circuit/Asymptotic.lean) ranks eligible checked submissions
+for one primitive by their certified NAND cost functions, compared
 lexicographically in an explicit priority order. `Standings.rankedTogether`
-combines boards across registries. Equal scores retain their input order.
+combines boards across registries. Both functions return `some` with a stable
+order when all neighboring comparisons succeed. Unresolved comparisons of
+[public dimensions](CIRCUIT.md#rounded-public-dimensions) return `none`.
 
 ## Attackers with oracles
 

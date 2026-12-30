@@ -1,4 +1,5 @@
 import SigabaNeoStd.Circuit.Arithmetic
+import SigabaNeoStd.Circuit.Asymptotic
 import SigabaNeoStd.Circuit.Examples.FixedProblem
 
 /-! Nested definitions with an independently sampled output. -/
@@ -92,5 +93,18 @@ theorem demo : demo.target := by
     exact ((mix (w k)).page.exact (.cons x (.cons y .nil)) r).symm
   · intro k
     exact ⟨⟨id, fun a ↦ by change a.cost ≤ 1 * a.cost; rw [one_mul], fun _ ↦ le_rfl⟩⟩
+
+/-- Both adders are expanded at their actual widths. Sampling uses no NAND. -/
+theorem demo.costs : demo.data.HasNandCosts [("Mix", 18 * .kappa + 19)] := by
+  intro row hr
+  obtain rfl := List.mem_singleton.mp hr
+  apply Filter.Eventually.of_forall
+  intro k
+  refine ⟨rfl, ?_⟩
+  change (Net.add (w k).n).schedule.count + 0 +
+    ((Net.add (w k).next.n).schedule.count + 0) + 0 = 18 * k + 19
+  rw [Net.add_work, Net.add_work]
+  simp only [w, Width.next]
+  omega
 
 end SigabaNeo.Fixed.Example

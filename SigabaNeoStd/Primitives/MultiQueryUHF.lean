@@ -28,6 +28,6 @@ sigaba primitive MultiQueryUHF where
     return ¬ ts.Nodup
 
   requirement DigestWellFormed := Pr[WellFormed] ≤ 0
-  requirement Secure := SearchHard Collision at Growth.linearExponent
+  requirement Secure := SearchHard Collision at Size.linearExponent
 
 end SigabaNeo.Primitives

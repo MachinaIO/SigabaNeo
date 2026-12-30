@@ -12,6 +12,7 @@ environment. Every equation `env_X` of `PE.ExpLUT.Spec` is one rewrite with it.
 
 namespace AdvancedCryptography.ExpLUT.Arch
 
+open SigabaNeo (Size)
 open SigabaNeo.Circuit
 
 /-- One step of `Implementation.sizeEnv`. -/
@@ -48,8 +49,7 @@ theorem eval_congr (κ : ℕ) (e : Size) (E E' : String → ℕ) (h : ∀ z ∈ 
   | mul a b iha ihb =>
     simp only [Size.vars, List.mem_append] at h
     simp only [Size.eval, iha fun z hz => h z (.inl hz), ihb fun z hz => h z (.inr hz)]
-  | clog2 a iha => simp only [Size.eval, iha h]
-  | pow2 a iha => simp only [Size.eval, iha h]
+  | clog2 a iha | pow2 a iha | nthRoot _ a iha => simp only [Size.eval, iha h]
 
 theorem envOK_fresh : ∀ (seen : List String) (l : List (String × Size)), envOK seen l = true →
     ∀ y ∈ seen, y ∉ l.map (·.1)

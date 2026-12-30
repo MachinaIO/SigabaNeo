@@ -52,9 +52,7 @@ one machine reads its sizes from its input, so its table is a constant. It does 
 `Program.cost`, the cost of attackers and reductions, through the description length.
 -/
 
-namespace SigabaNeo.Circuit
-
-namespace Size
+namespace SigabaNeo.Size
 
 /-- `a + b`, dropping zero constants. -/
 def plus (a b : Size) : Size :=
@@ -68,7 +66,9 @@ def times (a b : Size) : Size :=
 /-- The sum of a list. -/
 def sum (xs : List Size) : Size := xs.foldl plus (.const 0)
 
-end Size
+end SigabaNeo.Size
+
+namespace SigabaNeo.Circuit
 
 /-- Three metrics, as size expressions in `κ`. -/
 structure Metrics where

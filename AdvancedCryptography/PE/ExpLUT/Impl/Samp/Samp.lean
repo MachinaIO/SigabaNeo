@@ -446,7 +446,7 @@ theorem stepsS_main {Y : ℕ} {Hw : List Bool} {f : List Bool → ℕ} {Rin : �
 
 /-- **The exact time is `Θ(cost)`** for `cost = (n N (Y + K))²`. -/
 theorem tight_samp4 (component : Circuit.Component) (hin : component.inputs = []) (hp : component.params.length = 4)
-    (cost : Circuit.Size) (Ce : ℕ)
+    (cost : Size) (Ce : ℕ)
     (hspec : ∀ K X, K ≠ 0 → InnerSpec inner X (Y X) K (Hw K X) (f K X) (Rin K X))
     (hextra : ∀ n N K X, n ≠ 0 → N ≠ 0 → K ≠ 0 →
       run extra (Sp n N K X) = SpH n N K X (Y X) (Hw K X))

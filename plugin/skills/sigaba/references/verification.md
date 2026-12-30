@@ -83,10 +83,11 @@ Custom build steps, native plugins and extra Git dependencies are outside this v
 supported subset. Treat compiler diagnostics as untrusted text.
 
 `lake build` supports development. Independent verification covers the named closed goal
-including initial validity. To evaluate results later, use `SigabaNeo.rankSubmissions`
-with explicit entries, current strengths, a public index and an algorithm order.
-It filters for eligibility and compares exact submitted NAND vectors lexicographically.
-Use `sigaba circuit cost --module M --submission U --kappa N --json` to inspect the counts. The proof alone gives no ranking or comparison with other projects. For a
+including initial validity. To compare eligible submissions by their cost functions, use
+`SigabaNeo.Standings.ranked` with a priority order and the generated
+`U.costs` evidence for each DSL entry. Inspect the formulas with `sigaba circuit cost --module M --submission U`.
+The ranking compares certified NAND cost functions lexicographically. A comparison of
+rounded dimensions can return `none`. Verification alone gives no ranking. For a
 reviewer's report use `sigaba circuit report --module M --submission U --out out`.
 A submission can include `paper := B`, a typed book of equations for that circuit.
 `sigaba circuit check-tex --module M --submission U out/document.tex --verdict verdict.json`

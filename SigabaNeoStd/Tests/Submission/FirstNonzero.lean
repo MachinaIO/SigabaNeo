@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.Asymptotic
 import SigabaNeoDSL.Tests.Submission.Fast
 import SigabaNeoStd.Circuit.Direct.Compiler.Program
 
@@ -17,12 +18,29 @@ def firstNonzero : Implementation where
 theorem firstNonzero_supported : Compiler.SupportedProgram firstNonzero := by
   simp [Compiler.SupportedProgram,Compiler.Subprograms,firstNonzero,Compiler.Supported]
 
+open Compiler in
+theorem FirstNonzero.work (k : Nat) : (standard firstNonzero k "Echo").work = 104 * k := by
+  let idx : Ref := {buf := "indices",idx := {terms := [("j",1)]}}
+  let read := Node.gather {buf := "y"} "a" idx
+  change ((emit firstNonzero k library (.until "j" .kappa {buf := "y"} read)).make
+    (firstNonzero.sizeEnv k)).work = _
+  rw [until_work]
+  have cost (e : WiringEnv) : ((emit firstNonzero k library read).make e).work = 87 := by
+    change (Template.lookup e {buf := "y"} "a" idx 3 2 2 2).work = _
+    rfl
+  have stop (e : WiringEnv) : (advance firstNonzero k {buf := "y"} (writes read) e).work = 17 := by rfl
+  simp [cost,stop,Size.eval,Nat.mul_comm]
+
 sigaba submission FirstNonzero : Fast where
   implementation := firstNonzero
   circuits := Compiler.standard
+  costs
+    Echo := 104 * κ
   Simple assumes nothing
   Other assumes nothing
   proof
+    costs
+      Echo := .of_forall FirstNonzero.work
     realized := Compiler.standard_correct firstNonzero firstNonzero_supported (by decide)
     Simple := fun _ _ _ _ _ => trivial
     Other := fun _ _ _ _ _ => trivial

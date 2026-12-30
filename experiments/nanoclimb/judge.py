@@ -46,13 +46,17 @@ def measure(runtime, scratch, library, task, cache):
         raise ValueError("wrong submission module or theorem")
     if "problemModule" in task and decl["problemModule"] != task["problemModule"]:
         raise ValueError("changed problem module")
+    if "baseline" in task and decl.get("parameters") != task["baseline"].get("parameters"):
+        raise ValueError("changed public NAND parameter environment")
     result = score_circuit.score(report, cache=cache, **task["objective"])
     return result, decl["problemModule"]
 
 
-def select_keep(modules, target, problem_module, requested):
-    """Protect the problem and its transitive imports, including shared helpers."""
+def select_keep(modules, target, problem_module, requested, parameters=None):
+    """Protect the problem, public size functions and all their imports."""
     protected = {problem_module}
+    if parameters:
+        protected.add(parameters["module"])
     for item in reversed(modules):
         if item["module"] in protected:
             protected.update(item["imports"])
@@ -91,7 +95,7 @@ def prepare(run: Path, cache: Path, args, objective: dict) -> dict:
         compile_modules(runtime, scratch, library, modules, approved=False, jobs=args.jobs)
         result, owner = measure(runtime, scratch, library, task, cache)
     task["problemModule"] = owner
-    task["keep"] = select_keep(modules, target, owner, args.keep)
+    task["keep"] = select_keep(modules, target, owner, args.keep, result.get("parameters"))
     (run / "lean-toolchain").write_text(runtime.pin + "\n")
     for item in modules:
         path = run / item["source"]
@@ -133,13 +137,15 @@ def evaluate(cache: Path, expected: str, candidate: Path) -> dict:
     task = read_object(cache / "task.json", "task", 32 << 20)
     if task_id(task) != expected:
         raise ValueError("task or evaluator changed since init, start a new run")
+    if set(task["objective"]) != {"problem", "order"} or "kappa" in task["baseline"]:
+        raise ValueError("unexpected scoring objective, start a new run")
     runtime = Runtime(task["timeout"])
     if runtime.identity != task["identity"]:
         raise ValueError("Sigaba installation changed since init, start a new run")
     rebuild = changes(task, candidate)
     if not rebuild:
         baseline = task["baseline"]
-        if score_circuit.rank(cache, baseline["values"]) != baseline["score"]:
+        if score_circuit.rank(cache, baseline["values"], baseline.get("parameters")) != baseline["score"]:
             raise ValueError("score registry differs from the baseline")
         return baseline
     # Cached artifact names have a module stem and one or more suffixes (e.g. .olean.private).

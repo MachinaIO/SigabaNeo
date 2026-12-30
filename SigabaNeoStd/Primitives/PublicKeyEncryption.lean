@@ -35,6 +35,6 @@ sigaba primitive PublicKeyEncryption where
     oracle Challenge (x : Msg, y : Msg) once := Enc pk (if b then y else x)
 
   requirement Correct (δ : ℝ) := Pr[DecryptionError] ≤ δ
-  requirement INDCPA  (t : Growth) := DecisionHard LeftRight at t
+  requirement INDCPA  (t : Size .bound) := DecisionHard LeftRight at t
 
 end SigabaNeo.Primitives

@@ -114,6 +114,7 @@ theorem count_le {cls : Classes} {n : Size} {v : Site}
     · contradiction
   | .const _ | .kappa | .add _ _ | .mul _ _ | .clog2 _
   | .pow2 (.const _) | .pow2 .kappa | .pow2 (.add _ _) | .pow2 (.mul _ _)
+  | .nthRoot _ _ | .pow2 (.nthRoot _ _)
   | .pow2 (.clog2 _) | .pow2 (.pow2 _) => simp [iterClass] at hn
 
 def turn (w : Site) (j : String) (r : ℕ) : Site :=

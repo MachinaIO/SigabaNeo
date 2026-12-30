@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.Asymptotic
 import SigabaNeoDSL.Tests.Submission.Fast
 namespace SigabaNeo.Tests.Submission
 open SigabaNeo.DSL.Tests Circuit Direct
@@ -24,9 +25,13 @@ theorem checked_ok (k : Nat) (name : String) :
 sigaba submission CheckedIdle : Fast where
   implementation := idleCircuit
   circuits := checkedIdle
+  costs
+    Echo := 1
   Simple assumes nothing
   Other assumes nothing
   proof
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     realized := checked_ok
     Simple := fun _ _ _ _ _ => trivial
     Other := fun _ _ _ _ _ => trivial

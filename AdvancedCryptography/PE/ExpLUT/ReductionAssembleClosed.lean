@@ -30,11 +30,11 @@ namespace Body
 /-! ### Closed nodes -/
 
 /-- Every variable of the expression satisfies `ok`. -/
-def sOK (ok : String → Bool) : Size → Bool
-  | .var x => ok x
-  | .add a b | .mul a b => sOK ok a && sOK ok b
-  | .clog2 a | .pow2 a => sOK ok a
-  | _ => true
+def sOK (ok : String → Bool) : {idx : Size.Kind} → [Fact (idx = .exact)] → Size idx → Bool
+  | _, _, .var x => ok x
+  | _, _, .add a b | _, _, .mul a b => sOK ok a && sOK ok b
+  | _, _, .clog2 a | _, _, .pow2 a | _, _, .nthRoot _ a => sOK ok a
+  | _, _, _ => true
 
 /-- The buffer of the reference satisfies `bk`, every variable of its index satisfies `ok`. -/
 def rOK (ok bk : String → Bool) (r : Ref) : Bool :=
@@ -84,7 +84,9 @@ theorem sOK_subst (ok : String → Bool) (τ : String → Option Size)
     simp only [sOK, Bool.and_eq_true] at hs
     simp only [Size.subst, sOK_subst ok τ h a hs.1, sOK_subst ok τ h b hs.2]
   | .clog2 a, hs => by simp only [sOK] at hs; simp only [Size.subst, sOK_subst ok τ h a hs]
-  | .pow2 a, hs => by simp only [sOK] at hs; simp only [Size.subst, sOK_subst ok τ h a hs]
+  | .pow2 a, hs | .nthRoot _ a, hs => by
+    simp only [sOK] at hs
+    simp only [Size.subst, sOK_subst ok τ h a hs]
 
 include hρ in
 theorem rOK_map (ok : String → Bool) (τ : String → Option Size)
@@ -254,7 +256,9 @@ theorem sOK_close {ok1 ok2 : String → Bool} {σ : String → Option Size} (h :
     simp only [sOK, Bool.and_eq_true] at hs
     simp only [Size.subst, sOK, sOK_close h a hs.1, sOK_close h b hs.2, Bool.and_self]
   | .clog2 a, hs => by simp only [sOK] at hs; simp only [Size.subst, sOK, sOK_close h a hs]
-  | .pow2 a, hs => by simp only [sOK] at hs; simp only [Size.subst, sOK, sOK_close h a hs]
+  | .pow2 a, hs | .nthRoot _ a, hs => by
+    simp only [sOK] at hs
+    simp only [Size.subst, sOK, sOK_close h a hs]
 
 theorem foldl_close {ok2 : String → Bool} (σ : String → Option Size) (l : List (String × Size))
     (hl : ∀ t ∈ l, sOK ok2 (t.2.subst σ) = true ∧ ∃ k, σ t.1 = some (.const k)) :
@@ -403,7 +407,7 @@ theorem sOK_pfx (p : String) : ∀ (ok : String → Bool) (e : Size),
     sOK ok (e.pfx p) = sOK (fun x => ok (p ++ x)) e
   | _, .const _ | _, .kappa | _, .var _ => rfl
   | ok, .add a b | ok, .mul a b => by simp only [Size.pfx, sOK, sOK_pfx p ok a, sOK_pfx p ok b]
-  | ok, .clog2 a | ok, .pow2 a => by simp only [Size.pfx, sOK, sOK_pfx p ok a]
+  | ok, .clog2 a | ok, .pow2 a | ok, .nthRoot _ a => by simp only [Size.pfx, sOK, sOK_pfx p ok a]
 
 theorem rOK_pfx (p : String) (ok bk : String → Bool) (r : Ref) :
     rOK ok bk (r.pfx p) = rOK (fun x => ok (p ++ x)) bk r := by

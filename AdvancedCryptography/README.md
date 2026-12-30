@@ -148,6 +148,48 @@ The [umbrella module](AdvancedCryptography.lean) imports [`PE.ExpLUT`](PE/ExpLUT
   adversary. The exponent 12 bounds the dependence on adversary cost. The degree in
   `κ` is existential.
 
+### Certified NAND counts
+
+The [submission](PE/ExpLUT.lean) lists `setup`, `enc`, `keyGen`, `dec` and `Sim`
+in `costs` and proves each count by name inside `proof`. The five formulas
+share `nandParameters := NAND.parameters`.
+The generated `AdvancedCryptography.ExpLUT.costs` theorem certifies the
+[gate formulas](PE/ExpLUT/NandCosts/Formula.lean) for the five submitted
+schedules. [The lemma `gateCosts_for_pos`](PE/ExpLUT/NandCosts.lean) proves
+exact counts for every positive width and index. Each count includes the expanded kernels and every
+installed loop iteration. The simulator has its own row.
+
+For fixed positive width `S`, let `b = ⌈log₂(256S)⌉`, `W = 2^b`,
+`N = 2^(b + 1 + 4⌈log₂(κ + 1)⌉)` and `P = 1024((b + 16)(κ + 1))² − 1`.
+The table groups terms of highest order. The scorer also retains the lower
+terms of every row.
+
+| Algorithm | Terms of highest order | Order in κ |
+| --- | --- | --- |
+| `setup` | 66 N³ P⁴ | Θ(κ²⁰) |
+| `enc` | 352 κ N² P⁵ | Θ(κ¹⁹) |
+| `keyGen` | 66 W N³ P⁴ | Θ(κ²⁰) |
+| `dec` | 528 κ W N² P⁵ | Θ(κ¹⁹) |
+| `Sim` | 32 κ N P⁴ | Θ(κ¹³) |
+
+The [public dimensions](PE/ExpLUT/NandCosts/Parameters.lean) share the
+[circuit's bit lengths](PE/ExpLUT/Dims/Lengths.lean) and use
+`Kpred = P`, `rotations = W − 1` and `layers = κ − 1`. The parser uses
+`Wl = 1 + ⌈log₂(Ein + Kin + Din)⌉` for the three input lengths. These
+definitions preserve rounding and keep `S` symbolic.
+
+From the repository root, extract the full expressions and choose an
+algorithm priority order.
+
+```sh
+./bin/sigaba circuit cost --project AdvancedCryptography --module PE.ExpLUT \
+  --submission AdvancedCryptography.ExpLUT --json > explut-cost.json
+./bin/sigaba circuit score explut-cost.json --order setup,enc,keyGen,dec,Sim --json
+```
+
+The [NanoClimb guide](../experiments/nanoclimb/README.md#explut) uses the
+same order. A search can choose a different order at initialization.
+
 ### Verification
 
 From the repository root, use the module that declares the submission theorem.
@@ -176,4 +218,6 @@ The proofs use `Growing.width` and its positivity. They do not assume an equalit
 
 ## Standings
 
-[Standings](../SigabaNeo/Standings.lean) compare circuit metrics separately from the submission theorem.
+[Standings](../SigabaNeoStd/Circuit/Asymptotic.lean) rank eligible submissions by the
+certified NAND formulas in the chosen algorithm order. The submission theorem
+and its [independent verification](../docs/VERIFICATION.md) remain separate.

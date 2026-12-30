@@ -94,8 +94,8 @@ sigaba primitive FE where
       chal := some (x₀, x₁);
       enc ek (if b then x₁ else x₀)
 
-  requirement correctness (t : Growth) := Pr[DecryptionError] ≤ 1 / t
-  requirement indistinguishability (t : Growth) := DecisionHard Indistinguishability at t
+  requirement correctness (t : Size .bound) := Pr[DecryptionError] ≤ 1 / t
+  requirement indistinguishability (t : Size .bound) := DecisionHard Indistinguishability at t
 
   -- Rebind κ inside the existential so the DSL indexes Msg and Func at the same
   -- index as the explicit calls. One constant covers all indices and all outcomes.

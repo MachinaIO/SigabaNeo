@@ -10,9 +10,13 @@ def echoFirst : Implementation where
 
 sigaba submission FirstBit : Fast where
   implementation := echoFirst
+  costs
+    Echo := 0
   Simple assumes nothing
   Other assumes nothing
   proof
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Simple := fun _ _ _ _ _ => trivial
     Other := fun _ _ _ _ _ => trivial
 

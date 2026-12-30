@@ -55,7 +55,7 @@ def AdvLe (ops : ℕ) (g : Bool → Prog Unit) (input : Bits) (E : Ext) (ε : �
 
 /-- `Pr[G] ≤ 1 / t`: for every `ε > 0`, on all large `κ`, every admissible machine's probability
 is at most `1 / 2^{(c - ε)·κ^d·log^e κ}`. -/
-def PrLeInv (ops : ℕ) (g : ℕ → Prog Bool) (input : ℕ → Bits) (E : ℕ → Ext) (t : Growth) :
+def PrLeInv (ops : ℕ) (g : ℕ → Prog Bool) (input : ℕ → Bits) (E : ℕ → Ext) (t : Size .bound) :
     Prop :=
   ∀ ε : ℝ, 0 < ε → ∀ᶠ κ in atTop, PrLe ops (g κ) (input κ) (E κ) (1 / t.bound (-ε) κ)
 
@@ -71,17 +71,17 @@ noncomputable def advGain (g : Bool → Prog Unit) (input : Bits) (E : Ext) (A :
 /-- `SearchHard G at t`: `cost A ≳ t · Pr[G]`, the adversary's queries to the submission's oracles
 charged by `c`. -/
 def SearchHard (ops : ℕ) (c : ℕ → Fin ops × Bits → ℕ) (g : ℕ → Prog Bool) (input : ℕ → Bits)
-    (E : ℕ → Ext) (t : Growth) : Prop :=
+    (E : ℕ → Ext) (t : Size .bound) : Prop :=
   HardGameWith c (fun κ A => eventGain (g κ) (input κ) (E κ) A) t
 
 /-- `DecisionHard G' at t`: `cost A ≳ t · Adv[G']²`. -/
 def DecisionHard (ops : ℕ) (c : ℕ → Fin ops × Bits → ℕ) (g : ℕ → Bool → Prog Unit)
-    (input : ℕ → Bits) (E : ℕ → Ext) (t : Growth) : Prop :=
+    (input : ℕ → Bits) (E : ℕ → Ext) (t : Size .bound) : Prop :=
   HardGameWith c (fun κ A => advGain (g κ) (input κ) (E κ) A) t
 
 /-- An existentially quantified family of machines costs at most `s`: for every `ε > 0`, on all
 large `κ`, its cost (queries charged by `c`) is at most `2^{(s.c+ε)·…}`. -/
-def WithinCost (M : ℕ → Program ops) (c : ℕ → Fin ops × Bits → ℕ) (s : Growth) : Prop :=
+def WithinCost (M : ℕ → Program ops) (c : ℕ → Fin ops × Bits → ℕ) (s : Size .bound) : Prop :=
   ∀ ε : ℝ, 0 < ε → ∀ᶠ κ in atTop, ((M κ).costWith (c κ) : ℝ) ≤ s.bound ε κ
 
 /-! ### Claims against every strategy (statistical oracle properties) -/

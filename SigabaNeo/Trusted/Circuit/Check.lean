@@ -61,27 +61,30 @@ def nonneg (p : Poly) : Bool := (norm p).all (0 ≤ ·.2)
 end Poly
 
 /-- A key naming an atom. -/
-def Size.key : Size → String
-  | .const n => toString n
-  | .kappa => "κ"
-  | .var x => "v:" ++ x
-  | .add a b => "(" ++ a.key ++ "+" ++ b.key ++ ")"
-  | .mul a b => "(" ++ a.key ++ "*" ++ b.key ++ ")"
-  | .clog2 a => "clog(" ++ a.key ++ ")"
-  | .pow2 a => "pow(" ++ a.key ++ ")"
+def _root_.SigabaNeo.Size.key : {idx : Size.Kind} → [Fact (idx = .exact)] → Size idx → String
+  | _, _, .const n => toString n
+  | _, _, .kappa => "κ"
+  | _, _, .var x => "v:" ++ x
+  | _, _, .add a b => "(" ++ a.key ++ "+" ++ b.key ++ ")"
+  | _, _, .mul a b => "(" ++ a.key ++ "*" ++ b.key ++ ")"
+  | _, _, .clog2 a => "clog(" ++ a.key ++ ")"
+  | _, _, .pow2 a => "pow(" ++ a.key ++ ")"
+  | _, _, .nthRoot q a => "nthRoot(" ++ toString q ++ "," ++ a.key ++ ")"
+  | _, h, .exponential .. => nomatch h.out
 
 /-- The normal form. -/
-def Size.poly : Size → Poly
-  | .const n => Poly.norm [([], (n : ℤ))]
-  | .add a b => Poly.add a.poly b.poly
-  | .mul a b => Poly.mul a.poly b.poly
-  | e => [([e.key], 1)]
+def _root_.SigabaNeo.Size.poly : {idx : Size.Kind} → [Fact (idx = .exact)] → Size idx → Poly
+  | _, _, .const n => Poly.norm [([], (n : ℤ))]
+  | _, _, .add a b => Poly.add a.poly b.poly
+  | _, _, .mul a b => Poly.mul a.poly b.poly
+  | .exact, _, e => [([e.key], 1)]
+  | _, h, .exponential .. => nomatch h.out
 
 /-- `a ≥ b` for every value of the atoms. -/
-def Size.geq (a b : Size) : Bool := (Poly.sub a.poly b.poly).nonneg
+def _root_.SigabaNeo.Size.geq (a b : Size) : Bool := (Poly.sub a.poly b.poly).nonneg
 
 /-- `a = b` as polynomials. -/
-def Size.eqv (a b : Size) : Bool := (Poly.sub a.poly b.poly).norm.isEmpty
+def _root_.SigabaNeo.Size.eqv (a b : Size) : Bool := (Poly.sub a.poly b.poly).norm.isEmpty
 
 /-! ### Parallel memory accesses -/
 

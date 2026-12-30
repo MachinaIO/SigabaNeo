@@ -206,6 +206,9 @@ def affected(files: list[str]) -> set[str] | None:
     users = importers()
     for f in files:
         p = Path(f)
+        if f.startswith("AdvancedCryptography/PE/") and p.suffix == ".lean":
+            out.add("test_circuit")
+            continue
         if f.startswith(IGNORED):
             continue
         if f.startswith("python/tests/") and p.stem.startswith("test_"):

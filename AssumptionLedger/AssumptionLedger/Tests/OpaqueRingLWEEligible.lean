@@ -8,9 +8,13 @@ open SigabaNeo SigabaNeo.DSL
 
 sigaba submission OpaqueRingLWEEligible : RingLWEEcho where
   implementation := ledgerEchoCircuit
+  costs
+    Echo := 0
   Simple assumes nothing
   Other assumes RingLWE (regime := opaqueScaleRegime) with growth(2 ^ (κ ^ (1 / 3)))
   proof
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Simple := fun _ _ _ _ _ => trivial
     Other := fun _ _ _ _ _ => trivial
 

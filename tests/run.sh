@@ -22,6 +22,7 @@ lake -d AssumptionLedger build > /dev/null
   lake env lean ../tests/OracleModels.lean
 )
 lake env lean tests/Standings.lean
+lake env lean tests/Asymptotic.lean
 lake env lean tests/Submission.lean
 lake env lean tests/Circuit.lean
 lake env lean tests/Quiet.lean

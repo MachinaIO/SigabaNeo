@@ -13,6 +13,6 @@ sigaba primitive LedgerEcho where
   algorithms
     Echo () → (out : Bits)
   requirement Simple := True
-  requirement Other (t : Growth) := True
+  requirement Other (t : Size .bound) := True
 
 end AssumptionLedger.Tests

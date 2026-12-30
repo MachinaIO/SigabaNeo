@@ -13,7 +13,7 @@ inductive QueryBound where
   /-- Supply the scheme with the limit in unary and enforce it in the game. -/
   | apriori (q : ℕ → ℕ)
   /-- Enforce a growth bound in the game without supplying it to the scheme. -/
-  | growth (t : Growth)
+  | growth (t : Size .bound)
 
 namespace QueryBound
 

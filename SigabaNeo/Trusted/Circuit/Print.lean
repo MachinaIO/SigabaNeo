@@ -101,17 +101,17 @@ open Math
 /-! ### Sizes and orders -/
 
 /-- Binding strength of a size expression. -/
-def Size.level : Size → ℕ
+def _root_.SigabaNeo.Size.level : Size → ℕ
   | .add .. => 1
   | .mul .. => 2
   | _ => 3
 
-def Size.startsWithDigit : Size → Bool
+def _root_.SigabaNeo.Size.startsWithDigit : Size → Bool
   | .const _ => true
   | .mul a _ => a.startsWithDigit
   | _ => false
 
-def Size.math : Size → Math
+def _root_.SigabaNeo.Size.math : Size → Math
   | .const n => num (toString n)
   | .kappa => ident "\\kappa"
   | .var x => ident x
@@ -122,6 +122,7 @@ def Size.math : Size → Math
       if b.level < 3 then paren b.math else b.math]
   | .clog2 a => fence "\\lceil" "\\rceil" (row [Math.sub (op "\\log") (num "2"), paren a.math])
   | .pow2 a => sup (num "2") a.math
+  | .nthRoot q a => row [fn "nthRoot", paren (commas [num (toString q), a.math])]
 
 def Rate.math (r : Rate) : Math :=
   let k : Math := match r.d with

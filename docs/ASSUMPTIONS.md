@@ -115,7 +115,7 @@ read it during eligibility verification.
 ### 3. Dual `min` strengths and canonical value-hash matching
 
 At any regime `θ`, `AssumptionLedger` computes two strengths automatically as the `min` in
-`WithTop Growth` across all applicable entries:
+`WithTop (Size .bound)` across all applicable entries:
 
 * `provedStrength`: `min` over unconditional proofs (`heuristics = []`) only.
 * `effectiveStrength`: `min` over all entries, including conditional proofs under
@@ -153,6 +153,14 @@ itself.
 Bubblewrap. It checks the frozen definition hashes, uniqueness of the identifiers,
 approved heuristic references and standard axiom policy. CI writes a checksummed
 snapshot to the circuit review artifact after the checks pass.
+
+The v1 snapshot format keeps the original serialized names of resource bounds,
+their constructor and their projections. The report expands the polynomial
+shorthand to the same constructor before hashing. This preserves the identity of
+existing entries after the move to `Size .bound`. The encoder still hashes the
+arguments, so a changed coefficient changes the cost hash. Only the heuristic
+and cost fields use this encoding. The frozen assumption hashes use the ordinary
+[canonicalizer](../SigabaNeoStd/AssumptionHash.lean).
 
 Pull requests use the snapshot cached for the exact base commit when available.
 The script checks its checksum, preserves each existing assumption ID and definition

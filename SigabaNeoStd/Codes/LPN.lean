@@ -57,12 +57,12 @@ theorem idealLaw_eq (p : Params) :
 
 /-- Register any parameter schedules and their claimed strengths at the intrinsic index. -/
 noncomputable def decision {Shape : Type} (params : Shape → ℕ → Params)
-    (strength : Shape → Growth) : Assumption :=
+    (strength : Shape → Size .bound) : Assumption :=
   DSL.register Shape (fun θ D ↦ LPN (params θ D)) strength
 
 /-- Sigaba strength `2^(D^ε)`. The core charges the squared advantage against program cost. -/
-def subexponential (ε : Set.Ioo (0 : ℚ) 1) : Growth :=
-  ⟨1, ε.val, 0, by decide, Or.inl ε.property.1⟩
+def subexponential (ε : Set.Ioo (0 : ℚ) 1) : Size .bound :=
+  .exponential 1 ε.val 0 (by decide) (Or.inl ε.property.1)
 
 end LPN
 
