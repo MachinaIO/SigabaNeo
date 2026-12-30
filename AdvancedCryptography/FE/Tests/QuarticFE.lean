@@ -5,6 +5,7 @@ namespace AdvancedCryptography.Tests.FunctionalEncryption
 open SigabaNeo SigabaNeo.DSL SigabaNeo.Primitives
 
 sigaba problem QuarticFE : FE where
+  publicKey := true
   pre := .growth growth(2 ^ κ)
   post := .growth growth(2 ^ κ)
   Msg := Bool

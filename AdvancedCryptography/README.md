@@ -9,10 +9,16 @@ directory. The packages share the core's dependencies (`packagesDir = "../.lake/
 
 Import [`FE`](FE.lean) for `SigabaNeo.Primitives.FE`. A problem supplies `Msg`, `Out` and
 `Func ⊆ Msg → Out` at each security index κ. A `FunctionClass` specifies the encodings of
-function descriptions and their meaning. Randomized
-`setup` produces a public key and a master secret, `enc(mpk, x)` encrypts a message and
+function descriptions and their meaning. Randomized `setup` produces an encryption key
+`ek` and a master secret `msk`. Randomized `enc(ek, x)` encrypts a message and randomized
 `keyGen(msk, f)` issues a functional key. Keys and ciphertexts are bit strings.
 Deterministic `dec(fsk, f, ct)` receives the description too and should return `f x`.
+
+The `publicKey : Bool` slot controls the adversary's initial input in the distinguishing
+game. Write `pw` for the public parameters. In public-key FE (`publicKey := true`), the
+adversary receives `encodeTuple [pw, ek]` and can encrypt locally. In secret-key FE
+(`publicKey := false`), it receives `encodeTuple [pw, []]`. The challenger uses the real
+`ek` for the challenge in both modes. The game has no separate encryption oracle.
 
 The problem must fix two independent [`FE.QueryBound`](FE/Params.lean) slots, `pre` and
 `post`. Each counts key requests in its own phase, including repeated requests for the
@@ -28,21 +34,22 @@ count against `pre`.
 
 Every algorithm receives the framed tuple of unary values `(κ, Qpre, Qpost)`.
 The two bound fields are present even when empty. For example,
-[`OnePreKeyFE`](FE/Tests/OnePreKeyFE.lean) permits one key before the challenge and
-none afterwards.
+[`OnePreKeyFE`](FE/Tests/OnePreKeyFE.lean) is a secret-key problem permitting one
+functional key before the challenge and none afterwards.
 
 For collusion resistance without an a priori limit supplied to the scheme, use `.growth`.
 Choose a polynomial query bound such as `.growth growth(κ ^ 3)` or allow queries up to
 the security target with `.growth growth(2 ^ κ)`. The game enforces the specified bound
-at zero slack in each phase. [`GrowingPostKeysFE`](FE/Tests/GrowingPostKeysFE.lean)
-permits up to `2 ^ κ` requests only after the challenge.
-[`QuarticFE`](FE/Tests/QuarticFE.lean) permits that many requests in each phase.
+at zero slack in each phase. The public-key examples use this exponential target.
+[`GrowingPostKeysFE`](FE/Tests/GrowingPostKeysFE.lean) permits up to `2 ^ κ` requests only
+after the challenge. [`QuarticFE`](FE/Tests/QuarticFE.lean) permits that many in each phase.
 
 * **Correctness** bounds the decryption error for an adversary-chosen pair `(x, f)` by
   `1 / correctness.t` in the [asymptotic DSL sense](../docs/DSL.md#51-forms).
-* **Adaptive IND-CPA security** uses the single-challenge game of Boneh, Sahai and Waters
-  (2011). The adversary sees the public key and can request keys before and after its
-  challenge. The challenge checks every previously requested function on both messages.
+* **Adaptive indistinguishability** uses the single-challenge agreement condition of Boneh,
+  Sahai and Waters (2011). In public-key mode this gives the IND-CPA game. In either mode
+  the adversary can request functional keys before and after its challenge. The challenge
+  checks every previously requested function on both messages.
   Each later key request checks the stored pair. A disagreement makes the adversary
   inadmissible. The challenge returns an encryption of the left or right message.
   `DecisionHard` compares adversary cost with squared distinguishing advantage at
@@ -50,7 +57,7 @@ permits up to `2 ^ κ` requests only after the challenge.
   fixed-width encoding when the scheme reveals message length.
 * **Sublinear compactness** bounds both the encryption program's cost (including oracle
   charges) and the bit length of every ciphertext obtainable by running setup and then
-  encryption with its public key and shared oracle history. A single natural constant
+  encryption with its encryption key and shared oracle history. A single natural constant
   `c` works for every κ, message and supported outcome. The bound is
   `c · (κ + Qpre + Qpost + |bits x| + 1)^d · (S(κ) + 1)^γ`, with `0 ≤ γ < 1`.
   Only a priori limits increase the polynomial overhead. The added one keeps the

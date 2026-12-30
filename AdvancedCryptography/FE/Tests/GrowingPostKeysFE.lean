@@ -5,6 +5,7 @@ namespace AdvancedCryptography.Tests.FunctionalEncryption
 open SigabaNeo SigabaNeo.DSL SigabaNeo.Primitives
 
 sigaba problem GrowingPostKeysFE : FE where
+  publicKey := true
   pre := .zero
   post := .growth growth(2 ^ κ)
   Msg := Bool

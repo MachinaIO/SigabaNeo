@@ -1,11 +1,15 @@
 import FE.Params
 
 /-!
-# Public-key functional encryption
+# Functional encryption
 
 **Slots.** At each security index, a problem fixes the message space `Msg`, the output
 space `Out` and a class `Func ⊆ Msg → Out`. The class supplies the encoded descriptions
 passed to `keyGen` and `dec` and their meaning. Keys and ciphertexts are bit strings.
+The slot `publicKey : Bool` selects public-key FE (`true`) or secret-key FE (`false`).
+Only public-key FE gives the encryption key `ek` to the adversary. In both modes the
+challenger encrypts with `ek` and issues functional keys using the master secret `msk`.
+
 The problem independently fixes `pre` and `post` for key requests before and after the
 challenge. Use `.zero` to forbid requests or `.apriori q` to give the limit to the scheme.
 For collusion resistance without an a priori limit supplied to the scheme, use `.growth t`.
@@ -18,9 +22,11 @@ corresponding a priori limit at κ, or zero for all other policies.
 
 1. `correctness t`: for every adversary-chosen message `x` and description `f`, decryption
    differs from `f x` with probability at most `1 / t` over setup, key generation and encryption.
-2. `indistinguishability t`: adaptive single-challenge IND-CPA security following
-   Boneh–Sahai–Waters (2011). Given the public key, the adversary chooses two messages
-   and receives an encryption of one. Every function queried before or after the challenge
+2. `indistinguishability t`: adaptive single-challenge security following the
+   Boneh–Sahai–Waters (2011) agreement condition. The adversary receives the public
+   parameters paired with `ek` in public-key mode or the empty word in secret-key mode.
+   It chooses two messages and receives an encryption of one. There is no separate
+   encryption oracle. Every function queried before or after the challenge
    must agree on the pair. Each request counts against its own phase's limit, including
    repeated requests. `DecisionHard` relates squared distinguishing advantage to cost.
 3. `sublinearCompactness γ d`: following the sublinear dependence on function size in
@@ -40,6 +46,7 @@ open SigabaNeo SigabaNeo.DSL
 /-- Adaptive, single-challenge functional encryption with sublinear encryption costs. -/
 sigaba primitive FE where
   slots
+    publicKey : Bool
     pre : FE.QueryBound
     post : FE.QueryBound
 
@@ -50,22 +57,22 @@ sigaba primitive FE where
   given (unary κ, unary (pre.aprioriCount κ), unary (post.aprioriCount κ))
 
   algorithms
-    setup  ()                                → (mpk : Bits, msk : Bits) randomized
-    enc    (mpk : Bits, x : Msg)             → (ct : Bits)              randomized
-    keyGen (msk : Bits, f : Func)            → (fsk : Bits)             randomized
+    setup  ()                                → (ek : Bits, msk : Bits) randomized
+    enc    (ek : Bits, x : Msg)              → (ct : Bits)             randomized
+    keyGen (msk : Bits, f : Func)            → (fsk : Bits)            randomized
     dec    (fsk : Bits, f : Func, ct : Bits) → (y : Out)
 
   game DecryptionError :=
     ((x : Msg), (f : Func)) ← receive
-    (mpk, msk) ← setup
+    (ek, msk) ← setup
     fsk ← keyGen msk f
-    ct ← enc mpk x
+    ct ← enc ek x
     y ← dec fsk f ct
     return y ≠ f x
 
   game Indistinguishability (b : Bool) :=
-    (mpk, msk) ← setup
-    send mpk
+    (ek, msk) ← setup
+    send (if publicKey then ek else ([] : Bits))
     -- A reference to KeyGenO.queries in another oracle currently captures the log
     -- at declaration time. Keep the issued descriptions in shared game state.
     var issued : List Func := []
@@ -85,7 +92,7 @@ sigaba primitive FE where
     oracle Challenge (x₀ : Msg, x₁ : Msg) once :=
       require ∀ f ∈ issued, f x₀ = f x₁;
       chal := some (x₀, x₁);
-      enc mpk (if b then x₁ else x₀)
+      enc ek (if b then x₁ else x₀)
 
   requirement correctness (t : Growth) := Pr[DecryptionError] ≤ 1 / t
   requirement indistinguishability (t : Growth) := DecisionHard Indistinguishability at t
@@ -101,8 +108,8 @@ sigaba primitive FE where
       let E := Ext.of sgbO (sgbI κ)
       let keys : Call (Bits × Bits) := Call.ofImpl (sgbImpl κ) .setup pw []
       (((sgbImpl κ).program .enc).costWith (Oracle.queryCost sgbO κ) : ℝ) ≤ bound ∧
-        ∀ mpk msk log, ([mpk, msk], log) ∈ (keys.run E []).support →
-          let encrypt : Call Bits := Call.ofImpl (sgbImpl κ) .enc pw [mpk, bits x]
+        ∀ ek msk log, ([ek, msk], log) ∈ (keys.run E []).support →
+          let encrypt : Call Bits := Call.ofImpl (sgbImpl κ) .enc pw [ek, bits x]
           ∀ ct log', ([ct], log') ∈ (encrypt.run E log).support → (ct.length : ℝ) ≤ bound
 
 end SigabaNeo.Primitives

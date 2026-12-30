@@ -20,20 +20,20 @@ example (k : ℕ) :
     GrowingPostKeysFE.encodeParams k = encodeTuple [List.replicate k true, [], []] := rfl
 example (k : ℕ) : FE.paramsWord (.apriori id) (.aprioriConst 2) k =
     encodeTuple [List.replicate k true, List.replicate k true, [true, true]] := rfl
-example : QuarticFE.sig .setup = ⟨"setup", [], ["mpk", "msk"], true⟩ := rfl
-example : QuarticFE.sig .enc = ⟨"enc", ["mpk", "x"], ["ct"], true⟩ := rfl
+example : QuarticFE.sig .setup = ⟨"setup", [], ["ek", "msk"], true⟩ := rfl
+example : QuarticFE.sig .enc = ⟨"enc", ["ek", "x"], ["ct"], true⟩ := rfl
 example : QuarticFE.sig .keyGen = ⟨"keyGen", ["msk", "f"], ["fsk"], true⟩ := rfl
 example : QuarticFE.sig .dec = ⟨"dec", ["fsk", "f", "ct"], ["y"], false⟩ := rfl
 
 -- Pin both checks to the oracle bodies. Reading the issued list when declaring the
 -- challenge would silently accept pre-challenge keys that distinguish the messages.
-private noncomputable def expectedGame (pre post : FE.QueryBound) (impl : ℕ → Impl FE.sig)
-    (k : ℕ) (b : Bool) : Prog Unit :=
+private noncomputable def gameWithSetup (publicKey : Bool) (pre post : FE.QueryBound)
+    (impl : ℕ → Impl FE.sig) (k : ℕ) (b : Bool) (setup : AlgCall (Bits × Bits)) : Prog Unit :=
   let pw := FE.paramsWord pre post k
   let F := functions k
   let readState (p : Prog Unit) := Prog.readVar (β := List F.Desc) 0 fun _ ↦
     Prog.readVar (β := Option (Bool × Bool)) 1 fun _ ↦ p
-  Drawable.prog (Call.ofImpl (β := Bits × Bits) (impl k) .setup pw []) fun (mpk, msk) ↦
+  Drawable.prog setup fun (ek, msk) ↦
     let key := Body.args fun f : F.Desc ↦
       let answer := Answerable.answer (Call.ofImpl (β := Bits) (impl k) .keyGen pw [msk, bits f])
       Body.readVar (β := List F.Desc) 0 fun _ ↦
@@ -56,32 +56,60 @@ private noncomputable def expectedGame (pre post : FE.QueryBound) (impl : ℕ �
             Body.readVar (β := Option (Bool × Bool)) 1 fun _ ↦
               Body.assign 1 (some (x₀, x₁)) <|
               Answerable.answer (Call.ofImpl (β := Bits) (impl k) .enc pw
-                [mpk, bits (if b then x₁ else x₀)])
+                [ek, bits (if b then x₁ else x₀)])
         else Body.invalid
-    Prog.give mpk <| Prog.var ([] : List F.Desc) <| Prog.var (none : Option (Bool × Bool)) <|
+    Prog.give (if publicKey then ek else ([] : Bits)) <|
+      Prog.var ([] : List F.Desc) <| Prog.var (none : Option (Bool × Bool)) <|
       Prog.var (0 : ℕ) <| Prog.var (0 : ℕ) <| readState <|
       Prog.readVar (β := ℕ) 2 fun _ ↦ Prog.readVar (β := ℕ) 3 fun _ ↦
         Prog.oracle false key <| readState <| Prog.oracle false challenge (.done ())
 
+private noncomputable def expectedGame (publicKey : Bool) (pre post : FE.QueryBound)
+    (impl : ℕ → Impl FE.sig) (k : ℕ) (b : Bool) : Prog Unit :=
+  gameWithSetup publicKey pre post impl k b
+    (AlgCall.ofImpl (impl k) .setup (FE.paramsWord pre post k) [])
+
 private abbrev space := fun _ : ℕ ↦ Bool
 
-private noncomputable def problem (pre post : FE.QueryBound) :=
-  FE pre post space space functions growth(2 ^ κ) growth(2 ^ κ) half 1 []
+private noncomputable def problem (publicKey : Bool) (pre post : FE.QueryBound) :=
+  FE publicKey pre post space space functions growth(2 ^ κ) growth(2 ^ κ) half 1 []
 
 private abbrev targetBound : FE.QueryBound := .growth Growth.linearExponent
 
-example : QuarticFE = problem targetBound targetBound := rfl
-example : OnePreKeyFE = problem (.aprioriConst 1) .zero := rfl
-example : GrowingPostKeysFE = problem .zero (.growth Growth.linearExponent) := rfl
+example : QuarticFE = problem true targetBound targetBound := rfl
+example : OnePreKeyFE = problem false (.aprioriConst 1) .zero := rfl
+example : GrowingPostKeysFE = problem true .zero (.growth Growth.linearExponent) := rfl
 
-example (pre post : FE.QueryBound) (impl : ℕ → Impl FE.sig) (I : ℕ → OracleImpl 0) :
-    (problem pre post).prop .indistinguishability .none impl I ↔
-      DecisionHard 3 (fun k ↦ Ext.advCost Oracle.none k) (expectedGame pre post impl)
+example (publicKey : Bool) (pre post : FE.QueryBound) (impl : ℕ → Impl FE.sig)
+    (I : ℕ → OracleImpl 0) :
+    (problem publicKey pre post).prop .indistinguishability .none impl I ↔
+      DecisionHard 3 (fun k ↦ Ext.advCost Oracle.none k) (expectedGame publicKey pre post impl)
         (FE.paramsWord pre post) (fun k ↦ Ext.of Oracle.none (I k)) growth(2 ^ κ) := Iff.rfl
 
 section Interaction
 
 open Cslib
+
+-- Fix the setup output and let the strategy return its entire initial input.
+private noncomputable def observed (publicKey : Bool) (pre post : FE.QueryBound)
+    (impl : ℕ → Impl FE.sig) (k : ℕ) (b : Bool) (ek msk : Bits) : PMF Bits :=
+  let game := gameWithSetup publicKey pre post impl k b ⟨PMF.pure [ek, msk]⟩
+  (game.runStrategy (ops := 3) (FE.paramsWord pre post k) (fun input ↦ pure input)).map Result.out
+
+private theorem initial_input (publicKey : Bool) (pre post : FE.QueryBound)
+    (impl : ℕ → Impl FE.sig) (k : ℕ) (b : Bool) (ek msk : Bits) :
+    observed publicKey pre post impl k b ek msk =
+      PMF.pure (encodeTuple [FE.paramsWord pre post k, if publicKey then ek else []]) := by
+  have decode : (Outs.decodeOuts [ek, msk] : Option (Bits × Bits)) = some (ek, msk) := by
+    simp [Outs.decodeOuts]
+  simp [observed, gameWithSetup, Prog.runStrategy, decode, Prog.var, Prog.readVar,
+    Prog.advance, Ctx.varOf, PMF.pure_map, finish, Prog.instanceWord]
+
+example (pre post : FE.QueryBound) (impl : ℕ → Impl FE.sig) (k : ℕ) (b : Bool) (msk : Bits) :
+    let pw := FE.paramsWord pre post k
+    observed true pre post impl k b [true, false] msk = PMF.pure (encodeTuple [pw, [true, false]]) ∧
+    observed false pre post impl k b [true, false] msk = PMF.pure (encodeTuple [pw, []]) :=
+  ⟨initial_input true pre post impl k b _ msk, initial_input false pre post impl k b _ msk⟩
 
 -- The empty program returns the empty word. The tuple decoder supplies empty keys
 -- and ciphertexts, which are valid Bits. Only the game's query checks matter here.
@@ -132,9 +160,10 @@ private theorem constant_eval (k : ℕ) (x : Bool) :
 
 -- Check the violation flag together with the fault flag and both log lengths.
 -- An ignored or malformed request cannot make a positive test pass.
-private noncomputable def outcome (pre post : FE.QueryBound) (k : ℕ) (b : Bool)
-    (qs : List Request) :=
-  ((expectedGame pre post dummy k b).runStrategy (FE.paramsWord pre post k) (requests qs)).map
+private noncomputable def outcome (publicKey : Bool) (pre post : FE.QueryBound)
+    (k : ℕ) (b : Bool) (qs : List Request) :=
+  ((expectedGame publicKey pre post dummy k b).runStrategy
+    (FE.paramsWord pre post k) (requests qs)).map
     fun r ↦ (r.violated, r.ctx.faulted, (r.ctx.logOf 0).length, (r.ctx.logOf 1).length)
 
 private theorem decode_keys :
@@ -145,13 +174,13 @@ private theorem decode_keys :
 private theorem growth_one : Growth.linearExponent.bound 0 1 = 2 := by
   norm_num [Growth.bound, Growth.scale, Growth.linearExponent]
 
--- Every test runs against both choices of the challenge bit.
-private theorem interactions (b : Bool) :
-    let quartic := outcome targetBound targetBound 1 b
-    let before := outcome (.aprioriConst 1) .zero 0 b
-    let after := outcome .zero (.growth Growth.linearExponent) 1 b
-    let mixed := outcome (.aprioriConst 1) (.aprioriConst 1) 0 b
-    let swapped := outcome (.growth Growth.linearExponent) (.aprioriConst 1) 1 b
+-- Run every test in both key modes and for both choices of the challenge bit.
+private theorem interactions (publicKey b : Bool) :
+    let quartic := outcome publicKey targetBound targetBound 1 b
+    let before := outcome publicKey (.aprioriConst 1) .zero 0 b
+    let after := outcome publicKey .zero (.growth Growth.linearExponent) 1 b
+    let mixed := outcome publicKey (.aprioriConst 1) (.aprioriConst 1) 0 b
+    let swapped := outcome publicKey (.growth Growth.linearExponent) (.aprioriConst 1) 1 b
     let id₁ := keyRequest 1 (identity 1)
     let c₀ := keyRequest 0 (constant 0)
     let c₁ := keyRequest 1 (constant 1)
@@ -172,7 +201,7 @@ private theorem interactions (b : Bool) :
   dsimp only
   repeat' apply And.intro
   all_goals
-    simp [outcome, expectedGame, Prog.runStrategy, AlgCall.ofImpl, dummy_run, FE.sig,
+    simp [outcome, expectedGame, gameWithSetup, Prog.runStrategy, AlgCall.ofImpl, dummy_run, FE.sig,
       decode_keys, Prog.var, Prog.readVar, Prog.advance, Ctx.varOf, PMF.pure_map,
       requests, keyRequest, challenge, handler, answerOracle, Body.args,
       Body.readVar, Body.assign, Body.eval, Answerable.answer, Drawable.body, Ctx.setVarOf,
@@ -245,7 +274,7 @@ private theorem compact_iff :
         (FE.Produces targetBound targetBound space .none impl I) := by
   have hz (k : ℕ) : Oracle.none.queryCost k = fun _ ↦ 0 := funext fun q ↦ q.1.elim0
   simpa only [hz, Program.costWith_zero] using!
-    FE.sublinearCompactness_iff targetBound targetBound space space functions
+    FE.sublinearCompactness_iff true targetBound targetBound space space functions
       growth(2 ^ κ) growth(2 ^ κ) half 1 [] .none impl I
 
 -- Check the generated requirement on the actual program cost and supported outputs.
