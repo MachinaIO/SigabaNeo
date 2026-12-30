@@ -15,7 +15,7 @@ example : (SizedProblem.assumptions 1).H () = growth(2 ^ κ) := rfl
 example : Submission.Goal Fast Fast.assumptions Immediate.data := Immediate
 example : Immediate.data.Valid (Registry.initial Fast.assumptions) := Immediate.2
 example : Immediate.data.circuit = idleCircuit := rfl
-example : Immediate.data.HasNandCosts [("Echo", 0)] := Immediate.nandCosts
+example : Immediate.data.HasNandCosts [("Echo", 0)] := Immediate.costs
 example : ¬ Immediate.data.HasNandCosts [] := by
   intro h
   have := h.1.length_eq

@@ -37,7 +37,7 @@ class Certificates(unittest.TestCase):
 
             report = cost(source.replace("(.add .kappa 1)",
                                          "(.add (.pow2 (.nthRoot 3 (.mul .kappa .kappa))) 1)")
-                          .replace("(Size.kappa + 1)",
+                          .replace("(κ + 1)",
                                    "(Size.pow2 (.nthRoot 3 (.kappa * .kappa)) + 1)"))
             [algorithm] = report["algorithms"]
             terms = algorithm["terms"]
@@ -61,11 +61,11 @@ theorem EchoCopy : EchoCopy.target := Checked.EchoCopy
             goal = 'EchoCopy.data.HasNandCosts [("Echo", 0)]'
             with self.assertRaisesRegex(Failure, "depends on the axiom ExampleProject.unproved"):
                 cost(raw + f"axiom unproved : {goal}\n"
-                     f"theorem EchoCopy.nandCosts : {goal} := unproved\nend ExampleProject\n")
+                     f"theorem EchoCopy.costs : {goal} := unproved\nend ExampleProject\n")
             with self.assertRaisesRegex(Failure, "must certify ExampleProject.EchoCopy.data.HasNandCosts"):
                 cost(raw + """noncomputable def alternate :=
   { EchoCopy.data with circuits := Circuit.Direct.Family.empty }
-theorem EchoCopy.nandCosts : alternate.HasNandCosts [("Echo", 0)] :=
+theorem EchoCopy.costs : alternate.HasNandCosts [("Echo", 0)] :=
   ⟨by decide, .single (fun _ ↦ rfl) (fun _ ↦ rfl)⟩
 end ExampleProject
 """)
@@ -259,7 +259,7 @@ emit("input.accepted", session_id="demo")
 path = Path("ExampleProject/EchoCopy.lean")
 if "--resume" not in sys.argv:
     path.write_text(path.read_text().replace('.loop "i" (.add .kappa 1) ', '')
-                    .replace('(Size.kappa + 1) * 32', '32'))
+                    .replace('(κ + 1) * 32', '32'))
     emit("tool.call", tool="Edit", call_id="edit", arguments={"file_path":str(path)})
     output = subprocess.check_output(["nanoclimb-eval"], text=True)
     rows = (json.loads(line) for line in output.splitlines() if line.startswith("{"))

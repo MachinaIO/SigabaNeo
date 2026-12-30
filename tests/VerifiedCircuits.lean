@@ -66,21 +66,35 @@ example : AdvancedCryptography.ExpLUT.data.circuit = AdvancedCryptography.ExpLUT
 
 example : AdvancedCryptography.ExpLUT.data.Realized := AdvancedCryptography.ExpLUT.1.1.2.2
 
+open AdvancedCryptography.ExpLUT.Arch.NAND in
+private def gateCosts : List (String × Size) :=
+  [("setup", setupCost Size.kappa symbolic "Kpred"),
+   ("enc", encCost Size.kappa symbolic "Kpred"),
+   ("keyGen", keyCost Size.kappa symbolic "Kpred" "layers" "rotations"),
+   ("dec", decCost Size.kappa symbolic "Kpred" "layers" "rotations"),
+   ("Sim", simCost Size.kappa symbolic)]
+
 -- The cost certificate belongs to the submitted network, including Sim.
 open AdvancedCryptography.ExpLUT.Arch.NAND in
 example : AdvancedCryptography.ExpLUT.data.HasNandCosts gateCosts parameters :=
-  AdvancedCryptography.ExpLUT.nandCosts
+  AdvancedCryptography.ExpLUT.costs
 
 open AdvancedCryptography.ExpLUT.Arch.NAND in
 example (order : List String) :
-    AdvancedCryptography.ExpLUT.data.score ⟨_, AdvancedCryptography.ExpLUT.nandCosts⟩ order =
+    AdvancedCryptography.ExpLUT.data.score ⟨_, AdvancedCryptography.ExpLUT.costs⟩ order =
       (Circuit.asymptoticCosts gateCosts (some order) parameters.rates).map (List.map Prod.snd) :=
   rfl
 
 open AdvancedCryptography.ExpLUT.Arch.NAND in
 example {k : ℕ} (hk : 0 < k) {row : String × Size} (hr : row ∈ gateCosts) :
-    AdvancedCryptography.ExpLUT.data.nandWork row.1 k = row.2.eval k (parameters.value k) :=
-  (gateCosts_for_pos width_pos hk hr).2
+    AdvancedCryptography.ExpLUT.data.nandWork row.1 k = row.2.eval k (parameters.value k) := by
+  simp only [gateCosts, List.mem_cons, List.not_mem_nil, or_false] at hr
+  rcases hr with rfl | rfl | rfl | rfl | rfl
+  · exact (gateCosts_for_pos width_pos hk).1
+  · exact (gateCosts_for_pos width_pos hk).2.1
+  · exact (gateCosts_for_pos width_pos hk).2.2.1
+  · exact (gateCosts_for_pos width_pos hk).2.2.2.1
+  · exact (gateCosts_for_pos width_pos hk).2.2.2.2
 
 -- Exercise the same normalization and priority order as the ranking command.
 open AdvancedCryptography.ExpLUT.Arch.NAND Circuit.Asymptotic in

@@ -23,13 +23,6 @@ open Dim
 def symbolic : String → Size :=
   dimensions Size.kappa "b" (.var "rotations" + 1) "N" (.var "Kpred" + 1) "Wl"
 
-def gateCosts : List (String × Size) :=
-  [("setup", setupCost Size.kappa symbolic "Kpred"),
-   ("enc", encCost Size.kappa symbolic "Kpred"),
-   ("keyGen", keyCost Size.kappa symbolic "Kpred" "layers" "rotations"),
-   ("dec", decCost Size.kappa symbolic "Kpred" "layers" "rotations"),
-   ("Sim", simCost Size.kappa symbolic)]
-
 private def names : List String :=
   ["b", "W", "N", "K", "mb", "fl", "bxB", "C2", "M4", "G4", "AD", "CD", "J2", "BC", "Tn",
    "KC", "Lmpk", "Lmsk", "Lct", "Lsk", "Lx", "Lt", "Ein", "Kin", "Din", "Wl"]
@@ -110,27 +103,50 @@ private theorem gateCosts_at (k : ℕ) (e f : WiringEnv)
     and_self]
 
 /-- Every certified formula counts the installed NANDs at every positive width and index. -/
-theorem gateCosts_for_pos {s k : ℕ} (hs : 0 < s) (hk : 0 < k)
-    {row : String × Size} (hr : row ∈ gateCosts) :
-    ((explutCircuit s).algorithms.map Algorithm.name).count row.1 = 1 ∧
-      (standard (explutCircuit s) k row.1).work = row.2.eval k (coordinates s k) := by
+theorem gateCosts_for_pos {s k : ℕ} (hs : 0 < s) (hk : 0 < k) :
+    (standard (explutCircuit s) k "setup").work =
+      (setupCost Size.kappa symbolic "Kpred").eval k (coordinates s k) ∧
+    (standard (explutCircuit s) k "enc").work =
+      (encCost Size.kappa symbolic "Kpred").eval k (coordinates s k) ∧
+    (standard (explutCircuit s) k "keyGen").work =
+      (keyCost Size.kappa symbolic "Kpred" "layers" "rotations").eval k (coordinates s k) ∧
+    (standard (explutCircuit s) k "dec").work =
+      (decCost Size.kappa symbolic "Kpred" "layers" "rotations").eval k (coordinates s k) ∧
+    (standard (explutCircuit s) k "Sim").work =
+      (simCost Size.kappa symbolic).eval k (coordinates s k) := by
   have hK : coordinates s k "Kpred" = envG s k "K" - 1 := by rw [envD_K]; rfl
   have hW : coordinates s k "rotations" = envG s k "W" - 1 := by rw [envD_W]; rfl
   obtain ⟨hsetup, henc, hkey, hdec, hsim⟩ :=
     gateCosts_at k (envG s k) (coordinates s k) (symbolic_exact s k) hK hW rfl
-  simp only [gateCosts, List.mem_cons, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl | rfl | rfl | rfl
-  · exact ⟨rfl, (setup_work s k).trans hsetup.symm⟩
-  · exact ⟨rfl, (enc_work hs hk).trans henc.symm⟩
-  · exact ⟨rfl, (key_work hs hk).trans hkey.symm⟩
-  · exact ⟨rfl, (dec_work hs hk).trans hdec.symm⟩
-  · exact ⟨rfl, (sim_work s k).trans hsim.symm⟩
+  exact ⟨(setup_work s k).trans hsetup.symm, (enc_work hs hk).trans henc.symm,
+    (key_work hs hk).trans hkey.symm, (dec_work hs hk).trans hdec.symm,
+    (sim_work s k).trans hsim.symm⟩
 
-theorem gateCosts_exact {s : ℕ} (hs : 0 < s) :
-    HasNandCosts (fun _ => (explutCircuit s).algorithms.map Algorithm.name)
-      (fun name k => (standard (explutCircuit s) k name).work) gateCosts (parametersAt s hs) := by
-  intro row hr
-  filter_upwards [Filter.eventually_gt_atTop 0] with k hk
-  exact gateCosts_for_pos hs hk hr
+open Filter
+
+theorem setup_exact {s : ℕ} (hs : 0 < s) :
+    ∀ᶠ k in atTop, (standard (explutCircuit s) k "setup").work =
+      (setupCost Size.kappa symbolic "Kpred").eval k (coordinates s k) :=
+  (eventually_gt_atTop 0).mono fun _ hk ↦ (gateCosts_for_pos hs hk).1
+
+theorem enc_exact {s : ℕ} (hs : 0 < s) :
+    ∀ᶠ k in atTop, (standard (explutCircuit s) k "enc").work =
+      (encCost Size.kappa symbolic "Kpred").eval k (coordinates s k) :=
+  (eventually_gt_atTop 0).mono fun _ hk ↦ (gateCosts_for_pos hs hk).2.1
+
+theorem key_exact {s : ℕ} (hs : 0 < s) :
+    ∀ᶠ k in atTop, (standard (explutCircuit s) k "keyGen").work =
+      (keyCost Size.kappa symbolic "Kpred" "layers" "rotations").eval k (coordinates s k) :=
+  (eventually_gt_atTop 0).mono fun _ hk ↦ (gateCosts_for_pos hs hk).2.2.1
+
+theorem dec_exact {s : ℕ} (hs : 0 < s) :
+    ∀ᶠ k in atTop, (standard (explutCircuit s) k "dec").work =
+      (decCost Size.kappa symbolic "Kpred" "layers" "rotations").eval k (coordinates s k) :=
+  (eventually_gt_atTop 0).mono fun _ hk ↦ (gateCosts_for_pos hs hk).2.2.2.1
+
+theorem sim_exact {s : ℕ} (hs : 0 < s) :
+    ∀ᶠ k in atTop, (standard (explutCircuit s) k "Sim").work =
+      (simCost Size.kappa symbolic).eval k (coordinates s k) :=
+  (eventually_gt_atTop 0).mono fun _ hk ↦ (gateCosts_for_pos hs hk).2.2.2.2
 
 end AdvancedCryptography.ExpLUT.Arch.NAND

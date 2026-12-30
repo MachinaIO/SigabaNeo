@@ -706,13 +706,19 @@ sigaba submission Regev : BitPKE where
   PK SK CT := Bits
   implementation := regev
   circuits := SigabaNeo.Circuit.Direct.Compiler.standard
-  nandCosts := Regev.gateCosts
+  costs
+    KeyGen := Gates.keyGen
+    Enc := Gates.enc
+    Dec := Gates.dec
   paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
   INDCPA assumes LWE (regime := Regime.regime) with growth(2 ^ (32 * κ))
   proof
-    nandCosts := Regev.gateCosts_exact
+    costs
+      KeyGen := .of_forall Gates.keyGen_exact
+      Enc := .of_forall Gates.enc_exact
+      Dec := .of_forall Gates.dec_exact
     realized := SigabaNeo.Circuit.Direct.Compiler.standard_correct regev Regev.supported Regev.wired
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
@@ -742,21 +748,24 @@ and the [submission tests](../SigabaNeoStd/Tests/Submission/).
   requires every expanded body to be an empty sequence.
 * Choose oracle instances by their local names, as in `oracles := [RO]`.
   The default is the empty list. Unknown and repeated names are errors.
-* Give `nandCosts := rows`, a `List (String × Size)`. Include each algorithm of
-  the implementation exactly once, including helpers such as a simulator.
-  The order of rows is immaterial. A wiring-only algorithm still needs a row
-  with cost zero. Use `nandParameters := params` for a shared, named environment
-  of [rounded dimensions](CIRCUIT.md#rounded-public-dimensions). It defaults
-  to `Circuit.NandParameters.empty`.
-* In `proof`, give `nandCosts := h`. For each row, prove that the name occurs
-  once and the formula equals the installed NAND count of `U.data.network κ name`
-  for all sufficiently large κ. The DSL checks coverage and generates
-  `U.nandCosts`. For a single algorithm with a count valid at every index,
-  `.single (fun _ ↦ rfl) work` supplies the proof given its count lemma `work`.
-  See the [single-row example](../experiments/nanoclimb/EchoCopy.lean)
-  and the [five-row submission](../AdvancedCryptography/PE/ExpLUT.lean).
+* Write a `costs` block with one `algorithm := expression` entry for every
+  implementation algorithm, including helpers such as a simulator. Use `0`
+  for pure wiring. Each expression has type `SigabaNeo.Size`. Inside this
+  block, `κ` means `Size.kappa`, so `Echo := (κ + 1) * 32` states an exact
+  formula. A name can also be a string literal, such as `"helper-1"`.
+  Use `nandParameters := params` for a shared, named environment of
+  [rounded dimensions](CIRCUIT.md#rounded-public-dimensions). The default
+  is `Circuit.NandParameters.empty`.
+* Inside `proof`, add a second `costs` block with one `algorithm := proof`
+  entry per formula. The DSL matches names regardless of order, checks that
+  each occurs exactly once and generates `U.costs`. For a row `A := e` the
+  proof must establish `∀ᶠ k in Filter.atTop, (U.data.network k "A").work =
+  e.eval k (params.value k)`. When `work` proves this equality at every index,
+  write `A := .of_forall work`. See the
+  [single-algorithm example](../experiments/nanoclimb/EchoCopy.lean)
+  and the [five-algorithm submission](../AdvancedCryptography/PE/ExpLUT.lean).
 * List the premises of each requirement using `assumes` (§9.3).
-* Alongside `nandCosts`, supply one proof per requirement. Optional entries follow.
+* Alongside `costs`, supply one proof per requirement. Optional entries follow.
   `circuit :=` proves `G.Valid`, the generic rules of the circuit (default `by decide`);
   `deterministic :=` proves `U.data.Deterministic`, that the algorithms without
   `randomized` call no randomized Component (default `by decide`); `valid :=` proves premise
@@ -808,7 +817,7 @@ holes filled. The elaborator produces the following declarations.
 | --- | --- |
 | `U.data` | the `Submission P X.registry` with the circuit, the selected oracles and the dependencies |
 | `U.target` | `Submission.Goal P X.assumptions U.data` |
-| `U.nandCosts` | the theorem [`U.data.HasNandCosts rows params`](../SigabaNeoDSL/Vocab/NandCosts.lean) |
+| `U.costs` | the theorem [`U.data.HasNandCosts rows params`](../SigabaNeoDSL/Vocab/NandCosts.lean) |
 | `U` | the theorem with type `U.target` |
 | `U.1` | the full `Spec P X.registry U.data` |
 | `U.2` | `U.data.Valid (Registry.initial X.assumptions)` |
@@ -955,7 +964,7 @@ Without a binder, the row uses the unique shape `()`.
 
 [Standings](../SigabaNeo/Standings.lean) operates outside the trusted core.
 Import `SigabaNeoStd.Circuit.Asymptotic` for `Submission.score` and
-`Standings.ranked`. Pass `⟨_, U.nandCosts⟩` as the entry's evidence. The
+`Standings.ranked`. Pass `⟨_, U.costs⟩` as the entry's evidence. The
 objective selects a nonempty list of algorithms in priority order from the full
 table. The DSL requires the theorem even when a formula falls outside the
 comparison language. A selected formula that cannot be normalized gives no rank.
@@ -995,7 +1004,7 @@ their properties; no language change.
 ## 13. Trusted definitions
 
 The DSL expands to `Primitive`, `Assumption`, `Oracle` and `Submission` values
-and a theorem of `Submission.Goal`. It also emits `U.nandCosts` for rankings.
+and a theorem of `Submission.Goal`. It also emits `U.costs` for rankings.
 The target pairs `Spec` with initial validity
 over the same family of assumptions. The kernel checks both components. Eligibility
 under a revised strength schedule is a separate `Submission.Valid` check.

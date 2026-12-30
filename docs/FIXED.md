@@ -43,7 +43,7 @@ bin/sigaba circuit cost --module SigabaNeoStd.Circuit.Examples.FixedSubmission \
 ```
 
 The preview index does not enter the ranking. The command reports the certified NAND cost function for `Mix`,
-`18κ + 19` from `demo.nandCosts`. The same `#nand_cost` command serves
+`18κ + 19` from `demo.costs`. The same `#nand_cost` command serves
 the [NanoClimb judge](../experiments/nanoclimb/README.md). Each certified
 name must identify a unique signature for all sufficiently large κ.
 Give an explicit algorithm order. Each position counts all installed NAND gates

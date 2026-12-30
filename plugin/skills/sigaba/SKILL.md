@@ -50,9 +50,10 @@ Use the adapter in `$CORE/experiments/nanoclimb/` with a provisioned Core and a 
 project. Its README includes a runnable example. Install NanoClimb on PATH or set
 `NANOCLIMB_BIN`. From the project root, set `MODULE` and `THEOREM` to the declaring module and
 submission name, `PROBLEM` to the qualified problem, `ORDER` to comma-separated algorithm
-names in priority order. Every `sigaba submission U` supplies `nandCosts := rows` and a
-`nandCosts := h` entry in the proof block. This generates `U.nandCosts`. Give one exact
-`SigabaNeo.Size` expression per algorithm, including helpers. Prove equality to the actual
+names in priority order. Every `sigaba submission U` has a `costs` block with one
+`algorithm := expression` per algorithm, including helpers. Write each expression as a
+`SigabaNeo.Size` term using `κ` for the index. In `proof`, give another `costs` block with
+one `algorithm := proof` per name. This generates `U.costs`. Prove equality to the actual
 installed gates for all sufficiently large indices. For shared rounded dimensions,
 use `nandParameters := params` and keep the named `params` declaration and its imports
 fixed. The ExpLUT example in `$CORE/experiments/nanoclimb/README.md` covers all five algorithms.

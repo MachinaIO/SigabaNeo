@@ -14,17 +14,21 @@ namespace SigabaNeo.Lattices.PKE.Regev
 open SigabaNeo.Circuit SigabaNeo.Circuit.Direct
 open BitPKE (dim width rows noise)
 
-def gateCosts : List (String × Size) :=
-  let eta := Size.kappa + 1
-  let d := eta ^ 3
-  let w := 20 + 6 * Size.logK
-  let m := (d + 1) * w + Size.kappa + 8
-  let add := 5 + (19 + 6 * Size.logK) * 9
-  let dot := d * (w * (w * 2 + add) + add)
-  let bitDot := m * (w * 2 + add)
-  [("KeyGen", m * (eta * add + eta * add + 10 * w) + m * (dot + add)),
-   ("Enc", d * bitDot + (bitDot + add)),
-   ("Dec", dot + 10 * w + add)]
+namespace Gates
+
+private def eta : Size := Size.kappa + 1
+private def d : Size := eta ^ 3
+private def w : Size := 20 + 6 * Size.logK
+private def m : Size := (d + 1) * w + Size.kappa + 8
+private def add : Size := 5 + (19 + 6 * Size.logK) * 9
+private def dot : Size := d * (w * (w * 2 + add) + add)
+private def bitDot : Size := m * (w * 2 + add)
+
+def keyGen : Size := m * (eta * add + eta * add + 10 * w) + m * (dot + add)
+def enc : Size := d * bitDot + (bitDot + add)
+def dec : Size := dot + 10 * w + add
+
+end Gates
 
 set_option maxHeartbeats 650000
 set_option maxRecDepth 10000
@@ -71,13 +75,14 @@ private theorem dec_work (k : ℕ) :
     (0 + (0 + (0 + ((Block.decrypt (e "d") (e "K")).work + (0 + 0)))))) = _
   simp only [← he, env_d, env_K, Nat.mul_zero, Nat.zero_add, Nat.add_zero]
 
-/-- These costs hold even before taking the eventual equivalence class. -/
-theorem gateCosts_exact : HasNandCosts (fun _ ↦ regev.algorithms.map Algorithm.name)
-    (fun name k ↦ (Compiler.standard regev k name).work) gateCosts := by
-  intro row hr
-  simp only [gateCosts, List.mem_cons, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl | rfl <;> apply Filter.Eventually.of_forall <;> intro k <;>
-    refine ⟨rfl, ?_⟩
+namespace Gates
+
+/-- All three schedules have the stated counts at every index. -/
+private theorem exact_counts (k : ℕ) :
+    (Compiler.standard regev k "KeyGen").work = keyGen.evalK k ∧
+    (Compiler.standard regev k "Enc").work = enc.evalK k ∧
+    (Compiler.standard regev k "Dec").work = dec.evalK k := by
+  refine ⟨?_, ?_, ?_⟩
   all_goals
     have hw : width k ≠ 0 := by rw [width_eq]; omega
     have pred : width k - 1 = 19 + 6 * Nat.clog 2 (k + 2) := by rw [width_eq]; omega
@@ -86,6 +91,18 @@ theorem gateCosts_exact : HasNandCosts (fun _ ↦ regev.algorithms.map Algorithm
       Block.binary_work, Block.seq_work, Block.wire_work, Block.wires_work, Block.constant_work,
       Block.bitDot_work, Block.dot_work, Block.sub_work, Block.add_work, ite_eq_right hw, pred,
       Nat.zero_add, Nat.add_zero]
-    simp only [BitPKE.rows, BitPKE.dim, BitPKE.noise, width_eq, Size.eval_pow, Size.eval, Size.logK]
+    simp only [keyGen, enc, dec, bitDot, dot, add, m, w, d, eta, BitPKE.rows, BitPKE.dim,
+      BitPKE.noise, width_eq, Size.evalK, Size.eval_pow, Size.eval, Size.logK]
+
+theorem keyGen_exact (k : ℕ) : (Compiler.standard regev k "KeyGen").work = keyGen.evalK k :=
+  (exact_counts k).1
+
+theorem enc_exact (k : ℕ) : (Compiler.standard regev k "Enc").work = enc.evalK k :=
+  (exact_counts k).2.1
+
+theorem dec_exact (k : ℕ) : (Compiler.standard regev k "Dec").work = dec.evalK k :=
+  (exact_counts k).2.2
+
+end Gates
 
 end SigabaNeo.Lattices.PKE.Regev

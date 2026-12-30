@@ -36,12 +36,12 @@ differing algorithm decides the result, smaller first.
 
 ## Certify a cost family once
 
-In the [sample](EchoCopy.lean), the mandatory `nandCosts` table and proof
-generate `EchoCopy.nandCosts`. The table must cover every algorithm, including
-helpers. The `--order` option chooses which algorithms to compare. The sample
-has one row, `("Echo", (Size.kappa + 1) * 32)`. Each of the κ + 1
-selectors costs 32 gates. A candidate that removes the loop must prove the
-new row `("Echo", 32)`. Replacing the selector by plain wiring gives zero.
+The [sample](EchoCopy.lean) gives `Echo := (κ + 1) * 32` in `costs`.
+Each of the κ + 1 selectors costs 32 gates. The `costs` block inside `proof`
+proves the formula by name. Together the blocks generate `EchoCopy.costs`.
+Both must cover every algorithm, including helpers. The `--order` option
+chooses which algorithms to compare. A candidate that removes the loop must
+prove the new formula `Echo := 32`. Replacing the selector by plain wiring gives zero.
 Only the candidate's own formula and proof change. Neither depends on the
 current best submission. No threshold or comparison proof against another
 worker is required in the task configuration.

@@ -123,7 +123,7 @@ private def termJson (t : Asymptotic.Factor ×ₗ ℕ) : Json := Id.run do
 
 def asymptoticReport (c p owner pm : Name) (data : DefinitionVal)
     (selected : Option (List String)) : MetaM Json := do
-  let cert := c ++ `nandCosts
+  let cert := c ++ `costs
   let (rows, rates, params) ← readCosts owner cert data
   let some costs := asymptoticCosts rows selected rates
     | throwError "missing, empty or duplicate name, or unsupported asymptotic Size formula"

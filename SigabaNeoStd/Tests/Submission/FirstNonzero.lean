@@ -34,11 +34,13 @@ theorem FirstNonzero.work (k : Nat) : (standard firstNonzero k "Echo").work = 10
 sigaba submission FirstNonzero : Fast where
   implementation := firstNonzero
   circuits := Compiler.standard
-  nandCosts := [("Echo", 104 * Size.kappa)]
+  costs
+    Echo := 104 * κ
   Simple assumes nothing
   Other assumes nothing
   proof
-    nandCosts := .single (fun _ ↦ rfl) FirstNonzero.work
+    costs
+      Echo := .of_forall FirstNonzero.work
     realized := Compiler.standard_correct firstNonzero firstNonzero_supported (by decide)
     Simple := fun _ _ _ _ _ => trivial
     Other := fun _ _ _ _ _ => trivial

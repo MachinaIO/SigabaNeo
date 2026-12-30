@@ -45,8 +45,8 @@ def main():
         if not shutil.which(binary):
             parser.error(f"executable not found: {binary}")
         goal = (f"Improve {args.submission} for the fixed problem {obj['problem']}. "
-                f"Preserve the theorem {args.submission}.nandCosts for the actual circuits. "
-                "In the submission DSL, update the nandCosts table and proof for all algorithms. "
+                f"Preserve the theorem {args.submission}.costs for the actual circuits. "
+                "Update both costs blocks with a formula and proof for each algorithm. "
                 "Minimize eventual NAND counts in priority order "
                 f"{', '.join(obj['order'])}. Preserve proofs and the trust boundary. "
                 "Use nanoclimb-eval to checkpoint candidates. Final acceptance requires sigaba verify.")

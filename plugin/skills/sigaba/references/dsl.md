@@ -56,20 +56,22 @@ open SigabaNeo.DSL.Tests
 
 sigaba submission EchoIdentity : Fixed where
   implementation := idleCircuit
-  nandCosts := [("Echo", 0)]
+  costs
+    Echo := 0
   Simple assumes nothing
   Other assumes nothing
   proof
-    nandCosts := .single (fun _ ↦ rfl) (fun _ ↦ rfl)
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Simple := fun _ _ _ _ _ ↦ simple
     Other := fun _ _ _ _ _ ↦ trivial
 
 end ExampleProject
 ```
 
-The `nandCosts` table covers every algorithm, including helpers. The proof field
-with the same name certifies its rows against the submitted circuits. This generates
-`EchoIdentity.nandCosts`. An empty body uses no NAND gates.
+The `costs` block gives a `Size` expression for each algorithm, including helpers.
+Use `κ` for the index. The second `costs` block matches proofs to formulas by name.
+The DSL generates `EchoIdentity.costs`. An empty body uses no NAND gates.
 
 The generated `ExampleProject.EchoIdentity.data` supplies the typed choices. The target is
 `Submission.Goal Fixed Fixed.assumptions EchoIdentity.data` in the appropriate namespace. It

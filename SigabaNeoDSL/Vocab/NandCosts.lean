@@ -31,6 +31,15 @@ def Circuit.HasNandCosts (names : ℕ → List String) (work : String → ℕ �
   ∀ row ∈ rows, ∀ᶠ k in atTop,
     (names k).count row.1 = 1 ∧ work row.1 k = row.2.eval k (params.value k)
 
+/-- Assemble one checked formula and its proof per implementation algorithm. -/
+theorem Circuit.HasNandCosts.cons {names : List String} {work : String → ℕ → ℕ}
+    {rows : List (String × Size)} {params : NandParameters} {name : String} {e : Size}
+    (unique : names.count name = 1)
+    (cost : ∀ᶠ k in atTop, work name k = e.eval k (params.value k))
+    (rest : HasNandCosts (fun _ ↦ names) work rows params) :
+    HasNandCosts (fun _ ↦ names) work ((name, e) :: rows) params :=
+  List.forall_mem_cons.mpr ⟨cost.mono fun _ h ↦ ⟨unique, h⟩, rest⟩
+
 /-- A single algorithm whose schedule is known at every index. -/
 theorem Circuit.HasNandCosts.single {names : ℕ → List String} {work : String → ℕ → ℕ}
     {params : NandParameters} {name : String} {e : Size}

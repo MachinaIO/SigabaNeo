@@ -150,9 +150,10 @@ The [umbrella module](AdvancedCryptography.lean) imports [`PE.ExpLUT`](PE/ExpLUT
 
 ### Certified NAND counts
 
-The [submission](PE/ExpLUT.lean) supplies `nandCosts := NAND.gateCosts`,
-`nandParameters := NAND.parameters` and the proof `nandCosts := NAND.gateCosts_exact width_pos`.
-The generated `AdvancedCryptography.ExpLUT.nandCosts` theorem certifies the
+The [submission](PE/ExpLUT.lean) lists `setup`, `enc`, `keyGen`, `dec` and `Sim`
+in `costs` and proves each count by name inside `proof`. The five formulas
+share `nandParameters := NAND.parameters`.
+The generated `AdvancedCryptography.ExpLUT.costs` theorem certifies the
 [gate formulas](PE/ExpLUT/NandCosts/Formula.lean) for the five submitted
 schedules. [The lemma `gateCosts_for_pos`](PE/ExpLUT/NandCosts.lean) proves
 exact counts for every positive width and index. Each count includes the expanded kernels and every

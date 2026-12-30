@@ -95,7 +95,7 @@ theorem demo : demo.target := by
     exact ⟨⟨id, fun a ↦ by change a.cost ≤ 1 * a.cost; rw [one_mul], fun _ ↦ le_rfl⟩⟩
 
 /-- Both adders are expanded at their actual widths. Sampling uses no NAND. -/
-theorem demo.nandCosts : demo.data.HasNandCosts [("Mix", 18 * .kappa + 19)] := by
+theorem demo.costs : demo.data.HasNandCosts [("Mix", 18 * .kappa + 19)] := by
   intro row hr
   obtain rfl := List.mem_singleton.mp hr
   apply Filter.Eventually.of_forall

@@ -165,14 +165,14 @@ example (m : ℕ) (g : ℕ → ℕ) {e f : Size} (h : e.compareAsymptotic f = so
   (Size.compareAsymptotic_sound (tail m g e) EventuallyEq.rfl h).2
 
 example : Fixed.Example.demo.data.HasNandCosts [("Mix", 18 * kappa + 19)] :=
-  Fixed.Example.demo.nandCosts
+  Fixed.Example.demo.costs
 
 example (m : ℕ) (g : ℕ → ℕ) :
     CostLe (specialized m g (pow2 half)) (growth(2 ^ (κ ^ (1/2)))) :=
   Size.costLe_of_toBound? (tail m g _) (by decide +kernel)
 
 example : CostLe (Fixed.Example.demo.data.nandWork "Mix") (growth(κ ^ 1)) := by
-  apply Fixed.Example.demo.nandCosts.costLe (e := 18 * kappa + 19) (by simp)
+  apply Fixed.Example.demo.costs.costLe (e := 18 * kappa + 19) (by simp)
   decide +kernel
 
 /- Use two verified circuits for the same source. One installs a single
@@ -205,6 +205,6 @@ example : CheckedIdle.data.nandWork "Echo" 128 = 1 := rfl
 
 example (m : ℕ) :
     (cheaperPrefix m).score ⟨_, prefix_cost m⟩ ["Echo"] =
-      CheckedIdle.data.score ⟨_, CheckedIdle.nandCosts⟩ ["Echo"] := rfl
+      CheckedIdle.data.score ⟨_, CheckedIdle.costs⟩ ["Echo"] := rfl
 
 end CostTests

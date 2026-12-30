@@ -29,7 +29,7 @@ See the [overview](README.md) and [verification guide](docs/VERIFICATION.md).
 
 1. Follow the [adapter guide](experiments/nanoclimb/README.md). Initialize a fresh run with
    `experiments/nanoclimb/init.py` and fix the project, submission, problem and algorithm
-   order. Include the `nandCosts` table and proof for every algorithm in the DSL.
+   order. Give each algorithm a formula and proof in the two `costs` blocks.
    Run `nanoclimb eval --cd "$run"` before starting workers.
 2. Review the staged sources and brief before sending them to the chosen provider. Use
    `run --no-apply` with the requested worker and budget limits. Keep the run directory for

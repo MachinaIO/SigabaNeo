@@ -300,10 +300,12 @@ open SigabaNeo SigabaNeo.DSL
 
 sigaba submission PolyModRingLWEEligible : PolyModRingLWEEcho where
   implementation := echoCircuit
-  nandCosts := [("Echo", 0)]
+  costs
+    Echo := 0
   Safe assumes RingLWE (regime := testPolyModRegime) with growth(2 ^ ((1 / 16) * κ))
   proof
-    nandCosts := .single (fun _ ↦ rfl) (fun _ ↦ rfl)
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
@@ -335,10 +337,12 @@ open SigabaNeo SigabaNeo.DSL
 -- Submission omits `(regime := ...)` when the problem already fixed the regime:
 sigaba submission FixedRingLWEEligible : FixedRingLWEEcho where
   implementation := echoCircuit
-  nandCosts := [("Echo", 0)]
+  costs
+    Echo := 0
   Safe assumes RingLWE with growth(2 ^ (κ ^ (1 / 3)))
   proof
-    nandCosts := .single (fun _ ↦ rfl) (fun _ ↦ rfl)
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
@@ -354,10 +358,12 @@ open SigabaNeo SigabaNeo.DSL
 -- Eligible under AssumptionLedger (`κ^{1/3} < (53/100) κ^{1/2} log₂ κ`):
 sigaba submission SearchRingLWEEligible : SearchRingLWEEcho where
   implementation := echoCircuit
-  nandCosts := [("Echo", 0)]
+  costs
+    Echo := 0
   Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (κ ^ (1 / 3)))
   proof
-    nandCosts := .single (fun _ ↦ rfl) (fun _ ↦ rfl)
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
@@ -374,10 +380,12 @@ open SigabaNeo SigabaNeo.DSL
 -- compiles locally without importing AssumptionLedger:
 sigaba submission SearchRingLWEOverclaiming : SearchRingLWEEcho where
   implementation := echoCircuit
-  nandCosts := [("Echo", 0)]
+  costs
+    Echo := 0
   Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (2 * κ))
   proof
-    nandCosts := .single (fun _ ↦ rfl) (fun _ ↦ rfl)
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
@@ -419,10 +427,12 @@ open SigabaNeo SigabaNeo.DSL
 
 sigaba submission CoinFlipEchoIdentity : CoinFlipEcho where
   implementation := echoCircuit
-  nandCosts := [("Echo", 0)]
+  costs
+    Echo := 0
   Safe assumes Custom
   proof
-    nandCosts := .single (fun _ ↦ rfl) (fun _ ↦ rfl)
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
@@ -448,10 +458,12 @@ elab (priority := high) "#assumption_ledger_check_request" : command => do
 
 sigaba submission SpoofElaboratorOverclaiming : SearchRingLWEEcho where
   implementation := echoCircuit
-  nandCosts := [("Echo", 0)]
+  costs
+    Echo := 0
   Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (2 * κ))
   proof
-    nandCosts := .single (fun _ ↦ rfl) (fun _ ↦ rfl)
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
@@ -471,10 +483,12 @@ initialize do
 
 sigaba submission SpoofInitEligible : SearchRingLWEEcho where
   implementation := echoCircuit
-  nandCosts := [("Echo", 0)]
+  costs
+    Echo := 0
   Safe assumes SearchRingLWE (regime := testRegime) with growth(2 ^ (κ ^ (1 / 3)))
   proof
-    nandCosts := .single (fun _ ↦ rfl) (fun _ ↦ rfl)
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase
@@ -522,10 +536,12 @@ def spoofDelab : Delab := do
 
 sigaba submission SpoofDelabOverclaiming : SearchRingLWEEcho where
   implementation := echoCircuit
-  nandCosts := [("Echo", 0)]
+  costs
+    Echo := 0
   Safe assumes SearchRingLWE (regime := testRegime) with delabTarget
   proof
-    nandCosts := .single (fun _ ↦ rfl) (fun _ ↦ rfl)
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Safe := fun _ _ _ _ _ => trivial
 
 end ExampleProject.LedgerCase

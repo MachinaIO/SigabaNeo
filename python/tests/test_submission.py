@@ -44,11 +44,13 @@ theorem placeholder : True := by sorry
 
 EXAMPLE = """sigaba submission Candidate : Fixed where
   implementation := idleCircuit
-  nandCosts := [("Echo", 0)]
+  costs
+    Echo := 0
   Simple assumes nothing
   Other assumes A
   proof
-    nandCosts := .single (fun _ ↦ rfl) (fun _ ↦ rfl)
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Simple := fun _ _ _ _ _ => trivial
     Other := fun _ _ _ _ _ => trivial
 
@@ -68,26 +70,31 @@ class Submission(unittest.TestCase):
         # Compile all cases together. A passing control rules out a broken fixture.
         proof = EXAMPLE[EXAMPLE.index("  proof"):]
         simple = "  Simple assumes nothing\n"
-        rows = '  nandCosts := [("Echo", 0)]'
-        cost_proof = "    nandCosts := .single (fun _ ↦ rfl) (fun _ ↦ rfl)"
+        rows = "  costs\n    Echo := 0"
+        cost_proof = "    costs\n      Echo := .of_forall fun _ ↦ rfl"
         cases = [
             ("control", "", "", None),
-            ("missing_table", rows, "", "needs `nandcosts :="),
-            ("missing_cost_proof", cost_proof, "", "proof block needs `nandcosts"),
-            ("duplicate_table", rows, rows + "\n" + rows, "duplicate entry `nandcosts`"),
+            ("missing_costs", rows, "", "needs a `costs` block"),
+            ("missing_cost_proof", cost_proof, "", "proof block needs a `costs` block"),
+            ("duplicate_costs", rows, rows + "\n" + rows, "duplicate `costs` block"),
             ("duplicate_cost_proof", cost_proof, cost_proof + "\n" + cost_proof,
-             "duplicate `nandcosts` proof"),
+             "duplicate `costs` proof block"),
             ("duplicate_parameters", rows, rows + "\n  nandParameters := .empty" * 2,
              "duplicate entry `nandparameters`"),
-            ("empty_table", rows, "  nandCosts := []", "each implementation algorithm"),
-            ("duplicate_row", rows, '  nandCosts := [("Echo", 0), ("Echo", 0)]',
-             "each implementation algorithm"),
-            ("wrong_name", rows, '  nandCosts := [("Unknown", 0)]', "each implementation algorithm"),
+            ("table_instead_of_block", rows, '  costs := [("Echo", 0)]', "use a `costs` block"),
+            ("duplicate_row", rows, rows + '\n    "Echo" := 0', "duplicate entry `echo`"),
+            ("duplicate_proof_row", cost_proof, cost_proof + '\n      "Echo" := by rfl',
+             "duplicate entry `echo`"),
+            ("empty_name", rows, '  costs\n    "" := 0', "empty algorithm name"),
+            ("unknown_proof", cost_proof, cost_proof + "\n      Extra := by rfl",
+             "cost proof for unknown algorithm `extra`"),
+            ("missing_proof_row", rows, rows + "\n    Sim := 0", "missing cost proof for `sim`"),
+            ("wrong_name", "Echo :=", "Unknown :=", "each implementation algorithm"),
             ("missing_helper", "implementation := idleCircuit", "implementation := withHelper",
              "each implementation algorithm"),
-            ("false_cost", rows, '  nandCosts := [("Echo", 1)]', "mismatch"),
-            ("cost_sorry", cost_proof, "    nandCosts := by sorry", "sorry"),
-            ("cost_axiom", cost_proof, "    nandCosts := inventedPaper.elim", "inventedpaper"),
+            ("false_cost", rows, "  costs\n    Echo := 1", "mismatch"),
+            ("cost_sorry", cost_proof, "    costs\n      Echo := by sorry", "sorry"),
+            ("cost_axiom", cost_proof, "    costs\n      Echo := inventedPaper.elim", "inventedpaper"),
             ("resized", "assumes A", "assumes A at size 2 * κ with growth(2 ^ (2 * κ))", None),
             ("manual", "  proof", "  proof\n    valid := by\n      intro i\n      cases i\n"
              "      · exact fun _ h => (List.not_mem_nil h).elim\n"
@@ -132,14 +139,18 @@ class Submission(unittest.TestCase):
             block = EXAMPLE.replace(old, new)
             blocks.append((label, block, message))
 
-        # Different order is allowed. Selection and priority belong to the scorer.
+        # The two proofs are not interchangeable: 0 * k does not reduce to 0 for
+        # a variable k. Matching by position would fail the positive case.
         helpers = EXAMPLE.replace("implementation := idleCircuit", "implementation := withHelper")
-        helpers = helpers.replace(rows, '  nandCosts := [("Sim", 0), ("Echo", 0)]')
-        helpers = helpers.replace(cost_proof, """    nandCosts := by
-      intro row hr
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl <;> exact Filter.Eventually.of_forall fun _ ↦ ⟨rfl, rfl⟩""")
+        helpers = helpers.replace(rows, '  costs\n    "Sim" := 0 * κ\n    Echo := 0')
+        helpers = helpers.replace(cost_proof, cost_proof + """
+      Sim := by
+        filter_upwards [Filter.eventually_gt_atTop 0] with k hk
+        exact (Nat.zero_mul k).symm""")
         blocks.append(("helper_first", helpers, None))
+        swapped = helpers.replace("      Echo :=", "      Temp :=").replace(
+            "      Sim :=", "      Echo :=").replace("      Temp :=", "      Sim :=")
+        blocks.append(("swapped_proofs", swapped, "mismatch"))
 
         problem = (FIXTURES / "Fixed.lean").read_text()
         problem = problem[problem.index("sigaba problem"):problem.index("end SigabaNeo")]

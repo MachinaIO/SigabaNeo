@@ -37,7 +37,7 @@ assumptions and oracles and declares the remaining holes of `P`. It produces
 implementation circuit and declares the submission `U.data` and the closed theorem
 `U : U.target`. The target includes the generic rules of the circuit, determinism where
 the primitive asks for it, every requirement and initial premise validity. The mandatory
-`nandCosts` table and proof yield `U.nandCosts` for the same physical networks.
+per-algorithm `costs` blocks yield `U.costs` for the same physical networks.
 -/
 
 namespace SigabaNeo.DSL
@@ -1160,8 +1160,12 @@ syntax sgbPremRate := sgbPremAtWith <|> sgbPremWith
 declare_syntax_cat sgb_premise (behavior := both)
 syntax (name := prem) ident (sgbPremArg)? (sgbPremRate)? : sgb_premise
 
+declare_syntax_cat sgb_cost_row
+syntax ident " := " term : sgb_cost_row
+syntax str " := " term : sgb_cost_row
+
 declare_syntax_cat sgb_proof (behavior := both)
-syntax (name := prNandCosts) (priority := high) &"nandCosts" " := " term : sgb_proof
+syntax (name := prCosts) (priority := high) &"costs" many1Indent(sgb_cost_row) : sgb_proof
 syntax (name := prRealized) (priority := high) &"realized" " := " term : sgb_proof
 syntax (name := prCircuit) (priority := high) &"circuit" " := " term : sgb_proof
 syntax (name := prDet) (priority := high) &"deterministic" " := " term : sgb_proof
@@ -1172,11 +1176,42 @@ declare_syntax_cat sgb_sitem (behavior := both)
 syntax (name := sNothing) ident " assumes " &"nothing" : sgb_sitem
 syntax (name := sAssumes) ident " assumes " sgb_premise,+ : sgb_sitem
 syntax (name := sFill) ident+ " := " term : sgb_sitem
+syntax (name := sCosts) (priority := high) &"costs" many1Indent(sgb_cost_row) : sgb_sitem
 syntax (name := sProof) (priority := high) &"proof" many1Indent(sgb_proof) : sgb_sitem
 
 /-- `sigaba submission U : X where items`. -/
 syntax (name := sgbSubmission) (docComment)? "sigaba " &"submission " ident
   " : " ident " where" many1Indent(sgb_sitem ";"?) : command
+
+/-- The same name syntax is used in the formula and proof blocks. A quoted
+string can name helpers whose names are not Lean identifiers. -/
+private def costEntries (block : Syntax) : CommandElabM (Array (Name × Term)) := do
+  let mut entries : Array (Name × Term) := #[]
+  for row in block[1].getArgs do
+    let name := match row[0].isStrLit? with
+      | some s => Name.mkSimple s
+      | none => flatName row[0].getId
+    if name.getString!.isEmpty then throwErrorAt row[0] "empty algorithm name"
+    checkFresh row[0] (entries.map Prod.fst) name
+    entries := entries.push (name, ⟨row[2]⟩)
+  return entries
+
+/-- Bind κ to the symbolic security parameter only in the formulas. Match proofs
+by name before constructing a certificate in the order of the formula block. -/
+private def costTerms (formulas proofs : Array (Name × Term)) :
+    CommandElabM (Term × Term) := do
+  for (name, pf) in proofs do
+    unless formulas.any (·.1 == name) do
+      throwErrorAt pf "cost proof for unknown algorithm `{name}`"
+  let rows ← formulas.mapM fun (name, e) =>
+    `(($(quote name.getString!), ($e : SigabaNeo.Size)))
+  let table ← `(let $kappa:ident := SigabaNeo.Size.kappa; [$rows,*])
+  let mut cert ← `(fun _ h => (List.not_mem_nil h).elim)
+  for (name, e) in formulas.reverse do
+    let some (_, pf) := proofs.find? (·.1 == name)
+      | throwErrorAt e "missing cost proof for `{name}`"
+    cert ← `(SigabaNeo.Circuit.HasNandCosts.cons (by decide +kernel) $pf $cert)
+  return (table, cert)
 
 /-- A proof in a field has the goal for the named constructor, independent of row order. -/
 def proofCases (T : Ident) (fields : Array (Name × Term)) (goal : Term) :
@@ -1276,7 +1311,7 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
   let doc? : Option (TSyntax ``Lean.Parser.Command.docComment) := stx[0].getOptional?.map (⟨·⟩)
   let U : Ident := ⟨stx[3]⟩
   let probHead : Ident := ⟨stx[5]⟩
-  let items := stx[7].getArgs.map fun i => unchoice #[``sNothing, ``sProof] i[0]
+  let items := stx[7].getArgs.map fun i => unchoice #[``sNothing, ``sProof, ``sCosts] i[0]
   let probName ← liftCoreM (realizeGlobalConstNoOverload probHead)
   let some info := (problemExt.getState (← getEnv)).find? probName
     | throwErrorAt probHead "`{probName}` was not declared by `sigaba problem`"
@@ -1296,9 +1331,9 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
   let mut uses : Array Syntax := #[]
   let mut deps : Array (Name × Array Syntax) := #[]
   let mut reqProofs : Array (Name × Term) := #[]
-  let mut costs? : Option Term := none
+  let mut costs? : Option (Array (Name × Term)) := none
   let mut params? : Option Term := none
-  let mut costProof? : Option Term := none
+  let mut costProofs? : Option (Array (Name × Term)) := none
   let mut custom? : Option Term := none
   let mut realized? : Option Term := none
   let mut circuit? : Option Term := none
@@ -1310,15 +1345,18 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
     match it.getKind with
     | ``sNothing => deps := deps.push (it[0].getId.eraseMacroScopes, #[])
     | ``sAssumes => deps := deps.push (it[0].getId.eraseMacroScopes, it[2].getSepArgs)
+    | ``sCosts =>
+      if costs?.isSome then throwErrorAt it "duplicate `costs` block"
+      costs? := some (← costEntries it)
     | ``sProof =>
       if sawProof then throwErrorAt it "duplicate proof block"
       sawProof := true
       for proof in it[1].getArgs do
-        let row := unchoice #[``prValid, ``prCircuit, ``prRealized, ``prDet, ``prNandCosts] proof
+        let row := unchoice #[``prValid, ``prCircuit, ``prRealized, ``prDet, ``prCosts] proof
         match row.getKind with
-        | ``prNandCosts =>
-          if costProof?.isSome then throwErrorAt row "duplicate `nandCosts` proof"
-          costProof? := some ⟨row[2]⟩
+        | ``prCosts =>
+          if costProofs?.isSome then throwErrorAt row "duplicate `costs` proof block"
+          costProofs? := some (← costEntries row)
         | ``prRealized =>
           if realized?.isSome then throwErrorAt row "duplicate realization proof"
           realized? := some ⟨row[2]⟩
@@ -1339,7 +1377,8 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
         slots := slots.push n
         if n == `implementation then impl? := some ⟨it[2]⟩
         else if n == `circuits then custom? := some ⟨it[2]⟩
-        else if n == `nandCosts then costs? := some ⟨it[2]⟩
+        else if n == `costs then
+          throwErrorAt x "use a `costs` block with one `algorithm := expression` per line"
         else if n == `nandParameters then params? := some ⟨it[2]⟩
         else if n == `paper then paper? := some ⟨it[2]⟩
         else if n == `oracles then
@@ -1371,7 +1410,6 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
     selected := selected.push h
     useIdx := useIdx.push (← `((⟨$(quote i), by decide⟩ : Fin $(quote info.oracles.size))))
   let reqT := mkIdent (info.prim ++ `Req)
-  let algT := mkIdent (info.prim ++ `Alg)
   let mut depAlts := #[]
   let mut validProofs := #[]
   for (r, ps) in deps do
@@ -1381,9 +1419,9 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
     validProofs := validProofs.push (r, v)
   unless sawProof do throwErrorAt U "a submission needs a `proof` block"
   checkTable U "requirement proof for" reqT.getId (reqProofs.map Prod.fst)
-  let some costs := costs? | throwErrorAt U "a submission needs `nandCosts := …`"
-  let some costProof := costProof?
-    | throwErrorAt U "the proof block needs `nandCosts := …`"
+  let some formulas := costs? | throwErrorAt U "a submission needs a `costs` block"
+  let some proofs := costProofs? | throwErrorAt U "the proof block needs a `costs` block"
+  let (costs, costProof) ← costTerms formulas proofs
   let params ← match params? with
     | some p => pure p
     | none => `(SigabaNeo.Circuit.NandParameters.empty)
@@ -1416,13 +1454,14 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
       SigabaNeo.Submission.Goal ($P) $families $u))
   -- Keep the exact rows visible to the reporter. Coverage is checked by the kernel
   -- independently of the supplied proof, which must certify the submitted networks.
-  let costN := mkIdent (U.getId ++ `nandCosts)
+  let costN := mkIdent (U.getId ++ `costs)
   elabCommand (← `(command|
+    set_option linter.unusedVariables false in
     theorem $costN:ident : SigabaNeo.Submission.HasNandCosts $u $costs $params :=
       ⟨by
         first
         | decide +kernel
-        | fail "`nandCosts` must list each implementation algorithm exactly once, including helpers",
+        | fail "`costs` must list each implementation algorithm exactly once, including helpers",
        $costProof⟩))
   let req ← proofCases reqT reqProofs (← `(SigabaNeo.DSL.Proves $u))
   let circuitPf ← match circuit? with
@@ -1449,7 +1488,7 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
   let proof ← getConstInfo full
   unless proof.levelParams.isEmpty && proof.type == Lean.mkConst (full ++ `target) do
     throwErrorAt U "a submission must be a closed theorem without external arguments"
-  let cert := full ++ `nandCosts
+  let cert := full ++ `costs
   unless (← getConstInfo cert).levelParams.isEmpty do
     throwErrorAt costs "the NAND cost theorem must be closed"
   for name in [full, cert] do
@@ -1476,7 +1515,7 @@ def closedBlock (stx : Syntax) (body : CommandElabM Unit) : CommandElabM Unit :=
         let n := row[0].getId.eraseMacroScopes
         checkFresh row[0] names n
         unless n.isAtomic do throwErrorAt row[0] "expected a simple slot name"
-        if #[`sgbOracles, `implementation, `oracles, `cost, `κ, `nandCosts,
+        if #[`sgbOracles, `implementation, `oracles, `cost, `κ, `costs,
             `nandParameters].contains n then
           throwErrorAt row[0] "reserved slot name `{n}`"
         names := names.push n

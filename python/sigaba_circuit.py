@@ -444,7 +444,7 @@ def score(report: dict, order: list[str]) -> dict:
     if (not isinstance(decl, dict) or not isinstance(decl.get("theorem"), str)
             or not decl["theorem"] or not decl.get("problem")):
         raise ValueError("missing submission identity")
-    if "kappa" in report or decl.get("certificate") != decl["theorem"] + ".nandCosts":
+    if "kappa" in report or decl.get("certificate") != decl["theorem"] + ".costs":
         raise ValueError("expected a cost theorem for this submission and no fixed index")
     if not order or len(order) != len(set(order)):
         raise ValueError("expected a nonempty order without duplicates")

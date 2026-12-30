@@ -31,7 +31,7 @@ def term(*, roots=None, quasi=0, d=0, e=0, coefficient=1):
 def symbolic(terms, other=None):
     return dict(schema="sigaba-asymptotic-cost/1", errors=[], backend="submitted", unit="NAND",
                 submission=dict(theorem="Demo.Candidate", problem="Demo.Task",
-                                certificate="Demo.Candidate.nandCosts"),
+                                certificate="Demo.Candidate.costs"),
                 algorithms=[dict(name="Other", terms=other or []), dict(name="Run", terms=terms)])
 
 
@@ -139,7 +139,7 @@ class ExactScore(unittest.TestCase):
             with self.subTest(terms=terms), self.assertRaises(ValueError):
                 score_circuit.score(symbolic(terms), cache=self.cache, **POLICY)
         for change in (lambda r: r.update(kappa=128),
-                       lambda r: r["submission"].update(certificate="Demo.Other.nandCosts"),
+                       lambda r: r["submission"].update(certificate="Demo.Other.costs"),
                        lambda r: r["algorithms"][0].update(work=0),
                        lambda r: r["algorithms"].pop()):
             data = symbolic([])

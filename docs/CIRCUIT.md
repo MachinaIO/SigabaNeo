@@ -19,22 +19,25 @@ checking. Generate reports locally from the submissions being compared.
 
 ## Certified comparison of cost functions
 
-Every `sigaba submission U` supplies a `nandCosts` table and a matching
-proof inside the DSL block. Each row pairs the name of one implemented
-algorithm with a `SigabaNeo.Size` expression. The DSL checks that the names
-are a permutation of all implementation algorithm names, including helpers.
-It generates [`U.nandCosts : U.data.HasNandCosts rows params`](../SigabaNeoDSL/Vocab/NandCosts.lean).
-The proof entry establishes the exact counts. Its default parameter environment is empty.
+Every `sigaba submission U` has two `costs` blocks. The first gives a
+`SigabaNeo.Size` formula for each algorithm. Inside this block `κ` means
+`Size.kappa`. The second, inside `proof`, gives the corresponding proofs.
+The DSL matches them by name and checks that the formulas cover every
+algorithm in the implementation exactly once, including helpers.
+It generates [`U.costs : U.data.HasNandCosts rows params`](../SigabaNeoDSL/Vocab/NandCosts.lean).
+The default parameter environment is empty.
 
 ```lean
 sigaba submission EchoCopy : Fixed where
   implementation := echoCopy
   circuits := Compiler.standard
-  nandCosts := [("Echo", (Size.kappa + 1) * 32)]
+  costs
+    Echo := (κ + 1) * 32
   Simple assumes nothing
   Other assumes nothing
   proof
-    nandCosts := .single (fun _ ↦ rfl) (fun _ ↦ rfl)
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     realized := Compiler.standard_correct echoCopy (by
       simp [Compiler.SupportedProgram, Compiler.Subprograms, echoCopy, echoBody, Compiler.Supported])
       (by decide)
@@ -43,9 +46,8 @@ sigaba submission EchoCopy : Fixed where
 ```
 
 The [full example](../experiments/nanoclimb/EchoCopy.lean) installs a
-32-gate selector κ + 1 times. Each row proves that the name occurs exactly
-once and the actual NAND count equals the formula for every sufficiently
-large κ. A proof valid from a threshold `K` can use
+32-gate selector κ + 1 times. The proof `.of_forall fun _ ↦ rfl` establishes
+the exact NAND count at every index. A proof valid from a threshold `K` can use
 `filter_upwards [Filter.eventually_ge_atTop K] with k hk`. A bound or
 a big-O estimate alone cannot establish this equality. The theorem depends
 only on the submission, so concurrent searches can reuse it as the best
@@ -271,7 +273,7 @@ bin/sigaba circuit cost --module SigabaNeoStd.Tests.Submission.FirstNonzero \
 
 The scorer resolves a closed theorem, checks its binding to the problem and
 data, and checks the axiom dependencies of the theorem and its data.
-It reads the exact formulas from `U.nandCosts` by kernel reduction and
+It reads the exact formulas from `U.costs` by kernel reduction and
 checks their binding to the same submitted network. A proof for another
 implementation, a missing proof or an unsupported selected formula gives
 no score. Modifications on any finite set of indices cannot yield a strict win.
@@ -690,8 +692,8 @@ The DSL checks `u.Matches` automatically. The circuit must use the problem's voc
 and contain every required algorithm by name. It may include additional algorithms such as a simulator.
 In the DSL, `implementation := G` names the source and `circuits := f`
 supplies the physical family. The proof block includes `realized := h`.
-The circuit validity and determinism proofs default to `by decide`. Both the
-`nandCosts` table and its exact schedule proof are required. See [the DSL](DSL.md#9-submissions).
+The circuit validity and determinism proofs default to `by decide`. Both
+`costs` blocks for formulas and proofs are required. See [the DSL](DSL.md#9-submissions).
 
 ## Reports, pages and diffs
 

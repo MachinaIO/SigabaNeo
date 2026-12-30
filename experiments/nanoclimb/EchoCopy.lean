@@ -18,11 +18,13 @@ def echoCopy : Circuit.Implementation where
 sigaba submission EchoCopy : Fixed where
   implementation := echoCopy
   circuits := Compiler.standard
-  nandCosts := [("Echo", (Size.kappa + 1) * 32)]
+  costs
+    Echo := (κ + 1) * 32
   Simple assumes nothing
   Other assumes nothing
   proof
-    nandCosts := .single (fun _ ↦ rfl) (fun _ ↦ rfl)
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     realized := Compiler.standard_correct echoCopy (by
       simp [Compiler.SupportedProgram, Compiler.Subprograms, echoCopy, echoBody, Compiler.Supported])
       (by decide)

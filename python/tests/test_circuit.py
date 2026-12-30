@@ -55,7 +55,7 @@ class CertifiedCost(unittest.TestCase):
             "--submission", "SigabaNeo.Fixed.Example.demo", "--json"])
         self.assertEqual(status, 0)
         self.assertEqual(report["schema"], sigaba_circuit.ASYMPTOTIC_SCHEMA)
-        self.assertEqual(report["submission"]["certificate"], "SigabaNeo.Fixed.Example.demo.nandCosts")
+        self.assertEqual(report["submission"]["certificate"], "SigabaNeo.Fixed.Example.demo.costs")
         self.assertIn("Mix.work(κ) = 18·κ + 19", sigaba_circuit.cost_text(report))
         result = sigaba_circuit.score(report, ["Mix"])
         self.assertNotIn("kappa", result)
@@ -74,7 +74,7 @@ class CertifiedCost(unittest.TestCase):
         formulas = sigaba_circuit.generate(
             REPO / "AdvancedCryptography", "PE.ExpLUT", "AdvancedCryptography.ExpLUT",
             300, submission=True, exact=True)
-        self.assertEqual(formulas["submission"]["certificate"], "AdvancedCryptography.ExpLUT.nandCosts")
+        self.assertEqual(formulas["submission"]["certificate"], "AdvancedCryptography.ExpLUT.costs")
         result = sigaba_circuit.score(formulas, ["setup", "enc", "keyGen", "dec", "Sim"])
         params = result["parameters"]
         self.assertEqual(params["module"], "PE.ExpLUT.NandCosts.Parameters")
@@ -165,7 +165,7 @@ def constant_terms(n):
 class Score(unittest.TestCase):
     report = dict(schema="sigaba-asymptotic-cost/1", errors=[], unit="NAND", backend="submitted",
                   submission=dict(theorem="Demo.Submission", problem="Demo.Task",
-                                  certificate="Demo.Submission.nandCosts"),
+                                  certificate="Demo.Submission.costs"),
                   algorithms=[dict(name="Mul", terms=constant_terms(2**300)),
                               dict(name="Add", terms=constant_terms(3))])
 
