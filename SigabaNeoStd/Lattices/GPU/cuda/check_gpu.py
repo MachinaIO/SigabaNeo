@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
+PROJECT = ROOT.parents[3]
 
 
 def read_catalog(root):
@@ -162,7 +163,7 @@ def proof_index(manifest):
                 require(proof.get("distribution") == stem + "_distribution", name)
 
 
-def check(args, tmp, root, manifest):
+def check(args, tmp, root, manifest, *, project=PROJECT, lean_args=()):
     """Check the CUDA sources, generated images and bindings owned by one package."""
     proof_index(manifest)
     sources = {str(p.relative_to(root)) for ext in ("*.cu", "*.cuh") for p in root.rglob(ext)}
@@ -226,6 +227,9 @@ def check(args, tmp, root, manifest):
                 require(op not in entries, f"duplicate ABI-v1 opcode {op}")
                 entries[op] = dict(opId=op, backend="ptx", path="ptx/" + target,
                                    symbol=symbol, sha256=digest(image))
+    if args.lean:
+        subprocess.run(["lake", "env", "lean", "--run", PROJECT / "tests/GPU.lean",
+                        *lean_args, "--images", tmp], cwd=project, check=True)
     if args.export:
         out = args.export
         (out / "ptx").mkdir(exist_ok=True, parents=True)
@@ -277,9 +281,6 @@ def main():
                         require('"' + op + '"' in shared and 'opId := "' + op + '"' in audit, op)
     with tempfile.TemporaryDirectory() as tmpdir:
         check(args, Path(tmpdir), ROOT, manifest)
-        if args.lean:
-            subprocess.run(["lake", "env", "lean", "--run", "tests/GPU.lean", "--images", tmpdir],
-                           cwd=ROOT.parents[3], check=True)
 
 
 if __name__ == "__main__":

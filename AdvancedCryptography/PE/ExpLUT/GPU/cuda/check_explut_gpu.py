@@ -2,7 +2,6 @@
 """Check ExpLUT's GPU profiles and the combined mxx shared IR coverage."""
 
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 
@@ -34,10 +33,7 @@ def main():
             for entry in module["entries"]:
                 require('"' + entry["opId"] + '"' in spec, entry["opId"])
     with tempfile.TemporaryDirectory() as tmp:
-        check(args, Path(tmp), ROOT, app)
-        if args.lean:
-            subprocess.run(["lake", "env", "lean", "--run", "../tests/GPU.lean",
-                            "--explut", "--images", tmp], cwd=PROJECT, check=True)
+        check(args, Path(tmp), ROOT, app, project=PROJECT, lean_args=("--explut",))
     print(f"Matched {len(generic)} standard and {len(samplers)} ExpLUT profiles to {len(ids)} shared IR IDs.")
 
 

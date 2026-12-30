@@ -333,7 +333,8 @@ implementation definitions to check the set of images.
 A stale build can survive a change to an `include_str` input. If this
 happens, rebuild its importing file in `Artifacts` before retrying.
 
-The standard check runs without the companion project. Follow the
+The standard GPU audit runs without a build of the companion project.
+The default layout check covers both projects. Follow the
 [ExpLUT instructions](../AdvancedCryptography/PE/ExpLUT/GPU/README.md#reproduction)
 for its two profiles and the combined coverage check.
 
@@ -344,7 +345,6 @@ space. The second invocation uses the companion project.
 ulimit -s 131072
 LEAN_NUM_THREADS=3 lake env lean -s 131072 --run tests/GPU.lean
 (
-  python3 -B python/check_layout.py --project AdvancedCryptography
   cd AdvancedCryptography
   lake build PE.ExpLUT.GPU
   LEAN_NUM_THREADS=3 lake env lean -s 131072 --run ../tests/GPU.lean --explut
@@ -378,8 +378,9 @@ done
 ```
 
 `--rebuild` regenerates every module and assembles each certified entry with
-`ptxas` in a temporary directory. `--export` writes a `kernels.json` and the
-actual single-entry bytes for the ABI-v1 bindings. In this export,
+`ptxas` in a temporary directory. After all requested checks pass,
+`--export` writes a `kernels.json` and the actual single-entry bytes for
+the ABI-v1 bindings. In this export,
 `mxx.extract_coefficient` and `mxx.slice` select the two-limb `tfhe_extract`
 profiles. The native gather entries in the table use their own descriptors
 and are excluded from the ABI-v1 export.

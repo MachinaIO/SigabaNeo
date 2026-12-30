@@ -53,7 +53,6 @@ compares the combined set to the pinned `LatticeIR.Op` and the tiles to
 the pinned ExpLUT sources.
 
 ```sh
-python3 -B python/check_layout.py --project AdvancedCryptography
 (cd AdvancedCryptography && lake build PE.ExpLUT.GPU)
 pe=AdvancedCryptography/PE/ExpLUT/GPU/cuda
 python3 -B "$pe/check_explut_gpu.py" --lean
