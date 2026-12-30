@@ -1163,6 +1163,7 @@ syntax (name := prem) ident (sgbPremArg)? (sgbPremRate)? : sgb_premise
 declare_syntax_cat sgb_cost_row
 syntax ident " := " term : sgb_cost_row
 syntax str " := " term : sgb_cost_row
+syntax sgbCostLet := "let " ident " := " term
 
 declare_syntax_cat sgb_proof (behavior := both)
 syntax (name := prCosts) (priority := high) &"costs" many1Indent(sgb_cost_row) : sgb_proof
@@ -1176,7 +1177,8 @@ declare_syntax_cat sgb_sitem (behavior := both)
 syntax (name := sNothing) ident " assumes " &"nothing" : sgb_sitem
 syntax (name := sAssumes) ident " assumes " sgb_premise,+ : sgb_sitem
 syntax (name := sFill) ident+ " := " term : sgb_sitem
-syntax (name := sCosts) (priority := high) &"costs" many1Indent(sgb_cost_row) : sgb_sitem
+syntax (name := sCosts) (priority := high) &"costs"
+  many1Indent(sgbCostLet <|> sgb_cost_row) : sgb_sitem
 syntax (name := sProof) (priority := high) &"proof" many1Indent(sgb_proof) : sgb_sitem
 
 /-- `sigaba submission U : X where items`. -/
@@ -1185,9 +1187,9 @@ syntax (name := sgbSubmission) (docComment)? "sigaba " &"submission " ident
 
 /-- The same name syntax is used in the formula and proof blocks. A quoted
 string can name helpers whose names are not Lean identifiers. -/
-private def costEntries (block : Syntax) : CommandElabM (Array (Name × Term)) := do
+private def costEntries (rows : Array Syntax) : CommandElabM (Array (Name × Term)) := do
   let mut entries : Array (Name × Term) := #[]
-  for row in block[1].getArgs do
+  for row in rows do
     let name := match row[0].isStrLit? with
       | some s => Name.mkSimple s
       | none => flatName row[0].getId
@@ -1196,16 +1198,33 @@ private def costEntries (block : Syntax) : CommandElabM (Array (Name × Term)) :
     entries := entries.push (name, ⟨row[2]⟩)
   return entries
 
-/-- Bind κ to the symbolic security parameter only in the formulas. Match proofs
-by name before constructing a certificate in the order of the formula block. -/
-private def costTerms (formulas proofs : Array (Name × Term)) :
+/-- Bind κ and shared Size expressions around the formula list only. The
+certificate still contains exactly one row for each algorithm. -/
+private def costTerms (block : Syntax) (proofs : Array (Name × Term)) :
     CommandElabM (Term × Term) := do
+  let mut bindings : Array (Ident × Term) := #[]
+  let mut fields : Array Syntax := #[]
+  for item in block[1].getArgs do
+    if item.getKind == ``sgbCostLet then
+      unless fields.isEmpty do throwErrorAt item "place cost bindings before the algorithm rows"
+      let x : Ident := ⟨item[1]⟩
+      let n := x.getId.eraseMacroScopes
+      unless n.isAtomic do throwErrorAt x "expected a simple cost binding name"
+      if n == `κ then throwErrorAt x "cannot rebind the security parameter `κ`"
+      checkFresh x (bindings.map fun (y, _) => y.getId.eraseMacroScopes) n
+      bindings := bindings.push (x, ⟨item[3]⟩)
+    else
+      fields := fields.push item
+  if fields.isEmpty then throwErrorAt block "a `costs` block needs an algorithm row"
+  let formulas ← costEntries fields
   for (name, pf) in proofs do
     unless formulas.any (·.1 == name) do
       throwErrorAt pf "cost proof for unknown algorithm `{name}`"
   let rows ← formulas.mapM fun (name, e) =>
     `(($(quote name.getString!), ($e : SigabaNeo.Size)))
-  let table ← `(let $kappa:ident := SigabaNeo.Size.kappa; [$rows,*])
+  let body ← bindings.foldrM (fun (x, e) rest =>
+    `(let $x:ident : SigabaNeo.Size := $e; $rest)) (← `([$rows,*]))
+  let table ← `(let $kappa:ident := SigabaNeo.Size.kappa; $body)
   let mut cert ← `(fun _ h => (List.not_mem_nil h).elim)
   for (name, e) in formulas.reverse do
     let some (_, pf) := proofs.find? (·.1 == name)
@@ -1331,7 +1350,7 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
   let mut uses : Array Syntax := #[]
   let mut deps : Array (Name × Array Syntax) := #[]
   let mut reqProofs : Array (Name × Term) := #[]
-  let mut costs? : Option (Array (Name × Term)) := none
+  let mut costs? : Option Syntax := none
   let mut params? : Option Term := none
   let mut costProofs? : Option (Array (Name × Term)) := none
   let mut custom? : Option Term := none
@@ -1347,7 +1366,7 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
     | ``sAssumes => deps := deps.push (it[0].getId.eraseMacroScopes, it[2].getSepArgs)
     | ``sCosts =>
       if costs?.isSome then throwErrorAt it "duplicate `costs` block"
-      costs? := some (← costEntries it)
+      costs? := some it
     | ``sProof =>
       if sawProof then throwErrorAt it "duplicate proof block"
       sawProof := true
@@ -1356,7 +1375,7 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
         match row.getKind with
         | ``prCosts =>
           if costProofs?.isSome then throwErrorAt row "duplicate `costs` proof block"
-          costProofs? := some (← costEntries row)
+          costProofs? := some (← costEntries row[1].getArgs)
         | ``prRealized =>
           if realized?.isSome then throwErrorAt row "duplicate realization proof"
           realized? := some ⟨row[2]⟩

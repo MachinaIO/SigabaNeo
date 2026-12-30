@@ -85,6 +85,15 @@ class Submission(unittest.TestCase):
             ("duplicate_row", rows, rows + '\n    "Echo" := 0', "duplicate entry `echo`"),
             ("duplicate_proof_row", cost_proof, cost_proof + '\n      "Echo" := by rfl',
              "duplicate entry `echo`"),
+            ("duplicate_binding", rows,
+             "  costs\n    let z := 0\n    let z := κ\n    Echo := z", "duplicate entry `z`"),
+            ("shadow_index", rows,
+             "  costs\n    let κ := 0\n    Echo := κ", "cannot rebind the security parameter"),
+            ("late_binding", rows, rows + "\n    let x := 1", "before the algorithm rows"),
+            ("no_algorithm_rows", rows, "  costs\n    let z := 0", "needs an algorithm row"),
+            ("wrong_binding_type", rows, "  costs\n    let z := true\n    Echo := z", "mismatch"),
+            ("forward_binding", rows, "  costs\n    let z := laterCost\n    let laterCost := 0\n"
+             "    Echo := z", "unknown identifier"),
             ("empty_name", rows, '  costs\n    "" := 0', "empty algorithm name"),
             ("unknown_proof", cost_proof, cost_proof + "\n      Extra := by rfl",
              "cost proof for unknown algorithm `extra`"),
@@ -142,12 +151,18 @@ class Submission(unittest.TestCase):
         # The two proofs are not interchangeable: 0 * k does not reduce to 0 for
         # a variable k. Matching by position would fail the positive case.
         helpers = EXAMPLE.replace("implementation := idleCircuit", "implementation := withHelper")
-        helpers = helpers.replace(rows, '  costs\n    "Sim" := 0 * κ\n    Echo := 0')
+        helpers = helpers.replace(rows, """  costs
+    let zero := 0
+    let product := zero * κ
+    "Sim" := product
+    Echo := zero""")
         helpers = helpers.replace(cost_proof, cost_proof + """
       Sim := by
         filter_upwards [Filter.eventually_gt_atTop 0] with k hk
         exact (Nat.zero_mul k).symm""")
         blocks.append(("helper_first", helpers, None))
+        leaked = helpers.replace("      Sim := by", "      Sim := by\n        have := product")
+        blocks.append(("binding_out_of_scope", leaked, "unknown identifier"))
         swapped = helpers.replace("      Echo :=", "      Temp :=").replace(
             "      Sim :=", "      Echo :=").replace("      Temp :=", "      Sim :=")
         blocks.append(("swapped_proofs", swapped, "mismatch"))

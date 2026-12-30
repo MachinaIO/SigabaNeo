@@ -70,7 +70,9 @@ end ExampleProject
 ```
 
 The `costs` block gives a `Size` expression for each algorithm, including helpers.
-Use `κ` for the index. The second `costs` block matches proofs to formulas by name.
+Use `κ` for the index. Share expressions with `let` before the algorithm rows,
+for example `let d := (κ + 1) ^ 3`. These bindings are local to the first block.
+The second `costs` block matches proofs to formulas by name.
 The DSL generates `EchoIdentity.costs`. An empty body uses no NAND gates.
 
 The generated `ExampleProject.EchoIdentity.data` supplies the typed choices. The target is

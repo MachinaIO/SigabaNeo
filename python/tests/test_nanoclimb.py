@@ -37,8 +37,9 @@ class Certificates(unittest.TestCase):
 
             report = cost(source.replace("(.add .kappa 1)",
                                          "(.add (.pow2 (.nthRoot 3 (.mul .kappa .kappa))) 1)")
-                          .replace("(κ + 1)",
-                                   "(Size.pow2 (.nthRoot 3 (.kappa * .kappa)) + 1)"))
+                          .replace("Echo := (κ + 1)",
+                                   "let exp := Size.nthRoot 3 (κ * κ)\n"
+                                   "    Echo := (Size.pow2 exp + 1)"))
             [algorithm] = report["algorithms"]
             terms = algorithm["terms"]
             self.assertEqual([(t["roots"], t["coefficient"]) for t in terms], [([[2, 3, 1]], 32), ([], 32)])
