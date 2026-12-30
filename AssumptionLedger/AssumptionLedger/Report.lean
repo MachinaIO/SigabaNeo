@@ -316,7 +316,7 @@ def inspectLedgerAssumptionExpr (aExpr : Expr) : MetaM AssumptionMeta := do
       let ename ← evalStringAt (v.getArg! 4)
       let ecit ← evalStringAt (v.getArg! 5)
       let eheur ← evalStringListAt (v.getArg! 6)
-      let ecostHash ← hashExpr (v.getArg! 8)
+      let ecostHash ← hashExpr (v.getArg! 8) (ledgerV1 := true)
       metas := metas.push {
         id := eid
         name := ename
@@ -358,7 +358,7 @@ def buildLedgerReport : MetaM Json := do
     let htitle ← evalStringAt (mkApp (mkConst ``HeuristicSpec.title) hExpr)
     let hcit ← evalStringAt (mkApp (mkConst ``HeuristicSpec.citation) hExpr)
     let stmtTy ← ppExpr (← whnf (mkApp (mkConst ``HeuristicSpec.statement) hExpr))
-    let hHash ← hashExpr hExpr
+    let hHash ← hashExpr hExpr (ledgerV1 := true)
     if seenHeurIds.contains hid then
       allOk := false
       errors := errors.push s!"duplicate heuristic id `{hid}` in approvedHeuristics"

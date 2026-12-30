@@ -566,6 +566,10 @@ class AssumptionLedgerCLI(unittest.TestCase):
         self.assertGreaterEqual(len(doc["heuristics"]), 4)
         self.assertGreaterEqual(len(doc["assumptions"]), 7)
         by_id = {a["id"]: a for a in doc["assumptions"]}
+        # The base snapshot at 0e8f7d15 predates the indexed Size API. Exercise both
+        # report call sites even on a runner with no cached main branch snapshot.
+        self.assertEqual(doc["heuristics"][0]["hash"], "22c1bd68feb13445")
+        self.assertEqual(by_id["LWE.Decision"]["entries"][0]["costHash"], "24c423afaeacc7f5")
         self.assertIn("RingLWE.Decision", by_id)
         self.assertIn("RingLWE.Search", by_id)
         for a in doc["assumptions"]:
