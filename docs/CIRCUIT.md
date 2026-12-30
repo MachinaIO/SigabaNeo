@@ -23,7 +23,7 @@ Every `sigaba submission U` supplies a `nandCosts` table and a matching
 proof inside the DSL block. Each row pairs the name of one implemented
 algorithm with a `SigabaNeo.Size` expression. The DSL checks that the names
 are a permutation of all implementation algorithm names, including helpers.
-It generates [`U.nandCosts : U.data.HasNandCosts rows params`](../SigabaNeo/NandCosts.lean).
+It generates [`U.nandCosts : U.data.HasNandCosts rows params`](../SigabaNeoDSL/Vocab/NandCosts.lean).
 The proof entry establishes the exact counts. Its default parameter environment is empty.
 
 ```lean
@@ -106,7 +106,7 @@ for the supported projections and both comparison functions.
 A circuit can use dimensions that the closed expressions above cannot represent
 exactly. For example, `2^⌈log₂(κ + 1)⌉` has linear order but rounding it to
 `κ` changes the actual gate count. For such circuits, add shared
-[`Circuit.NandParameters`](../SigabaNeo/NandCosts.lean)
+[`Circuit.NandParameters`](../SigabaNeoDSL/Vocab/NandCosts.lean)
 in a separate, fixed module. Its `value` gives the actual natural number for
 each index and name. The `sound` field proves each declared rate
 `Θ(κ^d L^e)`. Use `Size.var` in finite sums and products and supply the same

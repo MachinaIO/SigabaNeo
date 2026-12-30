@@ -1,7 +1,7 @@
 import SigabaNeoDSL.Syntax.StatefulOracle
 import SigabaNeoDSL.Syntax.Size
 import SigabaNeoDSL.Vocab.Spec
-import SigabaNeo.NandCosts
+import SigabaNeoDSL.Vocab.NandCosts
 import SigabaNeoDSL.Wiring
 import SigabaNeo.Trusted.Check
 import Mathlib.Data.Fin.VecNotation

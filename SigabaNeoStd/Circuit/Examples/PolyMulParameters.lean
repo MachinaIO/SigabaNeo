@@ -1,4 +1,4 @@
-import SigabaNeo.NandCosts
+import SigabaNeoDSL.Vocab.NandCosts
 
 /-! The product implementations share the same rounded transform size. -/
 namespace SigabaNeo.Circuit.Examples.PolyMul

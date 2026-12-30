@@ -808,7 +808,7 @@ holes filled. The elaborator produces the following declarations.
 | --- | --- |
 | `U.data` | the `Submission P X.registry` with the circuit, the selected oracles and the dependencies |
 | `U.target` | `Submission.Goal P X.assumptions U.data` |
-| `U.nandCosts` | the theorem [`U.data.HasNandCosts rows params`](../SigabaNeo/NandCosts.lean) |
+| `U.nandCosts` | the theorem [`U.data.HasNandCosts rows params`](../SigabaNeoDSL/Vocab/NandCosts.lean) |
 | `U` | the theorem with type `U.target` |
 | `U.1` | the full `Spec P X.registry U.data` |
 | `U.2` | `U.data.Valid (Registry.initial X.assumptions)` |
@@ -1021,7 +1021,7 @@ under a revised strength schedule is a separate `Submission.Valid` check.
 | The `circuit "title"` term | `SigabaNeoDSL/Syntax/Circuit.lean` |
 | Core: `Primitive` (no cost; `oracles`; requirements over an oracle and its implementations) | `SigabaNeo/Trusted/Primitive.lean` |
 | `Submission`, `Spec`, `Submission.Valid` and the joint target `Submission.Goal` | `SigabaNeo/Trusted/Submission.lean` |
-| NAND cost table, coverage and physical count equality | `SigabaNeo/NandCosts.lean` |
+| NAND cost table, coverage and physical count equality | `SigabaNeoDSL/Vocab/NandCosts.lean` |
 | Core: `HardGameWith` (adversary cost with queries charged) | `SigabaNeo/Trusted/Assumption.lean` |
 | Closed submission checks and library replay | `SigabaNeo/Trusted/Check.lean`, `python/sigaba_verify.py` |
 | Standings by packed circuit metrics (outside the trusted core) | `SigabaNeo/Standings.lean` |

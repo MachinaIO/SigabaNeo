@@ -1,6 +1,6 @@
 import Mathlib.Data.String.Basic
 import SigabaNeoStd.Circuit.Asymptotic.Order
-import SigabaNeo.NandCosts
+import SigabaNeoDSL.Vocab.NandCosts
 
 /-!
 # Exact sparse sums with shared public parameters

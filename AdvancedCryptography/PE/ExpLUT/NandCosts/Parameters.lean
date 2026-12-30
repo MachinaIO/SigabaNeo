@@ -1,6 +1,6 @@
 import PE.ExpLUT.Dims.Lengths
 import PE.GrowingBranchingProgram
-import SigabaNeo.NandCosts
+import SigabaNeoDSL.Vocab.NandCosts
 
 /-!
 # Public coordinates for comparing ExpLUT circuits

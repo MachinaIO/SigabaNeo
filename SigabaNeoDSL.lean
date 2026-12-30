@@ -10,6 +10,7 @@ import SigabaNeoDSL.Vocab.Call
 import SigabaNeoDSL.Vocab.Claim
 import SigabaNeoDSL.Vocab.StatefulOracle
 import SigabaNeoDSL.Vocab.Spec
+import SigabaNeoDSL.Vocab.NandCosts
 import SigabaNeoDSL.Vocab.Lemmas
 import SigabaNeoDSL.Syntax.Size
 import SigabaNeoDSL.Syntax.Script
