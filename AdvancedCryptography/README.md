@@ -7,24 +7,20 @@ directory. The packages share the core's dependencies (`packagesDir = "../.lake/
 
 ## Functional encryption
 
-Import [`FE`](FE.lean) for `SigabaNeo.Primitives.FE`. A problem supplies `Msg`, `Out` and
-`Func ⊆ Msg → Out` at each security index κ. A `FunctionClass` specifies the encodings of
-function descriptions and their meaning. Randomized `setup` produces an encryption key
-`ek` and a master secret `msk`. Randomized `enc(ek, x)` encrypts a message and randomized
-`keyGen(msk, f)` issues a functional key. Keys and ciphertexts are bit strings.
-Deterministic `dec(fsk, f, ct)` receives the description too and should return `f x`.
+Import [`FE`](FE.lean) for `SigabaNeo.Primitives.FE`. A problem specifies `Msg`, `Out`
+and a function class `Func ⊆ Msg → Out` at each security index κ. Randomized `setup`
+returns an encryption key `ek` and a master secret `msk`. Randomized `enc(ek, x)` and
+`keyGen(msk, f)` produce a ciphertext `ct` and a functional key `fsk`. Keys and ciphertexts
+are bit strings. Deterministic `dec(fsk, f, ct)` should return `f x`.
 
-The `publicKey : Bool` slot controls the adversary's initial input in the distinguishing
-game. Write `pw` for the public parameters. In public-key FE (`publicKey := true`), the
-adversary receives `encodeTuple [pw, ek]` and can encrypt locally. In secret-key FE
-(`publicKey := false`), it receives `encodeTuple [pw, []]`. The challenger uses the real
-`ek` for the challenge in both modes. The game has no separate encryption oracle.
+The `publicKey : Bool` slot selects the adversary's initial input. In public-key mode
+(`true`) the adversary receives `encodeTuple [pw, ek]` and can encrypt locally. In
+secret-key mode (`false`) it receives `encodeTuple [pw, []]`. In both modes the challenger
+encrypts with `ek` once. There is no separate encryption oracle.
 
-The problem must fix two independent [`FE.QueryBound`](FE/Params.lean) slots, `pre` and
-`post`. Each counts key requests in its own phase, including repeated requests for the
-same function. A request above the limit makes the adversary inadmissible. The challenge
-starts the post-challenge phase with a fresh count. If there is no challenge, all requests
-count against `pre`.
+Two [`FE.QueryBound`](FE/Params.lean) slots, `pre` and `post`, independently limit key
+requests before and after the challenge. Repeated requests count. Every algorithm
+receives the public word `pw` encoding the unary tuple `(κ, Qpre, Qpost)`.
 
 | Policy | Maximum queries in this phase | Public unary value Q |
 |---|---|---|
@@ -32,55 +28,31 @@ count against `pre`.
 | `.apriori q` or `.aprioriConst n` | `q κ` or the constant `n` | The same limit |
 | `.growth t` | `⌊t.bound 0 κ⌋` | 0 |
 
-Every algorithm receives the framed tuple of unary values `(κ, Qpre, Qpost)`.
-The two bound fields are present even when empty. For example,
-[`OnePreKeyFE`](FE/Tests/OnePreKeyFE.lean) is a secret-key problem permitting one
-functional key before the challenge and none afterwards.
+Use `.growth` for collusion resistance without giving the scheme an a priori limit.
+The game can enforce a polynomial limit such as `growth(κ ^ 3)` or a security target
+such as `growth(2 ^ κ)`.
 
-For collusion resistance without an a priori limit supplied to the scheme, use `.growth`.
-Choose a polynomial query bound such as `.growth growth(κ ^ 3)` or allow queries up to
-the security target with `.growth growth(2 ^ κ)`. The game enforces the specified bound
-at zero slack in each phase. The public-key examples use this exponential target.
-[`GrowingPostKeysFE`](FE/Tests/GrowingPostKeysFE.lean) permits up to `2 ^ κ` requests only
-after the challenge. [`QuarticFE`](FE/Tests/QuarticFE.lean) permits that many in each phase.
-
-* **Correctness** bounds the decryption error for an adversary-chosen pair `(x, f)` by
+* **Correctness** bounds the decryption error on any chosen pair `(x, f)` by
   `1 / correctness.t` in the [asymptotic DSL sense](../docs/DSL.md#51-forms).
-* **Adaptive indistinguishability** uses the single-challenge agreement condition of Boneh,
-  Sahai and Waters (2011). In public-key mode this gives the IND-CPA game. In either mode
-  the adversary can request functional keys before and after its challenge. The challenge
-  checks every previously requested function on both messages.
-  Each later key request checks the stored pair. A disagreement makes the adversary
-  inadmissible. The challenge returns an encryption of the left or right message.
-  `DecisionHard` compares adversary cost with squared distinguishing advantage at
-  `indistinguishability.t`. The game allows any pair in the message space. Choose a
-  fixed-width encoding when the scheme reveals message length.
-* **Sublinear compactness** bounds both the encryption program's cost (including oracle
-  charges) and the bit length of every ciphertext obtainable by running setup and then
-  encryption with its encryption key and shared oracle history. A single natural constant
-  `c` works for every κ, message and supported outcome. The bound is
-  `c · (κ + Qpre + Qpost + |bits x| + 1)^d · (S(κ) + 1)^γ`, with `0 ≤ γ < 1`.
-  Only a priori limits increase the polynomial overhead. The added one keeps the
-  factor positive even for zero-bit descriptions.
+* **Adaptive indistinguishability** requires every function queried before or after the
+  challenge to agree on both challenge messages. A disagreement or excess request makes
+  the adversary inadmissible. `DecisionHard` compares cost with squared distinguishing
+  advantage at `indistinguishability.t`. Choose fixed-width messages if encryption reveals
+  message length.
+* **Sublinear compactness** bounds encryption cost including oracle charges and every
+  ciphertext length supported by setup followed by encryption with shared oracle history.
+  A single constant `c` bounds both by
+  `c · (κ + Qpre + Qpost + |bits x| + 1)^d · (S(κ) + 1)^γ`, where `0 ≤ γ < 1`.
 
-Encryption has no function input. For classes of mixed sizes, `S(κ)` is the maximum
-encoded description length (`bitWidth (Func κ).Desc`), so adding a short description
-does not shrink the budget. Use a bounded description space at each κ. The natural-number
-supremum used by `bitWidth` returns zero for an unbounded set of lengths.
+Encryption takes no function input, so `S(κ)` is the maximum description length
+`bitWidth (Func κ).Desc`. Use a bounded description space at each κ. The natural-number
+supremum returns zero for unbounded lengths. For polynomial-size classes, fix `γ` and
+`d` so the entire bound grows more slowly than `S`.
 
-For polynomial-size classes, fix both `sublinearCompactness.γ` and `sublinearCompactness.d`.
-Choose them so the entire bound, including the a priori limits, grows more slowly
-than `S` if strict savings are intended.
-For instance, [`QuarticFE`](FE/Tests/QuarticFE.lean) has one-bit messages,
-`S(κ) = (κ + 2)^4 − 1`, `γ = 1/2` and `d = 1`, giving exactly `c · (κ + 2)^3`.
-Allowing `d = 2` would already permit linear cost in `S`. A problem can leave either
-exponent open with `:= ?` when any fixed choice suffices, for example with polynomial
-message lengths, polynomial a priori limits and superpolynomial `S`.
-
-[`FE.Lemmas`](FE/Lemmas.lean) supplies a plain-model pointwise correctness rule and
-compactness characterizations with and without external oracles. The
-[tests](FE/Tests/FE.lean) check the generated games and resource bounds. The example
-problem leaves the implementation open.
+The [regression tests](FE/Tests/FE.lean) check both key modes, adaptive queries and
+compactness. With one-bit messages, no a priori limits, `S(κ) = (κ + 2)^4 − 1`, `γ = 1/2`
+and `d = 1`, the bound is exactly `c · (κ + 2)^3`. Choosing `d = 2` would allow linear
+cost in `S`.
 
 ## Obfuscation
 

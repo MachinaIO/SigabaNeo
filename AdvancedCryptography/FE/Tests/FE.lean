@@ -1,7 +1,4 @@
-import FE.Lemmas
-import FE.Tests.GrowingPostKeysFE
-import FE.Tests.OnePreKeyFE
-import FE.Tests.QuarticFE
+import FE
 
 /-! Regression tests for the FE signature, adaptive queries and uniform compactness. -/
 
@@ -11,19 +8,36 @@ open SigabaNeo SigabaNeo.DSL SigabaNeo.Primitives
 
 #sigaba_show FE
 
-example : QuarticFE.oracles = [] := rfl
+private abbrev space := fun _ : ℕ ↦ Bool
+private abbrev targetBound : FE.QueryBound := .growth Growth.linearExponent
+private noncomputable def half : Set.Ico (0 : ℝ) 1 := ⟨1 / 2, by constructor <;> norm_num⟩
+
+-- The low bit selects the identity or constant false. The description width grows quartically.
+private def width (k : ℕ) : ℕ := ((k + 2) ^ 2) ^ 2 - 1
+
+private def functions (k : ℕ) : FunctionClass Bool Bool where
+  Desc := BitVec (width k)
+  eval f x := f.getLsbD 0 && x
+
+private noncomputable def testPrimitive (publicKey : Bool) (pre post : FE.QueryBound) :=
+  FE publicKey pre post space space functions growth(2 ^ κ) growth(2 ^ κ) half 1 []
+
+example : (testPrimitive true targetBound targetBound).oracles = [] := rfl
+example (publicKey : Bool) (pre post : FE.QueryBound) (k : ℕ) :
+    (testPrimitive publicKey pre post).encodeParams k = FE.paramsWord pre post k := rfl
 example (k : ℕ) :
-    QuarticFE.encodeParams k = encodeTuple [List.replicate k true, [], []] := rfl
+    (testPrimitive true targetBound targetBound).encodeParams k =
+      encodeTuple [List.replicate k true, [], []] := rfl
 example (k : ℕ) :
-    OnePreKeyFE.encodeParams k = encodeTuple [List.replicate k true, [true], []] := rfl
+    (testPrimitive false (.aprioriConst 1) .zero).encodeParams k =
+      encodeTuple [List.replicate k true, [true], []] := rfl
 example (k : ℕ) :
-    GrowingPostKeysFE.encodeParams k = encodeTuple [List.replicate k true, [], []] := rfl
-example (k : ℕ) : FE.paramsWord (.apriori id) (.aprioriConst 2) k =
-    encodeTuple [List.replicate k true, List.replicate k true, [true, true]] := rfl
-example : QuarticFE.sig .setup = ⟨"setup", [], ["ek", "msk"], true⟩ := rfl
-example : QuarticFE.sig .enc = ⟨"enc", ["ek", "x"], ["ct"], true⟩ := rfl
-example : QuarticFE.sig .keyGen = ⟨"keyGen", ["msk", "f"], ["fsk"], true⟩ := rfl
-example : QuarticFE.sig .dec = ⟨"dec", ["fsk", "f", "ct"], ["y"], false⟩ := rfl
+    (testPrimitive true (.apriori id) (.aprioriConst 2)).encodeParams k =
+      encodeTuple [List.replicate k true, List.replicate k true, [true, true]] := rfl
+example : FE.sig .setup = ⟨"setup", [], ["ek", "msk"], true⟩ := rfl
+example : FE.sig .enc = ⟨"enc", ["ek", "x"], ["ct"], true⟩ := rfl
+example : FE.sig .keyGen = ⟨"keyGen", ["msk", "f"], ["fsk"], true⟩ := rfl
+example : FE.sig .dec = ⟨"dec", ["fsk", "f", "ct"], ["y"], false⟩ := rfl
 
 -- Pin both checks to the oracle bodies. Reading the issued list when declaring the
 -- challenge would silently accept pre-challenge keys that distinguish the messages.
@@ -69,20 +83,9 @@ private noncomputable def expectedGame (publicKey : Bool) (pre post : FE.QueryBo
   gameWithSetup publicKey pre post impl k b
     (AlgCall.ofImpl (impl k) .setup (FE.paramsWord pre post k) [])
 
-private abbrev space := fun _ : ℕ ↦ Bool
-
-private noncomputable def problem (publicKey : Bool) (pre post : FE.QueryBound) :=
-  FE publicKey pre post space space functions growth(2 ^ κ) growth(2 ^ κ) half 1 []
-
-private abbrev targetBound : FE.QueryBound := .growth Growth.linearExponent
-
-example : QuarticFE = problem true targetBound targetBound := rfl
-example : OnePreKeyFE = problem false (.aprioriConst 1) .zero := rfl
-example : GrowingPostKeysFE = problem true .zero (.growth Growth.linearExponent) := rfl
-
 example (publicKey : Bool) (pre post : FE.QueryBound) (impl : ℕ → Impl FE.sig)
     (I : ℕ → OracleImpl 0) :
-    (problem publicKey pre post).prop .indistinguishability .none impl I ↔
+    (testPrimitive publicKey pre post).prop .indistinguishability .none impl I ↔
       DecisionHard 3 (fun k ↦ Ext.advCost Oracle.none k) (expectedGame publicKey pre post impl)
         (FE.paramsWord pre post) (fun k ↦ Ext.of Oracle.none (I k)) growth(2 ^ κ) := Iff.rfl
 
@@ -175,7 +178,7 @@ private theorem growth_one : Growth.linearExponent.bound 0 1 = 2 := by
   norm_num [Growth.bound, Growth.scale, Growth.linearExponent]
 
 -- Run every test in both key modes and for both choices of the challenge bit.
-private theorem interactions (publicKey b : Bool) :
+example (publicKey b : Bool) :
     let quartic := outcome publicKey targetBound targetBound 1 b
     let before := outcome publicKey (.aprioriConst 1) .zero 0 b
     let after := outcome publicKey .zero (.growth Growth.linearExponent) 1 b
@@ -218,23 +221,14 @@ private theorem width_eq (k : ℕ) : bitWidth (functions k).Desc = width k := by
   have h (f : BitVec (width k)) : (bits f).length = width k := List.length_ofFn
   simp only [h, ciSup_const]
 
--- Both public schedules enter the polynomial base. Growth never increases that base.
-example (q r : ℕ → ℕ) (k : ℕ) (x : Bool) :
-    FE.budget (.apriori q) (.apriori r) space space functions half 1 1 k x =
-      ((k : ℝ) + q k + r k + 2) * ((width k : ℝ) + 1) ^ half.val := by
-  simp only [FE.budget, width_eq, FE.QueryBound.aprioriCount, show (bits x).length = 1 from rfl]
-  push_cast
-  ring
-
-example (t : Growth) (d c k : ℕ) (x : Bool) :
-    FE.budget .zero (.growth t) space space functions half d c k x =
-      FE.budget targetBound targetBound space space functions half d c k x := rfl
-
-private theorem budget_eq (c k : ℕ) (x : Bool) :
-    FE.budget targetBound targetBound space space functions half 1 c k x =
+-- The generated bound is cubic for this class when both query limits are growth bounds.
+private theorem cubic (c k : ℕ) (x : Bool) :
+    (c : ℝ) *
+        ((k : ℝ) + targetBound.aprioriCount k + targetBound.aprioriCount k +
+          (bits x).length + 1) ^ 1 * ((bitWidth (functions k).Desc : ℝ) + 1) ^ half.val =
       ((c * (k + 2) ^ 3 : ℕ) : ℝ) := by
   have h : 1 ≤ ((k + 2) ^ 2) ^ 2 := Nat.one_le_pow _ _ (Nat.one_le_pow _ _ (by omega))
-  simp only [FE.budget, FE.QueryBound.aprioriCount, Nat.cast_zero, add_zero]
+  simp only [FE.QueryBound.aprioriCount, Nat.cast_zero, add_zero]
   rw [width_eq, show (bits x).length = 1 from rfl, width, Nat.cast_sub h, Nat.cast_one,
     sub_add_cancel, show half.val = 1 / 2 from rfl, ← Real.sqrt_eq_rpow,
     Nat.cast_pow, Real.sqrt_sq (by positivity)]
@@ -247,62 +241,76 @@ private theorem too_large (c : ℕ) : c * (c + 2) ^ 3 < width c := by
   rw [Nat.lt_sub_iff_add_lt]
   nlinarith
 
--- A cubic time and length schedule fits with a single constant, including at index zero.
-example : FE.Compact targetBound targetBound space space functions half 1 (fun k ↦ (k + 2) ^ 3)
-    (fun k _ ct ↦ ct.length ≤ (k + 2) ^ 3) := by
-  refine ⟨1, fun k x ↦ ?_⟩
-  rw [budget_eq, one_mul]
-  exact ⟨le_rfl, fun _ h ↦ Nat.cast_le.mpr h⟩
+private theorem no_charge (k : ℕ) : Oracle.none.queryCost k = fun _ ↦ 0 :=
+  funext fun q ↦ q.1.elim0
 
--- A zero-bit class must still allow nonzero work when γ is positive.
-example (k : ℕ) (x : Bool) :
-    FE.budget targetBound targetBound space space
-      (fun _ ↦ ⟨Unit, fun _ y ↦ y⟩) half 0 1 k x = 1 := by
-  have h : bitWidth Unit = 0 := by
+variable (publicKey : Bool) (impl : ℕ → Impl FE.sig) (I : ℕ → OracleImpl 0)
+
+-- A zero-bit description still allows the overhead from both a priori limits.
+example (q r : ℕ → ℕ) (fast : ∀ k, ((impl k).program .enc).cost ≤ k + q k + r k + 2)
+    (short : ∀ k (x : Bool) ek ct,
+      let pw := FE.paramsWord (.apriori q) (.apriori r) k
+      [ct] ∈ ((impl k).run .enc pw [ek, bits x]).support → ct.length ≤ k + q k + r k + 2) :
+    (FE publicKey (.apriori q) (.apriori r) space space (fun _ ↦ ⟨Unit, fun _ x ↦ x⟩)
+      growth(2 ^ κ) growth(2 ^ κ) half 1 []).prop .sublinearCompactness .none impl I := by
+  have hw : bitWidth Unit = 0 := by
     change (⨆ _ : Unit, (0 : ℕ)) = 0
     exact ciSup_const
-  change (1 : ℕ) * ((k : ℝ) + (0 : ℕ) + (0 : ℕ) + (bits x).length + 1) ^ 0 *
-    ((bitWidth Unit : ℝ) + 1) ^ half.val = 1
-  simp [h]
+  intro _
+  refine ⟨1, fun k x ↦ ?_⟩
+  dsimp only
+  rw [no_charge, Program.costWith_zero, hw, show (bits x).length = 1 from rfl]
+  simp [FE.QueryBound.aprioriCount, Oracle.none, Call.ofImpl, Call.run, AlgCall.ofImpl,
+    add_assoc, show (1 : ℝ) + 1 = 2 by norm_num]
+  constructor
+  · have h := fast k
+    simp only [add_assoc] at h
+    exact_mod_cast h
+  · intro ek msk _ ct he
+    have h := short k x ek ct he
+    simp only [add_assoc] at h
+    exact_mod_cast h
 
-variable (impl : ℕ → Impl FE.sig) (I : ℕ → OracleImpl 0)
-
-private theorem compact_iff :
-    QuarticFE.prop .sublinearCompactness .none impl I ↔
-      FE.Compact targetBound targetBound space space functions half 1
-        (fun k ↦ ((impl k).program .enc).cost)
-        (FE.Produces targetBound targetBound space .none impl I) := by
-  have hz (k : ℕ) : Oracle.none.queryCost k = fun _ ↦ 0 := funext fun q ↦ q.1.elim0
-  simpa only [hz, Program.costWith_zero] using!
-    FE.sublinearCompactness_iff true targetBound targetBound space space functions
-      growth(2 ^ κ) growth(2 ^ κ) half 1 [] .none impl I
-
--- Check the generated requirement on the actual program cost and supported outputs.
+-- The same constant works for the actual encryption program and all supported outputs.
 example (fast : ∀ k, ((impl k).program .enc).cost ≤ (k + 2) ^ 3)
-    (short : ∀ k x ct, FE.Produces targetBound targetBound space .none impl I k x ct →
-      ct.length ≤ (k + 2) ^ 3) :
-    QuarticFE.prop .sublinearCompactness .none impl I := by
-  refine (compact_iff impl I).mpr ⟨1, fun k x ↦ ?_⟩
-  rw [budget_eq, one_mul]
-  exact ⟨Nat.cast_le.mpr (fast k), fun ct h ↦ Nat.cast_le.mpr (short k x ct h)⟩
+    (short : ∀ k (x : Bool) ek msk ct,
+      let pw := FE.paramsWord targetBound targetBound k
+      [ek, msk] ∈ ((impl k).run .setup pw []).support →
+      [ct] ∈ ((impl k).run .enc pw [ek, bits x]).support → ct.length ≤ (k + 2) ^ 3) :
+    (testPrimitive publicKey targetBound targetBound).prop .sublinearCompactness .none impl I := by
+  intro _
+  refine ⟨1, fun k x ↦ ?_⟩
+  dsimp only
+  rw [cubic, one_mul, no_charge, Program.costWith_zero]
+  refine ⟨Nat.cast_le.mpr (fast k), ?_⟩
+  simp [Oracle.none, Call.ofImpl, Call.run, AlgCall.ofImpl]
+  intro ek msk hs ct he
+  exact_mod_cast short k x ek msk ct hs he
 
 -- Either resource alone can rule out compactness.
 example (slow : ∀ k, width k ≤ ((impl k).program .enc).cost) :
-    ¬ QuarticFE.prop .sublinearCompactness .none impl I := by
-  rw [compact_iff]
-  rintro ⟨c, hc⟩
-  have h := (hc c false).1
-  rw [budget_eq] at h
-  exact (too_large c).not_ge ((slow c).trans (Nat.cast_le.mp h))
+    ¬ (testPrimitive publicKey targetBound targetBound).prop
+      .sublinearCompactness .none impl I := by
+  intro h
+  obtain ⟨c, hc⟩ := h 0
+  have bound := (hc c false).1
+  rw [cubic, no_charge, Program.costWith_zero] at bound
+  exact (too_large c).not_ge ((slow c).trans (Nat.cast_le.mp bound))
 
-example (long : ∀ k, ∃ ct,
-    FE.Produces targetBound targetBound space .none impl I k false ct ∧ width k ≤ ct.length) :
-    ¬ QuarticFE.prop .sublinearCompactness .none impl I := by
-  rw [compact_iff]
-  rintro ⟨c, hc⟩
-  obtain ⟨ct, hct, hlen⟩ := long c
-  have h := (hc c false).2 ct hct
-  rw [budget_eq] at h
-  exact (too_large c).not_ge (hlen.trans (Nat.cast_le.mp h))
+example (long : ∀ k, ∃ ek msk ct,
+    let pw := FE.paramsWord targetBound targetBound k
+    [ek, msk] ∈ ((impl k).run .setup pw []).support ∧
+    [ct] ∈ ((impl k).run .enc pw [ek, bits false]).support ∧ width k ≤ ct.length) :
+    ¬ (testPrimitive publicKey targetBound targetBound).prop
+      .sublinearCompactness .none impl I := by
+  intro h
+  obtain ⟨c, hc⟩ := h 0
+  obtain ⟨ek, msk, ct, hs, he, hlen⟩ := long c
+  have bound := (hc c false).2
+  rw [cubic] at bound
+  simp [Oracle.none, Call.ofImpl, Call.run, AlgCall.ofImpl] at bound
+  apply (too_large c).not_ge
+  apply hlen.trans
+  exact_mod_cast bound ek msk hs ct he
 
 end AdvancedCryptography.Tests.FunctionalEncryption
