@@ -1,6 +1,6 @@
 import PE.ExpLUT.Samplers
-import SigabaNeoStd.Lattices.GPU.Circuit.Tiles.Preimage
-import SigabaNeoStd.Lattices.GPU.Circuit.Tiles.Binary
+import PE.ExpLUT.GPU.Circuit.Preimage
+import PE.ExpLUT.GPU.Circuit.Binary
 
 /-!
 # ExpLUT preimage sampling on the mxx GPU tiles
@@ -12,7 +12,7 @@ key on abort. It is independent of the framing of the surrounding program.
 -/
 
 namespace AdvancedCryptography.ExpLUT.Dim.GPU
-open SigabaNeo SigabaNeo.Lattices SigabaNeo.Lattices.GPU.Tiles SigabaNeo.Hardware Cslib
+open SigabaNeo SigabaNeo.Lattices AdvancedCryptography.ExpLUT.GPU SigabaNeo.Hardware Cslib
 
 noncomputable section
 set_option maxHeartbeats 2200000

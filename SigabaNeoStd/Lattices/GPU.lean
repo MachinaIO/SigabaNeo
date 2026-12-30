@@ -16,8 +16,6 @@ import SigabaNeoStd.Lattices.GPU.Circuit.RowDotProduct
 import SigabaNeoStd.Lattices.GPU.Circuit.Select
 import SigabaNeoStd.Lattices.GPU.Circuit.Strided
 import SigabaNeoStd.Lattices.GPU.Circuit.Switching
-import SigabaNeoStd.Lattices.GPU.Circuit.Tiles.Binary
-import SigabaNeoStd.Lattices.GPU.Circuit.Tiles.Preimage
 import SigabaNeoStd.Lattices.GPU.Circuit.Uniform
 import SigabaNeoStd.Lattices.GPU.Circuit.UniformLaw
 import SigabaNeoStd.Lattices.GPU.Circuit.WordOps
@@ -25,6 +23,6 @@ import SigabaNeoStd.Lattices.GPU.Circuit.WordOps
 /-! # CUDA implementations of lattice primitives
 
 Import an individual circuit module for a smaller proof closure. The
-CUDA catalog maps each shared IR identifier to the public certificate
+CUDA catalog maps each supported shared IR identifier to the public certificate
 and, for randomized primitives, the equality of output distributions.
 See `docs/GPU.md` for the launch models, codecs and replay procedure. -/

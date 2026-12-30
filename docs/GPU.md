@@ -16,7 +16,9 @@ using only `crates/backends/gpu/include/SubgraphKernel.h` from the backend.
 Apply the same rules to such kernels.
 
 In SigabaNeo, keep generic execution semantics under `SigabaNeoStd/GPU`
-and the lattice implementations under `SigabaNeoStd/Lattices/GPU`.
+and reusable lattice operations under `SigabaNeoStd/Lattices/GPU`.
+Keep application-specific CUDA sources, generated PTX, host code, circuits
+and proofs in the application package.
 Keep the original mxx CUDA functions and launch geometry. Extend the
 decoder and proofs when a kernel uses a new instruction or execution
 pattern. Never serialize or simplify a kernel to make a proof easier.
@@ -121,10 +123,14 @@ open SigabaNeo.Lattices.GPU.WordOps
 
 The [catalog](../SigabaNeoStd/Lattices/GPU/cuda/mxx.json) records the exact
 source revisions, compilation flags, kernel symbols, aliases, and theorem names.
-Its `proofs.shared` section covers the 32 generic IDs in `LatticeIR.Op` from
-[mxx PR 181](https://github.com/MachinaIO/mxx/pull/181). The five
-scheme-specific IDs and the separate decryption and blind rotation kernels
-are excluded. Some original CUDA symbol and file names retain scheme prefixes.
+The standard library implements 30 shared profiles from
+[mxx PR 181](https://github.com/MachinaIO/mxx/pull/181). The
+[ExpLUT package](../AdvancedCryptography/PE/ExpLUT/GPU/README.md) owns the
+`trapdoor_sample` and `preimage_sample` profiles because their input and
+output layouts depend on the application. Its audit compares the union of
+both catalogs to the 32 generic IDs in `LatticeIR.Op` and rejects duplicates.
+The five scheme-specific IDs and the separate decryption and blind rotation
+kernels are excluded. Some original CUDA symbols and files retain scheme prefixes.
 The entry `mxx_bgv_ks_mul_rns64` supplies two ordinary dot products in one
 launch. Only `mxx.row_dot_product` is registered for that entry.
 
@@ -200,8 +206,6 @@ bounds needed to interpret a machine word as a canonical residue.
 - [Binomial laws](../SigabaNeoStd/Lattices/GPU/Circuit/BinomialLaw.lean)
   give the independent product of `ModuleLWE.coeffLaw` over all coefficients,
   for both the bit-packed and byte-aligned coin formats.
-  [Trapdoor readback](../SigabaNeoStd/Lattices/GPU/Circuit/Tiles/Binary.lean)
-  gives a uniform binary matrix embedded as constant polynomials.
 
 ### Execution models
 
@@ -234,8 +238,8 @@ randomness source, latency or side-channel properties.
 An IR ID gives the operand types. The concrete **profile** specifies the
 packing and calculation. For example, the mxx `transpose` reverses and
 negates polynomial coefficients. Applying a dense matrix transpose to that
-buffer would give a different function. The following are the exact profiles
-implemented here. Omit `mxx.` from each ID when reading the table.
+buffer would give a different function. The following profiles belong to the
+standard library. The table omits the `mxx.` prefix.
 
 | IR ID | Subcircuit | Profile |
 | --- | --- | --- |
@@ -269,8 +273,6 @@ implemented here. Omit `mxx.` from each ID when reading the table.
 | `uniform_residue_sample` | `WordOps.uniformResidueSample` | First accepted 33-bit candidate in 128 trials, two limbs and failure flag |
 | `uniform_interval_sample` | `WordOps.uniformIntervalSample` | Uniform byte from the coin tile |
 | `gaussian_sample` | `WordOps.gaussianSample` | mxx's difference of two 129-bit population counts modulo `q` |
-| `trapdoor_sample` | `Tiles.Trapdoor.trapdoorSample` | Independent binary constant polynomials |
-| `preimage_sample` | `Tiles.Preimage.preimageSample` | One uniform-box attempt with the master key and evaluated public matrix |
 
 Matrix addition, subtraction and negation use the 256-thread PR 181 grid,
 including its final partial block. No serial versions of these operations
@@ -297,32 +299,15 @@ For native projection a call covers up to 64 source limbs and 65,535 groups of
 Indexed gather clears the result before the launch so an out-of-range index
 reads back as zero. A prefix slice writes all of its result directly.
 
-The five shared samplers have separate distribution theorems. In particular,
-the name `gaussian_sample` denotes a centered binomial sampler in this ABI.
-The proof concerns this exact finite law. A continuous or ideal discrete
-Gaussian would have a different law. The preimage controller combines the
-original coin and digit tiles with host packing, CRT reconstruction and
-arithmetic in the negacyclic ring modulo `2^k - 1`. A rejected proposal maps
-to the implementation's zero key. The distribution includes that outcome.
+Each of the three shared samplers in the standard library has a distribution
+theorem. The name `gaussian_sample` denotes a centered binomial sampler in
+this ABI. The proof concerns this exact finite law. A continuous or ideal
+discrete Gaussian would have a different law.
 
-The [preimage controller](../SigabaNeoStd/Lattices/GPU/Circuit/Tiles/Controller.lean)
-batches all residual dot products together and all corrections together.
-For a stage with `P` polynomial products of degree `N` and `w = ⌈k/16⌉`
-digits per coefficient, the [layout](../SigabaNeoStd/Lattices/GPU/Circuit/Tiles/Ring.lean)
-fills consecutive lanes with digit pairs and invokes the unchanged CUDA
-entry `⌈P N² w² / 256⌉` times. Only the final block of each stage needs
-padding. Zero factors take the same lanes as other inputs.
-`preimageSample_count` proves the count including one coin call per tape
-byte. This is the mxx ExpLUT uniform-box profile.
-
-[The ExpLUT bridge](../AdvancedCryptography/PE/ExpLUT/GPU.lean) proves the
-encoded `keyGenLaw` equality and the independent `χT` matrix law for that
-project's dimensions. It makes no claim about other stages of the scheme.
-
-`proofs.additional` contains the constituent RNS operations, the byte and
-digit tiles, a batched coefficient-basis change and the original two-limb
-word profiles for extraction and slicing. The word profiles reuse one
-CUDA entry. They are separate from the runtime-indexed gather.
+`proofs.additional` contains constituent RNS operations, a batched
+coefficient-basis change and the original two-limb word profiles for
+extraction and slicing. The word profiles reuse one CUDA entry. They are
+separate from the runtime-indexed gather.
 
 ## Reproduction
 
@@ -348,6 +333,10 @@ implementation definitions to check the set of images.
 A stale build can survive a change to an `include_str` input. If this
 happens, rebuild its importing file in `Artifacts` before retrying.
 
+The standard check runs without the companion project. Follow the
+[ExpLUT instructions](../AdvancedCryptography/PE/ExpLUT/GPU/README.md#reproduction)
+for its two profiles and the combined coverage check.
+
 For an independent kernel replay, allow substantial time, memory and stack
 space. The second invocation uses the companion project.
 
@@ -355,6 +344,7 @@ space. The second invocation uses the companion project.
 ulimit -s 131072
 LEAN_NUM_THREADS=3 lake env lean -s 131072 --run tests/GPU.lean
 (
+  python3 -B python/check_layout.py --project AdvancedCryptography
   cd AdvancedCryptography
   lake build PE.ExpLUT.GPU
   LEAN_NUM_THREADS=3 lake env lean -s 131072 --run ../tests/GPU.lean --explut
@@ -380,8 +370,6 @@ gpu=SigabaNeoStd/Lattices/GPU/cuda
 python3 -B "$gpu/check_gpu.py" --mxx /path/to/mxx --rebuild --lean
 python3 -B "$gpu/check_gpu.py" --export /tmp/sigaba-ptx
 python3 -B "$gpu/test_gpu.py" --repeat 3
-# For a synchronization fix affecting sampler batches
-python3 -B "$gpu/test_gpu.py" --only samplers --repeat 300
 for tool in memcheck synccheck racecheck
 do
   compute-sanitizer --tool "$tool" --target-processes application-only \
@@ -408,13 +396,7 @@ and have separate output and status views. Each split RNS phase reads
 the preceding output on the same stream. All four outputs are checked
 after one download.
 
-The two ExpLUT tiles use only block-local indices, so increasing their
-grid size would make blocks overwrite each other. The [sampler tests](../SigabaNeoStd/Lattices/GPU/cuda/gpu_tiles.py)
-stream up to 128 independent calls per CUDA graph. The graph owns its
-allocation and copies. Each kernel depends on the upload, the download
-depends on every writer, and the free follows the download. The driver
-retains only the most recent graph and releases it before resizing pinned
-memory. Tests report kernel invocations, host submissions and readbacks
+Tests report kernel invocations, host submissions and readbacks
 separately. The driver uses `ptxas` for all PTX 9.1 images so that drivers
 limited to PTX 9.0 can load them as cubins.
 The GPU must support the recorded targets, memory pools and cooperative launch.
@@ -434,14 +416,15 @@ The GPU must support the recorded targets, memory pools and cooperative launch.
   byte equality against the original PTX after consistently normalizing
   only that number within each function. It also checks the original
   module hash against the mxx registry. The automorphism entry uses the
-  original ring functor and a six-argument ABI adapter.
+  original slot permutation and dispatch loop with a six-argument ABI
+  adapter. Its source ranges select only the required functions from
+  the upstream headers.
 - mxx `4e37b9c3c` supplies the word and coefficient kernels. Their original
   single-thread launch is part of their ABI. The build follows mxx's
   header-version adjustment and comment stripping where the original
   artifact uses them. The original symbol names survive compilation.
 - mxx `474fd52a4` supplies the native CUDA matrix operations. The catalog
-  records the source ranges and the two template instantiations. mxx
-  `d71b6cdfa` supplies the ExpLUT coin and digit tiles.
+  records the source ranges and the two template instantiations.
 - [The PTX model](../SigabaNeoStd/GPU) is based on SigabaNeo `94d88e0c`,
   before the deletion of `hardware-verify`. See the
   [Lachesis sources](../SigabaNeoStd/GPU/Lachesis/README.md) for upstream

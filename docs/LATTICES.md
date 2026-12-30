@@ -2,15 +2,17 @@
 
 Definitions and proofs shared by claims and solutions, in the namespace `SigabaNeo.Lattices`.
 `import SigabaNeoStd.Lattices` brings in the mathematical library. Import
-[`SigabaNeoStd.Lattices.GPU`](GPU.md) separately for the CUDA kernels and their
-subcircuit certificates. A definitions file should import only the modules it needs.
+[`SigabaNeoStd.Lattices.GPU`](GPU.md) separately for reusable CUDA kernels and their
+subcircuit certificates. Applications own their concrete profiles, including the
+[ExpLUT GPU samplers](../AdvancedCryptography/PE/ExpLUT/GPU/README.md).
+A definitions file should import only the modules it needs.
 The library is part of the core and is pinned with it. Its definitions are part of the meaning of
 any claim that imports them, as cslib-frontier's are, so a submitter reads them as they read their
 own. Its proofs are checked by Lean when the core is built.
 
 | Module | Contents |
 | --- | --- |
-| [`GPU`](GPU.md) | CUDA implementations of the shared lattice IR, checked PTX execution and joint output laws |
+| [`GPU`](GPU.md) | Reusable lattice IR operations, checked PTX execution and joint output laws |
 | `Algo/Rejection` | Bounded rejection sampling with an explicit exhaustion probability and equal mass for each successful residue |
 | `Basic` | `embed` (`Z^m ⊂ R^m`), `kernel B`, `perp B = Λ^⊥(B)`, `toInt`; `sampleList`, `sampleMat`, `sampleFun`, `sampleOptList`; `sampleFun_support` |
 | `Gaussian` | `gaussZ s` (`D_{Z,s}`) and `cosetGauss B u τ` (`D_{Λ^⊥(B)+x₀,τ}`), cslib-frontier's `ZLattice.discreteGaussian`; `cosetGauss_mem_coset`, `cosetGauss_isSome_iff` |

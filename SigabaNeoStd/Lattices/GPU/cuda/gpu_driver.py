@@ -8,7 +8,7 @@ from contextlib import ExitStack
 from itertools import islice
 from pathlib import Path
 
-from check_gpu import MANIFEST, extract_entry, lean_module
+from check_gpu import ROOT, extract_entry, lean_module, read_catalog
 
 MASK = (1 << 64) - 1
 CANARY = b"\xa7" * 64
@@ -102,7 +102,7 @@ def argv(args):
 
 
 class Driver:
-    def __init__(self):
+    def __init__(self, root=ROOT):
         self.lib = ct.CDLL("libcuda.so.1")
         self.call("cuInit", 0)
         device = ct.c_int()
@@ -122,8 +122,8 @@ class Driver:
         self.functions = {}
         self.symbols = {}
         self.count = self.submissions = self.readbacks = 0
-        for mod in MANIFEST["modules"]:
-            ptx = lean_module(mod)
+        for mod in read_catalog(root)["modules"]:
+            ptx = lean_module(mod, root)
             for item in mod["entries"]:
                 self.symbols[item["symbol"]] = (mod["artifact"], ptx)
 

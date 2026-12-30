@@ -162,20 +162,6 @@
       "source": "schemes/fhe/tfhe/cuda/tfhe_uniform_residue.cu",
       "sha256": "875bfa59365f1a4a2101c1018ccddb777b20f711e09059349f747bf6aa9323c9"
     },
-    "automorphism/ring.cuh": {
-      "commit": "3f183da88fa25da2e48ae7aa663cdf12973c315c",
-      "source": "schemes/pe/explut/cuda/ring.cuh",
-      "sha256": "70fe8b81c3d68564e0098ba4fc889b90f2a45e922e046d99013390965a840007"
-    },
-    "automorphism/slots.cuh": {
-      "commit": "3f183da88fa25da2e48ae7aa663cdf12973c315c",
-      "source": "schemes/pe/explut/cuda/slots.cuh",
-      "sha256": "b4fa97f18d6be9b9d6c4bb8bcf693e0a6b7687afa001838d0fa046940dcda1f3"
-    },
-    "automorphism/automorphism.cu": {
-      "adapterFor": "automorphism/ring.cuh",
-      "sha256": "2324ee17fa9f93e6334bd907a6c296fa47227e1606496d567d4aa1ba439034e4"
-    },
     "native/matrix.cuh": {
       "commit": "474fd52a4a488f9ada5a2190889ebfa5bafbd3fb",
       "fragments": [
@@ -260,16 +246,6 @@
       ],
       "sha256": "3b3c802f266f047ffb089d46fddbf283d2f743f81fb4aef6914279b1ded09f2c"
     },
-    "pe/explut_coin.cu": {
-      "commit": "d71b6cdfabae6c5e3caf8f5618aa10cc85593fff",
-      "source": "schemes/pe/explut/cuda/coin_tile.cu",
-      "sha256": "d7850c7bce372718423b3364ae795d2d290688b5f6c3a9ff1fef8110dfeb1956"
-    },
-    "pe/explut_digit.cu": {
-      "commit": "d71b6cdfabae6c5e3caf8f5618aa10cc85593fff",
-      "source": "schemes/pe/explut/cuda/digit_tile.cu",
-      "sha256": "cde87bbd7080b1af308d2226c9e3a9762c900fee45785ff249402847d13e5bdb"
-    },
     "native/gather.cu": {
       "commit": "474fd52a4a488f9ada5a2190889ebfa5bafbd3fb",
       "fragments": [
@@ -294,6 +270,75 @@
         "}\n"
       ],
       "sha256": "153831bd5fe929b69ba0d71056f54048548211cde1c43292a53398e2f9bf3069"
+    },
+    "automorphism.cu": {
+      "commit": "3f183da88fa25da2e48ae7aa663cdf12973c315c",
+      "fragments": [
+        "// ABI v1 adapter for the mxx evaluation-slot permutation.\n",
+        [
+          "schemes/pe/explut/cuda/slots.cuh",
+          2,
+          2
+        ],
+        [
+          "schemes/pe/explut/cuda/ring.cuh",
+          3,
+          3
+        ],
+        [
+          "schemes/pe/explut/cuda/ring.cuh",
+          5,
+          5
+        ],
+        "\nnamespace {\n",
+        [
+          "schemes/pe/explut/cuda/ring.cuh",
+          12,
+          12
+        ],
+        "\n",
+        [
+          "schemes/pe/explut/cuda/slots.cuh",
+          4,
+          4
+        ],
+        [
+          "schemes/pe/explut/cuda/slots.cuh",
+          9,
+          18
+        ],
+        [
+          "schemes/pe/explut/cuda/slots.cuh",
+          20,
+          20
+        ],
+        "\n",
+        [
+          "schemes/pe/explut/cuda/ring.cuh",
+          6,
+          6
+        ],
+        [
+          "schemes/pe/explut/cuda/ring.cuh",
+          64,
+          74
+        ],
+        [
+          "schemes/pe/explut/cuda/ring.cuh",
+          146,
+          146
+        ],
+        "\n",
+        "struct View {\n    uint64_t ptr;\n    uint64_t len;\n};\n",
+        "}\n\n",
+        "// The scalar is a runtime input. The count includes every polynomial and tower.\nextern \"C\" __global__ void mxx_ring_automorphism(\n    const uint64_t* params, const View* inputs, const View* outputs, void*,\n    const uint8_t*, uint32_t*) {\n    const auto scalar = reinterpret_cast<const uint64_t*>(inputs[0].ptr);\n    const auto in = reinterpret_cast<const uint64_t*>(inputs[1].ptr);\n    auto out = reinterpret_cast<uint64_t*>(outputs[0].ptr);\n    const size_t count = params[0];\n    Automorphism op{out, in, params[1], scalar[0]};\n",
+        [
+          "schemes/pe/explut/cuda/ring.cuh",
+          141,
+          143
+        ]
+      ],
+      "sha256": "012318c18526c454530b74b806dec189f33549e4e758f74679df2497cb586ee3"
     }
   },
   "modules": [
@@ -743,7 +788,7 @@
       "trimFinalBlank": true
     },
     {
-      "source": "automorphism/automorphism.cu",
+      "source": "automorphism.cu",
       "flags": [
         "-arch=sm_89",
         "-O3"
@@ -808,38 +853,6 @@
           "decl": "project64Art",
           "symbol": "_Z34raw_modulus_conversion_rows_kernelImEv13RawCrtSourcesS0_PK25ModulusConversionMetadatammmmb",
           "wordBytes": 8
-        }
-      ]
-    },
-    {
-      "source": "pe/explut_coin.cu",
-      "artifact": "ExplutCoin",
-      "flags": [
-        "-arch=sm_80"
-      ],
-      "ptxLiteral": "schemes/pe/explut/equiv/ExpLUTCoinKernel.lean",
-      "sha256": "622780e2443751a738afb5b78d9a3e92db2f6c5ce3a6c72684280030afb6cf88",
-      "entries": [
-        {
-          "opId": "explut.coin_tile",
-          "symbol": "explut_coin_tile",
-          "decl": "explutCoinArt"
-        }
-      ]
-    },
-    {
-      "source": "pe/explut_digit.cu",
-      "artifact": "ExplutDigit",
-      "flags": [
-        "-arch=sm_80"
-      ],
-      "ptxLiteral": "schemes/pe/explut/equiv/ExpLUTDigitPTX.lean",
-      "sha256": "e8f394fe04819531d15237b0726a05cb9d8f917d402d2206f9a8d2d8a14c4b3a",
-      "entries": [
-        {
-          "opId": "explut.digit_mul",
-          "symbol": "explut_digit_mul",
-          "decl": "explutDigitArt"
         }
       ]
     },
@@ -1013,21 +1026,6 @@
         "certificate": "WordOps.gaussianSample_correct",
         "distribution": "WordOps.gaussianSample_distribution"
       },
-      "mxx.trapdoor_sample": {
-        "bindings": [
-          "explut.coin_tile"
-        ],
-        "certificate": "Tiles.Trapdoor.trapdoorSample_correct",
-        "distribution": "Tiles.Trapdoor.trapdoorSample_distribution"
-      },
-      "mxx.preimage_sample": {
-        "bindings": [
-          "explut.coin_tile",
-          "explut.digit_mul"
-        ],
-        "certificate": "Tiles.Preimage.preimageSample_correct",
-        "distribution": "Tiles.Preimage.preimageSample_distribution"
-      },
       "mxx.threshold_decode": {
         "bindings": [
           "mxx.threshold_decode"
@@ -1109,19 +1107,6 @@
         ],
         "certificate": "Rns.uniformSample_correct",
         "distribution": "Rns.uniformSample_distribution"
-      },
-      "explut.coin_tile": {
-        "bindings": [
-          "explut.coin_tile"
-        ],
-        "certificate": "Tiles.coin_correct",
-        "distribution": "Tiles.coin_distribution"
-      },
-      "explut.digit_mul": {
-        "bindings": [
-          "explut.digit_mul"
-        ],
-        "certificate": "Tiles.digitMul_correct"
       },
       "coefficient_basis": {
         "bindings": [

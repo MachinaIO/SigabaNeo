@@ -1,14 +1,12 @@
 import SigabaNeo.Trusted.Check
 
-/-! Replay the library declarations for the CUDA catalog. This is a
-standard-library regression. There is no submission or approved problem.
-Run the second mode under the AdvancedCryptography package. -/
+/-! Check the standard CUDA catalog from the root package and the ExpLUT
+catalog with `--explut` under AdvancedCryptography. Neither mode uses a
+submission or an approved problem. -/
 
 open Lean SigabaNeo.Check
 
 namespace GPUReplay
-
-private def catalog := "SigabaNeoStd/Lattices/GPU/cuda/mxx.json"
 
 structure Root where
   id : String
@@ -23,8 +21,44 @@ structure Image where
   artifact : Name
   symbol : String
 
-private def readImages : IO (Array Image) := do
-  let data ← IO.ofExcept <| Json.parse (← IO.FS.readFile catalog)
+/-- Additional projections onto mathematical values and sampler laws.
+The manifest covers the PTX bindings. These consequences have no extra images. -/
+private def projections : Array Root :=
+  let gpu := #[`Matrix.matrixAdd_mod, `Matrix.matrixSub_mod, `Matrix.matrixNegate_mod,
+    `Rns.matrixScale_mod, `Rns.baseLift_mod, `Rns.centeredLift_mod,
+    `WordOps.gadgetDecompose_digit, `WordOps.modulusSwitch_round, `WordOps.transpose_mod,
+    `WordOps.rowSelectSum_mod, `WordOps.matrixMul_mod, `WordOps.matrixMul_gadget,
+    `Product.rowDotProduct_mod, `Rns.negacyclicMul_ring,
+    `WordOps.uniformIntervalSample_law, `WordOps.uniformResidueSample_law,
+    `WordOps.gaussianSample_coeffLaw, `Rns.cbdSample_coeffLaw, `Rns.uniformSample_law]
+  let all := (gpu.map fun n => `SigabaNeo.Lattices.GPU ++ n) ++
+    #[`SigabaNeo.Lattices.Algo.Rejection.law_none, `SigabaNeo.Lattices.Algo.Rejection.law_some]
+  all.map fun n => {id := "Projection", theoremName := n, equation := true}
+
+private def expLut : Array Root :=
+  let samplers := #[`Trapdoor.trapdoorSample_law, `Trapdoor.readback_law,
+    `Preimage.preimageSample_circuit_law]
+  let bridge := #[`preimageSample_law, `preimageCircuit_law, `trapdoorSample_law]
+  let all := (samplers.map fun n => `AdvancedCryptography.ExpLUT.GPU ++ n) ++
+    (bridge.map fun n => `AdvancedCryptography.ExpLUT.Dim.GPU ++ n)
+  all.map fun n => {id := "ExpLUT", theoremName := n, equation := true}
+
+/-- Each package owns its CUDA catalog and imports only its own entry point. -/
+structure Suite where
+  mod : Name
+  ns : Name
+  catalog : String
+  extra : Array Root
+
+def std : Suite :=
+  ⟨`SigabaNeoStd.Lattices.GPU, `SigabaNeo.Lattices.GPU,
+    "SigabaNeoStd/Lattices/GPU/cuda/mxx.json", projections⟩
+
+def app : Suite :=
+  ⟨`PE.ExpLUT.GPU, `AdvancedCryptography.ExpLUT.GPU, "PE/ExpLUT/GPU/cuda/mxx.json", expLut⟩
+
+private def readImages (suite : Suite) : IO (Array Image) := do
+  let data ← IO.ofExcept <| Json.parse (← IO.FS.readFile suite.catalog)
   let modules ← IO.ofExcept <| data.getObjValAs? (Array Json) "modules"
   let mut out := #[]
   for item in modules do
@@ -47,12 +81,12 @@ private def readImages : IO (Array Image) := do
             op := id
             native
             symbol
-            name := `SigabaNeo.Lattices.GPU ++ (stem ++ "Text").toName
-            artifact := `SigabaNeo.Lattices.GPU ++ binding.toName }
+            name := suite.ns ++ (stem ++ "Text").toName
+            artifact := suite.ns ++ binding.toName }
   return out
 
-private def roots : IO (Array Root) := do
-  let data ← IO.ofExcept <| Json.parse (← IO.FS.readFile catalog)
+private def roots (suite : Suite) : IO (Array Root) := do
+  let data ← IO.ofExcept <| Json.parse (← IO.FS.readFile suite.catalog)
   let proofs ← IO.ofExcept (data.getObjVal? "proofs")
   let mut out := #[]
   for sectionName in ["shared", "additional"] do
@@ -61,32 +95,12 @@ private def roots : IO (Array Root) := do
     for (op, spec) in entries do
       let cert ← IO.ofExcept (spec.getObjValAs? String "certificate")
       let bindings ← IO.ofExcept <| spec.getObjValAs? (Array String) "bindings"
-      out := out.push {id := op, bindings, theoremName := `SigabaNeo.Lattices.GPU ++ cert.toName}
+      out := out.push {id := op, bindings, theoremName := suite.ns ++ cert.toName}
       if let .ok law := spec.getObjValAs? String "distribution" then
         out := out.push { id := op, bindings, equation := true,
-                          theoremName := `SigabaNeo.Lattices.GPU ++ law.toName }
+                          theoremName := suite.ns ++ law.toName }
   if out.isEmpty then throw (IO.userError "empty CUDA catalog")
   return out
-
-/-- Additional projections onto mathematical values and sampler laws.
-The manifest covers the PTX bindings. These consequences have no extra images. -/
-private def projections : Array Root :=
-  let gpu := #[`Matrix.matrixAdd_mod, `Matrix.matrixSub_mod, `Matrix.matrixNegate_mod,
-    `Rns.matrixScale_mod, `Rns.baseLift_mod, `Rns.centeredLift_mod,
-    `WordOps.gadgetDecompose_digit, `WordOps.modulusSwitch_round, `WordOps.transpose_mod,
-    `WordOps.rowSelectSum_mod, `WordOps.matrixMul_mod, `WordOps.matrixMul_gadget,
-    `Product.rowDotProduct_mod, `Rns.negacyclicMul_ring,
-    `WordOps.uniformIntervalSample_law, `WordOps.uniformResidueSample_law,
-    `WordOps.gaussianSample_coeffLaw, `Rns.cbdSample_coeffLaw, `Rns.uniformSample_law,
-    `Tiles.Trapdoor.trapdoorSample_law, `Tiles.Trapdoor.readback_law,
-    `Tiles.Preimage.preimageSample_circuit_law]
-  let all := (gpu.map fun n => `SigabaNeo.Lattices.GPU ++ n) ++
-    #[`SigabaNeo.Lattices.Algo.Rejection.law_none, `SigabaNeo.Lattices.Algo.Rejection.law_some]
-  all.map fun n => {id := "Projection", theoremName := n, equation := true}
-
-private def expLut : Array Root :=
-  #[`preimageSample_law, `preimageCircuit_law, `trapdoorSample_law].map fun law =>
-    {id := "ExpLUT", theoremName := `AdvancedCryptography.ExpLUT.Dim.GPU ++ law, equation := true}
 
 private def conclusion : Expr → Expr
   | .forallE _ _ body _ => conclusion body
@@ -95,7 +109,7 @@ private def conclusion : Expr → Expr
 
 /-- Follow the implementation definitions named by a theorem statement.
 An image mentioned only by a hypothesis or proof body does not count. -/
-private def usedImages (env origin : Environment) (implementation : Expr) : NameSet := Id.run do
+private def usedImages (suite : Suite) (env origin : Environment) (implementation : Expr) : NameSet := Id.run do
   let mut todo := implementation.getUsedConstants.toList
   let mut seen : NameSet := {}
   let mut out : NameSet := {}
@@ -107,9 +121,10 @@ private def usedImages (env origin : Environment) (implementation : Expr) : Name
     -- Replayed constants have no module index in the kernel environment.
     -- Get only the module label from the original import, and read the body from env.
     let some m := moduleOf? origin n | continue
-    if !(`SigabaNeoStd.Lattices.GPU).isPrefixOf m then continue
+    if !suite.mod.isPrefixOf m && !std.mod.isPrefixOf m then continue
     let some (.defnInfo info) := env.find? n | continue
-    if (`SigabaNeoStd.Lattices.GPU.Artifacts).isPrefixOf m && info.type.isConstOf ``String then
+    if ((suite.mod ++ `Artifacts).isPrefixOf m || (std.mod ++ `Artifacts).isPrefixOf m) &&
+        info.type.isConstOf ``String then
       out := out.insert n
     else
       todo := info.value.getUsedConstants.toList ++ todo
@@ -135,7 +150,7 @@ private def checkImage (env : Environment) (implementation artifact : Name) : IO
       | .error _ => return false
   unless good do throw (IO.userError s!"{implementation} does not select {artifact}")
 
-private def validate (env origin : Environment) (root : Root) (images : Array Image) : IO Unit := do
+private def validate (suite : Suite) (env origin : Environment) (root : Root) (images : Array Image) : IO Unit := do
   let n := root.theoremName
   let some (.thmInfo val) := env.find? n | throw (IO.userError s!"missing theorem {n}")
   let head := (conclusion val.type).getAppFn.constName?
@@ -149,6 +164,8 @@ private def validate (env origin : Environment) (root : Root) (images : Array Im
     unless root.id == "ExpLUT" || root.id == "Projection" do
       throw (IO.userError s!"empty bindings for {n}")
     return
+  unless (moduleOf? origin n).any suite.mod.isPrefixOf do
+    throw (IO.userError s!"{n} is defined outside {suite.mod}")
   let suffix := if root.equation then "_distribution" else "_correct"
   let stem := (n.toString.dropEnd suffix.length).toString
   let implementation := (stem ++ "GPU").toName
@@ -175,22 +192,22 @@ private def validate (env origin : Environment) (root : Root) (images : Array Im
       checkImage env implementation artifact
       return
   -- Multi-launch controllers, word-width specializations and laws.
-  let actual := usedImages env origin (mkConst implementation)
+  let actual := usedImages suite env origin (mkConst implementation)
   unless actual.toList == expected.toList do
     throw (IO.userError s!"{n} uses {actual.toList}, expected {expected.toList}")
 
-def run (advanced : Bool) : IO Unit := do
-  let mod := if advanced then `PE.ExpLUT.GPU else `SigabaNeoStd.Lattices.GPU
-  let targets ← if advanced then pure expLut else (· ++ projections) <$> roots
-  let entries ← if advanced then pure #[] else readImages
+def run (suite : Suite) : IO Unit := do
+  let mod := suite.mod
+  let targets := (← roots suite) ++ suite.extra
+  let entries ← readImages suite
   initSearchPath (← findSysroot)
   let env ← importModules #[{module := mod}] {} (loadExts := false)
   let replay := env.header.moduleNames.filter fun m =>
     [`SigabaNeoStd, `SigabaNeoDSL, `SigabaNeoLatex].contains m.getRoot ||
-    m == `SigabaNeo.Standings || (advanced && m.getRoot == `PE)
+    m == `SigabaNeo.Standings || m.getRoot == mod.getRoot
   for image in entries do checkArtifact env image
   for root in targets do
-    validate env env root entries
+    validate suite env env root entries
     unless (moduleOf? env root.theoremName).any replay.contains do
       throw (IO.userError s!"{root.theoremName} is outside the replay closure")
   IO.println s!"Replaying {replay.size} modules from {mod} for {targets.size} theorems"
@@ -198,7 +215,7 @@ def run (advanced : Bool) : IO Unit := do
   let checked ← replayModules env replay
   for image in entries do checkArtifact checked image
   for root in targets do
-    validate checked env root entries
+    validate suite checked env root entries
     let axs ← proofAxioms checked root.theoremName
     for ax in axs do
       unless standardAxioms.contains ax do
@@ -208,17 +225,17 @@ def run (advanced : Bool) : IO Unit := do
 
 /-- Match independently extracted entry bytes to the declarations seen by the kernel.
 This catches stale builds after a change to an included file. -/
-def images (dir : System.FilePath) : IO Unit := do
+def images (suite : Suite) (dir : System.FilePath) : IO Unit := do
   initSearchPath (← findSysroot)
-  let env ← importModules #[{module := `SigabaNeoStd.Lattices.GPU}] {} (loadExts := false)
-  let entries ← readImages
+  let env ← importModules #[{module := suite.mod}] {} (loadExts := false)
+  let entries ← readImages suite
   for image in entries do checkArtifact env image
-  for root in (← roots) ++ projections do validate env env root entries
+  for root in (← roots suite) ++ suite.extra do validate suite env env root entries
   let expected : NameSet := .ofList (entries.toList.map (·.name))
   let mut seen : NameSet := {}
   for item in ← dir.readDir do
     if !item.fileName.endsWith "Text.ptx" then continue
-    let id := `SigabaNeo.Lattices.GPU ++ (item.fileName.dropEnd 4).toString.toName
+    let id := suite.ns ++ (item.fileName.dropEnd 4).toString.toName
     let some info := env.find? id | throw (IO.userError s!"missing PTX literal {id}")
     let some (.lit (.strVal body)) := info.value? | throw (IO.userError s!"expected literal {id}")
     unless body.toUTF8 == (← IO.FS.readBinFile item.path) do
@@ -226,13 +243,17 @@ def images (dir : System.FilePath) : IO Unit := do
     seen := seen.insert id
   unless !seen.isEmpty && seen.toList == expected.toList do
     throw (IO.userError s!"PTX image set mismatch, found {seen.toList}, expected {expected.toList}")
-  IO.println s!"Matched {seen.toList.length} compiled Lean PTX literals"
+  IO.println s!"Matched {seen.toList.length} compiled Lean PTX literals in {suite.mod}"
 
 end GPUReplay
 
+open GPUReplay
+
 def main (args : List String) : IO Unit := do
-  match args with
-  | [] => GPUReplay.run false
-  | ["--explut"] => GPUReplay.run true
-  | ["--images", dir] => GPUReplay.images dir
-  | _ => throw (IO.userError "usage: lake env lean --run tests/GPU.lean [--explut | --images DIR]")
+  let (suite, rest) := match args with
+    | "--explut" :: rest => (app, rest)
+    | _ => (std, args)
+  match rest with
+  | [] => run suite
+  | ["--images", dir] => images suite dir
+  | _ => throw (IO.userError "usage: lake env lean --run tests/GPU.lean [--explut] [--images DIR]")

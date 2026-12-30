@@ -86,6 +86,8 @@ The [run specifications](PE/ExpLUT/Spec.lean) describe the samplers and the sing
 attempt at box rejection during key generation. The simulator samples a ciphertext
 independently of its input using the circuit's ring sampler.
 The [umbrella module](AdvancedCryptography.lean) imports [`PE.ExpLUT`](PE/ExpLUT.lean).
+Import [`PE.ExpLUT.GPU`](PE/ExpLUT/GPU.lean) separately for the
+[GPU samplers](PE/ExpLUT/GPU/README.md) and their joint output laws.
 
 - [Correctness](PE/ExpLUT/Correct.lean) has no hardness premise. The error analysis counts
   a rejected key proposal as a failure.
