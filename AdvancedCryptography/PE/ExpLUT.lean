@@ -32,19 +32,18 @@ private theorem hiding_growth : powTarget 28 = growth(2 ^ (32 * κ)) := by
 sigaba submission ExpLUT : GrowingBranchingPE where
   implementation := explut
   circuits := Compiler.standard
+  nandCosts := NAND.gateCosts
+  nandParameters := NAND.parameters
   paper := ExpLUT.Arch.Paper.book
   correctness assumes nothing
   attributeHiding assumes CircularRingLWE (regime := Regime.regime Sw)
     with growth(2 ^ (32 * κ))
   proof
+    nandCosts := NAND.gateCosts_exact width_pos
     realized := Compiler.standard_correct explut (NAND.supported width) NAND.wired
     circuit := explut_valid
     correctness := Correct.correct _ rfl rfl setupSpec keyGenSpec encSpec decSpec
     attributeHiding := Hide.attributeHidingField _ rfl rfl (by rw [hiding_growth]; rfl)
       setupSpec keyGenSpec encSpec simSpec Red.efficient
-
-/-- The actual five physical NAND schedules, with the problem's opaque width. -/
-theorem ExpLUT.nandCosts : ExpLUT.data.HasNandCosts NAND.gateCosts NAND.parameters :=
-  NAND.gateCosts_exact width_pos
 
 end AdvancedCryptography

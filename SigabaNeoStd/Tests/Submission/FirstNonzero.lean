@@ -18,18 +18,8 @@ def firstNonzero : Implementation where
 theorem firstNonzero_supported : Compiler.SupportedProgram firstNonzero := by
   simp [Compiler.SupportedProgram,Compiler.Subprograms,firstNonzero,Compiler.Supported]
 
-sigaba submission FirstNonzero : Fast where
-  implementation := firstNonzero
-  circuits := Compiler.standard
-  Simple assumes nothing
-  Other assumes nothing
-  proof
-    realized := Compiler.standard_correct firstNonzero firstNonzero_supported (by decide)
-    Simple := fun _ _ _ _ _ => trivial
-    Other := fun _ _ _ _ _ => trivial
-
 open Compiler in
-theorem FirstNonzero.work (k : Nat) : (FirstNonzero.data.network k "Echo").work = 104 * k := by
+theorem FirstNonzero.work (k : Nat) : (standard firstNonzero k "Echo").work = 104 * k := by
   let idx : Ref := {buf := "indices",idx := {terms := [("j",1)]}}
   let read := Node.gather {buf := "y"} "a" idx
   change ((emit firstNonzero k library (.until "j" .kappa {buf := "y"} read)).make
@@ -41,10 +31,16 @@ theorem FirstNonzero.work (k : Nat) : (FirstNonzero.data.network k "Echo").work 
   have stop (e : WiringEnv) : (advance firstNonzero k {buf := "y"} (writes read) e).work = 17 := by rfl
   simp [cost,stop,Size.eval,Nat.mul_comm]
 
-theorem FirstNonzero.nandCosts :
-    FirstNonzero.data.HasNandCosts [("Echo", 104 * Size.kappa)] := by
-  intro row hr
-  obtain rfl := List.mem_singleton.mp hr
-  exact Filter.Eventually.of_forall fun k ↦ ⟨rfl, FirstNonzero.work k⟩
+sigaba submission FirstNonzero : Fast where
+  implementation := firstNonzero
+  circuits := Compiler.standard
+  nandCosts := [("Echo", 104 * Size.kappa)]
+  Simple assumes nothing
+  Other assumes nothing
+  proof
+    nandCosts := .single (fun _ ↦ rfl) FirstNonzero.work
+    realized := Compiler.standard_correct firstNonzero firstNonzero_supported (by decide)
+    Simple := fun _ _ _ _ _ => trivial
+    Other := fun _ _ _ _ _ => trivial
 
 end SigabaNeo.Tests.Submission

@@ -7,19 +7,12 @@ import SigabaNeoStd.Circuit.Asymptotic.Compare
 # Asymptotic scores for submitted NAND circuits
 
 A submission proves one statement about its own physical gate counts, with a row
-for each algorithm it wants to enter. Problem acceptance and premise eligibility
+for every algorithm, including helpers. Problem acceptance and premise eligibility
 are unchanged. No score depends on a reference implementation or a sample index.
 -/
 
 namespace SigabaNeo
 open Circuit Filter
-
-/-- Each row must identify a unique algorithm and give its actual cost on a tail.
-Names are checked on that same tail because fixed signatures may depend on κ. -/
-def Circuit.HasNandCosts (names : ℕ → List String) (work : String → ℕ → ℕ)
-    (rows : List (String × Size)) (params : NandParameters := .empty) : Prop :=
-  ∀ row ∈ rows, ∀ᶠ k in atTop,
-    (names k).count row.1 = 1 ∧ work row.1 k = row.2.eval k (params.value k)
 
 /-- A named row also supplies a leading cost bound whenever projection succeeds. -/
 theorem Circuit.HasNandCosts.costLe {names : ℕ → List String} {work : String → ℕ → ℕ}
@@ -38,14 +31,6 @@ theorem Circuit.HasNandCosts.compare {names names' : ℕ → List String}
     ((hy _ hb).mono fun _ hk ↦ hk.2) h
 
 variable {P : Primitive} {R : Registry}
-
-/-- This projects the submitted network, including custom compilation choices. -/
-def Submission.nandWork (u : Submission P R) (name : String) (k : ℕ) :=
-  (u.network k name).work
-
-abbrev Submission.HasNandCosts (u : Submission P R) (rows : List (String × Size))
-    (params : NandParameters := .empty) : Prop :=
-  Circuit.HasNandCosts (fun _ ↦ u.circuit.algorithms.map Algorithm.name) u.nandWork rows params
 
 namespace Fixed.Submission
 

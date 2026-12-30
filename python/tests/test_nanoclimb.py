@@ -43,18 +43,32 @@ class Certificates(unittest.TestCase):
             terms = algorithm["terms"]
             self.assertEqual([(t["roots"], t["coefficient"]) for t in terms], [([[2, 3, 1]], 32), ([], 32)])
 
-            prefix, _ = source.split("theorem EchoCopy.nandCosts :")
+            # The DSL generates the certificate itself. Check the reporter separately
+            # against hand-written submissions with missing or forged certificates.
+            raw = source.replace("sigaba submission EchoCopy", "namespace Checked\nsigaba submission EchoCopy")
+            raw = raw.split("end ExampleProject")[0] + """end Checked
+
+noncomputable def EchoCopy.data : Submission Fixed Fixed.registry where
+  uses := []
+  «circuit» := echoCopy
+  deps := Checked.EchoCopy.data.deps
+  circuits := Compiler.standard
+def EchoCopy.target : Prop := Submission.Goal Fixed Fixed.assumptions EchoCopy.data
+theorem EchoCopy : EchoCopy.target := Checked.EchoCopy
+"""
+            with self.assertRaisesRegex(Failure, "missing cost theorem"):
+                cost(raw + "end ExampleProject\n")
             goal = 'EchoCopy.data.HasNandCosts [("Echo", 0)]'
             with self.assertRaisesRegex(Failure, "depends on the axiom ExampleProject.unproved"):
-                cost(prefix + f"axiom unproved : {goal}\n"
+                cost(raw + f"axiom unproved : {goal}\n"
                      f"theorem EchoCopy.nandCosts : {goal} := unproved\nend ExampleProject\n")
-
-            alternate = ("noncomputable def alternate := "
-                         "{ EchoCopy.data with circuits := Circuit.Direct.Family.empty }\n")
             with self.assertRaisesRegex(Failure, "must certify ExampleProject.EchoCopy.data.HasNandCosts"):
-                cost(source.replace("theorem EchoCopy.nandCosts", alternate + "theorem EchoCopy.nandCosts")
-                     .replace("EchoCopy.data.HasNandCosts", "alternate.HasNandCosts")
-                     .replace("(Size.kappa + 1) * 32", "0"))
+                cost(raw + """noncomputable def alternate :=
+  { EchoCopy.data with circuits := Circuit.Direct.Family.empty }
+theorem EchoCopy.nandCosts : alternate.HasNandCosts [("Echo", 0)] :=
+  ⟨by decide, .single (fun _ ↦ rfl) (fun _ ↦ rfl)⟩
+end ExampleProject
+""")
 
 
 class Commands(unittest.TestCase):

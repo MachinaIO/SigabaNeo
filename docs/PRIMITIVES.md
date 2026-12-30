@@ -87,8 +87,9 @@ its named source program on every input, including helper algorithms.
 the algorithms whose signatures take no randomness call no randomized Component; both default to
 `by decide` in the DSL.
 
-**A submission declares no cost.** Its score counts the NAND gates of the
-submitted networks. The source circuit also determines symbolic work,
+Each `sigaba submission` includes a `nandCosts` table and a proof of the exact
+NAND counts of all submitted networks. The DSL emits `U.nandCosts`.
+The source circuit also determines symbolic work,
 latency and Component sum. See [CIRCUIT.md](CIRCUIT.md).
 
 A [`sigaba problem`](DSL.md#8-problems) declaration names the allowed assumptions and

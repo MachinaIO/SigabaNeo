@@ -93,11 +93,23 @@ class CertifiedCost(unittest.TestCase):
                          [((), 0, d, 0) for d in (20, 19, 20, 19, 13)])
         self.assertIn("setup.work(κ) = 66·N^3·Kpred^4", sigaba_circuit.cost_text(formulas))
 
-    def test_missing_certificate_fails_closed(self):
-        with self.assertRaisesRegex(sigaba_circuit.Failure, "missing cost theorem"):
-            sigaba_circuit.generate(
-                REPO, "SigabaNeoDSL.Tests.Submission.Immediate", "SigabaNeo.Tests.Submission.Immediate",
+    def test_zero_cost_dsl_certificate(self):
+        report = sigaba_circuit.generate(
+            REPO, "SigabaNeoDSL.Tests.Submission.Immediate", "SigabaNeo.Tests.Submission.Immediate",
+            300, submission=True, exact=True)
+        self.assertEqual(sigaba_circuit.score(report, ["Echo"])["values"], [[]])
+
+    def test_product_costs_share_parameters(self):
+        def formula(name):
+            result = sigaba_circuit.generate(
+                REPO, f"SigabaNeoStd.Tests.Submission.{name}", f"SigabaNeo.Tests.Submission.{name}",
                 300, submission=True, exact=True)
+            return sigaba_circuit.score(result, ["Mul"])
+        schoolbook, transform = formula("Schoolbook"), formula("Transform")
+        self.assertEqual(schoolbook["parameters"], transform["parameters"])
+        keys = [sigaba_circuit.asymptotic_key(s["values"][0], s["parameters"])
+                for s in (schoolbook, transform)]
+        self.assertEqual([k[0][0][0] for k in keys], [((), 0, 2, 2), ((), 0, 1, 3)])
 
 
 class Diff(unittest.TestCase):

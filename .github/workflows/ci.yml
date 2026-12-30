@@ -80,7 +80,8 @@ jobs:
           lake env lean tests/FixedRejections.lean
           lake env lean tests/Paper.lean
           lake env lean tests/Submission.lean
-          python3 -B -m unittest -v python.tests.test_submission.Submission.test_declaration_names_match_the_file
+          python3 -B -m unittest -v python.tests.test_submission.Submission.test_declaration_names_match_the_file \
+            python.tests.test_submission.Submission.test_rejected_declarations
           cd AdvancedCryptography
           lake build
           lake env lean ../tests/VerifiedCircuits.lean

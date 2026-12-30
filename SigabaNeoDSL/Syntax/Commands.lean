@@ -1,7 +1,7 @@
 import SigabaNeoDSL.Syntax.StatefulOracle
 import SigabaNeoDSL.Syntax.Size
 import SigabaNeoDSL.Vocab.Spec
-import SigabaNeo.Trusted.Submission
+import SigabaNeo.NandCosts
 import SigabaNeoDSL.Wiring
 import SigabaNeo.Trusted.Check
 import Mathlib.Data.Fin.VecNotation
@@ -36,8 +36,8 @@ assumptions and oracles and declares the remaining holes of `P`. It produces
 **`sigaba submission U : X where …`** fills every remaining hole, gives the
 implementation circuit and declares the submission `U.data` and the closed theorem
 `U : U.target`. The target includes the generic rules of the circuit, determinism where
-the primitive asks for it, every requirement and initial premise validity. Costs are
-not declared: they are computed from the circuit (docs/CIRCUIT.md).
+the primitive asks for it, every requirement and initial premise validity. The mandatory
+`nandCosts` table and proof yield `U.nandCosts` for the same physical networks.
 -/
 
 namespace SigabaNeo.DSL
@@ -1161,6 +1161,7 @@ declare_syntax_cat sgb_premise (behavior := both)
 syntax (name := prem) ident (sgbPremArg)? (sgbPremRate)? : sgb_premise
 
 declare_syntax_cat sgb_proof (behavior := both)
+syntax (name := prNandCosts) (priority := high) &"nandCosts" " := " term : sgb_proof
 syntax (name := prRealized) (priority := high) &"realized" " := " term : sgb_proof
 syntax (name := prCircuit) (priority := high) &"circuit" " := " term : sgb_proof
 syntax (name := prDet) (priority := high) &"deterministic" " := " term : sgb_proof
@@ -1295,6 +1296,9 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
   let mut uses : Array Syntax := #[]
   let mut deps : Array (Name × Array Syntax) := #[]
   let mut reqProofs : Array (Name × Term) := #[]
+  let mut costs? : Option Term := none
+  let mut params? : Option Term := none
+  let mut costProof? : Option Term := none
   let mut custom? : Option Term := none
   let mut realized? : Option Term := none
   let mut circuit? : Option Term := none
@@ -1310,8 +1314,11 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
       if sawProof then throwErrorAt it "duplicate proof block"
       sawProof := true
       for proof in it[1].getArgs do
-        let row := unchoice #[``prValid, ``prCircuit, ``prRealized, ``prDet] proof
+        let row := unchoice #[``prValid, ``prCircuit, ``prRealized, ``prDet, ``prNandCosts] proof
         match row.getKind with
+        | ``prNandCosts =>
+          if costProof?.isSome then throwErrorAt row "duplicate `nandCosts` proof"
+          costProof? := some ⟨row[2]⟩
         | ``prRealized =>
           if realized?.isSome then throwErrorAt row "duplicate realization proof"
           realized? := some ⟨row[2]⟩
@@ -1332,6 +1339,8 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
         slots := slots.push n
         if n == `implementation then impl? := some ⟨it[2]⟩
         else if n == `circuits then custom? := some ⟨it[2]⟩
+        else if n == `nandCosts then costs? := some ⟨it[2]⟩
+        else if n == `nandParameters then params? := some ⟨it[2]⟩
         else if n == `paper then paper? := some ⟨it[2]⟩
         else if n == `oracles then
           match (⟨it[2]⟩ : Term) with
@@ -1372,6 +1381,12 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
     validProofs := validProofs.push (r, v)
   unless sawProof do throwErrorAt U "a submission needs a `proof` block"
   checkTable U "requirement proof for" reqT.getId (reqProofs.map Prod.fst)
+  let some costs := costs? | throwErrorAt U "a submission needs `nandCosts := …`"
+  let some costProof := costProof?
+    | throwErrorAt U "the proof block needs `nandCosts := …`"
+  let params ← match params? with
+    | some p => pure p
+    | none => `(SigabaNeo.Circuit.NandParameters.empty)
   let depsFn ← if depAlts.isEmpty then `(fun (r : $reqT) => nomatch r) else
     `(fun (r : $reqT) => match r with $depAlts:matchAlt*)
   let dataN := mkIdent (U.getId ++ `data)
@@ -1399,6 +1414,16 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
   elabCommand (← `(command|
     def $targetN:ident : Prop :=
       SigabaNeo.Submission.Goal ($P) $families $u))
+  -- Keep the exact rows visible to the reporter. Coverage is checked by the kernel
+  -- independently of the supplied proof, which must certify the submitted networks.
+  let costN := mkIdent (U.getId ++ `nandCosts)
+  elabCommand (← `(command|
+    theorem $costN:ident : SigabaNeo.Submission.HasNandCosts $u $costs $params :=
+      ⟨by
+        first
+        | decide +kernel
+        | fail "`nandCosts` must list each implementation algorithm exactly once, including helpers",
+       $costProof⟩))
   let req ← proofCases reqT reqProofs (← `(SigabaNeo.DSL.Proves $u))
   let circuitPf ← match circuit? with
     | some pf => pure pf
@@ -1424,10 +1449,14 @@ def elabSubmission (stx : Syntax) : CommandElabM Unit := do
   let proof ← getConstInfo full
   unless proof.levelParams.isEmpty && proof.type == Lean.mkConst (full ++ `target) do
     throwErrorAt U "a submission must be a closed theorem without external arguments"
-  for ax in ← Lean.collectAxioms full do
-    if ax == ``sorryAx then throwErrorAt U "a submission cannot depend on `sorry`"
-    unless SigabaNeo.Check.standardAxioms.contains ax do
-      throwErrorAt U "a submission cannot depend on the axiom `{ax}`"
+  let cert := full ++ `nandCosts
+  unless (← getConstInfo cert).levelParams.isEmpty do
+    throwErrorAt costs "the NAND cost theorem must be closed"
+  for name in [full, cert] do
+    for ax in ← Lean.collectAxioms name do
+      if ax == ``sorryAx then throwErrorAt U "`{name}` cannot depend on `sorry`"
+      unless SigabaNeo.Check.standardAxioms.contains ax do
+        throwErrorAt U "`{name}` cannot depend on the axiom `{ax}`"
 
 /-! ### Elaboration and `#sigaba_show` -/
 
@@ -1447,7 +1476,8 @@ def closedBlock (stx : Syntax) (body : CommandElabM Unit) : CommandElabM Unit :=
         let n := row[0].getId.eraseMacroScopes
         checkFresh row[0] names n
         unless n.isAtomic do throwErrorAt row[0] "expected a simple slot name"
-        if #[`sgbOracles, `implementation, `oracles, `cost, `κ].contains n then
+        if #[`sgbOracles, `implementation, `oracles, `cost, `κ, `nandCosts,
+            `nandParameters].contains n then
           throwErrorAt row[0] "reserved slot name `{n}`"
         names := names.push n
     let full := (← getCurrNamespace) ++ stx[3].getId

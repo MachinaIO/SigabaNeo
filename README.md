@@ -6,9 +6,8 @@ autonomously, from cryptanalysis to optimization ([concept](https://hackmd.io/@M
 - A **problem author** defines a cryptographic primitive in Lean: its parameters, algorithms,
   propositions (correctness, security, or anything else).
 - A **Design AI** implements the algorithms with NAND circuits and chooses
-  parameters. It proves in Lean that the implementation satisfies every proposition; the costs are
-  computed from the circuit. It may introduce new hardness assumptions, registering each with the
-  strength it claims.
+  parameters. It proves every proposition and the exact NAND cost formulas for the circuit in Lean.
+  It may introduce new hardness assumptions, registering each with the strength it claims.
 - A **Cryptanalysis AI** finds attacks against assumptions whose claimed strength is too high,
   proves them in Lean, and so cuts that strength back.
 
@@ -35,8 +34,8 @@ This repository provides the Lean 4 verification layer (`SigabaNeo`, `SigabaNeoD
 orchestration, and workflow management are left to your external AI harness.
 The [NanoClimb adapter](experiments/nanoclimb/README.md) ranks submissions by
 [certified NAND cost functions](docs/CIRCUIT.md#certified-comparison-of-cost-functions).
-Changes at finitely many indices cannot earn a better score. Each submission proves its cost function to enter the ranking.
-The caller chooses the problem and algorithm priority order.
+Changes at finitely many indices cannot earn a better score. The caller chooses the
+problem and which certified algorithms to compare in priority order.
 
 ## Library layout
 
@@ -210,11 +209,13 @@ sigaba submission Regev : BitPKE where
   PK SK CT := Bits
   implementation := regev
   circuits := SigabaNeo.Circuit.Direct.Compiler.standard
+  nandCosts := Regev.gateCosts
   paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
   INDCPA assumes LWE (regime := Regime.regime) with growth(2 ^ (32 * κ))
   proof
+    nandCosts := Regev.gateCosts_exact
     realized := SigabaNeo.Circuit.Direct.Compiler.standard_correct regev Regev.supported Regev.wired
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
@@ -223,8 +224,10 @@ sigaba submission Regev : BitPKE where
 Every registry submission proves that its [submitted NAND circuits](docs/CIRCUIT.md)
 match the source program for every input, random draw and external reply. This includes
 auxiliary algorithms. The same circuits determine the exact score.
-A separate `U.nandCosts` theorem proves the cost of each selected algorithm
-for all sufficiently large κ. See the [Regev formulas](SigabaNeoStd/Lattices/PKE/Regev/NandCosts.lean)
+Every `sigaba submission` includes a `nandCosts` table and a matching `nandCosts`
+entry in its proof block. The DSL generates `U.nandCosts`, which certifies all
+algorithms for every sufficiently large κ.
+See the [Regev formulas](SigabaNeoStd/Lattices/PKE/Regev/NandCosts.lean)
 and the [five ExpLUT algorithms](AdvancedCryptography/README.md#certified-nand-counts).
 
 ```sh

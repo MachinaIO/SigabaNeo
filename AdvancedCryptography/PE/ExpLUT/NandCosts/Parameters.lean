@@ -1,6 +1,6 @@
 import PE.ExpLUT.Dims.Lengths
 import PE.GrowingBranchingProgram
-import SigabaNeoStd.Circuit.Asymptotic.Parameters
+import SigabaNeo.NandCosts
 
 /-!
 # Public coordinates for comparing ExpLUT circuits

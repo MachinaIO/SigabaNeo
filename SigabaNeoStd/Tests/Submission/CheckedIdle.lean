@@ -25,17 +25,13 @@ theorem checked_ok (k : Nat) (name : String) :
 sigaba submission CheckedIdle : Fast where
   implementation := idleCircuit
   circuits := checkedIdle
+  nandCosts := [("Echo", 1)]
   Simple assumes nothing
   Other assumes nothing
   proof
+    nandCosts := .single (fun _ ↦ rfl) (fun _ ↦ rfl)
     realized := checked_ok
     Simple := fun _ _ _ _ _ => trivial
     Other := fun _ _ _ _ _ => trivial
-
-theorem CheckedIdle.nandCosts :
-    CheckedIdle.data.HasNandCosts [("Echo", 1)] := by
-  intro row hr
-  obtain rfl := List.mem_singleton.mp hr
-  exact Filter.Eventually.of_forall fun _ ↦ ⟨rfl, rfl⟩
 
 end SigabaNeo.Tests.Submission

@@ -192,6 +192,7 @@ example (m : ℕ) : Submission.Goal Fast Fast.assumptions (cheaperPrefix m) := b
   · exact CheckedIdle.1.1.2.2 k n
 
 private theorem prefix_cost (m : ℕ) : (cheaperPrefix m).HasNandCosts [("Echo", 1)] := by
+  refine ⟨.refl _, ?_⟩
   intro row hr
   obtain rfl := List.mem_singleton.mp hr
   filter_upwards [eventually_ge_atTop m] with k hk

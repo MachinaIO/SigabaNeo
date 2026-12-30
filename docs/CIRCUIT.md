@@ -19,17 +19,27 @@ checking. Generate reports locally from the submissions being compared.
 
 ## Certified comparison of cost functions
 
-Import `SigabaNeoStd.Circuit.Asymptotic`. In the module declaring a
-submission `U`, prove a separate theorem named `U.nandCosts` about
-`U.data.HasNandCosts`. Give one row for each algorithm to be scored.
-Each row uses `SigabaNeo.Size` with its default integer interpretation.
+Every `sigaba submission U` supplies a `nandCosts` table and a matching
+proof inside the DSL block. Each row pairs the name of one implemented
+algorithm with a `SigabaNeo.Size` expression. The DSL checks that the names
+are a permutation of all implementation algorithm names, including helpers.
+It generates [`U.nandCosts : U.data.HasNandCosts rows params`](../SigabaNeo/NandCosts.lean).
+The proof entry establishes the exact counts. Its default parameter environment is empty.
 
 ```lean
-theorem EchoCopy.nandCosts :
-    EchoCopy.data.HasNandCosts [("Echo", (Size.kappa + 1) * 32)] := by
-  intro row hr
-  obtain rfl := List.mem_singleton.mp hr
-  exact Filter.Eventually.of_forall fun k ↦ ⟨rfl, rfl⟩
+sigaba submission EchoCopy : Fixed where
+  implementation := echoCopy
+  circuits := Compiler.standard
+  nandCosts := [("Echo", (Size.kappa + 1) * 32)]
+  Simple assumes nothing
+  Other assumes nothing
+  proof
+    nandCosts := .single (fun _ ↦ rfl) (fun _ ↦ rfl)
+    realized := Compiler.standard_correct echoCopy (by
+      simp [Compiler.SupportedProgram, Compiler.Subprograms, echoCopy, echoBody, Compiler.Supported])
+      (by decide)
+    Simple := fun _ _ _ _ _ ↦ trivial
+    Other := fun _ _ _ _ _ ↦ trivial
 ```
 
 The [full example](../experiments/nanoclimb/EchoCopy.lean) installs a
@@ -40,8 +50,10 @@ large κ. A proof valid from a threshold `K` can use
 a big-O estimate alone cannot establish this equality. The theorem depends
 only on the submission, so concurrent searches can reuse it as the best
 candidate changes. See the [Regev derivation](../SigabaNeoStd/Lattices/PKE/Regev/NandCosts.lean)
-for three algorithms and the [fixed example](../SigabaNeoStd/Circuit/Examples/FixedSubmission.lean)
-for a typed signature.
+for three algorithms. Fixed signatures use the separate [fixed submission
+API](../SigabaNeoStd/Circuit/Examples/FixedSubmission.lean), where the author
+writes the theorem explicitly. Import `SigabaNeoStd.Circuit.Asymptotic` for
+comparisons and standings.
 
 Let `L = Size.logK = ⌈log₂(κ + 2)⌉`. The comparator handles finite sums of
 terms of the following form with nonnegative integer coefficients and
@@ -94,11 +106,11 @@ for the supported projections and both comparison functions.
 A circuit can use dimensions that the closed expressions above cannot represent
 exactly. For example, `2^⌈log₂(κ + 1)⌉` has linear order but rounding it to
 `κ` changes the actual gate count. For such circuits, add shared
-[`Circuit.NandParameters`](../SigabaNeoStd/Circuit/Asymptotic/Parameters.lean)
+[`Circuit.NandParameters`](../SigabaNeo/NandCosts.lean)
 in a separate, fixed module. Its `value` gives the actual natural number for
 each index and name. The `sound` field proves each declared rate
 `Θ(κ^d L^e)`. Use `Size.var` in finite sums and products and supply the same
-named declaration to every candidate's `HasNandCosts` theorem. The formulas
+named declaration via `nandParameters := params` in each submission. The formulas
 must still equal the exact counts. Named parameters inside a root,
 logarithm or exponential are unsupported.
 
@@ -678,8 +690,8 @@ The DSL checks `u.Matches` automatically. The circuit must use the problem's voc
 and contain every required algorithm by name. It may include additional algorithms such as a simulator.
 In the DSL, `implementation := G` names the source and `circuits := f`
 supplies the physical family. The proof block includes `realized := h`.
-The circuit validity and determinism proofs default to `by decide`. The
-submission cannot declare a cost. See [the DSL](DSL.md#9-submissions).
+The circuit validity and determinism proofs default to `by decide`. Both the
+`nandCosts` table and its exact schedule proof are required. See [the DSL](DSL.md#9-submissions).
 
 ## Reports, pages and diffs
 

@@ -15,6 +15,15 @@ example : (SizedProblem.assumptions 1).H () = growth(2 ^ κ) := rfl
 example : Submission.Goal Fast Fast.assumptions Immediate.data := Immediate
 example : Immediate.data.Valid (Registry.initial Fast.assumptions) := Immediate.2
 example : Immediate.data.circuit = idleCircuit := rfl
+example : Immediate.data.HasNandCosts [("Echo", 0)] := Immediate.nandCosts
+example : ¬ Immediate.data.HasNandCosts [] := by
+  intro h
+  have := h.1.length_eq
+  exact Nat.zero_ne_one this
+example : ¬ Immediate.data.HasNandCosts [("Echo", 1)] := by
+  intro h
+  obtain ⟨k, _, he⟩ := (h.2 ("Echo", 1) (by simp)).exists
+  exact Nat.zero_ne_one he
 -- Algorithm `Echo` runs the algorithm of the same name in the circuit.
 example (κ : ℕ) : Immediate.data.program κ .Echo = ⟨idleCircuit, "Echo", κ⟩ := rfl
 

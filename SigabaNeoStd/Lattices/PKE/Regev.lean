@@ -19,17 +19,15 @@ sigaba submission Regev : BitPKE where
   PK SK CT := Bits
   implementation := regev
   circuits := SigabaNeo.Circuit.Direct.Compiler.standard
+  nandCosts := Regev.gateCosts
   paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
   INDCPA assumes LWE (regime := Regime.regime) with growth(2 ^ (32 * κ))
   proof
+    nandCosts := Regev.gateCosts_exact
     realized := SigabaNeo.Circuit.Direct.Compiler.standard_correct regev Regev.supported Regev.wired
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
-
-/-- Reusable exact cost evidence for any priority order. -/
-theorem Regev.nandCosts : Regev.data.HasNandCosts Regev.gateCosts :=
-  Regev.gateCosts_exact
 
 end SigabaNeo.Lattices.PKE

@@ -36,9 +36,10 @@ differing algorithm decides the result, smaller first.
 
 ## Certify a cost family once
 
-The [sample](EchoCopy.lean) imports `SigabaNeoStd.Circuit.Asymptotic` and
-proves `EchoCopy.nandCosts` in the same module as `EchoCopy`. Its single
-row is `("Echo", (Size.kappa + 1) * 32)`. Each of the κ + 1
+In the [sample](EchoCopy.lean), the mandatory `nandCosts` table and proof
+generate `EchoCopy.nandCosts`. The table must cover every algorithm, including
+helpers. The `--order` option chooses which algorithms to compare. The sample
+has one row, `("Echo", (Size.kappa + 1) * 32)`. Each of the κ + 1
 selectors costs 32 gates. A candidate that removes the loop must prove the
 new row `("Echo", 32)`. Replacing the selector by plain wiring gives zero.
 Only the candidate's own formula and proof change. Neither depends on the
@@ -89,7 +90,7 @@ python3 -B experiments/nanoclimb/init.py "$run" --project AdvancedCryptography \
 "${NANOCLIMB_BIN:-nanoclimb}" eval --cd "$run"
 ```
 
-The seed uses `U.data.HasNandCosts rows params`. The judge freezes the
+The seed supplies `nandParameters := NAND.parameters`. The judge freezes the
 [public dimensions](../../AdvancedCryptography/PE/ExpLUT/NandCosts/Parameters.lean)
 and their transitive imports. The [integer lengths](../../AdvancedCryptography/PE/ExpLUT/Dims/Lengths.lean)
 are separate from the scheme, so `KeyGen`, `Eval`, the implementation
