@@ -26,9 +26,12 @@ the initial registry. It does not prove those premises. A conditional lemma can 
 this theorem, but the submission itself must be closed.
 
 [Standings](../SigabaNeo/Standings.lean) takes entries and a strength schedule explicitly.
-It orders eligible entries by exact submitted NAND counts at the chosen
-public index in the caller's priority order. A later change can affect eligibility and order without changing the theorem of
-`Spec`. Verification supplies neither a global ranking nor a claim about unrelated modules.
+The [ranking functions](../SigabaNeoStd/Circuit/Asymptotic.lean) take cost
+certificates and an algorithm priority order. A strict improvement requires
+fewer installed NANDs for every sufficiently large index in the first
+differing algorithm. An inconclusive comparison gives no ranking. The
+schedule can change eligibility without changing the proof of `Spec`.
+Verification covers the named submission goal.
 
 ## Inputs and trust
 

@@ -1,5 +1,6 @@
 import Mathlib.Analysis.SpecificLimits.Normed
 import Mathlib.Data.Nat.Log
+import SigabaNeo.Trusted.Size
 
 /-!
 # Size expressions and asymptotic orders
@@ -9,7 +10,7 @@ implementation circuit are written in this small language (`docs/CIRCUIT.md`). I
 the security parameter `κ`, the named sizes of a submission (each a function of `κ`), loop
 variables and, inside a Component declaration, the Component's own size parameters.
 
-* `Size`: constants, `κ`, variables, `+`, `*`, `⌈log₂ ·⌉` and `2^·`.
+* `Size`: constants, `κ`, variables, `+`, `*`, `⌈log₂ ·⌉`, `2^·` and floor roots.
 * `Rate`: the order `Θ(κ^d (log₂ κ)^e)`, as the pair `(d, e)`, ordered lexicographically.
 * `IsTheta f r`: `f` is `Θ(κ^d (log₂ κ)^e)`, with explicit constants.
 * `Size.order`: the order of an expression in `κ` alone, when the language can certify one.
@@ -22,99 +23,9 @@ upper bounds when a zero or a nested logarithm prevents direct classification. A
 and a standalone `log log κ` still have no positive rate in this language.
 -/
 
-namespace SigabaNeo.Circuit
+namespace SigabaNeo
 
-/-- Size expressions. A variable is a name: a named size, a loop variable or a Component parameter. -/
-inductive Size where
-  /-- `n` -/
-  | const (n : ℕ)
-  /-- `κ` -/
-  | kappa
-  /-- `x` -/
-  | var (x : String)
-  /-- `a + b` -/
-  | add (a b : Size)
-  /-- `a b` -/
-  | mul (a b : Size)
-  /-- `⌈log₂ a⌉` (`0` for `a ≤ 1`) -/
-  | clog2 (a : Size)
-  /-- `2^a` -/
-  | pow2 (a : Size)
-  deriving Repr, Inhabited, BEq, DecidableEq, Hashable
-
-namespace Size
-
-instance : OfNat Size n := ⟨.const n⟩
-instance : Add Size := ⟨.add⟩
-instance : Mul Size := ⟨.mul⟩
-instance : Coe String Size := ⟨.var⟩
-
-/-- The value at `κ`, with the variables read from `env`. -/
-def eval (κ : ℕ) (env : String → ℕ) : Size → ℕ
-  | const n => n
-  | kappa => κ
-  | var x => env x
-  | add a b => a.eval κ env + b.eval κ env
-  | mul a b => a.eval κ env * b.eval κ env
-  | clog2 a => Nat.clog 2 (a.eval κ env)
-  | pow2 a => 2 ^ a.eval κ env
-
-/-- The value of an expression in `κ` alone. -/
-abbrev evalK (e : Size) (κ : ℕ) : ℕ := e.eval κ fun _ => 0
-
-/-- Replace the variables for which `σ` gives an expression. -/
-def subst (σ : String → Option Size) : Size → Size
-  | const n => const n
-  | kappa => kappa
-  | var x => (σ x).getD (var x)
-  | add a b => add (a.subst σ) (b.subst σ)
-  | mul a b => mul (a.subst σ) (b.subst σ)
-  | clog2 a => clog2 (a.subst σ)
-  | pow2 a => pow2 (a.subst σ)
-
-/-- Replace the variable `x` by `v`. -/
-def subst1 (e : Size) (x : String) (v : Size) : Size :=
-  e.subst fun y => if y = x then some v else none
-
-/-- The variables, with repetitions. -/
-def vars : Size → List String
-  | const _ | kappa => []
-  | var x => [x]
-  | add a b | mul a b => a.vars ++ b.vars
-  | clog2 a | pow2 a => a.vars
-
-/-- Whether `x` occurs. -/
-def mentions (x : String) (e : Size) : Bool := e.vars.contains x
-
-/-- Whether `κ` occurs. -/
-def mentionsKappa : Size → Bool
-  | kappa => true
-  | const _ | var _ => false
-  | add a b | mul a b => a.mentionsKappa || b.mentionsKappa
-  | clog2 a | pow2 a => a.mentionsKappa
-
-/-- Whether the expression has neither `κ` nor a variable. -/
-def isConst : Size → Bool
-  | const _ => true
-  | kappa | var _ => false
-  | add a b | mul a b => a.isConst && b.isConst
-  | clog2 a | pow2 a => a.isConst
-
-theorem eval_of_isConst {e : Size} (h : e.isConst) (κ κ' : ℕ) (env env' : String → ℕ) :
-    e.eval κ env = e.eval κ' env' := by
-  induction e with
-  | const n => rfl
-  | kappa | var _ => simp [isConst] at h
-  | add a b iha ihb =>
-    simp only [isConst, Bool.and_eq_true] at h
-    simp [eval, iha h.1, ihb h.2]
-  | mul a b iha ihb =>
-    simp only [isConst, Bool.and_eq_true] at h
-    simp [eval, iha h.1, ihb h.2]
-  | clog2 a ih => simp only [isConst] at h; simp [eval, ih h]
-  | pow2 a ih => simp only [isConst] at h; simp [eval, ih h]
-
-end Size
+namespace Circuit
 
 /-! ### Orders -/
 
@@ -147,11 +58,15 @@ end Rate
 def IsTheta (f : ℕ → ℕ) (r : Rate) : Prop :=
   ∃ C K : ℕ, 0 < C ∧ ∀ κ, K ≤ κ → f κ ≤ C * r.fn κ ∧ r.fn κ ≤ C * f κ
 
+end Circuit
+
+open Circuit
+
 namespace Size
 
 mutual
 /-- The order of an expression in `κ` alone, when the language certifies one. -/
-def directOrder (e : Size) : Option Rate :=
+def directOrder {k : Kind} [Fact (k = .exact)] (e : Size k) : Option Rate :=
   if e.isConst then (if 0 < e.evalK 0 then some 0 else none) else
   match e with
   | kappa => some ⟨1, 0⟩
@@ -164,7 +79,7 @@ def directOrder (e : Size) : Option Rate :=
   | _ => none
 
 /-- The order of `2^e`, when the language certifies one. -/
-def pow2Order (e : Size) : Option Rate :=
+def pow2Order {k : Kind} [Fact (k = .exact)] (e : Size k) : Option Rate :=
   if e.isConst then some 0 else
   match e with
   | clog2 x => x.directOrder
@@ -179,6 +94,8 @@ end Size
 /-! ### Soundness of `Size.directOrder` -/
 
 section Soundness
+
+namespace Circuit
 
 open Filter
 
@@ -381,6 +298,10 @@ theorem clog {f : ℕ → ℕ} {a : Rate} (hf : IsTheta f a) (hd : 1 ≤ a.d) :
 
 end IsTheta
 
+end Circuit
+
+open Filter
+
 namespace Size
 
 theorem directOrder_isConst {e : Size} (h : e.isConst) :
@@ -421,7 +342,7 @@ theorem directOrder_sound_both (e : Size) :
     refine ⟨fun r hr => ?_, fun r hr => ?_⟩
     · unfold directOrder at hr; rw [ite_eq_right hn] at hr; cases hr; exact IsTheta.kappa
     · unfold pow2Order at hr; rw [ite_eq_right hn] at hr; cases hr
-  | var x =>
+  | var _ | nthRoot _ _ _ =>
     refine ⟨fun r hr => ?_, fun r hr => ?_⟩
     · unfold directOrder at hr; rw [ite_eq_right hn] at hr; cases hr
     · unfold pow2Order at hr; rw [ite_eq_right hn] at hr; cases hr
@@ -453,18 +374,18 @@ theorem directOrder_sound_both (e : Size) :
       split at hr
       · rename_i heq; cases heq
       · rename_i heq; cases heq
-      · rename_i c a' heq
+      · rename_i heq
         cases heq
         simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
           Option.some.injEq] at hr
         obtain ⟨r', h', rfl⟩ := hr
-        exact ((ihb'.2 r' h').pow c).congr fun κ => by simp only [eval, evalK]; rw [← pow_mul, mul_comm]
-      · rename_i a' c _ heq
+        exact ((ihb'.2 r' h').pow _).congr fun κ => by simp only [eval, evalK]; rw [← pow_mul, mul_comm]
+      · rename_i heq
         cases heq
         simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
           Option.some.injEq] at hr
         obtain ⟨r', h', rfl⟩ := hr
-        exact ((iha'.2 r' h').pow c).congr fun κ => by simp [eval, pow_mul]
+        exact ((iha'.2 r' h').pow _).congr fun κ => by simp [eval, pow_mul]
       · cases hr
   | clog2 a ih =>
     have ih' := if h : a.isConst then directSound_of_isConst h else ih h h
@@ -512,21 +433,21 @@ private theorem eval_mulBound (a b : Size) (κ : ℕ) :
     rcases h with rfl | rfl <;> simp [evalK, eval]
   · rfl
 
-private def bounds : Size → Size × Size
-  | .add a b =>
+private def bounds : {idx : Size.Kind} → Size idx → Size idx × Size idx
+  | _, .add a b =>
     let x := bounds a
     let y := bounds b
     (addBound x.1 y.1, addBound x.2 y.2)
-  | .mul a b =>
+  | _, .mul a b =>
     let x := bounds a
     let y := bounds b
     (mulBound x.1 y.1, mulBound x.2 y.2)
-  | .clog2 a =>
+  | _, .clog2 a =>
     let e := clog2 a
     if e.isConst then (.const (e.evalK 0), .const (e.evalK 0))
     else if e.directOrder.isSome then (e, e)
     else (.const 0, (bounds a).2)
-  | e => (e, e)
+  | _, e => (e, e)
 
 private theorem eval_bounds (e : Size) (κ : ℕ) :
     (bounds e).1.evalK κ ≤ e.evalK κ ∧ e.evalK κ ≤ (bounds e).2.evalK κ := by
@@ -546,7 +467,7 @@ private theorem eval_bounds (e : Size) (κ : ℕ) :
     · have h : Nat.clog 2 (a.evalK κ) ≤ a.evalK κ :=
         Nat.clog_le_of_le_pow (Nat.le_of_lt Nat.lt_two_pow_self)
       exact ⟨Nat.zero_le _, h.trans ha.2⟩
-  | _ => exact ⟨le_rfl, le_rfl⟩
+  | _ => simp [bounds]
 
 /-- The tight order in `κ`, certified directly or by two bounds of the same order. -/
 def order (e : Size) : Option Rate :=
@@ -597,4 +518,4 @@ end Size
 
 end Soundness
 
-end SigabaNeo.Circuit
+end SigabaNeo

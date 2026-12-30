@@ -45,7 +45,8 @@ def main():
         if not shutil.which(binary):
             parser.error(f"executable not found: {binary}")
         goal = (f"Improve {args.submission} for the fixed problem {obj['problem']}. "
-                f"Minimize submitted NAND counts at kappa={obj['kappa']} in priority order "
+                f"Keep {args.submission}.nandCosts proved for the actual submitted circuits. "
+                "Minimize eventual NAND counts in priority order "
                 f"{', '.join(obj['order'])}. Preserve proofs and the trust boundary. "
                 "Use nanoclimb-eval to checkpoint candidates. Final acceptance requires sigaba verify.")
         if args.brief:

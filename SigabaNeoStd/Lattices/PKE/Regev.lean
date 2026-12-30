@@ -3,6 +3,7 @@ import SigabaNeoStd.Lattices.PKE.Regev.Correct
 import SigabaNeoStd.Lattices.PKE.Regev.Security
 import SigabaNeoStd.Lattices.PKE.Regev.Reduction
 import SigabaNeoStd.Lattices.PKE.Regev.Paper
+import SigabaNeoStd.Lattices.PKE.Regev.NandCosts
 
 /-! # The Regev submission
 
@@ -26,5 +27,9 @@ sigaba submission Regev : BitPKE where
     realized := SigabaNeo.Circuit.Direct.Compiler.standard_correct regev Regev.supported Regev.wired
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
+
+/-- Reusable exact cost evidence for any priority order. -/
+theorem Regev.nandCosts : Regev.data.HasNandCosts Regev.gateCosts :=
+  Regev.gateCosts_exact
 
 end SigabaNeo.Lattices.PKE

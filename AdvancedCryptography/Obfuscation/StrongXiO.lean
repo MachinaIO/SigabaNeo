@@ -52,8 +52,8 @@ sigaba primitive StrongXiO where
     c ← Obf (if b then C₁ else C₀)
     send c
 
-  requirement Functionality (t : Growth) := Pr[EvaluationError] ≤ 1 / t
-  requirement Indistinguishability (t : Growth) := DecisionHard LeftRight at t
+  requirement Functionality (t : Size .bound) := Pr[EvaluationError] ≤ 1 / t
+  requirement Indistinguishability (t : Size .bound) := DecisionHard LeftRight at t
 
   -- The DSL has no cost claims, so the efficiency bounds are plain propositions.
   -- The exponent uses the number of input bits; the overhead uses κ and the gate count.

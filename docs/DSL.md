@@ -82,7 +82,7 @@ Every primitive, oracle and assumption is a family indexed by the security param
 (`λ` is reserved by Lean). Inside a block, `κ` is bound; a binder of type `ℕ → _` may be applied
 to it explicitly (`Q κ`).
 
-### 2.3 Growth literals
+### 2.3 Resource bound literals
 
 | Literal | Meaning |
 | --- | --- |
@@ -91,9 +91,12 @@ to it explicitly (`Q κ`).
 | `growth(2 ^ (c * κ ^ d * log κ ^ e))` | `2^{c·κ^d·log^e κ}` |
 | `growth(κ ^ a)` | `κ^a` |
 
-Each is the core's `Growth ⟨c, d, e⟩`; coefficients are rational literals (`0.292`, `1/2`),
-side conditions are discharged by `norm_num`. A `Growth` is asymptotic: the claims that use it
-(§5) hold for every coefficient slack `ε > 0` on all large `κ`.
+Each literal elaborates to `SigabaNeo.Size .bound`. The coefficients are rational
+literals such as `0.292` and `1/2`. Repeated powers of the same factor add their
+exponents. The macro checks the base and proves the positivity requirements with
+`norm_num`. Claims using these bounds (§5) hold for every coefficient slack
+`ε > 0` on all sufficiently large `κ`. Ordinary `Size` expressions give exact
+integer costs and dimensions. See [resource expressions](ASYMPTOTIC.md#one-resource-expression).
 
 ### 2.4 Size parameters
 
@@ -127,8 +130,8 @@ costWith c = cost + query charges
 * `costWith c` adds, for every oracle node executed, the largest charge `c` of a query of at most
   its number of bits (`Program.queryCost`, §7.2).
 
-The reduction bounds use this program cost. Ranking uses the physical NAND
-gates in the certified submission at a chosen index (§9.2, [CIRCUIT.md](CIRCUIT.md)).
+The reduction bounds use this program cost. Ranking compares the certified NAND
+cost functions of the submitted circuits (§9.2, [CIRCUIT.md](CIRCUIT.md)).
 
 ## 3. Primitives
 
@@ -165,8 +168,8 @@ sigaba primitive PredicateEncryption where
     oracle KeyGenO (C : Pred) := require ¬ C x; KeyGen msk C
     oracle Challenge (μ : Msg) once := if isReal then Enc mpk x μ else Sim mpk
 
-  requirement Correct (t : Growth) := Pr[DecryptionError] ≤ 1 / t
-  requirement Hiding  (t : Growth) := ∃ Sim, DecisionHard (AttributeHiding Sim) at t
+  requirement Correct (t : Size .bound) := Pr[DecryptionError] ≤ 1 / t
+  requirement Hiding  (t : Size .bound) := ∃ Sim, DecisionHard (AttributeHiding Sim) at t
 ```
 
 ### 3.2 Example: bounded-collusion functional encryption
@@ -191,7 +194,7 @@ sigaba primitive BoundedCollusionFE where
     oracle KeyGenO (f : Func) limit (Q κ) := KeyGen msk f
     …
 
-  requirement Secure (Q : ℕ → ℕ) (t : Growth) :=
+  requirement Secure (Q : ℕ → ℕ) (t : Size .bound) :=
     ∃ Sim, DecisionHard (Security Q Sim) at t
 ```
 
@@ -397,7 +400,7 @@ Claims state inequalities on these quantities, for every admissible adversary `A
 | Claim | Meaning |
 | --- | --- |
 | `Pr[G] ≤ ε` | at every `κ`, `Pr[G] ≤ ε` (`ε : ℝ`, may mention `κ`) |
-| `Pr[G] ≤ 1 / t` | for every `ε > 0`, on all large `κ`: `Pr[G] ≤ 2^{-(c-ε)·κ^d·log^e κ}` (`t : Growth`) |
+| `Pr[G] ≤ 1 / t` | for every `ε > 0`, on all large `κ`: `Pr[G] ≤ 2^{-(c-ε)·κ^d·log^e κ}` (`t : Size .bound`) |
 | `Adv[G'] ≤ ε` | at every `κ`, `Adv[G'] ≤ ε`; `Adv[G'] = 0` is perfect indistinguishability |
 | `cost ≳ t · Pr[G]` | the adversary's cost is at least `t` times its success probability, asymptotically |
 | `cost ≳ t · Adv[G']²` | the adversary's cost is at least `t` times its squared advantage, asymptotically |
@@ -421,7 +424,7 @@ forms. `#sigaba_show` displays the original declaration.
   quantify over all strategies (§7.2).
 * `cost` includes the adversary's queries to the submission's oracles (§2.5). Probabilities
   include the oracles' randomness.
-* `Pr[G] ≤ 1 / t` uses the same `Growth` and the same slack as the security targets, so
+* `Pr[G] ≤ 1 / t` uses the same `Size .bound` and the same slack as the security targets, so
   `growth(2 ^ κ)` means "about `2^κ`" for both correctness and security. It is an asymptotic
   claim; an exact bound at every `κ` is written `Pr[G] ≤ ε`.
 
@@ -535,7 +538,7 @@ declaration allows a family of implementations satisfying the stated target.
 ```lean
 sigaba oracle KeyedHash where
   slots
-    t : Growth
+    t : Size .bound
 
   public algorithms
     Eval (k : BitVec κ, x : Bits) → (y : BitVec κ)
@@ -737,9 +740,10 @@ and the [submission tests](../SigabaNeoStd/Tests/Submission/).
   requires every expanded body to be an empty sequence.
 * Choose oracle instances by their local names, as in `oracles := [RO]`.
   The default is the empty list. Unknown and repeated names are errors.
-* State **no costs**. The submission score counts the NANDs of
-  `U.data.network κ name`. The source metrics in `Implementation.report`
-  remain available for program analysis.
+* The declaration has no cost field. The score counts the NANDs of
+  `U.data.network κ name`. To rank the whole family, prove a separate
+  `U.nandCosts` theorem in this module (§10.4). The source metrics in
+  `Implementation.report` remain available for program analysis.
 * List the premises of each requirement using `assumes` (§9.3).
 * Supply a `proof` block with one entry per requirement, plus optional entries:
   `circuit :=` proves `G.Valid`, the generic rules of the circuit (default `by decide`);
@@ -766,7 +770,7 @@ Eligibility against the attack-derived `effectiveStrength` is checked by
 For self-contained toy problems that fix an explicit initial strength on an assumption,
 `assumes A` requests that initial strength at the identity size, or
 `assumes A at size s with T` requests a particular size and rate covered by
-`Growth.covers`. Separate several premises with commas. For a symbolic
+`Size.covers`. Separate several premises with commas. For a symbolic
 comparison that needs reasoning, add `valid := by …` to the proof block.
 Its goal is validity of all dependencies at the problem's initial registry.
 
@@ -938,11 +942,15 @@ Without a binder, the row uses the unique shape `()`.
 ### 10.4 Ranking
 
 [Standings](../SigabaNeo/Standings.lean) operates outside the trusted core.
-`Submission.score κ order` gives the exact vector of submitted NAND counts
-at the chosen index, one integer per algorithm in the given order.
-An empty order, duplicate names or a missing requested algorithm give no
-rank. Ties preserve submission order. A slower submission can still be a
-correct proof.
+Import `SigabaNeoStd.Circuit.Asymptotic` for `Submission.score` and
+`Standings.ranked`. Each entry supplies its own proof of `U.data.HasNandCosts rows`
+with one `Size` formula per selected algorithm. An entry without evidence has no rank.
+The [comparison rules](CIRCUIT.md#certified-comparison-of-cost-functions)
+retain constants and lower terms and ignore finite special cases.
+An empty order, duplicate names or missing requested algorithms give no score.
+Ties preserve submission order. When a circuit has [rounded public dimensions](CIRCUIT.md#rounded-public-dimensions),
+use `U.data.HasNandCosts rows params` with the same `params` for all entries.
+An inconclusive comparison returns `none`. A slower submission can still be a correct proof.
 
 ## 11. What is not expressible
 
@@ -1007,7 +1015,7 @@ under a revised strength schedule is a separate `Submission.Valid` check.
 | Stateful oracle declarations | `SigabaNeoDSL/Syntax/StatefulOracle.lean`, `SigabaNeoDSL/Vocab/StatefulOracle.lean` |
 | Claims (`PrLe`, `PrLeInv`, `AdvLe`, `SearchHard`, `DecisionHard`, `WithinCost`, `PrLeAll`, `AdvLeAll`) | `SigabaNeoDSL/Vocab/Claim.lean` |
 | Prover lemmas | `SigabaNeoDSL/Vocab/Lemmas.lean` |
-| Commands | `SigabaNeoDSL/Syntax/Commands.lean`, `Script.lean`, `Growth.lean` |
+| Commands | `SigabaNeoDSL/Syntax/Commands.lean`, `Script.lean`, `Size.lean` |
 
 ### 15.2 Renames
 

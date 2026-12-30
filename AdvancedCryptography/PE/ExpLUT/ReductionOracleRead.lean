@@ -76,6 +76,27 @@ theorem updR_full (κ : ℕ) (env : String → ℕ) (F : String → List ℕ) (b
     List.nil_append, zero_add]
   rw [List.drop_eq_nil_of_le (by omega), List.append_nil]
 
+private theorem write_qk (F : String → List ℕ) (s : Store) (env : String → ℕ)
+    (hq : (F "r.q").length = C.L) (hk : (F "r.ql").length = 1) (w : List Bool) :
+    (do
+      let s' ← writeRef (rcircuit C A kA a) kA (Eg C F ++ s.prefixed ap) env { buf := "r.q" }
+        (Ops.fit C.L (Ops.bitsToNats w))
+      writeRef (rcircuit C A kA a) kA s' env { buf := "r.ql" } [w.length % 2 ^ C.W] : NB Store) =
+      pure (Eg C (qk C F w) ++ s.prefixed ap) := by
+  rw [writeRef_rg C A kA a kA F s env _ _ (mem_q C)
+    (by simp [Index.eval, hq, Ops.fit])
+    (by simp only [ownW_q, Ops.forall_lt_fit_bitsToNats]), pure_bind]
+  rw [writeRef_rg C A kA a kA _ s env _ _ (mem_ql C)
+    (by simp [Index.eval, updR, Function.update_apply, hk])
+    (by
+      simp only [ownW_ql, List.forall_mem_singleton]
+      exact Nat.mod_lt _ (Nat.two_pow_pos _))]
+  rw [show ({ buf := "r.q" } : Ref) = fr "r.q" from rfl,
+    show ({ buf := "r.ql" } : Ref) = fr "r.ql" from rfl,
+    updR_full kA env F "r.q" _ (by simp [hq, Ops.fit]),
+    updR_full kA env _ "r.ql" _ (by simp [Function.update_apply, hk])]
+  rfl
+
 theorem run_qr1 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r : Ref) (c : Size)
     (hq : (F "r.q").length = C.L) (hk : (F "r.ql").length = 1) :
     Node.run (rcircuit C A kA a) kA HB
@@ -93,28 +114,8 @@ theorem run_qr1 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r 
   rw [fit_of_length hv]
   cases hg : (v.all fun x => decide (x < 2 ^ widthAt A kA env r))
   · simp [guardM]
-  · simp only [guardM, if_true, LawfulFailure.pure_eq, pure_bind, portWord, if_pos rfl]
-    rw [writeRef_rg C A kA a kA F s env { buf := "r.q" } _ hqo
-      (by simp [Index.eval, hq, Arch.fit])
-      (by
-        rw [show ({ buf := "r.q" } : Ref).buf = "r.q" from rfl, ownW_q]
-        intro y hy
-        exact SigabaNeo.Circuit.Ops.all_fit (by norm_num) (fun x hx => by
-          simp only [Arch.bitsToNats, List.mem_map] at hx
-          obtain ⟨b, -, rfl⟩ := hx; cases b <;> simp) y hy), pure_bind]
-    rw [writeRef_rg C A kA a kA _ s env { buf := "r.ql" } _ hko
-      (by simp [Index.eval, updR, Function.update_apply, hk])
-      (by
-        rw [show ({ buf := "r.ql" } : Ref).buf = "r.ql" from rfl, ownW_ql]
-        intro y hy
-        simp only [List.mem_singleton] at hy
-        rw [hy]; exact Nat.mod_lt _ (Nat.two_pow_pos _))]
-    simp only [map_pure]
-    congr 2
-    rw [show ({ buf := "r.q" } : Ref) = fr "r.q" from rfl, show ({ buf := "r.ql" } : Ref) = fr "r.ql" from rfl,
-      updR_full kA env F "r.q" _ (by simp [hq, Arch.fit]),
-      updR_full kA env _ "r.ql" _ (by simp [Function.update_apply, hk])]
-    rfl
+  · simp only [guardM, ite_true, LawfulFailure.pure_eq, pure_bind, portWord, ite_eq_left rfl]
+    rw [write_qk C A kA a F s env hq hk, map_pure]
 
 /-- The renamed regions of an oracle node, with their widths (the arguments of `handle`). -/
 def pre (ins : List (Ref × Size)) : List (Ref × Size × Size) :=
@@ -127,8 +128,6 @@ theorem run_qr2 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r 
           [fr "r.q", fr "r.ql"]) env (Eg C F ++ s.prefixed ap) =
       rdA A kA env s (r, c) >>= fun p => rdA A kA env s (r', c') >>= fun p' =>
         pure (Eg C (qk C F (Program.wordOf [p, p'])) ++ s.prefixed ap) := by
-  have hko := mem_ql C
-  have hqo := mem_q C
   simp only [rdA, bind_assoc, LawfulFailure.pure_eq, pure_bind]
   simp [Node.run, oQR, QueryRead, Arch.pt, Component.env, Component.randAt,
     fr, Size.eval, cs, Index.eval, SigabaNeo.Circuit.Ops.elem,
@@ -148,29 +147,7 @@ theorem run_qr2 (F : String → List ℕ) (s : Store) (env : String → ℕ) (r 
     | cons x t =>
       have : Size.eval kA env c' ≠ 0 := by simp at hv'; omega
       simp [portWord, this, Program.wordOf, SigabaNeo.Circuit.Ops.unchunk]
-  rw [e]
-  rw [writeRef_rg C A kA a kA F s env { buf := "r.q" } _ hqo
-    (by simp [Index.eval, hq, Arch.fit])
-    (by
-      rw [show ({ buf := "r.q" } : Ref).buf = "r.q" from rfl, ownW_q]
-      intro y hy
-      exact SigabaNeo.Circuit.Ops.all_fit (by norm_num) (fun x hx => by
-        simp only [Arch.bitsToNats, List.mem_map] at hx
-        obtain ⟨b, -, rfl⟩ := hx; cases b <;> simp) y hy), pure_bind]
-  rw [writeRef_rg C A kA a kA _ s env { buf := "r.ql" } _ hko
-    (by simp [Index.eval, updR, Function.update_apply, hk])
-    (by
-      rw [show ({ buf := "r.ql" } : Ref).buf = "r.ql" from rfl, ownW_ql]
-      intro y hy
-      simp only [List.mem_singleton] at hy
-      rw [hy]; exact Nat.mod_lt _ (Nat.two_pow_pos _))]
-  try simp only [map_pure, pure_bind]
-  congr 2
-  rw [show ({ buf := "r.q" } : Ref) = fr "r.q" from rfl,
-    show ({ buf := "r.ql" } : Ref) = fr "r.ql" from rfl,
-    updR_full kA env F "r.q" _ (by simp [hq, Arch.fit]),
-    updR_full kA env _ "r.ql" _ (by simp [Function.update_apply, hk])]
-  rfl
+  rw [e, write_qk C A kA a F s env hq hk, bind_pure_comp]
 
 theorem run_extras (env : String → ℕ) (s : Store) :
     ∀ (rest : List (Ref × Size)) (F : String → List ℕ), (F "r.q").length = C.L →

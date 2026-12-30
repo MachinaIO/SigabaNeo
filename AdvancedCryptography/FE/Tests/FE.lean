@@ -9,7 +9,7 @@ open SigabaNeo SigabaNeo.DSL SigabaNeo.Primitives
 #sigaba_show FE
 
 private abbrev space := fun _ : ℕ ↦ Bool
-private abbrev targetBound : FE.QueryBound := .growth Growth.linearExponent
+private abbrev targetBound : FE.QueryBound := .growth Size.linearExponent
 private noncomputable def half : Set.Ico (0 : ℝ) 1 := ⟨1 / 2, by constructor <;> norm_num⟩
 
 -- The low bit selects the identity or constant false. The description width grows quartically.
@@ -174,16 +174,16 @@ private theorem decode_keys :
   simp [Outs.decodeOuts]
 
 -- At index 1 the game permits exactly two requests under this growth bound.
-private theorem growth_one : Growth.linearExponent.bound 0 1 = 2 := by
-  norm_num [Growth.bound, Growth.scale, Growth.linearExponent]
+private theorem growth_one : Size.linearExponent.bound 0 1 = 2 := by
+  norm_num [Size.bound, Size.scale, Size.linearExponent]
 
 -- Run every test in both key modes and for both choices of the challenge bit.
 example (publicKey b : Bool) :
     let quartic := outcome publicKey targetBound targetBound 1 b
     let before := outcome publicKey (.aprioriConst 1) .zero 0 b
-    let after := outcome publicKey .zero (.growth Growth.linearExponent) 1 b
+    let after := outcome publicKey .zero (.growth Size.linearExponent) 1 b
     let mixed := outcome publicKey (.aprioriConst 1) (.aprioriConst 1) 0 b
-    let swapped := outcome publicKey (.growth Growth.linearExponent) (.aprioriConst 1) 1 b
+    let swapped := outcome publicKey (.growth Size.linearExponent) (.aprioriConst 1) 1 b
     let id₁ := keyRequest 1 (identity 1)
     let c₀ := keyRequest 0 (constant 0)
     let c₁ := keyRequest 1 (constant 1)

@@ -73,7 +73,7 @@ structure EnvInfo where
 
 /-! ### JSON -/
 
-def _root_.SigabaNeo.Circuit.Size.json : Size → Json
+def _root_.SigabaNeo.Size.json : Size → Json
   | .const n => Json.mkObj [("k", "const"), ("n", n)]
   | .kappa => Json.mkObj [("k", "kappa")]
   | .var x => Json.mkObj [("k", "var"), ("x", x)]
@@ -81,6 +81,7 @@ def _root_.SigabaNeo.Circuit.Size.json : Size → Json
   | .mul a b => Json.mkObj [("k", "mul"), ("a", a.json), ("b", b.json)]
   | .clog2 a => Json.mkObj [("k", "clog2"), ("a", a.json)]
   | .pow2 a => Json.mkObj [("k", "pow2"), ("a", a.json)]
+  | .nthRoot q a => Json.mkObj [("k", "nthRoot"), ("q", q), ("a", a.json)]
 
 def mathJson (m : Math) : Json :=
   Json.mkObj [("latex", m.latex), ("mathml", m.mathmlBlock)]

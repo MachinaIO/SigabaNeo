@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.Ports.Query
 import PE.ExpLUT.RunDecState
 
 /-!
@@ -425,7 +426,8 @@ theorem spec_decSpec_of (hH : HeadSpec) (hE : ∀ κ, EvalLoopSpec Sw κ) (hT : 
     rw [Bool.and_eq_true]
     exact ⟨all_chunks _ _ _, decide_eq_true (Nat.mod_lt _ (Nat.two_pow_pos _))⟩
   change (⟨explutCircuit Sw, "dec", t + 1⟩ : Program).run x = _
-  rw [program_run_eq_pure halg x (by rw [hw, hin]; rfl) hfit [#[1, v.toNat, 0]]]
+  rw [program_run_eq_pure (κ := t + 1) halg x
+    (by rw [Ports.length_wordIn', Program.shapes, List.length_map]) hfit [#[1, v.toNat, 0]]]
   · rw [hout]; cases v <;> rfl
   rw [hbody, hw, hin]
   simp only [List.map_cons, List.map_nil]

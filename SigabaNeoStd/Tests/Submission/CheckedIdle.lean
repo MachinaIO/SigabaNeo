@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.Asymptotic
 import SigabaNeoDSL.Tests.Submission.Fast
 namespace SigabaNeo.Tests.Submission
 open SigabaNeo.DSL.Tests Circuit Direct
@@ -30,5 +31,11 @@ sigaba submission CheckedIdle : Fast where
     realized := checked_ok
     Simple := fun _ _ _ _ _ => trivial
     Other := fun _ _ _ _ _ => trivial
+
+theorem CheckedIdle.nandCosts :
+    CheckedIdle.data.HasNandCosts [("Echo", 1)] := by
+  intro row hr
+  obtain rfl := List.mem_singleton.mp hr
+  exact Filter.Eventually.of_forall fun _ ↦ ⟨rfl, rfl⟩
 
 end SigabaNeo.Tests.Submission

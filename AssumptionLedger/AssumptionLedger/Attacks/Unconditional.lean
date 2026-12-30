@@ -410,34 +410,24 @@ theorem solveProb_zeroSecret_ge (p : ModuleLWE.Params) :
 is positive:
 * `CBD(η)` secrets: `2 · dim.hi · eta.hi · κ^{dim.d + eta.d} · (log₂ κ)^{dim.e + eta.e}`;
 * `.uniform` secrets: `dim.hi · logq.hi · κ^{dim.d + logq.d} · (log₂ κ)^{dim.e + logq.e}`. -/
-def secretGuessCost (mode : SecretMode) (p : LatticeProfile) : Option Growth :=
+def secretGuessCost (mode : SecretMode) (p : LatticeProfile) : Option (Size .bound) :=
   match mode with
   | .cbd =>
     let d := p.dim.d + p.eta.d
     let e := p.dim.e + p.eta.e
     if h : 0 < d then
-      some {
-        c := 2 * p.dim.hi * p.eta.hi
-        d := d
-        e := e
-        c_pos := by have := p.dim.hi_pos; have := p.eta.hi_pos; positivity
-        growing := Or.inl h
-      }
+      some (Size.exponential (2 * p.dim.hi * p.eta.hi) d e
+        (by have := p.dim.hi_pos; have := p.eta.hi_pos; positivity) (Or.inl h))
     else none
   | .uniform =>
     let d := p.dim.d + p.logq.d
     let e := p.dim.e + p.logq.e
     if h : 0 < d then
-      some {
-        c := p.dim.hi * p.logq.hi
-        d := d
-        e := e
-        c_pos := by have := p.dim.hi_pos; have := p.logq.hi_pos; positivity
-        growing := Or.inl h
-      }
+      some (Size.exponential (p.dim.hi * p.logq.hi) d e
+        (by have := p.dim.hi_pos; have := p.logq.hi_pos; positivity) (Or.inl h))
     else none
 
-private theorem poly_le_rpow_scale_of_d_pos (C : ℝ) (a : ℝ) (t : Growth)
+private theorem poly_le_rpow_scale_of_d_pos (C : ℝ) (a : ℝ) (t : Size .bound)
     (hd : 0 < t.d) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ κ : ℕ in atTop, C * ((κ : ℝ) ^ a) ≤ (2 : ℝ) ^ (ε * t.scale κ) := by
   have hlarge : ∀ᶠ κ : ℕ in atTop, 1 < (κ : ℝ) :=
@@ -456,7 +446,7 @@ private theorem poly_le_rpow_scale_of_d_pos (C : ℝ) (a : ℝ) (t : Growth)
     filter_upwards [hlarge] with κ hκ
     have hlog := Real.log_pos hκ
     have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
-    dsimp [Function.comp_def, Growth.scale, Real.logb, r1]
+    dsimp [Function.comp_def, Size.scale, Real.logb, r1]
     rw [Real.rpow_sub hlog, Real.rpow_sub hlog2, Real.rpow_one, Real.rpow_one,
       Real.div_rpow hlog.le hlog2.le]
     field_simp
@@ -485,7 +475,7 @@ private theorem poly_le_rpow_scale_of_d_pos (C : ℝ) (a : ℝ) (t : Growth)
         have := (div_lt_div_iff₀ hsp hM).mp hrat
         nlinarith
 
-private theorem dim_cost_eventually_le (θ : ModuleLWERegime) (t : Growth)
+private theorem dim_cost_eventually_le (θ : ModuleLWERegime) (t : Size .bound)
     (hd : 0 < t.d) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ κ : ℕ in atTop,
       ((constWordProg (ModuleLWE.encodeSecret
@@ -576,7 +566,7 @@ private theorem dim_cost_eventually_le (θ : ModuleLWERegime) (t : Growth)
     _ ≤ (2 : ℝ) ^ (ε * t.scale κ) := hpb
 
 /-- **Unconditional (`heuristics = []`) proof of `Broken` for `moduleLWESearch`.** -/
-theorem moduleLWESearch_broken (θ : ModuleLWERegime) (t : Growth)
+theorem moduleLWESearch_broken (θ : ModuleLWERegime) (t : Size .bound)
     (hcost : secretGuessCost θ.secretMode θ.profile = some t) :
     Broken (moduleLWESearch.problem θ) t := by
   intro ε hε
@@ -595,7 +585,7 @@ theorem moduleLWESearch_broken (θ : ModuleLWERegime) (t : Growth)
     split_ifs at hcost with hd
     injection hcost with ht
     have htd : 0 < t.d := by rw [← ht]; exact hd
-    have htc : t.c = 2 * θ.profile.dim.hi * θ.profile.eta.hi := by rw [← ht]
+    have htc : t.c = 2 * θ.profile.dim.hi * θ.profile.eta.hi := by rw [← ht, Size.c_exponential]
     have htde : ∀ κ, t.scale κ =
         (κ : ℝ) ^ ((θ.profile.dim.d + θ.profile.eta.d : ℚ) : ℝ) *
           (Real.logb 2 κ) ^ ((θ.profile.dim.e + θ.profile.eta.e : ℚ) : ℝ) := by
@@ -655,7 +645,7 @@ theorem moduleLWESearch_broken (θ : ModuleLWERegime) (t : Growth)
     calc ((A κ).cost : ℝ)
         ≤ (2 : ℝ) ^ (ε * t.scale κ) := hAcost
       _ = t.bound ε κ * (2 : ℝ) ^ (-((t.c : ℝ) * t.scale κ)) := by
-          unfold Growth.bound
+          unfold Size.bound
           rw [← Real.rpow_add (by norm_num)]
           congr 1
           ring
@@ -668,7 +658,7 @@ theorem moduleLWESearch_broken (θ : ModuleLWERegime) (t : Growth)
     split_ifs at hcost with hd
     injection hcost with ht
     have htd : 0 < t.d := by rw [← ht]; exact hd
-    have htc : t.c = θ.profile.dim.hi * θ.profile.logq.hi := by rw [← ht]
+    have htc : t.c = θ.profile.dim.hi * θ.profile.logq.hi := by rw [← ht, Size.c_exponential]
     have htde : ∀ κ, t.scale κ =
         (κ : ℝ) ^ ((θ.profile.dim.d + θ.profile.logq.d : ℚ) : ℝ) *
           (Real.logb 2 κ) ^ ((θ.profile.dim.e + θ.profile.logq.e : ℚ) : ℝ) := by
@@ -734,19 +724,19 @@ theorem moduleLWESearch_broken (θ : ModuleLWERegime) (t : Growth)
     calc ((A κ).cost : ℝ)
         ≤ (2 : ℝ) ^ (ε * t.scale κ) := hAcost
       _ = t.bound ε κ * (2 : ℝ) ^ (-((t.c : ℝ) * t.scale κ)) := by
-          unfold Growth.bound
+          unfold Size.bound
           rw [← Real.rpow_add (by norm_num)]
           congr 1
           ring
       _ ≤ t.bound ε κ * (moduleLWESearch.problem θ κ).gain (A κ) :=
           mul_le_mul_of_nonneg_left hgain_ge' (Real.rpow_nonneg (by norm_num) _)
 
-theorem lweSearch_broken (θ : LWERegime) (t : Growth)
+theorem lweSearch_broken (θ : LWERegime) (t : Size .bound)
     (hcost : secretGuessCost θ.secretMode θ.profile = some t) :
     Broken (lweSearch.problem θ) t :=
   moduleLWESearch_broken θ.toModuleRegime t hcost
 
-theorem ringLWESearch_broken (θ : RingLWERegime) (t : Growth)
+theorem ringLWESearch_broken (θ : RingLWERegime) (t : Size .bound)
     (hcost : secretGuessCost θ.secretMode θ.profile = some t) :
     Broken (ringLWESearch.problem θ) t :=
   moduleLWESearch_broken θ.toModuleRegime t hcost

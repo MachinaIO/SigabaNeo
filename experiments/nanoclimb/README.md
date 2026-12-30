@@ -18,47 +18,89 @@ python3 -B python/check_layout.py --project "$work/project"
 run="$work/run"
 python3 -B experiments/nanoclimb/init.py "$run" --project "$work/project" \
   --submission ExampleProject.EchoCopy --problem ExampleProject.Fixed \
-  --order Echo --kappa 128
+  --order Echo
 ncbin=${NANOCLIMB_BIN:-nanoclimb}
 "$ncbin" eval --cd "$run"
 ```
 
 Choose a fresh run directory. Use `--module` if the theorem and its declaring
-module have different names. Three arguments fix the objective for the run.
-
-- `--problem` names the fully qualified DSL problem.
-- `--order` lists algorithm names in decreasing priority, separated by commas.
-- `--kappa` gives a positive integer at which to evaluate the cost functions.
+module have different names. Fix the problem with `--problem` and list
+algorithm names in decreasing priority with `--order`.
+Each submission proves the exact physical cost for every sufficiently large κ.
+Special cases on any finite set of indices leave the score unchanged.
 
 Both [fixed circuits](../../docs/FIXED.md) and
-[registry submissions](../../docs/CIRCUIT.md) use the physical NAND counts
-of the submitted circuits. Each call to a named subcircuit contributes its
-expanded work. Each entry in `--order` must name a declared algorithm.
-Only those algorithms are evaluated for the search objective.
+[registry submissions](../../docs/CIRCUIT.md) count expanded physical NAND
+gates. Each entry in `--order` must name a unique algorithm. The first
+differing algorithm decides the result, smaller first.
+
+## Certify a cost family once
+
+The [sample](EchoCopy.lean) imports `SigabaNeoStd.Circuit.Asymptotic` and
+proves `EchoCopy.nandCosts` in the same module as `EchoCopy`. Its single
+row is `("Echo", (Size.kappa + 1) * 32)`. Each of the κ + 1
+selectors costs 32 gates. A candidate that removes the loop must prove the
+new row `("Echo", 32)`. Replacing the selector by plain wiring gives zero.
+Only the candidate's own formula and proof change. Neither depends on the
+current best submission. No threshold or comparison proof against another
+worker is required in the task configuration.
+
+Use [the supported Size expressions](../../docs/CIRCUIT.md#certified-comparison-of-cost-functions)
+for polynomials, powers of the rounded logarithm and exponentials such as
+`Size.pow2 (Size.nthRoot 3 (Size.kappa ^ 2))`. The judge reads the exact
+formula from the theorem, normalizes equal terms and compares every
+coefficient in descending order. A missing theorem, an unsupported selected
+formula or a missing algorithm fails evaluation. The evaluator never
+falls back to sampling a few indices.
 
 ```sh
-bin/sigaba circuit cost --module MODULE --submission THEOREM --kappa N --json > nand.json
-bin/sigaba circuit score nand.json --order Echo
+bin/sigaba circuit cost --project "$work/project" --module ExampleProject.EchoCopy \
+  --submission ExampleProject.EchoCopy --json > "$work/nand.json"
+bin/sigaba circuit score "$work/nand.json" --order Echo --json
 ```
 
-At κ = 128 the example has 129 selectors at 32 NAND gates each.
-Removing the loop changes the vector from `[4128]` to `[32]`.
-Replacing the redundant selector by wiring gives `[0]`.
-
-The CLI and the judge select the same integer vector. The evaluator compares
-it lexicographically, smaller first. NanoClimb receives numerical labels for
-this ordering. Labels are comparable only within one run. Use the exact
-vectors in `nanoclimb-eval` output for arithmetic. Start a new run after a
-change of problem, index, order or evaluator. The judge rejects failed
-evaluations and reports in a different unit. The separate
-[`--steps` analysis](../../docs/CIRCUIT.md#exact-work-functions) is available
-for studying source programs and reductions.
+The CLI and judge use the same ordered vector. Each entry in `values`
+contains the terms of one certified cost function. NanoClimb receives one
+numeric label for the order. Labels are comparable only within the run.
+The initial label is zero even when every algorithm installs gates.
+Use `values` for interpreting improvements.
+Start a new run after changing the problem, order or evaluator.
+The separate [`--steps` analysis](../../docs/CIRCUIT.md#exact-work-functions)
+is available for studying source programs and reductions.
 
 By default, the submission module and its imported submodules are editable.
 Repeat `--keep path/to/File.lean` to select specific project-relative files in
 the resolved closure. The problem module and its dependencies stay fixed.
 Use `--brief FILE` for additional instructions. Review staged sources and the
 brief before sending them to a worker provider.
+
+## ExpLUT
+
+The [ExpLUT submission](../../AdvancedCryptography/README.md#certified-nand-counts)
+certifies all five submitted algorithms. This example gives setup first
+priority. It initializes and evaluates a local seed without starting workers.
+
+```sh
+run=$(mktemp -d)/run
+python3 -B experiments/nanoclimb/init.py "$run" --project AdvancedCryptography \
+  --module PE.ExpLUT --submission AdvancedCryptography.ExpLUT \
+  --problem AdvancedCryptography.PE.BranchingProgram.Growing.GrowingBranchingPE \
+  --order setup,enc,keyGen,dec,Sim --jobs 4 --eval-timeout 14400
+"${NANOCLIMB_BIN:-nanoclimb}" eval --cd "$run"
+```
+
+The seed uses `U.data.HasNandCosts rows params`. The judge freezes the
+[public dimensions](../../AdvancedCryptography/PE/ExpLUT/NandCosts/Parameters.lean)
+and their transitive imports. The [integer lengths](../../AdvancedCryptography/PE/ExpLUT/Dims/Lengths.lean)
+are separate from the scheme, so `KeyGen`, `Eval`, the implementation
+circuit and its NAND formulas remain editable. Every candidate must use
+the same parameter declaration.
+
+When terms have the same order but different named factors, the evaluator
+[checks the coefficients](../../docs/CIRCUIT.md#rounded-public-dimensions)
+against both neighbors before inserting the new vector. Opposing changes at
+the first differing order make the comparison inconclusive. In that case the
+candidate receives no label and the registry stays unchanged.
 
 ## Run and inspect
 
@@ -89,8 +131,8 @@ Keep the workspace and checkout in place. Start a fresh run to change the
 objective, package, import graph or evaluator.
 
 The registry assigns an immutable floating-point label between the nearest
-observed vectors under a SQLite write transaction. This preserves one-step
-differences even above 2⁵³. If no label fits NanoClimb's comparison tolerance,
+observed vectors under a SQLite write transaction. It compares integers
+and reduced fractions exactly, including one-step differences above 2⁵³. If no label fits NanoClimb's comparison tolerance,
 the evaluation fails explicitly. Keep the registry with the run.
 
 The judge hashes staged sources and reuses unchanged compiler outputs.
@@ -111,6 +153,6 @@ for a reviewed problem snapshot and `--ledger` when required.
 python3 -B -m unittest -v python.tests.test_nanoclimb python.tests.test_exact_score
 ```
 
-With `NANOCLIMB_BIN` set, the test also runs a local two-turn mock worker
+With `NANOCLIMB_BIN` set, the test runs a local two-turn mock worker
 through the actual runner and Lean evaluator without provider credentials,
 then runs `sigaba verify` on the winning example.

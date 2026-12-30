@@ -9,23 +9,29 @@ from __future__ import annotations
 
 import argparse
 import difflib
+from fractions import Fraction
 import html
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
 
 from sigaba_runtime import Failure
 
+if hasattr(sys, "get_int_max_str_digits") and 0 < sys.get_int_max_str_digits() < 100_000:
+    sys.set_int_max_str_digits(100_000)
+
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_']*(\.[A-Za-z_][A-Za-z0-9_']*)*")
 METRICS = ("work", "latency", "componentSum")
 PAPER_FIELDS = ("arguments", "draws", "equations", "outputs", "inputs")
 SCHEMA = "sigaba-circuit-report/3"
 EXACT_SCHEMA = "sigaba-exact-cost/1"
+ASYMPTOTIC_SCHEMA = "sigaba-asymptotic-cost/1"
 METRIC_LABELS = {"work": "W (work)", "latency": "L (latency)", "componentSum": "S (Component sum)"}
 
 
@@ -43,38 +49,40 @@ def _project(path: Path | None) -> Path:
 
 
 def generate(project: Path, module: str, implementation: str, timeout: float, *,
-             submission: bool = False, exact: bool = False, kappa: int | None = None,
+             submission: bool = False, exact: bool = False, step_index: int | None = None,
              defer_steps: bool = False, nand: bool = False, steps: bool = False) -> dict:
     """Ask Lean to resolve a circuit directly or from a closed submission theorem."""
     kind = "submission" if submission else "implementation"
     for value, what in ((module, "module"), (implementation, kind)):
         if not NAME.fullmatch(value):
             raise Failure("usage", f"expected a Lean name for --{what}")
-    if kappa is not None and (not exact or type(kappa) is not int or kappa < 0):
-        raise Failure("usage", "circuit cost expects a nonnegative integer for --kappa")
+    if step_index is not None and (not exact or type(step_index) is not int or step_index < 0):
+        raise Failure("usage", "a source step index must be a nonnegative integer")
     if sum((nand, steps, defer_steps)) > 1:
-        raise Failure("usage", "choose only one of --nand, --steps and --defer-steps")
+        raise Failure("usage", "choose one cost mode")
     if (nand or steps or defer_steps) and not exact:
         raise Failure("usage", "cost modes require a cost report")
     if nand and not submission:
         raise Failure("usage", "--nand requires --submission")
     submitted = exact and submission and not (steps or defer_steps)
-    if submitted and kappa is None:
-        raise Failure("usage", "submitted NAND costs need --kappa, use --steps for source functions")
-    if defer_steps and kappa is None:
-        raise Failure("usage", "--defer-steps requires --kappa")
+    if submitted and step_index is not None:
+        raise Failure("usage", "NAND scoring requires a certified cost function")
+    schema = ASYMPTOTIC_SCHEMA if submitted else EXACT_SCHEMA if exact else SCHEMA
+    if defer_steps and step_index is None:
+        raise Failure("usage", "--defer-steps requires a source step index")
     if shutil.which("lake") is None:
         raise Failure("environment", "lake is not on PATH")
     with tempfile.TemporaryDirectory(prefix="sigaba-circuit-") as tmp:
         script = Path(tmp) / "Report.lean"
         support = "ExactReport" if exact else ("SubmissionReport" if submission else "Report")
-        op = "terms" if defer_steps else "cost" if exact else "report"
-        command = ("#submission_" if submission else "#circuit_") + op
-        at = "" if kappa is None else f" at {kappa}"
-        if submission and steps:
-            command = "#submission_steps"
-        if nand:
+        if submitted:
             command = "#nand_cost"
+        elif submission and steps:
+            command = "#submission_steps"
+        else:
+            op = "terms" if defer_steps else "cost" if exact else "report"
+            command = ("#submission_" if submission else "#circuit_") + op
+        at = "" if step_index is None else f" at {step_index}"
         # Checking the definitional equality of a large reduced circuit consumes extra heartbeats.
         script.write_text(f"import {module}\nimport SigabaNeoStd.Circuit.{support}\n"
                           f"set_option maxRecDepth 12000 in\nset_option maxHeartbeats 4000000 in\n"
@@ -98,14 +106,15 @@ def generate(project: Path, module: str, implementation: str, timeout: float, *,
                 report = json.loads(line)
             except ValueError:
                 continue
-            if isinstance(report, dict) and report.get("schema") == (EXACT_SCHEMA if exact else SCHEMA):
+            if isinstance(report, dict) and report.get("schema") == schema:
                 if submission:
                     decl = report.get("submission", {})
                     if decl.get("theorem") != implementation or decl.get("module") != module:
                         raise Failure("report", "select the module declaring the submission theorem")
-                if exact and not report.get("errors") and report.get("kappa") != kappa:
+                if exact and not report.get("errors") and report.get("kappa") != step_index:
                     raise Failure("report", "unexpected index in exact cost report")
-                if submitted and (report.get("unit") != "NAND" or report.get("backend") != "submitted"):
+                if submitted and ("kappa" in report or report.get("unit") != "NAND"
+                                  or report.get("backend") != "submitted"):
                     raise Failure("report", "expected the submitted NAND circuits")
                 if exact and not submitted and report.get("unit") != "programSteps":
                     raise Failure("report", "expected source program steps")
@@ -137,6 +146,8 @@ def _formula(expr: dict) -> str | int:
         return f"⌈log₂({a})⌉"
     if op == "pow2":
         return f"2^({a})"
+    if op == "nthRoot":
+        return f"nthRoot({expr['q']}, {a})"
     b = _formula(expr["b"])
     if op == "add":
         if isinstance(a, int) and isinstance(b, int):
@@ -154,9 +165,14 @@ def _formula(expr: dict) -> str | int:
 def cost_text(report: dict) -> str:
     if report["errors"]:
         return "\n".join(report["errors"])
-    if report.get("unit") == "NAND":
-        return "\n".join(f"{a['name']}.work({report['kappa']}) = {a['work']} NAND"
-                         for a in report["algorithms"])
+    if report.get("schema") == ASYMPTOTIC_SCHEMA:
+        lines = ["NAND for all sufficiently large κ, L = ⌈log₂(κ + 2)⌉"]
+        params = report["submission"].get("parameters")
+        if params:
+            lines.append(f"Public dimensions from {params['declaration']} in {params['module']}")
+        lines.extend(f"{row['name']}.work(κ) = {_asymptotic_formula(row['terms'], params)}"
+                     for row in report["algorithms"])
+        return "\n".join(lines)
     lines = ["unit = programSteps"] + [f"{s['name']} = {_formula(s['expr'])}" for s in report["sizes"]]
     lines.append(f"descriptionLength = {report['descriptionLength']}")
     for row in report["algorithms"]:
@@ -302,35 +318,159 @@ def parse_order(order: str) -> list[str]:
     return names
 
 
+def parameter_rates(params: dict | None) -> dict[str, tuple[int, int]]:
+    """Only rates are read here. The corresponding functions stay in the frozen Lean module."""
+    if params is None:
+        return {}
+    if (not isinstance(params, dict) or set(params) != {"declaration", "module", "rates"}
+            or not isinstance(params["rates"], list)
+            or any(not isinstance(params[key], str) or not params[key] for key in ("declaration", "module"))):
+        raise ValueError("malformed public NAND parameters")
+    rates = {}
+    for item in params["rates"]:
+        if not isinstance(item, dict) or set(item) != {"name", "kappa", "log"}:
+            raise ValueError("malformed parameter rate")
+        name = item["name"]
+        d, e = item["kappa"], item["log"]
+        if (not isinstance(name, str) or not name or name in rates
+                or any(type(n) is not int or n < 0 for n in (d, e))):
+            raise ValueError("invalid or duplicate parameter rate")
+        rates[name] = d, e
+    return rates
+
+
+def asymptotic_key(terms: list, parameters: dict | None = None) -> tuple:
+    """Mirror Circuit.Asymptotic.Key, retaining the exact bases at each order.
+
+    This canonical order proposes a sort. A comparison between different
+    named products at the same order must also pass the dominance check.
+    """
+    rates = parameter_rates(parameters)
+    if not isinstance(terms, list):
+        raise ValueError("missing asymptotic terms")
+    result = []
+    for term in terms:
+        fields = {"roots", "logSquared", "kappa", "log", "coefficient"}
+        if not isinstance(term, dict) or set(term) not in (fields, fields | {"variables"}):
+            raise ValueError("invalid asymptotic term")
+        degrees = term["logSquared"], term["kappa"], term["log"]
+        coefficient = term["coefficient"]
+        if (any(type(n) is not int or n < 0 for n in degrees)
+                or type(coefficient) is not int or coefficient <= 0
+                or not isinstance(term["roots"], list)):
+            raise ValueError("invalid exponent or coefficient")
+        factors = []
+        for power in term["roots"]:
+            if (not isinstance(power, list) or len(power) != 3
+                    or any(type(x) is not int or x <= 0 for x in power)):
+                raise ValueError("invalid rational power")
+            p, q, n = power
+            exponent = Fraction(p, q)
+            if exponent.denominator != q or (factors and exponent >= factors[-1][0]):
+                raise ValueError("expected decreasing reduced rational powers")
+            factors.append((exponent, n))
+        base = (tuple(factors), *degrees)
+        quasi, d, e = degrees
+        variables = []
+        if "variables" in term:
+            if not isinstance(term["variables"], list) or not term["variables"]:
+                raise ValueError("expected nonempty named powers")
+            for pair in term["variables"]:
+                if (not isinstance(pair, list) or len(pair) != 2
+                        or not isinstance(pair[0], str) or pair[0] not in rates
+                        or type(pair[1]) is not int or pair[1] <= 0
+                        or (variables and variables[-1][0] <= pair[0])):
+                    raise ValueError("expected distinct decreasing powers of known parameters")
+                name, count = pair
+                variables.append((name, count))
+                d += count * rates[name][0]
+                e += count * rates[name][1]
+        key = ((base[0], quasi, d, e), base, tuple(variables))
+        if result and key >= result[-1][0]:
+            raise ValueError("expected distinct decreasing monomials")
+        result.append((key, coefficient))
+    return tuple(result)
+
+
+def costs_before(left: tuple, right: tuple) -> bool:
+    """Check adjacent vectors as in Asymptotic.Key.before and Key.less."""
+    if len(left) != len(right):
+        raise ValueError("incompatible cost vectors")
+    for a, b in zip(left, right):
+        if a == b:
+            continue
+        # Discard every exactly matching term, then compare all coefficients
+        # at the first remaining order. Terms of smaller order cannot decide it.
+        i = 0
+        while i < min(len(a), len(b)) and a[i] == b[i]:
+            i += 1
+        order = max(row[i][0][0] for row in (a, b) if i < len(row))
+        higher = {key: count for key, count in b[i:] if key[0] == order}
+        return all(count <= higher.get(key, 0) for key, count in a[i:] if key[0] == order)
+    return True
+
+
+def _asymptotic_formula(terms: list, parameters: dict | None = None) -> str:
+    def power(base, n):
+        return base if n == 1 else f"{base}^{n}"
+
+    def multiple(base, n):
+        return base if n == 1 else f"{n}·{base}"
+
+    result = []
+    for (_, (roots, quasi, d, e), variables), coefficient in asymptotic_key(terms, parameters):
+        exp = [multiple(f"⌊κ^({r})⌋", n) for r, n in roots]
+        if quasi:
+            exp.append(multiple("L²", quasi))
+        factors = [f"2^({' + '.join(exp)})"] if exp else []
+        if d:
+            factors.append(power("κ", d))
+        if e:
+            factors.append(power("L", e))
+        factors.extend(power(name, n) for name, n in variables)
+        if coefficient != 1 or not factors:
+            factors.insert(0, str(coefficient))
+        result.append("·".join(factors))
+    return " + ".join(result) or "0"
+
+
 def score(report: dict, order: list[str]) -> dict:
-    """A lexicographic vector of exact counts. The CLI and NanoClimb share this projection."""
-    if (not isinstance(report, dict) or report.get("schema") != EXACT_SCHEMA
+    """Project certified NAND formulas in the requested algorithm order."""
+    if (not isinstance(report, dict) or report.get("schema") != ASYMPTOTIC_SCHEMA
             or report.get("unit") != "NAND" or report.get("backend") != "submitted"
             or report.get("errors") != []):
-        raise ValueError("expected a valid submitted NAND cost report")
-    if type(report.get("kappa")) is not int or report["kappa"] < 0:
-        raise ValueError("missing or invalid public index")
+        raise ValueError("expected a certified asymptotic NAND cost report")
     decl = report.get("submission")
-    if not isinstance(decl, dict) or not decl.get("theorem") or not decl.get("problem"):
+    if (not isinstance(decl, dict) or not isinstance(decl.get("theorem"), str)
+            or not decl["theorem"] or not decl.get("problem")):
         raise ValueError("missing submission identity")
+    if "kappa" in report or decl.get("certificate") != decl["theorem"] + ".nandCosts":
+        raise ValueError("expected a cost theorem for this submission and no fixed index")
     if not order or len(order) != len(set(order)):
         raise ValueError("expected a nonempty order without duplicates")
     if not isinstance(report.get("algorithms"), list):
         raise ValueError("missing algorithm rows")
+    parameters = decl.get("parameters")
+    if "parameters" in decl and parameters is None:
+        raise ValueError("malformed public NAND parameters")
     costs = {}
     for row in report["algorithms"]:
         if not isinstance(row, dict):
             raise ValueError("malformed algorithm row")
-        name, work = row.get("name"), row.get("work")
+        name = row.get("name")
         if not isinstance(name, str) or not name or name in costs:
             raise ValueError(f"ambiguous algorithm name: {name!r}")
-        if type(work) is not int or work < 0:
-            raise ValueError(f"invalid NAND count for {name!r}")
-        costs[name] = work
+        if "work" in row:
+            raise ValueError("unexpected pointwise count in asymptotic report")
+        asymptotic_key(row.get("terms"), parameters)
+        costs[name] = row["terms"]
     if missing := set(order) - costs.keys():
         raise ValueError(f"missing algorithms: {sorted(missing)}")
-    return dict(submission=decl["theorem"], problem=decl["problem"], order=order,
-                kappa=report["kappa"], values=[costs[name] for name in order])
+    result = dict(submission=decl["theorem"], problem=decl["problem"], order=order,
+                  values=[costs[name] for name in order])
+    if parameters is not None:
+        result["parameters"] = parameters
+    return result
 
 
 # ---------------------------------------------------------------------------- page
@@ -394,6 +534,18 @@ details summary{cursor:pointer}
 
 CALC = """
 (function(){
+function nthRoot(q,x){
+  if(q===0n)return 1n;
+  if(q===1n||x<=1n)return x;
+  const bits=BigInt(x.toString(2).length);
+  if(q>=bits)return 1n;
+  let lo=1n,hi=1n<<((bits+q-1n)/q);
+  while(lo+1n<hi){
+    const m=(lo+hi)>>1n;
+    if(m**q<=x)lo=m;else hi=m;
+  }
+  return lo;
+}
 function ev(nodes,k){
   const v=[];
   for(const [op,a,b] of nodes){
@@ -403,6 +555,7 @@ function ev(nodes,k){
       case "var": v.push(0n); break; // Size.evalK uses the zero environment.
       case "add": v.push(v[a]+v[b]); break;
       case "mul": v.push(v[a]*v[b]); break;
+      case "nthRoot": v.push(nthRoot(BigInt(b),v[a])); break;
       case "clog2": v.push(v[a]<=1n?0n:BigInt((v[a]-1n).toString(2).length)); break;
       case "pow2": if(v[a]>4096n)throw "too large"; v.push(2n**v[a]); break;
       default: throw "unknown operation";
@@ -488,6 +641,8 @@ def _cost_nodes(expr: dict) -> list[tuple]:
             node = (op, e["x"])
         elif op in ("add", "mul"):
             node = (op, visit(e["a"]), visit(e["b"]))
+        elif op == "nthRoot":
+            node = (op, visit(e["a"]), str(e["q"]))
         elif op in ("clog2", "pow2"):
             node = (op, visit(e["a"]))
         else:
@@ -524,6 +679,8 @@ def _cost_formula(metric: dict, nodes: list[tuple]) -> str:
         elif op in ("add", "mul"):
             symbol = "+" if op == "add" else "·"
             rhs = f"{ref(node[1])}<mo>{symbol}</mo>{ref(node[2])}"
+        elif op == "nthRoot":
+            rhs = f"<mi>nthRoot</mi><mo>(</mo><mn>{html.escape(node[2])}</mn><mo>,</mo>{ref(node[1])}<mo>)</mo>"
         elif op == "pow2":
             rhs = f"<msup><mn>2</mn>{ref(node[1])}</msup>"
         else:
@@ -1208,9 +1365,12 @@ def _load(path: Path) -> dict:
 
 
 def run_cost(args) -> tuple[int, dict]:
+    steps = hasattr(args, "steps")
+    index = args.steps if steps else args.defer_steps
     report = generate(_project(args.project), args.module, args.submission or args.implementation,
                       args.timeout, submission=args.submission is not None, exact=True,
-                      kappa=args.kappa, defer_steps=args.defer_steps, nand=args.nand, steps=args.steps)
+                      step_index=index, defer_steps=args.defer_steps is not None,
+                      nand=args.nand, steps=steps)
     status = 1 if report["errors"] else 0
     if args.json:
         return status, report
@@ -1224,15 +1384,14 @@ def dispatch(argv: list[str]) -> tuple[int, dict]:
                     description="Reports, web pages, Component diffs and scores of implementation circuits.")
     sub = parser.add_subparsers(dest="op")
     rep = sub.add_parser("report", help="generate report.json, document.tex and index.html")
-    cost = sub.add_parser("cost", help="derive exact work functions and optionally evaluate them")
-    cost.add_argument("--kappa", type=int, help="public index for NAND counts or source step evaluation")
+    cost = sub.add_parser("cost", help="read certified NAND cost functions or inspect program steps")
     unit = cost.add_mutually_exclusive_group()
     unit.add_argument("--nand", action="store_true",
-                      help="count the submitted NAND gates (default for --submission, needs --kappa)")
-    unit.add_argument("--steps", action="store_true",
-                      help="inspect source program steps (default for --implementation)")
-    unit.add_argument("--defer-steps", action="store_true",
-                      help="evaluate sizes and call counts at --kappa, leaving Component steps symbolic")
+                      help="read certified NAND cost functions (default for --submission)")
+    unit.add_argument("--steps", nargs="?", type=int, metavar="N", default=argparse.SUPPRESS,
+                      help="inspect unranked program steps, optionally at index N")
+    unit.add_argument("--defer-steps", type=int, metavar="N",
+                      help="inspect source calls at index N, leaving Component steps symbolic")
     chk = sub.add_parser("check-tex", help="compare a TeX file with a fresh report from Lean")
     chk.add_argument("document", type=Path)
     chk.add_argument("--verdict", type=Path, help="also compare the independently replayed formulas")
@@ -1252,8 +1411,8 @@ def dispatch(argv: list[str]) -> tuple[int, dict]:
     dif.add_argument("old", type=Path)
     dif.add_argument("new", type=Path)
     dif.add_argument("--json", action="store_true")
-    sco = sub.add_parser("score", help="select a lexicographic vector from submitted NAND costs")
-    sco.add_argument("report", type=Path, help="JSON from circuit cost --submission ... --kappa N")
+    sco = sub.add_parser("score", help="select an ordered vector of certified NAND cost functions")
+    sco.add_argument("report", type=Path, help="JSON from circuit cost --submission")
     sco.add_argument("--order", required=True, help="algorithm names in priority order")
     sco.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)

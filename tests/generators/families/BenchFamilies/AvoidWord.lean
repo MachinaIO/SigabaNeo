@@ -112,10 +112,10 @@ theorem avoided_ne_nil (w : List Bool) : avoided w ≠ [] := by
 noncomputable def avoidProblem (v : List Bool) : Problem := .search (PMF.pure ([], {u | u ≠ v}))
 
 /-- The bound `c` of every task. -/
-def avoidAttackBound := Growth.polynomial 1 (by decide)
+def avoidAttackBound := Size.polynomial 1 (by decide)
 
 /-- The strength every task claims to refute. -/
-def avoidAttackRefutes := Growth.polynomial 2 (by decide)
+def avoidAttackRefutes := Size.polynomial 2 (by decide)
 
 /-- The adapter of the family. -/
 noncomputable def avoidAttack : AttackAdapter where

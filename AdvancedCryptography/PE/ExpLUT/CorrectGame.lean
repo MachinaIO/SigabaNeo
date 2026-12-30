@@ -46,7 +46,7 @@ noncomputable def corrGame : Prog Bool := Prog.recv (corrK U P impl pw)
 /-- **The requirement `correctness t`** of `PredicateEncryption` over a family of universes, for
 implementations without oracles, is `PrLeInv` of `corrGame`. -/
 theorem correctness_iff (Univ : ℕ → Universe) (Pred : ∀ κ, FunctionClass (Univ κ).Attr Bool)
-    (t₁ t₂ : Growth) (impl : ℕ → AImpl) (I : ℕ → OracleImpl (Oracle.join []).ops) :
+    (t₁ t₂ : Size .bound) (impl : ℕ → AImpl) (I : ℕ → OracleImpl (Oracle.join []).ops) :
     (PredicateEncryption (fun κ => (Univ κ).Attr) (fun κ => (Univ κ).Msg) Pred t₁ t₂ []).prop
         PredicateEncryption.Req.correctness (Oracle.join []) impl I ↔
       PrLeInv (1 + (Oracle.join []).ops + 0)
@@ -181,7 +181,7 @@ theorem prLe_corr {ops : ℕ} (E : Ext) (hE : E.advOps = 0) {ε : ℝ≥0∞} (h
 
 theorem bound_le_pow {ε : ℝ} (hε : 0 < ε) (κ : ℕ) :
     (growth(2 ^ κ)).bound (-ε) κ ≤ (2 : ℝ) ^ κ := by
-  norm_num [Growth.bound, Growth.scale]
+  norm_num [Size.bound, Size.scale]
   rw [← Real.rpow_natCast]
   apply Real.rpow_le_rpow_of_exponent_le (by norm_num)
   simpa using mul_le_mul_of_nonneg_right (show 1 + -ε ≤ 1 by linarith)

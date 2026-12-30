@@ -12,7 +12,7 @@ primitives share its syntax:
   `E(k, m₀)` from `E(k, m₁)` for messages of its choice);
 * `Cipher p`: correctness and **semantic security** (Attack Game 2.1 and Definition 2.2, p. 16;
   computational ciphers, Definition 2.10, p. 30), with squared advantage measured against
-  `2^n` (`Growth.linearExponent`).
+  `2^n` (`Size.linearExponent`).
 
 **Spaces.** The key space is `K = {0,1}^ℓ` (`keyLen`), and the key is uniform, as in the book
 (`k ←R K`). The message space `M` is the set of words whose length lies in `msgLens`. Every
@@ -55,6 +55,6 @@ sigaba primitive Cipher where
     send c
 
   requirement Correct := Pr[Decryption] ≤ 0
-  requirement SemanticallySecure := DecisionHard Semantic at Growth.linearExponent
+  requirement SemanticallySecure := DecisionHard Semantic at Size.linearExponent
 
 end SigabaNeo.Primitives

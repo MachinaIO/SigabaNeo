@@ -172,11 +172,11 @@ private def prettySymbolicCoeff (cExpr : Expr) : MetaM String := do
   let raw := formatExprRaw 10 cShown
   return if raw.length > 4096 then (raw.take 4096).toString ++ "..." else raw
 
-def evalGrowthJsonAt (gExpr : Expr) : MetaM Json := do
+def evalBoundJsonAt (gExpr : Expr) : MetaM Json := do
   let gWhnf ← withTransparency .all (whnf gExpr)
-  let (dNum, dDen) ← evalRatPartsAt (mkApp (mkConst ``Growth.d) gWhnf)
-  let (eNum, eDen) ← evalRatPartsAt (mkApp (mkConst ``Growth.e) gWhnf)
-  let cExpr := mkApp (mkConst ``Growth.c) gWhnf
+  let (dNum, dDen) ← evalRatPartsAt (mkApp (mkConst ``Size.d) gWhnf)
+  let (eNum, eDen) ← evalRatPartsAt (mkApp (mkConst ``Size.e) gWhnf)
+  let cExpr := mkApp (mkConst ``Size.c) gWhnf
   if let some (cNum, cDen) ← evalRatPartsAt? cExpr then
     return growthPartsToJson cNum cDen dNum dDen eNum eDen
   else
@@ -216,9 +216,9 @@ def evalStrengthJsonAt (entriesExpr : Expr) (thetaExpr : Expr)
     let costOpt ← withTransparency .all (whnf (mkApp (v.getArg! 8) thetaExpr))
     if costOpt.isAppOfArity ``Option.some 2 then
       let gExpr ← withTransparency .all (whnf (costOpt.getArg! 1))
-      let dPair ← evalRatPartsAt (mkApp (mkConst ``Growth.d) gExpr)
-      let ePair ← evalRatPartsAt (mkApp (mkConst ``Growth.e) gExpr)
-      let cExpr := mkApp (mkConst ``Growth.c) gExpr
+      let dPair ← evalRatPartsAt (mkApp (mkConst ``Size.d) gExpr)
+      let ePair ← evalRatPartsAt (mkApp (mkConst ``Size.e) gExpr)
+      let cExpr := mkApp (mkConst ``Size.c) gExpr
       let cPair? ← evalRatPartsAt? cExpr
       match bestOrder? with
       | none =>
@@ -592,7 +592,7 @@ def checkSubmissionAgainstLedger (subName : Name) (requestId? : Option String :=
       let targetExpr := dv.getArg! 4
       let idxVal ← evalNatAt (mkProj ``Fin 0 nExpr)
       let sigmaJson ← evalSubstJsonAt sigmaExpr
-      let targetJson ← evalGrowthJsonAt targetExpr
+      let targetJson ← evalBoundJsonAt targetExpr
       match declForIdx[idxVal]?.join with
       | none =>
         allEligible := false

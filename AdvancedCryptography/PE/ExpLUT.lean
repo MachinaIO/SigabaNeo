@@ -1,4 +1,5 @@
 import PE.ExpLUT.Direct.Program
+import PE.ExpLUT.NandCosts
 import PE.ExpLUT.Correct
 import PE.ExpLUT.Paper
 import PE.ExpLUT.Efficient
@@ -26,7 +27,7 @@ open SigabaNeo SigabaNeo.DSL PE.BranchingProgram.Growing ExpLUT ExpLUT.Arch
 open SigabaNeo.Circuit.Direct
 
 private theorem hiding_growth : powTarget 28 = growth(2 ^ (32 * κ)) := by
-  apply Growth.ext <;> norm_num [powTarget]
+  apply Size.ext <;> norm_num [powTarget]
 
 sigaba submission ExpLUT : GrowingBranchingPE where
   implementation := explut
@@ -41,5 +42,9 @@ sigaba submission ExpLUT : GrowingBranchingPE where
     correctness := Correct.correct _ rfl rfl setupSpec keyGenSpec encSpec decSpec
     attributeHiding := Hide.attributeHidingField _ rfl rfl (by rw [hiding_growth]; rfl)
       setupSpec keyGenSpec encSpec simSpec Red.efficient
+
+/-- The actual five physical NAND schedules, with the problem's opaque width. -/
+theorem ExpLUT.nandCosts : ExpLUT.data.HasNandCosts NAND.gateCosts NAND.parameters :=
+  NAND.gateCosts_exact width_pos
 
 end AdvancedCryptography

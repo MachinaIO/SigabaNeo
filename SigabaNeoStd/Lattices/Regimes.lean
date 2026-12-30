@@ -54,13 +54,9 @@ def Mono.Growing (m : Mono) : Prop :=
 instance (m : Mono) : Decidable m.Growing := by
   unfold Mono.Growing; infer_instance
 
-/-- Convert a growing monomial into a `Growth` triple `(a, d, e)`. -/
-def Mono.toGrowth (m : Mono) (h : m.Growing) : Growth where
-  c := m.a
-  d := m.d
-  e := m.e
-  c_pos := m.a_pos
-  growing := h
+/-- Convert a growing monomial into a `Size .bound` triple `(a, d, e)`. -/
+def Mono.toBound (m : Mono) (h : m.Growing) : Size .bound :=
+  .exponential m.a m.d m.e m.a_pos h
 
 /-- A tight asymptotic band `[lo, hi] · κ^d · (log₂ κ)^e` with `0 < lo ≤ hi`. Sharing `(d, e)`
 between the lower and upper bounds pins the exact asymptotic order of the parameter sequence. -/
@@ -362,13 +358,9 @@ noncomputable def circularRingLWEDecision : FrozenFamily where
 /-- Coarse information-theoretic degree ceiling for `LatticeProfile`, allowing `sigaba problem`
 declarations over frozen lattice regimes to omit inline `strength` clauses while deferring actual
 attack-derived eligibility to `AssumptionLedger`. -/
-def LatticeProfile.envelope (p : LatticeProfile) : Growth :=
+def LatticeProfile.envelope (p : LatticeProfile) : Size .bound :=
   let deg : ℕ := p.dim.d.num.natAbs + p.logq.d.num.natAbs + p.eta.d.num.natAbs + 2
-  { c := 1
-    d := (deg : ℚ)
-    e := 0
-    c_pos := by norm_num
-    growing := Or.inl (by exact_mod_cast (by omega : 0 < deg)) }
+  .exponential 1 deg 0 (by norm_num) (Or.inl (by exact_mod_cast (by omega : 0 < deg)))
 
 instance : DSL.LedgerManaged LWERegime where
   envelope θ := θ.profile.envelope

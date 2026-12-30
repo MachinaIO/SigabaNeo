@@ -16,8 +16,8 @@ namespace Generators.Negatives
 
 open SigabaNeo SigabaNeo.Benchmark BenchFamilies
 
-private def sqrtScale (c : ℚ) (hc : 0 < c) : Growth :=
-  ⟨c, 1/2, 0, hc, Or.inl (by decide +kernel)⟩
+private def sqrtScale (c : ℚ) (hc : 0 < c) : Size .bound :=
+  .exponential c (1/2) 0 hc (Or.inl (by decide +kernel))
 
 private def doubleIndex : Subst := ⟨2,1,0,by decide,by decide⟩
 
@@ -25,8 +25,8 @@ private def doubleIndex : Subst := ⟨2,1,0,by decide,by decide⟩
 example : (sqrtScale 1 (by decide +kernel)).covers doubleIndex (sqrtScale (7/5) (by decide +kernel)) := by decide +kernel
 example : ¬ (sqrtScale 1 (by decide +kernel)).covers doubleIndex (sqrtScale (3/2) (by decide +kernel)) := by decide +kernel
 
-example : Growth.linearExponent.covers ⟨1,1,1,by decide,by decide⟩
-    ⟨1,1,1,by decide,Or.inl (by decide +kernel)⟩ := by decide +kernel
+example : Size.linearExponent.covers ⟨1,1,1,by decide,by decide⟩
+    (Size.exponential 1 1 1 (by decide) (Or.inl (by decide +kernel))) := by decide +kernel
 
 /-! ### L07: cryptanalysis -/
 

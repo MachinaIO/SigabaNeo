@@ -1,5 +1,5 @@
 import SigabaNeoDSL.Syntax.StatefulOracle
-import SigabaNeoDSL.Syntax.Growth
+import SigabaNeoDSL.Syntax.Size
 import SigabaNeoDSL.Vocab.Spec
 import SigabaNeo.Trusted.Submission
 import SigabaNeoDSL.Wiring
@@ -62,9 +62,9 @@ theorem spec_of {P : Primitive} {R : Registry} {u : Submission P R} (hv : u.circ
   ⟨⟨hv, hm, hc⟩, hd, fun i => hr i hd⟩
 
 /-- The short form of a premise takes a snapshot of the problem's initial strength. -/
-theorem initial_valid (t : Growth) : t.covers Subst.identity t := by
+theorem initial_valid (t : Size .bound) : t.covers Subst.identity t := by
   refine Or.inr ⟨by simp [Subst.identity], Or.inr ⟨by simp [Subst.identity], ?_⟩⟩
-  exact (Growth.coeffLe_iff t _ _ t.c_pos).mpr (by simp [Growth.substCoeff, Subst.identity])
+  exact (Size.coeffLe_iff t _ _ t.c_pos).mpr (by simp [Size.substCoeff, Subst.identity])
 
 end SigabaNeo.DSL
 
@@ -810,11 +810,11 @@ def explicitFamilyTerm (atKey : Syntax) (binder? : Option Syntax) (assumpId : Sy
     if let some b := binder? then
       match (⟨b⟩ : TSyntax ``Lean.Parser.Term.bracketedBinder) with
       | `(bracketedBinder| ($θ:ident : $T)) =>
-        let t ← `(fun ($θ:ident : $T) => ($rate : SigabaNeo.Growth))
+        let t ← `(fun ($θ:ident : $T) => ($rate : SigabaNeo.Size .bound))
         return (← `(SigabaNeo.DSL.register $T (fun $θ:ident $kappa:ident => $game) $t), false)
       | _ => throwErrorAt b "expected one shape binder `(θ : T)`"
     else
-      let t ← `(fun (_ : Unit) => ($rate : SigabaNeo.Growth))
+      let t ← `(fun (_ : Unit) => ($rate : SigabaNeo.Size .bound))
       return (← `(SigabaNeo.DSL.register Unit (fun _ $kappa:ident => $game) $t), false)
   | _ =>
     let some b := binder? | throwErrorAt atKey "missing strength"
@@ -829,7 +829,7 @@ def explicitFamilyTerm (atKey : Syntax) (binder? : Option Syntax) (assumpId : Sy
         throwErrorAt atKey "missing strength"
       let game ← configured assumpId ``sgbAssumption "assumption" settings
       let t ← `(fun ($θ:ident : $T) =>
-        (SigabaNeo.DSL.LedgerManaged.envelope $θ : SigabaNeo.Growth))
+        (SigabaNeo.DSL.LedgerManaged.envelope $θ : SigabaNeo.Size .bound))
       return (← `(SigabaNeo.DSL.register $T (fun $θ:ident $kappa:ident => $game) $t), true)
     | _ => throwErrorAt b "expected one shape binder `(θ : T)`"
 
@@ -1064,7 +1064,7 @@ def elabProblem (stx : Syntax) : CommandElabM Unit := do
     let shape ← `(SigabaNeo.Assumption.Shape $family)
     -- Project the original strength. In particular, never elaborate a user's rate twice.
     let rate ← `(SigabaNeo.Assumption.H $family)
-    let prem ← `(fun (θ : $shape) (σ : SigabaNeo.Subst) (T : SigabaNeo.Growth) =>
+    let prem ← `(fun (θ : $shape) (σ : SigabaNeo.Subst) (T : SigabaNeo.Size .bound) =>
       ({ n := ($(quote j) : Fin $(quote k)), θ := θ, σ := σ, T := T } :
         SigabaNeo.Premise $regN))
     for (kind, stx) in #[ (`strength, rate), (`premise, prem) ] do
@@ -1253,7 +1253,7 @@ def premiseList (probName : Name) (info : ProblemInfo)
         if rate.getKind == ``sgbPremAtWith then (⟨rate[2]⟩, ⟨rate[4]⟩)
         else (kappa, ⟨rate[1]⟩)
       ds := ds.push (← `($pn $θ size($sizeTerm) $growthTerm))
-      vs := vs.push (← `(show SigabaNeo.Growth.covers $strength size($sizeTerm)
+      vs := vs.push (← `(show SigabaNeo.Size.covers $strength size($sizeTerm)
         $growthTerm from by
           unfold $sn:ident
           first

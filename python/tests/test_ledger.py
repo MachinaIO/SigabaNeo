@@ -48,7 +48,7 @@ sigaba primitive LedgerEcho where
   given (unary κ)
   algorithms
     Echo () → (out : Bits)
-  requirement Safe (t : Growth) := True
+  requirement Safe (t : Size .bound) := True
 
 end ExampleProject.LedgerCase
 """,
@@ -477,12 +477,8 @@ open SigabaNeo SigabaNeo.DSL
 
 opaque delabBonus : ℕ
 
-noncomputable def delabTarget : Growth where
-  c := ((delabBonus + 2 : ℕ) : ℚ)
-  d := 1
-  e := 0
-  c_pos := by positivity
-  growing := Or.inl (by norm_num)
+noncomputable def delabTarget : Size .bound :=
+  .exponential ((delabBonus + 2 : ℕ) : ℚ) 1 0 (by positivity) (Or.inl (by norm_num))
 
 -- Safe, zero-axiom, initializer-free `@[delab app]` trying to hijack `/out/result.json` via `ppExpr`:
 @[delab app]
@@ -882,7 +878,7 @@ noncomputable def opaqueAroraRegime : RingLWERegime where
   profile := opaqueAroraProfile
   fits := opaqueAroraFits
 
-def overExpTarget : Growth := growth(2 ^ κ)
+def overExpTarget : Size .bound := growth(2 ^ κ)
 
 elab "#probe_opaque_arora" : command => do
   let j ← liftTermElabM <| withTheReader Core.Context ({ · with maxHeartbeats := 0 }) do
@@ -948,8 +944,8 @@ open AdvancedCryptography.PE.BranchingProgram.Growing
 open AdvancedCryptography.ExpLUT
 open AssumptionLedger AssumptionLedger.Report
 
-def probeGoodTarget : Growth := growth(2 ^ (32 * κ))
-def probeOverTarget : Growth := growth(2 ^ (κ ^ 3))
+def probeGoodTarget : Size .bound := growth(2 ^ (32 * κ))
+def probeOverTarget : Size .bound := growth(2 ^ (κ ^ 3))
 
 elab "#probe_explut_regime" : command => do
   let j ← liftTermElabM <| withTheReader Core.Context ({ · with maxHeartbeats := 0 }) do

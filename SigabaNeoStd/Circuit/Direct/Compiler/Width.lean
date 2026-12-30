@@ -7,14 +7,16 @@ open ExactWork.Formula (size_congr)
 set_option autoImplicit false
 
 /-- Component ports evaluate with κ = 0 and their own parameter binding. -/
-def instantiate (d : Component) (ps : List Size) : Size → Size
-  | .const n => .const n
-  | .kappa => 0
-  | .var x => ((d.params.zip ps).lookup x).getD 0
-  | .add a b => .add (instantiate d ps a) (instantiate d ps b)
-  | .mul a b => .mul (instantiate d ps a) (instantiate d ps b)
-  | .clog2 a => .clog2 (instantiate d ps a)
-  | .pow2 a => .pow2 (instantiate d ps a)
+def instantiate (d : Component) (ps : List Size) : {idx : Size.Kind} → Size idx → Size idx
+  | _, .const n => .const n
+  | _, .kappa => 0
+  | _, .var x => ((d.params.zip ps).lookup x).getD 0
+  | _, .add a b => .add (instantiate d ps a) (instantiate d ps b)
+  | _, .mul a b => .mul (instantiate d ps a) (instantiate d ps b)
+  | _, .clog2 a => .clog2 (instantiate d ps a)
+  | _, .pow2 a => .pow2 (instantiate d ps a)
+  | _, .nthRoot q a => .nthRoot q (instantiate d ps a)
+  | _, e@(.exponential ..) => e
 
 private theorem lookup_values (x : String) (κ : Nat) (e : WiringEnv)
     (names : List String) (ps : List Size) :
@@ -37,7 +39,7 @@ theorem instantiate_eq (d : Component) (ps : List Size) (κ : Nat) (e : WiringEn
   | const | kappa => rfl
   | var i => exact lookup_values i κ e d.params ps
   | add a b ha hb | mul a b ha hb => simp only [instantiate,Size.eval,ha,hb]
-  | clog2 a ha | pow2 a ha => simp only [instantiate,Size.eval,ha]
+  | clog2 a ha | pow2 a ha | nthRoot _ a ha => simp only [instantiate,Size.eval,ha]
 
 def aligned (g : Implementation) (d : Component) (ps : List Size) (pr : Port × Ref) :=
   decide (width g pr.2 = instantiate d ps pr.1.width)

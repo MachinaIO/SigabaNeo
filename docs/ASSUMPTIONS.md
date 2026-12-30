@@ -115,7 +115,7 @@ read it during eligibility verification.
 ### 3. Dual `min` strengths and canonical value-hash matching
 
 At any regime `θ`, `AssumptionLedger` computes two strengths automatically as the `min` in
-`WithTop Growth` across all applicable entries:
+`WithTop (Size .bound)` across all applicable entries:
 
 * `provedStrength`: `min` over unconditional proofs (`heuristics = []`) only.
 * `effectiveStrength`: `min` over all entries, including conditional proofs under

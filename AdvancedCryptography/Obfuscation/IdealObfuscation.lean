@@ -67,7 +67,7 @@ sigaba primitive IdealObfuscation where
   -- direct adversary channels that would bypass `Query`.
   requirement Model := 1 ≤ sgbO.ops ∧ ∀ i, sgbO.advDirect i = false
   requirement Correct (δ : ℕ → ℝ) := Pr[EvaluationError] ≤ δ κ
-  requirement IdealSecure (t s : Growth) :=
+  requirement IdealSecure (t s : Size .bound) :=
     ∃ S₁ within s, ∃ S₂ within s, ∃ S₃ within s, DecisionHard (RealOrIdeal S₁ S₂ S₃) at t
 
 end SigabaNeo.Primitives

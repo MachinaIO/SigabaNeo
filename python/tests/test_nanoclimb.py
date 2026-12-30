@@ -18,7 +18,43 @@ sys.path[:0] = [str(TOOLS), str(ROOT / "tests")]
 
 import judge  # noqa: E402
 from prepare_example import prepare  # noqa: E402
-from sigaba_runtime import digest  # noqa: E402
+from sigaba_circuit import generate  # noqa: E402
+from sigaba_runtime import Failure, digest  # noqa: E402
+
+
+class Certificates(unittest.TestCase):
+    def test_subexponential_cost_and_rejected_evidence(self):
+        """A real cost theorem, an extra axiom, and a theorem for a different network."""
+        with tempfile.TemporaryDirectory(prefix="nand-cost-") as tmp:
+            project = prepare(Path(tmp) / "project")
+            path = project / "ExampleProject/EchoCopy.lean"
+            source = (TOOLS / "EchoCopy.lean").read_text()
+
+            def cost(candidate):
+                path.write_text(candidate)
+                return generate(project, "ExampleProject.EchoCopy", "ExampleProject.EchoCopy", 300,
+                                submission=True, exact=True)
+
+            report = cost(source.replace("(.add .kappa 1)",
+                                         "(.add (.pow2 (.nthRoot 3 (.mul .kappa .kappa))) 1)")
+                          .replace("(Size.kappa + 1)",
+                                   "(Size.pow2 (.nthRoot 3 (.kappa * .kappa)) + 1)"))
+            [algorithm] = report["algorithms"]
+            terms = algorithm["terms"]
+            self.assertEqual([(t["roots"], t["coefficient"]) for t in terms], [([[2, 3, 1]], 32), ([], 32)])
+
+            prefix, _ = source.split("theorem EchoCopy.nandCosts :")
+            goal = 'EchoCopy.data.HasNandCosts [("Echo", 0)]'
+            with self.assertRaisesRegex(Failure, "depends on the axiom ExampleProject.unproved"):
+                cost(prefix + f"axiom unproved : {goal}\n"
+                     f"theorem EchoCopy.nandCosts : {goal} := unproved\nend ExampleProject\n")
+
+            alternate = ("noncomputable def alternate := "
+                         "{ EchoCopy.data with circuits := Circuit.Direct.Family.empty }\n")
+            with self.assertRaisesRegex(Failure, "must certify ExampleProject.EchoCopy.data.HasNandCosts"):
+                cost(source.replace("theorem EchoCopy.nandCosts", alternate + "theorem EchoCopy.nandCosts")
+                     .replace("EchoCopy.data.HasNandCosts", "alternate.HasNandCosts")
+                     .replace("(Size.kappa + 1) * 32", "0"))
 
 
 class Commands(unittest.TestCase):
@@ -29,7 +65,7 @@ class Commands(unittest.TestCase):
         self.run_dir = self.directory / "run"
 
     def test_required_arguments_and_fresh_workspace(self):
-        options = {"--problem": "Example.Fixed", "--order": "Query", "--kappa": "128"}
+        options = {"--problem": "Example.Fixed", "--order": "Query"}
 
         def reject(args):
             env = dict(os.environ, LC_ALL="C", NANOCLIMB_BIN=sys.executable)
@@ -45,7 +81,7 @@ class Commands(unittest.TestCase):
                 other = [v for k, val in options.items() if k != flag for v in (k, val)]
                 self.assertIn("required: " + flag, reject(other))
         valid = [v for pair in options.items() for v in pair]
-        for obsolete in ["--require", "--bits", "--workers"]:
+        for obsolete in ["--require", "--bits", "--workers", "--kappa"]:
             with self.subTest(option=obsolete):
                 self.assertIn("unrecognized arguments", reject([*valid, obsolete, "2"]))
         self.assertIn("module name", reject([*valid, "--module", "Invalid/Path"]))
@@ -57,9 +93,9 @@ class Commands(unittest.TestCase):
         self.assertEqual(sentinel.read_text(), "present")
 
     def test_task_is_bound_to_the_plan(self):
-        task = dict(objective=dict(problem="Example.Fixed", order=["Query"], kappa=128))
+        task = dict(objective=dict(problem="Example.Fixed", order=["Query"]))
         identity = judge.task_id(task)
-        task["objective"]["kappa"] = 64
+        task["objective"]["order"] = ["Other"]
         (self.directory / "task.json").write_text(json.dumps(task))
         with self.assertRaisesRegex(ValueError, "changed since init"):
             judge.evaluate(self.directory, identity, self.directory)
@@ -74,7 +110,8 @@ class Commands(unittest.TestCase):
             (self.directory / source).write_text(name)
             modules.append(dict(module=name, imports=[], source=source, hash=digest(name.encode())))
             (library / (name + ".olean.private")).write_text(name)
-        task = dict(timeout=5, identity={}, jobs=1, modules=modules, keep=["Answer.lean"])
+        task = dict(timeout=5, identity={}, jobs=1, modules=modules, keep=["Answer.lean"],
+                    objective=dict(problem="Fixed", order=["Query"]), baseline={})
         (cache / "task.json").write_text(json.dumps(task))
         (self.directory / "Answer.lean").write_text("candidate")
         fixed = library / "Fixed.olean.private"
@@ -96,6 +133,23 @@ class Commands(unittest.TestCase):
         self.assertFalse(list(self.directory.glob("climb-build-*")))
         self.assertEqual((library / "Answer.olean.private").read_text(), "Answer")
 
+    def test_measure_rejects_replaced_parameters(self):
+        objective = dict(problem="Demo.Task", order=["Run"])
+        task = dict(objective=objective, module="Demo", submission="Demo.Solution",
+                    baseline=dict(parameters=dict(module="Sizes", declaration="Demo.sizes", rates=[])))
+        decl = dict(module="Demo", theorem="Demo.Solution", problemModule="Demo.Task",
+                    parameters=dict(module="Sizes", declaration="Demo.other", rates=[]))
+
+        class Runtime:
+            lean_path = ""
+
+            def run(self, *args, writable, **kwargs):
+                (writable["/out"] / "result").write_text(json.dumps(dict(submission=decl)))
+
+        with self.assertRaisesRegex(ValueError, "changed public NAND parameter"):
+            judge.measure(Runtime(), self.directory, self.directory, task, self.directory)
+        self.assertFalse((self.directory / "ranks.sqlite3").exists())
+
     def test_module_boundaries_and_cache_invalidation(self):
         modules = []
         for name, imports in [("Def", []), ("Task", ["Def"]), ("Answer.Part", []),
@@ -108,6 +162,12 @@ class Commands(unittest.TestCase):
         for name in ["Task.lean", "Def.lean", "../outside.lean", "absent.lean"]:
             with self.assertRaises(ValueError):
                 judge.select_keep(modules, "Answer", "Task", [name])
+        # Freezing the declaration of the public sizes also freezes its imports.
+        params = dict(module="Helper")
+        self.assertEqual(judge.select_keep(modules, "Answer", "Task", None, params), ["Answer.lean"])
+        for name in ("Helper.lean", "Answer.Part.lean"):
+            with self.assertRaisesRegex(ValueError, "not an editable"):
+                judge.select_keep(modules, "Answer", "Task", [name], params)
         task = dict(modules=modules, keep=keep)
         self.assertEqual(judge.changes(task, self.directory), [])
         (self.directory / keep[0]).write_text("edit")
@@ -120,7 +180,7 @@ class Commands(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("NANOCLIMB_BIN"), "set NANOCLIMB_BIN for the local integration")
 class Native(unittest.TestCase):
-    def test_cached_candidate_and_session_resume(self):
+    def test_candidate_and_session_resume(self):
         with tempfile.TemporaryDirectory(prefix="climb 'test ") as tmp:
             root = Path(tmp)
             project = prepare(root / "project")
@@ -146,14 +206,17 @@ class Native(unittest.TestCase):
 
             init = cli(sys.executable, "-I", "-B", INIT, run, "--project", project, "--problem",
                        "ExampleProject.Fixed", "--submission", "ExampleProject.EchoCopy",
-                       "--order", "Echo", "--kappa", "128")
+                       "--order", "Echo")
             plan = json.loads(init.stdout)
             self.assertIn("--no-apply", init.stderr)
             self.assertEqual(plan["keep"], [source])
             state = run / ".nanoclimb"
             self.assertFalse((state / "base/.nanoclimb").exists())
             task = json.loads((state / "sigaba/task.json").read_text())
-            self.assertEqual(task["baseline"]["values"], [4128])
+            self.assertNotIn("kappa", task["objective"])
+            self.assertNotIn("kappa", task["baseline"])
+            terms, = task["baseline"]["values"]
+            self.assertEqual([(t["kappa"], t["coefficient"]) for t in terms], [(1, 32), (0, 32)])
             self.assertEqual(task["baseline"]["score"], plan["baseline_score"])
             native("run", "--no-apply", "--nc", worker, "--model", "gpt-6.3-astra",
                    "--legs", "1", "--leg-timeout", "90")
@@ -181,11 +244,15 @@ def emit(kind, **payload):
 emit("input.accepted", session_id="demo")
 path = Path("ExampleProject/EchoCopy.lean")
 if "--resume" not in sys.argv:
-    path.write_text(path.read_text().replace('.loop "i" (.add .kappa 1) ', ''))
+    path.write_text(path.read_text().replace('.loop "i" (.add .kappa 1) ', '')
+                    .replace('(Size.kappa + 1) * 32', '32'))
     emit("tool.call", tool="Edit", call_id="edit", arguments={"file_path":str(path)})
     output = subprocess.check_output(["nanoclimb-eval"], text=True)
     rows = (json.loads(line) for line in output.splitlines() if line.startswith("{"))
-    assert any(row["values"] == [32] for row in rows), output
+    def constant(row):
+        return row["values"] == [[
+            dict(roots=[], logSquared=0, kappa=0, log=0, coefficient=32)]]
+    assert any(constant(row) for row in rows), output
 else:
     assert sys.argv[sys.argv.index("--resume") + 1] == "demo"
     assert ".loop" not in path.read_text()

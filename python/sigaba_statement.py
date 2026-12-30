@@ -76,14 +76,14 @@ def attack_expr(assumption: str, shape: str, growth: str) -> str:
     a = _check_expr(assumption, "assumption")
     th = _check_expr(shape, "shape")
     g = _check_expr(growth, "growth")
-    return f"({a}).Attack ({th}) (({g}) : SigabaNeo.Growth)"
+    return f"({a}).Attack ({th}) (({g}) : SigabaNeo.Size .bound)"
 
 
 def refute_premise_expr(assumption: str, shape: str, growth: str) -> str:
     a = _check_expr(assumption, "assumption")
     th = _check_expr(shape, "shape")
     g = _check_expr(growth, "growth")
-    return f"¬ ({a}).HardAt ({th}) (({g}) : SigabaNeo.Growth)"
+    return f"¬ ({a}).HardAt ({th}) (({g}) : SigabaNeo.Size .bound)"
 
 
 def generate_submission(
@@ -150,7 +150,7 @@ def generate_attack(
     growth: str,
     name: str | None = None,
 ) -> tuple[str, str]:
-    """Return `(decl_name, lean_source)` for `a.Attack θ (t : SigabaNeo.Growth)`."""
+    """Return `(decl_name, lean_source)` for `a.Attack θ (t : SigabaNeo.Size .bound)`."""
     decl = _check_name(name) if name else f"Target_Attack_{_short_hash(assumption, shape, growth)}"
     body = attack_expr(assumption, shape, growth)
     all_imports = ["SigabaNeo.Trusted.Assumption", *imports]
@@ -164,7 +164,7 @@ def generate_refute_premise(
     growth: str,
     name: str | None = None,
 ) -> tuple[str, str]:
-    """Return `(decl_name, lean_source)` for `¬ a.HardAt θ (t : SigabaNeo.Growth)`."""
+    """Return `(decl_name, lean_source)` for `¬ a.HardAt θ (t : SigabaNeo.Size .bound)`."""
     decl = _check_name(name) if name else f"Target_Refute_{_short_hash(assumption, shape, growth)}"
     body = refute_premise_expr(assumption, shape, growth)
     all_imports = ["SigabaNeo.Trusted.Assumption", *imports]
@@ -235,17 +235,17 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--assumptions")
     s.add_argument("--submission")
 
-    a = sub.add_parser("attack", help="Generate `a.Attack θ (t : SigabaNeo.Growth)`")
+    a = sub.add_parser("attack", help="Generate `a.Attack θ (t : SigabaNeo.Size .bound)`")
     add_common(a)
     a.add_argument("--assumption", required=True)
     a.add_argument("--shape", required=True, help="Shape term θ : a.Shape")
-    a.add_argument("--growth", required=True, help="Growth term t : SigabaNeo.Growth")
+    a.add_argument("--growth", required=True, help="Resource bound t : SigabaNeo.Size .bound")
 
-    r = sub.add_parser("refute-premise", help="Generate `¬ a.HardAt θ (t : SigabaNeo.Growth)`")
+    r = sub.add_parser("refute-premise", help="Generate `¬ a.HardAt θ (t : SigabaNeo.Size .bound)`")
     add_common(r)
     r.add_argument("--assumption", required=True)
     r.add_argument("--shape", required=True, help="Shape term θ : a.Shape")
-    r.add_argument("--growth", required=True, help="Growth term t : SigabaNeo.Growth")
+    r.add_argument("--growth", required=True, help="Resource bound t : SigabaNeo.Size .bound")
 
     b = sub.add_parser("bind-check", help="Emit a Lean `rfl` check binding a candidate Prop to the expected target")
     b.add_argument("--import", dest="imports", action="append", default=[])

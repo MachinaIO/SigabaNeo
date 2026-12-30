@@ -210,12 +210,14 @@ end
 end Exact
 
 /-- The description length of a size expression. -/
-def sizeLen : Size → ℕ
-  | .const n => 1 + Nat.size n
-  | .kappa => 1
-  | .var x => 1 + x.length
-  | .add a b | .mul a b => 1 + sizeLen a + sizeLen b
-  | .clog2 a | .pow2 a => 1 + sizeLen a
+def sizeLen : {idx : Size.Kind} → [Fact (idx = .exact)] → Size idx → ℕ
+  | _, _, .const n => 1 + Nat.size n
+  | _, _, .kappa => 1
+  | _, _, .var x => 1 + x.length
+  | _, _, .add a b | _, _, .mul a b => 1 + sizeLen a + sizeLen b
+  | _, _, .clog2 a | _, _, .pow2 a => 1 + sizeLen a
+  | _, _, .nthRoot q a => 1 + Nat.size q + sizeLen a
+  | _, h, .exponential .. => nomatch h.out
 
 def indexLen (x : Index) : ℕ :=
   sizeLen x.base + (x.terms.map fun (v, c) => 1 + v.length + sizeLen c).sum

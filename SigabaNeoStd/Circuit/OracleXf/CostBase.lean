@@ -238,7 +238,7 @@ theorem vars_len : ∀ (e : Size), ∀ x ∈ e.vars, x.length < sizeLen e
     rcases h with h | h
     · have := vars_len a x h; simp [sizeLen]; omega
     · have := vars_len b x h; simp [sizeLen]; omega
-  | .clog2 a, x, h | .pow2 a, x, h => by
+  | .clog2 a, x, h | .pow2 a, x, h | .nthRoot _ a, x, h => by
     simp only [Size.vars] at h
     have := vars_len a x h; simp [sizeLen]; omega
 
@@ -248,7 +248,7 @@ theorem vars_count : ∀ (e : Size), e.vars.length ≤ sizeLen e
   | .add a b | .mul a b => by
     have := vars_count a; have := vars_count b
     simp only [Size.vars, List.length_append, sizeLen]; omega
-  | .clog2 a | .pow2 a => by
+  | .clog2 a | .pow2 a | .nthRoot _ a => by
     have := vars_count a; simp only [Size.vars, sizeLen]; omega
 
 theorem terms_len (ts : List (String × Size)) (x : String)

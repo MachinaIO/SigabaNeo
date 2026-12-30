@@ -71,7 +71,7 @@ theorem relay_bounds (component : Circuit.Component) {p : Prog k} (hch : p.charg
 
 /-- **Two-sided bounds by cases**: a constant bound where the cost is `0`, and two-sided bounds
 elsewhere. -/
-theorem tight_split (component : Circuit.Component) (cost : Circuit.Size) (T : List ℕ → ℕ) (Z : List ℕ → Prop)
+theorem tight_split (component : Circuit.Component) (cost : Size) (T : List ℕ → ℕ) (Z : List ℕ → Prop)
     (C0 : ℕ) (hz : ∀ ps, ps.length = component.params.length → Z ps →
       T ps ≤ C0 ∧ cost.eval 0 (component.env ps) = 0)
     (hnz : ∃ C, 0 < C ∧ ∀ ps, ps.length = component.params.length → ¬ Z ps →

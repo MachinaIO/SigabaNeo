@@ -31,15 +31,15 @@ open AssumptionLedger AssumptionLedger.Attacks.Unconditional
 
 -- Unconditional provedStrength (`4 * κ`) vs conditional effectiveStrength (`53/100 * κ^{1/2} log₂ κ`):
 example : ringLWESearchLedger.proved standardRingRegime =
-    ((⟨4, 1, 0, by norm_num, Or.inl (by norm_num)⟩ : Growth) : WithTop Growth) := by
+    (Size.exponential 4 1 0 (by norm_num) (Or.inl (by norm_num)) : WithTop (Size .bound)) := by
   decide +kernel
 
 example : ringLWESearchLedger.effective standardRingRegime =
-    ((⟨53 / 100, 1 / 2, 1, by norm_num, Or.inl (by norm_num)⟩ : Growth) : WithTop Growth) := by
+    (Size.exponential (53 / 100) (1 / 2) 1 (by norm_num) (Or.inl (by norm_num)) : WithTop (Size .bound)) := by
   decide +kernel
 
 example : ringLWEDecisionLedger.effective standardRingRegime =
-    ((⟨53 / 100, 1 / 2, 1, by norm_num, Or.inl (by norm_num)⟩ : Growth) : WithTop Growth) := by
+    (Size.exponential (53 / 100) (1 / 2) 1 (by norm_num) (Or.inl (by norm_num)) : WithTop (Size .bound)) := by
   decide +kernel
 
 -- `PolyModulus` predicate distinguishes polynomial-modulus regimes from subexponential ones:
@@ -52,13 +52,13 @@ example : ∃ C : ℕ, ∀ᶠ κ in Filter.atTop, polyModRingRegime.q κ ≤ κ 
 
 -- Polynomial-modulus Regev LWE (`log₂ q = log₂(q/σ) = 2 log₂ κ`) gets true exponential `(d = 1, e = 0)`:
 example : bkzQuantumCost polyModulusRegevProfile =
-    some ⟨53 / 200, 1, 0, by norm_num, Or.inl (by norm_num)⟩ := by
+    some (Size.exponential (53 / 200) 1 0 (by norm_num) (Or.inl (by norm_num))) := by
   decide +kernel
 
 -- Sub-quadratic polynomial-modulus LWE (`log₂ q = log₂(q/σ) = (1/50) log₂ κ`) clamps at full-block
 -- SVP `(53 / 200) · κ` instead of inflating by `1 / α`:
 example : bkzQuantumCost subQuadraticPolyModulusProfile =
-    some ⟨53 / 200, 1, 0, by norm_num, Or.inl (by norm_num)⟩ := by
+    some (Size.exponential (53 / 200) 1 0 (by norm_num) (Or.inl (by norm_num))) := by
   decide +kernel
 
 -- Decaying `logRatio` (`d = 0, e = -1, lo = 3`) is rejected (`none`) rather than misclassified as LLL:
@@ -67,13 +67,13 @@ example : bkzQuantumCost decayingRatioWrapProfile = none := by decide +kernel
 
 -- Constant-ratio BKW profile (`q = 8, η = 2, log₂(q/σ) = 3`) clamps at full-block SVP (`d_emb = β`):
 example : bkzQuantumCost bkwProfile =
-    some ⟨159 / 190, 1, 0, by norm_num, Or.inl (by norm_num)⟩ := by
+    some (Size.exponential (159 / 190) 1 0 (by norm_num) (Or.inl (by norm_num))) := by
   decide +kernel
 
 -- Overstretched-modulus Ring-LWE (`log₂ q ≈ κ^2` on `N ≈ κ`) reduces to polynomial LLL `(13, 0, 1)`
 -- rather than `none`, preventing `SearchRingLWE` from falling back to `secretGuessCost = 4 * κ`:
 example : ringLWESearchLedger.effective overstretchedRingRegime =
-    ((⟨13, 0, 1, by norm_num, Or.inr ⟨rfl, by norm_num⟩⟩ : Growth) : WithTop Growth) := by
+    (Size.polynomial 13 (by norm_num) : WithTop (Size .bound)) := by
   decide +kernel
 
 example : ¬ EligibleAt (ringLWESearchLedger.effective overstretchedRingRegime)
@@ -84,7 +84,7 @@ example : ¬ EligibleAt (ringLWESearchLedger.effective overstretchedRingRegime)
 example : aroraGeCost sampleDominatedBkzProfile = none := by decide +kernel
 example : bkwCost sampleDominatedBkzProfile = none := by decide +kernel
 example : bkzQuantumCost sampleDominatedBkzProfile =
-    some ⟨2, 3 / 4, 0, by norm_num, Or.inl (by norm_num)⟩ := by
+    some (Size.exponential 2 (3 / 4) 0 (by norm_num) (Or.inl (by norm_num))) := by
   decide +kernel
 
 -- `effectiveStrength` is strictly below `provedStrength` on `standardRingRegime`:
@@ -93,7 +93,7 @@ example : ringLWESearchLedger.effective standardRingRegime <
   decide +kernel
 
 example : aroraGeCost aroraGeProfile =
-    some ⟨17, 0, 1, by norm_num, Or.inr ⟨rfl, by norm_num⟩⟩ := by
+    some (Size.polynomial 17 (by norm_num)) := by
   decide +kernel
 
 example : optToWithTop (aroraGeCost aroraGeProfile) <
@@ -104,7 +104,7 @@ example : aroraGeCost bkwProfile = none := by
   decide +kernel
 
 example : bkwCost bkwProfile =
-    some ⟨20, 1, -1, by norm_num, Or.inl (by norm_num)⟩ := by
+    some (Size.exponential 20 1 (-1) (by norm_num) (Or.inl (by norm_num))) := by
   decide +kernel
 
 example : optToWithTop (bkwCost bkwProfile) <
@@ -123,7 +123,7 @@ example : aroraGeCost tinyModulusWrapProfile = none := by decide +kernel
 example : bkwCost tinyModulusWrapProfile = none := by decide +kernel
 
 example : aroraGeCost hugeModulusAroraProfile =
-    some ⟨95, 0, 1, by norm_num, Or.inr ⟨rfl, by norm_num⟩⟩ := by
+    some (Size.polynomial 95 (by norm_num)) := by
   decide +kernel
 
 example : aroraGeCost compositeFactorialConstProfile = none := by decide +kernel
@@ -144,7 +144,7 @@ example : EligibleAt (ringLWEDecisionLedger.effective opaqueScaleRegime)
     ringLWEDecisionLedger, ringLWEDecisionEntries, List.any, List.all,
     opaqueScaleRegime, opaqueScaleProfile, standardProfile, Subst.identity]
   norm_num [bkzClassicalCost, bkzQuantumCost, bkzSieveCost, bkzSamplesOk, bandCoversMono,
-    bkzBetaScale, growthMax, aroraGeCost, bkwCost, Growth.covers]
+    bkzBetaScale, growthMax, aroraGeCost, bkwCost, Size.covers]
 
 example : ¬ EligibleAt (ringLWEDecisionLedger.effective opaqueScaleRegime)
     Subst.identity growth(2 ^ (2 * κ)) := by
@@ -153,7 +153,7 @@ example : ¬ EligibleAt (ringLWEDecisionLedger.effective opaqueScaleRegime)
     ringLWEDecisionLedger, ringLWEDecisionEntries, List.any, List.all,
     opaqueScaleRegime, opaqueScaleProfile, standardProfile, Subst.identity]
   norm_num [bkzClassicalCost, bkzQuantumCost, bkzSieveCost, bkzSamplesOk, bandCoversMono,
-    bkzBetaScale, growthMax, aroraGeCost, bkwCost, Growth.covers]
+    bkzBetaScale, growthMax, aroraGeCost, bkwCost, Size.covers]
 
 #assumption_ledger_report
 #assumption_ledger_check_submission RingLWEEligible

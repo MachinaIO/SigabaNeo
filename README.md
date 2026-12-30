@@ -33,8 +33,10 @@ flowchart LR
 This repository provides the Lean 4 verification layer (`SigabaNeo`, `SigabaNeoDSL`,
 `SigabaNeoStd`, `SigabaNeoLatex`, and the standalone `sigaba` CLI) for ordinary Lake projects. Search,
 orchestration, and workflow management are left to your external AI harness.
-The optional [NanoClimb adapter](experiments/nanoclimb/README.md) ranks submissions by exact
-NAND counts at an explicit index. The caller chooses the problem and priority order.
+The [NanoClimb adapter](experiments/nanoclimb/README.md) ranks submissions by
+[certified NAND cost functions](docs/CIRCUIT.md#certified-comparison-of-cost-functions).
+Changes at finitely many indices cannot earn a better score. Each submission proves its cost function to enter the ranking.
+The caller chooses the problem and algorithm priority order.
 
 ## Library layout
 
@@ -111,7 +113,7 @@ sigaba primitive PublicKeyEncryption where
     oracle Challenge (x : Msg, y : Msg) once := Enc pk (if b then y else x)
 
   requirement Correct (δ : ℝ) := Pr[DecryptionError] ≤ δ
-  requirement INDCPA  (t : Growth) := DecisionHard LeftRight at t
+  requirement INDCPA  (t : Size .bound) := DecisionHard LeftRight at t
 ```
 
 ### 2. Assumption ([`ModuleLWE.lean`](SigabaNeoStd/Lattices/ModuleLWE.lean), [`LWE.lean`](SigabaNeoStd/Lattices/LWE.lean))
@@ -221,10 +223,13 @@ sigaba submission Regev : BitPKE where
 Every registry submission proves that its [submitted NAND circuits](docs/CIRCUIT.md)
 match the source program for every input, random draw and external reply. This includes
 auxiliary algorithms. The same circuits determine the exact score.
+A separate `U.nandCosts` theorem proves the cost of each selected algorithm
+for all sufficiently large κ. See the [Regev formulas](SigabaNeoStd/Lattices/PKE/Regev/NandCosts.lean)
+and the [five ExpLUT algorithms](AdvancedCryptography/README.md#certified-nand-counts).
 
 ```sh
 bin/sigaba circuit cost --module SigabaNeoStd.Lattices.PKE.Regev \
-  --submission SigabaNeo.Lattices.PKE.Regev --kappa 128 --json > regev-cost.json
+  --submission SigabaNeo.Lattices.PKE.Regev --json > regev-cost.json
 bin/sigaba circuit score regev-cost.json --order Enc,Dec,KeyGen
 ```
 

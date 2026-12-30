@@ -36,10 +36,7 @@ theorem size_subst_congr {σ σ' : String → Option Size} :
     simp only [Size.vars, List.mem_append] at h
     simp only [Size.subst, size_subst_congr a fun x hx => h x (Or.inl hx),
       size_subst_congr b fun x hx => h x (Or.inr hx)]
-  | .clog2 a, h => by
-    simp only [Size.vars] at h
-    simp only [Size.subst, size_subst_congr a h]
-  | .pow2 a, h => by
+  | .clog2 a, h | .pow2 a, h | .nthRoot _ a, h => by
     simp only [Size.vars] at h
     simp only [Size.subst, size_subst_congr a h]
 

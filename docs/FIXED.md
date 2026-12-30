@@ -35,17 +35,18 @@ and budget. The theorem ranges over
 all natural indices. The document and JSON specialize the family at the problem's
 `preview` index. Their scope is that one instance. Registry submissions use [interactive circuits](CIRCUIT.md) and the assumption ledger.
 
-## Score a different index
+## Score the whole family
 
 ```sh
 bin/sigaba circuit cost --module SigabaNeoStd.Circuit.Examples.FixedSubmission \
-  --submission SigabaNeo.Fixed.Example.demo --kappa 1
+  --submission SigabaNeo.Fixed.Example.demo
 ```
 
-This reports 37 NAND gates for Mix at index 1. The equivalent `#nand_cost`
-command serves the [NanoClimb judge](../experiments/nanoclimb/README.md).
-The problem signature fixes the algorithm names. Use a concrete index and
-an explicit algorithm order. Each position counts all installed NAND gates
+The preview index does not enter the ranking. The command reports the certified NAND cost function for `Mix`,
+`18κ + 19` from `demo.nandCosts`. The same `#nand_cost` command serves
+the [NanoClimb judge](../experiments/nanoclimb/README.md). Each certified
+name must identify a unique signature for all sufficiently large κ.
+Give an explicit algorithm order. Each position counts all installed NAND gates
 in that algorithm. Wiring and random inputs alone cost zero. Naming a
 subcircuit leaves the count unchanged. Use the verifier for independent
 replay and final acceptance.

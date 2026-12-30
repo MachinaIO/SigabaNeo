@@ -110,10 +110,12 @@ The two conditions of validity in Section 3.3 are separate:
 assumptions its premises name (`R.Holds H n` quantifies over the registered shapes), for every
 family of oracle implementations satisfying the oracles' properties.
 
-[Standings](../SigabaNeo/Standings.lean) ranks eligible checked submissions
-for one primitive by their exact NAND counts at a given index, compared
+[Standings](../SigabaNeoStd/Circuit/Asymptotic.lean) ranks eligible checked submissions
+for one primitive by their certified NAND cost functions, compared
 lexicographically in an explicit priority order. `Standings.rankedTogether`
-combines boards across registries. Equal scores retain their input order.
+combines boards across registries. Both functions return `some` with a stable
+order when all neighboring comparisons succeed. Unresolved comparisons of
+[public dimensions](CIRCUIT.md#rounded-public-dimensions) return `none`.
 
 ## Attackers with oracles
 

@@ -66,7 +66,7 @@ sigaba primitive PredicateEncryption where
     oracle KeyGenO (C : Pred) := require ¬ C x; keyGen msk C
     oracle Challenge (μ : Msg) once := if isReal then enc mpk x μ else Sim mpk
 
-  requirement correctness (t : Growth) := Pr[DecryptionError] ≤ 1 / t
-  requirement attributeHiding (t : Growth) := ∃ Sim, DecisionHard (AttributeHiding Sim) at t
+  requirement correctness (t : Size .bound) := Pr[DecryptionError] ≤ 1 / t
+  requirement attributeHiding (t : Size .bound) := ∃ Sim, DecisionHard (AttributeHiding Sim) at t
 
 end SigabaNeo.Primitives

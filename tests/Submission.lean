@@ -2,7 +2,7 @@ import SigabaNeoDSL.Tests.Submission.SizedProblem
 import SigabaNeoDSL.Tests.Submission.Immediate
 import SigabaNeoStd.Tests.Submission.Schoolbook
 import SigabaNeoStd.Tests.Submission.Transform
-import SigabaNeo.Standings
+import SigabaNeoStd.Circuit.Asymptotic
 
 /-! Regression checks for the complete DSL target with circuit submissions. -/
 
@@ -27,25 +27,24 @@ example : ¬ SigabaNeo.Spec Fast Fast.registry (withCircuit {idleCircuit with al
 
 example : ¬ (withCircuit {idleCircuit with vocabulary := 2}).Matches := by decide
 
--- Order contains only declared algorithms, even on a wiring-only submission.
-#guard Circuit.scoreVector [("Echo",3),("Sim",1)] ["Sim","Echo"] == some [1,3]
-#guard Circuit.scoreVector [("Sim",1),("Echo",3)] ["Sim","Echo"] == some [1,3]
-#guard Circuit.scoreVector [("Echo",0),("Sim",1)] ["Echo"] == some [0]
-#guard (Circuit.scoreVector [("Echo",0)] ["Echo","gateKinds"]).isNone
-#guard (Circuit.scoreVector [("Echo",0)] ["Echo","uniqueComponent"]).isNone
-#guard (Circuit.scoreVector [("Echo",0)] ["Sim"]).isNone
-#guard (Circuit.scoreVector [("Echo",0)] ["Echo","Echo"]).isNone
-#guard (Circuit.scoreVector [("Echo",0),("Echo",1)] ["Echo"]).isNone
-#guard (Circuit.scoreVector [("Echo",0)] []).isNone
-#guard (Circuit.scoreVector [("",0)] [""]).isNone
-#guard Circuit.scoreVector [("gateKinds",37)] ["gateKinds"] == some [37]
+-- The scoring objective selects only unique certified rows, including zero cost.
+open Circuit in
+#guard (asymptoticCosts [("Echo", 3), ("Sim", 1)] (some ["Sim", "Echo"])).map
+  (List.map Prod.fst) == some ["Sim", "Echo"]
+open Circuit in
+#guard (asymptoticCosts [("Echo", 0), ("Sim", 1)] (some ["Echo"])).isSome
+open Circuit in
+#guard [["Echo", "gateKinds"], ["Echo", "uniqueComponent"], ["Sim"], ["Echo", "Echo"], []].all
+  fun order => (asymptoticCosts [("Echo", 0)] (some order)).isNone
+#guard (Circuit.asymptoticCosts [("Echo", 0), ("Echo", 1)] (some ["Echo"])).isNone
+#guard (Circuit.asymptoticCosts [("", 0)] (some [""])).isNone
+#guard (Circuit.asymptoticCosts [("gateKinds", 37)] (some ["gateKinds"])).isSome
 
--- At this index the schoolbook circuit uses fewer NANDs, even though
--- Transform has a better asymptotic source bound.
+-- Check the actual schedules independently of the ranking API.
 set_option maxHeartbeats 4000000 in
-example : Schoolbook.data.score 4 ["Mul"] = some [525112] := by decide +kernel
+example : Schoolbook.data.nandWork "Mul" 4 = 525112 := by decide +kernel
 set_option maxHeartbeats 4000000 in
-example : Transform.data.score 4 ["Mul"] = some [549600] := by decide +kernel
+example : Transform.data.nandWork "Mul" 4 = 549600 := by decide +kernel
 
 -- The deterministic algorithm `Mul` calls no randomized Component.
 example : Transform.data.Deterministic := Transform.1.2.choose

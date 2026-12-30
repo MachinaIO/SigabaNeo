@@ -1,3 +1,4 @@
+import SigabaNeoStd.Circuit.Asymptotic
 import SigabaNeoStd.Lattices.PKE.Regev.Direct
 import SigabaNeoStd.Circuit.Interaction
 import AdvancedCryptography
@@ -64,6 +65,40 @@ example : AdvancedCryptography.ExpLUT.data.circuit = AdvancedCryptography.ExpLUT
   rfl
 
 example : AdvancedCryptography.ExpLUT.data.Realized := AdvancedCryptography.ExpLUT.1.1.2.2
+
+-- The cost certificate belongs to the submitted network, including Sim.
+open AdvancedCryptography.ExpLUT.Arch.NAND in
+example : AdvancedCryptography.ExpLUT.data.HasNandCosts gateCosts parameters :=
+  AdvancedCryptography.ExpLUT.nandCosts
+
+open AdvancedCryptography.ExpLUT.Arch.NAND in
+example (order : List String) :
+    AdvancedCryptography.ExpLUT.data.score ⟨_, AdvancedCryptography.ExpLUT.nandCosts⟩ order =
+      (Circuit.asymptoticCosts gateCosts (some order) parameters.rates).map (List.map Prod.snd) :=
+  rfl
+
+open AdvancedCryptography.ExpLUT.Arch.NAND in
+example {k : ℕ} (hk : 0 < k) {row : String × Size} (hr : row ∈ gateCosts) :
+    AdvancedCryptography.ExpLUT.data.nandWork row.1 k = row.2.eval k (parameters.value k) :=
+  (gateCosts_for_pos width_pos hk hr).2
+
+-- Exercise the same normalization and priority order as the ranking command.
+open AdvancedCryptography.ExpLUT.Arch.NAND Circuit.Asymptotic in
+private def expLUTOrders : Option (List (String × Monomial)) := do
+  let rows ← Circuit.asymptoticCosts gateCosts (some ["setup", "enc", "keyGen", "dec", "Sim"])
+    parameters.rates
+  rows.mapM fun (name, key) => do
+    let term ← key.head?
+    return (name, Factor.order (ofLex term).1)
+
+#guard expLUTOrders == some
+  [("setup", [toLex (.index, 20)]), ("enc", [toLex (.index, 19)]),
+   ("keyGen", [toLex (.index, 20)]), ("dec", [toLex (.index, 19)]),
+   ("Sim", [toLex (.index, 13)])]
+
+-- Project the exact expression for the strength used in the ExpLUT submission.
+example : (Size.pow2 (32 * Size.kappa)).toBound? =
+    some (AdvancedCryptography.ExpLUT.powTarget 28) := by decide +kernel
 
 -- The simulator belongs to the same submitted family as the four algorithms.
 open Circuit.Direct AdvancedCryptography.ExpLUT.Arch in

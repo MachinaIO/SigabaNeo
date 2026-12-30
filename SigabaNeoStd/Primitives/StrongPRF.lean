@@ -39,6 +39,6 @@ sigaba primitive StrongPRF where
   -- as a win in InvalidOutput, which otherwise returns false. DecisionHard is asymptotic,
   -- so we separately require zero faults for every κ and every valid (k, x).
   requirement WellFormed := Pr[InvalidOutput] ≤ 0
-  requirement Pseudorandom (t : Growth) := DecisionHard RealOrRandom at t
+  requirement Pseudorandom (t : Size .bound) := DecisionHard RealOrRandom at t
 
 end SigabaNeo.Primitives

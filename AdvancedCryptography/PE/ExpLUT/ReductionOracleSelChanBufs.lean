@@ -11,6 +11,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle
 
+open SigabaNeo (Size)
 open SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf
 
 theorem raw_s_x : ownRaw.buffers.find? (·.name == "x") = some ⟨"x", .var "Nx", .const 1⟩ := by rfl

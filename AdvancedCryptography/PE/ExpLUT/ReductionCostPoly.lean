@@ -25,6 +25,7 @@ degrees of the concrete expressions of the own code are found by `decide`.
 
 namespace AdvancedCryptography.ExpLUT.Red.Cost
 
+open SigabaNeo (Size)
 open SigabaNeo.Circuit
 
 /-- The class of a variable. -/
@@ -36,37 +37,39 @@ inductive Cls where
 
 mutual
 /-- The degree of an expression in the variables of class `a`. -/
-def dg (cls : String → Option Cls) : Size → Option ℕ
-  | .const _ => some 0
-  | .kappa => none
-  | .var x => match cls x with
+def dg (cls : String → Option Cls) : {idx : Size.Kind} → [Fact (idx = .exact)] → Size idx → Option ℕ
+  | _, _, .const _ => some 0
+  | _, _, .kappa | _, _, .nthRoot _ _ => none
+  | _, _, .var x => match cls x with
     | some .k => some 0
     | some .lg => some 0
     | some .a => some 1
     | none => none
-  | .add a b => match dg cls a, dg cls b with
+  | _, _, .add a b => match dg cls a, dg cls b with
     | some i, some j => some (max i j)
     | _, _ => none
-  | .mul a b => match dg cls a, dg cls b with
+  | _, _, .mul a b => match dg cls a, dg cls b with
     | some i, some j => some (i + j)
     | _, _ => none
-  | .clog2 a => dg cls a
-  | .pow2 a => pg cls a
+  | _, _, .clog2 a => dg cls a
+  | _, _, .pow2 a => pg cls a
+  | _, h, .exponential .. => nomatch h.out
 
 /-- The degree of `2^e`, for a logarithmic `e`. -/
-def pg (cls : String → Option Cls) : Size → Option ℕ
-  | .const _ => some 0
-  | .kappa => none
-  | .var x => if cls x = some .lg then some 0 else none
-  | .add a b => match pg cls a, pg cls b with
+def pg (cls : String → Option Cls) : {idx : Size.Kind} → [Fact (idx = .exact)] → Size idx → Option ℕ
+  | _, _, .const _ => some 0
+  | _, _, .kappa | _, _, .nthRoot _ _ => none
+  | _, _, .var x => if cls x = some .lg then some 0 else none
+  | _, _, .add a b => match pg cls a, pg cls b with
     | some i, some j => some (i + j)
     | _, _ => none
-  | .mul (.const n) b => match pg cls b with
+  | _, _, .mul (.const n) b => match pg cls b with
     | some j => some (n * j)
     | none => none
-  | .mul _ _ => none
-  | .clog2 a => dg cls a
-  | .pow2 _ => none
+  | _, _, .mul _ _ => none
+  | _, _, .clog2 a => dg cls a
+  | _, _, .pow2 _ => none
+  | _, h, .exponential .. => nomatch h.out
 end
 
 /-- The environment respects the classes, for the bounds `X` and `Y`. -/
@@ -168,7 +171,7 @@ theorem dg_sound (cls : String → Option Cls) (κ : ℕ) :
   | .const n, k, h => by
     simp only [dg, Option.some.injEq] at h; subst h
     exact Bd.const cls 0 n
-  | .kappa, _, h => by simp [dg] at h
+  | .kappa, _, h | .nthRoot _ _, _, h => by simp [dg] at h
   | .var x, k, h => by
     simp only [dg] at h
     split at h
@@ -210,7 +213,7 @@ theorem pg_sound (cls : String → Option Cls) (κ : ℕ) :
   | .const n, k, h => by
     simp only [pg, Option.some.injEq] at h; subst h
     exact (Bd.const cls 0 (2 ^ n)).le fun _ => le_rfl
-  | .kappa, _, h => by simp [pg] at h
+  | .kappa, _, h | .nthRoot _ _, _, h => by simp [pg] at h
   | .var x, k, h => by
     simp only [pg] at h
     split at h
@@ -236,6 +239,7 @@ theorem pg_sound (cls : String → Option Cls) (κ : ℕ) :
         simp only [Size.eval]; rw [Nat.mul_comm, pow_mul]
     · simp at h
   | .mul .kappa _, _, h | .mul (.var _) _, _, h | .mul (.add _ _) _, _, h
+  | .mul (.nthRoot _ _) _, _, h
   | .mul (.mul _ _) _, _, h | .mul (.clog2 _) _, _, h | .mul (.pow2 _) _, _, h => by
     simp [pg] at h
   | .clog2 a, k, h => by
@@ -260,7 +264,7 @@ theorem dg_congr (cls : String → Option Cls) (κ κ' : ℕ) (env env' : String
     (he : ∀ x, cls x ≠ none → env x = env' x) :
     ∀ (e : Size) (k : ℕ), dg cls e = some k → e.eval κ env = e.eval κ' env'
   | .const _, _, _ => rfl
-  | .kappa, _, h => by simp [dg] at h
+  | .kappa, _, h | .nthRoot _ _, _, h => by simp [dg] at h
   | .var x, _, h => by
     simp only [Size.eval]
     refine he x fun hx => ?_
@@ -290,7 +294,7 @@ theorem pg_congr (cls : String → Option Cls) (κ κ' : ℕ) (env env' : String
     (he : ∀ x, cls x ≠ none → env x = env' x) :
     ∀ (e : Size) (k : ℕ), pg cls e = some k → e.eval κ env = e.eval κ' env'
   | .const _, _, _ => rfl
-  | .kappa, _, h => by simp [pg] at h
+  | .kappa, _, h | .nthRoot _ _, _, h => by simp [pg] at h
   | .var x, _, h => by
     simp only [Size.eval]
     refine he x fun hx => ?_
@@ -309,6 +313,7 @@ theorem pg_congr (cls : String → Option Cls) (κ κ' : ℕ) (env env' : String
       simp only [Size.eval, pg_congr cls κ κ' env env' he b j hb]
     · simp at h
   | .mul .kappa _, _, h | .mul (.var _) _, _, h | .mul (.add _ _) _, _, h
+  | .mul (.nthRoot _ _) _, _, h
   | .mul (.mul _ _) _, _, h | .mul (.clog2 _) _, _, h | .mul (.pow2 _) _, _, h => by
     simp [pg] at h
   | .clog2 a, k, h => by
@@ -333,7 +338,7 @@ theorem eval_subst (κ : ℕ) (σ : String → Option Size) (env : String → �
     cases σ x <;> rfl
   | .add a b | .mul a b => by
     simp only [Size.subst, Size.eval, eval_subst κ σ env a, eval_subst κ σ env b]
-  | .clog2 a | .pow2 a => by simp only [Size.subst, Size.eval, eval_subst κ σ env a]
+  | .clog2 a | .pow2 a | .nthRoot _ a => by simp only [Size.subst, Size.eval, eval_subst κ σ env a]
 
 theorem lookup_zip_map {β γ : Type} (f : β → γ) (x : String) :
     ∀ (l : List String) (m : List β),
@@ -360,12 +365,13 @@ theorem lookup_zip_isSome {β : Type} (x : String) :
       · exact h
 
 /-- Every variable is a parameter, and there is no `κ`. -/
-def closedIn (ps : List String) : Size → Bool
-  | .const _ => true
-  | .kappa => false
-  | .var x => ps.contains x
-  | .add a b | .mul a b => closedIn ps a && closedIn ps b
-  | .clog2 a | .pow2 a => closedIn ps a
+def closedIn (ps : List String) : {idx : Size.Kind} → [Fact (idx = .exact)] → Size idx → Bool
+  | _, _, .const _ => true
+  | _, _, .kappa => false
+  | _, _, .var x => ps.contains x
+  | _, _, .add a b | _, _, .mul a b => closedIn ps a && closedIn ps b
+  | _, _, .clog2 a | _, _, .pow2 a | _, _, .nthRoot _ a => closedIn ps a
+  | _, h, .exponential .. => nomatch h.out
 
 /-- **A parameterized expression at a call site**: substituting the arguments and evaluating is
 evaluating at the parameter values, as the Component does. -/
@@ -387,7 +393,7 @@ theorem eval_substOf (κ κ' : ℕ) (component : Component) (ps : List Size) (en
     simp only [closedIn, Bool.and_eq_true] at h
     simp only [Size.subst, Size.eval, eval_substOf κ κ' component ps env hl a h.1,
       eval_substOf κ κ' component ps env hl b h.2]
-  | .clog2 a, h | .pow2 a, h => by
+  | .clog2 a, h | .pow2 a, h | .nthRoot _ a, h => by
     simp only [closedIn] at h
     simp only [Size.subst, Size.eval, eval_substOf κ κ' component ps env hl a h]
 

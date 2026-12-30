@@ -217,7 +217,7 @@ theorem prLe_of_laws {ops : ℕ} {impl : AImpl} {t : ℕ}
 /-- **The requirement `correctness growth(2^κ)`** for a family of implementations with the laws
 `CLaws` at every positive index. -/
 theorem correctness_of_laws (impl : ℕ → AImpl)
-    (hL : ∀ t, ∃ ν, CLaws hS (impl (t + 1)) t ν) (t₂ : Growth)
+    (hL : ∀ t, ∃ ν, CLaws hS (impl (t + 1)) t ν) (t₂ : Size .bound)
     (I : ℕ → OracleImpl (Oracle.join []).ops) :
     (PredicateEncryption (fun κ => (Growing.univ κ).Attr) (fun κ => (Growing.univ κ).Msg)
         (Pred S hS) (growth(2 ^ κ)) t₂ []).prop
