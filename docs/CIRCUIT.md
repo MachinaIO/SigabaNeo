@@ -21,7 +21,9 @@ checking. Generate reports locally from the submissions being compared.
 
 Every `sigaba submission U` has two `costs` blocks. The first gives a
 `SigabaNeo.Size` formula for each algorithm. Inside this block `κ` means
-`Size.kappa`. The second, inside `proof`, gives the corresponding proofs.
+`Size.kappa`. Shared terms can be defined once at the start of the block
+with `let`, as in the [Regev submission](../SigabaNeoStd/Lattices/PKE/Regev.lean).
+The second block, inside `proof`, gives the corresponding proofs.
 The DSL matches them by name and checks that the formulas cover every
 algorithm in the implementation exactly once, including helpers.
 It generates [`U.costs : U.data.HasNandCosts rows params`](../SigabaNeoDSL/Vocab/NandCosts.lean).

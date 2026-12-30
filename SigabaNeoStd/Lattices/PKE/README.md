@@ -40,9 +40,10 @@ Read a `?` in the problem as a slot for the submission to fill. `PK SK CT := ?` 
 the three wire types open, and `implementation := ?` asks for one implementation circuit
 with an algorithm for each of `KeyGen`, `Enc` and `Dec`. A submission chooses its oracles
 among the allowed ones, for example `oracles := [RO]`, so its circuit can query `Hash`
-through `oracle` nodes. The two `costs` blocks certify the
-[physical NAND formulas](Regev/NandCosts.lean) of all three algorithms. Source work,
-latency and Component sum are computed from the circuit.
+through `oracle` nodes. The [submission](Regev.lean) gives all three NAND counts as
+functions of `κ` in its first `costs` block. Its second block checks the formulas against
+the [physical schedules](Regev/NandCosts.lean). Source work, latency and Component sum
+are computed from the circuit.
 
 **What is assumed?** The problem declares no assumption strength; instead, the submission
 supplies [`Regev.Regime.regime`](Regev/Regime.lean) and requests the premise needed by its

@@ -210,18 +210,25 @@ sigaba submission Regev : BitPKE where
   implementation := regev
   circuits := SigabaNeo.Circuit.Direct.Compiler.standard
   costs
-    KeyGen := Gates.keyGen
-    Enc := Gates.enc
-    Dec := Gates.dec
+    let ℓ := Size.clog2 (κ + 2)
+    let d := (κ + 1) ^ 3
+    let w := 20 + 6 * ℓ
+    let m := (d + 1) * w + κ + 8
+    let add := 5 + (19 + 6 * ℓ) * 9
+    let dot := d * (w * (w * 2 + add) + add)
+    let bitDot := m * (w * 2 + add)
+    KeyGen := m * ((κ + 1) * add + (κ + 1) * add + 10 * w) + m * (dot + add)
+    Enc := d * bitDot + (bitDot + add)
+    Dec := dot + 10 * w + add
   paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
   INDCPA assumes LWE (regime := Regime.regime) with growth(2 ^ (32 * κ))
   proof
     costs
-      KeyGen := .of_forall Gates.keyGen_exact
-      Enc := .of_forall Gates.enc_exact
-      Dec := .of_forall Gates.dec_exact
+      KeyGen := by regev_cost keyGen_work
+      Enc := by regev_cost enc_work
+      Dec := by regev_cost dec_work
     realized := SigabaNeo.Circuit.Direct.Compiler.standard_correct regev Regev.supported Regev.wired
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
@@ -233,7 +240,9 @@ auxiliary algorithms. The same circuits determine the exact score.
 Every `sigaba submission` gives one formula per algorithm in `costs`.
 The `costs` block inside `proof` supplies a proof for each name.
 The DSL generates `U.costs`, which certifies all algorithms for every sufficiently large κ.
-See the [Regev formulas](SigabaNeoStd/Lattices/PKE/Regev/NandCosts.lean)
+The `let` bindings above share intermediate expressions across algorithms. In particular,
+`ℓ` is ⌈log₂(κ + 2)⌉, `d` is the dimension, `w` is the bit width and `m` is the row count.
+See the [Regev schedule proofs](SigabaNeoStd/Lattices/PKE/Regev/NandCosts.lean)
 and the [five ExpLUT algorithms](AdvancedCryptography/README.md#certified-nand-counts).
 
 ```sh

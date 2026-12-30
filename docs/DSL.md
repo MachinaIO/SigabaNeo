@@ -707,18 +707,25 @@ sigaba submission Regev : BitPKE where
   implementation := regev
   circuits := SigabaNeo.Circuit.Direct.Compiler.standard
   costs
-    KeyGen := Gates.keyGen
-    Enc := Gates.enc
-    Dec := Gates.dec
+    let ℓ := Size.clog2 (κ + 2)
+    let d := (κ + 1) ^ 3
+    let w := 20 + 6 * ℓ
+    let m := (d + 1) * w + κ + 8
+    let add := 5 + (19 + 6 * ℓ) * 9
+    let dot := d * (w * (w * 2 + add) + add)
+    let bitDot := m * (w * 2 + add)
+    KeyGen := m * ((κ + 1) * add + (κ + 1) * add + 10 * w) + m * (dot + add)
+    Enc := d * bitDot + (bitDot + add)
+    Dec := dot + 10 * w + add
   paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
   INDCPA assumes LWE (regime := Regime.regime) with growth(2 ^ (32 * κ))
   proof
     costs
-      KeyGen := .of_forall Gates.keyGen_exact
-      Enc := .of_forall Gates.enc_exact
-      Dec := .of_forall Gates.dec_exact
+      KeyGen := by regev_cost keyGen_work
+      Enc := by regev_cost enc_work
+      Dec := by regev_cost dec_work
     realized := SigabaNeo.Circuit.Direct.Compiler.standard_correct regev Regev.supported Regev.wired
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
@@ -753,6 +760,11 @@ and the [submission tests](../SigabaNeoStd/Tests/Submission/).
   for pure wiring. Each expression has type `SigabaNeo.Size`. Inside this
   block, `κ` means `Size.kappa`, so `Echo := (κ + 1) * 32` states an exact
   formula. A name can also be a string literal, such as `"helper-1"`.
+  Share subexpressions with `let name := expression` before the algorithm
+  rows. Each binding has type `Size` and can use `κ` and earlier bindings.
+  Bindings are local to this block and require no separate proofs. Only
+  algorithm rows are scored. The Regev example uses `ℓ` for ⌈log₂(κ + 2)⌉,
+  `d` for the dimension, `w` for the bit width and `m` for the row count.
   Use `nandParameters := params` for a shared, named environment of
   [rounded dimensions](CIRCUIT.md#rounded-public-dimensions). The default
   is `Circuit.NandParameters.empty`.
