@@ -1,8 +1,79 @@
 # AdvancedCryptography
 
-This package contains obfuscation primitives and a predicate-encryption project.
+This package contains functional encryption, obfuscation primitives and a predicate-encryption
+project.
 Build the core with `lake build` at the repository root, then run `lake build` in this
 directory. The packages share the core's dependencies (`packagesDir = "../.lake/packages"`).
+
+## Functional encryption
+
+Import [`FE`](FE.lean) for `SigabaNeo.Primitives.FE`. A problem supplies `Msg`, `Out` and
+`Func ⊆ Msg → Out` at each security index κ. A `FunctionClass` specifies the encodings of
+function descriptions and their meaning. Randomized
+`setup` produces a public key and a master secret, `enc(mpk, x)` encrypts a message and
+`keyGen(msk, f)` issues a functional key. Keys and ciphertexts are bit strings.
+Deterministic `dec(fsk, f, ct)` receives the description too and should return `f x`.
+
+The problem must fix two independent [`FE.QueryBound`](FE/Params.lean) slots, `pre` and
+`post`. Each counts key requests in its own phase, including repeated requests for the
+same function. A request above the limit makes the adversary inadmissible. The challenge
+starts the post-challenge phase with a fresh count. If there is no challenge, all requests
+count against `pre`.
+
+| Policy | Maximum queries in this phase | Public unary value Q |
+|---|---|---|
+| `.zero` | 0 | 0 |
+| `.apriori q` or `.aprioriConst n` | `q κ` or the constant `n` | The same limit |
+| `.growth t` | `⌊t.bound 0 κ⌋` | 0 |
+
+Every algorithm receives the framed tuple of unary values `(κ, Qpre, Qpost)`.
+The two bound fields are present even when empty. For example,
+[`OnePreKeyFE`](FE/Tests/OnePreKeyFE.lean) permits one key before the challenge and
+none afterwards.
+
+For collusion resistance without an a priori limit supplied to the scheme, use `.growth`.
+Choose a polynomial query bound such as `.growth growth(κ ^ 3)` or allow queries up to
+the security target with `.growth growth(2 ^ κ)`. The game enforces the specified bound
+at zero slack in each phase. [`GrowingPostKeysFE`](FE/Tests/GrowingPostKeysFE.lean)
+permits up to `2 ^ κ` requests only after the challenge.
+[`QuarticFE`](FE/Tests/QuarticFE.lean) permits that many requests in each phase.
+
+* **Correctness** bounds the decryption error for an adversary-chosen pair `(x, f)` by
+  `1 / correctness.t` in the [asymptotic DSL sense](../docs/DSL.md#51-forms).
+* **Adaptive IND-CPA security** uses the single-challenge game of Boneh, Sahai and Waters
+  (2011). The adversary sees the public key and can request keys before and after its
+  challenge. The challenge checks every previously requested function on both messages.
+  Each later key request checks the stored pair. A disagreement makes the adversary
+  inadmissible. The challenge returns an encryption of the left or right message.
+  `DecisionHard` compares adversary cost with squared distinguishing advantage at
+  `indistinguishability.t`. The game allows any pair in the message space. Choose a
+  fixed-width encoding when the scheme reveals message length.
+* **Sublinear compactness** bounds both the encryption program's cost (including oracle
+  charges) and the bit length of every ciphertext obtainable by running setup and then
+  encryption with its public key and shared oracle history. A single natural constant
+  `c` works for every κ, message and supported outcome. The bound is
+  `c · (κ + Qpre + Qpost + |bits x| + 1)^d · (S(κ) + 1)^γ`, with `0 ≤ γ < 1`.
+  Only a priori limits increase the polynomial overhead. The added one keeps the
+  factor positive even for zero-bit descriptions.
+
+Encryption has no function input. For classes of mixed sizes, `S(κ)` is the maximum
+encoded description length (`bitWidth (Func κ).Desc`), so adding a short description
+does not shrink the budget. Use a bounded description space at each κ. The natural-number
+supremum used by `bitWidth` returns zero for an unbounded set of lengths.
+
+For polynomial-size classes, fix both `sublinearCompactness.γ` and `sublinearCompactness.d`.
+Choose them so the entire bound, including the a priori limits, grows more slowly
+than `S` if strict savings are intended.
+For instance, [`QuarticFE`](FE/Tests/QuarticFE.lean) has one-bit messages,
+`S(κ) = (κ + 2)^4 − 1`, `γ = 1/2` and `d = 1`, giving exactly `c · (κ + 2)^3`.
+Allowing `d = 2` would already permit linear cost in `S`. A problem can leave either
+exponent open with `:= ?` when any fixed choice suffices, for example with polynomial
+message lengths, polynomial a priori limits and superpolynomial `S`.
+
+[`FE.Lemmas`](FE/Lemmas.lean) supplies a plain-model pointwise correctness rule and
+compactness characterizations with and without external oracles. The
+[tests](FE/Tests/FE.lean) check the generated games and resource bounds. The example
+problem leaves the implementation open.
 
 ## Obfuscation
 

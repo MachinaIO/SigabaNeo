@@ -1,4 +1,5 @@
 import SigabaNeoStd.Primitives.PredicateEncryption
+import FE
 import Obfuscation.IdealObfuscation
 import Obfuscation.StrongXiO
 import PE.GrowingBranchingPE
