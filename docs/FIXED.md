@@ -113,8 +113,9 @@ natural number encoded by the joint coin tape as r. The `exact` field proves
 agreement for every input and tape. `Page.distribution` then proves equality
 of joint output laws. Review mathematical conventions and Lean instances used
 by overloaded symbols along with the displayed equations. TeX layout itself is
-outside the Lean kernel. `Subcircuit.Refines` states the future kernel contract on
-all inputs and tapes. There is no PTX checker in this change.
+outside the Lean kernel. `Subcircuit.Refines` states the kernel contract on
+all inputs and tapes. [The CUDA library](GPU.md) connects it to decoded PTX,
+typed readback and equality of the joint output laws.
 
 ## Machine boundary
 

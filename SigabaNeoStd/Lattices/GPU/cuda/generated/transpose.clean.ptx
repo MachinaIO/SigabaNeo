@@ -1,0 +1,56 @@
+.version 9.1
+.target sm_80
+.address_size 64
+.visible .entry tfhe_transpose(
+	.param .u64 tfhe_transpose_param_0,
+	.param .u64 tfhe_transpose_param_1,
+	.param .u64 tfhe_transpose_param_2,
+	.param .u64 tfhe_transpose_param_3,
+	.param .u64 tfhe_transpose_param_4,
+	.param .u64 tfhe_transpose_param_5
+)
+{
+	.reg .pred 	%p<6>;
+	.reg .b64 	%rd<32>;
+	ld.param.u64 	%rd8, [tfhe_transpose_param_0];
+	ld.param.u64 	%rd6, [tfhe_transpose_param_1];
+	ld.param.u64 	%rd7, [tfhe_transpose_param_2];
+	cvta.to.global.u64 	%rd9, %rd8;
+	ld.global.u64 	%rd1, [%rd9];
+	setp.eq.s64 	%p1, %rd1, 0;
+	@%p1 bra 	$L__BB0_3;
+	cvta.to.global.u64 	%rd11, %rd6;
+	ld.global.u64 	%rd12, [%rd11];
+	mov.u64 	%rd31, 0;
+	cvta.to.global.u64 	%rd13, %rd7;
+	ld.global.u64 	%rd14, [%rd13];
+	cvta.to.global.u64 	%rd2, %rd14;
+	cvta.to.global.u64 	%rd3, %rd12;
+$L__BB0_2:
+	.pragma "nounroll";
+	and.b64  	%rd15, %rd31, 1;
+	setp.eq.b64 	%p2, %rd15, 1;
+	selp.b64 	%rd16, 79873, 65537, %p2;
+	shl.b64 	%rd17, %rd31, 1;
+	and.b64  	%rd18, %rd17, 2;
+	sub.s64 	%rd19, %rd1, %rd31;
+	add.s64 	%rd20, %rd19, %rd18;
+	setp.lt.u64 	%p3, %rd31, 2;
+	selp.b64 	%rd21, %rd31, %rd20, %p3;
+	shl.b64 	%rd22, %rd21, 3;
+	add.s64 	%rd23, %rd3, %rd22;
+	ld.global.u64 	%rd24, [%rd23];
+	setp.eq.s64 	%p4, %rd24, 0;
+	selp.b64 	%rd25, 0, %rd16, %p4;
+	max.u64 	%rd26, %rd25, %rd24;
+	sub.s64 	%rd27, %rd26, %rd24;
+	selp.b64 	%rd28, %rd24, %rd27, %p3;
+	shl.b64 	%rd29, %rd31, 3;
+	add.s64 	%rd30, %rd2, %rd29;
+	st.global.u64 	[%rd30], %rd28;
+	add.s64 	%rd31, %rd31, 1;
+	setp.lt.u64 	%p5, %rd31, %rd1;
+	@%p5 bra 	$L__BB0_2;
+$L__BB0_3:
+	ret;
+}

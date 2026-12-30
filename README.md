@@ -317,6 +317,7 @@ An optional documentation skill is available at [plugin/skills/sigaba/SKILL.md](
 | Primitives, assumptions & costs | [Primitives](docs/PRIMITIVES.md), [Assumptions](docs/ASSUMPTIONS.md), [Asymptotics](docs/ASYMPTOTIC.md), [Standings](SigabaNeo/Standings.lean) |
 | Implementation circuits, programs, cost & Component diffs | [Circuits](docs/CIRCUIT.md), [schoolbook vs NTT](SigabaNeoStd/Circuit/Examples/PolyMul.lean), `sigaba circuit report` |
 | NAND circuits, subcircuits and machine games | [Fixed circuits](docs/FIXED.md) |
+| CUDA implementations of lattice subcircuits and PTX replay | [GPU verification](docs/GPU.md) |
 | Mathematical presentations | [Author and check a paper](docs/PAPER.md), [SigabaNeoLatex](SigabaNeoLatex.lean), [checked formula language](SigabaNeo/Trusted/Paper.lean) |
 | Standard library & implementations | [SigabaNeoStd](SigabaNeoStd.lean), [Regev one-bit PKE](SigabaNeoStd/Lattices/PKE/Regev.lean), [ExpLUT predicate encryption](AdvancedCryptography/README.md) |
 | Verification & trust boundary | [Verification guide](docs/VERIFICATION.md), [Design](docs/DESIGN.md), [pinned dependencies](docs/M0.md), [benchmarks](docs/LEARNING.md) |

@@ -1,0 +1,47 @@
+.version 9.1
+.target sm_80
+.address_size 64
+.visible .entry bgv_rns_centered_lift_mod(
+	.param .u64 bgv_rns_centered_lift_mod_param_0,
+	.param .u64 bgv_rns_centered_lift_mod_param_1,
+	.param .u64 bgv_rns_centered_lift_mod_param_2,
+	.param .u64 bgv_rns_centered_lift_mod_param_3,
+	.param .u64 bgv_rns_centered_lift_mod_param_4,
+	.param .u64 bgv_rns_centered_lift_mod_param_5
+)
+{
+	.reg .pred 	%p<4>;
+	.reg .b64 	%rd<29>;
+	ld.param.u64 	%rd15, [bgv_rns_centered_lift_mod_param_0];
+	ld.param.u64 	%rd13, [bgv_rns_centered_lift_mod_param_1];
+	ld.param.u64 	%rd14, [bgv_rns_centered_lift_mod_param_2];
+	cvta.to.global.u64 	%rd1, %rd15;
+	ld.global.u64 	%rd2, [%rd1+8];
+	ld.global.u64 	%rd3, [%rd1];
+	setp.eq.s64 	%p1, %rd3, 0;
+	@%p1 bra 	$L__BB0_3;
+	cvta.to.global.u64 	%rd17, %rd13;
+	ld.global.u64 	%rd18, [%rd17];
+	mov.u64 	%rd28, 0;
+	cvta.to.global.u64 	%rd19, %rd14;
+	ld.global.u64 	%rd20, [%rd19];
+	ld.global.u64 	%rd21, [%rd1+16];
+	sub.s64 	%rd4, %rd21, %rd2;
+	cvta.to.global.u64 	%rd26, %rd20;
+	cvta.to.global.u64 	%rd27, %rd18;
+$L__BB0_2:
+	.pragma "nounroll";
+	ld.global.u64 	%rd22, [%rd27];
+	shl.b64 	%rd23, %rd22, 1;
+	setp.lt.u64 	%p2, %rd23, %rd2;
+	selp.b64 	%rd24, 0, %rd4, %p2;
+	add.s64 	%rd25, %rd22, %rd24;
+	st.global.u64 	[%rd26], %rd25;
+	add.s64 	%rd27, %rd27, 8;
+	add.s64 	%rd26, %rd26, 8;
+	add.s64 	%rd28, %rd28, 1;
+	setp.lt.u64 	%p3, %rd28, %rd3;
+	@%p3 bra 	$L__BB0_2;
+$L__BB0_3:
+	ret;
+}

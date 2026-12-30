@@ -1,0 +1,149 @@
+.version 9.1
+.target sm_80
+.address_size 64
+.visible .entry bgv_rns_negacyclic_mul(
+	.param .u64 bgv_rns_negacyclic_mul_param_0,
+	.param .u64 bgv_rns_negacyclic_mul_param_1,
+	.param .u64 bgv_rns_negacyclic_mul_param_2,
+	.param .u64 bgv_rns_negacyclic_mul_param_3,
+	.param .u64 bgv_rns_negacyclic_mul_param_4,
+	.param .u64 bgv_rns_negacyclic_mul_param_5
+)
+{
+	.reg .pred 	%p<25>;
+	.reg .b32 	%r<3>;
+	.reg .b64 	%rd<108>;
+	ld.param.u64 	%rd30, [bgv_rns_negacyclic_mul_param_0];
+	ld.param.u64 	%rd28, [bgv_rns_negacyclic_mul_param_1];
+	ld.param.u64 	%rd29, [bgv_rns_negacyclic_mul_param_2];
+	cvta.to.global.u64 	%rd1, %rd30;
+	ld.global.u64 	%rd2, [%rd1+8];
+	ld.global.u64 	%rd3, [%rd1+16];
+	ld.global.u64 	%rd4, [%rd1+32];
+	ld.global.u64 	%rd5, [%rd1+40];
+	ld.global.u64 	%rd6, [%rd1];
+	setp.eq.s64 	%p1, %rd6, 0;
+	@%p1 bra 	$L__BB0_8;
+	cvta.to.global.u64 	%rd32, %rd28;
+	ld.global.u64 	%rd33, [%rd32];
+	mov.u64 	%rd101, 0;
+	ld.global.u64 	%rd34, [%rd32+16];
+	cvta.to.global.u64 	%rd7, %rd34;
+	cvta.to.global.u64 	%rd35, %rd29;
+	ld.global.u64 	%rd36, [%rd35];
+	ld.global.u64 	%rd37, [%rd1+24];
+	and.b64  	%rd8, %rd37, 63;
+	cvta.to.global.u64 	%rd9, %rd36;
+	cvta.to.global.u64 	%rd10, %rd33;
+	cvt.u32.u64 	%r1, %rd8;
+$L__BB0_2:
+	.pragma "nounroll";
+	mov.u64 	%rd105, 0;
+	add.s64 	%rd40, %rd101, %rd6;
+	shl.b64 	%rd41, %rd40, 3;
+	add.s64 	%rd103, %rd7, %rd41;
+	shl.b64 	%rd42, %rd101, 3;
+	add.s64 	%rd102, %rd7, %rd42;
+	mov.u64 	%rd104, %rd10;
+	mov.u64 	%rd106, %rd105;
+$L__BB0_3:
+	.pragma "nounroll";
+	ld.global.u64 	%rd19, [%rd104];
+	setp.lt.u64 	%p2, %rd101, %rd105;
+	@%p2 bra 	$L__BB0_5;
+	bra.uni 	$L__BB0_4;
+$L__BB0_5:
+	ld.global.u64 	%rd70, [%rd103];
+	mul.hi.u64 	%rd71, %rd19, %rd70;
+	mul.lo.s64 	%rd72, %rd70, %rd19;
+	mul.lo.s64 	%rd73, %rd72, %rd3;
+	mul.lo.s64 	%rd74, %rd71, %rd3;
+	mul.hi.u64 	%rd75, %rd72, %rd3;
+	add.s64 	%rd76, %rd75, %rd74;
+	mul.lo.s64 	%rd77, %rd76, %rd5;
+	mul.hi.u64 	%rd78, %rd76, %rd5;
+	add.s64 	%rd79, %rd77, %rd73;
+	setp.lt.u64 	%p13, %rd79, %rd77;
+	selp.u64 	%rd80, 1, 0, %p13;
+	add.s64 	%rd81, %rd76, %rd78;
+	add.s64 	%rd82, %rd81, %rd80;
+	mul.lo.s64 	%rd83, %rd82, %rd4;
+	mul.hi.u64 	%rd84, %rd82, %rd4;
+	setp.lt.u64 	%p14, %rd73, %rd83;
+	sub.s64 	%rd85, %rd73, %rd83;
+	sub.s64 	%rd86, %rd76, %rd84;
+	selp.b64 	%rd87, -1, 0, %p14;
+	add.s64 	%rd88, %rd86, %rd87;
+	setp.ne.s64 	%p15, %rd88, 0;
+	setp.ge.u64 	%p16, %rd85, %rd4;
+	or.pred  	%p17, %p16, %p15;
+	selp.b64 	%rd89, %rd4, 0, %p17;
+	setp.lt.u64 	%p18, %rd85, %rd89;
+	selp.u64 	%rd90, 1, 0, %p18;
+	sub.s64 	%rd91, %rd85, %rd89;
+	setp.ne.s64 	%p19, %rd88, %rd90;
+	setp.ge.u64 	%p20, %rd91, %rd4;
+	or.pred  	%p21, %p20, %p19;
+	selp.b64 	%rd92, %rd4, 0, %p21;
+	sub.s64 	%rd93, %rd91, %rd92;
+	shr.u64 	%rd94, %rd93, %r1;
+	setp.lt.u64 	%p22, %rd106, %rd94;
+	selp.b64 	%rd95, %rd2, 0, %p22;
+	sub.s64 	%rd96, %rd106, %rd94;
+	add.s64 	%rd106, %rd96, %rd95;
+	bra.uni 	$L__BB0_6;
+$L__BB0_4:
+	ld.global.u64 	%rd43, [%rd102];
+	mul.hi.u64 	%rd44, %rd19, %rd43;
+	mul.lo.s64 	%rd45, %rd43, %rd19;
+	mul.lo.s64 	%rd46, %rd45, %rd3;
+	mul.lo.s64 	%rd47, %rd44, %rd3;
+	mul.hi.u64 	%rd48, %rd45, %rd3;
+	add.s64 	%rd49, %rd48, %rd47;
+	mul.lo.s64 	%rd50, %rd49, %rd5;
+	mul.hi.u64 	%rd51, %rd49, %rd5;
+	add.s64 	%rd52, %rd50, %rd46;
+	setp.lt.u64 	%p3, %rd52, %rd50;
+	selp.u64 	%rd53, 1, 0, %p3;
+	add.s64 	%rd54, %rd49, %rd51;
+	add.s64 	%rd55, %rd54, %rd53;
+	mul.lo.s64 	%rd56, %rd55, %rd4;
+	mul.hi.u64 	%rd57, %rd55, %rd4;
+	setp.lt.u64 	%p4, %rd46, %rd56;
+	sub.s64 	%rd58, %rd46, %rd56;
+	sub.s64 	%rd59, %rd49, %rd57;
+	selp.b64 	%rd60, -1, 0, %p4;
+	add.s64 	%rd61, %rd59, %rd60;
+	setp.ne.s64 	%p5, %rd61, 0;
+	setp.ge.u64 	%p6, %rd58, %rd4;
+	or.pred  	%p7, %p6, %p5;
+	selp.b64 	%rd62, %rd4, 0, %p7;
+	setp.lt.u64 	%p8, %rd58, %rd62;
+	selp.u64 	%rd63, 1, 0, %p8;
+	sub.s64 	%rd64, %rd58, %rd62;
+	setp.ne.s64 	%p9, %rd61, %rd63;
+	setp.ge.u64 	%p10, %rd64, %rd4;
+	or.pred  	%p11, %p10, %p9;
+	selp.b64 	%rd65, %rd4, 0, %p11;
+	sub.s64 	%rd66, %rd64, %rd65;
+	shr.u64 	%rd67, %rd66, %r1;
+	add.s64 	%rd68, %rd67, %rd106;
+	setp.lt.u64 	%p12, %rd68, %rd2;
+	selp.b64 	%rd69, 0, %rd2, %p12;
+	sub.s64 	%rd106, %rd68, %rd69;
+$L__BB0_6:
+	add.s64 	%rd104, %rd104, 8;
+	add.s64 	%rd103, %rd103, -8;
+	add.s64 	%rd102, %rd102, -8;
+	add.s64 	%rd105, %rd105, 1;
+	setp.lt.u64 	%p23, %rd105, %rd6;
+	@%p23 bra 	$L__BB0_3;
+	shl.b64 	%rd99, %rd101, 3;
+	add.s64 	%rd98, %rd9, %rd99;
+	st.global.u64 	[%rd98], %rd106;
+	add.s64 	%rd101, %rd101, 1;
+	setp.lt.u64 	%p24, %rd101, %rd6;
+	@%p24 bra 	$L__BB0_2;
+$L__BB0_8:
+	ret;
+}

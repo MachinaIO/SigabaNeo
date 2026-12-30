@@ -1,0 +1,69 @@
+.version 9.1
+.target sm_80
+.address_size 64
+.visible .entry tfhe_gaussian_sample(
+	.param .u64 tfhe_gaussian_sample_param_0,
+	.param .u64 tfhe_gaussian_sample_param_1,
+	.param .u64 tfhe_gaussian_sample_param_2,
+	.param .u64 tfhe_gaussian_sample_param_3,
+	.param .u64 tfhe_gaussian_sample_param_4,
+	.param .u64 tfhe_gaussian_sample_param_5
+)
+{
+	.reg .pred 	%p<5>;
+	.reg .b32 	%r<5>;
+	.reg .b64 	%rd<44>;
+	ld.param.u64 	%rd17, [tfhe_gaussian_sample_param_0];
+	ld.param.u64 	%rd15, [tfhe_gaussian_sample_param_2];
+	ld.param.u64 	%rd16, [tfhe_gaussian_sample_param_4];
+	cvta.to.global.u64 	%rd1, %rd17;
+	ld.global.u64 	%rd2, [%rd1];
+	setp.eq.s64 	%p1, %rd2, 0;
+	@%p1 bra 	$L__BB0_5;
+	cvta.to.global.u64 	%rd3, %rd16;
+	ld.global.u64 	%rd4, [%rd1+8];
+	mov.u64 	%rd40, 0;
+	cvta.to.global.u64 	%rd19, %rd15;
+	ld.global.u64 	%rd20, [%rd19];
+	cvta.to.global.u64 	%rd5, %rd20;
+$L__BB0_2:
+	.pragma "nounroll";
+	mul.lo.s64 	%rd42, %rd40, 258;
+	mov.u64 	%rd41, 129;
+	mov.u64 	%rd43, %rd41;
+$L__BB0_3:
+	.pragma "nounroll";
+	shr.u64 	%rd23, %rd42, 3;
+	add.s64 	%rd24, %rd3, %rd23;
+	ld.global.u8 	%rd25, [%rd24];
+	cvt.u32.u64 	%r1, %rd42;
+	and.b32  	%r2, %r1, 7;
+	shr.u64 	%rd26, %rd25, %r2;
+	and.b64  	%rd27, %rd26, 1;
+	add.s64 	%rd28, %rd27, %rd43;
+	add.s64 	%rd29, %rd42, 129;
+	shr.u64 	%rd30, %rd29, 3;
+	add.s64 	%rd31, %rd3, %rd30;
+	ld.global.u8 	%rd32, [%rd31];
+	cvt.u32.u64 	%r3, %rd29;
+	and.b32  	%r4, %r3, 7;
+	shr.u64 	%rd33, %rd32, %r4;
+	and.b64  	%rd34, %rd33, 1;
+	sub.s64 	%rd43, %rd28, %rd34;
+	add.s64 	%rd42, %rd42, 1;
+	add.s64 	%rd41, %rd41, -1;
+	setp.ne.s64 	%p2, %rd41, 0;
+	@%p2 bra 	$L__BB0_3;
+	setp.lt.u64 	%p3, %rd43, 129;
+	selp.b64 	%rd35, %rd4, 0, %p3;
+	add.s64 	%rd36, %rd43, %rd35;
+	add.s64 	%rd37, %rd36, -129;
+	shl.b64 	%rd38, %rd40, 3;
+	add.s64 	%rd39, %rd5, %rd38;
+	st.global.u64 	[%rd39], %rd37;
+	add.s64 	%rd40, %rd40, 1;
+	setp.lt.u64 	%p4, %rd40, %rd2;
+	@%p4 bra 	$L__BB0_2;
+$L__BB0_5:
+	ret;
+}

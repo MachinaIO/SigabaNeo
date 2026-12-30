@@ -1,0 +1,1147 @@
+{
+  "repository": "https://github.com/MachinaIO/mxx",
+  "sources": {
+    "lattice_ir_abi_v1.cu": {
+      "commit": "3f183da88fa25da2e48ae7aa663cdf12973c315c",
+      "source": "irs/lattice-ir/cuda/lattice_ir_abi_v1.cu",
+      "sha256": "ec77d5dec0afc73237bb999a4d5ae4fd8391a8340ec6500bd8de25fee10a43c5",
+      "fragments": [
+        "// Shared LatticeIR ABI v1 RNS and matrix kernels extracted from mxx.\n",
+        [
+          "irs/lattice-ir/cuda/lattice_ir_abi_v1.cu",
+          3,
+          272
+        ],
+        [
+          "irs/lattice-ir/cuda/lattice_ir_abi_v1.cu",
+          361,
+          362
+        ],
+        "// RNS basis extension (one source limb per digit, N = 8192).\n",
+        [
+          "irs/lattice-ir/cuda/lattice_ir_abi_v1.cu",
+          413,
+          588
+        ],
+        "// Paired row dot product over RNS evaluation slots.\n",
+        [
+          "irs/lattice-ir/cuda/lattice_ir_abi_v1.cu",
+          592,
+          635
+        ],
+        "// RNS basis reduction with an optional addend, N = 8192.\n",
+        [
+          "irs/lattice-ir/cuda/lattice_ir_abi_v1.cu",
+          639,
+          820
+        ],
+        [
+          "irs/lattice-ir/cuda/lattice_ir_abi_v1.cu",
+          1075,
+          1107
+        ]
+      ]
+    },
+    "ops/word_common.cuh": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/tfhe/cuda/ops/word_common.cuh",
+      "sha256": "22534fbe6a0acc0b9959cfae451b89ed951eed8dcb6063b77c2d372db676f171"
+    },
+    "ops/pack_poly_coeffs.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/tfhe/cuda/ops/pack_poly_coeffs.cu",
+      "sha256": "80a69c57cc61d8285a7bbc8f1ee930ecc55870d9071693495b2fe167560b8638"
+    },
+    "ops/modulus_switch.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/tfhe/cuda/ops/modulus_switch.cu",
+      "sha256": "356ac9680c9a0a1901605b92f5ae5cf986116f6008d797c024db40937f5b8f2c"
+    },
+    "ops/inner_product.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/tfhe/cuda/ops/inner_product.cu",
+      "sha256": "2162a906aee9b00c7e382080fa7202967c9b368e74786cc38057d2382005a1d0"
+    },
+    "ops/transpose.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/tfhe/cuda/ops/transpose.cu",
+      "sha256": "689c93b9ac3a9268ee162f38de2d1259703beb8fcc4a4fcf5855a6bd0e879a0e"
+    },
+    "ops/extract.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/tfhe/cuda/ops/extract.cu",
+      "sha256": "2235c2a3fcd398210268944a96e30c82fde330a484b2b5d37e9fe8eb5c3c6e59"
+    },
+    "ops/gadget_decompose.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/tfhe/cuda/ops/gadget_decompose.cu",
+      "sha256": "b432cf6a425f8562a949b5bab395f736c38ef9b8ced214e0aa70774f582a2bef"
+    },
+    "ops/multiply_monomial.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/tfhe/cuda/ops/multiply_monomial.cu",
+      "sha256": "c9cc6b4b106b12ce67fc6c81302b71924b29e1f56b2c91d5020c468d053f5963"
+    },
+    "ops/row_select_sum.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/tfhe/cuda/ops/row_select_sum.cu",
+      "sha256": "cb6ecf944601b1dbdd7bad67350d77b70b9b6de287279ce40da421816db29d98"
+    },
+    "ops/matrix_mul.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/tfhe/cuda/ops/matrix_mul.cu",
+      "sha256": "66a96762b11de1bfc56dbf3a259e1c18143f8774e50673170d47f813352a4a0b"
+    },
+    "ops/gaussian_sample.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/tfhe/cuda/ops/gaussian_sample.cu",
+      "sha256": "80a10488477b90244c1f8ef79ad1a3f7264c20a35a00b066d5763bb00fbdc3b3"
+    },
+    "bgv_common.cuh": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/bgv/cuda/bgv_common.cuh",
+      "sha256": "3ac4f6c5ad1e85a89743a8758e88de3c7238b3de215f2e250221cc6740247eb4"
+    },
+    "ops/rns_scale.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/bgv/cuda/ops/rns_scale.cu",
+      "sha256": "e9428ab99839dc46eae4119d3d4a7920ac038864c43105763f144e401adc01f1"
+    },
+    "ops/rns_negacyclic_mul.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/bgv/cuda/ops/rns_negacyclic_mul.cu",
+      "sha256": "a9bcb61c0579586ffb33b23f71ee0bbcb89fe92298244894c66ec3eb4171d4b9"
+    },
+    "ops/rns_base_lift.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/bgv/cuda/ops/rns_base_lift.cu",
+      "sha256": "cd1959dc22082f19561c65170417a7746f6360cb870030a614803d3ec128e584"
+    },
+    "ops/rns_centered_lift_mod.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/bgv/cuda/ops/rns_centered_lift_mod.cu",
+      "sha256": "97bd8401eae999dccd4e753bc2c62a759a2d1883e3df0d505fc39385ac8b6d00"
+    },
+    "ops/rns_mod_down_limb.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/bgv/cuda/ops/rns_mod_down_limb.cu",
+      "sha256": "40614624be957ef15246b92311c66c121eaeb5a2acfd6204841193d67fc53ce2"
+    },
+    "ops/rns_decode_2limb.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/bgv/cuda/ops/rns_decode_2limb.cu",
+      "sha256": "e3ebcee38ae4871550446b2535bc2abf8b24a5ad0932a9a385883f9f7df26f53"
+    },
+    "ops/rns_select.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/bgv/cuda/ops/rns_select.cu",
+      "sha256": "25913453d64a069f83df4eedca1cffb346dffa7a61849525d822f6e180bf5290"
+    },
+    "ops/rns_cbd_sample.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/bgv/cuda/ops/rns_cbd_sample.cu",
+      "sha256": "c7a4ea9aabc9dc1c1c0db268272f8cfc07782b5a78b6661d30ae92aff102c450"
+    },
+    "ops/rns_uniform_sample.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/bgv/cuda/ops/rns_uniform_sample.cu",
+      "sha256": "b84e8b77836bc7b3ceec76e4bec2b2ff8b8a3d8ce4d439a6a7aa25369a34df30"
+    },
+    "coin_tile.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/tfhe/cuda/coin_tile.cu",
+      "sha256": "76e700400f67d121ae9102b46857682ac895c82532c9d6b6fbecce892dda81aa"
+    },
+    "tfhe_words.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/tfhe/cuda/tfhe_words.cu",
+      "sha256": "33b716b0c4d7e56ca3c915d8f454ee60ee6b6ce6c4b43b823461c9e88fd08bd3"
+    },
+    "tfhe_uniform_residue.cu": {
+      "commit": "4e37b9c3cedf1b4b7252f8b4e21ece073ca9453a",
+      "source": "schemes/fhe/tfhe/cuda/tfhe_uniform_residue.cu",
+      "sha256": "875bfa59365f1a4a2101c1018ccddb777b20f711e09059349f747bf6aa9323c9"
+    },
+    "automorphism/ring.cuh": {
+      "commit": "3f183da88fa25da2e48ae7aa663cdf12973c315c",
+      "source": "schemes/pe/explut/cuda/ring.cuh",
+      "sha256": "70fe8b81c3d68564e0098ba4fc889b90f2a45e922e046d99013390965a840007"
+    },
+    "automorphism/slots.cuh": {
+      "commit": "3f183da88fa25da2e48ae7aa663cdf12973c315c",
+      "source": "schemes/pe/explut/cuda/slots.cuh",
+      "sha256": "b4fa97f18d6be9b9d6c4bb8bcf693e0a6b7687afa001838d0fa046940dcda1f3"
+    },
+    "automorphism/automorphism.cu": {
+      "adapterFor": "automorphism/ring.cuh",
+      "sha256": "2324ee17fa9f93e6334bd907a6c296fa47227e1606496d567d4aa1ba439034e4"
+    },
+    "native/matrix.cuh": {
+      "commit": "474fd52a4a488f9ada5a2190889ebfa5bafbd3fb",
+      "fragments": [
+        "#pragma once\n#include <stdint.h>\n#include <stddef.h>\n\n",
+        [
+          "crates/backends/gpu/include/SubgraphKernel.h",
+          22,
+          33
+        ],
+        "\n",
+        [
+          "crates/backends/gpu/src/matrix/MatrixNTT.cu",
+          57,
+          85
+        ]
+      ],
+      "sha256": "2ef641632a923532a51776288a4624e05acb89edc60f8fcd4e980903eb1aabd1"
+    },
+    "native/copy.cu": {
+      "commit": "474fd52a4a488f9ada5a2190889ebfa5bafbd3fb",
+      "fragments": [
+        "#include \"matrix.cuh\"\n\n",
+        [
+          "crates/backends/gpu/src/matrix/MatrixNTT.cu",
+          133,
+          133
+        ],
+        "\nextern \"C\" {\n",
+        [
+          "crates/backends/gpu/src/matrix/MatrixNTT.cu",
+          660,
+          681
+        ],
+        "}\n"
+      ],
+      "sha256": "953663ad0c11ae532bc256bca165c1927646a1c722fd8b5d42a778182c7be87b"
+    },
+    "native/project.cuh": {
+      "commit": "474fd52a4a488f9ada5a2190889ebfa5bafbd3fb",
+      "fragments": [
+        "#include \"matrix.cuh\"\n\n",
+        [
+          "crates/backends/gpu/src/matrix/MatrixUtils.cu",
+          403,
+          414
+        ],
+        "\n",
+        [
+          "crates/backends/gpu/src/matrix/MatrixCrt.cu",
+          52,
+          52
+        ],
+        [
+          "crates/backends/gpu/src/matrix/MatrixCrt.cu",
+          78,
+          104
+        ],
+        [
+          "crates/backends/gpu/src/matrix/MatrixCrt.cu",
+          112,
+          160
+        ],
+        [
+          "crates/backends/gpu/src/matrix/MatrixCrt.cu",
+          748,
+          846
+        ]
+      ],
+      "sha256": "a0486d5f7b9ad578a97f91798c4da0fc9de331b760f1d9aa827f7d0635683224"
+    },
+    "native/project32.cu": {
+      "commit": "474fd52a4a488f9ada5a2190889ebfa5bafbd3fb",
+      "fragments": [
+        "#include \"project.cuh\"\n\ntemplate __global__ void raw_modulus_conversion_rows_kernel<uint32_t>(RawCrtSources, RawCrtSources, const ModulusConversionMetadata*, size_t, size_t, size_t, size_t, bool);\n"
+      ],
+      "sha256": "5faa9ad18ce416bc7c0ce5281927f64ffd4060de4bd1e3582f329e9c0875bc63"
+    },
+    "native/project64.cu": {
+      "commit": "474fd52a4a488f9ada5a2190889ebfa5bafbd3fb",
+      "fragments": [
+        "#include \"project.cuh\"\n\ntemplate __global__ void raw_modulus_conversion_rows_kernel<uint64_t>(RawCrtSources, RawCrtSources, const ModulusConversionMetadata*, size_t, size_t, size_t, size_t, bool);\n"
+      ],
+      "sha256": "3b3c802f266f047ffb089d46fddbf283d2f743f81fb4aef6914279b1ded09f2c"
+    },
+    "pe/explut_coin.cu": {
+      "commit": "d71b6cdfabae6c5e3caf8f5618aa10cc85593fff",
+      "source": "schemes/pe/explut/cuda/coin_tile.cu",
+      "sha256": "d7850c7bce372718423b3364ae795d2d290688b5f6c3a9ff1fef8110dfeb1956"
+    },
+    "pe/explut_digit.cu": {
+      "commit": "d71b6cdfabae6c5e3caf8f5618aa10cc85593fff",
+      "source": "schemes/pe/explut/cuda/digit_tile.cu",
+      "sha256": "cde87bbd7080b1af308d2226c9e3a9762c900fee45785ff249402847d13e5bdb"
+    },
+    "native/gather.cu": {
+      "commit": "474fd52a4a488f9ada5a2190889ebfa5bafbd3fb",
+      "fragments": [
+        "#include \"matrix.cuh\"\n\n",
+        [
+          "crates/backends/gpu/src/matrix/MatrixNTT.cu",
+          133,
+          133
+        ],
+        "\nextern \"C\" {\n",
+        [
+          "crates/backends/gpu/src/matrix/MatrixNTT.cu",
+          136,
+          141
+        ],
+        "\n",
+        [
+          "crates/backends/gpu/src/matrix/MatrixNTT.cu",
+          1309,
+          1325
+        ],
+        "}\n"
+      ],
+      "sha256": "153831bd5fe929b69ba0d71056f54048548211cde1c43292a53398e2f9bf3069"
+    }
+  },
+  "modules": [
+    {
+      "artifact": "Lattice",
+      "source": "lattice_ir_abi_v1.cu",
+      "flags": [
+        "-arch=sm_89",
+        "-O3",
+        "--std=c++17",
+        "-frandom-seed=1"
+      ],
+      "sha256": "f089e84bfadaa04e9cfcaa8721daaa016f00e4f9b8c6cf3d420f78b2d44b84bb",
+      "entries": [
+        {
+          "opId": "mxx.block_mod_switch",
+          "symbol": "mxx_rns_mod_down_64"
+        },
+        {
+          "opId": "mxx.matrix_add_rns64",
+          "symbol": "mxx_matrix_add_rns64",
+          "irId": "mxx.matrix_add",
+          "standalone": "MatrixAdd"
+        },
+        {
+          "opId": "mxx.matrix_neg_rns64",
+          "symbol": "mxx_matrix_neg_rns64",
+          "irId": "mxx.matrix_neg",
+          "standalone": "MatrixNeg"
+        },
+        {
+          "opId": "mxx.matrix_sub_rns64",
+          "symbol": "mxx_matrix_sub_rns64",
+          "irId": "mxx.matrix_sub",
+          "standalone": "MatrixSub"
+        },
+        {
+          "opId": "mxx.rns_mod_down",
+          "symbol": "mxx_rns_mod_down_64",
+          "standalone": "TableModDown"
+        },
+        {
+          "opId": "mxx.rns_mod_down_p1",
+          "symbol": "mxx_rns_mod_down_p1_64"
+        },
+        {
+          "opId": "mxx.rns_mod_down_p2",
+          "symbol": "mxx_rns_mod_down_p2_64"
+        },
+        {
+          "opId": "mxx.rns_mod_down_p3",
+          "symbol": "mxx_rns_mod_down_p3_64"
+        },
+        {
+          "opId": "mxx.rns_mod_down_p4",
+          "symbol": "mxx_rns_mod_down_p4_64"
+        },
+        {
+          "opId": "mxx.rns_mod_up",
+          "symbol": "mxx_rns_mod_up_64",
+          "standalone": "TableModUp"
+        },
+        {
+          "opId": "mxx.rns_mod_up_p1",
+          "symbol": "mxx_rns_mod_up_p1_64"
+        },
+        {
+          "opId": "mxx.rns_mod_up_p2",
+          "symbol": "mxx_rns_mod_up_p2_64"
+        },
+        {
+          "opId": "mxx.rns_mod_up_p3",
+          "symbol": "mxx_rns_mod_up_p3_64"
+        },
+        {
+          "opId": "mxx.rns_mod_up_p4",
+          "symbol": "mxx_rns_mod_up_p4_64"
+        },
+        {
+          "opId": "mxx.row_dot_product",
+          "symbol": "mxx_bgv_ks_mul_rns64",
+          "standalone": "RowDotProduct"
+        }
+      ]
+    },
+    {
+      "artifact": "PackPolyCoeffs",
+      "source": "ops/pack_poly_coeffs.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "e71bb09e7a9d4e6e871db99cc6f75c6fdcc02ca92ab4e1fbbbb940e0781e8d17",
+      "entries": [
+        {
+          "opId": "mxx.pack_poly_coeffs",
+          "decl": "packPolyCoeffsArt",
+          "symbol": "tfhe_pack_poly_coeffs"
+        }
+      ]
+    },
+    {
+      "artifact": "ModulusSwitch",
+      "source": "ops/modulus_switch.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "20d9ec3150448ef672142e5870fe79fa4170760002c0c3ce53a50c3c0e6ec9df",
+      "entries": [
+        {
+          "opId": "mxx.modulus_switch",
+          "decl": "modulusSwitchArt",
+          "symbol": "tfhe_modulus_switch"
+        }
+      ]
+    },
+    {
+      "artifact": "InnerProduct",
+      "source": "ops/inner_product.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "8bacc705a363357f48f834e2c4393837b511e8967fda5e41d9e04ddb0a5aad6c",
+      "entries": [
+        {
+          "opId": "mxx.inner_product",
+          "decl": "innerProductArt",
+          "symbol": "tfhe_inner_product",
+          "aliases": [
+            "mxx.batch_inner_product"
+          ]
+        }
+      ]
+    },
+    {
+      "artifact": "Transpose",
+      "source": "ops/transpose.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "2c5945d9ef7bf4d117cdf07dfddcdd8af9f26aae286620ca5192325acfa33b1e",
+      "entries": [
+        {
+          "opId": "mxx.transpose",
+          "decl": "transposeArt",
+          "symbol": "tfhe_transpose"
+        }
+      ]
+    },
+    {
+      "artifact": "Extract",
+      "source": "ops/extract.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "42005f67d5bdefe4086a1dfabc20e41f80ab58b2a95ba6a8b17c38f5b2d42407",
+      "entries": [
+        {
+          "opId": "mxx.extract_coefficient",
+          "decl": "extractArt",
+          "symbol": "tfhe_extract",
+          "aliases": [
+            "mxx.slice"
+          ]
+        }
+      ]
+    },
+    {
+      "artifact": "GadgetDecompose",
+      "source": "ops/gadget_decompose.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "ced538d20c58588f5dfed142c8cac2051ace0e64f3af676d8ff826a283aab05b",
+      "entries": [
+        {
+          "opId": "mxx.gadget_decompose",
+          "decl": "gadgetDecomposeArt",
+          "symbol": "tfhe_gadget_decompose"
+        }
+      ]
+    },
+    {
+      "artifact": "MultiplyMonomial",
+      "source": "ops/multiply_monomial.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "3e90289abb393c8a0371a5e900437231ee01eb3d67343383132686f4ea788f4c",
+      "entries": [
+        {
+          "opId": "mxx.multiply_monomial",
+          "decl": "multiplyMonomialArt",
+          "symbol": "tfhe_multiply_monomial"
+        }
+      ]
+    },
+    {
+      "artifact": "RowSelectSum",
+      "source": "ops/row_select_sum.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "ef0b0681ef490b2a8a679dac61dee85c668eea8a6ab057d593daecc5c529dafc",
+      "entries": [
+        {
+          "opId": "mxx.row_select_sum",
+          "decl": "rowSelectSumArt",
+          "symbol": "tfhe_row_select_sum"
+        }
+      ]
+    },
+    {
+      "artifact": "MatrixMul",
+      "source": "ops/matrix_mul.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "d6b624cfc754bbadad8c62dc54a064ff934e98ebe3bfd26ab33ddbf3b63ce81d",
+      "entries": [
+        {
+          "opId": "mxx.matrix_mul",
+          "decl": "matrixMulArt",
+          "symbol": "tfhe_matrix_mul"
+        }
+      ]
+    },
+    {
+      "artifact": "GaussianSample",
+      "source": "ops/gaussian_sample.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "b6117ac6141d680071f0de7e025b0fd23ad33a5e4be7aa34b85e712d16061033",
+      "entries": [
+        {
+          "opId": "mxx.gaussian_sample",
+          "decl": "gaussianSampleArt",
+          "symbol": "tfhe_gaussian_sample"
+        }
+      ]
+    },
+    {
+      "artifact": "RnsScale",
+      "source": "ops/rns_scale.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "d7d92d56fd48cdb8de6c1b437cb86d8287e632d8fb71bed0516384b60f510e1c",
+      "entries": [
+        {
+          "opId": "mxx.rns_scale",
+          "decl": "rnsScaleArt",
+          "symbol": "bgv_rns_scale"
+        }
+      ]
+    },
+    {
+      "artifact": "RnsNegacyclicMul",
+      "source": "ops/rns_negacyclic_mul.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "6b96d0d898aebc9da59adcad5f0b23480dc7ecad97218e0c368c128ce6e0e429",
+      "entries": [
+        {
+          "opId": "mxx.rns_negacyclic_mul",
+          "decl": "rnsNegacyclicMulArt",
+          "symbol": "bgv_rns_negacyclic_mul"
+        }
+      ]
+    },
+    {
+      "artifact": "RnsBaseLift",
+      "source": "ops/rns_base_lift.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "623429f900b27eac7660d11f12408d1bdbb62c37907fc69d29fd045af5b68f10",
+      "entries": [
+        {
+          "opId": "mxx.rns_base_lift",
+          "decl": "rnsBaseLiftArt",
+          "symbol": "bgv_rns_base_lift"
+        }
+      ]
+    },
+    {
+      "artifact": "RnsCenteredLiftMod",
+      "source": "ops/rns_centered_lift_mod.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "53d63b461bc2c33417bc526a132ee14a5ed0774ac07b95a07187b029aa005baa",
+      "entries": [
+        {
+          "opId": "mxx.rns_centered_lift_mod",
+          "decl": "rnsCenteredLiftModArt",
+          "symbol": "bgv_rns_centered_lift_mod"
+        }
+      ]
+    },
+    {
+      "artifact": "RnsModDownLimb",
+      "source": "ops/rns_mod_down_limb.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "b7ec58ce4a13c6deeb680f2622488f56f7c549c87ea44d7ed72edca10b95a62c",
+      "entries": [
+        {
+          "opId": "mxx.rns_mod_down_limb",
+          "decl": "rnsModDownLimbArt",
+          "symbol": "bgv_rns_mod_down_limb"
+        }
+      ]
+    },
+    {
+      "artifact": "RnsDecode2Limb",
+      "source": "ops/rns_decode_2limb.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "e827f7af9e51b81ccc1f3806ba3f6ea3657d023e474b89211f75f9d1f67f2c94",
+      "entries": [
+        {
+          "opId": "mxx.rns_decode_2limb",
+          "decl": "rnsDecode2LimbArt",
+          "symbol": "bgv_rns_decode_2limb"
+        }
+      ]
+    },
+    {
+      "artifact": "RnsSelect",
+      "source": "ops/rns_select.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "f511253eb4b0e425034370f1272d2bd67bb0e3ace3410700fabca2c108b34ce8",
+      "entries": [
+        {
+          "opId": "mxx.rns_select",
+          "decl": "rnsSelectArt",
+          "symbol": "bgv_rns_select"
+        }
+      ]
+    },
+    {
+      "artifact": "RnsCbdSample",
+      "source": "ops/rns_cbd_sample.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "c36eaaa5315d35dbcd32d9abd9178cc92afab90a6bb31ee40afcb53d091190e8",
+      "entries": [
+        {
+          "opId": "mxx.rns_cbd_sample",
+          "decl": "rnsCbdSampleArt",
+          "symbol": "bgv_rns_cbd_sample"
+        }
+      ]
+    },
+    {
+      "artifact": "RnsUniformSample",
+      "source": "ops/rns_uniform_sample.cu",
+      "flags": [
+        "-arch=sm_80",
+        "-O2"
+      ],
+      "sha256": "361d8e9fe9dc05e892eca4b7ae615e70a36027923af7c3efca3a12b41ff923a7",
+      "entries": [
+        {
+          "opId": "mxx.rns_uniform_sample",
+          "decl": "rnsUniformSampleArt",
+          "symbol": "bgv_rns_uniform_sample"
+        }
+      ]
+    },
+    {
+      "source": "coin_tile.cu",
+      "flags": [
+        "-arch=sm_80"
+      ],
+      "artifact": "CoinTile",
+      "sha256": "e3867a4311bf3476b34d4db581ee373150a0ac8166371b5075b14aabda42ad58",
+      "entries": [
+        {
+          "opId": "mxx.uniform_interval_sample",
+          "symbol": "tfhe_coin_tile",
+          "decl": "coinTileArt"
+        }
+      ],
+      "ptxLiteral": "schemes/fhe/tfhe/equiv/TfheCoinPTX.lean"
+    },
+    {
+      "source": "tfhe_words.cu",
+      "flags": [
+        "-arch=sm_80"
+      ],
+      "artifact": "PaddedWords",
+      "sha256": "87945dbff51c6c13c72e69ea1f862fa32935e997de4c21dcd38e2c0136a090dd",
+      "entries": [
+        {
+          "opId": "mxx.threshold_decode",
+          "symbol": "tfhe_threshold",
+          "standalone": "Threshold"
+        },
+        {
+          "opId": "mxx.lift_to_const_poly",
+          "symbol": "tfhe_lift",
+          "standalone": "Lift"
+        }
+      ],
+      "ptxLiteral": "schemes/fhe/tfhe/equiv/TfheWordSource.lean"
+    },
+    {
+      "source": "tfhe_uniform_residue.cu",
+      "flags": [
+        "-arch=sm_80"
+      ],
+      "artifact": "UniformResidue",
+      "sha256": "851ed207177a06f4b20fea05db2c29690cf1c4fdc68cc715ccb57445ea26edb0",
+      "entries": [
+        {
+          "opId": "mxx.uniform_residue_sample",
+          "symbol": "tfhe_uniform_residue",
+          "decl": "uniformResidueArt"
+        }
+      ],
+      "trimFinalBlank": true
+    },
+    {
+      "source": "automorphism/automorphism.cu",
+      "flags": [
+        "-arch=sm_89",
+        "-O3"
+      ],
+      "artifact": "Automorphism",
+      "sha256": "ce663e1e82ba2f5acc4860fe2c573b36e035e1fa6575f3c036e76161fce447ca",
+      "entries": [
+        {
+          "opId": "mxx.ring_automorphism",
+          "symbol": "mxx_ring_automorphism",
+          "decl": "automorphismArt"
+        }
+      ]
+    },
+    {
+      "artifact": "CopyBatch",
+      "source": "native/copy.cu",
+      "flags": [
+        "-arch=sm_89",
+        "-O3"
+      ],
+      "nativeArgs": true,
+      "sha256": "65da909874969d7cc36d3ca69d0ea006186574a2b4fbdc22677f957ec8beaefb",
+      "entries": [
+        {
+          "opId": "mxx.concat",
+          "decl": "copyBatchArt",
+          "symbol": "raw_matrix_copy_batch_kernel"
+        }
+      ]
+    },
+    {
+      "artifact": "Project32",
+      "source": "native/project32.cu",
+      "flags": [
+        "-arch=sm_89",
+        "-O3"
+      ],
+      "nativeArgs": true,
+      "sha256": "3822173bdd71993ca5b93303612734ff50e69794c1604d092091aced68e6df1d",
+      "entries": [
+        {
+          "opId": "mxx.modulus_reduce",
+          "decl": "project32Art",
+          "symbol": "_Z34raw_modulus_conversion_rows_kernelIjEv13RawCrtSourcesS0_PK25ModulusConversionMetadatammmmb",
+          "wordBytes": 4
+        }
+      ]
+    },
+    {
+      "artifact": "Project64",
+      "source": "native/project64.cu",
+      "flags": [
+        "-arch=sm_89",
+        "-O3"
+      ],
+      "nativeArgs": true,
+      "sha256": "1113a0f6a2394401e3c15647524a410c84cb757646d80bce9212e4463fbeed20",
+      "entries": [
+        {
+          "opId": "mxx.modulus_reduce",
+          "decl": "project64Art",
+          "symbol": "_Z34raw_modulus_conversion_rows_kernelImEv13RawCrtSourcesS0_PK25ModulusConversionMetadatammmmb",
+          "wordBytes": 8
+        }
+      ]
+    },
+    {
+      "source": "pe/explut_coin.cu",
+      "artifact": "ExplutCoin",
+      "flags": [
+        "-arch=sm_80"
+      ],
+      "ptxLiteral": "schemes/pe/explut/equiv/ExpLUTCoinKernel.lean",
+      "sha256": "622780e2443751a738afb5b78d9a3e92db2f6c5ce3a6c72684280030afb6cf88",
+      "entries": [
+        {
+          "opId": "explut.coin_tile",
+          "symbol": "explut_coin_tile",
+          "decl": "explutCoinArt"
+        }
+      ]
+    },
+    {
+      "source": "pe/explut_digit.cu",
+      "artifact": "ExplutDigit",
+      "flags": [
+        "-arch=sm_80"
+      ],
+      "ptxLiteral": "schemes/pe/explut/equiv/ExpLUTDigitPTX.lean",
+      "sha256": "e8f394fe04819531d15237b0726a05cb9d8f917d402d2206f9a8d2d8a14c4b3a",
+      "entries": [
+        {
+          "opId": "explut.digit_mul",
+          "symbol": "explut_digit_mul",
+          "decl": "explutDigitArt"
+        }
+      ]
+    },
+    {
+      "artifact": "Gather",
+      "source": "native/gather.cu",
+      "flags": [
+        "-arch=sm_89",
+        "-O3"
+      ],
+      "nativeArgs": true,
+      "sha256": "735883941c83723808f4a562c055f8c49eb4a40a4cf69cb6a49f8be0bff68113",
+      "entries": [
+        {
+          "opId": "mxx.extract_coefficient",
+          "aliases": [
+            "mxx.slice"
+          ],
+          "symbol": "raw_matrix_column_gather_kernel",
+          "decl": "gatherArt"
+        }
+      ]
+    }
+  ],
+  "proofs": {
+    "shared": {
+      "mxx.rns_mod_up": {
+        "bindings": [
+          "mxx.rns_mod_up"
+        ],
+        "certificate": "Switching.rnsModUp_correct"
+      },
+      "mxx.rns_mod_down": {
+        "bindings": [
+          "mxx.rns_mod_down"
+        ],
+        "certificate": "Switching.rnsModDown_correct"
+      },
+      "mxx.matrix_add": {
+        "bindings": [
+          "mxx.matrix_add_rns64"
+        ],
+        "certificate": "Matrix.matrixAdd_correct"
+      },
+      "mxx.matrix_sub": {
+        "bindings": [
+          "mxx.matrix_sub_rns64"
+        ],
+        "certificate": "Matrix.matrixSub_correct"
+      },
+      "mxx.matrix_mul": {
+        "bindings": [
+          "mxx.matrix_mul"
+        ],
+        "certificate": "WordOps.matrixMul_correct"
+      },
+      "mxx.matrix_neg": {
+        "bindings": [
+          "mxx.matrix_neg_rns64"
+        ],
+        "certificate": "Matrix.matrixNegate_correct"
+      },
+      "mxx.matrix_scale": {
+        "bindings": [
+          "mxx.rns_scale"
+        ],
+        "certificate": "Rns.matrixScale_correct"
+      },
+      "mxx.ring_automorphism": {
+        "bindings": [
+          "mxx.ring_automorphism"
+        ],
+        "certificate": "Automorphism.ringAutomorphism_correct"
+      },
+      "mxx.multiply_monomial": {
+        "bindings": [
+          "mxx.multiply_monomial"
+        ],
+        "certificate": "WordOps.multiplyMonomial_correct"
+      },
+      "mxx.modulus_switch": {
+        "bindings": [
+          "mxx.modulus_switch"
+        ],
+        "certificate": "WordOps.modulusSwitch_correct"
+      },
+      "mxx.modulus_reduce": {
+        "bindings": [
+          "mxx.modulus_reduce"
+        ],
+        "certificate": "Project.modulusReduce_correct"
+      },
+      "mxx.rns_mod_up_unary": {
+        "bindings": [
+          "mxx.rns_mod_up"
+        ],
+        "certificate": "Switching.rnsModUpUnary_correct"
+      },
+      "mxx.rns_mod_down_unary": {
+        "bindings": [
+          "mxx.rns_mod_down"
+        ],
+        "certificate": "Switching.rnsModDownUnary_correct"
+      },
+      "mxx.block_mod_switch": {
+        "bindings": [
+          "mxx.block_mod_switch"
+        ],
+        "certificate": "Switching.blockModSwitch_correct"
+      },
+      "mxx.transpose": {
+        "bindings": [
+          "mxx.transpose"
+        ],
+        "certificate": "WordOps.transpose_correct"
+      },
+      "mxx.slice": {
+        "bindings": [
+          "mxx.extract_coefficient"
+        ],
+        "certificate": "Gather.slice_correct"
+      },
+      "mxx.concat": {
+        "bindings": [
+          "mxx.concat"
+        ],
+        "certificate": "Concat.concat_correct"
+      },
+      "mxx.gadget_decompose": {
+        "bindings": [
+          "mxx.gadget_decompose"
+        ],
+        "certificate": "WordOps.gadgetDecompose_correct"
+      },
+      "mxx.extract_coefficient": {
+        "bindings": [
+          "mxx.extract_coefficient"
+        ],
+        "certificate": "Gather.extractCoefficient_correct"
+      },
+      "mxx.lift_to_const_poly": {
+        "bindings": [
+          "mxx.lift_to_const_poly"
+        ],
+        "certificate": "WordOps.liftToConstPoly_correct"
+      },
+      "mxx.pack_poly_coeffs": {
+        "bindings": [
+          "mxx.pack_poly_coeffs"
+        ],
+        "certificate": "WordOps.packPolyCoeffs_correct"
+      },
+      "mxx.uniform_residue_sample": {
+        "bindings": [
+          "mxx.uniform_residue_sample"
+        ],
+        "certificate": "WordOps.uniformResidueSample_correct",
+        "distribution": "WordOps.uniformResidueSample_distribution"
+      },
+      "mxx.uniform_interval_sample": {
+        "bindings": [
+          "mxx.uniform_interval_sample"
+        ],
+        "certificate": "WordOps.uniformIntervalSample_correct",
+        "distribution": "WordOps.uniformIntervalSample_distribution"
+      },
+      "mxx.gaussian_sample": {
+        "bindings": [
+          "mxx.gaussian_sample"
+        ],
+        "certificate": "WordOps.gaussianSample_correct",
+        "distribution": "WordOps.gaussianSample_distribution"
+      },
+      "mxx.trapdoor_sample": {
+        "bindings": [
+          "explut.coin_tile"
+        ],
+        "certificate": "Tiles.Trapdoor.trapdoorSample_correct",
+        "distribution": "Tiles.Trapdoor.trapdoorSample_distribution"
+      },
+      "mxx.preimage_sample": {
+        "bindings": [
+          "explut.coin_tile",
+          "explut.digit_mul"
+        ],
+        "certificate": "Tiles.Preimage.preimageSample_correct",
+        "distribution": "Tiles.Preimage.preimageSample_distribution"
+      },
+      "mxx.threshold_decode": {
+        "bindings": [
+          "mxx.threshold_decode"
+        ],
+        "certificate": "WordOps.thresholdDecode_correct"
+      },
+      "mxx.select": {
+        "bindings": [
+          "mxx.rns_select"
+        ],
+        "certificate": "Rns.select_correct"
+      },
+      "mxx.inner_product": {
+        "bindings": [
+          "mxx.inner_product"
+        ],
+        "certificate": "WordOps.innerProduct_correct"
+      },
+      "mxx.batch_inner_product": {
+        "bindings": [
+          "mxx.inner_product"
+        ],
+        "certificate": "WordOps.batchInnerProduct_correct"
+      },
+      "mxx.row_dot_product": {
+        "bindings": [
+          "mxx.row_dot_product"
+        ],
+        "certificate": "Product.rowDotProduct_correct"
+      },
+      "mxx.row_select_sum": {
+        "bindings": [
+          "mxx.row_select_sum"
+        ],
+        "certificate": "WordOps.rowSelectSum_correct"
+      }
+    },
+    "additional": {
+      "mxx.rns_base_lift": {
+        "bindings": [
+          "mxx.rns_base_lift"
+        ],
+        "certificate": "Rns.baseLift_correct"
+      },
+      "mxx.rns_centered_lift_mod": {
+        "bindings": [
+          "mxx.rns_centered_lift_mod"
+        ],
+        "certificate": "Rns.centeredLift_correct"
+      },
+      "mxx.rns_negacyclic_mul": {
+        "bindings": [
+          "mxx.rns_negacyclic_mul"
+        ],
+        "certificate": "Rns.negacyclicMul_correct"
+      },
+      "mxx.rns_mod_down_limb": {
+        "bindings": [
+          "mxx.rns_mod_down_limb"
+        ],
+        "certificate": "Rns.modDown_correct"
+      },
+      "mxx.rns_decode_2limb": {
+        "bindings": [
+          "mxx.rns_decode_2limb"
+        ],
+        "certificate": "Rns.decodeTwoLimbs_correct"
+      },
+      "mxx.rns_cbd_sample": {
+        "bindings": [
+          "mxx.rns_cbd_sample"
+        ],
+        "certificate": "Rns.cbdSample_correct",
+        "distribution": "Rns.cbdSample_distribution"
+      },
+      "mxx.rns_uniform_sample": {
+        "bindings": [
+          "mxx.rns_uniform_sample"
+        ],
+        "certificate": "Rns.uniformSample_correct",
+        "distribution": "Rns.uniformSample_distribution"
+      },
+      "explut.coin_tile": {
+        "bindings": [
+          "explut.coin_tile"
+        ],
+        "certificate": "Tiles.coin_correct",
+        "distribution": "Tiles.coin_distribution"
+      },
+      "explut.digit_mul": {
+        "bindings": [
+          "explut.digit_mul"
+        ],
+        "certificate": "Tiles.digitMul_correct"
+      },
+      "coefficient_basis": {
+        "bindings": [
+          "mxx.rns_base_lift",
+          "mxx.rns_mod_down_limb"
+        ],
+        "certificate": "Rns.Basis.changeBasis_correct"
+      },
+      "word_slice": {
+        "bindings": [
+          "mxx.extract_coefficient"
+        ],
+        "certificate": "WordOps.slice_correct"
+      },
+      "word_extract": {
+        "bindings": [
+          "mxx.extract_coefficient"
+        ],
+        "certificate": "WordOps.extractCoefficient_correct"
+      }
+    }
+  }
+}

@@ -1,0 +1,4 @@
+# Preserve the CUDA source hashes and the exact compiler output, including the final blank line.
+*.cu text eol=lf
+*.cuh text eol=lf
+generated/*.ptx -text linguist-generated=true whitespace=-blank-at-eof
