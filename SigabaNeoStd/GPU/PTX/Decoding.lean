@@ -371,21 +371,26 @@ theorem bodyOf_go_parseSimple {n : ℕ} {chunks : List SimpleBodyTok} {rest : Li
         rw [hAdd, hStep]
         cases ob <;> rfl
 
-/-- Tokens preceding the entry when nvcc emits a dynamically sized shared array. -/
-def sharedPrefix (name : String) : List Tok :=
-  [.word ".extern", .word ".shared", .word ".align", .word "16", .word ".b8",
-   .word name, .punct '[', .punct ']', .punct ';']
+/-- The module-level shared byte array is either dynamic or declared
+inside a device function that has been inlined. Both forms use nine tokens. -/
+def sharedPrefix : String × Option ℕ → List Tok
+  | (name, none) =>
+    [.word ".extern", .word ".shared", .word ".align", .word "16", .word ".b8",
+     .word name, .punct '[', .punct ']', .punct ';']
+  | (name, some size) =>
+    [.word ".shared", .word ".align", .word "16", .word ".b8",
+     .word name, .punct '[', .word (toString size), .punct ']', .punct ';']
 
-def modulePrefix (d : Option (String × Decl)) : List Tok :=
+def modulePrefix (d : Option ((String × Option ℕ) × Decl)) : List Tok :=
   d.toList.flatMap (fun p => sharedPrefix p.1)
 
 def entryTops (d : Option Decl) (nm : String) (ps : List Decl) (body : List BItem)
     (dirs : List PTX.EntryDir) : List Top :=
   .addressSize 64 :: (d.toList.map Top.decl ++ [.entry nm ps dirs body])
 
-/-- Factor the body out of the entry and its optional external declaration. -/
+/-- Factor the body out of the entry and its optional shared declaration. -/
 theorem topsOf_entry_of_body {nm : String} {paramToks bodyToks : List Tok} {ps : List Decl}
-    {body : List BItem} {md : Option (String × Decl)}
+    {body : List BItem} {md : Option ((String × Option ℕ) × Decl)}
     {dirs : List PTX.EntryDir} {dirToks : List Tok}
     (hDecl : ∀ p ∈ md, ∀ r, declStmt (sharedPrefix p.1 ++ r) = .ok (p.2, r))
     (hParams : paramsOf (paramToks ++ .punct '{' :: bodyToks) = .ok (ps, dirToks ++ .punct '{' :: bodyToks))
@@ -424,25 +429,27 @@ theorem topsOf_entry_of_body {nm : String} {paramToks bodyToks : List Tok} {ps :
       .ok (.entry nm ps dirs body, []) := by
     unfold topsOf.entry
     simp only [Bind.bind, Except.bind, Pure.pure, Except.pure, hParams, hDirs, hBody]
-  have h3 : ∀ (p : String × Decl) (k : ℕ) (r : List Tok) (rest : List Top),
+  have h3 : ∀ (p : (String × Option ℕ) × Decl) (k : ℕ) (r : List Tok) (rest : List Top),
       declStmt (sharedPrefix p.1 ++ r) = .ok (p.2, r) →
       topsOf.go k r = .ok rest →
       topsOf.go (k + 1) (sharedPrefix p.1 ++ r) = .ok (.decl p.2 :: rest) := by
     intro p k r rest hd hR
-    have hDebug : debugDir (sharedPrefix p.1 ++ r) = none := by
-      unfold sharedPrefix
-      simp only [List.cons_append, List.nil_append]
-      cbv
-    simp only [sharedPrefix, List.cons_append, List.nil_append] at hDebug hd ⊢
-    rw [topsOf.go]
-    · simp only [hDebug, Bind.bind, Except.bind, Pure.pure, Except.pure, List.singleton_append]
-      change (Except.bind (declStmt (sharedPrefix p.1 ++ r)) fun z =>
-        Except.bind (topsOf.go k z.2) fun v => Except.ok (Top.decl z.1 :: v)) = _
-      rw [show declStmt (sharedPrefix p.1 ++ r) = .ok (p.2, r) from hd]
-      simp only [Except.bind, hR]
-    · simp
-    · intro _ _ h; simp at h
-    · intro _ h; simp at h
+    have cut : topsOf.go (k+1) (sharedPrefix p.1 ++ r) =
+        Except.bind (declStmt (sharedPrefix p.1 ++ r)) (fun z =>
+          Except.bind (topsOf.go k z.2) (fun v => Except.ok (Top.decl z.1 :: v))) := by
+      have hDebug : debugDir (sharedPrefix p.1 ++ r) = none := by
+        rcases p with ⟨⟨name, _|size⟩,d⟩ <;> cbv
+      rcases p with ⟨⟨name, _|size⟩,d⟩
+      all_goals
+        simp only [sharedPrefix, List.cons_append, List.nil_append] at hDebug ⊢
+        rw [topsOf.go]
+        · simp only [hDebug, Bind.bind, Except.bind, Pure.pure, Except.pure, List.singleton_append]
+          rfl
+        · simp
+        · intro _ _ h; simp at h
+        · intro _ h; simp at h
+    rw [cut,hd]
+    simp only [Except.bind,hR]
   rw [List.length_cons]
   apply h1
   cases md with
@@ -455,7 +462,7 @@ theorem topsOf_entry_of_body {nm : String} {paramToks bodyToks : List Tok} {ps :
       (paramToks ++ .punct '{' :: bodyToks)
     have he : modulePrefix (some p) = sharedPrefix p.1 := by simp [modulePrefix]
     rw [he, List.length_cons, List.length_append]
-    have hl : (sharedPrefix p.1).length = 9 := rfl
+    have hl : (sharedPrefix p.1).length = 9 := by rcases p with ⟨⟨_,_|_⟩,_⟩ <;> rfl
     rw [hl, Nat.add_comm 9]
     exact h3 p _ r _ (h _) (h2 _ _ _ hEnt)
 
@@ -465,7 +472,7 @@ def gridRegs (used : List PTX.SReg) : DState := {regs := (List.range used.length
 def gridSlot (used : List PTX.SReg) (s : String) : Option Reg :=
   used.findIdx? (fun r => r.print == s)
 
-/-- The same proof covers an entry without shared objects, one dynamic external
+/-- The same proof covers an entry without shared objects, one static or dynamic shared
 array and any additional statically allocated objects in the body. -/
 theorem decodeKernelText_of_steps
     {text ver nm : String} {ts ts1 : List Tok} {ps locals : List Decl} {body : List BItem}
@@ -555,14 +562,15 @@ theorem decodeKernelText_of_steps
   simp only [Pure.pure, Except.pure, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hDir]
   erw [hFns]
   simp only [List.map_nil, hOnce0, hReach, List.flatMap_nil, List.append_nil, hBV0,
-    List.isEmpty_nil, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    List.any_nil, List.isEmpty_nil, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   erw [hReg]; dsimp only
   erw [hGroup]; dsimp only
   erw [hPeers, noCl, noReq]
   simp only [Option.getD_none]
   simp only [Bool.false_eq_true, ↓reduceIte, hCheckClu, hCheckLD]
   erw [hDecls]
-  simp only [hParam, hNoReg, Bool.false_eq_true, ↓reduceIte, hMod, hBase, hBodyVars,
+  simp only [hParam, hNoReg, Bool.false_eq_true, ↓reduceIte, hMod, hBase, List.length_nil,
+    inlineVars, hBodyVars,
     hVars, hNamed, hLayout, hV, hUsed, hDrop, hModFrame, hFrames, hExt]
   have hResult :
       (Except.bind vd fun _ =>

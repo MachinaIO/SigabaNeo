@@ -13,7 +13,15 @@ def Waiting (P : Machine T) (r : ℕ) (t : T) (s : Thread) : Prop :=
 
 theorem reached.unique {e : Env Reg Loc} {s : Thread} {a b : Scope}
     (ha : reached e s a) (hb : reached e s b) : a = b := by
-  cases a <;> cases b <;> first | rfl | (simp only [reached] at ha hb; rw [ha] at hb; cases hb)
+  cases a <;> cases b <;> first
+  | rfl
+  | (simp only [reached] at ha hb; rw [ha] at hb; cases hb)
+  | (simp only [reached] at ha hb; rw [hb] at ha; cases ha)
+  | (simp only [reached] at ha hb
+     split at ha <;> first
+     | contradiction
+     | (rename_i eq;rw [eq] at hb;exact congrArg Scope.exchange
+          (Span.mask_inj (Option.some.inj (ha.symm.trans hb)))))
 
 theorem Next.rank {t : T} {a : Move} {sc : Scope} (h : Next P x (t,a) y)
     (s : reached (P.env t) (x.thread t) sc) : a = .meet sc := by
@@ -110,7 +118,11 @@ def advance (x : State T) : State T := ⟨fun t => resume (x.thread t), x.mem⟩
 
 /-- The barrier has to be enabled by all of the named participants.
 The representative selected by the scheduler has no effect on the result. -/
-theorem barrier (sc : Scope) (existsMember : ∃ t, g t)
+theorem resumeAt.plain {sc : Scope} (simple : sc = .warp ∨ sc = .cta)
+    {t : T} {s : Thread} : resumeAt P x t sc s ↔ s = resume (x.thread t) := by
+  rcases simple with rfl | rfl <;> rfl
+
+theorem barrier (sc : Scope) (simple : sc = .warp ∨ sc = .cta) (existsMember : ∃ t, g t)
     (members : ∀ t, g t → ∀ u, part P sc t u ↔ g u)
     (hr : level (.meet sc) ≤ r)
     (ready : ∀ t, g t → (x.thread t).fault = false ∧ reached (P.env t) (x.thread t) sc) :
@@ -126,7 +138,7 @@ theorem barrier (sc : Scope) (existsMember : ∃ t, g t)
       have h := (members _ ht _).mp hi
       have e := ready i h
       rw [before.threads i h] at e
-      exact ⟨e.1,e.2,ite_eq_left h⟩
+      exact ⟨e.1,e.2,by rw [resumeAt.plain simple];exact ite_eq_left h⟩
     · intro i hi
       exact ite_eq_right (mt (members _ ht _).mpr hi)
   · rintro ⟨t,a⟩ z ⟨ht,_⟩ hz
@@ -138,7 +150,8 @@ theorem barrier (sc : Scope) (existsMember : ∃ t, g t)
       fun _ _ => congrFun hz.1.symm _⟩, trivial⟩, ?_⟩
     intro w hw
     refine ⟨fun i hi => ?_,fun _ hfalse => hfalse.elim⟩
-    exact (congrArg resume (before.threads _ hi)).trans
-      (((hz.2.1 _ ((members _ ht _).mpr hi)).2.2).symm.trans (hw.threads _ hi))
+    have e := (hz.2.1 _ ((members _ ht _).mpr hi)).2.2
+    rw [resumeAt.plain simple] at e
+    exact (congrArg resume (before.threads _ hi)).trans (e.symm.trans (hw.threads _ hi))
 
 end PtxSym.Block

@@ -1,11 +1,11 @@
 import PE.ExpLUT.RunKeyGenC2Math
 
 /-!
-# The run of the first loop of `keyMidC2`
+# The run of the loop of `keyMidC2`
 
 * `call_full`, `call_patch`: a call with one output, as a function written over a buffer;
-* `body1_step`: one round of the first loop;
-* `run_loop1`: after the first loop, `key` holds `assemble x z`.
+* `body1_step`: one round of the loop;
+* `run_loop1`: after the loop, `key` holds `p + X z`.
 -/
 
 set_option linter.overlappingInstances false
@@ -70,40 +70,42 @@ theorem blk_le {k n : ℕ} (hk : k < n) (B : ℕ) : k * B + B ≤ n * B :=
 /-- `gk_step` on a buffer (stated over abstract dimensions, to keep the ring types apart from
 the concrete ones). -/
 theorem hasR_gk_step (D : Dims) (T : Matrix (Wb D) (Fin (setting D).τ) (Rg D))
-    (z : Samplers.ZI D → Rg D) (p : Samplers.PI D → Rg D) {k : ℕ} (hk : k < 2 ^ D.b)
+    (z : Samplers.ZI D → Rg D) (p : Keyt D) {k : ℕ} (hk : k < 2 ^ D.b)
     (sB : ℕ → RR D.N D.K)
     (hsB : ∀ w < D.mb, sB w = ∑ c ∈ Finset.range D.K,
       sigmaE D.N D.K (2 ^ D.b) k (trF D T (w * D.K + c)) * zF D z (k * D.K + c))
     {s : Store} {b : String} {n : ℕ}
-    (h : HasR D.N D.K s b n (patch (patch (Gk D (assemble (p - realTrap T z) z) (assemble p 0) k)
-        (k * (D.mb + D.K) + D.mb) D.K (fun c => zF D z (k * D.K + c)))
-      (k * (D.mb + D.K)) D.mb
-      (fun w => patch (Gk D (assemble (p - realTrap T z) z) (assemble p 0) k)
-        (k * (D.mb + D.K) + D.mb) D.K (fun c => zF D z (k * D.K + c))
-          (k * (D.mb + D.K) + w) + sB w))) :
-    HasR D.N D.K s b n (Gk D (assemble (p - realTrap T z) z) (assemble p 0) (k + 1)) :=
+    (h : HasR D.N D.K s b n (patch (Gz D T z p k) (k * (D.mb + D.K)) D.mb
+      (fun w => Gz D T z p k (k * (D.mb + D.K) + w) + sB w))) :
+    HasR D.N D.K s b n (Gk D (kOf D T z p) p (k + 1)) :=
   hasR_congr h fun r _ => gk_step D T z p hk sB hsB r
 
-/-! ### The first loop -/
+/-- The key buffer after the first node of a round (over abstract dimensions). -/
+theorem hasR_gz (D : Dims) (T : Matrix (Wb D) (Fin (setting D).τ) (Rg D))
+    (z : Samplers.ZI D → Rg D) (p : Keyt D) (k : ℕ) {s : Store} {b : String} {n : ℕ}
+    (h : HasR D.N D.K s b n (patch (Gk D (kOf D T z p) p k) (k * (D.mb + D.K) + D.mb) D.K
+      (fun c => Gk D (kOf D T z p) p k (k * (D.mb + D.K) + D.mb + c) + zF D z (k * D.K + c)))) :
+    HasR D.N D.K s b n (Gz D T z p k) := h
+
+/-! ### The loop -/
 
 section Loop1
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
 variable (S κ : ℕ) (H : Handler m) (NF : NoFail m) (hc : ∀ n, NF.P (H.coins n))
-variable (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Samplers.PI (dims S κ) → Rg (dims S κ))
+variable (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Keyt (dims S κ))
 
-/-- The invariant of the first loop after `k` rounds, from the store `s0`. -/
+/-- The invariant of the loop after `k` rounds, from the store `s0`. -/
 def I1 (s0 : Store) (k : ℕ) (s : Store) : Prop :=
   Fits (explutCircuit S) κ (envG S κ) s ∧
   (∀ c, c ≠ "key" → c ≠ "sT" → c ≠ "sB" → s.lookup c = s0.lookup c) ∧
   HasR (dims S κ).N (dims S κ).K s "key" (envG S κ "KC")
-    (Gk (dims S κ) (assemble (p - realTrap msk.T (zOf S κ msk F p)) (zOf S κ msk F p))
-      (assemble p 0) k) ∧
+    (Gk (dims S κ) (kOf (dims S κ) msk.T (zOf S κ msk F p) p) p k) ∧
   (∃ g, HasR (dims S κ).N (dims S κ).K s "sB" (envG S κ "BC") g) ∧
   (∃ g, HasR (dims S κ).N (dims S κ).K s "sT" (envG S κ "Tn") g)
 
 include hc in
-/-- **One round of the first loop.** -/
+/-- **One round of the loop.** -/
 theorem body1_step (s0 : Store)
     (htr : HasR (dims S κ).N (dims S κ).K s0 "tr" (envG S κ "Tn") (trF (dims S κ) msk.T))
     (hzk : HasR (dims S κ).N (dims S κ).K s0 "zk" (envG S κ "W" * envG S κ "K")
@@ -142,15 +144,20 @@ theorem body1_step (s0 : Store)
     simp only [Index.eval, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Size.eval, bindVar]
     simp (config := {decide := true}) only [ite_true, ite_false, hN, hK]
     ring
-  have e3 : (Size.mul "K" "N").eval κ (bindVar (envG S κ) "i" k) = (dims S κ).K * (dims S κ).N := by
-    simp only [Size.eval, bindVar]
-    simp (config := {decide := true}) only [ite_false, hN, hK]
+  have hK0 := (dims S κ).K_pos
   rw [body1, Node.run_seq]
   simp only [Node.runAll_cons, Node.runAll_nil, LawfulFailure.pure_eq, bind_pure]
-  refine good_bind NF (copy_vals (explutCircuit S) κ H NF hc hs1 hfit') fun s1 ⟨hf1, hk1, hw1⟩ => ?_
-  have hkey1 := hasR_wr (m := (dims S κ).K) hkey (fun a ha => by
-    rw [hw1 a ha, e1, e3, rdRef_hasR hzk' e2 hbz]) (by omega)
-  have hK0 := (dims S κ).K_pos
+  refine good_bind NF (call_patch (explutCircuit S) κ H NF hc hs1 hfit' hkey e1 (k := (dims S κ).K)
+    (by omega) (g := fun c =>
+      Gk (dims S κ) (kOf (dims S κ) msk.T (zOf S κ msk F p) p) p k
+          (k * ((dims S κ).mb + (dims S κ).K) + (dims S κ).mb + c) +
+        zF (dims S κ) (zOf S κ msk F p) (k * (dims S κ).K + c)) fun cs => ?_)
+    fun s1 ⟨hf1, hk1, hkey1'⟩ => ?_
+  · simp only [List.map_cons, List.map_nil, Size.eval, bindVar]
+    simp (config := {decide := true}) only [ite_false, hN, hK]
+    show RAdd.meaning _ ((RAdd.inputs.zip _).map _) cs = _
+    rw [reads_RAdd, rdRef_hasR hkey e1 (by omega), rdRef_hasR hzk' e2 hbz, meaning_RAdd hK0]
+  have hkey1 := hasR_gz (dims S κ) msk.T (zOf S κ msk F p) p k (b := "key") hkey1'
   have htr1 := hasR_frame htr' (hk1 "tr" (by decide))
   have hf1' := hf1
   refine good_bind NF (call_full (explutCircuit S) κ H NF hc hs2 hf1 (size_of_hasR
@@ -183,10 +190,7 @@ theorem body1_step (s0 : Store)
     ring
   refine good_mono NF ?_ (call_patch (explutCircuit S) κ H NF hc hs4 hf3 hkey3 e4 (k := (dims S κ).mb)
     (by omega) (g := fun w =>
-      patch (Gk (dims S κ) (assemble (p - realTrap msk.T (zOf S κ msk F p)) (zOf S κ msk F p))
-          (assemble p 0) k) (k * ((dims S κ).mb + (dims S κ).K) + (dims S κ).mb) (dims S κ).K
-          (fun q => zF (dims S κ) (zOf S κ msk F p) (k * (dims S κ).K + q))
-        (k * ((dims S κ).mb + (dims S κ).K) + w) +
+      Gz (dims S κ) msk.T (zOf S κ msk F p) p k (k * ((dims S κ).mb + (dims S κ).K) + w) +
       patch gB 0 ((dims S κ).mb * 1) (fun w => ∑ c ∈ Finset.range (dims S κ).K,
         sigmaE (dims S κ).N (dims S κ).K (2 ^ (dims S κ).b) k
           (trF (dims S κ) msk.T (w * (dims S κ).K + c)) * zF (dims S κ) (zOf S κ msk F p)
@@ -210,12 +214,12 @@ theorem body1_step (s0 : Store)
       rdRef_hasR (o := 0) hsB3 (by simp [Index.eval]) (by omega), meaning_RAdd hK0]
 
 include hc in
-/-- **The first loop**: `key` holds `assemble x z`, with `x = p − T z`. -/
+/-- **The loop**: `key` holds `p + X z`. -/
 theorem run_loop1 (s0 : Store) (hpre : PreC2 S κ msk F p s0) :
     Good NF (fun s => Fits (explutCircuit S) κ (envG S κ) s ∧
         (∀ c, c ≠ "key" → c ≠ "sT" → c ≠ "sB" → s.lookup c = s0.lookup c) ∧
         HasR (dims S κ).N (dims S κ).K s "key" (envG S κ "KC")
-          (keyF (dims S κ) (assemble (p - realTrap msk.T (zOf S κ msk F p)) (zOf S κ msk F p))))
+          (keyF (dims S κ) (keyOut S κ msk F p)))
       (Node.run (explutCircuit S) κ H (.loop "i" "W" body1) (envG S κ) s0) := by
   obtain ⟨hfit, -, htr, hkey, hzk, hsB, hsT⟩ := hpre
   have hsafe : Safe (explutCircuit S) κ (.loop "i" "W" body1) (envG S κ) := by
@@ -229,6 +233,7 @@ theorem run_loop1 (s0 : Store) (hpre : PreC2 S κ msk F p s0) :
   refine ⟨h1, h2, ?_⟩
   have e : (Size.var "W").eval κ (envG S κ) = 2 ^ (dims S κ).b := envD_W S κ
   rw [e] at h3
+  rw [keyOut_eq]
   exact hasR_gk_last (dims S κ) msk.T (zOf S κ msk F p) p h3
 
 end Loop1

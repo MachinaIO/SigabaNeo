@@ -35,6 +35,28 @@ def sampler (w : Width) (image : Artifact) (params : List UInt64) (n c : ℕ)
   encode := encode
   faithful := faithful
 
+/-- Match a finite word reader with the circuit on every input tape.
+A compiled kernel certificate adds decoding and execution to this agreement. -/
+theorem draw_agreement {hc : 0 < c} {title : Title} {g : DrawNet c w}
+    {run : ByteArray → Env [.uint w]}
+    (he : ∀ {C : Context} (u : Word C (8*c)) (x : C.Input),
+      run (tapeBytes (u.bits x).toFin) = .cons ⟨(g u).bits x⟩ .nil) :
+    Agreement (draw title hc w g) c (fun _ ↦ run) := by
+  have h : (draw title hc w g).circuit.coins = 8*c :=
+    (Unsigned.draw_coins title (out := w) (g (drawPort hc))).trans (by omega)
+  refine ⟨h, ?_⟩
+  intro x r
+  let u := drawPort hc
+  let y : (Unsigned.random (8*c-1+1)).Input := r.extractLsb' 0 (8*c-1+1)
+  have hy : u.bits y = r.cast h := by
+    unfold u drawPort
+    rw [Word.bits_cast]
+    change (r.extractLsb' 0 (8*c-1+1)).cast _ = _
+    rw [BitVec.extractLsb'_eq_cast (by omega), BitVec.cast_cast]
+  have hx := he u y
+  rw [hy] at hx
+  exact hx
+
 theorem sampler_correct {hc : 0 < c} {title : Title} {g : DrawNet c w} {art : Artifact}
     {prog : PtxProgram} {params : List UInt64} {run : ByteArray → Env [.uint w]}
     {encode : Env [.uint w] → Reply 1} {faithful : Function.Injective encode}
@@ -46,9 +68,7 @@ theorem sampler_correct {hc : 0 < c} {title : Title} {g : DrawNet c w} {art : Ar
     (he : ∀ {C : Context} (u : Word C (8*c)) (x : C.Input),
       run (tapeBytes (u.bits x).toFin) = .cons ⟨(g u).bits x⟩ .nil) :
     (sampler w art params n c run encode faithful).Correct (draw title hc w g) := by
-  have h : (draw title hc w g).circuit.coins = 8*c :=
-    (Unsigned.draw_coins title (out := w) (g (drawPort hc))).trans (by omega)
-  refine ⟨⟨prog, hd, fun _ => ⟨?_, ?_⟩⟩, h, ?_⟩
+  refine ⟨⟨prog, hd, fun _ => ⟨?_, ?_⟩⟩, draw_agreement he⟩
   · change (drawCall params n).Fits c
     simp [Call.Fits, drawCall]
     omega
@@ -57,17 +77,6 @@ theorem sampler_correct {hc : 0 < c} {title : Title} {g : DrawNet c w} {art : Ar
     have ht := hr b hb
     rw [h0] at ht
     exact ht
-  · intro x r
-    let u := drawPort hc
-    let y : (Unsigned.random (8*c-1+1)).Input := r.extractLsb' 0 (8*c-1+1)
-    have hy : u.bits y = r.cast h := by
-      unfold u drawPort
-      rw [Word.bits_cast]
-      change (r.extractLsb' 0 (8*c-1+1)).cast _ = _
-      rw [BitVec.extractLsb'_eq_cast (by omega), BitVec.cast_cast]
-    have hx := he u y
-    rw [hy] at hx
-    exact hx
 
 def wordSampler (hn : 0 < n) (art : Artifact) (params : List UInt64) (c : ℕ)
     (f : ByteArray → Words) :=

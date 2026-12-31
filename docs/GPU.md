@@ -123,12 +123,35 @@ open SigabaNeo.Lattices.GPU.WordOps
 
 The [catalog](../SigabaNeoStd/Lattices/GPU/cuda/mxx.json) records the exact
 source revisions, compilation flags, kernel symbols, aliases, and theorem names.
-The standard library implements 30 shared profiles from
-[mxx PR 181](https://github.com/MachinaIO/mxx/pull/181). The
-[ExpLUT package](../AdvancedCryptography/PE/ExpLUT/GPU/README.md) owns the
-`trapdoor_sample` and `preimage_sample` profiles because their input and
-output layouts depend on the application. Its audit compares the union of
-both catalogs to the 32 generic IDs in `LatticeIR.Op` and rejects duplicates.
+All 32 shared IR identifiers from [mxx PR 181](https://github.com/MachinaIO/mxx/pull/181)
+are registered once in `proofs.shared`. The standard library owns the two
+[MP12 samplers](../SigabaNeoStd/Lattices/GPU/Trapdoor/README.md), including
+their key format, controller, CUDA kernels and circuit proofs. Both operations
+are available by importing `SigabaNeoStd.Lattices.GPU.Trapdoor`.
+The finite-tape agreements cover the supported radices and digit counts.
+For base 2 and 31 digits, [key generation](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/KeyGeneration.lean)
+and [preimage sampling](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/Sampler.lean)
+also compose the decoded sm_89 launches, including status-driven retries,
+refinements and exhaustion.
+The [Fixed key generator](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Key.lean)
+has a `Hardware.Agreement` proof and a joint law for the decoded keys and
+failure. The [Fixed preimage circuit](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Preimage.lean)
+accepts the key generator's output and a canonical target. Its [law](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Law.lean)
+includes the entire failure port and allows on-demand requests for independent
+random bytes. [Reusing the key](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Session.lean)
+for up to `2^20` adaptive queries gives distance at most `2^-128` from
+the public simulation.
+
+For these two IR rows, `tapeModel`, `agreement` and `distribution` identify
+the general circuit equations. The `compiled` field names the profile,
+its execution theorem, joint readback law and reachable CUDA entries.
+[The audit](../tests/GPU.lean) follows the execution definitions to the
+decoded bodies and checks the symbols and bytes against their artifacts.
+[The launch contracts](../SigabaNeoStd/Lattices/GPU/Trapdoor/README.md#composing-the-launches)
+assume legal placement, preservation of the named bytes between launches
+and a prepared key for sampling. They model the host control flow and
+failure clears. These calls use the native sampler API. The other 30 shared
+rows use kernel or controller certificates as described below.
 The five scheme-specific IDs and the separate decryption and blind rotation
 kernels are excluded. Some original CUDA symbols and files retain scheme prefixes.
 The entry `mxx_bgv_ks_mul_rns64` supplies two ordinary dot products in one
@@ -273,6 +296,8 @@ standard library. The table omits the `mxx.` prefix.
 | `uniform_residue_sample` | `WordOps.uniformResidueSample` | First accepted 33-bit candidate in 128 trials, two limbs and failure flag |
 | `uniform_interval_sample` | `WordOps.uniformIntervalSample` | Uniform byte from the coin tile |
 | `gaussian_sample` | `WordOps.gaussianSample` | mxx's difference of two 129-bit population counts modulo `q` |
+| `trapdoor_sample` | `Trapdoor.trapdoorSample` | No inputs. Returns the public row and secret matrix in one key port with an abort bit. |
+| `preimage_sample` | `Trapdoor.preimageSample` | A key port and a canonical target polynomial. Returns a signed preimage with a failure flag. |
 
 Matrix addition, subtraction and negation use the 256-thread PR 181 grid,
 including its final partial block. No serial versions of these operations
@@ -299,8 +324,7 @@ For native projection a call covers up to 64 source limbs and 65,535 groups of
 Indexed gather clears the result before the launch so an out-of-range index
 reads back as zero. A prefix slice writes all of its result directly.
 
-Each of the three shared samplers in the standard library has a distribution
-theorem. The name `gaussian_sample` denotes a centered binomial sampler in
+All five shared samplers have distribution theorems. The name `gaussian_sample` denotes a centered binomial sampler in
 this ABI. The proof concerns this exact finite law. A continuous or ideal
 discrete Gaussian would have a different law.
 
@@ -326,29 +350,21 @@ python3 -B "$gpu/check_gpu.py" --lean
 and PTX hashes, symbol sets, entry selection, opcodes and aliases. With
 `--lean` it compares the PTX bytes with the built Lean literals. For each
 catalog entry the test checks that the conclusion names the implementation
-and subcircuit, and that the artifact holds the registered symbol and bytes.
+and subcircuit. For a tape model it checks the agreement statement and
+the law of the output on uniform bytes. For PTX certificates it checks
+that the artifact holds the registered symbol and bytes.
 For a single entry it checks definitional equality of the selected image in
 the Lean kernel. For controllers and the two-width projection it follows the
 implementation definitions to check the set of images.
 A stale build can survive a change to an `include_str` input. If this
 happens, rebuild its importing file in `Artifacts` before retrying.
 
-The standard GPU audit runs without a build of the companion project.
-The default layout check covers both projects. Follow the
-[ExpLUT instructions](../AdvancedCryptography/PE/ExpLUT/GPU/README.md#reproduction)
-for its two profiles and the combined coverage check.
-
 For an independent kernel replay, allow substantial time, memory and stack
-space. The second invocation uses the companion project.
+space.
 
 ```sh
 ulimit -s 131072
 LEAN_NUM_THREADS=3 lake env lean -s 131072 --run tests/GPU.lean
-(
-  cd AdvancedCryptography
-  lake build PE.ExpLUT.GPU
-  LEAN_NUM_THREADS=3 lake env lean -s 131072 --run ../tests/GPU.lean --explut
-)
 ```
 
 [The replay test](../tests/GPU.lean) uses `SigabaNeo.Check.replayModules`
@@ -429,5 +445,6 @@ The GPU must support the recorded targets, memory pools and cooperative launch.
 - [The PTX model](../SigabaNeoStd/GPU) is based on SigabaNeo `94d88e0c`,
   before the deletion of `hardware-verify`. See the
   [Lachesis sources](../SigabaNeoStd/GPU/Lachesis/README.md) for upstream
-  versions. The port extends carry instructions and includes mxx's PTX
+  versions. The port supports carry instructions and private local
+  storage in direct calls. It includes mxx's PTX
   symbolic execution lemmas under [its MIT license](../SigabaNeoStd/GPU/MXX-LICENSE).

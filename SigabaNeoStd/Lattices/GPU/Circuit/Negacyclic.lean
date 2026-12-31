@@ -14,7 +14,7 @@ set_option maxHeartbeats 1000000
 
 variable {N q : ℕ}
 
-private theorem difference [NeZero q] (x y : ZMod q) :
+theorem val_sub_mod [NeZero q] (x y : ZMod q) :
     (x.val + q - y.val) % q = (x - y).val := by
   have hy := y.val_lt
   rw [← ZMod.val_natCast, Nat.cast_sub (by omega), Nat.cast_add, ZMod.natCast_self,
@@ -35,7 +35,7 @@ private theorem step [NeZero q] (hq : 3 ≤ q) (hQ : 2*q ≤ 2^64)
     rw [add_comm acc, ZMod.val_add]
     exact modAddWord_eq hQ (b*a).val_lt acc.val_lt
   · simp only [↓reduceIte, ← sub_eq_add_neg]
-    rw [← difference]
+    rw [← val_sub_mod]
     exact modSubWord_eq hQ acc.val_lt (b*a).val_lt
 
 private theorem prefix_sum [NeZero q] (hq : 3 ≤ q) (hQ : 2*q ≤ 2^64)

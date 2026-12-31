@@ -93,14 +93,14 @@ def accRegs : List KB := [.up, .tT, .Tx]
 
 def AccInv (σ : Registers D) (i : ℕ) (τ : Registers D) : Prop :=
   Keeps accRegs σ τ ∧ UpperZero D (τ .up) ∧
-  ∀ x : PI D, τ .Tx (pPos D x) = ∑ j ∈ Finset.range i, term D (σ .Vr) (σ .uu) j x
+  ∀ x : PI D, τ .Tx (pPos D x) = ∑ j ∈ Finset.range i, term D (σ .Vr) (σ .zk) j x
 
 theorem accStep {i : ℕ} (hi : i < 2 ^ C.D.b) (h : AccInv σ i τ) :
     ∃ υ, Step C (.seq (accumulate C)) (bindVar env "i" i) τ υ ∧ AccInv σ (i + 1) υ := by
   obtain ⟨hu, h0, ht⟩ := h
   refine stepSeq ?_
   unfold accumulate
-  refine runsWrite (stepCopy (b0 := .uu) (bo := .up) (m := C.D.K) (o0 := i * C.D.K) (oo := 0)
+  refine runsWrite (stepCopy (b0 := .zk) (bo := .up) (m := C.D.K) (o0 := i * C.D.K) (oo := 0)
     (by intro; trap_sizes) (by intro; trap_idx) (le_blk hi) (by intro; trap_idx)
     (by change _ ≤ 2 * C.D.K; omega)) fun σ1 f1 v1 ↦ ?_
   refine runsWrite (stepMM (b0 := .Vr) (b1 := .up) (bo := .tT) (l := nLp C.D)
@@ -119,11 +119,11 @@ theorem accStep {i : ℕ} (hi : i < 2 ^ C.D.b) (h : AccInv σ i τ) :
     have hx := pPos_lt C.D x
     rw [v3, upd0 hx, Nat.zero_add, f2 .Tx (by decide), f1 .Tx (by decide), ht,
       Finset.sum_range_succ, v2, upd0 hx, v1, f1 .Vr (by decide), hu .Vr (by decide),
-      hu .uu (by decide), padded_dot _ _ _ _ h0]
+      hu .zk (by decide), padded_dot _ _ _ _ h0]
 
 theorem accRun {m : MPKt C.D C.κ} {Fb : BP (Pos C.κ)}
     {Rh : SimMat (Wb C.D) (Jh C.D) (setting C.D)} {u : ZI C.D → Rg C.D}
-    (hv : VBlocks C.D m Fb Rh (σ .Vr)) (hu : σ .uu = zF C.D u)
+    (hv : VBlocks C.D m Fb Rh (σ .Vr)) (hu : σ .zk = zF C.D u)
     (ht : ZeroAt C.D (σ .Tx) (nLp C.D)) (h0 : ZeroAt C.D (σ .up) (C2 C.D)) :
     ∃ τ, Step C (.loop "i" (oc C "W") (.seq (accumulate C))) env σ τ ∧
       Keeps accRegs σ τ ∧ ∀ x : PI C.D, τ .Tx (pPos C.D x) =

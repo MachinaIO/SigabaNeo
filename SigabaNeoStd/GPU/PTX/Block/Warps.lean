@@ -1,4 +1,5 @@
 import SigabaNeoStd.GPU.PTX.Block.Group
+import SigabaNeoStd.GPU.PTX.Block.Lift
 
 namespace PtxSym.Block
 open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
@@ -25,17 +26,21 @@ theorem Geometry.blockMember (d : Geometry P) {t : Threads n} (h : blockOf c t)
 
 theorem Geometry.warpMember (d : Geometry P) {t : Threads n} (h : warpOf c w t)
     (u : Threads n) : part P .warp t u ↔ warpOf c w u := by
-  simp [part,d.cta,d.tid,warpOf,h.1,h.2,Fin.val_inj]
+  simp [part,Scope.width,d.cta,d.tid,warpOf,h.1,h.2,Fin.val_inj]
+
+theorem Geometry.exchangeMember (d : Geometry P) {t : Threads n} (h : warpOf c w t)
+    (u : Threads n) : part P (.exchange .warp) t u ↔ warpOf c w u := by
+  simpa only [part,Scope.width,reduceCtorEq,false_or] using d.warpMember h u
 
 theorem Spec.blockSync (h : Spec P (blockOf c) 2 R W x y) (d : Geometry P)
     (ready : ∀ t, blockOf c t → (y.thread t).fault = false ∧ reached (P.env t) (y.thread t) .cta) :
     Spec P (blockOf c) 2 R W x (advance y) :=
-  h.sync .cta ⟨(c,0),rfl⟩ (fun _ ht => d.blockMember ht) (by decide) ready
+  h.sync .cta (by decide) ⟨(c,0),rfl⟩ (fun _ ht => d.blockMember ht) (by decide) ready
 
 theorem Spec.warpSync (h : Spec P (warpOf c w) 1 R W x y) (d : Geometry P)
     (ready : ∀ t, warpOf c w t → (y.thread t).fault = false ∧ reached (P.env t) (y.thread t) .warp) :
     Spec P (warpOf c w) 1 R W x (advance y) :=
-  h.sync .warp ⟨(c,⟨32*w.val,by omega⟩),rfl,by change 32*w.val/32 = _;omega⟩
+  h.sync .warp (by decide) ⟨(c,⟨32*w.val,by omega⟩),rfl,by change 32*w.val/32 = _;omega⟩
     (fun _ ht => d.warpMember ht) (by decide) ready
 
 theorem Spec.overwrite {g : Threads n → Prop} {r : ℕ}
@@ -44,13 +49,20 @@ theorem Spec.overwrite {g : Threads n → Prop} {r : ℕ}
     Spec P g r R W x z := by
   simpa only [or_self] using h.seq k fixed (fun _ a b => (b a).elim)
 
+/-- A warp can finish an independent interval at a barrier or a
+full-warp exchange. An octet exchange may resume before the other
+three octets and must be handled in its own group. -/
+def WarpWaiting (P : Machine (Threads n)) (t : Threads n) (s : Thread) :=
+  s.pc = (P.env t).code.length ∨
+    ∃ sc, sc ≠ .exchange .octet ∧ reached (P.env t) s sc
+
 theorem warpLanes (d : Geometry P) (rd wr : Threads n → Loc → Prop)
     (inputs : ∀ t, warpOf c w t → ∀ l, rd t l → R l)
     (outputs : ∀ l, W l ↔ ∃ t, warpOf c w t ∧ wr t l)
     (free : ∀ t u, warpOf c w t → warpOf c w u →
       ∀ l, wr t l → rd u l ∨ wr u l → t = u)
     (go : ∀ t, warpOf c w t → Lane P t (rd t) x.mem y.mem (x.thread t) (y.thread t) (wr t))
-    (idle : ∀ t, warpOf c w t → Waiting P 0 t (y.thread t)) :
+    (idle : ∀ t, warpOf c w t → WarpWaiting P t (y.thread t)) :
     Spec P (warpOf c w) 1 R W x y := by
   classical
   let I := {t : Threads n // warpOf c w t}
@@ -62,13 +74,25 @@ theorem warpLanes (d : Geometry P) (rd wr : Threads n → Loc → Prop)
      fun l => by rw [outputs];exact ⟨fun ⟨t,ht,h⟩ => ⟨⟨t,ht⟩,h⟩,
        fun ⟨i,h⟩ => ⟨i.val,i.property,h⟩⟩,
      fun i j l a b => Subtype.ext (free _ _ i.property j.property l a b)⟩
+  have wait : ∀ t, warpOf c w t → Waiting P 0 t (y.thread t) := by
+    intro t ht
+    rcases idle t ht with h | ⟨a,_,r⟩
+    · exact .inl h
+    · exact .inr ⟨a,by cases a <;> simp [level],r⟩
   have run := Spec.parallel parts (fun i => (go _ i.property).toSpec rfl rfl
-    (fun _ _ => rfl) (fun _ _ => rfl)) idle
-  apply run.lift (by decide)
-  intro t sc ht _ le _ _ u hu
+    (fun _ _ => rfl) (fun _ _ => rfl)) wait
+  apply run.liftFinal 1
+  intro t sc ht le hs u hu
   cases sc with
   | cta => exact False.elim (by revert le;decide)
   | warp => exact (d.warpMember ht u).mpr hu
+  | exchange span =>
+    cases span with
+    | warp => exact (d.exchangeMember ht u).mpr hu
+    | octet =>
+      rcases idle t ht with halt | ⟨a,ha,r⟩
+      · simp [reached,List.getElem?_eq_none halt.ge] at hs
+      · exact (ha (r.unique hs)).elim
 
 theorem blockWarps (d : Geometry P) (rd wr : Fin 8 → Loc → Prop)
     (inputs : ∀ i l, rd i l → R l)
@@ -84,7 +108,7 @@ theorem blockWarps (d : Geometry P) (rd wr : Fin 8 → Loc → Prop)
   intro t sc ht le _ _ _ u hu
   cases sc with
   | cta => exact (d.blockMember ht u).mpr hu
-  | warp => exact False.elim (by revert le;decide)
+  | warp | exchange _ => simp [level] at le
 
 theorem blockLanes (d : Geometry P) (rd wr : Threads n → Loc → Prop)
     (inputs : ∀ t, blockOf c t → ∀ l, rd t l → R l)
@@ -111,6 +135,6 @@ theorem blockLanes (d : Geometry P) (rd wr : Threads n → Loc → Prop)
     intro t ht
     rcases idle t ht.1 with h|⟨sc,hl,hs⟩
     · exact .inl h
-    · exact .inr ⟨sc,by omega,hs⟩
+    · exact .inr ⟨sc,by rintro rfl;exact (lt_irrefl 1) hl,hs⟩
 
 end PtxSym.Block

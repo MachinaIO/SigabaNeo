@@ -4,7 +4,7 @@ import PE.ExpLUT.RunKeyGenC1
 import PE.ExpLUT.RunKeyGenC2Math
 
 /-!
-# Executing the ring part of the box-rejection circuit
+# Executing the ring part of the preimage circuit
 
 The ring computations are deterministic. We track their action on functions of ring elements
 and retain the unchanged non-ring buffers. The semantics quantifies over every store represented

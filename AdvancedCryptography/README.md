@@ -82,16 +82,19 @@ chosen by the submission. It sets no local hardness rate for either assumption.
 
 The [`explut` circuit](PE/ExpLUT/Circuit.lean) supplies `setup`, `enc`, `keyGen`, deterministic
 `dec` and the simulator `Sim`. It uses no external oracle and sets `Sw` to `Growing.width`.
-The [run specifications](PE/ExpLUT/Spec.lean) describe the samplers and the single
-attempt at box rejection during key generation. The simulator samples a ciphertext
+The [run specifications](PE/ExpLUT/Spec.lean) describe the samplers. Key generation draws a finite Gaussian
+perturbation on all coordinates and corrects the syndrome with the gadget trapdoor.
+[The distribution proof](PE/ExpLUT/MP12/Finite.lean) bounds the statistical
+error for both the real and simulated trapdoor. The simulator samples a ciphertext
 independently of its input using the circuit's ring sampler.
 The [umbrella module](AdvancedCryptography.lean) imports [`PE.ExpLUT`](PE/ExpLUT.lean).
-Import [`PE.ExpLUT.GPU`](PE/ExpLUT/GPU.lean) separately for the
-[GPU samplers](PE/ExpLUT/GPU/README.md) and their joint output laws.
 
-- [Correctness](PE/ExpLUT/Correct.lean) has no hardness premise. The error analysis counts
-  a rejected key proposal as a failure.
-- [Weak attribute hiding](PE/ExpLUT/Hiding.lean) uses only circular Ring-LWE at
+- [Correctness](PE/ExpLUT/Correct.lean) has no hardness premise. Every key in the
+  support satisfies the key equation and coefficient bound, including when a scalar
+  sampler exhausts its tape and returns zero. The [decryption failure probability](PE/ExpLUT/CorrectLaws.lean)
+  is zero. The [security reduction](PE/ExpLUT/MP12/KeySplit.lean) charges the
+  statistical error of key sampling for each query.
+- [Weak attribute hiding](PE/ExpLUT/MP12/Hiding.lean) uses only circular Ring-LWE at
   [`Regime.regime Sw`](PE/ExpLUT/Regime.lean), size `κ` and strength
   `growth(2 ^ (32 * κ))`. The [reduction circuit](PE/ExpLUT/Efficient.lean) simulates
   the experiment with the adversary's key and challenge queries.

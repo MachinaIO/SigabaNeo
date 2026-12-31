@@ -14,7 +14,13 @@ PROJECT = ROOT.parents[3]
 
 
 def read_catalog(root):
-    return json.loads((root / "mxx.json").read_text())
+    def unique(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError("duplicate catalog key")
+        return fields
+
+    return json.loads((root / "mxx.json").read_text(), object_pairs_hook=unique)
 
 
 def require(test, message):
@@ -67,14 +73,38 @@ def rebuild(module, ptx, tmp, root):
 
 
 def extract_entry(ptx, symbol):
-    """Select a kernel with the target header and the shared symbols it uses."""
+    """Keep the kernel, its reachable device functions and their shared symbols."""
     header = re.search(rb"^\.version [^\n]+\n\.target [^\n]+\n\.address_size 64\n", ptx, re.M)[0]
     entry = re.search(rb"^\.visible \.entry " + re.escape(symbol.encode()) + rb"\(.*?^}\n", ptx, re.M | re.S)[0]
-    external = b"".join(
-        line for line in re.findall(rb"^\.extern [^\n]+\n", ptx, re.M)
-        if re.search(rb"\b" + re.escape(line.split()[-1].split(b"[")[0]) + rb"\b", entry)
+    # nvcc emits a prototype before the entry and the body after it.
+    # Preserve both, including the original names of call frames and labels.
+    call = re.compile(rb"\bcall(?:\.uni)?\s+(?:\([^)]*\),\s*)?(\w+)\s*,")
+    pending = set(call.findall(entry))
+    declarations = definitions = b""
+    if pending:
+        functions = {}
+        for m in re.finditer(rb"^\.func[ \t]+(?:\([^)]*\)\s+)?(\w+)\s*\([^)]*\)\s*(?:;\n|{.*?^}\n)",
+                             ptx, re.M | re.S):
+            functions.setdefault(m[1], []).append(m[0])
+        used = set()
+        while pending:
+            name = pending.pop()
+            require(name in functions, f"missing device function {name!r} for {symbol}")
+            used.add(name)
+            for part in functions[name]:
+                pending.update(set(call.findall(part)) - used)
+        for name, parts in functions.items():
+            if name in used:
+                for part in parts:
+                    if part.endswith(b";\n"):
+                        declarations += part
+                    else:
+                        definitions += part
+    shared = b"".join(
+        line for line in re.findall(rb"^(?:\.extern |\.shared )[^\n]+\n", ptx, re.M)
+        if re.search(rb"\b" + re.escape(line.split()[-1].split(b"[")[0]) + rb"\b", entry + definitions)
     )
-    return header + external + entry
+    return header + declarations + shared + entry + definitions
 
 
 def pr_entries(repo, module, ptx, meta):
@@ -146,6 +176,12 @@ def shared_ids(repo, manifest):
     return {op for op in identifiers if not scheme_specific(op)}
 
 
+def sampler_entries(manifest):
+    """All kernels used by the two default MP12 controllers, counting shared entries once."""
+    return {op for proof in manifest["proofs"]["shared"].values() if "compiled" in proof
+            for op in proof["compiled"]["entries"]}
+
+
 def proof_index(manifest):
     groups = manifest["proofs"]
     shared = groups["shared"]
@@ -153,17 +189,39 @@ def proof_index(manifest):
                for op in [item["opId"], *item.get("aliases", [])]}
     require(not any(map(scheme_specific, entries)), "unexpected scheme-specific CUDA binding")
     require(not (groups["additional"].keys() & shared.keys()), "repeated IR declaration")
+    controllers = {"mxx.trapdoor_sample": "Keygen", "mxx.preimage_sample": "Sampler"}
+    require(shared.keys() >= controllers.keys(), "missing MP12 sampler")
     for group in groups.values():
         for name, proof in group.items():
             require(not scheme_specific(name), name)
-            require(proof["bindings"] and set(proof["bindings"]) <= entries, name)
-            stem = proof["certificate"].removesuffix("_correct")
-            require(stem + "_correct" == proof["certificate"], name)
+            if name in controllers:
+                # Each sampler is a sequence of native launches with its own calling convention.
+                require(group is shared and name not in entries, name)
+                require(set(proof) == {"tapeModel", "agreement", "distribution", "compiled"}, name)
+                program = proof["compiled"]
+                require((program["base"], program["digits"]) == (2, 31), name)
+                ns = "Trapdoor.Compiled." + controllers[name]
+                parts = name.removeprefix("mxx.").split("_")
+                require(program["execution"] == ns + "." + parts[0], name)
+                require(program["readbackLaw"] == ns + ".distribution", name)
+                kernels = program["entries"]
+                require(kernels and len(kernels) == len(set(kernels)), name)
+                stem = "Trapdoor." + parts[0] + "Sample"
+                require(proof["agreement"] == stem + "_correct", name)
+            else:
+                require("compiled" not in proof and "tapeModel" not in proof, name)
+                require(proof["bindings"] and set(proof["bindings"]) <= entries, name)
+                stem = proof["certificate"].removesuffix("_correct")
+                require(stem + "_correct" == proof["certificate"], name)
             if name.endswith("_sample") or name.endswith(".coin_tile"):
                 require(proof.get("distribution") == stem + "_distribution", name)
+    generated = ROOT.parent / "Trapdoor" / "cuda" / "generated"
+    # The two-component path has its own base-256 entry proof.
+    require({p.stem for p in generated.glob("*.ptx")} == sampler_entries(manifest) | {"combine"},
+            "unexpected MP12 kernel set")
 
 
-def check(args, tmp, root, manifest, *, project=PROJECT, lean_args=()):
+def check(args, tmp, root, manifest):
     """Check the CUDA sources, generated images and bindings owned by one package."""
     proof_index(manifest)
     sources = {str(p.relative_to(root)) for ext in ("*.cu", "*.cuh") for p in root.rglob(ext)}
@@ -229,7 +287,7 @@ def check(args, tmp, root, manifest, *, project=PROJECT, lean_args=()):
                                    symbol=symbol, sha256=digest(image))
     if args.lean:
         subprocess.run(["lake", "env", "lean", "--run", PROJECT / "tests/GPU.lean",
-                        *lean_args, "--images", tmp], cwd=project, check=True)
+                        "--images", tmp], cwd=PROJECT, check=True)
     if args.export:
         out = args.export
         (out / "ptx").mkdir(exist_ok=True, parents=True)
@@ -237,9 +295,12 @@ def check(args, tmp, root, manifest, *, project=PROJECT, lean_args=()):
             (out / "ptx" / path.name).write_bytes(path.read_bytes())
         data = {"opcodes": list(entries.values())}
         (out / "kernels.json").write_text(json.dumps(data, indent=2) + "\n")
+    profiles = manifest["proofs"]["shared"]
+    controllers = sum("compiled" in proof for proof in profiles.values())
     print(f"Checked {len(manifest['sources'])} sources, {len(manifest['modules'])} PTX modules, "
           f"{len(entries)} ABI-v1 entries, {len(native)} native entries and "
-          f"{len(manifest['proofs']['shared'])} shared IR mappings.")
+          f"{len(profiles)} shared IR mappings ({len(profiles)-controllers} kernel or controller certificates, "
+          f"{controllers} MP12 launch sequences).")
 
 
 def parse_args(description):
@@ -255,9 +316,9 @@ def main():
     args = parse_args(__doc__)
     manifest = read_catalog(ROOT)
     profiles = manifest["proofs"]["shared"]
-    require(len(profiles) == 30, "expected 30 shared IR profiles in the standard library")
+    require(len(profiles) == 32, "expected 32 shared IR profiles in the standard library")
     if args.mxx:
-        require(set(profiles) <= shared_ids(args.mxx, manifest), "unregistered shared IR profile")
+        require(shared_ids(args.mxx, manifest) == set(profiles), "unexpected shared IR coverage")
         pr = manifest["sources"]["lattice_ir_abi_v1.cu"]["commit"]
         current = manifest["sources"]["ops/extract.cu"]["commit"]
         shared = git_bytes(args.mxx, current, "irs/lattice-ir/LatticeIR/Op.lean").decode()

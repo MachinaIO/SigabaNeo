@@ -4,7 +4,7 @@ import PE.ExpLUT.Eval
 # The predicate encryption scheme of §5.1
 
 The scheme of ePrint 2026/2539 §5.1 as deterministic functions of explicit coins (the laws of the
-coins are `PE.ExpLUT.Laws`, key generation by box rejection is `PE.ExpLUT.KeyGen`).
+coins are `PE.ExpLUT.Laws`, the trapdoor equation is in `PE.ExpLUT.KeyGen` and its sampler in `PE.ExpLUT.MP12.Finite`).
 
 * Index types: `Wb` the columns of `Ā` (so `B⁽¹⁾ ∈ R^{1×m_B}` with columns `BCol = Wb ⊕ Fin τ`,
   `m_B = m̄ + τ`); `J` the helpers, with `je k` the exponent of `k` in `H` (`k = g^{je k}`) and

@@ -139,7 +139,7 @@ private theorem limit_lt {q : ℕ} (hq : 3 ≤ q) (odd : q % 2 = 1) :
   have hd : ¬ q ∣ 2^64 := fun h => (show q ≠ 1 by omega) (coprime.eq_one_of_dvd h)
   exact lt_of_le_of_ne (Nat.div_mul_le_self _ _) fun h => hd ⟨2^64 / q, h.symm.trans (Nat.mul_comm _ _)⟩
 
-private theorem coeff_first {q : ℕ} [NeZero q] (hq : 3 ≤ q) (hQ : 2*q ≤ 2^64)
+theorem coeff_first {q : ℕ} [NeZero q] (hq : 3 ≤ q) (hQ : 2*q ≤ 2^64)
     (odd : q % 2 = 1) (b : ByteArray) (i t : ℕ) (r : Fin t → Fin (2^64))
     (h : ∀ j : Fin t, (wordAt b (i+j.val)).toNat = (r j).val) :
     uniformCoeffRaw q (UInt64.ofNat (uniformLimit 64 q)) b i t =

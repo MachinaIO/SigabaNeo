@@ -3,9 +3,9 @@ import PE.ExpLUT.RunKeyGenDefs
 /-!
 # Lemmas for the end of the computation of `keyGen`
 
-The entries of the key word (`keyF_short`, `keyF_gad`, `keyF_tail_congr`, `tail_all_iff`), of the
-trapdoor (`trF_eq`) and of the gadget coordinates (`zF_eq`); the meanings of `InBox`, `Mask`,
-`Unpack` and `Frame` on lists of ring elements; the small key box coefficientwise.
+The entries of the key word (`keyF_short`, `keyF_gad`, `keyF_tail_congr`), of the trapdoor
+(`trF_eq`) and of the gadget coordinates (`zF_eq`); the meanings of `Mask`, `Unpack` and `Frame` on
+lists of ring elements.
 -/
 
 set_option linter.overlappingInstances false
@@ -104,41 +104,6 @@ theorem keyF_tail_congr (k1 k2 : Keyt D) (h : ∀ q, k1 (.inr q) = k2 (.inr q)) 
   rw [keyF_tail, keyF_tail]
   simp only [keyT, h]
 
-theorem mem_cols' {τ : ℕ} (c : Col τ) : c ∈ cols τ := by
-  simp [cols, List.mem_flatMap]
-
-theorem mem_jhs' (j : Jh D) : j ∈ jhs D :=
-  List.mem_flatMap.mpr ⟨j.1, List.mem_finRange _, List.mem_map.mpr ⟨j.2, List.mem_finRange _, rfl⟩⟩
-
-theorem tail_all_iff (k : Keyt D) (P : Rg D → Prop) :
-    (∀ q < 2 ^ D.b * (2 * D.b) * (2 * D.K) + 2 * D.K,
-      P (keyF D k (2 ^ D.b * (D.mb + D.K) + q))) ↔ ∀ q, P (k (.inr q)) := by
-  simp only [keyF_tail]
-  rw [← length_keyT D k]
-  have e : (∀ q < (keyT D k).length, P ((keyT D k).getD q 0)) ↔ ∀ y ∈ keyT D k, P y := by
-    constructor
-    · intro h y hy
-      obtain ⟨n, hn, rfl⟩ := List.mem_iff_getElem.mp hy
-      have := h n hn
-      rwa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hn, Option.getD_some] at this
-    · intro h n hn
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hn, Option.getD_some]
-      exact h _ (List.getElem_mem hn)
-  rw [e]
-  constructor
-  · intro h q
-    apply h
-    rcases q with ⟨i, j, c⟩ | c
-    · simp only [keyT, List.mem_append, List.mem_flatMap, List.mem_map]
-      exact Or.inl ⟨i, List.mem_finRange _, j, mem_jhs' D j, c, mem_cols' c, rfl⟩
-    · simp only [keyT, List.mem_append, List.mem_map]
-      exact Or.inr ⟨c, mem_cols' c, rfl⟩
-  · intro h y hy
-    simp only [keyT, List.mem_append, List.mem_flatMap, List.mem_map] at hy
-    rcases hy with ⟨i, -, j, -, c, -, rfl⟩ | ⟨c, -, rfl⟩
-    · exact h _
-    · exact h _
-
 theorem keyF_zero (r : ℕ) : keyF D 0 r = 0 :=
   getD_eq_zero_of_all _ (fun y hy => by
     simp only [keyList, List.mem_append, List.mem_flatMap, List.mem_map, Pi.zero_apply] at hy
@@ -179,67 +144,18 @@ theorem σ_idx_eq (i : ℕ) (a : Rg D) :
   show autσ D.N (gGen D.N (2 ^ D.b) ^ i) a = aut D.N (gGen D.N (2 ^ D.b) ^ i) a
   exact autσ_of_odd ((setting D).idx_odd i) a
 
-/-! ### The small key box -/
-
-/-- All coefficients of a ring element within `R`. -/
-def CoefOK (R : ℕ) (a : Rg D) : Prop := ∀ j, zabs (a.coeffs j) ≤ R
-
-theorem mem_smallBox (B s : ℕ) (x : Samplers.PI D → Rg D) :
-    x ∈ Samplers.smallBox D B s ↔
-      (∀ i w, CoefOK D (2 ^ (B - 1) - 1 - 2 ^ s) (x (.inl (i, w)))) ∧
-        ∀ q, CoefOK D (2 ^ (B - 1) - 1 - 2 ^ s) (x (.inr q)) := by
-  unfold Samplers.smallBox
-  rw [mem_famBall]
-  simp only [CoefOK, ← cnorm_le_iff]
-  constructor
-  · intro h; exact ⟨fun i w => h _, fun q => h _⟩
-  · rintro ⟨h1, h2⟩ (⟨i, w⟩ | q)
-    · exact h1 i w
-    · exact h2 q
-
 /-! ### Meanings -/
 
 section Meanings
 
-variable {N K : ℕ} (hK : 0 < K) (cs : List Bool)
-include hK
+variable {N K : ℕ} (cs : List Bool)
 
-theorem val_rcoef (a : RR N K) (j : Fin N) :
-    ((((a.coeffs j).val % 2 ^ K : ℕ)) : ZMod (modQ K)) = a.coeffs j := by
-  have := neZero_modQ' hK
-  have hq : (a.coeffs j).val < 2 ^ K := (ZMod.val_lt _).trans_le (Nat.sub_le _ _)
-  rw [Nat.mod_eq_of_lt hq, ZMod.natCast_zmod_val]
-
-theorem all_rlist (n : ℕ) (f : ℕ → RR N K) (P : ZMod (modQ K) → Bool) :
-    (rlist N K n f).all (fun c => P (c : ZMod (modQ K))) =
-      decide (∀ r < n, ∀ j : Fin N, P ((f r).coeffs j) = true) := by
-  rw [Bool.eq_iff_iff, List.all_eq_true, decide_eq_true_iff]
-  simp only [rlist, List.mem_flatMap, List.mem_range, rcoefs, List.mem_ofFn]
-  constructor
-  · intro h r hr j
-    have := h _ ⟨r, hr, j, rfl⟩
-    rwa [val_rcoef hK] at this
-  · rintro h _ ⟨r, hr, j, rfl⟩
-    rw [val_rcoef hK]
-    exact h r hr j
-
-theorem meaning_InBox (n B C : ℕ) (f : ℕ → RR N K) :
-    InBox.meaning [n, N, K, B, C] [rlist N K n f] cs =
-      [[(decide (∀ r < n, ∀ j : Fin N, zabs ((f r).coeffs j) ≤ 2 ^ (B - 1) - 1 - 2 ^ C)).toNat]] := by
-  rw [show InBox.meaning [n, N, K, B, C] [rlist N K n f] cs =
-    [[(((fit (n * N) (rlist N K n f)).all fun c => inBoxCoef K B C (c : ZMod (modQ K)))).toNat]]
-    from rfl, fit_of_length (by simp), all_rlist hK]
-  simp [inBoxCoef]
-
-omit hK in
 theorem rcoefs_mod (a : RR N K) : (rcoefs N K a).map (· % 2 ^ K) = rcoefs N K a := by
   simp [rcoefs, List.map_ofFn, Function.comp_def]
 
-omit hK in
 theorem rlist_mod (n : ℕ) (f : ℕ → RR N K) : (rlist N K n f).map (· % 2 ^ K) = rlist N K n f := by
   simp only [rlist, List.map_flatMap, rcoefs_mod]
 
-omit hK in
 theorem meaning_Mask (n v : ℕ) (f : ℕ → RR N K) :
     Mask.meaning [n * N, K] [[v], rlist N K n f] cs =
       [rlist N K n fun r => if v = 0 then 0 else f r] := by
@@ -250,13 +166,11 @@ theorem meaning_Mask (n v : ℕ) (f : ℕ → RR N K) :
     rw [show (fun _ : ℕ => (0 : RR N K)) = (0 : ℕ → RR N K) from rfl, rlist_zero_eq]; rfl
   · simp only [hv, if_false, fit_of_length (length_rlist_sf N K n f), rlist_mod]
 
-omit hK in
 theorem meaning_Unpack (n : ℕ) (xs : List ℕ) (h : xs.length = n * N) :
     Unpack.meaning [n * N, K] [xs] cs = [bitsToNats (unchunk K xs)] := by
   rw [show Unpack.meaning [n * N, K] [xs] cs = [fit (n * N * K) (bitsToNats (unchunk K xs))] from rfl,
     fit_of_length (by simp [h])]
 
-omit hK in
 theorem meaning_Frame (n : ℕ) (w : List Bool) (h : w.length = n) :
     Frame.meaning [n] [bitsToNats w] cs = [bitsToNats (frameBits w)] := by
   rw [show Frame.meaning [n] [bitsToNats w] cs = [bitsToNats (frameBits (natsToBits (fit n (bitsToNats w))))]

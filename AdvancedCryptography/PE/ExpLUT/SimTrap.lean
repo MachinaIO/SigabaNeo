@@ -14,16 +14,8 @@ Lemma 11 (ePrint 2026/2539, Appendix A) builds, for every row `i` of `H`, a matr
 * along the binary basis `g_t` (`vRounds`, `mfMul_vRounds`), every row after `b` rounds.
 
 The first `τ` columns of the `V_i` form `X` with `M_F X = I_W ⊗ g` (`simX`, `pubShort_simX`).
-Its rows are indexed by the **short** coordinates `PIdx` of C's box sampler only (the `V_i` live
-on the short columns of `L` and the last `2τ` columns), i.e. `X` has zero rows on the gadget
-coordinates `ZIdx`, so
-
-* `T_sim z = X · gadDec(M_F (0, z) − (I_W ⊗ g) z)` (`simTrap`) is a good trapdoor for C's box
-  sampler (`simTrap_good`), and by `keyLaw_eq_of_good` the keys it gives have the law of the
-  real keys (`keyLaw_real_eq_sim`) and the ideal law (`keyLaw_sim_eq_ideal`), when the boxes
-  cover both shifts;
-* coefficient bounds (`matBnd_vRounds`, `rowBnd_simTrap`): `‖V_{j·a}‖ ≤ D ‖V_j‖ + 1`, hence
-  `‖X‖ ≤ (D · + 1)^[b] max(B_R̂, 1)` and `‖T_sim z‖ ≤ W τ n ‖X‖`.
+The remaining gadget rows are zero. The full matrix, its norm bound
+and the resulting key equation are in `MP12.Trapdoor`.
 -/
 
 namespace AdvancedCryptography.ExpLUT
@@ -138,11 +130,6 @@ def simX (AF : Matrix (Fin 2) (Col S.τ) R) (Rh : SimMat Wb J S) :
     pOf (fun ℓ => (vRounds M H1 AF Rh S.b le_rfl ic.1).1 ℓ (0, ic.2))
       (fun r => (vRounds M H1 AF Rh S.b le_rfl ic.1).2 r (0, ic.2)) p
 
-/-- **`T_sim z = X · gadDec(M_F (0, z) − (I_W ⊗ g) z)`**. -/
-def simTrap (mpk : MPK S Wb J Pos) (F : BP Pos) (Rh : SimMat Wb J S) (z : ZIdx S.τ S.E.W → R) :
-    PIdx Wb J S.τ S.E.W → R :=
-  simX M (h1Of mpk) (keyPK M mpk F) Rh *ᵥ gadDec (pubZ M mpk F z - gadZ z)
-
 omit [DecidableEq J] in
 /-- **`M_F` on a short vector**: `M_F (pOf v u, 0) = L v + (δ₁ᵀ ⊗ A_F⁽¹⁾) u`. -/
 theorem pubShort_pOf (mpk : MPK S Wb J Pos) (F : BP Pos) (v : LCol Wb J S.τ S.E.W → R)
@@ -155,19 +142,6 @@ theorem pubShort_pOf (mpk : MPK S Wb J Pos) (F : BP Pos) (v : LCol Wb J S.τ S.E
     mul_zero, Finset.sum_const_zero, add_zero]
   simp only [keyMat, simL, rowE, Matrix.of_apply, abarOf, h1Of]
   ring
-
-omit [DecidableEq J] in
-/-- `M_F (X y, 0) = Σ_col y_col M_F (X_col, 0)`. -/
-theorem pubShort_mulVec (mpk : MPK S Wb J Pos) (F : BP Pos)
-    (X : Matrix (PIdx Wb J S.τ S.E.W) (ZIdx S.τ S.E.W) R) (y : ZIdx S.τ S.E.W → R) (i' : Fin S.E.W) :
-    pubShort M mpk F (X *ᵥ y) i' = ∑ col, pubShort M mpk F (fun p => X p col) i' * y col := by
-  have ha : ∀ k, assemble (X *ᵥ y) 0 k = ∑ col, assemble (fun p => X p col) 0 k * y col := by
-    intro k
-    rcases k with ⟨i, w | c⟩ | q <;> simp [assemble, Matrix.mulVec, dotProduct]
-  simp only [pubShort, AddMonoidHom.coe_mk, ZeroHom.coe_mk, Matrix.mulVec, dotProduct] at ha ⊢
-  simp only [ha, Finset.mul_sum, Finset.sum_mul]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
 
 /-- **Lemma 11**: `M_F X = I_W ⊗ g`, for `F(x*) = 1` and `R̂_F` with
 `δ₁ᵀ ⊗ A_F⁽¹⁾ − δ₁ᵀ ⊗ G⁽¹⁾ = L R̂_F`. -/
@@ -189,53 +163,13 @@ theorem pubShort_simX (mpk : MPK S Wb J Pos) (F : BP Pos) {Rh : SimMat Wb J S}
   rw [this]
   simp [rowE, G_apply]
 
-/-- **`T_sim` is a good trapdoor** for C's box sampler. -/
-theorem simTrap_good (mpk : MPK S Wb J Pos) (F : BP Pos) {Rh : SimMat Wb J S}
-    (h : SimForm M (abarOf mpk) (h1Of mpk) S.row0 S.row0 (keyPK M mpk F) 1 Rh) :
-    GoodTrap M mpk F (simTrap M mpk F Rh) := by
-  intro z
-  have key : pubShort M mpk F (simTrap M mpk F Rh z) = pubZ M mpk F z - gadZ z := by
-    funext i'
-    unfold simTrap
-    rw [pubShort_mulVec]
-    simp only [pubShort_simX M mpk F h, ite_mul, zero_mul]
-    rw [Fintype.sum_prod_type, Finset.sum_eq_single i' (fun b _ hb => by simp [Ne.symm hb])
-      (by simp)]
-    simp only [ite_true]
-    conv_rhs => rw [← gadZ_gadDec (pubZ M mpk F z - gadZ z)]
-    rfl
-  rw [key, sub_add_cancel]
-
-/-! ### Keys -/
-
-variable [DecidableEq R] (Big Small : Finset (PIdx Wb J S.τ S.E.W → R)) (hBig : Big.Nonempty)
-  (dec : (Fin S.E.W → R) → ZIdx S.τ S.E.W → R)
-
-/-- **Hybrid H3's exactness**: the keys of KeyGen (trapdoor `T` of `B⁽¹⁾`) and the keys of the
-gadget trapdoor of Lemma 11 have the same law, when the boxes cover both shifts. -/
-theorem keyLaw_real_eq_sim (hdec : ∀ y, gadZ (dec y) = y) (mpk : MPK S Wb J Pos) (F : BP Pos)
-    (T : Matrix Wb (Fin S.τ) R) (hT : TrapOK mpk T) {Rh : SimMat Wb J S}
-    (h : SimForm M (abarOf mpk) (h1Of mpk) S.row0 S.row0 (keyPK M mpk F) 1 Rh)
-    (hcov : ∀ x ∈ Small, ∀ y, x + realTrap T (dec y) ∈ Big)
-    (hcov' : ∀ x ∈ Small, ∀ y, x + simTrap M mpk F Rh (dec y) ∈ Big) :
-    keyLaw Big Small hBig dec M mpk F (realTrap T) = keyLaw Big Small hBig dec M mpk F (simTrap M mpk F Rh) :=
-  keyLaw_eq_of_good Big Small hBig dec hdec M mpk F _ _ (realTrap_good M mpk F T hT)
-    (simTrap_good M mpk F h) hcov hcov'
-
-/-- **The simulated keys have the ideal law** (a function of `mpk` and `F` only). -/
-theorem keyLaw_sim_eq_ideal (hdec : ∀ y, gadZ (dec y) = y) (mpk : MPK S Wb J Pos) (F : BP Pos)
-    {Rh : SimMat Wb J S} (h : SimForm M (abarOf mpk) (h1Of mpk) S.row0 S.row0 (keyPK M mpk F) 1 Rh)
-    (hcov : ∀ x ∈ Small, ∀ y, x + simTrap M mpk F Rh (dec y) ∈ Big) :
-    keyLaw Big Small hBig dec M mpk F (simTrap M mpk F Rh) = idealKeyLaw Big Small hBig dec M mpk F :=
-  keyLaw_eq_ideal Big Small hBig dec hdec M mpk F _ (simTrap_good M mpk F h) hcov
-
 /-! ### Coefficient bounds (proof of Lemma 11) -/
 
 section Bounds
 
 variable {N : NormSpec S}
 
-omit [Fintype Wb] [Fintype J] [DecidableEq J] [DecidableEq R] in
+omit [Fintype Wb] [Fintype J] [DecidableEq J] in
 theorem matBnd_ginvTop (Y : Col S.τ → R) : MatBnd N (ginvTop Y) 1 := by
   intro ri c
   simp only [ginvTop, Matrix.of_apply]
@@ -243,7 +177,7 @@ theorem matBnd_ginvTop (Y : Col S.τ → R) : MatBnd N (ginvTop Y) 1 := by
   · exact N.nrm_digit _ _
   · simp [N.nrm_zero]
 
-omit [Fintype Wb] [Fintype J] [DecidableEq J] [DecidableEq R] in
+omit [Fintype Wb] [Fintype J] [DecidableEq J] in
 /-- A product with a matrix of digits multiplies the bound by `D = 2τn`. -/
 theorem matBnd_mul_digits {ι : Type*} {X : Matrix ι (Col S.τ) R} {E : ℕ} (hX : MatBnd N X E)
     {Y : Matrix (Col S.τ) (Col S.τ) R} (hY : MatBnd N Y 1) : MatBnd N (X * Y) (S.gfac * E) := by
@@ -262,7 +196,7 @@ def VBnd (V : VMat Wb J S) (E : ℕ) : Prop := MatBnd N V.1 E ∧ MatBnd N V.2 E
 /-- The bound after one step: `D E + 1`. -/
 def vBound (S : Setting R) (E : ℕ) : ℕ := S.gfac * E + 1
 
-omit [Fintype Wb] [Fintype J] [DecidableEq J] [DecidableEq R] in
+omit [Fintype Wb] [Fintype J] [DecidableEq J] in
 theorem vBnd_vOne (h1 : N.nrm 1 ≤ 1) {Rh : SimMat Wb J S} {B : ℕ} (hR : MatBnd N Rh B) :
     VBnd (N := N) (vOne Rh) (max B 1) := by
   refine ⟨fun i j => ?_, fun i j => ?_⟩
@@ -273,7 +207,7 @@ theorem vBnd_vOne (h1 : N.nrm 1 ≤ 1) {Rh : SimMat Wb J S} {B : ℕ} (hR : MatB
     · exact h1.trans (le_max_right _ _)
     · simp [N.nrm_zero]
 
-omit [Fintype Wb] [Fintype J] [DecidableEq R] in
+omit [Fintype Wb] [Fintype J] in
 theorem vBnd_vStep (h1 : N.nrm 1 ≤ 1) (j : Fin S.E.W) (a : J) {V : VMat Wb J S} {E : ℕ}
     (hV : VBnd (N := N) V E) : VBnd (N := N) (vStep H1 j a V) (vBound S E) := by
   refine ⟨fun i c => ?_, fun i c => ?_⟩
@@ -283,7 +217,7 @@ theorem vBnd_vStep (h1 : N.nrm 1 ≤ 1) (j : Fin S.E.W) (a : J) {V : VMat Wb J S
   · simp only [vStep]
     exact (matBnd_mul_digits hV.2 (matBnd_ginvTop _) i c).trans (Nat.le_succ _)
 
-omit [Fintype Wb] [Fintype J] [DecidableEq R] in
+omit [Fintype Wb] [Fintype J] in
 theorem vBnd_vRounds (h1 : N.nrm 1 ≤ 1) (hD : 1 ≤ S.gfac) (AF : Matrix (Fin 2) (Col S.τ) R)
     {Rh : SimMat Wb J S} {B : ℕ} (hR : MatBnd N Rh B) :
     ∀ t (ht : t ≤ S.b) j, VBnd (N := N) (vRounds M H1 AF Rh t ht j) ((vBound S)^[t] (max B 1)) := by
@@ -306,7 +240,7 @@ theorem vBnd_vRounds (h1 : N.nrm 1 ≤ 1) (hD : 1 ≤ S.gfac) (AF : Matrix (Fin 
     · rw [Function.iterate_succ_apply']
       exact vBnd_vStep H1 h1 _ _ (ih _ _)
 
-omit [Fintype Wb] [Fintype J] [DecidableEq R] in
+omit [Fintype Wb] [Fintype J] in
 /-- **The bound of `X`**: `(D · + 1)^[b] max(B_R̂, 1)`. -/
 theorem matBnd_simX (h1 : N.nrm 1 ≤ 1) (hD : 1 ≤ S.gfac) (AF : Matrix (Fin 2) (Col S.τ) R)
     {Rh : SimMat Wb J S} {B : ℕ} (hR : MatBnd N Rh B) :
@@ -318,23 +252,7 @@ theorem matBnd_simX (h1 : N.nrm 1 ≤ 1) (hD : 1 ≤ S.gfac) (AF : Matrix (Fin 2
   · exact h₁ _ _
   · exact h₂ _ _
 
-omit [DecidableEq R] in
-/-- **The bound of `T_sim z`**: every entry is at most `W τ n ‖X‖`, for every `z`. -/
-theorem rowBnd_simTrap (h1 : N.nrm 1 ≤ 1) (hD : 1 ≤ S.gfac) (mpk : MPK S Wb J Pos) (F : BP Pos)
-    {Rh : SimMat Wb J S} {B : ℕ} (hR : MatBnd N Rh B) (z : ZIdx S.τ S.E.W → R) :
-    RowBnd N (simTrap M mpk F Rh z) (S.E.W * S.τ * (S.E.n * (vBound S)^[S.b] (max B 1))) := by
-  intro p
-  simp only [simTrap, Matrix.mulVec, dotProduct]
-  refine (N.nrm_sum_le _ _ (S.E.n * (vBound S)^[S.b] (max B 1)) fun ic _ => ?_).trans (le_of_eq ?_)
-  · refine (N.nrm_mul _ _).trans ?_
-    calc S.E.n * N.nrm (simX M (h1Of mpk) (keyPK M mpk F) Rh p ic) * N.nrm (gadDec _ ic)
-        ≤ S.E.n * (vBound S)^[S.b] (max B 1) * 1 :=
-          Nat.mul_le_mul (Nat.mul_le_mul_left _ (matBnd_simX M _ h1 hD _ hR p ic))
-            (N.nrm_digit _ _)
-      _ = _ := mul_one _
-  · simp [Finset.card_univ]
-
-omit [Fintype Wb] [Fintype J] [DecidableEq J] [DecidableEq R] in
+omit [Fintype Wb] [Fintype J] [DecidableEq J] in
 /-- Closed form: `(D · + 1)^[t] E + 1 ≤ D^t (E + 1)` for `D ≥ 2`. -/
 theorem vBound_iterate_le (hD : 2 ≤ S.gfac) (E t : ℕ) :
     (vBound S)^[t] E + 1 ≤ S.gfac ^ t * (E + 1) := by

@@ -1,6 +1,5 @@
 import PE.ExpLUT.Reduction
 import PE.ExpLUT.GameChain
-import PE.ExpLUT.SimKeys
 import PE.ExpLUT.Words
 import PE.ExpLUT.Predicate
 import PE.ExpLUT.Regime.Bridge
@@ -30,9 +29,8 @@ and `ParseInst` checks its redundant layout parameters against the decoded dimen
   outputs them) on the attribute bytes: the states, the table addresses and the output bit
   (`bpStates`).
 
-The file also defines the reduction's view from its coins (`selView`, `redView`), the
-enumerations of its coin blocks, and one try of box rejection with the simulated trapdoor
-(`keyTry`), which the own code computes.
+The file also defines the reduction's view from its coins (`selView`, `redView`)
+and the enumeration of its coin blocks.
 -/
 
 noncomputable section
@@ -91,14 +89,6 @@ def prL : List (PrI (setting D) (Pos κ)) :=
     (edinL D κ).map (fun p => Sum.inr (Sum.inr (Sum.inl p))) ++
     (eautL D).map (fun p => Sum.inr (Sum.inr (Sum.inr p)))
 
-/-- The coordinates of a key proposal, in the order of the circuit's `SampleBox` calls: for each
-`i < W` the `m̄` coordinates `(i, w)`, then the coordinates `(i, j, c)`, then the last ones. -/
-def piL : List (Samplers.PI D) :=
-  (prodL (fins (setting D).E.W) (fins D.mb)).map Sum.inl ++
-    (prodL (fins (setting D).E.W) (prodL (jhs D) (cols (setting D).τ))).map
-      (fun p => Sum.inr (Sum.inl p)) ++
-    (cols (setting D).τ).map (fun c => Sum.inr (Sum.inr c))
-
 end Enum
 
 /-! ### The reduction's view from its coins -/
@@ -149,30 +139,6 @@ noncomputable def redView (w f : ℕ) (inst : CircInst (setting D) (Wb D) (Jh D)
     (redCore inst v.1 v.2.1 v.2.2.1) v.2.2.2.1
 
 end View
-
-/-! ### The reduction's key -/
-
-section Key
-
-variable (S κ : ℕ)
-
-/-- A key proposal from `R` coins: every coordinate `boxRing` of `N · B` coins. -/
-def proposal (B : ℕ) (cs : List Bool) : Samplers.PI (dims S κ) → Rg (dims S κ) :=
-  famOf (piL (dims S κ)) ((dims S κ).N * B) (Samplers.boxRing (dims S κ) B) cs
-
-/-- **One try of box rejection with the simulated trapdoor** (`boxSample`'s step at the proposal
-`p`): the trapdoor `T_sim = simTrap (simKey …)` of the view `(mpk, ct₀)`, the attribute `x` and the
-programming `zr`. -/
-noncomputable def keyTry (mpk : MPKt (dims S κ) κ) (ct : CTt (dims S κ) κ) (x : Pos κ → ℕ)
-    (zr : PrI (setting (dims S κ)) (Pos κ) → Wb (dims S κ) → Bool) (F : BP (Pos κ))
-    (p : Samplers.PI (dims S κ) → Rg (dims S κ)) :
-    Option ((Samplers.PI (dims S κ) → Rg (dims S κ)) × (Samplers.ZI (dims S κ) → Rg (dims S κ))) :=
-  let M := helperMap (dims S κ)
-  let T := simTrap M mpk F (simKey M mpk F ct x (progOf zr))
-  let z := Samplers.dec S κ (keyTarget mpk - pubShort M mpk F p)
-  if p - T z ∈ Samplers.Small S κ then some (p - T z, z) else none
-
-end Key
 
 /-! ### Attributes and table words -/
 

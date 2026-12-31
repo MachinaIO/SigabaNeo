@@ -147,10 +147,10 @@ def tc (f : Form) : Form := do
 
 /-- Every instruction name the reader reads, with its entry, by subject. -/
 def table : List (String × Form) :=
-  [("add.cc", carry32 false false none), ("addc", carry32 false true none),
-   ("sub.cc", carry32 true false none), ("subc", carry32 true true none),
-   ("mad.lo.cc", carry32 false false (some false)), ("mad.hi.cc", carry32 false false (some true)),
-   ("madc.lo", carry32 false true (some false)), ("madc.hi", carry32 false true (some true))] ++
+  [("add.cc", carryOp false false none), ("addc", carryOp false true none),
+   ("sub.cc", carryOp true false none), ("subc", carryOp true true none),
+   ("mad.lo.cc", carryOp false false (some false)), ("mad.hi.cc", carryOp false false (some true)),
+   ("madc.lo", carryOp false true (some false)), ("madc.hi", carryOp false true (some true))] ++
   -- register computations (`Compute.lean`)
   [("add", addSub .add .add), ("sub", addSub .sub .sub), ("mul", mul), ("mad", mad), ("div", divRem false), ("rem", divRem true),
    ("neg", negAbs true), ("abs", negAbs false), ("min", minMax false), ("max", minMax true), ("fma", fma)] ++

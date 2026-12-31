@@ -123,12 +123,12 @@ theorem Queue.step (a : Queue P c F k x) (full : Geometry P) (stop : Terminal P 
   cases op with
   | meet sc =>
     exfalso
-    cases sc with
-    | cta =>
+    by_cases hsc : sc = .cta
+    · subst sc
       exact (h 0).outside stop.1 .cta
         (he.2.1 (c,0) ((full.blockMember (t := (c,j)) rfl _).mpr rfl)).2.1
-    | warp =>
-      -- Only the arrival interval must be free of warp barriers. The
+    ·
+      -- Only the arrival interval must be free of warp operations. The
       -- same kernel can contain warp-local transforms between arrivals.
       have atWarp := (he.2.1 (c,j) (part_self ..)).2.1
       have lane := h j
@@ -137,15 +137,13 @@ theorem Queue.step (a : Queue P c F k x) (full : Geometry P) (stop : Terminal P 
         rw [eq] at lane
         by_cases hj : j = 0
         · subst j
-          exact stop.1 _ lane.finished .warp atWarp
+          exact stop.1 _ lane.finished sc atWarp
         · have atCta := stop.2 j hj _ lane.finished
-          unfold reached at atCta atWarp
-          rw [atCta] at atWarp
-          cases atWarp
+          exact hsc (atWarp.unique atCta)
       | succ i =>
         rw [eq] at lane
         obtain ⟨_,_,move⟩ := lane.can
-        exact move.1 .warp atWarp
+        exact move.1 sc atWarp
   | single r =>
     have lane := h j
     cases eq : f j with

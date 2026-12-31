@@ -1,0 +1,246 @@
+.version 9.1
+.target sm_89
+.address_size 64
+.shared .align 16 .b8 _ZZN6sigaba4mp129sum_blockEnbE6totals[128];
+.visible .entry _ZN6sigaba4mp1211norm_kernelEPNS0_3KeyE(
+	.param .u64 _ZN6sigaba4mp1211norm_kernelEPNS0_3KeyE_param_0
+)
+{
+	.reg .pred 	%p<41>;
+	.reg .b32 	%r<101>;
+	.reg .b64 	%rd<69>;
+
+
+	ld.param.u64 	%rd18, [_ZN6sigaba4mp1211norm_kernelEPNS0_3KeyE_param_0];
+	cvta.to.global.u64 	%rd1, %rd18;
+	mov.u32 	%r1, %tid.x;
+	setp.gt.u32 	%p1, %r1, 31743;
+	mov.u64 	%rd17, 0;
+	mov.u64 	%rd65, %rd17;
+	@%p1 bra 	$L__BB8_3;
+
+	mov.u32 	%r6, %ctaid.x;
+	mul.lo.s32 	%r2, %r6, 31744;
+	mov.u64 	%rd65, 0;
+	mov.u32 	%r3, %ntid.x;
+	mov.u32 	%r100, %r1;
+
+$L__BB8_2:
+	add.s32 	%r7, %r100, %r2;
+	mul.wide.u32 	%rd20, %r7, 4;
+	add.s64 	%rd21, %rd1, %rd20;
+	ld.global.u32 	%r8, [%rd21+39223360];
+	setp.gt.u32 	%p2, %r8, 1006632960;
+	selp.b32 	%r9, 2013265921, 0, %p2;
+	sub.s32 	%r10, %r8, %r9;
+	abs.s32 	%r11, %r10;
+	cvt.s64.s32 	%rd22, %r11;
+	add.s64 	%rd65, %rd65, %rd22;
+	shr.s32 	%r12, %r10, 31;
+	and.b32  	%r13, %r12, 1811939329;
+	add.s32 	%r14, %r13, %r10;
+	st.global.u32 	[%rd21+39223360], %r14;
+	add.s32 	%r100, %r100, %r3;
+	setp.lt.u32 	%p3, %r100, 31744;
+	@%p3 bra 	$L__BB8_2;
+
+$L__BB8_3:
+	// begin inline asm
+	mov.b64 {%r15,%r16}, %rd65;
+	// end inline asm
+	mov.u32 	%r55, 2;
+	mov.u32 	%r56, 31;
+	mov.u32 	%r57, 16;
+	mov.u32 	%r58, -1;
+	shfl.sync.down.b32 	%r18|%p4, %r16, %r57, %r56, %r58;
+	shfl.sync.down.b32 	%r17|%p5, %r15, %r57, %r56, %r58;
+	// begin inline asm
+	mov.b64 %rd24, {%r17,%r18};
+	// end inline asm
+	// begin inline asm
+	mov.b64 {%r19,%r20}, %rd17;
+	// end inline asm
+	shfl.sync.down.b32 	%r22|%p6, %r20, %r57, %r56, %r58;
+	shfl.sync.down.b32 	%r21|%p7, %r19, %r57, %r56, %r58;
+	// begin inline asm
+	mov.b64 %rd26, {%r21,%r22};
+	// end inline asm
+	add.cc.s64 	%rd27, %rd24, %rd65;
+	addc.cc.s64 	%rd29, %rd26, %rd17;
+	// begin inline asm
+	mov.b64 {%r23,%r24}, %rd27;
+	// end inline asm
+	mov.u32 	%r59, 8;
+	shfl.sync.down.b32 	%r26|%p8, %r24, %r59, %r56, %r58;
+	shfl.sync.down.b32 	%r25|%p9, %r23, %r59, %r56, %r58;
+	// begin inline asm
+	mov.b64 %rd28, {%r25,%r26};
+	// end inline asm
+	// begin inline asm
+	mov.b64 {%r27,%r28}, %rd29;
+	// end inline asm
+	shfl.sync.down.b32 	%r30|%p10, %r28, %r59, %r56, %r58;
+	shfl.sync.down.b32 	%r29|%p11, %r27, %r59, %r56, %r58;
+	// begin inline asm
+	mov.b64 %rd30, {%r29,%r30};
+	// end inline asm
+	add.cc.s64 	%rd31, %rd28, %rd27;
+	addc.cc.s64 	%rd33, %rd30, %rd29;
+	// begin inline asm
+	mov.b64 {%r31,%r32}, %rd31;
+	// end inline asm
+	mov.u32 	%r60, 4;
+	shfl.sync.down.b32 	%r34|%p12, %r32, %r60, %r56, %r58;
+	shfl.sync.down.b32 	%r33|%p13, %r31, %r60, %r56, %r58;
+	// begin inline asm
+	mov.b64 %rd32, {%r33,%r34};
+	// end inline asm
+	// begin inline asm
+	mov.b64 {%r35,%r36}, %rd33;
+	// end inline asm
+	shfl.sync.down.b32 	%r38|%p14, %r36, %r60, %r56, %r58;
+	shfl.sync.down.b32 	%r37|%p15, %r35, %r60, %r56, %r58;
+	// begin inline asm
+	mov.b64 %rd34, {%r37,%r38};
+	// end inline asm
+	add.cc.s64 	%rd35, %rd32, %rd31;
+	addc.cc.s64 	%rd37, %rd34, %rd33;
+	// begin inline asm
+	mov.b64 {%r39,%r40}, %rd35;
+	// end inline asm
+	shfl.sync.down.b32 	%r42|%p16, %r40, %r55, %r56, %r58;
+	shfl.sync.down.b32 	%r41|%p17, %r39, %r55, %r56, %r58;
+	// begin inline asm
+	mov.b64 %rd36, {%r41,%r42};
+	// end inline asm
+	// begin inline asm
+	mov.b64 {%r43,%r44}, %rd37;
+	// end inline asm
+	shfl.sync.down.b32 	%r46|%p18, %r44, %r55, %r56, %r58;
+	shfl.sync.down.b32 	%r45|%p19, %r43, %r55, %r56, %r58;
+	// begin inline asm
+	mov.b64 %rd38, {%r45,%r46};
+	// end inline asm
+	add.cc.s64 	%rd39, %rd36, %rd35;
+	addc.cc.s64 	%rd41, %rd38, %rd37;
+	// begin inline asm
+	mov.b64 {%r47,%r48}, %rd39;
+	// end inline asm
+	mov.u32 	%r61, 1;
+	shfl.sync.down.b32 	%r50|%p20, %r48, %r61, %r56, %r58;
+	shfl.sync.down.b32 	%r49|%p21, %r47, %r61, %r56, %r58;
+	// begin inline asm
+	mov.b64 %rd40, {%r49,%r50};
+	// end inline asm
+	// begin inline asm
+	mov.b64 {%r51,%r52}, %rd41;
+	// end inline asm
+	shfl.sync.down.b32 	%r54|%p22, %r52, %r61, %r56, %r58;
+	shfl.sync.down.b32 	%r53|%p23, %r51, %r61, %r56, %r58;
+	// begin inline asm
+	mov.b64 %rd42, {%r53,%r54};
+	// end inline asm
+	add.cc.s64 	%rd8, %rd40, %rd39;
+	addc.cc.s64 	%rd9, %rd42, %rd41;
+	and.b32  	%r62, %r1, 31;
+	setp.ne.s32 	%p24, %r62, 0;
+	@%p24 bra 	$L__BB8_5;
+
+	shr.u32 	%r63, %r1, 1;
+	and.b32  	%r64, %r63, 2147483632;
+	mov.u32 	%r65, _ZZN6sigaba4mp129sum_blockEnbE6totals;
+	add.s32 	%r66, %r65, %r64;
+	st.shared.v2.u64 	[%r66], {%rd8, %rd9};
+
+$L__BB8_5:
+	bar.sync 	0;
+	setp.gt.u32 	%p25, %r1, 31;
+	mov.u64 	%rd68, 0;
+	@%p25 bra 	$L__BB8_9;
+
+	setp.gt.u32 	%p26, %r1, 7;
+	mov.u64 	%rd66, 0;
+	mov.u64 	%rd67, %rd66;
+	@%p26 bra 	$L__BB8_8;
+
+	shl.b32 	%r67, %r1, 4;
+	mov.u32 	%r68, _ZZN6sigaba4mp129sum_blockEnbE6totals;
+	add.s32 	%r69, %r68, %r67;
+	ld.shared.v2.u64 	{%rd66, %rd67}, [%r69];
+
+$L__BB8_8:
+	// begin inline asm
+	mov.b64 {%r70,%r71}, %rd66;
+	// end inline asm
+	mov.u32 	%r94, 2;
+	mov.u32 	%r95, 31;
+	mov.u32 	%r96, 4;
+	mov.u32 	%r97, -1;
+	shfl.sync.down.b32 	%r73|%p27, %r71, %r96, %r95, %r97;
+	shfl.sync.down.b32 	%r72|%p28, %r70, %r96, %r95, %r97;
+	// begin inline asm
+	mov.b64 %rd49, {%r72,%r73};
+	// end inline asm
+	// begin inline asm
+	mov.b64 {%r74,%r75}, %rd67;
+	// end inline asm
+	shfl.sync.down.b32 	%r77|%p29, %r75, %r96, %r95, %r97;
+	shfl.sync.down.b32 	%r76|%p30, %r74, %r96, %r95, %r97;
+	// begin inline asm
+	mov.b64 %rd51, {%r76,%r77};
+	// end inline asm
+	add.cc.s64 	%rd52, %rd49, %rd66;
+	addc.cc.s64 	%rd54, %rd51, %rd67;
+	// begin inline asm
+	mov.b64 {%r78,%r79}, %rd52;
+	// end inline asm
+	shfl.sync.down.b32 	%r81|%p31, %r79, %r94, %r95, %r97;
+	shfl.sync.down.b32 	%r80|%p32, %r78, %r94, %r95, %r97;
+	// begin inline asm
+	mov.b64 %rd53, {%r80,%r81};
+	// end inline asm
+	// begin inline asm
+	mov.b64 {%r82,%r83}, %rd54;
+	// end inline asm
+	shfl.sync.down.b32 	%r85|%p33, %r83, %r94, %r95, %r97;
+	shfl.sync.down.b32 	%r84|%p34, %r82, %r94, %r95, %r97;
+	// begin inline asm
+	mov.b64 %rd55, {%r84,%r85};
+	// end inline asm
+	add.cc.s64 	%rd56, %rd53, %rd52;
+	addc.cc.s64 	%rd58, %rd55, %rd54;
+	// begin inline asm
+	mov.b64 {%r86,%r87}, %rd56;
+	// end inline asm
+	mov.u32 	%r98, 1;
+	shfl.sync.down.b32 	%r89|%p35, %r87, %r98, %r95, %r97;
+	shfl.sync.down.b32 	%r88|%p36, %r86, %r98, %r95, %r97;
+	// begin inline asm
+	mov.b64 %rd57, {%r88,%r89};
+	// end inline asm
+	// begin inline asm
+	mov.b64 {%r90,%r91}, %rd58;
+	// end inline asm
+	shfl.sync.down.b32 	%r93|%p37, %r91, %r98, %r95, %r97;
+	shfl.sync.down.b32 	%r92|%p38, %r90, %r98, %r95, %r97;
+	// begin inline asm
+	mov.b64 %rd59, {%r92,%r93};
+	// end inline asm
+	add.s64 	%rd68, %rd57, %rd56;
+
+$L__BB8_9:
+	setp.ne.s32 	%p39, %r1, 0;
+	@%p39 bra 	$L__BB8_12;
+
+	add.s64 	%rd60, %rd1, 43159616;
+	atom.global.max.u64 	%rd61, [%rd60], %rd68;
+	setp.lt.u64 	%p40, %rd68, 17683185666;
+	@%p40 bra 	$L__BB8_12;
+
+	add.s64 	%rd62, %rd1, 43159624;
+	atom.global.max.u32 	%r99, [%rd62], 3;
+
+$L__BB8_12:
+	ret;
+
+}

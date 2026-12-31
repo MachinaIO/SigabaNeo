@@ -57,7 +57,7 @@ def body2 : Node := .seq [.loop "i" "W" (mmN (.mul "kE" "N")), rotN 0, subN,
 section Loop
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
-variable (S κ : ℕ) (D : Dims) (he : EnvOK S κ D) (msk : MSKt D κ) (p : Samplers.PI D → Rg D)
+variable (S κ : ℕ) (D : Dims) (he : EnvOK S κ D) (msk : MSKt D κ) (p : Keyt D)
   (H : Handler m) (NF : NoFail m) (hc : ∀ n, NF.P (H.coins n)) (s0 : Store)
 
 /-- The invariant of the loops computing `gk`. -/
@@ -70,7 +70,7 @@ def Kinv (sb t : ℕ) (gy : ℕ → RD D) (i : ℕ) (s : Store) : Prop :=
 include hc he in
 /-- **A loop computing `gk`**: the gadget parts of the blocks `η_{i,(t,sb)}`. -/
 theorem gk_loop (hg0 : HasR D.N D.K s0 "g0" (envG S κ "C2") (g0F D))
-    (hkey : HasR D.N D.K s0 "key" (envG S κ "KC") (keyF D (assemble p 0)))
+    (hkey : HasR D.N D.K s0 "key" (envG S κ "KC") (keyF D p))
     (hNt : NoBufVar (explutCircuit S) "t") {t : ℕ} (ht : t < D.b) {sb : ℕ} (hsb : sb < 2)
     (base : Size)
     (hidx : ∀ i, Index.eval κ (bindVar (bindVar (envG S κ) "t" t) "i" i)
@@ -131,7 +131,7 @@ def I2 (t : ℕ) (s : Store) : Prop :=
 
 include hc he in
 theorem outer2_step (hg0 : HasR D.N D.K s0 "g0" (envG S κ "C2") (g0F D))
-    (hkey : HasR D.N D.K s0 "key" (envG S κ "KC") (keyF D (assemble p 0)))
+    (hkey : HasR D.N D.K s0 "key" (envG S κ "KC") (keyF D p))
     (hNt : NoBufVar (explutCircuit S) "t") {t : ℕ} (ht : t < D.b)
     (hsafe : Safe (explutCircuit S) κ body2 (bindVar (envG S κ) "t" t))
     (s : Store) (hs : I2 S κ D msk p s0 t s) :
@@ -197,7 +197,7 @@ theorem outer2_step (hg0 : HasR D.N D.K s0 "g0" (envG S κ "C2") (g0F D))
 include hc he in
 /-- **The second loop.** -/
 theorem loop2 (hg0 : HasR D.N D.K s0 "g0" (envG S κ "C2") (g0F D))
-    (hkey : HasR D.N D.K s0 "key" (envG S κ "KC") (keyF D (assemble p 0)))
+    (hkey : HasR D.N D.K s0 "key" (envG S κ "KC") (keyF D p))
     (hsafe : Safe (explutCircuit S) κ (.loop "t" "b" body2) (envG S κ))
     (s : Store) (hs : I2 S κ D msk p s0 0 s) :
     Good NF (I2 S κ D msk p s0 D.b) (Node.run (explutCircuit S) κ H (.loop "t" "b" body2) (envG S κ) s) := by

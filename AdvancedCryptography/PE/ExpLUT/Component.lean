@@ -10,7 +10,7 @@ import SigabaNeoStd.Lattices.Decode
 /-!
 # The Components of the ExpLUT implementation circuit
 
-Every Component that the ExpLUT circuit (`PE.ExpLUT.Circuit`: `setup`, `enc`, `keyGen`, `dec`, `Sim`) calls.
+The ExpLUT circuit calls the components below and `SampleGaussian` in `PE.ExpLUT.MP12.Component`.
 Each `require` is `true` (every Component is total) and each `meaning` is a plain Lean function, so that
 the implementations (`PE.ExpLUT.Impl`) can be checked against
 them directly. No Component has an oracle.
@@ -46,13 +46,12 @@ Random bits are consumed in order: the coins of coefficient `0` of element `0` f
 | `Decode` | `N K` | `v : N × K` | `μ : 1` | 0 | `decodeZMod` of coefficient `0` |
 | `EncBit` | `N K` | `μ : 1` | `y : N × K` | 0 | `μ 2^{K − 1}` |
 | `RotBlocks` | `W m w s neg` | `x : W m × w` | `y : W m × w` | 0 | block `i` to block `(i + s) mod W` (`W − s` if `neg`) |
-| `InBox` | `n N K B C` | `x : n N × K` | `ok : 1` | 0 | every centered coefficient `c` has `|c| ≤ 2^{B−1} − 1 − 2^C` |
 | `Mask` | `n w` | `c : 1`, `x : n × w` | `y : n × w` | 0 | `x` if `c ≠ 0`, else zeros |
 | `SampleU` | `n N K` | — | `x : n N × K` | `n N K` | coefficients `uCoef` |
 | `SampleBit` | `n N K` | — | `x : n N × K` | `n` | constant elements `0` or `1` |
 | `SampleCBD` | `n N K eta` | — | `x : n N × K` | `2 eta n N` | coefficients `cbdCoef` |
 | `SampleFlood` | `n N K B` | — | `x : n N × K` | `B n N` | coefficients `floodCoef` (uniform in `[0, 2^B)`) |
-| `SampleBox` | `n N K B` | — | `x : n N × K` | `B n N` | coefficients `boxCoef` (uniform in `[−2^{B−1}, 2^{B−1})`) |
+| `SampleGaussian` | `n N K X` | — | `x : n N × K` | `n N · tapeBits X` | finite Gaussian coefficients `gaussCoef` |
 | `Field` | `L Wl n j M x` | `w : L × 1`, `l : 1 × Wl` | `y : M × 1`, `k : 1 × Wl`, `ok : 1` | 0 | field `j` of an `n`-tuple (`parseTuple`) |
 | `TableParse` | `S b T M Wl` | `w : M × 1`, `l : 1 × Wl` | `ok : 1`, `tab : T 2^b × b`, `mode : T × 1` | 0 | the lookup tables of a table word |
 | `Pack` | `n w` | `x : n w × 1` | `y : n × w` | 0 | words from bits |
@@ -60,8 +59,8 @@ Random bits are consumed in order: the coins of coefficient `0` of element `0` f
 | `Frame` | `n` | `x : n × 1` | `y : 2n + 1 × 1` | 0 | `1 x₀ … 1 x_{n−1} 0` |
 | `Const` | `w c` | — | `y : 1 × w` | 0 | `c mod 2^w` |
 
-The value functions of the samplers (`uCoef`, `cbdCoef`, `floodCoef`, `boxCoef`, and `bitVal` of a
-coin) and the box test of `InBox` are those of `PE.ExpLUT.Samplers`.
+The value functions of the samplers (`uCoef`, `cbdCoef`, `floodCoef`, and `bitVal` of a
+coin) are those of `PE.ExpLUT.Samplers`.
 -/
 
 namespace AdvancedCryptography.ExpLUT.Arch
@@ -114,12 +113,10 @@ def lutc (N K b : ℕ) (c : ℕ → RR N K) (j : ℕ) : RR N K :=
   algebraMap (ZMod (modQ K)) (RR N K) ((2 : ZMod (modQ K)) ^ (K - b)) *
     ∑ i ∈ Finset.range (2 ^ b), c i * sigmaE N K (2 ^ b) j (monoX N ^ (2 * N - i))
 
-/-! ### Sampler value functions and the box test
+/-! ### Sampler value functions
 
 The value functions of `PE.ExpLUT.Samplers`, at raw parameters: with `q = 2^K − 1` they are
-`Samplers.unifCoef`, `Samplers.cbdCoef`, `Samplers.floodCoef`, `Samplers.boxCoef` and
-`Samplers.bitRing` by definition, and `inBoxCoef` is the coefficient test of `Samplers.smallBox`
-(`famBall` of radius `2^{B−1} − 1 − 2^C`). Coefficient `k` of a sampler port (the coefficient
+`Samplers.unifCoef`, `Samplers.cbdCoef`, `Samplers.floodCoef` and `Samplers.bitRing` by definition. Coefficient `k` of a sampler port (the coefficient
 `k mod N` of ring element `⌊k / N⌋`) reads the `k`-th block of `c` coins (`Samplers.block`). -/
 
 /-- A uniform-ish coefficient from `K` coins (`Samplers.unifCoef`). -/
@@ -130,15 +127,6 @@ def cbdCoef (K η : ℕ) (bs : List Bool) : ZMod (modQ K) := Samplers.cbdCoef (m
 
 /-- A flooding coefficient from `B` coins, uniform in `[0, 2^B)` (`Samplers.floodCoef`). -/
 def floodCoef (K B : ℕ) (bs : List Bool) : ZMod (modQ K) := (Samplers.beVal B bs : ZMod (modQ K))
-
-/-- A coefficient of the big key box from `B` coins, uniform in `[−2^{B−1}, 2^{B−1})`
-(`Samplers.boxCoef`). -/
-def boxCoef (K B : ℕ) (bs : List Bool) : ZMod (modQ K) :=
-  (((Samplers.beVal B bs : ℕ) : ℤ) - 2 ^ (B - 1) : ℤ)
-
-/-- The small key box on one coefficient: `|c| ≤ 2^{B−1} − 1 − 2^C` (`Samplers.smallBox`). -/
-def inBoxCoef (K B C : ℕ) (c : ZMod (modQ K)) : Bool :=
-  decide (zabs c ≤ 2 ^ (B - 1) - 1 - 2 ^ C)
 
 /-- `n N` coefficients from `c` coins each, by a value function. -/
 def sampleCoefs (N K n c : ℕ) (f : List Bool → ZMod (modQ K)) (cs : List Bool) : List ℕ :=
@@ -294,18 +282,6 @@ def RotBlocks : Component where
     [(List.range W).flatMap fun i =>
       ((x.drop ((i + W - e % W) % W * m)).take m).map (· % 2 ^ w)]
 
-/-- `InBox⟨n, N, K, B, C⟩`: whether every coefficient of the `n` ring elements is in the small
-key box (`inBoxCoef`). -/
-def InBox : Component where
-  name := "InBox"
-  params := ["n", "N", "K", "B", "C"]
-  inputs := [pt "x" (.mul "n" "N") "K"]
-  outputs := [pt "ok" 1 1]
-  meaning ps xs _ :=
-    let n := par ps 0; let N := par ps 1; let K := par ps 2
-    [[(((fit (n * N) (port xs 0)).all fun c =>
-      inBoxCoef K (par ps 3) (par ps 4) (c : ZMod (modQ K)))).toNat]]
-
 /-- `Mask⟨n, w⟩`: `x` if `c ≠ 0`, else zeros. -/
 def Mask : Component where
   name := "Mask"
@@ -361,17 +337,6 @@ def SampleFlood : Component where
   meaning ps _ cs :=
     let n := par ps 0; let N := par ps 1; let K := par ps 2; let B := par ps 3
     [sampleCoefs N K n B (floodCoef K B) cs]
-
-/-- `SampleBox⟨n, N, K, B⟩`: coefficients `boxCoef` of `B` coins each. -/
-def SampleBox : Component where
-  name := "SampleBox"
-  params := ["n", "N", "K", "B"]
-  inputs := []
-  outputs := [pt "x" (.mul "n" "N") "K"]
-  rand := .mul (.mul "n" "N") "B"
-  meaning ps _ cs :=
-    let n := par ps 0; let N := par ps 1; let K := par ps 2; let B := par ps 3
-    [sampleCoefs N K n B (boxCoef K B) cs]
 
 /-! ### Tuples, tables and words -/
 

@@ -4,7 +4,7 @@ import PE.ExpLUT.GameHybrid
 /-!
 # The attribute-hiding reduction and its simulated experiment
 
-`RealizesC` requires the circuit `reduction S κ A` to produce exactly the law `simInstC`
+`RealizesK` requires the circuit `reduction S κ A` to produce exactly the law `simInstK`
 for every instance and every adversary. `heffC_of` combines the setup, oracle, key, assembly
 and cost proofs. The resulting factor is eventually bounded by `2^(28 κ)`.
 
@@ -15,12 +15,13 @@ and cost proofs. The resulting factor is eventually bounded by `2^(28 κ)`.
   the run with the masked experiment. The real game agrees with its masked version for
   admissible adversaries.
 * The circuit uses bounded fair coins to sample ring elements with `unifRing`. Its secret consists
-  of the attribute and selection coins `(x, cs)`. `Hide.simInstC_eq` rewrites the resulting
+  of the attribute and selection coins `(x, cs)`. `MP12.simInstC_eqW` rewrites the resulting
   experiment as the game at `redU`. `Hide.redClose` bounds the distance to the uniform view
-  `red`, and `Hide.split_at` accounts for this sampling error in the security bound.
-* For an unauthorized key query the circuit runs one box rejection trial with the simulated
-  trapdoor. `KeyLaw` equates the resulting distribution with the experiment's key law on the
-  support of the simulated view. `PE.ExpLUT.ReductionKey` proves this for `Hide.keyWI`.
+  `red`, and `MP12.split_key` accounts for this sampling error in the security bound.
+* For an unauthorized key query the circuit samples a Gaussian preimage with the simulated
+  trapdoor. `KeyLaw` equates the resulting distribution with a key law `keyR` of the instance and
+  the secret `(x, cs)`; `specC`, `simInstC` and `RealizesC` are the case of a law of the public
+  key of the view (`viewKey`).
 -/
 
 noncomputable section
@@ -75,29 +76,56 @@ def view (inst : Bridge.CInst (dims S κ)) (σ : Growing.Attribute κ × List Bo
     MPKt (dims S κ) κ × CTt (dims S κ) κ :=
   redView (dims S κ) κ S (floodBits S κ) inst (Predicate.attr σ.1) σ.2
 
+/-- The type of a key law of the reduction at `(S, κ)`: the key of a predicate is drawn from a law
+of the instance and the whole secret `(x, cs)` (the selected attribute and the selection coins;
+the trapdoor of the reduction is a function of them). -/
+abbrev KeyR : Type :=
+  Bridge.CInst (dims S κ) → Growing.Attribute κ × List Bool → (PC S κ hS).Desc → PMF (List Bool)
+
 /-- **The simulated challenger** on the instance `inst`: the secret is the attribute and the
-selection coins; the public key, the keys and the challenge are those of the view. -/
-def specC (keyW : MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool))
-    (inst : Bridge.CInst (dims S κ)) :
+selection coins; the public key and the challenge are those of the view, and the key of a
+predicate `C` is drawn from `keyR inst (x, cs) C`. -/
+def specK (keyR : KeyR S κ hS) (inst : Bridge.CInst (dims S κ)) :
     Generic.Spec (Growing.univ κ) (Growing.Attribute κ × List Bool) where
   setup x := (BitString.uniformList (selCoins S κ)).map fun cs => (x, cs)
   pub σ := mpkWord (dims S κ) (view S κ inst σ).1
-  key σ := keyOf (Growing.univ κ) (PC S κ hS) keyW (view S κ inst σ).1
+  key σ := keyOf (Growing.univ κ) (PC S κ hS) (keyR inst) σ
   chal σ μ := PMF.pure (ctWord (dims S κ)
     (shiftCT (half (dims S κ)) (msgR (dims S κ) μ) (view S κ inst σ).2))
   auth := authOf (Growing.univ κ) (PC S κ hS)
 
 /-- **The run the reduction realizes**: the adversary's output word (`outWord`) in the experiment
-with the oracle `oracleR` and the simulated challenger. -/
-def simInstC (keyW : MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) (A : Program 3)
-    (inst : Bridge.CInst (dims S κ)) : PMF (List Bool) :=
-  ((ProbOracleComp.runWith (oracleR (specC S κ hS keyW inst)) (A.runOracle (pwOf κ)) {}).map
+with the oracle `oracleR` and the simulated challenger `specK`. -/
+def simInstK (keyR : KeyR S κ hS) (A : Program 3) (inst : Bridge.CInst (dims S κ)) :
+    PMF (List Bool) :=
+  ((ProbOracleComp.runWith (oracleR (specK S κ hS keyR inst)) (A.runOracle (pwOf κ)) {}).map
     Generic.obs).map (outWord (Growing.univ κ))
 
-/-- `B` realizes the simulated experiment against `A` on the instance words. -/
-def RealizesC (keyW : MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) (A : Program 3)
+/-- `B` realizes the simulated experiment with the key law `keyR` against `A` on the instance
+words. -/
+def RealizesK (keyR : KeyR S κ hS) (A : Program 3) (B : Program) : Prop :=
+  ∀ inst : Bridge.CInst (dims S κ), B.run (Bridge.enc (dims S κ) inst) = simInstK S κ hS keyR A inst
+
+/-- The key law of the reduction given by a key law `keyW` of the public key of the view. -/
+abbrev viewKey (keyW : MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) : KeyR S κ hS :=
+  fun inst σ => keyW (view S κ inst σ).1
+
+/-- The simulated challenger whose keys are drawn from a law of the public key of the view. -/
+abbrev specC (keyW : MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool))
+    (inst : Bridge.CInst (dims S κ)) :
+    Generic.Spec (Growing.univ κ) (Growing.Attribute κ × List Bool) :=
+  specK S κ hS (viewKey S κ hS keyW) inst
+
+/-- The run the reduction realizes, with keys drawn from a law of the public key of the view. -/
+abbrev simInstC (keyW : MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) (A : Program 3)
+    (inst : Bridge.CInst (dims S κ)) : PMF (List Bool) :=
+  simInstK S κ hS (viewKey S κ hS keyW) A inst
+
+/-- `B` realizes the simulated experiment with keys drawn from a law of the public key of the
+view. -/
+abbrev RealizesC (keyW : MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) (A : Program 3)
     (B : Program) : Prop :=
-  ∀ inst : Bridge.CInst (dims S κ), B.run (Bridge.enc (dims S κ) inst) = simInstC S κ hS keyW A inst
+  RealizesK S κ hS (viewKey S κ hS keyW) A B
 
 end Target
 
@@ -239,12 +267,10 @@ def ilOf (C : Consts) (ins : List String) (shapes : List (ℕ × ℕ)) : ℕ :=
 `σ = (x, cs)` and the word of a predicate `C` that does not authorize `x`, the own algorithm
 `key` followed by `clear1`, run on the encoding of the state with the query word in `r.q` and
 `r.ql`, leaves the encoding with the answer word in `r.ans` and `r.al`, the answer drawn from
-`keyW mpk C` for the public key `mpk` of the view. This holds for the experiment's key law
-`keyW = keyWI` (the ideal key law, `idealKeyLaw`): the run is one try of box rejection with the
-simulated trapdoor `T_sim = simTrap (simKey …)` of the view (`keyTry`), whose law is the ideal
-one by `redKeyLaw_eq_ideal` (Lemma 8, `F.WF`, and the coverage of `T_sim` by the boxes). -/
-def KeyLaw (S : ℕ) (hS : 0 < S)
-    (keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) : Prop :=
+`keyR inst σ C`, a law of the instance and the whole secret (the trapdoor of the reduction is a
+function of them). A law `keyW mpk C` of the public key `mpk` of the view is the case
+`keyR κ = viewKey S κ hS (keyW κ)`. -/
+def KeyLaw (S : ℕ) (hS : 0 < S) (keyR : ∀ κ, KeyR S κ hS) : Prop :=
   ∀ (C : Consts) (hC : C.S = S) (A : Implementation) (kA : ℕ) (a : Algorithm)
     (inst : Bridge.CInst C.D) (il : ℕ) (env : String → ℕ) (st : St C.κ) (s : Store)
     (σ : Growing.Attribute C.κ × List Bool) (Cd : (PC S C.κ hS).Desc),
@@ -252,7 +278,7 @@ def KeyLaw (S : ℕ) (hS : 0 < S)
     (PC S C.κ hS).eval Cd σ.1 = false → (SigabaNeo.DSL.bits Cd).length ≤ C.L →
     (Node.run (rcircuit C A kA a) kA HB (.seq [ownNode C "key", clear1 C]) env
         (withQuery C (SigabaNeo.DSL.bits Cd) (encS C inst il st s))).run =
-      (keyW C.κ (view S C.κ (hC ▸ inst) σ).1 Cd).map fun ans =>
+      (keyR C.κ (hC ▸ inst) σ Cd).map fun ans =>
         some (withAns C ans (encS C inst il st s))
 
 /-- **Part 1, one oracle node** (proved in `PE.ExpLUT.ReductionOracle*`): at the top level
@@ -263,17 +289,16 @@ which bounds `L`), and `1 ≤ L` (`consts` sets `L := A.cost + 1`; `chal` reads 
 unauthorized predicates; every other key query is answered with the empty word) and `chal` of
 `PE.ExpLUT.ReductionOwn`; regions use the shared port operations
 (`QueryRead`, `PortWrite`, `LenRegion`). -/
-def OracleGoal (S : ℕ) (hS : 0 < S) (keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) :
-    Prop :=
+def OracleGoal (S : ℕ) (hS : 0 < S) (keyR : ∀ κ, KeyR S κ hS) : Prop :=
   ∀ (C : Consts) (hC : C.S = S) (A : Implementation) (kA : ℕ) (a : Algorithm)
     (inst : Bridge.CInst C.D) (il : ℕ) (o : String) (ins outs : List (Ref × Size))
     (env : String → ℕ) (st : St C.κ) (s : Store),
-    1 ≤ C.L → 1 ≤ C.κ → WideEnough C → Good C st → KeyLaw S hS keyW →
+    1 ≤ C.L → 1 ≤ C.κ → WideEnough C → Good C st → KeyLaw S hS keyR →
     (∀ rc ∈ ins.take 2, rc.2.eval kA env * widthAt A kA env rc.1 ≤ C.L) →
     (Node.run (rcircuit C A kA a) kA HB
         (handle C (opre A) o (ins.map fun (r, c) => (r.prefixed ap, c, wexp A r.buf))
           (outs.map fun (r, c) => (r.prefixed ap, c, wexp A r.buf))) env (encS C inst il st s)).run =
-      ((Node.run A kA (HA (oracleR (specC S C.κ hS (keyW C.κ) (hC ▸ inst)))) (.oracle o ins outs)
+      ((Node.run A kA (HA (oracleR (specK S C.κ hS (keyR C.κ) (hC ▸ inst)))) (.oracle o ins outs)
           env s).run.run st).map fun q => q.1.map (encS C inst il q.2)
 
 /-- **Part 2, the setup** (proved in `PE.ExpLUT.ReductionSetup`): from the reduction's initial
@@ -292,10 +317,9 @@ def SetupGoal : Prop :=
 /-- **Part 3, the assembly** (proved in `PE.ExpLUT.ReductionAssemble`): the simulation of every node of the adversary's expanded body from Parts 1 and 2,
 the selection check (`selCheck` fails exactly when no attribute was selected, where `outWord` is
 empty), and the interpretation of the trusted handlers give the realization. -/
-def AssembleGoal (S : ℕ) (hS : 0 < S) (keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) :
-    Prop :=
-  OracleGoal S hS keyW → SetupGoal → KeyLaw S hS keyW →
-    ∀ κ, 1 ≤ κ → ∀ A : Program 3, RealizesC S κ hS (keyW κ) A (reduction S κ A)
+def AssembleGoal (S : ℕ) (hS : 0 < S) (keyR : ∀ κ, KeyR S κ hS) : Prop :=
+  OracleGoal S hS keyR → SetupGoal → KeyLaw S hS keyR →
+    ∀ κ, 1 ≤ κ → ∀ A : Program 3, RealizesK S κ hS (keyR κ) A (reduction S κ A)
 
 /-- **Part 4, the cost** (proved in `PE.ExpLUT.ReductionCost*`): the reduction costs at most a
 polynomial in `κ` and the adversary's cost, of degree at most `20` in the latter. Every call of
@@ -329,17 +353,18 @@ theorem poly_le_exp (c d e : ℕ) : ∀ᶠ κ in atTop, c * (κ + 1) ^ d * 2 ^ e
     _ ≤ κ ^ d * (M + 1) := by nlinarith [Nat.zero_le (κ ^ d)]
     _ ≤ 2 ^ (8 * κ) := hlt'.le
 
-/-- **Efficiency of the reduction**: from the realization and the cost bound, for every charge of
-the adversary's queries not below its cost, at every index `κ ≥ 1` every adversary within the budget `2^κ` has a circuit
-realizing the simulated experiment and costing at most `F κ ≤ 2^{28 κ}` times as much. -/
-theorem efficient_of {S : ℕ} {hS : 0 < S}
-    {keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)}
-    (hR : ∀ κ, 1 ≤ κ → ∀ A : Program 3, RealizesC S κ hS (keyW κ) A (reduction S κ A))
-    (hC : CostGoal S) :
+/-- **Efficiency from a polynomial cost bound**, for any family of circuits `red κ A` and any
+relation `Rz κ A B` they satisfy: a cost at most a polynomial in `κ` and the adversary's cost, of
+degree at most `20` in the latter, gives a cost factor `F κ ≤ 2^{28 κ}` eventually for the
+adversaries within the budget `2^κ`, for every charge of their queries. -/
+theorem efficient_of_cost {Rz : ℕ → Program 3 → Program → Prop} {red : ℕ → Program 3 → Program}
+    (hR : ∀ κ, 1 ≤ κ → ∀ A : Program 3, Rz κ A (red κ A))
+    (hC : ∃ c d e : ℕ, e ≤ 20 ∧ ∀ (κ : ℕ) (A : Program 3),
+      (red κ A).cost ≤ c * (κ + 1) ^ d * (A.cost + 1) ^ e) :
     ∃ F : ℕ → ℕ, (∀ᶠ κ in atTop, F κ ≤ 2 ^ (28 * κ)) ∧
       ∀ (ch : ℕ → Fin 3 × List Bool → ℕ) (κ : ℕ), 1 ≤ κ → ∀ A : Program 3,
         A.costWith (ch κ) ≤ 2 ^ κ →
-        ∃ B : Program, RealizesC S κ hS (keyW κ) A B ∧ B.cost ≤ F κ * A.costWith (ch κ) := by
+        ∃ B : Program, Rz κ A B ∧ B.cost ≤ F κ * A.costWith (ch κ) := by
   obtain ⟨c, d, e, he, hcost⟩ := hC
   refine ⟨fun κ => c * (κ + 1) ^ d * 2 ^ e * 2 ^ (κ * e), ?_, ?_⟩
   · filter_upwards [poly_le_exp c d e] with κ h
@@ -348,7 +373,7 @@ theorem efficient_of {S : ℕ} {hS : 0 < S}
           nlinarith
       _ = 2 ^ (28 * κ) := by rw [← pow_add]; ring_nf
   · intro ch κ hκ A hA
-    refine ⟨reduction S κ A, hR κ hκ A, ?_⟩
+    refine ⟨red κ A, hR κ hκ A, ?_⟩
     have h1 := hcost κ A
     have hle : A.cost ≤ A.costWith (ch κ) := Program.cost_le_costWith _ _
     have hpos : 1 ≤ A.cost := Program.one_le_cost A
@@ -360,22 +385,35 @@ theorem efficient_of {S : ℕ} {hS : 0 < S}
         _ = X * X ^ e := by ring
         _ ≤ X * (2 ^ κ) ^ e := by gcongr
         _ = X * 2 ^ (κ * e) := by rw [← pow_mul]
-    calc (reduction S κ A).cost ≤ c * (κ + 1) ^ d * (A.cost + 1) ^ e := h1
+    calc (red κ A).cost ≤ c * (κ + 1) ^ d * (A.cost + 1) ^ e := h1
       _ ≤ c * (κ + 1) ^ d * (2 ^ e * (X * 2 ^ (κ * e))) := by
           gcongr; exact h2.trans (by gcongr)
       _ = c * (κ + 1) ^ d * 2 ^ e * 2 ^ (κ * e) * X := by ring
+
+/-- **Efficiency of the reduction**: from the realization and the cost bound, for every charge of
+the adversary's queries not below its cost, at every index `κ ≥ 1` every adversary within the budget `2^κ` has a circuit
+realizing the simulated experiment and costing at most `F κ ≤ 2^{28 κ}` times as much. -/
+theorem efficient_of {S : ℕ} {hS : 0 < S}
+    {keyR : ∀ κ, KeyR S κ hS}
+    (hR : ∀ κ, 1 ≤ κ → ∀ A : Program 3, RealizesK S κ hS (keyR κ) A (reduction S κ A))
+    (hC : CostGoal S) :
+    ∃ F : ℕ → ℕ, (∀ᶠ κ in atTop, F κ ≤ 2 ^ (28 * κ)) ∧
+      ∀ (ch : ℕ → Fin 3 × List Bool → ℕ) (κ : ℕ), 1 ≤ κ → ∀ A : Program 3,
+        A.costWith (ch κ) ≤ 2 ^ κ →
+        ∃ B : Program, RealizesK S κ hS (keyR κ) A B ∧ B.cost ≤ F κ * A.costWith (ch κ) :=
+  efficient_of_cost (Rz := fun κ A B => RealizesK S κ hS (keyR κ) A B) hR hC
 
 /-- **The efficiency hypothesis, from the four parts**: with the key law, the oracle simulation,
 the setup, the assembly and the cost bound, the reduction realizes the simulated experiment for
 every adversary within the budget, with an eventual cost factor `F κ ≤ 2^{28 κ}`. -/
 theorem heffC_of {S : ℕ} {hS : 0 < S}
-    {keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)}
-    (hK : KeyLaw S hS keyW) (hO : OracleGoal S hS keyW) (hSet : SetupGoal)
-    (hA : AssembleGoal S hS keyW) (hC : CostGoal S) :
+    {keyR : ∀ κ, KeyR S κ hS}
+    (hK : KeyLaw S hS keyR) (hO : OracleGoal S hS keyR) (hSet : SetupGoal)
+    (hA : AssembleGoal S hS keyR) (hC : CostGoal S) :
     ∃ F : ℕ → ℕ, (∀ᶠ κ in atTop, F κ ≤ 2 ^ (28 * κ)) ∧
       ∀ (ch : ℕ → Fin 3 × List Bool → ℕ) (κ : ℕ), 1 ≤ κ → ∀ A : Program 3,
         A.costWith (ch κ) ≤ 2 ^ κ →
-        ∃ B : Program, RealizesC S κ hS (keyW κ) A B ∧ B.cost ≤ F κ * A.costWith (ch κ) :=
+        ∃ B : Program, RealizesK S κ hS (keyR κ) A B ∧ B.cost ≤ F κ * A.costWith (ch κ) :=
   efficient_of (hA hO hSet hK) hC
 
 end AdvancedCryptography.ExpLUT.Red

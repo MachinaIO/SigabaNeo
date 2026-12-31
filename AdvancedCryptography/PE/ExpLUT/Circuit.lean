@@ -13,7 +13,7 @@ ciphertext (`ctU`) whatever its input.
 **Sizes.** Exactly the dimensions of `PE.ExpLUT.Dims` at the width `S` and the index `κ`
 (`Arch.envD_*` in `PE.ExpLUT.Spec`): `b = ⌈log₂ 256 S⌉`, `W = 2^b`, `u = (b + 16)(κ + 1)`,
 `N = 2^e` with `e = b + 1 + 4⌈log₂ (κ + 1)⌉`, `K = 1024 u²` (`q = 2^K − 1`), `m̄ = 3 N K + 408 u`,
-the flooding width `2^fl`, `fl = 16 u`, and the key boxes `shB = 128 u²`, `bxB = 256 u²`. The named
+the flooding width `2^fl`, `fl = 16 u`, and the Gaussian precision `14 u`. The named
 size `S` is the problem's width: `explutCircuit S` replaces the placeholder `S := 1` of the syntax
 by the constant `S`, and every other size refers to it by name. The circuit has no `parallel` node,
 so its validity never needs the value of `S` (`explut_valid`).
@@ -33,10 +33,10 @@ big-endian, in the orders of `PE.ExpLUT.Words`:
   (`m̄` short coordinates, then the `K` gadget coordinates), then `η_{i,k}` for `i < W`, `k < 2b`
   (`2K` each), then the last `2K` columns.
 
-**Key generation** reads `msk` and the predicate, evaluates `A_F = EvalPK(F, mpk)` and draws one
-try of box rejection (`keyLaw` of `PE.ExpLUT.KeyGen` with the real trapdoor): a proposal `p` from
-the big box, `z = G⁻¹(d₁ δ₁ − M_F (p, 0))`, `x = p − T z`; it returns `(mpk, assemble x z)` if `x`
-is in the small box and `(mpk, 0)` otherwise (the zero key, `keyOfOutput none`). A predicate
+**Key generation** evaluates `A_F = EvalPK(F, mpk)` and draws a Gaussian perturbation `p`
+on every column of the key. It adds the trapdoor image of `G⁻¹(d₁ δ₁ − M_F p)`, including
+the identity block on the gadget coordinates, and encodes the resulting key with `mpk`.
+A predicate
 word that is not the table word of a program (or an index `κ = 0`) gives the empty key: the
 output `encodeTuple [[]]`.
 
@@ -61,8 +61,6 @@ noncomputable def explutRaw : Implementation := circuit "ExpLUT"
     K := 1024 * u * u
     mb := 3 * (N * K) + 408 * u
     fl := 16 * u
-    shB := 128 * u * u
-    bxB := 256 * u * u
     eta := 16
     C2 := 2 * K
     M4 := 4 * K
@@ -113,7 +111,7 @@ noncomputable def explutRaw : Implementation := circuit "ExpLUT"
     din : Din × 1
     dout : 3 × 1
     xlen klen dlen klo flen : Wl
-    fok tok vok bok zbit mu : 1
+    fok tok vok zbit mu : 1
     wM : Lmsk × 1
     wS : Lsk × 1
     wC : Lct × 1
@@ -295,12 +293,10 @@ noncomputable def explutRaw : Implementation := circuit "ExpLUT"
     Acur[0 +: M4 * N] ← mpk[oA0 * N +: M4 * N]
     loop i < κ
       StepPK⟨i⟩()
+    key ← SampleGaussian.tm⟨KC, N, K, 14 * u⟩()
     loop i < W
-      key[i * BC * N] ← SampleBox.tm⟨mb, N, K, bxB⟩()
-    key[kE * N] ← SampleBox.tm⟨W * J2 * C2 + C2, N, K, bxB⟩()
-    loop i < W
-      sB ← Aut.tm⟨mb, N, K, W, i, 0⟩(mpk)
-      yk[i * N] ← VecMat.tm⟨mb, 1, N, K⟩(sB, key[i * BC * N])
+      sB ← Aut.tm⟨BC, N, K, W, i, 0⟩(mpk)
+      yk[i * N] ← VecMat.tm⟨BC, 1, N, K⟩(sB, key[i * BC * N])
       loop k < J2
         ck ← Aut.tm⟨C2, N, K, W, i, 0⟩(mpk[(oH + k * M4) * N])
         r1 ← VecMat.tm⟨C2, 1, N, K⟩(ck, key[(kE + (i * J2 + k) * C2) * N])
@@ -321,15 +317,10 @@ noncomputable def explutRaw : Implementation := circuit "ExpLUT"
     tg ← RSub.tm⟨W, N, K⟩(tg, yk)
     zk ← GDec.tm⟨W, N, K⟩(tg)
     loop i < W
-      key[(i * BC + mb) * N +: K * N] ← zk[i * K * N +: K * N]
+      key[(i * BC + mb) * N] ← RAdd.tm⟨K, N, K⟩(key[(i * BC + mb) * N], zk[i * K * N])
       sT ← Aut.tm⟨Tn, N, K, W, i, 0⟩(tr)
       sB ← MatMulT.tm⟨mb, K, 1, N, K⟩(sT, zk[i * K * N])
       key[i * BC * N] ← RAdd.tm⟨mb, N, K⟩(key[i * BC * N], sB)
-    bok ← InBox.tm⟨W * J2 * C2 + C2, N, K, bxB, shB⟩(key[kE * N])
-    loop i < W
-      tok ← InBox.tm⟨mb, N, K, bxB, shB⟩(key[i * BC * N])
-      bok ← if tok then bok else tok
-    key ← Mask.tm⟨KC * N, K⟩(bok, key)
     wS ← Unpack.tm⟨P * N, K⟩(mpk)
     wS[Lmpk] ← Unpack.tm⟨KC * N, K⟩(key)
     kout ← Frame.tm⟨Lsk⟩(wS)

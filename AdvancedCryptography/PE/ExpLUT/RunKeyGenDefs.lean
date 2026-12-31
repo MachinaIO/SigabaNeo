@@ -1,4 +1,6 @@
 import PE.ExpLUT.RunKeyGenComponent
+import PE.ExpLUT.MP12.Gaussian
+import PE.ExpLUT.MP12.Component
 
 noncomputable section
 
@@ -6,8 +8,8 @@ noncomputable section
 # The run of `keyGen`: the parts and their interfaces
 
 `keyMid = keyMidA ++ keyMidB ++ keyMidC1 ++ keyMidC2` (`keyMid_split`): the evaluation of `A_F`,
-the proposal of box rejection, the shifted target with its decomposition, and the key with its
-test and the output word. The buffers of ring elements are described by functions `ℕ → Rg D`
+the Gaussian perturbation, the shifted target with its decomposition, and the key with the output
+word. The buffers of ring elements are described by functions `ℕ → Rg D`
 read off the lists of `PE.ExpLUT.Words` (`mpkF`, `trF`, `keyF`, `matF`, `zF`).
 
 The statements of the parts (`HeadPart`, `PartA`, `PartC1`, `PartC2`, `EndPart`) are the interfaces
@@ -20,7 +22,7 @@ set_option maxRecDepth 100000
 namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim
-open AdvancedCryptography.PE.BranchingProgram
+open AdvancedCryptography.PE.BranchingProgram Matrix
 
 /-! ### The parts of `keyMid` -/
 
@@ -53,18 +55,16 @@ def keyMidA : List Node := [
           .call ⟨MatMulT, MatMulT.tm⟩ [2, "C2", "C2", "N", "K"] [{ buf := "Ar", idx := { base := (.mul (.mul "j" "M4") "N"), terms := [] } }, { buf := "VG", idx := { base := 0, terms := [] } }] [{ buf := "tA", idx := { base := 0, terms := [] } }],
           .call ⟨RAdd, RAdd.tm⟩ ["M4", "N", "K"] [{ buf := "Acur", idx := { base := 0, terms := [] } }, { buf := "tA", idx := { base := 0, terms := [] } }] [{ buf := "Acur", idx := { base := 0, terms := [] } }]])])]
 
-/-- The proposal of box rejection (`keyMid`, nodes `6`–`7`). -/
+/-- The Gaussian perturbation of all the columns of the key (`keyMid`, node `6`). -/
 def keyMidB : List Node := [
-  .loop "i" "W" (
-    .call ⟨SampleBox, SampleBox.tm⟩ ["mb", "N", "K", "bxB"] [] [{ buf := "key", idx := { base := 0, terms := [("i", (.mul "BC" "N"))] } }]),
-  .call ⟨SampleBox, SampleBox.tm⟩ [(.add (.mul (.mul "W" "J2") "C2") "C2"), "N", "K", "bxB"] [] [{ buf := "key", idx := { base := (.mul "kE" "N"), terms := [] } }]]
+  .call ⟨SampleGaussian, SampleGaussian.tm⟩ ["KC", "N", "K", (.mul 14 "u")] [] [{ buf := "key", idx := { base := 0, terms := [] } }]]
 
-/-- The shifted target and its decomposition (`keyMid`, nodes `8`–`15`). -/
+/-- The shifted target and its decomposition (`keyMid`, nodes `7`–`14`). -/
 def keyMidC1 : List Node := [
   .loop "i" "W" (
     .seq [
-      .call ⟨Aut, Aut.tm⟩ ["mb", "N", "K", "W", "i", 0] [{ buf := "mpk", idx := { base := 0, terms := [] } }] [{ buf := "sB", idx := { base := 0, terms := [] } }],
-      .call ⟨VecMat, VecMat.tm⟩ ["mb", 1, "N", "K"] [{ buf := "sB", idx := { base := 0, terms := [] } }, { buf := "key", idx := { base := 0, terms := [("i", (.mul "BC" "N"))] } }] [{ buf := "yk", idx := { base := 0, terms := [("i", "N")] } }],
+      .call ⟨Aut, Aut.tm⟩ ["BC", "N", "K", "W", "i", 0] [{ buf := "mpk", idx := { base := 0, terms := [] } }] [{ buf := "sB", idx := { base := 0, terms := [] } }],
+      .call ⟨VecMat, VecMat.tm⟩ ["BC", 1, "N", "K"] [{ buf := "sB", idx := { base := 0, terms := [] } }, { buf := "key", idx := { base := 0, terms := [("i", (.mul "BC" "N"))] } }] [{ buf := "yk", idx := { base := 0, terms := [("i", "N")] } }],
       .loop "k" "J2" (
         .seq [
           .call ⟨Aut, Aut.tm⟩ ["C2", "N", "K", "W", "i", 0] [{ buf := "mpk", idx := { base := (.mul "oH" "N"), terms := [("k", (.mul "M4" "N"))] } }] [{ buf := "ck", idx := { base := 0, terms := [] } }],
@@ -87,20 +87,14 @@ def keyMidC1 : List Node := [
   .call ⟨RSub, RSub.tm⟩ ["W", "N", "K"] [{ buf := "tg", idx := { base := 0, terms := [] } }, { buf := "yk", idx := { base := 0, terms := [] } }] [{ buf := "tg", idx := { base := 0, terms := [] } }],
   .call ⟨GDec, GDec.tm⟩ ["W", "N", "K"] [{ buf := "tg", idx := { base := 0, terms := [] } }] [{ buf := "zk", idx := { base := 0, terms := [] } }]]
 
-/-- The key, its test and the output (`keyMid`, nodes `16`–`22`). -/
+/-- The key and the output (`keyMid`, nodes `15`–`18`). -/
 def keyMidC2 : List Node := [
   .loop "i" "W" (
     .seq [
-      .copy { buf := "key", idx := { base := (.mul "mb" "N"), terms := [("i", (.mul "BC" "N"))] } } { buf := "zk", idx := { base := 0, terms := [("i", (.mul "K" "N"))] } } (.mul "K" "N"),
+      .call ⟨RAdd, RAdd.tm⟩ ["K", "N", "K"] [{ buf := "key", idx := { base := (.mul "mb" "N"), terms := [("i", (.mul "BC" "N"))] } }, { buf := "zk", idx := { base := 0, terms := [("i", (.mul "K" "N"))] } }] [{ buf := "key", idx := { base := (.mul "mb" "N"), terms := [("i", (.mul "BC" "N"))] } }],
       .call ⟨Aut, Aut.tm⟩ ["Tn", "N", "K", "W", "i", 0] [{ buf := "tr", idx := { base := 0, terms := [] } }] [{ buf := "sT", idx := { base := 0, terms := [] } }],
       .call ⟨MatMulT, MatMulT.tm⟩ ["mb", "K", 1, "N", "K"] [{ buf := "sT", idx := { base := 0, terms := [] } }, { buf := "zk", idx := { base := 0, terms := [("i", (.mul "K" "N"))] } }] [{ buf := "sB", idx := { base := 0, terms := [] } }],
       .call ⟨RAdd, RAdd.tm⟩ ["mb", "N", "K"] [{ buf := "key", idx := { base := 0, terms := [("i", (.mul "BC" "N"))] } }, { buf := "sB", idx := { base := 0, terms := [] } }] [{ buf := "key", idx := { base := 0, terms := [("i", (.mul "BC" "N"))] } }]]),
-  .call ⟨InBox, InBox.tm⟩ [(.add (.mul (.mul "W" "J2") "C2") "C2"), "N", "K", "bxB", "shB"] [{ buf := "key", idx := { base := (.mul "kE" "N"), terms := [] } }] [{ buf := "bok", idx := { base := 0, terms := [] } }],
-  .loop "i" "W" (
-    .seq [
-      .call ⟨InBox, InBox.tm⟩ ["mb", "N", "K", "bxB", "shB"] [{ buf := "key", idx := { base := 0, terms := [("i", (.mul "BC" "N"))] } }] [{ buf := "tok", idx := { base := 0, terms := [] } }],
-      .select { buf := "bok", idx := { base := 0, terms := [] } } { buf := "tok", idx := { base := 0, terms := [] } } { buf := "bok", idx := { base := 0, terms := [] } } { buf := "tok", idx := { base := 0, terms := [] } }]),
-  .call ⟨Mask, Mask.tm⟩ [(.mul "KC" "N"), "K"] [{ buf := "bok", idx := { base := 0, terms := [] } }, { buf := "key", idx := { base := 0, terms := [] } }] [{ buf := "key", idx := { base := 0, terms := [] } }],
   .call ⟨Unpack, Unpack.tm⟩ [(.mul "P" "N"), "K"] [{ buf := "mpk", idx := { base := 0, terms := [] } }] [{ buf := "wS", idx := { base := 0, terms := [] } }],
   .call ⟨Unpack, Unpack.tm⟩ [(.mul "KC" "N"), "K"] [{ buf := "key", idx := { base := 0, terms := [] } }] [{ buf := "wS", idx := { base := "Lmpk", terms := [] } }],
   .call ⟨Frame, Frame.tm⟩ ["Lsk"] [{ buf := "wS", idx := { base := 0, terms := [] } }] [{ buf := "kout", idx := { base := 0, terms := [] } }]]
@@ -149,22 +143,23 @@ def tabL (S κ : ℕ) (F : BP (Pos κ)) : List ℕ :=
 /-- The modes of the steps: `1` at the last one. -/
 def modeL (κ : ℕ) : List ℕ := (List.range κ).map fun i => if i + 1 < κ then 0 else 1
 
-/-- **One try of box rejection** on the proposal `p` (the map of `boxSample`, with the real
-trapdoor, at `dims S κ`). -/
-def boxOut (S κ : ℕ) (msk : MSKt (dims S κ) κ) (F : BP (Pos κ))
-    (p : Samplers.PI (dims S κ) → Rg (dims S κ)) :
-    Option ((Samplers.PI (dims S κ) → Rg (dims S κ)) × (Samplers.ZI (dims S κ) → Rg (dims S κ))) :=
-  if p - realTrap msk.T (Samplers.dec S κ (keyTarget msk.mpk - pubShort (helperMap (dims S κ)) msk.mpk F p))
-      ∈ Samplers.Small S κ then
-    some (p - realTrap msk.T (Samplers.dec S κ (keyTarget msk.mpk -
-        pubShort (helperMap (dims S κ)) msk.mpk F p)),
-      Samplers.dec S κ (keyTarget msk.mpk - pubShort (helperMap (dims S κ)) msk.mpk F p))
-  else none
+/-- The gadget coordinates of the perturbation `p`: `dec (d₁ δ₁ − M_F p)`. -/
+def zOf (S κ : ℕ) (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Keyt (dims S κ)) :
+    Samplers.ZI (dims S κ) → Rg (dims S κ) :=
+  Samplers.decK (dims S κ) (keyTarget msk.mpk - keyMat (helperMap (dims S κ)) msk.mpk F *ᵥ p)
 
-/-- The gadget coordinates of the proposal `p`: `dec (d₁ δ₁ − M_F (p, 0))`. -/
-def zOf (S κ : ℕ) (msk : MSKt (dims S κ) κ) (F : BP (Pos κ))
-    (p : Samplers.PI (dims S κ) → Rg (dims S κ)) : Samplers.ZI (dims S κ) → Rg (dims S κ) :=
-  Samplers.dec S κ (keyTarget msk.mpk - pubShort (helperMap (dims S κ)) msk.mpk F p)
+/-- **The key of the perturbation `p`**: `p + X z` for the real trapdoor matrix `X` and the gadget
+coordinates `z = dec (d₁ δ₁ − M_F p)` (the map of `MP12.realLaw`, at `dims S κ`). -/
+def keyOut (S κ : ℕ) (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Keyt (dims S κ)) :
+    Keyt (dims S κ) :=
+  MP12.finish (dims S κ) msk.mpk F (MP12.realX msk.T) p
+
+/-- The key of the perturbation `p` in coordinates: the shift `σ_i(T) z_i` on the short
+coordinates of the blocks `β_i` and `z` on their gadget coordinates. -/
+theorem keyOut_eq (S κ : ℕ) (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Keyt (dims S κ)) :
+    keyOut S κ msk F p =
+      p + assemble (-realTrap msk.T (zOf S κ msk F p)) (zOf S κ msk F p) := by
+  exact congrArg (p + ·) (MP12.realX_mulVec (J := Jh (dims S κ)) msk.T (zOf S κ msk F p))
 
 end
 
@@ -209,8 +204,8 @@ def PartA : Prop :=
     ∀ s, PreA S κ mpk F s →
       Good NF (PostA S κ mpk F s) (Node.runAll (explutCircuit S) κ H keyMidA (envG S κ) s)
 
-/-- The store before `keyMidC1`: the proposal `p` in the short coordinates of `key`. -/
-def PreC (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Samplers.PI (dims S κ) → Rg (dims S κ))
+/-- The store before `keyMidC1`: the perturbation `p` in `key`. -/
+def PreC (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Keyt (dims S κ))
     (s : Store) : Prop :=
   Fits (explutCircuit S) κ (envG S κ) s ∧
   HasR (dims S κ).N (dims S κ).K s "mpk" (envG S κ "P") (mpkF (dims S κ) msk.mpk) ∧
@@ -218,7 +213,7 @@ def PreC (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Samplers.PI (dims S 
   HasR (dims S κ).N (dims S κ).K s "Acur" (envG S κ "M4")
     (matF (dims S κ) (keyPK (helperMap (dims S κ)) msk.mpk F)) ∧
   HasR (dims S κ).N (dims S κ).K s "g0" (envG S κ "C2") (g0F (dims S κ)) ∧
-  HasR (dims S κ).N (dims S κ).K s "key" (envG S κ "KC") (keyF (dims S κ) (assemble p 0)) ∧
+  HasR (dims S κ).N (dims S κ).K s "key" (envG S κ "KC") (keyF (dims S κ) p) ∧
   HasR (dims S κ).N (dims S κ).K s "zero" (envG S κ "M4" + envG S κ "W") 0 ∧
   (∃ g, HasR (dims S κ).N (dims S κ).K s "yk" (envG S κ "W") g) ∧
   (∃ g, HasR (dims S κ).N (dims S κ).K s "gk" (envG S κ "W") g) ∧
@@ -226,13 +221,13 @@ def PreC (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Samplers.PI (dims S 
   (∃ g, HasR (dims S κ).N (dims S κ).K s "sB" (envG S κ "BC") g) ∧
   (∃ g, HasR (dims S κ).N (dims S κ).K s "sT" (envG S κ "Tn") g)
 
-/-- The store after `keyMidC1` (and before `keyMidC2`): `zk` holds `dec (d₁ δ₁ − M_F (p, 0))`. -/
-def PreC2 (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Samplers.PI (dims S κ) → Rg (dims S κ))
+/-- The store after `keyMidC1` (and before `keyMidC2`): `zk` holds `dec (d₁ δ₁ − M_F p)`. -/
+def PreC2 (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Keyt (dims S κ))
     (s : Store) : Prop :=
   Fits (explutCircuit S) κ (envG S κ) s ∧
   HasR (dims S κ).N (dims S κ).K s "mpk" (envG S κ "P") (mpkF (dims S κ) msk.mpk) ∧
   HasR (dims S κ).N (dims S κ).K s "tr" (envG S κ "Tn") (trF (dims S κ) msk.T) ∧
-  HasR (dims S κ).N (dims S κ).K s "key" (envG S κ "KC") (keyF (dims S κ) (assemble p 0)) ∧
+  HasR (dims S κ).N (dims S κ).K s "key" (envG S κ "KC") (keyF (dims S κ) p) ∧
   HasR (dims S κ).N (dims S κ).K s "zk" (envG S κ "W" * envG S κ "K")
     (zF (dims S κ) (zOf S κ msk F p)) ∧
   (∃ g, HasR (dims S κ).N (dims S κ).K s "sB" (envG S κ "BC") g) ∧
@@ -240,21 +235,21 @@ def PreC2 (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Samplers.PI (dims S
 
 /-- **Part C1**: `keyMidC1` computes the decomposition of the shifted target. -/
 def PartC1 : Prop :=
-  ∀ (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Samplers.PI (dims S κ) → Rg (dims S κ)),
+  ∀ (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Keyt (dims S κ)),
     ∀ {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
       (H : Handler m) (NF : NoFail m), (∀ n, NF.P (H.coins n)) →
     ∀ s, PreC S κ msk F p s →
       Good NF (fun s' => PreC2 S κ msk F p s' ∧ s'.lookup "vok" = s.lookup "vok")
         (Node.runAll (explutCircuit S) κ H keyMidC1 (envG S κ) s)
 
-/-- The framed secret key word of the outcome of box rejection. -/
+/-- The framed secret key word of the key of the perturbation `p`. -/
 noncomputable def koutOf (msk : MSKt (dims S κ) κ) (F : BP (Pos κ))
-    (p : Samplers.PI (dims S κ) → Rg (dims S κ)) : List ℕ :=
-  bitsToNats (frameBits (skWord (dims S κ) msk.mpk (keyOfOutput (boxOut S κ msk F p))))
+    (p : Keyt (dims S κ)) : List ℕ :=
+  bitsToNats (frameBits (skWord (dims S κ) msk.mpk (keyOut S κ msk F p)))
 
-/-- **Part C2**: `keyMidC2` computes the key, tests it and frames the secret key word. -/
+/-- **Part C2**: `keyMidC2` computes the key and frames the secret key word. -/
 def PartC2 : Prop :=
-  ∀ (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Samplers.PI (dims S κ) → Rg (dims S κ)),
+  ∀ (msk : MSKt (dims S κ) κ) (F : BP (Pos κ)) (p : Keyt (dims S κ)),
     ∀ {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
       (H : Handler m) (NF : NoFail m), (∀ n, NF.P (H.coins n)) →
     ∀ s, PreC2 S κ msk F p s →

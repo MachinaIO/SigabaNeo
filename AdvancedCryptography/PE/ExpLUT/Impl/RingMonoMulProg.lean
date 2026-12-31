@@ -1,5 +1,5 @@
 import PE.ExpLUT.Impl.RingMonoMulMath
-import PE.ExpLUT.Impl.Box.MulMod
+import PE.ExpLUT.Impl.Monomial.MulMod
 import PE.ExpLUT.Impl.Ring.Gate
 import PE.ExpLUT.Impl.Arith.Rep
 import PE.ExpLUT.Impl.Samp.Blocks
@@ -31,7 +31,7 @@ namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Tape SigabaNeo.Tape.Prog SigabaNeo.ComponentMachines
 open SigabaNeo.Circuit.Ops.LogicTM SigabaNeo.ComponentMachines.ExpLUTRing
-open SigabaNeo.ComponentMachines.ExpLUTBox SigabaNeo.ComponentMachines.ExpLUTWords Cslib Turing
+open SigabaNeo.ComponentMachines.ExpLUTMonomial SigabaNeo.ComponentMachines.ExpLUTWords Cslib Turing
 
 namespace MonoMulTM
 

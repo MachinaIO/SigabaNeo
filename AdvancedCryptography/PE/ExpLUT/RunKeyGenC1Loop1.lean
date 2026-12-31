@@ -6,7 +6,7 @@ noncomputable section
 # The first loop of `keyMidC1`
 
 For every exponent `i < W`, `yk[i]` gets the blocks `β_i` and the `σ_i(H_k)` parts of the blocks
-`η_{i,k}` of `M_F (p, 0)` (`loop1`).
+`η_{i,k}` of `M_F p` (`loop1`).
 -/
 
 set_option linter.overlappingInstances false
@@ -19,9 +19,9 @@ open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Dim AdvancedCryptograp
 /-! ### The nodes -/
 
 def n1 : Node :=
-  .call ⟨Aut, Aut.tm⟩ ["mb", "N", "K", "W", "i", 0] [{ buf := "mpk", idx := { base := 0, terms := [] } }] [{ buf := "sB", idx := { base := 0, terms := [] } }]
+  .call ⟨Aut, Aut.tm⟩ ["BC", "N", "K", "W", "i", 0] [{ buf := "mpk", idx := { base := 0, terms := [] } }] [{ buf := "sB", idx := { base := 0, terms := [] } }]
 def n2 : Node :=
-  .call ⟨VecMat, VecMat.tm⟩ ["mb", 1, "N", "K"] [{ buf := "sB", idx := { base := 0, terms := [] } }, { buf := "key", idx := { base := 0, terms := [("i", (.mul "BC" "N"))] } }] [{ buf := "yk", idx := { base := 0, terms := [("i", "N")] } }]
+  .call ⟨VecMat, VecMat.tm⟩ ["BC", 1, "N", "K"] [{ buf := "sB", idx := { base := 0, terms := [] } }, { buf := "key", idx := { base := 0, terms := [("i", (.mul "BC" "N"))] } }] [{ buf := "yk", idx := { base := 0, terms := [("i", "N")] } }]
 def n3 : Node :=
   .call ⟨Aut, Aut.tm⟩ ["C2", "N", "K", "W", "i", 0] [{ buf := "mpk", idx := { base := (.mul "oH" "N"), terms := [("k", (.mul "M4" "N"))] } }] [{ buf := "ck", idx := { base := 0, terms := [] } }]
 def n4 : Node :=
@@ -34,7 +34,7 @@ theorem keyMidC1_head : keyMidC1.head? = some (.loop "i" "W" (.seq [n1, n2, .loo
 section Loop
 
 variable {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
-variable (S κ : ℕ) (D : Dims) (he : EnvOK S κ D) (msk : MSKt D κ) (p : Samplers.PI D → Rg D)
+variable (S κ : ℕ) (D : Dims) (he : EnvOK S κ D) (msk : MSKt D κ) (p : Keyt D)
   (H : Handler m) (NF : NoFail m) (hc : ∀ n, NF.P (H.coins n)) (s0 : Store)
 
 
@@ -55,7 +55,7 @@ theorem expOf_zero (W j : ℕ) : expOf W j 0 = j := by simp [expOf]
 
 include hc he in
 theorem inner_step (hmpk : HasR D.N D.K s0 "mpk" (envG S κ "P") (mpkF D msk.mpk))
-    (hkey : HasR D.N D.K s0 "key" (envG S κ "KC") (keyF D (assemble p 0)))
+    (hkey : HasR D.N D.K s0 "key" (envG S κ "KC") (keyF D p))
     {i : ℕ} (hi : i < 2 ^ D.b) (hNi : NoBufVar (explutCircuit S) "i")
     (hNk : NoBufVar (explutCircuit S) "k") {k : ℕ} (hk : k < 2 * D.b)
     (hsafe : Safe (explutCircuit S) κ (.seq [n3, n4, n5]) (bindVar (bindVar (envG S κ) "i" i) "k" k))
@@ -139,7 +139,7 @@ def I1 (i : ℕ) (s : Store) : Prop :=
 
 include hc he in
 theorem outer_step (hmpk : HasR D.N D.K s0 "mpk" (envG S κ "P") (mpkF D msk.mpk))
-    (hkey : HasR D.N D.K s0 "key" (envG S κ "KC") (keyF D (assemble p 0)))
+    (hkey : HasR D.N D.K s0 "key" (envG S κ "KC") (keyF D p))
     (hNi : NoBufVar (explutCircuit S) "i") {i : ℕ} (hi : i < 2 ^ D.b)
     (hsafe : Safe (explutCircuit S) κ (.seq [n1, n2, .loop "k" "J2" (.seq [n3, n4, n5])])
       (bindVar (envG S κ) "i" i))
@@ -156,14 +156,15 @@ theorem outer_step (hmpk : HasR D.N D.K s0 "mpk" (envG S κ "P") (mpkF D msk.mpk
       Fits (explutCircuit S) κ (envG S κ) s := fun s h => (fits_bindVar _ κ i hNi s).mp h
   have hmpk' := hasR_fr hfr (by decide) hmpk
   have hkey' := hasR_fr hfr (by decide) hkey
-  have hKC : i * (D.mb + D.K) + D.mb * 1 ≤ envG S κ "KC" := by
+  have hKC : i * (D.mb + D.K) + (D.mb + D.K) * 1 ≤ envG S κ "KC" := by
     rw [he.KC]; unfold nKey
     have : (i + 1) * (D.mb + D.K) ≤ 2 ^ D.b * (D.mb + D.K) := Nat.mul_le_mul_right _ hi
     rw [Nat.succ_mul] at this
     omega
   simp only [Node.run_seq, Node.runAll_cons, Node.runAll_nil]
   refine good_bind NF (call_hasR' _ κ H NF hc h1 (hfit s hf) hsB (N := D.N) (K := D.K) (o := 0)
-    (mm := D.mb) (by ev he) (by rw [he.BC]; omega) [D.mb, D.N, D.K, 2 ^ D.b, i, 0] (by ev he)
+    (mm := D.mb + D.K) (by ev he) (by rw [he.BC]; omega) [D.mb + D.K, D.N, D.K, 2 ^ D.b, i, 0]
+    (by ev he)
     (fun cs => by
       rw [reads_Aut, rdRef_hasR hmpk' (o := 0) (by ev he) (by rw [he.P]; unfold nMPK; omega),
         meaning_Aut hK0])) fun s1 hs1 => ?_
@@ -171,7 +172,7 @@ theorem outer_step (hmpk : HasR D.N D.K s0 "mpk" (envG S κ "P") (mpkF D msk.mpk
   have hy1' := hasR_frame hk1 (by decide) hy
   have hkey1 := hasR_frame hk1 (by decide) hkey'
   refine good_bind NF (call_hasR' _ κ H NF hc h2 hf1 hy1' (N := D.N) (K := D.K) (o := i)
-    (mm := 1) (by ev he <;> ring) (by rw [he.W]; omega) [D.mb, 1, D.N, D.K] (by ev he)
+    (mm := 1) (by ev he <;> ring) (by rw [he.W]; omega) [D.mb + D.K, 1, D.N, D.K] (by ev he)
     (fun cs => by
       rw [reads_VecMat, rdRef_hasR hsB1 (o := 0) (by ev he) (by rw [he.BC]; omega),
         rdRef_hasR hkey1 (o := i * (D.mb + D.K)) (by ev he <;> ring) hKC,
@@ -212,7 +213,7 @@ theorem outer_step (hmpk : HasR D.N D.K s0 "mpk" (envG S κ "P") (mpkF D msk.mpk
 include hc he in
 /-- **The first loop.** -/
 theorem loop1 (hmpk : HasR D.N D.K s0 "mpk" (envG S κ "P") (mpkF D msk.mpk))
-    (hkey : HasR D.N D.K s0 "key" (envG S κ "KC") (keyF D (assemble p 0)))
+    (hkey : HasR D.N D.K s0 "key" (envG S κ "KC") (keyF D p))
     (hsafe : Safe (explutCircuit S) κ (.loop "i" "W" (.seq [n1, n2, .loop "k" "J2" (.seq [n3, n4, n5])]))
       (envG S κ))
     (s : Store) (hs : I1 S κ D msk p s0 0 s) :

@@ -15,10 +15,10 @@ def storeRegs (t : Id p) (L : Layout) (f : Data) (j : ℕ) : SymRegs :=
   (1376,0)::(1374,address 8 L true t j)::selectedRegs t L f j
 
 def dstInv (t : Id p) (L : Layout) (j : ℕ) (s : Thread) :=
-  Abs s (if j < p.target then 930 else 1769) (dstRegs t L j)
+  Abs s (if j < p.target then 948 else 1805) (dstRegs t L j)
 
-theorem prepare (D : Wide p P L f) (hj : j < p.target) (h : Abs s 1746 (addressRegs t L f j)) :
-    ∃ a, Last P t 8 f s a blank ∧ Abs a 1760 (storeRegs t L f j) := by
+theorem prepare (D : Wide p P L f) (hj : j < p.target) (h : Abs s 1782 (addressRegs t L f j)) :
+    ∃ a, Last P t 8 f s a blank ∧ Abs a 1796 (storeRegs t L f j) := by
   exact straight h (D.codeEq t) (D.window t) 14 (fields 8 p L true j)
     (storeRegs t L f j) rfl
     ⟨again (field_read D t true hj 1 (by decide)),again (field_read D t true hj 0 (by decide)),
@@ -32,9 +32,9 @@ theorem emit (D : Wide p P L f) (ha : Active t) (hj : j < p.target) (h : dstInv 
   obtain ⟨b,r₁,h₁⟩ := destinationIndex D ha h₀
   obtain ⟨c,r₂,h₂⟩ := prepare D hj h₁
   obtain ⟨a',r₃,h₃⟩ := fall (R := lastReads 8 t) (M := work p 8 P f) (N := result p 8 P f)
-    h₂ (D.codeEq t) (p := 1376) (dest := 1762) rfl rfl
+    h₂ (D.codeEq t) (p := 1376) (dest := 1798) rfl rfl
   obtain ⟨b',r₄,h₄⟩ := branch (R := lastReads 8 t) (M := work p 8 P f) (N := result p 8 P f)
-    h₃ (D.codeEq t) (g := none) (dest := 1764) rfl rfl
+    h₃ (D.codeEq t) (g := none) (dest := 1800) rfl rfl
   have free := dst_free 8 t j
   have eq := written_one (cellBytes 8 t j)
   let out : SymRegs := (1378,if j+1 < p.target then 1 else 0)::dstRegs t L (j+1)
@@ -45,11 +45,11 @@ theorem emit (D : Wide p P L f) (ha : Active t) (hj : j < p.target) (h : dstInv 
     ⟨output D ha hj,again (table_length D t true),congrArg some hl,congrArg some (increment j),by live⟩
   rw [eq] at r₅
   obtain ⟨z,r₆,h₆⟩ := repeatIf (R := lastReads 8 t) (M := work p 8 P f) (N := result p 8 P f)
-    (j+1 < p.target) h₅ (D.codeEq t) (dst := 930) rfl (by live)
+    (j+1 < p.target) h₅ (D.codeEq t) (dst := 948) rfl (by live)
   exact ⟨_,r₀.before (r₁.before (r₂.before (r₃.before (r₄.before (r₅.after r₆ free))))),h₆⟩
 
-theorem project (D : Wide p P L f) (ha : Active t) (h : Abs s 478 (postRegs t L)) :
-    ∃ a, Last P t 8 f s a (outgoing 8 t) ∧ Abs a 1772 [] := by
+theorem project (D : Wide p P L f) (ha : Active t) (h : Abs s 487 (postRegs t L)) :
+    ∃ a, Last P t 8 f s a (outgoing 8 t) ∧ Abs a 1808 [] := by
   obtain ⟨a,r₀,h₀⟩ := projection D h
   obtain ⟨b,r₁,h₁⟩ := destination D h₀
   have start : dstInv t L 0 b := by rw [dstInv,ite_eq_left p.dst.1];exact h₁
@@ -74,7 +74,7 @@ theorem lane (D : Wide p P L f) (t : Id p) : Finished P t 8 f := by
   · have flag : (if p.count ≤ idx t then (1:UInt64) else 0) = 1 :=
       ite_eq_left (Nat.le_of_not_lt ha)
     obtain ⟨b,r',h'⟩ := taken (R := Block.ro 1) (M := P.init) (N := work p 8 P f)
-      h (D.codeEq t) (p := 21) (dest := 1772) (v := 1) rfl (congrArg some flag) (by decide)
+      h (D.codeEq t) (p := 21) (dest := 1808) (v := 1) rfl (congrArg some flag) (by decide)
     exact idle ha (r.before r') h' (D.codeEq t) rfl
 
 theorem runs (f : Data) :

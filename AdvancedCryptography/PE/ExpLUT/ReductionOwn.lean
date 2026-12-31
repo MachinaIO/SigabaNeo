@@ -34,10 +34,10 @@ depend on the index at which the reduction's circuit runs.
 * `key` (channel 1): parse the table word (`TableParse`), run the program on the attribute
   (`BPRun`); evaluate `A_F = EvalPK(F, mpk)` (`AutPK`, `LutPK`, as `keyGen`) together with the
   simulation matrix `R̂_F = simKey` (`simEval` of `PE.ExpLUT.SimEval`: `SimStep`, `SimAut`,
-  `SimLut`); compute the matrices `V_j` of `vRounds` (`VPK`, `PE.ExpLUT.SimTrap`); draw one
-  proposal `p` from the big box (`SampleBox`, in the order `piL`), `z = dec(d₁ δ₁ − M_F (p, 0))`,
-  `T_sim z = X · gadDec(M_F (0, z) − G z)` (`simTrap`) and the key `(p − T_sim z, z)` when
-  `p − T_sim z` is in the small box, the zero key otherwise (`keyTry`, `keyOfOutput`). The answer
+  `SimLut`); compute the matrices `V_j` of `vRounds` (`VPK`, `PE.ExpLUT.SimTrap`); draw the full
+  Gaussian perturbation `p` and apply the simulated trapdoor to `G⁻¹(d₁ δ₁ − M_F p)`.
+  This uses a single multiplication by the public matrix. The simulated trapdoor has
+  zero gadget rows, so these coordinates retain their perturbation. The answer
   is the secret key word when an attribute was selected, the word is a table word and the
   program outputs `1` on the attribute; the empty word otherwise.
 * `chal` (channel 2): when an attribute was selected, the challenge was not asked yet and the
@@ -73,8 +73,6 @@ noncomputable def ownRaw : Implementation := circuit "ExpLUT reduction (own code
     K := 1024 * u * u
     mb := 3 * (N * K) + 408 * u
     fl := 16 * u
-    shB := 128 * u * u
-    bxB := 256 * u * u
     C2 := 2 * K
     M4 := 4 * K
     G4 := 4 * K * K
@@ -133,7 +131,7 @@ noncomputable def ownRaw : Implementation := circuit "ExpLUT reduction (own code
     q : L × 1
     ql al : Wq
     ans : Lans × 1
-    ok go tt vok out bok tok mu1 : 1
+    ok go tt vok out mu1 : 1
     xb2 : kk × 8
     mpk2 : P * N × K
     ct2 : Cc * N × K
@@ -150,15 +148,15 @@ noncomputable def ownRaw : Implementation := circuit "ExpLUT reduction (own code
     zst : kk + 1 × b
     ust : kk × b
     Ar : W * M4 * N × K
-    coef yk yk2 tg tg2 dz gk : W * N × K
-    zk uu : W * K * N × K
+    coef yk tg tg2 gk : W * N × K
+    zk : W * K * N × K
     sv : mb * N × K
     sB : BC * N × K
     R Rp tR : nR * N × K
     Rr : W * nR * N × K
     Vr : W * nV * N × K
     Tx tT : nLp * N × K
-    key key2 : KC * N × K
+    key : KC * N × K
   subcircuit AutPK⟨t j⟩()
     Ak ← Aut.tm⟨M4, N, K, W, 2 ^ t, 0⟩(Ar[j * M4 * N])
     VA ← GInvT.tm⟨C2, N, K⟩(Ak)
@@ -338,31 +336,18 @@ noncomputable def ownRaw : Implementation := circuit "ExpLUT reduction (own code
     loop t < b
       loop j < 2 ^ t
         VPK⟨t, j⟩()
-    loop i < W
-      key[i * BC * N] ← SampleBox.tm⟨mb, N, K, bxB⟩()
-    key[kE * N] ← SampleBox.tm⟨W * J2 * C2 + C2, N, K, bxB⟩()
+    key ← SampleGaussian.tm⟨KC, N, K, 14 * u⟩()
     KMul(key, yk)
     tg[0 +: N] ← mpk[od * N +: N]
     tg ← RSub.tm⟨W, N, K⟩(tg, yk)
     zk ← GDec.tm⟨W, N, K⟩(tg)
     loop i < W
-      key2[(i * BC + mb) * N +: K * N] ← zk[i * K * N +: K * N]
-    KMul(key2, yk2)
-    dz ← RSub.tm⟨W, N, K⟩(yk2, tg)
-    uu ← GDec.tm⟨W, N, K⟩(dz)
-    loop i < W
-      up[0 +: K * N] ← uu[i * K * N +: K * N]
+      up[0 +: K * N] ← zk[i * K * N +: K * N]
       tT ← MatMulT.tm⟨nLp, C2, 1, N, K⟩(Vr[i * nV * N], up)
       Tx ← RAdd.tm⟨nLp, N, K⟩(Tx, tT)
     loop i < W
-      key[i * BC * N] ← RSub.tm⟨mb, N, K⟩(key[i * BC * N], Tx[i * mb * N])
-      key[(i * BC + mb) * N +: K * N] ← zk[i * K * N +: K * N]
-    key[kE * N] ← RSub.tm⟨W * J2 * C2 + C2, N, K⟩(key[kE * N], Tx[W * mb * N])
-    bok ← InBox.tm⟨W * J2 * C2 + C2, N, K, bxB, shB⟩(key[kE * N])
-    loop i < W
-      tok ← InBox.tm⟨mb, N, K, bxB, shB⟩(key[i * BC * N])
-      bok ← if tok then bok else tok
-    key ← Mask.tm⟨KC * N, K⟩(bok, key)
+      key[i * BC * N] ← RAdd.tm⟨mb, N, K⟩(key[i * BC * N], Tx[i * mb * N])
+    key[kE * N] ← RAdd.tm⟨W * J2 * C2 + C2, N, K⟩(key[kE * N], Tx[W * mb * N])
     ans ← Unpack.tm⟨P * N, K⟩(mpk)
     ans[Lmpk] ← Unpack.tm⟨KC * N, K⟩(key)
     al ← if vok then Kn else zw

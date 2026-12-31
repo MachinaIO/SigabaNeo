@@ -1,4 +1,4 @@
-import PE.ExpLUT.Component
+import PE.ExpLUT.MP12.Component
 import SigabaNeoStd.Circuit.Direct.Library
 import SigabaNeoStd.Circuit.WordComponent
 import SigabaNeoStd.Lattices.PKE.Regev.Component
@@ -31,7 +31,6 @@ def check : IO Unit := do
           compareKernel d [w] [[x],[y],[1],[q-1]]
         for d in [RAdd,RSub] do compareKernel d [1,1,w] [[x],[y]]
       compareKernel Decode [1,w] [[x]]
-      compareKernel InBox [1,1,w,3,0] [[x]]
   compareKernel MatVec [2,2,3] [[1,2,3,4],[6,2],[0,4]]
   compareKernel TMatVec [2,2,3] [[1,2,3,4],[1,0]]
   compareKernel MaskDot [3,3] [[1,2,3],[1,0,1],[1]]
@@ -67,7 +66,12 @@ def check : IO Unit := do
   compareKernel SampleBit [2,2,3] [] [true,false]
   compareKernel SampleCBD [1,1,3,3] [] cs
   compareKernel SampleFlood [1,1,3,6] [] cs
-  compareKernel SampleBox [1,1,3,6] [] cs
+  let bits := List.range (SigabaNeo.Lattices.Trapdoor.MP12.Dyadic.tapeBits 1)
+  for pattern in [0, 1, 7, 103] do
+    compareKernel SampleGaussian [1,1,3,1] [] (bits.map fun i => pattern.testBit (i % 7))
+  -- A one-step decreasing run rejects each of the eight proposals.
+  let reject := [false, true, true] ++ List.replicate 25 false
+  compareKernel SampleGaussian [1,1,3,1] [] (List.replicate 8 reject).flatten
   for i in [:8] do
     compareKernel Ops.PortRead [2,3,1,5,3] [[2,5],[i]]
     compareKernel Ops.QueryRead [2,3,2,3,5,4] [[2,5],[i,7]]

@@ -97,14 +97,6 @@ theorem reads_RotBlocks (r0 : Ref) (W m w c neg : ℕ) :
     Size.eval, Component.env, lookup_cons_ite]
   simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some]
 
-theorem reads_InBox (r0 : Ref) (n N K B C : ℕ) :
-    (InBox.inputs.zip [r0]).map
-        (fun q => rdRef κ s env q.2 (q.1.count.eval 0 (InBox.env [n, N, K, B, C]))) =
-      [rdRef κ s env r0 (n * N)] := by
-  simp only [InBox, List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, pt,
-    Size.eval, Component.env, lookup_cons_ite]
-  simp (config := {decide := true}) only [ite_true, ite_false, Option.getD_some]
-
 theorem reads_MonoMul (r0 : Ref) (N K E m : ℕ) :
     (MonoMul.inputs.zip [r0]).map
         (fun q => rdRef κ s env q.2 (q.1.count.eval 0 (MonoMul.env [N, K, E, m]))) =

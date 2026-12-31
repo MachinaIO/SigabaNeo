@@ -1,7 +1,8 @@
 import PE.ExpLUT.Dims
 import PE.ExpLUT.HybLaws
 import SigabaNeoStd.Lattices.FloodRing
-import SigabaNeoStd.Lattices.RingBoxes
+import SigabaNeoStd.Lattices.Homomorphic.Norm
+import Mathlib.Logic.Equiv.Fin.Basic
 import SigabaNeoStd.Lattices.ModuleLWE
 import SigabaNeoStd.Lattices.Stat
 import SigabaNeoStd.Lattices.RingLWEInst
@@ -31,12 +32,8 @@ The laws (all ring elements in `Rg D = ℤ_q[X]/(X^N + 1)`, `q = 2^K − 1`):
   (`cbdCoef_law`: `ModuleLWE.coeffLaw q (.cbd η)`, the frozen schedule's law);
 * **flooding** (`floodRingOf`, `N f` coins): coefficients uniform below `2^f`
   (`floodRingOf_law`: `floodRing N q (2^f)`), with `f = floodBits S κ`;
-* **the big key box** (`boxRing`, `N B` coins per ring element): coefficients `i − 2^{B−1}` for
-  `B` coins read as `i`; a family over the short coordinates `PIdx` is exactly uniform on
-  `famBig` (`bigBox`, `boxFam_law`), with `B = boxBits S κ`; the small box `smallBox` is the ball
-  of radius `2^{B−1} − 1 − 2^{s}` (`s = shiftBits S κ`), the decomposition `gadDec`.
-
-`lawsAt S κ`: the laws of the scheme at `dims S κ` (`χT`, `χs = χ`, `χfl`, `Big`, `Small`).
+* **key perturbations** use a finite tape per coefficient, with law `MP12.perturb`
+  proved separately in `PE.ExpLUT.MP12.Gaussian`.
 -/
 
 namespace AdvancedCryptography.ExpLUT.Samplers
@@ -352,7 +349,7 @@ theorem floodRingOf_law (f : ℕ) :
     Cslib.Probability.PMF.pi_uniformOfFintype, PMF.map_comp]
   rfl
 
-/-! ### The key boxes -/
+/-! ### The key equation -/
 
 /-- The short coordinates of a key. -/
 abbrev PI := PIdx (Wb D) (Jh D) (setting D).τ (setting D).E.W
@@ -360,107 +357,16 @@ abbrev PI := PIdx (Wb D) (Jh D) (setting D).τ (setting D).E.W
 /-- The gadget coordinates of a key. -/
 abbrev ZI := ZIdx (setting D).τ (setting D).E.W
 
-/-- A big-box coefficient (`B` coins): `i − 2^{B−1}` for the coins read as `i` (big-endian). -/
-def boxCoef (B : ℕ) (l : List Bool) : ZMod D.q := (((beVal B l : ℕ) : ℤ) - 2 ^ (B - 1) : ℤ)
-
-/-- **A big-box ring element** (`N B` coins). -/
-def boxRing (B : ℕ) : List Bool → Rg D := ringOf D B (boxCoef D B)
-
-/-- The coins of a big-box ring element. -/
-def boxRingCoins (B : ℕ) : ℕ := D.N * B
-
-/-- **The big box** of `B` bits per coefficient on the short coordinates. -/
-noncomputable def bigBox (B : ℕ) (hB : 2 ^ B ≤ D.q) : Finset (PI D → Rg D) := famBig D.q D.N (PI D) B hB
-
-/-- **The small box**: the ball of radius `2^{B−1} − 1 − 2^s` (`2^s` bounds the shifts). -/
-noncomputable def smallBox (B s : ℕ) : Finset (PI D → Rg D) := famBall D.q D.N (PI D) (2 ^ (B - 1) - 1 - 2 ^ s)
-
-/-- The inner box (for the abort probability): radius `2^{B−1} − 1 − 2 · 2^s`. -/
-noncomputable def innerBox (B s : ℕ) : Finset (PI D → Rg D) :=
-  famBall D.q D.N (PI D) (2 ^ (B - 1) - 1 - 2 * 2 ^ s)
-
-theorem bigBox_nonempty (B : ℕ) (hB : 2 ^ B ≤ D.q) : (bigBox D B hB).Nonempty :=
-  famBig_nonempty B hB
-
 /-- The decomposition of key generation: binary digits. -/
 noncomputable def decK : (Fin (setting D).E.W → Rg D) → ZI D → Rg D := gadDec (S := setting D)
 
 theorem decK_gadZ (y : Fin (setting D).E.W → Rg D) : gadZ (decK D y) = y := gadZ_gadDec y
-
-/-- The uniform law on the image of an injective map from a finite type. -/
-theorem uniformOfFinset_map_univ {α β : Type} [Fintype α] [Nonempty α] (f : α ↪ β) :
-    PMF.uniformOfFinset (Finset.univ.map f) (Finset.univ_nonempty.map) =
-      (PMF.uniformOfFintype α).map f := by
-  classical
-  ext x
-  rw [PMF.uniformOfFinset_apply, PMF.map_apply]
-  split_ifs with hx
-  · obtain ⟨a, -, rfl⟩ := Finset.mem_map.mp hx
-    rw [tsum_eq_single a]
-    · simp [Finset.card_map]
-    · intro a' ha'
-      rw [if_neg fun h => ha' (f.injective h.symm)]
-  · refine (tsum_eq_zero_iff.mpr fun a => ?_).symm
-    rw [if_neg]
-    rintro rfl
-    exact hx (Finset.mem_map_of_mem _ (Finset.mem_univ _))
-
-/-- The law of a big-box coefficient: `i − 2^{B−1}` for `i` uniform below `2^B`. -/
-theorem boxCoef_law (B : ℕ) :
-    (coins B).map (boxCoef D B) =
-      (PMF.uniformOfFintype (Fin (2 ^ B))).map
-        fun i : Fin (2 ^ B) => ((((i : ℕ) : ℤ) - 2 ^ (B - 1) : ℤ) : ZMod D.q) := by
-  rw [← coins_map_beFin, PMF.map_comp]; rfl
-
-/-- The uniform law on a finset given as the image of an injective map. -/
-theorem uniformOfFinset_of_eq {α β : Type} [Fintype α] [Nonempty α] (f : α ↪ β) (s : Finset β)
-    (hs : s.Nonempty) (h : s = Finset.univ.map f) :
-    PMF.uniformOfFinset s hs = (PMF.uniformOfFintype α).map f := by
-  subst h; exact uniformOfFinset_map_univ f
-
-/-- A centered coefficient of `B` bits: the bits in either order give the same law. -/
-theorem uniform_map_cenEmb (B : ℕ) (hB : 2 ^ B ≤ D.q) :
-    (PMF.uniformOfFintype (Fin B → Bool)).map (cenEmb B hB) = (coins B).map (boxCoef D B) := by
-  rw [boxCoef_law, ← uniform_map_equiv (bitsEquiv B), PMF.map_comp]
-  rfl
-
-/-- **The big box, coordinatewise**: the uniform law on `bigBox` is the independent product of
-big-box coefficients over the coefficients of the short coordinates. -/
-theorem bigBox_law (B : ℕ) (hB : 2 ^ B ≤ D.q) :
-    PMF.uniformOfFinset (bigBox D B hB) (bigBox_nonempty D B hB) =
-      (PMF.pi fun _ : PI D × Fin D.N => (coins B).map (boxCoef D B)).map famCoeffs.symm := by
-  rw [uniformOfFinset_of_eq ((Function.Embedding.piCongrRight fun _ : PI D × Fin D.N =>
-      cenEmb B hB).trans famCoeffs.symm.toEmbedding) _ _
-    (by rw [bigBox, famBig, SigabaNeo.Lattices.bigBox, Finset.map_map])]
-  rw [← uniform_map_cenEmb D B hB, Cslib.Probability.PMF.pi_map,
-    Cslib.Probability.PMF.pi_uniformOfFintype, PMF.map_comp]
-  rfl
-
-/-- **The big box from coins**, through an enumeration `e` of the coefficients of the short
-coordinates (`|PI| N B` coins, coefficient `x` from the block `e x` of `B` coins). -/
-theorem bigBox_coins (B : ℕ) (hB : 2 ^ B ≤ D.q) {n : ℕ} (e : PI D × Fin D.N ≃ Fin n) :
-    PMF.uniformOfFinset (bigBox D B hB) (bigBox_nonempty D B hB) =
-      (coins (n * B)).map fun l => famCoeffs.symm fun x => boxCoef D B (block B l (e x)) := by
-  rw [bigBox_law, ← coins_map_blocksE e, PMF.map_comp]
-  rfl
 
 /-! ### The laws at `dims S κ` -/
 
 section At
 
 variable (S κ : ℕ)
-
-theorem boxBits_lt_modBits : boxBits S κ < modBits S κ := by
-  have := sixteen_le_unit S κ
-  unfold boxBits modBits
-  have : 0 < unit S κ ^ 2 := by positivity
-  omega
-
-/-- The big box fits: `2^{boxBits} ≤ q`. -/
-theorem two_pow_boxBits_le_q : 2 ^ boxBits S κ ≤ (dims S κ).q := by
-  have := Nat.pow_lt_pow_right (a := 2) (by norm_num) (boxBits_lt_modBits S κ)
-  show 2 ^ boxBits S κ ≤ 2 ^ modBits S κ - 1
-  omega
 
 /-- **The trapdoor law** at `dims S κ`: binary constants (`bitRing`, `1` coin). -/
 noncomputable def χT : PMF (Rg (dims S κ)) := bitLaw
@@ -488,24 +394,6 @@ theorem χe_coins : (coins (cbdRingCoins (dims S κ) (eta S κ))).map (cbdRing (
     χe S κ := rfl
 
 theorem χT_coins : (coins 1).map (bitRing (dims S κ)) = χT S κ := bitRing_law _
-
-/-- **The big key box** at `dims S κ`: `boxBits` coins per coefficient. -/
-noncomputable def Big : Finset (PI (dims S κ) → Rg (dims S κ)) :=
-  bigBox (dims S κ) (boxBits S κ) (two_pow_boxBits_le_q S κ)
-
-theorem Big_nonempty : (Big S κ).Nonempty := bigBox_nonempty _ _ _
-
-/-- **The small key box** at `dims S κ`: radius `2^{boxBits − 1} − 1 − 2^{shiftBits}`. -/
-noncomputable def Small : Finset (PI (dims S κ) → Rg (dims S κ)) :=
-  smallBox (dims S κ) (boxBits S κ) (shiftBits S κ)
-
-/-- The inner key box at `dims S κ` (abort bound only). -/
-noncomputable def Inner : Finset (PI (dims S κ) → Rg (dims S κ)) :=
-  innerBox (dims S κ) (boxBits S κ) (shiftBits S κ)
-
-/-- **The decomposition** of key generation at `dims S κ`. -/
-noncomputable def dec : (Fin (setting (dims S κ)).E.W → Rg (dims S κ)) → ZI (dims S κ) → Rg (dims S κ) :=
-  decK (dims S κ)
 
 end At
 

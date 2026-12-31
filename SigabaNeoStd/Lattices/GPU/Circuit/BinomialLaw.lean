@@ -1,5 +1,5 @@
 import SigabaNeoStd.Lattices.GPU.Circuit.Binomial
-import SigabaNeoStd.Lattices.Boxes
+import SigabaNeoStd.Lattices.CoinMaps
 import SigabaNeoStd.Lattices.ModuleLWE.Parameters
 import CslibFrontier.Probability.PMF.Uniform
 

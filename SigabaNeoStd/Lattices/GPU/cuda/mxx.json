@@ -1026,6 +1026,53 @@
         "certificate": "WordOps.gaussianSample_correct",
         "distribution": "WordOps.gaussianSample_distribution"
       },
+      "mxx.trapdoor_sample": {
+        "tapeModel": "Trapdoor.keyOutput",
+        "agreement": "Trapdoor.trapdoorSample_correct",
+        "distribution": "Trapdoor.trapdoorSample_distribution",
+        "compiled": {
+          "base": 2,
+          "digits": 31,
+          "execution": "Trapdoor.Compiled.Keygen.trapdoor",
+          "readbackLaw": "Trapdoor.Compiled.Keygen.distribution",
+          "entries": [
+            "roots",
+            "uniform",
+            "ntt_forward",
+            "raw_matrix_mul",
+            "subtract",
+            "identity",
+            "ntt_inverse",
+            "norm"
+          ]
+        }
+      },
+      "mxx.preimage_sample": {
+        "tapeModel": "Trapdoor.Layout.output",
+        "agreement": "Trapdoor.preimageSample_correct",
+        "distribution": "Trapdoor.preimageSample_distribution",
+        "compiled": {
+          "base": 2,
+          "digits": 31,
+          "execution": "Trapdoor.Compiled.Sampler.preimage",
+          "readbackLaw": "Trapdoor.Compiled.Sampler.distribution",
+          "entries": [
+            "white",
+            "lift",
+            "ntt_forward",
+            "raw_matrix_mul",
+            "ntt_inverse",
+            "norm_v",
+            "decision_first",
+            "init_digits",
+            "advance",
+            "dot",
+            "decision_refill",
+            "gadget",
+            "finish"
+          ]
+        }
+      },
       "mxx.threshold_decode": {
         "bindings": [
           "mxx.threshold_decode"

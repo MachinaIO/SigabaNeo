@@ -39,7 +39,7 @@ theorem copy_free (t : Id p) (hj : j < p.source) (l : Loc)
   · exact planes_disjoint t _ a ⟨j,hj,h⟩
 
 def copyInv (t : Id p) (L : Layout) (j : ℕ) (s : Thread) :=
-  Abs s (if j < p.source then 92 else 478) (copyRegs t L j)
+  Abs s (if j < p.source then 92 else 487) (copyRegs t L j)
 
 theorem copyStep (D : Wide p P L f) (hj : j < p.source) (h : copyInv t L j s) :
     ∃ a, CopyWithArgs P t 8 f s a (privateWord 8 t true j) ∧ copyInv t L (j+1) a := by
@@ -55,7 +55,7 @@ theorem copyStep (D : Wide p P L f) (hj : j < p.source) (h : copyInv t L j s) :
   obtain ⟨a,r₀,h₀⟩ := straight (R := copyReads 8 t) (M := work p 8 P f) (N := work p 8 P f)
     h (D.codeEq t) (D.window t) 6 [0,p.value 8 f (idx t) j] saved rfl ⟨noScale,rd,by live⟩
   obtain ⟨b,r₁,h₁⟩ := taken (R := copyReads 8 t) (M := work p 8 P f) (N := work p 8 P f)
-    h₀ (D.codeEq t) (p := 81) (dest := 473) (v := 1) rfl rfl (by decide)
+    h₀ (D.codeEq t) (p := 81) (dest := 482) (v := 1) rfl rfl (by decide)
   have free := copy_free t hj
   have eq := written_one (privateWord 8 t true j)
   have hl := test_next hj (by have := p.src.2;omega)
@@ -69,7 +69,7 @@ theorem copyStep (D : Wide p P L f) (hj : j < p.source) (h : copyInv t L j s) :
   exact ⟨_,r₀.before (r₁.before (r₂.after r₃ free)),h₃⟩
 
 theorem copied (D : Wide p P L f) (h : Abs s 92 (copyRegs t L 0)) :
-    ∃ a, CopyWithArgs P t 8 f s a (plane 8 t true) ∧ Abs a 478 (postRegs t L) := by
+    ∃ a, CopyWithArgs P t 8 f s a (plane 8 t true) ∧ Abs a 487 (postRegs t L) := by
   have start : copyInv t L 0 s := by rw [copyInv,ite_eq_left p.src.1];exact h
   obtain ⟨a,run,finish⟩ := Lane.mapStores (n := p.source) (copyInv t L) (privateWord 8 t true)
     (fun _ hj _ => copyStep D hj) (fun _ hj => copy_free t hj) start

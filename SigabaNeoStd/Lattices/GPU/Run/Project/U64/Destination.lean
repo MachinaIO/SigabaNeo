@@ -17,8 +17,8 @@ check is inside the target loop in this instance of the template. -/
 def nextRegs (t : Id p) (L : Layout) : SymRegs :=
   (712,1)::postRegs t L
 
-theorem projection (D : Wide p P L f) (h : Abs s 478 (postRegs t L)) :
-    ∃ a, Last P t 8 f s a blank ∧ Abs a 926 (postRegs t L) := by
+theorem projection (D : Wide p P L f) (h : Abs s 487 (postRegs t L)) :
+    ∃ a, Last P t 8 f s a blank ∧ Abs a 944 (postRegs t L) := by
   obtain ⟨a,r₀,h₀⟩ := straight (R := lastReads 8 t) (M := work p 8 P f) (N := result p 8 P f)
     h (D.codeEq t) (D.window t) 1 [0] ((376,0)::postRegs t L) rfl
     ⟨again (D.flag t),by live⟩
@@ -27,23 +27,23 @@ theorem projection (D : Wide p P L f) (h : Abs s 478 (postRegs t L)) :
   obtain ⟨c,r₂,h₂⟩ := straight (R := lastReads 8 t) (M := work p 8 P f) (N := result p 8 P f)
     h₁ (D.codeEq t) (D.window t) 2 [] ((377,1)::(378,0)::postRegs t L) rfl (by live)
   obtain ⟨a',r₃,h₃⟩ := taken (R := lastReads 8 t) (M := work p 8 P f) (N := result p 8 P f)
-    h₂ (D.codeEq t) (p := 377) (dest := 484) (v := 1) rfl rfl (by decide)
+    h₂ (D.codeEq t) (p := 377) (dest := 493) (v := 1) rfl rfl (by decide)
   obtain ⟨b',r₄,h₄⟩ := straight (R := lastReads 8 t) (M := work p 8 P f) (N := result p 8 P f)
     h₃ (D.codeEq t) (D.window t) 1 [] ((379,1)::(378,0)::postRegs t L) rfl (by live)
   obtain ⟨c',r₅,h₅⟩ := taken (R := lastReads 8 t) (M := work p 8 P f) (N := result p 8 P f)
-    h₄ (D.codeEq t) (p := 379) (dest := 907) (v := 1) rfl rfl (by decide)
+    h₄ (D.codeEq t) (p := 379) (dest := 925) (v := 1) rfl rfl (by decide)
   obtain ⟨u,r₆,h₆⟩ := straight (R := lastReads 8 t) (M := work p 8 P f) (N := result p 8 P f)
     h₅ (D.codeEq t) (D.window t) 4 [] (nextRegs t L) rfl (by live)
   obtain ⟨v,r₇,h₇⟩ := taken (R := lastReads 8 t) (M := work p 8 P f) (N := result p 8 P f)
-    h₆ (D.codeEq t) (p := 712) (dest := 926) (v := 1) rfl rfl (by decide)
+    h₆ (D.codeEq t) (p := 712) (dest := 944) (v := 1) rfl rfl (by decide)
   exact ⟨_,r₀.before (r₁.before (r₂.before (r₃.before (r₄.before
     (r₅.before (r₆.before r₇)))))),h₇.sub (Live.sub (by live))⟩
 
 def dstRegs (t : Id p) (L : Layout) (j : ℕ) : SymRegs :=
   (727,u j)::postRegs t L
 
-theorem destination (D : Wide p P L f) (h : Abs s 926 (postRegs t L)) :
-    ∃ a, Last P t 8 f s a blank ∧ Abs a 930 (dstRegs t L 0) := by
+theorem destination (D : Wide p P L f) (h : Abs s 944 (postRegs t L)) :
+    ∃ a, Last P t 8 f s a blank ∧ Abs a 948 (dstRegs t L 0) := by
   have nz := eq_zero p.dst.1 (by have := p.dst.2.trans p.src.2;omega)
   exact straight h (D.codeEq t) (D.window t) 4 [u p.target] (dstRegs t L 0) rfl
     ⟨again (table_length D t true),congrArg some nz,by live⟩
@@ -51,8 +51,8 @@ theorem destination (D : Wide p P L f) (h : Abs s 926 (postRegs t L)) :
 def selectedRegs (t : Id p) (L : Layout) (f : Data) (j : ℕ) : SymRegs :=
   (737,p.value 8 f (idx t) (p.keep j))::dstRegs t L j
 
-theorem pick (D : Wide p P L f) (hj : j < p.target) (h : Abs s 930 (dstRegs t L j)) :
-    ∃ a, Last P t 8 f s a blank ∧ Abs a 1729 (selectedRegs t L f j) := by
+theorem pick (D : Wide p P L f) (hj : j < p.target) (h : Abs s 948 (dstRegs t L j)) :
+    ∃ a, Last P t 8 f s a blank ∧ Abs a 1765 (selectedRegs t L f j) := by
   have keep := p.retained j hj
   have small := hj.trans_le (p.dst.2.trans p.src.2)
   have rd := (load D t true keep).transport (S := lastReads 8 t) (N := work p 8 P f)
@@ -71,15 +71,15 @@ theorem pick (D : Wide p P L f) (hj : j < p.target) (h : Abs s 930 (dstRegs t L 
     ((729,1)::selectedRegs t L f j) rfl
     ⟨again modulus,again (read_keep D t hj),rd,by live⟩
   obtain ⟨z,r₃,h₃⟩ := taken (R := lastReads 8 t) (M := work p 8 P f) (N := result p 8 P f)
-    h₂ (D.codeEq t) (p := 729) (dest := 1729) (v := 1) rfl rfl (by decide)
+    h₂ (D.codeEq t) (p := 729) (dest := 1765) (v := 1) rfl rfl (by decide)
   exact ⟨z,r₀.before (r₁.before (r₂.before r₃)),h₃.sub (Live.sub (by live))⟩
 
 def addressRegs (t : Id p) (L : Layout) (f : Data) (j : ℕ) : SymRegs :=
   (1354,u (row t))::(1360,524288)::(1362,u (col t))::selectedRegs t L f j
 
 theorem destinationIndex (D : Wide p P L f) (ha : Active t)
-    (h : Abs s 1729 (selectedRegs t L f j)) :
-    ∃ a, Last P t 8 f s a blank ∧ Abs a 1746 (addressRegs t L f j) := by
+    (h : Abs s 1765 (selectedRegs t L f j)) :
+    ∃ a, Last P t 8 f s a blank ∧ Abs a 1782 (addressRegs t L f j) := by
   have hp : idx t/p.degree < 2^32 := (Nat.div_le_self _ _).trans_lt (Nat.lt_trans ha p.nlt)
   have hc := p.clt
   have hr : (u (idx t/p.degree)).toNat = idx t/p.degree := toNat_ofNat_lt (by omega)
@@ -92,7 +92,7 @@ theorem destinationIndex (D : Wide p P L f) (ha : Active t)
     h (D.codeEq t) (D.window t) 4 [] ((1352,1)::selectedRegs t L f j) rfl
     ⟨congrArg some mask,by live⟩
   obtain ⟨b,r₁,h₁⟩ := taken (R := lastReads 8 t) (M := work p 8 P f) (N := result p 8 P f)
-    h₀ (D.codeEq t) (p := 1352) (dest := 1737) (v := 1) rfl rfl (by decide)
+    h₀ (D.codeEq t) (p := 1352) (dest := 1773) (v := 1) rfl rfl (by decide)
   let args : SymRegs := (1357,u (idx t/p.degree))::(1356,u p.matrix.cols)::selectedRegs t L f j
   have low : low32 (0+u (idx t/p.degree)) = u (idx t/p.degree) := by
     rw [UInt64.zero_add,low32_ofNat hp]

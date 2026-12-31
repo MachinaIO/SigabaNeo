@@ -64,48 +64,19 @@ private theorem wide_at (cs : List Bool) (b k j : Nat) :
   have hr := reverse_at (Pin.read (stream cs) ∘ pins (j*b)) 0 hi
   simpa only [Nat.zero_mul,Nat.zero_add,pin_read] using! hr
 
-private theorem box_at (cs : List Bool) (b k j : Nat) :
-    At ((binary k (minusQ k) (wide b k) (wires fun i => .lit (k > 1 ∧ i = (b-1)%k))).run
-      (Pin.read (stream cs) ∘ pins (j*b))) 0 (boxCoef k b (Samplers.block b cs j)) := by
-  have e : boxCoef k b (Samplers.block b cs j) =
-      floodCoef k b (Samplers.block b cs j) - 2^(b-1) := by
-    unfold boxCoef floodCoef
-    push_cast
-    rfl
-  rw [e,binary_run]
-  apply minus_at
-  · exact (wide_at cs b k j).map (by intro i hi;rw [Nat.zero_add,append_left hi])
-  · intro i hi
-    rw [append_right,pow_bit _ hi]
-    rfl
-
 theorem kernel_SampleFlood : HasKernel SampleFlood 4 := by
   intro ps hl
   match ps,hl with
   | [m,n,k,b],_ =>
-    refine ⟨⟨sampleWide (m*n) k b false,none⟩,rfl,?_⟩
+    refine ⟨⟨sampleWide (m*n) k b,none⟩,rfl,?_⟩
     intro xs cs _ _
-    change some [portOut (m*n) k ((sampleWide (m*n) k b false).run (stream cs))] =
+    change some [portOut (m*n) k ((sampleWide (m*n) k b).run (stream cs))] =
       some [sampleCoefs n k m b (floodCoef k b) cs]
     congr 2
     apply portOut_map (fun j => (floodCoef k b (Samplers.block b cs j)).val)
     intro j hj i hi
     rw [Nat.zero_add,sampleWide,batch_at _ _ _ j hj i hi]
     exact (wide_at cs b k j).bit i hi
-
-theorem kernel_SampleBox : HasKernel SampleBox 4 := by
-  intro ps hl
-  match ps,hl with
-  | [m,n,k,b],_ =>
-    refine ⟨⟨sampleWide (m*n) k b true,none⟩,rfl,?_⟩
-    intro xs cs _ _
-    change some [portOut (m*n) k ((sampleWide (m*n) k b true).run (stream cs))] =
-      some [sampleCoefs n k m b (boxCoef k b) cs]
-    congr 2
-    apply portOut_map (fun j => (boxCoef k b (Samplers.block b cs j)).val)
-    intro j hj i hi
-    rw [Nat.zero_add,sampleWide,batch_at _ _ _ j hj i hi]
-    exact (box_at cs b k j).bit i hi
 
 private theorem cbd_at (cs : List Bool) (e k j : Nat) :
     At ((binary k (minusQ k) (Mersenne.count e k) (seq (wire e) (Mersenne.count e k))).run

@@ -6,7 +6,7 @@ noncomputable section
 # `KeyGenSpec` from its parts
 
 `keyGenSpec_of`: the parts `HeadPart`, `PartA`, `PartC1`, `PartC2`, `EndPart` and `WordPart`,
-with the exact run of `keyMidB` (`run_keyMidB`) and the law of its proposal (`law_pB`), give
+with the exact run of `keyMidB` (`run_keyMidB`) and the law of its perturbation (`law_pB`), give
 `KeyGenSpec`.
 -/
 
@@ -17,6 +17,7 @@ namespace AdvancedCryptography.ExpLUT.Arch
 
 open SigabaNeo SigabaNeo.Circuit SigabaNeo.Lattices Cslib Cslib.Probability Dim
 open AdvancedCryptography.PE.BranchingProgram
+open SigabaNeo.Lattices.Trapdoor.MP12
 
 namespace KGB
 
@@ -156,10 +157,10 @@ theorem good_headA (hH : HeadPart) (t : ℕ) (hA : PartA Sw (t + 1)) (msk : MSKt
   · exact u2 (bufsf_sB Sw) (by simp only [Size.eval]) (by decide) (not_head (by decide)) (by decide) (by decide)
   · exact u2 (bufsf_sT Sw) (by simp only [Size.eval]) (by decide) (not_head (by decide)) (by decide) (by decide)
 
-/-- The rest of `keyMid` and `keyEnd`: the key word of the proposal `p`. -/
+/-- The rest of `keyMid` and `keyEnd`: the key word of the perturbation `p`. -/
 theorem good_rest (t : ℕ) (hC1 : PartC1 Sw (t + 1)) (hC2 : PartC2 Sw (t + 1)) (hE : EndPart Sw (t + 1))
     (msk : MSKt (dims Sw (t + 1)) (t + 1)) (Fb : BP (Pos (t + 1)))
-    (p : Samplers.PI (dims Sw (t + 1)) → Rg (dims Sw (t + 1)))
+    (p : Keyt (dims Sw (t + 1)))
     {m : Type → Type} [Monad m] [Alternative m] [LawfulMonad m] [LawfulFailure m]
     (H : Handler m) (NF : NoFail m) (hc : ∀ n, NF.P (H.coins n)) (s : Store)
     (hP : PreC Sw (t + 1) msk Fb p s) (hv : s.lookup "vok" = some #[1]) :
@@ -174,43 +175,29 @@ theorem good_rest (t : ℕ) (hC1 : PartC1 Sw (t + 1)) (hC2 : PartC2 Sw (t + 1)) 
   obtain ⟨hf2, hv2, hk2⟩ := h2
   exact hE H NF hc _ (length_skWord Sw (t + 1) _ _) s2 hf2 (hv2.trans (hv1.trans hv)) hk2
 
-/-- The coins of `keyMidB`. -/
-noncomputable def Gk (t : ℕ) : ProbComp ((ℕ → List Bool) × List Bool) :=
-  drawsM (Program.coins (envG Sw (t + 1) "mb" * (dims Sw (t + 1)).N * envG Sw (t + 1) "bxB"))
-      (envG Sw (t + 1) "W") >>= fun g =>
-    Program.coins ((envG Sw (t + 1) "W" * envG Sw (t + 1) "J2" * envG Sw (t + 1) "C2" +
-      envG Sw (t + 1) "C2") * (dims Sw (t + 1)).N * envG Sw (t + 1) "bxB") >>= fun c2 =>
-    pure (g, c2)
+/-- The coins of `keyMidB`: one tape for all the coefficients of the key. -/
+noncomputable def Gk (t : ℕ) : ProbComp (List Bool) :=
+  Program.coins (envG Sw (t + 1) "KC" * (dims Sw (t + 1)).N *
+    Dyadic.tapeBits (14 * envG Sw (t + 1) "u"))
 
-/-- **The proposal stage**: `keyMidB` draws `Gk` and writes the proposal `pB` into `key`. -/
+/-- **The perturbation stage**: `keyMidB` draws `Gk` and writes the perturbation `pB` into
+`key`. -/
 theorem stageB (t : ℕ) (msk : MSKt (dims Sw (t + 1)) (t + 1)) (Fb : BP (Pos (t + 1))) (s : Store)
     (hQ : QA t msk Fb s) :
-    ∃ σ : ((ℕ → List Bool) × List Bool) → Store,
+    ∃ σ : List Bool → Store,
       Node.runAll (explutCircuit Sw) (t + 1) (Program.handler (ops := 0)) keyMidB (envG Sw (t + 1)) s =
         (OptionT.lift (ProbOracleComp.sample (Gk t)) >>= fun b => pure (σ b) : PM 0 Store) ∧
-      ∀ b, PreC Sw (t + 1) msk Fb (pB (dims Sw (t + 1)) (envG Sw (t + 1) "bxB") b.1 b.2) (σ b) ∧
+      ∀ b, PreC Sw (t + 1) msk Fb (pB (dims Sw (t + 1)) (14 * envG Sw (t + 1) "u") b) (σ b) ∧
         (σ b).lookup "vok" = some #[1] := by
   obtain ⟨hf, hv, hm, htr, hA, hg, hkey, hz, hyk, hgk, htg, hsB, hsT⟩ := hQ
   obtain ⟨σ, hσ, hrun⟩ := run_keyMidB Sw (t + 1) (Program.handler (ops := 0)) (envD_N Sw (t + 1))
     (envD_K Sw (t + 1)) hf hkey
-  refine ⟨fun b => σ b.1 b.2, ?_, fun b => ?_⟩
+  refine ⟨σ, ?_, fun b => ?_⟩
   · rw [hrun]
-    show drawsM (OptionT.lift (ProbOracleComp.sample (Program.coins _))) _ >>= _ = _
-    rw [drawsM_lift, drawsM_sample, Gk]
-    simp only [ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, ← optionT_lift_bind,
-      optionT_lift_pure, bind_assoc, pure_bind, LawfulFailure.pure_eq]
     rfl
-  · obtain ⟨h1, h2, h3⟩ := hσ b.1 b.2
-    have e1 : envG Sw (t + 1) "BC" = nBC (dims Sw (t + 1)) := by
-      rw [env_BC, envD_mb, envD_K]; rfl
-    have e4 : envG Sw (t + 1) "kE" = kE (dims Sw (t + 1)) := by
-      rw [env_kE, envD_W, e1]; rfl
-    have e5 : envG Sw (t + 1) "W" * envG Sw (t + 1) "J2" * envG Sw (t + 1) "C2" +
-        envG Sw (t + 1) "C2" = nE2 (dims Sw (t + 1)) := by
-      rw [envD_W, env_J2, env_C2, envD_b, envD_K]; simp only [nE2, nJ2, nC2]; ring
-    rw [e5, e4, e1, envD_mb, envD_W] at h2
-    have hk' := hasR_congr h2 (fun r hr => keyB_eq (dims Sw (t + 1)) _ b.1 b.2 r
-      (by rw [← envD_KC]; exact hr))
+  · obtain ⟨h1, h2, h3⟩ := hσ b
+    have hk' := hasR_congr h2 (fun r hr => (keyF_pB (dims Sw (t + 1)) _ b
+      (by rw [← envD_KC]; exact hr)).symm)
     exact ⟨⟨h1, hasR_of_lookup (h3 _ (by decide)) hm, hasR_of_lookup (h3 _ (by decide)) htr,
       hasR_of_lookup (h3 _ (by decide)) hA, hasR_of_lookup (h3 _ (by decide)) hg, hk',
       hasR_of_lookup (h3 _ (by decide)) hz, ⟨0, hasR_of_lookup (h3 _ (by decide)) hyk⟩,
@@ -221,79 +208,29 @@ theorem stageB (t : ℕ) (msk : MSKt (dims Sw (t + 1)) (t + 1)) (Fb : BP (Pos (t
 theorem eval_coins_eq (n : ℕ) : ProbComp.eval (Program.coins n) = Samplers.coins n := by
   rw [eval_coins]; rfl
 
-/-- The output word of `keyGen` on the proposal `p`. -/
+/-- The output word of `keyGen` on the perturbation `p`. -/
 noncomputable def outWord (t : ℕ) (msk : MSKt (dims Sw (t + 1)) (t + 1)) (Fb : BP (Pos (t + 1)))
-    (p : Samplers.PI (dims Sw (t + 1)) → Rg (dims Sw (t + 1))) : List Bool :=
-  encodeTuple [skWord (dims Sw (t + 1)) msk.mpk (keyOfOutput (boxOut Sw (t + 1) msk Fb p))]
+    (p : Keyt (dims Sw (t + 1))) : List Bool :=
+  encodeTuple [skWord (dims Sw (t + 1)) msk.mpk (keyOut Sw (t + 1) msk Fb p)]
 
 /-- **The law of the coins of `keyMidB`, mapped to the output word.** -/
-theorem gk_law (t : ℕ) (h : (Samplers.PI (dims Sw (t + 1)) → Rg (dims Sw (t + 1))) → List Bool) :
-    (ProbComp.eval (Gk t)).map (fun b => h (pB (dims Sw (t + 1)) (envG Sw (t + 1) "bxB") b.1 b.2)) =
-      (PMF.uniformOfFinset (Samplers.Big Sw (t + 1)) (Samplers.Big_nonempty Sw (t + 1))).map h := by
-  have e5 : envG Sw (t + 1) "W" * envG Sw (t + 1) "J2" * envG Sw (t + 1) "C2" +
-      envG Sw (t + 1) "C2" = nE2 (dims Sw (t + 1)) := by
-    rw [envD_W, env_J2, env_C2, envD_b, envD_K]; simp only [nE2, nJ2, nC2]; ring
+theorem gk_law (t : ℕ) (h : Keyt (dims Sw (t + 1)) → List Bool) :
+    (ProbComp.eval (Gk t)).map (fun b => h (pB (dims Sw (t + 1)) (14 * envG Sw (t + 1) "u") b)) =
+      (MP12.perturb (dims Sw (t + 1)) (MP12.level Sw (t + 1))).map h := by
   unfold Gk
-  rw [e5, envD_mb, envD_W, envD_bxB]
-  show _ = PMF.map h (PMF.uniformOfFinset (Samplers.bigBox (dims Sw (t + 1)) (boxBits Sw (t + 1))
-      (Samplers.two_pow_boxBits_le_q Sw (t + 1))) (Samplers.bigBox_nonempty _ _ _))
-  rw [← law_pB (dims Sw (t + 1)) (boxBits Sw (t + 1)) (Samplers.two_pow_boxBits_le_q Sw (t + 1))]
-  simp only [ProbComp.eval_bind, eval_drawsM, ProbComp.eval_pure, eval_coins_eq, PMF.map_bind,
-    PMF.pure_map, PMF.map_comp]
-  refine congrArg _ (funext fun g => ?_)
-  rw [← PMF.bind_pure_comp]
+  rw [envD_KC, envD_u, eval_coins_eq, ← law_pB (dims Sw (t + 1)) (MP12.level Sw (t + 1)),
+    PMF.map_comp]
   rfl
 
-theorem map_three {α β γ δ : Type} (U : PMF α) (f : α → β) (g : β → γ) (h : γ → δ)
-    (F : α → δ) (hF : ∀ a, F a = h (g (f a))) : U.map F = ((U.map f).map g).map h := by
-  rw [_root_.PMF.map_comp, _root_.PMF.map_comp]
-  exact congrArg (fun k => PMF.map k U) (funext hF)
-
-/-- The pointwise step of one try of box rejection, with the instances of `boxSample`. -/
-def bfn {P Y Z : Type} [AddCommGroup P] [AddCommGroup Y] [DecidableEq P] (Small : Finset P)
-    (F : P →+ Y) (dec : Y → Z) (T : Z → P) (u : Y) (p : P) : Option (P × Z) :=
-  if p - T (dec (u - F p)) ∈ Small then some (p - T (dec (u - F p)), dec (u - F p)) else none
-
-theorem boxSample_eq {P Y Z : Type} [AddCommGroup P] [AddCommGroup Y] [DecidableEq P]
-    (Big : Finset P) (hBig : Big.Nonempty) (Small : Finset P) (F : P →+ Y) (dec : Y → Z)
-    (T : Z → P) (u : Y) :
-    SigabaNeo.Lattices.boxSample Big hBig Small F dec T u =
-      (PMF.uniformOfFinset Big hBig).map (bfn Small F dec T u) := rfl
-
-/-- `boxOut` over an abstract `D` is `bfn` with the instances of `boxSample`. -/
-theorem ite_bridgeD (D : Dims) {κ : ℕ} (Small : Finset (Samplers.PI D → Rg D))
-    (dec : (Fin (setting D).E.W → Rg D) → Samplers.ZI D → Rg D) (msk : MSKt D κ)
-    (Fb : BP (Pos κ)) (p : Samplers.PI D → Rg D) :
-    (if p - realTrap msk.T (dec (keyTarget msk.mpk - pubShort (helperMap D) msk.mpk Fb p))
-        ∈ Small then
-      some (p - realTrap msk.T (dec (keyTarget msk.mpk - pubShort (helperMap D) msk.mpk Fb p)),
-        dec (keyTarget msk.mpk - pubShort (helperMap D) msk.mpk Fb p))
-    else none) =
-      @bfn _ _ _ (@Pi.addCommGroup _ _ fun _ => @Ring.toAddCommGroup _ CommRing.toRing)
-        (@Pi.addCommGroup _ _ fun _ => @Ring.toAddCommGroup _ CommRing.toRing) _
-        Small (pubShort (helperMap D) msk.mpk Fb) dec (realTrap msk.T) (keyTarget msk.mpk) p := rfl
-
-theorem boxOut_def (S κ : ℕ) (msk : MSKt (dims S κ) κ) (Fb : BP (Pos κ))
-    (p : Samplers.PI (dims S κ) → Rg (dims S κ)) :
-    boxOut S κ msk Fb p =
-      if p - realTrap msk.T (Samplers.dec S κ (keyTarget msk.mpk -
-          (pubShort (helperMap (dims S κ)) msk.mpk Fb) p)) ∈ Samplers.Small S κ then
-        some (p - realTrap msk.T (Samplers.dec S κ (keyTarget msk.mpk -
-            (pubShort (helperMap (dims S κ)) msk.mpk Fb) p)),
-          Samplers.dec S κ (keyTarget msk.mpk - (pubShort (helperMap (dims S κ)) msk.mpk Fb) p))
-      else none := rfl
-
-/-- **One try of box rejection on the uniform proposal is `keyGenLaw`** (over abstract sizes). -/
+/-- **The finished perturbation is `MP12.realLaw`.** -/
 theorem law_final (S κ : ℕ) (msk : MSKt (dims S κ) κ) (Fb : BP (Pos κ)) :
-    (PMF.uniformOfFinset (Samplers.Big S κ) (Samplers.Big_nonempty S κ)).map (fun p =>
-        encodeTuple [skWord (dims S κ) msk.mpk (keyOfOutput (boxOut S κ msk Fb p))]) =
-      (keyGenLaw (Samplers.Big S κ) (Samplers.Small S κ) (Samplers.Big_nonempty S κ)
-          (Samplers.dec S κ) (helperMap (dims S κ)) msk Fb).map fun k =>
+    (MP12.perturb (dims S κ) (MP12.level S κ)).map (fun p =>
+        encodeTuple [skWord (dims S κ) msk.mpk (keyOut S κ msk Fb p)]) =
+      (MP12.realLaw (dims S κ) (MP12.level S κ) msk Fb).map fun k =>
         encodeTuple [skWord (dims S κ) msk.mpk k] := by
-  simp only [keyGenLaw, keyLaw, boxSample_eq]
-  refine map_three _ _ _ _ _ fun p => ?_
-  rw [(boxOut_def S κ msk Fb p).trans (ite_bridgeD (dims S κ) (Samplers.Small S κ)
-    (Samplers.dec S κ) msk Fb p)]
+  unfold MP12.realLaw MP12.finiteLaw
+  rw [PMF.map_comp]
+  rfl
 
 end KGB
 
@@ -330,7 +267,7 @@ theorem keyGenSpec_of (hH : HeadPart) (hA : ∀ S κ, PartA S κ) (hC1 : ∀ S �
   set Fb := Predicate.bp Growing.width_pos (F : LayeredProgram (Symbol w8) Sw t) with hFb
   show (⟨explutCircuit Sw, "keyGen", t + 1⟩ : Program).run x = _
   rw [program_run_eq_law halg x (by rw [hw, hin]; rfl) hfit (Gk t)
-    (fun b => [(koutOf Sw (t + 1) msk Fb (pB (dims Sw (t + 1)) (envG Sw (t + 1) "bxB") b.1 b.2)).toArray,
+    (fun b => [(koutOf Sw (t + 1) msk Fb (pB (dims Sw (t + 1)) (14 * envG Sw (t + 1) "u") b)).toArray,
       #[(2 * envG Sw (t + 1) "Lsk" + 1) % 2 ^ envG Sw (t + 1) "Wl"]])
     (Node.runAll (explutCircuit Sw) (t + 1) Program.handler keyHead (envG Sw (t + 1)) (initK t x) >>=
       fun s => Node.runAll (explutCircuit Sw) (t + 1) Program.handler keyMidA (envG Sw (t + 1)) s)
@@ -340,19 +277,19 @@ theorem keyGenSpec_of (hH : HeadPart) (hA : ∀ S κ, PartA S κ) (hC1 : ∀ S �
         fun s => Node.runAll (explutCircuit Sw) (t + 1) Program.handler keyEnd (envG Sw (t + 1)) s)
     ?_ (hx ▸ good_headA hH t (hA Sw (t + 1)) msk F Program.handler (nfOpt 0) nfOpt_coins
       (hx ▸ hfit0))
-    (fun b s => PreC Sw (t + 1) msk Fb (pB (dims Sw (t + 1)) (envG Sw (t + 1) "bxB") b.1 b.2) s ∧
+    (fun b s => PreC Sw (t + 1) msk Fb (pB (dims Sw (t + 1)) (14 * envG Sw (t + 1) "u") b) s ∧
       s.lookup "vok" = some #[1])
     (fun s hQ => stageB t msk Fb s hQ)
     (fun b s hP => good_mono _ (fun s' h => by rw [hout]; simp [Store.get, h.1, h.2])
       (good_rest t (hC1 Sw (t + 1)) (hC2 Sw (t + 1)) (hE Sw (t + 1)) msk Fb _ Program.handler
         (nfOpt 0) nfOpt_coins s hP.1 hP.2))]
   · rw [hout, shapes_keyOut]
-    have hfun : (fun b : (ℕ → List Bool) × List Bool => Program.wordOf
+    have hfun : (fun b : List Bool => Program.wordOf
         ((List.map Array.toList
-          [(koutOf Sw (t + 1) msk Fb (pB (dims Sw (t + 1)) (envG Sw (t + 1) "bxB") b.1 b.2)).toArray,
+          [(koutOf Sw (t + 1) msk Fb (pB (dims Sw (t + 1)) (14 * envG Sw (t + 1) "u") b)).toArray,
             #[(2 * envG Sw (t + 1) "Lsk" + 1) % 2 ^ envG Sw (t + 1) "Wl"]]).zip
           (List.map (fun x => x.2) [(2 * envG Sw (t + 1) "Lsk" + 1, 1), (1, envG Sw (t + 1) "Wl")]))) =
-        fun b => outWord t msk Fb (pB (dims Sw (t + 1)) (envG Sw (t + 1) "bxB") b.1 b.2) := by
+        fun b => outWord t msk Fb (pB (dims Sw (t + 1)) (14 * envG Sw (t + 1) "u") b) := by
       funext b
       simp only [List.map_cons, List.map_nil, List.zip_cons_cons, List.zip_nil_left,
         List.toList_toArray]

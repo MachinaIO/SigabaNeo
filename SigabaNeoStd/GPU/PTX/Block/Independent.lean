@@ -11,20 +11,28 @@ the zeroed gaps of a block-diagonal copy. Every such byte and the status
 must already have the right value on entry. -/
 
 def independent (C : List PInstr) : Bool := C.all fun i => match i.2 with
-  | .bar _ _ _ | .barWarp _ => false
+  | .bar _ _ _ | .barWarp _ | .shfl .. | .vote .. => false
   | _ => true
 
 variable {T : Type} {P : Machine T} {O : ℕ} {W R U : Loc → Prop} {y : State T}
   {C : List PInstr} {sizes : Fin O → ℕ} {views : Fin O → ByteArray}
+
+theorem independent.not_reached {e : Env Reg Loc} {s : Thread} {sc : Scope}
+    (h : independent C) (hc : e.code = C) (hs : reached e s sc) : False := by
+  unfold independent at h
+  cases sc <;> simp only [reached,hc] at hs
+  · have := List.all_eq_true.mp h _ (List.mem_of_getElem? hs);cases this
+  · have := List.all_eq_true.mp h _ (List.mem_of_getElem? hs);cases this
+  · split at hs <;> first
+    | contradiction
+    | rename_i eq;have := List.all_eq_true.mp h _ (List.mem_of_getElem? eq);cases this
 
 theorem Spec.independent (run : Spec P (fun _ => True) 0 R W (initial P) y)
     (code : ∀ t, (P.env t).code = C) (h : Block.independent C) :
     Spec P (fun _ => True) 2 R W (initial P) y := by
   apply run.lift (by decide)
   intro t sc _ _ _ s hs u _
-  unfold Block.independent at h
-  cases sc <;> simp only [reached,code t] at hs <;>
-    have contra := List.all_eq_true.mp h _ (List.mem_of_getElem? hs) <;> cases contra
+  exact (independent.not_reached h (code t) hs).elim
 
 theorem Spec.frame (run : Spec P (fun _ => True) 2 R W (initial P) y)
     (before : ∀ l, U l → ¬ W l → y.mem l = P.init l) :

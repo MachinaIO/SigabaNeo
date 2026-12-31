@@ -105,7 +105,7 @@ theorem dims_poly :
 
 set_option maxRecDepth 10000 in
 private theorem fixedNames_eq : fixedNames =
-    ["S", "Nx", "kk", "b", "W", "u", "e", "N", "K", "mb", "fl", "shB", "bxB", "C2", "M4", "G4",
+    ["S", "Nx", "kk", "b", "W", "u", "e", "N", "K", "mb", "fl", "C2", "M4", "G4",
      "AD", "CD", "J2", "BC", "oH", "oa", "oA0", "oAin", "oAaut", "od", "P", "ch", "cca", "ccb",
      "cci", "cc0", "ccm", "Cc", "kE", "kL", "KC", "RB", "Lmpk", "Lct", "Lsk", "Lans", "oR0",
      "oIn", "oAu", "nP", "nL", "nLp", "nR", "nV"] := by decide +kernel
@@ -135,12 +135,6 @@ private theorem named_poly : ∀ x ∈ fixedNames, Named D x := by
   have hfl : Named D "fl" := by
     simp only [Named, oenv_fl]
     exact (c 16).mul hu
-  have hshB : Named D "shB" := by
-    simp only [Named, oenv_shB]
-    exact ((c 128).mul hu).mul hu
-  have hbxB : Named D "bxB" := by
-    simp only [Named, oenv_bxB]
-    exact ((c 256).mul hu).mul hu
   have hC2 : Named D "C2" := by
     simp only [Named, oenv_C2]
     exact (c 2).mul hK
@@ -254,7 +248,7 @@ private theorem named_poly : ∀ x ∈ fixedNames, Named D x := by
     exact hnLp.mul hC2
   rw [fixedNames_eq]
   simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, forall_const, and_true]
-  exact ⟨hS0, hNx, hkk, hb, hW, hu, he, hN, hK, hmb, hfl, hshB, hbxB, hC2, hM4, hG4, hAD, hCD,
+  exact ⟨hS0, hNx, hkk, hb, hW, hu, he, hN, hK, hmb, hfl, hC2, hM4, hG4, hAD, hCD,
     hJ2, hBC, hoH, hoa, hoA0, hoAin, hoAaut, hod, hP, hch, hcca, hccb, hcci, hcc0, hccm, hCc,
     hkE, hkL, hKC, hRB, hLmpk, hLct, hLsk, hLans, hoR0, hoIn, hoAu, hnP, hnL, hnLp, hnR, hnV⟩
 

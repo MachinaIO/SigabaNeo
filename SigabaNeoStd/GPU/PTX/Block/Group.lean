@@ -15,7 +15,7 @@ theorem Rule.Runs.total {n k : ℕ} {post : State T → Prop}
   | succ k ih =>
     obtain ⟨⟨a,y,_,ha⟩,step⟩ := run x (Agreement.refl x)
     have le (b : Event T) : level b.2 ≤ 2 := by
-      rcases b with ⟨_,_ | (_|_)⟩ <;> simp [level]
+      rcases b with ⟨_,_ | (_|_|_)⟩ <;> simp [level]
     exact .more ⟨a,y,ha⟩ (fun b z hb => (step b z ⟨trivial,le b⟩ hb).1)
       (fun b z hb => ih (step b z ⟨trivial,le b⟩ hb).2)
 
@@ -42,13 +42,13 @@ theorem Spec.executes {n : ℕ} {sizes : Fin n → ℕ} {status : UInt32}
       (fun _ _ => .inl trivial)) (fun _ _ _ e =>
         effect.mono e (fun _ => id) (fun _ _ => trivial) writes)
 
-theorem Spec.sync (h : Spec P g r R W x y) (sc : Scope) (member : ∃ t, g t)
+theorem Spec.sync (h : Spec P g r R W x y) (sc : Scope) (simple : sc = .warp ∨ sc = .cta) (member : ∃ t, g t)
     (members : ∀ t, g t → ∀ u, part P sc t u ↔ g u)
     (hr : level (.meet sc) ≤ r)
     (ready : ∀ t, g t → (y.thread t).fault = false ∧ reached (P.env t) (y.thread t) sc) :
     Spec P g r R W x (advance y) := by
   simpa only [or_false] using
-    h.seq (barrier sc member members hr ready) (fun _ h => h.elim) (fun _ _ _ => rfl)
+    h.seq (barrier sc simple member members hr ready) (fun _ h => h.elim) (fun _ _ _ => rfl)
 
 theorem Spec.phases (p : Spec P g r R W x y) (q : Spec P g r S U y z)
     (init : ∀ l, S l → ¬ W l → x.mem l = y.mem l)
@@ -78,8 +78,25 @@ theorem lanes [Fintype I] (atLane : I → T) (wr : I → Loc → Prop)
 /-- A static check on *every* instruction, including branches not taken. -/
 def noWarp (C : List PInstr) : Bool :=
   C.all fun i => match i.2 with
-    | .barWarp _ => false
+    | .barWarp _ | .shfl .. | .vote .. => false
     | _ => true
+
+theorem noWarp.part {C : List PInstr} {t u : T} {s : Thread} {sc : Scope}
+    (code : (P.env t).code = C) (nw : noWarp C = true)
+    (hs : reached (P.env t) s sc) (same : P.cta u = P.cta t) : Block.part P sc t u := by
+  cases sc with
+  | cta => exact ⟨same,.inl rfl⟩
+  | warp =>
+    simp only [reached,code] at hs
+    unfold noWarp at nw
+    have contra := List.all_eq_true.mp nw _ (List.mem_of_getElem? hs)
+    cases contra
+  | exchange _ =>
+    simp only [reached,code] at hs
+    unfold noWarp at nw
+    split at hs <;> first
+    | contradiction
+    | rename_i eq;have := List.all_eq_true.mp nw _ (List.mem_of_getElem? eq);cases this
 
 theorem Spec.cta {C : List PInstr} (h : Spec P g 0 R W x y)
     (code : ∀ t, g t → (P.env t).code = C)
@@ -87,12 +104,6 @@ theorem Spec.cta {C : List PInstr} (h : Spec P g 0 R W x y)
     Spec P g 2 R W x y := by
   refine h.lift (by decide) ?_
   intro t sc ht _ _ s hs u hu
-  cases sc with
-  | cta => exact ⟨same t u ht hu,.inl rfl⟩
-  | warp =>
-    simp only [reached,code t ht] at hs
-    unfold noWarp at nw
-    have contra := List.all_eq_true.mp nw _ (List.mem_of_getElem? hs)
-    cases contra
+  exact noWarp.part (code t ht) nw hs (same t u ht hu)
 
 end PtxSym.Block

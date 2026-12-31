@@ -6,8 +6,7 @@ import Cslib.Probability.PMF
 # Uniform laws from fair coins
 
 **`map_uniformList_eq_uniformOfFinset`**: a function of `n` fair coins that is injective on the
-words of `n` bits and maps them onto `S` has the uniform law on `S`. (A machine decoding the coins
-of a key try in its own order samples the big box uniformly.)
+words of `n` bits and maps them onto `S` has the uniform law on `S`.
 -/
 
 namespace SigabaNeo.Lattices

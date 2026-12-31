@@ -1,6 +1,7 @@
 import SigabaNeoStd.Circuit.Direct.Lower
 import SigabaNeoStd.Circuit.Direct.Parser
 import SigabaNeoStd.Circuit.Direct.Ring
+import SigabaNeoStd.Circuit.Direct.Gaussian
 import SigabaNeo.Trusted.Program
 
 /-! Library of direct circuits. More blocks can be supplied by a caller. -/
@@ -65,12 +66,11 @@ def library : Library := fun name ps => do
     | "Decode", [_,k] => some (decode k)
     | "EncBit", [_,k] => some (encBit k)
     | "RotBlocks", [w,n,k,s,neg] => some (rotBlocks w n k s neg)
-    | "InBox", [m,n,k,b,c] => some (inBox (m*n) k b c)
     | "SampleU", [m,n,k] => some (sampleU (m*n) k)
     | "SampleBit", [_,n,k] => some (sampleBit n k)
     | "SampleCBD", [m,n,k,e] => some (sampleCBD (m*n) k e)
-    | "SampleFlood", [m,n,k,b] => some (sampleWide (m*n) k b false)
-    | "SampleBox", [m,n,k,b] => some (sampleWide (m*n) k b true)
+    | "SampleFlood", [m,n,k,b] => some (sampleWide (m*n) k b)
+    | "SampleGaussian", [m,n,k,x] => some (sampleGaussian (m*n) k x)
     | "Field", [l,w,n,j,m,x] => some (field l w n j m x)
     | "TableParse", [s,b,t,n,v] => some (table s b t n v)
     | _, _ => none

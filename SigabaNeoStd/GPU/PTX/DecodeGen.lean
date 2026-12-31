@@ -23,17 +23,16 @@ def reprSimpleBodyTok : SimpleBodyTok → String
 def reprVar (v : Var) : String :=
   s!"Var.mk {repr v.name} ({repr v.space}) {v.base} {v.size} {v.align} {repr v.init}"
 
-/-- Derived Repr of a float format contains underscores for its proof fields.
-Use the named format in the generated type of an f32 temporary. -/
-def reprTy (t : PTX.Ty) : String :=
-  match t with
-  | .f fmt n =>
-    if fmt == Lachesis.Float.f32 then s!"Lachesis.PTX.Ty.f Lachesis.Float.f32 {n}"
-    else toString (repr t)
-  | _ => toString (repr t)
+/-- Recover the named IEEE formats inside instruction operands as well as
+register types. Derived Repr inserts placeholders for the format proofs.
+Render on one line so the same format has the same spelling at any depth. -/
+private def reprCode {α : Type} [Repr α] (v : α) : String :=
+  let flat := fun (fmt : Float.Fmt) => (repr fmt).pretty 1000000
+  let text := (repr v).pretty 1000000
+  (text.replace (flat Float.f32) "Lachesis.Float.f32").replace (flat Float.f64) "Lachesis.Float.f64"
 
 def reprBind : Bind → String
-  | .reg id t => s!"Bind.reg {id} ({reprTy t})"
+  | .reg id t => s!"Bind.reg {id} ({reprCode t})"
   | .var v => s!"Bind.var ({reprVar v})"
   | .frame bs => s!"Bind.frame {repr bs}"
 
@@ -46,7 +45,7 @@ def reprFrames (frs : List Frame) : String :=
 local instance : Inhabited DState := ⟨{}⟩
 
 def reprBody (b : Body) : String :=
-  s!"Body.mk ({repr b.code}) ({repr b.labels}) ({repr b.tables})"
+  s!"Body.mk ({reprCode b.code}) ({repr b.labels}) ({repr b.tables})"
 
 def indentRepr (s : String) : String :=
   "  " ++ s.replace "\n" "\n  "
@@ -126,10 +125,11 @@ def chunkedDecode (textName artExpr defPrefix : String) (art : Artifact)
   let .word ".address_size" :: .word "64" :: tail := ts1
     | throw (IO.userError "bad address size")
   let (md, entry) ← match tail with
-    | .word ".extern" :: _ =>
-      let .ok (d, rest) := declStmt tail | throw (IO.userError "bad external declaration")
-      let [item] := d.items | throw (IO.userError "expected one dynamic shared array")
-      pure (some (item.name, d), rest)
+    | .word ".extern" :: _ | .word ".shared" :: _ =>
+      let .ok (d, rest) := declStmt tail | throw (IO.userError "bad shared declaration")
+      let [item] := d.items | throw (IO.userError "expected one shared array")
+      let [size] := item.dims | throw (IO.userError "expected a one-dimensional array")
+      pure (some ((item.name, size), d), rest)
     | _ => pure (none, tail)
   let .word ".visible" :: .word ".entry" :: .word nm :: .punct '(' :: afterParen := entry
     | throw (IO.userError "bad entry header")
@@ -192,8 +192,8 @@ def chunkedDecode (textName artExpr defPrefix : String) (art : Artifact)
   let modsExpr := s!"({defPrefix}_md.map Prod.snd).toList"
   if part == "all" || part == "defs" then
     let chars := text.toList
-    out := out ++ s!"def {defPrefix}_kernel : KDecoded :=\n  ⟨{repr kdec.body},\n   {repr kdec.sregs},\n   {vExpr},\n   {repr kdec.ext}, {repr kdec.dirs}, false, false, {warned}⟩\n\n"
-    out := out ++ s!"private def {defPrefix}_md : Option (String × Decl) := {repr md}\n"
+    out := out ++ s!"def {defPrefix}_kernel : KDecoded :=\n  ⟨{reprCode kdec.body},\n   {repr kdec.sregs},\n   {vExpr},\n   {repr kdec.ext}, {repr kdec.dirs}, false, false, {warned}⟩\n\n"
+    out := out ++ s!"private def {defPrefix}_md : Option ((String × Option ℕ) × Decl) := {repr md}\n"
     out := out ++ s!"private def {defPrefix}_locals : List Decl :=\n{indentRepr (toString (repr locals))}\n"
     out := out ++ s!"private def {defPrefix}_modFrame : Frame := {reprFrame modFrame}\n"
     out := out ++ s!"private def {defPrefix}_localNames : List String := {repr localNames}\n"
@@ -255,7 +255,7 @@ def chunkedDecode (textName artExpr defPrefix : String) (art : Artifact)
         let deltaCode := (code.toList.drop prev.2.2.2.2.2.2.1.size).toArray
         let deltaLits := (lits.toList.drop prev.2.2.2.2.2.1.size).toArray
         let deltaLabels := lbls.drop prev.2.2.2.2.2.2.2.1.length
-        out := out ++ s!"private def {defPrefix}_more{i} : Normalize.Chunk :=\n  ⟨{repr deltaLits},\n{indentRepr (toString (repr deltaCode))},\n   {repr deltaLabels}⟩\n"
+        out := out ++ s!"private def {defPrefix}_more{i} : Normalize.Chunk :=\n  ⟨{repr deltaLits},\n{indentRepr (reprCode deltaCode)},\n   {repr deltaLabels}⟩\n"
         out := out ++ s!"private def {defPrefix}_rb{i} := Normalize.extend {defPrefix}_rb{i-1} {defPrefix}_more{i}\n"
         out := out ++ s!"private theorem {defPrefix}_pc{i} : Normalize.count {defPrefix}_rb{i} = {code.size} := by\n"
         out := out ++ s!"  rw [{defPrefix}_rb{i}, Normalize.count_extend, {defPrefix}_pc{i-1}]\n  rfl\n"

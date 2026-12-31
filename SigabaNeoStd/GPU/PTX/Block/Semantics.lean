@@ -5,7 +5,7 @@ namespace PtxSym.Block
 open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
 
 /-! Sequentially consistent interleavings for PTX with full CTA and warp
-barriers. All ordinary instructions go through Lachesis.Valid, with the
+barriers, full-warp register exchanges and aligned groups of eight lanes. All ordinary instructions go through Lachesis.Valid, with the
 original byte locations and alignment checks. A barrier is one simultaneous
 transition of its participants. There is no assumption of warp lockstep. -/
 
@@ -16,10 +16,34 @@ structure State (T : Type) where
   thread : T → Thread
   mem : Mem
 
+/-- The two member masks used by the kernels. Both are contiguous and
+the eight-lane groups are aligned within the physical warp. -/
+inductive Span where
+  | warp
+  | octet
+  deriving DecidableEq
+
+def Span.mask : Span → Fin 32 → ℕ
+  | .warp, _ => full
+  | .octet, k => 255 * 2 ^ (8 * (k.val / 8))
+
+def Span.includes : Span → Fin 32 → Fin 32 → Prop
+  | .warp, _, _ => True
+  | .octet, i, k => k.val / 8 = i.val / 8
+
+theorem Span.mask_inj {a b : Span} {k : Fin 32} (h : a.mask k = b.mask k) : a = b := by
+  have ne : ∀ j : Fin 32, Span.warp.mask j ≠ Span.octet.mask j := by decide +kernel
+  cases a <;> cases b <;> first | rfl | exact (ne k h).elim | exact (ne k h.symm).elim
+
 inductive Scope where
   | warp
   | cta
+  | exchange (span : Span)
   deriving DecidableEq
+
+def Scope.width : Scope → ℕ
+  | .exchange .octet => 8
+  | _ => 32
 
 inductive Move where
   | single (r : StepOut Loc)
@@ -51,6 +75,16 @@ inductive Access : Mem → List (Ev Loc) → Mem → Prop
         (.atom (.alu (.add 32) delta) 4) (some .ret) (.num old)⟩]
         (upd m ls ((old + delta) % 2^32))
 
+  /-- A relaxed, device-scope unsigned atomic maximum. The returned value is
+  the pre-update word. The bounds ensure unsigned comparison at this width. -/
+  | maxU {m : Mem} {ls : List Loc} {old v n : ℕ}
+      (width : n = 4 ∨ n = 8) (len : ls.length = n) (unique : ls.Nodup)
+      (bound : old < 2^(8*n)) (operand : v < 2^(8*n))
+      (read : ∀ j l, ls[j]? = some l → m l = .num (bits old (8*j) 8)) :
+      Access m [.acc ⟨ls, .rmw (.strong (.relaxed,.relaxed) .gpu)
+        (.atom (.alu (.max (8*n) false) v) n) (some .ret) (.num old)⟩]
+        (upd m ls (max old v))
+
 inductive Transfer (m : Mem) : StepOut Loc → Mem → Prop
   | pure : Transfer m recPure m
   | exit : Transfer m recExit m
@@ -69,7 +103,7 @@ def within (R W : Loc → Prop) : Ev Loc → Prop
   | .acc ⟨ls, .read .weak .ret _⟩ => ∀ l ∈ ls, R l
   | .acc ⟨ls, .write .weak _⟩ => ∀ l ∈ ls, W l
   | .acc ⟨ls, .read (.strong .acquire .gpu) _ _⟩ => ∀ l ∈ ls, R l
-  | .acc ⟨ls, .rmw (.strong (.acquire,.release) .gpu) _ _ _⟩ => ∀ l ∈ ls, R l ∧ W l
+  | .acc ⟨ls, .rmw (.strong _ .gpu) _ _ _⟩ => ∀ l ∈ ls, R l ∧ W l
   | .exit => True
   | _ => False
 
@@ -79,17 +113,73 @@ def fits (R W : Loc → Prop) (r : StepOut Loc) : Prop :=
 def reached (e : Env Reg Loc) (s : Thread) : Scope → Prop
   | .cta => e.code[s.pc]? = some (none, .bar (.imm 0) (.imm 0) .sync)
   | .warp => e.code[s.pc]? = some (none, .barWarp (.imm 4294967295))
+  | .exchange w =>
+    match e.code[s.pc]? with
+    | some (none, .shfl _ _ _ _ _ _ m) | some (none, .vote _ _ _ _ m) =>
+      (s.val e m).map (· % 2^32) = some (w.mask e.lane)
+    | _ => False
 
 def part (P : Machine T) (sc : Scope) (t u : T) : Prop :=
-  P.cta u = P.cta t ∧ (sc = .cta ∨ (P.env u).tid / 32 = (P.env t).tid / 32)
+  P.cta u = P.cta t ∧ (sc = .cta ∨ (P.env u).tid / sc.width = (P.env t).tid / sc.width)
 
 theorem part_self (P : Machine T) (sc : Scope) (t : T) : part P sc t t :=
   ⟨rfl, .inr rfl⟩
 
 def resume (s : Thread) : Thread := { s.adv with meets := s.meets + 1 }
 
+/-- The data offered before a register exchange. A shuffle
+offers a 32-bit register and a vote offers its (possibly inverted) bit. -/
+def offered (e : Env Reg Loc) (s : Thread) : Option Offer :=
+  match e.code[s.pc]? with
+  | some (none, .shfl _ _ _ src _ _ _) =>
+    (s.val e src).map fun x => ⟨s.pc, x % 2^32⟩
+  | some (none, .vote _ _ src neg _) =>
+    (s.val e src).map fun x => ⟨s.pc, if ((x != 0) != neg) then 1 else 0⟩
+  | _ => none
+
+/-- Offers come from exactly the named lanes in the pre-state.
+A ballot contributes zero for each lane outside the mask. -/
+def collected (P : Machine T) (x : State T) (t : T) (w : Span) (o : Offers) : Prop :=
+  (∀ k, w.includes (P.env t).lane k →
+    ∃ u, part P (.exchange w) t u ∧ (P.env u).lane = k) ∧
+  (∀ k, ¬w.includes (P.env t).lane k → o k = none) ∧
+  ∀ u, part P (.exchange w) t u → ∃ a, offered (P.env u) (x.thread u) = some a ∧
+    o (P.env u).lane = some a
+
+def fullStep (e : Env Reg Loc) (s : Thread) (o : Offers) : Option Thread :=
+  match e.code[s.pc]? with
+  | some (none, .shfl md d p a b c mask) =>
+    (Lachesis.step e s none (.shfl md d p a b c mask) (o,.leftover,.leftover)).map Prod.snd
+  | some (none, .vote md d a neg mask) =>
+    (Lachesis.step e s none (.vote md d a neg mask) (o,.leftover,.leftover)).map Prod.snd
+  | _ => none
+
+/-- Lachesis requires a full member mask. For the two partial-mask opcodes
+we check the register mask in `reached`, the operands in `collected`, and
+the common instruction site here. Reading an absent lane has no step. -/
+def octetStep (e : Env Reg Loc) (s : Thread) (o : Offers) : Option Thread := do
+  guard (MeetOk s o)
+  match e.code[s.pc]? with
+  | some (none, .shfl .idx d p _ b c _) =>
+    let (j, ok) := shflSrc .idx e.lane (← s.val e b) (← s.val e c)
+    let a ← o ⟨j % 32, Nat.mod_lt _ (by decide)⟩
+    pure (resume ((s.set d a.arg).set p (if ok then 1 else 0)))
+  | some (none, .vote .ballot d _ _ _) =>
+    pure (resume (s.set d (voteOf .ballot o)))
+  | _ => none
+
+def exchangeStep : Span → Env Reg Loc → Thread → Offers → Option Thread
+  | .warp => fullStep
+  | .octet => octetStep
+
+def resumeAt (P : Machine T) (x : State T) (u : T) (sc : Scope) (z : Thread) : Prop :=
+  match sc with
+  | .exchange w =>
+    ∃ o, collected P x u w o ∧ exchangeStep w (P.env u) (x.thread u) o = some z
+  | _ => z = resume (x.thread u)
+
 /-- One hardware instruction of one lane, or a collective of all and only
-the lanes in a warp/CTA. The event's index merely names a participant. -/
+the participants. The event's index merely names a participant. -/
 def Next (P : Machine T) (x : State T) (a : Event T) (y : State T) : Prop :=
   match a.2 with
   | .single r =>
@@ -100,12 +190,12 @@ def Next (P : Machine T) (x : State T) (a : Event T) (y : State T) : Prop :=
     y.mem = x.mem ∧
     (∀ u, part P sc a.1 u →
       (x.thread u).fault = false ∧ reached (P.env u) (x.thread u) sc ∧
-      y.thread u = resume (x.thread u)) ∧
+      resumeAt P x u sc (y.thread u)) ∧
     (∀ u, ¬ part P sc a.1 u → y.thread u = x.thread u)
 
 def level : Move → ℕ
   | .single _ => 0
-  | .meet .warp => 1
+  | .meet .warp | .meet (.exchange _) => 1
   | .meet .cta => 2
 
 structure Agreement (g : T → Prop) (R : Loc → Prop) (x y : State T) : Prop where

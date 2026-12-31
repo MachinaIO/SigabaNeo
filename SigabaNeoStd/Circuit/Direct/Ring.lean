@@ -111,12 +111,6 @@ def automorphism (m n k w j neg : Nat) :=
 def magnitude (k : Nat) :=
   seq (canon k) (seq (pair 1 (wire (k-1)) (wire 0)) (signedQ k))
 
-def inBox (n k b c : Nat) :=
-  let bound := wires fun i => .lit (c < b-1 ∧ i < b-1 ∧ i ≠ c)
-  if b-1 > k ∧ c < b-1 then constant 1 else
-  seq (batch n 1 (fun i => pins (i*k))
-    (inv (binary k (lt k) bound (magnitude k)))) (all n)
-
 def decode (k : Nat) :=
   if k = 0 then constant 1 else
   inv (binary k (lt k) (magnitude k) (wires fun i => .lit (i = k-2)))
@@ -130,10 +124,9 @@ def sampleBit (n k : Nat) :=
 def sampleU (n k : Nat) :=
   seq (reverseWords k) (batch n k (fun i => pins (i*k)) (canon k))
 
-def sampleWide (n k b : Nat) (box : Bool) :=
+def sampleWide (n k b : Nat) :=
   let base := seq (pair b (reverseWords b) (wires fun _ => .lit true)) (rem b k)
-  batch n k (fun i => pins (i*b)) (if box then
-    binary k (minusQ k) base (wires fun i => .lit (k > 1 ∧ i = (b-1)%k)) else base)
+  batch n k (fun i => pins (i*b)) base
 
 def sampleCBD (n k eta : Nat) :=
   let w := eta.log2+1

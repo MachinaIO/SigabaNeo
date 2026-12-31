@@ -8,18 +8,21 @@ import PE.Utils.Game.Generic
 `PredicateEncryption` (`PredicateEncryption.lean`) at one index, as the DSL elaborates it, for an implementation
 without oracles (`attributeHiding_iff`: the requirement is `DecisionHard` of this game, by `Iff.rfl`).
 
-For an implementation whose algorithms have the laws `Laws` (stated with abstract objects `Pk`,
+For an implementation whose algorithms have the laws `KLaws` (stated with abstract objects `Pk`,
 `Sk`, `Ct` and word encoders `encMPK`, `encMSK`, `encCT`), the game run against any adversary
 `A : Program 3` (channel `0` messages, `1` the key oracle `KeyGenO`, `2` the oracle `Challenge`) has
-exactly the observable law of the experiment `Generic.oracle (lazySpec isReal)` run against the same
-adversary (`run_eq`): the guess of the adversary and whether some `require` failed. The challenger
-of `lazySpec` draws `(mpk, msk)` at the selection of `x`, answers key queries from `mpk` only (the
-key law `keyW mpk C`) and the challenge with a fresh draw of `encW mpk x μ` (real) or `simW mpk`
-(ideal).
+exactly the observable law of the experiment `Generic.oracle (lazySpecK isReal)` run against the
+same adversary (`runK_eq`): the guess of the adversary and whether some `require` failed. The
+challenger of `lazySpecK` draws `(mpk, msk)` at the selection of `x`, answers key queries with the
+key law `keyS (mpk, msk) C`, which may read the whole secret (a sampler run with a trapdoor), and
+the challenge with a fresh draw of `encW mpk x μ` (real) or `simW mpk` (ideal).
 
-* `guessProb_eq`: the guess probability of the game is that of the experiment;
-* `admissible_iff`: an adversary is admissible exactly when the experiment's flag `bad` stays
+* `guessProbK_eq`: the guess probability of the game is that of the experiment;
+* `admissibleK_iff`: an adversary is admissible exactly when the experiment's flag `bad` stays
   down with probability `1`.
+
+A key law of the public key only, `keyW mpk C`, is the case `keyS v = keyW v.1`: the laws `Laws`,
+the challenger `lazySpec` (`lazySpec_eq`) and `run_eq`, `guessProb_eq`, `admissible_iff`.
 
 The proof couples the two challengers query by query (`runWith_couple`): before the selection the
 game waits at its `receive`, after it the state of the game is a fixed function of the selected
@@ -119,19 +122,20 @@ theorem attributeHiding_iff (Univ : ℕ → Universe) (Pred : ∀ κ, FunctionCl
 /-! ### The laws of the algorithms -/
 
 variable {Pk Sk Ct : Type} (encMPK : Pk → Bits) (encMSK : Sk → Bits) (encCT : Ct → Bits)
-  (setupW : PMF (Pk × Sk)) (keyW : Pk → P.Desc → PMF Bits) (encW : Pk → U.Attr → U.Msg → PMF Ct)
-  (simW : Pk → PMF Ct)
+  (setupW : PMF (Pk × Sk)) (keyW : Pk → P.Desc → PMF Bits) (keyS : Pk × Sk → P.Desc → PMF Bits)
+  (encW : Pk → U.Attr → U.Msg → PMF Ct) (simW : Pk → PMF Ct)
 
 /-- **The laws of the algorithms and of the simulator**, on the words of abstract objects:
-`setup` outputs the words of `(mpk, msk) ← setupW`; on the secret key word of an output of `setup`
-and a predicate `C`, `keyGen` outputs a key word with the law `keyW mpk C`, which depends on the
-public key only; on the public key word of an output of `setup`, `enc` encrypts with the law
-`encW mpk x μ` and the simulator outputs a ciphertext with the law `simW mpk`. -/
-structure Laws : Prop where
+`setup` outputs the words of `(mpk, msk) ← setupW`; on the secret key word of an output
+`v = (mpk, msk)` of `setup` and a predicate `C`, `keyGen` outputs a key word with the law
+`keyS v C`, which may read the whole secret (as a sampler run with a trapdoor); on the public key
+word of an output of `setup`, `enc` encrypts with the law `encW mpk x μ` and the simulator outputs
+a ciphertext with the law `simW mpk`. -/
+structure KLaws : Prop where
   setup : impl.run PredicateEncryption.Alg.setup pw [] =
     setupW.map fun v => [encMPK v.1, encMSK v.2]
   keyGen : ∀ v ∈ setupW.support, ∀ C : P.Desc,
-    impl.run PredicateEncryption.Alg.keyGen pw [encMSK v.2, bits C] = (keyW v.1 C).map fun sk => [sk]
+    impl.run PredicateEncryption.Alg.keyGen pw [encMSK v.2, bits C] = (keyS v C).map fun sk => [sk]
   enc : ∀ v ∈ setupW.support, ∀ (x : U.Attr) (μ : U.Msg),
     impl.run PredicateEncryption.Alg.enc pw [encMPK v.1, bits x, bits μ] =
       (encW v.1 x μ).map fun ct => [encCT ct]
@@ -140,11 +144,13 @@ structure Laws : Prop where
 
 /-! ### The experiment with an abstract secret -/
 
-/-- The key answered to a query word: the law `keyW mpk C` for the word of a predicate `C`, the
-empty word otherwise. -/
-noncomputable def keyOf (mpk : Pk) (w : Bits) : PMF Bits :=
+/-- The key answered to a query word: the law `keyW a C` for the word of a predicate `C`, the
+empty word otherwise. The index `a` is what the key law reads: the public key, or the whole
+secret. -/
+noncomputable def keyOf {Ix : Type} (keyW : Ix → P.Desc → PMF Bits) (a : Ix) (w : Bits) :
+    PMF Bits :=
   match (fromBits w : Option P.Desc) with
-  | some C => keyW mpk C
+  | some C => keyW a C
   | none => PMF.pure []
 
 /-- A query word is authorized for `x`: it is the word of a predicate `C` with `C x`. -/
@@ -154,12 +160,12 @@ noncomputable def authOf (w : Bits) (x : U.Attr) : Bool :=
   | none => false
 
 /-- **The challenger with an abstract secret** `(x, mpk, msk)`: the secret is drawn at the
-selection of `x`, key queries are answered from `mpk`, the challenge is a fresh draw of
-`encW mpk x μ` (real) or `simW mpk` (ideal). -/
-noncomputable def lazySpec (isReal : Bool) : Generic.Spec U (U.Attr × Pk × Sk) where
+selection of `x`, key queries are answered from `(mpk, msk)` by `keyS`, the challenge is a fresh
+draw of `encW mpk x μ` (real) or `simW mpk` (ideal). -/
+noncomputable def lazySpecK (isReal : Bool) : Generic.Spec U (U.Attr × Pk × Sk) where
   setup x := setupW.map fun v => (x, v)
   pub σ := encMPK σ.2.1
-  key σ := keyOf U P keyW σ.2.1
+  key σ := keyOf U P keyS σ.2
   chal σ μ := if isReal then (encW σ.2.1 σ.1 μ).map encCT else (simW σ.2.1).map encCT
   auth := authOf U P
 
@@ -194,7 +200,7 @@ def Rel (isReal : Bool) (gs : GameState Unit) (s : Generic.GState U (U.Attr × P
 
 /-! ### The steps of the game -/
 
-variable {U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW}
+variable {U P impl Sim pw encMPK encMSK encCT setupW keyW keyS encW simW}
 
 theorem decode_attr (w : Bits) : decode U.encAttr w = (fromBits w : Option U.Attr) := rfl
 
@@ -206,7 +212,7 @@ theorem decodeOuts_pair (a b : Bits) :
   simp
 
 /-- The selection of `x`: `setup` runs, the public key is sent, the two oracles open. -/
-theorem advance_afterSelect (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW)
+theorem advance_afterSelect (hL : KLaws U P impl Sim pw encMPK encMSK encCT setupW keyS encW simW)
     (isReal : Bool) (x : U.Attr) :
     Prog.advance (afterSelect U P impl Sim pw isReal x) { ext := E } =
       setupW.map fun v => ([encMPK v.1], .done (),
@@ -238,11 +244,11 @@ theorem keyBody_eval_none {x : U.Attr} {msk : Bits} {w : Bits}
     (keyBody U P impl pw x msk w).eval ctx = PMF.pure (none, ctx) := by
   simp only [keyBody, Body.args, hw, Body.eval]
 
-theorem keyBody_eval_some (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW)
+theorem keyBody_eval_some (hL : KLaws U P impl Sim pw encMPK encMSK encCT setupW keyS encW simW)
     {v : Pk × Sk} (hv : v ∈ setupW.support) {x : U.Attr} {w : Bits} {C : P.Desc}
     (hw : (fromBits w : Option P.Desc) = some C) (ctx : Ctx) :
     (keyBody U P impl pw x (encMSK v.2) w).eval ctx =
-      (keyW v.1 C).map fun sk => (some sk, ctx.check (¬ P.eval C x = true)) := by
+      (keyS v C).map fun sk => (some sk, ctx.check (¬ P.eval C x = true)) := by
   simp only [keyBody, Body.args, hw, Body.eval]
   exact eval_answer_pure _ _ _ (hL.keyGen v hv C) _
 
@@ -257,7 +263,7 @@ theorem chBody_eval_used {isReal : Bool} {x : U.Attr} {mpk : Bits} {w : Bits} {�
   simp only [chBody, Body.args, hw, Body.eval, hc]
   rfl
 
-theorem chBody_eval_fresh (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW)
+theorem chBody_eval_fresh (hL : KLaws U P impl Sim pw encMPK encMSK encCT setupW keyS encW simW)
     {v : Pk × Sk} (hv : v ∈ setupW.support) {isReal : Bool} {x : U.Attr} {w : Bits} {μ : U.Msg}
     (hw : (fromBits w : Option U.Msg) = some μ) (ctx : Ctx) (hc : (ctx.logOf 1).isEmpty = true) :
     (chBody U impl Sim pw isReal x (encMPK v.1) w).eval ctx =
@@ -280,13 +286,13 @@ theorem fin3_cases (i : Fin 3) : i = 0 ∨ i = 1 ∨ i = 2 := by
 
 /-- Before the selection: the attribute received runs `setup`, other messages are ignored, the
 oracles do not exist yet. -/
-theorem step_pre (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW)
+theorem step_pre (hL : KLaws U P impl Sim pw encMPK encMSK encCT setupW keyS encW simW)
     (hE : E.advOps = 0) (isReal : Bool) (q : Fin 3 × Bits) :
     ∃ upd : Bits × Generic.GState U (U.Attr × Pk × Sk) → GameState Unit,
       handler q (preState U P impl Sim pw E isReal) =
-        (Generic.oracle (lazySpec U P encMPK encCT setupW keyW encW simW isReal) q {}).map
+        (Generic.oracle (lazySpecK U P encMPK encCT setupW keyS encW simW isReal) q {}).map
           (fun r => (r.1, upd r)) ∧
-      ∀ r ∈ (Generic.oracle (lazySpec U P encMPK encCT setupW keyW encW simW isReal) q {}).support,
+      ∀ r ∈ (Generic.oracle (lazySpecK U P encMPK encCT setupW keyS encW simW isReal) q {}).support,
         Rel U P impl Sim pw encMPK encMSK setupW E isReal (upd r) r.2 := by
   obtain ⟨i, w⟩ := q
   rcases fin3_cases i with rfl | rfl | rfl
@@ -310,11 +316,11 @@ theorem step_pre (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW
         simp only [Prog.recvK, hd]
         rw [advance_afterSelect E hL]
         simp only [Generic.oracle, Generic.oracleWith, selectOp, decode_attr, hd, ite_true,
-          lazySpec, PMF.map_comp]
+          lazySpecK, PMF.map_comp]
         rfl
       · intro r hr
         simp only [Generic.oracle, Generic.oracleWith, selectOp, decode_attr, hd, ite_true,
-          lazySpec, PMF.map_comp, PMF.mem_support_map_iff, Function.comp_apply] at hr
+          lazySpecK, PMF.map_comp, PMF.mem_support_map_iff, Function.comp_apply] at hr
         obtain ⟨v, hv, rfl⟩ := hr
         exact .inr ⟨x, v, [], [], rfl, rfl, hv, rfl, rfl⟩
   · refine ⟨fun _ => preState U P impl Sim pw E isReal, ?_, ?_⟩
@@ -334,17 +340,17 @@ theorem step_pre (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW
 
 /-- After the selection: messages are ignored, key queries and the one challenge are answered
 from the secret. -/
-theorem step_post (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW)
+theorem step_post (hL : KLaws U P impl Sim pw encMPK encMSK encCT setupW keyS encW simW)
     (hE : E.advOps = 0) (isReal : Bool) (x : U.Attr) (v : Pk × Sk) (hv : v ∈ setupW.support)
     (K C : List (Bits × Bits)) (m : Option U.Msg) (bad : Bool) (hm : m.isNone = C.isEmpty)
     (q : Fin 3 × Bits) :
     ∃ upd : Bits × Generic.GState U (U.Attr × Pk × Sk) → GameState Unit,
       handler q (⟨.done (), postCtx U P impl Sim pw encMPK encMSK E isReal x v K C bad⟩ :
           GameState Unit) =
-        (Generic.oracle (lazySpec U P encMPK encCT setupW keyW encW simW isReal) q
+        (Generic.oracle (lazySpecK U P encMPK encCT setupW keyS encW simW isReal) q
           { attr := some x, sec := some (x, v), msg := m, bad := bad }).map
           (fun r => (r.1, upd r)) ∧
-      ∀ r ∈ (Generic.oracle (lazySpec U P encMPK encCT setupW keyW encW simW isReal) q
+      ∀ r ∈ (Generic.oracle (lazySpecK U P encMPK encCT setupW keyS encW simW isReal) q
           { attr := some x, sec := some (x, v), msg := m, bad := bad }).support,
         Rel U P impl Sim pw encMPK encMSK setupW E isReal (upd r) r.2 := by
   obtain ⟨i, w⟩ := q
@@ -362,9 +368,9 @@ theorem step_post (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW enc
         ?_, ?_⟩
       · rw [handler_of_ne_zero (by simp) hE]
         simp [answerOracle, postCtx, keyBody_eval_none hd, Generic.oracle, Generic.oracleWith,
-          selectOp, keyGenOp, lazySpec, keyOf, authOf, hd]
+          selectOp, keyGenOp, lazySpecK, keyOf, authOf, hd]
       · intro r hr
-        simp [Generic.oracle, Generic.oracleWith, selectOp, keyGenOp, lazySpec, keyOf, authOf,
+        simp [Generic.oracle, Generic.oracleWith, selectOp, keyGenOp, lazySpecK, keyOf, authOf,
           hd] at hr
         subst hr
         exact .inr ⟨x, v, K, C, rfl, rfl, hv, hm, rfl⟩
@@ -375,7 +381,7 @@ theorem step_post (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW enc
         simp only [answerOracle, postCtx, List.getElem?_cons_zero, Bool.not_true,
           Bool.false_eq_true, ite_false, show ((1 : Fin 3).val - 1) = 0 from rfl]
         rw [keyBody_eval_some hL hv hd]
-        simp only [Generic.oracle, Generic.oracleWith, selectOp, keyGenOp, lazySpec, keyOf, authOf,
+        simp only [Generic.oracle, Generic.oracleWith, selectOp, keyGenOp, lazySpecK, keyOf, authOf,
           hd, PMF.map_comp]
         simp only [show ((1 : Fin 3) = 0) = False from by decide, ite_false, ite_true,
           PMF.map_comp]
@@ -383,7 +389,7 @@ theorem step_post (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW enc
         funext sk
         simp [Ctx.check, Ctx.record]
       · intro r hr
-        simp only [Generic.oracle, Generic.oracleWith, selectOp, keyGenOp, lazySpec, keyOf,
+        simp only [Generic.oracle, Generic.oracleWith, selectOp, keyGenOp, lazySpecK, keyOf,
           authOf, hd, show ((1 : Fin 3) = 0) = False from by decide, ite_false, ite_true,
           PMF.mem_support_map_iff] at hr
         obtain ⟨sk, -, rfl⟩ := hr
@@ -430,7 +436,7 @@ theorem step_post (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW enc
             Bool.false_eq_true, ite_false]
           rw [chBody_eval_fresh hL hv hd _ (hlog ▸ hc)]
           simp only [Generic.oracle, Generic.oracleWith, selectOp, keyGenOp, decode_msg, hd, hne,
-            hne', ite_false, lazySpec, PMF.map_comp]
+            hne', ite_false, lazySpecK, PMF.map_comp]
           congr 1
         · intro r hr
           simp only [Generic.oracle, Generic.oracleWith, selectOp, keyGenOp, decode_msg, hd, hne,
@@ -438,15 +444,15 @@ theorem step_post (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW enc
           obtain ⟨ct, -, rfl⟩ := hr
           refine .inr ⟨x, v, K, C ++ [(w, ct)], rfl, rfl, hv, by simp, rfl⟩
 
-theorem step (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW)
+theorem step (hL : KLaws U P impl Sim pw encMPK encMSK encCT setupW keyS encW simW)
     (hE : E.advOps = 0) (isReal : Bool) (q : Fin 3 × Bits) (gs : GameState Unit)
     (s : Generic.GState U (U.Attr × Pk × Sk))
     (h : Rel U P impl Sim pw encMPK encMSK setupW E isReal gs s) :
     ∃ upd : Bits × Generic.GState U (U.Attr × Pk × Sk) → GameState Unit,
       handler q gs =
-        (Generic.oracle (lazySpec U P encMPK encCT setupW keyW encW simW isReal) q s).map
+        (Generic.oracle (lazySpecK U P encMPK encCT setupW keyS encW simW isReal) q s).map
           (fun r => (r.1, upd r)) ∧
-      ∀ r ∈ (Generic.oracle (lazySpec U P encMPK encCT setupW keyW encW simW isReal) q s).support,
+      ∀ r ∈ (Generic.oracle (lazySpecK U P encMPK encCT setupW keyS encW simW isReal) q s).support,
         Rel U P impl Sim pw encMPK encMSK setupW E isReal (upd r) r.2 := by
   rcases h with ⟨rfl, rfl⟩ | ⟨x, v, K, C, hx, hσ, hv, hm, rfl⟩
   · exact step_pre E hL hE isReal q
@@ -457,7 +463,7 @@ theorem step (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW sim
 
 /-- The end of the game after the adversary halted before the selection: its output is read as
 the attribute. -/
-theorem drain_afterSelect (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW)
+theorem drain_afterSelect (hL : KLaws U P impl Sim pw encMPK encMSK encCT setupW keyS encW simW)
     (isReal : Bool) (x : U.Attr) (o : Bits) :
     Prog.drain (afterSelect U P impl Sim pw isReal x) o { ext := E } =
       setupW.map fun v => (.done (),
@@ -475,7 +481,7 @@ theorem drain_afterSelect (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW 
 /-- The guess and the flag of the game. -/
 def obsD (isReal : Bool) (r : Result Unit) : Bool × Bool := (r.guess isReal, r.violated)
 
-theorem finish_eq (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW)
+theorem finish_eq (hL : KLaws U P impl Sim pw encMPK encMSK encCT setupW keyS encW simW)
     (isReal : Bool) (o : Bits) (gs : GameState Unit) (s : Generic.GState U (U.Attr × Pk × Sk))
     (h : Rel U P impl Sim pw encMPK encMSK setupW E isReal gs s) :
     (finResult (o, gs)).map (obsD isReal) = PMF.pure (gObs U (o, s)) := by
@@ -503,17 +509,17 @@ theorem finish_eq (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW enc
 
 /-- **The game is the experiment with an abstract secret**: against every adversary, the guess and
 the flag of a failed `require` have the same law. -/
-theorem run_eq (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW)
+theorem runK_eq (hL : KLaws U P impl Sim pw encMPK encMSK encCT setupW keyS encW simW)
     (hE : E.advOps = 0) (isReal : Bool) (A : Program 3) :
     ((ahGame U P impl Sim pw isReal).run pw A E).map (obsD isReal) =
-      (ProbOracleComp.runWith (Generic.oracle (lazySpec U P encMPK encCT setupW keyW encW simW isReal))
+      (ProbOracleComp.runWith (Generic.oracle (lazySpecK U P encMPK encCT setupW keyS encW simW isReal))
         (A.runOracle pw) {}).map (gObs U) := by
   rw [SigabaNeo.DSL.run_eq, ahGame, Prog.advance_recv, PMF.pure_bind, PMF.map_bind]
   simp only [Prog.instanceWord_singleton]
   unfold Program.runWith
-  rw [show ((ProbOracleComp.runWith (Generic.oracle (lazySpec U P encMPK encCT setupW keyW encW simW
+  rw [show ((ProbOracleComp.runWith (Generic.oracle (lazySpecK U P encMPK encCT setupW keyS encW simW
       isReal)) (A.runOracle pw) {}).map (gObs U)) =
-      (ProbOracleComp.runWith (Generic.oracle (lazySpec U P encMPK encCT setupW keyW encW simW
+      (ProbOracleComp.runWith (Generic.oracle (lazySpecK U P encMPK encCT setupW keyS encW simW
       isReal)) (A.runOracle pw) {}).bind fun r => PMF.pure (gObs U r) from rfl]
   exact runWith_couple _ handler (Rel U P impl Sim pw encMPK encMSK setupW E isReal)
     (step E hL hE isReal) (fun r => (finResult r).map (obsD isReal)) (fun r => PMF.pure (gObs U r))
@@ -525,31 +531,31 @@ theorem prob_map {α β : Type} (μ : PMF α) (g : α → β) (f : β → Bool) 
   rw [PMF.toOuterMeasure_map_apply]
   rfl
 
-variable (U P pw encMPK encCT setupW keyW encW simW) in
+variable (U P pw encMPK encCT setupW keyS encW simW) in
 /-- The run of the experiment against `A`. -/
-noncomputable abbrev expRun (isReal : Bool) (A : Program 3) :
+noncomputable abbrev expRunK (isReal : Bool) (A : Program 3) :
     PMF (Bits × Generic.GState U (U.Attr × Pk × Sk)) :=
-  ProbOracleComp.runWith (Generic.oracle (lazySpec U P encMPK encCT setupW keyW encW simW isReal))
+  ProbOracleComp.runWith (Generic.oracle (lazySpecK U P encMPK encCT setupW keyS encW simW isReal))
     (A.runOracle pw) {}
 
 /-- **The guess probability of the game** is the probability of the guess in the experiment. -/
-theorem guessProb_eq (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW)
+theorem guessProbK_eq (hL : KLaws U P impl Sim pw encMPK encMSK encCT setupW keyS encW simW)
     (hE : E.advOps = 0) (isReal : Bool) (A : Program 3) :
     Prog.guessProb (ahGame U P impl Sim pw) pw A isReal E =
-      prob (expRun U P pw encMPK encCT setupW keyW encW simW isReal A) fun r => (gObs U r).1 := by
+      prob (expRunK U P pw encMPK encCT setupW keyS encW simW isReal A) fun r => (gObs U r).1 := by
   unfold Prog.guessProb
   rw [show (Result.guess isReal) = Prod.fst ∘ obsD isReal from rfl, ← prob_map,
-    run_eq E hL hE isReal A, prob_map]
+    runK_eq E hL hE isReal A, prob_map]
   rfl
 
 /-- **Admissibility**: no `require` of the game fails exactly when the experiment's flag `bad`
 stays down. -/
-theorem admissible_iff (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW)
+theorem admissibleK_iff (hL : KLaws U P impl Sim pw encMPK encMSK encCT setupW keyS encW simW)
     (hE : E.advOps = 0) (isReal : Bool) (A : Program 3) :
     (ahGame U P impl Sim pw isReal).Admissible pw A E ↔
-      ∀ r ∈ (expRun U P pw encMPK encCT setupW keyW encW simW isReal A).support,
+      ∀ r ∈ (expRunK U P pw encMPK encCT setupW keyS encW simW isReal A).support,
         r.2.bad = false := by
-  have h := congrArg PMF.support (run_eq E hL hE isReal A)
+  have h := congrArg PMF.support (runK_eq E hL hE isReal A)
   simp only [PMF.support_map] at h
   constructor
   · intro hA r hr
@@ -559,10 +565,97 @@ theorem admissible_iff (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW key
     have := hA r' hr'
     exact (congrArg Prod.snd he).symm.trans this
   · intro hB r hr
-    have : (obsD isReal r) ∈ (gObs U) '' (expRun U P pw encMPK encCT setupW keyW encW simW
+    have : (obsD isReal r) ∈ (gObs U) '' (expRunK U P pw encMPK encCT setupW keyS encW simW
         isReal A).support := by
       rw [← h]; exact ⟨r, hr, rfl⟩
     obtain ⟨r', hr', he⟩ := this
     exact (congrArg Prod.snd he).symm.trans (hB r' hr')
+
+/-! ### Key laws of the public key
+
+The case of a key law that reads the public key only, `keyS v = keyW v.1`: the laws `Laws`, the
+challenger `lazySpec` and the statements above for them. -/
+
+section PublicKey
+
+variable (U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW)
+
+/-- **The laws of the algorithms and of the simulator** with a key law of the public key: `KLaws`
+where, on the secret key word of an output of `setup` and a predicate `C`, `keyGen` outputs a key
+word with the law `keyW mpk C`, which depends on the public key only. -/
+structure Laws : Prop where
+  setup : impl.run PredicateEncryption.Alg.setup pw [] =
+    setupW.map fun v => [encMPK v.1, encMSK v.2]
+  keyGen : ∀ v ∈ setupW.support, ∀ C : P.Desc,
+    impl.run PredicateEncryption.Alg.keyGen pw [encMSK v.2, bits C] = (keyW v.1 C).map fun sk => [sk]
+  enc : ∀ v ∈ setupW.support, ∀ (x : U.Attr) (μ : U.Msg),
+    impl.run PredicateEncryption.Alg.enc pw [encMPK v.1, bits x, bits μ] =
+      (encW v.1 x μ).map fun ct => [encCT ct]
+  sim : ∀ v ∈ setupW.support,
+    Sim.run (encodeTuple [pw, encMPK v.1]) = (simW v.1).map fun ct => encodeTuple [encCT ct]
+
+/-- **The challenger with an abstract secret** `(x, mpk, msk)` and a key law of the public key:
+the secret is drawn at the selection of `x`, key queries are answered from `mpk`, the challenge is
+a fresh draw of `encW mpk x μ` (real) or `simW mpk` (ideal). -/
+noncomputable def lazySpec (isReal : Bool) : Generic.Spec U (U.Attr × Pk × Sk) where
+  setup x := setupW.map fun v => (x, v)
+  pub σ := encMPK σ.2.1
+  key σ := keyOf U P keyW σ.2.1
+  chal σ μ := if isReal then (encW σ.2.1 σ.1 μ).map encCT else (simW σ.2.1).map encCT
+  auth := authOf U P
+
+/-- The challenger of a public key law is the challenger of the law `fun v => keyW v.1` of the
+secret. -/
+theorem lazySpec_eq (isReal : Bool) :
+    lazySpec U P encMPK encCT setupW keyW encW simW isReal =
+      lazySpecK U P encMPK encCT setupW (fun v : Pk × Sk => keyW v.1) encW simW isReal := rfl
+
+/-- The run of the experiment against `A`. -/
+noncomputable abbrev expRun (isReal : Bool) (A : Program 3) :
+    PMF (Bits × Generic.GState U (U.Attr × Pk × Sk)) :=
+  ProbOracleComp.runWith (Generic.oracle (lazySpec U P encMPK encCT setupW keyW encW simW isReal))
+    (A.runOracle pw) {}
+
+variable {U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW}
+
+/-- The laws with a key law of the public key are the laws with the key law `fun v => keyW v.1`
+of the secret. -/
+theorem Laws.toK (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW) :
+    KLaws U P impl Sim pw encMPK encMSK encCT setupW (fun v : Pk × Sk => keyW v.1) encW simW :=
+  ⟨hL.setup, hL.keyGen, hL.enc, hL.sim⟩
+
+/-- The laws with another key law for the same `setup`, `enc` and simulator. -/
+theorem KLaws.withKey {keyS keyS' : Pk × Sk → P.Desc → PMF Bits}
+    (hL : KLaws U P impl Sim pw encMPK encMSK encCT setupW keyS encW simW)
+    (hk : ∀ v ∈ setupW.support, ∀ C : P.Desc,
+      impl.run PredicateEncryption.Alg.keyGen pw [encMSK v.2, bits C] =
+        (keyS' v C).map fun sk => [sk]) :
+    KLaws U P impl Sim pw encMPK encMSK encCT setupW keyS' encW simW :=
+  ⟨hL.setup, hk, hL.enc, hL.sim⟩
+
+/-- **The game is the experiment with an abstract secret**, for a key law of the public key. -/
+theorem run_eq (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW)
+    (hE : E.advOps = 0) (isReal : Bool) (A : Program 3) :
+    ((ahGame U P impl Sim pw isReal).run pw A E).map (obsD isReal) =
+      (expRun U P pw encMPK encCT setupW keyW encW simW isReal A).map (gObs U) :=
+  runK_eq E hL.toK hE isReal A
+
+/-- **The guess probability of the game** is the probability of the guess in the experiment. -/
+theorem guessProb_eq (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW)
+    (hE : E.advOps = 0) (isReal : Bool) (A : Program 3) :
+    Prog.guessProb (ahGame U P impl Sim pw) pw A isReal E =
+      prob (expRun U P pw encMPK encCT setupW keyW encW simW isReal A) fun r => (gObs U r).1 :=
+  guessProbK_eq E hL.toK hE isReal A
+
+/-- **Admissibility**: no `require` of the game fails exactly when the experiment's flag `bad`
+stays down. -/
+theorem admissible_iff (hL : Laws U P impl Sim pw encMPK encMSK encCT setupW keyW encW simW)
+    (hE : E.advOps = 0) (isReal : Bool) (A : Program 3) :
+    (ahGame U P impl Sim pw isReal).Admissible pw A E ↔
+      ∀ r ∈ (expRun U P pw encMPK encCT setupW keyW encW simW isReal A).support,
+        r.2.bad = false :=
+  admissibleK_iff E hL.toK hE isReal A
+
+end PublicKey
 
 end AdvancedCryptography.ExpLUT

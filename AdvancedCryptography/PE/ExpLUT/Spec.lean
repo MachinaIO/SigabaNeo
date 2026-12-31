@@ -3,6 +3,7 @@ import PE.ExpLUT.RunSizes
 import PE.ExpLUT.Laws
 import PE.ExpLUT.KeyGen
 import PE.ExpLUT.Samplers
+import PE.ExpLUT.MP12.Gaussian
 import PE.ExpLUT.Predicate
 
 /-!
@@ -13,15 +14,15 @@ The law of each algorithm of `explut` (`PE.ExpLUT.Circuit`), run as a program wi
 composed with the word encoders of `PE.ExpLUT.Words`.
 
 * **Sizes.** `env_X`: the defining equation of every named size of the circuit; `envD_*`: the sizes
-  are the dimensions of `PE.ExpLUT.Dims` (`N`, `K`, `b`, `m̄`, `eta`, the flooding, shift and box
-  bits) and the word lengths are those of `Words` (`envD_Lmpk`, `envD_Lmsk`, `envD_Lct`,
+  are the dimensions of `PE.ExpLUT.Dims` (`N`, `K`, `b`, `m̄`, `eta`, the flooding width
+  and precision) and the word lengths are those of `Words` (`envD_Lmpk`, `envD_Lmsk`, `envD_Lct`,
   `envD_Lsk`).
 * **Laws used by the circuit.** The circuit draws its "uniform" ring elements with `unifRing`
   (`Samplers`, `N K` coins, within `N / 2^K` of uniform, `closeTo_unifRingLaw`), not exactly
   uniform ones; so `setupLawU` and `ctUU` are `setupLaw` and the simulator's `ctU` with every
   uniform ring element drawn from a law `U`. At `U = uniformOfFintype` they are exactly the
   scheme's laws; the circuit's specs use `U = unifRingLaw`. The other laws are the scheme's exactly:
-  `χT`, `χs`, `χe`, `χfl`, `Big`, `Small`, `dec` of `Samplers`.
+  `χT`, `χs`, `χe`, `χfl` and the Gaussian preimage sampler `MP12.realLaw`.
 * **Specs.** `SetupSpec`, `EncSpec`, `KeyGenSpec` (table words, `κ = t + 1`), `KeyGenBadSpec`
   (any other input: the empty key word), `DecSpec` (well-formed input), `DecBadSpec` (malformed
   input: the bit `false`), `SimSpec` (any input: a `U`-uniform ciphertext).
@@ -70,12 +71,6 @@ theorem env_mb : envG S κ "mb" = 3 * (envG S κ "N" * envG S κ "K") + 408 * en
 
 theorem env_fl : envG S κ "fl" = 16 * envG S κ "u" :=
   (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "fl") rfl).trans rfl
-
-theorem env_shB : envG S κ "shB" = 128 * envG S κ "u" * envG S κ "u" :=
-  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "shB") rfl).trans rfl
-
-theorem env_bxB : envG S κ "bxB" = 256 * envG S κ "u" * envG S κ "u" :=
-  (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "bxB") rfl).trans rfl
 
 theorem env_eta : envG S κ "eta" = 16 :=
   (sizeEnv_of_lookup (envOK_explutCircuit S) κ (x := "eta") rfl).trans rfl
@@ -219,12 +214,6 @@ theorem envD_eta : envG S κ "eta" = Samplers.eta S κ := by rw [env_eta]; rfl
 
 theorem envD_fl : envG S κ "fl" = floodBits S κ := by rw [env_fl, envD_u]; rfl
 
-theorem envD_shB : envG S κ "shB" = shiftBits S κ := by
-  rw [env_shB, envD_u]; simp only [shiftBits]; ring
-
-theorem envD_bxB : envG S κ "bxB" = boxBits S κ := by
-  rw [env_bxB, envD_u]; simp only [boxBits]; ring
-
 /-- Every size of the circuit in terms of `b`, `N`, `K`, `m̄`. -/
 theorem envD_RB : envG S κ "RB" = (dims S κ).N * (dims S κ).K := by
   rw [env_RB, envD_N, envD_K]
@@ -349,15 +338,13 @@ def EncSpec : Prop :=
           (Predicate.attr x) (msgR (Dk κ) μ)).map fun c =>
         encodeTuple [ctWord (Dk κ) c]
 
-/-- **KeyGen** on a table word at `κ = t + 1`, for any master secret key: `keyGenLaw` (one try of
-box rejection with the real trapdoor, the zero key on abort) with `Big`, `Small`, `dec`; the
-output is the secret key word `(mpk, k)`. -/
+/-- Key generation evaluates the program and returns the public key followed by the
+finite Gaussian key. Every coefficient has its own independent tape. -/
 def KeyGenSpec : Prop :=
   ∀ (t : ℕ) (msk : MSKt (Dk (t + 1)) (t + 1)) (F : Growing.Program Sw (t + 1)),
     (prog (t + 1) "keyGen").run
         (encodeTuple [given (t + 1), mskWord (Dk (t + 1)) msk, Growing.tableWord Growing.width_pos (t + 1) F]) =
-      (keyGenLaw (Samplers.Big Sw (t + 1)) (Samplers.Small Sw (t + 1)) (Samplers.Big_nonempty Sw (t + 1))
-          (Samplers.dec Sw (t + 1)) (helperMap (Dk (t + 1))) msk
+      (MP12.realLaw (Dk (t + 1)) (MP12.level Sw (t + 1)) msk
           (Predicate.bp Growing.width_pos (F : LayeredProgram (Symbol w8) Sw t))).map fun k =>
         encodeTuple [skWord (Dk (t + 1)) msk.mpk k]
 

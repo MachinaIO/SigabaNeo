@@ -174,16 +174,16 @@ def Post (inst : Bridge.CInst C.D) (il : ℕ) (ans : List Bool) (st' : St C.κ)
 `r.ql`, the own algorithm of the channel and `clear1` have the law of the experiment's oracle on
 `(i, w)`, every final store being an encoding `Post` of the new state with the answer. -/
 def ChanOK (S : ℕ) (hS : 0 < S)
-    (keyW : ∀ κ, MPKt (dims S κ) κ → (PC S κ hS).Desc → PMF (List Bool)) (i : Fin 3) : Prop :=
+    (keyR : ∀ κ, KeyR S κ hS) (i : Fin 3) : Prop :=
   ∀ (C : Consts) (hC : C.S = S) (A : Implementation) (kA : ℕ) (a : Algorithm)
     (inst : Bridge.CInst C.D) (il : ℕ) (env : String → ℕ) (st : St C.κ) (s : Store)
     (w : List Bool),
-    1 ≤ C.κ → WideEnough C → Good C st → KeyLaw S hS keyW → w.length ≤ C.L →
+    1 ≤ C.κ → WideEnough C → Good C st → KeyLaw S hS keyR → w.length ≤ C.L →
     ∃ X : List Bool × St C.κ → PMF (Option Store),
       (Node.run (rcircuit C A kA a) kA HB (.seq [ownNode C (chanAlg i.val), clear1 C]) env
           (Eg C (qk C (fE C inst il st) w) ++ s.prefixed ap)).run =
-        (oracleR (specC S C.κ hS (keyW C.κ) (hC ▸ inst)) (i, w) st).bind X ∧
-      ∀ q ∈ (oracleR (specC S C.κ hS (keyW C.κ) (hC ▸ inst)) (i, w) st).support,
+        (oracleR (specK S C.κ hS (keyR C.κ) (hC ▸ inst)) (i, w) st).bind X ∧
+      ∀ q ∈ (oracleR (specK S C.κ hS (keyR C.κ) (hC ▸ inst)) (i, w) st).support,
         ∀ o ∈ (X q).support, ∃ F, o = some (Eg C F ++ s.prefixed ap) ∧ Post C inst il q.1 q.2 F
 
 end AdvancedCryptography.ExpLUT.Red.Oracle

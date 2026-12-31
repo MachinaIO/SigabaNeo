@@ -337,9 +337,20 @@ def CvtSrc.ex (ftz : Bool) : CvtSrc → Nat → Float.Ex
     | some t => .num (decide (t.sig < 0)) t.sig.natAbs 1 (t.exp - t.frac)
     | none => .nan false
 
+/-- The signed 64-bit result of integer rounding (S:19974–20044).
+Finite results are clamped after rounding. NaN maps to the minimum
+signed value, as does negative infinity. -/
+def Float.Ex.signed64 (m : Float.Mode) : Float.Ex → Nat
+  | .nan _ | .inf true => 2 ^ 63
+  | .inf false => 2 ^ 63 - 1
+  | .num neg n d q =>
+    let mag := m.rint neg n d q
+    if neg then ofInt 64 (-(↑(min mag (2 ^ 63)) : Int))
+    else min mag (2 ^ 63 - 1)
+
 /-- A register computation: the integer, bit and predicate instructions (S:9337–10836, S:15540–15885,
 S:16134–16775), `mov` (S:16997–17166), `prmt` (S:17407–17440), integer `cvt`, and the floating-point instructions
-whose result PTX gives exactly or by rounding (`flt`, `fcvt`, `ue8m0`, `fsetp`; `Model/Float.lean`). Approximate
+whose result PTX gives exactly or by rounding (`flt`, `fcvt`, `fcvtS64`, `ue8m0`, `fsetp`; `Model/Float.lean`). Approximate
 floating-point instructions are `Instr.approx` or `Instr.havoc`. A source is cut to the instruction type's `w` bits and
 read as that type, signed when `sg` (S:8661–8667). The result is the type's bits, except for `bfind`, `popc` and `clz`,
 whose result is a `.u32` count. `.pred` is the 1-bit type: `and`, `or`, `xor` and `not` list it among their types
@@ -427,6 +438,8 @@ inductive AluOp
   result lists the last source's elements lowest: a single source's elements keep their places, and the two-source
   form puts `a` high and `b` low (S:19690–19693). -/
   | fcvt (s : CvtSrc) (f : Float.Fmt) (n k : Nat) (m : Float.Mode) (ftz sat sf : Bool)
+  /-- Scalar floating point to signed 64-bit integer with integer rounding. -/
+  | fcvtS64 (f : Float.Fmt) (m : Float.Mode) (ftz : Bool)
   /-- `cvt.rs` (S:19628–19653): each of `k` `.f32` sources rounded into `f` stochastically (`Float.Mode.rs`), with
   `.satfinite` (`sf`), the last source lowest as in `fcvt`; the last operand, `rbits`, holds the random bits
   (S:19833–19848). An element of a pair takes its own 16-bit half of `rbits`, `a` the upper and `b` the lower, of
@@ -454,7 +467,7 @@ inductive AluOp
 
 /-- The number of sources. -/
 def AluOp.arity : AluOp → Nat
-  | .mov | .cvt .. | .not _ | .neg _ | .brev _ | .bfind .. | .popc _ | .clz _ => 1
+  | .mov | .cvt .. | .fcvtS64 .. | .not _ | .neg _ | .brev _ | .bfind .. | .popc _ | .clz _ => 1
   | .madLo _ | .selp | .madWide .. | .bfe .. | .shf .. | .prmt | .dp .. => 3
   | .bfi _ | .lop3 => 4
   | .flt o .. => o.arity
@@ -552,6 +565,7 @@ def AluOp.apply : AluOp → List Nat → Nat
       -- times `b`'s bytes from 0, or 2 under `.hi` (S:10803–10804)
       ext sb 8 (bits b (8 * (i + if hi then 2 else 0)) 8)).sum)
   | .pack w, [x, y] => cat w y x
+  | .fcvtS64 f m ftz, [x] => (f.ex ftz x).signed64 m
   | .fsetp r f ftz t, [x, y] => if r.holds ((f.ex ftz x).cmp (f.ex ftz y)) then t else 0
   -- two 8-bit codes, `a`'s high (S:19781–19785)
   | .ue8m0 up sf, [x, y] => cat 8 (Float.ue8m0 up sf (Float.f32.ex false x)) (Float.ue8m0 up sf (Float.f32.ex false y))
@@ -693,8 +707,8 @@ inductive Instr (R : Type)
   | alu (o : AluOp) (d : R) (srcs : List (Src R))
   /-- A register computation whose value the model leaves open: `d` takes any `w`-bit value, and `srcs` are read.
 
-  Departure from PTX (choice, both): D-FL. Stricter (more outcomes): a floating-point value converted to an integer,
-  and an approximate result that `Instr.approx` does not cover, are any value of the destination's width. PTX gives
+  Departure from PTX (choice, both): D-FL. Stricter (more outcomes): a floating-point conversion to an integer
+  outside `AluOp.fcvtS64` and an approximate result that `Instr.approx` does not cover, are any value of the destination's width. PTX gives
   the conversion by integer rounding, clamped to the destination's range (S:19974–20044), and the approximate forms
   within a stated error. A floating-point atomic `.add` (`atom`, `red`, `cp.reduce.async.bulk`) is instead the exact
   sum rounded to nearest even (`AluOp.flt`, S:27498, S:27533–27543). It flushes subnormals as `Front/Memory.lean`'s

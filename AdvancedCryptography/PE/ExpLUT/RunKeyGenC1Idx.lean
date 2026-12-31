@@ -1,4 +1,5 @@
 import PE.ExpLUT.RunKeyGenDefs
+import PE.ExpLUT.RunDecWords
 
 /-!
 # Indices of the public key and of the key, for part C1 of `keyGen`
@@ -63,16 +64,11 @@ theorem length_bcols : (bcols D).length = D.mb + D.K := length_bcolsOf _ _
 theorem len_mapB {α : Type*} (f : BCol (Wb D) (setting D).τ → α) : ((bcols D).map f).length = D.mb + D.K := by
   rw [List.length_map]; exact length_bcols D
 
-theorem mpkF_B0 {κ : ℕ} (m : MPKt D κ) (w : Fin D.mb) : mpkF D m w = m.B 0 (Sum.inl w) := by
-  unfold mpkF lget mpkList
-  simp only [List.append_assoc]
-  rw [getD_append_lt _ _ _ (by rw [length_flatMap_const (fins 2) (fun a => (bcols D).map (m.B a)) (D.mb + D.K) (fun _ => len_mapB D _)]; simp; omega)]
-  rw [show (w : ℕ) = 0 * (D.mb + D.K) + w by simp,
-    getD_flatMap_unif (fins 2) (fun a => (bcols D).map (m.B a)) (D.mb + D.K) (fun _ => len_mapB D _) _ (by simp) (by omega)]
-  rw [getD_map_lt _ _ _ (by rw [length_bcols]; omega)]
-  simp only [getElem_fins, bcols, bcolsOf]
-  rw [List.getElem_append_left (by simp)]
-  simp [fins]
+/-- Row `0` of `B` at the position of a column. -/
+theorem mpkF_B0 {κ : ℕ} (m : MPKt D κ) (c : BCol (Wb D) D.K) : mpkF D m (bIdx c) = m.B 0 c := by
+  have h := getD_mpkList_B m 0 c
+  simp only [Fin.val_zero, Nat.zero_mul, Nat.zero_add] at h
+  exact h
 
 theorem getElem_jhs (k : Jh D) (h : (k.1 : ℕ) * 2 + k.2 < (jhs D).length) :
     (jhs D)[(k.1 : ℕ) * 2 + k.2] = k := by
@@ -147,16 +143,9 @@ theorem keyF_tail' (k : Keyt D) (q : ℕ) :
   rw [List.append_assoc, getD_append_ge _ _ _ (by rw [length_keyA]; omega), length_keyA,
     Nat.add_sub_cancel_left]
 
-theorem keyF_short (k : Keyt D) (i : Fin (2 ^ D.b)) (w : Fin D.mb) :
-    keyF D k (i * (D.mb + D.K) + w) = k (.inl (i, .inl w)) := by
-  have hi := i.isLt; have hw := w.isLt
-  unfold keyF lget keyList
-  rw [List.append_assoc, getD_append_lt _ _ _ (by rw [length_keyA]; nlinarith),
-    getD_flatMap_unif _ _ (D.mb + D.K) (fun _ => by simp) _ (by simp) (by omega),
-    getD_map_lt _ _ _ (by simp; omega)]
-  simp only [bcolsOf]
-  rw [List.getElem_append_left (by simp)]
-  simp [fins]
+/-- The block `β_i` of the key at the position of a column. -/
+theorem keyF_blk (k : Keyt D) (i : Fin (2 ^ D.b)) (c : BCol (Wb D) D.K) :
+    keyF D k (i * (D.mb + D.K) + bIdx c) = k (.inl (i, c)) := getD_keyList_B k i c
 
 theorem keyF_eta (k : Keyt D) (i : Fin (2 ^ D.b)) (j : Jh D) (c : Col D.K) :
     keyF D k (2 ^ D.b * (D.mb + D.K) + ((i * (2 * D.b) + ((j.1 : ℕ) * 2 + j.2)) * (2 * D.K) +

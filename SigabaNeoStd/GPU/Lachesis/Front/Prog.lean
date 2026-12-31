@@ -259,6 +259,8 @@ its parameters (S:48591–48592). -/
 structure Callees where
   /-- The module's function definitions (S:48558–48569), each name once (`decodeKernelText`). -/
   funcs : List (String × Func) := []
+  /-- The reachable program contains a read of CC.CF. -/
+  readsCarry : Bool := false
   inside : List String := []
   module : Frame := []
 
@@ -333,13 +335,20 @@ def readBody (E0 : Names) (V : Vars) (frames0 : List Frame) (n : Nat)
       -- the points where the body returns and after the call: keys no label takes, a label's key being its name, `@`,
       -- its block
       let (back, past) := (s!"@{nb}", s!"@{nb}+")
-      let (b, ls, k, nb', _, _) ←
-        readBody E0 V [[], fr, C.module] k [] F.body (nb + 1) { C with inside := f :: C.inside } fuel' nb
+      -- The local slots of a callee are laid out at the call site.
+      let (b, ls, k, nb', rest, _) ←
+        readBody E0 V [[], fr, C.module] k vns F.body (nb + 1) { C with inside := f :: C.inside } fuel' nb
+      vns := rest
       next := k
       nb := nb'
       lits := lits ++ ls.toArray
       -- the skip where the guard fails, the arguments' copies, the body, each return a branch to the results' copies
-      let copies := fun (ms : List (Reg × Src Reg)) => ((none, Out.ins (ms.map fun (d, a) => .alu .mov d [a])), none)
+      -- PTX §9.7.2 leaves CC.CF unspecified across calls. Clobber it on
+      -- both boundaries of a taken call. A skipped call preserves it.
+      let clobber : List (Instr Reg) ←
+        if C.readsCarry then pure [.havoc 1 (← carryRegister) []] else pure []
+      let copies := fun (ms : List (Reg × Src Reg)) =>
+        ((none, Out.ins (clobber ++ ms.map fun (d, a) => .alu .mov d [a])), none)
       let head := g.toList.map (fun (p, pos) => ((some (p, !pos), Out.bra past), none)) ++ [copies pre]
       let inner := b.code.map fun (g', o) => ((g', match o with | .ret => Out.bra back | o => o), none)
       let base := code.size + head.length
@@ -364,6 +373,18 @@ def readBody (E0 : Names) (V : Vars) (frames0 : List Frame) (n : Nat)
 def bodyVars (items : List BItem) : List Decl :=
   items.filterMap fun | .decl d => if d.space != "reg" && d.space != "param" then some d else none | _ => none
 
+/-- Enumerate declarations in exactly the order `readBody` consumes them.
+The same source name at two direct call sites gets two different local
+slots via `apart`. At each site the local space is private to the thread.
+The nesting bound matches the recursion check in `readBody`. -/
+def inlineVars (fs : List (String × Func)) : Nat → List BItem → List Decl
+  | 0, items => bodyVars items
+  | fuel+1, items => items.flatMap fun
+    | .stmt st => match (callOf st).bind (fun (_, _, name, _) => (fs.lookup name).map (name, ·)) with
+      | some (name, f) => inlineVars (fs.filter (·.1 != name)) fuel f.body
+      | none => []
+    | it => bodyVars [it]
+
 /-! ## A kernel -/
 
 /-- Whether a statement of `ss` pairs CTAs: one naming `.cta_group::2`, a copy included (S:22391–22392). Each CTA then
@@ -383,7 +404,7 @@ counted among its statements wherever the decode reads them. It is read with no 
 vacuous for them. Its least launch, which fails their checks (`checkCluster`, `PTX.checkLaunchDirectives`) only if every
 launch does, finds it: one cluster of the `.reqnctapercluster` shape, else of two CTAs where the kernel pairs them
 (`needsPeers`), else of one, in blocks of the `.reqntid` shape, else of one thread. Not covered: a module-level
-`.param` variable (S:3084–3087); a function defined twice, or declaring a variable in its body. Refused: a module not
+`.param` variable (S:3084–3087); a function defined twice, or declaring a nonlocal variable in its body. Refused: a module not
 beginning with `.version` and `.target` (S:1890–1891); a target `targetsOf` refuses; several `.entry` declarations and no name; a `setmaxnreg.inc` no
 release can serve (`registerPool`). The module's `.const` variables (S:3007–3025) are laid out nowhere: `ld.const` is
 refused (`ld`), and a word naming one names nothing, so is not covered. -/
@@ -407,10 +428,11 @@ def decodeKernelText (text : String) (name : Option String := none) : Except Str
   PTX.checkEntryDirectives dirs
   let funcs := tops.filterMap fun | .func nm f => some (nm, f) | _ => none
   onceEach (funcs.map (·.1)) fun x => s!"not covered: .func {x} defined twice"
-  -- the bodies of the functions the entry calls, read in place (`readBody`); not covered: a variable declared in one
+  -- Only private local storage is allocated by a device function.
   let called := reachable funcs body
   let calls := called.flatMap (·.body)
-  if !(bodyVars calls).isEmpty then throw "not covered: a variable declared in a .func body"
+  if (bodyVars calls).any (fun d => d.space != "local" || d.linkage.isSome) then
+    throw "not covered: nonlocal or linked storage declared in a .func body"
   let stmts := (body ++ calls).filterMap fun | .stmt s => some s | _ => none
   registerPool dirs (dirs.findSome? fun | .reqntid e | .maxntid e => some (PTX.vol e) | _ => none) stmts
   -- `paired`: the `tcgen05` group (S:41557); `peers`: any `.cta_group::2`, a copy's included (S:22391–22392). So a
@@ -431,7 +453,7 @@ def decodeKernelText (text : String) (name : Option String := none) : Except Str
   if declarations.any (·.space == "reg") then throw "refused: a .reg at module scope (ptxas: \"not allowed with ABI\")"
   checkVarDecls declarations ps body (some entry)
   let modDecls := declarations.filter (·.space != "const")
-  let (texts, decls) ← varsOf (modDecls ++ ps ++ bodyVars body)
+  let (texts, decls) ← varsOf (modDecls ++ ps ++ inlineVars funcs funcs.length body)
   let names := apart texts
   let formals := called.flatMap fun f => (f.rets ++ f.ps).flatMap (·.items.map (·.name))
   let named ← namedOf texts decls (entry :: formals) (body ++ calls)
@@ -446,7 +468,8 @@ def decodeKernelText (text : String) (name : Option String := none) : Except Str
   let module := frameOf V texts names (List.range nm)
   let frames := [[], frameOf V texts names (List.range' nm ps.length), module]
   let ((b, _, _, _, _, _), st) ← (readBody E V frames initial.regs.length (names.toList.drop (nm + ps.length)) body 1
-    { funcs, module } funcs.length).run initial
+    { funcs, module, readsCarry := !funcs.isEmpty && stmts.any fun s =>
+        ["addc", "subc", "madc"].contains (s.op.headD "") } funcs.length).run initial
   let (body, _) ← codeOf [b]
   pure { body, sregs := used, V, ext := ext.head?.map fun i => names.getD i.varId "", dirs, peers, paired,
          warned := st.warned }

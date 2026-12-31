@@ -1,5 +1,6 @@
 import PE.ExpLUT.ReductionKeyBase
 import PE.ExpLUT.ReductionKeyMath
+import PE.ExpLUT.RunKeyGenLaw
 
 /-!
 # The run of the own algorithm `key`: the interface of the parts
@@ -17,12 +18,12 @@ buffers and the ring elements `σ` of the buffers `KB` (`KRep`):
   `R = R̂_F = simKey` (`PE.ExpLUT.SimEval`);
 * `VLoopSpec` (`vSeg`, the next three nodes): the blocks `j < W` of `Vr` are `V_j = vRounds`
   (`PE.ExpLUT.SimTrap`);
-* `TrapSpec` (`trapSeg`, the rest of `keyMid`): the box coins, one try of box rejection with the
-  simulated trapdoor `simTrap R̂` (`keyTryR`), and the answer word in `ans`;
+* `TrapSpec` (`trapSeg`, the rest of `keyMid`): the Gaussian tape, the key of the finite sampler
+  with the simulated trapdoor of `R̂` (`MP12.finish`), and the answer word in `ans`;
 * `ClearSpec`: `keyEnd` and `clear1` leave `withAns` of the encoding.
 
 `keyRun_of_parts` proves `KeyRun` from the five parts, and `keyLaw_of_parts` the key law
-`KeyLaw Sw Growing.width_pos Hide.keyWI`.
+`KeyLaw Sw Growing.width_pos (keyR Sw Growing.width_pos)`.
 
 Layout of the matrices in the buffers (as in `PE.ExpLUT.ReductionOwn`): a `2 × 2K` matrix row-major
 (`MatAtK`, entry `(a, c)` at `a · 2K + cIdx c`), a simulation matrix row-major `nL × 2K` with
@@ -54,7 +55,7 @@ def simSeg : List Node := (keyMid C).take 3
 /-- The matrices `V_j`: `V₁ = (−R; I)`, then the rounds `VPK`. -/
 def vSeg : List Node := ((keyMid C).drop 3).take 3
 
-/-- The box coins, the simulated trapdoor, the test and the answer word. -/
+/-- The Gaussian tape, the correction by the simulated trapdoor and the answer word. -/
 def trapSeg : List Node := (keyMid C).drop 6
 
 theorem keyMid_split : keyMid C = simSeg C ++ vSeg C ++ trapSeg C := by
@@ -116,50 +117,43 @@ def modeL (κ : ℕ) : List ℕ := (List.range κ).map fun i => if i + 1 < κ th
 
 end Layout
 
-/-! ### One try with a given simulation matrix -/
+/-! ### The key law from the tape -/
 
-section Try
+section Tape
 
-variable (S κ : ℕ)
+open SigabaNeo.Lattices.Trapdoor.MP12
 
-/-- **One try of box rejection with the simulated trapdoor `simTrap R̂`** at the proposal `p`
-(`keyTry` with the simulation matrix as a parameter). -/
-def keyTryR (mpk : MPKt (dims S κ) κ) (F : BP (Pos κ)) (Rh : SimMat (Wb (dims S κ)) (Jh (dims S κ))
-    (setting (dims S κ))) (p : PI (dims S κ) → Rg (dims S κ)) :
-    Option ((PI (dims S κ) → Rg (dims S κ)) × (ZI (dims S κ) → Rg (dims S κ))) :=
-  let T := simTrap (helperMap (dims S κ)) mpk F Rh
-  let z := Samplers.dec S κ (keyTarget mpk - pubShort (helperMap (dims S κ)) mpk F p)
-  if p - T z ∈ Samplers.Small S κ then some (p - T z, z) else none
+/-- The finite sampler with the trapdoor `T`, mapped, as one map of the Gaussian tape through
+the perturbation `KGB.pB`. -/
+theorem finiteLaw_map {β : Type} (D : Dims) {κ : ℕ} (pk : MPKt D κ) (F : BP (Pos κ)) (X : ℕ)
+    (T : MP12.TrapMatrix D) (g : Keyt D → β) :
+    (coins (nKey D * D.N * Dyadic.tapeBits X)).map
+        (fun cs => g (MP12.finish D pk F T (KGB.pB D X cs))) =
+      (MP12.finiteLaw D pk F X T).map g := by
+  rw [MP12.finiteLaw, ← KGB.law_pB, PMF.map_comp, PMF.map_comp]
+  rfl
 
-theorem keyTry_eq (mpk : MPKt (dims S κ) κ) (ct : CTt (dims S κ) κ) (x : Pos κ → ℕ)
-    (zr : PrI (setting (dims S κ)) (Pos κ) → Wb (dims S κ) → Bool) (F : BP (Pos κ))
-    (p : PI (dims S κ) → Rg (dims S κ)) :
-    keyTry S κ mpk ct x zr F p =
-      keyTryR S κ mpk F (simKey (helperMap (dims S κ)) mpk F ct x (progOf zr)) p := rfl
-
-/-- Four maps of a law, from one pointwise equation (with the intermediate types fixed by the
-right side). -/
-theorem map4 {α β γ δ ε : Type} (p : PMF α) (f : α → β) (g : β → γ) (h : γ → δ) (k : δ → ε)
-    (F : α → ε) (hF : ∀ a, F a = k (h (g (f a)))) :
-    p.map F = (((p.map f).map g).map h).map k := by
-  simp only [PMF.map_comp]
-  congr 1
-  funext a
-  exact hF a
-
-/-- `keyCoinLaw` at a positive length, mapped, as one map of the box coins through `keyTryR`. -/
+set_option maxRecDepth 6000 in
+/-- `keyCoinLaw` at a positive length, mapped, as one map of the Gaussian tape through the
+perturbation `KGB.pB` and the finite sampler with the simulated trapdoor. -/
 theorem keyCoinLaw_map {β : Type} (S : ℕ) (hS : 0 < S) (t : ℕ) (mpk : MPKt (dims S (t + 1)) (t + 1))
     (ct : CTt (dims S (t + 1)) (t + 1)) (x : Pos (t + 1) → ℕ)
     (zr : PrI (setting (dims S (t + 1))) (Pos (t + 1)) → Wb (dims S (t + 1)) → Bool)
     (Cd : (PC S (t + 1) hS).Desc) (E : List Bool → β) :
-    (coins (keyCoins S (t + 1))).map (fun cs => E (skWord (dims S (t + 1)) mpk
-        (keyOfOutput (keyTryR S (t + 1) mpk (Predicate.bp hS (Cd : LayeredProgram (Symbol w8) S t))
-          (simKey (helperMap (dims S (t + 1))) mpk
-            (Predicate.bp hS (Cd : LayeredProgram (Symbol w8) S t)) ct x (progOf zr))
-          (proposal S (t + 1) (boxBits S (t + 1)) cs))))) =
+    (coins (nKey (dims S (t + 1)) * (dims S (t + 1)).N *
+        Dyadic.tapeBits (MP12.level S (t + 1)))).map
+      (fun cs => E (skWord (dims S (t + 1)) mpk
+        (MP12.finish (dims S (t + 1)) mpk (Predicate.bp hS (Cd : LayeredProgram (Symbol w8) S t))
+          (MP12.simulator (dims S (t + 1)) mpk
+            (Predicate.bp hS (Cd : LayeredProgram (Symbol w8) S t))
+            (simKey (helperMap (dims S (t + 1))) mpk
+              (Predicate.bp hS (Cd : LayeredProgram (Symbol w8) S t)) ct x (progOf zr)))
+          (KGB.pB (dims S (t + 1)) (MP12.level S (t + 1)) cs)))) =
     (keyCoinLaw S hS (t + 1) mpk ct x zr Cd).map E :=
-  map4 _ _ _ _ _ _ (fun _ => rfl)
-end Try
+  (finiteLaw_map (dims S (t + 1)) mpk _ _ _ fun k => E (skWord (dims S (t + 1)) mpk k)).trans
+    (PMF.map_comp _ _ _).symm
+
+end Tape
 
 /-! ### The buffers each segment writes -/
 
@@ -171,10 +165,10 @@ def simW : List KB :=
 /-- The buffers of ring elements the computation of the `V_j` writes. -/
 def vW : List KB := [.Vr, .ck, .Gt, .VY]
 
-/-- The buffers the box rejection writes. -/
+/-- The buffers the preimage computation writes. -/
 def trapNames : List String :=
-  ["r.key", "r.key2", "r.sB", "r.yk", "r.yk2", "r.ck", "r.r1", "r.gk", "r.tg2", "r.tg", "r.zk",
-   "r.dz", "r.uu", "r.up", "r.tT", "r.Tx", "r.bok", "r.tok", "r.ans"]
+  ["r.key", "r.sB", "r.yk", "r.ck", "r.r1", "r.gk", "r.tg2", "r.tg", "r.zk", "r.up", "r.tT",
+   "r.Tx", "r.ans"]
 
 /-- The buffers the head writes. -/
 def headNames : List String := ["r.vok", "r.tab", "r.mode", "r.zst", "r.ust", "r.out"]
@@ -182,8 +176,8 @@ def headNames : List String := ["r.vok", "r.tab", "r.mode", "r.zst", "r.ust", "r
 /-- The scratch buffers of ring elements (zero in the encoding). -/
 def scratchKB : List KB :=
   [.Acur, .Ak, .Ar, .Cm, .Gc, .Gt, .Mid, .R, .Rp, .Rr, .Tx, .VA, .VC, .VG, .VM, .VY, .Vr, .aG, .ck,
-   .coef, .dz, .g2, .gk, .key, .key2, .mj, .mu, .mu2, .r1, .sB, .sv, .tA, .tR, .tT, .tg, .tg2,
-   .up, .uu, .yk, .yk2, .zk]
+   .coef, .g2, .gk, .key, .mj, .mu, .mu2, .r1, .sB, .sv, .tA, .tR, .tT, .tg, .tg2, .up, .yk,
+   .zk]
 
 /-! ### The parts -/
 
@@ -299,10 +293,10 @@ def VLoopSpec : Prop :=
       ∀ j < 2 ^ C.D.b, VAt C.D (σ' .Vr) (j * nV C.D)
         (vRounds (helperMap C.D) (h1Of mpk) AF Rh (setting C.D).b le_rfl j)
 
-/-- **The box rejection**: from `Acur = A_F`, the `V_j` of `R̂` in `Vr` (and the buffers the
-segment accumulates into zero), the rest of `keyMid` draws the box coins and leaves in `ans` the
-secret key word of one try of box rejection with the simulated trapdoor `simTrap R̂`
-(`keyTryR`) at the proposal of the coins, and changes only the buffers `trapNames`. -/
+/-- **The preimage**: from `Acur = A_F`, the `V_j` of `R̂` in `Vr` (and the buffers the segment
+accumulates into zero), the rest of `keyMid` draws the Gaussian tape and leaves in `ans` the
+secret key word of the finite sampler with the simulated trapdoor of `R̂` (`MP12.finish` at
+`MP12.simulator`) at the perturbation of the tape, and changes only the buffers `trapNames`. -/
 def TrapSpec : Prop :=
   ∀ (C : Consts) (A : Implementation) (kA : ℕ) (a : Algorithm) (s : Store) (env : String → ℕ)
     (F : String → List ℕ) (σ : KB → ℕ → Rg C.D) (mpk : MPKt C.D C.κ) (Fb : BP (Pos C.κ))
@@ -312,15 +306,17 @@ def TrapSpec : Prop :=
     MatAtK C.D (σ .Acur) 0 (keyPK (helperMap C.D) mpk Fb) →
     (∀ j < 2 ^ C.D.b, VAt C.D (σ .Vr) (j * nV C.D)
       (vRounds (helperMap C.D) (h1Of mpk) (keyPK (helperMap C.D) mpk Fb) Rh (setting C.D).b le_rfl j)) →
-    ZeroAt C.D (σ .key) (KC C.D) → ZeroAt C.D (σ .key2) (KC C.D) → ZeroAt C.D (σ .Tx) (nLp C.D) →
-    ZeroAt C.D (σ .tg) (2 ^ C.D.b) → ZeroAt C.D (σ .up) (C2 C.D) →
+    ZeroAt C.D (σ .Tx) (nLp C.D) → ZeroAt C.D (σ .tg) (2 ^ C.D.b) → ZeroAt C.D (σ .up) (C2 C.D) →
     F "r.ans" = List.replicate C.Lans 0 →
     ∃ G : List Bool → String → List ℕ,
       (Node.runAll (rcircuit C A kA a) kA HB (trapSeg C) env (Eg C F ++ s.prefixed ap)).run =
-        (coins (keyCoins C.S C.κ)).map (fun cs => some (Eg C (G cs) ++ s.prefixed ap)) ∧
+        (coins (nKey C.D * C.D.N *
+          SigabaNeo.Lattices.Trapdoor.MP12.Dyadic.tapeBits (MP12.level C.S C.κ))).map
+          (fun cs => some (Eg C (G cs) ++ s.prefixed ap)) ∧
       ∀ cs, KFits C (G cs) ∧ (∀ x', x' ∉ trapNames → G cs x' = F x') ∧
-        G cs "r.ans" = fit C.Lans (bitsToNats (skWord C.D mpk (keyOfOutput
-          (keyTryR C.S C.κ mpk Fb Rh (proposal C.S C.κ (boxBits C.S C.κ) cs)))))
+        G cs "r.ans" = fit C.Lans (bitsToNats (skWord C.D mpk
+          (MP12.finish C.D mpk Fb (MP12.simulator C.D mpk Fb Rh)
+            (KGB.pB C.D (MP12.level C.S C.κ) cs))))
 
 /-- **The end**: with `vok = 1` and the answer word `ans` of `Lsk` bits in `ans`, and every other
 buffer as in the encoding except the scratch buffers `clear1` zeroes, `keyEnd` and `clear1` leave
@@ -438,8 +434,6 @@ theorem keyRun_of_parts (hH : HeadSpec S hS) (hSim : SimLoopSpec) (hV : VLoopSpe
       (by rw [hp2 _ (by decide) (by decide)]; exact (HeadOut.g0 ho))
       (by rw [hτ2, patch_of_not_mem (by decide), hτ1, patch_of_mem (by decide)]; exact hA1)
       (by rw [hτ2, patch_of_mem (by decide)]; exact hV2)
-      (by rw [hp2 _ (by decide) (by decide)]; exact (HeadOut.scratch ho) .key (by decide))
-      (by rw [hp2 _ (by decide) (by decide)]; exact (HeadOut.scratch ho) .key2 (by decide))
       (by rw [hp2 _ (by decide) (by decide)]; exact (HeadOut.scratch ho) .Tx (by decide))
       (by rw [hp2 _ (by decide) (by decide)]; exact (HeadOut.scratch ho) .tg (by decide))
       (by rw [hp2 _ (by decide) (by decide)]; exact (HeadOut.scratch ho) .up (by decide))
@@ -454,12 +448,14 @@ theorem keyRun_of_parts (hH : HeadSpec S hS) (hSim : SimLoopSpec) (hV : VLoopSpe
     List.append_assoc, Node.runAll_append, e0, pure_bind, Node.runAll_append, e1, pure_bind,
     Node.runAll_append, e2, pure_bind, Node.runAll_append]
   set ansF : List Bool → List Bool := fun cs => skWord (Cst S' t L' W').D (view S' (t + 1) inst σ).1
-    (keyOfOutput (keyTryR S' (t + 1) (view S' (t + 1) inst σ).1
+    (MP12.finish (Cst S' t L' W').D (view S' (t + 1) inst σ).1
       (Predicate.bp hS (Cd : LayeredProgram (Symbol w8) S' t))
-      (simKey (helperMap (Cst S' t L' W').D) (view S' (t + 1) inst σ).1
-        (Predicate.bp hS (Cd : LayeredProgram (Symbol w8) S' t)) (view S' (t + 1) inst σ).2
-        (Predicate.attr σ.1) (progOf (zrOf S' (t + 1) σ.2)))
-      (proposal S' (t + 1) (boxBits S' (t + 1)) cs))) with hansF
+      (MP12.simulator (Cst S' t L' W').D (view S' (t + 1) inst σ).1
+        (Predicate.bp hS (Cd : LayeredProgram (Symbol w8) S' t))
+        (simKey (helperMap (Cst S' t L' W').D) (view S' (t + 1) inst σ).1
+          (Predicate.bp hS (Cd : LayeredProgram (Symbol w8) S' t)) (view S' (t + 1) inst σ).2
+          (Predicate.attr σ.1) (progOf (zrOf S' (t + 1) σ.2))))
+      (KGB.pB (Cst S' t L' W').D (MP12.level S' (t + 1)) cs)) with hansF
   have hend : ∀ cs, Node.runAll (rcircuit (Cst S' t L' W') A kA a) kA HB
       (Oracle.keyEnd ++ [clear1 (Cst S' t L' W')]) env (Eg (Cst S' t L' W') (G3 cs) ++ s.prefixed ap) =
       pure (withAns (Cst S' t L' W') (ansF cs) (encS (Cst S' t L' W') inst il st s)) := by
@@ -488,7 +484,7 @@ theorem keyRun_of_parts (hH : HeadSpec S hS) (hSim : SimLoopSpec) (hV : VLoopSpe
 /-- **The key law of the reduction, from the five parts.** -/
 theorem keyLaw_of_parts (hH : HeadSpec Sw Growing.width_pos) (hSim : SimLoopSpec)
     (hV : VLoopSpec) (hT : TrapSpec) (hCl : ClearSpec) :
-    KeyLaw Sw Growing.width_pos Hide.keyWI :=
+    KeyLaw Sw Growing.width_pos (keyR Sw Growing.width_pos) :=
   keyLaw_of_keyRun (keyRun_of_parts Sw Growing.width_pos hH hSim hV hT hCl)
 
 end AdvancedCryptography.ExpLUT.Red.Key

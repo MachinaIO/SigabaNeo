@@ -1,6 +1,5 @@
-import PE.ExpLUT.Spec
-import PE.ExpLUT.Bounds.Correct
-import PE.ExpLUT.SimKeys
+import PE.ExpLUT.RunLaws
+import PE.ExpLUT.MP12.Finite
 import PE.ExpLUT.GameHybrid
 import PE.ExpLUT.Bounds.Loss
 import CslibFrontier.Probability.PMF.Uniform
@@ -9,14 +8,13 @@ import CslibFrontier.Probability.PMF.Uniform
 # The laws of the ExpLUT circuit in the attribute-hiding game
 
 At `κ = t + 1`, the specifications of `PE.ExpLUT.Spec` (`SetupSpec`, `KeyGenSpec`, `EncSpec`,
-`SimSpec`) give the laws `Laws` of `PE.ExpLUT.Game` for an implementation of `explut` and the
+`SimSpec`) give the laws `KLaws` of `PE.ExpLUT.Game` for an implementation of `explut` and the
 simulator `⟨explut, "Sim", κ⟩` (`laws_of_specs`), with
 
 * the setup law `setupWG` (`setupLawU` with uniform-ish ring elements) and the simulator law
   `simWG` (`ctUU` with uniform-ish ring elements);
-* the key law `keyWI`: the ideal key law `idealKeyLaw` of `M_F`, read through `keyOfOutput` and
-  `skWord`, for every public key (on the support of `Setup` it is the real one,
-  `keyGenLaw_eq_ideal`);
+* the secret-dependent law `keySG` and its public reference `keyWI`. The statistical
+  estimate is only needed for master keys in the support of the setup;
 * the encryption law `encX` at the scheme's coin laws `χs`, `χe`, `χfl`.
 
 The statistical distances of `advantage_le` at `dims Sw κ`:
@@ -42,54 +40,6 @@ open SigabaNeo SigabaNeo.DSL SigabaNeo.Lattices Cslib Cslib.Probability Advanced
 open AdvancedCryptography.PE.BranchingProgram Dim Samplers Arch Bounds
 open scoped ENNReal
 
-/-- The programs of an implementation are those of `explut`. -/
-def IsExplut (impl : ℕ → AImpl) : Prop :=
-  ∀ κ a, (impl κ).program a = prog κ (PredicateEncryption.sig a).name
-
-/-- An algorithm of an implementation of `explut`, on the words of its inputs. -/
-theorem run_explut {impl : ℕ → AImpl} (himpl : IsExplut impl) (κ : ℕ) (a : PredicateEncryption.Alg)
-    (xs : List Bits) :
-    (impl κ).run a (pwOf κ) xs =
-      ((prog κ (PredicateEncryption.sig a).name).run (encodeTuple (given κ :: xs))).map
-        (decodeTuple (PredicateEncryption.sig a).outputs.length) := by
-  unfold Impl.run
-  rw [himpl]
-  rfl
-
-/-- `setup r` is an output of `setupLaw` when the trapdoor entries of `r` are in the support of
-`χT`. -/
-theorem setup_mem_support {R : Type} [CommRing R] [Fintype R] {St : Setting R}
-    {Wb J Pos : Type} [Fintype Wb] [DecidableEq Wb] [Fintype J] [DecidableEq J] [Fintype Pos]
-    [DecidableEq Pos] (χT : PMF R) (r : SetupCoins St Wb J Pos)
-    (hT : ∀ w c, r.T w c ∈ χT.support) : setup r ∈ (setupLaw St Wb J Pos χT).support := by
-  rw [setupLaw, _root_.PMF.mem_support_map_iff]
-  refine ⟨r, ?_, rfl⟩
-  obtain ⟨Abar, T, B2, H, a, A0, Ain, Aaut, d⟩ := r
-  simp only [setupCoinsLaw, _root_.PMF.mem_support_bind_iff, _root_.PMF.mem_support_map_iff]
-  have hu {α : Type} [Fintype α] [Nonempty α] (x : α) :
-      x ∈ (Cslib.Probability.PMF.uniformOfFintype α).support :=
-    Cslib.Probability.PMF.mem_support_uniformOfFintype x
-  refine ⟨Abar, hu _, T, ?_, B2, hu _, H, hu _, a, hu _, A0, hu _, Ain, hu _, Aaut, hu _, d, hu _,
-    rfl⟩
-  exact (Cslib.Probability.PMF.mem_support_pi_iff _ _).mpr fun w =>
-    (Cslib.Probability.PMF.mem_support_pi_iff _ _).mpr fun c => hT w c
-
-/-- **The circuit's `setup` outputs outputs of the scheme's `Setup`**, whatever law `U` its "uniform"
-ring elements have. -/
-theorem setupLawU_supp (D : Dims) (κ : ℕ) (U χT : PMF (Rg D)) :
-    ∀ v ∈ (setupLawU D κ U χT).support,
-      v ∈ (setupLaw (setting D) (Wb D) (Jh D) (Pos κ) χT).support := by
-  intro v hv
-  rw [setupLawU, _root_.PMF.mem_support_map_iff] at hv
-  obtain ⟨r, hr, rfl⟩ := hv
-  apply setup_mem_support
-  simp only [setupCoinsLawU, _root_.PMF.mem_support_bind_iff,
-    _root_.PMF.mem_support_map_iff] at hr
-  obtain ⟨Abar, -, T, hT, B2, -, H, -, a, -, A0, -, Ain, -, Aaut, -, d, -, rfl⟩ := hr
-  intro w c
-  exact (Cslib.Probability.PMF.mem_support_pi_iff _ _).mp
-    ((Cslib.Probability.PMF.mem_support_pi_iff _ _).mp hT w) c
-
 /-- The universe at `κ`. -/
 abbrev UK (κ : ℕ) : Universe := Growing.univ κ
 
@@ -97,15 +47,21 @@ abbrev UK (κ : ℕ) : Universe := Growing.univ κ
 abbrev PK (κ : ℕ) : FunctionClass (Growing.Attribute κ) Bool :=
   Growing.BranchingPrograms Sw Growing.width_pos κ
 
-/-- **The key law of the experiment**: the ideal key law of `M_F` (a function of `mpk` and `F`
-only), read as a secret key word; the empty word at `κ = 0`. -/
+/-- The public Gaussian on the key equation, encoded as a secret key word. -/
 noncomputable def keyWI : ∀ κ : ℕ, MPKt (Dk κ) κ → (PK κ).Desc → PMF Bits
   | 0 => fun _ _ => PMF.pure []
   | t + 1 => fun mpk F =>
-    ((idealKeyLaw (Big Sw (t + 1)) (Small Sw (t + 1)) (Big_nonempty Sw (t + 1)) (dec Sw (t + 1))
-        (helperMap (Dk (t + 1))) mpk
-        (Predicate.bp Growing.width_pos (F : LayeredProgram (Symbol w8) Sw t))).map
-      keyOfOutput).map (skWord (Dk (t + 1)) mpk)
+    (MP12.publicKeyLaw Sw (t + 1) mpk
+      (Predicate.bp Growing.width_pos (F : LayeredProgram (Symbol w8) Sw t))).map
+      (skWord (Dk (t + 1)) mpk)
+
+/-- The real key law keeps the secret key as part of the setup outcome. -/
+noncomputable def keySG : ∀ κ : ℕ, MPKt (Dk κ) κ × MSKt (Dk κ) κ → (PK κ).Desc → PMF Bits
+  | 0 => fun _ _ => PMF.pure []
+  | t + 1 => fun v F =>
+    (MP12.realLaw (Dk (t + 1)) (MP12.level Sw (t + 1)) v.2
+      (Predicate.bp Growing.width_pos (F : LayeredProgram (Symbol w8) Sw t))).map
+      (skWord (Dk (t + 1)) v.2.mpk)
 
 /-- The setup law of the circuit. -/
 noncomputable abbrev setupWG (κ : ℕ) : PMF (MPKt (Dk κ) κ × MSKt (Dk κ) κ) :=
@@ -127,9 +83,9 @@ noncomputable abbrev simG (κ : ℕ) : Program := prog κ "Sim"
 /-- **The laws of `explut` at `κ = t + 1`**, from the specifications. -/
 theorem laws_of_specs {impl : ℕ → AImpl} (himpl : IsExplut impl) (hs : SetupSpec)
     (hk : KeyGenSpec) (he : EncSpec) (hsim : SimSpec) (t : ℕ) :
-    Laws (UK (t + 1)) (PK (t + 1)) (impl (t + 1)) (simG (t + 1)) (pwOf (t + 1))
+    KLaws (UK (t + 1)) (PK (t + 1)) (impl (t + 1)) (simG (t + 1)) (pwOf (t + 1))
       (mpkWord (Dk (t + 1))) (mskWord (Dk (t + 1))) (ctWord (Dk (t + 1))) (setupWG (t + 1))
-      (keyWI (t + 1)) (encWG (t + 1)) (simWG (t + 1)) := by
+      (keySG (t + 1)) (encWG (t + 1)) (simWG (t + 1)) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [run_explut himpl]
     have e : (PredicateEncryption.sig PredicateEncryption.Alg.setup).name = "setup" := rfl
@@ -138,38 +94,17 @@ theorem laws_of_specs {impl : ℕ → AImpl} (himpl : IsExplut impl) (hs : Setup
     rw [hs (t + 1), _root_.PMF.map_comp]
     refine congrArg (fun f => _root_.PMF.map f _) (funext fun v => ?_)
     exact decodeTuple_encodeTuple [_, _]
-  · intro v hv
+  · intro v _
     change ∀ C : LayeredProgram (Symbol w8) Sw t, _
     intro C
-    have hv' := setupLawU_supp _ _ _ _ v hv
-    obtain ⟨hm, -, hbin⟩ := mem_support_setupLaw hv'
     rw [run_explut himpl]
     have e : (PredicateEncryption.sig PredicateEncryption.Alg.keyGen).name = "keyGen" := rfl
     have e2 : (PredicateEncryption.sig PredicateEncryption.Alg.keyGen).outputs.length = 1 := rfl
     simp only [e, e2]
-    have hk' : (prog (t + 1) "keyGen").run (encodeTuple [given (t + 1), mskWord (Dk (t + 1)) v.2,
-        Growing.tableWord Growing.width_pos (t + 1) C]) =
-        (keyGenLaw (Big Sw (t + 1)) (Small Sw (t + 1)) (Big_nonempty Sw (t + 1)) (dec Sw (t + 1))
-          (helperMap (Dk (t + 1))) v.2
-          (Predicate.bp Growing.width_pos (C : LayeredProgram (Symbol w8) Sw t))).map fun k =>
-        encodeTuple [skWord (Dk (t + 1)) v.2.mpk k] := hk t v.2 C
-    erw [hk']
-    have hTs := realTrap_shift Sw (t + 1) v.2.T fun w c => bitLaw_short Sw (t + 1) _ (hbin w c)
-    have hid := keyGenLaw_eq_ideal (Big Sw (t + 1)) (Small Sw (t + 1)) (Big_nonempty Sw (t + 1))
-      (dec Sw (t + 1)) (helperMap (Dk (t + 1))) (dec_gadZ Sw (t + 1)) hv'
-      (Predicate.bp Growing.width_pos C) (covered Sw (t + 1) _ hTs)
-    show _root_.PMF.map (decodeTuple 1) (_root_.PMF.map
-        (fun k => encodeTuple [skWord (Dk (t + 1)) v.2.mpk k])
-        (keyGenLaw (Big Sw (t + 1)) (Small Sw (t + 1)) (Big_nonempty Sw (t + 1)) (dec Sw (t + 1))
-          (helperMap (Dk (t + 1))) v.2 (Predicate.bp Growing.width_pos C))) =
-      _root_.PMF.map (fun sk => [sk]) (_root_.PMF.map (skWord (Dk (t + 1)) v.1)
-        (_root_.PMF.map keyOfOutput (idealKeyLaw (Big Sw (t + 1)) (Small Sw (t + 1))
-          (Big_nonempty Sw (t + 1)) (dec Sw (t + 1)) (helperMap (Dk (t + 1))) v.1
-          (Predicate.bp Growing.width_pos C))))
-    rw [hid, hm]
-    simp only [_root_.PMF.map_comp, Function.comp_def]
-    refine (_root_.PMF.map_comp _ _ _).trans ?_
-    exact congrArg (fun f => _root_.PMF.map f _) (funext fun k => decodeTuple_encodeTuple [_])
+    erw [hk t v.2 C]
+    simp only [keySG, _root_.PMF.map_comp, Function.comp_def]
+    refine congrArg (fun f => _root_.PMF.map f _) (funext fun k => ?_)
+    exact decodeTuple_encodeTuple [_]
   · intro v _ x μ
     rw [run_explut himpl]
     have e : (PredicateEncryption.sig PredicateEncryption.Alg.enc).name = "enc" := rfl
@@ -181,6 +116,14 @@ theorem laws_of_specs {impl : ℕ → AImpl} (himpl : IsExplut impl) (hs : Setup
     exact decodeTuple_encodeTuple [_]
   · intro v _
     exact hsim _ _
+
+theorem keySG_close (t : ℕ) (v : MPKt (Dk (t + 1)) (t + 1) × MSKt (Dk (t + 1)) (t + 1))
+    (hv : v ∈ (setupWG (t + 1)).support) (C : (PK (t + 1)).Desc) :
+    CloseTo (keySG (t + 1) v C) (keyWI (t + 1) v.1 C) (MP12.finiteError (t + 1)) := by
+  have hr := setupLawU_supp _ _ _ _ v hv
+  obtain ⟨hm, _, _⟩ := mem_support_setupLaw hr
+  simp only [keySG, keyWI, hm]
+  exact (MP12.realLaw_spec Sw (t + 1) (Predicate.bp Growing.width_pos C) hr).2.map _
 
 /-! ### The statistical distances -/
 

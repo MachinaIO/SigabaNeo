@@ -14,11 +14,11 @@ python3 -B python/check_layout.py
 python3 -B python/check_layout.py --project AssumptionLedger
 lake build > /dev/null
 python3 -B SigabaNeoStd/Lattices/GPU/cuda/check_gpu.py --lean
+python3 -B SigabaNeoStd/Lattices/GPU/Trapdoor/cuda/check_mp12_gpu.py --lean
 lake -d AssumptionLedger build > /dev/null
 (
   cd AdvancedCryptography
   lake build > /dev/null
-  python3 -B PE/ExpLUT/GPU/cuda/check_explut_gpu.py --lean
   lake env lean ../tests/VerifiedCircuits.lean
   lake env lean ../tests/DirectNAND.lean
   lake env lean ../tests/OracleModels.lean

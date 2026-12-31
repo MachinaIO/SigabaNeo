@@ -114,14 +114,6 @@ theorem outShape_Decode : OutShape Decode [N, K] :=
       simp only [pt, Size.eval]
       exact Bool.toNat_lt _)
 
-theorem outShape_InBox : OutShape InBox [n, N, K, B, C] :=
-  outShape_one _ _ _ rfl _ (fun _ _ => rfl) (fun _ _ => by simp [InBox, Component.env, pt, Size.eval, par, List.lookup_cons])
-    (fun _ _ y hy => by
-      simp only [InBox, List.mem_singleton] at hy
-      subst hy
-      simp only [pt, Size.eval]
-      exact Bool.toNat_lt _)
-
 theorem outShape_Mask : OutShape Mask [n, w] :=
   outShape_one _ _ _ rfl _ (fun _ _ => rfl)
     (fun _ _ => by simp only [Mask, Component.env, pt, Size.eval, par]; split <;> simp [zeros])
@@ -152,11 +144,6 @@ theorem outShape_SampleCBD : OutShape SampleCBD [n, N, K, B] :=
   outShape_one _ _ _ rfl _ (fun _ _ => rfl)
     (fun _ _ => by simp [SampleCBD, Component.env, pt, Size.eval, par, List.lookup_cons, sampleCoefs])
     (fun _ _ y hy => by simpa [SampleCBD, Component.env, pt, Size.eval, par, List.lookup_cons] using sampleCoefs_lt_sf _ _ _ _ _ _ y hy)
-
-theorem outShape_SampleBox : OutShape SampleBox [n, N, K, B] :=
-  outShape_one _ _ _ rfl _ (fun _ _ => rfl)
-    (fun _ _ => by simp [SampleBox, Component.env, pt, Size.eval, par, List.lookup_cons, sampleCoefs])
-    (fun _ _ y hy => by simpa [SampleBox, Component.env, pt, Size.eval, par, List.lookup_cons] using sampleCoefs_lt_sf _ _ _ _ _ _ y hy)
 
 theorem outShape_Pack : OutShape Pack [n, w] :=
   outShape_one _ _ _ rfl _ (fun _ _ => rfl) (fun _ _ => by simp [Pack, Component.env, pt, Size.eval, par, List.lookup_cons])
@@ -307,11 +294,6 @@ theorem Decode.shaped : Decode.OutputsShaped := by
   match ps, hx.1 with
   | [N, K], _ => exact outShape_Decode _ _ xs cs
 
-theorem InBox.shaped : InBox.OutputsShaped := by
-  intro ps xs hx cs _
-  match ps, hx.1 with
-  | [n, N, K, B, C], _ => exact outShape_InBox _ _ _ _ _ xs cs
-
 theorem Mask.shaped : Mask.OutputsShaped := by
   intro ps xs hx cs _
   match ps, hx.1 with
@@ -336,11 +318,6 @@ theorem SampleCBD.shaped : SampleCBD.OutputsShaped := by
   intro ps xs hx cs _
   match ps, hx.1 with
   | [n, N, K, B], _ => exact outShape_SampleCBD _ _ _ _ xs cs
-
-theorem SampleBox.shaped : SampleBox.OutputsShaped := by
-  intro ps xs hx cs _
-  match ps, hx.1 with
-  | [n, N, K, B], _ => exact outShape_SampleBox _ _ _ _ xs cs
 
 theorem Pack.shaped : Pack.OutputsShaped := by
   intro ps xs hx cs _

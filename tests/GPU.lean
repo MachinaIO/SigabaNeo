@@ -1,8 +1,6 @@
 import SigabaNeo.Trusted.Check
 
-/-! Check the standard CUDA catalog from the root package and the ExpLUT
-catalog with `--explut` under AdvancedCryptography. Neither mode uses a
-submission or an approved problem. -/
+/-! Check the CUDA catalog without a submission or an approved problem. -/
 
 open Lean SigabaNeo.Check
 
@@ -13,6 +11,8 @@ structure Root where
   theoremName : Name
   equation : Bool := false
   bindings : Array String := #[]
+  tapeModel : Option Name := none
+  controllerCircuit : Option Name := none
 
 structure Image where
   op : String
@@ -35,30 +35,14 @@ private def projections : Array Root :=
     #[`SigabaNeo.Lattices.Algo.Rejection.law_none, `SigabaNeo.Lattices.Algo.Rejection.law_some]
   all.map fun n => {id := "Projection", theoremName := n, equation := true}
 
-private def expLut : Array Root :=
-  let samplers := #[`Trapdoor.trapdoorSample_law, `Trapdoor.readback_law,
-    `Preimage.preimageSample_circuit_law]
-  let bridge := #[`preimageSample_law, `preimageCircuit_law, `trapdoorSample_law]
-  let all := (samplers.map fun n => `AdvancedCryptography.ExpLUT.GPU ++ n) ++
-    (bridge.map fun n => `AdvancedCryptography.ExpLUT.Dim.GPU ++ n)
-  all.map fun n => {id := "ExpLUT", theoremName := n, equation := true}
+private def catalogModule := `SigabaNeoStd.Lattices.GPU
+private def catalogNamespace := `SigabaNeo.Lattices.GPU
+private def compiledNamespace := catalogNamespace ++ `Trapdoor.Compiled
+private def samplerDir : System.FilePath := "SigabaNeoStd/Lattices/GPU/Trapdoor/cuda/generated"
+private def catalogPath := "SigabaNeoStd/Lattices/GPU/cuda/mxx.json"
 
-/-- Each package owns its CUDA catalog and imports only its own entry point. -/
-structure Suite where
-  mod : Name
-  ns : Name
-  catalog : String
-  extra : Array Root
-
-def std : Suite :=
-  ⟨`SigabaNeoStd.Lattices.GPU, `SigabaNeo.Lattices.GPU,
-    "SigabaNeoStd/Lattices/GPU/cuda/mxx.json", projections⟩
-
-def app : Suite :=
-  ⟨`PE.ExpLUT.GPU, `AdvancedCryptography.ExpLUT.GPU, "PE/ExpLUT/GPU/cuda/mxx.json", expLut⟩
-
-private def readImages (suite : Suite) : IO (Array Image) := do
-  let data ← IO.ofExcept <| Json.parse (← IO.FS.readFile suite.catalog)
+private def readImages : IO (Array Image) := do
+  let data ← IO.ofExcept <| Json.parse (← IO.FS.readFile catalogPath)
   let modules ← IO.ofExcept <| data.getObjValAs? (Array Json) "modules"
   let mut out := #[]
   for item in modules do
@@ -81,24 +65,41 @@ private def readImages (suite : Suite) : IO (Array Image) := do
             op := id
             native
             symbol
-            name := suite.ns ++ (stem ++ "Text").toName
-            artifact := suite.ns ++ binding.toName }
+            name := catalogNamespace ++ (stem ++ "Text").toName
+            artifact := catalogNamespace ++ binding.toName }
   return out
 
-private def roots (suite : Suite) : IO (Array Root) := do
-  let data ← IO.ofExcept <| Json.parse (← IO.FS.readFile suite.catalog)
+private def roots : IO (Array Root) := do
+  let data ← IO.ofExcept <| Json.parse (← IO.FS.readFile catalogPath)
   let proofs ← IO.ofExcept (data.getObjVal? "proofs")
   let mut out := #[]
   for sectionName in ["shared", "additional"] do
     let group ← IO.ofExcept (proofs.getObjVal? sectionName)
     let entries ← IO.ofExcept group.getObj?
     for (op, spec) in entries do
-      let cert ← IO.ofExcept (spec.getObjValAs? String "certificate")
-      let bindings ← IO.ofExcept <| spec.getObjValAs? (Array String) "bindings"
-      out := out.push {id := op, bindings, theoremName := suite.ns ++ cert.toName}
+      let (key, bindings, tapeModel) ←
+        if let .ok model := spec.getObjValAs? String "tapeModel" then
+          pure ("agreement", #[], some (catalogNamespace ++ model.toName))
+        else
+          pure ("certificate", ← IO.ofExcept (spec.getObjValAs? (Array String) "bindings"), none)
+      let cert ← IO.ofExcept (spec.getObjValAs? String key)
+      let root : Root := {id := op, bindings, tapeModel, theoremName := catalogNamespace ++ cert.toName}
+      out := out.push root
       if let .ok law := spec.getObjValAs? String "distribution" then
-        out := out.push { id := op, bindings, equation := true,
-                          theoremName := suite.ns ++ law.toName }
+        out := out.push {root with equation := true, theoremName := catalogNamespace ++ law.toName}
+      else if tapeModel.isSome then
+        throw (IO.userError s!"missing tape distribution for {op}")
+      if tapeModel.isSome then
+        let program ← IO.ofExcept (spec.getObjVal? "compiled")
+        let entries ← IO.ofExcept (program.getObjValAs? (Array String) "entries")
+        let circuit := catalogNamespace ++ (cert.dropEnd "_correct".length).toString.toName
+        for (label, equation) in [("execution", false), ("readbackLaw", true)] do
+          let thm ← IO.ofExcept (program.getObjValAs? String label)
+          out := out.push { root with
+            bindings := entries
+            controllerCircuit := some circuit
+            equation := equation
+            theoremName := catalogNamespace ++ thm.toName }
   if out.isEmpty then throw (IO.userError "empty CUDA catalog")
   return out
 
@@ -109,7 +110,8 @@ private def conclusion : Expr → Expr
 
 /-- Follow the implementation definitions named by a theorem statement.
 An image mentioned only by a hypothesis or proof body does not count. -/
-private def usedImages (suite : Suite) (env origin : Environment) (implementation : Expr) : NameSet := Id.run do
+private def usedImages (env origin : Environment) (implementation : Expr)
+    (decoded : Bool := false) : NameSet := Id.run do
   let mut todo := implementation.getUsedConstants.toList
   let mut seen : NameSet := {}
   let mut out : NameSet := {}
@@ -121,10 +123,12 @@ private def usedImages (suite : Suite) (env origin : Environment) (implementatio
     -- Replayed constants have no module index in the kernel environment.
     -- Get only the module label from the original import, and read the body from env.
     let some m := moduleOf? origin n | continue
-    if !suite.mod.isPrefixOf m && !std.mod.isPrefixOf m then continue
+    if !catalogModule.isPrefixOf m then continue
     let some (.defnInfo info) := env.find? n | continue
-    if ((suite.mod ++ `Artifacts).isPrefixOf m || (std.mod ++ `Artifacts).isPrefixOf m) &&
-        info.type.isConstOf ``String then
+    let found := if decoded then
+        compiledNamespace.isPrefixOf n && info.type.isConstOf `Lachesis.Front.KDecoded
+      else (catalogModule ++ `Artifacts).isPrefixOf m && info.type.isConstOf ``String
+    if found then
       out := out.insert n
     else
       todo := info.value.getUsedConstants.toList ++ todo
@@ -135,6 +139,56 @@ private def checkArtifact (env : Environment) (image : Image) : IO Unit := do
   let expected := mkApp2 (mkConst `SigabaNeo.Hardware.Artifact.mk) (mkStrLit image.symbol) payload
   unless (Kernel.isDefEq env {} (mkConst image.artifact) expected).toOption == some true do
     throw (IO.userError s!"{image.artifact} must contain {image.symbol} and {image.name}")
+
+/-- The native sampling entries are device programs, including any reachable
+helpers. Check the same literal, symbol, artifact and decoded body as the proof. -/
+private def checkSamplerEntry (env : Environment) (op : String) : IO Unit := do
+  let path := samplerDir / (op ++ ".ptx")
+  let data ← IO.FS.readBinFile path
+  let text := String.join ((op.splitOn "_").map String.capitalize) ++ "Text"
+  let name := compiledNamespace ++ text.toName
+  let some (.lit (.strVal body)) := (env.find? name).bind (·.value?)
+    | throw (IO.userError s!"expected PTX literal {name}")
+  unless body.toUTF8 == data do throw (IO.userError s!"stale sampler image {name}")
+  let marker := ".visible .entry "
+  let [line] := (body.splitOn "\n").filter (·.startsWith marker)
+    | throw (IO.userError s!"expected one entry in {path}")
+  let symbol := ((line.drop marker.length).takeWhile (· != '(')).toString
+  let artifact := compiledNamespace ++ (op ++ "Art").toName
+  checkArtifact env {op, name, symbol, artifact, native := true}
+  let dec := compiledNamespace ++ (op ++ "_ptx_decoded").toName
+  let some (.thmInfo th) := env.find? dec | throw (IO.userError s!"missing {dec}")
+  let some (_, lhs, rhs) := th.type.eq? | throw (IO.userError s!"expected decoding equation {dec}")
+  let kernel := compiledNamespace ++ (op ++ "_kernel").toName
+  unless lhs == mkApp (mkConst `SigabaNeo.Hardware.PTX.decodeEntry) (mkConst artifact) &&
+      rhs.isAppOfArity `Option.some 2 && rhs.appArg!.isConstOf kernel do
+    throw (IO.userError s!"{dec} must decode {artifact} to {kernel}")
+
+private def checkController (env origin : Environment) (root : Root) (circuit : Name)
+    (ty : Expr) : IO Unit := do
+  let n := root.theoremName
+  let body := conclusion ty
+  let deps := body.getUsedConstants
+  let predicate := n.getPrefix ++ `Executes
+  let expected := if root.equation then `Eq else predicate
+  unless body.isAppOf expected && deps.contains circuit do
+    throw (IO.userError s!"{n} must relate {expected} to {circuit}")
+  if root.equation then
+    let (model, readback) := if circuit == catalogNamespace ++ `Trapdoor.trapdoorSample then
+        (`Trapdoor.Layout.trapGen, `Trapdoor.readKeyOutput)
+      else (`Trapdoor.Layout.output, `Trapdoor.Gates.readOutputBits)
+    for k in [`PMF.map, `SigabaNeo.Hardware.uniformCoinBytes, `SigabaNeo.Fixed.Circuit.law,
+        catalogNamespace ++ model, catalogNamespace ++ readback] do
+      unless deps.contains k do throw (IO.userError s!"{n} is missing {k}")
+  else
+    unless deps.contains `SigabaNeo.Fixed.Circuit.run do
+      throw (IO.userError s!"{n} is missing the circuit run")
+    let expected : NameSet := .ofList (root.bindings.toList.map fun s =>
+      compiledNamespace ++ (s ++ "_kernel").toName)
+    let actual := usedImages env origin (mkConst predicate) true
+    unless !expected.isEmpty && actual.toList == expected.toList do
+      throw (IO.userError s!"{predicate} uses {actual.toList}, expected {expected.toList}")
+    for op in root.bindings do checkSamplerEntry env op
 
 /-- For an implementation with one entry the kernel can reduce the
 image projection directly, including mode-dependent dispatch. -/
@@ -150,34 +204,43 @@ private def checkImage (env : Environment) (implementation artifact : Name) : IO
       | .error _ => return false
   unless good do throw (IO.userError s!"{implementation} does not select {artifact}")
 
-private def validate (suite : Suite) (env origin : Environment) (root : Root) (images : Array Image) : IO Unit := do
+private def validate (env origin : Environment) (root : Root) (images : Array Image) : IO Unit := do
   let n := root.theoremName
   let some (.thmInfo val) := env.find? n | throw (IO.userError s!"missing theorem {n}")
+  if let some circuit := root.controllerCircuit then
+    return ← checkController env origin root circuit val.type
   let head := (conclusion val.type).getAppFn.constName?
-  let allowed := if root.equation then [`Eq] else
-    [`SigabaNeo.Hardware.Kernel.Correct, `SigabaNeo.Hardware.Kernel.NativeCorrect,
-     `SigabaNeo.Hardware.Controller.Correct]
+  let allowed :=
+    if root.equation then [`Eq]
+    else if root.tapeModel.isSome then [`SigabaNeo.Hardware.Agreement, `Eq]
+    else [`SigabaNeo.Hardware.Kernel.Correct, `SigabaNeo.Hardware.Kernel.NativeCorrect,
+      `SigabaNeo.Hardware.Controller.Correct]
   unless head.any allowed.contains do
     throw (IO.userError s!"{n} has an unexpected conclusion {head}")
 
-  if root.bindings.isEmpty then
-    unless root.id == "ExpLUT" || root.id == "Projection" do
+  if root.bindings.isEmpty && root.tapeModel.isNone then
+    unless root.id == "Projection" do
       throw (IO.userError s!"empty bindings for {n}")
     return
-  unless (moduleOf? origin n).any suite.mod.isPrefixOf do
-    throw (IO.userError s!"{n} is defined outside {suite.mod}")
+  unless (moduleOf? origin n).any catalogModule.isPrefixOf do
+    throw (IO.userError s!"{n} is defined outside {catalogModule}")
   let suffix := if root.equation then "_distribution" else "_correct"
   let stem := (n.toString.dropEnd suffix.length).toString
-  let implementation := (stem ++ "GPU").toName
-  let circuit := if root.id == "explut.coin_tile" then
-      `SigabaNeo.Lattices.GPU.WordOps.uniformIntervalSample
-    else stem.toName
+  let implementation := root.tapeModel.getD (stem ++ "GPU").toName
+  let circuit := stem.toName
   let deps := (conclusion val.type).getUsedConstants
   for expected in [implementation, circuit] do
     unless deps.contains expected do throw (IO.userError s!"{n} is missing {expected}")
   if root.equation then
     for expected in [`PMF.map, `SigabaNeo.Hardware.uniformCoinBytes, `SigabaNeo.Fixed.Circuit.law] do
       unless deps.contains expected do throw (IO.userError s!"{n} is missing {expected}")
+  if root.tapeModel.isSome then
+    -- The generated-key restriction of SamplePre is a binder on the
+    -- per-tape equation. Require both sides in its conclusion.
+    if !root.equation && head == some `Eq then
+      for expected in [`SigabaNeo.Hardware.tapeBytes, `SigabaNeo.Fixed.Circuit.run] do
+        unless deps.contains expected do throw (IO.userError s!"{n} is missing {expected}")
+    return
   let native := head == some `SigabaNeo.Hardware.Kernel.NativeCorrect
   let mut expected : NameSet := {}
   let mut artifacts : NameSet := {}
@@ -192,30 +255,32 @@ private def validate (suite : Suite) (env origin : Environment) (root : Root) (i
       checkImage env implementation artifact
       return
   -- Multi-launch controllers, word-width specializations and laws.
-  let actual := usedImages suite env origin (mkConst implementation)
+  let actual := usedImages env origin (mkConst implementation)
   unless actual.toList == expected.toList do
     throw (IO.userError s!"{n} uses {actual.toList}, expected {expected.toList}")
 
-def run (suite : Suite) : IO Unit := do
-  let mod := suite.mod
-  let targets := (← roots suite) ++ suite.extra
-  let entries ← readImages suite
+def run : IO Unit := do
+  let mod := catalogModule
+  let targets := (← roots) ++ projections
+  let entries ← readImages
   initSearchPath (← findSysroot)
   let env ← importModules #[{module := mod}] {} (loadExts := false)
   let replay := env.header.moduleNames.filter fun m =>
     [`SigabaNeoStd, `SigabaNeoDSL, `SigabaNeoLatex].contains m.getRoot ||
     m == `SigabaNeo.Standings || m.getRoot == mod.getRoot
   for image in entries do checkArtifact env image
+  checkSamplerEntry env "combine"
   for root in targets do
-    validate suite env env root entries
+    validate env env root entries
     unless (moduleOf? env root.theoremName).any replay.contains do
       throw (IO.userError s!"{root.theoremName} is outside the replay closure")
   IO.println s!"Replaying {replay.size} modules from {mod} for {targets.size} theorems"
   (← IO.getStdout).flush
   let checked ← replayModules env replay
   for image in entries do checkArtifact checked image
+  checkSamplerEntry checked "combine"
   for root in targets do
-    validate suite checked env root entries
+    validate checked env root entries
     let axs ← proofAxioms checked root.theoremName
     for ax in axs do
       unless standardAxioms.contains ax do
@@ -225,17 +290,18 @@ def run (suite : Suite) : IO Unit := do
 
 /-- Match independently extracted entry bytes to the declarations seen by the kernel.
 This catches stale builds after a change to an included file. -/
-def images (suite : Suite) (dir : System.FilePath) : IO Unit := do
+def images (dir : System.FilePath) : IO Unit := do
   initSearchPath (← findSysroot)
-  let env ← importModules #[{module := suite.mod}] {} (loadExts := false)
-  let entries ← readImages suite
+  let env ← importModules #[{module := catalogModule}] {} (loadExts := false)
+  let entries ← readImages
   for image in entries do checkArtifact env image
-  for root in (← roots suite) ++ suite.extra do validate suite env env root entries
+  checkSamplerEntry env "combine"
+  for root in (← roots) ++ projections do validate env env root entries
   let expected : NameSet := .ofList (entries.toList.map (·.name))
   let mut seen : NameSet := {}
   for item in ← dir.readDir do
     if !item.fileName.endsWith "Text.ptx" then continue
-    let id := suite.ns ++ (item.fileName.dropEnd 4).toString.toName
+    let id := catalogNamespace ++ (item.fileName.dropEnd 4).toString.toName
     let some info := env.find? id | throw (IO.userError s!"missing PTX literal {id}")
     let some (.lit (.strVal body)) := info.value? | throw (IO.userError s!"expected literal {id}")
     unless body.toUTF8 == (← IO.FS.readBinFile item.path) do
@@ -243,17 +309,14 @@ def images (suite : Suite) (dir : System.FilePath) : IO Unit := do
     seen := seen.insert id
   unless !seen.isEmpty && seen.toList == expected.toList do
     throw (IO.userError s!"PTX image set mismatch, found {seen.toList}, expected {expected.toList}")
-  IO.println s!"Matched {seen.toList.length} compiled Lean PTX literals in {suite.mod}"
+  IO.println s!"Matched {seen.toList.length} compiled Lean PTX literals in {catalogModule}"
 
 end GPUReplay
 
 open GPUReplay
 
 def main (args : List String) : IO Unit := do
-  let (suite, rest) := match args with
-    | "--explut" :: rest => (app, rest)
-    | _ => (std, args)
-  match rest with
-  | [] => run suite
-  | ["--images", dir] => images suite dir
-  | _ => throw (IO.userError "usage: lake env lean --run tests/GPU.lean [--explut] [--images DIR]")
+  match args with
+  | [] => run
+  | ["--images", dir] => images dir
+  | _ => throw (IO.userError "usage: lake env lean --run tests/GPU.lean [--images DIR]")

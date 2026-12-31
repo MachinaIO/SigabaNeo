@@ -1,7 +1,8 @@
 import PE.ExpLUT.Circuit
 import SigabaNeoStd.Circuit.Direct.Compiler.Program
 import PE.ExpLUT.Direct.Automorphism
-import PE.ExpLUT.Direct.Box
+import PE.ExpLUT.Direct.Gaussian
+import PE.ExpLUT.Direct.Magnitude
 import PE.ExpLUT.Direct.Digits
 import PE.ExpLUT.Direct.Lookup
 import PE.ExpLUT.Direct.Monomial
@@ -22,9 +23,9 @@ theorem supported (s : Nat) : SupportedProgram (explutCircuit s) := by
   simp only [SupportedProgram,Subprograms,explutCircuit,explutRaw,List.mem_cons,List.not_mem_nil,
     or_false,forall_eq_or_imp,forall_eq,Supported,SupportedList,and_true,List.length_cons,
     List.length_nil,Nat.reduceAdd,kernel_Aut,kernel_GInvT,kernel_MatMulT,kernel_RAdd,kernel_RSub,kernel_ScaleG,
-    kernel_LutCoefs,kernel_const,kernel_SampleU,kernel_SampleCBD,kernel_SampleBit,kernel_SampleBox,
+    kernel_LutCoefs,kernel_const,kernel_SampleU,kernel_SampleCBD,kernel_SampleBit,kernel_SampleGaussian,
     kernel_SampleFlood,kernel_frame,kernel_pack,kernel_unpack,kernel_Field,kernel_TableParse,
-    kernel_EncBit,kernel_GDec,kernel_Decode,kernel_InBox,kernel_Mask,kernel_MonoMul,
+    kernel_EncBit,kernel_GDec,kernel_Decode,kernel_Mask,kernel_MonoMul,
     kernel_RotBlocks,kernel_VecMat]
 
 set_option maxRecDepth 100000 in

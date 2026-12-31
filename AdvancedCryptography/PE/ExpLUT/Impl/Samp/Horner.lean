@@ -5,8 +5,7 @@ import PE.ExpLUT.Impl.Samp.Post
 
 `innerH` reads the next `X` coins `c` of tape `11` into the register `12` by Horner's rule
 modulo `q = 2^K − 1`: shift in a coin (`push`), then reduce (`condSub`). The register then holds
-`bitsVal c mod q` in `K + 1` bits (`innerSpec_H`, for `K ≥ 1`). The box coefficient
-(`ExpLUTSamp.Box`) then subtracts the word `h` of tape `17` modulo `q`.
+`bitsVal c mod q` in `K + 1` bits (`innerSpec_H`, for `K ≥ 1`).
 -/
 
 namespace SigabaNeo.ComponentMachines.ExpLUTSamp

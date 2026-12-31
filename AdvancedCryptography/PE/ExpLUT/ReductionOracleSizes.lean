@@ -78,12 +78,6 @@ theorem oenv_mb : C.oenv "mb" = 3 * (C.oenv "N" * C.oenv "K") + 408 * C.oenv "u"
 theorem oenv_fl : C.oenv "fl" = 16 * C.oenv "u" :=
   (sizeEnv_of_lookup (envOK_own C) C.κ (x := "fl") rfl).trans rfl
 
-theorem oenv_shB : C.oenv "shB" = 128 * C.oenv "u" * C.oenv "u" :=
-  (sizeEnv_of_lookup (envOK_own C) C.κ (x := "shB") rfl).trans rfl
-
-theorem oenv_bxB : C.oenv "bxB" = 256 * C.oenv "u" * C.oenv "u" :=
-  (sizeEnv_of_lookup (envOK_own C) C.κ (x := "bxB") rfl).trans rfl
-
 theorem oenv_C2 : C.oenv "C2" = 2 * C.oenv "K" :=
   (sizeEnv_of_lookup (envOK_own C) C.κ (x := "C2") rfl).trans rfl
 

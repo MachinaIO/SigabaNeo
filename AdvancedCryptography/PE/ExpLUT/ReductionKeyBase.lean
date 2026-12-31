@@ -64,8 +64,8 @@ theorem oe_KC : C.oenv "KC" = KC C.D := by rw [oenv_KC, oe_kL, oe_C2]
 
 /-- The own buffers of ring elements of the own algorithm `key`. -/
 inductive KB | mpk | ct | Zm | one | e10 | e01 | g0 | zero | Acur | Ak | Ar | Cm | Gc | Gt | Mid
-  | R | Rp | Rr | Tx | VA | VC | VG | VM | VY | Vr | aG | ck | coef | dz | g2 | gk | key | key2
-  | mj | mu | mu2 | r1 | sB | sv | tA | tR | tT | tg | tg2 | up | uu | yk | yk2 | zk
+  | R | Rp | Rr | Tx | VA | VC | VG | VM | VY | Vr | aG | ck | coef | g2 | gk | key
+  | mj | mu | mu2 | r1 | sB | sv | tA | tR | tT | tg | tg2 | up | yk | zk
   deriving DecidableEq
 
 /-- The name of a buffer. -/
@@ -75,11 +75,10 @@ def KB.name : KB → String
   | .Ar => "r.Ar" | .Cm => "r.Cm" | .Gc => "r.Gc" | .Gt => "r.Gt" | .Mid => "r.Mid" | .R => "r.R"
   | .Rp => "r.Rp" | .Rr => "r.Rr" | .Tx => "r.Tx" | .VA => "r.VA" | .VC => "r.VC" | .VG => "r.VG"
   | .VM => "r.VM" | .VY => "r.VY" | .Vr => "r.Vr" | .aG => "r.aG" | .ck => "r.ck"
-  | .coef => "r.coef" | .dz => "r.dz" | .g2 => "r.g2" | .gk => "r.gk" | .key => "r.key"
-  | .key2 => "r.key2" | .mj => "r.mj" | .mu => "r.mu" | .mu2 => "r.mu2" | .r1 => "r.r1"
+  | .coef => "r.coef" | .g2 => "r.g2" | .gk => "r.gk" | .key => "r.key"
+  | .mj => "r.mj" | .mu => "r.mu" | .mu2 => "r.mu2" | .r1 => "r.r1"
   | .sB => "r.sB" | .sv => "r.sv" | .tA => "r.tA" | .tR => "r.tR" | .tT => "r.tT" | .tg => "r.tg"
-  | .tg2 => "r.tg2" | .up => "r.up" | .uu => "r.uu" | .yk => "r.yk" | .yk2 => "r.yk2"
-  | .zk => "r.zk"
+  | .tg2 => "r.tg2" | .up => "r.up" | .yk => "r.yk" | .zk => "r.zk"
 
 /-- The number of ring elements of a buffer. -/
 def KB.len (D : Dims) (κ : ℕ) : KB → ℕ
@@ -88,10 +87,10 @@ def KB.len (D : Dims) (κ : ℕ) : KB → ℕ
   | .Cm => M4 D | .Gc => M4 D | .Gt => M4 D | .Mid => M4 D | .R => nR D | .Rp => nR D
   | .Rr => 2 ^ D.b * nR D | .Tx => nLp D | .VA => G4 D | .VC => G4 D | .VG => G4 D | .VM => G4 D
   | .VY => G4 D | .Vr => 2 ^ D.b * nV D | .aG => M4 D | .ck => C2 D | .coef => 2 ^ D.b
-  | .dz => 2 ^ D.b | .g2 => C2 D | .gk => 2 ^ D.b | .key => KC D | .key2 => KC D | .mj => 1
+  | .g2 => C2 D | .gk => 2 ^ D.b | .key => KC D | .mj => 1
   | .mu => 1 | .mu2 => 1 | .r1 => 1 | .sB => BC D | .sv => D.mb | .tA => M4 D | .tR => nR D
-  | .tT => nLp D | .tg => 2 ^ D.b | .tg2 => 2 ^ D.b | .up => C2 D | .uu => 2 ^ D.b * D.K
-  | .yk => 2 ^ D.b | .yk2 => 2 ^ D.b | .zk => 2 ^ D.b * D.K
+  | .tT => nLp D | .tg => 2 ^ D.b | .tg2 => 2 ^ D.b | .up => C2 D
+  | .yk => 2 ^ D.b | .zk => 2 ^ D.b * D.K
 
 theorem KB.name_inj {a b : KB} (h : a.name = b.name) : a = b := by
   cases a <;> cases b <;> first | rfl | (simp [KB.name] at h)
@@ -106,12 +105,11 @@ def KB.raw : KB → Size
   | .Rr => .mul (.mul "W" "nR") "N" | .Tx => .mul "nLp" "N" | .VA => .mul "G4" "N"
   | .VC => .mul "G4" "N" | .VG => .mul "G4" "N" | .VM => .mul "G4" "N" | .VY => .mul "G4" "N"
   | .Vr => .mul (.mul "W" "nV") "N" | .aG => .mul "M4" "N" | .ck => .mul "C2" "N"
-  | .coef => .mul "W" "N" | .dz => .mul "W" "N" | .g2 => .mul "C2" "N" | .gk => .mul "W" "N"
-  | .key => .mul "KC" "N" | .key2 => .mul "KC" "N" | .mj => "N" | .mu => "N" | .mu2 => "N"
+  | .coef => .mul "W" "N" | .g2 => .mul "C2" "N" | .gk => .mul "W" "N"
+  | .key => .mul "KC" "N" | .mj => "N" | .mu => "N" | .mu2 => "N"
   | .r1 => "N" | .sB => .mul "BC" "N" | .sv => .mul "mb" "N" | .tA => .mul "M4" "N"
   | .tR => .mul "nR" "N" | .tT => .mul "nLp" "N" | .tg => .mul "W" "N" | .tg2 => .mul "W" "N"
-  | .up => .mul "C2" "N" | .uu => .mul (.mul "W" "K") "N" | .yk => .mul "W" "N"
-  | .yk2 => .mul "W" "N" | .zk => .mul (.mul "W" "K") "N"
+  | .up => .mul "C2" "N" | .yk => .mul "W" "N" | .zk => .mul (.mul "W" "K") "N"
 
 set_option maxHeartbeats 4000000 in
 theorem ownL_kraw (b : KB) : ownL C b.name = b.raw.eval C.κ C.oenv := by

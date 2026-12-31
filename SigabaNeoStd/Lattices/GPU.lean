@@ -19,10 +19,13 @@ import SigabaNeoStd.Lattices.GPU.Circuit.Switching
 import SigabaNeoStd.Lattices.GPU.Circuit.Uniform
 import SigabaNeoStd.Lattices.GPU.Circuit.UniformLaw
 import SigabaNeoStd.Lattices.GPU.Circuit.WordOps
+import SigabaNeoStd.Lattices.GPU.Trapdoor
 
 /-! # CUDA implementations of lattice primitives
 
 Import an individual circuit module for a smaller proof closure. The
-CUDA catalog maps each supported shared IR identifier to the public certificate
-and, for randomized primitives, the equality of output distributions.
+catalog maps all 32 shared IR identifiers to the corresponding subcircuits
+and proofs. For the MP12 samplers it records the finite-tape agreements
+and the decoded launch sequences of the default profile.
+Each randomized operation also has an output distribution theorem.
 See `docs/GPU.md` for the launch models, codecs and replay procedure. -/

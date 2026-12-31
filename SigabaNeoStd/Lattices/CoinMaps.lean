@@ -14,6 +14,10 @@ namespace SigabaNeo.Lattices
 
 open Cslib Cslib.Probability
 
+/-- Least-significant bit first, as a number below `2^w`. -/
+def bitsEquiv (w : ℕ) : (Fin w → Bool) ≃ Fin (2 ^ w) :=
+  (Equiv.arrowCongr (Equiv.refl _) finTwoEquiv.symm).trans finFunctionFinEquiv
+
 theorem finEquiv_eq_cast : ∀ (n : ℕ) [NeZero n] (x : Fin n), ZMod.finEquiv n x = ((x : ℕ) : ZMod n)
   | 0, h, _ => (h.ne _ rfl).elim
   | m + 1, _, x => by
@@ -29,12 +33,11 @@ theorem uniform_bitsToZMod (K : ℕ) :
     (PMF.uniformOfFintype (Fin K → Bool)).map (bitsToZMod K) =
       PMF.uniformOfFintype (ZMod (2 ^ K)) := by
   have hK : NeZero (2 ^ K) := ⟨by positivity⟩
-  let e₁ : (Fin K → Bool) ≃ (Fin K → Fin 2) := Equiv.arrowCongr (Equiv.refl _) finTwoEquiv.symm
   let e₂ : Fin (2 ^ K) ≃ ZMod (2 ^ K) := (ZMod.finEquiv (2 ^ K)).toEquiv
-  let e : (Fin K → Bool) ≃ ZMod (2 ^ K) := (e₁.trans finFunctionFinEquiv).trans e₂
+  let e : (Fin K → Bool) ≃ ZMod (2 ^ K) := (bitsEquiv K).trans e₂
   have he : ∀ b, e b = bitsToZMod K b := by
     intro b
-    simp only [e, e₁, e₂, Equiv.trans_apply, bitsToZMod, RingEquiv.toEquiv_eq_coe,
+    simp only [e, bitsEquiv, e₂, Equiv.trans_apply, bitsToZMod, RingEquiv.toEquiv_eq_coe,
       RingEquiv.coe_toEquiv, finEquiv_eq_cast]
     congr 2
     congr 1

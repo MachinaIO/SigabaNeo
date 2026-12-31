@@ -5,36 +5,12 @@ import PE.ExpLUT.Regime
 import PE.GrowingBranchingPE
 
 /-!
-# Attribute hiding of ExpLUT
+# Bounds for the attribute-hiding reduction
 
-The requirement `attributeHiding` of `GrowingBranchingPE` at `growth(2 ^ κ)` for every family of
-implementations whose programs are those of `explut` (`IsExplut`), from
-
-* the run laws of `setup`, `keyGen`, `enc` and `Sim` (`SetupSpec`, `KeyGenSpec`, `EncSpec`,
-  `SimSpec` of `PE.ExpLUT.Spec`), which give the laws `Laws` of the game at every `κ ≥ 1`
-  (`Hide.laws_of_specs`), with the ideal key law `keyWI` for every public key;
-* the efficiency of the reduction in the form of the conclusion of `Red.heffC_of`: for every charge
-  of the adversary's queries, at every `κ ≥ 1`, every adversary within the budget `2^κ` has a circuit
-  realizing the simulated experiment `Red.simInstC` (oracle `Red.oracleR`, view `Red.redView`) on the
-  instance words `Bridge.enc` and costing at most `F κ ≤ 2^{28 κ}` times as much;
-* the premise: circular Ring-LWE at the regime `Regime.regime Sw` hard at `2^{32 κ}`
-  (`powTarget 28`).
-
-For an adversary admissible in both worlds and within the budget, the advantage is at most the
-statistical loss plus the gap of the circuit (`advantage_le` of `PE.ExpLUT.GameHybrid`, run on `redU`,
-`simInstC_eq`; the reduction's view from its coins is within `εunif (redCount κ)` of `red`,
-`redClose` from `PE.ExpLUT.HidingCoins`), so its square is at most twice the squared loss plus twice the gain of the circuit
-(`Hide.split_at`); the loss is eventually at most `2^{-κ}` (`Hide.eventually_loss_le`). The premise
-prices the gain at `T.bound (-η) κ / F κ ≥ 4 · 2^κ` per unit of cost of the adversary. An adversary
-over the budget pays the full target, since its squared advantage is at most `1`; an inadmissible
-one gains nothing (`decisionHard_of_split`).
-
-* `Hide.secure`: the requirement for `PredicateEncryption` at the universes and classes of
-  `GrowingBranchingPE`;
-* `Hide.attributeHiding`: the same for `GrowingBranchingPE`, in the form of the proof field of a
-  submission whose premises of `attributeHiding` are
-  `[premise.CircularRingLWE (Regime.regime Sw) Subst.identity (powTarget 28)]`;
-* `Hide.attributeHidingField`: the proof field itself, for a submission whose circuit is `explut`.
+The reduction uses the same circular Ring-LWE premise and adversary budget as
+the submission. The view sampled from finite coins is compared with the
+reduction game here. The two adaptive changes of the simulated and real
+key laws are accounted for in `MP12.KeySplit`.
 -/
 
 set_option linter.unusedSectionVars false
@@ -301,39 +277,6 @@ theorem redClose : RedClose := by
   push_cast
   ring
 
-/-- The experiment `gameV` against `A` on the instance `inst`, through `redU`. -/
-noncomputable abbrev gameI (κ : ℕ) (A : Program 3) (inst : Bridge.CInst (Dk κ)) :=
-  gameV (UK κ) (half (Dk κ)) (msgR (Dk κ)) (mpkWord (Dk κ)) (ctWord (Dk κ))
-    (keyOf (UK κ) (PK κ) (keyWI κ)) (authOf (UK κ) (PK κ)) (A.runOracle (pwOf κ))
-    fun x => redU κ (Predicate.attr x) inst
-
-/-- **The run the reduction realizes is the experiment at `redU`**: `oracleR` is the masked
-oracle (`runWith_oracleR`), and the secret `(x, cs)` is read through its view
-(`Generic.runWith_comap`). -/
-theorem simInstC_eq (κ : ℕ) (A : Program 3) (inst : Bridge.CInst (Dk κ)) :
-    Red.simInstC Sw κ Growing.width_pos (keyWI κ) A inst = (gameI κ A inst).map (outWord (UK κ)) := by
-  have h1 := runWith_oracleR (Red.specC Sw κ Growing.width_pos (keyWI κ) inst) Prod.fst
-    (fun x σ hσ => by
-      simp only [Red.specC, PMF.support_map, Set.mem_image] at hσ
-      obtain ⟨cs, -, rfl⟩ := hσ; rfl) (A.runOracle (pwOf κ))
-  unfold Red.simInstC gameI gameV
-  rw [h1]
-  have hspec : (Red.specC Sw κ Growing.width_pos (keyWI κ) inst).mask Prod.fst =
-      (specV (UK κ) (half (Dk κ)) (msgR (Dk κ)) (mpkWord (Dk κ)) (ctWord (Dk κ))
-        (keyOf (UK κ) (PK κ) (keyWI κ)) (authOf (UK κ) (PK κ))
-        fun x => redU κ (Predicate.attr x) inst).comap
-        (fun σ => (σ.1, Red.view Sw κ inst σ)) (Red.specC Sw κ Growing.width_pos (keyWI κ) inst).setup :=
-    rfl
-  have h2 := Generic.runWith_comap (specV (UK κ) (half (Dk κ)) (msgR (Dk κ)) (mpkWord (Dk κ))
-      (ctWord (Dk κ)) (keyOf (UK κ) (PK κ) (keyWI κ)) (authOf (UK κ) (PK κ))
-      fun x => redU κ (Predicate.attr x) inst) (fun σ => (σ.1, Red.view Sw κ inst σ))
-    (A.runOracle (pwOf κ)) (Red.specC Sw κ Growing.width_pos (keyWI κ) inst).setup (fun x => by
-      simp only [Red.specC, specV, redU, PMF.map_comp]
-      rfl)
-  rw [hspec, ← h2]
-  simp only [PMF.map_comp]
-  rfl
-
 instance (κ : ℕ) : Nonempty (Wb (Dk κ)) :=
   ⟨⟨0, by
     show 0 < mbar Sw κ
@@ -346,115 +289,6 @@ flooding (`eventually_loss_le`). -/
 noncomputable abbrev lossK (κ : ℕ) : ℝ≥0∞ :=
   statLoss (S := setting (Dk κ)) (Wb := Wb (Dk κ)) (Pos := Pos κ)
     (εunif Sw κ (setupCount κ) + εunif Sw κ (redCount κ)) (εunif Sw κ (simCount κ)) (εflD Sw κ)
-
-/-- **The reduction at one index**: with the laws of the game at `κ`, every adversary admissible in
-both worlds with a circuit realizing `simInstC` on the instance words splits. -/
-theorem split_at (κ : ℕ) {impl : AImpl} {E : Ext} (hE : E.advOps = 0)
-    (hL : Laws (UK κ) (PK κ) impl (simG κ) (pwOf κ) (mpkWord (Dk κ)) (mskWord (Dk κ))
-      (ctWord (Dk κ)) (setupWG κ) (keyWI κ) (encWG κ) (simWG κ))
-    (hfin : lossK κ ≠ ⊤) {c : Fin 3 × Bits → ℕ} {F : ℕ}
-    (hB : ∀ A : Program 3, A.costWith c ≤ 2 ^ κ → ∃ B : Program,
-      Red.RealizesC Sw κ Growing.width_pos (keyWI κ) A B ∧ B.cost ≤ F * A.costWith c) :
-    Split (ahGame (UK κ) (PK κ) impl (simG κ) (pwOf κ)) (pwOf κ) E c κ (lossK κ).toReal F
-      (CircularRingLWE ((Regime.regime Sw).params κ)).problem := by
-  intro A hA hc
-  obtain ⟨B, hBr, hBc⟩ := hB A hc
-  refine ⟨B, hBc, ?_⟩
-  have hBr' : ∀ inst, B.run (Bridge.enc (Dk κ) inst) = (gameI κ A inst).map (outWord (UK κ)) :=
-    fun inst => (hBr inst).trans (simInstC_eq κ A inst)
-  have hacc : ∀ D : PMF (Bridge.CInst (Dk κ)),
-      prob (D.bind fun inst => (gameI κ A inst).map (outWord (UK κ))) accepts =
-        prob (D.bind fun inst => gameI κ A inst) (guessOf (UK κ)) := by
-    intro D
-    rw [← PMF.map_bind, prob_map]
-    exact congrArg _ (funext fun o => accepts_outWord (UK κ) o)
-  have hgain : (CircularRingLWE ((Regime.regime Sw).params κ)).problem.gain B =
-      (prob ((circReal (setting (Dk κ)) (Wb (Dk κ)) (Jh (Dk κ)) (helperMap (Dk κ)) (χs Sw κ)
-          (χe Sw κ)).bind fun inst => gameI κ A inst) (guessOf (UK κ)) -
-        prob ((circUnif (setting (Dk κ)) (Wb (Dk κ)) (Jh (Dk κ))).bind fun inst => gameI κ A inst)
-          (guessOf (UK κ))) ^ 2 := by
-    change (B.acceptProb (CircularRingLWE.realLaw _) -
-      B.acceptProb (CircularRingLWE.idealLaw _)) ^ 2 = _
-    rw [Regime.realLaw_eq, Regime.idealLaw_eq, acceptProb_eq _ hBr', acceptProb_eq _ hBr',
-      hacc, hacc]
-  have h := advantage_le (V' := fun x inst => redU κ (Predicate.attr x) inst) hL hE hA
-    (close_setup κ) (fun _ => close_sim κ) (flood_at κ) (fun x inst => redClose κ _ inst) hfin
-  rw [hgain]
-  generalize advantage (ahGame (UK κ) (PK κ) impl (simG κ) (pwOf κ)) (pwOf κ) A E = a at h ⊢
-  have hs : 0 ≤ (lossK κ).toReal := ENNReal.toReal_nonneg
-  generalize (lossK κ).toReal = s at h hs ⊢
-  generalize prob _ (guessOf (UK κ)) - prob _ (guessOf (UK κ)) = d at h ⊢
-  have ha : a ^ 2 ≤ (s + |d|) ^ 2 := by
-    rw [← sq_abs a]; exact pow_le_pow_left₀ (abs_nonneg _) h 2
-  nlinarith [sq_abs d, sq_nonneg (s - |d|)]
-
-/-- **The efficiency hypothesis**: the conclusion of `Red.heffC_of` with the ideal key law
-`keyWI`. -/
-def Efficient : Prop :=
-  ∃ F : ℕ → ℕ, (∀ᶠ κ in atTop, F κ ≤ 2 ^ (28 * κ)) ∧
-    ∀ (ch : ℕ → Fin 3 × List Bool → ℕ) (κ : ℕ), 1 ≤ κ → ∀ A : Program 3,
-      A.costWith (ch κ) ≤ 2 ^ κ →
-      ∃ B : Program, Red.RealizesC Sw κ Growing.width_pos (keyWI κ) A B ∧
-        B.cost ≤ F κ * A.costWith (ch κ)
-
-/-- **Attribute hiding at `2^κ`** of every family of implementations of `explut`, for
-`PredicateEncryption` at the universes and classes of `GrowingBranchingPE`. -/
-theorem secure {impl : ℕ → AImpl} (himpl : IsExplut impl) (hs : SetupSpec) (hk : KeyGenSpec)
-    (he : EncSpec) (hsim : SimSpec) (heff : Efficient)
-    (hp : Hard (fun κ => (CircularRingLWE ((Regime.regime Sw).params κ)).problem)
-      (powTarget 28))
-    (I : ℕ → OracleImpl (Oracle.join []).ops) :
-    (PredicateEncryption (fun κ => (Growing.univ κ).Attr) (fun κ => (Growing.univ κ).Msg)
-      (fun κ => Growing.BranchingPrograms Growing.width Growing.width_pos κ) growth(2 ^ κ)
-      growth(2 ^ κ) []).prop PredicateEncryption.Req.attributeHiding (Oracle.join []) impl I := by
-  obtain ⟨F, hF, hB⟩ := heff
-  refine (attributeHiding_iff _ _ _ _ impl I).mpr ⟨fun κ => simG κ, decisionHard_of_split (stat := fun κ => (lossK κ).toReal) (F := F) ?_ ?_
-    (pow_target hF) hp⟩
-  · filter_upwards [eventually_loss_le, eventually_ge_atTop 1] with κ hl hκ
-    obtain ⟨t, rfl⟩ : ∃ t, κ = t + 1 := ⟨κ - 1, by omega⟩
-    have hfin : lossK (t + 1) ≠ ⊤ := ne_top_of_le_ne_top (ENNReal.inv_ne_top.mpr (by simp)) hl
-    exact split_at (t + 1) rfl (laws_of_specs himpl hs hk he hsim t) hfin
-      (hB (fun κ => Ext.advCost (Oracle.join []) κ) (t + 1) hκ)
-  · filter_upwards [eventually_loss_le, eventually_ge_atTop 2] with κ hl hκ
-    exact loss_small hκ hl
-
-open AdvancedCryptography.PE.BranchingProgram.Growing
-
-/-- **Attribute hiding of `GrowingBranchingPE`** for every family of implementations of `explut`,
-in the form of the proof field of `attributeHiding` in a submission whose premises of
-`attributeHiding` are `[premise.CircularRingLWE (Regime.regime Sw) Subst.identity (powTarget 28)]`. -/
-theorem attributeHiding {impl : ℕ → AImpl} (himpl : IsExplut impl) (hs : SetupSpec)
-    (hk : KeyGenSpec) (he : EncSpec) (hsim : SimSpec) (heff : Efficient)
-    (hd : ∀ d ∈ [GrowingBranchingPE.premise.CircularRingLWE (Regime.regime Sw) Subst.identity
-      (powTarget 28)], d.Holds)
-    (I : ℕ → OracleImpl (Oracle.join []).ops) :
-    GrowingBranchingPE.prop PredicateEncryption.Req.attributeHiding (Oracle.join []) impl I := by
-  have hp := (premise_holds_iff (Regime.regime Sw) Subst.identity (powTarget 28)).mp
-    (hd _ List.mem_cons_self)
-  simp only [Subst.eval_identity] at hp
-  show (PredicateEncryption (fun κ => (univ κ).Attr) (fun κ => (univ κ).Msg)
-      (fun κ => BranchingPrograms width width_pos κ) growth(2 ^ κ) growth(2 ^ κ) []).prop
-    PredicateEncryption.Req.attributeHiding (Oracle.join []) impl I
-  exact secure himpl hs hk he hsim heff hp I
-
-/-- **The requirement `attributeHiding`** of a submission whose circuit is `explut`, which uses no
-oracle and whose premises of `attributeHiding` are
-`[premise.CircularRingLWE (Regime.regime Sw) Subst.identity (powTarget 28)]`, as the proof field
-of `sigaba submission` takes it. -/
-theorem attributeHidingField (u : Submission GrowingBranchingPE GrowingBranchingPE.registry)
-    (hg : u.circuit = explut) (hu : u.uses = [])
-    (hdeps : u.deps PredicateEncryption.Req.attributeHiding =
-      [GrowingBranchingPE.premise.CircularRingLWE (Regime.regime Sw) Subst.identity
-        (powTarget 28)])
-    (hs : SetupSpec) (hk : KeyGenSpec) (he : EncSpec) (hsim : SimSpec)
-    (heff : Efficient) : Proves u PredicateEncryption.Req.attributeHiding := by
-  obtain ⟨us, gr, dp, paper, circuits⟩ := u
-  simp only at hg hu hdeps
-  subst hg hu
-  intro h hd I _
-  exact attributeHiding (impl := Submission.impl ⟨[], explut, dp, paper, circuits⟩ h) (fun _ _ => rfl) hs hk he hsim
-    heff (fun d hdm => hd d (show d ∈ dp PredicateEncryption.Req.attributeHiding from
-      hdeps ▸ hdm)) I
 
 end Hide
 

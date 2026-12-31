@@ -115,7 +115,7 @@ theorem cbd {q : ℕ} [NeZero q] (η : ℕ) : BitLaw (ModuleLWE.coeffLaw q (.cbd
 
 /-- The uniform law on `{0, …, 2^w − 1}`: `w` bits. -/
 theorem uniform_fin_pow (w : ℕ) : BitLaw (PMF.uniformOfFintype (Fin (2 ^ w))) w :=
-  uniform_equiv w ((Equiv.arrowCongr (Equiv.refl _) finTwoEquiv.symm).trans finFunctionFinEquiv)
+  uniform_equiv w (bitsEquiv w)
 
 /-- Uniform functions from a finite type to a bit law's uniform type. -/
 theorem uniform_fun {ι α : Type} [Fintype ι] [DecidableEq ι] [Fintype α] [Nonempty α] {m : ℕ}

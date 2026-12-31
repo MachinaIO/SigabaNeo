@@ -216,7 +216,9 @@ other packed destinations (S:19615–20436), in registers of the types' width or
 * between one floating-point type of `.dtype`'s, `.f16`, `.bf16`, `.f32` or `.f64`, with an integer rounding modifier,
   the source rounded to an integral value in the mode it names (`.rni` as `.rn`, …; S:19972–19994, S:20078–20080), with
   `.ftz` and `.sat` (`AluOp.flt`, `Float.Arith.rint`);
-* from a floating-point type to an integer one, any value of the register's width (`Instr.havoc`, D-FL);
+* from a scalar floating-point type to `.s64`, rounding to an integer and clamping to the signed range
+  (`AluOp.fcvtS64`). Other floating-point to integer conversions give any value of the register's width
+  (`Instr.havoc`, D-FL);
 * to or from `.ue8m0x2`, `cvtUe8m0`;
 * in `.rs`, `cvtRs`.
 
@@ -262,7 +264,11 @@ def cvt : Form := do
   let srcT := fun (o : Opd) => do srcS (st.at (max st.width ((← regBits o).getD 0))) o
   let a ← srcT aO
   match dt.shape, st.shape, bO with
-  | none, some _, none => pure (.ins [.havoc rw d [a]])
+  | none, some (f, k), none =>
+    if dt == .s 64 && rw == 64 && k == 1 then
+      if let some (m, true) := rd then
+        return .ins [.alu (.fcvtS64 f m ftz) d [a]]
+    pure (.ins [.havoc rw d [a]])
   | none, none, none =>
     if rd.isSome || sat then throw "cvt not in the layer"
     let (dw, sw, sg) := (dt.width, st.width, st.signed)

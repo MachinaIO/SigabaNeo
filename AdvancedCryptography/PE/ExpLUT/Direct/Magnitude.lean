@@ -1,5 +1,4 @@
 import PE.ExpLUT.Direct.Ports
-import PE.ExpLUT.Impl.RingInBoxMath
 
 /-! Centered magnitude and the decoder's exact threshold, including
 a missing constant coefficient and the two degenerate word widths. -/
@@ -58,9 +57,13 @@ theorem mag_bit (h : Raw x 0 a) (hi : i < k) :
 
 theorem mag_bound (hk : 0 < k) (a : Z k) : zabs a < 2^(k-1) := by
   have := nz hk
-  have e := InBoxTM.zabs_eq k a.val hk ((ZMod.val_lt a).trans (width k))
-  rw [ZMod.natCast_zmod_val] at e
-  exact e.1.symm ▸ e.2
+  have h := ZMod.natAbs_valMinAbs_le a
+  have e : Q k = 2^(k-1)*2-1 := by
+    unfold Q
+    rw [← Nat.pow_succ, show (k-1).succ = k by omega]
+  have hp := Nat.two_pow_pos (k-1)
+  unfold zabs
+  omega
 
 theorem mag_lt (hk : 0 < k) (a : Z k) : zabs a < 2^k :=
   (mag_bound hk a).trans_le (Nat.pow_le_pow_right (by decide) (by omega))

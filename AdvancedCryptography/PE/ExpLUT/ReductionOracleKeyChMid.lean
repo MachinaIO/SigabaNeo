@@ -103,18 +103,18 @@ macro "kc_arith" : tactic =>
 macro "kc_safe" : tactic => `(tactic| (
   simp only [SafeAll, Safe, List.map_cons, List.map_nil, Size.eval, outShape_RAdd, outShape_RSub,
     outShape_MatMulT, outShape_VecMat, outShape_Aut, outShape_GInvT, outShape_GDec, outShape_ScaleG,
-    outShape_MonoMul, outShape_EncBit, outShape_LutCoefs, outShape_Decode, outShape_InBox,
-    outShape_Mask, outShape_SampleBox, outShape_Pack, outShape_Unpack, outShape_Frame,
+    outShape_MonoMul, outShape_EncBit, outShape_LutCoefs, outShape_Decode,
+    outShape_Mask, outShape_SampleGaussian, outShape_Pack, outShape_Unpack, outShape_Frame,
     outShape_Const, outShape_RotBlocks, outShape_Field, outShape_TableParse, outShape_BPRun,
     true_and, and_true,
     noBufVar_oimp]
   simp (config := {decide := true}) only [Arch.RAdd, Arch.RSub, Arch.MatMulT, Arch.VecMat,
     Arch.Aut, Arch.GInvT, Arch.GDec, Arch.ScaleG, Arch.MonoMul, Arch.EncBit, Arch.LutCoefs,
-    Arch.Decode, Arch.InBox, Arch.Mask, Arch.SampleBox, Arch.Pack, Arch.Unpack, Arch.Frame,
+    Arch.Decode, Arch.Mask, Arch.SampleGaussian, Arch.Pack, Arch.Unpack, Arch.Frame,
     Arch.Const, Arch.RotBlocks, Arch.Field, Arch.TableParse, BPRun,
     List.length_cons, List.length_nil, List.zip_cons_cons, List.zip_nil_left, List.mem_cons,
     List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, InOK, OutOK, MoveOK, OneOK, bufOK_some,
-    ob_Acur, ob_Ak, ob_Ar, ob_Cm, ob_Gc, ob_Gt, ob_Kn, ob_Mid, ob_R, ob_Rp, ob_Rr, ob_Tx, ob_VA, ob_VC, ob_VG, ob_VM, ob_VY, ob_Vr, ob_Zm, ob_aG, ob_al, ob_ans, ob_bok, ob_ck, ob_coef, ob_ct, ob_dz, ob_e01, ob_e10, ob_g0, ob_g2, ob_gk, ob_key, ob_key2, ob_mj, ob_mode, ob_mpk, ob_mu, ob_mu2, ob_one, ob_out, ob_q, ob_ql, ob_r1, ob_sB, ob_sel, ob_sv, ob_tA, ob_tR, ob_tT, ob_tab, ob_tg, ob_tg2, ob_tok, ob_up, ob_ust, ob_uu, ob_vok, ob_xb, ob_yk, ob_yk2, ob_zbit, ob_zero, ob_zk, ob_zst, ob_zw,
+    ob_Acur, ob_Ak, ob_Ar, ob_Cm, ob_Gc, ob_Gt, ob_Kn, ob_Mid, ob_R, ob_Rp, ob_Rr, ob_Tx, ob_VA, ob_VC, ob_VG, ob_VM, ob_VY, ob_Vr, ob_Zm, ob_aG, ob_al, ob_ans, ob_ck, ob_coef, ob_ct, ob_e01, ob_e10, ob_g0, ob_g2, ob_gk, ob_key, ob_mj, ob_mode, ob_mpk, ob_mu, ob_mu2, ob_one, ob_out, ob_q, ob_ql, ob_r1, ob_sB, ob_sel, ob_sv, ob_tA, ob_tR, ob_tT, ob_tab, ob_tg, ob_tg2, ob_up, ob_ust, ob_vok, ob_xb, ob_yk, ob_zbit, ob_zero, ob_zk, ob_zst, ob_zw,
     Component.env, Arch.lookup_cons_ite, Arch.pt, Index.eval, List.sum_nil, List.sum_cons, Size.eval,
     List.map_nil, List.map_cons, zero_add, add_zero, ite_true, ite_false, Arch.getD_some_sf,
     List.lookup_nil, le_refl, true_and, and_true, implies_true, Nat.mul_one, Nat.one_mul, bindVar]
