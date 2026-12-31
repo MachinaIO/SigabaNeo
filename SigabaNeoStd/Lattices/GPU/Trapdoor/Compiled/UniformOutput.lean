@@ -12,9 +12,10 @@ open Lachesis Lachesis.Front Lachesis.Exec
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
+open KeyLayout
 open Maximum SigabaNeo.Lattices.Trapdoor.MP12.Stream
 
-variable {key coins : Buffer} {f : Tape} {heap : List Alloc} {i : ℕ} {T : Type}
+variable {w : ℕ} {key coins : Buffer} {f : Tape} {heap : List Alloc} {i : ℕ} {T : Type}
   {P : Machine T} {t : T}
 
 theorem contribution_zero (g : ℕ → ℕ) (i : ℕ) :
@@ -33,9 +34,9 @@ theorem missing_zero {q : ℕ} (v : Option (Fin q)) : missing v = 0 ↔ v.isSome
   cases v <;> simp [missing]
 
 theorem exhausted (f : Tape) :
-    limit f = 0 ↔ (∀ j < 139264, (left f j).isSome) ∧
-      (∀ j < 4317184, (secret f j).isSome) := by
-  have he : limit f = 0 ↔ ∀ t : Id, damage f (first t) = 0 := by
+    limit w f = 0 ↔ (∀ j < 139264, (left f j).isSome) ∧
+      (∀ j < shortCount w, (secret f j).isSome) := by
+  have he : limit w f = 0 ↔ ∀ t : Id w, damage f (first t) = 0 := by
     unfold limit
     split <;> simp_all
   rw [he]
@@ -43,12 +44,12 @@ theorem exhausted (f : Tape) :
   · intro all
     constructor
     · intro j hj
-      obtain ⟨t,lo,hi⟩ := covers (i := j) (by omega)
+      obtain ⟨t,lo,hi⟩ := covers (w := w) (i := j) (by omega)
       have ok := all t
       rw [damage,ite_eq_left (by omega : first t < 139264),contribution_zero] at ok
       exact (missing_zero _).mp (ok _ lo hi)
     · intro j hj
-      obtain ⟨t,lo,hi⟩ := covers (i := 139264+j) (by omega)
+      obtain ⟨t,lo,hi⟩ := covers (w := w) (i := 139264+j) (by omega)
       have ok := all t
       have ha : first t%4 = 0 := Nat.mul_mod_left _ _
       rw [damage,ite_eq_right (by omega : ¬first t < 139264),contribution_zero] at ok
@@ -61,38 +62,39 @@ theorem exhausted (f : Tape) :
     · exact (missing_zero _).mpr (pub _ (by omega))
     · exact (missing_zero _).mpr (sec _ (by omega))
 
-def fills (key : Buffer) (f : Tape) (m : Mem) :=
-  key.initialized m 4 10789906 (limit f) ∧
+def fills (w : ℕ) (key : Buffer) (f : Tape) (m : Mem) :=
+  key.initialized m 4 (flagIndex w) (limit w f) ∧
   (∀ j < 139264, key.initialized m 4 (16400+j) (result (left f j)).val) ∧
-  ∀ j < 4317184, let v := result (secret f j)
-    key.initialized m 4 (187408+j) (short 2013265921 v) ∧
-    key.initialized m 4 (4504592+j) (short 1811939329 v)
+  ∀ j < shortCount w, let v := result (secret f j)
+    key.initialized m 4 (secretLo w+j) (short 2013265921 v) ∧
+    key.initialized m 4 (secretHi w+j) (short 1811939329 v)
 
-theorem read {m : Mem} (h : ∀ t l, writes key t l → m l = key.image 4 (values f) l)
-    (t : Id) (ha : assigned (first t) i) (hv : values f i < 2^32) :
-    key.initialized m 4 i (values f i) := by
-  exact Buffer.readImage hv fun l a => h t l ((hit a).mpr ha)
+theorem read {m : Mem} (h : ∀ t l, writes (w := w) key t l → m l = key.image 4 (values w f) l)
+    (t : Id w) (ha : assigned w (first t) i) (hv : values w f i < 2^32) :
+    key.initialized m 4 i (values w f i) := by
+  exact Buffer.readImage hv fun l a => h t l ((hit (w := w) a).mpr ha)
 
-theorem filled {m : Mem} (st : (status key).Has m (limit f))
-    (h : ∀ t l, writes key t l → m l = key.image 4 (values f) l) : fills key f m := by
+theorem filled {m : Mem} (st : (status w key).Has m (limit w f))
+    (h : ∀ t l, writes (w := w) key t l → m l = key.image 4 (values w f) l) : fills w key f m := by
+  have := offsets w
   refine ⟨(Buffer.maximum_has _ _).mp st,?_,?_⟩
   · intro j hj
-    obtain ⟨t,ht⟩ := covers (i := j) (by omega)
-    have val : values f (16400+j) = (result (left f j)).val := by
-      rw [values,ite_eq_left (by omega : 16400+j < 187408),Nat.add_sub_cancel_left]
+    obtain ⟨t,ht⟩ := covers (w := w) (i := j) (by omega)
+    have val : values w f (16400+j) = (result (left f j)).val := by
+      rw [values,ite_eq_left (by omega : 16400+j < secretLo w),Nat.add_sub_cancel_left]
     rw [← val]
     exact read h t ((extent t ht).1 hj) (by rw [val]; have := (result (left f j)).isLt;omega)
   · intro j hj
-    obtain ⟨t,ht⟩ := covers (i := 139264+j) (by omega)
+    obtain ⟨t,ht⟩ := covers (w := w) (i := 139264+j) (by omega)
     obtain ⟨lo,hi⟩ := (extent t ht).2 (by omega)
-    rw [show 48144+(139264+j) = 187408+j by omega] at lo
-    rw [show 4365328+(139264+j) = 4504592+j by omega] at hi
-    have low : values f (187408+j) = short 2013265921 (result (secret f j)) := by
-      rw [values,ite_eq_right (by omega : ¬187408+j < 187408),
-        ite_eq_left (by omega : 187408+j < 4504592),Nat.add_sub_cancel_left]
-    have high : values f (4504592+j) = short 1811939329 (result (secret f j)) := by
-      rw [values,ite_eq_right (by omega : ¬4504592+j < 187408),
-        ite_eq_right (by omega : ¬4504592+j < 4504592),Nat.add_sub_cancel_left]
+    rw [show (16400+1024*w)+(139264+j) = secretLo w+j by omega] at lo
+    rw [show (16400+140288*w)+(139264+j) = secretHi w+j by omega] at hi
+    have low : values w f (secretLo w+j) = short 2013265921 (result (secret f j)) := by
+      rw [values,ite_eq_right (by omega : ¬secretLo w+j < secretLo w),
+        ite_eq_left (by omega : secretLo w+j < secretHi w),Nat.add_sub_cancel_left]
+    have high : values w f (secretHi w+j) = short 1811939329 (result (secret f j)) := by
+      rw [values,ite_eq_right (by omega : ¬secretHi w+j < secretLo w),
+        ite_eq_right (by omega : ¬secretHi w+j < secretHi w),Nat.add_sub_cancel_left]
     dsimp only
     rw [← low,← high]
     exact ⟨read h t lo (by rw [low];unfold short Recovery.residue Recovery.u32;split <;> omega),

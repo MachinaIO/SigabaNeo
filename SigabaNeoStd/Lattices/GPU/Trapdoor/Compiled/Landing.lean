@@ -78,38 +78,6 @@ theorem gather (a : UInt64) : Gather norm_v_kernel.body ports [(1,a)] where
 
 end NormV
 
-namespace Norm
-
-def ports : Ports :=
-  ⟨5,pair 30 8 7,pair 132 137 141,pair 152 154 155,⟨204,152,none,[]⟩,146,151,153⟩
-
-theorem scatter (a : UInt64) : Scatter norm_kernel.body ports [(4,a)] where
-  source := rfl
-  sink := rfl
-  tree _ := path (first _ _)
-  test _ _ := ⟨rfl,fun _ _ _ _ => ⟨rfl,rfl,rfl,rfl,rfl,trivial⟩⟩
-  branch := rfl
-  skip _ _ _ := ⟨rfl,rfl,trivial⟩
-  len := rfl
-  save _ _ _ _ _ _ wr := ⟨wr,⟨rfl,rfl,trivial⟩⟩
-  sync := rfl
-
-theorem gather (a : UInt64) : Gather norm_kernel.body ports [(4,a)] where
-  source := rfl
-  sink := rfl
-  tree := path (second _ _)
-  warp _ := ⟨rfl,fun _ _ _ _ => ⟨rfl,rfl,rfl,rfl,trivial⟩⟩
-  done := rfl
-  target _ _ := ⟨rfl,rfl,rfl,trivial⟩
-  lane _ := ⟨rfl,fun _ _ _ _ => ⟨rfl,rfl,rfl,rfl,rfl,trivial⟩⟩
-  zero := rfl
-  empty _ _ := ⟨rfl,rfl,rfl,rfl,trivial⟩
-  len := rfl
-  next := rfl
-  fetch _ _ _ _ _ _ rd := ⟨rfl,rd,⟨rfl,rfl,rfl,rfl,trivial⟩⟩
-
-end Norm
-
 namespace DecisionFirst
 
 def ports : Ports :=

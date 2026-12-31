@@ -84,49 +84,112 @@ def nvcc(arch, base, digits):
     return cmd
 
 
-def check_entries(ptx, base, arch, tmp, write):
-    # Include any reachable device functions in the checked entry artifact.
-    from check_gpu import ROOT as catalog, extract_entry, read_catalog, sampler_entries
+def compile_ptx(tmp, arch, base, digits):
+    path = tmp / f"mp12-{base}-{digits}.ptx"
+    cmd = nvcc(arch, base, digits) + ["-ptx", "mp12.cu", "-o", str(path)]
+    subprocess.run(cmd, cwd=HERE, env=dict(os.environ, TMPDIR=str(tmp)), check=True)
+    return path
 
-    names = {2: sorted(sampler_entries(read_catalog(catalog))), 256: ("combine",)}
+
+def isolate(ptx, name, arch, tmp):
+    # Include all reachable device functions in the checked entry.
+    from check_gpu import extract_entry
+
     templates = {
         "ntt_forward": "raw_ntt_blocked_kernelILb1E",
         "ntt_inverse": "raw_ntt_blocked_kernelILb0E",
         "decision_first": "decision_kernelILb1E",
         "decision_refill": "decision_kernelILb0E",
     }
-    for name in names.get(base, ()):
-        symbol = templates.get(name, name + "_kernel")
-        entries = re.findall(rb"^\.visible \.entry (\w+" + symbol.encode() + rb"\w*)\(", ptx, re.M)
-        if len(entries) != 1:
-            raise ValueError(f"expected a single {name} kernel")
-        data = extract_entry(ptx, entries[0].decode())
-        isolated = tmp / f"{name}.ptx"
-        isolated.write_bytes(data)
-        subprocess.run(["ptxas", f"-arch={arch}", isolated, "-o",
-                        isolated.with_suffix(".cubin")], check=True)
-        literal = HERE / "generated" / isolated.name
-        if write:
-            literal.parent.mkdir(exist_ok=True)
-            if not literal.exists() or literal.read_bytes() != data:
-                literal.write_bytes(data)
-        elif data != literal.read_bytes():
-            raise ValueError(f"{literal.name} differs from the compiled kernel")
-        print(f"Checked sm_89 entry {entries[0].decode()}", flush=True)
+    symbol = templates.get(name, name + "_kernel")
+    entries = re.findall(rb"^\.visible \.entry (\w+" + re.escape(symbol.encode()) + rb"\w*)\(", ptx, re.M)
+    if len(entries) != 1:
+        raise ValueError(f"expected a single {name} kernel")
+    symbol = entries[0].decode()
+    isolated = tmp / f"{name}.ptx"
+    isolated.write_bytes(extract_entry(ptx, symbol))
+    subprocess.run(["ptxas", f"-arch={arch}", isolated, "-o",
+                    isolated.with_suffix(".cubin")], check=True)
+    return symbol, isolated
 
 
-def decode_ptx(tmp, arch, write):
-    # Also decode every entry in the complete production module.
-    sys.path.insert(0, str(HERE.parents[1] / "cuda"))
-    for base, digits in [(2, None), (3, 22), (256, None), (4294967295, 60)]:
-        path = tmp / f"mp12-{base}.ptx"
-        cmd = nvcc(arch, base, digits) + ["-ptx", "mp12.cu", "-o", str(path)]
-        subprocess.run(cmd, cwd=HERE, check=True)
+def literals(manifest):
+    """Map each selected build to its catalog artifacts, including compiler variants."""
+    from check_gpu import sampler_entries
+
+    files = HERE / "generated"
+    result = {(2, 31): {name: (name, files / f"{name}.ptx")
+                        for name in sorted(sampler_entries(manifest))},
+              (256, 4): {"combine": ("combine", files / "combine.ptx")}}
+    for row in manifest["proofs"]["shared"].values():
+        for v in row.get("compiled", {}).get("variants", []):
+            base, digits, name = v["base"], v["digits"], v["entry"]
+            path = files / "profiles" / f"{base}-{digits}" / f"{name}.ptx"
+            result.setdefault((base, digits), {})[name] = v["stem"], path
+    return result
+
+
+def decode_ptx(tmp, arch, write, manifest):
+    fixtures = literals(manifest)
+    profiles = list(fixtures)
+    if not write:
+        profiles.append((4294967295, 60))
+    for base, digits in profiles:
+        path = compile_ptx(tmp, arch, base, digits)
         if arch == "sm_89":
-            check_entries(path.read_bytes(), base, arch, tmp, write)
+            ptx = path.read_bytes()
+            for name, (_, literal) in fixtures.get((base, digits), {}).items():
+                symbol, isolated = isolate(ptx, name, arch, tmp)
+                data = isolated.read_bytes()
+                if write:
+                    literal.parent.mkdir(parents=True, exist_ok=True)
+                    if not literal.exists() or literal.read_bytes() != data:
+                        literal.write_bytes(data)
+                elif data != literal.read_bytes():
+                    raise ValueError(f"{literal} differs from the compiled kernel")
+                print(f"Checked sm_89 entry {symbol} at {base}/{digits}", flush=True)
         if not write:
             subprocess.run(["lake", "env", "lean", "--run", "tests/MP12.lean",
                             "--ptx", path], cwd=ROOT, check=True)
+
+
+def certify_key(tmp, arch, base, digits, manifest):
+    """Prove that this build selects exactly the bodies of Keygen.trapdoor."""
+    ptx = compile_ptx(tmp, arch, base, digits).read_bytes()
+    known = literals(manifest)
+    program = manifest["proofs"]["shared"]["mxx.trapdoor_sample"]["compiled"]
+    proofs, args = [], []
+    source = ["""import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.KeyGeneration
+namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Selected
+open PtxSym SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front
+set_option maxHeartbeats 24000000
+set_option maxRecDepth 200000
+set_option cbv.maxSteps 30000000
+attribute [local cbv_eval] commasStep
+"""]
+    for name in program["entries"]:
+        symbol, isolated = isolate(ptx, name, arch, tmp)
+        data = isolated.read_bytes()
+        prefix = "built_" + name
+        args.append(prefix + "Art")
+        source.append(f'def {prefix}Text : String := include_str "{isolated.name}"')
+        source.append(f'def {prefix}Art : Artifact := ⟨"{symbol}", {prefix}Text.toUTF8⟩')
+        # Even a reused proof must typecheck against the new symbol and bytes.
+        for variants in known.values():
+            if name in variants and variants[name][1].read_bytes() == data:
+                stem = variants[name][0]
+                break
+        else:
+            stem = prefix
+            source.append(f'certify_ptx {stem} from {prefix}Text entry "{symbol}" stage "all" 1 native_args')
+        proofs.append(stem + "_ptx_decoded")
+    source.append(f"theorem checked : Keygen.Decoded {base} {digits} {' '.join(args)} :=")
+    source.append("  ⟨" + ",\n   ".join(proofs) + "⟩")
+    source.append("end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Selected")
+    proof = tmp / "Selected.lean"
+    proof.write_text("\n".join(source) + "\n")
+    subprocess.run(["lake", "env", "lean", proof], cwd=ROOT, check=True)
+    print(f"Proved all TrapGen entry identities (base {base}, digits {digits})", flush=True)
 
 
 def reject_invalid_profiles(tmp, arch):
@@ -167,14 +230,20 @@ def main():
     parser.add_argument("--mxx", type=Path, help="compare NTT and matrix code with mxx")
     parser.add_argument("--lean", action="store_true", help="check host results and any device comparisons against Lean")
     parser.add_argument("--ptx", action="store_true", help="compile and decode MP12 kernels in Lean")
+    parser.add_argument("--certify-key", type=int, nargs=2, metavar=("BASE", "DIGITS"),
+                        help="prove the specialized sm_89 TrapGen entries against the execution theorem")
     parser.add_argument("--write-entries", action="store_true",
                         help="regenerate the sm_89 entry literals used by Lean with CUDA 13.1")
     parser.add_argument("--device", action="store_true", help="also build and run CUDA tests")
     parser.add_argument("--arch", default="sm_89", help="nvcc GPU architecture")
     parser.add_argument("--samples", type=int, default=3, help="samples per device profile")
     args = parser.parse_args()
-    if args.write_entries and args.arch != "sm_89":
+    if (args.write_entries or args.certify_key) and args.arch != "sm_89":
         parser.error("entry literals require --arch sm_89")
+    if args.certify_key:
+        base, digits = args.certify_key
+        if not (2 <= base < 2**32 and 1 <= digits <= 60 and base**digits >= 2013265921):
+            parser.error("invalid radix or digit count for TrapGen")
     if args.samples < 1:
         parser.error("--samples must be positive")
     if args.mxx:
@@ -182,8 +251,14 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         tmp = Path(directory)
         fixed(tmp, args.lean)
-        if args.ptx or args.write_entries:
-            decode_ptx(tmp, args.arch, args.write_entries)
+        if args.ptx or args.write_entries or args.certify_key:
+            sys.path.insert(0, str(HERE.parents[1] / "cuda"))
+            from check_gpu import ROOT as catalog, read_catalog
+            manifest = read_catalog(catalog)
+            if args.ptx or args.write_entries:
+                decode_ptx(tmp, args.arch, args.write_entries, manifest)
+            if args.certify_key:
+                certify_key(tmp, args.arch, *args.certify_key, manifest)
         if args.ptx:
             reject_invalid_profiles(tmp, args.arch)
         if args.device:

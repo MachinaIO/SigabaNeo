@@ -206,6 +206,12 @@ def proof_index(manifest):
                 require(program["readbackLaw"] == ns + ".distribution", name)
                 kernels = program["entries"]
                 require(kernels and len(kernels) == len(set(kernels)), name)
+                variants = program.get("variants", [])
+                require(len({v["stem"] for v in variants}) == len(variants), name)
+                for v in variants:
+                    require(v["entry"] in kernels and re.fullmatch(r"[a-z][a-z0-9_]*", v["stem"]), name)
+                    require(2 <= v["base"] < 2**32 and 1 <= v["digits"] <= 60 and
+                            v["base"]**v["digits"] >= 2013265921, name)
                 stem = "Trapdoor." + parts[0] + "Sample"
                 require(proof["agreement"] == stem + "_correct", name)
             else:

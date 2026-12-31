@@ -9,22 +9,24 @@ open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
 set_option maxRecDepth 8192
-set_option maxHeartbeats 420000
+set_option maxHeartbeats 1400000
 
-open Recovery
+open Recovery KeyLayout
+
+variable {w : ℕ}
 
 open Maximum
 
 variable {key : Buffer} {heap : List Alloc} {f : Data}
 
-theorem endBlock (h : Input key heap f) (ok : limit f < 17683185666) (c : Group) :
-    Update (n := 31*1*1) (machine key heap) ports c (keep key) (terms f c)
-      (memory key f) (bound key) (request f) := by
+theorem endBlock (h : Input w key heap f) (ok : limit w f < threshold w) (c : Group w) :
+    Update (n := w*1*1) (machine w key heap) ports c (keep key) (terms w f c)
+      (memory w key f) (bound w key) (request (w := w) f) := by
   intro t ht s z hs hz
-  change Id at t
-  let P := machine key heap
-  let m := memory key f
-  have dev := layout key heap
+  change Id w at t
+  let P := machine w key heap
+  let m := memory w key f
+  have dev := layout (w := w) key heap
   have hc := dev.code t
   have hw := dev.window t
   obtain ⟨a,flag,ha⟩ := straight (P := P) (t := t) (R := blank) (M := m) (N := m)
@@ -36,10 +38,12 @@ theorem endBlock (h : Input key heap f) (ok : limit f < 17683185666) (c : Group)
   unfold request
   by_cases e : t.2.val = 0
   · rw [ite_eq_left e]
-    have lim : total f t.1 < 17683185666 :=
-      lt_of_le_of_lt (Finset.le_sup (f := total f) (Finset.mem_univ t.1)) ok
-    have val : lo z = total f t.1 := by
-      rw [hz e,total_eq]
+    have lim : total (w := w) f t.1 < threshold w :=
+      lt_of_le_of_lt (Finset.le_sup (f := total (w := w) f) (Finset.mem_univ t.1)) ok
+    have val : lo z = total (w := w) f t.1 := by
+      rw [hz e,total_eq h.width]
+      have := sizes w
+      have := h.width
       unfold lo
       omega
     rw [ite_eq_left e,val] at ha
@@ -54,10 +58,10 @@ theorem endBlock (h : Input key heap f) (ok : limit f < 17683185666) (c : Group)
     obtain ⟨_,go,done⟩ := stop (flag.before step) hb hc rfl
     exact .plain go done
 
-def writes (key : Buffer) (l : Loc) := modified (payload key) l ∨ (bound key).owns l
+def writes (w : ℕ) (key : Buffer) (l : Loc) := modified (payload (w := w) key) l ∨ (bound w key).owns l
 
-theorem distinctBound (key : Buffer) (l : Loc) (a : (bound key).owns l) :
-    ¬(argsOnly l ∨ modified (payload key) l) := by
+theorem distinctBound (key : Buffer) (l : Loc) (a : (bound w key).owns l) :
+    ¬(argsOnly l ∨ modified (payload (w := w) key) l) := by
   rintro (e | ⟨c,⟨t,_,h⟩|area⟩)
   · obtain ⟨_,_,rfl⟩ := (Buffer.maximum_owns _).mp a
     exact e
@@ -65,12 +69,12 @@ theorem distinctBound (key : Buffer) (l : Loc) (a : (bound key).owns l) :
   · obtain ⟨_,_,rfl⟩ := (Buffer.maximum_owns _).mp a
     exact no_heap area rfl
 
-theorem execute (h : Input key heap f) (ok : limit f < 17683185666) :
-    Maximum.Executes (machine key heap) (writes key)
-      (fun y => (bound key).Has y.mem (limit f) ∧
-        ∀ l, modified (payload key) l → y.mem l = memory key f l) :=
-  Sum.maximum (n := 31*1*1) (v := terms f) (layout key heap) (scatter _) (gather _)
+theorem execute (h : Input w key heap f) (ok : limit w f < threshold w) :
+    Maximum.Executes (machine w key heap) (writes w key)
+      (fun y => (bound w key).Has y.mem (limit w f) ∧
+        ∀ l, modified (payload (w := w) key) l → y.mem l = memory w key f l) :=
+  Sum.maximum (n := w*1*1) (v := terms w f) (layout (w := w) key heap) (scatter w _) (gather w _)
     (privateData key) (distinctBound key) (beginBlock h) (fun _ => installed _ _ _)
-    (endBlock h ok) ((Buffer.maximum_has _ _).mpr h.initial) (upper f) (attained f)
+    (endBlock h ok) ((Buffer.maximum_has _ _).mpr h.initial) (upper f) (attained h.positive f)
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Norm

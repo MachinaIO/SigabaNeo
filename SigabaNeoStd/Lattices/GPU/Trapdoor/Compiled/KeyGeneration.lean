@@ -25,12 +25,12 @@ open Maximum (touches)
 
 noncomputable section
 
-variable {key coins : Buffer} {R M : Mem} {heap : List Alloc}
-  {pub : Public 31} {t : Secret 31} {out : Output}
+variable {w radix : ℕ} {key coins : Buffer} {R M : Mem} {heap : List Alloc}
+  {pub : Public w} {t : Secret w} {out : Output w}
 
 /-- The forward transforms read their tables from the first launch and
 their input words from the second one. -/
-structure Sources (key : Buffer) (R M : Mem) (s : Ntt.Pair (31*136)) (a : Ntt.Batch 136)
+structure Sources (key : Buffer) (R M : Mem) (s : Ntt.Pair (w*136)) (a : Ntt.Batch 136)
     (lo hi left : Buffer) : Prop where
   secret : s.Layout true
   publicRow : a.Layout true 2013265921
@@ -40,23 +40,23 @@ structure Sources (key : Buffer) (R M : Mem) (s : Ntt.Pair (31*136)) (a : Ntt.Ba
   lower : Roots.Views lo true s.lo
   upper : Roots.Views hi true s.hi
   single : Roots.Views left true a.ports
-  mainWords : key.Feeds M s.lo.src (s.start true) 4 (31*136*1024) 187408 0
-  auxWords : key.Feeds M s.hi.src (s.start true) 4 (31*136*1024) 4504592 0
+  mainWords : key.Feeds M s.lo.src (s.start true) 4 (w*136*1024) (KeyLayout.secretLo w) 0
+  auxWords : key.Feeds M s.hi.src (s.start true) 4 (w*136*1024) (KeyLayout.secretHi w) 0
   leftWords : key.Feeds M a.ports.src (a.start true) 4 (136*1024) 16400 0
 
 /-- Both views of the secret, the full public row and the Gram caches. -/
-def Prepare (key : Buffer) (R M : Mem) (pub : Public 31) (t : Secret 31) (out : Output) :=
-  ∀ (s : Ntt.Pair (31*136)) (a : Ntt.Batch 136) (lo hi left : Buffer),
+def Prepare (radix : ℕ) (key : Buffer) (R M : Mem) (pub : Public w) (t : Secret w) (out : Output w) :=
+  ∀ (s : Ntt.Pair (w*136)) (a : Ntt.Batch 136) (lo hi left : Buffer),
     Sources key R M s a lo hi left →
-    ∃ z, Result (Ntt.machine (31*136) 2 s.packed s.heap true) z ∧
+    ∃ z, Result (Ntt.machine (w*136) 2 s.packed s.heap true) z ∧
       SecretWords s.lo.dst z.mem mainTable t ∧ SecretWords s.hi.dst z.mem auxTable t ∧
       ∃ y, Result (Ntt.machine 136 1 a.packed a.heap true) y ∧
-        PublicProduct pub s.lo.dst z.mem a.ports.dst y.mem ∧
+        PublicProduct radix pub s.lo.dst z.mem a.ports.dst y.mem ∧
           GramProduct key R M pub t out s.lo.dst z.mem
 
-theorem prepare (tables : Roots.Tables key R) (gen : Generated 2 pub t)
+theorem prepare (tables : Roots.Tables key R) (gen : Generated radix pub t)
     (data : Uniform.Payload key M pub t) (flag : Published key M pub t out) :
-    Prepare key R M pub t out := by
+    Prepare radix key R M pub t out := by
   intro s a lo hi left src
   obtain ⟨z,secret,main,aux⟩ := Uniform.secretTransforms gen data s
     (src.secret.ready tables src.main src.aux src.lower src.upper) src.mainWords src.auxWords
@@ -64,19 +64,42 @@ theorem prepare (tables : Roots.Tables key R) (gen : Generated 2 pub t)
     (src.publicRow.ready (a := false) tables src.publicTable src.single) src.leftWords
   exact ⟨z,secret,main,aux,y,leftRun,publicProduct gen main words,gramProduct tables gen flag main⟩
 
-def Executes (key coins : Buffer) (roots uniform : List Alloc) (out : Output) :=
+/-- Each of the eleven launches uses one of these eight decoded entries.
+The same forward transform and product run on several arrays. This is
+also the target for certificates generated from a fresh CUDA build. -/
+structure Decoded (radix w : ℕ)
+    (roots uniform forward product subtract identity inverse norm : Artifact) : Prop where
+  tables : decodeEntry roots = some roots_kernel
+  draw : decodeEntry uniform = some (Uniform.kernel w)
+  ntt : decodeEntry forward = some ntt_forward_kernel
+  multiply : decodeEntry product = some raw_matrix_mul_kernel
+  right : decodeEntry subtract = some (Subtract.kernel radix)
+  diagonal : decodeEntry identity = some (Identity.kernel w)
+  restore : decodeEntry inverse = some ntt_inverse_kernel
+  measure : decodeEntry norm = some (Sum.Norm.kernel w)
+
+theorem archived : Decoded 2 31 rootsArt uniformArt ntt_forwardArt raw_matrix_mulArt
+    subtractArt identityArt ntt_inverseArt normArt := by
+  refine ⟨roots_ptx_decoded,Uniform.decoded,ntt_forward_ptx_decoded,raw_matrix_mul_ptx_decoded,
+    ?_,?_,ntt_inverse_ptx_decoded,?_⟩
+  · rw [Subtract.binary, subtract_ptx_decoded]
+  · rw [Identity.binary, identity_ptx_decoded]
+  · rw [Sum.Norm.binary, norm_ptx_decoded]
+
+def Executes (radix w : ℕ) (key coins : Buffer) (roots uniform : List Alloc) (out : Output w) :=
   Maximum.Executes (Roots.machine key.addr roots) (fun l => ∃ i, Roots.writes key i l)
     (fun z => Roots.Tables key z.mem ∧
-      Maximum.Executes (Uniform.machine key coins uniform)
-        (touches (Uniform.writes key) (Uniform.status key)) (fun y =>
-          ∃ (pub : Public 31) (t : Secret 31), Generated 2 pub t ∧
-            Prepare key z.mem y.mem pub t out))
+      Maximum.Executes (Uniform.machine w key coins uniform)
+        (touches (Uniform.writes (w := w) key) (Uniform.status w key)) (fun y =>
+          ∃ (pub : Public w) (t : Secret w), Generated radix pub t ∧
+            Prepare radix key z.mem y.mem pub t out))
 
 /-- On every byte tape including those with an incomplete window. -/
-theorem onBytes {roots : List Alloc} (fit : key.Fits roots 65600)
+theorem onBytes (hb : 2 ≤ radix) (hc : 2013265921 ≤ radix^w) (hw : w ≤ 60)
+    {roots : List Alloc} (fit : key.Fits roots 65600)
     (admit : (Roots.launch key.addr roots).Admits roots_kernel)
-    {v : ByteArray} (h : Uniform.Input key coins heap (inputWords v)) :
-    Executes key coins roots heap (Layout.trapGen 2 31 v) := by
+    {v : ByteArray} (h : Uniform.Input w key coins heap (inputWords v)) :
+    Executes radix w key coins roots heap (Layout.trapGen radix w v) := by
   obtain ⟨d,hd,generated⟩ := Roots.tables fit admit
   rw [roots_ptx_decoded, Option.some.injEq] at hd
   subst d
@@ -85,36 +108,32 @@ theorem onBytes {roots : List Alloc} (fit : key.Fits roots 65600)
   refine ⟨tables,(Uniform.execute h).map ?_⟩
   intro y words
   obtain ⟨pub,t,gen,data,result⟩ :=
-    Uniform.generated (w := 31) rfl (Uniform.filled words.1 words.2)
+    Uniform.generated hb hc hw (Uniform.filled words.1 words.2)
   refine ⟨pub,t,gen,prepare tables gen data ?_⟩
   intro dst N link
   rcases result with ⟨output,ok⟩ | ⟨output,bad⟩
   · exact .inl ⟨link.read (i := 0) (by decide) ok,output⟩
   · exact .inr ⟨link.read (i := 0) (by decide) bad,output⟩
 
-/-- The joint key agrees with the NAND subcircuit on its bit tape. The
-width argument keeps the size of the tape symbolic during reduction. -/
-theorem trapdoor {w : ℕ} (hw : w = 31) {roots : List Alloc} (fit : key.Fits roots 65600)
+/-- Every tape, including a failed window, gives the circuit's joint output
+for every gadget radix and digit count covered by the launch. -/
+theorem trapdoor (hb : 2 ≤ radix) (hc : 2013265921 ≤ radix^w) (hw : w ≤ 60)
+    {roots : List Alloc} (fit : key.Fits roots 65600)
     (admit : (Roots.launch key.addr roots).Admits roots_kernel)
-    (x : SigabaNeo.Fixed.Env []) (r : BitVec (trapdoorSample 2 w).circuit.coins)
-    (h : Uniform.Input key coins heap (inputWords (tapeBytes
-      (r.cast (trapdoorSample_correct 2 (by omega : w ≤ 60)).coins).toFin))) :
-    Executes key coins roots heap (cast (congrArg (fun n => Option (Public n × Secret n)) hw)
-      (readKeyOutput ((trapdoorSample 2 w).circuit.run x r))) := by
-  rw [trapdoorSample_read (by decide) (by rw [hw]; decide) (by omega)]
-  generalize tapeBytes _ = v at h ⊢
-  clear r
-  subst w
-  exact onBytes fit admit h
+    (x : SigabaNeo.Fixed.Env []) (r : BitVec (trapdoorSample radix w).circuit.coins)
+    (h : Uniform.Input w key coins heap (inputWords (tapeBytes
+      (r.cast (trapdoorSample_correct radix hw).coins).toFin))) :
+    Executes radix w key coins roots heap (readKeyOutput ((trapdoorSample radix w).circuit.run x r)) := by
+  rw [trapdoorSample_read hb hc hw]
+  exact onBytes hb hc hw fit admit h
 
 /-- Equality of the output laws includes aborts and the correlation
 between the public and secret parts of every successful draw. -/
-theorem distribution (x : SigabaNeo.Fixed.Env []) :
-    (uniformCoinBytes (8*Layout.keyWords 31)).map (Layout.trapGen 2 31) =
-      ((trapdoorSample 2 31).circuit.law x).map (readKeyOutput (w := 31)) :=
-  (Layout.key_law 2 (by decide : 31 ≤ 60)).trans
-    (trapdoorSample_law (by decide : 2 ≤ 2) (by decide : 2013265921 ≤ 2^31)
-      (by decide : 31 ≤ 60) x).symm
+theorem distribution (hb : 2 ≤ radix) (hc : 2013265921 ≤ radix^w) (hw : w ≤ 60)
+    (x : SigabaNeo.Fixed.Env []) :
+    (uniformCoinBytes (8*Layout.keyWords w)).map (Layout.trapGen radix w) =
+      ((trapdoorSample radix w).circuit.law x).map (readKeyOutput (w := w)) :=
+  (Layout.key_law radix hw).trans (trapdoorSample_law hb hc hw x).symm
 
 end
 

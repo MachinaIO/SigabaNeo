@@ -10,9 +10,11 @@ open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
 set_option maxRecDepth 8192
-set_option maxHeartbeats 420000
+set_option maxHeartbeats 1400000
 
-open Recovery
+open Recovery KeyLayout
+
+variable {w : ℕ}
 
 open Cslib SigabaNeo.Lattices.Trapdoor.MP12 Profile
 open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile _root_.Matrix
@@ -20,7 +22,7 @@ open Transform
 
 noncomputable section
 
-variable {w : ℕ} {t : Secret w} {key : Buffer} {f : Data}
+variable {t : Secret w} {key : Buffer} {f : Data}
 
 def fromPrimary (f : Data) (t : Secret w) :=
   ∀ j k : Fin w, ∀ s : Fin 1024, f (Identity.position j k s) = (primary t j k).coeffs s
@@ -35,46 +37,57 @@ private theorem rectangular (m n : ℕ) (g : ℕ → ℕ) :
   exact Finset.sum_congr rfl fun j _ => by
     rw [finProdFinEquiv_apply_val,Nat.mul_comm,Nat.add_comm]
 
-theorem rows (h : fromPrimary f t) (hw : w = 31) (c : Group) :
-    total f c = normWord t ⟨c.val,by omega⟩ := by
-  subst w
-  let g (k : ℕ) := (centered (f (c.val*31744+k)).val).natAbs
-  change ∑ i ∈ Finset.range 256, ∑ j ∈ Finset.range 124, g (j*256+i) = _
-  rw [Finset.sum_comm,rectangular 124 256 g,
-    show (124*256 : ℕ) = 31*1024 from rfl,← rectangular 31 1024 g,
+theorem rows (h : fromPrimary f t) (c : Group w) :
+    total (w := w) f c = normWord t ⟨c.val,by simpa using c.isLt⟩ := by
+  let g (k : ℕ) := (centered (f (c.val*(w*1024)+k)).val).natAbs
+  change ∑ i ∈ Finset.range 256, ∑ j ∈ Finset.range (4*w), g (j*256+i) = _
+  rw [Finset.sum_comm,rectangular (4*w) 256 g,
+    show ((4*w)*256 : ℕ) = w*1024 by omega,← rectangular w 1024 g,
     ← Fin.sum_univ_eq_sum_range]
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [← Fin.sum_univ_eq_sum_range]
   refine Finset.sum_congr rfl fun j _ => ?_
-  have idx : c.val*31744+(i.val*1024+j.val) = Identity.position (w := 31) c i j := by
-    unfold Identity.position
+  have idx : c.val*(w*1024)+(i.val*1024+j.val) = Identity.position (w := w) ⟨c.val,by simpa using c.isLt⟩ i j := by
+    change c.val*(w*1024)+(i.val*1024+j.val) = j.val+1024*(c.val*w+i.val)
+    rw [← Nat.mul_assoc]
     omega
   unfold g
   rw [idx,h,signed,Negacyclic.coeffs_ofCoeffs]
 
-theorem exact_limit (h : fromPrimary f t) (hw : w = 31) :
-    limit f = Finset.univ.sup (normWord t) := by
-  subst w
-  have eq : total f = normWord t := funext (rows h rfl)
-  rw [limit,eq]
+theorem exact_limit (h : fromPrimary f t) :
+    limit w f = Finset.univ.sup (normWord t) := by
+  unfold limit
+  apply le_antisymm
+  · refine Finset.sup_le fun c _ => ?_
+    rw [rows h]
+    exact Finset.le_sup (f := normWord t) (Finset.mem_univ _)
+  · refine Finset.sup_le fun j _ => ?_
+    let c : Group w := ⟨j.val,by simp⟩
+    have eq : total f c = normWord t j := rows h c
+    exact eq ▸ Finset.le_sup (f := total (w := w) f) (Finset.mem_univ c)
 
-theorem below (hp : fromPrimary f t) (hw : w = 31)
-    (ht : ∀ j i l, |(t j i).coeffs l| ≤ (2:ℤ)) : limit f < 17683185666 := by
-  rw [exact_limit hp hw]
+theorem below (hp : fromPrimary f t)
+    (ht : ∀ j i l, |(t j i).coeffs l| ≤ (2:ℤ)) : limit w f < threshold w := by
+  rw [exact_limit hp]
   refine lt_of_le_of_lt (normWord_spec ht).2 ?_
+  unfold threshold
   omega
 
-theorem visited (key : Buffer) {i : ℕ} (hi : i < 984064) (l : Loc)
-    (a : key.field 4 (9805840+i) l) : modified (payload key) l := by
-  let t : Id := (⟨i/31744,by omega⟩,⟨i%256,by omega⟩)
-  have eq : pos t.1.val t.2.val (i%31744/256) = i := by
-    unfold pos t
-    dsimp only
+theorem visited (key : Buffer) {i : ℕ} (hi : i < w*w*1024) (l : Loc)
+    (a : key.field 4 (gramHi w+i) l) : modified (payload (w := w) key) l := by
+  obtain ⟨j,k,s,rfl⟩ := Identity.all_positions i hi
+  let t : Id w := (⟨j.val,by simp⟩,⟨s.val%256,by omega⟩)
+  let step := k.val*4+s.val/256
+  have eq : pos w t.1.val t.2.val step = Identity.position j k s := by
+    change j.val*(w*1024)+((k.val*4+s.val/256)*256+s.val%256) =
+      s.val+1024*(j.val*w+k.val)
+    rw [← Nat.mul_assoc]
     omega
-  refine ⟨t.1,.inl ⟨t,rfl,i%31744/256,by omega,?_⟩⟩
+  refine ⟨t.1,.inl ⟨t,rfl,step,by unfold step; have := k.isLt; omega,?_⟩⟩
   rwa [fields,eq]
 
-theorem status (key : Buffer) (l : Loc) (a : key.field 4 10789906 l) : ¬writes key l := by
+theorem status (key : Buffer) (l : Loc) (a : key.field 4 (flagIndex w) l) : ¬writes w key l := by
+  have := sizes w
   obtain ⟨u,hu,rfl⟩ := a
   rintro (⟨_,⟨t,_,j,hj,v,hv,eq⟩|area⟩|word)
   · have := pos_lt t hj

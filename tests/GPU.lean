@@ -6,12 +6,21 @@ open Lean SigabaNeo.Check
 
 namespace GPUReplay
 
+/-- Additional compiler shapes used by one launch family. -/
+structure Variant where
+  entry : String
+  stem : String
+  base : Nat
+  digits : Nat
+  deriving FromJson
+
 structure Root where
   id : String
   theoremName : Name
   equation : Bool := false
   bindings : Array String := #[]
   tapeModel : Option Name := none
+  variants : Array Variant := #[]
   controllerCircuit : Option Name := none
 
 structure Image where
@@ -92,11 +101,15 @@ private def roots : IO (Array Root) := do
       if tapeModel.isSome then
         let program ← IO.ofExcept (spec.getObjVal? "compiled")
         let entries ← IO.ofExcept (program.getObjValAs? (Array String) "entries")
+        let variants ← match program.getObjVal? "variants" with
+          | .ok v => IO.ofExcept (fromJson? (α := Array Variant) v)
+          | .error _ => pure #[]
         let circuit := catalogNamespace ++ (cert.dropEnd "_correct".length).toString.toName
         for (label, equation) in [("execution", false), ("readbackLaw", true)] do
           let thm ← IO.ofExcept (program.getObjValAs? String label)
           out := out.push { root with
             bindings := entries
+            variants
             controllerCircuit := some circuit
             equation := equation
             theoremName := catalogNamespace ++ thm.toName }
@@ -142,8 +155,8 @@ private def checkArtifact (env : Environment) (image : Image) : IO Unit := do
 
 /-- The native sampling entries are device programs, including any reachable
 helpers. Check the same literal, symbol, artifact and decoded body as the proof. -/
-private def checkSamplerEntry (env : Environment) (op : String) : IO Unit := do
-  let path := samplerDir / (op ++ ".ptx")
+private def checkSamplerEntry (env : Environment) (op : String)
+    (path := samplerDir / (op ++ ".ptx")) : IO Unit := do
   let data ← IO.FS.readBinFile path
   let text := String.join ((op.splitOn "_").map String.capitalize) ++ "Text"
   let name := compiledNamespace ++ text.toName
@@ -183,12 +196,17 @@ private def checkController (env origin : Environment) (root : Root) (circuit : 
   else
     unless deps.contains `SigabaNeo.Fixed.Circuit.run do
       throw (IO.userError s!"{n} is missing the circuit run")
-    let expected : NameSet := .ofList (root.bindings.toList.map fun s =>
+    let stems := root.bindings ++ root.variants.map (·.stem)
+    let expected : NameSet := .ofList (stems.toList.map fun s =>
       compiledNamespace ++ (s ++ "_kernel").toName)
     let actual := usedImages env origin (mkConst predicate) true
     unless !expected.isEmpty && actual.toList == expected.toList do
       throw (IO.userError s!"{predicate} uses {actual.toList}, expected {expected.toList}")
     for op in root.bindings do checkSamplerEntry env op
+    for v in root.variants do
+      unless root.bindings.contains v.entry do throw (IO.userError s!"unexpected entry {v.entry}")
+      checkSamplerEntry env v.stem
+        (samplerDir / "profiles" / s!"{v.base}-{v.digits}" / (v.entry ++ ".ptx"))
 
 /-- For an implementation with one entry the kernel can reduce the
 image projection directly, including mode-dependent dispatch. -/

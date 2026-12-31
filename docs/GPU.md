@@ -129,10 +129,12 @@ are registered once in `proofs.shared`. The standard library owns the two
 their key format, controller, CUDA kernels and circuit proofs. Both operations
 are available by importing `SigabaNeoStd.Lattices.GPU.Trapdoor`.
 The finite-tape agreements cover the supported radices and digit counts.
-For base 2 and 31 digits, [key generation](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/KeyGeneration.lean)
-and [preimage sampling](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/Sampler.lean)
-also compose the decoded sm_89 launches, including status-driven retries,
-refinements and exhaustion.
+The [key-generation proof](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/KeyGeneration.lean)
+composes the specialized launches at every supported radix and digit count.
+Use `check_mp12_gpu.py --certify-key BASE DIGITS` to match a fresh sm_89
+build to those programs. The [preimage proof](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/Sampler.lean)
+composes the decoded sm_89 launches for base 2 and 31 digits, including
+status-driven retries, refinements and exhaustion.
 The [Fixed key generator](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Key.lean)
 has a `Hardware.Agreement` proof and a joint law for the decoded keys and
 failure. The [Fixed preimage circuit](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Preimage.lean)

@@ -14,25 +14,28 @@ open Lachesis Lachesis.Front Lachesis.Exec
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
+open KeyLayout
 open Maximum SigabaNeo.Lattices.Trapdoor.MP12.Stream
 
-variable {key coins : Buffer} {f : Tape} {heap : List Alloc} {i : ℕ} {T : Type}
+variable {w : ℕ} {key coins : Buffer} {f : Tape} {heap : List Alloc} {i : ℕ} {T : Type}
   {P : Machine T} {t : T}
 
-def initialRegs (t : Id) : SymRegs := [(0,64),(1,u t.1.val),(2,u t.2.val)]
+def initialRegs (t : Id w) : SymRegs := [(0,64),(1,u t.1.val),(2,u t.2.val)]
 
 def base (key coins : Buffer) (i : ℕ) : SymRegs :=
   [(10,u (i/4)),(11,u i),(5,u coins.addr),(6,u key.addr)]
 
-theorem first_lt (t : Id) : first t + 3 < 4456448 := by
-  have hb : t.1.val < 17408 := t.1.isLt
+theorem first_lt (t : Id w) : first t + 3 < (139264+shortCount w) := by
+  have hb : t.1.val < uniformBlocks w := by simpa using t.1.isLt
+  have := offsets w
   have hl : t.2.val < 64 := t.2.isLt
   unfold first
   omega
 
-theorem uniformStart (key coins : Buffer) (heap : List Alloc) (t : Id) :
-    Abs (((machine key coins heap).env t).start) 0 (initialRegs t) := by
-  have hb : t.1.val < 17408 := t.1.isLt
+theorem uniformStart (hw : w ≤ 60) (key coins : Buffer) (heap : List Alloc) (t : Id w) :
+    Abs (((machine w key coins heap).env t).start) 0 (initialRegs t) := by
+  have hb : t.1.val < uniformBlocks w := by simpa using t.1.isLt
+  have := offsets w
   have hl : t.2.val < 64 := t.2.isLt
   refine ⟨rfl,rfl,?_⟩
   intro r v h
@@ -53,20 +56,22 @@ theorem uniformStart (key coins : Buffer) (heap : List Alloc) (t : Id) :
     rfl
   | _+3 => cases h
 
-theorem boot (h : Input key coins heap f) (t : Id) :
-    Steps (machine key coins heap) t key f 0 (initialRegs t) 11 (base key coins (first t)) := by
+theorem boot (h : Input w key coins heap f) (t : Id w) :
+    Steps w (machine w key coins heap) t key f 0 (initialRegs t) 11 (base key coins (first t)) := by
+  have hw := h.width
   let args := [key.addr,coins.addr]
-  let P := machine key coins heap
+  let P := machine w key coins heap
   have ro : ∀ n i, key.outside (.byte n none i) := fun _ _ _ e => by cases e
-  have h₀ : NativeParam 64 17408 1 1 uniform_kernel args heap t key.outside 262144 key.addr :=
+  have h₀ : NativeParam 64 (uniformBlocks w) 1 1 (kernel w) args heap t key.outside 262144 key.addr :=
     arg0 (a := key) (n₁ := "_ZN6sigaba4mp1214uniform_kernelEPNS0_3KeyEPKm_param_0")
       (rest := [param "_ZN6sigaba4mp1214uniform_kernelEPNS0_3KeyEPKm_param_1" 1]) t
-      (h.target.ptr h.admit (by decide)) ro rfl rfl
-  have h₁ : NativeParam 64 17408 1 1 uniform_kernel args heap t key.outside 524288 coins.addr :=
+      (h.target.ptr h.admit (by have := offsets w; omega)) ro rfl rfl
+  have h₁ : NativeParam 64 (uniformBlocks w) 1 1 (kernel w) args heap t key.outside 524288 coins.addr :=
     arg1 (a := coins) (n₁ := "_ZN6sigaba4mp1214uniform_kernelEPNS0_3KeyEPKm_param_0")
       (n₂ := "_ZN6sigaba4mp1214uniform_kernelEPNS0_3KeyEPKm_param_1") (rest := []) t
-      (h.source.ptr h.admit (by decide)) ro rfl rfl
+      (h.source.ptr h.admit (by have := offsets w; omega)) ro rfl rfl
   have hlt := first_lt t
+  have := offsets w
   have mad' : low32 (u t.1.val * 64 + u t.2.val) = u (first t/4) := by
     change low32 (u t.1.val * u 64 + u t.2.val) = _
     unfold first at *

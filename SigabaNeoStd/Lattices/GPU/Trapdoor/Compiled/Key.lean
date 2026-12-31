@@ -21,7 +21,7 @@ open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
 
 noncomputable section
 
-variable {w : ℕ}
+variable {b w : ℕ}
 
 def right (v : BitVec (keyWidth w).n) (j : Fin w) (k : Fin 1024) : ℕ :=
   let payload := v.extractLsb' 0 ((32*1024)*(w*136) + ((32*1024)*w + (32*1024)*136))
@@ -49,18 +49,18 @@ def products (a : Left 1024 136 2013265921) (key : Secret w) (f : Values) :=
 variable {a : Left 1024 136 2013265921} {key : Secret w} {f : Values}
 
 theorem product_value (hw : w ≤ 60) (h : products a key f) (j : Fin w) (k : Fin 1024) :
-    values f (k.val + 1024*j.val) =
+    values b f (k.val + 1024*j.val) =
       (mainTable.transform
-        (publicRow a (rowGadget 1024 2013265921 2) (residues 2013265921 key) (.inr j)) k).val := by
-  have hpub := congrFun (congrFun (publicSlots_eq 2 hw a key) (.inr j)) k
+        (publicRow a (rowGadget 1024 2013265921 b) (residues 2013265921 key) (.inr j)) k).val := by
+  have hpub := congrFun (congrFun (publicSlots_eq b hw a key) (.inr j)) k
   rw [Function.comp_apply] at hpub
   rw [← hpub,values, gadget, h j k,show (k.val+1024*j.val)/1024 = j.val by omega]
   rfl
 
 variable {pub : Public w}
 
-theorem row_generated (h : Generated 2 pub key) :
-    pub = publicRow (pub ∘ Sum.inl) (rowGadget 1024 2013265921 2) (residues 2013265921 key) := by
+theorem row_generated (h : Generated b pub key) :
+    pub = publicRow (pub ∘ Sum.inl) (rowGadget 1024 2013265921 b) (residues 2013265921 key) := by
   obtain ⟨r,hr⟩ := h.generated
   unfold keyGen trapGenWords at hr
   cases ha : SigabaNeo.Lattices.Trapdoor.MP12.draw (leftEquiv 1024 136 2013265921) r.1 <;> simp [ha] at hr
@@ -68,32 +68,33 @@ theorem row_generated (h : Generated 2 pub key) :
   obtain ⟨rfl,rfl⟩ := hr
   rfl
 
-theorem trapdoor (hw : w = 31)
-    (x : SigabaNeo.Fixed.Env []) (r : BitVec (trapdoorSample 2 w).circuit.coins)
-    (hp : Layout.trapGen 2 w (tapeBytes (r.cast
-      (trapdoorSample_correct 2 (by omega : w ≤ 60)).coins).toFin) = some (pub,key))
+theorem trapdoor (hb : 2 ≤ b) (hc : 2013265921 ≤ b^w) (hw : w ≤ 60)
+    {art : Artifact} (decoded : decodeEntry art = some (kernel b))
+    (x : SigabaNeo.Fixed.Env []) (r : BitVec (trapdoorSample b w).circuit.coins)
+    (hp : Layout.trapGen b w (tapeBytes (r.cast
+      (trapdoorSample_correct b (by omega : w ≤ 60)).coins).toFin) = some (pub,key))
     {dst : Buffer} {heap : List Alloc}
-    (h : Input dst heap f) (hm : products (pub ∘ Sum.inl) key f) :
-    ∃ d, decodeEntry subtractArt = some d ∧ ∃ s,
-      Result ((launch dst heap).prog d) s ∧ ∀ j : Fin w, ∀ k : Fin 1024,
+    (h : Input b w dst heap f) (hm : products (pub ∘ Sum.inl) key f) :
+    ∃ d, decodeEntry art = some d ∧ ∃ s,
+      Result ((launch w dst heap).prog d) s ∧ ∀ j : Fin w, ∀ k : Fin 1024,
         dst.initialized s.mem 4 (k.val + 1024*j.val)
-          (right ((((trapdoorSample 2 w).circuit.run x r).get .here).data) j k) := by
-  have hl : w ≤ 60 := by omega
-  have hg := (Layout.trapGen_correct (by decide : 2 ≤ 2) (by rw [hw];decide) hl hp).1
+          (right ((((trapdoorSample b w).circuit.run x r).get .here).data) j k) := by
+  have hg := (Layout.trapGen_correct hb hc hw hp).1
   obtain ⟨s,ho⟩ := execute h
-  refine ⟨_,subtract_ptx_decoded,s,ho.finished,?_⟩
+  refine ⟨_,decoded,s,ho.finished,?_⟩
   intro j k
-  rw [← (trapdoorSample_correct 2 hl).refines x r]
-  change dst.initialized s.mem 4 _ (right (keyBits (Layout.trapGen 2 w
-    (tapeBytes (r.cast (trapdoorSample_correct 2 hl).coins).toFin))) j k)
-  have he := product_value hl hm j k
+  rw [← (trapdoorSample_correct b hw).refines x r]
+  change dst.initialized s.mem 4 _ (right (keyBits (Layout.trapGen b w
+    (tapeBytes (r.cast (trapdoorSample_correct b hw).coins).toFin))) j k)
+  have he := product_value (b := b) hw hm j k
   rw [← row_generated hg] at he
   rw [hp,right_key,← he]
   apply ho.read
   · exact (Table.sub _ _).val_lt.trans (by decide)
-  obtain ⟨t,ht⟩ := covers (i := k.val + 1024*j.val) (x := 124) (by omega)
+  obtain ⟨t,ht⟩ := covers (i := k.val + 1024*j.val) (x := 4*w) (by omega)
   refine ⟨t,?_⟩
-  rw [writes,ht]
+  change ∀ l, dst.field 4 (k.val+1024*j.val) l → dst.field 4 (index t) l
+  rw [ht]
   exact fun _ => id
 
 end

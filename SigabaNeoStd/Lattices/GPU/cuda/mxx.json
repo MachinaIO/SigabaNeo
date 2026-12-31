@@ -1044,6 +1044,11 @@
             "identity",
             "ntt_inverse",
             "norm"
+          ],
+          "variants": [
+            {"entry": "identity", "stem": "identity_mad", "base": 3, "digits": 22},
+            {"entry": "subtract", "stem": "subtract_zero", "base": 2013265921, "digits": 1},
+            {"entry": "subtract", "stem": "subtract_one", "base": 2013265922, "digits": 1}
           ]
         }
       },

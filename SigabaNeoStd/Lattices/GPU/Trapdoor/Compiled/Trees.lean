@@ -1,7 +1,6 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Tree
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecodeDot
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecodeNormV
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecodeNorm
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecodeDecisionFirst
 
 /-!
@@ -56,26 +55,6 @@ theorem second (tid a : Value) :
   exact ⟨ptx_tree_round,ptx_tree_round,ptx_tree_round,trivial⟩
 
 end NormV
-
-namespace Norm
-
-theorem first (tid a : Value) :
-    Tree norm_kernel.body [(5,tid),(4,a)] (pair 132 137 141)
-      [pair 30 8 7,
-       pair 53 45 50 (constants 29 30 32),
-       pair 73 69 73 (constants 29 30 32),
-       pair 93 92 96 (constants 29 30 32),
-       pair 112 114 118 (constants 29 30 32)] := by
-  exact ⟨ptx_tree_round,ptx_tree_round,ptx_tree_round,ptx_tree_round,ptx_tree_round,trivial⟩
-
-theorem second (tid a : Value) :
-    Tree norm_kernel.body [(5,tid),(4,a)] ⟨204,152,none,[]⟩
-      [pair 152 154 155,
-       pair 175 177 181 (constants 161 162 164),
-       pair 194 199 203 (constants 161 162 164)] := by
-  exact ⟨ptx_tree_round,ptx_tree_round,ptx_tree_round,trivial⟩
-
-end Norm
 
 namespace DecisionFirst
 

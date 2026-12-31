@@ -10,8 +10,9 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Wide
 # Gaussian gadget trapdoors on finite CUDA word tapes
 
 `Layout.trapGen_eq` and `Layout.output_eq` give the result on every tape.
-For the binary 31-digit profile, `Compiled.Keygen.trapdoor` and
-`Compiled.Sampler.preimage` compose the decoded PTX launches on that tape.
+`Compiled.Keygen.trapdoor` composes the PTX launches for each supported
+radix and width. `Compiled.Keygen.Decoded` checks the corresponding images.
+`Compiled.Sampler.preimage` composes sampling for the binary 31-digit profile.
 The launch contracts assume legal placement, handoff of the indicated
 bytes and a prepared key for sampling. The status controls both loops.
 `Compiled.Keygen.distribution` and `Compiled.Sampler.distribution` identify

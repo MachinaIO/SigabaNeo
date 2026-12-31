@@ -1,7 +1,6 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GramCache
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GramProduct
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.PublicProduct
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.ProposalForward
 
 /-!
 # From the two transformed operands to the public row and Gram matrices
@@ -24,32 +23,32 @@ open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
 
 noncomputable section
 
-abbrev Output := Option (Public 31 × Secret 31)
+abbrev Output (w : ℕ) := Option (Public w × Secret w)
 
-variable {pub : Public 31} {t : Secret 31} {src left base : Buffer} {M L R U : Mem} {out : Output}
+variable {w radix : ℕ} {pub : Public w} {t : Secret w} {src left base : Buffer} {M L R U : Mem} {out : Output w}
 
 /-- A view of the public part of the key combines the original left
 transform with the values stored by the subtraction launch. -/
-def PublicRow (pub : Public 31) (left : Buffer) (L : Mem) (right : Buffer) (R : Mem) :=
+def PublicRow (pub : Public w) (left : Buffer) (L : Mem) (right : Buffer) (R : Mem) :=
   ∀ (dst : Buffer) (N : Mem),
     left.Feeds L dst N 4 (136*1024) 0 0 →
-    right.Feeds R dst N 4 (31*1024) 0 (136*1024) →
+    right.Feeds R dst N 4 (w*1024) 0 (136*1024) →
     ImageProduct.Rows dst N mainTable pub
 
-def PublicProduct (pub : Public 31) (src : Buffer) (M : Mem) (left : Buffer) (L : Mem) :=
-  ∀ b : Product.Vector 31 136, b.Ready → b.op = .direct →
-    src.Feeds M (b.left.buf 0) b.job.prog.init 4 (31*136*1024) 0 0 →
+def PublicProduct (radix : ℕ) (pub : Public w) (src : Buffer) (M : Mem) (left : Buffer) (L : Mem) :=
+  ∀ b : Product.Vector w 136, b.Ready → b.op = .direct →
+    src.Feeds M (b.left.buf 0) b.job.prog.init 4 (w*136*1024) 0 0 →
     left.Feeds L (b.right.buf 0) b.job.prog.init 4 (136*1024) 0 0 →
     Maximum.Executes b.job.prog b.job.visible (fun z =>
       ∀ heap : List Alloc, let v := b.dst.buf 0
-      (Subtract.launch v heap).Admits subtract_kernel → v.Fits heap (4*31*1024) →
-      v.Feeds z.mem v ((Subtract.launch v heap).init subtract_kernel) 4 (31*1024) 0 0 →
-      ∃ s, Result ((Subtract.launch v heap).prog subtract_kernel) s ∧ PublicRow pub left L v s.mem)
+      (Subtract.launch w v heap).Admits (Subtract.kernel radix) → v.Fits heap (4*w*1024) →
+      v.Feeds z.mem v ((Subtract.launch w v heap).init (Subtract.kernel radix)) 4 (w*1024) 0 0 →
+      ∃ s, Result ((Subtract.launch w v heap).prog (Subtract.kernel radix)) s ∧ PublicRow pub left L v s.mem)
 
-theorem publicProduct (gen : Generated 2 pub t) (secret : SecretWords src M mainTable t)
+theorem publicProduct (gen : Generated radix pub t) (secret : SecretWords src M mainTable t)
     (a : ∀ (i : Fin 136) (k : Fin 1024), left.initialized L 4 (i.val*1024+k.val)
       (mainTable.transform (pub (.inl i)) k).val) :
-    PublicProduct pub src M left L := by
+    PublicProduct radix pub src M left L := by
   intro b ready op matrix column
   apply (Subtract.generated b ready op gen (secret.transfer matrix)
     (fun i k => column.atZero (by omega) (a i k))).map
@@ -59,22 +58,22 @@ theorem publicProduct (gen : Generated 2 pub t) (secret : SecretWords src M main
   · exact fun i k => lo.atZero (by omega) (a i k)
   · intro j k
     have word := right j k
-    have h : j.val*1024+k.val < 31*1024 := by omega
+    have h : j.val*1024+k.val < w*1024 := by omega
     exact hi.read h (by rw [Nat.zero_add]; exact word)
 
 /-- The host observes the flag through the final view of the same word.
 No assumption is made about the flag's value. -/
-def Published (key : Buffer) (M : Mem) (pub : Public 31) (t : Secret 31) (out : Output) :=
-  ∀ (v : Buffer) (N : Mem), key.Feeds M v N 4 1 10789906 10789906 →
-    (v.initialized N 4 10789906 0 ∧ out = some (pub,t)) ∨
-    (v.initialized N 4 10789906 1 ∧ out = none)
+def Published (key : Buffer) (M : Mem) (pub : Public w) (t : Secret w) (out : Output w) :=
+  ∀ (v : Buffer) (N : Mem), key.Feeds M v N 4 1 (KeyLayout.flagIndex w) (KeyLayout.flagIndex w) →
+    (v.initialized N 4 (KeyLayout.flagIndex w) 0 ∧ out = some (pub,t)) ∨
+    (v.initialized N 4 (KeyLayout.flagIndex w) 1 ∧ out = none)
 
 /-- A host read after the norm launch sees the status of the uniform
 sampler. The norm grid writes only the row bound and the auxiliary limb.
 The two feeds refer to disjoint time intervals. -/
 theorem Published.norm (h : Published base U pub t out)
     {key : Buffer} {heap : List Alloc} (m : Sum.Norm.Measured key heap t M)
-    (input : base.Feeds U key (Sum.Norm.machine key heap).init 4 1 10789906 10789906) :
+    (input : base.Feeds U key (Sum.Norm.machine w key heap).init 4 1 (KeyLayout.flagIndex w) (KeyLayout.flagIndex w)) :
     Published key M pub t out := by
   intro v N last
   apply h v N
@@ -87,41 +86,39 @@ theorem Published.norm (h : Published base U pub t out)
 /-- Read the diagonal update in the primary limb, then put its inverse
 in the storage reserved for the auxiliary limb. Only that second limb
 is transformed after the norm launch. -/
-def Cache (base : Buffer) (R U : Mem) (pub : Public 31) (t : Secret 31) (out : Output) (gram : Buffer) (M : Mem) :=
+def Cache (base : Buffer) (R U : Mem) (pub : Public w) (t : Secret w) (out : Output w) (gram : Buffer) (M : Mem) :=
   MatrixWords gram M (gramSlot t) ∧
-  ∀ (inv : Ntt.Batch (31*31)) (view : Buffer), inv.Layout false 2013265921 →
+  ∀ (inv : Ntt.Batch (w*w)) (view : Buffer), inv.Layout false 2013265921 →
     (Roots.origin base false false).Feeds R view (inv.start false) 8 2050 0 0 →
     Roots.Views view false inv.ports →
-    gram.Feeds M inv.ports.src (inv.start false) 4 (31*31*1024) 0 0 →
-    ∃ z, Result (Ntt.machine (31*31) 1 inv.packed inv.heap false) z ∧
-      ∀ (key : Buffer) (heap : List Alloc), GramCache.Placed inv.ports.dst z.mem key heap →
-        base.Feeds U key (Sum.Norm.machine key heap).init 4 1 10789906 10789906 →
-        Maximum.Executes (Sum.Norm.machine key heap) (Sum.Norm.writes key) (fun y =>
+    gram.Feeds M inv.ports.src (inv.start false) 4 (w*w*1024) 0 0 →
+    ∃ z, Result (Ntt.machine (w*w) 1 inv.packed inv.heap false) z ∧
+      ∀ (key : Buffer) (heap : List Alloc), GramCache.Placed w inv.ports.dst z.mem key heap →
+        base.Feeds U key (Sum.Norm.machine w key heap).init 4 1 (KeyLayout.flagIndex w) (KeyLayout.flagIndex w) →
+        Maximum.Executes (Sum.Norm.machine w key heap) (Sum.Norm.writes w key) (fun y =>
           Sum.Norm.Measured key heap t y.mem ∧ Published key y.mem pub t out ∧
             GramCache.Forwards base R t key y.mem)
 
-def GramProduct (base : Buffer) (R U : Mem) (pub : Public 31) (t : Secret 31) (out : Output) (src : Buffer) (M : Mem) :=
-  ∀ b : Product.Batch 31 136 31 1, b.Ready →
+def GramProduct (base : Buffer) (R U : Mem) (pub : Public w) (t : Secret w) (out : Output w) (src : Buffer) (M : Mem) :=
+  ∀ b : Product.Batch w 136 w 1, b.Ready →
     b.op = .conjugate → b.opR = .transpose → b.acc = false →
-    src.Feeds M (b.left.buf 0) b.job.prog.init 4 (31*136*1024) 0 0 →
-    src.Feeds M (b.right.buf 0) b.job.prog.init 4 (31*136*1024) 0 0 →
+    src.Feeds M (b.left.buf 0) b.job.prog.init 4 (w*136*1024) 0 0 →
+    src.Feeds M (b.right.buf 0) b.job.prog.init 4 (w*136*1024) 0 0 →
     Maximum.Executes b.job.prog b.job.visible (fun z =>
-      ∀ (gram : Buffer) (heap : List Alloc), (Identity.launch gram heap).Admits identity_kernel →
-        gram.Fits heap (4*31*31*1024) →
-        (b.dst.buf 0).Feeds z.mem gram ((Identity.launch gram heap).init identity_kernel)
-          4 (31*31*1024) 0 0 →
-        ∃ s, Result ((Identity.launch gram heap).prog identity_kernel) s ∧
+      ∀ (gram : Buffer) (heap : List Alloc), (Identity.launch w gram heap).Admits (Identity.kernel w) →
+        gram.Fits heap (4*(w*w*1024)) →
+        (b.dst.buf 0).Feeds z.mem gram ((Identity.launch w gram heap).init (Identity.kernel w))
+          4 (w*w*1024) 0 0 →
+        ∃ s, Result ((Identity.launch w gram heap).prog (Identity.kernel w)) s ∧
           Cache base R U pub t out gram s.mem)
 
-theorem gramProduct (tables : Roots.Tables base R) (gen : Generated 2 pub t)
+theorem gramProduct (tables : Roots.Tables base R) (gen : Generated radix pub t)
     (flag : Published base U pub t out) (secret : SecretWords src M mainTable t) :
     GramProduct base R U pub t out src M := by
   intro b ready op opR acc l r
-  apply (Identity.gramProduct b ready op opR acc secret l r).map
+  apply (Identity.gramProduct gen.digits b ready op opR acc secret l r).map
   intro z stored gram heap admit fit link
-  obtain ⟨d,dec,s,result,cells⟩ := stored gram heap admit fit link
-  rw [identity_ptx_decoded,Option.some.injEq] at dec
-  subst d
+  obtain ⟨s,result,cells⟩ := stored gram heap admit fit link
   refine ⟨s,result,MatrixWords.gram cells,fun inv view layout trans views feeds => ?_⟩
   obtain ⟨y,done,rest,-⟩ := GramCache.cache tables gen cells inv layout trans views feeds
   refine ⟨y,done,fun key live place hand => ?_⟩

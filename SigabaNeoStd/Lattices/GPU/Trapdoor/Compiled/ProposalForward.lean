@@ -1,3 +1,4 @@
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.MatrixWords
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WhiteLift
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.ImageProduct
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Convolution
@@ -22,55 +23,6 @@ open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
 noncomputable section
 
 variable {v : Buffer} {M : Mem} {p : Generated.Coordinates 31} {pub : Public 31}
-
-/-- One limb in the contiguous order of the public and secret products. -/
-def Rows {q : ℕ} [Fact q.Prime] (v : Buffer) (M : Mem) (tab : Table q)
-    (f : Fin 136 ⊕ Fin 31 → Negacyclic (ZMod q) 1024) : Prop :=
-  ∀ (j : Fin (136+31)) (k : Fin 1024), v.initialized M 4 (j.val*1024+k.val)
-    (tab.transform (f (finSumFinEquiv.symm j)) k).val
-
-section
-variable {q : ℕ} [Fact q.Prime] {tab : Table q}
-    {x : Fin 136 ⊕ Fin 31 → Negacyclic (ZMod q) 1024}
-    {dst : Buffer} {N : Mem}
-
-theorem Rows.top (h : Rows v M tab x)
-    (link : v.Feeds M dst N 4 (136*1024) 0 0) (j : Fin 136) (k : Fin 1024) :
-    dst.initialized N 4 (j.val*1024+k.val) (tab.transform (x (.inl j)) k).val := by
-  have w := h (finSumFinEquiv (.inl j)) k
-  rw [Equiv.symm_apply_apply] at w
-  exact link.atZero (by omega) w
-
-theorem Rows.bottom (h : Rows v M tab x)
-    (link : v.Feeds M dst N 4 (31*1024) (136*1024) 0) (j : Fin 31) (k : Fin 1024) :
-    dst.initialized N 4 (j.val*1024+k.val) (tab.transform (x (.inr j)) k).val := by
-  have w := h (finSumFinEquiv (.inr j)) k
-  rw [Equiv.symm_apply_apply] at w
-  change v.initialized M 4 ((136+j.val)*1024+k.val) _ at w
-  rw [Nat.add_mul, Nat.add_assoc] at w
-  exact link.tail (by omega) w
-
-/-- The left rows and the rows produced by subtraction form the public operand. -/
-theorem Rows.join
-    (left : ∀ (i : Fin 136) (k : Fin 1024), v.initialized M 4 (i.val*1024+k.val)
-      (tab.transform (x (.inl i)) k).val)
-    (right : ∀ (j : Fin 31) (k : Fin 1024), v.initialized M 4 (136*1024+(j.val*1024+k.val))
-      (tab.transform (x (.inr j)) k).val) : Rows v M tab x := by
-  intro i k
-  obtain ⟨j,rfl⟩ := finSumFinEquiv.surjective i
-  rw [Equiv.symm_apply_apply]
-  cases j with
-  | inl j => exact left j k
-  | inr j =>
-    change v.initialized M 4 ((136+j.val)*1024+k.val) _
-    rw [Nat.add_mul, Nat.add_assoc]
-    exact right j k
-
-theorem Rows.transfer (h : Rows v M tab x) (link : v.Feeds M dst N 4 (167*1024) 0 0) :
-    Rows dst N tab x :=
-  fun i k => link.atZero (by omega) (h i k)
-
-end
 
 private theorem read_stored {q n : ℕ} {ι : Type} [Fintype ι]
     (x : ZV (flatRows ι n)) (j : ι) (k : Fin n) :

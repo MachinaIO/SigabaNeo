@@ -27,8 +27,8 @@ uniform bits, including the unused portion of every tape.
 | Declaration | Statement |
 | --- | --- |
 | [`Layout.trapGen_eq`, `Layout.output_eq`](Layout.lean) | For each tape the key and the entire signed reply agree with [the coefficient-domain calculation](Run.lean), including failure. |
-| [`Compiled.Keygen.trapdoor`, `Compiled.Keygen.distribution`](Compiled/KeyGeneration.lean) | For base 2 and 31 digits, the eleven key-generation launches give the circuit's decoded key pair or failure on its tape and in distribution. |
-| [`Compiled.Sampler.preimage`, `Compiled.Sampler.distribution`](Compiled/Sampler.lean) | For the same profile and a prepared key, the proposal, refinement and online launches agree with the entire signed circuit reply on its tape and in distribution. |
+| [`Compiled.Keygen.trapdoor`, `Compiled.Keygen.distribution`](Compiled/KeyGeneration.lean) | For every supported base and digit count, the eleven key-generation launches give the circuit's decoded key pair or failure on its tape and in distribution. |
+| [`Compiled.Sampler.preimage`, `Compiled.Sampler.distribution`](Compiled/Sampler.lean) | For base 2 with 31 digits and a prepared key, the proposal, refinement and online launches agree with the entire signed circuit reply on its tape and in distribution. |
 | [`trapdoorSample_correct`, `trapdoorSample_read`](Circuit/Key.lean) | The Fixed NAND key generator agrees with the model on every bit tape. Decoding recovers both keys or failure. |
 | [`trapdoorSample_distribution`, `trapdoorSample_law`](Circuit/Key.lean) | The joint circuit law agrees with the model on the raw output port and with `keyGen` on decoded keys. |
 | [`preimageSample_correct`, `preimageSample_aborted`](Circuit/Preimage.lean) | Every bit tape gives the same signed words and failure bit on a generated key and canonical target. A failed key always gives a failed response. |
@@ -153,10 +153,10 @@ and the untouched bytes outside the write set.
 | All | [raw_matrix_mul](Compiled/MatrixGrid.lean) | Over either prime the four partials give the circuit's modular dot product and optional addend at every coordinate. |
 | All | [ntt_forward](Compiled/NttCircuit.lean) | Each block stores the circuit's packed transform of one polynomial over the selected prime. |
 | All | [ntt_inverse](Compiled/NttCircuit.lean) | From a tile encoding that spectrum, the inverse grid writes the circuit's coefficients. |
-| 2 / 31 | [uniform](Compiled/Uniform.lean) | The status matches the abort bit for every tape. On success the left coefficients and both secret limbs match the decoded circuit key before transformation. |
-| 2 / 31 | [subtract](Compiled/Key.lean) | Given the transform products for a successful tape, the right block equals the key circuit's bits. |
-| 2 / 31 | [identity](Compiled/Gram.lean) | Adding the diagonal gives the primary Gram table. |
-| 2 / 31 | [norm](Compiled/NormGram.lean) | After inversion of a generated key's primary Gram table, the row maximum agrees with the circuit. In-place conversion gives every coefficient needed for the auxiliary transform and preserves status. |
+| All | [uniform](Compiled/Uniform.lean) | The status matches the abort bit for every tape. On success the left coefficients and both secret limbs match the decoded circuit key before transformation. |
+| All | [subtract](Compiled/Key.lean) | Given the transform products for a successful tape, the right block equals the key circuit's bits. |
+| All | [identity](Compiled/Gram.lean) | Adding the diagonal gives the primary Gram table. |
+| All | [norm](Compiled/NormGram.lean) | After inversion of a generated key's primary Gram table, the row maximum agrees with the circuit. In-place conversion gives every coefficient needed for the auxiliary transform and preserves status. |
 | 2 / 31 | [white](Compiled/WhiteCircuit.lean) | Both ballots, the optional exact comparisons and the final status give the circuit's result on each tape. Uniform bytes induce the same law, including failure. |
 | 2 / 31 | [lift](Compiled/Products.lean) | Both residues agree with the low proposal component. |
 | 2 / 31 | [norm_v](Compiled/NormVInner.lean) | For the two image products of a generated secret and bounded proposal, the saved coefficients match the 80-bit proposal image. The 124 block sums give the initial circuit inner product after scaling. |
@@ -233,11 +233,12 @@ access to another block's output.
 
 ### Composing the launches
 
-The [catalog](../cuda/mxx.json) lists two controller proofs for the
-default base 2 and 31 digits. They share the forward transform, inverse
+The [catalog](../cuda/mxx.json) records both controller proofs and
+the checked default images for base 2 and 31 digits. They share the forward transform, inverse
 transform and matrix product. The [catalog check](../../../../tests/GPU.lean)
 follows the definitions used in each execution statement to the decoded
-kernels. It checks their entry symbols, decoding theorems and PTX bytes.
+kernels, including the compiler variants. It checks their entry symbols,
+decoding theorems and PTX bytes.
 The base-256 `combine` kernel has its own entry proof. The default
 profile uses one component and never launches it.
 
@@ -269,9 +270,16 @@ required initialization and separation of buffers. At a launch boundary
 and preservation of the specified bytes. Sampling assumes that a prepared
 key supplies the transformed operands, root tables and row bound, and that
 the target is canonical. The proofs derive intermediate arithmetic results,
-decisions and saved state from the PTX. The other radix and width choices
-have finite-tape and circuit proofs. Only the default profile has both
-complete launch sequences in Lean.
+decisions and saved state from the PTX.
+
+The key-generation proof specializes the decoded programs by radix and
+digit count. It handles both forms of the diagonal stride, the shift
+and multiply used to address norm rows, and the separate subtraction
+programs for residues zero and one. `Keygen.Decoded` identifies the eight
+entries used across the eleven launches. `Keygen.archived` checks the
+committed default images. For a new build, use `--certify-key` below.
+The compiled preimage sequence currently covers the default profile.
+Its finite-tape model and circuit proofs cover all supported profiles.
 
 The host control flow and failure clears are modeled in Lean. The CUDA
 compiler, C++ implementation of that control flow, runtime scheduling
@@ -379,7 +387,8 @@ python3 -B SigabaNeoStd/Lattices/GPU/Trapdoor/cuda/check_mp12_gpu.py --lean
 Add `--mxx /path/to/mxx` to compare the preserved source fragments.
 Add `--ptx --arch sm_89` to compile `mp12.cu` and decode every kernel
 with Lachesis. This check needs nvcc and runs without a GPU. It covers
-bases 2, 3, 256 and 4294967295 with 31, 22, 4 and 60 digits. Each
+the default profile, the alternate compiled forms, and a 60-digit
+build at the largest radix. Each
 configuration has 19 kernels. The check also rejects out-of-range and
 fractional parameters, including a width that would wrap to 31 on
 conversion to an unsigned word. Decoding checks the supported instruction
@@ -387,6 +396,14 @@ forms and the layout of private temporaries in nested calls. On sm_89 it
 also compares the selected entries byte for byte with the literals used
 by Lean and feeds them to ptxas. Use `--write-entries` to refresh those
 literals from CUDA. Rebuild the Lean proofs after any change.
+
+Use `--certify-key 3 22` to check a specific base and digit count after
+building the Lean modules. This compiles the production source and
+assembles each TrapGen entry. Lean checks a `Keygen.Decoded 3 22`
+certificate for those images. It reuses a decoding theorem for identical
+images and generates a new proof for each changed one. A compiler that
+emits an unsupported instruction sequence fails the check. The theorem
+does not assume that a particular compiler version always emits that code.
 
 Add `--device --arch sm_89 --samples 3` for the CUDA builds and device tests.
 The tests use deterministic tapes and compare intermediate values,

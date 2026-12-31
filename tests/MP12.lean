@@ -58,12 +58,22 @@ open Compiled.Sum.DecisionLoop Compiled.Retry
 #guard loop 128 (fun i => if i.val = 0 then 1 else 0) == none
 end
 
--- The last Gram coefficient is the last record of CTA 30, lane 255.
-#guard Compiled.Sum.Norm.pos 30 255 123 == 984063
-#guard Compiled.Sum.Norm.counter 123 == 1
-#guard Compiled.Sum.Norm.counter 124 == 0
-#guard Compiled.Sum.Norm.accum (fun _ ↦ 2013265920) 30 255 124 == 124
-#guard Compiled.Sum.Norm.values (fun _ ↦ 2013265920) (9805840+984063) == 1811939328
+-- Lane 255 of the last block visits the last Gram coefficient exactly once.
+section
+open Compiled Compiled.Sum.Norm
+#guard pos 31 30 255 123 == 984063
+#guard accum 31 (fun _ ↦ 2013265920) 30 255 124 == 124
+#guard values 31 (fun _ ↦ 2013265920) (9805840+984063) == 1811939328
+#guard [1, 4, 22, 31, 60].all fun w =>
+  pos w (w-1) 255 (4*w-1) + 1 == w*w*1024 &&
+  counter w (4*w-1) == 1 && counter w (4*w) == 0 &&
+  KeyLayout.gramHi w + w*w*1024 == 2*rowIndex w &&
+  KeyLayout.flagIndex w == 2*rowIndex w + 2
+#guard 4 * KeyLayout.flagIndex 60 == 97206344
+example : Subtract.kernel 2013265921 = subtract_zero_kernel := rfl
+example : Subtract.kernel 2013265922 = subtract_one_kernel := rfl
+example : Subtract.kernel 2013265923 = subtract_kernel := rfl
+end
 
 -- The complete key and abort bit travel together on the Fixed ports.
 open SigabaNeo.Hardware in

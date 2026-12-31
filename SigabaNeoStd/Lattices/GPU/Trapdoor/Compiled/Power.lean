@@ -12,7 +12,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
 open Transform
-variable {T : Type} {P : Machine T} {t : T} {R : WriteSet} {M N : Mem}
+variable {seed : ℕ} {T : Type} {P : Machine T} {t : T} {R : WriteSet} {M N : Mem}
   {s : Thread} {pc : ℕ} {ρ : SymRegs}
 
 theorem bitval {k : ℕ} (hk : k < 2^32) :
@@ -44,7 +44,7 @@ def exitRegs (ptr pos : UInt64) (x : ℕ) : SymRegs :=
 variable {ptr pos : UInt64} {k x y : ℕ}
 
 private theorem first (h : Abs s 11 (loopRegs ptr pos x y k))
-    (hc : (P.env t).code = subtract_kernel.body) (hw : (P.env t).window = 0)
+    (hc : (P.env t).code = (regular seed).body) (hw : (P.env t).window = 0)
     (hk : k < 2^32) :
     ∃ z, Lane P t R M N s z blank ∧
       Abs z 16 ((16,if k%2 = 1 then 0 else 1)::loopRegs ptr pos x y k) := by
@@ -66,7 +66,7 @@ private theorem first (h : Abs s 11 (loopRegs ptr pos x y k))
 private def update (x y k : ℕ) := if k%2 = 1 then x*y % 2^64 % 2013265921 else x
 
 private theorem times (h : Abs s 11 (loopRegs ptr pos x y k))
-    (hc : (P.env t).code = subtract_kernel.body) (hw : (P.env t).window = 0)
+    (hc : (P.env t).code = (regular seed).body) (hw : (P.env t).window = 0)
     (hk : k < 2^32) (hx : x < 2^32) (hy : y < 2^32) :
     ∃ z, Lane P t R M N s z blank ∧
       Abs z 25 (loopRegs ptr pos (update x y k) y k) := by
@@ -88,7 +88,7 @@ private theorem times (h : Abs s 11 (loopRegs ptr pos x y k))
     exact ⟨z,r.before r₂,h₂.sub (Live.sub (by live))⟩
 
 private theorem square (h : Abs s 25 (loopRegs ptr pos x y k))
-    (hc : (P.env t).code = subtract_kernel.body) (hw : (P.env t).window = 0)
+    (hc : (P.env t).code = (regular seed).body) (hw : (P.env t).window = 0)
     (hk : k < 2^32) (hy : y < 2^32) :
     ∃ z, Lane P t R M N s z blank ∧
       Abs z 35 ((31,if k/2 = 0 then 0 else 1)::
@@ -102,7 +102,7 @@ private theorem square (h : Abs s 25 (loopRegs ptr pos x y k))
     ⟨congrArg some cmp,congrArg some (shift hk),rfl,congrArg some (mulRem hy hy),by live⟩
 
 theorem loop {n : ℕ} (h : Abs s 11 (loopRegs ptr pos x y k))
-    (hc : (P.env t).code = subtract_kernel.body) (hw : (P.env t).window = 0)
+    (hc : (P.env t).code = (regular seed).body) (hw : (P.env t).window = 0)
     (hk : k < 2^32) (hx : x < 2^32) (hy : y < 2^32) (hk0 : k ≠ 0) (hn : k < 2^n) :
     ∃ z, Lane P t R M N s z blank ∧
       Abs z 36 (exitRegs ptr pos (powerLoop 2013265921 n x y k)) := by

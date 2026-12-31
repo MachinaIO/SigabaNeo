@@ -1,3 +1,4 @@
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Immediate
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetRows
 
 /-!
@@ -35,18 +36,7 @@ variable {p : Params} {t : Id p} {s : Thread} {ρ : SymRegs} {R : WriteSet} {M N
 
 /-! ## Single instructions on an arbitrary register list -/
 
-theorem imm (hk : k < 2^64) : sources ρ [.imm k] = some [u k] := by
-  have e : Nat.blt k 18446744073709551616 = true := Nat.ble_eq_true_of_le hk
-  change ((cond (Nat.blt k 18446744073709551616) (some (UInt64.ofNat k)) none).bind
-    fun a => some [a]) = _
-  rw [e]
-  rfl
-
-theorem regImm (h : look ρ r = some x) (hk : k < 2^64) :
-    sources ρ [.reg r,.imm k] = some [x,u k] := by
-  change (look ρ r).bind (fun a => (sources ρ [.imm k]).map (a :: ·)) = _
-  rw [h,imm hk]
-  rfl
+open Immediate (imm regImm)
 
 theorem regReg {q : ℕ} (h : look ρ r = some x) (g : look ρ q = some y) :
     sources ρ [.reg r,.reg q] = some [x,y] := by
