@@ -61,15 +61,15 @@ theorem proposal_words (b w : ℕ) (f : Compiled.Tape) :
   rw [Nat.zero_add]
 
 /-- The first component is the tape that the white sampler reads. -/
-theorem proposal_white (f : Compiled.Tape) :
-    (Layout.proposal 2 31 (f.window 0 (Layout.perturbWords 2 31))).1 = White.tapes f :=
-  proposal_rows 2 31 f
+theorem proposal_white (b w : ℕ) (f : Compiled.Tape) :
+    (Layout.proposal b w (f.window 0 (Layout.perturbWords b w))).1 = White.tapes b w f :=
+  proposal_rows b w f
 
 /-- The second component is the three-word window after the white tape. -/
-theorem proposal_decision (f : Compiled.Tape) :
-    (Layout.proposal 2 31 (f.window 0 (Layout.perturbWords 2 31))).2 =
-      f.window White.Entry.tapeWords 3 := by
-  rw [proposal_words,White.stride]
+theorem proposal_decision {p : White.Entry.Params} (hb : 2 ≤ p.base) (f : Compiled.Tape) :
+    (Layout.proposal p.base p.width (f.window 0 (Layout.perturbWords p.base p.width))).2 =
+      f.window (White.Entry.tapeWords p) 3 := by
+  rw [proposal_words,White.stride hb]
   rfl
 
 end

@@ -86,17 +86,16 @@ theorem execute (h : Input base w draw work heap f) :
     (beginBlock h c (saved base w _ _ _ _)) (installed _ _ _) (endBlock h c)
     (preserved base w _ _ _ _) (fun _ _ => rfl)
 
+theorem savedValue {z : State (Id w)} {P : Machine (Id w)} {N : Mem}
+    {U : Group w → WriteSet} {v : ℕ → ℤ}
+    (h : backed draw N (halves (imageIndex w) v)) (out : Output P (output (save w draw) U) N z)
+    {i : ℕ} (hi : i < w*1024) : available draw z.mem (imageIndex w+i) (v i) := by
+  obtain ⟨t,eq⟩ := covers (x := (4*w)) (by omega : i < (4*w)*256)
+  exact readPair h out _ ⟨t,fun _ a => .inl (.inl ⟨t,rfl,by unfold save;rw [eq];exact a⟩)⟩
+
 theorem values {z : State (Id w)}
     (out : Output (machine base w draw work heap) (writes base w draw work) (memory base w draw work heap f) z)
-    {i : ℕ} (hi : i < w*1024) : available draw z.mem (imageIndex w+i) (f.image i) := by
-  obtain ⟨t,eq⟩ := covers (x := (4*w)) (by omega : i < (4*w)*256)
-  have hl := halves_low (imageIndex w) f.image i
-  have hh := halves_high (imageIndex w) f.image i
-  unfold available
-  rw [← hl,← hh]
-  have wr (l) (a : duo draw (imageIndex w+i) l) : writes base w draw work t l :=
-    .inl (.inl ⟨t,rfl,by unfold save;rw [eq];exact a⟩)
-  exact ⟨out.readFrom (saved base w _ _ _ _) (hl.symm ▸ lo_lt _) ⟨t,fun l e => wr l (.inl e)⟩,
-    out.readFrom (saved base w _ _ _ _) (hh.symm ▸ hi_lt _) ⟨t,fun l e => wr l (.inr e)⟩⟩
+    {i : ℕ} (hi : i < w*1024) : available draw z.mem (imageIndex w+i) (f.image i) :=
+  savedValue (saved base w draw work heap f) out hi
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.NormV

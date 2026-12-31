@@ -5,11 +5,13 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Inputs
 /-!
 # Word arithmetic of the compiled white candidate
 
-`candidate` in `cuda/gaussian.cuh` is compiled for `S/2 = 2^21` and centre
-zero. The compiler finds the bucket with a bit reversal and a leading-bit
-scan of the low sixteen bits, inserts the bucket above the 21-bit offset
-with one bit-field instruction and selects the side with a predicate. This
-file evaluates those instructions on an arbitrary 64-bit tape word and
+`candidate` in `cuda/gaussian.cuh` is compiled for `S/2 = 2^(21+s)` and
+centre zero, where `s` is the shift of the radix. The compiler finds the
+bucket with a bit reversal and a leading-bit scan of the low sixteen bits,
+inserts the bucket above the offset with one bit-field instruction and
+selects the side with a predicate. For `s = 0` the offset is a field of the
+same tape word. Otherwise it is the low `21+s` bits of a second word. This
+file evaluates those instructions on arbitrary 64-bit tape words and
 identifies the results with `bucket`, `candidate` and the comparison prefix
 of `decode`. A word without a bucket gives the sentinel `{0,16,0}`.
 -/
@@ -18,20 +20,23 @@ namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.White.Candidate
 open SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front Lachesis.Exec
 open Geometric (Source)
 
-/-! ## The fields of the tape word -/
+/-! ## The fields of the tape words -/
 
 /-- The sixteen bucket bits of a tape word, least significant first. -/
 def bitsOf (w : ℕ) : Fin 16 → Bool := fun i => w.testBit i.val
 
-/-- The offset inside a bucket of `2^21` points. -/
-def offsetOf (w : ℕ) : Fin (2^21) := ⟨w/2^17 % 2^21,Nat.mod_lt _ (by decide)⟩
+/-- The offset inside a bucket of `2^(21+s)` points. The first word `w`
+supplies it for `s = 0` and the second word `e` otherwise. -/
+def offsetOf (s e w : ℕ) : Fin (2^(21+s)) :=
+  ⟨(if s = 0 then w/2^17 else e) % 2^(21+s),Nat.mod_lt _ (Nat.two_pow_pos _)⟩
 
 /-- The bucket field of the candidate. A word without a bucket gives 16. -/
 def bucketOf (w : ℕ) : ℕ := (bucket (bitsOf w)).elim 16 (·.val)
 
 /-- The signed value of the candidate. A word without a bucket gives zero. -/
-def valueOf (w : ℕ) : ℤ :=
-  (bucket (bitsOf w)).elim 0 fun b => candidate 0 (2^21) b (w.testBit 16) (offsetOf w)
+def valueOf (s e w : ℕ) : ℤ :=
+  (bucket (bitsOf w)).elim 0 fun b =>
+    candidate 0 (2^(21+s)) b (w.testBit 16) (offsetOf s e w)
 
 /-- The prefix field of the candidate. A word without a bucket keeps the
 value `v` of the zero register. -/
@@ -49,15 +54,25 @@ theorem bucketOf_sentinel {w : ℕ} : bucketOf w = 16 ↔ bucket (bitsOf w) = no
   | none => simp
   | some b => simpa using b.isLt.ne
 
-theorem valueOf_bound (w : ℕ) : (valueOf w).natAbs ≤ 2^25 := by
+theorem valueOf_bound (s e w : ℕ) : (valueOf s e w).natAbs ≤ 2^(25+s) := by
   unfold valueOf
   cases bucket (bitsOf w) with
   | none => exact Nat.zero_le _
   | some b =>
-    have := b.isLt
-    have := (offsetOf w).isLt
+    have hb := b.isLt
+    have ho := (offsetOf s e w).isLt
+    have top : 2^(25+s) = 16*2^(21+s) := by
+      rw [show 25+s = 4+(21+s) by omega,pow_add]
+      rfl
+    have hm : b.val*2^(21+s) ≤ 15*2^(21+s) := Nat.mul_le_mul_right _ (by omega)
     simp only [Option.elim,candidate]
+    rw [top]
+    generalize (offsetOf s e w).val = o at ho ⊢
+    generalize b.val*2^(21+s) = m at hm ⊢
     split <;> omega
+
+theorem valueOf_small {s : ℕ} (hs : s ≤ 30) (e w : ℕ) : (valueOf s e w).natAbs ≤ 2^55 :=
+  (valueOf_bound s e w).trans (Nat.pow_le_pow_right (by decide) (by omega))
 
 /-! ## The tape definitions -/
 
@@ -67,15 +82,23 @@ variable {h : ℕ} [NeZero h] (r extra a b d : Word64)
 
 /-- The three candidate fields are the bucket, the centred candidate and
 the 26-bit comparison prefix of the decoded proposal words. -/
-theorem decoded (hh : h = 2^21) (v : ℕ) :
+theorem decoded {s : ℕ} (hh : h = 2^(21+s)) (v : ℕ) :
     let x := decode h (r,extra,a,b,d)
     bucketOf r.val = (bucket x.1).elim 16 (·.val) ∧
-    valueOf r.val = (bucket x.1).elim 0 (fun i => candidate 0 h i x.2.1 x.2.2.1) ∧
+    valueOf s extra.val r.val =
+      (bucket x.1).elim 0 (fun i => candidate 0 h i x.2.1 x.2.2.1) ∧
     prefixOf v r.val = (bucket x.1).elim v (fun _ => (highBits x.2.2.2).val) := by
   subst hh
-  have off : (decode (2^21) (r,extra,a,b,d)).2.2.1 = offsetOf r.val :=
-    Fin.ext (decode_offset_small r extra a b d le_rfl)
-  have pre : (highBits (decode (2^21) (r,extra,a,b,d)).2.2.2).val = r.val/2^38 :=
+  have off : (decode (2^(21+s)) (r,extra,a,b,d)).2.2.1 = offsetOf s extra.val r.val := by
+    apply Fin.ext
+    rw [decode_offset]
+    change _ = (if s = 0 then r.val/2^17 else extra.val) % 2^(21+s)
+    by_cases h0 : s = 0
+    · subst h0
+      rfl
+    · have big : 2^(21+s) > 2^21 := Nat.pow_lt_pow_right (by decide) (by omega)
+      rw [ite_eq_left big,ite_eq_right h0]
+  have pre : (highBits (decode (2^(21+s)) (r,extra,a,b,d)).2.2.2).val = r.val/2^38 :=
     decode_prefix r extra a b d
   refine ⟨rfl,?_,?_⟩
   · change _ = (bucket (bitsOf r.val)).elim 0 _
@@ -95,9 +118,9 @@ theorem read_sentinel (far : bucketOf r.val = 16) :
   simp only [e]
 
 /-- Every accepted integer is the compiled candidate, in a bucket below 16. -/
-theorem read_value (hh : h = 2^21) {z : ℤ}
+theorem read_value {k : ℕ} (hh : h = 2^(21+k)) {z : ℤ}
     (hit : (Double.PTX.read f (r,extra,a,b,d)).1 = some z) :
-    z = valueOf r.val ∧ bucketOf r.val < 16 := by
+    z = valueOf k extra.val r.val ∧ bucketOf r.val < 16 := by
   obtain ⟨bk,val,-⟩ := decoded r extra a b d hh 0
   rw [bk,val]
   unfold Double.PTX.read at hit
@@ -241,19 +264,26 @@ theorem far_some {w : ℕ} {b : Fin 16} (some : bucket (bitsOf w) = some b) : fa
 
 /-! ## The value and the prefix -/
 
-/-- The 21-bit offset `(r >> 17) & (h - 1)`. -/
-def off (w : ℕ) : ℕ := (AluOp.and 64).apply [(AluOp.shr 64 false).apply [w,17],2097151]
+/-- The word that holds the offset: the first word shifted by 17 for
+`s = 0` and the second word otherwise. -/
+def raw (s e w : ℕ) : ℕ := if s = 0 then (AluOp.shr 64 false).apply [w,17] else e
+
+/-- The offset `x & (h - 1)`. -/
+def field (s x : ℕ) : ℕ := (AluOp.and 64).apply [x,2^(21+s)-1]
+
+/-- Length of the bucket field in the bit-field insertion. -/
+def span (s : ℕ) : ℕ := if s < 12 then 32 else 43-s
 
 /-- The magnitude `b * h + offset`, built by one bit-field insertion. -/
-def mag (w : ℕ) : ℕ :=
-  (AluOp.bfi 64).apply [(AluOp.cvt 64 32 false).apply [scan w],off w,21,32]
+def mag (s e w : ℕ) : ℕ :=
+  (AluOp.bfi 64).apply [(AluOp.cvt 64 32 false).apply [scan w],field s (raw s e w),21+s,span s]
 
 /-- The predicate of the left side. -/
 def left (w : ℕ) : ℕ := (AluOp.setp .eq 64 true).apply [(AluOp.and 64).apply [w,65536],0]
 
 /-- The selected signed value. -/
-def signed (w : ℕ) : ℕ :=
-  AluOp.selp.apply [(AluOp.neg 64).apply [mag w],(AluOp.add 64).apply [mag w,1],left w]
+def signed (s e w : ℕ) : ℕ :=
+  AluOp.selp.apply [(AluOp.neg 64).apply [mag s e w],(AluOp.add 64).apply [mag s e w,1],left w]
 
 /-- The comparison prefix `uint32_t(r >> 38)`. -/
 def pre (w : ℕ) : ℕ := (AluOp.cvt 32 64 false).apply [(AluOp.shr 64 false).apply [w,38]]
@@ -261,44 +291,75 @@ def pre (w : ℕ) : ℕ := (AluOp.cvt 32 64 false).apply [(AluOp.shr 64 false).a
 /-- The magnitude `c.value < 0 ? -c.value : c.value` of a 64-bit register. -/
 def reach (x : ℕ) : ℕ := (AluOp.max 64 true).apply [x,(AluOp.neg 64).apply [x]]
 
-theorem off_eq {w : ℕ} (hw : w < 2^64) : off w = (offsetOf w).val := by
-  change ((w % 2^64) >>> 17 &&& 2097151) % 2^64 = w/2^17 % 2^21
-  rw [show (2097151 : ℕ) = 2^21-1 from rfl,Nat.and_two_pow_sub_one_eq_mod,
-    Nat.mod_eq_of_lt hw,Nat.shiftRight_eq_div_pow]
-  omega
+theorem field_eq {s : ℕ} (hs : s ≤ 30) (x : ℕ) : field s x = x % 2^(21+s) := by
+  have lt : x % 2^(21+s) < 2^64 :=
+    (Nat.mod_lt _ (Nat.two_pow_pos _)).trans_le (Nat.pow_le_pow_right (by decide) (by omega))
+  change (x &&& (2^(21+s)-1)) % 2^64 = _
+  rw [Nat.and_two_pow_sub_one_eq_mod,Nat.mod_eq_of_lt lt]
 
-theorem mag_unspec (x y : ℕ) : (AluOp.bfi 64).unspec [x,y,21,32] = none := rfl
+/-- A 32-bit load of the second word gives the offset for `s = 11`. -/
+theorem field_narrow (e : ℕ) : field 11 e = e % 2^32 := field_eq (by decide) e
 
-/-- `bfi.b64 d, a, b, 21, 32` puts a 32-bit value above a 21-bit one. -/
-theorem insert_eq {a b : ℕ} (ha : a < 2^32) (hb : b < 2^21) :
-    (AluOp.bfi 64).apply [a,b,21,32] = a*2^21 + b := by
-  change ofBits 64 (fun i => if 21 % 256 ≤ i ∧ i < 21 % 256 + 32 % 256 then
-    a.testBit (i - 21 % 256) else b.testBit i) = _
+theorem raw_eq {s e w : ℕ} (hw : w < 2^64) :
+    raw s e w = if s = 0 then w/2^17 else e := by
+  unfold raw
+  split
+  · change (w % 2^64) >>> 17 = _
+    rw [Nat.mod_eq_of_lt hw,Nat.shiftRight_eq_div_pow]
+  · rfl
+
+theorem offset_eq {s e w : ℕ} (hs : s ≤ 30) (hw : w < 2^64) :
+    field s (raw s e w) = (offsetOf s e w).val := by
+  rw [field_eq hs,raw_eq hw]
+  rfl
+
+theorem span_fit {s : ℕ} (hs : s ≤ 30) : 13 ≤ span s ∧ span s < 256 ∧ 21+s+span s ≤ 64 := by
+  unfold span
+  split <;> omega
+
+theorem insert_unspec (x y : ℕ) {p n : ℕ} (hp : p < 256) (hn : n < 256) :
+    (AluOp.bfi 64).unspec [x,y,p,n] = none := by
+  have small (k : ℕ) (hk : k < 256) : ¬256 ≤ bits k 0 32 := by
+    unfold bits
+    rw [pow_zero,Nat.div_one,Nat.mod_eq_of_lt (by omega)]
+    omega
+  change (if 256 ≤ bits p 0 32 ∨ 256 ≤ bits n 0 32 then _ else none) = none
+  rw [ite_eq_right (not_or.mpr ⟨small p hp,small n hn⟩)]
+
+theorem mag_unspec {s : ℕ} (hs : s ≤ 30) (x y : ℕ) :
+    (AluOp.bfi 64).unspec [x,y,21+s,span s] = none :=
+  insert_unspec x y (by omega) (span_fit hs).2.1
+
+/-- `bfi.b64 d, a, b, p, n` puts an `n`-bit value above a `p`-bit one. -/
+theorem insert_eq {a b p n : ℕ} (ha : a < 2^n) (hb : b < 2^p) (fit : p+n ≤ 64) :
+    (AluOp.bfi 64).apply [a,b,p,n] = a*2^p + b := by
+  change ofBits 64 (fun i => if p % 256 ≤ i ∧ i < p % 256 + n % 256 then
+    a.testBit (i - p % 256) else b.testBit i) = _
+  rw [Nat.mod_eq_of_lt (show p < 256 by omega),Nat.mod_eq_of_lt (show n < 256 by omega)]
   refine Nat.eq_of_testBit_eq fun i => ?_
   rw [testBit_ofBits,Nat.mul_comm,Nat.testBit_two_pow_mul_add _ hb]
-  have e₁ : 21 % 256 = 21 := rfl
-  have e₂ : 21 + 32 % 256 = 53 := rfl
-  rw [e₁,e₂]
-  by_cases lo : i < 21
-  · rw [ite_eq_right (by omega),ite_eq_left lo,decide_eq_true (show i < 64 by omega),
-      Bool.true_and]
+  by_cases lo : i < p
+  · rw [ite_eq_right (by omega),ite_eq_left lo,decide_eq_true (show i < 64 by omega),Bool.true_and]
   · rw [ite_eq_right lo]
-    by_cases hi : i < 53
+    by_cases hi : i < p+n
     · rw [ite_eq_left ⟨by omega,hi⟩,decide_eq_true (show i < 64 by omega),Bool.true_and]
-    · have big : a.testBit (i-21) = false :=
+    · have big : a.testBit (i-p) = false :=
         Nat.testBit_lt_two_pow (ha.trans_le (Nat.pow_le_pow_right (by decide) (by omega)))
       have small : b.testBit i = false :=
         Nat.testBit_lt_two_pow (hb.trans_le (Nat.pow_le_pow_right (by decide) (by omega)))
       rw [ite_eq_right (by omega),big,small,Bool.and_false]
 
-theorem mag_eq {w : ℕ} {b : Fin 16} (hw : w < 2^64) (some : bucket (bitsOf w) = some b) :
-    mag w = b.val*2^21 + (offsetOf w).val := by
+theorem mag_eq {s e w : ℕ} {b : Fin 16} (hs : s ≤ 30) (hw : w < 2^64)
+    (some : bucket (bitsOf w) = some b) :
+    mag s e w = b.val*2^(21+s) + (offsetOf s e w).val := by
   have hb := b.isLt
+  obtain ⟨wide,-,fit⟩ := span_fit hs
   unfold mag
-  rw [scan_some some,off_eq hw,show (AluOp.cvt 64 32 false).apply [b.val] = b.val from by
+  rw [scan_some some,offset_eq hs hw,show (AluOp.cvt 64 32 false).apply [b.val] = b.val from by
     change b.val % 2^32 % 2^64 = _
     omega]
-  exact insert_eq (by omega) (offsetOf w).isLt
+  exact insert_eq (hb.trans_le ((by decide : 16 ≤ 2^13).trans
+    (Nat.pow_le_pow_right (by decide) wide))) (offsetOf s e w).isLt fit
 
 theorem left_eq (w : ℕ) : left w = if w.testBit 16 then 0 else 1 := by
   have e : (AluOp.and 64).apply [w,65536] = (w.testBit 16).toNat * 2^16 := by
@@ -310,16 +371,23 @@ theorem left_eq (w : ℕ) : left w = if w.testBit 16 then 0 else 1 := by
   cases w.testBit 16 <;> rfl
 
 /-- The signed register is the candidate centred at zero, in two's complement. -/
-theorem signed_eq {w : ℕ} {b : Fin 16} (hw : w < 2^64) (some : bucket (bitsOf w) = some b) :
-    signed w = Lachesis.ofInt 64 (candidate 0 (2^21) b (w.testBit 16) (offsetOf w)) := by
-  have hk : b.val*2^21 + (offsetOf w).val < 2^25 := by
-    have := b.isLt
-    have := (offsetOf w).isLt
+theorem signed_eq {s e w : ℕ} {b : Fin 16} (hs : s ≤ 30) (hw : w < 2^64)
+    (some : bucket (bitsOf w) = some b) :
+    signed s e w =
+      Lachesis.ofInt 64 (candidate 0 (2^(21+s)) b (w.testBit 16) (offsetOf s e w)) := by
+  have hk : b.val*2^(21+s) + (offsetOf s e w).val < 2^55 := by
+    have hb := b.isLt
+    have ho := (offsetOf s e w).isLt
+    have top : 2^(25+s) = 16*2^(21+s) := by
+      rw [show 25+s = 4+(21+s) by omega,pow_add]
+      rfl
+    have le : 2^(25+s) ≤ 2^55 := Nat.pow_le_pow_right (by decide) (by omega)
+    have hm : b.val*2^(21+s) ≤ 15*2^(21+s) := Nat.mul_le_mul_right _ (by omega)
     omega
   unfold signed
-  rw [left_eq,mag_eq hw some]
+  rw [left_eq,mag_eq hs hw some]
   unfold candidate
-  generalize b.val*2^21 + (offsetOf w).val = k at hk ⊢
+  generalize b.val*2^(21+s) + (offsetOf s e w).val = k at hk ⊢
   cases w.testBit 16
   · simp [AluOp.apply]
   · simp only [AluOp.apply,↓reduceIte]
@@ -346,7 +414,8 @@ theorem reach_eq {z : ℤ} (hz : z.natAbs < 2^63) : reach (Lachesis.ofInt 64 z) 
   unfold Lachesis.ofInt
   split <;> rename_i h <;> simp only [decide_eq_true_eq] at h <;> omega
 
-theorem reach_value (w : ℕ) : reach (Lachesis.ofInt 64 (valueOf w)) = (valueOf w).natAbs :=
-  reach_eq ((valueOf_bound w).trans_lt (by decide))
+theorem reach_value {s : ℕ} (hs : s ≤ 30) (e w : ℕ) :
+    reach (Lachesis.ofInt 64 (valueOf s e w)) = (valueOf s e w).natAbs :=
+  reach_eq ((valueOf_small hs e w).trans_lt (by decide))
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.White.Candidate

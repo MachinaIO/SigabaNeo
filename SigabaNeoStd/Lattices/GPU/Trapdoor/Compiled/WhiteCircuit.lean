@@ -25,31 +25,39 @@ open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
 
 set_option synthInstance.maxSize 2048
 
-variable {p : Params} {pub : Public 31} {t : Secret 31} {C : Context} {r : C.Input}
+variable {p : Params} {pub : Public p.width} {t : Secret p.width} {C : Context}
+  {r : C.Input}
 
-noncomputable def draw (gen : Generated 2 pub t) (v : ByteArray) :=
-  Run.white gen (tapes (inputWords v))
+noncomputable def draw (gen : Generated p.base pub t) (v : ByteArray) :=
+  Run.white gen (tapes p.base p.width (inputWords v))
 
-theorem correct (gen : Generated 2 pub t) {v : ByteArray} (h : Ready p (inputWords v))
-    {a : Gates.Feed C (((136+31)*8)*Layout.warpWords 2)}
-    (ha : Gates.Reads r a (Layout.words (((136+31)*8)*Layout.warpWords 2) v)) :
-    (∃ d, decodeEntry whiteArt = some d ∧ ∃ W : WriteSet,
-      (∀ l, W l → writable p l) ∧
-      Maximum.Executes ((Entry.launch p).prog d) W (Reply p (draw gen v))) ∧
-    Gates.Represents r (Gates.whiteArray 2 31 a) (Gates.rowBits finSumFinEquiv)
+/-- The launch of the kernel at the radix and width of `p` and the shared
+subcircuit compute the same option from the same bytes. -/
+theorem correct (gen : Generated p.base pub t) {v : ByteArray} (h : Ready p (inputWords v))
+    {a : Gates.Feed C (((136+p.width)*8)*Layout.warpWords p.base)}
+    (ha : Gates.Reads r a (Layout.words (((136+p.width)*8)*Layout.warpWords p.base) v)) :
+    (∃ W : WriteSet, (∀ l, W l → writable p l) ∧
+      Maximum.Executes (Entry.machine p) W (Reply p (draw gen v))) ∧
+    Gates.Represents r (Gates.whiteArray p.base p.width a) (Gates.rowBits finSumFinEquiv)
       (draw gen v) := by
-  refine ⟨⟨_,white_ptx_decoded,answer gen h⟩,?_⟩
+  refine ⟨answer gen h,?_⟩
   rw [draw,tapes_bytes]
   exact Gates.whiteArray_eq gen ha
 
-theorem distribution (gen : Generated 2 pub t) :
-    (uniformCoinBytes (8*Entry.tapeWords)).map (draw gen) = whiteLaw 31 gen.base := by
-  have size : Entry.tapeWords = ((136+31)*8)*Layout.warpWords 2 := by
-    rw [stride]
+/-- The fixture at radix 2 and width 31 decodes to the program of that profile. -/
+theorem decoded (hb : p.base = 2) (hw : p.width = 31) :
+    decodeEntry whiteArt = some (kernel p.base p.width) := by
+  rw [hb,hw,binary]
+  exact white_ptx_decoded
+
+theorem distribution (gen : Generated p.base pub t) :
+    (uniformCoinBytes (8*Entry.tapeWords p)).map (draw gen) = whiteLaw p.width gen.base := by
+  have size : Entry.tapeWords p = ((136+p.width)*8)*Layout.warpWords p.base := by
+    rw [stride gen.base]
     rfl
   rw [← Run.white_law gen,size]
-  have eq : draw gen = Run.white gen ∘ Layout.rows ((136+31)*8) (Layout.warp 2) ∘
-      Layout.words (((136+31)*8)*Layout.warpWords 2) := by
+  have eq : draw gen = Run.white gen ∘ Layout.rows ((136+p.width)*8) (Layout.warp p.base) ∘
+      Layout.words (((136+p.width)*8)*Layout.warpWords p.base) := by
     funext v
     simp only [draw,tapes_bytes,Function.comp_apply]
   rw [eq]

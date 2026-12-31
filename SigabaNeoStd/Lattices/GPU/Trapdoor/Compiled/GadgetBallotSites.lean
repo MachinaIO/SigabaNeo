@@ -75,7 +75,7 @@ theorem lane (code : v.Code gadget_kernel.body) {t : Id p} (ht : group k t)
 `f (Entry.lane t)` and every lane receives the word `word f (position k)`. -/
 theorem octets (code : v.Code gadget_kernel.body) (hk : k < 8*p.blocks)
     (ready : ∀ t : Id p, group k t → v.Ready f (octet k) (Entry.lane t) (x.thread t)) :
-    Spec (machine p) (group k) 1 blank blank x (after v f (octet k) x) :=
+    Block.Spec (machine p) (group k) 1 blank blank x (after v f (octet k) x) :=
   spec (Broadcast.cover hk) (fun _ _ => code) (fun t _ => Entry.lane_lt t)
     (fun _ ht => lane_val ht) ready
 
@@ -132,7 +132,7 @@ theorem first_lane {t : Id p} (ht : group k t)
 
 theorem first_octets (hk : k < 8*p.blocks)
     (ready : ∀ t : Id p, group k t → first.Ready f (octet k) (Entry.lane t) (x.thread t)) :
-    Spec (machine p) (group k) 1 blank blank x (after first f (octet k) x) :=
+    Block.Spec (machine p) (group k) 1 blank blank x (after first f (octet k) x) :=
   octets first_code hk ready
 
 /-- The operands of the first winner selection after the first ballot. -/
@@ -197,7 +197,7 @@ theorem second_lane {t : Id p} (ht : group k t)
 
 theorem second_octets (hk : k < 8*p.blocks)
     (ready : ∀ t : Id p, group k t → second.Ready f (octet k) (Entry.lane t) (x.thread t)) :
-    Spec (machine p) (group k) 1 blank blank x (after second f (octet k) x) :=
+    Block.Spec (machine p) (group k) 1 blank blank x (after second f (octet k) x) :=
   octets second_code hk ready
 
 /-- The operands of the second winner selection after the second ballot. -/

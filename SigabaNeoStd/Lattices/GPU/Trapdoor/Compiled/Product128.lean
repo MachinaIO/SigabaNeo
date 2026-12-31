@@ -89,14 +89,21 @@ theorem sign (h : Abs s pc ρ) (hc : (P.env t).code = C)
     omega
   · simp [TState.val,h.2.2 _ _ hr]
 
+theorem mulHiSigned {rhs : Reg} {b : ℤ} (h : Abs s pc ρ) (hc : (P.env t).code = C)
+    (hi' : C[pc]? = some (none,.alu (.mulHi 64 true) dst [.reg src,.reg rhs]))
+    (hl : look ρ src = some (u (lo a))) (hr : look ρ rhs = some (u (lo b)))
+    (ha : |a| < 2^63) (hb : |b| < 2^63) :
+    ∃ z, Lane P t R M N s z blank ∧ Abs z (pc+1) ((dst,u (hi (a*b)))::ρ) := by
+  apply aluStep h hc hi' rfl [(u (lo a)).toNat,(u (lo b)).toNat] _ rfl
+  · change ofInt 64 (Lachesis.toInt 64 (u (lo a)).toNat * Lachesis.toInt 64 (u (lo b)).toNat / 2^64) = _
+    rw [word_lo,word_lo,signed_lo ha,signed_lo hb,word_hi]
+    rfl
+  · simp [TState.val,h.2.2 _ _ hl,h.2.2 _ _ hr]
+
 theorem squareHi (h : Abs s pc ρ) (hc : (P.env t).code = C)
     (hi' : C[pc]? = some (none,.alu (.mulHi 64 true) dst [.reg src,.reg src]))
     (hr : look ρ src = some (u (lo a))) (ha : |a| < 2^63) :
-    ∃ z, Lane P t R M N s z blank ∧ Abs z (pc+1) ((dst,u (hi (a*a)))::ρ) := by
-  apply aluStep h hc hi' rfl [(u (lo a)).toNat,(u (lo a)).toNat] _ rfl
-  · change ofInt 64 (Lachesis.toInt 64 (u (lo a)).toNat * Lachesis.toInt 64 (u (lo a)).toNat / 2^64) = _
-    rw [word_lo,signed_lo ha,word_hi]
-    rfl
-  · simp [TState.val,h.2.2 _ _ hr]
+    ∃ z, Lane P t R M N s z blank ∧ Abs z (pc+1) ((dst,u (hi (a*a)))::ρ) :=
+  mulHiSigned h hc hi' hr hr ha ha
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum

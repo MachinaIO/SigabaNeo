@@ -15,7 +15,8 @@ set_option maxHeartbeats 3300000
 open PtxSym.Block.Warp
 
 open PtxSym.Block.Straight
-variable {T : Type} {P : Machine T} {t : T} {s : Thread} {M N : Mem} {R : WriteSet}
+variable {σ : Shape} {base width : ℕ} {T : Type} {P : Machine T} {t : T} {s : Thread} {M N : Mem}
+    {R : WriteSet}
   {a : UInt64} {i j x c : ℕ} {v : ℕ → ℤ}
 
 variable {y : ℤ}
@@ -39,7 +40,7 @@ private theorem recover {s : Thread} {ρ : SymRegs} {pc : ℕ}
 
 def update (x : ℕ) (y : ℤ) (j : ℕ) := (Accumulator.addTerm x y (24*j)).toNat
 
-theorem leader (hc : (P.env t).code = decision_refill_kernel.body)
+theorem leader (hc : (P.env t).code = (σ.kernel base width).body)
     (hj : j < 11) (hy : |y| < 2^127)
     (h : Abs s 233 (liveAt result y (frame a j x) 0)) :
     ∃ z, Lane P t R M N s z blank ∧ Abs z 521 (list (frame a j (update x y j)) 0) := by
@@ -63,7 +64,7 @@ theorem leader (hc : (P.env t).code = decision_refill_kernel.body)
       old 8 (by decide),
       old 9 (by decide),
       old 10 (by decide),trivial⟩
-  obtain ⟨z,path,safe,loc,f,keep⟩ := (Term.all x y j hj).run (R := R) (M := M) (N := N)
+  obtain ⟨z,path,safe,loc,f,keep⟩ := (Term.all σ base width x y j hj).run (R := R) (M := M) (N := N)
     hc h.1 h.2.1 known
   refine ⟨z,path,recover safe loc ?_⟩
   have same (r : ℕ) (v : UInt64) (hp : Term.writes r = false)
@@ -101,48 +102,50 @@ theorem leader (hc : (P.env t).code = decision_refill_kernel.body)
     written 9 (by decide),
     written 10 (by decide),trivial⟩
 
-theorem add (hc : (P.env t).code = decision_refill_kernel.body)
+theorem add (hc : (P.env t).code = (σ.kernel base width).body)
     (hj : j < 11) (hy : |y| < 2^127) {b : ℤ} (hb : i = 0 → b = y)
     (h : Abs s 232 (liveAt result b (frame a j x) i)) :
     ∃ z, Lane P t R M N s z blank ∧ Abs z 521 (list (frame a j (update x y j)) i) := by
-  by_cases hz : i = 0
-  · subst i
-    rw [hb rfl] at h
-    obtain ⟨u,p,hu⟩ := fall (R := R) (M := M) (N := N) (p := 10) (dest := 521) h hc rfl rfl
-    obtain ⟨z,q,hn⟩ := leader (R := R) (M := M) (N := N) hc hj hy hu
-    exact ⟨z,p.before q,hn⟩
-  · have gate : look (liveAt result b (frame a j x) i) 10 = some 1 := by
-      change some (if i = 0 then (0:UInt64) else 1) = _
-      rw [ite_eq_right hz]
-    obtain ⟨z,p,hz'⟩ := taken (R := R) (M := M) (N := N) (p := 10) (dest := 521)
-      (v := 1) h hc rfl gate (by decide)
-    have he : list (frame a j (update x y j)) i = list (frame a j x) i := by
-      simp [list,frame,accumulator,hz,Function.comp_def]
-    rw [he]
-    exact ⟨z,p,hz'.sub (Live.sub ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩)⟩
+  cases σ <;>
+  · by_cases hz : i = 0
+    · subst i
+      rw [hb rfl] at h
+      obtain ⟨u,p,hu⟩ := fall (R := R) (M := M) (N := N) (p := 10) (dest := 521) h hc rfl rfl
+      obtain ⟨z,q,hn⟩ := leader (R := R) (M := M) (N := N) hc hj hy hu
+      exact ⟨z,p.before q,hn⟩
+    · have gate : look (liveAt result b (frame a j x) i) 10 = some 1 := by
+        change some (if i = 0 then (0:UInt64) else 1) = _
+        rw [ite_eq_right hz]
+      obtain ⟨z,p,hz'⟩ := taken (R := R) (M := M) (N := N) (p := 10) (dest := 521)
+        (v := 1) h hc rfl gate (by decide)
+      have he : list (frame a j (update x y j)) i = list (frame a j x) i := by
+        simp [list,frame,accumulator,hz,Function.comp_def]
+      rw [he]
+      exact ⟨z,p,hz'.sub (Live.sub ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩)⟩
 
-theorem advancePlane (hc : (P.env t).code = decision_refill_kernel.body)
+theorem advancePlane (hc : (P.env t).code = (σ.kernel base width).body)
     (hw : (P.env t).window = 0) (hj : j < 11) (h : Abs s 521 (list (frame a j x) i)) :
     ∃ z, Lane P t R M N s z blank ∧
       Abs z (if j+1 < 11 then 43 else 524) (list (frame a (j+1) x) i) := by
-  have next : low32 (u j+1) = u (j+1) := by
-    change low32 (u j + u 1) = _
-    rw [← UInt64.ofNat_add,low32,toNat_ofNat_lt (by omega),Nat.mod_eq_of_lt (by omega)]
-  have flag : (if (low32 (u j+1)).toNat % 2^32 = 11 then (0:UInt64) else 1) =
-      if j+1 < 11 then 1 else 0 := by
-    rw [next,toNat_ofNat_lt (by omega),Nat.mod_eq_of_lt (by omega)]
-    split_ifs <;> first | rfl | omega
-  obtain ⟨u,p,hu⟩ := straight (R := R) (M := M) (N := N) h hc hw 2 []
-    ((491,if j+1 < 11 then 1 else 0)::list (frame a (j+1) x) i) rfl
-    ⟨congrArg some flag,rfl,rfl,congrArg some next,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
-  by_cases more : j+1 < 11
-  · rw [ite_eq_left more] at hu ⊢
-    obtain ⟨z,q,hz⟩ := taken (R := R) (M := M) (N := N) (p := 491) (dest := 43)
-      (v := 1) hu hc rfl rfl (by decide)
-    exact ⟨z,p.before q,hz.tail rfl⟩
-  · rw [ite_eq_right more] at hu ⊢
-    obtain ⟨z,q,hz⟩ := fall (R := R) (M := M) (N := N) (p := 491) (dest := 43) hu hc rfl rfl
-    exact ⟨z,p.before q,hz.tail rfl⟩
+  cases σ <;>
+  · have next : low32 (u j+1) = u (j+1) := by
+      change low32 (u j + u 1) = _
+      rw [← UInt64.ofNat_add,low32,toNat_ofNat_lt (by omega),Nat.mod_eq_of_lt (by omega)]
+    have flag : (if (low32 (u j+1)).toNat % 2^32 = 11 then (0:UInt64) else 1) =
+        if j+1 < 11 then 1 else 0 := by
+      rw [next,toNat_ofNat_lt (by omega),Nat.mod_eq_of_lt (by omega)]
+      split_ifs <;> first | rfl | omega
+    obtain ⟨u,p,hu⟩ := straight (R := R) (M := M) (N := N) h hc hw 2 []
+      ((491,if j+1 < 11 then 1 else 0)::list (frame a (j+1) x) i) rfl
+      ⟨congrArg some flag,rfl,rfl,congrArg some next,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
+    by_cases more : j+1 < 11
+    · rw [ite_eq_left more] at hu ⊢
+      obtain ⟨z,q,hz⟩ := taken (R := R) (M := M) (N := N) (p := 491) (dest := 43)
+        (v := 1) hu hc rfl rfl (by decide)
+      exact ⟨z,p.before q,hz.tail rfl⟩
+    · rw [ite_eq_right more] at hu ⊢
+      obtain ⟨z,q,hz⟩ := fall (R := R) (M := M) (N := N) (p := 491) (dest := 43) hu hc rfl rfl
+      exact ⟨z,p.before q,hz.tail rfl⟩
 
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Refill

@@ -15,7 +15,7 @@ set_option maxHeartbeats 1800000
 open Entry (Params Id machine lane)
 open Ballot (warpOf)
 
-variable {p : Params} {a : Round} {out : ℕ → ℤ} {bad : Bool} {cap : ℕ}
+variable {p : Params} {a : Round p} {out : ℕ → ℤ} {bad : Bool} {cap : ℕ}
     {result : Id p → ℕ} {M : Mem}
 
 /-- Completion starting just after the ballot which selects the lanes
@@ -46,7 +46,8 @@ theorem Trace.execute (tr : Trace a bad out) (h : Setup p a.tape)
     have run := saveAll h valid hb fit values hn pre
     have good := run.map (J := fun _ s => s.fault = false ∧ s.pc = 2256)
       (fun _ _ _ c => by simpa only [Continue,ite_eq_left done] using c)
-    have final := Exit.normal (cap := cap) (result := result) good h.apart
+    have final := Exit.normal (cap := cap) (result := result) h.input.bounded.plain good
+      h.apart
       (fun l m => h.free l (stores_tail m))
       (fun l m => Exit.tail_apart valid.active (stores_tail m))
       (fun t ht => by simpa using res t ht)
@@ -74,7 +75,7 @@ theorem Trace.execute (tr : Trace a bad out) (h : Setup p a.tape)
     intro N hn
     have valid' := valid.next fit short iter
     refine fromEnter (a := a.next) (W := a.stores p) (out := out) h valid' hb hn ?_
-      (a.stores_more p) (ih h valid' hb hn hc res)
+      a.stores_more (ih h valid' hb hn hc res)
     intro v pre
     exact (saveAll h valid hb fit values hn pre).map fun _ _ _ c => by
       simpa only [Continue,ite_eq_right (Nat.not_le.mpr short),ite_eq_left iter,Enter] using c

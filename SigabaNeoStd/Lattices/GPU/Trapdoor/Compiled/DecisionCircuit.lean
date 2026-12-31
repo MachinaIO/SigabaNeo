@@ -30,7 +30,7 @@ an undecided comparison modifies the workspace. -/
 def Reply (key draw work coins : Buffer) (heap : List Alloc) (f : Data) (a : Request) :=
   ∃ d, decodeEntry decision_firstArt = some d ∧ ∃ z, Result ((launch key draw work coins heap).prog d) z ∧
     draw.initialized z.mem 4 drawStatus (statusOf (FP.code (f.answer a))) ∧
-    (f.answer a = none → Workspace work z.mem (f.total.toNat*2^208) (f.tail a) a) ∧
+    (f.answer a = none → Workspace 2 31 work z.mem (f.total.toNat*2^208) (f.tail a) a) ∧
     ∀ l, stable l → ¬resultWrites draw work (f.answer a) l →
       z.mem l = (machine key draw work coins heap).init l
 

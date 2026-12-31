@@ -19,7 +19,7 @@ set_option maxHeartbeats 1800000
 open Entry (Params Id machine lane)
 open Ballot (warpOf)
 
-variable {p : Params} {a : Round} {M : Mem} {W : WriteSet}
+variable {p : Params} {a : Round p} {M : Mem} {W : WriteSet}
     {H : Id p → Thread → Prop} {out : ℕ → ℤ} {n cap : ℕ} {result : Id p → ℕ}
 
 /-- From any register state satisfying the phase predicate, this warp
@@ -60,15 +60,15 @@ theorem toAccept (h : Setup p a.tape) (valid : a.Valid) (hb : a.row < 2*p.blocks
     (fit : a.spent ≤ 24) (im : Image p a.row out M)
     (tail : ∀ N, Image p a.row out N → Complete p a.row a.made cap result N a.Accepted) :
     Complete p a.row a.made cap result M a.Tied := by
-  obtain ⟨N,start,memory⟩ := (a.scratchOwners p).combine M (fun t => a.updated t M)
+  obtain ⟨N,start,memory⟩ := a.scratchOwners.combine M (fun t => a.updated t M)
   obtain ⟨U,P,priv,kept,run⟩ := tail N
     (im.keep fun l no => start l (fun c => no (changed_sub c)))
-  refine ⟨fun l => a.changed p l ∨ U l,P,fun l m => m.elim changed_sub (priv l),
+  refine ⟨fun l => a.changed l ∨ U l,P,fun l m => m.elim changed_sub (priv l),
     fun l no => (start l (fun w => no (.inl w))).trans (kept l (fun u => no (.inr u))),
     fun v e => ?_⟩
   obtain ⟨F,fin,sub,q⟩ := decideAll h valid hb fit im start memory e
-  have eq : (fun l => (a.changed p l ∨ U l) ∨ Exit.tail p a.row a.made l) =
-      (fun l => a.changed p l ∨ U l ∨ Exit.tail p a.row a.made l) :=
+  have eq : (fun l => (a.changed l ∨ U l) ∨ Exit.tail p a.row a.made l) =
+      (fun l => a.changed l ∨ U l ∨ Exit.tail p a.row a.made l) :=
     funext fun _ => propext or_assoc
   rw [eq]
   exact Maximum.Run.afterChoice q fin (fun _ c => private_status (changed_sub c))

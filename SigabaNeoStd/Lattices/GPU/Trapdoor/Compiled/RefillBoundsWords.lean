@@ -98,4 +98,60 @@ theorem zero_word (hx : x < 256) (k : ℕ) : (0 : UInt64) = u (Fixed.word (x-256
   rw [Nat.sub_eq_zero_of_le hx.le]
   simp [Fixed.word]
 
+/-! ## Operand words taken from wider registers
+
+For a base other than two a word of the lower endpoint is the low half of a
+64-bit register. The chains then mask the register where base two extends a
+32-bit one. -/
+
+/-- The accumulators of the sum for given zero-extended operand words. -/
+def sumAccW (z : ℕ → UInt64) (d : ℕ) : ℕ → UInt64
+  | 0 => z 0 + low32 (u (Fixed.word d 0)) + 256
+  | k+1 => shrw 64 (sumAccW z d k) 32 + z (k+1) + low32 (u (Fixed.word d (k+1)))
+
+theorem sumAccW_eq {z : ℕ → UInt64} (hz : ∀ k < 7, z k = low32 (u (Fixed.word x k))) :
+    ∀ k < 7, sumAccW z d k = sumAcc x d k
+  | 0, h => by rw [sumAccW,sumAcc,hz 0 h]
+  | k+1, h => by rw [sumAccW,sumAcc,sumAccW_eq hz k (by omega),hz (k+1) h]
+
+theorem sumAccW_word {z : ℕ → UInt64} (hz : ∀ k < 7, z k = low32 (u (Fixed.word x k)))
+    (k : ℕ) (hk : k < 7) : low32 (sumAccW z d k) = u (Fixed.word (x+d+256) k) := by
+  rw [sumAccW_eq hz k hk,sumAcc_word]
+
+/-- The top word of the sum when word 7 is the low half of `t`. -/
+theorem sumTopW {z : ℕ → UInt64} {t : UInt64}
+    (hz : ∀ k < 7, z k = low32 (u (Fixed.word x k))) (ht : low32 t = u (Fixed.word x 7)) :
+    low32 (u (Fixed.word d 7) + low32 (low32 t + low32 (shrw 64 (sumAccW z d 6) 32))) =
+      u (Fixed.word (x+d+256) 7) := by
+  rw [ht,sumAccW_eq hz 6 (by decide)]
+  exact sumTop_eq x d
+
+/-- The accumulators of the difference for given zero-extended operand words. -/
+def lowAccW (z : ℕ → UInt64) : ℕ → UInt64
+  | 0 => z 0 + 18446744073709551360
+  | k+1 => z (k+1) + ext (lowAccW z k)
+
+theorem lowAccW_eq {z : ℕ → UInt64} (hz : ∀ k < 7, z k = low32 (u (Fixed.word x k))) :
+    ∀ k < 7, lowAccW z k = lowAcc x k
+  | 0, h => by rw [lowAccW,lowAcc,hz 0 h]
+  | k+1, h => by rw [lowAccW,lowAcc,lowAccW_eq hz k (by omega),hz (k+1) h]
+
+/-- Adding the sign extension of a borrow agrees with subtracting its top bit. -/
+theorem borrow_low (t a : UInt64) :
+    low32 (t + ext a) = low32 (low32 t - low32 (shrw 64 a 63)) := by
+  have ha := a.toNat_lt
+  have ht := t.toNat_lt
+  apply UInt64.toNat_inj.mp
+  rw [low32_toNat,low32_toNat,UInt64.toNat_add,UInt64.toNat_sub,low32_toNat,low32_toNat,
+    shrw_toNat,ext_nat,show Nat.min ((63:UInt64).toNat % 2^32) 64 = 63 by decide,
+    Nat.shiftRight_eq_div_pow]
+  split <;> omega
+
+/-- The top word of the difference when word 7 is the low half of `t`. -/
+theorem lowTopW {z : ℕ → UInt64} {t : UInt64} (hx : 256 ≤ x)
+    (hz : ∀ k < 7, z k = low32 (u (Fixed.word x k))) (ht : low32 t = u (Fixed.word x 7)) :
+    low32 (t + ext (lowAccW z 6)) = u (Fixed.word (x-256) 7) := by
+  rw [borrow_low,ht,lowAccW_eq hz 6 (by decide)]
+  exact lowTop_eq hx
+
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Refill.Bounds

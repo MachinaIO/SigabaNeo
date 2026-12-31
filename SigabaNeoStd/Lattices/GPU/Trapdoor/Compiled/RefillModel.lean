@@ -1,4 +1,5 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.RefillRoute
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.RefillExecute
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.RefillBlock
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Columns
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionSquares
@@ -14,7 +15,7 @@ sum after the previous round and the saved tail is its contraction.
 products with the current digit planes. Under both, the new accumulator
 is the exact sum of round `k`, the operand is its Q32.224 word, and the
 two endpoints are `Decision.interval` at `k`. The compiled operand drops
-exactly 64 low bits, so the digit base must have `Decision.shift b = 0`.
+exactly `64 + Decision.shift b` low bits, as `Accumulator.readWord` does.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Refill
@@ -39,16 +40,15 @@ not saturate, and the workspace holds the exact sum and the tail of
 round `k-1`. The key holds the Gram row bound. -/
 structure Model (b : ℕ) (t : Secret w) (p : Generated.Coordinates w) (k : ℕ) (f : Data)
     (a : Request) : Prop where
-  base : Decision.shift b = 0
   first : Decision.word (Gates.leading b t p) < 64 * 2^224
   row : a.row = rowBound (flatFin (rowX t))
   sum : BitVec.ofNat 352 f.sum = Gates.accumulated b t p (k-1)
   tail : f.tail = tailWord (Decision.word (Gates.leading b t p)) (rowBound (flatFin (rowX t))) (k-1)
 
-/-- The output of the dot kernel: each of the 124 physical tiles of column
+/-- The output of the dot kernel: each of the `4*w` physical tiles of column
 `j` holds its part of the product of the image with plane `j` of round `k`. -/
 def Partials (b : ℕ) (t : Secret w) (p : Generated.Coordinates w) (k : ℕ) (f : Data) : Prop :=
-  ∀ j < 11, ∀ i < 124, f.parts j i = tile (fun c => image t p c * planes b t p k j c) i
+  ∀ j < 11, ∀ i < 4*w, f.parts j i = tile (fun c => image t p c * planes b t p k j c) i
 
 /-- A sharper form of `Decision.interval_fits`: the upper endpoint leaves
 24 spare bits, as required before the cutoff routine is entered. -/
@@ -77,39 +77,40 @@ variable (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b)
 include gen hp
 
 /-- The block reduction of column `j` is the dot product with plane `j`. -/
-theorem Input.column (h : Input key draw work k heap f a) (hw : w ≤ 31)
+theorem Input.column (h : Input b w key draw work k heap f a)
     (parts : Partials b t p k f) {j : ℕ} (hj : j < 11) :
     Reduction.block (f.parts j) = image t p ⬝ᵥ planes b t p k j := by
   have e : f.parts j = tile (fun c => image t p c * planes b t p k j c) := by
     funext i
-    by_cases hi : i < 124
+    by_cases hi : i < 4*w
     · exact parts j hj i hi
     · rw [h.pad j i (by omega),tile,Reduction.pairSum,ite_eq_right]
       unfold Reduction.tileCount
       omega
   rw [e]
+  have := h.width
   exact Reduction.sum_order (Gates.cellOrder w) _ (by omega) (product_le gen hp k j)
 
 /-- The eleven shifted reductions add the dot product with the unpacked iterate. -/
-theorem Input.columns (h : Input key draw work k heap f a) (hw : w ≤ 31)
+theorem Input.columns (h : Input b w key draw work k heap f a)
     (parts : Partials b t p k f) :
     ∑ j ∈ Finset.range 11, Reduction.block (f.parts j) * 2^(24*j) =
       image t p ⬝ᵥ Planes.unpack (planes b t p k) := by
   rw [Finset.sum_congr rfl fun j hj => by
-    rw [h.column gen hp hw parts (Finset.mem_range.mp hj)]]
+    rw [h.column gen hp parts (Finset.mem_range.mp hj)]]
   simp only [dotProduct,Planes.unpack,Planes.planeSum,Finset.sum_mul,Finset.mul_sum]
   rw [Finset.sum_comm]
   exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => mul_assoc _ _ _
 
 end Generated
 
-theorem Input.acc_cast (h : Input key draw work k heap f a) :
+theorem Input.acc_cast (h : Input b w key draw work k heap f a) :
     (f.acc 11 : ℤ) =
       (f.sum + ∑ j ∈ Finset.range 11, Reduction.block (f.parts j) * 2^(24*j)) % 2^352 := by
-  rw [Data.acc,h.total_eq]
+  rw [Data.acc,h.total_eq 11]
   exact Int.toNat_of_nonneg (Int.emod_nonneg _ (by norm_num))
 
-theorem Input.acc_lt (h : Input key draw work k heap f a) : f.acc 11 < 2^352 := by
+theorem Input.acc_lt (h : Input b w key draw work k heap f a) : f.acc 11 < 2^352 := by
   have e := h.acc_cast
   have lt := Int.emod_lt_of_pos
     (f.sum + ∑ j ∈ Finset.range 11, Reduction.block (f.parts j) * 2^(24*j))
@@ -118,7 +119,7 @@ theorem Input.acc_lt (h : Input key draw work k heap f a) : f.acc 11 < 2^352 := 
 
 /-- The accumulator of round `k`, from any proof that the eleven shifted
 reductions represent the dot product modulo `2^352`. -/
-theorem Model.accumulated_of_dot (m : Model b t p k f a) (h : Input key draw work k heap f a)
+theorem Model.accumulated_of_dot (m : Model b t p k f a) (h : Input b w key draw work k heap f a)
     (dot : BitVec.ofInt 352 (∑ j ∈ Finset.range 11, Reduction.block (f.parts j) * 2^(24*j)) =
       BitVec.ofInt 352 (image t p ⬝ᵥ Planes.unpack (planes b t p k))) :
     BitVec.ofNat 352 (f.acc 11) = Gates.accumulated b t p k := by
@@ -141,14 +142,14 @@ variable (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b)
 include gen hp
 
 /-- The accumulator of round `k` from the tile partials of the dot kernel. -/
-theorem Model.accumulated (m : Model b t p k f a) (h : Input key draw work k heap f a)
-    (hw : w ≤ 31) (parts : Partials b t p k f) :
+theorem Model.accumulated (m : Model b t p k f a) (h : Input b w key draw work k heap f a)
+    (parts : Partials b t p k f) :
     BitVec.ofNat 352 (f.acc 11) = Gates.accumulated b t p k :=
-  m.accumulated_of_dot h (congrArg _ (h.columns gen hp hw parts))
+  m.accumulated_of_dot h (congrArg _ (h.columns gen hp parts))
 
 /-- The same from the circuit register that the dot kernel is proved to compute. -/
 theorem Model.accumulated_of_inner {C : Context} {r : C.Input} {v : Gates.VectorReg C 80 w}
-    {y : Gates.VectorReg C 264 w} (m : Model b t p k f a) (h : Input key draw work k heap f a)
+    {y : Gates.VectorReg C 264 w} (m : Model b t p k f a) (h : Input b w key draw work k heap f a)
     (hv : v.bits r = Gates.vectorBits 80 (image t p))
     (hy : y.bits r = Gates.iterationBits b t p k)
     (dot : (Gates.inner v y).bits r =
@@ -159,7 +160,7 @@ theorem Model.accumulated_of_inner {C : Context} {r : C.Input} {v : Gates.Vector
     (Planes.fits_state (rowBound_le gen) (Decision.shift_le b) hm k).value))
 
 /-- The eleven words after the last update are the signed buffer of the model. -/
-theorem Input.acc_buffer (h : Input key draw work k heap f a)
+theorem Input.acc_buffer (h : Input b w key draw work k heap f a)
     (acc : BitVec.ofNat 352 (f.acc 11) = Gates.accumulated b t p k) :
     (f.acc 11 : ℤ) = Accumulator.buffer b (flatFin (rowX t)) p k := by
   have e := congrArg BitVec.toNat acc
@@ -169,19 +170,19 @@ theorem Input.acc_buffer (h : Input key draw work k heap f a)
   exact Int.toNat_of_nonneg (Int.emod_nonneg _ (by norm_num))
 
 /-- The comparison operand is the Q32.224 floor of the partial cost. -/
-theorem Model.operand_eq (m : Model b t p k f a) (h : Input key draw work k heap f a)
+theorem Model.operand_eq (m : Model b t p k f a) (h : Input b w key draw work k heap f a)
     (acc : BitVec.ofNat 352 (f.acc 11) = Gates.accumulated b t p k) :
-    operand (f.acc 11) = Decision.word (Gates.costAt b t p k) := by
+    operand b (f.acc 11) = Decision.word (Gates.costAt b t p k) := by
   have hz : 0 ≤ Gates.costAt b t p k :=
     Gates.costAt_nonneg gen (Gates.leading_le t p m.first) h.round.2
   refine Eq.trans ?_ (Accumulator.read_eq (Lifting.column_generated gen) (coordinates_le gen)
     (rowBound_le gen) (Lifting.proposal_bound hp) (Lifting.image_bound gen hp) h.round.2 hz)
-  rw [Accumulator.read,Accumulator.readWord,← h.acc_buffer gen hp acc,Int.toNat_natCast,m.base]
+  rw [Accumulator.read,Accumulator.readWord,← h.acc_buffer gen hp acc,Int.toNat_natCast]
   rfl
 
 omit gen hp in
 /-- The contracted tail of round `k`. Round one already used the doubled bound. -/
-theorem Model.span_eq (m : Model b t p k f a) (h : Input key draw work k heap f a) :
+theorem Model.span_eq (m : Model b t p k f a) (h : Input b w key draw work k heap f a) :
     span f a =
       tailWord (Decision.word (Gates.leading b t p)) (rowBound (flatFin (rowX t))) k := by
   obtain ⟨j,rfl⟩ : ∃ j, k = j+1 := ⟨k-1,by have := h.round.1; omega⟩
@@ -189,9 +190,9 @@ theorem Model.span_eq (m : Model b t p k f a) (h : Input key draw work k heap f 
   rfl
 
 /-- Both compiled endpoints are those of the mathematical test at round `k`. -/
-theorem Model.interval_eq (m : Model b t p k f a) (h : Input key draw work k heap f a)
+theorem Model.interval_eq (m : Model b t p k f a) (h : Input b w key draw work k heap f a)
     (acc : BitVec.ofNat 352 (f.acc 11) = Gates.accumulated b t p k) :
-    interval (f.acc 11) f a = Decision.interval (flatFin (rowX t)) (Decision.shift b) p k := by
+    interval b (f.acc 11) f a = Decision.interval (flatFin (rowX t)) (Decision.shift b) p k := by
   have word := m.operand_eq gen hp h acc
   have tail := m.span_eq h
   unfold interval lower upper
@@ -199,10 +200,10 @@ theorem Model.interval_eq (m : Model b t p k f a) (h : Input key draw work k hea
   exact rfl
 
 /-- The upper endpoint is below `2^232`, as the compiled filter requires. -/
-theorem Model.upper_lt (m : Model b t p k f a) (h : Input key draw work k heap f a)
+theorem Model.upper_lt (m : Model b t p k f a) (h : Input b w key draw work k heap f a)
     (acc : BitVec.ofNat 352 (f.acc 11) = Gates.accumulated b t p k) :
-    upper (f.acc 11) f a < 2^232 := by
-  have e : upper (f.acc 11) f a =
+    upper b (f.acc 11) f a < 2^232 := by
+  have e : upper b (f.acc 11) f a =
       (Decision.interval (flatFin (rowX t)) (Decision.shift b) p k).hi :=
     congrArg Decision.Bounds.hi (m.interval_eq gen hp h acc)
   exact e.trans_lt (interval_hi_lt (rowBound_le gen) (Decision.shift_le b) (coordinates_le gen)
@@ -211,20 +212,20 @@ theorem Model.upper_lt (m : Model b t p k f a) (h : Input key draw work k heap f
 omit gen hp in
 /-- An undecided round saves its accumulator and tail, which is the
 invariant expected by the next launch. -/
-theorem Model.next (m : Model b t p k f a) (h : Input key draw work k heap f a)
+theorem Model.next (m : Model b t p k f a) (h : Input b w key draw work k heap f a)
     (acc : BitVec.ofNat 352 (f.acc 11) = Gates.accumulated b t p k) {g : Data}
     (sum : g.sum = f.acc 11) (tail : g.tail = span f a) : Model b t p (k+1) g a :=
-  ⟨m.base,m.first,m.row,by rw [sum,Nat.add_sub_cancel]; exact acc,
+  ⟨m.first,m.row,by rw [sum,Nat.add_sub_cancel]; exact acc,
     by rw [tail,Nat.add_sub_cancel]; exact m.span_eq h⟩
 
 /-- Functional correctness of the refill operands for an admissible input. -/
-theorem Model.sound (m : Model b t p k f a) (h : Input key draw work k heap f a)
-    (hw : w ≤ 31) (parts : Partials b t p k f) :
+theorem Model.sound (m : Model b t p k f a) (h : Input b w key draw work k heap f a)
+    (parts : Partials b t p k f) :
     BitVec.ofNat 352 (f.acc 11) = Gates.accumulated b t p k ∧
-    operand (f.acc 11) = Decision.word (Gates.costAt b t p k) ∧
-    interval (f.acc 11) f a = Decision.interval (flatFin (rowX t)) (Decision.shift b) p k ∧
-    upper (f.acc 11) f a < 2^232 := by
-  have acc := m.accumulated gen hp h hw parts
+    operand b (f.acc 11) = Decision.word (Gates.costAt b t p k) ∧
+    interval b (f.acc 11) f a = Decision.interval (flatFin (rowX t)) (Decision.shift b) p k ∧
+    upper b (f.acc 11) f a < 2^232 := by
+  have acc := m.accumulated gen hp h parts
   exact ⟨acc,m.operand_eq gen hp h acc,m.interval_eq gen hp h acc,m.upper_lt gen hp h acc⟩
 
 end Generated
@@ -238,7 +239,7 @@ theorem Model.start (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S
     (tail : f.tail = tailWord (DecisionFirst.initialWord v) a.row 0) : Model 2 t p 1 f a := by
   have word := DecisionFirst.squares_word gen hp hv
   have hn := DecisionFirst.squares_nonneg hv
-  refine ⟨rfl,?_,row,?_,?_⟩
+  refine ⟨?_,row,?_,?_⟩
   · rw [← word]
     exact first
   · rw [sum,← DecisionFirst.squares_accumulated gen hp hv,← BitVec.ofInt_natCast]

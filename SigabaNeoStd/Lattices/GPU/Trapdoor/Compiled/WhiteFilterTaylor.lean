@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 4000000
 
 variable {T : Type} {P : Machine T} {t : T} {R : WriteSet} {M N : Mem}
-    {s : Thread} {C : List PInstr} {ρ : SymRegs} {d b p l h : ℕ}
+    {s : Thread} {C : List PInstr} {ρ : SymRegs} {d b p l h : ℕ} {sh : ℕ}
 
 /-- Registers after `n` Taylor steps, with the lower word in `x` and the upper in `y`. -/
 def steps (x y n l h d b p : ℕ) (ρ : SymRegs) : SymRegs :=
@@ -30,7 +30,7 @@ def steps (x y n l h d b p : ℕ) (ρ : SymRegs) : SymRegs :=
 def powers (l h d b p : ℕ) (ρ : SymRegs) : SymRegs := steps 100 104 5 l h d b p ρ
 
 /-- The Taylor step with index 5. -/
-theorem taylor5 (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 0)
+theorem taylor5 (hc : (P.env t).code = C) (K : Code sh C) (hw : (P.env t).window = 0)
     (hl : l < 2^64) (hh : h < 2^64) (hρ : ∀ a ∈ ρ, a.1 < 52 ∨ 146 < a.1)
     (f : Finite l h) (hs : Abs s 68 (base l h d b p ρ)) :
     ∃ z, Lane P t R M N s z blank ∧ Abs z 78 (steps 67 72 1 l h d b p ρ) := by
@@ -70,7 +70,7 @@ theorem taylor5 (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 
     ⟨rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩ (by white_keep) (low hρ)⟩
 
 /-- The Taylor step with index 4. -/
-theorem taylor4 (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 0)
+theorem taylor4 (hc : (P.env t).code = C) (K : Code sh C) (hw : (P.env t).window = 0)
     (hl : l < 2^64) (hh : h < 2^64) (hρ : ∀ a ∈ ρ, a.1 < 52 ∨ 146 < a.1)
     (f : Finite l h) (hs : Abs s 78 (steps 67 72 1 l h d b p ρ)) :
     ∃ z, Lane P t R M N s z blank ∧ Abs z 86 (steps 76 80 2 l h d b p ρ) := by
@@ -106,7 +106,7 @@ theorem taylor4 (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 
     ⟨rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩ (by white_keep) (low hρ)⟩
 
 /-- The Taylor step with index 3. -/
-theorem taylor3 (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 0)
+theorem taylor3 (hc : (P.env t).code = C) (K : Code sh C) (hw : (P.env t).window = 0)
     (hl : l < 2^64) (hh : h < 2^64) (hρ : ∀ a ∈ ρ, a.1 < 52 ∨ 146 < a.1)
     (f : Finite l h) (hs : Abs s 86 (steps 76 80 2 l h d b p ρ)) :
     ∃ z, Lane P t R M N s z blank ∧ Abs z 94 (steps 84 88 3 l h d b p ρ) := by
@@ -142,7 +142,7 @@ theorem taylor3 (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 
     ⟨rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩ (by white_keep) (low hρ)⟩
 
 /-- The Taylor step with index 2. -/
-theorem taylor2 (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 0)
+theorem taylor2 (hc : (P.env t).code = C) (K : Code sh C) (hw : (P.env t).window = 0)
     (hl : l < 2^64) (hh : h < 2^64) (hρ : ∀ a ∈ ρ, a.1 < 52 ∨ 146 < a.1)
     (f : Finite l h) (hs : Abs s 94 (steps 84 88 3 l h d b p ρ)) :
     ∃ z, Lane P t R M N s z blank ∧ Abs z 102 (steps 92 96 4 l h d b p ρ) := by
@@ -178,7 +178,7 @@ theorem taylor2 (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 
     ⟨rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩ (by white_keep) (low hρ)⟩
 
 /-- The Taylor step with index 1. -/
-theorem taylor1 (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 0)
+theorem taylor1 (hc : (P.env t).code = C) (K : Code sh C) (hw : (P.env t).window = 0)
     (hl : l < 2^64) (hh : h < 2^64) (hρ : ∀ a ∈ ρ, a.1 < 52 ∨ 146 < a.1)
     (f : Finite l h) (hs : Abs s 102 (steps 92 96 4 l h d b p ρ)) :
     ∃ z, Lane P t R M N s z blank ∧ Abs z 110 (steps 100 104 5 l h d b p ρ) := by
@@ -214,7 +214,7 @@ theorem taylor1 (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 
     ⟨rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩ (by white_keep) (low hρ)⟩
 
 /-- Instructions 68 to 109 leave the lower and upper Taylor words. -/
-theorem taylor (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 0)
+theorem taylor (hc : (P.env t).code = C) (K : Code sh C) (hw : (P.env t).window = 0)
     (hl : l < 2^64) (hh : h < 2^64) (hρ : ∀ a ∈ ρ, a.1 < 52 ∨ 146 < a.1)
     (f : Finite l h) (hs : Abs s 68 (base l h d b p ρ)) :
     ∃ z, Lane P t R M N s z blank ∧ Abs z 110 (powers l h d b p ρ) := by

@@ -22,7 +22,7 @@ open Bounds (Stack.name Stack.byte Stack.field Stack.elems Stack.image Stack.bot
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
-variable {key draw work : Buffer} {k : ℕ} {heap : List Alloc}
+variable {σ : Shape} {radix width : ℕ} {key draw work : Buffer} {k : ℕ} {heap : List Alloc}
 variable {a b i j v w x y : ℕ} {m M N : Mem} {R : WriteSet} {l : Loc}
 
 /-- The first words of the coin and of the two cutoffs in the frame. -/
@@ -55,21 +55,25 @@ def six (a v : ℕ) (m : Mem) : Mem
   | l => m l
 
 /-- A store of a word of the frame, from the bytes that the final memory holds. -/
-theorem put (key draw work : Buffer) (k : ℕ) (heap : List Alloc) (ha : a < 34)
+theorem put (σ : Shape) (radix width : ℕ) (key draw work : Buffer) (k : ℕ) (heap : List Alloc)
+    (ha : a < 34)
     (hN : Word a (w % 2^32) N) :
-    Store ((machine key draw work k heap).env headLane) N (.sp .local) 4 (base+4*a) w
+    Store ((σ.machine radix width key draw work k heap).env headLane) N (.sp .local) 4 (base+4*a) w
       (Stack.field a) := by
-  apply Store.of_map (Stack.elems key draw work k heap ha) _ (fun _ => Iff.rfl)
+  apply Store.of_map (Stack.elems σ radix width key draw work k heap ha) _ (fun _ => Iff.rfl)
   · intro j hj
     exact hN j hj
   · intro p q h
     exact Nat.add_left_cancel (Loc.byte.inj h).2.2
 
 /-- A load of a word of the frame, from the bytes that the memory holds. -/
-theorem get (key draw work : Buffer) (k : ℕ) (heap : List Alloc) (ha : a < 34)
+theorem get (σ : Shape) (radix width : ℕ) (key draw work : Buffer) (k : ℕ) (heap : List Alloc)
+    (ha : a < 34)
     (hR : ∀ l, Stack.field a l → R l) (hw : w < 2^32) (hM : Word a w M) :
-    Load ((machine key draw work k heap).env headLane) R M (.sp .local) 4 (base+4*a) w :=
-  Load.of_map (Stack.elems key draw work k heap ha) (fun j hj => hR _ ⟨j,hj,rfl⟩) hw hM
+    Load ((σ.machine radix width key draw work k heap).env headLane) R M (.sp .local) 4 (base+4*a) w
+        :=
+  Load.of_map (Stack.elems σ radix width key draw work k heap ha) (fun j hj => hR _ ⟨j,hj,rfl⟩) hw
+      hM
 
 theorem six_at (hi : i < 6) (hj : j < 4) :
     six a v m (Stack.byte (4*(a+i)+j)) = .num (bits (Fixed.word v i) (8*j) 8) := by
@@ -133,32 +137,53 @@ theorem Holds.same (h : Holds a v M) (e : ∀ l, region a l → N l = M l) : Hol
   fun i hi j hj => (e _ (inside hi hj)).trans (h i hi j hj)
 
 /-- Each word of an array that the memory holds can be loaded. -/
-theorem Holds.load (key draw work : Buffer) (k : ℕ) (heap : List Alloc) (h : Holds a v M)
+theorem Holds.load (σ : Shape) (radix width : ℕ) (key draw work : Buffer) (k : ℕ)
+    (heap : List Alloc) (h : Holds a v M)
     (ha : a+6 ≤ 34) (hR : ∀ l, region a l → R l) (hi : i < 6) :
-    Load ((machine key draw work k heap).env headLane) R M (.sp .local) 4 (base+4*a+4*i)
+    Load ((σ.machine radix width key draw work k heap).env headLane) R M (.sp .local) 4
+        (base+4*a+4*i)
       (Fixed.word v i) := by
   rw [Nat.add_assoc,← Nat.mul_add]
-  exact get key draw work k heap (by omega) (fun _ f => hR _ ⟨i,hi,f⟩)
+  exact get σ radix width key draw work k heap (by omega) (fun _ f => hR _ ⟨i,hi,f⟩)
     (Nat.mod_lt _ (by decide)) (h i hi)
 
+/-- The two exact comparison loops in either shape. -/
+def lowSite (σ : Shape) : Lex.Site := ⟨σ.pc 2578,σ.reg 2282,6,false,σ.pc 2593,6,7⟩
+
+def highSite (σ : Shape) : Lex.Site := ⟨σ.pc 4052,σ.reg 3643,6,false,σ.pc 4066,6,8⟩
+
+theorem lowSite_code (σ : Shape) (radix width : ℕ) :
+    Lex.Code (lowSite σ) (σ.kernel radix width).body := by
+  cases σ <;> exact ⟨by decide,by decide,by decide,rfl,rfl,rfl,(fun h => by cases h),
+    rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+
+theorem highSite_code (σ : Shape) (radix width : ℕ) :
+    Lex.Code (highSite σ) (σ.kernel radix width).body := by
+  cases σ <;> exact ⟨by decide,by decide,by decide,rfl,rfl,rfl,(fun h => by cases h),
+    rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+
 /-- The loop at instruction 2578 reads the coin and the cutoff of the upper endpoint. -/
-theorem low (key draw work : Buffer) (k : ℕ) (heap : List Alloc)
+theorem low (σ : Shape) (radix width : ℕ) (key draw work : Buffer) (k : ℕ) (heap : List Alloc)
     (coin : Holds coinWord x M) (cut : Holds lowWord y M)
     (hR : ∀ l, region coinWord l ∨ region lowWord l → R l) :
-    Lex.Arrays Lex.refillLow ((machine key draw work k heap).env headLane) R M x y
+    Lex.Arrays (lowSite σ) ((σ.machine radix width key draw work k heap).env headLane) R M x y
       coinAddr lowAddr :=
-  ⟨by decide,by decide,
-    fun _ hi => coin.load key draw work k heap (by decide) (fun _ h => hR _ (.inl h)) hi,
-    fun _ hi => cut.load key draw work k heap (by decide) (fun _ h => hR _ (.inr h)) hi⟩
+  ⟨by cases σ <;> decide,by cases σ <;> decide,
+    fun _ hi => coin.load σ radix width key draw work k heap (by decide) (fun _ h => hR _ (.inl h))
+        (by cases σ <;> exact hi),
+    fun _ hi => cut.load σ radix width key draw work k heap (by decide) (fun _ h => hR _ (.inr h))
+        (by cases σ <;> exact hi)⟩
 
 /-- The loop at instruction 4052 reads the coin and the cutoff of the lower endpoint. -/
-theorem high (key draw work : Buffer) (k : ℕ) (heap : List Alloc)
+theorem high (σ : Shape) (radix width : ℕ) (key draw work : Buffer) (k : ℕ) (heap : List Alloc)
     (coin : Holds coinWord x M) (cut : Holds highWord y M)
     (hR : ∀ l, region coinWord l ∨ region highWord l → R l) :
-    Lex.Arrays Lex.refillHigh ((machine key draw work k heap).env headLane) R M x y
+    Lex.Arrays (highSite σ) ((σ.machine radix width key draw work k heap).env headLane) R M x y
       coinAddr highAddr :=
-  ⟨by decide,by decide,
-    fun _ hi => coin.load key draw work k heap (by decide) (fun _ h => hR _ (.inl h)) hi,
-    fun _ hi => cut.load key draw work k heap (by decide) (fun _ h => hR _ (.inr h)) hi⟩
+  ⟨by cases σ <;> decide,by cases σ <;> decide,
+    fun _ hi => coin.load σ radix width key draw work k heap (by decide) (fun _ h => hR _ (.inl h))
+        (by cases σ <;> exact hi),
+    fun _ hi => cut.load σ radix width key draw work k heap (by decide) (fun _ h => hR _ (.inr h))
+        (by cases σ <;> exact hi)⟩
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Refill.Arrays

@@ -89,7 +89,7 @@ theorem limb_val {v : ℤ} (h : 0 ≤ v) (i : ℕ) :
 theorem resume (h : Prepared key draw work coins heap f a) (hd : 0 ≤ f.total)
     (out : Output (machine key draw work coins heap)
       (combined (f.updated a draw work)) (f.output a draw work) z)
-    (tie : f.answer a = none) : Workspace work z.mem (f.total.toNat*2^208) (f.tail a) a := by
+    (tie : f.answer a = none) : Workspace 2 31 work z.mem (f.total.toNat*2^208) (f.tail a) a := by
   have eq := reply out
   unfold Data.reply at eq
   rw [tie] at eq
@@ -102,7 +102,7 @@ theorem resume (h : Prepared key draw work coins heap f a) (hd : 0 ≤ f.total)
   | 1 => exact Save.readSecond same
   | i+2 =>
     by_cases k : i < 8
-    · rw [pick hd,word_small,show Save.sumIndex+(i+2) = Save.sumIndex+2+i by omega]
+    · rw [pick hd,word_small,show WorkLayout.sumIndex 2 31+(i+2) = WorkLayout.sumIndex 2 31+2+i by omega]
       exact Save.readSum same k
     · obtain rfl : i = 8 := by omega
       exact Save.readLast same

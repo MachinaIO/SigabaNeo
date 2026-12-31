@@ -36,20 +36,17 @@ theorem onTape (h : Generated b pub key) (u : Target)
   rw [← preimageSample_correct h u r]
   exact readOutputBits_eq _
 
-theorem preimage (hb : b = 2) (hw : w = 31)
-    (h : Generated b pub key) (u : Target) (r : BitVec (preimageSample b w).circuit.coins)
+theorem preimage (h : Generated b pub key) (u : Target)
+    (r : BitVec (preimageSample b w).circuit.coins)
     {p : Generated.Coordinates w} (hp : Run.perturb h (coins b w r).1 = some p)
-    (ok : Input draw work out heap f)
-    (hr : Ready key p (Run.onlineDigits h u p (coins b w r).2) out
-      (machine draw work out heap).init f) :
-    ∃ d, decodeEntry finishArt = some d ∧ ∃ s,
-      Result ((launch draw work out heap).prog d) s ∧ Matches out s.mem
-        (readOutputBits (((preimageSample b w).circuit.run
-          (preimageInput (some (pub,key)) u) r).get .here).data) := by
-  refine ⟨_,finish_ptx_decoded,?_⟩
-  have hc : Recovery.corrections b w = 1 := by rw [hb,hw]; decide
+    (ok : Input b w draw work out heap f)
+    (hr : Ready b key p (Run.onlineDigits h u p (coins b w r).2) out
+      (machine b w draw work out heap).init f) :
+    ∃ s, Result (machine b w draw work out heap) s ∧ Matches out s.mem
+      (readOutputBits (((preimageSample b w).circuit.run
+        (preimageInput (some (pub,key)) u) r).get .here).data) := by
   rw [onTape h,Run.samplePre,hp]
-  exact reply hw hc ok hr
+  exact reply ok hr
 
 end
 

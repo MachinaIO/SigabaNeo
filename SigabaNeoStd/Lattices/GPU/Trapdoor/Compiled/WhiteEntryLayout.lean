@@ -1,13 +1,15 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecodeWhite
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WhiteKernel
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Memory
 
 /-!
 # Launch layout of `white_kernel`
 
 The kernel runs in blocks of 64 threads. A thread with global index `g`
-belongs to warp `g/32` and is lane `g%32` of it. A warp owns 840 tape words,
-so lane `l` of warp `w` reads word `w*840+r*32+l` in round `r`. The number
-of blocks stays a parameter, and warps from 1336 on leave at the guard.
+belongs to warp `g/32` and is lane `g%32` of it. A warp owns `row sh` tape
+words, where `sh` is the shift of the radix. Lane `l` of warp `k` reads
+word `k*row sh+r*pace sh+l` in round `r`, and for a shift above zero also
+the word 32 places later. The number of blocks stays a parameter, and
+warps from `(136+w)*8` on leave at the guard.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.White.Entry
@@ -17,8 +19,11 @@ open Lachesis Lachesis.Front Lachesis.Exec
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
-/-- The pointer arguments and the grid of one launch. -/
+/-- The radix, the gadget width, the pointer arguments and the grid of one
+launch. -/
 structure Params where
+  base : ℕ
+  width : ℕ
   coins : Buffer
   draw : Buffer
   blocks : ℕ
@@ -28,9 +33,17 @@ variable {p : Params}
 
 def Params.args (p : Params) := [p.coins.addr,p.draw.addr]
 
+/-- The shift of the radix: a bucket has `2^(21+shift)` points. -/
+def Params.shift (p : Params) : ℕ := Decision.shift p.base
+
+/-- Number of warps that draw, each one row of 128 coordinates. -/
+def Params.warps (p : Params) : ℕ := (136+p.width)*8
+
+theorem Params.shift_le (p : Params) : p.shift ≤ 30 := Decision.shift_le p.base
+
 def launch (p : Params) := shape 64 p.blocks 1 1 p.args p.heap
 
-abbrev machine (p : Params) := (launch p).prog white_kernel
+abbrev machine (p : Params) := (launch p).prog (kernel p.base p.width)
 abbrev Id (p : Params) := Lanes 64 p.blocks 1 1
 
 /-- Global thread index `ctaid.x*ntid.x+tid.x`. -/
@@ -38,11 +51,14 @@ def thread (t : Id p) := t.1.val*64+t.2.val
 def warp (t : Id p) := thread t/32
 def lane (t : Id p) := thread t%32
 
-/-- Index of the tape word of a lane in a round. -/
-def word (t : Id p) (round : ℕ) := warp t*840+round*32+lane t
+/-- Index of the first tape word of a lane in a round. -/
+def word (t : Id p) (round : ℕ) := warp t*row p.shift+round*pace p.shift+lane t
+
+/-- Index of the second tape word, which a shift above zero reads. -/
+def second (t : Id p) (round : ℕ) := word t round+32
 
 /-- Warps that pass the guard at instruction 12. -/
-def Active (t : Id p) := warp t < 1336
+def Active (t : Id p) := warp t < p.warps
 
 instance (t : Id p) : Decidable (Active t) := inferInstanceAs (Decidable (_ < _))
 
@@ -71,19 +87,36 @@ theorem thread_unique {s t : Id p} (h : thread s = thread t) : s = t := by
   unfold thread at h
   exact Prod.ext (Fin.ext (by omega)) (Fin.ext (by omega))
 
-theorem word_unique {s t : Id p} {i j : ℕ} (hi : i*32+lane s < 840) (hj : j*32+lane t < 840)
-    (h : word s i = word t j) : s = t ∧ i = j := by
+theorem pace_cases (sh : ℕ) :
+    (pace sh = 32 ∧ reserve sh = 768 ∧ row sh = 840) ∨
+    (pace sh = 64 ∧ reserve sh = 1536 ∧ row sh = 1608) := by
+  unfold row reserve pace
+  split
+  · exact .inl ⟨rfl,rfl,rfl⟩
+  · exact .inr ⟨rfl,rfl,rfl⟩
+
+theorem word_unique {s t : Id p} {i j : ℕ} (hi : i*pace p.shift+lane s < reserve p.shift)
+    (hj : j*pace p.shift+lane t < reserve p.shift) (h : word s i = word t j) :
+    s = t ∧ i = j := by
   have ls := lane_lt s
   have lt := lane_lt t
   unfold word at h
-  have hw : warp s = warp t := by omega
-  have hl : lane s = lane t := by omega
-  exact ⟨thread_unique (by rw [thread_eq,thread_eq,hw,hl]),by omega⟩
+  rcases pace_cases p.shift with ⟨e₁,e₂,e₃⟩ | ⟨e₁,e₂,e₃⟩ <;> rw [e₁,e₃] at h <;>
+    rw [e₁,e₂] at hi hj
+  all_goals
+    have hw : warp s = warp t := by omega
+    have hl : lane s = lane t := by omega
+    exact ⟨thread_unique (by rw [thread_eq,thread_eq,hw,hl]),by omega⟩
 
-theorem code (t : Id p) : ((machine p).env t).code = white_kernel.body := rfl
+theorem code (t : Id p) : ((machine p).env t).code = (kernel p.base p.width).body := rfl
+
+/-- Every shift except 11 has the instructions of `listing`. -/
+theorem listed (plain : p.shift ≠ 11) (t : Id p) :
+    ((machine p).env t).code = listing p.shift p.width :=
+  (code t).trans (body_eq p.width plain)
 
 theorem window (t : Id p) : ((machine p).env t).window = 0 :=
-  Compiled.window (args := p.args) (heap := p.heap) white_kernel t
+  Compiled.window (args := p.args) (heap := p.heap) (kernel p.base p.width) t
 
 /-- The special registers `tid.x`, `ntid.x` and `ctaid.x`. -/
 def initial (t : Id p) : SymRegs := [(0,u t.2.val),(1,64),(2,u t.1.val)]

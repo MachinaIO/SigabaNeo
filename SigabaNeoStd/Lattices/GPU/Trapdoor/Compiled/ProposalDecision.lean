@@ -75,7 +75,7 @@ variable {r : Run.Proposal 2 31}
 /-- The three comparison words after the white section of the same tape. -/
 def Tail (src : White.Entry.Params) (r : Run.Proposal 2 31) :=
   ∀ i : Fin 3, src.coins.initialized (White.Entry.machine src).init
-    8 (White.Entry.tapeWords+i.val) (r.2 i).val
+    8 (White.Entry.tapeWords src+i.val) (r.2 i).val
 
 /-- A handoff to the first decision. The status comes from the draw,
 the sum from the norm grid, and the bound from the prepared key. -/
@@ -92,7 +92,7 @@ structure Next (key draw work coins : Buffer) (next : List Alloc)
   distinct : coins.slot ≠ work.slot
   distinctStatus : coins.slot ≠ draw.slot
   words : src.coins.Feeds (White.Entry.machine src).init coins
-    (DecisionFirst.machine key draw work coins next).init 8 3 White.Entry.tapeWords 0
+    (DecisionFirst.machine key draw work coins next).init 8 3 (White.Entry.tapeWords src) 0
 
 variable {key coins : Buffer} {src : White.Entry.Params} {next : List Alloc} {white out : Mem}
 
@@ -131,7 +131,7 @@ theorem decides (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2)
     (flag : (src.draw.initialized white 4 drawStatus 0 ∧ Run.white gen r.1 = some p) ∨
             (src.draw.initialized white 4 drawStatus 1 ∧ Run.white gen r.1 = none))
     (h : NormV.Input 2 31 draw work heap x) (hx : x.ofProducts t p)
-    {post : Post} (consume : ∀ flag, Retry.Matched (Run.proposal gen r) p flag → Notified post flag) :
+    {post : Post} (consume : ∀ flag, Retry.Matched (Run.proposal gen r) p flag → Notified 31 post flag) :
     Tested t r p src white draw work heap post := by
   obtain ⟨d,dec,z,done,img,parts,arrived,-,-,total⟩ := norm rfl gen hp h hx
   rw [norm_v_ptx_decoded,Option.some.injEq] at dec

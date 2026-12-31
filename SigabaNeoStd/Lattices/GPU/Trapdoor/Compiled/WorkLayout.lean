@@ -31,6 +31,9 @@ abbrev drawStatus (w : ℕ) := 4*(imageIndex w+w*1024)
 two 64-bit words. The comparison coin follows all eleven planes. -/
 abbrev coinIndex (base w : ℕ) := 2*(pitch base w+11*(4*w))
 
+/-- The 352-bit accumulator follows three 64-bit words of the comparison coin. -/
+abbrev sumIndex (base w : ℕ) := 2*coinIndex base w+6
+
 variable {base w : ℕ}
 
 theorem pitch_le (base : ℕ) (hw : w ≤ 60) : pitch base w ≤ 675840 := by

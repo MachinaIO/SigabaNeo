@@ -13,7 +13,7 @@ set_option maxHeartbeats 3300000
 
 open PtxSym.Block.Warp
 
-variable {n : ℕ} {P : Machine (CTA n)} {c : Fin n} {w : Fin 8}
+variable {σ : Shape} {base width : ℕ} {n : ℕ} {P : Machine (CTA n)} {c : Fin n} {w : Fin 8}
   {f : Files n} {M N : Mem} {R : WriteSet} {a : UInt64} {j x : ℕ} {v : ℕ → ℤ}
 
 
@@ -29,14 +29,14 @@ def waitingWords (a : UInt64) (j x : ℕ) (v : ℕ → ℤ) (i : ℕ) :=
   liveAt subtotal (inWarp v (i/32) (i%32)) (frame a j x) i
 
 theorem Source.reduce (h : Source P c R f M a j x v)
-    (dev : Device P decision_refill_kernel.body) (hj : j < 11) (w : Fin 8) :
+    (dev : Device P (σ.kernel base width).body) (hj : j < 11) (w : Fin 8) :
     ∃ y : Files n, Block.Spec P (warpOf c w) 1 R blank ⟨f,M⟩ ⟨y,M⟩ ∧
       ∀ t, warpOf c w t → ∃ b, Lane P t blank M M (y t) b blank ∧
         Abs b (beforeStore j) (waitingWords a j x v t.2.val) := by
   obtain ⟨g,p,ready⟩ := h w
   have front : Interval P c w 52 (partials.input (lanesOf v w) (bank (frame a j x) w))
       154 (subtotal.input (Reduction.warp 5 (lanesOf v w)) (bank (frame a j x) w)) :=
-    (first a j x w).pause (full_warp dev.geom c w) (fun t _ => dev.code t) _
+    (first σ base width a j x w).pause (full_warp dev.geom c w) (fun t _ => dev.code t) _
   have fetch : ∀ t, warpOf c w t → ∃ b, Lane P t R M M (g t) b blank ∧
       Holds (P.env t) b 52 (partials.input (lanesOf v w) (bank (frame a j x) w)) := by
     intro t ht
@@ -72,7 +72,7 @@ def Remaining (P : Machine (CTA n)) (c : Fin n) (w : Fin 8) (f : Files n)
   ∀ t, warpOf c w t → ∃ b z, Lane P t blank M M (f t) b blank ∧
     Abs b 232 (liveAt result z (frame a j x) t.2.val) ∧ (t.2.val = 0 → z = Reduction.block v)
 
-theorem consume (dev : Device P decision_refill_kernel.body)
+theorem consume (dev : Device P (σ.kernel base width).body)
     (snap : Snapshot c v M)
     (hs : ∀ t, blockOf c t → Abs (f t) 162 (waiting a j x t.2.val)) (w : Fin 8) :
     ∃ y : Files n, Block.Spec P (warpOf c w) 1 (area c) blank ⟨f,M⟩ ⟨y,M⟩ ∧
@@ -90,7 +90,7 @@ theorem consume (dev : Device P decision_refill_kernel.body)
   subst w
   have front : Interval P c 0 170 (totals.input (Reduction.totals v) (bank (frame a j x) 0))
       232 (result.input (Reduction.warp 3 (Reduction.totals v)) (bank (frame a j x) 0)) :=
-    (second a j x).pause (full_warp dev.geom c 0) (fun t _ => dev.code t) _
+    (second σ base width a j x).pause (full_warp dev.geom c 0) (fun t _ => dev.code t) _
   have fetch : ∀ t, warpOf c 0 t → ∃ b, Lane P t (area c) M M (f t) b blank ∧
       Holds (P.env t) b 170 (totals.input (Reduction.totals v) (bank (frame a j x) 0)) := by
     intro t ht

@@ -31,13 +31,13 @@ abbrev Output := Layout.Output ((136+31)*1024)
 /-- The inverse product arrives at the front of the workspace. The
 stored proposal, status and lower block remain live across the grids. -/
 def Publish (p : Params) (M : Mem) (out : Output) (src : Buffer) (N : Mem) : Prop :=
-  ∀ heap : List Alloc, Finish.Placement p.draw p.work p.out heap →
-    let start := (Finish.machine p.draw p.work p.out heap).init
+  ∀ heap : List Alloc, Finish.Placement 2 31 p.draw p.work p.out heap →
+    let start := (Finish.machine 2 31 p.draw p.work p.out heap).init
     src.Feeds N p.work start 4 (136*1024) 0 0 →
     p.draw.Feeds (Gadget.Entry.machine p).init p.draw start 8 (136*1024) 0 0 →
     p.out.Feeds M p.out start 8 (31*1024) 139264 139264 →
     p.out.Feeds M p.out start 4 1 342016 342016 →
-    ∃ s, Result (Finish.machine p.draw p.work p.out heap) s ∧ Finish.Matches p.out s.mem out
+    ∃ s, Result (Finish.machine 2 31 p.draw p.work p.out heap) s ∧ Finish.Matches p.out s.mem out
 
 def Correct (p : Params) (t : Secret 31) (out : Output) (M : Mem) : Prop :=
   ∀ fwd : Ntt.Batch 31, fwd.Ready true mainTable →
@@ -90,7 +90,7 @@ theorem correction (proposal : Finish.Proposal p.draw (Gadget.Entry.machine p).i
   apply restored.map
   intro dst N rows heap admissible start products draw kept flag
   refine Finish.assemble (t := t) admissible (fun i k => draw.atZero (by omega) (proposal i k))
-    (fun i k => products.atZero (by omega) (rows i k)) good
+    (fun i k => products.atZero (by omega) (rows i k)) (fun hc => absurd (by decide) hc) good
     ((Gadget.Status.status_has _ _).mp status) low kept flag
 
 theorem run (gen : Generated 2 pub t) (h : Gadget.Ready p f a)

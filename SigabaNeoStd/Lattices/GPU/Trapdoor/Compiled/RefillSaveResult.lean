@@ -14,13 +14,15 @@ instructions 524, 530 and 579 reach directly.
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Refill.Save
 open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
-open DecisionFirst (Request statusOf drawStatus resultMem)
-open DecisionFirst.Save (coinIndex sumIndex saved final)
+open DecisionFirst (Request statusOf)
+open DecisionFirst.Save (saved)
+open WorkLayout
 
 set_option maxRecDepth 64000
 set_option maxHeartbeats 3300000
 
-variable {key draw work : Buffer} {k : ℕ} {heap : List Alloc} {a : Request} {t : Id}
+variable {σ : Shape} {base w : ℕ} {key draw work : Buffer} {k : ℕ} {heap : List Alloc}
+  {a : Request} {t : Id}
   {x y i j : ℕ} {p q e : UInt64} {v : ℕ → UInt64} {s : Thread} {M Z : Mem} {l : Loc}
   {result : Option Bool}
 
@@ -35,50 +37,53 @@ theorem code_ofCode {code : ℕ} (h : code ≤ 2) : DecisionFirst.FP.code (ofCod
   all_goals rfl
 
 /-- Bytes written by a tie: the sum and the bound, and the coin in round zero. -/
-def saveWrites (work : Buffer) (k : ℕ) : WriteSet := fun l =>
-  (k = 0 ∧ coinBytes work l) ∨ wordBytes work l
+def saveWrites (base w : ℕ) (work : Buffer) (k : ℕ) : WriteSet := fun l =>
+  (k = 0 ∧ coinBytes base w work l) ∨ wordBytes base w work l
 
 /-- Bytes read by a tie: the arguments and, in round zero, the retained coin. -/
-def saveReads (work : Buffer) (k : ℕ) : WriteSet := fun l =>
-  argsOnly l ∨ (k = 0 ∧ coinBytes work l)
+def saveReads (base w : ℕ) (work : Buffer) (k : ℕ) : WriteSet := fun l =>
+  argsOnly l ∨ (k = 0 ∧ coinBytes base w work l)
 
 /-- Bytes read from the join to the exit. -/
-def reads (work : Buffer) (k : ℕ) (result : Option Bool) : WriteSet := fun l =>
-  argsOnly l ∨ (result = none ∧ k = 0 ∧ coinBytes work l)
+def reads (base w : ℕ) (work : Buffer) (k : ℕ) (result : Option Bool) : WriteSet := fun l =>
+  argsOnly l ∨ (result = none ∧ k = 0 ∧ coinBytes base w work l)
 
 /-- Bytes written from the join to the exit: the proposal status and, on a tie,
 the saved request. -/
-def writes (draw work : Buffer) (k : ℕ) (result : Option Bool) : WriteSet := fun l =>
-  draw.field 4 drawStatus l ∨ (result = none ∧ saveWrites work k l)
+def writes (base w : ℕ) (draw work : Buffer) (k : ℕ) (result : Option Bool) : WriteSet := fun l =>
+  draw.field 4 (drawStatus w) l ∨ (result = none ∧ saveWrites base w work k l)
 
-theorem saveWrites_all (r : saveWrites work k l) : DecisionFirst.Save.writes work l :=
+theorem saveWrites_all (r : saveWrites base w work k l) : request base w work l :=
   r.elim (fun c => coinBytes_writes c.2) wordBytes_writes
 
-theorem saveWrites_heap (r : saveWrites work k l) : ∃ b, l = .heap work.slot b :=
-  DecisionFirst.Save.writes_heap (saveWrites_all r)
+theorem saveWrites_heap (r : saveWrites base w work k l) : ∃ b, l = .heap work.slot b :=
+  request_heap (saveWrites_all r)
 
 theorem status_saveReads (hd : draw.slot ≠ work.slot) (l : Loc)
-    (r : draw.field 4 drawStatus l) : ¬saveReads work k l := by
+    (r : draw.field 4 (drawStatus w) l) : ¬saveReads base w work k l := by
   rintro (c|⟨_,_,_,_,_,c⟩)
-  · exact DecisionFirst.status_args l r c
+  · exact field_args l r c
   · obtain ⟨_,_,rfl⟩ := r
     exact hd (Loc.heap.inj c).1
 
 /-- The status never overlaps the saved request. -/
-theorem status_save (hd : draw.slot ≠ work.slot) (r : draw.field 4 drawStatus l) :
-    ¬saveWrites work k l := by
+theorem status_save (hd : draw.slot ≠ work.slot) (r : draw.field 4 (drawStatus w) l) :
+    ¬saveWrites base w work k l := by
   intro c
   obtain ⟨_,rfl⟩ := saveWrites_heap c
   obtain ⟨_,_,c⟩ := r
   exact hd (Loc.heap.inj c).1.symm
 
 /-- Instructions 4076 to 4109. A tied lane saves the request and reaches the exit. -/
-theorem saveRun (h : Ready key draw work k heap) (hm : Launched key draw work k heap M)
-    (old : k = 0 → Retained work M a) (hv : Holds v x y p q e) (hs : Abs s 4076 (held v)) :
-    ∃ z, Lane (machine key draw work k heap) t (saveReads work k) M (final work a x y p q e) s z
-        (saveWrites work k) ∧
-      Abs z 4110 [] := by
-  obtain ⟨b,test,hb⟩ := roundTest (t := t) h hm (final work a x y p q e) hs
+theorem saveRun (h : Ready σ base w key draw work k heap)
+    (hm : Launched σ base w key draw work k heap M)
+    (old : k = 0 → Retained base w work M a) (hv : Holds v x y p q e)
+        (hs : Abs s (σ.pc 4076) (held σ v)) :
+    ∃ z, Lane (σ.machine base w key draw work k heap) t (saveReads base w work k) M
+        (final base w work a x y p q e) s z
+        (saveWrites base w work k) ∧
+      Abs z (σ.pc 4110) [] := by
+  obtain ⟨b,test,hb⟩ := roundTest (t := t) h hm (final base w work a x y p q e) hs
   by_cases zero : k = 0
   · subst zero
     rw [ite_eq_left rfl] at hb
@@ -87,44 +92,47 @@ theorem saveRun (h : Ready key draw work k heap) (hm : Launched key draw work k 
     obtain ⟨z,put,hz⟩ := wordRun (t := t) (a := a) h hm hv hc
     have all := (Lane.before (Block.Spec.inputs test fun _ => .inl) copy).follow put
       (fun _ => .inl) (fun _ r => coinBytes_args r)
-    have same : saveWrites work 0 = fun l => coinBytes work l ∨ wordBytes work l :=
+    have same : saveWrites base w work 0 = fun l => coinBytes base w work l ∨ wordBytes base w work
+        l :=
       funext fun _ => propext ⟨fun r => r.imp And.right id,fun r => r.imp (fun c => ⟨rfl,c⟩) id⟩
     rw [same]
     exact ⟨z,Block.Spec.inputs all fun _ r => r.imp id fun c => ⟨rfl,c⟩,hz⟩
   · rw [ite_eq_right zero] at hb
     obtain ⟨z,put,hz⟩ := wordRun (t := t) (a := a) h hm hv hb
-    have same : saveWrites work k = wordBytes work :=
+    have same : saveWrites base w work k = wordBytes base w work :=
       funext fun _ => propext ⟨fun r => r.elim (fun c => (zero c.1).elim) id,.inr⟩
     rw [same]
     exact ⟨z,Block.Spec.inputs (test.before put) fun _ => .inl,hz⟩
 
 /-- Instructions 4066 to 4109. The lane stores the status of the outcome, saves the
 request when the outcome is undecided and reaches the exit. -/
-theorem resultRun (h : Ready key draw work k heap) (hm : Launched key draw work k heap M)
-    (old : result = none → k = 0 → Retained work M a) (hv : result = none → Holds v x y p q e)
-    (hs : Abs s 4066 (joined (DecisionFirst.FP.code result) v)) :
-    ∃ z, Lane (machine key draw work k heap) t (reads work k result) M
-        (resultMem draw work a x y p q e result) s z (writes draw work k result) ∧
-      Abs z 4110 [] := by
+theorem resultRun (h : Ready σ base w key draw work k heap)
+    (hm : Launched σ base w key draw work k heap M)
+    (old : result = none → k = 0 → Retained base w work M a)
+        (hv : result = none → Holds v x y p q e)
+    (hs : Abs s (σ.pc 4066) (joined σ (DecisionFirst.FP.code result) v)) :
+    ∃ z, Lane (σ.machine base w key draw work k heap) t (reads base w work k result) M
+        (resultMem base w draw work a x y p q e result) s z (writes base w draw work k result) ∧
+      Abs z (σ.pc 4110) [] := by
   obtain ⟨b,wr,hb⟩ := statusRun (t := t) h hm (DecisionFirst.code_le result) hs
-  have first : Lane (machine key draw work k heap) t (reads work k result) M
-      (resultMem draw work a x y p q e result) s b (draw.field 4 drawStatus) :=
-    Block.Spec.inputs (DecisionFirst.recast wr fun _ r => (DecisionFirst.resultMem_status r).symm)
+  have first : Lane (σ.machine base w key draw work k heap) t (reads base w work k result) M
+      (resultMem base w draw work a x y p q e result) s b (draw.field 4 (drawStatus w)) :=
+    Block.Spec.inputs (DecisionFirst.recast wr fun _ r => (resultMem_status r).symm)
       fun _ => .inl
   by_cases tie : result = none
   · subst tie
-    replace hb : Abs b 4076 (held v) := hb
+    replace hb : Abs b (σ.pc 4076) (held σ v) := hb
     obtain ⟨z,sv,hz⟩ := saveRun (t := t) h hm (old rfl) (hv rfl) hb
     have all := first.follow
       (DecisionFirst.recast sv fun _ r =>
-        (DecisionFirst.resultMem_save h.separate (saveWrites_all r)).symm)
+        (resultMem_save h.separate (saveWrites_all r)).symm)
       (fun _ r => r.imp id fun c => ⟨rfl,c⟩) (status_saveReads h.separate)
-    have same : writes draw work k none =
-        fun l => draw.field 4 drawStatus l ∨ saveWrites work k l :=
+    have same : writes base w draw work k none =
+        fun l => draw.field 4 (drawStatus w) l ∨ saveWrites base w work k l :=
       funext fun _ => propext ⟨fun r => r.imp id And.right,fun r => r.imp id fun w => ⟨rfl,w⟩⟩
     rw [same]
     exact ⟨z,all,hz⟩
-  · have same : writes draw work k result = draw.field 4 drawStatus :=
+  · have same : writes base w draw work k result = draw.field 4 (drawStatus w) :=
       funext fun _ => propext ⟨fun r => r.elim id fun w => (tie w.1).elim,.inl⟩
     have ne : DecisionFirst.FP.code result ≠ 2 := by
       rcases result with _|_|_ <;> first | exact (tie rfl).elim | decide
@@ -134,48 +142,55 @@ theorem resultRun (h : Ready key draw work k heap) (hm : Launched key draw work 
 
 /-! ## The exit -/
 
-theorem exit_code : decision_refill_kernel.body[4110]? = some (none,.exit) := rfl
+theorem exit_code (σ : Shape) (base w : ℕ) :
+    (σ.kernel base w).body[σ.pc 4110]? = some (none,.exit) := by
+  cases σ <;> rfl
 
 /-- Instructions 4066 to 4110. The lane reports its outcome, saves a tied request
 and terminates. -/
-theorem resultExit (h : Ready key draw work k heap) (hm : Launched key draw work k heap M)
-    (old : result = none → k = 0 → Retained work M a) (hv : result = none → Holds v x y p q e)
-    (hs : Abs s 4066 (joined (DecisionFirst.FP.code result) v)) :
-    ∃ z, Lane (machine key draw work k heap) t (reads work k result) M
-        (resultMem draw work a x y p q e result) s z (writes draw work k result) ∧
-      z.pc = ((machine key draw work k heap).env t).code.length ∧ z.fault = false := by
+theorem resultExit (h : Ready σ base w key draw work k heap)
+    (hm : Launched σ base w key draw work k heap M)
+    (old : result = none → k = 0 → Retained base w work M a)
+        (hv : result = none → Holds v x y p q e)
+    (hs : Abs s (σ.pc 4066) (joined σ (DecisionFirst.FP.code result) v)) :
+    ∃ z, Lane (σ.machine base w key draw work k heap) t (reads base w work k result) M
+        (resultMem base w draw work a x y p q e result) s z (writes base w draw work k result) ∧
+      z.pc = ((σ.machine base w key draw work k heap).env t).code.length ∧ z.fault = false := by
   obtain ⟨b,run,hb⟩ := resultRun (t := t) h hm old hv hs
-  exact stop run hb (code_eq key draw work k heap t) exit_code
+  exact stop run hb (code_eq σ base w key draw work k heap t) (exit_code σ base w)
 
 /-! ## Reading the result back -/
 
 section Readback
 
-variable (hz : ∀ l, writes draw work k result l → Z l = resultMem draw work a x y p q e result l)
+variable
+    (hz : ∀ l, writes base w draw work k result l → Z l = resultMem base w draw work a x y p q e
+    result l)
 include hz
 
 /-- `Proposal::status` holds the status of the outcome. -/
-theorem readStatus : draw.initialized Z 4 drawStatus (statusOf (DecisionFirst.FP.code result)) :=
+theorem readStatus : draw.initialized Z 4 (drawStatus w) (statusOf (DecisionFirst.FP.code result))
+    :=
   Buffer.readImage (f := fun _ => statusOf (DecisionFirst.FP.code result))
     (DecisionFirst.status_lt result)
-    fun l r => (hz l (.inl r)).trans (DecisionFirst.resultMem_status r)
+    fun l r => (hz l (.inl r)).trans (resultMem_status r)
 
 /-- On a tie the memory agrees with the saved request on every byte the save wrote. -/
 theorem readSaved (hd : draw.slot ≠ work.slot) (tie : result = none) (l : Loc)
-    (r : saveWrites work k l) : Z l = final work a x y p q e l :=
-  (hz l (.inr ⟨tie,r⟩)).trans (DecisionFirst.resultMem_save hd (saveWrites_all r))
+    (r : saveWrites base w work k l) : Z l = final base w work a x y p q e l :=
+  (hz l (.inr ⟨tie,r⟩)).trans (resultMem_save hd (saveWrites_all r))
 
 /-- Word `i` of the nineteen stored registers, truncated to 32 bits. -/
 theorem readWord (hd : draw.slot ≠ work.slot) (tie : result = none) (hi : i < 19) :
-    work.initialized Z 4 (sumIndex+i) (((saved x y p q e).getD i 0).toNat % 2^32) :=
+    work.initialized Z 4 (sumIndex base w+i) (((saved x y p q e).getD i 0).toNat % 2^32) :=
   ⟨Nat.mod_lt _ (by decide),fun j hj => by
-    rw [readSaved hz hd tie _ (.inr ⟨i,hi,j,hj,rfl⟩),DecisionFirst.Save.atWord hi hj]⟩
+    rw [readSaved hz hd tie _ (.inr ⟨i,hi,j,hj,rfl⟩),atWord hi hj]⟩
 
 /-- Round zero leaves coin word `i` in `Work::comparison`. -/
 theorem readCoin (hd : draw.slot ≠ work.slot) (tie : result = none) (zero : k = 0) (hi : i < 3) :
-    work.initialized Z 8 (coinIndex+i) (a.word i) :=
+    work.initialized Z 8 (coinIndex base w+i) (a.word i) :=
   ⟨a.fits i,fun j hj => by
-    rw [readSaved hz hd tie _ (.inl ⟨zero,i,hi,j,hj,rfl⟩),DecisionFirst.Save.atCoin hi hj]⟩
+    rw [readSaved hz hd tie _ (.inl ⟨zero,i,hi,j,hj,rfl⟩),atCoin hi hj]⟩
 
 end Readback
 
@@ -218,24 +233,26 @@ theorem Total.holds (h : Total v X Y) :
 
 /-- The final memory of a lane that entered with the sum `X` and the bound `Y`. Only
 the bytes in `writes` are observable. -/
-def totalMem (draw work : Buffer) (a : Request) (X Y : ℕ) (result : Option Bool) : Mem :=
-  resultMem draw work a (X/2^64) Y (u (Fixed.word X 0)) (u (Fixed.word X 1))
+def totalMem (base w : ℕ) (draw work : Buffer) (a : Request) (X Y : ℕ) (result : Option Bool) : Mem
+    :=
+  resultMem base w draw work a (X/2^64) Y (u (Fixed.word X 0)) (u (Fixed.word X 1))
     (u (Fixed.word X 10)) result
 
 /-- Instructions 4066 to 4110 for a lane holding the sum `X` and the bound `Y`. -/
-theorem totalExit (h : Ready key draw work k heap) (hm : Launched key draw work k heap M)
-    (old : result = none → k = 0 → Retained work M a) (hv : result = none → Total v X Y)
-    (hs : Abs s 4066 (joined (DecisionFirst.FP.code result) v)) :
-    ∃ z, Lane (machine key draw work k heap) t (reads work k result) M
-        (totalMem draw work a X Y result) s z (writes draw work k result) ∧
-      z.pc = ((machine key draw work k heap).env t).code.length ∧ z.fault = false :=
+theorem totalExit (h : Ready σ base w key draw work k heap)
+    (hm : Launched σ base w key draw work k heap M)
+    (old : result = none → k = 0 → Retained base w work M a) (hv : result = none → Total v X Y)
+    (hs : Abs s (σ.pc 4066) (joined σ (DecisionFirst.FP.code result) v)) :
+    ∃ z, Lane (σ.machine base w key draw work k heap) t (reads base w work k result) M
+        (totalMem base w draw work a X Y result) s z (writes base w draw work k result) ∧
+      z.pc = ((σ.machine base w key draw work k heap).env t).code.length ∧ z.fault = false :=
   resultExit h hm old (fun tie => (hv tie).holds) hs
 
 /-- A tie leaves the sum and the bound in the workspace. -/
 theorem kept (hd : draw.slot ≠ work.slot)
-    (hz : ∀ l, writes draw work k none l → Z l = totalMem draw work a X Y none l)
-    (tape : ∀ i < 3, work.initialized Z 8 (coinIndex+i) (a.word i)) :
-    DecisionFirst.Workspace work Z X Y a := by
+    (hz : ∀ l, writes base w draw work k none l → Z l = totalMem base w draw work a X Y none l)
+    (tape : ∀ i < 3, work.initialized Z 8 (coinIndex base w+i) (a.word i)) :
+    DecisionFirst.Workspace base w work Z X Y a := by
   refine ⟨tape,fun i hi => ?_,fun i hi => ?_⟩
   · rw [← saved_sum X Y hi]
     exact readWord hz hd rfl (by omega)
@@ -244,8 +261,8 @@ theorem kept (hd : draw.slot ≠ work.slot)
 
 /-- A tie in round zero also leaves the coin in `Work::comparison`. -/
 theorem keptCoin (hd : draw.slot ≠ work.slot)
-    (hz : ∀ l, writes draw work 0 none l → Z l = totalMem draw work a X Y none l)
-    (hi : i < 3) : work.initialized Z 8 (coinIndex+i) (a.word i) :=
+    (hz : ∀ l, writes base w draw work 0 none l → Z l = totalMem base w draw work a X Y none l)
+    (hi : i < 3) : work.initialized Z 8 (coinIndex base w+i) (a.word i) :=
   readCoin hz hd rfl rfl hi
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Refill.Save

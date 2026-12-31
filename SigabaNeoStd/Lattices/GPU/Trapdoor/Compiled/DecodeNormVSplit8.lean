@@ -1,0 +1,23 @@
+import SigabaNeoStd.GPU.PTX.DecodeGen
+
+/-!
+# Checked decoding of the two-component norm_v schedule at shift 8
+-/
+
+namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled
+open PtxSym SigabaNeo.Hardware SigabaNeo.Hardware.PTX
+open Lachesis Lachesis.Front
+
+set_option maxHeartbeats 24000000
+set_option maxRecDepth 200000
+set_option cbv.maxSteps 30000000
+attribute [local cbv_eval] commasStep
+
+def NormVSplit8Text : String :=
+  include_str ".." / "cuda" / "generated" / "profiles" / "257-31" / "norm_v.ptx"
+
+def norm_v_split8Art : Artifact := ⟨"_ZN6sigaba4mp1213norm_v_kernelEPNS0_8ProposalEPNS0_4WorkE", NormVSplit8Text.toUTF8⟩
+
+certify_ptx norm_v_split8 from NormVSplit8Text entry "_ZN6sigaba4mp1213norm_v_kernelEPNS0_8ProposalEPNS0_4WorkE" stage "all" 1 native_args
+
+end SigabaNeo.Lattices.GPU.Trapdoor.Compiled

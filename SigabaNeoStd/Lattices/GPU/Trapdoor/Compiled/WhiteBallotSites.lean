@@ -29,9 +29,16 @@ def tie : Site := ⟨156,145,146,147⟩
 /-- The ballot of the accepting lanes. -/
 def accept : Site := ⟨2220,2020,2021,2022⟩
 
-theorem tie_code : tie.Code white_kernel.body := rfl
+/-- Both ballots are at the same positions for every shift except 11. -/
+theorem tie_code {p : Entry.Params} (plain : p.shift ≠ 11) :
+    tie.Code (kernel p.base p.width).body := by
+  rw [show (kernel p.base p.width).body = listing p.shift p.width from body_eq _ plain]
+  rfl
 
-theorem accept_code : accept.Code white_kernel.body := rfl
+theorem accept_code {p : Entry.Params} (plain : p.shift ≠ 11) :
+    accept.Code (kernel p.base p.width).body := by
+  rw [show (kernel p.base p.width).body = listing p.shift p.width from body_eq _ plain]
+  rfl
 
 /-! ## Warps of a block of 64 threads -/
 
@@ -87,20 +94,21 @@ theorem cover (hk : k < 2*p.blocks) : Cover (machine p) (warpOf (p := p) k) .war
 /-! ## Any ballot of the kernel -/
 
 /-- The exchange of one lane, from its raw registers. -/
-theorem lane (code : v.Code white_kernel.body) (t : Id p) (h : v.Ready f (Entry.lane t) s) :
+theorem lane (code : v.Code (kernel p.base p.width).body) (t : Id p)
+    (h : v.Ready f (Entry.lane t) s) :
     Exchange .warp ((machine p).env t) s (offers v.pc f) (v.cast f s) :=
   h.exchange code (lane_val t)
 
 /-- All lanes of a warp take the ballot in one step. Lane `t` votes
 `f (Entry.lane t)` and every lane receives the word `mask f`. -/
-theorem warp (code : v.Code white_kernel.body) (hk : k < 2*p.blocks)
+theorem warp (code : v.Code (kernel p.base p.width).body) (hk : k < 2*p.blocks)
     (ready : ∀ t, Entry.warp t = k → v.Ready f (Entry.lane t) (x.thread t)) :
-    Spec (machine p) (warpOf k) 1 blank blank x (after v f x) :=
+    Block.Spec (machine p) (warpOf k) 1 blank blank x (after v f x) :=
   spec (cover hk) (fun _ _ => code) fun t ht => lane_val t ▸ ready t ht
 
 /-- Join the divergent paths of the 32 lanes and issue their common
 ballot. Retain a finite set of local states for the continuation. -/
-theorem collect (code : v.Code white_kernel.body) (hk : k < 2*p.blocks)
+theorem collect (code : v.Code (kernel p.base p.width).body) (hk : k < 2*p.blocks)
     (rd wr : Id p → Loc → Prop)
     (inputs : ∀ t, Entry.warp t = k → ∀ l, rd t l → R l)
     (outputs : ∀ l, W l ↔ ∃ t, Entry.warp t = k ∧ wr t l)
@@ -136,14 +144,14 @@ theorem tie_cast (h : tie.Ready f l s) :
       ∀ r, r ≠ 147 → (tie.cast f s).regs r = s.regs r :=
   h.cast
 
-theorem tie_lane (t : Id p) (h : tie.Ready f (Entry.lane t) s) :
+theorem tie_lane (plain : p.shift ≠ 11) (t : Id p) (h : tie.Ready f (Entry.lane t) s) :
     Exchange .warp ((machine p).env t) s (offers 156 f) (tie.cast f s) :=
-  lane tie_code t h
+  lane (tie_code plain) t h
 
-theorem tie_warp (hk : k < 2*p.blocks)
+theorem tie_warp (plain : p.shift ≠ 11) (hk : k < 2*p.blocks)
     (ready : ∀ t, Entry.warp t = k → tie.Ready f (Entry.lane t) (x.thread t)) :
-    Spec (machine p) (warpOf k) 1 blank blank x (after tie f x) :=
-  warp tie_code hk ready
+    Block.Spec (machine p) (warpOf k) 1 blank blank x (after tie f x) :=
+  warp (tie_code plain) hk ready
 
 /-! ## The acceptance ballot at instruction 2220 -/
 
@@ -160,13 +168,14 @@ theorem accept_cast (h : accept.Ready f l s) :
       ∀ r, r ≠ 2022 → (accept.cast f s).regs r = s.regs r :=
   h.cast
 
-theorem accept_lane (t : Id p) (h : accept.Ready f (Entry.lane t) s) :
+theorem accept_lane (plain : p.shift ≠ 11) (t : Id p)
+    (h : accept.Ready f (Entry.lane t) s) :
     Exchange .warp ((machine p).env t) s (offers 2220 f) (accept.cast f s) :=
-  lane accept_code t h
+  lane (accept_code plain) t h
 
-theorem accept_warp (hk : k < 2*p.blocks)
+theorem accept_warp (plain : p.shift ≠ 11) (hk : k < 2*p.blocks)
     (ready : ∀ t, Entry.warp t = k → accept.Ready f (Entry.lane t) (x.thread t)) :
-    Spec (machine p) (warpOf k) 1 blank blank x (after accept f x) :=
-  warp accept_code hk ready
+    Block.Spec (machine p) (warpOf k) 1 blank blank x (after accept f x) :=
+  warp (accept_code plain) hk ready
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.White.Ballot

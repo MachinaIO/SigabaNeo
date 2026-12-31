@@ -70,7 +70,7 @@ theorem image (gen : Generated 2 pub t) (hp : ∀ i, |(x i : ℝ)| ≤ 8*S 2)
     (lower : Rows lo M mainTable (stored 2013265921 x))
     (upper : Rows hi M auxTable (stored 1811939329 x))
     {post : DecisionLoop.Post} (consume : ∀ s, Retry.Matched (Run.proposal gen r) x s →
-      DecisionLoop.Notified post s) :
+      DecisionLoop.Notified 31 post s) :
     Image t r x src W lo hi M post := by
   intro b ready op opR acc main aux topLo topHi addLo addHi
   apply (ImageProduct.image b ready op opR acc main aux (lower.top topLo) (upper.top topHi)
@@ -99,9 +99,11 @@ def Products (pub : Public 31) (t : Secret 31) (r : Run.Proposal 2 31)
 /-- A single allocation contains the white tape followed by the
 three-word comparison coin. The latter survives until decision_first. -/
 structure Input (p : White.Entry.Params) (f : Tape) : Prop extends White.Ready p f where
-  span : p.coins.Fits p.heap (8*(White.Entry.tapeWords+3))
+  base : p.base = 2
+  width : p.width = 31
+  span : p.coins.Fits p.heap (8*(White.Entry.tapeWords p+3))
   tail : ∀ i : Fin 3, p.coins.initialized (White.Entry.machine p).init
-    8 (White.Entry.tapeWords+i.val) (f (White.Entry.tapeWords+i.val)).val
+    8 (White.Entry.tapeWords p+i.val) (f (White.Entry.tapeWords p+i.val)).val
 
 /-- One proposal in the sequence of 128, on its own subwindow of the full tape. -/
 def Executes (pub : Public 31) (t : Secret 31) (r : Run.Proposal 2 31)
@@ -125,20 +127,28 @@ theorem run (gen : Generated 2 pub t) {f : Tape} {p : White.Entry.Params}
     (consume : ∀ (x : Generated.Coordinates 31) (src : Buffer) (M : Mem),
       White.Words src M x → ∀ (dst : Buffer) (N : Mem), Cached dst N pub x →
         ∀ flag, Retry.Matched (Run.proposal gen r) x flag →
-          DecisionLoop.Notified (post src M dst N) flag) :
+          DecisionLoop.Notified 31 (post src M dst N) flag) :
     Executes pub t r p post := by
-  obtain ⟨W,subset,launch⟩ := White.lift gen draw.toReady
+  obtain ⟨W,subset,launch⟩ := White.lift gen draw.toReady draw.base draw.width
   refine ⟨W,subset,launch.map ?_⟩
   rintro z ⟨x,hp,words,flag,lift⟩
   have tail : ProposalDecision.Tail p r := by
-    have hw := (congrArg Prod.snd read.symm).trans (Finish.proposal_decision f)
+    have hd := Finish.proposal_decision (p := p) (by rw [draw.base]) f
+    rw [draw.base,draw.width] at hd
+    have hw := (congrArg Prod.snd read.symm).trans hd
     intro i
     rw [hw]
     exact draw.tail i
   have reported : Flag gen r x p z.mem := by
-    have hw : r.1 = White.tapes f := (congrArg Prod.fst read.symm).trans (Finish.proposal_white f)
+    have hw : r.1 = White.tapes 2 31 f := (congrArg Prod.fst read.symm).trans (Finish.proposal_white 2 31 f)
     unfold Flag
     rw [hw]
+    have hs : White.Overflow.status p = p.draw.maximum 4 drawStatus (.inl rfl) := by
+      unfold White.Overflow.status
+      congr 1
+      rw [draw.width]
+      rfl
+    rw [hs] at flag
     rcases flag with ⟨ok,e⟩ | ⟨bad,e⟩
     · exact .inl ⟨(Buffer.maximum_has _ _).mp ok,e⟩
     · exact .inr ⟨(Buffer.maximum_has _ _).mp bad,e⟩

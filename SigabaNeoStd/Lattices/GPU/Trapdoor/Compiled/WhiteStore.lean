@@ -13,11 +13,11 @@ set_option maxHeartbeats 1800000
 
 open Entry (Params Id machine lane)
 
-variable {p : Params} {a : Round} {t : Id p} {s z : Thread} {M N : Mem}
+variable {p : Params} {a : Round p} {t : Id p} {s z : Thread} {M N : Mem}
   {R : WriteSet} {out : ℕ → ℤ}
 
 /-- The common exit of all lanes of this warp, including lanes with no store. -/
-def Continue (a : Round) (t : Id p) (z : Thread) :=
+def Continue (a : Round p) (t : Id p) (z : Thread) :=
   if 128 ≤ a.count then z.fault = false ∧ z.pc = 2256
   else if a.index+1 < 24 then Abs z 25 (a.next.regs t)
   else Abs z 2239 (Overflow.arrived t a.count)
@@ -56,6 +56,9 @@ theorem Judged.start (h : a.Judged t s) (ready : Overflow.Ready p) (v : a.Valid)
   have short := v.short
   have iter := v.iter
   have top := Overflow.top ready
+  have rows := Overflow.rows_le p
+  have wide := ready.bounded.width
+  unfold Params.warps at act rows
   refine ⟨safe,line,mask,?_,(keep _ (by decide)).trans h.reject,?_,?_,?_,?_,
     (keep _ (by decide)).trans h.used,Ballot.mask_lt _,?_,by omega,by omega,by omega,by omega⟩
   · exact (keep _ (by decide)).trans ((h.hold 19 (u (2^lane t-1)) rfl).trans
@@ -79,9 +82,9 @@ theorem Judged.save (h : a.Judged t s) (ready : Overflow.Ready p) (v : a.Valid)
   have hl := Entry.lane_lt t
   have g := a.guard_eq hl
   obtain ⟨z,path,safe,keep,made,step,result⟩ := Write.white_run (R := R) (M := M)
-    (v := Offer.signed (a.word (lane t)).val)
+    (v := Offer.signed p.shift (a.second (lane t)).val (a.word (lane t)).val)
     (W := p.draw.field 8 (a.row*128+a.indexOf (lane t)))
-    (Entry.code t) (h.start ready v ht)
+    (Entry.listed ready.bounded.plain t) (h.start ready v ht)
     (fun hg => h.put ready v matchRow row (g.mp hg).1 (g.mp hg).2)
   have ew : (if Write.Stores (!(a.votes (lane t))).toNat a.made (Ballot.mask a.votes)
       (2^lane t-1) then p.draw.field 8 (a.row*128+a.indexOf (lane t)) else blank) =

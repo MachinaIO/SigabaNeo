@@ -19,16 +19,16 @@ open Entry (Params Id machine lane)
 open Ballot (warpOf)
 open Choice (FiniteLane)
 
-variable {p : Params} {a : Round} {x : State (Id p)} {M N : Mem} {W : WriteSet}
+variable {p : Params} {a : Round p} {x : State (Id p)} {M N : Mem} {W : WriteSet}
     {out : ℕ → ℤ} {t : Id p} {v : Id p → Thread}
 
-noncomputable def Tied (a : Round) (t : Id p) :=
+noncomputable def Tied (a : Round p) (t : Id p) :=
   Ballot.Voted Ballot.tie a.ties a.Offered t
 
-noncomputable def Accepted (a : Round) (t : Id p) :=
+noncomputable def Accepted (a : Round p) (t : Id p) :=
   Ballot.Voted Ballot.accept a.votes a.Judged t
 
-def Enter (a : Round) (t : Id p) (z : Thread) := Abs z 25 (a.regs t)
+def Enter (a : Round p) (t : Id p) (z : Thread) := Abs z 25 (a.regs t)
 
 /-- A phase has a finite set of possible final states per lane. -/
 def Phase (p : Params) (k : ℕ) (W : WriteSet) (x : State (Id p)) (N : Mem)
@@ -44,15 +44,15 @@ theorem ask (h : Setup p a.tape) (valid : a.Valid) (hb : a.row < 2*p.blocks)
     Phase p a.row W x x.mem a.Tied := by
   obtain ⟨wr,d,go⟩ := pre
   refine Ballot.collect (H := a.Offered) (f := a.ties) (x := x)
-    Ballot.tie_code hb (fun _ => inputs p a.row) wr (fun _ _ _ => id)
+    (Ballot.tie_code h.input.bounded.plain) hb (fun _ => inputs p a.row) wr (fun _ _ _ => id)
     d.cover ?_ ?_ (fun _ _ _ m => m.ready) (fun _ _ _ => rfl)
   · rintro t u ht hu l a' (b|b)
     · exact (free l (d.sub ht a') b).elim
     · exact d.unique t u ht hu l a' b
   · intro t ht
     obtain ⟨y,path,e⟩ := go t ht
-    obtain ⟨z,fetch,hz⟩ := offer (R := source p) (N := x.mem) h.input valid ht
-      (fun l m => ⟨_,m⟩) e
+    obtain ⟨z,fetch,hz⟩ := offer (R := source p) (N := x.mem) h.radix h.input valid ht
+      (fun l m => ⟨_,m⟩) (fun _ l m => ⟨_,m⟩) e
     have read : Lane (machine p) t (source p) x.mem x.mem y z blank :=
       Spec.change fetch ⟨fun _ _ => rfl,fun l r => im.same l (.inl r)⟩
         ⟨fun _ _ => rfl,fun _ _ => rfl⟩
@@ -62,12 +62,12 @@ theorem ask (h : Setup p a.tape) (valid : a.Valid) (hb : a.row < 2*p.blocks)
 
 theorem decideAll (h : Setup p a.tape) (valid : a.Valid) (hb : a.row < 2*p.blocks)
     (fit : a.spent ≤ 24) (im : Image p a.row out M)
-    (start : ∀ l, ¬a.changed p l → M l = N l)
+    (start : ∀ l, ¬a.changed l → M l = N l)
     (endMem : ∀ t : Id p, warpOf a.row t → ∀ l, a.writes t l → a.updated t M l = N l)
     (pre : ∀ t, Entry.warp t = a.row → a.Tied t (v t)) :
-    Phase p a.row (a.changed p) ⟨v,M⟩ N a.Accepted := by
+    Phase p a.row a.changed ⟨v,M⟩ N a.Accepted := by
   refine Ballot.collect (H := a.Judged) (f := a.votes) (x := ⟨v,M⟩)
-    Ballot.accept_code hb reads a.writes ?_ (a.scratchOwners p).cover
+    (Ballot.accept_code h.input.bounded.plain) hb reads a.writes ?_ a.scratchOwners.cover
     (fun _ _ _ _ _ => private_free) ?_ (fun _ _ _ m => m.ready) (fun l _ => start l)
   · rintro t ht l (coin|own)
     · exact .inl (.inl coin)

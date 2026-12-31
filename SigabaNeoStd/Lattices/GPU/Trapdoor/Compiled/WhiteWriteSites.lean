@@ -1,5 +1,5 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WhiteWrite
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecodeWhiteDefs
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WhiteListing
 
 /-!
 # The output store and the round counter in white
@@ -21,7 +21,7 @@ set_option maxHeartbeats 20000000
 
 def white : Site := ⟨2221,2022,19,2019,13,5,39,149,26,24,25,2023,2256,25⟩
 
-theorem white_code : Code white white_kernel.body :=
+theorem white_code (sh w : ℕ) : Code white (listing sh w) :=
   ⟨by decide,by decide,by decide,by decide,by decide,by decide,by decide,by decide,by decide,
     by decide,by decide,by decide,by decide,by decide,by decide,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
     rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
@@ -33,7 +33,7 @@ variable {T : Type} {P : Machine T} {t : T} {R W : Loc → Prop} {M N : Mem}
 128 writes the eight bytes of its sample, and any other lane writes nothing. Registers 24 to
 26 and 2023 to 2033 are the only ones that change, and register 25 changes only below the
 capacity. -/
-theorem white_run (hc : (P.env t).code = white_kernel.body)
+theorem white_run {sh g : ℕ} (hc : (P.env t).code = listing sh g)
     (h : Start white s m l k u n f d x)
     (put : Stores k u m l → s.regs 39 = some v ∧
       Store (P.env t) N (.sp .global) 8 (d + 8*slot f u m l) v W) :
@@ -43,7 +43,7 @@ theorem white_run (hc : (P.env t).code = white_kernel.body)
       ((127 < u + count m ∧ z.pc = 2256 ∧ z.regs 25 = s.regs 25) ∨
         (u + count m ≤ 127 ∧ n+1 < 24 ∧ z.pc = 25 ∧ z.regs 25 = some x) ∨
         (u + count m ≤ 127 ∧ 24 ≤ n+1 ∧ z.pc = 2239 ∧ z.regs 25 = some x)) := by
-  obtain ⟨z,path,safe,frame,res⟩ := run (R := R) (M := M) white_code hc h put
+  obtain ⟨z,path,safe,frame,res⟩ := run (R := R) (M := M) (white_code sh g) hc h put
   refine ⟨z,path,safe,frame,?_⟩
   cases res with
   | cap high pc used round next => exact ⟨used,round,.inl ⟨high,pc,next⟩⟩

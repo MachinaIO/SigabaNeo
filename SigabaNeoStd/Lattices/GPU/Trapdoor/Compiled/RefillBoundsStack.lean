@@ -16,7 +16,7 @@ open Lachesis Lachesis.Front Lachesis.Exec
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
-variable {key draw work : Buffer} {k : ℕ} {heap : List Alloc}
+variable {σ : Shape} {base w : ℕ} {key draw work : Buffer} {k : ℕ} {heap : List Alloc}
 
 namespace Stack
 
@@ -44,15 +44,16 @@ def low (l : Loc) := ∃ i < 7, field i l
 variable {i j x y : ℕ} {m : Mem}
 
 /-- Every aligned word of the 136-byte frame is addressable. -/
-theorem elems (key draw work : Buffer) (k : ℕ) (heap : List Alloc) (hi : i < 34) :
-    ((machine key draw work k heap).env headLane).elems (.sp .local) 4 1 (1572864 + 4*i) =
+theorem elems (σ : Shape) (base w : ℕ) (key draw work : Buffer) (k : ℕ) (heap : List Alloc)
+    (hi : i < 34) :
+    ((σ.machine base w key draw work k heap).env headLane).elems (.sp .local) 4 1 (1572864 + 4*i) =
       some [(List.range 4).map fun j => byte (4*i+j)] := by
-  let e := (machine key draw work k heap).env headLane
-  have vs : (decision_refill_kernel.vars 0).vars.filter (·.space == .local) =
-      [⟨name,.local,1572864,136,4,[]⟩] := rfl
+  let e := (σ.machine base w key draw work k heap).env headLane
+  have vs : ((σ.kernel base w).vars 0).vars.filter (·.space == .local) =
+      [⟨name,.local,1572864,136,4,[]⟩] := by cases σ <;> rfl
   have atIndex (n a : ℕ) (hn : n < 136) (ha : 4 % a = 0) (hu : n % a = 0) :
       e.locate (.sp .local) a (1572864+n) = some (byte n) := by
-    change (decision_refill_kernel.vars 0).locate 0 0 .local a _ = _
+    change ((σ.kernel base w).vars 0).locate 0 0 .local a _ = _
     simp [Vars.locate,vs,ha,hu,byte,show 1572864+n < 1572864+136 by omega]
   have base := atIndex (4*i) 4 (by omega) (by decide) (by omega)
   have part (j : ℕ) (h : j < 4) :
@@ -73,22 +74,24 @@ theorem atByte (hi : i < 16) (hj : j < 4) :
   simp [image,byte,show 4*i+j < 64 by omega,show (4*i+j)/4 = i by omega,
     show (4*i+j)%4 = j by omega]
 
-theorem store (key draw work : Buffer) (k : ℕ) (heap : List Alloc) (hi : i < 16)
+theorem store (σ : Shape) (base w : ℕ) (key draw work : Buffer) (k : ℕ) (heap : List Alloc)
+    (hi : i < 16)
     {v : ℕ} (hv : v % 2^32 = words x y i) :
-    Store ((machine key draw work k heap).env headLane) (image x y m)
+    Store ((σ.machine base w key draw work k heap).env headLane) (image x y m)
       (.sp .local) 4 (1572864+4*i) v (field i) := by
-  apply Store.of_map (elems key draw work k heap (by omega)) _ (fun _ => Iff.rfl)
+  apply Store.of_map (elems σ base w key draw work k heap (by omega)) _ (fun _ => Iff.rfl)
   · intro j hj
     rw [show 8*4 = 32 by decide,hv]
     exact atByte hi hj
   · intro a b h
     exact Nat.add_left_cancel (Loc.byte.inj h).2.2
 
-theorem load (key draw work : Buffer) (k : ℕ) (heap : List Alloc) {R : WriteSet}
+theorem load (σ : Shape) (base w : ℕ) (key draw work : Buffer) (k : ℕ) (heap : List Alloc)
+    {R : WriteSet}
     (hR : ∀ l, both l → R l) (hi : i < 16) :
-    Load ((machine key draw work k heap).env headLane) R (image x y m)
+    Load ((σ.machine base w key draw work k heap).env headLane) R (image x y m)
       (.sp .local) 4 (1572864+4*i) (words x y i) := by
-  refine Load.of_map (elems key draw work k heap (by omega)) (fun j hj => hR _ ?_)
+  refine Load.of_map (elems σ base w key draw work k heap (by omega)) (fun j hj => hR _ ?_)
     (bound x y i) (fun _ hj => atByte hi hj)
   by_cases h : i < 8
   · exact .inl ⟨i,h,j,hj,rfl⟩

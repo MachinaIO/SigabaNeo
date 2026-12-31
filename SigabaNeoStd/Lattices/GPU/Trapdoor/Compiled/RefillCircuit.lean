@@ -1,6 +1,6 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.RefillExecute
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.RefillModel
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecodeDecisionRefill
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.RefillDecoded
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Circuit.Refinement
 
 /-!
@@ -28,19 +28,19 @@ variable {key draw work : Buffer} {k : ℕ} {heap : List Alloc} {a : Request} {f
     {p : Generated.Coordinates w} {X : ℕ}
 
 theorem outcome_eq (hk : 1 ≤ k) :
-    outcome k X f a = Gates.decisionAt k (decide (k = 224)) (interval X f a) a.coin := by
+    outcome b k X f a = Gates.decisionAt k (decide (k = 224)) (interval b X f a) a.coin := by
   unfold outcome Gates.decisionAt
-  change _ = match quick X f a with
+  change _ = match quick b X f a with
     | some q => some q
-    | none => Gates.audited k (decide (k = 224)) (interval X f a) a.coin
-  cases quick X f a with
+    | none => Gates.audited k (decide (k = 224)) (interval b X f a) a.coin
+  cases quick b X f a with
   | some q => rfl
   | none =>
     simp only [Gates.audited,strict,interval,lastChoice,decide_eq_true_eq,↓reduceIte,
       show k ≠ 0 by omega]
     by_cases cap : k = 224
-    · by_cases lt : a.coin.val < Fixed.cutoff (upper X f a) 0 <;> simp [cap,lt]
-    · by_cases lt : a.coin.val < Fixed.cutoff (lower X) 0
+    · by_cases lt : a.coin.val < Fixed.cutoff (upper b X f a) 0 <;> simp [cap,lt]
+    · by_cases lt : a.coin.val < Fixed.cutoff (lower b X) 0
       · simp [cap,lt,not_le.mpr lt]
       · simp [cap,lt,not_lt.mp lt]
 
@@ -56,22 +56,22 @@ theorem select_code (o : Option Bool) (next : BitVec 1) :
 
 /-- The computational statement uses any continuation and the actual bit
 strings of the accumulator, contracted tail, and saved comparison coin. -/
-theorem round (hk : 1 ≤ k ∧ k ≤ 224) (hb : Decision.shift b = 0)
-    (hU : upper X f a < 2^232)
+theorem round (hk : 1 ≤ k ∧ k ≤ 224)
+    (hU : upper b X f a < 2^232)
     {acc : Word C 352} {tail : Word C 256} {coin : Word C 192} (later : Word C 1)
     (ha : (acc.bits r).toNat = X) (ht : (tail.bits r).toNat = span f a)
     (hc : (coin.bits r).toNat = a.coin.val) :
     (Gates.roundOutput b k (224-k) acc tail coin later).bits r =
-      select (outcome k X f a) (later.bits r) := by
-  have word : ((Gates.costWord b acc).bits r).toNat = operand X := by
-    rw [Gates.costWord,Gates.slice_nat,hb,ha]
+      select (outcome b k X f a) (later.bits r) := by
+  have word : ((Gates.costWord b acc).bits r).toNat = operand b X := by
+    rw [Gates.costWord,Gates.slice_nat,ha]
     rfl
-  have fit : operand X + span f a + 256 < 2^256 := hU.trans (by decide)
-  have le : Decision.value (interval X f a).lo ≤ Decision.value (interval X f a).hi := by
+  have fit : operand b X + span f a + 256 < 2^256 := hU.trans (by decide)
+  have le : Decision.value (interval b X f a).lo ≤ Decision.value (interval b X f a).hi := by
     unfold Decision.value
     apply div_le_div_of_nonneg_right _ (by positivity)
-    exact_mod_cast (show lower X ≤ upper X f a by unfold lower upper; omega)
-  have cmp := Gates.compareInterval_eq (d := interval X f a) (c := a.coin)
+    exact_mod_cast (show lower b X ≤ upper b X f a by unfold lower upper; omega)
+  have cmp := Gates.compareInterval_eq (d := interval b X f a) (c := a.coin)
     k (decide (224-k = 0)) (Gates.lower_eq word) (Gates.upperBound_eq word ht fit)
     hc (DecisionFirst.convertPrefix_lt hU) le
   have cap : decide (224-k = 0) = decide (k = 224) := by
@@ -82,31 +82,30 @@ theorem round (hk : 1 ≤ k ∧ k ≤ 224) (hb : Decision.shift b = 0)
   intro D s code next v n
   rw [Word.bits_choose,Gates.isSet_eq,Word.bits_slice,v,n,cap,cmp,select_code]
 
-/-- All legal schedules agree with the same decoded refill for a given
-input. The circuit may use an arbitrary later result if the refill ties. -/
+/-- All legal schedules of the kernel compiled for the base and width agree
+for a given input. The circuit may use an arbitrary later result if the refill ties. -/
 theorem correct (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b)
-    (h : Input key draw work k heap f a) (ok : a.status = 5)
-    (m : Model b t p k f a) (hw : w ≤ 31) (parts : Partials b t p k f)
+    (h : Input b w key draw work k heap f a) (ok : a.status = 5)
+    (m : Model b t p k f a) (parts : Partials b t p k f)
     {acc : Word C 352} {tail : Word C 256} {coin : Word C 192} (later : Word C 1)
     (ha : acc.bits r = Gates.accumulated b t p k)
     (ht : (tail.bits r).toNat = Gates.tailAt b t p k)
     (hc : (coin.bits r).toNat = a.coin.val) :
     let x := f.acc 11
-    let o := outcome k x f a
-    (∃ d, decodeEntry decision_refillArt = some d ∧
-      Maximum.Executes ((launch key draw work k heap).prog d)
-        (combined (updated draw work k x f a) threadZero)
-        (fun y => Reply draw work k a x (span f a) o
-          (machine key draw work k heap).init y.mem)) ∧
+    let o := outcome b k x f a
+    Maximum.Executes (machine b w key draw work k heap)
+        (combined (updated b w draw work k x f a) threadZero)
+        (fun y => Reply b w draw work k a x (span f a) o
+          (machine b w key draw work k heap).init y.mem) ∧
       o = Gates.decisionAt k (decide (k = 224))
         (Decision.interval (flatFin (rowX t)) (Decision.shift b) p k) a.coin ∧
       (Gates.roundOutput b k (224-k) acc tail coin later).bits r =
         select o (later.bits r) := by
-  obtain ⟨sum,_,bd,lim⟩ := m.sound gen hp h hw parts
-  refine ⟨⟨_,decision_refill_ptx_decoded,execute h ok lim⟩,?_,?_⟩
+  obtain ⟨sum,_,bd,lim⟩ := m.sound gen hp h parts
+  refine ⟨execute h ok lim,?_,?_⟩
   · rw [← bd]
     exact outcome_eq h.round.1
-  · refine round h.round m.base lim later ?_ (ht.trans (m.span_eq h).symm) hc
+  · refine round h.round lim later ?_ (ht.trans (m.span_eq h).symm) hc
     rw [ha,← sum,BitVec.toNat_ofNat,Nat.mod_eq_of_lt h.acc_lt]
 
 end

@@ -171,22 +171,22 @@ variable {f : DecisionFirst.Data} {a : Request}
 
 /-- The decisions of `decision_first` and of every `decision_refill` round on
 one proposal: the actual first answer and the interval comparisons. -/
-def answers (t : Secret w) (p : Generated.Coordinates w) (f : DecisionFirst.Data)
+def answers (b : ℕ) (t : Secret w) (p : Generated.Coordinates w) (f : DecisionFirst.Data)
     (a : Request) : ℕ → Option Bool :=
   decisions (f.answer a)
-    (verdict (Decision.interval (flatFin (rowX t)) (Decision.shift 2) p) a.coin)
+    (verdict (Decision.interval (flatFin (rowX t)) (Decision.shift b) p) a.coin)
 
-theorem answers_last : answers t p f a 224 ≠ none := verdict_last
+theorem answers_last {b : ℕ} : answers b t p f a 224 ≠ none := verdict_last
 
 /-- The first decided launch is the correction test of `Run`. -/
 theorem settle_check (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2)
     (ht : f.total = ∑ i, (Refill.image t p i) ^ 2)
     (hr : a.row = rowBound (flatFin (rowX t))) :
-    settle (answers t p f a) 0 224 = Run.check 2 t p a.coin := by
+    settle (answers 2 t p f a) 0 224 = Run.check 2 t p a.coin := by
   rw [Run.check_eq gen p,Accumulator.accept_eq gen hp a.coin,
     DecisionFirst.continue_eq gen hp ht hr,
     ← settle_rounds (Decision.interval (flatFin (rowX t)) (Decision.shift 2) p) a.coin 223 1 rfl]
-  change (f.answer a).getD (settle (answers t p f a) 1 223) = _
+  change (f.answer a).getD (settle (answers 2 t p f a) 1 223) = _
   rw [settle_congr 223 1 fun j hj => ?_]
   obtain ⟨i,rfl⟩ : ∃ i, j = i+1 := ⟨j-1,by omega⟩
   rfl
@@ -218,19 +218,19 @@ theorem failed (h : DecisionFirst.Prepared key draw work coins heap f a)
 /-- One `decision_refill` launch from its raw input, the invariant of the
 saved words and the tile sums of the dot launch. Every schedule writes the
 status of the interval comparison of round `k`. -/
-theorem round (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2) (hw : w ≤ 31)
-    {k : ℕ} {g : Refill.Data} (m : Refill.Model 2 t p k g a)
-    (h : Refill.Input key draw work k heap g a) (ok : a.status = 5)
-    (parts : Refill.Partials 2 t p k g) :
-    Refill.outcome k (g.acc 11) g a =
-      verdict (Decision.interval (flatFin (rowX t)) (Decision.shift 2) p) a.coin k ∧
-    ∃ d, decodeEntry decision_refillArt = some d ∧
-      Maximum.Executes ((Refill.launch key draw work k heap).prog d)
-        (combined (Refill.updated draw work k (g.acc 11) g a) threadZero)
-        (fun y => Refill.Reply draw work k a (g.acc 11) (Refill.span g a)
-          (Refill.outcome k (g.acc 11) g a) (Refill.machine key draw work k heap).init y.mem) := by
-  obtain ⟨-,-,bd,lim⟩ := m.sound gen hp h hw parts
-  refine ⟨?_,_,decision_refill_ptx_decoded,Refill.execute h ok lim⟩
+theorem round {b : ℕ} (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b)
+    {k : ℕ} {g : Refill.Data} (m : Refill.Model b t p k g a)
+    (h : Refill.Input b w key draw work k heap g a) (ok : a.status = 5)
+    (parts : Refill.Partials b t p k g) :
+    Refill.outcome b k (g.acc 11) g a =
+      verdict (Decision.interval (flatFin (rowX t)) (Decision.shift b) p) a.coin k ∧
+    Maximum.Executes (Refill.machine b w key draw work k heap)
+      (combined (Refill.updated b w draw work k (g.acc 11) g a) threadZero)
+      (fun y => Refill.Reply b w draw work k a (g.acc 11) (Refill.span g a)
+        (Refill.outcome b k (g.acc 11) g a) (Refill.machine b w key draw work k heap).init
+        y.mem) := by
+  obtain ⟨-,-,bd,lim⟩ := m.sound gen hp h parts
+  refine ⟨?_,Refill.execute h ok lim⟩
   rw [verdict,← bd]
   exact Refill.outcome_eq h.round.1
 
@@ -240,17 +240,25 @@ theorem round (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2) (h
 under the status `refine`. -/
 def refining (a : Request) : Request := ⟨5,a.row,a.tape⟩
 
-/-- The data read by round `j+1`. Round one reads the accumulator `v 2^208`
-and the tail saved by `decision_first`. A later round reads what the round
-before it saved. The partials are always the tile sums of the dot launch. -/
-def frame (t : Secret w) (p : Generated.Coordinates w) (v : ℤ) (a : Request) :
-    ℕ → Refill.Data
-  | 0 => ⟨v.toNat*2^208,tailWord (initialWord v) a.row 0,Refill.dotParts 2 t p 1⟩
-  | j+1 => ⟨(frame t p v a j).acc 11,Refill.span (frame t p v a j) a,
-      Refill.dotParts 2 t p (j+2)⟩
+/-- The leading Q32.224 word of the accumulator `v 2^(208-s)` before the
+first refinement, for the shift `s` of the base. It drops `64+s` low bits. -/
+def leadWord (b : ℕ) (v : ℤ) := v.toNat * 2^(144-2*Decision.shift b)
 
-theorem frame_parts (v : ℤ) (a : Request) (j : ℕ) :
-    Refill.Partials 2 t p (j+1) (frame t p v a j) := by
+theorem leadWord_two (v : ℤ) : leadWord 2 v = initialWord v := rfl
+
+/-- The data read by round `j+1`. Round one reads the accumulator
+`v 2^(208-s)` and the tail saved by `decision_first`. A later round reads
+what the round before it saved. The partials are always the tile sums of
+the dot launch. -/
+def frame (b : ℕ) (t : Secret w) (p : Generated.Coordinates w) (v : ℤ) (a : Request) :
+    ℕ → Refill.Data
+  | 0 => ⟨v.toNat*2^(208-Decision.shift b),tailWord (leadWord b v) a.row 0,
+      Refill.dotParts b t p 1⟩
+  | j+1 => ⟨(frame b t p v a j).acc 11,Refill.span (frame b t p v a j) a,
+      Refill.dotParts b t p (j+2)⟩
+
+theorem frame_parts {b : ℕ} (v : ℤ) (a : Request) (j : ℕ) :
+    Refill.Partials b t p (j+1) (frame b t p v a j) := by
   cases j <;> exact Refill.partials_dot _ _
 
 /-- The buffers and heap of one refinement launch. -/
@@ -271,7 +279,7 @@ theorem first_small (tie : f.answer a = none) : initialWord f.total < 64 * 2^224
 theorem refinement_status (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2)
     (ht : f.total = ∑ i, (Refill.image t p i) ^ 2)
     (hr : a.row = rowBound (flatFin (rowX t))) :
-    poll (status (answers t p f a)) 0 224 = if Run.check 2 t p a.coin then 0 else 4 := by
+    poll (status (answers 2 t p f a)) 0 224 = if Run.check 2 t p a.coin then 0 else 4 := by
   rw [← settle_check gen hp ht hr]
   exact poll_final 224 0 answers_last fun _ _ _ _ => rfl
 
@@ -300,7 +308,7 @@ carries the three comparison words of that tape. -/
 theorem offered (gen : Generated 2 pub t) (white : Run.white gen r.1 = some p)
     (tape : a.tape = triple r.2) (ht : f.total = ∑ i, (Refill.image t p i) ^ 2)
     (hr : a.row = rowBound (flatFin (rowX t))) :
-    let flag := poll (status (answers t p f a)) 0 224
+    let flag := poll (status (answers 2 t p f a)) 0 224
     (Run.proposal gen r = some (some p) ∧ flag = 0) ∨
     (Run.proposal gen r = none ∧ flag = 4) := by
   dsimp only

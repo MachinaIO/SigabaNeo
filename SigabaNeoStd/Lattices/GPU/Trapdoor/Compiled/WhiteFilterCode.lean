@@ -8,9 +8,10 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Normal
 
 Instructions 54 to 155 of white_kernel convert the candidate magnitude to the two
 endpoint words, evaluate `Double.PTX.test` at the candidate bucket and prepare the
-operands of the first ballot. The proofs of this block read the instructions through
-`Code`, which holds for every instruction list that carries the same 102 instructions
-at the same positions. Registers outside 52 to 146 are untouched.
+operands of the first ballot. The radix changes only the scale `2^-(22+sh)` of the
+conversion, where `sh` is its shift. The proofs of this block read the instructions
+through `Code`, which holds for every instruction list that carries the same 102
+instructions at the same positions. Registers outside 52 to 146 are untouched.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.White.Filter
@@ -21,19 +22,27 @@ open SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.DecisionFirst.FP (look_mem)
 set_option maxRecDepth 8192
 set_option maxHeartbeats 4000000
 
-variable {C : List PInstr} {ρ σ : SymRegs}
+variable {C : List PInstr} {ρ σ : SymRegs} {sh : ℕ}
 
-/-- Instructions 54 to 155 of white_kernel. -/
-def segment : List PInstr := (white_kernel.body.drop 54).take 102
+/-- A multiplication by the binary64 word of `2^-(22+sh)`. -/
+def rescale (sh : ℕ) : PInstr → PInstr
+  | (g,.alu o d [a,_]) => (g,.alu o d [a,.imm (Double.PTX.inverseBits (22+sh))])
+  | i => i
+
+/-- Instructions 54 to 155 of white_kernel at shift `sh`. -/
+def segment (sh : ℕ) : List PInstr :=
+  match (white_kernel.body.drop 54).take 102 with
+  | a::b::c::d::rest => a::rescale sh b::c::rescale sh d::rest
+  | l => l
 
 /-- The instruction list carries the filter of white_kernel at instructions 54 to 155. -/
-def Code (C : List PInstr) : Prop := (C.drop 54).take 102 = segment
+def Code (sh : ℕ) (C : List PInstr) : Prop := (C.drop 54).take 102 = segment sh
 
 /-- The compiled white_kernel carries its own filter. -/
-theorem white_code : Code white_kernel.body := rfl
+theorem white_code : Code 0 white_kernel.body := rfl
 
 /-- Read one instruction of the filter. -/
-theorem Code.get (K : Code C) {pc : ℕ} {x : PInstr} (h : segment[pc - 54]? = some x)
+theorem Code.get (K : Code sh C) {pc : ℕ} {x : PInstr} (h : (segment sh)[pc - 54]? = some x)
     (hp : 54 ≤ pc := by decide) : C[pc]? = some x := by
   rw [← K,List.getElem?_take] at h
   split at h

@@ -3,7 +3,7 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WhiteFilterCode
 /-!
 # Register words of the binary64 filter in white_kernel
 
-Instructions 54 to 59 compute the two endpoint words `Double.PTX.white d 22` from the
+Instructions 54 to 59 compute the two endpoint words `Double.PTX.white d (22+sh)` from the
 candidate magnitude `d`. Instructions 60 to 153 evaluate `Double.PTX.test` on them at the
 bucket `b`. This file names the words, shows that every binary64 instruction on them has
 an exact result, and identifies the test with the filter of the white argument.
@@ -20,79 +20,98 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 4000000
 set_option exponentiation.threshold 2048
 
-variable {d b l h : ℕ}
+variable {d b l h sh : ℕ}
 
-/-- The binary64 word of `2^-22`, the immediate of instructions 55 and 57. -/
-abbrev scale22 : ℕ := 4508103226997866496
+/-- The binary64 word of `2^-(22+sh)`, the immediate of instructions 55 and 57. -/
+abbrev scaleWord (sh : ℕ) : ℕ := inverseBits (22+sh)
 
-theorem scale22_eq : inverseBits 22 = scale22 := by decide +kernel
+theorem scaleWord_lt (sh : ℕ) : scaleWord sh < 2^64 :=
+  (Nat.mul_le_mul_right _ (Nat.sub_le 1023 (22+sh))).trans_lt (by decide)
 
-/-- The magnitude rounded down and scaled by `2^-22`, in register 53. -/
-def lowWord (d : ℕ) : ℕ := shr (fromWord .rm d) 22
+/-- The operands of a multiplication by an immediate that is not a literal. -/
+theorem sources_imm {ρ : PtxSym.SymRegs} {r k : ℕ} {x : UInt64}
+    (hr : PtxSym.look ρ r = some x) (hk : k < 2^64) :
+    PtxSym.Block.sources ρ [.reg r,.imm k] = some [x,UInt64.ofNat k] := by
+  have e₁ : PtxSym.Block.src ρ (.reg r) = some x := hr
+  have e₂ : PtxSym.Block.src ρ (.imm k) = some (UInt64.ofNat k) := by
+    change cond (Nat.blt k 18446744073709551616) _ _ = _
+    rw [show Nat.blt k 18446744073709551616 = true from Nat.ble_eq_true_of_le hk]
+    rfl
+  simp only [PtxSym.Block.sources,e₁,e₂]
+  rfl
 
-/-- The magnitude rounded up and scaled by `2^-22`, in register 55. -/
-def highWord (d : ℕ) : ℕ := shr (fromWord .rp d) 22
+/-- The magnitude rounded down and scaled by `2^-(22+sh)`, in register 53. -/
+def lowWord (sh d : ℕ) : ℕ := shr (fromWord .rm d) (22+sh)
+
+/-- The magnitude rounded up and scaled by `2^-(22+sh)`, in register 55. -/
+def highWord (sh d : ℕ) : ℕ := shr (fromWord .rp d) (22+sh)
 
 /-- The two endpoint words of the filter, in registers 56 and 57. -/
-def ends (d : ℕ) : ℕ × ℕ := Double.PTX.white d 22
+def ends (sh d : ℕ) : ℕ × ℕ := Double.PTX.white d (22+sh)
 
-theorem ends_fst (d : ℕ) : (PTX.alu .mul .rm).apply [lowWord d,lowWord d] = (ends d).1 := rfl
+theorem ends_fst (sh d : ℕ) :
+    (PTX.alu .mul .rm).apply [lowWord sh d,lowWord sh d] = (ends sh d).1 := rfl
 
-theorem ends_snd (d : ℕ) : (PTX.alu .mul .rp).apply [highWord d,highWord d] = (ends d).2 := rfl
+theorem ends_snd (sh d : ℕ) :
+    (PTX.alu .mul .rp).apply [highWord sh d,highWord sh d] = (ends sh d).2 := rfl
 
-/-- The argument of the white sampler at distance `d` and width `2^22`. -/
-def arg (d : ℕ) : Argument := .white d (2^22)
+/-- The argument of the white sampler at distance `d` and width `2^(22+sh)`. -/
+def arg (sh d : ℕ) : Argument := .white d (2^(22+sh))
 
 /-- The endpoint words read the two endpoints of the white argument exactly. -/
-theorem pair (hd : d < 2^64) : Pair (ends d) ((arg d).data.lo,(arg d).data.hi) :=
-  white_eq (k := 22) (by decide) hd
+theorem pair (hs : sh ≤ 30) (hd : d < 2^64) :
+    Pair (ends sh d) ((arg sh d).data.lo,(arg sh d).data.hi) :=
+  white_eq (k := 22+sh) (by omega) hd
 
 /-- The endpoints of the white argument are zero or at least `2^-195`, and ordered. -/
-theorem separated (d : ℕ) : Separated (arg d).data.lo ∧ Separated (arg d).data.hi ∧
-    (arg d).data.lo ≤ (arg d).data.hi := by
-  have e := (arg d).enclosure trivial
+theorem separated (hs : sh ≤ 30) (d : ℕ) :
+    Separated (arg sh d).data.lo ∧ Separated (arg sh d).data.hi ∧
+    (arg sh d).data.lo ≤ (arg sh d).data.hi := by
+  have e := (arg sh d).enclosure trivial
   have l := e.lower.1
   have u := e.upper.1
+  have wide : ((2:ℝ)^(22+sh))^2 ≤ 2^194 := by
+    rw [← pow_mul]
+    exact pow_le_pow_right₀ (by norm_num) (by omega)
   refine ⟨?_,?_,e.lower.2.trans e.upper.1⟩
   all_goals
-    by_cases a : (arg d).numerator = 0
-    · have eq : (arg d).value = 0 := by rw [Argument.value_eq,a]; simp
+    by_cases a : d = 0
+    · have eq : (arg sh d).value = 0 := by simp [arg,Argument.value,a]
       first
         | exact Or.inl (by linarith only [e.nonneg,eq,e.lower.2])
         | exact Or.inl (by linarith only [eq,u,e.upper.2])
-    · have hd : (0:ℝ) < (arg d).denominator := by norm_num [arg,Argument.denominator]
-      have hnum : (1:ℝ) ≤ (arg d).numerator := by
-        exact_mod_cast Nat.one_le_iff_ne_zero.mpr a
-      have hden : ((arg d).denominator:ℝ) ≤ 2^194 := by
-        norm_num [arg,Argument.denominator]
-      have v : 1 / 2^194 ≤ (arg d).value := by
-        rw [Argument.value_eq]
-        exact div_le_div₀ (Nat.cast_nonneg _) hnum hd hden
+    · have hnum : (1:ℝ) ≤ (d:ℝ)^2 := by
+        have : (1:ℝ) ≤ d := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr a
+        nlinarith
+      have v : 1 / 2^194 ≤ (arg sh d).value := by
+        rw [arg,Argument.value,div_pow]
+        push_cast
+        exact div_le_div₀ (by positivity) hnum (by positivity) wide
       first
         | exact Or.inr (by linarith only [v,l])
         | exact Or.inr (by linarith only [v,u])
 
 /-- Every binary64 result of instructions 54 to 59 is specified and exact. -/
-structure Words (d : ℕ) : Prop where
+structure Words (sh d : ℕ) : Prop where
   down : (convertOp .rm).unspec [d] = none
   up : (convertOp .rp).unspec [d] = none
   downLt : fromWord .rm d < 2^64
   upLt : fromWord .rp d < 2^64
-  low : Exact (lowWord d)
-  high : Exact (highWord d)
-  lower : Exact (ends d).1
-  upper : Exact (ends d).2
+  low : Exact (lowWord sh d)
+  high : Exact (highWord sh d)
+  lower : Exact (ends sh d).1
+  upper : Exact (ends sh d).2
 
-theorem words (hd : d < 2^64) : Words d := by
+theorem words (hs : sh ≤ 30) (hd : d < 2^64) : Words sh d := by
   obtain ⟨d₁,d₂,-,-⟩ := convertDown hd
   obtain ⟨u₁,u₂,-,-⟩ := convertUp hd
-  have p := pair hd
+  have p := pair hs hd
   exact ⟨d₁,u₁,d₂,u₂,
-    ⟨_,_,(shrink (fromWord_eq hd).1 (word_value hd).1 (k := 22) (by decide)).1⟩,
-    ⟨_,_,(shrink (fromWord_eq hd).2 (word_value hd).2 (k := 22) (by decide)).1⟩,
+    ⟨_,_,(shrink (fromWord_eq hd).1 (word_value hd).1 (k := 22+sh) (by omega)).1⟩,
+    ⟨_,_,(shrink (fromWord_eq hd).2 (word_value hd).2 (k := 22+sh) (by omega)).1⟩,
     ⟨_,_,p.1⟩,⟨_,_,p.2⟩⟩
 
-theorem ends_lt (d : ℕ) : (ends d).1 < 2^64 ∧ (ends d).2 < 2^64 :=
+theorem ends_lt (sh d : ℕ) : (ends sh d).1 < 2^64 ∧ (ends sh d).2 < 2^64 :=
   ⟨alu_lt _ _ _,alu_lt _ _ _⟩
 
 /-- A bound scaled by the factor `2^(26+b)` of the bucket `b`. -/
@@ -129,11 +148,11 @@ theorem test_eq (l h b : ℕ) (p : PrefixBits) :
       else none := rfl
 
 /-- The filter on the endpoint words is the filter of the white argument. -/
-theorem test_white (hd : d < 2^64) (hb : b ≤ 16) (p : PrefixBits) :
-    test (ends d).1 (ends d).2 b p = (arg d).data.test b p := by
-  obtain ⟨sl,sh,hle⟩ := separated d
-  have e := PTX.test_eq (pair hd) sl sh hle hb p
-  rwa [show bounds (arg d).data.lo (arg d).data.hi = (arg d).data from rfl] at e
+theorem test_white (hs : sh ≤ 30) (hd : d < 2^64) (hb : b ≤ 16) (p : PrefixBits) :
+    test (ends sh d).1 (ends sh d).2 b p = (arg sh d).data.test b p := by
+  obtain ⟨sl,su,hle⟩ := separated hs d
+  have e := PTX.test_eq (pair hs hd) sl su hle hb p
+  rwa [show bounds (arg sh d).data.lo (arg sh d).data.hi = (arg sh d).data from rfl] at e
 
 /-- Instruction 60 and instruction 152 compare a 32-bit register with a constant. -/
 theorem eqTest {x k : ℕ} (hx : x < 2^32) (hk : k < 2^32) :

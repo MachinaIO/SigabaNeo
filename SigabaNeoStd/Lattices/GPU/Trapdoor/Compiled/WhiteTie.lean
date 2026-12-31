@@ -34,10 +34,11 @@ first triple of the warp, `used` the triples of earlier rounds and `low` the ear
 def triple (slot used mask low : ℕ) : ℕ := slot + 3*(used + count (mask &&& low))
 
 /-- With the ballot of the warp and the bits below lane `a`, the triple is the one that
-`Lanes.tieWord` assigns to the rank of the lane. A warp owns 840 tape words. -/
-theorem triple_word (i : Offers) (warp used a j : ℕ) :
-    triple (warp*840+768) used (voteOf .ballot i) (2^a-1) + j =
-      Lanes.tieWord 1 warp (used + Lanes.rank i a) j := by
+`Lanes.tieWord` assigns to the rank of the lane. A warp owns 24 rounds of `pw` rows of
+32 proposal words, followed by 24 triples. -/
+theorem triple_word (pw : ℕ) (i : Offers) (warp used a j : ℕ) :
+    triple (warp*(pw*32*24+3*24)+pw*32*24) used (voteOf .ballot i) (2^a-1) + j =
+      Lanes.tieWord pw warp (used + Lanes.rank i a) j := by
   unfold triple Lanes.tieWord
   rfl
 

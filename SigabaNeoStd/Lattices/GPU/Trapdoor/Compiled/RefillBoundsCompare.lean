@@ -17,22 +17,30 @@ open Lachesis Lachesis.Front Lachesis.Exec
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
-variable {key draw work : Buffer} {k : ℕ} {heap : List Alloc} {N m : Mem} {s : Thread}
-  {x d : ℕ} {r : Rest} {R : WriteSet}
+variable {σ : Shape} {base w : ℕ} {key draw work : Buffer} {k : ℕ} {heap : List Alloc}
+  {N m : Mem} {s : Thread} {x d : ℕ} {r : Rest} {c : Wide} {R : WriteSet}
+
+/-- The comparison loop against the constant 256 in either shape. -/
+def start (σ : Shape) : Lex.Site := ⟨σ.pc 933,σ.reg 785,8,false,σ.pc 963,4,5⟩
+
+theorem start_code (σ : Shape) (base w : ℕ) : Lex.Gate (start σ) (σ.kernel base w).body := by
+  cases σ <;> exact ⟨⟨by decide,by decide,by decide,rfl,rfl,rfl,(fun h => by cases h),
+    rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,rfl,rfl⟩
 
 /-- Both arrays of the frame are readable as the operands of the comparison. -/
-theorem arrays (key draw work : Buffer) (k : ℕ) (heap : List Alloc)
+theorem arrays (σ : Shape) (base w : ℕ) (key draw work : Buffer) (k : ℕ) (heap : List Alloc)
     (hR : ∀ l, Stack.both l → R l) :
-    Lex.Arrays Lex.refillStart ((machine key draw work k heap).env headLane)
+    Lex.Arrays (start σ) ((σ.machine base w key draw work k heap).env headLane)
       R (Stack.image x 256 m) x 256 1572864 1572896 := by
-  refine ⟨by decide,by decide,?_,?_⟩
+  refine ⟨by cases σ <;> decide,by cases σ <;> decide,?_,?_⟩
   · intro j hj
     change j < 8 at hj
     simpa only [Stack.words,ite_eq_left hj] using
-      Stack.load (m := m) (x := x) (y := 256) key draw work k heap hR (show j < 16 by omega)
+      Stack.load (m := m) (x := x) (y := 256) σ base w key draw work k heap hR
+        (show j < 16 by omega)
   · intro j hj
     change j < 8 at hj
-    have h := Stack.load (m := m) (x := x) (y := 256) key draw work k heap hR
+    have h := Stack.load (m := m) (x := x) (y := 256) σ base w key draw work k heap hR
       (show 8+j < 16 by omega)
     rw [Stack.words,ite_eq_right (by omega),show 8+j-8 = j by omega,
       show 1572864+4*(8+j) = 1572896+4*j by omega] at h
@@ -54,17 +62,22 @@ theorem below {ρ : SymRegs} {b j : ℕ} {v : UInt64}
 /-- Instructions 933 to 946 compare the lower endpoint with 256 through the leader's
 local arrays. A value below 256 reaches 947 and any other value reaches 963. -/
 theorem compareRun (hR : ∀ l, Stack.both l → R l) (hx : x < 2^256)
-    (hs : Abs s 933 (summed x d r)) :
-    ∃ z, Lane (machine key draw work k heap) headLane R (Stack.image x 256 m) N s z blank ∧
-      Abs z (if x < 256 then 947 else 963) (summed x d r) := by
-  have hc : ((machine key draw work k heap).env headLane).code =
-      decision_refill_kernel.body := rfl
-  obtain ⟨z,p,f⟩ := Lex.refillStart_code.run (N := N) hc
-    (arrays (m := m) key draw work k heap hR) hx (by decide) hs.1 hs.2.1
-    (hs.2.2 4 1572864 rfl) (hs.2.2 5 1572896 rfl)
-  refine ⟨z,p.path,p.safe,p.line,?_⟩
+    (hs : Abs s (σ.pc 933) (summed σ x d r c)) :
+    ∃ z, Lane (σ.machine base w key draw work k heap) headLane R (Stack.image x 256 m) N s z
+        blank ∧
+      Abs z (if x < 256 then σ.pc 947 else σ.pc 963) (summed σ x d r c) := by
+  have hc : ((σ.machine base w key draw work k heap).env headLane).code =
+      (σ.kernel base w).body := rfl
+  obtain ⟨z,p,f⟩ := (start_code σ base w).run (N := N) hc
+    (arrays (m := m) σ base w key draw work k heap hR) hx (by cases σ <;> decide) hs.1 hs.2.1
+    (hs.2.2 4 1572864 (by cases σ <;> rfl)) (hs.2.2 5 1572896 (by cases σ <;> rfl))
+  have small : (summed σ x d r c).all (fun p => p.1 < σ.reg 785) = true := by cases σ <;> rfl
+  have line : z.pc = if x < 256 then σ.pc 947 else σ.pc 963 := by
+    rw [p.line]
+    cases σ <;> rfl
+  refine ⟨z,p.path,p.safe,line,?_⟩
   intro a v h
-  rw [f a (below (b := 785) rfl h)]
+  rw [f a (below (b := σ.reg 785) small h)]
   exact hs.2.2 a v h
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Refill.Bounds

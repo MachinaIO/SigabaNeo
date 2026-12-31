@@ -89,14 +89,21 @@ theorem backed.store {w x y z n : ℕ} {args : List ℕ} {heap : List Alloc} {d 
 def available (p : Buffer) (m : Mem) (i : ℕ) (a : ℤ) :=
   p.initialized m 8 (2*i) (lo a) ∧ p.initialized m 8 (2*i+1) (hi a)
 
-theorem reports {n : ℕ} {P : Machine (CTA n)} {W : CTA n → WriteSet} {z : State (CTA n)}
-    (h : backed p N (sums start v)) (out : Output P (output W (dest start p)) N z) (c : Fin n) :
-    available p z.mem (start+c) (chunks v c) := by
-  have hl : sums start v (2*(start+c.val)) = lo (chunks v c) := halves_low _ _ _
-  have hh : sums start v (2*(start+c.val)+1) = hi (chunks v c) := halves_high _ _ _
+theorem readPair {T : Type} {P : Machine T} {W : T → WriteSet} {z : State T}
+    {f : ℕ → ℤ} (h : backed p N (halves start f)) (out : Output P W N z) (i : ℕ)
+    (owns : ∃ t, ∀ l, duo p (start+i) l → W t l) :
+    available p z.mem (start+i) (f i) := by
+  obtain ⟨t,wr⟩ := owns
+  have hl := halves_low start f i
+  have hh := halves_high start f i
   unfold available
   rw [← hl,← hh]
-  exact ⟨out.readFrom h (hl.symm ▸ lo_lt _) ⟨(c,0),fun _ a => .inr (.inl a)⟩,
-    out.readFrom h (hh.symm ▸ hi_lt _) ⟨(c,0),fun _ a => .inr (.inr a)⟩⟩
+  exact ⟨out.readFrom h (hl.symm ▸ lo_lt _) ⟨t,fun l e => wr l (.inl e)⟩,
+    out.readFrom h (hh.symm ▸ hi_lt _) ⟨t,fun l e => wr l (.inr e)⟩⟩
+
+theorem reports {n : ℕ} {P : Machine (CTA n)} {W : CTA n → WriteSet} {z : State (CTA n)}
+    (h : backed p N (sums start v)) (out : Output P (output W (dest start p)) N z) (c : Fin n) :
+    available p z.mem (start+c) (chunks v c) :=
+  readPair (f := chunks v) h out _ ⟨(c,0),fun _ a => .inr a⟩
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum

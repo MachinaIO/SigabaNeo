@@ -120,7 +120,7 @@ theorem lane (code : v.Code gadget_kernel.body) (hw : w < 8) (t : Id p)
 sends `f l` and every lane receives the word of slot `w`. -/
 theorem octet (code : v.Code gadget_kernel.body) (hk : k < 8*p.blocks) (hw : w < 8)
     (ready : ∀ t, Entry.coeff t = k → v.Ready f w (k%4) (Entry.lane t) (x.thread t)) :
-    Spec (machine p) (group k) 1 blank blank x (after v f w x) :=
+    Block.Spec (machine p) (group k) 1 blank blank x (after v f w x) :=
   spec (Broadcast.cover hk) (fun _ _ => code) (octet_lt k) hw (placed k) ready
 
 /-- Continue the lanes of a coefficient that stop at the shuffle in finitely

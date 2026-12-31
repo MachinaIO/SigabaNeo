@@ -21,17 +21,17 @@ set_option maxHeartbeats 1800000
 open SigabaNeo.Lattices.Trapdoor.MP12 Stream
 open Entry (Params Id machine lane)
 
-variable {p : Params} {a : Round} {t t' : Id p} {s z : Thread} {M N : Mem}
+variable {p : Params} {a : Round p} {t t' : Id p} {s z : Thread} {M N : Mem}
   {i j : ℕ} {l : Loc} {out : ℕ → ℤ}
 
-noncomputable def indexOf (a : Round) (i : ℕ) := a.made + Batch.rank a.votes i
+noncomputable def indexOf (a : Round p) (i : ℕ) := a.made + Batch.rank a.votes i
 
-noncomputable def storeAt (a : Round) (t : Id p) : Loc → Prop :=
+noncomputable def storeAt (a : Round p) (t : Id p) : Loc → Prop :=
   fun l => a.votes (lane t) = true ∧ a.indexOf (lane t) < 128 ∧
     p.draw.field 8 (a.row*128+a.indexOf (lane t)) l
 
-noncomputable def stores (a : Round) (p : Params) : Loc → Prop :=
-  fun l => ∃ i, a.made ≤ i ∧ i < a.count ∧ i < 128 ∧ p.draw.field 8 (a.row*128+i) l
+noncomputable def stores (a : Round p) (q : Params) : Loc → Prop :=
+  fun l => ∃ i, a.made ≤ i ∧ i < a.count ∧ i < 128 ∧ q.draw.field 8 (a.row*128+i) l
 
 theorem index_bound (hit : a.votes i = true) (lt : i < 32) : a.indexOf i < a.count := by
   unfold indexOf count
@@ -68,24 +68,24 @@ theorem stores_iff (hb : a.row < 2*p.blocks) :
   · rintro ⟨t,_,h⟩
     exact storeAt_stores h
 
-theorem guard_eq (a : Round) (hi : i < 32) :
+theorem guard_eq (a : Round p) (hi : i < 32) :
     Write.Stores (!(a.votes i)).toNat a.made (Ballot.mask a.votes) (2^i-1) ↔
       a.votes i = true ∧ a.indexOf i < 128 := by
   rw [Write.Stores,below _ hi.le,indexOf]
   cases a.votes i <;> simp
   omega
 
-theorem slot_eq (a : Round) (hi : i < 32) :
+theorem slot_eq (a : Round p) (hi : i < 32) :
     Write.slot (a.row*128) a.made (Ballot.mask a.votes) (2^i-1) =
       a.row*128+a.indexOf i := by
   rw [Write.slot,below _ hi.le,indexOf,Nat.add_assoc]
 
 theorem value_eq (matchRow : a.Matches out) (hi : i < 32)
     (ok : a.votes i = true) (fit : a.indexOf i < 128) :
-    out (a.indexOf i) = Candidate.valueOf (a.word i).val := by
-  have e : Batch.reply a.requests a.extra i =
-      some (Candidate.valueOf (a.word i).val) := by
+    out (a.indexOf i) = a.value i := by
+  have e : Batch.reply a.requests a.extra i = some (a.value i) := by
     rw [a.reply,Trial.output,← a.voted,ite_eq_left ok]
+    rfl
   exact (matchRow _ (Batch.rank_lt_length_values e hi) fit).trans (Batch.getElem_values e hi)
 
 /-- Contents of a whole row in the final memory. -/
@@ -95,10 +95,12 @@ def Row (p : Params) (k : ℕ) (N : Mem) (out : ℕ → ℤ) :=
 theorem Judged.put (h : a.Judged t s) (ready : Overflow.Ready p) (v : a.Valid)
     (matchRow : a.Matches out) (row : Row p a.row N out) (ok : a.votes (lane t) = true)
     (fit : a.indexOf (lane t) < 128) :
-    (Ballot.accept.cast a.votes s).regs 39 = some (Offer.signed (a.word (lane t)).val) ∧
+    (Ballot.accept.cast a.votes s).regs 39 =
+      some (Offer.signed p.shift (a.second (lane t)).val (a.word (lane t)).val) ∧
     Store ((machine p).env t) N (.sp .global) 8
       (p.draw.addr+8*Write.slot (a.row*128) a.made (Ballot.mask a.votes) (2^lane t-1))
-      (Offer.signed (a.word (lane t)).val) (p.draw.field 8 (a.row*128+a.indexOf (lane t))) := by
+      (Offer.signed p.shift (a.second (lane t)).val (a.word (lane t)).val)
+      (p.draw.field 8 (a.row*128+a.indexOf (lane t))) := by
   have hl := Entry.lane_lt t
   have hw := v.active
   have data := row _ fit

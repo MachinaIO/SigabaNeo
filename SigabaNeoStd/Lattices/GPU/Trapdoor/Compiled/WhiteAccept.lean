@@ -19,12 +19,13 @@ open SigabaNeo.Lattices.Trapdoor.MP12 Stream
 open Entry (Params Id machine lane)
 open Choice (FiniteLane)
 
-variable {p : Params} {a : Round} {t : Id p} {s z : Thread} {M N : Mem} {R : WriteSet}
+variable {p : Params} {a : Round p} {t : Id p} {s z : Thread} {M N : Mem} {R : WriteSet}
 
 /-- Each lane agrees on the first counter after the vote. -/
-structure Judged (a : Round) (t : Id p) (z : Thread) : Prop where
+structure Judged (a : Round p) (t : Id p) (z : Thread) : Prop where
   hold : a.Holds t z
-  value : z.regs 39 = some (Offer.signed (a.word (lane t)).val)
+  value : z.regs 39 =
+    some (Offer.signed p.shift (a.second (lane t)).val (a.word (lane t)).val)
   used : z.regs 149 = some a.spent
   reject : z.regs 2019 = some (!(a.votes (lane t))).toNat
   ready : Ballot.accept.Ready a.votes (lane t) z
@@ -33,11 +34,11 @@ def source (p : Params) (l : Loc) := ∃ i, p.coins.field 8 i l
 
 def reads (t : Id p) (l : Loc) := source p l ∨ Decision.scratch t l
 
-noncomputable def writes (a : Round) (t : Id p) :=
-  Decision.writes t (a.word (lane t))
+noncomputable def writes (a : Round p) (t : Id p) :=
+  Decision.writes t p.shift (a.second (lane t)) (a.word (lane t))
 
-noncomputable def updated (a : Round) (t : Id p) (M : Mem) :=
-  Decision.image t (a.word (lane t)) (a.coins (lane t)) M
+noncomputable def updated (a : Round p) (t : Id p) (M : Mem) :=
+  Decision.image t p.shift (a.second (lane t)) (a.word (lane t)) (a.coins (lane t)) M
 
 theorem writes_scratch {l : Loc} (h : a.writes t l) : Decision.scratch t l := by
   unfold writes Decision.writes at h
@@ -47,7 +48,8 @@ theorem writes_scratch {l : Loc} (h : a.writes t l) : Decision.scratch t l := by
 
 theorem Offered.live (h : a.Offered t s) :
     a.Holds t (Ballot.tie.cast a.ties s) ∧
-    Decision.Input (Ballot.tie.cast a.ties s) (a.word (lane t)) := by
+    Decision.Input p.shift (Ballot.tie.cast a.ties s) (a.second (lane t))
+      (a.word (lane t)) := by
   obtain ⟨_,_,_,keep⟩ := Ballot.tie_cast h.ready
   exact ⟨h.hold.kept (fun i hi => keep i (hi.trans (by decide)).ne),
     h.input.later (fun i hi => keep i (hi.trans (by decide)).ne)⟩
@@ -58,16 +60,16 @@ theorem Offered.over (h : a.Offered t s) (src : Entry.Input p (fun i => (a.tape 
       Abs z 2239 (Overflow.arrived t a.made) := by
   rw [← a.ties_total] at cap
   obtain ⟨z,path,safe,line,keep⟩ := Decision.overflow
-    (t := t) (R := R) (M := M) (h.start src v ht) cap
+    (t := t) (R := R) (M := M) src.bounded.plain (h.start src v ht) cap
   exact ⟨z,path,(h.live.1.kept fun i hi => keep i (hi.trans (by decide))).arrive safe line⟩
 
 theorem load_extra (src : Entry.Input p (fun i => (a.tape i).val))
     (v : a.Valid) (ht : Entry.warp t = a.row) (fit : a.spent ≤ 24)
     (same : ∀ l, source p l → (machine p).init l = M l)
-    (tie : Offer.verdict (a.word (lane t)).val = none) :
+    (tie : a.verdict (lane t) = none) :
     ∀ j < 3, Load ((machine p).env t) (reads t) M (.sp .global) 8
-      (p.coins.addr + 8*Tie.triple (a.row*840+768) a.used (Ballot.mask a.ties)
-        (2^lane t-1) + 8*j) (Decision.coins (a.coins (lane t)) j) := by
+      (p.coins.addr + 8*Tie.triple (a.row*White.row p.shift+reserve p.shift) a.used
+        (Ballot.mask a.ties) (2^lane t-1) + 8*j) (Decision.coins (a.coins (lane t)) j) := by
   intro j hj
   have hl := Entry.lane_lt t
   have bound := (a.need _ hl tie).trans_le fit
@@ -85,7 +87,8 @@ theorem Offered.judge (h : a.Offered t s) (src : Entry.Input p (fun i => (a.tape
     FiniteLane (machine p) t (reads t) M (a.updated t M)
       (Ballot.tie.cast a.ties s) (a.Judged t) (a.writes t) := by
   obtain ⟨held,fields⟩ := h.live
-  have path := Decision.run (t := t) (u := a.coins (lane t)) (h.start src v ht) fields
+  have path := Decision.run (t := t) (u := a.coins (lane t)) src.bounded.plain
+    (h.start src v ht) fields
     (a.ties_total.trans_le fit) (load_extra src v ht fit same) (fun _ hs => .inr hs)
   rw [a.ties_total,← a.voted] at path
   refine FiniteLane.map path ?_

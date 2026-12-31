@@ -19,11 +19,12 @@ set_option maxHeartbeats 1800000
 open Entry (Params Id machine)
 
 structure Setup (p : Params) (f : Tape) : Prop where
+  radix : 2 ≤ p.base
   input : Entry.Input p (fun i => (f i).val)
   output : Overflow.Ready p
   distinct : p.coins.slot ≠ p.draw.slot
 
-variable {p : Params} {k j n i : ℕ} {t t' : Id p} {l : Loc} {a : Round}
+variable {p : Params} {k j n i : ℕ} {t t' : Id p} {l : Loc} {a : Round p}
   {x : State (Id p)} {M N : Mem} {out : ℕ → ℤ} {f : Tape}
 
 def common (p : Params) (l : Loc) :=
@@ -91,15 +92,15 @@ theorem Image.zero (h : Image p k out M) (fill : ∀ i, n ≤ i → i < 128 → 
 
 namespace Round
 
-noncomputable def changed (a : Round) (p : Params) (l : Loc) :=
+noncomputable def changed (a : Round p) (l : Loc) :=
   ∃ t : Id p, Entry.warp t = a.row ∧ a.writes t l
 
-theorem changed_sub (h : a.changed p l) : privateBytes p a.row l := by
+theorem changed_sub (h : a.changed l) : privateBytes p a.row l := by
   obtain ⟨t,ht,e⟩ := h
   exact ⟨t,ht,writes_scratch e⟩
 
-theorem scratchOwners (a : Round) (p : Params) :
-    Owners (Ballot.warpOf (p := p) a.row) (a.changed p) a.writes := by
+theorem scratchOwners (a : Round p) :
+    Owners (Ballot.warpOf (p := p) a.row) a.changed a.writes := by
   exact ⟨fun _ => Iff.rfl,fun _ _ _ _ _ h e =>
     Scalar.Depot.whole.thread (writes_scratch h) (writes_scratch e)⟩
 
@@ -128,7 +129,7 @@ theorem stores_all (h : 128 ≤ a.count) :
   rintro ⟨i,lo,hi,field⟩
   exact ⟨i,lo,hi.trans_le h,hi,field⟩
 
-theorem stores_more (a : Round) (p : Params) :
+theorem stores_more (a : Round p) :
     (fun l => a.stores p l ∨ Exit.tail p a.row a.count l) = Exit.tail p a.row a.made := by
   funext l
   apply propext

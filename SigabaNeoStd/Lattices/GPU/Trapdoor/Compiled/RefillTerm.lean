@@ -64,11 +64,12 @@ def output (x : ℕ) (y : ℤ) (j : ℕ) : File ℕ :=
 
 def writes (r : Reg) : Bool := (12 ≤ r && r ≤ 22) || 31 < r
 
-def checked (x : ℕ) (y : ℤ) (j : ℕ) :=
-  Forward decision_refill_kernel.body 233 521 writes (input x y j) (output x y j)
+def checked (σ : Shape) (base width : ℕ) (x : ℕ) (y : ℤ) (j : ℕ) :=
+  Forward (σ.kernel base width).body 233 521 writes (input x y j) (output x y j)
 
-theorem all (x : ℕ) (y : ℤ) (j : ℕ) (hj : j < 11) : checked x y j := by
-  interval_cases j <;> exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
+theorem all (σ : Shape) (base width : ℕ) (x : ℕ) (y : ℤ) (j : ℕ) (hj : j < 11) :
+    checked σ base width x y j := by
+  cases σ <;> interval_cases j <;> exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
 
 end Term
 

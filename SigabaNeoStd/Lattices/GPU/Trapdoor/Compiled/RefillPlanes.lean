@@ -15,7 +15,7 @@ set_option maxHeartbeats 3300000
 open PtxSym.Block.Warp
 
 open DecisionFirst (Request stable stable_field stable_ext args_stable)
-variable {key draw work : Buffer} {k : ℕ} {heap : List Alloc} {a : Request}
+variable {σ : Shape} {base w : ℕ} {key draw work : Buffer} {k : ℕ} {heap : List Alloc} {a : Request}
     {f : Data} {t : Id} {s : Thread} {M N : Mem} {R : WriteSet} {j x : ℕ}
 
 set_option exponentiation.threshold 400
@@ -25,17 +25,17 @@ def Data.total (f : Data) (j : ℕ) :=
 
 def Data.acc (f : Data) (j : ℕ) := (f.total j).toNat
 
-theorem Input.total_eq (h : Input key draw work k heap f a) (j : ℕ) :
+theorem Shape.Input.total_eq (h : σ.Input base w key draw work k heap f a) (j : ℕ) :
     f.total j = (f.sum + ∑ i ∈ Finset.range j, Reduction.block (f.parts i)*2^(24*i) : ℤ) % 2^352 :=
   Accumulator.addTerms_eq _ _ _ (fun i _ => h.total i)
 
-theorem Input.acc_zero (h : Input key draw work k heap f a) : f.acc 0 = f.sum := by
+theorem Shape.Input.acc_zero (h : σ.Input base w key draw work k heap f a) : f.acc 0 = f.sum := by
   rw [Data.acc,h.total_eq]
   have := h.acc
   simp only [Finset.range_zero,Finset.sum_empty,add_zero]
   omega
 
-theorem Input.acc_succ (h : Input key draw work k heap f a) (j : ℕ) :
+theorem Shape.Input.acc_succ (h : σ.Input base w key draw work k heap f a) (j : ℕ) :
     f.acc (j+1) = update (f.acc j) (Reduction.block (f.parts j)) j := by
   have hn : 0 ≤ f.total j := by rw [h.total_eq];omega
   rw [update,show (f.acc j : ℤ) = f.total j from Int.toNat_of_nonneg hn]
@@ -48,27 +48,28 @@ theorem scratch_eq (f : Data) (j : ℕ) (m : Mem) (l : Loc) (h : stable l) :
 
 def inputs (l : Loc) := stable l ∨ area 0 l
 
-theorem Input.advance (h : Input key draw work k heap f a) (hj : j < 11)
+theorem Shape.Input.advance (h : σ.Input base w key draw work k heap f a) (hj : j < 11)
     {b : ℤ} (hb : t.2.val = 0 → b = Reduction.block (f.parts j))
     (hs : Abs s 232 (liveAt result b (frame (u work.addr) j (f.acc j)) t.2.val)) :
-    let P := machine key draw work k heap
+    let P := σ.machine base w key draw work k heap
     ∃ z, Lane P t R M N s z blank ∧ Abs z (if j+1 < 11 then 43 else 524)
       (list (frame (u work.addr) (j+1) (f.acc (j+1))) t.2.val) := by
   intro P
-  have dev := layout key draw work k heap
+  have dev := σ.layout base w key draw work k heap
   obtain ⟨b,r,ha⟩ := add (R := R) (M := M) (N := N) (dev.code t) hj (h.total _) hb hs
   rw [← h.acc_succ] at ha
   obtain ⟨z,p,hz⟩ := advancePlane (R := R) (M := M) (N := N) (dev.code t) (dev.window t) hj ha
   exact ⟨z,r.before p,hz⟩
 
-theorem Input.follow (h : Input key draw work k heap f a) (hj : j+1 < 11)
+theorem Shape.Input.follow (h : σ.Input base w key draw work k heap f a) (hj : j+1 < 11)
     {g : Files (1*1*1)}
     (hs : ∀ t, blockOf zero t → Abs (g t) 162 (waiting (u work.addr) j (f.acc j) t.2.val)) :
-    let P := machine key draw work k heap
-    Source P zero inputs g (scratch f j P.init) (u work.addr) (j+1) (f.acc (j+1)) (f.parts (j+1)) := by
+    let P := σ.machine base w key draw work k heap
+    Source P zero inputs g (scratch f j P.init) (u work.addr) (j+1) (f.acc (j+1)) (f.parts (j+1)) :=
+        by
+  have dev := σ.layout base w key draw work k heap
   intro P w
   let M := scratch f j P.init
-  have dev := layout key draw work k heap
   obtain ⟨y,r,hy⟩ := consume dev (installed (fun _ => f.parts j) P.init 0) hs w
   refine ⟨y,r.inputs (fun _ => Or.inr),?_⟩
   intro t ht
@@ -81,13 +82,13 @@ theorem Input.follow (h : Input key draw work k heap f a) (hj : j+1 < 11)
     Block.Spec.inputs (p.before q) (fun _ e => e.elim)
   exact ⟨z',Block.Spec.inputs (link.before q') (fun _ => Or.inl),hz'⟩
 
-theorem Input.reduce (h : Input key draw work k heap f a) (hj : j < 11) :
-    let P := machine key draw work k heap
+theorem Shape.Input.reduce (h : σ.Input base w key draw work k heap f a) (hj : j < 11) :
+    let P := σ.machine base w key draw work k heap
     ∃ g : Files (1*1*1), Block.Spec P (blockOf zero) 2 inputs (area 0) (initial P)
       ⟨g,scratch f j P.init⟩ ∧
       ∀ t, blockOf zero t → Abs (g t) 162 (waiting (u work.addr) j (f.acc j) t.2.val) := by
   intro P
-  have dev := layout key draw work k heap
+  have dev := σ.layout base w key draw work k heap
   induction j with
   | zero =>
     rw [h.acc_zero]

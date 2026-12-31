@@ -1,5 +1,5 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WhiteTie
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecodeWhiteDefs
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WhiteListing
 
 /-!
 # The tie triple in white
@@ -20,7 +20,7 @@ set_option maxHeartbeats 20000000
 
 def white : Site := ⟨157,147,19,25,61,22,6,148,2239,2217⟩
 
-theorem white_code : Code white white_kernel.body :=
+theorem white_code (sh w : ℕ) : Code white (listing sh w) :=
   ⟨by decide,by decide,by decide,by decide,by decide,by decide,rfl,rfl,rfl,rfl,rfl,rfl,rfl,
     rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
 
@@ -28,7 +28,7 @@ variable {T : Type} {P : Machine T} {t : T} {R : Loc → Prop} {M N : Mem}
   {s : Thread} {m l u k q b : ℕ} {w : ℕ → ℕ}
 
 /-- Instructions 157 to 175 of white. Registers below 148 and from 165 on are unchanged. -/
-theorem white_run (hc : (P.env t).code = white_kernel.body) (h : Start white s m l u k q b)
+theorem white_run {sh g : ℕ} (hc : (P.env t).code = listing sh g) (h : Start white s m l u k q b)
     (loads : u + count m ≤ 24 → k = 2 → ∀ j < 3,
       Load (P.env t) R M (.sp .global) 8 (b + 8*triple q u m l + 8*j) (w j)) :
     ∃ z, Lane P t R M N s z blank ∧ z.fault = false ∧
@@ -38,7 +38,7 @@ theorem white_run (hc : (P.env t).code = white_kernel.body) (h : Start white s m
           z.regs 153 = some (if k = 1 then 1 else 0)) ∨
         (u + count m ≤ 24 ∧ k = 2 ∧ z.pc = 176 ∧ z.regs 149 = some (u + count m) ∧
           z.regs 162 = some (w 0) ∧ z.regs 163 = some (w 1) ∧ z.regs 164 = some (w 2))) := by
-  obtain ⟨z,path,safe,frame,res⟩ := run (N := N) white_code hc h loads
+  obtain ⟨z,path,safe,frame,res⟩ := run (N := N) (white_code sh g) hc h loads
   refine ⟨z,path,safe,frame,?_⟩
   cases res with
   | cap high pc => exact .inl ⟨high,pc⟩

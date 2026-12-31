@@ -27,21 +27,27 @@ def src (base w : ℕ) (work : Buffer) (r : UInt64) := u work.addr + (u (4*(2*pi
 
 variable {base w : ℕ} {work : Buffer} {heap : List Alloc} {f : Products} {j : ℕ}
 
-private theorem firstLoads (h : Input base w work heap f) (t : Id w) (hj : j < 11) {r : UInt64}
-    (hr : r = u (address (index t) j)) :
-    loadsAt base (machine base w work heap) t work f j (src base w work r) (off (src base w work r) (4*pitch base w)) := by
-  have hi : address (index t) j < 675840 :=
-    lt_of_lt_of_le (address_pitch base (WorkLayout.index_lt t) hj) (pitch_le base h.width)
+theorem src_offsets {k : ℕ} (hi : k < 675840) (base w : ℕ) (work : Buffer) :
+    addPtr work.addr (4*(k+2*pitch base w)) = src base w work (u k) ∧
+    addPtr work.addr (4*(k+3*pitch base w)) = off (src base w work (u k)) (4*pitch base w) := by
   have swap (x y z : UInt64) : x + y + z = x + z + y := by
     rw [UInt64.add_assoc,UInt64.add_comm y z,← UInt64.add_assoc]
-  rw [hr]
-  apply loads h t hj
+  constructor
   · rw [offset hi,ptr,src,swap (u work.addr) (wide _ _)]
     rfl
   · rw [off_eq,offset hi,ptr,src,swap (u work.addr) (u (4*(2*pitch base w))),UInt64.add_assoc
       (u work.addr + wide _ _),← UInt64.ofNat_add,
       show 4*(2*pitch base w)+4*pitch base w = 4*(3*pitch base w) by omega]
     rfl
+
+private theorem firstLoads (h : Input base w work heap f) (t : Id w) (hj : j < 11) {r : UInt64}
+    (hr : r = u (address (index t) j)) :
+    loadsAt base (machine base w work heap) t work f j (src base w work r) (off (src base w work r) (4*pitch base w)) := by
+  have hi : address (index t) j < 675840 :=
+    lt_of_lt_of_le (address_pitch base (WorkLayout.index_lt t) hj) (pitch_le base h.width)
+  rw [hr]
+  obtain ⟨a,b⟩ := src_offsets hi base w work
+  exact loads h t hj a b
 
 private theorem beginLoop (h : Input base w work heap f) (t : Id w) (M : Mem) :
     let P := machine base w work heap

@@ -35,20 +35,21 @@ variable {p : Params} {pub : Public 31} {t : Secret 31} {x : Generated.Coordinat
 
 open Finish (proposalWord proposalWord_at)
 
-def Words (b : Buffer) (m : Mem) (x : Generated.Coordinates 31) : Prop :=
-  ∀ i < 171008, b.initialized m 8 i ((proposalWord x i % 2^64).toNat)
+def Words {w : ℕ} (b : Buffer) (m : Mem) (x : Generated.Coordinates w) : Prop :=
+  ∀ i < (136+w)*1024, b.initialized m 8 i ((proposalWord x i % 2^64).toNat)
 
-/-- Put the 1336 warp outputs in the linear order of the lift launch. -/
-theorem words {m : Mem} (h : Rows p m x) : Words p.draw m x := by
+/-- Put the warp outputs in the linear order of the lift launch. -/
+theorem words {m : Mem} {x : Generated.Coordinates p.width} (h : Rows p m x) :
+    Words p.draw m x := by
   intro i hi
-  let n : Fin ((136+31)*1024) := ⟨i,hi⟩
-  have order : whiteOrder 31 ((Gates.whiteIndex 31 n).1,(Gates.whiteIndex 31 n).2) =
-      outputOrder 31 n := by
+  let n : Fin ((136+p.width)*1024) := ⟨i,hi⟩
+  have order : whiteOrder p.width ((Gates.whiteIndex p.width n).1,(Gates.whiteIndex p.width n).2) =
+      outputOrder p.width n := by
     rw [Prod.mk.eta,← Gates.whiteIndex_eq,Equiv.apply_symm_apply]
-  have index : (Gates.whiteIndex 31 n).1.val*128+(Gates.whiteIndex 31 n).2.val = i := by
+  have index : (Gates.whiteIndex p.width n).1.val*128+(Gates.whiteIndex p.width n).2.val = i := by
     simp only [Gates.whiteIndex,finProdFinEquiv_symm_apply,Fin.coe_divNat,Fin.coe_modNat,n]
     omega
-  have row := h (Gates.whiteIndex 31 n).1 (Gates.whiteIndex 31 n).2
+  have row := h (Gates.whiteIndex p.width n).1 (Gates.whiteIndex p.width n).2
   rw [order,index] at row
   rw [show i = n.val from rfl,proposalWord_at]
   exact row
@@ -84,15 +85,19 @@ theorem lifted (bound : ∀ i, |(x i : ℝ)| ≤ 8*S 2)
 
 /-- The status is the one written by the atomic maximum, including
 when the actual words of one or more warps ran short. -/
-theorem lift (gen : Generated 2 pub t) {f : Tape} (h : Ready p f) :
+theorem lift (gen : Generated 2 pub t) {f : Tape} (h : Ready p f)
+    (hb : p.base = 2) (hw : p.width = 31) :
     ∃ W : WriteSet, (∀ l, W l → writable p l) ∧
       Maximum.Executes (Entry.machine p) W (fun z =>
         ∃ x : Generated.Coordinates 31, (∀ i, |(x i : ℝ)| ≤ 8*S 2) ∧ Words p.draw z.mem x ∧
-        ((status p).Has z.mem 0 ∧ Run.white gen (tapes f) = some x ∨
-         (status p).Has z.mem 1 ∧ Run.white gen (tapes f) = none) ∧
+        ((status p).Has z.mem 0 ∧ Run.white gen (tapes 2 31 f) = some x ∨
+         (status p).Has z.mem 1 ∧ Run.white gen (tapes 2 31 f) = none) ∧
         ∀ (src dst : Buffer) (next : List Alloc), Lift.Placement src dst next →
           p.draw.Feeds z.mem src ((Lift.launch src dst next).init lift_kernel) 8 171008 0 0 →
           ∃ y, Result ((Lift.launch src dst next).prog lift_kernel) y ∧ Lifted dst y.mem x) := by
+  obtain ⟨b,w,coins,draw,blocks,heap⟩ := p
+  dsimp only at hb hw
+  subst hb hw
   obtain ⟨W,sub,run⟩ := answer gen h
   refine ⟨W,sub,run.map ?_⟩
   rintro z ⟨x,hx,data,flag⟩

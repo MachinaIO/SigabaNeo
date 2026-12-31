@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 4000000
 
 variable {T : Type} {P : Machine T} {t : T} {R : WriteSet} {M N : Mem}
-    {s : Thread} {C : List PInstr} {ρ : SymRegs} {d b p l h : ℕ}
+    {s : Thread} {C : List PInstr} {ρ : SymRegs} {d b p l h : ℕ} {sh : ℕ}
 
 /-- Registers while the lower word is squared: the converted factor of the bucket and
 the lower Taylor word above the kept registers. -/
@@ -28,7 +28,7 @@ def lowerRegs (l h d b p : ℕ) (ρ : SymRegs) : SymRegs :=
   (122,u (cvt 64 (factor b)))::(100,u (horn l h 5).1)::base l h d b p ρ
 
 /-- Instructions 110 to 130 compare the scaled upper bound with the prefix. -/
-theorem upper (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 0)
+theorem upper (hc : (P.env t).code = C) (K : Code sh C) (hw : (P.env t).window = 0)
     (hρ : ∀ a ∈ ρ, a.1 < 52 ∨ 146 < a.1) (hb : b < 2^32) (hp : p < 2^32)
     (f : Arith l h b) (hs : Abs s 110 (powers l h d b p ρ)) :
     ∃ z, Lane P t R M N s z blank ∧ Abs z 131
@@ -117,7 +117,7 @@ theorem upper (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 0)
     ⟨rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩ (by white_keep) (low hρ)⟩
 
 /-- Instructions 132 to 149 compare the scaled lower bound with the next prefix. -/
-theorem lower (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 0)
+theorem lower (hc : (P.env t).code = C) (K : Code sh C) (hw : (P.env t).window = 0)
     (hρ : ∀ a ∈ ρ, a.1 < 52 ∨ 146 < a.1) (hp : p < 2^32)
     (f : Arith l h b) (hs : Abs s 132 (lowerRegs l h d b p ρ)) :
     ∃ z, Lane P t R M N s z blank ∧ Abs z 150

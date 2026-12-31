@@ -1,15 +1,16 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WhiteFilterSquares
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WhiteListing
 
 /-!
 # Instructions 54 to 155 of white_kernel
 
 Register 50 holds the magnitude `d` of the candidate, register 38 its bucket `b` and
 register 40 the 26-bit coin prefix. The block leaves the outcome of `Double.PTX.test`
-on the endpoint words `Double.PTX.white d 22` in register 61: 0 to reject, 1 to accept
+on the endpoint words `Double.PTX.white d (22+sh)` in register 61: 0 to reject, 1 to accept
 and 2 to request the exact comparison. Register 145 holds the predicate of the first
 ballot, which is 1 exactly when the comparison is open, and register 146 its mask. For
 `d < 2^64` and `b ≤ 16` the outcome is the filter of the white argument at distance `d`
-and width `2^22`. Registers outside 52 to 146 are kept.
+and width `2^(22+sh)`. Registers outside 52 to 146 are kept.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.White.Filter
@@ -24,10 +25,10 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 4000000
 
 variable {T : Type} {P : Machine T} {t : T} {R : WriteSet} {M N : Mem}
-    {s : Thread} {C : List PInstr} {ρ : SymRegs} {d b p l h : ℕ}
+    {s : Thread} {C : List PInstr} {ρ : SymRegs} {d b p l h : ℕ} {sh : ℕ}
 
 /-- The scaled upper bound is at most the prefix: reject at instruction 131. -/
-theorem below (hc : (P.env t).code = C) (K : Code C)
+theorem below (hc : (P.env t).code = C) (K : Code sh C)
     (hρ : ∀ a ∈ ρ, a.1 < 52 ∨ 146 < a.1)
     (c : PTX.le (scaledAt b (sq l h 14).2) (cvt 32 p) = 1)
     (hs : Abs s 131
@@ -41,7 +42,7 @@ theorem below (hc : (P.env t).code = C) (K : Code C)
   exact ⟨z,k,trim hz [(61,u 0)] ⟨rfl,trivial⟩ (by white_keep) (low hρ)⟩
 
 /-- Otherwise the lower bound accepts or leaves the comparison open. -/
-theorem above (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 0)
+theorem above (hc : (P.env t).code = C) (K : Code sh C) (hw : (P.env t).window = 0)
     (hp : p < 2^32) (hρ : ∀ a ∈ ρ, a.1 < 52 ∨ 146 < a.1) (f : Arith l h b)
     (c : PTX.le (scaledAt b (sq l h 14).2) (cvt 32 p) = 0)
     (hs : Abs s 131
@@ -78,7 +79,7 @@ theorem above (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 0)
 `some false`, 1 for `some true` and 2 for `none`. The two guard paths hold for all
 endpoint words. `Arith` is required only on the path that reaches the binary64
 arithmetic, because a lane step cannot choose the bits of an unspecified NaN. -/
-theorem test_run (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 0)
+theorem test_run (hc : (P.env t).code = C) (K : Code sh C) (hw : (P.env t).window = 0)
     (hl : l < 2^64) (hh : h < 2^64) (hb : b < 2^32) (q : PrefixBits)
     (hρ : ∀ a ∈ ρ, a.1 < 52 ∨ 146 < a.1)
     (f : ¬(b = 16 ∨ ge64 l = 1) → lt64 h ≠ 0 → Arith l h b)
@@ -122,47 +123,54 @@ theorem code_open (o : Option Bool) :
   rcases o with _ | _ | _ <;> rfl
 
 /-- The finiteness of the arithmetic path for the endpoint words of a magnitude. -/
-theorem arith_ends (hd : d < 2^64) (hb : b ≤ 16) (g : ¬(b = 16 ∨ ge64 (ends d).1 = 1))
-    (w : lt64 (ends d).2 ≠ 0) : Arith (ends d).1 (ends d).2 b := by
-  obtain ⟨sl,sh,hle⟩ := separated d
-  have pr := pair hd
-  exact arith pr sl sh hle (le_of_not_ge fun k => w ((guards pr.2).2.mpr k))
+theorem arith_ends (hs : sh ≤ 30) (hd : d < 2^64) (hb : b ≤ 16)
+    (g : ¬(b = 16 ∨ ge64 (ends sh d).1 = 1))
+    (w : lt64 (ends sh d).2 ≠ 0) : Arith (ends sh d).1 (ends sh d).2 b := by
+  obtain ⟨sl,su,hle⟩ := separated hs d
+  have pr := pair hs hd
+  exact arith pr sl su hle (le_of_not_ge fun k => w ((guards pr.2).2.mpr k))
     (by have := fun e => g (Or.inl e); omega)
 
 /-- A lane runs instructions 54 to 155 without a store. From the magnitude `d < 2^64` in
 register 50, the bucket `b ≤ 16` in register 38 and the coin prefix in register 40 it
 reaches the first ballot at 156. Register 61 holds the outcome of `Double.PTX.test` on
-`Double.PTX.white d 22`: 0 to reject, 1 to accept and 2 to request the exact comparison.
+`Double.PTX.white d (22+sh)`: 0 to reject, 1 to accept and 2 to request the exact comparison.
 Register 145 holds 1 exactly when the outcome is 2 and register 146 the full mask.
 Registers outside 52 to 146 are kept. The statement has no hypothesis on the binary64
 words, because the endpoint readings are separated, ordered and in range. -/
-theorem filter (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 0)
-    (hd : d < 2^64) (hb : b ≤ 16) (q : PrefixBits) (hρ : ∀ a ∈ ρ, a.1 < 52 ∨ 146 < a.1)
+theorem filter (hc : (P.env t).code = C) (K : Code sh C) (hw : (P.env t).window = 0)
+    (hs' : sh ≤ 30) (hd : d < 2^64) (hb : b ≤ 16) (q : PrefixBits)
+    (hρ : ∀ a ∈ ρ, a.1 < 52 ∨ 146 < a.1)
     (hs : Abs s 54 (inputs d b q.val ρ)) :
     ∃ z, Lane P t R M N s z blank ∧
-      Abs z 156 (outcome (code (test (ends d).1 (ends d).2 b q)) d b q.val ρ) := by
+      Abs z 156 (outcome (code (test (ends sh d).1 (ends sh d).2 b q)) d b q.val ρ) := by
   have r : Reach P t R M N s 54 _ := ⟨s,Lane.nil s,hs⟩
-  have r := r.next fun _ hy => convert hc K hw hd hρ hy
-  have r := r.next fun _ hy => test_run hc K hw (ends_lt d).1 (ends_lt d).2
-    (hb.trans_lt (by decide)) q hρ (arith_ends hd hb) hy
+  have r := r.next fun _ hy => convert hc K hw hs' hd hρ hy
+  have r := r.next fun _ hy => test_run hc K hw (ends_lt sh d).1 (ends_lt sh d).2
+    (hb.trans_lt (by decide)) q hρ (arith_ends hs' hd hb) hy
   exact r.next fun _ hy => ballot hc K hw (code_lt _) hρ hy
 
 /-- The same run with the outcome of the filter of the white argument at distance `d`
-and width `2^22`, the real-number model of the MP12 comparison. -/
-theorem filter_white (hc : (P.env t).code = C) (K : Code C) (hw : (P.env t).window = 0)
-    (hd : d < 2^64) (hb : b ≤ 16) (q : PrefixBits) (hρ : ∀ a ∈ ρ, a.1 < 52 ∨ 146 < a.1)
+and width `2^(22+sh)`, the real-number model of the MP12 comparison. -/
+theorem filter_white (hc : (P.env t).code = C) (K : Code sh C) (hw : (P.env t).window = 0)
+    (hs' : sh ≤ 30) (hd : d < 2^64) (hb : b ≤ 16) (q : PrefixBits)
+    (hρ : ∀ a ∈ ρ, a.1 < 52 ∨ 146 < a.1)
     (hs : Abs s 54 (inputs d b q.val ρ)) :
     ∃ z, Lane P t R M N s z blank ∧
-      Abs z 156 (outcome (code ((arg d).data.test b q)) d b q.val ρ) := by
-  rw [← test_white hd hb q]
-  exact filter hc K hw hd hb q hρ hs
+      Abs z 156 (outcome (code ((arg sh d).data.test b q)) d b q.val ρ) := by
+  rw [← test_white hs' hd hb q]
+  exact filter hc K hw hs' hd hb q hρ hs
+
+/-- The listing of every shift carries the filter at its scale. -/
+theorem listing_code (sh w : ℕ) : Code sh (White.listing sh w) := rfl
 
 /-- Instructions 54 to 155 of the compiled white_kernel. -/
-theorem white_filter (hc : (P.env t).code = white_kernel.body) (hw : (P.env t).window = 0)
+theorem white_filter {d : ℕ} (hc : (P.env t).code = white_kernel.body)
+    (hw : (P.env t).window = 0)
     (hd : d < 2^64) (hb : b ≤ 16) (q : PrefixBits) (hρ : ∀ a ∈ ρ, a.1 < 52 ∨ 146 < a.1)
     (hs : Abs s 54 (inputs d b q.val ρ)) :
     ∃ z, Lane P t R M N s z blank ∧
-      Abs z 156 (outcome (code ((arg d).data.test b q)) d b q.val ρ) :=
-  filter_white hc white_code hw hd hb q hρ hs
+      Abs z 156 (outcome (code ((arg 0 d).data.test b q)) d b q.val ρ) :=
+  filter_white hc white_code hw (by decide) hd hb q hρ hs
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.White.Filter

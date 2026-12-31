@@ -5,8 +5,8 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WordSteps
 # Instructions 0 to 24 of `white_kernel`
 
 Instructions 0 to 11 load the two pointers and derive the warp and the lane
-of the thread. The guard at instruction 12 sends warps from 1336 on to the
-final `ret` at instruction 2256. An entered lane computes the mask of the
+of the thread. The guard at instruction 12 sends warps from `(136+w)*8` on to
+the final `ret` at instruction 2256. An entered lane computes the mask of the
 lower lanes and its two tape offsets, clears the loop registers and reaches
 the head of the round loop at instruction 25.
 -/
@@ -20,11 +20,14 @@ set_option maxHeartbeats 1800000
 
 variable {p : Params} {R : WriteSet} {N : Mem}
 
-/-- Pointer arguments that fit a native register, on at most `2^24` blocks. -/
+/-- Pointer arguments that fit a native register, on at most `2^24` blocks,
+for a supported width and a radix whose shift is not 11. -/
 structure Bounded (p : Params) : Prop where
   blocks : p.blocks ≤ 2^24
   coins : p.coins.addr < 2^64
   draw : p.draw.addr < 2^64
+  width : p.width ≤ 60
+  plain : p.shift ≠ 11
 
 /-- Registers that every lane holds from the guard on. -/
 def frame (t : Id p) : SymRegs :=
@@ -34,19 +37,22 @@ def guarded (t : Id p) : SymRegs := (14,if Active t then 0 else 1)::frame t
 
 /-- Registers of an entered lane at the head of the first round. -/
 def entered (t : Id p) : SymRegs :=
-  (19,u (2^lane t-1))::(21,u (warp t*840+lane t))::(22,u (warp t*840+768))::
+  (19,u (2^lane t-1))::(21,u (warp t*row p.shift+lane t))::
+    (22,u (warp t*row p.shift+reserve p.shift))::
     (23,0)::(24,0)::(25,0)::(26,0)::frame t
 
-theorem exit_code : white_kernel.body[2256]? = some (none,.exit) := rfl
+theorem exit_code (sh w : ℕ) : (listing sh w)[2256]? = some (none,.exit) := rfl
 
 theorem readCoins (h : Bounded p) (ro : ∀ n i, R (.byte n none i)) (t : Id p) :
-    NativeParam 64 p.blocks 1 1 white_kernel p.args p.heap t R 262144 p.coins.addr :=
+    NativeParam 64 p.blocks 1 1 (kernel p.base p.width) p.args p.heap t R 262144
+      p.coins.addr :=
   arg0 (a := p.coins) (n₁ := "_ZN6sigaba4mp1212white_kernelEPKmPNS0_8ProposalE_param_0")
     (rest := [param "_ZN6sigaba4mp1212white_kernelEPKmPNS0_8ProposalE_param_1" 1,
       ⟨"__local_depot1",.local,786432,144,4,[]⟩]) t h.coins ro rfl rfl
 
 theorem readDraw (h : Bounded p) (ro : ∀ n i, R (.byte n none i)) (t : Id p) :
-    NativeParam 64 p.blocks 1 1 white_kernel p.args p.heap t R 524288 p.draw.addr :=
+    NativeParam 64 p.blocks 1 1 (kernel p.base p.width) p.args p.heap t R 524288
+      p.draw.addr :=
   arg1 (a := p.draw) (n₁ := "_ZN6sigaba4mp1212white_kernelEPKmPNS0_8ProposalE_param_0")
     (n₂ := "_ZN6sigaba4mp1212white_kernelEPKmPNS0_8ProposalE_param_1")
     (rest := [⟨"__local_depot1",.local,786432,144,4,[]⟩]) t h.draw ro rfl rfl
@@ -94,30 +100,50 @@ theorem scaledWord (h : Bounded p) (t : Id p) :
   change u (warp t <<< 7 % 2^32) = _
   rw [Nat.shiftLeft_eq,Nat.mod_eq_of_lt (by omega)]
 
+theorem guard_lt (h : Bounded p) : (136+p.width)*1024-1 < 2^32 := by
+  have := h.width
+  omega
+
+/-- Instruction 11 compares the first coordinate of the warp with the
+number of coordinates. -/
 theorem guardWord (h : Bounded p) (t : Id p) :
-    (if (UInt64.ofNat 171007).toNat % 2^32 < (u (warp t*128)).toNat % 2^32 then (1 : UInt64)
-      else 0) = if Active t then 0 else 1 := by
+    (AluOp.setp .gt 32 false).apply [(u (warp t*128)).toNat,(136+p.width)*1024-1] =
+      (if Active t then (0 : UInt64) else 1).toNat := by
   have := warp_small h t
-  rw [toNat_ofNat_lt (show warp t*128 < 2^64 by omega),
-    Nat.mod_eq_of_lt (show warp t*128 < 2^32 by omega)]
-  change (if 171007 < warp t*128 then (1 : UInt64) else 0) = _
+  have := guard_lt h
+  have small : (136+p.width)*1024-1 < 2^32 := guard_lt h
+  rw [toNat_ofNat_lt (show warp t*128 < 2^64 by omega)]
+  simp only [AluOp.apply,Cmp.on,Cmp.test,Bool.false_eq_true,↓reduceIte,
+    Nat.mod_eq_of_lt (show warp t*128 < 2^32 by omega),Nat.mod_eq_of_lt small]
   by_cases a : Active t
-  · rw [ite_eq_left a,ite_eq_right (by unfold Active at a; omega)]
-  · rw [ite_eq_right a,ite_eq_left (by unfold Active at a; omega)]
+  · rw [ite_eq_left a,ite_eq_right (by
+      rw [decide_eq_true_eq]
+      unfold Active Params.warps at a
+      omega)]
+    rfl
+  · rw [ite_eq_right a,ite_eq_left (by
+      rw [decide_eq_true_eq]
+      unfold Active Params.warps at a
+      omega)]
+    rfl
 
 /-- Instructions 0 to 11, up to the guard. -/
 theorem boot (h : Bounded p) (ro : ∀ n i, R (.byte n none i)) (t : Id p) :
     ∃ z, Lane (machine p) t R (machine p).init N ((machine p).env t).start z blank ∧
       Abs z 12 (guarded t) := by
   have hw := warpWord h t
-  have hg := guardWord h t
-  rw [← scaledWord h t,← hw,← threadWord h t] at hg
   rw [← threadWord h t] at hw
   have hs := scaledWord h t
   rw [← hw] at hs
-  exact straight (R := R) (N := N) (start (h.blocks.trans (by decide)) t) (code t) (window t) 12
-    [u p.coins.addr,u p.draw.addr] (guarded t) rfl
-    ⟨readCoins h ro t,readDraw h ro t,congrArg some hg,rfl,rfl,congrArg some (laneWord t),
-      congrArg some hw,congrArg some hs,trivial⟩
+  obtain ⟨y,first,hy⟩ := straight (R := R) (N := N) (start (h.blocks.trans (by decide)) t)
+    (listed h.plain t) (window t) 11 [u p.coins.addr,u p.draw.addr] (frame t) rfl
+    ⟨readCoins h ro t,readDraw h ro t,rfl,rfl,congrArg some (laneWord t),congrArg some hw,
+      congrArg some hs,trivial⟩
+  obtain ⟨z,last,hz⟩ := aluStep (R := R) (M := (machine p).init) (N := N) hy
+    (listed h.plain t) (o := .setp .gt 32 false) (dst := 14)
+    (args := [.reg 13,.imm ((136+p.width)*1024-1)]) rfl rfl
+    [(u (warp t*128)).toNat,(136+p.width)*1024-1]
+    (by simp [TState.val,hy.2.2 13 _ rfl]) rfl (if Active t then 0 else 1) (guardWord h t)
+  exact ⟨z,first.before last,hz⟩
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.White.Entry

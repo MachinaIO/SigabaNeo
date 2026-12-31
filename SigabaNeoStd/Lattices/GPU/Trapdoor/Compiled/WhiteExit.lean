@@ -32,7 +32,7 @@ def tail (p : Params) (k n : ℕ) (l : Loc) : Prop :=
 
 /-- Every lane of a warp below the end of the grid exists. -/
 theorem lane_exists (hk : k < 2*p.blocks) (hl : l < 32) :
-    ∃ t : Id p, warp t = k ∧ lane t = l := by
+    ∃ t : Id p, Entry.warp t = k ∧ lane t = l := by
   have hb : k/2 < p.blocks*1*1 := by omega
   have ht : k%2*32+l < 64*1*1 := by omega
   refine ⟨((⟨k/2,hb⟩,⟨k%2*32+l,ht⟩) : Id p),?_,?_⟩
@@ -46,7 +46,7 @@ theorem slot_eq (f i : ℕ) : slot (f*128) n l i = f*128+(n+l+32*i) := by
   omega
 
 /-- A word that a lane clears is an unused word of the row of its warp. -/
-theorem cleared_tail {t : Id p} (hw : warp t = k) (h : cleared t n loc) : tail p k n loc := by
+theorem cleared_tail {t : Id p} (hw : Entry.warp t = k) (h : cleared t n loc) : tail p k n loc := by
   obtain ⟨i,hi,hc⟩ := h
   have lt := Overflow.slot_lt hi
   refine ⟨n+lane t+32*i,by omega,lt,?_⟩
@@ -55,13 +55,13 @@ theorem cleared_tail {t : Id p} (hw : warp t = k) (h : cleared t n loc) : tail p
 
 /-- The lanes of a warp clear exactly the unused words of its row. -/
 theorem tail_iff (hk : k < 2*p.blocks) :
-    tail p k n loc ↔ ∃ t : Id p, warp t = k ∧ cleared t n loc := by
+    tail p k n loc ↔ ∃ t : Id p, Entry.warp t = k ∧ cleared t n loc := by
   constructor
   · rintro ⟨i,lo,hi,hf⟩
     obtain ⟨l,hl,j,hj,e⟩ := Overflow.slot_cover (f := k*128) lo hi
     obtain ⟨t,hw,rfl⟩ := lane_exists (p := p) hk hl
     refine ⟨t,hw,j,hj,?_⟩
-    change p.draw.field 8 (slot (warp t*128) n (lane t) j) loc
+    change p.draw.field 8 (slot (Entry.warp t*128) n (lane t) j) loc
     rw [hw,e]
     exact hf
   · rintro ⟨t,hw,h⟩
@@ -74,8 +74,9 @@ theorem owners (hk : k < 2*p.blocks) :
   exact (Overflow.cell_unique (Eq.trans ht (Eq.symm hu)) a b).1
 
 /-- The unused words of an active warp lie in front of the status word. -/
-theorem tail_apart (hk : k < 1336) (h : tail p k n loc) : ¬(status p).owns loc := by
+theorem tail_apart (hk : k < p.warps) (h : tail p k n loc) : ¬(status p).owns loc := by
   obtain ⟨i,_,hi,a,ha,rfl⟩ := h
+  have rows := Overflow.rows_le p
   intro own
   obtain ⟨b,hb,e⟩ := (Buffer.maximum_owns _).mp own
   have := (Loc.heap.inj e).2
@@ -83,7 +84,7 @@ theorem tail_apart (hk : k < 1336) (h : tail p k n loc) : ¬(status p).owns loc 
 
 /-- The overflow exit of an active warp with `n < 128` samples. The warp clears the unused
 words of its row, lane zero contributes one to the status word and every lane exits. -/
-theorem overflow (h : Ready p) (hk : k < 1336) (hb : k < 2*p.blocks) (hn : n < 128)
+theorem overflow (h : Ready p) (hk : k < p.warps) (hb : k < 2*p.blocks) (hn : n < 128)
     (pre : LaneSet (machine p) (Ballot.warpOf k) R W x N
       (fun t s => Abs s 2239 (arrived t n)))
     (zero : ∀ i, n ≤ i → i < 128 → p.draw.initialized N 8 (k*128+i) 0)
@@ -91,7 +92,7 @@ theorem overflow (h : Ready p) (hk : k < 1336) (hb : k < 2*p.blocks) (hn : n < 1
     (different : ∀ l, W l → ¬tail p k n l)
     (free : ∀ l, W l ∨ tail p k n l → ¬R l)
     (sep : ∀ l, W l → ¬(status p).owns l)
-    (res : ∀ t : Id p, warp t = k → result t = if lane t = 0 then 1 else 0) :
+    (res : ∀ t : Id p, Entry.warp t = k → result t = if lane t = 0 then 1 else 0) :
     Maximum.Run (machine p) (Ballot.warpOf k) 1 (status p) 1 result R
       (fun l => W l ∨ tail p k n l) x N := by
   refine pre.finish (owners hb) different free
@@ -100,10 +101,11 @@ theorem overflow (h : Ready p) (hk : k < 1336) (hb : k < 2*p.blocks) (hn : n < 1
     rw [res _ ht]
     split <;> omega
   · intro t z ht hz
-    have hw : warp t = k := ht
+    have hw : Entry.warp t = k := ht
     have act : Active t := by
       unfold Active
-      omega
+      rw [hw]
+      exact hk
     rw [res _ ht]
     refine Overflow.white_run h act hn hz ?_ (fun l c => free l (.inr (cleared_tail hw c)))
     intro i hi
@@ -112,11 +114,12 @@ theorem overflow (h : Ready p) (hk : k < 1336) (hb : k < 2*p.blocks) (hn : n < 1
     exact zero _ (by omega) lt
 
 /-- The final instruction contributes zero whether or not another warp failed. -/
-theorem normal (pre : LaneSet (machine p) (Ballot.warpOf k) R W x N
+theorem normal (plain : p.shift ≠ 11)
+    (pre : LaneSet (machine p) (Ballot.warpOf k) R W x N
       (fun _ z => z.fault = false ∧ z.pc = 2256))
     (apart : ∀ l, (status p).owns l → ¬R l)
     (free : ∀ l, W l → ¬R l) (sep : ∀ l, W l → ¬(status p).owns l)
-    (res : ∀ t : Id p, warp t = k → result t = 0) :
+    (res : ∀ t : Id p, Entry.warp t = k → result t = 0) :
     Maximum.Run (machine p) (Ballot.warpOf k) 1 (status p) cap result R W x N := by
   have done : Maximum.Run (machine p) (Ballot.warpOf k) 1 (status p) cap result R
       (fun l => W l ∨ blank l) x N := by
@@ -128,7 +131,7 @@ theorem normal (pre : LaneSet (machine p) (Ballot.warpOf k) R W x N
       exact Nat.zero_le _
     · intro t z ht hz
       rw [res _ ht]
-      exact Overflow.white_direct (ρ := []) ⟨hz.1,hz.2,fun _ _ a => by cases a⟩
+      exact Overflow.white_direct (ρ := []) plain ⟨hz.1,hz.2,fun _ _ a => by cases a⟩
   simpa only [blank,or_false] using done
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.White.Exit

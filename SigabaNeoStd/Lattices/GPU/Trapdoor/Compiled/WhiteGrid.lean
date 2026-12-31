@@ -45,7 +45,7 @@ theorem Plan.apart (q : Plan p k out W N) (l : Loc) (m : W l) : ¬(status p).own
   · exact private_status priv
   · exact Exit.tail_apart hk tail
 
-theorem Plan.final (q : Plan p k out W N) (hk : k < 1336)
+theorem Plan.final (q : Plan p k out W N) (hk : k < p.warps)
     (same : ∀ l, W l → N l = M l) : Round.Row p k M out := by
   intro i hi
   obtain ⟨bound,bytes⟩ := q.row hk i hi
@@ -60,21 +60,21 @@ theorem warp_lt (t : Id p) : Entry.warp t < 2*p.blocks := by
 
 /-- Each active warp that fails contributes one, through its lane zero. -/
 noncomputable def report (bad : ℕ → Bool) (t : Id p) : ℕ :=
-  if Entry.warp t < 1336 ∧ bad (Entry.warp t) = true ∧ Entry.lane t = 0 then 1 else 0
+  if Entry.warp t < p.warps ∧ bad (Entry.warp t) = true ∧ Entry.lane t = 0 then 1 else 0
 
 /-- No byte of the coin buffer or of any other public allocation is
 overwritten. In the draw buffer, only rows and the status can change. -/
 def writable (p : Params) (l : Loc) :=
-  Scalar.Depot.Private l ∨ (∃ k < 1336, Exit.tail p k 0 l) ∨ (status p).owns l
+  Scalar.Depot.Private l ∨ (∃ k < p.warps, Exit.tail p k 0 l) ∨ (status p).owns l
 
 /-- All interleavings from the actual launch state. -/
-theorem grid (h : Setup p f) (hb : 1336 ≤ 2*p.blocks)
+theorem grid (h : Setup p f) (hb : p.warps ≤ 2*p.blocks)
     (hz : (status p).Has (machine p).init 0) (bad : ℕ → Bool) (out : ℕ → ℕ → ℤ)
-    (tr : ∀ k, k < 1336 → Round.Trace ⟨f,k,0,0,0⟩ (bad k) (out k))
+    (tr : ∀ k, k < p.warps → Round.Trace (p := p) ⟨f,k,0,0,0⟩ (bad k) (out k))
     (cap : ℕ) (hc : ∀ k, bad k = true → cap = 1)
     (exactMax : ∃ t : Id p, report bad t = cap) :
     ∃ W : WriteSet, (∀ l, W l → writable p l) ∧ Maximum.Executes (machine p) W (fun z =>
-      (status p).Has z.mem cap ∧ ∀ k, k < 1336 → Round.Row p k z.mem (out k)) := by
+      (status p).Has z.mem cap ∧ ∀ k, k < p.warps → Round.Row p k z.mem (out k)) := by
   let I := Fin (2*p.blocks)
   have each (i : I) := execute h i.isLt (tr i.val)
     (hc i.val) (result := report bad)

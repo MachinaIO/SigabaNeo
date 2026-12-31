@@ -32,7 +32,7 @@ private theorem finalLane (h : Pending g x M A H) (e : Change g M N B)
     Maximum.Run (machine p) (· = t) 0 (Status.status p) g.cap g.result
       (g.read t) (fun l => A t l ∨ B t l) x N := by
   obtain ⟨s,path,a⟩ := h.paths t ht
-  have pre : Spec (machine p) (· = t) 0 (g.read t) (A t) x ⟨fun _ => s,M⟩ :=
+  have pre : Block.Spec (machine p) (· = t) 0 (g.read t) (A t) x ⟨fun _ => s,M⟩ :=
     path.toSpec rfl rfl (fun _ _ => rfl) (fun _ _ => rfl)
   have first := Choice.Run.ofSpec (H := fun _ y => y = s) (N := M) pre
     (fun _ _ => rfl) (fun _ _ => rfl)

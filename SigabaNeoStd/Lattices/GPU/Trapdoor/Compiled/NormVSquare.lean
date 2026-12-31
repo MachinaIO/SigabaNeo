@@ -40,14 +40,17 @@ theorem separate (apart : draw.slot ≠ work.slot) :
     exact apart (Loc.heap.inj (hj.symm.trans hi)).1
   heap _ _ _ a := duo_shared a
 
-theorem store (h : Input base w draw work heap f) (t : Id w) {N : Mem}
-    (hn : backed draw N (halves (imageIndex w) f.image)) :
-    WriteVector ((machine base w draw work heap).env t) N (.sp .global)
+theorem storeVector {v : ℕ → ℤ} {N : Mem} {kernel : KDecoded}
+    (hw : w ≤ 60) (fit : draw.Fits heap (16*(imageIndex w+w*1024)))
+    (admit : (launch w draw work heap).Admits kernel)
+    (hd : (kernel.vars 0).vars.filter (·.space == .global) = [])
+    (aligned : draw.addr%16 = 0) (t : Id w) (hn : backed draw N (halves (imageIndex w) v)) :
+    WriteVector (((launch w draw work heap).prog kernel).env t) N (.sp .global)
       8 (off (u draw.addr + wide (u (index t)) 16) (16*imageIndex w)).toNat
-      [u (lo (f.image (index t))),u (hi (f.image (index t)))] (save w draw t) := by
+      [u (lo (v (index t))),u (hi (v (index t)))] (save w draw t) := by
   have hi := WorkLayout.index_lt t
-  have limit := index_limit h.width t
-  have out := hn.writePair (i := index t) h.proposal h.admit rfl h.aligned (by omega) t
+  have limit := index_limit hw t
+  have out := hn.writePair (i := index t) fit admit hd aligned (by omega) t
   rw [addPtr,show 16*(imageIndex w+index t) = 16*index t+(16*imageIndex w) by omega,
     show u (16*index t+(16*imageIndex w)) = u (16*index t) + u (16*imageIndex w) from UInt64.ofNat_add _ _,
     ← UInt64.add_assoc,← stride (by omega : index t < 2^32) (by decide : 16 < 2^32)] at out
@@ -74,7 +77,7 @@ theorem beginBlock (h : Input base w draw work heap f) (c : Group w) {N : Mem}
   obtain ⟨b,b₁,h₁⟩ := Block.block (P := P) (t := t) (M := P.init) (N := N) (R := reads base w draw work)
     h₀ hc hw 1 [] [save w draw t] (loaded draw f t) rfl
     (by simpa only [written,blank,or_false] using free)
-    ⟨store h t hn,rfl,rfl,rfl,rfl,trivial⟩
+    ⟨storeVector h.width h.proposal h.admit rfl h.aligned t hn,rfl,rfl,rfl,rfl,trivial⟩
   simp only [written,blank,or_false] at b₁
   obtain ⟨d,b₂,h₂⟩ := squareHi (P := P) (t := t) (M := P.init) (N := N) (R := reads base w draw work)
     (src := 32) (dst := 34) (a := x) h₁ hc rfl rfl hx
