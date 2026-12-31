@@ -62,32 +62,32 @@ theorem Resume.carry (s : Resume key draw work out sum tail a)
     fun i hi => moved (by rw [Nat.add_assoc]; exact c.words (11+i) (by omega))
       (s.previous.bound i hi)⟩
 
-/-- A field away from the 1364 two-word partials is not written by any
+/-- A field away from the two-word partials is not written by any
 block of the dot launch. -/
-theorem Dot.outside (hl : q.field n i l)
-    (far : q.slot = work.slot → q.offset+n*i+n ≤ work.offset+5586944 ∨
-      work.offset+5608768 ≤ q.offset+n*i) : ¬∃ c, Dot.writes work c l := by
+theorem Dot.outside {base w : ℕ} (hl : q.field n i l)
+    (far : q.slot = work.slot → q.offset+n*i+n ≤ work.offset+16*WorkLayout.pitch base w ∨
+      work.offset+16*(WorkLayout.pitch base w+44*w) ≤ q.offset+n*i) : ¬∃ c, Dot.writes base w work c l := by
   obtain ⟨j,hj,rfl⟩ := hl
   rintro ⟨c,(⟨_,_,e⟩|e)|e⟩
   · exact e
   · exact no_heap e rfl
-  · have lt : c.1.val < 1364 := c.1.isLt
+  · have lt : c.1.val < 44*w := by have := c.1.isLt; omega
     rcases e with ⟨m,hm,eq⟩|⟨m,hm,eq⟩ <;>
       obtain ⟨slot,pos⟩ := Loc.heap.inj eq <;> have := far slot <;> omega
 
-theorem Dot.keep {f : Dot.Data} {z : State Dot.Id}
-    (go : Output (Dot.machine draw work heap) (Dot.writes work) (Dot.memory work f) z)
-    (h : q.initialized (Dot.machine draw work heap).init n i x)
-    (far : q.slot = work.slot → q.offset+n*i+n ≤ work.offset+5586944 ∨
-      work.offset+5608768 ≤ q.offset+n*i) : q.initialized z.mem n i x := by
+theorem Dot.keep {base w : ℕ} {f : Dot.Data} {z : State (Dot.Id w)}
+    (go : Output (Dot.machine base w draw work heap) (Dot.writes base w work) (Dot.memory base w work f) z)
+    (h : q.initialized (Dot.machine base w draw work heap).init n i x)
+    (far : q.slot = work.slot → q.offset+n*i+n ≤ work.offset+16*WorkLayout.pitch base w ∨
+      work.offset+16*(WorkLayout.pitch base w+44*w) ≤ q.offset+n*i) : q.initialized z.mem n i x := by
   refine ⟨h.1,fun j hj => ?_⟩
   rw [go.preserved _ (Dot.outside ⟨j,hj,rfl⟩ far)]
   exact h.2 j hj
 
 /-- The dot launch preserves everything the refill reads besides the partials. -/
-theorem Resume.afterDot {f : Dot.Data} {z : State Dot.Id}
-    (s : Resume key draw work (Dot.machine draw work heap).init sum tail a)
-    (go : Output (Dot.machine draw work heap) (Dot.writes work) (Dot.memory work f) z)
+theorem Resume.afterDot {f : Dot.Data} {z : State (Dot.Id 31)}
+    (s : Resume key draw work (Dot.machine 2 31 draw work heap).init sum tail a)
+    (go : Output (Dot.machine 2 31 draw work heap) (Dot.writes 2 31 work) (Dot.memory 2 31 work f) z)
     (apart : draw.slot ≠ work.slot) (distinct : key.slot ≠ work.slot) :
     Resume key draw work z.mem sum tail a := by
   refine ⟨Dot.keep go s.current fun e => (apart e).elim,
@@ -95,7 +95,7 @@ theorem Resume.afterDot {f : Dot.Data} {z : State Dot.Id}
     fun i hi => Dot.keep go (s.previous.coins i hi) fun _ => .inr ?_,
     fun i hi => Dot.keep go (s.previous.sum i hi) fun _ => .inr ?_,
     fun i hi => Dot.keep go (s.previous.bound i hi) fun _ => .inr ?_⟩ <;>
-  simp only [coinIndex,sumIndex] <;> omega
+  simp only [coinIndex,sumIndex,show WorkLayout.pitch 2 31 = 349184 from rfl] <;> omega
 
 /-- Legality of the refill launch. No field mentions a computed value. -/
 structure Launch (key draw work : Buffer) (k : ℕ) (heap : List Alloc) : Prop where

@@ -2,7 +2,7 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.RefillRoute
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.RefillBlock
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Columns
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionSquares
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Circuit.Cost
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.PlaneState
 
 /-!
 # The refinement words as the mathematical acceptance interval
@@ -33,14 +33,6 @@ noncomputable section
 
 variable {key draw work : Buffer} {k : ℕ} {heap : List Alloc} {a : Request} {f : Data}
 variable {b w : ℕ} {pub : Public w} {t : Secret w} {p : Generated.Coordinates w}
-
-/-- The integer image `Xᵀ p` of a proposal. -/
-abbrev image (t : Secret w) (p : Generated.Coordinates w) : Gates.DigitVector w :=
-  (flatFin (rowX t))ᵀ *ᵥ p
-
-/-- The eleven digit planes entering the dot products of round `k`. -/
-abbrev planes (b : ℕ) (t : Secret w) (p : Generated.Coordinates w) (k : ℕ) :=
-  Planes.state (flatFin (rowX t)) (Decision.shift b) (image t p) k
 
 /-- What the previous launches leave for round `k`. The first launch did
 not saturate, and the workspace holds the exact sum and the tail of
@@ -83,14 +75,6 @@ section Generated
 
 variable (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b)
 include gen hp
-
-theorem product_le (k j : ℕ) (c : Fin (flatRows (Fin w) 1024)) :
-    |image t p c * planes b t p k j c| ≤ 2^100 := by
-  have hv := Gates.image_fits (Lifting.image_bound gen hp) c
-  have ha := (Planes.fits_state (rowBound_le gen) (Decision.shift_le b)
-    (Lifting.image_bound gen hp) k).plane j c
-  rw [abs_mul]
-  exact (mul_le_mul hv ha (abs_nonneg _) (by norm_num)).trans (by norm_num)
 
 /-- The block reduction of column `j` is the dot product with plane `j`. -/
 theorem Input.column (h : Input key draw work k heap f a) (hw : w ≤ 31)

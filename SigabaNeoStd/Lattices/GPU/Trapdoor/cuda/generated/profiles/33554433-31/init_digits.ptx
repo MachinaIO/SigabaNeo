@@ -1,0 +1,110 @@
+.version 9.1
+.target sm_89
+.address_size 64
+.visible .entry _ZN6sigaba4mp1218init_digits_kernelEPKNS0_8ProposalEPNS0_4WorkE(
+	.param .u64 _ZN6sigaba4mp1218init_digits_kernelEPKNS0_8ProposalEPNS0_4WorkE_param_0,
+	.param .u64 _ZN6sigaba4mp1218init_digits_kernelEPKNS0_8ProposalEPNS0_4WorkE_param_1
+)
+{
+	.reg .pred 	%p<2>;
+	.reg .b32 	%r<40>;
+	.reg .b64 	%rd<36>;
+
+
+	ld.param.u64 	%rd1, [_ZN6sigaba4mp1218init_digits_kernelEPKNS0_8ProposalEPNS0_4WorkE_param_0];
+	ld.param.u64 	%rd2, [_ZN6sigaba4mp1218init_digits_kernelEPKNS0_8ProposalEPNS0_4WorkE_param_1];
+	cvta.to.global.u64 	%rd3, %rd2;
+	cvta.to.global.u64 	%rd4, %rd1;
+	mov.u32 	%r1, %ctaid.x;
+	mov.u32 	%r2, %ntid.x;
+	mov.u32 	%r3, %tid.x;
+	mad.lo.s32 	%r4, %r1, %r2, %r3;
+	mul.wide.u32 	%rd5, %r4, 16;
+	add.s64 	%rd6, %rd4, %rd5;
+	ld.global.v2.u64 	{%rd7, %rd8}, [%rd6+1372160];
+	shr.u32 	%r5, %r4, 10;
+	and.b32  	%r6, %r4, 1023;
+	cvt.u32.u64 	%r7, %rd7;
+	mul.lo.s32 	%r8, %r5, 11264;
+	or.b32  	%r9, %r8, %r6;
+	mul.wide.u32 	%rd11, %r9, 4;
+	add.s64 	%rd12, %rd3, %rd11;
+	mov.u32 	%r10, 0;
+	st.global.u32 	[%rd12], %r10;
+	st.global.u32 	[%rd12+1396736], %r10;
+	add.s32 	%r11, %r9, 1024;
+	mul.wide.u32 	%rd13, %r11, 4;
+	add.s64 	%rd14, %rd3, %rd13;
+	st.global.u32 	[%rd14], %r10;
+	st.global.u32 	[%rd14+1396736], %r10;
+	add.s32 	%r12, %r9, 2048;
+	mul.wide.u32 	%rd15, %r12, 4;
+	add.s64 	%rd16, %rd3, %rd15;
+	st.global.u32 	[%rd16], %r10;
+	st.global.u32 	[%rd16+1396736], %r10;
+	add.s32 	%r13, %r9, 3072;
+	mul.wide.u32 	%rd17, %r13, 4;
+	add.s64 	%rd18, %rd3, %rd17;
+	st.global.u32 	[%rd18], %r10;
+	st.global.u32 	[%rd18+1396736], %r10;
+	add.s32 	%r14, %r9, 4096;
+	mul.wide.u32 	%rd19, %r14, 4;
+	add.s64 	%rd20, %rd3, %rd19;
+	st.global.u32 	[%rd20], %r10;
+	st.global.u32 	[%rd20+1396736], %r10;
+	add.s32 	%r15, %r9, 5120;
+	mul.wide.u32 	%rd21, %r15, 4;
+	add.s64 	%rd22, %rd3, %rd21;
+	st.global.u32 	[%rd22], %r10;
+	st.global.u32 	[%rd22+1396736], %r10;
+	add.s32 	%r16, %r9, 6144;
+	mul.wide.u32 	%rd23, %r16, 4;
+	add.s64 	%rd24, %rd3, %rd23;
+	st.global.u32 	[%rd24], %r10;
+	st.global.u32 	[%rd24+1396736], %r10;
+	shl.b32 	%r17, %r7, 15;
+	and.b32  	%r18, %r17, 16744448;
+	add.s32 	%r19, %r9, 7168;
+	mul.wide.u32 	%rd25, %r19, 4;
+	add.s64 	%rd26, %rd3, %rd25;
+	st.global.u32 	[%rd26], %r18;
+	st.global.u32 	[%rd26+1396736], %r18;
+	shr.u64 	%rd27, %rd7, 9;
+	cvt.u32.u64 	%r20, %rd27;
+	and.b32  	%r21, %r20, 16777215;
+	add.s32 	%r22, %r9, 8192;
+	mul.wide.u32 	%rd28, %r22, 4;
+	add.s64 	%rd29, %rd3, %rd28;
+	st.global.u32 	[%rd29], %r21;
+	st.global.u32 	[%rd29+1396736], %r21;
+	shr.u64 	%rd30, %rd7, 33;
+	cvt.u32.u64 	%r23, %rd30;
+	and.b32  	%r24, %r23, 16777215;
+	add.s32 	%r25, %r9, 9216;
+	mul.wide.u32 	%rd31, %r25, 4;
+	add.s64 	%rd32, %rd3, %rd31;
+	st.global.u32 	[%rd32], %r24;
+	st.global.u32 	[%rd32+1396736], %r24;
+	shr.u64 	%rd33, %rd7, 57;
+	cvt.u32.u64 	%r26, %rd8;
+	shl.b32 	%r27, %r26, 7;
+	cvt.u32.u64 	%r28, %rd33;
+	or.b32  	%r29, %r28, %r27;
+	and.b32  	%r30, %r29, 16777215;
+	shr.u32 	%r31, %r26, 16;
+	and.b32  	%r32, %r31, 1;
+	setp.eq.b32 	%p1, %r32, 1;
+	or.b32  	%r33, %r30, -16777216;
+	selp.b32 	%r34, %r33, %r30, %p1;
+	add.s32 	%r35, %r9, 10240;
+	selp.b32 	%r36, 2013265921, 0, %p1;
+	add.s32 	%r37, %r36, %r34;
+	mul.wide.u32 	%rd34, %r35, 4;
+	add.s64 	%rd35, %rd3, %rd34;
+	st.global.u32 	[%rd35], %r37;
+	selp.b32 	%r38, 1811939329, 0, %p1;
+	add.s32 	%r39, %r38, %r34;
+	st.global.u32 	[%rd35+1396736], %r39;
+	ret;
+
+}

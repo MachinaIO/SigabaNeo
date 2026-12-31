@@ -38,6 +38,10 @@ private def advanceOne (e : Env Reg Loc) (R : Loc → Prop) (M N : Mem) :
       match src ρ a, sources ρ (b::b'::bs) with
       | some x,some xs => WriteVector e N sp w x.toNat xs u ∧ K ρ vs ws
       | _,_ => False
+  | (none,.unpack 32 [lo,hi] (.reg a)), ρ, vs, ws, K =>
+      match look ρ a with
+      | some x => K ((hi,UInt64.ofNat (bits x.toNat 32 32))::(lo,UInt64.ofNat (bits x.toNat 0 32))::ρ) vs ws
+      | none => False
   | (some (p,true),.bra _), ρ, vs, ws, K => look ρ p = some 0 ∧ K ρ vs ws
   | _,_,_,_,_ => False
 
@@ -64,6 +68,22 @@ variable {T : Type} {P : Machine T} {t : T}
   {s : Thread} {ρ : SymRegs} {pc : ℕ} {R : Loc → Prop} {M N : Mem}
   {i : PInstr} {vs : List UInt64} {ws : List WriteSet}
   {C : List PInstr}
+
+/-- Split a 64-bit register into its low and high words. -/
+theorem unpack32 {x : UInt64} {src lo hi : Reg} (h : Abs s pc ρ) (hc : (P.env t).code = C)
+    (hi' : C[pc]? = some (none,.unpack 32 [lo,hi] (.reg src)))
+    (hx : look ρ src = some x) :
+    ∃ z, Lane P t R M N s z blank ∧
+      Abs z (pc+1) ((hi,UInt64.ofNat (bits x.toNat 32 32))::(lo,UInt64.ofNat (bits x.toNat 0 32))::ρ) := by
+  have hr : (P.env t).code[s.pc]? = some (none,.unpack 32 [lo,hi] (.reg src)) := by
+    rw [hc,h.2.1,hi']
+  have a := loaded_ok (ds := [lo,hi])
+    (vs := [UInt64.ofNat (bits x.toNat 0 32),UInt64.ofNat (bits x.toNat 32 32)]) h
+  refine ⟨_,Lane.pure (fun sc => by cases sc <;> simp [reached,hr]) ?_,a⟩
+  have ht (k : ℕ) : (UInt64.ofNat (bits x.toNat k 32)).toNat = bits x.toNat k 32 :=
+    by rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by unfold bits; omega)]
+  simp [Valid,hr,Lachesis.step,Instr.step,h.1,Guard.eval,TState.val,h.2.2 _ _ hx,
+    putRegs,choices,ht,recPure]
 
 private theorem one_ok (h : Abs s pc ρ) (hw : (P.env t).window = 0)
     (hc : (P.env t).code[s.pc]? = some i) {K : SymRegs → List UInt64 → List WriteSet → Prop}
@@ -108,6 +128,15 @@ private theorem one_ok (h : Abs s pc ρ) (hw : (P.env t).window = 0)
       obtain ⟨values,len⟩ := sources_ok h hw hxs
       exact ⟨_,ρ,_,_,_,Lane.storeVector h.1 hc (src_ok h hw hx) values len hp.1,
         ⟨h.1,congrArg (·+1) h.2.1,h.2.2⟩,hp.2,.inr rfl⟩
+    · contradiction
+  · rename_i lo hi a
+    split at hp
+    · rename_i x hx
+      have hr : (P.env t).code[pc]? = some (none,.unpack 32 [lo,hi] (.reg a)) := by
+        rw [← h.2.1]
+        exact hc
+      obtain ⟨z,run,hz⟩ := unpack32 (P := P) (t := t) (R := R) (M := M) (N := N) h rfl hr hx
+      exact ⟨z,_,_,_,_,run,hz,hp,.inl ⟨rfl,rfl⟩⟩
     · contradiction
   · rename_i p target
     have step := ptx_step_bra_fall h.1 hc (by simp [Guard.eval,TState.val,h.2.2 _ _ hp.1])

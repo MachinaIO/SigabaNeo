@@ -7,7 +7,7 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Handoff
 
 The digit kernels store plane `l` of coefficient `k` of polynomial `j` at
 word `(j*11+l)*1024+k` of each of the two residue arrays. The forward grid
-therefore sees `31*11` contiguous polynomials per prime, and row `j*11+l`
+therefore sees `w*11` contiguous polynomials per prime, and row `j*11+l`
 of its output is the transform that `Transform.planeLimb` multiplies by the
 cached Gram matrix.
 -/
@@ -26,7 +26,9 @@ open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
 
 noncomputable section
 
-variable {w p : ℕ}
+open WorkLayout
+
+variable {base w p : ℕ}
 
 /-! ## Indexing -/
 
@@ -113,7 +115,7 @@ variable {work : Buffer} {M : Mem} {a : ℕ → Gates.DigitVector w}
   {bits : BitVec (264*(w*1024))}
 
 /-- The main residue array, read as the rows of the grid. -/
-theorem main_words (ha : Digits.Represents work M a bits) (m : Fin (w*11)) (k : Fin 1024) :
+theorem main_words (ha : Digits.Represents base work M a bits) (m : Fin (w*11)) (k : Fin 1024) :
     work.initialized M 4 (m.val*1024+k.val) ((source 2013265921 a m).coeffs k).val := by
   have h := (ha.arrays (cell (poly m) k) (digit m).val (digit m).isLt).1
   rw [address_row] at h
@@ -121,9 +123,9 @@ theorem main_words (ha : Digits.Represents work M a bits) (m : Fin (w*11)) (k : 
   exact h
 
 /-- The auxiliary residue array, read as the rows of the grid. Its first
-word is word 349184 of the buffer of the digit kernels. -/
-theorem aux_words (ha : Digits.Represents work M a bits) (m : Fin (w*11)) (k : Fin 1024) :
-    work.initialized M 4 (349184+(m.val*1024+k.val))
+word follows the workspace pitch, including any padding. -/
+theorem aux_words (ha : Digits.Represents base work M a bits) (m : Fin (w*11)) (k : Fin 1024) :
+    work.initialized M 4 (pitch base w+(m.val*1024+k.val))
       ((source 1811939329 a m).coeffs k).val := by
   have h := (ha.arrays (cell (poly m) k) (digit m).val (digit m).isLt).2
   rw [address_row,Nat.add_comm] at h
@@ -135,11 +137,11 @@ theorem aux_words (ha : Digits.Represents work M a bits) (m : Fin (w*11)) (k : F
 /-- The forward grid over the buffer of the digit kernels writes, in row
 `j*11+l` of both destination arrays, the transform of plane `l` of polynomial
 `j`: the operand of `Transform.planeLimb` for the main and the auxiliary prime. -/
-theorem forward (hw : w = 31) (ha : Digits.Represents work M a bits) {b : Ntt.Pair (31*11)}
+theorem forward (ha : Digits.Represents base work M a bits) {b : Ntt.Pair (w*11)}
     (r : b.Ready true)
-    (main : work.Feeds M b.lo.src (b.start true) 4 (31*11*1024) 0 0)
-    (aux : work.Feeds M b.hi.src (b.start true) 4 (31*11*1024) 349184 0) :
-    ∃ s, Result (Ntt.machine (31*11) 2 b.packed b.heap true) s ∧
+    (main : work.Feeds M b.lo.src (b.start true) 4 (w*11*1024) 0 0)
+    (aux : work.Feeds M b.hi.src (b.start true) 4 (w*11*1024) (pitch base w) 0) :
+    ∃ s, Result (Ntt.machine (w*11) 2 b.packed b.heap true) s ∧
       ∀ (j : Fin w) (l : Fin 11) (k : Fin 1024),
         b.lo.dst.initialized s.mem 4 ((j.val*11+l.val)*1024+k.val)
           (mainTable.transform (readMod (ι := Fin w) (N := 1024) 2013265921
@@ -147,7 +149,6 @@ theorem forward (hw : w = 31) (ha : Digits.Represents work M a bits) {b : Ntt.Pa
         b.hi.dst.initialized s.mem 4 ((j.val*11+l.val)*1024+k.val)
           (auxTable.transform (readMod (ι := Fin w) (N := 1024) 1811939329
             (Planes.residues a l.val 1811939329) j) k).val := by
-  subst hw
   obtain ⟨s,hs,lo,hi⟩ := Ntt.Pair.forward r (source 2013265921 a) (source 1811939329 a)
     (fun m k => main.atZero (word_lt m k) (main_words ha m k))
     (fun m k => aux.tail (word_lt m k) (aux_words ha m k))

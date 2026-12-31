@@ -21,19 +21,19 @@ def halves (start : ℕ) (f : ℕ → ℤ) (k : ℕ) :=
   if k%2 = 0 then lo v else hi v
 
 def chunks (v : Terms) (i : ℕ) := Reduction.block (v i)
-def sums (v : Terms) := halves 349184 (chunks v)
+def sums (start : ℕ) (v : Terms) := halves start (chunks v)
 
-def dest {n : ℕ} (p : Buffer) (c : Fin n) := duo p (349184+c.val)
+def dest (start : ℕ) {n : ℕ} (p : Buffer) (c : Fin n) := duo p (start+c.val)
 
-def source (p : Buffer) : WriteSet
-  | .heap k b => k ≠ p.slot ∨ b < p.offset + 5586944
+def source (start : ℕ) (p : Buffer) : WriteSet
+  | .heap k b => k ≠ p.slot ∨ b < p.offset + 16*start
   | .byte _ none _ => True
   | _ => False
 
 def backed (p : Buffer) (N : Mem) (f : ℕ → ℕ) :=
   ∀ b, N (.heap p.slot b) = p.image 8 f (.heap p.slot b)
 
-variable {i j : ℕ} {p : Buffer} {l : Loc} {v : Terms} {N : Mem}
+variable {start i j : ℕ} {p : Buffer} {l : Loc} {v : Terms} {N : Mem}
 
 theorem halves_low (start : ℕ) (f : ℕ → ℤ) (i : ℕ) :
     halves start f (2*(start+i)) = lo (f i) := by
@@ -54,21 +54,21 @@ theorem duo_shared {c : ℕ} (a : duo p i l) : ¬area c l := by
   obtain ⟨_,rfl,_⟩ := duo_heap a
   exact fun h => no_heap h rfl
 
-theorem assigned_unique {n : ℕ} (p : Buffer) (i j : Fin n) (l : Loc)
-    (a : dest p i l) (b : dest p j l) : i = j :=
+theorem assigned_unique {n : ℕ} (start : ℕ) (p : Buffer) (i j : Fin n) (l : Loc)
+    (a : dest start p i l) (b : dest start p j l) : i = j :=
   Fin.ext (Nat.add_left_cancel (duo_unique a b))
 
-theorem source_free {n : ℕ} (i : Fin n) (l : Loc) (a : dest p i l) : ¬source p l := by
+theorem source_free {n : ℕ} (i : Fin n) (l : Loc) (a : dest start p i l) : ¬source start p l := by
   obtain ⟨b,rfl,hb⟩ := duo_heap a
   simp only [source]
   omega
 
-theorem no_source (c : ℕ) (l : Loc) (a : area c l) : ¬source p l := by
+theorem no_source (c : ℕ) (l : Loc) (a : area c l) : ¬source start p l := by
   obtain ⟨_,h⟩ := a
   obtain ⟨_,_,rfl⟩ := owns h
   exact id
 
-theorem source_main (hi : i < 1396736) (l : Loc) (h : p.field 4 i l) : source p l := by
+theorem source_main (hi : i < 4*start) (l : Loc) (h : p.field 4 i l) : source start p l := by
   obtain ⟨k,hk,rfl⟩ := h
   exact .inr (by omega)
 
@@ -90,10 +90,10 @@ def available (p : Buffer) (m : Mem) (i : ℕ) (a : ℤ) :=
   p.initialized m 8 (2*i) (lo a) ∧ p.initialized m 8 (2*i+1) (hi a)
 
 theorem reports {n : ℕ} {P : Machine (CTA n)} {W : CTA n → WriteSet} {z : State (CTA n)}
-    (h : backed p N (sums v)) (out : Output P (output W (dest p)) N z) (c : Fin n) :
-    available p z.mem (349184+c) (chunks v c) := by
-  have hl : sums v (2*(349184+c.val)) = lo (chunks v c) := halves_low _ _ _
-  have hh : sums v (2*(349184+c.val)+1) = hi (chunks v c) := halves_high _ _ _
+    (h : backed p N (sums start v)) (out : Output P (output W (dest start p)) N z) (c : Fin n) :
+    available p z.mem (start+c) (chunks v c) := by
+  have hl : sums start v (2*(start+c.val)) = lo (chunks v c) := halves_low _ _ _
+  have hh : sums start v (2*(start+c.val)+1) = hi (chunks v c) := halves_high _ _ _
   unfold available
   rw [← hl,← hh]
   exact ⟨out.readFrom h (hl.symm ▸ lo_lt _) ⟨(c,0),fun _ a => .inr (.inl a)⟩,

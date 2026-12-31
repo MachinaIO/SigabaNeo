@@ -1,8 +1,9 @@
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WorkLayout
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Partials
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Circuit.Registers
 
 /-!
-# Interpreting the 124 physical tiles of a column in circuit order
+# Interpreting the `4*w` physical tiles of a column in circuit order
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum
@@ -12,18 +13,19 @@ open Lachesis Lachesis.Front Lachesis.Exec
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
+open WorkLayout
 open Cslib SigabaNeo.Lattices.Trapdoor.MP12 Profile
 open SigabaNeo.Fixed.Unsigned (Context)
 open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile _root_.Matrix
 
 noncomputable section
 
-variable {w : ℕ} {x : Gates.DigitVector w}
+variable {base w : ℕ} {x : Gates.DigitVector w}
 
 def tile (x : Gates.DigitVector w) := Reduction.pairSum (x ∘ Gates.cellOrder w)
 
-theorem tile_matches (hw : w = 31) (hx : ∀ i, |x i| ≤ 2^100)
-    (v : ℕ → ℤ) {k : ℕ} (hk : k < 124)
+theorem tile_matches (hx : ∀ i, |x i| ≤ 2^100)
+    (v : ℕ → ℤ) {k : ℕ} (hk : k < (4*w))
     (agree : ∀ j, ∀ i : Fin (w*1024), i.val = k*256+j → j < 256 →
       v j = x (Gates.cellOrder w i)) :
     Reduction.block v = tile x k := by
@@ -37,24 +39,24 @@ theorem tile_matches (hw : w = 31) (hx : ∀ i, |x i| ≤ 2^100)
       (fun j hj => (ha j hj).symm ▸ Reduction.get_lt hb _)]
   exact Finset.sum_congr rfl fun j hj => ha j (Finset.mem_range.mp hj)
 
-theorem tile_zero (hw : w = 31) (x : Gates.DigitVector w) {k : ℕ} (hk : 124 ≤ k) :
+theorem tile_zero (x : Gates.DigitVector w) {k : ℕ} (hk : (4*w) ≤ k) :
     tile x k = 0 := by
   rw [tile,Reduction.pairSum,ite_eq_right]
   unfold Reduction.tileCount
   omega
 
-theorem tile_sum (hw : w = 31) (hx : ∀ i, |x i| ≤ 2^100) :
+theorem tile_sum (hw : w ≤ 60) (hx : ∀ i, |x i| ≤ 2^100) :
     Reduction.block (tile x) = ∑ i, x i :=
   Reduction.sum_order (Gates.cellOrder w) x (by omega) hx
 
-def Column (work : Buffer) (M : Mem) (j : ℕ) (x : Gates.DigitVector w) :=
-  ∀ k < 124, available work M (349184+(124*j+k)) (tile x k)
+def Column (base : ℕ) (work : Buffer) (M : Mem) (j : ℕ) (x : Gates.DigitVector w) :=
+  ∀ k < (4*w), available work M (pitch base w+((4*w)*j+k)) (tile x k)
 
-theorem Column.reduce (hw : w = 31) {work : Buffer} {M : Mem} {j : ℕ} (h : Column work M j x)
+theorem Column.reduce (hw : w ≤ 60) {work : Buffer} {M : Mem} {j : ℕ} (h : Column base work M j x)
     (hx : ∀ i, |x i| ≤ 2^100) :
-    ∃ a : ℕ → ℤ, (∀ k < 124, available work M (349184+(124*j+k)) (a k)) ∧
-      (∀ k, 124 ≤ k → a k = 0) ∧ (∀ k, |a k| ≤ 2^108) ∧ Reduction.block a = ∑ i, x i :=
-  ⟨tile x,h,fun _ => tile_zero hw x,fun _ => Reduction.partial_bound (fun _ => hx _) _,tile_sum hw hx⟩
+    ∃ a : ℕ → ℤ, (∀ k < (4*w), available work M (pitch base w+((4*w)*j+k)) (a k)) ∧
+      (∀ k, (4*w) ≤ k → a k = 0) ∧ (∀ k, |a k| ≤ 2^108) ∧ Reduction.block a = ∑ i, x i :=
+  ⟨tile x,h,fun _ => tile_zero x,fun _ => Reduction.partial_bound (fun _ => hx _) _,tile_sum hw hx⟩
 
 end
 

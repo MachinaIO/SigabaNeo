@@ -43,14 +43,15 @@ leaves holds the image `Xᵀ p` and 124 partials whose reduction is the
 squared norm of that image. -/
 theorem norm {w : ℕ} {pub : Public w} {t : Secret w} {p : Generated.Coordinates w}
     (hw : w = 31) (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2)
-    (h : NormV.Input draw work heap x) (hx : x.ofProducts t p) :
+    (h : NormV.Input 2 31 draw work heap x) (hx : x.ofProducts t p) :
     ∃ d, decodeEntry norm_vArt = some d ∧
-      ∃ z, Result ((NormV.launch draw work heap).prog d) z ∧
+      ∃ z, Result ((NormV.launch 31 draw work heap).prog d) z ∧
       (∀ i : Fin (w*1024), available draw z.mem (85760+i.val)
         (((flatFin (rowX t))ᵀ *ᵥ p) (Gates.cellOrder w i))) ∧
       ∃ parts : ℕ → ℤ, (∀ k < 124, available work z.mem (349184+k) (parts k)) ∧
         (∀ k, 124 ≤ k → parts k = 0) ∧ (∀ k, |parts k| ≤ 2^108) ∧
         (data parts).total = ∑ i, (Refill.image t p i) ^ 2 := by
+  subst w
   have hm := Lifting.image_bound gen hp
   have eq := NormV.image gen hp hx
   obtain ⟨z,go⟩ := NormV.execute h
@@ -58,13 +59,13 @@ theorem norm {w : ℕ} {pub : Public w} {t : Secret w} {p : Generated.Coordinate
   · intro i
     rw [← eq i]
     exact NormV.values go (by omega)
-  have hc := NormV.column hw h hm eq go
-  obtain ⟨parts,valid,pad,bd,total⟩ := hc.reduce hw (by
+  have hc := NormV.column h hm eq go
+  obtain ⟨parts,valid,pad,bd,total⟩ := hc.reduce gen.digits (by
     intro i
     rw [abs_mul]
     exact (mul_le_mul (hm i) (hm i) (abs_nonneg _) (by norm_num)).trans
       (by rw [show Decision.shift 2 = 0 from rfl]; norm_num))
-  refine ⟨parts,by simpa only [Nat.mul_zero,Nat.zero_add] using valid,pad,bd,?_⟩
+  refine ⟨parts,by simpa only [Nat.mul_zero,Nat.zero_add] using! valid,pad,bd,?_⟩
   rw [DecisionFirst.total_eq pad]
   simpa only [pow_two] using total
 
@@ -116,7 +117,7 @@ theorem Next.prepared (gen : Generated 2 pub t)
 
 def Tested (t : Secret 31) (r : Run.Proposal 2 31) (p : Generated.Coordinates 31)
     (src : White.Entry.Params) (white : Mem) (draw work : Buffer) (heap : List Alloc) (post : Post) :=
-  ∃ z, Result (NormV.machine draw work heap) z ∧
+  ∃ z, Result (NormV.machine 2 31 draw work heap) z ∧
     DecisionLoop.Stored t p draw z.mem ∧
     ∃ parts : ℕ → ℤ, (∀ k < 124, available work z.mem (349184+k) (parts k)) ∧
       (data parts).total = ∑ i, (Refill.image t p i) ^ 2 ∧
@@ -129,7 +130,7 @@ theorem decides (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2)
     (tail : Tail src r)
     (flag : (src.draw.initialized white 4 drawStatus 0 ∧ Run.white gen r.1 = some p) ∨
             (src.draw.initialized white 4 drawStatus 1 ∧ Run.white gen r.1 = none))
-    (h : NormV.Input draw work heap x) (hx : x.ofProducts t p)
+    (h : NormV.Input 2 31 draw work heap x) (hx : x.ofProducts t p)
     {post : Post} (consume : ∀ flag, Retry.Matched (Run.proposal gen r) p flag → Notified post flag) :
     Tested t r p src white draw work heap post := by
   obtain ⟨d,dec,z,done,img,parts,arrived,-,-,total⟩ := norm rfl gen hp h hx

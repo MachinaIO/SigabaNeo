@@ -44,7 +44,7 @@ def Chain (t : Secret 31) (p : Generated.Coordinates 31) (v : ℤ) (a : Request)
     ℕ → ℕ → Buffer → Buffer → Mem → Buffer → Mem → Prop
   | 0, _, draw, _, N, _, _ => post draw N 5
   | n+1, j, draw, work, N, prev, K =>
-      RefineProduct.Forward t prev K fun next Y =>
+      RefineProduct.Forward 2 t prev K fun next Y =>
         Compare t p v a j src M draw work N next Y fun b w Z flag =>
           if flag = 5 then Chain t p v a src M post n (j+1) b w Z next Y
           else post b Z flag
@@ -53,7 +53,7 @@ theorem chain (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2)
     (image : Stored t p src M) {post : Post} (n : ℕ) (limit : j+n = 224)
     (tie : answers t p f a j = none) (valid : Valid t p f.total a j)
     (resume : Resumes t p f.total a j draw work N)
-    (planes : Digits.Represents prev K (Refill.planes 2 t p j) bits)
+    (planes : Digits.Represents 2 prev K (Refill.planes 2 t p j) bits)
     (notify : Notified post (poll (status (answers t p f a)) j n)) :
     Chain t p f.total a src M post n j draw work N prev K := by
   induction n generalizing j draw work N prev K bits with
@@ -81,11 +81,11 @@ theorem chain (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2)
 def Begin (t : Secret 31) (p : Generated.Coordinates 31) (v : ℤ) (a : Request)
     (src : Buffer) (M : Mem) (draw work : Buffer) (N : Mem) (post : Post) :=
   ∀ (x y : Buffer) (heap : List Alloc),
-    (Digits.Init.launch x y heap).Admits init_digits_kernel →
+    (Digits.Init.launch 31 x y heap).Admits init_digits_kernel →
     x.Fits heap (16*(85760+31744)) → y.Fits heap (4*698368) →
     x.addr % 16 = 0 → x.slot ≠ y.slot →
-    src.Feeds M x (Digits.Init.machine x y heap).init 8 (2*31744) (2*85760) (2*85760) →
-    ∃ z, Result (Digits.Init.machine x y heap) z ∧
+    src.Feeds M x (Digits.Init.machine 2 31 x y heap).init 8 (2*31744) (2*85760) (2*85760) →
+    ∃ z, Result (Digits.Init.machine 2 31 x y heap) z ∧
       Chain t p v a src M post 224 0 draw work N y z.mem
 
 /-- The status from the first grid determines whether to initialize.
@@ -111,10 +111,8 @@ theorem live (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2)
   · rename_i refineNow
     have tie : f.answer a = none := (status_refine _).mp refineNow
     intro x y heap' admit source target aligned apart feed
-    obtain ⟨k,decoded,r,init,rep⟩ :=
+    obtain ⟨r,init,rep⟩ :=
       Digits.Init.step gen hp admit source target aligned apart image feed
-    rw [init_digits_ptx_decoded,Option.some.injEq] at decoded
-    subst k
     have resume : Resumes t p f.total a 0 draw work z.mem := fun _ _ _ _ =>
       first_resume tie word saved
     exact ⟨r,init,chain gen hp image 224 rfl tie (start gen hp ht hr tie) resume rep notify⟩

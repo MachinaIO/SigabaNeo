@@ -33,11 +33,11 @@ variable {pub : Public 31} {t : Secret 31} {x : Generated.Coordinates 31}
 def Norm (t : Secret 31) (r : Run.Proposal 2 31) (x : Generated.Coordinates 31)
     (src : White.Entry.Params) (W : Mem) (lo hi : Buffer) (M : Mem) (post : DecisionLoop.Post) : Prop :=
   ∀ (draw work : Buffer) (heap : List Alloc),
-    (NormV.launch draw work heap).Admits norm_v_kernel →
+    (NormV.launch 31 draw work heap).Admits norm_v_kernel →
     draw.Fits heap (16*(85760+31744)) → work.Fits heap (16*(349184+124)) →
     draw.addr%16 = 0 → draw.slot ≠ work.slot →
-    lo.Feeds M work (NormV.machine draw work heap).init 4 31744 0 698368 →
-    hi.Feeds M work (NormV.machine draw work heap).init 4 31744 0 1047552 →
+    lo.Feeds M work (NormV.machine 2 31 draw work heap).init 4 31744 0 698368 →
+    hi.Feeds M work (NormV.machine 2 31 draw work heap).init 4 31744 0 1047552 →
     ProposalDecision.Tested t r x src W draw work heap post
 
 /-- The conjugate product reads the first 136 rows of the proposal and

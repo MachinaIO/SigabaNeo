@@ -109,6 +109,7 @@ private theorem ofInt_bound {w : ℕ} (hw : w ≤ 64) (x : ℤ) : ofInt w x < 2^
   omega
 
 def eval : AluOp → List UInt64 → Option UInt64
+  | .setp .eq 32 false, [x,y] => some (if x.toNat % 2^32 = y.toNat % 2^32 then 1 else 0)
   | .setp .lt 32 false, [x,y] => some (if x.toNat % 2^32 < y.toNat % 2^32 then 1 else 0)
   | .setp .gt 32 false, [x,y] => some (if y.toNat % 2^32 < x.toNat % 2^32 then 1 else 0)
   | .setp .eq 16 true, [x,y] => some (if x.toNat % 2^16 = y.toNat % 2^16 then 1 else 0)
@@ -148,6 +149,12 @@ theorem eval_ok {o : AluOp} {xs : List UInt64} {v : UInt64} (h : eval o xs = som
       xs.length = o.arity := by
   unfold eval at h
   split at h
+  · rename_i x y
+    cases h
+    refine ⟨?_,rfl,rfl⟩
+    simp only [List.map_cons, List.map_nil, AluOp.apply, Cmp.on, Bool.false_eq_true,
+      ↓reduceIte, Cmp.test, beq_iff_eq, Nat.cast_inj]
+    split <;> rfl
   · rename_i x y
     cases h
     refine ⟨?_,rfl,rfl⟩

@@ -1075,6 +1075,16 @@
             "decision_refill",
             "gadget",
             "finish"
+          ],
+          "variants": [
+            {"entry": "init_digits", "stem": "init_digits_s1", "base": 3, "digits": 31},
+            {"entry": "init_digits", "stem": "init_digits_s8", "base": 257, "digits": 31},
+            {"entry": "init_digits", "stem": "init_digits_s9", "base": 513, "digits": 31},
+            {"entry": "init_digits", "stem": "init_digits_s10", "base": 1025, "digits": 31},
+            {"entry": "init_digits", "stem": "init_digits_s16", "base": 65537, "digits": 31},
+            {"entry": "init_digits", "stem": "init_digits_s17", "base": 131073, "digits": 31},
+            {"entry": "init_digits", "stem": "init_digits_s24", "base": 16777217, "digits": 31},
+            {"entry": "init_digits", "stem": "init_digits_s25", "base": 33554433, "digits": 31}
           ]
         }
       },

@@ -12,27 +12,27 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
 
-structure Stores (e : Env Reg Loc) (N : Mem) (p : Buffer) (i : ℕ)
+structure Stores (start : ℕ) (e : Env Reg Loc) (N : Mem) (p : Buffer) (i : ℕ)
     (v : ℤ) (a b : UInt64) : Prop where
-  first : Store e N (.sp .global) 8 a.toNat (u (lo v)).toNat (p.field 8 (2*(349184+i)))
-  second : Store e N (.sp .global) 8 b.toNat (u (hi v)).toNat (p.field 8 (2*(349184+i)+1))
+  first : Store e N (.sp .global) 8 a.toNat (u (lo v)).toNat (p.field 8 (2*(start+i)))
+  second : Store e N (.sp .global) 8 b.toNat (u (hi v)).toNat (p.field 8 (2*(start+i)+1))
 
-variable {p : Buffer} {N : Mem} {v : Terms}
+variable {start : ℕ} {p : Buffer} {N : Mem} {v : Terms}
 
 theorem stores {x y n i : ℕ} {d : KDecoded} {args : List ℕ} {heap : List Alloc}
     (hp : p.Fits heap n) (ha : (grid x y args heap).Admits d)
     (hd : (d.vars 0).vars.filter (·.space == .global) = [])
-    (values : backed p N (sums v)) (hl : 16*(349184+i+1) ≤ n)
+    (values : backed p N (sums start v)) (hl : 16*(start+i+1) ≤ n)
     (t : Threads x y) (addr : UInt64) (eq : addr = addPtr p.addr (16*i)) :
-    Stores (((grid x y args heap).prog d).env t) N p i (chunks v i)
-      (addr+5586944) (addr+5586952) := by
-  have a := values.store (i := 2*(349184+i)) hp ha hd (by omega) t
-  have b := values.store (i := 2*(349184+i)+1) hp ha hd (by omega) t
-  rw [sums,halves_low,show 8*(2*(349184+i)) = 16*i+5586944 by omega,
-    addPtr,show u (16*i+5586944) = u (16*i)+u 5586944 from UInt64.ofNat_add _ _,← UInt64.add_assoc] at a
-  rw [sums,halves_high,show 8*(2*(349184+i)+1) = 16*i+5586952 by omega,
-    addPtr,show u (16*i+5586952) = u (16*i)+u 5586952 from UInt64.ofNat_add _ _,← UInt64.add_assoc] at b
-  rw [eq]
+    Stores start (((grid x y args heap).prog d).env t) N p i (chunks v i)
+      (off addr (16*start)) (off addr (16*start+8)) := by
+  have a := values.store (i := 2*(start+i)) hp ha hd (by omega) t
+  have b := values.store (i := 2*(start+i)+1) hp ha hd (by omega) t
+  rw [sums,halves_low,show 8*(2*(start+i)) = 16*i+(16*start) by omega,
+    addPtr,show u (16*i+(16*start)) = u (16*i)+u (16*start) from UInt64.ofNat_add _ _,← UInt64.add_assoc] at a
+  rw [sums,halves_high,show 8*(2*(start+i)+1) = 16*i+(16*start+8) by omega,
+    addPtr,show u (16*i+(16*start+8)) = u (16*i)+u (16*start+8) from UInt64.ofNat_add _ _,← UInt64.add_assoc] at b
+  rw [eq,off_eq,off_eq]
   constructor
   · rw [word_lo]
     exact a

@@ -37,18 +37,18 @@ def Stored (t : Secret 31) (p : Generated.Coordinates 31) (src : Buffer) (M : Me
 Only the row bound is supplied by the prepared key. -/
 structure Placement (d : Site) (dot : List Alloc) (row : ℕ)
     (src : Buffer) (M : Mem) (draw work : Buffer) (N : Mem) (prev : Buffer) (K : Mem) : Prop where
-  admit : (Dot.launch d.draw d.work dot).Admits dot_kernel
+  admit : (Dot.launch 31 d.draw d.work dot).Admits dot_kernel
   proposal : d.draw.Fits dot (16*(85760+31744))
   target : d.work.Fits dot (16*(349184+1364))
   aligned : d.draw.addr % 16 = 0
   apart : d.draw.slot ≠ d.work.slot
   distinct : d.key.slot ≠ d.work.slot
-  feed : src.Feeds M d.draw (Dot.machine d.draw d.work dot).init 8 (2*31744) (2*85760) (2*85760)
-  digits : prev.Feeds K d.work (Dot.machine d.draw d.work dot).init 4 698368 0 0
-  flag : draw.Feeds N d.draw (Dot.machine d.draw d.work dot).init 4 1 drawStatus drawStatus
-  coin : work.Feeds N d.work (Dot.machine d.draw d.work dot).init 8 3 coinIndex coinIndex
-  sums : work.Feeds N d.work (Dot.machine d.draw d.work dot).init 4 19 sumIndex sumIndex
-  bound : d.key.initialized (Dot.machine d.draw d.work dot).init 8 rowIndex row
+  feed : src.Feeds M d.draw (Dot.machine 2 31 d.draw d.work dot).init 8 (2*31744) (2*85760) (2*85760)
+  digits : prev.Feeds K d.work (Dot.machine 2 31 d.draw d.work dot).init 4 698368 0 0
+  flag : draw.Feeds N d.draw (Dot.machine 2 31 d.draw d.work dot).init 4 1 drawStatus drawStatus
+  coin : work.Feeds N d.work (Dot.machine 2 31 d.draw d.work dot).init 8 3 coinIndex coinIndex
+  sums : work.Feeds N d.work (Dot.machine 2 31 d.draw d.work dot).init 4 19 sumIndex sumIndex
+  bound : d.key.initialized (Dot.machine 2 31 d.draw d.work dot).init 8 rowIndex row
 
 /-- Invariant just before the dot grid. The decision launch will replace
 the partials. The accumulator and the tail are those saved last time. -/
@@ -81,7 +81,7 @@ def Compare (t : Secret 31) (p : Generated.Coordinates 31) (v : ℤ) (a : Reques
     (src : Buffer) (M : Mem) (draw work : Buffer) (N : Mem) (prev : Buffer) (K : Mem)
     (post : Continue) :=
   ∀ (d : Site) (dot : List Alloc), Placement d dot a.row src M draw work N prev K →
-    ∃ z, Result (Dot.machine d.draw d.work dot) z ∧
+    ∃ z, Result (Dot.machine 2 31 d.draw d.work dot) z ∧
       (Refill.Carries d.key d.draw d.work z.mem
         (Refill.machine d.key d.draw d.work (j+1) d.heap).init →
       Refill.Launch d.key d.draw d.work (j+1) d.heap →
@@ -93,7 +93,7 @@ def Compare (t : Secret 31) (p : Generated.Coordinates 31) (v : ℤ) (a : Reques
 theorem compare (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2)
     (image : Stored t p src M) (valid : Valid t p f.total a j)
     (resume : Resumes t p f.total a j draw work N)
-    (digits : Digits.Represents prev K (Refill.planes 2 t p (j+1)) bits)
+    (digits : Digits.Represents 2 prev K (Refill.planes 2 t p (j+1)) bits)
     {post : Continue}
     (consume : ∀ (b w : Buffer) (Y : Mem),
       b.initialized Y 4 drawStatus (status (answers t p f a) (j+1)) →
@@ -104,7 +104,7 @@ theorem compare (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2)
   intro d dot h
   have saved := resume _ _ _ _ h.flag h.coin h.sums h.bound
   obtain ⟨x,input,hx,ha⟩ :=
-    Dot.received h.admit h.proposal h.target h.aligned h.apart image h.feed digits h.digits
+    Dot.received (base := 2) (by decide : 31 ≤ 60) h.admit h.proposal h.target h.aligned h.apart image h.feed digits h.digits
   obtain ⟨k,dec,z,done,-,-,next⟩ :=
     Refill.fromDot gen hp rfl input hx ha h.distinct valid.model valid.small saved
   rw [dot_ptx_decoded,Option.some.injEq] at dec

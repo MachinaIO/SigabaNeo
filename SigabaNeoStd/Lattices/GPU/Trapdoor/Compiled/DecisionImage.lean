@@ -69,7 +69,7 @@ theorem total_eq {parts : ℕ → ℤ} (pad : ∀ k, 124 ≤ k → parts k = 0) 
 
 /-- Both launches for an active proposal. In particular, the second
 launch is not given an assumption about the value of the squared norm. -/
-theorem fromImage {x : NormV.Data} (hw : w = 31) (h : NormV.Input draw work heap x)
+theorem fromImage {x : NormV.Data} (hw : w = 31) (h : NormV.Input 2 31 draw work heap x)
     (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2) (hx : x.ofProducts t p)
     (ok : a.status = 0) (hr : a.row = rowBound (flatFin (rowX t)))
     {setup : Gates.Prepared C w} {coin : Word C 192}
@@ -78,7 +78,7 @@ theorem fromImage {x : NormV.Data} (hw : w = 31) (h : NormV.Input draw work heap
     (hd : aux.bits r = Gates.tiles auxTable finProdFinEquiv (Gates.keyLimb 1811939329 t))
     (hy : y.bits r = Gates.rowBits finSumFinEquiv p)
     (hz : setup.bits r = Gates.preparedBits t) (hc : (coin.bits r).toNat = a.coin.val) :
-    ∃ d, decodeEntry norm_vArt = some d ∧ ∃ z, Result ((NormV.launch draw work heap).prog d) z ∧
+    ∃ d, decodeEntry norm_vArt = some d ∧ ∃ z, Result ((NormV.launch 31 draw work heap).prog d) z ∧
     ∃ parts : ℕ → ℤ, (∀ i < 124, available work z.mem (349184+i) (parts i)) ∧
     ∀ next, carries work z.mem (machine key draw work coins next).init →
       Access key draw work coins next 0 → Controls key draw work coins next a →

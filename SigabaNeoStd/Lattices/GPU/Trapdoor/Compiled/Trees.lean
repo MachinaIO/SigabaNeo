@@ -1,6 +1,6 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Tree
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecodeDot
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecodeNormV
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DotKernel
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.NormVKernel
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecodeDecisionFirst
 
 /-!
@@ -18,8 +18,8 @@ open PtxSym.Block.Warp
 
 namespace Dot
 
-theorem first (tid a b c : Value) :
-    Tree dot_kernel.body [(9,tid),(8,a),(12,b),(16,c)] (pair 132 145 149)
+theorem first (base w : ℕ) (tid a b c : Value) :
+    Tree (kernel base w).body [(9,tid),(8,a),(12,b),(16,c)] (pair 132 145 149)
       [pair 30 34 33,
        pair 53 53 58 (constants 37 38 40),
        pair 73 77 81 (constants 37 38 40),
@@ -27,8 +27,8 @@ theorem first (tid a b c : Value) :
        pair 112 122 126 (constants 37 38 40)] := by
   exact ⟨ptx_tree_round,ptx_tree_round,ptx_tree_round,ptx_tree_round,ptx_tree_round,trivial⟩
 
-theorem second (tid a b c : Value) :
-    Tree dot_kernel.body [(9,tid),(8,a),(12,b),(16,c)] (pair 215 160 161)
+theorem second (base w : ℕ) (tid a b c : Value) :
+    Tree (kernel base w).body [(9,tid),(8,a),(12,b),(16,c)] (pair 215 160 161)
       [pair 153 163 164,
        pair 176 186 190 (constants 170 171 173),
        pair 195 208 212 (constants 170 171 173)] := by
@@ -38,8 +38,8 @@ end Dot
 
 namespace NormV
 
-theorem first (tid a : Value) :
-    Tree norm_v_kernel.body [(8,tid),(1,a)] (pair 136 146 150)
+theorem first (base w : ℕ) (tid a : Value) :
+    Tree (kernel base w).body [(8,tid),(1,a)] (pair 136 146 150)
       [pair 34 35 34,
        pair 57 54 59 (constants 38 39 41),
        pair 77 78 82 (constants 38 39 41),
@@ -47,8 +47,8 @@ theorem first (tid a : Value) :
        pair 116 123 127 (constants 38 39 41)] := by
   exact ⟨ptx_tree_round,ptx_tree_round,ptx_tree_round,ptx_tree_round,ptx_tree_round,trivial⟩
 
-theorem second (tid a : Value) :
-    Tree norm_v_kernel.body [(8,tid),(1,a)] (pair 219 161 162)
+theorem second (base w : ℕ) (tid a : Value) :
+    Tree (kernel base w).body [(8,tid),(1,a)] (pair 219 161 162)
       [pair 157 164 165,
        pair 180 187 191 (constants 171 172 174),
        pair 199 209 213 (constants 171 172 174)] := by

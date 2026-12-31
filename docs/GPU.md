@@ -134,7 +134,10 @@ composes the specialized launches at every supported radix and digit count.
 Use `check_mp12_gpu.py --certify-key BASE DIGITS` to match a fresh sm_89
 build to those programs. The [preimage proof](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/Sampler.lean)
 composes the decoded sm_89 launches for base 2 and 31 digits, including
-status-driven retries, refinements and exhaustion.
+status-driven retries, refinements and exhaustion. Within that sequence,
+the [digit updates](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/RefineProduct.lean)
+and [inner product](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/DotInner.lean)
+are proved for every supported radix and digit count.
 The [Fixed key generator](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Key.lean)
 has a `Hardware.Agreement` proof and a joint law for the decoded keys and
 failure. The [Fixed preimage circuit](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Preimage.lean)

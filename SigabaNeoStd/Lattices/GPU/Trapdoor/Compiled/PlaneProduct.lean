@@ -25,21 +25,25 @@ set_option maxHeartbeats 1800000
 open Cslib SigabaNeo.Lattices.Trapdoor.MP12 Profile Transform
 open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
 
+open WorkLayout
+
 noncomputable section
 
+variable {base w : ℕ}
+
 /-- The polynomials of a digit plane modulo `q`, as the forward transforms load them. -/
-abbrev stored (q : ℕ) (a : ℕ → Gates.DigitVector 31) (l : ℕ) :
-    Fin 31 → Negacyclic (ZMod q) 1024 :=
-  readMod (ι := Fin 31) (N := 1024) q (Planes.residues a l q)
+abbrev stored (q : ℕ) (a : ℕ → Gates.DigitVector w) (l : ℕ) :
+    Fin w → Negacyclic (ZMod q) 1024 :=
+  readMod (ι := Fin w) (N := 1024) q (Planes.residues a l q)
 
 /-- The plane limb of a physical cell is a coefficient of the restored product row. -/
 private theorem cell {q : ℕ} [Fact q.Prime] (tab : Table q)
-    (cache : Fin 31 → Fin 31 → Fin 1024 → ZMod q) (v : Gates.DigitVector 31)
-    (i : Fin (31*1024)) :
-    planeLimb tab cache v (Gates.cellOrder 31 i) =
+    (cache : Fin w → Fin w → Fin 1024 → ZMod q) (v : Gates.DigitVector w)
+    (i : Fin (w*1024)) :
+    planeLimb tab cache v (Gates.cellOrder w i) =
       ((tab.restore fun s ↦ Table.inner
         (fun c ↦ cache ⟨i.val/1024,by omega⟩ c s)
-        (fun c ↦ tab.transform (readMod (ι := Fin 31) (N := 1024) q v c) s) 0).coeffs
+        (fun c ↦ tab.transform (readMod (ι := Fin w) (N := 1024) q v c) s) 0).coeffs
           ⟨i.val%1024,Nat.mod_lt _ (by decide)⟩).val := by
   simp only [planeLimb,limbAt,coeffOrder,Gates.cellOrder,Function.comp_apply,
     Equiv.trans_apply,Equiv.symm_apply_apply,flatVec]
@@ -47,36 +51,36 @@ private theorem cell {q : ℕ} [Fact q.Prime] (tab : Table q)
 
 /-- A plane limb is a canonical residue. -/
 private theorem limb_lt {q : ℕ} [Fact q.Prime] (tab : Table q)
-    (cache : Fin 31 → Fin 31 → Fin 1024 → ZMod q) (v : Gates.DigitVector 31) (i) :
+    (cache : Fin w → Fin w → Fin 1024 → ZMod q) (v : Gates.DigitVector w) (i) :
     planeLimb tab cache v i < q := by
   unfold planeLimb limbAt
   exact ZMod.val_lt _
 
 /-- The product grid and then the inverse transform grid store both limbs of the Gram
 product of every digit plane at the addresses of the digit kernels. -/
-theorem planes (b : Product.Batch 31 31 11 2) (h : b.Ready) (op : b.op = .direct)
+theorem planes (b : Product.Batch w w 11 2) (h : b.Ready) (op : b.op = .direct)
     (opR : b.opR = .direct) (acc : b.acc = false)
-    {t : Secret 31} {a : ℕ → Gates.DigitVector 31}
+    {t : Secret w} {a : ℕ → Gates.DigitVector w}
     (hG₀ : MatrixWords (b.left.buf 0) b.job.prog.init (gramSlot t))
     (hG₁ : MatrixWords (b.left.buf 1) b.job.prog.init (auxiliary t))
-    (hP₀ : ∀ (i : Fin 31) (l : Fin 11) (k : Fin 1024),
+    (hP₀ : ∀ (i : Fin w) (l : Fin 11) (k : Fin 1024),
       (b.right.buf 0).initialized b.job.prog.init 4 ((i.val*11+l.val)*1024+k.val)
         (mainTable.transform (stored 2013265921 a l.val i) k).val)
-    (hP₁ : ∀ (i : Fin 31) (l : Fin 11) (k : Fin 1024),
+    (hP₁ : ∀ (i : Fin w) (l : Fin 11) (k : Fin 1024),
       (b.right.buf 1).initialized b.job.prog.init 4 ((i.val*11+l.val)*1024+k.val)
         (auxTable.transform (stored 1811939329 a l.val i) k).val) :
-    Maximum.Executes b.job.prog b.job.visible (fun z => ∀ n : Ntt.Pair 341,
+    Maximum.Executes b.job.prog b.job.visible (fun z => ∀ n : Ntt.Pair (w*11),
       n.Ready false →
-      (b.dst.buf 0).Feeds z.mem n.lo.src (n.start false) 4 (341*1024) 0 0 →
-      (b.dst.buf 1).Feeds z.mem n.hi.src (n.start false) 4 (341*1024) 0 0 →
-      ∃ s, Result (Ntt.machine 341 2 n.packed n.heap false) s ∧
-        ∀ (i : Fin (31*1024)) (j : Fin 11),
+      (b.dst.buf 0).Feeds z.mem n.lo.src (n.start false) 4 ((w*11)*1024) 0 0 →
+      (b.dst.buf 1).Feeds z.mem n.hi.src (n.start false) 4 ((w*11)*1024) 0 0 →
+      ∃ s, Result (Ntt.machine (w*11) 2 n.packed n.heap false) s ∧
+        ∀ (i : Fin (w*1024)) (j : Fin 11),
           n.lo.dst.initialized s.mem 4 (Digits.address i.val j.val)
             (planeLimb mainTable (gramSlot t) (Planes.residues a j.val 2013265921)
-              (Gates.cellOrder 31 i)) ∧
+              (Gates.cellOrder w i)) ∧
           n.hi.dst.initialized s.mem 4 (Digits.address i.val j.val)
             (planeLimb auxTable (auxiliary t) (Planes.residues a j.val 1811939329)
-              (Gates.cellOrder 31 i))) := by
+              (Gates.cellOrder w i))) := by
   refine (b.pair h (fun j i k => gramSlot t j i k) (fun j i k => auxiliary t j i k)
     (fun i l k => mainTable.transform (stored 2013265921 a l.val i) k)
     (fun i l k => auxTable.transform (stored 1811939329 a l.val i) k)
@@ -97,9 +101,9 @@ theorem planes (b : Product.Batch 31 31 11 2) (h : b.Ready) (op : b.op = .direct
     exact absurd on Bool.false_ne_true
   rintro z ⟨lo,hi⟩ n ready feedLo feedHi
   simp only [acc,Bool.false_eq_true,↓reduceIte] at lo hi
-  have row (m : Fin 341) : m.val/11 < 31 := by omega
-  have digit (m : Fin 341) : m.val%11 < 11 := Nat.mod_lt _ (by decide)
-  have word (m : Fin 341) (k : Fin 1024) :
+  have row (m : Fin (w*11)) : m.val/11 < w := by omega
+  have digit (m : Fin (w*11)) : m.val%11 < 11 := Nat.mod_lt _ (by decide)
+  have word (m : Fin (w*11)) (k : Fin 1024) :
       (m.val/11*11+m.val%11)*1024+k.val = m.val*1024+k.val := by omega
   obtain ⟨s,run,outLo,outHi⟩ := n.inverse ready
     (fun m k => Table.inner (fun c ↦ gramSlot t ⟨m.val/11,row m⟩ c k)
@@ -127,40 +131,40 @@ theorem planes (b : Product.Batch 31 31 11 2) (h : b.Ready) (op : b.op = .direct
 /-- The two limbs of the products, seen at the offsets of the work area that
 `advance_kernel` reads, are an input of that launch whose data are the Gram products of
 the planes. No value is assumed beyond the words that the inverse transform grid left. -/
-theorem advance {t : Secret 31} {a : ℕ → Gates.DigitVector 31} {lo hi work : Buffer}
+theorem advance (hw : w ≤ 60) {t : Secret w} {a : ℕ → Gates.DigitVector w} {lo hi work : Buffer}
     {heap : List Alloc} {M : Mem}
-    (out : ∀ (i : Fin (31*1024)) (j : Fin 11),
+    (out : ∀ (i : Fin (w*1024)) (j : Fin 11),
       lo.initialized M 4 (Digits.address i.val j.val)
         (planeLimb mainTable (gramSlot t) (Planes.residues a j.val 2013265921)
-          (Gates.cellOrder 31 i)) ∧
+          (Gates.cellOrder w i)) ∧
       hi.initialized M 4 (Digits.address i.val j.val)
         (planeLimb auxTable (auxiliary t) (Planes.residues a j.val 1811939329)
-          (Gates.cellOrder 31 i)))
-    (admit : (Digits.Advance.launch work heap).Admits advance_kernel)
-    (fits : work.Fits heap (4*1396736))
-    (feedLo : lo.Feeds M work (Digits.Advance.machine work heap).init 4 349184 0 698368)
-    (feedHi : hi.Feeds M work (Digits.Advance.machine work heap).init 4 349184 0 1047552) :
-    ∃ f, Digits.Advance.Input work heap f ∧ f.ofGram t a := by
+          (Gates.cellOrder w i)))
+    (admit : (Digits.Advance.launch w work heap).Admits (Digits.Advance.kernel base w))
+    (fits : work.Fits heap (4*(4*pitch base w)))
+    (feedLo : lo.Feeds M work (Digits.Advance.machine base w work heap).init 4 (w*11264) 0 (2*pitch base w))
+    (feedHi : hi.Feeds M work (Digits.Advance.machine base w work heap).init 4 (w*11264) 0 (3*pitch base w)) :
+    ∃ f, Digits.Advance.Input base w work heap f ∧ f.ofGram t a := by
   let f : Digits.Advance.Products :=
-    { main := fun i j => if h : i < 31*1024 then
+    { main := fun i j => if h : i < w*1024 then
         ((planeLimb mainTable (gramSlot t) (Planes.residues a j 2013265921)
-          (Gates.cellOrder 31 ⟨i,h⟩) : ℕ) : ZMod 2013265921) else 0
-      aux := fun i j => if h : i < 31*1024 then
+          (Gates.cellOrder w ⟨i,h⟩) : ℕ) : ZMod 2013265921) else 0
+      aux := fun i j => if h : i < w*1024 then
         ((planeLimb auxTable (auxiliary t) (Planes.residues a j 1811939329)
-          (Gates.cellOrder 31 ⟨i,h⟩) : ℕ) : ZMod 1811939329) else 0 }
-  have main (i : Fin (31*1024)) (j : ℕ) : (f.main i.val j).val =
+          (Gates.cellOrder w ⟨i,h⟩) : ℕ) : ZMod 1811939329) else 0 }
+  have main (i : Fin (w*1024)) (j : ℕ) : (f.main i.val j).val =
       planeLimb mainTable (gramSlot t) (Planes.residues a j 2013265921)
-        (Gates.cellOrder 31 i) := by
+        (Gates.cellOrder w i) := by
     have e : f.main i.val j = _ := dite_eq_left i.isLt
     rw [e]
     exact ZMod.val_cast_of_lt (limb_lt _ _ _ _)
-  have aux (i : Fin (31*1024)) (j : ℕ) : (f.aux i.val j).val =
+  have aux (i : Fin (w*1024)) (j : ℕ) : (f.aux i.val j).val =
       planeLimb auxTable (auxiliary t) (Planes.residues a j 1811939329)
-        (Gates.cellOrder 31 i) := by
+        (Gates.cellOrder w i) := by
     have e : f.aux i.val j = _ := dite_eq_left i.isLt
     rw [e]
     exact ZMod.val_cast_of_lt (limb_lt _ _ _ _)
-  refine ⟨f,⟨admit,fits,fun i hi j hj => ?_⟩,fun i j _ => ⟨main i j,aux i j⟩⟩
+  refine ⟨f,⟨hw,admit,fits,fun i hi j hj => ?_⟩,fun i j _ => ⟨main i j,aux i j⟩⟩
   have inside := Digits.address_lt hi hj
   have x := feedLo.read inside (by simpa only [Nat.zero_add] using (out ⟨i,hi⟩ ⟨j,hj⟩).1)
   have y := feedHi.read inside (by simpa only [Nat.zero_add] using (out ⟨i,hi⟩ ⟨j,hj⟩).2)

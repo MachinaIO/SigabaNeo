@@ -19,10 +19,10 @@ namespace Dot
 def ports : Ports :=
   ⟨9,pair 30 34 33,pair 132 145 149,pair 153 163 164,pair 215 160 161,154,159,162⟩
 
-theorem scatter (a b c : UInt64) : Scatter dot_kernel.body ports [(8,a),(12,b),(16,c)] where
+theorem scatter (base w : ℕ) (a b c : UInt64) : Scatter (kernel base w).body ports [(8,a),(12,b),(16,c)] where
   source := rfl
   sink := rfl
-  tree _ := path (first _ _ _ _)
+  tree _ := path (first base w _ _ _ _)
   test _ _ := ⟨rfl,fun _ _ _ _ => ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩⟩
   branch := rfl
   skip _ _ _ := ⟨rfl,rfl,rfl,rfl,trivial⟩
@@ -30,10 +30,10 @@ theorem scatter (a b c : UInt64) : Scatter dot_kernel.body ports [(8,a),(12,b),(
   save _ _ _ _ _ _ wr := ⟨wr,⟨rfl,rfl,rfl,rfl,trivial⟩⟩
   sync := rfl
 
-theorem gather (a b c : UInt64) : Gather dot_kernel.body ports [(8,a),(12,b),(16,c)] where
+theorem gather (base w : ℕ) (a b c : UInt64) : Gather (kernel base w).body ports [(8,a),(12,b),(16,c)] where
   source := rfl
   sink := rfl
-  tree := path (second _ _ _ _)
+  tree := path (second base w _ _ _ _)
   warp _ := ⟨rfl,fun _ _ _ _ => ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩⟩
   done := rfl
   target _ _ := ⟨rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
@@ -51,10 +51,10 @@ namespace NormV
 def ports : Ports :=
   ⟨8,pair 34 35 34,pair 136 146 150,pair 157 164 165,pair 219 161 162,155,160,163⟩
 
-theorem scatter (a : UInt64) : Scatter norm_v_kernel.body ports [(1,a)] where
+theorem scatter (base w : ℕ) (a : UInt64) : Scatter (kernel base w).body ports [(1,a)] where
   source := rfl
   sink := rfl
-  tree _ := path (first _ _)
+  tree _ := path (first base w _ _)
   test _ _ := ⟨rfl,fun _ _ _ _ => ⟨rfl,rfl,rfl,rfl,rfl,trivial⟩⟩
   branch := rfl
   skip _ _ _ := ⟨rfl,rfl,trivial⟩
@@ -62,10 +62,10 @@ theorem scatter (a : UInt64) : Scatter norm_v_kernel.body ports [(1,a)] where
   save _ _ _ _ _ _ wr := ⟨wr,⟨rfl,rfl,trivial⟩⟩
   sync := rfl
 
-theorem gather (a : UInt64) : Gather norm_v_kernel.body ports [(1,a)] where
+theorem gather (base w : ℕ) (a : UInt64) : Gather (kernel base w).body ports [(1,a)] where
   source := rfl
   sink := rfl
-  tree := path (second _ _)
+  tree := path (second base w _ _)
   warp _ := ⟨rfl,fun _ _ _ _ => ⟨rfl,rfl,rfl,rfl,rfl,trivial⟩⟩
   done := rfl
   target _ _ := ⟨rfl,rfl,rfl,rfl,trivial⟩

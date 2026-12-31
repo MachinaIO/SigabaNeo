@@ -161,9 +161,9 @@ and the untouched bytes outside the write set.
 | 2 / 31 | [lift](Compiled/Products.lean) | Both residues agree with the low proposal component. |
 | 2 / 31 | [norm_v](Compiled/NormVInner.lean) | For the two image products of a generated secret and bounded proposal, the saved coefficients match the 80-bit proposal image. The 124 block sums give the initial circuit inner product after scaling. |
 | 2 / 31 | [decision_first](Compiled/DecisionImage.lean) | The 124 partials from `norm_v` give the acceptance circuit's first status. A tie preserves the three coin words and saves the accumulator and tail for the next round. |
-| 2 / 31 | [init_digits](Compiled/Refine.lean) | A 128-bit load from each image coefficient initializes both arrays of eleven planes. The represented value agrees with the 264-bit circuit register. |
-| 2 / 31 | [advance](Compiled/Refine.lean) | Given the two Gram products, the eleven carry steps and two zero extensions agree with the next circuit register for any refinement round. |
-| 2 / 31 | [dot](Compiled/DotInner.lean) | For a saved image and a represented digit vector, the 11 columns of partial sums give the 352-bit circuit inner product after weighted reduction. |
+| All | [init_digits](Compiled/Refine.lean) | A 128-bit load from each image coefficient initializes both arrays of eleven planes. The represented value agrees with the 264-bit circuit register. |
+| All | [advance](Compiled/Refine.lean) | Given the two Gram products, the eleven carry steps and two zero extensions agree with the next circuit register for any refinement round. |
+| All | [dot](Compiled/DotInner.lean) | For a saved image and a represented digit vector, the 11 columns of partial sums give the 352-bit circuit inner product after weighted reduction. |
 | 2 / 31 | [decision_refill](Compiled/RefillCircuit.lean) | Starting with the saved workspace and the next partial sums, the status and any state for a further refinement match the acceptance circuit. |
 | 2 / 31 | [gadget](Compiled/GadgetCircuit.lean) | For each coefficient, eight lanes sample 31 digits from the residual. The status, digit residues and signed lower rows agree with the circuit, including exhaustion. |
 | 256 / 4 | [combine](Compiled/Products.lean) | The low and high products merge to the cached transform. |
@@ -278,7 +278,14 @@ and multiply used to address norm rows, and the separate subtraction
 programs for residues zero and one. `Keygen.Decoded` identifies the eight
 entries used across the eleven launches. `Keygen.archived` checks the
 committed default images. For a new build, use `--certify-key` below.
-The compiled preimage sequence currently covers the default profile.
+The [refinement product](Compiled/RefineProduct.lean) covers the supported
+radices and widths. Its [workspace pitch](Compiled/WorkLayout.lean)
+accounts for padding when the proposal columns occupy more space than
+the eleven digit planes. The [initialization proof](Compiled/InitDigits.lean)
+handles all 31 shift counts, including windows that cross the 64-bit
+boundary. The [dot grid](Compiled/DotInner.lean) writes four partials
+per digit and plane, and their weighted reduction is the circuit register.
+The full compiled preimage sequence currently covers the default profile.
 Its finite-tape model and circuit proofs cover all supported profiles.
 
 The host control flow and failure clears are modeled in Lean. The CUDA

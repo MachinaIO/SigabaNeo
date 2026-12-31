@@ -17,7 +17,7 @@ def locate (i j : ℕ) :=
   let row := low32 (shrw 32 (u i) 10 * 11 + u j)
   insert32 row (low32 (u i &&& 1023)) 10 22
 
-theorem locate_eq {i j : ℕ} (hi : i < 31744) (hj : j < 11) :
+theorem locate_eq {i j : ℕ} (hi : i < 61440) (hj : j < 11) :
     locate i j = u (Digits.address i j) := by
   have shr : shrw 32 (u i) 10 = u (i/1024) := by
     rw [shrw,toNat_ofNat_lt (by omega),Nat.mod_eq_of_lt (by omega),Nat.shiftRight_eq_div_pow]

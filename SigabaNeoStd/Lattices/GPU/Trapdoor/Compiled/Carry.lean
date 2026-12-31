@@ -17,7 +17,7 @@ namespace Advance
 
 variable {i j : ℕ}
 
-theorem plus {k : ℕ} (hi : i < 31744) (hj : j+k ≤ 11) :
+theorem plus {k : ℕ} (hi : i < 61440) (hj : j+k ≤ 11) :
     low32 (u (address i j) + u (1024*k)) = u (address i (j+k)) := by
   rw [← UInt64.ofNat_add,show address i j + 1024*k = address i (j+k) by unfold address;omega,
     low32_ofNat (by unfold address;omega)]

@@ -10,8 +10,15 @@ open SigabaNeo.Lattices.Trapdoor.MP12
 -- Boundary words in the production sm_89 kernels.
 #guard (Compiled.modQ (2^64-1)).toNat == (2^64-1 : Nat) % 2013265921
 #guard (Compiled.modAux (2^64-1)).toNat == (2^64-1 : Nat) % 1811939329
-#guard Compiled.Digits.Init.eighth (Compiled.Digits.word64 (-1)) == 0xff0000
-#guard Compiled.Digits.Init.ninth (Compiled.Digits.word64 (-1)) == 0xffffff
+#guard Compiled.Digits.Init.piece (-1) 0 8 == 0xff0000
+#guard Compiled.Digits.Init.piece (-1) 0 9 == 0xffffff
+#guard Compiled.Digits.Init.piece (-1) 16 8 == 0xffffff
+#guard Compiled.Digits.Init.lastPiece (2^64) 9 == 0x800000
+#guard Compiled.Digits.Init.negative (2^64) 9 == 1
+#guard Compiled.Digits.Init.lastPiece (-2^62) 30 == 0xffffff
+#guard Compiled.WorkLayout.pitch 3 22 == 242*1024
+#guard Compiled.WorkLayout.pitch 256 4 == 280*1024
+#guard Compiled.WorkLayout.pitch 4294967295 60 == 660*1024
 #guard Compiled.Digits.Advance.merge 0xffffff 0x800 == 0x800fff
 #guard Compiled.Digits.Advance.signed 1823957850997653504 == 1823957850997653504
 #guard Compiled.Digits.Advance.signed 1823957850997653505 == 0 - 1823957850997653504
@@ -24,13 +31,27 @@ open SigabaNeo.Lattices.Trapdoor.MP12
 #guard Compiled.center 2013265920 == (0 - 1)
 #guard Compiled.Lift.reduceWord 0xffffffff 1811939329 == 1811939328
 
+-- Every compiled schedule selects the expected digit window.
+section
+open Compiled
+set_option maxRecDepth 8192
+example : Digits.Init.kernel 3 31 = init_digits_s1_kernel := by rfl
+example : Digits.Init.kernel 257 31 = init_digits_s8_kernel := by rfl
+example : Digits.Init.kernel 513 31 = init_digits_s9_kernel := by rfl
+example : Digits.Init.kernel 1025 31 = init_digits_s10_kernel := by rfl
+example : Digits.Init.kernel 65537 31 = init_digits_s16_kernel := by rfl
+example : Digits.Init.kernel 131073 31 = init_digits_s17_kernel := by rfl
+example : Digits.Init.kernel 16777217 31 = init_digits_s24_kernel := by rfl
+example : Digits.Init.kernel 33554433 31 = init_digits_s25_kernel := by rfl
+end
+
 -- Warp leaders must keep both halves, including a carry across the word boundary.
 #guard Compiled.Sum.halves 17 (fun _ ↦ -2^64+1) 34 == 1
 #guard Compiled.Sum.halves 17 (fun _ ↦ -2^64+1) 35 == 2^64-1
 #guard Reduction.block (fun j ↦ if j = 255 then 2^64-1 else if j = 0 then 2 else 0) == 2^64+1
 #guard Reduction.block (fun j ↦ if j = 225 then -2^80 else if j = 31 then 1 else 0) == 1-2^80
 #guard Compiled.Sum.NormV.Data.image ⟨fun _ ↦ 2013265920,fun _ ↦ 1811939328⟩ 0 == -1
-#guard Compiled.Sum.NormV.Data.terms ⟨fun _ ↦ 2013265920,fun _ ↦ 1811939328⟩ 123 255 == 1
+#guard Compiled.Sum.NormV.Data.terms ⟨fun _ ↦ 2013265920,fun _ ↦ 1811939328⟩ 31 123 255 == 1
 
 section
 open Compiled.Sum.DecisionFirst

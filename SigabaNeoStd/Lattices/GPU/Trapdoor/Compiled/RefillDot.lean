@@ -56,17 +56,18 @@ variable (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b)
 include gen hp
 
 /-- The physical columns left by the dot launch are the partials of round `k`. -/
-theorem Dot.columns (hw : w = 31) {x : Dot.Data} (h : Dot.Input draw work heap x)
+theorem Dot.columns (hw : w = 31) {x : Dot.Data} (h : Dot.Input 2 31 draw work heap x)
     (hx : ∀ i : Fin (w*1024), x.image i.val = image t p (Gates.cellOrder w i))
     {bits : BitVec (264*(w*1024))}
-    (ha : Digits.Represents work (Dot.machine draw work heap).init (planes b t p k) bits)
-    {z : State Dot.Id}
-    (go : Output (Dot.machine draw work heap) (Dot.writes work) (Dot.memory work x) z) :
+    (ha : Digits.Represents 2 work (Dot.machine 2 31 draw work heap).init (planes b t p k) bits)
+    {z : State (Dot.Id 31)}
+    (go : Output (Dot.machine 2 31 draw work heap) (Dot.writes 2 31 work) (Dot.memory 2 31 work x) z) :
     (∀ j < 11, ∀ i < 124, available work z.mem (349184+(124*j+i)) (dotParts b t p k j i)) ∧
-    (∀ j i, 124 ≤ i → dotParts b t p k j i = 0) ∧ ∀ j i, |dotParts b t p k j i| ≤ 2^108 :=
-  ⟨fun _ hj => Dot.column hw h (Gates.image_fits (Lifting.image_bound gen hp)) hx ha go hj,
-    fun _ _ => tile_zero hw _,
-    fun j i => Reduction.partial_bound (fun c => product_le gen hp k j (Gates.cellOrder w c)) i⟩
+    (∀ j i, 124 ≤ i → dotParts b t p k j i = 0) ∧ ∀ j i, |dotParts b t p k j i| ≤ 2^108 := by
+  subst w
+  exact ⟨fun _ hj => Dot.column h (Gates.image_fits (Lifting.image_bound gen hp)) hx ha go hj,
+    fun j i hi => tile_zero (w := 31) (fun c => image t p c * planes b t p k j c) (k := i) hi,
+    fun j i => Reduction.partial_bound (fun c => product_le gen hp k j (Gates.cellOrder 31 c)) i⟩
 
 /-- The eleven shifted reductions are the 352-bit inner product register. -/
 theorem Input.inner (h : Input key draw work k heap f a) (hw : w ≤ 31)
@@ -84,13 +85,13 @@ theorem Input.inner (h : Input key draw work k heap f a) (hw : w ≤ 31)
 previous model `m` may come from `Model.start` or `Model.next`. The
 refill receives its raw input, the model with the new partials, and
 therefore the mathematical accumulator, operand and interval. -/
-theorem fromDot (hw : w = 31) {x : Dot.Data} (h : Dot.Input draw work heap x)
+theorem fromDot (hw : w = 31) {x : Dot.Data} (h : Dot.Input 2 31 draw work heap x)
     (hx : ∀ i : Fin (w*1024), x.image i.val = image t p (Gates.cellOrder w i))
     {bits : BitVec (264*(w*1024))}
-    (ha : Digits.Represents work (Dot.machine draw work heap).init (planes b t p k) bits)
+    (ha : Digits.Represents 2 work (Dot.machine 2 31 draw work heap).init (planes b t p k) bits)
     (distinct : key.slot ≠ work.slot) {g : Data} (m : Model b t p k g a) (acc : g.sum < 2^352)
-    (saved : Resume key draw work (Dot.machine draw work heap).init g.sum g.tail a) :
-    ∃ d, decodeEntry dotArt = some d ∧ ∃ z, Result ((Dot.launch draw work heap).prog d) z ∧
+    (saved : Resume key draw work (Dot.machine 2 31 draw work heap).init g.sum g.tail a) :
+    ∃ d, decodeEntry dotArt = some d ∧ ∃ z, Result ((Dot.launch 31 draw work heap).prog d) z ∧
     Resume key draw work z.mem g.sum g.tail a ∧
     (∀ j < 11, ∀ i < 124, available work z.mem (349184+(124*j+i)) (dotParts b t p k j i)) ∧
     ∀ next, Carries key draw work z.mem (machine key draw work k next).init →

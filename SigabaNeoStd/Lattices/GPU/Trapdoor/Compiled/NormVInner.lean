@@ -19,7 +19,7 @@ set_option maxHeartbeats 665000
 open Cslib SigabaNeo.Lattices.Trapdoor.MP12 Profile
 open SigabaNeo.Fixed.Unsigned (Context)
 open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile _root_.Matrix
-open Transform
+open Transform WorkLayout
 
 noncomputable section
 
@@ -39,32 +39,32 @@ theorem image (h : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2)
   rw [firstImage_eq]
   exact Lifting.first_kept (Lifting.column_generated h) (Lifting.proposal_bound hp) (by decide) _
 
-theorem column (hw : w = 31) (h : Input draw work heap f)
+theorem column {base : ℕ} (h : Input base w draw work heap f)
     {v : Gates.DigitVector w} (hv : ∀ i, |v i| ≤ 2^44)
     (hf : ∀ i : Fin (w*1024), f.image i.val = v (Gates.cellOrder w i))
-    {z : State Id} (go : Output (machine draw work heap) (writes draw work) (memory draw work heap f) z) :
-    Column work z.mem 0 (fun i => v i * v i) := by
+    {z : State (Id w)} (go : Output (machine base w draw work heap) (writes base w draw work) (memory base w draw work heap f) z) :
+    Column base work z.mem 0 (fun i => v i * v i) := by
   intro k hk
-  let c : Group := ⟨k,hk⟩
-  have out := reports (P := machine draw work heap) (n := 124*1*1)
-    (W := save draw) (partials h) go c
-  have hg : chunks f.terms c.val = tile (fun i => v i * v i) k := by
-    apply tile_matches hw _ _ hk
+  let c : Group w := ⟨k,by omega⟩
+  have out := reports (start := pitch base w) (P := machine base w draw work heap) (n := (4*w)*1*1)
+    (W := save w draw) (partials h) go c
+  have hg : chunks (f.terms w) c.val = tile (fun i => v i * v i) k := by
+    apply tile_matches _ _ hk
     · intro j i eq _
-      simp only [Data.terms,show c.val%124 = k from Nat.mod_eq_of_lt hk,← eq,hf i]
+      simp only [Data.terms,show c.val%(4*w) = k from Nat.mod_eq_of_lt hk,← eq,hf i]
     · intro i
       rw [abs_mul]
       exact (mul_le_mul (hv i) (hv i) (abs_nonneg _) (by norm_num)).trans (by norm_num)
   rw [hg] at out
   simpa only [Nat.mul_zero,Nat.zero_add] using out
 
-theorem inner (hw : w = 31) (h : Input draw work heap f)
+theorem inner (hw : w = 31) (h : Input 2 31 draw work heap f)
     (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2) (hf : f.ofProducts t p)
     {key aux : Gates.Tiles C (w*136)} {y : Gates.Rows C (136+w)}
     (hk : key.bits r = Gates.secretBits t)
     (hd : aux.bits r = Gates.tiles auxTable finProdFinEquiv (Gates.keyLimb 1811939329 t))
     (hy : y.bits r = Gates.rowBits finSumFinEquiv p) :
-    ∃ d, decodeEntry norm_vArt = some d ∧ ∃ z, Result ((launch draw work heap).prog d) z ∧
+    ∃ d, decodeEntry norm_vArt = some d ∧ ∃ z, Result ((launch 31 draw work heap).prog d) z ∧
       ∃ v : Gates.DigitVector w, (∀ i : Fin (w*1024),
         available draw z.mem (85760+i.val) (v (Gates.cellOrder w i))) ∧
       let a := Gates.proposalImage 2 key aux y
@@ -74,6 +74,7 @@ theorem inner (hw : w = 31) (h : Input draw work heap f)
       Reduction.block parts = ∑ i, (((flatFin (rowX t))ᵀ *ᵥ p) i) ^ 2 ∧
       (Gates.inner a (Gates.initialVector 2 a)).bits r =
         BitVec.ofInt 352 (Reduction.block parts * 2^208) := by
+  subst w
   have hm := Lifting.image_bound gen hp
   have hv := Gates.proposalImage_eq gen hk hd hy hp
   have eq := image gen hp hf
@@ -82,15 +83,15 @@ theorem inner (hw : w = 31) (h : Input draw work heap f)
   · intro i
     rw [← eq i]
     exact values go (by omega)
-  have hc := column hw h hm eq go
-  obtain ⟨parts,valid,pad,bd,total⟩ := hc.reduce hw (by
+  have hc := column h hm eq go
+  obtain ⟨parts,valid,pad,bd,total⟩ := hc.reduce gen.digits (by
     intro i
     rw [abs_mul]
     exact (mul_le_mul (hm i) (hm i) (abs_nonneg _) (by norm_num)).trans
       (by rw [show Decision.shift 2 = 0 from rfl]; norm_num))
   have ht : Reduction.block parts = ∑ i, (((flatFin (rowX t))ᵀ *ᵥ p) i) ^ 2 := by
     simpa only [pow_two] using total
-  refine ⟨parts,by simpa only [Nat.mul_zero,Nat.zero_add] using valid,pad,bd,ht,?_⟩
+  refine ⟨parts,by simpa only [Nat.mul_zero,Nat.zero_add] using! valid,pad,bd,ht,?_⟩
   rw [DecisionFirst.squares_accumulated gen hp ht]
   apply Gates.startSum_eq gen hp hv
   rw [Gates.iterationBits,Planes.state_zero]

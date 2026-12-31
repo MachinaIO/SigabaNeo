@@ -135,14 +135,14 @@ theorem norm {t : Secret 31} {p : Generated.Coordinates 31} {lo hi draw work : B
         (imageLimb mainTable t (Lifting.storedLow 2 2013265921 p) (Gates.cellOrder 31 i)) ∧
       hi.initialized M 4 i.val
         (imageLimb auxTable t (Lifting.storedLow 2 1811939329 p) (Gates.cellOrder 31 i)))
-    (admit : (Sum.NormV.launch draw work heap).Admits norm_v_kernel)
+    (admit : (Sum.NormV.launch 31 draw work heap).Admits norm_v_kernel)
     (proposal : draw.Fits heap (16*(85760+31744)))
     (target : work.Fits heap (16*(349184+124)))
     (aligned : draw.addr%16 = 0)
     (apart : draw.slot ≠ work.slot)
-    (feedLo : lo.Feeds M work (Sum.NormV.machine draw work heap).init 4 31744 0 698368)
-    (feedHi : hi.Feeds M work (Sum.NormV.machine draw work heap).init 4 31744 0 1047552) :
-    ∃ f, Sum.NormV.Input draw work heap f ∧ f.ofProducts t p := by
+    (feedLo : lo.Feeds M work (Sum.NormV.machine 2 31 draw work heap).init 4 31744 0 698368)
+    (feedHi : hi.Feeds M work (Sum.NormV.machine 2 31 draw work heap).init 4 31744 0 1047552) :
+    ∃ f, Sum.NormV.Input 2 31 draw work heap f ∧ f.ofProducts t p := by
   let f : Sum.NormV.Data :=
     { main := fun i => if h : i < 31*1024 then
         ((imageLimb mainTable t (Lifting.storedLow 2 2013265921 p)
@@ -160,7 +160,7 @@ theorem norm {t : Secret 31} {p : Generated.Coordinates 31} {lo hi draw work : B
     have e : f.aux i.val = _ := dite_eq_left i.isLt
     rw [e]
     exact ZMod.val_cast_of_lt (limb_lt _ t _ _)
-  refine ⟨f,⟨admit,proposal,target,aligned,apart,fun i hi => ?_⟩,fun i => ⟨main i,aux i⟩⟩
+  refine ⟨f,⟨by decide,admit,proposal,target,aligned,apart,fun i hi => ?_⟩,fun i => ⟨main i,aux i⟩⟩
   have a := feedLo.read (i := i) hi (by simpa using (out ⟨i,hi⟩).1)
   have c := feedHi.read (i := i) hi (by simpa using (out ⟨i,hi⟩).2)
   rw [← main ⟨i,hi⟩,Nat.add_comm] at a
