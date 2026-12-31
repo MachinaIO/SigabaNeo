@@ -1,28 +1,155 @@
 # Circuits and cost
 
 A submission is scored by the **two-input NAND gates in its submitted circuits**.
-Use a public index and an explicit priority order. Smaller vectors win
-lexicographically. The commands below read the same circuit family as the proof.
+Ranking uses certified cost functions for all sufficiently large indices.
+Choose a common problem and an explicit algorithm order. The first differing
+position decides when its comparison is conclusive. Smaller is better.
 
 ```sh
 bin/sigaba circuit cost --module SigabaNeoStd.Lattices.PKE.Regev \
-  --submission SigabaNeo.Lattices.PKE.Regev --kappa 128 --json > regev-cost.json
+  --submission SigabaNeo.Lattices.PKE.Regev --json > regev-cost.json
 bin/sigaba circuit score regev-cost.json --order Enc,Dec,KeyGen --json
 ```
 
-The first command produces `unit = NAND`, `backend = submitted`, an integer
-`work` for each named algorithm and the submission identity. The optional
-`--nand` flag requests the same report. The second command returns the ordered
-integer vector in `values`. Compare vectors only for the same problem, index
-and order. Each position names one algorithm and counts every installed
-NAND in that algorithm. A wiring-only algorithm scores zero. Only requested
-algorithms contribute to the vector. Unknown or repeated names are rejected.
+The score counts every installed NAND, including expanded subcircuits.
+A wiring-only algorithm scores zero. Only requested algorithms contribute
+to a score. Unknown or repeated names are rejected. The `score` command
+selects the ordered vector in `values`. It reads a report and does no proof
+checking. Generate reports locally from the submissions being compared.
 
-[Fixed problems](FIXED.md) store typed `Fixed.Circuit` values. Registry problems
-such as Regev and ExpLUT have named buffers, randomness and external oracles.
-The registry report also includes `evaluatedSizes`, the actual sizes used at
-this index. Check those before comparing a report to a published example.
-A fixed parameter can have a different value in a particular executable.
+## Certified comparison of cost functions
+
+Every `sigaba submission U` has two `costs` blocks. The first gives a
+`SigabaNeo.Size` formula for each algorithm. Inside this block `κ` means
+`Size.kappa`. Shared terms can be defined once at the start of the block
+with `let`, as in the [Regev submission](../SigabaNeoStd/Lattices/PKE/Regev.lean).
+The second block, inside `proof`, gives the corresponding proofs.
+The DSL matches them by name and checks that the formulas cover every
+algorithm in the implementation exactly once, including helpers.
+It generates [`U.costs : U.data.HasNandCosts rows params`](../SigabaNeoDSL/Vocab/NandCosts.lean).
+The default parameter environment is empty.
+
+```lean
+sigaba submission EchoCopy : Fixed where
+  implementation := echoCopy
+  circuits := Compiler.standard
+  costs
+    Echo := (κ + 1) * 32
+  Simple assumes nothing
+  Other assumes nothing
+  proof
+    costs
+      Echo := .of_forall fun _ ↦ rfl
+    realized := Compiler.standard_correct echoCopy (by
+      simp [Compiler.SupportedProgram, Compiler.Subprograms, echoCopy, echoBody, Compiler.Supported])
+      (by decide)
+    Simple := fun _ _ _ _ _ ↦ trivial
+    Other := fun _ _ _ _ _ ↦ trivial
+```
+
+The [full example](../experiments/nanoclimb/EchoCopy.lean) installs a
+32-gate selector κ + 1 times. The proof `.of_forall fun _ ↦ rfl` establishes
+the exact NAND count at every index. A proof valid from a threshold `K` can use
+`filter_upwards [Filter.eventually_ge_atTop K] with k hk`. A bound or
+a big-O estimate alone cannot establish this equality. The theorem depends
+only on the submission, so concurrent searches can reuse it as the best
+candidate changes. See the [Regev derivation](../SigabaNeoStd/Lattices/PKE/Regev/NandCosts.lean)
+for three algorithms. Fixed signatures use the separate [fixed submission
+API](../SigabaNeoStd/Circuit/Examples/FixedSubmission.lean), where the author
+writes the theorem explicitly. Import `SigabaNeoStd.Circuit.Asymptotic` for
+comparisons and standings.
+
+Let `L = Size.logK = ⌈log₂(κ + 2)⌉`. The comparator handles finite sums of
+terms of the following form with nonnegative integer coefficients and
+degrees, and positive integers `pᵢ` and `qᵢ`.
+
+```text
+C · 2^(Σᵢ aᵢ · ⌊κ^(pᵢ/qᵢ)⌋ + b · L²) · κ^d · L^e
+```
+
+Build the formula using constants, `Size.kappa`, `Size.logK`, addition,
+multiplication, natural powers and `Size.pow2`. Inside a power of two,
+use `Size.nthRoot q (Size.kappa ^ p)` for the floor. For example,
+`Size.pow2 (Size.nthRoot 3 (Size.kappa ^ 2))` expresses
+2 raised to the integer cube root of κ². The exponent also accepts sums,
+integer multiples, constants and the square of `Size.logK`.
+Use these canonical pieces even when the circuit computes a quantity in
+another way. Unsupported syntax gives no score. For example,
+`Size.pow2 Size.logK` can cross a linear polynomial infinitely often. Arbitrary subexponential functions such as 2^(κ / log κ) are
+outside this fragment.
+
+[Normalization](../SigabaNeoStd/Circuit/Asymptotic/Normal.lean) reduces
+fractions exactly, distributes products, combines equal terms and removes
+zero coefficients. Compare the powers in the exponent in decreasing order
+of `pᵢ/qᵢ`, using zero for absent powers. Then compare `b`, `d`, `e` and
+finally `C`. If a term ties, continue to the next largest term. For example,
+`2^⌊√κ⌋ + 3κ` beats `2^⌊√κ⌋ + 4κ`. Changing only the cost at κ = 128
+or on any finite interval gives a tie. A strict win can still be more
+expensive at a particular index.
+
+For these closed expressions, [the comparison proof](../SigabaNeoStd/Circuit/Asymptotic/Order.lean) gives
+two guarantees. A smaller key means fewer gates at every sufficiently large
+index and an unbounded advantage in cumulative gate counts starting from
+any fixed index. Equal keys are equivalent to equal counts at all but
+finitely many indices. There is no truncation parameter, reference
+implementation or infinite series to evaluate. In Lean, use
+`Size.compareAsymptotic`, `Size.compareAsymptotic_sound` and
+`Size.asymptoticKey_eq_iff`. The theorem `Circuit.HasNandCosts.compare`
+transfers a comparison to the physical costs.
+
+The same expression can supply a coarser logarithmic bound via
+[`Size.toBound?`](../SigabaNeoStd/Circuit/Asymptotic/Bound.lean). For
+example, `κ²` and `3κ²` both project to `growth(κ ^ 2)`. A comparison by
+`Size.compareGrowth` ties them, while the exact NAND comparison favors
+`κ²`. `Circuit.HasNandCosts.costLe` proves the upper bound on actual work
+from the same row. See [resource expressions](ASYMPTOTIC.md#one-resource-expression)
+for the supported projections and both comparison functions.
+
+### Rounded public dimensions
+
+A circuit can use dimensions that the closed expressions above cannot represent
+exactly. For example, `2^⌈log₂(κ + 1)⌉` has linear order but rounding it to
+`κ` changes the actual gate count. For such circuits, add shared
+[`Circuit.NandParameters`](../SigabaNeoDSL/Vocab/NandCosts.lean)
+in a separate, fixed module. Its `value` gives the actual natural number for
+each index and name. The `sound` field proves each declared rate
+`Θ(κ^d L^e)`. Use `Size.var` in finite sums and products and supply the same
+named declaration via `nandParameters := params` in each submission. The formulas
+must still equal the exact counts. Named parameters inside a root,
+logarithm or exponential are unsupported.
+
+The [ExpLUT certificate](../AdvancedCryptography/PE/ExpLUT/NandCosts.lean)
+uses the [compiler's schedule equations](../SigabaNeoStd/Circuit/Direct/Work/Compiler.lean)
+and six [public dimensions](../AdvancedCryptography/PE/ExpLUT/NandCosts/Parameters.lean).
+The [normalizer](../SigabaNeoStd/Circuit/Asymptotic/Normalize.lean) retains the
+power of each name in a term. The rates determine which terms are of the same
+order. At the highest order with a difference, a candidate wins if every
+coefficient is at most its counterpart and at least one is strictly smaller.
+Missing terms have coefficient zero.
+
+For example, suppose `A` and `B` both have linear order. Then `2A + 100`
+beats `3A`, and `A + B` ties `B + A`. Comparing `2A` with `A + B` needs more
+information. In that case [the comparator](../SigabaNeoStd/Circuit/Asymptotic/Compare.lean)
+returns `none`. The spelling of a name and the next algorithm cannot settle
+the comparison. With named parameters, equal keys imply eventual equality,
+but two formulas with the same values can have incomparable keys.
+`Circuit.HasNandCosts.compareKey` proves the verdict for the actual circuits.
+`Standings.ranked` and `Standings.rankedTogether` check the adjacent pairs in
+the proposed order and return `none` if any comparison is inconclusive.
+
+### Reading the report
+
+The command `#nand_cost U only ["Enc", "Dec"]` reads the certificate in
+the declaring module, checks its binding to the submission and checks the
+axiom allowlist. The report `sigaba-asymptotic-cost/1` stores each algorithm's
+decreasing `terms`. A term has `roots` containing reduced triples
+`[p, q, a]`, then `logSquared`, `kappa`, `log` and `coefficient`. A term with
+named factors also has `variables`, a decreasing list of `[name, power]` pairs.
+`submission.parameters` identifies the fixed declaration, its module and the
+proved rates. An empty term list denotes zero. Use arbitrary-precision integers and compare the
+fractions by value. The [NanoClimb adapter](../experiments/nanoclimb/README.md)
+uses this order. A search score is separate from the independent
+[`sigaba verify` verdict](VERIFICATION.md) for the submission.
 
 ## Interactive NAND circuits
 
@@ -136,28 +263,24 @@ The installed count is independent of the first successful round.
 In `FirstNonzero`, each iteration reads one of three two-bit rows at a
 two-bit index. The first nonzero result stops the scan. One round costs
 `3 × (14 + 8) + 21 = 87` NANDs for the gather, nine for the stop and
-enable, and eight for retaining the result. The score at index 128 is
-`128 × 104 = 13,312` even if the first row stops the scan.
+enable, and eight for retaining the result. The certified cost is `104κ` NANDs,
+even if the first row stops the scan.
 
 ```sh
 bin/sigaba circuit cost --module SigabaNeoStd.Tests.Submission.FirstNonzero \
-  --submission SigabaNeo.Tests.Submission.FirstNonzero --kappa 128 --json
+  --submission SigabaNeo.Tests.Submission.FirstNonzero --json
 ```
 
 ### Verification boundary
 
 The scorer resolves a closed theorem, checks its binding to the problem and
 data, and checks the axiom dependencies of the theorem and its data.
-For registry submissions it checks definitional equality with the actual
-`Submission.network` projection before evaluating the executable schedule
-in Lean. It never chooses a block from a component name during reporting.
-[Immediate](../SigabaNeoDSL/Tests/Submission/Immediate.lean) and
-[CheckedIdle](../SigabaNeoStd/Tests/Submission/CheckedIdle.lean) have the same
-source program. One uses pure wiring and the other adds a one-gate acceptance
-check. Their scores are zero and one.
+It reads the exact formulas from `U.costs` by kernel reduction and
+checks their binding to the same submitted network. A proof for another
+implementation, a missing proof or an unsupported selected formula gives
+no score. Modifications on any finite set of indices cannot yield a strict win.
 
-The command runs in the local Lake environment. Its JSON is a measurement,
-not a kernel certificate for the printed numerals. Use
+The command runs in the local Lake environment. Use
 [`sigaba verify`](VERIFICATION.md) for independent proof replay.
 The [NanoClimb adapter](../experiments/nanoclimb/README.md) generates a fresh
 report in its sandbox and uses the same vector function as the CLI. An
@@ -189,7 +312,8 @@ output bits. This optional expansion plays no part in scoring.
 | [Banks](../SigabaNeoStd/Circuit/Direct/Compiler/Banks.lean) | retention of written buffers and read-only wiring |
 | [Until](../SigabaNeoStd/Circuit/Direct/Compiler/Until.lean) | bounded early exit, nested interaction simulation and gate counts |
 | [Interaction](../SigabaNeoStd/Circuit/Interaction.lean) | preservation of the joint law with an external handler |
-| [Standings](../SigabaNeo/Standings.lean) | exact NAND vectors for eligible entries |
+| [Standings](../SigabaNeoStd/Circuit/Asymptotic.lean) | certified NAND formulas for eligible entries |
+| [Asymptotic](../SigabaNeoStd/Circuit/Asymptotic.lean) | certified ordering of NAND cost functions |
 | [ExpLUT](../AdvancedCryptography/PE/ExpLUT/Direct/Program.lean) | direct kernels for every call in all six subcircuits and all five algorithms |
 | [Direct blocks](../SigabaNeoStd/Circuit/Direct/Basic.lean) | primitive operations, evaluation and gate schedules |
 | [Arithmetic](../SigabaNeoStd/Circuit/Direct/Arithmetic.lean) | arbitrary widths, extended subtraction, multiplication and restoring remainder |
@@ -200,7 +324,8 @@ output bits. This optional expansion plays no part in scoring.
 | [Component proofs](../SigabaNeoStd/Circuit/Direct/Correct.lean) | correctness of constants, bit logic and increment, including the port encoding |
 | [Program](../SigabaNeoStd/Circuit/Direct/Program.lean) | layout of the submitted phases and preservation of their count |
 | [Assembly](../SigabaNeoStd/Circuit/Direct/Assemble.lean) | whole-algorithm net and external port locations |
-| [`Trusted/Circuit/Size`](../SigabaNeo/Trusted/Circuit/Size.lean) | size expressions, `Rate = (d, e)` for `Θ(κ^d log^e κ)`, `Size.order` and its soundness proof `Size.order_sound` |
+| [`Trusted/Size`](../SigabaNeo/Trusted/Size.lean) | exact expressions for widths, counts and costs, and their bound interpretation |
+| [`Trusted/Circuit/Size`](../SigabaNeo/Trusted/Circuit/Size.lean) | `Rate = (d, e)` for `Θ(κ^d log^e κ)`, `Size.order` and its soundness proof `Size.order_sound` |
 | [`Trusted/Circuit/Component`](../SigabaNeo/Trusted/Circuit/Component.lean) | `Component`, `ComponentMachine`, `ComponentMachine.Implements`, `Impl` |
 | [`Trusted/Circuit/Circuit`](../SigabaNeo/Trusted/Circuit/Circuit.lean) | nodes, subcircuit expansion, the meaning over a `Handler` and the computable `Implementation.runWith` |
 | [`Trusted/Circuit/Cost`](../SigabaNeo/Trusted/Circuit/Cost.lean) | glue, `W`, `L`, `S`, `Implementation.report`, and source metrics |
@@ -217,7 +342,7 @@ output bits. This optional expansion plays no part in scoring.
 | [`Std/Circuit/Examples/PolyMul`](../SigabaNeoStd/Circuit/Examples/PolyMul.lean) | the BGV polynomial product, schoolbook and NTT |
 | [`Std/Circuit/Report`](../SigabaNeoStd/Circuit/Report.lean) | `#circuit_report` produces structured JSON and Component hashes |
 | [`Std/Circuit/ExactWork`](../SigabaNeoStd/Circuit/ExactWork.lean) | exact work functions, evaluation and equality to the program model |
-| [`Std/Circuit/ExactReport`](../SigabaNeoStd/Circuit/ExactReport.lean) | `#submission_cost` and `#nand_cost` count submitted gates, `#submission_steps` examines the source |
+| [`Std/Circuit/ExactReport`](../SigabaNeoStd/Circuit/ExactReport.lean) | `#nand_cost` reads the cost theorem and `#submission_steps` examines the source |
 | [`Trusted/Paper`](../SigabaNeo/Trusted/Paper.lean) | typed terms, parameter equations, run laws and the shared mathematical notation |
 | [`SigabaNeoLatex`](../SigabaNeoLatex.lean) | formula rendering, paragraph layout and the binding appendix |
 | [`python/sigaba_circuit.py`](../python/sigaba_circuit.py) | `sigaba circuit cost`, `report`, `check-tex`, `diff` and `score`, including the single document compositor |
@@ -350,8 +475,10 @@ assumption labels. A submission report reads proof premises from the submission 
 There is no reduction node: a parallel sum is a `loop` of `parallel` rounds, and an NTT is
 `log N` rounds of `N/2` parallel butterflies.
 
-**Sizes** (loop counts, Component sizes, buffer lengths, widths) use constants, `+`, `*`, `⌈log₂ ·⌉` and
-`2^·` over `κ`, named sizes (functions of `κ`) and loop variables. **Indices** are
+**Sizes** (loop counts, Component sizes, buffer lengths, widths) use constants,
+`+`, `*`, `⌈log₂ ·⌉`, `2^·` and `nthRoot(q, e)` over `κ`, named sizes (functions
+of `κ`) and loop variables. For a positive numeral `q` the root rounds down.
+The zero index follows `Nat.nthRoot 0` and returns 1. **Indices** are
 `base + Σ coef · var` with size expressions as coefficients, so `j + 2^s k` is an index.
 
 **Meaning.** A circuit runs in any monad that can fail, given a `Handler`: where coins come from and
@@ -442,7 +569,7 @@ modules in the local Lake project. Use `sigaba verify` for a proof verdict.
 ./bin/sigaba circuit cost --module SigabaNeoStd.Circuit.Examples.PolyMul \
   --implementation SigabaNeo.Circuit.Examples.PolyMul.schoolbook
 ./bin/sigaba circuit cost --module SigabaNeoStd.Tests.Submission.Schoolbook \
-  --submission SigabaNeo.Tests.Submission.Schoolbook --kappa 4 --steps --json
+  --submission SigabaNeo.Tests.Submission.Schoolbook --steps 4 --json
 ```
 
 The second command gives 425,496 work steps at κ = 4. Program cost adds
@@ -457,7 +584,7 @@ Otherwise evaluation sums over the actual indices from zero to the count
 minus one. `ExactWork.inputSize_eq` and `ExactWork.program_cost` relate
 input preparation and the full program cost to the same model.
 
-Some `steps` definitions simulate a tape. Use `--kappa N --defer-steps` to
+Some `steps` definitions simulate a tape. Use `--defer-steps N` to
 compute all sizes, circuit overhead and Component call multiplicities without running
 those functions. At κ = 4 the same example gives the exact expression
 
@@ -567,8 +694,8 @@ The DSL checks `u.Matches` automatically. The circuit must use the problem's voc
 and contain every required algorithm by name. It may include additional algorithms such as a simulator.
 In the DSL, `implementation := G` names the source and `circuits := f`
 supplies the physical family. The proof block includes `realized := h`.
-The circuit validity and determinism proofs default to `by decide`. The
-submission cannot declare a cost. See [the DSL](DSL.md#9-submissions).
+The circuit validity and determinism proofs default to `by decide`. Both
+`costs` blocks for formulas and proofs are required. See [the DSL](DSL.md#9-submissions).
 
 ## Reports, pages and diffs
 
@@ -583,7 +710,7 @@ sigaba circuit check-tex --module SigabaNeoStd.Lattices.PKE.Regev \
   --submission SigabaNeo.Lattices.PKE.Regev out/regev/document.tex [--verdict verify.json]
 sigaba circuit diff out/schoolbook/report.json out/ntt/report.json
 sigaba circuit cost --module SigabaNeoStd.Lattices.PKE.Regev \
-  --submission SigabaNeo.Lattices.PKE.Regev --kappa 128 --json > out/regev/nand.json
+  --submission SigabaNeo.Lattices.PKE.Regev --json > out/regev/nand.json
 sigaba circuit score out/regev/nand.json --order Enc,Dec,KeyGen
 ```
 

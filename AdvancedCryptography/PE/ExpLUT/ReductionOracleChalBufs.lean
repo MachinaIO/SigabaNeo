@@ -6,6 +6,7 @@ set_option maxRecDepth 100000
 
 namespace AdvancedCryptography.ExpLUT.Red.Oracle.Chal
 
+open SigabaNeo (Size)
 open SigabaNeo.Circuit SigabaNeo.Circuit.OracleXf
 
 variable (C : Consts)

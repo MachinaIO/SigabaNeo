@@ -54,15 +54,9 @@ theorem size_congr {x : String} (κ : ℕ) {env env' : String → ℕ}
     (agree : ∀ y, y ≠ x → env y = env' y) (e : Size) (h : e.mentions x = false) :
     e.eval κ env = e.eval κ env' := by
   simp [Size.mentions] at h
-  induction e with
-  | kappa | const => rfl
-  | var y =>
-    simp [Size.vars] at h
-    exact agree y (Ne.symm h)
-  | add a b ha hb | mul a b ha hb =>
-    simp [Size.vars] at h
-    simp only [Size.eval, ha h.1, hb h.2]
-  | clog2 a ha | pow2 a ha => simp only [Size.eval, ha h]
+  apply Size.eval_congr
+  intro y hy
+  exact agree y (fun he => h (he ▸ hy))
 
 theorem eval_congr {x : String} (κ : ℕ) (e : Formula) (h : e.mentions x = false)
     {env env' : String → ℕ} (agree : ∀ y, y ≠ x → env y = env' y) :

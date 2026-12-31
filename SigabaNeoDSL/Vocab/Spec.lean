@@ -115,7 +115,7 @@ noncomputable def AssumptionGame.problem : AssumptionGame → Problem
 
 /-- A registered assumption: games indexed by a shape and a size, with a claimed strength. -/
 noncomputable def register (Shape : Type) (game : Shape → ℕ → AssumptionGame)
-    (strength : Shape → Growth) : Assumption where
+    (strength : Shape → Size .bound) : Assumption where
   Shape := Shape
   problem θ n := (game θ n).problem
   H := strength
@@ -123,7 +123,7 @@ noncomputable def register (Shape : Type) (game : Shape → ℕ → AssumptionGa
 /-- Regime-indexed assumption shapes whose authoritative attack-derived strength is governed
 externally by `AssumptionLedger`, allowing `sigaba problem` to omit an inline `strength` clause. -/
 class LedgerManaged (Shape : Type) where
-  envelope : Shape → Growth
+  envelope : Shape → Size .bound
 
 instance [LedgerManaged Shape] (P : Shape → Prop) : LedgerManaged (Subtype P) where
   envelope x := LedgerManaged.envelope x.val

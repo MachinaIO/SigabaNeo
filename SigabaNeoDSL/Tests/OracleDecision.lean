@@ -10,7 +10,7 @@ open SigabaNeo SigabaNeo.DSL
 #guard_msgs in
 sigaba oracle OracleDecision where
   slots
-    t : Growth
+    t : Size .bound
 
   public algorithms
     Read (x : Bits) → (y : Bits)

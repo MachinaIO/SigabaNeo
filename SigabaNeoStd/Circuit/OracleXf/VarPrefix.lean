@@ -20,14 +20,16 @@ set_option linter.unusedSectionVars false
 namespace SigabaNeo.Circuit
 
 /-- Prefix every variable of a size expression. -/
-def Size.pfx (p : String) : Size → Size
-  | .const n => .const n
-  | .kappa => .kappa
-  | .var x => .var (p ++ x)
-  | .add a b => .add (a.pfx p) (b.pfx p)
-  | .mul a b => .mul (a.pfx p) (b.pfx p)
-  | .clog2 a => .clog2 (a.pfx p)
-  | .pow2 a => .pow2 (a.pfx p)
+def _root_.SigabaNeo.Size.pfx (p : String) : {idx : Size.Kind} → Size idx → Size idx
+  | _, .const n => .const n
+  | _, .kappa => .kappa
+  | _, .var x => .var (p ++ x)
+  | _, .add a b => .add (a.pfx p) (b.pfx p)
+  | _, .mul a b => .mul (a.pfx p) (b.pfx p)
+  | _, .clog2 a => .clog2 (a.pfx p)
+  | _, .pow2 a => .pow2 (a.pfx p)
+  | _, .nthRoot q a => .nthRoot q (a.pfx p)
+  | _, e@(.exponential ..) => e
 
 /-- Prefix every variable of an index. -/
 def Index.pfx (p : String) (x : Index) : Index :=
@@ -82,13 +84,13 @@ end
 /-- The environment read through the prefix `p`. -/
 def penv (p : String) (env : String → ℕ) : String → ℕ := fun x => env (p ++ x)
 
-theorem Size.eval_pfx (p : String) (κ : ℕ) (env : String → ℕ) :
+theorem _root_.SigabaNeo.Size.eval_pfx (p : String) (κ : ℕ) (env : String → ℕ) :
     ∀ e : Size, (e.pfx p).eval κ env = e.eval κ (penv p env)
   | .const _ | .kappa | .var _ => rfl
   | .add a b => by simp only [Size.pfx, Size.eval, Size.eval_pfx p κ env a, Size.eval_pfx p κ env b]
   | .mul a b => by simp only [Size.pfx, Size.eval, Size.eval_pfx p κ env a, Size.eval_pfx p κ env b]
-  | .clog2 a => by simp only [Size.pfx, Size.eval, Size.eval_pfx p κ env a]
-  | .pow2 a => by simp only [Size.pfx, Size.eval, Size.eval_pfx p κ env a]
+  | .clog2 a | .pow2 a | .nthRoot _ a => by
+    simp only [Size.pfx, Size.eval, Size.eval_pfx p κ env a]
 
 theorem Index.eval_pfx (p : String) (κ : ℕ) (env : String → ℕ) (x : Index) :
     (x.pfx p).eval κ env = x.eval κ (penv p env) := by

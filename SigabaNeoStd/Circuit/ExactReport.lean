@@ -1,13 +1,13 @@
-import SigabaNeo.Standings
+import SigabaNeoStd.Circuit.Asymptotic.Report
 import SigabaNeoStd.Circuit.ExactWork
 import SigabaNeoStd.Circuit.SubmissionReport
 
 /-!
 # Symbolic and pointwise exact costs of an implementation or a submission
 
-Submission scores count the actual submitted NAND schedules. The optional
-`only` list selects algorithms for a search objective. Tape-step reports are
-a separate diagnostic for the source program.
+The NAND report reads the submission's proof of its eventual costs.
+The optional `only` list selects algorithms for a search objective.
+Tape-step reports are a separate diagnostic for the source program.
 -/
 
 namespace SigabaNeo.Circuit.Report
@@ -72,55 +72,7 @@ def exactJson (g : Implementation) (info : EnvInfo) (index : Option ℕ)
     result := result.setObjVal! "kappa" (toJson κ)
   return result.setObjVal! "algorithms" (.arr algorithms)
 
-/-- Keep the search path independent of paper size. Reduce only the requested
-specialization, using the problem's names and the expanded circuits. -/
-def fixedCosts (p : Fixed.Problem) (u : Fixed.Submission p) (k : Nat) :
-    List (String × Nat) :=
-  (List.finRange p.count).map fun i => ((p.sig k i).name, (u.circuits k i).work)
-
-private def nandJson (metadata : Json) (k : Nat) (costs : List (String × Nat)) : Json :=
-  let algorithms := costs.map fun (name, work) =>
-    Json.mkObj [("name", name), ("work", toJson work)]
-  Json.mkObj [("schema", "sigaba-exact-cost/1"), ("unit", "NAND"),
-    ("backend", "submitted"), ("submission", metadata), ("kappa", toJson k),
-    ("errors", .arr #[]), ("algorithms", toJson algorithms)]
-
-private def fixedReport (c p owner pm : Name) (k : Nat) (selected : Option (List String)) :
-    CoreM Json := do
-  let rows := mkApp3 (mkConst ``fixedCosts) (mkConst p) (mkConst (c ++ `data)) (toExpr k)
-  let entries ← Paper.Inspect.listOf rows fun entry => do
-    let pair ← Paper.Inspect.head entry
-    unless pair.isAppOfArity ``Prod.mk 4 do throwError "expected an algorithm cost"
-    return (← Fixed.Inspect.identifier (pair.getArg! 2), pair.getArg! 3)
-  let some requested := selectAlgorithms Prod.fst entries selected
-    | throwError "missing, empty or duplicate algorithm name or order"
-  let costs ← requested.mapM fun (name, value) => do
-    return (name, ← Fixed.Inspect.number value)
-  let metadata := Json.mkObj [("module", toJson owner.toString), ("theorem", toJson c.toString),
-    ("problem", toJson p.toString), ("problemModule", toJson pm.toString)]
-  return nandJson metadata k costs
-
-/-- Only evaluate the two projections used for costing. A submission may use a
-noncomputable paper or proof, and its family may differ from the standard one. -/
-private def registryReport (c : Name) (data : DefinitionVal) (k : Nat)
-    (selected : Option (List String)) : MetaM Json := do
-  let (decl, metadata) ← Declaration.submissionInfo c
-  let impl := mkConst decl
-  let projected := mkApp (data.value.consumeMData.getArg! 6) impl
-  let actual ← mkAppM ``Submission.network #[mkConst data.name]
-  match Kernel.isDefEq (← getEnv) (← getLCtx) actual projected with
-  | .ok true => pure ()
-  | .ok false => throwError "network does not match {data.name}"
-  | .error e => throwError "{e.toMessageData (← getOptions)}"
-  let e ← reportExpr (← mkAppM ``Prod.mk #[impl, projected])
-  let (g, network) ← unsafe evalExpr (Implementation × (Nat → String → Direct.Plan)) (← inferType e) e
-  unless g.errors.isEmpty do throwError "{g.errors}"
-  let some costs := networkCosts g network k selected
-    | throwError "missing, empty or duplicate algorithm name or order"
-  let sizes := Json.mkObj (g.sizes.map fun (name,_) => (name, toJson (g.sizeEnv k name)))
-  return (nandJson metadata k costs).setObjVal! "evaluatedSizes" sizes
-
-private def printNand (i : Ident) (k : Nat) (selected : Option (List String)) :
+private def printNand (i : Ident) (selected : Option (List String)) :
     CommandElabM Unit := do
   let c ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo i
   let env ← getEnv
@@ -130,9 +82,7 @@ private def printNand (i : Ident) (k : Nat) (selected : Option (List String)) :
   for n in [c,data.name] do
     for ax in ← liftCoreM (collectAxioms n) do
       unless Check.standardAxioms.contains ax do throwError "{n} depends on the axiom {ax}"
-  let r ← if data.type.consumeMData.isAppOfArity ``Fixed.Submission 1 then
-      liftCoreM (fixedReport c p owner pm k selected)
-    else liftTermElabM (registryReport c data k selected)
+  let r ← liftTermElabM (asymptoticReport c p owner pm data selected)
   IO.println r.compress
 
 private def printSteps (i : Ident) (submission : Bool) (index : Option ℕ)
@@ -148,17 +98,14 @@ syntax "#circuit_cost " ident (" at " num)? : command
 syntax "#submission_steps " ident (" at " num)? : command
 syntax "#circuit_terms " ident " at " num : command
 syntax "#submission_terms " ident " at " num : command
-syntax "#submission_cost " ident " at " num (" only " "[" str,* "]")? : command
-syntax "#nand_cost " ident " at " num (" only " "[" str,* "]")? : command
+syntax "#nand_cost " ident (" only " "[" str,* "]")? : command
 
 elab_rules : command
   | `(#circuit_cost $i:ident $[at $k:num]?) => printSteps i false (k.map (·.getNat))
   | `(#submission_steps $i:ident $[at $k:num]?) => printSteps i true (k.map (·.getNat))
   | `(#circuit_terms $i:ident at $k:num) => printSteps i false (some k.getNat) true
   | `(#submission_terms $i:ident at $k:num) => printSteps i true (some k.getNat) true
-  | `(#submission_cost $i:ident at $k:num $[only [$names:str,*]]?) =>
-    printNand i k.getNat (names.map fun ns => ns.getElems.toList.map (·.getString))
-  | `(#nand_cost $i:ident at $k:num $[only [$names:str,*]]?) =>
-    printNand i k.getNat (names.map fun ns => ns.getElems.toList.map (·.getString))
+  | `(#nand_cost $i:ident $[only [$names:str,*]]?) =>
+    printNand i (names.map fun ns => ns.getElems.toList.map (·.getString))
 
 end SigabaNeo.Circuit.Report

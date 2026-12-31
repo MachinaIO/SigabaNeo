@@ -78,9 +78,9 @@ structure AttackAdapter where
   /-- The problem given to the attacker. -/
   problem : Task → ℕ → Problem
   /-- Upper growth bound on cost per unit gain at infinitely many sizes. -/
-  bound : Task → Growth
+  bound : Task → Size .bound
   /-- The strength `k` the task claims to refute, if any. -/
-  refutes : Task → Option Growth
+  refutes : Task → Option (Size .bound)
 
 namespace AttackAdapter
 
@@ -112,7 +112,7 @@ def family : Family where
 
 variable {A}
 
-theorem SolvableAttack.not_hardAt {x : A.Task} {a : Assumption} {θ : a.Shape} {k : Growth}
+theorem SolvableAttack.not_hardAt {x : A.Task} {a : Assumption} {θ : a.Shape} {k : Size .bound}
     (h : A.problem x = a.problem θ) (hs : A.SolvableAttack x) (hk : A.refutes x = some k) :
     ¬ a.HardAt θ k := by
   have hb : Broken (A.problem x) (A.bound x) := hs.2

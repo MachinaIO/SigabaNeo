@@ -1,5 +1,5 @@
 import SigabaNeo.Trusted.Program
-import SigabaNeo.Trusted.Growth
+import SigabaNeo.Trusted.Size.Bound
 
 namespace SigabaNeo
 
@@ -41,7 +41,7 @@ end Problem
 open Filter Topology
 
 /-- Eventually every program pays the stated cost per unit gain. -/
-def HardGame {ops : ℕ} (gain : ℕ → Program ops → ℝ) (t : Growth) : Prop :=
+def HardGame {ops : ℕ} (gain : ℕ → Program ops → ℝ) (t : Size .bound) : Prop :=
   ∀ ε : ℝ, 0 < ε → ∀ᶠ n in atTop, ∀ A : Program ops,
     t.bound (-ε) n * gain n A ≤ A.cost
 
@@ -50,28 +50,28 @@ def Hard (P : ℕ → Problem) := HardGame (fun n => (P n).gain)
 /-- `HardGame` for programs whose oracle queries are charged: at index `n`, a query `q` costs
 `c n q` (the oracles of a submission, docs/DSL.md, §2.5). -/
 def HardGameWith {ops : ℕ} (c : ℕ → Fin ops × List Bool → ℕ) (gain : ℕ → Program ops → ℝ)
-    (t : Growth) : Prop :=
+    (t : Size .bound) : Prop :=
   ∀ ε : ℝ, 0 < ε → ∀ᶠ n in atTop, ∀ A : Program ops,
     t.bound (-ε) n * gain n A ≤ A.costWith (c n)
 
 /-- Charging the queries only makes a game harder. -/
-theorem HardGame.withCost {ops : ℕ} {gain : ℕ → Program ops → ℝ} {t : Growth}
+theorem HardGame.withCost {ops : ℕ} {gain : ℕ → Program ops → ℝ} {t : Size .bound}
     (h : HardGame gain t) (c : ℕ → Fin ops × List Bool → ℕ) : HardGameWith c gain t := by
   intro ε hε
   filter_upwards [h ε hε] with n hn A
   exact (hn A).trans (by exact_mod_cast A.cost_le_costWith (c n))
 
 /-- Free queries: `HardGameWith` is `HardGame`. -/
-theorem hardGameWith_zero {ops : ℕ} {gain : ℕ → Program ops → ℝ} {t : Growth} :
+theorem hardGameWith_zero {ops : ℕ} {gain : ℕ → Program ops → ℝ} {t : Size .bound} :
     HardGameWith (fun _ _ => 0) gain t ↔ HardGame gain t := by
   simp [HardGameWith, HardGame, Program.costWith_zero]
 
 /-- Strictly weaker targets have an eventual lower bound with no coefficient slack.
 This gives finite-size reductions a common threshold for all adversaries. -/
 theorem HardGame.eventually_bound_of_lt {ops : ℕ} {gain : ℕ → Program ops → ℝ}
-    {t u : Growth} (h : HardGame gain u) (hlt : t < u) (hg : ∀ n A, 0 ≤ gain n A) :
+    {t u : Size .bound} (h : HardGame gain u) (hlt : t < u) (hg : ∀ n A, 0 ≤ gain n A) :
     ∀ᶠ n in atTop, ∀ A, t.bound 0 n * gain n A ≤ A.cost := by
-  obtain ⟨δ, η, hδ, hη, _, hs⟩ := Growth.separates hlt zero_lt_one
+  obtain ⟨δ, η, hδ, hη, _, hs⟩ := Size.separates hlt zero_lt_one
   filter_upwards [hs, h η hη, t.scale_pos] with n hs hu hp
   intro A
   apply le_trans _ (hu A)
@@ -81,26 +81,26 @@ theorem HardGame.eventually_bound_of_lt {ops : ℕ} {gain : ℕ → Program ops 
   exact mul_le_mul_of_nonneg_right (by linarith : (t.c : ℝ) + 0 ≤ t.c + δ) hp.le
 
 /-- A witness meets the slackened bound on an unbounded set of indices. -/
-def AttackWitness (P : ℕ → Problem) (t : Growth) (ε : ℝ) (A : ℕ → Program) : Prop :=
+def AttackWitness (P : ℕ → Problem) (t : Size .bound) (ε : ℝ) (A : ℕ → Program) : Prop :=
   ∃ᶠ n in atTop, 0 < (P n).gain (A n) ∧
     ((A n).cost : ℝ) ≤ t.bound ε n * (P n).gain (A n)
 
-def Broken (P : ℕ → Problem) (t : Growth) : Prop :=
+def Broken (P : ℕ → Problem) (t : Size .bound) : Prop :=
   ∀ ε : ℝ, 0 < ε → ∃ A, AttackWitness P t ε A
 
-theorem Broken.not_hard {P : ℕ → Problem} {t u : Growth} (h : Broken P t) (hlt : t < u) :
+theorem Broken.not_hard {P : ℕ → Problem} {t u : Size .bound} (h : Broken P t) (hlt : t < u) :
     ¬ Hard P u := by
   intro hh
-  obtain ⟨δ, η, hδ, hη, -, sep⟩ := Growth.separates hlt zero_lt_one
+  obtain ⟨δ, η, hδ, hη, -, sep⟩ := Size.separates hlt zero_lt_one
   obtain ⟨A, hA⟩ := h δ hδ
   obtain ⟨n, ⟨hp, hc⟩, hs, hl⟩ := (hA.and_eventually (sep.and (hh η hη))).exists
   exact (mul_lt_mul_of_pos_right hs hp).not_ge ((hl (A n)).trans hc)
 
-theorem Hard.mono {P : ℕ → Problem} {t u : Growth} (h : Hard P u) (hle : t ≤ u) :
+theorem Hard.mono {P : ℕ → Problem} {t u : Size .bound} (h : Hard P u) (hle : t ≤ u) :
     Hard P t := by
   rcases hle.lt_or_eq with hlt | rfl
   · intro ε hε
-    obtain ⟨δ, η, hδ, hη, -, sep⟩ := Growth.separates hlt hε
+    obtain ⟨δ, η, hδ, hη, -, sep⟩ := Size.separates hlt hε
     filter_upwards [sep, h η hη, t.scale_pos] with n hn hh hp
     intro A
     apply le_trans _ (hh A)
@@ -110,9 +110,9 @@ theorem Hard.mono {P : ℕ → Problem} {t u : Growth} (h : Hard P u) (hle : t �
       (mul_le_mul_of_nonneg_right (by linarith : (t.c : ℝ) + -ε ≤ t.c + δ) hp.le)
   · exact h
 
-theorem Hard.subst {P : ℕ → Problem} {t : Growth} (h : Hard P t) (s : Subst)
+theorem Hard.subst {P : ℕ → Problem} {t : Size .bound} (h : Hard P t) (s : Subst)
     (r : ℚ) (hr : 0 < r) (hc : (r : ℝ) ≤ t.substCoeff s) :
-    Hard (fun n => P (s.eval n)) (t.subst s r hr hc) := by
+    Hard (fun n => P (s.eval n)) (t.substBound s r hr hc) := by
   intro ε hε
   let f := (s.α : ℝ) ^ (t.d : ℝ) * (s.k : ℝ) ^ (t.e : ℝ)
   have ha : 0 < (s.α : ℝ) := by exact_mod_cast s.α_pos
@@ -120,11 +120,11 @@ theorem Hard.subst {P : ℕ → Problem} {t : Growth} (h : Hard P t) (s : Subst)
   have hf : 0 < f := mul_pos (Real.rpow_pos_of_pos ha _) (Real.rpow_pos_of_pos hk _)
   let η := ε / (2 * f)
   have hη : 0 < η := div_pos hε (by positivity)
-  have hcf : (r : ℝ) ≤ t.c * f := by simpa [Growth.substCoeff, f, mul_assoc] using hc
+  have hcf : (r : ℝ) ≤ t.c * f := by simpa [Size.substCoeff, f, mul_assoc] using hc
   have hηf : η * f = ε / 2 := by dsimp [η]; field_simp
   have hlt : (r : ℝ) - ε < ((t.c : ℝ) - η) * f := by nlinarith
   have hlim := (s.scale_ratio t r hr hc).const_mul ((t.c : ℝ) - η)
-  filter_upwards [hlim.eventually_const_lt hlt, (t.subst s r hr hc).scale_pos,
+  filter_upwards [hlim.eventually_const_lt hlt, (t.substBound s r hr hc).scale_pos,
     s.eval_top.eventually (h η hη)] with n hratio hp hh
   intro A
   apply le_trans _ (hh A)
@@ -139,13 +139,13 @@ theorem Hard.subst {P : ℕ → Problem} {t : Growth} (h : Hard P t) (s : Subst)
 structure Assumption where
   Shape : Type
   problem : Shape → ℕ → Problem
-  H : Shape → Growth
+  H : Shape → Size .bound
 
 def Assumption.HardAt (a : Assumption) (θ : a.Shape) := Hard (a.problem θ)
 def Assumption.Holds (a : Assumption) : Prop := ∀ θ, a.HardAt θ (a.H θ)
 def Assumption.Attack (a : Assumption) (θ : a.Shape) := Broken (a.problem θ)
 
-theorem Assumption.Attack.not_hardAt {a : Assumption} {θ : a.Shape} {t u : Growth}
+theorem Assumption.Attack.not_hardAt {a : Assumption} {θ : a.Shape} {t u : Size .bound}
     (h : a.Attack θ t) (hu : t < u) : ¬ a.HardAt θ u := Broken.not_hard h hu
 
 structure Registry where
@@ -155,7 +155,7 @@ structure Registry where
 
 namespace Registry
 
-def Strength (R : Registry) := (n : R.Name) → R.Shape n → Growth
+def Strength (R : Registry) := (n : R.Name) → R.Shape n → Size .bound
 
 def Holds (R : Registry) (H : R.Strength) (n : R.Name) : Prop :=
   ∀ θ, Hard (R.problem n θ) (H n θ)
@@ -175,12 +175,12 @@ theorem holds_initial {Name : Type} {as : Name → Assumption} {n : Name} (h : (
 
 /-- A revised schedule changes exactly the challenged entry. -/
 def lower (R : Registry) [DecidableEq R.Name] [∀ n, DecidableEq (R.Shape n)]
-    (H : R.Strength) (n : R.Name) (θ : R.Shape n) (t : Growth)
+    (H : R.Strength) (n : R.Name) (θ : R.Shape n) (t : Size .bound)
     (_ : Broken (R.problem n θ) t) (_ : t < H n θ) : R.Strength :=
   Function.update H n (Function.update (H n) θ t)
 
 theorem lower_le {R : Registry} [DecidableEq R.Name] [∀ n, DecidableEq (R.Shape n)]
-    (H : R.Strength) (n : R.Name) (θ : R.Shape n) (t : Growth)
+    (H : R.Strength) (n : R.Name) (θ : R.Shape n) (t : Size .bound)
     (hb : Broken (R.problem n θ) t) (hlt : t < H n θ) (i : R.Name) (j : R.Shape i) :
     R.lower H n θ t hb hlt i j ≤ H i j := by
   by_cases hi : i = n
@@ -196,7 +196,7 @@ structure Premise (R : Registry) where
   n : R.Name
   θ : R.Shape n
   σ : Subst
-  T : Growth
+  T : Size .bound
 
 namespace Premise
 
@@ -212,7 +212,7 @@ instance {R : Registry} (H : R.Strength) (d : Premise R) : Decidable (d.Valid H)
 
 theorem hardAt {R : Registry} {H : R.Strength} {d : Premise R}
     (hv : d.Valid H) (h : R.Holds H d.n) : d.Holds := by
-  obtain ⟨r, hr, hc, hle⟩ := (Growth.covers_iff ..).mp hv
+  obtain ⟨r, hr, hc, hle⟩ := (Size.covers_iff ..).mp hv
   exact ((h d.θ).subst d.σ r hr hc).mono hle
 
 end Premise

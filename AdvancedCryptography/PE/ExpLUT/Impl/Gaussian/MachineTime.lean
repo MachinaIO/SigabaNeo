@@ -167,7 +167,7 @@ theorem stepsG_main (hn : n ≠ 0) (hN : N ≠ 0) (hKX : K = 0 → X ≠ 0) :
 
 /-- **The exact time is `Θ(cost)`** for `cost = (n N (tapeBits X + K))²`. -/
 theorem tight_gauss (component : Circuit.Component) (hin : component.inputs = [])
-    (hp : component.params.length = 4) (cost : Circuit.Size)
+    (hp : component.params.length = 4) (cost : Size)
     (hcost : ∀ n N K X, cost.eval 0 (component.env [n, N, K, X]) =
       n * N * (Dyadic.tapeBits X + K) * (n * N * (Dyadic.tapeBits X + K))) :
     ∃ C, 0 < C ∧ ∀ ps, ps.length = component.params.length →

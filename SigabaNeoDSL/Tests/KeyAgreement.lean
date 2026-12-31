@@ -29,6 +29,6 @@ sigaba primitive KeyAgreement where
     return k' = k
 
   requirement Correct (δ : ℝ) := Pr[KeyMismatch] ≤ δ
-  requirement Secure (t : Growth) := SearchHard KeyRecovery at t
+  requirement Secure (t : Size .bound) := SearchHard KeyRecovery at t
 
 end SigabaNeo.DSL.Tests

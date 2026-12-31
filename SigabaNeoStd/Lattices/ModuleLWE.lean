@@ -97,21 +97,21 @@ theorem H_tight (p : Params) (hp : p.inDomain) (h : (Estimator.minCost Estimator
 /-- Register `ModuleLWE` along a shape-indexed parameter schedule, with the strength chosen by the
 registry. -/
 noncomputable def decision {Shape : Type} (params : Shape → ℕ → Params)
-    (strength : Shape → Growth) : Assumption :=
+    (strength : Shape → Size .bound) : Assumption :=
   DSL.register Shape (fun θ n => ModuleLWE (params θ n)) strength
 
 /-- Register `SearchModuleLWE` for the same parameterization. -/
 noncomputable def search {Shape : Type} (params : Shape → ℕ → Params)
-    (strength : Shape → Growth) : Assumption :=
+    (strength : Shape → Size .bound) : Assumption :=
   DSL.register Shape (fun θ n => SearchModuleLWE (params θ n)) strength
 
 /-- The registered decision problem: the encoded real pairs against the encoded uniform ones. -/
-theorem decision_problem {Shape : Type} (params : Shape → ℕ → Params) (strength : Shape → Growth)
+theorem decision_problem {Shape : Type} (params : Shape → ℕ → Params) (strength : Shape → Size .bound)
     (θ : Shape) (n : ℕ) : (decision params strength).problem θ n =
       .decision (realLaw (params θ n)) (idealLaw (params θ n)) := rfl
 
 /-- The registered search problem. -/
-theorem search_problem {Shape : Type} (params : Shape → ℕ → Params) (strength : Shape → Growth)
+theorem search_problem {Shape : Type} (params : Shape → ℕ → Params) (strength : Shape → Size .bound)
     (θ : Shape) (n : ℕ) : (search params strength).problem θ n =
       .search (searchLaw (params θ n)) := rfl
 

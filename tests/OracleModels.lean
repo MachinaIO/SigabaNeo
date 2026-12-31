@@ -14,7 +14,7 @@ variable (L M n m : ℕ → ℕ)
   (F : (κ : ℕ) → FunctionClass (BitVec (L κ)) (BitVec (M κ)))
   (H : (κ : ℕ) → BitVec κ → BitVec (n κ) → BitVec (m κ))
   (δ : {e : ℕ → ℝ // (∀ κ, 0 ≤ e κ) ∧ ∀ d : ℕ, ∀ᶠ κ in atTop, e κ ≤ 1 / (κ : ℝ) ^ d})
-  (p t s : Growth)
+  (p t s : Size .bound)
 
 -- Public and private calls interleave through the real DSL interpreter.
 private abbrev Queries (ops : ℕ) := Cslib.ProbOracleComp (fun _ : Fin ops × Bits ↦ Bits)
@@ -139,7 +139,7 @@ private theorem width_bitvec (b : ℕ) : (⨆ x : BitVec b, (bits x).length) = b
 private noncomputable def obfInPrO (L M n m : ℕ → ℕ)
     (F : (κ : ℕ) → FunctionClass (BitVec (L κ)) (BitVec (M κ)))
     (H : (κ : ℕ) → BitVec κ → BitVec (n κ) → BitVec (m κ))
-    (δ : ℕ → ℝ) (p t s : Growth)
+    (δ : ℕ → ℝ) (p t s : Size .bound)
     (ok : ∃ I, (PseudorandomOracle n m H p).Holds I) : Primitive :=
   IdealObfuscation (fun κ ↦ BitVec (L κ)) (fun κ ↦ BitVec (M κ)) (fun _ ↦ Bits)
     F δ t s [mediated (PseudorandomOracle n m H p) ok]

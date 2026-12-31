@@ -69,29 +69,34 @@ A cost expression without `2^·` of degree at most `8`, with `⌈log₂ a⌉` co
 a constant times `(1 + s)^8` when every parameter is at most `s` (`ob_poly`). -/
 
 /-- A degree bound of an expression without `2^·`, counting `⌈log₂ a⌉` as `a`. -/
-def degB : Size → ℕ
-  | .const _ => 0
-  | .kappa | .var _ => 1
-  | .add a b => max (degB a) (degB b)
-  | .mul a b => degB a + degB b
-  | .clog2 a => degB a
-  | .pow2 _ => 0
+def degB : {idx : Size.Kind} → [Fact (idx = .exact)] → Size idx → ℕ
+  | _, _, .const _ => 0
+  | _, _, .kappa | _, _, .var _ => 1
+  | _, _, .add a b => max (degB a) (degB b)
+  | _, _, .mul a b => degB a + degB b
+  | _, _, .nthRoot 0 _ => 0
+  | _, _, .clog2 a | _, _, .nthRoot _ a => degB a
+  | _, _, .pow2 _ => 0
+  | _, h, .exponential .. => nomatch h.out
 
 /-- A coefficient bound of an expression without `2^·`. -/
-def coefB : Size → ℕ
-  | .const n => n
-  | .kappa | .var _ => 1
-  | .add a b => coefB a + coefB b
-  | .mul a b => coefB a * coefB b
-  | .clog2 a => coefB a
-  | .pow2 _ => 0
+def coefB : {idx : Size.Kind} → [Fact (idx = .exact)] → Size idx → ℕ
+  | _, _, .const n => n
+  | _, _, .kappa | _, _, .var _ => 1
+  | _, _, .add a b => coefB a + coefB b
+  | _, _, .mul a b => coefB a * coefB b
+  | _, _, .nthRoot 0 _ => 1
+  | _, _, .clog2 a | _, _, .nthRoot _ a => coefB a
+  | _, _, .pow2 _ => 0
+  | _, h, .exponential .. => nomatch h.out
 
 /-- No `2^·`. -/
-def noPow2 : Size → Bool
-  | .const _ | .kappa | .var _ => true
-  | .add a b | .mul a b => noPow2 a && noPow2 b
-  | .clog2 a => noPow2 a
-  | .pow2 _ => false
+def noPow2 : {idx : Size.Kind} → [Fact (idx = .exact)] → Size idx → Bool
+  | _, _, .const _ | _, _, .kappa | _, _, .var _ => true
+  | _, _, .add a b | _, _, .mul a b => noPow2 a && noPow2 b
+  | _, _, .clog2 a | _, _, .nthRoot _ a => noPow2 a
+  | _, _, .pow2 _ => false
+  | _, h, .exponential .. => nomatch h.out
 
 theorem clog_le_self (n : ℕ) : Nat.clog 2 n ≤ n :=
   (Nat.clog_le_of_le_pow (Nat.lt_size_self n).le).trans (Nat.size_le.mpr Nat.lt_two_pow_self)
@@ -127,6 +132,12 @@ theorem eval_le_poly {κ s : ℕ} {env : String → ℕ} (hκ : κ ≤ s) (hv : 
     have ha := eval_le_poly hκ hv a h
     simp only [Size.eval, coefB, degB]
     exact (clog_le_self _).trans ha
+  | .nthRoot 0 _, _ => by simp [Size.eval, coefB, degB]
+  | .nthRoot (q + 1) a, h => by
+    have ha := eval_le_poly hκ hv a h
+    simp only [Size.eval, coefB, degB]
+    exact (Nat.le_self_pow (Nat.succ_ne_zero q) _).trans
+      ((Nat.pow_nthRoot_le (.inl (Nat.succ_ne_zero q))).trans ha)
   | .pow2 _, h => absurd h (by simp [noPow2])
 
 theorem eval_le_poly_of_deg {κ s d : ℕ} {env : String → ℕ} (hκ : κ ≤ s) (hv : ∀ x, env x ≤ s)

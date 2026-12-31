@@ -1,5 +1,5 @@
 import SigabaNeoDSL.Tests.Submission.AnyProduct
-import SigabaNeoStd.Circuit.Examples.PolyMulDirect
+import SigabaNeoStd.Circuit.Examples.PolyMulCosts
 
 namespace SigabaNeo.Tests.Submission
 
@@ -10,8 +10,13 @@ open SigabaNeo.Circuit.Direct
 sigaba submission Schoolbook : AnyProduct where
   implementation := schoolbook
   circuits := Compiler.standard
+  costs
+    Mul := schoolbookCost
+  nandParameters := productParameters
   Trivial assumes nothing
   proof
+    costs
+      Mul := .of_forall schoolbook_work
     realized := Compiler.standard_correct schoolbook schoolbook_supported (by decide)
     Trivial := fun _ _ _ _ _ => trivial
 

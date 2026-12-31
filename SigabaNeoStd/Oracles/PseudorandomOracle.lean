@@ -27,7 +27,7 @@ sigaba oracle PseudorandomOracle where
     ℓ_in : ℕ → ℕ
     ℓ_out : ℕ → ℕ
     H : (κ : ℕ) → BitVec κ → BitVec (ℓ_in κ) → BitVec (ℓ_out κ)
-    t : Growth
+    t : Size .bound
 
   state
     π ← $ Equiv.Perm (BitVec κ)

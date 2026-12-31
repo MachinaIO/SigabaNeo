@@ -42,7 +42,7 @@ the implementation it chooses, and with it the Component.
 | oracle | `outs ← oracle O(ins)` (`O` an identifier or a channel numeral), ports with `+: n` |
 | subcircuit | `S⟨sizes⟩(buffers)` |
 
-Size expressions use numbers, names, `κ`, `+`, `*`, `2 ^ e` and `⌈log₂ e⌉`.
+Size expressions use numbers, names, `κ`, `+`, `*`, `2 ^ e`, `⌈log₂ e⌉` and `nthRoot(q, e)`.
 -/
 
 namespace SigabaNeo.DSL.CircuitSyntax
@@ -55,6 +55,7 @@ declare_syntax_cat sgg_size
 syntax:max (name := szNum) num : sgg_size
 syntax:max (name := szVar) ident : sgg_size
 syntax:max (name := szParen) "(" sgg_size ")" : sgg_size
+syntax:max (name := szRoot) "nthRoot(" num "," sgg_size ")" : sgg_size
 syntax:max (name := szLog) "⌈" &"log₂" sgg_size "⌉" : sgg_size
 syntax:75 (name := szPow) num " ^ " sgg_size:75 : sgg_size
 syntax:70 (name := szMul) sgg_size:70 " * " sgg_size:71 : sgg_size
@@ -98,7 +99,7 @@ syntax (name := circuitTerm) "circuit " str many1Indent(sgg_item) : term
 
 /-! ### Elaboration to terms -/
 
-open SigabaNeo.Circuit (Size)
+open SigabaNeo (Size)
 
 def nameOf (x : Syntax) : String := x.getId.eraseMacroScopes.toString
 
@@ -122,6 +123,7 @@ partial def size (s : Syntax) : MacroM Size := do
     return if s[0].getId.eraseMacroScopes == `κ then .kappa else .var (nameOf s[0])
   else if k == ``szParen then size s[1]
   else if k == ``szLog then return .clog2 (← size s[2])
+  else if k == ``szRoot then return .nthRoot s[1].isNatLit?.get! (← size s[3])
   else if k == ``szPow then
     if s[0].isNatLit? == some 2 then return .pow2 (← size s[2])
     else Macro.throwErrorAt s[0] "only powers of 2 are size expressions"
@@ -130,13 +132,14 @@ partial def size (s : Syntax) : MacroM Size := do
   else Macro.throwErrorAt s "unexpected size expression"
 
 partial def sizeTerm : Size → MacroM Term
-  | .const n => `(SigabaNeo.Circuit.Size.const $(quote n))
-  | .kappa => `(SigabaNeo.Circuit.Size.kappa)
-  | .var x => `(SigabaNeo.Circuit.Size.var $(quote x))
-  | .add a b => do `(SigabaNeo.Circuit.Size.add $(← sizeTerm a) $(← sizeTerm b))
-  | .mul a b => do `(SigabaNeo.Circuit.Size.mul $(← sizeTerm a) $(← sizeTerm b))
-  | .clog2 a => do `(SigabaNeo.Circuit.Size.clog2 $(← sizeTerm a))
-  | .pow2 a => do `(SigabaNeo.Circuit.Size.pow2 $(← sizeTerm a))
+  | .const n => `(SigabaNeo.Size.const $(quote n))
+  | .kappa => `(SigabaNeo.Size.kappa)
+  | .var x => `(SigabaNeo.Size.var $(quote x))
+  | .add a b => do `(SigabaNeo.Size.add $(← sizeTerm a) $(← sizeTerm b))
+  | .mul a b => do `(SigabaNeo.Size.mul $(← sizeTerm a) $(← sizeTerm b))
+  | .clog2 a => do `(SigabaNeo.Size.clog2 $(← sizeTerm a))
+  | .pow2 a => do `(SigabaNeo.Size.pow2 $(← sizeTerm a))
+  | .nthRoot q a => do `(SigabaNeo.Size.nthRoot $(quote q) $(← sizeTerm a))
 
 def sizeOf (s : Syntax) : MacroM Term := do sizeTerm (← size s)
 

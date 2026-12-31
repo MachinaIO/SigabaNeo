@@ -80,7 +80,32 @@ partial def normalizeOpen (e : Expr) : Expr :=
   | .proj s i x => .proj s i (normalizeOpen x)
   | _ => e
 
+/-- The v1 ledger identifies these trusted bound symbols by their original names.
+They are serialization tags only. Integer expressions and other constants keep their own
+names, and the arguments to every constructor and projection are still hashed. -/
+private def ledgerBoundTag? : Expr → Option Name
+  | .app (.const ``SigabaNeo.Size []) (.const ``SigabaNeo.Size.Kind.bound []) =>
+      some `SigabaNeo.Growth
+  | .const ``SigabaNeo.Size.exponential [] => some `SigabaNeo.Growth.mk
+  | .const ``SigabaNeo.Size.c [] => some `SigabaNeo.Growth.c
+  | .const ``SigabaNeo.Size.d [] => some `SigabaNeo.Growth.d
+  | .const ``SigabaNeo.Size.e [] => some `SigabaNeo.Growth.e
+  | .const ``SigabaNeo.Size.c_pos [] => some `SigabaNeo.Growth.c_pos
+  | .const ``SigabaNeo.Size.growing [] => some `SigabaNeo.Growth.growing
+  | _ => none
+
+/-- V1 stored polynomial bounds as explicit constructors. Keep their proof terms local so
+the canonicalizer hashes their propositions instead of a trusted compiler-generated name. -/
+private def ledgerPolynomial (a : ℚ) (ha : 0 < a) : SigabaNeo.Size .bound :=
+  .exponential a 0 1 ha (Or.inr ⟨rfl, by decide⟩)
+
+private theorem ledgerPolynomial_eq (a : ℚ) (ha : 0 < a) :
+    ledgerPolynomial a ha = SigabaNeo.Size.polynomial a ha := rfl
+
+private def symbol (c : Name) (us : List Level) : String := s!"{c}.\{{us}}"
+
 structure HashState where
+  ledgerV1 : Bool := false
   hashes : Std.HashMap Name String := {}
 
 abbrev HashM := StateRefT HashState MetaM
@@ -89,13 +114,18 @@ mutual
 /-- Canonical string form of a normalized expression. -/
 partial def canon (e0 : Expr) : HashM String := do
   let e := normalizeOpen e0
+  if (← get).ledgerV1 then
+    if let some tag := ledgerBoundTag? e then return symbol tag []
+    if e.isAppOfArity ``SigabaNeo.Size.polynomial 2 then
+      let poly ← getConstInfoDefn ``ledgerPolynomial
+      return ← canon (mkAppN poly.value e.getAppArgs)
   match e with
   | .bvar i => return s!"#{i}"
   | .fvar _ | .mvar _ => return "?"
   | .sort u => return s!"S({u})"
   | .const c us =>
     if isExternal (← getEnv) c then
-      return s!"{c}.\{{us}}"
+      return symbol c us
     else
       let usSuffix := if us.isEmpty then "" else s!".\{{us}}"
       return "<" ++ (← constHash c) ++ usSuffix ++ ">"
@@ -156,10 +186,11 @@ partial def constHash (c : Name) : HashM String := do
   return h
 end
 
-/-- Compute the canonical value hash of a closed expression. -/
-def hashExpr (e : Expr) : MetaM String := do
+/-- Only v1 ledger entries and catalog records use the historical bound tags.
+The definition hashes for frozen assumptions always use the default encoding. -/
+def hashExpr (e : Expr) (ledgerV1 : Bool := false) : MetaM String := do
   let eWhnf ← whnf (← instantiateMVars e)
-  let (s, _) ← (canon eWhnf).run {}
+  let (s, _) ← (canon eWhnf).run { ledgerV1 }
   return digestString s!"expr:{s}"
 
 /-- Compute the canonical definition hash of a `(Shape, problem)` pair of closed expressions. -/

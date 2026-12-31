@@ -21,7 +21,7 @@ private abbrev circuits : StrongXiO.Params where
 
 private noncomputable def testPrimitive :=
   StrongXiO (fun _ ↦ circuits) ⟨1 / 2, by constructor <;> norm_num⟩
-    Growth.linearExponent Growth.linearExponent []
+    Size.linearExponent Size.linearExponent []
 
 example : testPrimitive.oracles = [] := rfl
 example : (testPrimitive.sig .Obf).randomized = true := rfl

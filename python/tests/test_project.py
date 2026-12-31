@@ -427,7 +427,7 @@ class Approved(ProjectTest):
         self.assertNotEqual(approved["sourceDigest"], edited["sourceDigest"])
         self.assertEqual(approved["approvalDigest"], edited["approvalDigest"])
         for module in ("ExampleProject.Proof", "SigabaNeoDSL", "SigabaNeoStd.Encode.Enum",
-                       "SigabaNeo.Standings"):
+                       "SigabaNeo.Standings", "SigabaNeoDSL.Vocab.NandCosts"):
             self.assertIn(module, edited["replayed"])
         self.assertNotIn("SigabaNeo.Trusted.Submission", edited["replayed"])
 

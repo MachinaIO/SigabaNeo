@@ -1,3 +1,4 @@
+import PE.ExpLUT.Dims.Lengths
 import PE.ExpLUT.Laws
 import PE.ExpLUT.KeyGen
 import PE.ExpLUT.NegacyclicNorm
@@ -29,18 +30,6 @@ open SigabaNeo.Lattices Matrix Cslib
 
 /-! ### The dimensions as numbers -/
 
-/-- `⌈log₂ 256 S⌉`. -/
-def addr (S : ℕ) : ℕ := Nat.clog 2 (S * 256)
-
-/-- The unit of the bit lengths: `(addr S + 16) (κ + 1)`. -/
-def unit (S κ : ℕ) : ℕ := (addr S + 16) * (κ + 1)
-
-/-- `log₂ N`. -/
-def ringExp (S κ : ℕ) : ℕ := addr S + 1 + 4 * Nat.clog 2 (κ + 1)
-
-/-- `K`, with `q = 2^K − 1`. -/
-def modBits (S κ : ℕ) : ℕ := 1024 * unit S κ ^ 2
-
 /-- `m̄`. -/
 def mbar (S κ : ℕ) : ℕ := 3 * (2 ^ ringExp S κ * modBits S κ) + 408 * unit S κ
 
@@ -52,22 +41,6 @@ def shiftBits (S κ : ℕ) : ℕ := 128 * unit S κ ^ 2
 
 /-- Key coefficients have magnitude at most `2^(keyBits − 1)`. -/
 def keyBits (S κ : ℕ) : ℕ := 256 * unit S κ ^ 2
-
-theorem addr_add_le_unit (S κ : ℕ) : addr S + 16 ≤ unit S κ :=
-  Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-
-theorem addr_le_unit (S κ : ℕ) : addr S ≤ unit S κ := by
-  have := addr_add_le_unit S κ; omega
-
-theorem sixteen_le_unit (S κ : ℕ) : 16 ≤ unit S κ := by
-  have := addr_add_le_unit S κ; omega
-
-theorem unit_le_modBits (S κ : ℕ) : unit S κ ≤ modBits S κ := by
-  have := sixteen_le_unit S κ
-  unfold modBits; nlinarith
-
-theorem two_le_modBits (S κ : ℕ) : 2 ≤ modBits S κ := by
-  have := sixteen_le_unit S κ; have := unit_le_modBits S κ; omega
 
 theorem addr_le_modBits (S κ : ℕ) : addr S ≤ modBits S κ :=
   (addr_le_unit S κ).trans (unit_le_modBits S κ)

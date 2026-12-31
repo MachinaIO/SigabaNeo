@@ -59,7 +59,7 @@ theorem decision_budget (hp : Regime.lwePremise.Holds) :
       ((2 : ℝ) ^ κ) ^ 31 * (LWE (parameters κ)).problem.gain B ≤ B.cost := by
   filter_upwards [(Regime.premise_iff.mp hp) 1 one_pos] with κ hk
   have he : (growth(2 ^ (32 * κ))).bound (-1) κ = ((2 : ℝ) ^ κ) ^ 31 := by
-    norm_num [Growth.bound, Growth.scale, ← pow_mul]
+    norm_num [Size.bound, Size.scale, ← pow_mul]
     rw [← Real.rpow_natCast]
     push_cast
     rw [mul_comm]
@@ -150,7 +150,7 @@ theorem secure (hk : KeyGenSpec) (he : EncSpec) (hE : Efficient) (hp : Regime.lw
   intro ε hε
   filter_upwards [hF, hsim, decision_budget hp, eventually_ge_atTop 2] with κ hF hsim hh hκ A
   have hpow : (growth(2 ^ κ)).bound (-ε) κ ≤ (2 : ℝ) ^ κ := by
-    norm_num [Growth.bound, Growth.scale]
+    norm_num [Size.bound, Size.scale]
     rw [← Real.rpow_natCast]
     apply Real.rpow_le_rpow_of_exponent_le (by norm_num)
     simpa using mul_le_mul_of_nonneg_right (show 1 + -ε ≤ 1 by linarith)

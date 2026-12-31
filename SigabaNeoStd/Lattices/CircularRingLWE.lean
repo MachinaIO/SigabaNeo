@@ -131,11 +131,11 @@ def H (p : Params) : ℕ := RingLWE.H p.base
 
 /-- Register a family of decision problems with the strength schedule chosen by the registry. -/
 noncomputable def decision {Shape : Type} (params : Shape → ℕ → Params)
-    (strength : Shape → Growth) : Assumption :=
+    (strength : Shape → Size .bound) : Assumption :=
   DSL.register Shape (fun θ n => CircularRingLWE (params θ n)) strength
 
 /-- The registered decision problem: the encoded real samples against the encoded uniform ones. -/
-theorem decision_problem {Shape : Type} (params : Shape → ℕ → Params) (strength : Shape → Growth)
+theorem decision_problem {Shape : Type} (params : Shape → ℕ → Params) (strength : Shape → Size .bound)
     (θ : Shape) (n : ℕ) : (decision params strength).problem θ n =
       .decision (realLaw (params θ n)) (idealLaw (params θ n)) := rfl
 
@@ -159,7 +159,7 @@ theorem realLaw_nil (b : RingLWE.Params) (τ : ℕ) :
 
 /-- Removing all key hints recovers the entire family of Ring-LWE games. -/
 theorem decision_problem_nil {S : Type} (b : S → ℕ → RingLWE.Params)
-    (τ : S → ℕ → ℕ) (strength : S → Growth) (θ : S) :
+    (τ : S → ℕ → ℕ) (strength : S → Size .bound) (θ : S) :
     (decision (fun i n => ⟨b i n, [], τ i n⟩) strength).problem θ =
       (RingLWE.decision b strength).problem θ := by
   funext n
@@ -168,7 +168,7 @@ theorem decision_problem_nil {S : Type} (b : S → ℕ → RingLWE.Params)
   rfl
 
 theorem hardAt_nil_iff {S : Type} (b : S → ℕ → RingLWE.Params)
-    (τ : S → ℕ → ℕ) (strength : S → Growth) (θ : S) (t : Growth) :
+    (τ : S → ℕ → ℕ) (strength : S → Size .bound) (θ : S) (t : Size .bound) :
     (decision (fun i n => ⟨b i n, [], τ i n⟩) strength).HardAt θ t ↔
       (RingLWE.decision b strength).HardAt θ t := by
   unfold Assumption.HardAt

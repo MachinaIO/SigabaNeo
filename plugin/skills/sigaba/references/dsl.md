@@ -13,7 +13,7 @@ namespace supplies qualification. Follow the [layout check](standard-library.md)
 | `sigaba assumption` | An assumption family with its settings and game |
 | `sigaba oracle` | Public and private algorithms, query costs and required properties |
 | `sigaba problem` | Fixed settings, explicit holes, allowed oracles and assumptions with initial strengths |
-| `sigaba submission` | A choice for each hole, an implementation circuit, per-requirement premises and a closed proof |
+| `sigaba submission` | A choice for each hole, an implementation circuit, premises, all NAND formulas and their proofs |
 
 Implementations, adversaries and reductions are circuit programs. A submission's
 `implementation := G` is one `Circuit.Implementation`, usually written with the
@@ -56,14 +56,24 @@ open SigabaNeo.DSL.Tests
 
 sigaba submission EchoIdentity : Fixed where
   implementation := idleCircuit
+  costs
+    Echo := 0
   Simple assumes nothing
   Other assumes nothing
   proof
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Simple := fun _ _ _ _ _ ↦ simple
     Other := fun _ _ _ _ _ ↦ trivial
 
 end ExampleProject
 ```
+
+The `costs` block gives a `Size` expression for each algorithm, including helpers.
+Use `κ` for the index. Share expressions with `let` before the algorithm rows,
+for example `let d := (κ + 1) ^ 3`. These bindings are local to the first block.
+The second `costs` block matches proofs to formulas by name.
+The DSL generates `EchoIdentity.costs`. An empty body uses no NAND gates.
 
 The generated `ExampleProject.EchoIdentity.data` supplies the typed choices. The target is
 `Submission.Goal Fixed Fixed.assumptions EchoIdentity.data` in the appropriate namespace. It

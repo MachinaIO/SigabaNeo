@@ -31,6 +31,10 @@ def copies : Circuit.Implementation where
   buffers := [⟨"x",1,8⟩,⟨"y",1,8⟩]
   algorithms := [⟨"Echo",["x"],["y"],.copy {buf := "y"} {buf := "x"} 1⟩]
 
+def withHelper : Circuit.Implementation := { idleCircuit with
+  algorithms := idleCircuit.algorithms ++
+    [{ name := "Sim", inputs := [], outputs := [], body := .seq [] }] }
+
 axiom uncertified : True
 axiom inventedPaper : False
 theorem dependsOnAxiom : True := uncertified
@@ -40,9 +44,13 @@ theorem placeholder : True := by sorry
 
 EXAMPLE = """sigaba submission Candidate : Fixed where
   implementation := idleCircuit
+  costs
+    Echo := 0
   Simple assumes nothing
   Other assumes A
   proof
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Simple := fun _ _ _ _ _ => trivial
     Other := fun _ _ _ _ _ => trivial
 
@@ -62,8 +70,40 @@ class Submission(unittest.TestCase):
         # Compile all cases together. A passing control rules out a broken fixture.
         proof = EXAMPLE[EXAMPLE.index("  proof"):]
         simple = "  Simple assumes nothing\n"
+        rows = "  costs\n    Echo := 0"
+        cost_proof = "    costs\n      Echo := .of_forall fun _ ↦ rfl"
         cases = [
             ("control", "", "", None),
+            ("missing_costs", rows, "", "needs a `costs` block"),
+            ("missing_cost_proof", cost_proof, "", "proof block needs a `costs` block"),
+            ("duplicate_costs", rows, rows + "\n" + rows, "duplicate `costs` block"),
+            ("duplicate_cost_proof", cost_proof, cost_proof + "\n" + cost_proof,
+             "duplicate `costs` proof block"),
+            ("duplicate_parameters", rows, rows + "\n  nandParameters := .empty" * 2,
+             "duplicate entry `nandparameters`"),
+            ("table_instead_of_block", rows, '  costs := [("Echo", 0)]', "use a `costs` block"),
+            ("duplicate_row", rows, rows + '\n    "Echo" := 0', "duplicate entry `echo`"),
+            ("duplicate_proof_row", cost_proof, cost_proof + '\n      "Echo" := by rfl',
+             "duplicate entry `echo`"),
+            ("duplicate_binding", rows,
+             "  costs\n    let z := 0\n    let z := κ\n    Echo := z", "duplicate entry `z`"),
+            ("shadow_index", rows,
+             "  costs\n    let κ := 0\n    Echo := κ", "cannot rebind the security parameter"),
+            ("late_binding", rows, rows + "\n    let x := 1", "before the algorithm rows"),
+            ("no_algorithm_rows", rows, "  costs\n    let z := 0", "needs an algorithm row"),
+            ("wrong_binding_type", rows, "  costs\n    let z := true\n    Echo := z", "mismatch"),
+            ("forward_binding", rows, "  costs\n    let z := laterCost\n    let laterCost := 0\n"
+             "    Echo := z", "unknown identifier"),
+            ("empty_name", rows, '  costs\n    "" := 0', "empty algorithm name"),
+            ("unknown_proof", cost_proof, cost_proof + "\n      Extra := by rfl",
+             "cost proof for unknown algorithm `extra`"),
+            ("missing_proof_row", rows, rows + "\n    Sim := 0", "missing cost proof for `sim`"),
+            ("wrong_name", "Echo :=", "Unknown :=", "each implementation algorithm"),
+            ("missing_helper", "implementation := idleCircuit", "implementation := withHelper",
+             "each implementation algorithm"),
+            ("false_cost", rows, "  costs\n    Echo := 1", "mismatch"),
+            ("cost_sorry", cost_proof, "    costs\n      Echo := by sorry", "sorry"),
+            ("cost_axiom", cost_proof, "    costs\n      Echo := inventedPaper.elim", "inventedpaper"),
             ("resized", "assumes A", "assumes A at size 2 * κ with growth(2 ^ (2 * κ))", None),
             ("manual", "  proof", "  proof\n    valid := by\n      intro i\n      cases i\n"
              "      · exact fun _ h => (List.not_mem_nil h).elim\n"
@@ -107,6 +147,25 @@ class Submission(unittest.TestCase):
             self.assertIn(old, EXAMPLE)
             block = EXAMPLE.replace(old, new)
             blocks.append((label, block, message))
+
+        # The two proofs are not interchangeable: 0 * k does not reduce to 0 for
+        # a variable k. Matching by position would fail the positive case.
+        helpers = EXAMPLE.replace("implementation := idleCircuit", "implementation := withHelper")
+        helpers = helpers.replace(rows, """  costs
+    let zero := 0
+    let product := zero * κ
+    "Sim" := product
+    Echo := zero""")
+        helpers = helpers.replace(cost_proof, cost_proof + """
+      Sim := by
+        filter_upwards [Filter.eventually_gt_atTop 0] with k hk
+        exact (Nat.zero_mul k).symm""")
+        blocks.append(("helper_first", helpers, None))
+        leaked = helpers.replace("      Sim := by", "      Sim := by\n        have := product")
+        blocks.append(("binding_out_of_scope", leaked, "unknown identifier"))
+        swapped = helpers.replace("      Echo :=", "      Temp :=").replace(
+            "      Sim :=", "      Echo :=").replace("      Temp :=", "      Sim :=")
+        blocks.append(("swapped_proofs", swapped, "mismatch"))
 
         problem = (FIXTURES / "Fixed.lean").read_text()
         problem = problem[problem.index("sigaba problem"):problem.index("end SigabaNeo")]

@@ -111,7 +111,7 @@ noncomputable def ahGame (isReal : Bool) : Prog Unit :=
 /-- **The requirement `attributeHiding t`** of `PredicateEncryption` over a family of universes,
 for implementations without oracles, is `DecisionHard` of `ahGame`. -/
 theorem attributeHiding_iff (Univ : ℕ → Universe) (Pred : ∀ κ, FunctionClass (Univ κ).Attr Bool)
-    (t₁ t₂ : Growth) (impl : ℕ → AImpl) (I : ℕ → OracleImpl (Oracle.join []).ops) :
+    (t₁ t₂ : Size .bound) (impl : ℕ → AImpl) (I : ℕ → OracleImpl (Oracle.join []).ops) :
     (PredicateEncryption (fun κ => (Univ κ).Attr) (fun κ => (Univ κ).Msg) Pred t₁ t₂ []).prop
         PredicateEncryption.Req.attributeHiding (Oracle.join []) impl I ↔
       ∃ Sim : ℕ → Program (Oracle.join []).ops,

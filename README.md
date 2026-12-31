@@ -6,9 +6,8 @@ autonomously, from cryptanalysis to optimization ([concept](https://hackmd.io/@M
 - A **problem author** defines a cryptographic primitive in Lean: its parameters, algorithms,
   propositions (correctness, security, or anything else).
 - A **Design AI** implements the algorithms with NAND circuits and chooses
-  parameters. It proves in Lean that the implementation satisfies every proposition; the costs are
-  computed from the circuit. It may introduce new hardness assumptions, registering each with the
-  strength it claims.
+  parameters. It proves every proposition and the exact NAND cost formulas for the circuit in Lean.
+  It may introduce new hardness assumptions, registering each with the strength it claims.
 - A **Cryptanalysis AI** finds attacks against assumptions whose claimed strength is too high,
   proves them in Lean, and so cuts that strength back.
 
@@ -33,8 +32,10 @@ flowchart LR
 This repository provides the Lean 4 verification layer (`SigabaNeo`, `SigabaNeoDSL`,
 `SigabaNeoStd`, `SigabaNeoLatex`, and the standalone `sigaba` CLI) for ordinary Lake projects. Search,
 orchestration, and workflow management are left to your external AI harness.
-The optional [NanoClimb adapter](experiments/nanoclimb/README.md) ranks submissions by exact
-NAND counts at an explicit index. The caller chooses the problem and priority order.
+The [NanoClimb adapter](experiments/nanoclimb/README.md) ranks submissions by
+[certified NAND cost functions](docs/CIRCUIT.md#certified-comparison-of-cost-functions).
+Changes at finitely many indices cannot earn a better score. The caller chooses the
+problem and which certified algorithms to compare in priority order.
 
 ## Library layout
 
@@ -111,7 +112,7 @@ sigaba primitive PublicKeyEncryption where
     oracle Challenge (x : Msg, y : Msg) once := Enc pk (if b then y else x)
 
   requirement Correct (δ : ℝ) := Pr[DecryptionError] ≤ δ
-  requirement INDCPA  (t : Growth) := DecisionHard LeftRight at t
+  requirement INDCPA  (t : Size .bound) := DecisionHard LeftRight at t
 ```
 
 ### 2. Assumption ([`ModuleLWE.lean`](SigabaNeoStd/Lattices/ModuleLWE.lean), [`LWE.lean`](SigabaNeoStd/Lattices/LWE.lean))
@@ -208,11 +209,26 @@ sigaba submission Regev : BitPKE where
   PK SK CT := Bits
   implementation := regev
   circuits := SigabaNeo.Circuit.Direct.Compiler.standard
+  costs
+    let ℓ := Size.clog2 (κ + 2)
+    let d := (κ + 1) ^ 3
+    let w := 20 + 6 * ℓ
+    let m := (d + 1) * w + κ + 8
+    let add := 5 + (19 + 6 * ℓ) * 9
+    let dot := d * (w * (w * 2 + add) + add)
+    let bitDot := m * (w * 2 + add)
+    KeyGen := m * ((κ + 1) * add + (κ + 1) * add + 10 * w) + m * (dot + add)
+    Enc := d * bitDot + (bitDot + add)
+    Dec := dot + 10 * w + add
   paper := Regev.Paper.book
   oracles := [RO]
   Correct assumes nothing
   INDCPA assumes LWE (regime := Regime.regime) with growth(2 ^ (32 * κ))
   proof
+    costs
+      KeyGen := by regev_cost keyGen_work
+      Enc := by regev_cost enc_work
+      Dec := by regev_cost dec_work
     realized := SigabaNeo.Circuit.Direct.Compiler.standard_correct regev Regev.supported Regev.wired
     Correct := correct _ rfl rfl
     INDCPA := fun h hd I hI => indcpa keyGenSpec encSpec efficient _ (fun _ _ => rfl) hd I hI
@@ -221,10 +237,17 @@ sigaba submission Regev : BitPKE where
 Every registry submission proves that its [submitted NAND circuits](docs/CIRCUIT.md)
 match the source program for every input, random draw and external reply. This includes
 auxiliary algorithms. The same circuits determine the exact score.
+Every `sigaba submission` gives one formula per algorithm in `costs`.
+The `costs` block inside `proof` supplies a proof for each name.
+The DSL generates `U.costs`, which certifies all algorithms for every sufficiently large κ.
+The `let` bindings above share intermediate expressions across algorithms. In particular,
+`ℓ` is ⌈log₂(κ + 2)⌉, `d` is the dimension, `w` is the bit width and `m` is the row count.
+See the [Regev schedule proofs](SigabaNeoStd/Lattices/PKE/Regev/NandCosts.lean)
+and the [five ExpLUT algorithms](AdvancedCryptography/README.md#certified-nand-counts).
 
 ```sh
 bin/sigaba circuit cost --module SigabaNeoStd.Lattices.PKE.Regev \
-  --submission SigabaNeo.Lattices.PKE.Regev --kappa 128 --json > regev-cost.json
+  --submission SigabaNeo.Lattices.PKE.Regev --json > regev-cost.json
 bin/sigaba circuit score regev-cost.json --order Enc,Dec,KeyGen
 ```
 

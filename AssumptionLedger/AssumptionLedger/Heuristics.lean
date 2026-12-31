@@ -83,22 +83,19 @@ def _root_.SigabaNeo.Lattices.Regimes.RingLWERegime.toModuleRegime
 
 /-! ### Asymptotic cost formulas on `LatticeProfile` -/
 
-/-- Exponent-first maximum of two `Growth` bounds. Branching on the concrete rational exponents
+/-- Exponent-first maximum of two resource bounds. Branching on the concrete rational exponents
 `(d, e)` before comparing `.c` keeps `(growthMax g₁ g₂).d` and `(growthMax g₁ g₂).e` definitionally
 concrete in WHNF even when `.c` contains symbolic (`opaque`) schedule parameters. -/
-def growthMax (g₁ g₂ : Growth) : Growth :=
+def growthMax (g₁ g₂ : Size .bound) : Size .bound :=
   if g₁.d < g₂.d ∨ (g₁.d = g₂.d ∧ g₁.e < g₂.e) then
     g₂
   else if g₂.d < g₁.d ∨ (g₂.d = g₁.d ∧ g₂.e < g₁.e) then
     g₁
   else
-    { c := max g₁.c g₂.c
-      d := g₁.d
-      e := g₁.e
-      c_pos := lt_of_lt_of_le g₁.c_pos (le_max_left _ _)
-      growing := g₁.growing }
+    .exponential (max g₁.c g₂.c) g₁.d g₁.e
+      (lt_of_lt_of_le g₁.c_pos (le_max_left _ _)) g₁.growing
 
-theorem growthMax_eq_max (g₁ g₂ : Growth) : growthMax g₁ g₂ = max g₁ g₂ := by
+theorem growthMax_eq_max (g₁ g₂ : Size .bound) : growthMax g₁ g₂ = max g₁ g₂ := by
   unfold growthMax
   split_ifs with h12 h21
   · have hlt : g₁ < g₂ :=
@@ -115,16 +112,16 @@ theorem growthMax_eq_max (g₁ g₂ : Growth) : growthMax g₁ g₂ = max g₁ g
     · have hg : g₁ ≤ g₂ := by
         rcases lt_or_eq_of_le hle with hlt | hc
         · exact le_of_lt ((growth_lt_iff_lex g₁ g₂).mpr (Or.inr ⟨hd, Or.inr ⟨he, hlt⟩⟩))
-        · exact le_of_eq (Growth.ext hc hd he)
+        · exact le_of_eq (Size.ext hc hd he)
       rw [max_eq_right hg]
-      exact Growth.ext (max_eq_right hle) hd he
+      exact Size.ext (max_eq_right hle) hd he
     · have hg : g₂ ≤ g₁ := by
         rcases lt_or_eq_of_le hge with hlt | hc
         · exact le_of_lt ((growth_lt_iff_lex g₂ g₁).mpr
             (Or.inr ⟨hd.symm, Or.inr ⟨he.symm, hlt⟩⟩))
-        · exact le_of_eq (Growth.ext hc hd.symm he.symm)
+        · exact le_of_eq (Size.ext hc hd.symm he.symm)
       rw [max_eq_left hg]
-      exact Growth.ext (max_eq_left hge) rfl rfl
+      exact Size.ext (max_eq_left hge) rfl rfl
 
 private theorem dim_d_nonneg (p : LatticeProfile) : 0 ≤ p.dim.d := by
   rcases p.dim_growing with hd | ⟨hd, _⟩
@@ -250,7 +247,7 @@ instance (p : LatticeProfile) : Decidable (bkzSamplesOk p) := by
    or multi-tape TM LLL / constant-block BKZ basis reduction `O(D^6 B^3)` at `(0, 1)` in the
    overstretched modulus regime `d₀ < 0 ∨ (d₀ = 0 ∧ e₀ ≤ 0)`) with `encodeSample` input scanning
    `gIn`. -/
-def bkzSieveCost (twoSvpExp : ℚ) (hpos : 0 < twoSvpExp) (p : LatticeProfile) : Option Growth :=
+def bkzSieveCost (twoSvpExp : ℚ) (hpos : 0 < twoSvpExp) (p : LatticeProfile) : Option (Size .bound) :=
   let reqSampleDeg : ℚ := max p.dim.d (p.dim.d + p.logq.d - p.logRatio.d)
   if hdom :
       0 ≤ p.logq.d ∧ (0 < p.logq.d ∨ 0 ≤ p.logq.e) ∧
@@ -263,29 +260,17 @@ def bkzSieveCost (twoSvpExp : ℚ) (hpos : 0 < twoSvpExp) (p : LatticeProfile) :
     have hreq : 0 ≤ reqSampleDeg := le_trans hdim (le_max_left _ _)
     let lllC : ℚ := 6 * reqSampleDeg + 3 * p.logq.d + 1
     have hlllPos : 0 < lllC := by dsimp [lllC]; linarith
-    let gLll : Growth := {
-      c := lllC
-      d := 0
-      e := 1
-      c_pos := hlllPos
-      growing := Or.inr ⟨rfl, by norm_num⟩
-    }
-    let gRed : Growth :=
+    let gLll := Size.polynomial lllC hlllPos
+    let gRed : Size .bound :=
       match bkzBetaScale p with
       | none => gLll
       | some s =>
         if h : 0 < s.d ∨ s.d = 0 ∧ 1 < s.e then
-          { c := twoSvpExp * s.factor
-            d := s.d
-            e := s.e
-            c_pos := mul_pos hpos s.factor_pos
-            growing := Or.imp id (fun ⟨hd, he⟩ => ⟨hd, by linarith⟩) h }
+          .exponential (twoSvpExp * s.factor) s.d s.e
+            (mul_pos hpos s.factor_pos) (Or.imp id (fun ⟨hd, he⟩ => ⟨hd, by linarith⟩) h)
         else if s.d = 0 ∧ s.e = 1 then
-          { c := lllC + twoSvpExp * s.factor
-            d := 0
-            e := 1
-            c_pos := add_pos hlllPos (mul_pos hpos s.factor_pos)
-            growing := Or.inr ⟨rfl, by norm_num⟩ }
+          .exponential (lllC + twoSvpExp * s.factor) 0 1
+            (add_pos hlllPos (mul_pos hpos s.factor_pos)) (Or.inr ⟨rfl, by norm_num⟩)
         else
           gLll
     let inC : ℚ :=
@@ -299,31 +284,26 @@ def bkzSieveCost (twoSvpExp : ℚ) (hpos : 0 < twoSvpExp) (p : LatticeProfile) :
       · exact Or.inr ⟨hd, by linarith⟩
       · exact Or.inr ⟨hd, by linarith⟩
       · exact hgrow
-    let gIn : Growth := {
-      c := inC
-      d := p.logSamples.d
-      e := p.logSamples.e
-      c_pos := by
+    let gIn := Size.exponential inC p.logSamples.d p.logSamples.e
+      (by
         have := p.logSamples.hi_pos
         dsimp [inC]
-        split_ifs <;> linarith
-      growing := hinGrow
-    }
+        split_ifs <;> linarith) hinGrow
     some (growthMax gRed gIn)
   else
     none
 
 /-- Classical BKZ + GSA + BDGL16 sieving (`2 · 0.292 = 0.584`). -/
-def bkzClassicalCost (p : LatticeProfile) : Option Growth :=
+def bkzClassicalCost (p : LatticeProfile) : Option (Size .bound) :=
   bkzSieveCost (584 / 1000) (by norm_num) p
 
 /-- Quantum BKZ + GSA + quantum sieving (`2 · 0.265 = 0.53`). -/
-def bkzQuantumCost (p : LatticeProfile) : Option Growth :=
+def bkzQuantumCost (p : LatticeProfile) : Option (Size .bound) :=
   bkzSieveCost (53 / 100) (by norm_num) p
 
 /-- Quantum BKZ never exceeds classical BKZ whenever BKZ applies (strictly cheaper in the
 super-polynomial sieve-dominated regime, and equal when LLL or input scanning dominates). -/
-theorem bkzQuantumCost_le_classical (p : LatticeProfile) {tq tc : Growth}
+theorem bkzQuantumCost_le_classical (p : LatticeProfile) {tq tc : Size .bound}
     (hq : bkzQuantumCost p = some tq) (hc : bkzClassicalCost p = some tc) :
     tq ≤ tc := by
   unfold bkzQuantumCost bkzSieveCost at hq
@@ -349,7 +329,7 @@ theorem bkzQuantumCost_le_classical (p : LatticeProfile) {tq tc : Growth}
       · apply le_of_lt
         rw [growth_lt_iff_lex]
         refine Or.inr ⟨rfl, Or.inr ⟨rfl, ?_⟩⟩
-        dsimp only
+        dsimp only [Size.c_exponential]
         have : (53 / 100 : ℚ) * s.factor < (584 / 1000 : ℚ) * s.factor :=
           mul_lt_mul_of_pos_right (by norm_num) s.factor_pos
         linarith
@@ -366,7 +346,7 @@ theorem bkzQuantumCost_le_classical (p : LatticeProfile) {tq tc : Growth}
    absorbing polylogarithmic dimension factors and oversampling margin;
 3. total cost is the `max` of mod-`q` Howell linear algebra (`O(M^3 · (log₂ q)^4)`) and scanning
    the full `encodeSample (A, b)` bit string (`O(2^{logSamples} · dim · log₂ q)`). -/
-def aroraGeCost (p : LatticeProfile) : Option Growth :=
+def aroraGeCost (p : LatticeProfile) : Option (Size .bound) :=
   let reqC : ℚ := (2 * p.eta.hi + 1) * max p.dim.d p.eta.d
   let reqD : ℚ := p.eta.d
   let reqE : ℚ := p.eta.e + 1
@@ -418,25 +398,15 @@ def aroraGeCost (p : LatticeProfile) : Option Growth :=
       · rcases halgGrow with hpos | ⟨hz, hposE⟩
         · exact Or.inl (heqD ▸ hpos)
         · exact Or.inr ⟨heqD.symm.trans hz, heqE ▸ hposE⟩
-    let gAlg : Growth := {
-      c := algC
-      d := reqD
-      e := reqE
-      c_pos := by
+    let gAlg := Size.exponential algC reqD reqE
+      (by
         dsimp [algC]
-        split_ifs <;> positivity
-      growing := halgGrow
-    }
-    let gIn : Growth := {
-      c := inC
-      d := p.logSamples.d
-      e := p.logSamples.e
-      c_pos := by
+        split_ifs <;> positivity) halgGrow
+    let gIn := Size.exponential inC p.logSamples.d p.logSamples.e
+      (by
         have := p.logSamples.hi_pos
         dsimp [inC]
-        split_ifs <;> positivity
-      growing := hinGrow
-    }
+        split_ifs <;> positivity) hinGrow
     some (growthMax gAlg gIn)
   else
     none
@@ -447,7 +417,7 @@ stages keeps Fourier bias `exp(-Θ(κ^{dim.d / 2}))` distinguishable in `2^{O(κ
 reduced samples while eliminating blocks of width `b = ⌈dim / t⌉` with stage tables of log-size
 `(2 · dim.hi · logq.hi / dim.d) · κ^{dim.d} (log₂ κ)^{dim.e - 1}`, returning the `max` of table
 reduction work and scanning the full `encodeSample` input. -/
-def bkwCost (p : LatticeProfile) : Option Growth :=
+def bkwCost (p : LatticeProfile) : Option (Size .bound) :=
   let tableC : ℚ := (2 * p.dim.hi * p.logq.hi) / p.dim.d
   let reqD : ℚ := p.dim.d
   let reqE : ℚ := p.dim.e - 1
@@ -468,23 +438,13 @@ def bkwCost (p : LatticeProfile) : Option Growth :=
       rcases hsamp with hlt | ⟨heq, _⟩
       · exact lt_trans hdim hlt
       · exact heq ▸ hdim
-    let gTable : Growth := {
-      c := tableC
-      d := reqD
-      e := reqE
-      c_pos := by
+    let gTable := Size.exponential tableC reqD reqE
+      (by
         have := p.dim.hi_pos
         have := p.logq.hi_pos
-        dsimp [tableC]; positivity
-      growing := Or.inl hdim
-    }
-    let gIn : Growth := {
-      c := p.logSamples.hi
-      d := p.logSamples.d
-      e := p.logSamples.e
-      c_pos := p.logSamples.hi_pos
-      growing := Or.inl hsampPos
-    }
+        dsimp [tableC]; positivity) (Or.inl hdim)
+    let gIn := Size.exponential p.logSamples.hi p.logSamples.d p.logSamples.e
+      p.logSamples.hi_pos (Or.inl hsampPos)
     some (growthMax gTable gIn)
   else
     none
@@ -494,12 +454,12 @@ def bkwCost (p : LatticeProfile) : Option Growth :=
 /-- Proposition that a profile-indexed cost formula `costFn` breaks Module-LWE (decision and
 search) and Circular Ring-LWE (decision) on every regime in its domain. Plain LWE and Ring-LWE
 follow automatically through `toModuleRegime`. -/
-def LatticeCostHeuristic (costFn : LatticeProfile → Option Growth) : Prop :=
-  (∀ (θ : ModuleLWERegime) (t : Growth),
+def LatticeCostHeuristic (costFn : LatticeProfile → Option (Size .bound)) : Prop :=
+  (∀ (θ : ModuleLWERegime) (t : Size .bound),
     costFn θ.profile = some t → Broken (moduleLWEDecision.problem θ) t) ∧
-  (∀ (θ : ModuleLWERegime) (t : Growth),
+  (∀ (θ : ModuleLWERegime) (t : Size .bound),
     costFn θ.profile = some t → Broken (moduleLWESearch.problem θ) t) ∧
-  (∀ (θ : CircularRingLWERegime) (t : Growth),
+  (∀ (θ : CircularRingLWERegime) (t : Size .bound),
     costFn θ.profile = some t → Broken (circularRingLWEDecision.problem θ) t)
 
 def bkzClassicalHeuristic : HeuristicSpec where
@@ -532,26 +492,26 @@ def approvedHeuristics : HeuristicCatalog :=
 
 /-! ### Conditional reductions for plain LWE and Ring-LWE from `LatticeCostHeuristic` -/
 
-theorem LatticeCostHeuristic.lweDecision {costFn : LatticeProfile → Option Growth}
-    (h : LatticeCostHeuristic costFn) (θ : LWERegime) (t : Growth)
+theorem LatticeCostHeuristic.lweDecision {costFn : LatticeProfile → Option (Size .bound)}
+    (h : LatticeCostHeuristic costFn) (θ : LWERegime) (t : Size .bound)
     (hc : costFn θ.profile = some t) :
     Broken (Regimes.lweDecision.problem θ) t :=
   h.1 θ.toModuleRegime t hc
 
-theorem LatticeCostHeuristic.lweSearch {costFn : LatticeProfile → Option Growth}
-    (h : LatticeCostHeuristic costFn) (θ : LWERegime) (t : Growth)
+theorem LatticeCostHeuristic.lweSearch {costFn : LatticeProfile → Option (Size .bound)}
+    (h : LatticeCostHeuristic costFn) (θ : LWERegime) (t : Size .bound)
     (hc : costFn θ.profile = some t) :
     Broken (Regimes.lweSearch.problem θ) t :=
   h.2.1 θ.toModuleRegime t hc
 
-theorem LatticeCostHeuristic.ringLWEDecision {costFn : LatticeProfile → Option Growth}
-    (h : LatticeCostHeuristic costFn) (θ : RingLWERegime) (t : Growth)
+theorem LatticeCostHeuristic.ringLWEDecision {costFn : LatticeProfile → Option (Size .bound)}
+    (h : LatticeCostHeuristic costFn) (θ : RingLWERegime) (t : Size .bound)
     (hc : costFn θ.profile = some t) :
     Broken (Regimes.ringLWEDecision.problem θ) t :=
   h.1 θ.toModuleRegime t hc
 
-theorem LatticeCostHeuristic.ringLWESearch {costFn : LatticeProfile → Option Growth}
-    (h : LatticeCostHeuristic costFn) (θ : RingLWERegime) (t : Growth)
+theorem LatticeCostHeuristic.ringLWESearch {costFn : LatticeProfile → Option (Size .bound)}
+    (h : LatticeCostHeuristic costFn) (θ : RingLWERegime) (t : Size .bound)
     (hc : costFn θ.profile = some t) :
     Broken (Regimes.ringLWESearch.problem θ) t :=
   h.2.1 θ.toModuleRegime t hc

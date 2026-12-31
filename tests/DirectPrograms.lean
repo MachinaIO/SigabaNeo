@@ -177,17 +177,8 @@ def submittedScan (k : Nat) := standard firstNonzero k "Echo"
 example (k : Nat) : FirstNonzero.data.network k "Echo" = submittedScan k := rfl
 
 -- The closed submission has the claimed count for every public bound.
-example (k : Nat) : (FirstNonzero.data.network k "Echo").work = 104 * k := by
-  let idx : Ref := {buf := "indices",idx := {terms := [("j",1)]}}
-  let read := Node.gather {buf := "y"} "a" idx
-  change ((emit firstNonzero k library (.until "j" .kappa {buf := "y"} read)).make
-    (firstNonzero.sizeEnv k)).work = _
-  rw [until_work]
-  have cost (e : WiringEnv) : ((emit firstNonzero k library read).make e).work = 87 := by
-    change (Template.lookup e {buf := "y"} "a" idx 3 2 2 2).work = _
-    rfl
-  have stop (e : WiringEnv) : (advance firstNonzero k {buf := "y"} (writes read) e).work = 17 := by rfl
-  simp [cost,stop,Size.eval,Nat.mul_comm]
+example (k : Nat) : (FirstNonzero.data.network k "Echo").work = 104 * k :=
+  FirstNonzero.work k
 
 def scanRows (index : Array Nat) : Option (List (Array Nat)) × List Nat :=
   let n := index.size

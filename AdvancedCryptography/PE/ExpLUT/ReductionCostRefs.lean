@@ -20,7 +20,7 @@ theorem vars_pfx (q : String) :
   | .const _ | .kappa | .var _ => rfl
   | .add a b | .mul a b => by
     simp only [Size.pfx, Size.vars, List.map_append, vars_pfx q a, vars_pfx q b]
-  | .clog2 a | .pow2 a => vars_pfx q a
+  | .clog2 a | .pow2 a | .nthRoot _ a => vars_pfx q a
 
 mutual
 theorem refs_pfx (q : String) : ∀ n : Node, (n.pfx q).refs = n.refs.map (Ref.pfx q)
@@ -135,7 +135,7 @@ theorem size_empty : ∀ s : Size, s.pfx "" = s
   | .const _ | .kappa => rfl
   | .var _ => by simp [Size.pfx]
   | .add a b | .mul a b => by simp [Size.pfx, size_empty a, size_empty b]
-  | .clog2 a | .pow2 a => by simp [Size.pfx, size_empty a]
+  | .clog2 a | .pow2 a | .nthRoot _ a => by simp [Size.pfx, size_empty a]
 
 theorem ref_empty (r : Ref) : r.pfx "" = r := by
   obtain ⟨b, e, ts⟩ := r

@@ -7,7 +7,7 @@ open SigabaNeo SigabaNeo.DSL
 sigaba oracle KeyedHash where
   slots
     δ : ℝ
-    t : Growth
+    t : Size .bound
 
   public algorithms
     Eval (k : BitVec κ, x : Bits) → (y : BitVec κ)
@@ -30,7 +30,7 @@ private noncomputable def hiddenKey (κ : ℕ) (real : Bool) : Prog Unit :=
 
 -- The statistical property still sees all strategies. Both spellings of the decision
 -- property use machines with just the message channel and F, for this same implementation.
-example (δ : ℝ) (t : Growth) (I : ℕ → OracleImpl 1) :
+example (δ : ℝ) (t : Size .bound) (I : ℕ → OracleImpl 1) :
     (KeyedHash δ t).Holds I =
       let input := fun κ ↦ bits (unary κ)
       let ext := fun κ ↦ Ext.ofImpl 1 ![true] (I κ)

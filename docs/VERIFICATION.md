@@ -171,8 +171,9 @@ with one declaring import. Without `--check`, the command emits source.
 - The source budget is 5,000 files, 8 MiB per file and 96 MiB total. References are limited to
   128 MiB. The default timeout is 900 seconds. Use `--timeout SECONDS` to bound longer or shorter
   checks. Run the verifier under external memory, process and disk limits for untrusted workloads.
-- A verified result covers the selected `Submission.Goal`. Evaluation of later eligibility, cost
-  comparisons and ranking takes explicitly supplied entries and schedules. See
+- A verified result covers the selected `Submission.Goal`. The DSL also requires a formula
+  and proof for each algorithm in `costs` and generates `U.costs`. Ranking checks
+  this evidence separately against the submission. Evaluation of later eligibility and ranking uses the selected schedule. See
   [the trust boundary](DESIGN.md) and [the submission definitions](PRIMITIVES.md).
 
 ## Container

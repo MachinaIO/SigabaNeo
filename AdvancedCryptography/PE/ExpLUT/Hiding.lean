@@ -37,7 +37,7 @@ def Split (g : Bool → SigabaNeo.DSL.Prog Unit) (input : Bits) (E : Ext) (c : F
 
 theorem bound_le_pow {ε : ℝ} (hε : 0 < ε) (κ : ℕ) :
     (growth(2 ^ κ)).bound (-ε) κ ≤ (2 : ℝ) ^ κ := by
-  norm_num [Growth.bound, Growth.scale]
+  norm_num [Size.bound, Size.scale]
   rw [← Real.rpow_natCast]
   apply Real.rpow_le_rpow_of_exponent_le (by norm_num)
   simpa using mul_le_mul_of_nonneg_right (show 1 + -ε ≤ 1 by linarith)
@@ -64,7 +64,7 @@ theorem advantage_sq_le_one {ops : ℕ} (g : Bool → SigabaNeo.DSL.Prog Unit) (
 (`4 · 2^κ · stat² ≤ 1`), and the strength `T` of `Q` covers the budget times the cost factor with
 some slack. -/
 theorem decisionHard_of_split {g : ℕ → Bool → SigabaNeo.DSL.Prog Unit} {input : ℕ → Bits}
-    {E : ℕ → Ext} {c : ℕ → Fin 3 × Bits → ℕ} {stat : ℕ → ℝ} {F : ℕ → ℕ} {Q : ℕ → Problem} {T : Growth}
+    {E : ℕ → Ext} {c : ℕ → Fin 3 × Bits → ℕ} {stat : ℕ → ℝ} {F : ℕ → ℕ} {Q : ℕ → Problem} {T : Size .bound}
     (hsplit : ∀ᶠ κ in atTop, Split (g κ) (input κ) (E κ) (c κ) κ (stat κ) (F κ) (Q κ))
     (hstat : ∀ᶠ κ in atTop, 4 * (2 : ℝ) ^ κ * stat κ ^ 2 ≤ 1)
     (hT : ∃ η : ℝ, 0 < η ∧ ∀ᶠ κ in atTop, 4 * (2 : ℝ) ^ κ * F κ ≤ T.bound (-η) κ)
@@ -139,7 +139,7 @@ open SigabaNeo.Lattices.Regimes (CircularRingLWERegime)
 open AdvancedCryptography.PE.BranchingProgram.Growing in
 /-- The premise on circular Ring-LWE at the regime `θ`, the substitution `σ` and the strength
 `T`. -/
-theorem premise_holds_iff (θ : CircularRingLWERegime) (σ : Subst) (T : Growth) :
+theorem premise_holds_iff (θ : CircularRingLWERegime) (σ : Subst) (T : Size .bound) :
     (GrowingBranchingPE.premise.CircularRingLWE θ σ T).Holds ↔
       Hard (fun κ => (CircularRingLWE (θ.params (σ.eval κ))).problem) T := by
   unfold Premise.Holds GrowingBranchingPE.premise.CircularRingLWE
@@ -147,7 +147,8 @@ theorem premise_holds_iff (θ : CircularRingLWERegime) (σ : Subst) (T : Growth)
   exact Iff.rfl
 
 /-- The strength `2^{(c+4) κ}`. -/
-def powTarget (c : ℕ) : Growth := ⟨(c : ℚ) + 4, 1, 0, by positivity, Or.inl one_pos⟩
+def powTarget (c : ℕ) : Size .bound :=
+  .exponential ((c : ℚ) + 4) 1 0 (by positivity) (Or.inl one_pos)
 
 /-- `2^{(c+4) κ}` covers `4 · 2^κ · F κ` at slack `1` when `F κ ≤ 2^{c κ}`. -/
 theorem pow_target {c : ℕ} {F : ℕ → ℕ} (hF : ∀ᶠ κ in atTop, F κ ≤ 2 ^ (c * κ)) :
@@ -155,7 +156,7 @@ theorem pow_target {c : ℕ} {F : ℕ → ℕ} (hF : ∀ᶠ κ in atTop, F κ �
   refine ⟨1, one_pos, ?_⟩
   filter_upwards [hF, eventually_ge_atTop 1] with κ hF hκ
   have he : (powTarget c).bound (-1) κ = (2 : ℝ) ^ ((c + 3) * κ) := by
-    simp only [Growth.bound, Growth.scale, powTarget]
+    simp only [Size.bound, Size.scale, powTarget, Size.c, Size.d, Size.e]
     norm_num
     rw [← Real.rpow_natCast]
     congr 1

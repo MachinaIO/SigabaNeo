@@ -13,10 +13,14 @@ def idleCircuit : Circuit.Implementation where
 sigaba submission Answer : Task where
   Msg := Bits
   implementation := idleCircuit
+  costs
+    Echo := 0
   oracles := [Short]
   Other assumes B, A (shape := 1) at size κ with growth(2 ^ κ)
   Simple assumes nothing
   proof
+    costs
+      Echo := .of_forall fun _ ↦ rfl
     Simple := fun _ _ _ _ _ => trivial
     Other := fun _ _ _ _ _ => trivial
 

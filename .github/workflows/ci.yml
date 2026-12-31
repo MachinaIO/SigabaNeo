@@ -23,7 +23,7 @@ jobs:
       - name: CLI, evidence, portable skill and release metadata
         run: |
           python3 -B -m unittest -v python.tests.test_cli python.tests.test_evidence \
-            python.tests.test_nanoclimb python.tests.test_exact_score \
+            python.tests.test_nanoclimb.Commands python.tests.test_exact_score \
             python.tests.test_release.Hashes python.tests.test_statement python.tests.test_std \
             python.tests.test_distribution.Packaging python.tests.test_project.ParallelBuild
 
@@ -54,7 +54,6 @@ jobs:
           elan toolchain install "$(cat lean-toolchain)"
           lake exe cache get
           lake build SigabaNeo SigabaNeoDSL SigabaNeoStd.Encode.Enum
-          lake env lean tests/Standings.lean
           ./bin/sigaba doctor --json
       - name: Check the cryptography interfaces, circuit costs and both circuit submissions
         run: |
@@ -70,6 +69,8 @@ jobs:
             SigabaNeoStd.Circuit.Bridge SigabaNeoStd.Circuit.Direct.Assemble SigabaNeoStd.Circuit.Direct.Codec \
             SigabaNeoStd.Circuit.Direct.Copy SigabaNeoStd.Lattices.PKE.Regev.Direct \
             SigabaNeoStd.Lattices.PKE.Regev.DirectDrivers SigabaNeoStd.Lattices.PKE.Regev.DirectNoise
+          lake env lean tests/Standings.lean
+          lake env lean tests/Asymptotic.lean
           lake env lean tests/Circuit.lean
           lake env lean tests/Quiet.lean
           lake env lean tests/FirstBit.lean
@@ -79,14 +80,15 @@ jobs:
           lake env lean tests/FixedRejections.lean
           lake env lean tests/Paper.lean
           lake env lean tests/Submission.lean
-          python3 -B -m unittest -v python.tests.test_circuit
-          python3 -B -m unittest -v python.tests.test_submission.Submission.test_declaration_names_match_the_file
+          python3 -B -m unittest -v python.tests.test_submission.Submission.test_declaration_names_match_the_file \
+            python.tests.test_submission.Submission.test_rejected_declarations
           cd AdvancedCryptography
           lake build
           lake env lean ../tests/VerifiedCircuits.lean
           lake env lean ../tests/DirectNAND.lean
           lake env lean ../tests/OracleModels.lean
           cd ..
+          python3 -B -m unittest -v python.tests.test_circuit python.tests.test_nanoclimb.Certificates
           lake -d AssumptionLedger build
       - name: Independently verify Regev and ExpLUT with AssumptionLedger
         shell: bash
