@@ -1,10 +1,11 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionPackRun
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionKernel
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionPack
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compare
 
 /-!
 # Single-instruction rules for the binary64 filter in decision_first_kernel
 
-Instructions 573 to 660 evaluate `Double.PTX.test` on register words. A lane
+Instructions 876 to 963 evaluate `Double.PTX.test` on register words. A lane
 step is deterministic, so a binary64 instruction is admitted only when its
 result is not an unspecified NaN. That follows from any exact reading of the
 result word.
@@ -17,7 +18,7 @@ open Lachesis.Float SigabaNeo.Lattices.GPU.Trapdoor.Double
 open SigabaNeo.Lattices.GPU.Trapdoor.Double.PTX
 
 set_option maxRecDepth 8192
-set_option maxHeartbeats 1800000
+set_option maxHeartbeats 4200000
 
 variable {T : Type} {P : Machine T} {t : T} {R : WriteSet} {M N : Mem}
     {s : Thread} {pc : ℕ} {C : List PInstr} {ρ σ : SymRegs}
@@ -126,12 +127,12 @@ theorem flt {o : Arith} {m : Mode} {dst : Reg} {args : List (Src Reg)} {ws : Lis
   obtain ⟨_,_,hr⟩ := hr
   exact step h hc hw hi hs hb ha (alu_defined (he ▸ hr)) he (he ▸ alu_lt o m ws)
 
-/-- Registers below 484 are untouched by instructions 573 to 660. -/
-def Frame (σ ρ : SymRegs) := ∀ r v, r < 484 → look ρ r = some v → look σ r = some v
+/-- Registers below 758 are untouched by instructions 876 to 963. -/
+def Frame (σ ρ : SymRegs) := ∀ r v, r < 758 → look ρ r = some v → look σ r = some v
 
 theorem Frame.nil (ρ : SymRegs) : Frame ρ ρ := fun _ _ _ h => h
 
-theorem Frame.cons {d : ℕ} {w : UInt64} (hd : 484 ≤ d) (h : Frame σ ρ) :
+theorem Frame.cons {d : ℕ} {w : UInt64} (hd : 758 ≤ d) (h : Frame σ ρ) :
     Frame ((d,w)::σ) ρ := by
   intro r v hr k
   have ne : Nat.beq d r = false := by
@@ -153,7 +154,7 @@ theorem look_mem : ∀ {ρ : SymRegs} {r : ℕ} {v : UInt64}, look ρ r = some v
 
 /-- Keep the listed live registers and the untouched low registers. -/
 theorem prune {y : Thread} (hy : Abs y pc σ) (live : SymRegs) (hl : Live σ live)
-    (hf : Frame σ ρ) (hρ : ∀ a ∈ ρ, a.1 < 484) : Abs y pc (live ++ ρ) := by
+    (hf : Frame σ ρ) (hρ : ∀ a ∈ ρ, a.1 < 758) : Abs y pc (live ++ ρ) := by
   refine hy.sub ?_
   induction live with
   | nil =>
@@ -185,7 +186,7 @@ theorem fsetp_bit (r : Rel) (a b : ℕ) (h : (AluOp.fsetp r f64 false 1).apply [
   · exact (h rfl).elim
   · rw [ite_eq_right ‹_›]
 
-/-- Discharge `Frame` for a register list built by instructions 573 to 660. -/
+/-- Discharge `Frame` for a register list built by instructions 876 to 963. -/
 macro "fp_frame" : tactic =>
   `(tactic| repeat (first | exact Frame.nil _ | refine Frame.cons (by decide) ?_))
 

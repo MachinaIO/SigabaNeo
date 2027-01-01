@@ -1,4 +1,4 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionBlock
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionInput
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Fixed
 
 /-!
@@ -10,9 +10,9 @@ open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
 set_option maxRecDepth 8192
-set_option maxHeartbeats 1800000
+set_option maxHeartbeats 4400000
 
-variable {key draw work coins : Buffer} {heap : List Alloc} {f : Data}
+variable {base w : ℕ} {key draw work coins : Buffer} {heap : List Alloc} {f : Data}
 
 namespace Stack
 
@@ -31,15 +31,15 @@ def image (x y : ℕ) (m : Mem) : Mem
 
 variable {i j x y : ℕ} {m : Mem}
 
-theorem elems (key draw work coins : Buffer) (heap : List Alloc) (hi : i < 16) :
-    ((machine key draw work coins heap).env threadZero).elems (.sp .local) 4 1 (1572864 + 4*i) =
+theorem elems (base w : ℕ) (key draw work coins : Buffer) (heap : List Alloc) (hi : i < 16) :
+    ((machine base w key draw work coins heap).env threadZero).elems (.sp .local) 4 1 (1572864 + 4*i) =
       some [(List.range 4).map fun j => byte (4*i+j)] := by
-  let e := (machine key draw work coins heap).env threadZero
-  have vs : (decision_first_kernel.vars 0).vars.filter (·.space == .local) =
+  let e := (machine base w key draw work coins heap).env threadZero
+  have vs : ((kernel base w).vars 0).vars.filter (·.space == .local) =
       [⟨name,.local,1572864,64,4,[]⟩] := rfl
   have atIndex (k a : ℕ) (hk : k < 64) (ha : 4 % a = 0) (hu : k % a = 0) :
       e.locate (.sp .local) a (1572864+k) = some (byte k) := by
-    change (decision_first_kernel.vars 0).locate 0 0 .local a _ = _
+    change ((kernel base w).vars 0).locate 0 0 .local a _ = _
     simp [Vars.locate,vs,ha,hu,byte,show 1572864+k < 1572864+64 by omega]
   have base := atIndex (4*i) 4 (by omega) (by decide) (by omega)
   have part (j : ℕ) (h : j < 4) :
@@ -60,21 +60,21 @@ theorem atByte (hi : i < 16) (hj : j < 4) :
   simp [image,byte,show 4*i+j < 64 by omega,show (4*i+j)/4 = i by omega,
     show (4*i+j)%4 = j by omega]
 
-theorem store (key draw work coins : Buffer) (heap : List Alloc) (hi : i < 16)
+theorem store (base w : ℕ) (key draw work coins : Buffer) (heap : List Alloc) (hi : i < 16)
     {v : ℕ} (hv : v % 2^32 = words x y i) :
-    Store ((machine key draw work coins heap).env threadZero) (image x y m)
+    Store ((machine base w key draw work coins heap).env threadZero) (image x y m)
       (.sp .local) 4 (1572864+4*i) v (field i) := by
-  apply Store.of_map (elems key draw work coins heap hi) _ (fun _ => Iff.rfl)
+  apply Store.of_map (elems base w key draw work coins heap hi) _ (fun _ => Iff.rfl)
   · intro j hj
     rw [show 8*4 = 32 by decide,hv]
     exact atByte hi hj
   · intro a b h
     exact Nat.add_left_cancel (Loc.byte.inj h).2.2
 
-theorem load (key draw work coins : Buffer) (heap : List Alloc) (hi : i < 16) :
-    Load ((machine key draw work coins heap).env threadZero) externalByte (image x y m)
+theorem load (base w : ℕ) (key draw work coins : Buffer) (heap : List Alloc) (hi : i < 16) :
+    Load ((machine base w key draw work coins heap).env threadZero) externalByte (image x y m)
       (.sp .local) 4 (1572864+4*i) (words x y i) :=
-  Load.of_map (elems key draw work coins heap hi) (fun _ _ => trivial)
+  Load.of_map (elems base w key draw work coins heap hi) (fun _ _ => trivial)
     (bound x y i) (fun _ hj => atByte hi hj)
 
 end Stack

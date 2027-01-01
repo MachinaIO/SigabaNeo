@@ -29,7 +29,7 @@ def Meet (g : Goal p k) (J L : Id p → Thread → Prop) : Prop :=
       Choice.Run (machine p) (group k) 1 (region k g.read) (region k B) x N F
 
 theorem Meet.vote {v : Ballot.Site} {f : ℕ → Bool}
-    (code : v.Code gadget_kernel.body)
+    (code : v.Code (kernel p.base p.width).body)
     (ready : ∀ t s, coeff t = k → J t s → v.Ready f (Ballot.octet k) (lane t) s) :
     Meet g J (Ballot.Voted v f (Ballot.octet k) J) := by
   intro x N B ch go
@@ -38,7 +38,7 @@ theorem Meet.vote {v : Ballot.Site} {f : ℕ → Bool}
       (e.imp_right (ch.owned u hu l))) go ready (fun l _ => ch.kept l)
 
 theorem Meet.shuffle {v : Shuffle.Site} {f : ℕ → ℕ}
-    (code : v.Code gadget_kernel.body) (hw : w < 8)
+    (code : v.Code (kernel p.base p.width).body) (hw : w < 8)
     (ready : ∀ t s, coeff t = k → J t s → v.Ready f w (k%4) (lane t) s) :
     Meet g J (Shuffle.Moved v f w J) := by
   intro x N B ch go
@@ -76,7 +76,7 @@ theorem Complete.meet (h : Complete g M J) (meet : Meet g H J) : Complete g M H 
   exact h.collect meet (.none _ _) fun t s _ a => .plain (.nil s) a
 
 theorem Complete.shuffle {v : Shuffle.Site} {f : ℕ → ℕ} (h : Complete g M J)
-    (code : v.Code gadget_kernel.body) (hw : w < 8)
+    (code : v.Code (kernel p.base p.width).body) (hw : w < 8)
     (ready : ∀ t s, coeff t = k → H t s → v.Ready f w (k%4) (lane t) s ∧ J t (v.cast f w s)) :
     Complete g M H := by
   apply Complete.meet (J := Shuffle.Moved v f w H) _ (.shuffle code hw (fun t s ht a => (ready t s ht a).1))

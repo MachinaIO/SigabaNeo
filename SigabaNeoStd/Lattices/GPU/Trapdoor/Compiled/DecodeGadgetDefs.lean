@@ -15,7 +15,7 @@ def gadgetArt : Artifact := ⟨"_ZN6sigaba4mp1213gadget_kernelEPKNS0_8ProposalEP
 
 certify_ptx_calls gadget from GadgetText entry "_ZN6sigaba4mp1213gadget_kernelEPKNS0_8ProposalEPKjPKmPNS0_4WorkEPNS0_6OutputE" stage "defs" 5
 
-/-- Instruction count for the decoded binary gadget sampler, including its terminal exit. -/
-theorem gadget_length : gadget_kernel.body.length = 5177 := rfl
+/-- Instruction count for the decoded gadget template, including the inlined resolver. -/
+theorem gadget_length : gadget_kernel.body.length = 2744 := rfl
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled

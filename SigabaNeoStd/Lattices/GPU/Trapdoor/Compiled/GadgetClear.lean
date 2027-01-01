@@ -1,139 +1,93 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetRows
-import SigabaNeoStd.GPU.PTX.Block.Sequence
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetPostControl
 
 /-!
-# Clearing the gadget rows of one coefficient in `gadget_kernel`
+# Clearing all gadget rows after a failed column
 
-After the atomic status update at instruction 5036 a lane writes zero to its
-word of each of the 31 gadget rows. Instruction 5037 puts the constant zero
-in register 4507 and instructions 5038 to 5068 are the unrolled stores
-through register 23, the address of the output word of the coefficient. The
-lane arrives at instruction 5069 with every other register unchanged.
+A leader with a failed draw or a rejected input resets every row
+before executing the same output loop as a successful leader.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Clear
 open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 1800000
+set_option maxRecDepth 100000
+set_option maxHeartbeats 5000000
 
-open Entry (Params Id machine launch coeff rows Active)
-open Row (count word span word_fits)
+open Entry (Params Id machine launch coeff rows Active Bounded)
+open WorkLayout (pitch)
+open LiftFix (lo)
 
-variable {p : Params} {t : Id p} {s : Thread} {ρ : SymRegs} {R : WriteSet} {M N : Mem}
-  {n i : ℕ}
+variable {p : Params} {t : Id p} {s z : Thread} {ρ : SymRegs} {R W : WriteSet}
+    {M N : Mem} {i x : ℕ} {d : ℤ}
 
-/-- The 31 fields of 8 bytes that the lane clears. -/
-def cleared (t : Id p) : WriteSet := fun l => ∃ i < count, p.out.field 8 (word t i) l
+open Post (prefixRows prefix_succ prefix_zero)
+open Row (word)
 
-/-- Registers after the stores: only register 4507 is new. -/
-def regs (ρ : SymRegs) : SymRegs := (4507,0)::ρ
+def cleared (t : Id p) : WriteSet := fun l => ∃ i < p.width, p.out.field 8 (word t i) l
 
-theorem look_regs {r : ℕ} (h : r ≠ 4507) : look (regs ρ) r = look ρ r := by
-  have e : Nat.beq 4507 r = false := by
-    cases hb : Nat.beq 4507 r
-    · rfl
-    · exact (h (Nat.eq_of_beq_eq_true hb).symm).elim
-  rw [regs,look,e]
-  rfl
+def frame (t : Id p) : SymRegs := (32,u p.width)::Context.destination t
 
-/-! The two lookups below walk more than 5000 instructions of the decoded body. -/
+private def counters (t : Id p) (i : ℕ) : SymRegs :=
+  (45,u (1024*i))::(46,u i)::frame t
 
-set_option maxRecDepth 32768 in
-theorem zeroCode : gadget_kernel.body[5037]? = some (none,.alu .mov 4507 [.imm 0]) := rfl
+private theorem start (h : Bounded p) (hs : Abs s 49 (frame t)) :
+    ∃ z, Lane (machine p) t blank M N s z blank ∧ Abs z 53 (counters t 0) := by
+  obtain ⟨y,l,hy⟩ := straight (R := blank) (M := M) (N := N) hs (Entry.code t)
+    (Entry.window t) 1 [] ((44,0)::frame t) rfl ⟨congrArg some (Post.nonempty h),by live⟩
+  obtain ⟨a,m,ha⟩ := fall (R := blank) (M := M) (N := N) hy (Entry.code t)
+    (p := 44) (dest := 132) rfl rfl
+  obtain ⟨z,n,hz⟩ := straight (R := blank) (M := M) (N := N) ha (Entry.code t)
+    (Entry.window t) 2 [] (counters t 0) rfl (by live)
+  exact ⟨z,l.before (m.before n),hz⟩
 
-set_option maxRecDepth 32768 in
-theorem storeCode (hi : i < count) :
-    gadget_kernel.body[5038+i]? = some (none,.st .weak (.sp .global) 8
-      (.disp 23 64 (Int.ofNat (1114112+8192*i))) [.reg 4507]) := by
-  unfold count at hi
-  interval_cases i <;> rfl
-
-/-- The physical store of zero to a word of `out->x`. -/
-theorem zeroStore (fit : p.out.Fits p.heap n) (admit : (launch p).Admits gadget_kernel)
-    (t : Id p) (hi : 8*i+8 ≤ n) (zero : p.out.initialized N 8 i 0) :
-    Store ((machine p).env t) N (.sp .global) 8 (addPtr p.out.addr (8*i)).toNat
-      (0 : UInt64).toNat (p.out.field 8 i) := by
-  refine Store.of_map (Buffer.address fit admit Entry.globals (.inr rfl) hi t) ?_
-    (fun _ => Iff.rfl) ?_
-  · intro a b e
-    exact Nat.add_left_cancel (Loc.heap.inj e).2
-  · intro j hj
-    exact zero.2 j hj
-
-theorem address (t : Id p) (i : ℕ) :
-    addPtr p.out.addr (8*coeff t)+UInt64.ofNat (1114112+8192*i) =
+private theorem one (fit : p.out.Fits p.heap (Row.span p.width))
+    (admit : (launch p).Admits (kernel p.base p.width)) (a : Active t)
+    (h : i < p.width) (hw : p.width ≤ 60)
+    (zero : p.out.initialized N 8 (word t i) 0)
+    (hs : Abs s 53 (counters t i)) :
+    ∃ z, Lane (machine p) t blank M N s z (p.out.field 8 (word t i)) ∧
+      Abs z (if i+1 < p.width then 53 else 61) (counters t (i+1)) := by
+  have addr : addPtr p.out.addr (8*(rows+coeff t))+wide (u (1024*i)) (u 8) =
       addPtr p.out.addr (8*word t i) := by
-  unfold addPtr
-  rw [UInt64.add_assoc,← UInt64.ofNat_add]
-  congr 2
-  unfold word rows
-  omega
+    rw [stride (by omega) (by decide),Nat.mul_comm 1024 i,DigitStore.rowAddress]
+  obtain ⟨y,l,hy⟩ := straight (R := blank) (M := M) (N := N) hs (Entry.code t)
+    (Entry.window t) 3 [] ((49,0)::(48,addPtr p.out.addr (8*word t i))::counters t i)
+    rfl ⟨rfl,congrArg some addr,by live⟩
+  obtain ⟨b,m,hb⟩ := DigitStore.put (t := t) (R := blank) (M := M) (N := N)
+    (pc := 56) (a := .disp 48 64 0) (b := 49) fit admit (Row.word_fits a h le_rfl)
+    rfl rfl rfl zero hy
+  obtain ⟨c,n,hc⟩ := straight (R := blank) (M := M) (N := N) hb (Entry.code t)
+    (Entry.window t) 3 [] ((50,if i+1 < p.width then 1 else 0)::counters t (i+1)) rfl
+    ⟨congrArg some (Post.compare h hw),congrArg some (Post.advance_word h hw),
+      congrArg some (Read.nextWord (by omega)),by live⟩
+  obtain ⟨z,q,hz⟩ := Post.repeatIf (t := t) (M := M) (N := N) (pc := 60) (r := 50)
+    (dest := 53) (ρ := counters t (i+1)) (i := i+1)
+    (by simp [counters,frame,Context.destination,Entry.initial]) rfl hc
+  exact ⟨z,l.before (m.after (n.before q) (fun _ _ f => f)),hz⟩
 
-/-- Instruction 5037: the constant zero. -/
-theorem zero (hs : Abs s 5037 ρ) :
-    ∃ a, Lane (machine p) t R M N s a blank ∧ Abs a 5038 (regs ρ) := by
-  have hc : ((machine p).env t).code[s.pc]? = some (none,.alu .mov 4507 [.imm 0]) := by
-    rw [Entry.code t,hs.2.1]
-    exact zeroCode
-  have hv : eval .mov [(0 : UInt64)] = some 0 := rfl
-  have operands : sources ρ [.imm 0] = some [0] := rfl
-  obtain ⟨val,unspec,arity⟩ := eval_ok hv
-  obtain ⟨vals,len⟩ := sources_ok (P := machine p) (t := t) hs (Entry.window t) operands
-  have step := ptx_step_alu hs.1 hc (len.trans arity) vals unspec
-  rw [val] at step
-  exact ⟨_,Lane.pure (fun sc => by cases sc <;> simp [reached,hc]) step,hs.set 4507 0⟩
-
-/-- Instruction `5038+i`: the store of zero to the word of row `i`. -/
-theorem put (fit : p.out.Fits p.heap n) (admit : (launch p).Admits gadget_kernel)
-    (hi : i < count) (hn : 8*word t i+8 ≤ n)
-    (ptr : look ρ 23 = some (addPtr p.out.addr (8*coeff t)))
-    (value : look ρ 4507 = some 0)
-    (zero : p.out.initialized N 8 (word t i) 0) (hs : Abs s (5038+i) ρ) :
-    ∃ a, Lane (machine p) t R M N s a (p.out.field 8 (word t i)) ∧ Abs a (5038+(i+1)) ρ := by
-  have hc : ((machine p).env t).code[s.pc]? = some (none,.st .weak (.sp .global) 8
-      (.disp 23 64 (Int.ofNat (1114112+8192*i))) [.reg 4507]) := by
-    rw [Entry.code t,hs.2.1]
-    exact storeCode hi
-  have hx : src ρ (.disp 23 64 (Int.ofNat (1114112+8192*i))) =
-      some (addPtr p.out.addr (8*word t i)) := by
-    change (look ρ 23).map (fun x => off x (1114112+8192*i)) = _
-    rw [ptr,Option.map_some,off_eq,address]
-  have hb : src ρ (.reg 4507) = some 0 := value
-  exact ⟨_,Lane.store hs.1 hc (src_ok hs (Entry.window t) hx) (src_ok hs (Entry.window t) hb)
-    (zeroStore fit admit t hn zero),hs.1,congrArg (·+1) hs.2.1,hs.2.2⟩
-
-/-- Instructions 5037 to 5068: an active lane clears its word of each gadget
-row and keeps every register of `ρ` other than 4507. The read set and the
-memory before the stores are arbitrary, and the write set is exactly the 31
-cleared fields. -/
-theorem run (fit : p.out.Fits p.heap n) (admit : (launch p).Admits gadget_kernel)
-    (a : Active t) (hn : span ≤ n)
-    (ptr : look ρ 23 = some (addPtr p.out.addr (8*coeff t)))
-    (zeros : ∀ i < count, p.out.initialized N 8 (word t i) 0) (hs : Abs s 5037 ρ) :
-    ∃ z, Lane (machine p) t R M N s z (cleared t) ∧ Abs z 5069 (regs ρ) := by
-  obtain ⟨b,first,hb⟩ := zero (t := t) (R := R) (M := M) (N := N) hs
-  obtain ⟨z,rest,hz⟩ := Lane.mapStores (P := machine p) (t := t) (R := blank) (M := M)
-    (N := N) (n := count) (fun j c => Abs c (5038+j) (regs ρ))
-    (fun j => p.out.field 8 (word t j))
-    (fun j hj c hc => put fit admit hj (word_fits a hj hn)
-      ((look_regs (by decide)).trans ptr) rfl (zeros j hj) hc)
-    (fun _ _ _ _ h => h) hb
-  exact ⟨z,first.publish rest,hz⟩
-
-/-- The same lane with the registers that the epilogue needs: `tid.x` in
-register 2 and the output address in register 23 survive the stores. -/
-theorem finish {x : UInt64} (fit : p.out.Fits p.heap n)
-    (admit : (launch p).Admits gadget_kernel) (a : Active t) (hn : span ≤ n)
-    (tid : look ρ 2 = some x)
-    (ptr : look ρ 23 = some (addPtr p.out.addr (8*coeff t)))
-    (zeros : ∀ i < count, p.out.initialized N 8 (word t i) 0) (hs : Abs s 5037 ρ) :
-    ∃ z, Lane (machine p) t R M N s z (cleared t) ∧ Abs z 5069 (regs ρ) ∧
-      look (regs ρ) 2 = some x ∧
-      look (regs ρ) 23 = some (addPtr p.out.addr (8*coeff t)) ∧
-      look (regs ρ) 4507 = some 0 := by
-  obtain ⟨z,lane,hz⟩ := run (R := R) (M := M) fit admit a hn ptr zeros hs
-  exact ⟨z,lane,hz,(look_regs (by decide)).trans tid,(look_regs (by decide)).trans ptr,rfl⟩
+theorem run (h : Bounded p) (fit : p.out.Fits p.heap (Row.span p.width))
+    (admit : (launch p).Admits (kernel p.base p.width)) (a : Active t)
+    (zeros : ∀ i < p.width, p.out.initialized N 8 (word t i) 0)
+    (hs : Abs s 49 (frame t)) :
+    ∃ z, Lane (machine p) t R M N s z (cleared t) ∧ Abs z 61 (Post.arguments t) := by
+  let row := fun i => p.out.field 8 (word t i)
+  have loop (i : ℕ) (le : i ≤ p.width) :
+      ∃ z, Lane (machine p) t blank M N s z (prefixRows row i) ∧
+        Abs z (if i < p.width then 53 else 61) (counters t i) := by
+    induction i with
+    | zero =>
+      rw [ite_eq_left (show 0 < p.width from h.width.1),← prefix_zero]
+      exact start h hs
+    | succ i ih =>
+      have hi : i < p.width := le
+      obtain ⟨y,l,hy⟩ := ih hi.le
+      rw [ite_eq_left hi] at hy
+      obtain ⟨z,m,hz⟩ := one (M := M) fit admit a hi h.width.2 (zeros i hi) hy
+      rw [← prefix_succ]
+      exact ⟨z,l.append m (fun _ _ f => f),hz⟩
+  obtain ⟨z,l,hz⟩ := loop p.width le_rfl
+  rw [ite_eq_right (lt_irrefl _)] at hz
+  exact ⟨z,Spec.inputs l (fun _ f => f.elim),hz.sub (Live.sub (by live))⟩
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Clear

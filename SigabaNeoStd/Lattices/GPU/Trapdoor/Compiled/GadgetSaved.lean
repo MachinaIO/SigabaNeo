@@ -1,5 +1,5 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetJob
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetReturn
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetDigitStore
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Read
 
 /-!
@@ -10,8 +10,7 @@ The lane leader of a coefficient stores each accepted digit to its gadget row of
 some position on keep whatever they held.
 
 The memory after a store is the old one with the concrete image `Buffer.image` on exactly
-the bytes of the stored rows. `Job.store` gives it for a digit above position zero and
-`Job.storePair` for the last digit together with the final value.
+the bytes of the stored rows. The final remainder uses the same store as other digits.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Job
@@ -56,31 +55,17 @@ def marked (S : ℕ → Prop) (t : Id p) : WriteSet :=
   fun l => lane t = 0 ∧ ∃ d, S d ∧ p.out.field 8 (Row.word t d) l
 
 theorem marked_target (i : ℕ) :
-    (fun t : Id p => DigitStore.target t i) = marked (· = i+1) := by
+    (fun t : Id p => DigitStore.target t i) = marked (· = i) := by
   funext t l
   by_cases h : lane t = 0
-  · rw [DigitStore.target_leader h]
+  · rw [DigitStore.target,ite_eq_left h]
     exact propext ⟨fun f => ⟨h,_,rfl,f⟩,fun ⟨_,_,e,f⟩ => e ▸ f⟩
-  · rw [DigitStore.target_other h]
-    exact propext ⟨fun f => f.elim,fun f => h f.1⟩
-
-theorem marked_final : (Return.final : Id p → WriteSet) = marked (fun d => d = 1 ∨ d = 0) := by
-  funext t l
-  by_cases h : lane t = 0
-  · rw [Return.final_leader h]
-    refine propext ⟨?_,?_⟩
-    · rintro (f | f)
-      · exact ⟨h,1,.inl rfl,f⟩
-      · exact ⟨h,0,.inr rfl,f⟩
-    · rintro ⟨_,d,rfl | rfl,f⟩
-      · exact .inl f
-      · exact .inr f
-  · rw [Return.final_other h]
+  · rw [DigitStore.target,ite_eq_right h]
     exact propext ⟨fun f => f.elim,fun f => h f.1⟩
 
 /-- The leader stores `v d` to every row `d` in `S`: the new memory is the concrete image
 on exactly the stored bytes, and every other row keeps its word. -/
-theorem put (j : Job p k) (M : Mem) (S : ℕ → Prop) (hS : ∀ d, S d → d < Row.count)
+theorem put (j : Job p k) (M : Mem) (S : ℕ → Prop) (hS : ∀ d, S d → d < p.width)
     (v : ℕ → ℤ) :
     ∃ N, Octet.Change j.goal M N (marked S) ∧ (∀ d, S d → j.Saved N d (v d)) ∧
       ∀ d, ¬S d → ∀ x, j.Saved M d x → j.Saved N d x := by
@@ -96,7 +81,7 @@ theorem put (j : Job p k) (M : Mem) (S : ℕ → Prop) (hS : ∀ d, S d → d < 
     exact .inr ⟨h0,d,hS d hd,.inr w⟩
   · intro d hd t ht h0
     rw [← at_ t ht d]
-    refine Buffer.readImage (by rw [at_ t ht d]; exact DigitStore.digit_lt _) fun l w => ?_
+    refine Buffer.readImage (by rw [at_ t ht d]; exact Hint.lo_lt _) fun l w => ?_
     exact ite_eq_left ⟨t,ht,h0,d,hd,w⟩
   · intro d hd x s t ht h0
     obtain ⟨bound,old⟩ := s t ht h0
@@ -104,22 +89,11 @@ theorem put (j : Job p k) (M : Mem) (S : ℕ → Prop) (hS : ∀ d, S d → d < 
     rintro ⟨u,hu,-,e,he,w⟩
     exact hd ((Row.word_unique (j.act hu) (j.act ht) w ⟨a,ha,rfl⟩).2 ▸ he)
 
-/-- The store of a digit `x` accepted at position `i+1`. -/
-theorem store (j : Job p k) (M : Mem) (i : ℕ) (hi : i < 30) (x : ℤ) :
-    ∃ N, Octet.Change j.goal M N (fun t => DigitStore.target t i) ∧ j.Saved N (i+1) x ∧
-      j.Above M N (i+2) := by
-  obtain ⟨N,change,new,old⟩ := j.put M (· = i+1) (fun d e => by unfold Row.count; omega)
-    (fun _ => x)
+theorem store (j : Job p k) (M : Mem) (i : ℕ) (hi : i < p.width) (x : ℤ) :
+    ∃ N, Octet.Change j.goal M N (fun t => DigitStore.target t i) ∧ j.Saved N i x ∧
+      ∀ d, d ≠ i → ∀ y, j.Saved M d y → j.Saved N d y := by
   rw [marked_target]
-  exact ⟨N,change,new _ rfl,fun r hr => old r (by omega)⟩
-
-/-- The stores of the digit `x` accepted at position 1 and of the final value `y`. -/
-theorem storePair (j : Job p k) (M : Mem) (x y : ℤ) :
-    ∃ N, Octet.Change j.goal M N Return.final ∧ j.Saved N 1 x ∧ j.Saved N 0 y ∧
-      j.Above M N 2 := by
-  obtain ⟨N,change,new,old⟩ := j.put M (fun d => d = 1 ∨ d = 0)
-    (fun d e => by unfold Row.count; omega) (fun d => if d = 1 then x else y)
-  rw [marked_final]
-  exact ⟨N,change,new 1 (.inl rfl),new 0 (.inr rfl),fun r hr => old r (by omega)⟩
+  obtain ⟨N,c,h,r⟩ := j.put M (· = i) (fun _ e => e.symm ▸ hi) (fun _ => x)
+  exact ⟨N,c,h _ rfl,r⟩
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Job

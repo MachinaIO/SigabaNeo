@@ -110,13 +110,22 @@ __device__ inline Fixed contract(Fixed r, uint64_t factor) {
     return z;
 }
 
+template <bool First>
 __device__ inline void decide(Proposal *draw, Work *work, const Key *key,
                               const uint64_t *coins, Sum total, unsigned round) {
     const bool first = round == 0;
     Fixed lo{}, tail{};
     // 224 fractional bits after dividing the dot product by 2^(208+scale+80).
     for (int i = 0; i < 8; ++i) {
-        lo.x[i] = uint32_t(((uint64_t(total.x[i+3]) << 32) | total.x[i+2]) >> scale);
+        uint64_t pair = (uint64_t(total.x[i+3]) << 32) | total.x[i+2];
+        // Keep the same shift and truncation even when the first shift is zero.
+        if constexpr (First) {
+            uint64_t shifted;
+            asm("shr.u64 %0, %2, %3;\n\tcvt.u32.u64 %1, %0;"
+                : "=l"(shifted), "=r"(lo.x[i]) : "l"(pair), "n"(scale));
+        } else {
+            lo.x[i] = uint32_t(pair >> scale);
+        }
         if (!first) tail.x[i] = work->bound[i];
     }
     if (first && lo.x[7] >= 64) {
@@ -152,7 +161,7 @@ __device__ inline void decide(Proposal *draw, Work *work, const Key *key,
     }
 }
 
-template<bool First>
+template <bool First>
 __global__ void decision_kernel(const Key *key, Proposal *draw, Work *work,
                                 const uint64_t *coins, unsigned round) {
     if constexpr (First) {
@@ -164,19 +173,32 @@ __global__ void decision_kernel(const Key *key, Proposal *draw, Work *work,
     Sum total{};
     if (!First && !threadIdx.x)
         for (int i = 0; i < 11; ++i) total.x[i] = work->sum[i];
-    const unsigned count = First ? opaque<2*components-1>() : planes;
+    const unsigned count = First ? opaque<2*components-1, false>() : planes;
     for (unsigned j = 0; j < count; ++j) {
         i128 term = 0;
-        if (threadIdx.x < opaque<tiles>()) {
+        if (threadIdx.x < opaque<tiles, !First && base == 2>()) {
             auto a = work->partial[j][threadIdx.x];
             term = i128((u128(a[1]) << 64) | a[0]);
         }
         auto sum = sum_block(term, j != 0);
-        if (!threadIdx.x)
-            add_term(total, sum, First ? int(opaque<208-scale>() + j*opaque<scale>()) : int(j*24));
+        if (!threadIdx.x) {
+            unsigned shift;
+            if constexpr (First) {
+                // Spell out zero to prevent nvcc from sharing its initialization
+                // with the loop counter and changing the register allocation.
+                if constexpr (scale == 0)
+                    asm("mad.lo.u32 %0, %1, 0, %2;" : "=r"(shift) : "r"(j), "n"(208-scale));
+                else
+                    asm("mad.lo.u32 %0, %1, %2, %3;"
+                        : "=r"(shift) : "r"(j), "n"(scale), "n"(208-scale));
+            } else {
+                shift = j*24;
+            }
+            add_term(total, sum, int(shift));
+        }
     }
     if (!threadIdx.x && draw->status == (First ? ok : refine))
-        decide(draw, work, key, coins, total, First ? 0 : round);
+        decide<First>(draw, work, key, coins, total, First ? 0 : round);
 }
 
 } // namespace sigaba::mp12

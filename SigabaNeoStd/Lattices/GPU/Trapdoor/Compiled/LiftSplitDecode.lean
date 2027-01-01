@@ -19,9 +19,9 @@ attribute [local cbv_eval] commasStep
 def LiftSplitText : String :=
   include_str ".." / "cuda" / "generated" / "profiles" / "256-4" / "lift.ptx"
 
-def liftSplitArt : Artifact :=
+def lift_splitArt : Artifact :=
   ⟨"_ZN6sigaba4mp1211lift_kernelEPKNS0_8ProposalEPNS0_4WorkE", LiftSplitText.toUTF8⟩
 
-certify_ptx liftSplit from LiftSplitText entry "_ZN6sigaba4mp1211lift_kernelEPKNS0_8ProposalEPNS0_4WorkE" stage "all" 1 native_args
+certify_ptx lift_split from LiftSplitText entry "_ZN6sigaba4mp1211lift_kernelEPKNS0_8ProposalEPNS0_4WorkE" stage "all" 1 native_args
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled

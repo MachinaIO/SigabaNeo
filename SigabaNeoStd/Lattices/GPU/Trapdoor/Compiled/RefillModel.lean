@@ -230,24 +230,23 @@ theorem Model.sound (m : Model b t p k f a) (h : Input b w key draw work k heap 
 
 end Generated
 
-/-- The workspace saved by an undecided first launch in base two is the
+/-- The workspace saved by an undecided first launch is the
 invariant of round one. -/
-theorem Model.start (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2) {v : ℤ}
+theorem Model.start (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b) {v : ℤ}
     (hv : v = ∑ i, (image t p i) ^ 2) (row : a.row = rowBound (flatFin (rowX t)))
-    (first : DecisionFirst.initialWord v < 64 * 2^224)
-    (sum : f.sum = v.toNat * 2^208)
-    (tail : f.tail = tailWord (DecisionFirst.initialWord v) a.row 0) : Model 2 t p 1 f a := by
+    (first : DecisionFirst.initialWord b v < 64 * 2^224)
+    (sum : f.sum = DecisionFirst.scaled b v)
+    (tail : f.tail = tailWord (DecisionFirst.initialWord b v) a.row 0) : Model b t p 1 f a := by
   have word := DecisionFirst.squares_word gen hp hv
   have hn := DecisionFirst.squares_nonneg hv
   refine ⟨?_,row,?_,?_⟩
   · rw [← word]
     exact first
-  · rw [sum,← DecisionFirst.squares_accumulated gen hp hv,← BitVec.ofInt_natCast]
+  · rw [sum,DecisionFirst.scaled,← DecisionFirst.squares_accumulated gen hp hv,← BitVec.ofInt_natCast]
     congr 1
     push_cast
     rw [Int.toNat_of_nonneg hn]
   · rw [tail,row,← word]
-    rfl
 
 end
 

@@ -128,16 +128,14 @@ are registered once in `proofs.shared`. The standard library owns the two
 [MP12 samplers](../SigabaNeoStd/Lattices/GPU/Trapdoor/README.md), including
 their key format, controller, CUDA kernels and circuit proofs. Both operations
 are available by importing `SigabaNeoStd.Lattices.GPU.Trapdoor`.
-The finite-tape agreements cover the supported radices and digit counts.
 The [key-generation proof](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/KeyGeneration.lean)
-composes the specialized launches at every supported radix and digit count.
-Use `check_mp12_gpu.py --certify-key BASE DIGITS` to match a fresh sm_89
-build to those programs. The [preimage proof](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/Sampler.lean)
-composes the decoded sm_89 launches for base 2 and 31 digits, including
-status-driven retries, refinements and exhaustion. Within that sequence,
-the [digit updates](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/RefineProduct.lean)
-and [inner product](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/DotInner.lean)
-are proved for every supported radix and digit count.
+and the [preimage proof](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/Sampler.lean)
+compose the specialized launches for all supported radices and digit counts.
+The preimage result covers all proposal retries, refinements, accepted
+columns and exhaustion. It includes the complete signed output and status.
+Use `check_mp12_gpu.py --certify-key BASE DIGITS` and
+`check_mp12_gpu.py --certify-preimage BASE DIGITS` to match a fresh sm_89
+build to the programs used by these proofs.
 The [Fixed key generator](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Key.lean)
 has a `Hardware.Agreement` proof and a joint law for the decoded keys and
 failure. The [Fixed preimage circuit](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Preimage.lean)
@@ -148,10 +146,13 @@ for up to `2^20` adaptive queries gives distance at most `2^-128` from
 the public simulation.
 
 For these two IR rows, `tapeModel`, `agreement` and `distribution` identify
-the general circuit equations. The `compiled` field names the profile,
-its execution theorem, joint readback law and reachable CUDA entries.
+the general circuit equations. The `compiled` field names the default build,
+the parameterized execution theorem, joint readback law, reachable CUDA
+entries and the compiler variants used as templates.
 [The audit](../tests/GPU.lean) follows the execution definitions to the
 decoded bodies and checks the symbols and bytes against their artifacts.
+It also checks that each controller's `archived` theorem selects the
+registered entries in order for the default build.
 [The launch contracts](../SigabaNeoStd/Lattices/GPU/Trapdoor/README.md#composing-the-launches)
 assume legal placement, preservation of the named bytes between launches
 and a prepared key for sampling. They model the host control flow and

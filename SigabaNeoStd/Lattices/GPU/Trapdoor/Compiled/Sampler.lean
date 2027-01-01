@@ -23,54 +23,91 @@ open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
 
 noncomputable section
 
-variable {pub : Public 31} {t : Secret 31} {u : Target} {f : Tape}
+variable {b w : ℕ} {pub : Public w} {t : Secret w} {u : Target} {f : Tape}
 
-def proposal (v : Tape) := Layout.proposal 2 31 (v.window 0 (Layout.perturbWords 2 31))
+/-- Entry selection for one CUDA build. The public product needs a
+separate merge launch only for a split proposal. All uses of the same
+transform or matrix product share one entry. -/
+structure Decoded (b w : ℕ)
+    (white lift forward product combine inverse norm first init advance dot refill gadget finish :
+      Artifact) : Prop where
+  draw : decodeEntry white = some (White.kernel b w)
+  residues : decodeEntry lift = some (Lift.kernel b w)
+  ntt : decodeEntry forward = some ntt_forward_kernel
+  multiply : decodeEntry product = some raw_matrix_mul_kernel
+  merge : Lifting.components b ≠ 1 → decodeEntry combine = some (Combine.Grid.kernel b)
+  restore : decodeEntry inverse = some ntt_inverse_kernel
+  measure : decodeEntry norm = some (Sum.NormV.selected b w)
+  decide : decodeEntry first = some (Sum.DecisionFirst.kernel b w)
+  digits : decodeEntry init = some (Digits.Init.kernel b w)
+  update : decodeEntry advance = some (Digits.Advance.kernel b w)
+  inner : decodeEntry dot = some (Sum.Dot.kernel b w)
+  refine : decodeEntry refill = some (Sum.Refill.kernel b w)
+  online : decodeEntry gadget = some (Gadget.kernel b w)
+  publish : decodeEntry finish = some (Finish.kernel b w)
 
-def cleared : Online.Output := Layout.encode (w := 31) none
+theorem archived : Decoded 2 31 whiteArt liftArt ntt_forwardArt raw_matrix_mulArt combineArt
+    ntt_inverseArt norm_vArt decision_firstArt init_digitsArt advanceArt dotArt
+    decision_refillArt gadgetArt finishArt := by
+  refine ⟨?_,Lift.binary_decoded,ntt_forward_ptx_decoded,raw_matrix_mul_ptx_decoded,
+    fun h => (h (by decide)).elim,ntt_inverse_ptx_decoded,?_,?_,?_,?_,?_,?_,Gadget.decoded,?_⟩
+  · rw [White.binary, white_ptx_decoded]
+  · rw [Sum.NormV.selected, ite_eq_left (by decide), Sum.NormV.binary, norm_v_ptx_decoded]
+  · rw [Sum.DecisionFirst.binary, decision_first_ptx_decoded]
+  · rw [Digits.Init.binary, init_digits_ptx_decoded]
+  · rw [Digits.Advance.binary, advance_ptx_decoded]
+  · rw [Sum.Dot.binary, dot_ptx_decoded]
+  · rw [Sum.Refill.binary, decision_refill_ptx_decoded]
+  · rw [Finish.binary, finish_ptx_decoded]
+
+def proposal (b w : ℕ) (v : Tape) := Layout.proposal b w (v.window 0 (Layout.perturbWords b w))
+
+def cleared (w : ℕ) : Correction.Output w := Layout.encode (w := w) none
 
 /-- The cached product and the signed proposal reach the gadget launch.
 The other inputs are its layout, fresh suffix, target and cleared
 output status. The accepted status comes from the last decision word. -/
-def Complete (t : Secret 31) (u : Target) (f : Tape) (out : Online.Output)
+def Complete (b : ℕ) (t : Secret w) (u : Target) (f : Tape) (out : Correction.Output w)
     (src : Buffer) (M : Mem) (cache : Buffer) (N : Mem) (last : Buffer) (Y : Mem) :=
-  ∀ p : Gadget.Entry.Params, Online.Input p f u →
-    src.Feeds M p.draw (Gadget.Entry.machine p).init 8 171008 0 0 →
-    cache.Feeds N p.draw (Gadget.Entry.machine p).init 4 1024 0 Gadget.Entry.apIndex →
+  ∀ (draw target coins work dst : Buffer) (blocks : ℕ) (heap : List Alloc),
+    let p : Gadget.Entry.Params := ⟨b,w,draw,target,coins,work,dst,blocks,heap⟩
+    Online.Input p f u →
+    src.Feeds M p.draw (Gadget.Entry.machine p).init 8 ((136+w)*1024) 0 0 →
+    cache.Feeds N p.draw (Gadget.Entry.machine p).init 4 1024 0 (WorkLayout.ap w) →
     last.Feeds Y p.draw (Gadget.Entry.machine p).init 4 1
-      Sum.DecisionFirst.drawStatus Gadget.Entry.statusIndex →
+      (WorkLayout.drawStatus w) (WorkLayout.drawStatus w) →
     Online.Executes p t out
 
 /-- The host dispatches only on reached statuses. A failure before
 the online phase models the two clears in `sample_pre`. -/
-def Loop (pub : Public 31) (t : Secret 31) (u : Target) (f : Tape) (out : Online.Output) :
+def Loop (b : ℕ) (pub : Public w) (t : Secret w) (u : Target) (f : Tape) (out : Correction.Output w) :
     (n : ℕ) → (Fin n → Tape) → Prop
-  | 0, _ => out = cleared
-  | n+1, a => ∀ p : White.Entry.Params, Propose.Input p (a 0) →
-      Propose.Executes pub t (proposal (a 0)) p (fun src M cache N last Y flag =>
-        if flag = 4 then Loop pub t u f out n (Fin.tail a)
-        else if flag = 0 then Complete t u f out src M cache N last Y
-        else out = cleared)
+  | 0, _ => out = cleared w
+  | n+1, a => ∀ p : White.Entry.Params, Propose.Input b w p (a 0) →
+      Propose.Executes pub t (proposal b w (a 0)) p (fun src M cache N last Y flag =>
+        if flag = 4 then Loop b pub t u f out n (Fin.tail a)
+        else if flag = 0 then Complete b t u f out src M cache N last Y
+        else out = cleared w)
 
-def answer (gen : Generated 2 pub t) (u : Target) (f : Tape) :
-    Option (Generated.Coordinates 31) → Online.Output
-  | none => cleared
-  | some x => Layout.encode (Run.finish gen u x (Gadget.Column.online f))
+def answer (gen : Generated b pub t) (u : Target) (f : Tape) :
+    Option (Generated.Coordinates w) → Correction.Output w
+  | none => cleared w
+  | some x => Layout.encode (Run.finish gen u x (Gadget.RadixTrace.online b w f))
 
-theorem loop (gen : Generated 2 pub t) (u : Target) (f : Tape) (n : ℕ) (a : Fin n → Tape) :
-    Loop pub t u f (answer gen u f (Run.first (Run.proposal gen) n (proposal ∘ a)).join) n a := by
+theorem loop (gen : Generated b pub t) (u : Target) (f : Tape) (n : ℕ) (a : Fin n → Tape) :
+    Loop b pub t u f (answer gen u f (Run.first (Run.proposal gen) n (proposal b w ∘ a)).join) n a := by
   induction n with
   | zero => rfl
   | succ n ih =>
     rw [Loop,Run.first]
     intro p ready
-    apply Propose.run (r := proposal (a 0)) gen ready rfl
+    apply Propose.run (r := proposal b w (a 0)) gen ready rfl
     intro x src M words cache N product flag matched last Y word
     simp only [Function.comp_apply]
     rcases matched with ⟨yes,rfl⟩ | ⟨short,rfl⟩ | ⟨retry,rfl⟩
     · rw [yes]
       simp only [↓reduceIte, show ¬(0:ℕ) = 4 by decide, Option.join_some]
-      intro params input feed link flag
+      intro draw target coins work dst blocks heap params input feed link flag
       obtain ⟨v,h,o,hp⟩ := Online.handoff input
         (flag.read (i := 0) (by decide) word) words feed product link
       exact Online.run gen h o hp
@@ -79,14 +116,14 @@ theorem loop (gen : Generated 2 pub t) (u : Target) (f : Tape) (n : ℕ) (a : Fi
     · rw [retry]
       exact ih (Fin.tail a)
 
-def Executes (pub : Public 31) (t : Secret 31) (u : Target) (b : ℕ)
-    (v : ByteArray) (out : Online.Output) : Prop :=
-  Loop pub t u (Finish.onlineTape b 31 v) out 128 (Finish.proposalTape b 31 v)
+def Executes (pub : Public w) (t : Secret w) (u : Target) (b : ℕ)
+    (v : ByteArray) (out : Correction.Output w) : Prop :=
+  Loop b pub t u (Finish.onlineTape b w v) out 128 (Finish.proposalTape b w v)
 
-theorem onTapes (gen : Generated 2 pub t) (u : Target) (a : Fin 128 → Tape)
-    (f : Tape) (r : Run.Tape 2 31)
-    (head : proposal ∘ a = r.1) (tail : Gadget.Column.online f = r.2) :
-    Loop pub t u f (Layout.encode (Run.samplePre gen u r)) 128 a := by
+theorem onTapes (gen : Generated b pub t) (u : Target) (a : Fin 128 → Tape)
+    (f : Tape) (r : Run.Tape b w)
+    (head : proposal b w ∘ a = r.1) (tail : Gadget.RadixTrace.online b w f = r.2) :
+    Loop b pub t u f (Layout.encode (Run.samplePre gen u r)) 128 a := by
   have agree : Layout.encode (Run.samplePre gen u r) =
       answer gen u f (Run.perturb gen r.1) := by
     rw [Run.samplePre,← tail]
@@ -95,34 +132,28 @@ theorem onTapes (gen : Generated 2 pub t) (u : Target) (a : Fin 128 → Tape)
   exact loop gen u f 128 a
 
 /-- Every little-endian tape, including those ending in an abort. -/
-theorem onBytes (gen : Generated 2 pub t) (u : Target) (v : ByteArray) :
-    Executes pub t u 2 v (Layout.output gen u v) := by
+theorem onBytes (gen : Generated b pub t) (u : Target) (v : ByteArray) :
+    Executes pub t u b v (Layout.output gen u v) := by
   unfold Executes
   simp only [Layout.output,Layout.samplePre,Function.comp_apply]
-  exact onTapes gen u _ _ _ (funext (Finish.proposal 2 31 v)) (Finish.online 2 31 v)
+  exact onTapes gen u _ _ _ (funext (Finish.proposal b w v)) (Finish.online b w v)
 
-/-- Keep the base symbolic in the type of the large circuit tape. -/
-theorem preimage {b : ℕ} (hb : b = 2) (gen : Generated b pub t) (u : Target)
-    (r : BitVec (preimageSample b 31).circuit.coins) :
-    Executes pub t u b (tapeBytes (r.cast (preimageSample_coins b 31)).toFin)
-      (readOutputBits (((preimageSample b 31).circuit.run
+/-- Pointwise agreement with the Fixed subcircuit on all of its input bits. -/
+theorem preimage (gen : Generated b pub t) (u : Target)
+    (r : BitVec (preimageSample b w).circuit.coins) :
+    Executes pub t u b (tapeBytes (r.cast (preimageSample_coins b w)).toFin)
+      (readOutputBits (((preimageSample b w).circuit.run
         (preimageInput (some (pub,t)) u) r).get .here).data) := by
-  have go : ∀ v, Executes pub t u b v (Layout.output gen u v) := by
-    subst b
-    exact onBytes gen u
-  rw [← preimageSample_correct gen u r]
-  let v := tapeBytes (r.cast (preimageSample_coins b 31)).toFin
-  change Executes pub t u b v (readOutputBits (outputBits (Layout.output gen u v)))
-  rw [readOutputBits_eq]
-  exact go v
+  rw [Finish.onTape gen u r]
+  exact onBytes gen u _
 
 /-- Equality of the laws of the visible status and every signed coefficient. -/
-theorem distribution (gen : Generated 2 pub t) (u : Target) :
-    (uniformCoinBytes (preimageBytes 2 31)).map (Layout.output gen u) =
-      ((preimageSample 2 31).circuit.law (preimageInput (some (pub,t)) u)).map
+theorem distribution (gen : Generated b pub t) (u : Target) :
+    (uniformCoinBytes (preimageBytes b w)).map (Layout.output gen u) =
+      ((preimageSample b w).circuit.law (preimageInput (some (pub,t)) u)).map
         (fun y => readOutputBits (y.get .here).data) := by
   rw [← preimageSample_distribution gen u,PMF.map_comp]
-  exact congrArg (fun z => (uniformCoinBytes (preimageBytes 2 31)).map z)
+  exact congrArg (fun z => (uniformCoinBytes (preimageBytes b w)).map z)
     (funext fun v => (readOutputBits_eq (Layout.output gen u v)).symm)
 
 end

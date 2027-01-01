@@ -3,7 +3,7 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionWord
 /-!
 # The nine words of an eight-word value times a doubled 36-bit factor
 
-Instructions 310 to 390 of decision_first_kernel multiply the eight words of `x` by the two
+Instructions 621 to 701 of decision_first_kernel multiply the eight words of `x` by the two
 32-bit halves of `2 R`. Each row adds the low partial product to the low half of the running
 carry and folds the high partial product into the next carry.
 -/

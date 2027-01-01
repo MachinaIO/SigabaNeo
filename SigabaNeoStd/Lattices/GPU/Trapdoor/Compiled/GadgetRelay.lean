@@ -6,8 +6,7 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetWinnerSites
 
 Once a lane of the group wins, a round of `GadgetStream::sample` broadcasts
 the candidate and the test of the winner to the eight lanes of the
-coefficient. The decoded body holds this code twice, directly after the two
-winner selections. With `pc` and `base` of the selection, a copy is
+coefficient. The code after the winner selection is as follows.
 
 | instruction | operation                                        |
 |------------:|--------------------------------------------------|
@@ -28,8 +27,7 @@ the candidate `values l` and the test `codes l`, and lane `w` wins.
   cast: the test and the candidate of the winner, the flag of the own test,
   the winner, the next round counter and the shuffle control.
 
-The statements apply to any machine whose code holds the stage. `first` and
-`second` are the two stages of the kernel.
+The statements apply to any machine whose code holds the stage.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Relay
@@ -173,15 +171,15 @@ namespace Stage
 
 /-- The shuffle of the high half. -/
 def high (st : Stage) : Shuffle.Site :=
-  ⟨st.win.pc+10,st.win.base+8,st.win.base+4,st.win.base+9,190,st.win.base+10,st.win.base+11⟩
+  ⟨st.win.pc+10,st.win.base+8,st.win.base+4,st.win.base+9,132,st.win.base+10,st.win.base+11⟩
 
 /-- The shuffle of the low half. -/
 def low (st : Stage) : Shuffle.Site :=
-  ⟨st.win.pc+11,st.win.base+7,st.win.base+4,st.win.base+9,190,st.win.base+12,st.win.base+13⟩
+  ⟨st.win.pc+11,st.win.base+7,st.win.base+4,st.win.base+9,132,st.win.base+12,st.win.base+13⟩
 
 /-- The shuffle of the test. -/
 def test (st : Stage) : Shuffle.Site :=
-  ⟨st.win.pc+15,st.code,st.win.base+4,st.win.base+9,190,st.win.base+17,st.win.base+18⟩
+  ⟨st.win.pc+15,st.code,st.win.base+4,st.win.base+9,132,st.win.base+17,st.win.base+18⟩
 
 /-- The code holds the three local instructions between the shuffles. -/
 def Code (st : Stage) (C : List PInstr) : Prop :=
@@ -193,7 +191,7 @@ def Code (st : Stage) (C : List PInstr) : Prop :=
       [.imm 1,.imm 0,.reg (st.win.base+15)])
 
 /-- The relay writes neither the test register nor the mask register. -/
-def Fresh (st : Stage) : Prop := st.code < st.win.base ∧ 190 < st.win.base
+def Fresh (st : Stage) : Prop := st.code < st.win.base ∧ 132 < st.win.base
 
 instance (st : Stage) : Decidable st.Fresh := by
   unfold Fresh
@@ -224,7 +222,7 @@ candidate of the winner, the flag of the own test, the winner, the next
 round counter and the shuffle control. -/
 def payload (st : Stage) (values : ℕ → UInt64) (codes : ℕ → ℕ) (c w l : ℕ) : SymRegs :=
   [(st.win.base+17,u (codes w)),(st.win.base+16,u (if codes l = 1 then 1 else 0)),
-    (st.win.base+14,values w),(st.win.base+4,u w),(st.win.base+6,u (c+w+1)),
+    (st.win.base+14,values w),(st.win.base+4,u w),(st.win.base+6,u c),
     (st.win.base+9,6175)]
 
 end Stage
@@ -234,9 +232,9 @@ variable {st : Stage}
 /-- The lane is ready for the shuffle of the high half. -/
 theorem high_ready (fresh : st.Fresh) (hw : w < 8)
     (h : Abs s st.win.next (st.win.results w c (values l) ++ ρ))
-    (mask : look ρ 190 = some (u (255*2^(k%4*8)))) :
+    (mask : look ρ 132 = some (u (255*2^(k%4*8)))) :
     st.high.Ready (hi values) w (k%4) l s := by
-  obtain ⟨-,f190⟩ := fresh
+  obtain ⟨-,f132⟩ := fresh
   simp only [Winner.Site.results,List.cons_append,List.nil_append] at h
   refine Shuffle.ready_abs (v := st.high) (a := u (bits (values l).toNat 32 32)) hw h
     ?_ ?_ ?_ ?_ (halfWord _ _)
@@ -248,7 +246,7 @@ theorem high_ready (fresh : st.Fresh) (hw : w < 8)
   · change look _ (st.win.base+9) = _
     repeat rw [look_skip (by omega)]
     exact look_head
-  · change look _ 190 = _
+  · change look _ 132 = _
     repeat rw [look_skip (by omega)]
     exact mask
 
@@ -261,9 +259,9 @@ theorem high_abs (h : Abs s st.win.next (st.win.results w c (values l) ++ ρ)) :
 low half. -/
 theorem low_ready (fresh : st.Fresh) (hw : w < 8)
     (h : Abs s st.win.next (st.win.results w c (values l) ++ ρ))
-    (mask : look ρ 190 = some (u (255*2^(k%4*8)))) :
+    (mask : look ρ 132 = some (u (255*2^(k%4*8)))) :
     st.low.Ready (lo values) w (k%4) l (st.high.cast (hi values) w s) := by
-  obtain ⟨-,f190⟩ := fresh
+  obtain ⟨-,f132⟩ := fresh
   have h₁ := high_abs h
   simp only [Stage.raised,Winner.Site.results,List.cons_append,List.nil_append] at h₁
   refine Shuffle.ready_abs (v := st.low) (a := u (bits (values l).toNat 0 32)) hw h₁
@@ -277,7 +275,7 @@ theorem low_ready (fresh : st.Fresh) (hw : w < 8)
   · change look _ (st.win.base+9) = _
     repeat rw [look_skip (by omega)]
     exact look_head
-  · change look _ 190 = _
+  · change look _ 132 = _
     repeat rw [look_skip (by omega)]
     exact mask
 
@@ -317,10 +315,10 @@ theorem pack (code : st.Code C) (fresh : st.Fresh) (hc : (P.env t).code = C)
 /-- Before the shuffle of the test the lane is ready for it. -/
 theorem test_ready {z : Thread} (fresh : st.Fresh) (small : ∀ j, codes j ≤ 2) (hw : w < 8)
     (h : Abs z (st.win.pc+15) (st.packed values codes c w l ρ))
-    (mask : look ρ 190 = some (u (255*2^(k%4*8))))
+    (mask : look ρ 132 = some (u (255*2^(k%4*8))))
     (test : look ρ st.code = some (u (codes l))) :
     st.test.Ready codes w (k%4) l z := by
-  obtain ⟨fcode,f190⟩ := fresh
+  obtain ⟨fcode,f132⟩ := fresh
   have bound := small l
   simp only [Stage.packed,Stage.lowered,Stage.raised,Winner.Site.results,List.cons_append,
     List.nil_append] at h
@@ -335,7 +333,7 @@ theorem test_ready {z : Thread} (fresh : st.Fresh) (small : ∀ j, codes j ≤ 2
   · change look _ (st.win.base+9) = _
     repeat rw [look_skip (by omega)]
     exact look_head
-  · change look _ 190 = _
+  · change look _ 132 = _
     repeat rw [look_skip (by omega)]
     exact mask
 
@@ -357,7 +355,7 @@ theorem test_abs {z : Thread} (small : ∀ j, codes j ≤ 2) (clean : st.Clean �
     have n₂ := other (st.win.base+16,u (if codes l = 1 then 1 else 0)) (by simp [Stage.payload])
     have n₃ := other (st.win.base+14,values w) (by simp [Stage.payload])
     have n₄ := other (st.win.base+4,u w) (by simp [Stage.payload])
-    have n₅ := other (st.win.base+6,u (c+w+1)) (by simp [Stage.payload])
+    have n₅ := other (st.win.base+6,u c) (by simp [Stage.payload])
     have n₆ := other (st.win.base+9,6175) (by simp [Stage.payload])
     simp only at n₁ n₂ n₃ n₄ n₅ n₆
     have range : r < st.win.base+7 ∨ st.win.base+18 < r := by
@@ -377,7 +375,7 @@ theorem relay (code : st.Code C) (fresh : st.Fresh) (hc : (P.env t).code = C)
     (hw' : (P.env t).window = 0) (small : ∀ j, codes j ≤ 2) (hw : w < 8)
     (clean : st.Clean ρ)
     (h : Abs s st.win.next (st.win.results w c (values l) ++ ρ))
-    (mask : look ρ 190 = some (u (255*2^(k%4*8))))
+    (mask : look ρ 132 = some (u (255*2^(k%4*8))))
     (test : look ρ st.code = some (u (codes l))) :
     ∃ z, Lane P t R M N (st.low.cast (lo values) w (st.high.cast (hi values) w s)) z blank ∧
       st.test.Ready codes w (k%4) l z ∧
@@ -385,66 +383,14 @@ theorem relay (code : st.Code C) (fresh : st.Fresh) (hc : (P.env t).code = C)
   obtain ⟨z,run,hz⟩ := pack (R := R) (M := M) (N := N) code fresh hc hw' small (low_abs h) test
   exact ⟨z,run,test_ready fresh small hw hz mask test,test_abs small clean hz⟩
 
-/-! ## The two copies of the kernel -/
+def site : Stage := ⟨Winner.site,307⟩
 
-/-- The relay after the selection of instruction 397. -/
-def first : Stage := ⟨Winner.first,208⟩
+theorem site_code (base w : ℕ) : site.Code (kernel base w).body := ⟨rfl,rfl,rfl⟩
 
-/-- The relay after the selection of instruction 2855. -/
-def second : Stage := ⟨Winner.second,2414⟩
+theorem fresh : site.Fresh := by decide
 
-theorem first_code : first.Code gadget_kernel.body := ⟨rfl,rfl,rfl⟩
-
-theorem second_code : second.Code gadget_kernel.body := ⟨rfl,rfl,rfl⟩
-
-theorem first_fresh : first.Fresh := by decide
-
-theorem second_fresh : second.Fresh := by decide
-
-/-- The registers of the first copy after its three shuffles. -/
-def payload₁ (values : ℕ → UInt64) (codes : ℕ → ℕ) (c w l : ℕ) : SymRegs :=
-  [(363,u (codes w)),(362,u (if codes l = 1 then 1 else 0)),(360,values w),(350,u w),
-    (352,u (c+w+1)),(355,6175)]
-
-/-- The registers of the second copy after its three shuffles. -/
-def payload₂ (values : ℕ → UInt64) (codes : ℕ → ℕ) (c w l : ℕ) : SymRegs :=
-  [(2571,u (codes w)),(2570,u (if codes l = 1 then 1 else 0)),(2568,values w),(2558,u w),
-    (2560,u (c+w+1)),(2563,6175)]
-
-variable {p : Entry.Params} {i : Id p}
-
-/-- The first copy: both readiness facts and the relay. -/
-theorem stage₁ (small : ∀ j, codes j ≤ 2) (hw : w < 8)
-    (clean : ∀ r, 345 ≤ r → look ρ r = none)
-    (h : Abs s 407 (Winner.first.results w c (values l) ++ ρ))
-    (mask : look ρ 190 = some (u (255*2^(k%4*8))))
-    (test : look ρ 208 = some (u (codes l))) :
-    Shuffle.high₁.Ready (hi values) w (k%4) l s ∧
-      Shuffle.low₁.Ready (lo values) w (k%4) l (Shuffle.high₁.cast (hi values) w s) ∧
-      ∃ z, Lane (machine p) i R M N
-          (Shuffle.low₁.cast (lo values) w (Shuffle.high₁.cast (hi values) w s)) z blank ∧
-        Shuffle.test₁.Ready codes w (k%4) l z ∧
-        Abs (Shuffle.test₁.cast codes w z) 413 (payload₁ values codes c w l ++ ρ) :=
-  ⟨high_ready (st := first) first_fresh hw h mask,
-    low_ready (st := first) first_fresh hw h mask,
-    relay (st := first) first_code first_fresh (Entry.code i) (Entry.window i) small hw
-      (fun r lower _ => clean r (le_trans (by decide) lower)) h mask test⟩
-
-/-- The second copy: both readiness facts and the relay. -/
-theorem stage₂ (small : ∀ j, codes j ≤ 2) (hw : w < 8)
-    (clean : ∀ r, 2553 ≤ r → look ρ r = none)
-    (h : Abs s 2865 (Winner.second.results w c (values l) ++ ρ))
-    (mask : look ρ 190 = some (u (255*2^(k%4*8))))
-    (test : look ρ 2414 = some (u (codes l))) :
-    Shuffle.high₂.Ready (hi values) w (k%4) l s ∧
-      Shuffle.low₂.Ready (lo values) w (k%4) l (Shuffle.high₂.cast (hi values) w s) ∧
-      ∃ z, Lane (machine p) i R M N
-          (Shuffle.low₂.cast (lo values) w (Shuffle.high₂.cast (hi values) w s)) z blank ∧
-        Shuffle.test₂.Ready codes w (k%4) l z ∧
-        Abs (Shuffle.test₂.cast codes w z) 2871 (payload₂ values codes c w l ++ ρ) :=
-  ⟨high_ready (st := second) second_fresh hw h mask,
-    low_ready (st := second) second_fresh hw h mask,
-    relay (st := second) second_code second_fresh (Entry.code i) (Entry.window i) small hw
-      (fun r lower _ => clean r (le_trans (by decide) lower)) h mask test⟩
+theorem high_code (base w : ℕ) : site.high.Code (kernel base w).body := rfl
+theorem low_code (base w : ℕ) : site.low.Code (kernel base w).body := rfl
+theorem test_code (base w : ℕ) : site.test.Code (kernel base w).body := rfl
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Relay

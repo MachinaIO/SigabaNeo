@@ -3,7 +3,7 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionFPSteps
 /-!
 # Register words of the binary64 filter in decision_first_kernel
 
-Name the words that instructions 579 to 656 leave in registers, in the order
+Name the words that instructions 882 to 959 leave in registers, in the order
 the kernel computes them, and collect the exact readings that make each
 binary64 instruction deterministic.
 -/
@@ -47,7 +47,7 @@ def negUp (h k : ℕ) : ℕ := (PTX.alu .neg .rn).apply [mulUp h k]
 def mulDown (l k : ℕ) : ℕ := (PTX.alu .mul .rm).apply [l,coeffDown k]
 def negDown (l k : ℕ) : ℕ := (PTX.alu .neg .rn).apply [mulDown l k]
 
-/-- Every binary64 result of instructions 579 to 656 is exact, hence determined. -/
+/-- Every binary64 result of instructions 882 to 959 is exact, hence determined. -/
 structure Finite (l h : ℕ) : Prop where
   up : ∀ k, 1 ≤ k → k ≤ 5 → Exact (mulUp h k)
   upNeg : ∀ k, 1 ≤ k → k ≤ 5 → Exact (negUp h k)
@@ -111,10 +111,10 @@ theorem finite {l h : ℕ} {lo hi : ℝ} (inputs : Pair (l,h) (lo,hi)) (hl : Sep
     · exact ⟨⟨_,_,d.1.1⟩,⟨_,_,d.1.2⟩⟩
     · exact ⟨⟨_,_,e.1.1⟩,⟨_,_,e.1.2⟩⟩
 
-/-- The prefix plus one, as instruction 653 computes it. -/
+/-- The prefix plus one, as instruction 956 computes it. -/
 def next (p : ℕ) : ℕ := (AluOp.add 32).apply [p,1]
 
-/-- The value of register 495 that reports each filter outcome. -/
+/-- The value of register 769 that reports each filter outcome. -/
 def code : Option Bool → ℕ
   | some false => 0
   | some true => 1

@@ -14,37 +14,37 @@ open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
 set_option maxRecDepth 8192
-set_option maxHeartbeats 1800000
+set_option maxHeartbeats 4400000
 
-variable {key draw work coins : Buffer} {heap : List Alloc} {f : Data}
+variable {base w : ℕ} {key draw work coins : Buffer} {heap : List Alloc} {f : Data}
 variable {a : Request} {z : State Id}
 
-theorem scratch_bytes (f : Data) (l : Loc) (e : f.scratch l) : Stack.both l := by
+theorem scratch_bytes (f : Data) (base : ℕ) (l : Loc) (e : f.scratch base l) : Stack.both l := by
   unfold Data.scratch at e
   split at e
   · exact e
   · exact .inl e
 
-theorem execute (h : Prepared key draw work coins heap f a) (ok : a.status = 0)
-    (hd : 0 ≤ f.total) (hb : f.total < 2^112) :
-    Completed (machine key draw work coins heap) (combined (f.updated a draw work))
-      (f.output a draw work) := by
-  refine runBlock h.toInput h.keyOk hd (by omega) (dispatch h ok hd hb) ?_ ?_
+theorem execute (h : Prepared base w key draw work coins heap f a) (ok : a.status = 0)
+    (hd : 0 ≤ (f.total base)) (hb : initialWord base (f.total base) < 2^256) :
+    Completed (machine base w key draw work coins heap) (combined (f.updated base w a draw work))
+      (f.output base w a draw work) := by
+  refine runBlock h.toInput h.keyOk hd (scaled_lt hb) (dispatch h ok hb) ?_ ?_
   · rintro l (e|e)
-    · exact (Stack.privateByte (scratch_bytes f l e)).2
+    · exact (Stack.privateByte (scratch_bytes f base l e)).2
     · exact stable_ext _ (resultWrites_stable _ e)
   · rintro l ⟨i,hi⟩
     obtain ⟨k,hk,rfl⟩ := owns hi
     have lt : k < 128 := by omega
-    simp [Data.output,install,Stack.image,sharedLoc,lt]
+    simp [start,planeMem,Data.output,install,Stack.image,sharedLoc,lt]
 
-theorem skipped (h : Prepared key draw work coins heap f a) (fail : a.status ≠ 0)
-    (hd : 0 ≤ f.total) (hb : f.total < 2^127) :
-    ∃ z, Result (machine key draw work coins heap) z ∧
-      ∀ l, stable l → z.mem l = (machine key draw work coins heap).init l := by
-  let P := machine key draw work coins heap
-  let N := start key draw work coins heap f
-  have done : Dispatch P key draw f blank N N := by
+theorem skipped (h : Prepared base w key draw work coins heap f a) (fail : a.status ≠ 0)
+    (hd : 0 ≤ (f.total base)) (hb : scaled base (f.total base) < 2^352) :
+    ∃ z, Result (machine base w key draw work coins heap) z ∧
+      ∀ l, stable l → z.mem l = (machine base w key draw work coins heap).init l := by
+  let P := machine base w key draw work coins heap
+  let N := start base w key draw work coins heap f
+  have done : Dispatch base w P work f blank N N := by
     intro s hs
     obtain ⟨z,r,hz⟩ := enter (N := N) h hs
     rw [ite_eq_right fail] at hz
@@ -56,55 +56,32 @@ theorem skipped (h : Prepared key draw work coins heap f a) (fail : a.status ≠
     exact hl
   · exact e.elim
 
-theorem reply (out : Output (machine key draw work coins heap)
-    (combined (f.updated a draw work)) (f.output a draw work) z) (l : Loc)
-    (e : resultWrites draw work (f.answer a) l) :
-    z.mem l = f.reply a draw work l :=
+theorem reply (out : Output (machine base w key draw work coins heap)
+    (combined (f.updated base w a draw work)) (f.output base w a draw work) z) (l : Loc)
+    (e : resultWrites base w draw work (f.answer base a) l) :
+    z.mem l = f.reply base w a draw work l :=
   (out.changed l ⟨threadZero,.inr (.inr e)⟩).trans
-    (output_stable _ _ _ _ _ (resultWrites_stable _ e))
+    (output_stable _ _ _ _ _ _ _ (resultWrites_stable _ e))
 
-theorem untouched (out : Output (machine key draw work coins heap)
-    (combined (f.updated a draw work)) (f.output a draw work) z)
-    (l : Loc) (hl : stable l) (ne : ¬resultWrites draw work (f.answer a) l) :
-    z.mem l = (machine key draw work coins heap).init l := by
+theorem untouched (out : Output (machine base w key draw work coins heap)
+    (combined (f.updated base w a draw work)) (f.output base w a draw work) z)
+    (l : Loc) (hl : stable l) (ne : ¬resultWrites base w draw work (f.answer base a) l) :
+    z.mem l = (machine base w key draw work coins heap).init l := by
   apply out.preserved
   rintro ⟨_,⟨_,e⟩|e|e⟩
   · obtain ⟨_,_,rfl⟩ := owns e
     exact hl
-  · exact (Stack.privateByte (scratch_bytes f l e)).1 hl
+  · exact (Stack.privateByte (scratch_bytes f base l e)).1 hl
   · exact ne e
 
-theorem limb_val {v : ℤ} (h : 0 ≤ v) (i : ℕ) :
-    (limb v i).toNat % 2^32 = Fixed.word (v.toNat * 2^208) i := by
-  have a : limb v i = u (Fixed.word (v.toNat*2^208) i) := by
-    unfold limb Fixed.word
-    apply congrArg u
-    apply Int.ofNat_inj.mp
-    rw [Int.toNat_of_nonneg (Int.emod_nonneg _ (by decide)),Int.natCast_mod,
-      Int.natCast_div,Int.natCast_mul,Int.toNat_of_nonneg h,Int.natCast_pow,
-      Int.natCast_pow,Int.natCast_pow]
-    rfl
-  rw [a,word_small]
-
-theorem resume (h : Prepared key draw work coins heap f a) (hd : 0 ≤ f.total)
-    (out : Output (machine key draw work coins heap)
-      (combined (f.updated a draw work)) (f.output a draw work) z)
-    (tie : f.answer a = none) : Workspace 2 31 work z.mem (f.total.toNat*2^208) (f.tail a) a := by
+theorem resume (h : Prepared base w key draw work coins heap f a)
+    (out : Output (machine base w key draw work coins heap)
+      (combined (f.updated base w a draw work)) (f.output base w a draw work) z)
+    (tie : f.answer base a = none) :
+    Workspace base w work z.mem (scaled base (f.total base)) (f.tail base a) a := by
   have eq := reply out
   unfold Data.reply at eq
   rw [tie] at eq
-  have same := resultSaved h.separate eq
-  refine ⟨fun _ hi => Save.readCoin same hi,?_,fun _ hi => Save.readBound same hi⟩
-  intro i hi
-  rw [← limb_val hd]
-  match i with
-  | 0 => exact Save.readFirst same
-  | 1 => exact Save.readSecond same
-  | i+2 =>
-    by_cases k : i < 8
-    · rw [pick hd,word_small,show WorkLayout.sumIndex 2 31+(i+2) = WorkLayout.sumIndex 2 31+2+i by omega]
-      exact Save.readSum same k
-    · obtain rfl : i = 8 := by omega
-      exact Save.readLast same
+  exact Refill.Save.kept h.separate eq (fun _ hi => Refill.Save.keptCoin h.separate eq hi)
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.DecisionFirst

@@ -90,32 +90,6 @@ register 32. -/
     else if r < 824 then r+45 else if r < 907 then r+70 else if r < 909 then r+6
     else r+68
 
-/-- Byte offsets inside the saved request of the workspace. -/
-private def request (base w : ℕ) (c : ℤ) : ℤ :=
-  if c = 5608768 then .ofNat (8*(coinIndex base w+0))
-  else if c = 5608776 then .ofNat (8*(coinIndex base w+1))
-  else if c = 5608784 then .ofNat (8*(coinIndex base w+2))
-  else if c = 5608792 then .ofNat (4*(sumIndex base w+0))
-  else if c = 5608796 then .ofNat (4*(sumIndex base w+1))
-  else if c = 5608800 then .ofNat (4*(sumIndex base w+2))
-  else if c = 5608804 then .ofNat (4*(sumIndex base w+3))
-  else if c = 5608808 then .ofNat (4*(sumIndex base w+4))
-  else if c = 5608812 then .ofNat (4*(sumIndex base w+5))
-  else if c = 5608816 then .ofNat (4*(sumIndex base w+6))
-  else if c = 5608820 then .ofNat (4*(sumIndex base w+7))
-  else if c = 5608824 then .ofNat (4*(sumIndex base w+8))
-  else if c = 5608828 then .ofNat (4*(sumIndex base w+9))
-  else if c = 5608832 then .ofNat (4*(sumIndex base w+10))
-  else if c = 5608836 then .ofNat (4*(sumIndex base w+11))
-  else if c = 5608840 then .ofNat (4*(sumIndex base w+12))
-  else if c = 5608844 then .ofNat (4*(sumIndex base w+13))
-  else if c = 5608848 then .ofNat (4*(sumIndex base w+14))
-  else if c = 5608852 then .ofNat (4*(sumIndex base w+15))
-  else if c = 5608856 then .ofNat (4*(sumIndex base w+16))
-  else if c = 5608860 then .ofNat (4*(sumIndex base w+17))
-  else if c = 5608864 then .ofNat (4*(sumIndex base w+18))
-  else c
-
 private def specialize (base w : ℕ) : PInstr → PInstr
   | (g,.alu .mov d [.imm 124]) => (g,.alu .mov d [.imm (4*w)])
   | (g,.alu (.setp .gt 32 false) d [.reg r,.imm 123]) =>
@@ -135,9 +109,9 @@ private def specialize (base w : ℕ) : PInstr → PInstr
   | (g,.ld .weak (.sp .global) 4 ds (.disp r 64 1880064)) =>
     (g,.ld .weak (.sp .global) 4 ds (.disp r 64 (.ofNat (4*drawStatus w))))
   | (g,.ld .weak (.sp .global) 4 ds (.disp r 64 c)) =>
-    (g,.ld .weak (.sp .global) 4 ds (.disp r 64 (request base w c)))
+    (g,.ld .weak (.sp .global) 4 ds (.disp r 64 (requestOffset base w c)))
   | (g,.st .weak (.sp .global) n (.disp r 64 c) ss) =>
-    (g,.st .weak (.sp .global) n (.disp r 64 (request base w c)) ss)
+    (g,.st .weak (.sp .global) n (.disp r 64 (requestOffset base w c)) ss)
   | i => i
 
 /-- The decoded text that fixes the instruction sequence of a shape. -/

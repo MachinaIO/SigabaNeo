@@ -1,10 +1,9 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionPackRun
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionWord
 
 /-!
 # The carry chain that adds two eight-word values and the rounding constant 256
 
-Instructions 458 to 492 of decision_first_kernel add the words of two values from the least
+Instructions 769 to 799 of decision_first_kernel add the words of two values from the least
 significant word up, with a 64-bit accumulator per word. `addAcc x y k` is accumulator `k`,
 `addNat x y k` is the natural number it holds, and the low half of each accumulator is the
 matching word of `x + y + 256`.
@@ -88,13 +87,13 @@ theorem addNat_word (x y k : ℕ) : Fixed.word (x+y+256) k = addNat x y k % 2^32
   unfold addNat Fixed.word
   rw [e,add_split (2^(32*k)) (2^32) x y 256 (by positivity),Nat.add_mul_mod_self_left]
 
-/-- Register 440 holds accumulator 6, whose low half is word 6 of the rounded sum. -/
+/-- Register 718 holds accumulator 6, whose low half is word 6 of the rounded sum. -/
 theorem addAcc_low (x y : ℕ) :
     addAcc x y 6 &&& 4294967295 = u (Fixed.word (x+y+256) 6) := by
   apply UInt64.toNat_inj.mp
   rw [and_nat,addAcc_nat,word_nat,addNat_word]
 
-/-- Register 444 holds word 7 of the rounded sum. -/
+/-- Register 722 holds word 7 of the rounded sum. -/
 theorem addTop_eq (x y : ℕ) : addTop x y = u (Fixed.word (x+y+256) 7) := by
   have hx := Fixed.word_lt x 7
   have hy := Fixed.word_lt y 7

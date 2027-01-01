@@ -1,105 +1,124 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetCandidateDigit
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetReadTape
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetTrace
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Circuit.Lift
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetExtras
 
 /-!
-# Specialization of the per-coefficient reader to the decoded profile
+# A column of the decoded gadget sampler
+
+The trace and the circuit read the same strided tape. Once all extra
+digits have been written, the lift and the positional stages touch only
+the minimal prefix. The status branch is reached with a complete column
+or a failure flag, including when a draw runs out of tape.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Column
 open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 1800000
+set_option maxRecDepth 100000
+set_option maxHeartbeats 5000000
 
+open SigabaNeo.Lattices.Trapdoor.MP12 Geometric
+open Entry (Params Id coeff)
+open Octet (Complete)
+open Sampling (Draw)
+open RadixTrace (words)
+open Read (stop)
+open LoopState (early descending)
 
-open SigabaNeo.Lattices.Trapdoor.MP12 Profile Stream Geometric
-open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
-open Read (attempts)
+variable {p : Params} {k c i l r : ℕ} {j : Job p k} {x y : ℤ} {M N : Mem}
+    {f : Tape} {a : Values} {v : ZMod 2013265921} {d : LoopState} {q : Trial.Params}
 
-theorem depth : Nat.clog 2 2013265921 = 31 := by decide
-theorem lift_width : liftHalf 2 30 = 8 := by decide
-theorem gadget_width : gadgetHalf 2 = 8 := by decide
+open RadixTrace (residue digits digits_low digits_high)
 
-theorem step : columnStep 2 30 = 1 := by
-  rw [columnStep,gadget_width,lift_width]
-  rfl
+private theorem initial_scale (h : Config p) :
+    (scaleAt p.base 0 : ZMod 2013265921) = (p.base : ZMod 2013265921)^(last p.base+1) := by
+  rw [Update.scale_cast,Nat.add_zero,prefix_size h]
 
-theorem length : columnWords 2 31 = attempts := by
-  rw [columnWords,depth,show 31-1 = 30 by rfl,step]
-  rfl
+private theorem toLift (h : Config p) {y : ZV (extraCount p.base p.width)}
+    (ex : RadixTrace.Extras h.prefixRadix (words p.base p.width f k) (stop p)
+      (extraCount p.base p.width) 0 (some (y,c)))
+    (setup : Setup p f a) (mem : Inputs p M)
+    (tail : ∀ N, Inputs p N → ExtrasSaved j N 0 (some (y,c)) →
+      Complete j.goal N (fun t s => Abs s 166 (Context.loop t
+        (early p (extraCount p.base p.width) (residue p.base (last p.base) v y)) c))) :
+    Complete j.goal M (fun t s => Abs s 166 (Context.loop t (early p 0 v) 0)) := by
+  refine extras (j := j) h ex setup (Nat.zero_le _) mem (Nat.zero_add _) ?_
+  intro N hn _ saved
+  simpa only [ExtrasEnd,Nat.zero_add,initial_scale h,residue] using tail N hn saved
 
-/-- The compiled parameters give a minimum-width column. No redundant
-digits precede the lift. -/
-theorem radix : Radix 2013265921 2 30 (G 2) 0 :=
-  (widths (w := 31) (by decide : 2 ≤ 2) (by decide)).prefixRadix
+private theorem merge (h : Config p) {y : ZV (extraCount p.base p.width)}
+    {o : Option (ZV (last p.base+1))}
+    (ex : RadixTrace.Extras h.prefixRadix (words p.base p.width f k) (stop p)
+      (extraCount p.base p.width) 0 (some (y,c)))
+    (hs : ExtrasSaved j M 0 (some (y,c))) (keep : j.Above M N (last p.base+1))
+    (lo : Stored j N o) :
+    Stored j N ((o.map fun z => Fin.append z y).map (digits (count h))) := by
+  intro z e u
+  cases o with
+  | none => contradiction
+  | some w =>
+    cases e
+    change |digits (count h) (Fin.append w y) u| ≤ _ ∧
+      j.Saved N u.val (digits (count h) (Fin.append w y) u)
+    by_cases lt : u.val < last p.base+1
+    · rw [digits_low _ _ _ _ lt]
+      exact lo w rfl ⟨_,lt⟩
+    have ge := not_lt.mp lt
+    rw [digits_high _ _ _ _ ge]
+    let i : Fin (extraCount p.base p.width) := ⟨u.val-(last p.base+1),by
+      have := count h
+      have := u.isLt
+      omega⟩
+    have eq : high p.base 0+i.val = u.val := by
+      rw [high,Nat.add_zero,← prefix_size h]
+      exact Nat.add_sub_of_le ge
+    have prior := hs y c rfl i
+    rw [eq] at prior
+    exact ⟨extra_range (ex.range rfl i),keep _ ge _ prior⟩
 
-theorem weight (i : ℕ) (hi : i < 30) : 2^(i+1) < 2013265921 :=
-  (Nat.pow_le_pow_right (by decide : 0 < 2) hi).trans_lt radix.minimal
-
-noncomputable def liftSlot (v : ZMod 2013265921) :=
-  slot (Source.lift radix v) (lift_scale radix) (Double.PTX.lift_supported radix v)
-    (le_max_right (stepWords (gadgetHalf 2)) _)
-
-noncomputable def digitSlot (i : ℕ) (hi : i < 30) (x : ℤ) :=
-  slot (Source.digit 2 i x radix.base (weight i hi)) (digit_scale radix i hi)
-    (Double.PTX.digit_supported radix hi x) (digitStep_le 2 30)
-
-theorem lift_words (v : ZMod 2013265921) : (liftSlot v).words = 1 := by
-  change stepWords (liftHalf 2 30) = 1
-  rw [lift_width]
-  rfl
-
-theorem digit_words (i : ℕ) (hi : i < 30) (x : ℤ) :
-    (digitSlot i hi x).words = 1 := by
-  change stepWords (digitHalf 2) = 1
-  rw [Candidate.digit_half]
-  rfl
-
-/-- The contiguous section of the input tape used by this launch. -/
-noncomputable def online (f : Tape) : Run.Online 2 31 :=
-  Layout.online 2 31 (f.window 0 (Layout.onlineWords 2 31))
-
-/-- The words inspected by coefficient `i` are one row apart in memory. -/
-def words (f : Tape) (i : ℕ) : Tape :=
-  fun j => if j < attempts then f (j*1024+i) else 0
-
-theorem start (f : Tape) (i : Fin 1024) :
-    Sampling.cursor (words f i.val) 0 =
-      Lanes.Cursor.ofTape (online f (Fintype.equivFin _ ((),i))) := by
-  unfold online Lanes.Cursor.ofTape Sampling.cursor
-  congr 1
-  funext j
-  by_cases hj : j < attempts
-  · have hj' : j < columnWords 2 31 := by rw [length]; exact hj
-    simp only [words,hj,hj',ite_true,dite_true,Layout.online_at,Tape.window,Nat.zero_add]
-    exact congrArg f (by simp [finProdFinEquiv,Nat.mul_comm,Nat.add_comm])
-  · have hj' : ¬j < columnWords 2 31 := by rw [length]; exact hj
-    simp only [words,hj,hj',ite_false,dite_false]
-
-theorem value (f : Tape) {p : Entry.Params} (t : Entry.Id p) (k : ℕ) :
-    Read.value (fun j => (f j).val) t k =
-      (words f (Entry.coeff t) (k+Entry.lane t)).val := by
-  unfold Read.value Read.Valid Read.word Read.index words
-  by_cases h : k+Entry.lane t < attempts <;> simp [h]
-
-theorem read (pr : Profile 2013265921 2 31 (G 2) 0) (v : ZMod 2013265921)
-    (f : Tape) (i : Fin 1024) :
-    Lanes.read (gadgetScript pr v) (columnWords 2 31)
-      (online f (Fintype.equivFin _ ((),i))) =
-      (Sampling.cursor (words f i.val) 0).run (Gates.lifting radix v id) := by
-  rw [Lanes.read_eq,← Lanes.Cursor.init,← start]
-  let c := Sampling.cursor (words f i.val) 0
-  change c.run (Gates.lifting radix
-    (v-(2:ZMod 2013265921)^31 * (Digits.total 2 (0:ZV 0):ZMod 2013265921))
-    (fun x => Fin.append x (0 : ZV 0))) = _
-  have endMap : (fun x : ZV 31 => Fin.append x (0 : ZV 0)) = id := by
-    funext x
-    rw [Fin.append_right_nil _ _ rfl]
-    rfl
-  have zero : Digits.total 2 (0:ZV 0) = 0 := by simp [Digits.total]
-  rw [endMap,zero,Int.cast_zero,mul_zero,sub_zero]
+theorem execute (h : Config p)
+    {o : Option (ZV (last p.base+1+extraCount p.base p.width))}
+    (tr : RadixTrace.Column h.prefixRadix (words p.base p.width f k) (stop p)
+      (extraCount p.base p.width) v o)
+    (setup : Setup p f a) (mem : Inputs p M)
+    (tail : ∀ N, Inputs p N → Stored j N (o.map (digits (count h))) →
+      Complete j.goal N (Finished (o.map (digits (count h))))) :
+    Complete j.goal M (fun t s => Abs s 166 (Context.loop t (early p 0 v) 0)) := by
+  have hw := setup.input.bounded.width.2
+  cases tr with
+  | extras ex =>
+    exact extras (j := j) h ex setup (Nat.zero_le _) mem (Nat.zero_add _)
+      fun _ hn _ _ => tail _ hn (by rintro _ e; contradiction)
+  | @lift y c ex draw =>
+    let w := residue p.base (last p.base) v y
+    have ready := LoopState.lift (v := w) h hw
+    refine toLift (j := j) h ex setup mem ?_
+    intro N hn _
+    refine Draw.execute (j := j) ⟨_,_,ready⟩ ((ex.position rfl).2 (Nat.zero_le _)) draw
+      (Trial.lift_binding h.prefixRadix w) setup.tape hn ?_
+    exact fun _ hk _ => missing (j := j) ready (tail _ hk (by rintro _ e; contradiction))
+  | @descent y c z l o ex draw rest =>
+    let w := residue p.base (last p.base) v y
+    have ready := LoopState.lift (v := w) h hw
+    have hz := Guard.lift (RadixTrace.lift_bound h.prefixRadix draw).1
+    refine toLift (j := j) h ex setup mem ?_
+    intro N hn extras
+    refine Draw.execute (j := j) ⟨_,_,ready⟩ ((ex.position rfl).2 (Nat.zero_le _)) draw
+      (Trial.lift_binding h.prefixRadix w) setup.tape hn ?_
+    intro K hk keep
+    have out := descent (j := j) (v := w) h rest setup (draw.position rfl).2 hk
+      (fun L hl above rows => by
+        have all := merge h ex extras ((Job.Above.preserves j keep _).trans above) rows
+        have done := tail L hl all
+        cases o <;> exact done)
+    refine out.plain ?_
+    intro t s ht hs
+    obtain ⟨a,m,ha⟩ := Guard.dispatch (R := j.goal.read t) (M := K) (N := K)
+      (k := l) ready.index hw hz hs
+    have eq : Guard.target (extraCount p.base p.width) (extraCount p.base p.width) = 2658 := by
+      simp [Guard.target]
+    change Abs a (Guard.target (extraCount p.base p.width) _) _ at ha
+    rw [eq] at ha
+    obtain ⟨b,n,hb⟩ := Update.lift (R := j.goal.read t) (M := K) (N := K) h hw hz ha
+    exact ⟨b,m.before n,hb⟩
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Column

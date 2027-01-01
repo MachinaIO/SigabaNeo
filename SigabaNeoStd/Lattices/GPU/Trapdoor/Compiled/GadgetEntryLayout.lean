@@ -1,4 +1,4 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecodeGadgetDefs
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetKernel
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Memory
 
 /-!
@@ -20,6 +20,8 @@ set_option maxHeartbeats 1800000
 
 /-- The pointer arguments and the grid of one launch. -/
 structure Params where
+  base : ℕ
+  width : ℕ
   draw : Buffer
   target : Buffer
   coins : Buffer
@@ -35,7 +37,7 @@ def Params.args (p : Params) :=
 
 def launch (p : Params) := shape 64 p.blocks 1 1 p.args p.heap
 
-abbrev machine (p : Params) := (launch p).prog gadget_kernel
+abbrev machine (p : Params) := (launch p).prog (kernel p.base p.width)
 abbrev Id (p : Params) := Lanes 64 p.blocks 1 1
 
 /-- Global thread index `ctaid.x*ntid.x+tid.x`. -/
@@ -86,10 +88,10 @@ theorem thread_unique {s t : Id p} (h : thread s = thread t) : s = t := by
 theorem coeff_unique {s t : Id p} (hc : coeff s = coeff t) (hl : lane s = lane t) : s = t :=
   thread_unique (by rw [thread_eq,thread_eq,hc,hl])
 
-theorem code (t : Id p) : ((machine p).env t).code = gadget_kernel.body := rfl
+theorem code (t : Id p) : ((machine p).env t).code = (kernel p.base p.width).body := rfl
 
 theorem window (t : Id p) : ((machine p).env t).window = 0 :=
-  Compiled.window (args := p.args) (heap := p.heap) gadget_kernel t
+  Compiled.window (args := p.args) (heap := p.heap) (kernel p.base p.width) t
 
 /-- The special registers `ntid.x`, `ctaid.x` and `tid.x`. -/
 def initial (t : Id p) : SymRegs := [(0,64),(1,u t.1.val),(2,u t.2.val)]

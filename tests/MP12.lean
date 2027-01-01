@@ -31,6 +31,12 @@ open SigabaNeo.Lattices.Trapdoor.MP12
 #guard Compiled.center 2013265920 == (0 - 1)
 #guard Compiled.Lift.reduceWord 0xffffffff 1811939329 == 1811939328
 
+-- Proposal splitting and the number of correction primes are independent.
+#guard Lifting.components 64 == 1 && Recovery.corrections 64 60 == 2
+#guard Lifting.components 65 == 2 && Recovery.corrections 65 6 == 1
+#guard Compiled.Gadget.extraCount 4294967295 60 == 59
+#guard Compiled.Gadget.extraCount 3 20 == 0
+
 -- Every compiled schedule selects the expected digit window.
 section
 open Compiled
@@ -56,16 +62,21 @@ end
 section
 open Compiled.Sum.DecisionFirst
 
--- Padding starts after 124 tiles. The threshold is inclusive on rejection.
-#guard (Data.mk 0 (fun _ => 1)).total == 124
-#guard tooLarge (initialWord (2^86-1)) == 0
-#guard tooLarge (initialWord (2^86)) == 1
+-- The padded last tile contributes once. Split proposals use all three signed planes.
+#guard (Data.mk 0 (fun _ i => if i < 124 then 1 else 0)).total 2 == 124
+#guard (Data.mk 0 (fun j i => if i = 239 then (if j = 1 then -2 else 1) else 0)).total 257 ==
+  1 - 2*256 + 256^2
+-- Rejection includes the threshold, with the scale of each profile.
+#guard tooLarge (initialWord 2 (2^86-1)) == 0
+#guard tooLarge (initialWord 2 (2^86)) == 1
+#guard tooLarge (initialWord 4294967295 (2^146-1)) == 0
+#guard tooLarge (initialWord 4294967295 (2^146)) == 1
 #guard statusOf (FP.code (some true)) == 0
 #guard statusOf (FP.code (some false)) == 4
 #guard statusOf (FP.code none) == 5
-#guard limb 1 6 == 65536
-#guard limb (2^111) 9 == 0x80000000
-#guard limb (2^111) 10 == 0
+#guard Fixed.word (scaled 2 1) 6 == 65536
+#guard Fixed.word (scaled 2 (2^111)) 9 == 0x80000000
+#guard Fixed.word (scaled 2 (2^111)) 10 == 0
 end
 
 -- Refinements reuse one comparison. Only a retry consumes another proposal.
@@ -120,6 +131,19 @@ example (r : BitVec (preimageSample b w).circuit.coins) :
     readPreimageOutput ((preimageSample b w).circuit.run (preimageInput (some (a,t)) u) r) =
       Layout.samplePre h u (tapeBytes (r.cast (preimageSample_coins b w)).toFin) :=
   preimageSample_read h u r
+
+-- The execution and distribution theorems must keep both parameters free.
+example (r : BitVec (preimageSample b w).circuit.coins) :
+    Compiled.Sampler.Executes a t u b (tapeBytes (r.cast (preimageSample_coins b w)).toFin)
+      (Gates.readOutputBits (((preimageSample b w).circuit.run
+        (preimageInput (some (a,t)) u) r).get .here).data) :=
+  Compiled.Sampler.preimage h u r
+
+example :
+    (uniformCoinBytes (preimageBytes b w)).map (Layout.output h u) =
+      ((preimageSample b w).circuit.law (preimageInput (some (a,t)) u)).map
+        (fun y => Gates.readOutputBits (y.get .here).data) :=
+  Compiled.Sampler.distribution h u
 
 example :
     (Host.samplePre h u).map (preimageOutput ∘ Layout.encode) =

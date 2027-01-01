@@ -21,7 +21,7 @@ variable {σ : Shape} {base width : ℕ} {T : Type} {P : Machine T} {t : T} {s :
 
 variable {y : ℤ}
 
-private theorem recover {s : Thread} {ρ : SymRegs} {pc : ℕ}
+theorem recover {s : Thread} {ρ : SymRegs} {pc : ℕ}
     (safe : s.fault = false) (loc : s.pc = pc)
     (h : Known s 0 (ρ.map fun p => (p.1,p.2.toNat))) : Abs s pc ρ := by
   refine ⟨safe,loc,?_⟩
@@ -42,7 +42,7 @@ def update (x : ℕ) (y : ℤ) (j : ℕ) := (Accumulator.addTerm x y (24*j)).toN
 
 theorem leader (hc : (P.env t).code = (σ.kernel base width).body)
     (hj : j < 11) (hy : |y| < 2^127)
-    (h : Abs s (σ.pc 233) (liveAt (result σ) y (frame a j x) 0)) :
+    (h : Abs s (σ.pc 233) (liveAt (result (.refill σ)) y (frame a j x) 0)) :
     ∃ z, Lane P t R M N s z blank ∧ Abs z (σ.pc 521) (list (frame a j (update x y j)) 0) := by
   shapes σ <;>
   · have read := h.2.2
@@ -70,7 +70,7 @@ theorem leader (hc : (P.env t).code = (σ.kernel base width).body)
       hc h.1 h.2.1 known
     refine ⟨z,path,recover safe loc ?_⟩
     have same (r : ℕ) (v : UInt64) (hp : Term.writes r = false)
-        (hr : look (liveAt (result σ) y (frame a j x) 0) r = some v) :
+        (hr : look (liveAt (result (.refill σ)) y (frame a j x) 0) r = some v) :
         z.regs r = some v.toNat := (keep r hp).trans (read r v hr)
     have written (k : ℕ) (hk : k < 11) :
         z.regs (22-k) = some (u (Fixed.word (update x y j) k)).toNat := by
@@ -106,7 +106,7 @@ theorem leader (hc : (P.env t).code = (σ.kernel base width).body)
 
 theorem add (hc : (P.env t).code = (σ.kernel base width).body)
     (hj : j < 11) (hy : |y| < 2^127) {b : ℤ} (hb : i = 0 → b = y)
-    (h : Abs s (σ.pc 232) (liveAt (result σ) b (frame a j x) i)) :
+    (h : Abs s (σ.pc 232) (liveAt (result (.refill σ)) b (frame a j x) i)) :
     ∃ z, Lane P t R M N s z blank ∧ Abs z (σ.pc 521) (list (frame a j (update x y j)) i) := by
   shapes σ <;>
   · by_cases hz : i = 0
@@ -116,7 +116,7 @@ theorem add (hc : (P.env t).code = (σ.kernel base width).body)
         h hc rfl rfl
       obtain ⟨z,q,hn⟩ := leader (R := R) (M := M) (N := N) hc hj hy hu
       exact ⟨z,p.before q,hn⟩
-    · have gate : look (liveAt (result σ) b (frame a j x) i) 10 = some 1 := by
+    · have gate : look (liveAt (result (.refill σ)) b (frame a j x) i) 10 = some 1 := by
         change some (if i = 0 then (0:UInt64) else 1) = _
         rw [ite_eq_right hz]
       obtain ⟨z,p,hz'⟩ := taken (R := R) (M := M) (N := N) (p := 10) (dest := σ.pc 521)
@@ -150,6 +150,5 @@ theorem advancePlane (hc : (P.env t).code = (σ.kernel base width).body)
       obtain ⟨z,q,hz⟩ := fall (R := R) (M := M) (N := N) (p := σ.reg 491) (dest := 43)
         hu hc rfl rfl
       exact ⟨z,p.before q,hz.tail rfl⟩
-
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Refill

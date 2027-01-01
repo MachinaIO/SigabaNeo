@@ -1,13 +1,13 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetPostLoop
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetStatus
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetPostLayout
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetStatusWord
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetDraw
 
 /-!
 # The memory footprint of a lane of `gadget_kernel`
 
 Every lane reads the parameters, the coins, the target and the proposal. It
-owns the two local frames of its scalar samplers. The first lane of a
-coefficient also owns the residues and the words of `out->x` of its 31 rows.
+owns one local frame for exact comparisons. The first lane of a
+coefficient also owns the residues and the words of `out->x` of all its rows.
 
 * The bytes that two active lanes own are disjoint, also between coefficients.
 * No lane owns a byte that another lane reads.
@@ -45,9 +45,8 @@ def common (p : Params) : WriteSet := fun l =>
   (∃ name b, l = .byte name none b) ∨ (∃ i, p.coins.field 8 i l) ∨
     (∃ i, p.target.field 4 i l) ∨ (∃ i, p.draw.field 4 i l) ∨ (∃ i, p.draw.field 8 i l)
 
-/-- The two local frames of the scalar samplers of a lane. -/
-def scratch (t : Id p) : WriteSet := fun l =>
-  Depot.whole Resolve.gadgetA.f t l ∨ Depot.whole Resolve.gadgetB.f t l
+/-- A single private comparison frame per lane. -/
+def scratch (t : Id p) : WriteSet := Depot.whole Exact.site.f t
 
 /-- The residues and the words of `out->x` that the first lane of a coefficient stores. -/
 def published (t : Id p) : WriteSet := fun l => lane t = 0 ∧ Post.both t l
@@ -68,13 +67,14 @@ private theorem heap {a : Buffer} {w i : ℕ} (h : a.field w i l) : ∃ b, l = .
   exact ⟨_,rfl⟩
 
 private theorem scratch_private (h : scratch t l) : Depot.Private l :=
-  h.elim Depot.region.private Depot.region.private
+  Depot.region.private h
 
 /-- The bytes of the rows lie in the work buffer or in the output. -/
 private theorem published_buffer (h : published t l) :
     (∃ i, p.work.field 4 i l) ∨ ∃ i, p.out.field 8 i l := by
   obtain ⟨_,_,_,h | h⟩ := h
-  · exact .inl ⟨_,h⟩
+  · obtain ⟨_,_,c⟩ := h
+    exact .inl ⟨_,c⟩
   · exact .inr ⟨_,h⟩
 
 /-- The inputs share no byte with the work buffer or with the output. -/
@@ -103,13 +103,15 @@ private theorem published_private (h : Depot.Private l) : ¬published t l := by
 /-- The first lanes of two coefficients store different rows. -/
 private theorem published_unique (sep : Separate p) (at_ : Active t) (au : Active u)
     (ht : published t l) (hu : published u l) : t = u := by
-  obtain ⟨lt,i,_,ht⟩ := ht
-  obtain ⟨lu,j,_,hu⟩ := hu
+  obtain ⟨lt,i,hi,ht⟩ := ht
+  obtain ⟨lu,j,hj,hu⟩ := hu
   refine Entry.coeff_unique ?_ (lt.trans lu.symm)
   rcases ht with ht | ht <;> rcases hu with hu | hu
-  · exact (Post.unique at_ au ht hu).1
-  · exact (cross sep.work_out ht hu).elim
-  · exact (cross sep.work_out hu ht).elim
+  · exact (Post.same at_ au hi hj ht hu).1
+  · obtain ⟨_,_,c⟩ := ht
+    exact (cross sep.work_out c hu).elim
+  · obtain ⟨_,_,c⟩ := hu
+    exact (cross sep.work_out c ht).elim
   · exact (Row.word_unique at_ au ht hu).1
 
 /-- A lane owns no byte that every lane may read. -/
@@ -127,8 +129,7 @@ theorem Separate.free (sep : Separate p) (at_ : Active t) (au : Active u) (l : L
     · exact r
     · exact r
   rcases h with h | h <;> rcases r with r | r
-  · exact h.elim (fun a => r.elim (Depot.whole.thread a) (Depot.whole.thread a))
-      (fun a => r.elim (Depot.whole.thread a) (Depot.whole.thread a))
+  · exact Depot.whole.thread h r
   · exact (published_private (scratch_private h) r).elim
   · exact (published_private (scratch_private r) h).elim
   · exact published_unique sep at_ au h r
@@ -140,13 +141,13 @@ theorem Separate.sep (sep : Separate p) (at_ : Active t) (l : Loc) (h : own t l)
   intro s
   rcases h with h | ⟨_,i,hi,h | h⟩
   · exact Buffer.apart s ((scratch_private h).outside _)
-  · exact cross sep.work_out h s
+  · obtain ⟨_,_,c⟩ := h
+    exact cross sep.work_out c s
   · obtain ⟨a,ha,rfl⟩ := h
     obtain ⟨b,hb,e⟩ := s
     have e := (Loc.heap.inj e).2
     unfold Active Entry.degree at at_
-    unfold Row.count at hi
-    unfold Row.word Entry.rows Status.outIndex at e
+    unfold Row.word Entry.rows WorkLayout.ap at e
     omega
 
 /-- No active lane reads the status word of the output as ordinary memory. -/
@@ -162,12 +163,6 @@ theorem Separate.apart (sep : Separate p) (at_ : Active t) (l : Loc)
     · exact cross sep.out_draw s c
     · exact cross sep.out_draw s c
   · exact sep.sep at_ l h s
-
-/-- The local frame of either scalar draw is scratch memory of its lane. -/
-theorem frame (d : Sampling.Draw) (l : Loc) (h : Depot.whole d.frame t l) : scratch t l := by
-  cases d with
-  | lift v => exact .inl h
-  | digit i x hi hx => exact .inr h
 
 /-- The first lane of a coefficient may read every byte that its output loop reads. -/
 theorem source (h : lane t = 0) (l : Loc) (s : Post.source t l) : read t l := by

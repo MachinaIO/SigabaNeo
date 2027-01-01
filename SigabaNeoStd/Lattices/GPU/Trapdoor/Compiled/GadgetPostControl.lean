@@ -1,17 +1,7 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetPostLayout
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetPostRow
 
 /-!
-# Control of the output loop of the binary gadget sampler
-
-The output loop of `gadget_kernel` handles four rows per pass.
-
-* Instructions 5111 to 5114 close a pass that continues: the row counter in
-  register 4529 grows by four and the three row pointers move four rows on.
-* Instructions 5172 to 5174 test the counter after the first three rows of a
-  group. At 28 the lane leaves for the exit at instruction 5175. Otherwise
-  it returns to instruction 5092 for the fourth row.
-
-Neither segment reads or writes memory.
+# Row indexing and common bound check for the two output loops
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Post
@@ -19,70 +9,85 @@ open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
 set_option maxRecDepth 100000
-set_option maxHeartbeats 4000000
+set_option maxHeartbeats 5000000
 
-open Entry (Params Id machine)
+open Entry (Params Id machine launch coeff rows Active Bounded)
+open WorkLayout (pitch)
+open LiftFix (lo)
 
-variable {p : Params} {t : Id p} {R : WriteSet} {M N : Mem} {s : Thread} {b : ℕ}
+variable {p : Params} {t : Id p} {s z : Thread} {ρ : SymRegs} {R W : WriteSet}
+    {M N : Mem} {i x : ℕ} {d : ℤ}
 
-private theorem count (hb : b < 28) : low32 (u b + u 4) = u (b+4) := by
-  have e : u b + u 4 = u (b+4) := (UInt64.ofNat_add ..).symm
-  rw [e]
-  exact low32_ofNat (by omega)
+/-- Bytes touched by the first k iterations of a row loop. -/
+def prefixRows (row : ℕ → WriteSet) (k : ℕ) : WriteSet := fun l => ∃ i < k, row i l
 
-private theorem move {a x k : ℕ} : addPtr a x + u k = addPtr a (x+k) := by
-  have e : u (x+k) = u x + u k := UInt64.ofNat_add ..
-  unfold addPtr
-  rw [e,UInt64.add_assoc]
+theorem prefix_zero {row : ℕ → WriteSet} : (blank : WriteSet) = prefixRows row 0 :=
+  funext fun _ => propext ⟨False.elim,fun ⟨_,h,_⟩ => absurd h (Nat.not_lt_zero _)⟩
 
-/-- Instructions 5111 to 5114: the row counter and the three row pointers
-advance by four rows. -/
-theorem advance (hb : b < 28) (hs : Abs s 5111 (pointers t b)) :
-    ∃ z, Lane (machine p) t R M N s z blank ∧ Abs z 5115 (pointers t (b+4)) := by
-  obtain ⟨a,p1,ha⟩ := Entry.alu (t := t) (R := R) (M := M) (N := N) (pc := 5111) (ρ := pointers t b)
-    (xs := [u b,u 4]) (w := u (b+4)) rfl rfl (congrArg some (count hb)) hs
-  obtain ⟨c,p2,hc⟩ := Entry.alu (t := t) (R := R) (M := M) (N := N) (pc := 5112)
-    (xs := [addPtr p.draw.addr (8*Row.word t (b+3)),u 32768])
-    (w := addPtr p.draw.addr (8*Row.word t (b+4+3))) rfl rfl
-    (congrArg some (move.trans (congrArg (addPtr _) (by unfold Row.word; omega)))) ha
-  obtain ⟨d,p3,hd⟩ := Entry.alu (t := t) (R := R) (M := M) (N := N) (pc := 5113)
-    (xs := [addPtr p.work.addr (4*residue t (b+3)),u 16384])
-    (w := addPtr p.work.addr (4*residue t (b+4+3))) rfl rfl
-    (congrArg some (move.trans (congrArg (addPtr _) (by unfold residue; omega)))) hc
-  obtain ⟨z,p4,hz⟩ := Entry.alu (t := t) (R := R) (M := M) (N := N) (pc := 5114)
-    (xs := [addPtr p.out.addr (8*Row.word t (b+3)),u 32768])
-    (w := addPtr p.out.addr (8*Row.word t (b+4+3))) rfl rfl
-    (congrArg some (move.trans (congrArg (addPtr _) (by unfold Row.word; omega)))) hd
-  refine ⟨z,p1.before (p2.before (p3.before p4)),hz.sub (Live.sub ?_)⟩
-  exact ⟨rfl,rfl,rfl,rfl,trivial⟩
+theorem prefix_succ {row : ℕ → WriteSet} {k : ℕ} : (fun l => prefixRows row k l ∨ row k l) = prefixRows row (k+1) := by
+  funext l
+  refine propext ⟨?_,?_⟩
+  · rintro (⟨i,hi,h⟩ | h)
+    · exact ⟨i,by omega,h⟩
+    · exact ⟨k,by omega,h⟩
+  · rintro ⟨i,hi,h⟩
+    by_cases e : i = k
+    · subst e
+      exact .inr h
+    · exact .inl ⟨i,by omega,h⟩
 
-private theorem compare (hb : b ≤ 28) :
-    (if (u b).toNat % 2^32 = (u 28).toNat % 2^32 then (1 : UInt64) else 0) =
-      if b = 28 then 1 else 0 := by
-  have e : (u b).toNat = b := toNat_ofNat_lt (by omega)
-  have f : (u 28).toNat = 28 := rfl
-  rw [e,f]
-  have g : b % 2^32 = 28 % 2^32 ↔ b = 28 := by omega
-  simp only [g]
+/-- Both loops advance by a row of 1024 coefficients. -/
+theorem advance_word (h : i < p.width) (hw : p.width ≤ 60) :
+    low32 (u (1024*i)+u 1024) = u (1024*(i+1)) := by
+  rw [Read.sumWord (by omega),Nat.mul_succ]
 
-/-- Instructions 5172 to 5174: at row counter 28 the lane leaves for the exit
-at instruction 5175, otherwise it returns to instruction 5092. -/
-theorem test (hb : b ≤ 28) (hs : Abs s 5172 (pointers t b)) :
-    ∃ z, Lane (machine p) t R M N s z blank ∧
-      Abs z (if b = 28 then 5175 else 5092) (pointers t b) := by
-  obtain ⟨a,p1,ha⟩ := Entry.alu (t := t) (R := R) (M := M) (N := N) (pc := 5172) (ρ := pointers t b)
-    (xs := [u b,u 28]) (w := if b = 28 then 1 else 0) rfl rfl
-    (congrArg some (compare hb)) hs
-  by_cases h : b = 28
-  · rw [ite_eq_left h] at ha ⊢
-    obtain ⟨z,p2,hz⟩ := taken (P := machine p) (t := t) (R := R) (M := M) (N := N) (v := 1)
-      ha (Entry.code t) (dest := 5175) (p := 4598) rfl rfl (by decide)
-    exact ⟨z,p1.before p2,hz.tail rfl⟩
-  · rw [ite_eq_right h] at ha ⊢
-    obtain ⟨c,p2,hc⟩ := fall (P := machine p) (t := t) (R := R) (M := M) (N := N)
-      ha (Entry.code t) (dest := 5175) (p := 4598) rfl rfl
-    obtain ⟨z,p3,hz⟩ := branch (P := machine p) (t := t) (R := R) (M := M) (N := N)
-      hc (Entry.code t) (dest := 5092) (g := none) rfl rfl
-    exact ⟨z,p1.before (p2.before p3),hz.tail rfl⟩
+theorem compare (h : i < p.width) (hw : p.width ≤ 60) :
+    (if (low32 (u i+u 1)).toNat % 2^32 < (u p.width).toNat % 2^32
+      then (1 : UInt64) else 0) = if i+1 < p.width then 1 else 0 := by
+  rw [Read.sumWord (by omega),toNat_ofNat_lt (by omega),toNat_ofNat_lt (by omega),
+    Nat.mod_eq_of_lt (by omega),Nat.mod_eq_of_lt (by omega)]
+
+theorem repeatIf {pc r dest : ℕ}
+    (free : ∀ a ∈ ρ, a.1 ≠ r)
+    (jump : (kernel p.base p.width).body[pc]? = some (some (r,true),.bra dest))
+    (hs : Abs s pc ((r,if i < p.width then 1 else 0)::ρ)) :
+    ∃ z, Lane (machine p) t blank M N s z blank ∧
+      Abs z (if i < p.width then dest else pc+1) ρ := by
+  have sub (v : UInt64) : ∀ a b, look ρ a = some b → look ((r,v)::ρ) a = some b := by
+    intro a b e
+    obtain ⟨x,hx,eq⟩ := Sum.DecisionFirst.FP.look_mem e
+    have ne : Nat.beq r a = false := by
+      cases hb : Nat.beq r a
+      · rfl
+      · exact (free x hx (eq.trans (Nat.eq_of_beq_eq_true hb).symm)).elim
+    rw [look,ne]
+    exact e
+  by_cases more : i < p.width
+  · rw [ite_eq_left more] at hs ⊢
+    obtain ⟨z,l,hz⟩ := taken (R := blank) (M := M) (N := N) (v := 1) hs
+      (Entry.code t) jump (by rw [look,Nat.beq_refl]; rfl) (by decide)
+    exact ⟨z,l,hz.sub (sub _)⟩
+  · rw [ite_eq_right more] at hs ⊢
+    obtain ⟨z,l,hz⟩ := fall (R := blank) (M := M) (N := N) hs
+      (Entry.code t) jump (by rw [look,Nat.beq_refl]; rfl)
+    exact ⟨z,l,hz.sub (sub _)⟩
+
+theorem advance (a : Data t M N) (h : i < p.width) (hs : Abs s 127 (pointers t i)) :
+    ∃ z, Lane (machine p) t blank M N s z blank ∧
+      Abs z (if i+1 < p.width then 82 else 132) (pointers t (i+1)) := by
+  have hw := a.width
+  have act := a.act
+  have step : low32 (u (Row.word t i)+u 1024) = u (Row.word t (i+1)) := by
+    unfold Active Entry.degree at act
+    unfold Row.word rows
+    rw [Read.sumWord (by omega)]
+    congr 1
+  obtain ⟨y,l,hy⟩ := straight (R := blank) (M := M) (N := N) hs (Entry.code t)
+    (Entry.window t) 4 [] ((112,if i+1 < p.width then 1 else 0)::pointers t (i+1)) rfl
+    ⟨congrArg some (compare h hw),congrArg some step,congrArg some (advance_word h hw),
+      congrArg some (Read.nextWord (by omega)),by live⟩
+  obtain ⟨z,m,hz⟩ := repeatIf (t := t) (M := M) (N := N) (r := 112) (pc := 131)
+    (dest := 82) (ρ := pointers t (i+1)) (i := i+1) (by simp [pointers,bases]) rfl hy
+  exact ⟨z,l.before m,hz⟩
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Post

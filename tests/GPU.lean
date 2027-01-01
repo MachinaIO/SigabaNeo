@@ -22,6 +22,7 @@ structure Root where
   tapeModel : Option Name := none
   variants : Array Variant := #[]
   controllerCircuit : Option Name := none
+  archivedProfile : Option (Nat × Nat) := none
 
 structure Image where
   op : String
@@ -101,12 +102,20 @@ private def roots : IO (Array Root) := do
       if tapeModel.isSome then
         let program ← IO.ofExcept (spec.getObjVal? "compiled")
         let entries ← IO.ofExcept (program.getObjValAs? (Array String) "entries")
+        let base ← IO.ofExcept (program.getObjValAs? Nat "base")
+        let digits ← IO.ofExcept (program.getObjValAs? Nat "digits")
         let variants ← match program.getObjVal? "variants" with
           | .ok v => IO.ofExcept (fromJson? (α := Array Variant) v)
           | .error _ => pure #[]
         let circuit := catalogNamespace ++ (cert.dropEnd "_correct".length).toString.toName
         for (label, equation) in [("execution", false), ("readbackLaw", true)] do
           let thm ← IO.ofExcept (program.getObjValAs? String label)
+          if !equation then
+            let controller := (catalogNamespace ++ thm.toName).getPrefix
+            out := out.push { root with
+              bindings := entries
+              archivedProfile := some (base, digits)
+              theoremName := controller ++ `archived }
           out := out.push { root with
             bindings := entries
             variants
@@ -225,6 +234,15 @@ private def checkImage (env : Environment) (implementation artifact : Name) : IO
 private def validate (env origin : Environment) (root : Root) (images : Array Image) : IO Unit := do
   let n := root.theoremName
   let some (.thmInfo val) := env.find? n | throw (IO.userError s!"missing theorem {n}")
+  if let some (base, digits) := root.archivedProfile then
+    -- Check the order as well as the set of artifacts. This also makes the
+    -- kernel replay check the default build's selection proof and its axioms.
+    let args := root.bindings.map fun op => mkConst (compiledNamespace ++ (op ++ "Art").toName)
+    let expected := mkAppN (mkConst (n.getPrefix ++ `Decoded))
+      (#[mkNatLit base, mkNatLit digits] ++ args)
+    unless (Kernel.isDefEq env {} val.type expected).toOption == some true do
+      throw (IO.userError s!"{n} does not certify the registered {base}/{digits} build")
+    return
   if let some circuit := root.controllerCircuit then
     return ← checkController env origin root circuit val.type
   let head := (conclusion val.type).getAppFn.constName?
@@ -287,7 +305,6 @@ def run : IO Unit := do
     [`SigabaNeoStd, `SigabaNeoDSL, `SigabaNeoLatex].contains m.getRoot ||
     m == `SigabaNeo.Standings || m.getRoot == mod.getRoot
   for image in entries do checkArtifact env image
-  checkSamplerEntry env "combine"
   for root in targets do
     validate env env root entries
     unless (moduleOf? env root.theoremName).any replay.contains do
@@ -296,7 +313,6 @@ def run : IO Unit := do
   (← IO.getStdout).flush
   let checked ← replayModules env replay
   for image in entries do checkArtifact checked image
-  checkSamplerEntry checked "combine"
   for root in targets do
     validate checked env root entries
     let axs ← proofAxioms checked root.theoremName
@@ -313,7 +329,6 @@ def images (dir : System.FilePath) : IO Unit := do
   let env ← importModules #[{module := catalogModule}] {} (loadExts := false)
   let entries ← readImages
   for image in entries do checkArtifact env image
-  checkSamplerEntry env "combine"
   for root in (← roots) ++ projections do validate env env root entries
   let expected : NameSet := .ofList (entries.toList.map (·.name))
   let mut seen : NameSet := {}

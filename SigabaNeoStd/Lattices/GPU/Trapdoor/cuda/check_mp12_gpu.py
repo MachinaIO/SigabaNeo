@@ -2,7 +2,9 @@
 """Check the MP12 fixed-point path, upstream fragments, PTX decoding and device runs."""
 
 import argparse
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from decimal import Decimal, localcontext
+from graphlib import TopologicalSorter
 import os
 from pathlib import Path
 import random
@@ -118,9 +120,11 @@ def literals(manifest):
     from check_gpu import sampler_entries
 
     files = HERE / "generated"
-    result = {(2, 31): {name: (name, files / f"{name}.ptx")
-                        for name in sorted(sampler_entries(manifest))},
-              (256, 4): {"combine": ("combine", files / "combine.ptx")}}
+    result = {}
+    for name in sorted(sampler_entries(manifest)):
+        # The default profile has no merge launch. Its template comes from the split build.
+        profile = (256, 4) if name == "combine" else (2, 31)
+        result.setdefault(profile, {})[name] = name, files / f"{name}.ptx"
     for row in manifest["proofs"]["shared"].values():
         for v in row.get("compiled", {}).get("variants", []):
             base, digits, name = v["base"], v["digits"], v["entry"]
@@ -153,43 +157,99 @@ def decode_ptx(tmp, arch, write, manifest):
                             "--ptx", path], cwd=ROOT, check=True)
 
 
-def certify_key(tmp, arch, base, digits, manifest):
-    """Prove that this build selects exactly the bodies of Keygen.trapdoor."""
+def check_certificates(tmp, units, jobs):
+    """Build temporary Lean modules in dependency order with bounded parallelism."""
+    path = subprocess.check_output(["lake", "env", "printenv", "LEAN_PATH"], cwd=ROOT, text=True)
+    env = dict(os.environ, LEAN_PATH=str(tmp) + os.pathsep + path.strip())
+
+    def build(name):
+        imports, body = units[name]
+        source = [f"import {dep}" for dep in imports]
+        source.append("""namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Selected
+open PtxSym SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front
+set_option maxHeartbeats 80000000
+set_option maxRecDepth 500000
+set_option cbv.maxSteps 60000000
+attribute [local cbv_eval] commasStep
+""")
+        source.extend(body)
+        source.append("end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Selected")
+        file = tmp / f"{name}.lean"
+        file.write_text("\n".join(source) + "\n")
+        subprocess.run(["lean", "-s", "131072", "-R", tmp, "-o", file.with_suffix(".olean"), file],
+                       env=env, cwd=ROOT, check=True)
+        print(f"Checked {name}", flush=True)
+        return name
+
+    graph = TopologicalSorter({name: [dep for dep in deps if dep in units]
+                               for name, (deps, _) in units.items()})
+    graph.prepare()
+    pending = set()
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        while graph.is_active():
+            pending.update(pool.submit(build, name) for name in graph.get_ready())
+            done, pending = wait(pending, return_when=FIRST_COMPLETED)
+            for task in done:
+                graph.done(task.result())
+
+
+def certify(tmp, arch, base, digits, manifest, op, module, controller, jobs):
+    """Prove that this build selects the entry bodies used by the controller."""
     ptx = compile_ptx(tmp, arch, base, digits).read_bytes()
     known = literals(manifest)
-    program = manifest["proofs"]["shared"]["mxx.trapdoor_sample"]["compiled"]
-    proofs, args = [], []
-    source = ["""import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.KeyGeneration
-namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Selected
-open PtxSym SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front
-set_option maxHeartbeats 24000000
-set_option maxRecDepth 200000
-set_option cbv.maxSteps 30000000
-attribute [local cbv_eval] commasStep
-"""]
+    program = manifest["proofs"]["shared"][op]["compiled"]
+    units, source, proofs, args = {}, [], [], []
+    imports = [f"SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.{module}"]
+    single = base <= 64
     for name in program["entries"]:
         symbol, isolated = isolate(ptx, name, arch, tmp)
         data = isolated.read_bytes()
         prefix = "built_" + name
         args.append(prefix + "Art")
-        source.append(f'def {prefix}Text : String := include_str "{isolated.name}"')
-        source.append(f'def {prefix}Art : Artifact := ⟨"{symbol}", {prefix}Text.toUTF8⟩')
+        declarations = [f'def {prefix}Text : String := include_str "{isolated.name}"',
+                        f'def {prefix}Art : Artifact := ⟨"{symbol}", {prefix}Text.toUTF8⟩']
         # Even a reused proof must typecheck against the new symbol and bytes.
         for variants in known.values():
             if name in variants and variants[name][1].read_bytes() == data:
                 stem = variants[name][0]
+                source.extend(declarations)
                 break
         else:
             stem = prefix
-            source.append(f'certify_ptx {stem} from {prefix}Text entry "{symbol}" stage "all" 1 native_args')
-        proofs.append(stem + "_ptx_decoded")
-    source.append(f"theorem checked : Keygen.Decoded {base} {digits} {' '.join(args)} :=")
+            unit = "Entry_" + name
+            imports.append(unit)
+            entry = f'{stem} from {prefix}Text entry "{symbol}" stage'
+            parts = {"white": 3, "decision_refill": 4, "gadget": 5}.get(name)
+            if parts:
+                # Use the same proof boundaries as the archived device-call certificates.
+                def stage(label):
+                    return f'certify_ptx_calls {entry} "{label}" {parts}'
+
+                defs, parse = unit + "Defs", unit + "Parse"
+                steps = [unit + f"Steps{i}" for i in range(parts)]
+                units[defs] = ["SigabaNeoStd.GPU.PTX.DecodeCallsGen"], declarations + [stage("defs")]
+                units[parse] = [defs], [stage("parse")]
+                for i, step in enumerate(steps):
+                    units[step] = [parse], [stage(i)]
+                units[unit] = steps, [stage("final")]
+            else:
+                units[unit] = (["SigabaNeoStd.GPU.PTX.DecodeGen"],
+                               declarations + [f'certify_ptx {entry} "all" 1 native_args'])
+        proof = stem + "_ptx_decoded"
+        # Discharge the selector in Lean before comparing the large instruction
+        # lists. Unfolding the conditional during unification can overflow the stack.
+        if name in ("lift", "norm_v"):
+            selector = "Lift.kernel" if name == "lift" else "Sum.NormV.selected"
+            branch = "ite_eq_left" if single else "ite_eq_right"
+            proof = f"(by rw [{selector}, {branch} (by decide)]; exact {proof})"
+        elif name == "combine":
+            proof = "(by intro h; exact (h (by decide)).elim)" if single else f"(fun _ => {proof})"
+        proofs.append(proof)
+    source.append(f"theorem checked : {controller}.Decoded {base} {digits} {' '.join(args)} :=")
     source.append("  ⟨" + ",\n   ".join(proofs) + "⟩")
-    source.append("end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Selected")
-    proof = tmp / "Selected.lean"
-    proof.write_text("\n".join(source) + "\n")
-    subprocess.run(["lake", "env", "lean", proof], cwd=ROOT, check=True)
-    print(f"Proved all TrapGen entry identities (base {base}, digits {digits})", flush=True)
+    units["Selected"] = imports, source
+    check_certificates(tmp, units, jobs)
+    print(f"Proved all {controller} entry identities (base {base}, digits {digits})", flush=True)
 
 
 def reject_invalid_profiles(tmp, arch):
@@ -206,9 +266,12 @@ def reject_invalid_profiles(tmp, arch):
 
 
 def device(tmp, arch, samples, lean):
-    common = [(2, None), (3, 22), (10, None), (256, None), (65536, None),
-              (2013265921, None), (4294967295, None), (2, 60)]
-    extra = [(2, 32), (5, 14), (16384, 7), (4294967295, 60)]
+    # At 64/60 and 65/6 the numbers of proposal components and correction
+    # primes differ. The largest radix at width 60 exercises 59 extra draws.
+    common = [(2, None), (3, 22), (10, None), (64, 60), (65, 6), (256, None),
+              (65536, None), (2013265921, None), (4294967295, None), (2, 60),
+              (4294967295, 60)]
+    extra = [(2, 32), (5, 14), (16384, 7)]
     for src, profiles in [("test_gpu.cu", common), ("test_sampler.cu", common + extra)]:
         for base, digits in profiles:
             exe = tmp / f"{Path(src).stem}-{base}-{digits or 'min'}"
@@ -232,18 +295,26 @@ def main():
     parser.add_argument("--ptx", action="store_true", help="compile and decode MP12 kernels in Lean")
     parser.add_argument("--certify-key", type=int, nargs=2, metavar=("BASE", "DIGITS"),
                         help="prove the specialized sm_89 TrapGen entries against the execution theorem")
+    parser.add_argument("--certify-preimage", type=int, nargs=2, metavar=("BASE", "DIGITS"),
+                        help="prove the specialized sm_89 SamplePre entries against the execution theorem")
+    parser.add_argument("--jobs", type=int, default=3,
+                        help="maximum concurrent Lean processes for entry certificates")
     parser.add_argument("--write-entries", action="store_true",
                         help="regenerate the sm_89 entry literals used by Lean with CUDA 13.1")
     parser.add_argument("--device", action="store_true", help="also build and run CUDA tests")
     parser.add_argument("--arch", default="sm_89", help="nvcc GPU architecture")
     parser.add_argument("--samples", type=int, default=3, help="samples per device profile")
     args = parser.parse_args()
-    if (args.write_entries or args.certify_key) and args.arch != "sm_89":
+    checks = [(args.certify_key, "mxx.trapdoor_sample", "KeyGeneration", "Keygen"),
+              (args.certify_preimage, "mxx.preimage_sample", "Sampler", "Sampler")]
+    selected = [check for check in checks if check[0]]
+    if (args.write_entries or selected) and args.arch != "sm_89":
         parser.error("entry literals require --arch sm_89")
-    if args.certify_key:
-        base, digits = args.certify_key
+    for (base, digits), op, _, _ in selected:
         if not (2 <= base < 2**32 and 1 <= digits <= 60 and base**digits >= 2013265921):
-            parser.error("invalid radix or digit count for TrapGen")
+            parser.error(f"invalid radix or digit count for {op}")
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
     if args.samples < 1:
         parser.error("--samples must be positive")
     if args.mxx:
@@ -251,14 +322,14 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         tmp = Path(directory)
         fixed(tmp, args.lean)
-        if args.ptx or args.write_entries or args.certify_key:
+        if args.ptx or args.write_entries or selected:
             sys.path.insert(0, str(HERE.parents[1] / "cuda"))
             from check_gpu import ROOT as catalog, read_catalog
             manifest = read_catalog(catalog)
             if args.ptx or args.write_entries:
                 decode_ptx(tmp, args.arch, args.write_entries, manifest)
-            if args.certify_key:
-                certify_key(tmp, args.arch, *args.certify_key, manifest)
+            for profile, op, module, controller in selected:
+                certify(tmp, args.arch, *profile, manifest, op, module, controller, args.jobs)
         if args.ptx:
             reject_invalid_profiles(tmp, args.arch)
         if args.device:

@@ -1,6 +1,5 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetSpace
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetOctetExit
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetPostFinish
 
 /-!
 # Launch conditions and per-coefficient memory for gadget sampling
@@ -27,26 +26,26 @@ structure Values where
 /-- Assumptions on the buffers read and written by the launch. -/
 structure Setup (p : Params) (f : Tape) (a : Values) : Prop where
   input : Entry.Input p a.target a.status a.ap
-  tape : Read.Tape p (fun i => (f i).val)
+  tape : Read.Tape p f
   separate : Space.Separate p
   residues : a.status = 0 → ∀ k < Entry.degree, a.ap k < Entry.modulus
-  noise : ∀ j < Row.count, ∀ k < Entry.degree,
+  noise : ∀ j < p.width, ∀ k < Entry.degree,
     p.draw.initialized (machine p).init 8 (Entry.rows+k+1024*j) (a.noise (Entry.rows+k+1024*j))
-  work : p.work.Fits p.heap Post.span
-  out : p.out.Fits p.heap Status.outBytes
+  work : p.work.Fits p.heap (Post.span p)
+  out : p.out.Fits p.heap (Status.outBytes p.width)
   work_addr : p.work.addr < 2^64
 
 variable {p : Params} {k : ℕ} {t : Id p} {M N : Mem} {f : Tape} {a : Values}
 
-theorem Setup.draw (h : Setup p f a) : p.draw.Fits p.heap Row.span := by
+theorem Setup.draw (h : Setup p f a) : p.draw.Fits p.heap (Row.span p.width) := by
   obtain ⟨align,d,b,c,e⟩ := h.input.draw
-  exact ⟨align,d,b,c,le_trans (Nat.add_le_add_left (by decide :
-    Row.span ≤ Entry.proposalBytes) _) e⟩
+  exact ⟨align,d,b,c,le_trans (Nat.add_le_add_left (show Row.span p.width ≤
+    Entry.proposalBytes p.width by unfold Row.span Entry.rows Entry.proposalBytes WorkLayout.drawStatus WorkLayout.imageIndex; omega) _) e⟩
 
-theorem Setup.rows (h : Setup p f a) : p.out.Fits p.heap Row.span := by
+theorem Setup.rows (h : Setup p f a) : p.out.Fits p.heap (Row.span p.width) := by
   obtain ⟨align,d,b,c,e⟩ := h.out
-  exact ⟨align,d,b,c,le_trans (Nat.add_le_add_left (by decide :
-    Row.span ≤ Status.outBytes) _) e⟩
+  exact ⟨align,d,b,c,le_trans (Nat.add_le_add_left (show Row.span p.width ≤
+    Status.outBytes p.width by unfold Row.span Entry.rows Status.outBytes WorkLayout.ap; omega) _) e⟩
 
 /-- A single active coefficient with the expected output image and the
 global status bound of its launch. -/

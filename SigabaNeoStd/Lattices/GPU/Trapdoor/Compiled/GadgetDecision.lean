@@ -20,82 +20,66 @@ set_option maxHeartbeats 4000000
 open Entry (Params Id machine coeff lane)
 open Octet (Complete)
 open Scalar
-open Read (attempts)
+open RadixTrace (words cursor)
 
-variable {p : Params} {k c w n : ℕ} {j : Job p k} {d : Draw}
-    {M N : Mem} {b : Bool} {f : ℕ → Word64} {tape : Compiled.Tape}
+variable {p : Params} {k c w n : ℕ} {j : Job p k} {d : Draw p}
+    {M N : Mem} {b : Bool} {f : ℕ → Trial.Prefix} {tape : Compiled.Tape}
 
-theorem accept_code (d : Draw) : d.accept.Code gadget_kernel.body := by
-  cases d
-  · exact Shuffle.accept₁_code
-  exact Shuffle.accept₂_code
-
-def Next (d : Draw) (x : ℤ) (n : ℕ) (b : Bool) : Id p → Thread → Prop :=
-  if b then d.End (some (x,n)) else d.Start n
-
-private theorem resume {x : ℤ} (hn : n ≤ attempts)
+private theorem resume {x : ℤ} (hn : n ≤ Read.stop p)
     (tail : Complete j.goal M (d.Next x n b)) :
-    Complete j.goal M (d.Received c x n b) := by
+    Complete j.goal M (d.Received x n b) := by
   refine tail.plain ?_
   intro t s _ h
-  cases d with
-  | lift v =>
-    obtain ⟨y,step,post⟩ := Tail.lift (R := j.goal.read t) (M := M) (N := M)
-      (v := v) (old := c) (j := x) (b := b) hn h
-    exact ⟨y,step,by cases b <;> exact post⟩
-  | digit i y hi hy =>
-    obtain ⟨z,step,post⟩ := Tail.digit (R := j.goal.read t) (M := M) (N := M)
-      (i := i) (x := y) (old := c) (j := x) (b := b) hn h
-    exact ⟨z,step,by cases b <;> exact post⟩
+  exact receive (R := j.goal.read t) (M := M) (N := M) hn h
 
 private theorem decideAll {B : Id p → WriteSet}
-    (hw : w < 8) (hn : n ≤ attempts) (update : Octet.Change j.goal M N B)
+    (hw : w < 8) (hn : n ≤ Read.stop p) (update : Octet.Change j.goal M N B)
     (go : ∀ t s, coeff t = k → d.Sent f c w t s →
-      Choice.FiniteLane (machine p) t (j.goal.read t) M N s (d.Ready f k c w n b t) (B t))
+      Choice.FiniteLane (machine p) t (j.goal.read t) M N s (d.Ready f k w n b t) (B t))
     (tail : Complete j.goal N (d.Next (Trial.value d.param (f w)) n b)) :
     Complete j.goal M (d.Sent f c w) := by
-  have later := resume (c := c) hn tail
+  have later := resume hn tail
   have last : Complete j.goal N
-      (Shuffle.Moved d.accept (d.flags f w b) w (d.Ready f k c w n b)) := by
+      (Shuffle.Moved Shuffle.accept (d.flags f w b) w (d.Ready f k w n b)) := by
     refine later.map ?_
     rintro t _ _ ⟨s,h,rfl⟩
     exact h.2
-  exact last.collect (.shuffle d.accept_code hw (fun _ _ _ h => h.1)) update go
+  exact last.collect (.shuffle (Shuffle.accept_code p.base p.width) hw (fun _ _ _ h => h.1)) update go
 
-theorem fast (hw : w < 8) (hc : c+w < attempts) (yes : Trial.verdict d.param (f w) = some true)
-    (tail : Complete j.goal M (d.End (some (Trial.value d.param (f w),c+w+1)))) :
+theorem fast (hw : w < 8) (hc : d.next c w ≤ Read.stop p) (yes : Trial.verdict d.param (f w) = some true)
+    (tail : Complete j.goal M (d.End (some (Trial.value d.param (f w),d.next c w)))) :
     Complete j.goal M (d.Sent f c w) := by
-  refine decideAll (n := c+w+1) (b := true) hw hc (.none _ _) ?_ tail
+  refine decideAll (n := d.next c w) (b := true) hw hc (.none _ _) ?_ tail
   intro t s ht hs
   obtain ⟨z,step,ready⟩ := d.quick (M := M) (N := M) (R := j.goal.read t) hc hw ht hs yes
   exact .plain step ready
 
 /-- The private memory belongs to one physical lane, determined by the ballot. -/
-theorem slow (hw : w < 8) (hc : c+w < attempts) (tie : Trial.verdict d.param (f w) = none)
-    (room : c+w+1+3 ≤ attempts) (data : Read.Tape p (fun i => (tape i).val))
+theorem slow (hw : w < 8) (tie : Trial.verdict d.param (f w) = none)
+    (room : d.next c w+3 ≤ Read.stop p) (data : Read.Tape p tape)
     (mem : Inputs p M)
     (tail : ∀ N, Inputs p N → Preserves M N →
-      Complete j.goal N (d.Next (Trial.value d.param (f w)) (c+w+1+3)
+      Complete j.goal N (d.Next (Trial.value d.param (f w)) (d.next c w+3)
         (Resolve.accept (Trial.params d.param (f w)
-          ((cursor (Column.words tape k) (c+w+1)).take 3))))) :
+          ((cursor (words p.base p.width tape k) (Read.stop p) (d.next c w)).take 3))))) :
     Complete j.goal M (d.Sent f c w) := by
   obtain ⟨u,hu,lu⟩ := Broadcast.exists_lane j.inside hw
-  let x := Trial.params d.param (f w) ((cursor (Column.words tape k) (c+w+1)).take 3)
-  let N := Resolve.after d.frame u x M
-  let B (t : Id p) : WriteSet := if lane t = w then Depot.whole d.frame t else blank
-  have unchanged (l : Loc) (h : ¬Depot.whole d.frame u l) : M l = N l :=
+  let x := Trial.params d.param (f w) ((cursor (words p.base p.width tape k) (Read.stop p) (d.next c w)).take 3)
+  let N := Resolve.after Exact.site.f u x M
+  let B (t : Id p) : WriteSet := if lane t = w then Depot.whole Exact.site.f t else blank
+  have unchanged (l : Loc) (h : ¬Depot.whole Exact.site.f u l) : M l = N l :=
     (Resolve.after_other h).symm
   have update : Octet.Change j.goal M N B := by
     constructor
     · intro t _ l a
       unfold B at a
       split at a
-      · exact Or.inl (Space.frame d l a)
+      · exact Or.inl (a)
       exact a.elim
     · exact fun l no => unchanged l fun a => no ⟨u,hu,by simpa only [B,lu,ite_true] using a⟩
   have keep : Preserves M N :=
     fun l no => unchanged l fun h => no (Depot.region.private h)
-  refine decideAll (b := Resolve.accept x) (n := c+w+1+3) hw room update ?_
+  refine decideAll (b := Resolve.accept x) (n := d.next c w+3) hw room update ?_
     (tail N (mem.change update) keep)
   intro t s ht hs
   by_cases hit : lane t = w
@@ -103,14 +87,15 @@ theorem slow (hw : w < 8) (hc : c+w < attempts) (tie : Trial.verdict d.param (f 
     subst t
     have step := d.exactLane (R := j.goal.read u) f tape hu lu (j.act hu) hw hs tie room data
       (fun i _ a => Or.inl (.inr (.inl ⟨i,a⟩))) mem.coins
-      (fun l a => Or.inr (.inl (Space.frame d l a)))
-    have same : Tie.tieWords tape u (c+w+1) = (cursor (Column.words tape k) (c+w+1)).take 3 :=
-      by rw [Tie.tieWords,show coeff u = k from hu]
+      (fun l a => Or.inr (.inl (a)))
+    dsimp only at step
+    have same : tieWords tape u (d.next c w) = (cursor (words p.base p.width tape k) (Read.stop p) (d.next c w)).take 3 :=
+      by rw [tieWords,show coeff u = k from hu]
     rw [same] at step
-    rw [show B u = Depot.whole d.frame u from ite_eq_left lu]
+    rw [show B u = Depot.whole Exact.site.f u from ite_eq_left lu]
     exact step
   · obtain ⟨z,step,ready⟩ := d.lose (M := M) (N := N) (R := j.goal.read t)
-      (Resolve.accept x) hc hw ht hs tie room (Ne.symm hit)
+      (Resolve.accept x) hw ht hs tie room (Ne.symm hit)
     rw [show B t = blank from ite_eq_right hit]
     exact .plain step ready
 

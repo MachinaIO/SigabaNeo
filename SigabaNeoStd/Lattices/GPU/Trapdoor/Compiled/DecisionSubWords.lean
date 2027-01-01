@@ -4,7 +4,7 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionAdd
 /-!
 # The borrow chain that subtracts the rounding constant 256
 
-Instructions 528 to 557 of decision_first_kernel subtract 256 from an eight-word value, from
+Instructions 835 to 860 of decision_first_kernel subtract 256 from an eight-word value, from
 the least significant word up. Each word has a 64-bit accumulator, and an arithmetic shift
 by 63 turns its sign into the borrow of the next word. `subAcc x k` is accumulator `k` and
 its low half is word `k` of `x - 256` whenever `256 ≤ x`.
@@ -148,13 +148,13 @@ theorem sub_word {x : ℕ} (hx : 256 ≤ x) (k : ℕ) :
   rw [subAcc_nat,sub_low hx]
   split <;> omega
 
-/-- Register 457 holds word 6 of the difference. -/
+/-- Register 735 holds word 6 of the difference. -/
 theorem subAcc_low {x : ℕ} (hx : 256 ≤ x) :
     subAcc x 6 &&& 4294967295 = u (Fixed.word (x-256) 6) := by
   apply UInt64.toNat_inj.mp
   rw [and_nat,word_nat,sub_word hx 5]
 
-/-- Register 458 holds word 7 of the difference. -/
+/-- Register 736 holds word 7 of the difference. -/
 theorem subTop_eq {x : ℕ} (hx : 256 ≤ x) : subTop x = u (Fixed.word (x-256) 7) := by
   have h6 := Fixed.word_lt x 6
   have h7 := Fixed.word_lt x 7
@@ -174,7 +174,7 @@ theorem subTop_eq {x : ℕ} (hx : 256 ≤ x) : subTop x = u (Fixed.word (x-256) 
   · rw [ite_eq_right h,ite_eq_right (fun a => h (hl.mp a).1)]
     omega
 
-/-- Register 459 holds word 7 of the difference in the high half. -/
+/-- Register 737 holds word 7 of the difference in the high half. -/
 theorem subTop_high {x : ℕ} (hx : 256 ≤ x) :
     shl64 (low32 (subTop x)) 32 = u (Fixed.word (x-256) 7 * 2^32) := by
   have h := Fixed.word_lt (x-256) 7

@@ -5,9 +5,10 @@
 namespace sigaba::mp12 {
 
 // Randomness per proposal: 16 bits for a geometric bucket, a side bit, at most
-// 21 bits within the bucket and a 26-bit comparison prefix. The two sides start
+// 21 offset bits and a 26-bit comparison prefix. The two sides start
 // at floor(center) and floor(center)+1. Each point in bucket b therefore has
 // proposal mass 2^(-b)/(4h). Accepting with 2^b exp(-pi u) cancels that factor.
+// A bucket wider than 21 bits takes its offset from a second word.
 struct Candidate {
     int64_t value;
     uint32_t bucket, prefix;
@@ -120,7 +121,10 @@ struct GadgetStream {
                            uint64_t h, int64_t &out) {
         // A floating quotient is only a hint. The exact integer remainder
         // selects the floor, including a center just below an integer.
-        double approx = double(center)/double(divisor);
+        // Use the same directed conversion as the interval test. Rounding the
+        // magnitude down only affects the hint, which is corrected below.
+        double magnitude = down(center < 0 ? u128(-center) : u128(center));
+        double approx = (center < 0 ? -magnitude : magnitude) / double(divisor);
         int64_t floor = __double2ll_rd(approx);
         i128 rem = center - i128(floor)*divisor;
         if (rem < 0) { --floor; rem += divisor; }
@@ -172,34 +176,56 @@ struct GadgetStream {
     }
 };
 
+template <uint64_t X>
+__device__ __forceinline__ uint64_t profile_word() {
+    uint64_t y;
+    asm("mov.u64 %0, %1;" : "=l"(y) : "n"(X));
+    return y;
+}
+
 // mxx sampleG (a28e9a94, preimage.cuh), with exact rational centers.
 // The minimal positional prefix has B^(K-1)<q. Extra digits are independent
 // Gaussians whose public contribution is subtracted before sampling the prefix.
 __device__ inline bool sample_g(uint32_t v, GadgetStream &stream, int64_t *z) {
-    uint32_t scale_mod = uint32_t(lift_power * base % q);
-    for (unsigned i = K; i < W; ++i) {
-        int64_t digit;
-        if (!stream.sample(0, 1, {1,1,G}, G/2, digit)) return false;
-        if (threadIdx.x % lanes == 0) z[i*N] = digit;
-        int64_t correction = (digit % int64_t(q)) * scale_mod;
-        v = uint32_t((int64_t(v) + q - correction % int64_t(q)) % int64_t(q));
-        scale_mod = uint64_t(scale_mod) * base % q;
-    }
-    int64_t lift;
-    if (!stream.sample(-i128(v), q, {lift_norm,1,G}, lift_bucket, lift)) return false;
-    i128 h = i128(v) + i128(lift) * q;
-    uint64_t norm = lift_norm, weight = lift_power;
-    for (unsigned i = K - 1; i; --i) {
-        uint64_t prev = norm - weight*weight;
-        // The compiled range check also reads the digit on a failed draw.
+    // One sequence of W draws. The public profile fixes the stage numbers.
+    // All eight lanes share the cursor, including the three words consumed on a tie.
+    const unsigned extras = opaque<W-K, false>();
+    const unsigned width = opaque<W, false>();
+    const unsigned radix = opaque<base, false>();
+    uint32_t scale_mod = opaque<uint32_t(lift_power * base % q), false>();
+    uint32_t weight = opaque<uint32_t(lift_power), false>();
+    const uint64_t high_half = profile_word<G/2>();
+    const uint64_t middle_half = profile_word<lift_bucket>();
+    const uint64_t low_half = profile_word<digit_half>();
+    uint64_t norm = profile_word<lift_norm>();
+    i128 h = 0;
+#pragma unroll 1
+    for (unsigned stage = 0; stage < width; ++stage) {
+        bool extra = stage < extras, lifting = stage == extras;
+        uint64_t prev = norm - uint64_t(weight)*weight;
+        i128 center = extra ? 0 : lifting ? -i128(v) : h * weight;
+        uint64_t divisor = extra ? 1 : lifting ? q : norm;
+        Denominator den{extra ? 1 : norm, stage <= extras ? 1 : prev, G};
+        uint64_t half = extra ? high_half : lifting ? middle_half : low_half;
+        // Evaluate the positional range check together with the success flag.
+        // A failed draw leaves the initialized digit in place.
         int64_t digit = 0;
-        bool sampled = stream.sample(h * weight, norm, {norm,prev,G}, digit_half, digit);
+        bool sampled = stream.sample(center, divisor, den, half, digit);
         bool in_range = digit >= -int64_t(64*G) && digit <= int64_t(64*G);
-        if (!(sampled & in_range)) return false;
-        if (threadIdx.x % lanes == 0) z[i*N] = digit;
-        h -= i128(digit) * weight;
-        norm = prev;
-        weight /= base;
+        if (!(sampled & ((stage <= extras) | in_range))) return false;
+        if (stage > extras) {
+            if (threadIdx.x % lanes == 0) z[(width-stage)*N] = digit;
+            h -= i128(digit) * weight;
+            norm = prev;
+            weight /= radix;
+        } else if (lifting) {
+            h = i128(v) + i128(digit) * q;
+        } else {
+            if (threadIdx.x % lanes == 0) z[(width-extras+stage)*N] = digit;
+            int64_t correction = (digit % int64_t(q)) * scale_mod;
+            v = uint32_t((int64_t(v) + q - correction % int64_t(q)) % int64_t(q));
+            scale_mod = uint64_t(scale_mod) * radix % q;
+        }
     }
     if (h < -i128(64*G) || h > i128(64*G)) return false;
     if (threadIdx.x % lanes == 0) z[0] = int64_t(h);
@@ -216,17 +242,21 @@ __global__ void gadget_kernel(const Proposal *draw, const uint32_t *target,
     bool valid = u < q && draw->status == ok &&
         sample_g((u < draw->ap[i] ? u + q : u) - draw->ap[i], stream, z);
     if (threadIdx.x % lanes != 0) return;
+    const unsigned width = opaque<W, false>();
     if (!valid) {
         atomicMax(&out->status, u >= q ? unsigned(invalid_target) :
                   draw->status != ok ? draw->status : unsigned(exhausted));
-        for (unsigned j = 0; j < W; ++j) z[j*N] = 0;
+#pragma unroll 1
+        for (unsigned j = 0; j < width; ++j) z[j*N] = 0;
     }
-    for (unsigned j = 0; j < W; ++j) {
+#pragma unroll 1
+    for (unsigned j = 0; j < width; ++j) {
         int64_t digit = z[j*N];
+        int64_t proposal = draw->p[(M+j)*N+i];
         work->b[0][j*N+i] = uint32_t((digit % int64_t(q) + q) % q);
-        if constexpr (corrections == 2)
+        if (opaque<corrections, false>() == 2)
             work->b[1][j*N+i] = uint32_t((digit % int64_t(aux) + aux) % aux);
-        z[j*N] += draw->p[(M+j)*N+i];
+        z[j*N] = digit + proposal;
     }
 }
 

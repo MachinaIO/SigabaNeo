@@ -33,14 +33,11 @@ noncomputable section
 /-- The status word and the signed coordinates published by the last launch. -/
 abbrev Output (w : ℕ) := Layout.Output ((136+w)*1024)
 
-/-- The bytes on which the correction launches start. The proposal is read
-in the memory `P` in which it was accepted. The status, the signed lower
-rows and the residues of the digits are read in the memory `M` left by the
-gadget launch. Even an exhausted launch initializes every residue. On
-success the residues are those of the returned digits. -/
-structure Reply (b w : ℕ) (draw work out : Buffer) (P M : Mem)
+/-- The output of the gadget launch. Even an exhausted launch initializes
+each required residue plane. On success both planes describe the digits
+returned to the circuit. -/
+structure Payload (b w : ℕ) (work out : Buffer) (M : Mem)
     (x : Generated.Coordinates w) (ds : Option (Finish.Digits w)) : Prop where
-  proposal : Finish.Proposal draw P x
   status : out.initialized M 4 (ap w) (if ds.isSome then 0 else 1)
   lower : Finish.Lower x ds out M
   digits : ∃ z : Finish.Digits w, (∀ d, ds = some d → z = d) ∧
@@ -49,6 +46,13 @@ structure Reply (b w : ℕ) (draw work out : Buffer) (P M : Mem)
     (Recovery.corrections b w ≠ 1 → ∀ (j : Fin w) (i : Fin 1024),
       work.initialized M 4 (3*pitch b w+(j.val*1024+i.val))
         (z (Fintype.equivFin _ (j,i)) % 1811939329).toNat)
+
+/-- The input to the correction combines an accepted proposal with the
+status, lower rows and residues written by the gadget launch. -/
+structure Reply (b w : ℕ) (draw work out : Buffer) (P M : Mem)
+    (x : Generated.Coordinates w) (ds : Option (Finish.Digits w)) : Prop where
+  proposal : Finish.Proposal draw P x
+  payload : Payload b w work out M x ds
 
 /-- The last launch of a profile with one correction. The restored product
 arrives at the front of the workspace. The stored proposal, the status and

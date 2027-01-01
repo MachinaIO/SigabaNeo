@@ -169,32 +169,34 @@ theorem putStatus (h : Ready σ base w key draw work k heap) (t : Id) (n : ℕ) 
     (fun _ => n)
 
 /-- The store of register `i` of the nineteen into `Work::sum` or `Work::bound`. -/
-theorem putWord (h : Ready σ base w key draw work k heap) (t : Id) (hi : i < 19)
-    (hv : (v i).toNat % 2^32 = ((saved x y p q e).getD i 0).toNat % 2^32) :
-    Store ((σ.machine base w key draw work k heap).env t) (final base w work a x y p q e)
-      (.sp .global) 4 (off (u work.addr) (4*(sumIndex base w+i))).toNat (v i).toNat
+theorem putWord {d : KDecoded} {args : List ℕ}
+    (target : work.Fits heap (4*(sumIndex base w+19)+4))
+    (admit : (grid 1 1 args heap).Admits d)
+    (hd : (d.vars 0).vars.filter (·.space == .global) = []) (t : Id) {r : UInt64} (hi : i < 19)
+    (hv : r.toNat % 2^32 = ((saved x y p q e).getD i 0).toNat % 2^32) :
+    Store (((grid 1 1 args heap).prog d).env t) (final base w work a x y p q e)
+      (.sp .global) 4 (off (u work.addr) (4*(sumIndex base w+i))).toNat r.toNat
       (work.field 4 (sumIndex base w+i)) := by
-  have hd : ((σ.kernel base w).vars 0).vars.filter (·.space == .global) = [] := by
-    cases σ <;> rfl
   rw [off_eq]
-  refine Store.of_map (Buffer.address h.target h.admit hd (.inl rfl)
+  refine Store.of_map (Buffer.address target admit hd (.inl rfl)
     (by omega) t) ?_ (fun _ => Iff.rfl) ?_
   · intro a b r
     exact Nat.add_left_cancel (Loc.heap.inj r).2
   · intro j hj
-    change _ = Val.num (bits ((v i).toNat % 2^32) (8*j) 8)
+    change _ = Val.num (bits (r.toNat % 2^32) (8*j) 8)
     rw [hv]
     exact atWord hi hj
 
 /-- The store of coin word `i` back into `Work::comparison`. -/
-theorem putCoin (h : Ready σ base w key draw work k heap) (t : Id) (hi : i < 3) :
-    Store ((σ.machine base w key draw work k heap).env t) (final base w work a x y p q e)
+theorem putCoin {d : KDecoded} {args : List ℕ}
+    (target : work.Fits heap (4*(sumIndex base w+19)+4))
+    (admit : (grid 1 1 args heap).Admits d)
+    (hd : (d.vars 0).vars.filter (·.space == .global) = []) (t : Id) (hi : i < 3) :
+    Store (((grid 1 1 args heap).prog d).env t) (final base w work a x y p q e)
       (.sp .global) 8 (off (u work.addr) (8*(coinIndex base w+i))).toNat (u (a.word i)).toNat
       (work.field 8 (coinIndex base w+i)) := by
-  have hd : ((σ.kernel base w).vars 0).vars.filter (·.space == .global) = [] := by
-    cases σ <;> rfl
   rw [off_eq]
-  refine Store.of_map (Buffer.address h.target h.admit hd (.inr rfl)
+  refine Store.of_map (Buffer.address target admit hd (.inr rfl)
     (by unfold sumIndex at *; omega) t) ?_ (fun _ => Iff.rfl) ?_
   · intro a b r
     exact Nat.add_left_cancel (Loc.heap.inj r).2
@@ -324,11 +326,11 @@ theorem coinRun (h : Ready σ base w key draw work k heap)
       (fun l r => coinBytes_args ((coinWrites_iff base w work l).1 r)) (coins_separate base w work)
       ⟨(param h hm t (i := 2) (by decide) (by decide)).transport (fun _ => .inl) (fun _ _ => rfl),
         (param h hm t (i := 3) (by decide) (by decide)).transport (fun _ => .inl) (fun _ _ => rfl),
-        first (fun _ r => .inr (.inl r)),putCoin h t (i := 0) (by decide),
+        first (fun _ r => .inr (.inl r)),putCoin h.target h.admit rfl t (i := 0) (by decide),
         getCoin h t (i := 1) (by decide) old (fun _ r => .inr (.inl r)),
-        putCoin h t (i := 1) (by decide),
+        putCoin h.target h.admit rfl t (i := 1) (by decide),
         getCoin h t (i := 2) (by decide) old (fun _ r => .inr (.inl r)),
-        putCoin h t (i := 2) (by decide),
+        putCoin h.target h.admit rfl t (i := 2) (by decide),
         rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
     have same : written (coinWrites base w work) = coinBytes base w work :=
       funext fun l => propext (coinWrites_iff base w work l)
@@ -349,25 +351,25 @@ theorem wordRun (h : Ready σ base w key draw work k heap)
       [u work.addr] (wordWrites base w work) [] rfl
       (fun l r => wordBytes_args ((wordWrites_iff base w work l).1 r))
       ⟨param h hm t (i := 2) (by decide) (by decide),
-        putWord h t (i := 0) (by decide) (hv 0 (by decide)),
-        putWord h t (i := 1) (by decide) (hv 1 (by decide)),
-        putWord h t (i := 2) (by decide) (hv 2 (by decide)),
-        putWord h t (i := 3) (by decide) (hv 3 (by decide)),
-        putWord h t (i := 4) (by decide) (hv 4 (by decide)),
-        putWord h t (i := 5) (by decide) (hv 5 (by decide)),
-        putWord h t (i := 6) (by decide) (hv 6 (by decide)),
-        putWord h t (i := 7) (by decide) (hv 7 (by decide)),
-        putWord h t (i := 8) (by decide) (hv 8 (by decide)),
-        putWord h t (i := 9) (by decide) (hv 9 (by decide)),
-        putWord h t (i := 10) (by decide) (hv 10 (by decide)),
-        putWord h t (i := 11) (by decide) (hv 11 (by decide)),
-        putWord h t (i := 12) (by decide) (hv 12 (by decide)),
-        putWord h t (i := 13) (by decide) (hv 13 (by decide)),
-        putWord h t (i := 14) (by decide) (hv 14 (by decide)),
-        putWord h t (i := 15) (by decide) (hv 15 (by decide)),
-        putWord h t (i := 16) (by decide) (hv 16 (by decide)),
-        putWord h t (i := 17) (by decide) (hv 17 (by decide)),
-        putWord h t (i := 18) (by decide) (hv 18 (by decide)),trivial⟩
+        putWord h.target h.admit rfl t (i := 0) (by decide) (hv 0 (by decide)),
+        putWord h.target h.admit rfl t (i := 1) (by decide) (hv 1 (by decide)),
+        putWord h.target h.admit rfl t (i := 2) (by decide) (hv 2 (by decide)),
+        putWord h.target h.admit rfl t (i := 3) (by decide) (hv 3 (by decide)),
+        putWord h.target h.admit rfl t (i := 4) (by decide) (hv 4 (by decide)),
+        putWord h.target h.admit rfl t (i := 5) (by decide) (hv 5 (by decide)),
+        putWord h.target h.admit rfl t (i := 6) (by decide) (hv 6 (by decide)),
+        putWord h.target h.admit rfl t (i := 7) (by decide) (hv 7 (by decide)),
+        putWord h.target h.admit rfl t (i := 8) (by decide) (hv 8 (by decide)),
+        putWord h.target h.admit rfl t (i := 9) (by decide) (hv 9 (by decide)),
+        putWord h.target h.admit rfl t (i := 10) (by decide) (hv 10 (by decide)),
+        putWord h.target h.admit rfl t (i := 11) (by decide) (hv 11 (by decide)),
+        putWord h.target h.admit rfl t (i := 12) (by decide) (hv 12 (by decide)),
+        putWord h.target h.admit rfl t (i := 13) (by decide) (hv 13 (by decide)),
+        putWord h.target h.admit rfl t (i := 14) (by decide) (hv 14 (by decide)),
+        putWord h.target h.admit rfl t (i := 15) (by decide) (hv 15 (by decide)),
+        putWord h.target h.admit rfl t (i := 16) (by decide) (hv 16 (by decide)),
+        putWord h.target h.admit rfl t (i := 17) (by decide) (hv 17 (by decide)),
+        putWord h.target h.admit rfl t (i := 18) (by decide) (hv 18 (by decide)),trivial⟩
     have same : written (wordWrites base w work) = wordBytes base w work :=
       funext fun l => propext (wordWrites_iff base w work l)
     rw [same] at run

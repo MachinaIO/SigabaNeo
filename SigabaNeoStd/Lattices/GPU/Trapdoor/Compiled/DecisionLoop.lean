@@ -18,7 +18,7 @@ launches.
   It asks for a status only at a round the host reaches.
 * `verdict` is `Gates.decisionAt` with the cutoff of round 224. `settle_rounds`
   identifies the first decided round with `Decision.rounds`, and
-  `settle_check` with `Run.check 2 t p`.
+  `settle_check` with `Run.check b t p`.
 * `first` and `round` are the two launches. They use `DecisionFirst.execute`
   and `Refill.execute` with `Refill.Model.sound` and `Refill.outcome_eq`,
   which are the memory part of `DecisionFirst.acceptImage` and of
@@ -39,7 +39,7 @@ set_option maxHeartbeats 1800000
 
 open Cslib Cslib.Probability SigabaNeo.Lattices.Trapdoor.MP12 Profile
 open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile _root_.Matrix
-open DecisionFirst (Request statusOf combined threadZero initialWord drawStatus)
+open DecisionFirst (Request statusOf combined threadZero initialWord)
 open DecisionFirst.FP (code)
 
 set_option exponentiation.threshold 1024
@@ -165,7 +165,7 @@ def decisions (first : Option Bool) (later : ℕ → Option Bool) : ℕ → Opti
   | 0 => first
   | k+1 => later (k+1)
 
-variable {w : ℕ} {pub : Public w} {t : Secret w} {p : Generated.Coordinates w}
+variable {b w : ℕ} {pub : Public w} {t : Secret w} {p : Generated.Coordinates w}
 variable {key draw work coins : Buffer} {heap : List Alloc}
 variable {f : DecisionFirst.Data} {a : Request}
 
@@ -173,20 +173,20 @@ variable {f : DecisionFirst.Data} {a : Request}
 one proposal: the actual first answer and the interval comparisons. -/
 def answers (b : ℕ) (t : Secret w) (p : Generated.Coordinates w) (f : DecisionFirst.Data)
     (a : Request) : ℕ → Option Bool :=
-  decisions (f.answer a)
+  decisions (f.answer b a)
     (verdict (Decision.interval (flatFin (rowX t)) (Decision.shift b) p) a.coin)
 
 theorem answers_last {b : ℕ} : answers b t p f a 224 ≠ none := verdict_last
 
 /-- The first decided launch is the correction test of `Run`. -/
-theorem settle_check (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2)
-    (ht : f.total = ∑ i, (Refill.image t p i) ^ 2)
+theorem settle_check (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b)
+    (ht : (f.total b) = ∑ i, (Refill.image t p i) ^ 2)
     (hr : a.row = rowBound (flatFin (rowX t))) :
-    settle (answers 2 t p f a) 0 224 = Run.check 2 t p a.coin := by
+    settle (answers b t p f a) 0 224 = Run.check b t p a.coin := by
   rw [Run.check_eq gen p,Accumulator.accept_eq gen hp a.coin,
     DecisionFirst.continue_eq gen hp ht hr,
-    ← settle_rounds (Decision.interval (flatFin (rowX t)) (Decision.shift 2) p) a.coin 223 1 rfl]
-  change (f.answer a).getD (settle (answers 2 t p f a) 1 223) = _
+    ← settle_rounds (Decision.interval (flatFin (rowX t)) (Decision.shift b) p) a.coin 223 1 rfl]
+  change (f.answer b a).getD (settle (answers b t p f a) 1 223) = _
   rw [settle_congr 223 1 fun j hj => ?_]
   obtain ⟨i,rfl⟩ : ∃ i, j = i+1 := ⟨j-1,by omega⟩
   rfl
@@ -195,23 +195,23 @@ theorem settle_check (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*
 
 /-- The status, and on a tie the workspace, left by `decision_first` for a
 live proposal. Only the squared norm of the image is assumed of the partials. -/
-theorem first (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2)
-    (h : DecisionFirst.Prepared key draw work coins heap f a) (ok : a.status = 0)
-    (ht : f.total = ∑ i, (Refill.image t p i) ^ 2) :
-    DecisionFirst.Reply key draw work coins heap f a := by
+theorem first (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b)
+    (h : DecisionFirst.Prepared b w key draw work coins heap f a) (ok : a.status = 0)
+    (ht : (f.total b) = ∑ i, (Refill.image t p i) ^ 2) :
+    DecisionFirst.Reply b w key draw work coins heap f a := by
   have hd := DecisionFirst.squares_nonneg ht
   obtain ⟨z,out⟩ := DecisionFirst.execute h ok hd (DecisionFirst.squares_lt gen hp ht)
-  refine ⟨_,decision_first_ptx_decoded,z,out.finished,?_,DecisionFirst.resume h hd out,
+  refine ⟨z,out.finished,?_,DecisionFirst.resume h out,
     DecisionFirst.untouched out⟩
   have eq := DecisionFirst.reply out
   unfold DecisionFirst.Data.reply at eq
-  exact DecisionFirst.resultStatus eq
+  exact Refill.Save.readStatus eq
 
 /-- A proposal that already failed keeps its status through `decision_first`. -/
-theorem failed (h : DecisionFirst.Prepared key draw work coins heap f a)
-    (fail : a.status ≠ 0) (hd : 0 ≤ f.total) (hb : f.total < 2^127) :
-    ∃ z, Result (DecisionFirst.machine key draw work coins heap) z ∧
-      draw.initialized z.mem 4 drawStatus a.status := by
+theorem failed (h : DecisionFirst.Prepared b w key draw work coins heap f a)
+    (fail : a.status ≠ 0) (hd : 0 ≤ (f.total b)) (hb : DecisionFirst.scaled b (f.total b) < 2^352) :
+    ∃ z, Result (DecisionFirst.machine b w key draw work coins heap) z ∧
+      draw.initialized z.mem 4 (WorkLayout.drawStatus w) a.status := by
   obtain ⟨z,done,same⟩ := DecisionFirst.skipped h fail hd hb
   exact ⟨z,done,Refill.moved (fun l e => same l (DecisionFirst.stable_field l e)) h.current⟩
 
@@ -240,19 +240,13 @@ theorem round {b : ℕ} (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤
 under the status `refine`. -/
 def refining (a : Request) : Request := ⟨5,a.row,a.tape⟩
 
-/-- The leading Q32.224 word of the accumulator `v 2^(208-s)` before the
-first refinement, for the shift `s` of the base. It drops `64+s` low bits. -/
-def leadWord (b : ℕ) (v : ℤ) := v.toNat * 2^(144-2*Decision.shift b)
-
-theorem leadWord_two (v : ℤ) : leadWord 2 v = initialWord v := rfl
-
 /-- The data read by round `j+1`. Round one reads the accumulator
 `v 2^(208-s)` and the tail saved by `decision_first`. A later round reads
 what the round before it saved. The partials are always the tile sums of
 the dot launch. -/
 def frame (b : ℕ) (t : Secret w) (p : Generated.Coordinates w) (v : ℤ) (a : Request) :
     ℕ → Refill.Data
-  | 0 => ⟨v.toNat*2^(208-Decision.shift b),tailWord (leadWord b v) a.row 0,
+  | 0 => ⟨DecisionFirst.scaled b v,tailWord (initialWord b v) a.row 0,
       Refill.dotParts b t p 1⟩
   | j+1 => ⟨(frame b t p v a j).acc 11,Refill.span (frame b t p v a j) a,
       Refill.dotParts b t p (j+2)⟩
@@ -269,27 +263,27 @@ structure Site where
   heap : List Alloc
 
 /-- An undecided first answer passed the saturation test. -/
-theorem first_small (tie : f.answer a = none) : initialWord f.total < 64 * 2^224 := by
+theorem first_small (tie : f.answer b a = none) : initialWord b (f.total b) < 64 * 2^224 := by
   unfold DecisionFirst.Data.answer at tie
   by_contra big
   rw [ite_eq_right (by rwa [show (2:ℕ)^230 = 64 * 2^224 by decide])] at tie
   exact Option.some_ne_none _ tie
 
 /-- The loop over the status words that the launches write. -/
-theorem refinement_status (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2)
-    (ht : f.total = ∑ i, (Refill.image t p i) ^ 2)
+theorem refinement_status (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b)
+    (ht : (f.total b) = ∑ i, (Refill.image t p i) ^ 2)
     (hr : a.row = rowBound (flatFin (rowX t))) :
-    poll (status (answers 2 t p f a)) 0 224 = if Run.check 2 t p a.coin then 0 else 4 := by
+    poll (status (answers b t p f a)) 0 224 = if Run.check b t p a.coin then 0 else 4 := by
   rw [← settle_check gen hp ht hr]
   exact poll_final 224 0 answers_last fun _ _ _ _ => rfl
 
 /-! ## Proposal tapes -/
 
-variable {r : Run.Proposal 2 w}
+variable {r : Run.Proposal b w}
 
 /-- A proposal read from a tape satisfies the bound used above. -/
-theorem white_bound (gen : Generated 2 pub t) (white : Run.white gen r.1 = some p) (i) :
-    |(p i : ℝ)| ≤ 8*S 2 := by
+theorem white_bound (gen : Generated b pub t) (white : Run.white gen r.1 = some p) (i) :
+    |(p i : ℝ)| ≤ 8*S b := by
   have hp : some p ∈ (whiteLaw w gen.base).support := by
     rw [← Run.white_law gen,PMF.mem_support_map_iff]
     exact ⟨r.1,PMF.mem_support_uniformOfFintype _,white⟩
@@ -297,7 +291,7 @@ theorem white_bound (gen : Generated 2 pub t) (white : Run.white gen r.1 = some 
 
 /-- A sampler that ran out of words is a final failure. The host then holds a
 status other than `refine` and `poll_stop` applies. -/
-theorem shortage (gen : Generated 2 pub t) (white : Run.white gen r.1 = none) :
+theorem shortage (gen : Generated b pub t) (white : Run.white gen r.1 = none) :
     Run.proposal gen r = some none := by
   unfold Run.proposal Run.proposalWith
   rw [white]
@@ -305,10 +299,10 @@ theorem shortage (gen : Generated 2 pub t) (white : Run.white gen r.1 = none) :
 /-- Success and rejection of `Run.proposal` on the tape of a live proposal
 are the statuses `ok` and `retry` at the end of the host loop. The request
 carries the three comparison words of that tape. -/
-theorem offered (gen : Generated 2 pub t) (white : Run.white gen r.1 = some p)
-    (tape : a.tape = triple r.2) (ht : f.total = ∑ i, (Refill.image t p i) ^ 2)
+theorem offered (gen : Generated b pub t) (white : Run.white gen r.1 = some p)
+    (tape : a.tape = triple r.2) (ht : (f.total b) = ∑ i, (Refill.image t p i) ^ 2)
     (hr : a.row = rowBound (flatFin (rowX t))) :
-    let flag := poll (status (answers 2 t p f a)) 0 224
+    let flag := poll (status (answers b t p f a)) 0 224
     (Run.proposal gen r = some (some p) ∧ flag = 0) ∨
     (Run.proposal gen r = none ∧ flag = 4) := by
   dsimp only
@@ -317,11 +311,11 @@ theorem offered (gen : Generated 2 pub t) (white : Run.white gen r.1 = some p)
     unfold Request.coin
     rw [tape]
   have value : Run.proposal gen r =
-      if Run.check 2 t p a.coin then some (some p) else none := by
+      if Run.check b t p a.coin then some (some p) else none := by
     unfold Run.proposal Run.proposalWith
     rw [white,coin]
   rw [run,value]
-  by_cases acc : Run.check 2 t p a.coin = true
+  by_cases acc : Run.check b t p a.coin = true
   · exact .inl ⟨ite_eq_left acc,ite_eq_left acc⟩
   · exact .inr ⟨ite_eq_right acc,ite_eq_right acc⟩
 

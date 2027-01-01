@@ -1,3 +1,4 @@
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.SplitGrid
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.NormV
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Columns
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionSquares
@@ -14,7 +15,7 @@ open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
 set_option maxRecDepth 8192
-set_option maxHeartbeats 665000
+set_option maxHeartbeats 1800000
 
 open Cslib SigabaNeo.Lattices.Trapdoor.MP12 Profile
 open SigabaNeo.Fixed.Unsigned (Context)
@@ -23,79 +24,124 @@ open Transform WorkLayout
 
 noncomputable section
 
-variable {w : ℕ} {pub : Public w} {t : Secret w} {p : Generated.Coordinates w}
-    {draw work : Buffer} {heap : List Alloc} {f : Data} {C : Context} {r : C.Input}
+variable {b w : ℕ} {pub : Public w} {t : Secret w} {p : Generated.Coordinates w}
+    {draw work : Buffer} {heap : List Alloc} {d : Split.Data}
 
-def Data.ofProducts (f : Data) (t : Secret w) (p : Generated.Coordinates w) :=
+/-- The host selects the same grid for one or two CRT components. -/
+def selected (b w : ℕ) := if Lifting.components b = 1 then kernel b w else Split.kernel b w
+
+abbrev run (b w : ℕ) (draw work : Buffer) (heap : List Alloc) :=
+  (launch w draw work heap).prog (selected b w)
+
+def Ready (b w : ℕ) (draw work : Buffer) (heap : List Alloc) (d : Split.Data) :=
+  if Lifting.components b = 1 then Input b w draw work heap d.low
+  else Split.Input b w draw work heap d
+
+/-- Both CRT residues correspond to the same component of the matrix product. -/
+def Products (b : ℕ) (d : Split.Data) (t : Secret w) (p : Generated.Coordinates w) :=
   ∀ i : Fin (w*1024),
-    (f.main i.val).val = imageLimb mainTable t (Lifting.storedLow 2 2013265921 p) (Gates.cellOrder w i) ∧
-    (f.aux i.val).val = imageLimb auxTable t (Lifting.storedLow 2 1811939329 p) (Gates.cellOrder w i)
+    d.low.image i.val = Lifting.first b (flatFin (rowX t)) p (Gates.cellOrder w i) ∧
+    (Lifting.components b ≠ 1 →
+      d.high.image i.val = Lifting.second b (flatFin (rowX t)) p (Gates.cellOrder w i))
 
-theorem image (h : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2)
-    (hf : f.ofProducts t p) (i : Fin (w*1024)) :
-    f.image i.val = ((flatFin (rowX t))ᵀ *ᵥ p) (Gates.cellOrder w i) := by
-  rw [Data.image,(hf i).1,(hf i).2]
-  change firstImage t p 2 _ = _
-  rw [firstImage_eq]
-  exact Lifting.first_kept (Lifting.column_generated h) (Lifting.proposal_bound hp) (by decide) _
+/-- The three coefficient vectors of the squared norm before scaling. -/
+def product (b : ℕ) (t : Secret w) (p : Generated.Coordinates w) (j : ℕ) : Gates.DigitVector w :=
+  fun i =>
+    let x := Lifting.first b (flatFin (rowX t)) p i
+    let y := Lifting.second b (flatFin (rowX t)) p i
+    if j = 0 then x*x else if j = 1 then 2*x*y else y*y
 
-theorem column {base : ℕ} (h : Input base w draw work heap f)
-    {v : Gates.DigitVector w} (hv : ∀ i, |v i| ≤ 2^44)
-    (hf : ∀ i : Fin (w*1024), f.image i.val = v (Gates.cellOrder w i))
-    {z : State (Id w)} (go : Output (machine base w draw work heap) (writes base w draw work) (memory base w draw work heap f) z) :
-    Column base work z.mem 0 (fun i => v i * v i) := by
-  intro k hk
-  let c : Group w := ⟨k,by omega⟩
-  have out := reports (start := pitch base w) (P := machine base w draw work heap) (n := (4*w)*1*1)
-    (W := save w draw) (partials h) go c
-  have hg : chunks (f.terms w) c.val = tile (fun i => v i * v i) k := by
-    apply tile_matches _ _ hk
-    · intro j i eq _
-      simp only [Data.terms,show c.val%(4*w) = k from Nat.mod_eq_of_lt hk,← eq,hf i]
+theorem product_bound (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b) (j i) :
+    |product b t p j i| ≤ 2^100 := by
+  obtain ⟨x,y,_⟩ := Lifting.ranges_generated gen hp ∅ i
+  unfold product
+  dsimp only
+  split
+  · rw [abs_mul]
+    exact (mul_le_mul x x (abs_nonneg _) (by positivity)).trans (by norm_num)
+  split
+  · rw [abs_mul,abs_mul]
+    have hx := mul_le_mul_of_nonneg_left x (abs_nonneg (2:ℤ))
+    exact (mul_le_mul hx y (abs_nonneg _) (by positivity)).trans (by norm_num)
+  · rw [abs_mul]
+    exact (mul_le_mul y y (abs_nonneg _) (by positivity)).trans (by norm_num)
+
+/-- Each plane is reduced independently before the signed 352-bit addition. -/
+def squares (b : ℕ) (t : Secret w) (p : Generated.Coordinates w) : DecisionFirst.Data :=
+  ⟨0,fun j => tile (product b t p j)⟩
+
+theorem small (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b) (j : ℕ) :
+    |Reduction.block ((squares b t p).parts j)| < 2^127 := by
+  have bound := product_bound gen hp j
+  rw [squares,tile_sum gen.digits bound]
+  exact (Lifting.sum_range (coordinates_le gen) (by positivity) bound Finset.univ).trans_lt
+    (by norm_num)
+
+theorem total (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b) :
+    (squares b t p).total b = ∑ i, (((flatFin (rowX t))ᵀ *ᵥ p) i) ^ 2 := by
+  have eq (j : ℕ) : Reduction.block ((squares b t p).parts j) = ∑ i, product b t p j i :=
+    tile_sum gen.digits (product_bound gen hp j)
+  simp only [DecisionFirst.Data.total,eq,Finset.sum_mul]
+  rw [Finset.sum_comm]
+  apply Finset.sum_congr rfl
+  intro i _
+  rw [← Lifting.value_generated gen hp i, Lifting.value]
+  by_cases h : Lifting.components b = 1
+  · simp [DecisionFirst.count,h,product,Lifting.second_kept h,pow_two]
+  have e : Lifting.components b = 2 := by
+    unfold Lifting.components at h ⊢
+    split <;> rename_i hc <;> simp [hc] at h ⊢
+  rw [show DecisionFirst.count b = 3 by rw [DecisionFirst.count,e]]
+  simp [Finset.sum_range_succ,product]
+  rw [mul_comm 2 (Decision.shift b),pow_mul]
+  ring
+
+/-- The image in circuit order and all the partial sums consumed by the leader. -/
+theorem inner (h : Ready b w draw work heap d) (gen : Generated b pub t)
+    (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b) (hx : Products b d t p) :
+    ∃ z, Result (run b w draw work heap) z ∧
+      (∀ i : Fin (w*1024), available draw z.mem (imageIndex w+i.val)
+        (((flatFin (rowX t))ᵀ *ᵥ p) (Gates.cellOrder w i))) ∧
+      ∀ j < DecisionFirst.count b, Column b work z.mem j (product b t p j) := by
+  unfold run selected Ready at *
+  by_cases hc : Lifting.components b = 1
+  · rw [ite_eq_left hc] at h ⊢
+    obtain ⟨z,go⟩ := execute h
+    refine ⟨z,go.finished,?_,?_⟩
     · intro i
-      rw [abs_mul]
-      exact (mul_le_mul (hv i) (hv i) (abs_nonneg _) (by norm_num)).trans (by norm_num)
-  rw [hg] at out
-  simpa only [Nat.mul_zero,Nat.zero_add] using out
-
-theorem inner (hw : w = 31) (h : Input 2 31 draw work heap f)
-    (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2) (hf : f.ofProducts t p)
-    {key aux : Gates.Tiles C (w*136)} {y : Gates.Rows C (136+w)}
-    (hk : key.bits r = Gates.secretBits t)
-    (hd : aux.bits r = Gates.tiles auxTable finProdFinEquiv (Gates.keyLimb 1811939329 t))
-    (hy : y.bits r = Gates.rowBits finSumFinEquiv p) :
-    ∃ d, decodeEntry norm_vArt = some d ∧ ∃ z, Result ((launch 31 draw work heap).prog d) z ∧
-      ∃ v : Gates.DigitVector w, (∀ i : Fin (w*1024),
-        available draw z.mem (85760+i.val) (v (Gates.cellOrder w i))) ∧
-      let a := Gates.proposalImage 2 key aux y
-      a.bits r = Gates.vectorBits 80 v ∧
-      ∃ parts : ℕ → ℤ, (∀ k < 124, available work z.mem (349184+k) (parts k)) ∧
-      (∀ k, 124 ≤ k → parts k = 0) ∧ (∀ k, |parts k| ≤ 2^108) ∧
-      Reduction.block parts = ∑ i, (((flatFin (rowX t))ᵀ *ᵥ p) i) ^ 2 ∧
-      (Gates.inner a (Gates.initialVector 2 a)).bits r =
-        BitVec.ofInt 352 (Reduction.block parts * 2^208) := by
-  subst w
-  have hm := Lifting.image_bound gen hp
-  have hv := Gates.proposalImage_eq gen hk hd hy hp
-  have eq := image gen hp hf
-  obtain ⟨z,go⟩ := execute h
-  refine ⟨_,norm_v_ptx_decoded,z,go.finished,_,?_,hv,?_⟩
-  · intro i
-    rw [← eq i]
-    exact values go (by omega)
-  have hc := column h hm eq go
-  obtain ⟨parts,valid,pad,bd,total⟩ := hc.reduce gen.digits (by
-    intro i
-    rw [abs_mul]
-    exact (mul_le_mul (hm i) (hm i) (abs_nonneg _) (by norm_num)).trans
-      (by rw [show Decision.shift 2 = 0 from rfl]; norm_num))
-  have ht : Reduction.block parts = ∑ i, (((flatFin (rowX t))ᵀ *ᵥ p) i) ^ 2 := by
-    simpa only [pow_two] using total
-  refine ⟨parts,by simpa only [Nat.mul_zero,Nat.zero_add] using! valid,pad,bd,ht,?_⟩
-  rw [DecisionFirst.squares_accumulated gen hp ht]
-  apply Gates.startSum_eq gen hp hv
-  rw [Gates.iterationBits,Planes.state_zero]
-  exact Gates.initialVector_eq hv hm
+      rw [← Lifting.first_kept (Lifting.column_generated gen) (Lifting.proposal_bound hp) hc,
+        ← (hx i).1]
+      exact values go i.isLt
+    intro j hj k hk
+    rw [DecisionFirst.count,hc] at hj
+    obtain rfl : j = 0 := by omega
+    let c : Group w := ⟨k,by omega⟩
+    have out := reports (start := pitch b w) (P := machine b w draw work heap) (n := (4*w)*1*1)
+      (W := save w draw) (partials h) go c
+    have hg : chunks (d.low.terms w) c.val = tile (product b t p 0) k := by
+      apply tile_matches (product_bound gen hp 0) _ hk
+      intro j i eq _
+      simp only [Data.terms,show c.val%(4*w) = k from Nat.mod_eq_of_lt hk,← eq,(hx i).1,
+        product,↓reduceIte]
+    rw [hg] at out
+    simpa only [Nat.mul_zero,Nat.zero_add] using out
+  · rw [ite_eq_right hc] at h ⊢
+    obtain ⟨z,go⟩ := Split.execute h
+    refine ⟨z,go.finished,?_,?_⟩
+    · intro i
+      rw [← Lifting.value_generated gen hp (Gates.cellOrder w i),Lifting.value,← (hx i).1,← (hx i).2 hc]
+      exact Split.values go i.isLt
+    intro j hj k hk
+    have le : j < 3 := by rcases DecisionFirst.count_cases b with a|a <;> omega
+    let c : Group w := ⟨k,by omega⟩
+    have out := Split.parts h go le c
+    have hg : Reduction.block (d.terms w j c.val) = tile (product b t p j) k := by
+      apply tile_matches (product_bound gen hp j) _ hk
+      intro r i eq _
+      simp only [Split.Data.terms,Split.atBlock,show c.val%(4*w) = k from Nat.mod_eq_of_lt hk,
+        ← eq,(hx i).1,(hx i).2 hc,product]
+    rw [hg] at out
+    exact out
 
 end
 

@@ -5,13 +5,8 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Circuit.Arithmetic
 /-!
 # Register words of the directed reciprocals in gadget_kernel
 
-The gadget kernel computes the pair `Double.PTX.denominator a b` twice. Instructions 197
-to 216 compute it for the lift, with the public factors `normAt 2 30` and `1`.
-Instructions 2666 to 2678 compute it for a digit, with the factors in registers 2256 and
-2260. Both blocks convert a factor below `2^64` as a two-word integer whose high word is
-zero, so they share the scaled high word `carry`. This file names the register words,
-identifies them with the words of `Double.PTX.splitWord` and `Double.PTX.denominator`,
-and shows that every binary64 instruction on them is specified and has an exact result.
+The common draw converts each factor as a two-word integer with
+zero high word. Both directed products feed directed reciprocals.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Reciprocal
@@ -32,14 +27,6 @@ abbrev scale64 : ℕ := 4895412794951729152
 
 /-- The binary64 word of one, the numerator of both reciprocals. -/
 abbrev oneWord : ℕ := 4607182418800017408
-
-/-- The public factor of the lift, the immediate of instruction 200. -/
-abbrev liftNorm : ℕ := 1537228672809129301
-
-/-- The lift factor is the squared norm of the radix-two gadget vector with 31 entries. -/
-theorem liftNorm_eq : Geometric.normAt 2 30 = liftNorm := by decide
-
-theorem liftNorm_pos : 0 < liftNorm ∧ liftNorm < 2^64 := by decide
 
 /-- The zero high word, converted in mode `m` and scaled by `2^64`. -/
 def carry (m : Mode) : ℕ := (PTX.alu .mul .rn).apply [fromWord m 0,scale64]

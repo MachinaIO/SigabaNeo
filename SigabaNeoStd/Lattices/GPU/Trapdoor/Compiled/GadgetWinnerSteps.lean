@@ -4,29 +4,10 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WhiteEntryRound
 /-!
 # Selecting the winning lane after a vote of `gadget_kernel`
 
-A round of `GadgetStream::sample` votes, masks the ballot with the eight
-lanes of the coefficient and either skips the group or prepares the
-broadcast of the winning lane. The compiled body holds this code twice. A
-`Site` names the registers and the two exits of one copy. Its ten
-instructions are `Site.code`.
-
-The steps read the ballot from register `vote`, the mask `255 << g` from
-register 190, the position `g` of the group inside the warp from register
-188, the round counter `k` from register 193 and the 64-bit candidate from
-register `value`. They write the ten registers from `base`.
-
-* A group without a vote takes the branch to `empty`. Only the masked
-  ballot and its flag are written.
-* Otherwise the lane reaches the instruction after the site with the offset
-  `winner` of the first voting lane in register `base+4`, the next round
-  counter `k+winner+1` in register `base+6`, the low and high words of the
-  candidate in registers `base+7` and `base+8` and the shuffle control 6175
-  in register `base+9`.
-
-The ballot is any 64-bit word. Its bits outside the group do not matter.
-The steps apply to any machine whose code holds the site, to any memory and
-to any state that holds the operands. They write no memory, and every
-register outside the ten written ones keeps the value listed before.
+A silent ballot skips the entire octet. Otherwise the winning lane
+determines how many complete prefixes are consumed. Each prefix uses
+one or two words. The winning index and the two halves of the candidate
+feed the three shuffles.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Winner
@@ -38,9 +19,9 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
 variable {T : Type} {P : Machine T} {t : T} {R : WriteSet} {M N : Mem}
-  {s : Thread} {pc : ℕ} {ρ : SymRegs} {C : List PInstr} {g k r : ℕ} {v x : UInt64}
+  {s : Thread} {pc : ℕ} {ρ : SymRegs} {C : List PInstr} {g k r step : ℕ} {v x : UInt64}
 
-/-- One copy of the winner selection. -/
+/-- The winner selection. -/
 structure Site where
   /-- The instruction that masks the ballot. -/
   pc : ℕ
@@ -57,14 +38,14 @@ namespace Site
 
 /-- The ten instructions of a site. -/
 def code (c : Site) : List PInstr :=
-  [(none,.alu (.and 32) c.base [.reg c.vote,.reg 190]),
+  [(none,.alu (.and 32) c.base [.reg c.vote,.reg 132]),
     (none,.alu (.setp .eq 32 true) (c.base+1) [.reg c.base,.imm 0]),
     (some (c.base+1,true),.bra c.empty),
     (none,.alu (.brev 32) (c.base+2) [.reg c.base]),
     (none,.alu (.bfind 32 false true) (c.base+3) [.reg (c.base+2)]),
-    (none,.alu (.sub 32) (c.base+4) [.reg (c.base+3),.reg 188]),
-    (none,.alu (.add 32) (c.base+5) [.reg 193,.reg (c.base+4)]),
-    (none,.alu (.add 32) (c.base+6) [.reg (c.base+5),.imm 1]),
+    (none,.alu (.sub 32) (c.base+4) [.reg (c.base+3),.reg 130]),
+    (none,.alu (.add 32) (c.base+5) [.reg (c.base+4),.imm 1]),
+    (none,.alu (.madLo 32) (c.base+6) [.reg (c.base+5),.reg 239,.reg 142]),
     (none,.unpack 32 [c.base+7,c.base+8] (.reg c.value)),
     (none,.alu .mov (c.base+9) [.imm 6175])]
 
@@ -73,7 +54,7 @@ def Code (c : Site) (C : List PInstr) : Prop := (C.drop c.pc).take 10 = c.code
 
 /-- The site reads no register that it writes. -/
 def Fresh (c : Site) : Prop :=
-  ∀ r ∈ [c.vote,c.value,188,190,193], r < c.base ∨ c.base+9 < r
+  ∀ r ∈ [c.vote,c.value,130,132,142,239], r < c.base ∨ c.base+9 < r
 
 instance (c : Site) : Decidable c.Fresh := by
   unfold Fresh
@@ -83,8 +64,8 @@ instance (c : Site) : Decidable c.Fresh := by
 def next (c : Site) := c.pc+10
 
 /-- The registers that the site reads. -/
-def operands (c : Site) (v : UInt64) (g k : ℕ) (x : UInt64) : SymRegs :=
-  [(c.vote,v),(190,u (255*2^g)),(188,u g),(193,u k),(c.value,x)]
+def operands (c : Site) (v : UInt64) (g k step : ℕ) (x : UInt64) : SymRegs :=
+  [(c.vote,v),(132,u (255*2^g)),(130,u g),(142,u k),(239,u step),(c.value,x)]
 
 /-- The masked ballot and its zero flag `b`. -/
 def tested (c : Site) (v : UInt64) (g : ℕ) (b : UInt64) : SymRegs :=
@@ -93,14 +74,14 @@ def tested (c : Site) (v : UInt64) (g : ℕ) (b : UInt64) : SymRegs :=
 /-- The ten registers of a site that found a winner. -/
 def found (c : Site) (v : UInt64) (g k : ℕ) (x : UInt64) : SymRegs :=
   [(c.base+9,6175),(c.base+8,u (bits x.toNat 32 32)),(c.base+7,u (bits x.toNat 0 32)),
-    (c.base+6,u (k+winner v.toNat g+1)),(c.base+5,u (k+winner v.toNat g)),
+    (c.base+6,u k),(c.base+5,u (winner v.toNat g+1)),
     (c.base+4,u (winner v.toNat g)),(c.base+3,u (g+winner v.toNat g)),
     (c.base+2,brev32 (u (masked v.toNat g))),(c.base+1,0),(c.base,u (masked v.toNat g))]
 
 /-- The registers that the three index shuffles and the round update read
 once lane `w` of the group wins. -/
 def results (c : Site) (w k : ℕ) (x : UInt64) : SymRegs :=
-  [(c.base+4,u w),(c.base+6,u (k+w+1)),
+  [(c.base+4,u w),(c.base+6,u k),
     (c.base+7,u (bits x.toNat 0 32)),(c.base+8,u (bits x.toNat 32 32)),(c.base+9,6175)]
 
 end Site
@@ -190,6 +171,12 @@ private theorem withOne {a : ℕ} {y : UInt64} (ha : look ρ a = some y) :
   rw [sources,reg ha]
   rfl
 
+private theorem three {a b c : ℕ} {x y z : UInt64} (ha : look ρ a = some x)
+    (hb : look ρ b = some y) (hc : look ρ c = some z) :
+    sources ρ [.reg a,.reg b,.reg c] = some [x,y,z] := by
+  rw [sources,reg ha,Option.bind_some,two hb hc]
+  rfl
+
 private theorem control : sources ρ [.imm 6175] = some [UInt64.ofNat 6175] := rfl
 
 /-! ## Registers that a site keeps -/
@@ -226,7 +213,7 @@ theorem found_results :
 
 /-- The first two instructions: the masked ballot and its zero flag. -/
 theorem test (code : c.Code C) (hc : (P.env t).code = C) (hw : (P.env t).window = 0)
-    (hg : g+8 ≤ 32) (h : Abs s c.pc ρ) (live : Live ρ (c.operands v g k x)) :
+    (hg : g+8 ≤ 32) (h : Abs s c.pc ρ) (live : Live ρ (c.operands v g k step x)) :
     ∃ a, Lane P t R M N s a blank ∧
       Abs a (c.pc+2) (c.tested v g (if winner v.toNat g = 8 then 1 else 0) ++ ρ) := by
   obtain ⟨hV,hm,-⟩ := live
@@ -242,7 +229,7 @@ theorem test (code : c.Code C) (hc : (P.env t).code = C) (hw : (P.env t).window 
 
 /-- A group without a vote: the lane takes the branch to `empty`. -/
 theorem skip (code : c.Code C) (hc : (P.env t).code = C) (hw : (P.env t).window = 0)
-    (hg : g+8 ≤ 32) (h : Abs s c.pc ρ) (live : Live ρ (c.operands v g k x))
+    (hg : g+8 ≤ 32) (h : Abs s c.pc ρ) (live : Live ρ (c.operands v g k step x))
     (none : winner v.toNat g = 8) :
     ∃ y, Lane P t R M N s y blank ∧ Abs y c.empty (c.tested v g 1 ++ ρ) := by
   obtain ⟨a,first,ha⟩ := test (R := R) (M := M) (N := N) code hc hw hg h live
@@ -255,14 +242,15 @@ theorem skip (code : c.Code C) (hc : (P.env t).code = C) (hw : (P.env t).window 
 /-- A group with a vote: the lane falls through the branch and prepares the
 broadcast of the winning lane. -/
 theorem pick (code : c.Code C) (fresh : c.Fresh) (hc : (P.env t).code = C)
-    (hw : (P.env t).window = 0) (hg : g+8 ≤ 32) (hk : k+8 < 2^32) (h : Abs s c.pc ρ)
-    (live : Live ρ (c.operands v g k x)) (some : winner v.toNat g < 8) :
-    ∃ y, Lane P t R M N s y blank ∧ Abs y c.next (c.found v g k x ++ ρ) := by
+    (hw : (P.env t).window = 0) (hg : g+8 ≤ 32) (hk : k+8*step < 2^32) (h : Abs s c.pc ρ)
+    (live : Live ρ (c.operands v g k step x)) (some : winner v.toNat g < 8) :
+    ∃ y, Lane P t R M N s y blank ∧ Abs y c.next (c.found v g (k+(winner v.toNat g+1)*step) x ++ ρ) := by
   have fx := fresh c.value (by simp)
-  have f188 := fresh 188 (by simp)
-  have f193 := fresh 193 (by simp)
+  have f130 := fresh 130 (by simp)
+  have f239 := fresh 239 (by simp)
+  have f142 := fresh 142 (by simp)
   obtain ⟨a,first,ha⟩ := test (R := R) (M := M) (N := N) code hc hw hg h live
-  obtain ⟨-,-,hG,hK,hX,-⟩ := live
+  obtain ⟨-,-,hG,hK,hS,hX,-⟩ := live
   rw [ite_eq_right (show ¬winner v.toNat g = 8 by omega)] at ha
   obtain ⟨b,stay,hb⟩ := fall (P := P) (t := t) (R := R) (M := M) (N := N) ha hc
     (dest := c.empty) (p := c.base+1) ((code.line (i := 2) (by decide)).trans rfl) look_head
@@ -284,18 +272,25 @@ theorem pick (code : c.Code C) (fresh : c.Fresh) (hc : (P.env t).code = C)
     (two look_head (by
       rw [look_skip (by omega),look_skip (by omega),look_skip (by omega),look_skip (by omega)]
       exact hG)) e₅
-  have e₆ : eval (.add 32) [u k,u (winner v.toNat g)] = .some (u (k+winner v.toNat g)) :=
-    congrArg _ (sumWord (by omega))
+  have e₆ : eval (.add 32) [u (winner v.toNat g),UInt64.ofNat 1] =
+      .some (u (winner v.toNat g+1)) := congrArg _ (sumWord (by omega))
   obtain ⟨i,sum,hi⟩ := aluOne (R := R) (M := M) (N := N) hf hc hw
-    ((code.line (i := 6) (by decide)).trans rfl)
-    (two (by
-      rw [look_skip (by omega),look_skip (by omega),look_skip (by omega),look_skip (by omega),
-        look_skip (by omega)]
-      exact hK) look_head) e₆
-  have e₇ : eval (.add 32) [u (k+winner v.toNat g),UInt64.ofNat 1] =
-      .some (u (k+winner v.toNat g+1)) := congrArg _ (sumWord (by omega))
+    ((code.line (i := 6) (by decide)).trans rfl) (withOne look_head) e₆
+  have lim := Nat.mul_le_mul_right step (show winner v.toNat g+1 ≤ 8 from some)
+  have e₇ : eval (.madLo 32) [u (winner v.toNat g+1),u step,u k] =
+      .some (u (k+(winner v.toNat g+1)*step)) := by
+    change Option.some (low32 (u _ * u step + u k)) = _
+    rw [← UInt64.ofNat_mul,← UInt64.ofNat_add,low32_ofNat (by omega),Nat.add_comm]
   obtain ⟨j,succ,hj⟩ := aluOne (R := R) (M := M) (N := N) hi hc hw
-    ((code.line (i := 7) (by decide)).trans rfl) (withOne look_head) e₇
+    ((code.line (i := 7) (by decide)).trans rfl)
+    (three look_head (by
+      rw [look_skip (by omega), look_skip (by omega), look_skip (by omega),
+          look_skip (by omega), look_skip (by omega), look_skip (by omega)]
+      exact hS)
+      (by
+        rw [look_skip (by omega), look_skip (by omega), look_skip (by omega),
+            look_skip (by omega), look_skip (by omega), look_skip (by omega)]
+        exact hK)) e₇
   -- the two words of the candidate and the shuffle control
   obtain ⟨l,split,hl⟩ := unpack32 (R := R) (M := M) (N := N) (x := x) hj hc
     ((code.line (i := 8) (by decide)).trans rfl) (by
@@ -314,11 +309,11 @@ the winner, the next round counter, the two words of the candidate and the
 shuffle control. Every register outside the ten written ones keeps the value
 listed before. -/
 theorem select (code : c.Code C) (fresh : c.Fresh) (hc : (P.env t).code = C)
-    (hw : (P.env t).window = 0) (hg : g+8 ≤ 32) (hk : k+8 < 2^32) (h : Abs s c.pc ρ)
-    (live : Live ρ (c.operands v g k x)) :
+    (hw : (P.env t).window = 0) (hg : g+8 ≤ 32) (hk : k+8*step < 2^32) (h : Abs s c.pc ρ)
+    (live : Live ρ (c.operands v g k step x)) :
     ∃ y σ, Lane P t R M N s y blank ∧
       Abs y (if winner v.toNat g = 8 then c.empty else c.next) σ ∧
-      (winner v.toNat g < 8 → Live σ (c.results (winner v.toNat g) k x)) ∧
+      (winner v.toNat g < 8 → Live σ (c.results (winner v.toNat g) (k+(winner v.toNat g+1)*step) x)) ∧
       ∀ r, r < c.base ∨ c.base+9 < r → look σ r = look ρ r := by
   by_cases none : winner v.toNat g = 8
   · obtain ⟨y,run,hy⟩ := skip (R := R) (M := M) (N := N) code hc hw hg h live none
@@ -330,7 +325,7 @@ theorem select (code : c.Code C) (fresh : c.Fresh) (hc : (P.env t).code = C)
       have le := winner_le v.toNat g
       omega
     obtain ⟨y,run,hy⟩ := pick (R := R) (M := M) (N := N) code fresh hc hw hg hk h live lt
-    refine ⟨y,c.found v g k x ++ ρ,run,?_,fun _ => found_results,fun r hr => found_keep hr⟩
+    refine ⟨y,c.found v g (k+(winner v.toNat g+1)*step) x ++ ρ,run,?_,fun _ => found_results,fun r hr => found_keep hr⟩
     rw [ite_eq_right none]
     exact hy
 
@@ -352,11 +347,11 @@ theorem masked_word (V : ℕ) (hg : g+8 ≤ 32) : masked (u V).toNat g = masked 
 /-- The whole site on a ballot register that holds the word of `V`. This
 covers `voteOf .ballot` of a meeting and `Lanes.ballot`. -/
 theorem select_word (V : ℕ) (code : c.Code C) (fresh : c.Fresh) (hc : (P.env t).code = C)
-    (hw : (P.env t).window = 0) (hg : g+8 ≤ 32) (hk : k+8 < 2^32) (h : Abs s c.pc ρ)
-    (live : Live ρ (c.operands (u V) g k x)) :
+    (hw : (P.env t).window = 0) (hg : g+8 ≤ 32) (hk : k+8*step < 2^32) (h : Abs s c.pc ρ)
+    (live : Live ρ (c.operands (u V) g k step x)) :
     ∃ y σ, Lane P t R M N s y blank ∧
       Abs y (if winner V g = 8 then c.empty else c.next) σ ∧
-      (winner V g < 8 → Live σ (c.results (winner V g) k x)) ∧
+      (winner V g < 8 → Live σ (c.results (winner V g) (k+(winner V g+1)*step) x)) ∧
       ∀ r, r < c.base ∨ c.base+9 < r → look σ r = look ρ r := by
   have run := select (R := R) (M := M) (N := N) code fresh hc hw hg hk h live
   rw [winner_word V hg] at run

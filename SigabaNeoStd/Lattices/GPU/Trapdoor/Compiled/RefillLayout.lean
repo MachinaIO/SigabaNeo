@@ -1,5 +1,5 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.RefillParams
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionResult
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionWorkspace
 
 /-!
 # The saved request at the workspace offsets of a profile

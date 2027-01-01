@@ -10,9 +10,9 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Wide
 # Gaussian gadget trapdoors on finite CUDA word tapes
 
 `Layout.trapGen_eq` and `Layout.output_eq` give the result on every tape.
-`Compiled.Keygen.trapdoor` composes the PTX launches for each supported
-radix and width. `Compiled.Keygen.Decoded` checks the corresponding images.
-`Compiled.Sampler.preimage` composes sampling for the binary 31-digit profile.
+`Compiled.Keygen.trapdoor` and `Compiled.Sampler.preimage` compose the PTX
+launches for each supported radix and width. `Compiled.Keygen.Decoded`
+and `Compiled.Sampler.Decoded` check the corresponding images.
 The launch contracts assume legal placement, handoff of the indicated
 bytes and a prepared key for sampling. The status controls both loops.
 `Compiled.Keygen.distribution` and `Compiled.Sampler.distribution` identify
@@ -30,7 +30,7 @@ raw matrix product to the modular NAND dot product and optional adder.
 compiled two-prime digit buffers to the 264-bit circuit registers.
 `Compiled.Sum.NormV.inner` and `Compiled.Sum.Dot.inner` connect the image
 and the two partial-sum arrays to the initial and later circuit products.
-`Compiled.Sum.DecisionFirst.fromImage` passes the 124 partials from the
+`Compiled.Sum.DecisionFirst.fromImage` passes all active partial sums from the
 first launch to the next, proves the first status and recovers the
 saved accumulator, tail and coins on a tie. `Compiled.Sum.Refill.correct`
 connects the saved state and subsequent partials to the next acceptance round.
@@ -38,6 +38,7 @@ connects the saved state and subsequent partials to the next acceptance round.
 subcircuit, including exhaustion. `Compiled.White.distribution` gives
 its exact law on a uniform byte tape. `Compiled.Gadget.correct` connects the
 residual, online digits, status and signed lower rows to the circuit.
+`Compiled.Correction.correction` covers the one- and two-prime products.
 `Compiled.Gadget.distribution` gives the exact joint law of the digit array.
 `trapdoorSample_correct` proves the Fixed circuit agrees with the key model on
 each tape. `trapdoorSample_law` also decodes the joint key distribution.

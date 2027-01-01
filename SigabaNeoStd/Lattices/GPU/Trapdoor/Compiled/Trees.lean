@@ -1,7 +1,6 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Tree
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DotKernel
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.NormVKernel
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecodeDecisionFirst
 
 /-!
 # Register maps for each reduction in the extracted PTX
@@ -55,25 +54,5 @@ theorem second (base w : ℕ) (tid a : Value) :
   exact ⟨ptx_tree_round,ptx_tree_round,ptx_tree_round,trivial⟩
 
 end NormV
-
-namespace DecisionFirst
-
-theorem first (tid a b c d : Value) :
-    Tree decision_first_kernel.body [(12,tid),(6,a),(7,b),(9,c),(14,d)] (pair 129 131 135)
-      [pair 27 17 18,
-       pair 50 39 44 (constants 23 24 26),
-       pair 70 63 67 (constants 23 24 26),
-       pair 90 86 90 (constants 23 24 26),
-       pair 109 108 112 (constants 23 24 26)] := by
-  exact ⟨ptx_tree_round,ptx_tree_round,ptx_tree_round,ptx_tree_round,ptx_tree_round,trivial⟩
-
-theorem second (tid a b c d : Value) :
-    Tree decision_first_kernel.body [(12,tid),(6,a),(7,b),(9,c),(14,d)] (pair 212 146 147)
-      [pair 150 149 150,
-       pair 173 172 176 (constants 156 157 159),
-       pair 192 194 198 (constants 156 157 159)] := by
-  exact ⟨ptx_tree_round,ptx_tree_round,ptx_tree_round,trivial⟩
-
-end DecisionFirst
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum

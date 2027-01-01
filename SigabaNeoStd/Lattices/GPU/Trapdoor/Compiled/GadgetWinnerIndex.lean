@@ -137,7 +137,7 @@ theorem index_masked (hg : g+8 ≤ 32) (hw : winner V g < 8) :
       rw [a,Bool.false_and]
     · rw [decide_eq_false (fun h => hl h.1),Bool.and_false]
 
-/-- The subtraction of instruction 402 or 2860 does not wrap and gives the winner. -/
+/-- Subtracting the group offset gives the winning lane without wrapping. -/
 theorem index_sub (hg : g+8 ≤ 32) (hw : winner V g < 8) :
     Lanes.index (masked V g) - g = winner V g := by
   rw [index_masked hg hw,Nat.add_sub_cancel_left]

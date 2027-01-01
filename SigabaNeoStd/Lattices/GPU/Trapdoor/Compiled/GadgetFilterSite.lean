@@ -2,12 +2,7 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WhiteFilterModel
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WhiteEntryRound
 
 /-!
-# The binary64 filter of gadget_kernel: sites, code and frame
-
-A round of `gadget_kernel` evaluates `Double.PTX.test` twice, once for the lift and once
-for a digit. The two copies differ in their lines and registers and in one instruction:
-the digit copy clears its outcome register again before the Taylor steps. A `Site` names
-the lines and the registers of one copy.
+# The guards and arithmetic of the gadget filter
 
 A site reads the outcome register, which holds zero, the bucket, the coin prefix and the
 two endpoint words. It writes the outcome register and the 87 registers from `base`. The
@@ -35,7 +30,7 @@ set_option maxHeartbeats 4000000
 variable {T : Type} {P : Machine T} {t : T} {R : WriteSet} {M N : Mem}
     {s : Thread} {pc pc' : ℕ} {C : List PInstr} {ρ σ τ A B : SymRegs}
 
-/-- One copy of the binary64 filter. -/
+/-- Register assignment and entry points for the binary64 filter. -/
 structure Site where
   /-- The first guard, which compares the bucket with 16. -/
   pc : ℕ
@@ -172,7 +167,7 @@ def Code (c : Site) (C : List PInstr) : Prop :=
 /-- The five registers that the site reads are distinct and lie below the registers from
 `base`. -/
 def Fresh (c : Site) : Prop :=
-  c.out < c.bucket ∧ c.bucket < c.coin ∧ c.coin < c.lo ∧ c.lo < c.hi ∧ c.hi < c.base
+  c.coin < c.bucket ∧ c.bucket < c.out ∧ c.out < c.lo ∧ c.lo < c.hi ∧ c.hi < c.base
 
 instance (c : Site) : Decidable c.Fresh := by
   unfold Fresh

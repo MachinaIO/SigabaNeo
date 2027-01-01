@@ -42,7 +42,7 @@ def single (base w : ℕ) : KDecoded :=
 
 /-- The entry of a profile that stores a low and a high part. -/
 def double (base w : ℕ) : KDecoded :=
-  { liftSplit_kernel with body := liftSplit_kernel.body.map (divide base w) }
+  { lift_split_kernel with body := lift_split_kernel.body.map (divide base w) }
 
 def kernel (base w : ℕ) : KDecoded :=
   if Lifting.components base = 1 then single base w else double base w
@@ -55,21 +55,21 @@ theorem kernel_double {base : ℕ} (w : ℕ) (h : ¬Lifting.components base = 1)
 
 theorem single_binary : single 2 31 = lift_kernel := by rfl
 
-theorem double_bytes : double 256 4 = liftSplit_kernel := by rfl
+theorem double_bytes : double 256 4 = lift_split_kernel := by rfl
 
 /-- The binary profile is the certified decoding of `generated/lift.ptx`. -/
 theorem binary : kernel 2 31 = lift_kernel :=
   (kernel_single 31 (by decide)).trans single_binary
 
 /-- The byte profile is the certified decoding of `profiles/256-4/lift.ptx`. -/
-theorem bytes : kernel 256 4 = liftSplit_kernel :=
+theorem bytes : kernel 256 4 = lift_split_kernel :=
   (kernel_double 4 (by decide)).trans double_bytes
 
 theorem binary_decoded : decodeEntry liftArt = some (kernel 2 31) :=
   binary ▸ lift_ptx_decoded
 
-theorem bytes_decoded : decodeEntry liftSplitArt = some (kernel 256 4) :=
-  bytes ▸ liftSplit_ptx_decoded
+theorem bytes_decoded : decodeEntry lift_splitArt = some (kernel 256 4) :=
+  bytes ▸ lift_split_ptx_decoded
 
 namespace Grid
 

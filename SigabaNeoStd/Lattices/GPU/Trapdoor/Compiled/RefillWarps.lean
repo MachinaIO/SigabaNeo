@@ -9,24 +9,23 @@ open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
 set_option maxRecDepth 8192
-set_option maxHeartbeats 3300000
+set_option maxHeartbeats 6500000
 
 open PtxSym.Block.Warp
 
-variable {σ : Shape} {base width : ℕ} {n : ℕ} {P : Machine (CTA n)} {c : Fin n} {w : Fin 8}
+variable {σ : Pass} {base width : ℕ} {n : ℕ} {P : Machine (CTA n)} {c : Fin n} {w : Fin 8}
   {f : Files n} {M N : Mem} {R : WriteSet} {a : UInt64} {j x : ℕ} {v : ℕ → ℤ}
-
 
 /-- The local runs before the first exchange may include the previous
 plane's register arithmetic. They read a partial but never write. -/
-def Source (σ : Shape) (P : Machine (CTA n)) (c : Fin n) (R : WriteSet) (f : Files n)
+def Source (σ : Pass) (P : Machine (CTA n)) (c : Fin n) (R : WriteSet) (f : Files n)
     (M : Mem) (a : UInt64) (j x : ℕ) (v : ℕ → ℤ) :=
   ∀ w : Fin 8, ∃ g : Files n, Block.Spec P (warpOf c w) 1 R blank ⟨f,M⟩ ⟨g,M⟩ ∧
     ∀ t, warpOf c w t → ∃ b, Lane P t R M M (g t) b blank ∧
-      Abs b (σ.pc 52) (liveAt (partials σ) (v t.2.val) (frame a j x) t.2.val)
+      Abs b (σ.pc 52) (liveAt (partials σ) (v t.2.val) (σ.frame a j x) t.2.val)
 
-def waitingWords (σ : Shape) (a : UInt64) (j x : ℕ) (v : ℕ → ℤ) (i : ℕ) :=
-  liveAt (subtotal σ) (inWarp v (i/32) (i%32)) (frame a j x) i
+def waitingWords (σ : Pass) (a : UInt64) (j x : ℕ) (v : ℕ → ℤ) (i : ℕ) :=
+  liveAt (subtotal σ) (inWarp v (i/32) (i%32)) (σ.frame a j x) i
 
 theorem Source.reduce (h : Source σ P c R f M a j x v)
     (dev : Device P (σ.kernel base width).body) (hj : j < 11) (w : Fin 8) :
@@ -35,11 +34,11 @@ theorem Source.reduce (h : Source σ P c R f M a j x v)
         Abs b (beforeStore σ j) (waitingWords σ a j x v t.2.val) := by
   obtain ⟨g,p,ready⟩ := h w
   have front : Interval P c w
-      (σ.pc 52) ((partials σ).input (lanesOf v w) (bank (frame a j x) w)) (σ.pc 154)
-      ((subtotal σ).input (Reduction.warp 5 (lanesOf v w)) (bank (frame a j x) w)) :=
+      (σ.pc 52) ((partials σ).input (lanesOf v w) (bank (σ.frame a j x) w)) (σ.pc 154)
+      ((subtotal σ).input (Reduction.warp 5 (lanesOf v w)) (bank (σ.frame a j x) w)) :=
     (first σ base width a j x w).pause (full_warp dev.geom c w) (fun t _ => dev.code t) _
   have fetch : ∀ t, warpOf c w t → ∃ b, Lane P t R M M (g t) b blank ∧
-      Holds (P.env t) b (σ.pc 52) ((partials σ).input (lanesOf v w) (bank (frame a j x) w)) := by
+      Holds (P.env t) b (σ.pc 52) ((partials σ).input (lanesOf v w) (bank (σ.frame a j x) w)) := by
     intro t ht
     obtain ⟨b,r,hb⟩ := ready t ht
     refine ⟨b,r,of_words ?_ (fits (a := partials σ) rfl _ _ _ _)⟩
@@ -68,10 +67,10 @@ theorem Source.reduce (h : Source σ P c R f M a j x v)
   exact ⟨b,link.before go,hb⟩
 
 /-- Only the first warp computes a second sum. Only its lane zero uses it. -/
-def Remaining (σ : Shape) (P : Machine (CTA n)) (c : Fin n) (w : Fin 8) (f : Files n)
+def Remaining (σ : Pass) (P : Machine (CTA n)) (c : Fin n) (w : Fin 8) (f : Files n)
     (M : Mem) (a : UInt64) (j x : ℕ) (v : ℕ → ℤ) :=
   ∀ t, warpOf c w t → ∃ b z, Lane P t blank M M (f t) b blank ∧
-    Abs b (σ.pc 232) (liveAt (result σ) z (frame a j x) t.2.val) ∧
+    Abs b (σ.pc 232) (liveAt (result σ) z (σ.frame a j x) t.2.val) ∧
       (t.2.val = 0 → z = Reduction.block v)
 
 theorem consume (dev : Device P (σ.kernel base width).body)
@@ -91,12 +90,12 @@ theorem consume (dev : Device P (σ.kernel base width).body)
     exact ⟨z,0,b,hz,fun _ => by omega⟩
   subst w
   have front : Interval P c 0
-      (σ.pc 170) ((totals σ).input (Reduction.totals v) (bank (frame a j x) 0)) (σ.pc 232)
-      ((result σ).input (Reduction.warp 3 (Reduction.totals v)) (bank (frame a j x) 0)) :=
+      (σ.pc 170) ((totals σ).input (Reduction.totals v) (bank (σ.frame a j x) 0)) (σ.pc 232)
+      ((result σ).input (Reduction.warp 3 (Reduction.totals v)) (bank (σ.frame a j x) 0)) :=
     (second σ base width a j x).pause (full_warp dev.geom c 0) (fun t _ => dev.code t) _
   have fetch : ∀ t, warpOf c 0 t → ∃ b, Lane P t (area c) M M (f t) b blank ∧
       Holds (P.env t) b (σ.pc 170)
-        ((totals σ).input (Reduction.totals v) (bank (frame a j x) 0)) := by
+        ((totals σ).input (Reduction.totals v) (bank (σ.frame a j x) 0)) := by
     intro t ht
     have hi : t.2.val < 32 := by
       have he : t.2.val / 32 = 0 := ht.2

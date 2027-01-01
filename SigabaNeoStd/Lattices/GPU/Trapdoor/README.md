@@ -28,7 +28,7 @@ uniform bits, including the unused portion of every tape.
 | --- | --- |
 | [`Layout.trapGen_eq`, `Layout.output_eq`](Layout.lean) | For each tape the key and the entire signed reply agree with [the coefficient-domain calculation](Run.lean), including failure. |
 | [`Compiled.Keygen.trapdoor`, `Compiled.Keygen.distribution`](Compiled/KeyGeneration.lean) | For every supported base and digit count, the eleven key-generation launches give the circuit's decoded key pair or failure on its tape and in distribution. |
-| [`Compiled.Sampler.preimage`, `Compiled.Sampler.distribution`](Compiled/Sampler.lean) | For base 2 with 31 digits and a prepared key, the proposal, refinement and online launches agree with the entire signed circuit reply on its tape and in distribution. |
+| [`Compiled.Sampler.preimage`, `Compiled.Sampler.distribution`](Compiled/Sampler.lean) | For every supported base and digit count with a prepared key, the proposal, refinement and online launches agree with the entire signed circuit reply on its tape and in distribution. |
 | [`trapdoorSample_correct`, `trapdoorSample_read`](Circuit/Key.lean) | The Fixed NAND key generator agrees with the model on every bit tape. Decoding recovers both keys or failure. |
 | [`trapdoorSample_distribution`, `trapdoorSample_law`](Circuit/Key.lean) | The joint circuit law agrees with the model on the raw output port and with `keyGen` on decoded keys. |
 | [`preimageSample_correct`, `preimageSample_aborted`](Circuit/Preimage.lean) | Every bit tape gives the same signed words and failure bit on a generated key and canonical target. A failed key always gives a failed response. |
@@ -157,17 +157,17 @@ and the untouched bytes outside the write set.
 | All | [subtract](Compiled/Key.lean) | Given the transform products for a successful tape, the right block equals the key circuit's bits. |
 | All | [identity](Compiled/Gram.lean) | Adding the diagonal gives the primary Gram table. |
 | All | [norm](Compiled/NormGram.lean) | After inversion of a generated key's primary Gram table, the row maximum agrees with the circuit. In-place conversion gives every coefficient needed for the auxiliary transform and preserves status. |
-| 2 / 31 | [white](Compiled/WhiteCircuit.lean) | Both ballots, the optional exact comparisons and the final status give the circuit's result on each tape. Uniform bytes induce the same law, including failure. |
-| 2 / 31 | [lift](Compiled/Products.lean) | Both residues agree with the low proposal component. |
-| 2 / 31 | [norm_v](Compiled/NormVInner.lean) | For the two image products of a generated secret and bounded proposal, the saved coefficients match the 80-bit proposal image. The 124 block sums give the initial circuit inner product after scaling. |
-| 2 / 31 | [decision_first](Compiled/DecisionImage.lean) | The 124 partials from `norm_v` give the acceptance circuit's first status. A tie preserves the three coin words and saves the accumulator and tail for the next round. |
+| All | [white](Compiled/WhiteCircuit.lean) | Both ballots, the optional exact comparisons and the final status give the circuit's result on each tape. Uniform bytes induce the same law, including failure. |
+| All | [lift](Compiled/LiftGrid.lean) | Both residues represent the signed proposal or its low and high parts. |
+| All | [norm_v](Compiled/NormVInner.lean) | The saved coefficients match the 80-bit proposal image of a generated secret and bounded proposal. Each of one or three planes has `4W` partial sums. |
+| All | [decision_first](Compiled/DecisionImage.lean) | The weighted sum of the `norm_v` planes gives the acceptance circuit's first status. A tie preserves the three coin words and saves the accumulator and tail for the next round. |
 | All | [init_digits](Compiled/Refine.lean) | A 128-bit load from each image coefficient initializes both arrays of eleven planes. The represented value agrees with the 264-bit circuit register. |
 | All | [advance](Compiled/Refine.lean) | Given the two Gram products, the eleven carry steps and two zero extensions agree with the next circuit register for any refinement round. |
 | All | [dot](Compiled/DotInner.lean) | For a saved image and a represented digit vector, the 11 columns of partial sums give the 352-bit circuit inner product after weighted reduction. |
-| 2 / 31 | [decision_refill](Compiled/RefillCircuit.lean) | Starting with the saved workspace and the next partial sums, the status and any state for a further refinement match the acceptance circuit. |
-| 2 / 31 | [gadget](Compiled/GadgetCircuit.lean) | For each coefficient, eight lanes sample 31 digits from the residual. The status, digit residues and signed lower rows agree with the circuit, including exhaustion. |
-| 256 / 4 | [combine](Compiled/Products.lean) | The low and high products merge to the cached transform. |
-| 2 / 31 | [finish](Compiled/Preimage.lean) | Given an accepted proposal and the online stage's buffers, the status and signed words agree with the sample circuit, including online exhaustion. |
+| All | [decision_refill](Compiled/RefillCircuit.lean) | Starting with the saved workspace and the next partial sums, the status and any state for a further refinement match the acceptance circuit. |
+| All | [gadget](Compiled/GadgetCircuit.lean) | For each coefficient, eight lanes sample `W` digits from the residual. The status, digit residues and signed lower rows agree with the circuit, including exhaustion. |
+| Split proposals | [combine](Compiled/CombineGrid.lean) | The low and high products merge to the cached transform at the selected shift. |
+| All | [finish](Compiled/Preimage.lean) | Given an accepted proposal and the online stage's buffers, the status and signed words agree with the sample circuit, including online exhaustion. |
 
 In `norm`, `norm_v` and `dot`, all 256 threads participate in the first five shuffle
 rounds. Eight warp leaders store their results in a shared array. After
@@ -179,8 +179,10 @@ invalid status branch. In `norm_v` and `dot`, each leader writes a partial
 sum. The interpretation of the two arrays uses `Reduction.block` in Lean.
 
 [`fromImage`](Compiled/DecisionImage.lean) assumes that the next launch
-sees the same 1984 bytes of partial sums. It derives the value of the
-accumulator from the two transform products. The [entry](Compiled/DecisionExecute.lean)
+sees the same `4W` pairs of 64-bit words for each active plane. For
+a split proposal, the three planes hold the square of the low part,
+twice the cross term and the square of the high part. The accumulator
+shifts each plane into place before the comparison. The [entry](Compiled/DecisionExecute.lean)
 checks the proposal status, compares the 192-bit coin using its prefix,
 and writes status 0, 4 or 5 for accept, retry or refine. A previous
 proposal failure leaves the heap unchanged. On a tie the next round
@@ -193,12 +195,12 @@ When no refinement is pending, the [guard](Compiled/RefillExecute.lean)
 leaves public memory unchanged.
 
 The [white grid](Compiled/WhiteGrid.lean) assigns a row of 128 draws to
-each of 1,336 warps. A [trace](Compiled/WhiteTraceRun.lean) covers up
+each of `8(136+W)` warps. A [trace](Compiled/WhiteTraceRun.lean) covers up
 to 24 ballots of each kind. One ballot ranks the lanes that need three
 more words. The next ranks the accepted lanes. On exhaustion the warp
 clears the unwritten part of the row and its leader raises the status
 word. The [observable result](Compiled/WhiteAnswer.lean) includes the
-failure flag and, on success, all 171,008 signed coordinates in physical
+failure flag and, on success, all `1024(136+W)` signed coordinates in physical
 row order.
 
 The status word in `uniform_kernel` is updated by relaxed unsigned atomic
@@ -239,8 +241,8 @@ transform and matrix product. The [catalog check](../../../../tests/GPU.lean)
 follows the definitions used in each execution statement to the decoded
 kernels, including the compiler variants. It checks their entry symbols,
 decoding theorems and PTX bytes.
-The base-256 `combine` kernel has its own entry proof. The default
-profile uses one component and never launches it.
+The `combine` template comes from the base-256 build. Its launch
+occurs only for a two-component proposal.
 
 * [Key generation](Compiled/KeyGeneration.lean) uses the four generated
   root tables in all transform launches. It computes the right block,
@@ -285,8 +287,21 @@ the eleven digit planes. The [initialization proof](Compiled/InitDigits.lean)
 handles all 31 shift counts, including windows that cross the 64-bit
 boundary. The [dot grid](Compiled/DotInner.lean) writes four partials
 per digit and plane, and their weighted reduction is the circuit register.
-The full compiled preimage sequence currently covers the default profile.
-Its finite-tape model and circuit proofs cover all supported profiles.
+
+The [preimage proof](Compiled/Sampler.lean) covers the same range of
+radices and digit counts as key generation. `Sampler.Decoded` identifies
+the thirteen common entries and the additional merge entry for a split
+proposal. `Sampler.archived` checks the default images. The
+[first decision](Compiled/DecisionKernel.lean) and
+[gadget sampler](Compiled/GadgetKernel.lean) each use one instruction
+sequence with profile-dependent immediates. The
+[refill](Compiled/RefillKernel.lean) has a shorter path at shift zero.
+The [online column proof](Compiled/GadgetColumn.lean) follows the same
+loop for redundant digits, the lift and positional digits. A signed
+[floor estimate](Compiled/GadgetRatio.lean) is within one unit and the
+[integer correction](Compiled/GadgetCorrect.lean) recovers the exact
+quotient and remainder. The [correction launches](Compiled/Correction.lean)
+use one or both primes as required by the bound on the signed output.
 
 The host control flow and failure clears are modeled in Lean. The CUDA
 compiler, C++ implementation of that control flow, runtime scheduling
@@ -404,49 +419,60 @@ also compares the selected entries byte for byte with the literals used
 by Lean and feeds them to ptxas. Use `--write-entries` to refresh those
 literals from CUDA. Rebuild the Lean proofs after any change.
 
-Use `--certify-key 3 22` to check a specific base and digit count after
-building the Lean modules. This compiles the production source and
-assembles each TrapGen entry. Lean checks a `Keygen.Decoded 3 22`
-certificate for those images. It reuses a decoding theorem for identical
-images and generates a new proof for each changed one. A compiler that
-emits an unsupported instruction sequence fails the check. The theorem
-does not assume that a particular compiler version always emits that code.
+Use `--certify-key 3 22` or `--certify-preimage 257 4` after building
+the Lean modules to check a specific radix and digit count. These
+commands compile the production source and assemble each selected entry.
+In these examples Lean checks `Keygen.Decoded 3 22` and
+`Sampler.Decoded 257 4` respectively. The checker reuses a decoding theorem
+for identical bytes and generates a new proof for each changed entry.
+The larger device-call proofs use the same parse and instruction stages
+as the archived modules. `--jobs` limits the number of Lean processes
+(default 3). Use `--jobs 1` on a machine with little free memory.
+An unsupported instruction sequence fails the check. The proof makes
+no assumption that a compiler version will always emit the same program.
 
 Add `--device --arch sm_89 --samples 3` for the CUDA builds and device tests.
 The tests use deterministic tapes and compare intermediate values,
 signed coefficients, modular equations, exhaustion, buffer reuse and
-multiple refinements. With `--device --lean`, the driver also compares
+multiple refinements. The 64/60 and 65/6 builds exercise opposite choices
+for proposal splitting and two-prime correction. The maximum base at 60
+digits also checks all 59 redundant digits. With `--device --lean`, the driver also compares
 4,488 device decisions to `Double.PTX.test`, covering all buckets, intervals
 straddling 64 and prefixes on both sides of the cutoff. The test PRNG
 is for reproducibility only.
 
 ## Timing the host API
 
-From `cuda/`, build the timing harness and run 128 calls.
+From `cuda/`, build the timing harness and run 1,024 calls.
 
 ```sh
 nvcc -std=c++17 -O3 -arch=sm_89 -lineinfo -DSIGABA_MP12_BASE=2 \
   bench_gpu.cu -o /tmp/mp12-bench
-/tmp/mp12-bench 128
+/tmp/mp12-bench 1024
 ```
 
-The following run used an RTX 4080 SUPER, driver 580.178.04 and CUDA
-13.1.80. Each process warmed up one key and one sample, then timed one
-key generation and 128 samples with that key and a resident target.
+The table gives medians over three processes on an RTX 4080 SUPER with
+driver 580.178.04 and CUDA 13.1.80. Each process warmed up one key and
+one sample, then timed one key generation and 1,024 samples with that
+key and a resident target. Only the base changed between builds.
 Wall time includes device fills, retries, tape wipes, status copies and
 event waits. The Philox fill is a test fixture. Account separately for
 the cost of a production entropy source. Pool use includes the caller's
 reusable tape, key, target, output and sampler scratch.
 
-| Base | Digits | Key (ms) | Mean sample (ms) | Proposals | Peak pool use (bytes) |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 2 | 31 | 2.0572 | 0.5580 | 133 | 161203736 |
-| 3 | 22 | 1.1532 | 0.4731 | 137 | 115227992 |
-| 256 | 4 | 0.1471 | 0.2616 | 128 | 31124440 |
+| Base | Digits | Key (ms) | Mean sample (ms) | Proposals | Refinements | Peak pool use (bytes) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 31 | 1.9255 | 0.4288 | 1087 | 1 | 161203736 |
+| 3 | 20 | 0.9157 | 0.3405 | 1072 | 0 | 105191384 |
+| 256 | 4 | 0.1315 | 0.2316 | 1031 | 0 | 31124440 |
+| 257 | 4 | 0.1324 | 0.2304 | 1031 | 0 | 31124440 |
 
-No comparison needed refinement in these timing runs. The device tests
-force a second refinement. A separate Nsight Systems trace of the base-2
-run recorded 262 four-byte device-to-host copies and 262 event waits,
-one per key, proposal or final decision. The capture contained 2110
-kernel launches including 262 test fills. It contained no device-wide or
-stream-wide synchronization calls.
+With the same inputs and flags, commit `061eb88e` took 0.5081 ms per
+sample at base 2 and 0.2404 ms at base 257. The unified loop kept the same
+proposal counts, refinement counts and peak pool usage in both comparisons.
+
+An earlier Nsight Systems trace of 128 base-2 samples recorded 262
+four-byte device-to-host copies and 262 event waits, one per key, proposal
+or final decision. The capture contained 2,110 kernel launches including
+262 test fills. It contained no device-wide or stream-wide synchronization
+calls.

@@ -1,14 +1,13 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetSample
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetReturn
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetUpdateDigit
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetSaved
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetDigitEntry
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetColumnTrace
 
 /-!
-# Descending through the digit stores
+# Execution of the positional part of a column
 
-From position i the next scalar draw supplies digit i and its cursor.
-Only the leader stores it. The lower positions never overwrite it. The
-last draw also writes the exact signed remainder at position zero.
+The descent visits successively lower rows. The induction invariant
+keeps all rows above the current position, including the redundant
+digits. A failed draw leaves those rows for the clearing loop.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Column
@@ -16,24 +15,26 @@ open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
 set_option maxRecDepth 100000
-set_option maxHeartbeats 4000000
+set_option maxHeartbeats 5000000
 
-open SigabaNeo.Lattices.Trapdoor.MP12
+open SigabaNeo.Lattices.Trapdoor.MP12 Geometric
 open Entry (Params Id coeff)
 open Octet (Complete)
 open Sampling (Draw)
-open Read (attempts)
+open RadixTrace (words)
+open Read (stop)
+open LoopState (early descending)
 
-variable {p : Params} {k c i : ℕ} {j : Job p k} {x y : ℤ} {M N : Mem}
-    {f : Tape} {a : Values}
+variable {p : Params} {k c i l r : ℕ} {j : Job p k} {x y : ℤ} {M N : Mem}
+    {f : Tape} {a : Values} {v : ZMod 2013265921} {d : LoopState} {q : Trial.Params}
 
 /-- The saved digits on the successful path. On failure the epilogue
 clears the whole column, including any prefix that was already stored. -/
 def Stored (j : Job p k) (M : Mem) (o : Option (ZV i)) :=
-  ∀ z, o = some z → ∀ r : Fin i, |z r| ≤ 1024 ∧ j.Saved M r.val (z r)
+  ∀ z, o = some z → ∀ r : Fin i, |z r| ≤ (limit p.base : ℤ) ∧ j.Saved M r.val (z r)
 
 theorem Stored.push {o : Option (ZV i)} (h : Stored j M o)
-    (hy : |y| ≤ 1024) (m : j.Saved M i y) :
+    (hy : |y| ≤ (limit p.base : ℤ)) (m : j.Saved M i y) :
     Stored j M (o.map (fun u => Fin.snoc u y)) := by
   intro z e r
   cases o with
@@ -44,86 +45,78 @@ theorem Stored.push {o : Option (ZV i)} (h : Stored j M o)
     | last => simp only [Fin.snoc_last]; exact ⟨hy,m⟩
     | cast i => simp only [Fin.snoc_castSucc]; exact h v rfl i
 
-def Finished (o : Option (ZV i)) (t : Id p) (s : Thread) :=
-  Abs s 5019 (Context.complete t 0 (if o.isNone then 1 else 0))
+def Finished {α : Type} (o : Option α) (t : Id p) (s : Thread) :=
+  Abs s 30 (Context.complete t 0 (if o.isNone then 1 else 0))
 
-private theorem enterLoop (hi : i < 30) (hx : Bounded (i+1) x) (hc : c ≤ attempts)
-    (tail : Complete j.goal M ((Draw.digit i x hi hx).Start c)) :
-    Complete j.goal M (fun t s => Abs s 2510 (Context.loop t (i+1) x c)) := by
-  have small : c+1 < 2^32 := by unfold attempts at hc; omega
-  exact tail.plain fun _ _ _ h => Context.start hi hx small h
+/-- In either kind of digit stage, store in the leader and continue
+from the same registers on all lanes. -/
+theorem write (setup : Setup p f a) (extra : Bool) (hi : i < p.width)
+    (hd : d.i < p.width) (hj : |y| ≤ (limit p.base : ℤ))
+    (idx : (if extra then Nat.clog p.base 2013265921+d.i else p.width-d.i) = i)
+    (dest : Guard.target d.i (extraCount p.base p.width) = if extra then 2673 else 2629)
+    (tail : ∀ N, Octet.Change j.goal M N (fun t => DigitStore.target t i) →
+      j.Saved N i y → (∀ u, u ≠ i → ∀ z, j.Saved M u z → j.Saved N u z) →
+      Complete j.goal N (fun t s => Abs s (if extra then 2680 else 2636) (Context.done t d y l))) :
+    Complete j.goal M (fun t s => Abs s 2618 (Context.done t d y l)) := by
+  obtain ⟨N,ch,new,old⟩ := j.store M i hi y
+  refine (tail N ch new old).before ch ?_
+  intro t s ht hs
+  have hw := setup.input.bounded.width.2
+  obtain ⟨z,b,hz⟩ := Guard.dispatch (R := j.goal.read t) (M := M) (N := N) hd hw hj hs
+  rw [dest] at hz
+  obtain ⟨u,g,hu⟩ := DigitStore.save (R := j.goal.read t) (M := M)
+    extra setup.rows setup.input.admit (j.act ht) hw hd hi idx (new t ht) hz
+  exact ⟨u,b.before g,hu⟩
 
-private theorem pair (setup : Setup p f a) (h : Inputs p M) (hy : |y| ≤ 1024)
-    (hx : Bounded 0 (Digits.remaining 2 0 x y))
-    (tail : ∀ N, Inputs p N → j.Above M N 2 →
-      Stored j N (some (Fin.snoc (fun _ : Fin 1 => Digits.remaining 2 0 x y) y)) →
-      Complete j.goal N (fun t s => Abs s 5019 (Context.complete t 0 0))) :
-    Complete j.goal M (fun t s => Abs s 4961 (Context.accepted t 0 x y c)) := by
-  obtain ⟨N,change,one,zero,keep⟩ := j.storePair M y (Digits.remaining 2 0 x y)
-  have initial : Stored j N (some (fun _ : Fin 1 => Digits.remaining 2 0 x y)) := by
-    intro z eq r
-    cases eq
-    have e : r.val = 0 := by omega
-    exact ⟨hx.last,e.symm ▸ zero⟩
-  have done := tail N (h.change change) keep (initial.push hy one)
-  exact done.before change fun t _ ht hs => Return.last setup.rows setup.input.admit
-    (j.act ht) le_rfl hy hx.last (one t ht) (zero t ht) hs
+theorem missing (ready : d.Ready p.base p.width q)
+    (done : Complete j.goal M (fun t s => Abs s 30 (Context.complete t 0 1))) :
+    Complete j.goal M (fun t s => Abs s 2618 (Context.missing t d)) :=
+  done.plain fun _ _ _ hs => Guard.missing ready.index ready.width hs
 
-theorem Descent.execute {o : Option (ZV (i+1))}
-    (tr : Descent (words f k) i c x o) (setup : Setup p f a)
-    (pos : 0 < i) (hx : Bounded i x) (hc : c ≤ attempts) (h : Inputs p M)
+theorem descent (h : Config p) {o : Option (ZV (i+1))}
+    (tr : RadixTrace.Descent h.prefixRadix (words p.base p.width f k) (stop p) i c x o)
+    (setup : Setup p f a) (hc : c ≤ stop p) (mem : Inputs p M)
     (tail : ∀ N, Inputs p N → j.Above M N (i+1) → Stored j N o →
       Complete j.goal N (Finished o)) :
-    Complete j.goal M (fun t s => Abs s 2510 (Context.loop t i x c)) := by
+    Complete j.goal M (fun t s => Abs s (Update.next i) (Context.loop t (descending p i x v) c)) := by
+  have hw := setup.input.bounded.width
   induction tr generalizing M with
-  | last => omega
-  | @failed i c x hi draw =>
-    refine enterLoop hi hx hc (draw.execute (d := .digit i x hi hx)
-      (Trial.digit_binding i hi x hx) setup.tape h ?_)
+  | @last c x range =>
+    have hx : |x| ≤ (limit p.base : ℤ) := by exact_mod_cast range
+    obtain ⟨N,ch,new,old⟩ := j.store M 0 hw.1 x
+    have keep : j.Above M N 1 := fun r hr => old r (by omega)
+    have stored : Stored j N (some (fun _ : Fin 1 => x)) := by
+      rintro _ e r
+      cases e
+      have er : r.val = 0 := by omega
+      exact ⟨hx,er.symm ▸ new⟩
+    exact (tail N (mem.change ch) keep stored).before ch fun t _ ht hs =>
+      Return.last setup.rows setup.input.admit (j.act ht) hw.1 hx (new t ht) hs
+  | @failed i c x hi bound draw =>
+    have ready := LoopState.digit (v := v) h hw.2 hi bound
+    refine Draw.execute (j := j) ⟨_,_,ready⟩ hc draw
+      (Trial.digit_binding h.prefixRadix i hi x bound) setup.tape mem ?_
     intro N hn keep
-    have done := tail N hn (Job.Above.preserves j keep _) (by rintro _ e; contradiction)
-    exact done.plain fun _ _ _ hs => Return.missing hs
-  | @more i c x y n o hi draw rest ih =>
-    have ⟨hy,hx'⟩ := digit_bound hi hx draw
-    have used := (draw.position rfl).2
-    refine enterLoop hi hx hc (draw.execute (d := .digit i x hi hx)
-      (Trial.digit_binding i hi x hx) setup.tape h ?_)
+    exact missing (j := j) ready (tail N hn (Job.Above.preserves j keep _) (by rintro _ e; contradiction))
+  | @more i c x y l o hi bound draw range rest ih =>
+    have ready := LoopState.digit (v := v) h hw.2 hi bound
+    have hy : |y| ≤ (limit p.base : ℤ) := by exact_mod_cast range
+    have size := LoopState.position h hi
+    refine Draw.execute (j := j) ⟨_,_,ready⟩ hc draw
+      (Trial.digit_binding h.prefixRadix i hi x bound) setup.tape mem ?_
     intro K hk keep
-    cases i with
-    | zero =>
-      cases rest
-      exact pair setup hk hy hx' fun N hn above saved =>
-        tail N hn ((Job.Above.preserves j keep _).trans above) saved
-    | succ i =>
-      obtain ⟨N,change,new,old⟩ := j.store K (i+1) hi y
-      have next := ih (Nat.zero_lt_succ _) hx' used (hk.change change)
-      have done : Complete j.goal N (fun t s =>
-          Abs s 2510 (Context.loop t (i+1) (Digits.remaining 2 (i+1) x y) n)) := by
-        apply next
-        intro L hl above saved
-        have unchanged := (Job.Above.preserves j keep _).trans
-          (old.trans (above.mono (Nat.le_succ _)))
-        have rows := saved.push hy (above _ le_rfl _ new)
-        have finish := tail L hl unchanged rows
-        cases o <;> exact finish
-      exact done.before change fun t _ ht hs => Return.next setup.rows setup.input.admit
-        (j.act ht) le_rfl (Nat.zero_lt_succ _) hi hy (new t ht) hs
-
-/-- A complete column from its initial lift ballot to the status branch. -/
-theorem Trace.execute {o : Option (ZV 31)} {v : ZMod 2013265921}
-    (tr : Trace (words f k) v o) (setup : Setup p f a) (h : Inputs p M)
-    (tail : ∀ N, Inputs p N → Stored j N o → Complete j.goal N (Finished o)) :
-    Complete j.goal M ((Draw.lift v).Start 0) := by
-  cases tr with
-  | failed draw =>
-    exact draw.execute (d := .lift v) (Trial.lift_binding v) setup.tape h fun _ hn _ =>
-      tail _ hn (by rintro _ e; contradiction)
-  | lifted draw rest =>
-    obtain ⟨hy,hx⟩ := lift_bound draw
-    refine draw.execute (d := .lift v) (Trial.lift_binding v) setup.tape h ?_
-    intro N hn _
-    have after := rest.execute (j := j) setup (by decide) hx (draw.position rfl).2 hn
-      (fun K hk _ => tail K hk)
-    exact after.plain fun _ _ _ hs => Return.lift hy hs
+    have idx : p.width-(p.width-(i+1)) = i+1 := by omega
+    have dest : Guard.target (p.width-(i+1)) (extraCount p.base p.width) = 2629 :=
+      ite_eq_left (LoopState.position h hi)
+    refine write (j := j) (l := l) setup false (show i+1 < p.width by omega)
+      ready.index hy idx dest ?_
+    intro N ch new old
+    have pre : j.Above M N (i+1+1) := (Job.Above.preserves j keep _).trans
+      (fun u hu => old u (by omega))
+    have out := ih (draw.position rfl).2 (hk.change ch) (fun L hl above saved => by
+      have rows := saved.push hy (above _ le_rfl _ new)
+      have done := tail L hl (pre.trans (above.mono (Nat.le_succ _))) rows
+      cases o <;> exact done)
+    exact out.plain fun _ _ _ hs => Update.digit h setup.input.bounded hi hy hs
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Column

@@ -9,17 +9,16 @@ open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
 set_option maxRecDepth 8192
-set_option maxHeartbeats 3300000
+set_option maxHeartbeats 6500000
 
 open PtxSym.Block.Warp
 
-variable {σ : Shape} {base width : ℕ} {n : ℕ} {P : Machine (CTA n)} {c : Fin n} {w : Fin 8}
+variable {σ : Pass} {base width : ℕ} {n : ℕ} {P : Machine (CTA n)} {c : Fin n} {w : Fin 8}
   {f : Files n} {M N : Mem} {R : WriteSet} {a : UInt64} {j x : ℕ} {v : ℕ → ℤ}
-
 
 /-- The store predicate is reached directly on plane zero. For later
 planes the pre-store barrier waits for every read of the old snapshot. -/
-def Before (σ : Shape) (P : Machine (CTA n)) (c : Fin n) (R : WriteSet) (f : Files n)
+def Before (σ : Pass) (P : Machine (CTA n)) (c : Fin n) (R : WriteSet) (f : Files n)
     (M : Mem) (a : UInt64) (j x : ℕ) (v : ℕ → ℤ) :=
   ∀ w : Fin 8, ∃ g : Files n, Block.Spec P (warpOf c w) 1 R blank ⟨f,M⟩ ⟨g,M⟩ ∧
     ∀ t, warpOf c w t → ∃ b, Lane P t blank M M (g t) b blank ∧
@@ -29,7 +28,7 @@ theorem Source.reuse (h : Source σ P c R f M a j x v)
     (dev : Device P (σ.kernel base width).body) (hj : j < 11) (ne : j ≠ 0) :
     ∃ g : Files n, Block.Spec P (blockOf c) 2 R blank ⟨f,M⟩ ⟨g,M⟩ ∧
       Before σ P c blank g M a j x v := by
-  shapes σ <;>
+  passes σ <;>
   · classical
     have run (w : Fin 8) : ∃ g : Files n, Block.Spec P (warpOf c w) 1 R blank ⟨f,M⟩ ⟨g,M⟩ ∧
         ∀ t, warpOf c w t → Abs (g t) (σ.pc 156) (waitingWords σ a j x v t.2.val) := by
@@ -69,7 +68,7 @@ theorem Before.publish (h : Before σ P c R f M a j x v)
     (snap : Snapshot c v N) :
     ∃ g : Files n, Block.Spec P (blockOf c) 2 R (area c) ⟨f,M⟩ ⟨g,N⟩ ∧
       ∀ t, blockOf c t → Abs (g t) (σ.pc 162) (waiting σ a j x t.2.val) := by
-  shapes σ <;>
+  passes σ <;>
   · classical
     have run (w : Fin 8) : ∃ g : Files n, Block.Spec P (warpOf c w) 1 R (slot c w) ⟨f,M⟩ ⟨g,N⟩ ∧
         ∀ t, warpOf c w t → Abs (g t) (σ.pc 161) (waiting σ a j x t.2.val) := by

@@ -177,7 +177,7 @@ def shared_ids(repo, manifest):
 
 
 def sampler_entries(manifest):
-    """All kernels used by the two default MP12 controllers, counting shared entries once."""
+    """All MP12 controller entries, including the conditional merge, counted once."""
     return {op for proof in manifest["proofs"]["shared"].values() if "compiled" in proof
             for op in proof["compiled"]["entries"]}
 
@@ -222,8 +222,7 @@ def proof_index(manifest):
             if name.endswith("_sample") or name.endswith(".coin_tile"):
                 require(proof.get("distribution") == stem + "_distribution", name)
     generated = ROOT.parent / "Trapdoor" / "cuda" / "generated"
-    # The two-component path has its own base-256 entry proof.
-    require({p.stem for p in generated.glob("*.ptx")} == sampler_entries(manifest) | {"combine"},
+    require({p.stem for p in generated.glob("*.ptx")} == sampler_entries(manifest),
             "unexpected MP12 kernel set")
 
 

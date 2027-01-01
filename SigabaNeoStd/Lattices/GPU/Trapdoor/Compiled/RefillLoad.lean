@@ -56,7 +56,7 @@ theorem Shape.Input.load (h : σ.Input base w key draw work k heap f a) (hj : j 
     let P := σ.machine base w key draw work k heap
     ∃ b, Lane P t stable M M s b blank ∧
       Abs b (σ.pc 52)
-        (liveAt (Refill.partials σ) (f.parts j t.2.val) (frame (u work.addr) j x) t.2.val) := by
+        (liveAt (Refill.partials (.refill σ)) (f.parts j t.2.val) (frame (u work.addr) j x) t.2.val) := by
   intro P
   obtain ⟨hp,hs',hw,hw'⟩ := h.sizes
   have ht : t.2.val < 256 := t.2.isLt
@@ -97,7 +97,7 @@ theorem Shape.Input.load (h : σ.Input base w key draw work k heap f a) (hj : j 
       have dev := Shape.binary.layout base w key draw work k heap
       obtain ⟨b,p,hb⟩ := straight (R := stable) (M := M) (N := M)
         hs (dev.code t) (dev.window t) 3 []
-        ((32,1)::liveAt (Refill.partials .binary) 0 (frame (u work.addr) j x) t.2.val) rfl
+        ((32,1)::liveAt (Refill.partials (.refill .binary)) 0 (frame (u work.addr) j x) t.2.val) rfl
         (Immediate.step (k := 4*w-1) (by omega) rfl rfl
           ⟨congrArg some flag,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩)
       obtain ⟨z,q,hz⟩ := taken (R := stable) (M := M) (N := M) (p := 32) (dest := 52)
@@ -109,7 +109,7 @@ theorem Shape.Input.load (h : σ.Input base w key draw work k heap f a) (hj : j 
       have dev := Shape.split.layout base w key draw work k heap
       obtain ⟨b,p,hb⟩ := straight (R := stable) (M := M) (N := M)
         hs (dev.code t) (dev.window t) 4 []
-        ((33,1)::liveAt (Refill.partials .split) 0 (frame (u work.addr) j x) t.2.val) rfl
+        ((33,1)::liveAt (Refill.partials (.refill .split)) 0 (frame (u work.addr) j x) t.2.val) rfl
         (Immediate.alu (by rw [Immediate.imm (by omega)]; rfl)
           ⟨congrArg some flag,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩)
       obtain ⟨z,q,hz⟩ := taken (R := stable) (M := M) (N := M) (p := 33) (dest := 53)
@@ -118,13 +118,12 @@ theorem Shape.Input.load (h : σ.Input base w key draw work k heap f a) (hj : j 
 
 theorem Shape.Input.firstPlane (h : σ.Input base w key draw work k heap f a) :
     let P := σ.machine base w key draw work k heap
-    Source σ P zero stable (initial P).thread P.init (u work.addr) 0 f.sum (f.parts 0) := by
+    Source (.refill σ) P zero stable (initial P).thread P.init (u work.addr) 0 f.sum (f.parts 0) := by
   intro P w
   refine ⟨_,(Segment.refl P (warpOf zero w) (initial P)).inputs (fun _ e => e.elim),?_⟩
   intro t _
   obtain ⟨s,p,hs⟩ := h.boot (N := P.init) t
   obtain ⟨b,q,hb⟩ := h.load (j := 0) (M := P.init) (by decide) (fun _ _ => rfl) t hs
   exact ⟨b,p.before q,hb⟩
-
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Refill

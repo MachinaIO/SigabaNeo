@@ -128,7 +128,7 @@ theorem wide (hc : (P.env t).code = C) (K : Code sh C) (hw : (P.env t).window = 
     rfl rfl (zeroTest hp) (by split <;> decide)
   have r := r.next fun _ hy => step hy hc hw (dst := 61)
     (ws := [2,0,if p = 0 then 1 else 0]) (v := if p = 0 then 2 else 0) (K.get rfl) rfl
-    ⟨by decide,by decide,by split <;> decide,trivial⟩ rfl rfl (pick p) (by split <;> decide)
+    ⟨by decide,by decide,by split <;> decide,trivial⟩ rfl rfl (Sum.DecisionFirst.FP.pick p) (by split <;> decide)
   obtain ⟨z,k,hz⟩ := r
   exact ⟨z,k,trim hz [(61,u (if p = 0 then 2 else 0))] ⟨rfl,trivial⟩ (by white_keep)
     (low hρ)⟩

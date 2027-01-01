@@ -1,3 +1,4 @@
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionFPRun
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetFilterSite
 
 /-!
@@ -97,7 +98,7 @@ theorem wide (K : c.Code C) (F : c.Fresh) (hc : (P.env t).code = C)
     ⟨hp.trans (by decide),by decide,trivial⟩ rfl rfl (zeroTest hp) (by split <;> decide)
   have r := r.next fun _ hy => step hy hc hw (ws := [2,0,if p = 0 then 1 else 0])
     (v := if p = 0 then 2 else 0) (K.line 85 (by decide) rfl) (by site_src)
-    ⟨by decide,by decide,by split <;> decide,trivial⟩ rfl rfl (pick p)
+    ⟨by decide,by decide,by split <;> decide,trivial⟩ rfl rfl (Sum.DecisionFirst.FP.pick p)
     (by split <;> decide)
   exact Runs.of r (by site_live) (by site_frame live)
 

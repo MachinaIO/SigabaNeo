@@ -15,24 +15,23 @@ open Lachesis Lachesis.Front Lachesis.Exec
 set_option maxRecDepth 100000
 set_option maxHeartbeats 4000000
 
-
-open LiftFix (Words word Holds Covers)
+open LiftFix (word Holds Covers)
 open Sum.DecisionFirst.FP (look_mem)
 
 variable {T : Type} {P : Machine T} {t : T} {R : WriteSet} {M N : Mem}
-    {s : Thread} {pc : ℕ} {C : List PInstr} {ρ σ : Words}
+    {s : Thread} {pc : ℕ} {C : List PInstr} {ρ σ : LiftFix.Words}
 variable {W : ℕ → Bool} {γ : SymRegs}
 
 /-- Values at an interface with the symbolic 64-bit registers. -/
-def fits : Words → Prop
+def fits : LiftFix.Words → Prop
   | [] => True
   | (_,v)::rest => v < 2^64 ∧ fits rest
 
-def reads (γ : SymRegs) : Words → Prop
+def reads (γ : SymRegs) : LiftFix.Words → Prop
   | [] => True
   | (r,v)::rest => look γ r = some (u v) ∧ reads γ rest
 
-def push : Words → SymRegs → SymRegs
+def push : LiftFix.Words → SymRegs → SymRegs
   | [], γ => γ
   | (r,v)::rest, γ => (r,u v)::push rest γ
 
@@ -85,7 +84,7 @@ theorem leave {pc' : ℕ} (r : Trace P t R M N W s pc' ρ)
   exact hs.2.2 _ _ e
 
 /-- A prefix does not change a register it does not list. -/
-theorem look_past : ∀ {σ : Words} {r : ℕ}, word σ r = none →
+theorem look_past : ∀ {σ : LiftFix.Words} {r : ℕ}, word σ r = none →
     look (push σ γ) r = look γ r
   | [], _, _ => rfl
   | (a,x)::σ, r, k => by

@@ -1,146 +1,105 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetRetrySites
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetContext
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetDraw
 
 /-!
-# The end of a ballot of `gadget_kernel` on the round contexts
+# Acceptance and retry at the end of a ballot
 
-`GadgetRetrySites` runs the branches after a ballot on an arbitrary register
-frame. This file states them on the contexts of `GadgetContext`, for the
-machine of the kernel.
-
-* `first t v old j c b` and `second t i x old j c b` are the registers at
-  instructions 2486 and 4950: the broadcast bit `b`, the cursor `c` after the
-  tie words and the winning integer `j`, in front of the context of the
-  round that started at the cursor `old`.
-* `lift` and `digit` run a ballot with an active lane. An accepted draw ends
-  on `Context.lifted` at instruction 2494 or on `Context.accepted` at
-  instruction 4961. A rejected draw ends as `liftNext` or `digitNext` say.
-* `empty₁` and `empty₂` run a ballot without an active lane from
-  instructions 2489 and 4955. The cursor advances by eight.
-* `liftNext t v c z` holds when the lane `z` starts the next lift ballot at
-  instruction 225 with the cursor `c`, or, when `c` is not below 896, leaves
-  through instruction 5019 with the failure flag set. `digitNext t i x c z`
-  is the same for a digit, with instruction 2679 and the exit at instruction
-  4961 on `Context.missing`.
-
-Every lane reads and writes no memory.
+A failed exact comparison and a silent ballot meet at instruction
+2613. Both check the size of the next complete prefix before looping.
 -/
 
-namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Tail
+namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Sampling
 open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
-open Entry (Params Id machine)
-open LiftFix (lo)
-open Read (attempts)
 
 set_option maxRecDepth 100000
-set_option maxHeartbeats 4000000
+set_option maxHeartbeats 6000000
 
-variable {p : Params} {t : Id p} {R : WriteSet} {M N : Mem} {s : Thread}
-  {i c old : ℕ} {x j : ℤ} {v : ZMod 2013265921} {b : Bool}
+open Entry (Params Id machine)
+open LiftFix (lo)
+open Hint (lo_lt)
+open Distance.Trace (enter)
+open StreamGuard (step_fit)
 
-/-- Proves a `Live` statement whose lookups all reduce. -/
-local macro "live" : tactic => `(tactic| repeat first | exact trivial | refine ⟨rfl,?_⟩)
+namespace Draw
 
-private theorem weaken {pc : ℕ} {ρ σ : SymRegs} (hs : Abs s pc ρ) (h : Live ρ σ) :
-    Abs s pc σ :=
-  hs.sub h.sub
+variable {p : Params} {t : Id p} {s : Thread} {R : WriteSet} {M N : Mem}
+  {d : Draw p} {k : ℕ} {j : ℤ} {b : Bool}
 
-/-! ## The registers at the two sites -/
+private theorem retry (hk : k ≤ Read.stop p+16)
+    (hs : Abs s 2613 (Context.ballot t d.state d.param k)) :
+    ∃ z, Lane (machine p) t R M N s z blank ∧ d.Start k t z := by
+  let W := fun i => decide (i = 2345 ∨ i = 2346 ∨ i = 236 ∨ i = 237)
+  let n := k+d.param.step
+  have size : Read.stop p ≤ 2184 := column_le p.base d.ready.width
+  have steps := d.param.steps
+  have a := enter (P := machine p) (t := t) (R := R) (M := M) (N := N)
+    (ρ := [(142,k),(239,d.param.step)]) W hs ⟨by omega,step_fit _,trivial⟩ (by live)
+  have add : (AluOp.add 32).apply [k,d.param.step] = n := Nat.mod_eq_of_lt (by omega)
+  have cmp : (AluOp.setp .lt 32 false).apply
+      [(AluOp.add 32).apply [k,d.param.step],Read.stop p+1] = before n (Read.stop p+1) := by
+    rw [add,Update.less (by omega) (by omega)]
+  have c := a.segment (Entry.code t) 4 rfl
+    (σ := [(2346,before n (Read.stop p+1)),(237,0),(236,0)])
+    ⟨_,rfl,congrArg some cmp,rfl,rfl,trivial⟩
+  have frame : ∀ e ∈ Context.ballot t d.state d.param k, W e.1 = false := by
+    simp [Context.ballot,Context.kept,Context.steady,Context.fixed,
+      Context.complete,Context.destination,Entry.initial,W]
+  unfold Start
+  by_cases h : n ≤ Read.stop p
+  · have yes : before n (Read.stop p+1) = 1 := by simp [before,Nat.lt_succ_of_le h]
+    have r := c.jump (Entry.code t) (p := 2346) (dest := 313) rfl (congrArg some yes)
+    obtain ⟨z,l,hz⟩ := r.leave ⟨pred_lt _ _,by decide,by decide,trivial⟩ hs frame
+    exact ⟨z,l,by rw [ite_eq_left h]; exact hz.sub (Live.sub (by live))⟩
+  · have no : before n (Read.stop p+1) = 0 := by simp [before,show ¬n < Read.stop p+1 by omega]
+    have r := c.fall (Entry.code t) (p := 2346) (dest := 313) rfl (congrArg some no)
+    obtain ⟨z,l,hz⟩ := r.leave ⟨pred_lt _ _,by decide,by decide,trivial⟩ hs frame
+    exact ⟨z,l,by rw [ite_eq_right h]; exact hz.sub (Live.sub (by live))⟩
 
-/-- The registers at instruction 2486: the broadcast bit, the cursor after the
-tie words and the winning integer above the context of the lift round. -/
-def first (t : Id p) (v : ZMod 2013265921) (old : ℕ) (j : ℤ) (c : ℕ) (b : Bool) : SymRegs :=
-  [(2241,u b.toNat),(193,u c),(360,u (lo j))] ++ Context.lift t v old
+theorem empty (hk : k+d.param.step ≤ Read.stop p)
+    (hs : Abs s 2612 (Context.ballot t d.state d.param k)) :
+    ∃ z, Lane (machine p) t R M N s z blank ∧ d.Start (k+8*d.param.step) t z := by
+  have size : Read.stop p ≤ 2184 := column_le p.base d.ready.width
+  have steps := d.param.steps
+  have a := enter (P := machine p) (t := t) (R := R) (M := M) (N := N)
+    (ρ := [(142,k),(253,8*d.param.step)]) (fun i => i == 142) hs
+    ⟨by omega,by omega,trivial⟩ (by live)
+  have c := a.more (Entry.code t) 1 rfl (σ := [(142,k+8*d.param.step)])
+    ⟨_,rfl,congrArg some (Nat.mod_eq_of_lt (show k+8*d.param.step < 2^32 by omega)),trivial⟩
+  have kept : Abs s 2612 (Context.kept t d.state d.param) := hs.sub (Live.sub (by live))
+  obtain ⟨y,l,hy⟩ := c.leave ⟨by omega,trivial⟩ kept
+    (fun e he => beq_eq_false_iff_ne.mpr (Context.kept_regs e he).2.2)
+  obtain ⟨z,m,hz⟩ := retry (R := R) (M := M) (N := N) (d := d) (k := k+8*d.param.step)
+    (by omega) hy
+  exact ⟨z,l.before m,hz⟩
 
-/-- The registers at instruction 4950: the broadcast bit, the cursor after the
-tie words and the winning integer above the context of the digit round. -/
-def second (t : Id p) (i : ℕ) (x : ℤ) (old : ℕ) (j : ℤ) (c : ℕ) (b : Bool) : SymRegs :=
-  [(4451,u b.toNat),(193,u c),(2568,u (lo j))] ++ Context.digit t i x old
+def Next (d : Draw p) (j : ℤ) (n : ℕ) (b : Bool) : Id p → Thread → Prop :=
+  if b then d.End (some (j,n)) else d.Start n
 
-/-! ## The outcome of a rejected or empty ballot -/
-
-/-- The lane starts the next lift ballot with the cursor `c`, or leaves with
-the failure flag set when the tape is exhausted. -/
-def liftNext (t : Id p) (v : ZMod 2013265921) (c : ℕ) (z : Thread) : Prop :=
-  if c < attempts then Abs z 225 (Context.lift t v c) else Abs z 5019 (Context.complete t 0 1)
-
-/-- The lane starts the next digit ballot with the cursor `c`, or continues
-without a digit when the tape is exhausted. -/
-def digitNext (t : Id p) (i : ℕ) (x : ℤ) (c : ℕ) (z : Thread) : Prop :=
-  if c < attempts then Abs z 2679 (Context.digit t i x c) else Abs z 4961 (Context.missing t)
-
-/-! ## The lift site -/
-
-/-- Instructions 2486 to 2493 after a lift ballot with an active lane. -/
-theorem lift (hc : c ≤ attempts) (hs : Abs s 2486 (first t v old j c b)) :
-    ∃ z, Lane (machine p) t R M N s z blank ∧
-      (if b then Abs z 2494 (Context.lifted t v j c) else liftNext t v c z) := by
+theorem receive (hk : k ≤ Read.stop p) (hs : d.Received j k b t s) :
+    ∃ z, Lane (machine p) t R M N s z blank ∧ d.Next j k b t z := by
+  let W := fun i => decide (i = 2344 ∨ i = 237 ∨ i = 236)
+  unfold Received at hs
+  have a := enter (P := machine p) (t := t) (R := R) (M := M) (N := N)
+    (ρ := [(2342,b.toNat),(453,lo j)]) W hs
+    ⟨by cases b <;> decide,lo_lt _,trivial⟩ (by live)
+  have c := a.more (Entry.code t) 3 rfl (σ := [(2344,(!b).toNat),(237,1),(236,lo j)])
+    ⟨_,rfl,by cases b <;> rfl,rfl,rfl,trivial⟩
+  have frame : ∀ e ∈ (2342,u b.toNat)::(453,u (lo j))::Context.ballot t d.state d.param k,
+      W e.1 = false := by
+    simp [Context.ballot,Context.kept,Context.steady,Context.fixed,
+      Context.complete,Context.destination,Entry.initial,W]
   cases b
-  · obtain ⟨z,run,hz⟩ := Retry.liftRetry (R := R) (M := M) (N := N) (k := c) (Entry.code t)
-      hs rfl rfl hc
-    refine ⟨z,run,?_⟩
-    simp only [Bool.false_eq_true,ite_false,liftNext]
-    by_cases lt : c < attempts
-    · rw [Retry.next_retry lt] at hz
-      rw [ite_eq_left lt]
-      exact weaken hz (by live)
-    · rw [Retry.next_exhausted (Nat.not_lt.mp lt)] at hz
-      rw [ite_eq_right lt]
-      exact weaken hz (by live)
-  · obtain ⟨z,run,hz⟩ := Retry.liftAccept (R := R) (M := M) (N := N) (Entry.code t) hs rfl
-    exact ⟨z,run,by simpa using weaken hz (σ := Context.lifted t v j c) (by live)⟩
+  · have r := c.jump (Entry.code t) (p := 2344) (dest := 2613) rfl rfl
+    obtain ⟨y,l,hy⟩ := r.leave ⟨by decide,by decide,lo_lt _,trivial⟩ hs frame
+    obtain ⟨z,m,hz⟩ := retry (R := R) (M := M) (N := N) (d := d) (k := k) (by omega)
+      (hy.sub (Live.sub (by live)))
+    exact ⟨z,l.before m,hz⟩
+  · have r := c.fall (Entry.code t) (p := 2344) (dest := 2613) rfl rfl
+    obtain ⟨y,l,hy⟩ := r.leave ⟨by decide,by decide,lo_lt _,trivial⟩ hs frame
+    obtain ⟨z,m,hz⟩ := branch (R := R) (M := M) (N := N) hy (Entry.code t)
+      (dest := 2618) (g := none) rfl rfl
+    exact ⟨z,l.before m,hz.sub (Live.sub (by live))⟩
 
-/-- Instructions 2489 to 2493 after a lift ballot without an active lane. -/
-theorem empty₁ (hc : c < attempts) (hs : Abs s 2489 (Context.lift t v c)) :
-    ∃ z, Lane (machine p) t R M N s z blank ∧ liftNext t v (c+8) z := by
-  obtain ⟨z,run,hz⟩ := Retry.liftEmpty (R := R) (M := M) (N := N) (k := c) (Entry.code t)
-    hs rfl hc
-  refine ⟨z,run,?_⟩
-  unfold liftNext
-  by_cases lt : c+8 < attempts
-  · rw [Retry.next_retry lt] at hz
-    rw [ite_eq_left lt]
-    exact weaken hz (by live)
-  · rw [Retry.next_exhausted (Nat.not_lt.mp lt)] at hz
-    rw [ite_eq_right lt]
-    exact weaken hz (by live)
+end Draw
 
-/-! ## The digit site -/
-
-/-- Instructions 4950 to 4960 after a digit ballot with an active lane. -/
-theorem digit (hc : c ≤ attempts) (hs : Abs s 4950 (second t i x old j c b)) :
-    ∃ z, Lane (machine p) t R M N s z blank ∧
-      (if b then Abs z 4961 (Context.accepted t i x j c) else digitNext t i x c z) := by
-  cases b
-  · obtain ⟨z,run,hz⟩ := Retry.digitRetry (R := R) (M := M) (N := N) (k := c)
-      (x := u (lo j)) (Entry.code t) hs rfl rfl rfl hc
-    refine ⟨z,run,?_⟩
-    simp only [Bool.false_eq_true,ite_false,digitNext]
-    by_cases lt : c < attempts
-    · rw [Retry.next_retry lt] at hz
-      rw [ite_eq_left lt]
-      exact weaken hz (by live)
-    · rw [Retry.next_exhausted (Nat.not_lt.mp lt)] at hz
-      rw [ite_eq_right lt]
-      exact weaken hz (by live)
-  · obtain ⟨z,run,hz⟩ := Retry.digitAccept (R := R) (M := M) (N := N) (x := u (lo j))
-      (Entry.code t) hs rfl rfl
-    exact ⟨z,run,by simpa using weaken hz (σ := Context.accepted t i x j c) (by live)⟩
-
-/-- Instructions 4955 to 4960 after a digit ballot without an active lane. -/
-theorem empty₂ (hc : c < attempts) (hs : Abs s 4955 (Context.digit t i x c)) :
-    ∃ z, Lane (machine p) t R M N s z blank ∧ digitNext t i x (c+8) z := by
-  obtain ⟨z,run,hz⟩ := Retry.digitEmpty (R := R) (M := M) (N := N) (k := c) (Entry.code t)
-    hs rfl hc
-  refine ⟨z,run,?_⟩
-  unfold digitNext
-  by_cases lt : c+8 < attempts
-  · rw [Retry.next_retry lt] at hz
-    rw [ite_eq_left lt]
-    exact weaken hz (by live)
-  · rw [Retry.next_exhausted (Nat.not_lt.mp lt)] at hz
-    rw [ite_eq_right lt]
-    exact weaken hz (by live)
-
-end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Tail
+end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Sampling

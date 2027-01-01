@@ -1,4 +1,6 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.ProposalForward
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.ImageProduct
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WhiteLift
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.ProposalCache
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.ProposalDecision
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.ProposalTape
 
@@ -22,132 +24,136 @@ set_option maxHeartbeats 1800000
 open Transform SigabaNeo.Lattices.Trapdoor.MP12 Profile ImageProduct
 open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
 open Compiled.Sum
-open Sum.DecisionFirst (drawStatus)
+open WorkLayout (drawStatus pitch imageIndex)
+open ProposalCache (Cached)
 
 noncomputable section
 
-variable {pub : Public 31} {t : Secret 31} {x : Generated.Coordinates 31}
-  {r : Run.Proposal 2 31} {src : White.Entry.Params} {lo hi : Buffer} {M W : Mem}
+variable {base w : ℕ} {pub : Public w} {t : Secret w} {x : Generated.Coordinates w}
+  {r : Run.Proposal base w} {src : White.Entry.Params} {lo hi : Buffer} {M W : Mem}
 
 /-- The work views that reach the norm grid after the second inverse. -/
-def Norm (t : Secret 31) (r : Run.Proposal 2 31) (x : Generated.Coordinates 31)
+def Norm (t : Secret w) (r : Run.Proposal base w) (x : Generated.Coordinates w)
     (src : White.Entry.Params) (W : Mem) (lo hi : Buffer) (M : Mem) (post : DecisionLoop.Post) : Prop :=
   ∀ (draw work : Buffer) (heap : List Alloc),
-    (NormV.launch 31 draw work heap).Admits norm_v_kernel →
-    draw.Fits heap (16*(85760+31744)) → work.Fits heap (16*(349184+124)) →
+    (NormV.launch w draw work heap).Admits (NormV.selected base w) →
+    draw.Fits heap (16*(imageIndex w+w*1024)) →
+    work.Fits heap (16*(pitch base w+4*w*DecisionFirst.count base)) →
     draw.addr%16 = 0 → draw.slot ≠ work.slot →
-    lo.Feeds M work (NormV.machine 2 31 draw work heap).init 4 31744 0 698368 →
-    hi.Feeds M work (NormV.machine 2 31 draw work heap).init 4 31744 0 1047552 →
+    lo.Feeds M work (NormV.run base w draw work heap).init 4
+      (w*Lifting.components base*1024) 0 (2*pitch base w) →
+    hi.Feeds M work (NormV.run base w draw work heap).init 4
+      (w*Lifting.components base*1024) 0 (3*pitch base w) →
     ProposalDecision.Tested t r x src W draw work heap post
 
 /-- The conjugate product reads the first 136 rows of the proposal and
-adds the last 31 rows in place. -/
-def Image (t : Secret 31) (r : Run.Proposal 2 31) (x : Generated.Coordinates 31)
+adds the last w rows in place. -/
+def Image (t : Secret w) (r : Run.Proposal base w) (x : Generated.Coordinates w)
     (src : White.Entry.Params) (W : Mem) (lo hi : Buffer) (M : Mem) (post : DecisionLoop.Post) : Prop :=
-  ∀ b : Product.Batch 31 136 1 2, b.Ready →
+  ∀ b : Product.Batch w 136 (Lifting.components base) 2, b.Ready →
     b.op = .conjugate → b.opR = .direct → b.acc = true →
     SecretWords (b.left.buf 0) b.job.prog.init mainTable t →
     SecretWords (b.left.buf 1) b.job.prog.init auxTable t →
-    lo.Feeds M (b.right.buf 0) b.job.prog.init 4 (136*1024) 0 0 →
-    hi.Feeds M (b.right.buf 1) b.job.prog.init 4 (136*1024) 0 0 →
-    lo.Feeds M (b.add.buf 0) b.job.prog.init 4 (31*1024) (136*1024) 0 →
-    hi.Feeds M (b.add.buf 1) b.job.prog.init 4 (31*1024) (136*1024) 0 →
+    lo.Feeds M (b.right.buf 0) b.job.prog.init 4 (136*Lifting.components base*1024) 0 0 →
+    hi.Feeds M (b.right.buf 1) b.job.prog.init 4 (136*Lifting.components base*1024) 0 0 →
+    lo.Feeds M (b.add.buf 0) b.job.prog.init 4 (w*Lifting.components base*1024) (136*Lifting.components base*1024) 0 →
+    hi.Feeds M (b.add.buf 1) b.job.prog.init 4 (w*Lifting.components base*1024) (136*Lifting.components base*1024) 0 →
     Maximum.Executes b.job.prog b.job.visible (fun z =>
-      ∀ n : Ntt.Pair 31, n.Ready false →
-        (b.dst.buf 0).Feeds z.mem n.lo.src (n.start false) 4 (31*1024) 0 0 →
-        (b.dst.buf 1).Feeds z.mem n.hi.src (n.start false) 4 (31*1024) 0 0 →
-        ∃ s, Result (Ntt.machine 31 2 n.packed n.heap false) s ∧
+      ∀ n : Ntt.Pair (w*Lifting.components base), n.Ready false →
+        (b.dst.buf 0).Feeds z.mem n.lo.src (n.start false) 4 (w*Lifting.components base*1024) 0 0 →
+        (b.dst.buf 1).Feeds z.mem n.hi.src (n.start false) 4 (w*Lifting.components base*1024) 0 0 →
+        ∃ s, Result (Ntt.machine (w*Lifting.components base) 2 n.packed n.heap false) s ∧
           Norm t r x src W n.lo.dst n.hi.dst s.mem post)
 
 /-- The status survives the intervening array computations. -/
-def Flag (gen : Generated 2 pub t) (r : Run.Proposal 2 31)
-    (x : Generated.Coordinates 31) (src : White.Entry.Params) (W : Mem) :=
-  (src.draw.initialized W 4 drawStatus 0 ∧ Run.white gen r.1 = some x) ∨
-  (src.draw.initialized W 4 drawStatus 1 ∧ Run.white gen r.1 = none)
+def Flag (gen : Generated base pub t) (r : Run.Proposal base w)
+    (x : Generated.Coordinates w) (src : White.Entry.Params) (W : Mem) :=
+  (src.draw.initialized W 4 (drawStatus w) 0 ∧ Run.white gen r.1 = some x) ∨
+  (src.draw.initialized W 4 (drawStatus w) 1 ∧ Run.white gen r.1 = none)
 
-theorem image (gen : Generated 2 pub t) (hp : ∀ i, |(x i : ℝ)| ≤ 8*S 2)
+theorem image (gen : Generated base pub t) (hp : ∀ i, |(x i : ℝ)| ≤ 8*S base)
     (tail : ProposalDecision.Tail src r) (flag : Flag gen r x src W)
-    (lower : Rows lo M mainTable (stored 2013265921 x))
-    (upper : Rows hi M auxTable (stored 1811939329 x))
+    (lower : Columns base w lo M mainTable x)
+    (upper : Columns base w hi M auxTable x)
     {post : DecisionLoop.Post} (consume : ∀ s, Retry.Matched (Run.proposal gen r) x s →
-      DecisionLoop.Notified 31 post s) :
+      DecisionLoop.Notified w post s) :
     Image t r x src W lo hi M post := by
   intro b ready op opR acc main aux topLo topHi addLo addHi
-  apply (ImageProduct.image b ready op opR acc main aux (lower.top topLo) (upper.top topHi)
-    (lower.bottom addLo) (upper.bottom addHi)).map
+  apply (ProposalImage.columns b ready op opR acc main aux lower upper
+    topLo topHi addLo addHi).map
   intro z inv n ok feedLo feedHi
   obtain ⟨s,done,out⟩ := inv n ok feedLo feedHi
   refine ⟨s,done,?_⟩
   intro draw work heap admit proposal target align apart first second
-  obtain ⟨f,input,products⟩ := ImageProduct.norm out admit proposal target align apart first second
+  obtain ⟨f,input,products⟩ := ImageProduct.norm out gen.digits admit proposal target align apart first second
   exact ProposalDecision.decides gen hp tail flag input products consume
 
 /-- The physical views passed to the online phase on acceptance. -/
 abbrev Continue := Buffer → Mem → Buffer → Mem → DecisionLoop.Post
 
 /-- The host retains the proposal and the cached public product. -/
-def Products (pub : Public 31) (t : Secret 31) (r : Run.Proposal 2 31)
-    (x : Generated.Coordinates 31) (src : White.Entry.Params) (W : Mem) (lo hi : Buffer) (M : Mem)
+def Products (pub : Public w) (t : Secret w) (r : Run.Proposal base w)
+    (x : Generated.Coordinates w) (src : White.Entry.Params) (W : Mem) (lo hi : Buffer) (M : Mem)
     (post : Continue) :=
-  ∀ b : Product.Vector 1 (136+31), b.Ready → b.op = .direct →
+  ∀ b : Product.Batch 1 (136+w) (Lifting.components base) 1, b.Ready →
+    b.op = .direct → b.opR = .direct → b.acc = false →
     Rows (b.left.buf 0) b.job.prog.init mainTable pub →
-    lo.Feeds M (b.right.buf 0) b.job.prog.init 4 (167*1024) 0 0 →
+    lo.Feeds M (b.right.buf 0) b.job.prog.init 4 (rows base w*1024) 0 0 →
     Maximum.Executes b.job.prog b.job.visible (fun s =>
-      b.Restore (fun dst mem => Cached dst mem pub x ∧
-        Image t r x src W lo hi M (post src.draw W dst mem)) s.mem)
+      ProposalCache.Restore base (b.dst.buf 0) s.mem (fun dst mem => Cached base dst mem pub x ∧
+        Image t r x src W lo hi M (post src.draw W dst mem)))
 
 /-- A single allocation contains the white tape followed by the
 three-word comparison coin. The latter survives until decision_first. -/
-structure Input (p : White.Entry.Params) (f : Tape) : Prop extends White.Ready p f where
-  base : p.base = 2
-  width : p.width = 31
+structure Input (b w : ℕ) (p : White.Entry.Params) (f : Tape) : Prop extends White.Ready p f where
+  base : p.base = b
+  width : p.width = w
   span : p.coins.Fits p.heap (8*(White.Entry.tapeWords p+3))
   tail : ∀ i : Fin 3, p.coins.initialized (White.Entry.machine p).init
     8 (White.Entry.tapeWords p+i.val) (f (White.Entry.tapeWords p+i.val)).val
 
 /-- One proposal in the sequence of 128, on its own subwindow of the full tape. -/
-def Executes (pub : Public 31) (t : Secret 31) (r : Run.Proposal 2 31)
+def Executes (pub : Public w) (t : Secret w) (r : Run.Proposal base w)
     (p : White.Entry.Params) (post : Continue) :=
   ∃ W : WriteSet, (∀ l, W l → White.writable p l) ∧
     Maximum.Executes (White.Entry.machine p) W (fun z =>
-      ∃ x : Generated.Coordinates 31, White.Words p.draw z.mem x ∧
-        ∀ (src dst : Buffer) (heap : List Alloc), Lift.Placement src dst heap →
-          p.draw.Feeds z.mem src ((Lift.launch src dst heap).init lift_kernel) 8 171008 0 0 →
-          ∃ y, Result ((Lift.launch src dst heap).prog lift_kernel) y ∧
-            ∀ n : Ntt.Pair (136+31), n.Ready true →
-              dst.Feeds y.mem n.lo.src (n.start true) 4 (167*1024) 0 0 →
-              dst.Feeds y.mem n.hi.src (n.start true) 4 (167*1024) 349184 0 →
-              ∃ s, Result (Ntt.machine (136+31) 2 n.packed n.heap true) s ∧
+      ∃ x : Generated.Coordinates w, White.Words p.draw z.mem x ∧
+        ∀ (src dst : Buffer) (heap : List Alloc), Lift.Grid.Placement base w src dst heap →
+          p.draw.Feeds z.mem src (Lift.Grid.machine base w src dst heap).init 8 ((136+w)*1024) 0 0 →
+          ∃ y, Result (Lift.Grid.machine base w src dst heap) y ∧
+            ∀ n : Ntt.Pair (rows base w), n.Ready true →
+              dst.Feeds y.mem n.lo.src (n.start true) 4 (rows base w*1024) 0 0 →
+              dst.Feeds y.mem n.hi.src (n.start true) 4 (rows base w*1024) (pitch base w) 0 →
+              ∃ s, Result (Ntt.machine (rows base w) 2 n.packed n.heap true) s ∧
                 Products pub t r x p z.mem n.lo.dst n.hi.dst s.mem post)
 
-theorem run (gen : Generated 2 pub t) {f : Tape} {p : White.Entry.Params}
-    (draw : Input p f)
-    (read : Layout.proposal 2 31 (f.window 0 (Layout.perturbWords 2 31)) = r)
+theorem run (gen : Generated base pub t) {f : Tape} {p : White.Entry.Params}
+    (draw : Input base w p f)
+    (read : Layout.proposal base w (f.window 0 (Layout.perturbWords base w)) = r)
     {post : Continue}
-    (consume : ∀ (x : Generated.Coordinates 31) (src : Buffer) (M : Mem),
-      White.Words src M x → ∀ (dst : Buffer) (N : Mem), Cached dst N pub x →
+    (consume : ∀ (x : Generated.Coordinates w) (src : Buffer) (M : Mem),
+      White.Words src M x → ∀ (dst : Buffer) (N : Mem), Cached base dst N pub x →
         ∀ flag, Retry.Matched (Run.proposal gen r) x flag →
-          DecisionLoop.Notified 31 (post src M dst N) flag) :
+          DecisionLoop.Notified w (post src M dst N) flag) :
     Executes pub t r p post := by
   obtain ⟨W,subset,launch⟩ := White.lift gen draw.toReady draw.base draw.width
   refine ⟨W,subset,launch.map ?_⟩
   rintro z ⟨x,hp,words,flag,lift⟩
   have tail : ProposalDecision.Tail p r := by
-    have hd := Finish.proposal_decision (p := p) (by rw [draw.base]) f
+    have hd := Finish.proposal_decision (p := p) (by rw [draw.base]; exact gen.base) f
     rw [draw.base,draw.width] at hd
     have hw := (congrArg Prod.snd read.symm).trans hd
     intro i
     rw [hw]
     exact draw.tail i
   have reported : Flag gen r x p z.mem := by
-    have hw : r.1 = White.tapes 2 31 f := (congrArg Prod.fst read.symm).trans (Finish.proposal_white 2 31 f)
+    have hw : r.1 = White.tapes base w f := (congrArg Prod.fst read.symm).trans (Finish.proposal_white base w f)
     unfold Flag
     rw [hw]
-    have hs : White.Overflow.status p = p.draw.maximum 4 drawStatus (.inl rfl) := by
+    have hs : White.Overflow.status p = p.draw.maximum 4 (drawStatus w) (.inl rfl) := by
       unfold White.Overflow.status
       congr 1
       rw [draw.width]
-      rfl
     rw [hs] at flag
     rcases flag with ⟨ok,e⟩ | ⟨bad,e⟩
     · exact .inl ⟨(Buffer.maximum_has _ _).mp ok,e⟩
@@ -157,12 +163,12 @@ theorem run (gen : Generated 2 pub t) {f : Tape} {p : White.Entry.Params}
   obtain ⟨y,result,data⟩ := lift src dst heap legal transfer
   refine ⟨y,result,?_⟩
   intro n ok lo hi
-  obtain ⟨s,done,main,aux⟩ := forward data n ok lo hi
+  obtain ⟨s,done,main,aux,cache⟩ := ProposalCache.launch data (Lifting.proposal_bound hp) n ok lo hi
   refine ⟨s,done,?_⟩
-  intro b ready op key next
-  apply (cache main b ready op key next).map
+  intro b ready op opR acc key next
+  apply (cache pub b ready op opR acc key next).map
   intro u restored
-  exact restored.map fun dst mem result =>
+  exact ProposalCache.Restore.map restored fun dst mem result =>
     ⟨result,image gen hp tail reported main aux (consume x _ _ words dst mem result)⟩
 
 end

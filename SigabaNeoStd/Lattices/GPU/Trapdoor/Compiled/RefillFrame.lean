@@ -1,9 +1,9 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Partial
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Fixed
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.RefillKernel
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionKernel
 
 /-!
-# The persistent registers across the two warp trees of decision_refill
+# The persistent registers across the two warp trees of both decision kernels
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Refill
@@ -14,7 +14,6 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 3300000
 
 open PtxSym.Block.Warp
-
 
 /-- A lane index selects the value of each register in the frame. Only
 thread zero reloads and updates the 352-bit sum. -/
@@ -31,6 +30,45 @@ def frame (a : UInt64) (j x : ℕ) : Saved :=
    (28,fun i => low32 (1024 + low32 (shrw 32 (u i) 1 &&& 2147483632))),
    (30,fun i => low32 (1024 + shl32 (u i) 4)),
    (31,fun i => shl64 (u i) 4)] ++ accumulator x
+
+/-- The two reductions only differ in the registers kept live across the trees.
+The initial pass carries the address of the high word of the current plane. -/
+inductive Pass where
+  | refill (shape : Shape)
+  | initial (count : ℕ)
+
+def Pass.pc : Pass → ℕ → ℕ
+  | .refill σ => σ.pc
+  | .initial _ => fun n => n+1
+
+def Pass.reg : Pass → ℕ → ℕ
+  | .refill σ => σ.reg
+  | .initial _ => fun r => if r = 33 ∨ r = 34 then r+10 else r+7
+
+def Pass.kernel : Pass → ℕ → ℕ → KDecoded
+  | .refill σ => σ.kernel
+  | .initial _ => DecisionFirst.kernel
+
+def sumReg (k : ℕ) := if k = 10 then 17 else 28-k
+
+def initialFrame (n : ℕ) (a : UInt64) (j x : ℕ) : Saved :=
+  [(18,u),(15,fun _ => u n),(40,fun _ => u j),(6,fun _ => 1572864),(7,fun _ => 1572896),
+   (29,fun i => low32 (u i &&& 31)),
+   (33,fun i => low32 (1024 + low32 (shrw 32 (u i) 1 &&& 2147483632))),
+   (35,fun i => low32 (1024 + shl32 (u i) 4)),
+   (39,fun i => a + u (16*i))] ++
+   (List.range 11).map fun k => (sumReg k,fun i => if i = 0 then u (Fixed.word x k) else 0)
+
+def Pass.frame : Pass → UInt64 → ℕ → ℕ → Saved
+  | .refill _ => Refill.frame
+  | .initial n => initialFrame n
+
+macro "passes " s:ident : tactic =>
+  `(tactic| (
+    rcases $s:ident with (_ | _) | n
+    on_goal 1 => (let $s : Pass := .refill .binary)
+    on_goal 2 => (let $s : Pass := .refill .split)
+    on_goal 3 => (let $s : Pass := .initial n)))
 
 def list (ρ : Saved) (i : ℕ) : SymRegs := ρ.map fun p => (p.1,p.2 i)
 
@@ -67,9 +105,9 @@ theorem reg_words {a : Stage} (ha : a.saved = []) (ρ : Saved) (w : Fin 8)
     simp [Stage.input,Stage.pack,Warp.words,bank,hh,ha,liveAt,list,lower,upper,Function.comp_def]
 
 /-- The input and output stages of the 32-lane and eight-lane reductions. -/
-def partials (σ : Shape) := pair (σ.pc 52) (σ.reg 33) (σ.reg 34)
-def subtotal (σ : Shape) := pair (σ.pc 154) (σ.reg 148) (σ.reg 152)
-def totals (σ : Shape) := pair (σ.pc 170) (σ.reg 162) (σ.reg 163)
-def result (σ : Shape) := pair (σ.pc 232) (σ.reg 159) (σ.reg 160)
+def partials (σ : Pass) := pair (σ.pc 52) (σ.reg 33) (σ.reg 34)
+def subtotal (σ : Pass) := pair (σ.pc 154) (σ.reg 148) (σ.reg 152)
+def totals (σ : Pass) := pair (σ.pc 170) (σ.reg 162) (σ.reg 163)
+def result (σ : Pass) := pair (σ.pc 232) (σ.reg 159) (σ.reg 160)
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Refill

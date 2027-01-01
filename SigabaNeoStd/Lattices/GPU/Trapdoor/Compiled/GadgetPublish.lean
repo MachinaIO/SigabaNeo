@@ -1,12 +1,13 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetJob
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetDigitGuard
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetDeparture
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Read
 
 /-!
 # Publishing the rows of one coefficient of `gadget_kernel`
 
-Every lane of a coefficient arrives at instruction 5019 with its range flag
-and its verdict. The leader then serves the 31 rows of the coefficient.
+Every lane of a coefficient arrives at instruction 30 with its range flag
+and its verdict. The leader then serves all rows of the coefficient.
 
 * After a successful draw the rows of `out->x` hold the sampled digits.
 * After a failed draw the leader reports its status and clears the rows, so
@@ -30,9 +31,9 @@ open Octet (region)
 /-- The rows of coefficient `k` after its leader has served the digits `z`:
 the residues of the digits in the work buffer and the sums of the digits with
 the perturbation in `out->x`. -/
-def Published (p : Params) (a : Values) (k : ℕ) (z : ZV 31) (N : Mem) : Prop :=
-  ∀ i : Fin 31,
-    p.work.initialized N 4 (Post.first+k+1024*i.val) (z i % 2013265921).toNat ∧
+def Published (p : Params) (a : Values) (k : ℕ) (z : ZV p.width) (N : Mem) : Prop :=
+  ∀ i : Fin p.width,
+    Post.Reduced p k N i.val (z i) ∧
     p.out.initialized N 8 (Entry.rows+k+1024*i.val)
       ((ofInt 64 (z i)+a.noise (Entry.rows+k+1024*i.val)) % 2^64)
 
@@ -55,39 +56,40 @@ private theorem Job.landed (j : Job p k) {b : Buffer} {w i v : ℕ} (M : Mem)
 
 /-- The rows of a leader before and after its output loop. The loop starts
 from a memory `K` that holds the digits `d` and the proposal. -/
-private theorem data {j : Job p k} {d : ZV 31} (setup : Setup p f a) (inputs : Inputs p M)
+private theorem data {j : Job p k} {d : ZV p.width} (setup : Setup p f a) (inputs : Inputs p M)
     (image : Published p a k d j.image) (ht : coeff t = k) (lead : lane t = 0)
-    (bound : ∀ i, -1024 ≤ d i ∧ d i ≤ 1024)
-    (words : ∀ i : Fin 31, p.out.initialized K 8 (Row.word t i.val) (ofInt 64 (d i)))
+    (bound : ∀ i, -2^63 ≤ d i ∧ d i < 2^63)
+    (words : ∀ i : Fin p.width, p.out.initialized K 8 (Row.word t i.val) (ofInt 64 (d i)))
     (same : ∀ l, (∃ i, p.draw.field 8 i l) → K l = M l) :
     Post.Data t K (j.final M) := by
   subst ht
-  refine ⟨j.separate.work_out,j.separate.work_draw,j.separate.out_draw,j.act rfl,
-    setup.input.admit,setup.work,setup.rows,setup.draw,fun i hi => ?_⟩
+  refine ⟨j.separate.out_draw,j.separate.work_out,j.separate.work_draw,j.act rfl,
+    setup.input.bounded.width.2,setup.input.admit,setup.work,setup.rows,setup.draw,fun i hi => ?_⟩
   have m := setup.noise i hi (coeff t) (j.act rfl)
-  refine ⟨d ⟨i,hi⟩,a.noise (Row.word t i),(bound _).1,(bound _).2,words ⟨i,hi⟩,
+  refine ⟨d ⟨i,hi⟩,a.noise (Row.word t i),bound ⟨i,hi⟩,words ⟨i,hi⟩,
     ⟨m.1,fun b hb => ?_⟩,?_,?_⟩
   · exact (same _ ⟨_,b,hb,rfl⟩).trans
       ((inputs _ (.inr (.inr (.inr (.inr ⟨_,b,hb,rfl⟩))))).symm.trans (m.2 b hb))
-  · exact j.landed M (image ⟨i,hi⟩).1 fun l h => ⟨t,rfl,lead,i,hi,.inl h⟩
+  · intro r hr
+    exact j.landed M ((image ⟨i,hi⟩).1 r hr) fun l h => ⟨t,rfl,lead,i,hi,.inl ⟨r,hr,h⟩⟩
   · exact j.landed M (image ⟨i,hi⟩).2 fun l h => ⟨t,rfl,lead,i,hi,.inr h⟩
 
-/-- The last paths of a coefficient. Every lane arrives at instruction 5019
+/-- The last paths of a coefficient. Every lane arrives at instruction 30
 with the range flag `c`. After a successful draw `o = some z` the rows of the
 leader hold the digits `z`. After a failed draw the leader reports
 `verdict c a.status`, clears its rows and publishes the digits zero. -/
-theorem Job.publish {j : Job p k} {o : Option (ZV 31)} {c : UInt64}
+theorem Job.publish {j : Job p k} {o : Option (ZV p.width)} {c : UInt64}
     (setup : Setup p f a) (inputs : Inputs p M)
     (image : Published p a k (o.getD 0) j.image)
-    (valid : ∀ z, o = some z → ∀ i, |z i| ≤ 1024)
-    (saved : ∀ z, o = some z → ∀ i : Fin 31, ∀ t : Id p, coeff t = k → lane t = 0 →
+    (valid : ∀ z, o = some z → ∀ i, |z i| ≤ (limit p.base : ℤ))
+    (saved : ∀ z, o = some z → ∀ i : Fin p.width, ∀ t : Id p, coeff t = k → lane t = 0 →
       p.out.initialized M 8 (Row.word t i.val) (ofInt 64 (z i)))
     (res : ∀ t, coeff t = k →
       j.result t = if lane t = 0 ∧ o.isNone then Status.verdict c a.status else 0)
     (le : ∀ t, coeff t = k → j.result t ≤ j.cap)
     (hc : o.isSome → c = 0) :
     Octet.Complete j.goal M
-      (fun t s => Abs s 5019 (Context.complete t c (if o.isNone then 1 else 0))) := by
+      (fun t s => Abs s 30 (Context.complete t c (if o.isNone then 1 else 0))) := by
   refine Octet.Complete.finish (B := Space.published) (N := j.final M)
     ⟨fun _ _ l h => .inr h,fun l n => (ite_eq_right n).symm⟩ ?_ (fun l h => ⟨h,ite_eq_left h⟩)
   intro t s ht hs
@@ -106,20 +108,20 @@ theorem Job.publish {j : Job p k} {o : Option (ZV 31)} {c : UInt64}
     cases o with
     | some z =>
       obtain rfl := hc rfl
-      have hs : Abs s 5019 (Context.complete t 0 0) := hs
+      have hs : Abs s 30 (Context.complete t 0 0) := hs
       exact Departure.success (x := ⟨fun _ => s,M⟩) setup.input.bounded setup.work_addr ro
         (Space.source lead) init hs lead
-        (data setup inputs image ht lead (fun i => abs_le.mp (valid z rfl i))
+        (data setup inputs image ht lead (fun i => Gadget.Guard.signed (valid z rfl i))
           (fun i => saved z rfl i t ht lead) (fun _ _ => rfl))
         ((res t ht).trans (ite_eq_right (by simp))) sep apart (le t ht)
     | none =>
       classical
       let K : Mem := fun l =>
         if Clear.cleared t l then p.out.image 8 (fun _ => 0) l else M l
-      have zeros : ∀ i < Row.count, p.out.initialized K 8 (Row.word t i) 0 := fun i hi =>
+      have zeros : ∀ i < p.width, p.out.initialized K 8 (Row.word t i) 0 := fun i hi =>
         Buffer.readImage (f := fun _ => 0) (i := Row.word t i) (Nat.two_pow_pos _)
           fun l h => ite_eq_left ⟨i,hi,h⟩
-      have hs : Abs s 5019 (Context.complete t c 1) := hs
+      have hs : Abs s 30 (Context.complete t c 1) := hs
       have zero : ofInt 64 (0 : ℤ) = 0 := by simp [ofInt]
       refine Departure.failure (x := ⟨fun _ => s,M⟩) (K := K) setup.input setup.work_addr
         setup.out (Nat.le_refl _) ro
@@ -127,7 +129,7 @@ theorem Job.publish {j : Job p k} {o : Option (ZV 31)} {c : UInt64}
         (fun _ l h => (inputs _ (.inr (.inr (.inr (.inl ⟨_,h⟩))))).symm) hs lead
         (data setup inputs image ht lead (fun i => ?_) (fun i => ?_) ?_) zeros
         (fun l n => ite_eq_right n) ((res t ht).trans (ite_eq_left ⟨lead,rfl⟩)) sep apart (le t ht)
-      · change -1024 ≤ (0 : ℤ) ∧ (0 : ℤ) ≤ 1024
+      · change -2^63 ≤ (0 : ℤ) ∧ (0 : ℤ) < 2^63
         omega
       · change p.out.initialized K 8 (Row.word t i.val) (ofInt 64 (0 : ℤ))
         rw [zero]

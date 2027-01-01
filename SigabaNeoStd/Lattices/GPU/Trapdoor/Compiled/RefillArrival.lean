@@ -21,7 +21,7 @@ open Cslib Cslib.Probability SigabaNeo.Lattices.Trapdoor.MP12 Profile
 open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile _root_.Matrix
 open DecisionFirst (Request statusOf combined threadZero)
 open WorkLayout (pitch imageIndex coinIndex sumIndex drawStatus)
-open Norm (rowIndex)
+open Compiled.Sum.Norm (rowIndex)
 
 set_option exponentiation.threshold 1024
 
@@ -65,16 +65,12 @@ structure Valid (b : ℕ) (t : Secret w) (p : Generated.Coordinates w) (v : ℤ)
   model : Refill.Model b t p (j+1) (frame b t p v (refining a) j) (refining a)
   small : (frame b t p v (refining a) j).sum < 2^352
 
-theorem start (gen : Generated 2 pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S 2)
-    (ht : f.total = ∑ i, (Refill.image t p i) ^ 2)
-    (hr : a.row = rowBound (flatFin (rowX t))) (tie : f.answer a = none) :
-    Valid 2 t p f.total a 0 := by
+theorem start (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b)
+    (ht : (f.total b) = ∑ i, (Refill.image t p i) ^ 2)
+    (hr : a.row = rowBound (flatFin (rowX t))) (tie : f.answer b a = none) :
+    Valid b t p (f.total b) a 0 := by
   refine ⟨Refill.Model.start gen hp ht hr (first_small tie) rfl rfl,?_⟩
-  have lt := DecisionFirst.squares_lt gen hp ht
-  have small : f.total.toNat < 2^112 := by omega
-  change f.total.toNat*2^208 < 2^352
-  calc f.total.toNat*2^208 < 2^112*2^208 := Nat.mul_lt_mul_of_pos_right small (by positivity)
-    _ ≤ 2^352 := by norm_num
+  exact DecisionFirst.scaled_lt (DecisionFirst.squares_lt gen hp ht)
 
 /-- The frame of round `j+1` carries the tile sums of its own dot launch. -/
 theorem frame_eta (b : ℕ) (t : Secret w) (p : Generated.Coordinates w) (v : ℤ) (a : Request)
@@ -101,16 +97,16 @@ def Compare (b w : ℕ) (t : Secret w) (p : Generated.Coordinates w) (v : ℤ) (
           post d.draw d.work y.mem flag))
 
 theorem compare (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b)
-    (image : Stored t p src M) (valid : Valid b t p f.total a j)
-    (resume : Resumes b t p f.total a j draw work N)
+    (image : Stored t p src M) (valid : Valid b t p (f.total b) a j)
+    (resume : Resumes b t p (f.total b) a j draw work N)
     (digits : Digits.Represents b prev K (Refill.planes b t p (j+1)) bits)
     {post : Continue}
     (consume : ∀ (x y : Buffer) (Y : Mem),
       x.initialized Y 4 (drawStatus w) (status (answers b t p f a) (j+1)) →
-      Valid b t p f.total a (j+1) →
-      (answers b t p f a (j+1) = none → Resumes b t p f.total a (j+1) x y Y) →
+      Valid b t p (f.total b) a (j+1) →
+      (answers b t p f a (j+1) = none → Resumes b t p (f.total b) a (j+1) x y Y) →
       post x y Y (status (answers b t p f a) (j+1))) :
-    Compare b w t p f.total a j src M draw work N prev K post := by
+    Compare b w t p (f.total b) a j src M draw work N prev K post := by
   intro d dot h
   have saved := resume _ _ _ _ h.flag h.coin h.sums h.bound
   obtain ⟨x,input,hx,ha⟩ :=
@@ -121,11 +117,11 @@ theorem compare (gen : Generated b pub t) (hp : ∀ i, |(p i : ℝ)| ≤ 8*S b)
   refine ⟨z,done,?_⟩
   intro carry launch
   obtain ⟨inp,mod,parts,-,-,-,-,later⟩ := next d.heap carry launch
-  rw [frame_eta b t p f.total (refining a) j] at inp mod parts later
-  obtain ⟨after,lt⟩ := later (frame b t p f.total (refining a) (j+1)) rfl rfl
+  rw [frame_eta b t p (f.total b) (refining a) j] at inp mod parts later
+  obtain ⟨after,lt⟩ := later (frame b t p (f.total b) (refining a) (j+1)) rfl rfl
   obtain ⟨eq,run⟩ := round gen hp mod inp rfl parts
-  have same : Refill.outcome b (j+1) ((frame b t p f.total (refining a) j).acc 11)
-      (frame b t p f.total (refining a) j) (refining a) = answers b t p f a (j+1) := eq
+  have same : Refill.outcome b (j+1) ((frame b t p (f.total b) (refining a) j).acc 11)
+      (frame b t p (f.total b) (refining a) j) (refining a) = answers b t p f a (j+1) := eq
   rw [same] at run
   apply run.map
   intro y reply

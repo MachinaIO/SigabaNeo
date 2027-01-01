@@ -3,13 +3,7 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.QuotientShiftSites
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.CutoffCalls
 
 /-!
-# The three compiled quotient exits in white and gadget
-
-Each certificate compares all forty-two decoded instructions of a site with the shared
-program. White runs instructions 682 to 723, gadget 946 to 987 and 3409 to 3450. A site
-loads at its first nine instructions, saturates at the next nine and packs the coins at the
-last twenty-four. The block ends at the first instruction of a cutoff call, and its final
-state is the input of that call.
+# Quotient exits in the white sampler
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Quotient.Exit
@@ -24,10 +18,6 @@ set_option maxHeartbeats 20000000
 
 theorem white_code : Code Shift.white white_kernel.body := rfl
 
-theorem gadgetA_code : Code Shift.gadgetA gadget_kernel.body := rfl
-
-theorem gadgetB_code : Code Shift.gadgetB gadget_kernel.body := rfl
-
 /-- The positions, the pointer register, the word registers from word 0 up, the coin
 registers and the first byte register of a site. -/
 def layout (c : Site) : List ℕ × ℕ × List ℕ × List ℕ × ℕ :=
@@ -36,13 +26,6 @@ def layout (c : Site) : List ℕ × ℕ × List ℕ × List ℕ × ℕ :=
 
 theorem white_layout : layout Shift.white =
     ([682,691,700,724],348,[646,645,644,643,642,641,640,639],[647,648,649],221) := rfl
-
-theorem gadgetA_layout : layout Shift.gadgetA =
-    ([946,955,964,988],569,[867,866,865,864,863,862,861,860],[868,869,870],442) := rfl
-
-theorem gadgetB_layout : layout Shift.gadgetB =
-    ([3409,3418,3427,3451],2779,[3077,3076,3075,3074,3073,3072,3071,3070],[3078,3079,3080],
-      2652) := rfl
 
 /-! ## The input of the cutoff call -/
 
@@ -63,14 +46,6 @@ theorem Output.input {f : Cutoff.Call} {b : ℕ} (h : Output c s z q x)
 
 theorem white_input (h : Output Shift.white s z q x) (hb : s.regs 256 = some bucket) :
     Cutoff.whiteCall.Input z q bucket :=
-  h.input rfl (fun i hi => by interval_cases i <;> rfl) rfl (.inl (by decide)) hb
-
-theorem gadgetA_input (h : Output Shift.gadgetA s z q x) (hb : s.regs 477 = some bucket) :
-    Cutoff.gadget0Call.Input z q bucket :=
-  h.input rfl (fun i hi => by interval_cases i <;> rfl) rfl (.inl (by decide)) hb
-
-theorem gadgetB_input (h : Output Shift.gadgetB s z q x) (hb : s.regs 2687 = some bucket) :
-    Cutoff.gadget1Call.Input z q bucket :=
   h.input rfl (fun i hi => by interval_cases i <;> rfl) rfl (.inl (by decide)) hb
 
 /-! ## White -/
@@ -99,59 +74,5 @@ theorem white_saturated (hc : (P.env t).code = white_kernel.body) (safe : s.faul
   obtain ⟨z,path,out⟩ := run_saturated (R := R) (M := M) white_code hc safe line hp room mem
     bytes hx
   exact ⟨z,path,white_input out hb,out.coins,out.frame⟩
-
-/-! ## The first gadget site -/
-
-/-- The normal exit of the first gadget site, from 946 to the cutoff call at 988. -/
-theorem gadgetA_normal (hc : (P.env t).code = gadget_kernel.body) (safe : s.fault = false)
-    (line : s.pc = 946) (hp : s.regs 569 = some l) (room : l+32 ≤ 2^64)
-    (mem : ∀ i < 8, Load (P.env t) R M (.sp .local) 4 (l+4*i) (Fixed.word q i))
-    (bytes : ∀ k < 3, ∀ j < 8, s.regs (442+(8*k+j)) = some (bits (x k) (8*j) 8))
-    (hx : ∀ k < 3, x k < 2^64) (hb : s.regs 477 = some bucket) :
-    ∃ z, Lane P t R M N s z blank ∧ Cutoff.gadget0Call.Input z q bucket ∧
-      (∀ k < 3, z.regs (868+k) = some (x k)) ∧
-      ∀ r, r < 860 ∨ 870 < r → z.regs r = s.regs r := by
-  obtain ⟨z,path,out⟩ := run_normal (N := N) gadgetA_code hc safe line hp room mem bytes hx
-  exact ⟨z,path,gadgetA_input out hb,out.coins,out.frame⟩
-
-/-- The saturated exit of the first gadget site, from 955 to the cutoff call at 988. -/
-theorem gadgetA_saturated (hc : (P.env t).code = gadget_kernel.body) (safe : s.fault = false)
-    (line : s.pc = 955) (hp : s.regs 569 = some l) (room : l+32 ≤ 2^64)
-    (mem : Store (P.env t) N (.sp .local) 4 (l+28) 64 W)
-    (bytes : ∀ k < 3, ∀ j < 8, s.regs (442+(8*k+j)) = some (bits (x k) (8*j) 8))
-    (hx : ∀ k < 3, x k < 2^64) (hb : s.regs 477 = some bucket) :
-    ∃ z, Lane P t R M N s z W ∧ Cutoff.gadget0Call.Input z (2^230) bucket ∧
-      (∀ k < 3, z.regs (868+k) = some (x k)) ∧
-      ∀ r, r < 860 ∨ 870 < r → z.regs r = s.regs r := by
-  obtain ⟨z,path,out⟩ := run_saturated (R := R) (M := M) gadgetA_code hc safe line hp room mem
-    bytes hx
-  exact ⟨z,path,gadgetA_input out hb,out.coins,out.frame⟩
-
-/-! ## The second gadget site -/
-
-/-- The normal exit of the second gadget site, from 3409 to the cutoff call at 3451. -/
-theorem gadgetB_normal (hc : (P.env t).code = gadget_kernel.body) (safe : s.fault = false)
-    (line : s.pc = 3409) (hp : s.regs 2779 = some l) (room : l+32 ≤ 2^64)
-    (mem : ∀ i < 8, Load (P.env t) R M (.sp .local) 4 (l+4*i) (Fixed.word q i))
-    (bytes : ∀ k < 3, ∀ j < 8, s.regs (2652+(8*k+j)) = some (bits (x k) (8*j) 8))
-    (hx : ∀ k < 3, x k < 2^64) (hb : s.regs 2687 = some bucket) :
-    ∃ z, Lane P t R M N s z blank ∧ Cutoff.gadget1Call.Input z q bucket ∧
-      (∀ k < 3, z.regs (3078+k) = some (x k)) ∧
-      ∀ r, r < 3070 ∨ 3080 < r → z.regs r = s.regs r := by
-  obtain ⟨z,path,out⟩ := run_normal (N := N) gadgetB_code hc safe line hp room mem bytes hx
-  exact ⟨z,path,gadgetB_input out hb,out.coins,out.frame⟩
-
-/-- The saturated exit of the second gadget site, from 3418 to the cutoff call at 3451. -/
-theorem gadgetB_saturated (hc : (P.env t).code = gadget_kernel.body) (safe : s.fault = false)
-    (line : s.pc = 3418) (hp : s.regs 2779 = some l) (room : l+32 ≤ 2^64)
-    (mem : Store (P.env t) N (.sp .local) 4 (l+28) 64 W)
-    (bytes : ∀ k < 3, ∀ j < 8, s.regs (2652+(8*k+j)) = some (bits (x k) (8*j) 8))
-    (hx : ∀ k < 3, x k < 2^64) (hb : s.regs 2687 = some bucket) :
-    ∃ z, Lane P t R M N s z W ∧ Cutoff.gadget1Call.Input z (2^230) bucket ∧
-      (∀ k < 3, z.regs (3078+k) = some (x k)) ∧
-      ∀ r, r < 3070 ∨ 3080 < r → z.regs r = s.regs r := by
-  obtain ⟨z,path,out⟩ := run_saturated (R := R) (M := M) gadgetB_code hc safe line hp room mem
-    bytes hx
-  exact ⟨z,path,gadgetB_input out hb,out.coins,out.frame⟩
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Quotient.Exit

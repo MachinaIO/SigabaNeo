@@ -41,10 +41,10 @@ theorem sources_imm {ρ : PtxSym.SymRegs} {r k : ℕ} {x : UInt64}
   rfl
 
 /-- The magnitude rounded down and scaled by `2^-(22+sh)`, in register 53. -/
-def lowWord (sh d : ℕ) : ℕ := shr (fromWord .rm d) (22+sh)
+def lowWord (sh d : ℕ) : ℕ := Double.PTX.shr (fromWord .rm d) (22+sh)
 
 /-- The magnitude rounded up and scaled by `2^-(22+sh)`, in register 55. -/
-def highWord (sh d : ℕ) : ℕ := shr (fromWord .rp d) (22+sh)
+def highWord (sh d : ℕ) : ℕ := Double.PTX.shr (fromWord .rp d) (22+sh)
 
 /-- The two endpoint words of the filter, in registers 56 and 57. -/
 def ends (sh d : ℕ) : ℕ × ℕ := Double.PTX.white d (22+sh)

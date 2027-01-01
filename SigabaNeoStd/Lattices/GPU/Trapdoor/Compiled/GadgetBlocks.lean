@@ -1,3 +1,4 @@
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetKernel
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetDistanceWords
 
 /-!
@@ -14,22 +15,33 @@ open Lachesis Lachesis.Front Lachesis.Exec
 set_option maxRecDepth 100000
 set_option maxHeartbeats 4000000
 
-open LiftFix (Words word Holds targets Yields)
+open LiftFix (word Holds targets Yields)
 
 variable {T : Type} {P : Machine T} {t : T} {R : WriteSet} {M N : Mem}
-    {s : Thread} {pc : ℕ} {C : List PInstr} {ρ σ : Words}
+    {s : Thread} {pc : ℕ} {C : List PInstr} {ρ σ : LiftFix.Words}
 variable {W : ℕ → Bool}
 
-def block (pc n : ℕ) : List PInstr := (gadget_kernel.body.drop pc).take n
-
-theorem more (r : Trace P t R M N W s pc ρ) (hc : (P.env t).code = gadget_kernel.body)
-    (n : ℕ) (wr : (targets (block pc n)).all W = true)
-    (y : Yields (block pc n) ρ σ) (len : (block pc n).length = n := by rfl) :
+/-- Slice a specialized instruction stream and execute the straight-line part. -/
+theorem segment (r : Trace P t R M N W s pc ρ) (hc : (P.env t).code = C) (n : ℕ)
+    (wr : (targets ((C.drop pc).take n)).all W = true)
+    (y : Yields ((C.drop pc).take n) ρ σ)
+    (len : ((C.drop pc).take n).length = n := by rfl) :
     Trace P t R M N W s (pc+n) σ := by
   refine r.run hc _ ?_ len wr y
   intro j hj
   have l : j < n := lt_of_lt_of_eq hj len
-  rw [← List.getElem?_eq_getElem hj,block,List.getElem?_take,ite_eq_left l,List.getElem?_drop]
+  rw [← List.getElem?_eq_getElem hj,List.getElem?_take,ite_eq_left l,List.getElem?_drop]
+
+/-- Use the template for slices that have no profile-dependent immediates.
+The equality is checked against the actual instruction stream at each use. -/
+def block (pc n : ℕ) : List PInstr := (gadget_kernel.body.drop pc).take n
+
+theorem more (r : Trace P t R M N W s pc ρ) (hc : (P.env t).code = C)
+    (n : ℕ) (wr : (targets (block pc n)).all W = true)
+    (y : Yields (block pc n) ρ σ) (len : (block pc n).length = n := by rfl)
+    (eq : (C.drop pc).take n = block pc n := by rfl) :
+    Trace P t R M N W s (pc+n) σ :=
+  r.segment hc n (eq.symm ▸ wr) (eq.symm ▸ y) (eq.symm ▸ len)
 
 theorem fall (r : Trace P t R M N W s pc ρ) (hc : (P.env t).code = C) {dest p : ℕ}
     (hi : C[pc]? = some (some (p,true),.bra dest)) (hp : word ρ p = some 0) :

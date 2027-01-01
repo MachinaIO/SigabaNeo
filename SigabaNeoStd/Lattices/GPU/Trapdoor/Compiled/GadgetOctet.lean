@@ -1,4 +1,4 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetStatus
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetStatusWord
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetShuffleSites
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetBallotSites
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.QuotientRound

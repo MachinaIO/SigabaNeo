@@ -1,19 +1,11 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.MatrixWords
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.MatrixPair
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.NttPair
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.ProposalImageColumns
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.NormVInner
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Transform.Images
 
 /-!
-# The two-limb image of a proposal under the secret key
+# From the two inverse transforms to the proposal norm grid
 
-The conjugate matrix product of the transformed secret and the upper block of the
-transformed proposal, with the lower block as the addend, followed by the inverse
-transform grid on its destination, stores both limbs of the image of the proposal.
-Both launches are the actual PTX kernels. The values of the product are derived from
-the postcondition of the matrix grid, and the words of the result are `imageLimb` in
-the physical order of the cells. The same words, seen by `norm_v_kernel` at its two
-offsets of the work area, are its input.
+Each physical cell of the inverse transforms supplies one or two pairs of
+residues. The selected norm grid takes those pairs from the work buffer.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.ImageProduct
@@ -28,144 +20,98 @@ open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile
 
 noncomputable section
 
-/-- The polynomials of the stored low component of a proposal modulo `q`, as the
-forward transforms load them. -/
-abbrev stored (q : ℕ) (p : Generated.Coordinates 31) :
-    Fin 136 ⊕ Fin 31 → Negacyclic (ZMod q) 1024 :=
-  readMod (ι := Fin 136 ⊕ Fin 31) (N := 1024) q (Lifting.storedLow 2 q p)
+open Compiled.Sum WorkLayout
 
-/-- The image limb of a physical cell is a coefficient of the restored product row. -/
-private theorem cell {q : ℕ} [Fact q.Prime] (tab : Table q) (t : Secret 31)
-    (p : Generated.Coordinates 31) (i : Fin (31*1024)) :
-    imageLimb tab t (Lifting.storedLow 2 q p) (Gates.cellOrder 31 i) =
-      ((tab.restore fun s ↦ Table.inner
-        (fun c ↦ secretSlot t tab ⟨i.val/1024,by omega⟩ c s.rev)
-        (fun c ↦ tab.transform (stored q p (.inl c)) s)
-        (tab.transform (stored q p (.inr ⟨i.val/1024,by omega⟩)) s)).coeffs
-          ⟨i.val%1024,Nat.mod_lt _ (by decide)⟩).val := by
-  simp only [imageLimb,limbAt,coeffOrder,Gates.cellOrder,Function.comp_apply,
-    Equiv.trans_apply,Equiv.symm_apply_apply,flatVec]
-  rfl
+variable {b w : ℕ} {lo hi draw work : Buffer} {M : Mem} {heap : List Alloc}
+  {t : Secret w} {p : Generated.Coordinates w}
 
-/-- An image limb is a canonical residue. -/
-private theorem limb_lt {q : ℕ} [Fact q.Prime] (tab : Table q) (t : Secret 31)
-    (v : Generated.Coordinates 31) (i) : imageLimb tab t v i < q := by
-  unfold imageLimb limbAt
-  exact ZMod.val_lt _
+/-- The canonical residues of one transformed component. -/
+def residues (b j : ℕ) (t : Secret w) (p : Generated.Coordinates w) : NormV.Data :=
+  { main := fun i => if h : i < w*1024 then
+      ((imageLimb mainTable t (part b 2013265921 j p)
+        (Gates.cellOrder w ⟨i,h⟩) : ℕ) : ZMod 2013265921) else 0
+    aux := fun i => if h : i < w*1024 then
+      ((imageLimb auxTable t (part b 1811939329 j p)
+        (Gates.cellOrder w ⟨i,h⟩) : ℕ) : ZMod 1811939329) else 0 }
 
-/-- The product grid and then the inverse transform grid store both limbs of the image
-of the proposal in the physical order of the cells. -/
-theorem image (b : Product.Batch 31 136 1 2) (h : b.Ready) (op : b.op = .conjugate)
-    (opR : b.opR = .direct) (acc : b.acc = true)
-    {t : Secret 31} {p : Generated.Coordinates 31}
-    (hT₀ : SecretWords (b.left.buf 0) b.job.prog.init mainTable t)
-    (hT₁ : SecretWords (b.left.buf 1) b.job.prog.init auxTable t)
-    (hP₀ : ∀ (i : Fin 136) (k : Fin 1024),
-      (b.right.buf 0).initialized b.job.prog.init 4 (i.val*1024+k.val)
-        (mainTable.transform (stored 2013265921 p (.inl i)) k).val)
-    (hP₁ : ∀ (i : Fin 136) (k : Fin 1024),
-      (b.right.buf 1).initialized b.job.prog.init 4 (i.val*1024+k.val)
-        (auxTable.transform (stored 1811939329 p (.inl i)) k).val)
-    (hA₀ : ∀ (j : Fin 31) (k : Fin 1024),
-      (b.add.buf 0).initialized b.job.prog.init 4 (j.val*1024+k.val)
-        (mainTable.transform (stored 2013265921 p (.inr j)) k).val)
-    (hA₁ : ∀ (j : Fin 31) (k : Fin 1024),
-      (b.add.buf 1).initialized b.job.prog.init 4 (j.val*1024+k.val)
-        (auxTable.transform (stored 1811939329 p (.inr j)) k).val) :
-    Maximum.Executes b.job.prog b.job.visible (fun z => ∀ n : Ntt.Pair 31,
-      n.Ready false →
-      (b.dst.buf 0).Feeds z.mem n.lo.src (n.start false) 4 (31*1024) 0 0 →
-      (b.dst.buf 1).Feeds z.mem n.hi.src (n.start false) 4 (31*1024) 0 0 →
-      ∃ s, Result (Ntt.machine 31 2 n.packed n.heap false) s ∧
-        ∀ i : Fin (31*1024),
-          n.lo.dst.initialized s.mem 4 i.val
-            (imageLimb mainTable t (Lifting.storedLow 2 2013265921 p) (Gates.cellOrder 31 i)) ∧
-          n.hi.dst.initialized s.mem 4 i.val
-            (imageLimb auxTable t (Lifting.storedLow 2 1811939329 p)
-              (Gates.cellOrder 31 i))) := by
-  have rev (k : Fin 1024) : k.rev.val = 1023-k.val := by rw [Fin.val_rev]; omega
-  refine (b.pair h (fun j i k => secretSlot t mainTable j i k.rev)
-    (fun j i k => secretSlot t auxTable j i k.rev)
-    (fun i _ k => mainTable.transform (stored 2013265921 p (.inl i)) k)
-    (fun i _ k => auxTable.transform (stored 1811939329 p (.inl i)) k)
-    (fun j _ k => mainTable.transform (stored 2013265921 p (.inr j)) k)
-    (fun j _ k => auxTable.transform (stored 1811939329 p (.inr j)) k)
-    (fun j i k => ?_) (fun j i k => ?_) (fun i c k => ?_) (fun i c k => ?_)
-    (fun _ j c k => ?_) (fun _ j c k => ?_)).map ?_
-  · rw [op,Product.index_conjugate,← rev]
-    exact hT₀ j i k.rev
-  · rw [op,Product.index_conjugate,← rev]
-    exact hT₁ j i k.rev
-  · rw [opR,Product.index_direct,show c.val = 0 by omega]
-    simpa using hP₀ i k
-  · rw [opR,Product.index_direct,show c.val = 0 by omega]
-    simpa using hP₁ i k
-  · rw [show c.val = 0 by omega]
-    simpa using hA₀ j k
-  · rw [show c.val = 0 by omega]
-    simpa using hA₁ j k
-  rintro z ⟨lo,hi⟩ n ready feedLo feedHi
-  simp only [acc,↓reduceIte] at lo hi
-  obtain ⟨s,run,outLo,outHi⟩ := n.inverse ready
-    (fun j k => Table.inner (fun c ↦ secretSlot t mainTable j c k.rev)
-      (fun c ↦ mainTable.transform (stored 2013265921 p (.inl c)) k)
-      (mainTable.transform (stored 2013265921 p (.inr j)) k))
-    (fun j k => Table.inner (fun c ↦ secretSlot t auxTable j c k.rev)
-      (fun c ↦ auxTable.transform (stored 1811939329 p (.inl c)) k)
-      (auxTable.transform (stored 1811939329 p (.inr j)) k))
-    (fun j k => feedLo.atZero (by have := j.isLt; have := k.isLt; omega)
-      (by simpa using lo j 0 k))
-    (fun j k => feedHi.atZero (by have := j.isLt; have := k.isLt; omega)
-      (by simpa using hi j 0 k))
-  refine ⟨s,run,fun i => ?_⟩
-  have split : i.val/1024*1024+i.val%1024 = i.val := by omega
-  have a := outLo ⟨i.val/1024,by omega⟩ ⟨i.val%1024,Nat.mod_lt _ (by decide)⟩
-  have c := outHi ⟨i.val/1024,by omega⟩ ⟨i.val%1024,Nat.mod_lt _ (by decide)⟩
-  rw [split] at a c
-  rw [cell mainTable t p i,cell auxTable t p i]
-  exact ⟨a,c⟩
+theorem main_val (j : ℕ) (i : Fin (w*1024)) : ((residues b j t p).main i.val).val =
+    imageLimb mainTable t (part b 2013265921 j p) (Gates.cellOrder w i) := by
+  simp only [residues,dite_eq_left i.isLt]
+  exact ZMod.val_cast_of_lt (ProposalImage.limb_lt _ t _ _)
 
-/-- The two limbs of the image, seen at the offsets of the work area that
-`norm_v_kernel` reads, are an input of that launch whose data are the products. No
-value is assumed beyond the words that the inverse transform grid left. -/
-theorem norm {t : Secret 31} {p : Generated.Coordinates 31} {lo hi draw work : Buffer}
-    {heap : List Alloc} {M : Mem}
-    (out : ∀ i : Fin (31*1024),
-      lo.initialized M 4 i.val
-        (imageLimb mainTable t (Lifting.storedLow 2 2013265921 p) (Gates.cellOrder 31 i)) ∧
-      hi.initialized M 4 i.val
-        (imageLimb auxTable t (Lifting.storedLow 2 1811939329 p) (Gates.cellOrder 31 i)))
-    (admit : (Sum.NormV.launch 31 draw work heap).Admits norm_v_kernel)
-    (proposal : draw.Fits heap (16*(85760+31744)))
-    (target : work.Fits heap (16*(349184+124)))
+theorem aux_val (j : ℕ) (i : Fin (w*1024)) : ((residues b j t p).aux i.val).val =
+    imageLimb auxTable t (part b 1811939329 j p) (Gates.cellOrder w i) := by
+  simp only [residues,dite_eq_left i.isLt]
+  exact ZMod.val_cast_of_lt (ProposalImage.limb_lt _ t _ _)
+
+theorem products (b : ℕ) (t : Secret w) (p : Generated.Coordinates w) :
+    NormV.Products b ⟨residues b 0 t p,residues b 1 t p⟩ t p := by
+  intro i
+  constructor
+  · change (residues b 0 t p).image i.val = _
+    rw [NormV.Data.image,main_val 0 i,aux_val 0 i,part_zero,part_zero,← firstImage_eq]
+    rfl
+  · intro hc
+    change (residues b 1 t p).image i.val = _
+    rw [NormV.Data.image,main_val 1 i,aux_val 1 i,part_one,part_one,← secondImage_eq,
+      secondImage,ite_eq_right hc]
+
+theorem norm (out : ProposalImage.Images b lo hi M t p) (hw : w ≤ 60)
+    (admit : (NormV.launch w draw work heap).Admits (NormV.selected b w))
+    (proposal : draw.Fits heap (16*(imageIndex w+w*1024)))
+    (target : work.Fits heap (16*(pitch b w+4*w*DecisionFirst.count b)))
     (aligned : draw.addr%16 = 0)
     (apart : draw.slot ≠ work.slot)
-    (feedLo : lo.Feeds M work (Sum.NormV.machine 2 31 draw work heap).init 4 31744 0 698368)
-    (feedHi : hi.Feeds M work (Sum.NormV.machine 2 31 draw work heap).init 4 31744 0 1047552) :
-    ∃ f, Sum.NormV.Input 2 31 draw work heap f ∧ f.ofProducts t p := by
-  let f : Sum.NormV.Data :=
-    { main := fun i => if h : i < 31*1024 then
-        ((imageLimb mainTable t (Lifting.storedLow 2 2013265921 p)
-          (Gates.cellOrder 31 ⟨i,h⟩) : ℕ) : ZMod 2013265921) else 0
-      aux := fun i => if h : i < 31*1024 then
-        ((imageLimb auxTable t (Lifting.storedLow 2 1811939329 p)
-          (Gates.cellOrder 31 ⟨i,h⟩) : ℕ) : ZMod 1811939329) else 0 }
-  have main (i : Fin (31*1024)) : (f.main i.val).val =
-      imageLimb mainTable t (Lifting.storedLow 2 2013265921 p) (Gates.cellOrder 31 i) := by
-    have e : f.main i.val = _ := dite_eq_left i.isLt
-    rw [e]
-    exact ZMod.val_cast_of_lt (limb_lt _ t _ _)
-  have aux (i : Fin (31*1024)) : (f.aux i.val).val =
-      imageLimb auxTable t (Lifting.storedLow 2 1811939329 p) (Gates.cellOrder 31 i) := by
-    have e : f.aux i.val = _ := dite_eq_left i.isLt
-    rw [e]
-    exact ZMod.val_cast_of_lt (limb_lt _ t _ _)
-  refine ⟨f,⟨by decide,admit,proposal,target,aligned,apart,fun i hi => ?_⟩,fun i => ⟨main i,aux i⟩⟩
-  have a := feedLo.read (i := i) hi (by simpa using (out ⟨i,hi⟩).1)
-  have c := feedHi.read (i := i) hi (by simpa using (out ⟨i,hi⟩).2)
-  rw [← main ⟨i,hi⟩,Nat.add_comm] at a
-  rw [← aux ⟨i,hi⟩,Nat.add_comm] at c
-  exact ⟨a,c⟩
+    (feedLo : lo.Feeds M work (NormV.run b w draw work heap).init 4
+      (w*Lifting.components b*1024) 0 (2*pitch b w))
+    (feedHi : hi.Feeds M work (NormV.run b w draw work heap).init 4
+      (w*Lifting.components b*1024) 0 (3*pitch b w)) :
+    ∃ d, NormV.Ready b w draw work heap d ∧ NormV.Products b d t p := by
+  have cell (i : Fin (w*1024)) (j : ℕ) (hj : j < Lifting.components b) :
+      let k := ProposalImage.slot (Lifting.components b) i j
+      work.initialized (NormV.run b w draw work heap).init 4 (k+2*pitch b w)
+        ((residues b j t p).main i.val).val ∧
+      work.initialized (NormV.run b w draw work heap).init 4 (k+3*pitch b w)
+        ((residues b j t p).aux i.val).val := by
+    let k := ProposalImage.slot (Lifting.components b) i j
+    have lt : k < w*Lifting.components b*1024 := by
+      have a : i.val/1024+1 ≤ w := by omega
+      have l := Nat.mul_le_mul_right (Lifting.components b) a
+      rw [Nat.succ_mul] at l
+      unfold k ProposalImage.slot
+      omega
+    dsimp only
+    rw [main_val j i,aux_val j i,Nat.add_comm _ (2*pitch b w),Nat.add_comm _ (3*pitch b w)]
+    exact ⟨feedLo.read lt (by rw [Nat.zero_add]; exact (out i j hj).1),
+      feedHi.read lt (by rw [Nat.zero_add]; exact (out i j hj).2)⟩
+  refine ⟨_,?_,products b t p⟩
+  unfold NormV.Ready
+  unfold NormV.run NormV.selected at cell
+  unfold NormV.selected at admit
+  by_cases hc : Lifting.components b = 1
+  · rw [ite_eq_left hc] at admit cell ⊢
+    rw [DecisionFirst.count,hc,show (2*1-1 : ℕ) = 1 by rfl,Nat.mul_one] at target
+    refine ⟨hw,admit,proposal,target,aligned,apart,fun i hi => ?_⟩
+    have q := cell ⟨i,hi⟩ 0 (components_pos b)
+    have eq : ProposalImage.slot (w := w) (Lifting.components b) ⟨i,hi⟩ 0 = i := by
+      simp only [ProposalImage.slot,hc,Nat.mul_one,Nat.add_zero]
+      omega
+    rwa [eq] at q
+  · rw [ite_eq_right hc] at admit cell ⊢
+    have two : Lifting.components b = 2 := by
+      have := components_le b
+      have := components_pos b
+      omega
+    rw [DecisionFirst.count,two,show 4*w*(2*2-1) = 12*w by omega] at target
+    refine ⟨hw,admit,proposal,target,aligned,apart,fun i hi j hj => ?_⟩
+    have q := cell ⟨i,hi⟩ j (by omega)
+    have eq : ProposalImage.slot (w := w) (Lifting.components b) ⟨i,hi⟩ j = Lift.Grid.Split.slot i j := by
+      simp only [ProposalImage.slot,two,Lift.Grid.Split.slot]
+      ring
+    rw [eq] at q
+    obtain rfl|rfl : j = 0 ∨ j = 1 := by omega
+    · exact q
+    · exact q
 
 end
 

@@ -2,14 +2,11 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Memory
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.WordSites
 
 /-!
-# The private local frames of the three scalar call sites
+# Private local frames of the scalar sampler
 
-`white_kernel` inlines the scalar sampler once and `gadget_kernel` inlines it twice. Each
-copy keeps five word arrays in a 144-byte `.local` variable of its thread: the numerator
-in words 0 to 7, the denominator in words 8 to 15, the quotient in words 16 to 23, the
-threshold in words 24 to 29 and the coin in words 30 to 35. Word `a` is the four bytes
-from `4*a`. The frame of `white_kernel` is `__local_depot1` at 786432. The two frames of
-`gadget_kernel` are `__local_depot1` at 1572864 and `__local_depot1@6` at 1835008.
+Each call keeps five word arrays in a 144-byte local variable. The numerator
+occupies words 0 to 7, the denominator words 8 to 15, the quotient words
+16 to 23, the threshold words 24 to 29 and the coin words 30 to 35.
 
 This file gives the bytes of a word of a frame of an arbitrary thread, shows that they
 belong to that thread alone, states what a memory must hold for a word or an array to be
@@ -31,10 +28,6 @@ structure Frame where
 
 /-- The frame of the scalar sampler in `white_kernel`. -/
 def white : Frame := ⟨"__local_depot1",786432⟩
-/-- The frame of the first scalar sampler in `gadget_kernel`. -/
-def gadgetA : Frame := ⟨"__local_depot1",1572864⟩
-/-- The frame of the second scalar sampler in `gadget_kernel`. -/
-def gadgetB : Frame := ⟨"__local_depot1@6",1835008⟩
 
 /-- The number of words of a frame. -/
 def words := 36
@@ -59,26 +52,6 @@ theorem white_in : white.In white_kernel := by
   refine ⟨by decide,?_⟩
   intro c t al n hn ha hu
   simp [Vars.locate,vs,white,ha,hu,show 786432+n < 786432+144 by omega]
-
-theorem gadgetA_in : gadgetA.In gadget_kernel := by
-  have vs : (gadget_kernel.vars 0).vars.filter (·.space == .local) =
-      [⟨"__local_depot1",.local,1572864,144,4,[]⟩,
-       ⟨"__local_depot1@6",.local,1835008,144,4,[]⟩] := rfl
-  refine ⟨by decide,?_⟩
-  intro c t al n hn ha hu
-  simp [Vars.locate,vs,gadgetA,ha,hu,show 1572864+n < 1572864+144 by omega]
-
-theorem gadgetB_in : gadgetB.In gadget_kernel := by
-  have vs : (gadget_kernel.vars 0).vars.filter (·.space == .local) =
-      [⟨"__local_depot1",.local,1572864,144,4,[]⟩,
-       ⟨"__local_depot1@6",.local,1835008,144,4,[]⟩] := rfl
-  refine ⟨by decide,?_⟩
-  intro c t al n hn ha hu
-  simp [Vars.locate,vs,gadgetB,ha,hu,show ¬1835008+n < 1572864+144 by omega,
-    show 1835008+n < 1835008+144 by omega]
-
-/-- The two frames of `gadget_kernel` are different variables. -/
-theorem gadget_names : gadgetA.name ≠ gadgetB.name := by decide
 
 variable {lanes x y z : ℕ} {args : List ℕ} {heap : List Alloc} {d : KDecoded}
 variable {f g : Frame} {s t : Lanes lanes x y z} {a b i j k n v w : ℕ}

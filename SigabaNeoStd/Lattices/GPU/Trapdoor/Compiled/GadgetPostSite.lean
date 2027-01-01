@@ -1,167 +1,153 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetPostAccess
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetResidueSites
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetPostSetup
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetResidue
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Immediate
 
 /-!
-# One row of the output loop of `gadget_kernel`
+# One row of the output loop
 
-An iteration of the output loop serves four rows with the same nineteen
-instructions, up to their register numbers and displacements. With the loop
-pointers at row `b+3`, the site of row `b+j` runs as follows.
-
-* It loads the digit of the row from `out->x` and reduces it modulo 2013265921.
-* It stores the residue to the work buffer.
-* It loads the digit again, loads the word of the row of the proposal, adds
-  the two and stores the sum over the digit.
-
-The site reads the digit twice from the memory before the row, the second
-time after the store of the residue, which lies in another allocation.
+The output pointer is relative to the end of the perturbation prefix.
+The work pointer is relative to the first of two scratch planes. The
+decoded displacements select the third and fourth planes of the layout.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Post
 open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
-open Sum.DecisionFirst.FP (look_mem)
 
 set_option maxRecDepth 100000
-set_option maxHeartbeats 4000000
+set_option maxHeartbeats 5000000
 
-open Entry (Params Id machine launch Active)
-variable {p : Params} {t : Id p} {s : Thread} {M N : Mem}
-  {pc a j b nw no nd x : ℕ} {d : ℤ}
+open Entry (Params Id machine launch coeff rows Active Bounded)
+open WorkLayout (pitch)
+open LiftFix (lo)
 
-/-- The nineteen instructions of the site of row `b+j` at `pc`, with the digit in
-register `a`. The displacements step back `3-j` rows from the loop pointers. -/
-structure Code (pc a j : ℕ) : Prop where
-  digit : gadget_kernel.body[pc]? = some (none,.ld .weak (.sp .global) 8 [a]
-    (.disp 4528 64 (-((8192*(3-j) : ℕ) : ℤ))))
-  reduce : Residue.Code gadget_kernel.body (pc+1) a
-  residue : gadget_kernel.body[pc+14]? = some (none,.st .weak (.sp .global) 4
-    (.disp 4527 64 (-((4096*(3-j) : ℕ) : ℤ))) [.reg (a+13)])
-  again : gadget_kernel.body[pc+15]? = some (none,.ld .weak (.sp .global) 8 [a+14]
-    (.disp 4528 64 (-((8192*(3-j) : ℕ) : ℤ))))
-  noise : gadget_kernel.body[pc+16]? = some (none,.ld .weak (.sp .global) 8 [a+15]
-    (.disp 4523 64 (-((8192*(3-j) : ℕ) : ℤ))))
-  sum : gadget_kernel.body[pc+17]? = some (none,.alu (.add 64) (a+16) [.reg (a+14),.reg (a+15)])
-  result : gadget_kernel.body[pc+18]? = some (none,.st .weak (.sp .global) 8
-    (.disp 4528 64 (-((8192*(3-j) : ℕ) : ℤ))) [.reg (a+16)])
+variable {p : Params} {t : Id p} {s z : Thread} {ρ : SymRegs} {R W : WriteSet}
+    {M N : Mem} {i x : ℕ} {d : ℤ}
 
-/-- Bytes that the site of row `i` reads: its words of `out->x` and of the proposal. -/
-def reads (t : Id p) (i : ℕ) : WriteSet :=
-  fun l => p.out.field 8 (Row.word t i) l ∨ p.draw.field 8 (Row.word t i) l
+open Distance.Trace (enter)
+open WorkLayout (pitch_le)
+open Recovery (corrections)
 
-/-- Bytes that the site of row `i` writes: its residue and its word of `out->x`. -/
-def writes (t : Id p) (i : ℕ) : WriteSet :=
-  fun l => p.work.field 4 (residue t i) l ∨ p.out.field 8 (Row.word t i) l
+/-- The array of work cells produced for digit d. -/
+def Reduced (p : Params) (k : ℕ) (N : Mem) (i : ℕ) (d : ℤ) :=
+  ∀ j < corrections p.base p.width, p.work.initialized N 4 (index p k i j)
+    (d % Roots.modulus (decide (j = 1))).toNat
 
-/-- The loop pointers list only registers 4523 to 4529. -/
-theorem pointers_le {r : ℕ} {v : UInt64} (h : look (pointers t b) r = some v) : r ≤ 4529 := by
-  obtain ⟨c,hc,rfl⟩ := look_mem h
-  simp only [pointers,List.mem_cons,List.not_mem_nil,or_false] at hc
-  rcases hc with rfl | rfl | rfl | rfl <;> exact Nat.le_of_ble_eq_true rfl
+structure Data (t : Id p) (M N : Mem) : Prop where
+  apart : p.out.slot ≠ p.draw.slot
+  apart_out : p.work.slot ≠ p.out.slot
+  apart_draw : p.work.slot ≠ p.draw.slot
+  act : Active t
+  width : p.width ≤ 60
+  admit : (launch p).Admits (kernel p.base p.width)
+  work : p.work.Fits p.heap (span p)
+  out : p.out.Fits p.heap (Row.span p.width)
+  draw : p.draw.Fits p.heap (Row.span p.width)
+  rows : ∀ i < p.width, ∃ (d : ℤ) (x : ℕ), (-2^63 ≤ d ∧ d < 2^63) ∧
+    p.out.initialized M 8 (Row.word t i) (lo d) ∧
+    p.draw.initialized M 8 (Row.word t i) x ∧ Reduced p (coeff t) N i d ∧
+    p.out.initialized N 8 (Row.word t i) ((lo d+x) % 2^64)
 
-theorem word_back (t : Id p) (hj : j ≤ 3) :
-    8*Row.word t (b+3) = 8*Row.word t (b+j)+8192*(3-j) := by
-  unfold Row.word
+def outBase (t : Id p) (i : ℕ) := addPtr p.out.addr (8*(coeff t+1024*i))
+def workBase (t : Id p) (i : ℕ) := addPtr p.work.addr (4*(coeff t+1024*i))
+
+def loaded (t : Id p) (i : ℕ) (d : ℤ) (x : ℕ) : SymRegs :=
+  (76,u (lo d))::(75,u x)::(72,outBase t i)::pointers t i
+
+def planes (t : Id p) (i : ℕ) (d : ℤ) (x : ℕ) : SymRegs :=
+  (93,workBase t i+u (8*pitch p.base p.width))::(92,workBase t i)::loaded t i d x
+
+theorem index_lt (a : Active t) (h : i < p.width) (hw : p.width ≤ 60) :
+    Row.word t i < 2^32 := by
+  unfold Active Entry.degree at a
+  unfold Row.word rows
   omega
 
-theorem residue_back (t : Id p) (hj : j ≤ 3) :
-    4*residue t (b+3) = 4*residue t (b+j)+4096*(3-j) := by
-  unfold residue
+theorem out_address (t : Id p) (i : ℕ) :
+    off (outBase t i) 1114112 = addPtr p.out.addr (8*Row.word t i) := by
+  rw [outBase,off_eq,addPtr,addPtr,UInt64.add_assoc,← UInt64.ofNat_add]
+  congr 2
+  unfold Row.word rows
   omega
 
-/-- The site of row `b+j` on a lane that holds the loop pointers of row `b+3`. The
-memory `M` before the site holds the digit `d` and the proposal word `x` of the row,
-and the memory `N` after it holds the residue of the digit and the sum. The lane
-keeps the loop pointers. -/
-theorem site (code : Code pc a j) (ok : Residue.Runs a) (ha : 4529 < a) (hj : j ≤ 3)
-    (apart_out : p.work.slot ≠ p.out.slot) (apart_draw : p.work.slot ≠ p.draw.slot)
-    (act : Active t) (hb : b+j < Row.count) (admit : (launch p).Admits gadget_kernel)
-    (work : p.work.Fits p.heap nw) (hw : span ≤ nw)
-    (out : p.out.Fits p.heap no) (ho : Row.span ≤ no)
-    (draw : p.draw.Fits p.heap nd) (hn : Row.span ≤ nd)
-    (hd : -1024 ≤ d ∧ d ≤ 1024)
-    (digit : p.out.initialized M 8 (Row.word t (b+j)) (ofInt 64 d))
-    (noise : p.draw.initialized M 8 (Row.word t (b+j)) x)
-    (res : p.work.initialized N 4 (residue t (b+j)) (d % 2013265921).toNat)
-    (sum : p.out.initialized N 8 (Row.word t (b+j)) ((ofInt 64 d+x) % 2^64))
-    (hs : Abs s pc (pointers t b)) :
-    ∃ z, Lane (machine p) t (reads t (b+j)) M N s z (writes t (b+j)) ∧
-      Abs z (pc+19) (pointers t b) := by
-  have dlt : ofInt 64 d < 2^64 := digit.1
-  have xlt : x < 2^64 := noise.1
-  have rlt : (d % 2013265921).toNat < 2^64 := by omega
-  have wo : 8*Row.word t (b+j)+8 ≤ no := Row.word_fits act hb ho
-  have wd : 8*Row.word t (b+j)+8 ≤ nd := Row.word_fits act hb hn
-  have back : 8192*(3-j) < 2^64 := by omega
-  have outPtr : ∀ {ρ : SymRegs}, look ρ 4528 = look (pointers t b) 4528 →
-      src ρ (.disp 4528 64 (-((8192*(3-j) : ℕ) : ℤ))) =
-        some (addPtr p.out.addr (8*Row.word t (b+j))) := by
-    intro ρ h
-    have e : look ρ 4528 = some (addPtr p.out.addr (8*Row.word t (b+3))) := h
-    rw [src_back e back,word_back t hj,rewind]
-  -- Instruction `pc`: the digit.
-  obtain ⟨s₁,l₁,h₁⟩ := load (t := t) (R := reads t (b+j)) (M := M) (N := N) code.digit
-    (outPtr rfl) dlt (read out admit (.inr rfl) wo t (fun _ h => .inl h) digit) hs
-  -- Instructions `pc+1` to `pc+13`: its residue.
-  obtain ⟨s₂,l₂,h₂⟩ := Residue.abs (P := machine p) (t := t) (R := reads t (b+j)) (M := M)
-    (N := N) ok (Entry.code t) code.reduce.read hd
-    (by
-      intro e he
-      rcases List.mem_cons.mp he with rfl | he
-      · exact .inl (Nat.le_refl _)
-      · simp only [pointers,List.mem_cons,List.not_mem_nil,or_false] at he
-        rcases he with rfl | rfl | rfl | rfl <;> exact .inl (by omega))
-    look_head h₁
-  rw [show pc+1+13 = pc+14 by omega] at h₂
-  -- Instruction `pc+14`: the store of the residue.
-  obtain ⟨s₃,l₃,h₃⟩ := store (t := t) (R := reads t (b+j)) (M := M) (N := N) code.residue
-    (x := addPtr p.work.addr (4*residue t (b+j)))
-    (by
-      have e : look ((a+13,u (d % 2013265921).toNat)::(a,u (ofInt 64 d))::pointers t b) 4527 =
-          some (addPtr p.work.addr (4*residue t (b+3))) :=
-        (look_tail (by omega)).trans (look_tail (by omega))
-      rw [src_back e (by omega),residue_back t hj,rewind])
-    look_head rlt (write work admit (.inl rfl) (fits act hb hw) t res) h₂
-  rw [show pc+14+1 = pc+15 by omega] at h₃
-  -- Instruction `pc+15`: the digit again, from the memory before the site.
-  obtain ⟨s₄,l₄,h₄⟩ := load (t := t) (R := reads t (b+j)) (M := M) (N := N) code.again
-    (outPtr ((look_tail (by omega)).trans (look_tail (by omega)))) dlt
-    (read out admit (.inr rfl) wo t (fun _ h => .inl h) digit) h₃
-  rw [show pc+15+1 = pc+16 by omega] at h₄
-  -- Instruction `pc+16`: the word of the proposal.
-  obtain ⟨s₅,l₅,h₅⟩ := load (t := t) (R := reads t (b+j)) (M := M) (N := N) code.noise
-    (x := addPtr p.draw.addr (8*Row.word t (b+j)))
-    (by
-      have e : look ((a+14,u (ofInt 64 d))::(a+13,u (d % 2013265921).toNat)::
-          (a,u (ofInt 64 d))::pointers t b) 4523 =
-          some (addPtr p.draw.addr (8*Row.word t (b+3))) :=
-        (look_tail (by omega)).trans ((look_tail (by omega)).trans (look_tail (by omega)))
-      rw [src_back e back,word_back t hj,rewind])
-    xlt (read draw admit (.inr rfl) wd t (fun _ h => .inr h) noise) h₄
-  rw [show pc+16+1 = pc+17 by omega] at h₅
-  -- Instruction `pc+17`: the sum.
-  obtain ⟨s₆,l₆,h₆⟩ := Entry.alu (t := t) (R := reads t (b+j)) (M := M) (N := N)
-    (w := u ((ofInt 64 d+x) % 2^64)) code.sum
-    (DigitStore.regReg ((look_tail (by omega)).trans look_head) look_head)
-    (congrArg some (sum_word dlt xlt)) h₅
-  rw [show pc+17+1 = pc+18 by omega] at h₆
-  -- Instruction `pc+18`: the store of the sum over the digit.
-  obtain ⟨z,l₇,hz⟩ := store (t := t) (R := blank) (M := M) (N := N) code.result
-    (outPtr ((look_tail (by omega)).trans ((look_tail (by omega)).trans
-      ((look_tail (by omega)).trans ((look_tail (by omega)).trans (look_tail (by omega)))))))
-    look_head (Nat.mod_lt _ (by decide)) (write out admit (.inr rfl) wo t sum) h₆
-  rw [show pc+18+1 = pc+19 by omega] at hz
-  have free : ∀ l, p.work.field 4 (residue t (b+j)) l → ¬reads t (b+j) l := by
-    intro l hl hr
-    rcases hr with hr | hr
-    · exact Buffer.apart hr (Buffer.disjoint apart_out hl)
-    · exact Buffer.apart hr (Buffer.disjoint apart_draw hl)
-  refine ⟨z,l₁.before (l₂.before
-    (l₃.append ((l₄.before (l₅.before l₆)).publish l₇) free)),hz.sub ?_⟩
-  intro r v k
-  have le := pointers_le k
-  rw [look_tail (by omega),look_tail (by omega),look_tail (by omega),look_tail (by omega),
-    look_tail (by omega)]
-  exact k
+theorem fetch (a : Data t M N) (h : i < p.width)
+    (digit : p.out.initialized M 8 (Row.word t i) (lo d))
+    (noise : p.draw.initialized M 8 (Row.word t i) x) (hs : Abs s 82 (pointers t i)) :
+    ∃ z, Lane (machine p) t (reads t i) M N s z blank ∧ Abs z 88 (loaded t i d x) := by
+  have wo := Row.word_fits a.act h le_rfl
+  have lt := index_lt a.act h a.width
+  have step : 1024*i < 2^32 := by unfold Row.word at lt; omega
+  have out : addPtr p.out.addr (8*coeff t)+wide (u (1024*i)) (u 8) = outBase t i := by
+    rw [stride step (by decide),outBase,addPtr,addPtr,UInt64.add_assoc,← UInt64.ofNat_add,
+      Nat.left_distrib]
+  obtain ⟨y,l,hy⟩ := straight (R := reads t i) (M := M) (N := N) hs (Entry.code t)
+    (Entry.window t) 4 [] ((74,addPtr p.draw.addr (8*Row.word t i))::(72,outBase t i)::
+      pointers t i) rfl ⟨congrArg some (by rw [stride lt (by decide)]; rfl),congrArg some out,by live⟩
+  obtain ⟨b,m,hb⟩ := load (t := t) (R := reads t i) (M := M) (N := N)
+    (pc := 86) (a := .disp 74 64 0) (dst := 75) rfl rfl noise.1
+    (read a.draw a.admit (.inr rfl) wo t (fun _ => Or.inr) noise) hy
+  obtain ⟨z,n,hz⟩ := load (t := t) (R := reads t i) (M := M) (N := N)
+    (pc := 87) (a := .disp 72 64 1114112) (dst := 76) rfl
+    (by exact congrArg some (out_address t i)) digit.1
+    (read a.out a.admit (.inr rfl) wo t (fun _ => Or.inl) digit) hb
+  exact ⟨z,l.before (m.before n),hz.sub (Live.sub (by live))⟩
+
+private theorem back (e : Row.word t i < 2^32) :
+    low32 (u (Row.word t i)+u 4294828032) = u (coeff t+1024*i) := by
+  rw [low32,← UInt64.ofNat_add,UInt64.toNat_ofNat']
+  apply congrArg UInt64.ofNat
+  unfold Row.word rows at e ⊢
+  omega
+
+private theorem primary (hd : -2^63 ≤ d ∧ d < 2^63)
+    (r : Distance.Trace (machine p) t blank M N (fun v => decide (77 ≤ v)) s 88 [(76,lo d)]) :
+    Distance.Trace (machine p) t blank M N (fun v => decide (77 ≤ v)) s 101
+      [(89,(d % 2013265921).toNat)] := by
+  let u := (AluOp.add 64).apply [Residue.remainder false true (lo d),Roots.modulus false]
+  have initial : ∀ x, LiftFix.Yields (Distance.Trace.block 88 7) [(76,x)]
+      [(83,(AluOp.add 64).apply [Residue.remainder false true x,Roots.modulus false])] :=
+    fun _ => ⟨_,rfl,rfl,trivial⟩
+  have finish : ∀ x, LiftFix.Yields (Distance.Trace.block 95 6) [(83,x)]
+      [(89,Residue.remainder false false x)] := fun _ => ⟨_,rfl,rfl,trivial⟩
+  have a := r.more (Entry.code t) 7 rfl (initial (lo d))
+  have b := a.more (Entry.code t) 6 rfl (finish u)
+  have e : Residue.remainder false false u = (d % 2013265921).toNat := Residue.residue_eq false hd
+  rw [← e]
+  exact b
+
+theorem first (a : Data t M N) (h : i < p.width)
+    (hd : -2^63 ≤ d ∧ d < 2^63) (res : Reduced p (coeff t) N i d) (hs : Abs s 88 (loaded t i d x)) :
+    ∃ z, Lane (machine p) t blank M N s z (p.work.field 4 (residue t i 0)) ∧
+      Abs z 106 (planes t i d x) := by
+  let W := fun n => decide (77 ≤ n)
+  let q := (d % 2013265921).toNat
+  have mem : p.work.initialized N 4 (residue t i 0) q :=
+    res 0 (by have := count p.base p.width; omega)
+  have small : q < 2^64 := lt_trans mem.1 (by decide)
+  have r := enter (P := machine p) (t := t) (R := blank) (M := M) (N := N) W hs
+    (ρ := [(76,lo d)]) ⟨Hint.lo_lt _,trivial⟩ (by live)
+  have b := primary hd r
+  obtain ⟨y,l,hy⟩ := b.leave ⟨small,trivial⟩ hs (by simp [loaded,pointers,bases])
+  have lt := index_lt a.act h a.width
+  have ct : coeff t+1024*i < 2^32 := by unfold Row.word at lt; omega
+  have steps : 8*pitch p.base p.width < 2^64 := by have := pitch_le p.base a.width; omega
+  obtain ⟨u₁,m,hu⟩ := straight (R := blank) (M := M) (N := N) hy (Entry.code t)
+    (Entry.window t) 4 [] ((89,u q)::planes t i d x) rfl (by
+      refine Immediate.alu (v := u (coeff t+1024*i)) (congrArg some (back lt)) ?_
+      refine Immediate.alu (v := u (4*(coeff t+1024*i))) (congrArg some (stride ct (by decide))) ?_
+      refine Immediate.alu (v := workBase t i) rfl ?_
+      refine Immediate.add (x := workBase t i) steps rfl ?_
+      live)
+  have addr : off (workBase t i) (8*pitch p.base p.width) =
+      addPtr p.work.addr (4*residue t i 0) := by
+    rw [off_eq,workBase,addPtr,addPtr,UInt64.add_assoc,← UInt64.ofNat_add]
+    congr 2
+    unfold residue index
+    omega
+  obtain ⟨z,n,hz⟩ := store (t := t) (R := blank) (M := M) (N := N)
+    (pc := 105) (a := .disp 92 64 (.ofNat (8*pitch p.base p.width))) (b := 89)
+    rfl (by exact congrArg some addr) rfl small
+    (write a.work a.admit (.inl rfl) (fits a.act h (by decide)) t mem) hu
+  exact ⟨z,l.before (m.before n),hz.sub (Live.sub (by live))⟩
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Post

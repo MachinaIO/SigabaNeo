@@ -34,6 +34,32 @@ abbrev coinIndex (base w : ℕ) := 2*(pitch base w+11*(4*w))
 /-- The 352-bit accumulator follows three 64-bit words of the comparison coin. -/
 abbrev sumIndex (base w : ℕ) := 2*coinIndex base w+6
 
+/-- Byte offsets inside the saved request of the workspace. -/
+def requestOffset (base w : ℕ) (c : ℤ) : ℤ :=
+  if c = 5608768 then .ofNat (8*(coinIndex base w+0))
+  else if c = 5608776 then .ofNat (8*(coinIndex base w+1))
+  else if c = 5608784 then .ofNat (8*(coinIndex base w+2))
+  else if c = 5608792 then .ofNat (4*(sumIndex base w+0))
+  else if c = 5608796 then .ofNat (4*(sumIndex base w+1))
+  else if c = 5608800 then .ofNat (4*(sumIndex base w+2))
+  else if c = 5608804 then .ofNat (4*(sumIndex base w+3))
+  else if c = 5608808 then .ofNat (4*(sumIndex base w+4))
+  else if c = 5608812 then .ofNat (4*(sumIndex base w+5))
+  else if c = 5608816 then .ofNat (4*(sumIndex base w+6))
+  else if c = 5608820 then .ofNat (4*(sumIndex base w+7))
+  else if c = 5608824 then .ofNat (4*(sumIndex base w+8))
+  else if c = 5608828 then .ofNat (4*(sumIndex base w+9))
+  else if c = 5608832 then .ofNat (4*(sumIndex base w+10))
+  else if c = 5608836 then .ofNat (4*(sumIndex base w+11))
+  else if c = 5608840 then .ofNat (4*(sumIndex base w+12))
+  else if c = 5608844 then .ofNat (4*(sumIndex base w+13))
+  else if c = 5608848 then .ofNat (4*(sumIndex base w+14))
+  else if c = 5608852 then .ofNat (4*(sumIndex base w+15))
+  else if c = 5608856 then .ofNat (4*(sumIndex base w+16))
+  else if c = 5608860 then .ofNat (4*(sumIndex base w+17))
+  else if c = 5608864 then .ofNat (4*(sumIndex base w+18))
+  else c
+
 variable {base w : ℕ}
 
 theorem pitch_le (base : ℕ) (hw : w ≤ 60) : pitch base w ≤ 675840 := by

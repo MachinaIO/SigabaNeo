@@ -1298,7 +1298,7 @@ $L__BB18_66:
 	@%p104 bra 	$L__BB18_76;
 
 	cvt.u32.u64 	%r573, %rd53;
-	{ // callseq 5, 0
+	{ // callseq 3, 0
 	.reg .b32 temp_param_reg;
 	.param .align 4 .b8 param0[32];
 	st.param.b32 	[param0+0], %r171;
@@ -1324,7 +1324,7 @@ $L__BB18_66:
 	ld.param.b32 	%r552, [retval0+12];
 	ld.param.b32 	%r553, [retval0+16];
 	ld.param.b32 	%r554, [retval0+20];
-	} // callseq 5
+	} // callseq 3
 	st.local.u32 	[%rd6], %r549;
 	st.local.u32 	[%rd6+4], %r550;
 	st.local.u32 	[%rd6+8], %r551;
@@ -1357,7 +1357,7 @@ $L__BB18_71:
 	mov.u32 	%r660, 0;
 	@%p108 bra 	$L__BB18_76;
 
-	{ // callseq 6, 0
+	{ // callseq 4, 0
 	.reg .b32 temp_param_reg;
 	.param .align 4 .b8 param0[32];
 	st.param.b32 	[param0+0], %r655;
@@ -1383,7 +1383,7 @@ $L__BB18_71:
 	ld.param.b32 	%r561, [retval0+12];
 	ld.param.b32 	%r562, [retval0+16];
 	ld.param.b32 	%r563, [retval0+20];
-	} // callseq 6
+	} // callseq 4
 	st.local.u32 	[%rd7], %r558;
 	st.local.u32 	[%rd7+4], %r559;
 	st.local.u32 	[%rd7+8], %r560;

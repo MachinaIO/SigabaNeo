@@ -9,26 +9,26 @@ open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
 set_option maxRecDepth 8192
-set_option maxHeartbeats 3300000
+set_option maxHeartbeats 6500000
 
 open PtxSym.Block.Warp
 
-variable {σ : Shape} {base width : ℕ} {T : Type} {P : Machine T} {t : T} {s : Thread} {M N : Mem}
+variable {σ : Pass} {base width : ℕ} {T : Type} {P : Machine T} {t : T} {s : Thread} {M N : Mem}
     {R : WriteSet}
   {a : UInt64} {i j x c : ℕ} {v : ℕ → ℤ}
 
-def beforeStore (σ : Shape) (j : ℕ) : ℕ := if j = 0 then σ.pc 157 else σ.pc 156
+def beforeStore (σ : Pass) (j : ℕ) : ℕ := if j = 0 then σ.pc 157 else σ.pc 156
 
 theorem guard (hc : (P.env t).code = (σ.kernel base width).body) (hw : (P.env t).window = 0)
-    (hj : j < 11) {z : ℤ} (hs : Abs s (σ.pc 154) (liveAt (subtotal σ) z (frame a j x) i)) :
+    (hj : j < 11) {z : ℤ} (hs : Abs s (σ.pc 154) (liveAt (subtotal σ) z (σ.frame a j x) i)) :
     ∃ b, Lane P t R M N s b blank ∧
-      Abs b (beforeStore σ j) (liveAt (subtotal σ) z (frame a j x) i) := by
-  shapes σ <;>
+      Abs b (beforeStore σ j) (liveAt (subtotal σ) z (σ.frame a j x) i) := by
+  passes σ <;>
   · have e : (if (u j).toNat % 2^32 = 0 then (1:UInt64) else 0) = if j = 0 then 1 else 0 := by
       rw [toNat_ofNat_lt (by omega),Nat.mod_eq_of_lt (by omega)]
     obtain ⟨b,p,hb⟩ := straight (R := R) (M := M) (N := N) hs hc hw 1 []
-      ((σ.reg 156,if j = 0 then 1 else 0)::liveAt (subtotal σ) z (frame a j x) i) rfl
-      ⟨congrArg some e,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
+      ((σ.reg 156,if j = 0 then 1 else 0)::liveAt (subtotal σ) z (σ.frame a j x) i) rfl
+      ⟨congrArg some e,by live⟩
     rw [beforeStore]
     split
     · rename_i h
@@ -42,24 +42,24 @@ theorem guard (hc : (P.env t).code = (σ.kernel base width).body) (hw : (P.env t
         hb hc rfl rfl
       exact ⟨b',p.before q,h'.tail rfl⟩
 
-def waiting (σ : Shape) (a : UInt64) (j x i : ℕ) : SymRegs :=
-  (σ.reg 158,gt i 31)::list (frame a j x) i
+def waiting (σ : Pass) (a : UInt64) (j x i : ℕ) : SymRegs :=
+  (σ.reg 158,gt i 31)::list (σ.frame a j x) i
 
 theorem warpFlag (hc : (P.env t).code = (σ.kernel base width).body)
-    (hw : (P.env t).window = 0) (hs : Abs s (σ.pc 160) (list (frame a j x) i)) :
+    (hw : (P.env t).window = 0) (hs : Abs s (σ.pc 160) (list (σ.frame a j x) i)) :
     ∃ b, Lane P t blank M N s b blank ∧ Abs b (σ.pc 161) (waiting σ a j x i) := by
-  cases σ <;> exact
-    straight hs hc hw 1 [] _ rfl ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
+  passes σ <;> exact
+    straight hs hc hw 1 [] _ rfl (by live)
 
 theorem write (hc : (P.env t).code = (σ.kernel base width).body)
     (hw : (P.env t).window = 0) (tbl : Table (P.env t) c) (snap : Snapshot c v N)
     (hi : i < 256)
-    (hs : Abs s (σ.pc 157) (liveAt (subtotal σ) (inWarp v (i/32) (i%32)) (frame a j x) i)) :
+    (hs : Abs s (σ.pc 157) (liveAt (subtotal σ) (inWarp v (i/32) (i%32)) (σ.frame a j x) i)) :
     ∃ b, Lane P t blank M N s b (share c i) ∧ Abs b (σ.pc 161) (waiting σ a j x i) := by
-  shapes σ <;>
+  passes σ <;>
   · obtain ⟨b,p,hb⟩ := straight (R := blank) (M := M) (N := N) hs hc hw 1 []
-      ((σ.reg 157,valueTest i)::liveAt (subtotal σ) (inWarp v (i/32) (i%32)) (frame a j x) i) rfl
-      ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
+      ((σ.reg 157,valueTest i)::liveAt (subtotal σ) (inWarp v (i/32) (i%32)) (σ.frame a j x) i) rfl
+      (by live)
     rw [valueTest_eq _ hi] at hb
     unfold share
     by_cases h : i%32 = 0
@@ -76,8 +76,8 @@ theorem write (hc : (P.env t).code = (σ.kernel base width).body)
       have mem := snap.write tbl hl
       rw [← putAt_eq hl,← hp] at mem
       obtain ⟨q,wr,hq⟩ := Block.block (R := blank) (M := M) (N := N)
-        hd hc hw 1 [] [slot c w] (list (frame a j x) i) rfl
-        (fun _ _ e => e.elim) ⟨mem,⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩⟩
+        hd hc hw 1 [] [slot c w] (list (σ.frame a j x) i) rfl
+        (fun _ _ e => e.elim) ⟨mem,(by live)⟩
       have e : written [slot c w] = slot c w := by funext l;simp [written,blank]
       rw [e] at wr
       obtain ⟨z,last,hz⟩ := warpFlag (M := M) (N := N) hc hw hq
@@ -85,9 +85,9 @@ theorem write (hc : (P.env t).code = (σ.kernel base width).body)
     · rw [ite_eq_right h] at hb ⊢
       obtain ⟨d,r,hd⟩ := taken (R := blank) (M := M) (N := N) hb hc
         (p := σ.reg 157) (v := 1) (dest := σ.pc 160) rfl rfl (by decide)
-      have clean : Abs d (σ.pc 160) (list (frame a j x) i) := hd.sub (Live.sub
-        (ρ := (σ.reg 157,1)::liveAt (subtotal σ) (inWarp v (i/32) (i%32)) (frame a j x) i)
-        ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩)
+      have clean : Abs d (σ.pc 160) (list (σ.frame a j x) i) := hd.sub (Live.sub
+        (ρ := (σ.reg 157,1)::liveAt (subtotal σ) (inWarp v (i/32) (i%32)) (σ.frame a j x) i)
+        (by live))
       obtain ⟨z,last,hz⟩ := warpFlag (M := M) (N := N) hc hw clean
       exact ⟨z,p.before (r.before last),hz⟩
 

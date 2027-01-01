@@ -1,100 +1,70 @@
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetLiftEntry
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetBallotSites
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetDigitFloor
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetReciprocalDigit
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetStage
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetRows
 
 /-!
-# The registers that survive a gadget sampling round
+# The loop registers shared across the three kinds of draw
 
-The two copies share the lane index, ballot mask, output address and
-coefficient. Only register 193 changes between retries of a given draw.
-The digit loop also keeps the two words of the unscaled accumulator.
+The tape cursor is the only register in the ballot frame that changes
+on a retry. Registers below 142 are preserved across the whole draw.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Context
 open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
-set_option maxRecDepth 100000
+set_option maxRecDepth 8192
 set_option maxHeartbeats 4000000
 
 open Entry (Params Id coeff lane rows)
-open SigabaNeo.Lattices.GPU.Trapdoor Geometric
+open Geometric
 open LiftFix (lo hi)
-open Reciprocal (pair carried)
+open Reciprocal (pair)
 
-variable {p : Params} {t : Id p} {i k n : ℕ} {x : ℤ} {v : ZMod 2013265921}
+variable {p : Params} {t : Id p} {q : Trial.Params} {d : LoopState} {k : ℕ}
 
-/-- A leader needs this address and the original launch indices even on failure. -/
+/-- Live registers at the common exit, including the target validity predicate. -/
 def destination (t : Id p) : SymRegs :=
-  (23,addPtr p.out.addr (8*coeff t)) :: Entry.initial t
+  (22,addPtr p.out.addr (8*(rows+coeff t)))::(8,u p.draw.addr)::Entry.initial t
 
-def complete (t : Id p) (c flag : UInt64) : SymRegs :=
-  (27,flag)::(25,c)::destination t
+def complete (t : Id p) (bad flag : UInt64) : SymRegs :=
+  (26,flag)::(24,bad)::destination t
 
 def fixed (t : Id p) : SymRegs :=
-  (192,addPtr p.out.addr (8*(rows+coeff t))) ::
-  (190,u (255*2^Ballot.position (coeff t))) :: (188,u (Ballot.position (coeff t))) ::
-  (187,u (lane t)) :: (166,0) :: (17,u (coeff t)) :: (16,u p.coins.addr) ::
-  (25,0) :: destination t
+  (117,u (extraCount p.base p.width))::(118,u p.width)::(119,u p.base)::
+  (122,u (gadgetHalf p.base))::(123,u (liftHalf p.base (last p.base)))::
+  (124,u (digitHalf p.base))::(128,u (lane t))::(130,u (Ballot.position (coeff t)))::
+  (132,u (255*2^Ballot.position (coeff t)))::(133,u (Nat.clog p.base 2013265921))::
+  (134,u p.base)::(139,0)::(140,0)::(17,u (coeff t))::(16,u p.coins.addr)::complete t 0 1
 
-def saved (t : Id p) (k : ℕ) : SymRegs := (193,u k)::carried (fixed t)
+def steady (t : Id p) (d : LoopState) : SymRegs :=
+  (116,u (lo d.x))::(127,u (hi d.x))::(120,u d.scale)::(121,u d.weight)::
+  (125,u d.norm)::(138,u d.v.val)::(141,u d.i)::fixed t
 
-def lift (t : Id p) (v : ZMod 2013265921) (k : ℕ) : SymRegs :=
-  let q := Trial.lift v
-  (148,u (lo (Trial.center q)))::(150,u (Trial.rem q))::(154,0)::
-  (177,u (pair q.a q.b).1)::(185,u (pair q.a q.b).2)::(37,u v.val)::(27,1)::saved t k
+def loop (t : Id p) (d : LoopState) (k : ℕ) : SymRegs := (142,u k)::steady t d
 
-/-- At the top of a nonempty digit loop, position n is about to be sampled. -/
-def loop (t : Id p) (n : ℕ) (x : ℤ) (k : ℕ) : SymRegs :=
-  (2248,u (lo x))::(2252,u (hi x))::(2256,u (normAt 2 n))::(2257,u (2^n))::
-    (2258,u n)::saved t k
+def kept (t : Id p) (d : LoopState) (q : Trial.Params) : SymRegs :=
+  (176,u (2^q.k))::(223,u (lo (Trial.center q)))::(225,u (Trial.rem q))::(229,0)::
+  (238,u (Candidate.pickWide q.k))::(239,u q.step)::
+  (242,u (before d.i (extraCount p.base p.width)))::(251,u (lane t*q.step))::
+  (252,u (2^q.k-1))::(253,u (8*q.step))::
+  (268,u (pair q.a q.b).1)::(262,u (pair q.a q.b).2)::steady t d
 
-/-- State outside the reciprocal block and live throughout a digit draw. -/
-def retained (t : Id p) (i : ℕ) (x : ℤ) (k : ℕ) : SymRegs :=
-  let q := Trial.digit i x
-  (2371,u (lo (Trial.center q)))::(2373,u (Trial.rem q))::(2377,0)::
-    (2248,u (lo x))::(2252,u (hi x))::(2257,u (2^(i+1)))::(2258,u (i+1))::
-    (193,u k)::fixed t
+def ballot (t : Id p) (d : LoopState) (q : Trial.Params) (k : ℕ) : SymRegs :=
+  (142,u k)::kept t d q
 
-def digit (t : Id p) (i : ℕ) (x : ℤ) (k : ℕ) : SymRegs :=
-  Reciprocal.inverted (normAt 2 (i+1)) (normAt 2 i) (retained t i x k)
+def done (t : Id p) (d : LoopState) (j : ℤ) (k : ℕ) : SymRegs :=
+  (236,u (lo j))::(237,1)::loop t d k
 
-/-- The accepted integer and the registers reused at the next stage. -/
-def lifted (t : Id p) (v : ZMod 2013265921) (j : ℤ) (k : ℕ) : SymRegs :=
-  (360,u (lo j))::(37,u v.val)::saved t k
+def missing (t : Id p) (d : LoopState) : SymRegs := (236,0)::(237,0)::steady t d
 
-def accepted (t : Id p) (i : ℕ) (x j : ℤ) (k : ℕ) : SymRegs :=
-  (2288,1)::(2315,u (lo j))::(2260,u (normAt 2 i))::loop t (i+1) x k
+theorem loop_regs : ∀ e ∈ loop t d k, e.1 < 143 := by
+  simp [loop,steady,fixed,complete,destination,Entry.initial]
 
-def missing (t : Id p) : SymRegs :=
-  (2288,0)::(2315,0)::(25,0)::destination t
+theorem kept_regs : ∀ e ∈ kept t d q, e.1 < 269 ∧ e.1 ≠ 145 ∧ e.1 ≠ 142 := by
+  simp [kept,steady,fixed,complete,destination,Entry.initial]
 
-theorem lift_round : Live (lift t v k) (Read.round t k) := ⟨rfl,rfl,rfl,rfl,rfl,trivial⟩
-theorem digit_round : Live (digit t i x k) (Read.round t k) := ⟨rfl,rfl,rfl,rfl,rfl,trivial⟩
-
-theorem lift_regs : ∀ e ∈ lift t v k, e.1 < 194 ∧ e.1 ≠ 40 := by
-  simp [lift,saved,carried,fixed,destination,Entry.initial]
-
-theorem loop_regs : ∀ e ∈ loop t n x k, DigitHint.written e.1 = false := by
-  simp [loop,saved,carried,fixed,destination,Entry.initial,DigitHint.written]
-
-theorem retained_regs : ∀ e ∈ retained t i x k, e.1 < 2386 := by
-  simp [retained,fixed,destination,Entry.initial]
-
-theorem digit_regs : ∀ e ∈ digit t i x k, e.1 < 2399 ∧ e.1 ≠ 40 := by
-  simp [digit,Reciprocal.inverted,Reciprocal.factors,retained,carried,fixed,
-    destination,Entry.initial]
-
-theorem shift (t : Id p) : Read.shift t.2.val = Ballot.position (coeff t) := by
-  rw [Ballot.position_eq]
-  unfold Read.shift coeff Entry.thread
-  omega
-
-theorem lift_start {a b : ℕ} (h : Entry.gap a b = v.val) :
-    Live (Lift.initial t a b) (lift t v 0) := by
-  unfold Lift.initial Lift.divided Read.prepared
-  rw [h,shift,show Read.offset t.2.val = lane t from (Entry.lane_eq t).symm]
-  exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
+theorem ballot_regs : ∀ e ∈ ballot t d q k, e.1 < 269 ∧ e.1 ≠ 145 := by
+  simp [ballot,kept,steady,fixed,complete,destination,Entry.initial]
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Context

@@ -1,5 +1,5 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionGate
-import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionSave
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionWorkspace
 
 /-!
 # Local stack coverage and the second array of eight words
@@ -10,7 +10,7 @@ open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
 set_option maxRecDepth 8192
-set_option maxHeartbeats 1800000
+set_option maxHeartbeats 4400000
 
 namespace Stack
 
@@ -68,22 +68,22 @@ theorem right_same (x z : ℕ) (m n : Mem) (l : Loc) (e : right l) :
 
 end Stack
 
-variable {key draw work coins : Buffer} {heap : List Alloc} {f : Data}
-variable {s : Thread} {m M : Mem} {x y : ℕ} {p q e : UInt64}
+variable {base w : ℕ} {key draw work coins : Buffer} {heap : List Alloc} {f : Data}
+variable {s : Thread} {m M : Mem} {x y : ℕ} {acc : ℕ}
 
-theorem slack (hs : Abs s 493 (added x y p q e 1572864 1572896)) :
-    ∃ z, Lane (machine key draw work coins heap) threadZero blank M (Stack.image x 256 m)
+theorem slack (hs : Abs s 800 (added x y acc 1572864 1572896)) :
+    ∃ z, Lane (machine base w key draw work coins heap) threadZero blank M (Stack.image x 256 m)
         s z Stack.right ∧
-      Abs z 504 ((447,8)::added x y p q e 1572864 1572896) := by
-  let P := machine key draw work coins heap
-  have dev := layout key draw work coins heap
+      Abs z 811 ((725,8)::added x y acc 1572864 1572896) := by
+  let P := machine base w key draw work coins heap
+  have dev := layout base w key draw work coins heap
   have put (i : ℕ) (hi : i < 16) (v : ℕ) (hv : v % 2^32 = Stack.words x 256 i) :=
-    Stack.store (m := m) key draw work coins heap hi hv
+    Stack.store (m := m) base w key draw work coins heap hi hv
   exact Block.block (P := P) (t := threadZero) (R := blank) (M := M) (N := Stack.image x 256 m)
     hs (dev.code _) (dev.window _) 11 []
     [Stack.field 8,Stack.field 9,Stack.field 10,Stack.field 11,Stack.field 12,
       Stack.field 13,Stack.field 14,Stack.field 15]
-    ((447,8)::added x y p q e 1572864 1572896) rfl (fun _ _ k => k.elim)
+    ((725,8)::added x y acc 1572864 1572896) rfl (fun _ _ k => k.elim)
     ⟨put 8 (by decide) 256 rfl,put 9 (by decide) 0 rfl,put 10 (by decide) 0 rfl,
       put 11 (by decide) 0 rfl,put 12 (by decide) 0 rfl,put 13 (by decide) 0 rfl,
       put 14 (by decide) 0 rfl,put 15 (by decide) 0 rfl,by live⟩

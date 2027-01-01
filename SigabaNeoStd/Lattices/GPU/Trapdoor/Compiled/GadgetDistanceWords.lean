@@ -3,23 +3,15 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetLiftFix
 /-!
 # Word arithmetic of the two-word distance in gadget_kernel
 
-`GadgetStream::sample` in `cuda/gaussian.cuh` forms, at each of its two centres, the scaled
-distance `|(z - f) * D - rem|` between a candidate `z` and the centre `f + rem / D`. The
-compiled kernel multiplies the 64-bit difference by the denominator, subtracts the two-word
-remainder with a borrow chain and takes the absolute value with a sign mask. The product is
-compiled differently at the two centres, and the twenty-six instructions after it differ
-only in their register numbers.
-
-This file holds the arithmetic of the two products, the shared suffix as an instruction
-list over its register numbers, the arithmetic of the suffix, and a lane trace that keeps
-every register a block does not write. Two-word values pass through 128-bit registers, so
-the proofs run on the natural-number registers of `GadgetLiftFix`.
+The common sampler forms the distance from the exact floor and
+remainder. A signed 64-bit difference times the divisor fits in two words.
+The sign mask and a borrow chain give the absolute value.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Distance
 open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
-open LiftFix (Words word exec exec_sound targets Holds Yields Covers lo hi widen narrow
+open LiftFix (word exec exec_sound targets Holds Yields Covers lo hi widen
   sub_words)
 open Sum.DecisionFirst.FP (look_mem)
 
@@ -70,14 +62,6 @@ theorem product_low {x : ℤ} (hx : -2^63 ≤ x ∧ x < 2^63) (D : ℕ) :
   unfold lo ofInt
   split at e <;> omega
 
-/-- The signed high word of the product at the lift centre. -/
-theorem product_high {x : ℤ} {D : ℕ} (hx : -2^63 ≤ x ∧ x < 2^63) (hD : D < 2^63) :
-    (AluOp.mulHi 64 true).apply [lo x,D] = hi (x * D) := by
-  have d : Lachesis.toInt 64 D = D := by
-    unfold Lachesis.toInt
-    split <;> omega
-  simp only [AluOp.apply,Lachesis.product,ite_true,signed hx,d]
-
 /-- The sign mask of a 64-bit integer. -/
 theorem sign_mask {x : ℤ} (hx : -2^63 ≤ x ∧ x < 2^63) :
     (AluOp.shr 64 true).apply [lo x,63] = if x < 0 then 2^64 - 1 else 0 := by
@@ -107,39 +91,6 @@ theorem product_split {x : ℤ} {D : ℕ} (hx : -2^63 ≤ x ∧ x < 2^63) (hD : 
   · rw [ite_eq_right (by assumption)]
     omega
 
-/-! ## The suffix -/
-
-/-- The twenty-six instructions after the product. The product is in registers `p` and `q`,
-the remainder in registers `r` and `h`, and the block writes register 40 and registers `b`
-to `b + 18`. The distance arrives in registers `b + 17` and `b + 18`. -/
-def suffix (p q r h b : ℕ) : List PInstr :=
-  [(none,.alu (.cvt 128 64 false) (b+1) [.reg p]),
-   (none,.alu (.cvt 128 64 false) (b+2) [.reg r]),
-   (none,.alu (.sub 128) (b+3) [.reg (b+1),.reg (b+2)]),
-   (none,.alu (.setp .ge 128 false) 40 [.reg (b+1),.reg (b+2)]),
-   (none,.alu (.cvt 64 128 false) b [.reg (b+3)]),
-   (none,.alu (.cvt 128 64 false) (b+5) [.reg q]),
-   (none,.alu (.cvt 128 64 false) (b+6) [.reg h]),
-   (none,.alu (.sub 128) (b+7) [.imm 1,.reg 40]),
-   (none,.alu (.add 128) (b+6) [.reg (b+6),.reg (b+7)]),
-   (none,.alu (.sub 128) (b+7) [.reg (b+5),.reg (b+6)]),
-   (none,.alu (.setp .ge 128 false) 40 [.reg (b+5),.reg (b+6)]),
-   (none,.alu (.cvt 64 128 false) (b+4) [.reg (b+7)]),
-   (none,.alu (.shr 64 true) (b+8) [.reg (b+4),.imm 63]),
-   (none,.alu (.cvt 128 64 false) (b+10) [.reg b]),
-   (none,.alu (.cvt 128 64 false) (b+11) [.reg (b+8)]),
-   (none,.alu (.add 128) (b+12) [.reg (b+10),.reg (b+11)]),
-   (none,.alu (.setp .ge 128 false) 40 [.reg (b+12),.imm 18446744073709551616]),
-   (none,.alu (.cvt 64 128 false) (b+9) [.reg (b+12)]),
-   (none,.alu (.cvt 128 64 false) (b+14) [.reg (b+4)]),
-   (none,.alu (.cvt 128 64 false) (b+15) [.reg (b+8)]),
-   (none,.alu (.add 128) (b+15) [.reg (b+15),.reg 40]),
-   (none,.alu (.add 128) (b+16) [.reg (b+14),.reg (b+15)]),
-   (none,.alu (.setp .ge 128 false) 40 [.reg (b+16),.imm 18446744073709551616]),
-   (none,.alu (.cvt 64 128 false) (b+13) [.reg (b+16)]),
-   (none,.alu (.xor 64) (b+17) [.reg (b+9),.reg (b+8)]),
-   (none,.alu (.xor 64) (b+18) [.reg (b+13),.reg (b+8)])]
-
 /-- A word against the all-ones mask. -/
 theorem xor_ones {x : ℕ} (hx : x < 2^64) : x ^^^ (2^64 - 1) = 2^64 - 1 - x := by
   apply Nat.eq_of_testBit_eq
@@ -160,8 +111,8 @@ private def highSum (x y mask : ℕ) :=
     (AluOp.setp .ge 128 false).apply [lowSum x mask,2^64]]]
 
 private theorem sign_add (B : ℤ) {m : ℕ} (hm : m = 0 ∨ m = 2^64-1) :
-    narrow.apply [lowSum (lo B) m] = lo (B + (if m = 0 then 0 else -1)) ∧
-    narrow.apply [highSum (lo B) (hi B) m] = hi (B + (if m = 0 then 0 else -1)) := by
+    LiftFix.narrow.apply [lowSum (lo B) m] = lo (B + (if m = 0 then 0 else -1)) ∧
+    LiftFix.narrow.apply [highSum (lo B) (hi B) m] = hi (B + (if m = 0 then 0 else -1)) := by
   simp only [highSum,lowSum,AluOp.apply,Cmp.on,Cmp.test,ofInt,lo,hi,
     Bool.false_eq_true,ite_false]
   constructor
@@ -191,10 +142,10 @@ private theorem keep_pos {B : ℤ} (n : ¬B < 0) (h : B < 2^127) :
 /-- The sign mask, the carry chain and the two exclusive ors of the suffix: the two words of
 the absolute value of a two-word integer. -/
 theorem magnitude_words {B : ℤ} (hB : -2^127 < B ∧ B < 2^127) :
-    (AluOp.xor 64).apply [narrow.apply [(AluOp.add 128).apply [widen.apply [lo B],
+    (AluOp.xor 64).apply [LiftFix.narrow.apply [(AluOp.add 128).apply [widen.apply [lo B],
         widen.apply [(AluOp.shr 64 true).apply [hi B,63]]]],
       (AluOp.shr 64 true).apply [hi B,63]] = B.natAbs % 2^64 ∧
-    (AluOp.xor 64).apply [narrow.apply [(AluOp.add 128).apply [widen.apply [hi B],
+    (AluOp.xor 64).apply [LiftFix.narrow.apply [(AluOp.add 128).apply [widen.apply [hi B],
         (AluOp.add 128).apply [widen.apply [(AluOp.shr 64 true).apply [hi B,63]],
           (AluOp.setp .ge 128 false).apply [(AluOp.add 128).apply [widen.apply [lo B],
             widen.apply [(AluOp.shr 64 true).apply [hi B,63]]],18446744073709551616]]]],
@@ -207,8 +158,8 @@ theorem magnitude_words {B : ℤ} (hB : -2^127 < B ∧ B < 2^127) :
   rw [mask]
   generalize hm : (if B < 0 then 2^64-1 else 0 : ℕ) = m
   have eq := sign_add B (m := m) (by rw [← hm]; split <;> simp)
-  change (AluOp.xor 64).apply [narrow.apply [lowSum (lo B) m],m] = _ ∧
-    (AluOp.xor 64).apply [narrow.apply [highSum (lo B) (hi B) m],m] = _
+  change (AluOp.xor 64).apply [LiftFix.narrow.apply [lowSum (lo B) m],m] = _ ∧
+    (AluOp.xor 64).apply [LiftFix.narrow.apply [highSum (lo B) (hi B) m],m] = _
   rw [eq.1,eq.2,← hm]
   by_cases n : B < 0
   · rw [ite_eq_left n,ite_eq_right (by decide)]
@@ -219,11 +170,11 @@ theorem magnitude_words {B : ℤ} (hB : -2^127 < B ∧ B < 2^127) :
 /-! ## Lanes that keep the registers they do not write -/
 
 variable {T : Type} {P : Machine T} {t : T} {R : WriteSet} {M N : Mem}
-    {s : Thread} {pc : ℕ} {C : List PInstr} {ρ σ : Words}
+    {s : Thread} {pc : ℕ} {C : List PInstr} {ρ σ : LiftFix.Words}
 
 /-- A lane has reached `pc` without a store, holding `ρ` and every register outside `W`. -/
 def Trace (P : Machine T) (t : T) (R : WriteSet) (M N : Mem) (W : ℕ → Bool) (s : Thread)
-    (pc : ℕ) (ρ : Words) : Prop :=
+    (pc : ℕ) (ρ : LiftFix.Words) : Prop :=
   ∃ z, Lane P t R M N s z blank ∧ Holds z pc ρ ∧ ∀ r, W r = false → z.regs r = s.regs r
 
 /-- A thread that holds its registers is a trace of no instruction. -/

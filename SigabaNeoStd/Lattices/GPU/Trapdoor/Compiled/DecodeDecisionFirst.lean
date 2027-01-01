@@ -1,16 +1,16 @@
 import SigabaNeoStd.GPU.PTX.DecodeGen
 
 /-!
-# Checked decoding of the decision_first entry from mp12.cu
+# Checked decoding of the decision_first entry with a uniform plane loop
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled
 open PtxSym SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front
 
-set_option maxHeartbeats 24000000
+set_option maxHeartbeats 48000000
 set_option maxRecDepth 200000
-set_option cbv.maxSteps 30000000
+set_option cbv.maxSteps 60000000
 attribute [local cbv_eval] commasStep
 
 def DecisionFirstText : String := include_str ".." / "cuda" / "generated" / "decision_first.ptx"

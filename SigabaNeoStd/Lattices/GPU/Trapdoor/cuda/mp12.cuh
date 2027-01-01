@@ -92,12 +92,11 @@ constexpr size_t perturb_words = white_words + 3;
 constexpr size_t online_words = N * gadget_words;
 constexpr unsigned max_proposals = 128, max_refinements = 224;
 
-// A profile constant that the optimizer cannot fold. Every base other than
-// two then compiles to one instruction sequence in which only the immediate
-// of this move depends on the profile. Base two keeps the folded constant.
-template <uint32_t X>
+// A profile constant that the optimizer cannot fold. Only the binary
+// refill has its own shorter instruction sequence and folds the tile count.
+template <uint32_t X, bool Fold>
 __device__ __forceinline__ uint32_t opaque() {
-    if constexpr (base == 2) {
+    if constexpr (Fold) {
         return X;
     } else {
         uint32_t y;

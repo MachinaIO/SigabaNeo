@@ -50,7 +50,7 @@ def inputs (l : Loc) := stable l ∨ area 0 l
 
 theorem Shape.Input.advance (h : σ.Input base w key draw work k heap f a) (hj : j < 11)
     {b : ℤ} (hb : t.2.val = 0 → b = Reduction.block (f.parts j))
-    (hs : Abs s (σ.pc 232) (liveAt (result σ) b (frame (u work.addr) j (f.acc j)) t.2.val)) :
+    (hs : Abs s (σ.pc 232) (liveAt (result (.refill σ)) b (frame (u work.addr) j (f.acc j)) t.2.val)) :
     let P := σ.machine base w key draw work k heap
     ∃ z, Lane P t R M N s z blank ∧ Abs z (if j+1 < 11 then 43 else σ.pc 524)
       (list (frame (u work.addr) (j+1) (f.acc (j+1))) t.2.val) := by
@@ -64,14 +64,14 @@ theorem Shape.Input.advance (h : σ.Input base w key draw work k heap f a) (hj :
 theorem Shape.Input.follow (h : σ.Input base w key draw work k heap f a) (hj : j+1 < 11)
     {g : Files (1*1*1)}
     (hs : ∀ t, blockOf zero t →
-      Abs (g t) (σ.pc 162) (waiting σ (u work.addr) j (f.acc j) t.2.val)) :
+      Abs (g t) (σ.pc 162) (waiting (.refill σ) (u work.addr) j (f.acc j) t.2.val)) :
     let P := σ.machine base w key draw work k heap
-    Source σ P zero inputs g (scratch f j P.init) (u work.addr) (j+1) (f.acc (j+1))
+    Source (.refill σ) P zero inputs g (scratch f j P.init) (u work.addr) (j+1) (f.acc (j+1))
       (f.parts (j+1)) := by
   have dev := σ.layout base w key draw work k heap
   intro P w
   let M := scratch f j P.init
-  obtain ⟨y,r,hy⟩ := consume dev (installed (fun _ => f.parts j) P.init 0) hs w
+  obtain ⟨y,r,hy⟩ := consume (σ := .refill σ) dev (installed (fun _ => f.parts j) P.init 0) hs w
   refine ⟨y,r.inputs (fun _ => Or.inr),?_⟩
   intro t ht
   obtain ⟨s,b,p,hb,eq⟩ := hy _ ht
@@ -88,7 +88,7 @@ theorem Shape.Input.reduce (h : σ.Input base w key draw work k heap f a) (hj : 
     ∃ g : Files (1*1*1), Block.Spec P (blockOf zero) 2 inputs (area 0) (initial P)
       ⟨g,scratch f j P.init⟩ ∧
       ∀ t, blockOf zero t →
-        Abs (g t) (σ.pc 162) (waiting σ (u work.addr) j (f.acc j) t.2.val) := by
+        Abs (g t) (σ.pc 162) (waiting (.refill σ) (u work.addr) j (f.acc j) t.2.val) := by
   intro P
   have dev := σ.layout base w key draw work k heap
   induction j with
@@ -106,6 +106,5 @@ theorem Shape.Input.reduce (h : σ.Input base w key draw work k heap f a) (hj : 
     obtain ⟨y,p,hy⟩ := (h.follow hj hg).publish dev hj (fun e => by omega)
       (installed (fun _ => f.parts (j+1)) P.init 0)
     exact ⟨y,r.overwrite p (fun l e hn => scratch_eq f j P.init l (e.resolve_right hn)),hy⟩
-
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Sum.Refill

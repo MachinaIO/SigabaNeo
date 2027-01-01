@@ -21,7 +21,7 @@ open scoped SigabaNeo.Lattices.Trapdoor.MP12.Profile _root_.Matrix
 open DecisionFirst (Request statusOf Workspace)
 open DecisionFirst.FP (code)
 open WorkLayout (coinIndex sumIndex drawStatus)
-open Norm (rowIndex)
+open Compiled.Sum.Norm (rowIndex)
 
 set_option exponentiation.threshold 1024
 
@@ -66,12 +66,12 @@ theorem resume_transfer (status : draw.initialized M 4 (drawStatus w) 5)
 
 /-- An undecided `decision_first` leaves the status `refine` and the saved
 words of the frame of round one. -/
-theorem first_frame (tie : f.answer a = none)
-    (status : draw.initialized M 4 (drawStatus w) (statusOf (code (f.answer a))))
-    (saved : f.answer a = none → Workspace 2 w work M (f.total.toNat*2^208) (f.tail a) a) :
+theorem first_frame (tie : f.answer b a = none)
+    (status : draw.initialized M 4 (drawStatus w) (statusOf (code (f.answer b a))))
+    (saved : f.answer b a = none → Workspace b w work M (DecisionFirst.scaled b (f.total b)) (f.tail b a) a) :
     draw.initialized M 4 (drawStatus w) 5 ∧
-    Workspace 2 w work M (frame 2 t p f.total (refining a) 0).sum
-      (frame 2 t p f.total (refining a) 0).tail (refining a) := by
+    Workspace b w work M (frame b t p (f.total b) (refining a) 0).sum
+      (frame b t p (f.total b) (refining a) 0).tail (refining a) := by
   rw [tie] at status
   exact ⟨status,workspace_refining (saved tie)⟩
 
@@ -88,15 +88,15 @@ theorem refill_frame {v : ℤ} {j : ℕ} {o : Option Bool} {m : Mem} (tie : o = 
 /-! ## The saved words of the next dot launch -/
 
 /-- The initial frame from the memory left by `decision_first`. -/
-theorem first_resume (tie : f.answer a = none)
-    (status : draw.initialized M 4 (drawStatus w) (statusOf (code (f.answer a))))
-    (saved : f.answer a = none → Workspace 2 w work M (f.total.toNat*2^208) (f.tail a) a)
+theorem first_resume (tie : f.answer b a = none)
+    (status : draw.initialized M 4 (drawStatus w) (statusOf (code (f.answer b a))))
+    (saved : f.answer b a = none → Workspace b w work M (DecisionFirst.scaled b (f.total b)) (f.tail b a) a)
     (word : draw.Feeds M draw' N 4 1 (drawStatus w) (drawStatus w))
-    (tape : work.Feeds M work' N 8 3 (coinIndex 2 w) (coinIndex 2 w))
-    (words : work.Feeds M work' N 4 19 (sumIndex 2 w) (sumIndex 2 w))
+    (tape : work.Feeds M work' N 8 3 (coinIndex b w) (coinIndex b w))
+    (words : work.Feeds M work' N 4 19 (sumIndex b w) (sumIndex b w))
     (row : key'.initialized N 8 (rowIndex w) a.row) :
-    Refill.Resume 2 w key' draw' work' N (frame 2 t p f.total (refining a) 0).sum
-      (frame 2 t p f.total (refining a) 0).tail (refining a) :=
+    Refill.Resume b w key' draw' work' N (frame b t p (f.total b) (refining a) 0).sum
+      (frame b t p (f.total b) (refining a) 0).tail (refining a) :=
   resume_transfer (first_frame (t := t) (p := p) tie status saved).1 (saved tie) word tape words
     row
 

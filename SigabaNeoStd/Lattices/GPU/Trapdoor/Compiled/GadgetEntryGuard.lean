@@ -4,8 +4,8 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetEntryBoot
 # The thread guard and the address setup of `gadget_kernel`
 
 A thread from 8192 on takes the branch at instruction 11 to the final `exit`
-without touching memory. Any other lane falls through instructions 12 to 21
-and arrives at instruction 22 with its coefficient index, the address of its
+without touching memory. Any other lane falls through instructions 12 to 20
+and arrives at instruction 21 with its coefficient index, the address of its
 target word and the address of its output row.
 -/
 
@@ -21,13 +21,10 @@ variable {p : Params} {R : WriteSet} {N : Mem}
 /-- Number of 64-bit words of `out->x` before the gadget rows. -/
 def rows := 139264
 
-/-- Registers of an entered lane at the first load: the coefficient index
-twice, the coin pointer, the address of the target word, the first gadget
-row and the address of the output word of the coefficient. -/
+/-- The addresses of the target and the first gadget digit, and the tape index. -/
 def entered (t : Id p) : SymRegs :=
-  (14,u (coeff t))::(16,u p.coins.addr)::(17,u (coeff t))::
-    (19,addPtr p.target.addr (4*coeff t))::(21,u (rows+coeff t))::
-    (23,addPtr p.out.addr (8*coeff t))::frame t
+  (16,u p.coins.addr)::(17,u (coeff t))::(19,addPtr p.target.addr (4*coeff t))::
+    (22,addPtr p.out.addr (8*(rows+coeff t)))::frame t
 
 theorem coeff_small (h : Bounded p) (t : Id p) : coeff t < 2^27 := by
   have := thread_small h t
@@ -52,37 +49,37 @@ theorem rowWord (h : Bounded p) (t : Id p) :
   rw [← UInt64.ofNat_add,low32_ofNat (by omega),Nat.add_comm]
   rfl
 
-/-- Instructions 11 to 21 on a lane that passes the guard. -/
+/-- Instructions 11 to 20 on a lane that passes the guard. -/
 theorem setup (h : Bounded p) {t : Id p} {s : Thread} (a : Active t)
     (hs : Abs s 11 (guarded t)) :
-    ∃ z, Lane (machine p) t R (machine p).init N s z blank ∧ Abs z 22 (entered t) := by
+    ∃ z, Lane (machine p) t R (machine p).init N s z blank ∧ Abs z 21 (entered t) := by
   have hc := coeff_small h t
   have flag : guarded t = (13,0)::frame t := by rw [guarded,ite_eq_left a]
   rw [flag] at hs
   have c32 : low32 (u (coeff t)) = u (coeff t) := low32_ofNat (by omega)
-  exact straight (R := R) (M := (machine p).init) (N := N) hs (code t) (window t) 11 []
+  exact straight (R := R) (M := (machine p).init) (N := N) hs (code t) (window t) 10 []
     (entered t) rfl
-    ⟨rfl,congrArg some (coeffWord h t),rfl,
-      congrArg some (by rw [coeffWord h t,c32]),
+    ⟨rfl,rfl,congrArg some (by rw [coeffWord h t,c32]),
       congrArg some (by rw [coeffWord h t,strideWord h t (by decide)]; rfl),
-      congrArg some (by rw [coeffWord h t,rowWord h t,low32_ofNat (by unfold rows; omega)]),
-      congrArg some (by rw [coeffWord h t,strideWord h t (by decide)]; rfl),
-      rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
+      congrArg some (by
+        rw [coeffWord h t,rowWord h t,
+          stride (i := rows+coeff t) (w := 8) (by unfold rows; omega) (by decide)]
+        rfl),by live⟩
 
 /-- Instruction 11 on a thread beyond the last coefficient. -/
 theorem leave {t : Id p} {s : Thread} (a : ¬Active t) (hs : Abs s 11 (guarded t)) :
-    ∃ z, Lane (machine p) t R (machine p).init N s z blank ∧ Abs z 5175 (frame t) := by
+    ∃ z, Lane (machine p) t R (machine p).init N s z blank ∧ Abs z 132 (frame t) := by
   have flag : guarded t = (13,1)::frame t := by rw [guarded,ite_eq_right a]
   rw [flag] at hs
   obtain ⟨z,jump,hz⟩ := taken (P := machine p) (t := t) (R := R) (M := (machine p).init)
-    (N := N) (v := 1) hs (code t) (dest := 5175) (p := 13) rfl rfl (by decide)
+    (N := N) (v := 1) hs (code t) (dest := 132) (p := 13) rfl rfl (by decide)
   exact ⟨z,jump,hz.sub (Live.sub (ρ := (13,1)::frame t)
     ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩)⟩
 
-/-- Instructions 0 to 21: an entered lane reaches its first load. -/
+/-- Instructions 0 to 20: an entered lane reaches its first load. -/
 theorem enter (h : Bounded p) (ro : ∀ n i, R (.byte n none i)) {t : Id p} (a : Active t) :
     ∃ z, Lane (machine p) t R (machine p).init N ((machine p).env t).start z blank ∧
-      Abs z 22 (entered t) := by
+      Abs z 21 (entered t) := by
   obtain ⟨b,first,hb⟩ := boot (R := R) (N := N) h ro t
   obtain ⟨z,rest,hz⟩ := setup (R := R) (N := N) h a hb
   exact ⟨z,first.before rest,hz⟩
@@ -91,7 +88,7 @@ theorem enter (h : Bounded p) (ro : ∀ n i, R (.byte n none i)) {t : Id p} (a :
 final `exit`. -/
 theorem skip (h : Bounded p) (ro : ∀ n i, R (.byte n none i)) {t : Id p} (a : ¬Active t) :
     ∃ z, Lane (machine p) t R (machine p).init N ((machine p).env t).start z blank ∧
-      Abs z 5175 (frame t) := by
+      Abs z 132 (frame t) := by
   obtain ⟨b,first,hb⟩ := boot (R := R) (N := N) h ro t
   obtain ⟨z,rest,hz⟩ := leave (R := R) (N := N) a hb
   exact ⟨z,first.before rest,hz⟩
@@ -101,6 +98,6 @@ theorem retire (h : Bounded p) (ro : ∀ n i, R (.byte n none i)) {t : Id p} (a 
     {W : Id p → WriteSet} (hW : W t = blank) : Done (machine p) t R W N := by
   obtain ⟨z,lane,hz⟩ := skip (R := R) (N := N) h ro a
   rw [← hW] at lane
-  exact done lane hz (code t) exit_code (fun _ hr => .inl hr)
+  exact done lane hz (code t) (exit_code (p := p)) (fun _ hr => .inl hr)
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Entry

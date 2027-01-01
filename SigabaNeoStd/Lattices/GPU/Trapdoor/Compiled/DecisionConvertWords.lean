@@ -4,7 +4,7 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Inputs
 /-!
 # The two integer prefixes and their binary64 conversions
 
-Instructions 561 to 569 of decision_first_kernel join the two top words of each bound into
+Instructions 864 to 872 of decision_first_kernel join the two top words of each bound into
 a 64-bit prefix, convert the lower prefix rounding down and the incremented upper prefix
 rounding up, and scale both by `2^-32`. This file holds the word arithmetic and shows that
 each floating-point instruction has a specified result below `2^64`.
@@ -24,7 +24,7 @@ abbrev convertOp (m : Mode) : AluOp := .fcvt (.int 64 false) f64 1 1 m false fal
 /-- The binary64 multiplication rounded to nearest. -/
 abbrev convertMul : AluOp := Double.PTX.alu .mul .rn
 
-/-- The binary64 word of `2^-32`, the immediate of instructions 563 and 569. -/
+/-- The binary64 word of `2^-32`, the immediate of instructions 866 and 872. -/
 abbrev convertScale : ℕ := 4463067230724161536
 
 /-- A rounded nonnegative value is a 64-bit word. -/
@@ -121,7 +121,7 @@ theorem convertPrefix_lt {n : ℕ} (hn : n < 2^232) : n / 2^192 + 1 < 2^64 := by
   have l : n / 2^192 < 2^40 := (Nat.div_lt_iff_lt_mul (by positivity)).mpr hn
   omega
 
-/-- Instruction 561 joins the two lower words. -/
+/-- Instruction 864 joins the two lower words. -/
 theorem convertJoin {n : ℕ} (hn : n < 2^256) :
     (AluOp.add 64).apply [(u (Fixed.word n 7 * 2^32)).toNat,(u (Fixed.word n 6)).toNat] =
       (u (n / 2^192)).toNat := by
@@ -133,7 +133,7 @@ theorem convertJoin {n : ℕ} (hn : n < 2^256) :
   rw [toNat_ofNat_lt (by omega),toNat_ofNat_lt (by omega),toNat_ofNat_lt l]
   omega
 
-/-- Instruction 564 keeps a word. -/
+/-- Instruction 867 keeps a word. -/
 theorem convertKeep (n k : ℕ) :
     (AluOp.cvt 64 32 false).apply [(u (Fixed.word n k)).toNat] = (u (Fixed.word n k)).toNat := by
   have h := Fixed.word_lt n k
@@ -141,7 +141,7 @@ theorem convertKeep (n k : ℕ) :
   change Fixed.word n k % 2^32 % 2^64 = _
   omega
 
-/-- Instruction 565 extracts word 6 of the rounded sum from accumulator 6. -/
+/-- Instruction 868 extracts word 6 of the rounded sum from accumulator 6. -/
 theorem convertMask (x y : ℕ) :
     (AluOp.and 64).apply [(addAcc x y 6).toNat,(u 4294967295).toNat] =
       (u (Fixed.word (x+y+256) 6)).toNat := by
@@ -149,7 +149,7 @@ theorem convertMask (x y : ℕ) :
   change ((addAcc x y 6).toNat &&& (4294967295 : UInt64).toNat) % 2^64 = _
   rw [← UInt64.toNat_and,Nat.mod_eq_of_lt (UInt64.toNat_lt _)]
 
-/-- Instruction 566 inserts word 7 above word 6. -/
+/-- Instruction 869 inserts word 7 above word 6. -/
 theorem convertInsert {n : ℕ} (hn : n < 2^256) :
     (AluOp.bfi 64).apply [(u (Fixed.word n 7)).toNat,(u (Fixed.word n 6)).toNat,
       (u 32).toNat,(u 32).toNat] = (u (n / 2^192)).toNat := by
@@ -164,7 +164,7 @@ theorem convertInsert {n : ℕ} (hn : n < 2^256) :
   unfold joinBits
   omega
 
-/-- Instruction 567 increments the upper prefix. -/
+/-- Instruction 870 increments the upper prefix. -/
 theorem convertSucc {n : ℕ} (hn : n + 1 < 2^64) :
     (AluOp.add 64).apply [(u n).toNat,(u 1).toNat] = (u (n+1)).toNat := by
   change ((u n).toNat + 1) % 2^64 = _

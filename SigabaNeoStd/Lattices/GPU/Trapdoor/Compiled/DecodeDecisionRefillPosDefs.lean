@@ -1,5 +1,7 @@
 import SigabaNeoStd.GPU.PTX.DecodeCallsGen
 
+/-! For a positive shift, the refill entry realigns the saved accumulator before comparison. -/
+
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled
 open PtxSym SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front

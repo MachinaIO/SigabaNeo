@@ -1,3 +1,4 @@
+import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionBlock
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.RefillPlanes
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.RefillSaveResult
 import SigabaNeoStd.GPU.PTX.Block.ChoiceContinuation
@@ -35,7 +36,7 @@ def Dispatch (σ : Shape) (P : Machine Id) (work : Buffer) (f : Data) (U : Write
 theorem Shape.Input.finalLane (h : σ.Input base w key draw work k heap f a)
     (post : Dispatch σ (σ.machine base w key draw work k heap) work f U M F) (t : Id)
     {b : ℤ} (hb : t.2.val = 0 → b = Reduction.block (f.parts 10))
-    (hs : Abs s (σ.pc 232) (liveAt (result σ) b (frame (u work.addr) 10 (f.acc 10)) t.2.val)) :
+    (hs : Abs s (σ.pc 232) (liveAt (result (.refill σ)) b (frame (u work.addr) 10 (f.acc 10)) t.2.val)) :
     let P := σ.machine base w key draw work k heap
     Choice.Single P t (Sum.leader externalByte t) M F s (finished P t) (Sum.leader U t) := by
   shapes σ <;>
@@ -68,14 +69,14 @@ theorem Shape.Input.retire (h : σ.Input base w key draw work k heap f a) {g : F
     (post : Dispatch σ (σ.machine base w key draw work k heap) work f U M F)
     (snap : Snapshot 0 (f.parts 10) M)
     (hs : ∀ t, blockOf zero t →
-      Abs (g t) (σ.pc 162) (waiting σ (u work.addr) 10 (f.acc 10) t.2.val))
+      Abs (g t) (σ.pc 162) (waiting (.refill σ) (u work.addr) 10 (f.acc 10) t.2.val))
     (q : Fin 8) :
     let P := σ.machine base w key draw work k heap
     Choice.Run P (warpOf zero q) 1 (fun l => area 0 l ∨ assigned (Sum.leader externalByte) zero q l)
       (assigned (Sum.leader U) zero q) ⟨g,M⟩ F (finished P) := by
   intro P
   have dev := σ.layout base w key draw work k heap
-  obtain ⟨u,r,hu⟩ := consume dev snap hs q
+  obtain ⟨u,r,hu⟩ := consume (σ := .refill σ) dev snap hs q
   have tail : Choice.Run P (warpOf zero q) 1 (assigned (Sum.leader externalByte) zero q)
       (assigned (Sum.leader U) zero q) ⟨u,M⟩ F (finished P) := by
     refine Choice.Run.warpLanes dev.geom (Sum.leader externalByte) (Sum.leader U)
@@ -101,7 +102,7 @@ theorem Shape.Input.finish (h : σ.Input base w key draw work k heap f a) {g : F
     (post : Dispatch σ (σ.machine base w key draw work k heap) work f U M F)
     (snap : Snapshot 0 (f.parts 10) M)
     (hs : ∀ t, blockOf zero t →
-      Abs (g t) (σ.pc 162) (waiting σ (u work.addr) 10 (f.acc 10) t.2.val))
+      Abs (g t) (σ.pc 162) (waiting (.refill σ) (u work.addr) 10 (f.acc 10) t.2.val))
     (diff : ∀ l, U l → ¬area 0 l) :
     let P := σ.machine base w key draw work k heap
     Choice.Run P (blockOf zero) 2 (fun l => area 0 l ∨ externalByte l) U ⟨g,M⟩ F (finished P) := by

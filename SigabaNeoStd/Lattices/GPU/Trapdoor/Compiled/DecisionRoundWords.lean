@@ -3,8 +3,8 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.DecisionWord
 /-!
 # Word arithmetic of the 36-bit right shift in decision_first_kernel
 
-Instructions 391 to 419 drop word zero of a nine-word product and shift the
-remaining eight words right by four bits. For a product divisible by `2^144`
+Instructions 702 to 730 drop word zero of a nine-word product and shift the
+remaining eight words right by four bits. For a product divisible by `2^64`
 the discarded bits vanish, so the rounded-up shift equals the plain quotient.
 -/
 
@@ -23,7 +23,7 @@ def join (x y : UInt64) : UInt64 := low32 (shl32 x 28 ||| shrw 32 y 4)
 def crown (c x : UInt64) : UInt64 :=
   low32 (low32 (low32 (shrw 64 c 4) &&& 4026531840) ||| shrw 32 x 4)
 
-/-- The test of the discarded bits made by instructions 417 to 419. -/
+/-- The test of the discarded bits made by instructions 728 to 730. -/
 def exact (x y : UInt64) : UInt64 :=
   if (low32 (low32 (y &&& 15) ||| x)).toNat % 2^32 = (u 0).toNat % 2^32 then 1 else 0
 
@@ -74,8 +74,8 @@ theorem crown_word (h : p < 2^266) :
   norm_num
   omega
 
-/-- The discarded 36 bits of a product divisible by `2^144` are zero. -/
-theorem exact_word (h : p % 2^144 = 0) :
+/-- The discarded 36 bits of a product divisible by `2^64` are zero. -/
+theorem exact_word (h : p % 2^64 = 0) :
     exact (u (Fixed.word p 0)) (u (Fixed.word p 1)) ≠ 0 := by
   have h₀ : Fixed.word p 0 = 0 := by unfold Fixed.word; omega
   have h₁ : Fixed.word p 1 = 0 := by unfold Fixed.word; omega

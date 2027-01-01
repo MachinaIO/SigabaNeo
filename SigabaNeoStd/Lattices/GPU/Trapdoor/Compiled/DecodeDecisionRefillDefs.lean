@@ -1,5 +1,7 @@
 import SigabaNeoStd.GPU.PTX.DecodeCallsGen
 
+/-! Base two uses the unshifted accumulator for the comparison. -/
+
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled
 open PtxSym SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front

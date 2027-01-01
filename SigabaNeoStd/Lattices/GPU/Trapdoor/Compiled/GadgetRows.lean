@@ -15,20 +15,16 @@ open Entry (Params Id coeff rows degree Active)
 
 variable {p : Params} {t : Id p} {n i : ℕ}
 
-/-- Number of gadget rows. -/
-def count := 31
-
 /-- Index in `out->x` of the word of row `d` of the coefficient of the lane. -/
 def word (t : Id p) (d : ℕ) := rows+coeff t+1024*d
 
 /-- Bytes of `out->x` up to the end of the last gadget row. -/
-def span := 8*(rows+1024*count)
+def span (w : ℕ) := 8*(rows+1024*w)
 
-theorem word_fits (a : Active t) (hi : i < count) (hn : span ≤ n) : 8*word t i+8 ≤ n := by
+theorem word_fits (a : Active t) (hi : i < p.width) (hn : span p.width ≤ n) : 8*word t i+8 ≤ n := by
   unfold Active degree at a
   unfold word rows
-  unfold span rows count at hn
-  unfold count at hi
+  unfold span rows at hn
   omega
 
 /-- Two active lanes share a byte of their rows only when they serve the same

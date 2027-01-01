@@ -1,18 +1,7 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.GadgetPostSite
 
 /-!
-# The four rows of an iteration of the output loop of `gadget_kernel`
-
-The loop is entered at instruction 5115 with its pointers at row `b+3`.
-
-* Instructions 5115 to 5133 serve row `b`, with displacements of three rows back.
-* Instructions 5134 to 5152 serve row `b+1`, two rows back.
-* Instructions 5153 to 5171 serve row `b+2`, one row back.
-* Instructions 5092 to 5110 serve row `b+3` at the pointers. They follow the
-  backward branch at instruction 5174 and precede the pointer updates.
-
-Each row is `Post.site` at the decoded instructions. The loop itself, its exit
-test and the pointer updates are not treated here.
+# The optional auxiliary reduction and the in-place output store
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Post
@@ -20,50 +9,117 @@ open PtxSym PtxSym.Block SigabaNeo.Hardware SigabaNeo.Hardware.PTX
 open Lachesis Lachesis.Front Lachesis.Exec
 
 set_option maxRecDepth 100000
-set_option maxHeartbeats 4000000
+set_option maxHeartbeats 5000000
 
-open Entry (Params Id machine launch Active)
-variable {p : Params} {t : Id p} {s : Thread} {M N : Mem} {j b nw no nd x : ℕ} {d : ℤ}
+open Entry (Params Id machine launch coeff rows Active Bounded)
+open WorkLayout (pitch)
+open LiftFix (lo)
 
-theorem code₀ : Code 5115 4547 0 := ⟨rfl,Residue.code₁,rfl,rfl,rfl,rfl,rfl⟩
+variable {p : Params} {t : Id p} {s z : Thread} {ρ : SymRegs} {R W : WriteSet}
+    {M N : Mem} {i x : ℕ} {d : ℤ}
 
-theorem code₁ : Code 5134 4564 1 := ⟨rfl,Residue.code₂,rfl,rfl,rfl,rfl,rfl⟩
+open Distance.Trace (enter)
+open Recovery (corrections)
 
-theorem code₂ : Code 5153 4581 2 := ⟨rfl,Residue.code₃,rfl,rfl,rfl,rfl,rfl⟩
+private theorem secondary (hd : -2^63 ≤ d ∧ d < 2^63)
+    (r : Distance.Trace (machine p) t blank M N (fun v => decide (96 ≤ v)) s 109 [(76,lo d)]) :
+    Distance.Trace (machine p) t blank M N (fun v => decide (96 ≤ v)) s 124
+      [(110,(d % 1811939329).toNat)] := by
+  let u := (AluOp.add 64).apply [Residue.remainder true true (lo d),Roots.modulus true]
+  have initial : ∀ x, LiftFix.Yields (Distance.Trace.block 109 8) [(76,x)]
+      [(103,(AluOp.add 64).apply [Residue.remainder true true x,Roots.modulus true])] :=
+    fun _ => ⟨_,rfl,rfl,trivial⟩
+  have finish : ∀ x, LiftFix.Yields (Distance.Trace.block 117 7) [(103,x)]
+      [(110,Residue.remainder true false x)] := fun _ => ⟨_,rfl,rfl,trivial⟩
+  have a := r.more (Entry.code t) 8 rfl (initial (lo d))
+  have b := a.more (Entry.code t) 7 rfl (finish u)
+  have e : Residue.remainder true false u = (d % 1811939329).toNat := Residue.residue_eq true hd
+  rw [← e]
+  exact b
 
-theorem code₃ : Code 5092 4530 3 := ⟨rfl,Residue.code₀,rfl,rfl,rfl,rfl,rfl⟩
+private theorem aux (a : Data t M N) (h : i < p.width) (two : corrections p.base p.width = 2)
+    (hd : -2^63 ≤ d ∧ d < 2^63) (res : Reduced p (coeff t) N i d) (hs : Abs s 109 (planes t i d x)) :
+    ∃ z, Lane (machine p) t blank M N s z (p.work.field 4 (residue t i 1)) ∧
+      Abs z 125 (loaded t i d x) := by
+  let q := (d % 1811939329).toNat
+  have mem : p.work.initialized N 4 (residue t i 1) q := res 1 (by omega)
+  have small : q < 2^64 := lt_trans mem.1 (by decide)
+  have r := enter (P := machine p) (t := t) (R := blank) (M := M) (N := N)
+    (fun n => decide (96 ≤ n)) hs (ρ := [(76,lo d)]) ⟨Hint.lo_lt _,trivial⟩ (by live)
+  obtain ⟨y,l,hy⟩ := (secondary hd r).leave ⟨small,trivial⟩ hs
+    (by simp [planes,loaded,pointers,bases])
+  have addr : off (workBase t i+u (8*pitch p.base p.width)) (4*pitch p.base p.width) =
+      addPtr p.work.addr (4*residue t i 1) := by
+    rw [off_eq,workBase,addPtr,addPtr,← UInt64.ofNat_add,← UInt64.ofNat_add,
+      ← UInt64.ofNat_add,← UInt64.ofNat_add]
+    congr 1
+    unfold residue index
+    omega
+  obtain ⟨z,n,hz⟩ := store (t := t) (R := blank) (M := M) (N := N)
+    (pc := 124) (a := .disp 93 64 (.ofNat (4*pitch p.base p.width))) (b := 110)
+    rfl (by exact congrArg some addr) rfl small
+    (write a.work a.admit (.inl rfl) (fits a.act h (by decide)) t mem) hy
+  exact ⟨z,l.before n,hz.sub (Live.sub (by live))⟩
 
-/-- First instruction of the site of row `b+j`. -/
-def start : ℕ → ℕ
-  | 0 => 5115
-  | 1 => 5134
-  | 2 => 5153
-  | _ => 5092
+private theorem residues (a : Data t M N) (h : i < p.width)
+    (hd : -2^63 ≤ d ∧ d < 2^63) (res : Reduced p (coeff t) N i d) (hs : Abs s 88 (loaded t i d x)) :
+    ∃ z, Lane (machine p) t blank M N s z (cells t i) ∧ Abs z 125 (loaded t i d x) := by
+  obtain ⟨y,l,hy⟩ := first a h hd res hs
+  let W := fun n => decide (94 ≤ n)
+  have r := enter (P := machine p) (t := t) (R := blank) (M := M) (N := N)
+    W hy (ρ := []) trivial trivial
+  have e : (AluOp.setp .ne 32 true).apply [corrections p.base p.width,2] =
+      if corrections p.base p.width = 1 then 1 else 0 := by
+    rcases count p.base p.width with e|e <;> rw [e] <;> rfl
+  have b := r.segment (Entry.code t) 2 rfl
+    (σ := [(95,if corrections p.base p.width = 1 then 1 else 0)])
+    ⟨_,rfl,congrArg some e,trivial⟩
+  have keep : ∀ v ∈ planes t i d x, W v.1 = false := by
+    simp [planes,loaded,pointers,bases,W]
+  rcases count p.base p.width with one|two
+  · have skip := b.jump (Entry.code t) (p := 95) (dest := 125) rfl
+      (congrArg some (ite_eq_left one))
+    obtain ⟨z,m,hz⟩ := (skip.keep (σ := []) trivial).leave trivial hy keep
+    have eq : cells t i = p.work.field 4 (residue t i 0) := by
+      funext v
+      simp [cells,one]
+    rw [eq]
+    exact ⟨z,l.after m (fun _ _ h => h),hz.sub (Live.sub (by live))⟩
+  · have take := b.fall (Entry.code t) (p := 95) (dest := 125) rfl
+      (congrArg some (ite_eq_right (by omega)))
+    obtain ⟨u,m,hu⟩ := (take.keep (σ := []) trivial).leave trivial hy keep
+    obtain ⟨z,n,hz⟩ := aux a h two hd res hu
+    have eq : cells t i = fun l => p.work.field 4 (residue t i 0) l ∨
+        p.work.field 4 (residue t i 1) l := by
+      funext v
+      refine propext ⟨?_,fun h => h.elim (fun x => ⟨0,by omega,x⟩) (fun x => ⟨1,by omega,x⟩)⟩
+      rintro ⟨j,hj,e⟩
+      rw [two] at hj
+      interval_cases j
+      · exact .inl e
+      · exact .inr e
+    rw [eq]
+    exact ⟨z,l.append (m.before n) (fun _ _ f => f),hz⟩
 
-/-- The site of row `b+j` for each of the four offsets: nineteen instructions from
-`start j`, with the loop pointers of row `b+3` kept. -/
-theorem row (hj : j < 4)
-    (apart_out : p.work.slot ≠ p.out.slot) (apart_draw : p.work.slot ≠ p.draw.slot)
-    (act : Active t) (hb : b+j < Row.count) (admit : (launch p).Admits gadget_kernel)
-    (work : p.work.Fits p.heap nw) (hw : span ≤ nw)
-    (out : p.out.Fits p.heap no) (ho : Row.span ≤ no)
-    (draw : p.draw.Fits p.heap nd) (hn : Row.span ≤ nd)
-    (hd : -1024 ≤ d ∧ d ≤ 1024)
-    (digit : p.out.initialized M 8 (Row.word t (b+j)) (ofInt 64 d))
-    (noise : p.draw.initialized M 8 (Row.word t (b+j)) x)
-    (res : p.work.initialized N 4 (residue t (b+j)) (d % 2013265921).toNat)
-    (sum : p.out.initialized N 8 (Row.word t (b+j)) ((ofInt 64 d+x) % 2^64))
-    (hs : Abs s (start j) (pointers t b)) :
-    ∃ z, Lane (machine p) t (reads t (b+j)) M N s z (writes t (b+j)) ∧
-      Abs z (start j+19) (pointers t b) := by
-  interval_cases j
-  · exact site code₀ Residue.runs₁ (by decide) (by decide) apart_out apart_draw act hb admit
-      work hw out ho draw hn hd digit noise res sum hs
-  · exact site code₁ Residue.runs₂ (by decide) (by decide) apart_out apart_draw act hb admit
-      work hw out ho draw hn hd digit noise res sum hs
-  · exact site code₂ Residue.runs₃ (by decide) (by decide) apart_out apart_draw act hb admit
-      work hw out ho draw hn hd digit noise res sum hs
-  · exact site code₃ Residue.runs₀ (by decide) (by decide) apart_out apart_draw act hb admit
-      work hw out ho draw hn hd digit noise res sum hs
+private theorem add (a : Data t M N) (h : i < p.width) (hx : x < 2^64)
+    (sum : p.out.initialized N 8 (Row.word t i) ((lo d+x)%2^64))
+    (hs : Abs s 125 (loaded t i d x)) :
+    ∃ z, Lane (machine p) t blank M N s z (p.out.field 8 (Row.word t i)) ∧
+      Abs z 127 (pointers t i) := by
+  obtain ⟨y,l,hy⟩ := straight (R := blank) (M := M) (N := N) hs (Entry.code t)
+    (Entry.window t) 1 [] ((111,u ((lo d+x)%2^64))::loaded t i d x) rfl
+    ⟨congrArg some (by rw [sum_word hx (Hint.lo_lt d),Nat.add_comm]),by live⟩
+  obtain ⟨z,m,hz⟩ := DigitStore.put (t := t) (R := blank) (M := M) (N := N)
+    (pc := 126) (a := .disp 72 64 1114112) (b := 111) a.out a.admit
+    (Row.word_fits a.act h le_rfl) rfl (by exact congrArg some (out_address t i)) rfl sum hy
+  exact ⟨z,l.before m,hz.sub (Live.sub (by live))⟩
+
+theorem row (a : Data t M N) (h : i < p.width) (hs : Abs s 82 (pointers t i)) :
+    ∃ z, Lane (machine p) t (reads t i) M N s z (writes t i) ∧ Abs z 127 (pointers t i) := by
+  obtain ⟨d,x,hd,digit,noise,res,sum⟩ := a.rows i h
+  obtain ⟨y,l,hy⟩ := fetch a h digit noise hs
+  obtain ⟨u,m,hu⟩ := residues a h hd res hy
+  obtain ⟨z,n,hz⟩ := add a h noise.1 sum hu
+  exact ⟨z,l.publish (m.append n (fun _ _ f => f)),hz⟩
 
 end SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Gadget.Post
