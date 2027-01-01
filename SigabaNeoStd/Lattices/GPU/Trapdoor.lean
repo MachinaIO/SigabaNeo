@@ -1,3 +1,4 @@
+import SigabaNeoStd.Lattices.Trapdoor.MP12.DoubleCRT
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Ballot
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Circuit.Session
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.KeyGeneration
@@ -11,7 +12,7 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Wide
 
 `Layout.trapGen_eq` and `Layout.output_eq` give the result on every tape.
 `Compiled.Keygen.trapdoor` and `Compiled.Sampler.preimage` compose the PTX
-launches for each supported radix and width. `Compiled.Keygen.Decoded`
+archived launches for the single-prime reference circuit. `Compiled.Keygen.Decoded`
 and `Compiled.Sampler.Decoded` check the corresponding images.
 The launch contracts assume legal placement, handoff of the indicated
 bytes and a prepared key for sampling. The status controls both loops.

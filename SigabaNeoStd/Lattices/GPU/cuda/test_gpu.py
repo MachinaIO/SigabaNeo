@@ -67,7 +67,7 @@ def matrices(gpu, rng):
         for op, vals in [("add", [x + y for x, y in zip(a, b)]),
                          ("sub", [x - y for x, y in zip(a, b)]), ("neg", [-x for x in a])]:
             indices = (0, 2) if op == "neg" else (0, 1, 2)
-            cases.append((f"mxx_matrix_{op}_rns64", indices, [v % q for v, q in zip(vals, qs)]))
+            cases.append((f"lattice_matrix_{op}_rns64", indices, [v % q for v, q in zip(vals, qs)]))
         gpu.check_images([limbs, degree, polys], [a, b, table], cases, block=256, grid=(n+255)//256)
 
 
@@ -79,7 +79,7 @@ def automorphism(gpu, rng):
         xs = [rng.getrandbits(64) for _ in range(rows*n)]
         exponents = [0, 1, 3, 2*n-1, MASK, rng.getrandbits(64)]
         requests = (([rows*n, n], [[k]], b"") for k in exponents)
-        outputs = gpu.batch("mxx_ring_automorphism", requests, [8*rows*n],
+        outputs = gpu.batch("lattice_ring_automorphism", requests, [8*rows*n],
                             block=256, grid=(rows*n+255)//256, shared_inputs=[xs])
         for k, (out,) in zip(exponents, outputs, strict=True):
             gather = [rev[((2*j+1)*k % (2*n))//2] for j in rev]
@@ -107,7 +107,7 @@ def row_dot_product(gpu, rng):
         result = [sum(digits[k*n+i] * weights[(j*d+k)*n+i] for k in range(d)) % q
                   for j in range(2) for i, q in enumerate(mod)]
         gpu.check_images([d, limbs, degree], [digits, weights, table],
-                         [("mxx_bgv_ks_mul_rns64", (0, 1, 2), result)], block=256, grid=n//256)
+                         [("lattice_bgv_ks_mul_rns64", (0, 1, 2), result)], block=256, grid=n//256)
 
 
 def rns(gpu, rng):
@@ -147,7 +147,7 @@ def rns(gpu, rng):
 
 
 def basis(gpu, rng):
-    # Coefficient-limb batches from the mxx plan, packed limb-major.
+    # Coefficient-limb batches from the plan, packed limb-major.
     moduli = [65537, 79873, 114689, 12289]
     t = 17
     for n in (1, 257, 8192):
@@ -300,7 +300,7 @@ def table_switch(gpu, rng):
         return (x + q//2) % q - q//2
 
     def phases(kind, params, grid, inputs, first, second, third, result):
-        name = f"mxx_rns_mod_{kind}_64"
+        name = f"lattice_rns_mod_{kind}_64"
         gpu.check_images(params, inputs, [(name, range(len(inputs)), result)],
                          grid=grid, block=256, shared=16896, scratch=8*len(second),
                          cooperative=True, initial_status=0)
@@ -313,7 +313,7 @@ def table_switch(gpu, rng):
         for i, values in enumerate([first, second, third, result], 1):
             row = buffers.append((), [8*len(values)], b"", params=params,
                                  shared=src+previous, initial_status=1)
-            calls.append((gpu.function(f"mxx_rns_mod_{kind}_p{i}_64"), row))
+            calls.append((gpu.function(f"lattice_rns_mod_{kind}_p{i}_64"), row))
             previous = buffers.results[-1]
             expected.append((words(values),))
         before = gpu.readbacks
@@ -502,7 +502,7 @@ def run(tests, root=ROOT, extra_files=()):
     if not __debug__:
         parser.error("test assertions require Python without -O")
     print("command", *sys.orig_argv)
-    for path in [root / "mxx.json", ROOT / "gpu_driver.py", ROOT / "test_gpu.py",
+    for path in [root / "catalog.json", ROOT / "gpu_driver.py", ROOT / "test_gpu.py",
                  ROOT / "check_gpu.py", *extra_files]:
         print(path.name, "sha256", digest(path.read_bytes()))
     for key in ["CUDA_VISIBLE_DEVICES", "CUDA_MODULE_LOADING", "CUDA_LAUNCH_BLOCKING"]:

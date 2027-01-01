@@ -1,3 +1,4 @@
+import SigabaNeoStd.GPU.PTX.EntryText
 import SigabaNeo.Trusted.Check
 
 /-! Check the CUDA catalog without a submission or an approved problem. -/
@@ -10,8 +11,6 @@ namespace GPUReplay
 structure Variant where
   entry : String
   stem : String
-  base : Nat
-  digits : Nat
   deriving FromJson
 
 structure Root where
@@ -48,8 +47,8 @@ private def projections : Array Root :=
 private def catalogModule := `SigabaNeoStd.Lattices.GPU
 private def catalogNamespace := `SigabaNeo.Lattices.GPU
 private def compiledNamespace := catalogNamespace ++ `Trapdoor.Compiled
-private def samplerDir : System.FilePath := "SigabaNeoStd/Lattices/GPU/Trapdoor/cuda/generated"
-private def catalogPath := "SigabaNeoStd/Lattices/GPU/cuda/mxx.json"
+private def samplerDir : System.FilePath := "SigabaNeoStd/Lattices/GPU/Trapdoor"
+private def catalogPath := "SigabaNeoStd/Lattices/GPU/cuda/catalog.json"
 
 private def readImages : IO (Array Image) := do
   let data ← IO.ofExcept <| Json.parse (← IO.FS.readFile catalogPath)
@@ -100,7 +99,7 @@ private def roots : IO (Array Root) := do
       else if tapeModel.isSome then
         throw (IO.userError s!"missing tape distribution for {op}")
       if tapeModel.isSome then
-        let program ← IO.ofExcept (spec.getObjVal? "compiled")
+        let program ← IO.ofExcept (spec.getObjVal? "reference")
         let entries ← IO.ofExcept (program.getObjValAs? (Array String) "entries")
         let base ← IO.ofExcept (program.getObjValAs? Nat "base")
         let digits ← IO.ofExcept (program.getObjValAs? Nat "digits")
@@ -164,18 +163,20 @@ private def checkArtifact (env : Environment) (image : Image) : IO Unit := do
 
 /-- The native sampling entries are device programs, including any reachable
 helpers. Check the same literal, symbol, artifact and decoded body as the proof. -/
-private def checkSamplerEntry (env : Environment) (op : String)
-    (path := samplerDir / (op ++ ".ptx")) : IO Unit := do
-  let data ← IO.FS.readBinFile path
+private def checkSamplerEntry (env : Environment) (op : String) : IO Unit := do
   let text := String.join ((op.splitOn "_").map String.capitalize) ++ "Text"
   let name := compiledNamespace ++ text.toName
   let some (.lit (.strVal body)) := (env.find? name).bind (·.value?)
     | throw (IO.userError s!"expected PTX literal {name}")
-  unless body.toUTF8 == data do throw (IO.userError s!"stale sampler image {name}")
   let marker := ".visible .entry "
   let [line] := (body.splitOn "\n").filter (·.startsWith marker)
-    | throw (IO.userError s!"expected one entry in {path}")
+    | throw (IO.userError s!"expected one entry in {name}")
   let symbol := ((line.drop marker.length).takeWhile (· != '(')).toString
+  let data ← if ["raw_matrix_mul", "ntt_forward", "ntt_inverse"].contains op then do
+      let module ← IO.FS.readFile (samplerDir / "cuda/generated/mp12.ptx")
+      pure (← IO.ofExcept (SigabaNeo.Hardware.isolateEntry module symbol)).toUTF8
+    else IO.FS.readBinFile (samplerDir / "Compiled/Reference" / (op ++ ".ptx"))
+  unless body.toUTF8 == data do throw (IO.userError s!"stale sampler image {name}")
   let artifact := compiledNamespace ++ (op ++ "Art").toName
   checkArtifact env {op, name, symbol, artifact, native := true}
   let dec := compiledNamespace ++ (op ++ "_ptx_decoded").toName
@@ -215,7 +216,6 @@ private def checkController (env origin : Environment) (root : Root) (circuit : 
     for v in root.variants do
       unless root.bindings.contains v.entry do throw (IO.userError s!"unexpected entry {v.entry}")
       checkSamplerEntry env v.stem
-        (samplerDir / "profiles" / s!"{v.base}-{v.digits}" / (v.entry ++ ".ptx"))
 
 /-- For an implementation with one entry the kernel can reduce the
 image projection directly, including mode-dependent dispatch. -/

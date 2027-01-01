@@ -4,7 +4,7 @@ import SigabaNeoStd.Lattices.GPU.Run.Pointwise
 /-!
 # Dynamic extraction and prefix slicing
 
-The native mxx column gather receives a device index. A scalar
+The native column gather receives a device index. A scalar
 coefficient is one column of degree one. A contiguous prefix uses
 one column of the requested length. The descriptor always begins at
 the original array address. No operand is indexed on the host.

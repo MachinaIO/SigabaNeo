@@ -1,4 +1,4 @@
-// Shared LatticeIR ABI v1 RNS and matrix kernels extracted from mxx.
+// Shared LatticeIR ABI v1 RNS and matrix kernels extracted from the upstream implementation.
 //
 // Every entry point conforms strictly to the SigabaNeo ABI v1 PTX signature:
 //   (const uint64_t* params,
@@ -428,23 +428,23 @@ __device__ __forceinline__ void mod_up(ABI_ARGS) {
     else if (b == 0 && threadIdx.x == 0) *status = 0;
 }
 
-extern "C" __global__ void mxx_rns_mod_up_64(ABI_ARGS) {
+extern "C" __global__ void lattice_rns_mod_up_64(ABI_ARGS) {
     mod_up<0>(ABI_PASS);
 }
 
-extern "C" __global__ void mxx_rns_mod_up_p1_64(ABI_ARGS) {
+extern "C" __global__ void lattice_rns_mod_up_p1_64(ABI_ARGS) {
     mod_up<1>(ABI_PASS);
 }
 
-extern "C" __global__ void mxx_rns_mod_up_p2_64(ABI_ARGS) {
+extern "C" __global__ void lattice_rns_mod_up_p2_64(ABI_ARGS) {
     mod_up<2>(ABI_PASS);
 }
 
-extern "C" __global__ void mxx_rns_mod_up_p3_64(ABI_ARGS) {
+extern "C" __global__ void lattice_rns_mod_up_p3_64(ABI_ARGS) {
     mod_up<3>(ABI_PASS);
 }
 
-extern "C" __global__ void mxx_rns_mod_up_p4_64(ABI_ARGS) {
+extern "C" __global__ void lattice_rns_mod_up_p4_64(ABI_ARGS) {
     mod_up<4>(ABI_PASS);
 }
 
@@ -454,7 +454,7 @@ extern "C" __global__ void mxx_rns_mod_up_p4_64(ABI_ARGS) {
 //    outputs: [0]=acc (2*E*N u64)
 //    launch:  grid=(E*N/256, 1, 1), block=(256, 1, 1), shared=0, cooperative=false
 // ===========================================================================
-extern "C" __global__ void mxx_bgv_ks_mul_rns64(
+extern "C" __global__ void lattice_bgv_ks_mul_rns64(
     const uint64_t* params,
     const SigabaRawView* inputs,
     const SigabaRawView* outputs,
@@ -656,23 +656,23 @@ __device__ __forceinline__ void mod_down(ABI_ARGS) {
     else if (b == 0 && threadIdx.x == 0) *status = 0;
 }
 
-extern "C" __global__ void mxx_rns_mod_down_64(ABI_ARGS) {
+extern "C" __global__ void lattice_rns_mod_down_64(ABI_ARGS) {
     mod_down<0>(ABI_PASS);
 }
 
-extern "C" __global__ void mxx_rns_mod_down_p1_64(ABI_ARGS) {
+extern "C" __global__ void lattice_rns_mod_down_p1_64(ABI_ARGS) {
     mod_down<1>(ABI_PASS);
 }
 
-extern "C" __global__ void mxx_rns_mod_down_p2_64(ABI_ARGS) {
+extern "C" __global__ void lattice_rns_mod_down_p2_64(ABI_ARGS) {
     mod_down<2>(ABI_PASS);
 }
 
-extern "C" __global__ void mxx_rns_mod_down_p3_64(ABI_ARGS) {
+extern "C" __global__ void lattice_rns_mod_down_p3_64(ABI_ARGS) {
     mod_down<3>(ABI_PASS);
 }
 
-extern "C" __global__ void mxx_rns_mod_down_p4_64(ABI_ARGS) {
+extern "C" __global__ void lattice_rns_mod_down_p4_64(ABI_ARGS) {
     mod_down<4>(ABI_PASS);
 }
 
@@ -698,14 +698,14 @@ __device__ __forceinline__ void matrix_op(ABI_ARGS) {
     }
 }
 
-extern "C" __global__ void mxx_matrix_add_rns64(ABI_ARGS) {
+extern "C" __global__ void lattice_matrix_add_rns64(ABI_ARGS) {
     matrix_op<MatrixOp::Add>(ABI_PASS);
 }
 
-extern "C" __global__ void mxx_matrix_sub_rns64(ABI_ARGS) {
+extern "C" __global__ void lattice_matrix_sub_rns64(ABI_ARGS) {
     matrix_op<MatrixOp::Sub>(ABI_PASS);
 }
 
-extern "C" __global__ void mxx_matrix_neg_rns64(ABI_ARGS) {
+extern "C" __global__ void lattice_matrix_neg_rns64(ABI_ARGS) {
     matrix_op<MatrixOp::Neg>(ABI_PASS);
 }

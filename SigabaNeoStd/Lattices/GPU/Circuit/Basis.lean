@@ -5,7 +5,7 @@ import SigabaNeoStd.GPU.Controller
 /-!
 # Unary basis changes on coefficients
 
-The mxx coefficient representation stores one contiguous vector per
+The coefficient representation stores one contiguous vector per
 limb. Its expansion launches one base lift for each target modulus.
 Dropping the last limb launches one correction for each retained limb,
 with the same last input each time. These batches do not require NTT

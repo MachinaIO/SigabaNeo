@@ -4,7 +4,7 @@ import SigabaNeoStd.Lattices.GPU.Trapdoor.Profile.Key
 # Word arithmetic of the fixed CUDA transform
 
 The functions below restate, over `ℕ` with explicit reductions modulo `2^32` and `2^64`,
-the word arithmetic of `SigabaNeoStd/Lattices/GPU/Trapdoor/cuda/mxx.cuh` and of
+the word arithmetic of `SigabaNeoStd/Lattices/GPU/Trapdoor/cuda/transforms.cuh` and of
 `power` and `roots_kernel` in `operations.cuh`. Each reduction is one truncation of the
 C code, so the theorems state that the wrapping computation returns the canonical
 residue. The scheduling of the transform, its permutations and the ring isomorphism are

@@ -10,7 +10,7 @@ import Mathlib.Tactic.Ring
 
 This file restates, over `ℕ` with explicit reductions modulo `2^64` and `2^128`, the
 arithmetic that `raw_matrix_mul_kernel` of
-`SigabaNeoStd/Lattices/GPU/Trapdoor/cuda/mxx.cuh` performs for one active output
+`SigabaNeoStd/Lattices/GPU/Trapdoor/cuda/transforms.cuh` performs for one active output
 coefficient with `transpose_rhs = false`. The inputs are the `m = left_columns` gathered
 operands `x j` (from the left matrix) and `y j` (from the right matrix) and the addend `a`
 loaded when `accumulate` is set.

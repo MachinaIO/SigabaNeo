@@ -13,7 +13,7 @@ set_option maxRecDepth 200000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-def SubtractText : String := include_str ".." / "cuda" / "generated" / "subtract.ptx"
+def SubtractText : String := include_str "Reference" / "subtract.ptx"
 
 def subtractArt : Artifact := ⟨"_ZN6sigaba4mp1215subtract_kernelEPj", SubtractText.toUTF8⟩
 

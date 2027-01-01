@@ -13,7 +13,7 @@ set_option maxRecDepth 200000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-def FinishText : String := include_str ".." / "cuda" / "generated" / "finish.ptx"
+def FinishText : String := include_str "Reference" / "finish.ptx"
 
 def finishArt : Artifact := ⟨"_ZN6sigaba4mp1213finish_kernelEPKNS0_8ProposalEPKNS0_4WorkEPNS0_6OutputE", FinishText.toUTF8⟩
 

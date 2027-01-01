@@ -13,7 +13,7 @@ set_option maxHeartbeats 3000000
 /-! # Cooperative RNS conversions
 
 Each public theorem ties the typed circuit to the exact decoded entry.
-The same certificate covers the alias registered by mxx for a unary
+The same certificate covers the alias registered by upstream for a unary
 block switch, specialized to the branch without a base addition. -/
 
 theorem rnsModUp_correct {e : ℕ} (p : Dimensions (.up e)) (h : p.Fits) :

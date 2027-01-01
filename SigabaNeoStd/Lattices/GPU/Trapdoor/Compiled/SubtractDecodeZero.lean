@@ -3,7 +3,7 @@ import SigabaNeoStd.GPU.PTX.DecodeGen
 /-!
 # Checked decoding of the subtract entry for a base a multiple of the modulus
 
-`mp12.cu` compiled with `-DSIGABA_MP12_BASE=2013265921` at one digit. The compiler folds
+the reference build for radix 2013265921 at one digit. The compiler folds
 `base % q` into the entry, so every base in this residue class shares this code.
 -/
 
@@ -17,7 +17,7 @@ set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
 def SubtractZeroText : String :=
-  include_str ".." / "cuda" / "generated" / "profiles" / "2013265921-1" / "subtract.ptx"
+  include_str "Reference" / "subtract_zero.ptx"
 
 def subtract_zeroArt : Artifact := ⟨"_ZN6sigaba4mp1215subtract_kernelEPj", SubtractZeroText.toUTF8⟩
 

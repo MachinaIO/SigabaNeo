@@ -9,7 +9,7 @@ set_option maxRecDepth 500000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-def GadgetText : String := include_str ".." / "cuda" / "generated" / "gadget.ptx"
+def GadgetText : String := include_str "Reference" / "gadget.ptx"
 
 def gadgetArt : Artifact := ⟨"_ZN6sigaba4mp1213gadget_kernelEPKNS0_8ProposalEPKjPKmPNS0_4WorkEPNS0_6OutputE", GadgetText.toUTF8⟩
 

@@ -1,4 +1,4 @@
-// ABI v1 adapter for the mxx evaluation-slot permutation.
+// ABI v1 adapter for the evaluation-slot permutation.
 #include <cstddef>
 #include <cstdint>
 #include <cuda_runtime.h>
@@ -40,7 +40,7 @@ struct View {
 }
 
 // The scalar is a runtime input. The count includes every polynomial and tower.
-extern "C" __global__ void mxx_ring_automorphism(
+extern "C" __global__ void lattice_ring_automorphism(
     const uint64_t* params, const View* inputs, const View* outputs, void*,
     const uint8_t*, uint32_t*) {
     const auto scalar = reinterpret_cast<const uint64_t*>(inputs[0].ptr);

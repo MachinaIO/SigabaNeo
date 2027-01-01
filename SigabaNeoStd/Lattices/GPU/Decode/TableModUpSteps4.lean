@@ -8,6 +8,6 @@ set_option maxRecDepth 500000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-certify_ptx tableModUp from TableModUpText entry "mxx_rns_mod_up_64" stage "4" 8
+certify_ptx tableModUp from TableModUpText entry "lattice_rns_mod_up_64" stage "4" 8
 
 end SigabaNeo.Lattices.GPU

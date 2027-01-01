@@ -38,19 +38,17 @@ struct Result {
 // an earlier tape. Only `retry` takes a new tape, at most max_proposals
 // times. `refine` continues with the same comparison coin and proposal.
 class Sampler {
-    struct Scratch {
-        Proposal draw;
-        Work work;
-    };
+    const Parameters cfg;
+    size_t scratch_bytes() const { return cfg.proposal_bytes()+cfg.work_bytes(); }
     cudaStream_t stream = nullptr;
     Tape tape = nullptr;
     void *context = nullptr;
     cudaEvent_t event = nullptr;
     uint32_t *status = nullptr;                // pinned
-    Scratch *scratch = nullptr;
+    unsigned char *scratch = nullptr;
 
 public:
-    Sampler() = default;
+    explicit Sampler(const Parameters &params) : cfg(params) {}
     Sampler(const Sampler &) = delete;
     Sampler &operator=(const Sampler &) = delete;
     ~Sampler() { destroy(); }
@@ -62,7 +60,7 @@ public:
         context = source_context;
         auto e = cudaEventCreateWithFlags(&event, cudaEventDisableTiming);
         if (e == cudaSuccess) e = cudaMallocHost(&status, sizeof(uint32_t));
-        if (e == cudaSuccess) e = cudaMallocAsync(&scratch, sizeof(Scratch), stream);
+        if (e == cudaSuccess) e = cudaMallocAsync(&scratch, scratch_bytes(), stream);
         if (e != cudaSuccess) destroy();
         return e;
     }
@@ -70,7 +68,7 @@ public:
     // Stream-ordered release. The stream must outlive the submitted frees.
     void destroy() {
         if (scratch) {
-            cudaMemsetAsync(scratch, 0, sizeof(Scratch), stream);
+            cudaMemsetAsync(scratch, 0, scratch_bytes(), stream);
             cudaFreeAsync(scratch, stream);
         }
         if (status) cudaFreeHost(status);
@@ -84,69 +82,69 @@ public:
     Result trap_gen(Key *key) {
         Result r;
         if (!key || !status) return r.error = cudaErrorInvalidValue, r;
-        uint64_t *coins = tape(context, key_words, stream);
+        uint64_t *coins = tape(context, cfg.key_words, stream);
         if (!coins) {
             r.status = no_tape;
         } else {
-            r.error = prepare(key, coins, stream);
-            keep(r.error, burn(coins, key_words));
-            if (r.error == cudaSuccess) r.error = read(&key->status, r.status);
+            r.error = prepare(cfg, key, coins, stream);
+            keep(r.error, burn(coins, cfg.key_words));
+            if (r.error == cudaSuccess) r.error = read(cfg.key_status(key), r.status);
         }
         if (r.error != cudaSuccess || r.status == no_tape) {
             // prepare clears the status before its launches. Neither a partial
             // submission nor an earlier key may be left looking valid.
             if (r.error != cudaSuccess) r.status = unread;
-            keep(r.error, cudaMemsetAsync(&key->status, 0xff, sizeof(uint32_t), stream));
+            keep(r.error, cudaMemsetAsync(cfg.key_status(key), 0xff, sizeof(uint32_t), stream));
         }
         return r;
     }
 
-    // Sample x with A x = target (mod q) into `out`. `target` holds N residues
-    // below q on the device. Takes one tape of perturb_words words per proposal
+    // Sample x with A x = target (mod q) into `out`. `target` holds P*N residues
+    // below their respective primes on the device. Takes one tape of perturb_words words per proposal
     // and one of online_words words. Sampling failures return a nonzero status
-    // and zero x. The caller decides whether and when to download out->x.
-    Result sample_pre(const Key *key, const uint32_t *target, Output *out) {
+    // and zero x. The caller decides whether and when to download cfg.x(out).
+    Result sample_pre(const Key *key, const uint64_t *target, Output *out) {
         Result r;
         if (!key || !target || !out || !status) return r.error = cudaErrorInvalidValue, r;
-        Proposal *draw = &scratch->draw;
-        Work *work = &scratch->work;
+        Proposal *draw = reinterpret_cast<Proposal *>(scratch);
+        Work *work = reinterpret_cast<Work *>(scratch+cfg.proposal_bytes());
         bool reported = false;
         while (r.proposals < max_proposals) {
-            uint64_t *coins = tape(context, perturb_words, stream);
+            uint64_t *coins = tape(context, cfg.perturb_words, stream);
             if (!coins) {
                 r.status = no_tape;
                 break;
             }
             ++r.proposals;
-            r.error = propose(key, draw, work, coins, stream);
-            keep(r.error, burn(coins, perturb_words));
-            if (r.error == cudaSuccess) r.error = read(&draw->status, r.status);
+            r.error = propose(cfg, key, draw, work, coins, stream);
+            keep(r.error, burn(coins, cfg.perturb_words));
+            if (r.error == cudaSuccess) r.error = read(cfg.draw_status(draw), r.status);
             for (unsigned round = 0; r.error == cudaSuccess && r.status == refine &&
                  round < max_refinements; ++round) {
                 ++r.refinements;
-                r.error = refine_once(key, draw, work, round+1, stream);
-                if (r.error == cudaSuccess) r.error = read(&draw->status, r.status);
+                r.error = refine_once(cfg, key, draw, work, round+1, stream);
+                if (r.error == cudaSuccess) r.error = read(cfg.draw_status(draw), r.status);
             }
             if (r.error != cudaSuccess || r.status != retry) break;
         }
         if (r) {
             r.status = unread;
-            uint64_t *coins = tape(context, online_words, stream);
+            uint64_t *coins = tape(context, cfg.online_words, stream);
             if (!coins) {
                 r.status = no_tape;
             } else {
-                r.error = finish(key, draw, work, target, coins, out, stream);
-                keep(r.error, burn(coins, online_words));
-                if (r.error == cudaSuccess) r.error = read(&out->status, r.status);
+                r.error = finish(cfg, key, draw, work, target, coins, out, stream);
+                keep(r.error, burn(coins, cfg.online_words));
+                if (r.error == cudaSuccess) r.error = read(cfg.out_status(out), r.status);
                 reported = r.error == cudaSuccess;
             }
         }
         if (!reported) {
             // finish did not run to its own status. Leave no stale preimage.
             if (r.error != cudaSuccess) r.status = unread;
-            keep(r.error, cudaMemsetAsync(out->x, 0, sizeof(out->x), stream));
-            keep(r.error, cudaMemsetAsync(&out->status, 0xff,
-                                          sizeof(Output)-offsetof(Output, status), stream));
+            keep(r.error, cudaMemsetAsync(cfg.x(out), 0, 8*cfg.coords(), stream));
+            keep(r.error, cudaMemsetAsync(cfg.out_status(out), 0xff,
+                                          8, stream));
         }
         return r;
     }

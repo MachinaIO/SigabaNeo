@@ -3,7 +3,7 @@ import SigabaNeoStd.Circuit.Unsigned.Share
 import SigabaNeoStd.Lattices.GPU.Circuit.Instructions
 import SigabaNeoStd.Lattices.GPU.Run.RnsWords
 
-/-! # The reciprocal-based two-limb reduction in mxx
+/-! # The reciprocal-based two-limb reduction in upstream
 
 Both correction subtractions and the carry out of the low limb matter. These
 equalities apply before imposing any range condition on the input words.

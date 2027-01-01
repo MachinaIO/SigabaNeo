@@ -30,7 +30,7 @@ private def scale (base : ℕ) : PInstr → PInstr
 def kernel (base : ℕ) : KDecoded :=
   { combine_kernel with body := combine_kernel.body.map (scale base) }
 
-/-- The byte profile is the certified decoding of `generated/combine.ptx`. -/
+/-- The byte profile is the certified decoding of `Reference/combine.ptx`. -/
 theorem bytes : kernel 256 = combine_kernel := by rfl
 
 theorem bytes_decoded : decodeEntry combineArt = some (kernel 256) :=

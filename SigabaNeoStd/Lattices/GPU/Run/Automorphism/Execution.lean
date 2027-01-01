@@ -35,7 +35,7 @@ theorem terminates (p : Param) (k x : ByteArray) (hk : k.size = 8) (hx : x.size 
     Block.semantics.Terminates automorphism_prog (some (Grid.config (Grid.blocksFor p.count)))
       p.params 2 1 ![k,x] (fun _ => 8) ByteArray.empty (Pointwise.sizes p.count)
       (fun _ => 8) 0 [] 0 (Pointwise.result p.count (compute p k x)) :=
-  Pointwise.terminates (name := "mxx_ring_automorphism") (rev := false)
+  Pointwise.terminates (name := "lattice_ring_automorphism") (rev := false)
     ⟨rfl,rfl,rfl,rfl,rfl,by decide⟩ rfl rfl p.pos p.limit (fun d => lane d hk hx)
 
 end SigabaNeo.Lattices.GPU.Automorphism

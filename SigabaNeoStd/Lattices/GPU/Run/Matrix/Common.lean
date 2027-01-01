@@ -72,16 +72,16 @@ theorem Op.sregs (m : Op) : m.program.decoded.sregs = [.ctaid .x, .ntid .x, .tid
 theorem Op.kernel (m : Op) : ∃ n0 n1 n2 n3 n4 n5,
     KernelOk m.program.decoded m.code n0 n1 n2 n3 n4 n5 := by
   cases m
-  · refine ⟨"mxx_matrix_add_rns64_param_0", "mxx_matrix_add_rns64_param_1", "mxx_matrix_add_rns64_param_2",
-      "mxx_matrix_add_rns64_param_3", "mxx_matrix_add_rns64_param_4", "mxx_matrix_add_rns64_param_5", ?_⟩
+  · refine ⟨"lattice_matrix_add_rns64_param_0", "lattice_matrix_add_rns64_param_1", "lattice_matrix_add_rns64_param_2",
+      "lattice_matrix_add_rns64_param_3", "lattice_matrix_add_rns64_param_4", "lattice_matrix_add_rns64_param_5", ?_⟩
     unfold Op.code Op.program
     check_abi matrixAdd_prog matrixAdd_kernel
-  · refine ⟨"mxx_matrix_sub_rns64_param_0", "mxx_matrix_sub_rns64_param_1", "mxx_matrix_sub_rns64_param_2",
-      "mxx_matrix_sub_rns64_param_3", "mxx_matrix_sub_rns64_param_4", "mxx_matrix_sub_rns64_param_5", ?_⟩
+  · refine ⟨"lattice_matrix_sub_rns64_param_0", "lattice_matrix_sub_rns64_param_1", "lattice_matrix_sub_rns64_param_2",
+      "lattice_matrix_sub_rns64_param_3", "lattice_matrix_sub_rns64_param_4", "lattice_matrix_sub_rns64_param_5", ?_⟩
     unfold Op.code Op.program
     check_abi matrixSub_prog matrixSub_kernel
-  · refine ⟨"mxx_matrix_neg_rns64_param_0", "mxx_matrix_neg_rns64_param_1", "mxx_matrix_neg_rns64_param_2",
-      "mxx_matrix_neg_rns64_param_3", "mxx_matrix_neg_rns64_param_4", "mxx_matrix_neg_rns64_param_5", ?_⟩
+  · refine ⟨"lattice_matrix_neg_rns64_param_0", "lattice_matrix_neg_rns64_param_1", "lattice_matrix_neg_rns64_param_2",
+      "lattice_matrix_neg_rns64_param_3", "lattice_matrix_neg_rns64_param_4", "lattice_matrix_neg_rns64_param_5", ?_⟩
     unfold Op.code Op.program
     check_abi matrixNeg_prog matrixNeg_kernel
 

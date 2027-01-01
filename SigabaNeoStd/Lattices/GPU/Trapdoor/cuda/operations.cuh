@@ -1,12 +1,11 @@
 #pragma once
 #include "mp12.cuh"
 #include "fixed.cuh"
-#include "mxx.cuh"
+#include "transforms.cuh"
 
 namespace sigaba::mp12 {
 
-// The second prime is scratch for exact integer products only. No public or
-// secret coefficient is sampled modulo both primes independently.
+// These two primes represent signed integer products in the private workspace.
 constexpr unsigned threads = 256;
 constexpr unsigned blocks(size_t n) { return unsigned((n + threads-1) / threads); }
 
@@ -26,38 +25,34 @@ __device__ inline int64_t recover(uint32_t a, uint32_t b) {
     return lift > modulus/2 ? lift-modulus : lift;
 }
 
-template<uint32_t P>
-__device__ inline uint32_t power(uint32_t a, uint32_t k) {
-    uint64_t t = 1, s = a;
+__device__ inline uint64_t power(uint64_t a, uint64_t k, uint64_t p) {
+    uint64_t t = 1;
     for (; k; k >>= 1) {
-        if (k & 1) t = (t*s) % P;
-        s = (s*s) % P;
+        if (k & 1) t = u128(t)*a%p;
+        a = u128(a)*a%p;
     }
-    return uint32_t(t);
+    return t;
 }
 
-__global__ void roots_kernel(Key *key) {
+__global__ void roots_kernel(Shape cfg, Key *key, Modulus mod, unsigned index) {
     unsigned i = blockIdx.x*blockDim.x + threadIdx.x;
-    unsigned limb = blockIdx.y, inverse = blockIdx.z;
-    unsigned exponent = inverse ? 2*N-i : i;
-    uint64_t w = limb ? power<aux>(1154101769, exponent) : power<q>(1340477990, exponent);
-    uint32_t p = limb ? aux : q;
-    auto &root = key->roots[limb][inverse];
-    root.powers[i] = w;
-    root.shoup[i] = uint64_t((static_cast<unsigned __int128>(w) << 64)/p);
+    if (i >= cfg.N) return;
+    auto r = cfg.roots(key, index, blockIdx.y);
+    uint64_t w = power(mod.psi, blockIdx.y ? 2*cfg.N-i : i, mod.p);
+    r[i] = w;
+    r[cfg.N+i] = (u128(w)<<64)/mod.p;
     if (!i) {
-        uint64_t inv = limb ? 1810169857 : 2011299841;
-        root.inv = inv;
-        root.inv_shoup = uint64_t((static_cast<unsigned __int128>(inv) << 64)/p);
+        r[2*cfg.N] = mod.inv;
+        r[2*cfg.N+1] = (u128(mod.inv)<<64)/mod.p;
     }
 }
 
-inline MxxRawMatrixLimb view(const uint32_t *a, size_t rows, size_t columns,
-                             bool transpose, unsigned limb) {
-    constexpr size_t stride = sizeof(uint32_t)*N;
+template<class T>
+inline RawMatrixLimb view(const T *a, unsigned n, size_t rows, size_t columns,
+                          bool transpose, unsigned limb, uint64_t p, size_t step = 1) {
+    size_t stride = sizeof(T)*n*step;
     return {uint64_t(a), transpose ? stride : columns*stride,
-            transpose ? rows*stride : stride, sizeof(uint32_t), sizeof(uint32_t), limb,
-            limb ? aux : q};
+            transpose ? rows*stride : stride, sizeof(T), sizeof(T), limb, p};
 }
 
 struct Pair {
@@ -65,35 +60,103 @@ struct Pair {
     const uint32_t *operator[](unsigned i) const { return i ? hi : lo; }
 };
 
-// Original mxx default radix 4, one 256-thread block per polynomial and
-// limb. The single-tile kernel applies the twist, scale and untwist itself.
+// One CTA owns each polynomial. Use the blocked transform for 32-bit
+// single tiles and a strided global-memory pass for other lengths and words.
+__global__ void transform_kernel(RawNttBatch batch, unsigned n, unsigned offset, bool inverse) {
+    unsigned l = blockIdx.z, row = blockIdx.y+offset;
+    auto dst = batch.destination[l];
+    auto tw = batch.twiddles[l];
+    auto sh = batch.shoup[l];
+    uint64_t p = dst.modulus;
+    for (unsigned i = threadIdx.x; i < n; i += blockDim.x) {
+        uint64_t x = raw_matrix_load(batch.source[l], row, i, 1);
+        raw_matrix_store(dst, row, i, 1, inverse ? x : mul_mod_shoup_u64(x,tw[i],sh[i],p));
+    }
+    for (unsigned step = 1; step < n; step *= 2) {
+        __syncthreads();
+        unsigned half = inverse ? step : n/(2*step);
+        for (unsigned k = threadIdx.x; k < n/2; k += blockDim.x) {
+            unsigned i = 2*k-(k%half), j = (k%half)*(n/half);
+            uint64_t a = raw_matrix_load(dst,row,i,1), b = raw_matrix_load(dst,row,i+half,1);
+            if (inverse) b = mul_mod_shoup_u64(b,tw[j],sh[j],p);
+            uint64_t d = a < b ? a+p-b : a-b;
+            raw_matrix_store(dst,row,i,1,add_mod_u64(a,b,p));
+            raw_matrix_store(dst,row,i+half,1,inverse ? d : mul_mod_shoup_u64(d,tw[j],sh[j],p));
+        }
+    }
+    if (inverse) {
+        __syncthreads();
+        for (unsigned i = threadIdx.x; i < n; i += blockDim.x) {
+            uint64_t x = raw_matrix_load(dst,row,i,1);
+            x = mul_mod_shoup_u64(x,*batch.n_inv[l],*batch.n_inv_shoup[l],p);
+            raw_matrix_store(dst,row,i,1,mul_mod_shoup_u64(x,tw[i],sh[i],p));
+        }
+    }
+}
+
 template<bool Forward>
-inline void ntt(const Key *key, unsigned polys, Pair src, Pair dst, cudaStream_t stream) {
+inline void launch_ntt(const Shape &cfg, const Key *key, RawNttBatch &b, unsigned polys,
+                       unsigned count, cudaStream_t stream) {
+    unsigned n = cfg.N;
+    for (unsigned i = 0; i < count; ++i) {
+        auto r = cfg.roots(key, b.destination[i].crt_limb_index, !Forward);
+        b.twiddles[i] = r;
+        b.shoup[i] = r+n;
+        b.n_inv[i] = r+2*n;
+        b.n_inv_shoup[i] = r+2*n+1;
+    }
+    for (unsigned start = 0; start < polys; start += 65535) {
+        dim3 grid(1,std::min(65535u,polys-start),count);
+        if (b.destination[0].word_bytes == 4 && n >= 128 && n <= 4096)
+            raw_ntt_blocked_kernel<Forward,4,uint32_t,RawNttMatrixSource>
+                <<<grid,n/4,2*n*sizeof(uint32_t),stream>>>(b,1,n,n,start,RawNttMatrixSource{0});
+        else
+            transform_kernel<<<grid,threads,0,stream>>>(b,n,start,!Forward);
+    }
+}
+
+template<bool Forward>
+inline void ntt(const Shape &cfg, const Key *key, unsigned polys, Pair src, Pair dst,
+                cudaStream_t stream, unsigned first = 0) {
     RawNttBatch b{};
     unsigned count = src.hi ? 2 : 1;
     for (unsigned i = 0; i < count; ++i) {
-        b.source[i] = view(src[i], polys, 1, false, i);
-        b.destination[i] = view(dst[i], polys, 1, false, i);
-        auto &r = key->roots[i][!Forward];
-        b.twiddles[i] = r.powers;
-        b.shoup[i] = r.shoup;
-        b.n_inv[i] = &r.inv;
-        b.n_inv_shoup[i] = &r.inv_shoup;
+        unsigned l = first+i;
+        b.source[i] = view(src[i],cfg.N,polys,1,false,l,l ? aux : q);
+        b.destination[i] = view(dst[i],cfg.N,polys,1,false,l,l ? aux : q);
     }
-    raw_ntt_blocked_kernel<Forward, 4, uint32_t, RawNttMatrixSource>
-        <<<dim3(1, polys, count), N/4, 2*N*sizeof(uint32_t), stream>>>
-        (b, 1, N, N, 0, RawNttMatrixSource{0});
+    launch_ntt<Forward>(cfg,key,b,polys,count,stream);
+}
+
+template<bool Forward>
+inline void public_ntt(const Shape &cfg, const Key *key, const Tower &t, uint64_t *a,
+                       unsigned polys, unsigned step, cudaStream_t stream) {
+    RawNttBatch b{};
+    b.source[0] = b.destination[0] = view(a,cfg.N,polys,1,false,2+t.index,t.mod.p,step);
+    launch_ntt<Forward>(cfg,key,b,polys,1,stream);
+}
+
+inline void public_dot(const Shape &cfg, const Tower &t, const uint64_t *row, const uint64_t *matrix,
+                       uint64_t *out, unsigned rows, unsigned inner, unsigned step, cudaStream_t stream) {
+    RawLimbSet l{}, r{}, d{};
+    l.limb[0] = view(matrix,cfg.N,rows,inner,false,t.index,t.mod.p);
+    r.limb[0] = view(row,cfg.N,inner,1,false,t.index,t.mod.p,cfg.P);
+    d.limb[0] = view(out,cfg.N,rows,1,false,t.index,t.mod.p,step);
+    raw_matrix_mul_kernel<<<dim3((cfg.N+kMulCoefficients-1)/kMulCoefficients,rows),
+        dim3(kMulCoefficients,kMulSlices),0,stream>>>
+        (l,r,d,RawLimbSet{},inner,1,1,rows,cfg.N,0,false,false);
 }
 
 enum class Op { direct, transpose, conjugate };
 
-inline void multiply(Pair left, Pair right, Pair dst, unsigned rows, unsigned inner,
+inline void multiply(const Shape &cfg, Pair left, Pair right, Pair dst, unsigned rows, unsigned inner,
                      unsigned columns, cudaStream_t stream, Op lhs = Op::direct,
                      bool tr_right = false, Pair add = {}) {
+    unsigned N = cfg.N;
     RawLimbSet l{}, r{}, d{}, a{};
     unsigned count = left.hi ? 2 : 1;
     for (unsigned i = 0; i < count; ++i) {
-        l.limb[i] = view(left[i], rows, inner, lhs == Op::transpose, i);
+        l.limb[i] = view(left[i], N, rows, inner, lhs == Op::transpose, i, i ? aux : q);
         if (lhs == Op::conjugate) {
             // Conjugation sends odd root j to N-1-j, even in bit-reversed
             // order. raw_matrix_cell uses uint64_t address arithmetic, so
@@ -101,51 +164,65 @@ inline void multiply(Pair left, Pair right, Pair dst, unsigned rows, unsigned in
             l.limb[i].address += (N-1)*sizeof(uint32_t);
             l.limb[i].coefficient_stride_bytes = uint64_t(0) - sizeof(uint32_t);
         }
-        r.limb[i] = view(right[i], inner, columns, tr_right, i);
-        d.limb[i] = view(dst[i], rows, columns, false, i);
-        if (add.lo) a.limb[i] = view(add[i], rows, columns, false, i);
+        r.limb[i] = view(right[i], N, inner, columns, tr_right, i, i ? aux : q);
+        d.limb[i] = view(dst[i], N, rows, columns, false, i, i ? aux : q);
+        if (add.lo) a.limb[i] = view(add[i], N, rows, columns, false, i, i ? aux : q);
     }
-    raw_matrix_mul_kernel<<<dim3(N/kMulCoefficients, rows*columns, count),
+    for (unsigned start = 0; start < rows*columns; start += 65535)
+        raw_matrix_mul_kernel<<<dim3((N+kMulCoefficients-1)/kMulCoefficients, std::min(65535u,rows*columns-start), count),
         dim3(kMulCoefficients, kMulSlices), 0, stream>>>
-        (l, r, d, a, inner, columns, columns, rows, N, 0, add.lo != nullptr, false);
+        (l, r, d, a, inner, columns, columns, rows, N, start, add.lo != nullptr, false);
 }
 
-template<uint32_t P, int Trials>
-__device__ inline uint32_t uniform(const uint64_t *coins, uint32_t *status) {
-    static_assert(P > 1 && (P & 1));
-    constexpr uint64_t end = UINT64_MAX/P*P;
-    for (int i = 0; i < Trials; ++i)
-        if (coins[i] < end) return coins[i] % P;
+__device__ inline uint64_t uniform(const uint64_t *coins, unsigned trials, uint64_t p, uint32_t *status) {
+    uint64_t end = UINT64_MAX/p*p;
+    for (unsigned i = 0; i < trials; ++i)
+        if (coins[i] < end) return coins[i]%p;
     atomicMax(status, unsigned(exhausted));
     return 0;
 }
 
-// Same four samples per thread and 64-thread blocks as raw_matrix_sample_kernel.
-// Replace seeded streams with disjoint bounded trials, including the failure bit.
-__global__ void uniform_kernel(Key *key, const uint64_t *coins) {
-    unsigned first = (blockIdx.x * blockDim.x + threadIdx.x) * 4;
-    for (unsigned i = first; i < first + 4; ++i) {
-        if (i < M*N) {
-            key->a[i] = uniform<q, ta>(coins + ta*i, &key->status);
-        } else {
-            unsigned j = i - M*N;
-            int32_t t = int32_t(uniform<2*eta+1, tt>(coins + ta*M*N + tt*j, &key->status)) -
-                        int32_t(eta);
-            key->t[0][j] = residue(t, q);
-            key->t[1][j] = residue(t, aux);
-        }
+// Each tower gets an independent public row. The same signed T is reduced
+// into every tower, then cached in the two scratch fields for integer products.
+__global__ void uniform_kernel(Shape cfg, Tower t, Key *key, const uint64_t *coins, uint64_t *temp) {
+    unsigned i = blockIdx.x*blockDim.x+threadIdx.x;
+    unsigned n = cfg.N;
+    if (i < M*n) {
+        size_t at = (size_t(i/n)*cfg.P+t.index)*n+i%n;
+        cfg.a(key)[at] = uniform(coins+ta*at,ta,t.mod.p,cfg.key_status(key));
     }
+    if (i >= M*cfg.cells()) return;
+    int32_t x;
+    if (!t.index) {
+        auto src = coins+size_t(ta)*M*cfg.P*n+size_t(tt)*i;
+        x = int32_t(uniform(src,tt,2*eta+1,cfg.key_status(key)))-int32_t(eta);
+        cfg.t(key,0)[i] = residue(x,q);
+        cfg.t(key,1)[i] = residue(x,aux);
+    } else x = centered(cfg.t(key,0)[i]);
+    temp[i] = x < 0 ? t.mod.p+x : x;
 }
 
-__global__ void subtract_kernel(uint32_t *a) {
-    unsigned i = blockIdx.x * blockDim.x + threadIdx.x;
-    uint32_t g = power<q>(base % q, i / N);
-    a[i] = (g < a[i] ? g + q : g) - a[i];
+__global__ void subtract_kernel(Shape cfg, Tower t, uint64_t *a) {
+    unsigned i = blockIdx.x*blockDim.x+threadIdx.x;
+    if (i >= cfg.cells()) return;
+    unsigned j = i/cfg.N;
+    uint64_t g = j/cfg.digits == t.index ? power(cfg.base%t.mod.p,j%cfg.digits,t.mod.p) : 0;
+    auto &x = a[size_t(j)*cfg.P*cfg.N+i%cfg.N];
+    x = (g < x ? g+t.mod.p : g)-x;
 }
 
-__global__ void identity_kernel(uint32_t *gram) {
+__global__ void public_lift_kernel(Shape cfg, const Proposal *draw, uint64_t *dst, uint64_t p) {
+    unsigned i = blockIdx.x*blockDim.x+threadIdx.x;
+    if (i >= cfg.coords()) return;
+    int64_t x = cfg.p(draw)[i]%int64_t(p);
+    dst[i] = x < 0 ? p+x : x;
+}
+
+__global__ void identity_kernel(Shape cfg, uint32_t *gram) {
     unsigned i = blockIdx.x * blockDim.x + threadIdx.x;
-    uint32_t &a = gram[blockIdx.y*(W+1)*N+i];
+    unsigned N = cfg.N;
+    if (i >= N) return;
+    uint32_t &a = gram[blockIdx.y*(cfg.W+1)*N+i];
     a = a == q-1 ? 0 : a+1;
 }
 
@@ -173,48 +250,54 @@ __device__ inline i128 sum_block(i128 v, bool reuse = false) {
 
 // A row of the coefficient expansion contains one signed permutation of
 // each polynomial. Its absolute sum is invariant under the row rotations.
-__global__ void norm_kernel(Key *key) {
+__global__ void norm_kernel(Shape cfg, Key *key) {
+    unsigned N = cfg.N;
     unsigned lane = threadIdx.x;
     uint64_t total = 0;
-    for (unsigned j = lane; j < W*N; j += blockDim.x) {
-        uint32_t &a = key->gram[1][blockIdx.x*W*N+j];
+    for (unsigned j = lane; j < cfg.W*N; j += blockDim.x) {
+        uint32_t &a = cfg.gram(key, 1)[blockIdx.x*cfg.W*N+j];
         int32_t x = centered(a);
         total += x < 0 ? -x : x;
         a = residue(x, aux);
     }
     total = uint64_t(sum_block(total));
     if (!lane) {
-        atomicMax(reinterpret_cast<unsigned long long *>(&key->row_bound), total);
-        if (total > 1ULL + uint64_t(eta)*eta*N*N*M*W)
-            atomicMax(&key->status, unsigned(invalid_bound));
+        atomicMax(reinterpret_cast<unsigned long long *>(cfg.row_bound(key)), total);
+        if (total > (1ULL << (cfg.gap-1))-1 || total > uint64_t(q)*aux/2/(1<<24))
+            atomicMax(cfg.key_status(key), unsigned(invalid_bound));
     }
 }
 
-__global__ void lift_kernel(const Proposal *draw, Work *work) {
+__global__ void lift_kernel(Shape cfg, const Proposal *draw, Work *work) {
     unsigned i = blockIdx.x * blockDim.x + threadIdx.x;
-    int64_t x = draw->p[i];
-    if constexpr (components == 1) {
-        work->a[0][i] = residue(int32_t(x), q);
-        work->a[1][i] = residue(int32_t(x), aux);
+    unsigned N = cfg.N;
+    if (i >= cfg.coords()) return;
+    int64_t x = cfg.p(draw)[i];
+    if (cfg.components == 1) {
+        cfg.left(work, 0)[i] = residue(int32_t(x), q);
+        cfg.left(work, 1)[i] = residue(int32_t(x), aux);
     } else {
         unsigned k = (i/N)*(2*N) + i%N;
-        uint32_t low = uint32_t(uint64_t(x) & ((1ULL << scale) - 1));
-        work->a[0][k] = work->a[1][k] = low;
-        work->a[0][k+N] = residue(int32_t(x >> scale), q);
-        work->a[1][k+N] = residue(int32_t(x >> scale), aux);
+        uint64_t low = uint64_t(x) & ((1ULL << cfg.scale) - 1);
+        cfg.left(work, 0)[k] = low%q;
+        cfg.left(work, 1)[k] = low%aux;
+        cfg.left(work, 0)[k+N] = residue(int32_t(x >> cfg.scale), q);
+        cfg.left(work, 1)[k+N] = residue(int32_t(x >> cfg.scale), aux);
     }
 }
 
-__global__ void finish_kernel(const Proposal *draw, const Work *work, Output *out) {
+__global__ void finish_kernel(Shape cfg, const Proposal *draw, const Work *work, Output *out) {
     unsigned i = blockIdx.x*blockDim.x + threadIdx.x;
-    if (out->status != ok) {
-        out->x[i] = 0;
+    unsigned N = cfg.N;
+    if (i >= cfg.coords()) return;
+    if (*cfg.out_status(out) != ok) {
+        cfg.x(out)[i] = 0;
         return;
     }
     if (i >= M*N) return;
-    int64_t y = corrections == 1 ? int64_t(centered(work->a[0][i])) :
-        recover(work->a[0][i], work->a[1][i]);
-    out->x[i] = draw->p[i] + y;
+    int64_t y = cfg.corrections == 1 ? int64_t(centered(cfg.left(work, 0)[i])) :
+        recover(cfg.left(work, 0)[i], cfg.left(work, 1)[i]);
+    cfg.x(out)[i] = cfg.p(draw)[i] + y;
 }
 
 } // namespace sigaba::mp12

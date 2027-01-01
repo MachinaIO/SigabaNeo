@@ -9,7 +9,7 @@ set_option maxRecDepth 500000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-def WhiteText : String := include_str ".." / "cuda" / "generated" / "white.ptx"
+def WhiteText : String := include_str "Reference" / "white.ptx"
 
 def whiteArt : Artifact := ⟨"_ZN6sigaba4mp1212white_kernelEPKmPNS0_8ProposalE", WhiteText.toUTF8⟩
 

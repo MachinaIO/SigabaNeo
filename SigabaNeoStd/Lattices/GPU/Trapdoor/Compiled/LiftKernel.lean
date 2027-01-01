@@ -57,11 +57,11 @@ theorem single_binary : single 2 31 = lift_kernel := by rfl
 
 theorem double_bytes : double 256 4 = lift_split_kernel := by rfl
 
-/-- The binary profile is the certified decoding of `generated/lift.ptx`. -/
+/-- The binary profile is the certified decoding of `Reference/lift.ptx`. -/
 theorem binary : kernel 2 31 = lift_kernel :=
   (kernel_single 31 (by decide)).trans single_binary
 
-/-- The byte profile is the certified decoding of `profiles/256-4/lift.ptx`. -/
+/-- The byte profile is the certified decoding of `Reference/lift_split.ptx`. -/
 theorem bytes : kernel 256 4 = lift_split_kernel :=
   (kernel_double 4 (by decide)).trans double_bytes
 

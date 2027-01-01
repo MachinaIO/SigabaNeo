@@ -13,7 +13,7 @@ set_option maxRecDepth 200000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-def CombineText : String := include_str ".." / "cuda" / "generated" / "combine.ptx"
+def CombineText : String := include_str "Reference" / "combine.ptx"
 
 def combineArt : Artifact := ⟨"_ZN6sigaba4mp1214combine_kernelEPKjPj", CombineText.toUTF8⟩
 

@@ -60,8 +60,9 @@ __host__ __device__ inline Wide<4> from128(u128 a) {
 }
 
 // floor(2^224 n / d), saturated at 64. Called only after a prefix tie.
-// For d <= 2^194 and n <= 256*d, all shifts fit 256 bits.
-__host__ __device__ inline Fixed quotient(Fixed n, Fixed b) {
+// Callers provide at least seven spare bits above the denominator.
+template<int L>
+__host__ __device__ inline Fixed quotient(Wide<L> n, Wide<L> b) {
     Fixed a{};
     for (int i = 0; i < 6; ++i) b.shl();
     if (n.cmp(b) >= 0) {

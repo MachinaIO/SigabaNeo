@@ -1,7 +1,7 @@
 import SigabaNeoStd.GPU.Certificate
 import SigabaNeoStd.GPU.PTX.Entry
 
-/-! Native mxx launches with descriptors passed by value. We reuse the
+/-! Native upstream launches with descriptors passed by value. We reuse the
 disjoint ABI buffer layout. The original PTX signature and argument
 packing are part of the machine proof, as is a requested output clear. -/
 namespace SigabaNeo.Hardware

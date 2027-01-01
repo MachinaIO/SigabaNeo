@@ -13,7 +13,7 @@ set_option maxRecDepth 200000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-def NormVText : String := include_str ".." / "cuda" / "generated" / "norm_v.ptx"
+def NormVText : String := include_str "Reference" / "norm_v.ptx"
 
 def norm_vArt : Artifact := ⟨"_ZN6sigaba4mp1213norm_v_kernelEPNS0_8ProposalEPNS0_4WorkE", NormVText.toUTF8⟩
 

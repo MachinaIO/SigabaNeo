@@ -15,8 +15,8 @@ def decoded : Mode → KDecoded
   | .down _ => tableModDown_prog.decoded
 
 def symbol : Mode → String
-  | .up _ => "mxx_rns_mod_up_64"
-  | .down _ => "mxx_rns_mod_down_64"
+  | .up _ => "lattice_rns_mod_up_64"
+  | .down _ => "lattice_rns_mod_down_64"
 
 abbrev code (m : Mode) := (decoded m).body
 

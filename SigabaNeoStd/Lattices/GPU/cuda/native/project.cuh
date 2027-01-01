@@ -92,7 +92,7 @@ __device__ __forceinline__ uint64_t add_mod_u64(uint64_t a, uint64_t b, uint64_t
     }
     struct RawCrtSources
     {
-        MxxRawMatrixLimb limbs[kCrtMaxLimbs];
+        RawMatrixLimb limbs[kCrtMaxLimbs];
     };
     static_assert(sizeof(RawCrtSources) < 4096, "raw CRT source arguments exceed CUDA limit");
 

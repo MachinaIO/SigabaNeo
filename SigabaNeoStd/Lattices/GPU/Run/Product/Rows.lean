@@ -9,8 +9,8 @@ set_option maxHeartbeats 1800000
 
 
 private theorem rowDotProductOk : KernelOk rowDotProduct_prog.decoded rowDotProduct_kernel.body
-    "mxx_bgv_ks_mul_rns64_param_0" "mxx_bgv_ks_mul_rns64_param_1" "mxx_bgv_ks_mul_rns64_param_2"
-    "mxx_bgv_ks_mul_rns64_param_3" "mxx_bgv_ks_mul_rns64_param_4" "mxx_bgv_ks_mul_rns64_param_5" := by
+    "lattice_bgv_ks_mul_rns64_param_0" "lattice_bgv_ks_mul_rns64_param_1" "lattice_bgv_ks_mul_rns64_param_2"
+    "lattice_bgv_ks_mul_rns64_param_3" "lattice_bgv_ks_mul_rns64_param_4" "lattice_bgv_ks_mul_rns64_param_5" := by
   check_abi rowDotProduct_prog rowDotProduct_kernel
 
 

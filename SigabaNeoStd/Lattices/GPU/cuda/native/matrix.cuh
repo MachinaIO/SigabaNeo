@@ -4,7 +4,7 @@
 
 // A borrowed, plan-validated physical matrix rectangle. Each limb address
 // points at coefficient zero of the first row/column in this view.
-struct MxxRawMatrixLimb
+struct RawMatrixLimb
 {
     uint64_t address;
     uint64_t row_stride_bytes;
@@ -16,7 +16,7 @@ struct MxxRawMatrixLimb
 };
 
     __device__ __forceinline__ uint8_t *raw_matrix_cell(
-        const MxxRawMatrixLimb &limb, size_t poly, size_t coefficient,
+        const RawMatrixLimb &limb, size_t poly, size_t coefficient,
         size_t columns)
     {
         const size_t row = poly / columns;
@@ -27,7 +27,7 @@ struct MxxRawMatrixLimb
     }
 
     __device__ __forceinline__ uint64_t raw_matrix_load(
-        const MxxRawMatrixLimb &limb, size_t poly, size_t coefficient,
+        const RawMatrixLimb &limb, size_t poly, size_t coefficient,
         size_t columns)
     {
         const uint8_t *address = raw_matrix_cell(limb, poly, coefficient, columns);
@@ -35,7 +35,7 @@ struct MxxRawMatrixLimb
     }
 
     __device__ __forceinline__ void raw_matrix_store(
-        const MxxRawMatrixLimb &limb, size_t poly, size_t coefficient,
+        const RawMatrixLimb &limb, size_t poly, size_t coefficient,
         size_t columns, uint64_t value)
     {
         uint8_t *address = raw_matrix_cell(limb, poly, coefficient, columns);

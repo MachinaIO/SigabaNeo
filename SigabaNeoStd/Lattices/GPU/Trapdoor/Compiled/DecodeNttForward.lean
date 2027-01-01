@@ -1,3 +1,4 @@
+import SigabaNeoStd.GPU.PTX.EntryText
 import SigabaNeoStd.GPU.PTX.DecodeGen
 
 /-!
@@ -13,7 +14,9 @@ set_option maxRecDepth 200000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-def NttForwardText : String := include_str ".." / "cuda" / "generated" / "ntt_forward.ptx"
+def NttForwardText : String :=
+  ptx_entry "_ZN6sigaba4mp1222raw_ntt_blocked_kernelILb1ELj4EjNS0_18RawNttMatrixSourceEEEvNS0_11RawNttBatchEmjjmT2_" from
+    (include_str ".." / "cuda" / "generated" / "mp12.ptx")
 
 def ntt_forwardArt : Artifact := ⟨"_ZN6sigaba4mp1222raw_ntt_blocked_kernelILb1ELj4EjNS0_18RawNttMatrixSourceEEEvNS0_11RawNttBatchEmjjmT2_", NttForwardText.toUTF8⟩
 

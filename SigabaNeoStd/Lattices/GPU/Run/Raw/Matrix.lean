@@ -9,7 +9,7 @@ set_option maxHeartbeats 1700000
 set_option maxRecDepth 8192
 
 /-! Common limb-major matrix storage for the native kernels. The
-MxxRawMatrixLimb descriptor has four u64s, two packed u32s and a u64. -/
+RawMatrixLimb descriptor has four u64s, two packed u32s and a u64. -/
 
 structure Cell where
   limb : ℕ

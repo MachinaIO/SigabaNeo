@@ -1,6 +1,7 @@
 // Timing harness only. Philox generates repeatable benchmark inputs on the
 // device. Real callers must supply their own cryptographic entropy source.
 #include "mp12.cu"
+#include "arguments.cuh"
 #include "sampler.cuh"
 #include <cuda_profiler_api.h>
 #include <curand_kernel.h>
@@ -56,21 +57,21 @@ static double elapsed(Clock::time_point start, Clock::time_point stop) {
 }
 
 int main(int argc, char **argv) {
-    unsigned count = argc == 2 ? std::stoul(argv[1]) : 100;
-    if (!count) return 2;
+    auto cfg = parameters(argc,argv);
+    unsigned count = argument(argv[1]);
     cudaStream_t s;
     check(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking));
     Source src;
-    Sampler sampler;
+    Sampler sampler(cfg);
     Key *key;
-    uint32_t *u;
+    uint64_t *u;
     Output *out;
-    constexpr size_t bytes = 8 * std::max({key_words, perturb_words, online_words});
+    const size_t bytes = 8 * std::max({cfg.key_words, cfg.perturb_words, cfg.online_words});
     check(cudaMallocAsync(&src.data, bytes, s));
-    check(cudaMallocAsync(&key, sizeof(Key), s));
-    check(cudaMallocAsync(&u, N*sizeof(*u), s));
-    check(cudaMallocAsync(&out, sizeof(Output), s));
-    check(cudaMemsetAsync(u, 1, N*sizeof(*u), s));
+    check(cudaMallocAsync(&key, cfg.key_bytes(), s));
+    check(cudaMallocAsync(&u, cfg.target_bytes(), s));
+    check(cudaMallocAsync(&out, cfg.output_bytes(), s));
+    check(cudaMemsetAsync(u, 0, cfg.target_bytes(), s));
     check(sampler.create(s, Source::get, &src));
     check(sampler.trap_gen(key));
     check(sampler.sample_pre(key, u, out));
@@ -100,12 +101,12 @@ int main(int argc, char **argv) {
     std::printf("base=%u digits=%u count=%u proposals=%u refinements=%u "
                 "trap_gen_ms=%.4f sample_pre_mean_ms=%.4f "
                 "pool_peak_bytes=%llu pool_reserved_peak_bytes=%llu tape_bytes=%zu\n",
-                base, W, count, proposals, refinements, elapsed(start,prepared),
+                cfg.base, cfg.W, count, proposals, refinements, elapsed(start,prepared),
                 elapsed(prepared,stop)/count, (unsigned long long)used,
                 (unsigned long long)reserved, bytes);
 
     sampler.destroy();
-    check(cudaMemsetAsync(key, 0, sizeof(Key), s));
+    check(cudaMemsetAsync(key, 0, cfg.key_bytes(), s));
     check(cudaFreeAsync(src.data, s));
     check(cudaFreeAsync(key, s));
     check(cudaFreeAsync(u, s));

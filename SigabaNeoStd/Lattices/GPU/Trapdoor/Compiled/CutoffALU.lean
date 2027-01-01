@@ -3,7 +3,7 @@ import SigabaNeoStd.GPU.PTX.Alu
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.CutoffSeed
 
 /-! Value-level `AluOp` facts for the seed block at 1857–1887 of
-`decision_refill.ptx`. No register names occur. -/
+`Reference/decision_refill.ptx`. No register names occur. -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled.Cutoff
 open PtxSym Lachesis

@@ -9,7 +9,7 @@ set_option maxRecDepth 8192
 open Raw
 
 /-! A single contiguous matrix window and the ordered subset of limbs
-selected by the mxx coefficient-domain projection. The last partial CTA
+selected by the coefficient-domain projection. The last partial CTA
 still runs all 128 lanes. -/
 
 structure Param where

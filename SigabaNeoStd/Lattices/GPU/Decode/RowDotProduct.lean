@@ -9,6 +9,6 @@ set_option maxRecDepth 200000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-certify_ptx rowDotProduct from RowDotProductText entry "mxx_bgv_ks_mul_rns64" stage "all" 1
+certify_ptx rowDotProduct from RowDotProductText entry "lattice_bgv_ks_mul_rns64" stage "all" 1
 
 end SigabaNeo.Lattices.GPU

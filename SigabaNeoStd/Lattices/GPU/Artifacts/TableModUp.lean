@@ -5,8 +5,8 @@ namespace SigabaNeo.Lattices.GPU
 open SigabaNeo.Hardware
 
 def TableModUpText : String :=
-  ptx_entry "mxx_rns_mod_up_64" from (include_str ".." / "cuda" / "generated" / "lattice_ir_abi_v1.ptx")
+  ptx_entry "lattice_rns_mod_up_64" from (include_str ".." / "cuda" / "generated" / "lattice_ir_abi_v1.ptx")
 
-def tableModUpArt : Artifact := ⟨"mxx_rns_mod_up_64", TableModUpText.toUTF8⟩
+def tableModUpArt : Artifact := ⟨"lattice_rns_mod_up_64", TableModUpText.toUTF8⟩
 
 end SigabaNeo.Lattices.GPU

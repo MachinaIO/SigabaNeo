@@ -2,19 +2,33 @@
 
 Use [`cuda/sampler.cuh`](cuda/sampler.cuh) for the host API and
 [`Layout.lean`](Layout.lean) for the exact finite-tape laws. This directory
-implements two shared operations registered in [`proofs.shared`](../cuda/mxx.json).
+implements two shared operations registered in [`proofs.shared`](../cuda/catalog.json).
 Their circuits live in `SigabaNeo.Lattices.GPU.Trapdoor`. Import
 `SigabaNeoStd.Lattices.GPU.Trapdoor` to use them from any lattice scheme.
 The [generic proofs](../../Trapdoor/MP12) and [radix-two transforms](../../NTT)
 cover other dimensions. The [key profile](Profile/Key.lean) and
-[row sampler profile](Profile/Row.lean) instantiate them for the CUDA constants.
+[row sampler profile](Profile/Row.lean) instantiate them for the single-prime reference circuit.
 
 | IR ID | Fixed subcircuit | CUDA method |
 | --- | --- | --- |
-| `mxx.trapdoor_sample` | [`trapdoorSample`](Circuit/Key.lean) | `sigaba::mp12::Sampler::trap_gen` |
-| `mxx.preimage_sample` | [`preimageSample`](Circuit/Preimage.lean) | `sigaba::mp12::Sampler::sample_pre` |
+| `lattice.trapdoor_sample` | [`trapdoorSample`](Circuit/Key.lean) | `sigaba::mp12::Sampler::trap_gen` |
+| `lattice.preimage_sample` | [`preimageSample`](Circuit/Preimage.lean) | `sigaba::mp12::Sampler::sample_pre` |
+
+Both methods use [one PTX module](cuda/generated/mp12.ptx). The degree,
+ordered public prime basis, radix and digit count are runtime inputs.
+[Calling and building](#calling-and-building) describes the buffer layout.
 
 ## What is proved
+
+[`DoubleCRT.samplePre`](../../Trapdoor/MP12/DoubleCRT.lean) shows that the
+per-tower residual equations imply the public equations for one common
+integer preimage. It is generic in the degree, basis, radix and digit count.
+The new CUDA module passes the Lean decoder and ABI checks. The two blocked
+transform entries and the raw matrix product are read from the module
+directly. The remaining execution proofs use [reference programs](Compiled/Reference).
+The runtime sampler's complete PTX execution and distribution are unproved.
+
+### Single-prime reference circuit
 
 For a key produced by TrapGen and a target polynomial `u`, a successful
 SamplePre returns a vector of signed integer polynomials `x` with
@@ -140,10 +154,10 @@ entire output port, without allocating the full tape on the device.
 The equality assumes successful allocation and execution. It does not
 cover callback errors, the trace of requests or timing.
 
-### Compiled kernels
+### Reference kernel proofs
 
-The [entry proofs](Compiled) start with the extracted bytes of the
-production CUDA translation unit. Each uses the decoded launch geometry,
+The [entry proofs](Compiled) start with the three shared entries from
+`cuda/generated/mp12.ptx` and the archived entries from `Compiled/Reference`. Each uses the decoded launch geometry,
 native pointer arguments and the PTX block scheduler. The statements
 quantify over admitted placements with the required input bytes and
 disjointness. They cover instruction interleavings, every output word
@@ -237,8 +251,8 @@ access to another block's output.
 
 ### Composing the launches
 
-The [catalog](../cuda/mxx.json) records both controller proofs and
-the checked default images for base 2 and 31 digits. They share the forward transform, inverse
+The [catalog](../cuda/catalog.json) records both controller proofs and
+the checked reference images for base 2 and 31 digits. They share the forward transform, inverse
 transform and matrix product. The [catalog check](../../../../tests/GPU.lean)
 follows the definitions used in each execution statement to the decoded
 kernels, including the compiler variants. It checks their entry symbols,
@@ -281,7 +295,7 @@ digit count. It handles both forms of the diagonal stride, the shift
 and multiply used to address norm rows, and the separate subtraction
 programs for residues zero and one. `Keygen.Decoded` identifies the eight
 entries used across the eleven launches. `Keygen.archived` checks the
-committed default images. For a new build, use `--certify-key` below.
+committed reference images.
 The [refinement product](Compiled/RefineProduct.lean) covers the supported
 radices and widths. Its [workspace pitch](Compiled/WorkLayout.lean)
 accounts for padding when the proposal columns occupy more space than
@@ -293,7 +307,7 @@ per digit and plane, and their weighted reduction is the circuit register.
 The [preimage proof](Compiled/Sampler.lean) covers the same range of
 radices and digit counts as key generation. `Sampler.Decoded` identifies
 the thirteen common entries and the additional merge entry for a split
-proposal. `Sampler.archived` checks the default images. The
+proposal. `Sampler.archived` checks the reference images. The
 [first decision](Compiled/DecisionKernel.lean) and
 [gadget sampler](Compiled/GadgetKernel.lean) each use one instruction
 sequence with profile-dependent immediates. The
@@ -319,40 +333,48 @@ See also [Genise and Micciancio](https://eprint.iacr.org/2017/308.pdf)
 for arbitrary-modulus sampling. The finite rejection budgets, arithmetic
 and error bounds here are specific to this implementation.
 
-* The ring has degree 1024 and modulus `q = 2013265921`. The auxiliary
-  prime `1811939329` supports exact intermediate products. It has no
-  independent random coefficients.
-* Select the base `B` with `-DSIGABA_MP12_BASE=B` from 2 through
-  4294967295. The default is 2. The default digit count is the least
-  positive `K` with `B^K ≥ q`. Set `-DSIGABA_MP12_DIGITS=W` to use
-  any `K ≤ W ≤ 60`. The upper bound enforces the public contraction bound.
-  The [generic radix proof](../../Trapdoor/MP12/Radix.lean) takes a
-  coverage inequality and width conditions.
-* The gadget width is `G = 2^(ceil(log₂(min(B,q))) + 3)` and the output
-  width is `S = 2^18 G`, in the `exp(-π x² / S²)` convention. Increasing
-  the base increases the required width and can make the output too long
-  for an application's noise budget. Check the coefficient bound in
-  [`samplePre_bound`](Preimage.lean) against that budget. The statistical
-  errors above do not estimate computational security.
+The single-prime reference uses degree 1024 and modulus 2013265921.
+The runtime ring is `(ℤ/Qℤ)[X]/(X^N+1)`, where `Q` is the product of the
+ordered primes. Each tower stores evaluations at the odd powers of a
+primitive `2N`-th root in bit-reversed order. The basis follows the
+native 64-bit backend's 60-bit prime limit and supports different prime
+widths in one basis.
+
+* Choose a power-of-two degree `N`, 1–64 distinct primes `pᵢ < 2^60`
+  with `pᵢ ≡ 1 mod 2N`, a radix `2 ≤ B < 2^32` and 1–64 digits per tower.
+  Require `B^digits ≥ max pᵢ`. The total column count is `W = P × digits`
+  for `P` towers. The constructor validates primality, roots, coverage,
+  kernel index capacity and signed sampling width before allocation.
+* The internal primes 2013265921 and 1811939329 recover signed integer
+  products. They do not belong to the public basis unless explicitly
+  supplied. Both need a primitive `2N`-th root. Storage for the two Gram
+  tables alone takes `8 N W²` bytes. The implementation checks its 32-bit
+  array indices and rejects an unrepresentable shape.
+* The gadget width is `G = 2^(ceil(log₂(min(B,max pᵢ))) + 3)`. The
+  output width starts at `S = 2^18 G` and doubles until
+  `1 + 4 N² · 136 · W < (S/G)² / 2`. The signed sampler requires
+  `S ≤ 2^59`. The actual Gram row bound is checked before sampling.
+  These width and storage conditions are separate from the prime limit.
 
 TrapGen draws a uniform left block `A₀` of 136 polynomials and a short
 matrix `T` with 136 rows and `W` columns. It returns
-`A = [A₀ | g − A₀ T]`, with `g = (1, B, …, B^(W−1))`.
+`A = [A₀ | g − A₀ T]`, where tower `i` has powers
+`1,B,…,B^(digits−1)` in block `i` of `g` and zeros elsewhere.
 Writing `R = [T; I]` gives `A R = g`. Each coefficient of `A₀` gets
 five uniform-word trials. Each centered coefficient of `T` gets three.
 
 SamplePre draws a spherical perturbation proposal on all `136 + W`
 coordinates, then corrects its covariance by rejection. The
 [precision correction](Interval.lean) uses the Gram matrix `R* R` and
-a contracting series. The exact proposal accepts with probability at
-least `3/5` per attempt for generated keys. The device refines an
+a contracting series. The single-prime reference proof bounds the exact proposal acceptance
+probability below by `3/5` for generated keys. The device refines an
 ambiguous comparison at most 224 times with the same 192-bit coin.
 Only an actual rejection requests a new proposal, up to 128 proposals.
 A shortage of words terminates the call.
 
 Given the accepted perturbation `p`, the online stage samples `z` with
-`g z = u − A p` and returns `x = p + R z`. It first draws the `W−K`
-extra digits and subtracts their contributions, then samples a lift and
+`g z = u − A p` and returns `x = p + R z`. For each tower, let `K` be the least positive digit count covering its prime.
+The sampler first draws the `digits−K` extra digits and subtracts their contributions, then samples a lift and
 the remaining digits from high to low. The final digit is the exact
 residual. [`Column.lean`](Column.lean) proves the per-column equation and
 bounds for all reached steps.
@@ -360,29 +382,43 @@ bounds for all reached steps.
 ## Calling and building
 
 Compile [`mp12.cu`](cuda/mp12.cu) once and include `sampler.cuh` in the
-caller. Use the same defines in both translation units. Keep IEEE rounding
-enabled. From this directory, one example build is
+caller. Keep IEEE rounding enabled.
 
 ```sh
-nvcc -std=c++17 -O3 -arch=sm_89 -DSIGABA_MP12_BASE=3 \
-  -DSIGABA_MP12_DIGITS=22 -c cuda/mp12.cu -o /tmp/mp12.o
+nvcc -std=c++17 -O3 -arch=sm_89 -c cuda/mp12.cu -o /tmp/mp12.o
 ```
 
-1. Create one `sigaba::mp12::Sampler` per stream and owning host thread.
+For example, use two 60-bit-or-smaller primes with a 1024-ary gadget.
+
+```cpp
+sigaba::mp12::Parameters cfg(1024, 6, 2048, {1152921504606584833ULL, 576460752301785089ULL});
+sigaba::mp12::Sampler sampler(cfg);
+```
+
+1. Construct `Parameters cfg(base, digits, degree, primes)` before allocation.
+   Invalid values throw `std::invalid_argument` or `std::overflow_error`. Construct one
+   `sigaba::mp12::Sampler sampler(cfg)` per stream and owning host thread.
    Call `create(stream, tape, context)`. The callback supplies a device
    pointer with the requested number of fresh 64-bit words, ready in
    that stream. A caller may refill and reuse a single allocation of
-   `max(key_words, perturb_words, online_words)` words.
-2. Allocate a device `Key`, call `trap_gen(key)` and check the returned
-   `Result`. The public row `key->a` is in evaluation form. The remaining
-   key material is private. A prepared key can be shared read-only.
-3. Pass `sample_pre(key, target, out)` a device array of 1024 canonical
-   residues in coefficient order and a device `Output`. On success,
-   `out->x` contains the 136 left polynomials followed by the `W` gadget
-   polynomials. Coefficient `i` of polynomial `j` is at `j*1024 + i`.
+   `max({cfg.key_words, cfg.perturb_words, cfg.online_words})` words.
+2. Allocate `cfg.key_bytes()` device bytes for a `Key *`, call `trap_gen(key)` and check the returned
+   `Result`. The public row `cfg.a(key)` uses 64-bit words in
+   `[column][tower][evaluation]` order. The remaining
+   key material is private. A prepared key can be shared read-only
+   between samplers using the same configuration and ordered basis.
+3. Pass `sample_pre(key, target, out)` a `uint64_t *` of `cfg.target_bytes()` device
+   bytes in `[tower][coefficient]` order, canonical in each tower, and an
+   `Output *` with `cfg.output_bytes()` device bytes. On success,
+   `cfg.x(out)` contains the 136 left polynomials followed by the `W` gadget
+   polynomials. Coefficient `i` of polynomial `j` is at `j*cfg.N + i`.
    Discard failed results. Invalidations on failure are stream ordered.
 4. Destroy the sampler before the stream. The caller owns the key,
    target, output and entropy buffer and handles their secure release.
+
+The low-level calls take `cfg` first. Use `cfg.proposal_bytes()` and
+`cfg.work_bytes()` for their scratch buffers. Reuse a buffer only with the
+configuration that determined its size and offsets.
 
 The sampler allocates scratch once. It overwrites a consumed tape with
 ones. This detects immediate stale-buffer reuse. The caller still has to
@@ -391,11 +427,11 @@ through an event on its own stream. No device-wide wait is needed.
 [`Layout.sample`](Layout.lean) concatenates all possible proposals and
 one online tape for the law. The device only requests the tapes reached.
 
-[`mxx.cuh`](cuda/mxx.cuh) retains the original mxx NTT and matrix product
-code at [474fd52a](https://github.com/MachinaIO/mxx/tree/474fd52a4a488f9ada5a2190889ebfa5bafbd3fb).
+[`transforms.cuh`](cuda/transforms.cuh) retains the original NTT and matrix product
+code at revision `474fd52a4a488f9ada5a2190889ebfa5bafbd3fb`.
 Conjugation uses a reversed coefficient stride. The matrix product adds
 the bottom block directly. The digit recurrence follows
-[mxx sampleG](https://github.com/MachinaIO/mxx/blob/a28e9a94a09658c7afabb6cc28f45d2337df5ae9/schemes/pe/explut/cuda/preimage.cuh)
+`sampleG` from revision `a28e9a94`
 with integer remainders and bounded coin readers.
 
 ## Checks
@@ -408,35 +444,20 @@ lake build SigabaNeoStd.Lattices.GPU.Trapdoor
 python3 -B SigabaNeoStd/Lattices/GPU/Trapdoor/cuda/check_mp12_gpu.py --lean
 ```
 
-Add `--mxx /path/to/mxx` to compare the preserved source fragments.
-Add `--ptx --arch sm_89` to compile `mp12.cu` and decode every kernel
-with Lachesis. This check needs nvcc and runs without a GPU. It covers
-the default profile, the alternate compiled forms, and a 60-digit
-build at the largest radix. Each
-configuration has 19 kernels. The check also rejects out-of-range and
-fractional parameters, including a width that would wrap to 31 on
-conversion to an unsigned word. Decoding checks the supported instruction
-forms and the layout of private temporaries in nested calls. On sm_89 it
-also compares the selected entries byte for byte with the literals used
-by Lean and feeds them to ptxas. Use `--write-entries` to refresh those
-literals from CUDA. Rebuild the Lean proofs after any change.
-
-Use `--certify-key 3 22` or `--certify-preimage 257 4` after building
-the Lean modules to check a specific radix and digit count. These
-commands compile the production source and assemble each selected entry.
-In these examples Lean checks `Keygen.Decoded 3 22` and
-`Sampler.Decoded 257 4` respectively. The checker reuses a decoding theorem
-for identical bytes and generates a new proof for each changed entry.
-The larger device-call proofs use the same parse and instruction stages
-as the archived modules. `--jobs` limits the number of Lean processes
-(default 3). Use `--jobs 1` on a machine with little free memory.
-An unsupported instruction sequence fails the check. The proof makes
-no assumption that a compiler version will always emit the same program.
+Add `--upstream /path/to/upstream` to compare the preserved source fragments.
+Add `--ptx --arch sm_89` to compile the translation unit once, assemble it,
+decode all 20 kernels with Lachesis and compare the module byte for byte
+with `cuda/generated/mp12.ptx`. Sixteen kernels take the same 112-byte shape.
+The per-tower kernels additionally receive a 64-byte tower record. The host checks reject invalid and overflowing inputs and compare
+widths, tape lengths and allocation sizes with the Lean model at boundary
+radices and all reference digit counts. Use `--write-ptx` with CUDA 13.1 to refresh the module.
+Neither command selects a profile or regenerates the reference proof inputs.
 
 Add `--device --arch sm_89 --samples 3` for the CUDA builds and device tests.
 The tests use deterministic tapes and compare intermediate values,
 signed coefficients, modular equations, exhaustion, buffer reuse and
-multiple refinements. The 64/60 and 65/6 builds exercise opposite choices
+multiple refinements. Multi-prime cases check the public equation in every
+tower, including 60-bit primes, 64 towers and 120 total gadget columns. The 64/60 and 65/6 inputs exercise opposite choices
 for proposal splitting and two-prime correction. The maximum base at 60
 digits also checks all 59 redundant digits. With `--device --lean`, the driver also compares
 4,488 device decisions to `Double.PTX.test`, covering all buckets, intervals
@@ -448,33 +469,11 @@ is for reproducibility only.
 From `cuda/`, build the timing harness and run 1,024 calls.
 
 ```sh
-nvcc -std=c++17 -O3 -arch=sm_89 -lineinfo -DSIGABA_MP12_BASE=2 \
-  bench_gpu.cu -o /tmp/mp12-bench
-/tmp/mp12-bench 1024
+nvcc -std=c++17 -O3 -arch=sm_89 -lineinfo bench_gpu.cu -o /tmp/mp12-bench
+/tmp/mp12-bench 1024 2 31 1024 2013265921
+/tmp/mp12-bench 1024 1024 6 2048 1152921504606584833 576460752301785089
 ```
 
-The table gives medians over three processes on an RTX 4080 SUPER with
-driver 580.178.04 and CUDA 13.1.80. Each process warmed up one key and
-one sample, then timed one key generation and 1,024 samples with that
-key and a resident target. Only the base changed between builds.
-Wall time includes device fills, retries, tape wipes, status copies and
-event waits. The Philox fill is a test fixture. Account separately for
-the cost of a production entropy source. Pool use includes the caller's
-reusable tape, key, target, output and sampler scratch.
-
-| Base | Digits | Key (ms) | Mean sample (ms) | Proposals | Refinements | Peak pool use (bytes) |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 2 | 31 | 1.9255 | 0.4288 | 1087 | 1 | 161203736 |
-| 3 | 20 | 0.9157 | 0.3405 | 1072 | 0 | 105191384 |
-| 256 | 4 | 0.1315 | 0.2316 | 1031 | 0 | 31124440 |
-| 257 | 4 | 0.1324 | 0.2304 | 1031 | 0 | 31124440 |
-
-With the same inputs and flags, commit `061eb88e` took 0.5081 ms per
-sample at base 2 and 0.2404 ms at base 257. The unified loop kept the same
-proposal counts, refinement counts and peak pool usage in both comparisons.
-
-An earlier Nsight Systems trace of 128 base-2 samples recorded 262
-four-byte device-to-host copies and 262 event waits, one per key, proposal
-or final decision. The capture contained 2,110 kernel launches including
-262 test fills. It contained no device-wide or stream-wide synchronization
-calls.
+The arguments are sample count, radix, digits per tower, degree and one or more primes. The Philox fill
+provides repeatable benchmark inputs. Supply independent cryptographic
+randomness in production.

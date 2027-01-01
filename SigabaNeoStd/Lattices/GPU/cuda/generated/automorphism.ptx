@@ -10,15 +10,15 @@
 .target sm_89
 .address_size 64
 
-	// .globl	mxx_ring_automorphism
+	// .globl	lattice_ring_automorphism
 
-.visible .entry mxx_ring_automorphism(
-	.param .u64 mxx_ring_automorphism_param_0,
-	.param .u64 mxx_ring_automorphism_param_1,
-	.param .u64 mxx_ring_automorphism_param_2,
-	.param .u64 mxx_ring_automorphism_param_3,
-	.param .u64 mxx_ring_automorphism_param_4,
-	.param .u64 mxx_ring_automorphism_param_5
+.visible .entry lattice_ring_automorphism(
+	.param .u64 lattice_ring_automorphism_param_0,
+	.param .u64 lattice_ring_automorphism_param_1,
+	.param .u64 lattice_ring_automorphism_param_2,
+	.param .u64 lattice_ring_automorphism_param_3,
+	.param .u64 lattice_ring_automorphism_param_4,
+	.param .u64 lattice_ring_automorphism_param_5
 )
 {
 	.reg .pred 	%p<8>;
@@ -26,9 +26,9 @@
 	.reg .b64 	%rd<70>;
 
 
-	ld.param.u64 	%rd31, [mxx_ring_automorphism_param_0];
-	ld.param.u64 	%rd29, [mxx_ring_automorphism_param_1];
-	ld.param.u64 	%rd30, [mxx_ring_automorphism_param_2];
+	ld.param.u64 	%rd31, [lattice_ring_automorphism_param_0];
+	ld.param.u64 	%rd29, [lattice_ring_automorphism_param_1];
+	ld.param.u64 	%rd30, [lattice_ring_automorphism_param_2];
 	cvta.to.global.u64 	%rd32, %rd31;
 	ld.global.u64 	%rd68, [%rd32+8];
 	mov.u32 	%r1, %ctaid.x;

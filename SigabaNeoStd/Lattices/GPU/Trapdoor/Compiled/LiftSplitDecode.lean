@@ -3,8 +3,7 @@ import SigabaNeoStd.GPU.PTX.DecodeGen
 /-!
 # Checked decoding of the two-component lift entry from mp12.cu
 
-The text is the `lift_kernel` entry compiled with `-DSIGABA_MP12_BASE=256
--DSIGABA_MP12_DIGITS=4`, where every proposal coordinate is split.
+The text is the `lift_kernel` entry archived for radix 256 and four digits, where every proposal coordinate is split.
 -/
 
 namespace SigabaNeo.Lattices.GPU.Trapdoor.Compiled
@@ -17,7 +16,7 @@ set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
 def LiftSplitText : String :=
-  include_str ".." / "cuda" / "generated" / "profiles" / "256-4" / "lift.ptx"
+  include_str "Reference" / "lift_split.ptx"
 
 def lift_splitArt : Artifact :=
   ⟨"_ZN6sigaba4mp1211lift_kernelEPKNS0_8ProposalEPNS0_4WorkE", LiftSplitText.toUTF8⟩

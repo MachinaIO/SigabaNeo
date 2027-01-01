@@ -13,7 +13,7 @@ set_option maxRecDepth 200000
 set_option cbv.maxSteps 60000000
 attribute [local cbv_eval] commasStep
 
-def DecisionFirstText : String := include_str ".." / "cuda" / "generated" / "decision_first.ptx"
+def DecisionFirstText : String := include_str "Reference" / "decision_first.ptx"
 
 def decision_firstArt : Artifact := ⟨"_ZN6sigaba4mp1215decision_kernelILb1EEEvPKNS0_3KeyEPNS0_8ProposalEPNS0_4WorkEPKmj", DecisionFirstText.toUTF8⟩
 

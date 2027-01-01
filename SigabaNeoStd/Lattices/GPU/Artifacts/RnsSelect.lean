@@ -1,6 +1,6 @@
 import SigabaNeoStd.GPU.ABI
 
-/-! Generated from the pinned mxx CUDA sources. Run `cuda/check_gpu.py --rebuild` to reproduce. -/
+/-! Generated from the pinned CUDA sources. Run `cuda/check_gpu.py --rebuild` to reproduce. -/
 namespace SigabaNeo.Lattices.GPU
 open SigabaNeo.Hardware
 

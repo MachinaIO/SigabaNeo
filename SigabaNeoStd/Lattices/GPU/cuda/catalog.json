@@ -1,12 +1,11 @@
 {
-  "repository": "https://github.com/MachinaIO/mxx",
   "sources": {
     "lattice_ir_abi_v1.cu": {
       "commit": "3f183da88fa25da2e48ae7aa663cdf12973c315c",
       "source": "irs/lattice-ir/cuda/lattice_ir_abi_v1.cu",
-      "sha256": "ec77d5dec0afc73237bb999a4d5ae4fd8391a8340ec6500bd8de25fee10a43c5",
+      "sha256": "e2f04050c6087c64ce1229a6a70706bd08897efa9d4059a8622d5d53c5b114b6",
       "fragments": [
-        "// Shared LatticeIR ABI v1 RNS and matrix kernels extracted from mxx.\n",
+        "// Shared LatticeIR ABI v1 RNS and matrix kernels extracted from the upstream implementation.\n",
         [
           "irs/lattice-ir/cuda/lattice_ir_abi_v1.cu",
           3,
@@ -178,7 +177,7 @@
           85
         ]
       ],
-      "sha256": "2ef641632a923532a51776288a4624e05acb89edc60f8fcd4e980903eb1aabd1"
+      "sha256": "eb269c3a23f95fc30780f27d49bfbaae8d90ed71cac8e1a3e586c402c1f56b50"
     },
     "native/copy.cu": {
       "commit": "474fd52a4a488f9ada5a2190889ebfa5bafbd3fb",
@@ -197,7 +196,7 @@
         ],
         "}\n"
       ],
-      "sha256": "953663ad0c11ae532bc256bca165c1927646a1c722fd8b5d42a778182c7be87b"
+      "sha256": "c1e6b4be852458d88a5d23ea6c70b3872c98ccc7bf3cacb19897dde2ae23b5c0"
     },
     "native/project.cuh": {
       "commit": "474fd52a4a488f9ada5a2190889ebfa5bafbd3fb",
@@ -230,7 +229,7 @@
           846
         ]
       ],
-      "sha256": "a0486d5f7b9ad578a97f91798c4da0fc9de331b760f1d9aa827f7d0635683224"
+      "sha256": "24013debbbc7b2a2e089055b0bfb6dcf8d4f2564f442e7c3d057338a9f3962b1"
     },
     "native/project32.cu": {
       "commit": "474fd52a4a488f9ada5a2190889ebfa5bafbd3fb",
@@ -269,12 +268,12 @@
         ],
         "}\n"
       ],
-      "sha256": "153831bd5fe929b69ba0d71056f54048548211cde1c43292a53398e2f9bf3069"
+      "sha256": "df2a0b875dc889d01d8580c46d90248d18a9bd7f1196a026c927836641956cfa"
     },
     "automorphism.cu": {
       "commit": "3f183da88fa25da2e48ae7aa663cdf12973c315c",
       "fragments": [
-        "// ABI v1 adapter for the mxx evaluation-slot permutation.\n",
+        "// ABI v1 adapter for the evaluation-slot permutation.\n",
         [
           "schemes/pe/explut/cuda/slots.cuh",
           2,
@@ -331,14 +330,14 @@
         "\n",
         "struct View {\n    uint64_t ptr;\n    uint64_t len;\n};\n",
         "}\n\n",
-        "// The scalar is a runtime input. The count includes every polynomial and tower.\nextern \"C\" __global__ void mxx_ring_automorphism(\n    const uint64_t* params, const View* inputs, const View* outputs, void*,\n    const uint8_t*, uint32_t*) {\n    const auto scalar = reinterpret_cast<const uint64_t*>(inputs[0].ptr);\n    const auto in = reinterpret_cast<const uint64_t*>(inputs[1].ptr);\n    auto out = reinterpret_cast<uint64_t*>(outputs[0].ptr);\n    const size_t count = params[0];\n    Automorphism op{out, in, params[1], scalar[0]};\n",
+        "// The scalar is a runtime input. The count includes every polynomial and tower.\nextern \"C\" __global__ void lattice_ring_automorphism(\n    const uint64_t* params, const View* inputs, const View* outputs, void*,\n    const uint8_t*, uint32_t*) {\n    const auto scalar = reinterpret_cast<const uint64_t*>(inputs[0].ptr);\n    const auto in = reinterpret_cast<const uint64_t*>(inputs[1].ptr);\n    auto out = reinterpret_cast<uint64_t*>(outputs[0].ptr);\n    const size_t count = params[0];\n    Automorphism op{out, in, params[1], scalar[0]};\n",
         [
           "schemes/pe/explut/cuda/ring.cuh",
           141,
           143
         ]
       ],
-      "sha256": "012318c18526c454530b74b806dec189f33549e4e758f74679df2497cb586ee3"
+      "sha256": "e16aafdec57b25b04f36ef0c3a711860b1866d879758e8163f14c2ecf2bd310d"
     }
   },
   "modules": [
@@ -351,75 +350,75 @@
         "--std=c++17",
         "-frandom-seed=1"
       ],
-      "sha256": "f089e84bfadaa04e9cfcaa8721daaa016f00e4f9b8c6cf3d420f78b2d44b84bb",
+      "sha256": "b9261470304f683e5aceb48c2747ccc6ce364692dfdcfb388ec751359cd3c352",
       "entries": [
         {
-          "opId": "mxx.block_mod_switch",
-          "symbol": "mxx_rns_mod_down_64"
+          "opId": "lattice.block_mod_switch",
+          "symbol": "lattice_rns_mod_down_64"
         },
         {
-          "opId": "mxx.matrix_add_rns64",
-          "symbol": "mxx_matrix_add_rns64",
-          "irId": "mxx.matrix_add",
+          "opId": "lattice.matrix_add_rns64",
+          "symbol": "lattice_matrix_add_rns64",
+          "irId": "lattice.matrix_add",
           "standalone": "MatrixAdd"
         },
         {
-          "opId": "mxx.matrix_neg_rns64",
-          "symbol": "mxx_matrix_neg_rns64",
-          "irId": "mxx.matrix_neg",
+          "opId": "lattice.matrix_neg_rns64",
+          "symbol": "lattice_matrix_neg_rns64",
+          "irId": "lattice.matrix_neg",
           "standalone": "MatrixNeg"
         },
         {
-          "opId": "mxx.matrix_sub_rns64",
-          "symbol": "mxx_matrix_sub_rns64",
-          "irId": "mxx.matrix_sub",
+          "opId": "lattice.matrix_sub_rns64",
+          "symbol": "lattice_matrix_sub_rns64",
+          "irId": "lattice.matrix_sub",
           "standalone": "MatrixSub"
         },
         {
-          "opId": "mxx.rns_mod_down",
-          "symbol": "mxx_rns_mod_down_64",
+          "opId": "lattice.rns_mod_down",
+          "symbol": "lattice_rns_mod_down_64",
           "standalone": "TableModDown"
         },
         {
-          "opId": "mxx.rns_mod_down_p1",
-          "symbol": "mxx_rns_mod_down_p1_64"
+          "opId": "lattice.rns_mod_down_p1",
+          "symbol": "lattice_rns_mod_down_p1_64"
         },
         {
-          "opId": "mxx.rns_mod_down_p2",
-          "symbol": "mxx_rns_mod_down_p2_64"
+          "opId": "lattice.rns_mod_down_p2",
+          "symbol": "lattice_rns_mod_down_p2_64"
         },
         {
-          "opId": "mxx.rns_mod_down_p3",
-          "symbol": "mxx_rns_mod_down_p3_64"
+          "opId": "lattice.rns_mod_down_p3",
+          "symbol": "lattice_rns_mod_down_p3_64"
         },
         {
-          "opId": "mxx.rns_mod_down_p4",
-          "symbol": "mxx_rns_mod_down_p4_64"
+          "opId": "lattice.rns_mod_down_p4",
+          "symbol": "lattice_rns_mod_down_p4_64"
         },
         {
-          "opId": "mxx.rns_mod_up",
-          "symbol": "mxx_rns_mod_up_64",
+          "opId": "lattice.rns_mod_up",
+          "symbol": "lattice_rns_mod_up_64",
           "standalone": "TableModUp"
         },
         {
-          "opId": "mxx.rns_mod_up_p1",
-          "symbol": "mxx_rns_mod_up_p1_64"
+          "opId": "lattice.rns_mod_up_p1",
+          "symbol": "lattice_rns_mod_up_p1_64"
         },
         {
-          "opId": "mxx.rns_mod_up_p2",
-          "symbol": "mxx_rns_mod_up_p2_64"
+          "opId": "lattice.rns_mod_up_p2",
+          "symbol": "lattice_rns_mod_up_p2_64"
         },
         {
-          "opId": "mxx.rns_mod_up_p3",
-          "symbol": "mxx_rns_mod_up_p3_64"
+          "opId": "lattice.rns_mod_up_p3",
+          "symbol": "lattice_rns_mod_up_p3_64"
         },
         {
-          "opId": "mxx.rns_mod_up_p4",
-          "symbol": "mxx_rns_mod_up_p4_64"
+          "opId": "lattice.rns_mod_up_p4",
+          "symbol": "lattice_rns_mod_up_p4_64"
         },
         {
-          "opId": "mxx.row_dot_product",
-          "symbol": "mxx_bgv_ks_mul_rns64",
+          "opId": "lattice.row_dot_product",
+          "symbol": "lattice_bgv_ks_mul_rns64",
           "standalone": "RowDotProduct"
         }
       ]
@@ -434,7 +433,7 @@
       "sha256": "e71bb09e7a9d4e6e871db99cc6f75c6fdcc02ca92ab4e1fbbbb940e0781e8d17",
       "entries": [
         {
-          "opId": "mxx.pack_poly_coeffs",
+          "opId": "lattice.pack_poly_coeffs",
           "decl": "packPolyCoeffsArt",
           "symbol": "tfhe_pack_poly_coeffs"
         }
@@ -450,7 +449,7 @@
       "sha256": "20d9ec3150448ef672142e5870fe79fa4170760002c0c3ce53a50c3c0e6ec9df",
       "entries": [
         {
-          "opId": "mxx.modulus_switch",
+          "opId": "lattice.modulus_switch",
           "decl": "modulusSwitchArt",
           "symbol": "tfhe_modulus_switch"
         }
@@ -466,11 +465,11 @@
       "sha256": "8bacc705a363357f48f834e2c4393837b511e8967fda5e41d9e04ddb0a5aad6c",
       "entries": [
         {
-          "opId": "mxx.inner_product",
+          "opId": "lattice.inner_product",
           "decl": "innerProductArt",
           "symbol": "tfhe_inner_product",
           "aliases": [
-            "mxx.batch_inner_product"
+            "lattice.batch_inner_product"
           ]
         }
       ]
@@ -485,7 +484,7 @@
       "sha256": "2c5945d9ef7bf4d117cdf07dfddcdd8af9f26aae286620ca5192325acfa33b1e",
       "entries": [
         {
-          "opId": "mxx.transpose",
+          "opId": "lattice.transpose",
           "decl": "transposeArt",
           "symbol": "tfhe_transpose"
         }
@@ -501,11 +500,11 @@
       "sha256": "42005f67d5bdefe4086a1dfabc20e41f80ab58b2a95ba6a8b17c38f5b2d42407",
       "entries": [
         {
-          "opId": "mxx.extract_coefficient",
+          "opId": "lattice.extract_coefficient",
           "decl": "extractArt",
           "symbol": "tfhe_extract",
           "aliases": [
-            "mxx.slice"
+            "lattice.slice"
           ]
         }
       ]
@@ -520,7 +519,7 @@
       "sha256": "ced538d20c58588f5dfed142c8cac2051ace0e64f3af676d8ff826a283aab05b",
       "entries": [
         {
-          "opId": "mxx.gadget_decompose",
+          "opId": "lattice.gadget_decompose",
           "decl": "gadgetDecomposeArt",
           "symbol": "tfhe_gadget_decompose"
         }
@@ -536,7 +535,7 @@
       "sha256": "3e90289abb393c8a0371a5e900437231ee01eb3d67343383132686f4ea788f4c",
       "entries": [
         {
-          "opId": "mxx.multiply_monomial",
+          "opId": "lattice.multiply_monomial",
           "decl": "multiplyMonomialArt",
           "symbol": "tfhe_multiply_monomial"
         }
@@ -552,7 +551,7 @@
       "sha256": "ef0b0681ef490b2a8a679dac61dee85c668eea8a6ab057d593daecc5c529dafc",
       "entries": [
         {
-          "opId": "mxx.row_select_sum",
+          "opId": "lattice.row_select_sum",
           "decl": "rowSelectSumArt",
           "symbol": "tfhe_row_select_sum"
         }
@@ -568,7 +567,7 @@
       "sha256": "d6b624cfc754bbadad8c62dc54a064ff934e98ebe3bfd26ab33ddbf3b63ce81d",
       "entries": [
         {
-          "opId": "mxx.matrix_mul",
+          "opId": "lattice.matrix_mul",
           "decl": "matrixMulArt",
           "symbol": "tfhe_matrix_mul"
         }
@@ -584,7 +583,7 @@
       "sha256": "b6117ac6141d680071f0de7e025b0fd23ad33a5e4be7aa34b85e712d16061033",
       "entries": [
         {
-          "opId": "mxx.gaussian_sample",
+          "opId": "lattice.gaussian_sample",
           "decl": "gaussianSampleArt",
           "symbol": "tfhe_gaussian_sample"
         }
@@ -600,7 +599,7 @@
       "sha256": "d7d92d56fd48cdb8de6c1b437cb86d8287e632d8fb71bed0516384b60f510e1c",
       "entries": [
         {
-          "opId": "mxx.rns_scale",
+          "opId": "lattice.rns_scale",
           "decl": "rnsScaleArt",
           "symbol": "bgv_rns_scale"
         }
@@ -616,7 +615,7 @@
       "sha256": "6b96d0d898aebc9da59adcad5f0b23480dc7ecad97218e0c368c128ce6e0e429",
       "entries": [
         {
-          "opId": "mxx.rns_negacyclic_mul",
+          "opId": "lattice.rns_negacyclic_mul",
           "decl": "rnsNegacyclicMulArt",
           "symbol": "bgv_rns_negacyclic_mul"
         }
@@ -632,7 +631,7 @@
       "sha256": "623429f900b27eac7660d11f12408d1bdbb62c37907fc69d29fd045af5b68f10",
       "entries": [
         {
-          "opId": "mxx.rns_base_lift",
+          "opId": "lattice.rns_base_lift",
           "decl": "rnsBaseLiftArt",
           "symbol": "bgv_rns_base_lift"
         }
@@ -648,7 +647,7 @@
       "sha256": "53d63b461bc2c33417bc526a132ee14a5ed0774ac07b95a07187b029aa005baa",
       "entries": [
         {
-          "opId": "mxx.rns_centered_lift_mod",
+          "opId": "lattice.rns_centered_lift_mod",
           "decl": "rnsCenteredLiftModArt",
           "symbol": "bgv_rns_centered_lift_mod"
         }
@@ -664,7 +663,7 @@
       "sha256": "b7ec58ce4a13c6deeb680f2622488f56f7c549c87ea44d7ed72edca10b95a62c",
       "entries": [
         {
-          "opId": "mxx.rns_mod_down_limb",
+          "opId": "lattice.rns_mod_down_limb",
           "decl": "rnsModDownLimbArt",
           "symbol": "bgv_rns_mod_down_limb"
         }
@@ -680,7 +679,7 @@
       "sha256": "e827f7af9e51b81ccc1f3806ba3f6ea3657d023e474b89211f75f9d1f67f2c94",
       "entries": [
         {
-          "opId": "mxx.rns_decode_2limb",
+          "opId": "lattice.rns_decode_2limb",
           "decl": "rnsDecode2LimbArt",
           "symbol": "bgv_rns_decode_2limb"
         }
@@ -696,7 +695,7 @@
       "sha256": "f511253eb4b0e425034370f1272d2bd67bb0e3ace3410700fabca2c108b34ce8",
       "entries": [
         {
-          "opId": "mxx.rns_select",
+          "opId": "lattice.rns_select",
           "decl": "rnsSelectArt",
           "symbol": "bgv_rns_select"
         }
@@ -712,7 +711,7 @@
       "sha256": "c36eaaa5315d35dbcd32d9abd9178cc92afab90a6bb31ee40afcb53d091190e8",
       "entries": [
         {
-          "opId": "mxx.rns_cbd_sample",
+          "opId": "lattice.rns_cbd_sample",
           "decl": "rnsCbdSampleArt",
           "symbol": "bgv_rns_cbd_sample"
         }
@@ -728,7 +727,7 @@
       "sha256": "361d8e9fe9dc05e892eca4b7ae615e70a36027923af7c3efca3a12b41ff923a7",
       "entries": [
         {
-          "opId": "mxx.rns_uniform_sample",
+          "opId": "lattice.rns_uniform_sample",
           "decl": "rnsUniformSampleArt",
           "symbol": "bgv_rns_uniform_sample"
         }
@@ -743,7 +742,7 @@
       "sha256": "e3867a4311bf3476b34d4db581ee373150a0ac8166371b5075b14aabda42ad58",
       "entries": [
         {
-          "opId": "mxx.uniform_interval_sample",
+          "opId": "lattice.uniform_interval_sample",
           "symbol": "tfhe_coin_tile",
           "decl": "coinTileArt"
         }
@@ -759,12 +758,12 @@
       "sha256": "87945dbff51c6c13c72e69ea1f862fa32935e997de4c21dcd38e2c0136a090dd",
       "entries": [
         {
-          "opId": "mxx.threshold_decode",
+          "opId": "lattice.threshold_decode",
           "symbol": "tfhe_threshold",
           "standalone": "Threshold"
         },
         {
-          "opId": "mxx.lift_to_const_poly",
+          "opId": "lattice.lift_to_const_poly",
           "symbol": "tfhe_lift",
           "standalone": "Lift"
         }
@@ -780,7 +779,7 @@
       "sha256": "851ed207177a06f4b20fea05db2c29690cf1c4fdc68cc715ccb57445ea26edb0",
       "entries": [
         {
-          "opId": "mxx.uniform_residue_sample",
+          "opId": "lattice.uniform_residue_sample",
           "symbol": "tfhe_uniform_residue",
           "decl": "uniformResidueArt"
         }
@@ -794,11 +793,11 @@
         "-O3"
       ],
       "artifact": "Automorphism",
-      "sha256": "ce663e1e82ba2f5acc4860fe2c573b36e035e1fa6575f3c036e76161fce447ca",
+      "sha256": "c9626521262e3b0a8b1b514077d55997e16c4e8f7d249b819f1da5cc7d49ee85",
       "entries": [
         {
-          "opId": "mxx.ring_automorphism",
-          "symbol": "mxx_ring_automorphism",
+          "opId": "lattice.ring_automorphism",
+          "symbol": "lattice_ring_automorphism",
           "decl": "automorphismArt"
         }
       ]
@@ -814,7 +813,7 @@
       "sha256": "65da909874969d7cc36d3ca69d0ea006186574a2b4fbdc22677f957ec8beaefb",
       "entries": [
         {
-          "opId": "mxx.concat",
+          "opId": "lattice.concat",
           "decl": "copyBatchArt",
           "symbol": "raw_matrix_copy_batch_kernel"
         }
@@ -831,7 +830,7 @@
       "sha256": "3822173bdd71993ca5b93303612734ff50e69794c1604d092091aced68e6df1d",
       "entries": [
         {
-          "opId": "mxx.modulus_reduce",
+          "opId": "lattice.modulus_reduce",
           "decl": "project32Art",
           "symbol": "_Z34raw_modulus_conversion_rows_kernelIjEv13RawCrtSourcesS0_PK25ModulusConversionMetadatammmmb",
           "wordBytes": 4
@@ -849,7 +848,7 @@
       "sha256": "1113a0f6a2394401e3c15647524a410c84cb757646d80bce9212e4463fbeed20",
       "entries": [
         {
-          "opId": "mxx.modulus_reduce",
+          "opId": "lattice.modulus_reduce",
           "decl": "project64Art",
           "symbol": "_Z34raw_modulus_conversion_rows_kernelImEv13RawCrtSourcesS0_PK25ModulusConversionMetadatammmmb",
           "wordBytes": 8
@@ -867,9 +866,9 @@
       "sha256": "735883941c83723808f4a562c055f8c49eb4a40a4cf69cb6a49f8be0bff68113",
       "entries": [
         {
-          "opId": "mxx.extract_coefficient",
+          "opId": "lattice.extract_coefficient",
           "aliases": [
-            "mxx.slice"
+            "lattice.slice"
           ],
           "symbol": "raw_matrix_column_gather_kernel",
           "decl": "gatherArt"
@@ -879,158 +878,158 @@
   ],
   "proofs": {
     "shared": {
-      "mxx.rns_mod_up": {
+      "lattice.rns_mod_up": {
         "bindings": [
-          "mxx.rns_mod_up"
+          "lattice.rns_mod_up"
         ],
         "certificate": "Switching.rnsModUp_correct"
       },
-      "mxx.rns_mod_down": {
+      "lattice.rns_mod_down": {
         "bindings": [
-          "mxx.rns_mod_down"
+          "lattice.rns_mod_down"
         ],
         "certificate": "Switching.rnsModDown_correct"
       },
-      "mxx.matrix_add": {
+      "lattice.matrix_add": {
         "bindings": [
-          "mxx.matrix_add_rns64"
+          "lattice.matrix_add_rns64"
         ],
         "certificate": "Matrix.matrixAdd_correct"
       },
-      "mxx.matrix_sub": {
+      "lattice.matrix_sub": {
         "bindings": [
-          "mxx.matrix_sub_rns64"
+          "lattice.matrix_sub_rns64"
         ],
         "certificate": "Matrix.matrixSub_correct"
       },
-      "mxx.matrix_mul": {
+      "lattice.matrix_mul": {
         "bindings": [
-          "mxx.matrix_mul"
+          "lattice.matrix_mul"
         ],
         "certificate": "WordOps.matrixMul_correct"
       },
-      "mxx.matrix_neg": {
+      "lattice.matrix_neg": {
         "bindings": [
-          "mxx.matrix_neg_rns64"
+          "lattice.matrix_neg_rns64"
         ],
         "certificate": "Matrix.matrixNegate_correct"
       },
-      "mxx.matrix_scale": {
+      "lattice.matrix_scale": {
         "bindings": [
-          "mxx.rns_scale"
+          "lattice.rns_scale"
         ],
         "certificate": "Rns.matrixScale_correct"
       },
-      "mxx.ring_automorphism": {
+      "lattice.ring_automorphism": {
         "bindings": [
-          "mxx.ring_automorphism"
+          "lattice.ring_automorphism"
         ],
         "certificate": "Automorphism.ringAutomorphism_correct"
       },
-      "mxx.multiply_monomial": {
+      "lattice.multiply_monomial": {
         "bindings": [
-          "mxx.multiply_monomial"
+          "lattice.multiply_monomial"
         ],
         "certificate": "WordOps.multiplyMonomial_correct"
       },
-      "mxx.modulus_switch": {
+      "lattice.modulus_switch": {
         "bindings": [
-          "mxx.modulus_switch"
+          "lattice.modulus_switch"
         ],
         "certificate": "WordOps.modulusSwitch_correct"
       },
-      "mxx.modulus_reduce": {
+      "lattice.modulus_reduce": {
         "bindings": [
-          "mxx.modulus_reduce"
+          "lattice.modulus_reduce"
         ],
         "certificate": "Project.modulusReduce_correct"
       },
-      "mxx.rns_mod_up_unary": {
+      "lattice.rns_mod_up_unary": {
         "bindings": [
-          "mxx.rns_mod_up"
+          "lattice.rns_mod_up"
         ],
         "certificate": "Switching.rnsModUpUnary_correct"
       },
-      "mxx.rns_mod_down_unary": {
+      "lattice.rns_mod_down_unary": {
         "bindings": [
-          "mxx.rns_mod_down"
+          "lattice.rns_mod_down"
         ],
         "certificate": "Switching.rnsModDownUnary_correct"
       },
-      "mxx.block_mod_switch": {
+      "lattice.block_mod_switch": {
         "bindings": [
-          "mxx.block_mod_switch"
+          "lattice.block_mod_switch"
         ],
         "certificate": "Switching.blockModSwitch_correct"
       },
-      "mxx.transpose": {
+      "lattice.transpose": {
         "bindings": [
-          "mxx.transpose"
+          "lattice.transpose"
         ],
         "certificate": "WordOps.transpose_correct"
       },
-      "mxx.slice": {
+      "lattice.slice": {
         "bindings": [
-          "mxx.extract_coefficient"
+          "lattice.extract_coefficient"
         ],
         "certificate": "Gather.slice_correct"
       },
-      "mxx.concat": {
+      "lattice.concat": {
         "bindings": [
-          "mxx.concat"
+          "lattice.concat"
         ],
         "certificate": "Concat.concat_correct"
       },
-      "mxx.gadget_decompose": {
+      "lattice.gadget_decompose": {
         "bindings": [
-          "mxx.gadget_decompose"
+          "lattice.gadget_decompose"
         ],
         "certificate": "WordOps.gadgetDecompose_correct"
       },
-      "mxx.extract_coefficient": {
+      "lattice.extract_coefficient": {
         "bindings": [
-          "mxx.extract_coefficient"
+          "lattice.extract_coefficient"
         ],
         "certificate": "Gather.extractCoefficient_correct"
       },
-      "mxx.lift_to_const_poly": {
+      "lattice.lift_to_const_poly": {
         "bindings": [
-          "mxx.lift_to_const_poly"
+          "lattice.lift_to_const_poly"
         ],
         "certificate": "WordOps.liftToConstPoly_correct"
       },
-      "mxx.pack_poly_coeffs": {
+      "lattice.pack_poly_coeffs": {
         "bindings": [
-          "mxx.pack_poly_coeffs"
+          "lattice.pack_poly_coeffs"
         ],
         "certificate": "WordOps.packPolyCoeffs_correct"
       },
-      "mxx.uniform_residue_sample": {
+      "lattice.uniform_residue_sample": {
         "bindings": [
-          "mxx.uniform_residue_sample"
+          "lattice.uniform_residue_sample"
         ],
         "certificate": "WordOps.uniformResidueSample_correct",
         "distribution": "WordOps.uniformResidueSample_distribution"
       },
-      "mxx.uniform_interval_sample": {
+      "lattice.uniform_interval_sample": {
         "bindings": [
-          "mxx.uniform_interval_sample"
+          "lattice.uniform_interval_sample"
         ],
         "certificate": "WordOps.uniformIntervalSample_correct",
         "distribution": "WordOps.uniformIntervalSample_distribution"
       },
-      "mxx.gaussian_sample": {
+      "lattice.gaussian_sample": {
         "bindings": [
-          "mxx.gaussian_sample"
+          "lattice.gaussian_sample"
         ],
         "certificate": "WordOps.gaussianSample_correct",
         "distribution": "WordOps.gaussianSample_distribution"
       },
-      "mxx.trapdoor_sample": {
+      "lattice.trapdoor_sample": {
         "tapeModel": "Trapdoor.keyOutput",
         "agreement": "Trapdoor.trapdoorSample_correct",
         "distribution": "Trapdoor.trapdoorSample_distribution",
-        "compiled": {
+        "reference": {
           "base": 2,
           "digits": 31,
           "execution": "Trapdoor.Compiled.Keygen.trapdoor",
@@ -1046,17 +1045,17 @@
             "norm"
           ],
           "variants": [
-            {"entry": "identity", "stem": "identity_mad", "base": 3, "digits": 22},
-            {"entry": "subtract", "stem": "subtract_zero", "base": 2013265921, "digits": 1},
-            {"entry": "subtract", "stem": "subtract_one", "base": 2013265922, "digits": 1}
+            {"entry": "identity", "stem": "identity_mad"},
+            {"entry": "subtract", "stem": "subtract_zero"},
+            {"entry": "subtract", "stem": "subtract_one"}
           ]
         }
       },
-      "mxx.preimage_sample": {
+      "lattice.preimage_sample": {
         "tapeModel": "Trapdoor.Layout.output",
         "agreement": "Trapdoor.preimageSample_correct",
         "distribution": "Trapdoor.preimageSample_distribution",
-        "compiled": {
+        "reference": {
           "base": 2,
           "digits": 31,
           "execution": "Trapdoor.Compiled.Sampler.preimage",
@@ -1078,124 +1077,124 @@
             "finish"
           ],
           "variants": [
-            {"entry": "lift", "stem": "lift_split", "base": 256, "digits": 4},
-            {"entry": "norm_v", "stem": "norm_v_split6", "base": 65, "digits": 31},
-            {"entry": "norm_v", "stem": "norm_v_split8", "base": 257, "digits": 31},
-            {"entry": "norm_v", "stem": "norm_v_split16", "base": 65537, "digits": 31},
-            {"entry": "init_digits", "stem": "init_digits_s1", "base": 3, "digits": 31},
-            {"entry": "init_digits", "stem": "init_digits_s8", "base": 257, "digits": 31},
-            {"entry": "init_digits", "stem": "init_digits_s9", "base": 513, "digits": 31},
-            {"entry": "init_digits", "stem": "init_digits_s10", "base": 1025, "digits": 31},
-            {"entry": "init_digits", "stem": "init_digits_s16", "base": 65537, "digits": 31},
-            {"entry": "init_digits", "stem": "init_digits_s17", "base": 131073, "digits": 31},
-            {"entry": "init_digits", "stem": "init_digits_s24", "base": 16777217, "digits": 31},
-            {"entry": "init_digits", "stem": "init_digits_s25", "base": 33554433, "digits": 31},
-            {"entry": "finish", "stem": "finish_split", "base": 256, "digits": 4},
-            {"entry": "white", "stem": "white_s1", "base": 3, "digits": 31},
-            {"entry": "white", "stem": "white_s11", "base": 2049, "digits": 31},
-            {"entry": "white", "stem": "white_s12", "base": 4097, "digits": 31},
-            {"entry": "decision_refill", "stem": "decision_refill_pos", "base": 3, "digits": 31}
+            {"entry": "lift", "stem": "lift_split"},
+            {"entry": "norm_v", "stem": "norm_v_split6"},
+            {"entry": "norm_v", "stem": "norm_v_split8"},
+            {"entry": "norm_v", "stem": "norm_v_split16"},
+            {"entry": "init_digits", "stem": "init_digits_s1"},
+            {"entry": "init_digits", "stem": "init_digits_s8"},
+            {"entry": "init_digits", "stem": "init_digits_s9"},
+            {"entry": "init_digits", "stem": "init_digits_s10"},
+            {"entry": "init_digits", "stem": "init_digits_s16"},
+            {"entry": "init_digits", "stem": "init_digits_s17"},
+            {"entry": "init_digits", "stem": "init_digits_s24"},
+            {"entry": "init_digits", "stem": "init_digits_s25"},
+            {"entry": "finish", "stem": "finish_split"},
+            {"entry": "white", "stem": "white_s1"},
+            {"entry": "white", "stem": "white_s11"},
+            {"entry": "white", "stem": "white_s12"},
+            {"entry": "decision_refill", "stem": "decision_refill_pos"}
           ]
         }
       },
-      "mxx.threshold_decode": {
+      "lattice.threshold_decode": {
         "bindings": [
-          "mxx.threshold_decode"
+          "lattice.threshold_decode"
         ],
         "certificate": "WordOps.thresholdDecode_correct"
       },
-      "mxx.select": {
+      "lattice.select": {
         "bindings": [
-          "mxx.rns_select"
+          "lattice.rns_select"
         ],
         "certificate": "Rns.select_correct"
       },
-      "mxx.inner_product": {
+      "lattice.inner_product": {
         "bindings": [
-          "mxx.inner_product"
+          "lattice.inner_product"
         ],
         "certificate": "WordOps.innerProduct_correct"
       },
-      "mxx.batch_inner_product": {
+      "lattice.batch_inner_product": {
         "bindings": [
-          "mxx.inner_product"
+          "lattice.inner_product"
         ],
         "certificate": "WordOps.batchInnerProduct_correct"
       },
-      "mxx.row_dot_product": {
+      "lattice.row_dot_product": {
         "bindings": [
-          "mxx.row_dot_product"
+          "lattice.row_dot_product"
         ],
         "certificate": "Product.rowDotProduct_correct"
       },
-      "mxx.row_select_sum": {
+      "lattice.row_select_sum": {
         "bindings": [
-          "mxx.row_select_sum"
+          "lattice.row_select_sum"
         ],
         "certificate": "WordOps.rowSelectSum_correct"
       }
     },
     "additional": {
-      "mxx.rns_base_lift": {
+      "lattice.rns_base_lift": {
         "bindings": [
-          "mxx.rns_base_lift"
+          "lattice.rns_base_lift"
         ],
         "certificate": "Rns.baseLift_correct"
       },
-      "mxx.rns_centered_lift_mod": {
+      "lattice.rns_centered_lift_mod": {
         "bindings": [
-          "mxx.rns_centered_lift_mod"
+          "lattice.rns_centered_lift_mod"
         ],
         "certificate": "Rns.centeredLift_correct"
       },
-      "mxx.rns_negacyclic_mul": {
+      "lattice.rns_negacyclic_mul": {
         "bindings": [
-          "mxx.rns_negacyclic_mul"
+          "lattice.rns_negacyclic_mul"
         ],
         "certificate": "Rns.negacyclicMul_correct"
       },
-      "mxx.rns_mod_down_limb": {
+      "lattice.rns_mod_down_limb": {
         "bindings": [
-          "mxx.rns_mod_down_limb"
+          "lattice.rns_mod_down_limb"
         ],
         "certificate": "Rns.modDown_correct"
       },
-      "mxx.rns_decode_2limb": {
+      "lattice.rns_decode_2limb": {
         "bindings": [
-          "mxx.rns_decode_2limb"
+          "lattice.rns_decode_2limb"
         ],
         "certificate": "Rns.decodeTwoLimbs_correct"
       },
-      "mxx.rns_cbd_sample": {
+      "lattice.rns_cbd_sample": {
         "bindings": [
-          "mxx.rns_cbd_sample"
+          "lattice.rns_cbd_sample"
         ],
         "certificate": "Rns.cbdSample_correct",
         "distribution": "Rns.cbdSample_distribution"
       },
-      "mxx.rns_uniform_sample": {
+      "lattice.rns_uniform_sample": {
         "bindings": [
-          "mxx.rns_uniform_sample"
+          "lattice.rns_uniform_sample"
         ],
         "certificate": "Rns.uniformSample_correct",
         "distribution": "Rns.uniformSample_distribution"
       },
       "coefficient_basis": {
         "bindings": [
-          "mxx.rns_base_lift",
-          "mxx.rns_mod_down_limb"
+          "lattice.rns_base_lift",
+          "lattice.rns_mod_down_limb"
         ],
         "certificate": "Rns.Basis.changeBasis_correct"
       },
       "word_slice": {
         "bindings": [
-          "mxx.extract_coefficient"
+          "lattice.extract_coefficient"
         ],
         "certificate": "WordOps.slice_correct"
       },
       "word_extract": {
         "bindings": [
-          "mxx.extract_coefficient"
+          "lattice.extract_coefficient"
         ],
         "certificate": "WordOps.extractCoefficient_correct"
       }

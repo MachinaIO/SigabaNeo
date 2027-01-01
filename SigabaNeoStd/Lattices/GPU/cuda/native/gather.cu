@@ -7,7 +7,7 @@ extern "C" {
     // the limb, so one kernel covers all limbs of up to kRawNttLimbs.
     struct RawLimbSet
     {
-        MxxRawMatrixLimb limb[kRawNttLimbs];
+        RawMatrixLimb limb[kRawNttLimbs];
     };
 
 __global__ void raw_matrix_column_gather_kernel(RawLimbSet sources, RawLimbSet destinations,

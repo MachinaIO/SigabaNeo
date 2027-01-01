@@ -2,24 +2,13 @@
 
 Follow these rules when implementing or reviewing GPU code. Check ownership,
 asynchronous execution and memory growth on the production path even when
-the tests pass. The rules follow [mxx GPU.md](https://github.com/MachinaIO/mxx/blob/3f183da88fa25da2e48ae7aa663cdf12973c315c/GPU.md).
+the tests pass.
 See [the certificate guide](#verified-cuda-implementations-of-lattice-primitives)
 for the Lean and CUDA checks in this repository.
 
 ## Principles for GPU implementation
 
-mxx owns the CUDA and HIP runtime, wrappers and native sources in
-`mxx-backends` under `crates/backends/gpu/` and `crates/backends/src/`.
-Application graphs use the public backend API. A higher-level crate may
-own a native kernel for one of its named subgraphs (`gpu_subgraph_kernel`)
-using only `crates/backends/gpu/include/SubgraphKernel.h` from the backend.
-Apply the same rules to such kernels.
-
-In SigabaNeo, keep generic execution semantics under `SigabaNeoStd/GPU`
-and reusable lattice operations under `SigabaNeoStd/Lattices/GPU`.
-Keep application-specific CUDA sources, generated PTX, host code, circuits
-and proofs in the application package.
-Keep the original mxx CUDA functions and launch geometry. Extend the
+Keep the original CUDA functions and launch geometry. Extend the
 decoder and proofs when a kernel uses a new instruction or execution
 pattern. Never serialize or simplify a kernel to make a proof easier.
 
@@ -29,7 +18,7 @@ pattern. Never serialize or simplify a kernel to make a proof easier.
    Use per-stream events. Keep `cudaStreamSynchronize` and
    `hipStreamSynchronize` out of asynchronous wrappers. Use stream-ordered
    allocation and release and asynchronous copies through `GpuPlatform.h`
-   in mxx, or the corresponding CUDA driver operations here.
+   in upstream, or the corresponding CUDA driver operations here.
 3. Give independent computations separate streams whenever possible.
    Avoid unnecessary blocking between device threads.
 4. A wrapper that performs no device-to-host transfer must return without
@@ -52,10 +41,10 @@ pattern. Never serialize or simplify a kernel to make a proof easier.
 - Batch allocations and launches across inputs and limbs. Avoid implicit
   synchronization in hot paths, including `to_compact_bytes`.
 - Discover logical devices with `detected_gpu_device_ids` from
-  `backend::poly_gpu::fleet` in mxx. Avoid a fixed `gpu_id` in parameters.
+  `backend::poly_gpu::fleet` in upstream. Avoid a fixed `gpu_id` in parameters.
   Balance work across devices, keep every limb of a matrix together, and
   upload shared data once per device before entering a loop. Use copy nodes
-  for inter-device transfers. Use `mxx_set_device` for native device selection.
+  for inter-device transfers. Select the device explicitly before submitting work.
 - Keep matrices in evaluation form by default. Align NTT formats before
   comparing or concatenating matrices.
 - Bound peak VRAM and RAM by configured parallelism, independently of
@@ -64,7 +53,7 @@ pattern. Never serialize or simplify a kernel to make a proof easier.
   data, spill to disk, release large objects promptly and overlap loading,
   computation and storage.
 - Reserve shared GPU `.h` headers for cross-file and Rust-facing declarations.
-  Put implementations in `.cu` files under `crates/backends/gpu/src/` in mxx.
+  Put implementations in `.cu` files under `crates/backends/gpu/src/` in upstream.
 
 ## Runtime validation
 
@@ -72,9 +61,8 @@ pattern. Never serialize or simplify a kernel to make a proof easier.
   is denied, honor the decision, complete available checks and report that
   runtime validation is blocked. A successful build alone gives no device
   evidence.
-- For multi-device changes in mxx, run the affected cases with
-  `MXX_GPU_LOGICAL_DEVICES` unset, set to `0,0` and set to `0,0,0`. Repeated
-  IDs exercise scheduling on one physical GPU. Claims about multiple physical
+- For multi-device changes, include repeated logical IDs to exercise
+  scheduling on one physical GPU. Claims about multiple physical
   devices, memory capacity, peer access and forced host staging require
   separate device evidence, including on AMD.
 - For synchronization changes, compile once per selected backend and repeat
@@ -93,14 +81,6 @@ pattern. Never serialize or simplify a kernel to make a proof easier.
   relevant environment, exact command, exit status, repetitions completed
   and failures.
 
-For mxx, select `MXX_GPU_BACKEND=cuda` or `MXX_GPU_BACKEND=hip` and build
-with `cargo test -r --workspace --lib --features gpu --no-run`.
-`scripts/run_tests.sh --gpu-compile` builds the selected backend.
-`--gpu-run` runs the conditional ignored GPU unit checks for edited paths.
-On a clean mxx checkout use
-`PYTHONPATH=scripts/lib python3 -m repo_validation maybe-run-gpu-repeat --force`.
-`GPU_TEST_FILTER` narrows the filter and `GPU_REPEAT_COUNT` defaults to 300.
-Those commands grant no permission for device execution or integration tests.
 This Lean package uses the [local reproduction commands](#reproduction) below.
 
 ## Verified CUDA implementations of lattice primitives
@@ -121,21 +101,21 @@ open SigabaNeo.Lattices.GPU.WordOps
 #check SigabaNeo.Hardware.Kernel.Correct.deterministic
 ```
 
-The [catalog](../SigabaNeoStd/Lattices/GPU/cuda/mxx.json) records the exact
+The [catalog](../SigabaNeoStd/Lattices/GPU/cuda/catalog.json) records the exact
 source revisions, compilation flags, kernel symbols, aliases, and theorem names.
-All 32 shared IR identifiers from [mxx PR 181](https://github.com/MachinaIO/mxx/pull/181)
+All 32 shared IR identifiers from the upstream IR at revision `3f183da88`
 are registered once in `proofs.shared`. The standard library owns the two
 [MP12 samplers](../SigabaNeoStd/Lattices/GPU/Trapdoor/README.md), including
 their key format, controller, CUDA kernels and circuit proofs. Both operations
 are available by importing `SigabaNeoStd.Lattices.GPU.Trapdoor`.
 The [key-generation proof](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/KeyGeneration.lean)
 and the [preimage proof](../SigabaNeoStd/Lattices/GPU/Trapdoor/Compiled/Sampler.lean)
-compose the specialized launches for all supported radices and digit counts.
-The preimage result covers all proposal retries, refinements, accepted
-columns and exhaustion. It includes the complete signed output and status.
-Use `check_mp12_gpu.py --certify-key BASE DIGITS` and
-`check_mp12_gpu.py --certify-preimage BASE DIGITS` to match a fresh sm_89
-build to the programs used by these proofs.
+compose the archived reference programs. The production sampler takes its
+degree, ordered CRT basis, radix and digits per tower at runtime. One PTX
+module handles all supported inputs. The [Double CRT theorem](../SigabaNeoStd/Lattices/Trapdoor/MP12/DoubleCRT.lean)
+composes the per-tower residual equations on a shared integer preimage. `check_mp12_gpu.py --ptx` checks compilation, byte identity, decoding
+and argument layout. The execution proofs for the reference programs do
+not yet establish equivalence of that runtime module with the circuits.
 The [Fixed key generator](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Key.lean)
 has a `Hardware.Agreement` proof and a joint law for the decoded keys and
 failure. The [Fixed preimage circuit](../SigabaNeoStd/Lattices/GPU/Trapdoor/Circuit/Preimage.lean)
@@ -160,8 +140,8 @@ failure clears. These calls use the native sampler API. The other 30 shared
 rows use kernel or controller certificates as described below.
 The five scheme-specific IDs and the separate decryption and blind rotation
 kernels are excluded. Some original CUDA symbols and files retain scheme prefixes.
-The entry `mxx_bgv_ks_mul_rns64` supplies two ordinary dot products in one
-launch. Only `mxx.row_dot_product` is registered for that entry.
+The entry `lattice_bgv_ks_mul_rns64` supplies two ordinary dot products in one
+launch. Only `lattice.row_dot_product` is registered for that entry.
 
 ## What the theorem checks
 
@@ -241,7 +221,7 @@ bounds needed to interpret a machine word as a canonical residue.
 All three models use the same decoded instruction bodies. The order is
 explicit in the certificate.
 
-- `.lachesis` is the default for the single-lane mxx word and RNS kernels.
+- `.lachesis` is the default for the single-lane upstream word and RNS kernels.
   It uses [the adapter to the Lachesis package](../SigabaNeoStd/GPU/PTX.lean).
 - `.grounded` is used for the independent matrix and row-product lanes.
   [The order predicate](../SigabaNeoStd/GPU/PTX/Grid/Order.lean) adds an
@@ -265,10 +245,10 @@ randomness source, latency or side-channel properties.
 ## Shared IR profiles
 
 An IR ID gives the operand types. The concrete **profile** specifies the
-packing and calculation. For example, the mxx `transpose` reverses and
+packing and calculation. For example, the `transpose` reverses and
 negates polynomial coefficients. Applying a dense matrix transpose to that
 buffer would give a different function. The following profiles belong to the
-standard library. The table omits the `mxx.` prefix.
+standard library. The table omits the `lattice.` prefix.
 
 | IR ID | Subcircuit | Profile |
 | --- | --- | --- |
@@ -276,7 +256,7 @@ standard library. The table omits the `mxx.` prefix.
 | `matrix_sub` | `Matrix.matrixSub` | RNS difference, one conditional addition |
 | `matrix_neg` | `Matrix.matrixNegate` | RNS negation with zero preserved |
 | `matrix_scale` | `Rns.matrixScale` | Runtime scalar and one coefficient limb, normalized 128-by-64 reduction |
-| `matrix_mul` | `WordOps.matrixMul` | Both mxx paths, a strided negacyclic sum or a gadget column when the term count is zero |
+| `matrix_mul` | `WordOps.matrixMul` | Both upstream paths, a strided negacyclic sum or a gadget column when the term count is zero |
 | `ring_automorphism` | `Automorphism.ringAutomorphism` | Bit-reversed evaluation slots, runtime exponent, power-of-two degree |
 | `multiply_monomial` | `WordOps.multiplyMonomial` | Exponent and sign, the fixed two-limb degree-1024 profile |
 | `modulus_switch` | `WordOps.modulusSwitch` | Rounded scaling of a word by 2048 over 2³² |
@@ -286,7 +266,7 @@ standard library. The table omits the `mxx.` prefix.
 | `rns_mod_up_unary` | `Switching.rnsModUpUnary` | Extension with a fixed table |
 | `rns_mod_down_unary` | `Switching.rnsModDownUnary` | Alias of the fixed-table block switch |
 | `block_mod_switch` | `Switching.blockModSwitch` | Fixed-table reduction without the base addition |
-| `transpose` | `WordOps.transpose` | Constant pair preserved, reversed tail negated with the two mxx moduli |
+| `transpose` | `WordOps.transpose` | Constant pair preserved, reversed tail negated with the two upstream moduli |
 | `slice` | `Gather.slice` | Prefix of length `n` with `0 < n ≤ m < 2³²`, both word sizes |
 | `concat` | `Concat.concat` | Rows, columns or block diagonal, 1–8 limbs per copy batch |
 | `gadget_decompose` | `WordOps.gadgetDecompose` | Base-four digits of the rounded upper 16 bits, including a partial last group |
@@ -301,7 +281,7 @@ standard library. The table omits the `mxx.` prefix.
 | `row_dot_product` | `Product.rowDotProduct` | Two rows of RNS dot products over evaluation slots |
 | `uniform_residue_sample` | `WordOps.uniformResidueSample` | First accepted 33-bit candidate in 128 trials, two limbs and failure flag |
 | `uniform_interval_sample` | `WordOps.uniformIntervalSample` | Uniform byte from the coin tile |
-| `gaussian_sample` | `WordOps.gaussianSample` | mxx's difference of two 129-bit population counts modulo `q` |
+| `gaussian_sample` | `WordOps.gaussianSample` | the upstream difference of two 129-bit population counts modulo `q` |
 | `trapdoor_sample` | `Trapdoor.trapdoorSample` | No inputs. Returns the public row and secret matrix in one key port with an abort bit. |
 | `preimage_sample` | `Trapdoor.preimageSample` | A key port and a canonical target polynomial. Returns a signed preimage with a failure flag. |
 
@@ -313,16 +293,16 @@ the modular sum for reduced operands, `2⁵¹ ≤ q < 2⁵⁷` and reciprocal
 `⌊2¹¹⁴/q⌋`. The word-level certificate itself does not need these restrictions.
 
 The `WordOps` rows and the coefficient operations `Rns.matrixScale` and
-`Rns.select` retain the single-thread ABI registered by mxx. In particular,
+`Rns.select` retain the single-thread ABI registered by upstream. In particular,
 `matrix_mul` computes the strided sum or gadget column described above.
-The native dense matrix kernels in mxx have different interfaces and
+The native dense matrix kernels in upstream have different interfaces and
 are outside these profiles.
 
 The table conversions operate on 8,192 slots with 49,168 words per table,
 256 lanes per block and 16,896 bytes of dynamic shared memory. For the runtime
 port, a zero divisor is encoded as one. [`RuntimeTable.raw`](../SigabaNeoStd/Lattices/GPU/Circuit/RuntimeTable.lean)
 proves that valid inputs reach the kernel unchanged. The four split-phase
-entries for each conversion are retained from mxx as GPU regression references.
+entries for each conversion are retained from upstream as GPU regression references.
 The certificates and exports use the cooperative entries.
 
 For native projection a call covers up to 64 source limbs and 65,535 groups of
@@ -343,7 +323,7 @@ separate from the runtime-indexed gather.
 
 From the SigabaNeo project root, with the pinned Lake dependencies available,
 run the following checks. Lean builds and checks the saved compiler output
-without a CUDA toolkit or an mxx checkout.
+without a CUDA toolkit or an upstream checkout.
 
 ```sh
 python3 -B python/check_layout.py
@@ -383,13 +363,13 @@ separate step.
 ### CUDA and source audit
 
 The compiler used for the pinned artifacts is CUDA 13.1, nvcc V13.1.80.
-For an independent source comparison the mxx checkout must contain all the
+For an independent source comparison the checkout must contain all the
 Git objects recorded in the catalog. Its working tree may be on any branch.
 Each option is usable separately.
 
 ```sh
 gpu=SigabaNeoStd/Lattices/GPU/cuda
-python3 -B "$gpu/check_gpu.py" --mxx /path/to/mxx --rebuild --lean
+python3 -B "$gpu/check_gpu.py" --upstream /path/to/upstream --rebuild --lean
 python3 -B "$gpu/check_gpu.py" --export /tmp/sigaba-ptx
 python3 -B "$gpu/test_gpu.py" --repeat 3
 for tool in memcheck synccheck racecheck
@@ -403,7 +383,7 @@ done
 `ptxas` in a temporary directory. After all requested checks pass,
 `--export` writes a `kernels.json` and the actual single-entry bytes for
 the ABI-v1 bindings. In this export,
-`mxx.extract_coefficient` and `mxx.slice` select the two-limb `tfhe_extract`
+`lattice.extract_coefficient` and `lattice.slice` select the two-limb `tfhe_extract`
 profiles. The native gather entries in the table use their own descriptors
 and are excluded from the ABI-v1 export.
 
@@ -432,22 +412,24 @@ The GPU must support the recorded targets, memory pools and cooperative launch.
   are stored once. [The extractor](../SigabaNeoStd/GPU/PTX/EntryText.lean)
   keeps the target header, referenced shared declarations and original entry.
   The proof generator builds ordinary Lean equalities for decoding that literal.
-- mxx `3f183da88` supplies the shared IR, parallel matrix operations,
+- Revision `3f183da88` supplies the shared IR, parallel matrix operations,
   paired row product and cooperative RNS kernels. The manifest selects
-  unmodified ranges of `lattice_ir_abi_v1.cu`. Removing unrelated entries
+  ranges of `lattice_ir_abi_v1.cu`. Removing unrelated entries
   changes the nvcc function number in local branch labels. The audit checks
   byte equality against the original PTX after consistently normalizing
-  only that number within each function. It also checks the original
-  module hash against the mxx registry. The automorphism entry uses the
+  that number within each function and translating the upstream namespace
+  to `lattice.` for operation IDs and `lattice_` for CUDA symbols. It also checks the original
+  module hash against the registry. The automorphism entry uses the
   original slot permutation and dispatch loop with a six-argument ABI
   adapter. Its source ranges select only the required functions from
   the upstream headers.
-- mxx `4e37b9c3c` supplies the word and coefficient kernels. Their original
-  single-thread launch is part of their ABI. The build follows mxx's
+- Revision `4e37b9c3c` supplies the word and coefficient kernels. Their original
+  single-thread launch is part of their ABI. The build follows the upstream
   header-version adjustment and comment stripping where the original
   artifact uses them. The original symbol names survive compilation.
-- mxx `474fd52a4` supplies the native CUDA matrix operations. The catalog
-  records the source ranges and the two template instantiations.
+- Revision `474fd52a4` supplies the native CUDA matrix operations. The catalog
+  records the source ranges and the two template instantiations. The local
+  descriptor type is `RawMatrixLimb`.
 - [The PTX adapter](../SigabaNeoStd/GPU/PTX.lean) imports `Front.Prog` from the
   [Lachesis fork](https://github.com/MachinaIO/Lachesis/tree/6accf87c32bc8a0a18c333435df9778cd9040dc9).
   Its root Lake package builds the front end and model on the same Lean and
@@ -457,5 +439,5 @@ The GPU must support the recorded targets, memory pools and cooperative launch.
   with carry and borrow, extended multiply-add, call-local storage and
   signed 64-bit conversions. These are the semantics previously carried by
   SigabaNeo. The optional GPU replay includes the imported model and formats.
-- [The symbolic execution lemmas](../SigabaNeoStd/GPU/PTX) include mxx code
-  under [its MIT license](../SigabaNeoStd/GPU/MXX-LICENSE).
+- [The symbolic execution lemmas](../SigabaNeoStd/GPU/PTX) include upstream code
+  under [its MIT license](../SigabaNeoStd/GPU/CUDA-LICENSE).

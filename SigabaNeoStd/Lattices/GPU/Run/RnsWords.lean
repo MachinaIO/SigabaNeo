@@ -1,6 +1,6 @@
 import SigabaNeoStd.Lattices.GPU.Run.Coin
 
-/-! Static ABI parameters and raw little-endian word results shared by the mxx RNS kernels. -/
+/-! Static ABI parameters and raw little-endian word results shared by the RNS kernels. -/
 namespace SigabaNeo.Lattices.GPU
 open PtxSym SigabaNeo.Hardware
 

@@ -46,7 +46,7 @@ import SigabaNeoStd.Lattices.Homomorphic.GSWGates
 * `Homomorphic/Eval`: one evaluation for BGG+ public keys and Ring-GSW ciphertexts; the BGG+ key
   relation, the Ring-GSW invariant, and the evaluation of matrix-valued functions (`MatrixBits`).
 
-The NAND step follows the algebra of mxx's `BggMultiplication` (`crates/khe/lean`,
+The NAND step follows the algebra of the upstream `BggMultiplication` (`crates/khe/lean`,
 `claude/dsl-simplification-arbitrary-compute-e010f1` at `2b71aef`, MIT License, Copyright (c) 2025
 Machina iO).
 -/

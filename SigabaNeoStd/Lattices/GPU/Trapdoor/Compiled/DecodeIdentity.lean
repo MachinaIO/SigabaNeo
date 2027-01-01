@@ -13,7 +13,7 @@ set_option maxRecDepth 200000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-def IdentityText : String := include_str ".." / "cuda" / "generated" / "identity.ptx"
+def IdentityText : String := include_str "Reference" / "identity.ptx"
 
 def identityArt : Artifact := ⟨"_ZN6sigaba4mp1215identity_kernelEPj", IdentityText.toUTF8⟩
 

@@ -13,7 +13,7 @@ set_option maxRecDepth 200000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-def InitDigitsText : String := include_str ".." / "cuda" / "generated" / "init_digits.ptx"
+def InitDigitsText : String := include_str "Reference" / "init_digits.ptx"
 
 def init_digitsArt : Artifact := ⟨"_ZN6sigaba4mp1218init_digits_kernelEPKNS0_8ProposalEPNS0_4WorkE", InitDigitsText.toUTF8⟩
 

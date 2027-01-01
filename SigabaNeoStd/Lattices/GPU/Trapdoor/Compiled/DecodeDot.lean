@@ -13,7 +13,7 @@ set_option maxRecDepth 200000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-def DotText : String := include_str ".." / "cuda" / "generated" / "dot.ptx"
+def DotText : String := include_str "Reference" / "dot.ptx"
 
 def dotArt : Artifact := ⟨"_ZN6sigaba4mp1210dot_kernelEPKNS0_8ProposalEPNS0_4WorkE", DotText.toUTF8⟩
 

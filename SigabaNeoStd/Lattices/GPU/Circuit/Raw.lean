@@ -1,7 +1,7 @@
 import SigabaNeoStd.Lattices.GPU.Run.Raw.IO
 import SigabaNeoStd.Lattices.GPU.Circuit.Dwords
 
-/-! The same packed-word boundary serves the two original MxxRawMatrixLimb
+/-! The same packed-word boundary serves the two original RawMatrixLimb
 storage widths. In particular a four-byte word is widened without a sign. -/
 namespace SigabaNeo.Lattices.GPU.Raw
 open Fixed Hardware PtxSym

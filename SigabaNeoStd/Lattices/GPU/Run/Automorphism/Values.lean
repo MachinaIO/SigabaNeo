@@ -6,7 +6,7 @@ open PtxSym SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front La
 set_option maxRecDepth 8192
 set_option maxHeartbeats 2200000
 
-/-! Slots are in the bit-reversed evaluation order used by the mxx
+/-! Slots are in the bit-reversed evaluation order used by the upstream
 ring functor. The exponent product is a machine word, even for an
 arbitrary scalar port. No assumption about parity is needed for readback. -/
 

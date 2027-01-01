@@ -5,7 +5,7 @@ import Mathlib.Logic.Equiv.Defs
 
 `ntt` in `cuda/operations.cuh` launches `raw_ntt_blocked_kernel<Forward, 4, uint32_t>`
 with one block of 256 threads on a single tile of 1024 coefficients. The kernel runs
-five calls of `raw_ntt_blocked_pass<Forward, 4>` in `cuda/mxx.cuh`. Their strides are
+five calls of `raw_ntt_blocked_pass<Forward, 4>` in `cuda/transforms.cuh`. Their strides are
 256, 64, 16, 4, 1 in the forward transform and 1, 4, 16, 64, 256 in the inverse one.
 The block has `tile / 4` threads, so the group of a thread is its thread index.
 

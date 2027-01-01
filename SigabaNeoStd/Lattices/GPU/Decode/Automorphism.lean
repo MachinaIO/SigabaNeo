@@ -9,6 +9,6 @@ set_option maxRecDepth 200000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-certify_ptx automorphism from AutomorphismText entry "mxx_ring_automorphism" stage "all" 1
+certify_ptx automorphism from AutomorphismText entry "lattice_ring_automorphism" stage "all" 1
 
 end SigabaNeo.Lattices.GPU

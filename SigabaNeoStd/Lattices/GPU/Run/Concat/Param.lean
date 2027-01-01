@@ -15,7 +15,7 @@ inductive Axis where
   | diagonal
   deriving DecidableEq
 
-/-- One mxx copy batch. Each operand contributes one entry per limb,
+/-- One upstream copy batch. Each operand contributes one entry per limb,
 and one y-coordinate is used for each polynomial in the larger window. -/
 structure Param where
   axis : Axis

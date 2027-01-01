@@ -1,7 +1,7 @@
 import SigabaNeoStd.Lattices.GPU.Run.Product.Values
 import SigabaNeoStd.GPU.PTX.Words
 
-/-! # Bounds for mxx's 114-bit reciprocal
+/-! # Bounds for the upstream 114-bit reciprocal
 
 The high word is truncated at bit 50 before the estimate is formed.
 Each of the two truncations can lose one quotient unit. This is why

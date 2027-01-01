@@ -14,7 +14,7 @@ set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
 def IdentityMadText : String :=
-  include_str ".." / "cuda" / "generated" / "profiles" / "3-22" / "identity.ptx"
+  include_str "Reference" / "identity_mad.ptx"
 
 def identity_madArt : Artifact := ⟨"_ZN6sigaba4mp1215identity_kernelEPj", IdentityMadText.toUTF8⟩
 

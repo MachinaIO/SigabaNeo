@@ -14,7 +14,7 @@ set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
 def NormVSplit8Text : String :=
-  include_str ".." / "cuda" / "generated" / "profiles" / "257-31" / "norm_v.ptx"
+  include_str "Reference" / "norm_v_split8.ptx"
 
 def norm_v_split8Art : Artifact := ⟨"_ZN6sigaba4mp1213norm_v_kernelEPNS0_8ProposalEPNS0_4WorkE", NormVSplit8Text.toUTF8⟩
 

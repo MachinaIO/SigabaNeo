@@ -7,8 +7,8 @@ extern "C" {
     // entry per window and limb; blockIdx.z picks the entry.
     struct RawCopyBatch
     {
-        MxxRawMatrixLimb source[kRawNttLimbs];
-        MxxRawMatrixLimb destination[kRawNttLimbs];
+        RawMatrixLimb source[kRawNttLimbs];
+        RawMatrixLimb destination[kRawNttLimbs];
         uint64_t columns[kRawNttLimbs];
         uint64_t polys[kRawNttLimbs];
     };

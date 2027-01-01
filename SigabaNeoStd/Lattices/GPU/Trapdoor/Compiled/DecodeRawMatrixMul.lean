@@ -1,3 +1,4 @@
+import SigabaNeoStd.GPU.PTX.EntryText
 import SigabaNeoStd.GPU.PTX.DecodeGen
 
 /-!
@@ -13,7 +14,9 @@ set_option maxRecDepth 200000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-def RawMatrixMulText : String := include_str ".." / "cuda" / "generated" / "raw_matrix_mul.ptx"
+def RawMatrixMulText : String :=
+  ptx_entry "_ZN6sigaba4mp1221raw_matrix_mul_kernelENS0_10RawLimbSetES1_S1_S1_mmmmmmbb" from
+    (include_str ".." / "cuda" / "generated" / "mp12.ptx")
 
 def raw_matrix_mulArt : Artifact := ⟨"_ZN6sigaba4mp1221raw_matrix_mul_kernelENS0_10RawLimbSetES1_S1_S1_mmmmmmbb", RawMatrixMulText.toUTF8⟩
 

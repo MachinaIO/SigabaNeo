@@ -1,6 +1,6 @@
 #pragma once
-// mxx, commit 474fd52a4a488f9ada5a2190889ebfa5bafbd3fb (MIT).
-// See SigabaNeoStd/GPU/MXX-LICENSE. Extracted from MatrixNTT.cu.
+// upstream, commit 474fd52a4a488f9ada5a2190889ebfa5bafbd3fb (MIT).
+// See SigabaNeoStd/GPU/CUDA-LICENSE. Extracted from MatrixNTT.cu.
 // The two arithmetic helpers also occur in MatrixUtils.cu.
 #include "../../cuda/native/matrix.cuh"
 
@@ -66,13 +66,13 @@ __device__ __forceinline__ uint64_t add_mod_u64(uint64_t a, uint64_t b, uint64_t
     // the limb, so one kernel covers all limbs of up to kRawNttLimbs.
     struct RawLimbSet
     {
-        MxxRawMatrixLimb limb[kRawNttLimbs];
+        RawMatrixLimb limb[kRawNttLimbs];
     };
 
     struct RawNttBatch
     {
-        MxxRawMatrixLimb source[kRawNttLimbs];
-        MxxRawMatrixLimb destination[kRawNttLimbs];
+        RawMatrixLimb source[kRawNttLimbs];
+        RawMatrixLimb destination[kRawNttLimbs];
         const uint64_t *twiddles[kRawNttLimbs];
         const uint64_t *shoup[kRawNttLimbs];
         const uint64_t *n_inv[kRawNttLimbs];
@@ -99,7 +99,7 @@ __device__ __forceinline__ uint64_t add_mod_u64(uint64_t a, uint64_t b, uint64_t
     // also owns the whole tile when the block has at most 32 threads.
     __device__ __forceinline__ void raw_ntt_blocked_sync(bool warp_local)
     {
-#if defined(MXX_GPU_BACKEND_HIP)
+#if defined(SIGABA_GPU_BACKEND_HIP)
         // Shared-memory passes are uniform across the block. A full block
         // barrier also orders both logical 32-lane tiles of a wave64 GPU.
         (void)warp_local;
@@ -248,7 +248,7 @@ __device__ __forceinline__ uint64_t add_mod_u64(uint64_t a, uint64_t b, uint64_t
         extern __shared__ uint64_t shared_words[];
         Word *values = reinterpret_cast<Word *>(shared_words);
         const uint32_t limb = blockIdx.z;
-        const MxxRawMatrixLimb &destination = batch.destination[limb];
+        const RawMatrixLimb &destination = batch.destination[limb];
         const uint64_t *twiddles = batch.twiddles[limb];
         const uint64_t *shoup = batch.shoup[limb];
         const Word modulus = static_cast<Word>(destination.modulus);
@@ -374,9 +374,9 @@ __device__ __forceinline__ uint64_t add_mod_u64(uint64_t a, uint64_t b, uint64_t
         bool transpose_rhs)
     {
         __shared__ uint64_t partial[kMulSlices][kMulCoefficients];
-        const MxxRawMatrixLimb &left = lefts.limb[blockIdx.z];
-        const MxxRawMatrixLimb &right = rights.limb[blockIdx.z];
-        const MxxRawMatrixLimb &destination = destinations.limb[blockIdx.z];
+        const RawMatrixLimb &left = lefts.limb[blockIdx.z];
+        const RawMatrixLimb &right = rights.limb[blockIdx.z];
+        const RawMatrixLimb &destination = destinations.limb[blockIdx.z];
         const size_t coefficient = static_cast<size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
         const size_t output_poly = poly_offset + blockIdx.y;
         const size_t row = output_poly / output_columns;

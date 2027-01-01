@@ -18,7 +18,7 @@ set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
 def WhiteS12Text : String :=
-  include_str ".." / "cuda" / "generated" / "profiles" / "4097-31" / "white.ptx"
+  include_str "Reference" / "white_s12.ptx"
 
 def white_s12Art : Artifact := ⟨"_ZN6sigaba4mp1212white_kernelEPKmPNS0_8ProposalE", WhiteS12Text.toUTF8⟩
 

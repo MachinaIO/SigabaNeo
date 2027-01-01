@@ -10,7 +10,7 @@ import SigabaNeoStd.Lattices.GPU.Run.SelectRun
 /-! # Word kernels
 
 The length counts 64-bit ABI words. All equalities include noncanonical representatives.
-The definitions use the actual index maps, masks and reciprocals from mxx.
+The definitions use the actual index maps, masks and reciprocals from the upstream implementation.
 -/
 namespace SigabaNeo.Lattices.GPU.WordOps
 
@@ -207,7 +207,7 @@ theorem slice_correct : sliceGPU.Correct slice :=
     change 2*j+1 < 2048
     omega)
 
-/-- The mxx one-coefficient ABI has two profiles, selected by public shape. -/
+/-- The one-coefficient ABI has two profiles, selected by public shape. -/
 def extractSize (ring : Bool) := if ring then 2048 else 1
 
 theorem extractSize_pos (ring : Bool) : 0 < extractSize ring := by cases ring <;> decide

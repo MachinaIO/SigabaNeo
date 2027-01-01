@@ -8,7 +8,7 @@ open PtxSym SigabaNeo.Hardware SigabaNeo.Hardware.PTX Lachesis Lachesis.Front La
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
-/- The bit-field insertion lemmas are adapted from mxx TfheCandidate. -/
+/- The bit-field insertion lemmas are adapted from upstream TfheCandidate. -/
 theorem insertByte (x y d : ℕ) (hx : x < 2^d) (hy : y < 2^8) (hd : d ≤ 56) :
     (AluOp.bfi 64).apply [x,y,8,d] = 2^8*x+y := by
   have lt : 2^8*x+y < 2^64 := by

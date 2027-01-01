@@ -13,7 +13,7 @@ set_option maxRecDepth 200000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-def UniformText : String := include_str ".." / "cuda" / "generated" / "uniform.ptx"
+def UniformText : String := include_str "Reference" / "uniform.ptx"
 
 def uniformArt : Artifact := ⟨"_ZN6sigaba4mp1214uniform_kernelEPNS0_3KeyEPKm", UniformText.toUTF8⟩
 

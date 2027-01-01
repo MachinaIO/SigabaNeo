@@ -12,7 +12,7 @@ variable {p : Param} {P : Machine (Id p)} {t : Id p} {L : Layout}
 
 variable {d : KDecoded}
 
-/-! Reads from MxxRawMatrixLimb records and ModulusConversionMetadata.
+/-! Reads from RawMatrixLimb records and ModulusConversionMetadata.
 Each metadata field occupies eight bytes even for a narrow device load. -/
 
 def ptr (b : Bool) := if b then 524288 else 262144

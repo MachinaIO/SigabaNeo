@@ -10,16 +10,16 @@
 .target sm_89
 .address_size 64
 
-	// .globl	mxx_rns_mod_up_64
+	// .globl	lattice_rns_mod_up_64
 .extern .shared .align 16 .b8 smem[];
 
-.visible .entry mxx_rns_mod_up_64(
-	.param .u64 mxx_rns_mod_up_64_param_0,
-	.param .u64 mxx_rns_mod_up_64_param_1,
-	.param .u64 mxx_rns_mod_up_64_param_2,
-	.param .u64 mxx_rns_mod_up_64_param_3,
-	.param .u64 mxx_rns_mod_up_64_param_4,
-	.param .u64 mxx_rns_mod_up_64_param_5
+.visible .entry lattice_rns_mod_up_64(
+	.param .u64 lattice_rns_mod_up_64_param_0,
+	.param .u64 lattice_rns_mod_up_64_param_1,
+	.param .u64 lattice_rns_mod_up_64_param_2,
+	.param .u64 lattice_rns_mod_up_64_param_3,
+	.param .u64 lattice_rns_mod_up_64_param_4,
+	.param .u64 lattice_rns_mod_up_64_param_5
 )
 {
 	.reg .pred 	%p<420>;
@@ -27,11 +27,11 @@
 	.reg .b64 	%rd<2491>;
 
 
-	ld.param.u64 	%rd66, [mxx_rns_mod_up_64_param_0];
-	ld.param.u64 	%rd67, [mxx_rns_mod_up_64_param_1];
-	ld.param.u64 	%rd68, [mxx_rns_mod_up_64_param_2];
-	ld.param.u64 	%rd69, [mxx_rns_mod_up_64_param_3];
-	ld.param.u64 	%rd65, [mxx_rns_mod_up_64_param_5];
+	ld.param.u64 	%rd66, [lattice_rns_mod_up_64_param_0];
+	ld.param.u64 	%rd67, [lattice_rns_mod_up_64_param_1];
+	ld.param.u64 	%rd68, [lattice_rns_mod_up_64_param_2];
+	ld.param.u64 	%rd69, [lattice_rns_mod_up_64_param_3];
+	ld.param.u64 	%rd65, [lattice_rns_mod_up_64_param_5];
 	cvta.to.global.u64 	%rd1, %rd69;
 	cvta.to.global.u64 	%rd70, %rd66;
 	ld.global.u32 	%r1, [%rd70];
@@ -2340,7 +2340,7 @@ $L__BB0_40:
 $L__BB0_41:
 	mov.u32 	%r828, smem;
 	mov.u32 	%r827, %tid.x;
-	ld.param.u64 	%rd2473, [mxx_rns_mod_up_64_param_3];
+	ld.param.u64 	%rd2473, [lattice_rns_mod_up_64_param_3];
 	cvta.to.global.u64 	%rd2472, %rd2473;
 	setp.ne.s64 	%p234, %rd2489, 0;
 	setp.lt.s64 	%p235, %rd51, 0;
@@ -4213,14 +4213,14 @@ $L__BB0_58:
 	ret;
 
 }
-	// .globl	mxx_rns_mod_up_p1_64
-.visible .entry mxx_rns_mod_up_p1_64(
-	.param .u64 mxx_rns_mod_up_p1_64_param_0,
-	.param .u64 mxx_rns_mod_up_p1_64_param_1,
-	.param .u64 mxx_rns_mod_up_p1_64_param_2,
-	.param .u64 mxx_rns_mod_up_p1_64_param_3,
-	.param .u64 mxx_rns_mod_up_p1_64_param_4,
-	.param .u64 mxx_rns_mod_up_p1_64_param_5
+	// .globl	lattice_rns_mod_up_p1_64
+.visible .entry lattice_rns_mod_up_p1_64(
+	.param .u64 lattice_rns_mod_up_p1_64_param_0,
+	.param .u64 lattice_rns_mod_up_p1_64_param_1,
+	.param .u64 lattice_rns_mod_up_p1_64_param_2,
+	.param .u64 lattice_rns_mod_up_p1_64_param_3,
+	.param .u64 lattice_rns_mod_up_p1_64_param_4,
+	.param .u64 lattice_rns_mod_up_p1_64_param_5
 )
 {
 	.reg .pred 	%p<95>;
@@ -4228,10 +4228,10 @@ $L__BB0_58:
 	.reg .b64 	%rd<519>;
 
 
-	ld.param.u64 	%rd4, [mxx_rns_mod_up_p1_64_param_0];
-	ld.param.u64 	%rd1, [mxx_rns_mod_up_p1_64_param_1];
-	ld.param.u64 	%rd2, [mxx_rns_mod_up_p1_64_param_2];
-	ld.param.u64 	%rd3, [mxx_rns_mod_up_p1_64_param_5];
+	ld.param.u64 	%rd4, [lattice_rns_mod_up_p1_64_param_0];
+	ld.param.u64 	%rd1, [lattice_rns_mod_up_p1_64_param_1];
+	ld.param.u64 	%rd2, [lattice_rns_mod_up_p1_64_param_2];
+	ld.param.u64 	%rd3, [lattice_rns_mod_up_p1_64_param_5];
 	cvta.to.global.u64 	%rd5, %rd4;
 	ld.global.u32 	%r2, [%rd5];
 	shl.b32 	%r3, %r2, 2;
@@ -5056,14 +5056,14 @@ $L__BB1_4:
 	ret;
 
 }
-	// .globl	mxx_rns_mod_up_p2_64
-.visible .entry mxx_rns_mod_up_p2_64(
-	.param .u64 mxx_rns_mod_up_p2_64_param_0,
-	.param .u64 mxx_rns_mod_up_p2_64_param_1,
-	.param .u64 mxx_rns_mod_up_p2_64_param_2,
-	.param .u64 mxx_rns_mod_up_p2_64_param_3,
-	.param .u64 mxx_rns_mod_up_p2_64_param_4,
-	.param .u64 mxx_rns_mod_up_p2_64_param_5
+	// .globl	lattice_rns_mod_up_p2_64
+.visible .entry lattice_rns_mod_up_p2_64(
+	.param .u64 lattice_rns_mod_up_p2_64_param_0,
+	.param .u64 lattice_rns_mod_up_p2_64_param_1,
+	.param .u64 lattice_rns_mod_up_p2_64_param_2,
+	.param .u64 lattice_rns_mod_up_p2_64_param_3,
+	.param .u64 lattice_rns_mod_up_p2_64_param_4,
+	.param .u64 lattice_rns_mod_up_p2_64_param_5
 )
 {
 	.reg .pred 	%p<91>;
@@ -5071,10 +5071,10 @@ $L__BB1_4:
 	.reg .b64 	%rd<643>;
 
 
-	ld.param.u64 	%rd4, [mxx_rns_mod_up_p2_64_param_0];
-	ld.param.u64 	%rd1, [mxx_rns_mod_up_p2_64_param_1];
-	ld.param.u64 	%rd2, [mxx_rns_mod_up_p2_64_param_2];
-	ld.param.u64 	%rd3, [mxx_rns_mod_up_p2_64_param_5];
+	ld.param.u64 	%rd4, [lattice_rns_mod_up_p2_64_param_0];
+	ld.param.u64 	%rd1, [lattice_rns_mod_up_p2_64_param_1];
+	ld.param.u64 	%rd2, [lattice_rns_mod_up_p2_64_param_2];
+	ld.param.u64 	%rd3, [lattice_rns_mod_up_p2_64_param_5];
 	cvta.to.global.u64 	%rd5, %rd4;
 	ld.global.u32 	%r2, [%rd5];
 	shl.b32 	%r3, %r2, 2;
@@ -6140,14 +6140,14 @@ $L__BB2_4:
 	ret;
 
 }
-	// .globl	mxx_rns_mod_up_p3_64
-.visible .entry mxx_rns_mod_up_p3_64(
-	.param .u64 mxx_rns_mod_up_p3_64_param_0,
-	.param .u64 mxx_rns_mod_up_p3_64_param_1,
-	.param .u64 mxx_rns_mod_up_p3_64_param_2,
-	.param .u64 mxx_rns_mod_up_p3_64_param_3,
-	.param .u64 mxx_rns_mod_up_p3_64_param_4,
-	.param .u64 mxx_rns_mod_up_p3_64_param_5
+	// .globl	lattice_rns_mod_up_p3_64
+.visible .entry lattice_rns_mod_up_p3_64(
+	.param .u64 lattice_rns_mod_up_p3_64_param_0,
+	.param .u64 lattice_rns_mod_up_p3_64_param_1,
+	.param .u64 lattice_rns_mod_up_p3_64_param_2,
+	.param .u64 lattice_rns_mod_up_p3_64_param_3,
+	.param .u64 lattice_rns_mod_up_p3_64_param_4,
+	.param .u64 lattice_rns_mod_up_p3_64_param_5
 )
 {
 	.reg .pred 	%p<130>;
@@ -6155,9 +6155,9 @@ $L__BB2_4:
 	.reg .b64 	%rd<730>;
 
 
-	ld.param.u64 	%rd60, [mxx_rns_mod_up_p3_64_param_0];
-	ld.param.u64 	%rd61, [mxx_rns_mod_up_p3_64_param_1];
-	ld.param.u64 	%rd62, [mxx_rns_mod_up_p3_64_param_2];
+	ld.param.u64 	%rd60, [lattice_rns_mod_up_p3_64_param_0];
+	ld.param.u64 	%rd61, [lattice_rns_mod_up_p3_64_param_1];
+	ld.param.u64 	%rd62, [lattice_rns_mod_up_p3_64_param_2];
 	cvta.to.global.u64 	%rd63, %rd60;
 	ld.global.u32 	%r1, [%rd63];
 	ld.global.u32 	%r30, [%rd63+8];
@@ -7452,7 +7452,7 @@ $L__BB3_38:
 	setp.ne.s32 	%p129, %r295, 0;
 	@%p129 bra 	$L__BB3_40;
 
-	ld.param.u64 	%rd720, [mxx_rns_mod_up_p3_64_param_5];
+	ld.param.u64 	%rd720, [lattice_rns_mod_up_p3_64_param_5];
 	cvta.to.global.u64 	%rd715, %rd720;
 	mov.u32 	%r296, 0;
 	st.global.u32 	[%rd715], %r296;
@@ -7461,14 +7461,14 @@ $L__BB3_40:
 	ret;
 
 }
-	// .globl	mxx_rns_mod_up_p4_64
-.visible .entry mxx_rns_mod_up_p4_64(
-	.param .u64 mxx_rns_mod_up_p4_64_param_0,
-	.param .u64 mxx_rns_mod_up_p4_64_param_1,
-	.param .u64 mxx_rns_mod_up_p4_64_param_2,
-	.param .u64 mxx_rns_mod_up_p4_64_param_3,
-	.param .u64 mxx_rns_mod_up_p4_64_param_4,
-	.param .u64 mxx_rns_mod_up_p4_64_param_5
+	// .globl	lattice_rns_mod_up_p4_64
+.visible .entry lattice_rns_mod_up_p4_64(
+	.param .u64 lattice_rns_mod_up_p4_64_param_0,
+	.param .u64 lattice_rns_mod_up_p4_64_param_1,
+	.param .u64 lattice_rns_mod_up_p4_64_param_2,
+	.param .u64 lattice_rns_mod_up_p4_64_param_3,
+	.param .u64 lattice_rns_mod_up_p4_64_param_4,
+	.param .u64 lattice_rns_mod_up_p4_64_param_5
 )
 {
 	.reg .pred 	%p<96>;
@@ -7476,10 +7476,10 @@ $L__BB3_40:
 	.reg .b64 	%rd<551>;
 
 
-	ld.param.u64 	%rd10, [mxx_rns_mod_up_p4_64_param_0];
-	ld.param.u64 	%rd8, [mxx_rns_mod_up_p4_64_param_1];
-	ld.param.u64 	%rd11, [mxx_rns_mod_up_p4_64_param_2];
-	ld.param.u64 	%rd9, [mxx_rns_mod_up_p4_64_param_5];
+	ld.param.u64 	%rd10, [lattice_rns_mod_up_p4_64_param_0];
+	ld.param.u64 	%rd8, [lattice_rns_mod_up_p4_64_param_1];
+	ld.param.u64 	%rd11, [lattice_rns_mod_up_p4_64_param_2];
+	ld.param.u64 	%rd9, [lattice_rns_mod_up_p4_64_param_5];
 	cvta.to.global.u64 	%rd12, %rd10;
 	ld.global.u32 	%r5, [%rd12];
 	ld.global.u32 	%r1, [%rd12+8];
@@ -8355,14 +8355,14 @@ $L__BB4_6:
 	ret;
 
 }
-	// .globl	mxx_bgv_ks_mul_rns64
-.visible .entry mxx_bgv_ks_mul_rns64(
-	.param .u64 mxx_bgv_ks_mul_rns64_param_0,
-	.param .u64 mxx_bgv_ks_mul_rns64_param_1,
-	.param .u64 mxx_bgv_ks_mul_rns64_param_2,
-	.param .u64 mxx_bgv_ks_mul_rns64_param_3,
-	.param .u64 mxx_bgv_ks_mul_rns64_param_4,
-	.param .u64 mxx_bgv_ks_mul_rns64_param_5
+	// .globl	lattice_bgv_ks_mul_rns64
+.visible .entry lattice_bgv_ks_mul_rns64(
+	.param .u64 lattice_bgv_ks_mul_rns64_param_0,
+	.param .u64 lattice_bgv_ks_mul_rns64_param_1,
+	.param .u64 lattice_bgv_ks_mul_rns64_param_2,
+	.param .u64 lattice_bgv_ks_mul_rns64_param_3,
+	.param .u64 lattice_bgv_ks_mul_rns64_param_4,
+	.param .u64 lattice_bgv_ks_mul_rns64_param_5
 )
 {
 	.reg .pred 	%p<25>;
@@ -8370,9 +8370,9 @@ $L__BB4_6:
 	.reg .b64 	%rd<210>;
 
 
-	ld.param.u64 	%rd28, [mxx_bgv_ks_mul_rns64_param_0];
-	ld.param.u64 	%rd29, [mxx_bgv_ks_mul_rns64_param_1];
-	ld.param.u64 	%rd26, [mxx_bgv_ks_mul_rns64_param_2];
+	ld.param.u64 	%rd28, [lattice_bgv_ks_mul_rns64_param_0];
+	ld.param.u64 	%rd29, [lattice_bgv_ks_mul_rns64_param_1];
+	ld.param.u64 	%rd26, [lattice_bgv_ks_mul_rns64_param_2];
 	cvta.to.global.u64 	%rd30, %rd28;
 	ld.global.u64 	%rd31, [%rd30];
 	and.b64  	%rd1, %rd31, 4294967295;
@@ -8632,7 +8632,7 @@ $L__BB5_10:
 	setp.ne.s32 	%p24, %r24, 0;
 	@%p24 bra 	$L__BB5_12;
 
-	ld.param.u64 	%rd200, [mxx_bgv_ks_mul_rns64_param_5];
+	ld.param.u64 	%rd200, [lattice_bgv_ks_mul_rns64_param_5];
 	cvta.to.global.u64 	%rd199, %rd200;
 	mov.u32 	%r22, 0;
 	st.global.u32 	[%rd199], %r22;
@@ -8641,14 +8641,14 @@ $L__BB5_12:
 	ret;
 
 }
-	// .globl	mxx_rns_mod_down_64
-.visible .entry mxx_rns_mod_down_64(
-	.param .u64 mxx_rns_mod_down_64_param_0,
-	.param .u64 mxx_rns_mod_down_64_param_1,
-	.param .u64 mxx_rns_mod_down_64_param_2,
-	.param .u64 mxx_rns_mod_down_64_param_3,
-	.param .u64 mxx_rns_mod_down_64_param_4,
-	.param .u64 mxx_rns_mod_down_64_param_5
+	// .globl	lattice_rns_mod_down_64
+.visible .entry lattice_rns_mod_down_64(
+	.param .u64 lattice_rns_mod_down_64_param_0,
+	.param .u64 lattice_rns_mod_down_64_param_1,
+	.param .u64 lattice_rns_mod_down_64_param_2,
+	.param .u64 lattice_rns_mod_down_64_param_3,
+	.param .u64 lattice_rns_mod_down_64_param_4,
+	.param .u64 lattice_rns_mod_down_64_param_5
 )
 {
 	.reg .pred 	%p<467>;
@@ -8656,11 +8656,11 @@ $L__BB5_12:
 	.reg .b64 	%rd<2749>;
 
 
-	ld.param.u64 	%rd76, [mxx_rns_mod_down_64_param_0];
-	ld.param.u64 	%rd77, [mxx_rns_mod_down_64_param_1];
-	ld.param.u64 	%rd78, [mxx_rns_mod_down_64_param_2];
-	ld.param.u64 	%rd79, [mxx_rns_mod_down_64_param_3];
-	ld.param.u64 	%rd75, [mxx_rns_mod_down_64_param_5];
+	ld.param.u64 	%rd76, [lattice_rns_mod_down_64_param_0];
+	ld.param.u64 	%rd77, [lattice_rns_mod_down_64_param_1];
+	ld.param.u64 	%rd78, [lattice_rns_mod_down_64_param_2];
+	ld.param.u64 	%rd79, [lattice_rns_mod_down_64_param_3];
+	ld.param.u64 	%rd75, [lattice_rns_mod_down_64_param_5];
 	cvta.to.global.u64 	%rd1, %rd79;
 	cvta.to.global.u64 	%rd80, %rd76;
 	ld.global.u64 	%rd81, [%rd80];
@@ -10880,7 +10880,7 @@ $L__BB6_32:
 $L__BB6_33:
 	mov.u32 	%r864, %tid.x;
 	and.b32  	%r863, %r864, 31;
-	ld.param.u64 	%rd2727, [mxx_rns_mod_down_64_param_3];
+	ld.param.u64 	%rd2727, [lattice_rns_mod_down_64_param_3];
 	cvta.to.global.u64 	%rd2726, %rd2727;
 	mov.u32 	%r860, smem;
 	mov.u32 	%r859, %tid.x;
@@ -10939,7 +10939,7 @@ $L__BB6_37:
 	mul.wide.u32 	%rd2733, %r7, 8192;
 	mov.u32 	%r866, %tid.x;
 	and.b32  	%r865, %r866, 31;
-	ld.param.u64 	%rd2729, [mxx_rns_mod_down_64_param_3];
+	ld.param.u64 	%rd2729, [lattice_rns_mod_down_64_param_3];
 	cvta.to.global.u64 	%rd2728, %rd2729;
 	mov.u32 	%r862, smem;
 	mov.u32 	%r861, %tid.x;
@@ -10999,7 +10999,7 @@ $L__BB6_41:
 	mov.u32 	%r829, smem;
 	mul.wide.u32 	%rd2719, %r7, 8192;
 	and.b32  	%r828, %r830, 31;
-	ld.param.u64 	%rd2718, [mxx_rns_mod_down_64_param_3];
+	ld.param.u64 	%rd2718, [lattice_rns_mod_down_64_param_3];
 	cvta.to.global.u64 	%rd2717, %rd2718;
 	setp.ne.s64 	%p232, %rd2746, 0;
 	setp.lt.s64 	%p233, %rd52, 0;
@@ -13162,14 +13162,14 @@ $L__BB6_60:
 	ret;
 
 }
-	// .globl	mxx_rns_mod_down_p1_64
-.visible .entry mxx_rns_mod_down_p1_64(
-	.param .u64 mxx_rns_mod_down_p1_64_param_0,
-	.param .u64 mxx_rns_mod_down_p1_64_param_1,
-	.param .u64 mxx_rns_mod_down_p1_64_param_2,
-	.param .u64 mxx_rns_mod_down_p1_64_param_3,
-	.param .u64 mxx_rns_mod_down_p1_64_param_4,
-	.param .u64 mxx_rns_mod_down_p1_64_param_5
+	// .globl	lattice_rns_mod_down_p1_64
+.visible .entry lattice_rns_mod_down_p1_64(
+	.param .u64 lattice_rns_mod_down_p1_64_param_0,
+	.param .u64 lattice_rns_mod_down_p1_64_param_1,
+	.param .u64 lattice_rns_mod_down_p1_64_param_2,
+	.param .u64 lattice_rns_mod_down_p1_64_param_3,
+	.param .u64 lattice_rns_mod_down_p1_64_param_4,
+	.param .u64 lattice_rns_mod_down_p1_64_param_5
 )
 {
 	.reg .pred 	%p<87>;
@@ -13177,10 +13177,10 @@ $L__BB6_60:
 	.reg .b64 	%rd<480>;
 
 
-	ld.param.u64 	%rd1, [mxx_rns_mod_down_p1_64_param_0];
-	ld.param.u64 	%rd2, [mxx_rns_mod_down_p1_64_param_1];
-	ld.param.u64 	%rd3, [mxx_rns_mod_down_p1_64_param_2];
-	ld.param.u64 	%rd4, [mxx_rns_mod_down_p1_64_param_5];
+	ld.param.u64 	%rd1, [lattice_rns_mod_down_p1_64_param_0];
+	ld.param.u64 	%rd2, [lattice_rns_mod_down_p1_64_param_1];
+	ld.param.u64 	%rd3, [lattice_rns_mod_down_p1_64_param_2];
+	ld.param.u64 	%rd4, [lattice_rns_mod_down_p1_64_param_5];
 	mov.u32 	%r1, %ctaid.x;
 	setp.lt.u32 	%p1, %r1, 8;
 	@%p1 bra 	$L__BB7_1;
@@ -13956,14 +13956,14 @@ $L__BB7_4:
 	ret;
 
 }
-	// .globl	mxx_rns_mod_down_p2_64
-.visible .entry mxx_rns_mod_down_p2_64(
-	.param .u64 mxx_rns_mod_down_p2_64_param_0,
-	.param .u64 mxx_rns_mod_down_p2_64_param_1,
-	.param .u64 mxx_rns_mod_down_p2_64_param_2,
-	.param .u64 mxx_rns_mod_down_p2_64_param_3,
-	.param .u64 mxx_rns_mod_down_p2_64_param_4,
-	.param .u64 mxx_rns_mod_down_p2_64_param_5
+	// .globl	lattice_rns_mod_down_p2_64
+.visible .entry lattice_rns_mod_down_p2_64(
+	.param .u64 lattice_rns_mod_down_p2_64_param_0,
+	.param .u64 lattice_rns_mod_down_p2_64_param_1,
+	.param .u64 lattice_rns_mod_down_p2_64_param_2,
+	.param .u64 lattice_rns_mod_down_p2_64_param_3,
+	.param .u64 lattice_rns_mod_down_p2_64_param_4,
+	.param .u64 lattice_rns_mod_down_p2_64_param_5
 )
 {
 	.reg .pred 	%p<99>;
@@ -13971,10 +13971,10 @@ $L__BB7_4:
 	.reg .b64 	%rd<694>;
 
 
-	ld.param.u64 	%rd1, [mxx_rns_mod_down_p2_64_param_0];
-	ld.param.u64 	%rd2, [mxx_rns_mod_down_p2_64_param_1];
-	ld.param.u64 	%rd3, [mxx_rns_mod_down_p2_64_param_2];
-	ld.param.u64 	%rd4, [mxx_rns_mod_down_p2_64_param_5];
+	ld.param.u64 	%rd1, [lattice_rns_mod_down_p2_64_param_0];
+	ld.param.u64 	%rd2, [lattice_rns_mod_down_p2_64_param_1];
+	ld.param.u64 	%rd3, [lattice_rns_mod_down_p2_64_param_2];
+	ld.param.u64 	%rd4, [lattice_rns_mod_down_p2_64_param_5];
 	mov.u32 	%r1, %ctaid.x;
 	setp.lt.u32 	%p1, %r1, 8;
 	@%p1 bra 	$L__BB8_1;
@@ -15097,14 +15097,14 @@ $L__BB8_4:
 	ret;
 
 }
-	// .globl	mxx_rns_mod_down_p3_64
-.visible .entry mxx_rns_mod_down_p3_64(
-	.param .u64 mxx_rns_mod_down_p3_64_param_0,
-	.param .u64 mxx_rns_mod_down_p3_64_param_1,
-	.param .u64 mxx_rns_mod_down_p3_64_param_2,
-	.param .u64 mxx_rns_mod_down_p3_64_param_3,
-	.param .u64 mxx_rns_mod_down_p3_64_param_4,
-	.param .u64 mxx_rns_mod_down_p3_64_param_5
+	// .globl	lattice_rns_mod_down_p3_64
+.visible .entry lattice_rns_mod_down_p3_64(
+	.param .u64 lattice_rns_mod_down_p3_64_param_0,
+	.param .u64 lattice_rns_mod_down_p3_64_param_1,
+	.param .u64 lattice_rns_mod_down_p3_64_param_2,
+	.param .u64 lattice_rns_mod_down_p3_64_param_3,
+	.param .u64 lattice_rns_mod_down_p3_64_param_4,
+	.param .u64 lattice_rns_mod_down_p3_64_param_5
 )
 {
 	.reg .pred 	%p<123>;
@@ -15112,9 +15112,9 @@ $L__BB8_4:
 	.reg .b64 	%rd<719>;
 
 
-	ld.param.u64 	%rd59, [mxx_rns_mod_down_p3_64_param_0];
-	ld.param.u64 	%rd56, [mxx_rns_mod_down_p3_64_param_1];
-	ld.param.u64 	%rd57, [mxx_rns_mod_down_p3_64_param_2];
+	ld.param.u64 	%rd59, [lattice_rns_mod_down_p3_64_param_0];
+	ld.param.u64 	%rd56, [lattice_rns_mod_down_p3_64_param_1];
+	ld.param.u64 	%rd57, [lattice_rns_mod_down_p3_64_param_2];
 	cvta.to.global.u64 	%rd60, %rd59;
 	ld.global.u32 	%r1, [%rd60];
 	mov.u32 	%r2, %ctaid.x;
@@ -16390,7 +16390,7 @@ $L__BB9_34:
 	setp.ne.s32 	%p122, %r290, 0;
 	@%p122 bra 	$L__BB9_36;
 
-	ld.param.u64 	%rd710, [mxx_rns_mod_down_p3_64_param_5];
+	ld.param.u64 	%rd710, [lattice_rns_mod_down_p3_64_param_5];
 	cvta.to.global.u64 	%rd707, %rd710;
 	mov.u32 	%r291, 0;
 	st.global.u32 	[%rd707], %r291;
@@ -16399,14 +16399,14 @@ $L__BB9_36:
 	ret;
 
 }
-	// .globl	mxx_rns_mod_down_p4_64
-.visible .entry mxx_rns_mod_down_p4_64(
-	.param .u64 mxx_rns_mod_down_p4_64_param_0,
-	.param .u64 mxx_rns_mod_down_p4_64_param_1,
-	.param .u64 mxx_rns_mod_down_p4_64_param_2,
-	.param .u64 mxx_rns_mod_down_p4_64_param_3,
-	.param .u64 mxx_rns_mod_down_p4_64_param_4,
-	.param .u64 mxx_rns_mod_down_p4_64_param_5
+	// .globl	lattice_rns_mod_down_p4_64
+.visible .entry lattice_rns_mod_down_p4_64(
+	.param .u64 lattice_rns_mod_down_p4_64_param_0,
+	.param .u64 lattice_rns_mod_down_p4_64_param_1,
+	.param .u64 lattice_rns_mod_down_p4_64_param_2,
+	.param .u64 lattice_rns_mod_down_p4_64_param_3,
+	.param .u64 lattice_rns_mod_down_p4_64_param_4,
+	.param .u64 lattice_rns_mod_down_p4_64_param_5
 )
 {
 	.reg .pred 	%p<142>;
@@ -16414,10 +16414,10 @@ $L__BB9_36:
 	.reg .b64 	%rd<793>;
 
 
-	ld.param.u64 	%rd26, [mxx_rns_mod_down_p4_64_param_0];
-	ld.param.u64 	%rd23, [mxx_rns_mod_down_p4_64_param_1];
-	ld.param.u64 	%rd24, [mxx_rns_mod_down_p4_64_param_2];
-	ld.param.u64 	%rd25, [mxx_rns_mod_down_p4_64_param_5];
+	ld.param.u64 	%rd26, [lattice_rns_mod_down_p4_64_param_0];
+	ld.param.u64 	%rd23, [lattice_rns_mod_down_p4_64_param_1];
+	ld.param.u64 	%rd24, [lattice_rns_mod_down_p4_64_param_2];
+	ld.param.u64 	%rd25, [lattice_rns_mod_down_p4_64_param_5];
 	cvta.to.global.u64 	%rd1, %rd26;
 	ld.global.u64 	%rd2, [%rd1];
 	cvt.u32.u64 	%r1, %rd2;
@@ -17580,14 +17580,14 @@ $L__BB10_8:
 	ret;
 
 }
-	// .globl	mxx_matrix_add_rns64
-.visible .entry mxx_matrix_add_rns64(
-	.param .u64 mxx_matrix_add_rns64_param_0,
-	.param .u64 mxx_matrix_add_rns64_param_1,
-	.param .u64 mxx_matrix_add_rns64_param_2,
-	.param .u64 mxx_matrix_add_rns64_param_3,
-	.param .u64 mxx_matrix_add_rns64_param_4,
-	.param .u64 mxx_matrix_add_rns64_param_5
+	// .globl	lattice_matrix_add_rns64
+.visible .entry lattice_matrix_add_rns64(
+	.param .u64 lattice_matrix_add_rns64_param_0,
+	.param .u64 lattice_matrix_add_rns64_param_1,
+	.param .u64 lattice_matrix_add_rns64_param_2,
+	.param .u64 lattice_matrix_add_rns64_param_3,
+	.param .u64 lattice_matrix_add_rns64_param_4,
+	.param .u64 lattice_matrix_add_rns64_param_5
 )
 {
 	.reg .pred 	%p<6>;
@@ -17595,10 +17595,10 @@ $L__BB10_8:
 	.reg .b64 	%rd<49>;
 
 
-	ld.param.u64 	%rd12, [mxx_matrix_add_rns64_param_0];
-	ld.param.u64 	%rd13, [mxx_matrix_add_rns64_param_1];
-	ld.param.u64 	%rd14, [mxx_matrix_add_rns64_param_2];
-	ld.param.u64 	%rd15, [mxx_matrix_add_rns64_param_5];
+	ld.param.u64 	%rd12, [lattice_matrix_add_rns64_param_0];
+	ld.param.u64 	%rd13, [lattice_matrix_add_rns64_param_1];
+	ld.param.u64 	%rd14, [lattice_matrix_add_rns64_param_2];
+	ld.param.u64 	%rd15, [lattice_matrix_add_rns64_param_5];
 	mov.u32 	%r1, %ctaid.x;
 	mov.u32 	%r2, %ntid.x;
 	mul.wide.u32 	%rd16, %r1, %r2;
@@ -17681,14 +17681,14 @@ $L__BB11_10:
 	ret;
 
 }
-	// .globl	mxx_matrix_sub_rns64
-.visible .entry mxx_matrix_sub_rns64(
-	.param .u64 mxx_matrix_sub_rns64_param_0,
-	.param .u64 mxx_matrix_sub_rns64_param_1,
-	.param .u64 mxx_matrix_sub_rns64_param_2,
-	.param .u64 mxx_matrix_sub_rns64_param_3,
-	.param .u64 mxx_matrix_sub_rns64_param_4,
-	.param .u64 mxx_matrix_sub_rns64_param_5
+	// .globl	lattice_matrix_sub_rns64
+.visible .entry lattice_matrix_sub_rns64(
+	.param .u64 lattice_matrix_sub_rns64_param_0,
+	.param .u64 lattice_matrix_sub_rns64_param_1,
+	.param .u64 lattice_matrix_sub_rns64_param_2,
+	.param .u64 lattice_matrix_sub_rns64_param_3,
+	.param .u64 lattice_matrix_sub_rns64_param_4,
+	.param .u64 lattice_matrix_sub_rns64_param_5
 )
 {
 	.reg .pred 	%p<6>;
@@ -17696,10 +17696,10 @@ $L__BB11_10:
 	.reg .b64 	%rd<49>;
 
 
-	ld.param.u64 	%rd12, [mxx_matrix_sub_rns64_param_0];
-	ld.param.u64 	%rd13, [mxx_matrix_sub_rns64_param_1];
-	ld.param.u64 	%rd14, [mxx_matrix_sub_rns64_param_2];
-	ld.param.u64 	%rd15, [mxx_matrix_sub_rns64_param_5];
+	ld.param.u64 	%rd12, [lattice_matrix_sub_rns64_param_0];
+	ld.param.u64 	%rd13, [lattice_matrix_sub_rns64_param_1];
+	ld.param.u64 	%rd14, [lattice_matrix_sub_rns64_param_2];
+	ld.param.u64 	%rd15, [lattice_matrix_sub_rns64_param_5];
 	mov.u32 	%r1, %ctaid.x;
 	mov.u32 	%r2, %ntid.x;
 	mul.wide.u32 	%rd16, %r1, %r2;
@@ -17782,14 +17782,14 @@ $L__BB12_10:
 	ret;
 
 }
-	// .globl	mxx_matrix_neg_rns64
-.visible .entry mxx_matrix_neg_rns64(
-	.param .u64 mxx_matrix_neg_rns64_param_0,
-	.param .u64 mxx_matrix_neg_rns64_param_1,
-	.param .u64 mxx_matrix_neg_rns64_param_2,
-	.param .u64 mxx_matrix_neg_rns64_param_3,
-	.param .u64 mxx_matrix_neg_rns64_param_4,
-	.param .u64 mxx_matrix_neg_rns64_param_5
+	// .globl	lattice_matrix_neg_rns64
+.visible .entry lattice_matrix_neg_rns64(
+	.param .u64 lattice_matrix_neg_rns64_param_0,
+	.param .u64 lattice_matrix_neg_rns64_param_1,
+	.param .u64 lattice_matrix_neg_rns64_param_2,
+	.param .u64 lattice_matrix_neg_rns64_param_3,
+	.param .u64 lattice_matrix_neg_rns64_param_4,
+	.param .u64 lattice_matrix_neg_rns64_param_5
 )
 {
 	.reg .pred 	%p<6>;
@@ -17797,10 +17797,10 @@ $L__BB12_10:
 	.reg .b64 	%rd<44>;
 
 
-	ld.param.u64 	%rd12, [mxx_matrix_neg_rns64_param_0];
-	ld.param.u64 	%rd13, [mxx_matrix_neg_rns64_param_1];
-	ld.param.u64 	%rd14, [mxx_matrix_neg_rns64_param_2];
-	ld.param.u64 	%rd15, [mxx_matrix_neg_rns64_param_5];
+	ld.param.u64 	%rd12, [lattice_matrix_neg_rns64_param_0];
+	ld.param.u64 	%rd13, [lattice_matrix_neg_rns64_param_1];
+	ld.param.u64 	%rd14, [lattice_matrix_neg_rns64_param_2];
+	ld.param.u64 	%rd15, [lattice_matrix_neg_rns64_param_5];
 	mov.u32 	%r1, %ctaid.x;
 	mov.u32 	%r2, %ntid.x;
 	mul.wide.u32 	%rd16, %r1, %r2;

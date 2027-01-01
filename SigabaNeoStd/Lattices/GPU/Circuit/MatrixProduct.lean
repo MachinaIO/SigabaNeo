@@ -1,7 +1,7 @@
 import SigabaNeoStd.Lattices.GPU.Circuit.Instructions
 import SigabaNeoStd.Lattices.GPU.Run.MulRun
 
-/-! Both paths of the mxx word matrix product. The number of terms is public.
+/-! Both paths of the word matrix product. The number of terms is public.
 Zero selects the gadget column. Positive lengths select the strided negacyclic sum. -/
 namespace SigabaNeo.Lattices.GPU.WordOps
 open Fixed.Unsigned (Word U64 Context)

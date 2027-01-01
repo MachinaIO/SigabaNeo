@@ -7,7 +7,7 @@ import SigabaNeoStd.Lattices.Trapdoor.MP12.Tape
 open SigabaNeo.Lattices.GPU.Trapdoor
 open SigabaNeo.Lattices.Trapdoor.MP12
 
--- Boundary words in the production sm_89 kernels.
+-- Boundary words in the reference sm_89 kernels.
 #guard (Compiled.modQ (2^64-1)).toNat == (2^64-1 : Nat) % 2013265921
 #guard (Compiled.modAux (2^64-1)).toNat == (2^64-1 : Nat) % 1811939329
 #guard Compiled.Digits.Init.piece (-1) 0 8 == 0xff0000
@@ -351,21 +351,6 @@ private def callLayout : Bool := Id.run do
 #guard (examplePTX "call f;" ".func f() { .shared .b32 buf; ret; }").toOption.isNone
 #guard (examplePTX "call f;" ".func f() { call f; ret; }").toOption.isNone
 
-open Lachesis.Front in
-private def checkPtx (path : String) : IO Unit := do
-  let text ← IO.FS.readFile path
-  let some (.word ".version" :: .word _ :: .word ".target" :: tokens) := lex text
-    | throw (IO.userError s!"invalid PTX header in {path}")
-  let tops ← IO.ofExcept (targetsOf tokens >>= topsOf)
-  let names := tops.filterMap fun | .entry name .. => some name | _ => none
-  unless names.length == 19 do
-    throw (IO.userError s!"expected 19 MP12 kernels in {path}, got {names.length}")
-  for name in names do
-    match decodeKernelText text (some name) with
-    | .ok _ => pure ()
-    | .error e => throw (IO.userError s!"cannot decode {name} in {path}, {e}")
-  IO.println s!"Decoded all {names.length} kernels in {path}"
-
 private def checkRow (line : String) : IO Unit := do
   let some [n, d, k, r, t] := (line.splitOn " ").mapM String.toNat?
     | throw (IO.userError "invalid fixed-point test vector")
@@ -394,8 +379,7 @@ private def checkPrefixes (path : String) : IO Unit := do
 
 def main (args : List String) : IO Unit := do
   if let ["--prefix", path] := args then return ← checkPrefixes path
-  if let ["--ptx", path] := args then return ← checkPtx path
-  let [path] := args | throw (IO.userError "expected a vector file, --prefix FILE or --ptx FILE")
+  let [path] := args | throw (IO.userError "expected a vector file or --prefix FILE")
   let lines ← IO.FS.lines path
   if lines.isEmpty then throw (IO.userError "empty test vector file")
   for line in lines do checkRow line

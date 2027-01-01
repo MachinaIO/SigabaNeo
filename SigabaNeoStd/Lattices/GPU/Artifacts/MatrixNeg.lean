@@ -5,8 +5,8 @@ namespace SigabaNeo.Lattices.GPU
 open SigabaNeo.Hardware
 
 def MatrixNegText : String :=
-  ptx_entry "mxx_matrix_neg_rns64" from (include_str ".." / "cuda" / "generated" / "lattice_ir_abi_v1.ptx")
+  ptx_entry "lattice_matrix_neg_rns64" from (include_str ".." / "cuda" / "generated" / "lattice_ir_abi_v1.ptx")
 
-def matrixNegArt : Artifact := ⟨"mxx_matrix_neg_rns64", MatrixNegText.toUTF8⟩
+def matrixNegArt : Artifact := ⟨"lattice_matrix_neg_rns64", MatrixNegText.toUTF8⟩
 
 end SigabaNeo.Lattices.GPU

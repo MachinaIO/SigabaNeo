@@ -1,6 +1,6 @@
 import SigabaNeoStd.GPU.ABI
 
-/-! nvcc output with the native mxx matrix argument layout. -/
+/-! nvcc output with the native matrix argument layout. -/
 namespace SigabaNeo.Lattices.GPU
 open SigabaNeo.Hardware
 

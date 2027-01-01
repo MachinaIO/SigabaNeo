@@ -9,7 +9,7 @@ and is checked against the original module by the CUDA regression. -/
 namespace SigabaNeo.Hardware
 open Lean Elab Term
 
-private def isolate (text symbol : String) : Except String String := do
+def isolateEntry (text symbol : String) : Except String String := do
   let lines := text.splitOn "\n"
   let version :: target :: width :: _ := lines.dropWhile fun l => !(l.startsWith ".version ")
     | throw "missing PTX header"
@@ -27,7 +27,7 @@ private def isolate (text symbol : String) : Except String String := do
 elab "ptx_entry " symbol:str " from " src:term : term => do
   let e ← elabTerm src (some (mkConst ``String))
   let .lit (.strVal text) := e | throwError "expected an included PTX literal"
-  match isolate text symbol.getString with
+  match isolateEntry text symbol.getString with
   | .ok entry => return mkStrLit entry
   | .error msg => throwError "{msg}"
 

@@ -5,8 +5,8 @@ namespace SigabaNeo.Lattices.GPU
 open SigabaNeo.Hardware
 
 def MatrixSubText : String :=
-  ptx_entry "mxx_matrix_sub_rns64" from (include_str ".." / "cuda" / "generated" / "lattice_ir_abi_v1.ptx")
+  ptx_entry "lattice_matrix_sub_rns64" from (include_str ".." / "cuda" / "generated" / "lattice_ir_abi_v1.ptx")
 
-def matrixSubArt : Artifact := ⟨"mxx_matrix_sub_rns64", MatrixSubText.toUTF8⟩
+def matrixSubArt : Artifact := ⟨"lattice_matrix_sub_rns64", MatrixSubText.toUTF8⟩
 
 end SigabaNeo.Lattices.GPU

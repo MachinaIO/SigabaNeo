@@ -11,7 +11,7 @@ set_option maxRecDepth 500000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-def DecisionRefillPosText : String := include_str ".." / "cuda" / "generated" / "profiles" / "3-31" / "decision_refill.ptx"
+def DecisionRefillPosText : String := include_str "Reference" / "decision_refill_pos.ptx"
 
 def decision_refill_posArt : Artifact := ⟨"_ZN6sigaba4mp1215decision_kernelILb0EEEvPKNS0_3KeyEPNS0_8ProposalEPNS0_4WorkEPKmj", DecisionRefillPosText.toUTF8⟩
 

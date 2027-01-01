@@ -152,7 +152,7 @@ theorem octetReply_injective : Function.Injective octetReply := by
     have e : x = y := congrArg (fun r : Reply 1 => (byteAt r.view 0).toBitVec) h
     rw [e]
 
-/-- The audited mxx profile copies one uniform byte, over [0, 256). -/
+/-- The audited upstream profile copies one uniform byte, over [0, 256). -/
 def uniformIntervalSample :=
   draw ⟨"UniformIntervalSample", by decide⟩ (c := 1) (by decide) octet (fun u => u)
 

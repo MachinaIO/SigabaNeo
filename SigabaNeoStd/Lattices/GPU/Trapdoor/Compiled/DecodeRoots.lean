@@ -13,7 +13,7 @@ set_option maxRecDepth 200000
 set_option cbv.maxSteps 30000000
 attribute [local cbv_eval] commasStep
 
-def RootsText : String := include_str ".." / "cuda" / "generated" / "roots.ptx"
+def RootsText : String := include_str "Reference" / "roots.ptx"
 
 def rootsArt : Artifact := ⟨"_ZN6sigaba4mp1212roots_kernelEPNS0_3KeyE", RootsText.toUTF8⟩
 

@@ -1,9 +1,9 @@
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Compiled.Limbs
 
 /-!
-# The seed of the cutoff squaring loop in `decision_refill.ptx`
+# The seed of the cutoff squaring loop in `Reference/decision_refill.ptx`
 
-Lines 1780 to 1889 of `cuda/generated/decision_refill.ptx` turn words `7..14` of the product
+Lines 1780 to 1889 of `Reference/decision_refill.ptx` turn words `7..14` of the product
 `pi_up * (r + 1)` into the fourteen limbs of `Fixed.initial r`, the value that the squaring
 loop at `$L__BB20_17` starts from. The statements are, in order,
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Check mxx CUDA sources and generated PTX loaded by Lean, and optionally export or rebuild them."""
+"""Check upstream CUDA sources and generated PTX loaded by Lean, and optionally export or rebuild them."""
 
 import argparse
+from functools import cache
 import hashlib
 import json
 from pathlib import Path
@@ -20,7 +21,7 @@ def read_catalog(root):
             raise ValueError("duplicate catalog key")
         return fields
 
-    return json.loads((root / "mxx.json").read_text(), object_pairs_hook=unique)
+    return json.loads((root / "catalog.json").read_text(), object_pairs_hook=unique)
 
 
 def require(test, message):
@@ -32,8 +33,25 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def git_bytes(repo, rev, path):
+def original_bytes(repo, rev, path):
     return subprocess.check_output(["git", "-C", repo, "show", f"{rev}:{path}"])
+
+
+def git_bytes(repo, rev, path):
+    """Apply only the local namespace and descriptor renames to upstream inputs."""
+    data = original_bytes(repo, rev, path)
+    prefix = repo_prefix(repo)
+    return (data.replace(prefix + b".", b"lattice.")
+                .replace(prefix + b"_", b"lattice_")
+                .replace(prefix.capitalize() + b"RawMatrixLimb", b"RawMatrixLimb"))
+
+
+@cache
+def repo_prefix(repo):
+    src = read_catalog(ROOT)["sources"]["lattice_ir_abi_v1.cu"]
+    ops = original_bytes(repo, src["commit"], "irs/lattice-ir/LatticeIR/Op.lean")
+    namespace, = re.findall(rb'\.trapdoorSample\s*=> "(\w+)\.trapdoor_sample"', ops)
+    return namespace
 
 
 def module_name(module):
@@ -61,10 +79,10 @@ def rebuild(module, ptx, tmp, root):
     if module.get("trimFinalBlank"):
         built = built.rstrip() + b"\n"
     elif module["artifact"] == "Lattice":
-        # The mxx CUDA 13.1 driver compatibility step in scripts/build_ptx.sh.
+        # The CUDA 13.1 driver compatibility step in scripts/build_ptx.sh.
         built = built.replace(b".version 9.1\n", b".version 9.0\n")
     elif src.parent.name == "ops":
-        # mxx's word kernels use the *.clean.ptx artifact format.
+        # the upstream word kernels use the *.clean.ptx artifact format.
         lines = (line.rstrip() for line in built.splitlines())
         built = b"\n".join(line for line in lines if line and not line.lstrip().startswith(b"//")) + b"\n"
     require(built == ptx, f"{src.name} rebuilt as {digest(built)}, expected {digest(ptx)}")
@@ -110,11 +128,13 @@ def extract_entry(ptx, symbol):
 def pr_entries(repo, module, ptx, meta):
     """Check each retained kernel against PR 181, including its PTX control flow."""
     folder = Path(meta["source"]).parent
-    original = git_bytes(repo, meta["commit"], folder / "ptx/lattice_ir_abi_v1.ptx")
+    path = folder / "ptx/lattice_ir_abi_v1.ptx"
+    checksum = digest(original_bytes(repo, meta["commit"], path))
+    original = git_bytes(repo, meta["commit"], path)
     index = json.loads(git_bytes(repo, meta["commit"], folder / "kernels.json"))["opcodes"]
     expected = {e["opId"]: e for e in index if not scheme_specific(e["opId"])}
     actual = {e["opId"]: e for e in module["entries"]}
-    require(actual.keys() == expected.keys() | {"mxx.row_dot_product"}, "unexpected ABI-v1 subset")
+    require(actual.keys() == expected.keys() | {"lattice.row_dot_product"}, "unexpected ABI-v1 subset")
 
     def body(data, symbol):
         code = extract_entry(data, symbol)
@@ -126,18 +146,18 @@ def pr_entries(repo, module, ptx, meta):
 
     for op, item in actual.items():
         symbol = item["symbol"]
-        if op == "mxx.row_dot_product":
+        if op == "lattice.row_dot_product":
             # Reuse the two-row multiply-accumulate implementation as an inner product.
-            ref = next(e for e in index if e["symbol"] == "mxx_bgv_ks_mul_rns64")
+            ref = next(e for e in index if e["symbol"] == "lattice_bgv_ks_mul_rns64")
         else:
             ref = expected[op]
         require(ref["backend"] == "ptx" and ref["symbol"] == symbol and
-                ref["path"] == "ptx/lattice_ir_abi_v1.ptx" and ref["sha256"] == digest(original), op)
-        require(body(ptx, symbol) == body(original, symbol), f"{symbol} differs from mxx")
+                ref["path"] == "ptx/lattice_ir_abi_v1.ptx" and ref["sha256"] == checksum, op)
+        require(body(ptx, symbol) == body(original, symbol), f"{symbol} differs from upstream")
 
 
 def scheme_specific(op):
-    return op.startswith(("mxx.bgv_", "mxx.tfhe_", "tfhe.", "bgv."))
+    return op.startswith(("lattice.bgv_", "lattice.tfhe_", "tfhe.", "bgv."))
 
 
 def proof_entries(module, ptx, tmp, build, root):
@@ -172,14 +192,14 @@ def proof_entries(module, ptx, tmp, build, root):
 def shared_ids(repo, manifest):
     commit = manifest["sources"]["lattice_ir_abi_v1.cu"]["commit"]
     ops = git_bytes(repo, commit, "irs/lattice-ir/LatticeIR/Op.lean").decode()
-    identifiers = set(re.findall(r'^[ ]*\| \.\w+\s*=> "(mxx\.\w+)"', ops, re.M))
+    identifiers = set(re.findall(r'^[ ]*\| \.\w+\s*=> "(lattice\.\w+)"', ops, re.M))
     return {op for op in identifiers if not scheme_specific(op)}
 
 
 def sampler_entries(manifest):
     """All MP12 controller entries, including the conditional merge, counted once."""
-    return {op for proof in manifest["proofs"]["shared"].values() if "compiled" in proof
-            for op in proof["compiled"]["entries"]}
+    return {op for proof in manifest["proofs"]["shared"].values() if "reference" in proof
+            for op in proof["reference"]["entries"]}
 
 
 def proof_index(manifest):
@@ -189,7 +209,7 @@ def proof_index(manifest):
                for op in [item["opId"], *item.get("aliases", [])]}
     require(not any(map(scheme_specific, entries)), "unexpected scheme-specific CUDA binding")
     require(not (groups["additional"].keys() & shared.keys()), "repeated IR declaration")
-    controllers = {"mxx.trapdoor_sample": "Keygen", "mxx.preimage_sample": "Sampler"}
+    controllers = {"lattice.trapdoor_sample": "Keygen", "lattice.preimage_sample": "Sampler"}
     require(shared.keys() >= controllers.keys(), "missing MP12 sampler")
     for group in groups.values():
         for name, proof in group.items():
@@ -197,11 +217,11 @@ def proof_index(manifest):
             if name in controllers:
                 # Each sampler is a sequence of native launches with its own calling convention.
                 require(group is shared and name not in entries, name)
-                require(set(proof) == {"tapeModel", "agreement", "distribution", "compiled"}, name)
-                program = proof["compiled"]
+                require(set(proof) == {"tapeModel", "agreement", "distribution", "reference"}, name)
+                program = proof["reference"]
                 require((program["base"], program["digits"]) == (2, 31), name)
                 ns = "Trapdoor.Compiled." + controllers[name]
-                parts = name.removeprefix("mxx.").split("_")
+                parts = name.removeprefix("lattice.").split("_")
                 require(program["execution"] == ns + "." + parts[0], name)
                 require(program["readbackLaw"] == ns + ".distribution", name)
                 kernels = program["entries"]
@@ -210,20 +230,37 @@ def proof_index(manifest):
                 require(len({v["stem"] for v in variants}) == len(variants), name)
                 for v in variants:
                     require(v["entry"] in kernels and re.fullmatch(r"[a-z][a-z0-9_]*", v["stem"]), name)
-                    require(2 <= v["base"] < 2**32 and 1 <= v["digits"] <= 60 and
-                            v["base"]**v["digits"] >= 2013265921, name)
                 stem = "Trapdoor." + parts[0] + "Sample"
                 require(proof["agreement"] == stem + "_correct", name)
             else:
-                require("compiled" not in proof and "tapeModel" not in proof, name)
+                require("reference" not in proof and "tapeModel" not in proof, name)
                 require(proof["bindings"] and set(proof["bindings"]) <= entries, name)
                 stem = proof["certificate"].removesuffix("_correct")
                 require(stem + "_correct" == proof["certificate"], name)
             if name.endswith("_sample") or name.endswith(".coin_tile"):
                 require(proof.get("distribution") == stem + "_distribution", name)
-    generated = ROOT.parent / "Trapdoor" / "cuda" / "generated"
-    require({p.stem for p in generated.glob("*.ptx")} == sampler_entries(manifest),
-            "unexpected MP12 kernel set")
+    trapdoor = ROOT.parent / "Trapdoor"
+    fixed = {"raw_matrix_mul", "ntt_forward", "ntt_inverse"}
+    references = (sampler_entries(manifest) - fixed) | {
+        v["stem"] for name in controllers for v in shared[name]["reference"]["variants"]}
+    require({p.stem for p in (trapdoor / "Compiled/Reference").glob("*.ptx")} == references,
+            "unexpected MP12 proof inputs")
+    generated = trapdoor / "cuda/generated"
+    require(list(generated.rglob("*.ptx")) == [generated / "mp12.ptx"], "unexpected MP12 images")
+    module = (generated / "mp12.ptx").read_bytes()
+    symbols = re.findall(rb"^\.visible \.entry (\w+)\(", module, re.M)
+    templates = {"ntt_forward": "raw_ntt_blocked_kernelILb1E",
+                 "ntt_inverse": "raw_ntt_blocked_kernelILb0E",
+                 "decision_first": "decision_kernelILb1E",
+                 "decision_refill": "decision_kernelILb0E"}
+    runtime = (sampler_entries(manifest) - {"combine"}) | {"transform", "public_lift"}
+    require(len(symbols) == len(runtime), "unexpected MP12 entry count")
+    for name in runtime:
+        marker = templates.get(name, str(len(name + "_kernel")) + name + "_kernel").encode()
+        matches = [symbol for symbol in symbols if marker in symbol]
+        require(len(matches) == 1, f"missing or ambiguous MP12 entry {name}")
+        if name not in fixed and name != "transform":
+            require(b"5Shape" in matches[0], f"missing runtime parameters for {name}")
 
 
 def check(args, tmp, root, manifest):
@@ -234,16 +271,16 @@ def check(args, tmp, root, manifest):
     for dst, meta in manifest["sources"].items():
         data = (root / dst).read_bytes()
         require(digest(data) == meta["sha256"], f"{dst} changed")
-        if args.mxx and "fragments" in meta:
+        if args.upstream and "fragments" in meta:
             def fragment(spec):
                 if isinstance(spec, str):
                     return spec.encode()
                 path, lo, hi = spec
-                src = git_bytes(args.mxx, meta["commit"], path)
+                src = git_bytes(args.upstream, meta["commit"], path)
                 return b"".join(src.splitlines(keepends=True)[lo-1:hi])
             require(data == b"".join(map(fragment, meta["fragments"])), dst)
-        elif args.mxx:
-            require(data == git_bytes(args.mxx, meta["commit"], meta["source"]), dst)
+        elif args.upstream:
+            require(data == git_bytes(args.upstream, meta["commit"], meta["source"]), dst)
     generated = {p.name for p in (root / "generated").glob("*.ptx")}
     require(generated == set(map(module_name, manifest["modules"])), "unexpected generated PTX")
     entries = {}
@@ -255,11 +292,11 @@ def check(args, tmp, root, manifest):
         module_dir = path.parent.parent if is_word else path.parent
         filename = module_name(module)
         ptx = lean_module(module, root)
-        if args.mxx and module["artifact"] == "Lattice":
-            pr_entries(args.mxx, module, ptx, src)
-        elif args.mxx and "fragments" not in src:
+        if args.upstream and module["artifact"] == "Lattice":
+            pr_entries(args.upstream, module, ptx, src)
+        elif args.upstream and "fragments" not in src:
             if "ptxLiteral" in module:
-                code = git_bytes(args.mxx, src["commit"], module["ptxLiteral"])
+                code = git_bytes(args.upstream, src["commit"], module["ptxLiteral"])
                 if b'ptxChars r#"' in code:
                     original = code.split(b'ptxChars r#"')[1].split(b'"#')[0]
                 else:
@@ -267,15 +304,15 @@ def check(args, tmp, root, manifest):
                                    if line.startswith(b"def source :="))
                     original = json.loads(literal).encode()
             else:
-                original = git_bytes(args.mxx, src["commit"], module_dir / "ptx" / filename)
-            require(original == ptx, f"{filename} differs from mxx")
+                original = git_bytes(args.upstream, src["commit"], module_dir / "ptx" / filename)
+            require(original == ptx, f"{filename} differs from upstream")
         if args.rebuild:
             rebuild(module, ptx, tmp, root)
         images = proof_entries(module, ptx, tmp, args.rebuild, root)
         for item in module["entries"]:
             symbol = item["symbol"]
             if symbol not in images:
-                require(re.fullmatch(r"mxx_rns_mod_(up|down)_p[1-4]_64", symbol), symbol)
+                require(re.fullmatch(r"lattice_rns_mod_(up|down)_p[1-4]_64", symbol), symbol)
                 continue
             image = images[symbol]
             target = symbol + ".ptx" if len(module["entries"]) > 1 else filename
@@ -301,16 +338,16 @@ def check(args, tmp, root, manifest):
         data = {"opcodes": list(entries.values())}
         (out / "kernels.json").write_text(json.dumps(data, indent=2) + "\n")
     profiles = manifest["proofs"]["shared"]
-    controllers = sum("compiled" in proof for proof in profiles.values())
+    controllers = sum("reference" in proof for proof in profiles.values())
     print(f"Checked {len(manifest['sources'])} sources, {len(manifest['modules'])} PTX modules, "
           f"{len(entries)} ABI-v1 entries, {len(native)} native entries and "
           f"{len(profiles)} shared IR mappings ({len(profiles)-controllers} kernel or controller certificates, "
-          f"{controllers} MP12 launch sequences).")
+          f"{controllers} MP12 reference launch sequences).")
 
 
 def parse_args(description):
     parser = argparse.ArgumentParser(description=description)
-    parser.add_argument("--mxx", type=Path, help="compare with original Git objects in an mxx checkout")
+    parser.add_argument("--upstream", type=Path, help="compare with original Git objects in an upstream checkout")
     parser.add_argument("--rebuild", action="store_true", help="run CUDA 13.1 nvcc and ptxas")
     parser.add_argument("--lean", action="store_true", help="compare every PTX literal with its built Lean definition")
     parser.add_argument("--export", type=Path, help="export the exact PTX checked here and kernels.json")
@@ -322,13 +359,13 @@ def main():
     manifest = read_catalog(ROOT)
     profiles = manifest["proofs"]["shared"]
     require(len(profiles) == 32, "expected 32 shared IR profiles in the standard library")
-    if args.mxx:
-        require(shared_ids(args.mxx, manifest) == set(profiles), "unexpected shared IR coverage")
+    if args.upstream:
+        require(shared_ids(args.upstream, manifest) == set(profiles), "unexpected shared IR coverage")
         pr = manifest["sources"]["lattice_ir_abi_v1.cu"]["commit"]
         current = manifest["sources"]["ops/extract.cu"]["commit"]
-        shared = git_bytes(args.mxx, current, "irs/lattice-ir/LatticeIR/Op.lean").decode()
-        audit = git_bytes(args.mxx, current, "schemes/fhe/tfhe/audit/TfhePtxAudit.lean").decode()
-        rns = git_bytes(args.mxx, current, "schemes/fhe/bgv/Bgv/Encoding.lean").decode()
+        shared = git_bytes(args.upstream, current, "irs/lattice-ir/LatticeIR/Op.lean").decode()
+        audit = git_bytes(args.upstream, current, "schemes/fhe/tfhe/audit/TfhePtxAudit.lean").decode()
+        rns = git_bytes(args.upstream, current, "schemes/fhe/bgv/Bgv/Encoding.lean").decode()
         for module in manifest["modules"]:
             src = manifest["sources"][module["source"]]
             for item in module["entries"]:
