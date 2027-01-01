@@ -1,4 +1,4 @@
-import SigabaNeoStd.GPU.Lachesis.Model.Approx
+import Model.Approx
 
 /-!
 # Nearest-even rounding around a reciprocal in [1/2, 1)

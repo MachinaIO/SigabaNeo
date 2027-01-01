@@ -1,5 +1,5 @@
 import SigabaNeoStd.Lattices.Trapdoor.MP12.ReadScript
-import SigabaNeoStd.GPU.Lachesis.Model.Syntax
+import Model.Syntax
 
 /-!
 # Eight-lane ballots in `GadgetStream::sample`

@@ -1,4 +1,4 @@
-import SigabaNeoStd.GPU.Lachesis.Model.Syntax
+import Model.Syntax
 import SigabaNeoStd.Lattices.GPU.Trapdoor.Planes
 
 /-!

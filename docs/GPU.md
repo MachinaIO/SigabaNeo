@@ -242,7 +242,7 @@ All three models use the same decoded instruction bodies. The order is
 explicit in the certificate.
 
 - `.lachesis` is the default for the single-lane mxx word and RNS kernels.
-  It uses [the ported Lachesis semantics](../SigabaNeoStd/GPU/PTX.lean).
+  It uses [the adapter to the Lachesis package](../SigabaNeoStd/GPU/PTX.lean).
 - `.grounded` is used for the independent matrix and row-product lanes.
   [The order predicate](../SigabaNeoStd/GPU/PTX/Grid/Order.lean) adds an
   acyclicity requirement on reads from writes and earlier instructions.
@@ -448,9 +448,14 @@ The GPU must support the recorded targets, memory pools and cooperative launch.
   artifact uses them. The original symbol names survive compilation.
 - mxx `474fd52a4` supplies the native CUDA matrix operations. The catalog
   records the source ranges and the two template instantiations.
-- [The PTX model](../SigabaNeoStd/GPU) is based on SigabaNeo `94d88e0c`,
-  before the deletion of `hardware-verify`. See the
-  [Lachesis sources](../SigabaNeoStd/GPU/Lachesis/README.md) for upstream
-  versions. The port supports carry instructions and private local
-  storage in direct calls. It includes mxx's PTX
-  symbolic execution lemmas under [its MIT license](../SigabaNeoStd/GPU/MXX-LICENSE).
+- [The PTX adapter](../SigabaNeoStd/GPU/PTX.lean) imports `Front.Prog` from the
+  [Lachesis fork](https://github.com/MachinaIO/Lachesis/tree/6accf87c32bc8a0a18c333435df9778cd9040dc9).
+  Its root Lake package builds the front end and model on the same Lean and
+  Mathlib versions as SigabaNeo. It imports FloatLib for the floating-point
+  formats. [The pins](M0.md#pins) identify all three revisions.
+  The fork extends [upstream bf40794](https://github.com/builtin-pb/Lachesis/tree/bf40794a187f21ede9e3550bc983d5f448fa6117)
+  with carry and borrow, extended multiply-add, call-local storage and
+  signed 64-bit conversions. These are the semantics previously carried by
+  SigabaNeo. The optional GPU replay includes the imported model and formats.
+- [The symbolic execution lemmas](../SigabaNeoStd/GPU/PTX) include mxx code
+  under [its MIT license](../SigabaNeoStd/GPU/MXX-LICENSE).

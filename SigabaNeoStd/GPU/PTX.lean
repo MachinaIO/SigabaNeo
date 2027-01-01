@@ -1,4 +1,4 @@
-import SigabaNeoStd.GPU.Lachesis.Front.Prog
+import Front.Prog
 import SigabaNeoStd.GPU.ABI
 
 /-!

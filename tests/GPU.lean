@@ -301,8 +301,9 @@ def run : IO Unit := do
   let entries ← readImages
   initSearchPath (← findSysroot)
   let env ← importModules #[{module := mod}] {} (loadExts := false)
+  -- Keep the model, decoder and floating-point formats in the optional GPU replay.
   let replay := env.header.moduleNames.filter fun m =>
-    [`SigabaNeoStd, `SigabaNeoDSL, `SigabaNeoLatex].contains m.getRoot ||
+    [`SigabaNeoStd, `SigabaNeoDSL, `SigabaNeoLatex, `Model, `Front, `FloatLib].contains m.getRoot ||
     m == `SigabaNeo.Standings || m.getRoot == mod.getRoot
   for image in entries do checkArtifact env image
   for root in targets do
